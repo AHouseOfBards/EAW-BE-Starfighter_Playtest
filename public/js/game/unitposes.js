@@ -153,11 +153,14 @@ export class UnitPoses {
       let turn = currentHeading - previousHeading;
       if (turn > Math.PI) turn -= 2 * Math.PI;
       else if (turn < -Math.PI) turn += 2 * Math.PI;
+      let rollDiff = currentRoll - previousRoll;
+      if (rollDiff > Math.PI) rollDiff -= 2 * Math.PI;
+      else if (rollDiff < -Math.PI) rollDiff += 2 * Math.PI;
       const x = (unit.x = values[row + SHOWN] = previousX + (currentX - previousX) * part),
         y = (unit.y = values[row + SHOWN + 1] = previousY + (currentY - previousY) * part),
         z = (unit.z = values[row + SHOWN + 2] = previousZ + (currentZ - previousZ) * part);
       const heading = (unit.heading = values[row + SHOWN + HEADING] = previousHeading + turn * part),
-        roll = (unit.roll = values[row + SHOWN + ROLL] = previousRoll + (currentRoll - previousRoll) * part);
+        roll = (unit.roll = values[row + SHOWN + ROLL] = previousRoll + rollDiff * part);
       const object = unit.obj,
         e = object.matrix.elements,
         scale = object.scale.x,

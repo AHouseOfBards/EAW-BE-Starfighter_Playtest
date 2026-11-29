@@ -29,6 +29,18 @@ export function shapeOf(model) {
   return meshSet(model, shapeCache, mesh => !mesh.collision && !mesh.hidden && !/SHADOW|LIGHT|_ALT[1-9]|SHIELD|STEALTH/i.test(mesh.name || ''));
 }
 
+const solidCache = new WeakMap();
+
+// Every solid surface a pilot can see and should bump into: the visible hull (EaW often flags the render mesh itself
+// as the collision mesh) plus any separate collision shells, without shadows, light cards, shields or blast decals.
+export function solidOf(model) {
+  return meshSet(
+    model,
+    solidCache,
+    mesh => !mesh.hidden && !/(^|[\s_-])(SHADOW|LIGHT|LIGHTS|BLAST|SHIELD|STEALTH)($|[\s_-\d])|_ALT[1-9]/i.test(mesh.name || '')
+  );
+}
+
 function meshSet(model, store, keep) {
   if (!model) return null;
   if (store.has(model)) return store.get(model);
@@ -275,6 +287,101 @@ export function meshHit(C, ox, oy, oz, dx, dy, dz) {
     }
   }
   return best <= 1 ? best : -1;
+}
+
+export function meshHitNormal(C, ox, oy, oz, dx, dy, dz, outNormal) {
+  const { T, order, box, left, right, first, count } = C,
+    stack = _stack;
+  let best = 2,
+    bestTri = -1,
+    sp = 0;
+  stack[sp++] = 0;
+  const ix = 1 / (dx || 1e-12),
+    iy = 1 / (dy || 1e-12),
+    iz = 1 / (dz || 1e-12);
+  while (sp) {
+    const id = stack[--sp],
+      b = id * 6;
+    let t0 = 0,
+      t1 = best,
+      a = (box[b] - ox) * ix,
+      c = (box[b + 3] - ox) * ix;
+    if (a > c) {
+      const s = a;
+      a = c;
+      c = s;
+    }
+    if (a > t0) t0 = a;
+    if (c < t1) t1 = c;
+    a = (box[b + 1] - oy) * iy;
+    c = (box[b + 4] - oy) * iy;
+    if (a > c) {
+      const s = a;
+      a = c;
+      c = s;
+    }
+    if (a > t0) t0 = a;
+    if (c < t1) t1 = c;
+    a = (box[b + 2] - oz) * iz;
+    c = (box[b + 5] - oz) * iz;
+    if (a > c) {
+      const s = a;
+      a = c;
+      c = s;
+    }
+    if (a > t0) t0 = a;
+    if (c < t1) t1 = c;
+    if (!(t0 <= t1) || t0 > 1) continue;
+    if (left[id] >= 0) {
+      stack[sp++] = left[id];
+      stack[sp++] = right[id];
+      continue;
+    }
+    for (let i = first[id], e = first[id] + count[id]; i < e; i++) {
+      const o = order[i] * 9;
+      const t = triangle(T, o, ox, oy, oz, dx, dy, dz);
+      if (t >= 0 && t < best) {
+        best = t;
+        bestTri = o;
+      }
+    }
+  }
+  if (best > 1 || bestTri < 0) return -1;
+  if (outNormal) {
+    const ax = T[bestTri],
+      ay = T[bestTri + 1],
+      az = T[bestTri + 2];
+    const e1x = T[bestTri + 3] - ax,
+      e1y = T[bestTri + 4] - ay,
+      e1z = T[bestTri + 5] - az;
+    const e2x = T[bestTri + 6] - ax,
+      e2y = T[bestTri + 7] - ay,
+      e2z = T[bestTri + 8] - az;
+    let nx = e1y * e2z - e1z * e2y,
+      ny = e1z * e2x - e1x * e2z,
+      nz = e1x * e2y - e1y * e2x;
+    const nl = Math.hypot(nx, ny, nz);
+    if (nl > 1e-9) {
+      nx /= nl;
+      ny /= nl;
+      nz /= nl;
+      // Ensure the surface normal always faces back against the incoming ray.
+      if (nx * dx + ny * dy + nz * dz > 0) {
+        nx = -nx;
+        ny = -ny;
+        nz = -nz;
+      }
+      outNormal.x = nx;
+      outNormal.y = ny;
+      outNormal.z = nz;
+    } else {
+      const rl = Math.hypot(dx, dy, dz) || 1;
+      outNormal.x = -dx / rl;
+      outNormal.y = -dy / rl;
+      outNormal.z = -dz / rl;
+    }
+  }
+  return best;
 }
 const _stack = new Int32Array(256);
 function triangle(T, o, ox, oy, oz, dx, dy, dz) {

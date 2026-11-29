@@ -30,7 +30,7 @@ export class LaserBatch {
         `        varying vec2 vUv; varying vec3 vTint;
         void main() { vTint = tint;
           vec4 h = viewMatrix * vec4(center.xyz, 1.0); vec3 f = (viewMatrix * vec4(dir.xyz, 0.0)).xyz;
-          float s = dir.w * max(0.0, 1.0 + (max(0.0, -h.z) * depthSpan.x - depthSpan.y) * zScale);
+          float s = dir.w * 0.48 * max(0.0, 1.0 + (max(0.0, -h.z) * depthSpan.x - depthSpan.y) * zScale);
           float fl = length(f.xy); vec2 back = fl > 1e-5 ? -f.xy / fl : vec2(0.0, -1.0); vec2 side = vec2(-back.y, back.x);
           float k = max(1.0, center.w * fl);
           int c = int(position.x + 0.5);
@@ -39,15 +39,23 @@ export class LaserBatch {
           vUv = cell.xy + uv * cell.z;
           gl_Position = projectionMatrix * vec4(h.xy + o, h.z, 1.0); }`
       : head +
-        `        varying vec2 vUv; varying vec3 vTint;
+        `        varying vec2 vUv; varying vec3 vTint; varying vec2 vTube;
         void main() { vTint = tint;
           vec4 h = viewMatrix * vec4(center.xyz, 1.0); vec3 f = normalize((viewMatrix * vec4(dir.xyz, 0.0)).xyz);
           float s = dir.w * max(0.0, 1.0 + (max(0.0, -h.z) * depthSpan.x - depthSpan.y) * zScale);
-          vec3 A = h.xyz + f * center.w * 0.5; vec3 B = h.xyz - f * center.w * 0.5;
-          vec2 sd = B.xy - A.xy; float sl = length(sd); vec3 p = vec3(sl > 1e-5 ? vec2(-sd.y, sd.x) / sl : vec2(1.0, 0.0), 0.0);
+          // Sleek, compact, round cross-section for all ships (even straight ahead in 1st person).
+          float sideAmt = length(f.xy);
+          float foreshorten = 1.0 - smoothstep(0.08, 0.45, sideAmt);
+          float sr = s * (0.36 + foreshorten * 0.12);
+          vec3 A = h.xyz + f * center.w * 0.40; vec3 B = h.xyz - f * center.w * 0.40;
+          vec2 sd = B.xy - A.xy; float sl = length(sd);
+          vec2 fwd2 = sl > 1e-5 ? (A.xy - B.xy) / sl : vec2(0.0, 1.0);
+          vec3 p = vec3(-fwd2.y, fwd2.x, 0.0);
+          vec3 capDir = normalize(mix(f, vec3(fwd2, 0.0), foreshorten));
           int c = int(position.x + 0.5);
-          vec3 P = c == 0 ? A + f * s : c == 1 ? A + p * s : c == 2 ? A - p * s : c == 3 ? B + p * s : c == 4 ? B - p * s : B - f * s;
+          vec3 P = c == 0 ? A + capDir * sr : c == 1 ? A + p * sr : c == 2 ? A - p * sr : c == 3 ? B + p * sr : c == 4 ? B - p * sr : B - capDir * sr;
           vec2 uv = c == 0 ? vec2(1.0, 0.0) : c == 1 ? vec2(0.5, 0.0) : c == 2 ? vec2(1.0, 0.5) : c == 3 ? vec2(0.0, 0.5) : c == 4 ? vec2(0.5, 1.0) : vec2(0.0, 1.0);
+          vTube = c == 0 ? vec2(0.0, 1.0) : c == 1 ? vec2(1.0, 0.55) : c == 2 ? vec2(-1.0, 0.55) : c == 3 ? vec2(1.0, -0.55) : c == 4 ? vec2(-1.0, -0.55) : vec2(0.0, -1.0);
           vUv = cell.xy + uv * cell.z;
           gl_Position = projectionMatrix * vec4(P, 1.0); }`;
     const mat = new THREE.ShaderMaterial({
@@ -58,8 +66,21 @@ export class LaserBatch {
         depthSpan: { value: new THREE.Vector2(1 / 90000, 20 / 90000) }
       },
       vertexShader: vertex,
-      fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying vec3 vTint;
-        void main() { vec4 t = texture2D(map, vUv); gl_FragColor = vec4(t.rgb * vTint * t.a, 1.0); }`,
+      fragmentShader: kite
+        ? `uniform sampler2D map; varying vec2 vUv; varying vec3 vTint;
+        void main() { vec4 t = texture2D(map, vUv); gl_FragColor = vec4(t.rgb * vTint * t.a, 1.0); }`
+        : `uniform sampler2D map; varying vec2 vUv; varying vec3 vTint; varying vec2 vTube;
+        void main() {
+          vec4 t = texture2D(map, vUv);
+          float r2 = clamp(vTube.x * vTube.x + max(0.0, abs(vTube.y) - 0.55) * 2.2 * max(0.0, abs(vTube.y) - 0.55) * 2.2, 0.0, 0.9999);
+          float inv = max(0.0001, 1.0 - r2);
+          float roundGlow = pow(inv, 2.4);
+          float hotCore = pow(inv, 5.2);
+          vec3 baseCol = t.rgb * vTint * t.a;
+          vec3 coreCol = mix(baseCol, vec3(1.0, 0.98, 0.94), 0.65) * hotCore * max(t.a, roundGlow * 0.55) * 0.72;
+          vec3 haloCol = vTint * roundGlow * (0.16 * max(t.r, max(t.g, t.b)));
+          gl_FragColor = vec4(baseCol + coreCol + haloCol, 1.0);
+        }`,
       transparent: true,
       side: THREE.DoubleSide,
       depthWrite: false,

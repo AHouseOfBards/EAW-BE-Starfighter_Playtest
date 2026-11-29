@@ -1,4 +1,5 @@
 import { tacticalIntro } from './game/tacticalintro.js';
+import { sfModeKey, sfModeFog } from './game/starfightermodes.js';
 import { TacticalMarker } from './game/tacticalobjects.js';
 import { initCursorLock } from './cursorlock.js';
 import { discordSetting, setDiscord, initDiscord } from './discordpresence.js';
@@ -25,6 +26,8 @@ import { Audio } from './audio.js';
 import { Renderer, loadBlobMaterials } from './game/render.js';
 import { loadTacticalCamera, loadTacticalCameraData } from './game/tacticalcameradata.js';
 import { World, Player, Team, modelsForType, factionArtTypes, buildListFor, isUpgradeType, resetEntityIds } from './game/sim.js';
+import { StarfighterMode, fleetForFaction } from './game/starfightermode.js';
+import { showStarfighterScoreboard } from './game/starfighterscoreboard.js';
 import { UnitPoses } from './game/unitposes.js';
 import { benchFleet } from './game/benchfleet.js';
 import { seedSim } from './game/simrandom.js';
@@ -165,7 +168,7 @@ function resetPage() {
   });
   $('view').replaceChildren();
   for (const id of ['menu', 'lobby']) $(id).classList.add('hidden');
-  document.body.classList.remove('attract', 'cinematic', 'commandbar-hidden', 'hud-hidden', 'shooter-on', 'letterboxed', 'original-hud', 'track-cam');
+  document.body.classList.remove('attract', 'cinematic', 'sbf-cinematic', 'commandbar-hidden', 'hud-hidden', 'shooter-on', 'letterboxed', 'original-hud', 'track-cam');
   document.documentElement.style.removeProperty('--letterbox');
 }
 function endGame(next) {
@@ -356,6 +359,16 @@ class Game {
       const b = db.constants.str('WaypointFlagModelName').trim();
       if (b) names.add(b);
     }
+    if (this.setup.starfighterMode) {
+      const sfSeen = new Set();
+      for (const fac of this.setup.teamFactions || []) {
+        const fl = fleetForFaction(fac);
+        for (const k of [fl.flagship, fl.lightFrigate, fl.heavyFrigate, fl.escort, fl.raider, fl.convoy, fl.station, ...fl.aiFighters, ...fl.aiBombers, ...fl.roster.map(r => r.key)]) {
+          const t = db.type(k);
+          if (t) modelsForType(t, null, names, sfSeen);
+        }
+      }
+    }
     await preloadModels(names, (d, n) => progress(`Loading models (${d}/${n})`, d / n));
     await Promise.all(
       [...superweaponAssets].filter(n => n && !getModelData(n)).map(n => Promise.resolve(loadParticles(n)).catch(() => null))
@@ -482,6 +495,7 @@ class Game {
     audio.human = human;
     world.viewer = human;
     world.fog = this.setup.fog !== false;
+    world.fotgAI = !!this.setup.spaceBattlefront;
     world.onEvent = (kind, data) => this.onEvent(kind, data);
 
     world.skirmish = !this.setup.attract && !this.setup.benchmark && !this.setup.campaign && !this.setup.instant;
@@ -503,6 +517,11 @@ class Game {
         if (p.id >= 0 && this.setup.campaign.tech?.[p.factionName] !== undefined) p.campaignTech = this.setup.campaign.tech[p.factionName];
     this.placeArgs = [map, teams, stationType];
     this.placeMap(map, teams, stationType);
+    if (this.setup.starfighterMode) {
+      world.starfighterMode = new StarfighterMode(world, this.setup.starfighterMode, this.setup.sfOptions);
+      world.starfighterMode.init();
+      world.radarAlways = true;
+    }
     if (this.setup.instant) {
       this.instant = new InstantBattle(this, this.setup.restore ? new Map() : placeInstantBattle(world, teams, this.setup));
       world.radarAlways = true;
@@ -568,12 +587,15 @@ class Game {
       this.retreat.restore(this.setup.restore.battle.retreat, this.savedThing);
     if (loaded) this.loadedSave = { save: this.setup.restore, refs: loaded.refs };
     this.ais =
-      this.setup.benchmark || this.workerMode
+      this.setup.benchmark || this.workerMode || this.setup.starfighterMode
         ? []
         : this.setup.attract
           ? await this.attractAIs(world)
           : world.players.filter(p => !p.human && !p.team.mapSide).map(p => new SkirmishAI(world, p, p.difficulty));
-    world.goals = this.workerMode || new URLSearchParams(location.search).has('oldai') ? null : new SpaceGoals(world, () => this.ais);
+    world.goals =
+      this.workerMode || this.setup.starfighterMode || new URLSearchParams(location.search).has('oldai')
+        ? null
+        : new SpaceGoals(world, () => this.ais);
     this.freeStores = [];
     if (!new URLSearchParams(location.search).has('nofreestore'))
       for (const ai of this.ais) {
@@ -706,7 +728,8 @@ class Game {
         this.message(`${loaded.missing.length} saved item(s) no longer exist in the game data and were left out`, 'bad');
     } else if (this.setup.attract) this.startAttract();
     else if (this.observer) this.message(`${db.t(map.textId) || map.planet} — you are spectating this battle`, 'good');
-    else if (this.world.skirmish) this.message(`${db.t(map.textId) || map.planet} — destroy the enemy space station`);
+    else if (this.world.skirmish && !this.setup.starfighterMode)
+      this.message(`${db.t(map.textId) || map.planet} — destroy the enemy space station`);
     else if (this.instant) {
       this.message(`${db.t(map.textId) || map.planet} — the last fleet standing wins`);
       this.instant.intro();
@@ -1382,6 +1405,19 @@ class Game {
   }
 
   onEvent(kind, d) {
+    if (kind === 'sbfHit') return this.ui?.onBattlefrontHit?.(d);
+    if (kind === 'sbfTorp') return this.ui?.onBattlefrontTorp?.(d);
+    if (kind === 'sbfDamaged') return this.ui?.onBattlefrontDamaged?.(d);
+    if (
+      kind === 'sfPlayerSpawned' ||
+      kind === 'sfSquadWiped' ||
+      kind === 'sfCutscene' ||
+      kind === 'sfEndCutscene' ||
+      kind === 'sfPhaseBanner' ||
+      kind === 'sfScore' ||
+      kind === 'sfVictoryNear'
+    )
+      return this.ui?.onStarfighterEvent?.(kind, d);
     if (kind === 'scriptHighlight') return this.scriptEffect(kind, d);
     if (kind === 'upgrade' && this.setup.campaign && d.type?.behaviors?.().has('DUMMY_UPGRADE') && d.player?.factionName)
       (this.builtUpgrades ||= []).push({ type: d.type.name, owner: d.player.factionName });
@@ -1727,12 +1763,13 @@ class Game {
       $('menuBody').innerHTML = `<p class="hint">Time ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}</p>`;
       $('resumeBtn').textContent = 'Keep watching';
       this.spectatorView?.finished(winner);
+      const delayMs = ready ? 0 : this.world?.starfighterMode ? 4600 : 2500;
       setTimeout(
         () =>
-          showSummary(this, true, winner).then(shown => {
+          (this.world?.starfighterMode ? showStarfighterScoreboard(this, true) : showSummary(this, true, winner)).then(shown => {
             if (!shown) this.toggleMenu();
           }),
-        ready ? 0 : 2500
+        delayMs
       );
       return;
     }
@@ -1745,12 +1782,13 @@ class Game {
       Built ${s.built} · Destroyed ${s.killed} · Lost ${s.lost}</p>`;
     $('resumeBtn').textContent = 'Keep watching';
     if (!this.victoryNotified) this.tacticalVictoryNotice(winner);
+    const delayMs = ready ? 0 : this.world?.starfighterMode ? 4600 : 2500;
     setTimeout(
       () =>
         this.showSummary(won).then(shown => {
           if (!shown) this.toggleMenu();
         }),
-      ready ? 0 : 2500
+      delayMs
     );
   }
 
@@ -1762,10 +1800,11 @@ class Game {
     if (!suppress && notice.sound) audio.play(human.faction.str(notice.sound));
     const ev = db.music.get(human.faction.str(notice.music).toUpperCase());
     if (ev) audio.setPlaylist(ev.list('Files'), true, true);
-    if (!suppress && notice.text) this.superweaponHUD?.victory(notice.text, notice.ally);
+    if (!suppress && notice.text && !this.world?.starfighterMode) this.superweaponHUD?.victory(notice.text, notice.ally);
   }
 
   showSummary(won) {
+    if (this.world?.starfighterMode) return showStarfighterScoreboard(this, won);
     return showSummary(this, won, this.human.team);
   }
 
@@ -1894,7 +1933,7 @@ class Game {
 
   commandResult(cmd, r) {
     if (r.why) {
-      if (cmd.c === 'build' || cmd.c === 'ability' || cmd.c === 'reinforce' || cmd.c === 'special') {
+      if (cmd.c === 'build' || cmd.c === 'ability' || cmd.c === 'reinforce' || cmd.c === 'special' || cmd.c === 'sfSpawn') {
         this.message(r.why, 'bad');
         this.audio.play('GUI_Bad_Sound');
       }
@@ -1909,6 +1948,11 @@ class Game {
   }
 
   async openChat() {
+    if (document.pointerLockElement) {
+      try {
+        document.exitPointerLock?.();
+      } catch {}
+    }
     if (this.chatDlg) {
       this.chatDlg.edit('IDC_IME_EDITBOX')?.focus();
       return;
@@ -1979,6 +2023,7 @@ class Game {
     return true;
   }
   takeOver(p) {
+    if (this.world?.starfighterMode) return false;
     const pre = this.takeovers?.get(p);
     if (!pre?.brain || p.defeated) return false;
     p.human = false;
@@ -1992,17 +2037,19 @@ class Game {
   async prepareLockstep() {
     progress('Preparing the battle', 1);
     const humans = this.world.players.filter(p => p.human);
-    this.takeovers = new Map(
-      await Promise.all(
-        humans.map(async p => [
-          p,
-          {
-            brain: await loadSpaceBrain(p.factionName).catch(() => null),
-            fs: await aiFreeStore(p.factionName).catch(() => null)
-          }
-        ])
-      )
-    );
+    this.takeovers = this.setup.starfighterMode
+      ? new Map()
+      : new Map(
+          await Promise.all(
+            humans.map(async p => [
+              p,
+              {
+                brain: await loadSpaceBrain(p.factionName).catch(() => null),
+                fs: await aiFreeStore(p.factionName).catch(() => null)
+              }
+            ])
+          )
+        );
     await Promise.all([
       this.world.paths.deterministic(),
       this.scripts ? this.scripts.preloadAll() : null,
@@ -2013,10 +2060,12 @@ class Game {
     this.lock = new Lockstep(this, this.setup.net);
     progress('Waiting for the other players', 1);
     await this.lock.ready();
+    if (this.lock.lost) throw new Error('Connection lost while loading');
     if (window.autofireDefault) this.command({ c: 'autofire', on: true });
     this.missTicker = ticker(TICK * 1000, () => this.missedFrame());
   }
   wantsWorker() {
+    if (this.setup.starfighterMode) return false;
     return (
       (this.setup.spaceWorker !== undefined ? !!this.setup.spaceWorker : !new URLSearchParams(location.search).has('nospaceworker')) &&
       (!this.setup.campaign || this.conquestOnBattleThread()) &&
@@ -2067,7 +2116,7 @@ class Game {
 
   async endLoading() {
     window.loadLog?.push([Math.round(performance.now()), 'Loaded', diag.preloaded]);
-    const direct = this.setup.benchmark || this.setup.restore || this.setup.direct || this.setup.net;
+    const direct = this.setup.benchmark || this.setup.restore || this.setup.direct || this.setup.net || !!this.setup.starfighterMode;
     await endLoadScreen({
       direct,
       hold: on => {
@@ -2411,6 +2460,9 @@ async function boot() {
           .start()
           .catch(e => {
             console.error(e);
+            try {
+              setup.net?.session?.close?.();
+            } catch {}
             if (setup.linkedTactical && window.parent !== window) window.parent.game?.abortLinkedTactical(e.message);
             else showMessage('Failed to start: ' + e.message);
           });
@@ -2783,7 +2835,14 @@ async function boot() {
       mapFile: sel.value,
       credits: getCredits(),
       popCap: bench ? 9999 : getPop(),
-      fog: bench ? false : getFog(),
+      fog: bench ? false : params.has('sfmode') ? sfModeFog(params.get('sfmode')) : getFog(),
+      spaceBattlefront: params.has('sfmode') ? true : params.has('battlefront') ? params.get('battlefront') !== '0' : false,
+      // ?sfmode= takes a mode key or a short name (flash, bf2, deep; the earlier fleet and classic still work).
+      ...(params.has('sfmode') ? { starfighterMode: sfModeKey(params.get('sfmode')) || 'flash_action' } : {}),
+      // Deep Strike testing: &dsrole=defend puts you on the defending side, &dsvariant=capital|station fixes the target.
+      ...(params.has('sfmode') && sfModeKey(params.get('sfmode')) === 'deep_strike'
+        ? { sfOptions: { attackerTeam: params.get('dsrole') === 'defend' ? 1 : 0, ...(params.get('dsvariant') ? { variant: params.get('dsvariant') } : {}) } }
+        : {}),
       teamFactions: [getTeam1(), getTeam2()],
       players: players.map(p => ({ ...p, ...(mptest && p.human ? { peer: 0, name: 'Test' } : {}) })),
       ...(params.has('spectate') ? { spectate: true } : {})
@@ -3041,6 +3100,25 @@ async function boot() {
         localStorage.setItem('swr-shooter', box.checked ? '1' : '0');
       } catch {}
     };
+  }
+  {
+    const box = $('optSpaceBattlefront');
+    if (box) {
+      let on = false;
+      try {
+        on = localStorage.getItem('swr-space-battlefront') === '1';
+      } catch {}
+      box.checked = on;
+      window.spaceBattlefront = on;
+      box.parentElement.title =
+        'Space Battlefront mode: select any of your starfighter squadrons and press V to pilot in first or third person with 6DoF flight, 3D cockpits, proton torpedoes, wingman orders, and 3D dogfight AI. Takes effect from the next space battle.';
+      box.onchange = () => {
+        window.spaceBattlefront = box.checked;
+        try {
+          localStorage.setItem('swr-space-battlefront', box.checked ? '1' : '0');
+        } catch {}
+      };
+    }
   }
   {
     const box = $('optShooterOverlord');

@@ -4,7 +4,7 @@ import { openDialog, loadDialogs } from './dialogs.js';
 import { mapHeader, mapTitle, controlMap, loadMapPreview } from '../ted.js';
 import { NetSession, Hall, listGames, newGameId, lobbyUrl, lobbyFromLink } from '../net.js';
 import { LOBBY, SITE } from '../deploy.js';
-import { advancedOptions, SPECTATOR_TEAM, listingNote } from './lobby.js';
+import { advancedOptions, SPECTATOR_TEAM, listingNote, loadSpaceBfPref } from './lobby.js';
 import { openInstantBattle } from './instantmenu.js';
 import { dynamicMaps, isDynamic, parseDynamic, adoptDynamic, seedBar, dockSeedBar } from './dynamicmap.js';
 import { startMarks } from './mapstarts.js';
@@ -14,6 +14,7 @@ import { listingContent, listLocalPref, setListLocalPref, describeListing, detai
 import { listSaves, getSave, deleteSave, importSaveFile, validate, packSave, unpackSave } from './savegame.js';
 import { inApp } from '../platform.js';
 import { optionBoxes, offersRandomEvents, popCapRowsLayout, popCapSliders, popCapText } from './campaignsettings.js';
+import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog } from './starfightermodes.js';
 
 const T = (id, fallback) => {
   const s = db.text.get(id);
@@ -188,6 +189,31 @@ export const GAME_TYPES = [
     fallback: 'Instant Battle',
     about:
       'Space only. Every player buys a fleet from the same budget, any number of fleets on up to ten teams come in from the edges of the map, and the last team with ships left wins.'
+  },
+  {
+    id: 6,
+    type: 'flash_action',
+    text: '',
+    desc: '',
+    fallback: SF_MODES.flash_action.label,
+    about: SF_MODES.flash_action.about
+  },
+  {
+    id: 7,
+    type: 'bf2_fleet_battle',
+    text: '',
+    desc: '',
+    fallback: SF_MODES.bf2_fleet_battle.label,
+    about: SF_MODES.bf2_fleet_battle.about
+  },
+  {
+    id: 8,
+    // Team 1 attacks, Team 2 defends.
+    type: 'deep_strike',
+    text: '',
+    desc: '',
+    fallback: SF_MODES.deep_strike.label,
+    about: SF_MODES.deep_strike.about + ' Team 1 attacks, Team 2 defends.'
   }
 ];
 const gameType = t => GAME_TYPES.find(g => g.type === t) || GAME_TYPES[2];
@@ -266,11 +292,12 @@ async function hostOptions({ name, campaigns, landMaps, customMaps = { land: [] 
   const types = GAME_TYPES.filter(
     g =>
       (g.type !== 'campaign' || campaigns.length) &&
-      (g.type === 'campaign' || g.type === 'space' || g.type === 'instant' || landMaps.length || customMaps.land.length)
+      (g.type === 'campaign' || g.type === 'space' || g.type === 'instant' || isSfMode(g.type) || landMaps.length || customMaps.land.length)
   );
   let type = (() => {
     try {
-      return localStorage.getItem(TYPE_KEY);
+      const saved = localStorage.getItem(TYPE_KEY);
+      return sfModeKey(saved) || saved;
     } catch {
       return null;
     }
@@ -1045,6 +1072,7 @@ async function openStaging(args) {
     popCap: 0,
     fog: true,
     shooter: !!globalThis.shooterMode,
+    spaceBattlefront: loadSpaceBfPref(),
     preBuilt: true,
     tech: C.num('MP_Default_Start_Tech_Level', 1),
     maxTech: C.num('MP_Default_Max_Tech_Level', 5),
@@ -1055,9 +1083,10 @@ async function openStaging(args) {
     spacePopCap: 0
   };
   const campaign = () => st.type === 'campaign';
-  const SLOTS = rowsOf(dlg) || ROWS;
+  const starfighter = () => isSfMode(st.type);
+  const SLOTS = Math.max(rowsOf(dlg) || ROWS, starfighter() ? 10 : 0);
   let slots = Array.from({ length: SLOTS }, (_, i) => ({
-    kind: i === 0 ? 'human' : i === 1 ? 'open' : 'closed',
+    kind: i === 0 ? 'human' : starfighter() ? 'open' : i === 1 ? 'open' : 'closed',
     peer: i === 0 ? 0 : null,
     name: i === 0 ? name : '',
     team: i % 2,
@@ -1127,7 +1156,7 @@ async function openStaging(args) {
       name: st.name,
       host: name,
       map: st.mapFile,
-      mode: campaign() ? 'galactic' : st.type === 'control' ? 'control' : isLand(st.mapFile) ? 'land' : 'space',
+      mode: campaign() ? 'galactic' : starfighter() ? st.type : st.type === 'control' ? 'control' : isLand(st.mapFile) ? 'land' : 'space',
       locked: !!password,
       players: humans().length,
       slots: slots.filter(s => s.kind === 'human' || s.kind === 'open').length,
@@ -1162,7 +1191,7 @@ async function openStaging(args) {
   const unready = () => {
     for (const s of slots) if (s.peer !== 0) s.ready = false;
   };
-  const spaceTeams = () => !campaign() && !isLand(st.mapFile);
+  const spaceTeams = () => !campaign() && !isLand(st.mapFile) && !starfighter();
   const teamCount = () => (spaceTeams() ? MAX_TEAMS : 2);
   const usedTeams = () =>
     [...new Set(slots.filter(s => s.kind !== 'closed' && s.kind !== 'open' && s.team !== SPECTATOR_TEAM).map(s => s.team))].sort(
@@ -1439,7 +1468,9 @@ async function openStaging(args) {
     compact: true
   });
   dockSeedBar(dlg, seeds);
-  const starts = startMarks(dlg, team => `${T('TEXT_TEAM', 'Team')} ${team + 1}`);
+  // Deep Strike's teams are its two roles: Team 1 attacks, Team 2 defends.
+  const teamLabel = t => (st.type === 'deep_strike' ? (t === 0 ? 'Attackers' : 'Defenders') : `${T('TEXT_TEAM', 'Team')} ${t + 1}`);
+  const starts = startMarks(dlg, teamLabel);
   const preview = async m => {
     seeds.update();
     const teams = Math.max(2, usedTeams().length),
@@ -1457,7 +1488,7 @@ async function openStaging(args) {
     const used = usedTeams();
     starts.show(m, key, { teams }, team => st.teamFactions?.[isDynamic(m) ? (used[team] ?? team) : team]);
   };
-  dlg.enable('IDC_LOAD_GAME', host);
+  dlg.enable('IDC_LOAD_GAME', host && !starfighter());
   for (const id of ['IDC_STAGING_MAP_LIST', 'IDC_SELECT_OFFICIAL_MAPS', 'IDC_SELECT_CUSTOM_MAPS']) dlg.show(id, host);
   for (const id of ['IDC_GAME_OPTIONS_CLIENT_DISPLAY_LEFT', 'IDC_GAME_OPTIONS_CLIENT_DISPLAY_RIGHT']) dlg.show(id, !host);
   if (!host) dlg.enable('IDC_SELECT_OPTIONS', false);
@@ -1470,6 +1501,19 @@ async function openStaging(args) {
     });
     let custom = false;
     const pool = () => (custom ? customMaps : { space: maps, land: landMaps });
+    // Each starfighter mode lists only the maps it fits; once the sizes are in, the host moves off a map that does not.
+    const sfFit = sfMapFilter(() => {
+      if (!dlg.el.isConnected || !starfighter()) return;
+      const list = rows();
+      if (host && list.length && !list.some(r => r.key === st.mapFile)) {
+        dropSave();
+        st.mapFile = list[0].key;
+        unready();
+        publish();
+      }
+      fill();
+    });
+    if (starfighter()) sfFit.preload([...maps, ...customMaps.space, ...dynamicMaps()]);
     const rows = () => {
       const P = pool();
       return campaign()
@@ -1480,7 +1524,9 @@ async function openStaging(args) {
             ? P.land.filter(controlMap).map(row).sort(byName)
             : st.type === 'space'
               ? [...(custom ? [] : dynamicMaps().map(row)), ...P.space.map(row).sort(byName)]
-              : [...P.space.map(row).sort(byName), ...P.land.map(row).sort(byName)];
+              : starfighter()
+                ? sfFit(st.type, [...(custom ? [] : dynamicMaps()), ...[...P.space].sort((a, b) => mapName(a).localeCompare(mapName(b)))]).map(row)
+                : [...P.space.map(row).sort(byName), ...P.land.map(row).sort(byName)];
     };
     let filling = false;
     const fill = () => {
@@ -1623,7 +1669,7 @@ async function openStaging(args) {
         `IDC_PLAYER_TEAM_${r}`,
         [
           ...(s.kind === 'human' && !campaign() ? [{ value: SPECTATOR_TEAM, label: T('TEXT_SPECTATOR', 'Spectator') }] : []),
-          ...[...Array(teamCount()).keys()].map(t => ({ value: t, label: `${T('TEXT_TEAM', 'Team')} ${t + 1}` }))
+          ...[...Array(teamCount()).keys()].map(t => ({ value: t, label: teamLabel(t) }))
         ],
         s.team,
         v => change('team', v)
@@ -1661,17 +1707,30 @@ async function openStaging(args) {
             ['Land Pop Cap', popCapText(st.landPopCap)],
             ['Space Pop Cap', popCapText(st.spacePopCap)]
           ]
-        : [
-            [
-              T('TEXT_MAP', 'Map'),
-              `${mapPlayers.get(st.mapFile) ? `(${mapPlayers.get(st.mapFile)}) ` : ''}${mapName(st.mapFile)} (${kindLabel(st.mapFile)})`
-            ],
-            [T('TEXT_CREDITS', 'Credits'), st.credits.toLocaleString()],
-            [T('TEXT_POP_CAP', 'Unit Max'), String(st.popCap || 'Default')],
-            ['Fog of War', st.fog ? yes : no]
-          ];
-      if (isLand(st.mapFile)) rows.push([T('TEXT_PRE_BUILT_BASE', 'Pre-built base'), st.preBuilt !== false ? yes : no]);
-      if (isLand(st.mapFile)) rows.push(['Shooter mode', st.shooter ? yes : no]);
+        : starfighter()
+          ? [
+              [T('TEXT_GAME_TYPE', 'Game Type'), SF_MODES[st.type]?.label || 'Starfighter'],
+              [
+                T('TEXT_MAP', 'Map'),
+                `${mapPlayers.get(st.mapFile) ? `(${mapPlayers.get(st.mapFile)}) ` : ''}${mapName(st.mapFile)} (${kindLabel(st.mapFile)})`
+              ],
+              ...(st.type === 'deep_strike' ? [['Roles', 'Team 1 Attackers · Team 2 Defenders']] : []),
+              ['Side Swap', 'On after match']
+            ]
+          : [
+              [
+                T('TEXT_MAP', 'Map'),
+                `${mapPlayers.get(st.mapFile) ? `(${mapPlayers.get(st.mapFile)}) ` : ''}${mapName(st.mapFile)} (${kindLabel(st.mapFile)})`
+              ],
+              [T('TEXT_CREDITS', 'Credits'), st.credits.toLocaleString()],
+              [T('TEXT_POP_CAP', 'Unit Max'), String(st.popCap || 'Default')],
+              ['Fog of War', st.fog ? yes : no]
+            ];
+      if (!starfighter()) {
+        if (isLand(st.mapFile)) rows.push([T('TEXT_PRE_BUILT_BASE', 'Pre-built base'), st.preBuilt !== false ? yes : no]);
+        if (isLand(st.mapFile)) rows.push(['Shooter mode', st.shooter ? yes : no]);
+        else if (!campaign()) rows.push(['Space Battlefront', st.spaceBattlefront ? yes : no]);
+      }
       if (st.save) rows.unshift(['Saved game', st.save.name]);
       for (const e of extraRows.splice(0)) e.remove();
       ['IDC_GAME_OPTIONS_CLIENT_DISPLAY_LEFT', 'IDC_GAME_OPTIONS_CLIENT_DISPLAY_RIGHT'].forEach((cid, side) => {
@@ -1869,11 +1928,16 @@ async function openStaging(args) {
       mapFile: st.mapFile,
       credits: st.credits,
       popCap: st.popCap,
-      fog: st.fog,
+      fog: starfighter() ? sfModeFog(st.type) : st.fog,
       teamFactions: used.map(t => st.teamFactions[t]),
       seed,
-      spaceWorker: !new URLSearchParams(location.search).has('nospaceworker'),
+      spaceWorker: !starfighter() && !new URLSearchParams(location.search).has('nospaceworker'),
       ...(isLand(st.mapFile) && st.shooter ? { shooter: true } : {}),
+      ...(starfighter()
+        ? { spaceBattlefront: true, starfighterMode: st.type, ...(st.type === 'deep_strike' ? { sfOptions: { attackerTeam: 0 } } : {}) }
+        : !isLand(st.mapFile) && st.spaceBattlefront
+          ? { spaceBattlefront: true }
+          : {}),
       players: fighters.map(s =>
         s.kind === 'human'
           ? { human: true, peer: s.peer, name: s.name, team: used.indexOf(s.team), color: s.color, auto: false }

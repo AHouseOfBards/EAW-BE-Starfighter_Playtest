@@ -69,6 +69,7 @@ const TWEAK_EXTRA = [
   ...TWEAK_SLIDERS.flatMap(s => [s.id + '_LABEL', s.id, s.id + '_VALUE'])
 ];
 const BATTLEFRONT = { id: 'IDC_TWEAK_SHOOTER', input: 'optShooter', label: 'Battlefront mode (land battles)' };
+const SPACE_BATTLEFRONT = { id: 'IDC_TWEAK_SPACE_BATTLEFRONT', input: 'optSpaceBattlefront', label: 'Space Battlefront mode (space battles)' };
 const BATTLEFRONT_CHECKS = [{ id: 'IDC_TWEAK_SHOOTER_OVERLORD', input: 'optShooterOverlord', label: 'Overlord mode' }];
 const TWEAKS = [
   { id: 'IDC_TWEAK_CAPTURE_BARS', input: 'optCaptureBars', label: 'Show capture progress bars' },
@@ -185,7 +186,10 @@ export class Menus {
     if (g.pauseGalactic) g.pauseGalactic(true);
     else if (!g.lock) g.paused = true;
     g.setUIPause?.('menu', true);
-    dlg.enable('IDC_SAVE_GAME', !g.over && !g.setup.benchmark && !g.noSave && !(g.setup.net && g.setup.campaign && !g.galactic));
+    dlg.enable(
+      'IDC_SAVE_GAME',
+      !g.over && !g.setup.benchmark && !g.noSave && !(g.setup.net && g.setup.campaign && !g.galactic) && !(g.world?.starfighterMode && g.setup.net)
+    );
     const rehost = g.setup.net?.rehost;
     dlg.enable('IDC_LOAD_GAME', !g.setup.net || !!rehost);
     if (rehost) dlg.setText('IDC_LOAD_GAME', 'Back to Game Setup');
@@ -826,7 +830,7 @@ export class Menus {
       panelH = VISIBLE * row + 8,
       back = top + panelH + 18,
       shift = (W - 321) / 2;
-    const checks = [...TWEAKS, BATTLEFRONT, ...BATTLEFRONT_CHECKS];
+    const checks = [...TWEAKS, BATTLEFRONT, ...BATTLEFRONT_CHECKS, SPACE_BATTLEFRONT];
     const checkCtl = (t, x) => ({ kind: 'CONTROL', text: '', id: t.id, cls: 'Button', style: 'BS_AUTOCHECKBOX | WS_TABSTOP', x, y: 0, w: W - 64 - x, h: 23 });
     const sliderCtl = (id, x) => [
       { kind: 'LTEXT', text: '', id: id + '_LABEL', x: 4 + x, y: 0, w: 250 - x, h: 20, style: '' },
@@ -838,7 +842,8 @@ export class Menus {
       { ctls: sliderCtl('IDC_TWEAK_PARTICLE_COUNT', 0) },
       { ctls: [checkCtl(BATTLEFRONT, 0)], gap: true },
       ...BATTLEFRONT_CHECKS.map(t => ({ ctls: [checkCtl(t, indent)], sub: true })),
-      ...TWEAK_SLIDERS.map(t => ({ ctls: sliderCtl(t.id, indent), sub: true }))
+      ...TWEAK_SLIDERS.map(t => ({ ctls: sliderCtl(t.id, indent), sub: true })),
+      { ctls: [checkCtl(SPACE_BATTLEFRONT, 0)], gap: true }
     ];
     const dy = c => (c.cls === 'Button' ? 0 : c.cls === 'msctls_trackbar32' ? 2 : 4);
     const dlg = await this.push('IDD_IN_GAME_OPTIONS_DIALOG', {

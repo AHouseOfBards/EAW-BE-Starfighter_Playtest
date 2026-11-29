@@ -5,6 +5,7 @@ import { mapHeader, mapTitle, loadMapPreview } from '../ted.js';
 import { startMarks } from './mapstarts.js';
 import { PALETTE, ROWS, slotWindow, rowsOf } from './slotrows.js';
 import { leaveTo } from '../leaveguard.js';
+import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog } from './starfightermodes.js';
 import { DYNAMIC_SIZES, isDynamic, dynamicSize, resizeDynamic, liveMaps, seedBar, dockSeedBar } from './dynamicmap.js';
 
 const T = (id, fallback) => db.t(id) || fallback;
@@ -34,6 +35,22 @@ const shooterPref = on => {
   } catch {}
   const box = document.getElementById('optShooter');
   if (box) box.checked = on;
+};
+const spaceBfPref = on => {
+  globalThis.spaceBattlefront = on;
+  try {
+    localStorage.setItem('swr-space-battlefront', on ? '1' : '0');
+  } catch {}
+  const box = typeof document !== 'undefined' && document.getElementById('optSpaceBattlefront');
+  if (box) box.checked = on;
+};
+export const loadSpaceBfPref = () => {
+  if (typeof globalThis.spaceBattlefront === 'boolean') return globalThis.spaceBattlefront;
+  try {
+    const v = localStorage.getItem('swr-space-battlefront');
+    if (v !== null) return v === '1';
+  } catch {}
+  return false;
 };
 const saveSetup = setup => {
   try {
@@ -68,17 +85,25 @@ export async function openLobby({
     credits: Number.isFinite(saved.credits) ? saved.credits : init.credits,
     popCap: Number.isFinite(saved.popCap) ? saved.popCap : init.popCap,
     fog: typeof saved.fog === 'boolean' ? saved.fog : init.fog,
-    shooter: !!globalThis.shooterMode
+    shooter: !!globalThis.shooterMode,
+    spaceBattlefront: loadSpaceBfPref(),
+    dsRole: saved.dsRole === 'defend' ? 'defend' : 'attack'
   };
+  const mapKind = m => (m === 'land' ? 'land' : 'space');
   const lastMap = { space: init.mapFile, land: landMaps.find(m => /TATOOINE/i.test(m)) || landMaps[0] };
-  const mapsOf = () => listFor(st.custom, st.mode);
-  const lastKey = () => (st.custom ? 'custom ' : '') + st.mode;
+  // Each starfighter mode lists only the maps it fits (Fleet Battle needs a large one); sizes load in the background.
+  const sfFit = sfMapFilter(() => {
+    if (dlg.el.isConnected && isSfMode(st.mode)) fillMaps();
+  });
+  sfFit.preload([...official.space, ...customMaps.space, ...dynamic]);
+  const mapsOf = () => (isSfMode(st.mode) ? sfFit(st.mode, listFor(st.custom, 'space')) : listFor(st.custom, mapKind(st.mode)));
+  const lastKey = () => (st.custom ? 'custom ' : '') + mapKind(st.mode);
   if (
-    (saved.mode === 'space' || saved.mode === 'land') &&
-    listFor(!!saved.custom || onlyCustom(saved.mode), saved.mode).includes(saved.mapFile)
+    (saved.mode === 'space' || saved.mode === 'land' || isSfMode(saved.mode)) &&
+    listFor(!!saved.custom || onlyCustom(mapKind(saved.mode)), mapKind(saved.mode)).includes(saved.mapFile)
   ) {
-    st.mode = saved.mode;
-    st.custom = !!saved.custom || onlyCustom(saved.mode);
+    st.mode = sfModeKey(saved.mode) || saved.mode;
+    st.custom = !!saved.custom || onlyCustom(mapKind(saved.mode));
     lastMap[lastKey()] = saved.mapFile;
   }
   const savedSlots =
@@ -110,7 +135,10 @@ export async function openLobby({
   const mapName = mapTitle;
   let note = null;
   const playing = s => s.kind !== 'closed' && s.team !== SPECTATOR_TEAM;
-  const teamsUsed = () => [...new Set(slots.filter(playing).map(s => s.team))].sort((a, b) => a - b);
+  const teamsUsed = () =>
+    isSfMode(st.mode)
+      ? [0, 1]
+      : [...new Set(slots.filter(playing).map(s => s.team))].sort((a, b) => a - b);
   const mapOpts = () => ({ teams: Math.max(2, teamsUsed().length) });
   const viewKey = m => (isDynamic(m) ? `${m}|${mapOpts().teams}` : m);
 
@@ -155,7 +183,8 @@ export async function openLobby({
   const markStarts = () => {
     const m = st.mapFile,
       used = teamsUsed();
-    return starts.show(m, viewKey(m), mapOpts(), team => st.teamFactions[isDynamic(m) ? (used[team] ?? team) : team]);
+    // A starfighter battle has two sides whatever the map was made for: no marker for a third team's start.
+    return starts.show(m, viewKey(m), mapOpts(), team => (isSfMode(st.mode) && team > 1 ? null : st.teamFactions[isDynamic(m) ? (used[team] ?? team) : team]));
   };
   const preview = async m => {
     const key = viewKey(m);
@@ -197,8 +226,9 @@ export async function openLobby({
     return true;
   };
   const fillMaps = () => {
-    if (onlyCustom(st.mode)) st.custom = true;
-    dlg.enable('IDC_SELECT_OFFICIAL_MAPS', !!official[st.mode].length);
+    const mk = mapKind(st.mode);
+    if (onlyCustom(mk)) st.custom = true;
+    dlg.enable('IDC_SELECT_OFFICIAL_MAPS', !!official[mk].length);
     const list = mapsOf();
     if (!list.includes(lastMap[lastKey()])) lastMap[lastKey()] = mapRows(list)[0]?.key;
     st.mapFile = lastMap[lastKey()] || null;
@@ -223,7 +253,12 @@ export async function openLobby({
     const picked = dlg.ctl('IDC_STAGING_MAP_LIST').querySelector('.sel');
     if (picked) picked.scrollIntoView({ block: 'nearest' });
   };
-  const kinds = [{ key: 'space', label: T('TEXT_GAME_TYPE_TEAM_SPACE', 'Space') }];
+  const kinds = [
+    { key: 'space', label: T('TEXT_GAME_TYPE_TEAM_SPACE', 'Space') },
+    { key: 'flash_action', label: SF_MODES.flash_action.label },
+    { key: 'bf2_fleet_battle', label: SF_MODES.bf2_fleet_battle.label },
+    { key: 'deep_strike', label: SF_MODES.deep_strike.label }
+  ];
   if (landMaps.length || customMaps.land.length) kinds.push({ key: 'land', label: T('TEXT_GAME_TYPE_TEAM_LAND', 'Land') });
   dlg
     .list('IDC_GAME_TYPE_LIST', kinds, row => {
@@ -263,21 +298,24 @@ export async function openLobby({
       }
     );
   };
+  const sfMode = () => isSfMode(st.mode);
   const row = r => {
-    const s = slots[win.off + r];
+    const sf = sfMode();
+    const s = sf ? (r < 2 ? slots[r] : null) : slots[win.off + r];
     for (const k of ['NAME', 'FACTION', 'COLOR', 'TEAM']) dlg.show(`IDC_PLAYER_${k}_${r}`, !!s);
     if (!s) return;
-    const watching = s.team === SPECTATOR_TEAM;
+    const watching = !sf && s.team === SPECTATOR_TEAM;
     const teamOptions = [
-      ...(s.kind === 'you' ? [{ value: SPECTATOR_TEAM, label: T('TEXT_SPECTATOR', 'Spectator') }] : []),
+      ...(!sf && s.kind === 'you' ? [{ value: SPECTATOR_TEAM, label: T('TEXT_SPECTATOR', 'Spectator') }] : []),
       ...[...Array(st.mode === 'space' ? MAX_TEAMS : 2).keys()].map(t => ({ value: t, label: `${T('TEXT_TEAM', 'Team')} ${t + 1}` }))
     ];
+    const aiOpts = sf ? who.filter(([v]) => v !== 'closed') : who;
     if (s.kind === 'you') dlg.combo(`IDC_PLAYER_NAME_${r}`, [{ value: 'you', label: T('TEXT_PLAYER', 'Player') }], 'you', () => {});
     else
       dlg.combo(
         `IDC_PLAYER_NAME_${r}`,
-        who.map(([value, label]) => ({ value, label })),
-        s.kind,
+        aiOpts.map(([value, label]) => ({ value, label })),
+        sf && s.kind === 'closed' ? 'medium' : s.kind,
         v => {
           s.kind = v;
           refresh();
@@ -295,22 +333,48 @@ export async function openLobby({
       );
       colours(r, s);
     }
-    dlg.combo(`IDC_PLAYER_TEAM_${r}`, teamOptions, s.team, v => {
-      s.team = +v;
-      refresh();
-    });
-    const open = s.kind !== 'closed';
+    // Deep Strike: the team box picks your side's role (the AI takes the other).
+    const strike = st.mode === 'deep_strike';
+    if (strike) {
+      const roles = [
+        { value: 'attack', label: 'Attackers' },
+        { value: 'defend', label: 'Defenders' }
+      ];
+      const mine = st.dsRole === 'defend' ? 'defend' : 'attack';
+      dlg.combo(`IDC_PLAYER_TEAM_${r}`, roles, r === 0 ? mine : mine === 'attack' ? 'defend' : 'attack', v => {
+        st.dsRole = r === 0 ? v : v === 'attack' ? 'defend' : 'attack';
+        refresh();
+      });
+    } else
+      dlg.combo(`IDC_PLAYER_TEAM_${r}`, teamOptions, s.team, v => {
+        s.team = +v;
+        refresh();
+      });
+    const open = sf || s.kind !== 'closed';
     dlg.enable(`IDC_PLAYER_NAME_${r}`, true);
-    for (const k of ['FACTION', 'COLOR', 'TEAM']) dlg.enable(`IDC_PLAYER_${k}_${r}`, open);
+    for (const k of ['FACTION', 'COLOR']) dlg.enable(`IDC_PLAYER_${k}_${r}`, open);
+    dlg.enable(`IDC_PLAYER_TEAM_${r}`, strike || (open && !sf));
     for (const k of ['FACTION', 'COLOR']) dlg.show(`IDC_PLAYER_${k}_${r}`, !watching);
   };
   const rows = () => {
     for (let r = 0; r < win.rows; r++) row(r);
   };
   const refresh = () => {
-    if (st.mode !== 'space') for (const s of slots) if (s.team !== SPECTATOR_TEAM) s.team = Math.max(0, Math.min(1, s.team));
+    const sf = sfMode();
+    if (sf) {
+      if (slots[0]) {
+        slots[0].kind = 'you';
+        slots[0].team = 0;
+      }
+      if (slots[1]) {
+        if (slots[1].kind === 'closed' || slots[1].kind === 'you') slots[1].kind = 'medium';
+        slots[1].team = 1;
+      }
+    } else if (st.mode !== 'space') {
+      for (const s of slots) if (s.team !== SPECTATOR_TEAM) s.team = Math.max(0, Math.min(1, s.team));
+    }
     autoColors(
-      slots.filter(playing),
+      sf ? slots.slice(0, 2) : slots.filter(playing),
       st.teamFactions,
       PALETTE
     );
@@ -321,10 +385,12 @@ export async function openLobby({
     markStarts();
   };
   const win = slotWindow(dlg, {
-    count: () => slots.length,
+    count: () => (sfMode() ? 2 : slots.length),
+    canAdd: () => !sfMode(),
     draw: rows,
     like: 'IDC_SELECT_OPTIONS',
     add: () => {
+      if (sfMode()) return;
       const i = slots.length;
       slots.push({ kind: 'closed', team: i % 2, color: PALETTE[i % PALETTE.length], auto: true });
       refresh();
@@ -366,6 +432,7 @@ export async function openLobby({
       popCap: st.popCap,
       fog: st.fog,
       teamFactions: st.teamFactions,
+      dsRole: st.dsRole,
       slots: slots.map(({ kind, team, color, auto }) => ({ kind, team, color, auto }))
     });
   dlg.on('IDC_SELECT_OPTIONS', async () => {
@@ -379,14 +446,14 @@ export async function openLobby({
     } else leaveTo('./');
   });
   dlg.on('IDC_SKIRMISH_START_GAME_BUTTON', () => {
-    const spectate = slots.some(s => s.kind === 'you' && s.team === SPECTATOR_TEAM);
-    const players = slots
-      .filter(playing)
-      .map(s =>
-        s.kind === 'you'
-          ? { human: true, team: s.team, color: s.color, auto: false }
-          : { human: false, team: s.team, difficulty: s.kind, color: s.color, auto: false }
-      );
+    const isSf = sfMode();
+    const spectate = !isSf && slots.some(s => s.kind === 'you' && s.team === SPECTATOR_TEAM);
+    const activeSlots = isSf ? slots.slice(0, 2) : slots.filter(playing);
+    const players = activeSlots.map((s, idx) =>
+      s.kind === 'you'
+        ? { human: true, team: isSf ? 0 : s.team, color: s.color, auto: false }
+        : { human: false, team: isSf ? 1 : s.team, difficulty: s.kind === 'closed' ? 'medium' : s.kind, color: s.color, auto: false }
+    );
     const used = [...new Set(players.map(p => p.team))].sort((a, b) => a - b);
     if (used.length < 2) {
       note.textContent = 'At least two teams need a player.';
@@ -401,14 +468,16 @@ export async function openLobby({
     remember();
     dlg.close();
     start({
-      mode: st.mode,
+      mode: isSf ? 'space' : st.mode,
       preBuilt: st.preBuilt,
       mapFile: st.mapFile,
       credits: st.credits,
       popCap: st.popCap,
-      fog: st.fog,
+      fog: isSf ? sfModeFog(st.mode) : st.fog,
       teamFactions: used.map(t => st.teamFactions[t]),
       players,
+      ...(isSf ? { spaceBattlefront: true, starfighterMode: st.mode } : st.mode === 'space' && st.spaceBattlefront ? { spaceBattlefront: true } : {}),
+      ...(st.mode === 'deep_strike' ? { sfOptions: { attackerTeam: st.dsRole === 'defend' ? 1 : 0 } } : {}),
       ...(spectate ? { spectate: true } : {})
     });
   });
@@ -418,8 +487,9 @@ export async function openLobby({
 export async function advancedOptions(st) {
   const dlg = await openDialog('IDD_INTERNET_STAGING_DIALOG_ADVANCED_SKIRMISH_OPTIONS');
   if (!dlg) return;
-  if (typeof st.shooter !== 'boolean') st.shooter = !!globalThis.shooterMode;
   const was = { ...st };
+  if (typeof st.shooter !== 'boolean') st.shooter = !!globalThis.shooterMode;
+  if (typeof st.spaceBattlefront !== 'boolean') st.spaceBattlefront = loadSpaceBfPref();
   const LO = 2000,
     HI = 15000,
     toV = c => (c - LO) / (HI - LO),
@@ -482,10 +552,20 @@ export async function advancedOptions(st) {
     gun.classList.toggle('on', st.shooter);
   };
   dlg.el.appendChild(gun);
+  const sbf = fog.cloneNode(true);
+  sbf.style.top = parseFloat(fog.style.top || like.y) + 60 + 'px';
+  sbf.lastChild.textContent = 'Space Battlefront mode';
+  sbf.classList.toggle('on', !!st.spaceBattlefront);
+  sbf.onclick = () => {
+    st.spaceBattlefront = !st.spaceBattlefront;
+    sbf.classList.toggle('on', st.spaceBattlefront);
+  };
+  dlg.el.appendChild(sbf);
   show();
   return new Promise(done => {
     dlg.on('IDC_BUTTON_ACCEPT', () => {
       shooterPref(!!st.shooter);
+      spaceBfPref(!!st.spaceBattlefront);
       dlg.close();
       done(true);
     });
@@ -499,7 +579,9 @@ export async function advancedOptions(st) {
       st.popCap = 0;
       st.fog = true;
       st.shooter = false;
+      st.spaceBattlefront = false;
       gun.classList.toggle('on', false);
+      sbf.classList.toggle('on', false);
       show();
     });
   });

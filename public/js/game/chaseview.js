@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { keysOf, keyName } from './keybinds.js';
+import { sbfLog } from './battlefrontlog.js';
+import { CockpitView } from './cockpitview.js';
 
 const BLEND = 0.9;
 const LOOK = 0.0025;
@@ -10,9 +12,19 @@ const LIFT = 0.2;
 const _box = new THREE.Box3(),
   _dir = new THREE.Vector3(),
   _fwd = new THREE.Vector3(),
+  _up = new THREE.Vector3(),
+  _right = new THREE.Vector3(),
+  _back = new THREE.Vector3(),
   _eye = new THREE.Vector3(),
+  _cpEye = new THREE.Vector3(),
   _at = new THREE.Vector3(),
-  _from = new THREE.Vector3();
+  _from = new THREE.Vector3(),
+  _mat = new THREE.Matrix4(),
+  _shipQ = new THREE.Quaternion(),
+  _cpQ = new THREE.Quaternion(),
+  _chaseQ = new THREE.Quaternion(),
+  _freeQ = new THREE.Quaternion(),
+  _freeEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 const ease = t => t * t * (3 - 2 * t);
 
 export class ChaseView {
@@ -22,6 +34,35 @@ export class ChaseView {
     this.k = 0;
     this.yaw = 0;
     this.pitch = 0.18;
+    this.roll = 0;
+    this.mode = 'orbit'; // 'orbit' | 'chase' | 'cockpit'
+    this.flightPose = null;
+    this.lookBehind = false;
+    this.behindBlend = 0;
+    this.freeLookActive = false;
+    this.freeYaw = 0;
+    this.freePitch = 0;
+    this.baseFov = 0;
+    this.baseNear = 0;
+    this.lastEye = new THREE.Vector3();
+    this.lastAt = new THREE.Vector3();
+    this.lastQuat = new THREE.Quaternion();
+    this.hasLastFlight = false;
+    this.transferFromPos = new THREE.Vector3();
+    this.transferFromQuat = new THREE.Quaternion();
+    this.transferT = 1;
+    this.speedNorm = 0;
+    this.boosting = false;
+    this.cockpit = null;
+    this.cockpitBlend = 0; // smooth 0 (chase) <-> 1 (cockpit) transition
+    this.prevSpeed = null;
+    this.accelNorm = 0; // smoothed -1 (braking) .. +1 (hard accel)
+    this.mfdState = null;
+    this.speedLines = null;
+    this.dustPhase = 0;
+    this.speedPhase = 0;
+    this.smoothEye = new THREE.Vector3();
+    this.hasSmoothEye = false;
     this.dist = 100;
     this.size = 20;
     this.height = 10;
@@ -44,22 +85,49 @@ export class ChaseView {
     return this.on || this.k > 0;
   }
 
+  get inCockpit() {
+    return this.on && this.k > 0.78 && this.cockpitBlend > 0.72;
+  }
+
+  prewarmCockpit(shipType = '') {
+    (this.cockpit ||= new CockpitView()).prewarm(shipType);
+  }
+
   enter(x, y, z, size, heading, start = 0, obj = null) {
-    this.size = Math.max(4, size || 20);
-    this.height = this.size * 0.5;
+    let baseSize = Math.max(4, size || 20);
+    let boxH = baseSize;
+    let maxZOff = baseSize * 0.5;
+    let minZOff = -baseSize * 0.5;
     if (obj) {
       _box.setFromObject(obj);
-      if (!_box.isEmpty()) this.height = Math.min(this.size * 4, Math.max(this.size * 0.2, _box.max.z - z));
+      if (!_box.isEmpty()) {
+        const bw = _box.max.x - _box.min.x;
+        const bl = _box.max.y - _box.min.y;
+        boxH = _box.max.z - _box.min.z;
+        maxZOff = _box.max.z - z;
+        minZOff = _box.min.z - z;
+        // Scale camera distance to fit tall/wide ships (StarViper, B-Wing, Slave I, Hound's Tooth, IG-2000, Falcon)
+        const visualSpan = Math.max(bw, bl, boxH * 1.45);
+        baseSize = Math.max(baseSize, visualSpan * 0.52);
+      }
     }
-    this.min = this.size * 1.6;
+    this.size = baseSize;
+    // Keep camera eye height modest relative to the ship's center so tall lower wings/hulls never clip off the bottom edge!
+    this.height = Math.min(this.size * 0.95, Math.max(this.size * 0.25, maxZOff * 0.65));
+    this.centerZOffset = (maxZOff + minZOff) * 0.35;
+    this.min = this.size * 1.8;
     this.max = Math.max(this.size * 40, start * 8);
     if (!this.on && this.k <= 0) {
-      this.dist = Math.min(this.max, Math.max(this.min, this.size * 4.5, start));
+      this.dist = Math.min(this.max, Math.max(this.min, this.size * 4.4, start));
       this.yaw = heading || 0;
       this.pitch = 0.18;
     }
     this.setPivot(x, y, z);
+    this.cockpitBlend = this.mode === 'cockpit' ? 1 : 0;
+    this.last = performance.now();
+    this.transferT = 1;
     this.on = true;
+    sbfLog('ChaseView', 'entered', { mode: this.mode, x: Math.round(x), y: Math.round(y), z: Math.round(z) });
     try {
       const p = this.dom.requestPointerLock?.();
       if (p && p.catch) p.catch(() => {});
@@ -70,11 +138,64 @@ export class ChaseView {
   exit() {
     if (!this.on) return;
     this.on = false;
+    this.freeLookActive = false;
+    this.freeYaw = 0;
+    this.freePitch = 0;
+    this.lookBehind = false;
+    this.behindBlend = 0;
+    this.boosting = 0;
+    this.prevSpeed = null;
+    this.accelNorm = 0;
+    this.camClipFrac = 0;
+    this.chaseHead = undefined;
+    this.chasePitch = undefined;
+    if (this.cockpit) this.cockpit.root.visible = false;
+    if (this.speedLines) this.speedLines.visible = false;
+    sbfLog('ChaseView', 'exited');
     if (document.pointerLockElement === this.dom) {
       this.locked = false;
       document.exitPointerLock?.();
     }
     this.showReticle(false);
+  }
+
+  beginTransferGlide(cam) {
+    if (!cam) return;
+    this.transferFromPos.copy(cam.position);
+    this.transferFromQuat.copy(cam.quaternion);
+    this.transferT = 0;
+    this.prevSpeed = null;
+    this.chaseHead = undefined;
+    this.chasePitch = undefined;
+  }
+
+  freeLook(dx, dy) {
+    if (!this.on) return;
+    this.freeYaw -= dx * LOOK;
+    this.freePitch -= dy * LOOK;
+    if (this.mode === 'cockpit') {
+      this.freeYaw = Math.min(1.75, Math.max(-1.75, this.freeYaw));
+      this.freePitch = Math.min(1.15, Math.max(-0.65, this.freePitch));
+    } else {
+      this.freePitch = Math.min(1.4, Math.max(-1.4, this.freePitch));
+    }
+  }
+
+  setFlightPose(x, y, z, heading, pitch, roll, mode = 'chase', speedNorm = 0, boostVisual = 0, yawRate = 0, pitchRate = 0, rollRate = 0, shipType = '', speed = 0, mfdState = null) {
+    this.setPivot(x, y, z);
+    this.mode = mode;
+    this.speedNorm = speedNorm;
+    this.boosting = +boostVisual || 0;
+    this.mfdState = mfdState;
+    const fp = (this.flightPose ||= { heading: 0, pitch: 0, roll: 0, yawRate: 0, pitchRate: 0, rollRate: 0, shipType: '', speed: 0 });
+    fp.heading = heading || 0;
+    fp.pitch = pitch || 0;
+    fp.roll = roll || 0;
+    fp.yawRate = yawRate || 0;
+    fp.pitchRate = pitchRate || 0;
+    fp.rollRate = rollRate || 0;
+    fp.shipType = shipType || '';
+    fp.speed = speed || 0;
   }
 
   setPivot(x, y, z) {
@@ -94,17 +215,591 @@ export class ChaseView {
     this.dist = Math.min(this.max, Math.max(this.min, this.dist * Math.exp(notches * 0.15)));
   }
 
-  frame(cam, lx, ly, lz, floor = null) {
+  _makeVfxTexture(kind) {
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+    const isDust = kind === 'dust';
+    const w = isDust ? 64 : 64;
+    const h = isDust ? 64 : 256;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext?.('2d');
+    if (!ctx) return null;
+    const img = ctx.createImageData(w, h);
+    const d = img.data;
+    for (let y = 0; y < h; y++) {
+      const ny = (y + 0.5) / h; // 0 = top (v=1, leading head), 1 = bottom (v=0, trailing tail)
+      for (let x = 0; x < w; x++) {
+        const nx = ((x + 0.5) / w) * 2 - 1; // -1..+1 across width
+        let r = 0,
+          g = 0,
+          b = 0,
+          a = 0;
+        if (isDust) {
+          const ny2 = ny * 2 - 1;
+          const r2 = nx * nx + ny2 * ny2;
+          if (r2 < 1) {
+            const edge = 1 - r2;
+            const core = Math.exp(-r2 * 11.0);
+            const halo = edge * edge * edge * 0.42;
+            const lum = Math.min(1, core * 0.92 + halo);
+            r = 215 + 40 * core;
+            g = 236 + 19 * core;
+            b = 255;
+            a = lum * 255;
+          }
+        } else {
+          // Soft feathered ion-slipstream streak: bright pinpoint stardust head fading smoothly
+          // into a translucent cool-cyan wispy tail, strictly zero alpha along all 4 borders.
+          const edgeX = Math.max(0, 1 - nx * nx);
+          const coreW = Math.exp(-nx * nx * 15.0);
+          const haloW = Math.pow(edgeX, 2.4);
+          const headT = Math.min(1, ny / 0.12);
+          const headIn = headT * headT * (3 - 2 * headT);
+          const tailFrac = Math.max(0, (ny - 0.08) / 0.92);
+          const tailOut = Math.pow(Math.max(0, 1 - tailFrac), 2.35);
+          const longEnv = headIn * tailOut;
+          const pin = Math.exp(-Math.pow((ny - 0.095) / 0.055, 2)) * Math.exp(-nx * nx * 8.5);
+          const body = (coreW * 0.68 + haloW * 0.36) * longEnv;
+          const alpha = Math.min(1, body + pin * 0.72) * Math.min(1, edgeX * 3.5);
+          const hot = Math.min(1, pin * 0.9 + coreW * longEnv * 0.45);
+          r = 128 + 127 * hot;
+          g = 204 + 51 * hot;
+          b = 255;
+          a = alpha * 255;
+        }
+        const idx = (y * w + x) * 4;
+        d[idx] = Math.min(255, Math.max(0, Math.round(r)));
+        d[idx + 1] = Math.min(255, Math.max(0, Math.round(g)));
+        d[idx + 2] = Math.min(255, Math.max(0, Math.round(b)));
+        d[idx + 3] = Math.min(255, Math.max(0, Math.round(a)));
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  initSpeedStreaks(scene) {
+    if (this.speedLines || !scene) return;
+    const makeLayer = (count, texKind, renderOrder) => {
+      const pos = new Float32Array(count * 6 * 3);
+      const uv = new Float32Array(count * 6 * 2);
+      const col = new Float32Array(count * 6 * 3);
+      for (let i = 0; i < count; i++) {
+        const uo = i * 12;
+        // Tri 1: headL (0,1), headR (1,1), tailR (1,0)
+        uv[uo] = 0;
+        uv[uo + 1] = 1;
+        uv[uo + 2] = 1;
+        uv[uo + 3] = 1;
+        uv[uo + 4] = 1;
+        uv[uo + 5] = 0;
+        // Tri 2: headL (0,1), tailR (1,0), tailL (0,0)
+        uv[uo + 6] = 0;
+        uv[uo + 7] = 1;
+        uv[uo + 8] = 1;
+        uv[uo + 9] = 0;
+        uv[uo + 10] = 0;
+        uv[uo + 11] = 0;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      const map = this._makeVfxTexture(texKind);
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        map,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.25,
+        depthTest: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = renderOrder;
+      mesh.visible = false;
+      return mesh;
+    };
+
+    const group = new THREE.Group();
+    group.frustumCulled = false;
+    group.visible = false;
+    const dustMesh = makeLayer(68, 'dust', 5);
+    const slipMesh = makeLayer(52, 'slip', 6);
+    group.add(dustMesh, slipMesh);
+    group.userData.dustMesh = dustMesh;
+    group.userData.slipMesh = slipMesh;
+    scene.add(group);
+    this.speedLines = group;
+  }
+
+  updateSpeedStreaks(cam, scene, dtReal) {
+    if (!scene) return;
+    if (!this.speedLines) this.initSpeedStreaks(scene);
+    const group = this.speedLines;
+    if (!group) return;
+    const dustMesh = group.userData.dustMesh;
+    const slipMesh = group.userData.slipMesh;
+
+    const bv = this.boosting || 0;
+    const acc = Math.max(0, this.accelNorm || 0);
+    const spd = this.speedNorm || 0;
+    const entryGate = this.k >= 0.96 ? Math.min(1, (this.k - 0.96) / 0.04) : 0;
+    const inFlight = this.on && (this.mode === 'chase' || this.mode === 'cockpit') && entryGate > 0.01;
+
+    if (!inFlight) {
+      group.visible = false;
+      dustMesh.visible = false;
+      slipMesh.visible = false;
+      return;
+    }
+
+    // Freeze phases cleanly when paused (dtReal === 0) so there is zero jitter.
+    if (dtReal > 0) {
+      this.dustPhase = (this.dustPhase + dtReal * (0.28 + spd * 0.85 + bv * 1.45 + acc * 0.45)) % 1000;
+      this.speedPhase = (this.speedPhase + dtReal * (1.05 + spd * 1.65 + bv * 4.4 + acc * 2.1)) % 1000;
+    }
+
+    group.visible = true;
+    group.position.copy(cam.position);
+    group.quaternion.copy(cam.quaternion);
+
+    const cp = this.inCockpit;
+
+    // Layer 1: Subtle Ambient Cosmic Stardust (always gently drifting at cruise, outer periphery)
+    const dustActive = spd > 0.04 || bv > 0.02 || acc > 0.05;
+    if (!dustActive) {
+      dustMesh.visible = false;
+    } else {
+      dustMesh.visible = true;
+      const dustOp = (0.14 + Math.min(1, spd * 0.72 + bv * 0.28) * 0.14) * entryGate;
+      dustMesh.material.opacity = dustOp;
+      const pos = dustMesh.geometry.attributes.position.array;
+      const col = dustMesh.geometry.attributes.color.array;
+      const count = pos.length / 18;
+      const nearZ = cp ? 3.8 : 14.0;
+      const spanZ = cp ? 38.0 : 56.0;
+      const minRad = cp ? 2.6 : 8.5;
+      const radSpan = cp ? 11.5 : 20.0;
+      const baseLen = 0.24 + spd * 0.95 + bv * 0.75 + acc * 0.35;
+      const baseHalfW = cp ? 0.058 : 0.098;
+      for (let i = 0; i < count; i++) {
+        const o = i * 18;
+        const h1 = (i * 0.6180339887) % 1;
+        const h2 = (i * 0.7548776662) % 1;
+        const ang = (i * 2.3999632 + h1 * 0.45) % (Math.PI * 2);
+        const rad = minRad + Math.pow(h2, 0.78) * radSpan;
+        const rate = 0.68 + h1 * 0.64;
+        const phase = (this.dustPhase * rate + i * 0.193) % 1;
+        const zHead = -(nearZ + (1 - phase) * spanZ);
+        const moteLen = baseLen * (0.65 + h2 * 0.75);
+        const zTail = zHead - moteLen;
+        const ca = Math.cos(ang),
+          sa = Math.sin(ang);
+        const x = ca * rad;
+        const y = sa * rad;
+        const env = Math.sin(phase * Math.PI);
+        const fade = env * Math.sqrt(Math.max(0, env));
+        const wNow = baseHalfW * (0.7 + h1 * 0.65);
+        const tx = -sa * wNow;
+        const ty = ca * wNow;
+        // Tri 1: headL, headR, tailR
+        pos[o] = x - tx;
+        pos[o + 1] = y - ty;
+        pos[o + 2] = zHead;
+        pos[o + 3] = x + tx;
+        pos[o + 4] = y + ty;
+        pos[o + 5] = zHead;
+        pos[o + 6] = x + tx * 0.85;
+        pos[o + 7] = y + ty * 0.85;
+        pos[o + 8] = zTail;
+        // Tri 2: headL, tailR, tailL
+        pos[o + 9] = x - tx;
+        pos[o + 10] = y - ty;
+        pos[o + 11] = zHead;
+        pos[o + 12] = x + tx * 0.85;
+        pos[o + 13] = y + ty * 0.85;
+        pos[o + 14] = zTail;
+        pos[o + 15] = x - tx * 0.85;
+        pos[o + 16] = y - ty * 0.85;
+        pos[o + 17] = zTail;
+        // Subtle organic stardust tint (ice-white / pale cyan / faint warm starlight)
+        const tint = (i % 5) * 0.25;
+        const r = (0.76 + tint * 0.22) * fade;
+        const g = (0.88 + tint * 0.1) * fade;
+        const b = (0.98 - (i % 7 === 0 ? 0.08 : 0)) * fade;
+        for (let v = 0; v < 6; v++) {
+          const co = o + v * 3;
+          col[co] = r;
+          col[co + 1] = g;
+          col[co + 2] = b;
+        }
+      }
+      dustMesh.geometry.attributes.position.needsUpdate = true;
+      dustMesh.geometry.attributes.color.needsUpdate = true;
+    }
+
+    // Layer 2: Acceleration & Afterburner Ion-Slipstream (smoothly ramps in on accelNorm > 0.1 or boost)
+    const accelRaw = Math.max(0, (acc - 0.1) / 0.9);
+    const accelSmooth = accelRaw * accelRaw * (3 - 2 * accelRaw);
+    const topCruiseWhisper = Math.max(0, (spd - 0.86) / 0.14) * 0.16;
+    const slipIntensity = Math.min(1, accelSmooth * 0.72 + bv * 0.96 + topCruiseWhisper) * entryGate;
+
+    if (slipIntensity <= 0.025) {
+      slipMesh.visible = false;
+    } else {
+      slipMesh.visible = true;
+      slipMesh.material.opacity = Math.min(0.54, slipIntensity * 0.52);
+      const pos = slipMesh.geometry.attributes.position.array;
+      const col = slipMesh.geometry.attributes.color.array;
+      const count = pos.length / 18;
+      const activeCount = Math.max(4, Math.min(count, Math.round(count * Math.min(1, 0.22 + slipIntensity * 0.85))));
+      const baseLen = 2.4 + slipIntensity * 7.2 + bv * 5.2;
+      const baseHalfW = (cp ? 0.065 : 0.105) + slipIntensity * (cp ? 0.055 : 0.085) + bv * (cp ? 0.03 : 0.045);
+      const nearZ = cp ? 4.4 : 15.5;
+      const spanZ = cp ? 34.0 : 48.0;
+      const minRad = cp ? 3.0 : 9.2;
+      const radSpan = cp ? 10.5 : 16.5;
+      for (let i = 0; i < count; i++) {
+        const o = i * 18;
+        if (i >= activeCount) {
+          for (let k = 0; k < 18; k++) {
+            pos[o + k] = 0;
+            col[o + k] = 0;
+          }
+          continue;
+        }
+        const h1 = (i * 0.3819660113) % 1;
+        const h2 = (i * 0.8392867552) % 1;
+        const ang = (i * 2.3999632 + (i % 3) * 0.31 + h1 * 0.22) % (Math.PI * 2);
+        const rad = minRad + Math.pow(h2, 0.85) * radSpan;
+        const speedMul = 0.78 + h1 * 0.48;
+        const phase = (this.speedPhase * speedMul + i * 0.137) % 1;
+        const zHead = -(nearZ + (1 - phase) * spanZ);
+        const streakLen = baseLen * (0.65 + h2 * 0.85);
+        const zTail = zHead - streakLen;
+        const ca = Math.cos(ang),
+          sa = Math.sin(ang);
+        const x = ca * rad;
+        const y = sa * rad;
+        const env = Math.sin(phase * Math.PI);
+        const wNow = baseHalfW * (0.72 + h1 * 0.56) * (0.45 + 0.55 * env);
+        const tx = -sa * wNow;
+        const ty = ca * wNow;
+        // Tri 1: headL, headR, tailR
+        pos[o] = x - tx;
+        pos[o + 1] = y - ty;
+        pos[o + 2] = zHead;
+        pos[o + 3] = x + tx;
+        pos[o + 4] = y + ty;
+        pos[o + 5] = zHead;
+        pos[o + 6] = x + tx * 0.72;
+        pos[o + 7] = y + ty * 0.72;
+        pos[o + 8] = zTail;
+        // Tri 2: headL, tailR, tailL
+        pos[o + 9] = x - tx;
+        pos[o + 10] = y - ty;
+        pos[o + 11] = zHead;
+        pos[o + 12] = x + tx * 0.72;
+        pos[o + 13] = y + ty * 0.72;
+        pos[o + 14] = zTail;
+        pos[o + 15] = x - tx * 0.72;
+        pos[o + 16] = y - ty * 0.72;
+        pos[o + 17] = zTail;
+
+        // Smooth fade-in/out at near/far Z ends + cool-cyan / ice-blue / plasma tinting
+        const fade = env * env * (0.65 + 0.35 * h1);
+        const iceMix = h2;
+        const r = (0.58 + iceMix * 0.28 - bv * 0.08) * fade;
+        const g = (0.86 + iceMix * 0.11 - bv * 0.02) * fade;
+        const b = 1.0 * fade;
+        for (let v = 0; v < 6; v++) {
+          const co = o + v * 3;
+          col[co] = r;
+          col[co + 1] = g;
+          col[co + 2] = b;
+        }
+      }
+      slipMesh.geometry.attributes.position.needsUpdate = true;
+      slipMesh.geometry.attributes.color.needsUpdate = true;
+    }
+
+    group.updateMatrixWorld(true);
+  }
+
+  frame(cam, lx, ly, lz, floor = null, scene = null, world = null) {
     const now = performance.now(),
       real = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0;
     this.last = now;
     this.k = Math.min(1, Math.max(0, this.k + (this.on ? real : -real) / BLEND));
+    if (!this.baseFov && cam.fov) this.baseFov = cam.fov;
+    if (!this.baseNear && cam.near) this.baseNear = cam.near;
+    (this.rtsPos ||= new THREE.Vector3()).copy(cam.position);
+    const dtReal = real || 1 / 60;
+    // Smooth 0.28s 1st-person <-> 3rd-person camera blend
+    const wantCockpit = this.on && this.mode === 'cockpit' && !this.lookBehind ? 1 : 0;
+    const stepCp = dtReal / 0.28;
+    if (this.cockpitBlend < wantCockpit) this.cockpitBlend = Math.min(1, this.cockpitBlend + stepCp);
+    else if (this.cockpitBlend > wantCockpit) this.cockpitBlend = Math.max(0, this.cockpitBlend - stepCp);
+
+    // Track smoothly-sampled longitudinal acceleration (change-gated so 30Hz sim ticks never cause 60/144Hz camera stutter!)
+    if (this.flightPose && !this.paused) {
+      const spNow = this.flightPose.speed || 0;
+      this.accelElapsed = (this.accelElapsed || 0) + dtReal;
+      if (this.prevSpeed === null) {
+        this.prevSpeed = spNow;
+        this.targetAccel = 0;
+        this.accelElapsed = 0;
+      } else if (Math.abs(spNow - this.prevSpeed) > 0.05) {
+        const dtSample = Math.max(1 / 35, this.accelElapsed);
+        this.targetAccel = Math.max(-1, Math.min(1, (spNow - this.prevSpeed) / (dtSample * 240)));
+        this.prevSpeed = spNow;
+        this.accelElapsed = 0;
+      } else if (this.accelElapsed > 0.12) {
+        this.targetAccel = 0;
+      }
+      this.accelNorm += ((this.targetAccel || 0) - this.accelNorm) * Math.min(1, 1 - Math.exp(-5.5 * dtReal));
+    } else if (!this.flightPose) {
+      this.prevSpeed = null;
+      this.targetAccel = 0;
+      this.accelElapsed = 0;
+      this.accelNorm = 0;
+    }
+
+    if (this.baseFov && cam.updateProjectionMatrix) {
+      const isFlight = this.on && (this.mode === 'chase' || this.mode === 'cockpit');
+      const targetFov = isFlight
+        ? this.baseFov - 4 + this.speedNorm * 10 + this.boosting * 16 + this.accelNorm * 8
+        : this.baseFov;
+      const targetNear = isFlight ? (this.cockpitBlend > 0.5 ? 0.12 : 1.5) : this.baseNear;
+      const projLerp = this.paused ? 0 : Math.min(1, 1 - Math.exp(-11 * dtReal));
+      if (this.curFov === undefined) this.curFov = cam.fov || this.baseFov;
+      if (!this.paused && Math.abs(this.curFov - targetFov) > 0.04) {
+        this.curFov += (targetFov - this.curFov) * projLerp;
+      }
+      let projDirty = false;
+      if (Math.abs((cam.fov || this.baseFov) - this.curFov) > 0.02) {
+        cam.fov = this.curFov;
+        projDirty = true;
+      }
+      if (targetNear && Math.abs((cam.near || this.baseNear) - targetNear) > 0.01) {
+        cam.near = targetNear;
+        projDirty = true;
+      }
+      if (projDirty) cam.updateProjectionMatrix();
+    }
     if (this.k <= 0 && !this.on) {
+      this.mode = 'orbit';
+      this.flightPose = null;
+      this.hasLastFlight = false;
       this.last = 0;
       return;
     }
-    const cp = Math.cos(this.pitch),
-      p = this.pivot;
+    const p = this.pivot,
+      fp = this.flightPose;
+    if (fp && (this.mode === 'chase' || this.mode === 'cockpit')) {
+      const ch = Math.cos(fp.heading),
+        sh = Math.sin(fp.heading),
+        cp = Math.cos(fp.pitch),
+        sp = Math.sin(fp.pitch);
+      _fwd.set(ch * cp, sh * cp, sp);
+      // Local up vector with roll applied around forward axis (A = roll left / CCW, D = roll right / CW).
+      const sr = Math.sin(fp.roll),
+        cr = Math.cos(fp.roll);
+      const ux = -ch * sp * cr - sh * sr;
+      const uy = -sh * sp * cr + ch * sr;
+      const uz = cp * cr;
+      if (!this.freeLookActive && (Math.abs(this.freeYaw) > 1e-4 || Math.abs(this.freePitch) > 1e-4)) {
+        const settle = Math.exp(-10 * dtReal);
+        this.freeYaw *= settle;
+        this.freePitch *= settle;
+      }
+
+      // Compute cockpit pose (eye + ship basis quaternion + free-look head quaternion).
+      _cpEye.set(p.x, p.y, p.z).addScaledVector(_fwd, this.size * 0.28);
+      _cpEye.x += ux * (this.size * 0.12);
+      _cpEye.y += uy * (this.size * 0.12);
+      _cpEye.z += uz * (this.size * 0.12);
+      _up.set(ux, uy, uz).normalize();
+      _back.copy(_fwd).negate();
+      _right.crossVectors(_fwd, _up).normalize();
+      _up.crossVectors(_back, _right).normalize();
+      _mat.makeBasis(_right, _up, _back);
+      _shipQ.setFromRotationMatrix(_mat);
+      const fy = Math.max(-1.75, Math.min(1.75, this.freeYaw));
+      const fpitch = Math.max(-0.65, Math.min(1.15, this.freePitch));
+      _freeEuler.set(fpitch, fy, 0, 'YXZ');
+      _freeQ.setFromEuler(_freeEuler);
+      _cpQ.copy(_shipQ).multiply(_freeQ);
+
+      // Compute 3rd-person chase pose with silky wrap-safe angle spring directly chasing ship heading/pitch
+      // (zero 30Hz input step jitter — smooth at 60/120/144Hz!).
+      const targetBehind = this.lookBehind ? 1 : 0;
+      this.behindBlend += (targetBehind - this.behindBlend) * Math.min(1, 1 - Math.exp(-14 * dtReal));
+      if (this.chaseHead === undefined || !this.hasLastFlight) {
+        this.chaseHead = fp.heading;
+        this.chasePitch = fp.pitch;
+      } else {
+        let dH = fp.heading - this.chaseHead;
+        while (dH > Math.PI) dH -= Math.PI * 2;
+        while (dH < -Math.PI) dH += Math.PI * 2;
+        const maxYaw = 0.21;
+        if (dH > maxYaw) {
+          this.chaseHead = fp.heading - maxYaw;
+          dH = maxYaw;
+        } else if (dH < -maxYaw) {
+          this.chaseHead = fp.heading + maxYaw;
+          dH = -maxYaw;
+        }
+        let dP = fp.pitch - this.chasePitch;
+        const maxPitch = 0.13;
+        if (dP > maxPitch) {
+          this.chasePitch = fp.pitch - maxPitch;
+          dP = maxPitch;
+        } else if (dP < -maxPitch) {
+          this.chasePitch = fp.pitch + maxPitch;
+          dP = -maxPitch;
+        }
+        const follow = 1 - Math.exp(-(this.boosting > 0.1 ? 8.0 : 11.5) * dtReal);
+        this.chaseHead += dH * follow;
+        this.chasePitch += dP * follow;
+      }
+      let lagH = this.chaseHead - fp.heading;
+      while (lagH > Math.PI) lagH -= Math.PI * 2;
+      while (lagH < -Math.PI) lagH += Math.PI * 2;
+      const lagP = this.chasePitch - fp.pitch;
+      const lagScale = 1 - this.behindBlend;
+      const cpSmooth = ease(this.cockpitBlend);
+      const yawOff = this.behindBlend * Math.PI + (1 - cpSmooth) * this.freeYaw;
+      const eyeYaw = fp.heading + yawOff + lagH * lagScale;
+      const orbPitch = fp.pitch + (1 - cpSmooth) * this.freePitch + lagP * lagScale;
+      const cy = Math.cos(eyeYaw),
+        sy = Math.sin(eyeYaw),
+        cop = Math.cos(orbPitch),
+        sop = Math.sin(orbPitch);
+      const accelPull = this.accelNorm * 14 + this.boosting * 20 + (this.speedNorm - 0.5) * 8;
+      const orbDist = Math.max(this.dist * (0.82 + 0.32 * this.behindBlend) + accelPull, this.size * 3.1);
+      const isPaused = !!this.paused;
+      const shake = isPaused ? 0 : this.boosting > 0.15 ? (this.boosting - 0.15) * 0.14 : 0;
+      const shX = shake ? Math.sin(now * 0.045) * shake : 0;
+      const shZ = shake ? Math.cos(now * 0.058) * shake : 0;
+      const zBias = this.centerZOffset || 0;
+      _eye.set(p.x - cy * cop * orbDist + shX, p.y - sy * cop * orbDist, p.z + zBias - sop * orbDist + this.height * 0.92 + shZ);
+      // Bound 3rd-person chase camera outside capital ships, space stations, turrets, and asteroids.
+      if (world && typeof world.meshStepNormal === 'function' && world.units) {
+        const dx = _eye.x - p.x,
+          dy = _eye.y - p.y,
+          dz = _eye.z - p.z;
+        const rayLen = Math.hypot(dx, dy, dz);
+        let bestFrac = 1.0;
+        if (rayLen > 1) {
+          for (const obs of world.units) {
+            if (!obs || obs.dead || obs.isFighter) continue;
+            if (obs.type && (obs.type.bool('Is_Nebula') || obs.type.bool('Is_Ion_Storm'))) continue;
+            const reach = Math.max(obs.hitRadius || 0, obs.collR || 0, obs.visualRadius || 0, obs.hitA || 0, obs.hitB || 0) + rayLen + 20;
+            const odx = p.x - obs.x,
+              ody = p.y - obs.y,
+              odz = p.z - (obs.z || 0);
+            if (odx * odx + ody * ody + odz * odz > reach * reach) continue;
+            const t = world.meshStepNormal(obs, p.x, p.y, p.z, _eye.x, _eye.y, _eye.z, null);
+            if (t >= 0) {
+              const pad = Math.min(0.45, 5.5 / rayLen);
+              bestFrac = Math.min(bestFrac, Math.max(Math.min(0.95, (this.size * 1.15) / rayLen), t - pad));
+            }
+          }
+        }
+        const curFrac = this.camClipFrac ?? 1.0;
+        const rate = bestFrac < curFrac ? 24 : 7;
+        this.camClipFrac = curFrac + (bestFrac - curFrac) * Math.min(1, 1 - Math.exp(-rate * dtReal));
+        if (this.camClipFrac < 0.999) {
+          _eye.set(p.x + dx * this.camClipFrac, p.y + dy * this.camClipFrac, p.z + dz * this.camClipFrac);
+        }
+      }
+      if (floor) _eye.z = Math.max(_eye.z, floor(_eye.x, _eye.y));
+      _at.set(p.x + cy * cop * orbDist * 2.2, p.y + sy * cop * orbDist * 2.2, p.z + sop * orbDist * 2.2);
+
+      // Exiting Battlefront mode: roll-continuous slerp back to RTS Battle View (zero roll snap!).
+      if (!this.on && this.hasLastFlight) {
+        if (this.cockpit) this.cockpit.root.visible = false;
+        const s = ease(this.k);
+        _from.copy(cam.position);
+        cam.up.set(0, 0, 1);
+        cam.lookAt(lx, ly, lz);
+        _chaseQ.copy(cam.quaternion);
+        cam.position.lerpVectors(_from, this.lastEye, s);
+        cam.quaternion.copy(_chaseQ).slerp(this.lastQuat, s);
+        return;
+      }
+
+      const cpT = ease(this.cockpitBlend);
+      const enterS = ease(this.k);
+      // Compute target chase quaternion cleanly
+      cam.position.copy(_eye);
+      cam.up.set(0, 0, 1);
+      cam.lookAt(_at);
+      _chaseQ.copy(cam.quaternion);
+
+      // Desired flight pose (interpolated smoothly between 3rd-person chase and 1st-person cockpit)
+      const desiredEye = _from.lerpVectors(_eye, _cpEye, cpT);
+      const desiredQ = _chaseQ.clone().slerp(_cpQ, cpT);
+
+      // Smoothly blend RTS entry swoop AND/OR wingman/squadron transfer glide
+      if (enterS < 0.999) {
+        // Re-read RTS camera pose from before our temp lookAt (cam still holds _eye; use lastEye or rig pose via lx,ly,lz)
+        cam.position.copy(this.hasLastFlight ? this.lastEye : _eye);
+      }
+      if (this.transferT < 1) {
+        this.transferT = Math.min(1, this.transferT + dtReal / 0.42);
+        const tt = ease(this.transferT);
+        cam.position.lerpVectors(this.transferFromPos, desiredEye, tt);
+        cam.quaternion.copy(this.transferFromQuat).slerp(desiredQ, tt);
+      } else if (enterS < 0.999) {
+        // Smooth RTS -> flight swoop using quaternion slerp (no roll snap!)
+        const rtsPos = _at.copy(this.rtsPos || desiredEye);
+        cam.position.copy(rtsPos);
+        cam.up.set(0, 0, 1);
+        cam.lookAt(lx, ly, lz);
+        const rtsQ = _chaseQ.copy(cam.quaternion);
+        cam.position.lerpVectors(rtsPos, desiredEye, enterS);
+        cam.quaternion.copy(rtsQ).slerp(desiredQ, enterS);
+      } else {
+        cam.position.copy(desiredEye);
+        cam.quaternion.copy(desiredQ);
+      }
+      this.lastEye.copy(cam.position);
+      this.lastQuat.copy(cam.quaternion);
+      this.lastAt.copy(cam.position).addScaledVector(_fwd, 500);
+      this.hasLastFlight = true;
+
+      const showCp = this.inCockpit;
+      if (showCp) {
+        (this.cockpit ||= new CockpitView()).update(
+          cam,
+          true,
+          isPaused ? 0 : fp.yawRate || 0,
+          isPaused ? 0 : fp.pitchRate || 0,
+          dtReal,
+          scene,
+          _shipQ,
+          isPaused ? 0 : fp.rollRate || 0,
+          fp.shipType || '',
+          isPaused ? 0 : this.accelNorm,
+          isPaused ? 0 : this.boosting,
+          this.mfdState
+        );
+      } else if (this.cockpit) {
+        this.cockpit.root.visible = false;
+      }
+      this.updateSpeedStreaks(cam, scene, isPaused ? 0 : dtReal);
+      return;
+    }
+    const cp = Math.cos(this.pitch);
     _fwd.set(Math.cos(this.yaw) * cp, Math.sin(this.yaw) * cp, -Math.sin(this.pitch));
     _eye.set(p.x, p.y, p.z + this.height).addScaledVector(_fwd, -this.dist);
     _eye.z += this.dist * LIFT;
@@ -135,7 +830,7 @@ export class ChaseView {
 
   showReticle(on) {
     if (!this.reticle) {
-      const st = document.createElement('style');
+      const st = (this.styleEl = document.createElement('style'));
       st.textContent = `body.chase-view canvas { cursor: none !important; }
 .chase-reticle { position: fixed; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; z-index: 50; pointer-events: none; color: #d8e6f4; }
 .chase-reticle[data-state="in"] { color: #ff7a3a; }
@@ -152,13 +847,196 @@ export class ChaseView {
     }
     const key = keyName(keysOf('DIRECT_VIEW')[0] || null);
     this.note.textContent = `Mouse to look, wheel to zoom, left button fires at the reticle, ${key} for the battle view`;
-    this.reticle.style.display = this.note.style.display = on ? 'block' : 'none';
+    if (this.note) {
+      this.note.style.display = on && this.mode === 'orbit' ? 'block' : 'none';
+    }
+    this.reticle.style.display = on ? 'block' : 'none';
     document.body.classList.toggle('chase-view', on);
+  }
+
+  // Real 3D Star Wars hyperspace vortex tunnel wrapping AROUND the ship/cockpit (depth-tested so cockpit struts & ship
+  // hull render cleanly IN FRONT of the swirling cobalt-cyan-white tunnel!), plus realspace reversion screen shake.
+  updateHyperspaceTunnel(cam, scene, dt) {
+    if (!cam || !scene) return;
+    const hf = Math.max(0, Math.min(1, this.hyperFrac || 0));
+    const dtR = Math.min(0.05, Math.max(0, dt || 1 / 60));
+
+    // Crisp damped camera shake as the ship punches out of hyperspace into real space
+    if (this.hyperShake > 0) {
+      this.hyperShake = Math.max(0, this.hyperShake - dtR);
+      if (!this.paused && this.hyperShake > 0) {
+        // A soft rumble, not a jolt: it eases in over the first tenth of a second instead of starting at full
+        // strength, sways at a few hertz rather than buzzing, and dies away smoothly.
+        const left = this.hyperShake / 0.48,
+          rise = Math.min(1, (1 - left) / 0.2),
+          s = rise * rise * (3 - 2 * rise) * left * left;
+        const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.02;
+        const amp = (this.inCockpit ? 0.0045 : 0.006) * s;
+        cam.rotation.z += Math.sin(t * 2.1) * amp;
+        cam.rotation.x += Math.cos(t * 1.7) * amp * 0.6;
+        cam.position.x += Math.sin(t * 2.9) * s * 0.12;
+        cam.position.y += Math.cos(t * 2.3) * s * 0.12;
+      }
+    }
+
+    if (hf <= 0.01) {
+      if (this.hyperTunnel) this.hyperTunnel.visible = false;
+      return;
+    }
+
+    if (!this.hyperTunnel) {
+      const group = new THREE.Group();
+      // Drawn after every glow, bolt and sprite in the battle (those sit at 5-7) so none of them shows through the walls,
+      // and before the cockpit (10), whose struts and glass sit inside the tunnel.
+      group.renderOrder = 8;
+      const mat = new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 },
+          uHyper: { value: 1 }
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          uniform float uHyper;
+          varying vec2 vUv;
+          float hash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+          }
+          float noise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            float a = hash(i);
+            float b = hash(i + vec2(1.0, 0.0));
+            float c = hash(i + vec2(0.0, 1.0));
+            float d = hash(i + vec2(1.0, 1.0));
+            return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+          }
+          void main() {
+            // vUv.y = 0 at camera end (back), 1 at far vanishing point (front)
+            float exitT = clamp((0.65 - uHyper) / 0.65, 0.0, 1.0);
+            float peel = smoothstep(1.0 - exitT * 1.25 - 0.14, 1.0 - exitT * 1.25 + 0.04, vUv.y);
+            float vis = 1.0 - peel;
+            if (vis < 0.01) discard;
+
+            float ang = vUv.x * 6.2831853;
+            float z = vUv.y;
+            float scroll = uTime * 3.8;
+            // Multi-layered swirling Star Wars cobalt/cyan plasma clouds + sharp white lightspeed filaments
+            float n1 = noise(vec2(ang * 3.0 + sin(z * 4.0 - uTime * 1.2) * 0.4, z * 5.0 - scroll));
+            float n2 = noise(vec2(ang * 7.0 - z * 1.5, z * 10.0 - scroll * 1.6));
+            float streak = pow(noise(vec2(ang * 22.0, z * 3.5 - scroll * 2.4)), 2.6);
+            float fineStreak = pow(noise(vec2(ang * 44.0 + 3.1, z * 2.2 - scroll * 3.1)), 3.2);
+
+            vec3 deepBlue = vec3(0.04, 0.16, 0.52);
+            vec3 brightCyan = vec3(0.24, 0.72, 1.0);
+            vec3 hotWhite = vec3(0.95, 0.99, 1.0);
+
+            float cloud = clamp(n1 * 0.65 + n2 * 0.55, 0.0, 1.0);
+            vec3 col = mix(deepBlue, brightCyan, cloud);
+            col += brightCyan * streak * 1.15;
+            col += hotWhite * (fineStreak * 1.45 + pow(z, 3.0) * 0.85);
+
+            // Reversion shockwave bright lip right at the peeling edge
+            float shockLip = exitT > 0.01 ? exp(-pow((vUv.y - (1.0 - exitT * 1.18)) * 14.0, 2.0)) * (1.0 - exitT) : 0.0;
+            col += hotWhite * shockLip * 1.2;
+
+            // Extra strong & opaque in tunnel so stationary space never shows through; cleanly opens into realspace on exit
+            float baseAlpha = uHyper >= 0.65 ? 0.96 : mix(0.94, 0.0, exitT * exitT);
+            float edgeFade = smoothstep(0.0, 0.08, vUv.y);
+            float openA = clamp((baseAlpha * (0.76 + cloud * 0.24) + streak * 0.45 + shockLip * 0.5) * vis * edgeFade, 0.0, 0.99);
+            // Solid until the drop-out starts: nothing of the battlefield (or the craft racing across it) shows through.
+            float alpha = uHyper >= 0.65 ? edgeFade : mix(edgeFade, openA, min(1.0, exitT * 4.0));
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
+        side: THREE.DoubleSide,
+        transparent: true,
+        depthWrite: false,
+        depthTest: true
+      });
+      // Tapered tunnel around ship/cockpit: rotateX(-PI/2) puts top (+Y, r=38, vUv.y=1) at -Z (front vanishing point)
+      // and bottom (-Y, r=125, vUv.y=0) at +Z (around camera/ship)!
+      const cylGeo = new THREE.CylinderGeometry(38, 125, 620, 44, 1, true);
+      cylGeo.rotateX(-Math.PI / 2);
+      cylGeo.translate(0, 0, -290);
+      const cylMesh = new THREE.Mesh(cylGeo, mat);
+      cylMesh.frustumCulled = false;
+
+      // Bright vanishing-point core cap at the far end of the tunnel (fades away first as realspace opens!)
+      const capMat = new THREE.ShaderMaterial({
+        uniforms: { uHyper: { value: 1 } },
+        vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `
+          uniform float uHyper;
+          varying vec2 vUv;
+          void main() {
+            float d = length(vUv - 0.5) * 2.0;
+            float exitT = clamp((0.65 - uHyper) / 0.65, 0.0, 1.0);
+            // A solid disc over the tunnel's far opening (radius 38 of 42) until the drop-out, then a fading glow.
+            float a = (1.0 - smoothstep(0.92, 1.0, d)) * max(0.0, 1.0 - exitT * 2.4);
+            if (a < 0.01) discard;
+            vec3 col = mix(vec3(0.72, 0.9, 1.0), vec3(0.97, 0.99, 1.0), 1.0 - d);
+            gl_FragColor = vec4(col, a);
+          }
+        `,
+        side: THREE.DoubleSide,
+        transparent: true,
+        depthWrite: false,
+        depthTest: true
+      });
+      const capGeo = new THREE.CircleGeometry(42, 28);
+      capGeo.translate(0, 0, -598);
+      const capMesh = new THREE.Mesh(capGeo, capMat);
+      capMesh.frustumCulled = false;
+
+      group.add(cylMesh, capMesh);
+      group.userData = { mat, capMat };
+      this.hyperTunnel = group;
+      scene.add(group);
+    }
+    if (this.hyperTunnel.parent !== scene) scene.add(this.hyperTunnel);
+    this.hyperTunnel.visible = true;
+    this.hyperTunnel.position.copy(cam.position);
+    this.hyperTunnel.quaternion.copy(cam.quaternion);
+    if (!this.paused) this._hyperTime = (this._hyperTime || 0) + dtR;
+    this.hyperTunnel.userData.mat.uniforms.uTime.value = this._hyperTime || 0;
+    this.hyperTunnel.userData.mat.uniforms.uHyper.value = hf;
+    this.hyperTunnel.userData.capMat.uniforms.uHyper.value = hf;
   }
 
   destroy() {
     this.exit();
     document.removeEventListener('pointerlockchange', this.lockChange);
+    this.cockpit?.destroy?.();
+    this.cockpit = null;
+    if (this.hyperTunnel) {
+      this.hyperTunnel.traverse?.(o => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) o.material.dispose();
+      });
+      this.hyperTunnel.parent?.remove(this.hyperTunnel);
+      this.hyperTunnel = null;
+    }
+    if (this.speedLines) {
+      this.speedLines.traverse?.(o => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) {
+          o.material.map?.dispose?.();
+          o.material.dispose();
+        }
+      });
+      this.speedLines.parent?.remove(this.speedLines);
+      this.speedLines = null;
+    }
+    this.styleEl?.remove();
+    this.styleEl = null;
     this.reticle?.remove();
     this.note?.remove();
   }

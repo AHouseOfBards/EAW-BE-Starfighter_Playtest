@@ -8,6 +8,8 @@ import { nativeAbilityIcon } from './nativeabilityicons.js';
 import { loadTextureCanvas } from '../dds.js';
 import { buildCost, buildTime, isUpgradeType, isSquadronType, isCompanyType, companySpaceUnits, spacePop, reinforcePop, hiddenInJump, directState } from './sim.js';
 import { ids } from './commands.js';
+import { encodeDirectState } from './spacebattlehooks.js';
+import { showLiveScoreboard, hideLiveScoreboard } from './starfighterscoreboard.js';
 import { CommandBar } from './hud.js';
 import { pressed, held, groupKey, withKey, bothButtonsRotate, keysOf, keyName, edgePan, mouseBind, scrollScale } from './keybinds.js';
 
@@ -24,6 +26,12 @@ import { DoubleClick } from './doubleclick.js';
 import { showHand, formation, slotAt, stretched, laidOut, WHEEL_TURN } from './placehand.js';
 import { ArcView } from './directview.js';
 import { ChaseView } from './chaseview.js';
+import { PlayerFlightInput, playerPhysicsForShip, shipHasSFoils } from './playerflight.js';
+import { starfighterCapabilities } from './starfighterdefs.js';
+import { BattlefrontHUD } from './battlefronthud.js';
+import { HangarPicker } from './hangarpicker.js';
+import { activeLoadScreen } from './loadscreen.js';
+import { sbfLog, sbfWarn, sbfThrottle } from './battlefrontlog.js';
 import { TrackCam, TRACK_LOOK } from './trackcam.js';
 import { playerSpecial, specialTargets } from './superweapon.js';
 import { spaceBarWidth } from './healthbars.js';
@@ -179,6 +187,11 @@ function typeName(type) {
 }
 
 const ICON_LIFT = 0.048;
+// Analog flight input goes to the other peers at most this often (one lockstep turn at 30 steps a second); the slots of
+// the bfSteer message that are buttons or picks (see encodeDirectState) go as soon as they change.
+const MP_STEER_MS = 100;
+const SF_DEV_KEYS = typeof location !== 'undefined' && new URLSearchParams(location.search).has('sfdev');
+const STEER_BUTTONS = [2, 3, 4, 10, 11, 12, 13, 14, 15, 17, 18, 19];
 // How far from a dogfight cell's centre a squadron's fighters may be for its icon to take its place there: twice the
 // distance the battle holds dogfighting fighters within (DOG_NEAR in sim.js, a squared distance).
 const DOGFIGHT_PLACE_REACH = 2 * Math.sqrt(80000);
@@ -186,6 +199,14 @@ const DOGFIGHT_PLACE_REACH = 2 * Math.sqrt(80000);
 const autoRetarget = st => !!st && st.auto && st.active && !st.def.toggle && st.def.duration > 0 && st.def.target !== 'none';
 
 export class UI {
+  // The flight controls of the craft we pilot. In a lockstep game they live here, on our page only: the battle is shared
+  // by every peer, so it may change only through the bfSteer command, which lands on all of them on the same step.
+  // Writing our stick straight into the craft (as a single-player battle does) put our peer a turn ahead of the rest.
+  get ctl() {
+    if (!this.direct) return null;
+    return this.game.lock ? this.lockDirect || null : this.direct.direct;
+  }
+
   constructor(game) {
     this.game = game;
     this.world = game.world;
@@ -236,8 +257,15 @@ export class UI {
       { passive: false }
     );
     on(window, 'keydown', e => this.keyDown(e));
-    on(window, 'keyup', e => this.keys.delete(e.code));
-    on(window, 'blur', () => this.keys.clear());
+    on(window, 'keyup', e => {
+      this.keys.delete(e.code);
+      if (this.liveScoreKey === e.code) this.holdLiveScoreboard('key', false);
+    });
+    on(window, 'blur', () => {
+      this.keys.clear();
+      this.fireHeld = false;
+      this.freeLookHeld = false;
+    });
     on(dom, 'mouseleave', () => {
       this.mouse.inside = false;
     });
@@ -256,6 +284,13 @@ export class UI {
 
   destroy() {
     for (const off of this.handlers) off();
+    this.releaseDirect();
+    this.hangarPicker?.destroy?.();
+    this.hangarPicker = null;
+    if (this.r) this.r.cameraOverride = null;
+    this.battlefrontHud?.destroy?.();
+    this.battlefrontHud = null;
+    if (typeof document !== 'undefined') document.body.classList.remove('sbf-flight', 'sbf-hud-hidden');
     this.endTrack();
     this.track?.destroy();
     this.r.chase?.destroy();
@@ -270,7 +305,13 @@ export class UI {
       return;
     }
     if (this.r.chase?.on) {
-      this.r.chase.wheel(e.deltaY / 100);
+      if (this.ctl?.battlefront) {
+        if (!this.game.paused && this.flightInput) {
+          this.flightInput.stepThrottle(-Math.sign(e.deltaY) * 0.08);
+        }
+      } else {
+        this.r.chase.wheel(e.deltaY / 100);
+      }
       return;
     }
     if (this.track?.on) {
@@ -327,6 +368,30 @@ export class UI {
     }
     if (this.direct) {
       if (e.button === 0) this.fireHeld = true;
+      if (e.button === 2 && this.ctl?.battlefront) {
+        e.preventDefault();
+        const lead = this.direct.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct;
+        const canTorp = lead && starfighterCapabilities(lead).canTorp && (this.torpAmmo ?? 0) > 0 && !(this.torpReloadTimer > 0);
+        if (canTorp && this.flightInput?.sFoils !== false) {
+          const hasLock = this.torpedoLockTimer >= 2.0 && this.battlefrontTarget && !this.battlefrontTarget.dead;
+          this.fireTorpPulse = 0.25;
+          this.fireTorpDumbfire = !hasLock;
+          if (hasLock) this.torpedoLockTimer = 0;
+          sbfLog('Weapons', hasLock ? 'launched Homing Torpedo' : 'launched Dumbfire Torpedo', { targetId: this.battlefrontTarget?.id || null });
+        } else {
+          this.game.audio?.play?.('GUI_Button_Press');
+        }
+      }
+      if (e.button === 1 && this.ctl?.battlefront) {
+        e.preventDefault();
+        this.freeLookHeld = true;
+      }
+      if (this.ctl?.battlefront && document.pointerLockElement !== this.r.dom) {
+        try {
+          const p = this.r.dom.requestPointerLock?.();
+          if (p && p.catch) p.catch(() => {});
+        } catch {}
+      }
       return;
     }
     if (this.track?.on) {
@@ -401,7 +466,12 @@ export class UI {
     if (this.game.controlsLocked) return;
     const m = this.mouse;
     if (this.r.chase?.on) {
-      this.r.chase.look(e.movementX || 0, e.movementY || 0);
+      if (this.ctl?.battlefront) {
+        if (this.freeLookHeld) this.r.chase.freeLook(e.movementX || 0, e.movementY || 0);
+        else (this.flightInput ||= new PlayerFlightInput()).onMouseMove(e.movementX || 0, e.movementY || 0);
+      } else {
+        this.r.chase.look(e.movementX || 0, e.movementY || 0);
+      }
       return;
     }
     if (this.track?.on) {
@@ -447,6 +517,7 @@ export class UI {
 
   mouseUp(e) {
     if (this.game.controlsLocked) return;
+    if (e.button === 1) this.freeLookHeld = false;
     if (this.direct && e.button === 0) {
       this.fireHeld = false;
       return;
@@ -517,6 +588,7 @@ export class UI {
   }
 
   keyDown(e) {
+    if (this.hangarPicker?.visible) return;
     if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
     const game = this.game;
     if (
@@ -541,6 +613,18 @@ export class UI {
       else game.advisor?.openHolocron();
       return;
     }
+    // A multiplayer battle cannot pause: in a Starfighter battle the pause key shows the scoreboard while it is held.
+    if (game.lock && this.world?.starfighterMode && (pressed(e, 'PAUSE') || (this.ctl?.battlefront && e.code === 'Space'))) {
+      e.preventDefault();
+      this.liveScoreKey = e.code;
+      this.holdLiveScoreboard('key', true);
+      return;
+    }
+    if (this.ctl?.battlefront && (e.code === 'Space' || pressed(e, 'PAUSE'))) {
+      e.preventDefault();
+      game.togglePause();
+      return;
+    }
     const squadCam = pressed(e, 'SQUAD_CAM');
     if (squadCam || pressed(e, 'BATTLE_CAM')) {
       e.preventDefault();
@@ -550,7 +634,6 @@ export class UI {
         if (this.following) this.endTrack();
         else this.startTrack(pick, squadCam);
       } else if (!squadCam) game.cine.toggle();
-      return;
       return;
     }
     if (game.cine.on) {
@@ -566,11 +649,180 @@ export class UI {
       this.cancelPlacing();
       return;
     }
+    // Starfighter testing hotkeys: single player only, and only with ?sfdev in the address.
+    if (this.world?.starfighterMode && !this.game.lock && !this.world.winner && SF_DEV_KEYS) {
+      const sf = this.world.starfighterMode;
+      const mySt = sf.teamState?.get(this.player?.team?.id);
+      const enSt = mySt && sf.otherTeam(mySt);
+      if (e.code === 'F6' && mySt && enSt) {
+        e.preventDefault();
+        if (sf.kind === 'flash_action') {
+          if (sf.phase === 'dogfight' || sf.attackerTeamIdx !== mySt.index) {
+            sf.beginOffense(mySt.index);
+          } else if (enSt.frigates.some(f => f && !f.dead)) {
+            for (const f of [...enSt.frigates]) {
+              if (f && !f.dead) this.world.damage(f, f.maxHealth * 10 + 99999, { from: this.player, shields: false });
+            }
+          } else if (enSt.flagship && !enSt.flagship.dead) {
+            this.world.damage(enSt.flagship, enSt.flagship.maxHealth * 10 + 99999, { from: this.player, shields: false });
+          } else {
+            sf.beginOffense(mySt.index);
+          }
+        } else if (sf.kind === 'deep_strike') {
+          const t = enSt.target || mySt.target;
+          if (t && !t.dead) this.world.damage(t, t.maxHealth * 10 + 99999, { from: this.player, shields: false });
+        } else {
+          // Fleet Battle: the enemy loses 50 tickets.
+          enSt.tickets = Math.max(1, (enSt.tickets ?? 0) - 50);
+        }
+        return;
+      }
+      if (e.code === 'F7' && mySt) {
+        e.preventDefault();
+        const atkSt = sf.attackerTeamIdx >= 0 ? sf.teamState.get(sf.teams[sf.attackerTeamIdx]?.id) : mySt;
+        sf.activeEvent = null;
+        sf.triggerBomberStrikeEvent(atkSt || mySt);
+        return;
+      }
+      if (e.code === 'F8') {
+        e.preventDefault();
+        sf.awardBP(this.player, 3000, 'DEV TEST BP');
+        return;
+      }
+      if (e.code === 'F9' && mySt) {
+        e.preventDefault();
+        sf.declareVictory(mySt);
+        return;
+      }
+      if (e.code === 'F10' && enSt) {
+        e.preventDefault();
+        sf.declareVictory(enSt);
+        return;
+      }
+    }
     if (pressed(e, 'DIRECT_CONTROL')) {
+      const canPossess =
+        this.ctl?.battlefront ||
+        (this.game.setup?.spaceBattlefront &&
+          this.selection.some(s => !s.dead && s.player === this.player && (s.isSquad ? s.fighters.length > 0 : s.isFighter)));
+      if (canPossess) {
+        const now = performance.now();
+        if (now - (this.lastPossessAt || 0) < 900) return;
+        this.lastPossessAt = now;
+        this.togglePossession();
+        return;
+      }
       this.toggleDirect();
       return;
     }
-    if (pressed(e, 'DIRECT_VIEW') && this.direct) {
+    if (this.ctl?.battlefront && !e.ctrlKey && !e.altKey) {
+      if (e.code === 'KeyC') {
+        const fi = (this.flightInput ||= new PlayerFlightInput());
+        fi.toggleCameraMode();
+        if (this.r.chase) this.r.chase.mode = fi.cameraMode;
+        if (this.hideBattlefrontHud) {
+          this.hideBattlefrontHud = false;
+          if (typeof document !== 'undefined') document.body.classList.remove('sbf-hud-hidden');
+        }
+        return;
+      }
+      if (e.code === 'KeyX') {
+        const lead = this.direct.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct;
+        if (!shipHasSFoils(lead)) return;
+        const now = performance.now();
+        if (now - (this.lastSFoilAt || 0) < 2200) return;
+        this.lastSFoilAt = now;
+        (this.flightInput ||= new PlayerFlightInput()).toggleSFoils();
+        return;
+      }
+      if (e.code === 'KeyI') {
+        const inv = (this.flightInput ||= new PlayerFlightInput()).toggleInvertPitch();
+        this.game.message(inv ? 'Pitch Controls: Flight Sim (Inverted)' : 'Pitch Controls: Standard', 'good');
+        return;
+      }
+      if (e.code === 'KeyT') {
+        const lead = this.direct.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct;
+        const picked = lead && (this.findTargetInFront(lead) || this.findNearestEnemyFighter(lead));
+        if (picked) {
+          if (picked === this.battlefrontTarget && this.targetableHardpointsOf(picked).length > 0) {
+            this.cycleBattlefrontHardpoint();
+          } else {
+            this.battlefrontTarget = picked;
+            this.battlefrontTargetHp = this.pickHardpointNearAim(lead, picked);
+            this.torpedoLockTimer = 0;
+            sbfLog('Targeting', `locked target ${picked.type?.name || picked.id}`, { hp: this.battlefrontTargetHp?.kind || null });
+          }
+        }
+        return;
+      }
+      if (e.code === 'KeyE') {
+        const lead = this.direct.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct;
+        const picked = lead && this.findNearestEnemyFighter(lead);
+        if (picked) {
+          this.battlefrontTarget = picked;
+          this.battlefrontTargetHp = null;
+          this.torpedoLockTimer = 0;
+          sbfLog('Targeting', `locked nearest enemy ${picked.type?.name || picked.id}`);
+        }
+        return;
+      }
+      if (e.code === 'KeyQ' || (e.code === 'KeyS' && e.shiftKey)) {
+        this.cycleBattlefrontHardpoint();
+        return;
+      }
+      if (e.code === 'Digit1') {
+        this.setWingmanDirective('ATTACK MY TARGET', 1);
+        return;
+      }
+      if (e.code === 'Digit2') {
+        this.setWingmanDirective('COVER ME', 2);
+        return;
+      }
+      if (e.code === 'Digit3') {
+        this.setWingmanDirective('FORM UP', 3);
+        return;
+      }
+      if (e.code === 'Digit4') {
+        this.cycleWingmanSpacing();
+        return;
+      }
+      if (e.code === 'Digit5') {
+        this.cycleWingmanFormation();
+        return;
+      }
+      if (e.code === 'BracketLeft') {
+        this.hopBattlefrontSquadron(-1);
+        return;
+      }
+      if (e.code === 'BracketRight') {
+        this.hopBattlefrontSquadron(1);
+        return;
+      }
+      if (e.code === 'KeyK') {
+        this.showBattlefrontControls = !this.showBattlefrontControls;
+        return;
+      }
+      if (e.code === 'KeyH') {
+        this.hideBattlefrontHud = !this.hideBattlefrontHud;
+        if (typeof document !== 'undefined') document.body.classList.toggle('sbf-hud-hidden', this.hideBattlefrontHud);
+        sbfLog('HUD', this.hideBattlefrontHud ? 'HUD hidden' : 'HUD visible');
+        return;
+      }
+      if (e.code === 'KeyR') {
+        (this.flightInput ||= new PlayerFlightInput()).joyX = 0;
+        this.flightInput.joyY = 0;
+        this.levelTimer = 2.0;
+        sbfLog('FlightInput', 'auto-leveling ship upright');
+        return;
+      }
+      if (e.code === 'KeyB') {
+        return;
+      }
+      if (e.code === 'KeyW' || e.code === 'KeyA' || e.code === 'KeyS' || e.code === 'KeyD' || e.code === 'Space') {
+        return;
+      }
+    }
+    if (pressed(e, 'DIRECT_VIEW') && this.direct && !this.ctl?.battlefront) {
       this.toggleChase();
       return;
     }
@@ -579,7 +831,8 @@ export class UI {
       return;
     }
     if (e.code === 'Escape' && this.direct) {
-      this.releaseDirect();
+      if (this.world?.starfighterMode) game.toggleMenu();
+      else this.releaseDirect();
       return;
     }
     if (game.menus && game.menus.open) {
@@ -787,6 +1040,631 @@ export class UI {
     rig.clamp();
   }
 
+  togglePossession(forceEntity = null) {
+    if (this.direct && !forceEntity) {
+      if (this.world?.starfighterMode) return; // Cockpit-only Starfighter Space Battle mode: no RTS exit
+      return this.releaseDirect();
+    }
+    if (!forceEntity && !this.game.setup?.spaceBattlefront) {
+      this.game.message('Enable Space Battlefront mode in Skirmish Advanced Settings to pilot fighters', 'bad');
+      return;
+    }
+    const e =
+      forceEntity ||
+      this.selection.find(s => !s.dead && s.player === this.player && (s.isSquad ? s.fighters.length > 0 : s.isFighter));
+    if (!e) {
+      this.game.message('Select one of your starfighter squadrons to pilot', 'bad');
+      return;
+    }
+    this.cancelPlacing();
+    this.arm(null);
+    const D = directState();
+    D.battlefront = true;
+    if (this.game.lock) {
+      // The battle takes control (and makes this craft ours to fly) when our first bfSteer lands; see applyDirect.
+      this.lockDirect = D;
+      this.mpSteerKey = '';
+      this.mpSteerAt = 0;
+    } else {
+      e.setOrder({ kind: 'idle' });
+      e.direct = D;
+    }
+    const fi = (this.flightInput ||= new PlayerFlightInput());
+    fi.reset();
+    const leadInit = e.isSquad ? e.fighters.find(f => !f.dead) : e;
+    const lockedInRts = !!leadInit?.abilities?.some(a => a.active && a.def.kind === 'SPOILER_LOCK');
+    fi.sFoils = !lockedInRts;
+    D.sFoils = fi.sFoils;
+    this.endTrack();
+    this.direct = e;
+    this.following = e;
+    this.select([]);
+    const lead = e.isSquad ? e.fighters.find(f => !f.dead) : e;
+    if (lead) {
+      // Smooth takeover: keep the ship's current pitch/roll for 1.0s, then gently auto-right over 1.6s
+      // (cancelled immediately if the player moves mouse, A/D, or controller stick).
+      this.takeoverGrace = 1.0;
+      this.takeoverAutoRight = 1.6;
+      if (!this.game.lock) {
+        lead.sfPiloted = true;
+        this.world.setPossessed ? this.world.setPossessed(this.player, lead.id) : (this.world.possessedEntityId = lead.id);
+      }
+      const C = (this.r.chase ||= new ChaseView(this.r.dom));
+      C.onLost = () => {
+        if (this.world?.starfighterMode) return;
+        if (this.ctl?.battlefront) this.releaseDirect();
+        else C.exit();
+      };
+      C.mode = fi.cameraMode;
+      // If the fighter is currently in hyperspace (scale 1e-4 until shown), defer full C.enter until hyperspace finishes!
+      this.sfNeedChaseEnter = !!lead.hyper;
+      if (!lead.hyper) C.enter(lead.x, lead.y, lead.z, lead.hitRadius, lead.heading, 55, lead.obj);
+      C.prewarmCockpit(lead.type?.name || '');
+      const caps = starfighterCapabilities(lead);
+      this.torpAmmo = caps.torpMax;
+      this.battlefrontTarget = null;
+      this.battlefrontTargetHp = null;
+      this.torpedoLockTimer = 0;
+      this.torpReloadTimer = 0;
+      this.fireTorpPulse = 0;
+      this.wingmanDirective = 'ENGAGE AT WILL';
+      this.wingmanSpacingLabel = 'REGULAR';
+      this.wingmanFormationLabel = 'DAGGERS';
+      this.possessedLeadId = lead.id;
+      this.spottedHostileIds = new Set();
+      this.lastSpotAlertAt = 0;
+      this.showBattlefrontControls = false;
+      const initMfd = {
+        fighter: lead,
+        target: null,
+        world: this.world,
+        throttle: fi.throttle,
+        afterburner: fi.afterburner,
+        sFoils: fi.sFoils,
+        hasSFoils: caps.hasSFoils,
+        hasAutoTurret: caps.hasAutoTurret,
+        canTorp: caps.canTorp,
+        ordnanceKind: caps.ordnanceKind,
+        torpedoLock: 0,
+        torpAmmo: this.torpAmmo,
+        wingmanMode: 0,
+        wingmanOrder: this.wingmanDirective,
+        wingmanFormation: this.wingmanFormationLabel,
+        wingmanSpacing: this.wingmanSpacingLabel
+      };
+      // Seed initial flight pose & HUD state immediately so entering 1st-person while PAUSED renders cockpit + HUD right away.
+      C.setFlightPose(
+        lead.x,
+        lead.y,
+        lead.z,
+        lead.heading,
+        lead.pitch || 0,
+        lead.roll || 0,
+        fi.cameraMode,
+        fi.throttle,
+        0,
+        0,
+        0,
+        0,
+        lead.type?.name || '',
+        lead.speed || 0,
+        initMfd
+      );
+      this.lastHudState = {
+        width: this.r.width,
+        height: this.r.height,
+        camera: this.r.camera,
+        world: this.world,
+        fighter: lead,
+        flightInput: fi,
+        target: null,
+        targetHp: null,
+        torpedoLock: 0,
+        torpAmmo: this.torpAmmo,
+        torpReload: 0,
+        canTorp: caps.canTorp,
+        hasSFoils: caps.hasSFoils,
+        hasAutoTurret: caps.hasAutoTurret,
+        wingmanMode: 0,
+        wingmanOrder: this.wingmanDirective,
+        wingmanFormation: this.wingmanFormationLabel,
+        wingmanSpacing: this.wingmanSpacingLabel,
+        paused: !!this.game.paused,
+        showControls: false,
+        hideHud: false
+      };
+      if (typeof document !== 'undefined') document.body.classList.add('sbf-flight');
+      (this.battlefrontHud ||= new BattlefrontHUD()).show(true);
+      sbfLog('Possession', `possessed ${lead.type?.name || 'fighter'} (id=${lead.id})`, { squadId: e.id, mode: fi.cameraMode });
+    }
+  }
+
+  lockNearestBattlefrontTarget() {
+    const e = this.direct;
+    const lead = e && (e.isSquad ? e.fighters.find(f => !f.dead) : e);
+    if (!lead) return;
+    const cone = (15 * Math.PI) / 180;
+    let best = null,
+      bestDist = Infinity;
+    const consider = u => {
+      if (!u || u.dead || u.player.id < 0 || u.player.team === this.player.team) return;
+      if (this.world.viewerSees && !this.world.viewerSees(u)) return;
+      if (!this.world.inCone(lead, u.x, u.y, u.z || 0, cone, cone, Infinity)) return;
+      const d = (u.x - lead.x) ** 2 + (u.y - lead.y) ** 2 + ((u.z || 0) - (lead.z || 0)) ** 2;
+      if (d < bestDist) {
+        bestDist = d;
+        best = u;
+      }
+    };
+    for (const u of this.world.units) consider(u);
+    for (const q of this.world.squads) for (const f of q.fighters) consider(f);
+    this.battlefrontTarget = best;
+    this.battlefrontTargetHp = null;
+    this.torpedoLockTimer = 0;
+    sbfLog('Target', best ? `locked ${best.type?.name || 'unit'} (id=${best.id})` : 'no enemy in 15-deg forward cone');
+  }
+
+  targetableHardpointsOf(t) {
+    // A Fleet Battle ship's hardpoints are no target (sfNoHp): it is aimed at, and hit, as one hull.
+    if (!t || t.dead || t.isFighter || t.sfNoHp || !t.hardpoints || !t.hardpoints.length) return [];
+    const dest = t.hardpoints.filter(hp => hp.alive && hp.targetable && hp.destroyable);
+    return dest.length ? dest : t.hardpoints.filter(hp => hp.alive && hp.targetable);
+  }
+
+  pickHardpointNearAim(lead, t, maxDeg = 24) {
+    const list = this.targetableHardpointsOf(t);
+    if (!list.length || !lead) return null;
+    const cp = Math.cos(lead.pitch || 0);
+    const fx = Math.cos(lead.heading) * cp,
+      fy = Math.sin(lead.heading) * cp,
+      fz = Math.sin(lead.pitch || 0);
+    const minDot = Math.cos((maxDeg * Math.PI) / 180);
+    let best = null,
+      bestDot = minDot;
+    const wp = { x: 0, y: 0, z: 0 };
+    for (const hp of list) {
+      if (typeof hp.worldPos !== 'function') continue;
+      hp.worldPos(wp);
+      const dx = wp.x - lead.x,
+        dy = wp.y - lead.y,
+        dz = (wp.z || 0) - (lead.z || 0);
+      const d = Math.hypot(dx, dy, dz);
+      if (d < 1) continue;
+      const dot = (dx * fx + dy * fy + dz * fz) / d;
+      if (dot > bestDot) {
+        bestDot = dot;
+        best = hp;
+      }
+    }
+    return best;
+  }
+
+  cycleBattlefrontHardpoint() {
+    const lead = this.direct && (this.direct.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct);
+    let t = this.battlefrontTarget;
+    let list = this.targetableHardpointsOf(t);
+    if (!list.length && lead) {
+      // If nothing (or a fighter) is locked, auto-lock the capital ship / structure in front of the nose.
+      const cand = this.findTargetInFront(lead);
+      const candList = this.targetableHardpointsOf(cand);
+      if (cand && candList.length) {
+        t = this.battlefrontTarget = cand;
+        list = candList;
+        this.battlefrontTargetHp = null;
+        this.torpedoLockTimer = 0;
+      }
+    }
+    if (!list.length) {
+      this.battlefrontTargetHp = null;
+      sbfLog('Target', 'no hardpoints on current target');
+      return;
+    }
+    if (!this.battlefrontTargetHp) {
+      // First press: lock the hardpoint closest to the player's crosshairs if pointing near one, otherwise the first hardpoint.
+      this.battlefrontTargetHp = this.pickHardpointNearAim(lead, t, 35) || list[0];
+    } else {
+      const idx = list.indexOf(this.battlefrontTargetHp);
+      this.battlefrontTargetHp = list[(idx + 1) % list.length];
+    }
+    this.game.audio?.play?.('GUI_Button_Press');
+    sbfLog('Target', `sub-targeted hardpoint: ${this.battlefrontTargetHp.kind || this.battlefrontTargetHp.def?.name}`, { unitId: t.id });
+  }
+
+  onBattlefrontHit(d) {
+    if (this.ctl?.battlefront) this.battlefrontHud?.noteHit(d);
+  }
+
+  onBattlefrontDamaged(d) {
+    if (this.ctl?.battlefront) this.battlefrontHud?.noteDamaged(d);
+  }
+
+  playFactionSfx(tag, fallback = null) {
+    const a = this.game?.audio;
+    if (!a?.play) return;
+    const ev = this.player?.faction?.str?.(tag);
+    if (ev) {
+      a.play(ev);
+    } else if (fallback) {
+      a.play(fallback);
+    }
+  }
+
+  onStarfighterEvent(kind, d) {
+    if (!this.world?.starfighterMode) return;
+    if (kind === 'sfPlayerSpawned' && d?.player === this.player && d.squad) {
+      this.hangarPicker?.hide();
+      if (this.direct) this.releaseDirect();
+      this.togglePossession(d.squad);
+      // Play iconic hyperspace arrival + squadron pilot voice callout
+      this.playFactionSfx('SFXEvent_Arrive_From_Hyperspace');
+      const lead = d.squad.isSquad ? d.squad.fighters?.find(f => !f.dead) : d.squad;
+      const voice = lead?.type?.str?.('SFXEvent_Select') || d.squad?.type?.str?.('SFXEvent_Select');
+      if (voice) this.game.audio?.play?.(voice);
+      return;
+    }
+    if (kind === 'sfSquadWiped' && d?.player === this.player) {
+      const deadLead = this.direct?.isSquad ? this.direct.fighters?.[0] : this.direct;
+      const lostVoice = deadLead?.type?.str?.('SFXEvent_Unit_Lost') || this.direct?.type?.str?.('SFXEvent_Unit_Lost');
+      if (lostVoice) this.game.audio?.play?.(lostVoice);
+      this.playFactionSfx('SFXEvent_HUD_Advisor_Urgent');
+      if (this.direct) this.releaseDirect();
+      if (d.killer && !d.killer.dead) {
+        this.sfDeathCam = {
+          killer: d.killer,
+          killerName: d.killerName || String(d.killer.type?.name || 'HOSTILE').replace(/_/g, ' ').toUpperCase(),
+          left: 2.8
+        };
+        this.sfBanner = { title: 'SQUADRON DESTROYED', subtitle: `KILLED BY ${this.sfDeathCam.killerName}`, until: performance.now() + 2800 };
+      } else {
+        this.openHangarPicker();
+      }
+      return;
+    }
+    if (kind === 'sfEndCutscene' && d) {
+      if (this.direct) this.releaseDirect();
+      this.hangarPicker?.hide();
+      this.sfDeathCam = null;
+      this.sfCutscene = null;
+      if (this.r?.chase?.cockpit?.root) this.r.chase.cockpit.root.visible = false;
+      this.sfEndCutscene = { ...d, elapsed: 0, cutsceneDur: d.duration || 4.5 };
+      return;
+    }
+    if (kind === 'sfCutscene' && d) {
+      const dur = d.duration || 6.5;
+      this.sfDeathCam = null; // Never let killer cam delay the phase cutscene
+      this.sfCutscene = { ...d, duration: dur, left: dur, playing: false };
+      this.sfBanner = { title: d.title, subtitle: d.subtitle, until: performance.now() + dur * 1000 };
+      // Hide Hangar Picker & cockpit for ALL players during cinematic phase transitions
+      this.hangarPicker?.hide();
+      if (this.r?.chase?.cockpit?.root) this.r.chase.cockpit.root.visible = false;
+      this.playFactionSfx('SFXEvent_Arrive_From_Hyperspace', 'GUI_TOGGLE_ROCKET_ATTACK_ON');
+      if (d.teamId !== undefined && d.teamId === this.player?.team?.id) {
+        this.playFactionSfx('Reinforcements_Enroute_SFXEvent');
+      } else {
+        this.playFactionSfx('SFXEvent_Mission_Added');
+      }
+      return;
+    }
+    if (kind === 'sfPhaseBanner' && d) {
+      const isAtk = d.attackerTeamId !== undefined && d.attackerTeamId === this.player?.team?.id;
+      const title = d.attackerTeamId !== undefined ? (isAtk ? d.atkTitle : d.defTitle) : d.title;
+      const subtitle = d.attackerTeamId !== undefined ? (isAtk ? d.atkSubtitle : d.defSubtitle) : d.subtitle;
+      this.sfBanner = { title, subtitle, until: performance.now() + 4800 };
+      if (d.kind === 'bomber_raid') {
+        if (isAtk) this.playFactionSfx('Reinforcements_Enroute_SFXEvent', 'SFXEvent_Mission_Added');
+        else this.playFactionSfx('SFXEvent_Space_Base_Under_Attack_Announcement', 'SFXEvent_HUD_Advisor_Urgent');
+      } else if (d.kind === 'corvettes' || d.kind === 'capital_lost') {
+        this.playFactionSfx('SFXEvent_Mission_Added', 'GUI_Button_Press');
+      } else if (d.attackerTeamId !== undefined) {
+        this.playFactionSfx(isAtk ? 'SFXEvent_Planet_Gained_Control' : 'SFXEvent_Planet_Lost_Control', 'GUI_Button_Press');
+      } else {
+        this.playFactionSfx('SFXEvent_HUD_Advisor_Hint', 'GUI_Button_Press');
+      }
+      return;
+    }
+    if (kind === 'sfVictoryNear' && d) {
+      if (d.teamId === this.player?.team?.id) {
+        this.playFactionSfx('SFXEvent_HUD_Tactical_Victory_Near');
+      } else {
+        this.playFactionSfx('SFXEvent_Space_Base_Under_Attack_Announcement', 'SFXEvent_HUD_Advisor_Urgent');
+      }
+      return;
+    }
+    if (kind === 'sfScore' && d?.player === this.player && d.reason) {
+      this.sfScoreToast = { text: `+${d.bp} BP · ${d.reason}`, until: performance.now() + 2200 };
+      if (/HARDPOINT|FRIGATE|CORVETTE|CONVOY|FLAGSHIP/i.test(d.reason)) {
+        this.playFactionSfx('SFXEvent_HUD_Build_Pad_Captured', 'GUI_Button_Press_2_SFX');
+      }
+    }
+  }
+
+  openHangarPicker() {
+    if (!this.world?.starfighterMode || this.world.winner || this.game.observer || this.sfCutscene) return;
+    if (!this.hangarPicker) {
+      this.hangarPicker = new HangarPicker(shipKey => {
+        if (this.game.lock) this.game.command({ c: 'sfSpawn', ship: shipKey });
+        else this.world.starfighterMode?.spawnPlayerSquadron(this.player, shipKey);
+      });
+    }
+    const hud = this.world.starfighterMode.getHudState(this.player);
+    this.hangarPicker.show(this.player?.team?.faction || this.player?.factionName, hud);
+    this.playFactionSfx('Reinforcements_Selection_SFXEvent');
+  }
+
+  tickStarfighterMode(dt) {
+    const sf = this.world?.starfighterMode;
+    if (!sf) return;
+    // Wait until the user clicks "Begin" on the loading screen before showing the Hangar Picker!
+    if (activeLoadScreen()) return;
+    if (typeof document !== 'undefined') document.body.classList.add('sbf-flight');
+    const hud = sf.getHudState(this.player);
+    // Every piece of page UI (RTS HUD, minimap, messages, reticle, objectives) is off for a cutscene and for the end of the
+    // battle; the letterbox and title are drawn by the Battlefront HUD and the scoreboard sits on top of the rest.
+    const cinematic = !!this.world.winner || (!!this.sfCutscene && this.sfCutscene.left > 0);
+    if (typeof document !== 'undefined' && document.body.classList.contains('sbf-cinematic') !== cinematic)
+      document.body.classList.toggle('sbf-cinematic', cinematic);
+    if (this.world.winner) {
+      if (this.r.chase) this.r.chase.hyperFrac = 0;
+      if (this.liveScoreHeld?.size) {
+        this.liveScoreHeld.clear();
+        hideLiveScoreboard();
+      }
+      this.hangarPicker?.hide();
+      this.sfDeathCam = null;
+      if (this.sfEndCutscene) {
+        const ec = this.sfEndCutscene;
+        ec.elapsed += dt;
+        this.r.cameraOverride = () => {
+          const cam = this.r.camera;
+          const ang = (ec.heading || 0) + Math.PI * 0.65 + ec.elapsed * 0.095;
+          const dist = 940 + Math.min(260, ec.elapsed * 22);
+          const ht = 250 + Math.sin(ec.elapsed * 0.25) * 35;
+          cam.position.set(ec.focusX + Math.cos(ang) * dist, ec.focusY + Math.sin(ang) * dist, (ec.focusZ || 20) + ht);
+          cam.up.set(0, 0, 1);
+          cam.lookAt(ec.focusX, ec.focusY, ec.focusZ || 20);
+        };
+        if (ec.elapsed < ec.cutsceneDur) {
+          const won = ec.winnerTeamId === this.player?.team?.id;
+          (this.battlefrontHud ||= new BattlefrontHUD()).show(true);
+          this.pendingHudState = {
+            width: this.r.width,
+            height: this.r.height,
+            cutsceneOnly: true,
+            sfBanner: {
+              title: won ? 'VICTORY' : 'DEFEAT',
+              subtitle: won ? 'ENEMY FLEET DESTROYED' : 'OUR FLEET HAS FALLEN'
+            }
+          };
+        } else {
+          this.battlefrontHud?.show(false);
+        }
+      }
+      return;
+    }
+    if (this.sfDeathCam) {
+      this.sfDeathCam.left = Math.max(0, this.sfDeathCam.left - dt);
+      const k = this.sfDeathCam.killer;
+      if (k && !k.dead && this.sfDeathCam.left > 0) {
+        this.r.cameraOverride = () => {
+          const cam = this.r.camera;
+          const h = k.heading || 0;
+          const dist = Math.max(48, (k.visualRadius || k.hitRadius || 16) * 2.8);
+          cam.position.set(k.x - Math.cos(h) * dist, k.y - Math.sin(h) * dist, (k.z || 0) + dist * 0.32);
+          cam.up.set(0, 0, 1);
+          cam.lookAt(k.x, k.y, k.z || 0);
+        };
+        return;
+      }
+      this.sfDeathCam = null;
+    }
+    if (!this.direct && hud?.needsPick && !this.hangarPicker?.visible && !this.game.observer) {
+      this.openHangarPicker();
+    }
+    if (this.hangarPicker?.visible) {
+      this.hangarPicker.update(hud);
+      // Before the battle goes live, the highlighted squadron is the pick: it is sent (once per change) so it is the one
+      // that jumps in when the pre-match timer runs out, with everyone else's.
+      if (!sf.matchLive && (hud?.preMatchTimer ?? 0) > 0.05 && hud?.needsPick) {
+        const entry = this.hangarPicker.roster?.[this.hangarPicker.selectedIdx];
+        if (entry && entry.key !== hud.queuedShip && entry.key !== this.sfQueuedSent && this.hangarPicker.canLaunch(entry).ok) {
+          this.sfQueuedSent = entry.key;
+          this.hangarPicker.onLaunch?.(entry.key);
+        }
+      } else this.sfQueuedSent = null;
+      // 10-second Pre-Match Hangar Lobby auto-launch when countdown reaches 0 (throttled for MP lockstep)!
+      const nowMs = performance.now();
+      if (!sf.matchLive && (hud?.preMatchTimer ?? 1) <= 0.05 && hud?.needsPick && nowMs - (this.sfAutoLaunchAt || 0) > 650) {
+        this.sfAutoLaunchAt = nowMs;
+        this.hangarPicker.tryLaunch(this.hangarPicker.selectedIdx || 0);
+      }
+    }
+    // Camera ownership in Starfighter Mode: NEVER show the top-down RTS camera!
+    const lead = this.direct && (this.direct.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct);
+    if (this.sfCutscene && this.sfCutscene.left > 0) {
+      if (this.r.chase) this.r.chase.hyperFrac = 0;
+      // Extended Hyperspace Reinforcement Cutscene (6.5s-7.5s wide sweeping look at arriving frigates/flagship, ALL UI OFF for ALL players)
+      this.sfCutscene.playing = true;
+      // The controller is not read during a cutscene, so a held Menu button cannot be seen let go: drop its scoreboard.
+      if (this.liveScoreHeld?.has('pad')) this.holdLiveScoreboard('pad', false);
+      this.sfCutscene.left = Math.max(0, this.sfCutscene.left - dt);
+      this.hangarPicker?.hide();
+      if (this.r?.chase?.cockpit?.root) this.r.chase.cockpit.root.visible = false;
+      const c = this.sfCutscene;
+      const total = c.duration || 6.5;
+      const elapsed = Math.max(0, total - c.left);
+      const isFlag = (c.tier || 0) >= 3;
+      this.r.cameraOverride = () => {
+        const cam = this.r.camera;
+        const ang = (c.heading || 0) + Math.PI * 0.68 + elapsed * 0.085;
+        const dist = isFlag ? 1220 : 860;
+        const ht = isFlag ? 320 : 225;
+        cam.position.set(c.focusX + Math.cos(ang) * dist, c.focusY + Math.sin(ang) * dist, (c.focusZ || 30) + ht);
+        cam.up.set(0, 0, 1);
+        cam.lookAt(c.focusX, c.focusY, c.focusZ || 30);
+      };
+      // Render ONLY clean cinematic letterbox bars + phase title (suppresses all flight UI, crosshairs, radar, Hangar, & RTS HUD)
+      (this.battlefrontHud ||= new BattlefrontHUD()).show(true);
+      this.pendingHudState = {
+        width: this.r.width,
+        height: this.r.height,
+        cutsceneOnly: true,
+        sfBanner: { title: c.title, subtitle: c.subtitle }
+      };
+      if (this.sfCutscene.left <= 0) {
+        this.sfCutscene = null;
+        this.r.cameraOverride = null;
+      }
+    } else if (lead && lead.hyper) {
+      const isCockpit = (this.flightInput?.cameraMode || 'chase') === 'cockpit';
+      this.sfWasHyper = true;
+      if (this.r.chase) this.r.chase.hyperFrac = 0.72 + Math.min(1, (lead.hyper.f || 0) / 38) * 0.28;
+      if (isCockpit && this.r.chase) {
+        // Ride hyperspace arrival RIGHT INSIDE the 3D cockpit instead of staring at the back of the ship!
+        if (this.r.cameraOverride) this.r.cameraOverride = null;
+        if (this.sfNeedChaseEnter) {
+          this.sfNeedChaseEnter = false;
+          this.r.chase.mode = 'cockpit';
+          this.r.chase.enter(lead.x, lead.y, lead.z || 0, lead.hitRadius, lead.heading, 55, lead.obj);
+          this.r.chase.k = 1;
+          this.r.chase.yaw = lead.heading || 0;
+          this.r.chase.pitch = 0;
+          this.r.chase.roll = 0;
+        }
+        this.r.chase.boosting = 1.0;
+        if (this.r.chase.cockpit?.root) this.r.chase.cockpit.root.visible = true;
+      } else {
+        // 3rd-person chase: smoothly follow our squadron out of hyperspace into exact chase distance (zero jump on exit!)
+        const endDist = Math.max(24, (lead.hitRadius || 8) * 3.8);
+        const endHeight = Math.max(7, (lead.hitRadius || 8) * 0.95);
+        if (this.r.chase) this.r.chase.boosting = 1.0;
+        this.r.cameraOverride = () => {
+          const cam = this.r.camera;
+          const h = lead.hyper?.h ?? lead.heading ?? 0;
+          const frac = Math.max(0, Math.min(1, (lead.hyper?.f || 0) / 38));
+          const ease = 1 - (1 - frac) * (1 - frac);
+          const dist = 105 + (endDist - 105) * ease;
+          const ht = 26 + (endHeight - 26) * ease;
+          const px = Number.isFinite(lead.x) ? lead.x : lead.hyper?.tx || 0;
+          const py = Number.isFinite(lead.y) ? lead.y : lead.hyper?.ty || 0;
+          const pz = lead.z || 0;
+          cam.position.set(px - Math.cos(h) * dist, py - Math.sin(h) * dist, pz + ht);
+          cam.up.set(0, 0, 1);
+          cam.lookAt(px + Math.cos(h) * 45, py + Math.sin(h) * 45, pz + 2);
+        };
+      }
+    } else if (!this.direct) {
+      if (this.r.chase) this.r.chase.hyperFrac = 0;
+      // Hangar Picker orbital backdrop looking at your Flagship / fleet staging area
+      const mySt = sf.teamState?.get(this.player?.team?.id);
+      const home = mySt?.flagship && !mySt.flagship.dead ? mySt.flagship : mySt?.stageAnchor || { x: 0, y: 0, heading: 0 };
+      this.r.cameraOverride = () => {
+        const cam = this.r.camera;
+        const ang = (home.heading || 0) + Math.PI * 0.78 + Math.sin(performance.now() * 0.00015) * 0.18;
+        cam.position.set(home.x + Math.cos(ang) * 440, home.y + Math.sin(ang) * 440, 145);
+        cam.up.set(0, 0, 1);
+        cam.lookAt(home.x, home.y, 18);
+      };
+    } else {
+      if (this.r.cameraOverride) this.r.cameraOverride = null;
+      if (this.sfWasHyper && lead && !lead.hyper) {
+        this.sfWasHyper = false;
+        this.sfHyperExitUntil = performance.now() + 720;
+        if (this.r.chase) this.r.chase.hyperShake = 0.48;
+        this.game.audio?.play?.('Unit_Hyperspace_Exit');
+      }
+      if (this.sfNeedChaseEnter && lead && !lead.hyper && this.r.chase) {
+        this.sfNeedChaseEnter = false;
+        this.r.chase.mode = this.flightInput?.cameraMode || 'chase';
+        this.r.chase.enter(lead.x, lead.y, lead.z, lead.hitRadius, lead.heading, 55, lead.obj);
+        // Snap ChaseView blend k=1 and heading/pitch immediately so hyperspace hands off seamlessly with zero jump!
+        this.r.chase.k = 1;
+        this.r.chase.dist = Math.max(this.r.chase.min, Math.min(this.r.chase.max, (lead.hitRadius || 8) * 3.8));
+        this.r.chase.yaw = lead.heading || 0;
+        this.r.chase.chaseHead = lead.heading || 0;
+        this.r.chase.chasePitch = lead.pitch || 0;
+      }
+    }
+  }
+
+  hopBattlefrontSquadron(dir = 1) {
+    if (!this.ctl?.battlefront || !this.world || !this.player) return;
+    const pool = [];
+    for (const q of this.world.squads || []) {
+      if (!q.dead && q.player === this.player && q.fighters?.some(f => !f.dead && !f.hyper)) pool.push(q);
+    }
+    for (const u of this.world.units || []) {
+      if (!u.dead && !u.hyper && !u.squad && u.isFighter && u.player === this.player) pool.push(u);
+    }
+    if (pool.length <= 1) return;
+    const curIdx = pool.indexOf(this.direct);
+    const next = pool[(curIdx + dir + pool.length) % pool.length];
+    if (!next || next === this.direct) return;
+    const prevPos = this.r.camera ? this.r.camera.position.clone() : null;
+    const prevQuat = this.r.camera ? this.r.camera.quaternion.clone() : null;
+    this.releaseDirect();
+    this.select([next]);
+    this.togglePossession();
+    if (this.r.chase && prevPos && prevQuat) {
+      this.r.chase.transferFromPos.copy(prevPos);
+      this.r.chase.transferFromQuat.copy(prevQuat);
+      this.r.chase.transferT = 0;
+      this.r.chase.k = 1;
+    }
+  }
+
+  onBattlefrontTorp(d) {
+    if (d && typeof d.ammo === 'number') this.torpAmmo = d.ammo;
+    if (d && typeof d.reload === 'number') this.torpReloadTimer = d.reload;
+    this.fireTorpPulse = 0;
+    this.torpedoLockTimer = 0;
+  }
+
+  // Shows the live scoreboard while the keyboard pause key or the controller Menu button is held (either one keeps it up).
+  holdLiveScoreboard(source, on) {
+    const held = (this.liveScoreHeld ||= new Set());
+    if (on) held.add(source);
+    else held.delete(source);
+    if (held.size && !this.world?.winner) showLiveScoreboard(this.game);
+    else hideLiveScoreboard();
+  }
+
+  // Wingman orders: 1 attack my target, 2 cover me, 3 form up. Giving the order already in force again returns the
+  // wingmen to 0, engaging at will (in the starfighter modes the first wingman covers you and the rest fly free).
+  setWingmanDirective(dir, mode = 0) {
+    if (mode !== 0 && (this.ctl?.wingmanMode || 0) === mode) {
+      mode = 0;
+      dir = 'ENGAGE AT WILL';
+    }
+    this.wingmanDirective = dir;
+    if (this.ctl) this.ctl.wingmanMode = mode;
+    sbfLog('Wingman', `directive issued: ${dir}`, { mode });
+    this.game.message(`Wingmen: ${dir}`, 'good');
+    const lead = this.direct?.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct;
+    const tag = mode === 1 ? 'SFXEvent_Attack' : mode === 2 ? 'SFXEvent_Guard' : 'SFXEvent_Move';
+    const sfx = lead?.type?.str(tag);
+    if (sfx) this.game.audio?.play?.(sfx);
+  }
+
+  cycleWingmanSpacing() {
+    const labels = ['CLOSE', 'REGULAR', 'LOOSE'];
+    const D = this.ctl;
+    const next = ((D?.wingmanSpacing ?? 1) + 1) % 3;
+    if (D) D.wingmanSpacing = next;
+    this.wingmanSpacingLabel = labels[next];
+    sbfLog('Wingman', `formation spacing: ${labels[next]}`, { spacing: next });
+    this.game.message(`Wingmen Spacing: ${labels[next]}`, 'good');
+  }
+
+  cycleWingmanFormation() {
+    const labels = ['SWORD', 'DAGGERS', 'SHIELD'];
+    const D = this.ctl;
+    const next = ((D?.wingmanFormation ?? 1) + 1) % 3;
+    if (D) D.wingmanFormation = next;
+    this.wingmanFormationLabel = labels[next];
+    sbfLog('Wingman', `formation shape: ${labels[next]}`, { formation: next });
+    this.game.message(`Wingmen Formation: ${labels[next]}`, 'good');
+  }
+
   toggleDirect() {
     if (this.direct) return this.releaseDirect();
     if (!globalThis.directControl) return;
@@ -810,14 +1688,44 @@ export class UI {
   }
 
   releaseDirect() {
+    if (typeof document !== 'undefined') document.body.classList.remove('sbf-flight', 'sbf-hud-hidden', 'hud-hidden');
+    this.hideBattlefrontHud = false;
+    this.battlefrontHud?.show(false);
     const e = this.direct;
     if (!e) return;
-    e.direct = null;
-    this.game.mirror?.steer(e, null);
+    if (this.ctl?.battlefront) sbfLog('Possession', `released control of entity ${e.id}`);
+    if (!this.game.lock) {
+      e.direct = null;
+      if (this.world) this.world.setPossessed ? this.world.setPossessed(this.player, 0) : (this.world.possessedEntityId = 0);
+    }
+    this.lockDirect = null;
+    if (this.liveScoreHeld?.has('pad')) this.holdLiveScoreboard('pad', false);
+    if (this.game.lock) {
+      const enc = this.game.mirror?.encodeDirect ? this.game.mirror.encodeDirect(e, null) : encodeDirectState(e, null);
+      if (enc) this.game.command({ c: 'bfSteer', id: enc.id, m: null });
+      this.mpSteerKey = '';
+    } else {
+      this.game.mirror?.steer(e, null);
+    }
     this.direct = null;
+    this.possessedLeadId = 0;
     this.following = null;
     this.fireHeld = false;
+    this.freeLookHeld = false;
+    this.battlefrontTarget = null;
+    this.battlefrontTargetHp = null;
+    this.torpedoLockTimer = 0;
+    this.torpReloadTimer = 0;
+    this.battlefrontHud?.show(false);
+    this.pendingHudState = null;
+    this.lastHudState = null;
+    this.hideBattlefrontHud = false;
+    if (typeof document !== 'undefined') document.body.classList.remove('sbf-flight', 'sbf-hud-hidden');
+    const lead = e.isSquad ? e.fighters.find(f => !f.dead) : e;
+    if (lead?.obj) lead.obj.visible = true;
     this.r.chase?.exit();
+    this.icons?.delete(e);
+    if (!e.dead && (!e.isSquad || e.fighters.length)) this.select([e]);
   }
 
   toggleChase() {
@@ -831,26 +1739,428 @@ export class UI {
       lead = e.isSquad ? e.fighters.find(f => !f.dead) : e;
     let spread = 0;
     if (lead && e.isSquad) for (const f of e.fighters) if (!f.dead) spread = Math.max(spread, Math.hypot(f.x - lead.x, f.y - lead.y));
-    if (lead) C.enter(lead.x, lead.y, lead.z, lead.hitRadius, lead.heading, spread * 1.6, lead.obj);
+    if (lead) {
+      C.mode = 'orbit';
+      C.enter(lead.x, lead.y, lead.z, lead.hitRadius, lead.heading, spread * 1.6, lead.obj);
+    }
   }
 
-  driveDirect() {
-    this.steerDirect();
-    if (this.direct) this.game.mirror?.steer(this.direct, this.direct.direct);
+  driveDirect(dt = 1 / 30) {
+    this.steerDirect(dt);
+    if (!this.direct) return;
+    if (this.game.lock) {
+      const enc = this.game.mirror?.encodeDirect ? this.game.mirror.encodeDirect(this.direct, this.ctl) : encodeDirectState(this.direct, this.ctl);
+      if (enc) {
+        const key = enc.id + ':' + (enc.m ? enc.m.join(',') : '-');
+        if (key !== this.mpSteerKey) {
+          // Stick and throttle move a little every frame; sending each change made a command per frame per pilot. They go
+          // out once per lockstep turn at most. A button (fire, torpedo, boost, S-foils, target, wingmen) goes at once.
+          const buttons = enc.m ? STEER_BUTTONS.map(i => enc.m[i]).join(',') : '-';
+          const now = performance.now();
+          if (buttons !== this.mpSteerButtons || now - (this.mpSteerAt || 0) >= MP_STEER_MS) {
+            this.mpSteerKey = key;
+            this.mpSteerButtons = buttons;
+            this.mpSteerAt = now;
+            this.game.command({ c: 'bfSteer', id: enc.id, m: enc.m });
+          }
+        }
+      }
+      return;
+    }
+    this.game.mirror?.steer(this.direct, this.ctl);
   }
 
-  steerDirect() {
+  steerDirect(dt = 1 / 30) {
     const e = this.direct,
-      D = e && e.direct;
-    if (!D) return;
-    if (e.dead || (e.isSquad && !e.fighters.length) || !globalThis.directControl) {
+      D = this.ctl;
+    if (!D || this.game.paused || this.sfCutscene?.playing || this.game.chatDlg) return;
+    if (e.dead || (e.isSquad && !e.fighters.length) || (!D.battlefront && !globalThis.directControl)) {
+      if (D.battlefront) sbfWarn('Possession', `unit/squadron ${e.id} destroyed, returning to RTS view`);
       this.releaseDirect();
       return;
     }
     const k = this.keys,
       m = this.mouse;
-    D.turn = (held(k, 'SCROLL_RIGHT') ? 1 : 0) - (held(k, 'SCROLL_LEFT') ? 1 : 0);
-    D.throttle = (held(k, 'SCROLL_UP') ? 1 : 0) - (held(k, 'SCROLL_DOWN') ? 1 : 0);
+    if (D.battlefront) {
+      let lead = e.isSquad ? e.fighters.find(f => !f.dead) : e;
+      if (!lead || lead.dead) {
+        sbfWarn('Possession', `squadron ${e.id} has no surviving fighters, returning to RTS`);
+        this.releaseDirect();
+        return;
+      }
+      if (this.possessedLeadId && this.possessedLeadId !== lead.id) {
+        sbfLog('Possession', `player fighter destroyed, auto-transferred to wingman ${lead.id}`);
+        const caps = starfighterCapabilities(lead);
+        this.torpAmmo = caps.torpMax;
+        this.torpReloadTimer = 0;
+        this.torpedoLockTimer = 0;
+        const lockedInRts = !!lead.abilities?.some(a => a.active && a.def.kind === 'SPOILER_LOCK');
+        if (this.flightInput) this.flightInput.sFoils = !lockedInRts;
+        if (this.r.chase) {
+          this.r.chase.size = Math.max(4, lead.hitRadius || 20);
+          this.r.chase.beginTransferGlide(this.r.camera);
+        }
+      }
+      this.possessedLeadId = lead.id;
+      // In a lockstep game the battle hands control to the next wingman itself when our fighter dies (World.kill).
+      if (this.world && !this.game.lock && !this.world.isPossessed?.(lead))
+        this.world.setPossessed ? this.world.setPossessed(this.player, lead.id) : (this.world.possessedEntityId = lead.id);
+      const fi = (this.flightInput ||= new PlayerFlightInput());
+      const canSFoils = shipHasSFoils(lead);
+      if (!canSFoils && fi.sFoils === false) fi.sFoils = true;
+      const pad = fi.pollGamepad(dt);
+      if (pad) {
+        if (pad.exitToRts) {
+          this.togglePossession();
+          return;
+        }
+        if (pad.toggleCamera) {
+          fi.toggleCameraMode();
+          if (this.r.chase) this.r.chase.mode = fi.cameraMode;
+          if (this.hideBattlefrontHud) {
+            this.hideBattlefrontHud = false;
+            if (typeof document !== 'undefined') document.body.classList.remove('sbf-hud-hidden');
+          }
+        }
+        if (pad.toggleSFoils && canSFoils) {
+          const now = performance.now();
+          if (now - (this.lastSFoilAt || 0) >= 2200) {
+            this.lastSFoilAt = now;
+            fi.toggleSFoils();
+          }
+        }
+        if (pad.toggleInvertPitch) {
+          const inv = fi.toggleInvertPitch();
+          this.game.message(inv ? 'Pitch Controls: Flight Sim (Inverted)' : 'Pitch Controls: Standard', 'good');
+        }
+        if (pad.cycleThrottle) fi.cycleThrottlePreset();
+        if (pad.targetLock || pad.lockNearest) {
+          const best = pad.lockNearest
+            ? this.findNearestEnemyFighter(lead)
+            : this.findTargetInFront(lead) || this.findNearestEnemyFighter(lead);
+          if (best) {
+            if (!pad.lockNearest && best === this.battlefrontTarget && this.targetableHardpointsOf(best).length > 0) {
+              this.cycleBattlefrontHardpoint();
+            } else {
+              this.battlefrontTarget = best;
+              this.battlefrontTargetHp = pad.lockNearest ? null : this.pickHardpointNearAim(lead, best);
+              this.torpedoLockTimer = 0;
+              sbfLog('Targeting', `locked ${pad.lockNearest ? 'nearest' : 'forward/nearest'} target ${best.type?.name || best.id} (Gamepad)`, {
+                hp: this.battlefrontTargetHp?.kind || null
+              });
+            }
+          }
+        }
+        if (pad.fireTorp && fi.sFoils !== false) {
+          const canTorp = starfighterCapabilities(lead).canTorp && (this.torpAmmo ?? 0) > 0 && !(this.torpReloadTimer > 0.08);
+          if (canTorp) {
+            const hasLock = this.torpedoLockTimer >= 2.0 && this.battlefrontTarget && !this.battlefrontTarget.dead;
+            this.fireTorpPulse = 0.35;
+            this.fireTorpDumbfire = !hasLock;
+            sbfLog('Weapons', hasLock ? 'launched Homing Torpedo (Gamepad)' : 'launched Dumbfire Torpedo (Gamepad)', {
+              targetId: this.battlefrontTarget?.id || null
+            });
+          } else {
+            this.game.audio?.play?.('GUI_Bad_Sound');
+          }
+        }
+        if (pad.autoLevel) {
+          fi.joyX = fi.joyY = 0;
+          this.levelTimer = 2.0;
+        }
+        if (pad.wingAttack) this.setWingmanDirective('ATTACK MY TARGET', 1);
+        if (pad.wingCover) this.setWingmanDirective('COVER ME', 2);
+        if (pad.wingForm) this.setWingmanDirective('FORM UP', 3);
+        if (pad.wingFormation) this.cycleWingmanFormation();
+        if (pad.wingSpacing) this.cycleWingmanSpacing();
+        if (pad.hopSquadPrev) {
+          this.hopBattlefrontSquadron(-1);
+          return;
+        }
+        if (pad.hopSquadNext) {
+          this.hopBattlefrontSquadron(1);
+          return;
+        }
+        if (pad.cycleHardpoint) this.cycleBattlefrontHardpoint();
+        if (pad.toggleHelp) this.showBattlefrontControls = !this.showBattlefrontControls;
+        if (pad.openMenu) {
+          this.holdLiveScoreboard('pad', false);
+          this.game.toggleMenu();
+        } else if (this.game.lock) {
+          this.holdLiveScoreboard('pad', !!pad.menuHeld);
+        } else if (pad.togglePause) {
+          this.game.togglePause();
+        }
+        if (pad.toggleHud) {
+          this.hideBattlefrontHud = !this.hideBattlefrontHud;
+          if (typeof document !== 'undefined') document.body.classList.toggle('sbf-hud-hidden', this.hideBattlefrontHud);
+          sbfLog('HUD', this.hideBattlefrontHud ? 'HUD hidden (Gamepad)' : 'HUD visible (Gamepad)');
+        }
+      }
+      const rollAxis = (k.has('KeyA') ? 1 : 0) - (k.has('KeyD') ? 1 : 0);
+      const throtDelta = ((k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0)) * dt * 1.1;
+      if (throtDelta) fi.stepThrottle(throtDelta);
+      const boostHeld = k.has('ShiftLeft') || k.has('ShiftRight') || !!pad?.boost;
+      fi.applyToDirect(D, dt, rollAxis, boostHeld);
+      // Cancel smooth takeover / auto-level immediately if player gives any steering/roll input.
+      const playerSteered = Math.abs(D.turn) > 0.04 || Math.abs(D.pitch) > 0.04 || Math.abs(D.roll) > 0.04;
+      if (playerSteered) {
+        this.takeoverGrace = 0;
+        this.takeoverAutoRight = 0;
+        this.levelTimer = 0;
+      }
+      if (this.takeoverGrace > 0) {
+        this.takeoverGrace = Math.max(0, this.takeoverGrace - dt);
+      } else if (this.takeoverAutoRight > 0) {
+        this.takeoverAutoRight = Math.max(0, this.takeoverAutoRight - dt);
+      }
+      if (this.levelTimer > 0) {
+        this.levelTimer = Math.max(0, this.levelTimer - dt);
+        D.level = true;
+      } else if (this.takeoverGrace <= 0 && this.takeoverAutoRight > 0) {
+        D.level = true;
+      } else {
+        D.level = false;
+      }
+      sbfThrottle('flight', 1000, 'Flight', `pos=(${Math.round(lead.x)},${Math.round(lead.y)},${Math.round(lead.z)})`, {
+        spd: Math.round(lead.speed),
+        throt: Math.round(fi.throttle * 100) + '%',
+        ab: Math.round(fi.afterburner * 100) + '%',
+        cam: fi.cameraMode,
+        sFoils: fi.sFoils
+      });
+      const C = this.r.chase;
+      if (C && C.on) {
+        C.paused = !!this.game.paused;
+        C.lookBehind = k.has('KeyB') || !!pad?.lookBehind;
+        if (pad?.freeLook) C.freeLook(pad.freeLookX * dt * 420, pad.freeLookY * dt * 420);
+        C.freeLookActive = !!this.freeLookHeld || !!pad?.freeLook;
+        C.setFlightPose(
+          lead.x,
+          lead.y,
+          lead.z,
+          lead.heading,
+          lead.pitch || 0,
+          lead.roll || 0,
+          fi.cameraMode,
+          fi.throttle,
+          fi.boostVisual,
+          D.turn || 0,
+          D.pitch || 0,
+          D.roll || 0,
+          lead.type?.name || '',
+          lead.speed || 0,
+          {
+            fighter: lead,
+            target: this.battlefrontTarget,
+            world: this.world,
+            throttle: fi.throttle,
+            afterburner: fi.afterburner,
+            sFoils: fi.sFoils,
+            hasSFoils: canSFoils,
+            hasAutoTurret: !!playerPhysicsForShip(lead.type).hasAutoTurret,
+            canTorp: starfighterCapabilities(lead).canTorp,
+            ordnanceKind: starfighterCapabilities(lead).ordnanceKind,
+            torpedoLock: this.torpedoLockTimer || 0,
+            torpReload: this.torpReloadTimer || 0,
+            torpAmmo: this.torpAmmo ?? 6,
+            wingmanMode: D.wingmanMode || 0,
+            wingmanOrder: this.wingmanDirective || 'ENGAGE AT WILL',
+            wingmanFormation: this.wingmanFormationLabel || 'DAGGERS',
+            wingmanSpacing: this.wingmanSpacingLabel || 'REGULAR'
+          }
+        );
+      }
+      if (this.battlefrontTarget && this.battlefrontTarget.dead) {
+        // Auto-switch to the closest visible enemy when the currently tracked target is destroyed!
+        const nextTgt = this.findNearestEnemyFighter(lead);
+        this.battlefrontTarget = nextTgt || null;
+        this.battlefrontTargetHp = null;
+        this.torpedoLockTimer = 0;
+        if (nextTgt) sbfLog('Targeting', `auto-switched to nearest enemy ${nextTgt.type?.name || nextTgt.id}`);
+      }
+      if (this.battlefrontTargetHp && !this.battlefrontTargetHp.alive) {
+        // Auto-advance to the next alive destroyable hardpoint on the same target!
+        const rem = this.targetableHardpointsOf(this.battlefrontTarget);
+        this.battlefrontTargetHp = rem.length ? this.pickHardpointNearAim(lead, this.battlefrontTarget, 45) || rem[0] : null;
+      }
+      const locked = this.battlefrontTarget;
+      const lockedHp = this.battlefrontTargetHp && this.battlefrontTargetHp.alive && this.battlefrontTargetHp.unit === locked ? this.battlefrontTargetHp : null;
+      const lockedPos = lockedHp && typeof lockedHp.worldPos === 'function' ? lockedHp.worldPos({ x: 0, y: 0, z: 0 }) : locked;
+      const physCur = playerPhysicsForShip(lead.type);
+      const lockNeed = locked && !locked.isFighter ? physCur.torpLockTime : 2.0;
+      const prevLock = this.torpedoLockTimer || 0;
+      if (this.torpReloadTimer > 0) this.torpReloadTimer = Math.max(0, this.torpReloadTimer - dt);
+      const capsNow = starfighterCapabilities(lead);
+      const isMissileShip = capsNow.ordnanceKind === 'missile';
+      const lockedDist = lockedPos ? Math.hypot(lockedPos.x - lead.x, lockedPos.y - lead.y, (lockedPos.z || 0) - (lead.z || 0)) : Infinity;
+      // EaW proton torpedoes have 2200m max flight distance -> 1850m effective lock range (Concussion Missiles are unguided dumbfire!)
+      const torpLockMaxRange = 1850 + (lockedHp ? 120 : locked?.hitRadius || 0);
+      const lockedAngPad = locked
+        ? Math.min(0.7, Math.atan2(lockedHp ? 65 : Math.max(locked.hitRadius || 0, locked.visualRadius || 0) * 0.85, Math.max(20, lockedDist)))
+        : 0;
+      const lockCone = (20 * Math.PI) / 180 + lockedAngPad;
+      if (
+        !isMissileShip &&
+        capsNow.canTorp &&
+        locked &&
+        lockedPos &&
+        (this.torpAmmo ?? 0) > 0 &&
+        !(this.torpReloadTimer > 0) &&
+        lockedDist <= torpLockMaxRange &&
+        this.world.inCone(lead, lockedPos.x, lockedPos.y, lockedPos.z || 0, lockCone, lockCone, Infinity)
+      ) {
+        this.torpedoLockTimer = Math.min(2.0, prevLock + (dt * 2.0) / lockNeed);
+        const nowLockMs = performance.now();
+        if (prevLock < 2.0 && this.torpedoLockTimer >= 2.0) {
+          this.game.audio?.play?.('GUI_TOGGLE_ROCKET_ATTACK_ON');
+          setTimeout(() => this.game.audio?.play?.('GUI_TOGGLE_ROCKET_ATTACK_ON'), 120);
+        } else if (this.torpedoLockTimer > 0.15 && this.torpedoLockTimer < 2.0) {
+          const pingGap = this.torpedoLockTimer > 1.2 ? 240 : 400;
+          if (nowLockMs - (this.lastLockPingAt || 0) > pingGap) {
+            this.lastLockPingAt = nowLockMs;
+            this.game.audio?.play?.('GUI_Button_Press');
+          }
+        }
+      } else {
+        this.torpedoLockTimer = 0;
+      }
+      // Always keep forward aim spot fresh so dumbfire Concussion Missiles & unlocked Torpedoes fire cleanly even when a target is locked!
+      const cpSpot = Math.cos(lead.pitch || 0);
+      D.spot.x = lead.x + Math.cos(lead.heading) * cpSpot * 2000;
+      D.spot.y = lead.y + Math.sin(lead.heading) * cpSpot * 2000;
+      D.spot.z = (lead.z || 0) + Math.sin(lead.pitch || 0) * 2000;
+      if (locked) {
+        D.target = locked;
+        D.targetHp = this.battlefrontTargetHp;
+      } else {
+        D.target = D.spot;
+        D.targetHp = null;
+      }
+      if (this.fireTorpPulse > 0) {
+        this.fireTorpPulse = Math.max(0, this.fireTorpPulse - dt);
+        D.fireTorp = true;
+        D.torpDumbfire = !!this.fireTorpDumbfire;
+      } else {
+        D.fireTorp = false;
+        D.torpDumbfire = false;
+      }
+      D.firing = !!this.fireHeld || !!pad?.firing;
+      // Detect if an enemy fighter is closely tailing & aiming at the player for HUD threat alert,
+      // and spot newly visible hostile squadrons entering sensor range so they never blend into the starfield.
+      let threatOnSix = false;
+      let spottedHostile = null;
+      let incomingMissile = null;
+      let bestMissileD2 = 1400 * 1400;
+      const seenSet = (this.spottedHostileIds ||= new Set());
+      const nowMs = performance.now();
+      if (this.world.projectiles) {
+        for (const p of this.world.projectiles) {
+          if (!p || !p.missile || p.dead) continue;
+          if ((p.team ?? p.owner?.team) === lead.player.team) continue;
+          const dx = p.x - lead.x,
+            dy = p.y - lead.y,
+            dz = (p.z || 0) - (lead.z || 0);
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 >= bestMissileD2) continue;
+          const targetedMe = p.target === lead || p.target === lead.squad;
+          const closing = dx * (p.vx || 0) + dy * (p.vy || 0) + dz * (p.vz || 0) < -50;
+          if (targetedMe || (d2 < 650 * 650 && closing)) {
+            bestMissileD2 = d2;
+            incomingMissile = {
+              x: p.x,
+              y: p.y,
+              z: p.z || 0,
+              dist: Math.round(Math.sqrt(d2)),
+              isTorp: /TORP/i.test(p.def?.name || '')
+            };
+          }
+        }
+        if (incomingMissile) {
+          const beepGap = incomingMissile.dist < 380 ? 300 : 520;
+          if (nowMs - (this.lastMissileBeepAt || 0) > beepGap) {
+            this.lastMissileBeepAt = nowMs;
+            this.game.audio?.play?.('GUI_TOGGLE_ROCKET_ATTACK_ON');
+          }
+        }
+      }
+      for (const u of this.world.units) {
+        if (u.dead || u.player.id < 0 || u.player.team === lead.player.team) continue;
+        const d2 = (u.x - lead.x) ** 2 + (u.y - lead.y) ** 2 + ((u.z || 0) - (lead.z || 0)) ** 2;
+        if (u.isFighter && d2 < 520 * 520 && this.world.inCone(u, lead.x, lead.y, lead.z || 0, 0.45, 0.45, 520 * 520)) {
+          threatOnSix = true;
+        }
+        if (d2 < 2400 * 2400 && (!this.world.viewerSees || this.world.viewerSees(u))) {
+          const gid = u.squad ? `sq:${u.squad.id}` : `u:${u.id}`;
+          if (!seenSet.has(gid)) {
+            seenSet.add(gid);
+            if (!spottedHostile && nowMs - (this.lastSpotAlertAt || 0) > 4500) {
+              this.lastSpotAlertAt = nowMs;
+              spottedHostile = String((u.squad?.type || u.type)?.name || 'HOSTILE')
+                .replace(/_/g, ' ')
+                .toUpperCase();
+              this.game.audio?.play?.('GUI_Button_Press');
+            }
+          }
+        }
+      }
+      // The Hangar re-arm is counted by the battle on the craft's own controls (in a lockstep game those are not ours, D).
+      const SD = e.direct || D;
+      if (SD.rearmAdd > 0) {
+        const add = SD.rearmAdd;
+        SD.rearmAdd = 0;
+        const capMax = starfighterCapabilities(lead).torpMax;
+        if (capMax > 0 && (this.torpAmmo ?? 0) < capMax) {
+          this.torpAmmo = Math.min(capMax, (this.torpAmmo ?? 0) + add);
+          if (this.torpAmmo >= capMax) this.playFactionSfx('SFXEvent_Build_Complete', 'GUI_TOGGLE_ROCKET_ATTACK_ON');
+        }
+      }
+      const sfHud = this.world.starfighterMode ? this.world.starfighterMode.getHudState(this.player) : null;
+      const curHyperFrac = lead?.hyper
+        ? 0.72 + Math.min(1, (lead.hyper.f || 0) / 38) * 0.28
+        : this.sfHyperExitUntil && this.sfHyperExitUntil > nowMs
+          ? ((this.sfHyperExitUntil - nowMs) / 720) * 0.64
+          : 0;
+      if (this.r.chase) this.r.chase.hyperFrac = curHyperFrac;
+      this.pendingHudState = {
+        width: this.r.width,
+        height: this.r.height,
+        camera: this.r.camera,
+        world: this.world,
+        fighter: lead,
+        flightInput: fi,
+        target: locked,
+        targetHp: this.battlefrontTargetHp,
+        torpedoLock: this.torpedoLockTimer,
+        canTorp: capsNow.canTorp,
+        ordnanceKind: capsNow.ordnanceKind,
+        torpAmmo: this.torpAmmo ?? 6,
+        accelNorm: this.r.chase?.accelNorm || 0,
+        cockpitBlend: this.r.chase?.cockpitBlend || 0,
+        threatOnSix,
+        incomingMissile,
+        spottedHostile,
+        oobTimer: lead?.oobTimer || 0,
+        sfRepairing: !!lead?.sfRepairing,
+        spawnProtectLeft: Math.max(0, (lead?.spawnProtectUntil || 0) - (this.world?.time || 0)),
+        hyperExitFrac: 0,
+        sfMode: sfHud,
+        sfBanner: this.sfBanner && this.sfBanner.until > nowMs ? this.sfBanner : null,
+        sfScoreToast: this.sfScoreToast && this.sfScoreToast.until > nowMs ? this.sfScoreToast : null,
+        hideHud: !!this.hideBattlefrontHud,
+        paused: !!this.game.paused,
+        wingmanOrder: this.wingmanDirective || 'ENGAGE AT WILL',
+        wingmanSpacing: this.wingmanSpacingLabel || 'REGULAR',
+        wingmanFormation: this.wingmanFormationLabel || 'DAGGERS',
+        hasSFoils: canSFoils,
+        hasAutoTurret: !!physCur.hasAutoTurret,
+        showControls: !!this.showBattlefrontControls
+      };
+      return;
+    } else {
+      D.turn = (held(k, 'SCROLL_RIGHT') ? 1 : 0) - (held(k, 'SCROLL_LEFT') ? 1 : 0);
+      D.throttle = (held(k, 'SCROLL_UP') ? 1 : 0) - (held(k, 'SCROLL_DOWN') ? 1 : 0);
+    }
     const lead = e.isSquad ? e.fighters[0] : e,
       C = this.r.chase;
     if (C && C.on) {
@@ -1765,6 +3075,7 @@ export class UI {
   }
 
   update(dt) {
+    if (this.world?.starfighterMode) this.tickStarfighterMode(dt);
     const rig = this.r.rig,
       k = this.keys;
     this.updateWaypointBeacons();
@@ -1793,9 +3104,11 @@ export class UI {
     }
     if (this.direct) {
       px = py = 0;
-      this.driveDirect();
+      this.driveDirect(dt);
     }
-    (this.arcView ||= new ArcView(this.r.scene)).update(this.direct ? this.world.directArcs(this.direct, (this.arcs ||= [])) : NO_ARCS);
+    (this.arcView ||= new ArcView(this.r.scene)).update(
+      this.direct && !this.ctl?.battlefront ? this.world.directArcs(this.direct, (this.arcs ||= [])) : NO_ARCS
+    );
     const f = this.following;
     if (f && (f.dead || (f.isSquad && !f.fighters.length) || px || py || this.panDrag)) this.following = null;
     if (this.track?.on && this.following !== f) this.endTrack();
@@ -1911,8 +3224,120 @@ export class UI {
     return this.game.observer ? this.world.viewerSees(s) : this.world.canSee(this.player, s);
   }
 
+  findTargetInFront(lead) {
+    const cp = Math.cos(lead.pitch || 0);
+    const fx = Math.cos(lead.heading) * cp,
+      fy = Math.sin(lead.heading) * cp,
+      fz = Math.sin(lead.pitch || 0);
+    const pick = minDot => {
+      let best = null,
+        bestScore = Infinity;
+      for (const u of this.world.units) {
+        if (u.dead || u.player.id < 0 || u.player.team === lead.player.team || !this.world.viewerSees(u)) continue;
+        if ((u.spawnProtectUntil || 0) > this.world.time) continue;
+        if (u.isPad && !(u.maxHealth > 0)) continue;
+        if (u.type && (u.type.bool('Is_Nebula') || u.type.bool('Is_Ion_Storm'))) continue;
+        const dx = u.x - lead.x,
+          dy = u.y - lead.y,
+          dz = (u.z || 0) - (lead.z || 0);
+        const dist = Math.hypot(dx, dy, dz);
+        if (dist < 1 || dist > 3800) continue;
+        const dot = (dx * fx + dy * fy + dz * fz) / dist;
+        if (dot < minDot) continue;
+        const score = (1 - dot) * 2200 + dist * 0.25;
+        if (score < bestScore) {
+          bestScore = score;
+          best = u;
+        }
+      }
+      return best;
+    };
+    return pick(0.95) || pick(0.72);
+  }
+
+  findNearestEnemyFighter(lead) {
+    let bestFighter = null,
+      bestFighterD2 = Infinity;
+    let bestOther = null,
+      bestOtherD2 = Infinity;
+    for (const u of this.world.units) {
+      if (u.dead || u.player.id < 0 || u.player.team === lead.player.team || !this.world.viewerSees(u)) continue;
+      const d2 = (u.x - lead.x) ** 2 + (u.y - lead.y) ** 2 + ((u.z || 0) - (lead.z || 0)) ** 2;
+      if (u.isFighter) {
+        if (d2 < bestFighterD2) {
+          bestFighterD2 = d2;
+          bestFighter = u;
+        }
+      } else if (d2 < bestOtherD2) {
+        bestOtherD2 = d2;
+        bestOther = u;
+      }
+    }
+    return bestFighter || bestOther;
+  }
+
   drawOverlay(g) {
     if (this.game.endScreen) return;
+    if (this.world?.starfighterMode && !this.direct) {
+      this.r.overlay?.clearRect?.(0, 0, this.r.width, this.r.height);
+      return;
+    }
+    if (this.ctl?.battlefront && this.game.paused && this.flightInput) {
+      if (this.r.chase) this.r.chase.paused = true;
+      const pad = this.flightInput.pollGamepad(1 / 60, null, true);
+      if (pad?.exitToRts && !this.world?.starfighterMode) {
+        this.togglePossession();
+        return;
+      }
+      if (this.r.chase) {
+        if (pad?.freeLook) this.r.chase.freeLook(pad.freeLookX * (1 / 60) * 420, pad.freeLookY * (1 / 60) * 420);
+        this.r.chase.freeLookActive = !!this.freeLookHeld || !!pad?.freeLook;
+        this.r.chase.lookBehind = !!pad?.lookBehind;
+      }
+      if (pad?.toggleCamera) {
+        this.flightInput.toggleCameraMode();
+        if (this.r.chase) this.r.chase.mode = this.flightInput.cameraMode;
+        if (this.hideBattlefrontHud) {
+          this.hideBattlefrontHud = false;
+          if (typeof document !== 'undefined') document.body.classList.remove('sbf-hud-hidden');
+        }
+      }
+      if (pad?.togglePause && !this.game.lock) this.game.togglePause();
+      if (pad?.toggleHelp) this.showBattlefrontControls = !this.showBattlefrontControls;
+      if (pad?.toggleHud) {
+        this.hideBattlefrontHud = !this.hideBattlefrontHud;
+        if (typeof document !== 'undefined') document.body.classList.toggle('sbf-hud-hidden', this.hideBattlefrontHud);
+      }
+      if (this.lastHudState) {
+        this.lastHudState.width = this.r.width;
+        this.lastHudState.height = this.r.height;
+        this.lastHudState.cockpitBlend = this.r.chase?.cockpitBlend ?? (this.flightInput.cameraMode === 'cockpit' ? 1 : 0);
+        this.lastHudState.paused = !!this.game.paused;
+        this.lastHudState.showControls = !!this.showBattlefrontControls;
+        this.lastHudState.hideHud = !!this.hideBattlefrontHud;
+        try {
+          this.battlefrontHud?.update(this.lastHudState);
+        } catch (err) {
+          console.error('[SBF:HUD]', err);
+        }
+      }
+      return;
+    }
+    if (this.pendingHudState) {
+      this.lastHudState = this.pendingHudState;
+      try {
+        this.battlefrontHud?.update(this.pendingHudState);
+      } catch (err) {
+        console.error('[SBF:HUD]', err);
+      }
+      this.pendingHudState = null;
+    }
+    // Suppress RTS squad icons, health bars, and space building tooltips during 1st/3rd-person flight or Starfighter Mode / cutscenes.
+    if (this.ctl?.battlefront || this.sfCutscene || this.world?.starfighterMode) return;
+    // Self-healing guard: guarantee RTS HUD classes are never left hidden after exiting flight.
+    if (typeof document !== 'undefined' && (document.body.classList.contains('sbf-flight') || document.body.classList.contains('sbf-hud-hidden'))) {
+      document.body.classList.remove('sbf-flight', 'sbf-hud-hidden');
+    }
     this.layoutDogfights();
     const p = {},
       me = this.player;
