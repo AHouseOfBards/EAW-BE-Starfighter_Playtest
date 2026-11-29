@@ -102,6 +102,12 @@ export class Lockstep {
       if (!this.game.over)
         this.game.message(why === 'host left' ? 'The host has left the game.' : 'The connection to the game was lost.', 'bad');
       this.lost = true;
+      // Unblock peers waiting in Lockstep.ready() if the host disconnects during loading
+      if (!this.started && this.go) {
+        clearInterval(this.loadedTimer);
+        this.go();
+        this.go = null;
+      }
     });
     for (let n = 0; n < DELAY; n++) this.turns.set(n, []);
     this.stalls = new StallLog(this);

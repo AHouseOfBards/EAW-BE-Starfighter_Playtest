@@ -267,25 +267,49 @@ function probe(scene, row) {
     }
   }
   if (hit >= 0) {
-    fi[row + F.AVOID] = AVOID_TIME;
+    fi[row + F.AVOID] = AVOID_TIME * 0.65;
     const ax = x - ob[hit + O.X],
       ay = y - ob[hit + O.Y],
       az = z - ob[hit + O.Z];
-    if (ax || ay || az) {
-      _away.x = x + ax;
-      _away.y = y + ay;
-      _away.z = z + az;
+    const alen = Math.hypot(ax, ay, az);
+    if (alen > 1e-3) {
+      const nx = ax / alen,
+        ny = ay / alen,
+        nz = az / alen;
+      // Tangential hull-skimming avoidance: project current flight vector onto obstacle tangent plane + gentle outward & vertical clearance
+      const dot = ex * nx + ey * ny + ez * nz;
+      let tx = ex - dot * nx,
+        ty = ey - dot * ny,
+        tz = ez - dot * nz;
+      const tlen = Math.hypot(tx, ty, tz);
+      if (tlen > 0.08) {
+        tx /= tlen;
+        ty /= tlen;
+        tz /= tlen;
+      } else {
+        // Nearly head-on: pick deterministic starboard/dorsal skim vector
+        const side = (fi[row + F.ID] & 1) ? 1 : -1;
+        tx = -ny * side;
+        ty = nx * side;
+        tz = nz >= 0 ? 0.45 : -0.45;
+      }
+      const skimDist = Math.max(120, speed * 1.15);
+      _away.x = x + (tx * 0.78 + nx * 0.36) * skimDist;
+      _away.y = y + (ty * 0.78 + ny * 0.36) * skimDist;
+      _away.z = z + (tz * 0.72 + (nz >= 0 ? 0.32 : -0.32)) * skimDist;
+      // Only brake when nearly head-on; grazing flybys keep smooth combat speed
+      _away.hit = -dot > 0.72;
     } else {
-      _away.x = x + 1;
-      _away.y = y;
-      _away.z = z;
+      _away.x = x + ex * 120 + 60;
+      _away.y = y + ey * 120;
+      _away.z = z + 45;
+      _away.hit = true;
     }
-    _away.hit = true;
     return _away;
   }
   if (fi[row + F.AVOID] > 0) {
     fi[row + F.AVOID] -= dt;
-    const k = (speed * 10) / LOGIC_FPS;
+    const k = (speed * 8) / LOGIC_FPS;
     _away.x = x + ex * k;
     _away.y = y + ey * k;
     _away.z = z + ez * k;
@@ -330,18 +354,36 @@ export function flyRow(scene, row, tx, ty, tz, want) {
     }
   } else {
     if (Math.abs(err - (turnRate * wrapAngle(roll)) / rollRate) > Math.PI) err -= Math.sign(err) * 2 * Math.PI;
-    const bank = clamp(err, -fi[row + F.BANK], fi[row + F.BANK]);
-    roll += clamp(bank - roll, -rollRate * dt, rollRate * dt);
-    if (!(roll * bank < 0) || Math.abs(roll) < 0.02) heading = wrapAngle(heading + clamp(err, -turnRate * dt * k, turnRate * dt * k));
+    // Dynamic Star Wars roll-coupled banking with dive over-bank (rolls into dives instead of pushing negative-G!)
+    const diveFactor = clamp(-(pitch || 0) / 0.75, 0, 1);
+    const maxBank = Math.max(fi[row + F.BANK], 1.24 + diveFactor * 0.58);
+    const bank = clamp(err * 1.9 + (diveFactor > 0.25 && Math.abs(err) > 0.12 ? Math.sign(err) * diveFactor * 0.45 : 0), -maxBank, maxBank);
+    const effRollRate = Math.max(rollRate, 2.55);
+    const rollEase = 1 - Math.exp(-7.5 * dt);
+    roll += clamp((bank - roll) * rollEase, -effRollRate * dt, effRollRate * dt);
+    // Smooth bank-scaled yaw authority (eliminates reversal yaw-freeze while keeping banked turns weighty & cinematic)
+    const bankAlign = 0.3 + 0.7 * clamp(1 - Math.abs(bank - roll) / 1.45, 0, 1);
+    const yawEase = 1 - Math.exp(-8.5 * dt);
+    const maxYaw = turnRate * dt * k * bankAlign;
+    heading = wrapAngle(heading + clamp(err * yawEase, -maxYaw, maxYaw));
   }
-  const a = (fi[row + F.THRUST] || fi[row + F.ACCEL]) * dt * k;
-  speed += clamp(want - speed, -a, a);
+  const baseAccel = fi[row + F.THRUST] || fi[row + F.ACCEL];
+  const safeWant = Number.isFinite(want) ? want : 60;
+  // Natural turn-speed bleed + subtle pitch-to-energy coupling (-11% steep climb, +11% steep dive)
+  const turnLoad = Math.min(1, Math.abs(err) / 1.15);
+  const pitchEnergy = 1 - 0.11 * Math.sin(pitch || 0);
+  const effWant = safeWant > 1 ? Math.max(Math.min(safeWant, 38), safeWant * (1 - 0.26 * turnLoad * turnLoad) * pitchEnergy) : safeWant;
+  // Keep throttle chops (airbrake) & boost surges crisp even when turning with a sub-1.0 turnFactor.
+  const throttleScale = Math.max(k, 0.85) * (effWant < speed ? 1.25 : 1.0);
+  const a = baseAccel * dt * throttleScale;
+  speed = Number.isFinite(speed) ? speed + clamp(effWant - speed, -a, a) : effWant;
   if (loop !== loop && lift > 0) {
-    const h = Math.max(Math.hypot(tx - x, ty - y), speed / Math.max(0.1, turnRate)),
-      p = pitch || 0;
+    const h = Math.max(25, Math.hypot(tx - x, ty - y), speed / Math.max(0.1, turnRate)),
+      p = Number.isFinite(pitch) ? pitch : 0;
     const level = (Math.abs(p) / lift) * speed;
     const dz = (tz - z) * (h < level ? h / level : 1);
-    pitch = p + clamp(Math.atan2(dz, h) - p, -lift * dt * k, lift * dt * k);
+    const pitchEase = 1 - Math.exp(-7.5 * dt);
+    pitch = clamp(p + clamp((Math.atan2(dz, h) - p) * pitchEase, -lift * dt * k, lift * dt * k), -1.25, 1.25);
   }
   const flat = Math.cos(pitch || 0);
   x = clamp(x + Math.cos(heading) * speed * flat * dt, scene.minX, scene.maxX);

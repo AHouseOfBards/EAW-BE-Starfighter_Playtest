@@ -15,6 +15,7 @@ import { Instances, mulInto } from './instances.js';
 import { fitShadowToView } from './shadowfit.js';
 import { ShotModels } from './shotmodels.js';
 import { LaserBatch } from './laser.js';
+import { engineNozzlesForUnit, starfighterProfileForType } from './starfighterdefs.js';
 import { TractorBeams } from './tractorbeam.js';
 import { SuperLaserBeams } from './superlaserbeam.js';
 import { BoltFeed, boltTint, clearBolts, extraFxOn, useGrade } from './extrafx.js';
@@ -286,7 +287,7 @@ export class CameraRig {
     }
     let sx = 0,
       sy = 0;
-    if (this.shake > 0.01) {
+    if (this.shake > 0.01 && dt > 0) {
       sx = (Math.random() - 0.5) * this.shake;
       sy = (Math.random() - 0.5) * this.shake;
       this.shake *= Math.exp(-dt * 5);
@@ -734,6 +735,59 @@ export class Renderer {
     return false;
   }
 
+  // Starfighter modes: a craft coming out of hyperspace crosses its last few thousand units in about a third of a second,
+  // too fast to read at fighter scale, so it trails a blue-white streak and arrives with a flash. The regular battle
+  // keeps the original arrival (the darkened hull and nothing else).
+  // Sizes are kept to a few pixels at least however far the camera is, since a fighter's own size is a speck at a
+  // thousand units: a lance of light races in from deep space, the craft bursts out of it in a flash, and the trail
+  // lingers behind it for about a second.
+  hyperStreak(u, sp, bolts, world) {
+    const h = u.hyper,
+      t = h.f - HYPER_SHOW;
+    // The pilot's own squadron rides the hyperspace tunnel (chaseview.js) instead: it flies in formation at full size
+    // from the first frame, with no streak, flash or stretch, while the sim moves it across the battlefield out of sight.
+    if (isOwnJump(u, world)) {
+      if (u.obj.scale.x !== u.scale || u.obj.scale.y !== u.scale) {
+        u.obj.scale.setScalar(u.scale);
+        u.obj.updateMatrix();
+      }
+      return;
+    }
+    // The craft itself is drawn stretched along its course as it drops out of the jump and snaps back to its own
+    // length within half a second. Forward is the model's -y, and scale is applied before the rotation, so stretching
+    // y stretches it along its heading. The sim sets the scale back to uniform when the jump ends.
+    if (h.shown) {
+      const k = t < 14 ? 1 + 5 * (1 - t / 14) ** 2 : 1,
+        sy = u.scale * k;
+      if (u.obj.scale.y !== sy) {
+        u.obj.scale.set(u.scale, sy, u.scale);
+        u.obj.updateMatrix();
+      }
+    }
+    if (t < -8 || t > 30) return;
+    const z = u.z || 0,
+      cam = this.camera.position,
+      dist = Math.max(1, Math.hypot(cam.x - u.x, cam.y - u.y, cam.z - z)),
+      px = dist * 0.0035,
+      fx = Math.cos(h.h),
+      fy = Math.sin(h.h),
+      size = Math.min(140, Math.max(3, (u.visualRadius || 10) * 0.55)),
+      left = Math.hypot(h.tx - u.x, h.ty - u.y),
+      len = Math.min(left + size * 14, Math.max(size * 70, 1400)),
+      fade = t < 0 ? 1 : Math.max(0, 1 - t / 30) ** 1.5,
+      w = Math.max(size * 0.5, px * 2.5);
+    // The streak is a beam from the craft back along its course: a wide soft blue body and a thin white core.
+    const tx = u.x - fx * len,
+      ty = u.y - fy * len;
+    bolts.add(tx, ty, z, u.x, u.y, z, w * 2.2, 0.16 * fade, 0.32 * fade, 0.62 * fade);
+    bolts.add(u.x - fx * len * 0.6, u.y - fy * len * 0.6, z, u.x, u.y, z, w * 0.8, 0.5 * fade, 0.62 * fade, 0.75 * fade);
+    sp.add(u.x, u.y, z, Math.max(size * 1.6, px * 3), 0.7, 0.88, 1, 0.9 * fade);
+    if (t >= 0 && t < 10) {
+      const f = 1 - t / 10;
+      sp.add(u.x, u.y, z, Math.min(900, Math.max(size * (2 + 5 * f), px * 12 * f)), 0.86, 0.95, 1, f);
+    }
+  }
+
   darken(u) {
     if (u.darkHooked) return;
     u.darkHooked = true;
@@ -1094,7 +1148,7 @@ export class Renderer {
   }
 
   updateFog(world, dt) {
-    if (!world.fog || !world.viewer || world.reveal) {
+    if (!world.fog || !world.viewer || world.reveal || (this.chase?.on && (this.chase.mode === 'chase' || this.chase.mode === 'cockpit'))) {
       if (this.fog) this.fog.mesh.visible = false;
       return;
     }
@@ -1316,7 +1370,8 @@ export class Renderer {
     u.syncObj();
     holder.position.copy(u.obj.position);
     holder.quaternion.copy(u.obj.quaternion);
-    holder.scale.setScalar(type.num('Scale_Factor', u.scale));
+    const sfMult = u.type ? u.scale / (u.type.num('Scale_Factor', 1) || 1) : 1;
+    holder.scale.setScalar(type.num('Scale_Factor', u.scale) * sfMult);
     holder.add(inst.root);
     for (const [name, mesh] of inst.meshByName) if (/BLAST/.test(name)) mesh.visible = true;
     this.scene.add(holder);
@@ -1493,7 +1548,7 @@ export class Renderer {
   }
 
   startShotFx(p, look) {
-    const scale = p.def._shotModel.scale,
+    const scale = p.def._shotModel.scale * (p.vfx || 1),
       hs = [];
     for (const px of look.proxies) {
       const h = this.fxParticles.spawn(px.name, f => {
@@ -1525,7 +1580,7 @@ export class Renderer {
         f.z = p.z + az * lx - dz * ly + uz * lz;
         f.rot = Math.atan2(dy, dx) + Math.PI / 2;
         f.roll = 0;
-        f.scale = SHOT_FX_SCALE ? scale : 1;
+        f.scale = SHOT_FX_SCALE ? scale : p.vfx || 1;
         f.vx = p.vx;
         f.vy = p.vy;
         f.vz = p.vz;
@@ -1565,14 +1620,16 @@ export class Renderer {
         f.z = u.z + lz;
         f.rot = u.heading + Math.PI / 2;
         f.roll = ro;
-        // An effect on the model's bones is as large as the model (Scale_Factor).
-        f.scale = u.scale || 1;
+        const boostK = px.engine && u.id === u.world?.possessedEntityId ? this.chase?.boosting || 0 : 0;
+        const spdK = px.engine && u.isFighter ? 0.4 + 0.65 * Math.min(1.3, (u.speed || 0) / Math.max(1, u.maxSpeed || 1)) : 1;
+        f.scale = (u.scale || 1) * spdK * (1 + 0.4 * boostK);
         f.vx = c * u.speed * cp;
         f.vy = s * u.speed * cp;
         f.vz = u.speed * sp;
         return (
           u.obj.visible &&
           !u.hyper &&
+          !(px.engine && u.id === u.world?.possessedEntityId) &&
           (!px.engine || u.engineAlive()) &&
           (!px.turbo || u.turboOn()) &&
           (!px.plain || !u.turboOn()) &&
@@ -1752,9 +1809,18 @@ export class Renderer {
           ? u.target
           : null;
       if (tg) {
-        want = t.hp ? Math.atan2(tg.y - u.y, tg.x - u.x) - u.heading - t.hp.facing : u.aim !== undefined ? u.aim - u.heading : 0;
-        const from = u.z + (t.hp ? t.hp.local.z : u.height * 0.5);
-        lift = Math.atan2(tg.z - from, Math.max(1, Math.hypot(tg.x - u.x, tg.y - u.y)));
+        let ox = u.x,
+          oy = u.y,
+          oz = u.z + u.height * 0.5;
+        if (t.hp) {
+          const ch = Math.cos(u.heading),
+            sh = Math.sin(u.heading);
+          ox = u.x + ch * t.hp.local.x - sh * t.hp.local.y;
+          oy = u.y + sh * t.hp.local.x + ch * t.hp.local.y;
+          oz = u.z + t.hp.local.z;
+        }
+        want = t.hp ? Math.atan2(tg.y - oy, tg.x - ox) - u.heading - t.hp.facing : u.aim !== undefined ? u.aim - u.heading : 0;
+        lift = Math.atan2(tg.z - oz, Math.max(1, Math.hypot(tg.x - ox, tg.y - oy)));
       }
       want = ((((want + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
       if (t.yawLimit < Math.PI) want = Math.max(-t.yawLimit, Math.min(t.yawLimit, want));
@@ -1871,9 +1937,10 @@ export class Renderer {
     planetClock.value += dt;
     if (this.cameraOverride) this.cameraOverride(dt);
     else {
-      this.rig.apply(dt);
-      if (this.chase && this.chase.active) this.chase.frame(this.camera, this.rig.x, this.rig.y, 0);
+      if (!(this.chase && this.chase.active && this.chase.k >= 0.999)) this.rig.apply(dt);
+      if (this.chase && this.chase.active) this.chase.frame(this.camera, this.rig.x, this.rig.y, 0, null, this.scene, world);
     }
+    if (this.chase) this.chase.updateHyperspaceTunnel(this.camera, this.scene, dt);
     this.camera.updateMatrixWorld();
     const cam = this.camera;
 
@@ -2005,7 +2072,7 @@ export class Renderer {
         const look = this.shotModels.lookOf(p.def);
         if (p.fxs === null) p.fxs = look && look.proxies.length ? this.startShotFx(p, look) : NO_FX;
         if (look) {
-          if (look.parts.length) this.shotModels.add(look.parts, p.def._shotModel.scale, p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv);
+          if (look.parts.length) this.shotModels.add(look.parts, p.def._shotModel.scale * (p.vfx || 1), p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv);
         } else if (p.missile && p.def.num('Projectile_Custom_Render', 0) > 0) {
           laser(p, inv);
         } else if (p.missile) {
@@ -2045,6 +2112,8 @@ export class Renderer {
       fx.length = fn;
       const viewer = world.viewer ? world.viewer.bit : 0;
       _frustum.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+      const tunnel = this.chase?.active ? this.chase.hyperFrac || 0 : 0;
+      const ownSquad = tunnel > 0.01 ? world.units.find(x => x.id === world.possessedEntityId)?.squad || null : null;
       for (const u of world.units) {
         if (u.dead) continue;
         let seen = (!viewer || (u.seenBy & viewer) !== 0) && !u.scriptHidden;
@@ -2053,6 +2122,19 @@ export class Renderer {
         if (seen && u.isPad && u.padChild) {
           const c = u.padChild;
           seen = !(u._hidesBuilt ??= u.type.bool('Hides_When_Built_On', true)) || (!!viewer && c.player.team !== world.viewer.team && !(c.seenBy & viewer));
+        }
+        if (seen && this.chase?.inCockpit && u.id === world.possessedEntityId) {
+          seen = false;
+        }
+        // Riding the hyperspace tunnel: nothing outside one's own squadron is drawn while its walls are solid, and while
+        // they open, nothing near enough to the camera to poke through them (a capital ship's hull can be hundreds of
+        // units across, and the tunnel is only ~125 wide).
+        if (seen && tunnel > 0.01 && u.squad !== ownSquad && u.id !== world.possessedEntityId) {
+          if (tunnel >= 0.65) seen = false;
+          else {
+            const r = (u.visualRadius || u.hitRadius || 50) + 700;
+            if ((u.x - cam.position.x) ** 2 + (u.y - cam.position.y) ** 2 + ((u.z || 0) - cam.position.z) ** 2 < r * r) seen = false;
+          }
         }
         if (u.obj.visible !== seen) u.obj.visible = seen;
         if (!seen) continue;
@@ -2083,14 +2165,64 @@ export class Renderer {
           const on = !!u.abilities?.some(s => s.active && s.def.kind === 'DEFEND');
           if (u.shieldMesh.visible !== on) u.shieldMesh.visible = on;
         }
-        if (u.hyper) this.darken(u);
+        // The starfighter modes light the arrival instead of darkening it: a black hull on black space reads as nothing.
+        if (u.hyper) {
+          if (world.starfighterMode) this.hyperStreak(u, sp, bolts, world);
+          else this.darken(u);
+        }
         if (u.engineMeshes.length) {
-          const on = !u.hyper && (u.retreatFlight || u.speed > u.maxSpeed * 0.08) && u.engineAlive();
+          const on = (!u.hyper || (world.starfighterMode && isOwnJump(u, world))) && (u.retreatFlight || u.speed > u.maxSpeed * 0.08) && u.engineAlive();
           for (const m of u.engineMeshes) if (m.visible !== on) m.visible = on;
         }
-        if (u.isMobile && !u.hyper && u.engineGlows.length) {
+        const isPlayerFighter = u.id === world.possessedEntityId;
+        const isBoostingWingman = !isPlayerFighter && u.isFighter && (u.fstate?.boostBlend || 0) > 0.05;
+        if (u.isMobile && !u.hyper && (isPlayerFighter || isBoostingWingman) && u.obj?.visible && u.engineAlive()) {
+          // Subtle, accurate 3D pitch+roll+S-Foil-synced engine plumes & toned-down afterburner flares.
+          const bk = isPlayerFighter ? this.chase?.boosting || 0 : u.fstate?.boostBlend || 0;
+          const thr = Math.max(0.18, Math.min(1.4, (u.speed || 0) / Math.max(1, u.maxSpeed || 1)));
           const c = Math.cos(u.heading),
-            s = Math.sin(u.heading);
+            s = Math.sin(u.heading),
+            pi = u.pitch || 0,
+            cpi = Math.cos(pi),
+            spi = Math.sin(pi),
+            ro = u.roll || 0,
+            cro = Math.cos(ro),
+            sro = Math.sin(ro);
+          const bx = -c * cpi,
+            by = -s * cpi,
+            bz = -spi;
+          const sFoilsClosed = u.abilities?.some(a => a.active && a.def.kind === 'SPOILER_LOCK') || u.fstate?.prevSFoils === false;
+          const targetFoil = sFoilsClosed ? 0 : 1;
+          u._engFoilBlend = u._engFoilBlend === undefined ? targetFoil : u._engFoilBlend + (targetFoil - u._engFoilBlend) * Math.min(1, dt * 2.2);
+          const nozzles = engineNozzlesForUnit(u, u._engFoilBlend);
+          const [er, eg, eb] = starfighterProfileForType(u.type).engColor;
+          const sizeK = Math.max(0.8, Math.min(2.4, (u.scale || 0.7) / 0.7));
+          for (const l of nozzles) {
+            // Same roll as the model (UnitPoses / syncObj: heading, then pitch, then roll about the long axis).
+            const ly = l.y * cro + l.z * sro,
+              rz = l.z * cro - l.y * sro;
+            const lx = l.x * cpi - rz * spi,
+              lz = l.x * spi + rz * cpi;
+            const ex = u.x + c * lx - s * ly,
+              ey = u.y + s * lx + c * ly,
+              ez = u.z + lz;
+            if (isPlayerFighter) {
+              const coreSz = (0.65 + thr * 0.52 + bk * 0.42) * sizeK;
+              sp.add(ex + bx * 0.4 * sizeK, ey + by * 0.4 * sizeK, ez + bz * 0.4 * sizeK, coreSz, Math.min(1, er + bk * 0.2), Math.min(1, eg + bk * 0.2), Math.min(1, eb + bk * 0.2), Math.min(0.75, 0.35 + thr * 0.25 + bk * 0.1));
+              sp.add(ex + bx * 1.2 * sizeK, ey + by * 1.2 * sizeK, ez + bz * 1.2 * sizeK, coreSz * 0.7, er, eg * 0.72, eb * 0.75, Math.min(0.55, 0.2 + thr * 0.2 + bk * 0.12));
+            }
+            if (bk > 0.05) {
+              sp.add(ex + bx * 2.2 * sizeK, ey + by * 2.2 * sizeK, ez + bz * 2.2 * sizeK, (0.8 + bk * 0.65) * sizeK, 0.72, 0.92, 1.0, 0.32 * bk);
+              sp.add(ex + bx * 3.8 * sizeK, ey + by * 3.8 * sizeK, ez + bz * 3.8 * sizeK, (0.55 + bk * 0.48) * sizeK, 1.0, 0.5, 0.28, 0.18 * bk);
+            }
+          }
+        }
+        if (u.isMobile && !u.hyper && u.engineGlows.length && !(u.isFighter && world.possessedEntityId && u.id === world.possessedEntityId)) {
+          const c = Math.cos(u.heading),
+            s = Math.sin(u.heading),
+            pi = u.pitch || 0,
+            cpi = Math.cos(pi),
+            spi = Math.sin(pi);
           const thrust = u.retreatFlight ? 1 : 0.55 + 0.45 * Math.min(1, u.speed / (u.maxSpeed || 1));
           const ro = u.roll || 0,
             cro = Math.cos(ro),
@@ -2101,7 +2233,9 @@ export class Renderer {
               size = Math.max(6, u.visualRadius * 0.16) * g.size * thrust;
             const ly = l.y * cro + l.z * sro,
               lz = l.z * cro - l.y * sro;
-            sp.add(u.x + c * l.x - s * ly, u.y + s * l.x + c * ly, u.z + lz, size, 0.45, 0.65, 1, 0.9);
+            const fx = l.x * cpi - lz * spi,
+              fz = l.x * spi + lz * cpi;
+            sp.add(u.x + c * fx - s * ly, u.y + s * fx + c * ly, u.z + fz, size, 0.45, 0.65, 1, 0.9);
           }
         }
         if (!u.smokingPoints) continue;
@@ -2378,7 +2512,16 @@ export class Renderer {
   }
 }
 
+// Frame of the hyperspace arrival at which a craft is first shown (HYPER.show in sim.js).
+const HYPER_SHOW = 35;
+// Whether a craft belongs to the squadron the viewer is flying.
+const isOwnJump = (u, world) => {
+  const pid = world.possessedEntityId;
+  return pid != null && (u.id === pid || !!u.squad?.fighters.some(f => f.id === pid));
+};
+
 const _v = new THREE.Vector3(),
+  _mEngine = new THREE.Matrix4(),
   _w = { x: 0, y: 0, z: 0 },
   _s = { x: 0, y: 0, behind: false };
 const SPACE_BOLT = { radius: 220, missile: 150, beam: 260, power: 1.4, blastMin: 200, blastScale: 4, blastTime: 0.45, blastPower: 2.4, hull: 60, zoomAt: 1500, zoomMax: 2.5, camK: 0.02, perHull: 2, beamLag: 120 },

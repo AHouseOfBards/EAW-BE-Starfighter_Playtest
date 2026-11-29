@@ -143,6 +143,7 @@ async function setUp(m, events) {
   w.artReady = () => true;
   w.onEvent = () => {};
   w.fog = !!m.fog;
+  w.fotgAI = !!m.setup?.spaceBattlefront;
   w.autofire = m.autofire;
   w.skirmish = !!m.skirmish;
   w.campaign = !!m.campaign;

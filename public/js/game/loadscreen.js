@@ -236,18 +236,38 @@ export async function endLoadScreen({ direct = false, hold = () => {}, unlock = 
     window.game?.audio?.play?.('GUI_Text_Hint_SFX');
     hold(true);
     await new Promise(done => {
+      let rafId = 0;
+      let prevA = true; // require fresh press so holding A during load doesn't skip accidentally
       const key = e => {
         if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') {
           e.stopPropagation();
           finish();
         }
       };
+      const pollPad = () => {
+        const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+        let downA = false;
+        for (const p of pads) {
+          if (p && p.connected && (p.buttons?.[0]?.pressed || p.buttons?.[9]?.pressed)) {
+            downA = true;
+            break;
+          }
+        }
+        if (downA && !prevA) {
+          finish();
+          return;
+        }
+        prevA = downA;
+        rafId = requestAnimationFrame(pollPad);
+      };
       const finish = () => {
+        if (rafId) cancelAnimationFrame(rafId);
         removeEventListener('keydown', key, true);
         done();
       };
       dlg.on('IDC_BEGIN_BUTTON', finish);
       addEventListener('keydown', key, true);
+      rafId = requestAnimationFrame(pollPad);
     });
     unlock();
     hold(false);
