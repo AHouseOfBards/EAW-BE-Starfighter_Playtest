@@ -592,6 +592,14 @@ export const deepStrikeMethods = {
     const R = this.dsReveal,
       w = this.world,
       team = R && w.teams.find(t => t.id === R.team);
+    // (the end of a Starbase held lifts the fog round it for the defenders too: sfstationending.js)
+    const E = this.dsEndReveal,
+      eTeam = E && w.reveals && w.teams.find(t => t.id === E.team);
+    if (eTeam) {
+      let q = w.reveals.find(v => v.dsEnd);
+      if (!q) w.reveals.push((q = { dsEnd: true, until: 1e9 }));
+      Object.assign(q, { team: eTeam, x: E.x, y: E.y, r: E.r });
+    }
     if (!team || !w.reveals) return;
     let r = w.reveals.find(q => q.deepStrike);
     if (!r) w.reveals.push((r = { deepStrike: true, until: 1e9 }));

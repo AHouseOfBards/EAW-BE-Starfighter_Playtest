@@ -144,25 +144,45 @@ function mergePieces(list) {
   const groups = new Map();
   list.forEach((p, i) => {
     const k = find(i),
-      g = groups.get(k) || { n: 0, y: 0, z: 0, back: Infinity };
+      g = groups.get(k) || { n: 0, y: 0, z: 0, back: Infinity, min: [Infinity, Infinity], max: [-Infinity, -Infinity] };
     g.n += p.n;
     g.y += p.y * p.n;
     g.z += p.z * p.n;
     g.back = Math.min(g.back, p.min[0]);
+    for (const j of [0, 1]) {
+      g.min[j] = Math.min(g.min[j], p.min[j + 1]);
+      g.max[j] = Math.max(g.max[j], p.max[j + 1]);
+    }
     groups.set(k, g);
   });
-  return [...groups.values()].map(g => ({ x: g.back, y: g.y / g.n, z: g.z / g.n }));
+  const out = [];
+  for (const g of groups.values()) {
+    const y = g.y / g.n,
+      z = g.z / g.n,
+      wide = g.max[0] - g.min[0],
+      tall = g.max[1] - g.min[1],
+      long = Math.max(wide, tall),
+      n = Math.min(5, Math.round(long / Math.max(Math.min(wide, tall), long * 0.02) / 2));
+    if (n < 2) out.push({ x: g.back, y, z });
+    // a bar of glow much longer than it is deep (the Millennium Falcon's) is a row of engines along it
+    else
+      for (let i = 0; i < n; i++) {
+        const t = (i + 0.5) / n - 0.5;
+        out.push({ x: g.back, y: wide >= tall ? y + t * wide : y, z: wide >= tall ? z : z + t * tall });
+      }
+  }
+  return out;
 }
 
 const additive = mesh => mesh.subs.some(s => /additive/i.test(s.material?.shader || ''));
 
-// The craft's extent (from its shown, solid meshes) and a map of the back of its hull: for each cell of a grid across
-// the craft (left and up), the rearmost point of hull there.
-const GRID = 12;
+// The craft's extent and the points of its hull (its shown, solid meshes; at most a few thousand of them), for
+// finding the back of the hull (rearOf).
+const HULL_POINTS = 4000;
 function hullOf(data, W) {
-  const pts = [];
+  let pts = [];
   for (const mesh of data.meshes) {
-    if (mesh.hidden || additive(mesh) || NOT_GLOW.test(mesh.name)) continue;
+    if (mesh.hidden || mesh.collision || additive(mesh) || NOT_GLOW.test(mesh.name)) continue;
     for (const v of meshVerts(mesh, W)) pts.push(v);
   }
   if (!pts.length) return null;
@@ -173,16 +193,9 @@ function hullOf(data, W) {
       min[j] = Math.min(min[j], c);
       max[j] = Math.max(max[j], c);
     });
-  const cell = new Float64Array(GRID * GRID).fill(Infinity),
-    span = [max[1] - min[1] || 1, max[2] - min[2] || 1];
-  const at = (y, z) =>
-    Math.min(GRID - 1, Math.max(0, Math.floor(((y - min[1]) / span[0]) * GRID))) * GRID +
-    Math.min(GRID - 1, Math.max(0, Math.floor(((z - min[2]) / span[1]) * GRID)));
-  for (const p of pts) {
-    const k = at(p.y, p.z);
-    if (p.x < cell[k]) cell[k] = p.x;
-  }
-  return { min, max, cell, at, size: Math.max(max[0] - min[0], span[0], span[1]) };
+  const step = Math.ceil(pts.length / HULL_POINTS);
+  if (step > 1) pts = pts.filter((_, i) => i % step === 0);
+  return { min, max, pts, size: Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]), memo: new Map() };
 }
 
 function enginesOf(data) {
@@ -203,9 +216,13 @@ function enginesOf(data) {
       emitter = data.meshes.find(
         m =>
           (m.bone === px.bone || (m.bone === bone.parent && data.bones[bone.parent]?.parent >= 0)) &&
+          !m.collision &&
+          !NOT_GLOW.test(m.name) &&
+          (m.hidden || ENGINE_NAME.test(m.name)) &&
           m.subs.reduce((n, s) => n + (s.geometry?.nVerts || 0), 0) <= MAX_EMITTER_VERTS
       );
     const pts = emitter ? distinct(meshVerts(emitter, W), tol) : [toCraft(W[px.bone], 0, 0, 0)];
+    for (const p of pts) p.effect = px.name;
     (shownBone(px.bone) ? open : closed).push(...pts);
   }
   if (open.length) return { open, closed: closed.length ? closed : null, source: 'proxy', hull };
@@ -236,7 +253,9 @@ function enginesOf(data) {
 const cache = new WeakMap();
 
 // The engines of ALO model `data` (cached): { open, closed, source, hull }. `open` are the engine points with the
-// S-foils open (or the only set), `closed` the same engines with them closed, in the same order, or null.
+// S-foils open (or the only set), `closed` the same engines with them closed, in the same order, or null. A point
+// from a particle proxy names its effect (`effect`), so a caller can leave out one the game's files do not have (the
+// base game's B-wing names a "pe_bwing_yellow" that does not exist, so the original draws nothing there).
 export function craftEngines(data) {
   if (!data?.meshes) return null;
   let e = cache.get(data);
@@ -259,10 +278,23 @@ function pairUp(open, closed) {
   });
 }
 
-// The back of the hull at (y, z) across the craft, in the same frame; the back of the whole craft where the hull has
-// nothing there.
+// The back of the hull at (y, z) across the craft, in the same frame: the rearmost hull point near that line, looking
+// further out where the hull has none close; the back of the whole craft where it has none at all.
 export function rearOf(hull, y, z) {
   if (!hull) return 0;
-  const v = hull.cell[hull.at(y, z)];
-  return Number.isFinite(v) ? v : hull.min[0];
+  const key = Math.round((y / hull.size) * 200) + ',' + Math.round((z / hull.size) * 200);
+  let v = hull.memo.get(key);
+  if (v === undefined) {
+    v = hull.min[0];
+    for (let r = hull.size * 0.06, k = 0; k < 4; k++, r *= 2) {
+      let best = Infinity;
+      for (const p of hull.pts) if (p.x < best && Math.hypot(p.y - y, p.z - z) <= r) best = p.x;
+      if (Number.isFinite(best)) {
+        v = best;
+        break;
+      }
+    }
+    hull.memo.set(key, v);
+  }
+  return v;
 }
