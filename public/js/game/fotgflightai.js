@@ -563,20 +563,30 @@ function bigShipObstacles(world) {
 // The guided shots in flight at each target. Gathered once a step, or again when the number of shots changes, instead of
 // every craft reading through every shot in the battle.
 const NO_SHOTS = [];
+// (filed once a step; shots fired since are added on, so a battle with a thousand shots in the air is not read again
+// for every craft. Anything else that changed the list since files it all again.)
 function missilesAt(world, u) {
-  const list = world.projectiles;
-  if (world._fotgShotsAt !== world.time || world._fotgShotsOf !== list || world._fotgShotsN !== list.length) {
-    world._fotgShotsAt = world.time;
-    world._fotgShotsOf = list;
-    world._fotgShotsN = list.length;
+  const list = world.projectiles,
+    n = list.length;
+  let from = world._fotgShotsN;
+  const kept = world._fotgShotsAt === world.time && world._fotgShotsOf === list && from <= n && (from === 0 || list[from - 1] === world._fotgShotsLast);
+  if (!kept || from !== n) {
     const map = (world._fotgShots ||= new Map());
-    map.clear();
-    for (const p of list) {
+    if (!kept) {
+      map.clear();
+      from = 0;
+    }
+    for (let i = from; i < n; i++) {
+      const p = list[i];
       if (!p || !p.missile || p.dead || !p.target) continue;
       const at = map.get(p.target);
       if (at) at.push(p);
       else map.set(p.target, [p]);
     }
+    world._fotgShotsAt = world.time;
+    world._fotgShotsOf = list;
+    world._fotgShotsN = n;
+    world._fotgShotsLast = n ? list[n - 1] : null;
   }
   return world._fotgShots.get(u) || NO_SHOTS;
 }
@@ -657,6 +667,33 @@ function clearArrivals(world, u, dir, top) {
 }
 
 // Short-range 3D Boids micro-separation so furballs stay clean and legible without clipping through hulls.
+// Every live craft, filed once a step by the cell it is in, each with its place in the order of the battle's squads.
+// A craft moves far less in a step than a cell beyond the separation reach, so the cells round one hold all it can be
+// near.
+const SEP_CELL = 160;
+const _sepNear = [];
+function craftCells(world) {
+  if (world._sepAt === world.time && world._sepCells) return world._sepCells;
+  const cells = (world._sepCells ||= new Map());
+  // (the cells craft have left are kept empty for reuse, up to a point)
+  if (cells.size > 4096) cells.clear();
+  for (const list of cells.values()) list.length = 0;
+  let seq = 0;
+  for (const sq of world.squads) {
+    if (!sq || sq.dead || !sq.fighters?.length) continue;
+    for (const o of sq.fighters) {
+      o._sepSeq = seq++;
+      if (o.dead) continue;
+      const k = Math.floor(o.x / SEP_CELL) * 65536 + Math.floor(o.y / SEP_CELL);
+      const list = cells.get(k);
+      if (list) list.push(o);
+      else cells.set(k, [o]);
+    }
+  }
+  world._sepAt = world.time;
+  return cells;
+}
+
 function applyFighterSeparation(world, u, dir) {
   if (!dir || !world.squads?.length) return dir;
   const sepR = 58;
@@ -665,23 +702,36 @@ function applyFighterSeparation(world, u, dir) {
     sy = 0,
     sz = 0,
     hits = 0;
-  for (const sq of world.squads) {
-    if (!sq || sq.dead || !sq.fighters?.length) continue;
-    for (const o of sq.fighters) {
-      if (o === u || o.dead) continue;
-      const dx = u.x - o.x,
-        dy = u.y - o.y,
-        dz = (u.z || 0) - (o.z || 0);
-      const d2 = dx * dx + dy * dy + dz * dz;
-      if (d2 >= sepR2 || d2 < 1e-3) continue;
-      const d = Math.sqrt(d2);
-      const w = (sepR - d) / sepR;
-      sx += (dx / d) * w;
-      sy += (dy / d) * w;
-      sz += (dz / d) * w;
-      if (++hits >= 4) break;
+  // The four nearest in the order of the battle's squads, from the craft filed near this one.
+  const near = _sepNear;
+  near.length = 0;
+  const cells = craftCells(world),
+    ix = Math.floor(u.x / SEP_CELL),
+    iy = Math.floor(u.y / SEP_CELL);
+  for (let x = ix - 1; x <= ix + 1; x++)
+    for (let y = iy - 1; y <= iy + 1; y++) {
+      const list = cells.get(x * 65536 + y);
+      if (!list) continue;
+      for (const o of list) {
+        if (o === u || o.dead) continue;
+        const dx = u.x - o.x,
+          dy = u.y - o.y,
+          dz = (u.z || 0) - (o.z || 0);
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < sepR2 && d2 >= 1e-3) near.push(o);
+      }
     }
-    if (hits >= 4) break;
+  if (near.length > 1) near.sort((a, b) => a._sepSeq - b._sepSeq);
+  for (const o of near) {
+    const dx = u.x - o.x,
+      dy = u.y - o.y,
+      dz = (u.z || 0) - (o.z || 0);
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const w = (sepR - d) / sepR;
+    sx += (dx / d) * w;
+    sy += (dy / d) * w;
+    sz += (dz / d) * w;
+    if (++hits >= 4) break;
   }
   if (hits > 0) {
     dir.gx += sx * 85;

@@ -44,7 +44,7 @@ function lookOf(u) {
     brake: 10 + 35 * w,
     stretch: 5 - 3.8 * w,
     flash: 8 + 24 * w,
-    trail: 24 + 54 * w,
+    trail: 18 + 30 * w,
     glow: 30 + 60 * w,
     // departing: how long before the leap the hull is drawn long, and how long at the last
     leap: 10 + 12 * w,
@@ -114,8 +114,9 @@ export function beginHyperFx(world, dt) {
       const u = b.u;
       if (u.dead || !u.hyper) b.u = null;
       else {
-        b.x1 = u.x;
-        b.y1 = u.y;
+        // (to its stern, which the stretch holds where it is)
+        b.x1 = u.x - Math.cos(u.hyper.h) * b.size;
+        b.y1 = u.y - Math.sin(u.hyper.h) * b.size;
         b.age = 0;
       }
     }
@@ -142,7 +143,7 @@ function drawFlash(sp, lit, cam, x, y, z, fx, fy, k, e, power) {
   sp.add(x, y, z, core * 2.4, 0.3, 0.5, 1, 0.35 * fade);
   // The ring: thrown out across the way the ship goes, round its bow.
   const ringE = clamp01(e * 0.8),
-    rr = Math.max(px * 6, lerp(k.W * 0.7, k.W * 2.6 + px * 20, Math.sqrt(ringE))),
+    rr = Math.max(px * 6, lerp(k.W * 0.6, k.W * 1.6 + px * 12, Math.sqrt(ringE))),
     n = k.w > 0.25 ? 18 : 10,
     piece = Math.max(px * 1.6, rr * (k.w > 0.25 ? 0.16 : 0.24)),
     ra = 0.55 * (1 - ringE) ** 1.5 * power;
@@ -162,7 +163,9 @@ function drawStreak(bolts, cam, x0, y0, x1, y1, z, k, a) {
   if (a <= 0.004) return;
   const d = dist(cam, x1, y1, z),
     px = d * PX,
-    wide = Math.max(k.W * 0.9, px * 2.2);
+    wide = Math.max(k.W * 0.4, px * 2.2);
+  // (one shorter than it is wide would be drawn as a blot across the way)
+  if (Math.hypot(x1 - x0, y1 - y0) < wide) return;
   bolts.add(x0, y0, z, x1, y1, z, wide * 2.2, 0.12 * a, 0.26 * a, 0.6 * a);
   bolts.add(x0, y0, z, x1, y1, z, Math.max(px * 0.9, wide * 0.5), 0.45 * a, 0.58 * a, 0.75 * a);
 }
@@ -225,11 +228,12 @@ export function drawHyper(u, sp, bolts, lit, cam) {
   // The way it came, a beam from its stern back along its course, shortening and fading.
   const tr = clamp01(t / k.trail);
   if (tr < 1) {
-    const stern = k.L * (b < 1 ? 1 + 2 * k.stretch * (1 - b) ** 2.2 : 1),
-      len = Math.max(k.L * 6, 1500) * (1 - tr * 0.6),
+    // (from a little inside the stern, so the beam runs out of the hull)
+    const stern = k.L * ((b < 1 ? 1 + 2 * k.stretch * (1 - b) ** 2.2 : 1) - 0.25),
+      len = Math.max(k.L * 6, lerp(500, 1500, Math.min(1, k.w * 3))) * (1 - tr * 0.6),
       sx = u.x - fx * stern,
       sy = u.y - fy * stern;
-    drawStreak(bolts, cam, sx - fx * len, sy - fy * len, sx, sy, z, k, (1 - tr) ** 1.5);
+    drawStreak(bolts, cam, sx - fx * len, sy - fy * len, sx, sy, z, k, (1 - tr) ** 2);
   }
   // The flash at its bow.
   const e = clamp01(t / k.flash);

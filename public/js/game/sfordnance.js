@@ -142,11 +142,37 @@ export function coverIn(world) {
   ));
 }
 
+// The rocks filed by the cells of a coarse grid they reach into (with room for a step), so a shot looks only at those
+// near it. Rocks never move: the grid is made again only when the list of them changes.
+const COVER_CELL = 2048,
+  COVER_STEP = 512;
+const coverKey = (ix, iy) => ix * 65536 + iy;
+function coverNear(world, x, y) {
+  const list = coverIn(world);
+  let g = world.sfCoverGrid;
+  if (!g || g.list !== list && (g.n !== list.length || g.first !== list[0] || g.last !== list[list.length - 1])) {
+    g = world.sfCoverGrid = { n: list.length, first: list[0], last: list[list.length - 1], cells: new Map() };
+    for (const o of list) {
+      const r = Math.max(o.visualRadius || 0, o.collR || 0, o.hitA || 0, o.hitB || 0) + COVER_STEP;
+      for (let ix = Math.floor((o.x - r) / COVER_CELL); ix <= Math.floor((o.x + r) / COVER_CELL); ix++)
+        for (let iy = Math.floor((o.y - r) / COVER_CELL); iy <= Math.floor((o.y + r) / COVER_CELL); iy++) {
+          const k = coverKey(ix, iy);
+          const at = g.cells.get(k);
+          if (at) at.push(o);
+          else g.cells.set(k, [o]);
+        }
+    }
+  }
+  g.list = list;
+  return g.cells.get(coverKey(Math.floor(x / COVER_CELL), Math.floor(y / COVER_CELL))) || NO_COVER;
+}
+const NO_COVER = [];
+
 // How far along the step from (x0, y0, z0) to (x1, y1, z1) a shot meets a rock (0 to 1), or -1.
 export function coverHit(world, x0, y0, z0, x1, y1, z1) {
   let best = -1;
   const step = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
-  for (const o of coverIn(world)) {
+  for (const o of step > COVER_STEP ? coverIn(world) : coverNear(world, x1, y1)) {
     const r = Math.max(o.visualRadius || 0, o.collR || 0, o.hitA || 0, o.hitB || 0) + step;
     if ((o.x - x1) ** 2 + (o.y - y1) ** 2 + ((o.z || 0) - z1) ** 2 > r * r) continue;
     const t = world.meshStepNormal(o, x0, y0, z0, x1, y1, z1, null);

@@ -19,7 +19,7 @@ const FIRST_OUT = 3.6,
   // (and never two squadrons within this of each other)
   SQUAD_GAP = 0.45;
 // When the raiders' Hangar ship jumps (its leap comes some 3.8 s later), and how fast it may turn for it.
-const HANGAR_OUT = 9.6,
+const HANGAR_OUT = 8.4,
   HANGAR_TURN = 0.5;
 // How far a squadron makes for its way out before it jumps, and how near its heading must be to that.
 const RALLY = 4000,
@@ -117,7 +117,8 @@ export function stationEnding(E, out, winSt, loseSt) {
   const craft = sq?.q.fighters.find(f => !f.dead && !f.hyper);
   if (craft) out.shots.push({ at: out.shots.length ? 6.4 : 0, unit: craft, radius: 45, side: -0.75, follow: true });
   if (hs) out.shots.push({ at: out.shots.length ? HANGAR_OUT - 0.6 : 0, unit: hs, radius: sizeOf(hs), side: 0.75 });
-  out.shots.push({ at: out.shots.length ? STATION_TIME - 4.6 : 0, unit: station, radius: sR * 1.1, side: -0.65 });
+  // (from far enough off to see all of it)
+  out.shots.push({ at: out.shots.length ? STATION_TIME - 4.6 : 0, style: 'orbit', unit: station, radius: sR * 1.6, side: -0.65 });
   return true;
 }
 
