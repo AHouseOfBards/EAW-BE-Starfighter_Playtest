@@ -560,7 +560,9 @@ export const fleetMethods = {
     let focusX = defSt.midAnchor.x,
       focusY = defSt.midAnchor.y,
       title = 'REINFORCEMENTS ARRIVING',
-      subtitle = '';
+      subtitle = '',
+      foeTitle = 'ENEMY REINFORCEMENTS',
+      them = 'THEM';
 
     const defFac = this.sideName(defSt).toUpperCase();
     const lanes = this.fleetLanes(defSt);
@@ -595,13 +597,19 @@ export const fleetMethods = {
       focusX = fl ? fl.x : defSt.anchor.x;
       focusY = fl ? fl.y : defSt.anchor.y;
       title = 'CAPITAL SHIP ARRIVING';
+      foeTitle = 'ENEMY CAPITAL SHIP';
       subtitle = `${defFac} FLAGSHIP AND ESCORTS`;
+      them = 'IT';
     }
 
     const dur = tier >= 3 ? 7.5 : 6.5;
     this.protectPilots(dur);
     this.cutsceneTimer = dur;
-    this.cutsceneInfo = { focusX, focusY, focusZ: 30, heading: defSt.anchor.heading, tier, title, subtitle, duration: dur, teamId: defSt.team.id };
+    // Each side reads it as its own: the defenders' ships to defend, the attackers' to destroy (ui.js picks by teamId).
+    this.cutsceneInfo = {
+      focusX, focusY, focusZ: 30, heading: defSt.anchor.heading, tier, duration: dur, teamId: defSt.team.id,
+      title, subtitle: `${subtitle} · DEFEND ${them}`, foeTitle, foeSubtitle: `${subtitle} · DESTROY ${them}`
+    };
     this.world.onEvent('sfCutscene', this.cutsceneInfo);
   },
 

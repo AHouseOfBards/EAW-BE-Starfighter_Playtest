@@ -370,7 +370,8 @@ export class StarfighterMode {
   }
 
   onCapitalDamaged(victim, attacker, amount) {
-    if (!this.started || !victim || victim.isFighter || victim.sfInvincible || !(amount > 0)) return;
+    // (once the battle is won nothing more is scored: the ending is only to be watched)
+    if (!this.started || this.world.winner || !victim || victim.isFighter || victim.sfInvincible || !(amount > 0)) return;
     const victimTeam = victim.player?.team;
     const atkPlayer = attacker?.player || (attacker?.team ? attacker : null);
     if (!victimTeam || !atkPlayer?.team || atkPlayer.team === victimTeam) return;
@@ -401,7 +402,7 @@ export class StarfighterMode {
   }
 
   onHardpointDestroyed(hp, attacker) {
-    if (!this.started || !hp?.unit || !attacker) return;
+    if (!this.started || this.world.winner || !hp?.unit || !attacker) return;
     const victimTeam = hp.unit.player?.team;
     const atkPlayer = attacker.player || (attacker.team ? attacker : null);
     const atkTeam = atkPlayer?.team;

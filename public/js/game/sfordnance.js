@@ -44,8 +44,17 @@ export function gunSpeed(u, proj) {
   if (!modGun(u, proj)) return proj.num('Max_Speed', 20);
   return /(^|_)ION(_|$)/i.test(proj.name || '') ? ION : LASER;
 }
-// How much bigger than its model a starfighter's shot is drawn.
-export const boltSize = (u, proj) => (proj && modGun(u, proj) ? MOD_BOLT : 1);
+// A fleet ship's missiles and torpedoes are drawn this much of their size (at a fleet ship's scale they would dwarf a
+// starfighter), and fly this much faster at ships, up to a starfighter's missile.
+const SHIP_ORDNANCE = 0.7,
+  SHIP_ORDNANCE_SPEED = 1.5;
+const ordnance = proj => /MISSILE|TORPEDO|ROCKET|BOMB/i.test(proj.str('Projectile_Category'));
+// How much bigger than it would be drawn a shot is: a mod starfighter's bolt bigger, a fleet ship's missile smaller.
+export function boltSize(u, proj) {
+  if (!proj || !u?.world?.starfighterMode) return 1;
+  if (modGun(u, proj)) return MOD_BOLT;
+  return !u.isFighter && ordnance(proj) ? SHIP_ORDNANCE : 1;
+}
 
 // Sets up a shot as it is launched (sim.js launch), if it is a torpedo or missile.
 export function armOrdnance(made) {
@@ -57,6 +66,7 @@ export function armOrdnance(made) {
   let speed = made.speed;
   if (atCraft) speed = torpedo ? TORPEDO_SPEED : SEEKER_SPEED;
   else if (craft) speed = torpedo ? TORPEDO_SPEED : MISSILE_SPEED;
+  else speed = Math.max(speed, Math.min(MISSILE_SPEED, speed * SHIP_ORDNANCE_SPEED));
   const k = speed / made.speed;
   made.vx *= k;
   made.vy *= k;
