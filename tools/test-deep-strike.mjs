@@ -645,4 +645,90 @@ for (const variant of Object.keys(DS_VARIANTS)) {
   assert(near > 4500, `${variant}: the two sides jump in well apart (${Math.round(near)})`);
 }
 
+// 12. A Starbase held, whichever side defends it, by time or by tickets: its side's warships jump in clear of everything,
+// the raiders break off and jump out a squadron at a time and then their Hangar ship, the Starbase stands to the end,
+// and nothing that happens in the scene changes the result or the scores.
+for (const [attackerTeam, how] of [[0, 'time'], [1, 'time'], [0, 'tickets']]) {
+  const r = raid('Rebel', 'Empire', { variant: 'station', attackerTeam });
+  const tag = `station, team ${attackerTeam} attacking, held on ${how}`;
+  r.sf.spawnPlayerSquadron(r.p0, (r.p0.team === r.atk.team ? r.atk : r.def).fleet.roster[0].key);
+  r.run(8);
+  const station = r.def.target;
+  if (how === 'time') {
+    for (const c of r.def.frigates) kill(r.w, c);
+    r.run(0.2);
+    for (const h of station.sfSystems) r.w.destroyHardpoint(station, h, null);
+    r.run(0.2);
+    assert.equal(r.sf.dsPhase, 3, `${tag}: the last phase`);
+    r.sf.phaseTimer = 0.2;
+    r.run(1);
+  } else {
+    r.sf.tickets = 1;
+    kill(r.w, r.w.units.find(u => u.isFighter && !u.dead && u.player?.team === r.atk.team && !u.hyper));
+  }
+  assert.equal(r.w.winner, r.def.team, `${tag}: the defenders win`);
+  const scores = () =>
+    JSON.stringify([...r.sf.playerState.values()].map(p => [p.bp, p.score, p.kills, p.assists, p.deaths, p.hardpoints])) + '|' + r.sf.tickets;
+  const before = scores(),
+    hull = station.health;
+  const ec = r.events.find(([k]) => k === 'sfEndCutscene')[1];
+  assert(ec.duration >= 12 && ec.duration <= 20, `${tag}: the scene is ${ec.duration} s`);
+  assert.equal(ec.shots[ec.shots.length - 1].unit, station, `${tag}: the last shot is of the Starbase`);
+  const come = r.w.units.filter(u => u.sfReinforcement && !u.dead);
+  assert(come.length >= 2, `${tag}: warships come (${come.length})`);
+  // Where each comes out: its hull (sampled along its length) clear of every other ship and of the map's rocks, and
+  // nothing in the way it comes in.
+  const solid = r.w.units.filter(o => !o.dead && !o.isFighter && !o.isPad && o.hitA);
+  for (const u of come) {
+    assert(u.player.team === r.def.team && u.hyper && !u.hyper.out, `${tag}: ${u.type.name} jumps in for the defenders`);
+    const c = Math.cos(u.hyper.h),
+      s = Math.sin(u.hyper.h);
+    for (const o of solid) {
+      if (o === u) continue;
+      for (let k = -1; k <= 1; k += 0.25) {
+        const p = { x: u.hyper.tx + c * u.hitA * k, y: u.hyper.ty + s * u.hitA * k, z: u.z || 0 };
+        assert(r.sf.hullGap(p, o) > 0, `${tag}: ${u.type.name} comes out clear of ${o.type.name}`);
+      }
+      for (let d = 0; d < S.HYPER.far; d += 500) {
+        const p = { x: u.hyper.tx - c * d, y: u.hyper.ty - s * d, z: u.z || 0 };
+        assert(r.sf.hullGap(p, o) > 0, `${tag}: ${u.type.name} comes in clear of ${o.type.name} (${d} back)`);
+      }
+    }
+    for (const b of r.sf.mapBlocks()) assert(Math.hypot(b.x - u.hyper.tx, b.y - u.hyper.ty) > b.r, `${tag}: ${u.type.name} comes out clear of the rocks`);
+    assert.equal(r.sf.blocksAlong(u.hyper.tx - c * S.HYPER.far, u.hyper.ty - s * S.HYPER.far, u.hyper.tx, u.hyper.ty, u.hitB || 100).length, 0, `${tag}: no rock on its way in`);
+  }
+  const raiders = () => r.w.units.filter(u => u.isFighter && !u.dead && u.player?.team === r.atk.team && !u.hyper?.out);
+  assert(raiders().length > 0, `${tag}: there are raiders to withdraw`);
+  const first = new Map();
+  for (let i = 0; i < 30 * ec.duration; i++) {
+    r.w.update(1 / 30);
+    for (const u of r.w.units) if (u.isFighter && u.hyper?.out && u.squad && u.player?.team === r.atk.team && !first.has(u.squad)) first.set(u.squad, i);
+    assert(!station.dead, `${tag}: the Starbase stands`);
+  }
+  const times = [...first.values()];
+  assert(times.length >= 1 && new Set(times).size === times.length, `${tag}: squadrons leave one after another`);
+  assert.equal(raiders().length, 0, `${tag}: no raider is left behind`);
+  assert(r.atk.hangarShip.dead || r.atk.hangarShip.hyper?.out, `${tag}: the Hangar ship leaves`);
+  assert(come.every(u => !u.dead && !u.hyper), `${tag}: the warships have all arrived`);
+  assert(station.health >= hull, `${tag}: the Starbase takes no harm in the scene`);
+  assert.equal(scores(), before, `${tag}: the scene changes no score`);
+  assert.equal(r.w.winner, r.def.team, `${tag}: nor the result`);
+  // A new battle starts with none of it.
+  const n = raid('Rebel', 'Empire', { variant: 'station', attackerTeam });
+  assert(!n.w.units.some(u => u.sfReinforcement) && !n.def.target.sfInvincible && !n.sf.ending, `${tag}: nothing carries over`);
+}
+{
+  // The light pieces of the jumps (hyperfx.js) belong to one battle.
+  const F = await import('../public/js/game/hyperfx.js');
+  const cam = { x: 0, y: 0, z: 0 },
+    noop = { add() {} },
+    u = { id: 1, hitA: 900, hitB: 300, x: 0, y: 0, z: 0, scale: 1, obj: { scale: { y: 1, set() {}, setScalar() {} }, position: { set() {} }, updateMatrix() {} } };
+  F.beginHyperFx('battle A', 1 / 60);
+  u.hyper = { f: 40, tx: 0, ty: 0, h: 0, shown: true };
+  F.drawHyper(u, noop, noop, null, cam);
+  assert(F.hyperFxCount() > 0, 'an arrival leaves a wake');
+  F.beginHyperFx('battle B', 1 / 60);
+  assert.equal(F.hyperFxCount(), 0, 'and a new battle starts with none of it');
+}
+
 console.log('deep strike: ok (Flagship, Starbase and convoy targets for 3 factions, moving targets, launches, three phases, tickets, missed phases, strike damage, small maps, victories)');

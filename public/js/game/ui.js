@@ -1420,8 +1420,11 @@ export class UI {
     if (kind === 'sfCutscene' && d) {
       const dur = d.duration || 6.5;
       this.sfDeathCam = null; // Never let killer cam delay the phase cutscene
-      this.sfCutscene = { ...d, duration: dur, left: dur, playing: false };
-      this.sfNotices.show('banner', { title: d.title, subtitle: d.subtitle }, dur * 1000);
+      const foe = d.foeTitle && d.teamId !== undefined && d.teamId !== this.player?.team?.id;
+      const title = foe ? d.foeTitle : d.title,
+        subtitle = foe ? d.foeSubtitle : d.subtitle;
+      this.sfCutscene = { ...d, title, subtitle, duration: dur, left: dur, playing: false };
+      this.sfNotices.show('banner', { title, subtitle }, dur * 1000);
       // Hide Hangar Picker & cockpit for all players during cinematic phase transitions
       this.hangarPicker?.hide();
       if (this.r?.chase?.cockpit?.root) this.r.chase.cockpit.root.visible = false;

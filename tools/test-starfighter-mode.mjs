@@ -510,6 +510,10 @@ const bigMap = await loadMap(dynamicName('large', 7));
   assert(st1.flagship && !st1.flagship.dead, 'Flagship warped in');
   assert(st1.escorts.filter(e => !e.dead).length >= 3, '3 Anti-Fighter Escorts warped in with Flagship');
   assert.equal(cutscenes.length, 3, 'Warp-in cutscene triggered for Tier 3 Flagship');
+  for (const c of cutscenes) {
+    assert(c.title && c.foeTitle && c.title !== c.foeTitle, 'each side has its own cutscene title');
+    assert(/DEFEND (THEM|IT)$/.test(c.subtitle) && /DESTROY (THEM|IT)$/.test(c.foeSubtitle), `cutscene orders for each side: ${c.subtitle} / ${c.foeSubtitle}`);
+  }
 
   // Destroy Flagship -> Victory.
   w.kill(st1.flagship, pTeam0[0]);

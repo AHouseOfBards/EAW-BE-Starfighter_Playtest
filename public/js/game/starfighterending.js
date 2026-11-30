@@ -9,6 +9,7 @@
 
 import { simRandom } from './simrandom.js';
 import { HYPER } from './sim.js';
+import { stationEnding, stationTick } from './sfstationending.js';
 
 const FLASH_TIME = 4.5;
 const FLEET_TIME = 16;
@@ -220,6 +221,8 @@ export const endingMethods = {
       return;
     }
     if (this.endReason === 'escaped' && this.escapeEnding(E, out, winSt)) return;
+    // A Starbase held: its side's warships come, and the raiders leave (sfstationending.js).
+    if (this.variant === 'station' && stationEnding.call(this, E, out, winSt, loseSt)) return;
     out.winText = 'RAID DEFEATED';
     out.loseText = 'ALL SQUADRONS WITHDRAWING';
     // The raiders turn for home, a squadron at a time, and then the ship that brought them.
@@ -275,6 +278,7 @@ export const endingMethods = {
     E.time += dt;
     this.time += dt;
     this.advanceCourse(dt);
+    stationTick(E);
     while (E.cues.length && E.cues[0].at <= E.time) {
       const c = E.cues.shift(),
         u = c.unit;
