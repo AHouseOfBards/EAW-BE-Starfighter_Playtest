@@ -80,7 +80,7 @@ function meshVerts(mesh, W) {
 // The distinct points of a list, closer than `tol` taken as one.
 function distinct(points, tol) {
   const out = [];
-  for (const p of points) if (!out.some(q => Math.abs(q.x - p.x) <= tol && Math.abs(q.y - p.y) <= tol && Math.abs(q.z - p.z) <= tol)) out.push({ x: p.x, y: p.y, z: p.z });
+  for (const p of points) if (!out.some(q => Math.abs(q.x - p.x) <= tol && Math.abs(q.y - p.y) <= tol && Math.abs(q.z - p.z) <= tol)) out.push({ ...p });
   return out;
 }
 
@@ -162,9 +162,10 @@ function mergePieces(list) {
       wide = g.max[0] - g.min[0],
       tall = g.max[1] - g.min[1],
       long = Math.max(wide, tall),
-      n = Math.min(5, Math.round(long / Math.max(Math.min(wide, tall), long * 0.02) / 2));
+      ratio = long / Math.max(Math.min(wide, tall), long * 0.02),
+      n = ratio >= 6 ? Math.min(5, Math.round(ratio / 2)) : 1;
     if (n < 2) out.push({ x: g.back, y, z });
-    // a bar of glow much longer than it is deep (the Millennium Falcon's) is a row of engines along it
+    // a bar of glow six or more times longer than it is deep (the Millennium Falcon's) is a row of engines along it
     else
       for (let i = 0; i < n; i++) {
         const t = (i + 0.5) / n - 0.5;
@@ -225,7 +226,7 @@ function enginesOf(data) {
     for (const p of pts) p.effect = px.name;
     (shownBone(px.bone) ? open : closed).push(...pts);
   }
-  if (open.length) return { open, closed: closed.length ? closed : null, source: 'proxy', hull };
+  if (open.length) return { open: distinct(open, tol), closed: closed.length ? distinct(closed, tol) : null, source: 'proxy', hull };
   // 2. A hidden engine mesh.
   const card = data.meshes.find(m => m.hidden && ENGINE_NAME.test(m.name) && !/01$/.test(m.name));
   if (card) {
@@ -240,8 +241,9 @@ function enginesOf(data) {
     const named = ENGINE_NAME.test(mesh.name);
     for (const p of pieces(meshVerts(mesh, W))) {
       if (!named) {
-        const sideways = Math.hypot(p.ny, p.nz);
-        if (p.size > size / 3 || p.nx > 0.3 || (p.nx > -0.3 && sideways > 0.3)) continue;
+        const sideways = Math.hypot(p.ny, p.nz),
+          blob = Math.hypot(p.nx, sideways) < 0.3;
+        if (p.size > size / 3 || !(blob || (p.nx <= -0.3 && -p.nx >= sideways))) continue;
       }
       glow.push(p);
     }
