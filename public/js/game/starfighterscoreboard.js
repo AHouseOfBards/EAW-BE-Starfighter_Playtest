@@ -1,9 +1,10 @@
-// Post-Match Scoreboard & Next-Map Picker for Starfighter Space Battle Mode.
-// Native Star Wars: Empire at War brushed brass/gold bezel & obsidian tactical well aesthetic.
+// The scoreboard after a Starfighter battle, and the vote on the next map. Styled after the game's own dialogs.
 
-import { SF_MODES, sfModeFitsMap, sfModeFog } from './starfightermodes.js';
+import { DS_VARIANTS, SF_MODES, sfModeFitsMap, sfModeFog, sfModeKey } from './starfightermodes.js';
 import { skirmishMaps, mapPlaySize, mapTitle, loadMapPreview } from '../ted.js';
 import { stageStart, toMainMenu } from './transit.js';
+import { sfNetLink } from './sfnet.js';
+import { seconds } from './sfnotices.js';
 
 const STYLE_ID = 'sbf-eaw-scoreboard-styles';
 
@@ -119,6 +120,47 @@ const SCOREBOARD_CSS = `
 }
 #sbf-post-scoreboard .eaw-table td, #sbf-live-scoreboard .eaw-table td {
   padding: 8px 12px;
+}
+/* One table per side, side by side; a side of more than a handful of pilots (up to 16 in a Fleet Battle) packs its
+   rows tighter so both sides fit without scrolling. */
+#sbf-post-scoreboard .eaw-sides, #sbf-live-scoreboard .eaw-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+}
+#sbf-post-scoreboard .eaw-side + .eaw-side, #sbf-live-scoreboard .eaw-side + .eaw-side {
+  border-left: 1px solid rgba(201, 166, 70, 0.3);
+}
+#sbf-post-scoreboard .eaw-side-head, #sbf-live-scoreboard .eaw-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #ffe285;
+  text-transform: uppercase;
+}
+#sbf-post-scoreboard .eaw-table.is-compact th, #sbf-live-scoreboard .eaw-table.is-compact th {
+  padding: 4px 8px;
+}
+#sbf-post-scoreboard .eaw-table.is-compact td, #sbf-live-scoreboard .eaw-table.is-compact td {
+  padding: 2px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+#sbf-post-scoreboard .eaw-table td.eaw-name, #sbf-live-scoreboard .eaw-table td.eaw-name {
+  max-width: 0;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  #sbf-post-scoreboard .eaw-sides, #sbf-live-scoreboard .eaw-sides { grid-template-columns: minmax(0, 1fr); }
+  #sbf-post-scoreboard .eaw-side + .eaw-side, #sbf-live-scoreboard .eaw-side + .eaw-side { border-left: none; border-top: 1px solid rgba(201, 166, 70, 0.3); }
 }
 #sbf-post-scoreboard .eaw-map-grid {
   display: grid;
@@ -239,20 +281,17 @@ function ensureStyles() {
   }
 }
 
-function factionBadge(factionName) {
-  const raw = esc(factionName || 'UNKNOWN');
-  const k = raw.toUpperCase();
+// A side's badge: blue and "YOUR TEAM" for the side this page flies for, red and "ENEMY" for the other, whatever the
+// factions are (a Rebel-against-Rebel battle reads the same as any other).
+function factionBadge(factionName, mine) {
+  const raw = (mine ? 'YOUR TEAM · ' : 'ENEMY · ') + esc(factionName || 'UNKNOWN');
   let color = '#ff8566';
   let bg = 'rgba(120, 38, 26, 0.42)';
   let border = '#b8503a';
-  if (k.includes('EMPIRE')) {
+  if (mine) {
     color = '#7ac8ff';
     bg = 'rgba(24, 66, 108, 0.45)';
     border = '#4b8ec4';
-  } else if (k.includes('UNDERWORLD') || k.includes('CONSORTIUM') || k.includes('ZANN') || k.includes('PIRATE')) {
-    color = '#f2c96b';
-    bg = 'rgba(108, 82, 22, 0.45)';
-    border = '#b89135';
   }
   return `<span style="display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:2px;font-size:10.5px;font-weight:800;letter-spacing:0.07em;text-transform:uppercase;background:${bg};border:1px solid ${border};color:${color};">
     <span style="width:5px;height:5px;border-radius:50%;background:${color};box-shadow:0 0 5px ${color};"></span>
@@ -263,31 +302,52 @@ function factionBadge(factionName) {
 // Pilot names come from other players in a multiplayer game: they are text, never markup.
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-function scoreRows(sb) {
-  return sb.rows
+// Each side's pilots in their own table, side by side, ranked within the side: a Fleet Battle has 16 a side.
+const SIDE_HEAD = `<thead><tr>
+  <th style="text-align:left;">Pilot</th>
+  <th style="text-align:right;" title="Kills">K</th>
+  <th style="text-align:right;" title="Assists">A</th>
+  <th style="text-align:right;" title="Deaths">D</th>
+  <th style="text-align:right;" title="Hardpoints">HP</th>
+  <th style="text-align:right;" title="Every BP earned in the battle, spent or not">Score</th>
+</tr></thead>`;
+
+function sideRows(rows) {
+  return rows
     .map(
       (r, rank) => `<tr class="${r.human ? 'is-human' : ''}">
-        <td style="font-weight:${r.human ? 800 : 500};color:${r.human ? '#fff6d6' : '#d2cab6'};">
-          <span style="display:inline-block;width:22px;color:#8e8260;font-family:Consolas,monospace;font-size:11px;">#${rank + 1}</span>${r.human ? '<span class="eaw-pip eaw-pip-amber" style="width:6px;height:6px;margin-right:7px;"></span>' : ''}${esc(r.name)}
+        <td class="eaw-name" style="font-weight:${r.human ? 800 : 500};color:${r.human ? '#fff6d6' : '#d2cab6'};">
+          <span style="display:inline-block;width:24px;color:#8e8260;font-family:Consolas,monospace;font-size:11px;">#${rank + 1}</span>${r.human ? '<span class="eaw-pip eaw-pip-amber" style="width:6px;height:6px;margin-right:7px;"></span>' : ''}${esc(r.name)}
         </td>
-        <td>${factionBadge(r.faction)}</td>
         <td style="text-align:right;font-family:Consolas,monospace;color:#e6dec8;">${r.kills}</td>
+        <td style="text-align:right;font-family:Consolas,monospace;color:#a9c3cf;">${r.assists}</td>
         <td style="text-align:right;font-family:Consolas,monospace;color:#b8b09c;">${r.deaths}</td>
         <td style="text-align:right;font-family:Consolas,monospace;color:#8ad4f5;">${r.hardpoints}</td>
-        <td style="text-align:right;font-family:Consolas,monospace;color:#f2c96b;font-weight:800;">${r.bp}</td>
+        <td style="text-align:right;font-family:Consolas,monospace;color:#f2c96b;font-weight:800;">${r.score ?? r.bp}</td>
       </tr>`
     )
     .join('');
 }
 
-const SCORE_HEAD = `<thead><tr>
-  <th style="text-align:left;">Pilot</th>
-  <th style="text-align:left;">Faction</th>
-  <th style="text-align:right;">Kills</th>
-  <th style="text-align:right;">Deaths</th>
-  <th style="text-align:right;">Hardpoints</th>
-  <th style="text-align:right;">BP</th>
-</tr></thead>`;
+// The scoreboard's tables: one per side (rows arrive ranked, and keep that order within a side). `empty` is shown
+// when no pilot has a row yet.
+function scoreTables(sb, empty, myTeam = null) {
+  const rows = sb.rows || [];
+  if (!rows.length) return `<table class="eaw-table"><tbody><tr><td style="padding:14px;text-align:center;color:#8c836c;">${empty}</td></tr></tbody></table>`;
+  // this page's side first
+  const ids = [...new Set(rows.map(r => r.teamId))].sort((a, b) => (b === myTeam) - (a === myTeam) || a - b);
+  const most = Math.max(...ids.map(id => rows.filter(r => r.teamId === id).length));
+  const compact = most > 6 ? ' is-compact' : '';
+  return `<div class="eaw-sides">${ids
+    .map(id => {
+      const side = rows.filter(r => r.teamId === id);
+      return `<div class="eaw-side">
+        <div class="eaw-side-head">${factionBadge(side[0].faction, id === myTeam)}<span style="color:#cbb87d;font-family:Consolas,monospace;">${side.length} PILOTS</span></div>
+        <table class="eaw-table${compact}">${SIDE_HEAD}<tbody>${sideRows(side)}</tbody></table>
+      </div>`;
+    })
+    .join('')}</div>`;
+}
 
 // The live scoreboard shown while the pause key or Menu button is held in a multiplayer battle (which cannot pause):
 // the same table as the one after the battle, refreshed while it is up, and it takes no input.
@@ -311,17 +371,17 @@ export function showLiveScoreboard(game) {
       secs = String(Math.floor((sb.time || 0) % 60)).padStart(2, '0');
     const head =
       sb.kind === 'deep_strike' && sb.deepStrike
-        ? `ATTACKERS ${sb.deepStrike.tickets}/${sb.deepStrike.maxTickets} TICKETS  ·  ${sb.deepStrike.targetLabel} ${sb.deepStrike.targetPct}%`
+        ? `ATTACKERS ${sb.deepStrike.tickets} TICKETS  ·  ${sb.deepStrike.targetText}`
         : sb.kind === 'bf2_fleet_battle' && sb.team0 && sb.team1
-        ? `${sb.team0.name.toUpperCase()} ${sb.team0.tickets ?? 0}  —  ${sb.team1.tickets ?? 0} ${sb.team1.name.toUpperCase()}  TICKETS`
+        ? `${sb.team0.name.toUpperCase()} ${sb.team0.tickets ?? 0}  :  ${sb.team1.tickets ?? 0} ${sb.team1.name.toUpperCase()}  TICKETS`
         : SF_MODES[sb.kind]?.title || 'STARFIGHTER BATTLE';
     live.el.innerHTML = `<div class="eaw-frame"><div class="eaw-inner">
       <div class="eaw-banner">
         <div style="font-size:20px;font-weight:900;letter-spacing:0.16em;color:#f2c96b;">SCOREBOARD</div>
         <div style="font-size:12px;color:#d6c79c;letter-spacing:0.1em;margin-top:5px;font-family:Consolas,monospace;">${head}  ·  TIME ${mins}:${secs}</div>
       </div>
-      <div class="eaw-well" style="max-height:60vh;overflow:hidden;">
-        <table class="eaw-table">${SCORE_HEAD}<tbody>${scoreRows(sb) || '<tr><td colspan="6" style="padding:14px;text-align:center;color:#8c836c;">No combat statistics yet</td></tr>'}</tbody></table>
+      <div class="eaw-well" style="max-height:74vh;overflow:hidden;">
+        ${scoreTables(sb, 'No combat statistics yet', game.human?.team?.id ?? null)}
       </div>
     </div></div>`;
   };
@@ -336,9 +396,12 @@ export function hideLiveScoreboard() {
   live = null;
 }
 
-const MODE_KEYS = ['flash_action', 'bf2_fleet_battle', 'deep_strike'];
 
-async function pickNextBallot(currentMap, currentMode) {
+// A Deep Strike target for the next battle: any of them but the one just fought over.
+// What a ballot card is called: its mode, and a Deep Strike's target.
+export const cardLabel = c => (SF_MODES[c.mode]?.title || 'STARFIGHTER') + (c.mode === 'deep_strike' && DS_VARIANTS[c.variant] ? ` · ${DS_VARIANTS[c.variant].toUpperCase()}` : '');
+
+async function pickNextBallot(currentMap, currentMode, currentVariant = null) {
   let list = [];
   try {
     const found = await skirmishMaps();
@@ -348,7 +411,7 @@ async function pickNextBallot(currentMap, currentMode) {
   const pool = others.length ? [...others] : [...list];
   if (!pool.length) return [];
 
-  // Cache map dimensions for bf2_fleet_battle minMap check
+  // Map sizes, for the mode's map limits (sfModeFitsMap)
   const dims = new Map();
   await Promise.all(
     pool.map(async m => {
@@ -358,30 +421,31 @@ async function pickNextBallot(currentMap, currentMode) {
       } catch {}
     })
   );
+  const mode = sfModeKey(currentMode) || 'flash_action';
+  const fits = m => {
+    const h = dims.get(m);
+    return !h || sfModeFitsMap(mode, h.width, h.height);
+  };
 
-  // Rotate mode order so all 3 modes appear on the ballot, starting with currentMode's next neighbor
-  const startIdx = Math.max(0, MODE_KEYS.indexOf(currentMode));
-  const modeOrder = [MODE_KEYS[startIdx], MODE_KEYS[(startIdx + 1) % 3], MODE_KEYS[(startIdx + 2) % 3]];
-  const usedMaps = new Set();
+  // Every card is the battle's own mode: the modes seat different numbers a side, so changing mode could leave a pilot
+  // without a seat. Three maps the mode can be fought on, the one just played only when there are too few others.
+  const maps = pool.filter(fits);
   const cards = [];
-
-  for (const mode of modeOrder) {
-    const eligible = pool.filter(m => {
-      if (usedMaps.has(m)) return false;
-      const h = dims.get(m);
-      return !h || sfModeFitsMap(mode, h.width, h.height);
-    });
-    const fallback = pool.filter(m => !usedMaps.has(m));
-    const bucket = eligible.length ? eligible : fallback.length ? fallback : pool;
-    const pick = bucket[Math.floor(Math.random() * bucket.length)];
-    if (!pick) continue;
-    usedMaps.add(pick);
-    cards.push({ mode: eligible.length ? mode : 'flash_action', mapFile: pick });
+  while (cards.length < 3 && maps.length) cards.push({ mode, mapFile: maps.splice(Math.floor(Math.random() * maps.length), 1)[0] });
+  if (cards.length < 3 && currentMap && !cards.some(c => c.mapFile === currentMap)) cards.push({ mode, mapFile: currentMap });
+  // A Deep Strike card names its target: a different one on each card where it can, and not the one just fought first.
+  const used = new Set(currentVariant ? [currentVariant] : []);
+  for (const card of mode === 'deep_strike' ? cards : []) {
+    const keys = Object.keys(DS_VARIANTS),
+      fresh = keys.filter(k => !used.has(k)),
+      from = fresh.length ? fresh : keys;
+    card.variant = from[Math.floor(Math.random() * from.length)];
+    used.add(card.variant);
   }
   return cards;
 }
 
-function buildNextSetup(baseSetup, card, swapSides, gonePeers) {
+export function buildNextSetup(baseSetup, card, swapSides, gonePeers) {
   const next = {
     ...baseSetup,
     mapFile: card.mapFile || baseSetup.mapFile,
@@ -389,7 +453,14 @@ function buildNextSetup(baseSetup, card, swapSides, gonePeers) {
     seed: (Math.random() * 0x7fffffff) | 0
   };
   delete next.net;
+  // a battle joined while it was fought (sfnet.js): its link and its pilots are the running battle's, not the next one's
+  delete next.sfNet;
+  delete next.sfNetPlayers;
   next.fog = sfModeFog(next.starfighterMode); // only Deep Strike is fought under fog
+  // Deep Strike keeps who attacks, and takes the card's target (rolled when it has none).
+  const { variant: _last, ...options } = baseSetup.sfOptions || {};
+  if (next.starfighterMode === 'deep_strike' && DS_VARIANTS[card.variant]) options.variant = card.variant;
+  next.sfOptions = options;
   // A side swap moves the players, not the factions: each plays the other faction next (and in Deep Strike the
   // other role, as Team 1 always attacks).
   if (Array.isArray(baseSetup.teamFactions)) next.teamFactions = [...baseSetup.teamFactions];
@@ -409,12 +480,13 @@ export async function showStarfighterScoreboard(game, won) {
   const sf = game.world?.starfighterMode;
   if (!sf || typeof document === 'undefined') return false;
   const sb = sf.getScoreboard();
-  const net = game.setup?.net || null;
+  // (a host-run starfighter battle, sfnet.js, has a link of its own that votes and moves on the same way)
+  const net = game.setup?.net || sfNetLink(game) || null;
   const isMp = !!net;
   const isHost = !isMp || net.me === 0;
   const currentMode = game.setup?.starfighterMode || sb.kind || 'flash_action';
 
-  let ballot = isHost ? await pickNextBallot(game.setup?.mapFile, currentMode) : [];
+  let ballot = isHost ? await pickNextBallot(game.setup?.mapFile, currentMode, sf.variant) : [];
   let swapSides = isMp; // Default ON in MP so teams trade factions & Attacker/Defender roles
 
   const loadThumbs = async cards =>
@@ -455,12 +527,12 @@ export async function showStarfighterScoreboard(game, won) {
     const modeTitle = SF_MODES[sb.kind]?.title || 'STARFIGHTER BATTLE';
     const subLine =
       sb.kind === 'deep_strike' && sb.deepStrike
-        ? `ATTACKERS ${sb.deepStrike.tickets}/${sb.deepStrike.maxTickets} TICKETS  ·  ${sb.deepStrike.targetLabel} ${sb.deepStrike.targetPct}%  ·  TIME ${mins}:${secs}`
+        ? `ATTACKERS ${sb.deepStrike.tickets} TICKETS  ·  ${sb.deepStrike.targetText}  ·  TIME ${mins}:${secs}`
         : sb.kind === 'bf2_fleet_battle' && sb.team0 && sb.team1
-        ? `${sb.team0.name.toUpperCase()} ${sb.team0.tickets ?? 0}  —  ${sb.team1.tickets ?? 0} ${sb.team1.name.toUpperCase()} TICKETS  ·  TIME ${mins}:${secs}`
+        ? `${sb.team0.name.toUpperCase()} ${sb.team0.tickets ?? 0}  :  ${sb.team1.tickets ?? 0} ${sb.team1.name.toUpperCase()} TICKETS  ·  TIME ${mins}:${secs}`
         : `${modeTitle} COMPLETE  ·  TIME ${mins}:${secs}`;
 
-    const rowsHtml = scoreRows(sb);
+    const tablesHtml = scoreTables(sb, 'No pilots recorded', game.human?.team?.id ?? null);
     const outcomePip = won ? 'eaw-pip-green' : 'eaw-pip-red';
     const outcomeGrad = won
       ? 'linear-gradient(180deg, #e2ffe9 0%, #74e39c 55%, #3aa862 100%)'
@@ -487,7 +559,7 @@ export async function showStarfighterScoreboard(game, won) {
       grid.innerHTML = ballot
         .map((c, idx) => {
           const thumb = mapThumbs[idx] || '';
-          const mLabel = SF_MODES[c.mode]?.title || 'STARFIGHTER';
+          const mLabel = cardLabel(c);
           const cnt = voteCounts[idx] || 0;
           const votedCls = isMp && myVote === idx ? ' is-voted' : '';
           const badge = isMp ? `<span class="eaw-vote-badge">${cnt} ${cnt === 1 ? 'VOTE' : 'VOTES'}</span>` : '';
@@ -523,11 +595,8 @@ export async function showStarfighterScoreboard(game, won) {
           <div style="font-size:12px;color:#d6c79c;letter-spacing:0.1em;margin-top:5px;text-transform:uppercase;text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000;">${subLine}</div>
         </div>
 
-        <div class="eaw-well" style="max-height:225px;overflow-y:auto;">
-          <table class="eaw-table">
-            ${SCORE_HEAD}
-            <tbody>${rowsHtml || '<tr><td colspan="6" style="padding:14px;text-align:center;color:#8c836c;">No pilots recorded</td></tr>'}</tbody>
-          </table>
+        <div class="eaw-well" style="max-height:min(48vh, 440px);overflow-y:auto;">
+          ${tablesHtml}
         </div>
 
         <div>
@@ -608,13 +677,26 @@ export async function showStarfighterScoreboard(game, won) {
       const picked = ballot[winIdx] || ballot[0];
       // Players who left during the battle are known to the running lockstep, not to the setup it started from.
       const gone = new Set([...(net.gone || []), ...(game.lock?.gone || [])]);
-      const nextSetup = buildNextSetup(game.setup, picked, swapSides, gone);
+      const built = buildNextSetup(game.setup, picked, swapSides, gone);
+      const nextSetup = net.sf ? net.seat(built, swapSides) : built;
       const nextEpoch = Math.max(net.epoch || 0, game.lock?.epoch || 0) + 1;
-      net.session?.broadcast?.({ k: 'sfNextMatch', setup: nextSetup, epoch: nextEpoch });
+      net.session?.broadcast?.({ k: 'sfNextMatch', setup: nextSetup, epoch: nextEpoch, swap: !!swapSides });
       cleanup();
       resolve(true);
-      if (net.relaunch) net.relaunch({ ...nextSetup, net: { ...net, epoch: nextEpoch, gone: [] } });
+      if (net.sf) net.next(nextSetup);
+      else if (net.relaunch) net.relaunch({ ...nextSetup, net: { ...net, epoch: nextEpoch, gone: [] } });
       else stageStart(nextSetup);
+    };
+
+    // The host has moved on to the next battle.
+    const followHost = m => {
+      if (closed || !m.setup) return;
+      cleanup();
+      resolve(true);
+      const nextEpoch = Number.isFinite(m.epoch) ? m.epoch : (net.epoch || 0) + 1;
+      if (net.sf) net.follow(!!m.swap, m.setup);
+      else if (net.relaunch) net.relaunch({ ...m.setup, net: { ...net, epoch: nextEpoch, gone: [] } });
+      else stageStart(m.setup);
     };
 
     const castVote = idx => {
@@ -649,7 +731,7 @@ export async function showStarfighterScoreboard(game, won) {
         resolve(true);
         net.rehost();
       } else if (target.hasAttribute('data-sf-again')) {
-        launchSinglePlayer({ mode: currentMode, mapFile: game.setup?.mapFile });
+        launchSinglePlayer({ mode: currentMode, mapFile: game.setup?.mapFile, variant: sf.variant });
       } else if (target.hasAttribute('data-sf-menu')) {
         cleanup();
         resolve(true);
@@ -679,7 +761,7 @@ export async function showStarfighterScoreboard(game, won) {
         net.session.broadcast({ k: 'sfBallot', cards: ballot, duration: countdownSec, swapSides });
       }
       offs.push(
-        net.session.on('msg', async (from, m) => {
+        net.session.on('message', async (from, m) => {
           if (closed || !m) return;
           if (m.k === 'sfBallot' && !isHost && Array.isArray(m.cards)) {
             ballot = m.cards;
@@ -704,16 +786,12 @@ export async function showStarfighterScoreboard(game, won) {
             if (Number.isFinite(m.left)) {
               countdownSec = m.left;
               const cdEl = el.querySelector('[data-sf-countdown]');
-              if (cdEl) cdEl.textContent = `NEXT BATTLE IN ${countdownSec}s`;
+              if (cdEl) cdEl.textContent = `NEXT BATTLE IN ${seconds(countdownSec)}`;
             }
             renderCards();
             syncSwapLabel();
-          } else if (m.k === 'sfNextMatch' && !isHost && m.setup) {
-            cleanup();
-            resolve(true);
-            const nextEpoch = Number.isFinite(m.epoch) ? m.epoch : (net.epoch || 0) + 1;
-            if (net.relaunch) net.relaunch({ ...m.setup, net: { ...net, epoch: nextEpoch, gone: [] } });
-            else stageStart(m.setup);
+          } else if (m.k === 'sfNextMatch' && !isHost) {
+            followHost(m);
           } else if (m.k === 'rehost' && !isHost) {
             cleanup();
             resolve(true);
@@ -814,7 +892,7 @@ export async function showStarfighterScoreboard(game, won) {
       timerId = setInterval(() => {
         if (closed) return;
         countdownSec = Math.max(0, countdownSec - 1);
-        if (cdEl) cdEl.textContent = `NEXT BATTLE IN ${countdownSec}s`;
+        if (cdEl) cdEl.textContent = `NEXT BATTLE IN ${seconds(countdownSec)}`;
         if (isMp && isHost && countdownSec > 0 && countdownSec % 2 === 0) {
           net.session?.broadcast?.({ k: 'sfVotes', counts: voteCounts, swapSides, left: countdownSec, cards: ballot });
         }
@@ -829,5 +907,7 @@ export async function showStarfighterScoreboard(game, won) {
         }
       }, 1000);
     }
+    // (the host moved on before this scoreboard was up)
+    if (!isHost && game.sfNet?.nextMatch) followHost(game.sfNet.nextMatch);
   });
 }

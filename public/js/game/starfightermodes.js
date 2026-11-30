@@ -1,4 +1,8 @@
+// The Starfighter modes as the menus know them: their keys and names, the maps they fit, and how many squadrons a side.
 import { mapPlaySize } from '../ted.js';
+
+// Deep Strike's targets, as players know them. A battle rolls one unless its set-up names it.
+export const DS_VARIANTS = { capital: 'Flagship', station: 'Starbase', convoy: 'Convoy Escort' };
 
 // The starfighter game modes: their keys, names and the maps they run on. Every mode key used anywhere in the game
 // is one of SF_MODES; the keys of the earlier modes are read only where saved settings and links are, through
@@ -8,22 +12,29 @@ export const SF_MODES = {
   flash_action: {
     label: 'Flash Action (Squadrons)',
     title: 'FLASH ACTION',
+    // Starfighter squadrons a side: AI squadrons fill what human pilots leave, and every one can be a player's.
+    squads: 10,
     about:
-      'Two-team starfighter battle. Build morale to bring in frigates and your flagship, then destroy the enemy flagship.'
+      'Win the opening dogfight to attack first, then destroy the enemy frigates and their flagship. Kills and damage raise morale, and enough of it takes the offense. Lasts up to 20 minutes.'
   },
   bf2_fleet_battle: {
     label: 'Fleet Battle (BF2)',
     title: 'FLEET BATTLE',
+    squads: 16,
     // Its fleets of real-size capital ships need a large map.
     minMap: 12000,
     about:
-      'Large-scale starfighter battle between full capital fleets. Earn Battle Points for elite craft and heroes, and drain the enemy tickets. Large maps only.'
+      'Starfighters fight between two full fleets. Shoot down fighters and corvettes to drain the enemy tickets, and spend Battle Points on Elite craft and Heroes. Large maps only.'
   },
   deep_strike: {
     label: 'Deep Strike',
     title: 'DEEP STRIKE',
+    squads: 5,
+    // A small raid on a small map: room for the target, its cruisers and both launch points, and no more.
+    minMap: 8000,
+    maxMap: 12200,
     about:
-      'Asymmetric raid. Attackers have limited tickets to destroy a lone capital ship or starbase before time runs out; defenders have unlimited respawns.'
+      'A raid on a lone capital ship, a starbase or a convoy of six transports. Attackers have limited tickets to break through its escorts and destroy it before it escapes or help arrives. If one transport escapes, the defenders win. Bomber strikes do most of the damage. Defenders respawn without limit. Small maps only.'
   }
 };
 
@@ -49,16 +60,24 @@ export function sfModeKey(k) {
 
 export const isSfMode = k => !!sfModeKey(k);
 
+// Starfighter squadrons (and pilot seats) a side in a mode.
+export const sfSquadsPerSide = k => SF_MODES[sfModeKey(k)]?.squads || 5;
+
 // Whether a mode can be played on a map whose play area is `width` by `height`.
 export function sfModeFitsMap(k, width, height) {
   const m = SF_MODES[sfModeKey(k)];
-  return !m?.minMap || Math.min(width, height) >= m.minMap;
+  if (!m) return true;
+  const small = Math.min(width, height),
+    big = Math.max(width, height);
+  return (!m.minMap || small >= m.minMap) && (!m.maxMap || big <= m.maxMap);
 }
+
+const limited = k => !!(SF_MODES[sfModeKey(k)]?.minMap || SF_MODES[sfModeKey(k)]?.maxMap);
 
 // Whether a mode can be played on the named map (official, custom or dynamic). A map whose size cannot be read is
 // allowed.
 export async function sfModeFitsMapFile(k, mapFile) {
-  if (!SF_MODES[sfModeKey(k)]?.minMap) return true;
+  if (!limited(k)) return true;
   const s = await mapPlaySize(mapFile).catch(() => null);
   return !s || sfModeFitsMap(k, s.width, s.height);
 }
@@ -80,7 +99,7 @@ export function sfMapFilter(onReady) {
     Promise.all(todo.map(m => mapPlaySize(m).then(s => sizes.set(m, s || null), () => sizes.set(m, null)))).then(() => onReady?.());
   };
   const filter = (k, list) => {
-    if (!SF_MODES[sfModeKey(k)]?.minMap) return list;
+    if (!limited(k)) return list;
     load(list);
     return list.filter(m => {
       const s = sizes.get(m);

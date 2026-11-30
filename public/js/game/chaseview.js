@@ -112,7 +112,7 @@ export class ChaseView {
       }
     }
     this.size = baseSize;
-    // Keep camera eye height modest relative to the ship's center so tall lower wings/hulls never clip off the bottom edge!
+    // Keep camera eye height modest relative to the ship's center so tall lower wings/hulls never clip off the bottom edge.
     this.height = Math.min(this.size * 0.95, Math.max(this.size * 0.25, maxZOff * 0.65));
     this.centerZOffset = (maxZOff + minZOff) * 0.35;
     this.min = this.size * 1.8;
@@ -548,7 +548,7 @@ export class ChaseView {
     if (this.cockpitBlend < wantCockpit) this.cockpitBlend = Math.min(1, this.cockpitBlend + stepCp);
     else if (this.cockpitBlend > wantCockpit) this.cockpitBlend = Math.max(0, this.cockpitBlend - stepCp);
 
-    // Track smoothly-sampled longitudinal acceleration (change-gated so 30Hz sim ticks never cause 60/144Hz camera stutter!)
+    // Track smoothly-sampled longitudinal acceleration (change-gated so 30Hz sim ticks never cause 60/144Hz camera stutter.)
     if (this.flightPose && !this.paused) {
       const spNow = this.flightPose.speed || 0;
       this.accelElapsed = (this.accelElapsed || 0) + dtReal;
@@ -639,7 +639,7 @@ export class ChaseView {
       _cpQ.copy(_shipQ).multiply(_freeQ);
 
       // Compute 3rd-person chase pose with silky wrap-safe angle spring directly chasing ship heading/pitch
-      // (zero 30Hz input step jitter — smooth at 60/120/144Hz!).
+      // (zero 30Hz input step jitter: smooth at 60/120/144Hz.).
       const targetBehind = this.lookBehind ? 1 : 0;
       this.behindBlend += (targetBehind - this.behindBlend) * Math.min(1, 1 - Math.exp(-14 * dtReal));
       if (this.chaseHead === undefined || !this.hasLastFlight) {
@@ -724,7 +724,7 @@ export class ChaseView {
       if (floor) _eye.z = Math.max(_eye.z, floor(_eye.x, _eye.y));
       _at.set(p.x + cy * cop * orbDist * 2.2, p.y + sy * cop * orbDist * 2.2, p.z + sop * orbDist * 2.2);
 
-      // Exiting Battlefront mode: roll-continuous slerp back to RTS Battle View (zero roll snap!).
+      // Exiting Battlefront mode: roll-continuous slerp back to RTS Battle View (zero roll snap.).
       if (!this.on && this.hasLastFlight) {
         if (this.cockpit) this.cockpit.root.visible = false;
         const s = ease(this.k);
@@ -749,7 +749,7 @@ export class ChaseView {
       const desiredEye = _from.lerpVectors(_eye, _cpEye, cpT);
       const desiredQ = _chaseQ.clone().slerp(_cpQ, cpT);
 
-      // Smoothly blend RTS entry swoop AND/OR wingman/squadron transfer glide
+      // Smoothly blend RTS entry swoop AND/or wingman/squadron transfer glide
       if (enterS < 0.999) {
         // Re-read RTS camera pose from before our temp lookAt (cam still holds _eye; use lastEye or rig pose via lx,ly,lz)
         cam.position.copy(this.hasLastFlight ? this.lastEye : _eye);
@@ -760,7 +760,7 @@ export class ChaseView {
         cam.position.lerpVectors(this.transferFromPos, desiredEye, tt);
         cam.quaternion.copy(this.transferFromQuat).slerp(desiredQ, tt);
       } else if (enterS < 0.999) {
-        // Smooth RTS -> flight swoop using quaternion slerp (no roll snap!)
+        // Smooth RTS -> flight swoop using quaternion slerp (no roll snap.)
         const rtsPos = _at.copy(this.rtsPos || desiredEye);
         cam.position.copy(rtsPos);
         cam.up.set(0, 0, 1);
@@ -854,12 +854,46 @@ export class ChaseView {
     document.body.classList.toggle('chase-view', on);
   }
 
+  // Something has shaken the craft: a hit, a blast nearby. `amount` is 0 to 1; shakes add up and die away.
+  addShake(amount) {
+    this.shock = Math.min(1, (this.shock || 0) + amount);
+  }
+
+  // An explosion of this size in the battle, felt from as far off as it is large.
+  blast(x, y, z, size) {
+    if (!this.on || !this.hasLastFlight || !(size >= 25) || this.hyperFrac > 0.01) return;
+    const d = Math.hypot(x - this.lastEye.x, y - this.lastEye.y, z - this.lastEye.z),
+      felt = Math.min(0.6, (size * 0.6) / (d + 60)) - 0.05;
+    if (felt > 0) this.addShake(felt);
+  }
+
+  // Shakes the view: hits and blasts (shock), the engines of a big ship close by (rumble), and the hyperspace tunnel.
+  // It only turns the camera, and by less than a degree, so the aim stays readable. Several slow waves that never line
+  // up make a rumble; a single fast one would buzz.
+  shakeView(cam, hf, dt) {
+    this.shock = Math.max(0, (this.shock || 0) - dt * 1.5);
+    const ride = hf >= 0.65 ? 1 : hf / 0.65;
+    this.rideShake = (this.rideShake || 0) + (ride - (this.rideShake || 0)) * Math.min(1, dt * 3);
+    if (this.paused || (!this.on && hf <= 0.01)) return;
+    const t = (this.shakeTime = (this.shakeTime || 0) + dt),
+      swell = 0.7 + 0.3 * Math.sin(t * 0.9) * Math.sin(t * 2.3),
+      steady = 0.0011 * (this.rumble || 0) + (this.inCockpit ? 0.0026 : 0.0034) * this.rideShake * swell,
+      hit = 0.012 * this.shock * this.shock,
+      amp = steady + hit;
+    if (amp < 1e-5) return;
+    cam.rotateX(amp * (Math.sin(t * 31) * 0.5 + Math.sin(t * 19.3 + 1.1) * 0.5));
+    cam.rotateY(amp * (Math.sin(t * 27.1 + 2.4) * 0.5 + Math.sin(t * 16.7 + 0.6) * 0.5));
+    // The tunnel also sways slowly from side to side.
+    cam.rotateZ(amp * Math.sin(t * 23.9 + 4) + 0.012 * this.rideShake * Math.sin(t * 1.3));
+  }
+
   // Real 3D Star Wars hyperspace vortex tunnel wrapping AROUND the ship/cockpit (depth-tested so cockpit struts & ship
-  // hull render cleanly IN FRONT of the swirling cobalt-cyan-white tunnel!), plus realspace reversion screen shake.
+  // hull render cleanly IN FRONT of the swirling cobalt-cyan-white tunnel.), plus realspace reversion screen shake.
   updateHyperspaceTunnel(cam, scene, dt) {
     if (!cam || !scene) return;
     const hf = Math.max(0, Math.min(1, this.hyperFrac || 0));
     const dtR = Math.min(0.05, Math.max(0, dt || 1 / 60));
+    this.shakeView(cam, hf, dtR);
 
     // Crisp damped camera shake as the ship punches out of hyperspace into real space
     if (this.hyperShake > 0) {
@@ -962,14 +996,14 @@ export class ChaseView {
         depthTest: true
       });
       // Tapered tunnel around ship/cockpit: rotateX(-PI/2) puts top (+Y, r=38, vUv.y=1) at -Z (front vanishing point)
-      // and bottom (-Y, r=125, vUv.y=0) at +Z (around camera/ship)!
+      // and bottom (-Y, r=125, vUv.y=0) at +Z (around camera/ship).
       const cylGeo = new THREE.CylinderGeometry(38, 125, 620, 44, 1, true);
       cylGeo.rotateX(-Math.PI / 2);
       cylGeo.translate(0, 0, -290);
       const cylMesh = new THREE.Mesh(cylGeo, mat);
       cylMesh.frustumCulled = false;
 
-      // Bright vanishing-point core cap at the far end of the tunnel (fades away first as realspace opens!)
+      // Bright vanishing-point core cap at the far end of the tunnel (fades away first as realspace opens.)
       const capMat = new THREE.ShaderMaterial({
         uniforms: { uHyper: { value: 1 } },
         vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,

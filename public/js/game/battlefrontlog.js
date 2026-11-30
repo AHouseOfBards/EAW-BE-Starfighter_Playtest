@@ -1,4 +1,4 @@
-// Structured logger for Space Battlefront Mode ([SBF]).
+// The flight code's log ([SBF], for starfighter flight).
 // Logs to console and stores a bounded ring buffer on globalThis.__sbfLogs for diagnostics.
 
 const MAX_LOGS = 500;

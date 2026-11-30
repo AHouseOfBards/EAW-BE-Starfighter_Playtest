@@ -622,9 +622,10 @@ ${SOFT_WGSL}
   if (i.slot >= 0.0) {
     let row = clamp(i32(i.slot + 0.5), 0, i32(textureDimensions(framesT).y) - 1);
     let fa = textureLoad(framesT, vec2i(0, row), 0); let fb = textureLoad(framesT, vec2i(1, row), 0);
-    let cr = cos(fa.w); let sr = sin(fa.w); let co = cos(fb.x); let so = sin(fb.x);
-    let lx = at.x * co + at.z * so; let lz = at.z * co - at.x * so;
-    at = vec3f(fa.x + cr * lx - sr * at.y, fa.y + sr * lx + cr * at.y, fa.z + lz);
+    let cr = cos(fa.w); let sr = sin(fa.w); let co = cos(fb.x); let so = sin(fb.x); let cp = cos(fb.y); let sp = sin(fb.y);
+    let lx = at.x * co + at.z * so; let lz0 = at.z * co - at.x * so;
+    let ly = at.y * cp + lz0 * sp; let lz = lz0 * cp - at.y * sp;
+    at = vec3f(fa.x + cr * lx - sr * ly, fa.y + sr * lx + cr * ly, fa.z + lz);
   }
   var mv = P.view * vec4f(at, 1.0);
   if (i.dir.w > 0.0) {
@@ -1251,7 +1252,9 @@ const laserKite = simple({
   o.vTint = i.tint;
   let h = P.view * vec4f(i.center.xyz, 1.0); let f = (P.view * vec4f(i.dir.xyz, 0.0)).xyz;
   let s = i.dir.w * 0.48 * max(0.0, 1.0 + (max(0.0, -h.z) * D.depthSpan.x - D.depthSpan.y) * D.zScale);
-  let fl = length(f.xy); let back = select(vec2f(0.0, -1.0), -f.xy / fl, fl > 1e-5); let side = vec2f(-back.y, back.x);
+  // (the way it moves on screen: see laser.js)
+  let fl = length(f.xy); let across = f.xy * max(0.0, -h.z) + h.xy * f.z; let ml = length(across);
+  let back = select(vec2f(0.0, -1.0), -across / ml, ml > 1e-5); let side = vec2f(-back.y, back.x);
   let k = max(1.0, i.center.w * fl);
   let c = i32(i.position.x + 0.5);
   var off = -back * s; var uv = vec2f(1.0, 1.0);

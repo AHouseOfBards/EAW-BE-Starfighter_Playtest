@@ -1,8 +1,8 @@
-// Player 6DoF flight input controller (virtual joystick, Xbox/Gamepad API, roll, throttle, afterburner, S-foils)
-// for Space Battlefront Mode. Pure state + math so it works in both browser UI and Node tests.
+// A pilot's controls in flight: mouse as a virtual stick, keyboard and controller, for turn, pitch, roll, throttle,
+// boost and S-foils. State and arithmetic only, so it runs in the page and in Node tests alike.
 
 import { sbfLog, sbfThrottle } from './battlefrontlog.js';
-import { STARFIGHTER_PROFILES, starfighterHasSFoils, starfighterProfileForType } from './starfighterdefs.js';
+import { BOOST_REGEN, STARFIGHTER_PROFILES, starfighterHasSFoils, starfighterProfileForType } from './starfighterdefs.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -30,6 +30,7 @@ export class PlayerFlightInput {
     this.throttle = 0.66; // 0..1
     this.sFoils = true; // true = attack position, false = cruise (+25% speed, weapons locked)
     this.afterburner = 1.0; // 0..1 capacitor
+    this.boostTank = 1; // how much a full one holds (boostTankOf the craft being flown)
     this.boosting = false;
     this.boostVisual = 0; // smoothed 0..1 for FOV & speed-streaks
     this.boostLockout = false;
@@ -146,7 +147,7 @@ export class PlayerFlightInput {
       this.padRoll = -ls.x;
       if (Math.abs(ls.y) > 0.01) this.stepThrottle(-ls.y * dt * 0.95);
 
-      // Right stick: X = yaw, Y = pitch — or 360 deg Free Look while holding LB (Action Modifier)!
+      // Right stick: X = yaw, Y = pitch, or 360 deg Free Look while holding LB (Action Modifier).
       if (lbHeld) {
         this.padYaw = 0;
         this.padPitch = 0;
@@ -156,7 +157,7 @@ export class PlayerFlightInput {
       }
     }
 
-    // Track Hold-B (0.45s) for clean Return to RTS without needing an LB combo!
+    // Track Hold-B (0.45s) for clean Return to RTS without needing an LB combo.
     const bNow = !lbHeld && pressed(1);
     const bJustReleased = !lbHeld && !bNow && !!this.padPrevButtons[1];
     this.bHoldTimer = bNow ? (this.bHoldTimer || 0) + dt : 0;
@@ -271,11 +272,11 @@ export class PlayerFlightInput {
     const canBoost = boostHeld && !this.boostLockout && this.afterburner > 0.02;
     if (canBoost) {
       this.boosting = true;
-      this.afterburner = Math.max(0, this.afterburner - dt * 0.28);
+      this.afterburner = Math.max(0, this.afterburner - (dt * 0.28) / this.boostTank);
       if (this.afterburner <= 0.02) this.boostLockout = true;
     } else {
       this.boosting = false;
-      const regen = this.throttle < 0.98 ? 0.18 : 0.06;
+      const regen = ((this.throttle < 0.98 ? 0.18 : 0.06) * BOOST_REGEN) / this.boostTank;
       this.afterburner = Math.min(1, this.afterburner + dt * regen);
     }
 

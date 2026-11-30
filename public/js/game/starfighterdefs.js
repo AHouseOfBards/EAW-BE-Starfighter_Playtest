@@ -1,6 +1,5 @@
-// Unified Starfighter Registry & Model Auto-Extractor for Space Battlefront Mode.
-// Single source of truth for flight physics, weapons, torpedo loads, S-Foils / ability flags,
-// 1st/3rd-person HUD capability badges, cockpit metadata, and ALO-derived engine nozzles.
+// Each starfighter class's profile: how it flies, its guns and torpedoes, its S-foils and abilities, what its HUD
+// shows, and its engine nozzles (read from its model). A craft takes its class's profile by name.
 
 import { getModelData } from '../model.js';
 
@@ -28,7 +27,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 95,
     hasAutoTurret: false,
     speedScale: 1.25,
-    cockpitModel: 'assets/cockpit/x-wing_cockpit.glb',
     engColor: [1.0, 0.56, 0.62],
     fallbackNozzles: [
       { x: -9.98, y: 1.92, z: 2.18 },
@@ -60,7 +58,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 125,
     hasAutoTurret: true,
     speedScale: 1.12,
-    cockpitModel: 'assets/cockpit/y-wing_cockpit.glb',
     engColor: [1.0, 0.66, 0.42],
     fallbackNozzles: [
       { x: -5.95, y: 5.6, z: -0.19 },
@@ -90,7 +87,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 65,
     hasAutoTurret: false,
     speedScale: 1.38,
-    cockpitModel: 'assets/cockpit/a-wing_cockpit.glb',
     engColor: [1.0, 0.52, 0.46],
     fallbackNozzles: [
       { x: -7.64, y: 3.46, z: -0.19 },
@@ -120,7 +116,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 140,
     hasAutoTurret: false,
     speedScale: 1.02,
-    cockpitModel: 'assets/cockpit/b-wing_cockpit.glb',
     engColor: [1.0, 0.58, 0.52],
     fallbackNozzles: [
       { x: -6.14, y: 0.78, z: 0.79 },
@@ -152,7 +147,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 65,
     hasAutoTurret: false,
     speedScale: 1.24,
-    cockpitModel: 'assets/cockpit/z95_cockpit.glb',
     engColor: [1.0, 0.6, 0.56],
     fallbackNozzles: [
       { x: -8.2, y: 1.6, z: 0 },
@@ -182,7 +176,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 95,
     hasAutoTurret: false,
     speedScale: 1.24,
-    cockpitModel: 'assets/cockpit/z95_cockpit.glb',
     engColor: [1.0, 0.6, 0.56],
     fallbackNozzles: [
       { x: -8.2, y: 1.6, z: 0 },
@@ -210,7 +203,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 120,
     hasAutoTurret: false,
     speedScale: 1.33,
-    cockpitModel: 'assets/cockpit/v-wing_cockpit.glb',
     engColor: [0.58, 0.88, 1.0],
     fallbackNozzles: [
       { x: -6.0, y: 0, z: 0.7 },
@@ -240,7 +232,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 135,
     hasAutoTurret: false,
     speedScale: 1.08,
-    cockpitModel: 'assets/cockpit/tie-bomber_cockpit.glb',
     engColor: [0.58, 0.85, 1.0],
     fallbackNozzles: [
       { x: -6.09, y: 2.72, z: -0.03 },
@@ -270,7 +261,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 110,
     hasAutoTurret: false,
     speedScale: 1.34,
-    cockpitModel: 'assets/cockpit/tie-adv_cockpit.glb',
     engColor: [0.62, 0.9, 1.0],
     fallbackNozzles: [
       { x: -5.2, y: 0.75, z: 0 },
@@ -300,7 +290,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 125,
     hasAutoTurret: false,
     speedScale: 1.31,
-    cockpitModel: 'assets/cockpit/tie-adv_cockpit.glb',
     engColor: [0.62, 0.92, 1.0],
     fallbackNozzles: [
       { x: -4.9, y: 0.75, z: 0 },
@@ -328,7 +317,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 120,
     hasAutoTurret: false,
     speedScale: 1.34,
-    cockpitModel: 'assets/cockpit/tie-v38_cockpit.glb',
     engColor: [0.62, 0.9, 1.0],
     fallbackNozzles: [
       { x: -11.3, y: 1.0, z: 0.3 },
@@ -359,7 +347,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 65,
     hasAutoTurret: false,
     speedScale: 1.3,
-    cockpitModel: 'assets/cockpit/tie_cockpit.glb',
     engColor: [0.62, 0.88, 1.0],
     fallbackNozzles: [
       { x: -7.1, y: 0, z: 0.1 },
@@ -387,7 +374,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 120,
     hasAutoTurret: false,
     speedScale: 1.36,
-    cockpitModel: 'assets/cockpit/tie_cockpit.glb',
     engColor: [0.65, 0.9, 1.0],
     fallbackNozzles: [
       { x: -4.1, y: 0.65, z: 0 },
@@ -415,7 +401,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 120,
     hasAutoTurret: false,
     speedScale: 1.28,
-    cockpitModel: 'assets/cockpit/tie_cockpit.glb',
     engColor: [0.65, 0.9, 1.0],
     fallbackNozzles: [
       { x: -2.4, y: 0.65, z: 0 },
@@ -446,7 +431,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 115,
     hasAutoTurret: false,
     speedScale: 1.31,
-    cockpitModel: 'assets/cockpit/x-wing_cockpit.glb',
     engColor: [1.0, 0.56, 0.62],
     fallbackNozzles: [
       { x: -9.98, y: 1.92, z: 2.18 },
@@ -478,7 +462,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 95,
     hasAutoTurret: true,
     speedScale: 1.28,
-    cockpitModel: 'assets/cockpit/y-wing_cockpit.glb',
     engColor: [0.52, 0.86, 1.0],
     fallbackNozzles: [
       { x: -30.0, y: 9.2, z: -0.6 },
@@ -509,7 +492,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 105,
     hasAutoTurret: false,
     speedScale: 1.24,
-    cockpitModel: 'assets/cockpit/b-wing_cockpit.glb',
     engColor: [0.55, 0.88, 1.0],
     fallbackNozzles: [
       { x: -4.4, y: 2.2, z: 0.6 },
@@ -540,7 +522,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 65,
     hasAutoTurret: false,
     speedScale: 1.34,
-    cockpitModel: 'assets/cockpit/a-wing_cockpit.glb',
     engColor: [1.0, 0.78, 0.36],
     fallbackNozzles: [
       { x: -5.1, y: 0.95, z: -0.3 },
@@ -570,7 +551,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 125,
     hasAutoTurret: true,
     speedScale: 1.08,
-    cockpitModel: 'assets/cockpit/y-wing_cockpit.glb',
     engColor: [0.65, 0.88, 1.0],
     fallbackNozzles: [
       { x: -14.0, y: 0.75, z: 0 },
@@ -600,7 +580,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 65,
     hasAutoTurret: false,
     speedScale: 1.26,
-    cockpitModel: 'assets/cockpit/z95_cockpit.glb',
     engColor: [1.0, 0.72, 0.35],
     fallbackNozzles: [
       { x: -8.8, y: 1.2, z: 0.1 },
@@ -630,7 +609,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 110,
     hasAutoTurret: false,
     speedScale: 1.33,
-    cockpitModel: 'assets/cockpit/a-wing_cockpit.glb',
     engColor: [0.55, 0.92, 1.0],
     fallbackNozzles: [
       { x: -8.6, y: 1.4, z: -0.2 },
@@ -660,7 +638,6 @@ export const STARFIGHTER_PROFILES = {
     torpCapDmg: 105,
     hasAutoTurret: false,
     speedScale: 1.2,
-    cockpitModel: 'assets/cockpit/y-wing_cockpit.glb',
     engColor: [1.0, 0.62, 0.28],
     fallbackNozzles: [
       { x: -28.0, y: 1.4, z: -2.1 },
@@ -700,9 +677,73 @@ export function starfighterProfileForType(type) {
   return p;
 }
 
-export function cockpitUrlForShip(typeOrName = '') {
-  return starfighterProfileForType(typeOrName).cockpitModel || 'assets/cockpit/x-wing_cockpit.glb';
+// Archetypes: every craft a mod brings flies on our own balance curve as one of these, its base profile and its
+// squadron's size (the mods' twelve-craft squadrons come down to ours). The faction table (sffactions.js) names a
+// craft's archetype, and can tweak its profile so craft of one archetype still differ.
+export const SF_ARCHETYPES = {
+  light: { profile: 'light', size: 7 }, // TIE Fighter
+  multirole: { profile: 'xwing', size: 5 }, // X-wing
+  interceptor: { profile: 'interceptor', size: 5 }, // TIE Interceptor / A-wing
+  heavy: { profile: 'tiedefender', size: 3 }, // TIE Defender: a heavy fighter, counted as a bomber
+  bomber: { profile: 'ywing', size: 3 }, // Y-wing / TIE Bomber
+  heavyBomber: { profile: 'bwing', size: 3 }, // B-wing
+  heroAce: { profile: 'hero_xwing', size: 6 }, // an ace wing (Red Squadron)
+  heroFreighter: { profile: 'falcon', size: 1 }, // a hero freighter (Millennium Falcon)
+  heroGunship: { profile: 'slave1', size: 1 } // a hero gunship (Slave I)
+};
+
+// Gives a craft type its archetype: the profile it flies with (and any tweak of it) and its squadron size.
+export function setCraftArchetype(type, arch, { size, tweak } = {}) {
+  const a = SF_ARCHETYPES[arch];
+  if (!type || !a) return;
+  const base = STARFIGHTER_PROFILES[a.profile];
+  type._sbfProfile = tweak ? { ...base, ...tweak, id: base.id } : base;
+  type._sfArch = arch;
+  type._sfSquadSize = size || a.size;
 }
+
+// How many craft a squadron of `type` flies in a Starfighter battle: its archetype's size where the faction table
+// gives one, else (a mod's twelve-craft squadron no table names) a bomber's or a multirole's; null leaves it as is.
+const SQUAD_MAX = 7;
+export function squadSizeFor(type, lead) {
+  if (!type) return null;
+  if (type._sfSquadSize) return type._sfSquadSize;
+  if (lead?._sfSquadSize) return lead._sfSquadSize;
+  const n = type.list?.('Squadron_Units')?.length || 0;
+  if (n <= SQUAD_MAX) return null;
+  return lead?.categories?.().has('BOMBER') ? SF_ARCHETYPES.bomber.size : SF_ARCHETYPES.multirole.size;
+}
+
+// Afterburners: how much each class of craft carries, how much more every craft has than it used to (BOOST_AMOUNT), and
+// how fast it comes back against what it used to (BOOST_REGEN: the same for every craft, so a bigger tank takes longer
+// to fill). Classes follow the Hangar's; any craft not listed is multirole.
+// Heroes have a class of their own: the most of any craft.
+const BOOST_CLASS = { hero: 1.3, multirole: 1.15, interceptor: 1, bomber: 0.85 };
+const BOOST_AMOUNT = 1.2;
+export const BOOST_REGEN = 0.9;
+const BOOST_CLASS_OF = {
+  awing: 'interceptor',
+  vwing: 'interceptor',
+  interceptor: 'interceptor',
+  tiephantom: 'interceptor',
+  starviper: 'interceptor',
+  ywing: 'bomber',
+  bwing: 'bomber',
+  tiebomber: 'bomber',
+  skipray: 'bomber',
+  hero_xwing: 'hero',
+  falcon: 'hero',
+  slave1: 'hero',
+  ig2000: 'hero',
+  houndstooth: 'hero'
+};
+
+// Vader's TIE Advanced shares its profile with the ordinary one, so it is known by name.
+export const boostClassOf = type =>
+  /VADER/i.test(typeof type === 'string' ? type : type?.name || '') ? 'hero' : BOOST_CLASS_OF[starfighterProfileForType(type).id] || 'multirole';
+
+// The size of a craft's afterburner tank, where 1 is what every craft used to have.
+export const boostTankOf = type => BOOST_CLASS[boostClassOf(type)] * BOOST_AMOUNT;
 
 export function starfighterHasSFoils(unitOrType) {
   if (!unitOrType) return false;
@@ -714,6 +755,22 @@ export function starfighterHasSFoils(unitOrType) {
 }
 
 // Single source of truth for ship capabilities shared across sim, 3rd-person HUD, and 1st-person MFD.
+// How an AI pilot's craft flies in the Starfighter modes: as a player's of the same class does (battlefrontflight.js).
+// `pace` its full throttle against its top speed, `floor` its slowest against that, `up` and `down` how fast it gains
+// and sheds speed (shares of its whole range of speed a second: a player's crosses nine tenths of it in about 8.8
+// damp seconds speeding up and 11.9 slowing down), and `yaw` how fast it turns at full throttle (radians a second). Its pilot's skill decides how much of
+// that turn it uses (fotgflightai.js).
+export function sfCraftFlight(type) {
+  type = type?.type || type;
+  if (type?._sfFlight) return type._sfFlight;
+  const p = starfighterProfileForType(type),
+    floor = p.minSpeedFrac ?? (p.damp <= 0.21 ? 0.28 : p.damp <= 0.29 ? 0.24 : 0.2),
+    span = 0.9;
+  const out = { pace: p.speedScale || 1, floor, up: span / (8.8 * p.damp), down: span / (11.9 * p.damp), yaw: p.yawRate * 0.9 };
+  if (type && typeof type === 'object') type._sfFlight = out;
+  return out;
+}
+
 export function starfighterCapabilities(unit) {
   const type = unit?.type || unit;
   const profile = starfighterProfileForType(type);
@@ -827,6 +884,6 @@ export function engineNozzlesForUnit(unit, foilBlend = 1) {
     return pair.open.map(o => ({ x: o.x * sc, y: o.y * sc, z: o.z * sc }));
   }
   const prof = starfighterProfileForType(type);
-  const k = sc / 0.7;
+  const k = unit?.craftSize || sc / 0.7;
   return prof.fallbackNozzles.map(n => ({ x: n.x * k, y: n.y * k, z: n.z * k }));
 }

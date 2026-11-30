@@ -138,7 +138,7 @@ w.update(1 / 30);
 const spoilerLocked = f => !!f.abilities?.some(a => a.active && a.def.kind === 'SPOILER_LOCK');
 assert(spoilerLocked(activeLead), 'Closing S-Foils activates RTS SPOILER_LOCK on leader');
 if (rSq.fighters[1]) assert(spoilerLocked(rSq.fighters[1]), 'Closing S-Foils syncs SPOILER_LOCK to wingmen');
-// Release player control: RTS squadron keeps SPOILER_LOCK until encountering nearby enemies, then auto-opens!
+// Release player control: RTS squadron keeps SPOILER_LOCK until encountering nearby enemies, then auto-opens.
 rSq.direct = null;
 w.possessedEntityId = 0;
 w.update(1 / 30);

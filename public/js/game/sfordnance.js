@@ -1,0 +1,146 @@
+// Torpedoes and missiles in the Starfighter modes. They fly the same in every game, whatever its XML says, and for
+// every pilot, AI or human. What is fired is the game's own: only how it flies is ours.
+//
+//   missiles   fast, and straight from a starfighter. (A fleet ship's home on starfighters, as a torpedo does.)
+//   torpedoes  slower than a missile, but faster than any starfighter on full boost. They home, in one of two ways:
+//     on a starfighter  (seek) it leads its target but turns wide, and is slow to see the target change course and
+//                       slower to see it change speed. A hard turn, a jink or a burst of speed made at the right
+//                       moment throws it off. It gives up for good once the target is out of its view, flies on
+//                       straight, and never picks another.
+//     on a ship         (chase) it turns tightly, never loses its target and has the range to catch any corvette. It
+//                       goes for another of the ship's hardpoints when its own is lost, and then for the hull.
+//
+// All of them burst on rocks and on ships of either side, so both are cover. A rock takes no harm.
+
+const RAD = Math.PI / 180;
+
+export const TORPEDO_SPEED = 380;
+export const MISSILE_SPEED = 550;
+// How fast a missile that homes on a starfighter flies.
+export const SEEKER_SPEED = 460;
+// On a starfighter: how fast a torpedo turns (a faster shot turns less, in as wide a circle for its speed), half the
+// angle it can see, how long it takes to see a new course and a new speed, and how far ahead it aims (seconds).
+export const SEEK = { turn: 38 * RAD, cone: Math.cos(60 * RAD), course: 0.8, speed: 3, lead: 2 };
+// How near it must pass to go off: this share of the sphere a bolt has to touch, so it is seen to hit, and at least
+// this much.
+export const SEEK_FUSE = 0.62,
+  SEEK_FUSE_MIN = 10;
+// On a ship. `fuse` is how near it must come to what it is steering for.
+export const CHASE = { turn: 140 * RAD, reach: 4200, fuse: 12 };
+// A starfighter's torpedo at another is fired from at least this far, so there is time to see it and break.
+export const TORPEDO_MIN_RANGE = 420;
+
+// How fast a starfighter's guns fire (a projectile's Max_Speed) in these modes. The base game's fire at up to FASTEST.
+// A mod's can be several times that, too fast to see or to dodge: those fire a little slower than the base game's
+// lasers (LASER, ION for ion cannons) and are drawn bigger (MOD_BOLT, boltSize), so they read as heavy bolts. Whatever
+// aims a gun (sim.js, fotgflightai.js) leads by this too.
+const FASTEST = 25,
+  LASER = 9,
+  ION = 20,
+  MOD_BOLT = 1.6;
+const modGun = (u, proj) =>
+  proj.num('Max_Speed', 20) > FASTEST && !!u?.isFighter && !!u.world?.starfighterMode && !/MISSILE|TORPEDO|ROCKET|BOMB/i.test(proj.str('Projectile_Category'));
+export function gunSpeed(u, proj) {
+  if (!modGun(u, proj)) return proj.num('Max_Speed', 20);
+  return /(^|_)ION(_|$)/i.test(proj.name || '') ? ION : LASER;
+}
+// How much bigger than its model a starfighter's shot is drawn.
+export const boltSize = (u, proj) => (proj && modGun(u, proj) ? MOD_BOLT : 1);
+
+// Sets up a shot as it is launched (sim.js launch), if it is a torpedo or missile.
+export function armOrdnance(made) {
+  if (!made.missile) return;
+  made.cover = true;
+  const torpedo = /TORP/i.test(made.def?.name || ''),
+    craft = !!made.from?.isFighter,
+    atCraft = made.homing && !!made.target?.isFighter;
+  let speed = made.speed;
+  if (atCraft) speed = torpedo ? TORPEDO_SPEED : SEEKER_SPEED;
+  else if (craft) speed = torpedo ? TORPEDO_SPEED : MISSILE_SPEED;
+  const k = speed / made.speed;
+  made.vx *= k;
+  made.vy *= k;
+  made.vz *= k;
+  made.speed = speed;
+  guideOrdnance(made, atCraft ? 1 : made.homing && craft ? 2 : 0);
+}
+
+// Whether a torpedo after a ship, at (x, y, z), reaches what it is steering for in its next step. That is then a hit: a
+// hardpoint's place can be off its ship's hull, and a torpedo that touched nothing there would circle it until it ran
+// out.
+export function chaseReaches(x, y, z, gx, gy, gz, step, p) {
+  const dx = gx - x,
+    dy = gy - y,
+    dz = gz - z,
+    along = Math.max(0, Math.min(step, (dx * p.vx + dy * p.vy + dz * p.vz) / p.speed)),
+    k = along / p.speed;
+  return (dx - p.vx * k) ** 2 + (dy - p.vy * k) ** 2 + (dz - p.vz * k) ** 2 < CHASE.fuse * CHASE.fuse;
+}
+
+// How a shot homes: 1 on a starfighter, 2 on a ship, 0 as the game has it. (A joined pilot's page is told which.)
+export function guideOrdnance(made, how) {
+  made.guide = how;
+  if (!how) return;
+  // neither picks a new target, or aims anywhere but at its own
+  made.scan = 0;
+  made.ox = made.oy = made.oz = 0;
+  if (how === 1) {
+    made.turn = (SEEK.turn * TORPEDO_SPEED) / made.speed;
+    const t = made.target,
+      c = Math.cos(t.pitch || 0);
+    made.seek = { dx: Math.cos(t.heading || 0) * c, dy: Math.sin(t.heading || 0) * c, dz: Math.sin(t.pitch || 0), speed: t.speed || 0 };
+  } else {
+    made.turn = CHASE.turn;
+    made.reach = Math.max(made.reach, CHASE.reach);
+  }
+}
+
+// Where shot `p`, homing on starfighter `t`, steers for (in `out`); false once it has lost sight of it.
+export function seekPoint(p, t, dt, out) {
+  const s = p.seek,
+    c = Math.cos(t.pitch || 0),
+    k = 1 - Math.exp(-dt / SEEK.course);
+  s.dx += (Math.cos(t.heading || 0) * c - s.dx) * k;
+  s.dy += (Math.sin(t.heading || 0) * c - s.dy) * k;
+  s.dz += (Math.sin(t.pitch || 0) - s.dz) * k;
+  s.speed += ((t.speed || 0) - s.speed) * (1 - Math.exp(-dt / SEEK.speed));
+  const x = t.x - p.x,
+    y = t.y - p.y,
+    z = (t.z || 0) - p.z,
+    d = Math.hypot(x, y, z);
+  if (x * p.vx + y * p.vy + z * p.vz < SEEK.cone * d * p.speed) return false;
+  const ahead = s.speed * Math.min(SEEK.lead, d / p.speed);
+  out.x = t.x + s.dx * ahead;
+  out.y = t.y + s.dy * ahead;
+  out.z = (t.z || 0) + s.dz * ahead;
+  return true;
+}
+
+// The rocks and the like that stop torpedoes and missiles: what starfighters crash into, on neither side.
+export function coverIn(world) {
+  if (world.sfCoverAt === world.time && world.sfCover) return world.sfCover;
+  world.sfCoverAt = world.time;
+  return (world.sfCover = world.units.filter(
+    u =>
+      !u.dead &&
+      !u.isFighter &&
+      !u.isPad &&
+      u.player.id < 0 &&
+      (u.rawModel || u.coll || u.hpShapeColl || u.hpColl) &&
+      !u.type.bool('Is_Nebula') &&
+      !u.type.bool('Is_Ion_Storm')
+  ));
+}
+
+// How far along the step from (x0, y0, z0) to (x1, y1, z1) a shot meets a rock (0 to 1), or -1.
+export function coverHit(world, x0, y0, z0, x1, y1, z1) {
+  let best = -1;
+  const step = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
+  for (const o of coverIn(world)) {
+    const r = Math.max(o.visualRadius || 0, o.collR || 0, o.hitA || 0, o.hitB || 0) + step;
+    if ((o.x - x1) ** 2 + (o.y - y1) ** 2 + ((o.z || 0) - z1) ** 2 > r * r) continue;
+    const t = world.meshStepNormal(o, x0, y0, z0, x1, y1, z1, null);
+    if (t >= 0 && (best < 0 || t < best)) best = t;
+  }
+  return best;
+}

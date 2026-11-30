@@ -1,6 +1,7 @@
 // Collects the fighters that asked to move this step, packs them and the obstacles they steer around, moves
 // them all (on the job threads when the battle has them) and writes the results back. The packing and the
 // kernel are the same with and without job threads, so a battle plays out the same either way.
+import { sfCraftFlight } from './starfighterdefs.js';
 import { F, O, MoveScene, moveFighter, flyRow } from './fighterflight.js';
 import { MOVE_CAP, MOVE_HEAD, readMoveHead, sharedMoveScene } from './scanjobs.js';
 
@@ -183,11 +184,16 @@ export class FighterMoves {
       fi[row + F.PITCH] = u.pitch === undefined ? NaN : u.pitch;
       fi[row + F.ROLL] = u.roll === undefined ? NaN : u.roll;
       fi[row + F.SPEED] = u.speed;
-      fi[row + F.TURN_RATE] = u.turnRate;
+      // In a Starfighter mode an AI craft turns, gains and sheds speed as a player's of its class does.
+      const sf = w.starfighterMode && u.isFighter && !w.isPossessed(u) ? sfCraftFlight(u.type) : null,
+        range = sf ? u.maxSpeed * sf.pace * (1 - sf.floor) : 0;
+      fi[row + F.TURN_RATE] = sf ? sf.yaw : u.turnRate;
       fi[row + F.ACCEL] = u.accel === undefined ? NaN : u.accel;
       fi[row + F.LIFT] = fly.lift;
       fi[row + F.ROLL_RATE] = fly.roll;
-      fi[row + F.THRUST] = fly.thrust;
+      fi[row + F.THRUST] = sf ? range * sf.up : fly.thrust;
+      fi[row + F.DECEL] = sf ? range * sf.down : NaN;
+      fi[row + F.FLIGHT] = w.starfighterMode || w.fotgAI ? 1 : 0;
       fi[row + F.BANK] = fly.bank;
       fi[row + F.GOAL_X] = r.goalX;
       fi[row + F.GOAL_Y] = r.goalY;

@@ -38,6 +38,34 @@ fi.applyToDirect(D, 1.0, 0, false);
 assert.equal(D.boost, false);
 assert(fi.afterburner > abBefore, 'afterburner recharges below 100% throttle');
 
+// Each class of craft has its own afterburner: multirole the most, then interceptors, then bombers, all 20% more than
+// before, and it comes back 10% slower.
+{
+  const { boostTankOf } = await import('../public/js/game/starfighterdefs.js');
+  const near = (a, b, why) => assert(Math.abs(a - b) < 1e-9, `${why} (${a}, ${b})`);
+  for (const n of ['X-Wing', 'Z-95_Headhunter_Rebel', 'TIE_Fighter', 'TIE_Defender', 'Pirate_Fighter']) near(boostTankOf(n), 1.38, `${n} is multirole`);
+  for (const n of ['A-Wing', 'V-wing_Fighter_R', 'TIE_Interceptor', 'TIE_Phantom', 'Starviper_Fighter']) near(boostTankOf(n), 1.2, `${n} is an interceptor`);
+  for (const n of ['Y-Wing', 'B-Wing', 'TIE_Bomber', 'Skipray_Blastboat']) near(boostTankOf(n), 1.02, `${n} is a bomber`);
+  // Heroes have a class of their own, with the most of all.
+  for (const n of ['Millennium_Falcon', 'Slave_I', 'IG-2000', 'Houndstooth', 'Red_Squadron_X-Wing', 'Darth_Vader_TIE_Advanced']) near(boostTankOf(n), 1.3 * 1.2, `${n} is a hero`);
+  // Seconds of boost in a full tank, and how much of an old tank comes back in a second.
+  const measure = name => {
+    const f = new PlayerFlightInput();
+    const d = directState();
+    f.boostTank = boostTankOf(name);
+    let secs = 0;
+    for (; f.afterburner > 0.02; secs += 0.01) f.applyToDirect(d, 0.01, 0, true);
+    const left = f.afterburner;
+    f.setThrottlePreset(1);
+    f.applyToDirect(d, 1, 0, false);
+    return { secs, back: (f.afterburner - left) * f.boostTank };
+  };
+  const [multi, inter, bomber] = ['X-Wing', 'A-Wing', 'Y-Wing'].map(measure);
+  assert(multi.secs > inter.secs && inter.secs > bomber.secs && bomber.secs > 3.5, 'multirole craft boost longest, then interceptors, then bombers');
+  for (const m of [multi, inter, bomber]) near(m.back, 0.18 * 0.9, 'the afterburner comes back 10% slower');
+  console.log(`afterburner: ${[multi, inter, bomber].map(m => m.secs.toFixed(1) + ' s').join(', ')} (multirole, interceptor, bomber)`);
+}
+
 // 2. applyDirect 6DoF + HardPoint wire round-trip
 const player = { id: 0 };
 const fighter = { id: 42, dead: false, player, setOrder() {} };

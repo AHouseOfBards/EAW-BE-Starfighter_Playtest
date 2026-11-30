@@ -1,12 +1,13 @@
-// AI difficulty for the starfighter AI (the Space Battlefront toggle, Fleet Battle, Starfighter Assault): one table
-// of every knob, and one rule for whose difficulty a unit flies at.
+// AI difficulty for the starfighter AI (in the Starfighter modes, and in an RTS battle with flight on): one table of
+// every knob, and one rule for whose difficulty a unit flies at.
 //
 // Hard is meant to be won by skill and by reading the battle, not lost to cheats: AI craft never outrun their
 // own ship except on a visible boost, and they cannot shake a pursuer at will. What makes Hard hard is that it notices
-// you quickly, shoots only with a solution (and then hits), hunts pilots who stray from their allies, runs from
-// fights it is losing, works in pairs and leads chasers across its friends' guns. Medium is the same pilot,
-// slower and less coordinated. Easy reacts late, finishes the moves it starts, lines up before it fires and leads its
-// shots loosely, but it still flies sensibly: it evades, holds formation, protects its ships and fights back.
+// you quickly, shoots only with a solution (and then hits), hunts pilots who stray from their allies, picks the
+// defence that suits its craft against yours, drops one that is not working, works in pairs and leads chasers across
+// its friends' guns. Medium is the same pilot, slower and less coordinated. Easy reacts late, finishes the moves it
+// starts, repeats itself, lines up before it fires and leads its shots loosely, but it still flies sensibly: it
+// evades, holds formation, protects its ships and fights back.
 //
 // The same table drives each side's commander in the starfighter modes (starfighterai.js): how often it rethinks
 // its squadrons' orders, whether it reinforces fights its pilots are losing and hunts enemy pilots who stray from
@@ -33,13 +34,20 @@ export const DIFFICULTY = {
     missileEvadeChance: 0.28,
     missileEvadeTurn: 0.72,
     clearSixRange: 450,
+    // Thinking (the starfighter modes)
+    judgement: 0.2, // 0..1: how far its choice of defence follows the two craft (speed, turning, role, damage), not habit
+    adaptTime: 4.5, // seconds a defence may go on failing (still tailed, still hit, the range not opening) before it tries another
+    mateReaction: 1.3, // seconds after its wingman comes under attack before it turns on the attacker
+    runWeave: 0.6, // how far its course swings while it runs, as a share of the widest...
+    runTurnEvery: 1.6, // ...and about how many seconds apart the swings are
+    extendCurve: 0.15, // radians a second it keeps turning through the break after a pass
     // Battle awareness
     teamwork: 0.15, // chance to pincer a shared target, or turn onto the tail of whoever is chasing a friend
     isolationBias: 0, // 0..1: how much targeting favours enemies far from their allies, and damaged ones
     dragChance: 0, // chance a chased craft leads its pursuer across a nearby friend's guns
-    retreatRatio: 3.0, // breaks away toward friendly ships once enemies near it outnumber friends this many times
+    retreatRatio: 3.0, // falls back toward friendly ships once enemies near it outnumber friends this many times (in a starfighter mode only when hurt, and only one pair of a squadron at a time)
     boostUse: 0.25, // chance to boost when it would help (closing, escaping)
-    attackersAlone: 1, // most enemy craft that pursue a human pilot flying alone...
+    attackersAlone: 2, // most enemy craft that go after a human pilot flying alone (those that pilot attacks, and their wingmen, fight back as well)...
     attackersWithAllies: 1, // ...and one flying near other friendly squadrons
     // Weapons
     fireScale: 0.78, // multiplies weapon cooldown (lower fires faster)
@@ -61,7 +69,7 @@ export const DIFFICULTY = {
     commandEvery: 6, // seconds between rethinks of the squadrons' orders
     reinforce: 0, // squadrons sent to the fight where its pilots are most outnumbered
     huntStrays: 0, // 0: never; 0.5: only pilots strayed deep into its half; 1: any enemy pilot flying alone
-    interceptors: 1, // squadrons sent after an enemy bomber strike
+    interceptors: 2, // squadrons sent after an enemy bomber strike, and to escort its own
     strikeHold: 0, // seconds it may hold a bomber strike waiting for the defenders to thin out
     heroTiming: 'eager' // eager: buys a Hero as soon as it can; measured: not in the opening; tactical: only at the moment it counts
   },
@@ -84,13 +92,19 @@ export const DIFFICULTY = {
     missileEvadeChance: 0.62,
     missileEvadeTurn: 1.15,
     clearSixRange: 760,
+    judgement: 0.6,
+    adaptTime: 2.2,
+    mateReaction: 0.9,
+    runWeave: 0.75,
+    runTurnEvery: 1.2,
+    extendCurve: 0.4,
     teamwork: 0.5,
     isolationBias: 0.5,
     dragChance: 0.4,
     retreatRatio: 2.5,
     boostUse: 0.55,
-    attackersAlone: 2,
-    attackersWithAllies: 1,
+    attackersAlone: 3,
+    attackersWithAllies: 2,
     fireScale: 0.65,
     dualFire: false,
     leadFrac: 0.9,
@@ -131,12 +145,18 @@ export const DIFFICULTY = {
     missileEvadeChance: 0.94,
     missileEvadeTurn: 1.48,
     clearSixRange: 1050,
+    judgement: 1,
+    adaptTime: 1.1,
+    mateReaction: 0.4,
+    runWeave: 1,
+    runTurnEvery: 0.75,
+    extendCurve: 0.6,
     teamwork: 0.95,
     isolationBias: 1,
     dragChance: 0.85,
     retreatRatio: 1.5,
     boostUse: 0.9,
-    attackersAlone: 4,
+    attackersAlone: 3,
     attackersWithAllies: 2,
     fireScale: 0.5,
     dualFire: true,
@@ -155,7 +175,7 @@ export const DIFFICULTY = {
     commandEvery: 2,
     reinforce: 2,
     huntStrays: 1,
-    interceptors: 2,
+    interceptors: 3,
     strikeHold: 24,
     heroTiming: 'tactical'
   }

@@ -92,11 +92,11 @@ export class UnitPoses {
       values[row + CURRENT + 2] = unit.z;
       values[row + CURRENT + HEADING] = unit.heading;
       values[row + CURRENT + ROLL] = roll;
-      if (!unit.isFighter) continue;
       const pitch = unit.pitch || 0;
+      if (!unit.isFighter && !pitch && !values[row + CURRENT_PITCH] && !values[row + PREVIOUS_PITCH]) continue;
       values[row + PREVIOUS_PITCH] = first ? pitch : values[row + CURRENT_PITCH];
       values[row + CURRENT_PITCH] = pitch;
-      if (unit.flip) {
+      if (unit.isFighter && unit.flip) {
         // the fighter flew over the top: it is shown turning on from the mirrored pose
         unit.flip = false;
         values[row + PREVIOUS + HEADING] += values[row + PREVIOUS + HEADING] > 0 ? -Math.PI : Math.PI;
@@ -127,17 +127,21 @@ export class UnitPoses {
         previousZ = values[row + PREVIOUS + 2],
         previousHeading = values[row + PREVIOUS + HEADING],
         previousRoll = values[row + PREVIOUS + ROLL];
+      const currentPitch = values[row + CURRENT_PITCH],
+        previousPitch = values[row + PREVIOUS_PITCH];
       if (
         previousX === currentX &&
         previousY === currentY &&
         previousZ === currentZ &&
         previousHeading === currentHeading &&
         previousRoll === currentRoll &&
+        previousPitch === currentPitch &&
         currentX === unit.x &&
         currentY === unit.y &&
         currentZ === unit.z &&
         currentHeading === unit.heading &&
-        currentRoll === (unit.roll || 0)
+        currentRoll === (unit.roll || 0) &&
+        currentPitch === (unit.pitch || 0)
       ) {
         if (unit.wasShown) {
           unit.wasShown = false;
@@ -168,8 +172,6 @@ export class UnitPoses {
         ca = Math.cos(angle) * scale,
         sa = Math.sin(angle) * scale;
       object.position.set(x, y, z);
-      const currentPitch = values[row + CURRENT_PITCH],
-        previousPitch = values[row + PREVIOUS_PITCH];
       if (currentPitch || previousPitch) {
         // A climbing or diving fighter: heading, then pitch, then roll, written straight into the matrix. Thousands of
         // fighters turn every frame, and building each one's quaternion first cost more than the rest of this loop.

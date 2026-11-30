@@ -205,6 +205,7 @@ class System {
     this.points = opts.points || null;
     this.basis = opts.basis || null;
     this.scale = opts.scale || 1;
+    this.forceLocal = !!opts.local;
     this.slot = opts.slot ?? -1;
     this.density = 1;
     this.near = true;
@@ -427,7 +428,7 @@ class System {
     p.cg = e.greyRand ? p.cr : (Math.random() * e.randColor[1] * 100) | 0;
     p.cb = e.greyRand ? p.cr : (Math.random() * e.randColor[2] * 100) | 0;
     if (e.staticRot) p.angle = e.tracks[6][0] * TAU * (1 + (Math.random() * 2 - 1) * e.randRot);
-    if (e.objectSpace && !at) {
+    if ((e.objectSpace || this.forceLocal) && !at) {
       p.x = lx;
       p.y = ly;
       p.z = lz;
@@ -455,7 +456,7 @@ class System {
       p.ry = sr * rx + cr * ry;
       p.rz = rz;
     }
-    p.world = !e.objectSpace || !!at;
+    p.world = !(e.objectSpace || this.forceLocal) || !!at;
     s.parts.push(p);
     this.sim.total++;
   }
@@ -567,7 +568,9 @@ class System {
       sr = Math.sin(f.rot),
       sc = f.scale * this.scale;
     const co = Math.cos(f.roll || 0),
-      so = Math.sin(f.roll || 0);
+      so = Math.sin(f.roll || 0),
+      cp = Math.cos(f.pitch || 0),
+      sp = Math.sin(f.pitch || 0);
     const slot = this.slot;
     for (const s of this.emitters) {
       const e = s.e;
@@ -604,9 +607,11 @@ class System {
           if (slot >= 0) at = slot;
           else {
             const lx = p.x * co + p.z * so,
-              lz = p.z * co - p.x * so;
-            x = f.x + cr * lx - sr * p.y;
-            y = f.y + sr * lx + cr * p.y;
+              lz0 = p.z * co - p.x * so,
+              ly = p.y * cp + lz0 * sp,
+              lz = lz0 * cp - p.y * sp;
+            x = f.x + cr * lx - sr * ly;
+            y = f.y + sr * lx + cr * ly;
             z = f.z + lz;
           }
         }
@@ -629,20 +634,24 @@ class System {
         );
         if (stretch && added) {
           let vx = p.vx + p.rx,
-            vy = p.vy + p.ry;
+            vy = p.vy + p.ry,
+            vz = p.vz + p.rz;
           if (!p.world) {
-            const t = vx;
-            vx = cr * t - sr * vy;
-            vy = sr * t + cr * vy;
+            const lx = vx * co + vz * so,
+              lz0 = vz * co - vx * so,
+              ly = vy * cp + lz0 * sp;
+            vz = lz0 * cp - vy * sp;
+            vx = cr * lx - sr * ly;
+            vy = sr * lx + cr * ly;
           }
-          batch.stretchLast(vx * sk, vy * sk, (p.vz + p.rz) * sk, stretch);
+          batch.stretchLast(vx * sk, vy * sk, vz * sk, stretch);
         }
       }
     }
   }
 }
 
-export const FRAME = 23;
+export const FRAME = 24;
 export function emitterPoolSize(e) {
   const L = e.weather ? 1 : e.lifetime,
     rate = e.burst ? e.perBurst / Math.max(1e-6, e.burstDelay) : e.perSecond,
@@ -722,6 +731,7 @@ export class ParticleSim {
       s.density = frames[i + 10];
       s.near = frames[i + 21] !== 0;
       f.energy = frames[i + 22];
+      f.pitch = frames[i + 23] || 0;
       if (frames[i + 11] !== 1) s.emitting = false;
     }
     for (const b of this.batches.values()) b.count = 0;

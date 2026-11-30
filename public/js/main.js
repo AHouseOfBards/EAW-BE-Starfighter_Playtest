@@ -23,15 +23,17 @@ import { preloadModels, getModelData, buildModel, resetLighting, prebuildModel, 
 import { loadALA, animName } from './ala.js';
 import { loadIcons, iconUrl } from './icons.js';
 import { Audio } from './audio.js';
-import { Renderer, loadBlobMaterials } from './game/render.js';
+import { Renderer, loadBlobMaterials, BACKDROP_LAYER } from './game/render.js';
 import { loadTacticalCamera, loadTacticalCameraData } from './game/tacticalcameradata.js';
 import { World, Player, Team, modelsForType, factionArtTypes, buildListFor, isUpgradeType, resetEntityIds } from './game/sim.js';
 import { StarfighterMode, fleetForFaction } from './game/starfightermode.js';
+import { fleetTypes } from './game/sffactions.js';
 import { showStarfighterScoreboard } from './game/starfighterscoreboard.js';
 import { UnitPoses } from './game/unitposes.js';
 import { benchFleet } from './game/benchfleet.js';
 import { seedSim } from './game/simrandom.js';
 import { Lockstep, TURN, CHAT_MAX, chatText } from './game/netgame.js';
+import { SfNet } from './game/sfnet.js';
 import { ticker, NetSession } from './net.js';
 import { execute } from './game/commands.js';
 import { SkirmishAI } from './game/ai.js';
@@ -56,6 +58,7 @@ import { openInstantBattle } from './game/instantmenu.js';
 import { isDynamic, dynamicMaps, warmDynamicMaps, dynamicMapStation } from './game/dynamicmap.js';
 import { showSummary } from './game/summary.js';
 import { showLoadScreen, endLoadScreen, activeLoadScreen, loadProgress } from './game/loadscreen.js';
+import { chooseVariant } from './game/sfbriefing.js';
 import { LandGame } from './game/landgame.js';
 import { GalacticGame } from './game/galactic.js';
 import { startServiceWorker, assetsAvailable } from './pack.js';
@@ -102,6 +105,7 @@ import { stepTacticalSpeech, releaseTacticalSpeech } from './game/tacticalspeech
 import { isSuperweaponTarget, isTacticalSuperweapon, superweaponClipNames } from './game/tacticalsuperweapon.js';
 import { TacticalSuperweaponHUD } from './game/tacticalsuperweaponhud.js';
 import { tacticalAnnouncement } from './game/tacticalvictory.js';
+import { SfMusic } from './game/sfmusic.js';
 import { loadBlackMarket } from './game/blackmarket.js';
 import { giveFreeUpgrades } from './game/planetabilities.js';
 import { stageStart, unstash, setInPlace, toMainMenu } from './game/transit.js';
@@ -124,6 +128,8 @@ guardNativeUI();
 
 const $ = id => document.getElementById(id);
 const DEG = Math.PI / 180;
+// (scenery below the battle and larger than this, half its size in units, is a backdrop)
+const BACKDROP_SIZE = 12000;
 const _modelTurn = new THREE.Matrix4().makeRotationZ(Math.PI / 2),
   _modelTurnQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
 const _tiltM = new THREE.Matrix4(),
@@ -268,6 +274,7 @@ function choices(el, options, initial, onPick) {
 
 const BENCH_SECONDS = 60;
 const TICK = 1 / 30;
+const STARFIGHTER_FPS = 60;
 const PREBUILD_SECONDS = 60;
 
 class Game {
@@ -292,6 +299,7 @@ class Game {
     audio.useAudioMode('Space');
     this.map = map;
     Game.loading = this;
+    if (this.setup.starfighterMode) chooseVariant(this.setup);
     await this.showLoading(map);
 
     const stationType = (f, marker = null) => skirmishStation(f, marker) || (!marker && isDynamic(mapFile) ? dynamicMapStation(f) : null);
@@ -363,7 +371,7 @@ class Game {
       const sfSeen = new Set();
       for (const fac of this.setup.teamFactions || []) {
         const fl = fleetForFaction(fac);
-        for (const k of [fl.flagship, fl.lightFrigate, fl.heavyFrigate, fl.escort, fl.raider, fl.convoy, fl.station, ...fl.aiFighters, ...fl.aiBombers, ...fl.roster.map(r => r.key)]) {
+        for (const k of fleetTypes(fl, { command: sfModeKey(this.setup.starfighterMode) === 'bf2_fleet_battle' })) {
           const t = db.type(k);
           if (t) modelsForType(t, null, names, sfSeen);
         }
@@ -461,18 +469,23 @@ class Game {
     world.autofire = !this.setup.net && !!window.autofireDefault;
     const teams = teamFactions.map((f, i) => world.addTeam(new Team(i, f)));
     let bots = 0;
-    this.setup.players.forEach((cfg, i) => {
+    // A starfighter battle joined while it is being fought (sfnet.js) has every pilot the host's battle has now.
+    const sfn = this.setup.sfNet,
+      netted = this.setup.net || sfn,
+      netMe = this.setup.net ? this.setup.net.me : sfn?.me;
+    (sfn && this.setup.sfNetPlayers ? this.setup.sfNetPlayers : this.setup.players).forEach((cfg, i) => {
       const p = world.addPlayer(
-        new Player(i, teams[cfg.team], {
+        new Player(cfg.id ?? i, teams[cfg.team], {
           human: !!cfg.human,
           credits,
           popCap,
           color: cfg.color ? new THREE.Color(cfg.color) : null,
           difficulty: cfg.difficulty,
-          name: cfg.human ? (this.setup.net ? cfg.name || 'Player' : 'You') : `Bot ${++bots}`
+          name: cfg.human || cfg.name ? (netted ? cfg.name || 'Player' : 'You') : `Bot ${++bots}`
         })
       );
-      if (cfg.human && (!this.setup.net || cfg.peer === this.setup.net.me || cfg.peers?.includes(this.setup.net.me))) this.human = p;
+      if (cfg.human && cfg.peer !== undefined && cfg.peer !== null) p.peer = cfg.peer;
+      if (cfg.human && (!netted || cfg.peer === netMe || cfg.peers?.includes(netMe))) this.human = p;
       else if (cfg.human && this.setup.net?.spectators?.includes(this.setup.net.me) && !this.human) {
         this.human = p;
         this.spectator = true;
@@ -519,7 +532,8 @@ class Game {
     this.placeMap(map, teams, stationType);
     if (this.setup.starfighterMode) {
       world.starfighterMode = new StarfighterMode(world, this.setup.starfighterMode, this.setup.sfOptions);
-      world.starfighterMode.init();
+      // a page joining a host's battle takes the battle from the host (sfnet.js) instead of setting it up
+      if (this.setup.sfNet?.role !== 'client') world.starfighterMode.init();
       world.radarAlways = true;
     }
     if (this.setup.instant) {
@@ -678,7 +692,9 @@ class Game {
         files = menu ? menu.list('Files') : [];
       this.music = { ambient: files, battle: files, mode: '', check: 0 };
     }
-    this.setMusic(this.music.ambient.length ? 'ambient' : 'battle');
+    // (a starfighter battle has music of its own)
+    if (world.starfighterMode && !this.setup.attract) this.sfMusic = new SfMusic(this, audio);
+    else this.setMusic(this.music.ambient.length ? 'ambient' : 'battle');
     const audioXml = await fetchText('Data/XML/Audio.xml').catch(() => null);
     const peace = audioXml && /<Music_Space_Battle_To_Ambient_Peace_Seconds>\s*([\d.]+)/i.exec(audioXml);
     this.music.peace = peace ? parseFloat(peace[1]) : 15;
@@ -717,6 +733,19 @@ class Game {
       await this.mirror.whenReady;
     }
     if (this.setup.net) await this.prepareLockstep();
+    if (this.setup.sfNet) {
+      const cfg = this.setup.sfNet;
+      // ?sfhost=<room>: a starfighter battle hosted straight from a link opens its own room on the relay
+      if (!cfg.session && cfg.room) {
+        cfg.session = new NetSession();
+        await cfg.session.connect(cfg.room, { host: true, name: cfg.name || 'Host', gated: true });
+        cfg.me = 0;
+      }
+      this.sfNet = new SfNet(this, cfg);
+      this.sfNet.start();
+      // The host's page runs the battle for everyone: it keeps stepping while its tab is hidden (see missedFrame).
+      if (cfg.role === 'host') this.missTicker = ticker(TICK * 1000, () => this.missedFrame());
+    }
     if (!this.setup.attract) hideSplash();
     if (this.setup.replay) this.message('Replaying a recorded battle. It pauses at the moment the bug report was made.', 'good');
     $('loading').classList.add('hidden');
@@ -769,6 +798,7 @@ class Game {
     clearInterval(this.attractCycle);
     this.missTicker?.stop();
     this.lock?.close();
+    this.sfNet?.stop();
     if (this.mirror?.worker) this.mirror.stop();
     this.world?.paths?.stop?.();
     this.front?.dispose();
@@ -1322,6 +1352,16 @@ class Game {
         m.material = c;
         m.renderOrder = -199 + Math.min(90, layer++);
       });
+      // A planet or anything else as big below the battle is a backdrop: it is drawn in a pass of its own, with depth
+      // kept for it alone (render.js BACKDROP_LAYER), or a cockpit's close near plane leaves too little depth precision
+      // for its layers and they flicker through each other.
+      if (inst) {
+        const size = inst.box.getSize(new THREE.Vector3());
+        if ((Math.max(size.x, size.y, size.z) / 2) * g.scale.x > BACKDROP_SIZE) {
+          g.traverse(q => q.layers.set(BACKDROP_LAYER));
+          this.renderer.backdrops++;
+        }
+      }
     }
     if (inst) {
       this.renderer.addIdle(inst, o.type.str('Space_Model_Name'));
@@ -1405,6 +1445,7 @@ class Game {
   }
 
   onEvent(kind, d) {
+    this.sfMusic?.onEvent(kind, d);
     if (kind === 'sbfHit') return this.ui?.onBattlefrontHit?.(d);
     if (kind === 'sbfTorp') return this.ui?.onBattlefrontTorp?.(d);
     if (kind === 'sbfDamaged') return this.ui?.onBattlefrontDamaged?.(d);
@@ -1412,9 +1453,11 @@ class Game {
       kind === 'sfPlayerSpawned' ||
       kind === 'sfSquadWiped' ||
       kind === 'sfCutscene' ||
+      kind === 'sfOpening' ||
       kind === 'sfEndCutscene' ||
       kind === 'sfPhaseBanner' ||
       kind === 'sfScore' ||
+      kind === 'sfKillNote' ||
       kind === 'sfVictoryNear'
     )
       return this.ui?.onStarfighterEvent?.(kind, d);
@@ -1758,12 +1801,13 @@ class Game {
   gameOver(winner, ready = false) {
     this.over = true;
     if (this.observer) {
+      this.sfMusic?.end(winner);
       const t = this.world.time;
       $('menuTitle').textContent = this.spectatorView ? this.spectatorView.winnerTitle(winner) : 'Battle over';
       $('menuBody').innerHTML = `<p class="hint">Time ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}</p>`;
       $('resumeBtn').textContent = 'Keep watching';
       this.spectatorView?.finished(winner);
-      const delayMs = ready ? 0 : this.world?.starfighterMode ? 4600 : 2500;
+      const delayMs = ready ? 0 : this.world?.starfighterMode ? this.world.starfighterMode.endingMs() : 2500;
       setTimeout(
         () =>
           (this.world?.starfighterMode ? showStarfighterScoreboard(this, true) : showSummary(this, true, winner)).then(shown => {
@@ -1782,7 +1826,7 @@ class Game {
       Built ${s.built} · Destroyed ${s.killed} · Lost ${s.lost}</p>`;
     $('resumeBtn').textContent = 'Keep watching';
     if (!this.victoryNotified) this.tacticalVictoryNotice(winner);
-    const delayMs = ready ? 0 : this.world?.starfighterMode ? 4600 : 2500;
+    const delayMs = ready ? 0 : this.world?.starfighterMode ? this.world.starfighterMode.endingMs() : 2500;
     setTimeout(
       () =>
         this.showSummary(won).then(shown => {
@@ -1799,7 +1843,8 @@ class Game {
       notice = tacticalAnnouncement(this.world, human, winner);
     if (!suppress && notice.sound) audio.play(human.faction.str(notice.sound));
     const ev = db.music.get(human.faction.str(notice.music).toUpperCase());
-    if (ev) audio.setPlaylist(ev.list('Files'), true, true);
+    if (this.sfMusic) this.sfMusic.end(winner);
+    else if (ev) audio.setPlaylist(ev.list('Files'), true, true);
     if (!suppress && notice.text && !this.world?.starfighterMode) this.superweaponHUD?.victory(notice.text, notice.ally);
   }
 
@@ -1826,6 +1871,7 @@ class Game {
   resumeModeMusic() {
     const m = this.music;
     if (!m) return;
+    if (this.sfMusic) return this.sfMusic.resume();
     const mode = m.mode || 'ambient';
     m.mode = '';
     this.setMusic(mode);
@@ -1840,6 +1886,7 @@ class Game {
   }
 
   updateMusic() {
+    if (this.sfMusic) return this.sfMusic.update();
     const m = this.music,
       w = this.world;
     if (!m || this.over || this.victoryNotified || this.setup.attract || w.tacticalSuperweapons?.disableDepth) return;
@@ -2246,7 +2293,24 @@ class Game {
     const real = Math.max(0, Math.min(0.1, (now - this.last) / 1000));
     this.last = now;
     if (this.mirror) this.mirror.frame(real);
-    else this.lockFrame(real);
+    else if (this.lock) this.lockFrame(real);
+    else if (this.sfNet) this.sfHostSteps(real);
+  }
+
+  // A hosted starfighter battle while the host's tab is hidden: the battle's steps only (each one sends its news to
+  // the other pilots, sfnet.js), with no drawing.
+  sfHostSteps(real) {
+    const w = this.world;
+    this.settle();
+    this.owed = Math.min((this.owed || 0) + real, 4 * TICK);
+    while (this.owed >= TICK && !this.over) {
+      if (!this.midStep) w.updateBegin(TICK);
+      w.updateSome(Infinity);
+      w.updateEnd();
+      if (!w.aiSuspended) this.stepAIs();
+      this.midStep = false;
+      this.owed -= TICK;
+    }
   }
 
   lockFrame(real) {
@@ -2313,7 +2377,12 @@ class Game {
     if (this.modeSuspended) return;
     requestAnimationFrame(this.frame);
     // a battle draws at most the frame cap (the menu backdrop at most MENU_FPS); the benchmark measures uncapped
-    if ((this.frameGate ||= new FrameGate(this.setup.benchmark ? 0 : this.setup.attract ? menuFrameCap : frameCap)).skip(now)) return;
+    // the starfighter modes draw at most 60 whatever the setting, for a steady frame rate
+    if (!this.frameGate) {
+      const modeCap = () => (this.world?.starfighterMode ? Math.min(frameCap() || STARFIGHTER_FPS, STARFIGHTER_FPS) : frameCap());
+      this.frameGate = new FrameGate(this.setup.benchmark ? 0 : this.setup.attract ? menuFrameCap : modeCap);
+    }
+    if (this.frameGate.skip(now)) return;
     diag.begin(now);
     const real = Math.max(0, Math.min(0.1, (now - this.last) / 1000));
     if (this.bench) this.bench.tick(now - this.last, now);
@@ -2322,7 +2391,8 @@ class Game {
       this.mirror.frame(real);
       diag.lap('logic');
     } else if (this.lock) this.lockFrame(real);
-    else if (!this.paused && !this.tacticalMovies?.pausesMode) {
+    else if ((!this.paused || this.sfNet) && !this.tacticalMovies?.pausesMode) {
+      // (a networked starfighter battle never pauses: the others are still flying)
       const w = this.world;
       this.settle();
       this.owed = Math.min((this.owed || 0) + real * this.speed, 4 * TICK);
@@ -2389,14 +2459,16 @@ class Game {
       audio.listener.cx = c.x;
       audio.listener.cy = c.y;
       audio.listener.cz = c.z;
-      audio.listenFrom(this.renderer.camera);
+      audio.listenFrom(this.renderer.camera, !!(this.world.starfighterMode || this.ui.ctl?.battlefront));
     }
+    this.ui.updateFlightFeel();
     if ((this.loopTimer = (this.loopTimer || 0) - real) <= 0) {
       this.loopTimer = 0.2;
       const em = this.paused ? [] : this.world.loopEmitters(this.emitters || (this.emitters = []));
       const star = cine.on && cine.subject && !cine.subject.dead ? cine.subject : null;
       const focus = star && star.type.str('SFXEvent_Engine_Cinematic_Focus_Loop');
       if (focus && !this.paused) em.push({ id: 'cine', event: focus, x: audio.listener.x, y: audio.listener.y });
+      if (!this.paused) this.ui.flightLoops(em);
       audio.setLoops(em);
     }
     diag.lap('sound');
@@ -2839,13 +2911,15 @@ async function boot() {
       spaceBattlefront: params.has('sfmode') ? true : params.has('battlefront') ? params.get('battlefront') !== '0' : false,
       // ?sfmode= takes a mode key or a short name (flash, bf2, deep; the earlier fleet and classic still work).
       ...(params.has('sfmode') ? { starfighterMode: sfModeKey(params.get('sfmode')) || 'flash_action' } : {}),
-      // Deep Strike testing: &dsrole=defend puts you on the defending side, &dsvariant=capital|station fixes the target.
+      // Deep Strike testing: &dsrole=defend puts you on the defending side, &dsvariant=capital|station|convoy fixes the target.
       ...(params.has('sfmode') && sfModeKey(params.get('sfmode')) === 'deep_strike'
         ? { sfOptions: { attackerTeam: params.get('dsrole') === 'defend' ? 1 : 0, ...(params.get('dsvariant') ? { variant: params.get('dsvariant') } : {}) } }
         : {}),
       teamFactions: [getTeam1(), getTeam2()],
       players: players.map(p => ({ ...p, ...(mptest && p.human ? { peer: 0, name: 'Test' } : {}) })),
-      ...(params.has('spectate') ? { spectate: true } : {})
+      ...(params.has('spectate') ? { spectate: true } : {}),
+      // ?sfhost=<room>: host the starfighter battle for pilots joining with ?sfjoin=<room>
+      ...(params.has('sfmode') && params.has('sfhost') ? { sfNet: { role: 'host', room: params.get('sfhost'), name: params.get('name') || 'Host' } } : {})
     })
       .start()
       .catch(e => {
@@ -3359,6 +3433,32 @@ async function boot() {
       startFromSave(snap);
       return;
     }
+  }
+  // ?sfjoin=<room>[&team=0|1]: join a starfighter battle being fought (sfnet.js), on the side asked for if it has room
+  if (params.has('sfjoin')) {
+    const room = params.get('sfjoin'),
+      name = params.get('name') || 'Pilot',
+      S = new NetSession();
+    try {
+      await S.connect(room, { host: false, name });
+    } catch (e) {
+      showMessage('Could not join: ' + e.message);
+      return;
+    }
+    const setup = await new Promise(res => {
+      const off = S.on('message', (from, m) => {
+        if (m?.k === 'sf-sides') S.send(0, { k: 'sf-side', team: +(params.get('team') ?? -1) });
+        else if (m?.k === 'refuse') showMessage('Could not join: ' + m.why);
+        else if (m?.k === 'start' && m.late) {
+          off();
+          res(m.setup);
+        }
+      });
+      S.send(0, { k: 'hello', name });
+    });
+    audio.unlock?.();
+    launch({ ...setup, sfNet: { role: 'client', session: S, me: S.id, name } });
+    return;
   }
   if (params.has('mpjoin')) {
     const room = params.get('mpjoin'),

@@ -47,7 +47,12 @@ export const F = {
   LOOP: 23,
   AVOID: 24,
   FLIPPED: 25,
-  STRIDE: 26
+  // (a Starfighter mode's AI craft: how fast it slows, as a player's would; NaN for any other)
+  DECEL: 26,
+  // 1 where flight is on (a Starfighter mode, or an RTS battle with flight on): the dogfight handling below; 0 for a
+  // plain RTS battle, which flies as it always has
+  FLIGHT: 27,
+  STRIDE: 28
 };
 
 // One row per obstacle in the probe grid, with its pose at the start of the move.
@@ -266,6 +271,24 @@ function probe(scene, row) {
       }
     }
   }
+  const flight = fi[row + F.FLIGHT] > 0;
+  if (hit >= 0 && !flight) {
+    fi[row + F.AVOID] = AVOID_TIME;
+    const ax = x - ob[hit + O.X],
+      ay = y - ob[hit + O.Y],
+      az = z - ob[hit + O.Z];
+    if (ax || ay || az) {
+      _away.x = x + ax;
+      _away.y = y + ay;
+      _away.z = z + az;
+    } else {
+      _away.x = x + 1;
+      _away.y = y;
+      _away.z = z;
+    }
+    _away.hit = true;
+    return _away;
+  }
   if (hit >= 0) {
     fi[row + F.AVOID] = AVOID_TIME * 0.65;
     const ax = x - ob[hit + O.X],
@@ -309,7 +332,7 @@ function probe(scene, row) {
   }
   if (fi[row + F.AVOID] > 0) {
     fi[row + F.AVOID] -= dt;
-    const k = (speed * 8) / LOGIC_FPS;
+    const k = (speed * (flight ? 8 : 10)) / LOGIC_FPS;
     _away.x = x + ex * k;
     _away.y = y + ey * k;
     _away.z = z + ez * k;
@@ -354,7 +377,12 @@ export function flyRow(scene, row, tx, ty, tz, want) {
     }
   } else {
     if (Math.abs(err - (turnRate * wrapAngle(roll)) / rollRate) > Math.PI) err -= Math.sign(err) * 2 * Math.PI;
-    // Dynamic Star Wars roll-coupled banking with dive over-bank (rolls into dives instead of pushing negative-G!)
+    if (!(fi[row + F.FLIGHT] > 0)) {
+      const bank = clamp(err, -fi[row + F.BANK], fi[row + F.BANK]);
+      roll += clamp(bank - roll, -rollRate * dt, rollRate * dt);
+      if (!(roll * bank < 0) || Math.abs(roll) < 0.02) heading = wrapAngle(heading + clamp(err, -turnRate * dt * k, turnRate * dt * k));
+    } else {
+    // Dynamic Star Wars roll-coupled banking with dive over-bank (rolls into dives instead of pushing negative-G.)
     const diveFactor = clamp(-(pitch || 0) / 0.75, 0, 1);
     const maxBank = Math.max(fi[row + F.BANK], 1.24 + diveFactor * 0.58);
     const bank = clamp(err * 1.9 + (diveFactor > 0.25 && Math.abs(err) > 0.12 ? Math.sign(err) * diveFactor * 0.45 : 0), -maxBank, maxBank);
@@ -366,18 +394,34 @@ export function flyRow(scene, row, tx, ty, tz, want) {
     const yawEase = 1 - Math.exp(-8.5 * dt);
     const maxYaw = turnRate * dt * k * bankAlign;
     heading = wrapAngle(heading + clamp(err * yawEase, -maxYaw, maxYaw));
+    }
   }
-  const baseAccel = fi[row + F.THRUST] || fi[row + F.ACCEL];
+  const flight = fi[row + F.FLIGHT] > 0,
+    baseAccel = fi[row + F.THRUST] || fi[row + F.ACCEL];
   const safeWant = Number.isFinite(want) ? want : 60;
   // Natural turn-speed bleed + subtle pitch-to-energy coupling (-11% steep climb, +11% steep dive)
   const turnLoad = Math.min(1, Math.abs(err) / 1.15);
   const pitchEnergy = 1 - 0.11 * Math.sin(pitch || 0);
-  const effWant = safeWant > 1 ? Math.max(Math.min(safeWant, 38), safeWant * (1 - 0.26 * turnLoad * turnLoad) * pitchEnergy) : safeWant;
+  // (a Starfighter mode's craft loses in a hard turn about what a player's does)
+  const decel = fi[row + F.DECEL],
+    sf = decel > 0;
+  const effWant = safeWant > 1 ? Math.max(Math.min(safeWant, 38), safeWant * (1 - (sf ? 0.17 : 0.26) * turnLoad * turnLoad) * pitchEnergy) : safeWant;
   // Keep throttle chops (airbrake) & boost surges crisp even when turning with a sub-1.0 turnFactor.
   const throttleScale = Math.max(k, 0.85) * (effWant < speed ? 1.25 : 1.0);
-  const a = baseAccel * dt * throttleScale;
-  speed = Number.isFinite(speed) ? speed + clamp(effWant - speed, -a, a) : effWant;
-  if (loop !== loop && lift > 0) {
+  if (!flight) {
+    const a0 = baseAccel * dt * k;
+    speed += clamp(want - speed, -a0, a0);
+  } else {
+    const a = sf ? (effWant < speed ? decel : baseAccel) * dt : baseAccel * dt * throttleScale;
+    speed = Number.isFinite(speed) ? speed + clamp(effWant - speed, -a, a) : effWant;
+  }
+  if (loop !== loop && lift > 0 && !flight) {
+    const h = Math.max(Math.hypot(tx - x, ty - y), speed / Math.max(0.1, turnRate)),
+      p = pitch || 0;
+    const level = (Math.abs(p) / lift) * speed;
+    const dz = (tz - z) * (h < level ? h / level : 1);
+    pitch = p + clamp(Math.atan2(dz, h) - p, -lift * dt * k, lift * dt * k);
+  } else if (loop !== loop && lift > 0) {
     const h = Math.max(25, Math.hypot(tx - x, ty - y), speed / Math.max(0.1, turnRate)),
       p = Number.isFinite(pitch) ? pitch : 0;
     const level = (Math.abs(p) / lift) * speed;

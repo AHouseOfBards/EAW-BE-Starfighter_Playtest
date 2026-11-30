@@ -1,65 +1,13 @@
-// First-person 3D cockpit interior rig for Space Battlefront Mode.
-// Loads local converted FotG cockpit .glb + .dds (+ -glow.dds emissive) when available,
-// with a clean, lit procedural starfighter cockpit fallback for upstream / offline use.
+// First-person 3D cockpit interior rig for the Starfighter modes: our own cockpits, built here from each class's design
+// (cockpitvariants.js, cockpitthemes.js), with live screens and targeting scopes (cockpitscopes.js).
 
 import * as THREE from '../../vendor/three/build/three.module.js';
-import { parseDDS } from '../dds.js';
-import { sbfLog, sbfWarn } from './battlefrontlog.js';
-import { cockpitUrlForShip } from './starfighterdefs.js';
-
-function parseGlb(arrayBuffer) {
-  const dv = new DataView(arrayBuffer);
-  if (dv.getUint32(0, true) !== 0x46546c67) throw new Error('Invalid GLB magic');
-  let offset = 12;
-  let json = null;
-  let bin = null;
-  while (offset + 8 <= arrayBuffer.byteLength) {
-    const len = dv.getUint32(offset, true);
-    const type = dv.getUint32(offset + 4, true);
-    const slice = arrayBuffer.slice(offset + 8, offset + 8 + len);
-    if (type === 0x4e4f534a) json = JSON.parse(new TextDecoder().decode(slice));
-    else if (type === 0x004e4942) bin = slice;
-    offset += 8 + len;
-  }
-  return { json, bin };
-}
-
-function readAccessor(json, bin, accIdx) {
-  const acc = json.accessors[accIdx];
-  const bv = json.bufferViews[acc.bufferView];
-  const byteOffset = (bv.byteOffset || 0) + (acc.byteOffset || 0);
-  const compCount = acc.type === 'VEC3' ? 3 : acc.type === 'VEC2' ? 2 : 1;
-  const count = acc.count * compCount;
-  if (acc.componentType === 5126) return new Float32Array(bin, byteOffset, count);
-  if (acc.componentType === 5125) return new Uint32Array(bin, byteOffset, count);
-  if (acc.componentType === 5123) return new Uint16Array(bin, byteOffset, count);
-  return new Float32Array(bin, byteOffset, count);
-}
-
-function loadDDS(url) {
-  return fetch(url)
-    .then(r => (r.ok ? r.arrayBuffer() : null))
-    .then(ab => {
-      if (!ab) return null;
-      const dds = parseDDS(ab);
-      if (dds.format === THREE.RGBA_BPTC_Format) return null;
-      let tex;
-      if (dds.compressed) {
-        tex = new THREE.CompressedTexture(dds.mipmaps, dds.width, dds.height, dds.format);
-      } else {
-        tex = new THREE.DataTexture(dds.mipmaps[0].data, dds.width, dds.height, THREE.RGBAFormat);
-        if (dds.mipmaps.length > 1) tex.mipmaps = dds.mipmaps;
-      }
-      tex.flipY = false;
-      tex.minFilter = dds.mipmaps.length > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
-      tex.magFilter = THREE.LinearFilter;
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.colorSpace = THREE.NoColorSpace;
-      tex.needsUpdate = true;
-      return tex;
-    })
-    .catch(() => null);
-}
+import { ionLeft } from './ioneffect.js';
+import { cockpitFor } from './cockpitvariants.js';
+import { SCOPES, SCOPE_SIZE, drawScope, scopeSolution } from './cockpitscopes.js';
+import { THEMES, buildTheme, paintWall } from './cockpitthemes.js';
+import { displayName } from './sfnotices.js';
+import { drawFit, drawRow } from './hudtext.js';
 
 // --- Clean Watertight Procedural Cockpit Geometry & Baked Lighting Helpers ---
 
@@ -155,7 +103,7 @@ function bakeCockpitLighting(geo, opts = {}) {
   return geo;
 }
 
-// Single watertight mitered beveled 3D polygon ring (zero overlapping corner boxes!)
+// Single watertight mitered beveled 3D polygon ring (zero overlapping corner boxes.)
 function createExtrudedFrameGeo(outerPts, innerPts, depth = 0.055, bevel = 0.008) {
   const shape = new THREE.Shape();
   outerPts.forEach(([x, y], i) => (i === 0 ? shape.moveTo(x, y) : shape.lineTo(x, y)));
@@ -179,7 +127,7 @@ function createExtrudedFrameGeo(outerPts, innerPts, depth = 0.055, bevel = 0.008
   return applyBoxProjectedUVs(geo, 1.8);
 }
 
-// Watertight mitered 3D beam swept along an arbitrary 3D polyline (zero overlapping joints!)
+// Watertight mitered 3D beam swept along an arbitrary 3D polyline (zero overlapping joints.)
 function createSweptBeamGeo(pts, halfW, halfH, closed = false) {
   const vecs = pts.map(p => new THREE.Vector3(p[0], p[1], p[2]));
   const n = vecs.length;
@@ -327,7 +275,7 @@ function makeRegularPoly(sides, rx, ry, cx = 0, cy = 0, angleOffset = 0) {
   return pts;
 }
 
-// Watertight tapered 3D wing / pylon slab connecting fuselage root to wingtip (zero floating parts!)
+// Watertight tapered 3D wing / pylon slab connecting fuselage root to wingtip (zero floating parts.)
 function createTaperedWingGeo(rootFwd, rootAft, tipAft, tipFwd, thick = 0.045) {
   const v0 = new THREE.Vector3(...rootFwd);
   const v1 = new THREE.Vector3(...rootAft);
@@ -371,8 +319,7 @@ export class CockpitView {
 
     this.interior = new THREE.Group();
     this.procedural = new THREE.Group();
-    this.glbGroup = new THREE.Group();
-    this.interior.add(this.procedural, this.glbGroup);
+    this.interior.add(this.procedural);
     this.root.add(this.interior);
 
     this.swayX = 0;
@@ -384,16 +331,11 @@ export class CockpitView {
     this.mfdCtx = null;
     this.mfdTex = null;
     this.mfdMesh = null;
+    this.scopes = []; // the targeting computers' screens: { tex, ctx, style }
+    this.scopeTimer = 0;
     this.built = false;
-    this.glbLoaded = false;
-    this.glbLoading = false;
-    this.loadedUrl = null;
-    this.loadGen = 0;
     this.camera = null;
-    this.useExternalGlb = false;
-    // Built-in 360-degree procedural cockpits are now the default (external GLBs are opt-in).
     this.procedural.visible = true;
-    this.glbGroup.visible = false;
   }
 
   disposeGroup(grp) {
@@ -411,30 +353,23 @@ export class CockpitView {
   }
 
   destroy() {
-    this.loadGen++;
-    this.disposeGroup(this.glbGroup);
     this.disposeGroup(this.procedural);
     if (this.mfdMesh) {
       this.mfdMesh.geometry?.dispose();
       this.mfdMesh.material?.dispose();
       this.mfdMesh = null;
     }
+    this.scopes = [];
     this.mfdTex?.dispose();
     this.mfdTex = null;
     this.mfdCanvas = null;
     this.mfdCtx = null;
     this.root.parent?.remove(this.root);
-    this.glbLoaded = false;
-    this.glbLoading = false;
     this.built = false;
   }
 
   prewarm(shipType = '') {
     this.buildProceduralCockpit(shipType);
-    if (this.useExternalGlb || globalThis.useExternalCockpits) {
-      const url = cockpitUrlForShip(shipType);
-      if (!this.glbLoading && this.loadedUrl !== url) this.loadFotGCockpit(url);
-    }
   }
 
   initMfdScreens() {
@@ -466,6 +401,22 @@ export class CockpitView {
     this.interior.add(mesh);
   }
 
+  // A targeting computer's screen, which update() draws.
+  makeScope(style) {
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = SCOPE_SIZE;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return null;
+    const tex = new THREE.CanvasTexture(cv);
+    tex.minFilter = tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    drawScope(ctx, style, null);
+    this.scopes.push({ tex, ctx, style });
+    return tex;
+  }
+
   drawMfdScreens(state) {
     const g = this.mfdCtx;
     if (!g || !this.mfdTex) return;
@@ -489,7 +440,7 @@ export class CockpitView {
       }
     };
 
-    // 3 authentic Empire at War olive-bronze / obsidian CRT MFD bays with brushed brass bevels
+    // 3 Empire at War olive-bronze / obsidian CRT MFD bays with brushed brass bevels
     const MFD_FONT = "'EmpireAtWar-Medium', 'EmpireAtWar', Consolas, monospace";
     const bays = [
       { x: 6, w: 238, title: 'TACTICAL SENSORS', col: '#9ef2b4' },
@@ -503,7 +454,7 @@ export class CockpitView {
       // Subtle warm amber-olive CRT scanlines
       g.fillStyle = 'rgba(216, 186, 86, 0.032)';
       for (let sy = 8; sy < H - 8; sy += 6) g.fillRect(b.x + 2, sy, b.w - 4, 2);
-      // Authentic EaW brass bevel frame (bright top/left, dark bottom/right)
+      // EaW brass bevel frame (bright top/left, dark bottom/right)
       g.strokeStyle = '#9c8236';
       g.lineWidth = 2;
       g.strokeRect(b.x + 1, 5, b.w - 2, H - 10);
@@ -532,7 +483,8 @@ export class CockpitView {
     }
 
     const fighter = state?.fighter;
-    const target = state?.target;
+    const inHyperspace = !!(fighter && fighter.hyper);
+    const target = inHyperspace ? null : state?.target;
     const world = state?.world;
 
     // --- LEFT MFD: Live 360° Nose-Up Sensor Scope ---
@@ -560,7 +512,7 @@ export class CockpitView {
     g.lineTo(cx, cy + rad);
     g.stroke();
 
-    if (fighter && world?.units) {
+    if (!inHyperspace && fighter && world?.units) {
       const ch = Math.cos(fighter.heading || 0);
       const sh = Math.sin(fighter.heading || 0);
       const range = 2200;
@@ -597,10 +549,8 @@ export class CockpitView {
 
     // --- CENTER MFD: Targeting Computer ---
     if (target && !target.dead) {
-      const tName = String(target.type?.name || 'HOSTILE').replace(/_/g, ' ').toUpperCase().slice(0, 17);
       g.fillStyle = '#fff2d1';
-      g.font = `bold 15px ${MFD_FONT}`;
-      g.fillText(tName, 268, 56);
+      drawFit(g, displayName(target.type), 268, 56, 230, 15, MFD_FONT, { min: 0.65 });
       const dist = fighter ? Math.round(Math.hypot(target.x - fighter.x, target.y - fighter.y, (target.z || 0) - (fighter.z || 0))) : 0;
       g.fillStyle = '#e6d39c';
       g.font = `bold 13.5px ${MFD_FONT}`;
@@ -648,7 +598,7 @@ export class CockpitView {
                   ? 'OUT OF TORP RANGE'
                   : 'TORP STANDBY'
                 : '';
-      g.fillText(torpLabel, 268, 173);
+      drawFit(g, torpLabel, 268, 173, 230, 12.5, MFD_FONT);
     } else {
       g.fillStyle = 'rgba(242, 201, 107, 0.72)';
       g.font = `bold 15px ${MFD_FONT}`;
@@ -663,14 +613,18 @@ export class CockpitView {
     g.strokeRect(268.5, 184.5, 229, 21);
     g.fillStyle = sFoilsOpen ? '#9ef5aa' : '#ffe07a';
     g.font = `bold 12px ${MFD_FONT}`;
-    const statusLine = hasSFoils
+    const ion = fighter?.world?.starfighterMode ? ionLeft(fighter) : 0;
+    if (ion > 0) g.fillStyle = '#7cc8ff';
+    const statusLine = ion > 0
+      ? `ION HIT: ${Math.ceil(ion)}s`
+      : hasSFoils
       ? sFoilsOpen
         ? 'S-FOILS: ATTACK'
         : 'S-FOILS: CRUISE'
       : state?.hasAutoTurret
         ? 'ION TURRET: ACTIVE'
         : 'WEAPONS: ONLINE';
-    g.fillText(statusLine, 276, 199);
+    drawFit(g, statusLine, 276, 199, 214, 12, MFD_FONT);
 
     // --- RIGHT MFD: Ship Systems ---
     const shJammed = !!(fighter && (fighter.inNebula || fighter.inIon));
@@ -683,8 +637,7 @@ export class CockpitView {
       g.fillText('SHD', 536, 54);
       drawSegs(572, 43, 176, 12, 0.12, '#ffb347', 10);
       g.fillStyle = '#ffd27a';
-      g.font = `bold 9.5px ${MFD_FONT}`;
-      g.fillText(fighter.inIon ? 'ION INTERFERENCE' : 'NEBULA INTERFERENCE', 582, 53);
+      drawFit(g, fighter.inIon ? 'ION INTERFERENCE' : 'NEBULA INTERFERENCE', 582, 53, 160, 9.5, MFD_FONT);
       g.font = `bold 11.5px ${MFD_FONT}`;
     } else {
       g.fillStyle = '#7adfff';
@@ -698,15 +651,17 @@ export class CockpitView {
     g.fillText('BST', 536, 92);
     drawSegs(572, 81, 176, 12, abF, '#f2b846', 10);
 
-    g.fillStyle = '#f2e6c2';
-    g.font = `bold 14px ${MFD_FONT}`;
-    g.fillText(`SPD ${String(Math.round(fighter?.speed || 0)).padStart(3, ' ')}   THR ${Math.round((state?.throttle ?? 0.66) * 100)}%`, 536, 120);
+    const flightStats = [
+      { text: `SPD ${Math.round(fighter?.speed || 0)}`, widest: 'SPD 000', color: '#f2e6c2' },
+      { text: `THR ${Math.round((state?.throttle ?? 0.66) * 100)}%`, widest: 'THR 100%', color: '#f2e6c2' }
+    ];
+    drawRow(g, flightStats, 536, 120, 212, 14, MFD_FONT);
     g.fillStyle = (state?.torpAmmo ?? 0) > 0 ? '#ffe07a' : '#ff6b57';
     g.font = `bold 13.5px ${MFD_FONT}`;
     if (state?.canTorp || (state?.torpAmmo ?? 0) > 0) {
       const ordName = state?.ordnanceKind === 'missile' ? 'MISSILES' : 'TORPEDOES';
       const ammoVal = state?.torpAmmo ?? 0;
-      g.fillText(ammoVal > 0 ? `${ordName}: ${ammoVal}` : state?.sfMode ? `${ordName}: 0 (HANGAR)` : `${ordName}: 0`, 536, 143);
+      drawFit(g, ammoVal > 0 ? `${ordName}: ${ammoVal}` : state?.sfMode ? `${ordName}: 0 (HANGAR)` : `${ordName}: 0`, 536, 143, 212, 13.5, MFD_FONT);
     }
     const wModes = ['AUTO ESCORT', 'ATTACK TGT', 'COVER ME', 'FORM UP'];
     const wOrd = state?.wingmanOrder || wModes[state?.wingmanMode || 0] || 'FORM UP';
@@ -719,109 +674,16 @@ export class CockpitView {
     g.strokeRect(536.5, 154.5, 211, 49);
     g.fillStyle = '#9ef5aa';
     g.font = `bold 12px ${MFD_FONT}`;
-    g.fillText(`WING: ${wOrd}`, 544, 173);
+    drawFit(g, `WING: ${wOrd}`, 544, 173, 196, 12, MFD_FONT, { min: 0.7 });
     g.fillStyle = '#e6d39c';
     g.font = `bold 11.5px ${MFD_FONT}`;
-    g.fillText(`FORM: ${wFrm} (${wSpc})`, 544, 194);
+    drawFit(g, `FORM: ${wFrm} (${wSpc})`, 544, 194, 196, 11.5, MFD_FONT, { min: 0.7 });
 
     this.mfdTex.needsUpdate = true;
   }
 
-  async loadFotGCockpit(baseUrl = 'assets/cockpit/x-wing_cockpit.glb') {
-    if ((this.glbLoaded && this.loadedUrl === baseUrl) || typeof fetch !== 'function') return;
-    if (this.glbLoading && this.loadedUrl === baseUrl) return;
-    const gen = ++this.loadGen;
-    this.glbLoading = true;
-    this.loadedUrl = baseUrl;
-    try {
-      const res = await fetch(baseUrl);
-      if (gen !== this.loadGen) return;
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const buf = await res.arrayBuffer();
-      if (gen !== this.loadGen) return;
-      const { json, bin } = parseGlb(buf);
-      this.disposeGroup(this.glbGroup);
-      const mats = [];
-      const dir = baseUrl.slice(0, baseUrl.lastIndexOf('/') + 1);
-      for (const mDef of json.materials || []) {
-        const isHud = /hud/i.test(mDef.name || '');
-        const mat = new THREE.MeshBasicMaterial({
-          color: isHud ? 0x66e0ff : 0x5c6776,
-          transparent: isHud,
-          opacity: isHud ? 0.55 : 1.0,
-          side: THREE.DoubleSide
-        });
-        mats.push(mat);
-        if (mDef.name) {
-          loadDDS(dir + mDef.name + '.dds').then(tex => {
-            if (!tex) return;
-            if (gen !== this.loadGen) {
-              tex.dispose();
-              return;
-            }
-            mat.map = tex;
-            mat.color.setHex(isHud ? 0xaaf4ff : 0xd8e0ea);
-            mat.needsUpdate = true;
-          });
-        }
-      }
-      const meshDef = json.meshes?.[0];
-      if (meshDef) {
-        for (const prim of meshDef.primitives) {
-          const geo = new THREE.BufferGeometry();
-          if (prim.attributes.POSITION !== undefined) {
-            geo.setAttribute('position', new THREE.BufferAttribute(readAccessor(json, bin, prim.attributes.POSITION), 3));
-          }
-          if (prim.attributes.NORMAL !== undefined) {
-            geo.setAttribute('normal', new THREE.BufferAttribute(readAccessor(json, bin, prim.attributes.NORMAL), 3));
-          }
-          if (prim.attributes.TEXCOORD_0 !== undefined) {
-            geo.setAttribute('uv', new THREE.BufferAttribute(readAccessor(json, bin, prim.attributes.TEXCOORD_0), 2));
-          }
-          if (prim.indices !== undefined) {
-            geo.setIndex(new THREE.BufferAttribute(readAccessor(json, bin, prim.indices), 1));
-          }
-          const mesh = new THREE.Mesh(geo, mats[prim.material ?? 0] || new THREE.MeshBasicMaterial({ color: 0x5c6776, side: THREE.DoubleSide }));
-          mesh.renderOrder = 10;
-          mesh.frustumCulled = false;
-          this.glbGroup.add(mesh);
-        }
-      }
-      this.glbLoaded = true;
-      this.procedural.visible = false;
-      sbfLog('Cockpit', `loaded FotG cockpit GLB (${meshDef?.primitives?.length || 0} primitives)`, { url: baseUrl });
-    } catch (err) {
-      if (gen !== this.loadGen) return;
-      this.disposeGroup(this.glbGroup);
-      this.glbLoaded = false;
-      this.procedural.visible = true;
-      sbfWarn('Cockpit', 'using procedural cockpit fallback (FotG GLB unavailable)', String(err));
-    } finally {
-      if (gen === this.loadGen) this.glbLoading = false;
-    }
-  }
-
   static variantForShip(shipType = '') {
-    const s = String(shipType || '').toUpperCase();
-    if (/TIE_BOMBER/.test(s)) return 'tie_bomber';
-    if (/TIE_DEFENDER/.test(s)) return 'tie_defender';
-    if (/TIE_PHANTOM/.test(s)) return 'tie_phantom';
-    if (/TIE_ADVANCED|VADER/.test(s)) return 'tie_advanced';
-    if (/TIE_INTERCEPTOR|INTERCEPTOR/.test(s)) return 'tie_interceptor';
-    if (/TIE/.test(s)) return 'tie_standard';
-    if (/SLAVE/.test(s)) return 'slave1';
-    if (/STARVIPER/.test(s)) return 'zann_starviper';
-    if (/SKIPRAY/.test(s)) return 'zann_skipray';
-    if (/HOUNDSTOOTH/.test(s)) return 'zann_houndstooth';
-    if (/IG-2000|IG2000/.test(s)) return 'zann_ig2000';
-    if (/PIRATE|UNDERWORLD/.test(s)) return 'zann_pirate';
-    if (/Y-WING|Y_WING|YWING/.test(s)) return 'rebel_ywing';
-    if (/B-WING|B_WING|BWING/.test(s)) return 'rebel_bwing';
-    if (/V-WING|V_WING|VWING/.test(s)) return 'rebel_vwing';
-    if (/A-WING|A_WING|AWING/.test(s)) return 'rebel_awing';
-    if (/Z95|Z-95|HEADHUNTER/.test(s)) return 'rebel_z95';
-    if (/FALCON/.test(s)) return 'rebel_falcon';
-    return 'rebel_xwing';
+    return cockpitFor(shipType);
   }
 
   static makePanelTexture(kind, opts = {}) {
@@ -884,23 +746,19 @@ export class CockpitView {
       g.lineTo(W * 0.5 + 2.5, H - 11);
       g.stroke();
 
-      // Subtle hex fasteners near panel corners
-      const rivets = [
+      // Flush latches near the panels' corners
+      const latches = [
         [24, 24], [W - 24, 24], [24, H - 24], [W - 24, H - 24],
         [W * 0.5 - 18, 24], [W * 0.5 + 18, 24],
         [W * 0.5 - 18, H - 24], [W * 0.5 + 18, H - 24],
         [24, H * 0.5 - 18], [W - 24, H * 0.5 - 18],
         [24, H * 0.5 + 18], [W - 24, H * 0.5 + 18]
       ];
-      for (const [rx, ry] of rivets) {
-        g.fillStyle = 'rgba(0,0,0,0.72)';
-        g.beginPath();
-        g.arc(rx + 1.5, ry + 1.5, 4.2, 0, Math.PI * 2);
-        g.fill();
-        g.fillStyle = 'rgba(255,255,255,0.18)';
-        g.beginPath();
-        g.arc(rx, ry, 3.0, 0, Math.PI * 2);
-        g.fill();
+      for (const [lx, ly] of latches) {
+        g.fillStyle = 'rgba(0,0,0,0.5)';
+        g.fillRect(lx - 7, ly - 2, 14, 4);
+        g.fillStyle = 'rgba(255,255,255,0.1)';
+        g.fillRect(lx - 7, ly + 2, 14, 1);
       }
     } else if (kind === 'console') {
       // High-res 512x512 Star Wars cockpit switchboard & telemetry console
@@ -976,26 +834,12 @@ export class CockpitView {
       // Horizontal armored ribbing & vent louvers
       for (let y = 32; y < H - 32; y += 44) {
         g.fillStyle = 'rgba(0,0,0,0.45)';
-        g.fillRect(24, y, W - 48, 14);
+        g.fillRect(0, y, W, 14);
         g.fillStyle = 'rgba(255,255,255,0.07)';
-        g.fillRect(24, y + 14, W - 48, 3);
-      }
-      // Side avionics status strips
-      const accent = opts.accent || '#4bc3f7';
-      const warn = opts.warn || '#ffb347';
-      for (const sx of [44, W - 92]) {
-        g.fillStyle = '#0a0e14';
-        g.fillRect(sx, 72, 48, 220);
-        g.strokeStyle = 'rgba(255,255,255,0.14)';
-        g.lineWidth = 2;
-        g.strokeRect(sx, 72, 48, 220);
-        for (let k = 0; k < 6; k++) {
-          g.fillStyle = k === 2 ? warn : accent;
-          g.fillRect(sx + 10, 88 + k * 32, 28, 12);
-        }
+        g.fillRect(0, y + 14, W, 3);
       }
     } else if (kind === 'seat') {
-      // Ribbed dark leather/flight-cushion texture for pilot seat backrest & headrest
+      // Ribbed flight cushion for the pilot's seat and headrest
       const grad = g.createLinearGradient(0, 0, W, 0);
       grad.addColorStop(0, '#12151a');
       grad.addColorStop(0.5, opts.base || '#232830');
@@ -1037,53 +881,8 @@ export class CockpitView {
         const sy = ((i * 53) % (H - 48)) + 12;
         g.fillRect(sx, sy, 22, 34);
       }
-    } else if (kind === 'hazard') {
-      // Outer Rim pirate / industrial diagonal hazard stripes
-      g.fillStyle = '#241e18';
-      g.fillRect(0, 0, W, H);
-      g.fillStyle = opts.stripe || '#e08b1f';
-      for (let x = -H; x < W + H; x += 64) {
-        g.beginPath();
-        g.moveTo(x, 0);
-        g.lineTo(x + 30, 0);
-        g.lineTo(x + 30 + H, H);
-        g.lineTo(x + H, H);
-        g.closePath();
-        g.fill();
-      }
-      g.fillStyle = 'rgba(0,0,0,0.28)';
-      for (let y = 0; y < H; y += 6) g.fillRect(0, y, W, 2);
-    } else if (kind === 'scope') {
-      // Classic Star Wars targeting computer CRT scope (X-Wing amber trench-run grid or Z-95 cyan radar)
-      const col = opts.col || '#ffaa38';
-      g.fillStyle = '#090704';
-      g.fillRect(0, 0, W, H);
-      g.strokeStyle = col;
-      g.lineWidth = 4;
-      g.strokeRect(12, 12, W - 24, H - 24);
-      g.globalAlpha = 0.55;
-      g.lineWidth = 2;
-      for (let i = 1; i < 6; i++) {
-        const t = i / 6;
-        g.beginPath();
-        g.moveTo(W * 0.5, H * 0.5);
-        g.lineTo(W * t, H - 14);
-        g.moveTo(W * 0.5, H * 0.5);
-        g.lineTo(W * t, 14);
-        g.stroke();
-      }
-      g.globalAlpha = 0.9;
-      g.lineWidth = 3;
-      g.beginPath();
-      g.arc(W * 0.5, H * 0.5, W * 0.24, 0, Math.PI * 2);
-      g.stroke();
-      g.beginPath();
-      g.moveTo(W * 0.16, H * 0.5);
-      g.lineTo(W * 0.84, H * 0.5);
-      g.moveTo(W * 0.5, H * 0.16);
-      g.lineTo(W * 0.5, H * 0.84);
-      g.stroke();
-      g.globalAlpha = 1;
+    } else if (kind === 'wall') {
+      paintWall(g, opts.texture, W, H, opts.colors, opts.accent);
     } else if (kind === 'r2dome') {
       // Astromech R2 unit dome texture (weathered white/silver with royal blue panels & red eye)
       g.fillStyle = '#cfd6de';
@@ -1114,6 +913,7 @@ export class CockpitView {
     const variant = CockpitView.variantForShip(shipType);
     if (this.built && this.builtVariant === variant) return;
     if (this.built) this.disposeGroup(this.procedural);
+    this.scopes = []; // (their textures went with the group)
     this.built = true;
     this.builtVariant = variant;
 
@@ -1122,8 +922,13 @@ export class CockpitView {
     const isZann = variant.startsWith('zann_') || variant === 'slave1';
     const isIg2000 = variant === 'zann_ig2000';
     const isPhantom = variant === 'tie_phantom';
+    // one of the styles the mods' craft are flown from (cockpitthemes.js)
+    const theme = THEMES[variant] || null;
+    const shades = ([base, dark, hi]) => ({ base, dark, hi });
 
-    const mfdBounce = isPhantom
+    const mfdBounce = theme
+      ? theme.glow
+      : isPhantom
       ? [0.42, 0.34, 0.85]
       : isIg2000
         ? [0.76, 0.16, 0.16]
@@ -1149,6 +954,7 @@ export class CockpitView {
         baked.computeVertexNormals();
         bakeCockpitLighting(baked, { mfdColor: mfdBounce, ...(lightOpts || {}) });
         const m = new THREE.Mesh(baked, mat);
+        m.userData.exterior = !!lightOpts?.exterior;
         m.renderOrder = 10;
         m.frustumCulled = false;
         parent.add(m);
@@ -1164,7 +970,7 @@ export class CockpitView {
     };
 
     // Ship- and faction-specific dark matte sRGB textures (vertexColors provides crisp 3D volume)
-    const strutTex = CockpitView.makePanelTexture('metal', isPhantom
+    const strutTex = CockpitView.makePanelTexture('metal', theme ? shades(theme.frame) : isPhantom
       ? { base: '#181c28', dark: '#0b0e16', hi: '#2f3750' }
       : isIg2000
         ? { base: '#343940', dark: '#171a1f', hi: '#5f6874' }
@@ -1175,7 +981,7 @@ export class CockpitView {
             : isZann
               ? { base: '#342920', dark: '#1a140f', hi: '#524132' }
               : { base: '#2a3340', dark: '#151a22', hi: '#445266' });
-    const trimTex = CockpitView.makePanelTexture('trim', isPhantom
+    const trimTex = CockpitView.makePanelTexture('trim', theme ? shades(theme.trim) : isPhantom
       ? { base: '#2f3854', dark: '#171c2b', hi: '#566494' }
       : isIg2000
         ? { base: '#626b76', dark: '#2d3238', hi: '#9aa6b5' }
@@ -1188,7 +994,7 @@ export class CockpitView {
               : isZann
                 ? { base: '#6e5233', dark: '#362717', hi: '#9c774c' }
                 : { base: '#49586b', dark: '#242c38', hi: '#70849c' });
-    const cowlTex = CockpitView.makePanelTexture('cowl', isPhantom
+    const cowlTex = CockpitView.makePanelTexture('cowl', theme ? shades(theme.dash) : isPhantom
       ? { base: '#131621', dark: '#080a10', hi: '#23293d' }
       : isIg2000
         ? { base: '#1c2026', dark: '#0c0e12', hi: '#323842' }
@@ -1197,7 +1003,9 @@ export class CockpitView {
           : isZann
             ? { base: '#241c16', dark: '#100c09', hi: '#3c2f24' }
             : { base: '#1f2631', dark: '#0e1219', hi: '#333f50' });
-    const consoleTex = CockpitView.makePanelTexture('console', isPhantom
+    const consoleTex = CockpitView.makePanelTexture('console', theme
+      ? { base: theme.console[0], hi: theme.console[1], led1: theme.lights[0], led2: theme.lights[1], led3: theme.lights[2] }
+      : isPhantom
       ? { base: '#111421', hi: '#1e243a', led1: '#8672ff', led2: '#4cd6ff', led3: '#b08aff' }
       : isIg2000
         ? { base: '#161417', hi: '#282226', led1: '#ff3434', led2: '#ff7048', led3: '#d8e4f0' }
@@ -1212,7 +1020,7 @@ export class CockpitView {
                 : isZann
                   ? { base: '#1a140f', hi: '#2e231a', led1: '#ffaa38', led2: '#ff6438', led3: '#72e89a' }
                   : { base: '#121923', hi: '#243040', led1: '#56dcff', led2: '#ffb347', led3: '#6ef29c' });
-    const bulkheadTex = CockpitView.makePanelTexture('bulkhead', isPhantom
+    const bulkheadLook = isPhantom
       ? { base: '#151926', hi: '#262e45', accent: '#7c6aff', warn: '#4cd6ff' }
       : isIg2000
         ? { base: '#1d2128', hi: '#313742', accent: '#ff3434', warn: '#ff8a48' }
@@ -1220,9 +1028,12 @@ export class CockpitView {
           ? { base: '#19202a', hi: '#2b3545', accent: variant === 'tie_defender' ? '#70e4ff' : variant === 'tie_advanced' ? '#ff3c3c' : '#44e08a', warn: variant === 'tie_bomber' ? '#ffaa38' : '#ff4f4f' }
           : isZann
             ? { base: '#241c16', hi: '#3c2f24', accent: '#ffaa38', warn: '#ff5d38' }
-            : { base: '#1e2632', hi: '#323f52', accent: '#56dcff', warn: '#ffb347' });
+            : { base: '#1e2632', hi: '#323f52', accent: '#56dcff', warn: '#ffb347' };
+    const bulkheadTex = theme
+      ? CockpitView.makePanelTexture('wall', { texture: theme.texture, colors: theme.wall, accent: theme.texture === 'plates' || theme.texture === 'inlay' ? theme.trim[theme.texture === 'inlay' ? 2 : 0] : theme.lights[0] })
+      : CockpitView.makePanelTexture('bulkhead', bulkheadLook);
     const seatTex = CockpitView.makePanelTexture('seat', {
-      base: isImperial ? '#1a1f27' : isZann ? '#2a2018' : '#232933'
+      base: theme ? theme.seat || '#1a1f27' : isImperial ? '#1a1f27' : isIg2000 ? '#2b3138' : isZann ? '#2a2018' : '#232933'
     });
 
     const strutMat = getMat('strut', { map: strutTex, color: 0xffffff, vertexColors: true });
@@ -1231,51 +1042,58 @@ export class CockpitView {
     const bulkheadMat = getMat('bulkhead', { map: bulkheadTex, color: 0xffffff, vertexColors: true });
     const seatMat = getMat('seat', { map: seatTex, color: 0xffffff, vertexColors: true });
     const consoleMat = getMat('console', { map: consoleTex, color: 0xffffff });
-    const darkRecessMat = getMat('recess', { color: isImperial ? 0x090c11 : isZann ? 0x100c09 : 0x0a0e15 });
+    const darkRecessMat = getMat('recess', { color: theme ? 0x0a0c10 : isImperial ? 0x090c11 : isZann ? 0x100c09 : 0x0a0e15 });
     const ledLMat = getMat('ledL', {
-      color: isPhantom ? 0x8672ff : isIg2000 ? 0xff2e2e : variant === 'tie_advanced' ? 0xff3b3b : variant === 'tie_defender' ? 0x70e4ff : variant === 'tie_bomber' ? 0xffaa38 : variant === 'tie_interceptor' ? 0xff3b3b : isImperial ? 0x3ef08a : isZann ? 0xffa038 : 0x56dcff
+      color: theme ? theme.led[0] : isPhantom ? 0x8672ff : isIg2000 ? 0xff2e2e : variant === 'tie_advanced' ? 0xff3b3b : variant === 'tie_defender' ? 0x70e4ff : variant === 'tie_bomber' ? 0xffaa38 : variant === 'tie_interceptor' ? 0xff3b3b : isImperial ? 0x3ef08a : isZann ? 0xffa038 : 0x56dcff
     });
     const ledRMat = getMat('ledR', {
-      color: isPhantom ? 0x4cd6ff : isIg2000 ? 0xff2e2e : variant === 'tie_advanced' ? 0xffaa38 : variant === 'tie_defender' ? 0xe8f6ff : variant === 'tie_bomber' ? 0xff5238 : isImperial ? 0xff4c4c : isZann ? 0xffcf54 : 0xffb347
+      color: theme ? theme.led[1] : isPhantom ? 0x4cd6ff : isIg2000 ? 0xff2e2e : variant === 'tie_advanced' ? 0xffaa38 : variant === 'tie_defender' ? 0xe8f6ff : variant === 'tie_bomber' ? 0xff5238 : isImperial ? 0xff4c4c : isZann ? 0xffcf54 : 0xffb347
     });
 
-    // Helper: physically mount a targeting computer / CRT scope onto the glare-shield dashboard
-    // with a bolted base plate, pedestal stanchion, swivel collar, and hooded housing (zero floating!).
-    const mountGlareScope = ({ key = 'scope', x = -0.345, y = -0.145, z = -0.645, ry = 0.22, col = '#ffaa38', shape = 'box', w = 0.104, h = 0.080, d = 0.074 } = {}) => {
-      const scTex = CockpitView.makePanelTexture('scope', { col });
+    // Mounts a targeting computer at a top corner of the dashboard, on an arm up from behind it: near enough to read,
+    // clear of the dashboard's button strips and of the aim, and turned to the pilot. The view is narrow (about 46
+    // degrees high), so anything much farther out than this is off the sides of a 16:10 screen. `side`: -1 left, 1 right. Its screen is live: the
+    // cockpit's own in cockpitscopes.js (or with `pair` that one's second).
+    const mountScope = ({ key, side = -1, shape = 'box', size = 0.108, pair = false }) => {
+      const style = SCOPES[variant] || SCOPES.rebel_xwing;
+      const scTex = this.makeScope((pair && style.pair) || style);
       const scMat = getMat(key, { map: scTex, color: 0xffffff });
-      const yDash = -0.232 - Math.max(0, (-0.585 - z)) * 0.12 - Math.min(0.015, Math.abs(x) * 0.03);
-      const halfH = shape === 'cyl' ? w * 0.42 : h * 0.5;
-      const stemTop = y - halfH + 0.008;
-      const stemBot = yDash - 0.012;
-      const stemH = Math.max(0.03, stemTop - stemBot);
-      // Solid bolted base flange resting flush on glare shield
-      addMesh(new THREE.BoxGeometry(0.068, 0.014, 0.068), trimMat, x, yDash, z, 0, ry, 0);
-      // Articulated support stanchion connecting base flange directly into scope housing
-      addMesh(new THREE.CylinderGeometry(0.011, 0.015, stemH, 10), strutMat, x, stemBot + stemH * 0.5, z, 0, 0, 0);
-      // Swivel collar joining stanchion to underside of scope casing
-      addMesh(new THREE.BoxGeometry(0.036, 0.016, 0.036), trimMat, x, stemTop - 0.004, z, -0.08, ry, 0);
+      const x = side * 0.286,
+        y = -0.03,
+        z = -0.5,
+        d = 0.06;
+      const box = new THREE.Group();
+      box.position.set(x, y, z);
+      box.rotation.set(-0.06, -side * 0.48, 0, 'YXZ');
+      this.procedural.add(box);
+      // the arm, from the back of the housing down behind the dashboard
+      addMesh(new THREE.CylinderGeometry(0.01, 0.014, 0.2, 10), strutMat, x + side * 0.03, y - 0.1, z - 0.085);
+      addMesh(new THREE.BoxGeometry(0.036, 0.036, 0.05), trimMat, 0, 0, -d - 0.02, 0, 0, 0, box);
       if (shape === 'cyl') {
-        const rad = w * 0.42;
-        addMesh(new THREE.CylinderGeometry(rad * 0.92, rad, d, 14).rotateX(-Math.PI / 2), cowlMat, x, y, z, -0.10, ry, 0);
-        addMesh(new THREE.CircleGeometry(rad * 0.78, 14), scMat, x + Math.sin(ry) * (d * 0.505), y + 0.003, z + Math.cos(ry) * (d * 0.505), -0.10, ry, 0);
+        const r = size * 0.5;
+        addMesh(new THREE.CylinderGeometry(r, r * 0.9, d, 28).rotateX(Math.PI / 2), cowlMat, 0, 0, -d * 0.5, 0, 0, 0, box);
+        addMesh(new THREE.RingGeometry(r * 0.88, r, 28), trimMat, 0, 0, 0.001, 0, 0, 0, box);
+        addMesh(new THREE.CircleGeometry(r * 0.88, 28), scMat, 0, 0, 0.002, 0, 0, 0, box);
       } else {
-        addMesh(new THREE.BoxGeometry(w, h, d), cowlMat, x, y, z, -0.10, ry, 0);
-        // Subtle glare hood brow over top of CRT
-        addMesh(new THREE.BoxGeometry(w + 0.006, 0.010, d * 0.42), trimMat, x + Math.sin(ry) * (d * 0.35), y + h * 0.48, z + Math.cos(ry) * (d * 0.35), -0.10, ry, 0);
-        addMesh(new THREE.PlaneGeometry(w * 0.80, h * 0.76), scMat, x + Math.sin(ry) * (d * 0.508), y + 0.002, z + Math.cos(ry) * (d * 0.508), -0.10, ry, 0);
+        addMesh(new THREE.BoxGeometry(size, size, d), cowlMat, 0, 0, -d * 0.5, 0, 0, 0, box);
+        // a hood over the screen
+        addMesh(new THREE.BoxGeometry(size + 0.008, 0.008, 0.045), trimMat, 0, size * 0.5, 0.012, 0, 0, 0, box);
+        addMesh(new THREE.PlaneGeometry(size * 0.9, size * 0.9), scMat, 0, 0, 0.002, 0, 0, 0, box);
       }
     };
 
     // =========================================================================
     // 1. SHARED 360° PILOT SEAT (cleanly behind z = +0.32 for great rear free-look)
     // =========================================================================
-    addMesh(new THREE.BoxGeometry(0.40, 0.50, 0.065), seatMat, 0, -0.28, 0.36, -0.12, 0, 0);
-    addMesh(new THREE.BoxGeometry(0.20, 0.14, 0.055), seatMat, 0, 0.03, 0.38, -0.06, 0, 0);
-    addMesh(new THREE.BoxGeometry(0.06, 0.44, 0.085), seatMat, -0.21, -0.25, 0.34, -0.12, 0.22, 0);
-    addMesh(new THREE.BoxGeometry(0.06, 0.44, 0.085), seatMat, 0.21, -0.25, 0.34, -0.12, -0.22, 0);
-    addMesh(new THREE.BoxGeometry(0.44, 0.54, 0.028), cowlMat, 0, -0.26, 0.415, -0.12, 0, 0);
-    addMesh(new THREE.BoxGeometry(0.12, 0.12, 0.028), trimMat, 0, 0.03, 0.422, -0.06, 0, 0);
+    // (none in a droid's socket)
+    if (!theme || theme.seat) {
+      addMesh(new THREE.BoxGeometry(0.40, 0.50, 0.065), seatMat, 0, -0.28, 0.36, -0.12, 0, 0);
+      addMesh(new THREE.BoxGeometry(0.20, 0.14, 0.055), seatMat, 0, 0.03, 0.38, -0.06, 0, 0);
+      addMesh(new THREE.BoxGeometry(0.06, 0.44, 0.085), seatMat, -0.21, -0.25, 0.34, -0.12, 0.22, 0);
+      addMesh(new THREE.BoxGeometry(0.06, 0.44, 0.085), seatMat, 0.21, -0.25, 0.34, -0.12, -0.22, 0);
+      addMesh(new THREE.BoxGeometry(0.44, 0.54, 0.028), cowlMat, 0, -0.26, 0.415, -0.12, 0, 0);
+      addMesh(new THREE.BoxGeometry(0.12, 0.12, 0.028), trimMat, 0, 0.03, 0.422, -0.06, 0, 0);
+    }
 
     // =========================================================================
     // 2. CLEAN ZERO-OVERLAP RECESSED MFD BAY & GLARE-SHIELD DASHBOARD
@@ -1316,7 +1134,25 @@ export class CockpitView {
     // =========================================================================
     // 3. FACTION & PER-FIGHTER UNIQUE 360° ARCHITECTURE + ICONIC SILHOUETTES
     // =========================================================================
-    if (isTieBall) {
+    if (theme) {
+      const hullTex = CockpitView.makePanelTexture('hull', { base: theme.wall[2], dark: theme.wall[0], stripe: theme.trim[0] });
+      buildTheme(variant, {
+        add: (geo, mat, lit = null, at = [0, 0, 0], turn = [0, 0, 0]) => addMesh(geo, mat, ...at, ...turn, this.procedural, lit),
+        beam: (pts, w, h, closed, mat) => addMesh(createSweptBeamGeo(pts, w, h, closed), mat, 0, 0, 0, 0, 0, 0, this.procedural, { ambient: 0.46, keyStrength: 0.68 }),
+        boxUv: geo => applyBoxProjectedUVs(geo, 1.8),
+        wall: bulkheadMat,
+        trim: trimMat,
+        frame: strutMat,
+        dash: cowlMat,
+        seat: seatMat,
+        console: consoleMat,
+        hull: getMat('hull', { map: hullTex, color: 0xffffff, vertexColors: true }),
+        ledL: ledLMat,
+        ledR: ledRMat
+      });
+      const at = { gen_droid: 1, gen_republic: 1, gen_chiss: 1, gen_gunboat: 1 };
+      mountScope({ key: 'theme_sc', side: at[variant] || -1, shape: theme.square <= 2 && variant !== 'gen_droid' ? 'cyl' : 'box' });
+    } else if (isTieBall) {
       // --- GALACTIC EMPIRE SPHERICAL TIE POD FAMILY (TIE/ln, Interceptor, Advanced x1, Bomber, Defender) ---
       const isDefender = variant === 'tie_defender';
       const isBomber = variant === 'tie_bomber';
@@ -1340,7 +1176,7 @@ export class CockpitView {
       const trimInner = makeRegularPoly(sides, rInner - 0.002, rInner - 0.002, 0, ringCY, angOff);
       addMesh(createExtrudedFrameGeo(trimOuter, trimInner, 0.022, 0.003), trimMat, 0, 0, ringZ + 0.024, 0, 0, 0, this.procedural, { ambient: 0.48, keyStrength: 0.70 });
 
-      // Classic TIE/ln & TIE Advanced iconic spoked-wheel viewport (thin spoke bars + concentric inner ring!)
+      // Classic TIE/ln & TIE Advanced spoked-wheel viewport (thin spoke bars + concentric inner ring.)
       if (isStandard || isAdvanced) {
         const hubR = isAdvanced ? 0.165 : 0.145;
         const hubOut = makeRegularPoly(8, hubR, hubR, 0, ringCY, Math.PI / 8);
@@ -1401,7 +1237,7 @@ export class CockpitView {
       }
       addMesh(createLoftedShellGeo(podRings, true, true), bulkheadMat, 0, 0, 0, 0, 0, 0, this.procedural, { ambient: 0.42, keyStrength: 0.64 });
 
-      // Iconic overhead circular TIE top access hatch ring
+      // overhead circular TIE top access hatch ring
       const hatchOuter = makeRegularPoly(12, 0.30, 0.30, 0, 0, 0);
       const hatchInner = makeRegularPoly(12, 0.23, 0.23, 0, 0, 0);
       addMesh(createExtrudedFrameGeo(hatchOuter, hatchInner, 0.036, 0.005), trimMat, 0, 0.68, -0.02, Math.PI * 0.5, 0, 0, this.procedural, { ambient: 0.46, keyStrength: 0.68 });
@@ -1415,16 +1251,18 @@ export class CockpitView {
         addMesh(new THREE.BoxGeometry(0.024, 0.028, 0.14), trimMat, side * 0.145, 0.505, -0.66, 0.08, 0, 0);
       }
 
-      // Glare-shield mounted Imperial targeting computer scopes (physically bolted to dash)
+      // Targeting computers
       if (isAdvanced) {
-        mountGlareScope({ key: 'tadv_sc', x: -0.34, y: -0.148, z: -0.635, ry: 0.24, col: '#ff5238', w: 0.106, h: 0.082, d: 0.072 });
+        mountScope({ key: 'tadv_sc', side: -1 });
       } else if (isBomber) {
-        mountGlareScope({ key: 'tbmb_sc', x: 0.34, y: -0.148, z: -0.635, ry: -0.24, col: '#ffaa38', w: 0.106, h: 0.080, d: 0.072 });
+        mountScope({ key: 'tbmb_sc', side: 1 });
       } else if (isDefender) {
-        mountGlareScope({ key: 'tdef_sc', x: -0.34, y: -0.150, z: -0.635, ry: 0.24, col: '#70e4ff', w: 0.102, h: 0.076, d: 0.070 });
+        mountScope({ key: 'tdef_sc', side: -1 });
       } else if (isInt) {
-        mountGlareScope({ key: 'tint_sc', x: 0.34, y: -0.152, z: -0.635, ry: -0.24, col: '#44e08a', w: 0.098, h: 0.074, d: 0.068 });
+        mountScope({ key: 'tint_sc', side: 1 });
       }
+
+      if (isStandard) mountScope({ key: 'tie_sc', side: 1, shape: 'cyl' });
 
       // Classic Star Wars twin-grip TIE flight yoke anchored cleanly into cockpit floor below MFD
       addMesh(new THREE.CylinderGeometry(0.016, 0.022, 0.26, 8), trimMat, 0, -0.39, -0.468, 0.22, 0, 0);
@@ -1448,12 +1286,12 @@ export class CockpitView {
       addMesh(new THREE.BoxGeometry(0.02, 0.24, 0.02), ledLMat, -0.26, 0.10, 0.47);
       addMesh(new THREE.BoxGeometry(0.02, 0.24, 0.02), ledRMat, 0.26, 0.10, 0.47);
 
-      // --- CONNECTED EXTERIOR TIE AIRFRAMES & MUZZLE-ALIGNED CANNONS (ZERO FLOATING PARTS!) ---
+      // --- CONNECTED EXTERIOR TIE AIRFRAMES & MUZZLE-ALIGNED CANNONS (ZERO FLOATING PARTS.) ---
       const wingTex = CockpitView.makePanelTexture('metal', { base: '#465266', dark: '#1c222d', hi: '#73859e' });
       const wingMat = getMat('wing', { map: wingTex, color: 0xffffff, vertexColors: true });
       const solarMat = getMat('solar', { color: 0x0f141e });
 
-      // Helper for iconic vertical hexagonal TIE/ln solar wing (in YZ plane)
+      // Helper for vertical hexagonal TIE/ln solar wing (in YZ plane)
       const makeHexWingGeo = (halfZ, halfY, thick) => {
         const s = new THREE.Shape();
         s.moveTo(-halfZ * 0.58, halfY);
@@ -1469,12 +1307,12 @@ export class CockpitView {
         return applyBoxProjectedUVs(g, 1.2);
       };
 
-      // Helper for iconic bent TIE Advanced / TIE Bomber solar wing (vertical center + inward-canted upper/lower panels)
+      // Helper for bent TIE Advanced / TIE Bomber solar wing (vertical center + inward-canted upper/lower panels)
       const addBentTieWing = (side, hubX, zCenter = -0.42, lenZ = 2.18, midH = 0.42, wingH = 0.62) => {
         // Central vertical spine bolted directly onto the wing pylon
         addMesh(new THREE.BoxGeometry(0.056, midH, lenZ), wingMat, side * hubX, 0.02, zCenter, 0, 0, 0, this.procedural, { exterior: true });
         addMesh(new THREE.BoxGeometry(0.022, midH - 0.08, lenZ - 0.18), solarMat, side * (hubX - 0.026), 0.02, zCenter, 0, 0, 0);
-        // Upper and lower inward-bent solar wing panels (authentic 28-deg inward cant)
+        // Upper and lower inward-bent solar wing panels (28-deg inward cant)
         for (const ud of [-1, 1]) {
           const bendAng = side * ud * 0.48;
           const pX = side * (hubX - Math.sin(0.48) * wingH * 0.5);
@@ -1485,24 +1323,24 @@ export class CockpitView {
       };
 
       if (isStandard) {
-        // Classic TIE/ln: solid horizontal wing-pylon arms bolted from pod sides into iconic vertical hexagonal solar wings!
+        // Classic TIE/ln: solid horizontal wing-pylon arms bolted from pod sides into vertical hexagonal solar wings.
         for (const side of [-1, 1]) {
-          addMesh(new THREE.CylinderGeometry(0.085, 0.11, 0.62, 10).rotateZ(-side * Math.PI / 2), trimMat, side * 0.96, 0.04, -0.05, 0, 0, 0, this.procedural, { exterior: true });
+          addMesh(new THREE.CylinderGeometry(0.085, 0.11, 0.52, 10).rotateZ(-side * Math.PI / 2), trimMat, side * 1.01, 0.04, -0.05, 0, 0, 0, this.procedural, { exterior: true });
           addMesh(makeHexWingGeo(1.36, 0.92, 0.054), wingMat, side * 1.26, 0.04, -0.42, 0, 0, 0, this.procedural, { exterior: true });
           addMesh(makeHexWingGeo(1.22, 0.82, 0.022), solarMat, side * 1.225, 0.04, -0.42, 0, 0, 0);
         }
       } else if (isAdvanced) {
-        // Darth Vader's TIE Advanced x1: solid horizontal pylons + iconic inward-bent solar wings + twin chin cannons!
+        // Darth Vader's TIE Advanced x1: solid horizontal pylons + inward-bent solar wings + twin chin cannons.
         for (const side of [-1, 1]) {
-          addMesh(new THREE.CylinderGeometry(0.085, 0.115, 0.58, 10).rotateZ(-side * Math.PI / 2), trimMat, side * 0.94, 0.02, -0.08, 0, 0, 0, this.procedural, { exterior: true });
+          addMesh(new THREE.CylinderGeometry(0.085, 0.115, 0.48, 10).rotateZ(-side * Math.PI / 2), trimMat, side * 0.99, 0.02, -0.08, 0, 0, 0, this.procedural, { exterior: true });
           addBentTieWing(side, 1.20, -0.44, 2.24, 0.44, 0.64);
           // Twin chin-mounted heavy laser cannons tucked cleanly beneath cockpit pod
           addMesh(new THREE.CylinderGeometry(0.016, 0.024, 0.85, 8).rotateX(-Math.PI / 2), trimMat, side * 0.20, -0.42, -1.12, -0.02, 0, 0, this.procedural, { exterior: true });
         }
       } else if (isInt) {
-        // TIE Interceptor: solid horizontal wing pylons bolted from pod sides into bent 4-point forward-swept dagger wings + 4 muzzle-aligned laser cannons!
+        // TIE Interceptor: solid horizontal wing pylons bolted from pod sides into bent 4-point forward-swept dagger wings + 4 muzzle-aligned laser cannons.
         for (const side of [-1, 1]) {
-          addMesh(new THREE.CylinderGeometry(0.085, 0.11, 0.58, 10).rotateZ(-side * Math.PI / 2), trimMat, side * 0.94, 0.02, -0.08, 0, 0, 0, this.procedural, { exterior: true });
+          addMesh(new THREE.CylinderGeometry(0.085, 0.11, 0.48, 10).rotateZ(-side * Math.PI / 2), trimMat, side * 0.99, 0.02, -0.08, 0, 0, 0, this.procedural, { exterior: true });
           addMesh(new THREE.BoxGeometry(0.08, 0.62, 1.12), wingMat, side * 1.20, 0.02, -0.08, 0, 0, 0, this.procedural, { exterior: true });
           for (const ud of [-1, 1]) {
             const tipY = ud > 0 ? 0.14 : -0.34;
@@ -1519,21 +1357,21 @@ export class CockpitView {
           }
         }
       } else if (isBomber) {
-        // TIE Bomber: solid horizontal armored cross-bridge connecting cockpit pod to full starboard twin-hull ordnance pod + symmetrical bent solar wings!
+        // TIE Bomber: solid horizontal armored cross-bridge connecting cockpit pod to full starboard twin-hull ordnance pod + symmetrical bent solar wings.
         const podTex = CockpitView.makePanelTexture('hull', { base: '#5f6c80', dark: '#2a3240', stripe: '#384152' });
         const podMat = getMat('pod', { map: podTex, color: 0xffffff, vertexColors: true });
-        addMesh(new THREE.BoxGeometry(0.42, 0.28, 0.92), trimMat, 0.91, -0.08, -0.18, 0, 0, 0, this.procedural, { exterior: true });
+        addMesh(new THREE.BoxGeometry(0.36, 0.28, 0.92), trimMat, 0.94, -0.08, -0.18, 0, 0, 0, this.procedural, { exterior: true });
         addMesh(new THREE.CylinderGeometry(0.32, 0.36, 2.55, 14).rotateX(-Math.PI / 2), podMat, 1.12, -0.08, -0.68, 0, 0, 0, this.procedural, { exterior: true });
         addMesh(new THREE.CylinderGeometry(0.24, 0.32, 0.32, 14).rotateX(-Math.PI / 2), trimMat, 1.12, -0.08, -2.10, 0, 0, 0, this.procedural, { exterior: true });
         // Port bent solar wing bolted to cockpit pod
-        addMesh(new THREE.CylinderGeometry(0.085, 0.11, 0.58, 10).rotateZ(Math.PI / 2), trimMat, -0.94, 0.02, -0.08, 0, 0, 0, this.procedural, { exterior: true });
+        addMesh(new THREE.CylinderGeometry(0.085, 0.11, 0.48, 10).rotateZ(Math.PI / 2), trimMat, -0.99, 0.02, -0.08, 0, 0, 0, this.procedural, { exterior: true });
         addBentTieWing(-1, 1.22, -0.45, 2.15, 0.42, 0.58);
         // Starboard bent solar wing bolted to outer side of ordnance pod
         addMesh(new THREE.CylinderGeometry(0.085, 0.11, 0.42, 10).rotateZ(-Math.PI / 2), trimMat, 1.56, 0.02, -0.08, 0, 0, 0, this.procedural, { exterior: true });
         addBentTieWing(1, 1.76, -0.45, 2.15, 0.42, 0.58);
       } else if (isDefender) {
-        // TIE Defender: 3 solid radial wing-pylon arms bolted directly from TIE pod into the 3 tri-wing solar arrays + tip cannons!
-        addMesh(new THREE.CylinderGeometry(0.075, 0.095, 0.42, 10), trimMat, 0, 0.85, -0.10, 0, 0, 0, this.procedural, { exterior: true });
+        // TIE Defender: 3 solid radial wing-pylon arms bolted directly from TIE pod into the 3 tri-wing solar arrays + tip cannons.
+        addMesh(new THREE.CylinderGeometry(0.075, 0.095, 0.26, 10), trimMat, 0, 0.93, -0.10, 0, 0, 0, this.procedural, { exterior: true });
         const topBlade = createTaperedWingGeo(
           [-0.14, 0.96, -0.48],
           [-0.14, 0.96, 0.42],
@@ -1552,9 +1390,9 @@ export class CockpitView {
         addMesh(topForward, wingMat, 0, 0, 0, 0, 0, 0, this.procedural, { exterior: true });
         addMesh(new THREE.CylinderGeometry(0.016, 0.024, 0.68, 8).rotateX(-Math.PI / 2), trimMat, 0, 0.66, -2.48, 0, 0, 0, this.procedural, { exterior: true });
 
-        // 2 & 3) Lower-left & lower-right radial pylons aligned precisely from pod (side*0.60, -0.19) to lower wing root (side*1.12, -0.40)!
+        // 2 & 3) Lower-left & lower-right radial pylons aligned precisely from pod (side*0.75, -0.25) to lower wing root (side*1.12, -0.40).
         for (const side of [-1, 1]) {
-          addMesh(new THREE.CylinderGeometry(0.075, 0.095, 0.60, 10).rotateZ(-side * 1.955), trimMat, side * 0.86, -0.295, -0.10, 0, 0, 0, this.procedural, { exterior: true });
+          addMesh(new THREE.CylinderGeometry(0.075, 0.095, 0.42, 10).rotateZ(-side * 1.955), trimMat, side * 0.943, -0.329, -0.10, 0, 0, 0, this.procedural, { exterior: true });
           const lowBlade = createTaperedWingGeo(
             [side * 1.12, -0.40, -0.48],
             [side * 1.12, -0.40, 0.42],
@@ -1595,7 +1433,20 @@ export class CockpitView {
       addMesh(new THREE.BoxGeometry(0.082, 0.024, 0.034), strutMat, -0.475, -0.215, -0.49, 0.22, 0, 0);
       addMesh(new THREE.BoxGeometry(0.065, 0.048, 0.12), trimMat, 0.49, -0.255, -0.48);
 
-      // Complete watertight rear bulkhead (on X-Wing leave top window open so R2 dome is visible!)
+      // Flight controls: pedals, and a stick (two grips on a bar in an underworld ship)
+      for (const side of [-1, 1]) addMesh(new THREE.BoxGeometry(0.1, 0.13, 0.016), trimMat, side * 0.16, -0.43, -0.5, -0.5, 0, 0);
+      if (isZann) {
+        addMesh(new THREE.CylinderGeometry(0.016, 0.024, 0.25, 8), trimMat, 0, -0.395, -0.468, 0.22, 0, 0);
+        addMesh(new THREE.BoxGeometry(0.2, 0.026, 0.03), strutMat, 0, -0.285, -0.44, 0.12, 0, 0);
+        for (const side of [-1, 1]) addMesh(new THREE.BoxGeometry(0.024, 0.085, 0.03), cowlMat, side * 0.1, -0.262, -0.436, 0.14, 0, -side * 0.3);
+      } else {
+        addMesh(new THREE.CylinderGeometry(0.03, 0.042, 0.05, 10), trimMat, 0, -0.495, -0.4);
+        addMesh(new THREE.CylinderGeometry(0.011, 0.014, 0.17, 8), strutMat, 0, -0.4, -0.415, -0.16, 0, 0);
+        addMesh(new THREE.CylinderGeometry(0.019, 0.016, 0.1, 10), cowlMat, 0, -0.285, -0.434, -0.1, 0, 0);
+        addMesh(new THREE.BoxGeometry(0.014, 0.008, 0.014), ledRMat, 0, -0.232, -0.439);
+      }
+
+      // Complete watertight rear bulkhead (on X-Wing leave top window open so R2 dome is visible.)
       const rearTopY = variant === 'rebel_xwing' ? 0.14 : 0.45;
       const rearWallShape = new THREE.Shape();
       rearWallShape.moveTo(-0.56, -0.52);
@@ -1641,7 +1492,7 @@ export class CockpitView {
 
       if (isPhantom) {
         // --- V38 TIE PHANTOM STEALTH PRISM COCKPIT ---
-        // Sharp angular stealth diamond-prism canopy (NOT a round TIE ball!)
+        // Sharp angular stealth diamond-prism canopy (not a round TIE ball.)
         const frontPrism = [
           [-0.545, -0.23, -0.83],
           [-0.46, 0.24, -0.78],
@@ -1654,22 +1505,22 @@ export class CockpitView {
         addMesh(createSweptBeamGeo(frontPrism, 0.024, 0.028, false), strutMat);
         // Stealth faceted roof ribs
         addMesh(createSweptBeamGeo([[0.0, 0.47, -0.69], [0.0, 0.50, -0.10], [0.0, 0.49, 0.51]], 0.022, 0.020, false), strutMat);
-        mountGlareScope({ key: 'tph_sc', x: -0.345, y: -0.150, z: -0.64, ry: 0.22, col: '#8672ff', w: 0.102, h: 0.076, d: 0.070 });
+        mountScope({ key: 'tph_sc', side: -1 });
         for (const side of [-1, 1]) {
           addMesh(createSweptBeamGeo([
             [side * 0.46, 0.24, -0.78],
             [side * 0.48, 0.34, -0.14],
             [side * 0.36, 0.44, 0.50]
           ], 0.018, 0.020, false), trimMat);
-          // Glowing blue-violet cloaking capacitor coils on side consoles!
+          // Glowing blue-violet cloaking capacitor coils on side consoles.
           addMesh(new THREE.CylinderGeometry(0.026, 0.026, 0.26, 10).rotateX(-Math.PI / 2), trimMat, side * 0.485, -0.195, -0.36);
           for (let c = 0; c < 4; c++) {
             addMesh(new THREE.CylinderGeometry(0.030, 0.030, 0.022, 10).rotateX(-Math.PI / 2), ledLMat, side * 0.485, -0.195, -0.45 + c * 0.06);
           }
           // Connected V38 stealth delta wings bolted cleanly into cockpit fuselage sides (aligned to EaW muzzles [±0.38, -0.35, -0.94])
           const stealthWing = createTaperedWingGeo(
-            [side * 0.54, -0.30, -0.82],
-            [side * 0.56, -0.26, 0.45],
+            [side * 0.62, -0.30, -0.82],
+            [side * 0.62, -0.26, 0.45],
             [side * 1.12, -0.58, -0.65],
             [side * 0.82, -0.52, -2.22],
             0.048
@@ -1695,12 +1546,13 @@ export class CockpitView {
           dark: variant === 'zann_ig2000' ? '#2c323a' : '#332b24',
           stripe: variant === 'slave1' || variant === 'zann_ig2000' ? '#a62c24'
             : variant === 'zann_houndstooth' ? '#7a3d1e'
+            : variant === 'zann_pirate' ? '#7d3327'
             : '#d69128'
         });
         const hullMat = getMat('hull', { map: hullTex, color: 0xffffff, vertexColors: true });
 
         if (variant === 'zann_starviper') {
-          // MandalMotors Virago: diamond-chevron canopy + connected fuselage shoulders, lower mandibles & upper folding crescent wing-blades!
+          // MandalMotors Virago: diamond-chevron canopy + connected fuselage shoulders, lower mandibles & upper folding crescent wing-blades.
           const frontArch = [
             [-0.545, -0.23, -0.83],
             [-0.44, 0.28, -0.76],
@@ -1718,15 +1570,15 @@ export class CockpitView {
           ];
           addMesh(createSweptBeamGeo(innerArch, 0.009, 0.012, false), trimMat);
           addMesh(createSweptBeamGeo([[0.0, 0.46, -0.68], [0.0, 0.51, -0.10], [0.0, 0.49, 0.51]], 0.020, 0.020, false), strutMat);
-          mountGlareScope({ key: 'sv_sc', x: -0.345, y: -0.148, z: -0.64, ry: 0.22, col: '#ffaa38', w: 0.102, h: 0.078, d: 0.070 });
+          mountScope({ key: 'sv_sc', side: -1 });
           for (const side of [-1, 1]) {
             addMesh(createSweptBeamGeo([
               [side * 0.44, 0.28, -0.76],
               [side * 0.46, 0.38, -0.14],
               [side * 0.36, 0.44, 0.50]
             ], 0.018, 0.018, false), strutMat);
-            // Solid side fuselage shoulder connecting cockpit tub (|x|=0.56) to both mandibles & folding wing-blades!
-            addMesh(new THREE.BoxGeometry(0.28, 0.26, 1.38), cowlMat, side * 0.68, -0.24, -0.18, 0, 0, 0, this.procedural, { exterior: true });
+            // Solid side fuselage shoulder connecting cockpit tub (|x|=0.62) to both mandibles & folding wing-blades.
+            addMesh(new THREE.BoxGeometry(0.28, 0.26, 1.38), cowlMat, side * 0.76, -0.24, -0.18, 0, 0, 0, this.procedural, { exterior: true });
             // Connected lower forward mandible extending smoothly from shoulder (z = -0.78) to tip (z = -2.38)
             const lowerMand = createTaperedWingGeo(
               [side * 0.56, -0.32, -0.78],
@@ -1749,7 +1601,7 @@ export class CockpitView {
             addMesh(new THREE.CylinderGeometry(0.016, 0.022, 0.52, 8).rotateX(-Math.PI / 2), trimMat, side * 0.86, 0.24, -2.38, 0, 0, 0, this.procedural, { exterior: true });
           }
         } else if (variant === 'zann_skipray') {
-          // GAT-12 Skipray Blastboat: connected gunship prow + armored cannon sponsons + dorsal fin & side stabilizer wings!
+          // GAT-12 Skipray Blastboat: connected gunship prow + armored cannon sponsons + dorsal fin & side stabilizer wings.
           const frontArch = [
             [-0.55, -0.23, -0.83],
             [-0.50, 0.34, -0.74],
@@ -1760,21 +1612,21 @@ export class CockpitView {
           ];
           addMesh(createSweptBeamGeo(frontArch, 0.032, 0.036, false), strutMat);
           addMesh(createSweptBeamGeo([[-0.30, 0.395, -0.68], [0.30, 0.395, -0.68]], 0.012, 0.014, false), trimMat);
-          mountGlareScope({ key: 'skip_sc', x: 0.345, y: -0.148, z: -0.64, ry: -0.22, col: '#ffaa38', w: 0.106, h: 0.080, d: 0.072 });
+          mountScope({ key: 'skip_sc', side: 1 });
           for (const side of [-1, 1]) {
             addMesh(createSweptBeamGeo([
               [side * 0.32, 0.42, -0.70],
               [side * 0.36, 0.47, -0.12],
               [side * 0.36, 0.44, 0.50]
             ], 0.024, 0.022, false), strutMat);
-            // Armored cannon sponsons bolted directly into the prow + dual forward ion/laser barrels!
+            // Armored cannon sponsons bolted directly into the prow + dual forward ion/laser barrels.
             addMesh(new THREE.BoxGeometry(0.14, 0.12, 0.72), cowlMat, side * 0.36, -0.37, -1.18, -0.025, 0, 0, this.procedural, { exterior: true });
             addMesh(new THREE.CylinderGeometry(0.036, 0.048, 1.55, 10).rotateX(-Math.PI / 2), trimMat, side * 0.36, -0.39, -1.96, -0.025, 0, 0, this.procedural, { exterior: true });
             addMesh(new THREE.CylinderGeometry(0.022, 0.026, 0.52, 8).rotateX(-Math.PI / 2), strutMat, side * 0.36, -0.41, -2.85, -0.025, 0, 0, this.procedural, { exterior: true });
             // Side stabilizer wings bolted to gunship fuselage
             const stabWing = createTaperedWingGeo(
-              [side * 0.56, -0.28, -0.52],
-              [side * 0.56, -0.28, 0.45],
+              [side * 0.62, -0.28, -0.52],
+              [side * 0.62, -0.28, 0.45],
               [side * 1.42, -0.34, 0.15],
               [side * 1.38, -0.34, -0.32],
               0.055
@@ -1786,12 +1638,12 @@ export class CockpitView {
           addMesh(createExtrudedFrameGeo(turOut, turIn, 0.032, 0.004), trimMat, 0, 0.48, -0.22, Math.PI * 0.5, 0, 0);
           // Transverse roof cross-struts physically bracing the overhead dorsal turret ring into the roof rails
           addMesh(new THREE.BoxGeometry(0.72, 0.024, 0.048), strutMat, 0, 0.475, -0.22);
-          // Iconic tall Skipray dorsal stabilizer fin rising cleanly behind the dorsal turret
-          addMesh(new THREE.BoxGeometry(0.06, 0.95, 0.90), hullMat, 0, 0.92, 0.48, -0.18, 0, 0, this.procedural, { exterior: true });
-          // Connected armored gunship prow extending seamlessly from cockpit nose (z = -0.82 to -2.42)
+          // tall Skipray dorsal stabilizer fin rising cleanly behind the dorsal turret
+          addMesh(new THREE.BoxGeometry(0.06, 0.95, 0.90), hullMat, 0, 0.92, 1.1, -0.18, 0, 0, this.procedural, { exterior: true });
+          // Connected armored gunship prow extending smoothly from cockpit nose (z = -0.82 to -2.42)
           addMesh(new THREE.BoxGeometry(0.92, 0.20, 1.62), hullMat, 0, -0.44, -1.62, -0.03, 0, 0, this.procedural, { exterior: true });
         } else if (variant === 'zann_houndstooth') {
-          // Bossk's YV-666 Hound's Tooth: broad 3-pane bridge + connected long weathered tan-rust freighter prow!
+          // Bossk's YV-666 Hound's Tooth: broad 3-pane bridge + connected long weathered tan-rust freighter prow.
           const frontArch = [
             [-0.56, -0.23, -0.83],
             [-0.54, 0.36, -0.76],
@@ -1799,7 +1651,7 @@ export class CockpitView {
             [0.56, -0.23, -0.83]
           ];
           addMesh(createSweptBeamGeo(frontArch, 0.030, 0.034, false), strutMat);
-          mountGlareScope({ key: 'ht_sc', x: 0.345, y: -0.148, z: -0.64, ry: -0.22, col: '#ffaa38', w: 0.106, h: 0.080, d: 0.072 });
+          mountScope({ key: 'ht_sc', side: 1 });
           for (const side of [-1, 1]) {
             addMesh(createSweptBeamGeo([
               [side * 0.28, -0.24, -0.84],
@@ -1819,7 +1671,7 @@ export class CockpitView {
           addMesh(new THREE.BoxGeometry(0.14, 0.12, 2.52), trimMat, -0.57, -0.38, -2.08, -0.02, 0, 0, this.procedural, { exterior: true });
           addMesh(new THREE.BoxGeometry(0.14, 0.12, 2.52), trimMat, 0.57, -0.38, -2.08, -0.02, 0, 0, this.procedural, { exterior: true });
         } else if (variant === 'zann_ig2000') {
-          // IG-88's IG-2000: cold optical slit visor + connected forward armored bridge + elongated twin lance-cannon prongs!
+          // IG-88's IG-2000: cold optical slit visor + connected forward armored bridge + elongated twin lance-cannon prongs.
           const visorOuter = [
             [-0.56, -0.22], [0.56, -0.22],
             [0.52, 0.36], [0.24, 0.44],
@@ -1831,7 +1683,8 @@ export class CockpitView {
             [-0.20, 0.30], [-0.42, 0.24]
           ];
           addMesh(createExtrudedFrameGeo(visorOuter, visorInner, 0.056, 0.007), strutMat, 0, 0.02, -0.78);
-          // Solid armored forward fuselage deck connecting cockpit nose (z = -0.82) to both lance prongs!
+          mountScope({ key: 'ig_sc', side: 1 });
+          // Solid armored forward fuselage deck connecting cockpit nose (z = -0.82) to both lance prongs.
           addMesh(new THREE.BoxGeometry(0.92, 0.18, 0.72), cowlMat, 0, -0.34, -1.14, -0.025, 0, 0, this.procedural, { exterior: true });
           for (const side of [-1, 1]) {
             addMesh(new THREE.BoxGeometry(0.016, 0.22, 0.014), ledLMat, side * 0.46, 0.08, -0.748);
@@ -1845,9 +1698,10 @@ export class CockpitView {
             addMesh(new THREE.CylinderGeometry(0.020, 0.030, 0.88, 8).rotateX(-Math.PI / 2), trimMat, side * 0.37, -0.35, -3.55, -0.025, 0, 0, this.procedural, { exterior: true });
           }
         } else if (variant === 'zann_pirate') {
-          // Scrappy Outer Rim Pirate Fighter: connected nose, muzzle-aligned close-set nose cannons, bolted hazard plate & stub wings!
-          const hazardTex = CockpitView.makePanelTexture('hazard', { stripe: '#e68c1a' });
-          const hazardMat = getMat('hazard', { map: hazardTex, color: 0xffffff, vertexColors: true });
+          // Scrappy Outer Rim Pirate Fighter: connected nose, muzzle-aligned close-set nose cannons & stub wings, mended
+          // with plating off other ships
+          const patchTex = CockpitView.makePanelTexture('hull', { base: '#63747a', dark: '#2b363b' });
+          const patchMat = getMat('patch', { map: patchTex, color: 0xffffff, vertexColors: true });
           const frontArch = [
             [-0.545, -0.23, -0.83],
             [-0.45, 0.34, -0.74],
@@ -1860,9 +1714,9 @@ export class CockpitView {
           addMesh(createSweptBeamGeo([
             [0.14, 0.44, -0.69],
             [0.47, 0.16, -0.77]
-          ], 0.016, 0.018, false), hazardMat);
-          addMesh(new THREE.BoxGeometry(0.76, 0.026, 0.045), hazardMat, 0, -0.235, -0.64, -0.18, 0, 0);
-          mountGlareScope({ key: 'pir_sc', x: -0.345, y: -0.150, z: -0.64, ry: 0.22, col: '#ffaa38', w: 0.098, h: 0.076, d: 0.068 });
+          ], 0.016, 0.018, false), patchMat);
+          addMesh(new THREE.BoxGeometry(0.76, 0.026, 0.045), patchMat, 0, -0.235, -0.64, -0.18, 0, 0);
+          mountScope({ key: 'pir_sc', side: -1 });
           for (const side of [-1, 1]) {
             addMesh(createSweptBeamGeo([
               [side * 0.24, 0.45, -0.68],
@@ -1873,24 +1727,24 @@ export class CockpitView {
             addMesh(new THREE.CylinderGeometry(0.018, 0.024, 1.38, 8).rotateX(-Math.PI / 2), trimMat, side * 0.19, -0.32, -1.62, -0.02, 0, 0, this.procedural, { exterior: true });
             // Connected stub raider wings bolted to fuselage sides
             const stubWing = createTaperedWingGeo(
-              [side * 0.55, -0.26, -0.62],
-              [side * 0.55, -0.26, 0.42],
+              [side * 0.62, -0.26, -0.62],
+              [side * 0.62, -0.26, 0.42],
               [side * 1.28, -0.30, 0.12],
               [side * 1.22, -0.30, -0.42],
               0.045
             );
             addMesh(stubWing, hullMat, 0, 0, 0, 0, 0, 0, this.procedural, { exterior: true });
           }
-          // Connected salvaged nose tapering forward seamlessly from cockpit (z = -0.80 to -2.36) + bolted hazard plate & sensor mast
+          // Connected salvaged nose tapering forward smoothly from cockpit (z = -0.80 to -2.36) + a plate off another ship & sensor mast
           const pirNose = new THREE.CylinderGeometry(0.10, 0.28, 1.56, 6);
           pirNose.rotateY(Math.PI / 6);
           pirNose.scale(1.08, 1.0, 0.78);
           pirNose.rotateX(-Math.PI / 2);
           addMesh(pirNose, hullMat, 0, -0.38, -1.58, -0.035, 0, 0, this.procedural, { exterior: true });
-          addMesh(new THREE.BoxGeometry(0.22, 0.07, 0.82), hazardMat, -0.20, -0.34, -1.42, -0.035, 0.08, 0.22, this.procedural, { exterior: true });
+          addMesh(new THREE.BoxGeometry(0.22, 0.07, 0.82), patchMat, -0.20, -0.34, -1.42, -0.035, 0.08, 0.22, this.procedural, { exterior: true });
           addMesh(new THREE.CylinderGeometry(0.012, 0.018, 0.65, 6).rotateX(-Math.PI / 2), trimMat, -0.26, -0.33, -1.92, -0.02, 0, 0, this.procedural, { exterior: true });
         } else {
-          // Slave I (Firespray-31): curved wrap-around Firespray canopy + rounded armored prow + twin chin cannons & side stabilizer wings!
+          // Slave I (Firespray-31): curved wrap-around Firespray canopy + rounded armored prow + twin chin cannons & side stabilizer wings.
           const frontArch = [
             [-0.56, -0.22, -0.82],
             [-0.52, 0.16, -0.78],
@@ -1902,17 +1756,17 @@ export class CockpitView {
           ];
           addMesh(createSweptBeamGeo(frontArch, 0.026, 0.030, false), strutMat);
           addMesh(createSweptBeamGeo([[0.0, 0.46, -0.68], [0.0, 0.50, -0.10], [0.0, 0.49, 0.51]], 0.022, 0.022, false), strutMat);
-          mountGlareScope({ key: 'slv_sc', x: -0.345, y: -0.148, z: -0.64, ry: 0.22, col: '#ff5238', w: 0.106, h: 0.080, d: 0.072 });
+          mountScope({ key: 'slv_sc', side: -1 });
           for (const side of [-1, 1]) {
             addMesh(createSweptBeamGeo([
               [side * 0.36, 0.39, -0.72],
               [side * 0.38, 0.46, -0.12],
               [side * 0.36, 0.44, 0.50]
             ], 0.020, 0.020, false), trimMat);
-            // Iconic stubby Firespray side stabilizer wings bolted to hull flanks
+            // stubby Firespray side stabilizer wings bolted to hull flanks
             const fireWing = createTaperedWingGeo(
-              [side * 0.56, -0.28, -0.45],
-              [side * 0.56, -0.28, 0.38],
+              [side * 0.62, -0.28, -0.45],
+              [side * 0.62, -0.28, 0.38],
               [side * 1.32, -0.30, 0.14],
               [side * 1.24, -0.30, -0.32],
               0.055
@@ -1944,7 +1798,7 @@ export class CockpitView {
         const hullMat = getMat('hull', { map: hullTex, color: 0xffffff, vertexColors: true });
 
         if (variant === 'rebel_awing') {
-          // A-Wing RZ-1: wide bubble canopy + connected wedge hull, twin red-and-white nose forks & side wingtip blaster pods!
+          // A-Wing RZ-1: wide bubble canopy + connected wedge hull, twin red-and-white nose forks & side wingtip blaster pods.
           const frontArch = [
             [-0.58, -0.22, -0.80],
             [-0.52, 0.36, -0.68],
@@ -1954,7 +1808,7 @@ export class CockpitView {
             [0.58, -0.22, -0.80]
           ];
           addMesh(createSweptBeamGeo(frontArch, 0.015, 0.018, false), strutMat);
-          mountGlareScope({ key: 'aw_sc', x: -0.345, y: -0.158, z: -0.64, ry: 0.22, col: '#56dcff', w: 0.094, h: 0.068, d: 0.064 });
+          mountScope({ key: 'aw_sc', side: -1 });
           // Connected central nose bridge sloping cleanly from cockpit tub (z = -0.82) into the twin nose forks
           addMesh(new THREE.BoxGeometry(0.86, 0.16, 0.45), hullMat, 0, -0.35, -0.96, -0.04, 0, 0, this.procedural, { exterior: true });
           for (const side of [-1, 1]) {
@@ -1963,7 +1817,7 @@ export class CockpitView {
               [side * 0.32, 0.52, -0.06],
               [side * 0.36, 0.44, 0.50]
             ], 0.014, 0.014, false), strutMat);
-            // Iconic twin red-and-white A-Wing forward nose forks smoothly extending from the nose bridge
+            // twin red-and-white A-Wing forward nose forks smoothly extending from the nose bridge
             const fork = createTaperedWingGeo(
               [side * 0.14, -0.34, -0.92],
               [side * 0.48, -0.34, -0.92],
@@ -1974,8 +1828,8 @@ export class CockpitView {
             addMesh(fork, hullMat, 0, 0, 0, 0, 0, 0, this.procedural, { exterior: true });
             // Connected side wedge hull & pivoting side blaster pod (aligned to EaW muzzles [±0.37, -0.14, +0.12])
             const sideWedge = createTaperedWingGeo(
-              [side * 0.56, -0.28, -0.85],
-              [side * 0.56, -0.28, 0.48],
+              [side * 0.62, -0.28, -0.85],
+              [side * 0.62, -0.28, 0.48],
               [side * 0.96, -0.30, 0.35],
               [side * 0.88, -0.30, -0.45],
               0.085
@@ -1985,7 +1839,7 @@ export class CockpitView {
           }
           addMesh(new THREE.BoxGeometry(0.68, 0.018, 0.032), trimMat, 0, -0.238, -0.62, -0.14, 0, 0);
         } else if (variant === 'rebel_vwing') {
-          // Alpha-3 Nimbus V-Wing: narrow Republic interceptor canopy + tapered arrowhead prow + twin vertical radiator wing fins!
+          // Alpha-3 Nimbus V-Wing: narrow Republic interceptor canopy + tapered arrowhead prow + twin vertical radiator wing fins.
           const frontArch = [
             [-0.545, -0.23, -0.83],
             [-0.44, 0.30, -0.74],
@@ -1996,7 +1850,7 @@ export class CockpitView {
           ];
           addMesh(createSweptBeamGeo(frontArch, 0.020, 0.024, false), strutMat);
           addMesh(createSweptBeamGeo([[0, 0.46, -0.66], [0, 0.49, -0.08], [0, 0.49, 0.51]], 0.018, 0.018, false), trimMat);
-          mountGlareScope({ key: 'vw_sc', x: -0.345, y: -0.152, z: -0.64, ry: 0.22, col: '#56dcff', w: 0.098, h: 0.074, d: 0.068 });
+          mountScope({ key: 'vw_sc', side: -1 });
           // Tapered V-Wing wedge arrowhead nose extending cleanly from cockpit dash (z = -0.80 to -2.85)
           const vwNose = new THREE.CylinderGeometry(0.045, 0.26, 2.05, 4);
           vwNose.rotateY(Math.PI / 4);
@@ -2010,16 +1864,16 @@ export class CockpitView {
               [side * 0.28, 0.48, -0.10],
               [side * 0.36, 0.44, 0.50]
             ], 0.016, 0.016, false), strutMat);
-            // Solid short horizontal wing stub connecting fuselage (|x|=0.54) to vertical outer radiator fin (|x|=1.06)
+            // Solid short horizontal wing stub connecting fuselage (|x|=0.62) to vertical outer radiator fin (|x|=1.06)
             const wingStub = createTaperedWingGeo(
-              [side * 0.54, -0.24, -0.58],
-              [side * 0.54, -0.24, 0.46],
+              [side * 0.62, -0.24, -0.58],
+              [side * 0.62, -0.24, 0.46],
               [side * 1.06, -0.24, 0.24],
               [side * 1.06, -0.24, -0.44],
               0.052
             );
             addMesh(wingStub, hullMat, 0, 0, 0, 0, 0, 0, this.procedural, { exterior: true });
-            // Iconic vertical outer V-Wing radiator stabilizer wing fin
+            // vertical outer V-Wing radiator stabilizer wing fin
             addMesh(new THREE.BoxGeometry(0.045, 1.06, 1.18), hullMat, side * 1.06, -0.18, -0.18, 0, 0, side * 0.08, this.procedural, { exterior: true });
             addMesh(new THREE.BoxGeometry(0.022, 0.92, 0.98), trimMat, side * 1.035, -0.18, -0.18, 0, 0, side * 0.08);
             // Twin double-barrel blaster cannons bolted onto wing root
@@ -2027,7 +1881,7 @@ export class CockpitView {
             addMesh(new THREE.CylinderGeometry(0.014, 0.020, 0.92, 8).rotateX(-Math.PI / 2), trimMat, side * 0.78, -0.30, -0.92, 0, 0, 0, this.procedural, { exterior: true });
           }
         } else if (variant === 'rebel_ywing') {
-          // Y-Wing BTL-A4: connected armored forward fuselage + solid shoulder pylons into twin Koensayr nacelles + chin lasers!
+          // Y-Wing BTL-A4: connected armored forward fuselage + solid shoulder pylons into twin Koensayr nacelles + chin lasers.
           const frontArch = [
             [-0.545, -0.23, -0.83],
             [-0.47, 0.37, -0.74],
@@ -2038,8 +1892,8 @@ export class CockpitView {
           ];
           addMesh(createSweptBeamGeo(frontArch, 0.030, 0.034, false), strutMat);
           addMesh(createSweptBeamGeo([[-0.32, 0.415, -0.68], [0.32, 0.415, -0.68]], 0.012, 0.014, false), trimMat);
-          // Classic Y-Wing proton-torpedo bomb-sight scope mounted cleanly on right glare shield
-          mountGlareScope({ key: 'yw_sc', x: 0.345, y: -0.148, z: -0.64, ry: -0.22, col: '#ffaa38', w: 0.106, h: 0.080, d: 0.072 });
+          // The bombsight
+          mountScope({ key: 'yw_sc', side: 1 });
           for (const side of [-1, 1]) {
             addMesh(createSweptBeamGeo([
               [side * 0.34, 0.44, -0.70],
@@ -2047,8 +1901,8 @@ export class CockpitView {
               [side * 0.36, 0.44, 0.50]
             ], 0.024, 0.022, false), strutMat);
             addMesh(new THREE.CylinderGeometry(0.012, 0.012, 0.96, 8).rotateX(-Math.PI / 2), trimMat, side * 0.535, -0.155, -0.22);
-            // Thick armored structural shoulder pylons connecting cockpit fuselage directly into twin Koensayr engine nacelles!
-            addMesh(new THREE.BoxGeometry(0.62, 0.18, 0.85), trimMat, side * 0.78, -0.20, -0.45, 0, 0, 0, this.procedural, { exterior: true });
+            // Thick armored structural shoulder pylons connecting cockpit fuselage directly into twin Koensayr engine nacelles.
+            addMesh(new THREE.BoxGeometry(0.46, 0.18, 0.85), trimMat, side * 0.88, -0.20, -0.45, 0, 0, 0, this.procedural, { exterior: true });
             addMesh(new THREE.CylinderGeometry(0.20, 0.24, 2.45, 12).rotateX(-Math.PI / 2), hullMat, side * 1.12, -0.14, -0.95, 0, 0, 0, this.procedural, { exterior: true });
             addMesh(new THREE.CylinderGeometry(0.16, 0.16, 0.05, 12).rotateX(-Math.PI / 2), darkRecessMat, side * 1.12, -0.14, -2.18);
             // Forward chin laser cannon barrels bolted cleanly to nose
@@ -2066,14 +1920,17 @@ export class CockpitView {
           addMesh(new THREE.BoxGeometry(0.62, 0.22, 1.56), hullMat, 0, -0.40, -1.58, -0.035, 0, 0, this.procedural, { exterior: true });
           addMesh(new THREE.BoxGeometry(0.50, 0.15, 0.26), trimMat, 0, -0.43, -2.42, -0.035, 0, 0, this.procedural, { exterior: true });
         } else if (variant === 'rebel_bwing') {
-          // B-Wing: cylindrical gyro-pod drum + solid starboard collar & main wing spar bolted directly into the cockpit pod!
+          // B-Wing: cylindrical gyro-pod drum + solid starboard collar & main wing spar bolted directly into the cockpit pod.
           const outer10 = makeRegularPoly(10, 0.54, 0.47, 0, 0.06, Math.PI / 10);
           const inner10 = makeRegularPoly(10, 0.48, 0.41, 0, 0.06, Math.PI / 10);
           addMesh(createExtrudedFrameGeo(outer10, inner10, 0.054, 0.007), strutMat, 0, 0, -0.76);
-          const midOut = makeRegularPoly(10, 0.57, 0.50, 0, 0.06, Math.PI / 10);
-          const midIn = makeRegularPoly(10, 0.53, 0.46, 0, 0.06, Math.PI / 10);
-          addMesh(createExtrudedFrameGeo(midOut, midIn, 0.032, 0.004), trimMat, 0, 0, -0.26);
-          mountGlareScope({ key: 'bw_sc', x: -0.345, y: -0.150, z: -0.64, ry: 0.22, col: '#56dcff', w: 0.104, h: 0.078, d: 0.072 });
+          // (a hoop over the pilot, from sill to sill)
+          addMesh(createSweptBeamGeo([
+            [0.585, -0.17, -0.26],
+            ...[0, 1, 2, 3, 4, 5, 6].map(k => [Math.cos((k * Math.PI) / 6) * 0.55, 0.06 + Math.sin((k * Math.PI) / 6) * 0.48, -0.26]),
+            [-0.585, -0.17, -0.26]
+          ], 0.018, 0.02, false), trimMat);
+          mountScope({ key: 'bw_sc', side: -1 });
           for (const ang of [Math.PI * 0.2, Math.PI * 0.4, Math.PI * 0.6, Math.PI * 0.8]) {
             addMesh(createSweptBeamGeo([
               [Math.cos(ang) * 0.51, 0.06 + Math.sin(ang) * 0.44, -0.74],
@@ -2081,14 +1938,14 @@ export class CockpitView {
               [Math.cos(ang) * 0.46, 0.06 + Math.sin(ang) * 0.42, 0.50]
             ], 0.017, 0.018, false), trimMat);
           }
-          // Solid gyro-trunnion arm connecting starboard cockpit pod (x = 0.52) directly to main wing & heavy laser pod (x = 1.34)!
-          addMesh(new THREE.CylinderGeometry(0.14, 0.16, 0.84, 12).rotateZ(-Math.PI / 2), trimMat, 0.92, -0.06, -0.25, 0, 0, 0, this.procedural, { exterior: true });
+          // Solid gyro-trunnion arm connecting starboard cockpit pod (x = 0.64) directly to main wing & heavy laser pod (x = 1.34).
+          addMesh(new THREE.CylinderGeometry(0.14, 0.16, 0.70, 12).rotateZ(-Math.PI / 2), trimMat, 0.99, -0.06, -0.25, 0, 0, 0, this.procedural, { exterior: true });
           addMesh(new THREE.BoxGeometry(0.28, 1.56, 1.85), hullMat, 1.34, -0.04, -0.82, 0, 0, 0, this.procedural, { exterior: true });
-          // Iconic B-Wing tall vertical cross-foil S-blade extending above/below the starboard wing hub
+          // B-Wing tall vertical cross-foil S-blade extending above/below the starboard wing hub
           addMesh(new THREE.BoxGeometry(0.08, 2.65, 1.05), trimMat, 1.38, -0.04, -0.58, 0, 0, 0, this.procedural, { exterior: true });
           addMesh(new THREE.CylinderGeometry(0.044, 0.056, 1.25, 10).rotateX(-Math.PI / 2), trimMat, 1.26, -0.18, -2.28, 0, 0, 0, this.procedural, { exterior: true });
         } else if (variant === 'rebel_z95') {
-          // Z-95 Headhunter: connected straight Incom wings bolted to fuselage + muzzle-aligned wingtip lasers + physically mounted twin analog scopes!
+          // Z-95 Headhunter: connected straight Incom wings bolted to fuselage + muzzle-aligned wingtip lasers + twin round scopes.
           const frontArch = [
             [-0.545, -0.23, -0.83],
             [-0.45, 0.30, -0.75],
@@ -2104,22 +1961,12 @@ export class CockpitView {
               [side * 0.34, 0.48, -0.10],
               [side * 0.36, 0.44, 0.50]
             ], 0.019, 0.019, false), strutMat);
-            // Twin analog radar/targeting scopes bolted cleanly onto left & right glare shield pedestals (zero floating!)
-            mountGlareScope({
-              key: 'z95sc' + side,
-              x: side * 0.345,
-              y: -0.155,
-              z: -0.645,
-              ry: -side * 0.20,
-              col: side < 0 ? '#56dcff' : '#6ef29c',
-              shape: 'cyl',
-              w: 0.098,
-              d: 0.068
-            });
-            // Solid straight horizontal Incom wing connecting fuselage (|x|=0.54) to wingtip (|x|=1.58)!
+            // Twin dials, one each side
+            mountScope({ key: 'z95sc' + side, side, shape: 'cyl', pair: side < 0 });
+            // Solid straight horizontal Incom wing connecting fuselage (|x|=0.62) to wingtip (|x|=1.58).
             const z95Wing = createTaperedWingGeo(
-              [side * 0.54, -0.22, -0.58],
-              [side * 0.54, -0.22, 0.55],
+              [side * 0.62, -0.22, -0.58],
+              [side * 0.62, -0.22, 0.55],
               [side * 1.58, -0.22, 0.25],
               [side * 1.58, -0.22, -0.42],
               0.055
@@ -2135,7 +1982,7 @@ export class CockpitView {
           z95Nose.rotateX(-Math.PI / 2);
           addMesh(z95Nose, hullMat, 0, -0.36, -1.58, -0.035, 0, 0, this.procedural, { exterior: true });
         } else if (variant === 'rebel_falcon') {
-          // Millennium Falcon (YT-1300): iconic conical multi-pane greenhouse cockpit + asymmetric port saucer & twin cargo mandibles!
+          // Millennium Falcon (YT-1300): conical multi-pane greenhouse cockpit + asymmetric port saucer & twin cargo mandibles.
           const gOut = makeRegularPoly(12, 0.42, 0.40, 0, 0.06, Math.PI / 12);
           const gIn = makeRegularPoly(12, 0.36, 0.34, 0, 0.06, Math.PI / 12);
           addMesh(createExtrudedFrameGeo(gOut, gIn, 0.044, 0.006), strutMat, 0, 0, -0.82);
@@ -2149,14 +1996,15 @@ export class CockpitView {
               [Math.cos(a) * 0.48, 0.06 + Math.sin(a) * 0.42, 0.48]
             ], 0.015, 0.017, false), strutMat);
           }
-          // Overhead YT-1300 toggle-switch console physically braced between upper greenhouse mullions
+          mountScope({ key: 'yt_sc', side: -1 });
+          // Overhead YT-1300 switch console physically braced between upper greenhouse mullions
           addMesh(new THREE.BoxGeometry(0.46, 0.048, 0.16), cowlMat, 0, 0.43, -0.44, 0.18, 0, 0);
           addMesh(new THREE.PlaneGeometry(0.36, 0.034), consoleMat, 0, 0.418, -0.356, 0.18, 0, 0);
-          // Asymmetric starboard-mounted cockpit perspective: port corridor neck + curved YT-1300 saucer hull + twin forward mandibles!
-          addMesh(new THREE.BoxGeometry(0.72, 0.36, 0.92), trimMat, -0.88, -0.26, -0.25, 0, 0.18, 0, this.procedural, { exterior: true });
+          // Asymmetric starboard-mounted cockpit perspective: port corridor neck + curved YT-1300 saucer hull + twin forward mandibles.
+          addMesh(new THREE.BoxGeometry(0.72, 0.36, 0.92), trimMat, -1.14, -0.26, -0.25, 0, 0.18, 0, this.procedural, { exterior: true });
           // Curved YT-1300 primary saucer disc flank visible on the port (left) side
           addMesh(new THREE.CylinderGeometry(1.18, 1.24, 0.34, 18), hullMat, -2.05, -0.30, -0.35, 0, 0, 0, this.procedural, { exterior: true });
-          // Twin iconic forward YT-1300 cargo mandibles extending forward to port (with central docking notch between them!)
+          // Twin forward YT-1300 cargo mandibles extending forward to port (with central docking notch between them.)
           const innerMand = createTaperedWingGeo(
             [-1.12, -0.34, -0.95],
             [-1.56, -0.34, -0.95],
@@ -2203,13 +2051,13 @@ export class CockpitView {
             ], 0.020, 0.020, false), strutMat);
           }
 
-          // Classic Luke Skywalker amber targeting-computer CRT hood physically bolted onto left glare shield via solid pedestal
-          mountGlareScope({ key: 'xscope', x: -0.345, y: -0.142, z: -0.645, ry: 0.22, col: '#ffaa38', w: 0.108, h: 0.082, d: 0.074 });
+          // Targeting computer
+          mountScope({ key: 'xscope', side: -1 });
 
-          // Iconic T-65 long faceted hexagonal wedge nose extending seamlessly from cockpit dash (z = -0.76 to -3.72)
-          // Wide hexagonal base embedded cleanly into dash, tapering forward to a sharp sensor tip (rotateX(-PI/2) puts radiusTop forward!).
+          // T-65 long faceted hexagonal wedge nose extending smoothly from cockpit dash (z = -0.76 to -3.72)
+          // Wide hexagonal base embedded cleanly into dash, tapering forward to a sharp sensor tip (rotateX(-PI/2) puts radiusTop forward.).
           const noseGeo = new THREE.CylinderGeometry(0.055, 0.26, 2.65, 6);
-          noseGeo.rotateY(Math.PI / 6); // flat top & bottom faces (authentic T-65 hexagonal fuselage cross-section)
+          noseGeo.rotateY(Math.PI / 6); // flat top & bottom faces (T-65 hexagonal fuselage cross-section)
           noseGeo.scale(1.22, 1.0, 0.72); // wider, lower sleek profile instead of a tall round tube
           noseGeo.rotateX(-Math.PI / 2);
           addMesh(noseGeo, hullMat, 0, -0.345, -2.08, -0.042, 0, 0, this.procedural, { exterior: true });
@@ -2221,16 +2069,16 @@ export class CockpitView {
           // Red-leader dorsal stripe plate flush along the flat top facet of the T-65 nose (zero gap, zero Z-fighting)
           addMesh(new THREE.BoxGeometry(0.11, 0.012, 2.08), trimMat, 0, -0.252, -1.96, -0.071, 0, 0, this.procedural, { exterior: true });
 
-          // FULL CONNECTED 3D S-FOIL WINGS + 4 TURBINE INTAKE NACELLES + MUZZLE-ALIGNED KX9 LASER CANNONS!
+          // FULL CONNECTED 3D S-FOIL WINGS + 4 TURBINE INTAKE NACELLES + MUZZLE-ALIGNED KX9 LASER CANNONS.
           // Real EaW X-Wing muzzles: upper [±0.49, +0.08, -0.09], lower [±0.49, -0.30, -0.09]
           for (const side of [-1, 1]) {
             for (const ud of [-1, 1]) {
               const tipY = ud > 0 ? 0.24 : -0.62;
-              const rootY = ud > 0 ? -0.10 : -0.30;
-              // Solid 3D S-foil wing sweeping cleanly from fuselage root (|x|=0.54, z=-0.35..+0.85) to wingtip (|x|=1.58, z=-0.65..+0.45)!
+              const rootY = ud > 0 ? -0.16 : -0.30;
+              // Solid 3D S-foil wing sweeping cleanly from fuselage root (|x|=0.62, z=-0.35..+0.85) to wingtip (|x|=1.58, z=-0.65..+0.45).
               const sFoilGeo = createTaperedWingGeo(
-                [side * 0.54, rootY, -0.32],
-                [side * 0.54, rootY, 0.88],
+                [side * 0.62, rootY, -0.32],
+                [side * 0.62, rootY, 0.88],
                 [side * 1.58, tipY, 0.45],
                 [side * 1.58, tipY, -0.55],
                 0.048
@@ -2239,7 +2087,7 @@ export class CockpitView {
               // Cylindrical Incom 4L4 turbine intake nacelle mounted cleanly at the wing root
               addMesh(new THREE.CylinderGeometry(0.11, 0.12, 0.82, 12).rotateX(-Math.PI / 2), trimMat, side * 0.72, rootY + ud * 0.06, 0.18, 0, 0, 0, this.procedural, { exterior: true });
               addMesh(new THREE.CylinderGeometry(0.085, 0.085, 0.04, 12).rotateX(-Math.PI / 2), darkRecessMat, side * 0.72, rootY + ud * 0.06, -0.235);
-              // Full-length KX9 laser cannon physically bolted to the outer S-foil wingtip (z = +0.25 to -2.48)!
+              // Full-length KX9 laser cannon physically bolted to the outer S-foil wingtip (z = +0.25 to -2.48).
               addMesh(new THREE.CylinderGeometry(0.022, 0.032, 1.35, 8).rotateX(-Math.PI / 2), cowlMat, side * 1.58, tipY, -0.65, 0, 0, 0, this.procedural, { exterior: true });
               addMesh(new THREE.CylinderGeometry(0.015, 0.022, 1.35, 8).rotateX(-Math.PI / 2), trimMat, side * 1.58, tipY, -1.85, 0, 0, 0, this.procedural, { exterior: true });
               addMesh(new THREE.BoxGeometry(0.055, 0.018, 0.16), hullMat, side * 1.58, tipY, -2.52, 0, 0, 0, this.procedural, { exterior: true });
@@ -2267,13 +2115,7 @@ export class CockpitView {
     if (active) {
       this.buildProceduralCockpit(shipType);
       if (!this.mfdMesh) this.initMfdScreens();
-      if (this.useExternalGlb || globalThis.useExternalCockpits) {
-        const targetUrl = cockpitUrlForShip(shipType);
-        if (!this.glbLoading && this.loadedUrl !== targetUrl) this.loadFotGCockpit(targetUrl);
-      } else {
-        this.procedural.visible = true;
-        this.glbGroup.visible = false;
-      }
+      this.procedural.visible = true;
     }
     this.root.visible = !!active;
     if (!active) return;
@@ -2283,6 +2125,23 @@ export class CockpitView {
     if (this.mfdMesh && this.mfdTimer >= 0.125) {
       this.mfdTimer = 0;
       this.drawMfdScreens(mfdState);
+    }
+
+    // The targeting computers, at 20 Hz, and all of them from the one solution
+    this.scopeTimer += dt;
+    if (this.scopes.length && this.scopeTimer >= 0.05) {
+      this.scopeTimer = 0;
+      const q = shipQuat || camera.quaternion,
+        sol = scopeSolution(mfdState, camera.position, q),
+        time = performance.now() / 1000,
+        roll = mfdState?.fighter?.roll || 0;
+      for (const sc of this.scopes) {
+        // (with no target, a screen nothing moves on need not be drawn again)
+        if (!sol && sc.blank && !sc.style.moves) continue;
+        sc.blank = !sol;
+        drawScope(sc.ctx, sc.style, sol, time, roll);
+        sc.tex.needsUpdate = true;
+      }
     }
 
     // Smooth G-force / angular inertia sway + longitudinal accel/decel punch + subtle boost rumble.
@@ -2302,7 +2161,7 @@ export class CockpitView {
 
     if (scene) {
       this.root.position.copy(camera.position);
-      // Lock cockpit to the ship's orientation so Free-Look rotates only the pilot's head!
+      // Lock cockpit to the ship's orientation so Free-Look rotates only the pilot's head.
       this.root.quaternion.copy(shipQuat || camera.quaternion);
       this.interior.position.set(this.swayX + rx, this.swayY + ry, this.swayZ);
       this.interior.rotation.set(0, 0, this.swayRoll);

@@ -1,15 +1,18 @@
 // Fleet ships of a Starfighter battle: placing ships by the size of their hulls, the Hangar ships, Flash Action's
-// warp-in tiers, staging squadrons between phases, and keeping every ship on station as the line advances.
+// jump-in tiers, staging squadrons between phases, and keeping every ship on station as the line advances.
 // Methods of StarfighterMode (mixed in by starfightermode.js); `this` is the mode.
 
 import { db } from '../gamedata.js';
 import { buildModel, getModelData } from '../model.js';
 import { simRandom } from './simrandom.js';
 import { sfShipScale } from './shipscale.js';
-import { normalizeCapitalStats } from './starfighterfleets.js';
+import { limitShipHandling, normalizeCapitalStats, pickShip } from './starfighterfleets.js';
 
 // Clear space kept between two fleet ships' hulls.
 const HULL_GAP = 140;
+// The longest a squadron or a ship waits its turn to jump in (see jumpIn), in seconds.
+const JUMP_QUEUE = 9;
+const JUMP_QUEUE_SHIP = 2;
 
 // How far each side's fleet anchor sits from the middle of the map: 42% of the width, but never more than 6500 units,
 // so on a huge or massive map the fleets still face each other across one battle rather than 30 km of empty space.
@@ -19,7 +22,51 @@ export const sfFleetSpan = w => {
   return Math.min(width / 2 - 380, Math.max(1650, Math.min(SF_MAX_SPAN, width * 0.42)));
 };
 
+// Squadrons jump in at least this far from any enemy ship's hull, an enemy fighter and one of their own ships' hulls,
+// when there is such a place (see safestPoint).
+const LAUNCH_SHIP_GAP = 1500;
+const LAUNCH_FIGHTER_GAP = 1300;
+const LAUNCH_HULL_GAP = 260;
+// Deep Strike's squadrons fly in from further out, so they get their bearings before they meet anyone.
+const DS_LAUNCH_FIGHTER_GAP = 2400;
+// A Flash Action squadron jumps in this far from the ships being fought over, on its own side of them.
+// (An AI squadron with enemies near there goes back as far as the second, rather than to its side's launch point.)
+const FLASH_LAUNCH_BACK = 2300;
+const FLASH_LAUNCH_FAR = 3200;
+// How many places are looked at for one.
+const LAUNCH_TRIES = 28;
+// A Fleet Battle's squadrons jump in anywhere in this much of the map's width and depth.
+const BF2_LAUNCH_SPAN = 12000 * 0.42;
+
+// The heights of a Flash Action side's ships, in the order they come in.
+const FLASH_HEIGHTS = [70, -90, 110, -40, 50, -120];
+// The older single-ship field a slot fell back to, for a fleet whose slot is empty.
+const SLOT_FALLBACK = { capital: 'flagship', cruiser: 'heavyFrigate', frigate: 'lightFrigate', escortFrigate: 'escort', carrier: 'lightFrigate', corvette: 'raider', convoy: 'convoy', command: 'command', station: 'station' };
+const entryName = e => (Array.isArray(e) ? e[0] : e);
+
 export const fleetMethods = {
+  // One ship for a slot of a side's fleet (sffactions.js): a seeded pick between the slot's ships, so a faction's
+  // variants all take their turn; a fleet without the slot keeps its older single ship.
+  pickFor(st, slot) {
+    const f = st.fleet;
+    return (f.ships?.[slot]?.length && pickShip(f, slot)) || f[SLOT_FALLBACK[slot]] || null;
+  },
+
+  // The first ship of a slot (or its older single field): whether the slot has anything at all.
+  slotFallbackName(st, slot) {
+    return entryName(st.fleet.ships?.[slot]?.[0]) || st.fleet[SLOT_FALLBACK[slot]] || null;
+  },
+
+  // The largest hull of a slot's ships, for laying out lanes before the pick is made.
+  slotHull(f, slot) {
+    const names = (f.ships?.[slot] || []).map(entryName);
+    if (!names.length && f[SLOT_FALLBACK[slot]]) names.push(f[SLOT_FALLBACK[slot]]);
+    let best = null;
+    for (const h of names.map(n => this.hullOf(n)).filter(Boolean))
+      best = best ? { hx: Math.max(h.hx, best.hx), hy: Math.max(h.hy, best.hy), hz: Math.max(h.hz, best.hz), z0: best.z0 } : { ...h };
+    return best;
+  },
+
   // Half the length (hx), half the width (hy) and half the height (hz, with z0 the height of its middle) of a fleet
   // ship of this type, as it will be drawn here, facing along x. Measured from its model before it is made, so ships can be placed by their size before they jump in.
   hullOf(typeName) {
@@ -56,6 +103,156 @@ export const fleetMethods = {
   nearHull(p, u, pad) {
     const b = this.hullBox(u);
     return Math.abs(p.x - b.x) < b.hx + pad && Math.abs(p.y - b.y) < b.hy + pad;
+  },
+
+  // How far point p is from ship u's hull, height and all (0 inside it): its box as it lies, where it will be if it is
+  // still in a jump.
+  hullGap(p, u) {
+    const A = u.hitA || u.visualRadius || 100,
+      B = u.hitB || A * 0.5,
+      h = this.hullHeight(u);
+    const at = u.hyper && !u.hyper.out ? { x: u.hyper.tx, y: u.hyper.ty } : u,
+      c = Math.cos(u.heading || 0),
+      s = Math.sin(u.heading || 0),
+      dx = p.x - at.x,
+      dy = p.y - at.y;
+    return Math.hypot(
+      Math.max(0, Math.abs(dx * c + dy * s) - A),
+      Math.max(0, Math.abs(dy * c - dx * s) - B),
+      Math.max(0, Math.abs((p.z || 0) - (u.z || 0) - h.z0) - h.h)
+    );
+  },
+
+  // How safe point p is for side `st` to jump in at: 1 when it is far enough from everything (LAUNCH_*_GAP), less the
+  // closer it is to the worst of them.
+  launchSafety(st, p) {
+    const fighterGap = this.kind === 'deep_strike' ? DS_LAUNCH_FIGHTER_GAP : LAUNCH_FIGHTER_GAP;
+    let worst = 1;
+    for (const u of this.world.units) {
+      if (u.dead || u.isPad || !u.player || u.player.id < 0) continue;
+      const foe = u.player.team !== st.team;
+      if (u.isFighter) {
+        if (!foe || u.hyper?.out) continue;
+        const at = u.hyper ? { x: u.hyper.tx, y: u.hyper.ty } : u;
+        worst = Math.min(worst, Math.hypot(p.x - at.x, p.y - at.y, (p.z || 0) - (u.z || 0)) / fighterGap);
+      } else if (u.hitA > 0) worst = Math.min(worst, this.hullGap(p, u) / (foe ? LAUNCH_SHIP_GAP : LAUNCH_HULL_GAP));
+    }
+    return worst;
+  },
+
+  // The first safe place of those `place(k)` gives for k = 0, 1, 2..., else the safest of them.
+  safestPoint(st, place, tries = LAUNCH_TRIES) {
+    let best = null,
+      bs = -1;
+    for (let k = 0; k < tries; k++) {
+      const p = place(k),
+        s = this.launchSafety(st, p);
+      if (s >= 1) return p;
+      if (s > bs) {
+        bs = s;
+        best = p;
+      }
+    }
+    return best;
+  },
+
+  // Where a Fleet Battle squadron jumps in, pilots' and the AI's alike: anywhere in the battle, at any height, that is
+  // clear of enemies. `near`: a few thousand units from this ship, facing it.
+  bf2LaunchPoint(st, near = null) {
+    const w = this.world,
+      cx = (w.min.x + w.max.x) / 2,
+      cy = (w.min.y + w.max.y) / 2,
+      spanX = Math.min(BF2_LAUNCH_SPAN, (w.max.x - w.min.x) * 0.42),
+      spanY = Math.min(BF2_LAUNCH_SPAN, (w.max.y - w.min.y) * 0.42),
+      spanZ = Math.max(800, (this.bf2Clearance || 1200) - 350);
+    // Each squadron starts from a height of its own, so they come in at every level.
+    const level = (st.waveZSeq = (st.waveZSeq || 0) + 1) % 5;
+    return this.safestPoint(st, k => {
+      if (near) {
+        const a = Math.atan2(cy - near.y, cx - near.x) + (simRandom() - 0.5) * (1.6 + k * 0.15),
+          d = (near.hitA || 500) + 2600;
+        const x = Math.max(w.min.x + 300, Math.min(w.max.x - 300, near.x + Math.cos(a) * d)),
+          y = Math.max(w.min.y + 300, Math.min(w.max.y - 300, near.y + Math.sin(a) * d));
+        return { x, y, z: (near.z || 0) + (simRandom() - 0.5) * 500, heading: Math.atan2(near.y - y, near.x - x) };
+      }
+      const x = cx + (simRandom() * 2 - 1) * spanX,
+        y = cy + (simRandom() * 2 - 1) * spanY;
+      const z = (((level + k) % 5) + 0.5) / 2.5 - 1;
+      return { x, y, z: z * spanZ + (simRandom() - 0.5) * spanZ * 0.25, heading: Math.atan2(cy - y, cx - x) + (simRandom() - 0.5) * 0.9 };
+    });
+  },
+
+  // Where a Flash Action battle is being fought: the middle of the map in the opening dogfight, then the ships of the
+  // side on defense (its Flagship, else its frigates; those still jumping in count where they will arrive).
+  flashFront() {
+    const w = this.world,
+      def = this.phase === 'dogfight' ? null : this.teamState.get(this.teams[1 - this.attackerTeamIdx]?.id);
+    if (!def) return { x: (w.min.x + w.max.x) / 2, y: (w.min.y + w.max.y) / 2 };
+    const live = u => u && !u.dead;
+    const ships = live(def.flagship) ? [def.flagship] : def.frigates.filter(live);
+    if (!ships.length) return def.midAnchor;
+    const at = k => ships.reduce((n, u) => n + (u.hyper ? u.hyper['t' + k] : u[k]), 0) / ships.length;
+    return { x: at('x'), y: at('y') };
+  },
+
+  // How far forward (along x) a side's squadrons jump in: `x`, or in Flash Action further forward when the battle has
+  // moved away from there, so the flight back is about as long in every phase.
+  launchLine(st, x, back = FLASH_LAUNCH_BACK) {
+    if (this.kind !== 'flash_action') return x;
+    const dir = st.index === 0 ? 1 : -1,
+      front = this.flashFront().x - dir * back;
+    return dir > 0 ? Math.max(x, front) : Math.min(x, front);
+  },
+
+  // Where a pilot's squadron jumps in: in a Fleet Battle, see bf2LaunchPoint. In the other modes, behind the side's
+  // launch point (see launchLine) in one of eight places taken in turn, or when enemies are near there, further along
+  // the side's edge of the battle, at other heights.
+  launchPoint(st) {
+    if (this.kind === 'bf2_fleet_battle') return this.bf2LaunchPoint(st);
+    const w = this.world,
+      dir = st.index === 0 ? 1 : -1,
+      first = st.launchSeq++,
+      lineX = this.launchLine(st, st.stageAnchor.x),
+      clampX = v => Math.max(w.min.x + 260, Math.min(w.max.x - 260, v)),
+      clampY = v => Math.max(w.min.y + 260, Math.min(w.max.y - 260, v));
+    return this.safestPoint(st, k => {
+      const slot = (first + k) % 8,
+        // the first eight places are the launch point's own; then each side of it in turn, further and further out
+        out = k < 8 ? 0 : (k % 2 ? 1 : -1) * 750 * Math.ceil((k - 7) / 2);
+      return {
+        x: clampX(lineX - dir * Math.floor(slot / 4) * 150),
+        y: clampY(st.stageAnchor.y + ((slot % 4) - 1.5) * 190 + out),
+        z: 45 + (slot % 3) * 35 + (k >= 8 ? ((k % 3) - 1) * 220 : 0),
+        heading: st.anchor.heading
+      };
+    });
+  },
+
+  // Where an AI squadron jumps in, outside a Fleet Battle: ahead of its side's line on a wide flank, so dogfights
+  // spread across the battlefield, or when enemies are near there, further back toward its own launch point.
+  wavePoint(st) {
+    const dir = st.index === 0 ? 1 : -1,
+      w = this.world;
+    // Ahead of the Flagship's bow when that is further forward than the frigate line, so no squadron jumps in inside it.
+    // (A convoy's defenders jump in behind it: its ships are small, and their midAnchor is clear of them.)
+    const fl = this.variant === 'convoy' ? null : [st.flagship, st.target].find(u => u && !u.dead) || null;
+    // (A Starbase's defenders jump in level with its middle, on either side of it: it is so deep that its front is most
+    // of the way to the attackers.)
+    const base = fl?.isStructure && this.kind === 'deep_strike' ? this.hullBox(fl) : null;
+    const bowX = fl ? fl.x + dir * (this.hullBox(fl).hx + 480) : st.midAnchor.x;
+    const x0 = base ? fl.x : this.launchLine(st, dir > 0 ? Math.max(st.midAnchor.x, bowX) : Math.min(st.midAnchor.x, bowX));
+    const farX = this.launchLine(st, st.stageAnchor.x, FLASH_LAUNCH_FAR);
+    return this.safestPoint(st, k => {
+      const back = Math.min(1, Math.floor(k / 6) / 4),
+        x = x0 - dir * (fl && k < 6 ? 0 : 120 + simRandom() * 240),
+        y = (base ? fl.y : st.midAnchor.y) + (simRandom() < 0.5 ? -1 : 1) * ((base ? base.hy + 100 : 0) + 280 + simRandom() * (620 + 1400 * back));
+      return {
+        x: Math.max(w.min.x + 260, Math.min(w.max.x - 260, x + (farX - x) * back)),
+        y: Math.max(w.min.y + 260, Math.min(w.max.y - 260, y)),
+        z: -180 + simRandom() * 380,
+        heading: st.anchor.heading + (simRandom() - 0.5) * 0.7
+      };
+    });
   },
 
   // Where a fleet ship of this type, wanted at (x, y) facing along x, goes: the nearest place to it where its whole
@@ -174,13 +371,18 @@ export const fleetMethods = {
     u.noGarrison = true;
     u.sfRole = role;
     u.sfInvincible = role === 'hangar';
+    // a mod's ships at the base game's pace (sffactions.js)
+    if (t._sfSpeedScale) {
+      u.maxSpeed *= t._sfSpeedScale;
+      u.accel *= t._sfSpeedScale;
+    }
     if (role === 'hangar') {
       u.invulnerable = true;
-      u.targetableUnit = false; // No AI bomber, fighter, or cruiser will ever target the invincible rear Hangar ship!
+      u.targetableUnit = false; // No AI bomber, fighter, or cruiser will ever target the invincible rear Hangar ship.
       u.maxSpeed = 0;
       u.turnRate = 0;
     } else if (role === 'flagship' || role === 'capital') {
-      // Monumental dreadnought weight — slow, deliberate turns so EaW pathfinding never pirouettes!
+      // Heavy dreadnought weight: slow, deliberate turns so EaW pathfinding never pirouettes.
       u.maxSpeed *= 0.4;
       u.turnRate *= 0.22;
       u.accel *= 0.4;
@@ -194,6 +396,16 @@ export const fleetMethods = {
       u.maxSpeed *= 0.65;
       u.turnRate *= 0.48;
       u.accel *= 0.65;
+    }
+    if (role !== 'hangar') limitShipHandling(u);
+    // Flash Action's ships sit a little above and below each other (the two sides mirrored), so a line is not a flat
+    // sheet. Nothing like a Fleet Battle's levels: all of it stays within easy reach.
+    if (this.kind === 'flash_action') {
+      const st = this.teamState.get(owner.team?.id);
+      if (st) {
+        const k = (st.heightSeq = (st.heightSeq ?? -1) + 1) % FLASH_HEIGHTS.length;
+        u.z = (u.z || 0) + FLASH_HEIGHTS[k] * (st.index === 0 ? 1 : -1);
+      }
     }
     u.sfStation = { x, y, baseX: x, baseY: y, heading, flankSign, patrolPhase: simRandom() * Math.PI * 2 };
     u.setOrder({ kind: 'idle', face: heading });
@@ -213,7 +425,7 @@ export const fleetMethods = {
         if (hp.isWeapon) hp.inaccuracy = Math.max(hp.inaccuracy || 0, 14);
       }
     }
-    // Cap long-range artillery missile/torpedo ranges on all large ships (prevents Broadside/Marauder cross-map spam!)
+    // Cap long-range artillery missile/torpedo ranges on all large ships (prevents Broadside/Marauder cross-map spam.)
     const MAX_CAP_MISSILE_RANGE = 1050;
     if (u.weapon?.proj && /MISSILE|TORP|ROCKET/i.test(u.weapon.proj.name)) {
       u.weapon.range = Math.min(u.weapon.range || MAX_CAP_MISSILE_RANGE, MAX_CAP_MISSILE_RANGE);
@@ -237,7 +449,7 @@ export const fleetMethods = {
       u.attackRange = Math.min(u.attackRange || MAX_CAP_MISSILE_RANGE, MAX_CAP_MISSILE_RANGE);
     }
     // Boost non-missile turbolaser/laser range on frigates & flagships so fleets trade cinematic low-damage (0.12x)
-    // atmospheric broadsides across the battlefield (while missiles stay capped at 1050u so no Broadside spam!)
+    // atmospheric broadsides across the battlefield (while missiles stay capped at 1050u so no Broadside spam.)
     if (role === 'frigate' || role === 'flagship' || role === 'capital') {
       const ATMO_LASER_RANGE = 2200;
       const isMissileProj = proj => !!(proj && /MISSILE|TORP|ROCKET/i.test(proj.name));
@@ -259,11 +471,30 @@ export const fleetMethods = {
       u.maxRange = Math.max(u.maxRange || 0, ATMO_LASER_RANGE);
       u.attackRange = Math.max(u.attackRange || 0, ATMO_LASER_RANGE);
     }
-    if (warpIn) {
-      // Trigger EaW's native hyperspace warp-in animation ({ f, tx, ty, h, shown })
-      this.world.startHyperspace(u);
-    }
+    if (warpIn) this.jumpIn(u);
     return u;
+  },
+
+  // Brings a squadron or ship in out of hyperspace. Squadrons and ships called in together arrive one after another, a
+  // fraction of a second apart, and so do the craft of a squadron, as no two jumps are ever quite in step. `now`: its
+  // leader does not wait (a pilot's own squadron); `hold`: seconds everyone waits first.
+  jumpIn(e, { now = false, hold = 0 } = {}) {
+    const w = this.world;
+    w.startHyperspace(e);
+    let at = hold;
+    if (!now) {
+      const from = Math.max(w.time + hold, this.nextJumpAt || 0),
+        most = e.isSquad ? JUMP_QUEUE : JUMP_QUEUE_SHIP;
+      at = from - w.time;
+      if (at - hold > most) at = hold + simRandom() * most;
+      else this.nextJumpAt = from + 0.2 + simRandom() * 0.45;
+    }
+    for (const u of e.isSquad ? e.fighters : [e]) {
+      if (u.dead || !u.hyper) continue;
+      if (at > 0) u.hyper.holdUntil = w.time + at;
+      at += 0.07 + simRandom() * 0.2;
+    }
+    if (e.isSquad) e.hyper += at;
   },
 
   // A point on the map, `pad` inside its edges.
@@ -277,14 +508,14 @@ export const fleetMethods = {
   // edge of one frigate lane, and pilots launch from just ahead of its bow.
   fleetLanes(st) {
     const f = st.fleet;
-    const flag = this.hullOf(f.flagship) || { hx: 1000, hy: 500 };
-    const frigHy = Math.max(200, ...[f.lightFrigate, f.heavyFrigate].map(n => this.hullOf(n)?.hy || 0));
+    const flag = this.slotHull(f, 'capital') || { hx: 1000, hy: 500 };
+    const frigHy = Math.max(200, ...['frigate', 'cruiser'].map(s => this.slotHull(f, s)?.hy || 0));
     const frigate = Math.max(390, flag.hy + frigHy + HULL_GAP + 60);
     // Where the Flagship's bow will be, so the escorts that come before it screen ahead of it rather than sit in its way.
     const dir = st.index === 0 ? 1 : -1,
       w = this.world;
     const flagX = Math.max(w.min.x + flag.hx + 120, Math.min(w.max.x - flag.hx - 120, st.anchor.x));
-    const escHx = this.hullOf(f.escort)?.hx || 120;
+    const escHx = this.slotHull(f, 'escortFrigate')?.hx || 120;
     const ahead = (a, b) => (dir > 0 ? Math.max(a, b) : Math.min(a, b));
     const escortX = ahead(st.midAnchor.x + dir * 130, flagX + dir * (flag.hx + HULL_GAP + escHx));
     return { flag, frigate, hangar: frigate + frigHy + HULL_GAP, escortX };
@@ -294,8 +525,15 @@ export const fleetMethods = {
     this.phase = 'dogfight';
     this.morale = 0;
     this.attackerTeamIdx = -1;
-    // Invincible rear Hangar / Staging Ships warp in when the battle goes live (safe spawn & re-arm protection far behind the line)
-    for (const st of this.teamState.values()) this.spawnHangarShip(st);
+    // Each side's invincible Hangar ship, far behind its line: it waits in hyperspace through the Hangar, and comes in
+    // when the battle goes live, in front of the opening's cameras (starfightermode.js beginLiveBattle).
+    for (const st of this.teamState.values()) {
+      this.spawnHangarShip(st);
+      if (st.hangarShip) {
+        this.world.startHyperspace(st.hangarShip);
+        st.hangarShip.hyper.holdUntil = 1e9;
+      }
+    }
   },
 
   // A side's invincible Hangar ship, behind its line on the outer edge of a frigate lane; pilots launch from just
@@ -304,10 +542,13 @@ export const fleetMethods = {
     const side = st.index === 0 ? -1 : 1,
       dir = -side;
     const lanes = this.fleetLanes(st);
-    const hangarHy = this.hullOf(st.fleet.lightFrigate)?.hy || 150;
-    st.hangarShip = this.spawnCapital(st.owner, st.fleet.lightFrigate, st.stageAnchor.x, st.stageAnchor.y + side * (lanes.hangar + hangarHy), st.anchor.heading, 1.0, 'hangar', false);
+    // the side's carrier: where its pilots launch and re-arm
+    const carrier = this.pickFor(st, 'carrier');
+    const hangarHy = this.hullOf(carrier)?.hy || 150;
+    st.hangarShip = this.spawnCapital(st.owner, carrier, st.stageAnchor.x, st.stageAnchor.y + side * (lanes.hangar + hangarHy), st.anchor.heading, 1.0, 'hangar', false);
     const hs = st.hangarShip;
-    if (hs) st.stageAnchor = this.clearPoint(hs.x + dir * ((hs.hitA || 150) + 260), hs.y, st.anchor.heading);
+    // (room for the eight launch places, two deep, clear of its bow)
+    if (hs) st.stageAnchor = this.clearPoint(hs.x + dir * ((hs.hitA || 150) + 480), hs.y, st.anchor.heading);
   },
 
   warpInDefenseTier(defSt, tier) {
@@ -321,88 +562,55 @@ export const fleetMethods = {
       title = 'REINFORCEMENTS ARRIVING',
       subtitle = '';
 
-    const defFac = (defSt.team.factionName || defSt.team.faction || 'DEFENDER').toUpperCase();
+    const defFac = this.sideName(defSt).toUpperCase();
     const lanes = this.fleetLanes(defSt);
     if (tier === 1) {
-      const a = this.spawnCapital(defSt.owner, f.lightFrigate, defSt.midAnchor.x, defSt.midAnchor.y + lanes.frigate, defSt.anchor.heading, 0.75, 'frigate', true);
-      const b = this.spawnCapital(defSt.owner, f.lightFrigate, defSt.midAnchor.x, defSt.midAnchor.y - lanes.frigate, defSt.anchor.heading, 0.75, 'frigate', true);
-      const e = this.spawnCapital(defSt.owner, f.escort, lanes.escortX, defSt.midAnchor.y, defSt.anchor.heading, 0.9, 'escort', true);
+      const a = this.spawnCapital(defSt.owner, this.pickFor(defSt, 'frigate'), defSt.midAnchor.x, defSt.midAnchor.y + lanes.frigate, defSt.anchor.heading, 0.75, 'frigate', true);
+      const b = this.spawnCapital(defSt.owner, this.pickFor(defSt, 'frigate'), defSt.midAnchor.x, defSt.midAnchor.y - lanes.frigate, defSt.anchor.heading, 0.75, 'frigate', true);
+      const e = this.spawnCapital(defSt.owner, this.pickFor(defSt, 'escortFrigate'), lanes.escortX, defSt.midAnchor.y, defSt.anchor.heading, 0.9, 'escort', true);
       if (a) defSt.frigates.push(a);
       if (b) defSt.frigates.push(b);
       if (e) defSt.escorts.push(e);
-      subtitle = `${defFac} LIGHT FRIGATES WARPING IN`;
+      subtitle = `${defFac} LIGHT FRIGATES`;
     } else if (tier === 2) {
-      const a = this.spawnCapital(defSt.owner, f.heavyFrigate, defSt.midAnchor.x - dir * 120, defSt.midAnchor.y + lanes.frigate, defSt.anchor.heading, 0.9, 'frigate', true);
-      const b = this.spawnCapital(defSt.owner, f.heavyFrigate, defSt.midAnchor.x - dir * 120, defSt.midAnchor.y - lanes.frigate, defSt.anchor.heading, 0.9, 'frigate', true);
-      const e = this.spawnCapital(defSt.owner, f.escort, lanes.escortX - dir * 40, defSt.midAnchor.y, defSt.anchor.heading, 0.9, 'escort', true);
+      const a = this.spawnCapital(defSt.owner, this.pickFor(defSt, 'cruiser'), defSt.midAnchor.x - dir * 120, defSt.midAnchor.y + lanes.frigate, defSt.anchor.heading, 0.9, 'frigate', true);
+      const b = this.spawnCapital(defSt.owner, this.pickFor(defSt, 'cruiser'), defSt.midAnchor.x - dir * 120, defSt.midAnchor.y - lanes.frigate, defSt.anchor.heading, 0.9, 'frigate', true);
+      const e = this.spawnCapital(defSt.owner, this.pickFor(defSt, 'escortFrigate'), lanes.escortX - dir * 40, defSt.midAnchor.y, defSt.anchor.heading, 0.9, 'escort', true);
       if (a) defSt.frigates.push(a);
       if (b) defSt.frigates.push(b);
       if (e) defSt.escorts.push(e);
       focusX = defSt.midAnchor.x - dir * 120;
-      subtitle = `${defFac} HEAVY FRIGATES WARPING IN`;
+      subtitle = `${defFac} HEAVY FRIGATES`;
     } else if (tier === 3) {
-      defSt.flagship = this.spawnCapital(defSt.owner, f.flagship, defSt.anchor.x, defSt.anchor.y, defSt.anchor.heading, 1.0, 'flagship', true);
+      defSt.flagship = this.spawnCapital(defSt.owner, this.pickFor(defSt, 'capital'), defSt.anchor.x, defSt.anchor.y, defSt.anchor.heading, 1.0, 'flagship', true);
+      defSt.flagEscortRespawns = 0;
       // Its escorts screen its bow.
       const fl = defSt.flagship;
-      const bow = fl ? fl.x + dir * (this.hullBox(fl).hx + (this.hullOf(f.escort)?.hx || 120) + HULL_GAP) : defSt.anchor.x + dir * 280;
+      const bow = fl ? fl.x + dir * (this.hullBox(fl).hx + (this.slotHull(f, 'escortFrigate')?.hx || 120) + HULL_GAP) : defSt.anchor.x + dir * 280;
       const spread = Math.max(420, (lanes.flag.hy || 0) * 0.7);
       for (const oy of [-spread, 0, spread]) {
-        const e = this.spawnCapital(defSt.owner, f.escort, bow, (fl ? fl.y : defSt.anchor.y) + oy, defSt.anchor.heading, 0.8, 'escort', true);
+        const e = this.spawnCapital(defSt.owner, this.pickFor(defSt, 'escortFrigate'), bow, (fl ? fl.y : defSt.anchor.y) + oy, defSt.anchor.heading, 0.8, 'escort', true);
         if (e) defSt.escorts.push(e);
       }
       focusX = fl ? fl.x : defSt.anchor.x;
       focusY = fl ? fl.y : defSt.anchor.y;
       title = 'CAPITAL SHIP ARRIVING';
-      subtitle = `${defFac} FLAGSHIP & ESCORTS WARPING IN`;
+      subtitle = `${defFac} FLAGSHIP AND ESCORTS`;
     }
 
     const dur = tier >= 3 ? 7.5 : 6.5;
-    // The fighters' jump waits out the cutscene, so pilots ride the hyperspace tunnel in once it ends instead of
-    // arriving unseen while the camera is on the fleet.
-    this.resetSquadronPositions(dur);
+    this.protectPilots(dur);
     this.cutsceneTimer = dur;
     this.cutsceneInfo = { focusX, focusY, focusZ: 30, heading: defSt.anchor.heading, tier, title, subtitle, duration: dur, teamId: defSt.team.id };
     this.world.onEvent('sfCutscene', this.cutsceneInfo);
   },
 
-  resetSquadronPositions(holdFor = 0) {
-    // Reposition active fighters to clean staging lines so neither side can spawn-camp or snipe early
-    for (const st of this.teamState.values()) {
-      let row = 0;
-      for (const sq of this.world.squads) {
-        if (sq.dead || sq.player?.team !== st.team) continue;
-        const sy = st.stageAnchor.y + ((row++ % 5) - 2) * 140;
-        const sx = st.stageAnchor.x;
-        sq.x = sx;
-        sq.y = sy;
-        for (let i = 0; i < sq.fighters.length; i++) {
-          const f = sq.fighters[i];
-          if (f.dead) continue;
-          f.x = sx + (i % 2) * 35;
-          f.y = sy + (i - 2) * 28;
-          f.z = 15 + (i % 3) * 10;
-          f.heading = st.anchor.heading;
-          f.pitch = 0;
-          f.roll = 0;
-          f.speed = f.maxSpeed * 0.8;
-          f.hyper = null;
-          if (f.fstate) {
-            f.fstate.battlefrontPose = null;
-            f.fstate.oobRemaining = 0;
-          }
-          f.oobTimer = 0;
-        }
-        // Squadrons jump back in to their staging slot instead of blinking there: startHyperspace takes the slot just set
-        // as each fighter's arrival point and sends it out along its heading first.
-        if (sq.fighters.some(f => !f.dead)) {
-          this.world.startHyperspace(sq);
-          // A repositioning jump is not a reinforcement: no arrival vulnerability.
-          for (const f of sq.fighters) {
-            f.vulnerable = null;
-            if (holdFor > 0 && f.hyper) f.hyper.holdUntil = this.world.time + holdFor;
-          }
-        }
-      }
+  // Fighters, pilots' and the AI's alike, fly and fight on through a cutscene. A pilot's squadron cannot be hurt while
+  // the cutscene has the controls.
+  protectPilots(holdFor) {
+    for (const sq of this.world.squads) {
+      if (sq.dead || !(sq.player?.human || sq.sfPlayerOwner !== undefined)) continue;
+      for (const f of sq.fighters) if (!f.dead) f.spawnProtectUntil = Math.max(f.spawnProtectUntil || 0, this.world.time + holdFor + 1);
     }
   },
 
@@ -418,12 +626,14 @@ export const fleetMethods = {
       const fleetShips = [st.hangarShip, st.flagship, ...st.capitals, ...st.frigates, ...liveEscorts, st.raider].filter(u => u && !u.dead && !u.hyper);
       for (const u of fleetShips) {
         const home = u.sfStation;
-        if (!home) continue;
+        // (a ship on a course of its own flies it, and a Deep Strike cruiser on one only chooses where to point)
+        if (this.kind === 'deep_strike' && u.sfCruiser && u.sfFlight && this.variant === 'capital') this.cruiserFacing(u, this.coursePoint(u.sfFlight.along).heading);
+        if (!home || u.sfFlight) continue;
         const heavy = u.sfRole === 'flagship' || u.sfRole === 'capital';
         const rankStop = heavy ? flagshipStop : frigateStop;
-        // Frigates & Flagships glacially creep toward their forward stop line once battle is live (never crowding center!).
+        // Frigates & Flagships glacially creep toward their forward stop line once battle is live (never crowding center.).
         if (this.kind === 'deep_strike') {
-          // Deep Strike's target holds its station.
+          // A Starbase's cruisers hold their station.
         } else if (this.matchLive && (u.sfRole === 'frigate' || heavy)) {
           const stopX = cx + sign * Math.max(220, rankStop);
           const distToStop = (stopX - home.x) * dir;
@@ -437,7 +647,7 @@ export const fleetMethods = {
             home.y = nextPos.y;
           }
         } else if (this.matchLive && u.sfRole === 'escort') {
-          // Corvettes fly smooth, continuous, evenly-spaced elliptical screening orbits (never awkward back-and-forth U-turns!)
+          // Corvettes fly smooth, continuous, evenly-spaced elliptical screening orbits (never awkward back-and-forth U-turns.)
           const eIdx = Math.max(0, liveEscorts.indexOf(u));
           const eCount = Math.max(1, liveEscorts.length);
           const orbitCenter =
@@ -458,8 +668,10 @@ export const fleetMethods = {
         const drift = Math.hypot(u.x - home.x, u.y - home.y);
         if (drift > 45) {
           u.setOrder({ kind: 'move', x: home.x, y: home.y, attack: false });
-        } else if (!u.order || u.order.kind !== 'idle') {
-          u.setOrder({ kind: 'idle', face: home.heading });
+        } else {
+          const face = this.kind === 'deep_strike' && u.sfCruiser ? this.cruiserFacing(u, home.heading) : home.heading;
+          if (!u.order || u.order.kind !== 'idle') u.setOrder({ kind: 'idle', face });
+          else if (this.kind === 'deep_strike' && u.order.face !== face) u.order.face = u.tip = face;
         }
       }
     }

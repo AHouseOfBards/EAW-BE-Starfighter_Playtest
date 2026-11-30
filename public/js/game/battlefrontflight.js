@@ -2,6 +2,7 @@
 // S-Foil / ability sync, and wingman tactical escort & formation logic.
 // Extracted from sim.js so vanilla RTS simulation code stays clean and upstream-friendly.
 
+import { crash } from './sfcrash.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
 import { useAbility } from './abilities.js';
 import { wrapAngle as wrapAngleShared } from './fighterflight.js';
@@ -43,7 +44,7 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
     const tNorm = (clamp(D.throttle, -1, 1) + 1) * 0.5;
     const effectiveSFoilsClosed = caps.hasSFoils && D.sFoils === false;
 
-    // Class-dependent minimum combat speed (no 0-speed space hovering, even under Ion/Tractor Beam speed debuffs!):
+    // Class-dependent minimum combat speed (no 0-speed space hovering, even under Ion/Tractor Beam speed debuffs.):
     // Interceptors ~28%, standard fighters ~24%, heavy bombers/gunships ~20%.
     const minFrac = phys.minSpeedFrac ?? (phys.damp <= 0.21 ? 0.28 : phys.damp <= 0.29 ? 0.24 : 0.2);
     const effTop = Math.max((u.maxSpeed || 120) * 0.45, top || 0);
@@ -188,12 +189,14 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       fUpZ = 1 - 2 * (q.x * q.x + q.y * q.y);
 
     let collided = false;
-    let maxImpactDot = 0;
+    let maxImpactDot = 0,
+      into = 0; // how squarely it flew into a surface, not away from one (0 to 1)
     let collNx = 0,
       collNy = 0,
       collNz = 0;
     const hitN = { x: 0, y: 0, z: 1 };
     const recordNormal = (nnx, nny, nnz, dot) => {
+      into = Math.max(into, -(_bfFwd.x * nnx + _bfFwd.y * nny + _bfFwd.z * nnz));
       if (dot >= maxImpactDot) {
         maxImpactDot = dot;
         collNx = nnx;
@@ -321,7 +324,7 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
         let candX = hitX + slideX * 0.45 + bnx * clear;
         let candY = hitY + slideY * 0.45 + bny * clear;
         let candZ = hitZ + slideZ * 0.45 + bnz * clear;
-        // Anti-tunneling corner-seam guard: verify the slid destination doesn't cross a second triangle!
+        // Anti-tunneling corner-seam guard: verify the slid destination doesn't cross a second triangle.
         const verifyHit = world.meshStepNormal(obs, u0x, u0y, u0z, candX, candY, candZ, hitN);
         if (verifyHit >= 0) {
           candX = u0x + (candX - u0x) * Math.max(0, verifyHit - 0.15) + hitN.x * 2.2;
@@ -355,7 +358,7 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
           nx2 += hitN.x * pen;
           ny2 += hitN.y * pen;
           nz += hitN.z * pen;
-          // Only trigger speed-braking if a wing deeply hits the surface (not a near-miss graze while weaving!).
+          // Only trigger speed-braking if a wing deeply hits the surface (not a near-miss graze while weaving.).
           if (stHit < 0.62) {
             recordNormal(hitN.x, hitN.y, hitN.z, 0.28);
             collided = true;
@@ -424,12 +427,16 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
           }
         }
       }
+      // (a pilot on another page says when they crash: the host's copy of their craft only follows)
+      if (world.starfighterMode && !world.flownElsewhere?.(u)) crash(world, u, spd * into);
       if (world.time - (st.lastScrapeAt || -10) > 0.55 && spd > 65 && maxImpactDot >= 0.28) {
         st.lastScrapeAt = world.time;
-        const impactDmg = Math.min(16, spd * (0.012 + maxImpactDot * 0.03));
-        world.damage(u, impactDmg, { damageType: 'Damage_Default', shields: true, quiet: true });
-        const scrapeSfx = u.type?.str('SFXEvent_Damaged_By_Asteroid') || 'Unit_Ship_Hull_Hit';
-        if (u.id === world.possessedEntityId) world.audio.play?.(scrapeSfx, nx2, ny2);
+        if (!world.starfighterMode) {
+          const impactDmg = Math.min(16, spd * (0.012 + maxImpactDot * 0.03));
+          world.damage(u, impactDmg, { damageType: 'Damage_Default', shields: true, quiet: true });
+        }
+        const scrapeSfx = u.type?.str('SFXEvent_Damaged_By_Asteroid') || 'SFX_Asteroid_Detonation';
+        if (u.id === world.possessedEntityId) world.audio.play?.(scrapeSfx, nx2, ny2, undefined, nz);
       }
     }
 
@@ -534,7 +541,7 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       const lp = lead.pitch || 0,
         cp = Math.cos(lp),
         sp = Math.sin(lp);
-      // True 3D formation projection using leader heading, pitch & damped roll so wingmen climb, dive & bank in formation!
+      // True 3D formation projection using leader heading, pitch & damped roll so wingmen climb, dive & bank in formation.
       const lr = clamp((lead.roll || 0) * 0.45, -0.55, 0.55);
       const cr = Math.cos(lr),
         sr = Math.sin(lr);

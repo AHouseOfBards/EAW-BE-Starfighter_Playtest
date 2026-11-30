@@ -440,6 +440,9 @@ export class Instances {
         !!u.buildAnim ||
         !!u.construction ||
         u.pendingProxies.length > 0;
+      // A still piece of scenery whose idle animation was not stepped this frame (render.js) has every part where it
+      // was last frame: no need to place them all again.
+      const kept = whole && u.animIdle && !!u.anim && !u.isMobile && obj.parent === scene && !(u.instWarm > 0) && !u.buildAnim && !u.construction && !u.pendingProxies.length;
       if (u.instWarm > 0) u.instWarm--;
       // the shadow pass places a static unit's parts from its current matrix and their offsets (see updateShadows)
       u.instStatic = !whole;
@@ -452,7 +455,9 @@ export class Instances {
         put.push(obj);
         continue;
       }
-      if (whole) obj.updateWorldMatrix(obj.parent !== scene, true);
+      if (kept) {
+        // (its matrices are last frame's)
+      } else if (whole) obj.updateWorldMatrix(obj.parent !== scene, true);
       else obj.matrixWorld.copy(obj.matrix);
       if (!inView) {
         // Only the shadow pass, which has already drawn this frame, needs a ship off screen; it keeps
@@ -465,7 +470,16 @@ export class Instances {
         tg = 0,
         tb = 0,
         ta = 0;
-      if (u.hyper) ta = Math.max(0, Math.min(1, u.hyper.dark ?? 1));
+      if (u.hyper) {
+        // The starfighter modes light a jumping hull rather than darken it (hyperfx.js sets its glow).
+        const g = u.hyperGlow;
+        if (g) {
+          tr = g[0];
+          tg = g[1];
+          tb = g[2];
+          ta = g[3];
+        } else ta = Math.max(0, Math.min(1, u.hyper.dark ?? 1));
+      }
       else if (u.haze && u.haze.color.w !== 0) {
         const c = u.haze.color;
         tr = c.x;
