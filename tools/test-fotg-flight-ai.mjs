@@ -368,4 +368,67 @@ for (const [diff, firstFire] of [
   }
 }
 
+// 12. Homing shots: a hard break close to impact can shake the lock (the shot flies on without a target), a bomber
+// more often than a fighter; a shot still far off, a friendly one, or one at another craft is never shaken. Rolled once
+// per shot and deterministic (the same on every machine).
+{
+  const shake = (u, place = d => ({ x: u.x - d, y: u.y, z: u.z }), d = 100, team = 'B') => {
+    const w = makeWorld();
+    w.projectiles = [];
+    let shaken = 0;
+    for (let id = 1; id <= 300; id++) {
+      const p = { id, missile: true, homing: true, target: u, ...place(d), speed: 600, vx: 600, vy: 0, team };
+      w.projectiles = [p];
+      w.time += 1 / 30;
+      evaluateFotGFlightAI(w, u, 1 / 30, { squad: null, lead: u, mode: 'combat', tgt: null, top: 260, low: 80, gzBase: 0 });
+      if (p.target === null) shaken++;
+    }
+    return shaken / 300;
+  };
+  const bomber = { ...makeFighter(40), type: { name: 'Y-Wing' }, sfEventBomber: true, player: { team: 'A' } };
+  const fighter = { ...makeFighter(41), type: { name: 'X-Wing' }, player: { team: 'A' } };
+  const b = shake(bomber),
+    f = shake(fighter);
+  assert(b > 0.3 && b < 1, `a bomber shakes a good share of the shots at it (${b.toFixed(2)})`);
+  assert(f > 0.1 && f < b * 0.75, `a fighter shakes fewer (${f.toFixed(2)} against ${b.toFixed(2)})`);
+  assert.equal(shake({ ...makeFighter(40), type: { name: 'Y-Wing' }, sfEventBomber: true, player: { team: 'A' } }), b, 'the same craft and shots: the same result');
+  assert.equal(shake(bomber, undefined, 2000), 0, 'a shot still far off is not shaken');
+  assert.equal(shake(bomber, undefined, 100, 'A'), 0, 'a friendly shot is not shaken');
+  // A shot homing on another craft is not this craft's to shake.
+  {
+    const w = makeWorld(),
+      other = makeFighter(43);
+    let shaken = 0;
+    for (let id = 1; id <= 100; id++) {
+      const p = { id, missile: true, homing: true, target: other, x: bomber.x - 100, y: bomber.y, z: 0, speed: 600, vx: 600, vy: 0, team: 'B' };
+      w.projectiles = [p];
+      w.time += 1 / 30;
+      evaluateFotGFlightAI(w, bomber, 1 / 30, { squad: null, lead: bomber, mode: 'combat', tgt: null, top: 260, low: 80, gzBase: 0 });
+      if (p.target !== other) shaken++;
+    }
+    assert.equal(shaken, 0, 'shots at another craft are left alone');
+  }
+}
+
+// 13. A bomber squadron sent at a ship (an attack order) and still on its way dashes for it: it heads for the target
+// and does not turn to fight a pursuer.
+{
+  const w = makeWorld();
+  w.projectiles = [];
+  const target = { isSquad: false, dead: false, x: 6000, y: 0, z: 0, hitRadius: 300 };
+  const lead = { ...makeFighter(50, 0, 0, 0, Math.PI / 2), type: { name: 'Y-Wing' }, player: { team: 'A' } };
+  const sq = { isSquad: true, sfAiBomber: true, mode: 'move', order: { kind: 'attack', target }, target: null, fighters: [lead] };
+  lead.squad = sq;
+  const r = evaluateFotGFlightAI(w, lead, 1 / 30, { squad: sq, lead, mode: 'move', tgt: null, top: 260, low: 80, gzBase: 0 });
+  assert.equal(lead.fstate.fotg.state, FOTG_STATE.DASH, 'a bomber on its way to its target dashes');
+  assert(r.gx > 1000 && Math.abs(r.gy) < r.gx, `the dash heads for the target (goal ${Math.round(r.gx)}, ${Math.round(r.gy)})`);
+  assert(r.want > 260, `far from it, the dash is flown on a boost (want ${Math.round(r.want)})`);
+  // A fighter squadron on the same order does not dash.
+  const fl = { ...makeFighter(51), type: { name: 'X-Wing' }, player: { team: 'A' } };
+  const fsq = { isSquad: true, mode: 'move', order: { kind: 'attack', target }, target: null, fighters: [fl] };
+  fl.squad = fsq;
+  evaluateFotGFlightAI(w, fl, 1 / 30, { squad: fsq, lead: fl, mode: 'move', tgt: null, top: 260, low: 80, gzBase: 0 });
+  assert.notEqual(fl.fstate.fotg.state, FOTG_STATE.DASH, 'a fighter squadron does not dash');
+}
+
 console.log('fotg flight ai: ok');

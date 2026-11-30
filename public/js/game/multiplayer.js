@@ -14,7 +14,7 @@ import { listingContent, listLocalPref, setListLocalPref, describeListing, detai
 import { listSaves, getSave, deleteSave, importSaveFile, validate, packSave, unpackSave } from './savegame.js';
 import { inApp } from '../platform.js';
 import { optionBoxes, offersRandomEvents, popCapRowsLayout, popCapSliders, popCapText } from './campaignsettings.js';
-import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog } from './starfightermodes.js';
+import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog, sfSquadsPerSide } from './starfightermodes.js';
 
 const T = (id, fallback) => {
   const s = db.text.get(id);
@@ -567,7 +567,8 @@ export async function openMultiplayer({
     }
     let failed = null;
     try {
-      games = (await listGames()).filter(g => !g.started);
+      // a starfighter battle takes pilots while it is being fought (sfnet.js)
+      games = (await listGames()).filter(g => !g.started || isSfMode(g.mode));
     } catch (e) {
       failed = e;
       games = [];
@@ -1084,6 +1085,8 @@ async function openStaging(args) {
   };
   const campaign = () => st.type === 'campaign';
   const starfighter = () => isSfMode(st.type);
+  // (a controller is for the Starfighter modes only: in another, it can only leave: menupad.js)
+  dlg.padScope = () => starfighter() || new Set(['IDC_LAN_CANCEL_BUTTON']);
   const SLOTS = Math.max(rowsOf(dlg) || ROWS, starfighter() ? 10 : 0);
   let slots = Array.from({ length: SLOTS }, (_, i) => ({
     kind: i === 0 ? 'human' : starfighter() ? 'open' : i === 1 ? 'open' : 'closed',
@@ -1104,6 +1107,7 @@ async function openStaging(args) {
   const chat = [];
   let told = '';
   let left = false;
+  let askedSide = false;
 
   const note = document.createElement('div');
   note.className = 'dlg-txt';
@@ -1150,9 +1154,8 @@ async function openStaging(args) {
   };
 
   const humans = () => slots.filter(s => s.kind === 'human');
-  const listing = () =>
-    kind !== 'lan' &&
-    net.setListing({
+  const listing = () => kind !== 'lan' && net.setListing(listingMeta());
+  const listingMeta = () => ({
       name: st.name,
       host: name,
       map: st.mapFile,
@@ -1198,6 +1201,15 @@ async function openStaging(args) {
       (a, b) => a - b
     );
   const manyTeams = () => spaceTeams() && usedTeams().length > 2;
+  // A starfighter battle's side holds one human pilot a squadron at most (the mode's squadrons a side; AI flies the rest).
+  const sidePilots = () => sfSquadsPerSide(st.type);
+  const pilotsOn = (t, except = null) => slots.filter(x => x !== except && x.kind === 'human' && x.team === t).length;
+  const sideOpen = (t, s) => !starfighter() || t === SPECTATOR_TEAM || t === s.team || pilotsOn(t, s) < sidePilots();
+  const sideWithRoom = (t, s) => {
+    const a = pilotsOn(0, s),
+      b = pilotsOn(1, s);
+    return a < b ? 0 : b < a ? 1 : t === 1 ? 1 : 0;
+  };
   if (host) {
     track('message', (from, m) => {
       const i = slots.findIndex(s => s.kind === 'human' && s.peer === from);
@@ -1220,6 +1232,8 @@ async function openStaging(args) {
           return;
         }
         Object.assign(free, { kind: 'human', peer: from, name: who, ready: false, auto: !free.saved });
+        // A starfighter battle puts a new pilot on the side with fewer pilots; they are asked which side they want.
+        if (starfighter() && !free.saved) free.team = sideWithRoom(free.team, free);
         net.admit(from);
         if (single() && lead() && !free.saved) free.faction = lead();
         unready();
@@ -1235,7 +1249,7 @@ async function openStaging(args) {
       } else if (m.k === 'mine') {
         const s = slots[i];
         if (s.saved) return;
-        if (Number.isInteger(m.team) && ((m.team >= 0 && m.team < teamCount()) || (m.team === SPECTATOR_TEAM && !campaign())))
+        if (Number.isInteger(m.team) && ((m.team >= 0 && m.team < teamCount()) || (m.team === SPECTATOR_TEAM && !campaign())) && sideOpen(m.team, s))
           s.team = m.team;
         if (typeof m.faction === 'string' && campaign() && menuEntry()) {
         } else if (typeof m.faction === 'string' && campaign() && sidesOf(st.mapFile).includes(m.faction)) s.faction = m.faction;
@@ -1281,17 +1295,28 @@ async function openStaging(args) {
         st = m.st;
         slots = m.slots;
         render();
+        if (starfighter() && !askedSide && mine() >= 0) {
+          askedSide = true;
+          chooseSide();
+        }
       } else if (m.k === 'chat') addChat(m.name, m.text);
       else if (m.k === 'refuse') leave(m.why);
       else if (m.k === 'password') {
         if (m.wrong) addChat('', T('TEXT_BAD_PASSWORD', 'The password is not right.'));
         askPassword().then(pw => {
           if (pw === null) leave(null);
-          else net.send(0, { k: 'hello', name, version, data, password: pw });
+          else {
+            // kept, so following the host into the next battle asks with it too (sfnet.js rejoinBattle)
+            password = pw;
+            net.send(0, { k: 'hello', name, version, data, password: pw });
+          }
         });
       } else if (m.k === 'kicked') leave('The host removed you from the game.');
+      else if (m.k === 'sf-sides' && Array.isArray(m.sides)) lateSide(m.sides);
       else if (m.k === 'start') {
-        // only a game this player said it was ready for
+        // a starfighter battle being fought lets a pilot straight in (sfnet.js); any other game only one this player
+        // said it was ready for
+        if (m.late && m.setup?.starfighterMode) return begin(m.setup);
         if (!slots.find(s => s.kind === 'human' && s.peer === net.id)?.ready) return;
         if (!m.save) begin(m.setup);
         else {
@@ -1452,6 +1477,72 @@ async function openStaging(args) {
   let fillMaps = () => {};
 
   const mine = () => slots.findIndex(s => s.kind === 'human' && s.peer === net.id);
+  // Joining a starfighter battle: which side to fly for (the host put this pilot on the emptier one). Either button
+  // sends the choice; the team box in the player list still changes it later.
+  const chooseSide = () => {
+    const box = document.createElement('div');
+    box.dataset.padBox = '';
+    box.style.cssText =
+      'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.62);z-index:50;font-family:Consolas,monospace';
+    const pick = t => {
+      box.remove();
+      const i = mine();
+      if (i >= 0 && slots[i].team !== t) net.send(0, { k: 'mine', team: t });
+    };
+    const panel = document.createElement('div');
+    panel.style.cssText = 'background:#100e09;border:1px solid #a88d3a;padding:18px 22px;text-align:center;color:#e8dfc8;min-width:420px';
+    panel.innerHTML = `<div style="font-size:17px;font-weight:bold;letter-spacing:0.14em;color:#f2c96b;margin-bottom:12px">CHOOSE YOUR SIDE</div>`;
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:14px;justify-content:center';
+    const me = slots[mine()];
+    for (const t of [0, 1]) {
+      const n = pilotsOn(t, me),
+        full = n >= sidePilots();
+      const b = document.createElement('button');
+      b.style.cssText = `flex:1;padding:12px 10px;background:${t === me?.team ? '#2c2614' : '#17140c'};border:1px solid ${full ? '#5a4a2a' : '#a88d3a'};color:${full ? '#7a705a' : '#f2e2b0'};cursor:${full ? 'default' : 'pointer'};font:inherit`;
+      b.innerHTML = `<div style="font-size:14px;font-weight:bold">${teamLabel(t).toUpperCase()}</div><div style="font-size:12px;margin-top:4px">${st.teamFactions?.[t] ? fLabel(st.teamFactions[t]) : ''}</div><div style="font-size:11px;margin-top:6px;color:#bfb08a">${n}/${sidePilots()} PILOTS${full ? ' · FULL' : ''}</div>`;
+      b.disabled = full;
+      b.onclick = () => pick(t);
+      row.appendChild(b);
+    }
+    panel.appendChild(row);
+    box.appendChild(panel);
+    dlg.el.appendChild(box);
+  };
+  // A pilot joining a starfighter battle already being fought picks a side from what the host says each side has.
+  const lateSide = sides => {
+    const box = document.createElement('div');
+    box.dataset.padBox = '';
+    box.style.cssText =
+      'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.62);z-index:50;font-family:Consolas,monospace';
+    const panel = document.createElement('div');
+    panel.style.cssText = 'background:#100e09;border:1px solid #a88d3a;padding:18px 22px;text-align:center;color:#e8dfc8;min-width:420px';
+    panel.innerHTML = `<div style="font-size:17px;font-weight:bold;letter-spacing:0.14em;color:#f2c96b;margin-bottom:6px">CHOOSE YOUR SIDE</div><div style="font-size:11px;color:#bfb08a;margin-bottom:12px">The battle is under way: you take an AI pilot's seat.</div>`;
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:14px;justify-content:center';
+    sides.slice(0, 2).forEach((s, t) => {
+      const full = !!s.full,
+        b = document.createElement('button');
+      b.style.cssText = `flex:1;padding:12px 10px;background:#17140c;border:1px solid ${full ? '#5a4a2a' : '#a88d3a'};color:${full ? '#7a705a' : '#f2e2b0'};cursor:${full ? 'default' : 'pointer'};font:inherit`;
+      const label = document.createElement('div');
+      label.style.cssText = 'font-size:14px;font-weight:bold';
+      label.textContent = (s.label ? fLabel(String(s.label)) || String(s.label) : teamLabel(t)).toUpperCase();
+      const count = document.createElement('div');
+      count.style.cssText = 'font-size:11px;margin-top:6px;color:#bfb08a';
+      count.textContent = `${+s.pilots || 0}/${+s.cap || 0} PILOTS${full ? ' · FULL' : ''}`;
+      b.append(label, count);
+      b.disabled = full;
+      b.onclick = () => {
+        box.remove();
+        note.textContent = 'Joining the battle...';
+        net.send(0, { k: 'sf-side', team: t });
+      };
+      row.appendChild(b);
+    });
+    panel.appendChild(row);
+    box.appendChild(panel);
+    dlg.el.appendChild(box);
+  };
   const previews = new Map();
   const seeds = seedBar({
     get: () => st.mapFile,
@@ -1634,7 +1725,9 @@ async function openStaging(args) {
         if (host) {
           if (what === 'faction' && campaign()) s.faction = v;
           else if (what === 'faction') st.teamFactions[s.team] = v;
-          else if (what === 'team') s.team = +v;
+          else if (what === 'team') {
+            if (sideOpen(+v, s)) s.team = +v;
+          }
           else {
             s.color = v;
             s.auto = false;
@@ -1910,6 +2003,9 @@ async function openStaging(args) {
     }
     const watchers = players.filter(s => s.kind === 'human' && s.team === SPECTATOR_TEAM);
     const fighters = players.filter(s => !watchers.includes(s));
+    // A starfighter battle starts at once, the host alone if need be: pilots join it from the game list while it is
+    // fought (sfnet.js), and a side nobody is on yet has an AI commander.
+    if (starfighter()) for (const t of [0, 1]) if (!fighters.some(s => s.team === t)) fighters.push({ kind: 'medium', team: t });
     const used = [...new Set(fighters.map(p => p.team))].sort((a, b) => a - b);
     if (used.length < 2 || (!spaceTeams() && used.some(t => t > 1))) {
       note.textContent = 'At least two teams need a player.';
@@ -1954,12 +2050,21 @@ async function openStaging(args) {
   const begin = setup => {
     if (started) return;
     started = true;
-    if (host) net.lock(true);
+    // a starfighter battle stays open (and listed) for pilots to join while it is fought
+    const sf = !!setup.starfighterMode && setup.mode === 'space';
+    if (host && !sf) net.lock(true);
     clearInterval(beat);
     for (const off of offs) off();
     dlg.close();
     audio?.unlock?.();
     if (host && !campaign()) kept = { st: JSON.parse(JSON.stringify({ ...st, save: null })), slots: JSON.parse(JSON.stringify(slots)) };
+    if (sf) {
+      launch({
+        ...setup,
+        sfNet: { role: host ? 'host' : 'client', session: net, me: net.id, name, version, data, password, relaunch, listing: host && kind !== 'lan' ? listingMeta() : null }
+      });
+      return;
+    }
     if (setup.shooter && setup.mode === 'land') {
       launch({ ...setup, shooterNet: { role: host ? 'host' : 'client', session: net, me: net.id, name } });
       return;

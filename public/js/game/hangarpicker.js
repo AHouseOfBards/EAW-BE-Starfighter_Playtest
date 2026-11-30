@@ -1,11 +1,13 @@
-// Hangar Squadron Launch & Respawn Picker Overlay for Starfighter Space Battle Mode.
-// Authentic Star Wars: Empire at War olive-gold bevel dialog & command-bar unit tile aesthetic.
-// Supports Mouse click, Keyboard (Arrows/WASD/1-9 + Enter), and Xbox Gamepad (D-Pad/Left Stick + A/Start).
+// The Hangar: where a pilot picks the squadron to launch in, at the start and after being shot down. Styled after the
+// game's own dialogs and command bar. Mouse, keyboard (arrows, WASD, 1-9, Enter) and controller (D-pad or left stick,
+// A or Start).
 
-import { rosterForFaction } from './starfightermode.js';
+import { padMenuOpen } from './menupad.js';
+import { SF_FACTIONS, fleetForFaction, rosterForFaction } from './starfightermode.js';
 import { starfighterProfileForType } from './starfighterdefs.js';
 import { db } from '../gamedata.js';
 import { iconUrl } from '../icons.js';
+import { seconds } from './sfnotices.js';
 
 const STYLE_ID = 'sbf-eaw-hangar-styles';
 const STICK_DEADZONE = 0.45;
@@ -626,6 +628,11 @@ export class HangarPicker {
     const btns = pad.buttons || [];
     const down = i => !!(btns[i] && (btns[i].pressed || btns[i].value > 0.4));
     const just = i => down(i) && !this.padPrev[i];
+    // A menu over the Hangar has the controller.
+    if (padMenuOpen()) {
+      for (const i of [0, 9, 12, 13, 14, 15]) this.padPrev[i] = true;
+      return;
+    }
 
     if (just(15)) this._moveSelection(1, 0);
     if (just(14)) this._moveSelection(-1, 0);
@@ -661,16 +668,16 @@ export class HangarPicker {
 
   canLaunch(entry) {
     const st = this.lastState || {};
-    if ((st.respawnTimer || 0) > 0.05) return { ok: false, reason: `RESPAWN IN ${Math.ceil(st.respawnTimer)}s` };
+    if ((st.respawnTimer || 0) > 0.05) return { ok: false, reason: `LAUNCH IN ${seconds(st.respawnTimer)}` };
     // Elite and Hero craft both cost Battle Points; only Heroes have a team limit and cooldown.
-    if (entry.bp > 0 && (st.bp || 0) < entry.bp) return { ok: false, reason: `NEED ${entry.bp} BP` };
+    if (entry.bp > 0 && (st.bp || 0) < entry.bp) return { ok: false, reason: `NEEDS ${entry.bp} BP` };
     if (entry.hero) {
       if (st.heroActive) return { ok: false, reason: 'HERO ACTIVE' };
-      if ((st.heroCooldown || 0) > 0.5) return { ok: false, reason: `COOLDOWN ${Math.ceil(st.heroCooldown)}s` };
+      if ((st.heroCooldown || 0) > 0.5) return { ok: false, reason: `COOLDOWN · ${seconds(st.heroCooldown)}` };
     }
     // Before the battle goes live the pick is held, and every pilot jumps in together when the timer runs out.
     if ((st.preMatchTimer || 0) > 0.05)
-      return { ok: true, reason: entry.key === st.queuedShip ? `READY · WARP IN ${Math.ceil(st.preMatchTimer)}s` : 'SELECT FOR LAUNCH' };
+      return { ok: true, reason: entry.key !== st.queuedShip ? 'SELECT FOR LAUNCH' : st.preMatchWait ? 'READY' : `READY · LAUNCH IN ${seconds(st.preMatchTimer)}` };
     return { ok: true, reason: 'LAUNCH SQUADRON' };
   }
 
@@ -689,13 +696,23 @@ export class HangarPicker {
     const respawnSec = (st.respawnTimer || 0) > 0.05 ? Math.ceil(st.respawnTimer) : 0;
     const preMatchSec = (st.preMatchTimer || 0) > 0.05 ? Math.ceil(st.preMatchTimer) : 0;
     const heroCdSec = (st.heroCooldown || 0) > 0.5 ? Math.ceil(st.heroCooldown) : 0;
-    const metas = this.roster.map(r => resolveShipMeta(r));
+    // (the roster's details are looked up again only when it changes, or twice a second while an icon is still loading)
+    const now = performance.now();
+    if (this._metasFor !== this.roster || (this._metasMissing && now > this._metasAt + 500)) {
+      this._metas = this.roster.map(r => resolveShipMeta(r));
+      this._metasFor = this.roster;
+      this._metasAt = now;
+      this._metasMissing = this._metas.some(m => !m.url);
+    }
+    const metas = this._metas;
     const iconFlags = metas.map(m => (m.url ? '1' : '0')).join('');
-    const renderKey = `${this.factionName}|${st.kind || ''}|${this.selectedIdx}|${st.queuedShip || ''}|${bp}|${respawnSec}|${preMatchSec}|${heroCdSec}|${st.heroActive ? 1 : 0}|${this.roster.length}|${iconFlags}`;
+    const renderKey = `${this.factionName}|${st.kind || ''}|${this.selectedIdx}|${st.queuedShip || ''}|${bp}|${respawnSec}|${preMatchSec}|${st.preMatchWait || 0}|${heroCdSec}|${st.heroActive ? 1 : 0}|${this.roster.length}|${iconFlags}`;
     if (renderKey === this._lastRenderKey) return;
     this._lastRenderKey = renderKey;
 
-    const theme = factionTheme(this.factionName);
+    // (the colours by the engine's faction, the name from the faction table: a mod's REBEL may be the Confederacy)
+    const theme = { ...factionTheme(this.factionName) };
+    theme.label = SF_FACTIONS[fleetForFaction(this.factionName)?.identity]?.label.toUpperCase() || theme.label;
 
     const tilesHtml = this.roster
       .map((r, i) => {
@@ -753,7 +770,7 @@ export class HangarPicker {
         </div>
         <div class="eaw-bp-bar">
           <div class="eaw-bp-value">BATTLE POINTS: ${bp.toLocaleString()}</div>
-          ${preMatchSec > 0 ? `<div class="eaw-bp-status" style="color:#ffd87a;">ALL SQUADRONS WARP IN ${preMatchSec}s</div>` : ''}
+          ${preMatchSec > 0 ? `<div class="eaw-bp-status" style="color:#ffd87a;">${st.preMatchWait ? `WAITING FOR ${st.preMatchWait} PILOT${st.preMatchWait === 1 ? '' : 'S'}` : `ALL SQUADRONS LAUNCH IN ${seconds(preMatchSec)}`}</div>` : ''}
         </div>
       </div>
 

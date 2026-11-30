@@ -29,7 +29,7 @@ const { preloadModels } = await import('../public/js/model.js');
 const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
 const { execute } = await import('../public/js/game/commands.js');
-const { StarfighterMode, FACTION_FLEETS, rosterForFaction, HERO_BP_COST } = await import('../public/js/game/starfightermode.js');
+const { StarfighterMode, FACTION_FLEETS, rosterForFaction, HERO_BP_COST, BF2_MATCH_TIME } = await import('../public/js/game/starfightermode.js');
 const { BF2_TICKETS, BF2_CORVETTE_TICKETS } = await import('../public/js/game/bf2fleet.js');
 
 const maps = [...archive.index.keys()].filter(n => /\\MAPS\\[^\\]*\.TED$/.test(n));
@@ -100,50 +100,72 @@ const bigMap = await loadMap(dynamicName('large', 7));
   assert(switches >= 2, `the two fleets' lanes are interleaved (${switches} changes of side across the map)`);
   const zs = all.map(l => l.z);
   assert(Math.max(...zs) - Math.min(...zs) > 600, `the lanes are flown at different heights (${Math.round(Math.min(...zs))}..${Math.round(Math.max(...zs))})`);
-  // Every lane has an enemy lane within broadside range (2,200) of its hulls.
-  for (const l of all)
-    assert(
-      all.some(o => o.st !== l.st && Math.max(0, Math.abs(o.x - l.x) - o.half - l.half) + Math.max(0, Math.abs(o.z - l.z) - 600) < 1800),
-      'every lane has an enemy lane within reach'
-    );
+  assert(Math.max(...zs) - Math.min(...zs) > 7000, `the battle fills its height (${Math.round(Math.min(...zs))}..${Math.round(Math.max(...zs))})`);
+  // Nearly every course has an enemy one close by.
+  const alone = all.filter(l => Math.min(...all.filter(o => o.st !== l.st).map(o => sf.bf2CourseGap(l, o))) > 3200);
+  assert(alone.length <= 4, `few courses are far from an enemy (${alone.length} of ${all.length})`);
+  // No patterns: every ship has a course of its own, and hardly any follow one another on the same heading.
+  assert.equal(all.length, 44, 'every ship has a course');
+  const inLine = all.filter(l =>
+    all.some(o => {
+      if (o === l || Math.cos(o.angle - l.angle) < 0.94 || Math.abs(o.z - l.z) > 400) return false;
+      const dx = o.x - l.x,
+        dy = o.y - l.y;
+      return Math.hypot(dx, dy) < 6000 && Math.abs(dy * l.dx - dx * l.dy) < 500;
+    })
+  );
+  assert(inLine.length <= 4, `ships do not follow one another (${inLine.length} of ${all.length})`);
   for (const st of [st0, st1]) {
     const out = st.index === 0 ? -1 : 1;
     assert.equal(st.tickets, BF2_TICKETS, 'each side starts with its tickets');
-    assert(st.hangarShip && !st.hangarShip.dead, 'each side has a Hangar ship');
-    assert(st.lanes.some(l => l.role === 'capital') && st.lanes.some(l => l.role === 'frigate'), 'capital and frigate lanes');
+    assert(!st.hangarShip, 'nobody needs a Hangar ship');
+    assert.equal(sf.homeOf(st), null, 'and there is nowhere to repair or re-arm');
+    assert(['flagship', 'heavy', 'frigate', 'cruiser'].every(c => st.lanes.some(l => l.cls === c)), 'every class of ship');
+    assert(st.lanes.every(l => l.cls !== 'command'), 'no command ship on a Large map');
     for (const l of st.lanes) {
       assert(l.ships.length >= 1, 'every lane opens with ships in it');
       for (const u of l.ships) {
         assert(u.sfSetPiece && u.sfHullFloor > 0 && u.hyper && u.sfFlight, `${u.type.name} is a set piece jumping in`);
-        assert(Math.abs(Math.abs(u.heading) - Math.PI / 2) < 1e-6, 'lane ships cruise along the lane');
+        const angDiff = Math.abs(Math.atan2(Math.sin(u.heading - l.angle), Math.cos(u.heading - l.angle)));
+        assert(angDiff < 1e-4, 'lane ships cruise along their 360-degree lane');
         pieces.push(u);
       }
     }
-    const hb = sf.hullBox(st.hangarShip);
-    const outerX = Math.max(...all.map(l => (l.x - cx) * out + l.half));
-    assert((hb.x - cx) * out > outerX, 'the Hangar ship sits outside the lanes on its side');
-  }
-  // No two hulls meet in three dimensions.
-  for (let i = 0; i < pieces.length; i++)
-    for (let j = i + 1; j < pieces.length; j++) {
-      const a = sf.hullBox(pieces[i]),
-        b = sf.hullBox(pieces[j]);
-      const ha = sf.hullHeight(pieces[i]),
-        hb2 = sf.hullHeight(pieces[j]);
-      const za = pieces[i].z + ha.z0,
-        zb = pieces[j].z + hb2.z0;
-      assert(
-        !(Math.abs(a.x - b.x) < a.hx + b.hx && Math.abs(a.y - b.y) < a.hy + b.hy && Math.abs(za - zb) < ha.h + hb2.h),
-        `${pieces[i].type.name} and ${pieces[j].type.name} do not overlap`
-      );
+    // Pilots launch anywhere that is clear of both fleets, at any height.
+    const heights = [];
+    for (let i = 0; i < 40; i++) {
+      const p = sf.launchPoint(st);
+      heights.push(p.z || 0);
+      for (const u of w.units) {
+        if (u.dead || u.isFighter || !u.sfRole) continue;
+        const gap = sf.hullGap({ x: p.x, y: p.y, z: p.z || 0 }, u);
+        assert(gap > 150, `a pilot launches clear of ${u.type.name} (${Math.round(gap)})`);
+        if (u.player.team !== st.team) assert(gap > 1000, `and far from an enemy ${u.type.name} (${Math.round(gap)})`);
+      }
     }
+    assert(Math.max(...heights) - Math.min(...heights) > 400, 'at many heights');
+  }
+  // Both sides field exactly the same classes, each lane has its own, and every ship in it has arrived or is on its way.
+  const classesOf = st => st.lanes.flatMap(l => l.slots).filter(q => q.ship && !q.ship.dead).map(q => q.cls).sort().join();
+  assert.equal(classesOf(st0), classesOf(st1), 'both sides have the same classes');
+  for (const st of [st0, st1]) assert(st.lanes.every(l => l.slots.every(q => q.ship?.type.name === q.type)), 'every place in every lane is filled');
+  assert.equal(pieces.filter(u => u.type.name === 'Calamari_Cruiser').length, pieces.filter(u => u.type.name === 'Star_Destroyer').length, 'as many MC80s as Star Destroyers');
+  const holds = pieces.map(u => u.hyper.holdUntil);
+  assert(Math.max(...holds) - Math.min(...holds) > 8, 'the fleets arrive over several seconds, not all at once');
+  // No two hulls meet in three dimensions.
+  for (const a of pieces) assert(sf.bf2PathClear(a.hyper.tx, a.hyper.ty, a.z, a.sfSlot.hull, a.heading, 0, 0, 0, 0, a), `${a.type.name} overlaps no other ship`);
+  // Every ship has weight: none comes about faster than a ship its size should.
+  for (const u of [...pieces, ...st0.roamers, ...st1.roamers])
+    assert((u.turnRate * 180) / Math.PI < 12 && u.maxSpeed <= 62, `${u.type.name} turns at ${((u.turnRate * 180) / Math.PI).toFixed(1)} degrees/s`);
   // Lane ships fly straight down their lanes, at their lane's height, in three dimensions.
-  for (let i = 0; i < 30 * 12; i++) w.update(1 / 30);
+  for (let i = 0; i < 30 * 30; i++) w.update(1 / 30);
+  assert(pieces.every(u => !u.dead && !u.hyper), 'the whole fleet is on station, and nothing leaves in the opening half minute');
   for (const st of [st0, st1])
     for (const l of st.lanes)
       for (const u of l.ships.filter(u => !u.dead && !u.hyper)) {
-        assert(Math.abs(u.x - l.x) < 2, `${u.type.name} keeps to its lane`);
-        assert(Math.abs(u.z - l.z) < 60, `${u.type.name} keeps its lane's height`);
+        const perp = Math.abs(-(u.x - l.startX) * l.dy + (u.y - l.startY) * l.dx);
+        assert(perp < 5, `${u.type.name} keeps to its 360-degree lane`);
+        assert(Math.abs(u.z - sf.bf2CourseZ(l, (u.x - l.startX) * l.dx + (u.y - l.startY) * l.dy)) < 60, `${u.type.name} keeps its lane's height`);
       }
   assert(st0.roamers.length + st1.roamers.length >= 2, 'roaming corvettes are out');
   // 3D flight: a corvette whose course runs into a capital ship at its own height climbs or dives past it instead of
@@ -160,6 +182,8 @@ const bigMap = await loadMap(dynamicName('large', 7));
       rv.z = big.z + hb.z0 - hr.z0 + dz;
       rv.heading = 0;
       rv.speed = 0;
+      rv.sfYaw = 0;
+      rv.sfVz = 0;
       rv.sfFlight = { x: big.x + 2500, y: big.y, z: rv.z, speed: 95, until: 1e9 };
       big.sfFlight.speed = 0;
       big.maxSpeed = 0;
@@ -167,6 +191,8 @@ const bigMap = await loadMap(dynamicName('large', 7));
       let maxSide = 0,
         maxDz = 0;
       for (let i = 0; i < secs * 30; i++) {
+        sf.obstaclesAt = w.time;
+        sf.obstacleList = [big];
         sf.flyShip(rv, 1 / 30);
         maxSide = Math.max(maxSide, Math.abs(rv.y - big.y));
         maxDz = Math.max(maxDz, Math.abs(rv.z - z0));
@@ -178,6 +204,8 @@ const bigMap = await loadMap(dynamicName('large', 7));
     assert(level.maxSide < 5, 'without steering around it');
     const below = path(-(hb.h + hr.h + 600), 40);
     assert(below.maxDz < 1 && below.maxSide < 5, 'a ship far below is not in the way');
+    sf.obstaclesAt = -1;
+    sf.obstacleList = null;
     rv.sfFlight = null;
   }
   const aiSq = w.squads.filter(q => !q.dead && !q.player.human);
@@ -187,7 +215,7 @@ const bigMap = await loadMap(dynamicName('large', 7));
   {
     // Fleet ships are hit as one hull: no hardpoint of theirs is a target or can be shot away.
     const ship = pieces.find(u => !u.dead && u.hardpoints?.some(h => h.destroyable && h.alive));
-    assert(pieces.every(u => u.sfNoHp) && st0.hangarShip.sfNoHp, 'fleet ships take hits on the hull only');
+    assert(pieces.every(u => u.sfNoHp), 'fleet ships take hits on the hull only');
     const part = ship.hardpoints.find(h => h.destroyable && h.alive);
     const hpHealth = part.health;
     ship.shield = 0;
@@ -199,14 +227,15 @@ const bigMap = await loadMap(dynamicName('large', 7));
     const [a, b2] = pieces.filter(u => !u.dead && u !== ship);
     const blocked = w.sfSightBlocked(a, { x: ship.x + 2 * (ship.x - a.x), y: ship.y + 2 * (ship.y - a.y), z: ship.z + 2 * (ship.z + (ship.hitZ || 0) - a.z) + (ship.hitZ || 0) }, a.x, a.y, a.z + (a.hitZ || 0));
     assert(blocked, 'a ship in the line of fire blocks the shot');
-    const clear = w.sfSightBlocked(a, { x: a.x, y: a.y, z: a.z + 5000 }, a.x, a.y, a.z + (a.hitZ || 0) + a.hitC + 5);
+    const topShip = pieces.reduce((best, u) => (!best || u.z > best.z ? u : best), a);
+    const clear = w.sfSightBlocked(topShip, { x: topShip.x, y: topShip.y, z: topShip.z + 5000 }, topShip.x, topShip.y, topShip.z + (topShip.hitZ || 0) + topShip.hitC + 5);
     assert(!clear, 'an open line of fire is clear');
     // A shot bursts on a ship of its own side it flies into, and does it no harm.
     w.makeHitGrid();
     const cz = ship.z + (ship.hitZ || 0);
-    const hit = w.shotStrike(ship.player.team, ship.x - 3000, ship.y, cz, ship.x + 3000, ship.y, cz, 6000, false, b2);
+    const hit = w.shotStrike(ship.player.team, ship.x - 3000, ship.y, cz, ship.x + 3000, ship.y, cz, 6000, b2);
     assert(hit >= 0 && w._hitters[hit].player.team === ship.player.team, 'a shot stops on a friendly hull');
-    const own = w.shotStrike(ship.player.team, ship.x - 3000, ship.y, cz, ship.x + 3000, ship.y, cz, 6000, false, ship);
+    const own = w.shotStrike(ship.player.team, ship.x - 3000, ship.y, cz, ship.x + 3000, ship.y, cz, 6000, ship);
     assert(own < 0 || w._hitters[own] !== ship, "a gun's shot does not stop on its own ship");
   }
 
@@ -242,20 +271,21 @@ const bigMap = await loadMap(dynamicName('large', 7));
     `a set-piece hull holds at its floor (${Math.round(cap.health)}/${cap.maxHealth})`
   );
 
-  // A scripted loss breaks one up, with its banner, and costs no tickets.
+  // A scripted loss breaks one up quietly (no popup banner) and costs no tickets.
+  const beforeScuttle = st1.tickets;
   sf.bf2Scuttle(st1, cap);
   assert(cap.dead, 'a scripted loss destroys the ship');
-  assert(events.some(([k, d]) => k === 'sfPhaseBanner' && d.kind === 'capital_lost'), 'the capital-lost banner fires');
-  assert.equal(st1.tickets, BF2_TICKETS, 'a scripted loss costs no tickets');
+  assert(!events.some(([k, d]) => k === 'sfPhaseBanner' && d.kind === 'capital_lost'), 'scripted capital loss does not show a popup banner');
+  assert.equal(st1.tickets, beforeScuttle, 'a scripted loss costs no tickets');
 
   // Focus-fire corvettes: a pair jumps in, each worth fifteen tickets to the enemy.
   sf.bf2Corvettes(st1);
   const corvettes = st1.escorts.filter(e => e.sfFocus && !e.dead);
   assert.equal(corvettes.length, 2, 'a pair of focus-fire corvettes jumps in');
-  assert(events.some(([k, d]) => k === 'sfPhaseBanner' && d.kind === 'corvettes'), 'the corvette banner fires');
+  assert(!events.some(([k, d]) => k === 'sfPhaseBanner' && d.kind === 'corvettes'), 'corvettes arrive without a banner');
   for (const e of corvettes) e.hyper = null;
   w.kill(corvettes[0], p0);
-  assert.equal(st1.tickets, BF2_TICKETS - BF2_CORVETTE_TICKETS, 'a focus corvette lost costs fifteen tickets');
+  assert.equal(st1.tickets, beforeScuttle - BF2_CORVETTE_TICKETS, 'a focus corvette lost costs fifteen tickets');
 
   // Fighters cost one ticket, the pilot's own craft two.
   const ai = w.units.find(u => u.isFighter && !u.dead && u.player?.team === t1);
@@ -270,14 +300,97 @@ const bigMap = await loadMap(dynamicName('large', 7));
   w.kill(mine, null);
   assert.equal(st0.tickets, before0 - 2, 'the pilot craft costs two');
 
-  // Lanes keep moving: a ship at the far end of its lane jumps out and leaves the map.
-  const lane = st0.lanes[0];
-  const u = lane.ships.find(s => !s.dead);
-  u.hyper = null;
-  u.y = lane.endY - lane.dir * (lane.len / 2);
-  u.syncObj?.();
-  sf.driveLanes();
-  assert(u.hyper && u.hyper.out, 'a ship at the end of its lane jumps out');
+  // An ion hit that cuts a fighter's engines shows on it, and for its pilot, exactly as long as it is slowed.
+  {
+    const { ionLeft, ionBurst, drawIonHull, drawIonView } = await import('../public/js/game/ioneffect.js');
+    const f = w.units.find(q => q.isFighter && !q.dead && !q.hyper && q.energy?.value > 0 && !q.statuses.length);
+    const bolts = [],
+      glows = [],
+      near = { x: f.x + 60, y: f.y, z: f.z };
+    const draw = cam => drawIonHull(f, { add: (...a) => bolts.push(a) }, { add: (...a) => glows.push(a) }, cam);
+    assert(ionLeft(f) === 0 && !draw(near) && !bolts.length, 'nothing shows on a craft that has not been hit');
+    f.shield = 0;
+    f.spawnProtectUntil = 0;
+    const ion = db.type('Proj_Ship_Ion_Cannon_Small');
+    w.damage(f, 20, { damageType: ion.str('Damage_Type'), proj: ion, shields: true, hull: false });
+    assert(f.mods.speed < 1 && ionLeft(f) > 1 && ionBurst(f) > 0.9, `an ion hit slows it (${ionLeft(f).toFixed(0)} s)`);
+    assert(draw(near) && bolts.length > 10 && glows.length && [...bolts, ...glows].flat().every(Number.isFinite), 'lightning plays over its hull');
+    assert(!draw({ x: f.x + 9000, y: f.y, z: f.z }), 'but is not drawn from far away');
+    const said = [],
+      ctx = new Proxy({}, { get: (t, k) => (k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : k === 'fillText' ? s => said.push(s) : () => {}), set: () => true });
+    assert(drawIonView(ctx, f, { width: 1600, height: 900, cockpit: 1 }) && /ION HIT/.test(said[0]), 'and its pilot is told');
+    said.length = 0;
+    assert(drawIonView(ctx, f, { width: 1600, height: 900, label: false }) && !said.length, 'with the HUD off, only by the lightning');
+    for (const s of f.statuses) s.until = w.time;
+    assert(ionLeft(f) === 0 && !draw(near), 'it ends with the slowdown');
+
+    // After an ion effect a starfighter cannot be ioned again for SF_ION_IMMUNE seconds, and one cannot be extended.
+    const { SF_ION_MAX, SF_ION_IMMUNE, SF_ION_TURRET_EVERY } = await import('../public/js/game/sim.js');
+    const t0 = w.time,
+      hitIt = () => {
+        f.statuses.length = 0;
+        f.energy.value = f.energy.cap;
+        f.shield = 0;
+        w.damage(f, 20, { damageType: ion.str('Damage_Type'), proj: ion, shields: true, hull: false });
+        return ionLeft(f);
+      };
+    f.sfIonSafe = 0;
+    f.sfIonAt = -1;
+    const held = hitIt();
+    assert(held > 0 && held <= SF_ION_MAX + 1e-6, `an ion hit lasts at most ${SF_ION_MAX} s (${held})`);
+    w.time = t0 + held / 2;
+    assert.equal(hitIt(), 0, 'a second hit during the effect adds nothing');
+    w.time = t0 + held + SF_ION_IMMUNE - 0.1;
+    assert.equal(hitIt(), 0, 'nor does one just before the immunity ends');
+    w.time = t0 + held + SF_ION_IMMUNE + 0.1;
+    assert(hitIt() > 0, 'after it, a hit works again');
+    w.time = t0;
+    f.statuses.length = 0;
+    f.sfIonSafe = 0;
+    f.sfIonAt = -1;
+
+    // A pilot's ion turret fires once every SF_ION_TURRET_EVERY seconds.
+    const foe = w.units.find(q => q.isFighter && !q.dead && !q.hyper && q.player.id >= 0 && q.player.team !== f.player.team),
+      was = [foe.x, foe.y, foe.z, foe.spawnProtectUntil],
+      turret = { autoTurretCd: 0 };
+    Object.assign(foe, { x: f.x + 100, y: f.y, z: f.z, spawnProtectUntil: 0 });
+    w.updatePlayerAutoTurret(f, 1 / 30, turret, { id: 'ywing' });
+    assert.equal(turret.autoTurretCd, SF_ION_TURRET_EVERY, 'the ion turret waits between shots');
+    [foe.x, foe.y, foe.z, foe.spawnProtectUntil] = was;
+  }
+
+  // A scripted loss takes its time: the ship burns, with its guns silent, and only then blows up.
+  {
+    const lost = st0.capitals.find(u => sf.bf2Free(u));
+    sf.bf2Doom(lost);
+    assert(!lost.dead && lost.sfDoom && !sf.bf2Free(lost), 'a lost ship does not vanish at once');
+    for (let i = 0; i < 30 * 8; i++) w.update(1 / 30);
+    assert(!lost.dead && lost.health < lost.maxHealth * 0.5, 'it burns');
+    assert(!w.fireHardpoint(lost, lost.hardpoints.find(h => h.isWeapon)), 'with its guns silent');
+    for (let i = 0; i < 30 * 8 && !lost.dead; i++) w.update(1 / 30);
+    assert(lost.dead, 'and blows up');
+    // Its place is filled by a ship of the same class.
+    const slot = lost.sfSlot,
+      oldAngle = lost.sfLane.angle;
+    for (let i = 0; i < 30 * 150 && !(slot.ship && slot.ship !== lost); i++) w.update(1 / 30);
+    assert(slot.ship && slot.ship !== lost && slot.ship.type.name === lost.type.name, 'its place is filled by the same class');
+    assert(slot.ship.sfLane.angle !== oldAngle, 'on a course of its own');
+  }
+
+  // Ships sent off together still leave one after another.
+  {
+    const two = st1.lanes.flatMap(l => l.ships).filter(u => sf.bf2Free(u)).slice(0, 2);
+    for (const u of two) sf.bf2Depart(u);
+    const apart = Math.abs(two[0].sfFlight.departAt - two[1].sfFlight.departAt);
+    assert(apart >= 8 - 1e-6, `jumps out are spaced out (${two.length} ships, ${apart} s apart)`);
+  }
+
+  // A ship that has been relieved gathers way, jumps out and leaves the map.
+  const u = st0.lanes.flatMap(l => l.ships).find(q => sf.bf2Free(q));
+  sf.bf2Depart(u);
+  assert(!u.hyper, 'it does not jump at once');
+  for (let i = 0; i < 30 * 60 && !u.hyper && !u.dead; i++) w.update(1 / 30);
+  assert(u.hyper && u.hyper.out, 'a relieved ship jumps out');
   for (let i = 0; i < 30 * 8 && !u.dead; i++) w.update(1 / 30);
   assert(u.dead, 'the jump out takes it off the map');
 
@@ -287,6 +400,33 @@ const bigMap = await loadMap(dynamicName('large', 7));
   if (last) {
     w.kill(last, null);
     assert.equal(w.winner, t1, 'out of tickets: the other side wins');
+  }
+  // The ending: half the beaten fleet is lost and the rest jumps away, one ship after another all through the scene.
+  {
+    const ec = events.find(([k]) => k === 'sfEndCutscene')[1];
+    assert(ec.duration >= 12 && ec.shots.length >= 3 && ec.shots.every(q => q.unit || Number.isFinite(q.x)), 'the ending has its shots');
+    assert(ec.shots.every((q, i) => !i || q.at > ec.shots[i - 1].at), 'in order');
+    const fleet = st0.lanes.flatMap(l => l.ships).filter(q => !q.dead && !q.hyper);
+    const winners = st1.lanes.flatMap(l => l.ships).filter(q => !q.dead && !q.hyper);
+    const lost = [],
+      fled = [],
+      known = new Set();
+    for (let i = 0; i < 30 * ec.duration; i++) {
+      w.update(1 / 30);
+      for (const q of fleet) {
+        if (known.has(q) || !(q.dead || q.hyper?.out)) continue;
+        known.add(q);
+        (q.hyper?.out ? fled : lost).push(i / 30);
+      }
+    }
+    assert.equal(known.size, fleet.length, 'every ship of the beaten fleet is accounted for');
+    assert(Math.abs(lost.length - fled.length) <= 1, `half are lost, half get away (${lost.length}, ${fled.length})`);
+    for (const list of [lost, fled]) {
+      assert(list.at(-1) - list[0] > 7, 'all through the scene');
+      for (let i = 1; i < list.length; i++) assert(list[i] - list[i - 1] > 0.1, 'never two at once');
+    }
+    assert(winners.every(q => !q.dead), 'the winners lose nothing');
+    console.log(`  ending: ${lost.length} lost at ${lost.map(t => t.toFixed(1)).join(' ')}; ${fled.length} away at ${fled.map(t => t.toFixed(1)).join(' ')}`);
   }
   console.log(`  fleet battle: ${st0.lanes.length}+${st1.lanes.length} lanes, ${pieces.length} set pieces`);
 }
@@ -350,7 +490,7 @@ const bigMap = await loadMap(dynamicName('large', 7));
     assert(!sq.direct && !w.isPossessed(next), 'Releasing through bfSteer ends possession');
   }
 
-  // Push Morale to +100 -> Tier 1 Light Frigates warp in + cutscene!
+  // Push Morale to +100 -> Tier 1 Light Frigates jump in + cutscene.
   w.starfighterMode.shiftMorale(0, 100);
   const st1 = w.starfighterMode.teamState.get(t1.id);
   assert.equal(st1.tier, 1, 'Defenders advanced to Tier 1 Light Frigates');
@@ -358,20 +498,20 @@ const bigMap = await loadMap(dynamicName('large', 7));
   assert.equal(st1.escorts.length, 1, '1 Anti-Fighter Escort warped in with Light Frigates');
   assert.equal(cutscenes.length, 1, 'Warp-in cutscene triggered for Tier 1');
 
-  // Destroy both Light Frigates -> Tier 2 Heavy Frigates warp in + cutscene!
+  // Destroy both Light Frigates -> Tier 2 Heavy Frigates jump in + cutscene.
   for (const f of [...st1.frigates]) w.kill(f, pTeam0[0]);
   assert.equal(st1.tier, 2, 'Defenders advanced to Tier 2 Heavy Frigates');
   assert.equal(st1.frigates.filter(f => !f.dead).length, 2, '2 Heavy Frigates warped in');
   assert.equal(cutscenes.length, 2, 'Warp-in cutscene triggered for Tier 2');
 
-  // Destroy both Heavy Frigates -> Tier 3 Flagship + 3 Escorts warp in + cutscene!
+  // Destroy both Heavy Frigates -> Tier 3 Flagship + 3 Escorts jump in + cutscene.
   for (const f of [...st1.frigates]) w.kill(f, pTeam0[0]);
   assert.equal(st1.tier, 3, 'Defenders advanced to Tier 3 Flagship');
   assert(st1.flagship && !st1.flagship.dead, 'Flagship warped in');
   assert(st1.escorts.filter(e => !e.dead).length >= 3, '3 Anti-Fighter Escorts warped in with Flagship');
   assert.equal(cutscenes.length, 3, 'Warp-in cutscene triggered for Tier 3 Flagship');
 
-  // Destroy Flagship -> Victory!
+  // Destroy Flagship -> Victory.
   w.kill(st1.flagship, pTeam0[0]);
   assert.equal(w.winner, t0, 'Destroying Flagship wins Fleet Battle');
 }
@@ -423,5 +563,262 @@ const bigMap = await loadMap(dynamicName('large', 7));
   assert.equal(zu.ordnanceKind, 'torpedo');
   console.log('  hangar tiers: ok (4 free / 2 Elite / 2 Hero for 3 factions)');
 }
+
+// 5. Flash Action's pacing: a full opening dogfight, kills and damage that move morale (with the pilot told so), the
+// Flagship's screen coming back once at most, a Hero slot kept for the pilots, and a battle clock with a tiebreak.
+{
+  const { FA_LEAD, FA_MATCH_TIME } = await import('../public/js/game/starfightermode.js');
+  const { sfSquadsPerSide } = await import('../public/js/game/starfightermodes.js');
+  const make = seed => {
+    S.resetEntityIds();
+    seedSim(seed);
+    const w = new S.World({ scene: new THREE.Scene(), fx: nothing, audio: nothing, map });
+    w.modelOpts = { headless: true };
+    w.artReady = () => true;
+    w.fotgAI = true;
+    const events = [];
+    w.onEvent = (k, d) => events.push([k, d]);
+    const t0 = w.addTeam(new S.Team(0, 'Rebel'));
+    const t1 = w.addTeam(new S.Team(1, 'Empire'));
+    const p0 = w.addPlayer(new S.Player(0, t0, { human: true, credits: 0, color: new THREE.Color(0x00aaff), name: 'P' }));
+    w.addPlayer(new S.Player(1, t1, { human: false, credits: 0, color: new THREE.Color(0xff4422), difficulty: 'medium', name: 'AI' }));
+    const sf = (w.starfighterMode = new StarfighterMode(w, 'flash_action'));
+    sf.init();
+    return { w, sf, t0, t1, p0, events, st0: sf.teamState.get(t0.id), st1: sf.teamState.get(t1.id) };
+  };
+  const { w, sf, p0, events, st0, st1 } = make(21);
+  execute(w, p0, { c: 'sfSpawn', ship: 'Rebel_X-Wing_Squadron' });
+  sf.beginLiveBattle();
+  assert.equal(st0.aiFighters.length, sfSquadsPerSide('flash_action') - 1, 'the pilot side opens with every AI seat filled');
+  assert.equal(st1.aiFighters.length, sfSquadsPerSide('flash_action'), 'and so does the AI side');
+  assert.equal(sf.sideName(st0), 'Rebel Alliance', 'sides go by their faction names');
+  assert.equal(sf.getHudState(p0).team1.name, 'Galactic Empire');
+  // kills: 8 a fighter, the third in a short time a streak; the pilot sees each
+  const { isBomberType } = await import('../public/js/game/starfighterfleets.js');
+  const enemy = () => st1.aiFighters.flatMap(q => q.fighters).find(f => !f.dead && !isBomberType(f.type));
+  const m0 = sf.morale;
+  w.kill(enemy(), p0);
+  assert.equal(sf.morale - m0, 8, 'a fighter kill is 8 morale');
+  w.kill(enemy(), p0);
+  w.kill(enemy(), p0);
+  assert.equal(sf.morale - m0, 8 + 8 + 12, 'a third kill in a short time is a streak');
+  const notes = () => events.filter(([k]) => k === 'sfKillNote').map(([, d]) => d);
+  assert.equal(notes().length, 3, 'the kill feed names each kill');
+  assert(notes().every(n => n.player === p0 && n.kind === 'kill' && n.bp === 80 && n.name && !n.name.includes('_')), 'with its name and points');
+  assert(!events.some(([k, d]) => k === 'sfScore' && d.reason), 'and the objective line stays clear of fighter kills');
+  // an assist: hit in the last ten seconds, then killed by someone else
+  {
+    const mate = [...sf.playerState.values()].find(q => q.player.team === st0.team && !q.player.human).player;
+    const hit = (f, ago) => (f.sfHitBy = new Map([[p0.id, w.time - ago]]));
+    const a = enemy();
+    hit(a, 9);
+    w.kill(a, mate);
+    assert.equal(notes().at(-1).kind, 'assist', 'a hit 9 seconds before is an assist');
+    assert.equal(sf.getScoreboard().rows.find(r => r.human && r.teamId === p0.team.id)?.assists, 1, 'and the scoreboard counts it');
+    const n = notes().length,
+      b = enemy();
+    hit(b, 11);
+    w.kill(b, mate);
+    assert.equal(notes().length, n, 'one 11 seconds before is not');
+    // and the hits themselves are noted as they land
+    const c = enemy();
+    c.hyper = null;
+    c.spawnProtectUntil = 0;
+    const mine = sf.playerState.get(p0.id).squad.fighters[0];
+    w.damage(c, 1, { from: mine });
+    assert(c.sfHitBy?.has(p0.id), "a pilot's hit on a fighter is remembered");
+  }
+  // only a strike event's bomber is an intercept
+  {
+    const score = () => events.filter(([k, d]) => k === 'sfScore' && d.reason === 'BOMBER INTERCEPT').length;
+    const bombers = sf.spawnAiWave(st1, true, 2).flatMap(q => q.fighters);
+    const bp0 = sf.playerState.get(p0.id).bp;
+    w.kill(bombers[0], p0);
+    assert.equal(score(), 0, 'a bomber outside a strike is not an intercept');
+    assert.equal(sf.playerState.get(p0.id).bp - bp0, 80, 'and is worth what a fighter is');
+    const last = bombers.at(-1);
+    last.sfEventBomber = true;
+    w.kill(last, p0);
+    assert.equal(score(), 1, "a strike's bomber is");
+    assert.equal(sf.playerState.get(p0.id).bp - bp0, 200, 'and is worth 120');
+  }
+  assert(sf.getHudState(p0).nextStep, 'the HUD says what to do next');
+  // The offense changing hands, and a new tier jumping in, leave every fighter flying where it is; only ships jump in.
+  // Launch points follow the battle: about as far from it for both sides.
+  {
+    const fighters = () => w.units.filter(u => u.isFighter && !u.dead && !u.hyper);
+    const front = st => {
+      const f = sf.flashFront();
+      return [0, 1, 2, 3].map(() => sf.launchPoint(st)).map(p => Math.hypot(p.x - f.x, p.y - f.y));
+    };
+    const was = fighters().map(u => [u, u.x, u.y, u.z]);
+    sf.beginOffense(0);
+    assert(sf.cutsceneTimer > 0 && st1.frigates.length === 2 && st1.frigates.every(f => f.hyper), 'the frigates jump in, in a cutscene');
+    assert(was.every(([u, x, y, z]) => !u.dead && !u.hyper && u.x === x && u.y === y && u.z === z), 'and every fighter flies on');
+    for (const st of [st0, st1]) for (const d of front(st)) assert(d > 1000 && d < 4200, `${st.index ? 'defenders' : 'attackers'} launch near the battle (${Math.round(d)})`);
+    const bombers = sf.spawnAiWave(st0, true, 1).flatMap(q => q.fighters);
+    for (const b of bombers) b.hyper = null;
+    sf.activeEvent = { kind: 'bomber_raid', attackerTeamId: st0.team.id, units: bombers };
+    sf.beginOffense(1);
+    assert(bombers.length && bombers.every(b => !b.dead && b.hyper?.out), 'a strike whose side loses the offense jumps out');
+  }
+  // damage to the side under attack moves morale for the attackers
+  sf.beginOffense(0);
+  assert(/FRIGATE/.test(sf.getHudState(p0).nextStep), `on offense: ${sf.getHudState(p0).nextStep}`);
+  const fr = st1.frigates[0];
+  for (const u of [fr]) u.hyper = null;
+  const m1 = sf.morale;
+  w.damage(fr, fr.maxHealth * 0.2, { from: st0.aiFighters[0].fighters[0], shields: false });
+  assert(sf.morale > m1, `wearing a frigate down moves morale (${(sf.morale - m1).toFixed(1)})`);
+  {
+    // the attackers' lead is capped, and every stage and change of offense starts level
+    sf.shiftMorale(0, 500);
+    assert.equal(sf.morale, FA_LEAD, 'the side on offense can only build up so much');
+    const tier = st1.tier;
+    sf.shiftMorale(1, 100 + FA_LEAD);
+    assert.equal(sf.attackerTeamIdx, 1, 'so the defenders can always take the offense back');
+    assert.equal(sf.morale, 0, 'and it starts level');
+    sf.beginOffense(0);
+    assert.equal(sf.morale, 0);
+    assert.equal(st1.tier, tier, 'with the same ships to fight over');
+  }
+  // the defenders see what to protect
+  const ai1 = [...sf.playerState.values()].find(ps => ps.player.team === st1.team)?.player;
+  assert(sf.getHudState(ai1).objectives.some(o => o.label === 'PROTECT'), 'the side on defense is shown what to protect');
+  st0.raider.hyper = null;
+  assert(sf.getHudState(ai1).objectives.some(o => o.label === 'RAIDER'), "and the attackers' raider is marked");
+  // the Flagship's screen comes back once
+  for (const f of [...st1.frigates]) w.kill(f, p0);
+  for (const f of [...st1.frigates]) w.kill(f, p0);
+  assert.equal(st1.tier, 3, 'flagship tier');
+  const killEscorts = () => {
+    for (const e of [...st1.escorts]) w.kill(e, p0);
+    st1.escorts = [];
+  };
+  killEscorts();
+  st1.corvetteRespawnTimer = 0;
+  sf.update(0.05);
+  assert.equal(st1.escorts.length, 1, 'a Flagship escort comes back once');
+  killEscorts();
+  st1.corvetteRespawnTimer = 0;
+  sf.update(0.05);
+  assert.equal(st1.escorts.length, 0, 'and not again');
+  // the clock: the side further into the other's fleet wins, and the loser retreats
+  sf.time = FA_MATCH_TIME - 0.01;
+  sf.update(0.05);
+  assert.equal(w.winner, st0.team, 'on time, the side that took more tiers wins');
+  assert.equal(sf.endReason, 'time');
+  const end = events.find(([k]) => k === 'sfEndCutscene')[1];
+  assert.equal(end.winText, 'ENEMY FLEET RETREATING', 'and the beaten fleet retreats');
+  // The beaten ships turn away from the fleet in front of them, and none jumps through another: with each side's last
+  // tier at the closest the fleets ever come, whichever side loses.
+  for (const lose of [0, 1]) {
+    const b = make(31 + lose);
+    b.sf.beginLiveBattle();
+    const sides = [b.st0, b.st1];
+    for (const st of sides) b.sf.warpInDefenseTier(st, 2);
+    for (const st of sides) {
+      const zs = [st.hangarShip, ...st.frigates, ...st.escorts].map(f => f.z);
+      assert(new Set(zs).size === zs.length && zs.every(z => Math.abs(z) < 300), `the line is not flat (${zs})`);
+      if (st !== sides[lose]) b.sf.warpInDefenseTier(st, 3);
+    }
+    for (let i = 0; i < 30 * 14; i++) b.w.update(1 / 30);
+    for (let i = 0; i < 600; i++) b.sf.holdFleetFormation();
+    for (const st of sides)
+      for (const u of [...st.frigates, st.flagship])
+        if (u && !u.dead) {
+          u.x = u.sfStation.x;
+          u.y = u.sfStation.y;
+        }
+    const going = [...sides[lose].frigates, ...sides[lose].escorts, sides[lose].hangarShip].filter(u => u && !u.dead);
+    const blocked = going.filter(u => !b.sf.jumpClear(u, u.heading));
+    b.sf.endReason = 'time';
+    b.sf.declareVictory(sides[1 - lose]);
+    const left = new Set();
+    let most = 0;
+    for (let i = 0; i < Math.round(b.sf.ending.duration * 30); i++) {
+      const was = going.map(u => u.heading);
+      b.w.update(1 / 30);
+      going.forEach((u, k) => {
+        if (!u.dead) most = Math.max(most, Math.abs(Math.atan2(Math.sin(u.heading - was[k]), Math.cos(u.heading - was[k]))) * 30);
+        if (u.hyper?.out && !left.has(u)) {
+          left.add(u);
+          assert(b.sf.jumpClear(u, u.hyper.h), `${u.type.name} jumps with nothing in its way`);
+        }
+      });
+    }
+    console.log(`  retreat (side ${lose}): ${left.size} of ${going.length} left, ${blocked.length} of them blocked at first, turning at most ${((most * 180) / Math.PI).toFixed(1)} degrees/s`);
+    assert.equal(left.size, going.length, 'every beaten ship finds a way out');
+  }
+  // tiebreak: no tiers taken by either, the more-hurt Flagship loses
+  {
+    const b = make(22);
+    b.sf.matchLive = true;
+    b.st1.tier = 3;
+    b.st0.tier = 3;
+    b.st0.flagship = { dead: false, health: 30, maxHealth: 100 };
+    b.st1.flagship = { dead: false, health: 80, maxHealth: 100 };
+    assert.equal(b.sf.timeWinner(), b.st1, 'tiers even: the side whose enemy Flagship is worse hurt wins');
+  }
+  // A Hero slot is kept for the pilots: AI pilots with every Battle Point they need still fly none of a single slot.
+  {
+    const b = make(23);
+    b.sf.matchLive = true;
+    b.sf.preMatchTimer = 0;
+    b.sf.heroMoment = () => true;
+    for (const ps of b.sf.playerState.values()) ps.bp = 99999;
+    b.sf.spawnAiWave(b.st0, false, 6);
+    assert.equal(b.st0.heroActives.length, 0, 'the AI does not take the pilots\' Hero slot');
+    b.sf.spawnAiWave(b.st1, false, 3);
+    assert(b.st1.heroActives.length >= 1, 'a side with no pilots flies its Heroes');
+    const hero = rosterForFaction('Rebel').find(r => r.hero);
+    assert(b.sf.spawnPlayerSquadron(b.p0, hero.key).ok, 'the pilot can take the Hero slot');
+  }
+  console.log('  flash action pacing: ok (full opening, kill and damage morale, one escort return, kept Hero slot, battle clock)');
+}
+
+// Fleet Battle's clock: when it runs out the side with more tickets wins and the other fleet jumps away; level on
+// tickets, the next tie-breaks decide (here, the side that took the last tickets).
+for (const level of [false, true]) {
+  S.resetEntityIds();
+  seedSim(43);
+  const w = new S.World({ scene: new THREE.Scene(), fx: nothing, audio: nothing, map: bigMap });
+  w.modelOpts = { headless: true };
+  w.artReady = () => true;
+  w.fotgAI = true;
+  const events = [];
+  w.onEvent = (k, d) => events.push([k, d]);
+  const t0 = w.addTeam(new S.Team(0, 'Rebel'));
+  const t1 = w.addTeam(new S.Team(1, 'Empire'));
+  w.addPlayer(new S.Player(0, t0, { human: true, credits: 0, color: new THREE.Color(0x00aaff), name: 'Pilot1' }));
+  w.addPlayer(new S.Player(1, t1, { human: false, credits: 0, color: new THREE.Color(0xff4422), difficulty: 'medium', name: 'AI' }));
+  const sf = (w.starfighterMode = new StarfighterMode(w, 'bf2_fleet_battle'));
+  sf.init();
+  for (let i = 0; i < 30 * 11 && !sf.matchLive; i++) w.update(1 / 30);
+  assert(sf.getHudState(w.players[0]).matchTimeLeft > BF2_MATCH_TIME - 30, 'the HUD has the battle clock');
+  for (let i = 0; i < 30 * 40; i++) w.update(1 / 30); // (the fleets have arrived)
+  const [st0, st1] = [t0, t1].map(t => sf.teamState.get(t.id));
+  // (level: no pilot scores either, so only the last tickets can decide)
+  st0.tickets = 120;
+  st1.tickets = level ? 120 : 119;
+  sf.lastTicketsTo = st1;
+  if (level) {
+    for (const st of [st0, st1]) st.lanes = [];
+    for (const ps of sf.playerState.values()) Object.assign(ps, { score: 0, kills: 0, deaths: 0 });
+  }
+  sf.time = BF2_MATCH_TIME - 0.01;
+  w.update(1 / 30);
+  const want = level ? t1 : t0;
+  assert.equal(w.winner, want, level ? 'level on tickets: the side that took the last tickets wins' : 'more tickets left wins on time');
+  assert.equal(sf.endReason, 'time', 'the battle ended on time');
+  const end = events.find(([k]) => k === 'sfEndCutscene')?.[1];
+  assert(end, 'the ending plays');
+  if (!level) {
+    assert.equal(end.winText, 'ENEMY FLEET RETREATING', 'the losing fleet retreats');
+    const loser = st1.lanes.flatMap(l => l.ships).filter(u => u && !u.dead);
+    assert(loser.some(u => u.sfEndAt > 0), 'its ships are given their moment to jump away');
+  }
+}
+console.log('  fleet battle clock: ok (20 minutes, tickets decide, then the tie-breaks)');
 
 console.log('starfighter mode audit: ok (Fleet Battle lanes + tickets, Flash Action, 5v5 MP, OOB)');

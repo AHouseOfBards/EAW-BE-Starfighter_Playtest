@@ -99,7 +99,7 @@ for (const entry of sqTypes) {
     assert(Math.hypot(nz.x, nz.y, nz.z) <= maxExt, `${f.type.name}: nozzle within model bounds`);
   }
   assert(caps.engColor.length === 3 && caps.engColor.every(c => c >= 0 && c <= 1), `${f.type.name}: valid engColor`);
-  // Verify immediate firing works on every single ship within 0.5s!
+  // Verify immediate firing works on every single ship within 0.5s.
   sq.direct = S.directState();
   sq.direct.battlefront = true;
   sq.direct.firing = true;

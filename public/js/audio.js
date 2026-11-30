@@ -66,6 +66,8 @@ export class Audio {
     this.spatial = null;
     this.ear = { x: 0, y: 0, z: 0, rightX: 1, rightY: 0, rightZ: 0, placed: false };
     this.heightAt = null;
+    this.flying = false;
+    this.sealed = false;
     this.headphones = storedHeadphones();
   }
 
@@ -79,7 +81,10 @@ export class Audio {
     for (const l of this.loops.values()) if (l.panner) l.panner.panningModel = model;
   }
 
-  listenFrom(camera) {
+  // Seen from above, sounds are all heard on the plane of the battle, from a point the camera looks through. `flying`
+  // (in a cockpit, or any Starfighter battle) the ear is at the camera, and every sound is at its own height.
+  listenFrom(camera, flying = false) {
+    this.flying = flying;
     const M = this.space3D;
     if (!M || !camera?.matrixWorld) return;
     const m = camera.matrixWorld.elements,
@@ -93,7 +98,7 @@ export class Audio {
     forwardX /= length;
     forwardY /= length;
     forwardZ /= length;
-    const reach = Math.abs(eyeZ - M.pull),
+    const reach = flying ? 0 : Math.abs(eyeZ - M.pull),
       ear = this.ear;
     ear.x = eyeX + forwardX * reach;
     ear.y = eyeY + forwardY * reach;
@@ -130,15 +135,16 @@ export class Audio {
       }
       s.x = u.x + s.dx;
       s.y = u.y + s.dy;
+      if (u.z !== undefined) s.z = u.z + s.dz;
       if (s.voice && !this.headphones) {
         if (s.panner) this.setPanner(s.panner, this.ear.x, this.ear.y, this.ear.z);
         if (s.pan) s.pan.pan.value = 0;
         if (s.gain) s.gain.gain.value = s.level;
       } else if (s.panner) {
-        this.placePanner(s.panner, s.x, s.y);
-        if (s.voice && s.gain) s.gain.gain.value = s.level * this.reach(s.saturation, s.x, s.y, true).gain;
+        this.placePanner(s.panner, s.x, s.y, s.z);
+        if (s.voice && s.gain) s.gain.gain.value = s.level * this.reach(s.saturation, s.x, s.y, true, s.z).gain;
       } else if (s.pan && s.gain) {
-        const h = this.reach(s.saturation, s.x, s.y, s.voice);
+        const h = this.reach(s.saturation, s.x, s.y, s.voice, s.z);
         s.pan.pan.value = h.pan;
         s.gain.gain.value = s.level * h.gain;
       }
@@ -148,13 +154,13 @@ export class Audio {
       if (!l.panner || !u || u.dead || u.x === undefined) continue;
       l.x = u.x;
       l.y = u.y;
-      this.placePanner(l.panner, l.x, l.y);
+      this.placePanner(l.panner, l.x, l.y, u.z);
     }
   }
 
-  playFrom(unit, name, x, y) {
+  playFrom(unit, name, x, y, z) {
     this.followNext = unit || null;
-    return this.play(name, x, y);
+    return this.play(name, x, y, undefined, z);
   }
 
   playVoice(unit, name) {
@@ -164,17 +170,18 @@ export class Audio {
     return this.play(name, at.x, at.y);
   }
 
-  reach(sat, x, y, voice) {
-    const h = this.hear(sat, x, y);
+  reach(sat, x, y, voice, z) {
+    const h = this.hear(sat, x, y, z);
     if (voice) h.gain = Math.max(VOICE_FLOOR, h.gain);
     return h;
   }
 
-  soundHeight(x, y) {
+  soundHeight(x, y, z) {
+    if (this.flying) return z ?? this.ear.z;
     return this.heightAt ? this.heightAt(x, y) || 0 : 0;
   }
 
-  placedPanner(saturation, x, y, flat = false) {
+  placedPanner(saturation, x, y, flat = false, z) {
     const M = this.space3D;
     if (!M || !this.ear.placed || !this.ctx.createPanner) return null;
     const panner = this.ctx.createPanner();
@@ -183,12 +190,12 @@ export class Audio {
     panner.refDistance = Math.max(1, saturation * M.sat);
     panner.rolloffFactor = flat ? 0 : M.roll;
     panner.maxDistance = MAX_HEARING_DISTANCE;
-    this.placePanner(panner, x, y);
+    this.placePanner(panner, x, y, z);
     return panner;
   }
 
-  placePanner(panner, x, y) {
-    this.setPanner(panner, x, y, this.soundHeight(x, y));
+  placePanner(panner, x, y, z) {
+    this.setPanner(panner, x, y, this.soundHeight(x, y, z));
   }
 
   setPanner(panner, x, y, z) {
@@ -226,6 +233,8 @@ export class Audio {
     this.space3D = null;
     this.spatial = null;
     this.heightAt = null;
+    this.flying = false;
+    this.sealed = false;
     this.ear.placed = false;
   }
 
@@ -289,13 +298,13 @@ export class Audio {
     return clean;
   }
 
-  hear(sat, x, y) {
+  hear(sat, x, y, z) {
     const M = this.space3D;
     if (M && this.ear.placed) {
       const ear = this.ear,
         dx = x - ear.x,
         dy = y - ear.y,
-        dz = this.soundHeight(x, y) - ear.z,
+        dz = this.soundHeight(x, y, z) - ear.z,
         d = Math.hypot(dx, dy, dz),
         s = Math.max(1, sat * M.sat),
         held = Math.min(d, MAX_HEARING_DISTANCE);
@@ -353,11 +362,17 @@ export class Audio {
     return Math.max(-0.9, Math.min(0.9, (dx * fy - dy * fx) / Math.max(d, 1)));
   }
 
-  play(name, x, y, language = activeLanguage) {
+  play(name, x, y, language = activeLanguage, z) {
     const from = this.followNext;
     this.followNext = null;
+    z ??= from?.z;
     if (!name || !this.ctx) return false;
     if (this.menuOnly && !/^GUI_/i.test(name.trim())) return false;
+    // Inside the hyperspace tunnel nothing out in the battle is heard.
+    if (this.sealed && x !== undefined && !this.isVoice(name)) {
+      this.boostNext = 0;
+      return true;
+    }
     const ev = db.sfx.get(name.trim().toUpperCase());
     if (!ev) return false;
     const samples = ev.list('Samples');
@@ -387,7 +402,7 @@ export class Audio {
       priority = ev.num('Priority', 3),
       positional = spoken || (x !== undefined && !voice && ev.bool('Is_3D', !ev.bool('Is_2D'))),
       counted = positional && !spoken,
-      distance = positional ? this.listenerDistance(x, y) : 0,
+      distance = positional ? this.listenerDistance(x, y, z) : 0,
       instances = this.instances.get(key) || this.instances.set(key, new Set()).get(key);
     let replaced = null,
       displaced = null;
@@ -396,11 +411,11 @@ export class Audio {
       if (limit <= 0) return true;
       if (instances.size >= limit) {
         replaced = positional ? this.farthestOf(instances) : null;
-        if (!replaced || distance > this.listenerDistance(replaced.x, replaced.y)) return true;
+        if (!replaced || distance > this.listenerDistance(replaced.x, replaced.y, replaced.z)) return true;
       }
       if (counted && this.positional.size - (replaced ? 1 : 0) + this.loops.size >= POSITIONAL_VOICES) {
         displaced = this.leastImportantOf(this.positional, replaced);
-        if (!displaced || priority > displaced.priority || distance >= this.listenerDistance(displaced.x, displaced.y)) return true;
+        if (!displaced || priority > displaced.priority || distance >= this.listenerDistance(displaced.x, displaced.y, displaced.z)) return true;
       }
       if (!voice && !positional && this.total - this.positional.size >= FLAT_VOICES) return true;
     }
@@ -411,7 +426,7 @@ export class Audio {
     let pan = 0,
       far = 1;
     if (positional) {
-      const h = this.reach(saturation, x, y, spoken);
+      const h = this.reach(saturation, x, y, spoken, z);
       far = h.gain;
       pan = h.pan;
       if (gain * far < 0.02) return true;
@@ -431,6 +446,7 @@ export class Audio {
     const instance = {
       x,
       y,
+      z,
       priority,
       source: null,
       gain: null,
@@ -439,6 +455,7 @@ export class Audio {
       from: follows ? from : null,
       dx: follows ? x - from.x : 0,
       dy: follows ? y - from.y : 0,
+      dz: follows && from.z !== undefined ? z - from.z : 0,
       level,
       saturation,
       voice: spoken,
@@ -474,7 +491,7 @@ export class Audio {
       instance.gain = g;
       let node = g;
       const S = positional ? this.spatial : null,
-        panner = placed ? this.placedPanner(saturation, x, y, spoken) : null;
+        panner = placed ? this.placedPanner(saturation, x, y, spoken, z) : null;
       if (panner) {
         g.connect(panner);
         node = panner;
@@ -505,7 +522,7 @@ export class Audio {
         const next = ev.str('Chained_SFXEvent');
         if (next) {
           this.followNext = instance.from;
-          this.play(next, instance.x, instance.y);
+          this.play(next, instance.x, instance.y, undefined, instance.z);
         }
         if (hud) this.nextHud();
       };
@@ -514,8 +531,8 @@ export class Audio {
     return true;
   }
 
-  listenerDistance(x, y) {
-    if (this.space3D && this.ear.placed) return Math.hypot(x - this.ear.x, y - this.ear.y, this.soundHeight(x, y) - this.ear.z);
+  listenerDistance(x, y, z) {
+    if (this.space3D && this.ear.placed) return Math.hypot(x - this.ear.x, y - this.ear.y, this.soundHeight(x, y, z) - this.ear.z);
     return Math.hypot(x - this.listener.x, y - this.listener.y);
   }
 
@@ -524,7 +541,7 @@ export class Audio {
       farthestDistance = -1;
     for (const instance of instances) {
       if (instance.x === undefined) continue;
-      const distance = this.listenerDistance(instance.x, instance.y);
+      const distance = this.listenerDistance(instance.x, instance.y, instance.z);
       if (distance > farthestDistance) {
         farthest = instance;
         farthestDistance = distance;
@@ -538,7 +555,7 @@ export class Audio {
       leastDistance = -1;
     for (const instance of instances) {
       if (instance === skipped) continue;
-      const distance = this.listenerDistance(instance.x, instance.y);
+      const distance = this.listenerDistance(instance.x, instance.y, instance.z);
       if (!least || instance.priority > least.priority || (instance.priority === least.priority && distance > leastDistance)) {
         least = instance;
         leastDistance = distance;
@@ -581,8 +598,8 @@ export class Audio {
     for (const c of cands) {
       const ev = c.event && db.sfx.get(c.event.toUpperCase());
       if (!ev) continue;
-      const h = this.hear(ev.num('Volume_Saturation_Distance', 400), c.x, c.y);
-      const level = this.ducked((ev.num('Max_Volume', 80) / 100) * this.sfxVolume) * 0.55,
+      const h = this.hear(ev.num('Volume_Saturation_Distance', 400) * (c.reach || 1), c.x, c.y, c.unit?.z ?? c.z);
+      const level = this.ducked((ev.num('Max_Volume', 80) / 100) * this.sfxVolume) * 0.55 * (c.volume ?? 1),
         gain = level * h.gain;
       if (gain > 0.012) scored.push({ c, ev, gain, level, pan: h.pan });
     }
@@ -592,7 +609,7 @@ export class Audio {
     for (const s of scored) {
       if (keep.size >= MAX) break;
       const n = perEvent.get(s.ev.name) || 0;
-      if (n >= Math.max(1, s.ev.num('Max_Instances', 2))) continue;
+      if (n >= Math.max(1, s.c.most || 0, s.ev.num('Max_Instances', 2))) continue;
       perEvent.set(s.ev.name, n + 1);
       keep.set(s.c.id, s);
     }
@@ -634,12 +651,13 @@ export class Audio {
           const src = this.ctx.createBufferSource();
           src.buffer = this.loopable(buf);
           src.loop = true;
+          if (c.rate) src.playbackRate.value = c.rate;
           const g = this.ctx.createGain();
           g.gain.value = 0;
           g.gain.linearRampToValueAtTime(target, this.ctx.currentTime + Math.max(0.05, fadeIn));
           src.connect(g);
           let out = g;
-          l.panner = placed ? this.placedPanner(ev.num('Volume_Saturation_Distance', 400), l.x, l.y) : null;
+          l.panner = placed ? this.placedPanner(ev.num('Volume_Saturation_Distance', 400) * (c.reach || 1), l.x, l.y, false, l.from?.z ?? c.z) : null;
           if (l.panner) {
             g.connect(l.panner);
             out = l.panner;
@@ -660,8 +678,9 @@ export class Audio {
         l.x = c.x;
         l.y = c.y;
         if (l.gain) l.gain.gain.setTargetAtTime(gain, now, 0.15);
+        if (c.rate && l.src) l.src.playbackRate.setTargetAtTime(c.rate, now, 0.2);
         if (l.pan) l.pan.pan.setTargetAtTime(pan, now, 0.15);
-        if (l.panner) this.placePanner(l.panner, c.x, c.y);
+        if (l.panner) this.placePanner(l.panner, c.x, c.y, c.unit?.z ?? c.z);
       }
     }
   }
@@ -692,21 +711,22 @@ export class Audio {
     return !!ev && (ev.bool('Is_Unit_Response_VO') || ev.bool('Is_HUD_VO') || ev.bool('Is_Ambient_VO') || ev.bool('Localize'));
   }
 
-  playAt(player, name, x, y, from) {
+  playAt(player, name, x, y, from, z) {
     if (!(name && db.sfx.get(String(name).trim().toUpperCase()))) return false;
     if (this.isVoice(name) && !(player && player === this.human)) return false;
     this.followNext = from || null;
-    return this.play(name, x, y);
+    return this.play(name, x, y, undefined, z);
   }
 
-  setPlaylist(files, fade = false, once = false) {
+  // `at`: the track to start with (a random one when not given).
+  setPlaylist(files, fade = false, once = false, at = null) {
     this.musicMode = -1;
     this.musicEvent = null;
     this.musicGain = 1;
     this.fadeIn = this.fadeOut = 0;
     this.playlist = files.slice();
     this.once = once;
-    this.playIndex = Math.floor(Math.random() * Math.max(1, files.length));
+    this.playIndex = at ?? Math.floor(Math.random() * Math.max(1, files.length));
     this.nextTrack(fade);
   }
 

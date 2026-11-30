@@ -111,7 +111,7 @@ const command = (b, st) => {
     b.sf.beginLiveBattle();
     b.run(12); // opening squadrons out of hyperspace
     b.sf.beginOffense(1);
-    b.run(14); // the defending fleet warps in, and every squadron jumps back to its line after the cutscene
+    b.run(14); // the defending fleet jumps in, and every squadron jumps back to its line after the cutscene
     const target = b.sf.bomberTargetOf(b.st0);
     assert(target, 'defenders have a ship for the bombers');
     // Crowd every defending squadron around the target.
@@ -155,7 +155,7 @@ for (const [diff, smart] of [
   assert(r.ok, 'human squadron spawned');
   b.run(6);
   const deepX = b.st1.midAnchor.x + (b.st1.anchor.x - b.st1.midAnchor.x) * -0.6;
-  for (const q of b.w.squads) if (!q.dead && q !== ps.squad && Math.hypot(q.x - deepX, q.y - cy) < 2000 && q.player.team === b.st0.team) moveSquad(q, 0, cy - 3500);
+  for (const q of b.w.squads) if (!q.dead && q !== ps.squad && q.fighters.some(f => !f.dead && Math.hypot(f.x - deepX, f.y - cy) < 2000) && q.player.team === b.st0.team) moveSquad(q, 0, cy - 3500);
   moveSquad(ps.squad, deepX, cy);
   for (const q of mine) q.cmdUntil = 0;
   command(b, b.st1);

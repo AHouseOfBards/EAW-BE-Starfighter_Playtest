@@ -1,3 +1,5 @@
+import { padMenuOpen } from './menupad.js';
+import { SfNotices, displayName } from './sfnotices.js';
 import { FAST_FORWARD } from './galacticspeed.js';
 import * as THREE from 'three';
 import { db, selectionBoxColors } from '../gamedata.js';
@@ -27,8 +29,10 @@ import { showHand, formation, slotAt, stretched, laidOut, WHEEL_TURN } from './p
 import { ArcView } from './directview.js';
 import { ChaseView } from './chaseview.js';
 import { PlayerFlightInput, playerPhysicsForShip, shipHasSFoils } from './playerflight.js';
-import { starfighterCapabilities } from './starfighterdefs.js';
+import { boostTankOf, starfighterCapabilities } from './starfighterdefs.js';
+import { FlightFeel } from './flightfeel.js';
 import { BattlefrontHUD } from './battlefronthud.js';
+import { actionNear, directShots, followUp, frameShot, openingShots, seen } from './sfcinema.js';
 import { HangarPicker } from './hangarpicker.js';
 import { activeLoadScreen } from './loadscreen.js';
 import { sbfLog, sbfWarn, sbfThrottle } from './battlefrontlog.js';
@@ -198,6 +202,9 @@ const DOGFIGHT_PLACE_REACH = 2 * Math.sqrt(80000);
 
 const autoRetarget = st => !!st && st.auto && st.active && !st.def.toggle && st.def.duration > 0 && st.def.target !== 'none';
 
+// A Starfighter cutscene cannot be skipped for this long after it starts (seconds).
+const SF_SKIP_AFTER = 1.5;
+
 export class UI {
   // The flight controls of the craft we pilot. In a lockstep game they live here, on our page only: the battle is shared
   // by every peer, so it may change only through the bfSteer command, which lands on all of them on the same step.
@@ -231,8 +238,9 @@ export class UI {
     this.lastAlert = -100;
     this.placing = null;
     this.reinSig = null;
-    this.bar = game.hudAssets ? new CommandBar(game, this, game.hudAssets) : null;
+    this.bar = !this.world?.starfighterMode && game.hudAssets ? new CommandBar(game, this, game.hudAssets) : null;
     document.body.classList.toggle('original-hud', !!this.bar);
+    if (this.world?.starfighterMode && typeof document !== 'undefined') document.body.classList.add('sbf-flight');
     this.bind();
   }
 
@@ -256,6 +264,7 @@ export class UI {
       },
       { passive: false }
     );
+    this.sfNotices = new SfNotices();
     on(window, 'keydown', e => this.keyDown(e));
     on(window, 'keyup', e => {
       this.keys.delete(e.code);
@@ -290,7 +299,10 @@ export class UI {
     if (this.r) this.r.cameraOverride = null;
     this.battlefrontHud?.destroy?.();
     this.battlefrontHud = null;
-    if (typeof document !== 'undefined') document.body.classList.remove('sbf-flight', 'sbf-hud-hidden');
+    // (nothing of this battle's screen carries into the next: its cutscene look, a held scoreboard, a hidden HUD)
+    if (typeof document !== 'undefined') document.body.classList.remove('sbf-flight', 'sbf-hud-hidden', 'sbf-cinematic');
+    hideLiveScoreboard();
+    this.sfCutscene = null;
     this.endTrack();
     this.track?.destroy();
     this.r.chase?.destroy();
@@ -379,7 +391,7 @@ export class UI {
           if (hasLock) this.torpedoLockTimer = 0;
           sbfLog('Weapons', hasLock ? 'launched Homing Torpedo' : 'launched Dumbfire Torpedo', { targetId: this.battlefrontTarget?.id || null });
         } else {
-          this.game.audio?.play?.('GUI_Button_Press');
+          this.game.audio?.play?.('GUI_Button_Press_2_SFX');
         }
       }
       if (e.button === 1 && this.ctl?.battlefront) {
@@ -602,6 +614,15 @@ export class UI {
     if (game.controlsLocked) return;
     this.keys.add(e.code);
     if (game.setup.attract) return;
+    // A Starfighter phase cutscene is only this page's camera: Escape, Space or Enter skips it back to the cockpit
+    // (not in multiplayer, where every pilot comes out of it at the same moment).
+    if (this.sfCutscene?.left > 0 && this.canSkipSfCutscene() && (e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter')) {
+      e.preventDefault();
+      this.keys.delete(e.code);
+      // (a key held from before it started does not skip it either)
+      if (!e.repeat && this.sfSkipReady()) this.sfCutscene.left = 0.001;
+      return;
+    }
     if (e.code === 'F2') {
       e.preventDefault();
       game.toggleBenchmark();
@@ -669,8 +690,14 @@ export class UI {
             sf.beginOffense(mySt.index);
           }
         } else if (sf.kind === 'deep_strike') {
-          const t = enSt.target || mySt.target;
-          if (t && !t.dead) this.world.damage(t, t.maxHealth * 10 + 99999, { from: this.player, shields: false });
+          // Wins the current phase's objective (the last one: the target).
+          const def = sf.deepStrikeSides().def,
+            t = def?.target;
+          if (sf.dsPhase === 1 || sf.variant === 'convoy') {
+            for (const c of sf.deepStrikeShips()) this.world.damage(c, c.maxHealth * 10 + 99999, { from: this.player, shields: false });
+          } else if (sf.dsPhase === 2) {
+            for (const h of t?.sfSystems || []) if (h.alive) this.world.destroyHardpoint(t, h, this.player);
+          } else if (t && !t.dead) this.world.damage(t, t.maxHealth * 10 + 99999, { from: this.player, shields: false });
         } else {
           // Fleet Battle: the enemy loses 50 tickets.
           enSt.tickets = Math.max(1, (enSt.tickets ?? 0) - 50);
@@ -720,10 +747,6 @@ export class UI {
         const fi = (this.flightInput ||= new PlayerFlightInput());
         fi.toggleCameraMode();
         if (this.r.chase) this.r.chase.mode = fi.cameraMode;
-        if (this.hideBattlefrontHud) {
-          this.hideBattlefrontHud = false;
-          if (typeof document !== 'undefined') document.body.classList.remove('sbf-hud-hidden');
-        }
         return;
       }
       if (e.code === 'KeyX') {
@@ -1096,7 +1119,7 @@ export class UI {
         else C.exit();
       };
       C.mode = fi.cameraMode;
-      // If the fighter is currently in hyperspace (scale 1e-4 until shown), defer full C.enter until hyperspace finishes!
+      // If the fighter is currently in hyperspace (scale 1e-4 until shown), defer full C.enter until hyperspace finishes.
       this.sfNeedChaseEnter = !!lead.hyper;
       if (!lead.hyper) C.enter(lead.x, lead.y, lead.z, lead.hitRadius, lead.heading, 55, lead.obj);
       C.prewarmCockpit(lead.type?.name || '');
@@ -1266,7 +1289,7 @@ export class UI {
       const idx = list.indexOf(this.battlefrontTargetHp);
       this.battlefrontTargetHp = list[(idx + 1) % list.length];
     }
-    this.game.audio?.play?.('GUI_Button_Press');
+    this.game.audio?.play?.('GUI_Button_Press_2_SFX');
     sbfLog('Target', `sub-targeted hardpoint: ${this.battlefrontTargetHp.kind || this.battlefrontTargetHp.def?.name}`, { unitId: t.id });
   }
 
@@ -1275,7 +1298,28 @@ export class UI {
   }
 
   onBattlefrontDamaged(d) {
-    if (this.ctl?.battlefront) this.battlefrontHud?.noteDamaged(d);
+    if (!this.ctl?.battlefront) return;
+    this.battlefrontHud?.noteDamaged(d);
+    this.feel().damaged(d, this.r.chase);
+  }
+
+  feel() {
+    return (this.flightFeel ||= new FlightFeel(this.game.audio));
+  }
+
+  // The craft the player is flying in a starfighter mode (or riding out of hyperspace), if any.
+  flownLead() {
+    const e = this.direct;
+    if (!e || this.sfCutscene || !this.world?.starfighterMode) return null;
+    return (e.isSquad ? e.fighters.find(f => !f.dead) : e) || null;
+  }
+
+  updateFlightFeel() {
+    if (this.world?.starfighterMode && this.game.audio?.ear && !this.game.paused) this.feel().update(this.world, this.flownLead(), this.flightInput, this.r.chase);
+  }
+
+  flightLoops(list) {
+    if (this.world?.starfighterMode && this.game.audio?.ear) this.feel().loops(this.world, this.flownLead(), this.flightInput, list);
   }
 
   playFactionSfx(tag, fallback = null) {
@@ -1289,13 +1333,31 @@ export class UI {
     }
   }
 
+  // The spoken call for a bomber strike, heard with the HUD off too. An enemy strike is the faction's own officer
+  // warning of a bombardment; a friendly one, a bomber pilot starting a run. A faction without the line (some mods')
+  // falls back to its own announcements.
+  playStrikeVoice(friendly) {
+    const a = this.game?.audio,
+      f = this.player?.faction;
+    if (!a?.play) return;
+    const has = ev => !!ev && db.sfx.has(ev.toUpperCase()),
+      prefix = /^([A-Z0-9]+HD)_/i.exec(f?.str?.('Reinforcements_Enroute_SFXEvent') || '')?.[1] || '';
+    const lines = friendly
+      ? [{ RHD: 'Unit_Bombing_Run_Y_Wing', EHD: 'Unit_Bombing_Run_TIE_Bomber', UHD: 'Unit_Attack_Skipray' }[prefix.toUpperCase()]]
+      : [prefix && `${prefix}_Bombard_Incoming`];
+    const line = lines.find(has);
+    if (line) a.play(line);
+    else if (friendly) this.playFactionSfx('Reinforcements_Enroute_SFXEvent', 'SFXEvent_HUD_Advisor_Hint');
+    else this.playFactionSfx('SFXEvent_HUD_Advisor_Urgent');
+  }
+
   onStarfighterEvent(kind, d) {
     if (!this.world?.starfighterMode) return;
     if (kind === 'sfPlayerSpawned' && d?.player === this.player && d.squad) {
       this.hangarPicker?.hide();
       if (this.direct) this.releaseDirect();
       this.togglePossession(d.squad);
-      // Play iconic hyperspace arrival + squadron pilot voice callout
+      // Play hyperspace arrival + squadron pilot voice callout
       this.playFactionSfx('SFXEvent_Arrive_From_Hyperspace');
       const lead = d.squad.isSquad ? d.squad.fighters?.find(f => !f.dead) : d.squad;
       const voice = lead?.type?.str?.('SFXEvent_Select') || d.squad?.type?.str?.('SFXEvent_Select');
@@ -1311,10 +1373,10 @@ export class UI {
       if (d.killer && !d.killer.dead) {
         this.sfDeathCam = {
           killer: d.killer,
-          killerName: d.killerName || String(d.killer.type?.name || 'HOSTILE').replace(/_/g, ' ').toUpperCase(),
+          killerName: d.killerName || displayName(d.killer.type),
           left: 2.8
         };
-        this.sfBanner = { title: 'SQUADRON DESTROYED', subtitle: `KILLED BY ${this.sfDeathCam.killerName}`, until: performance.now() + 2800 };
+        this.sfNotices.show('banner', { title: 'SQUADRON DESTROYED', subtitle: `BY ${this.sfDeathCam.killerName}` }, 2800);
       } else {
         this.openHangarPicker();
       }
@@ -1326,15 +1388,41 @@ export class UI {
       this.sfDeathCam = null;
       this.sfCutscene = null;
       if (this.r?.chase?.cockpit?.root) this.r.chase.cockpit.root.visible = false;
-      this.sfEndCutscene = { ...d, elapsed: 0, cutsceneDur: d.duration || 4.5 };
+      this.select([]);
+      const dur = d.duration || 4.5;
+      // (the battle chose what to watch; sfcinema.js chooses the angles, and cuts to a fight nearby in a long shot)
+      this.sfEndCutscene = { ...d, shots: directShots(this.world, d.shots || [], dur), elapsed: 0, cutsceneDur: dur };
+      return;
+    }
+    if (kind === 'sfOpening' && d) {
+      // The battle's opening: the fleets come in, as this pilot's side sees it (sfcinema.js); their own jump follows.
+      const mode = this.world?.starfighterMode;
+      if (!mode || this.game.observer) return;
+      const dur = d.duration || 7,
+        mine = mode.teamState?.get(this.player?.team?.id),
+        theirs = mine && mode.otherTeam(mine);
+      const ds = d.kind === 'deep_strike';
+      this.sfDeathCam = null;
+      this.sfCutscene = {
+        opening: true,
+        duration: dur,
+        left: dur,
+        playing: false,
+        // (Deep Strike's orders come as its own banner)
+        title: ds ? '' : d.kind === 'bf2_fleet_battle' ? 'FLEET BATTLE' : 'FLASH ACTION',
+        subtitle: ds || !mine || !theirs ? '' : `${mode.sideName(mine).toUpperCase()} · ${mode.sideName(theirs).toUpperCase()}`,
+        shots: openingShots(this.world, mode, this.player?.team, dur)
+      };
+      this.hangarPicker?.hide();
+      if (this.r?.chase?.cockpit?.root) this.r.chase.cockpit.root.visible = false;
       return;
     }
     if (kind === 'sfCutscene' && d) {
       const dur = d.duration || 6.5;
       this.sfDeathCam = null; // Never let killer cam delay the phase cutscene
       this.sfCutscene = { ...d, duration: dur, left: dur, playing: false };
-      this.sfBanner = { title: d.title, subtitle: d.subtitle, until: performance.now() + dur * 1000 };
-      // Hide Hangar Picker & cockpit for ALL players during cinematic phase transitions
+      this.sfNotices.show('banner', { title: d.title, subtitle: d.subtitle }, dur * 1000);
+      // Hide Hangar Picker & cockpit for all players during cinematic phase transitions
       this.hangarPicker?.hide();
       if (this.r?.chase?.cockpit?.root) this.r.chase.cockpit.root.visible = false;
       this.playFactionSfx('SFXEvent_Arrive_From_Hyperspace', 'GUI_TOGGLE_ROCKET_ATTACK_ON');
@@ -1349,33 +1437,83 @@ export class UI {
       const isAtk = d.attackerTeamId !== undefined && d.attackerTeamId === this.player?.team?.id;
       const title = d.attackerTeamId !== undefined ? (isAtk ? d.atkTitle : d.defTitle) : d.title;
       const subtitle = d.attackerTeamId !== undefined ? (isAtk ? d.atkSubtitle : d.defSubtitle) : d.subtitle;
-      this.sfBanner = { title, subtitle, until: performance.now() + 4800 };
+      // A Hero's arrival and a clock running low change nothing a pilot has to do: news. The rest are orders.
+      if (d.kind === 'hero_arrival' || d.kind === 'deep_strike_alert') this.sfNotices.show('news', { text: [title, subtitle].filter(Boolean).join(' · ') });
+      else this.sfNotices.show('banner', { title, subtitle });
       if (d.kind === 'bomber_raid') {
-        if (isAtk) this.playFactionSfx('Reinforcements_Enroute_SFXEvent', 'SFXEvent_Mission_Added');
-        else this.playFactionSfx('SFXEvent_Space_Base_Under_Attack_Announcement', 'SFXEvent_HUD_Advisor_Urgent');
-      } else if (d.kind === 'corvettes' || d.kind === 'capital_lost') {
-        this.playFactionSfx('SFXEvent_Mission_Added', 'GUI_Button_Press');
+        this.playStrikeVoice(isAtk);
+      } else if (d.kind === 'hero_arrival') {
+        if (isAtk) this.playFactionSfx('Reinforcements_Enroute_SFXEvent', 'SFXEvent_HUD_Advisor_Hint');
+        else this.playFactionSfx('SFXEvent_HUD_Advisor_Urgent');
+      } else if (d.kind === 'corvettes') {
+        if (isAtk) this.playFactionSfx('SFXEvent_HUD_Advisor_Urgent');
+        else this.playFactionSfx('Reinforcements_Enroute_SFXEvent', 'SFXEvent_HUD_Advisor_Hint');
+      } else if (d.kind === 'capital_lost' || d.kind === 'deep_strike_alert' || (d.kind === 'deep_strike_missed' && isAtk)) {
+        this.playFactionSfx('SFXEvent_HUD_Advisor_Urgent', 'GUI_Button_Press_2_SFX');
       } else if (d.attackerTeamId !== undefined) {
-        this.playFactionSfx(isAtk ? 'SFXEvent_Planet_Gained_Control' : 'SFXEvent_Planet_Lost_Control', 'GUI_Button_Press');
+        this.playFactionSfx(isAtk ? 'SFXEvent_HUD_Advisor_Hint' : 'SFXEvent_HUD_Advisor_Urgent', 'GUI_Button_Press_2_SFX');
       } else {
-        this.playFactionSfx('SFXEvent_HUD_Advisor_Hint', 'GUI_Button_Press');
+        this.playFactionSfx('SFXEvent_HUD_Advisor_Hint', 'GUI_Button_Press_2_SFX');
       }
       return;
     }
     if (kind === 'sfVictoryNear' && d) {
       if (d.teamId === this.player?.team?.id) {
-        this.playFactionSfx('SFXEvent_HUD_Tactical_Victory_Near');
-      } else {
+        this.playFactionSfx('SFXEvent_HUD_Advisor_Hint', 'GUI_Text_Hint_SFX');
+      } else if (this.world?.starfighterMode?.kind === 'deep_strike' && this.world?.starfighterMode?.variant === 'station') {
         this.playFactionSfx('SFXEvent_Space_Base_Under_Attack_Announcement', 'SFXEvent_HUD_Advisor_Urgent');
+      } else {
+        this.playFactionSfx('SFXEvent_HUD_Advisor_Urgent');
       }
       return;
     }
+    if (kind === 'sfKillNote' && d?.player === this.player) {
+      const text = `${d.kind === 'assist' ? 'ASSIST' : 'KILL'} · ${d.name}${d.bp ? `  +${d.bp} BP` : ''}`;
+      this.sfNotices.show('feed', { text, assist: d.kind === 'assist' });
+      return;
+    }
     if (kind === 'sfScore' && d?.player === this.player && d.reason) {
-      this.sfScoreToast = { text: `+${d.bp} BP · ${d.reason}`, until: performance.now() + 2200 };
-      if (/HARDPOINT|FRIGATE|CORVETTE|CONVOY|FLAGSHIP/i.test(d.reason)) {
-        this.playFactionSfx('SFXEvent_HUD_Build_Pad_Captured', 'GUI_Button_Press_2_SFX');
+      this.sfNotices.show('reward', { text: `${d.reason}  +${d.bp} BP` });
+      if (/HARDPOINT|FRIGATE|CORVETTE|ESCORT|TRANSPORT|FLAGSHIP/i.test(d.reason)) {
+        this.game.audio?.play?.('GUI_Button_Press_2_SFX');
       }
     }
+  }
+
+  // The shots of a reinforcement cutscene: the place they arrive, wide, as they drop out of hyperspace; then the biggest
+  // of them up close; then a starfighter nearby with it beyond (else the next biggest going by).
+  arrivalShots(c) {
+    const at = { x: c.focusX, y: c.focusY },
+      ships = this.world.units
+        .filter(u => !u.dead && !u.isFighter && u.player?.team?.id === c.teamId && u.hyper && !u.hyper.out && Math.hypot(u.x - at.x, u.y - at.y) < 6000)
+        .sort((a, b) => (b.hitA || 0) - (a.hitA || 0));
+    const total = c.duration || 6.5,
+      big = ships[0],
+      spread = Math.max(900, ...ships.map(u => Math.hypot(u.x - at.x, u.y - at.y) + (u.hitA || 200)));
+    // (the wide shot looks at where the biggest will come out, from off its bow, to see it drop in)
+    const wide = big
+      ? { x: big.hyper?.tx ?? big.x, y: big.hyper?.ty ?? big.y, z: big.z || 0, heading: big.hyper?.h ?? big.heading, radius: (big.hitA || 400) * 1.4, side: 0.3, style: 'orbit' }
+      : { x: at.x, y: at.y, z: c.focusZ || 30, heading: c.heading || 0, radius: spread * 0.8, side: 0.68, style: 'orbit' };
+    if (!big) return [{ ...wide, at: 0, dur: total }];
+    const near = actionNear(this.world, at, null, 5000);
+    const third = near ? { unit: near[0], other: big, style: 'pair', side: -0.6 } : ships[1] ? { unit: ships[1], style: 'flyby', side: -0.7 } : { unit: big, style: 'orbit', side: -0.7 };
+    return [
+      { ...wide, at: 0, dur: total * 0.32 },
+      { at: total * 0.32, unit: big, style: (big.hitA || 0) > 900 ? 'belly' : 'crane', side: 0.6, dur: total * 0.36 },
+      { ...third, at: total * 0.68, dur: total * 0.32 }
+    ];
+  }
+
+  // A phase cutscene can be skipped only when no one else is watching it with this pilot.
+  canSkipSfCutscene() {
+    return !this.game.sfNet && !this.game.lock;
+  }
+
+  // Whether a press now skips the cutscene. Not in its first moments: the same buttons pick a craft in the Hangar and
+  // fly it, and a press meant for those would skip a cutscene nobody had seen start.
+  sfSkipReady() {
+    const c = this.sfCutscene;
+    return !!(c && c.left > 0 && this.canSkipSfCutscene() && (c.duration || 6.5) - c.left > SF_SKIP_AFTER);
   }
 
   openHangarPicker() {
@@ -1394,7 +1532,7 @@ export class UI {
   tickStarfighterMode(dt) {
     const sf = this.world?.starfighterMode;
     if (!sf) return;
-    // Wait until the user clicks "Begin" on the loading screen before showing the Hangar Picker!
+    // Wait until the user clicks "Begin" on the loading screen before showing the Hangar Picker.
     if (activeLoadScreen()) return;
     if (typeof document !== 'undefined') document.body.classList.add('sbf-flight');
     const hud = sf.getHudState(this.player);
@@ -1414,15 +1552,28 @@ export class UI {
       if (this.sfEndCutscene) {
         const ec = this.sfEndCutscene;
         ec.elapsed += dt;
-        this.r.cameraOverride = () => {
-          const cam = this.r.camera;
-          const ang = (ec.heading || 0) + Math.PI * 0.65 + ec.elapsed * 0.095;
-          const dist = 940 + Math.min(260, ec.elapsed * 22);
-          const ht = 250 + Math.sin(ec.elapsed * 0.25) * 35;
-          cam.position.set(ec.focusX + Math.cos(ang) * dist, ec.focusY + Math.sin(ang) * dist, (ec.focusZ || 20) + ht);
-          cam.up.set(0, 0, 1);
-          cam.lookAt(ec.focusX, ec.focusY, ec.focusZ || 20);
-        };
+        // One shot after another (starfighterending.js, framed by sfcinema.js).
+        const shots = ec.shots || [];
+        let shot = shots[0],
+          i = 0;
+        shots.forEach((q, k) => ec.elapsed >= q.at && ((shot = q), (i = k)));
+        if (shot && shot.unit && !shot.insert && !seen(shot.unit)) {
+          // Its subject is gone: after its jump flash, or its blast, a fight nearby for the rest of the shot.
+          shot.goneAt ??= ec.elapsed;
+          const end = i + 1 < shots.length ? shots[i + 1].at : ec.cutsceneDur,
+            look = ec.elapsed - shot.goneAt > (shot.unit.dead ? 3.2 : 1.2) && end - ec.elapsed > 1.5 && !(ec.elapsed < shot.lookAt),
+            next = look && followUp(this.world, shot, end - ec.elapsed);
+          if (look && !next) shot.lookAt = ec.elapsed + 0.25; // (a scan of the field, four times a second at most)
+          if (next) {
+            next.at = ec.elapsed;
+            shots.splice(i + 1, 0, next);
+            shot = next;
+          } else if (ec.elapsed - shot.goneAt > 3.2) shot.insert = true; // (nothing to cut to: it holds, and stops looking)
+        }
+        if (shot) {
+          const into = ec.elapsed - shot.at;
+          this.r.cameraOverride = () => frameShot(this.r.camera, shot, into);
+        }
         if (ec.elapsed < ec.cutsceneDur) {
           const won = ec.winnerTeamId === this.player?.team?.id;
           (this.battlefrontHud ||= new BattlefrontHUD()).show(true);
@@ -1432,7 +1583,7 @@ export class UI {
             cutsceneOnly: true,
             sfBanner: {
               title: won ? 'VICTORY' : 'DEFEAT',
-              subtitle: won ? 'ENEMY FLEET DESTROYED' : 'OUR FLEET HAS FALLEN'
+              subtitle: (won ? ec.winText : ec.loseText) || (won ? 'ENEMY FLEET DESTROYED' : 'OUR FLEET WAS DESTROYED')
             }
           };
         } else {
@@ -1471,46 +1622,66 @@ export class UI {
           this.hangarPicker.onLaunch?.(entry.key);
         }
       } else this.sfQueuedSent = null;
-      // 10-second Pre-Match Hangar Lobby auto-launch when countdown reaches 0 (throttled for MP lockstep)!
+      // 10-second Pre-Match Hangar Lobby auto-launch when countdown reaches 0 (throttled for MP lockstep).
       const nowMs = performance.now();
       if (!sf.matchLive && (hud?.preMatchTimer ?? 1) <= 0.05 && hud?.needsPick && nowMs - (this.sfAutoLaunchAt || 0) > 650) {
         this.sfAutoLaunchAt = nowMs;
         this.hangarPicker.tryLaunch(this.hangarPicker.selectedIdx || 0);
       }
     }
-    // Camera ownership in Starfighter Mode: NEVER show the top-down RTS camera!
+    // Camera ownership in Starfighter Mode: never show the top-down RTS camera.
     const lead = this.direct && (this.direct.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct);
     if (this.sfCutscene && this.sfCutscene.left > 0) {
       if (this.r.chase) this.r.chase.hyperFrac = 0;
-      // Extended Hyperspace Reinforcement Cutscene (6.5s-7.5s wide sweeping look at arriving frigates/flagship, ALL UI OFF for ALL players)
+      // Extended Hyperspace Reinforcement Cutscene (6.5s-7.5s wide sweeping look at arriving frigates/flagship, ALL UI OFF for all players)
       this.sfCutscene.playing = true;
       // The controller is not read during a cutscene, so a held Menu button cannot be seen let go: drop its scoreboard.
       if (this.liveScoreHeld?.has('pad')) this.holdLiveScoreboard('pad', false);
       this.sfCutscene.left = Math.max(0, this.sfCutscene.left - dt);
+      // A on a controller skips it too (once let go of: a held A from flying does not)
+      if (this.canSkipSfCutscene() && typeof navigator !== 'undefined' && navigator.getGamepads) {
+        const pad = [...navigator.getGamepads()].find(p => p && p.connected);
+        const a = !!pad?.buttons?.[0]?.pressed;
+        if (a && this.sfCutscene.padAUp && this.sfSkipReady()) this.sfCutscene.left = 0.001;
+        this.sfCutscene.padAUp = !a;
+      }
       this.hangarPicker?.hide();
       if (this.r?.chase?.cockpit?.root) this.r.chase.cockpit.root.visible = false;
       const c = this.sfCutscene;
       const total = c.duration || 6.5;
       const elapsed = Math.max(0, total - c.left);
-      const isFlag = (c.tier || 0) >= 3;
-      this.r.cameraOverride = () => {
-        const cam = this.r.camera;
-        const ang = (c.heading || 0) + Math.PI * 0.68 + elapsed * 0.085;
-        const dist = isFlag ? 1220 : 860;
-        const ht = isFlag ? 320 : 225;
-        cam.position.set(c.focusX + Math.cos(ang) * dist, c.focusY + Math.sin(ang) * dist, (c.focusZ || 30) + ht);
-        cam.up.set(0, 0, 1);
-        cam.lookAt(c.focusX, c.focusY, c.focusZ || 30);
-      };
-      // Render ONLY clean cinematic letterbox bars + phase title (suppresses all flight UI, crosshairs, radar, Hangar, & RTS HUD)
+      // (on a joined pilot's page the ships may come a moment after the news of them)
+      if (!c.opening && (!c.shots || (c.shots.length === 1 && elapsed < 1.5 && !(elapsed < c.lookAt)))) {
+        c.shots = this.arrivalShots(c);
+        c.lookAt = elapsed + 0.2;
+      }
+      let shot = c.shots[0],
+        prev = null;
+      for (const q of c.shots) if (elapsed >= q.at) (prev = shot), (shot = q);
+      // (a shot that picks its subject as it starts: what has arrived by then)
+      if (shot.pick && !shot.picked) {
+        const p = shot.pick();
+        shot.picked = true;
+        if (p && (p.unit || p.x !== undefined)) Object.assign(shot, p, { radius: p.radius || 0 });
+        else if (prev && prev !== shot) Object.assign(shot, { ...prev, at: shot.at, dur: shot.dur, style: 'orbit', side: -(prev.side || 0.65), _at: prev._at });
+      }
+      this.r.cameraOverride = () => frameShot(this.r.camera, shot, elapsed - shot.at);
+      // Render only clean cinematic letterbox bars + phase title (suppresses all flight UI, crosshairs, radar, Hangar, & RTS HUD)
       (this.battlefrontHud ||= new BattlefrontHUD()).show(true);
       this.pendingHudState = {
         width: this.r.width,
         height: this.r.height,
         cutsceneOnly: true,
+        skipHint: this.sfSkipReady() ? 'SKIP: SPACE OR A BUTTON' : null,
         sfBanner: { title: c.title, subtitle: c.subtitle }
       };
       if (this.sfCutscene.left <= 0) {
+        // An opening skipped (a battle of one's own only): the pilot's jump need not wait for it any more.
+        const m = this.world.starfighterMode;
+        if (c.opening && m && this.canSkipSfCutscene() && m.openingUntil > this.world.time) {
+          m.openingUntil = this.world.time;
+          for (const u of this.world.units) if (u.player === this.player && u.hyper && !u.hyper.out && u.hyper.holdUntil > this.world.time) u.hyper.holdUntil = this.world.time;
+        }
         this.sfCutscene = null;
         this.r.cameraOverride = null;
       }
@@ -1519,7 +1690,7 @@ export class UI {
       this.sfWasHyper = true;
       if (this.r.chase) this.r.chase.hyperFrac = 0.72 + Math.min(1, (lead.hyper.f || 0) / 38) * 0.28;
       if (isCockpit && this.r.chase) {
-        // Ride hyperspace arrival RIGHT INSIDE the 3D cockpit instead of staring at the back of the ship!
+        // Ride hyperspace arrival RIGHT inside the 3D cockpit instead of staring at the back of the ship.
         if (this.r.cameraOverride) this.r.cameraOverride = null;
         if (this.sfNeedChaseEnter) {
           this.sfNeedChaseEnter = false;
@@ -1533,7 +1704,7 @@ export class UI {
         this.r.chase.boosting = 1.0;
         if (this.r.chase.cockpit?.root) this.r.chase.cockpit.root.visible = true;
       } else {
-        // 3rd-person chase: smoothly follow our squadron out of hyperspace into exact chase distance (zero jump on exit!)
+        // 3rd-person chase: smoothly follow our squadron out of hyperspace into exact chase distance (zero jump on exit.)
         const endDist = Math.max(24, (lead.hitRadius || 8) * 3.8);
         const endHeight = Math.max(7, (lead.hitRadius || 8) * 0.95);
         if (this.r.chase) this.r.chase.boosting = 1.0;
@@ -1560,7 +1731,9 @@ export class UI {
       this.r.cameraOverride = () => {
         const cam = this.r.camera;
         const ang = (home.heading || 0) + Math.PI * 0.78 + Math.sin(performance.now() * 0.00015) * 0.18;
-        cam.position.set(home.x + Math.cos(ang) * 440, home.y + Math.sin(ang) * 440, 145);
+        // (well clear of a Flagship's hull)
+        const back = Math.max(440, (home.hitA || 0) * 1.6);
+        cam.position.set(home.x + Math.cos(ang) * back, home.y + Math.sin(ang) * back, back * 0.33);
         cam.up.set(0, 0, 1);
         cam.lookAt(home.x, home.y, 18);
       };
@@ -1570,13 +1743,12 @@ export class UI {
         this.sfWasHyper = false;
         this.sfHyperExitUntil = performance.now() + 720;
         if (this.r.chase) this.r.chase.hyperShake = 0.48;
-        this.game.audio?.play?.('Unit_Hyperspace_Exit');
       }
       if (this.sfNeedChaseEnter && lead && !lead.hyper && this.r.chase) {
         this.sfNeedChaseEnter = false;
         this.r.chase.mode = this.flightInput?.cameraMode || 'chase';
         this.r.chase.enter(lead.x, lead.y, lead.z, lead.hitRadius, lead.heading, 55, lead.obj);
-        // Snap ChaseView blend k=1 and heading/pitch immediately so hyperspace hands off seamlessly with zero jump!
+        // Snap ChaseView blend k=1 and heading/pitch immediately so hyperspace hands off smoothly with zero jump.
         this.r.chase.k = 1;
         this.r.chase.dist = Math.max(this.r.chase.min, Math.min(this.r.chase.max, (lead.hitRadius || 8) * 3.8));
         this.r.chase.yaw = lead.heading || 0;
@@ -1688,8 +1860,11 @@ export class UI {
   }
 
   releaseDirect() {
-    if (typeof document !== 'undefined') document.body.classList.remove('sbf-flight', 'sbf-hud-hidden', 'hud-hidden');
-    this.hideBattlefrontHud = false;
+    if (typeof document !== 'undefined') {
+      if (this.world?.starfighterMode) document.body.classList.remove('hud-hidden');
+      else document.body.classList.remove('sbf-flight', 'sbf-hud-hidden', 'hud-hidden');
+    }
+    if (!this.world?.starfighterMode) this.hideBattlefrontHud = false;
     this.battlefrontHud?.show(false);
     const e = this.direct;
     if (!e) return;
@@ -1719,8 +1894,10 @@ export class UI {
     this.battlefrontHud?.show(false);
     this.pendingHudState = null;
     this.lastHudState = null;
-    this.hideBattlefrontHud = false;
-    if (typeof document !== 'undefined') document.body.classList.remove('sbf-flight', 'sbf-hud-hidden');
+    if (!this.world?.starfighterMode) {
+      this.hideBattlefrontHud = false;
+      if (typeof document !== 'undefined') document.body.classList.remove('sbf-flight', 'sbf-hud-hidden');
+    }
     const lead = e.isSquad ? e.fighters.find(f => !f.dead) : e;
     if (lead?.obj) lead.obj.visible = true;
     this.r.chase?.exit();
@@ -1808,7 +1985,11 @@ export class UI {
       const fi = (this.flightInput ||= new PlayerFlightInput());
       const canSFoils = shipHasSFoils(lead);
       if (!canSFoils && fi.sFoils === false) fi.sFoils = true;
-      const pad = fi.pollGamepad(dt);
+      // (a menu over the battle has the controller, and the craft flies straight on)
+      const menuUp = !!this.world?.starfighterMode && padMenuOpen();
+      const polled = fi.pollGamepad(dt, null, menuUp);
+      if (menuUp) fi.padYaw = fi.padPitch = fi.padRoll = 0;
+      const pad = menuUp ? null : polled;
       if (pad) {
         if (pad.exitToRts) {
           this.togglePossession();
@@ -1817,10 +1998,6 @@ export class UI {
         if (pad.toggleCamera) {
           fi.toggleCameraMode();
           if (this.r.chase) this.r.chase.mode = fi.cameraMode;
-          if (this.hideBattlefrontHud) {
-            this.hideBattlefrontHud = false;
-            if (typeof document !== 'undefined') document.body.classList.remove('sbf-hud-hidden');
-          }
         }
         if (pad.toggleSFoils && canSFoils) {
           const now = performance.now();
@@ -1901,6 +2078,7 @@ export class UI {
       const throtDelta = ((k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0)) * dt * 1.1;
       if (throtDelta) fi.stepThrottle(throtDelta);
       const boostHeld = k.has('ShiftLeft') || k.has('ShiftRight') || !!pad?.boost;
+      if (lead) fi.boostTank = boostTankOf(lead.type);
       fi.applyToDirect(D, dt, rollAxis, boostHeld);
       // Cancel smooth takeover / auto-level immediately if player gives any steering/roll input.
       const playerSteered = Math.abs(D.turn) > 0.04 || Math.abs(D.pitch) > 0.04 || Math.abs(D.roll) > 0.04;
@@ -1953,6 +2131,7 @@ export class UI {
           {
             fighter: lead,
             target: this.battlefrontTarget,
+            targetHp: this.battlefrontTargetHp?.unit === this.battlefrontTarget ? this.battlefrontTargetHp : null,
             world: this.world,
             throttle: fi.throttle,
             afterburner: fi.afterburner,
@@ -1962,6 +2141,7 @@ export class UI {
             canTorp: starfighterCapabilities(lead).canTorp,
             ordnanceKind: starfighterCapabilities(lead).ordnanceKind,
             torpedoLock: this.torpedoLockTimer || 0,
+            torpInRange: !!this.torpInRange,
             torpReload: this.torpReloadTimer || 0,
             torpAmmo: this.torpAmmo ?? 6,
             wingmanMode: D.wingmanMode || 0,
@@ -1972,7 +2152,7 @@ export class UI {
         );
       }
       if (this.battlefrontTarget && this.battlefrontTarget.dead) {
-        // Auto-switch to the closest visible enemy when the currently tracked target is destroyed!
+        // Auto-switch to the closest visible enemy when the currently tracked target is destroyed.
         const nextTgt = this.findNearestEnemyFighter(lead);
         this.battlefrontTarget = nextTgt || null;
         this.battlefrontTargetHp = null;
@@ -1980,7 +2160,7 @@ export class UI {
         if (nextTgt) sbfLog('Targeting', `auto-switched to nearest enemy ${nextTgt.type?.name || nextTgt.id}`);
       }
       if (this.battlefrontTargetHp && !this.battlefrontTargetHp.alive) {
-        // Auto-advance to the next alive destroyable hardpoint on the same target!
+        // Auto-advance to the next alive destroyable hardpoint on the same target.
         const rem = this.targetableHardpointsOf(this.battlefrontTarget);
         this.battlefrontTargetHp = rem.length ? this.pickHardpointNearAim(lead, this.battlefrontTarget, 45) || rem[0] : null;
       }
@@ -1994,20 +2174,18 @@ export class UI {
       const capsNow = starfighterCapabilities(lead);
       const isMissileShip = capsNow.ordnanceKind === 'missile';
       const lockedDist = lockedPos ? Math.hypot(lockedPos.x - lead.x, lockedPos.y - lead.y, (lockedPos.z || 0) - (lead.z || 0)) : Infinity;
-      // EaW proton torpedoes have 2200m max flight distance -> 1850m effective lock range (Concussion Missiles are unguided dumbfire!)
+      // EaW proton torpedoes have 2200m max flight distance -> 1850m effective lock range (Concussion Missiles are unguided dumbfire.)
       const torpLockMaxRange = 1850 + (lockedHp ? 120 : locked?.hitRadius || 0);
       const lockedAngPad = locked
         ? Math.min(0.7, Math.atan2(lockedHp ? 65 : Math.max(locked.hitRadius || 0, locked.visualRadius || 0) * 0.85, Math.max(20, lockedDist)))
         : 0;
       const lockCone = (20 * Math.PI) / 180 + lockedAngPad;
+      // Whether a torpedo could be locked on from here, which the cockpit's targeting computers show (cockpitscopes.js).
+      // False without a guided torpedo left to fire.
+      this.torpInRange = !!(!isMissileShip && capsNow.canTorp && locked && lockedPos && (this.torpAmmo ?? 0) > 0 && lockedDist <= torpLockMaxRange);
       if (
-        !isMissileShip &&
-        capsNow.canTorp &&
-        locked &&
-        lockedPos &&
-        (this.torpAmmo ?? 0) > 0 &&
+        this.torpInRange &&
         !(this.torpReloadTimer > 0) &&
-        lockedDist <= torpLockMaxRange &&
         this.world.inCone(lead, lockedPos.x, lockedPos.y, lockedPos.z || 0, lockCone, lockCone, Infinity)
       ) {
         this.torpedoLockTimer = Math.min(2.0, prevLock + (dt * 2.0) / lockNeed);
@@ -2019,13 +2197,13 @@ export class UI {
           const pingGap = this.torpedoLockTimer > 1.2 ? 240 : 400;
           if (nowLockMs - (this.lastLockPingAt || 0) > pingGap) {
             this.lastLockPingAt = nowLockMs;
-            this.game.audio?.play?.('GUI_Button_Press');
+            this.game.audio?.play?.('GUI_Button_Press_2_SFX');
           }
         }
       } else {
         this.torpedoLockTimer = 0;
       }
-      // Always keep forward aim spot fresh so dumbfire Concussion Missiles & unlocked Torpedoes fire cleanly even when a target is locked!
+      // Always keep forward aim spot fresh so dumbfire Concussion Missiles & unlocked Torpedoes fire cleanly even when a target is locked.
       const cpSpot = Math.cos(lead.pitch || 0);
       D.spot.x = lead.x + Math.cos(lead.heading) * cpSpot * 2000;
       D.spot.y = lead.y + Math.sin(lead.heading) * cpSpot * 2000;
@@ -2077,10 +2255,28 @@ export class UI {
           }
         }
         if (incomingMissile) {
-          const beepGap = incomingMissile.dist < 380 ? 300 : 520;
+          // Subtle, low-volume cockpit RWR chime instead of loud rapid-fire GUI clack spam.
+          const beepGap = incomingMissile.dist < 380 ? 680 : 1200;
           if (nowMs - (this.lastMissileBeepAt || 0) > beepGap) {
             this.lastMissileBeepAt = nowMs;
-            this.game.audio?.play?.('GUI_TOGGLE_ROCKET_ATTACK_ON');
+            const ctx = this.game.audio?.ctx;
+            if (ctx && ctx.state === 'running') {
+              try {
+                const t0 = ctx.currentTime;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(incomingMissile.dist < 380 ? 880 : 720, t0);
+                osc.frequency.exponentialRampToValueAtTime(incomingMissile.dist < 380 ? 660 : 540, t0 + 0.09);
+                gain.gain.setValueAtTime(0.0001, t0);
+                gain.gain.linearRampToValueAtTime(0.038, t0 + 0.012);
+                gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.11);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(t0);
+                osc.stop(t0 + 0.12);
+              } catch {}
+            }
           }
         }
       }
@@ -2096,10 +2292,8 @@ export class UI {
             seenSet.add(gid);
             if (!spottedHostile && nowMs - (this.lastSpotAlertAt || 0) > 4500) {
               this.lastSpotAlertAt = nowMs;
-              spottedHostile = String((u.squad?.type || u.type)?.name || 'HOSTILE')
-                .replace(/_/g, ' ')
-                .toUpperCase();
-              this.game.audio?.play?.('GUI_Button_Press');
+              spottedHostile = displayName(u.squad?.type || u.type);
+              this.game.audio?.play?.('GUI_Button_Press_2_SFX');
             }
           }
         }
@@ -2145,8 +2339,10 @@ export class UI {
         spawnProtectLeft: Math.max(0, (lead?.spawnProtectUntil || 0) - (this.world?.time || 0)),
         hyperExitFrac: 0,
         sfMode: sfHud,
-        sfBanner: this.sfBanner && this.sfBanner.until > nowMs ? this.sfBanner : null,
-        sfScoreToast: this.sfScoreToast && this.sfScoreToast.until > nowMs ? this.sfScoreToast : null,
+        sfBanner: this.sfNotices.live('banner')[0] || null,
+        sfReward: this.sfNotices.live('reward')[0] || null,
+        sfNews: this.sfNotices.live('news'),
+        sfFeed: this.sfNotices.live('feed'),
         hideHud: !!this.hideBattlefrontHud,
         paused: !!this.game.paused,
         wingmanOrder: this.wingmanDirective || 'ENGAGE AT WILL',
@@ -3128,42 +3324,48 @@ export class UI {
     rig.clamp();
 
     this.selection = this.selection.filter(s => !s.dead);
-    this.updateHover(m);
     const pointers = (this.pointers ||= new Pointers(this.r.dom));
-    if (this.armed?.startsWith('ability:')) {
-      const kind = this.armed.slice(8);
-      if (
-        !this.abilityUsers().some(s => {
-          const st = s.abilityState(kind);
-          return st && ((!st.active && !(st.cooldown > 0)) || autoRetarget(st));
-        })
-      )
-        this.arm(null);
-    }
-    if (this.armed === 'special') {
-      const sp = playerSpecial(this.world, this.player),
-        action = sp ? (sp.weapon ? sp.weapon.action : sp.station.type.num('Special_Weapon_Target_Action_Index', 0)) : 0;
-      pointers.set(
-        'POINTER_ATTACK_WITH_SPECIAL_WEAPON_' + (sp && this.hover && specialTargets(this.world, sp, this.hover) ? Math.min(2, action) : 'INVALID')
-      );
-    } else if (!this.armed && !this.placing && !this.drag?.box && !this.direct && m.inside && this.repairTarget(m.x, m.y)) {
-      pointers.set('POINTER_REPAIR_HARDPOINT');
+    if (this.world?.starfighterMode) {
+      // Never show RTS hover or attack/move cursors in Starfighter Mode (including hangar & first jump-in).
+      this.hover = null;
+      pointers.set('POINTER_DEFAULT');
     } else {
-      const h = this.hover,
-        sel = this.selection.filter(s => s.player === this.player && (s.isSquad || s.isMobile || s.hasWeapons));
-      pointers.set(
-        tacticalPointer({
-          turning: !!this.turnDrag,
-          direct: this.direct ? (this.world.directBears(this.direct, this.direct.direct?.target) ? 'in' : 'out') : null,
-          box: this.drag?.box,
-          armed: this.armed,
-          placing: this.placing,
-          hover: !h ? null : h.player === this.player ? 'own' : h.player.id >= 0 && h.player.team !== this.player.team ? 'enemy' : 'other',
-          act: sel.length > 0,
-          attack: sel.some(s => s.hasWeapons || (s.isSquad && s.fighters.some(f => !f.dead && f.hasWeapons))),
-          force: k.has('ControlLeft') || k.has('ControlRight')
-        })
-      );
+      this.updateHover(m);
+      if (this.armed?.startsWith('ability:')) {
+        const kind = this.armed.slice(8);
+        if (
+          !this.abilityUsers().some(s => {
+            const st = s.abilityState(kind);
+            return st && ((!st.active && !(st.cooldown > 0)) || autoRetarget(st));
+          })
+        )
+          this.arm(null);
+      }
+      if (this.armed === 'special') {
+        const sp = playerSpecial(this.world, this.player),
+          action = sp ? (sp.weapon ? sp.weapon.action : sp.station.type.num('Special_Weapon_Target_Action_Index', 0)) : 0;
+        pointers.set(
+          'POINTER_ATTACK_WITH_SPECIAL_WEAPON_' + (sp && this.hover && specialTargets(this.world, sp, this.hover) ? Math.min(2, action) : 'INVALID')
+        );
+      } else if (!this.armed && !this.placing && !this.drag?.box && !this.direct && m.inside && this.repairTarget(m.x, m.y)) {
+        pointers.set('POINTER_REPAIR_HARDPOINT');
+      } else {
+        const h = this.hover,
+          sel = this.selection.filter(s => s.player === this.player && (s.isSquad || s.isMobile || s.hasWeapons));
+        pointers.set(
+          tacticalPointer({
+            turning: !!this.turnDrag,
+            direct: this.direct ? (this.world.directBears(this.direct, this.direct.direct?.target) ? 'in' : 'out') : null,
+            box: this.drag?.box,
+            armed: this.armed,
+            placing: this.placing,
+            hover: !h ? null : h.player === this.player ? 'own' : h.player.id >= 0 && h.player.team !== this.player.team ? 'enemy' : 'other',
+            act: sel.length > 0,
+            attack: sel.some(s => s.hasWeapons || (s.isSquad && s.fighters.some(f => !f.dead && f.hasWeapons))),
+            force: k.has('ControlLeft') || k.has('ControlRight')
+          })
+        );
+      }
     }
     if (this.placing) this.updatePlacing();
     if (this.moveDrag) this.updateMoveDrag();
@@ -3233,7 +3435,7 @@ export class UI {
       let best = null,
         bestScore = Infinity;
       for (const u of this.world.units) {
-        if (u.dead || u.player.id < 0 || u.player.team === lead.player.team || !this.world.viewerSees(u)) continue;
+        if (u.dead || u.sfInvincible || u.sfSetPiece || u.player.id < 0 || u.player.team === lead.player.team || !this.world.viewerSees(u)) continue;
         if ((u.spawnProtectUntil || 0) > this.world.time) continue;
         if (u.isPad && !(u.maxHealth > 0)) continue;
         if (u.type && (u.type.bool('Is_Nebula') || u.type.bool('Is_Ion_Storm'))) continue;
@@ -3280,11 +3482,16 @@ export class UI {
     if (this.game.endScreen) return;
     if (this.world?.starfighterMode && !this.direct) {
       this.r.overlay?.clearRect?.(0, 0, this.r.width, this.r.height);
+      // A cutscene's bars and title, also with no craft of the player's own (as in a battle's ending).
+      if (this.pendingHudState?.cutsceneOnly) this.battlefrontHud?.update(this.pendingHudState);
+      this.pendingHudState = null;
       return;
     }
     if (this.ctl?.battlefront && this.game.paused && this.flightInput) {
       if (this.r.chase) this.r.chase.paused = true;
-      const pad = this.flightInput.pollGamepad(1 / 60, null, true);
+      const polled = this.flightInput.pollGamepad(1 / 60, null, true);
+      // (the pause menu, when it is up, has the controller: menupad.js)
+      const pad = this.world?.starfighterMode && padMenuOpen() ? null : polled;
       if (pad?.exitToRts && !this.world?.starfighterMode) {
         this.togglePossession();
         return;
@@ -3297,10 +3504,6 @@ export class UI {
       if (pad?.toggleCamera) {
         this.flightInput.toggleCameraMode();
         if (this.r.chase) this.r.chase.mode = this.flightInput.cameraMode;
-        if (this.hideBattlefrontHud) {
-          this.hideBattlefrontHud = false;
-          if (typeof document !== 'undefined') document.body.classList.remove('sbf-hud-hidden');
-        }
       }
       if (pad?.togglePause && !this.game.lock) this.game.togglePause();
       if (pad?.toggleHelp) this.showBattlefrontControls = !this.showBattlefrontControls;

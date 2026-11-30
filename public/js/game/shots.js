@@ -120,6 +120,15 @@ export class Shot {
     this.g = made.g;
     this.b = made.b;
     this.missile = made.missile;
+    // (the starfighter modes: see sfordnance.js, sfhits.js and sfnet.js)
+    this.cover = made.cover || false;
+    // (how much bigger a fleet gun's shot and its effects are drawn: shipscale.js sfWeaponVfx)
+    this.vfx = made.vfx || 1;
+    this.guide = made.guide || 0;
+    this.seek = made.seek || null;
+    this.lag = made.lag || 0;
+    this.remote = made.remote || false;
+    this.quiet = 0;
     this.life = made.life;
     this.end = made.end;
     this.fxs = null;

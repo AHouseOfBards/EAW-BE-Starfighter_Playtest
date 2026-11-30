@@ -1,9 +1,12 @@
-// 2D Flight & Cockpit HUD overlay for Space Battlefront Mode.
-// EaW-themed responsive holo-HUD: target lock brackets, off-screen chevron, velocity lead pip,
-// HardPoint diamond, torpedo lock ring, telemetry card, and 3-column [K] Controls reference modal.
+// The flight HUD drawn over the view in the Starfighter modes: target brackets, the off-screen pointer, the lead pip,
+// the hardpoint marker, the torpedo lock ring, the craft's status card and the controls card [K].
 
+import { displayName, seconds } from './sfnotices.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
-import { computeLeadPoint } from './fotgflightai.js';
+import { playerLeadPoint } from './fotgflightai.js';
+import { drawIonView } from './ioneffect.js';
+import { drawFit, drawRow, fitText } from './hudtext.js';
+import { drawTopBar } from './sftopbar.js';
 
 const _v = new THREE.Vector3();
 const _proj = new THREE.Vector3();
@@ -202,8 +205,11 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
     const cx = width * 0.5;
     const cy = height * 0.5;
     const uiScale = Math.min(1.22, Math.max(0.84, height / 920));
+    // Sensors & comms stay offline inside the hyperspace tunnel until the ship fully reverts to realspace
+    const inHyperspace = !!(fighter && fighter.hyper);
+    const hideSensors = !!(hideHud || inHyperspace);
 
-    // Cinematic Phase Transition Cutscene: ALL flight UI off — clean widescreen letterbox + title only!
+    // Cinematic Phase Transition Cutscene: all flight UI off, clean widescreen letterbox + title only.
     if (state.cutsceneOnly) {
       const barH = Math.round(height * 0.11);
       ctx.save();
@@ -212,12 +218,16 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.fillRect(0, height - barH, width, barH);
       if (state.sfBanner) {
         ctx.textAlign = 'center';
-        ctx.font = `bold ${Math.round(20 * uiScale)}px ${FONT_UI}`;
         ctx.fillStyle = '#ffd87a';
-        ctx.fillText(state.sfBanner.title || '', cx, height - barH * 0.55);
-        ctx.font = `bold ${Math.round(11.5 * uiScale)}px ${FONT_MONO}`;
+        drawFit(ctx, state.sfBanner.title, cx, height - barH * 0.55, width * 0.9, 20 * uiScale, FONT_UI);
         ctx.fillStyle = '#cdeeff';
-        ctx.fillText(state.sfBanner.subtitle || '', cx, height - barH * 0.24);
+        drawFit(ctx, state.sfBanner.subtitle, cx, height - barH * 0.24, width * 0.9, 11.5 * uiScale, FONT_MONO);
+      }
+      if (state.skipHint) {
+        ctx.textAlign = 'right';
+        ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
+        ctx.fillStyle = 'rgba(205, 238, 255, 0.55)';
+        ctx.fillText(state.skipHint, width - 18 * uiScale, barH * 0.6);
       }
       ctx.restore();
       return;
@@ -288,6 +298,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.fillRect(0, 0, width, height);
       ctx.restore();
     }
+    if (fighter && world?.starfighterMode && !inHyperspace)
+      drawIonView(ctx, fighter, { width, height, scale: uiScale, cockpit: cockpitBlend, label: !hideHud, font: FONT_UI });
     if (!hideHud && camera && this.damageHits.length) {
       this.damageHits = this.damageHits.filter(h => h.until > nowDmg);
       const rIn = 48 * uiScale;
@@ -388,7 +400,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       }
     }
 
-    // 1a. Paused badge (top-center) — Native EaW olive-gold beveled command plaque
+    // 1a. Paused badge (top-center): Native EaW olive-gold beveled command plaque
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (paused && !hideHud) {
       const bw = 224 * uiScale;
@@ -413,7 +425,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.fillText('PAUSED', cx, by + bh * 0.68);
       ctx.textAlign = 'left';
     } else if (!hideHud) {
-      // (i) INCOMING MISSILE / PROTON TORPEDO — Upper-central FOV right above reticle (crimson diamond hazard + double-chevron radar pointer)
+      // (i) INCOMING MISSILE / PROTON TORPEDO: Upper-central FOV right above reticle (crimson diamond hazard + double-chevron radar pointer)
       if (state.incomingMissile) {
         const m = state.incomingMissile;
         const urgent = m.dist < 380;
@@ -479,12 +491,31 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         }
       }
 
-      // (ii) ENEMY ON YOUR SIX — Lower-central FOV below reticle (amber rear-threat bracket, never collides with missile alert)
+      // Kill feed: small, beside the reticle, fading out (kills bright, assists dim)
+      if (!inHyperspace && state.sfFeed?.length) {
+        ctx.save();
+        ctx.textAlign = 'left';
+        ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
+        state.sfFeed.forEach((n, i) => {
+          const age = nowMs - n.at;
+          const a = Math.min(1, age / 120) * Math.min(1, (n.until - nowMs) / 600);
+          if (a <= 0) return;
+          const x = cx + 54 * uiScale,
+            y = cy + (30 + i * 13) * uiScale;
+          ctx.fillStyle = `rgba(0, 0, 0, ${(0.7 * a).toFixed(2)})`;
+          ctx.fillText(n.text, x + 1, y + 1);
+          ctx.fillStyle = n.assist ? `rgba(160, 190, 205, ${(0.8 * a).toFixed(2)})` : `rgba(236, 248, 255, ${a.toFixed(2)})`;
+          ctx.fillText(n.text, x, y);
+        });
+        ctx.restore();
+      }
+
+      // (ii) ENEMY ON YOUR SIX: Lower-central FOV below reticle (amber rear-threat bracket, never collides with missile alert)
       if (threatOnSix) {
         const pulse = 0.62 + 0.38 * Math.sin(nowMs * 0.014);
         const label = 'ENEMY ON YOUR SIX';
         ctx.font = `bold ${Math.round(11 * uiScale)}px ${FONT_UI}`;
-        const bw = 164 * uiScale;
+        const bw = Math.max(164 * uiScale, ctx.measureText(label).width + 20 * uiScale);
         const bh = 22 * uiScale;
         const bx = cx - bw * 0.5;
         const by = Math.min(height - 150 * uiScale, cy + 92 * uiScale);
@@ -501,7 +532,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.restore();
       }
 
-      // (iv) OUT-OF-BOUNDS COUNTDOWN — Replaces hard invisible map-edge wall with 8s return timer
+      // (iv) OUT-OF-BOUNDS COUNTDOWN: Replaces hard invisible map-edge wall with 8s return timer
       if ((state.oobTimer || 0) > 0) {
         const pulse = 0.68 + 0.32 * Math.sin(nowMs * 0.02);
         const bw = 340 * uiScale;
@@ -514,23 +545,22 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.strokeStyle = `rgba(255, 88, 72, ${pulse.toFixed(2)})`;
         ctx.lineWidth = 2;
         ctx.strokeRect(bx, by, bw, bh);
-        ctx.font = `bold ${Math.round(13.5 * uiScale)}px ${FONT_MONO}`;
         ctx.textAlign = 'center';
         ctx.fillStyle = '#fff3e8';
-        ctx.fillText(`LEAVING BATTLEFIELD · ${state.oobTimer.toFixed(1)}s`, cx, by + bh * 0.66);
+        drawFit(ctx, `LEAVING BATTLEFIELD · ${seconds(state.oobTimer)}`, cx, by + bh * 0.66, bw - 20 * uiScale, 13.5 * uiScale, FONT_MONO);
         ctx.restore();
       }
 
       // (v-b) INTENSE STAR WARS HYPERSPACE TUNNEL -> RADIAL REALSPACE REVERSION PEEL-AWAY
       if ((state.hyperExitFrac || 0) > 0.01) {
         const hf = Math.min(1, state.hyperExitFrac);
-        // hf in [0.65..1.0] = deep inside hyperspace tunnel; hf in [0..0.65] = radially flowing away into realspace!
+        // hf in [0.65..1.0] = deep inside hyperspace tunnel; hf in [0..0.65] = radially flowing away into realspace.
         const inTunnel = hf >= 0.65;
         const exitT = inTunnel ? 0 : 1 - hf / 0.65; // 0 = full tunnel, 1 = fully cleared into realspace
         const exitEase = exitT * exitT;
         const tAnim = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.0042;
         const maxR = Math.hypot(width, height) * 0.68;
-        const clearR = maxR * exitEase * 1.05; // Radial iris clearing outward from center into realspace!
+        const clearR = maxR * exitEase * 1.05; // Radial iris clearing outward from center into realspace.
 
         ctx.save();
         // 1. Intense hyperspace cobalt-cyan tunnel wash (radially peels outward from center on reversion)
@@ -552,7 +582,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, width, height);
 
-        // 2. Dense additive streaming hyperspace star-streaks (160 rays rushing outward & flowing off-screen on exit!)
+        // 2. Dense additive streaming hyperspace star-streaks (160 rays rushing outward & flowing off-screen on exit.)
         ctx.globalCompositeOperation = 'lighter';
         const streakCount = 160;
         const intensity = inTunnel ? 1.0 : Math.max(0, 1 - exitT * 0.92);
@@ -583,10 +613,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.restore();
       }
 
-      // (v-c) SPAWN PROTECTION PILL
+      // (v-c) PROTECTED AFTER LAUNCH PILL
       if ((state.spawnProtectLeft || 0) > 0.05) {
         ctx.save();
-        const spTxt = `SPAWN PROTECTION ${state.spawnProtectLeft.toFixed(1)}s`;
+        const spTxt = `PROTECTED · ${seconds(state.spawnProtectLeft)}`;
         ctx.font = `bold ${Math.round(10 * uiScale)}px ${FONT_MONO}`;
         const bw = ctx.measureText(spTxt).width + 22 * uiScale;
         ctx.fillStyle = 'rgba(8, 28, 44, 0.82)';
@@ -617,154 +647,28 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.restore();
       }
 
-      // (vi) STARFIGHTER SPACE BATTLE TOP-CENTER SCORE / MORALE BAR (Authentic EaW Command Console Frame)
+      // (vi) The mode's bar at the top (sftopbar.js)
+      let topBar = null;
       if (state.sfMode) {
         const sf = state.sfMode;
         ctx.save();
-        const topW = 472 * uiScale;
-        const topX = cx - topW * 0.5;
-        const topY = 14 * uiScale;
-        const topH = 44 * uiScale;
-        chamferPath(ctx, topX, topY, topW, topH, 6 * uiScale);
-        const tg = ctx.createLinearGradient(0, topY, 0, topY + topH);
-        tg.addColorStop(0, 'rgba(36, 31, 16, 0.92)');
-        tg.addColorStop(0.5, 'rgba(14, 13, 9, 0.94)');
-        tg.addColorStop(1, 'rgba(22, 19, 11, 0.94)');
-        ctx.fillStyle = tg;
-        ctx.fill();
-        ctx.strokeStyle = '#a88d3a';
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(255, 224, 122, 0.35)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(topX + 8 * uiScale, topY + 1.5);
-        ctx.lineTo(topX + topW - 8 * uiScale, topY + 1.5);
-        ctx.stroke();
+        const bar = drawTopBar(ctx, sf, {
+          cx,
+          width,
+          scale: uiScale,
+          fontUi: FONT_UI,
+          fontNum: FONT_MONO,
+          under: state.sfReward?.text || sf.activeEvent || ''
+        });
+        topBar = bar;
 
-        const t0 = sf.team0,
-          t1 = sf.team1;
-        ctx.font = `bold ${Math.round(11 * uiScale)}px ${FONT_MONO}`;
-        if (sf.kind === 'deep_strike' && sf.deepStrike) {
-          // Deep Strike: the attackers' tickets on the left, the target's hull on the right, and the clock once it is in
-          // its last two minutes.
-          const ds = sf.deepStrike;
-          const attacking = ds.attackerIdx === sf.myTeamIdx;
-          const halfW = (topW - 28 * uiScale) * 0.5;
-          ctx.textAlign = 'left';
-          ctx.fillStyle = attacking ? '#5cf2ff' : '#ff6b52';
-          ctx.fillText(`${attacking ? 'OUR' : 'ENEMY'} TICKETS  ${ds.tickets}/${ds.maxTickets}`, topX + 10 * uiScale, topY + 18 * uiScale);
-          ctx.textAlign = 'right';
-          ctx.fillStyle = attacking ? '#ff6b52' : '#5cf2ff';
-          ctx.fillText(`${attacking ? 'ENEMY' : 'OUR'} ${ds.targetLabel}  ${ds.targetPct}%`, topX + topW - 10 * uiScale, topY + 18 * uiScale);
-          if (ds.clock != null) {
-            const c = Math.max(0, Math.ceil(ds.clock));
-            ctx.textAlign = 'center';
-            ctx.fillStyle = Math.floor(c) % 2 ? '#ff7b5c' : '#ffd87a';
-            ctx.fillText(`${Math.floor(c / 60)}:${String(c % 60).padStart(2, '0')}`, cx, topY + 18 * uiScale);
-          }
-          ctx.fillStyle = 'rgba(0,0,0,0.6)';
-          ctx.fillRect(topX + 10 * uiScale, topY + 26 * uiScale, halfW, 7 * uiScale);
-          ctx.fillRect(cx + 4 * uiScale, topY + 26 * uiScale, halfW, 7 * uiScale);
-          ctx.fillStyle = attacking ? '#4ad8ff' : '#ff5a36';
-          ctx.fillRect(topX + 10 * uiScale, topY + 26 * uiScale, halfW * Math.min(1, ds.tickets / ds.maxTickets), 7 * uiScale);
-          ctx.fillStyle = attacking ? '#ff5a36' : '#4ad8ff';
-          const w1 = halfW * Math.min(1, ds.targetPct / 100);
-          ctx.fillRect(cx + 4 * uiScale + (halfW - w1), topY + 26 * uiScale, w1, 7 * uiScale);
-        } else if (sf.kind === 'bf2_fleet_battle') {
-          // Fleet Battle: each side's tickets, yours always on the left in blue.
-          const mine = sf.myTeamIdx === 1 ? t1 : t0,
-            theirs = sf.myTeamIdx === 1 ? t0 : t1;
-          const max = sf.maxTickets || 1;
-          ctx.textAlign = 'left';
-          ctx.fillStyle = '#5cf2ff';
-          ctx.fillText(`${mine.name.toUpperCase()}  ${mine.tickets ?? 0} TICKETS`, topX + 10 * uiScale, topY + 18 * uiScale);
-          ctx.textAlign = 'right';
-          ctx.fillStyle = '#ff6b52';
-          ctx.fillText(`${theirs.tickets ?? 0} TICKETS  ${theirs.name.toUpperCase()}`, topX + topW - 10 * uiScale, topY + 18 * uiScale);
-          const halfW = (topW - 28 * uiScale) * 0.5;
-          ctx.fillStyle = 'rgba(0,0,0,0.6)';
-          ctx.fillRect(topX + 10 * uiScale, topY + 26 * uiScale, halfW, 7 * uiScale);
-          ctx.fillRect(cx + 4 * uiScale, topY + 26 * uiScale, halfW, 7 * uiScale);
-          ctx.fillStyle = '#4ad8ff';
-          ctx.fillRect(topX + 10 * uiScale, topY + 26 * uiScale, halfW * Math.min(1, (mine.tickets ?? 0) / max), 7 * uiScale);
-          ctx.fillStyle = '#ff5a36';
-          const w1 = halfW * Math.min(1, (theirs.tickets ?? 0) / max);
-          ctx.fillRect(cx + 4 * uiScale + (halfW - w1), topY + 26 * uiScale, w1, 7 * uiScale);
-        } else {
-          // Fleet Battle Morale Tug-of-War Bar + Phase Timer (ALWAYS Blue/Left = YOUR TEAM, Red/Right = ENEMY!)
-          const onOffense = sf.attackerTeamIdx === sf.myTeamIdx;
-          const myTeamObj = sf.myTeamIdx === 1 ? t1 : t0;
-          const enTeamObj = sf.myTeamIdx === 1 ? t0 : t1;
-          const pt = Math.max(0, Math.ceil(sf.phaseTimer || 0));
-          const ptStr = `${Math.floor(pt / 60)}:${String(pt % 60).padStart(2, '0')}`;
-          const phaseTxt =
-            sf.phase === 'dogfight'
-              ? `OPENING DOGFIGHT · ${ptStr}`
-              : `${onOffense ? 'OFFENSE' : 'DEFENSE'} · ${sf.phase === 'flagship' ? 'FLAGSHIP ASSAULT' : sf.phase === 'heavy_frigates' ? 'HEAVY FRIGATES' : 'LIGHT FRIGATES'} · ${ptStr}`;
-          ctx.textAlign = 'left';
-          ctx.fillStyle = '#5cf2ff';
-          ctx.fillText((myTeamObj?.name || 'ALLY').toUpperCase(), topX + 10 * uiScale, topY + 16 * uiScale);
-          ctx.textAlign = 'right';
-          ctx.fillStyle = '#ff6b52';
-          ctx.fillText((enTeamObj?.name || 'ENEMY').toUpperCase(), topX + topW - 10 * uiScale, topY + 16 * uiScale);
-          ctx.textAlign = 'center';
-          ctx.fillStyle = sf.phase === 'dogfight' ? '#ffd87a' : onOffense ? '#7dff9c' : '#ff7b5c';
-          ctx.fillText(phaseTxt, cx, topY + 16 * uiScale);
-          const barW = topW - 24 * uiScale;
-          const barX = topX + 12 * uiScale;
-          const barY = topY + 24 * uiScale;
-          ctx.fillStyle = 'rgba(0,0,0,0.62)';
-          ctx.fillRect(barX, barY, barW, 9 * uiScale);
-          const myMorale = sf.myTeamIdx === 1 ? -(sf.morale || 0) : sf.morale || 0;
-          const norm = Math.max(0, Math.min(1, (myMorale + 100) / 200)); // 1 = 100% YOUR TEAM (blue), 0 = 100% ENEMY (red)
-          ctx.fillStyle = '#4ad8ff';
-          ctx.fillRect(barX, barY, barW * norm, 9 * uiScale);
-          ctx.fillStyle = '#ff5a36';
-          ctx.fillRect(barX + barW * norm, barY, barW * (1 - norm), 9 * uiScale);
-          ctx.fillStyle = '#fff';
-          ctx.fillRect(cx - 1, barY - 2, 2, 13 * uiScale);
-        }
-
-        // BP Counter pill (right of top bar — authentic EaW olive-bronze bevel + obsidian well)
-        const bpTxt = `${Math.floor(sf.bp || 0)} BP`;
-        ctx.textAlign = 'left';
-        ctx.font = `bold ${Math.round(11 * uiScale)}px ${FONT_MONO}`;
-        const bpW = ctx.measureText(bpTxt).width + 20 * uiScale;
-        const bpX = topX + topW + 8 * uiScale;
-        const bpY = topY + 8 * uiScale;
-        const bpH = 26 * uiScale;
-        const bpBg = ctx.createLinearGradient(0, bpY, 0, bpY + bpH);
-        bpBg.addColorStop(0, 'rgba(66, 55, 20, 0.94)');
-        bpBg.addColorStop(1, 'rgba(20, 17, 8, 0.96)');
-        ctx.fillStyle = bpBg;
-        ctx.fillRect(bpX, bpY, bpW, bpH);
-        ctx.strokeStyle = sf.bp >= 1200 ? '#ffe07a' : '#a88c38';
-        ctx.lineWidth = 1.4;
-        ctx.strokeRect(bpX + 0.5, bpY + 0.5, bpW - 1, bpH - 1);
-        ctx.fillStyle = '#090906';
-        ctx.fillRect(bpX + 3 * uiScale, bpY + 3 * uiScale, bpW - 6 * uiScale, bpH - 6 * uiScale);
-        ctx.fillStyle = sf.bp >= 1200 ? '#ffe58a' : '#f2d98c';
-        ctx.fillText(bpTxt, bpX + 10 * uiScale, bpY + 17 * uiScale);
-
-        // Active dynamic event or BP toast
-        const subPill = state.sfScoreToast?.text || sf.activeEvent;
-        if (subPill) {
-          ctx.textAlign = 'center';
-          ctx.font = `bold ${Math.round(10.5 * uiScale)}px ${FONT_UI}`;
-          ctx.fillStyle = '#000000';
-          ctx.fillText(subPill, cx + 1, topY + 59 * uiScale);
-          ctx.fillStyle = '#ffe07a';
-          ctx.fillText(subPill, cx, topY + 58 * uiScale);
-        }
-
-        // 3D Objective Waypoints
-        if (camera && sf.objectives?.length) {
+        // 3D Objective Waypoints (suppressed until hyperspace reversion completes)
+        if (!inHyperspace && camera && sf.objectives?.length) {
           ctx.font = `bold ${Math.round(9 * uiScale)}px ${FONT_MONO}`;
           ctx.textAlign = 'center';
           for (const obj of sf.objectives) {
             const p = projectPoint(camera, obj.x, obj.y, obj.z || 0, width, height);
-            if (!p || p.x < 24 || p.x > width - 24 || p.y < 64 || p.y > height - 24) continue;
+            if (!p || p.x < 24 || p.x > width - 24 || p.y < bar.bottom + 24 * uiScale || p.y > height - 24) continue;
             const d = Math.round(Math.hypot(obj.x - fighter.x, obj.y - fighter.y, (obj.z || 0) - (fighter.z || 0)));
             ctx.strokeStyle = obj.color || '#ffd87a';
             ctx.lineWidth = 1.4;
@@ -774,12 +678,12 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           }
         }
 
-        // Hyperspace Cutscene / Phase Transition Banner (authentic EaW beveled command plaque)
+        // Hyperspace Cutscene / Phase Transition Banner (EaW beveled command plaque)
         if (state.sfBanner) {
-          const bw = 470 * uiScale;
+          const bw = Math.min(470 * uiScale, width - 24);
           const bh = 56 * uiScale;
           const bx = cx - bw * 0.5;
-          const by = height * 0.2;
+          const by = Math.max(height * 0.2, bar.bottom + 10 * uiScale);
           const bGrad = ctx.createLinearGradient(0, by, 0, by + bh);
           bGrad.addColorStop(0, 'rgba(98, 82, 26, 0.94)');
           bGrad.addColorStop(0.24, 'rgba(42, 35, 13, 0.95)');
@@ -805,32 +709,34 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           ctx.lineWidth = 1;
           ctx.strokeRect(bx + 4 * uiScale, by + 4 * uiScale, bw - 8 * uiScale, bh - 8 * uiScale);
           ctx.textAlign = 'center';
-          ctx.font = `bold ${Math.round(16 * uiScale)}px ${FONT_UI}`;
-          ctx.fillStyle = '#000000';
-          ctx.fillText(state.sfBanner.title || '', cx + 1, by + 25 * uiScale);
           ctx.fillStyle = '#ffe58a';
-          ctx.fillText(state.sfBanner.title || '', cx, by + 24 * uiScale);
-          ctx.font = `bold ${Math.round(10.5 * uiScale)}px ${FONT_MONO}`;
+          drawFit(ctx, state.sfBanner.title, cx, by + 24 * uiScale, bw - 24 * uiScale, 16 * uiScale, FONT_UI, { shadow: true });
           ctx.fillStyle = '#e6d39c';
-          ctx.fillText(state.sfBanner.subtitle || '', cx, by + 43 * uiScale);
+          drawFit(ctx, state.sfBanner.subtitle, cx, by + 43 * uiScale, bw - 24 * uiScale, 10.5 * uiScale, FONT_MONO);
         }
         ctx.restore();
       }
 
-      // (iii) HOSTILE CONTACT SPOTTED — Authentic EaW obsidian/brass tactical feed in top-left
-      if (state.spottedHostile) {
+      // The plates at the top left keep clear of the bar: beside it, or under it in a window too narrow for both.
+      const plateW = 190 * uiScale,
+        beside = !topBar || topBar.left - 34 * uiScale >= plateW,
+        plateMax = beside && topBar ? topBar.left - 34 * uiScale : width * 0.5 - 22 * uiScale,
+        plateTop = beside ? 24 * uiScale : topBar.bottom + 8 * uiScale;
+      // (iii) HOSTILE CONTACT SPOTTED: EaW obsidian/brass tactical feed in top-left
+      if (!inHyperspace && state.spottedHostile) {
         this.spotName = state.spottedHostile;
         this.spotUntil = nowMs + 2800;
       }
-      if (this.spotUntil > nowMs && this.spotName) {
+      if (!inHyperspace && this.spotUntil > nowMs && this.spotName) {
         const sAlpha = Math.min(1, (this.spotUntil - nowMs) / 450);
         const label = `CONTACT · ${this.spotName}`;
-        ctx.font = `bold ${Math.round(10.5 * uiScale)}px ${FONT_UI}`;
-        const bw = Math.max(190 * uiScale, ctx.measureText(label).width + 26 * uiScale);
+        ctx.save();
+        ctx.textAlign = 'left';
+        const text = fitText(ctx, label, plateMax - 26 * uiScale, 10.5 * uiScale, FONT_UI);
+        const bw = Math.max(Math.min(plateW, plateMax), ctx.measureText(text).width + 26 * uiScale);
         const bh = 23 * uiScale;
         const bx = 22 * uiScale;
-        const by = 24 * uiScale;
-        ctx.save();
+        const by = plateTop;
         ctx.globalAlpha = sAlpha;
         ctx.fillStyle = 'rgba(12, 11, 8, 0.88)';
         ctx.fillRect(bx, by, bw, bh);
@@ -840,19 +746,42 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.lineWidth = 1.1;
         ctx.strokeRect(bx, by, bw, bh);
         ctx.fillStyle = '#f2e0a8';
-        ctx.fillText(label, bx + 11 * uiScale, by + bh * 0.7);
+        ctx.fillText(text, bx + 11 * uiScale, by + bh * 0.7);
+        ctx.restore();
+      }
+      // News of the battle, in the same plates under the contact's
+      if (!inHyperspace && state.sfNews?.length) {
+        ctx.save();
+        ctx.textAlign = 'left';
+        state.sfNews.forEach((n, i) => {
+          const text = fitText(ctx, n.text, plateMax - 26 * uiScale, 10.5 * uiScale, FONT_UI);
+          const bw = Math.max(Math.min(plateW, plateMax), ctx.measureText(text).width + 26 * uiScale);
+          const bh = 23 * uiScale;
+          const bx = 22 * uiScale;
+          const by = plateTop + (28 + i * 28) * uiScale;
+          ctx.globalAlpha = Math.min(1, (n.until - nowMs) / 450);
+          ctx.fillStyle = 'rgba(12, 11, 8, 0.88)';
+          ctx.fillRect(bx, by, bw, bh);
+          ctx.fillStyle = '#5cf2ff';
+          ctx.fillRect(bx, by, 3 * uiScale, bh);
+          ctx.strokeStyle = '#8f7930';
+          ctx.lineWidth = 1.1;
+          ctx.strokeRect(bx, by, bw, bh);
+          ctx.fillStyle = '#f2e0a8';
+          ctx.fillText(text, bx + 11 * uiScale, by + bh * 0.7);
+        });
         ctx.restore();
       }
     }
 
     // 1c. Subtle 3D IFF Hostile Contact Diamonds so enemy squadrons never blend into the starfield
-    if (!hideHud && fighter && camera && world?.units) {
+    if (!hideSensors && fighter && camera && world?.units) {
       const myTeam = fighter.player?.team;
       const maxRange2 = 2600 * 2600;
       ctx.save();
       ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
       for (const u of world.units) {
-        if (u.dead || u === fighter || u === target || u.player?.id < 0 || u.player?.team === myTeam) continue;
+        if (u.dead || u === fighter || u === target || u.sfInvincible || u.sfSetPiece || u.player?.id < 0 || u.player?.team === myTeam) continue;
         if (world.viewerSees && !world.viewerSees(u)) continue;
         const dx = u.x - fighter.x,
           dy = u.y - fighter.y,
@@ -906,7 +835,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       }
       ctx.stroke();
     }
-    if (nowMs < this.killUntil) {
+    // (a Starfighter battle's kills are in the feed beside the reticle instead)
+    if (nowMs < this.killUntil && !world?.starfighterMode) {
       const kAlpha = Math.min(1, (this.killUntil - nowMs) / 400);
       ctx.font = `bold ${Math.round(13 * uiScale)}px ${FONT_UI}`;
       ctx.textAlign = 'center';
@@ -916,7 +846,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
     }
 
     // 2. Target Lock Box, Off-Screen Chevron, Lead Pip, HardPoint Diamond & Torpedo Ring
-    if (!hideHud && target && !target.dead && fighter && camera) {
+    if (!hideSensors && target && !target.dead && fighter && camera) {
       const tp = projectPoint(camera, target.x, target.y, target.z || 0, width, height);
       const dist = Math.round(Math.hypot(target.x - fighter.x, target.y - fighter.y, (target.z || 0) - (fighter.z || 0)));
       const margin = 38;
@@ -943,7 +873,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.stroke();
 
         // Target label pill + distance
-        const label = `${String(target.type?.name || 'HOSTILE').replace(/_/g, ' ')}  ${dist}m`;
+        const label = `${displayName(target.type)}  ${dist}m`;
         ctx.font = `bold ${Math.round(11 * uiScale)}px ${FONT_MONO}`;
         const lw = ctx.measureText(label).width;
         ctx.fillStyle = 'rgba(6, 14, 24, 0.72)';
@@ -951,8 +881,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.fillStyle = '#ffbfa8';
         ctx.fillText(label, tp.x + box + 11, tp.y - 2);
 
-        // Hardpoint sub-targeting affordance badge on capital ships & stations
-        const subHps = !target.isFighter && target.hardpoints?.length
+        // Hardpoint sub-targeting affordance badge on capital ships & stations (suppressed on sfNoHp set-pieces)
+        const subHps = !target.isFighter && !target.sfNoHp && target.hardpoints?.length
           ? target.hardpoints.filter(h => h.alive && h.targetable && h.destroyable)
           : [];
         if (subHps.length > 0) {
@@ -1114,17 +1044,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         }
       }
 
-      // Velocity lead pip (matches sim.js 1.55x player bolt speed; supports hardpoint weapons & sub-targets)
-      const wProj = fighter.weapon?.proj || fighter.hardpoints?.find(h => h.isWeapon && h.alive && h.proj)?.proj;
-      const projSpeed = (wProj ? wProj.num('Max_Speed', 20) * 30 : 900) * 1.55;
-      const leadTarget =
-        targetHp && targetHp.alive && typeof targetHp.worldPos === 'function'
-          ? (() => {
-              targetHp.worldPos(_hpPos);
-              return { x: _hpPos.x, y: _hpPos.y, z: _hpPos.z, speed: target.speed || 0, heading: target.heading || 0, pitch: target.pitch || 0 };
-            })()
-          : target;
-      computeLeadPoint(fighter, leadTarget, projSpeed, _lead);
+      // Velocity lead pip (the cockpits' targeting computers show the same point)
+      playerLeadPoint(fighter, target, targetHp, _lead);
       const lp = tp ? projectPoint(camera, _lead.x, _lead.y, _lead.z, width, height) : null;
       if (lp) {
         if (this.smoothLeadTargetId !== target.id || this.smoothLeadX === null) {
@@ -1154,7 +1075,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       }
     }
 
-    // 3. 3rd-Person Side Telemetry Card & Sensor Radar (smoothly cross-fades out when transitioning into 1st-person cockpit!)
+    // 3. 3rd-Person Side Telemetry Card & Sensor Radar (smoothly cross-fades out when transitioning into 1st-person cockpit.)
     const thirdPersonAlpha = Math.max(0, Math.min(1, 1 - cockpitBlend));
     if (!hideHud && fighter && flightInput && thirdPersonAlpha > 0.01) {
       ctx.save();
@@ -1195,16 +1116,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.lineTo(cardW, cardH - 22);
       ctx.stroke();
 
-      // Header row: Ship Name + status pills
-      const shipName = String(fighter.type?.name || 'STARFIGHTER').replace(/_/g, ' ').toUpperCase();
-      ctx.font = `bold 13px ${FONT_UI}`;
-      ctx.fillStyle = '#000';
-      // Every line of this card is held inside it: canvas text squeezes to its maxWidth rather than run past the frame.
-      const nameW = cardW * 0.46;
-      ctx.fillText(shipName.slice(0, 16), 15, 22, nameW);
-      ctx.fillStyle = '#ffe58a';
-      ctx.fillText(shipName.slice(0, 16), 14, 21, nameW);
-
+      // Header row: the status pills from the right, then the ship's name
       let px = cardW - 12;
       const camTag = flightInput.cameraMode === 'cockpit' ? 'COCKPIT' : 'CHASE';
       ctx.font = `bold 9.5px ${FONT_MONO}`;
@@ -1233,6 +1145,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         drawPill(ctx, px, 8, tTag, '#8ee8ff', 'rgba(16, 48, 68, 0.78)', '#4b9ec4', `bold 9.5px ${FONT_MONO}`);
       }
 
+      // The name has what the pills leave.
+      ctx.fillStyle = '#ffe58a';
+      drawFit(ctx, displayName(fighter.type, 'STARFIGHTER'), 14, 21, px - 14 - 8, 13, FONT_UI, { min: 0.65, shadow: true });
+
       // Recessed brass divider
       ctx.strokeStyle = 'rgba(216, 186, 86, 0.36)';
       ctx.lineWidth = 1;
@@ -1241,7 +1157,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.lineTo(cardW - 12, 30);
       ctx.stroke();
 
-      // Segmented Shield & Hull bars (show visual shield interference when inside a Nebula or Ion Storm!)
+      // Segmented Shield & Hull bars (show visual shield interference when inside a Nebula or Ion Storm.)
       const shCur = fighter.shield || 0;
       const shMax = fighter.maxShield || 0;
       const shJammed = !!(fighter.inNebula || fighter.inIon);
@@ -1281,29 +1197,17 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       const spd = Math.round(fighter.speed || 0);
       const throt = Math.round(flightInput.throttle * 100);
       const ab = Math.round(flightInput.afterburner * 100);
-      ctx.fillStyle = '#e4f5ff';
-      ctx.font = `bold 11.5px ${FONT_MONO}`;
-      // The ordnance count sits at the right; speed, throttle and boost share the rest of the row.
-      let ordText = '';
+      const stats = [
+        { text: `SPD ${spd}`, widest: 'SPD 000', color: '#e4f5ff' },
+        { text: `THR ${throt}%`, widest: 'THR 100%', color: '#9dd4ee' },
+        { text: `BOOST ${ab}%`, widest: 'BOOST 100%', color: flightInput.boosting ? '#ff9f1c' : '#f2c96b' }
+      ];
       if (typeof torpAmmo === 'number' && (state.canTorp || torpAmmo > 0)) {
         const ordTag = state.ordnanceKind === 'missile' ? 'MSL' : 'TRP';
-        ordText = torpAmmo > 0 ? `${ordTag} ${torpAmmo}` : state.sfMode ? `${ordTag} 0 (HANGAR)` : `${ordTag} 0`;
+        const empty = state.sfMode && state.sfMode.canRearm !== false ? `${ordTag} 0 (HANGAR)` : `${ordTag} 0`;
+        stats.push({ text: torpAmmo > 0 ? `${ordTag} ${torpAmmo}` : empty, widest: torpAmmo > 0 ? `${ordTag} 00` : empty, color: torpAmmo > 0 ? '#ffd86b' : '#ff6b57' });
       }
-      const ordW = ordText ? Math.min(ctx.measureText(ordText).width, (cardW - 28) * 0.34) + 8 : 0;
-      const rowW = cardW - 28 - ordW,
-        col = rowW / 3.3;
-      ctx.fillText(`SPD ${String(spd).padStart(3, ' ')}`, 14, 83, col - 4);
-      ctx.fillStyle = '#9dd4ee';
-      ctx.fillText(`THR ${String(throt).padStart(3, ' ')}%`, 14 + col, 83, col - 4);
-      ctx.fillStyle = flightInput.boosting ? '#ff9f1c' : '#f2c96b';
-      ctx.fillText(`BOOST ${String(ab).padStart(3, ' ')}%`, 14 + 2 * col, 83, rowW - 2 * col - 2);
-
-      if (ordText) {
-        ctx.textAlign = 'right';
-        ctx.fillStyle = torpAmmo > 0 ? '#ffd86b' : '#ff6b57';
-        ctx.fillText(ordText, cardW - 14, 83, ordW - 8);
-        ctx.textAlign = 'left';
-      }
+      drawRow(ctx, stats, 14, 83, cardW - 28, 11.5, FONT_MONO);
 
       // Smooth afterburner bar
       ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
@@ -1317,20 +1221,17 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.strokeStyle = 'rgba(156, 130, 54, 0.45)';
       ctx.strokeRect(12.5, 104.5, cardW - 25, 19);
       ctx.fillStyle = '#d8cba4';
-      ctx.font = `bold 10px ${FONT_MONO}`;
       const wOrd = wingmanOrder || 'ENGAGE AT WILL';
       const wFrm = wingmanFormation || 'DAGGERS';
       const wSpc = wingmanSpacing || 'REGULAR';
-      ctx.fillText(`WING: ${wOrd}  ·  ${wFrm} (${wSpc})`, 18, 118, cardW - 36);
+      drawFit(ctx, `WING: ${wOrd} · ${wFrm} (${wSpc})`, 18, 118, cardW - 36, 10, FONT_MONO, { min: 0.7 });
 
       // Bottom hint row
       ctx.fillStyle = '#ffe58a';
-      ctx.font = `bold 10px ${FONT_UI}`;
-      ctx.fillText(flightInput.padConnected ? '[VIEW] Controls' : '[K] Controls', 14, 140, cardW / 2 - 20);
+      drawFit(ctx, flightInput.padConnected ? '[VIEW] Controls' : '[K] Controls', 14, 140, cardW / 2 - 20, 10, FONT_UI);
       ctx.fillStyle = '#c4b588';
-      ctx.font = `10px ${FONT_MONO}`;
       ctx.textAlign = 'right';
-      ctx.fillText(flightInput.padConnected ? 'CONTROLLER' : '[V] EXIT', cardW - 14, 140, cardW / 2 - 20);
+      drawFit(ctx, flightInput.padConnected ? 'CONTROLLER' : '[V] EXIT', cardW - 14, 140, cardW / 2 - 20, 10, FONT_MONO, { weight: 'normal' });
       ctx.textAlign = 'left';
       ctx.restore();
 
@@ -1380,10 +1281,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const ch = Math.cos(fighter.heading || 0);
         const sh = Math.sin(fighter.heading || 0);
         const range = 2200;
-        for (const u of world.units) {
+        if (!inHyperspace) for (const u of world.units) {
           if (u.dead || u === fighter || u.player?.id < 0) continue;
           const isEnemy = u.player?.team !== fighter.player?.team;
-          // Respect Fog of War / sensor view & local radar range (no map-wide wallhack!).
+          // Respect Fog of War / sensor view & local radar range (no map-wide wallhack.).
           if (isEnemy && world.viewerSees && !world.viewerSees(u)) continue;
           const dx = u.x - fighter.x;
           const dy = u.y - fighter.y;
@@ -1422,10 +1323,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       }
     }
 
-    // 4. [K] / View Controls Reference Modal (4 Balanced Columns — Every Keybind Gets Its Own Readable Row)
+    // 4. [K] / View Controls Reference Modal (4 Balanced Columns: Every Keybind Gets Its Own Readable Row)
     if (showControls) {
       ctx.save();
-      const mw = 980;
+      const mw = 1140;
       const mh = 446;
       const modalScale = Math.min(uiScale, (width - 36) / mw, (height - 36) / mh);
       const ox = (width - mw * modalScale) * 0.5;
@@ -1433,7 +1334,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.translate(ox, oy);
       ctx.scale(modalScale, modalScale);
 
-      // Authentic EaW olive-gold beveled Tactical Controls Dialog
+      // EaW olive-gold beveled Tactical Controls Dialog
       chamferPath(ctx, 0, 0, mw, mh, 12);
       const mGrad = ctx.createLinearGradient(0, 0, 0, mh);
       mGrad.addColorStop(0, 'rgba(66, 55, 20, 0.97)');
@@ -1463,15 +1364,16 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.lineTo(mw, mh - 28);
       ctx.stroke();
 
-      ctx.font = `bold 17px ${FONT_UI}`;
-      ctx.fillStyle = '#000';
-      ctx.fillText('FLIGHT CONTROLS', 25, 31);
-      ctx.fillStyle = '#ffe58a';
-      ctx.fillText('FLIGHT CONTROLS', 24, 30);
+      // The header: two pills set in from the right by their own widths, and the title in what is left.
+      const closeTag = '[K] / VIEW  CLOSE';
+      ctx.font = `bold 10px ${FONT_MONO}`;
+      const closeX = mw - 24 - (ctx.measureText(closeTag).width + 14);
       const pitchTag = flightInput?.invertPitch ? 'PITCH: FLIGHT (INVERTED)  [I / LB+X]' : 'PITCH: STANDARD  [I / LB+X]';
+      ctx.font = `bold 9.5px ${FONT_MONO}`;
+      const pitchX = closeX - 10 - (ctx.measureText(pitchTag).width + 14);
       drawPill(
         ctx,
-        mw - 414,
+        pitchX,
         16,
         pitchTag,
         flightInput?.invertPitch ? '#7dff9c' : '#efe2b8',
@@ -1479,7 +1381,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         '#b8993b',
         `bold 9.5px ${FONT_MONO}`
       );
-      drawPill(ctx, mw - 148, 16, '[K] / VIEW  CLOSE', '#ffe58a', 'rgba(48, 39, 15, 0.9)', '#d8ba56', `bold 10px ${FONT_MONO}`);
+      drawPill(ctx, closeX, 16, closeTag, '#ffe58a', 'rgba(48, 39, 15, 0.9)', '#d8ba56', `bold 10px ${FONT_MONO}`);
+      ctx.fillStyle = '#ffe58a';
+      drawFit(ctx, 'FLIGHT CONTROLS', 24, 30, pitchX - 40, 17, FONT_UI, { shadow: true });
 
       ctx.strokeStyle = 'rgba(216, 186, 86, 0.4)';
       ctx.lineWidth = 1;
@@ -1511,7 +1415,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         },
         {
           title: 'KB+M · COMBAT & SQUAD',
-          x: 262,
+          x: 302,
           rows: [
             ['Left Click', 'Fire Lasers'],
             ['Right Click', 'Torpedo / Missile'],
@@ -1531,7 +1435,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         },
         {
           title: 'CONTROLLER · FLIGHT & COMBAT',
-          x: 500,
+          x: 580,
           rows: [
             ['Right Stick', 'Pitch & Yaw'],
             ['Left Stick', 'Throttle & Roll'],
@@ -1550,7 +1454,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         },
         {
           title: 'CONTROLLER · LB & WINGMEN',
-          x: 738,
+          x: 858,
           rows: [
             ['LB (Hold)', 'Modifier'],
             ['LB + R-Stick', '360° Free Look'],
@@ -1569,30 +1473,30 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         }
       ];
 
+      // Each row: a key cap `capW` wide, then what it does, in a column `colW` wide.
+      const colW = 258,
+        capW = 112;
       for (const sec of sections) {
         ctx.fillStyle = '#f2c96b';
-        ctx.font = `bold 11.5px ${FONT_UI}`;
-        ctx.fillText(sec.title, sec.x, 66);
+        drawFit(ctx, sec.title, sec.x, 66, colW, 11.5, FONT_UI);
         ctx.strokeStyle = 'rgba(216, 186, 86, 0.35)';
         ctx.beginPath();
         ctx.moveTo(sec.x, 72);
-        ctx.lineTo(sec.x + 216, 72);
+        ctx.lineTo(sec.x + colW, 72);
         ctx.stroke();
 
         let ry = 94;
         for (const [key, desc] of sec.rows) {
           ctx.fillStyle = 'rgba(28, 24, 12, 0.94)';
-          ctx.fillRect(sec.x, ry - 12, 92, 18);
+          ctx.fillRect(sec.x, ry - 12, capW, 18);
           ctx.strokeStyle = '#9c8236';
           ctx.lineWidth = 1;
-          ctx.strokeRect(sec.x + 0.5, ry - 11.5, 91, 17);
+          ctx.strokeRect(sec.x + 0.5, ry - 11.5, capW - 1, 17);
           ctx.fillStyle = '#ffe58a';
-          ctx.font = `bold 10px ${FONT_MONO}`;
-          ctx.fillText(key, sec.x + 6, ry + 1);
+          drawFit(ctx, key, sec.x + 6, ry + 1, capW - 12, 10, FONT_MONO, { min: 0.7 });
 
           ctx.fillStyle = '#ebe2c8';
-          ctx.font = `11.5px ${FONT_UI}`;
-          ctx.fillText(desc, sec.x + 100, ry + 1);
+          drawFit(ctx, desc, sec.x + capW + 8, ry + 1, colW - capW - 8, 11.5, FONT_UI, { weight: 'normal' });
           ry += 23.5;
         }
       }

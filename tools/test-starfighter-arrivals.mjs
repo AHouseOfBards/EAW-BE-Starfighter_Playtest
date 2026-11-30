@@ -2,6 +2,7 @@
 // hyperspace, nothing already in it is moved without a jump (no squadron "spawns" in place), the Fleet Battle lanes
 // come in clean (no set-piece hulls overlapping, on a large map), and Flash Action frigates hold their lane instead of
 // walking sideways.
+// SWR_MOD=<mod folder> runs it under a mod, with that mod's factions (sffactions.js).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { openGame } from './megfs.mjs';
@@ -13,7 +14,8 @@ const GAME_DIR =
   );
 assert(GAME_DIR && fs.existsSync(GAME_DIR), 'EaW game install found');
 
-const archive = openGame(GAME_DIR, []);
+const MODS = (process.env.SWR_MOD || '').split(';').filter(Boolean);
+const archive = openGame(GAME_DIR, MODS);
 globalThis.fetch = async input => {
   const p = String(input);
   if (p.startsWith('api/find?q=')) {
@@ -33,7 +35,9 @@ const { preloadModels } = await import('../public/js/model.js');
 const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
 const { execute } = await import('../public/js/game/commands.js');
-const { StarfighterMode, FACTION_FLEETS } = await import('../public/js/game/starfightermode.js');
+const { StarfighterMode } = await import('../public/js/game/starfightermode.js');
+const { SF_SOURCES, sfSource, fleetForFaction } = await import('../public/js/game/sffactions.js');
+const FACTIONS = MODS.length ? Object.keys(SF_SOURCES[sfSource()].factions) : ['Rebel', 'Empire', 'Underworld'];
 const { dynamicName } = await import('../public/js/game/dynamicmap.js');
 
 const maps = [...archive.index.keys()].filter(n => /\\MAPS\\[^\\]*\.TED$/.test(n));
@@ -44,7 +48,7 @@ const bigMap = await loadMap(dynamicName('large', 7));
 
 const names = new Set(),
   seen = new Set();
-for (const f of Object.values(FACTION_FLEETS)) {
+for (const f of FACTIONS.map(fleetForFaction)) {
   for (const key of [f.flagship, f.lightFrigate, f.heavyFrigate, f.escort, f.raider, f.convoy, ...f.aiFighters, ...f.aiBombers, ...f.roster.map(r => r.key)]) {
     const t = db.type(key);
     if (t) S.modelsForType(t, null, names, seen);
@@ -106,11 +110,7 @@ function watch(b, seconds, label, every = null) {
   return arrivals;
 }
 
-const PAIRINGS = [
-  ['Rebel', 'Empire'],
-  ['Empire', 'Underworld'],
-  ['Underworld', 'Rebel']
-];
+const PAIRINGS = FACTIONS.map((f, i) => [f, FACTIONS[(i + 1) % FACTIONS.length]]);
 
 for (const [fa, fb] of PAIRINGS) {
   // Fleet Battle: the lanes of set-piece ships, then a minute of battle.
@@ -118,28 +118,35 @@ for (const [fa, fb] of PAIRINGS) {
     const b = battle('bf2_fleet_battle', fa, fb, 11, bigMap);
     for (const st of b.sf.teamState.values()) {
       assert(st.lanes.length >= 2, `${fa} v ${fb}: ${st.team.factionName} has its lanes`);
-      const ships = [st.hangarShip, ...st.lanes.flatMap(l => l.ships)];
+      const ships = st.lanes.flatMap(l => l.ships);
       assert(ships.length >= 6, `${fa} v ${fb}: ${st.team.factionName} has its fleet`);
       for (let i = 0; i < ships.length; i++)
         for (let j = i + 1; j < ships.length; j++) {
-          // Hulls, not bounding circles: a long ship's circle reaches far past its sides.
-          const a = b.sf.hullBox(ships[i]),
-            c = b.sf.hullBox(ships[j]);
-          // In three dimensions: Fleet Battle lanes are stacked at different heights.
-          const ha = b.sf.hullHeight(ships[i]),
-            hc = b.sf.hullHeight(ships[j]);
-          const clear =
-            Math.abs(a.x - c.x) >= a.hx + c.hx ||
-            Math.abs(a.y - c.y) >= a.hy + c.hy ||
-            Math.abs((ships[i].z || 0) + ha.z0 - (ships[j].z || 0) - hc.z0) >= ha.h + hc.h;
-          assert(clear, `${fa} v ${fb}: ${ships[i].type.name} and ${ships[j].type.name} hulls overlap`);
+          // Hulls as boxes turned to their headings, in three dimensions: an upright box round a long ship on a slant is
+          // several times its size, and Fleet Battle lanes run at every heading and are stacked at different heights.
+          const [A, B] = [ships[i], ships[j]];
+          const ha = b.sf.hullHeight(A),
+            hb = b.sf.hullHeight(B);
+          const at = u => (u.hyper ? { x: u.hyper.tx, y: u.hyper.ty } : u);
+          const dx = at(B).x - at(A).x,
+            dy = at(B).y - at(A).y;
+          const reach = (u, nx, ny) =>
+            u.hitA * Math.abs(Math.cos(u.heading) * nx + Math.sin(u.heading) * ny) +
+            u.hitB * Math.abs(Math.cos(u.heading) * ny - Math.sin(u.heading) * nx);
+          const apart = [A.heading, A.heading + Math.PI / 2, B.heading, B.heading + Math.PI / 2].some(t => {
+            const nx = Math.cos(t),
+              ny = Math.sin(t);
+            return Math.abs(dx * nx + dy * ny) >= reach(A, nx, ny) + reach(B, nx, ny);
+          });
+          const over = Math.abs(A.z + ha.z0 - B.z - hb.z0) - ha.h - hb.h;
+          assert(apart || over >= 0, `${fa} v ${fb}: ${A.type.name} and ${B.type.name} hulls overlap (${Math.round(over)} in height)`);
         }
     }
     execute(b.w, b.p0, { c: 'sfSpawn', ship: b.sf.teamState.get(b.t0.id).fleet.roster[0].key });
     const n = watch(b, 60, `Fleet Battle ${fa} v ${fb}`);
     assert(n > 0, `Fleet Battle ${fa} v ${fb}: squadrons arrived`);
   }
-  // Flash Action: the opening, a phase change (which stages every squadron), and a warp-in tier.
+  // Flash Action: the opening, a phase change (which stages every squadron), and a jump-in tier.
   {
     const b = battle('flash_action', fa, fb, 12);
     execute(b.w, b.p0, { c: 'sfSpawn', ship: b.sf.teamState.get(b.t0.id).fleet.roster[0].key });
@@ -157,4 +164,39 @@ for (const [fa, fb] of PAIRINGS) {
   }
 }
 
-console.log('starfighter arrivals: ok (Fleet Battle and Flash Action, every pairing: jumps only, clean lanes, frigates hold lanes)');
+// Arrivals are staggered (starfighterfleet.js jumpIn): a squadron's craft drop out one after another, squadrons queue
+// behind each other, no AI squadron waits longer than the queue's limit, and a human pilot's craft (`now`) never queues.
+{
+  const b = battle('flash_action', FACTIONS[0], FACTIONS[1], 13);
+  const st = b.sf.teamState.get(b.t0.id);
+  b.w.update(STEP);
+  const t = b.w.time;
+  const starts = [];
+  // (the opening squadrons are still queued: these start an empty queue)
+  b.sf.nextJumpAt = 0;
+  const waves = b.sf.spawnAiWave(st, false, 4);
+  assert(waves.length >= 3, 'squadrons made');
+  for (const sq of waves) {
+    const holds = sq.fighters.filter(f => f.hyper).map(f => f.hyper.holdUntil || t);
+    for (let i = 1; i < holds.length; i++) {
+      const gap = holds[i] - holds[i - 1];
+      assert(gap >= 0.07 - 1e-9 && gap <= 0.27 + 1e-9, `a squadron's craft drop out one by one (${gap.toFixed(3)} s apart)`);
+    }
+    assert(holds.every(h => h - t <= 9 + 1 + 1e-9), 'no squadron waits past the queue limit');
+    starts.push(holds[0]);
+  }
+  for (let i = 1; i < starts.length; i++) assert(starts[i] - starts[i - 1] >= 0.2 - 1e-9, `squadrons queue behind each other (${(starts[i] - starts[i - 1]).toFixed(2)} s)`);
+  // A long queue: a squadron past the limit comes in at a random moment within it rather than waiting for its turn.
+  b.sf.nextJumpAt = b.w.time + 60;
+  const late = b.sf.spawnAiWave(st, false, 1)[0];
+  const lh = late.fighters[0].hyper.holdUntil - b.w.time;
+  assert(lh >= 0 && lh <= 9 + 1e-9, `past the queue limit it does not wait its turn (${lh.toFixed(2)} s)`);
+  // The pilot's own squadron jumps at once (or, in the battle's opening, as it ends), its wingmen just behind.
+  execute(b.w, b.p0, { c: 'sfSpawn', ship: st.fleet.roster[0].key });
+  const mine = b.w.squads.find(q => q.player === b.p0 && !q.dead);
+  assert(mine, 'pilot squadron made');
+  const first = mine.fighters.find(f => f.hyper);
+  assert(!first.hyper.holdUntil || first.hyper.holdUntil <= Math.max(b.w.time, b.sf.openingUntil || 0) + 1e-9, 'the pilot does not queue');
+}
+
+console.log('starfighter arrivals: ok (Fleet Battle and Flash Action, every pairing: jumps only, clean lanes, frigates hold lanes, staggered arrivals)');

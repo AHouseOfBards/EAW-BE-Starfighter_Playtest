@@ -1,0 +1,211 @@
+// Scale in the Starfighter modes, in the base game and each supported mod that is installed: every starfighter and
+// fleet ship is at its real size, and a Fleet Battle's command ships come only to a map they fit, dwarf their own
+// fleet, crowd nobody out and never move. `node tools/test-sf-scale.mjs <mod id>` runs one mod.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { openGame } from './megfs.mjs';
+
+const GAME_DIR =
+  process.env.SWR_GAME ||
+  ['G:\\Program Files (x86)\\Steam\\steamapps\\common\\Star Wars Empire at War', 'D:\\SteamLibrary\\steamapps\\common\\Star Wars Empire at War'].find(p =>
+    fs.existsSync(p)
+  );
+assert(GAME_DIR && fs.existsSync(GAME_DIR), 'EaW game install found');
+const WORKSHOP = process.env.SWR_WORKSHOP || path.join(GAME_DIR, '..', '..', 'workshop', 'content', '32470');
+const FOTR = '1976399102',
+  TR = '1125571106';
+
+const GAME = process.argv[2];
+if (!GAME) {
+  // one process per game: its data is loaded once per process
+  const { execFileSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const have = ['base', ...[FOTR, TR].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
+  for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
+  console.log(`sf scale: ok (${have.join(', ')})`);
+  process.exit(0);
+}
+
+const archive = openGame(GAME_DIR, GAME === 'base' ? [] : [path.join(WORKSHOP, GAME)]);
+globalThis.fetch = async input => {
+  const p = String(input);
+  if (p.startsWith('api/find?q=')) {
+    const re = new RegExp(decodeURIComponent(p.slice(11)), 'i');
+    return new Response(JSON.stringify([...archive.index.keys()].filter(n => re.test(n))));
+  }
+  const key = archive.resolve(decodeURIComponent(p.replace(/^asset\//, '').split('?')[0])),
+    data = key && archive.read(key);
+  return new Response(data ? new Uint8Array(data) : null, { status: data ? 200 : 404 });
+};
+const THREE = await import('../public/vendor/three/build/three.module.js');
+const { db, loadGameData } = await import('../public/js/gamedata.js');
+await loadGameData();
+const { loadMap } = await import('../public/js/ted.js');
+const { preloadModels } = await import('../public/js/model.js');
+const { dynamicName } = await import('../public/js/game/dynamicmap.js');
+const S = await import('../public/js/game/sim.js');
+const { seedSim } = await import('../public/js/game/simrandom.js');
+const { StarfighterMode } = await import('../public/js/game/starfightermode.js');
+const F = await import('../public/js/game/sffactions.js');
+const { UNITS_PER_METRE, sfShipScale } = await import('../public/js/game/shipscale.js');
+
+assert.equal(F.sfSource(), GAME, 'the game is the one asked for');
+const factions = GAME === 'base' ? ['Rebel', 'Empire', 'Underworld'] : Object.keys(F.SF_SOURCES[GAME].factions);
+const fleets = factions.map(F.fleetForFaction);
+const entry = e => (Array.isArray(e) ? e[0] : e);
+
+// What the page loads before a Fleet Battle is every ship that could be rolled in it, not only the first of each slot.
+const names = new Set(),
+  seen = new Set();
+for (const f of fleets) {
+  const types = F.fleetTypes(f, { command: true });
+  for (const slot of F.SF_SLOTS) if (slot !== 'command' || f.command) for (const e of f.ships[slot]) assert(types.includes(entry(e)), `${f.identity}: ${entry(e)} is loaded`);
+  if (f.command) assert(!F.fleetTypes(f).some(k => f.ships.command.some(e => entry(e) === k)), 'command ships are loaded for a Fleet Battle only');
+  for (const k of types) S.modelsForType(db.type(k), null, names, seen);
+}
+await preloadModels([...names].filter(Boolean));
+
+const nothing = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => undefined });
+function battle(map, facs, seed = 5) {
+  S.resetEntityIds();
+  seedSim(seed);
+  const w = new S.World({ scene: new THREE.Scene(), fx: nothing, audio: nothing, map });
+  Object.assign(w, { modelOpts: { headless: true }, artReady: () => true, fotgAI: true, onEvent() {} });
+  facs.forEach((f, i) => w.addPlayer(new S.Player(i, w.addTeam(new S.Team(i, f)), { human: false, credits: 0, color: new THREE.Color(1), difficulty: 'medium', name: 'P' + i })));
+  const sf = (w.starfighterMode = new StarfighterMode(w, 'bf2_fleet_battle'));
+  sf.init();
+  return { w, sf, sides: [...sf.teamState.values()] };
+}
+const maps = {};
+for (const size of ['large', 'huge', 'massive']) maps[size] = await loadMap(dynamicName(size, 7));
+
+// 1. Starfighters.
+const metres = new Map();
+{
+  const { w } = battle(maps.large, factions.slice(0, 2));
+  const size = (u, axis) => (u.model.box.max[axis] - u.model.box.min[axis]) * u.scale;
+  for (const f of fleets)
+    for (const key of new Set([...f.roster.map(r => r.key), ...f.aiFighters, ...f.aiBombers])) {
+      const q = w.spawn(db.type(key), w.players[0], 0, 0, 0);
+      for (const u of q.fighters || [q]) {
+        const name = u.type.name,
+          longest = Math.max(size(u, 'x'), size(u, 'y'), size(u, 'z'));
+        assert(u.isFighter && longest > 5 * UNITS_PER_METRE && longest < 60 * UNITS_PER_METRE, `${name} is ${(longest / UNITS_PER_METRE).toFixed(1)} m`);
+        // the same rule for how near a shot must pass, for every craft
+        assert(u.collBall >= 14 && u.collBall <= Math.max(26, longest * 0.55 + 1e-6), `${name}: hit within ${u.collBall.toFixed(1)}`);
+        assert(u.collBall >= Math.min(26, longest) - 1e-6, `${name}: hit anywhere near its hull`);
+        assert(u.craftSize > 0.3 && u.craftSize < 5);
+        metres.set(u.type.str('Space_Model_Name').toLowerCase(), ['x', 'y', 'z'].map(a => size(u, a) / UNITS_PER_METRE));
+      }
+    }
+  // Craft with published sizes are within a few per cent of them, whichever game they are in.
+  const known = {
+    'rv_xwing.alo': [1, 13.1],
+    'rv_awing.alo': [1, 6.9],
+    'bwing.alo': [2, 16.9],
+    'rv_bwing.alo': [0, 16.9],
+    'rv_ywing.alo': [1, 23.4],
+    'ev_tiefighter.alo': [2, 8.99],
+    'tie_fighter.alo': [2, 8.99],
+    'ev_slave1_space.alo': [2, 21.5],
+    'nv_virago.alo': [2, 21],
+    'arc-170_starfighter.alo': [1, 12.71],
+    'rv_eta2.alo': [1, 5.47],
+    'v-wing_starfighter.alo': [1, 7.9],
+    'nv_vwing.alo': [1, 7.9],
+    'btl-b_y-wing.alo': [1, 23.4],
+    'naboo_n1_starfighter.alo': [1, 11]
+  };
+  let found = 0;
+  for (const [m, [axis, want]] of Object.entries(known)) {
+    if (!metres.has(m)) continue;
+    found++;
+    const is = metres.get(m)[axis];
+    assert(Math.abs(is - want) < want * 0.03, `${m} is ${is.toFixed(1)} m, for ${want}`);
+  }
+  assert(found >= 4, `${found} craft with published sizes`);
+}
+
+// 2. Fleet ships: each has a real length, and a command ship dwarfs its own fleet's battle line.
+const { sf: ruler } = battle(maps.massive, factions.slice(0, 2));
+const area = k => {
+  const h = ruler.hullOf(k);
+  assert(h, `${k} has a hull`);
+  return h.hx * h.hy;
+};
+for (const f of fleets) {
+  for (const k of F.fleetTypes(f, { command: true })) {
+    const t = db.type(k);
+    if (t.list('Squadron_Units').length || !F.SF_SLOTS.some(s => f.ships[s].some(e => entry(e) === k))) continue;
+    assert(sfShipScale(null, t, { min: { y: -50 }, max: { y: 50 } }) > 0, `${f.identity}: ${k} has a real length`);
+  }
+  if (!f.command) continue;
+  const line = Math.max(...f.ships.capital.map(e => area(entry(e))));
+  for (const e of f.ships.command) assert(area(entry(e)) > line * 2.5, `${entry(e)} dwarfs the ${f.identity} battle line (${(area(entry(e)) / line).toFixed(1)} times)`);
+}
+if (GAME !== FOTR) {
+  const exec = ruler.hullOf(GAME === 'base' ? 'Executor_Super_Star_Destroyer' : 'Executor_Star_Dreadnought').hx * 2,
+    isd = ruler.hullOf(GAME === 'base' ? 'Star_Destroyer' : 'Skirmish_Imperial_I_Star_Destroyer').hx * 2,
+    xwing = metres.get('rv_xwing.alo')[1] * UNITS_PER_METRE;
+  assert(Math.abs(isd / xwing - 125) < 8, `a Star Destroyer is ${(isd / xwing).toFixed(0)} X-wings long`);
+  assert(Math.abs(exec / xwing - 1418) < 60, `an Executor is ${(exec / xwing).toFixed(0)} X-wings long`);
+}
+
+// 3. Command ships, for every pairing on every size of map.
+const seenOn = { large: new Set(), huge: new Set(), massive: new Set() };
+for (const [size, map] of Object.entries(maps))
+  for (let i = 0; i < factions.length; i++)
+    for (let j = i; j < factions.length; j++) {
+      const { w, sides } = battle(map, [factions[i], factions[j]], 11 + i * 10 + j);
+      const what = `${size}, ${factions[i]} and ${factions[j]}`;
+      const lanes = sides.flatMap(st => st.lanes);
+      const cmd = lanes.filter(l => l.cls === 'command');
+      assert.equal(lanes.length - cmd.length, 44, `${what}: every other ship has a course`);
+      if (i === j || !fleets[i].command || !fleets[j].command) assert.equal(cmd.length, 0, `${what}: no command ships`);
+      if (!cmd.length) continue;
+      assert.equal(new Set(cmd.map(l => l.st)).size, 2, `${what}: one a side`);
+      assert.equal(cmd.length, 2);
+      for (const l of cmd) {
+        const h = l.slots[0].hull,
+          c = Math.abs(Math.cos(l.angle)),
+          s = Math.abs(Math.sin(l.angle));
+        seenOn[size].add(l.slots[0].type);
+        assert(l.x - h.hx * c - h.hy * s > w.min.x + 500 && l.x + h.hx * c + h.hy * s < w.max.x - 500, `${what}: ${l.slots[0].type} fits across`);
+        assert(l.y - h.hx * s - h.hy * c > w.min.y + 500 && l.y + h.hx * s + h.hy * c < w.max.y - 500, `${what}: ${l.slots[0].type} fits along`);
+        assert.equal(l.travel, 0);
+      }
+      const [a, b] = cmd.sort((p, q) => p.st.index - q.st.index);
+      assert(Math.abs(a.z + a.z0 - b.z - b.z0) < 1 && a.y === b.y, `${what}: level with and across from each other`);
+      assert(Math.abs(Math.cos(a.angle - b.angle) + 1) < 1e-9 && Math.abs(Math.cos(a.angle)) < 1e-9, `${what}: broadside on`);
+      assert(b.x - b.half - (a.x + a.half) > 900, `${what}: each on its own side, with a clear gap between them`);
+      const rest = lanes.filter(l => l.cls !== 'command').map(l => l.z + l.z0),
+        mid = a.z + a.z0;
+      assert(mid < -2000 && rest.filter(z => z > mid).length > rest.length * 0.6, `${what}: low in the battle`);
+      assert(rest.some(z => z < mid), `${what}: but not at the bottom`);
+    }
+console.log(`  ${GAME}: command ships`, Object.fromEntries(Object.entries(seenOn).map(([k, v]) => [k, [...v].join(', ') || 'none'])));
+assert(seenOn.massive.size >= 2, 'the largest maps have command ships');
+if (GAME === 'base') assert(!seenOn.large.size && !seenOn.huge.size && seenOn.massive.has('Executor_Super_Star_Destroyer'), 'the Executor only where it fits');
+
+// 4. They arrive, never move, and the battle goes on round them.
+{
+  const { w, sf, sides } = battle(maps.massive, factions.slice(0, 2));
+  for (let i = 0; i < 30 * 45; i++) w.update(1 / 30);
+  const ships = sides.flatMap(st => st.lanes.filter(l => l.cls === 'command').map(l => l.ships[0]));
+  assert(ships.length === 2 && ships.every(u => u && !u.dead && !u.hyper), 'both have arrived');
+  const at = ships.map(u => [u.x, u.y, u.z, u.heading, u.pitch, u.roll]);
+  for (const [k, u] of ships.entries()) {
+    const l = u.sfLane;
+    assert(Math.hypot(u.x - l.x, u.y - l.y, u.z - l.z) < 1, 'in their places');
+    assert(Math.abs(2 * u.hitA - l.len) < 1, `${u.type.name} is drawn at its planned length`);
+    assert(k < 2);
+  }
+  for (let i = 0; i < 30 * 45 && !sf.over; i++) w.update(1 / 30);
+  for (const [k, u] of ships.entries()) {
+    assert(!u.dead && !u.hyper, `${u.type.name} is still there`);
+    assert.deepEqual([u.x, u.y, u.z, u.heading, u.pitch, u.roll], at[k], `${u.type.name} has not moved`);
+  }
+}
+console.log(`sf scale, ${GAME}: ok (${metres.size} models of craft)`);
+process.exit(0);

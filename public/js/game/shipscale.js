@@ -1,13 +1,14 @@
-// How big fleet ships are in the starfighter modes: their on-screen length from their real length, at the scale the
-// starfighters fly at, so a Star Destroyer is about 128 X-wings long, as it is in the films.
+// How big everything is in the starfighter modes. Fleet ships and starfighters alike, in the base game and in a mod,
+// are drawn at their real size in metres times one scale, 1.68 units a metre. An X-wing is 22 units long, a Star
+// Destroyer about 122 times that and an Executor about 1,450 times.
 //
-// Starfighters keep their own (EaW) sizes and set the scale: an X-wing model is 21 units long and an X-wing is 12.5 m,
-// so a metre is 1.68 units. A ship in the table below is drawn at its length in metres times that. A ship not in the
-// table keeps the size-class factor of sim.js; a structure not in it keeps its EaW size.
+// A fleet ship takes its length from SHIP_LENGTH_M, the faction table or its mod's rule (sffactions.js). One with none
+// of them keeps the size-class factor of sim.js; a structure with none keeps its EaW size. A starfighter takes its size
+// from CRAFT_SIZE_M or its mod's rule, and one with neither keeps its EaW size.
 //
-// The lengths are fitted to the common 9,200-unit space map, where a Star Destroyer is 2,688 units long, about 30% of
-// the map. On a smaller map every fleet ship shrinks by the same share (the fighters do not), so the fleets still fit;
-// a larger map keeps the canon sizes.
+// The scale is fitted to the common 9,200-unit space map, where a Star Destroyer is about 30% of the map. On a smaller
+// map every fleet ship shrinks by the same share (the fighters do not), so the fleets still fit. A larger map keeps the
+// real sizes.
 
 export const UNITS_PER_METRE = 1.68;
 const REFERENCE_MAP = 9200;
@@ -16,25 +17,31 @@ const REFERENCE_MAP = 9200;
 // (marked *) have no single canon length and are given one that keeps their place among their faction's ships.
 export const SHIP_LENGTH_M = {
   // Empire
+  Executor_Super_Star_Destroyer: 19000,
   Star_Destroyer: 1600,
   Victory_Destroyer: 900,
   Acclamator_Assault_Ship: 752,
   Broadside_Class_Cruiser: 300, // *
+  Imperial_ATAT_Barge: 120, // *
   Tartan_Patrol_Cruiser: 250,
   // Rebel Alliance
+  Home_One: 3200, // (its Legends length, as in Thrawn's Revenge; some sources say 1,300)
   Calamari_Cruiser: 1200,
   Alliance_Assault_Frigate: 700,
   Nebulon_B_Frigate: 300,
   Marauder_Missile_Cruiser: 195,
   Corellian_Corvette: 150,
   Corellian_Gunboat: 120,
+  Gallofree_Transport: 90,
   // Zann Consortium
+  Jedi_Cruiser: 1137, // the Zann Consortium's Venator
   Kedalbe_Battleship: 1200, // *
   Vengeance_Frigate: 600, // *
   Interceptor4_Frigate: 350, // *
   Crusader_Gunship: 250, // *
   Marauder_Underworld: 195,
   Corellian_Corvette_Underworld: 150,
+  Underworld_Vehicle_Transport: 100, // *
   // Deep Strike's Tech 5 starbases (*), and the wrecks they leave
   Empire_Star_Base_5: 1800,
   Empire_Star_Base_5_Death_Clone: 1800,
@@ -44,6 +51,64 @@ export const SHIP_LENGTH_M = {
   Underworld_Star_Base_5_Death_Clone: 1400
 };
 
+// Starfighters by model, so every variant of a craft and every hero who flies one is the same size, in any game with
+// that model: the size in metres along its length ('y', forward), its width ('x') or its height ('z'). Where published
+// sizes differ, this has the one nearest the model; craft marked * have none we know of.
+const CRAFT_SIZE_M = {
+  rv_xwing: [13.1, 'y'], // (12.5 to 13.4)
+  rv_awing: [6.9, 'y'],
+  rv_bwing: [16.9, 'x'],
+  bwing: [16.9, 'z'], // (Thrawn's Revenge's, modelled on its side)
+  rv_ywing: [23.4, 'y'],
+  'rv_z-95': [11.8, 'y'],
+  'z-95_headhunter': [11.8, 'y'],
+  nv_vwing: [7.9, 'y'],
+  'v-wing_starfighter': [7.9, 'y'],
+  rv_mfalcon: [34.75, 'y'],
+  ev_tiefighter: [8.8, 'z'],
+  tie_fighter: [8.8, 'z'],
+  ev_tie_interceptor: [9.2, 'y'],
+  ev_tiebomber: [11, 'x'],
+  ev_tie_defender: [9.6, 'x'],
+  ev_tieadvanced: [9.2, 'y'],
+  ev_tie_phantom: [10.4, 'y'], // *
+  ev_tiescout: [9, 'y'], // *
+  ev_slave1_space: [21.5, 'z'],
+  uv_ig2000: [20, 'y'],
+  uv_houndstooth: [37, 'y'], // *
+  uv_skipray: [25, 'y'],
+  nv_virago: [21, 'z'],
+  nv_black_sun_fighter: [16, 'y'], // *
+  cis_vulturecis: [6.96, 'y'],
+  cis_vulturetrf: [6.96, 'y']
+};
+
+const sideOf = (box, axis) => box.max[axis] - box.min[axis];
+const longest = box => Math.max(sideOf(box, 'x'), sideOf(box, 'y'), sideOf(box, 'z'));
+
+// The scale a starfighter of `type`, whose model has bounding box `box`, is drawn at in a starfighter mode; 0 when its
+// size is not known.
+export function sfCraftScale(type, box) {
+  if (!type || !box) return 0;
+  const [metres, axis] = CRAFT_SIZE_M[type.str('Space_Model_Name').toLowerCase().replace(/\.alo$/, '')] || [];
+  const side = axis ? sideOf(box, axis) : 0;
+  if (side > 0) return (metres * UNITS_PER_METRE) / side;
+  return (type._sfModelMetres || 0) * type.num('Scale_Factor', 1) * UNITS_PER_METRE;
+}
+
+// A starfighter's size beside an X-wing's, for its engine glows.
+export function sfCraftSize(box, scale) {
+  return (longest(box) * scale) / (13.1 * UNITS_PER_METRE);
+}
+
+// The radius of the sphere round a starfighter that a shot must touch to hit it, for every pilot and every craft: as
+// long as the craft itself, as it is for the base game's. It has a least size, so a droid fighter can be hit at all,
+// and a greatest, so a shot that passes well clear of a bomber misses it.
+export function sfCraftBall(box, scale) {
+  const size = longest(box) * scale;
+  return Math.max(14, Math.min(26, size), size * 0.55);
+}
+
 // The share of its canon size every fleet ship is drawn at on this map (1 on the common map and larger ones).
 export function sfMapFit(world) {
   if (!world?.min || !world?.max) return 1;
@@ -52,10 +117,12 @@ export function sfMapFit(world) {
 }
 
 // The scale a fleet ship of `type`, whose model has bounding box `box` (forward along the model's y axis), is drawn at
-// in a starfighter mode; 0 when its length is not in the table.
+// in a starfighter mode; 0 when its length is not in the table (nor the faction table's, for a mod).
 export function sfShipScale(world, type, box) {
-  const metres = SHIP_LENGTH_M[type?.name];
   const modelLen = box ? box.max.y - box.min.y : 0;
+  // a mod's ships have theirs from the faction table, or its model rule (sffactions.js modelMetres)
+  const metres =
+    SHIP_LENGTH_M[type?.name] || type?._sfLengthM || (type?._sfModelMetres ? modelLen * type.num('Scale_Factor', 1) * type._sfModelMetres : 0);
   if (!metres || !(modelLen > 0)) return 0;
   return (metres * UNITS_PER_METRE * sfMapFit(world)) / modelLen;
 }
@@ -65,7 +132,7 @@ const WEAPON_CLASSES = [
   [/MASS_DRIVER|SPINAL|PLASMA|SUPERLASER|GRAVITY|MAGNETIC/i, 2.0], // the Keldabe's and Vengeance's mass drivers and the like
   [/ION_CANNON_LARGE|HEAVY_ION/i, 1.5],
   [/HEAVY|LARGE_TURBO|_XL/i, 1.45],
-  [/ION/i, 1.2],
+  [/(^|_)ION/i, 1.2], // not concussION
   [/TURBOLASER/i, 1.0],
   [/LARGE_LASER/i, 0.8],
   [/MEDIUM_LASER/i, 0.62],

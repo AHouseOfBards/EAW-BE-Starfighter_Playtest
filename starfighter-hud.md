@@ -1,0 +1,143 @@
+# Starfighter notices and writing
+
+How the Starfighter modes tell a pilot things: where each message goes, and how to write it. Use this for every banner,
+marker, menu line and craft description. The code is `public/js/game/sfnotices.js`.
+
+## Where a message goes
+
+Ask what the pilot has to do about it.
+
+| Place | Where it is | Use it for | How long | How many |
+| --- | --- | --- | --- | --- |
+| Banner | Large plaque, upper centre | Their side's orders have changed, or they were shot down | 4.8 s | 1 |
+| Reward | One line under the top bar | Points for an objective | 2.2 s | 1 |
+| News | Small plates, top left | Something worth knowing that needs no action | 3.2 s | 2 |
+| Feed | Small text beside the reticle | The pilot's own kills and assists | 2.6 s | 3 |
+
+Examples:
+
+- **Banner:** a new phase, a side going on offense, a bomber strike to protect or intercept, reinforcements arriving.
+- **Reward:** `FRIGATE DESTROYED  +250 BP`. When there is no reward to show, this line shows the current event.
+- **News:** a Hero arriving, or the last-minute warning on a clock. New contacts have their own plate just above.
+- **Feed:** `KILL · TIE FIGHTER  +80 BP`, or a dimmer `ASSIST · TIE FIGHTER  +30 BP`.
+
+Some things are not messages:
+
+- **Warnings about the pilot's own craft** (missiles, an enemy behind them, leaving the battlefield) stay near the
+  reticle. Nothing else may be drawn over them.
+- **The next step** in Flash Action stays under the morale bar, because it is true for the whole phase.
+- **Markers** are one or two words on the thing itself: `PROTECT`, `INTERCEPT`, `RAIDER`.
+
+Rules:
+
+1. Show each thing in one place. A fighter kill goes in the feed. A ship or an intercepted bomber gets a reward line,
+   so it isn't in the killer's feed as well. Pilots who assisted still see it in theirs.
+2. A change that only moves a bar needs no message. Morale is an example.
+3. Fleet Battle's scripted scenes are background. They get no messages.
+4. Only a bomber in a strike event counts as `BOMBER INTERCEPT`. Any other bomber is an ordinary kill.
+5. An assist means the pilot damaged something in the 10 seconds before someone else destroyed it.
+6. If a message fits two places, use the quieter one.
+
+## Loading screens
+
+The title is the mode, its target if it has one, and the place: `Deep Strike: Convoy Escort at Kamino`. The text is a
+briefing for the pilot's own side. `sfbriefing.js` has three for every mode, target and side, and never shows the same
+one twice running.
+
+- Write normal sentences: who is there, what to do, and how it is won or lost.
+- Name a side only as an adjective before a noun: `{An enemy} convoy` becomes "An Imperial convoy" or "A Rebel convoy".
+  Each new faction needs an entry in `SF_ADJECTIVES`.
+- Use `{near}` for the place. It becomes "near Kuat", or "in deep space" on a map with no planet.
+
+## How to write it
+
+1. **Start with the action or the result.** `DESTROY THE CRUISERS`, `FRIGATE DESTROYED`.
+2. **Say what it means for the pilot.** `THE FLAGSHIP IS ABOUT TO JUMP` is better than
+   `THE FLAGSHIP IS SPOOLING ITS HYPERDRIVE`.
+3. **Keep it short.** Aim for 5 words or fewer in a title and 8 in a subtitle. Cut anything the title already says.
+4. **Give the number.** Write `LOST 15 TICKETS`, not `HEAVY LOSSES`. Read it from the game's constants so it stays true
+   when the balance changes.
+5. **Use capitals on the flight HUD only.** Menus and descriptions use normal sentences.
+6. **Use ` · ` between two facts on one HUD line.** Don't use dashes as separators.
+7. **Don't use exclamation marks.** Size, colour and sound show how urgent something is.
+8. **Use a ship's in-game name** (`displayName`) and a side's name from the faction table (`sideName`). Never show a
+   type name such as `TIE_Fighter_Squadron`, or the engine's faction name.
+
+### Words
+
+Use one word for each thing, everywhere.
+
+| Use | Don't use | For |
+| --- | --- | --- |
+| FRIENDLY / ENEMY | allied, hostile | The two sides, when they are not named. `HOSTILE` is only for a craft with no name. |
+| OUR / THEIR, WE / THEY | friendly, enemy | The two sides in a banner about how the battle has changed, or its result: `WE LOST OUR COVER` for one side, `THEIR COVER IS DOWN` for the other. Don't write `PHASE`. |
+| PROTECT | escort, guard, defend | Keeping a ship or craft alive. `DEFEND` is for a side's whole fleet, its target or a place. |
+| INTERCEPT | stop, hunt | Attacking an enemy bomber strike |
+| DESTROYED | eliminated, neutralised | Ships and hardpoints. Fighters in the feed are a `KILL`. |
+| ARRIVING / ARRIVED, JUMP | warp, inbound | Hyperspace. Star Wars ships do not warp. |
+| TRANSPORT / ESCORT | freighter, cargo ship, guard ship | A convoy's ships. Its escorts are the two warships with it. |
+| JUMP POINT | exit, escape zone | Where a convoy is heading |
+| LAUNCH | deploy, spawn | A pilot leaving the Hangar |
+| WAITING FOR n PILOTS | loading, connecting | The countdown to launch, held for players who are still loading |
+| OFFENSE / DEFENSE | assault phase, push | The two sides' roles in Flash Action |
+| BP | credits, points | Battle Points: write them in full once in the Hangar, then use `BP` |
+| LEFT | remaining | Time and counts |
+| Elite, Hero | ace, special | The two kinds of craft that cost BP |
+
+## Signs of AI writing
+
+These make text sound generated. Most also make it longer or vaguer, which is reason enough to fix them. No single one
+proves anything, and people write this way too. Fix the meaning first, because swapping out a word won't help a sentence
+that says nothing.
+
+| Sign | Example | Instead |
+| --- | --- | --- |
+| Inflated importance | "A pivotal clash that will shape the war" | Say what happens: "Destroy the flagship to win." |
+| Stock words, especially several together | delve, tapestry, underscore, vibrant, seamless, unleash, epic | Use the plain word, or cut it |
+| Avoiding "is" and "has" | "serves as", "stands as", "boasts", "features" | "is", "has" |
+| Setting up a contrast | "Not just a fighter, but a legend" | Say only the second half, if it is true |
+| Threes by habit | "fast, agile and deadly" | List what matters, however many there are |
+| An "-ing" phrase added to explain | "…, showcasing its power" | End the sentence, or give the effect as a number |
+| Vague sources | "Many pilots consider it the best" | Give the fact, or cut it |
+| Filler and hedging | "It's important to note that", "may potentially" | Say it directly |
+| Dashes joining everything | "Fast — deadly — and ready" | Use a full stop, comma or colon |
+| Too many colons | "One goal: survive." | Use an ordinary sentence |
+| A dramatic last line | "The galaxy will never be the same." | Stop after the last useful fact |
+| Decoration | Bold on every term, emoji, A Title Case Heading On Everything | Use formatting only where it helps someone find something |
+| Chat leftovers | "Here's your updated text", "I hope this helps", `[Name]` | Delete them |
+| Changing the word for variety | frigate, then warship, then vessel | Repeat the same word |
+
+Two more that turn up in code comments and design notes:
+
+- **Writing about the edit.** "Now uses the new system" means nothing later. Describe how it works today.
+- **Selling the code.** Leave out "robust", "comprehensive" and "authentic". Give the reason for the choice instead.
+
+### Before and after
+
+These are real changes made when this guide was written.
+
+| Before | After |
+| --- | --- |
+| `OBJECTIVE TIME EXCEEDED` | `OUT OF TIME` |
+| `THE RAID IS BEHIND` | `ATTACKERS OUT OF TIME` |
+| `60s REMAINING` | `60 SECONDS LEFT` |
+| `REBEL LIGHT FRIGATES WARPING IN` | `REBEL ALLIANCE LIGHT FRIGATES` (under `REINFORCEMENTS ARRIVING`) |
+| `THE RAID HAS BEEN BEATEN` | `RAID DEFEATED` |
+| `DESTROY FOR -15 ENEMY TICKETS` | `DESTROY THEM · 15 TICKETS EACH` |
+| "Asymmetric raid in three phases on a small map." | "A three-phase raid on a lone capital ship or starbase." |
+
+## Before adding a message
+
+1. Can the pilot already see this from a bar, marker or sound? If so, don't add one.
+2. Which place does it belong in? Use the quieter one if it fits two.
+3. Is every word in the table above, and every number read from the game?
+4. Read it aloud. Would a wingman say it over the radio?
+5. Test it with a long faction name, such as Pentastar Alignment, at the smallest HUD size.
+
+## Sources
+
+- Wikipedia, [Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing): the main source for
+  the table of signs. It calls them observations, not rules or proof. We read part of this long page directly and the
+  rest as a summary that did not reach the end. The rows on dashes, colons, dramatic last lines and changing words,
+  several of the example words, and the two notes on code comments are our own additions.
+- The place and wording rules are this project's own, from playtests of the Starfighter modes.

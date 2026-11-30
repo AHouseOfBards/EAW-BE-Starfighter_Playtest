@@ -299,6 +299,8 @@ export async function openLobby({
     );
   };
   const sfMode = () => isSfMode(st.mode);
+  // On a controller, all of it for a Starfighter mode, and only the way to one (or out) for the rest (menupad.js).
+  dlg.padScope = () => sfMode() || new Set(['IDC_GAME_TYPE_LIST', 'IDC_CANCEL_BUTTON']);
   const row = r => {
     const sf = sfMode();
     const s = sf ? (r < 2 ? slots[r] : null) : slots[win.off + r];

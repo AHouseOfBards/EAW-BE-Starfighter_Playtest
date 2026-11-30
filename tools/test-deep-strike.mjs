@@ -47,7 +47,29 @@ for (const f of Object.values(FACTION_FLEETS)) {
   }
 }
 await preloadModels([...names].filter(Boolean));
-const { DS_TICKETS, DS_TIME, DS_ALERT } = await import('../public/js/game/deepstrike.js');
+const {
+  DS_TICKETS,
+  DS_PHASE_BONUS,
+  DS_MISS,
+  DS_RETRY_TIME,
+  DS_PHASE_TIME,
+  DS_CRUISERS,
+  DS_SCREEN,
+  DS_STRIKE,
+  DS_STRIKE_EVERY,
+  DS_STRIKE_HITS,
+  DS_STRIKE_HOLD,
+  DS_STRIKE_TIME,
+  DS_PILOT_SCALE,
+  DS_SQUAD_TICKETS,
+  DS_TRANSPORTS,
+  DS_FRONT,
+  DS_ESCORTS,
+  DS_TRANSPORT_BOMBER,
+  DS_TRANSPORT_PILOT,
+  DS_ESCORT_GUNS
+} = await import('../public/js/game/deepstrike.js');
+const { DS_VARIANTS, sfModeFitsMap } = await import('../public/js/game/starfightermodes.js');
 const nothing = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => undefined });
 
 function raid(attacker, defender, options) {
@@ -81,7 +103,14 @@ for (const fac of ['Rebel', 'Empire', 'Underworld']) {
   const t = cap.def.target;
   assert(t && t === cap.def.flagship && t.sfRole === 'flagship', `${fac}: the Flagship target is spawned`);
   assert(t.maxHealth > 9000, `${fac}: the lone Flagship has a heavier hull (${t.maxHealth})`);
-  assert.equal(cap.def.frigates.length + cap.def.escorts.length + cap.def.capitals.length, 0, `${fac}: no escort ships screen the Flagship`);
+  assert.equal(cap.def.frigates.filter(c => c.sfCruiser && !c.dead).length, DS_CRUISERS, `${fac}: its cruisers guard the Flagship`);
+  assert.equal(cap.def.escorts.length + cap.def.capitals.length, 0, `${fac}: and nothing else screens it`);
+  assert(t.sfSystems.length >= 2 && t.sfSystems.every(h => h.destroyable), `${fac}: the Flagship has key systems to cripple`);
+  for (const c of cap.def.frigates) assert(!cap.sf.nearHull(c, t, 200), `${fac}: a cruiser lies clear of the Flagship`);
+  // its screen is clearly smaller than it, and the two keep clear of each other
+  const len = u => 2 * Math.max(cap.sf.hullOf(u.type.name).hx, cap.sf.hullOf(u.type.name).hy);
+  for (const c of cap.def.frigates) assert(len(c) <= len(t) * DS_SCREEN + 1, `${fac}: ${c.type.name} is at most ${DS_SCREEN * 100}% of the Flagship's length`);
+  assert(!cap.sf.nearHull(cap.def.frigates[0], cap.def.frigates[1], 100), `${fac}: the cruisers lie clear of each other`);
   assert(cap.atk.hangarShip && !cap.def.hangarShip, `${fac}: only the attackers have a Hangar ship`);
 
   const stn = raid('Rebel', fac, { variant: 'station' });
@@ -92,13 +121,20 @@ for (const fac of ['Rebel', 'Empire', 'Underworld']) {
   assert(2 * b.hx > 1800, `${fac}: the Starbase is drawn at its real size`);
   assert(s.x - b.hx >= stn.w.min.x && s.x + b.hx <= stn.w.max.x, `${fac}: the Starbase fits on the map`);
   assert(!stn.sf.nearHull(stn.def.stageAnchor, s, 0), `${fac}: defenders launch from beside the Starbase, not inside it`);
+  // A Starbase launches nothing of its own: the defenders are the mode's battle order.
+  assert(s.noGarrison, `${fac}: the Starbase has no garrison`);
+  // Bombers take a Starbase's fighter bays first, then its shield generators.
+  const rank = h => h.sfObjectiveRank || 0;
+  const bay = s.sfSystems.find(h => /FIGHTER_BAY|HANGAR/i.test(h.kind || '')),
+    gen = s.sfSystems.find(h => /SHIELD_GENERATOR/i.test(h.kind || ''));
+  if (bay && gen) assert(rank(bay) > rank(gen), `${fac}: the fighter bays come first`);
 }
 
 // 2. The variant is rolled from the battle's seed when not set, so every lockstep client gets the same target.
 {
   const a = raid('Rebel', 'Empire'),
     b = raid('Rebel', 'Empire');
-  assert(a.sf.variant === 'capital' || a.sf.variant === 'station');
+  assert(DS_VARIANTS[a.sf.variant]);
   assert.equal(a.sf.variant, b.sf.variant, 'the same seed rolls the same target');
 }
 
@@ -123,10 +159,38 @@ for (const fac of ['Rebel', 'Empire', 'Underworld']) {
     kill(r.w, enemy);
     assert.equal(r.sf.tickets, DS_TICKETS - 3, 'a defender lost costs the attackers nothing');
   }
+  // A whole AI squadron costs DS_SQUAD_TICKETS however many craft it has: each of a seven-ship TIE wing's craft
+  // costs its share, the fractions carried.
+  {
+    const e = raid('Empire', 'Rebel', { variant: 'capital' });
+    e.run(8);
+    const wing = e.w.squads.find(q => !q.dead && q.player?.team === e.t0 && !q.player.human && q.fighters.length > DS_SQUAD_TICKETS);
+    assert(wing, 'a squadron of more than five craft is out');
+    const before = e.sf.tickets + (e.sf.ticketDebt || 0),
+      size = wing.fighters.length;
+    for (const f of [...wing.fighters]) if (!f.dead) kill(e.w, f);
+    const lost = before - e.sf.tickets - (e.sf.ticketDebt || 0);
+    assert(Math.abs(lost - DS_SQUAD_TICKETS) < 1e-6, `a whole ${size}-ship squadron costs ${DS_SQUAD_TICKETS} tickets (${lost})`);
+  }
   r.sf.tickets = 1;
   const last = r.w.units.find(u => u.isFighter && !u.dead && u.player?.team === r.t0);
   kill(r.w, last);
   assert.equal(r.w.winner, r.t1, 'out of tickets: the defenders win');
+  // Beaten, the raiders jump out squadron by squadron, and then the ship that brought them.
+  const ec = r.events.find(([k]) => k === 'sfEndCutscene')[1];
+  const raiders = () => r.w.units.filter(u => u.isFighter && !u.dead && u.player?.team === r.t0);
+  const first = new Map();
+  assert(raiders().length > 0 && ec.shots.length >= 2, 'there are raiders to withdraw');
+  for (let i = 0; i < 30 * ec.duration; i++) {
+    r.w.update(1 / 30);
+    for (const u of raiders()) if (u.hyper?.out && u.squad && !first.has(u.squad)) first.set(u.squad, i / 30);
+  }
+  const times = [...first.values()];
+  assert(new Set(times).size === times.length, 'squadrons leave one after another');
+  assert.equal(raiders().filter(u => !u.hyper?.out).length, 0, 'no raider is left behind');
+  assert(!r.w.squads.some(q => !q.dead && q.player?.team === r.t0 && !q.fighters.some(f => !f.dead)), 'and no empty squadron');
+  assert(r.atk.hangarShip.dead || r.atk.hangarShip.hyper?.out, 'the Hangar ship leaves last');
+  assert(!r.def.target.dead, 'the target still stands');
 }
 
 // 4. Destroying the target wins it for the attackers, Flagship or Starbase.
@@ -134,25 +198,128 @@ for (const variant of ['capital', 'station']) {
   const r = raid('Empire', 'Rebel', { variant });
   r.sf.beginLiveBattle();
   r.run(2);
+  // Straight to the last phase.
+  for (const c of r.def.frigates) kill(r.w, c);
+  r.run(0.2);
+  for (const h of r.def.target.sfSystems) r.w.destroyHardpoint(r.def.target, h, null);
+  r.run(0.2);
+  assert.equal(r.sf.dsPhase, 3, `${variant}: the last phase`);
   kill(r.w, r.def.target);
+  r.w.update(1 / 30);
   assert.equal(r.w.winner, r.t0, `${variant}: destroying the target wins for the attackers`);
+  // The target does not just vanish: it breaks up in front of the cameras.
+  const ec = r.events.find(([k]) => k === 'sfEndCutscene')[1];
+  assert(ec.shots.length && ec.shots.every(q => q.unit === r.def.target), `${variant}: the cameras watch the target`);
+  let at = 0;
+  for (let i = 0; i < 30 * ec.duration && !r.def.target.dead; i++) {
+    r.w.update(1 / 30);
+    at = i / 30;
+  }
+  assert(r.def.target.dead && at > 6 && at < ec.duration - 2, `${variant}: the target blows up well into the scene (${at.toFixed(1)} s)`);
 }
 
-// 5. The hidden clock: nothing shown until two minutes are left, then the alert; at zero the defenders win.
+// 5. The phases: the cruisers, then the target's key systems, then the target; each won gives tickets, each missed
+// costs them and starts its clock again; the last missed loses the raid. Until the last phase the hull holds.
 {
   const r = raid('Rebel', 'Underworld', { variant: 'capital' });
   r.sf.beginLiveBattle();
   r.run(1);
-  assert.equal(r.sf.getHudState(r.p0).deepStrike.clock, null, 'the clock is hidden at first');
+  const hud = () => r.sf.getHudState(r.p0).deepStrike;
   assert(r.events.some(([k, d]) => k === 'sfPhaseBanner' && d.kind === 'deep_strike'), 'the raid opens with its banner');
-  r.sf.timeLeft = DS_ALERT + 0.5;
+  assert.equal(hud().phase, 1, 'phase one first');
+  assert(hud().clock > DS_PHASE_TIME[1] - 3, 'with its clock showing');
+  const t = r.def.target;
+  kill(r.w, t);
+  assert(!t.dead && t.health >= t.maxHealth * 0.6 - 1, 'the target holds before the last phase');
+  // Missed: tickets lost, the clock again, the same objective.
+  r.sf.phaseTimer = 0.2;
   r.run(1);
-  assert(r.events.some(([k, d]) => k === 'sfPhaseBanner' && d.kind === 'deep_strike_alert'), 'the two-minute alert fires');
-  assert(r.sf.getHudState(r.p0).deepStrike.clock <= DS_ALERT, 'the clock shows in its last two minutes');
-  r.sf.timeLeft = 0.2;
+  assert.equal(r.sf.tickets, DS_TICKETS - DS_MISS, 'a missed phase costs tickets');
+  assert.equal(r.sf.dsPhase, 1, 'and the raid goes on with it');
+  assert(r.sf.phaseTimer > DS_RETRY_TIME - 2, 'on a new clock');
+  assert(r.events.some(([k, d]) => k === 'sfPhaseBanner' && d.kind === 'deep_strike_missed'), 'with its banner');
+  for (const c of r.def.frigates) kill(r.w, c);
+  r.run(0.5);
+  assert.equal(r.sf.dsPhase, 2, 'the cruisers gone: phase two');
+  assert.equal(r.sf.tickets, DS_TICKETS - DS_MISS + DS_PHASE_BONUS, 'a phase won gives tickets');
+  assert(r.sf.getHudState(r.p0).objectives.some(o => o.label === 'SYSTEM'), 'the key systems are marked');
+  for (const h of t.sfSystems) r.w.destroyHardpoint(t, h, null);
+  r.run(0.5);
+  assert.equal(r.sf.dsPhase, 3, 'the systems gone: phase three');
+  r.sf.phaseTimer = 50; // inside its alert (the last minute)
   r.run(1);
-  assert.equal(r.w.winner, r.t1, 'the clock runs out: the defenders win');
+  assert(r.events.some(([k, d]) => k === 'sfPhaseBanner' && d.kind === 'deep_strike_alert'), 'the last phase alert fires');
+  r.sf.phaseTimer = 0.2;
+  r.run(1);
+  assert.equal(r.w.winner, r.t1, 'the last phase missed: the defenders win');
 }
+
+// 5b. Pilots hurt the target at a share of their usual damage. A bomber strike does a set share of what a ship can take,
+// whichever faction flies it and whatever it hits: two whole strikes destroy a cruiser and one leaves it badly damaged.
+const strikeOn = (r, target) => {
+  // a whole strike, every torpedo home
+  r.sf.activeEvent = null;
+  r.sf.triggerBomberStrikeEvent(r.atk);
+  const units = r.sf.activeEvent.units,
+    proj = db.type('Proj_Ship_Proton_Torpedo');
+  for (let k = 0; k < DS_STRIKE_HITS; k++)
+    for (const f of units) r.w.damage(target, 100, { from: f, attacker: f.player, proj, damageType: proj.str('Damage_Type'), shields: false });
+  return units;
+};
+{
+  const r = raid('Rebel', 'Empire', { variant: 'station' });
+  const t = r.def.target,
+    pilot = { isFighter: true };
+  assert.equal(r.sf.deepStrikeHitScale(t, pilot), DS_PILOT_SCALE);
+  assert.equal(r.sf.deepStrikeHitScale(r.def.frigates[0], pilot), DS_PILOT_SCALE, 'its cruisers too');
+  for (const [a, d] of [
+    ['Rebel', 'Empire'],
+    ['Empire', 'Rebel'],
+    ['Rebel', 'Underworld'],
+    ['Underworld', 'Empire']
+  ]) {
+    const s = raid(a, d, { variant: 'capital' }),
+      c = s.def.frigates[0];
+    const units = strikeOn(s, c);
+    const left = c.health / c.maxHealth;
+    assert(!c.dead && left > 0.1 && left < 0.5, `${a} on ${d}: one strike leaves a cruiser badly damaged (${Math.round(left * 100)}%)`);
+    assert(units.every(u => !(u.sfLoad > 0)), 'a bomber has only so much to give');
+    assert(s.sf.deepStrikeHitScale(c, units[0], 100, {}) < DS_PILOT_SCALE, 'and its guns do little to a ship');
+    strikeOn(s, c);
+    assert(c.dead || !(c.health > 0), `${a} on ${d}: two destroy it`);
+  }
+  assert(DS_STRIKE.transport >= 1 && DS_STRIKE.transport < 1.5, 'one strike destroys about one transport');
+}
+
+// 5b2. Strikes start DS_STRIKE_EVERY apart. One held back for an opening does not put off the next, and a new phase
+// does not bring one early.
+{
+  const r = raid('Empire', 'Rebel', { variant: 'station' }),
+    { sf } = r;
+  const starts = [];
+  const launch = sf.triggerBomberStrikeEvent.bind(sf);
+  sf.triggerBomberStrikeEvent = st => {
+    starts.push(sf.time);
+    launch(st);
+  };
+  let held = 0;
+  // the second strike is held once
+  sf.holdBomberStrike = () => starts.length === 1 && held++ < 2;
+  for (let i = 0; i < 30 * 250 && starts.length < 3; i++) {
+    r.w.update(1 / 30);
+    sf.phaseTimer = 200;
+    if (starts.length === 1 && sf.dsPhase === 1 && sf.time > starts[0] + 5) for (const c of r.def.frigates.slice()) kill(r.w, c);
+  }
+  assert.equal(starts.length, 3, 'three strikes');
+  assert(sf.dsPhase >= 2, 'with a new phase on the way');
+  assert(Math.abs(starts[1] - starts[0] - DS_STRIKE_EVERY - 6) < 1, `held for six seconds (${(starts[1] - starts[0]).toFixed(1)} s apart)`);
+  assert(Math.abs(starts[2] - starts[0] - 2 * DS_STRIKE_EVERY) < 1, `and the next on time (${(starts[2] - starts[0]).toFixed(1)} s after the first)`);
+  assert(DS_STRIKE_TIME + DS_STRIKE_HOLD <= DS_STRIKE_EVERY, 'a strike is over before the next is due, even held back');
+}
+
+// 5c. Small maps only.
+assert(sfModeFitsMap('deep_strike', 9200, 9200) && sfModeFitsMap('deep_strike', 12200, 12200), 'Deep Strike runs on small and medium maps');
+assert(!sfModeFitsMap('deep_strike', 16200, 16200) && !sfModeFitsMap('deep_strike', 5200, 5200), 'but not on large or tiny ones');
 
 // 6. Defending side picked: the human defends, the AI attacks; only the attackers get bomber strikes; defenders re-arm
 // at their target and always respawn at full pace.
@@ -167,12 +334,315 @@ for (const variant of ['capital', 'station']) {
   assert.equal(r.sf.activeEvent?.kind, 'bomber_raid', 'a bomber strike launches');
   assert.equal(r.sf.activeEvent.attackerTeamId, r.t1.id, 'it is the attackers strike');
   assert.equal(r.def.aiBombers.length, 0, 'the defenders never get bombers');
+  // On their way in the strike's bombers dash: flat out, spread wide, boosting while far from the target.
+  const strikers = r.sf.activeEvent.units;
+  let dashing = 0,
+    pace = 0,
+    n = 0;
+  for (let i = 0; i < 30 * 8; i++) {
+    r.w.update(1 / 30);
+    for (const u of strikers)
+      if (!u.dead && !u.hyper && u.fstate?.fotg?.state === 'dash') {
+        dashing++;
+        pace += u.speed / u.maxSpeed;
+        n++;
+      }
+  }
+  assert(dashing > 0, 'strike bombers dash for the target');
+  assert(pace / n > 0.97, `at full speed or more (${(pace / n).toFixed(2)} of top speed)`);
   assert.equal(r.sf.homeOf(r.def), r.def.target, 'defenders re-arm at their Starbase');
   assert.equal(r.sf.teamHangarAlive(r.def), true, 'defenders always respawn at full pace');
   r.run(30);
   assert(!r.w.winner, 'a raid does not end on its own in its first minute');
-  const garrison = r.w.squads.filter(q => !q.dead && q.player?.team === r.t0 && !r.def.aiFighters.includes(q)).length;
-  console.log(`  station garrison squadrons out after ~70 s: ${garrison}`);
+  const garrison = r.w.squads.filter(q => !q.dead && q.player?.team === r.t0 && !q.player.human && !r.def.aiFighters.includes(q)).length;
+  assert.equal(garrison, 0, 'no squadron launched by the Starbase itself');
 }
 
-console.log(`deep strike: ok (Flagship and Starbase targets for 3 factions, tickets, ${DS_TIME / 60}-minute hidden clock, bomber strikes, victories)`);
+// 7. The convoy: its ships, its course, its phases, and a win only when every transport is destroyed.
+for (const fac of ['Rebel', 'Empire', 'Underworld']) {
+  const r = raid(fac === 'Rebel' ? 'Empire' : 'Rebel', fac, { variant: 'convoy' });
+  const { sf, def, w } = r,
+    C = sf.dsCourse;
+  assert.equal(def.transports.length, DS_TRANSPORTS, `${fac}: six transports`);
+  assert.equal(def.transports.filter(u => !u.sfRear).length, DS_FRONT, `${fac}: three of them in front`);
+  assert.equal(def.escorts.filter(u => u.sfCruiser).length, DS_ESCORTS, `${fac}: two escorts`);
+  assert.equal(def.target, def.transports[0], `${fac}: the leading transport is the target`);
+  assert(new Set(def.transports.map(u => u.z)).size === DS_TRANSPORTS, `${fac}: each at its own height`);
+  const ships = [...def.transports, ...def.escorts];
+  const inside = (u, when) => assert(u.x > w.min.x && u.x < w.max.x && u.y > w.min.y && u.y < w.max.y, `${fac}: ${u.type.name} is on the map ${when}`);
+  for (let i = 0; i < ships.length; i++) {
+    inside(ships[i], 'at the start');
+    for (let k = i + 1; k < ships.length; k++) assert(!sf.nearHull(ships[i], ships[k], 60), `${fac}: convoy ships start clear of each other`);
+  }
+  r.run(20);
+  const at = C.at,
+    anchorY = def.stageAnchor.y,
+    revealY = sf.dsReveal?.y;
+  assert(at > 0 && def.transports.every(u => Math.abs(u.x - sf.coursePoint(u.sfFlight.along, u.sfFlight.across).x) < 2), `${fac}: the convoy keeps its formation on its course`);
+  // The whole course, with nobody hurting it: still on the map, and no hull gets into another where it bends.
+  const gap = (u, v) => {
+    let g = Infinity;
+    for (let i = -10; i <= 10; i++)
+      for (const j of [-1, 0, 1]) {
+        const a = (u.hitA * i) / 10,
+          b = (u.hitB || u.hitA * 0.5) * j,
+          c = Math.cos(u.heading),
+          s = Math.sin(u.heading);
+        // (at the other ship's own height, so only the gap across the map counts)
+        g = Math.min(g, sf.hullGap({ x: u.x + c * a - s * b, y: u.y + s * a + c * b, z: (v.z || 0) + sf.hullHeight(v).z0 }, v));
+      }
+    return g;
+  };
+  for (let step = 0; step <= 20; step++) {
+    C.at = (C.length * step) / 20;
+    for (const u of ships) sf.flyCourse(u, 1 / 30);
+    for (const u of ships) {
+      inside(u, `${step * 5}% of the way`);
+      for (const v of ships) if (v !== u) assert(gap(u, v) > 100, `${fac}: ${u.type.name} keeps clear of ${v.type.name} ${step * 5}% of the way`);
+    }
+  }
+  C.at = at;
+  for (let i = 0; i < 30 * 25; i++) w.update(1 / 30);
+  assert(Math.abs(def.stageAnchor.y - anchorY) > 20, `${fac}: the defenders' launch point moves with it`);
+  assert(Math.abs(sf.dsReveal.y - revealY) > 20, `${fac}: and so does what the raiders can see of it`);
+}
+{
+  // Its speed brings it to the jump point as the last clock runs out, whatever happens to the clocks on the way.
+  const r = raid('Rebel', 'Empire', { variant: 'convoy' }),
+    { sf, def } = r;
+  const eta = () => (sf.dsCourse.length - sf.dsCourse.at) / sf.dsCourse.speed;
+  r.run(1);
+  assert(Math.abs(eta() - sf.courseTime()) < 3, 'on time at the start');
+  // the speed it comes to on the clock as it is, from where it is
+  const settle = () => {
+    const at = sf.dsCourse.at;
+    for (let i = 0; i < 1800; i++) {
+      sf.advanceCourse(1 / 30);
+      sf.dsCourse.at = at;
+    }
+    return sf.dsCourse.speed;
+  };
+  sf.phaseTimer = 0.5;
+  const before = settle();
+  r.run(1);
+  const missed = settle();
+  assert(missed < before, 'a missed phase slows it down: its clock starts again');
+  for (const u of def.escorts.slice()) kill(r.w, u);
+  r.run(0.2);
+  assert.equal(sf.dsPhase, 2, 'the escorts gone: phase two');
+  assert(settle() > missed, 'a phase won hurries it');
+}
+{
+  // The front transports hold until the last phase, the rear ones until phase two; one left is enough to escape.
+  const r = raid('Rebel', 'Empire', { variant: 'convoy' }),
+    { sf, def, w } = r;
+  const front = def.transports.filter(u => !u.sfRear),
+    rear = def.transports.filter(u => u.sfRear);
+  const hud = () => sf.getHudState(r.p0).deepStrike;
+  assert.deepEqual(sf.deepStrikeShips(), def.escorts.filter(u => u.sfCruiser), 'phase one: the escorts');
+  kill(w, rear[0]);
+  assert(!rear[0].dead, 'a rear transport holds in phase one');
+  for (const u of def.escorts.slice()) kill(w, u);
+  r.run(0.2);
+  assert.deepEqual(sf.deepStrikeShips(), rear, 'phase two: the rear transports');
+  kill(w, front[0]);
+  assert(!front[0].dead && front[0].health < front[0].maxHealth, 'a front transport can be hurt in phase two, not destroyed');
+  assert.match(hud().targetText, /^CONVOY 6\/6 LEFT$/);
+  for (const u of rear) kill(w, u);
+  r.run(0.2);
+  assert.equal(sf.dsPhase, 3, 'the rear transports gone: phase three');
+  assert.match(hud().targetText, /^CONVOY 3\/6 LEFT$/);
+  assert.equal(sf.tickets, DS_TICKETS + 2 * DS_PHASE_BONUS);
+  kill(w, front[0]);
+  kill(w, front[1]);
+  r.run(0.2);
+  assert(!w.winner, 'one transport left: the raid is still on');
+  assert.equal(def.target, front[2], 'and it is the target');
+  sf.phaseTimer = 0.1;
+  r.run(1);
+  assert.equal(w.winner, r.t1, 'one transport escaping wins it for the defenders');
+  assert.equal(sf.endReason, 'escaped');
+  for (let i = 0; i < 30 * 12; i++) w.update(1 / 30);
+  assert(!front[2].health || front[2].hyper || front[2].dead || front[2].gone || !w.units.includes(front[2]), 'and it jumps out');
+}
+{
+  // All six destroyed: the attackers win, and the last breaks up in front of the cameras.
+  const r = raid('Underworld', 'Rebel', { variant: 'convoy' }),
+    { def, w } = r;
+  for (const u of def.escorts.slice()) kill(w, u);
+  r.run(0.2);
+  for (const u of def.transports.filter(t => t.sfRear)) kill(w, u);
+  r.run(0.2);
+  const last = def.transports.filter(t => !t.sfRear);
+  for (const u of last) {
+    kill(w, u);
+    w.update(1 / 30);
+  }
+  r.run(0.2);
+  assert.equal(w.winner, r.t0, 'every transport destroyed wins it for the attackers');
+  const ec = r.events.find(([k]) => k === 'sfEndCutscene')[1];
+  for (let i = 0; i < 30 * ec.duration; i++) w.update(1 / 30);
+  assert(last.every(u => u.dead), 'and the last one blows up in the scene');
+}
+{
+  // Who hits what, and how hard.
+  const r = raid('Rebel', 'Empire', { variant: 'convoy' }),
+    { sf, def } = r;
+  const t = def.transports[0],
+    e = def.escorts[0];
+  const craft = (key, more = {}) => ({ isFighter: true, type: db.type(db.type(key).list('Squadron_Units')[0]), squad: { type: db.type(key) }, player: r.p0, ...more });
+  assert.equal(sf.deepStrikeHitScale(t, craft('Y-Wing_Squadron')), DS_TRANSPORT_BOMBER, "a pilot's bomber on a transport");
+  assert.equal(sf.deepStrikeHitScale(t, craft('A_Wing_Squadron')), DS_TRANSPORT_PILOT, 'any other fighter on one');
+  assert.equal(sf.deepStrikeHitScale(e, craft('Y-Wing_Squadron')), DS_PILOT_SCALE, 'a bomber on an escort');
+  assert(DS_TRANSPORT_BOMBER > DS_PILOT_SCALE, 'a transport is softer than a flagship');
+  assert.equal(sf.deepStrikeHitScale({ isFighter: true }, e), DS_ESCORT_GUNS, "an escort's guns on a fighter");
+  // A strike on a convoy ends: what is left of it jumps out, at no cost in tickets.
+  sf.eventTimer = 0.1;
+  for (let i = 0; i < 20 && sf.activeEvent?.kind !== 'bomber_raid'; i++) r.run(3);
+  assert.equal(sf.activeEvent?.kind, 'bomber_raid', 'a strike launches on the convoy');
+  const units = sf.activeEvent.units;
+  assert(sf.activeEvent.expiresAt - sf.time <= DS_STRIKE_TIME + 1);
+  for (const u of units) u.health = u.maxHealth = 1e7; // (none is shot down)
+  for (let i = 0; i < 20 && units.some(u => u.hyper); i++) r.run(1); // in from hyperspace
+  sf.activeEvent.expiresAt = sf.time;
+  const before = sf.tickets;
+  r.run(0.1);
+  sf.eventTimer = 999;
+  assert.equal(sf.activeEvent?.kind === 'bomber_raid', false, 'the strike is over');
+  const alive = units.filter(u => !u.dead).length;
+  assert(units.every(u => u.dead || u.hyper), 'and its bombers jump out');
+  r.run(6);
+  assert(alive > 0 && units.every(u => !r.w.units.includes(u) || u.dead), 'and are gone');
+  assert(sf.tickets <= before, 'withdrawing gives no tickets');
+}
+// 8. The Flagship moves too: slowly, along its course, its cruisers with it.
+{
+  const r = raid('Rebel', 'Empire', { variant: 'capital' }),
+    t = r.def.target,
+    y0 = t.y,
+    gap0 = r.def.frigates.map(c => Math.hypot(c.x - t.x, c.y - t.y));
+  r.run(30);
+  assert(Math.abs(t.y - y0) > 60 && Math.abs(t.y - y0) < 400, `the Flagship moves slowly (${Math.round(Math.abs(t.y - y0))} units in 30 s)`);
+  r.def.frigates.forEach((c, i) => c.dead || assert(Math.abs(Math.hypot(c.x - t.x, c.y - t.y) - gap0[i]) < 30, 'its cruisers keep their places'));
+  const s = raid('Rebel', 'Empire', { variant: 'station' });
+  const sx = s.def.target.x;
+  s.run(10);
+  assert(!s.sf.dsCourse && s.def.target.x === sx, 'a Starbase stays where it is');
+}
+// 9. Launches are clear of hulls and of the enemy, wherever the target has got to.
+for (const variant of Object.keys(DS_VARIANTS)) {
+  const r = raid('Rebel', 'Empire', { variant });
+  for (let k = 0; k < 6; k++) {
+    r.run(8);
+    for (const st of [r.atk, r.def]) {
+      const p = r.sf.launchPoint(st);
+      const hulls = r.w.units.filter(u => !u.dead && !u.isFighter && u.sfRole);
+      for (const u of hulls) {
+        const gap = r.sf.hullGap({ x: p.x, y: p.y, z: p.z || 0 }, u);
+        assert(gap > 150, `${variant}: nobody launches inside or against a ship (${u.type.name}, ${Math.round(gap)})`);
+        if (u.player.team !== st.team) assert(gap >= 1500, `${variant}: or near an enemy one (${u.type.name}, ${Math.round(gap)})`);
+      }
+    }
+  }
+}
+
+// 10. Each side's commander: about two thirds of the squadrons hold the objective's area on a leash that follows it and
+// the rest roam; bombers are always answered and escorted; nobody gives orders to a squadron a person flies.
+for (const variant of Object.keys(DS_VARIANTS)) {
+  const r = raid('Rebel', 'Empire', { variant }),
+    { sf, w, atk, def } = r;
+  sf.eventTimer = 1e6;
+  r.run(14);
+  const duty = st => st.aiFighters.filter(q => !q.dead && q.fighters.some(f => !f.dead));
+  const same = new Map();
+  for (const st of [atk, def]) {
+    const all = duty(st),
+      hold = all.filter(q => q.sfDuty === 'hold');
+    assert.equal(hold.length, all.length <= 2 ? all.length : Math.round((all.length * 2) / 3), `${variant}: two thirds hold (${hold.length} of ${all.length})`);
+    for (const q of all) {
+      assert.equal(!!q.sfLeash, q.sfDuty === 'hold', `${variant}: they have a leash and the rest have none`);
+      if (q.sfLeash) {
+        assert(sf.deepStrikeShips().some(u => Math.hypot(u.x - q.sfLeash.x, u.y - q.sfLeash.y) < q.sfLeash.r), `${variant}: round the objective`);
+        same.set(q, [q.sfLeash, q.sfLeash.x, q.sfLeash.y, q.sfDuty]);
+      }
+    }
+  }
+  r.run(6);
+  let moved = 0;
+  for (const [q, [leash, x, y, d]] of same)
+    if (!q.dead) {
+      assert.equal(q.sfLeash, leash, `${variant}: the same leash`);
+      assert.equal(q.sfDuty, d, `${variant}: and duty`);
+      moved += Math.hypot(leash.x - x, leash.y - y);
+    }
+  if (variant !== 'station') assert(moved > 1, `${variant}: it follows the ships`);
+
+  // An order already given is not given again, and a strike is answered and escorted at once.
+  const goal = q => (q.order?.auto && (q.order.resume || q.sfGoal)) || q.order || {};
+  sf.triggerBomberStrikeEvent(atk);
+  const bombers = atk.aiBombers;
+  sf.directAiWaves();
+  const on = (st, kind) => duty(st).filter(q => goal(q).kind === kind && bombers.includes(goal(q).target));
+  assert(on(def, 'attack').length >= 1, `${variant}: the defenders go after the strike`);
+  assert(on(atk, 'guard').length >= 1, `${variant}: and the attackers escort theirs`);
+  for (const q of [...on(def, 'attack'), ...on(atk, 'guard')]) {
+    const l = q.sfStrike.fighters.find(f => !f.dead),
+      at = l.hyper ? { x: l.hyper.tx, y: l.hyper.ty } : l;
+    assert(Math.hypot(q.sfLeash.x - at.x, q.sfLeash.y - at.y) < 1, `${variant}: their leash is on the bombers`);
+  }
+  const sent = [];
+  for (const q of duty(atk).concat(duty(def))) {
+    const set = q.setOrder;
+    q.setOrder = function (o, k) {
+      sent.push([q, o]);
+      return set.call(this, o, k);
+    };
+  }
+  for (const st of [atk, def]) st.cmdNext = 0;
+  sf.directAiWaves();
+  assert.equal(sent.length, 0, `${variant}: nothing changed, so no orders are given`);
+
+  // The last squadron left still goes after the bombers.
+  for (const q of duty(def).slice(1)) {
+    for (const f of [...q.fighters]) f.dead = true;
+    q.dead = true;
+  }
+  def.aiFighters = def.aiFighters.filter(q => !q.dead);
+  def.cmdNext = 0;
+  sf.directAiWaves();
+  assert.equal(on(def, 'attack').length, 1, `${variant}: the last squadron goes after the strike`);
+
+  // A squadron a person flies has no leash and gets no orders.
+  const mine = duty(atk).find(q => q.sfLeash);
+  mine.direct = { player: r.p0 };
+  sent.length = 0;
+  for (const st of [atk, def]) st.cmdNext = 0;
+  mine.sfStrike = null;
+  sf.directAiWaves();
+  assert(!mine.sfLeash && !sent.some(([q]) => q === mine), `${variant}: a squadron a person flies is left alone`);
+  mine.direct = null;
+
+  // A new phase ends the old leashes.
+  sf.activeEvent = null;
+  for (const b of [...bombers]) {
+    for (const f of b.fighters) f.dead = true;
+    b.dead = true;
+  }
+  for (const c of [...def.frigates, ...def.escorts]) kill(w, c);
+  r.run(0.2);
+  assert.equal(sf.dsPhase, 2);
+  sf.directAiWaves();
+  for (const q of duty(atk)) if (q.sfLeash) assert(sf.deepStrikeShips().includes(q.sfPost), `${variant}: posted to the new phase's ships`);
+}
+
+// 11. The sides start well apart, with time to get ready.
+for (const variant of Object.keys(DS_VARIANTS)) {
+  const r = raid('Rebel', 'Empire', { variant });
+  const at = u => (u.hyper && !u.hyper.out ? { x: u.hyper.tx, y: u.hyper.ty } : u);
+  const of = st => st.aiFighters.flatMap(q => q.fighters.filter(f => !f.dead)).map(at);
+  let near = Infinity;
+  for (const a of of(r.atk)) for (const b of of(r.def)) near = Math.min(near, Math.hypot(a.x - b.x, a.y - b.y));
+  assert(near > 4500, `${variant}: the two sides jump in well apart (${Math.round(near)})`);
+}
+
+console.log('deep strike: ok (Flagship, Starbase and convoy targets for 3 factions, moving targets, launches, three phases, tickets, missed phases, strike damage, small maps, victories)');

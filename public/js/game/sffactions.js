@@ -1,0 +1,893 @@
+// The Starfighter modes' faction table: which ships and craft fill each faction's slots, for the base game and for
+// each mod. The modes spawn by slot (a side's `capital`, its `escortFrigate`, its `station`), never by type name, so
+// a faction plays the same in every mode and every mod: only the ships behind its slots change.
+//
+// A row is a faction identity (the Empire, the Rebellion, the Zann Consortium, ...). A source (the base game, or a
+// mod by its Workshop id) gives the row its own ships. A slot lists one type, or a few of the same class to vary
+// between: an entry may carry a weight, ['Imperial_II', 1] beside ['Imperial_I', 2]. A pick never leaves its slot's
+// class: a Victory is never a Capital, an ISD never a Cruiser. Data and pure helpers only.
+//
+// Slots (classes by what a ship is, not by the mod's category):
+//   command        the side's super-heavy flagships, which dwarf the rest of its fleet (Fleet Battle's command ship)
+//   capital        the battle-line ship (Flash Action's and Deep Strike's flagship, Fleet Battle's capitals)
+//   cruiser        a heavy warship below the line
+//   frigate        a general frigate
+//   escortFrigate  an anti-fighter escort
+//   carrier        a fighter carrier
+//   corvette       a light raider or gunship
+//   convoy         a transport (the convoy objectives)
+//   station        the Deep Strike Starbase
+//
+// Fighters: every offered faction flies 2 multirole, 2 interceptor, 2 bomber (a torpedo-carrying heavy fighter
+// counts) and 2 hero craft. The Hangar offers 4 free (2 multirole, 1 interceptor, 1 bomber), 2 Elite (1 interceptor,
+// 1 bomber) and 2 Heroes; each roster entry says which it is (`kind`).
+
+import { db } from '../gamedata.js';
+import { contentNow } from '../content.js';
+import { simRandom } from './simrandom.js';
+import { setCraftArchetype } from './starfighterdefs.js';
+
+// The Hangar's three tiers: four free craft, two Elite craft (no team limit or cooldown) and two Heroes.
+export const ELITE_BP_COST = 500;
+export const HERO_BP_COST = 2200;
+export const HERO_FREIGHTER_BP_COST = 2800;
+
+export const SF_SLOTS = ['command', 'capital', 'cruiser', 'frigate', 'escortFrigate', 'carrier', 'corvette', 'convoy', 'station'];
+export const SF_FIGHTER_KINDS = { multirole: 2, interceptor: 2, bomber: 2, hero: 2 };
+
+// One callsign for each AI pilot a side can have (16, in a Fleet Battle), none repeated.
+const CALLSIGNS = {
+  REBEL: ['Red Two', 'Gold Three', 'Blue Four', 'Green Five', 'Rogue Six', 'Red Seven', 'Gold Five', 'Blue Two', 'Green Three', 'Rogue Four', 'Red Nine', 'Gold Two', 'Blue Six', 'Green Seven', 'Rogue Nine', 'Red Eleven'],
+  EMPIRE: ['Obsidian Two', 'Saber Three', 'Black Four', 'Onyx Five', 'Scimitar Six', 'Alpha Two', 'Omega Three', 'Sigma Four', 'Obsidian Seven', 'Saber Five', 'Black Two', 'Onyx Three', 'Scimitar Four', 'Alpha Six', 'Omega Five', 'Sigma Two'],
+  UNDERWORLD: ['Viper Two', 'Krayt Three', 'Talon Four', 'Rancor Five', 'Banshee Six', 'Viper Seven', 'Krayt Five', 'Talon Two', 'Rancor Three', 'Banshee Four', 'Nexu Two', 'Dianoga Three', 'Mynock Four', 'Nexu Five', 'Dianoga Six', 'Mynock Seven'],
+  REPUBLIC: ['Shadow Two', 'Gold Three', 'Blue Four', 'Red Five', 'Bravo Six', 'Squad Seven Two', 'Gold Five', 'Blue Two', 'Shadow Three', 'Red Four', 'Bravo Nine', 'Gold Two', 'Blue Six', 'Shadow Seven', 'Red Nine', 'Bravo Eleven'],
+  CIS: ['DFS-311', 'DFS-327', 'DFS-412', 'DFS-509', 'DFS-623', 'DFS-718', 'DFS-804', 'DFS-915', 'DFS-1015', 'DFS-1104', 'DFS-1220', 'DFS-1316', 'DFS-1408', 'DFS-1532', 'DFS-1617', 'DFS-1729'],
+  HUTTS: ['Ganna Two', 'Besadii Three', 'Desilijic Four', 'Kajidic Five', 'Toong Six', 'Ganna Seven', 'Besadii Five', 'Desilijic Two', 'Kajidic Three', 'Toong Four', 'Anjiliac Two', 'Bootana Three', 'Giordi Four', 'Anjiliac Five', 'Bootana Six', 'Giordi Seven'],
+  NEWREPUBLIC: ['Rogue Two', 'Wraith Three', 'Blue Four', 'Green Five', 'Red Six', 'Rogue Seven', 'Wraith Five', 'Blue Two', 'Green Three', 'Red Four', 'Gold Two', 'Phantom Three', 'Blue Six', 'Green Seven', 'Gold Five', 'Phantom Six'],
+  ERIADU: ['Eriadu Two', 'Seswenna Three', 'Tarkin Four', 'Lianna Five', 'Sullust Six', 'Eriadu Seven', 'Seswenna Five', 'Tarkin Two', 'Lianna Three', 'Sullust Four', 'Valor Two', 'Nightfall Three', 'Valor Four', 'Nightfall Five', 'Thunder Six', 'Thunder Two'],
+  MALDROOD: ['Maldrood Two', 'Kosh Three', 'Bolt Four', 'Rho Five', 'Silverline Six', 'Maldrood Seven', 'Kosh Five', 'Bolt Two', 'Rho Three', 'Silverline Four', 'Lancet Two', 'Crimson Three', 'Lancet Four', 'Crimson Five', 'Shadow Six', 'Shadow Two'],
+  PENTASTAR: ['Pentastar Two', 'Whisper Three', 'Sigma Four', 'Kaine Five', 'Entralla Six', 'Pentastar Seven', 'Whisper Five', 'Sigma Two', 'Kaine Three', 'Entralla Four', 'Ironhand Two', 'Oriflamme Three', 'Ironhand Four', 'Oriflamme Five', 'Bastion Six', 'Bastion Two'],
+  ZSINJ: ['Raptor Two', 'Iron Fist Three', 'Hawkbat Four', 'Night Caller Five', 'Constitution Six', 'Raptor Seven', 'Iron Fist Five', 'Hawkbat Two', 'Night Caller Three', 'Constitution Four', 'Implacable Two', 'Cauldron Three', 'Implacable Four', 'Cauldron Five', 'Dathomir Six', 'Dathomir Two'],
+  CSA: ['Espo Two', 'Sparhawk Three', 'Myrsk Four', 'Bonadan Five', 'Etti Six', 'Espo Seven', 'Sparhawk Five', 'Myrsk Two', 'Bonadan Three', 'Etti Four', 'Ammuud Two', 'Orron Three', 'Ammuud Four', 'Orron Five', 'Kalla Six', 'Kalla Two'],
+  EOTH: ['Spike Two', 'Gray Three', 'Nirauan Four', 'Hand Five', 'Admonitor Six', 'Spike Seven', 'Gray Five', 'Nirauan Two', 'Hand Three', 'Admonitor Four', 'Strikefast Two', 'Frontier Three', 'Strikefast Four', 'Frontier Five', 'Csilla Six', 'Csilla Two']
+};
+
+// The faction rows. `roles` names the ship a mode's older roles take where a slot lists more than one: `raider`
+// (Flash Action's raiders) and `line` (Fleet Battle's smallest battle-line ship), both from the corvettes.
+// A mod's row also gives `crafts` (each craft's archetype in starfighterdefs.js: the vanilla+ profile it flies with and
+// its squadron size, in place of the mod's own stats and twelve-craft squadrons) and `lengths` (each ship's length in
+// metres, which shipscale.js draws it at, as SHIP_LENGTH_M does for the base game's ships).
+// Mods by Workshop id.
+const FOTR = '1976399102'; // Fall of the Republic
+const TR = '1125571106'; // Thrawn's Revenge
+
+export const SF_FACTIONS = {
+  REBELLION: {
+    label: 'Rebel Alliance',
+    callsigns: CALLSIGNS.REBEL,
+    sources: {
+      base: {
+        command: ['Home_One'],
+        capital: ['Calamari_Cruiser'],
+        cruiser: ['Alliance_Assault_Frigate'],
+        frigate: ['Nebulon_B_Frigate'],
+        escortFrigate: ['Corellian_Corvette'], // the base game's Rebels have no escort frigate: the CR90 stands in
+        carrier: ['Nebulon_B_Frigate'], // nor a carrier: the Nebulon-B stands in
+        corvette: ['Corellian_Gunboat', 'Corellian_Corvette', 'Marauder_Missile_Cruiser'],
+        convoy: ['Gallofree_Transport'],
+        station: ['Rebel_Star_Base_5'],
+        roles: { raider: 'Corellian_Gunboat', line: 'Marauder_Missile_Cruiser' },
+        aiFighters: ['Rebel_X-Wing_Squadron', 'A_Wing_Squadron', 'Z95_Headhunter_Rebel_Squadron'],
+        aiBombers: ['Y-Wing_Squadron', 'B-Wing_Squadron'],
+        roster: [
+          { key: 'Rebel_X-Wing_Squadron', kind: 'multirole', name: 'X-Wing', role: 'Fighter', desc: 'Balanced shields, quad lasers, and 6 proton torpedoes.', bp: 0 },
+          { key: 'VWing_Squadron_R', kind: 'interceptor', name: 'V-Wing', role: 'Interceptor', desc: 'Fast-firing close-range dogfighter with no ordnance.', bp: 0 },
+          { key: 'Z95_Headhunter_Rebel_Squadron', kind: 'multirole', name: 'Z-95 Headhunter', role: 'Fighter', desc: 'Heavy shields and 8 concussion missiles.', bp: 0 },
+          { key: 'Y-Wing_Squadron', kind: 'bomber', name: 'Y-Wing', role: 'Bomber', desc: '12 proton torpedoes and a dorsal ion auto-turret.', bp: 0 },
+          { key: 'A_Wing_Squadron', kind: 'interceptor', name: 'A-Wing', role: 'Interceptor', desc: 'Top speed, tight turn rate, and 6 concussion missiles.', bp: ELITE_BP_COST, elite: true },
+          { key: 'B-Wing_Squadron', kind: 'bomber', name: 'B-Wing', role: 'Heavy Bomber', desc: 'Heavy armor, heavy cannons, and 18 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Red_Squadron', kind: 'hero', name: 'Red Squadron', role: 'Hero', desc: 'Six-ship X-Wing ace wing with 8 proton torpedoes.', bp: HERO_BP_COST, hero: true },
+          { key: 'Millennium_Falcon', kind: 'hero', name: 'Millennium Falcon', role: 'Hero', desc: 'Fast YT-1300 freighter with auto-turret and 10 missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
+        ]
+      }
+    }
+  },
+  EMPIRE: {
+    label: 'Galactic Empire',
+    callsigns: CALLSIGNS.EMPIRE,
+    sources: {
+      base: {
+        command: ['Executor_Super_Star_Destroyer'],
+        capital: ['Star_Destroyer'],
+        cruiser: ['Victory_Destroyer'],
+        frigate: ['Acclamator_Assault_Ship'],
+        escortFrigate: ['Tartan_Patrol_Cruiser'],
+        carrier: ['Acclamator_Assault_Ship'], // the Acclamator carries fighters too
+        corvette: ['Broadside_Class_Cruiser'],
+        convoy: ['Imperial_ATAT_Barge'],
+        station: ['Empire_Star_Base_5'],
+        aiFighters: ['TIE_Fighter_Squadron', 'TIE_Interceptor_Squadron', 'TIE_Defender_Squadron'],
+        aiBombers: ['TIE_Bomber_Squadron'],
+        roster: [
+          { key: 'TIE_Fighter_Squadron', kind: 'multirole', name: 'TIE Fighter', role: 'Fighter', desc: 'Seven-ship wing with higher hull durability than the Interceptor.', bp: 0 },
+          { key: 'TIE_Interceptor_Squadron', kind: 'interceptor', name: 'TIE Interceptor', role: 'Interceptor', desc: 'High speed and rapid quad lasers on a light hull.', bp: 0 },
+          { key: 'TIE_Scout_Squadron', kind: 'multirole', name: 'TIE Scout', role: 'Fighter', desc: 'Shielded recon fighter with extended sensors and 6 missiles.', bp: 0 },
+          { key: 'TIE_Bomber_Squadron', kind: 'bomber', name: 'TIE Bomber', role: 'Bomber', desc: 'Four-ship bomber wing carrying 16 proton torpedoes.', bp: 0 },
+          { key: 'TIE_Phantom_Squadron', kind: 'interceptor', name: 'TIE Phantom', role: 'Interceptor', desc: 'High-speed shielded ambush fighter with heavy laser output.', bp: ELITE_BP_COST, elite: true },
+          { key: 'TIE_Defender_Squadron', kind: 'bomber', name: 'TIE Defender', role: 'Heavy Fighter', desc: 'Heavy shields, strong lasers, and 10 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Darth_Vader_TIE_Fighter_Squadron', kind: 'hero', name: "Vader's TIE Adv.", role: 'Hero', desc: 'Darth Vader and Black Squadron with 6 proton torpedoes.', bp: HERO_BP_COST, hero: true },
+          { key: 'Slave_I', kind: 'hero', name: 'Slave I', role: 'Hero', desc: 'Boba Fett heavy gunship with 12 concussion missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
+        ]
+      },
+      [TR]: {
+        command: ['Skirmish_Praetor_II_Battlecruiser', 'Skirmish_Tagge_Battlecruiser', 'Executor_Star_Dreadnought'],
+        capital: [['Skirmish_Imperial_I_Star_Destroyer', 2], ['Skirmish_Imperial_II_Star_Destroyer', 1]],
+        cruiser: ['Skirmish_Victory_I_Star_Destroyer', 'Skirmish_Victory_II_Star_Destroyer', 'Skirmish_Procursator_Star_Destroyer'],
+        frigate: ['Skirmish_Acclamator_II', 'Skirmish_Imperial_DHC', 'Skirmish_Vindicator_Cruiser'],
+        escortFrigate: ['Skirmish_Lancer_Frigate', 'Skirmish_Patrol_Nebulon_B'],
+        carrier: ['Skirmish_Ton_Falk_Escort_Carrier', 'Skirmish_Imperial_Escort_Carrier'],
+        corvette: ['Skirmish_IPV1', 'Skirmish_Crusader', 'Skirmish_Carrack_Cruiser'],
+        convoy: ['Skirmish_Star_Galleon'],
+        station: ['Empire_Star_Base_5'],
+        roles: { raider: 'Skirmish_IPV1', line: 'Skirmish_Carrack_Cruiser' },
+        aiFighters: ['TIE_Fighter_Squadron_Buildable', 'TIE_Interceptor_Squadron_Buildable', 'Preybird_Squadron_Buildable'],
+        aiBombers: ['TIE_Bomber_Squadron_Buildable', 'Missile_Boat_Squadron_Buildable'],
+        roster: [
+          { key: 'TIE_Fighter_Squadron_Buildable', kind: 'multirole', name: 'TIE Fighter', role: 'Fighter', desc: 'Seven-ship wing: fast, light and numerous.', bp: 0 },
+          { key: 'TIE_Interceptor_Squadron_Buildable', kind: 'interceptor', name: 'TIE Interceptor', role: 'Interceptor', desc: 'High speed and rapid quad lasers on a light hull.', bp: 0 },
+          { key: 'Preybird_Squadron_Buildable', kind: 'multirole', name: 'Preybird', role: 'Fighter', desc: 'Heavy, shielded fighter with strong lasers.', bp: 0 },
+          { key: 'TIE_Bomber_Squadron_Buildable', kind: 'bomber', name: 'TIE Bomber', role: 'Bomber', desc: 'Twin-pod bomber with a heavy torpedo load.', bp: 0 },
+          { key: 'TIE_Avenger_Squadron_Buildable', kind: 'interceptor', name: 'TIE Avenger', role: 'Interceptor', desc: 'Shielded, hyperdrive-equipped interceptor: the fastest TIE.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Missile_Boat_Squadron_Buildable', kind: 'bomber', name: 'Missile Boat', role: 'Heavy Bomber', desc: 'Fast assault boat with a huge missile load.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Soontir_Fel_181st_Squadron_MP', kind: 'hero', name: '181st Fighter Group', role: 'Hero', desc: 'Soontir Fel\'s 181st TIE Interceptor aces.', bp: HERO_BP_COST, hero: true },
+          { key: 'Maarek_Stele_181st_Squadron_MP', kind: 'hero', name: 'Stele\'s Defenders', role: 'Hero', desc: 'Maarek Stele\'s TIE Defender aces.', bp: HERO_BP_COST, hero: true }
+        ],
+        crafts: {
+          TIE_Fighter_Squadron_Buildable: { arch: 'light' },
+          TIE_Interceptor_Squadron_Buildable: { arch: 'interceptor' },
+          Preybird_Squadron_Buildable: { arch: 'multirole' },
+          TIE_Bomber_Squadron_Buildable: { arch: 'bomber' },
+          TIE_Avenger_Squadron_Buildable: { arch: 'interceptor' },
+          Missile_Boat_Squadron_Buildable: { arch: 'heavyBomber' },
+          Soontir_Fel_181st_Squadron_MP: { arch: 'heroAce' },
+          Maarek_Stele_181st_Squadron_MP: { arch: 'heroAce' }
+        }
+      }
+    }
+  },
+  ZANN: {
+    label: 'Zann Consortium',
+    callsigns: CALLSIGNS.UNDERWORLD,
+    sources: {
+      base: {
+        command: ['Kedalbe_Battleship'], // the Zann Consortium has no super-heavy: its largest battleship leads
+        capital: ['Kedalbe_Battleship'],
+        cruiser: ['Vengeance_Frigate'],
+        frigate: ['Interceptor4_Frigate'],
+        escortFrigate: ['Crusader_Gunship'],
+        carrier: ['Jedi_Cruiser'], // the Venator it fields
+        corvette: ['Marauder_Underworld'],
+        convoy: ['Underworld_Vehicle_Transport'],
+        station: ['Underworld_Star_Base_5'],
+        // no command ship in a Fleet Battle (bf2fleet.js leaves the lane out), as before
+        noCommand: true,
+        aiFighters: ['Underworld_Pirate_Fighter_Squadron', 'StarViper_Squadron', 'VWing_Squadron_P', 'Z95_Headhunter_Underworld_Squadron'],
+        aiBombers: ['Skipray_Squadron'],
+        roster: [
+          { key: 'Underworld_Pirate_Fighter_Squadron', kind: 'multirole', name: 'Pirate Fighter', role: 'Fighter', desc: 'Sturdy frontline fighter armed with 8 concussion missiles.', bp: 0 },
+          { key: 'VWing_Squadron_P', kind: 'interceptor', name: 'Pirate V-Wing', role: 'Interceptor', desc: 'Light, fast-firing dogfighter with no ordnance.', bp: 0 },
+          { key: 'Z95_Headhunter_Underworld_Squadron', kind: 'multirole', name: 'Z-95 Headhunter', role: 'Fighter', desc: 'Shielded raider armed with 6 proton torpedoes.', bp: 0 },
+          { key: 'Skipray_Squadron', kind: 'bomber', name: 'Skipray Blastboat', role: 'Bomber', desc: 'Armored gunboat with 12 proton torpedoes and an ion turret.', bp: 0 },
+          { key: 'StarViper_Squadron', kind: 'interceptor', name: 'StarViper', role: 'Interceptor', desc: 'High agility, heavy lasers, and 6 concussion missiles.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Underworld_TIE_Defender_Squadron', kind: 'bomber', name: 'Stolen TIE Defender', role: 'Heavy Fighter', desc: 'Heavy shields, strong lasers, and 10 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
+          { key: 'IG-2000', kind: 'hero', name: 'IG-2000', role: 'Hero', desc: 'IG-88 solo interceptor with heavy regenerating shields.', bp: HERO_BP_COST, hero: true },
+          { key: 'Houndstooth', kind: 'hero', name: "Hound's Tooth", role: 'Hero', desc: 'Bossk armored freighter with heavy shields and 16 missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
+        ]
+      }
+    }
+  },
+  // Fall of the Republic (the mod names the Republic "Empire" and the Confederacy "Rebel")
+  REPUBLIC: {
+    label: 'Galactic Republic',
+    callsigns: CALLSIGNS.REPUBLIC,
+    sources: {
+      [FOTR]: {
+        command: ['Skirmish_Praetor_I_Battlecruiser', 'Skirmish_Procurator_Battlecruiser', 'Mandator_II_Dreadnought'],
+        capital: [['Skirmish_Venator_Star_Destroyer', 2], ['Skirmish_Imperator_Star_Destroyer', 1]],
+        cruiser: ['Skirmish_Victory_I_Star_Destroyer', 'Skirmish_REP_DHC'],
+        frigate: ['Skirmish_Acclamator_I_Assault', 'Skirmish_Acclamator_II'],
+        escortFrigate: ['Skirmish_Pelta', 'Skirmish_Arquitens'],
+        carrier: ['Skirmish_Acclamator_I_Carrier', 'Skirmish_Starbolt'],
+        corvette: ['Skirmish_DP20', 'Skirmish_Charger_C70', 'Skirmish_CR90'],
+        convoy: ['Skirmish_Consular_Refit'],
+        station: ['Empire_Star_Base_5'],
+        roles: { raider: 'Skirmish_DP20', line: 'Skirmish_CR90' },
+        aiFighters: ['ARC_170_Squadron_Buildable', 'Clone_Nimbus_V_Wing_Squadron_Buildable', 'Torrent_Squadron_Buildable'],
+        aiBombers: ['Clone_BTLB_Y_Wing_Squadron_Buildable', 'NTB_630_Squadron_Buildable'],
+        roster: [
+          { key: 'ARC_170_Squadron_Buildable', kind: 'multirole', name: 'ARC-170', role: 'Fighter', desc: 'Heavy clone fighter with a tail gunner and 6 proton torpedoes.', bp: 0 },
+          { key: 'Clone_Nimbus_V_Wing_Squadron_Buildable', kind: 'interceptor', name: 'V-Wing', role: 'Interceptor', desc: 'Fast-firing close-range dogfighter with no ordnance.', bp: 0 },
+          { key: 'Clone_Z95_Headhunter_Squadron_Buildable', kind: 'multirole', name: 'Clone Z-95', role: 'Fighter', desc: 'Shielded clone Headhunter with 8 concussion missiles.', bp: 0 },
+          { key: 'Clone_BTLB_Y_Wing_Squadron_Buildable', kind: 'bomber', name: 'BTL-B Y-Wing', role: 'Bomber', desc: '12 proton torpedoes and a dorsal ion turret.', bp: 0 },
+          { key: 'Eta2_Actis_Squadron_Buildable', kind: 'interceptor', name: 'Eta-2 Actis', role: 'Interceptor', desc: 'Jedi interceptor: the fastest, tightest-turning craft in the fleet.', bp: ELITE_BP_COST, elite: true },
+          { key: 'NTB_630_Squadron_Buildable', kind: 'bomber', name: 'NTB-630', role: 'Heavy Bomber', desc: 'Naval torpedo bomber with heavy armor and 18 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Odd_Ball_ARC170_Squad_Seven_Squadron_MP', kind: 'hero', name: 'Squad Seven', role: 'Hero', desc: "Odd Ball's ARC-170 ace wing with 8 proton torpedoes.", bp: HERO_BP_COST, hero: true },
+          { key: 'Rhys_Dallows_Bravo_Squadron_MP', kind: 'hero', name: 'Bravo Squadron', role: 'Hero', desc: "Rhys Dallows' N-1 ace wing: fast, shielded and well-armed.", bp: HERO_BP_COST, hero: true }
+        ],
+        crafts: {
+          ARC_170_Squadron_Buildable: { arch: 'multirole' },
+          Clone_Z95_Headhunter_Squadron_Buildable: { arch: 'multirole' },
+          Clone_Nimbus_V_Wing_Squadron_Buildable: { arch: 'interceptor' },
+          Eta2_Actis_Squadron_Buildable: { arch: 'interceptor' },
+          Clone_BTLB_Y_Wing_Squadron_Buildable: { arch: 'bomber' },
+          NTB_630_Squadron_Buildable: { arch: 'heavyBomber' },
+          Torrent_Squadron_Buildable: { arch: 'light' },
+          Odd_Ball_ARC170_Squad_Seven_Squadron_MP: { arch: 'heroAce' },
+          Rhys_Dallows_Bravo_Squadron_MP: { arch: 'heroAce' }
+        },
+        lengths: {
+          Skirmish_Praetor_I_Battlecruiser: 3878,
+          Mandator_II_Dreadnought: 8000,
+          Skirmish_Procurator_Battlecruiser: 2592,
+          Skirmish_Venator_Star_Destroyer: 1137,
+          Skirmish_Imperator_Star_Destroyer: 1600,
+          Skirmish_Victory_I_Star_Destroyer: 900,
+          Skirmish_REP_DHC: 600,
+          Skirmish_Acclamator_I_Assault: 752,
+          Skirmish_Acclamator_II: 752,
+          Skirmish_Acclamator_I_Carrier: 752,
+          Skirmish_Pelta: 282,
+          Skirmish_Arquitens: 325,
+          Skirmish_Starbolt: 466,
+          Skirmish_CR90: 150,
+          Skirmish_DP20: 120,
+          Skirmish_Charger_C70: 133,
+          Skirmish_Consular_Refit: 139
+        }
+      }
+    }
+  },
+  CIS: {
+    label: 'Confederacy of Independent Systems',
+    short: 'Separatists',
+    callsigns: CALLSIGNS.CIS,
+    sources: {
+      [FOTR]: {
+        command: ['Skirmish_Subjugator', 'Skirmish_Lucrehulk_Battleship'],
+        capital: [['Skirmish_Providence_Dreadnought', 2], ['Skirmish_Recusant_Dreadnought', 1]],
+        cruiser: ['Skirmish_Recusant_Light_Destroyer', 'Skirmish_Bulwark_I'],
+        frigate: ['Skirmish_Munificent'],
+        escortFrigate: ['Skirmish_Diamond_Frigate', 'Skirmish_Lupus_Missile_Frigate'],
+        carrier: ['Skirmish_Providence', 'Skirmish_Captor'],
+        corvette: ['Skirmish_Marauder_Cruiser', 'Skirmish_Hardcell', 'Skirmish_Munifex'],
+        convoy: ['Skirmish_C9979_Carrier'],
+        station: ['Rebel_Star_Base_5'],
+        roles: { raider: 'Skirmish_Marauder_Cruiser', line: 'Skirmish_Munifex' },
+        aiFighters: ['Vulture_Squadron_Buildable', 'TriFighter_Squadron_Buildable', 'Belbullab22_Squadron_Buildable'],
+        aiBombers: ['Hyena_Squadron_Buildable', 'Belbullab24_Squadron_Buildable'],
+        roster: [
+          { key: 'Vulture_Squadron_Buildable', kind: 'multirole', name: 'Vulture Droid', role: 'Fighter', desc: 'Seven-droid swarm with light lasers and energy torpedoes.', bp: 0 },
+          { key: 'TriFighter_Squadron_Buildable', kind: 'interceptor', name: 'Droid Tri-Fighter', role: 'Interceptor', desc: 'Fast, agile droid interceptor with a heavy nose cannon.', bp: 0 },
+          { key: 'Belbullab22_Squadron_Buildable', kind: 'multirole', name: 'Belbullab-22', role: 'Fighter', desc: 'Shielded heavy fighter with rapid triple lasers.', bp: 0 },
+          { key: 'Hyena_Squadron_Buildable', kind: 'bomber', name: 'Hyena Bomber', role: 'Bomber', desc: 'Droid bomber with proton torpedoes and concussion bombs.', bp: 0 },
+          { key: 'Mankvim_Squadron_Buildable', kind: 'interceptor', name: 'Mankvim-814', role: 'Interceptor', desc: 'Shielded light interceptor built for speed.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Belbullab24_Squadron_Buildable', kind: 'bomber', name: 'Belbullab-24', role: 'Heavy Bomber', desc: 'Shielded strike bomber with a heavy torpedo load.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Vulpus_Squadron_MP', kind: 'hero', name: 'Vulpus Squadron', role: 'Hero', desc: "Asajj Ventress' Ginivex fanblade and its escorts.", bp: HERO_BP_COST, hero: true },
+          { key: 'DFS1VR_31st_Squadron', kind: 'hero', name: '31st Flight', role: 'Hero', desc: 'DFS-1VR and the elite droids of the 31st Flight.', bp: HERO_BP_COST, hero: true }
+        ],
+        crafts: {
+          Vulture_Squadron_Buildable: { arch: 'light' },
+          Belbullab22_Squadron_Buildable: { arch: 'multirole' },
+          TriFighter_Squadron_Buildable: { arch: 'interceptor' },
+          Mankvim_Squadron_Buildable: { arch: 'interceptor' },
+          Hyena_Squadron_Buildable: { arch: 'bomber' },
+          Belbullab24_Squadron_Buildable: { arch: 'heavyBomber' },
+          Vulpus_Squadron_MP: { arch: 'heroAce' },
+          DFS1VR_31st_Squadron: { arch: 'heroAce' }
+        },
+        lengths: {
+          Skirmish_Subjugator: 4845,
+          Skirmish_Lucrehulk_Battleship: 3170,
+          Skirmish_Providence_Dreadnought: 2177,
+          Skirmish_Recusant_Dreadnought: 2560,
+          Skirmish_Recusant_Light_Destroyer: 1187,
+          Skirmish_Bulwark_I: 1023,
+          Skirmish_Munificent: 825,
+          Skirmish_Diamond_Frigate: 250,
+          Skirmish_Lupus_Missile_Frigate: 203,
+          Skirmish_Providence: 1088,
+          Skirmish_Captor: 616,
+          Skirmish_Munifex: 300,
+          Skirmish_Marauder_Cruiser: 195,
+          Skirmish_Hardcell: 220,
+          Skirmish_C9979_Carrier: 210
+        }
+      }
+    }
+  },
+  HUTTS: {
+    label: 'Hutt Cartels',
+    callsigns: CALLSIGNS.HUTTS,
+    sources: {
+      [FOTR]: {
+        command: ['Skirmish_DorBulla_Warship'],
+        capital: ['Skirmish_Vontor_Destroyer'],
+        cruiser: ['Skirmish_Karagga_Destroyer', 'Skirmish_Szajin_Cruiser'],
+        frigate: ['Skirmish_Kossak_Frigate', 'Skirmish_Barabbula_Frigate'],
+        escortFrigate: ['Skirmish_Juvard_Frigate'],
+        carrier: ['Skirmish_Voracious_Carrier'],
+        corvette: ['Skirmish_IPV1_Gunboat', 'Skirmish_Kaloth_Battlecruiser'],
+        convoy: ['Skirmish_Raka_Freighter_Tender', 'Skirmish_Light_Minstrel_Yacht'],
+        station: ['Hutt_Star_Base_5'],
+        roles: { raider: 'Skirmish_IPV1_Gunboat', line: 'Skirmish_Kaloth_Battlecruiser' },
+        aiFighters: ['MorningStar_A_Squadron_Buildable', 'Dunelizard_Interceptor_Squadron_Buildable', 'PDF_Z95_Headhunter_Squadron_Buildable'],
+        aiBombers: ['MorningStar_C_Squadron_Buildable', 'Kimogila_Squadron_Buildable'],
+        roster: [
+          { key: 'MorningStar_A_Squadron_Buildable', kind: 'multirole', name: 'MorningStar-A', role: 'Fighter', desc: 'Rugged cartel fighter with paired lasers and missiles.', bp: 0 },
+          { key: 'Dunelizard_Interceptor_Squadron_Buildable', kind: 'interceptor', name: 'Dunelizard', role: 'Interceptor', desc: 'Light, quick interceptor for chasing down bombers.', bp: 0 },
+          { key: 'PDF_Z95_Headhunter_Squadron_Buildable', kind: 'multirole', name: 'Z-95 Headhunter', role: 'Fighter', desc: 'Shielded Headhunter with 8 concussion missiles.', bp: 0 },
+          { key: 'MorningStar_C_Squadron_Buildable', kind: 'bomber', name: 'MorningStar-C', role: 'Bomber', desc: 'Armored cartel bomber with a proton torpedo load.', bp: 0 },
+          { key: 'Scyk_Heavy_Fighter_Squadron_Buildable', kind: 'interceptor', name: 'Scyk', role: 'Interceptor', desc: 'Fast, hard-hitting M3-A interceptor.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Kimogila_Squadron_Buildable', kind: 'bomber', name: 'Kimogila', role: 'Heavy Fighter', desc: 'Shielded heavy fighter with strong lasers and 10 torpedoes.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Piknab_Carsels_Gungan_Glory_Squadron_MP', kind: 'hero', name: 'Gungan Glory', role: 'Hero', desc: "Piknab Carsel's Z-95 ace wing.", bp: HERO_BP_COST, hero: true },
+          { key: 'Teroch_Komrk_Squadron', kind: 'hero', name: "Teroch's Kom'rk", role: 'Hero', desc: "Teroch's armored Mandalorian gunship with heavy missiles.", bp: HERO_FREIGHTER_BP_COST, hero: true }
+        ],
+        crafts: {
+          MorningStar_A_Squadron_Buildable: { arch: 'multirole' },
+          PDF_Z95_Headhunter_Squadron_Buildable: { arch: 'multirole' },
+          Dunelizard_Interceptor_Squadron_Buildable: { arch: 'interceptor' },
+          Scyk_Heavy_Fighter_Squadron_Buildable: { arch: 'interceptor' },
+          MorningStar_C_Squadron_Buildable: { arch: 'bomber' },
+          Kimogila_Squadron_Buildable: { arch: 'heavy' },
+          Piknab_Carsels_Gungan_Glory_Squadron_MP: { arch: 'heroAce' },
+          Teroch_Komrk_Squadron: { arch: 'heroGunship' }
+        },
+        lengths: {
+          Skirmish_DorBulla_Warship: 4011,
+          Skirmish_Vontor_Destroyer: 1600,
+          Skirmish_Karagga_Destroyer: 1140,
+          Skirmish_Szajin_Cruiser: 884,
+          Skirmish_Kossak_Frigate: 378,
+          Skirmish_Barabbula_Frigate: 419,
+          Skirmish_Juvard_Frigate: 558,
+          Skirmish_Voracious_Carrier: 2143,
+          Skirmish_IPV1_Gunboat: 120,
+          Skirmish_Kaloth_Battlecruiser: 307,
+          Skirmish_Raka_Freighter_Tender: 200,
+          Skirmish_Light_Minstrel_Yacht: 119,
+          Hutt_Star_Base_5: 1800
+        }
+      },
+      [TR]: {
+        command: ['Skirmish_DorBulla_Warship'],
+        capital: ['Skirmish_Vontor_Destroyer', 'Skirmish_Karabos_Destroyer'],
+        cruiser: ['Skirmish_Karagga_Destroyer', 'Skirmish_Szajin_Cruiser'],
+        frigate: ['Skirmish_Kossak_Frigate', 'Skirmish_Barabbula_Frigate'],
+        escortFrigate: ['Skirmish_Juvard_Frigate'],
+        carrier: ['Skirmish_Batil_Carrier'],
+        corvette: ['Skirmish_IPV1_Gunboat', 'Skirmish_Kaloth_Battlecruiser'],
+        convoy: ['Skirmish_Raka_Freighter_Tender', 'Skirmish_Hutt_Galleon'],
+        station: ['Hutt_Star_Base_5'],
+        roles: { raider: 'Skirmish_IPV1_Gunboat', line: 'Skirmish_Kaloth_Battlecruiser' },
+        aiFighters: ['Aggressor_Assault_Fighter_Squadron_Buildable', 'Dunelizard_Interceptor_Squadron_Buildable', 'Z95_Squadron_Buildable'],
+        aiBombers: ['BTLS1_Y_Wing_Squadron_Buildable', 'Kimogila_Squadron_Buildable'],
+        roster: [
+          { key: 'Aggressor_Assault_Fighter_Squadron_Buildable', kind: 'multirole', name: 'Aggressor', role: 'Fighter', desc: 'Heavy assault fighter with strong lasers.', bp: 0 },
+          { key: 'Dunelizard_Interceptor_Squadron_Buildable', kind: 'interceptor', name: 'Dunelizard', role: 'Interceptor', desc: 'Light, quick interceptor for chasing down bombers.', bp: 0 },
+          { key: 'Z95_Squadron_Buildable', kind: 'multirole', name: 'Z-95 Headhunter', role: 'Fighter', desc: 'Shielded veteran fighter with concussion missiles.', bp: 0 },
+          { key: 'BTLS1_Y_Wing_Squadron_Buildable', kind: 'bomber', name: 'BTL-B Y-Wing', role: 'Bomber', desc: 'Proton torpedoes and a dorsal ion turret.', bp: 0 },
+          { key: 'StarViper_Squadron_Buildable', kind: 'interceptor', name: 'StarViper', role: 'Interceptor', desc: 'High agility and heavy lasers.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Kimogila_Squadron_Buildable', kind: 'bomber', name: 'Kimogila', role: 'Heavy Fighter', desc: 'Shielded heavy fighter with strong lasers and torpedoes.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Thweek_StarViper_II_Squadron_MP', kind: 'hero', name: 'Thweek', role: 'Hero', desc: 'Thweek\'s StarViper aces.', bp: HERO_BP_COST, hero: true },
+          { key: 'Kath_Scarlet', kind: 'hero', name: 'Kath Scarlet', role: 'Hero', desc: 'Kath Scarlet\'s heavily armed pirate gunship.', bp: HERO_FREIGHTER_BP_COST, hero: true }
+        ],
+        crafts: {
+          Aggressor_Assault_Fighter_Squadron_Buildable: { arch: 'multirole' },
+          Dunelizard_Interceptor_Squadron_Buildable: { arch: 'interceptor' },
+          Z95_Squadron_Buildable: { arch: 'multirole' },
+          BTLS1_Y_Wing_Squadron_Buildable: { arch: 'bomber' },
+          StarViper_Squadron_Buildable: { arch: 'interceptor' },
+          Kimogila_Squadron_Buildable: { arch: 'heavy' },
+          Thweek_StarViper_II_Squadron_MP: { arch: 'heroAce' },
+          Kath_Scarlet: { arch: 'heroGunship' }
+        },
+        lengths: { Hutt_Star_Base_5: 1800 }
+      }
+    }
+  },
+  // Thrawn's Revenge
+  NEWREPUBLIC: {
+    label: 'New Republic',
+    callsigns: CALLSIGNS.NEWREPUBLIC,
+    sources: {
+      [TR]: {
+        command: ['Skirmish_Home_One_Type', 'Skirmish_Mediator', 'Viscount_Star_Defender'],
+        capital: [['Skirmish_Nebula_Star_Destroyer', 2], ['Skirmish_MC80B_Early', 1], ['Skirmish_MC90', 1]],
+        cruiser: ['Skirmish_Dauntless', 'Skirmish_Majestic', 'Skirmish_MC75'],
+        frigate: ['Skirmish_Alliance_Assault_Frigate_II', 'Skirmish_MC40a', 'Skirmish_Liberator_Cruiser_NR'],
+        escortFrigate: ['Skirmish_Nebulon_B_Frigate_Early', 'Skirmish_Belarus'],
+        carrier: ['Skirmish_Endurance_Fleet_Carrier', 'Skirmish_Quasar'],
+        corvette: ['Skirmish_Warrior_Gunship', 'Skirmish_CR90', 'Skirmish_Corona', 'Skirmish_Marauder_NR'],
+        convoy: ['Skirmish_DP20'],
+        station: ['Rebel_Star_Base_5'],
+        roles: { raider: 'Skirmish_Warrior_Gunship', line: 'Skirmish_Marauder_NR' },
+        aiFighters: ['X_Wing_Squadron_Buildable', 'A_Wing_Squadron_Buildable', 'Z95_Squadron_Buildable'],
+        aiBombers: ['Y_Wing_Squadron_Buildable', 'B_Wing_Squadron_Buildable'],
+        roster: [
+          { key: 'X_Wing_Squadron_Buildable', kind: 'multirole', name: 'X-Wing', role: 'Fighter', desc: 'Balanced shields, quad lasers and proton torpedoes.', bp: 0 },
+          { key: 'A_Wing_Squadron_Buildable', kind: 'interceptor', name: 'A-Wing', role: 'Interceptor', desc: 'Top speed, tight turn rate and concussion missiles.', bp: 0 },
+          { key: 'Z95_Squadron_Buildable', kind: 'multirole', name: 'Z-95 Headhunter', role: 'Fighter', desc: 'Shielded veteran fighter with concussion missiles.', bp: 0 },
+          { key: 'Y_Wing_Squadron_Buildable', kind: 'bomber', name: 'BTL-S3 Y-Wing', role: 'Bomber', desc: 'Proton torpedoes and a dorsal ion turret.', bp: 0 },
+          { key: 'E_Wing_Squadron_Buildable', kind: 'interceptor', name: 'E-Wing', role: 'Interceptor', desc: 'Fast escort fighter with heavy triple lasers.', bp: ELITE_BP_COST, elite: true },
+          { key: 'B_Wing_Squadron_Buildable', kind: 'bomber', name: 'B-Wing', role: 'Heavy Bomber', desc: 'Heavy armor, heavy cannons and a big torpedo load.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Wedge_Antilles_Rogue_Xwing_MP', kind: 'hero', name: 'Rogue Squadron', role: 'Hero', desc: 'Wedge Antilles and Rogue Squadron\'s X-Wing aces.', bp: HERO_BP_COST, hero: true },
+          { key: 'Alexandra_Winger_Blue_Squadron_MP', kind: 'hero', name: 'Blue Squadron', role: 'Hero', desc: 'Alexandra Winger\'s Blue Squadron X-Wing aces.', bp: HERO_BP_COST, hero: true }
+        ],
+        crafts: {
+          X_Wing_Squadron_Buildable: { arch: 'multirole' },
+          A_Wing_Squadron_Buildable: { arch: 'interceptor' },
+          Z95_Squadron_Buildable: { arch: 'multirole' },
+          Y_Wing_Squadron_Buildable: { arch: 'bomber' },
+          E_Wing_Squadron_Buildable: { arch: 'interceptor' },
+          B_Wing_Squadron_Buildable: { arch: 'heavyBomber' },
+          Wedge_Antilles_Rogue_Xwing_MP: { arch: 'heroAce' },
+          Alexandra_Winger_Blue_Squadron_MP: { arch: 'heroAce' }
+        },
+        lengths: { Rebel_Star_Base_5: 1400 }
+      }
+    }
+  },
+  ERIADU: {
+    label: 'Eriadu Authority',
+    callsigns: CALLSIGNS.ERIADU,
+    sources: {
+      [TR]: {
+        command: ['Praetor_II_Battlecruiser', 'Bellator_Star_Dreadnought', 'Assertor_Star_Dreadnought'],
+        capital: [['Skirmish_Imperial_I_Star_Destroyer', 2], ['Skirmish_Imperial_II_Star_Destroyer', 1]],
+        cruiser: ['Skirmish_Victory_I_Star_Destroyer', 'Skirmish_Crimson_Victory_II_Star_Destroyer'],
+        frigate: ['Skirmish_Imperial_I_Frigate', 'Skirmish_Acclamator_Patrol_Refit', 'Skirmish_Gladiator_I'],
+        escortFrigate: ['Skirmish_Arquitens'],
+        carrier: ['Skirmish_Imperial_Escort_Carrier'],
+        corvette: ['Skirmish_IPV1', 'Skirmish_Raider_II_Corvette', 'Skirmish_Charger_C70', 'Skirmish_Adz_Patrol_Destroyer'],
+        convoy: ['Skirmish_Galleon'],
+        station: ['Empire_Star_Base_5'],
+        roles: { raider: 'Skirmish_IPV1', line: 'Skirmish_Adz_Patrol_Destroyer' },
+        aiFighters: ['TIE_Fighter_Squadron_Buildable', 'TIE_Interceptor_Squadron_Buildable', 'TIE_Sentinel_Squadron_Buildable'],
+        aiBombers: ['TIE_Bomber_Squadron_Buildable', 'Scimitar_Squadron_Buildable'],
+        roster: [
+          { key: 'TIE_Fighter_Squadron_Buildable', kind: 'multirole', name: 'TIE Fighter', role: 'Fighter', desc: 'Seven-ship wing: fast, light and numerous.', bp: 0 },
+          { key: 'TIE_Interceptor_Squadron_Buildable', kind: 'interceptor', name: 'TIE Interceptor', role: 'Interceptor', desc: 'High speed and rapid quad lasers on a light hull.', bp: 0 },
+          { key: 'TIE_Sentinel_Squadron_Buildable', kind: 'multirole', name: 'TIE Sentinel', role: 'Fighter', desc: 'Shielded heavy TIE with concussion missiles.', bp: 0 },
+          { key: 'TIE_Bomber_Squadron_Buildable', kind: 'bomber', name: 'TIE Bomber', role: 'Bomber', desc: 'Twin-pod bomber with a heavy torpedo load.', bp: 0 },
+          { key: 'A9_Squadron_Buildable', kind: 'interceptor', name: 'A-9 Vigilance', role: 'Interceptor', desc: 'Very fast, light interceptor.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Scimitar_Squadron_Buildable', kind: 'bomber', name: 'Scimitar', role: 'Heavy Bomber', desc: 'Fast assault bomber with a heavy torpedo load.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Tomax_Bren_White_Death_Squadron', kind: 'hero', name: 'White Death', role: 'Hero', desc: 'Tomax Bren\'s Scimitar bomber aces.', bp: HERO_BP_COST, hero: true },
+          { key: 'Nerwal_Avenger_Squadron_MP', kind: 'hero', name: 'Avenger Squadron', role: 'Hero', desc: 'Nerwal\'s TIE Avenger aces.', bp: HERO_BP_COST, hero: true }
+        ],
+        crafts: {
+          TIE_Fighter_Squadron_Buildable: { arch: 'light' },
+          TIE_Interceptor_Squadron_Buildable: { arch: 'interceptor' },
+          TIE_Sentinel_Squadron_Buildable: { arch: 'multirole' },
+          TIE_Bomber_Squadron_Buildable: { arch: 'bomber' },
+          A9_Squadron_Buildable: { arch: 'interceptor' },
+          Scimitar_Squadron_Buildable: { arch: 'heavyBomber' },
+          Tomax_Bren_White_Death_Squadron: { arch: 'heroAce' },
+          Nerwal_Avenger_Squadron_MP: { arch: 'heroAce' }
+        }
+      }
+    }
+  },
+  MALDROOD: {
+    label: 'Greater Maldrood',
+    callsigns: CALLSIGNS.MALDROOD,
+    sources: {
+      [TR]: {
+        command: ['Skirmish_Tagge_Battlecruiser', 'Bellator_Star_Dreadnought', 'Sovereign_Star_Dreadnought'],
+        capital: [['Skirmish_Imperial_I_Star_Destroyer', 2], ['Skirmish_Imperial_II_Star_Destroyer', 1], ['Skirmish_Tector_Star_Destroyer', 1]],
+        cruiser: ['Skirmish_Victory_I_Star_Destroyer', 'Skirmish_Crimson_Victory_II_Star_Destroyer', 'Skirmish_Vindicator_Cruiser'],
+        frigate: ['Skirmish_Acclamator_II', 'Skirmish_Imperial_II_Frigate', 'Skirmish_Broadside_Cruiser'],
+        escortFrigate: ['Skirmish_Tartan_Patrol_Cruiser'],
+        carrier: ['Skirmish_Imperial_Escort_Carrier'],
+        corvette: ['Skirmish_IPV1_Zeta', 'Skirmish_Customs_Corvette', 'Skirmish_Carrack_Cruiser'],
+        convoy: ['Skirmish_Star_Galleon'],
+        station: ['Empire_Star_Base_5'],
+        roles: { raider: 'Skirmish_IPV1_Zeta', line: 'Skirmish_Carrack_Cruiser' },
+        aiFighters: ['TIE_Fighter_Squadron_Buildable', 'TIE_Interceptor_Squadron_Buildable', 'TIE_gt_Squadron_Buildable'],
+        aiBombers: ['TIE_Bomber_Squadron_Buildable', 'TIE_Oppressor_Squadron_Buildable'],
+        roster: [
+          { key: 'TIE_Fighter_Squadron_Buildable', kind: 'multirole', name: 'TIE Fighter', role: 'Fighter', desc: 'Seven-ship wing: fast, light and numerous.', bp: 0 },
+          { key: 'TIE_Interceptor_Squadron_Buildable', kind: 'interceptor', name: 'TIE Interceptor', role: 'Interceptor', desc: 'High speed and rapid quad lasers on a light hull.', bp: 0 },
+          { key: 'TIE_gt_Squadron_Buildable', kind: 'multirole', name: 'TIE/gt', role: 'Fighter', desc: 'Ground-attack TIE with ordnance pods.', bp: 0 },
+          { key: 'TIE_Bomber_Squadron_Buildable', kind: 'bomber', name: 'TIE Bomber', role: 'Bomber', desc: 'Twin-pod bomber with a heavy torpedo load.', bp: 0 },
+          { key: 'TIE_Avenger_Squadron_Buildable', kind: 'interceptor', name: 'TIE Avenger', role: 'Interceptor', desc: 'Shielded, hyperdrive-equipped interceptor: the fastest TIE.', bp: ELITE_BP_COST, elite: true },
+          { key: 'TIE_Oppressor_Squadron_Buildable', kind: 'bomber', name: 'TIE Oppressor', role: 'Heavy Bomber', desc: 'Fast attack bomber with a heavy ordnance load.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Tyresi_Gurtt_Bolt_Squadron_MP', kind: 'hero', name: 'Bolt Squadron', role: 'Hero', desc: 'Tyresi Gurtt\'s Clutch fighter aces.', bp: HERO_BP_COST, hero: true },
+          { key: 'Vynder_Rho_Squadron_MP', kind: 'hero', name: 'Rho Squadron', role: 'Hero', desc: 'Vynder\'s Star Wing gunboat aces.', bp: HERO_BP_COST, hero: true }
+        ],
+        crafts: {
+          TIE_Fighter_Squadron_Buildable: { arch: 'light' },
+          TIE_Interceptor_Squadron_Buildable: { arch: 'interceptor' },
+          TIE_gt_Squadron_Buildable: { arch: 'multirole' },
+          TIE_Bomber_Squadron_Buildable: { arch: 'bomber' },
+          TIE_Avenger_Squadron_Buildable: { arch: 'interceptor' },
+          TIE_Oppressor_Squadron_Buildable: { arch: 'heavyBomber' },
+          Tyresi_Gurtt_Bolt_Squadron_MP: { arch: 'heroAce' },
+          Vynder_Rho_Squadron_MP: { arch: 'heroAce' }
+        }
+      }
+    }
+  },
+  PENTASTAR: {
+    label: 'Pentastar Alignment',
+    callsigns: CALLSIGNS.PENTASTAR,
+    sources: {
+      [TR]: {
+        command: ['Skirmish_Praetor_Carrier_Battlecruiser', 'Mandator_III_Dreadnought', 'Reaper'],
+        capital: [['Skirmish_Imperial_I_Star_Destroyer', 2], ['Skirmish_Secutor_Star_Destroyer', 1], ['Skirmish_Tector_Star_Destroyer', 1]],
+        cruiser: ['Skirmish_Procursator_Star_Destroyer', 'Skirmish_Crimson_Victory_II_Star_Destroyer'],
+        frigate: ['Skirmish_Acclamator_I_Assault', 'Skirmish_Enforcer_Picket_Cruiser', 'Skirmish_Imperial_DHC'],
+        escortFrigate: ['Skirmish_Tartan_Patrol_Cruiser', 'Skirmish_Trenchant'],
+        carrier: ['Skirmish_Ton_Falk_Escort_Carrier'],
+        corvette: ['Skirmish_Raider_I_Corvette', 'Skirmish_Corellian_Buccaneer', 'Skirmish_Marauder_Picket_Cruiser'],
+        convoy: ['Skirmish_Imperial_Cargo_Ship'],
+        station: ['Empire_Star_Base_5'],
+        roles: { raider: 'Skirmish_Raider_I_Corvette', line: 'Skirmish_Marauder_Picket_Cruiser' },
+        aiFighters: ['TIE_Fighter_Squadron_Buildable', 'TIE_Interceptor_Squadron_Buildable', 'TIE_gt_Squadron_Buildable'],
+        aiBombers: ['TIE_Bomber_Squadron_Buildable', 'Starwing_Squadron_Buildable'],
+        roster: [
+          { key: 'TIE_Fighter_Squadron_Buildable', kind: 'multirole', name: 'TIE Fighter', role: 'Fighter', desc: 'Seven-ship wing: fast, light and numerous.', bp: 0 },
+          { key: 'TIE_Interceptor_Squadron_Buildable', kind: 'interceptor', name: 'TIE Interceptor', role: 'Interceptor', desc: 'High speed and rapid quad lasers on a light hull.', bp: 0 },
+          { key: 'TIE_gt_Squadron_Buildable', kind: 'multirole', name: 'TIE/gt', role: 'Fighter', desc: 'Ground-attack TIE with ordnance pods.', bp: 0 },
+          { key: 'TIE_Bomber_Squadron_Buildable', kind: 'bomber', name: 'TIE Bomber', role: 'Bomber', desc: 'Twin-pod bomber with a heavy torpedo load.', bp: 0 },
+          { key: 'V38_Assault_Fighter_Buildable', kind: 'interceptor', name: 'V38', role: 'Interceptor', desc: 'Very fast, shielded assault fighter.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Starwing_Squadron_Buildable', kind: 'bomber', name: 'Xg-1 Star Wing', role: 'Heavy Bomber', desc: 'Armored assault gunboat with a heavy missile load.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Whisper_Sigma_Squadron_MP', kind: 'hero', name: 'Sigma Squadron', role: 'Hero', desc: 'Whisper\'s cloaking TIE Phantom aces.', bp: HERO_BP_COST, hero: true },
+          { key: 'Imperial_Ace_Squadron_MP', kind: 'hero', name: 'Imperial Aces', role: 'Hero', desc: 'TIE X7 prototype aces.', bp: HERO_BP_COST, hero: true }
+        ],
+        crafts: {
+          TIE_Fighter_Squadron_Buildable: { arch: 'light' },
+          TIE_Interceptor_Squadron_Buildable: { arch: 'interceptor' },
+          TIE_gt_Squadron_Buildable: { arch: 'multirole' },
+          TIE_Bomber_Squadron_Buildable: { arch: 'bomber' },
+          V38_Assault_Fighter_Buildable: { arch: 'interceptor' },
+          Starwing_Squadron_Buildable: { arch: 'heavyBomber' },
+          Whisper_Sigma_Squadron_MP: { arch: 'heroAce' },
+          Imperial_Ace_Squadron_MP: { arch: 'heroAce' }
+        }
+      }
+    }
+  },
+  ZSINJ: {
+    label: "Zsinj's Empire",
+    callsigns: CALLSIGNS.ZSINJ,
+    sources: {
+      [TR]: {
+        command: ['Skirmish_Sorannan_Star_Destroyer', 'Vengeance_Star_Dreadnought'],
+        capital: [['Skirmish_Imperial_I_Star_Destroyer', 2], ['Skirmish_Imperial_II_Star_Destroyer', 1], ['Skirmish_Aggressor_Star_Destroyer', 1]],
+        cruiser: ['Skirmish_Victory_II_Star_Destroyer', 'Skirmish_Dragon_Heavy_Cruiser'],
+        frigate: ['Skirmish_Munificent', 'Skirmish_Space_ARC_Cruiser', 'Skirmish_Vengeance_Frigate'],
+        escortFrigate: ['Skirmish_Lancer_Frigate', 'Skirmish_Imperial_Nebulon_B'],
+        carrier: ['Skirmish_Quasar_Empire'],
+        corvette: ['Skirmish_CR92', 'Skirmish_Imperial_CR90', 'Skirmish_Interceptor_IV_Frigate'],
+        convoy: ['Skirmish_Super_Transport_XI'],
+        station: ['Empire_Star_Base_5'],
+        roles: { raider: 'Skirmish_CR92', line: 'Skirmish_Interceptor_IV_Frigate' },
+        aiFighters: ['TIE_Fighter_Squadron_Buildable', 'TIE_Interceptor_Squadron_Buildable', 'Z95_Squadron_Buildable'],
+        aiBombers: ['TIE_Bomber_Squadron_Buildable', 'Starwing_Squadron_Buildable'],
+        roster: [
+          { key: 'TIE_Fighter_Squadron_Buildable', kind: 'multirole', name: 'TIE Fighter', role: 'Fighter', desc: 'Seven-ship wing: fast, light and numerous.', bp: 0 },
+          { key: 'TIE_Interceptor_Squadron_Buildable', kind: 'interceptor', name: 'TIE Interceptor', role: 'Interceptor', desc: 'High speed and rapid quad lasers on a light hull.', bp: 0 },
+          { key: 'Z95_Squadron_Buildable', kind: 'multirole', name: 'Z-95 Headhunter', role: 'Fighter', desc: 'Shielded veteran fighter with concussion missiles.', bp: 0 },
+          { key: 'TIE_Bomber_Squadron_Buildable', kind: 'bomber', name: 'TIE Bomber', role: 'Bomber', desc: 'Twin-pod bomber with a heavy torpedo load.', bp: 0 },
+          { key: 'TIE_Raptor_Squadron_Buildable', kind: 'interceptor', name: 'TIE Raptor', role: 'Interceptor', desc: 'Zsinj\'s fast, light interceptor.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Starwing_Squadron_Buildable', kind: 'bomber', name: 'Xg-1 Star Wing', role: 'Heavy Bomber', desc: 'Armored assault gunboat with a heavy missile load.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Tetran_Cowall_False_181st_Squadron_MP', kind: 'hero', name: 'False 181st', role: 'Hero', desc: 'Tetran Cowall\'s TIE Interceptor aces.', bp: HERO_BP_COST, hero: true },
+          { key: 'Jag_127th_Squadron_MP', kind: 'hero', name: '127th Squadron', role: 'Hero', desc: 'Jag\'s ARC-170 veterans.', bp: HERO_BP_COST, hero: true }
+        ],
+        crafts: {
+          TIE_Fighter_Squadron_Buildable: { arch: 'light' },
+          TIE_Interceptor_Squadron_Buildable: { arch: 'interceptor' },
+          Z95_Squadron_Buildable: { arch: 'multirole' },
+          TIE_Bomber_Squadron_Buildable: { arch: 'bomber' },
+          TIE_Raptor_Squadron_Buildable: { arch: 'interceptor' },
+          Starwing_Squadron_Buildable: { arch: 'heavyBomber' },
+          Tetran_Cowall_False_181st_Squadron_MP: { arch: 'heroAce' },
+          Jag_127th_Squadron_MP: { arch: 'heroAce' }
+        }
+      }
+    }
+  },
+  CSA: {
+    label: 'Corporate Sector Authority',
+    short: 'Corporate Sector',
+    callsigns: CALLSIGNS.CSA,
+    sources: {
+      [TR]: {
+        command: ['Skirmish_Lucrehulk', 'Mandator_II_Dreadnought'],
+        capital: ['Skirmish_Bulwark_II', 'Skirmish_Invincible', 'Skirmish_Keldabe'],
+        cruiser: ['Skirmish_Dauntless_CSA', 'Skirmish_Recusant_Light_Destroyer'],
+        frigate: ['Skirmish_Munificent', 'Skirmish_Liberator_Cruiser', 'Skirmish_MC30c'],
+        escortFrigate: ['Skirmish_CSA_Nebulon_B', 'Skirmish_Marauder'],
+        carrier: ['Skirmish_DHC_Carrier'],
+        corvette: ['Skirmish_Etti_Lighter', 'Skirmish_Vigil'],
+        convoy: ['Skirmish_Galleon'],
+        station: ['CSA_Star_Base_5'],
+        roles: { raider: 'Skirmish_Etti_Lighter', line: 'Skirmish_Vigil' },
+        aiFighters: ['IRDA_Squadron_Buildable', 'T_Wing_Squadron_Buildable', 'Z95_Squadron_Buildable'],
+        aiBombers: ['BTLB_Y_Wing_Squadron_Buildable', 'H_Wing_Squadron_Buildable'],
+        roster: [
+          { key: 'IRDA_Squadron_Buildable', kind: 'multirole', name: 'IRD', role: 'Fighter', desc: 'The Authority\'s standard Espo fighter.', bp: 0 },
+          { key: 'T_Wing_Squadron_Buildable', kind: 'interceptor', name: 'T-Wing', role: 'Interceptor', desc: 'Fast interceptor with a missile launcher.', bp: 0 },
+          { key: 'Z95_Squadron_Buildable', kind: 'multirole', name: 'Z-95 Headhunter', role: 'Fighter', desc: 'Shielded veteran fighter with concussion missiles.', bp: 0 },
+          { key: 'BTLB_Y_Wing_Squadron_Buildable', kind: 'bomber', name: 'BTL-B Y-Wing', role: 'Bomber', desc: 'Proton torpedoes and a dorsal ion turret.', bp: 0 },
+          { key: 'Mankvim_Squadron_Buildable', kind: 'interceptor', name: 'Mankvim-814', role: 'Interceptor', desc: 'Shielded light interceptor built for speed.', bp: ELITE_BP_COST, elite: true },
+          { key: 'H_Wing_Squadron_Buildable', kind: 'bomber', name: 'H-Wing', role: 'Heavy Bomber', desc: 'Long-range heavy bomber with a big torpedo load.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Sparhawk_Squadron', kind: 'hero', name: 'Sparhawk Squadron', role: 'Hero', desc: 'Espo IRD aces of Sparhawk Squadron.', bp: HERO_BP_COST, hero: true },
+          { key: 'Myrsk_Mankvim_Squadron', kind: 'hero', name: 'Myrsk\'s Mankvims', role: 'Hero', desc: 'Myrsk\'s Mankvim interceptor aces.', bp: HERO_BP_COST, hero: true }
+        ],
+        crafts: {
+          IRDA_Squadron_Buildable: { arch: 'multirole' },
+          T_Wing_Squadron_Buildable: { arch: 'interceptor' },
+          Z95_Squadron_Buildable: { arch: 'multirole' },
+          BTLB_Y_Wing_Squadron_Buildable: { arch: 'bomber' },
+          Mankvim_Squadron_Buildable: { arch: 'interceptor' },
+          H_Wing_Squadron_Buildable: { arch: 'heavyBomber' },
+          Sparhawk_Squadron: { arch: 'heroAce' },
+          Myrsk_Mankvim_Squadron: { arch: 'heroAce' }
+        },
+        lengths: { CSA_Star_Base_5: 1400 }
+      }
+    }
+  },
+  EOTH: {
+    label: 'Empire of the Hand',
+    callsigns: CALLSIGNS.EOTH,
+    sources: {
+      [TR]: {
+        command: ['Skirmish_Intego_Destroyer'],
+        noCommand: true, // (no ship of theirs dwarfs their Star Destroyers)
+        capital: [['Skirmish_EOTH_Imperial_I_Star_Destroyer', 2], ['Skirmish_Phalanx_Destroyer', 1], ['Skirmish_Syndic_Destroyer', 1]],
+        cruiser: ['Skirmish_EotH_Victory_I_Star_Destroyer', 'Skirmish_Chaf_Destroyer', 'Skirmish_Raju'],
+        frigate: ['Skirmish_Kynigos_Cruiser', 'Skirmish_Shandian', 'Skirmish_Rohkea_Frigate'],
+        escortFrigate: ['Skirmish_Fruoro_Picket_Ship', 'Skirmish_Syzygos_Corvette'],
+        carrier: ['Skirmish_EotH_Ton_Falk_Escort_Carrier', 'Skirmish_Ormos_Carrier'],
+        corvette: ['Skirmish_Kuuro_Gunship', 'Skirmish_Krini_Corvette', 'Skirmish_Muqaraea_Corvette'],
+        convoy: ['Skirmish_Baomu_Tender'],
+        station: ['EotH_Star_Base_5'],
+        roles: { raider: 'Skirmish_Kuuro_Gunship', line: 'Skirmish_Muqaraea_Corvette' },
+        aiFighters: ['Nssis_Squadron_Buildable', 'Krssis_Interceptor_Squadron_Buildable', 'Furion_Squadron_Buildable'],
+        aiBombers: ['Syca_Bomber_Squadron_Buildable', 'Janah_Bomber_Squadron_Buildable'],
+        roster: [
+          { key: 'Nssis_Squadron_Buildable', kind: 'multirole', name: 'Nssis Clawcraft', role: 'Fighter', desc: 'TIE-derived Clawcraft: the Hand\'s mainstay fighter.', bp: 0 },
+          { key: 'Krssis_Interceptor_Squadron_Buildable', kind: 'interceptor', name: 'Krssis', role: 'Interceptor', desc: 'Fast, light Chiss interceptor.', bp: 0 },
+          { key: 'Furion_Squadron_Buildable', kind: 'multirole', name: 'Furion', role: 'Fighter', desc: 'Sturdy heavy fighter.', bp: 0 },
+          { key: 'Syca_Bomber_Squadron_Buildable', kind: 'bomber', name: 'Syca Bomber', role: 'Bomber', desc: 'Chiss bomber with a torpedo load.', bp: 0 },
+          { key: 'Scarssis_Squadron_Buildable', kind: 'interceptor', name: 'Scarssis', role: 'Interceptor', desc: 'Shielded, very fast interceptor.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Janah_Bomber_Squadron_Buildable', kind: 'bomber', name: 'Janah Bomber', role: 'Heavy Bomber', desc: 'Armored heavy bomber.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Soontir_Fel_Gray_Squadron_MP', kind: 'hero', name: 'Gray Squadron', role: 'Hero', desc: 'Soontir Fel\'s Clawcraft aces.', bp: HERO_BP_COST, hero: true },
+          { key: 'Jagged_Fel_Spike_Squadron_MP', kind: 'hero', name: 'Spike Squadron', role: 'Hero', desc: 'Jagged Fel\'s Clawcraft aces.', bp: HERO_BP_COST, hero: true }
+        ],
+        crafts: {
+          Nssis_Squadron_Buildable: { arch: 'multirole' },
+          Krssis_Interceptor_Squadron_Buildable: { arch: 'interceptor' },
+          Furion_Squadron_Buildable: { arch: 'multirole' },
+          Syca_Bomber_Squadron_Buildable: { arch: 'bomber' },
+          Scarssis_Squadron_Buildable: { arch: 'interceptor' },
+          Janah_Bomber_Squadron_Buildable: { arch: 'heavyBomber' },
+          Soontir_Fel_Gray_Squadron_MP: { arch: 'heroAce' },
+          Jagged_Fel_Spike_Squadron_MP: { arch: 'heroAce' }
+        },
+        lengths: { EotH_Star_Base_5: 1400 }
+      }
+    }
+  }
+};
+
+// The sources: the base game, and each supported mod by Workshop id. `factions` maps the engine's faction names to
+// rows (a mod can reuse the base game's names for other factions: Fall of the Republic's "Rebel" is the CIS);
+// `marker` is a type only that mod has: the mod is in play where the game data has it.
+export const SF_SOURCES = {
+  base: { label: 'Star Wars: Empire at War', factions: { REBEL: 'REBELLION', EMPIRE: 'EMPIRE', UNDERWORLD: 'ZANN' } },
+  // speedScale: a mod's ships fly at its RTS speeds times this, to the base game's pace (Fall of the Republic's ships are
+  // about 2.2 times as fast as the base game's of their class)
+  [FOTR]: { label: 'Fall of the Republic', marker: 'Hyena_Squadron_Buildable', speedScale: 0.45, modelMetres: 2, factions: { REBEL: 'CIS', EMPIRE: 'REPUBLIC', HUTT_CARTELS: 'HUTTS' } },
+  // modelMetres: a ship the row gives no length, and a starfighter, is as long, in metres, as its model times its
+  // Scale_Factor times this (both mods build to scale, starfighters too: Thrawn's Revenge's ISD comes to 1,572 m and its
+  // X-wing to 13.2 m, Fall of the Republic's ARC-170 to 12.6 m). lengths: the ships it does not build to scale, for
+  // every faction that flies them. Thrawn's Revenge makes its largest about two thirds of their size (* ones have no
+  // length we know of, and are made as much larger as the others). Its Hapes Consortium is not offered: one fighter
+  // and one bomber.
+  [TR]: {
+    label: "Thrawn's Revenge",
+    marker: 'Nssis_Squadron_Buildable',
+    speedScale: 0.4,
+    modelMetres: 2,
+    lengths: {
+      Executor_Star_Dreadnought: 19000,
+      Reaper: 19000,
+      Vengeance_Star_Dreadnought: 19000, // *
+      Viscount_Star_Defender: 17000,
+      Sovereign_Star_Dreadnought: 15000,
+      Assertor_Star_Dreadnought: 15000,
+      Mandator_III_Dreadnought: 12000, // *
+      Mandator_II_Dreadnought: 8000,
+      Bellator_Star_Dreadnought: 7200,
+      Praetor_II_Battlecruiser: 4800,
+      Skirmish_Praetor_II_Battlecruiser: 4800
+    },
+    factions: {
+      REBEL: 'NEWREPUBLIC',
+      EMPIRE: 'EMPIRE',
+      HUTT_CARTELS: 'HUTTS',
+      ERIADU_AUTHORITY: 'ERIADU',
+      GREATER_MALDROOD: 'MALDROOD',
+      PENTASTAR: 'PENTASTAR',
+      ZSINJ_EMPIRE: 'ZSINJ',
+      CORPORATE_SECTOR: 'CSA',
+      EMPIREOFTHEHAND: 'EOTH'
+    }
+  }
+};
+
+// The source in play: a supported mod that is loaded, else the base game. A mod on the list is only in play if its
+// types are in the game data: the list can name one whose files the page does not read (a game folder chosen in the
+// browser takes the place of the server's files, its mods with them).
+export function sfSource() {
+  const mods = contentNow()?.mods || [];
+  for (let i = mods.length - 1; i >= 0; i--) {
+    const id = mods[i].workshop;
+    if (id && SF_SOURCES[id] && db.type?.(SF_SOURCES[id].marker)) return id;
+  }
+  for (const [key, s] of Object.entries(SF_SOURCES)) if (key !== 'base' && s.marker && db.type?.(s.marker)) return key;
+  return 'base';
+}
+
+// The row of an engine faction name in a source: by the source's own map, then as the base game names them.
+export function sfIdentity(factionName, source = sfSource()) {
+  const k = String(factionName || '').toUpperCase();
+  const map = SF_SOURCES[source]?.factions || {};
+  if (map[k]) return map[k];
+  for (const [name, id] of Object.entries(map)) if (k.includes(name)) return id;
+  if (k.includes('EMPIRE')) return 'EMPIRE';
+  if (k.includes('UNDERWORLD') || k.includes('CONSORTIUM') || k.includes('ZANN') || k.includes('PIRATE')) return 'ZANN';
+  return 'REBELLION';
+}
+
+const entryName = e => (Array.isArray(e) ? e[0] : e);
+const entryWeight = e => (Array.isArray(e) ? e[1] : 1);
+const exists = n => !!db.type?.(n);
+
+// A side's fleet, as the modes read it: each slot's list (`ships`, with weights, only types the game has), the older
+// role fields the modes use (`flagship`, `lightFrigate`, `heavyFrigate`, `escort`, `raider`, `convoy`, `cruiser`,
+// `command`, `station`: each slot's first ship, or the row's `roles`), and its fighters.
+const FLEET_KEYS = { flagship: 'capital', heavyFrigate: 'cruiser', lightFrigate: 'frigate', escort: 'escortFrigate', convoy: 'convoy', station: 'station', command: 'command' };
+function fleetOf(row, identity, source) {
+  const ships = {};
+  for (const slot of SF_SLOTS) {
+    const all = row[slot] || [];
+    const have = all.filter(e => exists(entryName(e)));
+    // nothing of it in the game: keep the list as written (the offer check reports it; the modes skip what is missing)
+    ships[slot] = have.length ? have : all;
+  }
+  const first = slot => entryName(ships[slot][0]) || null;
+  const fleet = { identity, source, ships };
+  for (const [k, slot] of Object.entries(FLEET_KEYS)) fleet[k] = first(slot);
+  if (row.noCommand) fleet.command = null;
+  fleet.raider = row.roles?.raider || first('corvette');
+  fleet.cruiser = row.roles?.line || entryName(ships.corvette[ships.corvette.length - 1]) || null;
+  fleet.aiFighters = row.aiFighters || [];
+  fleet.aiBombers = row.aiBombers || [];
+  fleet.roster = row.roster || [];
+  markCraft(row, SF_SOURCES[source]);
+  markShips(row, SF_SOURCES[source]);
+  return fleet;
+}
+
+// Each craft the row flies learns what it is: its Hangar kind (multirole, interceptor, bomber, hero; isBomberType reads
+// it), its source's model rule (shipscale.js), and, where the row's `crafts` names one, its archetype
+// (starfighterdefs.js: its profile and squadron size). A squadron's craft learn it too, so a squadron and the fighters
+// in it agree.
+function markCraft(row, src = {}) {
+  if (!db.type) return;
+  const kinds = new Map((row.roster || []).map(r => [r.key, r.kind]));
+  for (const k of row.aiBombers || []) if (!kinds.has(k)) kinds.set(k, 'bomber');
+  for (const k of row.aiFighters || []) if (!kinds.has(k)) kinds.set(k, 'multirole');
+  for (const [key, kind] of kinds) {
+    const t = db.type(key);
+    if (!t) continue;
+    const craft = row.crafts?.[key];
+    const members = [...new Set(t.list?.('Squadron_Units') || [])].map(n => db.type(n)).filter(Boolean);
+    for (const u of [t, ...members]) {
+      if (kind && !u._sfKind) u._sfKind = kind;
+      if (src.modelMetres) u._sfModelMetres = src.modelMetres;
+      if (craft?.arch) setCraftArchetype(u, craft.arch, craft);
+    }
+  }
+}
+
+// Each ship the row gives a length learns it (shipscale.js draws it at that length), else its source's model rule; and
+// each ship in its slots its source's speed scale (starfighterfleet.js flies it at that share of its RTS speed).
+function markShips(row, src = {}) {
+  if (!db.type) return;
+  for (const [name, metres] of Object.entries({ ...src.lengths, ...row.lengths })) {
+    const t = db.type(name);
+    if (t) t._sfLengthM = metres;
+  }
+  for (const slot of SF_SLOTS)
+    for (const e of row[slot] || []) {
+      const t = db.type(entryName(e));
+      if (!t) continue;
+      if (src.speedScale && src.speedScale !== 1) t._sfSpeedScale = src.speedScale;
+      if (src.modelMetres && !t._sfLengthM) t._sfModelMetres = src.modelMetres;
+    }
+}
+
+// The fleet table as the base game has it (the tests read every ship it names).
+export const FACTION_FLEETS = {
+  REBEL: fleetOf(SF_FACTIONS.REBELLION.sources.base, 'REBELLION', 'base'),
+  EMPIRE: fleetOf(SF_FACTIONS.EMPIRE.sources.base, 'EMPIRE', 'base'),
+  UNDERWORLD: fleetOf(SF_FACTIONS.ZANN.sources.base, 'ZANN', 'base')
+};
+
+const fleets = new Map();
+export function fleetForFaction(name) {
+  const source = sfSource(),
+    identity = sfIdentity(name, source);
+  const key = source + '|' + identity;
+  if (!fleets.has(key)) {
+    let row = SF_FACTIONS[identity] || SF_FACTIONS.REBELLION;
+    // a faction the source has no ships for (Thrawn's Revenge's Hapes, a mod's row without its mod): the base game's
+    // Rebels stand in so nothing breaks, and the offer check turns it away
+    const unsupported = !row.sources[source] && !(source === 'base' && row.sources.base);
+    let from = row.sources[source] ? source : 'base';
+    if (!row.sources[from]) (row = SF_FACTIONS.REBELLION), (from = 'base');
+    const fleet = fleetOf(row.sources[from], identity, from);
+    if (unsupported) fleet.unsupported = true;
+    fleets.set(key, fleet);
+  }
+  return fleets.get(key);
+}
+
+export function rosterForFaction(name) {
+  return fleetForFaction(name).roster.filter(r => exists(r.key));
+}
+
+export function callsignsForFaction(name) {
+  return (SF_FACTIONS[sfIdentity(name)] || SF_FACTIONS.REBELLION).callsigns;
+}
+
+// One ship for `slot` of a fleet: its only ship, or a weighted roll between its ships (the battle's seeded random, so
+// every page and replay rolls the same).
+export function pickShip(fleet, slot) {
+  const list = fleet?.ships?.[slot] || [];
+  if (list.length < 2) return entryName(list[0]) || null;
+  const total = list.reduce((n, e) => n + entryWeight(e), 0);
+  let r = simRandom() * total;
+  for (const e of list) if ((r -= entryWeight(e)) < 0) return entryName(e);
+  return entryName(list[list.length - 1]);
+}
+
+// Every type a fleet's battles can field, for its models to be loaded first: each slot has several ships, and which of
+// them flies is rolled in the battle. The command ships, by far the largest models, are in a Fleet Battle only.
+export function fleetTypes(fleet, { command = false } = {}) {
+  const ships = SF_SLOTS.filter(s => s !== 'command' || (command && fleet.command)).flatMap(s => fleet.ships[s].map(entryName));
+  return [...new Set([...ships, fleet.raider, fleet.cruiser, ...fleet.aiFighters, ...fleet.aiBombers, ...fleet.roster.map(r => r.key)])].filter(Boolean);
+}
+
+// Whether a faction can be offered in the Starfighter modes: every slot holds a ship the game has, and its craft meet
+// the fighter rule. `{ ok, missing: [why, ...] }`.
+export function sfFactionOffer(name) {
+  const fleet = fleetForFaction(name);
+  const missing = [];
+  if (fleet.unsupported) return { ok: false, missing: [`no ${sfIdentity(name)} ships in ${SF_SOURCES[sfSource()]?.label || 'this game'}`] };
+  for (const slot of SF_SLOTS) {
+    if (slot === 'command' && fleet.command === null) continue;
+    if (!fleet.ships[slot].some(e => exists(entryName(e)))) missing.push(`no ${slot} ship`);
+  }
+  const roster = rosterForFaction(name);
+  for (const [kind, n] of Object.entries(SF_FIGHTER_KINDS)) {
+    const have = roster.filter(r => r.kind === kind).length;
+    if (have < n) missing.push(`${have} ${kind} craft, needs ${n}`);
+  }
+  return { ok: !missing.length, missing };
+}

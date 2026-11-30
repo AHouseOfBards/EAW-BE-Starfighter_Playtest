@@ -1,0 +1,456 @@
+// Host-authoritative starfighter netcode (public/js/game/sfnet.js): a host battle and a page's copy of it in one
+// process, joined by an in-memory link with a little latency. The copy, joining a battle already being fought, gets
+// every ship the host has (by the host's ids), follows them, loses them when the host does, shows the mode's state as
+// the host's HUD does, and a pilot who takes a seat and flies is where they fly on the host. Also the traffic a page
+// costs the host.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { openGame } from './megfs.mjs';
+
+const GAME_DIR =
+  process.env.SWR_GAME ||
+  ['G:\\Program Files (x86)\\Steam\\steamapps\\common\\Star Wars Empire at War', '../Star Wars Empire at War'].find(p => fs.existsSync(p));
+assert(GAME_DIR && fs.existsSync(GAME_DIR), 'EaW game install found (set SWR_GAME)');
+
+const archive = openGame(GAME_DIR, []);
+globalThis.fetch = async input => {
+  const p = String(input);
+  if (p.startsWith('api/find?q=')) {
+    const re = new RegExp(decodeURIComponent(p.slice(11)), 'i');
+    return new Response(JSON.stringify([...archive.index.keys()].filter(n => re.test(n))));
+  }
+  const key = archive.resolve(decodeURIComponent(p.replace(/^asset\//, '').split('?')[0])),
+    data = key && archive.read(key);
+  return new Response(data ? new Uint8Array(data) : null, { status: data ? 200 : 404 });
+};
+
+const THREE = await import('../public/vendor/three/build/three.module.js');
+const { db, loadGameData } = await import('../public/js/gamedata.js');
+await loadGameData();
+const { loadMap } = await import('../public/js/ted.js');
+const { preloadModels } = await import('../public/js/model.js');
+const S = await import('../public/js/game/sim.js');
+const { seedSim } = await import('../public/js/game/simrandom.js');
+const { StarfighterMode, FACTION_FLEETS } = await import('../public/js/game/starfightermode.js');
+const { dynamicName } = await import('../public/js/game/dynamicmap.js');
+const { SfNet, encodeRef, decodeRef, pilotRows, seatPilots, sfNetLink } = await import('../public/js/game/sfnet.js');
+const { notePast, pastPlace, seenDelay, MAX_REWIND } = await import('../public/js/game/sfhits.js');
+const { sfSquadsPerSide } = await import('../public/js/game/starfightermodes.js');
+const { rosterForFaction } = await import('../public/js/game/starfighterfleets.js');
+
+const names = new Set(),
+  seen = new Set();
+for (const f of Object.values(FACTION_FLEETS))
+  for (const key of [f.flagship, f.lightFrigate, f.heavyFrigate, f.escort, f.raider, f.convoy, ...f.aiFighters, ...f.aiBombers, ...f.roster.map(r => r.key)]) {
+    const t = db.type(key);
+    if (t) S.modelsForType(t, null, names, seen);
+  }
+await preloadModels([...names].filter(Boolean));
+
+const nothing = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => undefined });
+const STEP = 1 / 30;
+const LATENCY = 0.06; // one way, in seconds of battle time
+
+// A fake relay: messages go as JSON text and land LATENCY later; `fast` ones may be dropped.
+class Link {
+  constructor() {
+    this.queue = [];
+    this.t = 0;
+    this.drop = 0;
+    this.bytes = { host: 0, client: 0 };
+  }
+  session(role, id) {
+    const link = this,
+      handlers = { message: [], join: [], leave: [], closed: [] };
+    const S = {
+      id,
+      on(ev, fn) {
+        handlers[ev].push(fn);
+        return () => (handlers[ev] = handlers[ev].filter(f => f !== fn));
+      },
+      emit(ev, ...a) {
+        for (const f of handlers[ev]) f(...a);
+      },
+      send(peer, msg) {
+        link.post(role, peer, msg, false);
+      },
+      sendFast(peer, msg) {
+        link.post(role, peer, msg, true);
+      },
+      admit() {},
+      kick() {},
+      askPassword() {}
+    };
+    this[role] = S;
+    return S;
+  }
+  post(role, peer, msg, fast) {
+    const text = JSON.stringify(msg);
+    this.bytes[role] += text.length;
+    if (process.env.DBG && role === 'host') {
+      const by = (this.by ||= {});
+      for (const k of Object.keys(msg)) by[msg.k + '.' + k] = (by[msg.k + '.' + k] || 0) + JSON.stringify(msg[k]).length;
+    }
+    if (fast && this.drop && Math.random() < this.drop) return;
+    const to = role === 'host' ? this.client : this.host,
+      from = role === 'host' ? 0 : this.client.id;
+    this.queue.push({ at: this.t + LATENCY, to, from, text });
+  }
+  pump(t) {
+    this.t = t;
+    while (this.queue.length && this.queue[0].at <= t) {
+      const m = this.queue.shift();
+      m.to.emit('message', m.from, JSON.parse(m.text));
+    }
+  }
+}
+
+function world(map, fa, fb, kind, host) {
+  const w = new S.World({ scene: new THREE.Scene(), fx: nothing, audio: nothing, map });
+  w.modelOpts = { headless: true };
+  w.artReady = () => true;
+  w.fotgAI = true;
+  w.onEvent = () => {};
+  const t0 = w.addTeam(new S.Team(0, fa)),
+    t1 = w.addTeam(new S.Team(1, fb));
+  w.addPlayer(new S.Player(0, t0, { human: true, credits: 0, color: new THREE.Color(0x00aaff), name: 'Host' }));
+  w.addPlayer(new S.Player(1, t1, { human: false, credits: 0, color: new THREE.Color(0xff4422), name: 'AI' }));
+  w.starfighterMode = new StarfighterMode(w, kind);
+  if (host) w.starfighterMode.init();
+  return w;
+}
+
+async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'Empire' } = {}) {
+  S.resetEntityIds();
+  seedSim(7);
+  const H = world(map, fa, fb, kind, true);
+  H.starfighterMode.beginLiveBattle();
+  const link = new Link();
+  const hostGame = { world: H, setup: { starfighterMode: kind, players: [] }, message() {} };
+  const hostNet = new SfNet(hostGame, { role: 'host', session: link.session('host', 0), now: () => link.t * 1000 });
+  hostNet.start();
+  let t = 0;
+  for (; t < joinAt; t += STEP) H.update(STEP);
+
+  // a page comes in with the battle well under way
+  const C = world(map, fa, fb, kind, false);
+  const events = [];
+  C.onEvent = (k, d) => events.push([k, d]);
+  const ui = { direct: null, ctl: null };
+  const clientGame = { world: C, setup: { starfighterMode: kind }, ui, message() {} };
+  const clientNet = new SfNet(clientGame, { role: 'client', session: link.session('client', 1), now: () => link.t * 1000 });
+  hostNet.peerOf(1, 'Joiner');
+  clientNet.start();
+  link.pump(t);
+  // the page asks for a side; the host gives it an AI pilot's seat (as the game list's join does)
+  link.client.send(0, { k: 'hello', name: 'Joiner' });
+  link.client.send(0, { k: 'sf-side', team: 1 });
+  const errs = [];
+  // once seated, the pilot picks a craft (the request goes to the host) and flies it when it comes, as the page does
+  let picked = false,
+    flyFrom = null,
+    poseErr = [],
+    sunk = 0;
+  C.onEvent = (k, d) => {
+    events.push([k, d]);
+    if (k === 'sfPlayerSpawned' && d?.player?.peer === 1 && d.squad) {
+      const lead = d.squad.fighters.find(f => !f.dead);
+      const D = S.directState();
+      D.battlefront = true;
+      D.throttle = 1;
+      d.squad.setOrder({ kind: 'idle' });
+      d.squad.direct = D;
+      ui.direct = d.squad;
+      ui.ctl = D;
+      lead.sfPiloted = true;
+      C.setPossessed(d.player, lead.id);
+    }
+  };
+  let hostBytesAt = null,
+    worst = 0,
+    worstAt = null,
+    samples = 0,
+    sumErr = 0;
+  const end = t + seconds;
+  // homing shots: how many the page was shown, and how far each was from the host's
+  const homing = { seen: new Set(), worst: 0, strays: 0 };
+  let noted = 0;
+  for (; t < end; t += STEP) {
+    H.update(STEP);
+    link.pump(t);
+    for (const [id, p] of clientNet.homers) {
+      if (p.dead || p.quiet > 0.2) continue;
+      homing.seen.add(id);
+      const h = H.projectiles.find(q => q.id === id && !q.dead);
+      if (h) homing.worst = Math.max(homing.worst, Math.hypot(h.x - p.x, h.y - p.y, h.z - p.z) - h.speed * (LATENCY + 0.15));
+    }
+    // none is flown on the page alone
+    homing.strays += C.projectiles.filter(p => p.homing && !p.remote).length;
+    try {
+      C.update(STEP);
+    } catch (e) {
+      errs.push(e);
+      if (errs.length > 3) break;
+    }
+    if (clientNet.ready && hostBytesAt === null && t > joinAt + 3) hostBytesAt = { t, b: link.bytes.host };
+    const me = C.players.find(p => p.human && p.peer === 1);
+    if (me && !picked && clientNet.ready) {
+      picked = true;
+      const entry = rosterForFaction(me.team.factionName).find(r => !r.bp && !r.hero);
+      C.starfighterMode.spawnPlayerSquadron(me, entry.key);
+    }
+    // the pilot steers: a slow turn. Where their fighter is on the host is where it is on their page, LATENCY ago.
+    const sq = ui.direct;
+    if (sq && !sq.dead) {
+      ui.ctl.turn = 0.4;
+      const lead = sq.fighters.find(f => f.id === [...C.possessedIds][0] && !f.dead);
+      const hl = lead && H.units.find(x => x.id === lead.id && !x.dead);
+      if (lead && hl && !lead.hyper && !hl.hyper) {
+        flyFrom ||= { t, x: lead.x, y: lead.y, z: lead.z };
+        // (they never climb or dive)
+        sunk = Math.max(sunk, Math.abs(lead.z - flyFrom.z), Math.abs(hl.z - flyFrom.z));
+        // what happens to the pilot on the host is told to their page, and only there
+        if (!noted && t - flyFrom.t > 2) {
+          noted = t;
+          H.pilotNote(hl, 'sbfHit', { kill: true, shield: false, name: 'TIE_Fighter' });
+          H.pilotNote(H.units.find(u => u.isFighter && !u.dead && u !== hl), 'sbfHit', { kill: true, name: 'not theirs' });
+          hl.fstate.torpAmmo = 3;
+        }
+        if (t - flyFrom.t > 1) poseErr.push(Math.hypot(hl.x - lead.x, hl.y - lead.y) - (lead.speed || 0) * (LATENCY + 2 * STEP));
+      }
+    }
+    // the copy is SNAP.delay + LATENCY behind: compare a fighter with where the host had it then
+    if (clientNet.ready && t > joinAt + 3 && Math.round(t * 30) % 15 === 0) {
+      for (const u of C.units) {
+        if (u.dead || !u.isFighter || u.hyper) continue;
+        const h = H.units.find(x => x.id === u.id && !x.dead && !x.hyper);
+        if (!h) continue;
+        const lag = 0.15 + LATENCY + 0.05,
+          d = Math.hypot(h.x - u.x, h.y - u.y, (h.z || 0) - (u.z || 0)) - (h.speed || 0) * lag;
+        samples++;
+        sumErr += Math.max(0, d);
+        if (d > worst) {
+          worst = d;
+          worstAt = `${u.type.name} ${u.id} at ${t.toFixed(1)}s`;
+        }
+      }
+    }
+  }
+  if (errs.length) throw errs[0];
+  assert.ok(clientNet.ready, kind + ': the page joined (got the roster)');
+  const live = w => new Set([...w.units.filter(u => !u.dead).map(u => u.id), ...w.squads.filter(q => !q.dead).map(q => q.id)]);
+  link.pump(t + 1);
+  const hs = live(H),
+    cs = live(C);
+  const missing = [...hs].filter(id => !cs.has(id)),
+    extra = [...cs].filter(id => !hs.has(id));
+  const secs = t - hostBytesAt.t,
+    kbs = (link.bytes.host - hostBytesAt.b) / 1024 / secs,
+    up = link.bytes.client / 1024 / seconds;
+  const hh = H.starfighterMode.getHudState(H.players[0]),
+    ch = C.starfighterMode.getHudState(C.players[0]);
+  const seat = C.players.find(p => p.human && p.peer === 1);
+  console.log(
+    `${kind}: host ${hs.size} live, copy ${cs.size} (missing ${missing.length}, extra ${extra.length}); host sends ${kbs.toFixed(1)} KB/s, page ${up.toFixed(1)} KB/s; fighter error mean ${(sumErr / Math.max(1, samples)).toFixed(1)} worst ${worst.toFixed(0)} (${worstAt}); seat ${seat ? seat.name + ' #' + seat.id + ' team ' + seat.team.id : 'none'}; events ${events.length}`
+  );
+  if (process.env.DBG) console.log(Object.entries(link.by).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => k + ' ' + (v / 1024 / (t - joinAt)).toFixed(1)).join(', '));
+  if (process.env.DBG) {
+    const sz = new Map();
+    for (const u of H.units) if (!u.dead) for (const k of Object.keys(u)) if (k.startsWith('sf')) sz.set(k, (sz.get(k) || 0) + JSON.stringify(encodeRef(u[k]) ?? null).length);
+    console.log('flags', [...sz].sort((a, b) => b[1] - a[1]).slice(0, 8).join(' '));
+    const M = H.starfighterMode, ms = [];
+    for (const k of Object.keys(M)) if (k !== 'world') ms.push([k, JSON.stringify(encodeRef(M[k]) ?? null).length]);
+    for (const [tk, st] of M.teamState) for (const f of Object.keys(st)) ms.push(['ts.' + f, JSON.stringify(encodeRef(st[f]) ?? null).length]);
+    console.log('mode', ms.sort((a, b) => b[1] - a[1]).slice(0, 10).join(' '));
+  }
+  const flew = flyFrom ? { sunk, n: poseErr.length, worst: Math.max(0, ...poseErr) } : null;
+  console.log('  piloting', JSON.stringify(flew));
+  return { homing, noted, delay: hostNet.peers.get(1).delay, ammo: ui.torpAmmo, flew, H, C, hostNet, clientNet, link, missing, extra, hh, ch, kbs, worst, seat, events, t };
+}
+
+// --- references survive the trip
+{
+  const fake = { id: 5 };
+  const enc = encodeRef({ a: 1.23456, list: [1, 2], m: new Map([[1, 'x']]), s: new Set([3]) });
+  assert.deepEqual(enc, { a: 1.235, list: [1, 2], m: { $m: [[1, 'x']] }, s: { $s: [3] } });
+  const back = decodeRef({ u: { $u: 5 }, p: { $p: 0 } }, { entity: id => (id === 5 ? fake : null), player: id => ({ pid: id }), team: () => null });
+  assert.equal(back.u, fake);
+  assert.deepEqual(back.p, { pid: 0 });
+}
+
+const mapsList = [...archive.index.keys()].filter(n => /\\MAPS\\[^\\]*\.TED$/.test(n));
+const small = await loadMap(mapsList.find(n => /_SPACE_PLANET_/.test(n) && /KUAT/.test(n)).split('\\').pop());
+const large = await loadMap(dynamicName('large', 7));
+
+for (const [kind, map, opts] of [
+  ['flash_action', small, {}],
+  ['bf2_fleet_battle', large, {}],
+  ['deep_strike', small, {}]
+]) {
+  const r = await run(kind, map, opts);
+  assert.ok(r.missing.length <= 2, `${kind}: the copy has every ship the host has (missing ${r.missing.slice(0, 8)})`);
+  assert.ok(r.extra.length <= 2, `${kind}: the copy has nothing the host has not (extra ${r.extra.slice(0, 8)})`);
+  assert.ok(r.worst < 400, `${kind}: fighters on the copy follow the host's (worst ${r.worst.toFixed(0)})`);
+  assert.ok(r.seat, `${kind}: the joining page has a seat`);
+  assert.equal(r.seat.team.id, 1, `${kind}: on the side it asked for`);
+  const hostSeat = r.H.players.find(p => p.id === r.seat.id);
+  assert.ok(hostSeat.human && hostSeat.peer === 1, `${kind}: the host's pilot is the joiner's`);
+  const teams = r.H.starfighterMode.teamState.get(1).aiPilots.length + r.H.players.filter(p => p.team.id === 1 && p.human).length;
+  assert.equal(teams, sfSquadsPerSide(kind), `${kind}: a side has one pilot seat a squadron`);
+  // the copy's HUD reads as the host's
+  for (const k of ['phase', 'attackerTeamIdx', 'maxTickets']) assert.deepEqual(r.ch[k], r.hh[k], `${kind}: HUD ${k}`);
+  assert.equal(r.ch.team0.tickets, r.hh.team0.tickets, `${kind}: tickets match`);
+  assert.ok(Math.abs(r.ch.objectives.length - r.hh.objectives.length) <= 1, `${kind}: objective markers match (${r.ch.objectives.length} vs ${r.hh.objectives.length})`);
+  assert.ok(r.flew && r.flew.n > 30, `${kind}: the joiner got a craft and flew it`);
+  assert.ok(r.flew.sunk < 300, `${kind}: and stayed at the height they came in at (${r.flew.sunk.toFixed(0)} off it)`);
+  assert.ok(r.flew.worst < 60, `${kind}: the host has the pilot's fighter where they fly it (worst ${r.flew.worst.toFixed(0)})`);
+  // Hits: the host knows how far behind the pilot's page is, tells the page what its shots did and what its torpedoes
+  // are down to, and says where every homing shot is.
+  assert.ok(Math.abs(r.delay - (0.15 + 2 * LATENCY)) < 0.07, `${kind}: the pilot sees the battle ${r.delay.toFixed(3)} s late`);
+  const marks = r.events.filter(([k]) => k === 'sbfHit').map(([, d]) => d.name);
+  assert.ok(r.noted && marks.includes('TIE_Fighter') && !marks.includes('not theirs'), `${kind}: a confirmed hit reaches its pilot (${marks})`);
+  assert.equal(r.ammo, 3, `${kind}: so does what they have left`);
+  console.log(`  homing shots shown ${r.homing.seen.size}, worst ${r.homing.worst.toFixed(0)} from the host's`);
+  assert.equal(r.homing.strays, 0, `${kind}: no homing shot is flown on the page alone`);
+  if (kind !== 'deep_strike') assert.ok(r.homing.seen.size > 2, `${kind}: homing shots are shown`);
+  assert.ok(r.homing.worst < 60, `${kind}: where the host has them (worst ${r.homing.worst.toFixed(0)})`);
+  assert.ok(r.kbs < 400, `${kind}: a page costs the host under 400 KB/s (${r.kbs.toFixed(0)})`);
+}
+// --- a pilot's guns are tested against where they saw each fighter
+{
+  S.resetEntityIds();
+  seedSim(5);
+  const w = world(small, 'Rebel', 'Empire', 'flash_action', false);
+  const one = (key, player) => {
+    const q = w.spawn(db.type(key), player, 0, 0, 0),
+      [u, ...rest] = q.fighters;
+    for (const r of rest) r.dead = true;
+    w.units = w.units.filter(x => !x.dead);
+    u.hyper = null;
+    return u;
+  };
+  const me = one('Rebel_X-Wing_Squadron', w.players[0]),
+    foe = one('TIE_Fighter_Squadron', w.players[1]);
+  const shoot = lag => {
+    // the foe crosses at 180 a second; the pilot fires at where it was `lag` ago, half a second in
+    Object.assign(foe, { x: 400, y: -90, z: 600, maxHealth: 1e6, health: 1e6, shield: 0, maxShield: 0, netPast: null });
+    const at = {};
+    for (let i = 0; i < 15; i++) {
+      w.time += STEP;
+      foe.y += 180 * STEP;
+      notePast(w);
+    }
+    pastPlace(foe, w.time - 0.25, at);
+    assert.ok(Math.abs(at.y - (foe.y - 45)) < 0.01, 'where it was a quarter of a second ago');
+    const gun = me.weapon?.proj || me.weapons.find(g => g?.proj).proj,
+      add = w.addShot;
+    w.addShot = function (made) {
+      // (a fast bolt, so it is there at once)
+      const k = 6000 / made.speed;
+      return add.call(this, Object.assign(made, { lag, vx: made.vx * k, vy: made.vy * k, vz: made.vz * k, speed: 6000 }));
+    };
+    Object.assign(me, { x: 0, y: at.y, z: 600, heading: 0, pitch: 0 });
+    w.launch(gun, me, foe, null, 0, at.y, 600, 'Damage_Fighter', null, { range: 900, damage: 10, forward: 0, pitch: 0 });
+    w.addShot = add;
+    for (let i = 0; i < 4; i++) w.updateProjectiles(STEP);
+    return foe.health < 1e6;
+  };
+  assert.ok(!shoot(0), 'a bolt at where a fighter was misses it');
+  assert.ok(shoot(0.25), "but hits, from a pilot whose page showed it there");
+  assert.equal(seenDelay(undefined, 10, 9.8).toFixed(2), '0.20');
+  assert.equal(seenDelay(undefined, 10, 2), MAX_REWIND, 'never further back than the limit, whatever a page says');
+  assert.equal(seenDelay(undefined, 10, 50), 0, 'and never ahead');
+  assert.ok(Math.abs(seenDelay(0.2, 10, 9.7) - 0.21) < 1e-9, 'evened out');
+  assert.equal(seenDelay(0.2, 10, NaN), 0.2);
+}
+// --- the countdown waits for pilots who are loading, and no longer than it should
+{
+  const start = (peers, links) => {
+    S.resetEntityIds();
+    seedSim(3);
+    const w = world(small, 'Rebel', 'Empire', 'deep_strike', false);
+    w.players[0].peer = 0;
+    for (const peer of peers) {
+      const p = w.addPlayer(new S.Player(w.players.length + 5, w.teams.find(t => t.id === 1), { human: true, credits: 0, color: new THREE.Color(1), name: 'P' + peer }));
+      p.peer = peer;
+    }
+    w.starfighterMode.init();
+    const link = new Link(),
+      session = link.session('host', 0);
+    link.session('client', peers[0] ?? 1);
+    if (links) session.links = new Map(links.map(p => [p, {}]));
+    const net = new SfNet({ world: w, setup: { players: [] }, message() {} }, { role: 'host', me: 0, session, now: () => link.t * 1000 });
+    net.start();
+    return { w, net, mode: w.starfighterMode, run: s => { for (let i = 0; i < s * 30; i++) w.update(STEP); } };
+  };
+  const a = start([1, 2]);
+  a.run(5);
+  assert.equal(a.mode.preMatchWait, 2, 'the countdown waits for two pilots');
+  assert.equal(a.mode.preMatchTimer, 10, 'and has not started');
+  assert.equal(a.mode.getHudState(a.w.players[0]).preMatchWait, 2, 'the Hangar says so');
+  a.net.hostMessage(1, { k: 'sf-ready' });
+  a.run(0.2);
+  assert.equal(a.mode.preMatchWait, 1, 'one is in');
+  a.net.hostMessage(2, { k: 'sf-ready' });
+  a.run(1);
+  assert.equal(a.mode.preMatchWait, 0, 'both are in');
+  assert.ok(a.mode.preMatchTimer < 10 && a.mode.preMatchTimer > 8, 'so it starts from the top');
+  const b = start([1]);
+  b.run(19);
+  assert.equal(b.mode.preMatchTimer, 10, 'one pilot never comes up');
+  b.run(4);
+  assert.ok(!b.mode.preMatchWait && b.mode.preMatchTimer < 9, 'and the battle goes on without them');
+  const c = start([]);
+  c.run(1);
+  assert.ok(!c.mode.preMatchWait && c.mode.preMatchTimer < 9.5, 'alone, the host does not wait');
+  const d = start([1, 2], [2]);
+  d.run(0.2);
+  assert.equal(d.mode.preMatchWait, 1, 'nor for a pilot who left while the host was loading');
+  assert.ok(!d.w.players.some(p => p.human && p.peer === 1), 'whose seat an AI pilot has');
+}
+
+// --- who flies in the next battle: everyone here now, within its seats
+{
+  const color = { getHexString: () => 'ffffff' },
+    T = [{ id: 0 }, { id: 1 }];
+  const game = {
+    setup: { players: [{ human: true, peer: 0, team: 0, name: 'Host' }, { human: true, peer: 1, team: 1, name: 'Gone' }, { human: false, team: 1, difficulty: 'hard' }] },
+    world: {
+      players: [
+        { id: 0, human: true, peer: 0, name: 'Host', team: T[0], color },
+        { id: 1, human: false, name: 'Gone', team: T[1], color },
+        { id: 2, human: false, name: 'Bot', team: T[1], color },
+        { id: 7, human: true, peer: 4, name: 'Late', team: T[1], color }
+      ]
+    }
+  };
+  const rows = pilotRows(game);
+  assert.deepEqual(rows.filter(r => r.human).map(r => [r.peer, r.team]), [[0, 0], [4, 1]], 'a late pilot is in it and one who left is not');
+  assert.equal(rows.filter(r => !r.human && r.team === 1).length, 2, 'an AI pilot has the empty seat');
+  const many = [...Array(7)].map((_, i) => ({ human: true, peer: 6 - i, team: 0 }));
+  const seated = seatPilots(many, 5);
+  assert.equal(seated.filter(r => r.team === 0).length, 5, 'a side has no more than its seats');
+  assert.equal(seated.filter(r => r.team === 1).length, 2, 'the rest fly for the other side');
+  assert.equal(seated.find(r => r.peer === 0).team, 0, 'the host keeps theirs');
+  const full = seatPilots([...many, ...many.map(r => ({ ...r, peer: r.peer + 10 }))], 5);
+  assert.equal(full.length, 10, 'and nobody is seated when both are full');
+  assert.ok(seatPilots([{ human: true, peer: 0, team: 1 }], 5).some(r => r.team === 0 && !r.human), 'an empty side has an AI pilot');
+
+  // the host's next set-up takes a seated page straight in; one with no seat asks to join it
+  const went = [];
+  const cfg = id => ({ role: id ? 'client' : 'host', me: id, session: { id, on: () => () => {}, send: (to, m) => went.push(m.k) }, relaunch: s => went.push(s) });
+  const link = sfNetLink({ ...game, setup: { ...game.setup, sfNet: cfg(0) } });
+  const next = link.seat({ starfighterMode: 'deep_strike', seed: 5 }, true);
+  assert.deepEqual(next.players.filter(r => r.human).map(r => [r.peer, r.team]), [[0, 1], [4, 0]], 'the sides are swapped');
+  sfNetLink({ ...game, setup: { sfNet: cfg(4) } }).follow(true, next);
+  assert.equal(went.at(-1).sfNet?.role, 'client', 'a page with a seat loads the battle at once');
+  assert.equal(went.at(-1).seed, 5);
+  // (its give-up timer would hold this process open)
+  const timers = [],
+    real = [globalThis.setInterval, globalThis.setTimeout];
+  globalThis.setInterval = globalThis.setTimeout = () => timers.push(1);
+  sfNetLink({ ...game, human: { team: T[0] }, setup: { sfNet: cfg(9) } }).follow(true, next);
+  [globalThis.setInterval, globalThis.setTimeout] = real;
+  assert.equal(went.at(-1), 'hello', 'one without asks to join it');
+}
+console.log('sf net ok');

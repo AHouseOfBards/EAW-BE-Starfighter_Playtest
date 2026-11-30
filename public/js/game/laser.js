@@ -31,7 +31,10 @@ export class LaserBatch {
         void main() { vTint = tint;
           vec4 h = viewMatrix * vec4(center.xyz, 1.0); vec3 f = (viewMatrix * vec4(dir.xyz, 0.0)).xyz;
           float s = dir.w * 0.48 * max(0.0, 1.0 + (max(0.0, -h.z) * depthSpan.x - depthSpan.y) * zScale);
-          float fl = length(f.xy); vec2 back = fl > 1e-5 ? -f.xy / fl : vec2(0.0, -1.0); vec2 side = vec2(-back.y, back.x);
+          // It points the way it moves on screen. Away from the middle of the view, its motion toward or away from the
+          // camera moves it across the screen too, so that is not its direction's own x and y.
+          float fl = length(f.xy); vec2 across = f.xy * max(0.0, -h.z) + h.xy * f.z; float ml = length(across);
+          vec2 back = ml > 1e-5 ? -across / ml : vec2(0.0, -1.0); vec2 side = vec2(-back.y, back.x);
           float k = max(1.0, center.w * fl);
           int c = int(position.x + 0.5);
           vec2 o = c == 0 ? side * s : c == 1 ? back * s * k : c == 2 ? -side * s : -back * s;

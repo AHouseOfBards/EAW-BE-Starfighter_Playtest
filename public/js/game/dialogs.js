@@ -7,6 +7,7 @@ import { fetchText } from '../vfs.js';
 import { parseXML } from '../xml.js';
 import { iconUrl, iconCanvasRect } from '../icons.js';
 import { loadTextureCanvas, canvasUrl } from '../dds.js';
+import { registerPadDialog, unregisterPadDialog } from './menupad.js';
 import { wrapDialogText, wrapStaticText, dialogFontPixels, dialogStaticText } from './dialogtext.js';
 
 let data = null;
@@ -1647,11 +1648,11 @@ export async function openDialog(
       refreshers.clear();
       sources.clear();
       removeEventListener('resize', resize);
-      unregisterGamepadDialog(veil);
+      unregisterPadDialog(veil);
       veil.remove();
     }
   };
-  registerGamepadDialog(veil, ctls);
+  registerPadDialog({ id, veil, ctls, api });
   const unsubscribeLanguage = onLanguageChange(async () => {
     await resize();
     if (!veil.isConnected) return;
@@ -1666,181 +1667,4 @@ export async function openDialog(
     }
   });
   return api;
-}
-
-// Universal Gamepad Dialog Navigator: gives every native EaW dialog (MP Browser, Host Options,
-// Staging Lobby, Pause/Options Menu, Confirm boxes) spatial D-Pad / Left Stick + A/B/Start navigation.
-const _gpDialogs = [];
-let _gpRaf = 0;
-let _gpFocused = null;
-const _gpPrev = {};
-let _gpStickNext = 0;
-let _gpMouseHooked = false;
-
-function clearGamepadFocus() {
-  if (_gpFocused) {
-    _gpFocused.classList.remove('eaw-gp-focus');
-    _gpFocused = null;
-  }
-}
-
-function ensureGamepadFocusStyle() {
-  if (typeof document === 'undefined' || document.getElementById('eaw-gp-focus-style')) return;
-  const st = document.createElement('style');
-  st.id = 'eaw-gp-focus-style';
-  st.textContent = `.eaw-gp-focus { outline: 2.5px solid #ffe07a !important; outline-offset: 1px; box-shadow: 0 0 14px rgba(255, 224, 122, 0.78) !important; z-index: 20; }`;
-  document.head.appendChild(st);
-}
-
-function gpInteractiveItems(root) {
-  const sel = '.dlg-btn, .dlg-check, .dlg-radio, .dlg-combo, .dlg-row, .dlg-slider, select, button, input[type="text"], input[type="password"]';
-  return [...root.querySelectorAll(sel)].filter(el => {
-    if (el.hidden || el.disabled || el.classList.contains('disabled') || el.getAttribute('aria-disabled') === 'true') return false;
-    if (el.style.pointerEvents === 'none' || el.style.visibility === 'hidden') return false;
-    const r = el.getBoundingClientRect();
-    return r.width > 4 && r.height > 4;
-  });
-}
-
-function gpSpatialStep(items, cur, dx, dy) {
-  if (!items.length) return null;
-  if (!cur || !items.includes(cur)) return items[0];
-  const cr = cur.getBoundingClientRect();
-  const cx = cr.left + cr.width * 0.5;
-  const cy = cr.top + cr.height * 0.5;
-  let best = null;
-  let bestScore = Infinity;
-  for (const el of items) {
-    if (el === cur) continue;
-    const r = el.getBoundingClientRect();
-    const vx = r.left + r.width * 0.5 - cx;
-    const vy = r.top + r.height * 0.5 - cy;
-    const primary = vx * dx + vy * dy;
-    if (primary <= 4) continue;
-    const perp = Math.abs(vx * dy - vy * dx);
-    const score = primary + perp * 2.2;
-    if (score < bestScore) {
-      bestScore = score;
-      best = el;
-    }
-  }
-  if (best) return best;
-  const idx = items.indexOf(cur);
-  return items[(idx + (dx + dy > 0 ? 1 : -1) + items.length) % items.length];
-}
-
-function pollGamepadDialogs() {
-  if (!_gpDialogs.length) {
-    _gpRaf = 0;
-    clearGamepadFocus();
-    return;
-  }
-  _gpRaf = requestAnimationFrame(pollGamepadDialogs);
-  // Yield when custom Starfighter overlays (Hangar Picker or Post-Match Scoreboard) are active
-  if (document.getElementById('sbf-hangar-picker') || document.getElementById('sbf-post-scoreboard')) return;
-  const top = _gpDialogs[_gpDialogs.length - 1];
-  if (!top || !top.veil.isConnected) return;
-  const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? [...navigator.getGamepads()] : [];
-  const pad = pads.find(p => p && p.connected);
-  if (!pad) return;
-
-  const btns = pad.buttons || [];
-  const down = i => !!(btns[i] && (btns[i].pressed || btns[i].value > 0.45));
-  const just = i => down(i) && !_gpPrev[i];
-  const axes = pad.axes || [];
-  const ax = axes[0] || 0;
-  const ay = axes[1] || 0;
-  const now = performance.now() / 1000;
-
-  let dx = 0;
-  let dy = 0;
-  if (just(15)) dx = 1;
-  else if (just(14)) dx = -1;
-  else if (just(13)) dy = 1;
-  else if (just(12)) dy = -1;
-  else if (Math.abs(ax) > 0.55 || Math.abs(ay) > 0.55) {
-    if (now >= _gpStickNext) {
-      if (Math.abs(ax) >= Math.abs(ay)) dx = ax > 0 ? 1 : -1;
-      else dy = ay > 0 ? 1 : -1;
-      _gpStickNext = now + 0.22;
-    }
-  } else {
-    _gpStickNext = 0;
-  }
-
-  // If a slider is focused, Left/Right adjusts it directly
-  if (dx !== 0 && _gpFocused && _gpFocused.classList.contains('dlg-slider')) {
-    (dx > 0 ? _gpFocused._plus : _gpFocused._minus)?.click?.();
-    dx = 0;
-  }
-
-  if (dx !== 0 || dy !== 0) {
-    ensureGamepadFocusStyle();
-    const items = gpInteractiveItems(top.veil);
-    const next = gpSpatialStep(items, _gpFocused, dx, dy);
-    if (next) {
-      clearGamepadFocus();
-      _gpFocused = next;
-      _gpFocused.classList.add('eaw-gp-focus');
-      _gpFocused.scrollIntoView?.({ block: 'nearest' });
-    }
-  }
-
-  if (just(0)) {
-    // A = Activate focused control (or focus first control if none focused yet)
-    ensureGamepadFocusStyle();
-    if (!_gpFocused || !top.veil.contains(_gpFocused)) {
-      const items = gpInteractiveItems(top.veil);
-      if (items.length) {
-        _gpFocused = items[0];
-        _gpFocused.classList.add('eaw-gp-focus');
-      }
-    } else if (_gpFocused.tagName === 'INPUT') {
-      _gpFocused.focus();
-    } else {
-      _gpFocused.click?.();
-    }
-  } else if (just(1)) {
-    // B = Cancel / Back / Resume / Close
-    const cancelIds = ['IDC_CANCEL_BUTTON', 'IDC_BACK_BUTTON', 'IDC_GAME_OPTIONS_RESUME', 'IDC_NO_BUTTON', 'IDC_BUTTON_CANCEL', 'IDC_DIALOG_CLOSE_BUTTON'];
-    for (const cid of cancelIds) {
-      const c = top.ctls.get(cid);
-      if (c && !c.hidden && !c.disabled && !c.classList.contains('disabled')) {
-        c.click?.();
-        break;
-      }
-    }
-  } else if (just(9)) {
-    // Start = Primary Accept / Start / Begin / Yes
-    const okIds = ['IDC_START_BUTTON', 'IDC_BUTTON_ACCEPT', 'IDC_ACCEPT_BUTTON', 'IDC_BEGIN_BUTTON', 'IDC_YES_BUTTON', 'IDC_OK_BUTTON'];
-    for (const cid of okIds) {
-      const c = top.ctls.get(cid);
-      if (c && !c.hidden && !c.disabled && !c.classList.contains('disabled')) {
-        c.click?.();
-        break;
-      }
-    }
-  }
-
-  for (const i of [0, 1, 9, 12, 13, 14, 15]) _gpPrev[i] = down(i);
-}
-
-function registerGamepadDialog(veil, ctls) {
-  if (typeof window === 'undefined') return;
-  _gpDialogs.push({ veil, ctls });
-  // Mark A/B/Start as already pressed so opening a dialog never misfires on frame 1
-  _gpPrev[0] = true;
-  _gpPrev[1] = true;
-  _gpPrev[9] = true;
-  if (!_gpMouseHooked) {
-    _gpMouseHooked = true;
-    window.addEventListener('mousemove', clearGamepadFocus, { passive: true });
-  }
-  if (!_gpRaf) _gpRaf = requestAnimationFrame(pollGamepadDialogs);
-}
-
-function unregisterGamepadDialog(veil) {
-  const idx = _gpDialogs.findIndex(d => d.veil === veil);
-  if (idx >= 0) _gpDialogs.splice(idx, 1);
-  if (_gpFocused && veil.contains(_gpFocused)) clearGamepadFocus();
 }
