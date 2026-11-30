@@ -2190,7 +2190,7 @@ export class Renderer {
           const sFoilsClosed = u.abilities?.some(a => a.active && a.def.kind === 'SPOILER_LOCK') || u.fstate?.prevSFoils === false;
           const targetFoil = sFoilsClosed ? 0 : 1;
           u._engFoilBlend = u._engFoilBlend === undefined ? targetFoil : u._engFoilBlend + (targetFoil - u._engFoilBlend) * Math.min(1, dt * 2.2);
-          const nozzles = engineNozzlesForUnit(u, u._engFoilBlend);
+          const nozzles = engineNozzlesForUnit(u, u._engFoilBlend, n => this.fxParticles.state(n) !== 'missing');
           const [er, eg, eb] = starfighterProfileForType(u.type).engColor;
           const sizeK = Math.max(0.8, Math.min(2.4, u.craftSize || (u.scale || 0.7) / 0.7));
           for (const l of nozzles) {

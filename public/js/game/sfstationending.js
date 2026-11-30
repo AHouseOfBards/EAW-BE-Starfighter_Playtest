@@ -72,6 +72,17 @@ export function stationEnding(E, out, winSt, loseSt) {
     S.arrivals.push(u);
   });
 
+  // The raid is fought under fog: the raiders' sight round the Starbase (deepstrike.js dsReveal, which a joined page
+  // copies) is widened to take in the warships and the last of the way they come in, so they see them arrive.
+  const R = this.dsReveal;
+  if (R) {
+    const seenIn = HYPER.far - HYPER.gone[HYPER.show] + 600;
+    for (const t of taken) R.r = Math.max(R.r, Math.hypot(t.x - R.x, t.y - R.y) + t.r + seenIn);
+  }
+  // and the defenders see the raiders go, all the way to the Hangar ship
+  this.dsEndReveal = { team: winSt.team.id, x: station.x, y: station.y, r: Math.hypot(home.x - station.x, home.y - station.y) + RALLY + 3000 };
+  this.syncReveal?.();
+
   // The raiders' squadrons break off: each makes for a way out, away from the Starbase and toward home.
   const squads = w.squads.filter(q => !q.dead && q.player?.team === loseSt.team);
   for (const q of squads) for (const f of [...q.fighters]) if (!f.dead && f.hyper && !f.hyper.shown) w.leaveMap(f);

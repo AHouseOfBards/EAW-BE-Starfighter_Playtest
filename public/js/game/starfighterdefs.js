@@ -1,7 +1,8 @@
 // Each starfighter class's profile: how it flies, its guns and torpedoes, its S-foils and abilities, what its HUD
-// shows, and its engine nozzles (read from its model). A craft takes its class's profile by name.
+// shows, and its engine nozzles (read from its model, sfengines.js). A craft takes its class's profile by name.
 
 import { getModelData } from '../model.js';
+import { craftEngines, rearOf } from './sfengines.js';
 
 export const STARFIGHTER_PROFILES = {
   xwing: {
@@ -790,100 +791,30 @@ export function starfighterCapabilities(unit) {
   };
 }
 
-// Rest-pose bone world matrices for ALO model data (identical to collmesh.js).
-function restBones(data) {
-  const out = [];
-  const world = i => {
-    if (out[i]) return out[i];
-    const b = data.bones[i],
-      m = b.matrix || [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
-    if (b.parent < 0 || b.parent === i) return (out[i] = m);
-    const p = world(b.parent),
-      r = new Array(12);
-    for (let row = 0; row < 3; row++) {
-      for (let col = 0; col < 3; col++) r[row * 4 + col] = p[row * 4] * m[col] + p[row * 4 + 1] * m[4 + col] + p[row * 4 + 2] * m[8 + col];
-      r[row * 4 + 3] = p[row * 4] * m[3] + p[row * 4 + 1] * m[7] + p[row * 4 + 2] * m[11] + p[row * 4 + 3];
-    }
-    return (out[i] = r);
-  };
-  for (let i = 0; i < data.bones.length; i++) world(i);
-  return out;
-}
-
-function clusterNozzleVerts(mesh, bones) {
-  const m = bones[mesh.bone] || [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
-  const groups = new Map();
-  for (const sub of mesh.subs) {
-    const g = sub.geometry;
-    if (!g?.vertices?.pos) continue;
-    const P = g.vertices.pos;
-    for (let i = 0; i < g.nVerts; i++) {
-      const x = P[i * 3],
-        y = P[i * 3 + 1],
-        z = P[i * 3 + 2];
-      const wx = m[0] * x + m[1] * y + m[2] * z + m[3];
-      const wy = m[4] * x + m[5] * y + m[6] * z + m[7];
-      const wz = m[8] * x + m[9] * y + m[10] * z + m[11];
-      // Game-local unscaled coords: gx = -wy (forward), gy = wx (left), gz = wz (up)
-      const gx = -wy,
-        gy = wx,
-        gz = wz;
-      const key = (gy > 0.35 ? 'L' : gy < -0.35 ? 'R' : 'C') + (gz > 0.35 ? 'U' : gz < -0.35 ? 'D' : 'M');
-      const grp = groups.get(key) || { n: 0, x: 0, y: 0, z: 0 };
-      grp.n++;
-      grp.x += gx;
-      grp.y += gy;
-      grp.z += gz;
-      groups.set(key, grp);
-    }
-  }
-  const out = [];
-  for (const g of groups.values()) {
-    out.push({ x: g.x / g.n, y: g.y / g.n, z: g.z / g.n });
-  }
-  return out;
-}
-
-const nozzleCache = new WeakMap();
-
-// Automatically extracts exact engine nozzle centers from the unit's ALO `engines` / `engines01` meshes,
-// cached per ALO model. Returns { open: [{x,y,z}...], closed: [{x,y,z}...] } in unscaled model coords,
-// or falls back to the ship's profile fallbackNozzles (scaled to 1.0) if the ALO has no engine mesh.
-export function engineNozzlesForUnit(unit, foilBlend = 1) {
+// A craft's engine nozzles in its own frame at its scale (x forward, y left, z up): where its model puts its engines
+// (sfengines.js), blended between the S-foils-open and closed sets by `foilBlend` (1 open). `hasEffect(name)` says
+// whether a particle effect a model names exists; points from one that does not are left out. A model with no
+// engines of its own takes its class's pattern (fallbackNozzles, sized to the craft), set on the back of its hull.
+export function engineNozzlesForUnit(unit, foilBlend = 1, hasEffect = null) {
   const sc = unit?.scale || 0.7;
   const type = unit?.type;
   const mdlName = type?.str?.('Space_Model_Name');
-  const data = unit?.rawModel || (mdlName ? getModelData(mdlName) : null);
-  let pair = null;
-  if (data && data.meshes) {
-    pair = nozzleCache.get(data);
-    if (pair === undefined) {
-      const bones = restBones(data);
-      const openMesh =
-        data.meshes.find(m => /^engines$/i.test(m.name || '')) ||
-        data.meshes.find(m => /engine/i.test(m.name || '') && !/particle/i.test(m.name || ''));
-      const closedMesh = data.meshes.find(m => /^engines01$/i.test(m.name || ''));
-      const open = openMesh ? clusterNozzleVerts(openMesh, bones) : null;
-      const closed = closedMesh ? clusterNozzleVerts(closedMesh, bones) : null;
-      pair = open && open.length ? { open, closed: closed && closed.length === open.length ? closed : null } : null;
-      nozzleCache.set(data, pair);
-    }
-  }
-  if (pair) {
-    if (pair.closed && foilBlend < 0.999) {
-      const t = Math.max(0, Math.min(1, foilBlend));
-      return pair.open.map((o, i) => {
-        const c = pair.closed[i];
-        return {
-          x: (c.x + (o.x - c.x) * t) * sc,
-          y: (c.y + (o.y - c.y) * t) * sc,
-          z: (c.z + (o.z - c.z) * t) * sc
-        };
-      });
-    }
-    return pair.open.map(o => ({ x: o.x * sc, y: o.y * sc, z: o.z * sc }));
+  const e = craftEngines(unit?.rawModel || (mdlName ? getModelData(mdlName) : null));
+  if (e?.open.length) {
+    const t = e.closed ? Math.max(0, Math.min(1, foilBlend)) : 1,
+      out = [];
+    e.open.forEach((o, i) => {
+      if (o.effect && hasEffect && !hasEffect(o.effect)) return;
+      const c = e.closed ? e.closed[i] : o;
+      out.push({ x: (c.x + (o.x - c.x) * t) * sc, y: (c.y + (o.y - c.y) * t) * sc, z: (c.z + (o.z - c.z) * t) * sc });
+    });
+    if (out.length) return out;
   }
   const prof = starfighterProfileForType(type);
   const k = unit?.craftSize || sc / 0.7;
-  return prof.fallbackNozzles.map(n => ({ x: n.x * k, y: n.y * k, z: n.z * k }));
+  return prof.fallbackNozzles.map(n => {
+    const y = n.y * k,
+      z = n.z * k;
+    return { x: e?.hull ? rearOf(e.hull, y / sc, z / sc) * sc : n.x * k, y, z };
+  });
 }
