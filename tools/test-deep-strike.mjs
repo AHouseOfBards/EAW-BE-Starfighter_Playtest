@@ -317,9 +317,9 @@ const strikeOn = (r, target) => {
   assert(DS_STRIKE_TIME + DS_STRIKE_HOLD <= DS_STRIKE_EVERY, 'a strike is over before the next is due, even held back');
 }
 
-// 5c. Small maps only.
+// 5c. Map sizes.
 assert(sfModeFitsMap('deep_strike', 9200, 9200) && sfModeFitsMap('deep_strike', 12200, 12200), 'Deep Strike runs on small and medium maps');
-assert(!sfModeFitsMap('deep_strike', 16200, 16200) && !sfModeFitsMap('deep_strike', 5200, 5200), 'but not on large or tiny ones');
+assert(sfModeFitsMap('deep_strike', 16200, 16200) && !sfModeFitsMap('deep_strike', 5200, 5200), 'and on large ones (in their middle), but not on tiny ones');
 
 // 6. Defending side picked: the human defends, the AI attacks; only the attackers get bomber strikes; defenders re-arm
 // at their target and always respawn at full pace.

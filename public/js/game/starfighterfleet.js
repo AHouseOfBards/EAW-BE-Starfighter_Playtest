@@ -33,6 +33,8 @@ const DS_LAUNCH_FIGHTER_GAP = 2400;
 // (An AI squadron with enemies near there goes back as far as the second, rather than to its side's launch point.)
 const FLASH_LAUNCH_BACK = 2300;
 const FLASH_LAUNCH_FAR = 3200;
+// And at least this far back from the middle of the dogfight, so nobody jumps in beyond it.
+const FLASH_FIGHT_BACK = 1500;
 // How many places are looked at for one.
 const LAUNCH_TRIES = 28;
 // A Fleet Battle's squadrons jump in anywhere in this much of the map's width and depth.
@@ -195,13 +197,26 @@ export const fleetMethods = {
     return { x: at('x'), y: at('y') };
   },
 
+  // The middle of the dogfight along x: as many fighters are on one side of it as on the other (null when there are too
+  // few to tell). Bombers on a strike are on their way to it, not in it.
+  flashFight() {
+    const xs = [];
+    for (const u of this.world.units) if (u.isFighter && !u.dead && !u.hyper && !u.sfEventBomber && u.player?.id >= 0) xs.push(u.x);
+    if (xs.length < 8) return null;
+    xs.sort((a, b) => a - b);
+    return xs[xs.length >> 1];
+  },
+
   // How far forward (along x) a side's squadrons jump in: `x`, or in Flash Action further forward when the battle has
-  // moved away from there, so the flight back is about as long in every phase.
+  // moved away from there, so the flight back is about as long in every phase. Never past the dogfight, which can be
+  // well short of the ships being attacked.
   launchLine(st, x, back = FLASH_LAUNCH_BACK) {
     if (this.kind !== 'flash_action') return x;
     const dir = st.index === 0 ? 1 : -1,
-      front = this.flashFront().x - dir * back;
-    return dir > 0 ? Math.max(x, front) : Math.min(x, front);
+      fight = this.flashFight(),
+      front = this.flashFront().x - dir * back,
+      line = fight === null ? front : dir > 0 ? Math.min(front, fight - FLASH_FIGHT_BACK) : Math.max(front, fight + FLASH_FIGHT_BACK);
+    return dir > 0 ? Math.max(x, line) : Math.min(x, line);
   },
 
   // Where a pilot's squadron jumps in: in a Fleet Battle, see bf2LaunchPoint. In the other modes, behind the side's

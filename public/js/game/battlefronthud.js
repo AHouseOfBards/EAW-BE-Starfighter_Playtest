@@ -591,6 +591,41 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.textAlign = 'center';
         ctx.fillStyle = '#fff3e8';
         drawFit(ctx, `LEAVING BATTLEFIELD · ${seconds(state.oobTimer)}`, cx, by + bh * 0.66, bw - 20 * uiScale, 13.5 * uiScale, FONT_MONO);
+        // An arrow round the reticle points the way back: toward the nearest point well inside the battlefield's edge,
+        // at the craft's own height. (Straight behind, it points down: turn either way.)
+        if (camera && fighter && world?.min && world?.max) {
+          const inset = 800,
+            hx = Math.max(world.min.x + inset, Math.min(world.max.x - inset, fighter.x)),
+            hy = Math.max(world.min.y + inset, Math.min(world.max.y - inset, fighter.y));
+          _proj.set(hx, hy, fighter.z || 0).applyMatrix4(camera.matrixWorldInverse);
+          let sx = _proj.x,
+            sy = -_proj.y;
+          const len = Math.hypot(sx, sy);
+          if (len < 1e-3 || (_proj.z < 0 && len < -_proj.z * 0.08)) {
+            // ahead and near the middle of the view: the arrow points up, straight on
+            sx = 0;
+            sy = _proj.z < 0 ? -1 : 1;
+          } else {
+            sx /= len;
+            sy /= len;
+          }
+          const ringR = 132 * uiScale;
+          ctx.save();
+          ctx.translate(cx + sx * ringR, cy + sy * ringR);
+          ctx.rotate(Math.atan2(sy, sx));
+          ctx.fillStyle = `rgba(255, 120, 90, ${pulse.toFixed(2)})`;
+          ctx.strokeStyle = 'rgba(40, 4, 4, 0.9)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(14 * uiScale, 0);
+          ctx.lineTo(-8 * uiScale, -11 * uiScale);
+          ctx.lineTo(-3 * uiScale, 0);
+          ctx.lineTo(-8 * uiScale, 11 * uiScale);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
         ctx.restore();
       }
 

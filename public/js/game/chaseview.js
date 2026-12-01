@@ -17,6 +17,7 @@ const _box = new THREE.Box3(),
   _dir = new THREE.Vector3(),
   _fwd = new THREE.Vector3(),
   _up = new THREE.Vector3(),
+  _upTo = new THREE.Vector3(),
   _right = new THREE.Vector3(),
   _back = new THREE.Vector3(),
   _eye = new THREE.Vector3(),
@@ -24,6 +25,7 @@ const _box = new THREE.Box3(),
   _at = new THREE.Vector3(),
   _from = new THREE.Vector3(),
   _mat = new THREE.Matrix4(),
+  _drawn = new THREE.Matrix4(),
   _shipQ = new THREE.Quaternion(),
   _cpQ = new THREE.Quaternion(),
   _chaseQ = new THREE.Quaternion(),
@@ -97,19 +99,29 @@ export class ChaseView {
     (this.cockpit ||= new CockpitView()).prewarm(shipType);
   }
 
-  enter(x, y, z, size, heading, start = 0, obj = null) {
+  // Sizes the view to a craft. Its model is measured level and at its full size (`scale`), wherever it is drawn now: a
+  // craft in its jump, or just made on a joined page, is drawn tiny and can still be at another height.
+  fit(size, obj = null, scale = 0) {
     let baseSize = Math.max(4, size || 20);
     let boxH = baseSize;
     let maxZOff = baseSize * 0.5;
     let minZOff = -baseSize * 0.5;
     if (obj) {
+      const auto = obj.matrixAutoUpdate,
+        s = scale || obj.scale.x;
+      _drawn.copy(obj.matrix);
+      obj.matrixAutoUpdate = false;
+      obj.matrix.makeScale(s, s, s);
       _box.setFromObject(obj);
+      obj.matrix.copy(_drawn);
+      obj.matrixAutoUpdate = auto;
+      obj.updateMatrixWorld(true);
       if (!_box.isEmpty()) {
         const bw = _box.max.x - _box.min.x;
         const bl = _box.max.y - _box.min.y;
         boxH = _box.max.z - _box.min.z;
-        maxZOff = _box.max.z - z;
-        minZOff = _box.min.z - z;
+        maxZOff = _box.max.z;
+        minZOff = _box.min.z;
         // Scale camera distance to fit tall/wide ships (StarViper, B-Wing, Slave I, Hound's Tooth, IG-2000, Falcon)
         const visualSpan = Math.max(bw, bl, boxH * 1.45);
         baseSize = Math.max(baseSize, visualSpan * 0.52);
@@ -118,7 +130,11 @@ export class ChaseView {
     this.size = baseSize;
     // Keep camera eye height modest relative to the ship's center so tall lower wings/hulls never clip off the bottom edge.
     this.height = Math.min(this.size * 0.95, Math.max(this.size * 0.25, maxZOff * 0.65));
-    this.centerZOffset = (maxZOff + minZOff) * 0.35;
+    this.centerZOffset = Math.max(-0.4, Math.min(0.4, ((maxZOff + minZOff) * 0.35) / this.size)) * this.size;
+  }
+
+  enter(x, y, z, size, heading, start = 0, obj = null, scale = 0) {
+    this.fit(size, obj, scale);
     this.min = this.size * 1.8;
     this.max = Math.max(this.size * 40, start * 8);
     if (!this.on && this.k <= 0) {
@@ -647,9 +663,15 @@ export class ChaseView {
       const weighty = !!world?.starfighterMode;
       const targetBehind = this.lookBehind ? 1 : 0;
       this.behindBlend += (targetBehind - this.behindBlend) * Math.min(1, 1 - Math.exp(-14 * dtReal));
+      // In the Starfighter modes the view turns over with the craft, a little behind it: up on the screen is the craft's
+      // up, so pulling up climbs up the screen however the craft is turned (the cockpit is the same). Elsewhere it keeps
+      // the battle's up.
+      const cu = (this.chaseUp ||= new THREE.Vector3(0, 0, 1));
+      if (!weighty) cu.set(0, 0, 1);
       if (this.chaseHead === undefined || !this.hasLastFlight) {
         this.chaseHead = fp.heading;
         this.chasePitch = fp.pitch;
+        if (weighty) cu.set(ux, uy, uz).normalize();
       } else {
         let dH = fp.heading - this.chaseHead;
         while (dH > Math.PI) dH -= Math.PI * 2;
@@ -675,6 +697,7 @@ export class ChaseView {
         const follow = 1 - Math.exp(-pace * dtReal);
         this.chaseHead += dH * follow;
         this.chasePitch += dP * follow;
+        if (weighty) cu.lerp(_upTo.set(ux, uy, uz), follow).normalize();
       }
       let lagH = this.chaseHead - fp.heading;
       while (lagH > Math.PI) lagH -= Math.PI * 2;
@@ -695,8 +718,8 @@ export class ChaseView {
       const shake = isPaused ? 0 : this.boosting > 0.15 ? (this.boosting - 0.15) * 0.14 : 0;
       const shX = shake ? Math.sin(now * 0.045) * shake : 0;
       const shZ = shake ? Math.cos(now * 0.058) * shake : 0;
-      const zBias = this.centerZOffset || 0;
-      _eye.set(p.x - cy * cop * orbDist + shX, p.y - sy * cop * orbDist, p.z + zBias - sop * orbDist + this.height * 0.92 + shZ);
+      const lift = (this.centerZOffset || 0) + this.height * 0.92;
+      _eye.set(p.x - cy * cop * orbDist + shX + cu.x * lift, p.y - sy * cop * orbDist + cu.y * lift, p.z - sop * orbDist + shZ + cu.z * lift);
       // Bound 3rd-person chase camera outside capital ships, space stations, turrets, and asteroids.
       if (world && typeof world.meshStepNormal === 'function' && world.units) {
         const dx = _eye.x - p.x,
@@ -747,7 +770,7 @@ export class ChaseView {
       const enterS = ease(this.k);
       // Compute target chase quaternion cleanly
       cam.position.copy(_eye);
-      cam.up.set(0, 0, 1);
+      cam.up.copy(cu);
       cam.lookAt(_at);
       if (weighty) cam.rotateZ(this.leanInto(isPaused ? null : fp.yawRate || 0, dtReal) * (1 - 2 * this.behindBlend));
       _chaseQ.copy(cam.quaternion);

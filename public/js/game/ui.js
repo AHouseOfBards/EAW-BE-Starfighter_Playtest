@@ -29,8 +29,8 @@ import { showHand, formation, slotAt, stretched, laidOut, WHEEL_TURN } from './p
 import { ArcView } from './directview.js';
 import { ChaseView } from './chaseview.js';
 import { PlayerFlightInput, playerPhysicsForShip, shipHasSFoils } from './playerflight.js';
-import { cruiseShare } from './sfcruise.js';
-import { gunsLocked, heatOf } from './sfheat.js';
+import { cruiseShare, cruiseSpeed } from './sfcruise.js';
+import { HEAT, gunsLocked, heatOf } from './sfheat.js';
 import { boostTankOf, sfCraftFlight, starfighterCapabilities } from './starfighterdefs.js';
 import { FlightFeel } from './flightfeel.js';
 import { BattlefrontHUD } from './battlefronthud.js';
@@ -277,6 +277,7 @@ export class UI {
       if (this.liveScoreKey === e.code) this.holdLiveScoreboard('key', false);
     });
     on(window, 'blur', () => {
+      if (this.liveScoreHeld?.has('key')) this.holdLiveScoreboard('key', false);
       this.keys.clear();
       this.fireHeld = false;
       this.freeLookHeld = false;
@@ -498,6 +499,7 @@ export class UI {
     const m = this.mouse;
     if (this.r.chase?.on) {
       if (this.ctl?.battlefront) {
+        if (this.sfMenuUp()) return;
         if (this.freeLookHeld) this.r.chase.freeLook(e.movementX || 0, e.movementY || 0);
         else (this.flightInput ||= new PlayerFlightInput()).onMouseMove(e.movementX || 0, e.movementY || 0);
       } else {
@@ -631,6 +633,10 @@ export class UI {
       return;
     }
     if (game.controlsLocked) return;
+    if (this.sfMenuUp()) {
+      if (e.code === 'Escape') game.toggleMenu();
+      return;
+    }
     this.keys.add(e.code);
     if (game.setup.attract) return;
     // A Starfighter phase cutscene is only this page's camera: Escape, Space or Enter skips it back to the cockpit
@@ -654,7 +660,7 @@ export class UI {
       return;
     }
     // A multiplayer battle cannot pause: in a Starfighter battle the pause key shows the scoreboard while it is held.
-    if (game.lock && this.world?.starfighterMode && (pressed(e, 'PAUSE') || (this.ctl?.battlefront && e.code === 'Space'))) {
+    if ((game.lock || game.sfNet) && this.world?.starfighterMode && (pressed(e, 'PAUSE') || (this.ctl?.battlefront && e.code === 'Space'))) {
       e.preventDefault();
       this.liveScoreKey = e.code;
       this.holdLiveScoreboard('key', true);
@@ -1140,7 +1146,7 @@ export class UI {
       C.mode = fi.cameraMode;
       // If the fighter is currently in hyperspace (scale 1e-4 until shown), defer full C.enter until hyperspace finishes.
       this.sfNeedChaseEnter = !!lead.hyper;
-      if (!lead.hyper) C.enter(lead.x, lead.y, lead.z, lead.hitRadius, lead.heading, 55, lead.obj);
+      if (!lead.hyper) C.enter(lead.x, lead.y, lead.z, lead.hitRadius, lead.heading, 55, lead.obj, lead.scale);
       C.prewarmCockpit(lead.type?.name || '');
       const caps = starfighterCapabilities(lead);
       this.torpAmmo = caps.torpMax;
@@ -1717,7 +1723,7 @@ export class UI {
         if (this.sfNeedChaseEnter) {
           this.sfNeedChaseEnter = false;
           this.r.chase.mode = 'cockpit';
-          this.r.chase.enter(lead.x, lead.y, lead.z || 0, lead.hitRadius, lead.heading, 55, lead.obj);
+          this.r.chase.enter(lead.x, lead.y, lead.z || 0, lead.hitRadius, lead.heading, 55, lead.obj, lead.scale);
           this.r.chase.k = 1;
           this.r.chase.yaw = lead.heading || 0;
           this.r.chase.pitch = 0;
@@ -1769,7 +1775,7 @@ export class UI {
       if (this.sfNeedChaseEnter && lead && !lead.hyper && this.r.chase) {
         this.sfNeedChaseEnter = false;
         this.r.chase.mode = this.flightInput?.cameraMode || 'chase';
-        this.r.chase.enter(lead.x, lead.y, lead.z, lead.hitRadius, lead.heading, 55, lead.obj);
+        this.r.chase.enter(lead.x, lead.y, lead.z, lead.hitRadius, lead.heading, 55, lead.obj, lead.scale);
         // Snap ChaseView blend k=1 and heading/pitch immediately so hyperspace hands off smoothly with zero jump.
         this.r.chase.k = 1;
         this.r.chase.dist = Math.max(this.r.chase.min, Math.min(this.r.chase.max, (lead.hitRadius || 8) * 3.8));
@@ -1811,6 +1817,11 @@ export class UI {
     if (d && typeof d.reload === 'number') this.torpReloadTimer = d.reload;
     this.fireTorpPulse = 0;
     this.torpedoLockTimer = 0;
+  }
+
+  // Whether a menu is open over a Starfighter battle: the keys and the mouse are the menu's, not the craft's.
+  sfMenuUp() {
+    return !!this.world?.starfighterMode && !!this.game.menus?.open;
   }
 
   // Shows the live scoreboard while the keyboard pause key or the controller Menu button is held (either one keeps it up).
@@ -1978,6 +1989,12 @@ export class UI {
       this.releaseDirect();
       return;
     }
+    // (a battle others are in goes on behind a menu, and the craft flies straight on)
+    if (this.sfMenuUp()) {
+      this.keys.clear();
+      this.fireHeld = this.freeLookHeld = false;
+      if (this.flightInput) this.flightInput.joyX = this.flightInput.joyY = 0;
+    }
     const k = this.keys,
       m = this.mouse;
     if (D.battlefront) {
@@ -1996,7 +2013,7 @@ export class UI {
         const lockedInRts = !!lead.abilities?.some(a => a.active && a.def.kind === 'SPOILER_LOCK');
         if (this.flightInput) this.flightInput.sFoils = !lockedInRts;
         if (this.r.chase) {
-          this.r.chase.size = Math.max(4, lead.hitRadius || 20);
+          this.r.chase.fit(lead.hitRadius, lead.obj, lead.scale);
           this.r.chase.beginTransferGlide(this.r.camera);
         }
       }
@@ -2085,7 +2102,7 @@ export class UI {
         if (pad.openMenu) {
           this.holdLiveScoreboard('pad', false);
           this.game.toggleMenu();
-        } else if (this.game.lock) {
+        } else if (this.game.lock || this.game.sfNet) {
           this.holdLiveScoreboard('pad', !!pad.menuHeld);
         } else if (pad.togglePause) {
           this.game.togglePause();
@@ -2167,6 +2184,16 @@ export class UI {
             ordnanceKind: starfighterCapabilities(lead).ordnanceKind,
             torpedoLock: this.torpedoLockTimer || 0,
             torpInRange: !!this.torpInRange,
+            // (the cockpit's speed and gun heat bars, in the Starfighter modes)
+            ...(this.world.starfighterMode
+              ? {
+                  speedTop: lead.maxSpeed * sfCraftFlight(lead.type).pace,
+                  cruiseTop: cruiseSpeed(lead, lead.maxSpeed * sfCraftFlight(lead.type).pace),
+                  heat: heatOf(lead, this.world.time),
+                  heatWarn: HEAT.warn,
+                  gunsLocked: gunsLocked(lead, this.world.time)
+                }
+              : {}),
             torpReload: this.torpReloadTimer || 0,
             torpAmmo: this.torpAmmo ?? 6,
             wingmanMode: D.wingmanMode || 0,

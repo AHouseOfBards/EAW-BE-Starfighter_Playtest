@@ -4,7 +4,7 @@
 // The rules live here (phases, morale, scoring, victory, Hangar and Hero rules, HUD and scoreboard state); fleet ships
 // are in starfighterfleet.js, AI squadrons in starfighterai.js, and the factions' fleets in starfighterfleets.js.
 
-import { sfModeKey, sfSquadsPerSide } from './starfightermodes.js';
+import { sfModeArea, sfModeKey, sfSquadsPerSide } from './starfightermodes.js';
 import { db } from '../gamedata.js';
 import { simRandom } from './simrandom.js';
 import { displayName, seconds } from './sfnotices.js';
@@ -76,6 +76,10 @@ export class StarfighterMode {
     this.world = world;
     this.kind = sfModeKey(kind) || 'bf2_fleet_battle';
     this.options = options || {};
+    // (Deep Strike on a large map is fought in the middle of it: its edges are the battle's, here and on joined pages)
+    const area = sfModeArea(this.kind, world.min, world.max);
+    world.min = area.min;
+    world.max = area.max;
     this.started = false;
     this.matchLive = false; // false through the Hangar countdown: no waves, and every pick is held until it ends
     this.preMatchTimer = 10.0;
@@ -323,9 +327,12 @@ export class StarfighterMode {
     const hold = Math.max(0, (this.openingUntil || 0) - OPENING_RIDE - this.world.time);
     // Spawn protection: the whole jump plus 4.5s of flight after it (firing ends it early, see sim.js).
     const protectUntil = this.world.time + hold + HYPER.frames / LOGIC_FPS + SPAWN_PROTECT_AFTER_JUMP;
-    for (const f of sq.isSquad ? sq.fighters : [sq]) {
+    // (Some squadrons stack their craft one above another: they keep their heights round their leader's.)
+    const crew = sq.isSquad ? sq.fighters : [sq],
+      z0 = crew[0].slot?.z || 0;
+    for (const f of crew) {
       f.spawnProtectUntil = protectUntil;
-      f.z = at.z;
+      f.z = at.z + (f.slot?.z || 0) - z0;
     }
 
     // Use EaW's native hyperspace jump-in so the player's camera rides their squadron out of hyperspace into battle.
