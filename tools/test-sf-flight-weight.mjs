@@ -4,6 +4,7 @@
 // craft still goes just where its nose points.
 import assert from 'node:assert/strict';
 import { stepBattlefrontFlight, FLIGHT_WEIGHT } from '../public/js/game/battlefrontflight.js';
+import { sfCraftFlight, sfTurnAtSpeed, starfighterCapabilities } from '../public/js/game/starfighterdefs.js';
 
 const STEP = 1 / 30;
 
@@ -48,9 +49,17 @@ for (const name of ['A_Wing', 'X-Wing', 'Y-Wing', 'TIE_Interceptor', 'TIE_Bomber
   assert.ok(fly(c).off < 0.002, `${name}: flying straight, it goes where its nose points`);
   const speedBefore = c.u.speed;
   const turn = [];
-  for (let i = 0; i < 60; i++) turn.push(fly(c, { turn: 1 }));
+  // (how hard it turns, at the speed it flies: a turn sheds speed, and a slower craft turns harder, sfTurnAtSpeed)
+  const top = 150 * starfighterCapabilities(c.u).profile.speedScale,
+    { floor } = sfCraftFlight(c.u.type);
+  for (let i = 0; i < 60; i++) {
+    const at = sfTurnAtSpeed(c.u.speed / top, floor),
+      s = fly(c, { turn: 1 });
+    turn.push({ ...s, held: s.rate / at });
+  }
   const full = turn[59].rate,
-    grew = turn.findIndex(s => s.rate >= full * 0.9) + 1,
+    // (built up once a step adds under 2% more: what is left is the speed it sheds)
+    grew = turn.findIndex((s, i) => i > 0 && s.held < turn[i - 1].held * 1.02) + 1,
     most = Math.max(...turn.map(s => s.off)),
     speedTurning = c.u.speed;
   const out = [];

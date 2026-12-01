@@ -50,7 +50,7 @@ const roster = [
   { name: 'TIE_Bomber_Squadron', sFoils: false, torpMax: 16, autoTurret: false, nozzles: 2 },
   { name: 'TIE_Scout_Squadron', sFoils: false, torpMax: 6, autoTurret: false, nozzles: 2 },
   { name: 'Darth_Vader_TIE_Fighter_Squadron', sFoils: false, torpMax: 6, autoTurret: false, nozzles: 2 },
-  { name: 'TIE_Defender_Squadron', sFoils: false, torpMax: 10, autoTurret: false, nozzles: 2 },
+  { name: 'TIE_Defender_Squadron', sFoils: false, torpMax: 0, autoTurret: false, nozzles: 2 },
   { name: 'TIE_Phantom_Squadron', sFoils: false, torpMax: 0, autoTurret: false, nozzles: 2 },
   { name: 'StarViper_Squadron', sFoils: false, torpMax: 6, autoTurret: false, nozzles: 2 },
   { name: 'Skipray_Squadron', sFoils: false, torpMax: 12, autoTurret: true, nozzles: 2 },
@@ -59,7 +59,7 @@ const roster = [
   { name: 'Houndstooth', sFoils: false, torpMax: 16, autoTurret: false, nozzles: 2 },
   { name: 'VWing_Squadron_P', sFoils: false, torpMax: 0, autoTurret: false, nozzles: 1 },
   { name: 'Z95_Headhunter_Underworld_Squadron', sFoils: false, torpMax: 6, autoTurret: false, nozzles: 4 },
-  { name: 'Underworld_TIE_Defender_Squadron', sFoils: false, torpMax: 10, autoTurret: false, nozzles: 2 }
+  { name: 'Underworld_TIE_Defender_Squadron', sFoils: false, torpMax: 0, autoTurret: false, nozzles: 2 }
 ];
 
 const sqTypes = roster.map(r => {

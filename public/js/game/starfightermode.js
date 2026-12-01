@@ -270,6 +270,8 @@ export class StarfighterMode {
   // `options`: Deep Strike's { attackerTeam: 0 | 1, variant: 'capital' | 'station' | 'convoy' } (the variant is rolled when not set).
   constructor(world, kind = 'bf2_fleet_battle', options = null) {
     this.world = world;
+    // (the modes' craft fly with the flight AI, which a plain RTS battle has off: sim.js World)
+    world.fotgAI = true;
     this.kind = sfModeKey(kind) || 'bf2_fleet_battle';
     this.options = options || {};
     // (Deep Strike on a large map is fought in the middle of it: its edges are the battle's, here and on joined pages)

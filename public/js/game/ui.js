@@ -2095,14 +2095,14 @@ export class UI {
   steerDirect(dt = 1 / 30) {
     const e = this.direct,
       D = this.ctl;
-    if (!D || this.game.paused || this.sfCutscene?.playing || this.game.chatDlg) return;
+    if (!D || (D.battlefront && (this.game.paused || this.sfCutscene?.playing || this.game.chatDlg))) return;
     if (e.dead || (e.isSquad && !e.fighters.length) || (!D.battlefront && !globalThis.directControl)) {
       if (D.battlefront) sbfWarn('Possession', `unit/squadron ${e.id} destroyed, returning to RTS view`);
       this.releaseDirect();
       return;
     }
     // (a battle others are in goes on behind a menu, and the craft flies straight on)
-    if (this.sfMenuUp()) {
+    if (D.battlefront && this.sfMenuUp()) {
       this.keys.clear();
       this.fireHeld = this.freeLookHeld = false;
       if (this.flightInput) this.flightInput.joyX = this.flightInput.joyY = 0;
