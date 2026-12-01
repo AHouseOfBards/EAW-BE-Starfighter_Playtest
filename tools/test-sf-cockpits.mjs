@@ -276,6 +276,8 @@ for (const f of factions) {
   const teams = [0, 1].map(id => ({ id, factionName: factions[id] }));
   const world = { time: 0, teams, starfighterMode: { matchLive: false }, lastViewerCombat: -1e9 };
   const m = new M.SfMusic({ world, human: { factionName: factions[1], team: teams[1] } }, audio);
+  assert(!plays.length, 'nothing while the battle loads');
+  m.update();
   assert(m.state === 'theme' && plays[0].once && M.themesOf(factions[1]).start.includes(plays[0].files[0]), "it starts with the pilot's own faction's theme");
   world.time = 200;
   m.update();
@@ -299,6 +301,11 @@ for (const f of factions) {
     else m.onEvent('sfPhaseBanner', { kind: 'hero_arrival', heroKey: 'X', attackerTeamId: team.id });
     assert(m.state === 'hero' && M.themesOf(team.factionName).start.includes(plays.at(-1).files[0]), "a Hero with no theme has their own faction's");
   }
+  // (a Hero's return plays nothing again)
+  world.time += 21;
+  const was = plays.length;
+  m.onEvent('sfPhaseBanner', { kind: 'hero_arrival', heroKey: 'X', attackerTeamId: 0 });
+  assert.equal(plays.length, was, "a Hero's theme plays on their first arrival only");
   // (nor does one whose file is missing go without)
   world.time += 21;
   for (const f of list) audio.missingMusic.add(f.toUpperCase());

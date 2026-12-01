@@ -30,6 +30,7 @@ import { World, Player, Team, modelsForType, factionArtTypes, buildListFor, isUp
 import { StarfighterMode, fleetForFaction } from './game/starfightermode.js';
 import { fleetTypes, sfPicks } from './game/sffactions.js';
 import { showStarfighterScoreboard } from './game/starfighterscoreboard.js';
+import { sfEndLine } from './game/sfvoice.js';
 import { UnitPoses } from './game/unitposes.js';
 import { benchFleet } from './game/benchfleet.js';
 import { seedSim, simSeed } from './game/simrandom.js';
@@ -1247,7 +1248,7 @@ class Game {
         tiltAsAuthored(u, o);
         u.syncObj();
         u.mapIndex = mapIndex;
-      }
+      } else if (u) u.mapIndex = mapIndex;
     }
     for (const p of teams) {
       if (!p.station) continue;
@@ -1902,7 +1903,9 @@ class Game {
     this.victoryNotified = true;
     const human = this.human,
       notice = tacticalAnnouncement(this.world, human, winner);
-    if (!suppress && notice.sound) audio.play(human.faction.str(notice.sound));
+    // (a Starfighter battle's queued calls are over with it)
+    if (this.world?.starfighterMode) audio.dropQueuedHud();
+    if (!suppress && notice.sound) audio.play(this.world?.starfighterMode ? sfEndLine(human.faction, notice.sound) : human.faction.str(notice.sound));
     const ev = db.music.get(human.faction.str(notice.music).toUpperCase());
     if (this.sfMusic) this.sfMusic.end(winner);
     else if (ev) audio.setPlaylist(ev.list('Files'), true, true);
@@ -1960,7 +1963,7 @@ class Game {
   updateSpotted() {
     const w = this.world,
       me = this.human;
-    if (this.over || this.setup.attract || this.setup.benchmark || w.time < (this.spotCheck ?? 0)) return;
+    if (this.over || this.setup.attract || this.setup.benchmark || w.time < (this.spotCheck ?? 0) || (w.starfighterMode && w.winner)) return;
     this.spotCheck = w.time + 0.5;
     if (!this.spotLines) {
       this.spotLines = new Map();
@@ -1977,6 +1980,12 @@ class Game {
       const ev = this.spotLines.get(u.type.name.toUpperCase());
       if (!ev || (w.fog && !w.canSee(me, u))) continue;
       u.spotLine = true;
+      // (in a Starfighter battle, once a type: craft come back again and again)
+      if (w.starfighterMode) {
+        const said = (this.spotSaid ||= new Set());
+        if (said.has(u.type.name)) continue;
+        said.add(u.type.name);
+      }
       audio.playFor(me, ev);
     }
   }

@@ -2,8 +2,9 @@
 //   theme   in the Hangar, one of your own faction's themes (the two sides hear different ones); from the opening
 //           cutscene on, one of your faction's battle pieces instead (SF_OPENING)
 //   battle  the rest of the battle: battle music that belongs to no faction or Hero
-//   hero    a Hero has arrived, on either side: everyone hears the Hero's theme, or one of the Hero's faction's if the
-//           Hero has none, and then the battle music again
+//   hero    a Hero has arrived on either side for the first time: everyone hears the Hero's theme, or one of the
+//           Hero's faction's if the Hero has none, and then the battle music again. One that arrives while the
+//           theme plays waits for it to end.
 //   end     the battle is won: everyone hears the winning faction's theme
 // Only files the game or the mod already has are named here. One that is missing is skipped (audio.js nextTrack). A
 // faction with no list of its own uses what its XML gives it.
@@ -11,6 +12,7 @@
 
 import { db } from '../gamedata.js';
 import { sfIdentity, sfSource } from './sffactions.js';
+import { activeLoadScreen } from './loadscreen.js';
 
 const FOTR = '1976399102',
   TR = '1125571106';
@@ -22,6 +24,8 @@ const THEME_MOST = 80;
 // A Hero's theme plays for this long at most, and for this long before another Hero's may cut it short.
 const HERO_MOST = 60;
 const HERO_HOLD = 20;
+// Seconds a new piece takes to come up, while the one before it fades out.
+const FADE_IN = 1.5;
 
 const IMPERIAL = {
   start: ['Imperial_March.MP3', 'ESB_The_Imperial_Probe.MP3', 'ANH_Imperial_Attack_2.MP3', 'ROTJ_Approaching_The_Death_Star.MP3'],
@@ -101,7 +105,11 @@ export const SF_OPENING = {
   PENTASTAR: IMPERIAL_ATTACK,
   ZSINJ: IMPERIAL_ATTACK,
   ZANN: UNDERWORLD_ATTACK,
-  HUTTS: UNDERWORLD_ATTACK
+  HUTTS: [...UNDERWORLD_ATTACK, 'KOTOR2_Nar_Shaddaa_Battle.MP3', 'KOTOR2_Jek_Jek_Tarr_Battle.MP3'],
+  CSA: ['KOTOR2_Nar_Shaddaa_Battle.MP3', 'KOTOR2_Jek_Jek_Tarr_Battle.MP3', 'Space_Pursuit.MP3'],
+  EOTH: ['Imperial_Cruiser_Pursuit.MP3', 'TIE_Fighter_Attack.MP3'],
+  CIS: ['TPM_Droid_Invasion_Intro.MP3', 'CW_Space_Battle_1.MP3', 'CW_Space_Battle_3.MP3'],
+  REPUBLIC: ['Battle_of_Coruscant.MP3', 'CW_Space_Battle_2.MP3', 'CW_BattleOfQuell.MP3']
 };
 
 // Heroes (by their Hangar key) whose themes are among the music files. The others have their faction's.
@@ -167,10 +175,15 @@ export class SfMusic {
     this.state = '';
     this.since = 0;
     this.liveAt = null;
+    // the Heroes whose theme has played (side and key), and one waiting for the opening's piece to end
+    this.heard = new Set();
+    this.later = null;
     const sides = game.world.teams.filter(t => t.id >= 0 && !t.mapSide);
     this.battle = shuffled(battleTracks(sides.map(t => t.factionName || t.faction)));
     this.mine = themesOf(game.human?.factionName || game.human?.team?.factionName);
-    this.theme();
+    // music under voices and at the end as a Starfighter battle has it (audio.js)
+    audio.sfMix = true;
+    // (the theme starts once the loading screen is gone: update)
   }
 
   now() {
@@ -199,7 +212,7 @@ export class SfMusic {
     if (!files.length) return false;
     this.state = state;
     this.since = this.now();
-    this.audio.setPlaylist(files, true, once, 0);
+    this.audio.setPlaylist(files, true, once, 0, FADE_IN);
     return true;
   }
 
@@ -213,8 +226,16 @@ export class SfMusic {
     if (!this.play('battle', this.battle, false)) this.state = 'battle';
   }
 
+  // A Hero's first arrival on a side; after the opening's piece, if that is still playing.
   hero(key, team) {
     if (this.state === 'end') return;
+    const id = (team?.id ?? '') + ':' + up(key);
+    if (this.heard.has(id)) return;
+    this.heard.add(id);
+    if (this.state === 'theme') {
+      this.later = [key, team];
+      return;
+    }
     if (this.state === 'hero' && this.now() - this.since < HERO_HOLD) return;
     const own = SF_HERO_THEMES[up(key)];
     if (own && this.play('hero', this.choose('hero.' + key, own), true)) return;
@@ -233,7 +254,7 @@ export class SfMusic {
 
   // Plays what suits the battle again, after something else (a pause, a movie) stopped the music.
   resume() {
-    if (this.state !== 'end') this.fight();
+    if (this.state && this.state !== 'end') this.fight();
   }
 
   // The opening cutscene: the pilot's side going into battle. (Its theme's time is counted from the battle going live.)
@@ -248,6 +269,14 @@ export class SfMusic {
     if (at === 0 && this.battle.length > 1) this.battle.push(this.battle.shift());
   }
 
+  // The Hero theme that waited for the opening's piece.
+  playLater() {
+    const [key, team] = this.later;
+    this.later = null;
+    this.heard.delete((team?.id ?? '') + ':' + up(key));
+    this.hero(key, team);
+  }
+
   onEvent(kind, d) {
     if (kind === 'sfOpening') this.opening();
     else if (kind === 'sfPlayerSpawned' && d?.entry?.hero) this.hero(d.entry.key, d.player?.team);
@@ -258,13 +287,22 @@ export class SfMusic {
     const mode = this.game.world.starfighterMode,
       t = this.now();
     if (!mode || this.state === 'end') return;
+    if (!this.state) {
+      if (!activeLoadScreen()) this.theme();
+      return;
+    }
     if (mode.matchLive && this.liveAt === null) this.liveAt = t;
     // a theme that has played through
     const over = !this.audio.music;
-    if (this.state === 'theme') {
+    // (before the battle is live, the Hangar's theme gives way only to the opening's piece: another theme follows it)
+    if (this.state === 'theme' && over && this.liveAt === null && !this.opened) this.theme();
+    else if (this.state === 'theme') {
       const live = this.liveAt === null ? -1 : t - this.liveAt;
       const fought = this.liveAt !== null && (this.game.world.lastViewerCombat ?? -1e9) > this.liveAt;
-      if (over || live >= THEME_MOST || (live >= THEME_LEAST && fought)) this.fight();
+      if (over || live >= THEME_MOST || (live >= THEME_LEAST && fought)) {
+        this.fight();
+        if (this.later) this.playLater();
+      }
     } else if (this.state === 'hero' && (over || t - this.since >= HERO_MOST)) this.fight();
   }
 }

@@ -394,6 +394,21 @@ function factionTheme(factionName) {
   return { label: 'REBEL ALLIANCE', accent: '#e88b72', monogram: 'REB' };
 }
 
+// The short name on a craft's stand-in picture, by faction table row.
+const MONOGRAM = {
+  REBELLION: 'REB', EMPIRE: 'IMP', ZANN: 'ZAN', REPUBLIC: 'REP', CIS: 'CIS', HUTTS: 'HUT', NEWREPUBLIC: 'NR',
+  ERIADU: 'ERI', MALDROOD: 'MAL', PENTASTAR: 'PEN', ZSINJ: 'ZSJ', CSA: 'CSA', EOTH: 'EOTH'
+};
+// A faction's own colour (its Color in the game's data), lightened to read on the Hangar's dark tiles. Null if none.
+function factionAccent(factionName) {
+  const c = String(db.faction?.(factionName)?.str('Color') || '')
+    .split(',')
+    .slice(0, 3)
+    .map(Number);
+  if (c.length < 3 || c.some(v => !Number.isFinite(v))) return null;
+  return '#' + c.map(v => Math.round(v + (255 - v) * 0.45).toString(16).padStart(2, '0')).join('');
+}
+
 function roleLabel(entry) {
   const r = String(entry.role || '').toUpperCase();
   if (entry.hero || r.includes('HERO')) return 'HERO SQUADRON';
@@ -722,9 +737,13 @@ export class HangarPicker {
     if (renderKey === this._lastRenderKey) return;
     this._lastRenderKey = renderKey;
 
-    // (the colours by the engine's faction, the name from the faction table: a mod's REBEL may be the Confederacy)
-    const theme = { ...factionTheme(this.factionName) };
-    theme.label = SF_FACTIONS[fleetForFaction(this.factionName)?.identity]?.label.toUpperCase() || theme.label;
+    // (the name from the faction table: a mod's REBEL may be the Confederacy)
+    const theme = { ...factionTheme(this.factionName) },
+      identity = fleetForFaction(this.factionName)?.identity;
+    theme.label = SF_FACTIONS[identity]?.label.toUpperCase() || theme.label;
+    // (a mod's sides have their own short name and colour; the base game's three keep theirs)
+    theme.monogram = MONOGRAM[identity] || theme.monogram;
+    if (identity && !['REBELLION', 'EMPIRE', 'ZANN'].includes(identity)) theme.accent = factionAccent(this.factionName) || theme.accent;
 
     const tilesHtml = this.roster
       .map((r, i) => {

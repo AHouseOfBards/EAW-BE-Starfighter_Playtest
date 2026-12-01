@@ -541,6 +541,19 @@ export class StarfighterMode {
     ps.lastShipKey = entry.key;
 
     this.world.onEvent('sfPlayerSpawned', { player, squad: sq, entry });
+    if (entry.hero) {
+      const name = String(entry.name || entry.key).toUpperCase();
+      this.world.onEvent('sfPhaseBanner', {
+        kind: 'hero_arrival',
+        heroKey: entry.key,
+        pilotId: player.id,
+        attackerTeamId: st.team.id,
+        atkTitle: 'FRIENDLY HERO ARRIVED',
+        atkSubtitle: name,
+        defTitle: 'ENEMY HERO ARRIVED',
+        defSubtitle: name
+      });
+    }
     return { ok: true, squad: sq };
   }
 
