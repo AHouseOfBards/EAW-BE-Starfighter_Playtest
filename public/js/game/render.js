@@ -1714,7 +1714,15 @@ export class Renderer {
   }
 
   made(file, x, y, z) {
-    if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') this.fxParticles.burst(file, x, y, z);
+    // A mod's muzzle flash at the guns of the craft being flown from its cockpit would fill the whole view: not drawn
+    // there. (Seen from outside, and on every other craft, it is.)
+    const ch = this.chase;
+    if (ch?.inCockpit) {
+      const c = this.camera.position,
+        near = Math.max(12, (ch.size || 8) * 3);
+      if ((x - c.x) ** 2 + (y - c.y) ** 2 + (z - c.z) ** 2 < near * near) return;
+    }
+    if (file &&this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') this.fxParticles.burst(file, x, y, z);
   }
 
   attachFx(u, file, seconds, boneNames = null) {

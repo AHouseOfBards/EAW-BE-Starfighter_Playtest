@@ -651,11 +651,32 @@ export class CockpitView {
     g.fillText('BST', 536, 92);
     drawSegs(572, 81, 176, 12, abF, '#f2b846', 10);
 
-    const flightStats = [
-      { text: `SPD ${Math.round(fighter?.speed || 0)}`, widest: 'SPD 000', color: '#f2e6c2' },
-      { text: `THR ${Math.round((state?.throttle ?? 0.66) * 100)}%`, widest: 'THR 100%', color: '#f2e6c2' }
-    ];
-    drawRow(g, flightStats, 536, 120, 212, 14, MFD_FONT);
+    // Speed, on a scale to the fastest the craft can cruise: up to full throttle in the panel's colour, cruising past it
+    // in blue, with a mark at full throttle. Then the heat of the guns, orange near overheating, red while they cannot
+    // fire. (Outside the Starfighter modes, speed and throttle as figures.)
+    const top = state?.speedTop || 0;
+    if (top > 0) {
+      const most = Math.max(top, state.cruiseTop || 0) * 1.04,
+        spd = Math.max(0, fighter?.speed || 0),
+        cruising = spd > top * 1.01;
+      g.fillStyle = cruising ? '#6bd6ff' : '#f2e6c2';
+      g.fillText('SPD', 536, 111);
+      drawSegs(572, 100, 176, 12, spd / most, '#6bd6ff', 10);
+      drawSegs(572, 100, 176, 12, Math.min(spd, top) / most, '#e6d39c', 10);
+      const mx = 572 + (176 * top) / most;
+      g.fillStyle = '#fff3d0';
+      g.fillRect(mx - 1, 97, 2, 18);
+      const heat = Math.max(0, Math.min(1, state.heat || 0));
+      g.fillStyle = state.gunsLocked ? '#ff5a47' : '#f2c96b';
+      g.fillText('GUN', 536, 130);
+      drawSegs(572, 119, 176, 12, heat, state.gunsLocked ? '#ff5a47' : heat >= state.heatWarn ? '#ff9f1c' : '#f2c96b', 10);
+    } else {
+      const flightStats = [
+        { text: `SPD ${Math.round(fighter?.speed || 0)}`, widest: 'SPD 000', color: '#f2e6c2' },
+        { text: `THR ${Math.round((state?.throttle ?? 0.66) * 100)}%`, widest: 'THR 100%', color: '#f2e6c2' }
+      ];
+      drawRow(g, flightStats, 536, 120, 212, 14, MFD_FONT);
+    }
     g.fillStyle = (state?.torpAmmo ?? 0) > 0 ? '#ffe07a' : '#ff6b57';
     g.font = `bold 13.5px ${MFD_FONT}`;
     if (state?.canTorp || (state?.torpAmmo ?? 0) > 0) {

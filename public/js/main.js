@@ -1955,6 +1955,15 @@ class Game {
     }
   }
 
+  // A networked Starfighter battle never pauses, for its host or anyone else: the others are still flying. (A menu that
+  // would pause a battle leaves this one running, and its view with it.)
+  get paused() {
+    return !!this.pauseOn && !this.sfNet;
+  }
+  set paused(on) {
+    this.pauseOn = on;
+  }
+
   togglePause() {
     if (this.lock) this.lock.togglePause();
     else this.paused = !this.paused;
@@ -2437,8 +2446,7 @@ class Game {
       this.mirror.frame(real);
       diag.lap('logic');
     } else if (this.lock) this.lockFrame(real);
-    else if ((!this.paused || this.sfNet) && !this.tacticalMovies?.pausesMode) {
-      // (a networked starfighter battle never pauses: the others are still flying)
+    else if (!this.paused && !this.tacticalMovies?.pausesMode) {
       const w = this.world;
       this.settle();
       this.owed = Math.min((this.owed || 0) + real * this.speed, 4 * TICK);
@@ -2967,7 +2975,7 @@ async function boot() {
       players: players.map(p => ({ ...p, ...(mptest && p.human ? { peer: 0, name: 'Test' } : {}) })),
       ...(params.has('spectate') ? { spectate: true } : {}),
       // ?sfhost=<room>: host the starfighter battle for pilots joining with ?sfjoin=<room>
-      ...(params.has('sfmode') && params.has('sfhost') ? { sfNet: { role: 'host', room: params.get('sfhost'), name: params.get('name') || 'Host' } } : {})
+      ...(params.has('sfmode') && params.has('sfhost') ? { sfNet: { role: 'host', room: params.get('sfhost'), name: params.get('name') || 'Host', relaunch } } : {})
     })
       .start()
       .catch(e => {
@@ -3522,7 +3530,7 @@ async function boot() {
       S.send(0, { k: 'hello', name });
     });
     audio.unlock?.();
-    launch({ ...setup, sfNet: { role: 'client', session: S, me: S.id, name } });
+    launch({ ...setup, sfNet: { role: 'client', session: S, me: S.id, name, relaunch } });
     return;
   }
   if (params.has('mpjoin')) {

@@ -1546,7 +1546,9 @@ async function openStaging(args) {
       b.append(label, count);
       b.disabled = full;
       b.onclick = () => {
-        box.remove();
+        // (the picture stays up until the loading screen covers it: the lobby's set-up behind it is not this battle's)
+        row.remove();
+        panel.firstElementChild.textContent = 'JOINING THE BATTLE';
         note.textContent = 'Joining the battle...';
         net.send(0, { k: 'sf-side', team: t });
       };

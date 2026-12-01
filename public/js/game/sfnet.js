@@ -1391,16 +1391,18 @@ export class SfNet {
     const u = this.byId.get(id);
     if (!u || u.dead) return;
     if (!(s.fl & 1)) return;
-    // (the copy is drawn SNAP.delay behind the host: an arrival that far less along, a departure that far less gone)
+    // (the copy is drawn SNAP.delay behind the host: an arrival that far less along, a departure that far less gone,
+    // held or not, so a jump never steps back when its hold ends)
     const out = !!(s.fl & 2),
-      f = Math.max(0, Math.min(HYPER.frames - 1e-3, s.hf + (s.fl & 4 ? 0 : SNAP.delay * LOGIC_FPS * (out ? 1 : -1)))),
+      f = Math.max(0, Math.min(HYPER.frames - 1e-3, s.hf + SNAP.delay * LOGIC_FPS * (out ? 1 : -1))),
       h = u.hyper;
     if (!h || !!h.out !== out) {
       // one the copy has flown to its end already is not flown again from a late snapshot
       if (out ? u.netLeft : u.netArrived) return;
       if (out) u.netLeft = true;
       else u.netArrived = true;
-      u.hyper = { f, tx: s.tx, ty: s.ty, h: s.th, shown: !!(s.fl & 8), out };
+      // (an arrival shows once the copy's own jump is that far along, not when the host's is)
+      u.hyper = { f, tx: s.tx, ty: s.ty, h: s.th, shown: out || f >= HYPER.show, out };
       if (!u.hyper.shown && u.obj && !this.world.modelOpts?.headless) {
         u.obj.scale.setScalar(1e-4);
         u.obj.updateMatrix();
@@ -1521,7 +1523,10 @@ export class SfNet {
         if (S[i].t >= c) break;
         a = S[i];
       }
-      const k = b.t > a.t ? Math.max(0, Math.min(1, (c - a.t) / (b.t - a.t))) : 1,
+      // Past the newest news, a ship sent less often than every snapshot (ships, far fighters) goes on as it was going,
+      // for at most one more gap between its news, instead of stopping until the next.
+      if (c > b.t && a === b && S.length > 1) a = S[S.length - 2];
+      const k = b.t > a.t ? Math.max(0, Math.min(2, (c - a.t) / (b.t - a.t))) : 1,
         n = k < 0.5 ? a : b;
       if (u.netUnseen) this.seen(u);
       if (u.maxHealth > 0) u.health = Math.max(n.hp > 0 ? 1e-3 : 0, n.hp * u.maxHealth);

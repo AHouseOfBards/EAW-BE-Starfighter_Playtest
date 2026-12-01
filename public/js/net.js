@@ -3,6 +3,8 @@ import { LOBBY } from './deploy.js';
 const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
 const DIRECT_TIMEOUT = 8000;
 const PING_EVERY = 25000;
+// (how long a joined page waits to hear its host after the lobby closed the room, before taking the host as gone)
+const ROOMLESS_QUIET = 8000;
 const PART = 20000,
   MAX_PARTS = 4000,
   MAX_OPEN_PARTS = 4,
@@ -323,7 +325,18 @@ export class NetSession extends Emitter {
   roomGone() {
     if (this.closing) return;
     if (!this.host && this.links.get(0)?.direct()) {
+      // The lobby closes a room when its host leaves, or when it has lost the host's connection to the lobby alone.
+      // Play goes on over the direct link while the host is still heard on it; ROOMLESS_QUIET without a word from
+      // the host means the host has gone.
       this.roomless = true;
+      clearInterval(this.roomlessTimer);
+      this.roomlessTimer = setInterval(() => {
+        if (this.closing) return clearInterval(this.roomlessTimer);
+        if (performance.now() - (this.heardHost || 0) < ROOMLESS_QUIET) return;
+        clearInterval(this.roomlessTimer);
+        this.closing = true;
+        this.emit('closed', 'host left');
+      }, 1000);
       return;
     }
     this.closing = true;
@@ -357,6 +370,7 @@ export class NetSession extends Emitter {
   }
 
   receive(from, msg) {
+    if (from === 0) this.heardHost = performance.now();
     if (this.gated && !this.admitted.has(from) && (!msg || msg._part !== undefined || msg.k !== 'hello')) return;
     if (msg && msg._part !== undefined) {
       // a peer's split message: bound its size and how many are open at once, so a bad peer can't eat memory
@@ -446,6 +460,7 @@ export class NetSession extends Emitter {
   }
 
   close() {
+    clearInterval(this.roomlessTimer);
     if (this.closing && !this.links.size) return;
     this.closing = true;
     this.ping?.stop();

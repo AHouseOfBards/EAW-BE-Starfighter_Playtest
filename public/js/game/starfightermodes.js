@@ -30,11 +30,12 @@ export const SF_MODES = {
     label: 'Deep Strike',
     title: 'DEEP STRIKE',
     squads: 5,
-    // A small raid on a small map: room for the target, its cruisers and both launch points, and no more.
+    // A small raid: room for the target, its cruisers and both launch points, and no more. On a larger map it is fought
+    // in an area this wide in the middle of it (sfModeArea).
     minMap: 8000,
-    maxMap: 12200,
+    area: 12200,
     about:
-      'A raid on a lone capital ship, a starbase or a convoy of six transports. Attackers have limited tickets to break through its escorts and destroy it before it escapes or help arrives. If one transport escapes, the defenders win. Bomber strikes do most of the damage. Defenders respawn without limit. Small maps only.'
+      'A raid on a lone capital ship, a starbase or a convoy of six transports. Attackers have limited tickets to break through its escorts and destroy it before it escapes or help arrives. If one transport escapes, the defenders win. Bomber strikes do most of the damage. Defenders respawn without limit.'
   }
 };
 
@@ -70,6 +71,18 @@ export function sfModeFitsMap(k, width, height) {
   const small = Math.min(width, height),
     big = Math.max(width, height);
   return (!m.minMap || small >= m.minMap) && (!m.maxMap || big <= m.maxMap);
+}
+
+// Where a battle of mode `k` is fought on a map whose play area runs from `min` to `max`: all of it, or for a mode
+// with an area, that much of its middle (or all of a smaller map).
+export function sfModeArea(k, min, max) {
+  const a = SF_MODES[sfModeKey(k)]?.area;
+  if (!a) return { min, max };
+  const cx = (min.x + max.x) / 2,
+    cy = (min.y + max.y) / 2,
+    hx = Math.min(a, max.x - min.x) / 2,
+    hy = Math.min(a, max.y - min.y) / 2;
+  return { min: { x: cx - hx, y: cy - hy }, max: { x: cx + hx, y: cy + hy } };
 }
 
 const limited = k => !!(SF_MODES[sfModeKey(k)]?.minMap || SF_MODES[sfModeKey(k)]?.maxMap);
