@@ -8,7 +8,8 @@ const ROOMLESS_QUIET = 8000;
 const PART = 20000,
   MAX_PARTS = 4000,
   MAX_OPEN_PARTS = 4,
-  FAST_MAX = 15000;
+  FAST_MAX = 15000,
+  FAST_BACKLOG = 256 * 1024;
 // a gated host hears only 'hello' from a peer it has not admitted, and drops it if it isn't admitted in time
 const ADMIT_WAIT = 120000,
   PASSWORD_TRIES = 5;
@@ -123,7 +124,8 @@ class Link {
     this.pc.onconnectionstatechange = () => {
       const st = this.pc.connectionState;
       if (st === 'failed' && this.mode === 'connecting') this.useRelay();
-      else if ((st === 'failed' || st === 'closed') && this.mode === 'direct') this.session.lost(this.peer);
+      else if (st === 'failed' && this.mode === 'direct') this.fallBack();
+      else if (st === 'closed' && this.mode === 'direct') this.session.lost(this.peer);
     };
     if (initiator) {
       this.attach(this.pc.createDataChannel('game', { ordered: true }));
@@ -169,7 +171,10 @@ class Link {
       if (m !== undefined) this.session.receive(this.peer, m);
     };
     dc.onclose = () => {
-      if (this.mode === 'direct') this.session.lost(this.peer);
+      if (this.mode !== 'direct') return;
+      const st = this.pc.connectionState;
+      if (st === 'failed' || st === 'disconnected') this.fallBack();
+      else this.session.lost(this.peer);
     };
   }
 
@@ -183,8 +188,23 @@ class Link {
 
   sendFast(msg) {
     const s = this.fast && this.mode === 'direct' && this.fast.readyState === 'open' ? JSON.stringify(msg) : null;
-    if (s && s.length <= FAST_MAX) this.fast.send(s);
-    else this.send(msg);
+    if (s && s.length <= FAST_MAX) {
+      // (an unordered message a backed-up channel would deliver late is worth nothing: the next one replaces it)
+      if (this.fast.bufferedAmount > FAST_BACKLOG) return;
+      try {
+        this.fast.send(s);
+      } catch {}
+    } else this.send(msg);
+  }
+
+  // A direct link that failed after it was working: carry on over the relay, if the peer is still in the lobby and this
+  // page still has it. The peer is told, as when a link is set up over the relay.
+  fallBack() {
+    if (this.mode !== 'direct') return;
+    const S = this.session;
+    if (S.closing || S.leftLobby.has(this.peer) || S.ws?.readyState !== 1) return S.lost(this.peer);
+    this.forceRelay();
+    S.out({ t: 'to', to: this.peer, d: { relay: true } });
   }
 
   useRelay() {
@@ -232,7 +252,12 @@ class Link {
   }
 
   sendText(s) {
-    if (this.mode === 'direct' && this.dc?.readyState === 'open') this.dc.send(s);
+    if (this.mode === 'direct' && this.dc?.readyState === 'open')
+      try {
+        this.dc.send(s);
+      } catch (e) {
+        console.warn('[net] send', e);
+      }
     else this.session.out({ t: 'to', to: this.peer, d: { m: s } });
   }
 
@@ -257,6 +282,7 @@ export class NetSession extends Emitter {
     this.host = false;
     this.parts = 0;
     this.pieces = new Map();
+    this.leftLobby = new Set();
     this.admitted = new Set();
     this.waits = new Map();
     this.tries = new Map();
@@ -326,9 +352,10 @@ export class NetSession extends Emitter {
     if (this.closing) return;
     if (!this.host && this.links.get(0)?.direct()) {
       // The lobby closes a room when its host leaves, or when it has lost the host's connection to the lobby alone.
-      // Play goes on over the direct link while the host is still heard on it; ROOMLESS_QUIET without a word from
-      // the host means the host has gone.
+      // Play goes on over the direct link. A Starfighter battle (watchHost: its host is heard many times a second)
+      // takes ROOMLESS_QUIET without a word from the host as the host having gone.
       this.roomless = true;
+      if (!this.watchHost) return;
       clearInterval(this.roomlessTimer);
       this.roomlessTimer = setInterval(() => {
         if (this.closing) return clearInterval(this.roomlessTimer);
@@ -354,6 +381,7 @@ export class NetSession extends Emitter {
       this.emit('join', msg.id, msg.name);
     } else if (msg.t === 'leave' && this.host) {
       if (msg.bye || !this.links.get(msg.id)?.direct()) this.lost(msg.id);
+      else this.leftLobby.add(msg.id);
     } else if (msg.t === 'closed') this.roomGone();
     else if (msg.t === 'listing') this.emit('listing', !!msg.ok, String(msg.why || ''));
     else if (msg.t === 'from') {
@@ -382,7 +410,13 @@ export class NetSession extends Emitter {
       let got = this.pieces.get(key);
       if (!got) {
         const open = [...this.pieces.keys()].filter(k => k.startsWith(from + ':'));
-        if (open.length >= MAX_OPEN_PARTS) this.pieces.delete(open[0]);
+        if (open.length >= MAX_OPEN_PARTS) this.pieces.delete(open.shift());
+        // (all of a peer's open split messages together: no more pieces than the largest one message may have)
+        let held = open.reduce((t, k) => t + this.pieces.get(k).n, 0);
+        while (open.length && held + n > MAX_PARTS) {
+          held -= this.pieces.get(open[0]).n;
+          this.pieces.delete(open.shift());
+        }
         this.pieces.set(key, (got = { n, have: 0, s: new Array(n) }));
       }
       // each piece once, by its index: a repeated or out-of-range piece can't grow the buffer
@@ -401,6 +435,8 @@ export class NetSession extends Emitter {
     if (!link) return;
     link.close();
     this.links.delete(peer);
+    this.leftLobby.delete(peer);
+    for (const k of [...this.pieces.keys()]) if (k.startsWith(peer + ':')) this.pieces.delete(k);
     this.admitted.delete(peer);
     this.tries.delete(peer);
     clearTimeout(this.waits.get(peer));

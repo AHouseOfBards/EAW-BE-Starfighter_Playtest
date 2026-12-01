@@ -4,6 +4,7 @@ import { DS_VARIANTS, SF_MODES, sfModeFitsMap, sfModeFog, sfModeKey } from './st
 import { skirmishMaps, mapPlaySize, mapTitle, loadMapPreview } from '../ted.js';
 import { stageStart, toMainMenu } from './transit.js';
 import { sfNetLink } from './sfnet.js';
+import { shareDynamicMap } from './dynamicmap.js';
 import { seconds } from './sfnotices.js';
 
 const STYLE_ID = 'sbf-eaw-scoreboard-styles';
@@ -453,6 +454,8 @@ export function buildNextSetup(baseSetup, card, swapSides, gonePeers) {
     seed: (Math.random() * 0x7fffffff) | 0
   };
   delete next.net;
+  // (a packed dynamic map is for its own map only)
+  if (next.dynamicMap && next.dynamicMap.file !== next.mapFile) delete next.dynamicMap;
   // a battle joined while it was fought (sfnet.js): its link and its pilots are the running battle's, not the next one's
   delete next.sfNet;
   delete next.sfNetPlayers;
@@ -541,6 +544,7 @@ export async function showStarfighterScoreboard(game, won) {
     let countdownSec = 20;
     let myVote = -1;
     const votesByPeer = new Map(); // host-only: peerId -> cardIdx
+    const voteAt = new Map(); // host-only: peerId -> when its vote last counted
     let voteCounts = [0, 0, 0];
     let navEls = [];
     let focusIdx = 0;
@@ -662,9 +666,9 @@ export async function showStarfighterScoreboard(game, won) {
       syncSwapLabel();
     };
 
-    const hostAdvanceMatch = () => {
-      if (closed || !isMp || !isHost) return;
-      if (!ballot.length) return;
+    let advancing = false;
+    const hostAdvanceMatch = async () => {
+      if (closed || advancing || !isMp || !isHost) return;
       let winIdx = 0;
       let best = -1;
       for (let i = 0; i < ballot.length; i++) {
@@ -674,11 +678,18 @@ export async function showStarfighterScoreboard(game, won) {
           winIdx = i;
         }
       }
-      const picked = ballot[winIdx] || ballot[0];
+      // (with no cards on the ballot, the same battle again)
+      const picked = ballot[winIdx] || ballot[0] || {};
       // Players who left during the battle are known to the running lockstep, not to the setup it started from.
       const gone = new Set([...(net.gone || []), ...(game.lock?.gone || [])]);
       const built = buildNextSetup(game.setup, picked, swapSides, gone);
       const nextSetup = net.sf ? net.seat(built, swapSides) : built;
+      // (every pilot builds a dynamic map from the host's copy of it)
+      if (net.sf) {
+        advancing = true;
+        await shareDynamicMap(nextSetup).catch(() => {});
+        if (closed) return;
+      }
       const nextEpoch = Math.max(net.epoch || 0, game.lock?.epoch || 0) + 1;
       net.session?.broadcast?.({ k: 'sfNextMatch', setup: nextSetup, epoch: nextEpoch, swap: !!swapSides });
       cleanup();
@@ -773,6 +784,10 @@ export async function showStarfighterScoreboard(game, won) {
               syncSwapLabel();
             }
           } else if (m.k === 'sfVote' && isHost && Number.isInteger(m.idx)) {
+            // (a page's votes count at most a few times a second: each one goes out to every page)
+            const t = performance.now();
+            if (t - (voteAt.get(from) ?? -Infinity) < 250 || votesByPeer.get(from) === m.idx) return;
+            voteAt.set(from, t);
             votesByPeer.set(from, m.idx);
             hostBroadcastVotes();
           } else if (m.k === 'sfVotes' && !isHost) {
@@ -798,17 +813,18 @@ export async function showStarfighterScoreboard(game, won) {
           }
         })
       );
-      offs.push(
-        net.session.on('closed', () => {
-          if (closed) return;
-          const cdEl = el.querySelector('[data-sf-countdown]');
-          if (cdEl) cdEl.textContent = 'HOST DISCONNECTED';
-          if (timerId) {
-            clearInterval(timerId);
-            timerId = 0;
-          }
-        })
-      );
+      const hostGone = () => {
+        if (closed) return;
+        const cdEl = el.querySelector('[data-sf-countdown]');
+        if (cdEl) cdEl.textContent = 'HOST DISCONNECTED';
+        if (timerId) {
+          clearInterval(timerId);
+          timerId = 0;
+        }
+      };
+      offs.push(net.session.on('closed', hostGone));
+      // (the host may have gone during the ending, before this scoreboard opened)
+      if (!isHost && net.session.closing) hostGone();
     }
 
     const cardCount = () => el.querySelectorAll('[data-sf-card]').length;

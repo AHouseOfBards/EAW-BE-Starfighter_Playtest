@@ -80,7 +80,11 @@ class Link {
       },
       admit() {},
       kick() {},
-      askPassword() {}
+      askPassword() {},
+      // (SF_RELAY=1 runs the whole test as if the page could only reach the host through the lobby relay)
+      linkMode() {
+        return process.env.SF_RELAY ? 'relay' : 'direct';
+      }
     };
     this[role] = S;
     return S;
@@ -88,11 +92,17 @@ class Link {
   post(role, peer, msg, fast) {
     const text = JSON.stringify(msg);
     this.bytes[role] += text.length;
+    this.count = (this.count || 0) + (role === 'host' ? 1 : 0);
     if (process.env.DBG && role === 'host') {
       const by = (this.by ||= {});
       for (const k of Object.keys(msg)) by[msg.k + '.' + k] = (by[msg.k + '.' + k] || 0) + JSON.stringify(msg[k]).length;
     }
     if (fast && this.drop && Math.random() < this.drop) return;
+    if (process.env.SF_LOSE && role === 'host' && (msg.k === 'sf-e' || (msg.k === 'sf-b' && msg.b.some(x => x.k === 'sf-e'))) && (this.sent = (this.sent || 0) + 1) % 40 === 0) {
+      this.lost = (this.lost || 0) + 1;
+      return;
+    }
+    if (process.env.SF_LOSE && role === 'client' && msg.k === 'sf-resync') this.resyncs = (this.resyncs || 0) + 1;
     const to = role === 'host' ? this.client : this.host,
       from = role === 'host' ? 0 : this.client.id;
     this.queue.push({ at: this.t + LATENCY, to, from, text });
@@ -141,11 +151,13 @@ async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'E
   const clientGame = { world: C, setup: { starfighterMode: kind }, ui, message() {} };
   const clientNet = new SfNet(clientGame, { role: 'client', session: link.session('client', 1), now: () => link.t * 1000 });
   hostNet.peerOf(1, 'Joiner');
-  clientNet.start();
-  link.pump(t);
-  // the page asks for a side; the host gives it an AI pilot's seat (as the game list's join does)
+  // the page asks for a side; the host gives it an AI pilot's seat (as the game list's join does), then the page's
+  // battle starts
   link.client.send(0, { k: 'hello', name: 'Joiner' });
   link.client.send(0, { k: 'sf-side', team: 1 });
+  link.pump(t);
+  clientNet.start();
+  link.pump(t);
   const errs = [];
   // once seated, the pilot picks a craft (the request goes to the host) and flies it when it comes, as the page does
   let picked = false,
@@ -208,7 +220,7 @@ async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'E
       errs.push(e);
       if (errs.length > 3) break;
     }
-    if (clientNet.ready && hostBytesAt === null && t > joinAt + 3) hostBytesAt = { t, b: link.bytes.host };
+    if (clientNet.ready && hostBytesAt === null && t > joinAt + 3) hostBytesAt = { t, b: link.bytes.host, n: link.count || 0 };
     const me = C.players.find(p => p.human && p.peer === 1);
     if (me && !picked && clientNet.ready) {
       picked = true;
@@ -266,6 +278,10 @@ async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'E
   }
   if (errs.length) throw errs[0];
   assert.ok(clientNet.ready, kind + ': the page joined (got the roster)');
+  if (process.env.SF_LOSE) {
+    console.log(`  lost ${link.lost || 0} of the host's news, page asked for the battle ${link.resyncs || 0} times`);
+    assert.ok(link.resyncs > 0, kind + ': a page that lost news asked for the battle again');
+  }
   const live = w => new Set([...w.units.filter(u => !u.dead).map(u => u.id), ...w.squads.filter(q => !q.dead).map(q => q.id)]);
   link.pump(t + 1);
   const hs = live(H),
@@ -274,12 +290,13 @@ async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'E
     extra = [...cs].filter(id => !hs.has(id));
   const secs = t - hostBytesAt.t,
     kbs = (link.bytes.host - hostBytesAt.b) / 1024 / secs,
+    mps = ((link.count || 0) - hostBytesAt.n) / secs,
     up = link.bytes.client / 1024 / seconds;
   const hh = H.starfighterMode.getHudState(H.players[0]),
     ch = C.starfighterMode.getHudState(C.players[0]);
   const seat = C.players.find(p => p.human && p.peer === 1);
   console.log(
-    `${kind}: host ${hs.size} live, copy ${cs.size} (missing ${missing.length}, extra ${extra.length}); host sends ${kbs.toFixed(1)} KB/s, page ${up.toFixed(1)} KB/s; fighter error mean ${(sumErr / Math.max(1, samples)).toFixed(1)} worst ${worst.toFixed(0)} (${worstAt}); seat ${seat ? seat.name + ' #' + seat.id + ' team ' + seat.team.id : 'none'}; events ${events.length}`
+    `${kind}: host ${hs.size} live, copy ${cs.size} (missing ${missing.length}, extra ${extra.length}); host sends ${kbs.toFixed(1)} KB/s in ${mps.toFixed(1)} messages/s, page ${up.toFixed(1)} KB/s; fighter error mean ${(sumErr / Math.max(1, samples)).toFixed(1)} worst ${worst.toFixed(0)} (${worstAt}); seat ${seat ? seat.name + ' #' + seat.id + ' team ' + seat.team.id : 'none'}; events ${events.length}`
   );
   if (process.env.DBG) console.log(Object.entries(link.by).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => k + ' ' + (v / 1024 / (t - joinAt)).toFixed(1)).join(', '));
   if (process.env.DBG) {

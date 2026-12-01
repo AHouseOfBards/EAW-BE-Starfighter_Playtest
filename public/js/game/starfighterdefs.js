@@ -684,7 +684,8 @@ export function starfighterProfileForType(type) {
 export const SF_ARCHETYPES = {
   light: { profile: 'light', size: 7 }, // TIE Fighter
   multirole: { profile: 'xwing', size: 5 }, // X-wing
-  interceptor: { profile: 'interceptor', size: 5 }, // TIE Interceptor / A-wing
+  interceptor: { profile: 'interceptor', size: 5 }, // TIE Interceptor
+  shieldedInterceptor: { profile: 'awing', size: 5 }, // A-wing: an interceptor its mod gives shields
   heavy: { profile: 'tiedefender', size: 3 }, // TIE Defender: a heavy fighter, counted as a bomber
   bomber: { profile: 'ywing', size: 3 }, // Y-wing / TIE Bomber
   heavyBomber: { profile: 'bwing', size: 3 }, // B-wing
@@ -694,10 +695,13 @@ export const SF_ARCHETYPES = {
 };
 
 // Gives a craft type its archetype: the profile it flies with (and any tweak of it) and its squadron size.
-export function setCraftArchetype(type, arch, { size, tweak } = {}) {
+export function setCraftArchetype(type, arch, { size, tweak, elite } = {}) {
   const a = SF_ARCHETYPES[arch];
   if (!type || !a) return;
   const base = STARFIGHTER_PROFILES[a.profile];
+  // (an Elite interceptor is worth its Battle Points over the free one: shields at least, and harder-hitting guns)
+  if (elite && !tweak && (arch === 'interceptor' || arch === 'shieldedInterceptor'))
+    tweak = { sfShield: Math.max(base.sfShield || 0, 38), sfShieldRegen: Math.max(base.sfShieldRegen || 0, 4), laserDmg: (base.laserDmg || 3.85) * 1.1 };
   type._sbfProfile = tweak ? { ...base, ...tweak, id: base.id } : base;
   type._sfArch = arch;
   type._sfSquadSize = size || a.size;
@@ -772,16 +776,26 @@ export function sfCraftFlight(type) {
   return out;
 }
 
+// Whether a craft's only guns are ion cannons (base TIE Defender, TR Scarssis): in the Starfighter modes it fires lasers
+// as its main guns and the ion cannons as its alternate fire, and carries no torpedoes or missiles.
+export function sfIonOnly(unit) {
+  if (!unit || unit.sfIonOnly !== undefined) return !!unit?.sfIonOnly;
+  const guns = (unit.hardpoints || []).filter(h => h.isWeapon && h.proj && !/TORPEDO|MISSILE|BOMB/i.test(h.proj.name));
+  return (unit.sfIonOnly = !unit.weapon && guns.length > 0 && guns.every(h => /ION/i.test(h.proj.name)));
+}
+
 export function starfighterCapabilities(unit) {
   const type = unit?.type || unit;
   const profile = starfighterProfileForType(type);
   const hasSFoils = starfighterHasSFoils(unit);
+  const ionAlt = !!unit?.hardpoints && sfIonOnly(unit);
   const hasTorpHp = !!unit?.hardpoints?.some(h => h.isWeapon && h.alive && h.proj && /TORPEDO|MISSILE/i.test(h.proj.name));
-  const canTorp = !!(hasTorpHp || profile.canTorp);
+  const canTorp = !ionAlt && !!(hasTorpHp || profile.canTorp);
   return {
     profile,
     hasSFoils,
     hasAutoTurret: !!profile.hasAutoTurret,
+    ionAlt,
     canTorp,
     ordnanceKind: profile.ordnanceKind || (canTorp ? 'torpedo' : 'none'),
     torpMax: canTorp ? profile.torpMax || 6 : 0,

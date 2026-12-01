@@ -1793,10 +1793,11 @@ function evaluateDirective(world, u, dt, ctx) {
 
     const dist = Math.max(460, u.speed * 2.1);
     // Subtle helical corkscrew offset during defensive breaks & missile dodges for Star Wars evasive banking
-    const helix = fg.evadeMode === 'missile' || fg.evadeMode === 'jink' ? Math.sin(world.time * 3.4 + u.id * 1.3) * 75 : 0;
+    const weave = skill.breakHelix ?? 75,
+      helix = (fg.evadeMode === 'missile' || fg.evadeMode === 'jink') && weave > 0 ? Math.sin(world.time * 3.4 + u.id * 1.3) * weave : 0;
     const gx = u.x + Math.cos(fg.evadeHeading) * dist - Math.sin(fg.evadeHeading) * helix;
     const gy = u.y + Math.sin(fg.evadeHeading) * dist + Math.cos(fg.evadeHeading) * helix;
-    const gzHelix = clamp(fg.evadeZ + Math.cos(world.time * 3.4 + u.id * 1.3) * (helix ? 55 : 0), Z_LEASH_MIN, Z_LEASH_MAX);
+    const gzHelix = clamp(fg.evadeZ + Math.cos(world.time * 3.4 + u.id * 1.3) * (helix ? (55 * weave) / 75 : 0), Z_LEASH_MIN, Z_LEASH_MAX);
     // A craft whose own guns turn all the way round (the Millennium Falcon's) goes on firing them at its pursuer.
     const back =
       sf && skill.judgement >= 0.5 && canBurstNow && fg.evadeThreat && fg.evadeMode !== 'missile' && u.weapon && !u.type?.bool?.('Fires_Forward') && world.fireConeOf?.(u).yaw > 3 && fightable(u, fg.evadeThreat)

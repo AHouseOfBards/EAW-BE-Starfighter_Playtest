@@ -795,8 +795,14 @@ function markCraft(row, src = {}) {
   for (const [key, kind] of kinds) {
     const t = db.type(key);
     if (!t) continue;
-    const craft = row.crafts?.[key];
+    let craft = row.crafts?.[key];
     const members = [...new Set(t.list?.('Squadron_Units') || [])].map(n => db.type(n)).filter(Boolean);
+    // (an interceptor its mod gives shields keeps them; an Elite one gets its edge: setCraftArchetype)
+    if (craft?.arch === 'interceptor') {
+      const shielded = [t, ...members].some(u => (u.num?.('Shield_Points', 0) || 0) > 0),
+        elite = !!(row.roster || []).find(r => r.key === key)?.elite;
+      craft = { ...craft, arch: shielded ? 'shieldedInterceptor' : 'interceptor', elite };
+    }
     for (const u of [t, ...members]) {
       if (kind && !u._sfKind) u._sfKind = kind;
       if (src.modelMetres) u._sfModelMetres = src.modelMetres;

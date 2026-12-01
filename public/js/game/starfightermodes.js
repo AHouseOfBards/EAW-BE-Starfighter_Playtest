@@ -61,8 +61,13 @@ export function sfModeKey(k) {
 
 export const isSfMode = k => !!sfModeKey(k);
 
-// Starfighter squadrons (and pilot seats) a side in a mode.
+// Starfighter squadrons a side in a mode.
 export const sfSquadsPerSide = k => SF_MODES[sfModeKey(k)]?.squads || 5;
+
+// Human pilots a battle takes at most, half a side: AI flies the other squadrons.
+export const SF_MAX_PILOTS = 16;
+// Human pilot seats a side in a mode: one a squadron, up to half of SF_MAX_PILOTS.
+export const sfPilotsPerSide = k => Math.min(sfSquadsPerSide(k), SF_MAX_PILOTS / 2);
 
 // Whether a mode can be played on a map whose play area is `width` by `height`.
 export function sfModeFitsMap(k, width, height) {

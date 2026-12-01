@@ -861,7 +861,7 @@ export class ChaseView {
   showReticle(on) {
     if (!this.reticle) {
       const st = (this.styleEl = document.createElement('style'));
-      st.textContent = `body.chase-view canvas { cursor: none !important; }
+      st.textContent = `body.chase-view canvas { cursor: none !important; --cursor-hidden: 1; }
 .chase-reticle { position: fixed; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; z-index: 50; pointer-events: none; color: #d8e6f4; }
 .chase-reticle[data-state="in"] { color: #ff7a3a; }
 .chase-reticle svg { width: 100%; height: 100%; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 2px #000); }

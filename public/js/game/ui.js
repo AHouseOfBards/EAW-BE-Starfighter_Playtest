@@ -390,8 +390,13 @@ export class UI {
       if (e.button === 2 && this.ctl?.battlefront) {
         e.preventDefault();
         const lead = this.direct.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct;
-        const canTorp = lead && starfighterCapabilities(lead).canTorp && (this.torpAmmo ?? 0) > 0 && !(this.torpReloadTimer > 0);
-        if (canTorp && this.flightInput?.sFoils !== false) {
+        const capsT = lead && starfighterCapabilities(lead);
+        const canTorp = lead && capsT.canTorp && (this.torpAmmo ?? 0) > 0 && !(this.torpReloadTimer > 0);
+        if (capsT?.ionAlt && this.flightInput?.sFoils !== false) {
+          // (an ion-only craft's alternate fire: its ion cannons)
+          this.fireTorpPulse = 0.12;
+          this.fireTorpDumbfire = true;
+        } else if (canTorp && this.flightInput?.sFoils !== false) {
           const hasLock = this.torpedoLockTimer >= 2.0 && this.battlefrontTarget && !this.battlefrontTarget.dead;
           this.fireTorpPulse = 0.25;
           this.fireTorpDumbfire = !hasLock;
@@ -2068,8 +2073,12 @@ export class UI {
           }
         }
         if (pad.fireTorp && fi.sFoils !== false) {
-          const canTorp = starfighterCapabilities(lead).canTorp && (this.torpAmmo ?? 0) > 0 && !(this.torpReloadTimer > 0.08);
-          if (canTorp) {
+          const capsT = starfighterCapabilities(lead);
+          const canTorp = capsT.canTorp && (this.torpAmmo ?? 0) > 0 && !(this.torpReloadTimer > 0.08);
+          if (capsT.ionAlt) {
+            this.fireTorpPulse = 0.12;
+            this.fireTorpDumbfire = true;
+          } else if (canTorp) {
             const hasLock = this.torpedoLockTimer >= 2.0 && this.battlefrontTarget && !this.battlefrontTarget.dead;
             this.fireTorpPulse = 0.35;
             this.fireTorpDumbfire = !hasLock;

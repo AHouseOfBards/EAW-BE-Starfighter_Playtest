@@ -170,7 +170,8 @@ export function cockpitFor(shipType) {
   if (named) return named;
   const t = shipType ? db.type?.(shipType) : null;
   if (!t) return 'rebel_xwing';
-  const role = t._sfArch || t._sfKind || (t.categories?.().has('BOMBER') ? 'bomber' : 'multirole');
+  // (a shielded interceptor is still an interceptor)
+  const role = (t._sfArch === 'shieldedInterceptor' ? 'interceptor' : t._sfArch) || t._sfKind || (t.categories?.().has('BOMBER') ? 'bomber' : 'multirole');
   const whose = (t.list?.('Affiliation') || []).join(' ').toUpperCase();
   const side = /EMPIRE/.test(whose) ? 0 : /UNDERWORLD|PIRATE|HUTT/.test(whose) ? 1 : 2;
   return (ROLES[role] || ROLES.multirole)[side];

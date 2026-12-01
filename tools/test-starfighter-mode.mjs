@@ -287,12 +287,17 @@ const bigMap = await loadMap(dynamicName('large', 7));
   w.kill(corvettes[0], p0);
   assert.equal(st1.tickets, beforeScuttle - BF2_CORVETTE_TICKETS, 'a focus corvette lost costs fifteen tickets');
 
-  // Fighters cost one ticket, the pilot's own craft two.
-  const ai = w.units.find(u => u.isFighter && !u.dead && u.player?.team === t1);
+  // An AI craft costs its share of a squadron's five tickets (the fractions carried for its side), the pilot's own
+  // craft two.
+  const ai = w.units.find(u => u.isFighter && !u.dead && u.player?.team === t1 && u.squad?.isSquad);
   if (ai) {
-    const before = st1.tickets;
+    const before = st1.tickets,
+      debt = st1.ticketDebt || 0,
+      size = Math.max(ai.squad.members?.length || ai.squad.type?.list?.('Squadron_Units')?.length || 0, ai.squad.fighters.length),
+      share = 5 / size;
     w.kill(ai, p0);
-    assert.equal(st1.tickets, before - 1, 'an AI fighter lost costs one ticket');
+    assert.equal(st1.tickets, before - Math.floor(debt + share + 1e-9), 'an AI craft lost costs its share of its squadron\'s tickets');
+    assert(Math.abs((st1.ticketDebt || 0) - ((debt + share) % 1)) < 1e-6, 'the rest of its share is carried');
   }
   const before0 = st0.tickets;
   const mine = ps0.squad.fighters.find(f => !f.dead);
