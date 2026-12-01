@@ -28,6 +28,7 @@ const { db, loadGameData } = await import('../public/js/gamedata.js');
 await loadGameData();
 const { loadMap } = await import('../public/js/ted.js');
 const { preloadModels } = await import('../public/js/model.js');
+const { solidOf } = await import('../public/js/game/collmesh.js');
 const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
 const { execute } = await import('../public/js/game/commands.js');
@@ -123,6 +124,7 @@ for (const fac of ['Rebel', 'Empire', 'Underworld']) {
   assert(!stn.sf.nearHull(stn.def.stageAnchor, s, 0), `${fac}: defenders launch from beside the Starbase, not inside it`);
   // A Starbase launches nothing of its own: the defenders are the mode's battle order.
   assert(s.noGarrison, `${fac}: the Starbase has no garrison`);
+  assert(s.rawModel && s.coll === solidOf(s.rawModel), `${fac}: shots stop on the Starbase's visible hull`);
   // Bombers take a Starbase's fighter bays first, then its shield generators.
   const rank = h => h.sfObjectiveRank || 0;
   const bay = s.sfSystems.find(h => /FIGHTER_BAY|HANGAR/i.test(h.kind || '')),

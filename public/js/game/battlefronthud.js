@@ -122,6 +122,7 @@ export class BattlefrontHUD {
       const st = (this.styleEl = document.createElement('style'));
       st.textContent = `#hud > :not(#minimap):not(#messages) { transition: opacity 0.38s ease; }
 body.sbf-flight #hud > :not(#minimap):not(#messages) { opacity: 0 !important; pointer-events: none !important; }
+body.sbf-flight #messages { top: var(--sf-messages-top, calc(var(--unit) * 44)); }
 body.sbf-hud-hidden #minimap, body.sbf-hud-hidden .chase-reticle { opacity: 0 !important; pointer-events: none !important; }
 .sbf-hud { transition: opacity 0.38s ease; }
 body.sbf-cinematic #hud > *, body.sbf-cinematic #buildTag, body.sbf-cinematic .objective-panel, body.sbf-cinematic #view canvas.overlay,
@@ -172,6 +173,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
   destroy() {
     this.canvas?.remove();
     this.styleEl?.remove();
+    if (typeof document !== 'undefined') document.body.style.removeProperty('--sf-messages-top');
+    this.messagesTop = undefined;
     this.canvas = null;
     this.styleEl = null;
     this.ctx = null;
@@ -741,6 +744,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           under: state.sfReward?.text || sf.activeEvent || ''
         });
         topBar = bar;
+        // (the page's messages, chat among them, go just under it)
+        const below = Math.round(bar.bottom + 6 * uiScale);
+        if (below !== this.messagesTop && typeof document !== 'undefined') document.body.style.setProperty('--sf-messages-top', (this.messagesTop = below) + 'px');
 
         // 3D Objective Waypoints (suppressed until hyperspace reversion completes)
         if (!inHyperspace && camera && sf.objectives?.length) {
