@@ -20,6 +20,10 @@ export const FAR = 9000;
 // Ships' shots (the most of a Fleet Battle's) go to a page only this near its camera, unless at its pilot's craft.
 export const SHIP_SHOTS_FAR = 6000;
 export const FAR_EVERY = 3;
+// What a link may have its own of (SfNet `link`: sfport.js has one within a page). `wait` is how much of the display
+// delay covers the gap between snapshots; `far` and `shipShots` are FAR and SHIP_SHOTS_FAR; `mode` and `flags` are how
+// often the mode's state and ships' marks go.
+export const LINK = { every: SNAP.every, wait: 2 * SNAP.every, delay: SNAP.delay, farEvery: FAR_EVERY, far: FAR, shipShots: SHIP_SHOTS_FAR, mode: MODE_EVERY, flags: FLAG_EVERY };
 export const INPUT_EVERY = 1 / 30;
 // Pilots one battle seats on the lobby relay (each costs the relay about 45 messages a second), and how much less often
 // a pilot on it sends its controls.
