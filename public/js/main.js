@@ -1249,7 +1249,7 @@ class Game {
         tiltAsAuthored(u, o);
         u.syncObj();
         u.mapIndex = mapIndex;
-      }
+      } else if (u) u.mapIndex = mapIndex;
     }
     for (const p of teams) {
       if (!p.station) continue;
