@@ -287,8 +287,8 @@ const bigMap = await loadMap(dynamicName('large', 7));
   w.kill(corvettes[0], p0);
   assert.equal(st1.tickets, beforeScuttle - BF2_CORVETTE_TICKETS, 'a focus corvette lost costs fifteen tickets');
 
-  // An AI craft costs its share of a squadron's five tickets (the fractions carried for its side), the pilot's own
-  // craft two.
+  // A craft costs its share of a squadron's five tickets (the fractions carried for its side), the pilot's own the
+  // same as an AI's.
   const ai = w.units.find(u => u.isFighter && !u.dead && u.player?.team === t1 && u.squad?.isSquad);
   if (ai) {
     const before = st1.tickets,
@@ -299,11 +299,13 @@ const bigMap = await loadMap(dynamicName('large', 7));
     assert.equal(st1.tickets, before - Math.floor(debt + share + 1e-9), 'an AI craft lost costs its share of its squadron\'s tickets');
     assert(Math.abs((st1.ticketDebt || 0) - ((debt + share) % 1)) < 1e-6, 'the rest of its share is carried');
   }
-  const before0 = st0.tickets;
-  const mine = ps0.squad.fighters.find(f => !f.dead);
+  const before0 = st0.tickets,
+    debt0 = st0.ticketDebt || 0,
+    mine = ps0.squad.fighters.find(f => !f.dead),
+    mineSize = Math.max(ps0.squad.members?.length || ps0.squad.type?.list?.('Squadron_Units')?.length || 0, ps0.squad.fighters.length);
   mine.sfPiloted = true;
   w.kill(mine, null);
-  assert.equal(st0.tickets, before0 - 2, 'the pilot craft costs two');
+  assert.equal(st0.tickets, before0 - Math.floor(debt0 + 5 / mineSize + 1e-9), 'the pilot craft costs its share, as an AI craft does');
 
   // An ion hit that cuts a fighter's engines shows on it, and for its pilot, exactly as long as it is slowed.
   {
@@ -578,7 +580,7 @@ const bigMap = await loadMap(dynamicName('large', 7));
 {
   const { FA_LEAD, FA_MATCH_TIME } = await import('../public/js/game/starfightermode.js');
   const { sfSquadsPerSide } = await import('../public/js/game/starfightermodes.js');
-  const make = seed => {
+  const make = (seed, kind = 'flash_action', options = undefined) => {
     S.resetEntityIds();
     seedSim(seed);
     const w = new S.World({ scene: new THREE.Scene(), fx: nothing, audio: nothing, map });
@@ -591,10 +593,72 @@ const bigMap = await loadMap(dynamicName('large', 7));
     const t1 = w.addTeam(new S.Team(1, 'Empire'));
     const p0 = w.addPlayer(new S.Player(0, t0, { human: true, credits: 0, color: new THREE.Color(0x00aaff), name: 'P' }));
     w.addPlayer(new S.Player(1, t1, { human: false, credits: 0, color: new THREE.Color(0xff4422), difficulty: 'medium', name: 'AI' }));
-    const sf = (w.starfighterMode = new StarfighterMode(w, 'flash_action'));
+    const sf = (w.starfighterMode = new StarfighterMode(w, kind, options));
     sf.init();
     return { w, sf, t0, t1, p0, events, st0: sf.teamState.get(t0.id), st1: sf.teamState.get(t1.id) };
   };
+  // Repair and re-arm: beside its own side's Hangar ship a Flash Action pilot's craft gets its hull and ordnance back.
+  // In a Deep Strike, where there is none, it gets neither at its launch point nor beside its own side's target.
+  for (const [kind, attackerTeam] of [['flash_action', 0], ['deep_strike', 0], ['deep_strike', 1]]) {
+    const b = make(41, kind, { variant: 'capital', attackerTeam });
+    b.w.sfNoOpening = true;
+    b.sf.beginLiveBattle();
+    for (let i = 0; i < 30 * 12; i++) b.w.update(1 / 30);
+    const ps = b.sf.playerState.get(b.p0.id),
+      lead = ps.squad.isSquad ? ps.squad.fighters.find(f => !f.dead) : ps.squad,
+      flash = kind === 'flash_action',
+      tag = `${kind} (${flash ? 'Hangar ship' : b.st0.attacking ? 'attackers' : 'defenders'})`;
+    assert.equal(!!b.st0.hangarShip, flash, `${tag}: a Hangar ship only in Flash Action`);
+    for (const at of flash ? [b.st0.hangarShip] : [b.st0.stageAnchor, b.st0.target].filter(Boolean)) {
+      lead.fstate.torpAmmo = 0;
+      lead.health = lead.maxHealth * 0.5;
+      lead.lastHitTime = -99;
+      if (ps.squad.direct) ps.squad.direct.rearmAdd = 0;
+      for (let i = 0; i < 90; i++) {
+        // (held there: only the mode's own step is run, so nothing else can heal it or use its ordnance)
+        Object.assign(lead, { x: at.x, y: at.y, z: at.z || 0 });
+        b.sf.update(1 / 30);
+      }
+      assert.equal(lead.fstate.torpAmmo > 0, flash, `${tag}: ordnance ${flash ? 'comes back' : 'does not come back'}`);
+      assert.equal(lead.health > lead.maxHealth * 0.51, flash, `${tag}: the hull ${flash ? 'is repaired' : 'is not repaired'}`);
+      assert.equal(!!lead.sfRepairing, flash, `${tag}: and the pilot is ${flash ? '' : 'not '}told so`);
+    }
+    const hud = b.sf.getHudState(b.p0);
+    assert.equal(hud.canRearm, flash, `${tag}: the HUD knows`);
+    assert.equal(hud.objectives.some(o => o.label === 'HANGAR'), flash, `${tag}: a Hangar marker only where there is one`);
+  }
+  console.log('  repair and re-arm: ok (Flash Action only)');
+
+  // An attack that runs out of time: a short dogfight at level morale decides the next offense. Ships lost in it do not
+  // end it, level morale favours the side that was not attacking, and the next attack sends the next ships.
+  {
+    const { FA_STALL_DOGFIGHT } = await import('../public/js/game/starfightermode.js');
+    const b = make(31);
+    b.w.sfNoOpening = true;
+    b.sf.beginLiveBattle();
+    b.sf.beginOffense(0);
+    assert.equal(b.st1.tier, 1, 'the first attack meets the light frigates');
+    b.sf.phaseTimer = 0.01;
+    b.sf.updateFlashAction(1 / 30);
+    assert.equal(b.sf.phase, 'dogfight', 'an attack out of time goes to a dogfight');
+    assert.equal(b.sf.phaseTimer, FA_STALL_DOGFIGHT, 'a short one');
+    assert.equal(b.sf.morale, 0, 'at level morale');
+    const attacker = b.st0.owner;
+    for (const f of [...b.st1.frigates]) b.w.kill(f, attacker);
+    assert(!b.st1.frigates.some(f => f && !f.dead), 'the frigates are lost in the dogfight');
+    assert.equal(b.sf.phase, 'dogfight', 'which does not end it');
+    assert.equal(b.st1.tier, 1, 'or send the next ships');
+    b.sf.morale = 0;
+    assert.equal(b.sf.dogfightWinner(), 1, 'level: the side that was not attacking');
+    b.sf.morale = 5;
+    assert.equal(b.sf.dogfightWinner(), 0, 'else the side ahead');
+    b.sf.phaseTimer = 0.01;
+    b.sf.updateFlashAction(1 / 30);
+    assert.equal(b.sf.attackerTeamIdx, 0, 'who gets the offense');
+    assert.equal(b.st1.tier, 2, 'against the next ships');
+    assert.equal(b.sf.phase, 'heavy_frigates', 'in the next stage');
+    console.log('  flash action stalled attack: ok');
+  }
   const { w, sf, p0, events, st0, st1 } = make(21);
   execute(w, p0, { c: 'sfSpawn', ship: 'Rebel_X-Wing_Squadron' });
   sf.beginLiveBattle();
@@ -640,7 +704,19 @@ const bigMap = await loadMap(dynamicName('large', 7));
   // only a strike event's bomber is an intercept
   {
     const score = () => events.filter(([k, d]) => k === 'sfScore' && d.reason === 'BOMBER INTERCEPT').length;
+    const seq = st1.aiWaveSeq,
+      flying = st1.aiFighters.length,
+      pilots = () => JSON.stringify([...sf.playerState.values()].map(ps => [ps.player.id, ps.bp, ps.score, ps.kills, ps.deaths, ps.hardpoints]));
+    for (const p of st1.aiPilots) sf.playerState.get(p.id).bp = 5000;
+    const was = pilots();
     const bombers = sf.spawnAiWave(st1, true, 2).flatMap(q => q.fighters);
+    // a strike is an event: its bombers are the commander's, so no pilot's seat, Battle Points or score
+    assert(bombers.length && bombers.every(b => b.player === st1.owner && b.player.sfCommander), 'bombers fly for the commander');
+    assert(!sf.playerState.has(st1.owner.id), 'who is on no scoreboard');
+    assert(st1.aiWaveSeq === seq && st1.aiFighters.length === flying, 'and they take no AI squadron\'s place');
+    sf.onCapitalDamaged({ isFighter: false, player: p0, maxHealth: 1000, health: 900 }, bombers[0], 5000);
+    sf.onHardpointDestroyed({ unit: { player: p0 } }, bombers[0]);
+    assert.equal(pilots(), was, 'what they do, and flying them, earns and costs no pilot anything');
     const bp0 = sf.playerState.get(p0.id).bp;
     w.kill(bombers[0], p0);
     assert.equal(score(), 0, 'a bomber outside a strike is not an intercept');

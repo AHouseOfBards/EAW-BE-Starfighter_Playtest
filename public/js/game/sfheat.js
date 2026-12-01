@@ -68,6 +68,17 @@ export function heatShot(world, u, proj) {
   return true;
 }
 
+// Heats `u`'s guns by a set share at once (a linked shot, sfaltfire.js). Returns whether it overheated them.
+export function addHeat(u, now, share) {
+  const h = (u.fstate.heat ||= { v: 0, at: now, rest: HEAT.rest, until: -1, resting: false });
+  if (now < h.until) return false;
+  h.v = heatOf(u, now) + share;
+  h.at = now;
+  if (h.v < 1) return false;
+  lockGuns(u, now);
+  return true;
+}
+
 // Whether `u`'s guns must hold fire now: overheated, or rested by an AI pilot before they overheat. `care` is how hot
 // that pilot lets them get (1: until they overheat); pilots who are people choose for themselves (null).
 export function gunsRest(u, now, care = null) {

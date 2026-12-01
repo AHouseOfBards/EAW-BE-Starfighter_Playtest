@@ -9,10 +9,12 @@ import { db } from '../gamedata.js';
 import { simRandom } from './simrandom.js';
 import { displayName, seconds } from './sfnotices.js';
 import { HYPER, LOGIC_FPS } from './sim.js';
+import { gunsVsFighter } from './sfshipguns.js';
+import { isGun } from './sfheat.js';
 import { starfighterProfileForType } from './starfighterdefs.js';
-import { fleetMethods, sfFleetSpan } from './starfighterfleet.js';
+import { fleetMethods, sfFleetSpan, DS_LAUNCH_FIGHTER_GAP, LAUNCH_FIGHTER_GAP } from './starfighterfleet.js';
 import { aiMethods } from './starfighterai.js';
-import { deepStrikeMethods, DS_STRIKE_EVERY } from './deepstrike.js';
+import { deepStrikeMethods, DS_STRIKE_EVERY, DS_STRIKE_HOLD, DS_STRIKE_TIME } from './deepstrike.js';
 import { bf2Methods, BF2_TICKETS } from './bf2fleet.js';
 import { endingMethods } from './starfighterending.js';
 import {
@@ -48,12 +50,14 @@ export function rankRows(rows) {
       a.id - b.id
   );
 }
-// Morale a Flash Action side gains for each kind of kill (a pilot's fighter counts more than an AI's).
-const FA_MORALE = { fighter: 8, humanFighter: 14, bomber: 10, streak: 4 };
+// Morale a Flash Action side gains for each kind of kill (a human pilot's craft counts the same as an AI's).
+const FA_MORALE = { fighter: 8, bomber: 10, streak: 4 };
 // The bar starts level at every stage and whenever the offense changes hands, so ground lost in one stage does not make
-// the next harder to hold. The side on offense can build up this much of it at most: enough to hold off a few kills, but
-// the defenders are never more than that past level from taking the offense back.
+// the next harder to hold. The side on offense can build up this much of it at most, enough to hold off a few kills: the
+// defenders take the offense back at the far end of the bar, so they never need more than this and 100 to reach it.
 export const FA_LEAD = 30;
+// How long the dogfight after a stalled attack lasts (seconds).
+export const FA_STALL_DOGFIGHT = 45;
 // A pilot who hit something in the last this many seconds before it died gets an assist, worth this many BP.
 const ASSIST_WINDOW = 10;
 const ASSIST_BP = 30;
@@ -61,14 +65,206 @@ const ASSIST_BP = 30;
 const STREAK_WINDOW = 25;
 // Morale for wearing down a Flash Action target, per whole hull of it (so a frigate taken from full to nothing is +45).
 const DAMAGE_MORALE = { flagship: 70, frigate: 45, escort: 25 };
-// The opening (seconds): the cameras watch the fleets arrive (sfcinema.js), and the pilots' own jump waits it out.
-export const OPENING = { flash_action: 7, bf2_fleet_battle: 9, deep_strike: 8 };
+// The opening: the cameras watch the fleets arrive (sfcinema.js), and the pilots' own jump waits it out. Its length is
+// each mode's `opening` (MODE_RULES).
 // In Flash Action the Hangar ships come in this far into it, one side's a moment after the other's. A pilot's own jump
 // starts OPENING_RIDE before its end: they ride the tunnel in as the cameras let go.
 const OPENING_HANGARS = [0.2, 0.7],
   OPENING_RIDE = 2.5;
 // A Fleet Battle's opening runs on this long after the last command ship is out of its jump.
 const OPENING_AFTER = 3;
+
+// What each mode does differently. Everything the modes share reads these through `this.rules`; what only one mode has
+// is in that mode's own methods, called from its hooks here. A hook takes the mode (StarfighterMode) first.
+//   opening          seconds of opening cutscene; openingWave is how many AI squadrons each side opens with
+//   phase, phaseTime the phase a battle starts in, and its clock (seconds; 0 for none)
+//   matchTime        the battle's clock (seconds; 0 for none), and timeWinner who wins when it runs out
+//   waveEvery        seconds between checks for AI squadrons to replace, and waveMost how many come in at once
+//   launchGap        how far from enemy fighters squadrons try to jump in
+//   strikes          whether there are bomber strikes; strikeTime is how long one lasts and strikeHold the longest a
+//                    commander may hold one back. strikeSteady: their timer never waits for the last one to be over.
+//                    strikeLeaves: one that runs out of time jumps out
+//   strikeVsShips    how much harder a strike's bombers hit ships (0: not this way; Deep Strike's do set shares instead)
+//   shipVsShip       ships' fire on each other (so fighters and bombers decide the battle)
+//   setPieceVsFighter a set piece's fire on fighters
+//   shipRepair       whether ships with a repair field mend each other (in Deep Strike a tender would undo a third to
+//                    two thirds of the attackers' work)
+//   spreadFire       whether set pieces keep their big guns for ships, and spread them over several
+//   blockedLooksAgain whether a ship's gun with a hull in its way looks for another target at once
+//   shipLaserSize    how big ships' laser bolts are drawn (smaller where the crossfire is dense)
+//   canRearm         whether pilots can repair and re-arm
+//   hangarMatters    whether losing the Flagship's hangar slows its side's respawns
+//   holdsFormation   whether its ships hold a formation (false: they fly lanes), and creeps whether they close slowly
+//                    and their corvettes orbit
+//   shipMarkers      whether frigates and capital ships are marked as objectives
+//   state, side      what only this mode keeps, as a battle starts: the mode's own fields, and each side's
+// Hooks: setup (the fleets), launch (as the battle goes live), launched (once every side is in), step (each step; the
+// battle may end in it), afterKill (as a unit is lost; the same), hitScale (more on how hard a hit lands), timeWinner,
+// launchPoint and wavePoint (where a pilot's and an AI squadron jump in), heroMoment (whether a Tactical commander's
+// pilots buy Heroes now) and ending.
+export const MODE_RULES = {
+  flash_action: {
+    opening: 7,
+    openingWave: free => free,
+    phase: 'dogfight',
+    phaseTime: 120,
+    matchTime: FA_MATCH_TIME,
+    waveEvery: 18,
+    waveMost: 1,
+    launchGap: LAUNCH_FIGHTER_GAP,
+    strikes: true,
+    strikeTime: 85,
+    strikeHold: Infinity,
+    strikeSteady: false,
+    strikeLeaves: false,
+    strikeVsShips: 1.85,
+    shipVsShip: 0.12,
+    setPieceVsFighter: 1,
+    shipRepair: true,
+    spreadFire: false,
+    blockedLooksAgain: false,
+    shipLaserSize: 1,
+    canRearm: true,
+    hangarMatters: true,
+    holdsFormation: true,
+    creeps: true,
+    shipMarkers: true,
+    state: () => ({}),
+    side: () => ({
+      corvetteRespawnTimer: 75,
+      flagEscortRespawns: 0, // corvettes sent to a Flagship under attack
+      heightSeq: -1 // the last of FLASH_HEIGHTS used
+    }),
+    setup: m => m.setupFlashAction(),
+    step: (m, dt) => m.updateFlashAction(dt),
+    timeWinner: (m, a, b) => m.flashTimeWinner(a, b),
+    launchPoint: (m, st) => m.stagePoint(st),
+    wavePoint: (m, st) => m.wavePoint(st),
+    heroMoment: (m, st) => m.flashHeroMoment(st),
+    ending: (m, E, out, winSt, loseSt) => m.endReason === 'time' && m.retreatEnding(E, out, loseSt)
+  },
+  bf2_fleet_battle: {
+    opening: 9,
+    openingWave: () => 8,
+    phase: 'assault',
+    phaseTime: 0,
+    matchTime: BF2_MATCH_TIME,
+    waveEvery: 7,
+    waveMost: 3,
+    launchGap: LAUNCH_FIGHTER_GAP,
+    strikes: false,
+    strikeTime: 85,
+    strikeHold: Infinity,
+    strikeSteady: false,
+    strikeLeaves: false,
+    strikeVsShips: 1.85,
+    shipVsShip: 0.05,
+    setPieceVsFighter: 0.38,
+    shipRepair: true,
+    spreadFire: true,
+    blockedLooksAgain: false,
+    shipLaserSize: 0.85,
+    canRearm: false,
+    hangarMatters: true,
+    holdsFormation: false,
+    creeps: true,
+    shipMarkers: false,
+    state: () => ({
+      story: null, // the fleet's scene being played, and when the next is due
+      storyAt: 0,
+      storySeq: 0,
+      scenesLost: 0,
+      lossSide: 0, // the side whose ship the next scene loses
+      relief: null,
+      nextDepart: 0,
+      nextArrive: 0,
+      corvetteTimer: 50,
+      corvetteSide: 0,
+      flakTimer: 1.2,
+      lastTicketsTo: null, // the side the last tickets went to (bf2TimeWinner)
+      bf2Area: null, // where the lanes are, how far up and down the ships and the pilots reach, and the Hangars' place
+      bf2Reach: 0,
+      bf2Clearance: 0,
+      bf2HangarBack: 0,
+      bf2Launched: false,
+      bf2ArrivedBy: 0 // when the last command ship is out of its jump
+    }),
+    side: () => ({
+      tickets: 0,
+      ticketDebt: 0, // the part of a ticket its losses have come to
+      lanes: [],
+      roamers: [],
+      roamerTimer: 0,
+      sectorSeq: 0,
+      waveZSeq: 0
+    }),
+    setup: m => m.setupBf2FleetBattle(),
+    launch: m => m.bf2Launch(),
+    step: (m, dt) => m.updateBf2(dt),
+    afterKill: (m, u, vicSt) => m.bf2Kill(u, vicSt),
+    timeWinner: (m, a, b) => m.bf2TimeWinner(a, b),
+    launchPoint: (m, st) => m.bf2LaunchPoint(st),
+    wavePoint: (m, st, near) => m.bf2LaunchPoint(st, near),
+    heroMoment: (m, st) => m.bf2HeroMoment(st),
+    ending: (m, E, out, winSt, loseSt) => m.fleetEnding(E, out, loseSt)
+  },
+  deep_strike: {
+    opening: 8,
+    openingWave: () => 2,
+    phase: 'assault',
+    phaseTime: 0,
+    matchTime: 0,
+    waveEvery: 18,
+    waveMost: 1,
+    launchGap: DS_LAUNCH_FIGHTER_GAP,
+    strikes: true,
+    strikeTime: DS_STRIKE_TIME,
+    strikeHold: DS_STRIKE_HOLD,
+    strikeSteady: true,
+    strikeLeaves: true,
+    strikeVsShips: 0,
+    shipVsShip: 0.12,
+    setPieceVsFighter: 1,
+    shipRepair: false,
+    spreadFire: false,
+    blockedLooksAgain: true,
+    shipLaserSize: 1,
+    canRearm: false,
+    hangarMatters: false,
+    holdsFormation: true,
+    creeps: false,
+    shipMarkers: true,
+    state: () => ({
+      variant: null, // 'capital', 'station' or 'convoy'
+      tickets: 0, // the attackers'
+      ticketDebt: 0,
+      dsPhase: 1,
+      dsMissed: 0,
+      alerted: false,
+      dsCruisers: null, // the first phase's objectives
+      dsCourse: null, // a moving target's course, and where a convoy jumps out
+      jumpPoint: null,
+      dsReveal: null, // what each side can see round the target, and at a Starbase's ending
+      dsEndReveal: null
+    }),
+    side: () => ({
+      attacking: false,
+      target: null,
+      transports: [],
+      dsLead: null, // how its anchors keep up with a moving target
+      dsBack: null
+    }),
+    setup: m => m.setupDeepStrike(m.options),
+    launched: m => m.deepStrikeBanner(),
+    step: (m, dt) => m.updateDeepStrike(dt),
+    afterKill: (m, u, vicSt) => m.deepStrikeKill(u, vicSt),
+    hitScale: (m, target, from, amount, opts) => m.deepStrikeHitScale(target, from, amount, opts),
+    launchPoint: (m, st) => m.stagePoint(st),
+    wavePoint: (m, st) => m.wavePoint(st),
+    heroMoment: (m, st) => m.deepStrikeHeroMoment(st),
+    ending: (m, E, out, winSt, loseSt) => m.strikeEnding(E, out, winSt, loseSt)
+  }
+};
 
 export class StarfighterMode {
   // `options`: Deep Strike's { attackerTeam: 0 | 1, variant: 'capital' | 'station' | 'convoy' } (the variant is rolled when not set).
@@ -93,11 +289,11 @@ export class StarfighterMode {
     this.playerState = new Map();
 
     // Flash Action's tug-of-war
-    this.phase = this.kind === 'flash_action' ? 'dogfight' : 'assault';
+    this.phase = this.rules.phase;
     this.morale = 0; // -100 (team 1 offense) .. +100 (team 0 offense)
     this.attackerTeamIdx = -1; // the side on offense in Flash Action (it stays set through a dogfight that follows)
     this.offenseRound = 0; // Increments every phase flip to progressively tighten timers so matches never stall
-    this.phaseTimer = this.kind === 'flash_action' ? 120 : 0; // 2:00 opening dogfight, scaling shorter each push
+    this.phaseTimer = this.rules.phaseTime; // (Flash Action's pushes get shorter as it goes on: beginOffense)
     this.cutsceneTimer = 0;
     this.cutsceneInfo = null;
     this.victoryNearFired = new Set();
@@ -109,6 +305,12 @@ export class StarfighterMode {
     // AI wave timers (regular AI spawns are fighters/interceptors only; bombers are special high-impact events.)
     this.fighterWaveTimer = 4;
     this.aiOrderTimer = 1.5;
+    Object.assign(this, this.rules.state());
+  }
+
+  // This mode's row of MODE_RULES (a getter: it is not part of the battle's state).
+  get rules() {
+    return MODE_RULES[this.kind];
   }
 
   init() {
@@ -138,7 +340,7 @@ export class StarfighterMode {
       sq.dead = true;
     }
 
-    // Compute clean opposing fleet anchors from map bounds (generous separation so 2.28x Flagships sit deep in home territory.)
+    // The two fleets' anchors, from the map's bounds: far enough apart that each side's ships sit deep in its own half.
     const cx = (w.min.x + w.max.x) * 0.5;
     const cy = (w.min.y + w.max.y) * 0.5;
     const halfW = (w.max.x - w.min.x) * 0.5;
@@ -200,20 +402,19 @@ export class StarfighterMode {
         midAnchor,
         stageAnchor,
         score: 0,
-        tier: 0, // Fleet Battle: 0=none, 1=light frigates, 2=heavy frigates, 3=flagship
+        tier: 0, // Flash Action: 0=none, 1=light frigates, 2=heavy frigates, 3=flagship
         hangarShip: null,
         flagship: null,
         capitals: [], // Fleet Battle: the side's capital ships cruising in their lanes
         frigates: [],
         escorts: [],
         raider: null,
-        corvetteRespawnTimer: 75,
-        raiderRespawnTimer: 75,
         heroActives: [],
         heroCooldown: 0,
         aiFighters: [],
         aiBombers: [],
-        launchSeq: 0
+        launchSeq: 0,
+        ...this.rules.side()
       });
       team.station = null;
     }
@@ -238,13 +439,7 @@ export class StarfighterMode {
       });
     }
 
-    if (this.kind === 'bf2_fleet_battle') {
-      this.setupBf2FleetBattle();
-    } else if (this.kind === 'deep_strike') {
-      this.setupDeepStrike(this.options);
-    } else {
-      this.setupFleetBattle();
-    }
+    this.rules.setup(this);
   }
 
   // The pre-match Hangar timer has run out (or a test starts the battle): everything jumps in together. A Fleet
@@ -254,10 +449,10 @@ export class StarfighterMode {
     if (this.matchLive) return;
     this.matchLive = true;
     this.preMatchTimer = 0;
-    const bf2 = this.kind === 'bf2_fleet_battle';
-    if (bf2) this.bf2Launch();
+    const R = this.rules;
+    R.launch?.(this);
     // (a Fleet Battle's opening lasts until its command ships are in, bf2fleet.js bf2Launch)
-    const open = this.world.sfNoOpening ? 0 : Math.max(OPENING[this.kind] || 0, bf2 ? (this.bf2ArrivedBy || 0) - this.world.time + OPENING_AFTER : 0);
+    const open = this.world.sfNoOpening ? 0 : Math.max(R.opening, this.bf2ArrivedBy ? this.bf2ArrivedBy - this.world.time + OPENING_AFTER : 0);
     this.openingUntil = this.world.time + open;
     // Flash Action's Hangar ships have waited in hyperspace through the Hangar (starfighterfleet.js): now they come in.
     for (const st of this.teamState.values()) {
@@ -268,7 +463,7 @@ export class StarfighterMode {
       // All opening squadrons jump in via hyperspace so the battle feels like both forces arriving. A Flash Action side
       // opens with every AI seat filled, so its dogfight is a full one from the start.
       const humans = [...this.playerState.values()].filter(x => x.player.human && x.player.team === st.team).length;
-      this.spawnAiWave(st, false, bf2 ? 8 : this.kind === 'flash_action' ? Math.max(0, sfSquadsPerSide(this.kind) - humans) : 2);
+      this.spawnAiWave(st, false, R.openingWave(Math.max(0, sfSquadsPerSide(this.kind) - humans)));
     }
     for (const ps of this.playerState.values()) {
       if (!ps.player.human || ps.player.left || (ps.squad && !ps.squad.dead)) continue;
@@ -281,7 +476,7 @@ export class StarfighterMode {
       ps.queuedShip = null;
       for (const key of keys) if (this.spawnPlayerSquadron(ps.player, key).ok) break;
     }
-    if (this.kind === 'deep_strike') this.deepStrikeBanner();
+    R.launched?.(this);
     if (open > 0) this.world.onEvent('sfOpening', { duration: open, kind: this.kind, variant: this.variant || null });
   }
 
@@ -357,7 +552,8 @@ export class StarfighterMode {
       ps.needsPick = false;
     }
     const st = this.teamState.get(player.team?.id);
-    if (st) st.heroActives = st.heroActives.filter(h => h && !h.dead && h.player !== player);
+    // (a hero the pilot flew flies on for the side, and still counts against its Heroes until it is shot down)
+    if (st) st.heroActives = st.heroActives.filter(h => h && !h.dead);
   }
 
   // BP to spend, and the same to the score that ranks the pilot.
@@ -374,6 +570,28 @@ export class StarfighterMode {
     if (!ps) return;
     this.earn(ps, amount);
     if (player.human) this.world.onEvent('sfScore', { player, bp: amount, totalBp: ps.bp, reason });
+  }
+
+  // How much of a hit lands, in this mode (World.damage).
+  damageScale(target, amount, opts) {
+    const from = opts?.from;
+    if (!from) return 1;
+    const R = this.rules;
+    let k = 1;
+    // A strike's bombers hit ships harder (the Protect/Intercept objective), weighted so each faction's strike lands
+    // about as hard (starfighterfleets.js strikeWeight). A Deep Strike strike's torpedoes do set shares of their
+    // objective instead (deepstrike.js strikeHit).
+    if (R.strikeVsShips && !target.isFighter && from.sfEventBomber) k *= R.strikeVsShips * (from.sfStrikeWeight || 1);
+    // Deep Strike: the bomber strikes do the real damage to the target and its cruisers, pilots' guns much less, and
+    // their guns go a little easier on fighters.
+    if (R.hitScale && (!target.isFighter !== !from.isFighter || target.sfLoad !== undefined)) k *= R.hitScale(this, target, from, amount, opts);
+    // Fleets trade volleys without melting each other: starfighters and bombers decide the objectives.
+    if (!target.isFighter && !from.isFighter) k *= R.shipVsShip;
+    // Fleet Battle's set pieces go easier on fighters, so the corvettes are the real anti-fighter threat.
+    if (target.isFighter && from.sfSetPiece) k *= R.setPieceVsFighter;
+    // Each game's ships are about as dangerous to fighters as others of their class (sfshipguns.js).
+    if (target.isFighter && !from.isFighter && isGun(opts.proj)) k *= gunsVsFighter(from);
+    return k;
   }
 
   onCapitalDamaged(victim, attacker, amount) {
@@ -465,13 +683,8 @@ export class StarfighterMode {
       if (vicPs) vicPs.deaths++;
     }
 
-    if (this.kind === 'deep_strike') {
-      this.deepStrikeKill(u, vicSt);
-      if (this.world.winner) return;
-    } else if (this.kind === 'bf2_fleet_battle') {
-      this.bf2Kill(u, vicSt);
-      if (this.world.winner) return;
-    }
+    this.rules.afterKill?.(this, u, vicSt);
+    if (this.world.winner) return;
 
     if (!atkSt || !vicSt || atkSt === vicSt) {
       // Still check flagship death even on self-destruct/collision
@@ -479,19 +692,18 @@ export class StarfighterMode {
       return;
     }
 
-    // Award Battle Points to both human pilots and AI pilots (human kills emit HUD toast; AI pilots spend BP to spawn Hero ships.)
-    // Morale shifts in Fleet Battle are paced for ~10-14 minute tug-of-war battles.
+    // Battle Points to human and AI pilots alike (a human's kill shows in the feed; AI pilots spend theirs on Elite
+    // craft and Heroes), and in Flash Action the kill's morale.
     if (u.isFighter) {
       // Only a bomber of a strike event is an intercept; any other bomber is a kill like a fighter.
       const intercept = !!u.sfEventBomber;
-      const isHumanVictim = !!u.player?.human;
       const bp = intercept ? 120 : 80;
       // (a fighter kill goes in the pilot's kill feed, not the objective line: noteKill says it)
       if (atkPlayer) this.awardBP(atkPlayer, bp, intercept ? 'BOMBER INTERCEPT' : '');
       this.noteKill(u, atkPlayer, intercept ? 0 : bp);
       const ps = atkPlayer && this.playerState.get(atkPlayer.id);
       if (ps) ps.kills++;
-      let gain = isHumanVictim ? FA_MORALE.humanFighter : intercept ? FA_MORALE.bomber : FA_MORALE.fighter;
+      let gain = intercept ? FA_MORALE.bomber : FA_MORALE.fighter;
       // A pilot's third kill in a short time is a streak, worth a little more.
       if (ps && this.kind === 'flash_action') {
         ps.recentKills = (ps.recentKills || []).filter(t => this.time - t < STREAK_WINDOW);
@@ -523,13 +735,17 @@ export class StarfighterMode {
     }
   }
 
-  // Flash Action's clock has run out: the side that has broken more of the other's tiers wins, then the one whose
+  // The battle's clock has run out: who wins.
+  timeWinner() {
+    const [a, b] = this.teams.map(t => this.teamState.get(t.id));
+    return this.rules.timeWinner(this, a, b);
+  }
+
+  // Flash Action's: the side that has broken more of the other's tiers wins, then the one whose
   // enemy Flagship is worse hurt, then the one morale favours, then the one with more kills, then the higher total
   // score, then the one that lost fewer pilots, then the side defending at the end (in a dogfight, the side that
   // defended last; at the very start, the first side).
-  timeWinner() {
-    const [a, b] = this.teams.map(t => this.teamState.get(t.id));
-    if (this.kind === 'bf2_fleet_battle') return this.bf2TimeWinner(a, b);
+  flashTimeWinner(a, b) {
     // How far a side has got into the other's fleet: the tiers the other has had to send, less one still standing.
     const taken = en => Math.max(0, (en.tier || 0) - ((en.tier >= 3 ? en.flagship && !en.flagship.dead : en.frigates.some(f => f && !f.dead)) ? 1 : 0));
     const hurt = en => (en.flagship && !en.flagship.dead && en.flagship.maxHealth > 0 ? 1 - en.flagship.health / en.flagship.maxHealth : 0);
@@ -571,11 +787,11 @@ export class StarfighterMode {
     }
   }
 
-  // Where a side's pilots repair and re-arm: its Hangar ship, else its Flagship (or Deep Strike target), else its
-  // launch point. There is nowhere to in a Fleet Battle: a pilot makes their ordnance last until they are shot down.
+  // Where a side's pilots repair and re-arm: its Hangar ship, else its Flagship, else its launch point. There is
+  // nowhere to in a Fleet Battle or a Deep Strike: a pilot makes their ordnance last until they are shot down.
   homeOf(st) {
-    if (this.kind === 'bf2_fleet_battle') return null;
-    return [st.hangarShip, st.flagship, st.target].find(u => u && !u.dead) || st.stageAnchor;
+    if (!this.rules.canRearm) return null;
+    return [st.hangarShip, st.flagship].find(u => u && !u.dead) || st.stageAnchor;
   }
 
   otherTeam(st) {
@@ -585,7 +801,7 @@ export class StarfighterMode {
 
   teamHangarAlive(st) {
     // Deep Strike's defenders respawn at full pace whatever happens to the target's hangar.
-    if (this.kind === 'deep_strike' || !st || !st.flagship || st.flagship.dead) return true;
+    if (!this.rules.hangarMatters || !st || !st.flagship || st.flagship.dead) return true;
     const hangars = (st.flagship.hardpoints || []).filter(h => /HANGAR|FIGHTER/i.test(h.kind || h.def?.name || ''));
     return !hangars.length || hangars.some(h => h.alive);
   }
@@ -614,6 +830,38 @@ export class StarfighterMode {
     } else if (this.attackerTeamIdx === 1 && this.morale >= 100) {
       this.beginOffense(0);
     }
+  }
+
+  // Who takes the offense when a dogfight's time runs out: the side ahead on morale; level, the side that was not just
+  // attacking, and in the opening the side whose pilots have scored more (then the first side).
+  dogfightWinner() {
+    if (this.morale > 0) return 0;
+    if (this.morale < 0) return 1;
+    if (this.attackerTeamIdx >= 0) return 1 - this.attackerTeamIdx;
+    const score = i => [...this.playerState.values()].filter(ps => ps.player.team === this.teams[i]).reduce((n, ps) => n + (ps.score || 0), 0);
+    return score(1) > score(0) ? 1 : 0;
+  }
+
+  // The attack has run out of time: a short dogfight, at level morale, for the next offense. The attackers' bomber
+  // strike ends with their attack.
+  stallOffense() {
+    const atkSt = this.teams[this.attackerTeamIdx] && this.teamState.get(this.teams[this.attackerTeamIdx].id);
+    if (!atkSt) return;
+    if (this.activeEvent?.kind === 'bomber_raid' && this.activeEvent.attackerTeamId === atkSt.team.id) {
+      this.withdrawStrike(atkSt.aiBombers.flatMap(sq => (!sq || sq.dead ? [] : sq.isSquad ? [...sq.fighters] : [sq])));
+      atkSt.aiBombers = [];
+      this.activeEvent = null;
+    }
+    this.phase = 'dogfight';
+    this.morale = 0;
+    this.phaseTimer = FA_STALL_DOGFIGHT;
+    this.world.onEvent('sfPhaseBanner', {
+      attackerTeamId: atkSt.team.id,
+      atkTitle: 'OUR ATTACK HAS STALLED',
+      atkSubtitle: 'WIN THE DOGFIGHT TO TAKE THE OFFENSE',
+      defTitle: 'THEIR ATTACK HAS STALLED',
+      defSubtitle: 'WIN THE DOGFIGHT TO TAKE THE OFFENSE'
+    });
   }
 
   beginOffense(atkIdx) {
@@ -680,7 +928,8 @@ export class StarfighterMode {
     if (this.kind !== 'flash_action' || this.world.winner) return;
     // only jump in the next enemy tier immediately if atkSt is actively ON OFFENSE.
     // If defenders finish off a weakened enemy frigate while on defense, the next tier waits until they flip back to offense.
-    if (atkSt.index !== this.attackerTeamIdx) return;
+    // Nor in the dogfight after a stalled attack: beginOffense sends it when the dogfight is won.
+    if (atkSt.index !== this.attackerTeamIdx || this.phase === 'dogfight') return;
     const aliveFrigates = defSt.frigates.some(f => f && !f.dead);
     if (aliveFrigates) return;
     if (defSt.tier === 1) {
@@ -696,40 +945,35 @@ export class StarfighterMode {
     }
   }
 
+  // Flash Action's phase clock: a dogfight's end gives one side the offense. An attack that runs out of time stalls,
+  // and a short dogfight decides who attacks next.
+  updateFlashAction(dt) {
+    if (!(this.phaseTimer > 0)) return;
+    this.phaseTimer = Math.max(0, this.phaseTimer - dt);
+    if (this.phaseTimer > 0) return;
+    if (this.phase === 'dogfight') this.beginOffense(this.dogfightWinner());
+    else this.stallOffense();
+  }
+
   update(dt) {
     if (!this.started) return;
     if (this.world.winner) return this.updateEnding(dt);
     // 10s Pre-Match Hangar Lobby countdown before battle goes live (or early launch in SP)
     if (!this.matchLive) {
       if (this.preMatchTimer > 0 && !this.preMatchWait) this.preMatchTimer = Math.max(0, this.preMatchTimer - dt);
-      if (this.kind !== 'bf2_fleet_battle') this.holdFleetFormation();
+      if (this.rules.holdsFormation) this.holdFleetFormation();
       if (this.preMatchTimer > 0) return;
       this.beginLiveBattle();
     }
     this.time += dt;
-    if ((this.kind === 'flash_action' && this.time >= FA_MATCH_TIME) || (this.kind === 'bf2_fleet_battle' && this.time >= BF2_MATCH_TIME)) {
+    const R = this.rules;
+    if (R.matchTime && this.time >= R.matchTime) {
       this.endReason = 'time';
       this.declareVictory(this.timeWinner());
       return;
     }
-    if (this.kind === 'flash_action' && this.phaseTimer > 0) {
-      this.phaseTimer = Math.max(0, this.phaseTimer - dt);
-      if (this.phaseTimer <= 0) {
-        if (this.phase === 'dogfight') {
-          this.beginOffense(this.morale >= 0 ? 0 : 1);
-        } else {
-          // Offensive timer expired -> Defenders counter-attack.
-          this.beginOffense(1 - this.attackerTeamIdx);
-        }
-      }
-    }
-    if (this.kind === 'deep_strike') {
-      this.updateDeepStrike(dt);
-      if (this.world.winner) return;
-    } else if (this.kind === 'bf2_fleet_battle') {
-      this.updateBf2(dt);
-      if (this.world.winner) return;
-    }
+    R.step(this, dt);
+    if (this.world.winner) return;
     if (this.cutsceneTimer > 0) {
       this.cutsceneTimer = Math.max(0, this.cutsceneTimer - dt);
       if (this.cutsceneTimer <= 0) this.cutsceneInfo = null;
@@ -780,12 +1024,12 @@ export class StarfighterMode {
       if (this.kind === 'flash_action') {
         const wantEscorts = st.tier >= 3 ? 3 : st.tier >= 1 ? 1 : 0;
         // The Flagship's screen comes back once at most: a last stand can be broken.
-        const spent = st.tier >= 3 && (st.flagEscortRespawns || 0) >= 1;
+        const spent = st.tier >= 3 && st.flagEscortRespawns >= 1;
         if (wantEscorts > 0 && !spent && st.escorts.length < wantEscorts && (st.frigates.length > 0 || (st.flagship && !st.flagship.dead))) {
           st.corvetteRespawnTimer -= dt;
           if (st.corvetteRespawnTimer <= 0) {
             st.corvetteRespawnTimer = 75;
-            if (st.tier >= 3) st.flagEscortRespawns = (st.flagEscortRespawns || 0) + 1;
+            if (st.tier >= 3) st.flagEscortRespawns++;
             const dir = st.index === 0 ? 1 : -1;
             const base = st.tier >= 3 ? st.anchor : st.midAnchor;
             const e = this.spawnCapital(st.owner, this.pickFor(st, 'escortFrigate'), base.x + dir * 200, base.y + (simRandom() - 0.5) * 320, st.anchor.heading, st.tier >= 3 ? 0.8 : 0.9, 'escort', true);
@@ -801,13 +1045,12 @@ export class StarfighterMode {
     if (this.fighterWaveTimer <= 0) {
       // Each side flies sfSquadsPerSide squadrons (16 Fleet Battle, 10 Flash Action, 5 Deep Strike): AI squadrons fill
       // the seats human pilots leave, so a full side of players flies no AI squadrons.
-      const bf2 = this.kind === 'bf2_fleet_battle';
-      this.fighterWaveTimer = (bf2 ? 7 : 18) * (0.7 + simRandom() * 0.6);
+      this.fighterWaveTimer = R.waveEvery * (0.7 + simRandom() * 0.6);
       for (const st of this.teamState.values()) {
         const humans = [...this.playerState.values()].filter(x => x.player.human && x.player.team === st.team).length;
         const targetAi = Math.max(0, sfSquadsPerSide(this.kind) - humans);
         const have = st.aiFighters.length;
-        if (have < targetAi) this.spawnAiWave(st, false, bf2 ? Math.min(3, targetAi - have) : 1);
+        if (have < targetAi) this.spawnAiWave(st, false, Math.min(R.waveMost, targetAi - have));
       }
     }
 
@@ -817,14 +1060,14 @@ export class StarfighterMode {
     if (this.activeEvent) {
       this.activeEvent.units = this.activeEvent.units.filter(u => u && !u.dead);
       const over = this.time >= this.activeEvent.expiresAt;
-      if (over && this.kind === 'deep_strike') this.withdrawStrike(this.activeEvent.units);
+      if (over && R.strikeLeaves) this.withdrawStrike(this.activeEvent.units);
       if (!this.activeEvent.units.length || over) this.activeEvent = null;
     }
     // Bomber strikes: Flash Action's side on offense, or Deep Strike's attackers. A Fleet Battle has corvettes instead.
-    const canRunEvent = this.kind !== 'bf2_fleet_battle' && this.phase !== 'dogfight' && this.attackerTeamIdx >= 0;
+    const canRunEvent = R.strikes && this.phase !== 'dogfight' && this.attackerTeamIdx >= 0;
     // Flash Action's timer waits for the last strike to be over. Deep Strike's runs all the time, and one held back does
     // not put off the next: they are due DS_STRIKE_EVERY apart all through the raid.
-    const steady = this.kind === 'deep_strike';
+    const steady = R.strikeSteady;
     if (canRunEvent && (steady || !this.activeEvent)) {
       this.eventTimer -= dt;
       if (this.eventTimer <= 0) {
@@ -847,8 +1090,8 @@ export class StarfighterMode {
     if (this.aiOrderTimer <= 0) {
       this.aiOrderTimer = 2.0;
       this.directAiWaves();
-      if (this.kind === 'bf2_fleet_battle') this.driveLanes();
-      else this.holdFleetFormation();
+      if (R.holdsFormation) this.holdFleetFormation();
+      else this.driveLanes();
       this.moveAnchors();
     }
   }
@@ -881,7 +1124,7 @@ export class StarfighterMode {
       // A Fleet Battle's capital ships and frigates are scenery that cannot be destroyed: no markers for them.
       // Flash Action's raider: the corvette leading the push of the side on offense.
       if (this.kind === 'flash_action' && arrived(enSt.raider)) objectives.push({ x: enSt.raider.x, y: enSt.raider.y, z: enSt.raider.z || 0, label: 'RAIDER', color: '#ff9a3c' });
-      if (this.kind !== 'bf2_fleet_battle') {
+      if (this.rules.shipMarkers) {
         for (const f of enSt.frigates) if (arrived(f)) objectives.push({ x: f.x, y: f.y, z: f.z || 0, label: f.sfCruiser ? 'CRUISER' : 'FRIGATE', color: '#ff5a36' });
         for (const c of enSt.capitals) if (arrived(c)) objectives.push({ x: c.x, y: c.y, z: c.z || 0, label: 'CAPITAL SHIP', color: '#ff4632' });
       }
@@ -926,7 +1169,7 @@ export class StarfighterMode {
       }
     }
     const home = mySt && this.homeOf(mySt);
-    if (home && home !== mySt.target) objectives.push({ x: home.x, y: home.y, z: home.z || 0, label: 'HANGAR', color: '#5cf2ff' });
+    if (home) objectives.push({ x: home.x, y: home.y, z: home.z || 0, label: 'HANGAR', color: '#5cf2ff' });
 
     const flagshipPct = st => (st?.flagship && !st.flagship.dead && st.flagship.maxHealth > 0 ? Math.round((st.flagship.health / st.flagship.maxHealth) * 100) : st?.tier >= 3 ? 0 : 100);
 
@@ -934,8 +1177,7 @@ export class StarfighterMode {
       kind: this.kind,
       phase: this.phase,
       phaseTimer: this.phaseTimer,
-      matchTimeLeft:
-        this.kind === 'flash_action' ? Math.max(0, FA_MATCH_TIME - this.time) : this.kind === 'bf2_fleet_battle' ? Math.max(0, BF2_MATCH_TIME - this.time) : null,
+      matchTimeLeft: this.rules.matchTime ? Math.max(0, this.rules.matchTime - this.time) : null,
       nextStep: this.kind === 'flash_action' ? this.flashNextStep(mySt, enSt) : null,
       morale: this.morale,
       attackerTeamIdx: this.attackerTeamIdx,
@@ -948,7 +1190,7 @@ export class StarfighterMode {
       respawnTimer: ps?.respawnTimer ?? 0,
       preMatchTimer: this.matchLive ? 0 : this.preMatchTimer,
       preMatchWait: this.matchLive ? 0 : this.preMatchWait,
-      canRearm: this.kind !== 'bf2_fleet_battle',
+      canRearm: this.rules.canRearm,
       needsPick: !!ps?.needsPick,
       queuedShip: ps?.queuedShip || null,
       heroCooldown: mySt?.heroCooldown ?? 0,

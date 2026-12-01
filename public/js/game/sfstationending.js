@@ -18,9 +18,6 @@ const FIRST_OUT = 3.6,
   CRAFT_GAP = 0.1,
   // (and never two squadrons within this of each other)
   SQUAD_GAP = 0.45;
-// When the raiders' Hangar ship jumps (its leap comes some 3.8 s later), and how fast it may turn for it.
-const HANGAR_OUT = 8.4,
-  HANGAR_TURN = 0.5;
 // How far a squadron makes for its way out before it jumps, and how near its heading must be to that.
 const RALLY = 4000,
   RALLY_ARC = 0.6;
@@ -42,9 +39,8 @@ export function stationEnding(E, out, winSt, loseSt) {
   out.loseText = 'ALL SQUADRONS WITHDRAWING';
   station.sfInvincible = true;
   const sR = Math.max(station.hitA || 0, station.hitB || 0, (station.visualRadius || 600) * 0.8);
-  // The way the raiders go: from the Starbase toward the ship that brought them.
-  const hs = loseSt.hangarShip && !loseSt.hangarShip.dead ? loseSt.hangarShip : null,
-    home = hs || loseSt.stageAnchor || loseSt.anchor || { x: 0, y: 0 };
+  // The way the raiders go: from the Starbase toward where they came from.
+  const home = loseSt.stageAnchor || loseSt.anchor || { x: 0, y: 0 };
   let ax = home.x - station.x,
     ay = home.y - station.y;
   const al = Math.hypot(ax, ay) || 1;
@@ -79,7 +75,7 @@ export function stationEnding(E, out, winSt, loseSt) {
     const seenIn = HYPER.far - HYPER.gone[HYPER.show] + 600;
     for (const t of taken) R.r = Math.max(R.r, Math.hypot(t.x - R.x, t.y - R.y) + t.r + seenIn);
   }
-  // and the defenders see the raiders go, all the way to the Hangar ship
+  // and the defenders see the raiders go, all the way to where they came from
   this.dsEndReveal = { team: winSt.team.id, x: station.x, y: station.y, r: Math.hypot(home.x - station.x, home.y - station.y) + RALLY + 3000 };
   this.syncReveal?.();
 
@@ -108,15 +104,7 @@ export function stationEnding(E, out, winSt, loseSt) {
   for (const q of w.squads)
     if (!q.dead && q.player?.team === winSt.team) q.sfLeash = { x: station.x, y: station.y, z: station.z || 0, r: sR + 1500 };
 
-  // The Hangar ship turns onto a clear way out and goes last.
-  if (hs) {
-    hs.turnRate = Math.max(hs.turnRate || 0, HANGAR_TURN);
-    const cue = { at: HANGAR_OUT, unit: hs, jump: true, leaving: new Set(), face: null };
-    this.turnToLeave(cue);
-    E.cues.push(cue);
-  }
-
-  // The cameras: the first warship coming in, the biggest, a squadron leaving, the Hangar ship, and the Starbase.
+  // The cameras: the first warship coming in, the biggest, a squadron leaving, and the Starbase.
   const first = S.arrivals[0],
     big = S.arrivals[S.arrivals.length - 1];
   if (first) {
@@ -127,7 +115,6 @@ export function stationEnding(E, out, winSt, loseSt) {
   const sq = S.squads[Math.floor(S.squads.length / 2)];
   const craft = sq?.q.fighters.find(f => !f.dead && !f.hyper);
   if (craft) out.shots.push({ at: out.shots.length ? 6.4 : 0, unit: craft, radius: 45, side: -0.75, follow: true });
-  if (hs) out.shots.push({ at: out.shots.length ? HANGAR_OUT - 0.6 : 0, unit: hs, radius: sizeOf(hs), side: 0.75 });
   // (from far enough off to see all of it)
   out.shots.push({ at: out.shots.length ? STATION_TIME - 4.6 : 0, style: 'orbit', unit: station, radius: sR * 1.6, side: -0.65 });
   return true;

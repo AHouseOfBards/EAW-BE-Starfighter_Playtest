@@ -1,6 +1,7 @@
 // First-person 3D cockpit interior rig for the Starfighter modes: our own cockpits, built here from each class's design
 // (cockpitvariants.js, cockpitthemes.js), with live screens and targeting scopes (cockpitscopes.js).
 
+import { ALT_FIRE } from './sfaltfire.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
 import { ionLeft } from './ioneffect.js';
 import { cockpitFor } from './cockpitvariants.js';
@@ -679,7 +680,12 @@ export class CockpitView {
     }
     g.fillStyle = (state?.torpAmmo ?? 0) > 0 ? '#ffe07a' : '#ff6b57';
     g.font = `bold 13.5px ${MFD_FONT}`;
-    if (state?.canTorp || (state?.torpAmmo ?? 0) > 0) {
+    const alt = ALT_FIRE[state?.altFire];
+    if (alt) {
+      const wait = Math.ceil(state.altWait || 0);
+      g.fillStyle = wait > 0 ? '#9dd4ee' : '#ffe07a';
+      drawFit(g, wait > 0 ? `${alt.label}: ${wait}s` : `${alt.label}: READY`, 536, 143, 212, 13.5, MFD_FONT);
+    } else if (state?.canTorp || (state?.torpAmmo ?? 0) > 0) {
       const ordName = state?.ordnanceKind === 'missile' ? 'MISSILES' : 'TORPEDOES';
       const ammoVal = state?.torpAmmo ?? 0;
       drawFit(g, ammoVal > 0 ? `${ordName}: ${ammoVal}` : state?.sfMode ? `${ordName}: 0 (HANGAR)` : `${ordName}: 0`, 536, 143, 212, 13.5, MFD_FONT);

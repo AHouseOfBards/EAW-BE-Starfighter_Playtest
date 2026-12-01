@@ -2,6 +2,7 @@
 // game's own dialogs and command bar. Mouse, keyboard (arrows, WASD, 1-9, Enter) and controller (D-pad or left stick,
 // A or Start).
 
+import { ALT_FIRE, altFireOf } from './sfaltfire.js';
 import { padMenuOpen } from './menupad.js';
 import { SF_FACTIONS, fleetForFaction, rosterForFaction } from './starfightermode.js';
 import { starfighterProfileForType } from './starfighterdefs.js';
@@ -9,23 +10,29 @@ import { db } from '../gamedata.js';
 import { iconUrl } from '../icons.js';
 import { seconds } from './sfnotices.js';
 
+// A name or line from the game's data (or a mod's) as text.
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
 const STYLE_ID = 'sbf-eaw-hangar-styles';
 const STICK_DEADZONE = 0.45;
 const STICK_REPEAT_SEC = 0.22;
 
 const HANGAR_CSS = `
 #sbf-hangar-picker {
+  /* The unit every size below is given in: 1px in a window 960px tall and 1100px wide, growing and shrinking
+     with the window. */
+  --sbf-u: clamp(0.7px, min(100vh / 960, 100vw / 1100), 2.25px);
   font-family: 'EmpireAtWar-Medium', 'EmpireAtWar', 'Eurostile', 'Segoe UI', Tahoma, sans-serif;
 }
 #sbf-hangar-picker * { box-sizing: border-box; }
 #sbf-hangar-picker .eaw-dialog {
-  max-width: 880px;
+  max-width: calc(880 * var(--sbf-u));
   width: 92vw;
   max-height: 92vh;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 16px 12px;
+  gap: calc(10 * var(--sbf-u));
+  padding: calc(12 * var(--sbf-u)) calc(16 * var(--sbf-u)) calc(12 * var(--sbf-u));
   background: linear-gradient(180deg, rgba(132,110,32,0.94) 0%, rgba(78,64,18,0.96) 28%, rgba(52,43,13,0.97) 100%);
   border-top: 3px solid #d8ba56;
   border-left: 3px solid #d8ba56;
@@ -42,13 +49,13 @@ const HANGAR_CSS = `
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  gap: 14px;
-  padding-bottom: 8px;
+  gap: calc(14 * var(--sbf-u));
+  padding-bottom: calc(8 * var(--sbf-u));
   border-bottom: 1px solid rgba(216, 186, 86, 0.5);
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.65);
 }
 #sbf-hangar-picker .eaw-title {
-  font-size: 20px;
+  font-size: calc(20 * var(--sbf-u));
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -60,8 +67,8 @@ const HANGAR_CSS = `
   line-height: 1.15;
 }
 #sbf-hangar-picker .eaw-faction {
-  margin-top: 3px;
-  font-size: 11px;
+  margin-top: calc(3 * var(--sbf-u));
+  font-size: calc(11 * var(--sbf-u));
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -74,21 +81,21 @@ const HANGAR_CSS = `
   border-left: 2px solid #2b240d;
   border-right: 2px solid #8f7930;
   border-bottom: 2px solid #8f7930;
-  padding: 5px 12px;
+  padding: calc(5 * var(--sbf-u)) calc(12 * var(--sbf-u));
   font-family: 'EmpireAtWar-Medium', 'EmpireAtWar', Consolas, monospace;
   text-align: right;
   white-space: nowrap;
 }
 #sbf-hangar-picker .eaw-bp-value {
-  font-size: 13.5px;
+  font-size: calc(13.5 * var(--sbf-u));
   font-weight: 800;
   letter-spacing: 0.08em;
   color: #ffe285;
   text-shadow: -1px 0 #000, 1px 0 #000, 0 -1px #000, 0 1px #000;
 }
 #sbf-hangar-picker .eaw-bp-status {
-  margin-top: 2px;
-  font-size: 10.5px;
+  margin-top: calc(2 * var(--sbf-u));
+  font-size: calc(10.5 * var(--sbf-u));
   font-weight: 700;
   letter-spacing: 0.08em;
 }
@@ -98,7 +105,7 @@ const HANGAR_CSS = `
   border-left: 2px solid #2b240d;
   border-right: 2px solid #8f7930;
   border-bottom: 2px solid #8f7930;
-  padding: 12px;
+  padding: calc(12 * var(--sbf-u));
   overflow-y: auto;
   max-height: 50vh;
   box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.92);
@@ -106,7 +113,7 @@ const HANGAR_CSS = `
 #sbf-hangar-picker .eaw-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  gap: calc(10 * var(--sbf-u));
 }
 #sbf-hangar-picker .eaw-tile {
   position: relative;
@@ -114,8 +121,8 @@ const HANGAR_CSS = `
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 7px;
-  padding: 10px 8px 8px;
+  gap: calc(7 * var(--sbf-u));
+  padding: calc(10 * var(--sbf-u)) calc(8 * var(--sbf-u)) calc(8 * var(--sbf-u));
   background: linear-gradient(180deg, #1c190f 0%, #0d0c08 58%, #15120a 100%);
   border-top: 2px solid #8f7930;
   border-left: 2px solid #8f7930;
@@ -141,9 +148,9 @@ const HANGAR_CSS = `
 }
 #sbf-hangar-picker .eaw-tile-key {
   position: absolute;
-  top: 4px;
-  left: 6px;
-  font-size: 10px;
+  top: calc(4 * var(--sbf-u));
+  left: calc(6 * var(--sbf-u));
+  font-size: calc(10 * var(--sbf-u));
   font-weight: 700;
   font-family: Consolas, "Courier New", monospace;
   color: #9e8a4c;
@@ -151,10 +158,10 @@ const HANGAR_CSS = `
 }
 #sbf-hangar-picker .eaw-tile-bp {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  padding: 1px 5px;
-  font-size: 10px;
+  top: calc(4 * var(--sbf-u));
+  right: calc(4 * var(--sbf-u));
+  padding: calc(1 * var(--sbf-u)) calc(5 * var(--sbf-u));
+  font-size: calc(10 * var(--sbf-u));
   font-weight: 800;
   letter-spacing: 0.04em;
   font-family: Consolas, "Courier New", monospace;
@@ -163,8 +170,8 @@ const HANGAR_CSS = `
   pointer-events: none;
 }
 #sbf-hangar-picker .eaw-portrait-well {
-  width: 96px;
-  height: 96px;
+  width: calc(96 * var(--sbf-u));
+  height: calc(96 * var(--sbf-u));
   max-width: 100%;
   background: radial-gradient(circle at center, #18160e 0%, #070705 100%);
   border-top: 1px solid #2b240d;
@@ -185,7 +192,7 @@ const HANGAR_CSS = `
 #sbf-hangar-picker .eaw-tile-name {
   width: 100%;
   text-align: center;
-  font-size: 12px;
+  font-size: calc(12 * var(--sbf-u));
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -201,15 +208,15 @@ const HANGAR_CSS = `
 #sbf-hangar-picker .eaw-bottom {
   display: flex;
   align-items: stretch;
-  gap: 12px;
+  gap: calc(12 * var(--sbf-u));
 }
 #sbf-hangar-picker .eaw-briefing {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 10px 14px;
+  gap: calc(16 * var(--sbf-u));
+  padding: calc(10 * var(--sbf-u)) calc(14 * var(--sbf-u));
   background: #0a0a07;
   border-top: 2px solid #2b240d;
   border-left: 2px solid #2b240d;
@@ -224,11 +231,11 @@ const HANGAR_CSS = `
 #sbf-hangar-picker .eaw-brief-head {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: calc(10 * var(--sbf-u));
   flex-wrap: wrap;
 }
 #sbf-hangar-picker .eaw-brief-name {
-  font-size: 14.5px;
+  font-size: calc(14.5 * var(--sbf-u));
   font-weight: 800;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -236,41 +243,41 @@ const HANGAR_CSS = `
   text-shadow: 0 1px 2px #000;
 }
 #sbf-hangar-picker .eaw-brief-role {
-  font-size: 10.5px;
+  font-size: calc(10.5 * var(--sbf-u));
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: #baa66d;
 }
 #sbf-hangar-picker .eaw-brief-desc {
-  margin-top: 4px;
-  font-size: 12px;
+  margin-top: calc(4 * var(--sbf-u));
+  font-size: calc(12 * var(--sbf-u));
   line-height: 1.35;
   color: #d8ceb2;
 }
 #sbf-hangar-picker .eaw-brief-meta {
-  margin-top: 4px;
-  font-size: 10.5px;
+  margin-top: calc(4 * var(--sbf-u));
+  font-size: calc(10.5 * var(--sbf-u));
   font-family: Consolas, "Courier New", monospace;
   letter-spacing: 0.06em;
   color: #9e916b;
 }
 #sbf-hangar-picker .eaw-brief-stats {
-  flex: 0 0 176px;
+  flex: 0 0 calc(176 * var(--sbf-u));
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-left: 14px;
+  gap: calc(6 * var(--sbf-u));
+  padding-left: calc(14 * var(--sbf-u));
   border-left: 1px solid #302810;
 }
 #sbf-hangar-picker .eaw-stat-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: calc(8 * var(--sbf-u));
 }
 #sbf-hangar-picker .eaw-stat-label {
-  width: 66px;
-  font-size: 10px;
+  width: calc(66 * var(--sbf-u));
+  font-size: calc(10 * var(--sbf-u));
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -279,7 +286,7 @@ const HANGAR_CSS = `
 }
 #sbf-hangar-picker .eaw-stat-track {
   flex: 1;
-  height: 8px;
+  height: calc(8 * var(--sbf-u));
   background: #17150d;
   border: 1px solid #4d4018;
 }
@@ -291,9 +298,9 @@ const HANGAR_CSS = `
   align-items: stretch;
 }
 #sbf-hangar-picker .eaw-btn {
-  min-width: 196px;
-  padding: 12px 22px;
-  font-size: 13px;
+  min-width: calc(196 * var(--sbf-u));
+  padding: calc(12 * var(--sbf-u)) calc(22 * var(--sbf-u));
+  font-size: calc(13 * var(--sbf-u));
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -327,9 +334,9 @@ const HANGAR_CSS = `
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: calc(10 * var(--sbf-u));
   flex-wrap: wrap;
-  font-size: 10px;
+  font-size: calc(10 * var(--sbf-u));
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -354,7 +361,7 @@ const HANGAR_CSS = `
   #sbf-hangar-picker .eaw-brief-stats {
     flex: none;
     padding-left: 0;
-    padding-top: 8px;
+    padding-top: calc(8 * var(--sbf-u));
     border-left: none;
     border-top: 1px solid #302810;
   }
@@ -435,10 +442,12 @@ function resolveShipMeta(entry) {
     hullPips = entry.hero ? 5 : (prof?.damp ?? 0.25) >= 0.34 ? 4 : (prof?.damp ?? 0.25) >= 0.24 ? 3 : 2;
   }
 
-  const torpMax = prof?.canTorp ? prof?.torpMax || 6 : 0;
+  // (what its alternate fire is: its torpedoes or missiles, or its guns: sfaltfire.js)
+  const alt = altFireOf(memberType || t),
+    torpMax = alt ? 0 : prof?.torpMax || 6;
   const torpPips = torpMax <= 0 ? 0 : torpMax <= 4 ? 2 : torpMax <= 8 ? 3 : torpMax <= 14 ? 4 : 5;
 
-  return { t, url, prof, speedPips, hullPips, torpPips, torpMax };
+  return { t, url, prof, speedPips, hullPips, torpPips, torpMax, alt };
 }
 
 function renderFlatBar(label, pips, fillColor) {
@@ -454,7 +463,7 @@ function renderFlatBar(label, pips, fillColor) {
 function renderPortrait(url, entry, theme) {
   if (url) {
     return `<div class="eaw-portrait-well">
-      <img class="eaw-portrait-img" src="${url}" alt="${entry.name}" draggable="false" />
+      <img class="eaw-portrait-img" src="${url}" alt="${esc(entry.name)}" draggable="false" />
     </div>`;
   }
   const initials = entry.name
@@ -465,8 +474,8 @@ function renderPortrait(url, entry, theme) {
     .join('')
     .toUpperCase() || theme.monogram;
   return `<div class="eaw-portrait-well" style="flex-direction:column;">
-    <span style="font-size:20px;font-weight:900;letter-spacing:0.08em;color:${theme.accent};text-shadow:0 1px 2px #000;">${initials}</span>
-    <span style="font-size:9px;font-weight:700;letter-spacing:0.14em;color:#b89c42;margin-top:3px;">${theme.monogram}</span>
+    <span style="font-size:calc(20 * var(--sbf-u));font-weight:900;letter-spacing:0.08em;color:${theme.accent};text-shadow:0 1px 2px #000;">${initials}</span>
+    <span style="font-size:calc(9 * var(--sbf-u));font-weight:700;letter-spacing:0.14em;color:#b89c42;margin-top:calc(3 * var(--sbf-u));">${theme.monogram}</span>
   </div>`;
 }
 
@@ -502,7 +511,8 @@ export class HangarPicker {
       document.body.appendChild(this.el);
 
       this._onKey = e => {
-        if (!this.visible || !this.roster.length) return;
+        // (a menu over the Hangar has the keys)
+        if (!this.visible || !this.roster.length || window.game?.menus?.open || padMenuOpen()) return;
         if (e.code === 'ArrowRight' || e.code === 'KeyD') {
           this._moveSelection(1, 0);
           e.preventDefault();
@@ -630,7 +640,7 @@ export class HangarPicker {
     const just = i => down(i) && !this.padPrev[i];
     // A menu over the Hangar has the controller.
     if (padMenuOpen()) {
-      for (const i of [0, 9, 12, 13, 14, 15]) this.padPrev[i] = true;
+      for (const i of [0, 8, 9, 12, 13, 14, 15]) this.padPrev[i] = true;
       return;
     }
 
@@ -662,8 +672,10 @@ export class HangarPicker {
       }
     }
 
-    if (just(0) || just(9)) this.tryLaunch(this.selectedIdx);
-    for (const i of [0, 9, 12, 13, 14, 15]) this.padPrev[i] = down(i);
+    // LB + Menu/View opens the menu, as in flight; A or Menu alone launches
+    if (down(4) && (just(9) || just(8))) window.game?.toggleMenu?.();
+    else if (just(0) || just(9)) this.tryLaunch(this.selectedIdx);
+    for (const i of [0, 8, 9, 12, 13, 14, 15]) this.padPrev[i] = down(i);
   }
 
   canLaunch(entry) {
@@ -732,7 +744,7 @@ export class HangarPicker {
           <span class="eaw-tile-key">${i + 1}</span>
           ${bpStamp}
           ${renderPortrait(meta.url, r, theme)}
-          <div class="eaw-tile-name">${r.name}</div>
+          <div class="eaw-tile-name">${esc(r.name)}</div>
         </div>`;
       })
       .join('');
@@ -748,16 +760,16 @@ export class HangarPicker {
       ? `<div class="eaw-briefing">
           <div class="eaw-brief-info">
             <div class="eaw-brief-head">
-              <span class="eaw-brief-name">${cur.name}</span>
+              <span class="eaw-brief-name">${esc(cur.name)}</span>
               <span class="eaw-brief-role">${roleLabel(cur)}</span>
             </div>
-            <div class="eaw-brief-desc">${cur.desc}</div>
-            <div class="eaw-brief-meta">${curMeta.torpMax > 0 ? `ORDNANCE: ${curMeta.torpMax} ${ordNoun}` : 'PRIMARY: LASER CANNONS'}${curMeta.prof?.hasAutoTurret ? ' / AUTO-TURRET' : ''}${cur.bp > 0 ? ` / COST: ${cur.bp} BP` : ''}</div>
+            <div class="eaw-brief-desc">${esc(cur.desc)}</div>
+            <div class="eaw-brief-meta">${curMeta.torpMax > 0 ? `ORDNANCE: ${curMeta.torpMax} ${ordNoun}` : `ALTERNATE FIRE: ${ALT_FIRE[curMeta.alt].label}`}${curMeta.prof?.hasAutoTurret ? ' / AUTO-TURRET' : ''}${cur.bp > 0 ? ` / COST: ${cur.bp} BP` : ''}</div>
           </div>
           <div class="eaw-brief-stats">
             ${renderFlatBar('SPEED', curMeta.speedPips, '#4da3e0')}
             ${renderFlatBar('HULL', curMeta.hullPips, '#d8ba56')}
-            ${renderFlatBar(ordBarLabel, curMeta.torpPips, '#c4852d')}
+            ${curMeta.alt ? '' : renderFlatBar(ordBarLabel, curMeta.torpPips, '#c4852d')}
           </div>
         </div>`
       : `<div class="eaw-briefing"><div class="eaw-brief-desc">Select a squadron.</div></div>`;
@@ -766,7 +778,7 @@ export class HangarPicker {
       <div class="eaw-header">
         <div>
           <div class="eaw-title">HANGAR</div>
-          <div class="eaw-faction">${theme.label}</div>
+          <div class="eaw-faction">${esc(theme.label)}</div>
         </div>
         <div class="eaw-bp-bar">
           <div class="eaw-bp-value">BATTLE POINTS: ${bp.toLocaleString()}</div>
@@ -792,8 +804,10 @@ export class HangarPicker {
       </div>
     </div>`;
 
+    // (on press: the Hangar is rebuilt as its clock counts, which would lose a click between press and release)
     this.el.querySelectorAll('[data-sf-idx]').forEach(tile => {
-      tile.onclick = () => {
+      tile.onpointerdown = e => {
+        if (e.button !== 0) return;
         const idx = parseInt(tile.getAttribute('data-sf-idx'), 10);
         if (this.selectedIdx === idx) this.tryLaunch(idx);
         else {
@@ -803,7 +817,10 @@ export class HangarPicker {
       };
     });
     const btn = this.el.querySelector('[data-sf-launch]');
-    if (btn) btn.onclick = () => this.tryLaunch(this.selectedIdx);
+    if (btn)
+      btn.onpointerdown = e => {
+        if (e.button === 0) this.tryLaunch(this.selectedIdx);
+      };
   }
 
   destroy() {

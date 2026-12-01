@@ -558,6 +558,8 @@ function bigShipObstacles(world) {
   for (const o of world.units || []) {
     if (!o.dead && !o.isFighter && !o.isSquad && !o.hyper && (o.isStation || (o.hitRadius || 0) >= 55)) list.push(o);
   }
+  // the map's decorations in the Starfighter modes (main.js placeScenery)
+  if (world.starfighterMode) for (const o of world.sfScenery || []) if (o.hitRadius >= 55) list.push(o);
   return (world._fotgObs = list);
 }
 
@@ -606,7 +608,10 @@ function applyObstacleAvoidance(world, u, dir) {
     const dy = u.y - obs.y;
     const dz = (u.z || 0) - (obs.z || 0);
     // (most are too far off along one axis alone, which is cheaper to see than how far off they are)
-    const near = safeR * 1.4;
+    const near = safeR * 1.4,
+      box = world.starfighterMode ? Math.max(near, (obs.hitA || 0) + HULL_MARGIN) : near;
+    if (dx > box || dx < -box || dy > box || dy < -box || dz > box || dz < -box) continue;
+    if (world.starfighterMode && hullBoxAvoid(u, obs, dir, dx, dy, dz - (obs.hitZ || 0))) break;
     if (dx > near || dx < -near || dy > near || dy < -near || dz > near || dz < -near) continue;
     const d = Math.hypot(dx, dy, dz);
     if (d > near || d < 1e-3) continue;
@@ -630,6 +635,63 @@ function applyObstacleAvoidance(world, u, dir) {
     }
   }
   return dir;
+}
+
+// In the Starfighter modes a craft within HULL_MARGIN of a ship's hull box (its half length, beam and height) steers out
+// of it by the nearest face, and along it the way it is already turning, as it does round the sphere. Returns whether it
+// was that near.
+const HULL_MARGIN = 65;
+function hullBoxAvoid(u, obs, dir, dx, dy, dz) {
+  const A = obs.hitA || 0,
+    B = obs.hitB || 0,
+    C = obs.hitC || 0;
+  if (!(A > obs.hitRadius && B > 0 && C > 0)) return false;
+  const c = Math.cos(obs.heading || 0),
+    s = Math.sin(obs.heading || 0),
+    lx = dx * c + dy * s,
+    ly = -dx * s + dy * c,
+    bx = A + HULL_MARGIN,
+    by = B + HULL_MARGIN,
+    bz = C + HULL_MARGIN;
+  if (Math.abs(lx) >= bx || Math.abs(ly) >= by || Math.abs(dz) >= bz) return false;
+  // out by the face it is nearest (in the plane, by the side or an end; over or under when that is nearer)
+  const px = bx - Math.abs(lx),
+    py = by - Math.abs(ly),
+    pz = bz - Math.abs(dz);
+  let nx = 0,
+    ny = 0,
+    nz = 0,
+    push;
+  // (over or under only where the altitude limits leave room)
+  const up = dz >= 0 ? 1 : -1,
+    room = Math.abs((obs.z || 0) + (obs.hitZ || 0) + up * bz) < Z_LEASH_MAX;
+  if (room && pz < px && pz < py) {
+    nz = up;
+    push = pz / bz;
+  } else if (px < py) {
+    nx = lx >= 0 ? c : -c;
+    ny = lx >= 0 ? s : -s;
+    push = px / bx;
+  } else {
+    nx = ly >= 0 ? -s : s;
+    ny = ly >= 0 ? c : -c;
+    push = py / by;
+  }
+  const reach = Math.max(by, HULL_MARGIN * 4),
+    k = clamp(0.4 + push * 2, 0.4, 1.35),
+    hx = Math.cos(u.heading || 0),
+    hy = Math.sin(u.heading || 0);
+  if (nz) {
+    dir.gz = clamp((u.z || 0) + nz * reach * k, Z_LEASH_MIN, Z_LEASH_MAX);
+    return true;
+  }
+  // along the face the way the craft is heading, and out of it
+  const along = hx * -ny + hy * nx >= 0 ? 1 : -1,
+    tx = -ny * along,
+    ty = nx * along;
+  dir.gx = u.x + (tx * 0.8 + nx * 0.9) * reach * k;
+  dir.gy = u.y + (ty * 0.8 + ny * 0.9) * reach * k;
+  return true;
 }
 
 // The large ships in a jump in, which fill the space at the end of it before bigShipObstacles counts them.

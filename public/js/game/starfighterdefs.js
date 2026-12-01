@@ -674,9 +674,15 @@ export function starfighterProfileForType(type) {
   else if (/TIE[-_ ]?BOMBER|BOMBER/.test(n) || cats?.has('BOMBER')) p = STARFIGHTER_PROFILES.tiebomber;
   else if (/TIE[-_ ]?INTERCEPTOR|INTERCEPTOR/.test(n)) p = STARFIGHTER_PROFILES.interceptor;
   else if (/TIE[-_ ]?FIGHTER|TIE/.test(n)) p = STARFIGHTER_PROFILES.light;
+  else if (n && cats?.has('FIGHTER') && !/X[-_ ]?WING/.test(n) && !unnamed.has(n)) {
+    // (no archetype and no rule: it flies as an X-wing; the faction table should name its archetype)
+    unnamed.add(n);
+    console.warn(`Starfighter: no profile for ${n}; it flies as an X-wing (sffactions.js archetype)`);
+  }
   if (typeof type === 'object') type._sbfProfile = p;
   return p;
 }
+const unnamed = new Set();
 
 // Archetypes: every craft a mod brings flies on our own balance curve as one of these, its base profile and its
 // squadron's size (the mods' twelve-craft squadrons come down to ours). The faction table (sffactions.js) names a
@@ -694,14 +700,22 @@ export const SF_ARCHETYPES = {
   heroGunship: { profile: 'slave1', size: 1 } // a hero gunship (Slave I)
 };
 
+// What a craft carries when the faction table gives it concussion missiles its archetype does not have (`missiles`, how
+// many): the A-wing's.
+const craftMissiles = n => {
+  const { canTorp, ordnanceKind, torpLockTime, torpReload, torpCapDmg } = STARFIGHTER_PROFILES.awing;
+  return { canTorp, ordnanceKind, torpLockTime, torpReload, torpCapDmg, torpMax: n };
+};
+
 // Gives a craft type its archetype: the profile it flies with (and any tweak of it) and its squadron size.
-export function setCraftArchetype(type, arch, { size, tweak, elite } = {}) {
+export function setCraftArchetype(type, arch, { size, tweak, elite, missiles } = {}) {
   const a = SF_ARCHETYPES[arch];
   if (!type || !a) return;
   const base = STARFIGHTER_PROFILES[a.profile];
   // (an Elite interceptor is worth its Battle Points over the free one: shields at least, and harder-hitting guns)
   if (elite && !tweak && (arch === 'interceptor' || arch === 'shieldedInterceptor'))
     tweak = { sfShield: Math.max(base.sfShield || 0, 38), sfShieldRegen: Math.max(base.sfShieldRegen || 0, 4), laserDmg: (base.laserDmg || 3.85) * 1.1 };
+  if (missiles) tweak = { ...tweak, ...craftMissiles(missiles) };
   type._sbfProfile = tweak ? { ...base, ...tweak, id: base.id } : base;
   type._sfArch = arch;
   type._sfSquadSize = size || a.size;
@@ -719,9 +733,8 @@ export function squadSizeFor(type, lead) {
   return lead?.categories?.().has('BOMBER') ? SF_ARCHETYPES.bomber.size : SF_ARCHETYPES.multirole.size;
 }
 
-// Afterburners: how much each class of craft carries, how much more every craft has than it used to (BOOST_AMOUNT), and
-// how fast it comes back against what it used to (BOOST_REGEN: the same for every craft, so a bigger tank takes longer
-// to fill). Classes follow the Hangar's; any craft not listed is multirole.
+// Afterburners: how much each class of craft carries against one base tank (BOOST_AMOUNT of it), and how fast it comes
+// back (BOOST_REGEN: the same for every craft, so a bigger tank takes longer to fill). Classes follow the Hangar's; any craft not listed is multirole.
 // Heroes have a class of their own: the most of any craft.
 const BOOST_CLASS = { hero: 1.3, multirole: 1.15, interceptor: 1, bomber: 0.85 };
 const BOOST_AMOUNT = 1.2;
@@ -747,7 +760,7 @@ const BOOST_CLASS_OF = {
 export const boostClassOf = type =>
   /VADER/i.test(typeof type === 'string' ? type : type?.name || '') ? 'hero' : BOOST_CLASS_OF[starfighterProfileForType(type).id] || 'multirole';
 
-// The size of a craft's afterburner tank, where 1 is what every craft used to have.
+// The size of a craft's afterburner tank, in base tanks.
 export const boostTankOf = type => BOOST_CLASS[boostClassOf(type)] * BOOST_AMOUNT;
 
 export function starfighterHasSFoils(unitOrType) {
@@ -759,7 +772,6 @@ export function starfighterHasSFoils(unitOrType) {
   return /X[-_ ]?WING|B[-_ ]?WING|V[-_ ]?WING|ARC[-_ ]?170/.test(n);
 }
 
-// Single source of truth for ship capabilities shared across sim, 3rd-person HUD, and 1st-person MFD.
 // How an AI pilot's craft flies in the Starfighter modes: as a player's of the same class does (battlefrontflight.js).
 // `pace` its full throttle against its top speed, `floor` its slowest against that, `up` and `down` how fast it gains
 // and sheds speed (shares of its whole range of speed a second: a player's crosses nine tenths of it in about 8.8

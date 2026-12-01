@@ -1,6 +1,7 @@
 // The flight HUD drawn over the view in the Starfighter modes: target brackets, the off-screen pointer, the lead pip,
 // the hardpoint marker, the torpedo lock ring, the craft's status card and the controls card [K].
 
+import { ALT_FIRE } from './sfaltfire.js';
 import { HEAT } from './sfheat.js';
 import { displayName, seconds } from './sfnotices.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
@@ -8,6 +9,7 @@ import { playerLeadPoint } from './fotgflightai.js';
 import { drawIonView } from './ioneffect.js';
 import { drawFit, drawRow, fitText } from './hudtext.js';
 import { drawTopBar } from './sftopbar.js';
+import { keysText } from './keybinds.js';
 
 const _v = new THREE.Vector3();
 const _proj = new THREE.Vector3();
@@ -221,7 +223,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.fillStyle = edge;
       ctx.fillRect(0, 0, width, height);
     }
-    const uiScale = Math.min(1.22, Math.max(0.84, height / 920));
+    const uiScale = Math.min(2.2, Math.max(0.84, height / 920));
     // Sensors & comms stay offline inside the hyperspace tunnel until the ship fully reverts to realspace
     const inHyperspace = !!(fighter && fighter.hyper);
     const hideSensors = !!(hideHud || inHyperspace);
@@ -1280,7 +1282,11 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         { text: `THR ${throt}%`, widest: 'THR 100%', color: '#9dd4ee' },
         { text: `BOOST ${ab}%`, widest: 'BOOST 100%', color: flightInput.boosting ? '#ff9f1c' : '#f2c96b' }
       ];
-      if (typeof torpAmmo === 'number' && (state.canTorp || torpAmmo > 0)) {
+      const alt = ALT_FIRE[state.altFire];
+      if (alt) {
+        const wait = Math.ceil(state.altWait || 0);
+        stats.push({ text: wait > 0 ? `${alt.tag} ${wait}s` : `${alt.tag} READY`, widest: `${alt.tag} READY`, color: wait > 0 ? '#9dd4ee' : '#ffd86b' });
+      } else if (typeof torpAmmo === 'number' && (state.canTorp || torpAmmo > 0)) {
         const ordTag = state.ordnanceKind === 'missile' ? 'MSL' : 'TRP';
         const empty = state.sfMode && state.sfMode.canRearm !== false ? `${ordTag} 0 (HANGAR)` : `${ordTag} 0`;
         stats.push({ text: torpAmmo > 0 ? `${ordTag} ${torpAmmo}` : empty, widest: torpAmmo > 0 ? `${ordTag} 00` : empty, color: torpAmmo > 0 ? '#ffd86b' : '#ff6b57' });
@@ -1306,7 +1312,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
 
       // Bottom hint row
       ctx.fillStyle = '#ffe58a';
-      drawFit(ctx, flightInput.padConnected ? '[VIEW] Controls' : '[K] Controls', 14, 140, cardW / 2 - 20, 10, FONT_UI);
+      drawFit(ctx, flightInput.padConnected ? '[VIEW] Controls' : `[${keysText('FLIGHT_CONTROLS')}] Controls`, 14, 140, cardW / 2 - 20, 10, FONT_UI);
       ctx.fillStyle = '#c4b588';
       ctx.textAlign = 'right';
       drawFit(ctx, flightInput.padConnected ? 'CONTROLLER' : '[V] EXIT', cardW - 14, 140, cardW / 2 - 20, 10, FONT_MONO, { weight: 'normal' });
@@ -1443,7 +1449,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.stroke();
 
       // The header: two pills set in from the right by their own widths, and the title in what is left.
-      const closeTag = '[K] / VIEW  CLOSE';
+      const closeTag = `[${keysText('FLIGHT_CONTROLS')}] / VIEW  CLOSE`;
       ctx.font = `bold 10px ${FONT_MONO}`;
       const closeX = mw - 24 - (ctx.measureText(closeTag).width + 14);
       const pitchTag = flightInput?.invertPitch ? 'PITCH: FLIGHT (INVERTED)  [I / LB+X]' : 'PITCH: STANDARD  [I / LB+X]';
@@ -1476,19 +1482,19 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           x: 24,
           rows: [
             ['Mouse', 'Pitch & Yaw'],
-            ['W', 'Throttle Up'],
-            ['S', 'Throttle Down'],
+            [keysText('FLIGHT_THROTTLE_UP'), 'Throttle Up'],
+            [keysText('FLIGHT_THROTTLE_DOWN'), 'Throttle Down'],
             ['Wheel', 'Fine Throttle'],
-            ['A', 'Roll Left'],
-            ['D', 'Roll Right'],
-            ['Shift', 'Afterburner Boost'],
-            ['R', 'Auto-Level'],
-            ['I', 'Invert Pitch'],
-            ['X', 'Toggle S-Foils'],
-            ['C', '1st / 3rd Cam'],
-            ['B (Hold)', 'Look Behind'],
+            [keysText('FLIGHT_ROLL_LEFT'), 'Roll Left'],
+            [keysText('FLIGHT_ROLL_RIGHT'), 'Roll Right'],
+            [keysText('FLIGHT_BOOST'), 'Afterburner Boost'],
+            [keysText('FLIGHT_LEVEL'), 'Auto-Level'],
+            [keysText('FLIGHT_INVERT'), 'Invert Pitch'],
+            [keysText('FLIGHT_SFOILS'), 'Toggle S-Foils'],
+            [keysText('FLIGHT_CAMERA'), '1st / 3rd Cam'],
+            [keysText('FLIGHT_LOOK_BEHIND') + ' (Hold)', 'Look Behind'],
             ['Mid Mouse', '360° Free Look'],
-            ['H', 'Toggle HUD']
+            [keysText('FLIGHT_HUD'), 'Toggle HUD']
           ]
         },
         {
@@ -1496,18 +1502,18 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           x: 302,
           rows: [
             ['Left Click', 'Fire Lasers'],
-            ['Right Click', 'Torpedo / Missile'],
-            ['T', 'Lock Target'],
-            ['E', 'Lock Nearest'],
-            ['Q', 'Cycle Hardpoint'],
-            ['1', 'Wing: Attack'],
-            ['2', 'Wing: Cover Me'],
-            ['3', 'Wing: Form Up'],
-            ['4', 'Cycle Spacing'],
-            ['5', 'Cycle Formation'],
+            ['Right Click', state.sfMode ? 'Alternate Fire' : 'Torpedo / Missile'],
+            [keysText('FLIGHT_TARGET'), 'Lock Target'],
+            [keysText('FLIGHT_NEAREST'), 'Lock Nearest'],
+            [keysText('FLIGHT_HARDPOINT'), 'Cycle Hardpoint'],
+            [keysText('FLIGHT_WING_ATTACK'), 'Wing: Attack'],
+            [keysText('FLIGHT_WING_COVER'), 'Wing: Cover Me'],
+            [keysText('FLIGHT_WING_FORM'), 'Wing: Form Up'],
+            [keysText('FLIGHT_WING_SPACING'), 'Cycle Spacing'],
+            [keysText('FLIGHT_WING_FORMATION'), 'Cycle Formation'],
             ['Space', 'Pause / Unpause'],
-            ['[ / ]', 'Hop Squadron'],
-            ['K', 'Controls'],
+            [`${keysText('FLIGHT_SQUAD_PREV')} / ${keysText('FLIGHT_SQUAD_NEXT')}`, 'Hop Squadron'],
+            [keysText('FLIGHT_CONTROLS'), 'Controls'],
             ['V / Esc', 'Return to RTS']
           ]
         },
@@ -1519,7 +1525,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ['Left Stick', 'Throttle & Roll'],
             ['L3 (Hold)', 'Afterburner'],
             ['RT', 'Fire Lasers'],
-            ['RB', 'Torpedo / Missile'],
+            ['RB', state.sfMode ? 'Alternate Fire' : 'Torpedo / Missile'],
             ['LT', 'Lock Target'],
             ['A', 'Cycle Hardpoint'],
             ['X', 'Toggle S-Foils'],
