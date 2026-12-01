@@ -26,6 +26,9 @@ const SND = {
   tunnel: 'Unit_Star_Destroyer_Moving_Engine_Loop',
   engine: 'Unit_X_Wing_Cinematic_Engine_Loop'
 };
+// Seconds between the beeps of guns getting hot at most: a pilot who holds the trigger hears it once in a while, not
+// every time.
+const HOT_EVERY = 20;
 // Hulls at least this long (half length) sound and feel like big ships.
 const BIG = 90;
 // A craft that will pass within FLY_BY of the pilot in the next FLY_BY_LEAD seconds is heard going by: the recordings
@@ -188,7 +191,10 @@ export class FlightFeel {
       heat = heatOf(lead, now),
       guns = gunsLocked(lead, now) ? 2 : heat >= HEAT.warn || (this.guns === 1 && heat > HEAT.warn - 0.2) ? 1 : 0;
     if (guns === 2 && this.guns !== 2) this.say(SND.gunsOff, 0.8);
-    else if (guns === 1 && !this.guns) this.say(SND.hot, 0.5);
+    else if (guns === 1 && !this.guns && now - (this.hotAt ?? -99) > HOT_EVERY) {
+      this.hotAt = now;
+      this.say(SND.hot, 0.5);
+    }
     else if (this.guns === 2 && guns !== 2) this.say(SND.gunsOn, 0.6);
     this.guns = guns;
     const ion = ionLeft(lead) > 0;

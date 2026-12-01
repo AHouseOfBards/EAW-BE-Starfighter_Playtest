@@ -16,9 +16,11 @@ import { showLiveScoreboard, hideLiveScoreboard } from './starfighterscoreboard.
 import { CommandBar } from './hud.js';
 import { pressed, held, groupKey, withKey, bothButtonsRotate, keysOf, keyName, edgePan, mouseBind, scrollScale } from './keybinds.js';
 // The flight keys that are held rather than pressed (keybinds.js FLIGHT_*)
-// Seconds left on a battle clock that are called out; and how often (ms) a tail and leaving the battle sound at most.
+// Seconds left on a battle clock that are called out; how often (ms) a tail and leaving the battle sound at most, and
+// how long a craft must sit on the pilot's tail first.
 const SF_CLOCK_CALLS = [60, 10];
-const SF_TAIL_ALARM_EVERY = 6000;
+const SF_TAIL_ALARM_EVERY = 15000;
+const SF_TAIL_HOLD = 1500;
 const SF_OOB_ALARM_EVERY = 2000;
 const HELD_FLIGHT = ['FLIGHT_THROTTLE_UP', 'FLIGHT_THROTTLE_DOWN', 'FLIGHT_ROLL_LEFT', 'FLIGHT_ROLL_RIGHT', 'FLIGHT_BOOST', 'FLIGHT_LOOK_BEHIND'];
 
@@ -1364,6 +1366,23 @@ export class UI {
     return (this.flightFeel ||= new FlightFeel(this.game.audio));
   }
 
+  // An alarm when an enemy craft has sat on the pilot's tail for SF_TAIL_HOLD (ms), at most every SF_TAIL_ALARM_EVERY,
+  // heard with the HUD off too. Returns `tailed`.
+  tailAlarm(tailed, nowMs) {
+    if (!tailed || !this.world?.starfighterMode || this.world.winner) {
+      this.sfTailedAt = 0;
+      return tailed;
+    }
+    this.sfTailedAt ||= nowMs;
+    const audio = this.game.audio;
+    if (audio?.play && nowMs - this.sfTailedAt >= SF_TAIL_HOLD && nowMs - (this.lastTailAlarmAt || 0) > SF_TAIL_ALARM_EVERY) {
+      this.lastTailAlarmAt = nowMs;
+      audio.boostNext = 0.5;
+      audio.play('GUI_Enemy_Fleet_Alarm');
+    }
+    return tailed;
+  }
+
   // The craft the player is flying in a starfighter mode (or riding out of hyperspace), if any.
   flownLead() {
     const e = this.direct;
@@ -2350,6 +2369,8 @@ export class UI {
           const pingGap = this.torpedoLockTimer > 1.2 ? 240 : 400;
           if (nowLockMs - (this.lastLockPingAt || 0) > pingGap) {
             this.lastLockPingAt = nowLockMs;
+            // (quiet: a lock takes a few of them)
+            if (this.game.audio) this.game.audio.boostNext = 0.45;
             this.game.audio?.play?.('GUI_Button_Press_2_SFX');
           }
         }
@@ -2446,14 +2467,7 @@ export class UI {
       for (const u of this.world.units) {
         if (u.dead || u.player.id < 0 || u.player.team === lead.player.team) continue;
         const d2 = (u.x - lead.x) ** 2 + (u.y - lead.y) ** 2 + ((u.z || 0) - (lead.z || 0)) ** 2;
-        if (u.isFighter && d2 < 520 * 520 && this.world.inCone(u, lead.x, lead.y, lead.z || 0, 0.45, 0.45, 520 * 520)) {
-          if (!threatOnSix && !this.sfTailed && this.world.starfighterMode && audio?.play && nowMs - (this.lastTailAlarmAt || 0) > SF_TAIL_ALARM_EVERY) {
-            this.lastTailAlarmAt = nowMs;
-            audio.boostNext = 0.5;
-            audio.play('GUI_Enemy_Fleet_Alarm');
-          }
-          threatOnSix = true;
-        }
+        if (u.isFighter && d2 < 520 * 520 && this.world.inCone(u, lead.x, lead.y, lead.z || 0, 0.45, 0.45, 520 * 520)) threatOnSix = true;
         if (d2 < 2400 * 2400 && (!this.world.viewerSees || this.world.viewerSees(u))) {
           const gid = u.squad ? `sq:${u.squad.id}` : `u:${u.id}`;
           if (!seenSet.has(gid)) {
@@ -2505,7 +2519,7 @@ export class UI {
         cruise: this.world?.starfighterMode ? this.r.chase?.cruise || 0 : 0,
         heat: this.world?.starfighterMode ? heatOf(lead, this.world.time) : 0,
         gunsLocked: !!this.world?.starfighterMode && gunsLocked(lead, this.world.time),
-        threatOnSix: (this.sfTailed = threatOnSix),
+        threatOnSix: this.tailAlarm(threatOnSix, nowMs),
         incomingMissile,
         spottedHostile,
         oobTimer: lead?.oobTimer || 0,
