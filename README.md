@@ -1,162 +1,92 @@
-<p align="center">
-  <img src="https://playeaw.com/icons/share.jpg" alt="Star Wars: Empire at War - Browser Edition" width="800">
-</p>
+# Empire at War Browser Edition, Starfighter Playtest
 
-<p align="center">
-  <b><a href="https://playeaw.com">Play now at playeaw.com</a></b>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/Glenn332/Empire-At-War-Browser-Edition/releases/latest/download/EmpireAtWarBrowserEdition-setup.exe">Windows app</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/Glenn332/Empire-At-War-Browser-Edition/blob/main/progression.md">Progress</a>
-  &nbsp;·&nbsp;
-  <a href="https://discord.gg/tAaZEVFmn">Discord</a>
-</p>
+**Play it here: [ahouseofbards.github.io/Empire-At-War-Browser-Edition](https://ahouseofbards.github.io/Empire-At-War-Browser-Edition/)**
 
-<p align="center">
-  <a href="https://ko-fi.com/Z4S429CUIG"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a>
-  <a href="https://discord.gg/tAaZEVFmn"><img src="public/icons/discord-button.svg" alt="Join our Discord"></a>
-</p>
+Fly starfighters in the battles of *Star Wars: Empire at War*, alone against the computer or online with other
+pilots. Everything runs in your browser on your own copy of the game.
 
-# Empire at War: Browser Edition
+## What you need
 
-*Star Wars: Empire at War* came out in 2006, and *Forces of Corruption* followed it. Nearly twenty years on, people
-still play them, and the modding community keeps them alive with huge total-conversion mods. The original engine has
-not kept up. It is 32-bit and single-threaded, and it was built for the hardware of its day. Large mod battles can
-bring a modern PC to its knees.
+- Your own copy of *Star Wars: Empire at War - Gold Pack* (for example from Steam). Nothing from the game is hosted
+  here.
+- A computer with Chrome, Edge, Brave or Firefox.
+- A mouse and keyboard, or a controller.
 
-This project brings the game back on a new engine that runs in your browser. It reads your own copy of the game, so
-you get the same units, maps, models, sounds, scripts and AI, and it is built to keep big battles running smoothly.
+## Link your game
 
-## Where to play
+1. Open the link above.
+2. Click **Choose your game folder** and pick the folder you installed the game in. On Steam it is usually
+   `C:\Program Files (x86)\Steam\steamapps\common\Star Wars Empire at War`.
+3. If your browser can't open that folder, the start page shows two other ways in: moving the game out of a
+   protected folder, or importing it once as a single archive. Both are explained step by step on the page.
 
-- **In the browser:** go to [playeaw.com](https://playeaw.com). Use Chrome, Edge, Brave or Firefox on a computer.
-- **As a Windows app:** [download the installer](https://github.com/Glenn332/Empire-At-War-Browser-Edition/releases/latest/download/EmpireAtWarBrowserEdition-setup.exe).
-  The app finds your Steam install and your Workshop mods by itself, and it updates itself.
+## Add a mod
 
-You need your own copy of *Star Wars: Empire at War - Gold Pack* (the base game and *Forces of Corruption*), for
-example from Steam. Nothing of the game is hosted or shipped here. On first start, you point the game at your
-installed game folder. You can also import the folder once as a single archive, which works in every browser and
-lets you play offline afterwards. The start page walks you through both options.
+The Starfighter modes can be played with the base game and with these mods:
 
-## What you can play
-
-- **Space skirmish:** the original maps, factions, units, heroes, abilities and HUD, against the computer or
-  friends.
-- **Land skirmish:** ground battles with reinforcement points, buildings, garrisons and turrets.
-- **Galactic conquest:** the campaigns and the galaxy map, with invasions that lead into real space and land
-  battles. This mode is still in progress.
-- **Multiplayer:** internet and LAN games through the original lobby screens, including saving a multiplayer game.
-- **Mods:** Steam Workshop and local mods load the way the original loads them, and you can stack several in your
-  own order. Fixes are made in the engine, never for one particular mod.
-
-[progression.md](progression.md) shows exactly what is finished, what is partial and what is still missing.
-
-## Built for big battles
-
-The point is to play battles the original engine struggles with:
-
-- Hundreds of ships and fighters at once. The built-in benchmark starts at 100 against 100 and goes up to 400 ships
-  per side.
-- Hot paths such as route planning and the soldiers' animation run in WebAssembly. The space battle can step on a
-  thread of its own, apart from the drawing.
-- Rendering uses WebGL or WebGPU, with instancing and batching, so dense mod battles stay fluid.
-- Press **F2** in any battle or on the galaxy map to see frame times live.
-
-## Faithful to the original
-
-The engine is new code, not a port of the original executable. It behaves like the original because it reads the
-same files and follows the same rules: the XML unit database, the `.meg` archives, the models and animations,
-particles, maps, the Lua story and AI scripts, the audio events and the game's own dialogs. Where the original's
-behaviour is not obvious from its data, it is worked out from how the original engine does it. Where something is
-still our own approximation, the progress list says so.
-
-## Controls
-
-The controls are the same as the original:
-
-| | |
+| Mod | Steam Workshop folder |
 |---|---|
-| Left click / drag | select, box-select (Shift adds, double click selects the same type) |
-| Right click | move, or attack what is under the cursor |
-| Ctrl + right click | attack-move |
-| M / T / F / G / X | move, attack, attack-move, guard, stop |
-| WASD / arrows / screen edge / middle-drag | pan |
-| Wheel / Q, E | zoom / rotate |
-| Ctrl + middle-drag | turn and tilt the camera, also on the galaxy map (remap it under Controls → Other) |
-| Ctrl+1…9, 1…9 | set / recall a control group |
-| P, + / - | pause, game speed |
-| Esc | cancel, deselect, menu |
+| Thrawn's Revenge | `...\steamapps\workshop\content\32470\1125571106` |
+| Fall of the Republic | `...\steamapps\workshop\content\32470\1976399102` |
 
-## For developers
+Subscribe to the mod on Steam, then on the start page click **Add a mod folder** and pick that mod's folder. Turn it
+on before you start. A faction only shows up in the Starfighter modes once it has a full fleet and squadron list, so
+some factions of a mod are missing.
 
-It is plain JavaScript modules on three.js, with no build step needed to run it.
+## The modes
 
-```bash
-npm install
-npm start
-```
+Pick a mode under **Skirmish**, in the game type list, then a map and your faction.
 
-This starts a development server on http://localhost:8377/. It serves the game data straight out of an install next
-to this folder (`../Star Wars Empire at War`) or from `SWR_GAME=<path>`. Add `--mod <path>` to lay a mod over it.
+**Flash Action.** Two fleets face off, with up to 10 squadrons a side. Win the opening dogfight to attack first, then
+destroy the enemy frigates and their flagship. Kills and damage raise your side's morale, and enough of it takes the
+offense. A battle lasts up to 20 minutes.
 
-Some useful addresses:
+**Fleet Battle.** Starfighters fight between two full fleets of full-size capital ships, with up to 16 squadrons a
+side. Shoot down fighters and corvettes to drain the enemy's tickets, and spend Battle Points on Elite craft and
+Heroes. It needs a large map.
 
-- `play.html?autostart&faction=Empire&enemy=Rebel&map=KUAT` skips the setup screen.
-- `play.html?mode=land` starts a land battle.
-- `play.html?benchmark=100` starts the space benchmark, and `play.html?mode=land&benchmark=30` the land one.
-- `viewer.html?model=EV_STARDESTROYER.ALO` opens the model viewer.
+**Deep Strike.** A raid on one target: a lone flagship, a Starbase, or a convoy of six transports. The attackers have
+limited tickets to break through the escorts and destroy the target before it escapes or help arrives. Bomber strikes
+do most of the damage, so protect them or shoot them down. In a convoy raid, the defenders win if one transport
+escapes.
 
-Other commands:
+In every mode you choose your craft in the **Hangar** before each launch. The computer flies every squadron that no
+player takes.
 
-| Command | What it does |
+## Flying
+
+| Action | Default |
 |---|---|
-| `npm run wasm` | rebuild the WebAssembly modules from `wasm/` |
-| `npm run build:prod` | build the site into `dist/` |
-| `npm run deploy:prod` | build and publish the site and the multiplayer lobby (`lobby/`) to Cloudflare |
-| `npm run app` | build the desktop app for the system it runs on (`src-tauri/`, Tauri; Windows, macOS or Linux) |
-| `npm run app:android` | build the Android app (an APK; needs JDK 17, `ANDROID_HOME` and `NDK_HOME`; `-- --debug` for a test build, `-- --tester` for a release APK signed with the SDK debug key to share with testers) |
+| Aim | Mouse |
+| Fire guns | Left mouse button |
+| Torpedo, missile or alternate fire | Right mouse button |
+| Throttle up / down | W / S |
+| Roll left / right | A / D |
+| Boost | Shift |
+| Lock target / nearest enemy | T / E |
+| Cycle the target's systems | Q |
+| Toggle S-foils | X |
+| First / third person | C |
+| Look behind (hold) | B |
+| Wingmen: attack my target, cover me, form up | 1, 2, 3 |
+| Show every control | K |
 
-The code lives in a few places:
+You can change any of these under **Options**, on the controls page.
 
-- `public/` is the whole site.
-- `public/js/` holds the file formats, rendering and audio.
-- `public/js/game/` holds the simulation, AI, HUD, land battles and galactic conquest.
-- `tools/` has Node helpers and tests.
+## Play online
 
-## Use of AI
+1. Go to **Multiplayer**, pick a Starfighter mode, a map and your side, and start. The battle begins right away.
+2. Other players see your battle in the game list once it has started, and join it while it is being fought.
+3. Up to 16 pilots can fly in one battle. The computer flies the rest of each side.
 
-This project is AI-assisted. I use AI to:
+You can't watch a battle without flying in it.
 
-- study how the original engine behaves, which is where it helps the most,
-- write functions, from editor autocomplete to fully generated functions,
-- write most of the automated tests,
-- write git commit messages.
+## Report a problem
 
-Implementation is done with Anthropic's Claude models and testing with OpenAI's GPT models.
+Found a bug, or something that feels off in a battle? [Open an issue](https://github.com/AHouseOfBards/Empire-At-War-Browser-Edition/issues/new) and say which mode,
+which faction and craft, and whether you used a mod.
 
-I inspect and test every generated function myself, and everything that ships is my responsibility. Game behaviour
-is checked by hand against the original game and against the mods people have sent me, and automated tests guard
-against regressions.
+## The full game
 
-The project has no generated assets. Every model, texture, sound and voice line comes from your own copy of the game.
-
-## License
-
-Copyright (C) 2026 Glenn332
-
-The engine's code is free software: you can redistribute it and/or modify it under the terms of the GNU General
-Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option)
-any later version. It is distributed in the hope that it will be useful, but without any warranty. See
-[LICENSE](LICENSE) for the full text.
-
-Bundled libraries keep their own licenses: three.js and Fengari are MIT (`public/vendor/three/LICENSE`,
-`public/vendor/fengari/LICENSE`), and the FFmpeg core is GPL-2.0-or-later (`public/vendor/ffmpeg/COPYING.GPLv2`,
-source in `public/vendor/ffmpeg/SOURCE.md`).
-
-## Legal
-
-This is a non-commercial fan project. It is not affiliated with or endorsed by Lucasfilm, Disney, Petroglyph or
-Electronic Arts. *Star Wars*, *Star Wars: Empire at War* and its game data are © and ™ Lucasfilm Ltd. / Petroglyph.
-The license above covers only this project's own code. It grants no rights to the game, its data, or the Star Wars
-names and trademarks. The engine contains none of the original game's code or data; you need your own copy of the
-game to play.
+The complete *Empire at War: Browser Edition*, with space and land skirmish, galactic conquest and the full
+multiplayer, is at [playeaw.com](https://playeaw.com).
