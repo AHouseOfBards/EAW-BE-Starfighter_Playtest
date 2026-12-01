@@ -5,7 +5,8 @@
 
 import { sbfThrottle } from './battlefrontlog.js';
 import { skillOf } from './aidifficulty.js';
-import { gunSpeed } from './sfordnance.js';
+import { cruiseSpeed, stepCruise } from './sfcruise.js';
+import { courseOf, gunSpeed } from './sfordnance.js';
 import { BOOST_REGEN, boostTankOf, sfCraftFlight } from './starfighterdefs.js';
 
 const DEG = Math.PI / 180;
@@ -52,6 +53,7 @@ const RUN_FROM = 1.1,
 const BOOST_SPEED = 1.3,
   PLAYER_BOOST = 1.45, // (as battlefrontflight.js's)
   BOOST_TIME = 1.6,
+  CRUISE_FROM = 2600, // (a craft cruises to a place further off than this, and slows to its ordinary speed from here in)
   BOOST_COOLDOWN = 6.5;
 
 // Bombers on an attack run: beyond BOMBER_DASH from their aim point they boost; chased, they weave up to BOMBER_WEAVE
@@ -204,12 +206,11 @@ export function computeLeadPoint(shooter, target, projSpeed, out) {
     out.z = target.z || 0;
     return out;
   }
-  const tp = target.pitch || 0;
-  const tc = Math.cos(tp);
   const tv = target.speed || 0;
-  const vx = Math.cos(target.heading || 0) * tc * tv;
-  const vy = Math.sin(target.heading || 0) * tc * tv;
-  const vz = Math.sin(tp) * tv;
+  const to = courseOf(target);
+  const vx = to.x * tv;
+  const vy = to.y * tv;
+  const vz = to.z * tv;
   const t = clamp(dist / projSpeed, 0, 1.8);
   out.x = target.x + vx * t;
   out.y = target.y + vy * t;
@@ -604,8 +605,11 @@ function applyObstacleAvoidance(world, u, dir) {
     const dx = u.x - obs.x;
     const dy = u.y - obs.y;
     const dz = (u.z || 0) - (obs.z || 0);
+    // (most are too far off along one axis alone, which is cheaper to see than how far off they are)
+    const near = safeR * 1.4;
+    if (dx > near || dx < -near || dy > near || dy < -near || dz > near || dz < -near) continue;
     const d = Math.hypot(dx, dy, dz);
-    if (d > safeR * 1.4 || d < 1e-3) continue;
+    if (d > near || d < 1e-3) continue;
     const gx = dir.gx - u.x,
       gy = dir.gy - u.y;
     const toward = -(gx * dx + gy * dy);
@@ -830,7 +834,15 @@ function governSpeed(world, u, fg, skill, dir, top, dt) {
   const st = u.fstate;
   st.boostBlend = (st.boostBlend || 0) + ((boosting ? 1 : 0) - (st.boostBlend || 0)) * Math.min(1, dt * (boosting ? 2.5 : 1.2));
   // (a Starfighter mode's boost is a player's: sfCraftFlight)
+  const asked = dir ? dir.want : 0;
   if (dir) dir.want = Math.min(dir.want, top * (boosting ? (world.starfighterMode ? PLAYER_BOOST : BOOST_SPEED) : 1));
+  // On a long flight it cruises as a pilot does (sfcruise.js).
+  if (dir && world.starfighterMode) {
+    const load = Math.min(1, Math.abs(wrapAngle(Math.atan2(dir.gy - u.y, dir.gx - u.x) - u.heading)) / 1.15),
+      cruising = stepCruise(world, u, dt, { top, ready: !!dir.cruise, load, boosting, firing: !!dir.fireAt });
+    // (a leader a little slower than it could, so the craft forming up on it can catch up)
+    if (cruising) dir.want = Math.max(dir.want, dir.follow ? Math.min(cruising, asked) : cruising * 0.94);
+  }
   return dir;
 }
 
@@ -1397,7 +1409,9 @@ function travel(world, u, fg, ctx, skill, profile, dt, leash) {
       gx: px + ch * on,
       gy: py + sh * on,
       gz: clamp((guide.z || 0) + sp * off.x + cp * rz * 0.6, Z_LEASH_MIN, Z_LEASH_MAX),
-      want: clamp(guide.speed + clamp(along * 0.9, -0.28 * top, 0.28 * top), low, top),
+      want: clamp(guide.speed + clamp(along * 0.9, -0.28 * top, 0.28 * top), low, world.starfighterMode ? Math.max(top, cruiseSpeed(u, top)) : top),
+      cruise: guide.fstate.cruise?.speed > 0, // (with its leader, and no faster than keeps its place)
+      follow: true,
       turnFactor: 0.75,
       fireAt: null,
       loopAllowed: true,
@@ -1407,13 +1421,16 @@ function travel(world, u, fg, ctx, skill, profile, dt, leash) {
   const to = sfDestination(world, u, fg, ctx, leash, _dest),
     d = Math.hypot(u.x - to.x, u.y - to.y),
     circling = to.r > 0 && d < to.r * 1.4,
-    ang = Math.atan2(u.y - to.y, u.x - to.x) + 0.45;
+    ang = Math.atan2(u.y - to.y, u.x - to.x) + 0.45,
+    // (an escort keeps to the speed of what it guards, which may be a strike's bombers)
+    far = squad.order?.kind !== 'guard' && d > CRUISE_FROM + to.r;
   return applyObstacleAvoidance(world, u, {
+    cruise: far,
     gx: circling ? to.x + Math.cos(ang) * to.r : to.x,
     gy: circling ? to.y + Math.sin(ang) * to.r : to.y,
     gz: clamp(to.z, Z_LEASH_MIN, Z_LEASH_MAX),
     // (a little under full speed, so the craft forming up on it can catch up)
-    want: top * (circling ? 0.75 : 0.94),
+    want: top * (circling ? 0.75 : far ? 1 : 0.94),
     turnFactor: 0.75,
     fireAt: null,
     loopAllowed: false,

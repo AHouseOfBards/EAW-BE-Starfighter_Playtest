@@ -1,6 +1,7 @@
 import { db, factionColor, autoColors } from '../gamedata.js';
 import { PALETTE, ROWS, MAX_SLOTS, slotWindow, rowsOf } from './slotrows.js';
 import { openDialog, loadDialogs } from './dialogs.js';
+import { loadTextureCanvas, canvasUrl } from '../dds.js';
 import { mapHeader, mapTitle, controlMap, loadMapPreview } from '../ted.js';
 import { NetSession, Hall, listGames, newGameId, lobbyUrl, lobbyFromLink } from '../net.js';
 import { LOBBY, SITE } from '../deploy.js';
@@ -1514,10 +1515,15 @@ async function openStaging(args) {
     const box = document.createElement('div');
     box.dataset.padBox = '';
     box.style.cssText =
-      'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.62);z-index:50;font-family:Consolas,monospace';
+      'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#000 center/cover no-repeat;z-index:50;pointer-events:auto;font-family:Consolas,monospace';
+    // The base game's picture of the galaxy covers the lobby's set-up, which says nothing of the battle being joined.
+    loadTextureCanvas('W_Galaxy_Map.dds')
+      .then(cv => cv && canvasUrl(cv))
+      .then(url => url && (box.style.backgroundImage = `url("${url}")`))
+      .catch(() => {});
     const panel = document.createElement('div');
     panel.style.cssText = 'background:#100e09;border:1px solid #a88d3a;padding:18px 22px;text-align:center;color:#e8dfc8;min-width:420px';
-    panel.innerHTML = `<div style="font-size:17px;font-weight:bold;letter-spacing:0.14em;color:#f2c96b;margin-bottom:6px">CHOOSE YOUR SIDE</div><div style="font-size:11px;color:#bfb08a;margin-bottom:12px">The battle is under way: you take an AI pilot's seat.</div>`;
+    panel.innerHTML = `<div style="font-size:17px;font-weight:bold;letter-spacing:0.14em;color:#f2c96b;margin-bottom:12px">CHOOSE YOUR SIDE</div>`;
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;gap:14px;justify-content:center';
     sides.slice(0, 2).forEach((s, t) => {
@@ -1541,7 +1547,7 @@ async function openStaging(args) {
     });
     panel.appendChild(row);
     box.appendChild(panel);
-    dlg.el.appendChild(box);
+    dlg.veil.appendChild(box);
   };
   const previews = new Map();
   const seeds = seedBar({
@@ -2051,7 +2057,7 @@ async function openStaging(args) {
     if (started) return;
     started = true;
     // a starfighter battle stays open (and listed) for pilots to join while it is fought
-    const sf = !!setup.starfighterMode && setup.mode === 'space';
+    const sf = !!setup.starfighterMode && (setup.mode ?? 'space') === 'space'; // (one hosted from a link names no mode)
     if (host && !sf) net.lock(true);
     clearInterval(beat);
     for (const off of offs) off();

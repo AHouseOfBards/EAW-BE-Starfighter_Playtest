@@ -1,6 +1,7 @@
 // The flight HUD drawn over the view in the Starfighter modes: target brackets, the off-screen pointer, the lead pip,
 // the hardpoint marker, the torpedo lock ring, the craft's status card and the controls card [K].
 
+import { HEAT } from './sfheat.js';
 import { displayName, seconds } from './sfnotices.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
 import { playerLeadPoint } from './fotgflightai.js';
@@ -112,9 +113,10 @@ export class BattlefrontHUD {
     }
   }
 
-  ensureCanvas() {
-    if (this.canvas || typeof document === 'undefined') return;
-    if (!this.styleEl) {
+  // The style that hides the RTS HUD in flight, wanted from the start of a Starfighter battle: the Hangar can come up
+  // before this HUD is first shown (a pilot joining a battle sees no opening).
+  ensureStyle() {
+    if (typeof document !== 'undefined' && !this.styleEl) {
       const st = (this.styleEl = document.createElement('style'));
       st.textContent = `#hud > :not(#minimap):not(#messages) { transition: opacity 0.38s ease; }
 body.sbf-flight #hud > :not(#minimap):not(#messages) { opacity: 0 !important; pointer-events: none !important; }
@@ -124,6 +126,11 @@ body.sbf-cinematic #hud > *, body.sbf-cinematic #buildTag, body.sbf-cinematic .o
 body.sbf-cinematic .chase-reticle { display: none !important; }`;
       document.head.appendChild(st);
     }
+  }
+
+  ensureCanvas() {
+    if (this.canvas || typeof document === 'undefined') return;
+    this.ensureStyle();
     const c = (this.canvas = document.createElement('canvas'));
     c.className = 'sbf-hud';
     c.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:48;display:none;opacity:0;';
@@ -204,6 +211,16 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
 
     const cx = width * 0.5;
     const cy = height * 0.5;
+    // The edges of the view darken under the strain of a long hard turn (flightfeel.js). The middle stays clear to aim.
+    const strain = state.cutsceneOnly || !(fighter && !fighter.hyper) ? 0 : state.strain || 0;
+    if (strain > 0.02) {
+      const far = Math.hypot(cx, cy),
+        edge = ctx.createRadialGradient(cx, cy, far * 0.5, cx, cy, far);
+      edge.addColorStop(0, 'rgba(0,0,0,0)');
+      edge.addColorStop(1, `rgba(0,0,0,${(0.6 * strain).toFixed(3)})`);
+      ctx.fillStyle = edge;
+      ctx.fillRect(0, 0, width, height);
+    }
     const uiScale = Math.min(1.22, Math.max(0.84, height / 920));
     // Sensors & comms stay offline inside the hyperspace tunnel until the ship fully reverts to realspace
     const inHyperspace = !!(fighter && fighter.hyper);
@@ -397,6 +414,32 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           ctx.arc(jx, jy, 3 * uiScale, 0, Math.PI * 2);
           ctx.fill();
         }
+      }
+    }
+
+    // The heat of the guns, left of the reticle (sfheat.js): shown while there is any, and red while they cannot fire.
+    if (!hideHud && !inHyperspace && fighter && (state.heat || 0) > 0.02) {
+      const heatR = 48 * uiScale,
+        from = Math.PI * 0.75,
+        span = Math.PI * 0.5,
+        color = state.gunsLocked ? '#ff5a47' : state.heat >= HEAT.warn ? '#ff9f1c' : '#f2c96b';
+      ctx.lineWidth = 3.4 * uiScale;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, heatR, from, from + span);
+      ctx.stroke();
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.arc(cx, cy, heatR, from, from + span * Math.min(1, state.heat));
+      ctx.stroke();
+      if (state.gunsLocked) {
+        ctx.textAlign = 'center';
+        ctx.font = `bold ${Math.round(10.5 * uiScale)}px ${FONT_UI}`;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+        ctx.fillText('GUNS OVERHEATED', cx + 1, cy + 70 * uiScale + 1);
+        ctx.fillStyle = color;
+        ctx.fillText('GUNS OVERHEATED', cx, cy + 70 * uiScale);
+        ctx.textAlign = 'left';
       }
     }
 
@@ -1198,7 +1241,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       const throt = Math.round(flightInput.throttle * 100);
       const ab = Math.round(flightInput.afterburner * 100);
       const stats = [
-        { text: `SPD ${spd}`, widest: 'SPD 000', color: '#e4f5ff' },
+        { text: `SPD ${spd}`, widest: 'SPD 000', color: state.cruise > 0.05 ? '#6bd6ff' : '#e4f5ff' },
         { text: `THR ${throt}%`, widest: 'THR 100%', color: '#9dd4ee' },
         { text: `BOOST ${ab}%`, widest: 'BOOST 100%', color: flightInput.boosting ? '#ff9f1c' : '#f2c96b' }
       ];

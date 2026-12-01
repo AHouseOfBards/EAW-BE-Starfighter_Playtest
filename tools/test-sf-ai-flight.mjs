@@ -80,6 +80,7 @@ for (const key of CRAFT) {
   const fly = (secs, set, each) => {
     Object.assign(D, { turn: 0, pitch: 0, roll: 0, boost: false }, set);
     for (let t = 0; t < secs; t += DT) {
+      u.lastHitTime = w.time; // (its ordinary speed: a craft just hit does not cruise, test-sf-cruise.mjs)
       w.update(DT);
       u.x = u.y = u.z = 0;
       if (u.fstate?.battlefrontPose) Object.assign(u.fstate.battlefrontPose, { x: 0, y: 0, z: 0 });

@@ -29,7 +29,9 @@ import { showHand, formation, slotAt, stretched, laidOut, WHEEL_TURN } from './p
 import { ArcView } from './directview.js';
 import { ChaseView } from './chaseview.js';
 import { PlayerFlightInput, playerPhysicsForShip, shipHasSFoils } from './playerflight.js';
-import { boostTankOf, starfighterCapabilities } from './starfighterdefs.js';
+import { cruiseShare } from './sfcruise.js';
+import { gunsLocked, heatOf } from './sfheat.js';
+import { boostTankOf, sfCraftFlight, starfighterCapabilities } from './starfighterdefs.js';
 import { FlightFeel } from './flightfeel.js';
 import { BattlefrontHUD } from './battlefronthud.js';
 import { actionNear, directShots, followUp, frameShot, openingShots, seen } from './sfcinema.js';
@@ -240,7 +242,10 @@ export class UI {
     this.reinSig = null;
     this.bar = !this.world?.starfighterMode && game.hudAssets ? new CommandBar(game, this, game.hudAssets) : null;
     document.body.classList.toggle('original-hud', !!this.bar);
-    if (this.world?.starfighterMode && typeof document !== 'undefined') document.body.classList.add('sbf-flight');
+    if (this.world?.starfighterMode && typeof document !== 'undefined') {
+      document.body.classList.add('sbf-flight');
+      (this.battlefrontHud ||= new BattlefrontHUD()).ensureStyle();
+    }
     this.bind();
   }
 
@@ -2116,6 +2121,9 @@ export class UI {
         C.lookBehind = k.has('KeyB') || !!pad?.lookBehind;
         if (pad?.freeLook) C.freeLook(pad.freeLookX * dt * 420, pad.freeLookY * dt * 420);
         C.freeLookActive = !!this.freeLookHeld || !!pad?.freeLook;
+        // Cruising widens the view and lengthens the streaks a little (sfcruise.js).
+        const cruise = this.world.starfighterMode ? cruiseShare(lead, lead.maxSpeed * sfCraftFlight(lead.type).pace) : 0;
+        C.cruise = (C.cruise || 0) + (cruise - (C.cruise || 0)) * Math.min(1, dt * 4);
         C.setFlightPose(
           lead.x,
           lead.y,
@@ -2124,7 +2132,7 @@ export class UI {
           lead.pitch || 0,
           lead.roll || 0,
           fi.cameraMode,
-          fi.throttle,
+          fi.throttle + 0.6 * C.cruise,
           fi.boostVisual,
           D.turn || 0,
           D.pitch || 0,
@@ -2226,7 +2234,8 @@ export class UI {
         D.fireTorp = false;
         D.torpDumbfire = false;
       }
-      D.firing = !!this.fireHeld || !!pad?.firing;
+      // (a joined pilot's overheated guns stop on the host too: the trigger is let go for them)
+      D.firing = (!!this.fireHeld || !!pad?.firing) && !(this.world.starfighterMode && gunsLocked(lead, this.world.time));
       // Detect if an enemy fighter is closely tailing & aiming at the player for HUD threat alert,
       // and spot newly visible hostile squadrons entering sensor range so they never blend into the starfield.
       let threatOnSix = false;
@@ -2334,6 +2343,10 @@ export class UI {
         torpAmmo: this.torpAmmo ?? 6,
         accelNorm: this.r.chase?.accelNorm || 0,
         cockpitBlend: this.r.chase?.cockpitBlend || 0,
+        strain: this.world?.starfighterMode ? this.r.chase?.strain || 0 : 0,
+        cruise: this.world?.starfighterMode ? this.r.chase?.cruise || 0 : 0,
+        heat: this.world?.starfighterMode ? heatOf(lead, this.world.time) : 0,
+        gunsLocked: !!this.world?.starfighterMode && gunsLocked(lead, this.world.time),
         threatOnSix,
         incomingMissile,
         spottedHostile,

@@ -791,25 +791,43 @@ export function starfighterCapabilities(unit) {
   };
 }
 
+// Engines of the models that say nothing of theirs (no engine particles, card or glow) and that their class's pattern
+// does not fit, by model: the ones on the left, [x, y, z] at the craft's size in these modes, each with its match on
+// the right. The first three are measured from nozzles on their models, and the Hyena's from the backs of its pods. The
+// rest have none to see: the Houndstooth's are on the back edge of its hull, and the StarViper's and Vulture's keep
+// every craft that uses the model to one pattern.
+const MODEL_NOZZLES = {
+  ev_xg1_starwing: [[-8.07, 2.31, 0.81], [-8.07, 3.14, 0.81], [-8.07, 3.97, 0.81]], // three ports a side
+  clawcraft: [[-3.3, 0.75, -0.45]], // the ports low on the back of its ball
+  pa_torrent: [[-8.59, 3.69, 3.56]], // the pods at the wing roots
+  cis_hyena: [[-3.82, 0.92, 0]], // the backs of its two body pods
+  uv_houndstooth: [[-31, 1.4, -2.4]], // the lip at the back of its hull
+  nv_virago: [[-6.5, 1, 0]],
+  cis_vulturetrf: [[-6.4, 0.3, 0]]
+};
+
 // A craft's engine nozzles in its own frame at its scale (x forward, y left, z up): where its model puts its engines
 // (sfengines.js), blended between the S-foils-open and closed sets by `foilBlend` (1 open). `hasEffect(name)` says
 // whether a particle effect a model names exists; points from one that does not are left out. A model with no
-// engines of its own takes its class's pattern (fallbackNozzles, sized to the craft), set on the back of its hull.
+// engines of its own takes the ones listed for it (MODEL_NOZZLES), else its class's pattern (fallbackNozzles, sized to
+// the craft), set on the back of its hull.
 export function engineNozzlesForUnit(unit, foilBlend = 1, hasEffect = null) {
   const sc = unit?.scale || 0.7;
   const type = unit?.type;
   const mdlName = type?.str?.('Space_Model_Name');
   const e = craftEngines(unit?.rawModel || (mdlName ? getModelData(mdlName) : null));
-  if (e?.open.length) {
-    const t = e.closed ? Math.max(0, Math.min(1, foilBlend)) : 1,
+  for (const { open, closed } of e?.sets || []) {
+    const t = closed ? Math.max(0, Math.min(1, foilBlend)) : 1,
       out = [];
-    e.open.forEach((o, i) => {
+    open.forEach((o, i) => {
       if (o.effect && hasEffect && !hasEffect(o.effect)) return;
-      const c = e.closed ? e.closed[i] : o;
+      const c = closed ? closed[i] : o;
       out.push({ x: (c.x + (o.x - c.x) * t) * sc, y: (c.y + (o.y - c.y) * t) * sc, z: (c.z + (o.z - c.z) * t) * sc });
     });
     if (out.length) return out;
   }
+  const listed = MODEL_NOZZLES[mdlName?.toLowerCase().replace(/\.alo$/, '')];
+  if (listed) return listed.flatMap(([x, y, z]) => [{ x, y, z }, { x, y: -y, z }]);
   const prof = starfighterProfileForType(type);
   const k = unit?.craftSize || sc / 0.7;
   return prof.fallbackNozzles.map(n => {

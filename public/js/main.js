@@ -57,7 +57,7 @@ import { InstantBattle, placeInstantBattle, shipsOf, leftOutOfInstant } from './
 import { openInstantBattle } from './game/instantmenu.js';
 import { isDynamic, dynamicMaps, warmDynamicMaps, dynamicMapStation } from './game/dynamicmap.js';
 import { showSummary } from './game/summary.js';
-import { showLoadScreen, endLoadScreen, activeLoadScreen, loadProgress } from './game/loadscreen.js';
+import { showLoadScreen, endLoadScreen, dropLoadScreen, activeLoadScreen, loadProgress } from './game/loadscreen.js';
 import { chooseVariant } from './game/sfbriefing.js';
 import { LandGame } from './game/landgame.js';
 import { GalacticGame } from './game/galactic.js';
@@ -359,7 +359,8 @@ class Game {
           if (t) modelsForType(t, factions, names, seen, later);
         }
       }
-    if (!this.setup.attract && !this.setup.campaign && !instant) {
+    // (a Starfighter mode makes only what its fleets and Hangars have, loaded below)
+    if (!this.setup.attract && !this.setup.campaign && !instant && !this.setup.starfighterMode) {
       for (const t of factionArtTypes(factions)) if (!seen.has(t) && !later.includes(t)) later.push(t);
     }
     for (const env of map.environments || []) for (const s of env.skydomes) names.add(s.str('Space_Model_Name'));
@@ -1448,6 +1449,7 @@ class Game {
     this.sfMusic?.onEvent(kind, d);
     if (kind === 'sbfHit') return this.ui?.onBattlefrontHit?.(d);
     if (kind === 'sbfTorp') return this.ui?.onBattlefrontTorp?.(d);
+    if (kind === 'sbfGunsHot') return; // (the pilot's page sees it in the craft: flightfeel.js)
     if (kind === 'sbfDamaged') return this.ui?.onBattlefrontDamaged?.(d);
     if (
       kind === 'sfPlayerSpawned' ||
@@ -2534,7 +2536,9 @@ async function boot() {
             console.error(e);
             try {
               setup.net?.session?.close?.();
+              setup.sfNet?.session?.close?.();
             } catch {}
+            dropLoadScreen();
             if (setup.linkedTactical && window.parent !== window) window.parent.game?.abortLinkedTactical(e.message);
             else showMessage('Failed to start: ' + e.message);
           });

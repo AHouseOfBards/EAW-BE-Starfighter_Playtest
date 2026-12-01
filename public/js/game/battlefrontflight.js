@@ -3,8 +3,10 @@
 // Extracted from sim.js so vanilla RTS simulation code stays clean and upstream-friendly.
 
 import { crash } from './sfcrash.js';
+import { cruiseSpeed, stepCruise } from './sfcruise.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
 import { useAbility } from './abilities.js';
+import { skillOf } from './aidifficulty.js';
 import { wrapAngle as wrapAngleShared } from './fighterflight.js';
 import {
   evaluateFotGFlightAI,
@@ -14,7 +16,7 @@ import {
   shipRoleProfile,
   SHIP_ROLE
 } from './fotgflightai.js';
-import { starfighterCapabilities } from './starfighterdefs.js';
+import { sfCraftFlight, starfighterCapabilities } from './starfighterdefs.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // The piloted craft's own soft altitude leash, widened with the AI's for a Fleet Battle (setPlayerZLeash).
@@ -30,6 +32,42 @@ const _bfDq = new THREE.Quaternion();
 const _bfTgtQ = new THREE.Quaternion();
 const _bfFwd = new THREE.Vector3();
 const _bfTan = new THREE.Vector3();
+const _bfGo = new THREE.Vector3();
+
+// The weight of a pilot's craft in the Starfighter modes, for a craft of middling mass (an X-wing). A heavier one takes
+// longer over all of it, a lighter one less (craftMass).
+//   turnIn, turnOut  how much longer than its class's own time a turn takes to build up and to stop. It stops sooner
+//                    than it builds, so the nose goes where it is put.
+//   slide            how long the craft's course takes to come round to its nose (seconds), and how far off it can be
+//   drag             the share of its speed a full slide costs
+export const FLIGHT_WEIGHT = { turnIn: 1.8, turnOut: 1.15, slide: 0.16, boostSlide: 1.35, most: 0.38, drag: 0.1 };
+export const craftMass = phys => clamp((phys.damp || 0.25) / 0.25, 0.7, 1.5);
+
+// Brings `v` towards `target`, in `grow` seconds when that is a harder turn the same way, else in `fade`.
+const weigh = (v, target, dt, grow, fade) => v + (target - v) * (1 - Math.exp(-dt / (target * v >= 0 && Math.abs(target) > Math.abs(v) ? grow : fade)));
+
+// Where the craft is going, as a direction (in _bfGo): its course comes round to its nose (_bfFwd) over a moment, so it
+// slides out of a turn. Kept in `st`. A craft just taken over, or out of a jump, starts along its nose.
+function slideCourse(world, st, phys, dt) {
+  const W = FLIGHT_WEIGHT,
+    g = st.course;
+  if (!g || !(world.time - st.courseAt < dt * 3 + 0.05)) {
+    st.course = { x: _bfFwd.x, y: _bfFwd.y, z: _bfFwd.z };
+    _bfGo.copy(_bfFwd);
+  } else {
+    const tau = W.slide * craftMass(phys) * (1 + (W.boostSlide - 1) * (st.boostBlend || 0));
+    _bfGo.set(g.x, g.y, g.z).lerp(_bfFwd, 1 - Math.exp(-dt / tau));
+    if (_bfGo.lengthSq() < 1e-6) _bfGo.copy(_bfFwd);
+    _bfGo.normalize();
+    const off = Math.acos(clamp(_bfGo.dot(_bfFwd), -1, 1));
+    if (off > W.most) _bfGo.lerp(_bfFwd, 1 - W.most / off).normalize();
+    g.x = _bfGo.x;
+    g.y = _bfGo.y;
+    g.z = _bfGo.z;
+  }
+  st.courseAt = world.time;
+  return Math.acos(clamp(_bfGo.dot(_bfFwd), -1, 1));
+}
 
 export function stepBattlefrontFlight(world, u, dt, ctx) {
   const { D, s, lead, st, top, low, gzBase } = ctx;
@@ -89,8 +127,16 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
     const rollDampK = Math.min(1, dt / phys.rollDamp);
     const targetYawVel = -clamp(D.turn, -1, 1) * phys.yawRate * agil;
     const targetPitchVel = clamp(D.pitch || 0, -1, 1) * phys.pitchRate * agil;
-    st.rotVelYaw = (st.rotVelYaw || 0) + (targetYawVel - (st.rotVelYaw || 0)) * dampK;
-    st.rotVelPitch = (st.rotVelPitch || 0) + (targetPitchVel - (st.rotVelPitch || 0)) * dampK;
+    const weighty = !!world.starfighterMode;
+    if (weighty) {
+      const grow = phys.rotDamp * FLIGHT_WEIGHT.turnIn,
+        fade = phys.rotDamp * FLIGHT_WEIGHT.turnOut;
+      st.rotVelYaw = weigh(st.rotVelYaw || 0, targetYawVel, dt, grow, fade);
+      st.rotVelPitch = weigh(st.rotVelPitch || 0, targetPitchVel, dt, grow, fade);
+    } else {
+      st.rotVelYaw = (st.rotVelYaw || 0) + (targetYawVel - (st.rotVelYaw || 0)) * dampK;
+      st.rotVelPitch = (st.rotVelPitch || 0) + (targetPitchVel - (st.rotVelPitch || 0)) * dampK;
+    }
 
     const q = (st.quat ||= new THREE.Quaternion().setFromEuler(
       _bfEuler.set(-(u.pitch || 0), u.roll || 0, u.heading + Math.PI / 2, 'ZXY')
@@ -132,10 +178,25 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
     st.battlefrontRoll = r;
 
     _bfFwd.set(0, -1, 0).applyQuaternion(q);
+    // (elsewhere a craft goes just where its nose points)
+    const slide = weighty ? slideCourse(world, st, phys, dt) : 0;
+    if (!weighty) _bfGo.copy(_bfFwd);
     // Natural turn-speed bleed: tighter pitch/yaw maneuvers smoothly bleed speed (never below class min cruise).
     const turnLoad = Math.min(1, Math.hypot((st.rotVelYaw || 0) / Math.max(0.1, phys.yawRate), (st.rotVelPitch || 0) / Math.max(0.1, phys.pitchRate)));
     const turnBleed = (st.boostBlend > 0.1 ? 0.12 : 0.24) * turnLoad * turnLoad;
-    pace = Math.max(minPace, pace * (1 - turnBleed));
+    if (weighty) {
+      // Cruising (sfcruise.js). Neither it, closed S-foils nor a boost adds to another past the craft's fastest.
+      const cruising = stepCruise(world, u, dt, {
+        top: maxPace,
+        from: maxPace * (effectiveSFoilsClosed ? 1.25 : 1),
+        ready: D.boost || tNorm > 0.95,
+        load: turnLoad,
+        boosting: !!D.boost,
+        firing: (D.firing && !effectiveSFoilsClosed) || !!D.fireTorp
+      });
+      pace = Math.min(Math.max(cruiseSpeed(u, maxPace), maxPace * 1.45), Math.max(pace, cruising));
+    }
+    pace = Math.max(minPace, pace * (1 - turnBleed) * (1 - FLIGHT_WEIGHT.drag * Math.min(1, slide / FLIGHT_WEIGHT.most)));
     st.collCalmTimer = Math.max(0, (st.collCalmTimer || 0) - dt);
     // Per-ship engine spool & momentum inertia: interceptors react briskly, heavy bombers carry real mass,
     // and reversing between acceleration and deceleration has a natural turbine spool transition.
@@ -148,11 +209,16 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
     st.thrustSpool += (pace - st.thrustSpool) * Math.min(1, 1 - Math.exp(-dt / Math.max(0.08, spoolTau)));
     let speedTau = st.thrustSpool >= u.speed ? accelTau : decelTau;
     if (st.collCalmTimer > 0 && st.thrustSpool > u.speed) speedTau *= 2.8;
-    const spd = Math.max(minPace * 0.85, u.speed + (st.thrustSpool - u.speed) * Math.min(1, 1 - Math.exp(-dt / Math.max(0.1, speedTau))));
+    let spd = Math.max(minPace * 0.85, u.speed + (st.thrustSpool - u.speed) * Math.min(1, 1 - Math.exp(-dt / Math.max(0.1, speedTau))));
+    if (weighty && st.cruise.drop > 0) {
+      if (u.speed > pace) spd = Math.max(pace, Math.min(spd, u.speed - st.cruise.drop * dt));
+      st.thrustSpool = Math.min(st.thrustSpool, spd);
+      if (spd <= pace) st.cruise.drop = 0;
+    }
     // Soft outer flight margin (1400u beyond map edge) + 8s Out-of-Bounds countdown instead of a hard invisible wall.
     const OOB_MARGIN = 1400;
-    const nx = clamp(u.x + _bfFwd.x * spd * dt, world.min.x - OOB_MARGIN, world.max.x + OOB_MARGIN);
-    const ny = clamp(u.y + _bfFwd.y * spd * dt, world.min.y - OOB_MARGIN, world.max.y + OOB_MARGIN);
+    const nx = clamp(u.x + _bfGo.x * spd * dt, world.min.x - OOB_MARGIN, world.max.x + OOB_MARGIN);
+    const ny = clamp(u.y + _bfGo.y * spd * dt, world.min.y - OOB_MARGIN, world.max.y + OOB_MARGIN);
     const outOfBounds = nx < world.min.x || nx > world.max.x || ny < world.min.y || ny > world.max.y;
     if (outOfBounds) {
       st.oobRemaining = st.oobRemaining > 0 ? Math.max(0, st.oobRemaining - dt) : 8.0;
@@ -168,7 +234,7 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
     }
     let nx2 = nx,
       ny2 = ny,
-      nz = u.z + _bfFwd.z * spd * dt,
+      nz = u.z + _bfGo.z * spd * dt,
       spd2 = spd;
     if (nz > Z_LEASH_MAX) nz -= (nz - Z_LEASH_MAX) * Math.min(1, dt * 2.5);
     else if (nz < Z_LEASH_MIN) nz -= (nz - Z_LEASH_MIN) * Math.min(1, dt * 2.5);
@@ -196,7 +262,7 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       collNz = 0;
     const hitN = { x: 0, y: 0, z: 1 };
     const recordNormal = (nnx, nny, nnz, dot) => {
-      into = Math.max(into, -(_bfFwd.x * nnx + _bfFwd.y * nny + _bfFwd.z * nnz));
+      into = Math.max(into, -(_bfGo.x * nnx + _bfGo.y * nny + _bfGo.z * nnz));
       if (dot >= maxImpactDot) {
         maxImpactDot = dot;
         collNx = nnx;
@@ -402,6 +468,18 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
         st.collCalmTimer = 0.3;
       }
       const nl = Math.hypot(collNx, collNy, collNz);
+      // a craft sliding into a surface goes on along it, not into it
+      if (weighty && nl > 0.5) {
+        const g = st.course,
+          inward = Math.min(0, g.x * collNx + g.y * collNy + g.z * collNz);
+        _bfGo.set(g.x - collNx * inward, g.y - collNy * inward, g.z - collNz * inward);
+        if (_bfGo.lengthSq() > 1e-4) {
+          _bfGo.normalize();
+          g.x = _bfGo.x;
+          g.y = _bfGo.y;
+          g.z = _bfGo.z;
+        }
+      }
       if (nl > 0.5) {
         const fn = _bfFwd.x * collNx + _bfFwd.y * collNy + _bfFwd.z * collNz;
         if (fn < 0) {
@@ -502,7 +580,11 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
     }
     const wingCanSFoils = starfighterCapabilities(u).hasSFoils;
     const wingSFoilsClosed = !isSfFreePilot && wingCanSFoils && D.sFoils === false;
-    const wingTop = wingSFoilsClosed ? top * 1.25 : top;
+    // In a Starfighter mode they are as fast, and turn as hard, as any AI craft of their class (updateFighter in sim.js).
+    const wingFlight = world.starfighterMode ? sfCraftFlight(u.type) : null,
+      ownTop = wingFlight ? top * wingFlight.pace : top,
+      ownLow = wingFlight ? ownTop * wingFlight.floor : low;
+    const wingTop = wingSFoilsClosed ? ownTop * 1.25 : ownTop;
     if ((isSfFreePilot || D.wingmanMode !== 3) && wingTgt && !wingSFoilsClosed) {
       const wfg = evaluateFotGFlightAI(world, u, dt, {
         squad: s,
@@ -510,7 +592,7 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
         mode: 'combat',
         tgt: wingTgt.squad || wingTgt,
         top: wingTop,
-        low,
+        low: ownLow,
         gzBase,
         protectUnit: protectLead,
         exactTarget: !isSfFreePilot && D.wingmanMode === 1 && wingTgt.isFighter ? wingTgt : null
@@ -520,7 +602,10 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
         gy = wfg.gy;
         gz = wfg.gz;
         want = wfg.want;
-        if (wfg.turnFactor !== undefined) k = wfg.turnFactor;
+        if (wfg.turnFactor !== undefined)
+          k = wingFlight
+            ? Math.min(skillOf(world, u).turnSkill ?? 1, wfg.turnFactor / clamp(shipRoleProfile(u).turnMaxRad / Math.max(0.1, u.turnRate || 1.5), 0.1, 0.74))
+            : wfg.turnFactor;
         fireAt = wfg.fireAt;
         loopAllowed = wfg.loopAllowed;
         modeTag = wfg.modeTag;
@@ -565,9 +650,15 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       st.boostBlend = (st.boostBlend || 0) + (wBoostTgt - (st.boostBlend || 0)) * Math.min(1, dt * (D.boost ? 1.1 : 0.75));
       const wBoostScale = st.boostBlend > 0.005 ? 1 + 0.45 * st.boostBlend : 1;
       const catchup = clamp((distToSlot - 25) / 100, 0, 1);
-      const boostTop = wingTop * wBoostScale * (1 + 0.35 * catchup);
+      // They cruise with their leader, each by the same rules, so one that is hit falls back to its ordinary speed.
+      let cruiseTop = 0;
+      if (world.starfighterMode) {
+        const cruising = stepCruise(world, u, dt, { top: ownTop, ready: lead.fstate?.cruise?.speed > 0 });
+        if (cruising) cruiseTop = Math.min(cruiseSpeed(u, ownTop), Math.max(cruising, lead.speed) * (1 + 0.1 * catchup));
+      }
+      const boostTop = Math.max(wingTop * wBoostScale * (1 + 0.35 * catchup), cruiseTop);
       k = Math.max(wingSFoilsClosed ? 1.25 : 1, wBoostScale, 1 + 0.35 * catchup);
-      want = clamp(lead.speed + along * 1.3, 0, along > 10 || st.boostBlend > 0.05 ? boostTop : wingTop);
+      want = clamp(lead.speed + along * 1.3, 0, along > 10 || st.boostBlend > 0.05 ? boostTop : Math.max(wingTop, cruiseTop));
       loopAllowed = false;
       fireAt = null;
       modeTag = 'form';

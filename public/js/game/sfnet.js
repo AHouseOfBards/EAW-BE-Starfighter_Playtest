@@ -13,6 +13,7 @@
 //   host, which puts the host's copy of the fighter where the pilot has it and fires its guns from there.
 // It goes over the same lobby relay and direct links as the lockstep game (net.js); a battle that takes late
 // joiners stays open on the relay (multiplayer.js does not lock it).
+import { gunsLocked, lockGuns } from './sfheat.js';
 import { db, particleFile } from '../gamedata.js';
 import { execute } from './commands.js';
 import { encodeDirectState } from './spacebattlehooks.js';
@@ -950,6 +951,8 @@ export class SfNet {
     for (const k of ['respawnDue', 'tickRepairs', 'losingTeamBonus', 'checkOverrun', 'checkVictory']) w[k] = () => {};
     w.autoTimer = Infinity;
     w.updateSquad = () => {};
+    // (a ship still jumping in fires too, and those shots come from the host like any other)
+    w.arrivalFire = () => {};
     const updateUnit = w.updateUnit;
     w.updateUnit = function (u, dt) {
       if (this.isPossessed(u) && u.fstate) updateUnit.call(this, u, dt);
@@ -1025,6 +1028,11 @@ export class SfNet {
       if (kind === 'ammo') {
         if (u?.fstate) u.fstate.torpAmmo = data;
         if (this.game.ui) this.game.ui.torpAmmo = data;
+        continue;
+      }
+      // The host's word that its guns have overheated, when this page has not worked it out already.
+      if (kind === 'sbfGunsHot') {
+        if (u?.fstate && !gunsLocked(u, w.time)) lockGuns(u, w.time);
         continue;
       }
       if (kind === 'sbfTorp' && u?.fstate) {
@@ -1250,7 +1258,8 @@ export class SfNet {
       this.homers.delete(id);
       if (!p || p.dead) return;
       p.dead = true;
-      if (x === undefined || p.hidden) return;
+      if (p.hidden) return;
+      if (x === undefined) return void w.fx.hit(p.x, p.y, p.z, 10); // (shot down)
       const u = this.byId.get(hit);
       if (u && !u.dead && u.player?.team !== p.team) w.damage(u, p.damage, { damageType: p.damageType, attacker: p.owner, from: p.from, shields: p.shields, hull: p.hull, x, y, z, fx: p.fx, proj: p.def });
       else w.fx.hit(x, y, z, 24, p.fx && p.fx.hit);
@@ -1517,6 +1526,14 @@ export class SfNet {
       if (u.netUnseen) this.seen(u);
       if (u.maxHealth > 0) u.health = Math.max(n.hp > 0 ? 1e-3 : 0, n.hp * u.maxHealth);
       if (u.maxShield > 0) u.shield = n.sh * u.maxShield;
+      // The pilot's own craft has been hit when the newest news has less hull or shields than the last did. This page
+      // flies it, and a hit ends its cruising (sfcruise.js). (An ion storm takes shields without a hit.)
+      if (w.isPossessed(u)) {
+        const now = S[S.length - 1];
+        if (T.hp > now.hp + 1e-6 || (T.sh > now.sh + 1e-6 && !w.inIonStorm(u))) u.lastHitTime = w.time;
+        T.hp = now.hp;
+        T.sh = now.sh;
+      }
       // the pilot's own fighter is where they fly it, and one in its jump where the jump has it
       if (u.hyper || w.isPossessed(u)) continue;
       // (a page's jump can end a moment before the host's does in the news: a place on the way in, far behind it, is

@@ -1,4 +1,5 @@
 import { ScanAhead } from './scanjobs.js';
+import { gunsRest, heatShot, isGun } from './sfheat.js';
 import { TacticalMarker } from './tacticalobjects.js';
 import { FighterMoves } from './fightermoves.js';
 import { FighterDecisions } from './fighterdecisions.js';
@@ -1463,6 +1464,10 @@ export class Unit {
     const pos = mesh.geometry.attributes.position;
     const mw = (group.userData.bone ? group.matrix : this.modelMatrix(mesh, _m1)).elements,
       pw = this.modelMatrix(proxy.bone, _m2).elements;
+    // Corners in the same whole unit are one point. A mod's starfighters are modelled so small that this takes a whole
+    // engine card for one point, off to one side, so in a Starfighter mode only a fighter's corners that all but
+    // coincide are one.
+    const near = this.isFighter && this.world?.starfighterMode && pos.count <= 64 ? this.model.radius * 0.02 : 0;
     const seen = new Set(),
       pts = [];
     for (let i = 0; i < pos.count; i++) {
@@ -1473,7 +1478,7 @@ export class Unit {
         wy = mw[1] * x + mw[5] * y + mw[9] * z + mw[13] - pw[13],
         wz = mw[2] * x + mw[6] * y + mw[10] * z + mw[14] - pw[14];
       const key = Math.round(wx) + ',' + Math.round(wy) + ',' + Math.round(wz);
-      if (seen.has(key)) continue;
+      if (near ? pts.some(q => Math.hypot(q[0] / this.scale - wx, q[1] / this.scale - wy, q[2] / this.scale - wz) <= near) : seen.has(key)) continue;
       seen.add(key);
       pts.push([wx * this.scale, wy * this.scale, wz * this.scale]);
     }
@@ -8559,8 +8564,8 @@ export class World {
   }
 
   fireFighterWeapons(u, dt) {
-    const st = u.fstate,
-      fireAt = st.fireAt;
+    const st = u.fstate;
+    let fireAt = st.fireAt;
     st.fireAt = null;
     if (this.isPossessed(u)) {
       if (st.torpCd > 0) st.torpCd = Math.max(0, st.torpCd - dt);
@@ -8694,13 +8699,16 @@ export class World {
     if (this.isPossessed(u) && u.weapons?.length > 1) {
       w = u.weapons.find(g => g && g.proj && !/TORPEDO|MISSILE|BOMB/i.test(g.proj.name)) || w;
     }
+    // (guns too hot to fire hold it; its torpedoes and missiles do not: sfheat.js)
+    const hot = !!this.starfighterMode && gunsRest(u, this.time, this.isPossessed(u) ? null : skillOf(this, u).heatCare);
+    if (hot && (w ? isGun(w.proj) : this.isPossessed(u))) fireAt = null;
     if (u.cloaked) return;
     if (!w) {
       if (u.hasWeapons) {
         if (this.isPossessed(u)) {
           this.firePlayerHardpointLasers(u, dt, fireAt, st);
         } else {
-          this.updateFighterHardpoints(u, dt, fireAt && fireAt.isSquad ? this.nearestOf(fireAt, u) : fireAt, st);
+          this.updateFighterHardpoints(u, dt, fireAt && fireAt.isSquad ? this.nearestOf(fireAt, u) : fireAt, st, hot);
         }
       }
       return;
@@ -8780,14 +8788,19 @@ export class World {
     return this.inCone(u, L.x, L.y, L.z, cone.yaw, cone.pitch, Infinity);
   }
 
-  updateFighterHardpoints(u, dt, target, st) {
+  updateFighterHardpoints(u, dt, target, st, hot = false) {
     if (u.holdFire) return;
     for (const hp of u.hardpoints) {
       if (!hp.isWeapon || !hp.alive || !modeAllows(hp.modes, (u.squad || u).abilities)) continue;
+      if (hot && isGun(hp.proj)) {
+        hp.pulsesLeft = 0;
+        hp.cooldown -= dt;
+        continue;
+      }
       if (hp.pulsesLeft > 0) {
         hp.pulseTimer -= dt;
         if (hp.pulseTimer <= 0) {
-          if (hp.target && !hp.target.dead) this.fireHardpoint(u, hp);
+          if (hp.target && !hp.target.dead && this.fireHardpoint(u, hp)) heatShot(this, u, hp.proj);
           hp.pulsesLeft--;
           hp.pulseTimer = hp.pulseDelay * modeDelay(hp, (u.squad || u).abilities);
           if (hp.pulsesLeft === 0)
@@ -9017,6 +9030,7 @@ export class World {
         : { range: shotRange, cone: this.fireConeOf(u), aimDir, damage: shotDmg }
     );
     if (!ok) return false;
+    if (heatShot(this, u, w.proj)) this.pilotNote(u, 'sbfGunsHot', {});
     if (!isPlayer) this.spendShot(u, w);
     const sfx = fireSound(u.type, w.proj);
     if (sfx && first && this.viewerSees(u)) this.audio.play(sfx, x, y, undefined, u.z);

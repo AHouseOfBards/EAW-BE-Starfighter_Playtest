@@ -31,12 +31,12 @@ export const CHASE = { turn: 140 * RAD, reach: 4200, fuse: 12 };
 export const TORPEDO_MIN_RANGE = 420;
 
 // How fast a starfighter's guns fire (a projectile's Max_Speed) in these modes. The base game's fire at up to FASTEST.
-// A mod's can be several times that, too fast to see or to dodge: those fire a little slower than the base game's
-// lasers (LASER, ION for ion cannons) and are drawn bigger (MOD_BOLT, boltSize), so they read as heavy bolts. Whatever
-// aims a gun (sim.js, fotgflightai.js) leads by this too.
+// A mod's can be several times that, too fast to see or to dodge: those fire as fast as the base game's (LASER, ION
+// for ion cannons), so shots are led the same in every game, and are drawn bigger (MOD_BOLT, boltSize). Whatever aims a
+// gun (sim.js, fotgflightai.js) leads by this too.
 const FASTEST = 25,
-  LASER = 9,
-  ION = 20,
+  LASER = 11,
+  ION = 25,
   MOD_BOLT = 1.6;
 const modGun = (u, proj) =>
   proj.num('Max_Speed', 20) > FASTEST && !!u?.isFighter && !!u.world?.starfighterMode && !/MISSILE|TORPEDO|ROCKET|BOMB/i.test(proj.str('Projectile_Category'));
@@ -66,7 +66,7 @@ export function armOrdnance(made) {
   let speed = made.speed;
   if (atCraft) speed = torpedo ? TORPEDO_SPEED : SEEKER_SPEED;
   else if (craft) speed = torpedo ? TORPEDO_SPEED : MISSILE_SPEED;
-  else speed = Math.max(speed, Math.min(MISSILE_SPEED, speed * SHIP_ORDNANCE_SPEED));
+  else if (!made.target?.isFighter) speed = Math.max(speed, Math.min(MISSILE_SPEED, speed * SHIP_ORDNANCE_SPEED));
   const k = speed / made.speed;
   made.vx *= k;
   made.vy *= k;
@@ -87,6 +87,25 @@ export function chaseReaches(x, y, z, gx, gy, gz, step, p) {
   return (dx - p.vx * k) ** 2 + (dy - p.vy * k) ** 2 + (dz - p.vz * k) ** 2 < CHASE.fuse * CHASE.fuse;
 }
 
+// Which way craft `t` is going (a direction, in `out`): where its nose points, but for a pilot's craft in a Starfighter
+// mode, which slides in a turn (battlefrontflight.js slideCourse).
+const _course = { x: 0, y: 0, z: 0 };
+export function courseOf(t, out = _course) {
+  const st = t.fstate,
+    g = st?.course;
+  if (g && t.world && t.world.time - st.courseAt < 0.1) {
+    out.x = g.x;
+    out.y = g.y;
+    out.z = g.z;
+  } else {
+    const c = Math.cos(t.pitch || 0);
+    out.x = Math.cos(t.heading || 0) * c;
+    out.y = Math.sin(t.heading || 0) * c;
+    out.z = Math.sin(t.pitch || 0);
+  }
+  return out;
+}
+
 // How a shot homes: 1 on a starfighter, 2 on a ship, 0 as the game has it. (A joined pilot's page is told which.)
 export function guideOrdnance(made, how) {
   made.guide = how;
@@ -97,8 +116,8 @@ export function guideOrdnance(made, how) {
   if (how === 1) {
     made.turn = (SEEK.turn * TORPEDO_SPEED) / made.speed;
     const t = made.target,
-      c = Math.cos(t.pitch || 0);
-    made.seek = { dx: Math.cos(t.heading || 0) * c, dy: Math.sin(t.heading || 0) * c, dz: Math.sin(t.pitch || 0), speed: t.speed || 0 };
+      to = courseOf(t);
+    made.seek = { dx: to.x, dy: to.y, dz: to.z, speed: t.speed || 0 };
   } else {
     made.turn = CHASE.turn;
     made.reach = Math.max(made.reach, CHASE.reach);
@@ -108,11 +127,11 @@ export function guideOrdnance(made, how) {
 // Where shot `p`, homing on starfighter `t`, steers for (in `out`); false once it has lost sight of it.
 export function seekPoint(p, t, dt, out) {
   const s = p.seek,
-    c = Math.cos(t.pitch || 0),
+    to = courseOf(t),
     k = 1 - Math.exp(-dt / SEEK.course);
-  s.dx += (Math.cos(t.heading || 0) * c - s.dx) * k;
-  s.dy += (Math.sin(t.heading || 0) * c - s.dy) * k;
-  s.dz += (Math.sin(t.pitch || 0) - s.dz) * k;
+  s.dx += (to.x - s.dx) * k;
+  s.dy += (to.y - s.dy) * k;
+  s.dz += (to.z - s.dz) * k;
   s.speed += ((t.speed || 0) - s.speed) * (1 - Math.exp(-dt / SEEK.speed));
   const x = t.x - p.x,
     y = t.y - p.y,
