@@ -1214,7 +1214,9 @@ export class Unit {
       this.hitF = -(b.max.y + b.min.y) * 0.5 * s;
       this.hitL = (b.max.x + b.min.x) * 0.5 * s;
     }
-    this.coll = collisionOf(data);
+    // (In the Starfighter modes a Starbase's shots stop on the hull a pilot sees, the surface crashes use
+    // (meshStepNormal): a mod's own collision mesh for one can sit far outside it.)
+    this.coll = (this.isStation && (w.starfighterMode || w.sfModeAside) && solidOf(data)) || collisionOf(data);
     if (!this.isFighter && data) this.rawModel = data;
     {
       const cb = data && data.meshes ? data.meshes.find(m => m.bbox && /^COLLISIONBOX$/i.test(m.name)) : null;
