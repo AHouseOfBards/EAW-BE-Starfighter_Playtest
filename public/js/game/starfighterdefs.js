@@ -777,13 +777,27 @@ export function starfighterHasSFoils(unitOrType) {
 // and sheds speed (shares of its whole range of speed a second: a player's crosses nine tenths of it in about 8.8
 // damp seconds speeding up and 11.9 slowing down), and `yaw` how fast it turns at full throttle (radians a second). Its pilot's skill decides how much of
 // that turn it uses (fotgflightai.js).
+// How well a craft turns at a share `s` of its top speed (full throttle, no boost), as a multiple of its turn rates, in
+// the Starfighter modes: best at `best` a little past half speed, `slow` at its slowest and `top` at top speed, and
+// worse past that (a boost, or cruise) down to `fast` at `fastAt` times top speed. It follows the craft's speed, not
+// its throttle: a pilot sheds speed to turn tight. AI craft turn by the same rule (fightermoves.js).
+export const TURN_AT_SPEED = { best: 1.2, slow: 0.9, top: 0.9, fast: 0.74, fastAt: 1.45, bestThrottle: 0.58 };
+export function sfTurnAtSpeed(s, minFrac) {
+  const T = TURN_AT_SPEED,
+    at = minFrac + (1 - minFrac) * T.bestThrottle;
+  if (!(s > minFrac)) return T.slow;
+  if (s <= at) return T.slow + ((T.best - T.slow) * (s - minFrac)) / (at - minFrac);
+  if (s <= 1) return T.best + ((T.top - T.best) * (s - at)) / (1 - at);
+  return T.top + (T.fast - T.top) * Math.min(1, (s - 1) / (T.fastAt - 1));
+}
+
 export function sfCraftFlight(type) {
   type = type?.type || type;
   if (type?._sfFlight) return type._sfFlight;
   const p = starfighterProfileForType(type),
     floor = p.minSpeedFrac ?? (p.damp <= 0.21 ? 0.28 : p.damp <= 0.29 ? 0.24 : 0.2),
     span = 0.9;
-  const out = { pace: p.speedScale || 1, floor, up: span / (8.8 * p.damp), down: span / (11.9 * p.damp), yaw: p.yawRate * 0.9 };
+  const out = { pace: p.speedScale || 1, floor, up: span / (8.8 * p.damp), down: span / (11.9 * p.damp), yaw: p.yawRate * 0.9, yawRate: p.yawRate };
   if (type && typeof type === 'object') type._sfFlight = out;
   return out;
 }

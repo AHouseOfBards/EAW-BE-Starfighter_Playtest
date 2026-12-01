@@ -2373,7 +2373,9 @@ export class World {
     this.solid = [];
     this.fighterMoves = new FighterMoves(this);
     this.fighterDecisions = new FighterDecisions(this);
-    this.fotgAI = true;
+    // (off in a plain RTS battle: main.js and the battle worker turn it on for space Battlefront, StarfighterMode for
+    // its modes)
+    this.fotgAI = false;
     // Altitude leashes back to normal; a Fleet Battle widens them (starfightermode.js).
     setZLeash();
     setPlayerZLeash(0);
@@ -3692,7 +3694,7 @@ export class World {
 
   isPossessed(u) {
     if (!u) return false;
-    return this.possessedIds.has(u.id) || u.id === this.possessedEntityId;
+    return !!this.possessedIds?.has(u.id) || (this.possessedEntityId > 0 && u.id === this.possessedEntityId);
   }
 
   setPossessed(player, entityId) {
@@ -8602,8 +8604,8 @@ export class World {
       gz = fg.gz;
       want = fg.want;
       if (fg.turnFactor !== undefined) k = fg.turnFactor;
-      // The AI's turn is a share of its own full-effort turn; in a Starfighter mode that is a player's full-throttle
-      // turn in the same craft (fightermoves.js flies it at that rate), whatever the game's own turn rate for it.
+      // The AI's turn is a share of its own full-effort turn; in a Starfighter mode that is a player's turn in the same
+      // craft at the speed it flies (fightermoves.js flies it at that rate), whatever the game's own turn rate for it.
       // (never more of it than the pilot's skill gives, whatever share of the game's turn rate a state asks for)
       if (sfAi && fg.turnFactor !== undefined)
         k = Math.min(skillOf(this, u).turnSkill ?? 1, fg.turnFactor / clamp(shipRoleProfile(u).turnMaxRad / Math.max(0.1, u.turnRate || 1.5), 0.1, 0.74));
