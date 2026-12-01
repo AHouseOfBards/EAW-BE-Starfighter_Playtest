@@ -732,7 +732,7 @@ export class UI {
       return;
     }
     // Starfighter testing hotkeys: single player only, and only with ?sfdev in the address.
-    if (this.world?.starfighterMode && !this.game.lock && !this.world.winner && SF_DEV_KEYS) {
+    if (this.world?.starfighterMode && !this.game.lock && !this.game.sfThread && !this.world.winner && SF_DEV_KEYS) {
       const sf = this.world.starfighterMode;
       const mySt = sf.teamState?.get(this.player?.team?.id);
       const enSt = mySt && sf.otherTeam(mySt);
@@ -1807,6 +1807,7 @@ export class UI {
         // An opening skipped (a battle of one's own only): the pilot's jump need not wait for it any more.
         const m = this.world.starfighterMode;
         if (c.opening && m && this.canSkipSfCutscene() && m.openingUntil > this.world.time) {
+          this.game.sfThread?.skipOpening();
           m.openingUntil = this.world.time;
           for (const u of this.world.units) if (u.player === this.player && u.hyper && !u.hyper.out && u.hyper.holdUntil > this.world.time) u.hyper.holdUntil = this.world.time;
         }
