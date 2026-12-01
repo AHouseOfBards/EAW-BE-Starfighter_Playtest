@@ -658,6 +658,7 @@ export async function openMultiplayer({
       kind,
       options,
       password,
+      sfJoin: !host && isSfMode(games.find(g => g.id === gameId)?.mode),
       back: () => {
         openMultiplayer({ maps, landMaps, customMaps, factions, audio, launch, relaunch, quit, back, version, kind });
       }
@@ -989,7 +990,8 @@ async function openStaging(args) {
     K,
     kind,
     options = null,
-    resume = null
+    resume = null,
+    sfJoin = false
   } = args;
   let password = args.password || '';
   const offs = [];
@@ -1155,6 +1157,38 @@ async function openStaging(args) {
     });
     dlg.ctl(K.stagingChat)?.querySelector('.dlg-row:last-child')?.scrollIntoView({ block: 'nearest' });
   };
+  // The base game's picture of the galaxy, over the lobby's set-up, which says nothing of a battle being joined.
+  const galaxyCover = () => {
+    const box = document.createElement('div');
+    box.dataset.padBox = '';
+    box.style.cssText =
+      'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#000 center/cover no-repeat;z-index:50;pointer-events:auto;font-family:Consolas,monospace';
+    loadTextureCanvas('W_Galaxy_Map.dds')
+      .then(cv => cv && canvasUrl(cv))
+      .then(url => url && (box.style.backgroundImage = `url("${url}")`))
+      .catch(() => {});
+    return box;
+  };
+  // A pilot joining a starfighter battle sees it from the start, while the host answers (lateSide replaces it).
+  let joining = null;
+  if (sfJoin) {
+    joining = galaxyCover();
+    const panel = document.createElement('div');
+    panel.style.cssText = 'background:#100e09;border:1px solid #a88d3a;padding:18px 22px;text-align:center;color:#e8dfc8;min-width:420px';
+    const title = document.createElement('div');
+    title.style.cssText = 'font-size:17px;font-weight:bold;letter-spacing:0.14em;color:#f2c96b;margin-bottom:10px';
+    title.textContent = 'JOINING THE BATTLE';
+    const line = document.createElement('div');
+    line.style.cssText = 'font-size:12px;color:#bfb08a;margin-bottom:12px';
+    line.textContent = 'Asking the host for a seat...';
+    const cancel = document.createElement('button');
+    cancel.style.cssText = 'padding:6px 18px;background:#17140c;border:1px solid #a88d3a;color:#f2e2b0;cursor:pointer;font:inherit';
+    cancel.textContent = 'CANCEL';
+    cancel.onclick = () => leave(null);
+    panel.append(title, line, cancel);
+    joining.appendChild(panel);
+    dlg.veil.appendChild(joining);
+  }
   const leave = why => {
     if (left) return;
     left = true;
@@ -1539,15 +1573,9 @@ async function openStaging(args) {
   };
   // A pilot joining a starfighter battle already being fought picks a side from what the host says each side has.
   const lateSide = sides => {
-    const box = document.createElement('div');
-    box.dataset.padBox = '';
-    box.style.cssText =
-      'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#000 center/cover no-repeat;z-index:50;pointer-events:auto;font-family:Consolas,monospace';
-    // The base game's picture of the galaxy covers the lobby's set-up, which says nothing of the battle being joined.
-    loadTextureCanvas('W_Galaxy_Map.dds')
-      .then(cv => cv && canvasUrl(cv))
-      .then(url => url && (box.style.backgroundImage = `url("${url}")`))
-      .catch(() => {});
+    const box = galaxyCover();
+    joining?.remove();
+    joining = null;
     const panel = document.createElement('div');
     panel.style.cssText = 'background:#100e09;border:1px solid #a88d3a;padding:18px 22px;text-align:center;color:#e8dfc8;min-width:420px';
     panel.innerHTML = `<div style="font-size:17px;font-weight:bold;letter-spacing:0.14em;color:#f2c96b;margin-bottom:12px">CHOOSE YOUR SIDE</div>`;

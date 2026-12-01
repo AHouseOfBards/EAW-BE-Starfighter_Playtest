@@ -369,7 +369,9 @@ export class ChaseView {
 
     const bv = this.boosting || 0;
     const acc = Math.max(0, this.accelNorm || 0);
-    const spd = this.speedNorm || 0;
+    // (skimming a big hull fast streams the dust and streaks harder: flightfeel.js)
+    const sk = this.skim || 0;
+    const spd = (this.speedNorm || 0) + sk * 0.6;
     const entryGate = this.k >= 0.96 ? Math.min(1, (this.k - 0.96) / 0.04) : 0;
     const inFlight = this.on && (this.mode === 'chase' || this.mode === 'cockpit') && entryGate > 0.01;
 
@@ -469,7 +471,7 @@ export class ChaseView {
     const accelRaw = Math.max(0, (acc - 0.1) / 0.9);
     const accelSmooth = accelRaw * accelRaw * (3 - 2 * accelRaw);
     const topCruiseWhisper = Math.max(0, (spd - 0.86) / 0.14) * 0.16;
-    const slipIntensity = Math.min(1, accelSmooth * 0.72 + bv * 0.96 + topCruiseWhisper) * entryGate;
+    const slipIntensity = Math.min(1, accelSmooth * 0.72 + bv * 0.96 + topCruiseWhisper + sk * 0.7) * entryGate;
 
     if (slipIntensity <= 0.025) {
       slipMesh.visible = false;
@@ -595,7 +597,7 @@ export class ChaseView {
     if (this.baseFov && cam.updateProjectionMatrix) {
       const isFlight = this.on && (this.mode === 'chase' || this.mode === 'cockpit');
       const targetFov = isFlight
-        ? this.baseFov - 4 + this.speedNorm * 10 + this.boosting * 16 + this.accelNorm * 8
+        ? this.baseFov - 4 + this.speedNorm * 10 + this.boosting * 16 + this.accelNorm * 8 + (this.skim || 0) * 4
         : this.baseFov;
       const targetNear = isFlight ? (this.cockpitBlend > 0.5 ? 0.12 : 1.5) : this.baseNear;
       const projLerp = this.paused ? 0 : Math.min(1, 1 - Math.exp(-11 * dtReal));

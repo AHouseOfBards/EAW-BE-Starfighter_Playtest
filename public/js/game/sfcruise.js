@@ -1,8 +1,8 @@
 // Cruising in the Starfighter modes: how a craft crosses the battle faster than it fights. Held at full throttle and
-// flying fairly straight, a craft at its ordinary top speed slowly gains more, up to its cruising speed. A boost past
-// its top speed is kept when it ends, and from there it gains speed as slowly as any other. Firing, a hard turn and
-// any damage each end it: the craft quickly drops to its ordinary speed and must wait to cruise again. A boost still
-// works while it waits, but none of its speed is kept. A strike's bombers (sfEventBomber) never cruise.
+// flying fairly straight, a craft at its ordinary top speed slowly gains more, up to its cruising speed, about twice
+// its top speed. A boost only brings a craft quickly up to its top speed, never past it: cruising is the one way to go
+// faster. Firing, a hard turn and any damage each end it: the craft quickly drops to its ordinary speed and must wait
+// to cruise again. A strike's bombers (sfEventBomber) never cruise.
 // Part of the battle: pilots' craft, their wingmen and AI craft all go by it (battlefrontflight.js, fotgflightai.js).
 import { ionLeft } from './ioneffect.js';
 import { boostClassOf } from './starfighterdefs.js';
@@ -14,8 +14,8 @@ import { boostClassOf } from './starfighterdefs.js';
 //   turn   how hard a turn ends it (a share of the craft's hardest)
 //   after  how long a craft waits after each thing that ends it (seconds)
 export const CRUISE = {
-  gain: { bomber: 0.6, multirole: 0.5, hero: 0.5, interceptor: 0.4 },
-  cap: 360,
+  gain: { bomber: 1.1, multirole: 1, hero: 1, interceptor: 0.9 },
+  cap: 600,
   build: 4,
   drop: 1.2,
   turn: 0.6,

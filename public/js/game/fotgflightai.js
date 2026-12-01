@@ -51,7 +51,7 @@ const RUN_FROM = 1.1,
   RUN_TIME = 2.4,
   RUN_CLEAR = 1300;
 const BOOST_SPEED = 1.3,
-  PLAYER_BOOST = 1.45, // (as battlefrontflight.js's)
+  FLAT_OUT = 1.45, // (asking for more than top speed: a boost when one is ready)
   BOOST_TIME = 1.6,
   CRUISE_FROM = 2600, // (a craft cruises to a place further off than this, and slows to its ordinary speed from here in)
   BOOST_COOLDOWN = 6.5;
@@ -725,7 +725,7 @@ function clearArrivals(world, u, dir, top) {
     dir.gx = u.x + (over ? Math.cos(u.heading) * 250 : -s * out * 600);
     dir.gy = u.y + (over ? Math.sin(u.heading) * 250 : c * out * 600);
     dir.gz = clamp((u.z || 0) + up * (over ? 500 : 60), Z_LEASH_MIN, Z_LEASH_MAX);
-    dir.want = top * PLAYER_BOOST;
+    dir.want = top * FLAT_OUT;
     dir.turnFactor = Math.max(dir.turnFactor || 0, 0.9);
     dir.loopAllowed = false;
     return;
@@ -883,11 +883,15 @@ export function runsFrom(world, u, fg, six, profile) {
 
 // Speed and boost: no craft flies faster than its ship's top speed except on a boost, which lasts BOOST_TIME, needs
 // BOOST_COOLDOWN to come back (both scaled by its class's afterburner, as a pilot's are), and shows as the glow. A craft that wants more than top speed (closing on
-// a target, escaping, surging out of a break) boosts if it is ready, as often as its difficulty's boostUse allows.
+// a target, escaping, surging out of a break) boosts if it is ready, as often as its difficulty's boostUse allows. In a
+// Starfighter mode a boost is a player's: it brings the craft quickly up to its top speed and no further (fightermoves.js
+// gives it the quicker pick-up), so a craft well below its top speed that wants it boosts too; only cruising goes
+// faster.
 function governSpeed(world, u, fg, skill, dir, top, dt) {
   fg.boostLeft = Math.max(0, (fg.boostLeft || 0) - dt);
   fg.boostCd = Math.max(0, (fg.boostCd || 0) - dt);
-  if (dir && dir.want > top * 1.02 && fg.boostLeft <= 0 && fg.boostCd <= 0 && detUnitRand(u, Math.floor(world.time), 31) < skill.boostUse) {
+  const short = world.starfighterMode && dir && dir.want >= top * 0.98 && u.speed < top * 0.8;
+  if (dir && (dir.want > top * 1.02 || short) && fg.boostLeft <= 0 && fg.boostCd <= 0 && detUnitRand(u, Math.floor(world.time), 31) < skill.boostUse) {
     const tank = boostTankOf(u.type);
     fg.boostLeft = BOOST_TIME * tank;
     fg.boostCd = fg.boostLeft + (BOOST_COOLDOWN * tank) / BOOST_REGEN;
@@ -895,9 +899,8 @@ function governSpeed(world, u, fg, skill, dir, top, dt) {
   const boosting = fg.boostLeft > 0;
   const st = u.fstate;
   st.boostBlend = (st.boostBlend || 0) + ((boosting ? 1 : 0) - (st.boostBlend || 0)) * Math.min(1, dt * (boosting ? 2.5 : 1.2));
-  // (a Starfighter mode's boost is a player's: sfCraftFlight)
   const asked = dir ? dir.want : 0;
-  if (dir) dir.want = Math.min(dir.want, top * (boosting ? (world.starfighterMode ? PLAYER_BOOST : BOOST_SPEED) : 1));
+  if (dir) dir.want = Math.min(dir.want, top * (boosting && !world.starfighterMode ? BOOST_SPEED : 1));
   // On a long flight it cruises as a pilot does (sfcruise.js).
   if (dir && world.starfighterMode) {
     const load = Math.min(1, Math.abs(wrapAngle(Math.atan2(dir.gy - u.y, dir.gx - u.x) - u.heading)) / 1.15),
@@ -1812,7 +1815,7 @@ function evaluateDirective(world, u, dt, ctx) {
     } else if (fg.evadeMode === 'run') {
       // Flat out (on a boost when one is ready), changing course as it goes, away from the edge of the battle; done
       // once it is well clear.
-      want = top * PLAYER_BOOST;
+      want = top * FLAT_OUT;
       const th = fg.evadeThreat;
       if (!th || th.dead || Math.hypot(th.x - u.x, th.y - u.y, (th.z || 0) - (u.z || 0)) > RUN_CLEAR) fg.evadeTimer = 0;
       else {

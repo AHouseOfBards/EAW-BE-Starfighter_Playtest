@@ -192,7 +192,8 @@ export class FighterMoves {
       fi[row + F.ACCEL] = u.accel === undefined ? NaN : u.accel;
       fi[row + F.LIFT] = fly.lift;
       fi[row + F.ROLL_RATE] = fly.roll;
-      fi[row + F.THRUST] = sf ? range * sf.up : fly.thrust;
+      // (a boost picks up speed faster, as a player's does in battlefrontflight.js)
+      fi[row + F.THRUST] = sf ? range * sf.up * (u.fstate?.boostBlend > 0.05 ? 1.75 : 1) : fly.thrust;
       fi[row + F.DECEL] = sf ? range * sf.down : NaN;
       fi[row + F.FLIGHT] = w.starfighterMode || w.fotgAI ? 1 : 0;
       fi[row + F.BANK] = fly.bank;
