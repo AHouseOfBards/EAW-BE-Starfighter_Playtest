@@ -20,6 +20,15 @@ export function notePast(world) {
     past.at[i + 1] = u.x;
     past.at[i + 2] = u.y;
     past.at[i + 3] = u.z || 0;
+    // (how far across the map it has been from here over the ring: no place pastPlace gives is further, so a shot
+    // further than that from it now cannot strike it: sim.js shotStrike)
+    let far = 0;
+    for (let k = 0, at = past.at; k < Math.min(KEEP, past.n); k++) {
+      const j = k * 4,
+        d = (at[j + 1] - u.x) ** 2 + (at[j + 2] - u.y) ** 2;
+      if (d > far) far = d;
+    }
+    past.spread = Math.sqrt(far);
   }
 }
 
