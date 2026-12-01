@@ -16,7 +16,7 @@ export function watchPadCursor(reaches) {
   if (installed || typeof window === 'undefined' || !window.addEventListener || typeof document === 'undefined' || !document.head) return;
   installed = true;
   const style = document.createElement('style');
-  style.textContent = 'html.pad-in-use, html.pad-in-use * { cursor: none !important; }';
+  style.textContent = 'html.pad-in-use, html.pad-in-use * { cursor: none !important; --cursor-hidden: 1; }';
   document.head.appendChild(style);
   const root = document.documentElement;
   let raf = 0,

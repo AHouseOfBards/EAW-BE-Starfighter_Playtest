@@ -22,7 +22,7 @@ import { guideOrdnance } from './sfordnance.js';
 import { notePast, seenDelay } from './sfhits.js';
 import { crash } from './sfcrash.js';
 import { fireSound, weaponFireSound } from './weaponswap.js';
-import { sfSquadsPerSide } from './starfightermodes.js';
+import { sfPilotsPerSide, sfSquadsPerSide } from './starfightermodes.js';
 import { normalizeFighterStats, normalizeLaunched } from './starfighterfleets.js';
 import { sfWeaponVfx } from './shipscale.js';
 import { toMainMenu } from './transit.js';
@@ -35,6 +35,10 @@ const MODE_EVERY = 0.25,
   FAR = 9000,
   FAR_EVERY = 3,
   INPUT_EVERY = 1 / 30,
+  // Pilots one battle seats on the lobby relay (each costs the relay about 45 messages a second), and how much less often
+  // a pilot on it sends its controls.
+  RELAY_SEATS = 12,
+  RELAY_INPUT_SLOWER = 2,
   READY_EVERY = 2000,
   // How long a page asks for the host's battle before it gives up (ms), and how long the host's countdown waits for
   // the pilots who are still loading (seconds of battle).
@@ -42,6 +46,14 @@ const MODE_EVERY = 0.25,
   HOLD = 20,
   // Where a pilot's own fighter is (they fly it) counts this long after it last came.
   POSE_FRESH = 0.5,
+  // How far a page may move its pilot's fighter: a budget that fills at MOVE_RATE units a second, up to MOVE_MAX (a page
+  // that stalled catches up over a few steps), or MOVE_FIRST from where the host has it when there is no recent pose.
+  MOVE_RATE = 2500,
+  MOVE_MAX = 1500,
+  MOVE_FIRST = 3100,
+  // How often a page may have the whole battle sent again (seconds of battle), and ask for a seat or vote (ms).
+  RESYNC_EVERY = 1.5,
+  ASK_EVERY = 400,
   // Where a shot's row has the host's id of a homing one.
   HOMING_ID = 25,
   ANG = 32767 / Math.PI;
@@ -270,14 +282,10 @@ export class SfNet {
       }
     } else {
       this.hookClient();
-      this.offs = [
-        S.on('message', (from, m) => from === 0 && this.clientMessage(m)),
-        S.on('closed', () => {
-          if (this.game.over) return;
-          this.game.message?.('The host has left the game.', 'bad');
-          setTimeout(() => !this.game.over && this.game.end?.(false, { suppress: true }), 3000);
-        })
-      ];
+      this.offs = [S.on('message', (from, m) => from === 0 && this.clientMessage(m)), S.on('closed', () => this.hostGone('The host has left the game.'))];
+      S.watchHost = true;
+      // (the host may have gone while this page was loading)
+      if (S.closing) return this.hostGone('The host has left the game.');
       const hello = () => !this.ready && S.send(0, { k: 'sf-ready' });
       hello();
       const from = this.now();
@@ -285,14 +293,25 @@ export class SfNet {
         if (this.ready || this.game.over) return clearInterval(this.readyTimer);
         if (this.now() - from < GIVE_UP) return hello();
         clearInterval(this.readyTimer);
-        this.game.message?.('The battle did not start.', 'bad');
-        setTimeout(() => !this.game.over && this.game.end?.(false, { suppress: true }), 3000);
+        this.hostGone('The battle did not start.');
       }, READY_EVERY);
     }
   }
 
+  // A joined page without its host: says why, then goes back to the main menu. Once the battle is over the end
+  // scoreboard says so instead and stays up for Leave Match.
+  hostGone(why) {
+    clearInterval(this.readyTimer);
+    if (this.game.over || this.goneTimer) return;
+    this.game.message?.(why, 'bad');
+    this.goneTimer = setTimeout(() => {
+      if (!this.game.over && globalThis.game === this.game) toMainMenu();
+    }, 3000);
+  }
+
   stop() {
     clearInterval(this.readyTimer);
+    clearTimeout(this.goneTimer);
     clearInterval(this.listTimer);
     for (const off of this.offs || []) off?.();
     this.offs = null;
@@ -376,7 +395,7 @@ export class SfNet {
       moveFighters.call(this, dt);
       for (const P of self.peers.values()) {
         const u = P.flown;
-        if (u && !u.dead && u.netPose && !u.netPose.used) self.place(u, u.netPose);
+        if (u && !u.dead && !u.hyper && u.netPose && !u.netPose.used) self.place(u, u.netPose);
       }
     };
     // A side's seats: one a squadron. A player who left gives theirs back to an AI pilot.
@@ -397,7 +416,7 @@ export class SfNet {
     const players = this.world.players.filter(p => p.id >= 0 && p.human && !p.left).length;
     // the battle being fought now (after a vote it can be another map or mode than the one the game was listed with)
     const S = this.game.setup || {};
-    this.session.setListing({ ...L, map: S.mapFile || L.map, mode: S.starfighterMode || L.mode, started: true, players, slots: sfSquadsPerSide(mode?.kind) * 2 });
+    this.session.setListing({ ...L, map: S.mapFile || L.map, mode: S.starfighterMode || L.mode, started: true, players, slots: sfPilotsPerSide(mode?.kind) * 2 });
   }
 
   // The joined pilot who is flying `u`, if any.
@@ -522,17 +541,33 @@ export class SfNet {
   hostMessage(from, m) {
     if (!m || typeof m.k !== 'string') return;
     const P = this.peerOf(from);
-    if (m.k === 'hello') return this.hello(from, m, P);
-    if (m.k === 'sf-side') return this.seatFor(from, P, m.team);
+    if (m.k === 'hello' || m.k === 'sf-side') {
+      // (a battle that is won takes no more pilots: the page keeps asking, and the next battle answers)
+      if (this.world.winner) return;
+      const t = this.now();
+      if (t - (P.asked?.[m.k] ?? -Infinity) < ASK_EVERY) return;
+      (P.asked ||= {})[m.k] = t;
+      return m.k === 'hello' ? this.hello(from, m, P) : this.seatFor(from, P, m.team);
+    }
     if (m.k === 'sf-ready') {
       if (P.ready) return;
       if (!P.player) P.player = this.world.players.find(x => x.peer === from) || null;
-      this.session.send(from, this.rosterFor(P));
+      // (the battle's stream is for pilots with a seat)
+      if (!P.player) return;
+      P.seq = 0;
+      this.session.send(from, { ...this.rosterFor(P), q: 0 });
       P.ready = true;
       return;
     }
     const player = P.player;
     if (!player || !P.ready) return;
+    if (m.k === 'sf-resync') {
+      // a page that missed some of the battle's news: the whole battle again, numbered as the news it last had
+      if (this.world.time - (P.resyncAt ?? -Infinity) < RESYNC_EVERY) return;
+      P.resyncAt = this.world.time;
+      this.session.send(from, { ...this.rosterFor(P), q: P.seq, re: 1 });
+      return;
+    }
     if (m.k === 'sf-in') this.input(P, player, m);
     else if (m.k === 'sf-crash') P.flown && P.flown.id === m.id && crash(this.world, P.flown, +m.v || 0, 0.4);
     else if (m.k === 'sf-spawn') execute(this.world, player, { c: 'sfSpawn', ship: String(m.ship || '').slice(0, 80) });
@@ -541,30 +576,37 @@ export class SfNet {
 
   input(P, player, m) {
     const w = this.world;
-    if (Array.isArray(m.c)) P.focus = { x: +m.c[0] || 0, y: +m.c[1] || 0 };
+    const fin = v => (Number.isFinite(+v) ? +v : 0);
+    if (Array.isArray(m.c)) P.focus = { x: fin(m.c[0]), y: fin(m.c[1]) };
     if (m.id === undefined) return;
-    const id = +m.id || 0;
-    if (m.m === null || Array.isArray(m.m)) execute(w, player, { c: 'bfSteer', id, m: m.m === null ? null : m.m.slice(0, 24).map(v => +v || 0) });
+    const id = fin(m.id);
+    if (m.m === null || Array.isArray(m.m)) execute(w, player, { c: 'bfSteer', id, m: m.m === null ? null : m.m.slice(0, 24).map(fin) });
     const fid = w.possessedByPlayer?.get(player.id);
     const u = fid ? this.findUnit(fid) : null;
     P.flown = u && !u.dead ? u : null;
     if (m.t !== undefined) P.delay = seenDelay(P.delay, w.time, m.t);
-    if (P.flown && Array.isArray(m.p) && m.p.length >= 7 && m.p.every(Number.isFinite)) {
+    // (in hyperspace the jump moves the fighter, not its page)
+    if (P.flown && !P.flown.hyper && Array.isArray(m.p) && m.p.length >= 7 && m.p.every(Number.isFinite)) {
       let [x, y, z, heading, pitch, roll, speed, flip] = m.p;
-      // where a page says its fighter is: inside the map, and no further than a fighter could have flown since
+      // where a page says its fighter is: inside the map, and no further than a fighter could have flown since (the
+      // moves of a page that sends often, or in bursts, share one budget)
       const u = P.flown,
-        last = u.netPose,
-        reach = 600 + 2500 * Math.min(1, Math.max(0, last ? w.time - last.at : 1)),
-        dx = x - u.x,
-        dy = y - u.y,
-        dz = z - (u.z || 0),
+        last = u.netPose && w.time - u.netPose.at < 1 ? u.netPose : null,
+        from = last || { x: u.x, y: u.y, z: u.z || 0 };
+      P.move = Math.min(MOVE_MAX, (P.move ?? MOVE_MAX) + MOVE_RATE * Math.max(0, w.time - (P.moveAt ?? w.time)));
+      P.moveAt = w.time;
+      const reach = last ? P.move : MOVE_FIRST,
+        dx = x - from.x,
+        dy = y - from.y,
+        dz = z - from.z,
         d = Math.hypot(dx, dy, dz);
       if (d > reach) {
         const k = reach / d;
-        x = u.x + dx * k;
-        y = u.y + dy * k;
-        z = (u.z || 0) + dz * k;
+        x = from.x + dx * k;
+        y = from.y + dy * k;
+        z = from.z + dz * k;
       }
+      if (last) P.move = Math.max(0, P.move - Math.min(d, reach));
       if (w.min && w.max) {
         x = Math.max(w.min.x - 2000, Math.min(w.max.x + 2000, x));
         y = Math.max(w.min.y - 2000, Math.min(w.max.y + 2000, y));
@@ -603,7 +645,7 @@ export class SfNet {
 
   sides() {
     const mode = this.world.starfighterMode,
-      cap = sfSquadsPerSide(mode?.kind);
+      cap = sfPilotsPerSide(mode?.kind);
     return (mode?.teams || []).map(t => {
       const humans = this.world.players.filter(p => p.team === t && p.human && !p.left).length;
       return { label: t.factionName || 'Team ' + (t.id + 1), pilots: humans, cap, full: humans >= cap || !this.freeSeat(t) };
@@ -622,6 +664,15 @@ export class SfNet {
     if (P.player) return this.sendStart(from, P);
     const mode = this.world.starfighterMode;
     if (!mode) return;
+    // (pilots on the relay share what one room of it can carry)
+    if (this.relayed(from)) {
+      const onRelay = [...this.peers].filter(([p, Q]) => p !== from && Q.player && !Q.player.left && this.relayed(p)).length;
+      if (onRelay >= RELAY_SEATS) {
+        this.session.send(from, { k: 'refuse', why: 'This battle has no more room for players who cannot connect directly to the host.' });
+        setTimeout(() => this.session.kick(from), 300);
+        return;
+      }
+    }
     const sides = this.sides();
     let i = Number.isInteger(want) && sides[want] && !sides[want].full ? want : sides.findIndex(s => !s.full);
     if (i < 0) {
@@ -847,7 +898,6 @@ export class SfNet {
     const shots = this.shots.splice(0);
     for (const [peer, P] of this.peers) {
       if (!P.ready) continue;
-      if (reliable) this.send(peer, reliable, false);
       // what their torpedoes are down to (a Hangar may be re-arming them)
       const ammo = P.flown?.fstate?.torpAmmo;
       if (ammo !== undefined && (ammo !== P.ammo || P.flown !== P.armed)) {
@@ -855,9 +905,22 @@ export class SfNet {
         P.armed = P.flown;
         P.notes.push(['ammo', ammo]);
       }
-      if (P.notes.length) this.send(peer, { k: 'sf-n', n: P.notes.splice(0) }, false);
-      this.send(peer, this.snapshotFor(P, shots, homing), true);
+      const notes = P.notes.length ? { k: 'sf-n', n: P.notes.splice(0) } : null,
+        snap = this.snapshotFor(P, shots, homing);
+      // (through the relay, the step's messages go as one, in the order they are read)
+      const news = reliable && { ...reliable, q: (P.seq = (P.seq || 0) + 1) };
+      if (this.relayed(peer)) {
+        this.send(peer, { k: 'sf-b', b: [news, notes, snap].filter(Boolean) }, false);
+        continue;
+      }
+      if (news) this.send(peer, news, false);
+      if (notes) this.send(peer, notes, false);
+      this.send(peer, snap, true);
     }
+  }
+
+  relayed(peer) {
+    return this.session.linkMode?.(peer) === 'relay';
   }
 
   send(peer, msg, fast) {
@@ -1012,11 +1075,27 @@ export class SfNet {
     if (!m || typeof m.k !== 'string') return;
     // (kept for the scoreboard, which may not be up yet when the host moves on)
     if (m.k === 'sfNextMatch') this.nextMatch = m;
-    else if (m.k === 'sf-all') this.roster(m);
-    else if (!this.ready) return;
-    else if (m.k === 'sf-e') this.reliable(m);
+    else if (m.k === 'kicked') this.hostGone('The host removed you from the game.');
+    else if (m.k === 'sf-all') {
+      if (!this.ready) this.roster(m);
+      else if (m.re) this.resync(m);
+    } else if (!this.ready) return;
+    else if (m.k === 'sf-e') {
+      // (news the host numbered: one missing, and this page asks for the whole battle again)
+      if (m.q !== undefined && this.seq !== undefined) {
+        if (this.resyncing) return this.askResync();
+        if (m.q !== this.seq + 1) {
+          this.resyncing = true;
+          this.resyncAsked = -Infinity;
+          return this.askResync();
+        }
+        this.seq = m.q;
+      }
+      this.reliable(m);
+    }
     else if (m.k === 'sf-s') this.snapshot(m);
     else if (m.k === 'sf-n') this.notes(m.n || []);
+    else if (m.k === 'sf-b' && Array.isArray(m.b)) for (const x of m.b.slice(0, 3)) if (x?.k !== 'sf-b') this.clientMessage(x);
   }
 
   // What the host says happened to this page's pilot.
@@ -1089,8 +1168,54 @@ export class SfNet {
     this.recvAt = this.now();
     this.clock = m.t - SNAP.delay;
     this.me = m.me;
+    this.seq = m.q;
     this.ready = true;
     this.onReady?.(m.me);
+  }
+
+  askResync() {
+    const t = this.now();
+    if (t - this.resyncAsked < 2000) return;
+    this.resyncAsked = t;
+    this.session.send(0, { k: 'sf-resync' });
+  }
+
+  // The whole battle again, after this page missed some of the host's news: what it lacks is made, what the host no
+  // longer has goes, and the rest is set as the host has it.
+  resync(m) {
+    const has = new Set();
+    for (const r of m.c || []) {
+      if (r[0] === 'q') {
+        has.add(r[1]);
+        for (const f of r[7] || []) has.add(f[0]);
+      } else has.add(r[1]);
+    }
+    this.players(m.pl);
+    for (const [i, n] of m.d || []) this.defs.set(i, db.type(n));
+    this.apply(() => {
+      for (const r of m.c || []) {
+        this.create(r);
+        // a squadron this page has: the craft of it this page lacks
+        const q = r[0] === 'q' && this.byId.get(r[1]);
+        if (q?.fighters) for (const [fid, name, member] of r[7] || []) if (!this.byId.has(fid)) this.create(['f', r[1], fid, name, member, r[4], r[5], r[6]]);
+      }
+      for (const [id, e] of [...this.byId]) {
+        if (has.has(id)) continue;
+        this.byId.delete(id);
+        this.track.delete(id);
+        if (e.dead) continue;
+        if (e.fighters) {
+          e.dead = true;
+          for (const f of e.fighters) this.drop(f);
+        } else this.drop(e);
+      }
+    });
+    this.modeApply(m.m || []);
+    this.flags(m.f || []);
+    this.hardpoints(m.h || []);
+    this.winner(m.W);
+    this.seq = m.q;
+    this.resyncing = false;
   }
 
   players(rows) {
@@ -1161,6 +1286,7 @@ export class SfNet {
         const f = q.launch?.(rec[1], member, x, y, h);
         if (f) {
           normalizeLaunched(f);
+          this.unseen(f);
           this.bind(fid, f);
           keep?.add(f);
         }
@@ -1590,7 +1716,7 @@ export class SfNet {
       this.lastButtons = '';
       reliable = true;
     }
-    const every = msg.m ? INPUT_EVERY * 1000 : 500;
+    const every = msg.m ? INPUT_EVERY * 1000 * (this.session.linkMode?.(0) === 'relay' ? RELAY_INPUT_SLOWER : 1) : 500;
     if (!reliable && now - this.inAt < every - 1) return;
     this.inAt = now;
     if (!reliable && this.session.sendFast) this.session.sendFast(0, msg);
@@ -1620,11 +1746,11 @@ export function pilotRows(game) {
 // Those rows for a battle with `cap` seats a side: a pilot too many on one side flies for the other, the host is always
 // seated, and one there is no seat for is left out, as is an AI seat past the cap. A side always has at least one
 // pilot, if only an AI one.
-export function seatPilots(rows, cap) {
+export function seatPilots(rows, cap, humanCap = cap) {
   const on = [0, 0],
     seat = new Map();
   for (const p of rows.filter(r => r.human).sort((a, b) => (b.peer === 0) - (a.peer === 0))) {
-    const t = on[p.team] < cap ? p.team : on[1 - p.team] < cap ? 1 - p.team : -1;
+    const t = on[p.team] < humanCap ? p.team : on[1 - p.team] < humanCap ? 1 - p.team : -1;
     if (t < 0) continue;
     on[t]++;
     seat.set(p, t);
@@ -1655,7 +1781,7 @@ export function sfNetLink(game) {
     // the next battle's set-up, with everyone who is here now in a seat
     seat(setup, swap) {
       const rows = pilotRows(game).map(r => (swap && (r.team === 0 || r.team === 1) ? { ...r, team: 1 - r.team } : r));
-      return { ...setup, players: seatPilots(rows, sfSquadsPerSide(setup.starfighterMode)) };
+      return { ...setup, players: seatPilots(rows, sfSquadsPerSide(setup.starfighterMode), sfPilotsPerSide(setup.starfighterMode)) };
     },
     next(setup) {
       game.sfNet?.stop();

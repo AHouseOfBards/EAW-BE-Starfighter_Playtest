@@ -15,7 +15,7 @@ import { listingContent, listLocalPref, setListLocalPref, describeListing, detai
 import { listSaves, getSave, deleteSave, importSaveFile, validate, packSave, unpackSave } from './savegame.js';
 import { inApp } from '../platform.js';
 import { optionBoxes, offersRandomEvents, popCapRowsLayout, popCapSliders, popCapText } from './campaignsettings.js';
-import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog, sfSquadsPerSide } from './starfightermodes.js';
+import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog, sfPilotsPerSide } from './starfightermodes.js';
 
 const T = (id, fallback) => {
   const s = db.text.get(id);
@@ -1208,8 +1208,8 @@ async function openStaging(args) {
       (a, b) => a - b
     );
   const manyTeams = () => spaceTeams() && usedTeams().length > 2;
-  // A starfighter battle's side holds one human pilot a squadron at most (the mode's squadrons a side; AI flies the rest).
-  const sidePilots = () => sfSquadsPerSide(st.type);
+  // A starfighter battle's side holds one human pilot a squadron, up to sfPilotsPerSide (AI flies the rest).
+  const sidePilots = () => sfPilotsPerSide(st.type);
   const pilotsOn = (t, except = null) => slots.filter(x => x !== except && x.kind === 'human' && x.team === t).length;
   const sideOpen = (t, s) => !starfighter() || t === SPECTATOR_TEAM || t === s.team || pilotsOn(t, s) < sidePilots();
   const sideWithRoom = (t, s) => {

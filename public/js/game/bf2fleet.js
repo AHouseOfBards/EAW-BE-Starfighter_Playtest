@@ -23,6 +23,7 @@ import { buildModel, getModelData } from '../model.js';
 import { coverIn } from './sfordnance.js';
 import { setZLeash } from './fotgflightai.js';
 import { setPlayerZLeash } from './battlefrontflight.js';
+import { DS_SQUAD_TICKETS } from './deepstrike.js';
 
 export const BF2_TICKETS = 250;
 export const BF2_CORVETTE_TICKETS = 15;
@@ -1238,8 +1239,15 @@ export const bf2Methods = {
   bf2Kill(u, vicSt) {
     if (!vicSt || this.world.winner) return;
     let cost = 0;
-    if (u.isFighter) cost = u.player?.human && (u.sfPiloted || !u.squad) ? 2 : 1;
-    else if (u.sfFocus) cost = BF2_CORVETTE_TICKETS;
+    if (u.isFighter && u.player?.human && (u.sfPiloted || !u.squad)) cost = 2;
+    else if (u.isFighter) {
+      // (an AI craft: its share of DS_SQUAD_TICKETS for its whole squadron, the fractions carried for its side)
+      const sq = u.squad?.isSquad ? u.squad : null;
+      const size = sq ? Math.max(sq.members?.length || sq.type?.list?.('Squadron_Units')?.length || 0, sq.fighters.filter(f => f !== u).length + 1) : 1;
+      vicSt.ticketDebt = (vicSt.ticketDebt || 0) + DS_SQUAD_TICKETS / Math.max(1, size);
+      cost = Math.floor(vicSt.ticketDebt + 1e-9);
+      vicSt.ticketDebt -= cost;
+    } else if (u.sfFocus) cost = BF2_CORVETTE_TICKETS;
     if (!cost) return;
     vicSt.tickets = Math.max(0, vicSt.tickets - cost);
     const enemy = this.otherTeam(vicSt);

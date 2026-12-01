@@ -386,9 +386,14 @@ function validTarget(def, target) {
   return cats.some(c => tc.has(c));
 }
 
+// Abilities that do not work in the Starfighter modes (they break a dogfight: Red Squadron's Lucky Shot does 9,600
+// damage through shields).
+export const SF_OFF_ABILITIES = new Set(['LUCKY_SHOT']);
+
 export function useAbility(world, e, kind, on = true, target = null, approach = false) {
   const lead = posOf(e);
   if (!lead || !lead.abilities) return 'No such ability';
+  if (on && world.starfighterMode && SF_OFF_ABILITIES.has(kind)) return 'Not available';
   const st0 = lead.abilities.find(s => s.def.kind === kind);
   if (!st0) return 'No such ability';
   const def = st0.def;
@@ -786,6 +791,8 @@ export function tickAbilities(world, u, dt) {
           // (a Deep Strike bomber strike is stopped by shooting down its bombers, not its torpedoes: deepstrike.js sfLoad.
           // On a joined pilot's page the host says which homing shots are shot down.)
           if (p.remote || p.from?.sfLoad !== undefined) continue;
+          // (in the Starfighter modes a craft's torpedoes and missiles at a ship are stopped by shooting the craft down)
+          if (world.starfighterMode && p.from?.isFighter && p.target && !p.target.isFighter) continue;
           if (kinds.length ? !(p.def && kinds.includes((p.def.upperCategory ??= p.def.str('Projectile_Category').trim().toUpperCase()))) : !p.missile)
             continue;
           if ((p.flown || 0) <= gone) continue;

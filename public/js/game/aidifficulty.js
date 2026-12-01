@@ -16,9 +16,9 @@
 export const DIFFICULTY = {
   easy: {
     // Dogfighting
-    reaction: 1.5, // seconds an enemy must sit on this craft's six before it starts a defensive move
+    reaction: 2.0, // seconds an enemy must sit on this craft's six before it starts a defensive move
     evadeTriggerScale: 1.6, // multiplies the role's damage-spike threshold for an evasive break
-    evadeCooldown: 6.5,
+    evadeCooldown: 8,
     evadeTurnCap: 0.44,
     interceptTurnCap: 0.46,
     turnSkill: 0.68,
@@ -26,7 +26,7 @@ export const DIFFICULTY = {
     brakeFactor: 0.85, // throttle in a brake turn; under 0.75 the craft can bait an overshoot
     surgeFactor: 1.0,
     jinkInterval: 0, // 0: one clean break turn instead of S-turn reversals
-    extendScale: 1.0,
+    extendScale: 1.3,
     flankSpread: 22,
     coneScale: 0.95, // firing cone, as a share of the base 9 degrees
     telegraph: 0.45, // seconds the target must stay in the cone before the first shot
@@ -38,9 +38,10 @@ export const DIFFICULTY = {
     judgement: 0.2, // 0..1: how far its choice of defence follows the two craft (speed, turning, role, damage), not habit
     adaptTime: 4.5, // seconds a defence may go on failing (still tailed, still hit, the range not opening) before it tries another
     mateReaction: 1.3, // seconds after its wingman comes under attack before it turns on the attacker
-    runWeave: 0.6, // how far its course swings while it runs, as a share of the widest...
-    runTurnEvery: 1.6, // ...and about how many seconds apart the swings are
-    extendCurve: 0.15, // radians a second it keeps turning through the break after a pass
+    runWeave: 0.4, // how far its course swings while it runs, as a share of the widest...
+    runTurnEvery: 2.4, // ...and about how many seconds apart the swings are
+    extendCurve: 0, // radians a second it keeps turning through the break after a pass
+    breakHelix: 0, // units of corkscrew a craft weaves into a break or a missile dodge (0: a clean turn)
     // Battle awareness
     teamwork: 0.15, // chance to pincer a shared target, or turn onto the tail of whoever is chasing a friend
     isolationBias: 0, // 0..1: how much targeting favours enemies far from their allies, and damaged ones
@@ -51,13 +52,13 @@ export const DIFFICULTY = {
     attackersWithAllies: 1, // ...and one flying near other friendly squadrons
     // Weapons
     fireScale: 0.78, // multiplies weapon cooldown (lower fires faster)
-    dualFire: false, // fires linked pairs of cannons
+    dualFire: true, // fires linked pairs of cannons, as a player does (every difficulty)
     leadFrac: 0.6, // share of the target's motion its shots lead, against a human pilot
     scatterVsPlayer: 1.55, // spread of fighter shots at a human pilot
     flakVsPlayer: 1.3, // spread of capital ship and turret shots at a human pilot
     torpFighterChance: 0, // chance a non-bomber spends a torpedo on a fighter it has lined up
     torpBomberFighterChance: 0.12,
-    torpFighterDamage: 32,
+    torpFighterDamage: 45, // the same on every difficulty
     torpCooldownScale: 2.6,
     missileMaxActive: 1, // missiles at once against a human pilot
     heatCare: 1, // how hot it lets its guns get before it rests them (1: until they overheat; sfheat.js)
@@ -75,17 +76,17 @@ export const DIFFICULTY = {
     heroTiming: 'eager' // eager: buys a Hero as soon as it can; measured: not in the opening; tactical: only at the moment it counts
   },
   medium: {
-    reaction: 0.8,
+    reaction: 1.0,
     evadeTriggerScale: 1.15,
-    evadeCooldown: 3.8,
+    evadeCooldown: 4.6,
     evadeTurnCap: 0.58,
     interceptTurnCap: 0.58,
     turnSkill: 0.88,
     aimDelay: 0.17,
     brakeFactor: 0.72,
     surgeFactor: 1.12,
-    jinkInterval: 1.9,
-    extendScale: 0.86,
+    jinkInterval: 2.6,
+    extendScale: 1.1,
     flankSpread: 50,
     coneScale: 1.0,
     telegraph: 0.15,
@@ -97,8 +98,9 @@ export const DIFFICULTY = {
     adaptTime: 2.2,
     mateReaction: 0.9,
     runWeave: 0.75,
-    runTurnEvery: 1.2,
-    extendCurve: 0.4,
+    runTurnEvery: 1.6,
+    extendCurve: 0.05,
+    breakHelix: 15,
     teamwork: 0.5,
     isolationBias: 0.5,
     dragChance: 0.4,
@@ -107,7 +109,7 @@ export const DIFFICULTY = {
     attackersAlone: 3,
     attackersWithAllies: 2,
     fireScale: 0.65,
-    dualFire: false,
+    dualFire: true,
     leadFrac: 0.9,
     scatterVsPlayer: 0.78,
     flakVsPlayer: 1.0,
@@ -153,6 +155,7 @@ export const DIFFICULTY = {
     runWeave: 1,
     runTurnEvery: 0.75,
     extendCurve: 0.6,
+    breakHelix: 75,
     teamwork: 0.95,
     isolationBias: 1,
     dragChance: 0.85,
@@ -167,7 +170,7 @@ export const DIFFICULTY = {
     flakVsPlayer: 0.8,
     torpFighterChance: 1,
     torpBomberFighterChance: 0.22,
-    torpFighterDamage: 55,
+    torpFighterDamage: 45,
     torpCooldownScale: 1.15,
     missileMaxActive: 2,
     heatCare: 0.8,
