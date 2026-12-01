@@ -1,5 +1,5 @@
 import { tacticalIntro } from './game/tacticalintro.js';
-import { sfModeKey, sfModeFog } from './game/starfightermodes.js';
+import { sfModeKey, sfModeFog, SF_NET_FORMAT } from './game/starfightermodes.js';
 import { TacticalMarker } from './game/tacticalobjects.js';
 import { initCursorLock } from './cursorlock.js';
 import { initSoftCursor } from './softcursor.js';
@@ -28,7 +28,7 @@ import { Renderer, loadBlobMaterials, BACKDROP_LAYER } from './game/render.js';
 import { loadTacticalCamera, loadTacticalCameraData } from './game/tacticalcameradata.js';
 import { World, Player, Team, modelsForType, factionArtTypes, buildListFor, isUpgradeType, resetEntityIds, isBuildPadType } from './game/sim.js';
 import { StarfighterMode, fleetForFaction } from './game/starfightermode.js';
-import { fleetTypes } from './game/sffactions.js';
+import { fleetTypes, sfPicks } from './game/sffactions.js';
 import { showStarfighterScoreboard } from './game/starfighterscoreboard.js';
 import { UnitPoses } from './game/unitposes.js';
 import { benchFleet } from './game/benchfleet.js';
@@ -1229,7 +1229,8 @@ class Game {
       const scenery =
         (o.type.bool('In_Background') && !isTacticalSuperweapon(o.type)) || o.type.bool('Is_Decoration') || !o.type.behaviors().size;
       if (scenery) {
-        if (!again) this.placeScenery(o);
+        // (a decoration in the battle space is solid to craft in the Starfighter modes: sim.js sfScenery)
+        if (!again) this.placeScenery(o, false, !o.type.bool('In_Background'));
         continue;
       }
       const authored = authoredMapOwner(this.setup, o);
@@ -1352,7 +1353,7 @@ class Game {
     (w.radarFields ||= []).push({ x: o.pos[0], y: o.pos[1], rx, ry });
   }
 
-  placeScenery(o, effects = false) {
+  placeScenery(o, effects = false, solid = false) {
     const data = getModelData(o.type.str('Space_Model_Name')),
       inst = data ? buildModel(data) : null;
     const g = new THREE.Group();
@@ -1361,6 +1362,10 @@ class Game {
     g.quaternion.setFromEuler(new THREE.Euler(o.rot[0] * DEG, o.rot[1] * DEG, o.rot[2] * DEG, 'ZYX')).multiply(_modelTurnQ);
     g.scale.setScalar(o.type.num('Scale_Factor', 1) * (o.scale || 1));
     this.renderer.scene.add(g);
+    // (whether it has an opaque surface, before the backdrop below makes every surface opaque: a decoration with one is
+    // solid to craft in the Starfighter modes)
+    let opaque = false;
+    if (solid && inst && this.setup.starfighterMode) g.traverse(m => (opaque ||= !!(m.isMesh && !Array.isArray(m.material) && !m.material.transparent)));
     if (g.position.z < db.constants.num('SpaceFOWHeight', -80)) {
       let layer = 0;
       g.traverse(m => {
@@ -1386,7 +1391,7 @@ class Game {
       // for its layers and they flicker through each other.
       if (inst) {
         const size = inst.box.getSize(new THREE.Vector3());
-        if ((Math.max(size.x, size.y, size.z) / 2) * g.scale.x > BACKDROP_SIZE) {
+        if (this.setup.starfighterMode && (Math.max(size.x, size.y, size.z) / 2) * g.scale.x > BACKDROP_SIZE) {
           g.traverse(q => q.layers.set(BACKDROP_LAYER));
           this.renderer.backdrops++;
         }
@@ -1395,6 +1400,28 @@ class Game {
     if (inst) {
       this.renderer.addIdle(inst, o.type.str('Space_Model_Name'));
       if (inst.billboards.length) this.renderer.sceneryBillboards.push(inst);
+    }
+    // One a craft can reach (smaller than a backdrop, and not a glow such as a black hole: it has an opaque surface) is
+    // filed for flight collision: its model, where it is, how far it reaches, and the inverse of how it was placed
+    // (world to model space, as a unit's heading and scale give).
+    if (opaque && data) {
+      g.updateMatrix();
+      // (from its pivot, where it is placed: the far corner of its box, which need not be centred on it)
+      const b = inst.box,
+        reach = b.isEmpty() ? 0 : Math.hypot(Math.max(-b.min.x, b.max.x), Math.max(-b.min.y, b.max.y), Math.max(-b.min.z, b.max.z)) * g.scale.x;
+      if (reach > 0 && reach < BACKDROP_SIZE)
+        (this.world.sfScenery ||= []).push({
+          type: o.type,
+          x: g.position.x,
+          y: g.position.y,
+          z: g.position.z,
+          hitRadius: reach,
+          rawModel: data,
+          sfInv: g.matrix.clone().invert().elements.slice(),
+          sfScale: g.scale.x,
+          isScenery: true,
+          dead: false
+        });
     }
     const particles = [];
     if (inst && effects)
@@ -1477,7 +1504,7 @@ class Game {
     this.sfMusic?.onEvent(kind, d);
     if (kind === 'sbfHit') return this.ui?.onBattlefrontHit?.(d);
     if (kind === 'sbfTorp') return this.ui?.onBattlefrontTorp?.(d);
-    if (kind === 'sbfGunsHot') return; // (the pilot's page sees it in the craft: flightfeel.js)
+    if (kind === 'sbfGunsHot' || kind === 'sbfAlt') return; // (the pilot's page sees it in the craft: flightfeel.js)
     if (kind === 'sbfDamaged') return this.ui?.onBattlefrontDamaged?.(d);
     if (
       kind === 'sfPlayerSpawned' ||
@@ -2073,7 +2100,7 @@ class Game {
       if (e.key === 'Enter') {
         e.preventDefault();
         if (box.value.trim()) this.audio.play('GUI_Common_Chat_Send');
-        this.lock?.say(box.value, team);
+        (this.lock || this.sfNet)?.say(box.value, team);
         close();
       } else if (e.key === 'Escape') {
         e.preventDefault();
@@ -2969,7 +2996,7 @@ async function boot() {
       ...(params.has('sfmode') && sfModeKey(params.get('sfmode')) === 'deep_strike'
         ? { sfOptions: { attackerTeam: params.get('dsrole') === 'defend' ? 1 : 0, ...(params.get('dsvariant') ? { variant: params.get('dsvariant') } : {}) } }
         : {}),
-      teamFactions: [getTeam1(), getTeam2()],
+      teamFactions: params.has('sfmode') ? sfPicks([getTeam1(), getTeam2()], FACTIONS) : [getTeam1(), getTeam2()],
       players: players.map(p => ({ ...p, ...(mptest && p.human ? { peer: 0, name: 'Test' } : {}) })),
       ...(params.has('spectate') ? { spectate: true } : {}),
       // ?sfhost=<room>: host the starfighter battle for pilots joining with ?sfjoin=<room>
@@ -3516,17 +3543,29 @@ async function boot() {
       showMessage('Could not join: ' + e.message);
       return;
     }
+    // (a refusal, a closed session or no answer ends the wait)
     const setup = await new Promise(res => {
+      let offClose = null;
+      const end = (v, why) => {
+        clearTimeout(timer);
+        off();
+        offClose?.();
+        if (why) {
+          showMessage('Could not join: ' + why);
+          S.close?.();
+        }
+        res(v);
+      };
+      const timer = setTimeout(() => end(null, 'the host did not answer.'), 15000);
       const off = S.on('message', (from, m) => {
         if (m?.k === 'sf-sides') S.send(0, { k: 'sf-side', team: +(params.get('team') ?? -1) });
-        else if (m?.k === 'refuse') showMessage('Could not join: ' + m.why);
-        else if (m?.k === 'start' && m.late) {
-          off();
-          res(m.setup);
-        }
+        else if (m?.k === 'refuse') end(null, m.why || 'refused.');
+        else if (m?.k === 'start' && m.late) end(m.setup);
       });
-      S.send(0, { k: 'hello', name });
+      offClose = S.on('closed', why => end(null, why || 'the connection closed.'));
+      S.send(0, { k: 'hello', name, fmt: SF_NET_FORMAT });
     });
+    if (!setup) return;
     audio.unlock?.();
     launch({ ...setup, sfNet: { role: 'client', session: S, me: S.id, name, relaunch } });
     return;

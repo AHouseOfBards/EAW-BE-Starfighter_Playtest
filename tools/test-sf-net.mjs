@@ -2,7 +2,7 @@
 // process, joined by an in-memory link with a little latency. The copy, joining a battle already being fought, gets
 // every ship the host has (by the host's ids), follows them, loses them when the host does, shows the mode's state as
 // the host's HUD does, and a pilot who takes a seat and flies is where they fly on the host. Also the traffic a page
-// costs the host.
+// costs the host. (What is sent, and how it is read, is checked on stubs in test-sf-net-wire.)
 import { HEAT, gunsLocked } from '../public/js/game/sfheat.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -34,9 +34,11 @@ const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
 const { StarfighterMode, FACTION_FLEETS } = await import('../public/js/game/starfightermode.js');
 const { dynamicName } = await import('../public/js/game/dynamicmap.js');
-const { SfNet, encodeRef, decodeRef, pilotRows, seatPilots, sfNetLink } = await import('../public/js/game/sfnet.js');
+const { SfNet, encodeRef, pilotRows, sfNetLink, modeFlat } = await import('../public/js/game/sfnet.js');
+// The mode's fields the copy keeps going itself between the host's news: its clocks.
+const QUIET_MODE = new Set(['time', 'phaseTimer', 'eventTimer', 'preMatchTimer', 'cutsceneTimer', 'dsCourseAt']);
 const { notePast, pastPlace, seenDelay, MAX_REWIND } = await import('../public/js/game/sfhits.js');
-const { sfSquadsPerSide } = await import('../public/js/game/starfightermodes.js');
+const { sfSquadsPerSide, SF_NET_FORMAT } = await import('../public/js/game/starfightermodes.js');
 const { rosterForFaction } = await import('../public/js/game/starfighterfleets.js');
 
 const names = new Set(),
@@ -48,21 +50,40 @@ for (const f of Object.values(FACTION_FLEETS))
   }
 await preloadModels([...names].filter(Boolean));
 
+// (what the copy's step tried to run and may not: none of it, in these battles)
+const offOnCopy = [];
+{
+  const warn = console.warn;
+  console.warn = (...a) => {
+    if (a.join(' ').includes('does not run on a joined page')) offOnCopy.push(a.join(' '));
+    warn(...a);
+  };
+}
+
 const nothing = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => undefined });
 const STEP = 1 / 30;
+const { MODE_EVERY } = await import('../public/js/game/sfnetwire.js');
 const LATENCY = 0.06; // one way, in seconds of battle time
 
-// A fake relay: messages go as JSON text and land LATENCY later; `fast` ones may be dropped.
+// A fake relay: messages go as JSON text and land LATENCY later; `fast` ones may be dropped (SF_DROP, a share) and
+// come up to SF_JITTER seconds later still, out of order.
+const JITTER = +(process.env.SF_JITTER || 0);
+let seed = 12345;
+const rand = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
 class Link {
   constructor() {
     this.queue = [];
     this.t = 0;
-    this.drop = 0;
+    this.drop = +(process.env.SF_DROP || 0);
     this.bytes = { host: 0, client: 0 };
+    // snapshots sent as bytes: how many, what they cost, and what they would have as messages
+    this.snaps = { n: 0, bytes: 0, text: 0 };
+    this.largest = 0;
+    this.tooBig = 0;
   }
   session(role, id) {
     const link = this,
-      handlers = { message: [], join: [], leave: [], closed: [] };
+      handlers = { message: [], bytes: [], join: [], leave: [], closed: [] };
     const S = {
       id,
       on(ev, fn) {
@@ -78,6 +99,18 @@ class Link {
       sendFast(peer, msg) {
         link.post(role, peer, msg, true);
       },
+      // (as net.js: over the relay, or with too many for one fast message, the message they stand for goes instead)
+      sendBytes(peer, bytes, text) {
+        link.largest = Math.max(link.largest, bytes.byteLength);
+        if (this.linkMode() !== 'direct' || bytes.byteLength > 15000) {
+          link.tooBig++;
+          return this.send(peer, text());
+        }
+        link.snaps.n++;
+        link.snaps.bytes += bytes.byteLength;
+        link.snaps.text += JSON.stringify(text()).length;
+        link.postBytes(role, bytes);
+      },
       admit() {},
       kick() {},
       askPassword() {},
@@ -89,6 +122,14 @@ class Link {
     this[role] = S;
     return S;
   }
+  postBytes(role, bytes) {
+    this.bytes[role] += bytes.byteLength;
+    this.count = (this.count || 0) + (role === 'host' ? 1 : 0);
+    if (this.drop && rand() < this.drop) return;
+    const to = role === 'host' ? this.client : this.host,
+      from = role === 'host' ? 0 : this.client.id;
+    this.queue.push({ at: this.t + LATENCY + (JITTER ? rand() * JITTER : 0), to, from, buf: bytes.slice().buffer });
+  }
   post(role, peer, msg, fast) {
     const text = JSON.stringify(msg);
     this.bytes[role] += text.length;
@@ -97,7 +138,7 @@ class Link {
       const by = (this.by ||= {});
       for (const k of Object.keys(msg)) by[msg.k + '.' + k] = (by[msg.k + '.' + k] || 0) + JSON.stringify(msg[k]).length;
     }
-    if (fast && this.drop && Math.random() < this.drop) return;
+    if (fast && this.drop && rand() < this.drop) return;
     if (process.env.SF_LOSE && role === 'host' && (msg.k === 'sf-e' || (msg.k === 'sf-b' && msg.b.some(x => x.k === 'sf-e'))) && (this.sent = (this.sent || 0) + 1) % 40 === 0) {
       this.lost = (this.lost || 0) + 1;
       return;
@@ -105,13 +146,17 @@ class Link {
     if (process.env.SF_LOSE && role === 'client' && msg.k === 'sf-resync') this.resyncs = (this.resyncs || 0) + 1;
     const to = role === 'host' ? this.client : this.host,
       from = role === 'host' ? 0 : this.client.id;
-    this.queue.push({ at: this.t + LATENCY, to, from, text });
+    this.queue.push({ at: this.t + LATENCY + (fast && JITTER ? rand() * JITTER : 0), to, from, text });
   }
   pump(t) {
     this.t = t;
-    while (this.queue.length && this.queue[0].at <= t) {
-      const m = this.queue.shift();
-      m.to.emit('message', m.from, JSON.parse(m.text));
+    // (in the order sent, among those due: a late fast message is passed by later ones)
+    if (!this.queue.some(m => m.at <= t)) return;
+    const due = this.queue.filter(m => m.at <= t);
+    this.queue = this.queue.filter(m => m.at > t);
+    for (const m of due) {
+      if (m.buf) m.to.emit('bytes', m.from, m.buf);
+      else m.to.emit('message', m.from, JSON.parse(m.text));
     }
   }
 }
@@ -142,18 +187,21 @@ async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'E
   hostNet.start();
   let t = 0;
   for (; t < joinAt; t += STEP) H.update(STEP);
+  const ticketLog = [];
 
   // a page comes in with the battle well under way
   const C = world(map, fa, fb, kind, false);
   const events = [];
   C.onEvent = (k, d) => events.push([k, d]);
   const ui = { direct: null, ctl: null };
-  const clientGame = { world: C, setup: { starfighterMode: kind }, ui, message() {} };
+  // (the page's view: the middle of the map, then its pilot's fighter; what is far from it is sent less often)
+  const eye = { x: 0, y: 0, z: 0 };
+  const clientGame = { world: C, setup: { starfighterMode: kind }, ui, renderer: process.env.SF_NOCAM ? undefined : { camera: { position: eye } }, message() {} };
   const clientNet = new SfNet(clientGame, { role: 'client', session: link.session('client', 1), now: () => link.t * 1000 });
   hostNet.peerOf(1, 'Joiner');
   // the page asks for a side; the host gives it an AI pilot's seat (as the game list's join does), then the page's
   // battle starts
-  link.client.send(0, { k: 'hello', name: 'Joiner' });
+  link.client.send(0, { k: 'hello', name: 'Joiner', fmt: SF_NET_FORMAT });
   link.client.send(0, { k: 'sf-side', team: 1 });
   link.pump(t);
   clientNet.start();
@@ -205,6 +253,7 @@ async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'E
   }
   for (; t < end; t += STEP) {
     H.update(STEP);
+    ticketLog.push([t, H.starfighterMode.getHudState(H.players[0]).team0.tickets]);
     link.pump(t);
     for (const [id, p] of clientNet.homers) {
       if (p.dead || p.quiet > 0.2) continue;
@@ -220,7 +269,9 @@ async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'E
       errs.push(e);
       if (errs.length > 3) break;
     }
-    if (clientNet.ready && hostBytesAt === null && t > joinAt + 3) hostBytesAt = { t, b: link.bytes.host, n: link.count || 0 };
+    if (clientNet.ready && hostBytesAt === null && t > joinAt + 3) hostBytesAt = { t, b: link.bytes.host, n: link.count || 0, snaps: { ...link.snaps } };
+    const mine = ui.direct?.fighters.find(f => !f.dead);
+    if (mine) Object.assign(eye, { x: mine.x, y: mine.y, z: mine.z || 0 });
     const me = C.players.find(p => p.human && p.peer === 1);
     if (me && !picked && clientNet.ready) {
       picked = true;
@@ -259,13 +310,13 @@ async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'E
         if (t - flyFrom.t > 1) poseErr.push(Math.hypot(hl.x - lead.x, hl.y - lead.y) - (lead.speed || 0) * (LATENCY + 2 * STEP));
       }
     }
-    // the copy is SNAP.delay + LATENCY behind: compare a fighter with where the host had it then
+    // the copy is its display delay (sfnet.js adaptDelay) + LATENCY behind: compare a fighter with where the host had it then
     if (clientNet.ready && t > joinAt + 3 && Math.round(t * 30) % 15 === 0) {
       for (const u of C.units) {
         if (u.dead || !u.isFighter || u.hyper) continue;
         const h = H.units.find(x => x.id === u.id && !x.dead && !x.hyper);
         if (!h) continue;
-        const lag = 0.15 + LATENCY + 0.05,
+        const lag = clientNet.delay + LATENCY + 0.05,
           d = Math.hypot(h.x - u.x, h.y - u.y, (h.z || 0) - (u.z || 0)) - (h.speed || 0) * lag;
         samples++;
         sumErr += Math.max(0, d);
@@ -298,6 +349,12 @@ async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'E
   console.log(
     `${kind}: host ${hs.size} live, copy ${cs.size} (missing ${missing.length}, extra ${extra.length}); host sends ${kbs.toFixed(1)} KB/s in ${mps.toFixed(1)} messages/s, page ${up.toFixed(1)} KB/s; fighter error mean ${(sumErr / Math.max(1, samples)).toFixed(1)} worst ${worst.toFixed(0)} (${worstAt}); seat ${seat ? seat.name + ' #' + seat.id + ' team ' + seat.team.id : 'none'}; events ${events.length}`
   );
+  {
+    const of = k => (link.snaps[k] - hostBytesAt.snaps[k]) / secs;
+    console.log(`  snapshots: ${of('n').toFixed(1)}/s as bytes, ${(of('bytes') / 1024).toFixed(1)} KB/s (${(of('text') / 1024).toFixed(1)} as messages); largest ${link.largest}, sent as messages instead ${link.tooBig}`);
+    if (process.env.SF_RELAY) assert.equal(link.snaps.n, 0, `${kind}: over the relay, no snapshot goes as bytes`);
+    else assert.ok(link.snaps.n > 100 && link.tooBig < link.snaps.n * 0.02, `${kind}: snapshots go as bytes (${link.snaps.n}, and ${link.tooBig} as messages)`);
+  }
   if (process.env.DBG) console.log(Object.entries(link.by).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => k + ' ' + (v / 1024 / (t - joinAt)).toFixed(1)).join(', '));
   if (process.env.DBG) {
     const sz = new Map();
@@ -310,17 +367,38 @@ async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'E
   }
   const flew = flyFrom ? { sunk, n: poseErr.length, worst: Math.max(0, ...poseErr) } : null;
   console.log('  piloting', JSON.stringify(flew));
-  return { guns, homing, noted, delay: hostNet.peers.get(1).delay, ammo: ui.torpAmmo, flew, H, C, hostNet, clientNet, link, missing, extra, hh, ch, kbs, worst, seat, events, t };
-}
 
-// --- references survive the trip
-{
-  const fake = { id: 5 };
-  const enc = encodeRef({ a: 1.23456, list: [1, 2], m: new Map([[1, 'x']]), s: new Set([3]) });
-  assert.deepEqual(enc, { a: 1.235, list: [1, 2], m: { $m: [[1, 'x']] }, s: { $s: [3] } });
-  const back = decodeRef({ u: { $u: 5 }, p: { $p: 0 } }, { entity: id => (id === 5 ? fake : null), player: id => ({ pid: id }), team: () => null });
-  assert.equal(back.u, fake);
-  assert.deepEqual(back.p, { pid: 0 });
+  // The copy decides nothing: stepped on its own, with nothing from the host, none of the battle's state changes. Only
+  // what is shown moves (poses, shots in flight, effects). A new piece of the simulation that changes state on the
+  // copy fails here.
+  {
+    // (what was sent before is all in, and shown; a ship lost meanwhile must be one the host has lost)
+    const had = C.units.filter(u => !u.dead).map(u => u.id);
+    for (let k = 0; k < 45; k++) C.update(STEP);
+    const own = had.filter(id => !C.units.some(u => u.id === id && !u.dead) && H.units.some(u => u.id === id && !u.dead));
+    assert.deepEqual(own, [], `${kind}: the copy lost ships on its own`);
+    const state = () =>
+      JSON.stringify({
+        // (the dead are only waiting to be cleared away; one that dies here is missing afterwards)
+        units: C.units.filter(u => !u.dead).map(u => [u.id, r(u.health), r(u.shield), (u.hardpoints || []).map(h => [!!h.alive, r(h.health)]), u.statuses?.length || 0]),
+        squads: C.squads.map(q => [q.id, !!q.dead, q.fighters.length]),
+        players: C.players.map(p => [p.id, p.team?.id, p.credits, JSON.stringify(p.stats || {})]),
+        mode: [...modeFlat(C.starfighterMode)].filter(([k]) => !QUIET_MODE.has(k.split('|').pop()))
+      });
+    const r = v => Math.round((v || 0) * 1000) / 1000;
+    const before = state();
+    for (let k = 0; k < 45; k++) C.update(STEP);
+    const after = state();
+    if (before !== after) {
+      const a = JSON.parse(before),
+        b = JSON.parse(after);
+      const diff = [];
+      for (const key of Object.keys(a)) if (JSON.stringify(a[key]) !== JSON.stringify(b[key])) diff.push(key);
+      for (let i = 0; i < a.mode.length; i++) if (JSON.stringify(a.mode[i]) !== JSON.stringify(b.mode[i])) diff.push('mode ' + a.mode[i][0]);
+      assert.fail(`${kind}: the copy changed the battle on its own: ${diff.slice(0, 8).join(', ')}`);
+    }
+  }
+  return { guns, homing, noted, delay: hostNet.peers.get(1).delay, ammo: ui.torpAmmo, flew, H, C, hostNet, clientNet, link, missing, extra, hh, ch, kbs, worst, seat, events, t, ticketLog };
 }
 
 const mapsList = [...archive.index.keys()].filter(n => /\\MAPS\\[^\\]*\.TED$/.test(n));
@@ -344,14 +422,21 @@ for (const [kind, map, opts] of [
   assert.equal(teams, sfSquadsPerSide(kind), `${kind}: a side has one pilot seat a squadron`);
   // the copy's HUD reads as the host's
   for (const k of ['phase', 'attackerTeamIdx', 'maxTickets']) assert.deepEqual(r.ch[k], r.hh[k], `${kind}: HUD ${k}`);
-  assert.equal(r.ch.team0.tickets, r.hh.team0.tickets, `${kind}: tickets match`);
+  // (its tickets are news that comes every MODE_EVERY, and later still over a bad connection: the host had them then)
+  const late = MODE_EVERY + LATENCY + JITTER + 3 * STEP,
+    recent = r.ticketLog.filter(([at]) => at >= r.ticketLog.at(-1)[0] - late).map(([, n]) => n);
+  assert.ok(recent.includes(r.ch.team0.tickets), `${kind}: the page's tickets (${r.ch.team0.tickets}) are the host's in the last ${late.toFixed(2)} s (${[...new Set(recent)]})`);
   assert.ok(Math.abs(r.ch.objectives.length - r.hh.objectives.length) <= 1, `${kind}: objective markers match (${r.ch.objectives.length} vs ${r.hh.objectives.length})`);
   assert.ok(r.flew && r.flew.n > 30, `${kind}: the joiner got a craft and flew it`);
   assert.ok(r.flew.sunk < 300, `${kind}: and stayed at the height they came in at (${r.flew.sunk.toFixed(0)} off it)`);
   assert.ok(r.flew.worst < 60, `${kind}: the host has the pilot's fighter where they fly it (worst ${r.flew.worst.toFixed(0)})`);
   // Hits: the host knows how far behind the pilot's page is, tells the page what its shots did and what its torpedoes
   // are down to, and says where every homing shot is.
-  assert.ok(Math.abs(r.delay - (0.15 + 2 * LATENCY)) < 0.07, `${kind}: the pilot sees the battle ${r.delay.toFixed(3)} s late`);
+  // (on a steady connection the page shows it SNAP.delay late; with jitter, as much later as it needs)
+  const shown = r.clientNet.delay;
+  console.log(`  the page shows the battle ${shown.toFixed(3)} s late, and the host has it ${r.delay.toFixed(3)} s behind`);
+  if (!JITTER && !process.env.SF_DROP) assert.ok(Math.abs(shown - 0.15) < 0.01, `${kind}: a steady connection is shown ${shown.toFixed(3)} s late`);
+  assert.ok(Math.abs(r.delay - (shown + 2 * LATENCY)) < 0.07 + JITTER, `${kind}: the host has the pilot seeing the battle ${r.delay.toFixed(3)} s late`);
   const marks = r.events.filter(([k]) => k === 'sbfHit').map(([, d]) => d.name);
   assert.ok(r.noted && marks.includes('TIE_Fighter') && !marks.includes('not theirs'), `${kind}: a confirmed hit reaches its pilot (${marks})`);
   assert.equal(r.ammo, 3, `${kind}: so does what they have left`);
@@ -477,15 +562,6 @@ for (const [kind, map, opts] of [
   const rows = pilotRows(game);
   assert.deepEqual(rows.filter(r => r.human).map(r => [r.peer, r.team]), [[0, 0], [4, 1]], 'a late pilot is in it and one who left is not');
   assert.equal(rows.filter(r => !r.human && r.team === 1).length, 2, 'an AI pilot has the empty seat');
-  const many = [...Array(7)].map((_, i) => ({ human: true, peer: 6 - i, team: 0 }));
-  const seated = seatPilots(many, 5);
-  assert.equal(seated.filter(r => r.team === 0).length, 5, 'a side has no more than its seats');
-  assert.equal(seated.filter(r => r.team === 1).length, 2, 'the rest fly for the other side');
-  assert.equal(seated.find(r => r.peer === 0).team, 0, 'the host keeps theirs');
-  const full = seatPilots([...many, ...many.map(r => ({ ...r, peer: r.peer + 10 }))], 5);
-  assert.equal(full.length, 10, 'and nobody is seated when both are full');
-  assert.ok(seatPilots([{ human: true, peer: 0, team: 1 }], 5).some(r => r.team === 0 && !r.human), 'an empty side has an AI pilot');
-
   // the host's next set-up takes a seated page straight in; one with no seat asks to join it
   const went = [];
   const cfg = id => ({ role: id ? 'client' : 'host', me: id, session: { id, on: () => () => {}, send: (to, m) => went.push(m.k) }, relaunch: s => went.push(s) });
@@ -503,4 +579,5 @@ for (const [kind, map, opts] of [
   [globalThis.setInterval, globalThis.setTimeout] = real;
   assert.equal(went.at(-1), 'hello', 'one without asks to join it');
 }
+assert.deepEqual(offOnCopy, [], 'the copy runs only what it may');
 console.log('sf net ok');

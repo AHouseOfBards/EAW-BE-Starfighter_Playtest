@@ -1644,7 +1644,8 @@ export class Renderer {
         f.roll = ro;
         f.pitch = pi;
         const boostK = px.engine && u.id === u.world?.possessedEntityId ? this.chase?.boosting || 0 : 0;
-        const spdK = px.engine && u.isFighter ? 0.4 + 0.65 * Math.min(1.3, (u.speed || 0) / Math.max(1, u.maxSpeed || 1)) : 1;
+        // (a craft's engine effects sized by its speed in the Starfighter modes)
+        const spdK = px.engine && u.isFighter && u.world?.starfighterMode ? 0.4 + 0.65 * Math.min(1.3, (u.speed || 0) / Math.max(1, u.maxSpeed || 1)) : 1;
         f.scale = (u.scale || 1) * spdK * (1 + 0.4 * boostK);
         f.vx = c * u.speed * cp;
         f.vy = s * u.speed * cp;
@@ -1661,7 +1662,8 @@ export class Renderer {
           (!px.ion || u.ionUntil > u.world.time)
         );
       },
-      { points: u.proxyPoints(px), basis: u.proxyBasis(px), local: /engine/i.test(px.name) || /^pe_/i.test(px.name) }
+      // (carried with the craft in the Starfighter modes; trailing behind it elsewhere, as the game draws them)
+      { points: u.proxyPoints(px), basis: u.proxyBasis(px), local: !!u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)) }
     );
     px.engine = /engine/i.test(px.name) || /^pe_/i.test(px.name);
     px.sys = sys;
@@ -1722,7 +1724,7 @@ export class Renderer {
         near = Math.max(12, (ch.size || 8) * 3);
       if ((x - c.x) ** 2 + (y - c.y) ** 2 + (z - c.z) ** 2 < near * near) return;
     }
-    if (file &&this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') this.fxParticles.burst(file, x, y, z);
+    if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') this.fxParticles.burst(file, x, y, z);
   }
 
   attachFx(u, file, seconds, boneNames = null) {
@@ -1844,7 +1846,7 @@ export class Renderer {
         let ox = u.x,
           oy = u.y,
           oz = u.z + u.height * 0.5;
-        if (t.hp) {
+        if (t.hp && u.world?.starfighterMode) {
           const ch = Math.cos(u.heading),
             sh = Math.sin(u.heading);
           ox = u.x + ch * t.hp.local.x - sh * t.hp.local.y;
@@ -2002,6 +2004,9 @@ export class Renderer {
       pills = this.pills,
       kites = this.kites;
     bolts.begin();
+    // (the sleek lasers in a Starfighter battle, the original ones anywhere else)
+    pills.setSleek(!!world?.starfighterMode);
+    kites.setSleek(!!world?.starfighterMode);
     pills.begin();
     kites.begin();
     this.shotModels.begin();
@@ -2189,7 +2194,9 @@ export class Renderer {
             if (inView) u.buildAnim.seek(1 - u.construction.left / u.construction.total);
           } else if (!inView) u.animOwed = (u.animOwed || 0) + dt;
           else if (
+            world.starfighterMode &&
             !u.isMobile &&
+            !u.turrets.length &&
             (u.animOwed || 0) + dt < SCENERY_ANIM_STEP &&
             (u.x - cam.position.x) ** 2 + (u.y - cam.position.y) ** 2 + ((u.z || 0) - cam.position.z) ** 2 > (SCENERY_ANIM_NEAR * (u.visualRadius || 50)) ** 2
           )

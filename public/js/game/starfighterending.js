@@ -43,9 +43,7 @@ export const endingMethods = {
   beginEnding(winSt, loseSt) {
     const E = (this.ending = { time: 0, duration: FLASH_TIME, cues: [], burning: [] });
     const out = { winText: 'ENEMY FLEET DESTROYED', loseText: 'OUR FLEET WAS DESTROYED', shots: [] };
-    if (this.kind === 'bf2_fleet_battle' && loseSt) this.fleetEnding(E, out, loseSt);
-    else if (this.kind === 'deep_strike' && loseSt) this.strikeEnding(E, out, winSt, loseSt);
-    else if (this.endReason === 'time' && loseSt) this.retreatEnding(E, out, loseSt);
+    if (loseSt) this.rules.ending(this, E, out, winSt, loseSt);
     if (!out.shots.length) this.flagshipEnding(E, out, loseSt);
     E.cues.sort((a, b) => a.at - b.at);
     return { ...out, duration: E.duration };
@@ -225,7 +223,8 @@ export const endingMethods = {
     if (this.variant === 'station' && stationEnding.call(this, E, out, winSt, loseSt)) return;
     out.winText = 'RAID DEFEATED';
     out.loseText = 'ALL SQUADRONS WITHDRAWING';
-    // The raiders turn for home, a squadron at a time, and then the ship that brought them.
+    // The raiders turn for home, a squadron at a time, and the last shot is of what they came for. A convoy jumps out
+    // once they are on their way.
     const mine = this.world.squads.filter(q => !q.dead && q.player?.team === loseSt.team);
     for (const q of mine) for (const f of [...q.fighters]) if (!f.dead && f.hyper && !f.hyper.shown) this.world.leaveMap(f);
     const squads = mine.filter(q => !q.dead && q.fighters.some(f => !f.dead && !f.hyper?.out));
@@ -237,11 +236,16 @@ export const endingMethods = {
       if (k === 0 || k === Math.floor(squads.length / 2))
         out.shots.push({ at: k === 0 ? 0 : Math.max(2.5, at - 1.2), unit: sq.fighters.find(f => !f.dead && !f.hyper?.out), radius: 45, side: k === 0 ? 0.8 : -0.75, follow: true });
     });
-    const hs = loseSt.hangarShip;
-    if (hs && !hs.dead) {
-      E.cues.push({ at: STRIKE_TIME - 3, unit: hs, jump: true });
-      out.shots.push({ at: squads.length ? STRIKE_TIME - 4.5 : 0, unit: hs, radius: sizeOf(hs), side: 0.75 });
+    if (convoy) {
+      const ahead = u => u.sfFlight?.along || 0,
+        up = u => u && !u.dead && !u.hyper,
+        ships = [...winSt.transports.filter(up).sort((a, b) => ahead(b) - ahead(a)), ...winSt.escorts.filter(up)];
+      ships.forEach((u, k) => E.cues.push({ at: STRIKE_TIME - 5 + (k / Math.max(1, ships.length - 1)) * 2, unit: u, jump: true }));
+      if (ships[0]) out.shots.push({ at: squads.length ? STRIKE_TIME - 6 : 0, unit: ships[0], radius: sizeOf(ships[0]) * 2.2, side: 0.75 });
+      return;
     }
+    const held = winSt.target;
+    if (held && !held.dead) out.shots.push({ at: squads.length ? STRIKE_TIME - 4.5 : 0, unit: held, radius: sizeOf(held), side: 0.75 });
   },
 
   // The target reached its jump point: it and what is left of its escorts jump out, the leaders first, and the cameras

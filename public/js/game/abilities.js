@@ -386,17 +386,23 @@ function validTarget(def, target) {
   return cats.some(c => tc.has(c));
 }
 
-// Abilities that do not work in the Starfighter modes (they break a dogfight: Red Squadron's Lucky Shot does 9,600
-// damage through shields).
-export const SF_OFF_ABILITIES = new Set(['LUCKY_SHOT']);
+// Abilities that do not work in the Starfighter modes: Red Squadron's Lucky Shot does 9,600 damage through shields, and
+// a ship's tractor beam or shield leech takes hold of a craft a pilot cannot see it coming from.
+export const SF_OFF_ABILITIES = new Set(['LUCKY_SHOT', 'TRACTOR_BEAM', 'LEECH_SHIELDS']);
+// A Critical Strike is a LUCKY_SHOT that does work in them, as hard as SF_CRIT_TORPEDOES proton torpedoes.
+const SF_CRIT_TORPEDOES = 2;
+const sfCritical = def => def.kind === 'LUCKY_SHOT' && /_Critical_Strike$/i.test(def.node?.val?.('GUI_Activated_Ability_Name')?.trim() || '');
+function sfOff(world, def) {
+  return !!world.starfighterMode && SF_OFF_ABILITIES.has(def.kind) && !sfCritical(def);
+}
 
 export function useAbility(world, e, kind, on = true, target = null, approach = false) {
   const lead = posOf(e);
   if (!lead || !lead.abilities) return 'No such ability';
-  if (on && world.starfighterMode && SF_OFF_ABILITIES.has(kind)) return 'Not available';
   const st0 = lead.abilities.find(s => s.def.kind === kind);
   if (!st0) return 'No such ability';
   const def = st0.def;
+  if (on && sfOff(world, def)) return 'Not available';
   if (on && abilityLocked(world.campaign, def, world.marketOf(lead))) return 'Must be bought on the Black Market';
   if (on && world.powerOverrides && [e.type, lead.type].some(t => powerSwitchedOff(world, lead.player?.factionName, t, def))) return 'Not available';
   if (on) {
@@ -568,10 +574,11 @@ function start(world, u, st, target) {
     case 'LUCKY_SHOT': {
       if (u.squad && u.squad.fighters[0] !== u) break;
       const proj = db.type(def.node.val('Projectile_Types_Override'));
-      if (proj)
-        world.launch(proj, u, target, null, u.x, u.y, u.z, proj.str('Damage_Type'), new Map(), {
-          mult: def.mods.get('CAUSE_DAMAGE_MULTIPLIER') ?? 1
-        });
+      // (a Critical Strike in the Starfighter modes: as hard as SF_CRIT_TORPEDOES proton torpedoes)
+      const torp = world.starfighterMode && sfCritical(def) ? db.type('Proj_Ship_Proton_Torpedo') : null,
+        own = proj?.num('Projectile_Damage', 0) || 0,
+        mult = torp && own > 0 ? (SF_CRIT_TORPEDOES * torp.num('Projectile_Damage', 72)) / own : def.mods.get('CAUSE_DAMAGE_MULTIPLIER') ?? 1;
+      if (proj) world.launch(proj, u, target, null, u.x, u.y, u.z, proj.str('Damage_Type'), new Map(), { mult });
       sound(world, u, def.sfxTarget);
       break;
     }
@@ -813,13 +820,16 @@ export function tickAbilities(world, u, dt) {
         }
         break;
       case 'SENSOR_JAMMING': {
-        const r = def.node.num('Effective_Radius', 0);
+        // A jammed unit cannot be locked or homed on. In the Starfighter modes the jammer hides its own side's
+        // units near it; in the RTS it marks the enemy's.
+        const r = def.node.num('Effective_Radius', 0),
+          hideOwn = !!world.starfighterMode;
         if (r > 0)
           for (const o of world.units)
             if (
               !o.dead &&
               o.isMobile &&
-              o.player.team !== u.player.team &&
+              (o.player.team === u.player.team) === hideOwn &&
               (o.x - u.x) ** 2 + (o.y - u.y) ** 2 + ((o.z || 0) - (u.z || 0)) ** 2 <= r * r
             )
               o.jammedAt = world.time;

@@ -1,5 +1,5 @@
 // Fleet ships of a Starfighter battle: placing ships by the size of their hulls, the Hangar ships, Flash Action's
-// jump-in tiers, staging squadrons between phases, and keeping every ship on station as the line advances.
+// jump-in tiers, squadrons' launch points, and keeping every ship on station as the line advances.
 // Methods of StarfighterMode (mixed in by starfightermode.js); `this` is the mode.
 
 import { db } from '../gamedata.js';
@@ -7,6 +7,7 @@ import { buildModel, getModelData } from '../model.js';
 import { simRandom } from './simrandom.js';
 import { sfShipScale } from './shipscale.js';
 import { limitShipHandling, normalizeCapitalStats, pickShip } from './starfighterfleets.js';
+import { matchShip } from './sfshipguns.js';
 
 // Clear space kept between two fleet ships' hulls.
 const HULL_GAP = 140;
@@ -22,13 +23,15 @@ export const sfFleetSpan = w => {
   return Math.min(width / 2 - 380, Math.max(1650, Math.min(SF_MAX_SPAN, width * 0.42)));
 };
 
+// The least an escort's guns scatter at a fighter (spawnCapital).
+const ESCORT_SCATTER = 14;
 // Squadrons jump in at least this far from any enemy ship's hull, an enemy fighter and one of their own ships' hulls,
 // when there is such a place (see safestPoint).
 const LAUNCH_SHIP_GAP = 1500;
-const LAUNCH_FIGHTER_GAP = 1300;
+export const LAUNCH_FIGHTER_GAP = 1300;
 const LAUNCH_HULL_GAP = 260;
 // Deep Strike's squadrons fly in from further out, so they get their bearings before they meet anyone.
-const DS_LAUNCH_FIGHTER_GAP = 2400;
+export const DS_LAUNCH_FIGHTER_GAP = 2400;
 // A Flash Action squadron jumps in this far from the ships being fought over, on its own side of them.
 // (An AI squadron with enemies near there goes back as far as the second, rather than to its side's launch point.)
 const FLASH_LAUNCH_BACK = 2300;
@@ -128,7 +131,7 @@ export const fleetMethods = {
   // How safe point p is for side `st` to jump in at: 1 when it is far enough from everything (LAUNCH_*_GAP), less the
   // closer it is to the worst of them.
   launchSafety(st, p) {
-    const fighterGap = this.kind === 'deep_strike' ? DS_LAUNCH_FIGHTER_GAP : LAUNCH_FIGHTER_GAP;
+    const fighterGap = this.rules.launchGap;
     let worst = 1;
     for (const u of this.world.units) {
       if (u.dead || u.isPad || !u.player || u.player.id < 0) continue;
@@ -168,7 +171,7 @@ export const fleetMethods = {
       spanY = Math.min(BF2_LAUNCH_SPAN, (w.max.y - w.min.y) * 0.42),
       spanZ = Math.max(800, (this.bf2Clearance || 1200) - 350);
     // Each squadron starts from a height of its own, so they come in at every level.
-    const level = (st.waveZSeq = (st.waveZSeq || 0) + 1) % 5;
+    const level = ++st.waveZSeq % 5;
     return this.safestPoint(st, k => {
       if (near) {
         const a = Math.atan2(cy - near.y, cx - near.x) + (simRandom() - 0.5) * (1.6 + k * 0.15),
@@ -219,11 +222,14 @@ export const fleetMethods = {
     return dir > 0 ? Math.max(x, line) : Math.min(x, line);
   },
 
-  // Where a pilot's squadron jumps in: in a Fleet Battle, see bf2LaunchPoint. In the other modes, behind the side's
-  // launch point (see launchLine) in one of eight places taken in turn, or when enemies are near there, further along
-  // the side's edge of the battle, at other heights.
+  // Where a pilot's squadron jumps in (in a Fleet Battle, see bf2LaunchPoint).
   launchPoint(st) {
-    if (this.kind === 'bf2_fleet_battle') return this.bf2LaunchPoint(st);
+    return this.rules.launchPoint(this, st);
+  },
+
+  // Outside a Fleet Battle: behind the side's launch point (see launchLine) in one of eight places taken in turn, or
+  // when enemies are near there, further along the side's edge of the battle, at other heights.
+  stagePoint(st) {
     const w = this.world,
       dir = st.index === 0 ? 1 : -1,
       first = st.launchSeq++,
@@ -418,7 +424,7 @@ export const fleetMethods = {
     if (this.kind === 'flash_action') {
       const st = this.teamState.get(owner.team?.id);
       if (st) {
-        const k = (st.heightSeq = (st.heightSeq ?? -1) + 1) % FLASH_HEIGHTS.length;
+        const k = ++st.heightSeq % FLASH_HEIGHTS.length;
         u.z = (u.z || 0) + FLASH_HEIGHTS[k] * (st.index === 0 ? 1 : -1);
       }
     }
@@ -435,11 +441,16 @@ export const fleetMethods = {
       u.attackRange = Math.min(u.attackRange || HANGAR_DEF_RANGE, HANGAR_DEF_RANGE);
     }
     if (role === 'escort' && u.hardpoints) {
-      // Slightly tune anti-fighter escort flak accuracy so 3 escorts are fair to fight
+      // An escort's guns scatter at least ESCORT_SCATTER at a fighter, so its flak can be flown through.
       for (const hp of u.hardpoints) {
-        if (hp.isWeapon) hp.inaccuracy = Math.max(hp.inaccuracy || 0, 14);
+        if (!hp.isWeapon) continue;
+        const scatter = new Map(hp.inaccuracy);
+        for (const cat of ['FIGHTER', 'BOMBER']) scatter.set(cat, Math.max(scatter.get(cat) || 0, ESCORT_SCATTER));
+        hp.inaccuracy = scatter;
       }
     }
+    // (its recharge, hardpoints and gun range as its class's, before its missiles are held to their own reach)
+    matchShip(u, this.kind === 'deep_strike');
     // Cap long-range artillery missile/torpedo ranges on all large ships (prevents Broadside/Marauder cross-map spam.)
     const MAX_CAP_MISSILE_RANGE = 1050;
     if (u.weapon?.proj && /MISSILE|TORP|ROCKET/i.test(u.weapon.proj.name)) {
@@ -462,29 +473,6 @@ export const fleetMethods = {
     if (u.maxRange > MAX_CAP_MISSILE_RANGE && (u.weapon?.proj && /MISSILE|TORP|ROCKET/i.test(u.weapon.proj.name))) {
       u.maxRange = MAX_CAP_MISSILE_RANGE;
       u.attackRange = Math.min(u.attackRange || MAX_CAP_MISSILE_RANGE, MAX_CAP_MISSILE_RANGE);
-    }
-    // Boost non-missile turbolaser/laser range on frigates & flagships so fleets trade cinematic low-damage (0.12x)
-    // atmospheric broadsides across the battlefield (while missiles stay capped at 1050u so no Broadside spam.)
-    if (role === 'frigate' || role === 'flagship' || role === 'capital') {
-      const ATMO_LASER_RANGE = 2200;
-      const isMissileProj = proj => !!(proj && /MISSILE|TORP|ROCKET/i.test(proj.name));
-      if (u.weapon?.proj && !isMissileProj(u.weapon.proj)) {
-        u.weapon.range = Math.max(u.weapon.range || 0, ATMO_LASER_RANGE);
-      }
-      if (u.weapons) {
-        for (const g of u.weapons) {
-          if (g?.proj && !isMissileProj(g.proj)) g.range = Math.max(g.range || 0, ATMO_LASER_RANGE);
-        }
-      }
-      if (u.hardpoints) {
-        for (const hp of u.hardpoints) {
-          if (hp.isWeapon && hp.proj && !isMissileProj(hp.proj)) {
-            hp.range = Math.max(hp.range || 0, ATMO_LASER_RANGE);
-          }
-        }
-      }
-      u.maxRange = Math.max(u.maxRange || 0, ATMO_LASER_RANGE);
-      u.attackRange = Math.max(u.attackRange || 0, ATMO_LASER_RANGE);
     }
     if (warpIn) this.jumpIn(u);
     return u;
@@ -536,7 +524,7 @@ export const fleetMethods = {
     return { flag, frigate, hangar: frigate + frigHy + HULL_GAP, escortX };
   },
 
-  setupFleetBattle() {
+  setupFlashAction() {
     this.phase = 'dogfight';
     this.morale = 0;
     this.attackerTeamIdx = -1;
@@ -655,8 +643,8 @@ export const fleetMethods = {
         const heavy = u.sfRole === 'flagship' || u.sfRole === 'capital';
         const rankStop = heavy ? flagshipStop : frigateStop;
         // Frigates & Flagships glacially creep toward their forward stop line once battle is live (never crowding center.).
-        if (this.kind === 'deep_strike') {
-          // A Starbase's cruisers hold their station.
+        if (!this.rules.creeps) {
+          // (Deep Strike) A Starbase's cruisers hold their station.
         } else if (this.matchLive && (u.sfRole === 'frigate' || heavy)) {
           const stopX = cx + sign * Math.max(220, rankStop);
           const distToStop = (stopX - home.x) * dir;

@@ -225,7 +225,7 @@ export function directShots(world, shots, end) {
   return out;
 }
 
-// The opening of a battle, as the pilots of `team` see it, `dur` seconds long (starfightermode.js OPENING). Each side
+// The opening of a battle, as the pilots of `team` see it, `dur` seconds long (starfightermode.js MODE_RULES). Each side
 // sees its own fleet first. Fleet Battle: the place their first ship comes out, wide; the other side's fleet arriving;
 // then each command ship coming in. Flash Action: the same, but ending on their squadrons coming in with the enemy
 // beyond. Deep Strike: the raiders see the target far off, their squadrons drop in, and one of them heads for

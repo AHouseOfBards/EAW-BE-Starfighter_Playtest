@@ -442,7 +442,7 @@ export class Instances {
         u.pendingProxies.length > 0;
       // A still piece of scenery whose idle animation was not stepped this frame (render.js) has every part where it
       // was last frame: no need to place them all again.
-      const kept = whole && u.animIdle && !!u.anim && !u.isMobile && obj.parent === scene && !(u.instWarm > 0) && !u.buildAnim && !u.construction && !u.pendingProxies.length;
+      const kept = whole && u.animIdle && !!u.anim && !u.isMobile && !u.turrets?.length && obj.parent === scene && !(u.instWarm > 0) && !u.buildAnim && !u.construction && !u.pendingProxies.length;
       if (u.instWarm > 0) u.instWarm--;
       // the shadow pass places a static unit's parts from its current matrix and their offsets (see updateShadows)
       u.instStatic = !whole;
