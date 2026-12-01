@@ -56,7 +56,7 @@ You pick your craft in the **Hangar** before each launch.
 | --- | --- |
 | Aim | Mouse |
 | Fire guns | Left mouse button |
-| Torpedo or missile | Right mouse button |
+| Torpedo or missile, or a linked shot or ion shot on a craft without them | Right mouse button |
 | Throttle up / down | W / S |
 | Roll left / right | A / D |
 | Afterburner boost | Shift |
@@ -68,11 +68,14 @@ You pick your craft in the **Hangar** before each launch.
 | Wingmen: attack my target, cover me, form up | 1, 2, 3 |
 | Show every control | K |
 
+You can change the flying keys in the keyboard options, on the **Flight Controls** page.
+
 ## Play online
 
 1. Go to **Multiplayer**, pick a Starfighter mode, a map and your side, and start. The battle begins at once.
 2. Other players see your battle in the game list once it has started, and join it while it is being fought.
 3. Up to 16 pilots can fly in one battle.
+4. Press Enter to chat.
 
 You can't watch a battle without flying in it.
 
