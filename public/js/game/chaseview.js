@@ -8,6 +8,10 @@ const LOOK = 0.0025;
 const PITCH_LO = -0.6,
   PITCH_HI = 1.2;
 const LIFT = 0.2;
+// The chase view in the Starfighter modes: how fast it comes round after the craft (a second), also on boost, how far
+// behind it can be left (radians), and how far it leans into a turn. The lean is on a spring, so it swings a little
+// past and settles.
+const WEIGHTY = { follow: 8.2, boost: 6, yaw: 0.27, pitch: 0.18, lean: 0.11, stiff: 60, damp: 9.5 };
 
 const _box = new THREE.Box3(),
   _dir = new THREE.Vector3(),
@@ -640,6 +644,7 @@ export class ChaseView {
 
       // Compute 3rd-person chase pose with silky wrap-safe angle spring directly chasing ship heading/pitch
       // (zero 30Hz input step jitter: smooth at 60/120/144Hz.).
+      const weighty = !!world?.starfighterMode;
       const targetBehind = this.lookBehind ? 1 : 0;
       this.behindBlend += (targetBehind - this.behindBlend) * Math.min(1, 1 - Math.exp(-14 * dtReal));
       if (this.chaseHead === undefined || !this.hasLastFlight) {
@@ -649,7 +654,7 @@ export class ChaseView {
         let dH = fp.heading - this.chaseHead;
         while (dH > Math.PI) dH -= Math.PI * 2;
         while (dH < -Math.PI) dH += Math.PI * 2;
-        const maxYaw = 0.21;
+        const maxYaw = weighty ? WEIGHTY.yaw : 0.21;
         if (dH > maxYaw) {
           this.chaseHead = fp.heading - maxYaw;
           dH = maxYaw;
@@ -658,7 +663,7 @@ export class ChaseView {
           dH = -maxYaw;
         }
         let dP = fp.pitch - this.chasePitch;
-        const maxPitch = 0.13;
+        const maxPitch = weighty ? WEIGHTY.pitch : 0.13;
         if (dP > maxPitch) {
           this.chasePitch = fp.pitch - maxPitch;
           dP = maxPitch;
@@ -666,7 +671,8 @@ export class ChaseView {
           this.chasePitch = fp.pitch + maxPitch;
           dP = -maxPitch;
         }
-        const follow = 1 - Math.exp(-(this.boosting > 0.1 ? 8.0 : 11.5) * dtReal);
+        const pace = this.boosting > 0.1 ? (weighty ? WEIGHTY.boost : 8.0) : weighty ? WEIGHTY.follow : 11.5;
+        const follow = 1 - Math.exp(-pace * dtReal);
         this.chaseHead += dH * follow;
         this.chasePitch += dP * follow;
       }
@@ -743,6 +749,7 @@ export class ChaseView {
       cam.position.copy(_eye);
       cam.up.set(0, 0, 1);
       cam.lookAt(_at);
+      if (weighty) cam.rotateZ(this.leanInto(isPaused ? null : fp.yawRate || 0, dtReal) * (1 - 2 * this.behindBlend));
       _chaseQ.copy(cam.quaternion);
 
       // Desired flight pose (interpolated smoothly between 3rd-person chase and 1st-person cockpit)
@@ -852,6 +859,20 @@ export class ChaseView {
     }
     this.reticle.style.display = on ? 'block' : 'none';
     document.body.classList.toggle('chase-view', on);
+  }
+
+  // How far the chase view leans (radians, over to the left when above 0) for a turn of `turn`, -1 (left) to 1 (right).
+  // It holds still while `turn` is null.
+  leanInto(turn, dt) {
+    if (turn !== null) {
+      const to = -Math.max(-1, Math.min(1, turn)) * WEIGHTY.lean,
+        n = Math.max(1, Math.ceil(dt / 0.02));
+      for (let i = 0; i < n; i++) {
+        this.leanPace = (this.leanPace || 0) + ((to - (this.lean || 0)) * WEIGHTY.stiff - (this.leanPace || 0) * WEIGHTY.damp) * (dt / n);
+        this.lean = (this.lean || 0) + this.leanPace * (dt / n);
+      }
+    }
+    return this.lean || 0;
   }
 
   // Something has shaken the craft: a hit, a blast nearby. `amount` is 0 to 1; shakes add up and die away.

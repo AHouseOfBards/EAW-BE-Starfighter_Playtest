@@ -2,21 +2,26 @@
 // plumes and afterburner flares at (render.js, through engineNozzlesForUnit in starfighterdefs.js). Points are in the
 // craft's own frame before its scale: x forward, y to its left, z up (as Unit.localOf).
 //
-// A model's engines are the first of these it has:
+// A model's engines are the first of these it has, leaving out effects the game's files do not have:
 // 1. Engine particle proxies (named for an engine, or "pe_"), placed as the original game places their particles.
 //    An effect hung on a bone whose parent carries a small mesh (the base game's hidden "engines" card) is emitted
 //    from that mesh's corners, so each corner is an engine. Any other is one engine at its bone. A proxy on a bone
 //    hidden at rest belongs to the S-foils-closed pose (the X-wing's second engine card).
 // 2. A hidden mesh named for the engines: its corners.
 // 3. Glow meshes (additive, shown). Both mods light their engines this way and have no engine proxies. Each
-//    separate piece of glow is an engine, and pieces that overlap are one. In a mesh not named for the engines
-//    ("Lights", "LM", "hull"), a piece facing forward or to the side is a running light, and one larger than a third
-//    of the craft is a lit panel or sail, so neither counts.
+//    separate piece of glow is an engine, and pieces that touch are one. In a mesh not named for the engines
+//    ("Lights", "LM", "hull"), glow facing forward or to the side is a running light, and a piece larger than a third
+//    of the craft is a lit panel or sail, so neither counts (mergePieces).
 // A model with none of these gives no points; the caller then uses its craft class's pattern, set on the back of the
 // hull (rearOf).
 
 const MAX_EMITTER_VERTS = 64;
 const ENGINE_NAME = /engine|thrust|exhaust/i;
+// Engine effects whose names do not say so: IG-2000's, the only effect its model has.
+const OTHER_ENGINE_EFFECTS = /^p_ig2000(\.alo)?$/i;
+// Engine effects that fill a bar along the x of their bone, not one place (Slave I's): [half its length, y, z].
+const BAR_EFFECTS = { p_slaveenginebar: [4.25, 0.25, 0.25] };
+const BAR_POINTS = 5;
 const NOT_GLOW = /muzzle|flash|shield|blast|collision|damage/i;
 
 // Rest-pose bone matrices of ALO model data, 3x4 row-major.
@@ -103,8 +108,9 @@ function pieces(verts) {
     const v = verts[i],
       k = find(i);
     let p = by.get(k);
-    if (!p) by.set(k, (p = { n: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }));
+    if (!p) by.set(k, (p = { n: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, verts: [], min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }));
     p.n++;
+    p.verts.push(v);
     p.x += v.x;
     p.y += v.y;
     p.z += v.z;
@@ -118,6 +124,7 @@ function pieces(verts) {
   }
   return [...by.values()].map(p => ({
     n: p.n,
+    verts: p.verts,
     x: p.x / p.n,
     y: p.y / p.n,
     z: p.z / p.n,
@@ -130,49 +137,66 @@ function pieces(verts) {
   }));
 }
 
-// Pieces that overlap (centres within half the larger one's size) are one engine. Its point is the middle of its
-// pieces across the craft, at their back face.
-function mergePieces(list) {
-  const parent = list.map((_, i) => i);
+// Pieces of glow that touch (their boxes meet, give or take 0.4% of the craft) are one engine: a nozzle's rim and
+// disc, or the two sides of one card. The engine is at the middle of them across the craft, at their back face.
+// Unless it is in a mesh named for the engines, glow that faces anywhere but back is a light, not an engine. A closed
+// shape of glow faces every way, so it counts.
+function mergePieces(list, craft) {
+  const gap = craft * 0.004,
+    parent = list.map((_, i) => i);
   const find = i => (parent[i] === i ? i : (parent[i] = find(parent[i])));
   for (let i = 0; i < list.length; i++)
-    for (let j = i + 1; j < list.length; j++) {
-      const a = list[i],
-        b = list[j];
-      if (Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) <= 0.5 * Math.max(a.size, b.size, 1e-6)) parent[find(j)] = find(i);
-    }
+    for (let j = i + 1; j < list.length; j++)
+      if ([0, 1, 2].every(k => list[i].min[k] <= list[j].max[k] + gap && list[j].min[k] <= list[i].max[k] + gap)) parent[find(j)] = find(i);
   const groups = new Map();
   list.forEach((p, i) => {
-    const k = find(i),
-      g = groups.get(k) || { n: 0, y: 0, z: 0, back: Infinity, min: [Infinity, Infinity], max: [-Infinity, -Infinity] };
-    g.n += p.n;
-    g.y += p.y * p.n;
-    g.z += p.z * p.n;
-    g.back = Math.min(g.back, p.min[0]);
-    for (const j of [0, 1]) {
-      g.min[j] = Math.min(g.min[j], p.min[j + 1]);
-      g.max[j] = Math.max(g.max[j], p.max[j + 1]);
-    }
-    groups.set(k, g);
+    const k = find(i);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(p);
   });
   const out = [];
   for (const g of groups.values()) {
-    const y = g.y / g.n,
-      z = g.z / g.n,
-      wide = g.max[0] - g.min[0],
-      tall = g.max[1] - g.min[1],
+    const n = g.reduce((t, p) => t + p.n, 0),
+      mean = key => g.reduce((t, p) => t + p[key] * p.n, 0) / n,
+      nx = mean('nx'),
+      side = Math.hypot(mean('ny'), mean('nz'));
+    if (!g.some(p => p.named) && Math.hypot(nx, side) >= 0.3 && !(nx <= -0.3 && -nx >= side)) continue;
+    const lo = k => Math.min(...g.map(p => p.min[k])),
+      hi = k => Math.max(...g.map(p => p.max[k])),
+      wide = hi(1) - lo(1),
+      tall = hi(2) - lo(2),
       long = Math.max(wide, tall),
-      ratio = long / Math.max(Math.min(wide, tall), long * 0.02),
-      n = ratio >= 6 ? Math.min(5, Math.round(ratio / 2)) : 1;
-    if (n < 2) out.push({ x: g.back, y, z });
-    // a bar of glow six or more times longer than it is deep (the Millennium Falcon's) is a row of engines along it
-    else
-      for (let i = 0; i < n; i++) {
-        const t = (i + 0.5) / n - 0.5;
-        out.push({ x: g.back, y: wide >= tall ? y + t * wide : y, z: wide >= tall ? z : z + t * tall });
-      }
+      ratio = long / Math.max(Math.min(wide, tall), long * 0.02);
+    if (!(ratio >= (long >= craft * 0.25 ? 4.5 : 6))) {
+      out.push({ x: lo(0), y: mean('y'), z: mean('z') });
+      continue;
+    }
+    // A bar of glow, six or more times as long as it is deep (the Millennium Falcon's), or four and a half when it is
+    // a quarter as long as the craft (Slave I's in Thrawn's Revenge), is a row of engines along it, each at the back of the bar there (the bar may curve).
+    const along = wide >= tall ? 'y' : 'z',
+      from = along === 'y' ? lo(1) : lo(2),
+      verts = g.flatMap(p => p.verts).sort((a, b) => a[along] - b[along]),
+      count = Math.min(BAR_POINTS, Math.round(ratio));
+    for (let i = 0; i < count; i++) {
+      const at = from + ((i + 0.5) / count) * long,
+        point = { x: backAlong(verts, along, at), y: (lo(1) + hi(1)) / 2, z: (lo(2) + hi(2)) / 2 };
+      point[along] = at;
+      out.push(point);
+    }
   }
   return out;
+}
+
+// The back of a bar at `at` along it, between its rearmost vertices either side. `verts` are in order along it.
+function backAlong(verts, along, at) {
+  const tol = 1e-3 * (verts[verts.length - 1][along] - verts[0][along]);
+  const back = v => verts.reduce((x, q) => (Math.abs(q[along] - v[along]) <= tol ? Math.min(x, q.x) : x), v.x);
+  let i = verts.findIndex(v => v[along] >= at);
+  if (i < 0) i = verts.length - 1;
+  const b = verts[i],
+    a = verts[Math.max(0, i - 1)],
+    span = b[along] - a[along];
+  return span > 0 ? back(a) + ((back(b) - back(a)) * (at - a[along])) / span : back(b);
 }
 
 const additive = mesh => mesh.subs.some(s => /additive/i.test(s.material?.shader || ''));
@@ -203,16 +227,20 @@ function enginesOf(data) {
   const W = boneMatrices(data),
     hull = hullOf(data, W),
     size = hull ? hull.size : 1,
-    tol = size * 0.01;
+    tol = size * 0.02;
   const shownBone = i => {
     for (let b = i; b >= 0; b = data.bones[b].parent === b ? -1 : data.bones[b].parent) if (data.bones[b].visible === false) return false;
     return true;
+  };
+  const sets = [];
+  const add = (open, closed, source) => {
+    if (open.length) sets.push({ open, closed: closed?.length ? pairUp(open, closed) : null, source });
   };
   // 1. Engine particle proxies.
   const open = [],
     closed = [];
   for (const px of data.proxies) {
-    if (px.hidden || !(ENGINE_NAME.test(px.name) || /^pe_/i.test(px.name)) || !data.bones[px.bone]) continue;
+    if (px.hidden || !(ENGINE_NAME.test(px.name) || /^pe_/i.test(px.name) || OTHER_ENGINE_EFFECTS.test(px.name)) || !data.bones[px.bone]) continue;
     const bone = data.bones[px.bone],
       emitter = data.meshes.find(
         m =>
@@ -222,17 +250,22 @@ function enginesOf(data) {
           (m.hidden || ENGINE_NAME.test(m.name)) &&
           m.subs.reduce((n, s) => n + (s.geometry?.nVerts || 0), 0) <= MAX_EMITTER_VERTS
       );
-    const pts = emitter ? distinct(meshVerts(emitter, W), tol) : [toCraft(W[px.bone], 0, 0, 0)];
+    const bar = BAR_EFFECTS[px.name.toLowerCase().replace('.alo', '')];
+    const pts = emitter
+      ? distinct(meshVerts(emitter, W), tol)
+      : bar
+        ? Array.from({ length: BAR_POINTS }, (_, i) => toCraft(W[px.bone], bar[0] * ((2 * i + 1) / BAR_POINTS - 1), bar[1], bar[2]))
+        : [toCraft(W[px.bone], 0, 0, 0)];
     for (const p of pts) p.effect = px.name;
     (shownBone(px.bone) ? open : closed).push(...pts);
   }
-  if (open.length) return { open: distinct(open, tol), closed: closed.length ? distinct(closed, tol) : null, source: 'proxy', hull };
+  add(distinct(open, tol), distinct(closed, tol), 'proxy');
   // 2. A hidden engine mesh.
   const card = data.meshes.find(m => m.hidden && ENGINE_NAME.test(m.name) && !/01$/.test(m.name));
   if (card) {
     const pts = distinct(meshVerts(card, W), tol),
       shut = data.meshes.find(m => m.hidden && m !== card && ENGINE_NAME.test(m.name) && /01$/.test(m.name));
-    if (pts.length) return { open: pts, closed: shut ? distinct(meshVerts(shut, W), tol) : null, source: 'card', hull };
+    add(pts, shut && distinct(meshVerts(shut, W), tol), 'card');
   }
   // 3. Glow meshes.
   const glow = [];
@@ -240,30 +273,27 @@ function enginesOf(data) {
     if (mesh.hidden || !additive(mesh) || NOT_GLOW.test(mesh.name)) continue;
     const named = ENGINE_NAME.test(mesh.name);
     for (const p of pieces(meshVerts(mesh, W))) {
-      if (!named) {
-        const sideways = Math.hypot(p.ny, p.nz),
-          blob = Math.hypot(p.nx, sideways) < 0.3;
-        if (p.size > size / 3 || !(blob || (p.nx <= -0.3 && -p.nx >= sideways))) continue;
-      }
+      if (!named && (p.size > size / 3 || (Math.abs(p.nx) < 0.25 && Math.hypot(p.ny, p.nz) > 0.6))) continue;
+      p.named = named;
       glow.push(p);
     }
   }
-  if (glow.length) return { open: mergePieces(glow), closed: null, source: 'glow', hull };
-  return { open: [], closed: null, source: '', hull };
+  add(mergePieces(glow, size), null, 'glow');
+  return { sets, hull };
 }
 
 const cache = new WeakMap();
 
-// The engines of ALO model `data` (cached): { open, closed, source, hull }. `open` are the engine points with the
-// S-foils open (or the only set), `closed` the same engines with them closed, in the same order, or null. A point
-// from a particle proxy names its effect (`effect`), so a caller can leave out one the game's files do not have (the
-// base game's B-wing names a "pe_bwing_yellow" that does not exist, so the original draws nothing there).
+// What ALO model `data` says of its engines (cached): { sets, hull }, `sets` one { open, closed, source } for each
+// source above that it has, in order. `open` are the engine points with the S-foils open (or the only points),
+// `closed` the same engines with them closed, in the same order, or null. A point from a particle proxy names its
+// effect (`effect`): a game's files may not have it, so the original draws nothing there (the base game's B-wing
+// names "pe_bwing_yellow"). A set with no effects left gives way to the next (Thrawn's Revenge's BTL-S1 Y-wing).
 export function craftEngines(data) {
   if (!data?.meshes) return null;
   let e = cache.get(data);
   if (!e) {
     e = enginesOf(data);
-    if (e.closed) e.closed = pairUp(e.open, e.closed);
     cache.set(data, e);
   }
   return e;

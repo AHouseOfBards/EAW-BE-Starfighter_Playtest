@@ -1,9 +1,11 @@
 // What flying feels like in the starfighter modes, for the pilot at this machine: the sound of their own engine, craft
 // passing close by, the deep engines of big ships, hits, failing shields and hull alarms, the quiet inside the
-// hyperspace tunnel, and the shaking of the view that goes with them.
-// Sound and camera only. It reads the battle and never changes it, so it needs no part in a multiplayer game's lockstep.
+// hyperspace tunnel, the strain of a long hard turn, and the shaking of the view that goes with them.
+// Sound and view only. It reads the battle and never changes it, so it needs no part in a multiplayer game's lockstep.
 
 import { ionLeft } from './ioneffect.js';
+import { HEAT, gunsLocked, heatOf } from './sfheat.js';
+import { starfighterCapabilities } from './starfighterdefs.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -14,6 +16,9 @@ const SND = {
   shieldsUp: 'Unit_Shields_Go_Back_Up',
   alarm: 'Structure_Orbital_LRS_Alarm',
   ion: 'SFX_Magnepulse_Detonation',
+  hot: 'Unit_Katarn_Bomb_Beep_SFX',
+  gunsOff: 'GUI_Toggle_Shields_Off',
+  gunsOn: 'GUI_Weapon_Ready_SFX',
   boost: 'Unit_Turbo_Boost',
   dropOut: 'Unit_Ship_Hyperspace_Enter',
   tunnel: 'Unit_Star_Destroyer_Moving_Engine_Loop',
@@ -26,6 +31,17 @@ const BIG = 90;
 const FLY_BY = 190;
 const FLY_BY_LEAD = 0.7;
 const NEAR_ENGINES = 4;
+// How hard a turn must be (a share of the craft's hardest) before it strains the craft and pilot, and how long the
+// strain takes to build and to pass (seconds).
+const STRAIN = { from: 0.55, build: 1.1, pass: 0.4 };
+
+// How hard the craft is turning, 0 to 1 of the hardest it can.
+export function turnLoad(u) {
+  const st = u?.fstate;
+  if (!st || !(st.rotVelYaw || st.rotVelPitch)) return 0;
+  const p = starfighterCapabilities(u).profile;
+  return clamp(Math.hypot((st.rotVelYaw || 0) / p.yawRate, (st.rotVelPitch || 0) / p.pitchRate), 0, 1);
+}
 
 const velocity = (u, out) => {
   const p = u.pitch || 0,
@@ -80,6 +96,7 @@ export class FlightFeel {
     this.down = null;
     this.alarm = null;
     this.ion = null;
+    this.guns = 0;
     this.boosting = false;
   }
 
@@ -109,7 +126,12 @@ export class FlightFeel {
       this.ridingId = riding ? lead.id : 0;
     }
     if (chase) chase.rumble = 0;
+    const at = performance.now(),
+      dt = clamp((at - (this.strainAt || at)) / 1000, 0, 0.1);
+    this.strainAt = at;
     if (!lead || lead.dead || riding || world.winner) {
+      this.strain = 0;
+      if (chase) chase.strain = 0;
       this.forget(0);
       return;
     }
@@ -118,7 +140,12 @@ export class FlightFeel {
     if (input?.boosting && !this.boosting) this.say(SND.boost, 0.55);
     this.boosting = !!input?.boosting;
     this.flyBys(world, lead);
-    if (chase) chase.rumble = this.wake(world, lead);
+    const load = Math.max(0, (turnLoad(lead) - STRAIN.from) / (1 - STRAIN.from));
+    this.strain = (this.strain || 0) + (load - (this.strain || 0)) * (1 - Math.exp(-dt / (load > (this.strain || 0) ? STRAIN.build : STRAIN.pass)));
+    if (chase) {
+      chase.strain = this.strain;
+      chase.rumble = Math.max(this.wake(world, lead), this.strain * 0.8);
+    }
   }
 
   warnings(lead, chase) {
@@ -142,6 +169,14 @@ export class FlightFeel {
       this.alarm = level;
       this.say(SND.alarm, 0.6);
     } else if (hull > 0.4) this.alarm = 0;
+    // Guns: a beep as they get hot, another sound as they overheat, and one when they can fire again.
+    const now = lead.world?.time ?? 0,
+      heat = heatOf(lead, now),
+      guns = gunsLocked(lead, now) ? 2 : heat >= HEAT.warn || (this.guns === 1 && heat > HEAT.warn - 0.2) ? 1 : 0;
+    if (guns === 2 && this.guns !== 2) this.say(SND.gunsOff, 0.8);
+    else if (guns === 1 && !this.guns) this.say(SND.hot, 0.5);
+    else if (this.guns === 2 && guns !== 2) this.say(SND.gunsOn, 0.6);
+    this.guns = guns;
     const ion = ionLeft(lead) > 0;
     if (ion && this.ion === false) {
       this.say(SND.ion, 0.6);
@@ -231,6 +266,7 @@ export class FlightFeel {
     }
     const pace = clamp((lead.speed || 0) / Math.max(1, lead.maxSpeed || 1), 0, 1.4),
       boost = input?.boosting ? 1 : 0,
+      strain = this.strain || 0,
       dead = ionLeft(lead) > 0;
     list.push({
       id: 'own',
@@ -238,8 +274,8 @@ export class FlightFeel {
       x: ear.x,
       y: ear.y,
       z: ear.z,
-      volume: (0.4 + 0.3 * pace + 0.3 * boost) * (dead ? 0.6 : 1),
-      rate: (0.8 + 0.25 * pace + 0.18 * boost) * (dead ? 0.6 : 1),
+      volume: (0.4 + 0.3 * pace + 0.3 * boost + 0.15 * strain) * (dead ? 0.6 : 1),
+      rate: (0.8 + 0.25 * pace + 0.18 * boost - 0.07 * strain) * (dead ? 0.6 : 1),
       most: 4
     });
     return list;

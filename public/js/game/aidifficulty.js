@@ -60,6 +60,7 @@ export const DIFFICULTY = {
     torpFighterDamage: 32,
     torpCooldownScale: 2.6,
     missileMaxActive: 1, // missiles at once against a human pilot
+    heatCare: 1, // how hot it lets its guns get before it rests them (1: until they overheat; sfheat.js)
     missileMinGap: 9.0,
     // How hard human pilots are hit, and how fast their shields come back out of combat
     playerMissileTaken: 0.55,
@@ -115,6 +116,7 @@ export const DIFFICULTY = {
     torpFighterDamage: 45,
     torpCooldownScale: 1.65,
     missileMaxActive: 1,
+    heatCare: 0.9,
     missileMinGap: 5.5,
     playerMissileTaken: 0.7,
     playerHullTaken: 0.92,
@@ -168,6 +170,7 @@ export const DIFFICULTY = {
     torpFighterDamage: 55,
     torpCooldownScale: 1.15,
     missileMaxActive: 2,
+    heatCare: 0.8,
     missileMinGap: 3.2,
     playerMissileTaken: 0.85,
     playerHullTaken: 1.0,

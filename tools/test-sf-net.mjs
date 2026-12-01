@@ -3,6 +3,7 @@
 // every ship the host has (by the host's ids), follows them, loses them when the host does, shows the mode's state as
 // the host's HUD does, and a pilot who takes a seat and flies is where they fly on the host. Also the traffic a page
 // costs the host.
+import { HEAT, gunsLocked } from '../public/js/game/sfheat.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { openGame } from './megfs.mjs';
@@ -175,6 +176,21 @@ async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'E
   // homing shots: how many the page was shown, and how far each was from the host's
   const homing = { seen: new Set(), worst: 0, strays: 0 };
   let noted = 0;
+  // the pilot's guns: when each side's overheated, and the shots each fired while they could not (sfheat.js)
+  const guns = { host: null, page: null, hostShots: 0, pageShots: 0, pairs: 0, hurtAt: 0, hurtSeen: false };
+  for (const [w, key] of [[H, 'hostShots'], [C, 'pageShots']]) {
+    const single = w.fireFighterSingle;
+    w.fireFighterSingle = function (u, ...a) {
+      // (the second shot of the linked pair that overheated them leaves with the first)
+      const left = gunsLocked(u, this.time) ? u.fstate.heat.until - this.time : 0,
+        ok = single.call(this, u, ...a);
+      if (ok && left && this.isPossessed(u)) {
+        if (left > HEAT.lock - 1e-6) guns.pairs++;
+        else guns[key]++;
+      }
+      return ok;
+    };
+  }
   for (; t < end; t += STEP) {
     H.update(STEP);
     link.pump(t);
@@ -216,6 +232,18 @@ async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'E
           H.pilotNote(H.units.find(u => u.isFighter && !u.dead && u !== hl), 'sbfHit', { kill: true, name: 'not theirs' });
           hl.fstate.torpAmmo = 3;
         }
+        // They hold the trigger, and their page lets it go for them while their guns cannot fire (as ui.js does).
+        hl.invulnerable = true;
+        ui.ctl.target = ui.ctl.spot = { x: lead.x + Math.cos(lead.heading) * 2000, y: lead.y + Math.sin(lead.heading) * 2000, z: lead.z, free: true, hitRadius: 0 };
+        ui.ctl.firing = t - flyFrom.t > 1 && !gunsLocked(lead, C.time);
+        if (gunsLocked(lead, C.time)) guns.page ??= t;
+        if (gunsLocked(hl, H.time)) guns.host ??= t;
+        // a hit the host deals is one on their page too (it ends their cruising)
+        if (!guns.hurtAt && t - flyFrom.t > 4) {
+          guns.hurtAt = C.time;
+          hl.health *= 0.8;
+        }
+        if (guns.hurtAt && lead.lastHitTime > guns.hurtAt) guns.hurtSeen = true;
         if (t - flyFrom.t > 1) poseErr.push(Math.hypot(hl.x - lead.x, hl.y - lead.y) - (lead.speed || 0) * (LATENCY + 2 * STEP));
       }
     }
@@ -265,7 +293,7 @@ async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'E
   }
   const flew = flyFrom ? { sunk, n: poseErr.length, worst: Math.max(0, ...poseErr) } : null;
   console.log('  piloting', JSON.stringify(flew));
-  return { homing, noted, delay: hostNet.peers.get(1).delay, ammo: ui.torpAmmo, flew, H, C, hostNet, clientNet, link, missing, extra, hh, ch, kbs, worst, seat, events, t };
+  return { guns, homing, noted, delay: hostNet.peers.get(1).delay, ammo: ui.torpAmmo, flew, H, C, hostNet, clientNet, link, missing, extra, hh, ch, kbs, worst, seat, events, t };
 }
 
 // --- references survive the trip
@@ -310,6 +338,11 @@ for (const [kind, map, opts] of [
   const marks = r.events.filter(([k]) => k === 'sbfHit').map(([, d]) => d.name);
   assert.ok(r.noted && marks.includes('TIE_Fighter') && !marks.includes('not theirs'), `${kind}: a confirmed hit reaches its pilot (${marks})`);
   assert.equal(r.ammo, 3, `${kind}: so does what they have left`);
+  const G = r.guns;
+  console.log(`  guns overheated on the page at ${G.page?.toFixed(2)}, on the host at ${G.host?.toFixed(2)}; shots while overheated ${G.pageShots} and ${G.hostShots} (and ${G.pairs} with the shot that did it)`);
+  assert.ok(G.page && G.host && Math.abs(G.page - G.host) < 2 * LATENCY + 0.4, `${kind}: the pilot's guns overheat on their page and on the host alike`);
+  assert.equal(G.pageShots + G.hostShots, 0, `${kind}: and fire no shots on either while they cannot`);
+  assert.ok(G.hurtSeen, `${kind}: a hit on the pilot's craft is one on their page`);
   console.log(`  homing shots shown ${r.homing.seen.size}, worst ${r.homing.worst.toFixed(0)} from the host's`);
   assert.equal(r.homing.strays, 0, `${kind}: no homing shot is flown on the page alone`);
   if (kind !== 'deep_strike') assert.ok(r.homing.seen.size > 2, `${kind}: homing shots are shown`);

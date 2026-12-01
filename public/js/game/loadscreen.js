@@ -231,6 +231,15 @@ function playerRows(dlg, setup) {
   };
 }
 
+// Takes the screen away when the battle could not be started, so the message saying why can be seen.
+export function dropLoadScreen() {
+  const screen = active;
+  if (!screen) return;
+  active = null;
+  screen.rows?.close();
+  screen.dlg.close();
+}
+
 export async function endLoadScreen({ direct = false, hold = () => {}, unlock = () => {} } = {}) {
   const screen = active;
   if (!screen) return;
