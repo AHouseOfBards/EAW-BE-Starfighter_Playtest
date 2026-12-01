@@ -2,6 +2,7 @@ import { tacticalIntro } from './game/tacticalintro.js';
 import { sfModeKey, sfModeFog } from './game/starfightermodes.js';
 import { TacticalMarker } from './game/tacticalobjects.js';
 import { initCursorLock } from './cursorlock.js';
+import { initSoftCursor } from './softcursor.js';
 import { discordSetting, setDiscord, initDiscord } from './discordpresence.js';
 import { inApp } from './platform.js';
 import { colorizes } from './game/teamcolor.js';
@@ -25,13 +26,14 @@ import { loadIcons, iconUrl } from './icons.js';
 import { Audio } from './audio.js';
 import { Renderer, loadBlobMaterials, BACKDROP_LAYER } from './game/render.js';
 import { loadTacticalCamera, loadTacticalCameraData } from './game/tacticalcameradata.js';
-import { World, Player, Team, modelsForType, factionArtTypes, buildListFor, isUpgradeType, resetEntityIds } from './game/sim.js';
+import { World, Player, Team, modelsForType, factionArtTypes, buildListFor, isUpgradeType, resetEntityIds, isBuildPadType } from './game/sim.js';
 import { StarfighterMode, fleetForFaction } from './game/starfightermode.js';
 import { fleetTypes } from './game/sffactions.js';
 import { showStarfighterScoreboard } from './game/starfighterscoreboard.js';
 import { UnitPoses } from './game/unitposes.js';
 import { benchFleet } from './game/benchfleet.js';
-import { seedSim } from './game/simrandom.js';
+import { seedSim, simSeed } from './game/simrandom.js';
+import { startUnitNames } from './game/unitnames.js';
 import { Lockstep, TURN, CHAT_MAX, chatText } from './game/netgame.js';
 import { SfNet } from './game/sfnet.js';
 import { ticker, NetSession } from './net.js';
@@ -91,7 +93,7 @@ import { watchForResume, pendingResume, forgetResume } from './game/resume.js';
 import { restoreBattleScripts, SCRIPTS_LOST_WARNING } from './game/tacticalsave.js';
 import { orderMove } from './game/orders.js';
 import { placeSpecialWeapons, placeCampaignSpecialWeapons, specialWeaponSource } from './game/superweapon.js';
-import { placeCampaignBattle, campaignIntro } from './game/campaignbattle.js';
+import { placeCampaignBattle, campaignIntro, giveEntryMarkersToAttacker } from './game/campaignbattle.js';
 import { storyTypes, scriptTypes } from './game/storyart.js';
 import { openRetreatDialog } from './game/tacticalautoresolve.js';
 import { tacticalSpeed } from './game/galacticspeed.js';
@@ -276,6 +278,7 @@ const BENCH_SECONDS = 60;
 const TICK = 1 / 30;
 const STARFIGHTER_FPS = 60;
 const PREBUILD_SECONDS = 60;
+const WARM_BATCH = 48;
 
 class Game {
   constructor(setup) {
@@ -293,7 +296,7 @@ class Game {
     $('lobby').classList.add('hidden');
     if (!this.setup.attract) showSplash();
     progress('Loading map', 0);
-    const map = await loadMap(mapFile, { teams: teamFactions.length, instant: !!this.setup.instant });
+    const map = await loadMap(mapFile, { teams: teamFactions.length, instant: !!this.setup.instant, packed: this.setup.dynamicMap });
     ensureMissionPlayers(this.setup, map);
     startEnvironment(map, this.setup);
     audio.useAudioMode('Space');
@@ -302,7 +305,7 @@ class Game {
     if (this.setup.starfighterMode) chooseVariant(this.setup);
     await this.showLoading(map);
 
-    const stationType = (f, marker = null) => skirmishStation(f, marker) || (!marker && isDynamic(mapFile) ? dynamicMapStation(f) : null);
+    const stationType = (f, marker = null) => skirmishStation(f, marker) || (!marker && isDynamic(mapFile) ? dynamicMapStation(f, map) : null);
     const factions = (this.artFactions = [...new Set(teamFactions)]);
     const names = (this.artNames = new Set()),
       seen = (this.artSeen = new Set()),
@@ -336,7 +339,7 @@ class Game {
           const t = db.faction(f) && db.type(db.faction(f).str(k).trim());
           if (t) modelsForType(t, factions, names, seen, later);
         }
-    const isPad = t => (t.behaviors().has('TACTICAL_BUILD_OBJECTS') && !t.has('Tactical_Health')) || t.name.toUpperCase().endsWith('_PAD');
+    const isPad = t => isBuildPadType(t);
     for (const o of map.objects) modelsForType(o.type, factions, names, seen, isPad(o.type) ? null : later);
     if (this.setup.attract)
       for (const t of await scriptTypes(map.objects.map(o => o.type.str('Lua_Script').trim()))) modelsForType(t, null, names, seen, null);
@@ -445,11 +448,15 @@ class Game {
       resetEntityIds();
       seedSim(this.setup.seed >>> 0);
     }
+    if (!this.setup.campaign) startUnitNames(this.setup.seed ?? simSeed());
     const world = (this.world = new World({ scene: this.renderer.scene, fx: this.renderer, audio, map }));
     world.colorize = colorizes(this.setup);
     world.bring = type => {
       this.bring(type);
     };
+    // set before the script host starts: it wraps this handler (kills reach STORY_TACTICAL_DESTROY and Lua death events),
+    // and an assignment after its async start would drop that wrapper
+    world.onEvent = (kind, data) => this.onEvent(kind, data);
     this.workerMode = this.wantsWorker();
     this.mirrorCampaign = this.workerMode && !!this.setup.campaign;
     if (!this.workerMode && !new URLSearchParams(location.search).has('noscripts'))
@@ -510,7 +517,6 @@ class Game {
     world.viewer = human;
     world.fog = this.setup.fog !== false;
     world.fotgAI = !!this.setup.spaceBattlefront;
-    world.onEvent = (kind, data) => this.onEvent(kind, data);
 
     world.skirmish = !this.setup.attract && !this.setup.benchmark && !this.setup.campaign && !this.setup.instant;
     world.campaign = !!this.setup.campaign;
@@ -547,6 +553,7 @@ class Game {
       cbk.attacker.units = cbk.attacker.units.map(u => ({ ...u, type: db.type(u.type) })).filter(u => u.type);
       cbk.defender.units = cbk.defender.units.map(u => ({ ...u, type: db.type(u.type) })).filter(u => u.type);
       this.campaignBook = placeCampaignBattle(world, map, teams, cbk);
+      giveEntryMarkersToAttacker(world, cbk);
       world.overrunSides = [teams[cbk.attacker.team], teams[cbk.defender.team]];
       this.retreat = this.spaceRetreat(cbk);
       placeCampaignSpecialWeapons(world, map.objects, cbk, faction => {
@@ -565,6 +572,7 @@ class Game {
           );
       this.campaignBook.called = new Map();
       world.market = cbk.blackMarket || {};
+      if (cbk.abilityOverrides && Object.keys(cbk.abilityOverrides).length) world.powerOverrides = JSON.parse(JSON.stringify(cbk.abilityOverrides));
       if (cbk.treasury) {
         world.tacticalSessions = [];
         for (const p of world.players) {
@@ -818,6 +826,17 @@ class Game {
     if (window.game === this) window.game = null;
   }
 
+  // START_MOVIE from a battle story. `done` lets STORY_MOVIE_DONE fire; with the story on the battle thread there is
+  // none here, and the view passes the end back to it.
+  playStoryMovie(name, done) {
+    const movies = (this.tacticalMovies ||= new TacticalMovies(this, { missing: new Map() }));
+    // a full-screen movie over the command bar; the battle waits for it, as the original's movie mode does
+    movies.canvas.style.zIndex = '70';
+    movies.play(name, { skippable: true, pause: !this.setup?.net });
+    movies.onFinish = typeof done === 'function' ? done : () => this.tacticalStory?.signal?.('STORY_MOVIE_DONE', name);
+    return true;
+  }
+
   playScriptMovie(name) {
     return (this.tacticalMovies ||= new TacticalMovies(this, { missing: new Map() })).play(name);
   }
@@ -866,22 +885,29 @@ class Game {
     for (const d of defs) if (d && d.emitters) for (const e of d.emitters) if (e.texture) loadTexture(e.texture, { repeat: false });
     progress('Preparing effects and shaders', 0.3);
     const park = new THREE.Group();
-    for (const n of names) {
-      const data = getModelData(n);
-      if (!data) continue;
-      try {
-        park.add(buildModel(data, { teamColor: this.warmColor() }).root);
-      } catch {}
-    }
-    progress('Preparing effects and shaders', 0.45);
     this.artOnCard ||= new WeakSet();
-    await eachTextureReady(t => {
-      if (this.artOnCard.has(t) || !(t.image || t.mipmaps?.length)) return;
-      this.artOnCard.add(t);
-      try {
-        gl.initTexture(t);
-      } catch {}
-    });
+    const upload = () =>
+      eachTextureReady(t => {
+        if (this.artOnCard.has(t) || !(t.image || t.mipmaps?.length)) return;
+        this.artOnCard.add(t);
+        try {
+          gl.initTexture(t);
+        } catch {}
+      });
+    // Built a batch at a time, each batch's textures sent to the GPU before the next is asked for: a story battle can
+    // name over a thousand models, and asking for all their textures at once held every texture file in memory
+    // together (about 2 GB on AotR's Endor), close to the page's heap limit.
+    const all = [...names].map(n => getModelData(n)).filter(Boolean);
+    for (let i = 0; i < all.length; i += WARM_BATCH) {
+      for (const data of all.slice(i, i + WARM_BATCH))
+        try {
+          park.add(buildModel(data, { teamColor: this.warmColor() }).root);
+        } catch {}
+      await upload();
+      await new Promise(r => setTimeout(r, 0));
+      progress('Preparing effects and shaders', 0.3 + (0.5 * Math.min(all.length, i + WARM_BATCH)) / all.length);
+    }
+    await upload();
     progress('Preparing effects and shaders', 0.8);
     R.scene.add(park);
     try {
@@ -1199,7 +1225,10 @@ class Game {
         this.addRadarField(w, o);
       }
       if (!getModelData(o.type.str('Space_Model_Name'))) continue;
-      const scenery = o.type.bool('In_Background') || o.type.bool('Is_Decoration') || !o.type.behaviors().size;
+      // In_Background only says where an object draws: a tactical superweapon placed on the map (AotR's Endor Death
+      // Star, far out behind the battle) is still a unit the mission's scripts find and fire
+      const scenery =
+        (o.type.bool('In_Background') && !isTacticalSuperweapon(o.type)) || o.type.bool('Is_Decoration') || !o.type.behaviors().size;
       if (scenery) {
         if (!again) this.placeScenery(o);
         continue;
@@ -1529,7 +1558,7 @@ class Game {
   }
 
   canRetreat() {
-    return !!this.setup.campaign && !this.setup.linkedTactical && !this.spectator && !this.over && !this.tacticalVictory.winner;
+    return !!this.setup.campaign && !this.spectator && !this.over && !this.tacticalVictory.winner;
   }
   retreatClicked() {
     if (!this.canRetreat()) return;
@@ -1748,6 +1777,8 @@ class Game {
     this.advisorEnabled = s.advisor || undefined;
     this.world.fog = s.fog;
     this.setup.fog = s.fog;
+    if (s.market) this.world.market = s.market;
+    this.world.powerOverrides = s.powers || undefined;
     if (!!this.skirmishRules !== s.skirmishRules) {
       this.skirmishRules = s.skirmishRules;
       this.world.tacticalRules = setSkirmishRules(s.skirmishRules);
@@ -1770,16 +1801,18 @@ class Game {
 
   returnToGalaxy() {
     const cb = this.setup.campaign;
+    if (this.campaignOutcome && this.world.tacticalSessions)
+      this.campaignOutcome.credits = this.mirrorCampaign ? this.campaignCredits : this.tacticalCredits();
     if (linkedParent(this)) {
       const result = { ...this.campaignOutcome, storyFlags: this.tacticalStory?.flags.snapshot() };
       linkedParent(this).returnLinkedTactical(result);
       return;
     }
-    if (this.campaignOutcome && this.world.tacticalSessions)
-      this.campaignOutcome.credits = this.mirrorCampaign ? this.campaignCredits : this.tacticalCredits();
     const { galaxy, ...result } = this.campaignOutcome || {};
     result.storyDelayed = this.storyDelayed || [];
     if (this.builtUpgrades?.length) result.upgradesBuilt = this.builtUpgrades.slice();
+    // a story battle hands its story flags back too (see MpBattles.finishLinked)
+    if (this.setup.linkedTactical) result.storyFlags = this.tacticalStory?.flags?.snapshot?.() || [];
     if (mpBattleParent()) {
       mpBattleParent().mpBattles.returned(result);
       return;
@@ -2070,6 +2103,17 @@ class Game {
     this.world.viewer = next;
     this.ui?.refresh?.();
     return true;
+  }
+  // A faction a story script brings into the battle under a computer player type (ScriptHost.inBattle).
+  addComputerPlayer(player) {
+    const ai = new SkirmishAI(this.world, player, player.difficulty || 'medium');
+    this.ais.push(ai);
+    aiFreeStore(player.factionName, player.aiPlayerType)
+      .then(fs => {
+        if (this.scripts && fs.space) this.scripts.freeStore(player, fs.space, () => ai.mine().filter(e => !e.aiPlan), ai);
+      })
+      .catch(() => {});
+    return ai;
   }
   takeOver(p) {
     if (this.world?.starfighterMode) return false;
@@ -3005,6 +3049,22 @@ async function boot() {
     };
   }
   {
+    const box = $('optHardpointBars');
+    let on = false;
+    try {
+      on = localStorage.getItem('swr-hardpointbars') === '1';
+    } catch {}
+    box.checked = on;
+    window.showHardpointBars = on;
+    box.parentElement.title = 'A small health bar under each hardpoint reticle, besides the reticle colour.';
+    box.onchange = () => {
+      window.showHardpointBars = box.checked;
+      try {
+        localStorage.setItem('swr-hardpointbars', box.checked ? '1' : '0');
+      } catch {}
+    };
+  }
+  {
     const box = $('optRecordBattles');
     let on = true;
     try {
@@ -3072,6 +3132,7 @@ async function boot() {
     };
   }
   initCursorLock();
+  initSoftCursor();
   {
     const box = $('optDiscord');
     box.checked = discordSetting();
