@@ -68,8 +68,6 @@ You pick your craft in the **Hangar** before each launch.
 | Wingmen: attack my target, cover me, form up | 1, 2, 3 |
 | Show every control | K |
 
-You can change any key under **Options**, on the controls page.
-
 ## Play online
 
 1. Go to **Multiplayer**, pick a Starfighter mode, a map and your side, and start. The battle begins at once.
