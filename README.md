@@ -1,6 +1,6 @@
 # Empire at War Browser Edition, Starfighter Playtest
 
-**Play it here: [ahouseofbards.github.io/Empire-At-War-Browser-Edition](https://ahouseofbards.github.io/Empire-At-War-Browser-Edition/)**
+**Play it here: [ahouseofbards.github.io/EAW-BE-Starfighter_Playtest](https://ahouseofbards.github.io/EAW-BE-Starfighter_Playtest/)**
 
 Fly starfighters in the battles of *Star Wars: Empire at War*, alone or online. It runs in your browser on your own
 copy of the game.
@@ -78,7 +78,7 @@ You can't watch a battle without flying in it.
 
 ## Report a problem
 
-Found a bug, or something that feels wrong in a battle? [Open an issue](https://github.com/AHouseOfBards/Empire-At-War-Browser-Edition/issues/new)
+Found a bug, or something that feels wrong in a battle? [Open an issue](https://github.com/AHouseOfBards/EAW-BE-Starfighter_Playtest/issues/new)
 and say which mode, faction and craft you were flying, and which mod you had on, if any.
 
 ## The full game
