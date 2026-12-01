@@ -779,7 +779,7 @@ export function starfighterHasSFoils(unitOrType) {
 // that turn it uses (fotgflightai.js).
 // How well a craft turns at a share `s` of its top speed (full throttle, no boost), as a multiple of its turn rates, in
 // the Starfighter modes: best at `best` a little past half speed, `slow` at its slowest and `top` at top speed, and
-// worse past that (a boost, or cruise) down to `fast` at `fastAt` times top speed. It follows the craft's speed, not
+// worse past that (cruising) down to `fast` at `fastAt` times top speed. It follows the craft's speed, not
 // its throttle: a pilot sheds speed to turn tight. AI craft turn by the same rule (fightermoves.js).
 export const TURN_AT_SPEED = { best: 1.2, slow: 0.9, top: 0.9, fast: 0.74, fastAt: 1.45, bestThrottle: 0.58 };
 export function sfTurnAtSpeed(s, minFrac) {

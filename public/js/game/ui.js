@@ -1391,13 +1391,14 @@ export class UI {
   }
 
   updateFlightFeel() {
-    if (!this.world?.starfighterMode) return;
+    if (!this.world?.starfighterMode) return this.flightFeel?.rush(0);
     const lead = this.flownLead();
     if (this.sfArrival && lead && !lead.hyper) {
       this.game.audio?.play?.(this.sfArrival);
       this.sfArrival = null;
     }
     if (this.game.audio?.ear && !this.game.paused) this.feel().update(this.world, lead, this.flightInput, this.r.chase);
+    else this.flightFeel?.rush(0);
   }
 
   flightLoops(list) {
@@ -2270,7 +2271,8 @@ export class UI {
         C.lookBehind = held(k, 'FLIGHT_LOOK_BEHIND') || !!pad?.lookBehind;
         if (pad?.freeLook) C.freeLook(pad.freeLookX * dt * 420, pad.freeLookY * dt * 420);
         C.freeLookActive = !!this.freeLookHeld || !!pad?.freeLook;
-        // Cruising widens the view and lengthens the streaks a little (sfcruise.js).
+        // Cruising widens the view and lengthens the streaks (sfcruise.js). In the Starfighter modes a boost goes no
+        // faster than full throttle, so it shows less than it does elsewhere.
         const cruise = this.world.starfighterMode ? cruiseShare(lead, lead.maxSpeed * sfCraftFlight(lead.type).pace) : 0;
         C.cruise = (C.cruise || 0) + (cruise - (C.cruise || 0)) * Math.min(1, dt * 4);
         C.setFlightPose(
@@ -2281,8 +2283,8 @@ export class UI {
           lead.pitch || 0,
           lead.roll || 0,
           fi.cameraMode,
-          fi.throttle + 0.6 * C.cruise,
-          fi.boostVisual,
+          fi.throttle + C.cruise,
+          this.world.starfighterMode ? fi.boostVisual * 0.45 : fi.boostVisual,
           D.turn || 0,
           D.pitch || 0,
           D.roll || 0,
