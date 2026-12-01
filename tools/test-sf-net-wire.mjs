@@ -85,7 +85,7 @@ console.warn = (...a) => warned.push(a.join(' '));
     world: ['sfCover', 'sfCoverAt', 'sfCoverGrid', 'sfFriendHitters', 'sfModeAside', 'sfScenery'],
     page: [
       'sfAutoLaunchAt', 'sfCutscene', 'sfDeathCam', 'sfEndCutscene', 'sfHyperExitUntil', 'sfMusic', 'sfNeedChaseEnter', 'sfNet',
-      'sfNotices', 'sfQueuedSent', 'sfWasHyper', 'sfArrival', 'sfClockCalled', 'sfTailedAt', 'sfMix'
+      'sfNotices', 'sfQueuedSent', 'sfWasHyper', 'sfArrival', 'sfClockCalled', 'sfTailedAt', 'sfMix', 'sfThread'
     ],
     setup: ['sfNetPlayers', 'sfOptions']
   };
@@ -300,7 +300,7 @@ const records = new Uint8Array(buf, 0, len);
   const H = Object.create(hostMethods),
     w = { time: 3 },
     at = (id, x, isFighter) => ({ id, x, y: 0, z: 0, isFighter, speed: 5, health: 1, maxHealth: 1, world: w });
-  Object.assign(H, { world: w, known: new Map([at(1, 100, true), at(2, W.FAR + 500, true), at(3, 100, false)].map(u => [u.id, u])) });
+  Object.assign(H, { world: w, link: W.LINK, known: new Map([at(1, 100, true), at(2, W.FAR + 500, true), at(3, 100, false)].map(u => [u.id, u])) });
   const ids = snap => {
     const out = [];
     for (let o = 0; o < snap.u.length; o += REC) out.push(new DataView(snap.u.buffer, snap.u.byteOffset).getUint32(o));

@@ -6,7 +6,7 @@ import { Player } from './sim.js';
 import { notePast, seenDelay } from './sfhits.js';
 import { crash } from './sfcrash.js';
 import { sfPilotsPerSide, SF_NET_FORMAT } from './starfightermodes.js';
-import { ASK_EVERY, FAR, FAR_EVERY, FLAG_EVERY, FORWARD, HOLD, HOMING_ID, HYP, MODE_EVERY, MOVE_FIRST, MOVE_MAX, MOVE_RATE, POSE_FRESH, REC, RELAY_SEATS, RESYNC_EVERY, SHIP_SHOTS_FAR, SNAP, STILL_AGAIN, STILL_SENDS, encodeRef, modeFlat, packSnap, r1, r3, snapText, unitFlags, writeUnit } from './sfnetwire.js';
+import { ASK_EVERY, FORWARD, HOLD, HOMING_ID, HYP, MOVE_FIRST, MOVE_MAX, MOVE_RATE, POSE_FRESH, REC, RELAY_SEATS, RESYNC_EVERY, STILL_AGAIN, STILL_SENDS, encodeRef, modeFlat, packSnap, r1, r3, snapText, unitFlags, writeUnit } from './sfnetwire.js';
 
 // The shortest time between two chat lines from one joined page (seconds).
 const CHAT_EVERY = 0.5;
@@ -553,7 +553,7 @@ export const hostMethods = {
     }
     notePast(w);
     if (w.time < this.snapAt && !(w.winner && !this.endSent)) return;
-    this.snapAt = w.time + SNAP.every;
+    this.snapAt = w.time + this.link.every;
     if (w.winner && !this.endSent) {
       this.endSent = true;
       // the ending (and how long it runs) goes with the news of the win, so the pages show the whole of it
@@ -569,7 +569,7 @@ export const hostMethods = {
     if (g.length) msg.g = g;
     if (this.events.length) msg.e = this.events.splice(0);
     if (w.time >= this.modeAt) {
-      this.modeAt = w.time + MODE_EVERY;
+      this.modeAt = w.time + this.link.mode;
       const flat = modeFlat(w.starfighterMode || {}),
         diff = [];
       for (const [k, v] of flat)
@@ -586,7 +586,7 @@ export const hostMethods = {
       msg.W = w.winner ? w.winner.id : -1;
     }
     if (w.time >= this.flagAt) {
-      this.flagAt = w.time + FLAG_EVERY;
+      this.flagAt = w.time + this.link.flags;
       const f = [],
         h = [];
       for (const [id, e] of this.known) {
@@ -653,11 +653,11 @@ export const hostMethods = {
   snapshotFor(P, shots, homing = []) {
     const w = this.world,
       F = P.focus,
-      far2 = FAR * FAR,
-      ship2 = SHIP_SHOTS_FAR * SHIP_SHOTS_FAR,
+      far2 = this.link.far ** 2,
+      ship2 = this.link.shipShots ** 2,
       // (how far from the page's camera, in 3D)
       d2 = F ? (o, z = o.z) => (o.x - F.x) ** 2 + (o.y - F.y) ** 2 + ((z || 0) - (F.z || 0)) ** 2 : () => 0,
-      tick = P.n++ % FAR_EVERY === 0,
+      tick = P.n++ % this.link.farEvery === 0,
       flown = P.flown,
       list = [];
     // (now and then every still ship again, and the dead ones forgotten)

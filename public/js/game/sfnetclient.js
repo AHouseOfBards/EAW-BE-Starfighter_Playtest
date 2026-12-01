@@ -776,7 +776,7 @@ export const clientMethods = {
     if (a.length < 8) return;
     const sorted = [...a].sort((x, y) => x - y),
       spread = sorted[Math.floor(sorted.length * 0.9)] - sorted[0],
-      want = Math.max(SNAP.delay, Math.min(SNAP.most, 2 * SNAP.every + spread));
+      want = Math.max(this.link.delay, Math.min(SNAP.most, this.link.wait + spread));
     this.delay = want > this.delay ? want : this.delay + (want - this.delay) * 0.05;
   },
 
