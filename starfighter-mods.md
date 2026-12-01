@@ -489,11 +489,21 @@ imports code from `ROOT`. Use an existing set, or write a small script with the 
 lists the mods and factions it knows, so **add the new mod to `GAME` and `FACTIONS`**. Otherwise it is treated as FotR.
 It imports `tools/megfs.mjs` from its own fixed path, which `ROOT` doesn't change.
 
-To measure a mod's ships for `SHIP_GUN_FIT`, run `gunhit.mjs` with `NOFIT=1`, from two starting angles
-(`START`), `ORBITS=2`; add `MODES=deep_strike:station,deep_strike:convoy` for the Starbase and transports. It holds each ship still against one AI fighter that circles it 500 out from its hull and can't
-be killed, and records the damage a second. `mkfit.py` averages the two runs, brings each class to its target in the
-table above, keeps each ship within `SPREAD` and writes `sfshipfit.js`. One sample point around a ship isn't enough:
-where the fighter is relative to the guns can change the result twofold. Re-measure after the mod updates its ships.
+To measure a mod's ships for `SHIP_GUN_FIT`, use `tools/sf-measure-guns.mjs`, which **is in the repo**. The mod must
+already be in `SF_SOURCES` and have a row in `GUNS`.
+
+```bash
+node tools/sf-measure-guns.mjs measure <Workshop id>   # or base; writes sf-guns/gunhit-<id>.json
+node tools/sf-measure-guns.mjs fit                     # writes public/js/game/sfshipfit.js from sf-guns/
+```
+
+`measure` holds each fleet ship still against one AI fighter that circles it 500 out from its hull and can't be
+killed, twice around from five starting angles, in Flash Action and in Deep Strike (for the Starbase and transports).
+It records the gun damage a second. One sample point around a ship isn't enough: where the fighter is relative to the
+guns can change the result twofold. `fit` averages each ship's runs, brings each class to its target in the table
+above and keeps each ship within `SPREAD` of its class's middle ship. Games with no file in `sf-guns/` keep their
+entries. `SWR_GAME`, `SWR_WORKSHOP`, `OUT`, `CRAFT`, `ORBITS`, `STARTS` and `MODES` change the defaults (see the
+tool's header). Re-measure after the mod updates its ships.
 
 In Git Bash, from the probe folder:
 
