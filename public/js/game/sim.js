@@ -17,6 +17,7 @@ import {
 } from './fotgflightai.js';
 import { FOTG_XWING_PHYSICS, playerPhysicsForShip } from './playerflight.js';
 import { squadSizeFor, sfCraftFlight, sfIonOnly } from './starfighterdefs.js';
+import { craftVoice } from './sfvoice.js';
 import { stepBattlefrontFlight, setPlayerZLeash } from './battlefrontflight.js';
 import { wrapAngle as wrapAngleShared } from './fighterflight.js';
 import { hardpointModes, hardpointDelays, modeAllows, modeDelay, rechargeDelay } from './firemodes.js';
@@ -3259,7 +3260,7 @@ export class World {
     if (this.starfighterMode) target.hitFrom = from; // (a kill names a player: this is their craft)
     const alerts = (this.lastBaseAlert ||= new Map()),
       team = target.player.team;
-    if (target.isStation && team.players.some(p => p.human) && this.time - (alerts.get(team) ?? -99) > 30) {
+    if (!(this.starfighterMode && this.winner) && target.isStation && team.players.some(p => p.human) && this.time - (alerts.get(team) ?? -99) > 30) {
       alerts.set(team, this.time);
       const v = this.viewer,
         hearer = v && v.team === team ? v : team.players.find(p => p.human);
@@ -3314,7 +3315,7 @@ export class World {
     }
     if (!hull) return;
     const before = target.healthFrac;
-    if (target.player.human && !target.isStation && this.time - (target.lastAlarm ?? -99) > 30) {
+    if (target.player.human && !target.isStation && !(this.starfighterMode && this.winner) && this.time - (target.lastAlarm ?? -99) > 30) {
       const alarm = target.type.str('SFXEvent_Unit_Under_Attack');
       if (alarm && this.time - (this.lastAlarm ?? -99) > 8) {
         target.lastAlarm = this.lastAlarm = this.time;
@@ -4565,12 +4566,12 @@ export class World {
     const low = db.constants.num('Health_Low_Percent_Threshold', 0.33),
       crit = db.constants.num('Health_Critical_Percent_Threshold', 0.1);
     const level = before > crit && after <= crit ? 'Critical' : before > low && after <= low ? 'Low' : null;
-    if (!level || this.time - (this.lastHealthVoice ?? -99) < 5) return;
+    if (!level || this.time - (this.lastHealthVoice ?? -99) < 5 || (this.starfighterMode && this.winner)) return;
     let ev = '',
       who = null,
       from = null;
     if (target.player.human) {
-      ev = target.type.str(`SFXEvent_Health_${level}_Warning`);
+      ev = this.starfighterMode ? craftVoice(target.type, `SFXEvent_Health_${level}_Warning`) : target.type.str(`SFXEvent_Health_${level}_Warning`);
       who = target.player;
       from = target;
     } else if (attacker && attacker.human) {
@@ -7107,9 +7108,14 @@ export class World {
         shield: shieldHit,
         dmg: Math.max(1, Math.round(shdBefore - (hit.shield || 0) + (hpBefore - (hit.health || 0))))
       });
-      if (hit.id === this.possessedEntityId && hit.maxHealth > 0 && hit.health / hit.maxHealth < 0.35 && this.time - (hit._lowWarnAt || -10) > 6.0) {
+      // (in the Starfighter modes, once each time the hull drops below it, and not once a side has won)
+      const low = hit.maxHealth > 0 && hit.health / hit.maxHealth < 0.35;
+      if (!low) hit._lowWarned = false;
+      const again = this.starfighterMode ? !hit._lowWarned && !this.winner : this.time - (hit._lowWarnAt || -10) > 6.0;
+      if (hit.id === this.possessedEntityId && low && again) {
         hit._lowWarnAt = this.time;
-        const lowSfx = hit.type?.str('SFXEvent_Health_Low_Warning');
+        hit._lowWarned = true;
+        const lowSfx = this.starfighterMode ? craftVoice(hit.type, 'SFXEvent_Health_Low_Warning') : hit.type?.str('SFXEvent_Health_Low_Warning');
         if (lowSfx) this.audio.play?.(lowSfx, hx, hy);
       }
     }

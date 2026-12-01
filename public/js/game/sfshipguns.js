@@ -20,7 +20,8 @@ export const GUNS = {
     frigate: { damage: 3 },
     corvette: { damage: 1.4 },
     raider: {},
-    station: { scatter: 0.5 }
+    station: { scatter: 0.5 },
+    transport: {}
   },
   1125571106: {
     flagship: { damage: 0.157 },
@@ -28,7 +29,8 @@ export const GUNS = {
     frigate: { damage: 0.17 },
     corvette: { damage: 1.75 },
     raider: { damage: 1.3 },
-    station: {}
+    station: {},
+    transport: {}
   },
   1976399102: {
     flagship: { damage: 0.147 },
@@ -36,7 +38,8 @@ export const GUNS = {
     frigate: { damage: 0.107 },
     corvette: { damage: 3.3 },
     raider: { damage: 0.45 },
-    station: {}
+    station: {},
+    transport: {}
   }
 };
 
