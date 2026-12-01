@@ -81,7 +81,7 @@ export const SF_FACTIONS = {
         aiBombers: ['Y-Wing_Squadron', 'B-Wing_Squadron'],
         roster: [
           { key: 'Rebel_X-Wing_Squadron', kind: 'multirole', name: 'X-Wing', role: 'Fighter', desc: 'Balanced shields, quad lasers, and 6 proton torpedoes.', bp: 0 },
-          { key: 'VWing_Squadron_R', kind: 'interceptor', name: 'V-Wing', role: 'Interceptor', desc: 'Fast-firing close-range dogfighter with no ordnance.', bp: 0 },
+          { key: 'VWing_Squadron_R', kind: 'interceptor', name: 'V-Wing', role: 'Interceptor', desc: 'Fast-firing close-range dogfighter with a linked shot.', bp: 0 },
           { key: 'Z95_Headhunter_Rebel_Squadron', kind: 'multirole', name: 'Z-95 Headhunter', role: 'Fighter', desc: 'Heavy shields and 8 concussion missiles.', bp: 0 },
           { key: 'Y-Wing_Squadron', kind: 'bomber', name: 'Y-Wing', role: 'Bomber', desc: '12 proton torpedoes and a dorsal ion auto-turret.', bp: 0 },
           { key: 'A_Wing_Squadron', kind: 'interceptor', name: 'A-Wing', role: 'Interceptor', desc: 'Top speed, tight turn rate, and 6 concussion missiles.', bp: ELITE_BP_COST, elite: true },
@@ -175,7 +175,7 @@ export const SF_FACTIONS = {
         aiBombers: ['Skipray_Squadron'],
         roster: [
           { key: 'Underworld_Pirate_Fighter_Squadron', kind: 'multirole', name: 'Pirate Fighter', role: 'Fighter', desc: 'Sturdy frontline fighter armed with 8 concussion missiles.', bp: 0 },
-          { key: 'VWing_Squadron_P', kind: 'interceptor', name: 'Pirate V-Wing', role: 'Interceptor', desc: 'Light, fast-firing dogfighter with no ordnance.', bp: 0 },
+          { key: 'VWing_Squadron_P', kind: 'interceptor', name: 'Pirate V-Wing', role: 'Interceptor', desc: 'Light, fast-firing dogfighter with a linked shot.', bp: 0 },
           { key: 'Z95_Headhunter_Underworld_Squadron', kind: 'multirole', name: 'Z-95 Headhunter', role: 'Fighter', desc: 'Shielded raider armed with 6 proton torpedoes.', bp: 0 },
           { key: 'Skipray_Squadron', kind: 'bomber', name: 'Skipray Blastboat', role: 'Bomber', desc: 'Armored gunboat with 12 proton torpedoes and an ion turret.', bp: 0 },
           { key: 'StarViper_Squadron', kind: 'interceptor', name: 'StarViper', role: 'Interceptor', desc: 'High agility, heavy lasers, and 6 concussion missiles.', bp: ELITE_BP_COST, elite: true },
@@ -206,7 +206,7 @@ export const SF_FACTIONS = {
         aiBombers: ['Clone_BTLB_Y_Wing_Squadron_Buildable', 'NTB_630_Squadron_Buildable'],
         roster: [
           { key: 'ARC_170_Squadron_Buildable', kind: 'multirole', name: 'ARC-170', role: 'Fighter', desc: 'Heavy clone fighter with a tail gunner and 6 proton torpedoes.', bp: 0 },
-          { key: 'Clone_Nimbus_V_Wing_Squadron_Buildable', kind: 'interceptor', name: 'V-Wing', role: 'Interceptor', desc: 'Fast-firing close-range dogfighter with no ordnance.', bp: 0 },
+          { key: 'Clone_Nimbus_V_Wing_Squadron_Buildable', kind: 'interceptor', name: 'V-Wing', role: 'Interceptor', desc: 'Fast-firing close-range dogfighter with 6 concussion missiles.', bp: 0 },
           { key: 'Clone_Z95_Headhunter_Squadron_Buildable', kind: 'multirole', name: 'Clone Z-95', role: 'Fighter', desc: 'Shielded clone Headhunter with 8 concussion missiles.', bp: 0 },
           { key: 'Clone_BTLB_Y_Wing_Squadron_Buildable', kind: 'bomber', name: 'BTL-B Y-Wing', role: 'Bomber', desc: '12 proton torpedoes and a dorsal ion turret.', bp: 0 },
           { key: 'Eta2_Actis_Squadron_Buildable', kind: 'interceptor', name: 'Eta-2 Actis', role: 'Interceptor', desc: 'Jedi interceptor: the fastest, tightest-turning craft in the fleet.', bp: ELITE_BP_COST, elite: true },
@@ -266,7 +266,7 @@ export const SF_FACTIONS = {
         aiFighters: ['Vulture_Squadron_Buildable', 'TriFighter_Squadron_Buildable', 'Belbullab22_Squadron_Buildable'],
         aiBombers: ['Hyena_Squadron_Buildable', 'Belbullab24_Squadron_Buildable'],
         roster: [
-          { key: 'Vulture_Squadron_Buildable', kind: 'multirole', name: 'Vulture Droid', role: 'Fighter', desc: 'Seven-droid swarm with light lasers and energy torpedoes.', bp: 0 },
+          { key: 'Vulture_Squadron_Buildable', kind: 'multirole', name: 'Vulture Droid', role: 'Fighter', desc: 'Seven-droid swarm with light lasers and a linked shot.', bp: 0 },
           { key: 'TriFighter_Squadron_Buildable', kind: 'interceptor', name: 'Droid Tri-Fighter', role: 'Interceptor', desc: 'Fast, agile droid interceptor with a heavy nose cannon.', bp: 0 },
           { key: 'Belbullab22_Squadron_Buildable', kind: 'multirole', name: 'Belbullab-22', role: 'Fighter', desc: 'Shielded heavy fighter with rapid triple lasers.', bp: 0 },
           { key: 'Hyena_Squadron_Buildable', kind: 'bomber', name: 'Hyena Bomber', role: 'Bomber', desc: 'Droid bomber with proton torpedoes and concussion bombs.', bp: 0 },
@@ -278,7 +278,7 @@ export const SF_FACTIONS = {
         crafts: {
           Vulture_Squadron_Buildable: { arch: 'light' },
           Belbullab22_Squadron_Buildable: { arch: 'multirole' },
-          TriFighter_Squadron_Buildable: { arch: 'interceptor' },
+          TriFighter_Squadron_Buildable: { arch: 'interceptor', missiles: 6 },
           Mankvim_Squadron_Buildable: { arch: 'interceptor' },
           Hyena_Squadron_Buildable: { arch: 'bomber' },
           Belbullab24_Squadron_Buildable: { arch: 'heavyBomber' },
@@ -589,7 +589,7 @@ export const SF_FACTIONS = {
           TIE_Interceptor_Squadron_Buildable: { arch: 'interceptor' },
           Z95_Squadron_Buildable: { arch: 'multirole' },
           TIE_Bomber_Squadron_Buildable: { arch: 'bomber' },
-          TIE_Raptor_Squadron_Buildable: { arch: 'interceptor' },
+          TIE_Raptor_Squadron_Buildable: { arch: 'interceptor', missiles: 6 },
           Starwing_Squadron_Buildable: { arch: 'heavyBomber' },
           Tetran_Cowall_False_181st_Squadron_MP: { arch: 'heroAce' },
           Jag_127th_Squadron_MP: { arch: 'heroAce' }
@@ -835,19 +835,23 @@ export const FACTION_FLEETS = {
   UNDERWORLD: fleetOf(SF_FACTIONS.ZANN.sources.base, 'ZANN', 'base')
 };
 
+// A faction's row for a source, and the source it is from.
+function rowOf(identity, source) {
+  const own = SF_FACTIONS[identity] || SF_FACTIONS.REBELLION;
+  // a faction the source has no ships for (Thrawn's Revenge's Hapes, a mod's row without its mod): the base game's
+  // Rebels stand in so nothing breaks, and the offer check turns it away
+  if (own.sources[source]) return { row: own.sources[source], from: source, unsupported: false };
+  return { row: (own.sources.base ? own : SF_FACTIONS.REBELLION).sources.base, from: 'base', unsupported: true };
+}
+
 const fleets = new Map();
 export function fleetForFaction(name) {
   const source = sfSource(),
     identity = sfIdentity(name, source);
   const key = source + '|' + identity;
   if (!fleets.has(key)) {
-    let row = SF_FACTIONS[identity] || SF_FACTIONS.REBELLION;
-    // a faction the source has no ships for (Thrawn's Revenge's Hapes, a mod's row without its mod): the base game's
-    // Rebels stand in so nothing breaks, and the offer check turns it away
-    const unsupported = !row.sources[source] && !(source === 'base' && row.sources.base);
-    let from = row.sources[source] ? source : 'base';
-    if (!row.sources[from]) (row = SF_FACTIONS.REBELLION), (from = 'base');
-    const fleet = fleetOf(row.sources[from], identity, from);
+    const { row, from, unsupported } = rowOf(identity, source);
+    const fleet = fleetOf(row, identity, from);
     if (unsupported) fleet.unsupported = true;
     fleets.set(key, fleet);
   }
@@ -881,19 +885,35 @@ export function fleetTypes(fleet, { command = false } = {}) {
 }
 
 // Whether a faction can be offered in the Starfighter modes: every slot holds a ship the game has, and its craft meet
-// the fighter rule. `{ ok, missing: [why, ...] }`.
+// the fighter rule. `{ ok, missing: [why, ...] }`. It reads the table only (fleetForFaction marks the fleet's types,
+// which would stay marked for a battle in another mode), so the menus can ask.
 export function sfFactionOffer(name) {
-  const fleet = fleetForFaction(name);
+  const source = sfSource(),
+    { row, unsupported } = rowOf(sfIdentity(name, source), source);
   const missing = [];
-  if (fleet.unsupported) return { ok: false, missing: [`no ${sfIdentity(name)} ships in ${SF_SOURCES[sfSource()]?.label || 'this game'}`] };
+  if (unsupported) return { ok: false, missing: [`no ${sfIdentity(name)} ships in ${SF_SOURCES[source]?.label || 'this game'}`] };
   for (const slot of SF_SLOTS) {
-    if (slot === 'command' && fleet.command === null) continue;
-    if (!fleet.ships[slot].some(e => exists(entryName(e)))) missing.push(`no ${slot} ship`);
+    if (slot === 'command' && (row.noCommand || !row.command?.length)) continue;
+    if (!(row[slot] || []).some(e => exists(entryName(e)))) missing.push(`no ${slot} ship`);
   }
-  const roster = rosterForFaction(name);
+  const roster = (row.roster || []).filter(r => exists(r.key));
   for (const [kind, n] of Object.entries(SF_FIGHTER_KINDS)) {
     const have = roster.filter(r => r.kind === kind).length;
     if (have < n) missing.push(`${have} ${kind} craft, needs ${n}`);
   }
   return { ok: !missing.length, missing };
+}
+
+// The factions of `list` the Starfighter modes offer (all of them where none has a whole fleet, as with a mod the table
+// does not know).
+export function sfFactionsOf(list) {
+  const ok = list.filter(f => sfFactionOffer(f).ok);
+  return ok.length ? ok : list;
+}
+
+// Each side's faction in a Starfighter battle: the one picked, or where it is not offered one that is (and not the
+// other side's, if it can be helped). The picks are left as they are, for the other modes.
+export function sfPicks(picks, list) {
+  const ok = sfFactionsOf(list);
+  return picks.map((f, t) => (ok.includes(f) ? f : ok.find(x => x !== picks[1 - t]) || ok[0]));
 }

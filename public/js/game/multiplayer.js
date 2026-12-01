@@ -15,7 +15,8 @@ import { listingContent, listLocalPref, setListLocalPref, describeListing, detai
 import { listSaves, getSave, deleteSave, importSaveFile, validate, packSave, unpackSave } from './savegame.js';
 import { inApp } from '../platform.js';
 import { optionBoxes, offersRandomEvents, popCapRowsLayout, popCapSliders, popCapText } from './campaignsettings.js';
-import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog, sfPilotsPerSide } from './starfightermodes.js';
+import { sfFactionsOf } from './sffactions.js';
+import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog, sfPilotsPerSide, DS_VARIANTS, SF_NET_FORMAT } from './starfightermodes.js';
 
 const T = (id, fallback) => {
   const s = db.text.get(id);
@@ -209,12 +210,12 @@ export const GAME_TYPES = [
   },
   {
     id: 8,
-    // Team 1 attacks, Team 2 defends.
+    // The host picks which side attacks (lobby.js advancedOptions).
     type: 'deep_strike',
     text: '',
     desc: '',
     fallback: SF_MODES.deep_strike.label,
-    about: SF_MODES.deep_strike.about + ' Team 1 attacks, Team 2 defends.'
+    about: SF_MODES.deep_strike.about + ' The host picks which team attacks in the options.'
   }
 ];
 const gameType = t => GAME_TYPES.find(g => g.type === t) || GAME_TYPES[2];
@@ -568,8 +569,9 @@ export async function openMultiplayer({
     }
     let failed = null;
     try {
-      // a starfighter battle takes pilots while it is being fought (sfnet.js)
-      games = (await listGames()).filter(g => !g.started || isSfMode(g.mode));
+      // a starfighter battle takes pilots while it is being fought (sfnet.js), and only then: there is no room to wait
+      // in before it
+      games = (await listGames()).filter(g => (isSfMode(g.mode) ? g.started : !g.started));
     } catch (e) {
       failed = e;
       games = [];
@@ -1052,8 +1054,11 @@ async function openStaging(args) {
   if (!dlg) return false;
   const fLabel = f => T(db.faction(f).str('Text_ID'), f);
   const mapName = mapTitle;
-  const factionsFor = [factions[0], factions.find(f => f !== factions[0]) || factions[0]];
-  for (let t = 2; t < MAX_TEAMS; t++) factionsFor.push(factions[t % factions.length]);
+  // The factions to choose from: the Starfighter modes offer only some.
+  const offered = type => (isSfMode(type) ? sfFactionsOf(factions) : factions);
+  const open = offered(options?.type);
+  const factionsFor = [open[0], open.find(f => f !== open[0]) || open[0]];
+  for (let t = 2; t < MAX_TEAMS; t++) factionsFor.push(open[t % open.length]);
 
   const isLand = m => landMaps.includes(m) || mapHeader(m)?.kind === 1;
   const mapPlayers = { get: m => mapHeader(m)?.players || 0 };
@@ -1260,7 +1265,7 @@ async function openStaging(args) {
           s.team = m.team;
         if (typeof m.faction === 'string' && campaign() && menuEntry()) {
         } else if (typeof m.faction === 'string' && campaign() && sidesOf(st.mapFile).includes(m.faction)) s.faction = m.faction;
-        else if (typeof m.faction === 'string' && factions.includes(m.faction)) st.teamFactions[s.team] = m.faction;
+        else if (typeof m.faction === 'string' && offered(st.type).includes(m.faction)) st.teamFactions[s.team] = m.faction;
         if (typeof m.color === 'string' && /^#[0-9a-f]{6}$/i.test(m.color)) {
           s.color = m.color;
           s.auto = false;
@@ -1315,7 +1320,7 @@ async function openStaging(args) {
           else {
             // kept, so following the host into the next battle asks with it too (sfnet.js rejoinBattle)
             password = pw;
-            net.send(0, { k: 'hello', name, version, data, password: pw });
+            net.send(0, { k: 'hello', name, version, data, fmt: SF_NET_FORMAT, password: pw });
           }
         });
       } else if (m.k === 'kicked') leave('The host removed you from the game.');
@@ -1335,7 +1340,7 @@ async function openStaging(args) {
         }
       }
     });
-    net.send(0, { k: 'hello', name, version, data, ...(password ? { password } : {}) });
+    net.send(0, { k: 'hello', name, version, data, fmt: SF_NET_FORMAT, ...(password ? { password } : {}) });
   }
   const offClosed = track('closed', why => {
     if (!started) leave(why === 'host left' ? 'The host closed the game.' : 'The connection to the game was lost (' + why + ').');
@@ -1508,7 +1513,22 @@ async function openStaging(args) {
         full = n >= sidePilots();
       const b = document.createElement('button');
       b.style.cssText = `flex:1;padding:12px 10px;background:${t === me?.team ? '#2c2614' : '#17140c'};border:1px solid ${full ? '#5a4a2a' : '#a88d3a'};color:${full ? '#7a705a' : '#f2e2b0'};cursor:${full ? 'default' : 'pointer'};font:inherit`;
-      b.innerHTML = `<div style="font-size:14px;font-weight:bold">${teamLabel(t).toUpperCase()}</div><div style="font-size:12px;margin-top:4px">${st.teamFactions?.[t] ? fLabel(st.teamFactions[t]) : ''}</div><div style="font-size:11px;margin-top:6px;color:#bfb08a">${n}/${sidePilots()} PILOTS${full ? ' · FULL' : ''}</div>`;
+      // (the host's names as text, never as markup)
+      const line = (css, text) => {
+        const d = document.createElement('div');
+        d.style.cssText = css;
+        d.textContent = text;
+        b.appendChild(d);
+      };
+      let facName = '';
+      try {
+        facName = st.teamFactions?.[t] ? String(fLabel(st.teamFactions[t]) ?? '') : '';
+      } catch {
+        facName = String(st.teamFactions?.[t] ?? '');
+      }
+      line('font-size:14px;font-weight:bold', String(teamLabel(t)).toUpperCase());
+      line('font-size:12px;margin-top:4px', facName);
+      line('font-size:11px;margin-top:6px;color:#bfb08a', `${n}/${sidePilots()} PILOTS${full ? ' · FULL' : ''}`);
       b.disabled = full;
       b.onclick = () => pick(t);
       row.appendChild(b);
@@ -1574,8 +1594,8 @@ async function openStaging(args) {
     compact: true
   });
   dockSeedBar(dlg, seeds);
-  // Deep Strike's teams are its two roles: Team 1 attacks, Team 2 defends.
-  const teamLabel = t => (st.type === 'deep_strike' ? (t === 0 ? 'Attackers' : 'Defenders') : `${T('TEXT_TEAM', 'Team')} ${t + 1}`);
+  // Deep Strike's teams are its two roles: the host picks which attacks.
+  const teamLabel = t => (st.type === 'deep_strike' ? (t === (st.dsAttacker === 1 ? 1 : 0) ? 'Attackers' : 'Defenders') : `${T('TEXT_TEAM', 'Team')} ${t + 1}`);
   const starts = startMarks(dlg, teamLabel);
   const preview = async m => {
     seeds.update();
@@ -1761,7 +1781,7 @@ async function openStaging(args) {
       else
         dlg.combo(
           `IDC_PLAYER_FACTION_${r}`,
-          factions.map(f => ({ value: f, label: fLabel(f) })),
+          offered(st.type).map(f => ({ value: f, label: fLabel(f) })),
           st.teamFactions[s.team],
           v => change('faction', v)
         );
@@ -1822,7 +1842,7 @@ async function openStaging(args) {
                 T('TEXT_MAP', 'Map'),
                 `${mapPlayers.get(st.mapFile) ? `(${mapPlayers.get(st.mapFile)}) ` : ''}${mapName(st.mapFile)} (${kindLabel(st.mapFile)})`
               ],
-              ...(st.type === 'deep_strike' ? [['Roles', 'Team 1 Attackers · Team 2 Defenders']] : []),
+              ...(st.type === 'deep_strike' ? [['Roles', st.dsAttacker === 1 ? 'Team 1 Defenders · Team 2 Attackers' : 'Team 1 Attackers · Team 2 Defenders'], ['Target', DS_VARIANTS[st.dsVariant] || 'Random']] : []),
               ['Side Swap', 'On after match']
             ]
           : [
@@ -2047,7 +2067,11 @@ async function openStaging(args) {
       spaceWorker: !starfighter() && !new URLSearchParams(location.search).has('nospaceworker'),
       ...(isLand(st.mapFile) && st.shooter ? { shooter: true } : {}),
       ...(starfighter()
-        ? { spaceBattlefront: true, starfighterMode: st.type, ...(st.type === 'deep_strike' ? { sfOptions: { attackerTeam: 0 } } : {}) }
+        ? {
+            spaceBattlefront: true,
+            starfighterMode: st.type,
+            ...(st.type === 'deep_strike' ? { sfOptions: { attackerTeam: st.dsAttacker === 1 ? 1 : 0, ...(DS_VARIANTS[st.dsVariant] ? { variant: st.dsVariant } : {}) } } : {})
+          }
         : !isLand(st.mapFile) && st.spaceBattlefront
           ? { spaceBattlefront: true }
           : {}),

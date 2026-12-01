@@ -6,7 +6,7 @@ import { db } from '../gamedata.js';
 import { simRandom } from './simrandom.js';
 import { skillOf } from './aidifficulty.js';
 import { localOdds } from './fotgflightai.js';
-import { DS_STRIKE_HITS, DS_STRIKE_HOLD, DS_STRIKE_TIME } from './deepstrike.js';
+import { DS_STRIKE_HITS } from './deepstrike.js';
 import { ELITE_BP_COST, normalizeSquadStats, strikeWeight } from './starfighterfleets.js';
 
 // How long a commander keeps a squadron on a reinforce or hunt order before it may send it elsewhere.
@@ -47,6 +47,8 @@ const order = (sq, kind, target) => {
 
 export const aiMethods = {
   // `near`: a Fleet Battle wave jumps in a few thousand units from this ship, facing it, instead of anywhere.
+  // Bombers come only as a strike, an event: they fly for the side's commander, so they take no AI pilot's seat, and
+  // what they do earns no pilot Battle Points or score.
   spawnAiWave(st, bomber = false, count = 1, near = null) {
     const pool = bomber ? st.fleet.aiBombers : st.fleet.aiFighters;
     const valid = pool.map(n => db.type(n)).filter(Boolean);
@@ -56,14 +58,14 @@ export const aiMethods = {
     const humansOnTeam = [...this.playerState.values()].filter(x => x.player.human && x.player.team === st.team).length;
     const maxHeroes = humansOnTeam >= 4 ? 2 : 1;
     for (let i = 0; i < count; i++) {
-      const pilot = pilots[st.aiWaveSeq++ % pilots.length] || st.owner;
-      const ps = this.playerState.get(pilot.id);
+      const pilot = bomber ? st.owner : pilots[st.aiWaveSeq++ % pilots.length] || st.owner;
+      const ps = bomber ? null : this.playerState.get(pilot.id);
       let t = valid[Math.floor(simRandom() * valid.length)];
       let heroEntry = null;
       // Allow AI pilots to spend earned Battle Points to jump in as faction Hero Ships, when the commander judges it the
       // moment (see heroMoment).
       // A side with pilots on it keeps a Hero slot free for them: the AI flies a Hero only when one more still leaves one.
-      if (!bomber && ps && st.heroCooldown <= 0 && !(st.aiHeroCooldown > 0) && this.heroMoment(st)) {
+      if (ps && st.heroCooldown <= 0 && !(st.aiHeroCooldown > 0) && this.heroMoment(st)) {
         st.heroActives = st.heroActives.filter(h => h && !h.dead && (!h.isSquad || h.fighters.some(f => !f.dead)));
         if (st.heroActives.length + (humansOnTeam ? 1 : 0) < maxHeroes) {
           const heroPool = st.fleet.roster.filter(r => r.hero && ps.bp >= r.bp && db.type(r.key));
@@ -79,14 +81,14 @@ export const aiMethods = {
       if (!heroEntry && ps && ps.bp >= ELITE_BP_COST && simRandom() < 0.25) {
         const nextHero = Math.min(...st.fleet.roster.filter(r => r.hero).map(r => r.bp));
         const saving = ps.bp >= nextHero * 0.6;
-        const elites = st.fleet.roster.filter(r => r.elite && db.type(r.key) && !!isBomberEntry(r) === !!bomber);
+        const elites = st.fleet.roster.filter(r => r.elite && db.type(r.key) && !isBomberEntry(r));
         if (!saving && elites.length) {
           eliteEntry = elites[Math.floor(simRandom() * elites.length)];
           t = db.type(eliteEntry.key);
           ps.bp = Math.max(0, ps.bp - eliteEntry.bp);
         }
       }
-      const at = this.kind === 'bf2_fleet_battle' ? this.bf2LaunchPoint(st, near) : this.wavePoint(st);
+      const at = this.rules.wavePoint(this, st, near);
       const sq = this.world.spawn(t, pilot, at.x, at.y, at.heading);
       if (!sq) continue;
       normalizeSquadStats(sq, !!heroEntry);
@@ -121,7 +123,7 @@ export const aiMethods = {
     for (const sq of waves) {
       const weight = strikeWeight(sq);
       for (const f of sq.isSquad ? sq.fighters : [sq]) {
-        f.sfEventBomber = true; // 1.85x damage to ships and their hardpoints
+        f.sfEventBomber = true; // (its hits on ships as its mode's rules say: starfightermode.js damageScale)
         f.sfStrikeWeight = weight;
         units.push(f);
       }
@@ -137,7 +139,7 @@ export const aiMethods = {
       kind: 'bomber_raid',
       attackerTeamId: atkSt.team.id,
       units,
-      expiresAt: this.time + (this.kind === 'deep_strike' ? DS_STRIKE_TIME : 85)
+      expiresAt: this.time + this.rules.strikeTime
     };
     // Both commanders answer it at once (see directAiWaves).
     for (const st of this.teamState.values()) st.cmdNext = 0;
@@ -158,24 +160,28 @@ export const aiMethods = {
 
   // Whether now is the moment for this side's AI pilots to spend Battle Points on a Hero.
   // Eager (Easy) buys as soon as it can. Measured (Medium) holds off through the opening minute and a half.
-  // Tactical (Hard) buys to win a phase: in Fleet Battle when either side is on offense (to drive the push home, or to
+  // Tactical (Hard) buys to win a phase: in Flash Action when either side is on offense (to drive the push home, or to
   // break the enemy's) or when the morale bar is running against it; in Fleet Battle when level or behind on tickets,
   // or once the battle is four minutes old.
   heroMoment(st) {
     const timing = this.commandSkill(st).heroTiming;
     if (timing === 'eager') return true;
     if (timing === 'measured') return this.phase !== 'dogfight' || this.time > 90;
-    if (this.kind === 'deep_strike') {
-      // Attackers buy for the final assault (the last phase); defenders once the raiders reach the target itself.
-      const t = this.deepStrikeSides().def?.target;
-      const hurt = t && t.maxHealth > 0 && this.variant !== 'convoy' ? t.health / t.maxHealth : 1;
-      return st.attacking ? this.dsPhase >= 3 : this.dsPhase >= 2 || hurt < 0.6;
-    }
-    if (this.kind === 'flash_action') {
-      if (this.attackerTeamIdx >= 0 && this.phase !== 'dogfight') return true;
-      const against = st.index === 0 ? -this.morale : this.morale;
-      return against > 40;
-    }
+    return this.rules.heroMoment(this, st);
+  },
+  // (the Tactical answer in each mode: MODE_RULES heroMoment)
+  flashHeroMoment(st) {
+    if (this.attackerTeamIdx >= 0 && this.phase !== 'dogfight') return true;
+    const against = st.index === 0 ? -this.morale : this.morale;
+    return against > 40;
+  },
+  deepStrikeHeroMoment(st) {
+    // Attackers buy for the final assault (the last phase); defenders once the raiders reach the target itself.
+    const t = this.deepStrikeSides().def?.target;
+    const hurt = t && t.maxHealth > 0 && this.variant !== 'convoy' ? t.health / t.maxHealth : 1;
+    return st.attacking ? this.dsPhase >= 3 : this.dsPhase >= 2 || hurt < 0.6;
+  },
+  bf2HeroMoment(st) {
     const enemy = this.otherTeam(st);
     // Fleet Battle: when level or behind on tickets, or once the battle is four minutes old.
     return !enemy || st.tickets <= enemy.tickets || this.time > 240;
@@ -217,7 +223,7 @@ export const aiMethods = {
   // commander holds it while there is no opening, for at most its difficulty's strikeHold seconds per strike (and in
   // Deep Strike DS_STRIKE_HOLD).
   holdBomberStrike(atkSt) {
-    const max = Math.min(this.commandSkill(atkSt).strikeHold, this.kind === 'deep_strike' ? DS_STRIKE_HOLD : Infinity);
+    const max = Math.min(this.commandSkill(atkSt).strikeHold, this.rules.strikeHold);
     atkSt.strikeHeld = atkSt.strikeHeld || 0;
     if (max <= 0 || atkSt.strikeHeld >= max || this.strikeWindow(atkSt)) {
       atkSt.strikeHeld = 0;
@@ -437,7 +443,7 @@ export const aiMethods = {
       // leans toward the enemies in it, so the fights are spread all over. Of the ships only the focus-fire corvettes
       // are worth attacking, when there are no enemy squadrons.
       const points = this.bf2Sectors(squads.length);
-      for (const sq of pool) if (sq.sfSector === undefined) sq.sfSector = st.sectorSeq = (st.sectorSeq || 0) + 1;
+      for (const sq of pool) if (sq.sfSector === undefined) sq.sfSector = ++st.sectorSeq;
       this.pairOff([...pool], enemyFighters, taken, give, (sq, at) => 0.5 * dist3(at, points[sq.sfSector % points.length]));
       const corvettes = enemy.escorts.filter(u => u && !u.dead && !u.hyper && u.sfFocus);
       if (corvettes.length) for (const sq of [...pool]) give(sq, 'attack', nearest(arrival(leadOf(sq)), corvettes));

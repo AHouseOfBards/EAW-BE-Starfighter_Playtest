@@ -433,7 +433,14 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       }
     };
 
-    for (const obs of world.units) {
+    // (and in the Starfighter modes, the map's decorations: main.js placeScenery)
+    const scenery = world.starfighterMode && world.sfScenery;
+    // (joined once a step for every craft)
+    if (scenery && world._bfObsAt !== world.time) {
+      world._bfObsAt = world.time;
+      world._bfObs = world.units.concat(scenery);
+    }
+    for (const obs of scenery ? world._bfObs : world.units) {
       if (obs.dead || obs === u || obs.isFighter) continue;
       if (obs.type && (obs.type.bool('Is_Nebula') || obs.type.bool('Is_Ion_Storm'))) continue;
       const isAstField = obs.type && obs.type.bool('Is_Asteroid_Field');

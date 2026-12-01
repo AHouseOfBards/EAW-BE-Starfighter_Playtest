@@ -56,8 +56,22 @@ export function boltSize(u, proj) {
   return !u.isFighter && ordnance(proj) ? SHIP_ORDNANCE : 1;
 }
 
+// A missile's damage to a fighter, before the game's armour table (a torpedo's is torpFighterDamage, aidifficulty.js).
+export const MISSILE_FIGHTER_DAMAGE = 42;
+
+// Whether a starfighter's shot of `proj` hits shields, whatever a game's data says: its torpedoes and bombs go
+// through them, its missiles and rockets do not. Null for any other shot, or one not from a starfighter.
+export function craftShields(from, proj) {
+  if (!from?.isFighter) return null;
+  const n = proj?.name || '';
+  if (/TORP|BOMB/i.test(n)) return false;
+  if (/MISSILE|ROCKET/i.test(n)) return true;
+  return null;
+}
+
 // Sets up a shot as it is launched (sim.js launch), if it is a torpedo or missile.
 export function armOrdnance(made) {
+  made.shields = craftShields(made.from, made.def) ?? made.shields;
   if (!made.missile) return;
   made.cover = true;
   const torpedo = /TORP/i.test(made.def?.name || ''),
@@ -149,16 +163,19 @@ export function seekPoint(p, t, dt, out) {
 export function coverIn(world) {
   if (world.sfCoverAt === world.time && world.sfCover) return world.sfCover;
   world.sfCoverAt = world.time;
-  return (world.sfCover = world.units.filter(
-    u =>
-      !u.dead &&
-      !u.isFighter &&
-      !u.isPad &&
-      u.player.id < 0 &&
-      (u.rawModel || u.coll || u.hpShapeColl || u.hpColl) &&
-      !u.type.bool('Is_Nebula') &&
-      !u.type.bool('Is_Ion_Storm')
-  ));
+  // (and the map's decorations: main.js placeScenery)
+  return (world.sfCover = world.units
+    .filter(
+      u =>
+        !u.dead &&
+        !u.isFighter &&
+        !u.isPad &&
+        u.player.id < 0 &&
+        (u.rawModel || u.coll || u.hpShapeColl || u.hpColl) &&
+        !u.type.bool('Is_Nebula') &&
+        !u.type.bool('Is_Ion_Storm')
+    )
+    .concat(world.sfScenery || []));
 }
 
 // The rocks filed by the cells of a coarse grid they reach into (with room for a step), so a shot looks only at those
@@ -172,7 +189,7 @@ function coverNear(world, x, y) {
   if (!g || g.list !== list && (g.n !== list.length || g.first !== list[0] || g.last !== list[list.length - 1])) {
     g = world.sfCoverGrid = { n: list.length, first: list[0], last: list[list.length - 1], cells: new Map() };
     for (const o of list) {
-      const r = Math.max(o.visualRadius || 0, o.collR || 0, o.hitA || 0, o.hitB || 0) + COVER_STEP;
+      const r = Math.max(o.visualRadius || 0, o.collR || 0, o.hitA || 0, o.hitB || 0, o.isScenery ? o.hitRadius : 0) + COVER_STEP;
       for (let ix = Math.floor((o.x - r) / COVER_CELL); ix <= Math.floor((o.x + r) / COVER_CELL); ix++)
         for (let iy = Math.floor((o.y - r) / COVER_CELL); iy <= Math.floor((o.y + r) / COVER_CELL); iy++) {
           const k = coverKey(ix, iy);
@@ -192,7 +209,7 @@ export function coverHit(world, x0, y0, z0, x1, y1, z1) {
   let best = -1;
   const step = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
   for (const o of step > COVER_STEP ? coverIn(world) : coverNear(world, x1, y1)) {
-    const r = Math.max(o.visualRadius || 0, o.collR || 0, o.hitA || 0, o.hitB || 0) + step;
+    const r = Math.max(o.visualRadius || 0, o.collR || 0, o.hitA || 0, o.hitB || 0, o.isScenery ? o.hitRadius : 0) + step;
     if ((o.x - x1) ** 2 + (o.y - y1) ** 2 + ((o.z || 0) - z1) ** 2 > r * r) continue;
     const t = world.meshStepNormal(o, x0, y0, z0, x1, y1, z1, null);
     if (t >= 0 && (best < 0 || t < best)) best = t;

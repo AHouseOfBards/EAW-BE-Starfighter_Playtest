@@ -5,6 +5,7 @@
 // topBarModel works out the words, and drawTopBar gives each one its own space, so a long name cannot run into another.
 
 import { drawFit } from './hudtext.js';
+import { HERO_BP_COST } from './sffactions.js';
 
 const OURS = '#5cf2ff',
   THEIRS = '#ff6b52',
@@ -165,7 +166,7 @@ export function drawTopBar(ctx, sf, { cx, width, scale: k, fontUi, fontNum, unde
   const bpX = x + w + 8 * k,
     bpY = y + 8 * k,
     bpH = 26 * k,
-    hero = sf.bp >= 1200;
+    hero = sf.bp >= HERO_BP_COST;
   const bpBg = ctx.createLinearGradient(0, bpY, 0, bpY + bpH);
   bpBg.addColorStop(0, 'rgba(66, 55, 20, 0.94)');
   bpBg.addColorStop(1, 'rgba(20, 17, 8, 0.96)');

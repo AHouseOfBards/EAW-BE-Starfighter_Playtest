@@ -877,9 +877,7 @@ export class ChaseView {
     }
     const key = keyName(keysOf('DIRECT_VIEW')[0] || null);
     this.note.textContent = `Mouse to look, wheel to zoom, left button fires at the reticle, ${key} for the battle view`;
-    if (this.note) {
-      this.note.style.display = on && this.mode === 'orbit' ? 'block' : 'none';
-    }
+    this.note.style.display = on && this.mode === 'orbit' ? 'block' : 'none';
     this.reticle.style.display = on ? 'block' : 'none';
     document.body.classList.toggle('chase-view', on);
   }
@@ -1022,7 +1020,8 @@ export class ChaseView {
             col += hotWhite * (fineStreak * 1.45 + pow(z, 3.0) * 0.85);
 
             // Reversion shockwave bright lip right at the peeling edge
-            float shockLip = exitT > 0.01 ? exp(-pow((vUv.y - (1.0 - exitT * 1.18)) * 14.0, 2.0)) * (1.0 - exitT) : 0.0;
+            float lipE = (vUv.y - (1.0 - exitT * 1.18)) * 14.0;
+            float shockLip = exitT > 0.01 ? exp(-lipE * lipE) * (1.0 - exitT) : 0.0;
             col += hotWhite * shockLip * 1.2;
 
             // Extra strong & opaque in tunnel so stationary space never shows through; cleanly opens into realspace on exit

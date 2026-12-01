@@ -1,5 +1,6 @@
 import { ScanAhead } from './scanjobs.js';
-import { gunsRest, heatShot, isGun } from './sfheat.js';
+import { addHeat, gunsLocked, gunsRest, heatOf, heatShot, isGun } from './sfheat.js';
+import { ALT_FIRE, altWeapon, sfAltFire } from './sfaltfire.js';
 import { TacticalMarker } from './tacticalobjects.js';
 import { FighterMoves } from './fightermoves.js';
 import { FighterDecisions } from './fighterdecisions.js';
@@ -66,7 +67,8 @@ import { leadPoint, fieldPassed, mergeWings, recheckForces, wingSpeed, dropEscor
 import { basisOf } from '../particlesim.js';
 import { unitNameFor } from './unitnames.js';
 import { CombatMods, MOD, SPACE, bonusSourceDefs, bonusTypeFits, bonusOwnerFits } from './combatmods.js';
-import { armOrdnance, boltSize, chaseReaches, coverHit, gunSpeed, seekPoint, SEEK_FUSE, SEEK_FUSE_MIN, TORPEDO_MIN_RANGE } from './sfordnance.js';
+import { pilotArmor, scatterVsFighter } from './sfshipguns.js';
+import { armOrdnance, boltSize, craftShields, chaseReaches, coverHit, gunSpeed, seekPoint, SEEK_FUSE, SEEK_FUSE_MIN, MISSILE_FIGHTER_DAMAGE, TORPEDO_MIN_RANGE } from './sfordnance.js';
 import { pastPlace } from './sfhits.js';
 import { normalizeLaunched } from './starfighterfleets.js';
 import { sfCraftBall, sfCraftScale, sfCraftSize, sfShipScale, sfWeaponVfx } from './shipscale.js';
@@ -2094,7 +2096,12 @@ export class Squad {
     // A Starfighter battle flies a mod's big squadrons at our own sizes (starfighterdefs.js squadSizeFor).
     if (world.starfighterMode && members.length > 1) {
       const fit = squadSizeFor(type, db.type(members[0]));
-      if (fit && fit < members.length) members = members.slice(0, fit);
+      if (fit && fit < members.length) {
+        // (its named pilot still flies, and leads: a mod lists that pilot after the wingmen)
+        const named = members.find(n => db.type(n)?.bool('Is_Named_Hero'));
+        members = members.slice(0, fit);
+        if (named && !members.includes(named)) members = [named, ...members.slice(0, fit - 1)];
+      }
     }
     const offsets = type.tuples('Squadron_Offsets').map(t => t.map(parseFloat));
     this.stacked = offsets.some(o => o[2]);
@@ -2212,6 +2219,11 @@ export const SF_ION_IMMUNE = 10;
 // The seconds between a Y-wing's (and the other bombers') ion turret shots, and between the Falcon's laser turret's.
 export const SF_ION_TURRET_EVERY = 8;
 const SF_LASER_TURRET_EVERY = 0.8;
+// In the Starfighter modes a craft's shields recharge only once it has gone this long without a hit (seconds), so
+// steady or shared fire wears them down.
+export const SF_SHIELD_PAUSE = 3;
+// ...and then at this share of their usual speed.
+export const SF_SHIELD_RECHARGE = 0.4;
 
 export class World {
   constructor({ scene, fx, audio, map }) {
@@ -3158,27 +3170,8 @@ export class World {
     // Invincible rear Hangar ship & spawn-protection immunity: newly hyperspaced player squadrons cannot be damaged by spawn-campers
     if (target.sfInvincible) return;
     if ((target.spawnProtectUntil || 0) > this.time) return;
-    // Event Heavy Bombers in Starfighter Mode deal 1.85x damage to capital ships, frigates, and escorts (the big Protect/Intercept objective.)
-    // (a Deep Strike strike's torpedoes do set shares of their objective instead: deepstrike.js strikeHit)
-    if (this.starfighterMode && this.starfighterMode.kind !== 'deep_strike' && !target.isFighter && opts?.from?.sfEventBomber) {
-      // weighted so each faction's strike lands about as hard (starfighterfleets.js strikeWeight)
-      amount *= 1.85 * (opts.from.sfStrikeWeight || 1);
-    }
-    // Deep Strike: the bomber strikes do the real damage to the target and its cruisers, pilots' guns much less, and
-    // their guns go a little easier on fighters.
-    if (this.starfighterMode?.kind === 'deep_strike' && opts?.from && (!target.isFighter !== !opts.from.isFighter || target.sfLoad !== undefined)) {
-      amount *= this.starfighterMode.deepStrikeHitScale(target, opts.from, amount, opts);
-    }
-    // In Starfighter Space Battle mode, capital/frigate/escort ship-vs-ship fire is heavily damped
-    // so fleets trade dramatic cinematic volleys without melting each other: starfighters & bombers decide objectives.
-    if (this.starfighterMode && !target.isFighter && opts?.from && !opts.from.isFighter) {
-      amount *= this.starfighterMode.kind === 'bf2_fleet_battle' ? 0.05 : 0.12;
-    }
-    // In Fleet Battle (BF2), set-piece capital/frigate anti-fighter guns are toned down (0.38x) so the fight stays
-    // a starfighter brawl while corvettes remain the real anti-fighter threat.
-    if (this.starfighterMode?.kind === 'bf2_fleet_battle' && target.isFighter && opts?.from?.sfSetPiece) {
-      amount *= 0.38;
-    }
+    // (the Starfighter modes' own rules for what a hit does: starfightermode.js damageScale)
+    if (this.starfighterMode) amount *= this.starfighterMode.damageScale(target, amount, opts);
     const hook = this.onUnitHit,
       from = opts && opts.from;
     if (target.dead || inJump(target) || target.invulnerable || target.limbo) return this.applyDamage(target, amount, opts);
@@ -3247,12 +3240,14 @@ export class World {
     if (quiet) x = undefined;
     // Battlefront player survivability tuning (does not affect RTS AI-vs-AI balance):
     // Scales with AI difficulty so Easy stays forgiving while Hard removes hidden player toughness cheats.
-    if (this.isPossessed(target)) {
+    // (only against AI fire: between human pilots every hit counts in full)
+    if (this.isPossessed(target) && !this.isPossessed(from || attacker)) {
       const sk = skillOf(this, from || attacker);
       if (from && !from.isFighter && /MISSILE|TORP/i.test(damageType || '')) amount *= sk.playerMissileTaken;
       if (!(target.maxShield > 0)) amount *= sk.playerHullTaken;
     }
     target.lastHitTime = this.time;
+    target.lastHitByPilot = this.isPossessed(from || attacker);
     target.radarHit = 3;
     if (attacker) {
       this.lastCombat = this.time;
@@ -3277,7 +3272,7 @@ export class World {
       const inc = Math.trunc(LOGIC_FPS * db.constants.num('Depleted_Shield_Damage_Increment', 0.25)) / LOGIC_FPS;
       if (inc > 0) target.shieldDownTimer = Math.min(db.constants.num('Depleted_Shield_Disable_Time', 5), target.shieldDownTimer + inc);
     } else if (shields && target.shield > 0 && target.maxShield > 0) {
-      const k = db.damageMod(damageType, target.shieldArmor),
+      const k = (this.starfighterMode && pilotArmor(target, from, proj, damageType, true)) ?? db.damageMod(damageType, target.shieldArmor),
         d = amount * k,
         took = Math.min(d, target.shield);
       target.shield -= took;
@@ -3326,7 +3321,7 @@ export class World {
         this.audio.playFor(target.player, alarm, target);
       }
     }
-    let d = amount * db.damageMod(damageType, target.armor);
+    let d = amount * ((this.starfighterMode && pilotArmor(target, from, proj, damageType, false)) ?? db.damageMod(damageType, target.armor));
     if (this.viewerSees(target)) {
       // Impacts from a fleet ship's guns are as much larger as its shots are (shipscale.js); a joined pilot's page,
       // which runs this with its mode set aside, is handed the size (sfnet.js).
@@ -4011,14 +4006,16 @@ export class World {
       if (u.shieldDownTimer > 0) u.shieldDownTimer -= dt;
       const base = (this.shieldInterval ??= Math.max(0.05, db.constants.num('ShieldRechargeIntervalInSecs', 3)));
       const every = Math.max(0.05, base * u.mods.shieldInterval);
+      if (this.starfighterMode && u.isFighter && this.time - u.lastHitTime < SF_SHIELD_PAUSE) u.shieldTick = 0;
       if (u.shieldTick + dt >= every) u.ionStormAt = this.ionFieldAt(u) ? this.time : -1;
       u.shieldBarDown = u.shieldDownTimer > 0 || this.inIonStorm(u);
       if ((u.shieldTick += dt) >= every && u.ionUntil > this.time) u.shieldTick -= every;
       else if (u.shieldTick >= every) {
         u.shieldTick -= every;
         let playerRegenBoost = 1.0;
-        if (this.isPossessed(u) && this.time - (u.lastHitTime || -99) > 4.0) playerRegenBoost = DIFFICULTY[opponentDifficulty(this)].playerRegen;
-        let next = Math.max(0, Math.min(u.maxShield, u.shield + u.shieldRate * base * u.mods.shieldRegen * u.shieldGenerators() * playerRegenBoost));
+        if (this.isPossessed(u) && !u.lastHitByPilot && this.time - (u.lastHitTime || -99) > 4.0) playerRegenBoost = DIFFICULTY[opponentDifficulty(this)].playerRegen;
+        const pace = this.starfighterMode && u.isFighter ? SF_SHIELD_RECHARGE : 1;
+        let next = Math.max(0, Math.min(u.maxShield, u.shield + u.shieldRate * pace * base * u.mods.shieldRegen * u.shieldGenerators() * playerRegenBoost));
         if (u.shieldDownTimer > 0) next = Math.min(next, (this.depletedCap ??= db.constants.num('Depleted_Shield_Regen_Cap', 0.25)));
         const gain = next - u.shield;
         if (gain > 0 && u.energy) {
@@ -4048,7 +4045,10 @@ export class World {
         }
       }
     }
-    if (u.heals && u.player.id >= 0 && !u.construction) for (const h of u.heals) if (!this.sfNoRepair(h)) this.updateHeal(u, dt, h);
+    if (u.heals && u.player.id >= 0 && !u.construction)
+      for (const h of u.heals)
+        if (this.sfSelfHeal(u, h)) !this.netCopy && this.updateSelfHeal(u, dt, h);
+        else if (!this.sfNoRepair(h)) this.updateHeal(u, dt, h);
     if (u.income && u.player.id >= 0 && !(u.income.skirmish && this.campaign)) {
       const inc = u.income;
       let v = inc.value,
@@ -5580,10 +5580,27 @@ export class World {
     }
   }
 
-  // Deep Strike has no ship-to-ship repair (a tender mending the target's escorts undid a third to two thirds of the
-  // attackers' work); repair of craft stays.
+  // A Starfighter hero's self-heal: a heal that applies only to its own type (Wedge_Antilles_Rogue_Xwing_Self_Heal). It
+  // heals the craft itself, at most half its hull over its life.
+  sfSelfHeal(u, h) {
+    return !!this.starfighterMode && h.types.length === 1 && !h.cats.length && h.types[0] === u.type.name.toUpperCase();
+  }
+
+  updateSelfHeal(u, dt, h) {
+    if ((h.timer -= dt) > 0) return;
+    h.timer = h.interval;
+    const room = Math.min(u.maxHealth * 0.5 - (u.sfSelfHealed || 0), u.maxHealth - u.health);
+    if (room <= 0) return;
+    const add = Math.min(room, Math.max(0, u.maxHealth * h.percent + h.amount));
+    u.health += add;
+    u.sfSelfHealed = (u.sfSelfHealed || 0) + add;
+    if (add > 0) this.showHealFeedback(u, h.ownerLook);
+  }
+
+  // Where ships do not mend each other (starfightermode.js MODE_RULES shipRepair): a heal that reaches others and is
+  // not for craft. Repair of craft stays.
   sfNoRepair(h) {
-    return this.starfighterMode?.kind === 'deep_strike' && h.range > 0 && !h.cats.some(c => c === 'FIGHTER' || c === 'BOMBER');
+    return !!this.starfighterMode && !this.starfighterMode.rules.shipRepair && h.range > 0 && !h.cats.some(c => c === 'FIGHTER' || c === 'BOMBER');
   }
 
   updateHeal(u, dt, h = u.heal) {
@@ -5974,7 +5991,7 @@ export class World {
     if (had) bd = (had.x - px) ** 2 + (had.y - py) ** 2;
     // In Fleet Battle, set-piece capitals/frigates reserve their big turbolasers/ion cannons strictly for enemy
     // ships (never shooting tiny fighters with heavy guns) and spread fire across multiple targets.
-    const spreadFire = !!(this.starfighterMode?.kind === 'bf2_fleet_battle' && u.sfSetPiece);
+    const spreadFire = !!(u.sfSetPiece && this.starfighterMode?.rules.spreadFire);
     const hpProjName = String(hp.proj?.name || hp.def?.name || '');
     const isBigGun = spreadFire && /TURBO|ION|HEAVY|TORP|MISSILE/i.test(hpProjName) && !/ANTI_FIGHTER|SMALL_LASER|POINT_DEFENSE/i.test(hpProjName);
     if (isBigGun && had && had.isFighter) {
@@ -6035,8 +6052,8 @@ export class World {
       th = hp.targetHp || (cone && T.hpDriven ? this.nearestHp(T, u) : null);
     // In a starfighter battle a fleet ship's gun holds fire while another ship's hull is between it and its target.
     if (this.starfighterMode && this.sfSightBlocked(u, T, x, y, z)) {
-      // (a Deep Strike gun then looks for another target, rather than wait on that one)
-      if (this.starfighterMode.kind === 'deep_strike') {
+      // (in Deep Strike it then looks for another target, rather than wait on that one)
+      if (this.starfighterMode.rules.blockedLooksAgain) {
         hp.sfBlocked = T;
         hp.sfBlockedUntil = this.time + 1.5;
         hp.target = null;
@@ -6179,6 +6196,7 @@ export class World {
       };
     let spread = 0;
     for (const m of own ? inaccuracy : [inaccuracy]) spread = Math.max(spread, pick(m));
+    if (this.starfighterMode && target.isFighter && !shooter.isFighter && cat !== CAT.MISSILE) spread *= scatterVsFighter(shooter);
     const off = offAim(
       _p4,
       dist,
@@ -6278,8 +6296,9 @@ export class World {
     const mult = shooter.bonus.damage * shooter.mods.damageDealt * (opts && opts.mult ? opts.mult : 1);
     // A fleet ship's shots are drawn to its size and its gun's class in a starfighter battle (shipscale.js); in Fleet
     // Battle a capital ship's laser bolts are drawn 15% smaller, so dense crossfire stays readable.
-    const vfx = this.starfighterMode ? sfWeaponVfx(shooter, proj) * boltSize(shooter, proj) : 1,
-      trim = this.starfighterMode?.kind === 'bf2_fleet_battle' && !shooter.isFighter && cat === CAT.LASER ? 0.85 : 1;
+    const alt = (opts && opts.alt) || null;
+    const vfx = this.starfighterMode ? sfWeaponVfx(shooter, proj) * boltSize(shooter, proj) * (alt ? ALT_FIRE[alt].size : 1) : 1,
+      trim = this.starfighterMode && !shooter.isFighter && cat === CAT.LASER ? this.starfighterMode.rules.shipLaserSize : 1;
     const fired = {
       id: ++shotIds,
       def: proj,
@@ -6316,6 +6335,9 @@ export class World {
       damageType: damageType || proj.str('Damage_Type'),
       owner: shooter.player,
       from: shooter.isSpecialWeapon ? null : shooter,
+      alt,
+      lockHp: (opts && opts.lockHp) || null,
+      byHit: (opts && opts.byHit) || null,
       shields: proj.bool('Projectile_Does_Shield_Damage', true),
       hull: proj.bool('Projectile_Does_Hitpoint_Damage', true),
       homing,
@@ -6401,7 +6423,8 @@ export class World {
       mult: shooter.bonus.damage * shooter.mods.damageDealt,
       damageType: proj.str('Damage_Type'),
       owner: shooter.player,
-      shields: proj.bool('Projectile_Does_Shield_Damage', true),
+      // (in the Starfighter modes a starfighter's bombs go through shields: sfordnance.js craftShields)
+      shields: (this.starfighterMode && craftShields(shooter, proj)) ?? proj.bool('Projectile_Does_Shield_Damage', true),
       hull: proj.bool('Projectile_Does_Hitpoint_Damage', true),
       homing: false,
       turn: 0,
@@ -7050,11 +7073,16 @@ export class World {
       p.hitDone = true;
       return;
     }
-    const hp = p.target === hit && p.targetHp ? p.targetHp : hitPart;
+    // (a missile flies straight, and damages the system its pilot had locked: `lockHp`)
+    const locked = p.lockHp && p.lockHp.unit === hit && p.lockHp.alive && !hit.sfNoHp ? p.lockHp : null;
+    let hp = p.target === hit && p.targetHp ? p.targetHp : locked || hitPart;
+    if (!hp && hit.sfSystems && !hit.sfNoHp && p.from?.isFighter) hp = this.starfighterMode?.systemNear(hit, hx, hy, hz) || null;
+    const B = p.byHit,
+      damage = B ? (hit.isFighter ? B.craft : hit.hardpoints?.length ? B.ship : B.turret) * (p.mult ?? 1) : p.damage;
     const shdBefore = hit.shield || 0,
       hpBefore = hit.health || 0;
     const wasDead = !!hit.dead;
-    this.damage(hit, p.damage, {
+    this.damage(hit, damage, {
       damageType: p.damageType,
       hp,
       attacker: p.owner,
@@ -7345,6 +7373,7 @@ export class World {
     const mesh = (o._shape !== undefined ? o._shape : (o._shape = o.rawModel ? solidOf(o.rawModel) : null)) || o.coll;
     const parts = o.hpShapeColl || o.hpColl;
     if (!mesh && !parts) return -1;
+    if (o.sfInv) return this.sceneryStepNormal(o, mesh, x0, y0, z0, x1, y1, z1, outNormal);
     const k = 1 / (o.scale || 1),
       a = -((o.heading || 0) + Math.PI / 2),
       c = Math.cos(a),
@@ -7444,6 +7473,33 @@ export class World {
       outNormal.z = nz;
     }
     return best;
+  }
+
+  // meshStepNormal for a decoration (main.js placeScenery): its placed transform's inverse takes a step into its model's
+  // space, and the transpose of that rotation brings a normal back out.
+  sceneryStepNormal(o, mesh, x0, y0, z0, x1, y1, z1, outNormal) {
+    if (!mesh) return -1;
+    const e = o.sfInv,
+      ax = e[0] * x0 + e[4] * y0 + e[8] * z0 + e[12],
+      ay = e[1] * x0 + e[5] * y0 + e[9] * z0 + e[13],
+      az = e[2] * x0 + e[6] * y0 + e[10] * z0 + e[14],
+      bx = e[0] * x1 + e[4] * y1 + e[8] * z1 + e[12],
+      by = e[1] * x1 + e[5] * y1 + e[9] * z1 + e[13],
+      bz = e[2] * x1 + e[6] * y1 + e[10] * z1 + e[14];
+    const n = _msN;
+    n.x = n.y = 0;
+    n.z = 1;
+    const t = meshHitNormal(mesh, ax, ay, az, bx - ax, by - ay, bz - az, n);
+    if (t >= 0 && outNormal) {
+      const wx = e[0] * n.x + e[1] * n.y + e[2] * n.z,
+        wy = e[4] * n.x + e[5] * n.y + e[6] * n.z,
+        wz = e[8] * n.x + e[9] * n.y + e[10] * n.z,
+        l = Math.hypot(wx, wy, wz) || 1;
+      outNormal.x = wx / l;
+      outNormal.y = wy / l;
+      outNormal.z = wz / l;
+    }
+    return t;
   }
 
   // Hunt for enemies: an idle or guarding unit goes after the nearest enemy it can see, or searches the map. Guard
@@ -8664,6 +8720,8 @@ export class World {
     const st = u.fstate;
     let fireAt = st.fireAt;
     st.fireAt = null;
+    const alt = this.starfighterMode ? sfAltFire(u) : null;
+    if (st.altCd > 0) st.altCd = Math.max(0, st.altCd - dt);
     if (this.isPossessed(u)) {
       if (st.torpCd > 0) st.torpCd = Math.max(0, st.torpCd - dt);
       const D = u.squad ? u.squad.direct : u.direct;
@@ -8672,13 +8730,16 @@ export class World {
       const torpHp = u.hardpoints?.find(h => h.isWeapon && h.alive && h.proj && /TORPEDO|MISSILE/i.test(h.proj.name));
       const ionAlt = !!this.starfighterMode && sfIonOnly(u);
       const canCarryTorp = !ionAlt && !!(torpHp || phys.canTorp);
-      // (an ion-only craft's ordnance button fires its ion cannons: firePlayerHardpointLasers)
-      if (ionAlt && D?.fireTorp && !this.netCopy) {
-        st.ionAlt = true;
-        D.fireTorp = false;
-      }
       if (st.torpAmmo === undefined) st.torpAmmo = canCarryTorp ? phys.torpMax || 6 : 0;
       const sFoilsClosed = !!(u.abilities?.some(a => a.def.kind === 'SPOILER_LOCK') && D?.sFoils === false);
+      // (a craft with no torpedoes or missiles: the same button fires its alternate fire)
+      if (alt && D?.battlefront && D.fireTorp && !this.netCopy && !u.cloaked && !sFoilsClosed && !(st.altCd > 0) && !gunsLocked(u, this.time)) {
+        const at = D.target && !D.target.dead ? D.target : D.spot;
+        if (at && this.fireAlt(u, alt, at, ALT_FIRE[alt].every)) {
+          if ((u.spawnProtectUntil || 0) > this.time) u.spawnProtectUntil = 0;
+          D.fireTorp = false;
+        }
+      }
       if (
         D &&
         D.battlefront &&
@@ -8714,10 +8775,10 @@ export class World {
           const isTurretPad = tgt && !tgt.isFighter && (!tgt.hardpoints || !tgt.hardpoints.length);
           const torpDmg = isMissileShip
             ? tgt && tgt.isFighter
-              ? 42
+              ? MISSILE_FIGHTER_DAMAGE
               : phys.torpCapDmg || 60
             : tgt && tgt.isFighter
-              ? 85
+              ? skillOf(this, u).torpFighterDamage // (the same as an AI pilot's)
               : isTurretPad
                 ? 220
                 : phys.torpCapDmg || 140;
@@ -8728,7 +8789,13 @@ export class World {
                 forward: u.heading,
                 pitch: p,
                 dumbfire: true,
-                ...(isMissileShip ? { minSpeed: 540 } : {})
+                // (fired at no craft, so what it does goes by what it hits)
+                byHit: this.starfighterMode
+                  ? isMissileShip
+                    ? { craft: MISSILE_FIGHTER_DAMAGE, ship: phys.torpCapDmg || 60, turret: phys.torpCapDmg || 60 }
+                    : { craft: skillOf(this, u).torpFighterDamage, ship: phys.torpCapDmg || 140, turret: 220 }
+                  : null,
+                ...(isMissileShip ? { minSpeed: 540, lockHp: this.starfighterMode && D.targetHp?.alive ? D.targetHp : null } : {})
               }
             : { range: 2400, damage: torpDmg };
           if (tgt && this.launch(torpProj, u, tgt, hp, x, y, z, torpProj.str('Damage_Type'), null, launchOpts)) {
@@ -8744,6 +8811,7 @@ export class World {
         }
       }
     } else if (this.fotgAI !== false && !u.cloaked && fireAt && st.mode !== 'break') {
+      if (alt) this.aiAltFire(u, alt, fireAt, st);
       // AI starfighters equipped with torpedoes/missiles fire them when lined up (cadence scales with difficulty)
       if (st.aiTorpCd === undefined) st.aiTorpCd = 3.5 + (u.id % 5) * 0.9;
       if (st.aiTorpCd > 0) st.aiTorpCd = Math.max(0, st.aiTorpCd - dt);
@@ -8781,7 +8849,9 @@ export class World {
                 const tx = u.x + c * Math.cos(p) * 10,
                   ty = u.y + s * Math.cos(p) * 10,
                   tz = (u.z || 0) + Math.sin(p) * 10 - 2;
-                const dmg = tgt.isFighter ? sk.torpFighterDamage : phys.torpCapDmg || 125;
+                // (its missile does a fighter the player's damage in the Starfighter modes)
+                const atFighter = this.starfighterMode && isMissileShip ? MISSILE_FIGHTER_DAMAGE : sk.torpFighterDamage;
+                const dmg = tgt.isFighter ? atFighter : phys.torpCapDmg || 125;
                 const aiOpts = isMissileShip
                   ? { range: 2100, damage: dmg, dumbfire: true, minSpeed: 460 }
                   : { range: 2100, damage: dmg };
@@ -8988,9 +9058,8 @@ export class World {
     const lasers = guns.filter(h => !/ION/i.test(h.proj.name)),
       use = lasers.length ? lasers : guns,
       hp = use[0],
-      // (an ion-only craft: ion cannons at shields, lasers at hull)
-      ionOnly = !lasers.length,
-      mainLaser = ionOnly && !(target.shield > 0) ? this.sfMainLaser(u) : null;
+      // (an ion-only craft fires lasers: its ion cannons are its alternate fire)
+      mainLaser = !lasers.length ? this.sfMainLaser(u) : null;
     if (this.restricted(hp, target)) return;
     const dx = target.x - u.x,
       dy = target.y - u.y,
@@ -9037,18 +9106,15 @@ export class World {
   firePlayerHardpointLasers(u, dt, fireAt, st) {
     const phys = playerPhysicsForShip(u.type);
     if (st.hpLaserCd > 0) st.hpLaserCd = Math.max(0, st.hpLaserCd - dt);
-    // (an ion-only craft: the ordnance button asked for its ion cannons, else its main guns fire lasers)
+    // (a craft whose alternate fire is its ion cannons fires only lasers as its main guns, even when it has no others)
     const ionOnly = !!this.starfighterMode && sfIonOnly(u),
-      ionShot = ionOnly && st.ionAlt;
-    if (ionShot && st.hpLaserCd > 0) st.ionAlt = false;
-    if ((!fireAt && !ionShot) || st.hpLaserCd > 0) return;
-    if (ionShot && !fireAt) fireAt = (u.squad ? u.squad.direct : u.direct)?.target || null;
-    st.ionAlt = false;
+      ionAlt = !!this.starfighterMode && sfAltFire(u) === 'ion';
+    if (!fireAt || st.hpLaserCd > 0) return;
     const laserHps = u.hardpoints?.filter(h => h.isWeapon && h.alive && h.proj && !/TORPEDO|MISSILE|BOMB/i.test(h.proj.name)) || [];
     if (!laserHps.length) return;
     // Prefer non-ion laser hardpoints when multiple weapon types exist, but include all matching barrels across left/right pods.
     const pureLasers = laserHps.filter(h => !/ION/i.test(h.proj.name));
-    const useHps = pureLasers.length >= 2 ? pureLasers : laserHps;
+    const useHps = pureLasers.length >= (ionAlt ? 1 : 2) ? pureLasers : laserHps;
     const laserHp = useHps[0];
     const muzzles = [];
     for (const h of useHps) {
@@ -9057,10 +9123,10 @@ export class World {
       }
     }
     const Dp = u.squad ? u.squad.direct : u.direct;
-    let tgt = fireAt.isSquad ? this.nearestOf(fireAt, u) : fireAt;
+    let tgt = fireAt ? (fireAt.isSquad ? this.nearestOf(fireAt, u) : fireAt) : null;
     if (!tgt || tgt.dead) tgt = Dp?.spot;
     if (!tgt) return;
-    const mainLaser = ionOnly && !ionShot ? this.sfMainLaser(u) : null;
+    const mainLaser = ionOnly ? this.sfMainLaser(u) : null;
     const fakeW = {
       proj: mainLaser || laserHp.proj,
       range: Math.max(laserHp.range || 600, 2100),
@@ -9077,7 +9143,7 @@ export class World {
     st.hpMuzzleIdx = fakeW.muzzleIndex;
     if (ok1 || ok2) {
       if ((u.spawnProtectUntil || 0) > this.time) u.spawnProtectUntil = 0;
-      st.hpLaserCd = (phys.fireCd || 0.34) * 1.25 * (ionShot ? 2 : 1);
+      st.hpLaserCd = (phys.fireCd || 0.34) * 1.25;
     }
   }
 
@@ -9092,6 +9158,41 @@ export class World {
     }
     if (this.isPossessed(u) && (u.spawnProtectUntil || 0) > this.time) u.spawnProtectUntil = 0;
     return this.fireFighterSingle(u, w, target, first);
+  }
+
+  // Fires `u`'s alternate fire (sfaltfire.js) at `target`: a bolt from each muzzle at once. It is ready again in `wait`
+  // seconds, and its heat is the guns' own. Returns whether it fired.
+  fireAlt(u, kind, target, wait) {
+    const w = altWeapon(u, kind);
+    if (!w) return false;
+    let fired = false;
+    for (let i = 0; i < w.muzzles.length; i++) fired = this.fireFighterSingle(u, w, target, i === 0) || fired;
+    if (!fired) return false;
+    const heat = ALT_FIRE[kind].heat;
+    u.fstate.altCd = wait;
+    this.pilotNote(u, 'sbfAlt', { wait, heat });
+    if (heat && addHeat(u, this.time, heat)) this.pilotNote(u, 'sbfGunsHot', {});
+    return true;
+  }
+
+  // An AI pilot's alternate fire: at a target close and ahead, an ion shot only at shields or a ship, and a linked one
+  // only when its heat leaves the guns as cool as the pilot keeps them (heatCare). How soon again goes by its skill, as
+  // its torpedoes would.
+  aiAltFire(u, kind, fireAt, st) {
+    if (this.netCopy || u.holdFire) return;
+    st.altCd ??= 2 + (u.id % 5) * 0.8;
+    if (st.altCd > 0) return;
+    const A = ALT_FIRE[kind],
+      sk = skillOf(this, u),
+      t = fireAt.isSquad ? this.nearestOf(fireAt, u) : fireAt;
+    if (!t || t.dead || t.free || (t.cloaked && t.player !== u.player)) return;
+    if (gunsRest(u, this.time, sk.heatCare) || (sk.heatCare < 1 && heatOf(u, this.time) + A.heat > sk.heatCare)) return;
+    if (kind === 'ion' && t.isFighter && !(t.shield > 0)) return;
+    const w = altWeapon(u, kind);
+    if (!w || Math.hypot(t.x - u.x, t.y - u.y, (t.z || 0) - (u.z || 0)) > A.reach + (t.hitRadius || 0)) return;
+    const L = leadOf(_p3, u.x, u.y, u.z || 0, t, t.x, t.y, t.z || 0, gunSpeed(u, w.proj) * LOGIC_FPS * 1.55) || t;
+    if (!this.inCone(u, L.x, L.y, L.z || 0, 0.12, 0.12, Infinity)) return;
+    this.fireAlt(u, kind, t, A.every * sk.torpCooldownScale + simRandom() * 2);
   }
 
   fireFighterSingle(u, w, target, first) {
@@ -9197,7 +9298,7 @@ export class World {
     // (in the Starfighter modes an AI fighter's guns reach and hit as a player's in the same craft do)
     const asPlayer = isPlayer || (!!this.starfighterMode && u.isFighter && isGun(w.proj));
     const shotRange = asPlayer ? Math.max(w.range, 2100) : w.range;
-    const shotDmg = asPlayer ? playerPhysicsForShip(u.type).laserDmg || w.damage : w.damage;
+    const shotDmg = asPlayer && !w.alt ? playerPhysicsForShip(u.type).laserDmg || w.damage : w.damage;
     // (the A-wing's own damage type doubles its hits on craft hulls; in the Starfighter modes it hits as other fighters do)
     const shotType = this.starfighterMode && u.isFighter && /^Damage_AWing$/i.test(w.damageType || '') ? 'Damage_Fighter' : w.damageType;
     const ok = this.launch(
@@ -9211,11 +9312,11 @@ export class World {
       shotType,
       w.inaccuracy,
       isPlayer || (w.forward ??= u.type.bool('Fires_Forward'))
-        ? { range: shotRange, forward: u.heading, pitch: p, aimDir, damage: shotDmg }
-        : { range: shotRange, cone: this.fireConeOf(u), aimDir, damage: shotDmg }
+        ? { range: shotRange, forward: u.heading, pitch: p, aimDir, damage: shotDmg, alt: w.alt }
+        : { range: shotRange, cone: this.fireConeOf(u), aimDir, damage: shotDmg, alt: w.alt }
     );
     if (!ok) return false;
-    if (heatShot(this, u, w.proj)) this.pilotNote(u, 'sbfGunsHot', {});
+    if (!w.alt && heatShot(this, u, w.proj)) this.pilotNote(u, 'sbfGunsHot', {});
     if (!isPlayer) this.spendShot(u, w);
     const sfx = fireSound(u.type, w.proj);
     if (sfx && first && this.viewerSees(u)) this.audio.play(sfx, x, y, undefined, u.z);

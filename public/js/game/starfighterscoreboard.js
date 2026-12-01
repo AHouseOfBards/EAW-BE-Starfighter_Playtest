@@ -11,16 +11,19 @@ const STYLE_ID = 'sbf-eaw-scoreboard-styles';
 
 const SCOREBOARD_CSS = `
 #sbf-post-scoreboard, #sbf-live-scoreboard {
+  /* The unit every size below is given in: 1px in a window 960px tall and 1100px wide, growing and shrinking
+     with the window. */
+  --sbf-u: clamp(0.7px, min(100vh / 960, 100vw / 1100), 2.25px);
   font-family: 'EmpireAtWar-Medium', 'EmpireAtWar', 'Eurostile', 'Segoe UI', Tahoma, sans-serif;
 }
 #sbf-post-scoreboard *, #sbf-live-scoreboard * { box-sizing: border-box; }
 #sbf-post-scoreboard .eaw-frame, #sbf-live-scoreboard .eaw-frame {
-  max-width: 860px;
+  max-width: calc(860 * var(--sbf-u));
   width: 94vw;
   max-height: 92vh;
   display: flex;
   flex-direction: column;
-  padding: 6px;
+  padding: calc(6 * var(--sbf-u));
   background: linear-gradient(180deg, rgba(132,110,32,0.95) 0%, rgba(78,64,18,0.96) 28%, rgba(52,43,13,0.97) 100%);
   border-top: 3px solid #d8ba56;
   border-left: 3px solid #d8ba56;
@@ -40,16 +43,16 @@ const SCOREBOARD_CSS = `
   border-right: 2px solid #8f7930;
   border-bottom: 2px solid #8f7930;
   border-radius: 2px;
-  padding: 16px 20px 16px;
+  padding: calc(16 * var(--sbf-u)) calc(20 * var(--sbf-u)) calc(16 * var(--sbf-u));
   display: flex;
   flex-direction: column;
-  gap: 13px;
+  gap: calc(13 * var(--sbf-u));
   overflow-y: auto;
   box-shadow: inset 0 0 26px rgba(0, 0, 0, 0.9);
 }
 #sbf-post-scoreboard .eaw-banner, #sbf-live-scoreboard .eaw-banner {
   text-align: center;
-  padding: 11px 16px 10px;
+  padding: calc(11 * var(--sbf-u)) calc(16 * var(--sbf-u)) calc(10 * var(--sbf-u));
   background: linear-gradient(180deg, #342b14 0%, #1a160c 55%, #100e08 100%);
   border-top: 1.5px solid #b89c42;
   border-left: 1.5px solid #b89c42;
@@ -60,8 +63,8 @@ const SCOREBOARD_CSS = `
 }
 #sbf-post-scoreboard .eaw-pip, #sbf-live-scoreboard .eaw-pip {
   display: inline-block;
-  width: 8px;
-  height: 8px;
+  width: calc(8 * var(--sbf-u));
+  height: calc(8 * var(--sbf-u));
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.35);
   vertical-align: middle;
@@ -95,15 +98,15 @@ const SCOREBOARD_CSS = `
 #sbf-post-scoreboard .eaw-table, #sbf-live-scoreboard .eaw-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: calc(13 * var(--sbf-u));
 }
 #sbf-post-scoreboard .eaw-table thead tr, #sbf-live-scoreboard .eaw-table thead tr {
   background: linear-gradient(180deg, #2d2612 0%, #17140b 100%);
   border-bottom: 1.5px solid #8f7930;
 }
 #sbf-post-scoreboard .eaw-table th, #sbf-live-scoreboard .eaw-table th {
-  padding: 8px 12px;
-  font-size: 11px;
+  padding: calc(8 * var(--sbf-u)) calc(12 * var(--sbf-u));
+  font-size: calc(11 * var(--sbf-u));
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -120,7 +123,7 @@ const SCOREBOARD_CSS = `
   background: linear-gradient(90deg, rgba(201, 166, 70, 0.16) 0%, rgba(56, 46, 16, 0.35) 60%, rgba(201, 166, 70, 0.1) 100%);
 }
 #sbf-post-scoreboard .eaw-table td, #sbf-live-scoreboard .eaw-table td {
-  padding: 8px 12px;
+  padding: calc(8 * var(--sbf-u)) calc(12 * var(--sbf-u));
 }
 /* One table per side, side by side; a side of more than a handful of pilots (up to 16 in a Fleet Battle) packs its
    rows tighter so both sides fit without scrolling. */
@@ -136,20 +139,20 @@ const SCOREBOARD_CSS = `
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 6px 10px;
-  font-size: 11px;
+  gap: calc(8 * var(--sbf-u));
+  padding: calc(6 * var(--sbf-u)) calc(10 * var(--sbf-u));
+  font-size: calc(11 * var(--sbf-u));
   font-weight: 800;
   letter-spacing: 0.1em;
   color: #ffe285;
   text-transform: uppercase;
 }
 #sbf-post-scoreboard .eaw-table.is-compact th, #sbf-live-scoreboard .eaw-table.is-compact th {
-  padding: 4px 8px;
+  padding: calc(4 * var(--sbf-u)) calc(8 * var(--sbf-u));
 }
 #sbf-post-scoreboard .eaw-table.is-compact td, #sbf-live-scoreboard .eaw-table.is-compact td {
-  padding: 2px 8px;
-  font-size: 12px;
+  padding: calc(2 * var(--sbf-u)) calc(8 * var(--sbf-u));
+  font-size: calc(12 * var(--sbf-u));
   white-space: nowrap;
 }
 #sbf-post-scoreboard .eaw-table td.eaw-name, #sbf-live-scoreboard .eaw-table td.eaw-name {
@@ -166,15 +169,15 @@ const SCOREBOARD_CSS = `
 #sbf-post-scoreboard .eaw-map-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: calc(10 * var(--sbf-u));
 }
 #sbf-post-scoreboard .eaw-map-card {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 5px;
-  padding: 9px 11px;
+  gap: calc(5 * var(--sbf-u));
+  padding: calc(9 * var(--sbf-u)) calc(11 * var(--sbf-u));
   text-align: left;
   border-radius: 2px;
   border-top: 2px solid #9c8236;
@@ -201,10 +204,10 @@ const SCOREBOARD_CSS = `
 }
 #sbf-post-scoreboard .eaw-vote-badge {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  padding: 2px 7px;
-  font-size: 10px;
+  top: calc(6 * var(--sbf-u));
+  right: calc(6 * var(--sbf-u));
+  padding: calc(2 * var(--sbf-u)) calc(7 * var(--sbf-u));
+  font-size: calc(10 * var(--sbf-u));
   font-weight: 800;
   letter-spacing: 0.08em;
   background: rgba(10, 10, 7, 0.92);
@@ -222,7 +225,7 @@ const SCOREBOARD_CSS = `
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 3px;
+  margin-bottom: calc(3 * var(--sbf-u));
 }
 #sbf-post-scoreboard .eaw-map-thumb img {
   width: 100%;
@@ -231,9 +234,9 @@ const SCOREBOARD_CSS = `
   display: block;
 }
 #sbf-post-scoreboard .eaw-btn {
-  padding: 9px 18px;
+  padding: calc(9 * var(--sbf-u)) calc(18 * var(--sbf-u));
   font-family: inherit;
-  font-size: 12px;
+  font-size: calc(12 * var(--sbf-u));
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -294,8 +297,8 @@ function factionBadge(factionName, mine) {
     bg = 'rgba(24, 66, 108, 0.45)';
     border = '#4b8ec4';
   }
-  return `<span style="display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:2px;font-size:10.5px;font-weight:800;letter-spacing:0.07em;text-transform:uppercase;background:${bg};border:1px solid ${border};color:${color};">
-    <span style="width:5px;height:5px;border-radius:50%;background:${color};box-shadow:0 0 5px ${color};"></span>
+  return `<span style="display:inline-flex;align-items:center;gap:calc(5 * var(--sbf-u));padding:calc(2 * var(--sbf-u)) calc(8 * var(--sbf-u));border-radius:2px;font-size:calc(10.5 * var(--sbf-u));font-weight:800;letter-spacing:0.07em;text-transform:uppercase;background:${bg};border:1px solid ${border};color:${color};">
+    <span style="width:calc(5 * var(--sbf-u));height:calc(5 * var(--sbf-u));border-radius:50%;background:${color};box-shadow:0 0 5px ${color};"></span>
     ${raw}
   </span>`;
 }
@@ -318,7 +321,7 @@ function sideRows(rows) {
     .map(
       (r, rank) => `<tr class="${r.human ? 'is-human' : ''}">
         <td class="eaw-name" style="font-weight:${r.human ? 800 : 500};color:${r.human ? '#fff6d6' : '#d2cab6'};">
-          <span style="display:inline-block;width:24px;color:#8e8260;font-family:Consolas,monospace;font-size:11px;">#${rank + 1}</span>${r.human ? '<span class="eaw-pip eaw-pip-amber" style="width:6px;height:6px;margin-right:7px;"></span>' : ''}${esc(r.name)}
+          <span style="display:inline-block;width:calc(24 * var(--sbf-u));color:#8e8260;font-family:Consolas,monospace;font-size:calc(11 * var(--sbf-u));">#${rank + 1}</span>${r.human ? '<span class="eaw-pip eaw-pip-amber" style="width:calc(6 * var(--sbf-u));height:calc(6 * var(--sbf-u));margin-right:calc(7 * var(--sbf-u));"></span>' : ''}${esc(r.name)}
         </td>
         <td style="text-align:right;font-family:Consolas,monospace;color:#e6dec8;">${r.kills}</td>
         <td style="text-align:right;font-family:Consolas,monospace;color:#a9c3cf;">${r.assists}</td>
@@ -334,7 +337,7 @@ function sideRows(rows) {
 // when no pilot has a row yet.
 function scoreTables(sb, empty, myTeam = null) {
   const rows = sb.rows || [];
-  if (!rows.length) return `<table class="eaw-table"><tbody><tr><td style="padding:14px;text-align:center;color:#8c836c;">${empty}</td></tr></tbody></table>`;
+  if (!rows.length) return `<table class="eaw-table"><tbody><tr><td style="padding:calc(14 * var(--sbf-u));text-align:center;color:#8c836c;">${empty}</td></tr></tbody></table>`;
   // this page's side first
   const ids = [...new Set(rows.map(r => r.teamId))].sort((a, b) => (b === myTeam) - (a === myTeam) || a - b);
   const most = Math.max(...ids.map(id => rows.filter(r => r.teamId === id).length));
@@ -372,14 +375,14 @@ export function showLiveScoreboard(game) {
       secs = String(Math.floor((sb.time || 0) % 60)).padStart(2, '0');
     const head =
       sb.kind === 'deep_strike' && sb.deepStrike
-        ? `ATTACKERS ${sb.deepStrike.tickets} TICKETS  ·  ${sb.deepStrike.targetText}`
+        ? `ATTACKERS ${sb.deepStrike.tickets} TICKETS  ·  ${esc(sb.deepStrike.targetText)}`
         : sb.kind === 'bf2_fleet_battle' && sb.team0 && sb.team1
-        ? `${sb.team0.name.toUpperCase()} ${sb.team0.tickets ?? 0}  :  ${sb.team1.tickets ?? 0} ${sb.team1.name.toUpperCase()}  TICKETS`
-        : SF_MODES[sb.kind]?.title || 'STARFIGHTER BATTLE';
+        ? `${esc(String(sb.team0.name).toUpperCase())} ${sb.team0.tickets ?? 0}  :  ${sb.team1.tickets ?? 0} ${esc(String(sb.team1.name).toUpperCase())}  TICKETS`
+        : esc(SF_MODES[sb.kind]?.title || 'STARFIGHTER BATTLE');
     live.el.innerHTML = `<div class="eaw-frame"><div class="eaw-inner">
       <div class="eaw-banner">
-        <div style="font-size:20px;font-weight:900;letter-spacing:0.16em;color:#f2c96b;">SCOREBOARD</div>
-        <div style="font-size:12px;color:#d6c79c;letter-spacing:0.1em;margin-top:5px;font-family:Consolas,monospace;">${head}  ·  TIME ${mins}:${secs}</div>
+        <div style="font-size:calc(20 * var(--sbf-u));font-weight:900;letter-spacing:0.16em;color:#f2c96b;">SCOREBOARD</div>
+        <div style="font-size:calc(12 * var(--sbf-u));color:#d6c79c;letter-spacing:0.1em;margin-top:calc(5 * var(--sbf-u));font-family:Consolas,monospace;">${head}  ·  TIME ${mins}:${secs}</div>
       </div>
       <div class="eaw-well" style="max-height:74vh;overflow:hidden;">
         ${scoreTables(sb, 'No combat statistics yet', game.human?.team?.id ?? null)}
@@ -465,7 +468,7 @@ export function buildNextSetup(baseSetup, card, swapSides, gonePeers) {
   if (next.starfighterMode === 'deep_strike' && DS_VARIANTS[card.variant]) options.variant = card.variant;
   next.sfOptions = options;
   // A side swap moves the players, not the factions: each plays the other faction next (and in Deep Strike the
-  // other role, as Team 1 always attacks).
+  // other role, as the same team attacks again).
   if (Array.isArray(baseSetup.teamFactions)) next.teamFactions = [...baseSetup.teamFactions];
   if (Array.isArray(baseSetup.players)) {
     const gone = gonePeers instanceof Set ? gonePeers : new Set(gonePeers || []);
@@ -530,10 +533,10 @@ export async function showStarfighterScoreboard(game, won) {
     const modeTitle = SF_MODES[sb.kind]?.title || 'STARFIGHTER BATTLE';
     const subLine =
       sb.kind === 'deep_strike' && sb.deepStrike
-        ? `ATTACKERS ${sb.deepStrike.tickets} TICKETS  ·  ${sb.deepStrike.targetText}  ·  TIME ${mins}:${secs}`
+        ? `ATTACKERS ${sb.deepStrike.tickets} TICKETS  ·  ${esc(sb.deepStrike.targetText)}  ·  TIME ${mins}:${secs}`
         : sb.kind === 'bf2_fleet_battle' && sb.team0 && sb.team1
-        ? `${sb.team0.name.toUpperCase()} ${sb.team0.tickets ?? 0}  :  ${sb.team1.tickets ?? 0} ${sb.team1.name.toUpperCase()} TICKETS  ·  TIME ${mins}:${secs}`
-        : `${modeTitle} COMPLETE  ·  TIME ${mins}:${secs}`;
+        ? `${esc(String(sb.team0.name).toUpperCase())} ${sb.team0.tickets ?? 0}  :  ${sb.team1.tickets ?? 0} ${esc(String(sb.team1.name).toUpperCase())} TICKETS  ·  TIME ${mins}:${secs}`
+        : `${esc(modeTitle)} COMPLETE  ·  TIME ${mins}:${secs}`;
 
     const tablesHtml = scoreTables(sb, 'No pilots recorded', game.human?.team?.id ?? null);
     const outcomePip = won ? 'eaw-pip-green' : 'eaw-pip-red';
@@ -544,7 +547,8 @@ export async function showStarfighterScoreboard(game, won) {
     let countdownSec = 20;
     let myVote = -1;
     const votesByPeer = new Map(); // host-only: peerId -> cardIdx
-    const voteAt = new Map(); // host-only: peerId -> when its vote last counted
+    const voteAt = new Map(); // host-only: peerId -> when its vote last went out
+    let voteSoon = null; // host-only: votes held back by the wait, to go out when it is over
     let voteCounts = [0, 0, 0];
     let navEls = [];
     let focusIdx = 0;
@@ -557,7 +561,7 @@ export async function showStarfighterScoreboard(game, won) {
       const grid = el.querySelector('[data-sf-grid]');
       if (!grid) return;
       if (!ballot.length) {
-        grid.innerHTML = `<div style="grid-column:1/-1;padding:18px;text-align:center;color:#cbb87d;font-size:12px;letter-spacing:0.1em;">WAITING FOR HOST BALLOT...</div>`;
+        grid.innerHTML = `<div style="grid-column:1/-1;padding:calc(18 * var(--sbf-u));text-align:center;color:#cbb87d;font-size:calc(12 * var(--sbf-u));letter-spacing:0.1em;">${!isMp || isHost ? 'NEXT: THE SAME BATTLE AGAIN' : 'WAITING FOR HOST BALLOT...'}</div>`;
         return;
       }
       grid.innerHTML = ballot
@@ -569,12 +573,12 @@ export async function showStarfighterScoreboard(game, won) {
           const badge = isMp ? `<span class="eaw-vote-badge">${cnt} ${cnt === 1 ? 'VOTE' : 'VOTES'}</span>` : '';
           return `<button class="eaw-map-card${votedCls}" data-sf-nav="${idx}" data-sf-card="${idx}">
             ${badge}
-            <div class="eaw-map-thumb">${thumb ? `<img src="${thumb}" alt="${mapTitle(c.mapFile)}" draggable="false" />` : '<span style="font-size:10px;color:#7a7054;letter-spacing:0.12em;">SPACE SECTOR</span>'}</div>
-            <span style="display:flex;align-items:center;gap:6px;font-size:10px;font-weight:800;letter-spacing:0.1em;color:#f2cf68;text-transform:uppercase;text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000;">
-              <span class="eaw-pip eaw-pip-amber" style="width:6px;height:6px;"></span>
+            <div class="eaw-map-thumb">${thumb ? `<img src="${thumb}" alt="${esc(mapTitle(c.mapFile))}" draggable="false" />` : '<span style="font-size:calc(10 * var(--sbf-u));color:#7a7054;letter-spacing:0.12em;">SPACE SECTOR</span>'}</div>
+            <span style="display:flex;align-items:center;gap:calc(6 * var(--sbf-u));font-size:calc(10 * var(--sbf-u));font-weight:800;letter-spacing:0.1em;color:#f2cf68;text-transform:uppercase;text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000;">
+              <span class="eaw-pip eaw-pip-amber" style="width:calc(6 * var(--sbf-u));height:calc(6 * var(--sbf-u));"></span>
               ${esc(mLabel)}
             </span>
-            <span style="font-size:12px;font-weight:800;letter-spacing:0.04em;color:#f6e7c1;text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000;">${esc(mapTitle(c.mapFile))}</span>
+            <span style="font-size:calc(12 * var(--sbf-u));font-weight:800;letter-spacing:0.04em;color:#f6e7c1;text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000;">${esc(mapTitle(c.mapFile))}</span>
           </button>`;
         })
         .join('');
@@ -591,33 +595,33 @@ export async function showStarfighterScoreboard(game, won) {
     el.innerHTML = `<div class="eaw-frame">
       <div class="eaw-inner">
         <div class="eaw-banner">
-          <div style="display:flex;align-items:center;justify-content:center;gap:12px;">
+          <div style="display:flex;align-items:center;justify-content:center;gap:calc(12 * var(--sbf-u));">
             <span class="eaw-pip ${outcomePip}"></span>
-            <span style="font-size:28px;font-weight:900;letter-spacing:0.16em;text-transform:uppercase;background:${outcomeGrad};-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 1px 0 #000) drop-shadow(0 2px 3px rgba(0,0,0,0.95));">${won ? 'VICTORY' : 'DEFEAT'}</span>
+            <span style="font-size:calc(28 * var(--sbf-u));font-weight:900;letter-spacing:0.16em;text-transform:uppercase;background:${outcomeGrad};-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 1px 0 #000) drop-shadow(0 2px 3px rgba(0,0,0,0.95));">${game.observer ? 'BATTLE OVER' : won ? 'VICTORY' : 'DEFEAT'}</span>
             <span class="eaw-pip ${outcomePip}"></span>
           </div>
-          <div style="font-size:12px;color:#d6c79c;letter-spacing:0.1em;margin-top:5px;text-transform:uppercase;text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000;">${subLine}</div>
+          <div style="font-size:calc(12 * var(--sbf-u));color:#d6c79c;letter-spacing:0.1em;margin-top:calc(5 * var(--sbf-u));text-transform:uppercase;text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000;">${subLine}</div>
         </div>
 
-        <div class="eaw-well" style="max-height:min(48vh, 440px);overflow-y:auto;">
+        <div class="eaw-well" style="max-height:min(48vh, calc(440 * var(--sbf-u)));overflow-y:auto;">
           ${tablesHtml}
         </div>
 
         <div>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11px;font-weight:800;color:#ffe285;letter-spacing:0.12em;text-transform:uppercase;margin-bottom:8px;text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000;">
-            <span style="display:flex;align-items:center;gap:7px;">
-              <span class="eaw-pip eaw-pip-amber" style="width:6px;height:6px;"></span>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:calc(8 * var(--sbf-u));flex-wrap:wrap;font-size:calc(11 * var(--sbf-u));font-weight:800;color:#ffe285;letter-spacing:0.12em;text-transform:uppercase;margin-bottom:calc(8 * var(--sbf-u));text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000;">
+            <span style="display:flex;align-items:center;gap:calc(7 * var(--sbf-u));">
+              <span class="eaw-pip eaw-pip-amber" style="width:calc(6 * var(--sbf-u));height:calc(6 * var(--sbf-u));"></span>
               <span>${isMp ? 'VOTE NEXT BATTLE' : 'NEXT BATTLE'}</span>
-              ${isMp ? `<span data-sf-swap-note="1" style="margin-left:8px;padding:1px 7px;background:#0a0a07;border:1px solid #7d6827;color:#9ef5aa;font-size:10px;">SIDES WILL SWAP</span>` : ''}
+              ${isMp ? `<span data-sf-swap-note="1" style="margin-left:calc(8 * var(--sbf-u));padding:calc(1 * var(--sbf-u)) calc(7 * var(--sbf-u));background:#0a0a07;border:1px solid #7d6827;color:#9ef5aa;font-size:calc(10 * var(--sbf-u));">SIDES WILL SWAP</span>` : ''}
             </span>
             <span data-sf-countdown="1" style="color:#8ef0ff;">NEXT BATTLE IN ${countdownSec}s</span>
           </div>
           <div class="eaw-map-grid" data-sf-grid="1"></div>
         </div>
 
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-top:6px;border-top:1px solid rgba(216,186,86,0.32);">
-          <span style="font-size:10px;color:#cbb87d;letter-spacing:0.08em;text-shadow:0 1px 1px #000;">D-PAD / ARROWS: SELECT · A / ENTER: ${isMp ? 'VOTE / CONFIRM' : 'CONFIRM'}${isMp && isHost ? ' · Y: SWAP SIDES' : ''}</span>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:calc(10 * var(--sbf-u));flex-wrap:wrap;padding-top:calc(6 * var(--sbf-u));border-top:1px solid rgba(216,186,86,0.32);">
+          <span style="font-size:calc(10 * var(--sbf-u));color:#cbb87d;letter-spacing:0.08em;text-shadow:0 1px 1px #000;">D-PAD / ARROWS: SELECT · A / ENTER: ${isMp ? 'VOTE / CONFIRM' : 'CONFIRM'}${isMp && isHost ? ' · Y: SWAP SIDES' : ''}</span>
+          <div style="display:flex;gap:calc(8 * var(--sbf-u));flex-wrap:wrap;">
             ${isMp && isHost ? '<button class="eaw-btn" data-sf-nav="swap" data-sf-swap="1">SWAP SIDES: ON</button>' : ''}
             ${isMp && isHost ? '<button class="eaw-btn eaw-btn-primary" data-sf-nav="launch" data-sf-launch="1">LAUNCH NOW</button>' : ''}
             ${isMp && isHost && net.rehost ? '<button class="eaw-btn" data-sf-nav="lobby" data-sf-lobby="1">BACK TO LOBBY</button>' : ''}
@@ -759,7 +763,10 @@ export async function showStarfighterScoreboard(game, won) {
           focusIdx = i;
           syncFocus();
         };
-        btn.onclick = () => activate(i);
+        // (on press: a vote rebuilds the cards, which would lose a click between press and release)
+        btn.onpointerdown = e => {
+          if (e.button === 0) activate(i);
+        };
       });
     };
 
@@ -784,11 +791,20 @@ export async function showStarfighterScoreboard(game, won) {
               syncSwapLabel();
             }
           } else if (m.k === 'sfVote' && isHost && Number.isInteger(m.idx)) {
-            // (a page's votes count at most a few times a second: each one goes out to every page)
+            // (a page's votes go out to every page at most a few times a second: a vote changed sooner is counted, and
+            // sent when the wait is over)
             const t = performance.now();
-            if (t - (voteAt.get(from) ?? -Infinity) < 250 || votesByPeer.get(from) === m.idx) return;
-            voteAt.set(from, t);
+            if (votesByPeer.get(from) === m.idx) return;
             votesByPeer.set(from, m.idx);
+            const wait = (voteAt.get(from) ?? -Infinity) + 250 - t;
+            if (wait > 0) {
+              voteSoon ||= setTimeout(() => {
+                voteSoon = null;
+                if (!closed) hostBroadcastVotes();
+              }, wait);
+              return;
+            }
+            voteAt.set(from, t);
             hostBroadcastVotes();
           } else if (m.k === 'sfVotes' && !isHost) {
             if (Array.isArray(m.cards) && m.cards.length && JSON.stringify(m.cards) !== JSON.stringify(ballot)) {
@@ -796,7 +812,7 @@ export async function showStarfighterScoreboard(game, won) {
               mapThumbs = await loadThumbs(ballot);
               if (closed) return;
             }
-            if (Array.isArray(m.counts)) voteCounts = m.counts;
+            if (Array.isArray(m.counts)) voteCounts = m.counts.slice(0, 3).map(n => Math.max(0, n | 0));
             if (typeof m.swapSides === 'boolean') swapSides = m.swapSides;
             if (Number.isFinite(m.left)) {
               countdownSec = m.left;
@@ -915,10 +931,11 @@ export async function showStarfighterScoreboard(game, won) {
         if (countdownSec <= 0) {
           if (isMp) {
             hostAdvanceMatch();
-          } else if (ballot.length) {
+          } else {
+            // (with no cards on the ballot, the same battle again)
             const focusedCard = navEls[focusIdx]?.getAttribute('data-sf-card');
             const picked = focusedCard != null ? ballot[parseInt(focusedCard, 10)] : ballot[0];
-            launchSinglePlayer(picked || ballot[0]);
+            launchSinglePlayer(picked || ballot[0] || {});
           }
         }
       }, 1000);
