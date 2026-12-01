@@ -339,8 +339,11 @@ damage.
   An ion-only craft (`sfIonOnly()`) carries none, whatever its hardpoints say.
 - **Match the weapon and the words.** `ordnanceKind` chooses torpedoes or missiles. The projectile is the craft's own
   hardpoint of that kind, or a base-game one. The description, flight, damage and count must all agree.
-- **Torpedoes go through shields, missiles don't.** `armOrdnance()` in `sfordnance.js` sets this for every craft's
-  torpedo or missile, by projectile name, whatever the game's data says. Ships' ordnance keeps its own setting.
+- **Torpedoes and bombs go through shields, missiles and rockets don't.** `craftShields()` in `sfordnance.js` decides
+  this by projectile name for every craft's torpedo, bomb, missile or rocket, whatever the game's data says. It covers
+  shots from a plain hardpoint too, such as a mod's wrist rockets (`Proj_Wrist_rocket`) or speeder bombs
+  (`Proj_Speeder_Bomb_Concussion`): `armOrdnance()` and `launchPoint()` in `sim.js` both use it. Ships' ordnance, and
+  every shot outside the Starfighter modes, keep the game's setting.
 - **Missiles are dumbfire.** A pilot's missiles and an AI pilot's missiles fly straight. A pilot's torpedo homes only
   after a lock (two seconds on a craft, the profile's `torpLockTime` on a ship); without one it is dumbfire too.
 - **A locked hit damages the locked system.** A homing torpedo fired at a locked hardpoint hits that hardpoint. A
@@ -423,8 +426,9 @@ The hooks take the mode first: `setup`, `launch`, `launched`, `step`, `afterKill
 `hpScale` changes frigate and escort values, and raider shields. Other roles keep the mod's hull. Only ships with
 shields get shield values, except convoy ships, which always do. Deep Strike then adds its own values.
 
-Hardpoint health is scaled by the same share as the hull, kept between 0.55 and 1.4. Check gun ranges, anti-fighter
-guns and missile spam too.
+Hardpoint health is first scaled by the same share as the hull, kept between 0.55 and 1.4. `matchShip()` then sets
+shield recharge, hardpoint health and gun range by class (see "Ship balance per game"). A ship's missiles reach at most
+1,050 whatever their class.
 
 `damageScale()` in `starfightermode.js` scales hits by the mode's row of `MODE_RULES` (see "Mode rules" above):
 
@@ -440,7 +444,41 @@ like these first, and don't apply the same correction twice.
 
 ### Ship balance per game
 
-Being worked out.
+`sfshipguns.js` matches fleet ships by class across games, so a frigate is about as dangerous and as tough in one mod
+as in another. Each game is balanced only within itself, and a mod keeps its own loadouts: every ship keeps its own
+guns and stays stronger or weaker than its class's middle ship in its own game, by up to `SPREAD` (25%).
+
+`shipClass()` gives each fleet ship a class from its role: the flagship and capital slots are `flagship`; the frigate
+slot is `cruiser` or `frigate` by the slot the ship fills; escorts are `corvette`; convoy ships are `transport`; the
+Starbase is `station`. Hangars have none.
+
+| Class | Shield recharge (a second) | Hardpoint health | Longest gun's reach | Gun damage to a circling fighter (a second) |
+|---|---:|---:|---:|---:|
+| Flagship | 14 (13 in Deep Strike) | 440 | 2,500 | 10 |
+| Cruiser | 13 | 320 | 2,200 | 9 |
+| Frigate | 8 | 260 | 1,900 | 8 |
+| Escort corvette | 5 | own | 1,400 | 33 |
+| Raider | 4 | own | 1,400 | 15 |
+
+- **`matchShip()`** sets recharge, hardpoint health and range as a ship spawns (`MATCH`). Range is set on the guns:
+  the longest gun reaches the class's range and every other weapon is scaled by the same share, so shorter guns stay
+  shorter. A ship whose longest weapon is a missile still has its longest *gun* brought to the class's range.
+- **The Starbase** has one value in every game: 88,200 hull, 22,000 shields and 37 a second (`STATION`, `matchStation()`).
+- **Gun damage to craft** (`gunsVsFighter()`, used by `damageScale()`) is measured, not worked out. `SHIP_GUN_FIT` in
+  `sfshipfit.js` holds each ship's share, by game and `class:type`. A ship not listed there falls back to `GUNS`, its
+  game's share for the class, times how its guns compare with the class's middle ship (`gunRating()`), kept within 3×.
+  A new or updated mod should be measured (see "Measure it").
+- **Scatter at craft** (`scatterVsFighter()`) widens or tightens a class's shots at fighters, from `GUNS`. Escort
+  corvettes miss craft by at least `ESCORT_SCATTER` (14) in `starfighterfleet.js`. A hardpoint's `inaccuracy` is a Map
+  of category to distance: build a new Map to change it, since `Math.max()` on the Map itself gives `NaN` and no scatter.
+- **What craft weapons do to ships** (`pilotArmor()`, from `ARMOR`) is one table by class for every game, by weapon:
+  lasers, a bomber's torpedo (`heavy`), any other craft's torpedo (`light`) and missiles, each against hull and shields.
+  Ion cannons, rockets and bombs use the game's own damage table. Deep Strike's `strikeHit()` uses the same values.
+- **Deep Strike's Starbase guns and convoy transports' guns aren't matched yet.** Check them by hand in a new mod.
+
+`tools/test-sf-shipmatch.mjs` spawns every fleet ship in each installed game and checks recharge, hardpoint health and
+gun range are within `SPREAD` of their class, missiles keep their reach, measured ships use their measured share,
+craft weapons against each class and the Starbase.
 
 ### Measure it
 
@@ -448,6 +486,12 @@ The headless balance probes **aren't in the repo**. They share a `boot.mjs` that
 imports code from `ROOT`. Use an existing set, or write a small script with the same setup and outputs. `boot.mjs`
 lists the mods and factions it knows, so **add the new mod to `GAME` and `FACTIONS`**. Otherwise it is treated as FotR.
 It imports `tools/megfs.mjs` from its own fixed path, which `ROOT` doesn't change.
+
+To measure a mod's ships for `SHIP_GUN_FIT`, run `gunhit.mjs` with `NOFIT=1`, from two starting angles
+(`START`), `ORBITS=2`. It holds each ship still against one AI fighter that circles it 500 out from its hull and can't
+be killed, and records the damage a second. `mkfit.py` averages the two runs, brings each class to its target in the
+table above, keeps each ship within `SPREAD` and writes `sfshipfit.js`. One sample point around a ship isn't enough:
+where the fighter is relative to the guns can change the result twofold. Re-measure after the mod updates its ships.
 
 In Git Bash, from the probe folder:
 
@@ -761,6 +805,10 @@ The roster controls which heroes appear and what they cost, but two checks don't
 - **Afterburner:** `boostClassOf()` checks the profile and Vader's name. `heroAce`, `heroFreighter` and
   `heroGunship` use hero profiles.
 
+A mod's hero squadron can be larger than the Starfighter modes fly (`squadSizeFor()` cuts 12 to 6), and mods list the
+named pilot (`Is_Named_Hero`) **after** the wingmen. The cut keeps the named pilot and puts it first, as the leader.
+`tools/test-sf-ordnance.mjs` checks every hero squadron in each installed game for this.
+
 Check every hero's leader and wingmen, then their stats, guns, abilities, boost, cost, team limit and cooldown. Check
 their arrival, name, music and respawn. `Squad.heroLead` remembers the leader's type and place so later launches and
 joined pages keep the right stats. Check when the leader dies first. Heroes may share a squadron or craft type with
@@ -777,6 +825,19 @@ normal units.
   or hero's theme.
 - Check voice lines, engine loops, weapons, launches, hyperspace and deaths, near and far, without overlaps. Don't
   copy mod assets into this repo. Use files from the mod the player has installed.
+- **Check every faction tag the modes play.** `playFactionSfx()` in `ui.js` plays a sound named on the pilot's faction,
+  and nothing if the faction lacks it. Thrawn's Revenge and Fall of the Republic define none of
+  `Reinforcements_Enroute_SFXEvent`, `SFXEvent_HUD_Advisor_Hint`, `SFXEvent_HUD_Advisor_Urgent` or
+  `Reinforcements_Selection_SFXEvent`, and lack the base game's `GUI_Droid_Hint_SFX`, `GUI_R2_Urgent_Hint_SFX`,
+  `GUI_Text_Hint_SFX` and `Unit_Katarn_Bomb_Beep_SFX`. So in those mods a lost squadron, bomber strikes, hero arrivals,
+  victory near and the Hangar are silent today. A new mod probably lacks them too: list which cues it plays, so players
+  with the HUD hidden still hear what matters.
+- **Bomber strike voices** pick the announcer by the `RHD_`, `EHD_` or `UHD_` prefix of the faction's
+  `Reinforcements_Enroute_SFXEvent`. A mod's faction may borrow another side's announcer (in Fall of the Republic the
+  CIS uses `RHD_` lines and the Republic `EHD_` ones), and its own data can be wrong: Fall of the Republic's
+  `Republic_Battle_Lost` includes two victory lines.
+- **Check craft voices.** Mods reuse other craft's lines (Thrawn's Revenge's Kath Scarlet speaks as Mara Jade), and
+  some craft have no `SFXEvent_Unit_Lost`, `SFXEvent_Unit_Under_Attack` or health lines at all.
 
 ## 11. Check multiplayer
 
