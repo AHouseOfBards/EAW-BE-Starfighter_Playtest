@@ -3,6 +3,7 @@
 // hyperspace tunnel, the strain of a long hard turn, and the shaking of the view that goes with them.
 // Sound and view only. It reads the battle and never changes it, so it needs no part in a multiplayer game's lockstep.
 
+import { db } from '../gamedata.js';
 import { ionLeft } from './ioneffect.js';
 import { HEAT, gunsLocked, heatOf } from './sfheat.js';
 import { starfighterCapabilities } from './starfighterdefs.js';
@@ -16,7 +17,8 @@ const SND = {
   shieldsUp: 'Unit_Shields_Go_Back_Up',
   alarm: 'Structure_Orbital_LRS_Alarm',
   ion: 'SFX_Magnepulse_Detonation',
-  hot: 'Unit_Katarn_Bomb_Beep_SFX',
+  // (the base game's, else the mods')
+  hot: ['Unit_Katarn_Bomb_Beep_SFX', 'SFX_Bomb_Beep'],
   gunsOff: 'GUI_Toggle_Shields_Off',
   gunsOn: 'GUI_Weapon_Ready_SFX',
   boost: 'Unit_Turbo_Boost',
@@ -102,7 +104,10 @@ export class FlightFeel {
     this.cruiseK = this.spoolDip = 0;
   }
 
+  // Plays `name`, or the first of a list of names this game has.
   say(name, volume = 1) {
+    if (Array.isArray(name)) name = name.find(n => db.sfx.has(n.toUpperCase()));
+    if (!name) return;
     this.audio.boostNext = volume;
     this.audio.play(name);
   }
@@ -269,9 +274,18 @@ export class FlightFeel {
       if (d < 600 * 600) near.push({ u, d });
     }
     near.sort((a, b) => a.d - b.d);
+    // (a craft heard close by has this in place of its own engine loop, not on top of it)
+    const close = new Set();
     for (const { u } of near.slice(0, NEAR_ENGINES)) {
       const event = u.type.str('SFXEvent_Engine_Cinematic_Focus_Loop');
-      if (event) list.push({ id: 'near' + u.id, event, x: u.x, y: u.y, unit: u, volume: 0.55, rate: 0.94 + (u.id % 7) * 0.02, reach: 0.4, most: 4 });
+      if (!event) continue;
+      list.push({ id: 'near' + u.id, event, x: u.x, y: u.y, unit: u, volume: 0.55, rate: 0.94 + (u.id % 7) * 0.02, reach: 0.4, most: 4 });
+      close.add(u.id);
+    }
+    if (close.size) {
+      let k = 0;
+      for (const e of list) if (!close.has(e.id)) list[k++] = e;
+      list.length = k;
     }
     const pace = clamp((lead.speed || 0) / Math.max(1, lead.maxSpeed || 1), 0, 1.4),
       boost = input?.boosting ? 1 : 0,

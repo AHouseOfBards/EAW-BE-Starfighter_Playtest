@@ -28,6 +28,8 @@ const release = el => {
   el.node?.disconnect();
 };
 
+// How loud the music is under a voice line in a Starfighter battle.
+const DUCK_MUSIC = 0.55;
 export class Audio {
   constructor() {
     this.ctx = null;
@@ -221,7 +223,10 @@ export class Audio {
 
   reset() {
     this.stopLoops();
-    this.stopMusic();
+    this.stopMusic(this.sfMix);
+    this.sfMix = false;
+    clearTimeout(this.duckTimer);
+    this.musicDuck = 1;
     this.speech?.clear(false);
     if (this.speech) this.speech.suspended = 0;
     this.hud = [];
@@ -511,6 +516,7 @@ export class Audio {
         end = at + buf.duration / rate;
       if (voice && group) this.groups.set(group, end);
       if (hud) this.hudUntil = end + 0.15;
+      if (this.sfMix && (hud || reply)) this.duckMusic(end);
       if (reply) this.voiceUntil = Math.max(this.voiceUntil, end);
       const playing = (this.playing ||= new Map()),
         tag = key.toUpperCase();
@@ -576,6 +582,11 @@ export class Audio {
     try {
       source.stop(now + STOLEN_FADE_SECONDS);
     } catch {}
+  }
+
+  // Forgets the HUD voice lines waiting for the one playing to end.
+  dropQueuedHud() {
+    this.hud = [];
   }
 
   nextHud() {
@@ -718,12 +729,13 @@ export class Audio {
     return this.play(name, x, y, undefined, z);
   }
 
-  // `at`: the track to start with (a random one when not given).
-  setPlaylist(files, fade = false, once = false, at = null) {
+  // `at`: the track to start with (a random one when not given). `fadeIn`: seconds each track takes to come up.
+  setPlaylist(files, fade = false, once = false, at = null, fadeIn = 0) {
     this.musicMode = -1;
     this.musicEvent = null;
     this.musicGain = 1;
-    this.fadeIn = this.fadeOut = 0;
+    this.fadeOut = 0;
+    this.fadeIn = fadeIn;
     this.playlist = files.slice();
     this.once = once;
     this.playIndex = at ?? Math.floor(Math.random() * Math.max(1, files.length));
@@ -761,7 +773,23 @@ export class Audio {
     } catch {}
   }
   musicLevel() {
-    return this.musicVolume * this.masterVolume * this.musicGain;
+    return this.musicVolume * this.masterVolume * this.musicGain * (this.musicDuck ?? 1);
+  }
+
+  // Lowers the music to DUCK_MUSIC until `end` (the audio clock), then brings it back, in a few steps.
+  duckMusic(end) {
+    this.duckEnd = Math.max(this.duckEnd || 0, end);
+    const to = target => {
+      const from = this.musicDuck ?? 1;
+      for (let i = 1; i <= 5; i++)
+        setTimeout(() => {
+          this.musicDuck = from + ((target - from) * i) / 5;
+          if (this.music) this.music.volume = this.musicLevel();
+        }, i * 60);
+    };
+    if ((this.musicDuck ?? 1) > DUCK_MUSIC) to(DUCK_MUSIC);
+    clearTimeout(this.duckTimer);
+    this.duckTimer = setTimeout(() => to(1), Math.max(0, (this.duckEnd - this.ctx.currentTime) * 1000 + 150));
   }
 
   nextTrack(fade = false) {
@@ -817,7 +845,7 @@ export class Audio {
       }
     }
     el.volume = this.musicLevel();
-    if (this.musicEvent && this.fadeIn > 0) {
+    if (this.fadeIn > 0) {
       const start = performance.now(),
         span = this.fadeIn * 1000;
       el.volume = 0;
@@ -882,8 +910,19 @@ export class Audio {
     if (this.master) this.master.gain.value = v;
     if (this.music) this.music.volume = this.musicLevel();
   }
-  stopMusic() {
-    if (this.music) {
+  // `fade`: the piece playing fades out over about a second instead of stopping at once.
+  stopMusic(fade = false) {
+    if (this.music && fade) {
+      const old = this.music;
+      old.onended = old.onerror = null;
+      const step = () => {
+        old.volume = Math.max(0, old.volume - 0.08 * Math.max(0.2, this.musicVolume));
+        if (old.volume > 0.01) setTimeout(step, 80);
+        else release(old);
+      };
+      step();
+      this.music = null;
+    } else if (this.music) {
       this.music.pause();
       this.music.node?.disconnect();
       this.music = null;
