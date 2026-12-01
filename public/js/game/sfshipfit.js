@@ -1,7 +1,7 @@
 // Each ship's share of its gun damage to fighters, by game and by its class and type (sfshipguns.js), as measured
-// by balance/gunhit.mjs: a ship's guns at one AI fighter circling it 500 out, twice around, from two starting points,
-// brought to its class's target and kept within SPREAD of it in the order the ships came. A ship that is not here is
-// worked out from its guns.
+// by tools/sf-measure-guns.mjs: a ship's guns at one AI fighter circling it 500 out, from several starting points,
+// brought to its class's target and kept within SPREAD of the class's middle ship. A ship that is not here is worked
+// out from its guns.
 export const SHIP_GUN_FIT = {
   "base": {
     "corvette:Corellian_Corvette": 1.1389,
