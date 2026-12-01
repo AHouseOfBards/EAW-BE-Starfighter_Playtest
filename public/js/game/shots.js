@@ -127,6 +127,8 @@ export class Shot {
     this.guide = made.guide || 0;
     this.seek = made.seek || null;
     this.lag = made.lag || 0;
+    this.lockHp = made.lockHp || null;
+    this.byHit = made.byHit || null;
     this.remote = made.remote || false;
     this.quiet = 0;
     this.life = made.life;

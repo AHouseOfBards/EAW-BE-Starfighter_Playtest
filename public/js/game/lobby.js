@@ -5,7 +5,8 @@ import { mapHeader, mapTitle, loadMapPreview } from '../ted.js';
 import { startMarks } from './mapstarts.js';
 import { PALETTE, ROWS, slotWindow, rowsOf } from './slotrows.js';
 import { leaveTo } from '../leaveguard.js';
-import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog } from './starfightermodes.js';
+import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog, DS_VARIANTS } from './starfightermodes.js';
+import { sfFactionsOf, sfPicks } from './sffactions.js';
 import { DYNAMIC_SIZES, isDynamic, dynamicSize, resizeDynamic, liveMaps, seedBar, dockSeedBar } from './dynamicmap.js';
 
 const T = (id, fallback) => db.t(id) || fallback;
@@ -87,7 +88,8 @@ export async function openLobby({
     fog: typeof saved.fog === 'boolean' ? saved.fog : init.fog,
     shooter: !!globalThis.shooterMode,
     spaceBattlefront: loadSpaceBfPref(),
-    dsRole: saved.dsRole === 'defend' ? 'defend' : 'attack'
+    dsRole: saved.dsRole === 'defend' ? 'defend' : 'attack',
+    dsVariant: DS_VARIANTS[saved.dsVariant] ? saved.dsVariant : ''
   };
   const mapKind = m => (m === 'land' ? 'land' : 'space');
   const lastMap = { space: init.mapFile, land: landMaps.find(m => /TATOOINE/i.test(m)) || landMaps[0] };
@@ -131,6 +133,9 @@ export async function openLobby({
     );
   }
   for (let t = 0; t < MAX_TEAMS; t++) if (!factions.includes(st.teamFactions[t])) st.teamFactions[t] = factions[t % factions.length];
+  // The factions to choose from in this mode, and each team's: the Starfighter modes offer only some.
+  const offered = () => (isSfMode(st.mode) ? sfFactionsOf(factions) : factions);
+  const picks = () => (isSfMode(st.mode) ? sfPicks(st.teamFactions, factions) : st.teamFactions);
   const fLabel = f => T(db.faction(f).str('Text_ID'), f);
   const mapName = mapTitle;
   let note = null;
@@ -184,7 +189,7 @@ export async function openLobby({
     const m = st.mapFile,
       used = teamsUsed();
     // A starfighter battle has two sides whatever the map was made for: no marker for a third team's start.
-    return starts.show(m, viewKey(m), mapOpts(), team => (isSfMode(st.mode) && team > 1 ? null : st.teamFactions[isDynamic(m) ? (used[team] ?? team) : team]));
+    return starts.show(m, viewKey(m), mapOpts(), team => (isSfMode(st.mode) && team > 1 ? null : picks()[isDynamic(m) ? (used[team] ?? team) : team]));
   };
   const preview = async m => {
     const key = viewKey(m);
@@ -286,7 +291,7 @@ export async function openLobby({
     ['hard', T('TEXT_HARD_AI_PLAYER', 'Hard AI')]
   ];
   const colours = (r, s) => {
-    const own = factionColor(st.teamFactions[s.team]);
+    const own = factionColor(picks()[s.team]);
     const list = [...new Set([own, ...PALETTE].filter(Boolean).map(c => c.toLowerCase()))];
     dlg.combo(
       `IDC_PLAYER_COLOR_${r}`,
@@ -326,8 +331,8 @@ export async function openLobby({
     if (!watching) {
       dlg.combo(
         `IDC_PLAYER_FACTION_${r}`,
-        factions.map(f => ({ value: f, label: fLabel(f) })),
-        st.teamFactions[s.team],
+        offered().map(f => ({ value: f, label: fLabel(f) })),
+        picks()[s.team],
         v => {
           st.teamFactions[s.team] = v;
           refresh();
@@ -377,7 +382,7 @@ export async function openLobby({
     }
     autoColors(
       sf ? slots.slice(0, 2) : slots.filter(playing),
-      st.teamFactions,
+      picks(),
       PALETTE
     );
     rows();
@@ -435,6 +440,7 @@ export async function openLobby({
       fog: st.fog,
       teamFactions: st.teamFactions,
       dsRole: st.dsRole,
+      dsVariant: st.dsVariant,
       slots: slots.map(({ kind, team, color, auto }) => ({ kind, team, color, auto }))
     });
   dlg.on('IDC_SELECT_OPTIONS', async () => {
@@ -476,10 +482,10 @@ export async function openLobby({
       credits: st.credits,
       popCap: st.popCap,
       fog: isSf ? sfModeFog(st.mode) : st.fog,
-      teamFactions: used.map(t => st.teamFactions[t]),
+      teamFactions: used.map(t => picks()[t]),
       players,
       ...(isSf ? { spaceBattlefront: true, starfighterMode: st.mode } : st.mode === 'space' && st.spaceBattlefront ? { spaceBattlefront: true } : {}),
-      ...(st.mode === 'deep_strike' ? { sfOptions: { attackerTeam: st.dsRole === 'defend' ? 1 : 0 } } : {}),
+      ...(st.mode === 'deep_strike' ? { sfOptions: { attackerTeam: st.dsRole === 'defend' ? 1 : 0, ...(DS_VARIANTS[st.dsVariant] ? { variant: st.dsVariant } : {}) } } : {}),
       ...(spectate ? { spectate: true } : {})
     });
   });
@@ -563,6 +569,38 @@ export async function advancedOptions(st) {
     sbf.classList.toggle('on', st.spaceBattlefront);
   };
   dlg.el.appendChild(sbf);
+  // Deep Strike: its target, or one rolled for each battle
+  if ((st.mode || st.type) === 'deep_strike') {
+    const kinds = ['', ...Object.keys(DS_VARIANTS)];
+    const target = fog.cloneNode(true);
+    target.style.top = parseFloat(fog.style.top || like.y) + 90 + 'px';
+    const label = () => {
+      if (!kinds.includes(st.dsVariant || '')) st.dsVariant = '';
+      target.lastChild.textContent = `Deep Strike target: ${st.dsVariant ? DS_VARIANTS[st.dsVariant] : 'Random'}`;
+      target.classList.toggle('on', !!st.dsVariant);
+    };
+    target.onclick = () => {
+      st.dsVariant = kinds[(kinds.indexOf(st.dsVariant || '') + 1) % kinds.length];
+      label();
+    };
+    label();
+    dlg.el.appendChild(target);
+    // (in multiplayer also which side attacks; on one's own it is the role picked for the battle)
+    if (st.type === 'deep_strike') {
+      const side = fog.cloneNode(true);
+      side.style.top = parseFloat(fog.style.top || like.y) + 120 + 'px';
+      const sideLabel = () => {
+        side.lastChild.textContent = `Deep Strike attackers: Team ${st.dsAttacker === 1 ? 2 : 1}`;
+        side.classList.toggle('on', st.dsAttacker === 1);
+      };
+      side.onclick = () => {
+        st.dsAttacker = st.dsAttacker === 1 ? 0 : 1;
+        sideLabel();
+      };
+      sideLabel();
+      dlg.el.appendChild(side);
+    }
+  }
   show();
   return new Promise(done => {
     dlg.on('IDC_BUTTON_ACCEPT', () => {

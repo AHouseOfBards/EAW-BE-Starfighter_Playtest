@@ -103,4 +103,30 @@ for (const [src, s] of Object.entries(F.SF_SOURCES)) {
 assert.equal(F.sfIdentity('Empire', '1976399102'), 'REPUBLIC', "Fall of the Republic's Empire is the Republic");
 assert.equal(F.sfIdentity('Rebel', '1976399102'), 'CIS', "and its Rebels the Confederacy");
 assert.equal(F.sfIdentity('Hutt_Cartels', '1976399102'), 'HUTTS');
+// what the menus offer: factions with a whole fleet (or all, where none has one), a pick that is not offered swapped for
+// one that is and is not the other side's; the picks themselves are left alone, and asking marks no types
+{
+  const all = ['Rebel', 'Empire', 'Underworld'];
+  assert.deepEqual(F.sfFactionsOf(all), all, 'the base game offers all three');
+  const row = F.SF_FACTIONS.ZANN.sources.base,
+    was = row.roster;
+  row.roster = was.slice(0, 2);
+  const picks = ['Underworld', 'Rebel'];
+  assert.deepEqual(F.sfFactionsOf(all), ['Rebel', 'Empire'], 'one without its craft is not offered');
+  assert.deepEqual(F.sfPicks(picks, all), ['Empire', 'Rebel'], 'and a side that picked it gets another, not the other side\'s');
+  assert.deepEqual(picks, ['Underworld', 'Rebel'], 'the picks stay for the other modes');
+  row.roster = was;
+  assert.deepEqual(F.sfPicks(picks, all), picks, 'an offered pick is kept');
+  assert.deepEqual(F.sfFactionsOf([]), [], 'no factions, none offered');
+}
+// missiles the faction table gives one craft: on that craft only, and an Elite keeps its edge with them
+{
+  const c = fake(1, ['FIGHTER']);
+  D.setCraftArchetype(c, 'interceptor', { elite: true, missiles: 6 });
+  const p = D.starfighterProfileForType(c),
+    base = D.STARFIGHTER_PROFILES.interceptor;
+  assert(p.canTorp && p.ordnanceKind === 'missile' && p.torpMax === 6, 'six missiles');
+  assert(p.sfShield >= 38 && p.laserDmg > base.laserDmg, "an Elite's edge");
+  assert(!base.canTorp && base.torpMax === 0, 'the archetype has none');
+}
 console.log('sf factions: ok (base game rows full, fighter rule, older fields unchanged, seeded weighted picks, mod rows complete)');

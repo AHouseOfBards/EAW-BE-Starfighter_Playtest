@@ -98,6 +98,8 @@ export class FlightFeel {
     this.ion = null;
     this.guns = 0;
     this.boosting = false;
+    this.cruising = false;
+    this.cruiseK = this.spoolDip = 0;
   }
 
   say(name, volume = 1) {
@@ -139,6 +141,13 @@ export class FlightFeel {
     this.warnings(lead, chase);
     if (input?.boosting && !this.boosting) this.say(SND.boost, 0.55);
     this.boosting = !!input?.boosting;
+    // Cruising lifts the engine's note; when it ends the note sinks with the speed, after a brief sag (sfcruise.js)
+    const cr = lead.fstate?.cruise,
+      cruising = cr?.speed > 0;
+    if (this.cruising && !cruising && cr?.drop > 0) this.spoolDip = 1;
+    this.cruising = cruising;
+    this.cruiseK = (this.cruiseK || 0) + ((cruising ? 1 : 0) - (this.cruiseK || 0)) * (1 - Math.exp(-dt / (cruising ? 1.5 : 0.5)));
+    this.spoolDip = Math.max(0, (this.spoolDip || 0) - dt / 0.7);
     this.flyBys(world, lead);
     const load = Math.max(0, (turnLoad(lead) - STRAIN.from) / (1 - STRAIN.from));
     this.strain = (this.strain || 0) + (load - (this.strain || 0)) * (1 - Math.exp(-dt / (load > (this.strain || 0) ? STRAIN.build : STRAIN.pass)));
@@ -274,8 +283,8 @@ export class FlightFeel {
       x: ear.x,
       y: ear.y,
       z: ear.z,
-      volume: (0.4 + 0.3 * pace + 0.3 * boost + 0.15 * strain) * (dead ? 0.6 : 1),
-      rate: (0.8 + 0.25 * pace + 0.18 * boost - 0.07 * strain) * (dead ? 0.6 : 1),
+      volume: (0.4 + 0.3 * pace + 0.3 * boost + 0.15 * strain + 0.1 * (this.cruiseK || 0)) * (dead ? 0.6 : 1),
+      rate: (0.8 + 0.25 * pace + 0.18 * boost - 0.07 * strain + 0.12 * (this.cruiseK || 0) - 0.14 * (this.spoolDip || 0)) * (dead ? 0.6 : 1),
       most: 4
     });
     return list;

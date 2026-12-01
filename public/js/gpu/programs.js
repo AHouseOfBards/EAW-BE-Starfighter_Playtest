@@ -1184,7 +1184,11 @@ const laserBeam = simple({
     ['cell', 4, 3],
     ['tint', 3, 4]
   ],
-  code: () => `
+  // the original look, or the Starfighter modes' sleek one (laser.js setSleek)
+  variant: m => (m.userData?.sleek ? 'S' : 'P'),
+  code: m =>
+    m.userData?.sleek
+      ? `
 struct VIn { @location(0) position: vec3f, @location(1) center: vec4f, @location(2) dir: vec4f, @location(3) cell: vec4f, @location(4) tint: vec3f }
 struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vTint: vec3f, @location(2) vTube: vec2f }
 @vertex fn vs(i: VIn) -> VOut {
@@ -1228,6 +1232,24 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
   let haloCol = v.vTint * roundGlow * (0.16 * max(t.r, max(t.g, t.b)));
   return vec4f(baseCol + coreCol + haloCol, 1.0);
 }`
+      : laserIn +
+    `
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut;
+  o.vTint = i.tint;
+  let h = P.view * vec4f(i.center.xyz, 1.0); let f = normalize((P.view * vec4f(i.dir.xyz, 0.0)).xyz);
+  let s = i.dir.w * max(0.0, 1.0 + (max(0.0, -h.z) * D.depthSpan.x - D.depthSpan.y) * D.zScale);
+  let A = h.xyz + f * i.center.w * 0.5; let B = h.xyz - f * i.center.w * 0.5;
+  let sd = B.xy - A.xy; let sl = length(sd); let p = vec3f(select(vec2f(1.0, 0.0), vec2f(-sd.y, sd.x) / sl, sl > 1e-5), 0.0);
+  let c = i32(i.position.x + 0.5);
+  var P3 = B - f * s; var uv = vec2f(0.0, 1.0);
+  if (c == 0) { P3 = A + f * s; uv = vec2f(1.0, 0.0); } else if (c == 1) { P3 = A + p * s; uv = vec2f(0.5, 0.0); } else if (c == 2) { P3 = A - p * s; uv = vec2f(1.0, 0.5); }
+  else if (c == 3) { P3 = B + p * s; uv = vec2f(0.0, 0.5); } else if (c == 4) { P3 = B - p * s; uv = vec2f(0.5, 1.0); }
+  o.vUv = i.cell.xy + uv * i.cell.z;
+  o.pos = glDepth(P.proj * vec4f(P3, 1.0));
+  return o;
+}` +
+    laserOut
 });
 const laserKite = simple({
   name: 'laserKite',
@@ -1244,8 +1266,11 @@ const laserKite = simple({
     ['cell', 4, 3],
     ['tint', 3, 4]
   ],
-  code: () =>
-    laserIn +
+  // the original look, or the Starfighter modes' sleek one (laser.js setSleek)
+  variant: m => (m.userData?.sleek ? 'S' : 'P'),
+  code: m =>
+    m.userData?.sleek
+      ? laserIn +
     `
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
@@ -1255,6 +1280,23 @@ const laserKite = simple({
   // (the way it moves on screen: see laser.js)
   let fl = length(f.xy); let across = f.xy * max(0.0, -h.z) + h.xy * f.z; let ml = length(across);
   let back = select(vec2f(0.0, -1.0), -across / ml, ml > 1e-5); let side = vec2f(-back.y, back.x);
+  let k = max(1.0, i.center.w * fl);
+  let c = i32(i.position.x + 0.5);
+  var off = -back * s; var uv = vec2f(1.0, 1.0);
+  if (c == 0) { off = side * s; uv = vec2f(0.0, 1.0); } else if (c == 1) { off = back * s * k; uv = vec2f(0.0, 0.0); } else if (c == 2) { off = -side * s; uv = vec2f(1.0, 0.0); }
+  o.vUv = i.cell.xy + uv * i.cell.z;
+  o.pos = glDepth(P.proj * vec4f(h.xy + off, h.z, 1.0));
+  return o;
+}` +
+    laserOut
+      : laserIn +
+    `
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut;
+  o.vTint = i.tint;
+  let h = P.view * vec4f(i.center.xyz, 1.0); let f = (P.view * vec4f(i.dir.xyz, 0.0)).xyz;
+  let s = i.dir.w * max(0.0, 1.0 + (max(0.0, -h.z) * D.depthSpan.x - D.depthSpan.y) * D.zScale);
+  let fl = length(f.xy); let back = select(vec2f(0.0, -1.0), -f.xy / fl, fl > 1e-5); let side = vec2f(-back.y, back.x);
   let k = max(1.0, i.center.w * fl);
   let c = i32(i.position.x + 0.5);
   var off = -back * s; var uv = vec2f(1.0, 1.0);

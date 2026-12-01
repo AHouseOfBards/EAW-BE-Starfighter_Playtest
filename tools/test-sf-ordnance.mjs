@@ -306,5 +306,203 @@ for (const key of corvettes) {
   for (let i = 0; i < 40; i++) step();
   assert(foe.dead && events.filter(([k]) => k === 'sbfHit').at(-1)[1].kill === true, 'and a kill marker');
 }
+// 6. Shields: a starfighter's torpedoes go through them and its missiles do not, in every game. A missile that hits the
+// ship its pilot had a system of locked damages that system, and no other ship's or one already lost.
+{
+  const made = proj => { clear(); const p = fire(proj, foe); return p.shields; };
+  for (const p of db.types.values())
+    if (/^Proj_Ship_.*(Torpedo|Concussion_Missile)/i.test(p.name) && /MISSILE|TORPEDO/i.test(p.str('Projectile_Category')) && p.num('Max_Speed', 0) > 0)
+      assert.equal(made(p), !/TORP/i.test(p.name), `${p.name}: ${/TORP/i.test(p.name) ? 'through shields' : 'hits shields'}`);
+  clear();
+  const part = { unit: foe, alive: true },
+    hitPart = { unit: foe, alive: true, own: true };
+  const hits = (lockHp, noHp = false) => {
+    const was = w.damage;
+    let got = null;
+    foe.sfNoHp = noHp;
+    w.damage = (t, n, o) => (got = o.hp);
+    Object.assign(w, { _hitters: [foe], strikeAlong: 0, strikePart: hitPart });
+    const p = { team: A.team, x: 0, y: 0, z: 0, def: MISSILE, damage: 1, target: null, targetHp: null, lockHp };
+    w.shotStruck(p, 0, 0, 0, 0);
+    w.damage = was;
+    foe.sfNoHp = false;
+    return got;
+  };
+  assert.equal(hits(part), part, 'the system locked');
+  assert.equal(hits(null), hitPart, 'nothing locked: what it struck');
+  assert.equal(hits({ unit: foe, alive: false }), hitPart, 'one already lost');
+  assert.equal(hits({ unit: heavy, alive: true }), hitPart, "another ship's");
+  assert.equal(hits(part, true), hitPart, 'a ship whose hardpoints cannot be hit');
+  // nothing locked, and no part struck: the nearest key system with no mesh of its own, if it is near enough
+  const { DS_NEAR_SYSTEM } = await import('../public/js/game/deepstrike.js');
+  const sys = (x, more) => {
+    const h = { unit: foe, alive: true, worldPos: o => Object.assign(o, { x, y: 0, z: 0 }), ...more };
+    h.route = more?.route || h;
+    return h;
+  };
+  const near = (list, { meshes = [], part = null, craft = true, noHp = false, aimed = null } = {}) => {
+    const was = w.damage;
+    let got = null;
+    w.damage = (t, n, o) => (got = o.hp);
+    Object.assign(foe, { sfSystems: list, hpColl: meshes.map(hp => ({ hp })), sfNoHp: noHp });
+    Object.assign(w, { _hitters: [foe], strikeAlong: 0, strikePart: part });
+    w.shotStruck({ team: A.team, x: 0, y: 0, z: 0, def: MISSILE, damage: 1, from: craft ? from : null, target: aimed ? foe : null, targetHp: aimed }, 0, 0, 0, 0);
+    w.damage = was;
+    Object.assign(foe, { sfSystems: undefined, hpColl: null, sfNoHp: false });
+    return got;
+  };
+  const [at, edge, far] = [sys(60), sys(DS_NEAR_SYSTEM), sys(DS_NEAR_SYSTEM + 1)];
+  assert.equal(near([edge, at]), at, 'the nearest');
+  assert.equal(near([edge]), edge, 'as far as that');
+  assert.equal(near([far]), null, 'and no further');
+  assert.equal(near([sys(10, { alive: false }), edge]), edge, 'not one already lost');
+  assert.equal(near([sys(10, { route: {} })]), null, 'nor one that is part of another');
+  assert.equal(near([at], { meshes: [at] }), null, 'nor one with its own mesh, which a shot has to strike');
+  assert.equal(near([at], { part: hitPart }), hitPart, 'a part struck is the part hit');
+  assert.equal(near([at], { aimed: edge }), edge, 'and the one aimed at comes first');
+  assert.equal(near([at], { craft: false }), null, "a ship's shots are as they were");
+  assert.equal(near([at], { noHp: true }), null, 'and so is a ship whose hardpoints cannot be hit');
+}
+// 7. A pilot's unguided torpedo or missile does its damage by what it hits: a fighter, a ship, or a turret (which has no
+// hardpoints). A guided torpedo does its own.
+{
+  const D7 = await import('../public/js/game/starfighterdefs.js');
+  const dealt = (byHit, hit) => {
+    const was = w.damage;
+    let got = null;
+    w.damage = (t, n) => (got = n);
+    Object.assign(w, { _hitters: [hit], strikeAlong: 0, strikePart: null });
+    w.shotStruck({ team: A.team, x: 0, y: 0, z: 0, def: TORP, damage: 7, mult: 2, target: null, targetHp: null, byHit }, 0, 0, 0, 0);
+    w.damage = was;
+    return got;
+  };
+  const by = { craft: 45, ship: 95, turret: 220 },
+    ship = { player: B, isFighter: false, hardpoints: [{}] },
+    turret = { player: B, isFighter: false, hardpoints: [] };
+  assert.deepEqual([foe, ship, turret].map(h => dealt(by, h)), [90, 190, 440], 'by what it hits (and its own multiplier)');
+  assert.deepEqual([foe, ship].map(h => dealt(null, h)), [7, 7], 'a guided one does its own');
+  // through the pilot's own button: every craft in the roster that carries them
+  const checked = { torpedo: 0, missile: 0 };
+  for (const key of new Set(fleets.flatMap(f => f.roster.map(r => r.key)))) {
+    if (!db.type(key)) continue;
+    const q = w.spawn(db.type(key), A, 0, 0, 0),
+      u = q.fighters ? q.fighters[0] : q,
+      caps = D7.starfighterCapabilities(u);
+    if (caps.canTorp) {
+      put(u, 0, 0);
+      const spot = { x: 2000, y: 0, z: Z, free: true, hitRadius: 0, speed: 0, heading: 0 };
+      u.direct = { battlefront: true, sFoils: true, fireTorp: true, torpDumbfire: true, target: spot, spot };
+      if (u.squad) u.squad.direct = u.direct;
+      w.possessedEntityId = u.id;
+      u.fstate = { mode: 'attack', torpAmmo: 6, torpCd: 0 };
+      clear();
+      w.time += 10;
+      w.fireFighterWeapons(u, DT);
+      const p = w.projectiles.find(x => !x.dead && x.missile),
+        missile = caps.ordnanceKind === 'missile';
+      assert(p?.byHit, `${key}: an unguided ${caps.ordnanceKind} goes by what it hits`);
+      assert.equal(p.byHit.craft, missile ? 42 : 45, `${key}: against a fighter`);
+      assert.equal(p.byHit.ship, caps.profile.torpCapDmg || (missile ? 60 : 140), `${key}: against a ship`);
+      checked[missile ? 'missile' : 'torpedo']++;
+    }
+    w.possessedEntityId = null;
+    for (const x of q.fighters || [q]) x.dead = true;
+    w.units = w.units.filter(x => !x.dead);
+    clear();
+  }
+  assert(checked.torpedo > 0, 'torpedoes were fired');
+  console.log(`  ${GAME}: unguided shots checked`, JSON.stringify(checked));
+}
+// 8. An AI pilot's missile does a fighter what a player's does; its torpedo does what the difficulty says. Outside
+// these modes both do the latter.
+{
+  const D8 = await import('../public/js/game/starfighterdefs.js'),
+    mode = w.starfighterMode,
+    launch = w.launch,
+    checked = { torpedo: 0, missile: 0 };
+  for (const key of new Set(fleets.flatMap(f => f.roster.map(r => r.key)))) {
+    if (!db.type(key)) continue;
+    const q = w.spawn(db.type(key), A, 0, 0, 0),
+      u = q.fighters ? q.fighters[0] : q,
+      caps = D8.starfighterCapabilities(u);
+    if (caps.canTorp) {
+      const missile = caps.ordnanceKind === 'missile';
+      for (const sf of [mode, null]) {
+        let shot = null;
+        put(u, 0, 0);
+        // (a craft without the chance to fire one is given another go: a bomber rarely spends one on a fighter)
+        for (let i = 0; i < 400 && !shot; i++) {
+          Object.assign(foe, { x: 900, y: 0, z: Z, dead: false, cloaked: false });
+          u.fstate = { mode: 'attack', aiTorpCd: 0, fireAt: foe };
+          w.starfighterMode = sf;
+          w.launch = (proj, by, at, hp, x, y, z, type, off, opts) => {
+            if (by === u && at === foe && opts && /TORP|MISSILE/i.test(proj.name) && opts.range === 2100) shot = opts;
+            return false;
+          };
+          w.fireFighterWeapons(u, DT);
+        }
+        w.launch = launch;
+        w.starfighterMode = mode;
+        assert(shot, `${key}: the AI fired its ${caps.ordnanceKind}${sf ? '' : ' outside the modes'}`);
+        assert.equal(shot.damage, sf && missile ? 42 : 45, `${key}: its ${caps.ordnanceKind}${sf ? '' : ' outside the modes'}`);
+      }
+      checked[missile ? 'missile' : 'torpedo']++;
+    }
+    for (const x of q.fighters || [q]) x.dead = true;
+    w.units = w.units.filter(x => !x.dead);
+    clear();
+  }
+  assert(checked.torpedo > 0, 'torpedoes were fired');
+  console.log(`  ${GAME}: AI ordnance checked`, JSON.stringify(checked));
+}
+// 9. A starfighter's rockets hit shields as its missiles do, and its bombs go through them as its torpedoes do, fired
+// at a craft or dropped on a point; a ship's are as its game's data has them, and so is any shot outside these modes.
+{
+  const of = re => [...db.types.values()].find(t => re.test(t.name) && t.has?.('Projectile_Damage'));
+  const rocket = of(/^PROJ_.*ROCKET/i),
+    bomb = of(/^PROJ_.*BOMB/i);
+  const ship = { isFighter: false };
+  const own = p => p.bool('Projectile_Does_Shield_Damage', true);
+  let n = 0;
+  for (const [proj, through] of [[rocket, false], [bomb, true], [TORP, true], [MISSILE, false]]) {
+    if (!proj) continue;
+    n++;
+    assert.equal(O.craftShields(from, proj), !through, `${proj.name} from a starfighter`);
+    assert.equal(O.craftShields(ship, proj), null, `${proj.name} from a ship`);
+    // (what sim.js launch hands it, as it does every shot in these modes)
+    const made = { from, def: proj, shields: !through === false, missile: false };
+    O.armOrdnance(made);
+    assert.equal(made.shields, !through, `${proj.name} fired by a starfighter`);
+    w.time += 10;
+    w.launchPoint(proj, from, from.x, from.y, from.z, foe.x, foe.y, foe.z);
+    assert.equal(w.projectiles.at(-1).shields, !through, `${proj.name} dropped by a starfighter`);
+    clear();
+    const mode = w.starfighterMode;
+    w.starfighterMode = null;
+    w.launchPoint(proj, from, from.x, from.y, from.z, foe.x, foe.y, foe.z);
+    assert.equal(w.projectiles.at(-1).shields, own(proj), `${proj.name} outside the modes`);
+    w.starfighterMode = mode;
+    clear();
+  }
+  assert(rocket || bomb, 'the game has rockets or bombs');
+  console.log(`  ${GAME}: rockets and bombs checked (${[rocket?.name, bomb?.name].filter(Boolean).join(', ')})`);
+}
+// 10. A Hero squadron cut to our size still has its named pilot, and that pilot leads it.
+{
+  let n = 0;
+  for (const r of fleets.flatMap(f => f.roster.filter(r => r.hero))) {
+    const t = db.type(r.key),
+      named = t?.list('Squadron_Units').find(x => db.type(x)?.bool('Is_Named_Hero'));
+    if (!named) continue;
+    const q = w.spawn(t, A, 0, 0, 0),
+      crew = (q.fighters || [q]).map(u => u.type.name);
+    assert.ok(crew.includes(named), `${r.key}: ${named} flies`);
+    if (crew.length < t.list('Squadron_Units').length) assert.equal(crew[0], named, `${r.key}: and leads`);
+    for (const x of q.fighters || [q]) x.dead = true;
+    w.units = w.units.filter(x => !x.dead);
+    n++;
+  }
+  console.log(`  ${GAME}: ${n} Hero squadrons with a named pilot checked`);
+}
 console.log(`sf ordnance, ${GAME}: ok (${corvettes.length} corvettes)`);
 process.exit(0);

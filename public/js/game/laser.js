@@ -25,6 +25,32 @@ export class LaserBatch {
     this.attrs = [attr('center', this.a, 4), attr('dir', this.b, 4), attr('cell', this.c, 4), attr('tint', this.d, 3)];
     const head =
       'attribute vec4 center; attribute vec4 dir; attribute vec4 cell; attribute vec3 tint; uniform float zScale; uniform vec2 depthSpan;';
+    // the original look (the RTS and land battles), and the sleek one of the Starfighter modes (setSleek)
+    const plainVertex = kite
+      ? head +
+        `        varying vec2 vUv; varying vec3 vTint;
+        void main() { vTint = tint;
+          vec4 h = viewMatrix * vec4(center.xyz, 1.0); vec3 f = (viewMatrix * vec4(dir.xyz, 0.0)).xyz;
+          float s = dir.w * max(0.0, 1.0 + (max(0.0, -h.z) * depthSpan.x - depthSpan.y) * zScale);
+          float fl = length(f.xy); vec2 back = fl > 1e-5 ? -f.xy / fl : vec2(0.0, -1.0); vec2 side = vec2(-back.y, back.x);
+          float k = max(1.0, center.w * fl);
+          int c = int(position.x + 0.5);
+          vec2 o = c == 0 ? side * s : c == 1 ? back * s * k : c == 2 ? -side * s : -back * s;
+          vec2 uv = c == 0 ? vec2(0.0, 1.0) : c == 1 ? vec2(0.0, 0.0) : c == 2 ? vec2(1.0, 0.0) : vec2(1.0, 1.0);
+          vUv = cell.xy + uv * cell.z;
+          gl_Position = projectionMatrix * vec4(h.xy + o, h.z, 1.0); }`
+      : head +
+        `        varying vec2 vUv; varying vec3 vTint;
+        void main() { vTint = tint;
+          vec4 h = viewMatrix * vec4(center.xyz, 1.0); vec3 f = normalize((viewMatrix * vec4(dir.xyz, 0.0)).xyz);
+          float s = dir.w * max(0.0, 1.0 + (max(0.0, -h.z) * depthSpan.x - depthSpan.y) * zScale);
+          vec3 A = h.xyz + f * center.w * 0.5; vec3 B = h.xyz - f * center.w * 0.5;
+          vec2 sd = B.xy - A.xy; float sl = length(sd); vec3 p = vec3(sl > 1e-5 ? vec2(-sd.y, sd.x) / sl : vec2(1.0, 0.0), 0.0);
+          int c = int(position.x + 0.5);
+          vec3 P = c == 0 ? A + f * s : c == 1 ? A + p * s : c == 2 ? A - p * s : c == 3 ? B + p * s : c == 4 ? B - p * s : B - f * s;
+          vec2 uv = c == 0 ? vec2(1.0, 0.0) : c == 1 ? vec2(0.5, 0.0) : c == 2 ? vec2(1.0, 0.5) : c == 3 ? vec2(0.0, 0.5) : c == 4 ? vec2(0.5, 1.0) : vec2(0.0, 1.0);
+          vUv = cell.xy + uv * cell.z;
+          gl_Position = projectionMatrix * vec4(P, 1.0); }`;
     const vertex = kite
       ? head +
         `        varying vec2 vUv; varying vec3 vTint;
@@ -61,13 +87,30 @@ export class LaserBatch {
           vTube = c == 0 ? vec2(0.0, 1.0) : c == 1 ? vec2(1.0, 0.55) : c == 2 ? vec2(-1.0, 0.55) : c == 3 ? vec2(1.0, -0.55) : c == 4 ? vec2(-1.0, -0.55) : vec2(0.0, -1.0);
           vUv = cell.xy + uv * cell.z;
           gl_Position = projectionMatrix * vec4(P, 1.0); }`;
+    const uniforms = {
+      map: { value: loadTexture(kite ? 'p_particle_master.tga' : 'W_LASER_PILL.tga', { repeat: false }) },
+      zScale: { value: kite ? 1.2 : 8 },
+      depthSpan: { value: new THREE.Vector2(1 / 90000, 20 / 90000) }
+    };
+    const blend = {
+      transparent: true,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneFactor
+    };
+    this.plain = new THREE.ShaderMaterial({
+      name: kite ? 'laserKite' : 'laserBeam',
+      uniforms,
+      vertexShader: plainVertex,
+      fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying vec3 vTint;
+        void main() { vec4 t = texture2D(map, vUv); gl_FragColor = vec4(t.rgb * vTint * t.a, 1.0); }`,
+      ...blend
+    });
     const mat = new THREE.ShaderMaterial({
       name: kite ? 'laserKite' : 'laserBeam',
-      uniforms: {
-        map: { value: loadTexture(kite ? 'p_particle_master.tga' : 'W_LASER_PILL.tga', { repeat: false }) },
-        zScale: { value: kite ? 1.2 : 8 },
-        depthSpan: { value: new THREE.Vector2(1 / 90000, 20 / 90000) }
-      },
+      uniforms,
       vertexShader: vertex,
       fragmentShader: kite
         ? `uniform sampler2D map; varying vec2 vUv; varying vec3 vTint;
@@ -91,9 +134,18 @@ export class LaserBatch {
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneFactor
     });
-    this.mesh = new THREE.Mesh(geo, mat);
+    mat.userData.sleek = true;
+    this.sleekMat = mat;
+    this.sleek = false;
+    this.mesh = new THREE.Mesh(geo, this.plain);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 6;
+  }
+  // The sleek look of the Starfighter modes, or the original one.
+  setSleek(on) {
+    if (this.sleek === !!on) return;
+    this.sleek = !!on;
+    this.mesh.material = on ? this.sleekMat : this.plain;
   }
   static lookOf(P) {
     if (P._laser) return P._laser;

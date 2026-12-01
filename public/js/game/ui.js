@@ -14,6 +14,15 @@ import { encodeDirectState } from './spacebattlehooks.js';
 import { showLiveScoreboard, hideLiveScoreboard } from './starfighterscoreboard.js';
 import { CommandBar } from './hud.js';
 import { pressed, held, groupKey, withKey, bothButtonsRotate, keysOf, keyName, edgePan, mouseBind, scrollScale } from './keybinds.js';
+// The flight keys that are held rather than pressed (keybinds.js FLIGHT_*)
+const HELD_FLIGHT = ['FLIGHT_THROTTLE_UP', 'FLIGHT_THROTTLE_DOWN', 'FLIGHT_ROLL_LEFT', 'FLIGHT_ROLL_RIGHT', 'FLIGHT_BOOST', 'FLIGHT_LOOK_BEHIND'];
+
+// The RTS camera's keys in a Starfighter battle: none held.
+const NO_KEYS = new Set();
+
+// RTS keys the browser has a use for of its own (Tab, Ctrl+A): still kept from it in the Starfighter modes, where they
+// do nothing.
+const RTS_BROWSER_KEYS = ['DROID_ADVISOR', 'MISSION_HOLOCRON', 'SQUAD_CAM', 'BATTLE_CAM', 'SELECT_ALL', 'SELECT_LIKE', 'CAMERA_HOME', 'CAMERA_RESET'];
 
 const ORDER_KEYS = [
   ['ATTACK_MOVE', 'attackmove'],
@@ -31,6 +40,7 @@ import { ChaseView } from './chaseview.js';
 import { PlayerFlightInput, playerPhysicsForShip, shipHasSFoils } from './playerflight.js';
 import { cruiseShare, cruiseSpeed } from './sfcruise.js';
 import { HEAT, gunsLocked, heatOf } from './sfheat.js';
+import { sfAltFire } from './sfaltfire.js';
 import { boostTankOf, sfCraftFlight, starfighterCapabilities } from './starfighterdefs.js';
 import { FlightFeel } from './flightfeel.js';
 import { BattlefrontHUD } from './battlefronthud.js';
@@ -333,6 +343,7 @@ export class UI {
       }
       return;
     }
+    if (this.world?.starfighterMode) return;
     if (this.track?.on) {
       this.r.rig.wheel(e.deltaY / 100);
       return;
@@ -371,7 +382,7 @@ export class UI {
   }
 
   touchView(dx, dy, turn) {
-    if (this.game.controlsLocked || this.game.cine.on) return;
+    if (this.game.controlsLocked || this.game.cine.on || this.world?.starfighterMode) return;
     const rig = this.r.rig,
       k = (rig.dist / this.r.height) * 1.1;
     rig.pan(-dx * k, dy * k);
@@ -392,8 +403,9 @@ export class UI {
         const lead = this.direct.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct;
         const capsT = lead && starfighterCapabilities(lead);
         const canTorp = lead && capsT.canTorp && (this.torpAmmo ?? 0) > 0 && !(this.torpReloadTimer > 0);
-        if (capsT?.ionAlt && this.flightInput?.sFoils !== false) {
-          // (an ion-only craft's alternate fire: its ion cannons)
+        if (this.altFire(lead)) {
+          if (!this.askAltFire(lead)) this.game.audio?.play?.('GUI_Button_Press_2_SFX');
+        } else if (capsT?.ionAlt && this.flightInput?.sFoils !== false) {
           this.fireTorpPulse = 0.12;
           this.fireTorpDumbfire = true;
         } else if (canTorp && this.flightInput?.sFoils !== false) {
@@ -418,6 +430,7 @@ export class UI {
       }
       return;
     }
+    if (this.world?.starfighterMode) return;
     if (this.track?.on) {
       this.track.relock();
       return;
@@ -626,7 +639,14 @@ export class UI {
   }
 
   keyDown(e) {
-    if (this.hangarPicker?.visible) return;
+    if (this.hangarPicker?.visible) {
+      // (the Hangar has the keys, but Escape still opens the menu)
+      if (e.code === 'Escape' && !e.repeat) {
+        e.preventDefault();
+        this.game.toggleMenu();
+      }
+      return;
+    }
     if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
     const game = this.game;
     if (
@@ -658,7 +678,11 @@ export class UI {
       game.toggleBenchmark();
       return;
     }
-    if (pressed(e, 'DROID_ADVISOR') || pressed(e, 'MISSION_HOLOCRON')) {
+    // In a Starfighter battle none of the RTS's keys do anything, in flight or out of it (the flight keys, Escape, pause
+    // and chat are its own).
+    const flightOnly = !!this.world?.starfighterMode;
+    if (flightOnly && (RTS_BROWSER_KEYS.some(id => pressed(e, id)) || groupKey(e)?.assign)) e.preventDefault();
+    if (!flightOnly && (pressed(e, 'DROID_ADVISOR') || pressed(e, 'MISSION_HOLOCRON'))) {
       e.preventDefault();
       if (pressed(e, 'DROID_ADVISOR')) game.advisor?.openLog();
       else game.advisor?.openHolocron();
@@ -677,7 +701,7 @@ export class UI {
       return;
     }
     const squadCam = pressed(e, 'SQUAD_CAM');
-    if (squadCam || pressed(e, 'BATTLE_CAM')) {
+    if (!flightOnly && (squadCam || pressed(e, 'BATTLE_CAM'))) {
       e.preventDefault();
       const pick = this.selection.find(s => !s.dead);
       if (this.track?.on && this.track.whole !== squadCam) this.track.start(squadCam);
@@ -757,7 +781,7 @@ export class UI {
         return;
       }
     }
-    if (pressed(e, 'DIRECT_CONTROL')) {
+    if (!flightOnly && pressed(e, 'DIRECT_CONTROL')) {
       const canPossess =
         this.ctl?.battlefront ||
         (this.game.setup?.spaceBattlefront &&
@@ -773,13 +797,13 @@ export class UI {
       return;
     }
     if (this.ctl?.battlefront && !e.ctrlKey && !e.altKey) {
-      if (e.code === 'KeyC') {
+      if (pressed(e, 'FLIGHT_CAMERA')) {
         const fi = (this.flightInput ||= new PlayerFlightInput());
         fi.toggleCameraMode();
         if (this.r.chase) this.r.chase.mode = fi.cameraMode;
         return;
       }
-      if (e.code === 'KeyX') {
+      if (pressed(e, 'FLIGHT_SFOILS')) {
         const lead = this.direct.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct;
         if (!shipHasSFoils(lead)) return;
         const now = performance.now();
@@ -788,12 +812,12 @@ export class UI {
         (this.flightInput ||= new PlayerFlightInput()).toggleSFoils();
         return;
       }
-      if (e.code === 'KeyI') {
+      if (pressed(e, 'FLIGHT_INVERT')) {
         const inv = (this.flightInput ||= new PlayerFlightInput()).toggleInvertPitch();
         this.game.message(inv ? 'Pitch Controls: Flight Sim (Inverted)' : 'Pitch Controls: Standard', 'good');
         return;
       }
-      if (e.code === 'KeyT') {
+      if (pressed(e, 'FLIGHT_TARGET')) {
         const lead = this.direct.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct;
         const picked = lead && (this.findTargetInFront(lead) || this.findNearestEnemyFighter(lead));
         if (picked) {
@@ -808,7 +832,7 @@ export class UI {
         }
         return;
       }
-      if (e.code === 'KeyE') {
+      if (pressed(e, 'FLIGHT_NEAREST')) {
         const lead = this.direct.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct;
         const picked = lead && this.findNearestEnemyFighter(lead);
         if (picked) {
@@ -819,67 +843,63 @@ export class UI {
         }
         return;
       }
-      if (e.code === 'KeyQ' || (e.code === 'KeyS' && e.shiftKey)) {
+      if (pressed(e, 'FLIGHT_HARDPOINT')) {
         this.cycleBattlefrontHardpoint();
         return;
       }
-      if (e.code === 'Digit1') {
+      if (pressed(e, 'FLIGHT_WING_ATTACK')) {
         this.setWingmanDirective('ATTACK MY TARGET', 1);
         return;
       }
-      if (e.code === 'Digit2') {
+      if (pressed(e, 'FLIGHT_WING_COVER')) {
         this.setWingmanDirective('COVER ME', 2);
         return;
       }
-      if (e.code === 'Digit3') {
+      if (pressed(e, 'FLIGHT_WING_FORM')) {
         this.setWingmanDirective('FORM UP', 3);
         return;
       }
-      if (e.code === 'Digit4') {
+      if (pressed(e, 'FLIGHT_WING_SPACING')) {
         this.cycleWingmanSpacing();
         return;
       }
-      if (e.code === 'Digit5') {
+      if (pressed(e, 'FLIGHT_WING_FORMATION')) {
         this.cycleWingmanFormation();
         return;
       }
-      if (e.code === 'BracketLeft') {
+      if (pressed(e, 'FLIGHT_SQUAD_PREV')) {
         this.hopBattlefrontSquadron(-1);
         return;
       }
-      if (e.code === 'BracketRight') {
+      if (pressed(e, 'FLIGHT_SQUAD_NEXT')) {
         this.hopBattlefrontSquadron(1);
         return;
       }
-      if (e.code === 'KeyK') {
+      if (pressed(e, 'FLIGHT_CONTROLS')) {
         this.showBattlefrontControls = !this.showBattlefrontControls;
         return;
       }
-      if (e.code === 'KeyH') {
+      if (pressed(e, 'FLIGHT_HUD')) {
         this.hideBattlefrontHud = !this.hideBattlefrontHud;
         if (typeof document !== 'undefined') document.body.classList.toggle('sbf-hud-hidden', this.hideBattlefrontHud);
         sbfLog('HUD', this.hideBattlefrontHud ? 'HUD hidden' : 'HUD visible');
         return;
       }
-      if (e.code === 'KeyR') {
+      if (pressed(e, 'FLIGHT_LEVEL')) {
         (this.flightInput ||= new PlayerFlightInput()).joyX = 0;
         this.flightInput.joyY = 0;
         this.levelTimer = 2.0;
         sbfLog('FlightInput', 'auto-leveling ship upright');
         return;
       }
-      if (e.code === 'KeyB') {
-        return;
-      }
-      if (e.code === 'KeyW' || e.code === 'KeyA' || e.code === 'KeyS' || e.code === 'KeyD' || e.code === 'Space') {
-        return;
-      }
+      // (the held flight keys are read each frame; here they only keep the key from anything else)
+      if (HELD_FLIGHT.some(id => pressed(e, id)) || e.code === 'Space') return;
     }
     if (pressed(e, 'DIRECT_VIEW') && this.direct && !this.ctl?.battlefront) {
       this.toggleChase();
       return;
     }
-    if (pressed(e, 'TOGGLE_HUD')) {
+    if (!flightOnly && pressed(e, 'TOGGLE_HUD')) {
       document.body.classList.toggle('hud-hidden');
       return;
     }
@@ -892,13 +912,14 @@ export class UI {
       if (e.code === 'Escape') game.toggleMenu();
       return;
     }
-    if (game.lock && pressed(e, 'INITIATE_CHAT')) {
+    if ((game.lock || game.sfNet) && pressed(e, 'INITIATE_CHAT')) {
       e.preventDefault();
       game.openChat();
       return;
     }
     if (e.code === 'Escape') {
-      if (this.armed) this.arm(null);
+      if (flightOnly) game.toggleMenu();
+      else if (this.armed) this.arm(null);
       else if (this.selection.length) this.select([]);
       else game.toggleMenu();
       return;
@@ -907,6 +928,7 @@ export class UI {
       game.togglePause();
       return;
     }
+    if (flightOnly) return;
     // Two battle speeds (ours): normal and fast forward, as the fast forward button.
     if (pressed(e, 'SPEED_UP')) {
       game.setSpeed(FAST_FORWARD);
@@ -1567,7 +1589,7 @@ export class UI {
     if (!sf) return;
     // Wait until the user clicks "Begin" on the loading screen before showing the Hangar Picker.
     if (activeLoadScreen()) return;
-    if (typeof document !== 'undefined') document.body.classList.add('sbf-flight');
+    if (typeof document !== 'undefined' && !document.body.classList.contains('sbf-flight')) document.body.classList.add('sbf-flight');
     const hud = sf.getHudState(this.player);
     // Every piece of page UI (RTS HUD, minimap, messages, reticle, objectives) is off for a cutscene and for the end of the
     // battle; the letterbox and title are drawn by the Battlefront HUD and the scoreboard sits on top of the rest.
@@ -1815,6 +1837,19 @@ export class UI {
       this.r.chase.transferT = 0;
       this.r.chase.k = 1;
     }
+  }
+
+  // The alternate fire of the craft flown that is not torpedoes or missiles, in a Starfighter battle (sfaltfire.js).
+  altFire(lead) {
+    return this.world?.starfighterMode ? sfAltFire(lead) : null;
+  }
+
+  // Fires it. Returns false when it is not ready, or the guns are too hot or stowed.
+  askAltFire(lead) {
+    if (lead.fstate?.altCd > 0.1 || this.flightInput?.sFoils === false || gunsLocked(lead, this.world.time)) return false;
+    this.fireTorpPulse = 0.25;
+    this.fireTorpDumbfire = true;
+    return true;
   }
 
   onBattlefrontTorp(d) {
@@ -2075,7 +2110,9 @@ export class UI {
         if (pad.fireTorp && fi.sFoils !== false) {
           const capsT = starfighterCapabilities(lead);
           const canTorp = capsT.canTorp && (this.torpAmmo ?? 0) > 0 && !(this.torpReloadTimer > 0.08);
-          if (capsT.ionAlt) {
+          if (this.altFire(lead)) {
+            if (!this.askAltFire(lead)) this.game.audio?.play?.('GUI_Bad_Sound');
+          } else if (capsT.ionAlt) {
             this.fireTorpPulse = 0.12;
             this.fireTorpDumbfire = true;
           } else if (canTorp) {
@@ -2122,10 +2159,10 @@ export class UI {
           sbfLog('HUD', this.hideBattlefrontHud ? 'HUD hidden (Gamepad)' : 'HUD visible (Gamepad)');
         }
       }
-      const rollAxis = (k.has('KeyA') ? 1 : 0) - (k.has('KeyD') ? 1 : 0);
-      const throtDelta = ((k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0)) * dt * 1.1;
+      const rollAxis = (held(k, 'FLIGHT_ROLL_LEFT') ? 1 : 0) - (held(k, 'FLIGHT_ROLL_RIGHT') ? 1 : 0);
+      const throtDelta = ((held(k, 'FLIGHT_THROTTLE_UP') ? 1 : 0) - (held(k, 'FLIGHT_THROTTLE_DOWN') ? 1 : 0)) * dt * 1.1;
       if (throtDelta) fi.stepThrottle(throtDelta);
-      const boostHeld = k.has('ShiftLeft') || k.has('ShiftRight') || !!pad?.boost;
+      const boostHeld = held(k, 'FLIGHT_BOOST') || !!pad?.boost;
       if (lead) fi.boostTank = boostTankOf(lead.type);
       fi.applyToDirect(D, dt, rollAxis, boostHeld);
       // Cancel smooth takeover / auto-level immediately if player gives any steering/roll input.
@@ -2158,7 +2195,7 @@ export class UI {
       const C = this.r.chase;
       if (C && C.on) {
         C.paused = !!this.game.paused;
-        C.lookBehind = k.has('KeyB') || !!pad?.lookBehind;
+        C.lookBehind = held(k, 'FLIGHT_LOOK_BEHIND') || !!pad?.lookBehind;
         if (pad?.freeLook) C.freeLook(pad.freeLookX * dt * 420, pad.freeLookY * dt * 420);
         C.freeLookActive = !!this.freeLookHeld || !!pad?.freeLook;
         // Cruising widens the view and lengthens the streaks a little (sfcruise.js).
@@ -2191,6 +2228,8 @@ export class UI {
             hasAutoTurret: !!playerPhysicsForShip(lead.type).hasAutoTurret,
             canTorp: starfighterCapabilities(lead).canTorp,
             ordnanceKind: starfighterCapabilities(lead).ordnanceKind,
+            altFire: this.altFire(lead),
+            altWait: lead.fstate?.altCd || 0,
             torpedoLock: this.torpedoLockTimer || 0,
             torpInRange: !!this.torpInRange,
             // (the cockpit's speed and gun heat bars, in the Starfighter modes)
@@ -2390,6 +2429,8 @@ export class UI {
         torpedoLock: this.torpedoLockTimer,
         canTorp: capsNow.canTorp,
         ordnanceKind: capsNow.ordnanceKind,
+        altFire: this.altFire(lead),
+        altWait: lead.fstate?.altCd || 0,
         torpAmmo: this.torpAmmo ?? 6,
         accelNorm: this.r.chase?.accelNorm || 0,
         cockpitBlend: this.r.chase?.cockpitBlend || 0,
@@ -3234,7 +3275,7 @@ export class UI {
   }
 
   minimapClick(e) {
-    if (this.game.controlsLocked) return;
+    if (this.game.controlsLocked || this.world?.starfighterMode) return;
     if (e.button === 0) this.following = null;
     const mm = $('minimap'),
       rect = mm.getBoundingClientRect();
@@ -3339,7 +3380,7 @@ export class UI {
   update(dt) {
     if (this.world?.starfighterMode) this.tickStarfighterMode(dt);
     const rig = this.r.rig,
-      k = this.keys;
+      k = this.world?.starfighterMode ? NO_KEYS : this.keys;
     this.updateWaypointBeacons();
     const w = this.world;
     if (w.beacons) {
@@ -3357,7 +3398,7 @@ export class UI {
     if (held(k, 'SCROLL_UP')) py += 1;
     if (held(k, 'SCROLL_DOWN')) py -= 1;
     const m = this.mouse;
-    if (m.inside && m.moved && edgePan() && !this.drag && !this.track?.on && document.hasFocus()) {
+    if (k !== NO_KEYS && m.inside && m.moved && edgePan() && !this.drag && !this.track?.on && document.hasFocus()) {
       const edge = 6;
       if (m.x < edge) px -= 1;
       else if (m.x > this.r.width - edge) px += 1;

@@ -10,9 +10,9 @@
 // only by a scene. Where the map has room for both, each fleet is led by a command ship. The two lie low in the battle,
 // broadside to each other, and never move (bf2CommandLanes). Every course keeps clear of the map's asteroids and
 // wreckage (mapBlocks).
-// The battle is won on tickets: each side starts with 250, and loses one for each of its starfighters shot down, two
-// for a human pilot's own craft, and fifteen for each of its focus-fire corvettes, pairs of which jump into the fight
-// every minute or so.
+// The battle is won on tickets: each side starts with 250, and loses one for each of its starfighters shot down (a
+// human pilot's the same as an AI's), and fifteen for each of its focus-fire corvettes, pairs of which jump into the
+// fight every minute or so.
 // Nothing jumps in until the pre-match Hangar timer runs out (see bf2Launch).
 // Large maps only (starfightermodes.js).
 // Methods of StarfighterMode (mixed in by starfightermode.js); `this` is the mode.
@@ -175,20 +175,11 @@ export const bf2Methods = {
 
   setupBf2FleetBattle() {
     this.phase = 'fleet';
-    this.story = null;
     this.storyAt = FIRST_SCENE;
-    this.storySeq = 0;
     this.lossSide = simRandom() < 0.5 ? 0 : 1;
     this.relief = { at: FIRST_RELIEF, side: simRandom() < 0.5 ? 0 : 1, answer: null };
-    this.nextDepart = this.nextArrive = 0;
-    this.corvetteTimer = 50;
-    this.corvetteSide = 0;
     const sides = [...this.teamState.values()].sort((a, b) => a.index - b.index);
-    for (const st of sides) {
-      st.tickets = BF2_TICKETS;
-      st.roamers = [];
-      st.roamerTimer = 0;
-    }
+    for (const st of sides) st.tickets = BF2_TICKETS;
     const lanes = this.bf2PlanLanes(sides);
     // Fighters may climb and dive past the fleets, AI and pilots alike: the altitude leash reaches well beyond the
     // highest and lowest hull there can be, so there is always room to fly under (or over) any ship.
@@ -498,11 +489,11 @@ export const bf2Methods = {
     u.sfHullFloor = HULL_FLOOR;
     u.sfNoHp = true;
     // Strip tractor/proton/superlaser/laser-defense beam abilities on Fleet Battle set-piece ships so ISDs don't clip beams through other ships.
-    if (u.abilities?.length) {
-      u.abilities = u.abilities.filter(
-        a => !['TRACTOR_BEAM', 'ENERGY_WEAPON', 'LEECH_SHIELDS', 'SUPER_LASER', 'LASER_DEFENSE'].includes(a.def?.kind)
-      );
-    }
+    // (the automatic laser defense a ship carries as a passive too)
+    const stripped = a => !['TRACTOR_BEAM', 'ENERGY_WEAPON', 'LEECH_SHIELDS', 'SUPER_LASER', 'LASER_DEFENSE'].includes(a.def?.kind);
+    if (u.abilities?.length) u.abilities = u.abilities.filter(stripped);
+    if (u.passives?.length) u.passives = u.passives.filter(stripped);
+    if (u.abilities) u.tickedAbilities = u.passives?.length ? u.abilities.concat(u.passives) : u.abilities;
     // Set-piece capitals/frigates in Fleet Battle fire 20% slower so the battlefield stays readable and fair.
     // (a command ship's heavy guns reach the other's)
     const reach = Math.max(BIG_GUN_RANGE, lane.reach || 0);
@@ -1075,7 +1066,7 @@ export const bf2Methods = {
     if (this.time < s.until) return;
     this.bf2EndScene();
     // Every third ship beaten this way gets away: crippled, it jumps out burning.
-    this.scenesLost = (this.scenesLost || 0) + 1;
+    this.scenesLost++;
     if (this.scenesLost % 3 === 0 && this.bf2CanJump(v)) {
       v.sfCrippled = { next: this.time };
       v.health = Math.min(v.health, v.maxHealth * 0.25);
@@ -1166,7 +1157,7 @@ export const bf2Methods = {
       if (st) this.bf2Corvettes(st);
     }
     // Ambient long-range flak puffs between opposing capital ships in the 5-tier cube (purely visual, Battle of Coruscant feel).
-    this.flakTimer = (this.flakTimer ?? 1.2) - dt;
+    this.flakTimer -= dt;
     if (this.flakTimer <= 0 && this.bf2Launched && this.world.fx?.hit) {
       this.flakTimer = 0.65 + simRandom() * 0.7;
       const obs = this.flightObstacles();
@@ -1239,12 +1230,11 @@ export const bf2Methods = {
   bf2Kill(u, vicSt) {
     if (!vicSt || this.world.winner) return;
     let cost = 0;
-    if (u.isFighter && u.player?.human && (u.sfPiloted || !u.squad)) cost = 2;
-    else if (u.isFighter) {
-      // (an AI craft: its share of DS_SQUAD_TICKETS for its whole squadron, the fractions carried for its side)
+    if (u.isFighter) {
+      // (a craft: its share of DS_SQUAD_TICKETS for its whole squadron, the fractions carried for its side)
       const sq = u.squad?.isSquad ? u.squad : null;
       const size = sq ? Math.max(sq.members?.length || sq.type?.list?.('Squadron_Units')?.length || 0, sq.fighters.filter(f => f !== u).length + 1) : 1;
-      vicSt.ticketDebt = (vicSt.ticketDebt || 0) + DS_SQUAD_TICKETS / Math.max(1, size);
+      vicSt.ticketDebt += DS_SQUAD_TICKETS / Math.max(1, size);
       cost = Math.floor(vicSt.ticketDebt + 1e-9);
       vicSt.ticketDebt -= cost;
     } else if (u.sfFocus) cost = BF2_CORVETTE_TICKETS;
