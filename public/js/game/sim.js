@@ -1214,7 +1214,9 @@ export class Unit {
       this.hitF = -(b.max.y + b.min.y) * 0.5 * s;
       this.hitL = (b.max.x + b.min.x) * 0.5 * s;
     }
-    this.coll = collisionOf(data);
+    // (In the Starfighter modes a Starbase's shots stop on the hull a pilot sees, the surface crashes use
+    // (meshStepNormal): a mod's own collision mesh for one can sit far outside it.)
+    this.coll = (this.isStation && (w.starfighterMode || w.sfModeAside) && solidOf(data)) || collisionOf(data);
     if (!this.isFighter && data) this.rawModel = data;
     {
       const cb = data && data.meshes ? data.meshes.find(m => m.bbox && /^COLLISIONBOX$/i.test(m.name)) : null;
@@ -7105,8 +7107,10 @@ export class World {
         const o = hitters[index],
           ball = H.ball[index];
         if (!o.isFighter || o.dead || o.player.team === team || !(ball > 0)) continue;
+        const reach = ball + step,
+          most = reach + (o.netPast?.spread || 0);
+        if ((o.x - x1) ** 2 + (o.y - y1) ** 2 > most * most) continue;
         pastPlace(o, this.time - lag, _p3);
-        const reach = ball + step;
         if ((_p3.x - x1) ** 2 + (_p3.y - y1) ** 2 > reach * reach) continue;
         const tt = sweep(x0, y0, z0, x1, y1, z1, _p3.x, _p3.y, _p3.z, 0, ball, ball, ball);
         if (tt >= 0 && tt < ht) {
