@@ -1,5 +1,6 @@
 import { padMenuOpen } from './menupad.js';
 import { SfNotices, displayName } from './sfnotices.js';
+import { craftVoice } from './sfvoice.js';
 import { FAST_FORWARD } from './galacticspeed.js';
 import * as THREE from 'three';
 import { db, selectionBoxColors } from '../gamedata.js';
@@ -15,6 +16,10 @@ import { showLiveScoreboard, hideLiveScoreboard } from './starfighterscoreboard.
 import { CommandBar } from './hud.js';
 import { pressed, held, groupKey, withKey, bothButtonsRotate, keysOf, keyName, edgePan, mouseBind, scrollScale } from './keybinds.js';
 // The flight keys that are held rather than pressed (keybinds.js FLIGHT_*)
+// Seconds left on a battle clock that are called out; and how often (ms) a tail and leaving the battle sound at most.
+const SF_CLOCK_CALLS = [60, 10];
+const SF_TAIL_ALARM_EVERY = 6000;
+const SF_OOB_ALARM_EVERY = 2000;
 const HELD_FLIGHT = ['FLIGHT_THROTTLE_UP', 'FLIGHT_THROTTLE_DOWN', 'FLIGHT_ROLL_LEFT', 'FLIGHT_ROLL_RIGHT', 'FLIGHT_BOOST', 'FLIGHT_LOOK_BEHIND'];
 
 // The RTS camera's keys in a Starfighter battle: none held.
@@ -1367,7 +1372,13 @@ export class UI {
   }
 
   updateFlightFeel() {
-    if (this.world?.starfighterMode && this.game.audio?.ear && !this.game.paused) this.feel().update(this.world, this.flownLead(), this.flightInput, this.r.chase);
+    if (!this.world?.starfighterMode) return;
+    const lead = this.flownLead();
+    if (this.sfArrival && lead && !lead.hyper) {
+      this.game.audio?.play?.(this.sfArrival);
+      this.sfArrival = null;
+    }
+    if (this.game.audio?.ear && !this.game.paused) this.feel().update(this.world, lead, this.flightInput, this.r.chase);
   }
 
   flightLoops(list) {
@@ -1385,22 +1396,50 @@ export class UI {
     }
   }
 
-  // The spoken call for a bomber strike, heard with the HUD off too. An enemy strike is the faction's own officer
-  // warning of a bombardment; a friendly one, a bomber pilot starting a run. A faction without the line (some mods')
-  // falls back to its own announcements.
-  playStrikeVoice(friendly) {
-    const a = this.game?.audio,
-      f = this.player?.faction;
+  // The faction's announcer, as the prefix of its announcements' sound events (RHD, EHD or UHD), from the first of
+  // them it has. A mod's faction may lack the base game's.
+  announcer() {
+    const f = this.player?.faction;
+    for (const tag of ['Reinforcements_Enroute_SFXEvent', 'SFXEvent_Mission_Added', 'SFXEvent_Space_Base_Under_Attack_Announcement']) {
+      const m = /^([A-Z0-9]+HD)_/i.exec(f?.str?.(tag) || '');
+      if (m) return m[1].toUpperCase();
+    }
+    return '';
+  }
+
+  // A call heard with the HUD off too: the first of the faction's `tags` that this game has, else the first of
+  // `lines` it has (`*` is the faction's announcer). Lines every game has stand in for a mod's missing announcements.
+  playCall(tags, lines = []) {
+    const a = this.game?.audio;
     if (!a?.play) return;
-    const has = ev => !!ev && db.sfx.has(ev.toUpperCase()),
-      prefix = /^([A-Z0-9]+HD)_/i.exec(f?.str?.('Reinforcements_Enroute_SFXEvent') || '')?.[1] || '';
-    const lines = friendly
-      ? [{ RHD: 'Unit_Bombing_Run_Y_Wing', EHD: 'Unit_Bombing_Run_TIE_Bomber', UHD: 'Unit_Attack_Skipray' }[prefix.toUpperCase()]]
-      : [prefix && `${prefix}_Bombard_Incoming`];
-    const line = lines.find(has);
+    const own = tags.map(t => this.player?.faction?.str?.(t)).find(ev => this.ownCall(ev));
+    if (own) return a.play(own);
+    const has = ev => !!ev && db.sfx.has(ev.toUpperCase());
+    const who = this.announcer(),
+      line = lines.map(l => (l.includes('*') ? (who ? l.replace('*', who) : '') : l)).find(has);
     if (line) a.play(line);
-    else if (friendly) this.playFactionSfx('Reinforcements_Enroute_SFXEvent', 'SFXEvent_HUD_Advisor_Hint');
-    else this.playFactionSfx('SFXEvent_HUD_Advisor_Urgent');
+  }
+
+  // The spoken call for a bomber strike, heard with the HUD off too. An enemy strike is the faction's own officer
+  // warning of a bombardment; a friendly one, a bomber pilot starting a run, else the officer's word that it has begun.
+  playStrikeVoice(friendly) {
+    const pilot = { RHD: 'Unit_Bombing_Run_Y_Wing', EHD: 'Unit_Bombing_Run_TIE_Bomber', UHD: 'Unit_Attack_Skipray' }[this.announcer()];
+    const urgent = [this.player?.faction?.str?.('SFXEvent_HUD_Advisor_Urgent')].find(ev => this.ownCall(ev)) || '';
+    if (friendly) this.playCall([], [pilot, '*_Bombing_Run_Start', ...this.hintLines()].filter(Boolean));
+    else this.playCall([], ['*_Bombard_Incoming', urgent, 'GUI_Button_Press_2_SFX'].filter(Boolean));
+  }
+
+  // What a faction without the base game's advisor hint hears for news that helps its side.
+  hintLines() {
+    const hint = this.player?.faction?.str?.('SFXEvent_HUD_Advisor_Hint');
+    return [this.ownCall(hint) ? hint : '', '*_Mission_Updated', 'GUI_Button_Press_2_SFX'].filter(Boolean);
+  }
+
+  // Whether the faction's own sound event `ev` is one to play for a call: one this game has, and not R2's beeps for a
+  // side whose officer is not a Rebel's (the base game gives the Empire and Zann's Underworld R2's too).
+  ownCall(ev) {
+    if (!ev || !db.sfx.has(ev.toUpperCase())) return false;
+    return !(/DROID|R2/i.test(ev) && this.announcer() && this.announcer() !== 'RHD');
   }
 
   onStarfighterEvent(kind, d) {
@@ -1409,18 +1448,17 @@ export class UI {
       this.hangarPicker?.hide();
       if (this.direct) this.releaseDirect();
       this.togglePossession(d.squad);
-      // Play hyperspace arrival + squadron pilot voice callout
-      this.playFactionSfx('SFXEvent_Arrive_From_Hyperspace');
+      // (the pilot speaks as their craft drops out of hyperspace, which is heard then too: updateFlightFeel)
       const lead = d.squad.isSquad ? d.squad.fighters?.find(f => !f.dead) : d.squad;
-      const voice = lead?.type?.str?.('SFXEvent_Select') || d.squad?.type?.str?.('SFXEvent_Select');
-      if (voice) this.game.audio?.play?.(voice);
+      this.sfArrival = craftVoice(lead?.type, 'SFXEvent_Select') || craftVoice(d.squad?.type, 'SFXEvent_Select') || null;
       return;
     }
     if (kind === 'sfSquadWiped' && d?.player === this.player) {
       const deadLead = this.direct?.isSquad ? this.direct.fighters?.[0] : this.direct;
-      const lostVoice = deadLead?.type?.str?.('SFXEvent_Unit_Lost') || this.direct?.type?.str?.('SFXEvent_Unit_Lost');
+      const lostVoice = craftVoice(deadLead?.type, 'SFXEvent_Unit_Lost') || craftVoice(this.direct?.type, 'SFXEvent_Unit_Lost');
+      this.sfArrival = null;
       if (lostVoice) this.game.audio?.play?.(lostVoice);
-      this.playFactionSfx('SFXEvent_HUD_Advisor_Urgent');
+      else this.playCall([], ['*_Unit_Destroyed', 'GUI_Button_Press_2_SFX']);
       if (this.direct) this.releaseDirect();
       if (d.killer && !d.killer.dead) {
         this.sfDeathCam = {
@@ -1481,50 +1519,57 @@ export class UI {
       this.hangarPicker?.hide();
       if (this.r?.chase?.cockpit?.root) this.r.chase.cockpit.root.visible = false;
       this.playFactionSfx('SFXEvent_Arrive_From_Hyperspace', 'GUI_TOGGLE_ROCKET_ATTACK_ON');
-      if (d.teamId !== undefined && d.teamId === this.player?.team?.id) {
-        this.playFactionSfx('Reinforcements_Enroute_SFXEvent');
-      } else {
-        this.playFactionSfx('SFXEvent_Mission_Added');
-      }
+      if (d.teamId !== undefined && d.teamId === this.player?.team?.id) this.playCall(['Reinforcements_Enroute_SFXEvent'], ['*_Reinforcements_En_Route']);
+      else this.playCall([], ['*_Enemy_Fleet', 'GUI_Enemy_Fleet_Alarm']);
       return;
     }
     if (kind === 'sfPhaseBanner' && d) {
       const isAtk = d.attackerTeamId !== undefined && d.attackerTeamId === this.player?.team?.id;
       const title = d.attackerTeamId !== undefined ? (isAtk ? d.atkTitle : d.defTitle) : d.title;
       const subtitle = d.attackerTeamId !== undefined ? (isAtk ? d.atkSubtitle : d.defSubtitle) : d.subtitle;
+      // (a pilot bringing in a Hero knows it: the others hear of it)
+      if (d.kind === 'hero_arrival' && d.pilotId !== undefined && d.pilotId === this.player?.id) return;
       // A Hero's arrival and a clock running low change nothing a pilot has to do: news. The rest are orders.
       if (d.kind === 'hero_arrival' || d.kind === 'deep_strike_alert') this.sfNotices.show('news', { text: [title, subtitle].filter(Boolean).join(' · ') });
       else this.sfNotices.show('banner', { title, subtitle });
       if (d.kind === 'bomber_raid') {
         this.playStrikeVoice(isAtk);
       } else if (d.kind === 'hero_arrival') {
-        if (isAtk) this.playFactionSfx('Reinforcements_Enroute_SFXEvent', 'SFXEvent_HUD_Advisor_Hint');
-        else this.playFactionSfx('SFXEvent_HUD_Advisor_Urgent');
+        if (isAtk) this.playCall(['Reinforcements_Enroute_SFXEvent'], ['*_Reinforcements_En_Route', ...this.hintLines()]);
+        else this.playCall(['SFXEvent_HUD_Advisor_Urgent'], ['*_Enemy_Hero_Detected', '*_Enemy_Fleet']);
       } else if (d.kind === 'corvettes') {
-        if (isAtk) this.playFactionSfx('SFXEvent_HUD_Advisor_Urgent');
-        else this.playFactionSfx('Reinforcements_Enroute_SFXEvent', 'SFXEvent_HUD_Advisor_Hint');
+        if (isAtk) this.playCall(['SFXEvent_HUD_Advisor_Urgent'], ['*_Enemy_Fleet']);
+        else this.playCall(['Reinforcements_Enroute_SFXEvent'], ['*_Reinforcements_En_Route', ...this.hintLines()]);
       } else if (d.kind === 'capital_lost' || d.kind === 'deep_strike_alert' || (d.kind === 'deep_strike_missed' && isAtk)) {
-        this.playFactionSfx('SFXEvent_HUD_Advisor_Urgent', 'GUI_Button_Press_2_SFX');
+        this.playCall(['SFXEvent_HUD_Advisor_Urgent'], ['*_Mission_Updated', 'GUI_Button_Press_2_SFX']);
       } else if (d.attackerTeamId !== undefined) {
-        this.playFactionSfx(isAtk ? 'SFXEvent_HUD_Advisor_Hint' : 'SFXEvent_HUD_Advisor_Urgent', 'GUI_Button_Press_2_SFX');
+        this.playCall([isAtk ? 'SFXEvent_HUD_Advisor_Hint' : 'SFXEvent_HUD_Advisor_Urgent'], ['*_Mission_Updated', 'GUI_Button_Press_2_SFX']);
       } else {
-        this.playFactionSfx('SFXEvent_HUD_Advisor_Hint', 'GUI_Button_Press_2_SFX');
+        this.playCall(['SFXEvent_HUD_Advisor_Hint'], ['*_Mission_Updated', 'GUI_Button_Press_2_SFX']);
       }
       return;
     }
     if (kind === 'sfVictoryNear' && d) {
+      const mode = this.world.starfighterMode,
+        side = mode.teamState?.get(this.player?.team?.id);
       if (d.teamId === this.player?.team?.id) {
-        this.playFactionSfx('SFXEvent_HUD_Advisor_Hint', 'GUI_Text_Hint_SFX');
-      } else if (this.world?.starfighterMode?.kind === 'deep_strike' && this.world?.starfighterMode?.variant === 'station') {
-        this.playFactionSfx('SFXEvent_Space_Base_Under_Attack_Announcement', 'SFXEvent_HUD_Advisor_Urgent');
+        this.playCall(['SFXEvent_HUD_Advisor_Hint'], ['GUI_Text_Hint_SFX', '*_Mission_Updated', 'GUI_Button_Press_2_SFX']);
+      } else if (mode.kind === 'deep_strike' && mode.variant === 'station' && side && side.index !== mode.attackerTeamIdx) {
+        // (the defenders' own Starbase is about to fall)
+        this.playCall(['SFXEvent_Space_Base_Under_Attack_Announcement', 'SFXEvent_HUD_Advisor_Urgent'], ['*_Mission_Updated']);
       } else {
-        this.playFactionSfx('SFXEvent_HUD_Advisor_Urgent');
+        this.playCall(['SFXEvent_HUD_Advisor_Urgent'], ['*_Mission_Updated', 'GUI_Button_Press_2_SFX']);
       }
       return;
     }
     if (kind === 'sfKillNote' && d?.player === this.player) {
       const text = `${d.kind === 'assist' ? 'ASSIST' : 'KILL'} · ${d.name}${d.bp ? `  +${d.bp} BP` : ''}`;
       this.sfNotices.show('feed', { text, assist: d.kind === 'assist' });
+      // (a quiet tick for a kill, heard with the HUD off too)
+      if (d.kind !== 'assist' && this.game.audio?.play) {
+        this.game.audio.boostNext = 0.5;
+        this.game.audio.play('GUI_Ability_Recharge_SFX');
+      }
       return;
     }
     if (kind === 'sfScore' && d?.player === this.player && d.reason) {
@@ -1581,7 +1626,7 @@ export class UI {
     }
     const hud = this.world.starfighterMode.getHudState(this.player);
     this.hangarPicker.show(this.player?.team?.faction || this.player?.factionName, hud);
-    this.playFactionSfx('Reinforcements_Selection_SFXEvent');
+    this.playCall(['Reinforcements_Selection_SFXEvent'], ['GUI_Transmission_SFX']);
   }
 
   tickStarfighterMode(dt) {
@@ -1591,6 +1636,14 @@ export class UI {
     if (activeLoadScreen()) return;
     if (typeof document !== 'undefined' && !document.body.classList.contains('sbf-flight')) document.body.classList.add('sbf-flight');
     const hud = sf.getHudState(this.player);
+    // The battle clock's last minute and last ten seconds, heard with the HUD off too.
+    const left = hud?.matchTimeLeft;
+    if (left != null && !this.world.winner)
+      for (const at of SF_CLOCK_CALLS)
+        if (left <= at && left > 0 && (this.sfClockCalled ?? Infinity) > at) {
+          this.sfClockCalled = at;
+          this.playCall(['SFXEvent_HUD_Advisor_Urgent'], ['*_Mission_Updated', 'GUI_Button_Press_2_SFX']);
+        }
     // Every piece of page UI (RTS HUD, minimap, messages, reticle, objectives) is off for a cutscene and for the end of the
     // battle; the letterbox and title are drawn by the Battlefront HUD and the scoreboard sits on top of the rest.
     const cinematic = !!this.world.winner || (!!this.sfCutscene && this.sfCutscene.left > 0);
@@ -1886,7 +1939,7 @@ export class UI {
     this.game.message(`Wingmen: ${dir}`, 'good');
     const lead = this.direct?.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct;
     const tag = mode === 1 ? 'SFXEvent_Attack' : mode === 2 ? 'SFXEvent_Guard' : 'SFXEvent_Move';
-    const sfx = lead?.type?.str(tag);
+    const sfx = craftVoice(lead?.type, tag);
     if (sfx) this.game.audio?.play?.(sfx);
   }
 
@@ -2381,10 +2434,24 @@ export class UI {
           }
         }
       }
+      // An enemy craft settling on the pilot's tail, and the pilot leaving the battle, heard with the HUD off too.
+      const audio = this.game.audio;
+      if (this.world.starfighterMode && audio?.play && !this.world.winner) {
+        if ((lead.oobTimer || 0) > 0 && nowMs - (this.lastOobAlarmAt || 0) > SF_OOB_ALARM_EVERY) {
+          this.lastOobAlarmAt = nowMs;
+          audio.boostNext = 0.6;
+          audio.play('SFX_UMP_EmpireKesselAlarm');
+        }
+      }
       for (const u of this.world.units) {
         if (u.dead || u.player.id < 0 || u.player.team === lead.player.team) continue;
         const d2 = (u.x - lead.x) ** 2 + (u.y - lead.y) ** 2 + ((u.z || 0) - (lead.z || 0)) ** 2;
         if (u.isFighter && d2 < 520 * 520 && this.world.inCone(u, lead.x, lead.y, lead.z || 0, 0.45, 0.45, 520 * 520)) {
+          if (!threatOnSix && !this.sfTailed && this.world.starfighterMode && audio?.play && nowMs - (this.lastTailAlarmAt || 0) > SF_TAIL_ALARM_EVERY) {
+            this.lastTailAlarmAt = nowMs;
+            audio.boostNext = 0.5;
+            audio.play('GUI_Enemy_Fleet_Alarm');
+          }
           threatOnSix = true;
         }
         if (d2 < 2400 * 2400 && (!this.world.viewerSees || this.world.viewerSees(u))) {
@@ -2438,7 +2505,7 @@ export class UI {
         cruise: this.world?.starfighterMode ? this.r.chase?.cruise || 0 : 0,
         heat: this.world?.starfighterMode ? heatOf(lead, this.world.time) : 0,
         gunsLocked: !!this.world?.starfighterMode && gunsLocked(lead, this.world.time),
-        threatOnSix,
+        threatOnSix: (this.sfTailed = threatOnSix),
         incomingMissile,
         spottedHostile,
         oobTimer: lead?.oobTimer || 0,

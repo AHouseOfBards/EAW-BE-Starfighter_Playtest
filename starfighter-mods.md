@@ -459,6 +459,8 @@ Starbase is `station`. Hangars have none.
 | Frigate | 8 | 260 | 1,900 | 8 |
 | Escort corvette | 5 | own | 1,400 | 33 |
 | Raider | 4 | own | 1,400 | 15 |
+| Starbase (Deep Strike) | 37 | own | own | 15 |
+| Convoy transport | own | own | own | 4 |
 
 - **`matchShip()`** sets recharge, hardpoint health and range as a ship spawns (`MATCH`). Range is set on the guns:
   the longest gun reaches the class's range and every other weapon is scaled by the same share, so shorter guns stay
@@ -474,7 +476,7 @@ Starbase is `station`. Hangars have none.
 - **What craft weapons do to ships** (`pilotArmor()`, from `ARMOR`) is one table by class for every game, by weapon:
   lasers, a bomber's torpedo (`heavy`), any other craft's torpedo (`light`) and missiles, each against hull and shields.
   Ion cannons, rockets and bombs use the game's own damage table. Deep Strike's `strikeHit()` uses the same values.
-- **Deep Strike's Starbase guns and convoy transports' guns aren't matched yet.** Check them by hand in a new mod.
+- **A ship with no guns that can hit craft** (some transports) stays harmless: a share can't give it any.
 
 `tools/test-sf-shipmatch.mjs` spawns every fleet ship in each installed game and checks recharge, hardpoint health and
 gun range are within `SPREAD` of their class, missiles keep their reach, measured ships use their measured share,
@@ -488,7 +490,7 @@ lists the mods and factions it knows, so **add the new mod to `GAME` and `FACTIO
 It imports `tools/megfs.mjs` from its own fixed path, which `ROOT` doesn't change.
 
 To measure a mod's ships for `SHIP_GUN_FIT`, run `gunhit.mjs` with `NOFIT=1`, from two starting angles
-(`START`), `ORBITS=2`. It holds each ship still against one AI fighter that circles it 500 out from its hull and can't
+(`START`), `ORBITS=2`; add `MODES=deep_strike:station,deep_strike:convoy` for the Starbase and transports. It holds each ship still against one AI fighter that circles it 500 out from its hull and can't
 be killed, and records the damage a second. `mkfit.py` averages the two runs, brings each class to its target in the
 table above, keeps each ship within `SPREAD` and writes `sfshipfit.js`. One sample point around a ship isn't enough:
 where the fighter is relative to the guns can change the result twofold. Re-measure after the mod updates its ships.
@@ -825,19 +827,23 @@ normal units.
   or hero's theme.
 - Check voice lines, engine loops, weapons, launches, hyperspace and deaths, near and far, without overlaps. Don't
   copy mod assets into this repo. Use files from the mod the player has installed.
-- **Check every faction tag the modes play.** `playFactionSfx()` in `ui.js` plays a sound named on the pilot's faction,
-  and nothing if the faction lacks it. Thrawn's Revenge and Fall of the Republic define none of
+- **Calls fall back to lines every game has.** `playCall()` in `ui.js` plays the faction's own event for a call if the
+  game has it, else the first of a list of stand-ins, where `*` is the faction's announcer (`RHD`, `EHD` or `UHD`, from
+  the prefix of any of its announcements: `announcer()`). Thrawn's Revenge and Fall of the Republic define none of
   `Reinforcements_Enroute_SFXEvent`, `SFXEvent_HUD_Advisor_Hint`, `SFXEvent_HUD_Advisor_Urgent` or
-  `Reinforcements_Selection_SFXEvent`, and lack the base game's `GUI_Droid_Hint_SFX`, `GUI_R2_Urgent_Hint_SFX`,
-  `GUI_Text_Hint_SFX` and `Unit_Katarn_Bomb_Beep_SFX`. So in those mods a lost squadron, bomber strikes, hero arrivals,
-  victory near and the Hangar are silent today. A new mod probably lacks them too: list which cues it plays, so players
-  with the HUD hidden still hear what matters.
-- **Bomber strike voices** pick the announcer by the `RHD_`, `EHD_` or `UHD_` prefix of the faction's
-  `Reinforcements_Enroute_SFXEvent`. A mod's faction may borrow another side's announcer (in Fall of the Republic the
-  CIS uses `RHD_` lines and the Republic `EHD_` ones), and its own data can be wrong: Fall of the Republic's
-  `Republic_Battle_Lost` includes two victory lines.
-- **Check craft voices.** Mods reuse other craft's lines (Thrawn's Revenge's Kath Scarlet speaks as Mara Jade), and
-  some craft have no `SFXEvent_Unit_Lost`, `SFXEvent_Unit_Under_Attack` or health lines at all.
+  `Reinforcements_Selection_SFXEvent`, so they hear `*_Unit_Destroyed`, `*_Bombard_Incoming`, `*_Bombing_Run_Start`,
+  `*_Reinforcements_En_Route`, `*_Enemy_Fleet`, `*_Mission_Updated` and the like. R2's beeps play only for a side whose
+  announcer is the Rebels' (`ownCall()`). Check that a new mod's factions have an announcer prefix, and list which
+  calls it hears, so players with the HUD hidden still hear what matters: a lost squadron, strikes, Heroes, orders,
+  victory near, the clock's last minute and ten seconds, a craft on their tail, leaving the battle and a kill.
+- **`sfvoice.js` covers what a mod's data gets wrong.** `VOICE_OF` gives a craft with no voice another craft's
+  (Fall of the Republic's Vulpus Squadron speaks as the Belbullab-24). `OWN_END` gives a side whose faction borrows
+  another's announcer its own victory and defeat lines (CIS and Republic), and `sfEndLine()` drops any recording named
+  for the other result (Fall of the Republic's `Republic_Battle_Lost` holds two victories). Craft voices a mod casts
+  on purpose, such as Thrawn's Revenge's Kath Scarlet speaking as Mara Jade, are kept.
+- **Music** starts when the loading screen goes, keeps to the Hangar's themes until the opening, fades each new piece
+  in, dips under voice lines and fades out at the end of the page's battle (`audio.sfMix`). A Hero's theme plays on
+  that Hero's first arrival on a side, after the opening's piece.
 
 ## 11. Check multiplayer
 
