@@ -7235,14 +7235,10 @@ export class World {
         shield: shieldHit,
         dmg: Math.max(1, Math.round(shdBefore - (hit.shield || 0) + (hpBefore - (hit.health || 0))))
       });
-      // (in the Starfighter modes, once each time the hull drops below it, and not once a side has won)
-      const low = hit.maxHealth > 0 && hit.health / hit.maxHealth < 0.35;
-      if (!low) hit._lowWarned = false;
-      const again = this.starfighterMode ? !hit._lowWarned && !this.winner : this.time - (hit._lowWarnAt || -10) > 6.0;
-      if (hit.id === this.possessedEntityId && low && again) {
+      // (in the Starfighter modes healthVoice speaks for the pilot's craft, once as its hull passes each mark)
+      if (!this.starfighterMode && hit.id === this.possessedEntityId && hit.maxHealth > 0 && hit.health / hit.maxHealth < 0.35 && this.time - (hit._lowWarnAt || -10) > 6.0) {
         hit._lowWarnAt = this.time;
-        hit._lowWarned = true;
-        const lowSfx = this.starfighterMode ? craftVoice(hit.type, 'SFXEvent_Health_Low_Warning') : hit.type?.str('SFXEvent_Health_Low_Warning');
+        const lowSfx = hit.type?.str('SFXEvent_Health_Low_Warning');
         if (lowSfx) this.audio.play?.(lowSfx, hx, hy);
       }
     }
