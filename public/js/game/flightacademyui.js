@@ -1,4 +1,4 @@
-// Flight Academy's lessons, on the pilot's page: one panel on the flight HUD with the lesson, the controls it teaches
+// Flight Academy's lessons, on the pilot's page: one panel over the flight view with the lesson, the controls it teaches
 // (the pilot's own keys, or the controller's buttons when they fly with one), and nothing else to do until it is done.
 // A control not taught yet does nothing (keybinds.js setActionGate). The battle side is flightacademy.js.
 
@@ -6,6 +6,7 @@ import { keysOf, keyName, setActionGate } from './keybinds.js';
 import { heatOf } from './sfheat.js';
 import { shipHasSFoils } from './playerflight.js';
 import { starfighterCapabilities } from './starfighterdefs.js';
+import { ALT_FIRE, sfAltFire } from './sfaltfire.js';
 
 // Every control a lesson can hold back. The rest (pause, the controls list, HUD on and off, inverted pitch) always work.
 const LOCKABLE = new Set([
@@ -72,7 +73,7 @@ export const lessonText = (text, pad = false) => text.replace(/\{([A-Z_]+)\}/g, 
 
 // The lessons, in order. `unlock`: the controls it teaches (they stay unlocked). `needs`: whether this craft has what it
 // teaches. `start`: what happens as it begins. `done`: whether its task is done (`s` is the lesson's own state). `wait`:
-// a lesson with no task moves on after this many seconds.
+// a lesson with no task moves on after this many seconds. A title or text can depend on the craft (a function of `c`).
 export const LESSONS = [
   {
     id: 'welcome',
@@ -90,7 +91,7 @@ export const LESSONS = [
   {
     id: 'throttle',
     title: 'THROTTLE',
-    text: 'FULL THROTTLE WITH {FLIGHT_THROTTLE_UP} · THEN SLOW BELOW A THIRD WITH {FLIGHT_THROTTLE_DOWN}',
+    text: 'FULL THROTTLE WITH {FLIGHT_THROTTLE_UP} · THEN SLOW TO A THIRD WITH {FLIGHT_THROTTLE_DOWN}',
     unlock: ['FLIGHT_THROTTLE_UP', 'FLIGHT_THROTTLE_DOWN'],
     done: (c, s) => {
       if (c.fi.throttle > 0.95) s.full = true;
@@ -114,7 +115,7 @@ export const LESSONS = [
   {
     id: 'fire',
     title: 'BLASTERS',
-    text: 'FIRE WITH {FIRE} · YOUR BLASTERS HEAT UP: LET GO BEFORE THEY OVERHEAT',
+    text: 'FIRE WITH {FIRE} · LET GO BEFORE YOUR BLASTERS OVERHEAT',
     unlock: ['FIRE'],
     done: c => heatOf(c.lead, c.world.time) > 0.5
   },
@@ -128,15 +129,16 @@ export const LESSONS = [
   {
     id: 'hardpoint',
     title: 'DESTROY A HARDPOINT',
-    text: 'PICK A HARDPOINT WITH {FLIGHT_HARDPOINT} · DESTROY IT · THE SHIP DOES NOT SHOOT BACK',
+    text: 'PICK A HARDPOINT WITH {FLIGHT_HARDPOINT} · DESTROY IT',
     unlock: ['FLIGHT_HARDPOINT'],
     start: (c, s) => (s.lost = deadHardpoints(c.target)),
     done: (c, s) => !c.target || deadHardpoints(c.target) > s.lost
   },
   {
     id: 'torpedo',
-    title: 'TORPEDOES',
-    text: 'KEEP THE SHIP IN YOUR SIGHTS UNTIL THE TORPEDO LOCKS · FIRE WITH {ALT_FIRE}',
+    // (a missile is dumbfire: it does not lock)
+    title: c => (isMissile(c) ? 'MISSILES' : 'TORPEDOES'),
+    text: c => (isMissile(c) ? 'AIM AT THE SHIP · FIRE A MISSILE WITH {ALT_FIRE}' : 'KEEP THE SHIP IN YOUR SIGHTS UNTIL THE TORPEDO LOCKS · FIRE WITH {ALT_FIRE}'),
     unlock: ['ALT_FIRE'],
     needs: c => starfighterCapabilities(c.lead).canTorp,
     start: (c, s) => (s.ammo = c.ui.torpAmmo ?? 0),
@@ -144,8 +146,8 @@ export const LESSONS = [
   },
   {
     id: 'alt',
-    title: 'ALTERNATE FIRE',
-    text: 'FIRE YOUR ALTERNATE SHOT WITH {ALT_FIRE}',
+    title: c => ALT_FIRE[sfAltFire(c.lead)]?.label || 'LINKED SHOT',
+    text: c => (sfAltFire(c.lead) === 'ion' ? 'FIRE AN ION SHOT WITH {ALT_FIRE}' : 'FIRE A LINKED SHOT WITH {ALT_FIRE} · ALL YOUR BLASTERS AT ONCE'),
     unlock: ['ALT_FIRE'],
     needs: c => !starfighterCapabilities(c.lead).canTorp && !!c.ui.altFire(c.lead),
     done: c => (c.lead.fstate?.altCd || 0) > 0
@@ -164,7 +166,7 @@ export const LESSONS = [
   {
     id: 'views',
     title: 'VIEWS',
-    text: 'SWITCH COCKPIT AND CHASE VIEW WITH {FLIGHT_CAMERA} · HOLD {FLIGHT_LOOK_BEHIND} TO LOOK BEHIND',
+    text: 'SWITCH BETWEEN COCKPIT AND CHASE VIEW WITH {FLIGHT_CAMERA} · HOLD {FLIGHT_LOOK_BEHIND} TO LOOK BEHIND',
     unlock: ['FLIGHT_CAMERA', 'FLIGHT_LOOK_BEHIND'],
     start: (c, s) => (s.from = c.fi.cameraMode),
     done: (c, s) => {
@@ -186,7 +188,7 @@ export const LESSONS = [
   {
     id: 'wingmen',
     title: 'WINGMEN',
-    text: '{FLIGHT_WING_ATTACK} ATTACK MY TARGET · {FLIGHT_WING_COVER} COVER ME · {FLIGHT_WING_FORM} FORM UP · GIVE AN ORDER',
+    text: 'GIVE YOUR WINGMEN AN ORDER · {FLIGHT_WING_ATTACK} ATTACK MY TARGET · {FLIGHT_WING_COVER} COVER ME · {FLIGHT_WING_FORM} FORM UP',
     unlock: ['FLIGHT_WING_ATTACK', 'FLIGHT_WING_COVER', 'FLIGHT_WING_FORM', 'FLIGHT_WING_SPACING', 'FLIGHT_WING_FORMATION'],
     start: (c, s) => {
       c.mode.academyWingsFree = true;
@@ -206,24 +208,29 @@ export const LESSONS = [
   {
     id: 'end',
     title: 'TRAINING COMPLETE',
-    text: 'EVERY CONTROL IS YOURS',
+    text: 'ALL CONTROLS UNLOCKED',
     unlock: [...LOCKABLE],
     wait: 4,
     finish: c => c.mode.academyFinish()
   }
 ];
 
+const isMissile = c => starfighterCapabilities(c.lead).ordnanceKind === 'missile';
 const deadHardpoints = t => (t?.hardpoints || []).filter(h => !h.alive).length;
 
+// The panel scales with the window's height (--u), on a solid backing so it reads over anything behind it. It stays up
+// when the pilot turns the flight HUD off: the lessons are not part of the HUD.
 const CSS = `
-#sfAcademy{position:fixed;left:50%;top:15%;transform:translateX(-50%);z-index:30;pointer-events:none;min-width:420px;
-max-width:min(860px,70vw);padding:12px 22px 14px;background:rgba(6,10,16,.78);border:1px solid var(--acc,#e88b72);
-border-left-width:4px;font-family:inherit;color:#e8eef4;text-align:left;letter-spacing:.06em}
-#sfAcademy .step{font-size:11px;opacity:.7}
-#sfAcademy .title{font-size:20px;color:var(--acc,#e88b72);margin:2px 0 6px}
-#sfAcademy .text{font-size:14px;line-height:1.45}
-#sfAcademy.done .title::after{content:'  ·  DONE';opacity:.8}
-body.sbf-hud-hidden #sfAcademy{display:none}`;
+#sfAcademy{--u:clamp(1px,calc(100vh / 1080),2.2px);position:fixed;left:50%;top:13%;transform:translateX(-50%);
+z-index:30;pointer-events:none;min-width:calc(560 * var(--u));max-width:min(calc(1100 * var(--u)),80vw);
+padding:calc(16 * var(--u)) calc(30 * var(--u)) calc(18 * var(--u));background:rgba(4,7,12,.93);
+border:calc(1.5 * var(--u)) solid var(--acc,#e88b72);border-left-width:calc(6 * var(--u));border-radius:calc(3 * var(--u));
+box-shadow:0 0 calc(24 * var(--u)) rgba(0,0,0,.75);font-family:inherit;color:#eef3f8;text-align:left;letter-spacing:.06em;
+text-shadow:0 1px 2px #000}
+#sfAcademy .step{font-size:calc(15 * var(--u));opacity:.75}
+#sfAcademy .title{font-size:calc(30 * var(--u));color:var(--acc,#e88b72);margin:calc(3 * var(--u)) 0 calc(8 * var(--u))}
+#sfAcademy .text{font-size:calc(21 * var(--u));line-height:1.45}
+#sfAcademy.done .title::after{content:'  ·  DONE';opacity:.8}`;
 
 // The lesson colour: the pilot's side's (as its Hangar shows it).
 const accentOf = factionName => {
@@ -336,8 +343,8 @@ export class AcademyLessons {
       this.drawn = key;
       const [step, title, text] = this.el.children;
       step.textContent = L.wait ? '' : `LESSON ${n} OF ${count}`;
-      title.textContent = L.title;
-      text.textContent = lessonText(L.text, pad);
+      title.textContent = typeof L.title === 'function' ? L.title(c) : L.title;
+      text.textContent = lessonText(typeof L.text === 'function' ? L.text(c) : L.text, pad);
       this.el.classList.toggle('done', done);
     }
     this.show(true);

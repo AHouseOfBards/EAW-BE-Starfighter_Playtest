@@ -100,17 +100,25 @@ that says nothing.
 | Sign | Example | Instead |
 | --- | --- | --- |
 | Inflated importance | "A pivotal clash that will shape the war" | Say what happens: "Destroy the flagship to win." |
-| Stock words, especially several together | delve, tapestry, underscore, vibrant, seamless, unleash, epic | Use the plain word, or cut it |
+| Stock words, especially several together | delve, tapestry, underscore, vibrant, seamless, unleash, epic, crucial, pivotal, testament, intricate, landscape; newer ones: leverage, multifaceted, prioritize, foster, quietly, steady, dependable | Use the plain word, or cut it |
 | Avoiding "is" and "has" | "serves as", "stands as", "boasts", "features" | "is", "has" |
-| Setting up a contrast | "Not just a fighter, but a legend" | Say only the second half, if it is true |
+| Setting up a contrast | "Not just a fighter, but a legend", "It's not speed. It's control.", "control rather than speed" | Say only the second half, if it is true |
 | Threes by habit | "fast, agile and deadly" | List what matters, however many there are |
-| An "-ing" phrase added to explain | "…, showcasing its power" | End the sentence, or give the effect as a number |
+| An "-ing" phrase added to explain | "…, showcasing its power", "highlighting", "ensuring", "reflecting", "enhancing" | End the sentence, or give the effect as a number |
+| Vague links between things | "associated with", "connected to", "aligns with" | Say what the link is: "commands", "escorts", "is part of" |
+| Stiff words for plain ones | utilize, attempt, relocate, commence, facilitate | use, try, move, start, help |
+| Wordy phrases | "in order to", "the fact that", "as a result of", "all of the" | to, that, because, all |
 | Vague sources | "Many pilots consider it the best" | Give the fact, or cut it |
 | Filler and hedging | "It's important to note that", "may potentially" | Say it directly |
 | Dashes joining everything | "Fast — deadly — and ready" | Use a full stop, comma or colon |
 | Too many colons | "One goal: survive." | Use an ordinary sentence |
 | A dramatic last line | "The galaxy will never be the same." | Stop after the last useful fact |
-| Decoration | Bold on every term, emoji, A Title Case Heading On Everything | Use formatting only where it helps someone find something |
+| A summary at the end | "In summary", "Overall", the first line said again | Stop; the reader has just read it |
+| A "despite" formula | "Despite its strengths, it faces several challenges" | Name the weakness and its effect |
+| Questions to the reader | "Ever wondered what it takes to fly a TIE?" | Say it |
+| Always upbeat, never a position | "A great choice for any pilot" | Say what it is good and bad at |
+| Sentences all one shape | Every line the same length and pattern | Mix short and long; let the content set the length |
+| Decoration | Bold on every term, emoji, A Title Case Heading On Everything, curly quotes in code text | Use formatting only where it helps someone find something |
 | Chat leftovers | "Here's your updated text", "I hope this helps", `[Name]` | Delete them |
 | Changing the word for variety | frigate, then warship, then vessel | Repeat the same word |
 
@@ -144,7 +152,14 @@ These are real changes made when this guide was written.
 ## Sources
 
 - Wikipedia, [Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing): the main source for
-  the table of signs. It calls them observations, not rules or proof. We read part of this long page directly and the
-  rest as a summary that did not reach the end. The rows on dashes, colons, dramatic last lines and changing words,
-  several of the example words, and the two notes on code comments are our own additions.
+  the table of signs; its sections on content, language, style and syntax read directly on 2026-12-02. It calls them observations, not rules or proof, and notes that the
+  overused words change from model to model.
+- Also checked on 2026-12-02: [Dynatrace style guide](https://styleguide.dynatrace.com/docs/best-practices/remove-ai-writing-patterns-from-content)
+  (filler transitions, not taking a position), [Grammarly](https://www.grammarly.com/blog/ai-writing/common-ai-words/)
+  (stock phrases, hedges), [Fast Company](https://www.fastcompany.com/91469729/structure-sentence-dead-giveaway-that-ai-wrote-it)
+  ("It's not X. It's Y."), [Tom's Guide](https://www.tomsguide.com/ai/how-to-spot-ai-writing-5-telltale-signs-to-look-for)
+  (questions to the reader, always upbeat) and [CPA Australia](https://intheblack.cpaaustralia.com.au/technical-skills/why-human-editing-still-matters-ai-generated-content)
+  (sentences all one shape).
+- Our own additions: the rows on colons and dramatic last lines, several of the example words, and the two notes on
+  code comments.
 - The place and wording rules are this project's own, from playtests of the Starfighter modes.
