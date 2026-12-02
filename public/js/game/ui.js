@@ -296,8 +296,11 @@ export class UI {
     on(window, 'blur', () => {
       if (this.liveScoreHeld?.has('key')) this.holdLiveScoreboard('key', false);
       this.keys.clear();
-      this.fireHeld = false;
-      this.freeLookHeld = false;
+      // (a pilot's trigger lets go when the window does; the game's own direct control keeps firing, as upstream)
+      if (this.ctl?.battlefront || this.world?.starfighterMode) {
+        this.fireHeld = false;
+        this.freeLookHeld = false;
+      }
     });
     on(dom, 'mouseleave', () => {
       this.mouse.inside = false;
@@ -1391,13 +1394,14 @@ export class UI {
   }
 
   updateFlightFeel() {
-    if (!this.world?.starfighterMode) return;
+    if (!this.world?.starfighterMode) return this.flightFeel?.rush(0);
     const lead = this.flownLead();
     if (this.sfArrival && lead && !lead.hyper) {
       this.game.audio?.play?.(this.sfArrival);
       this.sfArrival = null;
     }
     if (this.game.audio?.ear && !this.game.paused) this.feel().update(this.world, lead, this.flightInput, this.r.chase);
+    else this.flightFeel?.rush(0);
   }
 
   flightLoops(list) {
@@ -2005,6 +2009,19 @@ export class UI {
   }
 
   releaseDirect() {
+    // (the game's own direct control, outside Battlefront and the Starfighter modes, lets go as upstream does; a pilot's
+    // HUD is there from their first craft on, even once that craft and its control are gone)
+    if (!this.ctl?.battlefront && !this.battlefrontHud && !this.world?.starfighterMode) {
+      const e = this.direct;
+      if (!e) return;
+      e.direct = null;
+      this.game.mirror?.steer(e, null);
+      this.direct = null;
+      this.following = null;
+      this.fireHeld = false;
+      this.r.chase?.exit();
+      return;
+    }
     if (typeof document !== 'undefined') {
       if (this.world?.starfighterMode) document.body.classList.remove('hud-hidden');
       else document.body.classList.remove('sbf-flight', 'sbf-hud-hidden', 'hud-hidden');
@@ -2095,14 +2112,14 @@ export class UI {
   steerDirect(dt = 1 / 30) {
     const e = this.direct,
       D = this.ctl;
-    if (!D || this.game.paused || this.sfCutscene?.playing || this.game.chatDlg) return;
+    if (!D || (D.battlefront && (this.game.paused || this.sfCutscene?.playing || this.game.chatDlg))) return;
     if (e.dead || (e.isSquad && !e.fighters.length) || (!D.battlefront && !globalThis.directControl)) {
       if (D.battlefront) sbfWarn('Possession', `unit/squadron ${e.id} destroyed, returning to RTS view`);
       this.releaseDirect();
       return;
     }
     // (a battle others are in goes on behind a menu, and the craft flies straight on)
-    if (this.sfMenuUp()) {
+    if (D.battlefront && this.sfMenuUp()) {
       this.keys.clear();
       this.fireHeld = this.freeLookHeld = false;
       if (this.flightInput) this.flightInput.joyX = this.flightInput.joyY = 0;
@@ -2270,7 +2287,8 @@ export class UI {
         C.lookBehind = held(k, 'FLIGHT_LOOK_BEHIND') || !!pad?.lookBehind;
         if (pad?.freeLook) C.freeLook(pad.freeLookX * dt * 420, pad.freeLookY * dt * 420);
         C.freeLookActive = !!this.freeLookHeld || !!pad?.freeLook;
-        // Cruising widens the view and lengthens the streaks a little (sfcruise.js).
+        // Cruising widens the view and lengthens the streaks (sfcruise.js). In the Starfighter modes a boost goes no
+        // faster than full throttle, so it shows less than it does elsewhere.
         const cruise = this.world.starfighterMode ? cruiseShare(lead, lead.maxSpeed * sfCraftFlight(lead.type).pace) : 0;
         C.cruise = (C.cruise || 0) + (cruise - (C.cruise || 0)) * Math.min(1, dt * 4);
         C.setFlightPose(
@@ -2281,8 +2299,8 @@ export class UI {
           lead.pitch || 0,
           lead.roll || 0,
           fi.cameraMode,
-          fi.throttle + 0.6 * C.cruise,
-          fi.boostVisual,
+          fi.throttle + C.cruise,
+          this.world.starfighterMode ? fi.boostVisual * 0.45 : fi.boostVisual,
           D.turn || 0,
           D.pitch || 0,
           D.roll || 0,

@@ -1,12 +1,13 @@
 // What flying feels like in the starfighter modes, for the pilot at this machine: the sound of their own engine, craft
-// passing close by, the deep engines of big ships, hits, failing shields and hull alarms, the quiet inside the
-// hyperspace tunnel, the strain of a long hard turn, and the shaking of the view that goes with them.
+// passing close by, the deep engines of big ships, the rush of skimming a big hull fast, hits, failing shields and
+// hull alarms, the quiet inside the hyperspace tunnel, the strain of a long hard turn, and the shaking of the view that
+// goes with them.
 // Sound and view only. It reads the battle and never changes it, so it needs no part in a multiplayer game's lockstep.
 
 import { db } from '../gamedata.js';
 import { ionLeft } from './ioneffect.js';
 import { HEAT, gunsLocked, heatOf } from './sfheat.js';
-import { starfighterCapabilities } from './starfighterdefs.js';
+import { sfCraftFlight, starfighterCapabilities } from './starfighterdefs.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -39,6 +40,10 @@ const NEAR_ENGINES = 4;
 // How hard a turn must be (a share of the craft's hardest) before it strains the craft and pilot, and how long the
 // strain takes to build and to pass (seconds).
 const STRAIN = { from: 0.55, build: 1.1, pass: 0.4 };
+// Skimming a big hull: felt within `reach` of it (looking out each side of the craft, and above and below), from `from`
+// times the craft's top speed and fully at `full` times (cruising), building and passing over `build` and `pass`
+// seconds. `loud` is the rush's volume at its fullest, `low` and `high` its pitch (Hz) from faint to full.
+export const SKIM = { reach: 260, from: 0.6, full: 1.6, build: 0.15, pass: 0.6, loud: 0.3, low: 320, high: 1500 };
 
 // How hard the craft is turning, 0 to 1 of the hardest it can.
 export function turnLoad(u) {
@@ -140,8 +145,9 @@ export class FlightFeel {
       dt = clamp((at - (this.strainAt || at)) / 1000, 0, 0.1);
     this.strainAt = at;
     if (!lead || lead.dead || riding || world.winner) {
-      this.strain = 0;
-      if (chase) chase.strain = 0;
+      this.strain = this.skim = 0;
+      if (chase) chase.strain = chase.skim = 0;
+      this.rush(0);
       this.forget(0);
       return;
     }
@@ -159,10 +165,73 @@ export class FlightFeel {
     this.flyBys(world, lead);
     const load = Math.max(0, (turnLoad(lead) - STRAIN.from) / (1 - STRAIN.from));
     this.strain = (this.strain || 0) + (load - (this.strain || 0)) * (1 - Math.exp(-dt / (load > (this.strain || 0) ? STRAIN.build : STRAIN.pass)));
+    const skim = this.skimOf(world, lead);
+    this.skim = (this.skim || 0) + (skim - (this.skim || 0)) * (1 - Math.exp(-dt / (skim > (this.skim || 0) ? SKIM.build : SKIM.pass)));
+    this.rush(this.skim);
     if (chase) {
       chase.strain = this.strain;
+      chase.skim = this.skim;
       chase.rumble = Math.max(this.wake(world, lead), this.strain * 0.8);
     }
+  }
+
+  // How hard the pilot is skimming a big hull, 0 to 1: how near it is, out to SKIM.reach, by how fast they fly.
+  skimOf(world, lead) {
+    const top = (lead.maxSpeed || 1) * sfCraftFlight(lead.type).pace,
+      fast = clamp(((lead.speed || 0) / top - SKIM.from) / (SKIM.full - SKIM.from), 0, 1);
+    if (!fast) return 0;
+    const R = SKIM.reach,
+      x = lead.x,
+      y = lead.y,
+      z = lead.z || 0,
+      ch = Math.cos(lead.heading),
+      sh = Math.sin(lead.heading),
+      cp = Math.cos(lead.pitch || 0),
+      sp = Math.sin(lead.pitch || 0),
+      // (right, left, up and down from the craft's path)
+      dirs = [sh, -ch, 0, -sh, ch, 0, -ch * sp, -sh * sp, cp, ch * sp, sh * sp, -cp];
+    let near = R;
+    for (const u of world.units) {
+      if (u.isFighter || u.dead || u.hyper || !(u.hitA >= BIG)) continue;
+      const r = Math.max(u.hitA || 0, u.hitB || 0, u.hitC || 0, u.visualRadius || 0) + R;
+      if (Math.abs(u.x - x) > r || Math.abs(u.y - y) > r || Math.abs((u.z || 0) - z) > r) continue;
+      for (let i = 0; i < 12; i += 3) {
+        const t = world.meshStepNormal(u, x, y, z, x + dirs[i] * R, y + dirs[i + 1] * R, z + dirs[i + 2] * R, null);
+        if (t >= 0 && t * R < near) near = t * R;
+      }
+    }
+    const close = 1 - near / R;
+    return close * close * (3 - 2 * close) * fast;
+  }
+
+  // The rush of air that is not there, `k` from 0 to 1: noise, louder and higher the harder the pilot skims.
+  rush(k) {
+    const a = this.audio,
+      ctx = a?.ctx;
+    if (!ctx || !a.master) return;
+    if (!this.rushGain) {
+      if (!(k > 0.01)) return;
+      const len = Math.floor(ctx.sampleRate * 2),
+        buf = ctx.createBuffer(1, len, ctx.sampleRate),
+        data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      const src = ctx.createBufferSource(),
+        band = ctx.createBiquadFilter(),
+        gain = ctx.createGain();
+      src.buffer = buf;
+      src.loop = true;
+      band.type = 'bandpass';
+      band.Q.value = 0.7;
+      gain.gain.value = 0;
+      src.connect(band).connect(gain).connect(a.master);
+      src.start();
+      this.rushGain = gain;
+      this.rushBand = band;
+    }
+    const now = ctx.currentTime,
+      level = a.sealed ? 0 : a.ducked(a.sfxVolume) * SKIM.loud * k * k;
+    this.rushGain.gain.setTargetAtTime(level, now, 0.12);
+    this.rushBand.frequency.setTargetAtTime(SKIM.low + (SKIM.high - SKIM.low) * k, now, 0.15);
   }
 
   warnings(lead, chase) {
@@ -313,5 +382,6 @@ export class FlightFeel {
   stop() {
     this.riding = false;
     this.audio.sealed = false;
+    this.rush(0);
   }
 }
