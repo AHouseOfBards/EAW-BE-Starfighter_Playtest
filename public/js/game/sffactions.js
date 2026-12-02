@@ -115,13 +115,13 @@ export const SF_FACTIONS = {
         aiBombers: ['Y-Wing_Squadron', 'Cutlass_Squadron'],
         roster: [
           { key: 'X-Wing_Squadron', kind: 'multirole', name: 'X-Wing', role: 'Fighter', desc: 'Balanced shields, quad lasers, and 6 proton torpedoes.', bp: 0 },
-          { key: 'V-Wing_Squadron_R', kind: 'interceptor', name: 'V-Wing', role: 'Interceptor', desc: 'Fast-firing close-range dogfighter with light shields.', bp: 0 },
+          { key: 'V-Wing_Squadron_R', kind: 'interceptor', name: 'V-Wing', role: 'Interceptor', desc: 'Fast-firing shielded dogfighter with a linked shot.', bp: 0 },
           { key: 'Z-95_Squadron_R', kind: 'multirole', name: 'Z-95 Headhunter', role: 'Fighter', desc: 'Dependable shields, twin lasers, and 8 concussion missiles.', bp: 0 },
-          { key: 'Y-Wing_Squadron', kind: 'bomber', name: 'Y-Wing', role: 'Bomber', desc: 'Heavy hull, ion cannons, and 12 proton torpedoes.', bp: 0 },
-          { key: 'A-Wing_Squadron', kind: 'interceptor', name: 'A-Wing', role: 'Interceptor', desc: 'Top speed, tight turn rate, and 6 concussion missiles.', bp: ELITE_BP_COST, elite: true },
-          { key: 'B-Wing_Squadron', kind: 'bomber', name: 'B-Wing', role: 'Heavy Bomber', desc: 'Heavy armor, heavy cannons, and 18 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
-          { key: 'Rogue_Squadron_MP', kind: 'hero', name: 'Rogue Squadron', role: 'Hero', desc: 'Six-ship X-Wing ace wing with 8 proton torpedoes.', bp: HERO_BP_COST, hero: true },
-          { key: 'Millennium_Falcon', kind: 'hero', name: 'Millennium Falcon', role: 'Hero', desc: 'Fast YT-1300 freighter with auto-turret and 10 missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
+          { key: 'Y-Wing_Squadron', kind: 'bomber', name: 'Y-Wing', role: 'Bomber', desc: 'Shielded bomber with ion cannons, auto-turret, and 12 proton torpedoes.', bp: 0 },
+          { key: 'A-Wing_Squadron', kind: 'interceptor', name: 'A-Wing', role: 'Interceptor', desc: 'Top speed, tight turn rate, shields, and 6 concussion missiles.', bp: ELITE_BP_COST, elite: true },
+          { key: 'B-Wing_Squadron', kind: 'bomber', name: 'B-Wing', role: 'Heavy Bomber', desc: 'Heavy armor, shields, heavy cannons, and 18 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Rogue_Squadron_MP', kind: 'hero', name: 'Rogue Squadron', role: 'Hero', desc: 'Six-ship shielded X-Wing ace wing with 8 proton torpedoes.', bp: HERO_BP_COST, hero: true },
+          { key: 'Millennium_Falcon', kind: 'hero', name: 'Millennium Falcon', role: 'Hero', desc: 'Fast shielded YT-1300 freighter with auto-turret and 10 missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
         ],
         crafts: {
           'X-Wing_Squadron': { arch: 'multirole' },
@@ -210,14 +210,14 @@ export const SF_FACTIONS = {
         aiFighters: ['TIE_Fighter_Squadron', 'TIE_Interceptor_Squadron', 'TIE_Hunter_Squadron', 'XG1_Starwing_Squadron'],
         aiBombers: ['TIE_Bomber_Squadron', 'TIE_Scimitar_Squadron'],
         roster: [
-          { key: 'TIE_Fighter_Squadron', kind: 'multirole', name: 'TIE Fighter', role: 'Fighter', desc: 'Seven-ship wing with higher hull durability than the Interceptor.', bp: 0 },
-          { key: 'TIE_Interceptor_Squadron', kind: 'interceptor', name: 'TIE Interceptor', role: 'Interceptor', desc: 'High speed and rapid quad lasers on a light hull.', bp: 0 },
+          { key: 'TIE_Fighter_Squadron', kind: 'multirole', name: 'TIE Fighter', role: 'Fighter', desc: 'Seven-ship unshielded wing with a linked shot and sturdier hull.', bp: 0 },
+          { key: 'TIE_Interceptor_Squadron', kind: 'interceptor', name: 'TIE Interceptor', role: 'Interceptor', desc: 'High speed, rapid quad lasers, and a linked shot on a light hull.', bp: 0 },
           { key: 'XG1_Starwing_Squadron', kind: 'multirole', name: 'Alpha-class Starwing', role: 'Fighter', desc: 'Shielded assault fighter with ion cannons and 6 proton torpedoes.', bp: 0 },
-          { key: 'TIE_Bomber_Squadron', kind: 'bomber', name: 'TIE Bomber', role: 'Bomber', desc: 'Heavy bomber wing carrying 12 proton torpedoes.', bp: 0 },
-          { key: 'TIE_Avenger_Squadron', kind: 'interceptor', name: 'TIE Avenger', role: 'Interceptor', desc: 'Fast shielded interceptor with heavy lasers and 6 missiles.', bp: ELITE_BP_COST, elite: true },
-          { key: 'TIE_Defender_Squadron', kind: 'bomber', name: 'TIE Defender', role: 'Heavy Fighter', desc: 'Heavy shields, strong lasers, and 10 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
-          { key: 'Black_Squadron', kind: 'hero', name: 'Black Squadron', role: 'Hero', desc: 'Darth Vader and Black Squadron: fast, shielded ace wing.', bp: HERO_BP_COST, hero: true },
-          { key: 'Boba_Fett_Slave_I', kind: 'hero', name: 'Slave I', role: 'Hero', desc: 'Boba Fett heavy gunship with 12 concussion missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
+          { key: 'TIE_Bomber_Squadron', kind: 'bomber', name: 'TIE Bomber', role: 'Bomber', desc: 'Shielded bomber with an auto-turret and 12 proton torpedoes.', bp: 0 },
+          { key: 'TIE_Avenger_Squadron', kind: 'interceptor', name: 'TIE Avenger', role: 'Interceptor', desc: 'Fast shielded interceptor with heavy lasers and 6 concussion missiles.', bp: ELITE_BP_COST, elite: true },
+          { key: 'TIE_Defender_Squadron', kind: 'bomber', name: 'TIE Defender', role: 'Heavy Fighter', desc: 'Heavy shields, lasers, ion cannons, and 10 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Black_Squadron', kind: 'hero', name: 'Black Squadron', role: 'Hero', desc: 'Six-ship Vader ace wing with heavy shields and a linked shot.', bp: HERO_BP_COST, hero: true },
+          { key: 'Boba_Fett_Slave_I', kind: 'hero', name: 'Slave I', role: 'Hero', desc: 'Boba Fett shielded gunship with ion cannons and 12 concussion missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
         ],
         crafts: {
           TIE_Fighter_Squadron: { arch: 'light' },
@@ -345,14 +345,14 @@ export const SF_FACTIONS = {
         aiFighters: ['Rihkxyrk_Squadron', 'V-Wing_Squadron_U', 'Arc-170_Squadron_U', 'StarViper_Squadron_U'],
         aiBombers: ['Hullcracker_Squadron_U'],
         roster: [
-          { key: 'Rihkxyrk_Squadron', kind: 'multirole', name: 'Rihkxyrk', role: 'Fighter', desc: 'Heavy Black Sun fighter with strong shields and 6 missiles.', bp: 0 },
-          { key: 'V-Wing_Squadron_U', kind: 'interceptor', name: 'V-Wing', role: 'Interceptor', desc: 'Fast-firing close-range dogfighter with light shields.', bp: 0 },
-          { key: 'Arc-170_Squadron_U', kind: 'multirole', name: 'ARC-170', role: 'Fighter', desc: 'Heavy clone-era fighter with heavy lasers and 6 torpedoes.', bp: 0 },
-          { key: 'Hullcracker_Squadron_U', kind: 'bomber', name: 'Hullcracker', role: 'Bomber', desc: 'Modified Z-95 assault bomber carrying 12 proton torpedoes.', bp: 0 },
-          { key: 'StarViper_Squadron_U', kind: 'interceptor', name: 'StarViper', role: 'Interceptor', desc: 'Agile Mandalorian heavy interceptor with strong shields.', bp: ELITE_BP_COST, elite: true },
-          { key: 'Skipray_Squadron', kind: 'bomber', name: 'Skipray Blastboat', role: 'Heavy Bomber', desc: 'Heavily armed gunship with ion cannons and 18 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
-          { key: 'Peggat_Squadron', kind: 'hero', name: 'Peggat Squadron', role: 'Hero', desc: 'Six-ship Mandalorian StarViper ace wing with 8 torpedoes.', bp: HERO_BP_COST, hero: true },
-          { key: 'Bossk_Houndstooth', kind: 'hero', name: "Hound's Tooth", role: 'Hero', desc: 'Bossk heavy freighter with ion cannons and 10 missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
+          { key: 'Rihkxyrk_Squadron', kind: 'multirole', name: 'Rihkxyrk', role: 'Fighter', desc: 'Heavy Black Sun fighter with shields and 6 concussion missiles.', bp: 0 },
+          { key: 'V-Wing_Squadron_U', kind: 'interceptor', name: 'V-Wing', role: 'Interceptor', desc: 'Fast-firing shielded dogfighter with a linked shot.', bp: 0 },
+          { key: 'Arc-170_Squadron_U', kind: 'multirole', name: 'ARC-170', role: 'Fighter', desc: 'Shielded clone-era fighter with heavy lasers and 6 proton torpedoes.', bp: 0 },
+          { key: 'Hullcracker_Squadron_U', kind: 'bomber', name: 'Hullcracker', role: 'Bomber', desc: 'Shielded Z-95 assault bomber with auto-turret and 12 proton torpedoes.', bp: 0 },
+          { key: 'StarViper_Squadron_U', kind: 'interceptor', name: 'StarViper', role: 'Interceptor', desc: 'Agile shielded Mandalorian interceptor with heavy lasers and 6 concussion missiles.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Skipray_Squadron', kind: 'bomber', name: 'Skipray Blastboat', role: 'Heavy Bomber', desc: 'Heavily shielded gunship with ion cannons and 18 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Peggat_Squadron', kind: 'hero', name: 'Peggat Squadron', role: 'Hero', desc: 'Six-ship shielded Mandalorian StarViper ace wing with 8 proton torpedoes.', bp: HERO_BP_COST, hero: true },
+          { key: 'Bossk_Houndstooth', kind: 'hero', name: "Hound's Tooth", role: 'Hero', desc: 'Bossk shielded freighter with ion cannons, auto-turret, and 10 missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
         ],
         crafts: {
           Rihkxyrk_Squadron: { arch: 'multirole', missiles: 6 },
@@ -366,25 +366,25 @@ export const SF_FACTIONS = {
         },
         lengths: {
           Subjugator_Zann: 4800,
-          Krayt_Class_Destroyer: 1600, // *
-          Sabaoth_Destroyer: 1200, // *
-          Kedalbe_Battleship_U: 1200, // *
-          Hutt_Capital: 1500, // *
-          Vengeance_Frigate: 600, // *
-          Javelin_U: 550, // *
-          Death_Clone_Javelin: 550,
-          Hutt_Destroyer: 900, // *
-          Hutt_Medium_Frigate: 480, // *
-          Hammerhead_B_Frigate: 300, // *
-          Hutt_MRCruiser_U: 800, // *
-          Crusader_Gunship_U: 250, // *
+          Krayt_Class_Destroyer: 1480, // * (Remake model 672.6 × 2.20 m/u)
+          Sabaoth_Destroyer: 1200, // Legends & Remake model (546.5 × 2.20)
+          Kedalbe_Battleship_U: 1200, // * (matches SHIP_LENGTH_M.Kedalbe_Battleship)
+          Hutt_Capital: 1500, // * (Chelandion-class; Remake model 722.8, 94% of ISD)
+          Vengeance_Frigate: 600, // * (matches SHIP_LENGTH_M.Vengeance_Frigate)
+          Javelin_U: 510, // * (Remake model 232.6 × 2.20 m/u)
+          Death_Clone_Javelin: 510,
+          Hutt_Destroyer: 900, // * (Darran Tan-class; Remake model 403.2 × 2.20 = 887)
+          Hutt_Medium_Frigate: 480, // * (Tarrada-class; Remake model 214.9 × 2.20 = 473)
+          Hammerhead_B_Frigate: 300, // modified EF76 Nebulon-B (Remake XML)
+          Hutt_MRCruiser_U: 800, // * (Dor'bulla light cruiser in Remake)
+          Crusader_Gunship_U: 150, // Legends & Remake model (69.9 × 2.20 = 154)
           Quasar_Carrier_U: 340,
           Liberator_Carrier_U: 700,
-          Interceptor_IV: 150, // *
-          Interceptor_V: 160, // *
+          Interceptor_IV: 150, // Legends
+          Interceptor_V: 130, // * (Remake model 42.4 vs Interceptor_IV 49.4)
           Marauder_Missile_Cruiser_U: 195,
           Action_Transport: 125,
-          Skirmish_Underworld_Star_Base_5: 1800, // *
+          Skirmish_Underworld_Star_Base_5: 1800, // * (same Shieldgate model as Empire_Star_Base_5)
           Underworld_Shield_Gate_5_Death_Clone: 1800
         }
       }
