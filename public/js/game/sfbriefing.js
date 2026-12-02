@@ -28,9 +28,14 @@ export const SF_ADJECTIVES = {
   EOTH: 'Empire of the Hand'
 };
 
-const MODE_NAMES = { flash_action: 'Flash Action', bf2_fleet_battle: 'Fleet Battle', deep_strike: 'Deep Strike' };
+const MODE_NAMES = { flash_action: 'Flash Action', bf2_fleet_battle: 'Fleet Battle', deep_strike: 'Deep Strike', flight_academy: 'Flight Academy' };
 
 export const BRIEFINGS = {
+  flight_academy: [
+    'Welcome to the Flight Academy. A target ship is waiting {near}, and it will not shoot back. Each lesson teaches one control, and your craft cannot be destroyed.',
+    'Your training flight is {near}. Learn each control in turn, then fly against a target ship and a drone fighter. Neither of them will shoot back.',
+    'This is a training flight {near}. Take each lesson at your own pace. Nothing out here will shoot at you, and your craft cannot be destroyed.'
+  ],
   flash_action: [
     '{Own} and {enemy} squadrons have met {near}. Win the opening dogfight to attack first, then destroy the enemy frigates and their flagship.',
     '{An enemy} fleet is holding its position {near}, and our fighters are going in first. Raise our morale with kills, take the offense, and destroy their flagship.',
@@ -153,6 +158,7 @@ export function sfBriefing(setup, place = '', mapName = '', random = Math.random
   try {
     last = parseInt(sessionStorage.getItem(at) ?? '-1', 10);
   } catch {}
+  if (!texts?.length) return { title, text: '' };
   const open = texts.map((_, i) => i).filter(i => i !== last);
   const pick = open[Math.min(open.length - 1, Math.floor(random() * open.length))];
   try {

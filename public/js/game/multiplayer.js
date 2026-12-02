@@ -4,6 +4,16 @@ import { openDialog, loadDialogs } from './dialogs.js';
 import { loadTextureCanvas, canvasUrl } from '../dds.js';
 import { mapHeader, mapTitle, controlMap, loadMapPreview } from '../ted.js';
 import { NetSession, Hall, listGames, newGameId, lobbyUrl, lobbyFromLink } from '../net.js';
+
+// The host's space Battlefront Fighter size (Options, Tweaks), sent with the setup so every player's craft are the
+// size the host deals hits at.
+const hostCraftScale = () => {
+  try {
+    return Math.max(1, Math.min(4, +JSON.parse(localStorage.getItem('swr-space-shooter-settings') || '{}').size || 1));
+  } catch {
+    return 1;
+  }
+};
 import { LOBBY, SITE } from '../deploy.js';
 import { advancedOptions, SPECTATOR_TEAM, listingNote, loadSpaceBfPref } from './lobby.js';
 import { openInstantBattle } from './instantmenu.js';
@@ -90,7 +100,7 @@ export function parseJoinCode(text) {
 }
 
 async function askJoinCode() {
-  const dlg = await openDialog('IDD_ENTER_GAME_PASSWORD_DIALOG', SCREEN);
+  const dlg = await openDialog('IDD_ENTER_GAME_PASSWORD_DIALOG', lobbyScreen);
   if (!dlg) {
     const p = prompt('Enter the join code or invite link:');
     return p === null ? null : p;
@@ -235,6 +245,9 @@ const typeLabel = mode => gameTypeName(gameType(mode === 'galactic' ? 'campaign'
 const TYPE_KEY = 'swr.mptype';
 
 const SCREEN = { stretch: true, nativeFrame: true };
+// The lobby and its pop-ups: stretched to the screen, except in Starfighter Command, where they keep their own 4:3
+// shape (a mod's lobby art, such as Thrawn's Revenge's, does not line up with its buttons once stretched wide).
+let lobbyScreen = SCREEN;
 
 export async function multiplayerCampaigns() {
   const data = await loadCampaignData().catch(() => null);
@@ -290,9 +303,11 @@ export function campaignVariant(entry, faction) {
   return entry.variants?.find(v => String(v.str('Starting_Active_Player')).toUpperCase() === key) || entry.campaign;
 }
 
-async function hostOptions({ name, campaigns, landMaps, customMaps = { land: [] } }) {
+async function hostOptions({ name, campaigns, landMaps, customMaps = { land: [] }, sf = false }) {
+  // Starfighter Command hosts only the Starfighter modes; the game's own Multiplayer only the others.
   const types = GAME_TYPES.filter(
     g =>
+      isSfMode(g.type) === sf &&
       (g.type !== 'campaign' || campaigns.length) &&
       (g.type === 'campaign' || g.type === 'space' || g.type === 'instant' || isSfMode(g.type) || landMaps.length || customMaps.land.length)
   );
@@ -305,7 +320,7 @@ async function hostOptions({ name, campaigns, landMaps, customMaps = { land: [] 
     }
   })();
   if (!types.some(g => g.type === type)) type = types[0].type;
-  const dlg = await openDialog('IDD_INTERNET_HOST_OPTIONS_DIALOG', SCREEN);
+  const dlg = await openDialog('IDD_INTERNET_HOST_OPTIONS_DIALOG', lobbyScreen);
   if (!dlg) return { name: `${name}'s game`, password: '', type };
   for (const id of ['IDC_INTERNET_HOST_CLAN_COMBO', 'IDC_TEXT_HOST_CLAN']) dlg.show(id, false);
   const nameBox = dlg.edit('IDC_INTERNET_GAME_NAME_EDIT'),
@@ -364,7 +379,7 @@ async function hostOptions({ name, campaigns, landMaps, customMaps = { land: [] 
 }
 
 async function askPassword() {
-  const dlg = await openDialog('IDD_ENTER_GAME_PASSWORD_DIALOG', SCREEN);
+  const dlg = await openDialog('IDD_ENTER_GAME_PASSWORD_DIALOG', lobbyScreen);
   if (!dlg) {
     const p = prompt(T('TEXT_ENTER_GAME_PASSWORD', 'Enter the password for this game:'));
     return p === null ? null : p;
@@ -448,13 +463,25 @@ export async function openMultiplayer({
   back,
   version,
   join: invited = null,
-  kind = 'internet'
+  kind = 'internet',
+  sf = false,
+  host: hostAtOnce = false
 }) {
   const K = KINDS[kind] || KINDS.internet;
-  const dlg = await openDialog(K.lobby, { ...SCREEN, modal: false });
+  lobbyScreen = sf ? { ...SCREEN, stretch: false } : SCREEN;
+  // Starfighter Command's list leaves out the online services this edition does not have, and its own buttons (Host,
+  // Join, Join by Code, Refresh) take their places in the services column, top down
+  const moved = new Map();
+  if (sf) {
+    const controls = (await loadDialogs())?.dialogs.get(K.lobby)?.controls || [];
+    const slots = controls.filter(c => K.off.includes(c.id) && /PUSHBUTTON/.test(c.kind)).sort((a, b) => a.y - b.y);
+    const ours = [K.host, K.join, 'IDC_SET_FILTER_BUTTON', K.refresh].map(id => controls.find(c => c.id === id)).filter(Boolean);
+    if (slots.length >= ours.length) ours.forEach((c, i) => moved.set(c.id, { ...c, x: slots[i].x, y: slots[i].y, w: slots[i].w, h: slots[i].h }));
+  }
+  const dlg = await openDialog(K.lobby, { ...lobbyScreen, modal: false, adjust: c => moved.get(c.id) || null });
   if (!dlg) return false;
   const data = dataFingerprint();
-  const def = id => dlg.def.controls.find(c => c.id === id);
+  const def = id => moved.get(id) || dlg.def.controls.find(c => c.id === id);
   {
     const list = def(K.lobbyChat),
       edit = def(K.lobbyEdit),
@@ -465,7 +492,14 @@ export async function openMultiplayer({
     if (players && name) resizeFramed(dlg.ctl('IDC_PLAYER_LIST'), players.w, players.h, name.x + name.w - players.x, players.h);
     const shown = c => dlg.ctl(c.id) && !dlg.ctl(c.id).hidden;
     for (const l of dlg.def.controls.filter(c => c.kind === 'LISTBOX' && shown(c))) {
-      const below = dlg.def.controls.filter(
+      // (with the buttons moved out from under it, the games list reaches down to the chat)
+      if (moved.size && l.id === 'IDC_GAME_LIST' && list && list.y > l.y + l.h) {
+        const box = dlg.ctl(l.id);
+        const w0 = parseFloat(box.style.width);
+        resizeFramed(box, w0, parseFloat(box.style.height), Math.min(w0, parseFloat(dlg.ctl(K.lobbyChat).style.width) + list.x - l.x), list.y - 8 - l.y);
+        continue;
+      }
+      const below = dlg.def.controls.map(c => moved.get(c.id) || c).filter(
         b => /PUSHBUTTON/.test(b.kind) && shown(b) && b.y > l.y + l.h / 2 && b.y < l.y + l.h && b.x < l.x + l.w && b.x + b.w > l.x
       );
       if (!below.length) continue;
@@ -481,7 +515,9 @@ export async function openMultiplayer({
   if (nameBox) nameBox.value = storedName() || 'Player' + (1000 + Math.floor(Math.random() * 9000));
   if (nameBox) nameBox.maxLength = 24;
   const myName = () => ((nameBox ? nameBox.value.trim() : fixedName) || 'Player').slice(0, 24);
-  for (const id of K.off) dlg.enable(id, false);
+  // (the services this edition does not have are shown switched off; Starfighter Command's list leaves them out)
+  for (const id of K.off) sf ? dlg.show(id, false) : dlg.enable(id, false);
+  if (sf && def('IDC_INTERNET_DIALOG_HEADER')) dlg.setText('IDC_INTERNET_DIALOG_HEADER', 'Starfighter Command - Join a Battle');
   dlg.show('IDC_GAME_LIST2', false);
 
   const lines = [];
@@ -571,7 +607,8 @@ export async function openMultiplayer({
     try {
       // a starfighter battle takes pilots while it is being fought (sfnet.js), and only then: there is no room to wait
       // in before it
-      games = (await listGames()).filter(g => (isSfMode(g.mode) ? g.started : !g.started));
+      // (Starfighter Command lists only Starfighter battles, the game's own Multiplayer only the rest)
+      games = (await listGames()).filter(g => isSfMode(g.mode) === sf && (isSfMode(g.mode) ? g.started : !g.started));
     } catch (e) {
       failed = e;
       games = [];
@@ -661,7 +698,7 @@ export async function openMultiplayer({
       password,
       sfJoin: !host && isSfMode(mode),
       back: () => {
-        openMultiplayer({ maps, landMaps, customMaps, factions, audio, launch, relaunch, quit, back, version, kind });
+        openMultiplayer({ maps, landMaps, customMaps, factions, audio, launch, relaunch, quit, back, version, kind, sf });
       }
     });
     if (!ok) {
@@ -704,11 +741,13 @@ export async function openMultiplayer({
     }
     enter(picked.id, false);
   };
-  dlg.on(K.host, async () => {
-    if (busy) return;
-    const o = await hostOptions({ name: myName(), campaigns, landMaps, customMaps });
+  const hostGame = async () => {
+    if (busy) return false;
+    const o = await hostOptions({ name: myName(), campaigns, landMaps, customMaps, sf });
     if (o) enter(newGameId(), true, o);
-  });
+    return !!o;
+  };
+  dlg.on(K.host, hostGame);
   if (K.refresh)
     dlg.on(K.refresh, () => {
       shown = '';
@@ -772,6 +811,14 @@ export async function openMultiplayer({
     stop();
     back();
   });
+  // (Starfighter Command's Host a Battle: straight to the host's options, and back out of the list if they are closed)
+  if (hostAtOnce)
+    hostGame().then(hosted => {
+      if (!hosted) {
+        stop();
+        back();
+      }
+    });
   return true;
 }
 
@@ -866,7 +913,7 @@ async function campaignOptions(st, campaign) {
   });
 }
 
-async function confirmBox(question) {
+export async function confirmBox(question) {
   const dlg = await openDialog('IDD_DIALOG_BOX_QUIT_CONFIRM', SCREEN);
   if (!dlg) return confirm(question);
   dlg.setText('IDC_CAPTION', question);
@@ -1887,8 +1934,8 @@ async function openStaging(args) {
             ];
       if (!starfighter()) {
         if (isLand(st.mapFile)) rows.push([T('TEXT_PRE_BUILT_BASE', 'Pre-built base'), st.preBuilt !== false ? yes : no]);
-        if (isLand(st.mapFile)) rows.push(['Shooter mode', st.shooter ? yes : no]);
-        else if (!campaign()) rows.push(['Space Battlefront', st.spaceBattlefront ? yes : no]);
+        rows.push(['Battlefront mode', st.shooter ? yes : no]);
+        if (!isLand(st.mapFile) && !campaign() && !st.shooter) rows.push(['Squadron piloting', st.spaceBattlefront ? yes : no]);
       }
       if (st.save) rows.unshift(['Saved game', st.save.name]);
       for (const e of extraRows.splice(0)) e.remove();
@@ -2047,6 +2094,7 @@ async function openStaging(args) {
         singlePlayerCampaign: !!entry.variants,
         humanTypes,
         ...(globalThis.shooterMode ? { shooter: true } : {}),
+        ...(globalThis.spaceShooterMode ? { spaceShooter: true, craftScale: hostCraftScale() } : {}),
         seed: crypto.getRandomValues(new Uint32Array(1))[0],
         options: {
           credits: st.credits,
@@ -2096,7 +2144,6 @@ async function openStaging(args) {
       teamFactions: used.map(t => st.teamFactions[t]),
       seed,
       spaceWorker: !starfighter() && !new URLSearchParams(location.search).has('nospaceworker'),
-      ...(isLand(st.mapFile) && st.shooter ? { shooter: true } : {}),
       ...(starfighter()
         ? {
             spaceBattlefront: true,
@@ -2104,9 +2151,14 @@ async function openStaging(args) {
             ...(st.type === 'deep_strike' ? { sfOptions: { attackerTeam: st.dsAttacker === 1 ? 1 : 0, ...(DS_VARIANTS[st.dsVariant] ? { variant: st.dsVariant } : {}) } } : {}),
             ...(st.type === 'bf2_fleet_battle' && st.fbFewer ? { sfOptions: { fewer: true } } : {})
           }
-        : !isLand(st.mapFile) && st.spaceBattlefront
-          ? { spaceBattlefront: true }
-          : {}),
+        : // one Battlefront switch: soldiers on a land map, fighters and captained ships on a space map
+          st.shooter
+          ? isLand(st.mapFile)
+            ? { shooter: true }
+            : { spaceShooter: true, craftScale: hostCraftScale() }
+          : !isLand(st.mapFile) && st.spaceBattlefront
+            ? { spaceBattlefront: true }
+            : {}),
       players: fighters.map(s =>
         s.kind === 'human'
           ? { human: true, peer: s.peer, name: s.name, team: used.indexOf(s.team), color: s.color, auto: false }
@@ -2151,7 +2203,7 @@ async function openStaging(args) {
       });
       return;
     }
-    if (setup.shooter && setup.mode === 'land') {
+    if ((setup.shooter && setup.mode === 'land') || (setup.spaceShooter && setup.mode !== 'land' && setup.mode !== 'galactic')) {
       launch({ ...setup, shooterNet: { role: host ? 'host' : 'client', session: net, me: net.id, name } });
       return;
     }

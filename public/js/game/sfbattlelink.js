@@ -10,6 +10,7 @@ import { PAGE_PEER, PORT_LINK, PortSession } from './sfport.js';
 import { BattleClock } from './sfpace.js';
 import { battleSnapshot } from './spaceprobe.js';
 import { SfCopyLink, wantsCopyWorker } from './sfcopylink.js';
+import { sfModeKey } from './starfightermodes.js';
 
 // How long a thread may take to send its battle (ms), and how long it may go without a word while the battle runs
 // (ms of the page's battle clock: a pause, or a hidden tab, does not count).
@@ -25,6 +26,8 @@ export function wantsThread(setup) {
     ON &&
     setup.sfThread !== false &&
     setup.starfighterMode &&
+    // (Flight Academy's lessons read the pilot's controls each frame, and it has a handful of units: it runs on the page)
+    sfModeKey(setup.starfighterMode) !== 'flight_academy' &&
     !(setup.net || setup.sfNet || setup.restore || setup.benchmark || setup.attract || setup.spectate || setup.campaign) &&
     setup.players?.filter(p => p.human).length === 1
   );
@@ -60,6 +63,8 @@ export class SfBattleLink {
         port: channel.port2,
         base: new URL('.', location.href).href,
         pageroutes: new URLSearchParams(location.search).has('pageroutes'),
+        // which shots the battle sends this page (sfport.js portLink)
+        shots: (q => ({ all: q.has('noshotcut'), shipFar: +q.get('shipfar') || 0, noBolts: q.has('nofarbolts') }))(new URLSearchParams(location.search)),
         seed: Number.isFinite(game.setup.seed) ? game.setup.seed >>> 0 : (Math.random() * 4294967296) >>> 0,
         scenery: (w.sfScenery || []).map(({ type, x, y, z, hitRadius, sfInv, sfScale }) => ({ type: type.name, x, y, z, hitRadius, sfInv, sfScale }))
       },

@@ -82,6 +82,8 @@ const CRAFT = {
   CUTLASS: 'rebel_ywing',
   RIHKXYRK: 'zann_pirate',
   HULLCRACKER: 'rebel_z95',
+  TIE_SCIMITAR: 'tie_bomber',
+  TIE_HUNTER: 'tie_interceptor',
 
   // Imperial remnants
   PREYBIRD: 'gen_veteran',
@@ -93,10 +95,10 @@ const CRAFT = {
   TIE_SENTINEL: 'tie_standard',
   TIE_GT: 'tie_bomber',
   TIE_OPPRESSOR: 'tie_bomber',
-  SCIMITAR_ASSAULT_BOMBER: 'gen_gunboat',
-  SCIMITAR_ASSAULT_BOMBER_WHITE_DEATH: 'gen_gunboat',
+  SCIMITAR_ASSAULT_BOMBER: 'tie_bomber', // a Sienar TIE-line bomber
+  SCIMITAR_ASSAULT_BOMBER_WHITE_DEATH: 'tie_bomber',
   TIE_RAPTOR: 'tie_interceptor',
-  A9: 'gen_gunboat',
+  A9: 'tie_interceptor', // the A-9 Vigilance, a small fast interceptor
   V38_ASSAULT_FIGHTER: 'tie_phantom', // the TIE Phantom's other name
   TIE_X7_ESCORT: 'tie_defender',
   CLUTCH_BOLT: 'tie_standard',

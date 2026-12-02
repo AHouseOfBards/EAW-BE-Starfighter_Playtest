@@ -325,7 +325,7 @@ for (const f of factions) {
 }
 
 // 4. Briefings: three for every mode, target and side, with every word filled in.
-const KEYS = ['flash_action', 'bf2_fleet_battle', ...Object.keys(DS_VARIANTS).flatMap(v => [`deep_strike:${v}:attack`, `deep_strike:${v}:defend`])];
+const KEYS = ['flash_action', 'bf2_fleet_battle', 'flight_academy', ...Object.keys(DS_VARIANTS).flatMap(v => [`deep_strike:${v}:attack`, `deep_strike:${v}:defend`])];
 assert.deepEqual(Object.keys(B.BRIEFINGS).sort(), KEYS.sort());
 for (const id of Object.keys(F.SF_FACTIONS)) assert(B.SF_ADJECTIVES[id], `${id} has an adjective`);
 const setupOf = (a, b, more) => ({ teamFactions: [a, b], players: [{ human: true, team: 0 }, { human: false, team: 1 }], ...more });

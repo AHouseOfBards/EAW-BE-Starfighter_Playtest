@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { setPlanetEnvironment, lighting, getModelData, buildModel, updateBillboards, planetClock, programSources } from '../model.js';
+import { refreshModEffects } from '../d3d9/material.js';
 import { env as gpuEnv, wantGPU } from '../gpu/env.js';
 import { diag } from '../diag.js';
 
@@ -28,6 +29,7 @@ import { engineNozzlesForUnit, starfighterProfileForType } from './starfighterde
 import { TractorBeams } from './tractorbeam.js';
 import { SuperLaserBeams } from './superlaserbeam.js';
 import { BoltFeed, boltTint, clearBolts, extraFxOn, useGrade } from './extrafx.js';
+import { unitOut, unitIn } from './sim.js';
 import { releaseRenderer } from '../rendererrelease.js';
 import { drawIonHull } from './ioneffect.js';
 import { beginHyperFx, drawHyper, endHyperFx, engineFlare } from './hyperfx.js';
@@ -569,6 +571,31 @@ const _ringM = new THREE.Matrix4(),
   _ringS = new THREE.Vector3(),
   _ringZ = new THREE.Vector3(0, 0, 1);
 
+// A ring texture with its colour taken out (brightness and alpha kept), so a team colour can be laid over it: the
+// faction rings are painted in their own colour.
+const neutralRings = new Map();
+function neutralRing(name) {
+  const key = String(name).toUpperCase();
+  let texture = neutralRings.get(key);
+  if (texture) return texture;
+  texture = new THREE.CanvasTexture(document.createElement('canvas'));
+  texture.colorSpace = THREE.NoColorSpace;
+  neutralRings.set(key, texture);
+  loadTextureCanvas(name)
+    .then(canvas => {
+      if (!canvas) return;
+      const context = canvas.getContext('2d'),
+        picture = context.getImageData(0, 0, canvas.width, canvas.height),
+        px = picture.data;
+      for (let i = 0; i < px.length; i += 4) px[i] = px[i + 1] = px[i + 2] = Math.max(px[i], px[i + 1], px[i + 2]);
+      context.putImageData(picture, 0, 0);
+      texture.image = canvas;
+      texture.needsUpdate = true;
+    })
+    .catch(() => {});
+  return texture;
+}
+
 export class SelectionRings {
   constructor(scene, faction, land, ground = null) {
     this.scene = scene;
@@ -584,21 +611,24 @@ export class SelectionRings {
       .map(v => parseFloat(v) / 255);
     // the picture is drawn without color conversion, so the faction's RGBA goes in as it is
     this.color = rgba.length >= 3 && rgba.every(Number.isFinite) ? new THREE.Color(rgba[0], rgba[1], rgba[2]) : new THREE.Color(1, 1, 1);
+    // Set by the sandbox, where teams are not tied to factions: every ring is drawn in its owner's team colour.
+    this.tintFor = null;
   }
   get ok() {
     return !!(blobMaterials && blobMaterials.get(this.base));
   }
-  batch(name, own, big = false, tint = null) {
-    const key = name + '|' + (own ? 1 : 0) + (big ? '|big' : '') + (tint ? '|' + tint.getHexString() : '');
+  // tint colours the picture as it is; team (with a tint) draws a grey copy of the ring in that team's colour
+  batch(name, own, big = false, tint = null, team = false) {
+    const key = name + '|' + (own ? 1 : 0) + (big ? '|big' : '') + (tint ? '|' + tint.getHexString() : '') + (team ? '|team' : '');
     let b = this.batches.get(key);
     if (b) return b;
     const m = blobMaterials && (blobMaterials.get(name) || blobMaterials.get(this.base));
     if (!m) return null;
     const tex = n => loadTexture(n, { repeat: false });
     b = new RingBatch(
-      big ? 64 : own ? 1024 : 256,
-      tex(m.ring),
-      tint || (own ? this.color : new THREE.Color(1, 1, 1)),
+      big ? 64 : own || team ? 1024 : 256,
+      team ? neutralRing(m.ring) : tex(m.ring),
+      team ? tint.clone().lerp(new THREE.Color(1, 1, 1), 0.2) : tint || (own ? this.color : new THREE.Color(1, 1, 1)),
       m.mask ? tex(m.mask) : null,
       this.ground,
       big ? RING_GRID_BIG : RING_GRID,
@@ -613,7 +643,14 @@ export class SelectionRings {
   begin() {
     for (const b of this.batches.values()) b.begin();
   }
-  add(x, y, z, size, heading, own, type) {
+  add(x, y, z, size, heading, own, type, owner = null) {
+    const tint = this.tintFor ? this.tintFor(owner) : null;
+    if (tint) {
+      const name = (type && type.has('Selection_Blob_Material_Name') ? type.str('Selection_Blob_Material_Name').trim().toUpperCase() : '') || this.base;
+      const b = this.batch(name, true, !!this.ground && size > RING_BIG, tint, true);
+      if (b) b.add(x, y, z, size, heading);
+      return;
+    }
     const name = own
       ? (type && type.has('Selection_Blob_Material_Name') ? type.str('Selection_Blob_Material_Name').trim().toUpperCase() : '') || this.base
       : blobMaterials && blobMaterials.has('INVALID_MOVE_LAND')
@@ -1109,9 +1146,9 @@ export class Renderer {
       const own = s.player === me;
       if (s.isSquad)
         for (const f of s.fighters) {
-          if (!f.dead) r.add(f.x, f.y, f.z + f.ringZ, f.ringSize, f.heading, own, f.type);
+          if (!f.dead) r.add(f.x, f.y, f.z + f.ringZ, f.ringSize, f.heading, own, f.type, f.player);
         }
-      else r.add(s.x, s.y, s.z + s.ringZ, s.ringSize, s.heading, own, s.type);
+      else r.add(s.x, s.y, s.z + s.ringZ, s.ringSize, s.heading, own, s.type, s.player);
       // A selected healer shows its Heal_Range_Blob_Material over the area it mends.
       const h = !s.isSquad && own ? s.heal : null;
       if (h && h.blob && h.range > 0) r.addBlob(h.blob, s.x, s.y, s.z + (s.ringZ || 0), h.range * 2);
@@ -1396,8 +1433,8 @@ export class Renderer {
     u.syncObj();
     holder.position.copy(u.obj.position);
     holder.quaternion.copy(u.obj.quaternion);
-    const sfMult = u.type ? u.scale / (u.type.num('Scale_Factor', 1) || 1) : 1;
-    holder.scale.setScalar(type.num('Scale_Factor', u.scale) * sfMult);
+    // (in the Starfighter modes a fleet ship is drawn at its own scale: shipscale.js)
+    holder.scale.setScalar(type === u.type ? u.scale : type.num('Scale_Factor', u.scale) * (u.type ? u.scale / (u.type.num('Scale_Factor', 1) || 1) : 1));
     holder.add(inst.root);
     for (const [name, mesh] of inst.meshByName) if (/BLAST/.test(name)) mesh.visible = true;
     this.scene.add(holder);
@@ -1632,14 +1669,16 @@ export class Renderer {
           sys.release();
           return true;
         }
-        const c = Math.cos(u.heading),
-          s = Math.sin(u.heading);
-        const ro = u.roll || 0,
+        // A piloted craft can be drawn with a blended or banked orientation (u.view); its effects follow the drawing.
+        const V = u.view || u,
+          c = Math.cos(V.heading),
+          s = Math.sin(V.heading);
+        const ro = V.roll || 0,
           cr = Math.cos(ro),
           sr = Math.sin(ro),
           ly = l.y * cr + l.z * sr,
           rz = l.z * cr - l.y * sr;
-        const pi = u.pitch || 0,
+        const pi = V.pitch || 0,
           cp = Math.cos(pi),
           sp = Math.sin(pi),
           lx = l.x * cp - rz * sp,
@@ -1647,11 +1686,12 @@ export class Renderer {
         f.x = u.x + c * lx - s * ly;
         f.y = u.y + s * lx + c * ly;
         f.z = u.z + lz;
-        f.rot = u.heading + Math.PI / 2;
+        f.rot = V.heading + Math.PI / 2;
         f.roll = ro;
-        f.pitch = u.world?.starfighterMode || u.world?.fotgAI ? pi : 0;
+        f.pitch = pi;
         const boostK = px.engine && u.id === u.world?.possessedEntityId ? this.chase?.boosting || 0 : 0;
-        // (a craft's engine effects sized by its speed in the Starfighter modes)
+        // An effect on the model's bones is as large as the model (Scale_Factor); a craft's engine effects are sized by
+        // its speed in the Starfighter modes.
         const spdK = px.engine && u.isFighter && u.world?.starfighterMode ? 0.4 + 0.65 * Math.min(1.3, (u.speed || 0) / Math.max(1, u.maxSpeed || 1)) : 1;
         f.scale = (u.scale || 1) * spdK * (1 + 0.4 * boostK);
         f.vx = c * u.speed * cp;
@@ -1871,18 +1911,18 @@ export class Renderer {
           ? u.target
           : null;
       if (tg) {
-        let ox = u.x,
-          oy = u.y,
-          oz = u.z + (t.hp && !u.world?.starfighterMode ? t.hp.local.z : u.height * 0.5);
-        if (t.hp && u.world?.starfighterMode) {
-          const ch = Math.cos(u.heading),
-            sh = Math.sin(u.heading);
-          ox = u.x + ch * t.hp.local.x - sh * t.hp.local.y;
-          oy = u.y + sh * t.hp.local.x + ch * t.hp.local.y;
-          oz = u.z + t.hp.local.z;
+        // (a Starfighter mode's turret aims from its hardpoint in the hull's frame at any attitude)
+        if (t.hp && (u.pitch || Math.abs(u.roll || 0) > 0.05 || u.world?.starfighterMode)) {
+          const l = t.hp.local;
+          unitOut(u, l.x, l.y, l.z || 0, _tl);
+          unitIn(u, tg.x - (u.x + _tl.x), tg.y - (u.y + _tl.y), (tg.z || 0) - (u.z + _tl.z), _tl);
+          want = Math.atan2(_tl.y, _tl.x) - t.hp.facing;
+          lift = Math.atan2(_tl.z, Math.max(1, Math.hypot(_tl.x, _tl.y)));
+        } else {
+          want = t.hp ? Math.atan2(tg.y - u.y, tg.x - u.x) - u.heading - t.hp.facing : u.aim !== undefined ? u.aim - u.heading : 0;
+          const from = u.z + (t.hp ? t.hp.local.z : u.height * 0.5);
+          lift = Math.atan2(tg.z - from, Math.max(1, Math.hypot(tg.x - u.x, tg.y - u.y)));
         }
-        want = t.hp ? Math.atan2(tg.y - oy, tg.x - ox) - u.heading - t.hp.facing : u.aim !== undefined ? u.aim - u.heading : 0;
-        lift = Math.atan2(tg.z - oz, Math.max(1, Math.hypot(tg.x - ox, tg.y - oy)));
       }
       want = ((((want + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
       if (t.yawLimit < Math.PI) want = Math.max(-t.yawLimit, Math.min(t.yawLimit, want));
@@ -2153,6 +2193,18 @@ export class Renderer {
           if (Math.random() < dt * 40) this.spawnParticle(p.x, p.y, p.z, 0, 0, 0, 4, 6, 0.5, p.r * 0.6, p.g * 0.6, p.b * 0.6, 0.6);
         } else laser(p, inv);
       }
+      // ships' bolts sent only to be seen (sffarbolts.js), drawn as their own shots are, without their glow or sparks
+      const far = world.sfFarBolts,
+        farAt = far?.shownAt();
+      if (farAt != null)
+        far.each(farAt, p => {
+          const P = p.def;
+          if (!(P._cr ??= P.num('Projectile_Custom_Render', 0)) && !(P._sm ??= P.str('Space_Model_Name'))) return;
+          const inv = 1 / p.speed,
+            look = this.shotModels.lookOf(p.def);
+          if (!look) laser(p, inv);
+          else if (look.parts.length) this.shotModels.add(look.parts, p.def._shotModel.scale * p.vfx, p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, Infinity);
+        });
       if (lit && cand.length) {
         cand.sort((a, b) => a.prio - b.prio);
         const seen = boltSeen,
@@ -2312,24 +2364,25 @@ export class Renderer {
         }
         const flare = u.hyper && world.starfighterMode ? engineFlare(u) : 0;
         if (u.isMobile && (!u.hyper || flare > 0) && u.engineGlows.length && !(u.isFighter && world.possessedEntityId && u.id === world.possessedEntityId)) {
-          const c = Math.cos(u.heading),
-            s = Math.sin(u.heading),
-            pi = world.starfighterMode || world.fotgAI ? u.pitch || 0 : 0,
-            cpi = Math.cos(pi),
-            spi = Math.sin(pi);
           const thrust = (u.retreatFlight || flare ? 1 : 0.55 + 0.45 * Math.min(1, u.speed / (u.maxSpeed || 1))) * (1 + 1.8 * flare);
-          const ro = u.roll || 0,
+          const V = u.view || u,
+            c = Math.cos(V.heading),
+            s = Math.sin(V.heading),
+            ro = V.roll || 0,
             cro = Math.cos(ro),
-            sro = Math.sin(ro);
+            sro = Math.sin(ro),
+            pit = V.pitch || 0,
+            cpi = Math.cos(pit),
+            spi = Math.sin(pit);
           for (const g of u.engineGlows) {
             if (g.hp && !g.hp.alive) continue;
             const l = g.local,
               size = Math.max(6, u.visualRadius * 0.16) * g.size * thrust;
             const ly = l.y * cro + l.z * sro,
-              lz = l.z * cro - l.y * sro;
-            const fx = l.x * cpi - lz * spi,
-              fz = l.x * spi + lz * cpi;
-            sp.add(u.x + c * fx - s * ly, u.y + s * fx + c * ly, u.z + fz, size, 0.45, 0.65, 1, 0.9);
+              rz = l.z * cro - l.y * sro,
+              lx = pit ? l.x * cpi - rz * spi : l.x,
+              lz = pit ? l.x * spi + rz * cpi : rz;
+            sp.add(u.x + c * lx - s * ly, u.y + s * lx + c * ly, u.z + lz, size, 0.45, 0.65, 1, 0.9);
           }
         }
         if (!u.smokingPoints) continue;
@@ -2448,6 +2501,7 @@ export class Renderer {
     r.autoClear = false;
     this.updateShadows(world, r);
     diag.lap('shadows');
+    refreshModEffects();
     const post = this.post;
     post.r = r;
     useGrade(post, !!world && extraFxOn());
@@ -2663,7 +2717,8 @@ const _frustum = new THREE.Frustum(),
   _shadowCentre = new THREE.Vector3(),
   _shadowPoint = new THREE.Vector3();
 const _tq = new THREE.Quaternion(),
-  _up = new THREE.Vector3(0, 0, 1);
+  _up = new THREE.Vector3(0, 0, 1),
+  _tl = { x: 0, y: 0, z: 0 };
 const _sq = new THREE.Quaternion(),
   _sr = new THREE.Quaternion(),
   _sX = new THREE.Vector3(1, 0, 0),

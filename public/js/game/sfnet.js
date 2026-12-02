@@ -43,6 +43,9 @@ export class SfNet {
     this.modeSent = new Map();
     this.flagSent = new Map();
     this.hpSent = new Map();
+    this.turretSent = new Map();
+    // (the ships whose turrets the page turns: sfnetclient.js turrets)
+    this.turning = new Set();
     this.plSent = '';
     this.defIds = new Map();
     this.sentBytes = 0;
@@ -113,7 +116,9 @@ export class SfNet {
       S.links?.get(0)?.retryLater?.();
       // (the host may have gone while this page was loading)
       if (S.closing) return this.hostGone('The host has left the game.');
-      const hello = () => !this.ready && S.send(0, { k: 'sf-ready', ep: this.battleId });
+      // (?nofarbolts: the host sends this page no far ships' bolts, sffarbolts.js)
+      const nb = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nofarbolts');
+      const hello = () => !this.ready && S.send(0, { k: 'sf-ready', ep: this.battleId, ...(nb && { nb: 1 }) });
       hello();
       const from = this.now();
       this.readyTimer = setInterval(() => {

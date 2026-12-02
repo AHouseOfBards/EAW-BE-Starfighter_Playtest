@@ -10,6 +10,7 @@ import { crash } from './sfcrash.js';
 import { fireSound, weaponFireSound } from './weaponswap.js';
 import { normalizeFighterStats, normalizeLaunched, rosterForFaction } from './starfighterfleets.js';
 import { sfWeaponVfx } from './shipscale.js';
+import { BOLTS_BYTES, FarBolts } from './sffarbolts.js';
 import { ANG, BUTTON_SLOTS, HOST_QUIET, HYP, INPUT_EVERY, MATE_FAR, MATE_NEAR, REC, RELAY_INPUT_SLOWER, SNAP, SPREAD_OF, decodeRef, fromB64, lerpA, r1, r3, unpackSnap } from './sfnetwire.js';
 
 // What the copy's own step may run of the simulation's methods (World), besides those hookClient puts in their place.
@@ -220,11 +221,14 @@ export const clientMethods = {
       const p = this.world.players.find(x => x.id === m.id);
       if (p && typeof m.text === 'string') this.game.chatLine?.(p, m.text.slice(0, CHAT_MAX), !!m.team, p === this.game.human);
     }
-    else if (m.k === 'sf-b' && Array.isArray(m.b)) for (const x of m.b.slice(0, 3)) if (x?.k !== 'sf-b') this.clientMessage(x);
+    // (far ships' bolts as a message: their bytes in base64)
+    else if (m.k === 'sf-fb' && typeof m.B === 'string') this.clientBytes(fromB64(m.B).buffer);
+    else if (m.k === 'sf-b' && Array.isArray(m.b)) for (const x of m.b.slice(0, 4)) if (x?.k !== 'sf-b') this.clientMessage(x);
   },
 
   // A snapshot sent as bytes.
   clientBytes(buf) {
+    if (buf instanceof ArrayBuffer && buf.byteLength && new Uint8Array(buf, 0, 1)[0] === BOLTS_BYTES) return this.ready && !this.cfg.inWorker && (this.world.sfFarBolts ||= new FarBolts(this)).add(buf);
     const m = this.ready && unpackSnap(buf);
     if (m) this.snapshot(m);
   },
@@ -302,6 +306,7 @@ export const clientMethods = {
     this.modeApply(m.m || []);
     this.flags(m.f || []);
     this.hardpoints(m.h || []);
+    this.turrets(m.ht || []);
     this.winner(m.W);
     this.hostT = m.t;
     this.recvAt = this.now();
@@ -378,6 +383,7 @@ export const clientMethods = {
     this.modeApply(m.m || []);
     this.flags(m.f || []);
     this.hardpoints(m.h || []);
+    this.turrets(m.ht || []);
     this.winner(m.W);
     this.seq = m.q;
     this.resyncing = false;
@@ -515,6 +521,7 @@ export const clientMethods = {
     if (m.m) this.modeApply(m.m);
     if (m.f) this.flags(m.f);
     if (m.h) this.hardpoints(m.h);
+    if (m.ht) this.turrets(m.ht);
     for (const ev of m.e || []) this.event(ev);
     if (m.W !== undefined) this.winner(m.W);
     if (m.m) this.claimSquad();
@@ -623,6 +630,20 @@ export const clientMethods = {
           }
         } else h.health = ((c - 1) / 254) * h.maxHealth;
       });
+    }
+  },
+
+  // The host's turret hardpoints' targets (sfnethost.js turretCode): the page turns those turrets toward them itself,
+  // as the battle does (clientTick), so the drawn barrels point where the battle's shots leave them.
+  turrets(list) {
+    for (const [id, code] of list) {
+      const u = this.byId.get(id);
+      if (!u?.hardpoints) continue;
+      for (let k = 0; k + 1 < code.length; k += 2) {
+        const h = u.hardpoints[code[k]];
+        if (h) h.target = code[k + 1] ? this.byId.get(code[k + 1]) || null : null;
+      }
+      this.turning.add(u);
     }
   },
 
@@ -855,6 +876,10 @@ export const clientMethods = {
     if (Math.abs(est - this.clock) > SNAP.drift) this.clock = est;
     else this.clock += (est - this.clock) * Math.min(1, dt * 2);
     this.pose();
+    for (const u of this.turning) {
+      if (u.dead || !this.byId.has(u.id)) this.turning.delete(u);
+      else if (u.hasTurretHardpoints) u.turnTurretHardpoints(dt);
+    }
     this.sendInput();
     this.hostQuiet();
   },

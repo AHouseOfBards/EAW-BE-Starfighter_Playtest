@@ -344,6 +344,7 @@ export function refreshMods(u) {
     m.damageTaken *= s.damageTaken ?? 1;
     m.damageDealt *= s.damageDealt ?? 1;
     m.weaponDelay *= s.weaponDelay ?? 1;
+    m.shieldRegen *= s.shieldRegen ?? 1;
   }
   u.cloaked = u.abilities.some(st => st.active && st.def.kind === 'STEALTH');
 }
@@ -386,9 +387,10 @@ function validTarget(def, target) {
   return cats.some(c => tc.has(c));
 }
 
-// Abilities that do not work in the Starfighter modes: Red Squadron's Lucky Shot does 9,600 damage through shields, and
-// a ship's tractor beam or shield leech takes hold of a craft a pilot cannot see it coming from.
-export const SF_OFF_ABILITIES = new Set(['LUCKY_SHOT', 'TRACTOR_BEAM', 'LEECH_SHIELDS']);
+// Abilities that do not work in the Starfighter modes: Red Squadron's Lucky Shot does 9,600 damage through shields, a
+// ship's tractor beam or shield leech takes hold of a craft a pilot cannot see it coming from, and a command ship's
+// superlaser (the Sovereign, the Eclipse, the Darksaber and the like) destroys whatever it hits.
+export const SF_OFF_ABILITIES = new Set(['LUCKY_SHOT', 'TRACTOR_BEAM', 'LEECH_SHIELDS', 'SUPER_LASER']);
 // A Critical Strike is a LUCKY_SHOT that does work in them, as hard as SF_CRIT_TORPEDOES proton torpedoes.
 const SF_CRIT_TORPEDOES = 2;
 const sfCritical = def => def.kind === 'LUCKY_SHOT' && /_Critical_Strike$/i.test(def.node?.val?.('GUI_Activated_Ability_Name')?.trim() || '');

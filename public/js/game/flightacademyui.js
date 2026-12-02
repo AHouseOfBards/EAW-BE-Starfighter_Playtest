@@ -1,0 +1,352 @@
+// Flight Academy's lessons, on the pilot's page: one panel on the flight HUD with the lesson, the controls it teaches
+// (the pilot's own keys, or the controller's buttons when they fly with one), and nothing else to do until it is done.
+// A control not taught yet does nothing (keybinds.js setActionGate). The battle side is flightacademy.js.
+
+import { keysOf, keyName, setActionGate } from './keybinds.js';
+import { heatOf } from './sfheat.js';
+import { shipHasSFoils } from './playerflight.js';
+import { starfighterCapabilities } from './starfighterdefs.js';
+
+// Every control a lesson can hold back. The rest (pause, the controls list, HUD on and off, inverted pitch) always work.
+const LOCKABLE = new Set([
+  'AIM',
+  'FIRE',
+  'ALT_FIRE',
+  'FLIGHT_THROTTLE_UP',
+  'FLIGHT_THROTTLE_DOWN',
+  'FLIGHT_ROLL_LEFT',
+  'FLIGHT_ROLL_RIGHT',
+  'FLIGHT_BOOST',
+  'FLIGHT_LEVEL',
+  'FLIGHT_SFOILS',
+  'FLIGHT_CAMERA',
+  'FLIGHT_LOOK_BEHIND',
+  'FLIGHT_TARGET',
+  'FLIGHT_NEAREST',
+  'FLIGHT_HARDPOINT',
+  'FLIGHT_TARGET_ATTACKER',
+  'FLIGHT_TARGET_CYCLE',
+  'FLIGHT_WING_ATTACK',
+  'FLIGHT_WING_COVER',
+  'FLIGHT_WING_FORM',
+  'FLIGHT_WING_SPACING',
+  'FLIGHT_WING_FORMATION',
+  'FLIGHT_SQUAD_PREV',
+  'FLIGHT_SQUAD_NEXT'
+]);
+
+// The controller's names for the controls (playerflight.js pollGamepad), and the mouse's.
+const PAD = {
+  AIM: 'RIGHT STICK',
+  FIRE: 'RT',
+  ALT_FIRE: 'RB',
+  FLIGHT_THROTTLE_UP: 'LEFT STICK UP',
+  FLIGHT_THROTTLE_DOWN: 'LEFT STICK DOWN',
+  FLIGHT_ROLL_LEFT: 'LEFT STICK LEFT',
+  FLIGHT_ROLL_RIGHT: 'LEFT STICK RIGHT',
+  FLIGHT_BOOST: 'L3',
+  FLIGHT_LEVEL: 'B',
+  FLIGHT_SFOILS: 'X',
+  FLIGHT_CAMERA: 'Y',
+  FLIGHT_LOOK_BEHIND: 'R3',
+  FLIGHT_TARGET: 'LT',
+  FLIGHT_NEAREST: 'LB + LT',
+  FLIGHT_HARDPOINT: 'A',
+  FLIGHT_WING_ATTACK: 'D-PAD UP',
+  FLIGHT_WING_COVER: 'D-PAD DOWN',
+  FLIGHT_WING_FORM: 'D-PAD LEFT',
+  PAUSE: 'MENU'
+};
+const MOUSE = { AIM: 'THE MOUSE', FIRE: 'LEFT MOUSE', ALT_FIRE: 'RIGHT MOUSE' };
+
+// How a control reads in a lesson: the controller's button, else the mouse, else the pilot's own keys.
+export function controlName(id, pad = false) {
+  if (pad && PAD[id]) return PAD[id];
+  if (MOUSE[id]) return MOUSE[id];
+  const k = keysOf(id);
+  return k.length ? k.map(keyName).join(' / ').toUpperCase() : 'UNBOUND';
+}
+
+// Fills a lesson's {CONTROL} places.
+export const lessonText = (text, pad = false) => text.replace(/\{([A-Z_]+)\}/g, (_, id) => controlName(id, pad));
+
+// The lessons, in order. `unlock`: the controls it teaches (they stay unlocked). `needs`: whether this craft has what it
+// teaches. `start`: what happens as it begins. `done`: whether its task is done (`s` is the lesson's own state). `wait`:
+// a lesson with no task moves on after this many seconds.
+export const LESSONS = [
+  {
+    id: 'welcome',
+    title: 'FLIGHT ACADEMY',
+    text: 'YOUR CRAFT CANNOT BE DESTROYED · EACH LESSON UNLOCKS NEW CONTROLS',
+    wait: 6
+  },
+  {
+    id: 'aim',
+    title: 'STEER',
+    text: 'STEER WITH {AIM} · TURN LEFT, RIGHT, UP AND DOWN',
+    unlock: ['AIM'],
+    done: (c, s) => (s.turned || 0) > 2.6
+  },
+  {
+    id: 'throttle',
+    title: 'THROTTLE',
+    text: 'FULL THROTTLE WITH {FLIGHT_THROTTLE_UP} · THEN SLOW BELOW A THIRD WITH {FLIGHT_THROTTLE_DOWN}',
+    unlock: ['FLIGHT_THROTTLE_UP', 'FLIGHT_THROTTLE_DOWN'],
+    done: (c, s) => {
+      if (c.fi.throttle > 0.95) s.full = true;
+      return !!s.full && c.fi.throttle < 0.34;
+    }
+  },
+  {
+    id: 'roll',
+    title: 'ROLL',
+    text: 'ROLL LEFT WITH {FLIGHT_ROLL_LEFT} AND RIGHT WITH {FLIGHT_ROLL_RIGHT} · {FLIGHT_LEVEL} LEVELS YOU OUT',
+    unlock: ['FLIGHT_ROLL_LEFT', 'FLIGHT_ROLL_RIGHT', 'FLIGHT_LEVEL'],
+    done: (c, s) => (s.left || 0) > 0.5 && (s.right || 0) > 0.5
+  },
+  {
+    id: 'boost',
+    title: 'BOOST',
+    text: 'HOLD {FLIGHT_BOOST} TO BOOST · IT DRAINS, THEN REFILLS',
+    unlock: ['FLIGHT_BOOST'],
+    done: (c, s) => (s.boost || 0) > 1.5
+  },
+  {
+    id: 'fire',
+    title: 'BLASTERS',
+    text: 'FIRE WITH {FIRE} · YOUR BLASTERS HEAT UP: LET GO BEFORE THEY OVERHEAT',
+    unlock: ['FIRE'],
+    done: c => heatOf(c.lead, c.world.time) > 0.5
+  },
+  {
+    id: 'target',
+    title: 'TARGET THE SHIP',
+    text: 'AN ENEMY SHIP IS AHEAD · TARGET IT WITH {FLIGHT_TARGET} OR {FLIGHT_NEAREST}',
+    unlock: ['FLIGHT_TARGET', 'FLIGHT_NEAREST', 'FLIGHT_TARGET_CYCLE'],
+    done: c => !!c.target && c.ui.battlefrontTarget === c.target
+  },
+  {
+    id: 'hardpoint',
+    title: 'DESTROY A HARDPOINT',
+    text: 'PICK A HARDPOINT WITH {FLIGHT_HARDPOINT} · DESTROY IT · THE SHIP DOES NOT SHOOT BACK',
+    unlock: ['FLIGHT_HARDPOINT'],
+    start: (c, s) => (s.lost = deadHardpoints(c.target)),
+    done: (c, s) => !c.target || deadHardpoints(c.target) > s.lost
+  },
+  {
+    id: 'torpedo',
+    title: 'TORPEDOES',
+    text: 'KEEP THE SHIP IN YOUR SIGHTS UNTIL THE TORPEDO LOCKS · FIRE WITH {ALT_FIRE}',
+    unlock: ['ALT_FIRE'],
+    needs: c => starfighterCapabilities(c.lead).canTorp,
+    start: (c, s) => (s.ammo = c.ui.torpAmmo ?? 0),
+    done: (c, s) => (c.ui.torpAmmo ?? 0) < s.ammo
+  },
+  {
+    id: 'alt',
+    title: 'ALTERNATE FIRE',
+    text: 'FIRE YOUR ALTERNATE SHOT WITH {ALT_FIRE}',
+    unlock: ['ALT_FIRE'],
+    needs: c => !starfighterCapabilities(c.lead).canTorp && !!c.ui.altFire(c.lead),
+    done: c => (c.lead.fstate?.altCd || 0) > 0
+  },
+  {
+    id: 'sfoils',
+    title: 'S-FOILS',
+    text: 'CLOSE YOUR S-FOILS WITH {FLIGHT_SFOILS} TO FLY FASTER · OPEN THEM AGAIN TO FIRE',
+    unlock: ['FLIGHT_SFOILS'],
+    needs: c => shipHasSFoils(c.lead),
+    done: (c, s) => {
+      if (c.fi.sFoils === false) s.closed = true;
+      return !!s.closed && c.fi.sFoils !== false;
+    }
+  },
+  {
+    id: 'views',
+    title: 'VIEWS',
+    text: 'SWITCH COCKPIT AND CHASE VIEW WITH {FLIGHT_CAMERA} · HOLD {FLIGHT_LOOK_BEHIND} TO LOOK BEHIND',
+    unlock: ['FLIGHT_CAMERA', 'FLIGHT_LOOK_BEHIND'],
+    start: (c, s) => (s.from = c.fi.cameraMode),
+    done: (c, s) => {
+      if (c.fi.cameraMode !== s.from) s.switched = true;
+      if (c.ui.r?.chase?.lookBehind) s.behind = true;
+      return !!s.switched && !!s.behind;
+    }
+  },
+  {
+    id: 'drone',
+    title: 'SHOOT DOWN THE DRONE',
+    text: 'A DRONE FIGHTER IS CIRCLING THE SHIP · TARGET IT WITH {FLIGHT_NEAREST} · AIM AT THE RING AHEAD OF IT',
+    start: c => c.mode.academySpawnDrone(),
+    done: (c, s) => {
+      if (c.mode.academyDrone) s.seen = true;
+      return !!s.seen && !c.mode.academyDrone;
+    }
+  },
+  {
+    id: 'wingmen',
+    title: 'WINGMEN',
+    text: '{FLIGHT_WING_ATTACK} ATTACK MY TARGET · {FLIGHT_WING_COVER} COVER ME · {FLIGHT_WING_FORM} FORM UP · GIVE AN ORDER',
+    unlock: ['FLIGHT_WING_ATTACK', 'FLIGHT_WING_COVER', 'FLIGHT_WING_FORM', 'FLIGHT_WING_SPACING', 'FLIGHT_WING_FORMATION'],
+    start: (c, s) => {
+      c.mode.academyWingsFree = true;
+      s.order = c.ui.wingmanDirective || 'ENGAGE AT WILL';
+    },
+    done: (c, s) => (c.ui.wingmanDirective || 'ENGAGE AT WILL') !== s.order
+  },
+  {
+    id: 'pause',
+    title: 'PAUSE',
+    text: 'PAUSE WITH {PAUSE} · PRESS IT AGAIN TO CARRY ON',
+    done: (c, s) => {
+      if (c.ui.game.paused) s.paused = true;
+      return !!s.paused && !c.ui.game.paused;
+    }
+  },
+  {
+    id: 'end',
+    title: 'TRAINING COMPLETE',
+    text: 'EVERY CONTROL IS YOURS',
+    unlock: [...LOCKABLE],
+    wait: 4,
+    finish: c => c.mode.academyFinish()
+  }
+];
+
+const deadHardpoints = t => (t?.hardpoints || []).filter(h => !h.alive).length;
+
+const CSS = `
+#sfAcademy{position:fixed;left:50%;top:15%;transform:translateX(-50%);z-index:30;pointer-events:none;min-width:420px;
+max-width:min(860px,70vw);padding:12px 22px 14px;background:rgba(6,10,16,.78);border:1px solid var(--acc,#e88b72);
+border-left-width:4px;font-family:inherit;color:#e8eef4;text-align:left;letter-spacing:.06em}
+#sfAcademy .step{font-size:11px;opacity:.7}
+#sfAcademy .title{font-size:20px;color:var(--acc,#e88b72);margin:2px 0 6px}
+#sfAcademy .text{font-size:14px;line-height:1.45}
+#sfAcademy.done .title::after{content:'  ·  DONE';opacity:.8}
+body.sbf-hud-hidden #sfAcademy{display:none}`;
+
+// The lesson colour: the pilot's side's (as its Hangar shows it).
+const accentOf = factionName => {
+  const k = String(factionName || '').toUpperCase();
+  if (k.includes('EMPIRE')) return '#7bc6f7';
+  if (/UNDERWORLD|ZANN|PIRATE|HUTT/.test(k)) return '#f6d872';
+  return '#e88b72';
+};
+
+export class AcademyLessons {
+  constructor(ui) {
+    this.ui = ui;
+    this.at = -1; // the lesson being flown (index into LESSONS), -1 before the pilot is out of their jump
+    this.state = {};
+    this.unlocked = new Set();
+    this.shown = 0; // seconds the current lesson has been up
+    this.doneFor = 0; // seconds since its task was done (it stays up a moment marked done)
+    this.el = null;
+    setActionGate(id => !LOCKABLE.has(id) || this.unlocked.has(id));
+  }
+
+  // The lesson's context: the pilot's craft and controls, the target ship, the battle.
+  context() {
+    const ui = this.ui,
+      world = ui.world,
+      mode = world?.starfighterMode,
+      sq = ui.direct,
+      lead = sq && (sq.isSquad ? sq.fighters.find(f => !f.dead) : sq);
+    if (!mode || !lead || !ui.flightInput) return null;
+    return { ui, world, mode, lead, fi: ui.flightInput, target: mode.academyParts().target };
+  }
+
+  update(dt) {
+    const ui = this.ui;
+    if (ui.world?.winner) return this.dispose();
+    const c = this.context();
+    if (!c || ui.sfCutscene || c.lead.hyper) return this.show(false);
+    if (this.at < 0) this.begin(0, c);
+    const L = LESSONS[this.at],
+      s = this.state;
+    this.track(c, dt);
+    this.shown += dt;
+    const finished = L.wait ? this.shown >= L.wait : !!L.done?.(c, s);
+    if (finished) {
+      if (!this.doneFor && !L.wait) ui.game.audio?.play?.('GUI_Button_Press_2_SFX');
+      this.doneFor += dt;
+      if (L.finish) {
+        L.finish(c);
+        return this.dispose();
+      }
+      if (L.wait || this.doneFor > 1.2) this.begin(this.at + 1, c);
+    }
+    this.draw(c, finished && !L.wait);
+  }
+
+  // What the lessons count over time: how far the nose has turned, how long the pilot has rolled each way and boosted.
+  track(c, dt) {
+    const s = this.state,
+      L = c.lead;
+    if (this.last) {
+      let dh = Math.abs((L.heading || 0) - this.last.h);
+      if (dh > Math.PI) dh = 2 * Math.PI - dh;
+      s.turned = (s.turned || 0) + dh + Math.abs((L.pitch || 0) - this.last.p);
+    }
+    this.last = { h: L.heading || 0, p: L.pitch || 0 };
+    const roll = this.ui.ctl?.roll || 0;
+    if (roll > 0.4) s.left = (s.left || 0) + dt;
+    if (roll < -0.4) s.right = (s.right || 0) + dt;
+    if ((c.fi.boostVisual || 0) > 0.3) s.boost = (s.boost || 0) + dt;
+  }
+
+  // Starts lesson `i`, skipping any this craft has nothing for.
+  begin(i, c) {
+    while (i < LESSONS.length - 1 && LESSONS[i].needs && !LESSONS[i].needs(c)) i++;
+    this.at = i;
+    this.state = {};
+    this.shown = this.doneFor = 0;
+    const L = LESSONS[i];
+    for (const id of L.unlock || []) this.unlocked.add(id);
+    L.start?.(c, this.state);
+  }
+
+  show(on) {
+    if (this.el) this.el.style.display = on ? '' : 'none';
+  }
+
+  draw(c, done) {
+    if (typeof document === 'undefined') return;
+    if (!this.el) {
+      if (!document.getElementById('sfAcademyCss')) {
+        const st = document.createElement('style');
+        st.id = 'sfAcademyCss';
+        st.textContent = CSS;
+        document.head.appendChild(st);
+      }
+      this.el = document.createElement('div');
+      this.el.id = 'sfAcademy';
+      this.el.innerHTML = '<div class="step"></div><div class="title"></div><div class="text"></div>';
+      this.el.style.setProperty('--acc', accentOf(this.ui.player?.team?.factionName || this.ui.player?.factionName));
+      document.body.appendChild(this.el);
+    }
+    // (lessons are numbered among those this craft has, without the welcome and the end)
+    const L = LESSONS[this.at],
+      pad = !!c.fi.usingGamepad,
+      flown = LESSONS.filter(l => !l.needs || l.needs(c)),
+      count = flown.length - 2,
+      n = flown.indexOf(L);
+    const key = `${this.at}|${pad}|${done}`;
+    if (this.drawn !== key) {
+      this.drawn = key;
+      const [step, title, text] = this.el.children;
+      step.textContent = L.wait ? '' : `LESSON ${n} OF ${count}`;
+      title.textContent = L.title;
+      text.textContent = lessonText(L.text, pad);
+      this.el.classList.toggle('done', done);
+    }
+    this.show(true);
+  }
+
+  dispose() {
+    setActionGate(null);
+    this.el?.remove();
+    this.el = null;
+  }
+}
+

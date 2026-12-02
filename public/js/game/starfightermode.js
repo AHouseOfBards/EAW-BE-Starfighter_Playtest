@@ -9,7 +9,7 @@ import { db } from '../gamedata.js';
 import { simRandom } from './simrandom.js';
 import { displayName, seconds } from './sfnotices.js';
 import { HYPER, LOGIC_FPS } from './sim.js';
-import { gunsVsFighter } from './sfshipguns.js';
+import { gunsVsFighter, strayCapVsFighter } from './sfshipguns.js';
 import { isGun } from './sfheat.js';
 // (a mod's proton rockets are torpedoes here too)
 const ORDNANCE = /TORPEDO|MISSILE|BOMB|ROCKET/i;
@@ -18,6 +18,7 @@ import { fleetMethods, sfFleetSpan, DS_LAUNCH_FIGHTER_GAP, LAUNCH_FIGHTER_GAP } 
 import { aiMethods } from './starfighterai.js';
 import { deepStrikeMethods, DS_STRIKE_EVERY, DS_STRIKE_HOLD, DS_STRIKE_TIME } from './deepstrike.js';
 import { bf2Methods, BF2_TICKETS } from './bf2fleet.js';
+import { academyMethods } from './flightacademy.js';
 import { endingMethods } from './starfighterending.js';
 import {
   HERO_COOLDOWN_S,
@@ -280,6 +281,47 @@ export const MODE_RULES = {
     wavePoint: (m, st) => m.wavePoint(st),
     heroMoment: (m, st) => m.deepStrikeHeroMoment(st),
     ending: (m, E, out, winSt, loseSt) => m.strikeEnding(E, out, winSt, loseSt)
+  },
+  // The lessons (flightacademy.js): the Hangar ship arrives, then the pilot beside it. No AI squadrons, strikes or
+  // clock; the pilot's page runs the lessons and ends the battle when they are done.
+  flight_academy: {
+    opening: 6,
+    openingWave: () => 0,
+    phase: 'assault',
+    phaseTime: 0,
+    matchTime: 0,
+    waveEvery: Infinity,
+    waveMost: 0,
+    launchGap: LAUNCH_FIGHTER_GAP,
+    strikes: false,
+    strikeTime: 85,
+    strikeHold: Infinity,
+    strikeSteady: false,
+    strikeLeaves: false,
+    strikeVsShips: 0,
+    shipVsShip: 0,
+    setPieceVsFighter: 0,
+    shipRepair: false,
+    spreadFire: false,
+    blockedLooksAgain: false,
+    shipLaserSize: 1,
+    canRearm: true,
+    hangarMatters: false,
+    holdsFormation: false,
+    creeps: false,
+    shipMarkers: false,
+    // (no AI squadron is ever due, and the pilot launches as soon as the battle starts)
+    state: () => ({ fighterWaveTimer: Infinity, preMatchTimer: 0.5, academySide: 0, academyDrone: null, academyWingsFree: false }),
+    side: () => ({}),
+    setup: m => m.setupFlightAcademy(),
+    step: m => m.academyStep(),
+    launchPoint: (m, st) => m.stagePoint(st),
+    wavePoint: (m, st) => m.stagePoint(st),
+    heroMoment: () => false,
+    ending: (m, E, out) => {
+      out.winText = 'TRAINING COMPLETE';
+      out.loseText = 'TRAINING COMPLETE';
+    }
   }
 };
 
@@ -621,6 +663,11 @@ export class StarfighterMode {
     if (!target.isFighter && !from.isFighter) k *= R.shipVsShip;
     // Fleet Battle's set pieces go easier on fighters, so the corvettes are the real anti-fighter threat.
     if (target.isFighter && from.sfSetPiece) k *= R.setPieceVsFighter;
+    // A stray hit from a ship gun that cannot aim at craft lands no harder than the ship's heaviest gun that can.
+    if (target.isFighter && !from.isFighter) {
+      const cap = strayCapVsFighter(this.world, from, target, opts.proj, amount);
+      if (cap > 0) k *= cap / amount;
+    }
     // Each game's ships are about as dangerous to fighters as others of their class (sfshipguns.js).
     if (target.isFighter && !from.isFighter && isGun(opts.proj)) k *= gunsVsFighter(from);
     return k;
@@ -1319,4 +1366,4 @@ export class StarfighterMode {
   }
 }
 
-Object.assign(StarfighterMode.prototype, fleetMethods, aiMethods, deepStrikeMethods, bf2Methods, endingMethods);
+Object.assign(StarfighterMode.prototype, fleetMethods, aiMethods, deepStrikeMethods, bf2Methods, endingMethods, academyMethods);
