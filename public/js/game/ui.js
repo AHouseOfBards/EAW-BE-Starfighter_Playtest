@@ -22,7 +22,7 @@ const SF_CLOCK_CALLS = [60, 10];
 const SF_TAIL_ALARM_EVERY = 15000;
 const SF_TAIL_HOLD = 1500;
 const SF_OOB_ALARM_EVERY = 2000;
-// How many of the craft that hit the pilot's own are kept for Lock My Attacker.
+// How many of the craft that hit the pilot's own are kept for Target My Attacker.
 const ATTACKERS_KEPT = 6;
 
 const HELD_FLIGHT = ['FLIGHT_THROTTLE_UP', 'FLIGHT_THROTTLE_DOWN', 'FLIGHT_ROLL_LEFT', 'FLIGHT_ROLL_RIGHT', 'FLIGHT_BOOST', 'FLIGHT_LOOK_BEHIND'];
@@ -295,6 +295,7 @@ export class UI {
     this.sfNotices = new SfNotices();
     // (noteAttacker)
     this.attackers = [];
+    this.targetRound = null; // Cycle Targets' round so far (cycleTarget)
     this.attackersOf = null;
     on(window, 'keydown', e => this.keyDown(e));
     on(window, 'keyup', e => {
@@ -875,22 +876,9 @@ export class UI {
         }
         return;
       }
-      if (pressed(e, 'FLIGHT_TARGET_OBJECTIVE')) {
+      if (pressed(e, 'FLIGHT_TARGET_CYCLE')) {
         const lead = this.direct.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct;
-        const mode = this.world?.starfighterMode;
-        if (!lead || !mode?.objectiveUnits) return;
-        // the nearest one; pressed again, the next nearest
-        const d2 = u => (u.x - lead.x) ** 2 + (u.y - lead.y) ** 2 + ((u.z || 0) - (lead.z || 0)) ** 2;
-        const list = mode
-          .objectiveUnits(this.player)
-          .filter(u => this.canLockTarget(u, lead))
-          .sort((a, b) => d2(a) - d2(b));
-        if (!list.length) return;
-        const picked = list[(list.indexOf(this.battlefrontTarget) + 1) % list.length];
-        this.battlefrontTarget = picked;
-        this.battlefrontTargetHp = this.pickHardpointNearAim(lead, picked);
-        this.torpedoLockTimer = 0;
-        sbfLog('Targeting', `locked objective ${picked.type?.name || picked.id}`);
+        if (lead) this.cycleTarget(lead);
         return;
       }
       if (pressed(e, 'FLIGHT_HARDPOINT')) {
@@ -3686,7 +3674,7 @@ export class UI {
     return !(u.type && (u.type.bool('Is_Nebula') || u.type.bool('Is_Ion_Storm')));
   }
 
-  // Who has hit the craft the pilot is flying, the latest first (a few of them, for Lock My Attacker): the same craft
+  // Who has hit the craft the pilot is flying, the latest first (a few of them, for Target My Attacker): the same craft
   // again moves to the front. A new craft starts a new list.
   noteAttacker(lead) {
     if (this.attackersOf !== lead) {
@@ -3700,6 +3688,65 @@ export class UI {
     if (i >= 0) this.attackers.splice(i, 1);
     this.attackers.unshift(a);
     if (this.attackers.length > ATTACKERS_KEPT) this.attackers.length = ATTACKERS_KEPT;
+  }
+
+  // Cycle Targets: each press takes the next of the nearest enemy, the nearest enemy starfighter, the nearest objective
+  // and the nearest hardpoint, passing over one that is what an earlier press of the round took, then starts again. A
+  // target picked any other way starts a new round.
+  cycleTarget(lead) {
+    const d2 = (x, y, z) => (x - lead.x) ** 2 + (y - lead.y) ** 2 + ((z || 0) - (lead.z || 0)) ** 2;
+    const nearest = list => {
+      let best = null,
+        bestD = Infinity;
+      for (const u of list) {
+        const d = d2(u.x, u.y, u.z);
+        if (d < bestD) {
+          bestD = d;
+          best = u;
+        }
+      }
+      return best;
+    };
+    const lockable = this.world.units.filter(u => this.canLockTarget(u, lead));
+    const hardpoint = () => {
+      const wp = { x: 0, y: 0, z: 0 };
+      let best = null,
+        bestD = Infinity;
+      for (const u of lockable)
+        for (const hp of this.targetableHardpointsOf(u)) {
+          if (typeof hp.worldPos !== 'function') continue;
+          hp.worldPos(wp);
+          const d = d2(wp.x, wp.y, wp.z);
+          if (d < bestD) {
+            bestD = d;
+            best = { u, hp };
+          }
+        }
+      return best;
+    };
+    const ship = u => u && { u, hp: this.pickHardpointNearAim(lead, u) };
+    const steps = [
+      () => ship(nearest(lockable)),
+      () => ship(nearest(lockable.filter(u => u.isFighter))),
+      () => ship(nearest((this.world.starfighterMode?.objectiveUnits?.(this.player) || []).filter(u => this.canLockTarget(u, lead)))),
+      hardpoint
+    ];
+    const R = this.targetRound;
+    const fresh = !R || R.lead !== lead || this.battlefrontTarget !== R.last;
+    const round = fresh ? { lead, step: 0, picks: [], last: null } : R;
+    for (let tries = 0; tries < 2 * steps.length; tries++) {
+      if (round.step >= steps.length) Object.assign(round, { step: 0, picks: [] });
+      const pick = steps[round.step++]();
+      if (!pick || round.picks.some(p => p.u === pick.u && (round.step < steps.length || p.hp === pick.hp))) continue;
+      round.picks.push(pick);
+      round.last = pick.u;
+      this.targetRound = round;
+      this.battlefrontTarget = pick.u;
+      this.battlefrontTargetHp = pick.hp;
+      this.torpedoLockTimer = 0;
+      sbfLog('Targeting', `cycled to ${pick.u.type?.name || pick.u.id}`, { step: round.step, hp: pick.hp?.kind || null });
+      return;
+    }
   }
 
   findTargetInFront(lead) {

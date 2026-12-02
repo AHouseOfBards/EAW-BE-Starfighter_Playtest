@@ -975,7 +975,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         if (subHps.length > 0) {
           const subHint = targetHp && targetHp.alive
             ? `SUB: ${String(targetHp.kind || targetHp.def?.name || 'SUBSYSTEM').replace(/_/g, ' ').toUpperCase().slice(0, 16)}  [Q / A]`
-            : `[Q / A] LOCK HARDPOINT (${subHps.length})`;
+            : `[Q / A] TARGET HARDPOINT (${subHps.length})`;
           ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
           const shw = ctx.measureText(subHint).width;
           ctx.fillStyle = 'rgba(8, 22, 34, 0.78)';
@@ -1511,10 +1511,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           rows: [
             ['Left Click', 'Fire Lasers'],
             ['Right Click', state.sfMode ? 'Alternate Fire' : 'Torpedo / Missile'],
-            [keysText('FLIGHT_TARGET'), 'Lock Target'],
-            [keysText('FLIGHT_NEAREST'), 'Lock Nearest'],
-            [keysText('FLIGHT_TARGET_ATTACKER'), 'Lock My Attacker'],
-            [keysText('FLIGHT_TARGET_OBJECTIVE'), 'Lock Objective'],
+            [keysText('FLIGHT_TARGET'), 'Target Ahead'],
+            [keysText('FLIGHT_NEAREST'), 'Target Nearest Enemy'],
+            [keysText('FLIGHT_TARGET_ATTACKER'), 'Target My Attacker'],
+            [keysText('FLIGHT_TARGET_CYCLE'), 'Cycle Targets'],
             [keysText('FLIGHT_HARDPOINT'), 'Cycle Hardpoint'],
             [keysText('FLIGHT_WING_ATTACK'), 'Wing: Attack'],
             [keysText('FLIGHT_WING_COVER'), 'Wing: Cover Me'],
@@ -1536,7 +1536,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ['L3 (Hold)', 'Afterburner'],
             ['RT', 'Fire Lasers'],
             ['RB', state.sfMode ? 'Alternate Fire' : 'Torpedo / Missile'],
-            ['LT', 'Lock Target'],
+            ['LT', 'Target Ahead'],
             ['A', 'Cycle Hardpoint'],
             ['X', 'Toggle S-Foils'],
             ['Y', '1st / 3rd Cam'],
@@ -1552,7 +1552,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           rows: [
             ['LB (Hold)', 'Modifier'],
             ['LB + R-Stick', '360° Free Look'],
-            ['LB + LT', 'Lock Nearest'],
+            ['LB + LT', 'Target Nearest Enemy'],
             ['LB + A', 'Speed Preset'],
             ['LB + X', 'Invert Pitch'],
             ['LB + Y', 'Toggle HUD'],

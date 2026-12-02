@@ -182,7 +182,7 @@ export class PlayerFlightInput {
       cycleThrottle: lbHeld && justPressed(0), // LB + A = Speed Preset
       fireTorp: justPressed(5), // RB = Fire Proton Torpedo
       targetLock: !lbHeld && justPressed(6), // LT = Lock Ahead / Nearest
-      lockNearest: lbHeld && justPressed(6), // LB + LT = Lock Nearest
+      lockNearest: lbHeld && justPressed(6), // LB + LT = Target Nearest Enemy
       toggleCamera: !lbHeld && justPressed(3), // Y = 1st / 3rd Person Cam
       toggleHud: lbHeld && justPressed(3), // LB + Y = Toggle HUD
       toggleSFoils: !lbHeld && justPressed(2), // X = Toggle S-Foils
