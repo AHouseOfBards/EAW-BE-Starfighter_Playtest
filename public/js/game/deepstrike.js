@@ -921,7 +921,8 @@ export const deepStrikeMethods = {
       text = this.stageText(),
       n = this.stageCount();
     const pct = left.length ? Math.round((left.reduce((n, u) => n + (u.maxHealth > 0 ? u.health / u.maxHealth : 0), 0) / ships.length) * 100) : 0;
-    // (a single target held at its hull floor until this stage is done: its bar has stopped, and the line says why)
+    // (a single target held at its hull floor until this stage is done: its bar has stopped, the target's name says so,
+    // and the attackers' line says what has to go first)
     const t = this.variant === 'convoy' ? null : left[0],
       held = !!t && t.sfHullFloor > DS_LAST_HULL && t.health <= t.maxHealth * t.sfHullFloor + 1;
     return {
@@ -934,7 +935,7 @@ export const deepStrikeMethods = {
       targetText: this.variant === 'convoy' ? `${name} ${left.length}/${ships.length} LEFT` : `${name} ${pct}%${held ? ' · HULL HOLDING' : ''}`,
       targetHeld: held,
       phase: this.dsPhase,
-      objective: { atk: text.atk.goal, def: text.def.goal },
+      objective: { atk: held && text.atk.goal ? `${text.atk.goal} FIRST` : text.atk.goal, def: text.def.goal },
       // (how many are lost; a last stage against one target goes by its hull, which the bar already shows)
       count: n?.total ? `${n.lost}/${n.total} DESTROYED` : '',
       clock: this.phaseTimer
