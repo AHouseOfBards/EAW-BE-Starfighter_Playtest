@@ -86,8 +86,8 @@ export const ACTIONS = [
   { id: 'FLIGHT_LOOK_BEHIND', page: 6, extra: { col: 1, row: 4 }, label: 'Look Behind (hold)', keys: ['KeyB'] },
   { id: 'FLIGHT_HUD', page: 6, extra: { col: 0, row: 5 }, label: 'Hide / Show HUD', keys: ['KeyH'] },
   { id: 'FLIGHT_CONTROLS', page: 6, extra: { col: 1, row: 5 }, label: 'Show Controls', keys: ['KeyK'] },
-  { id: 'FLIGHT_TARGET', page: 6, extra: { col: 0, row: 6 }, label: 'Lock Target', keys: ['KeyT'] },
-  { id: 'FLIGHT_NEAREST', page: 6, extra: { col: 1, row: 6 }, label: 'Lock Nearest Enemy', keys: ['KeyE'] },
+  { id: 'FLIGHT_TARGET', page: 6, extra: { col: 0, row: 6 }, label: 'Target Ahead', keys: ['KeyT'] },
+  { id: 'FLIGHT_NEAREST', page: 6, extra: { col: 1, row: 6 }, label: 'Target Nearest Enemy', keys: ['KeyE'] },
   { id: 'FLIGHT_HARDPOINT', page: 6, extra: { col: 0, row: 7 }, label: 'Cycle Hardpoint', keys: ['KeyQ', 'Shift+KeyS'] },
   { id: 'FLIGHT_WING_ATTACK', page: 6, extra: { col: 1, row: 7 }, label: 'Wing: Attack My Target', keys: ['Digit1'] },
   { id: 'FLIGHT_WING_COVER', page: 6, extra: { col: 0, row: 8 }, label: 'Wing: Cover Me', keys: ['Digit2'] },
@@ -96,8 +96,8 @@ export const ACTIONS = [
   { id: 'FLIGHT_WING_FORMATION', page: 6, extra: { col: 1, row: 9 }, label: 'Wing: Cycle Formation', keys: ['Digit5'] },
   { id: 'FLIGHT_SQUAD_PREV', page: 6, extra: { col: 0, row: 10 }, label: 'Previous Squadron', keys: ['BracketLeft'] },
   { id: 'FLIGHT_SQUAD_NEXT', page: 6, extra: { col: 1, row: 10 }, label: 'Next Squadron', keys: ['BracketRight'] },
-  { id: 'FLIGHT_TARGET_ATTACKER', page: 6, extra: { col: 0, row: 11 }, label: 'Lock My Attacker', keys: ['KeyG'] },
-  { id: 'FLIGHT_TARGET_OBJECTIVE', page: 6, extra: { col: 1, row: 11 }, label: 'Lock Objective', keys: ['KeyF'] }
+  { id: 'FLIGHT_TARGET_ATTACKER', page: 6, extra: { col: 0, row: 11 }, label: 'Target My Attacker', keys: ['KeyG'] },
+  { id: 'FLIGHT_TARGET_CYCLE', page: 6, extra: { col: 1, row: 11 }, label: 'Cycle Targets', keys: ['KeyF'] }
 ];
 const byId = new Map(ACTIONS.map(a => [a.id, a]));
 

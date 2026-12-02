@@ -810,7 +810,7 @@ export class StarfighterMode {
     return `${we ? 'WE' : 'THEY'} WIN ON TIME · ${TIME_LEAD_WHY[why][we ? 0 : 1]}`;
   }
 
-  // The enemy ships and craft that are `player`'s side's objective now (Lock Objective): in Deep Strike the attackers'
+  // The enemy ships and craft that are `player`'s side's objective now (Cycle Targets): in Deep Strike the attackers'
   // ships of the phase; elsewhere the enemy's corvettes, Flash Action's raider, frigates and capital ships where they are
   // marked, and its Flagship (or Starbase); and the craft of an enemy bomber strike.
   objectiveUnits(player) {
