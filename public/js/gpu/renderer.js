@@ -9,6 +9,8 @@ const SLOTS = 4096;
 const PASS = 1024;
 const PASSES = 64;
 const BONES = 1536;
+// persistent slots changed this many apart or nearer are sent in one write (sendSlots)
+const SLOT_RUN_GAP = 8;
 const ARENA = 8 << 20;
 const MSAA = 4;
 const START_WAIT_MS = 5000;
@@ -522,10 +524,7 @@ export class GPURenderer {
       q.writeBuffer(I.buffer, 0, I.u32, 0, n * 5);
     }
     if (this.arenaObj.used) q.writeBuffer(this.arenaObj.buffer, 0, this.arenaObj.f32, 0, this.arenaObj.used / 4);
-    if (this.pslots.used) {
-      q.writeBuffer(this.pslots.buffer, 0, this.pslots.f32, 0, (this.pslots.used * SLOT) / 4);
-      q.writeBuffer(this.indirect.buffer, 0, this.indirect.u32, 0, this.pslots.used * 5);
-    }
+    if (this.pslots.used) this.sendSlots(q);
     for (const [C, n] of this.retiredPass) q.writeBuffer(C.buffer, 0, C.f32, 0, (n * PASS) / 4);
     if (this.passAt) q.writeBuffer(this.passChunk.buffer, 0, this.passChunk.f32, 0, (this.passAt * PASS) / 4);
     q.submit([enc.finish()]);
@@ -1156,6 +1155,7 @@ export class GPURenderer {
       r.slotGroup = P.group;
       r.slotOffset = k * SLOT;
       r.slot = k;
+      P.touched.push(k);
       const a = this.indirect.u32,
         q = k * 5;
       a[q] = count;
@@ -1351,6 +1351,56 @@ export class GPURenderer {
     this.curLight = this.lighting;
   }
 
+  // The persistent slots go to the card at the end of the frame: only those written this frame whose bytes (slot or
+  // indirect draw) differ from what the card holds, in runs. A slot not written this frame is drawn by no one.
+  sendSlots(q) {
+    const P = this.pslots,
+      I = this.indirect,
+      W = SLOT / 4,
+      n = P.used;
+    if (P.all) {
+      q.writeBuffer(P.buffer, 0, P.f32, 0, n * W);
+      q.writeBuffer(I.buffer, 0, I.u32, 0, n * 5);
+      P.sent.set(P.u32.subarray(0, n * W));
+      P.sentInd.set(I.u32.subarray(0, n * 5));
+      P.all = false;
+      P.touched.length = 0;
+      return;
+    }
+    const t = P.touched,
+      u = P.u32,
+      sent = P.sent,
+      ind = I.u32,
+      si = P.sentInd;
+    let m = 0;
+    for (let i = 0; i < t.length; i++) {
+      const k = t[i];
+      let diff = false;
+      for (let j = k * W, e = j + W; j < e; j++)
+        if (u[j] !== sent[j]) {
+          diff = true;
+          break;
+        }
+      if (!diff) for (let j = k * 5, e = j + 5; j < e; j++) if (ind[j] !== si[j]) (diff = true), (j = e);
+      if (diff) t[m++] = k;
+    }
+    t.length = m;
+    if (m) {
+      t.sort((a, b) => a - b);
+      // (runs a few slots apart go as one: each write has its own cost)
+      for (let i = 0; i < m; ) {
+        const a = t[i];
+        let b = a;
+        while (++i < m && t[i] - b <= SLOT_RUN_GAP) b = t[i];
+        q.writeBuffer(P.buffer, a * SLOT, P.f32, a * W, (b - a + 1) * W);
+        q.writeBuffer(I.buffer, a * 20, ind, a * 5, (b - a + 1) * 5);
+        sent.set(u.subarray(a * W, (b + 1) * W), a * W);
+        si.set(ind.subarray(a * 5, (b + 1) * 5), a * 5);
+      }
+    }
+    t.length = 0;
+  }
+
   slotAlloc() {
     const P = this.pslots;
     if (P.used === P.cap) {
@@ -1374,7 +1424,13 @@ export class GPURenderer {
       u32: new Uint32Array(f32.buffer),
       cap,
       used,
-      group: d.createBindGroup({ layout: this.g2, entries: [{ binding: 0, resource: { buffer, size: SLOT } }] })
+      group: d.createBindGroup({ layout: this.g2, entries: [{ binding: 0, resource: { buffer, size: SLOT } }] }),
+      // what the card holds of each slot and its indirect draw (sendSlots), the slots written this frame, and whether
+      // the whole buffer is still to be sent (a new buffer)
+      sent: new Uint32Array((cap * SLOT) / 4),
+      sentInd: new Uint32Array(cap * 5),
+      touched: [],
+      all: true
     };
     this.indirect = { buffer: d.createBuffer({ size: cap * 20, usage: GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_DST }), u32: ind };
   }
