@@ -1,5 +1,6 @@
 import { ScanAhead } from './scanjobs.js';
 import { addHeat, gunsLocked, gunsRest, heatOf, heatShot, isGun } from './sfheat.js';
+import { floorAt } from './sffloor.js';
 import { ALT_FIRE, altWeapon, sfAltFire } from './sfaltfire.js';
 import { TacticalMarker } from './tacticalobjects.js';
 import { FighterMoves } from './fightermoves.js';
@@ -602,14 +603,28 @@ export class Team {
   }
 }
 
-// Where along a Fleet Battle ship's hull a gun at (x, y) fires at: the nearest part of it, give or take, so fire falls
-// all along a ship rather than on its middle (which, on the largest, is out of reach).
-function hullAim(t, x, y) {
+// Where on a ship hit as one hull (sfNoHp) a gun at (x, y) fires at. A ship's gun (`gun`, a hardpoint) picks a place
+// anywhere along it, across it and up and down it, and keeps it a few seconds (`time` is the battle's), so a ship's guns
+// spread their fire over the whole of their target; any other gun fires at the nearest part of it, give or take. Never
+// its middle alone: on the largest, that is out of reach.
+function hullAim(t, x, y, gun = null, time = 0) {
   const c = Math.cos(t.heading),
     s = Math.sin(t.heading),
     reach = t.hitA * 0.8;
-  const along = clamp((x - t.x) * c + (y - t.y) * s + (simRandom() - 0.5) * t.hitA * 0.4, -reach, reach);
-  return { x: t.x + c * along, y: t.y + s * along, z: t.z + (t.hitZ || 0) };
+  if (!gun) {
+    const along = clamp((x - t.x) * c + (y - t.y) * s + (simRandom() - 0.5) * t.hitA * 0.4, -reach, reach);
+    return { x: t.x + c * along, y: t.y + s * along, z: t.z + (t.hitZ || 0) };
+  }
+  let k = gun.sfHullAim;
+  if (!k || k.t !== t || time >= k.until)
+    k = gun.sfHullAim = {
+      t,
+      along: (simRandom() * 2 - 1) * reach,
+      side: (simRandom() - 0.5) * (t.hitB || 0),
+      up: (simRandom() - 0.5) * (t.hitC || 0),
+      until: time + 3 + simRandom() * 4
+    };
+  return { x: t.x + c * k.along - s * k.side, y: t.y + s * k.along + c * k.side, z: t.z + (t.hitZ || 0) + k.up };
 }
 
 export const HYPER = (() => {
@@ -6206,10 +6221,10 @@ export class World {
       hp.damageType,
       hp.inaccuracy,
       hp.forward
-        ? { range: hp.range, forward: u.heading + hp.facing, damage: hp.projDamage }
+        ? { range: hp.range, forward: u.heading + hp.facing, damage: hp.projDamage, gun: u.isFighter ? null : hp }
         : cone
-          ? { range: hp.range, hp, damage: hp.projDamage }
-          : { range: hp.range, damage: hp.projDamage }
+          ? { range: hp.range, hp, damage: hp.projDamage, gun: u.isFighter ? null : hp }
+          : { range: hp.range, damage: hp.projDamage, gun: u.isFighter ? null : hp }
     );
     if (ok === false) return false;
     if (this.audible(x, y, u.player)) this.audio.playFrom(u, weaponFireSound(u.type, hp), x, y, u.z);
@@ -6228,7 +6243,8 @@ export class World {
   // would meet it. That is along its box, and a wedge or a ship with gaps does not fill its box, so a place the shot
   // would pass, or one outside the arc of the hardpoint firing it, is no good: then it is the ship's middle or one of
   // its hardpoints (what makes it a target, bearsFrom).
-  hullAimAt(shooter, hp, target, x, y, z) {
+  // `gun` is the ship's hardpoint firing, which keeps its place on the hull a while (hullAim).
+  hullAimAt(shooter, hp, target, x, y, z, gun = null) {
     const arc = hp ? this.arcOf(shooter, hp) : null,
       mesh = !!(target.coll || target.hpColl),
       past = target.hitReach || Math.hypot(target.hitA, target.hitB || 0);
@@ -6241,7 +6257,7 @@ export class World {
         k = 1 + past / (Math.hypot(dx, dy, dz) || 1);
       return this.meshStep(target, x, y, z, x + dx * k, y + dy * k, z + dz * k) >= 0;
     };
-    const first = hullAim(target, x, y);
+    const first = hullAim(target, x, y, gun, this.time);
     let backup = null;
     const good = p => {
       if (!bears(p)) return false;
@@ -6249,7 +6265,9 @@ export class World {
       return meets(p);
     };
     if (good(first)) return first;
-    const again = hullAim(target, x, y);
+    // (a place the gun kept that it cannot hit now is given up for another)
+    if (gun) gun.sfHullAim = null;
+    const again = hullAim(target, x, y, gun, this.time);
     if (good(again)) return again;
     const mid = { x: target.x, y: target.y, z: target.z || 0 };
     if (good(mid)) return mid;
@@ -6274,7 +6292,7 @@ export class World {
       tp = targetHp
         ? targetHp.worldPos(_p2)
         : target.sfNoHp && target.hitA > 0
-          ? this.hullAimAt(shooter, opts && opts.hp, target, x, y, z)
+          ? this.hullAimAt(shooter, opts && opts.hp, target, x, y, z, opts && opts.gun)
           : { x: target.x, y: target.y, z: target.z };
     // Difficulty-scaled missile/torpedo lock budget vs possessed player so incoming locks stay intense, never constant spam.
     if (cat === CAT.MISSILE && target && this.isPossessed(target) && !this.isPossessed(shooter)) {
@@ -8806,6 +8824,11 @@ export class World {
     const plain = !this.starfighterMode && !this.fotgAI;
     for (const u of moved) {
       if (u.dead || u.suspended) continue;
+      // An AI craft is pushed up from a planet or moon below the battle as a pilot's is (sffloor.js).
+      if (this.starfighterMode && !this.isPossessed(u)) {
+        const floor = floorAt(this, u.x, u.y);
+        if (u.z < floor) u.z -= (u.z - floor) * Math.min(1, dt * 2.5);
+      }
       if (plain && !this.isPossessed(u)) {
         this.firePlainFighter(u, dt);
         continue;

@@ -6,6 +6,7 @@
 import { sbfThrottle } from './battlefrontlog.js';
 import { skillOf } from './aidifficulty.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
+import { floorAt } from './sffloor.js';
 import { courseOf, gunSpeed } from './sfordnance.js';
 import { BOOST_REGEN, boostTankOf, sfCraftFlight } from './starfighterdefs.js';
 
@@ -1516,7 +1517,11 @@ function burstAllowsFire(fg, profile, dt) {
  */
 export function evaluateFotGFlightAI(world, u, dt, ctx) {
   const dir = evaluateDirective(world, u, dt, ctx);
-  if (dir && world.starfighterMode) clearArrivals(world, u, dir, ctx.top);
+  if (dir && world.starfighterMode) {
+    clearArrivals(world, u, dir, ctx.top);
+    // (above a planet or moon below the battle, where it is going and where it is: sffloor.js)
+    if (Number.isFinite(dir.gz)) dir.gz = Math.max(dir.gz, floorAt(world, dir.gx, dir.gy), floorAt(world, u.x, u.y));
+  }
   return governSpeed(world, u, getFotgState(u), skillOf(world, u), dir, ctx.top, dt);
 }
 

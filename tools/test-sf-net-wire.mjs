@@ -80,7 +80,7 @@ console.warn = (...a) => warned.push(a.join(' '));
 {
   const { SHIP_MARKS } = await import('../public/js/game/sfmarks.js');
   const elsewhere = {
-    hardpoint: ['sfObjective', 'sfObjectiveRank', 'sfBlocked', 'sfBlockedUntil'],
+    hardpoint: ['sfObjective', 'sfObjectiveRank', 'sfBlocked', 'sfBlockedUntil', 'sfHullAim'],
     player: ['sfCommander'],
     world: ['sfCover', 'sfCoverAt', 'sfCoverGrid', 'sfFriendHitters', 'sfModeAside', 'sfScenery'],
     page: [
