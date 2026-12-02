@@ -33,6 +33,9 @@ const _box = new THREE.Box3(),
   _freeEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 const ease = t => t * t * (3 - 2 * t);
 
+// The speed streaks' pictures (ChaseView._makeVfxTexture), by kind.
+const vfxCanvases = new Map();
+
 export class ChaseView {
   constructor(dom) {
     this.dom = dom;
@@ -247,6 +250,13 @@ export class ChaseView {
 
   _makeVfxTexture(kind) {
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+    // (each kind's picture is drawn once a page: a chase view is made again for every craft flown)
+    const drawn = vfxCanvases.get(kind);
+    if (drawn) {
+      const tex = new THREE.CanvasTexture(drawn);
+      tex.needsUpdate = true;
+      return tex;
+    }
     const isDust = kind === 'dust';
     const w = isDust ? 64 : 64;
     const h = isDust ? 64 : 256;
@@ -306,6 +316,7 @@ export class ChaseView {
       }
     }
     ctx.putImageData(img, 0, 0);
+    vfxCanvases.set(kind, c);
     const tex = new THREE.CanvasTexture(c);
     tex.needsUpdate = true;
     return tex;
