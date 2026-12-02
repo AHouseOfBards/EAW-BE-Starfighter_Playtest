@@ -1277,10 +1277,17 @@ function shareRestPose(model, bones, sharedRest) {
   );
 }
 const prebuilt = new Map();
+// (a model built for one team colour is the same for any colour of that value: makeMaterial keys by the value)
+const sameColor = (a, b) => a === b || (!!a && !!b && a.equals(b));
 export function prebuildModel(model, teamColor, n) {
   let list = prebuilt.get(model);
   if (!list) prebuilt.set(model, (list = []));
   for (let i = 0; i < n; i++) list.push({ teamColor, inst: buildModel(model, { teamColor, fresh: true }) });
+}
+export function prebuiltCount(model, teamColor) {
+  let n = 0;
+  for (const e of prebuilt.get(model) || []) if (sameColor(e.teamColor, teamColor)) n++;
+  return n;
 }
 export function dropPrebuilt() {
   prebuilt.clear();
@@ -1292,7 +1299,7 @@ const seeThrough = shader => shader === 'meshshield.fx' || (shader !== 'planet.f
 export function buildModel(model, { teamColor = null, showHidden = false, alt = 0, alts = false, fresh = false, headless = false } = {}) {
   if (!fresh && !headless && !showHidden && !alt && !alts) {
     const list = prebuilt.get(model),
-      i = list ? list.findIndex(e => e.teamColor === teamColor) : -1;
+      i = list ? list.findIndex(e => sameColor(e.teamColor, teamColor)) : -1;
     if (i >= 0) return list.splice(i, 1)[0].inst;
   }
   diag.note('model');

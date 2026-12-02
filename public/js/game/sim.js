@@ -766,6 +766,10 @@ class Hardpoint {
 
 let nextId = 1;
 let shotIds = 0;
+// While a unit is fitted out (stillModel: its hardpoints, muzzles and effect bones) its model does not move:
+// modelMatrix brings the model's matrices up to date once, instead of for every bone it is asked about.
+let fitting = false,
+  fitRoot = null;
 export function resetEntityIds() {
   nextId = 1;
   // shot ids seed per-shot rolls (detUnitRand), so every page and every replay starts them at the same place
@@ -1081,19 +1085,21 @@ export class Unit {
     this.obj.userData.ship = true;
     this.selectScale = t.num('Select_Box_Scale', this.visualRadius * 2);
 
-    for (const name of t.list('HardPoints')) {
-      const def = db.hardpoint(name);
-      if (!def) continue;
-      const hp = new Hardpoint(this, def);
-      this.attachHardpoint(hp);
-      this.hardpoints.push(hp);
-    }
+    this.stillModel(() => {
+      for (const name of t.list('HardPoints')) {
+        const def = db.hardpoint(name);
+        if (!def) continue;
+        const hp = new Hardpoint(this, def);
+        this.attachHardpoint(hp);
+        this.hardpoints.push(hp);
+      }
+    });
     this.finishHardpoints();
     const destroyable = this.hardpoints.filter(h => h.destroyable);
     this.hpDriven = destroyable.length > 0;
     this.hpDies = this.hpDriven && t.bool('Should_Be_Destroyed_When_All_Hardpoints_Destroyed', true);
     if (db.type(t.list('Projectile_Types')[0]) && !this.hardpoints.some(h => h.isWeapon)) {
-      const muzzles = this.model ? this.modelMuzzles() : [],
+      const muzzles = this.model ? this.stillModel(() => this.modelMuzzles()) : [],
         scatter = o => new Map(o.tuples('Targeting_Fire_Inaccuracy').map(([c, v]) => [c.toUpperCase(), parseFloat(v)])),
         own = scatter(t),
         swap = swapMode(t);
@@ -1134,7 +1140,7 @@ export class Unit {
     this.engageRange = this.type.num('Targeting_Max_Attack_Distance', 0) || this.maxRange;
     this.hasWeapons = !!this.weapon || this.hardpoints.some(h => h.isWeapon);
 
-    if (this.model) this.collectProxies();
+    if (this.model) this.stillModel(() => this.collectProxies());
 
     const inc = t.sub('Abilities').flatMap(a => a.all('Income_Stream_Ability'))[0];
     if (inc)
@@ -1395,10 +1401,12 @@ export class Unit {
     this.selectScale = this.type.num('Select_Box_Scale', this.visualRadius * 2);
     this.sortModelMeshes();
     this.obj.updateMatrix();
-    for (const hp of this.hardpoints) {
-      hp.fireLocal = [];
-      this.attachHardpoint(hp);
-    }
+    this.stillModel(() => {
+      for (const hp of this.hardpoints) {
+        hp.fireLocal = [];
+        this.attachHardpoint(hp);
+      }
+    });
     this.finishHardpoints();
     if (this.weapons) {
       const muzzles = this.modelMuzzles();
@@ -1408,7 +1416,7 @@ export class Unit {
         weapon.fixed = fixedMuzzle(i, this.weapons.length, muzzles.length);
       });
     }
-    this.collectProxies();
+    this.stillModel(() => this.collectProxies());
     this.setupAnimation();
     this.showModel();
     this.syncObj();
@@ -1516,9 +1524,23 @@ export class Unit {
     return !!s && s.active;
   }
 
+  stillModel(fit) {
+    fitting = true;
+    fitRoot = null;
+    try {
+      return fit();
+    } finally {
+      fitting = false;
+      fitRoot = null;
+    }
+  }
+
   modelMatrix(node, out) {
     const root = this.model.root;
-    root.updateWorldMatrix(true, true);
+    if (root !== fitRoot) {
+      root.updateWorldMatrix(true, true);
+      if (fitting) fitRoot = root;
+    }
     return out.copy(root.matrixWorld).invert().multiply(node.matrixWorld);
   }
 

@@ -41,6 +41,15 @@ export function solidOf(model) {
   );
 }
 
+// Makes the solid and collision shapes of `models` now (each is made once, on its first use otherwise).
+export function warmSolids(models) {
+  for (const m of models)
+    if (m && m.meshes) {
+      solidOf(m);
+      collisionOf(m);
+    }
+}
+
 function meshSet(model, store, keep) {
   if (!model) return null;
   if (store.has(model)) return store.get(model);
@@ -167,6 +176,60 @@ export function collisionBoxOf(model) {
   return out;
 }
 
+// A float32 as a uint32 that sorts as the float does (with -0 as +0, which compare equal).
+const keyF = new Float32Array(1),
+  keyU = new Uint32Array(keyF.buffer);
+function sortKey(v) {
+  keyF[0] = v + 0;
+  const u = keyU[0];
+  return (u & 0x80000000 ? ~u : u | 0x80000000) >>> 0;
+}
+
+// Sorts order[lo, hi) by key[order[i]], keeping the order of equal keys: the order a stable sort by the float gives.
+function stableSortBy(order, lo, hi, key, tmp, counts) {
+  const n = hi - lo;
+  if (n < 64) {
+    for (let i = lo + 1; i < hi; i++) {
+      const v = order[i],
+        k = key[v];
+      let j = i - 1;
+      while (j >= lo && key[order[j]] > k) {
+        order[j + 1] = order[j];
+        j--;
+      }
+      order[j + 1] = v;
+    }
+    return;
+  }
+  let src = order,
+    dst = tmp,
+    so = lo,
+    dO = 0;
+  for (let shift = 0; shift < 32; shift += 8) {
+    counts.fill(0);
+    for (let i = 0; i < n; i++) counts[(key[src[so + i]] >>> shift) & 255]++;
+    // (a byte every key shares sorts nothing)
+    if (counts[(key[src[so]] >>> shift) & 255] === n) continue;
+    let sum = 0;
+    for (let b = 0; b < 256; b++) {
+      const c = counts[b];
+      counts[b] = sum;
+      sum += c;
+    }
+    for (let i = 0; i < n; i++) {
+      const v = src[so + i];
+      dst[dO + counts[(key[v] >>> shift) & 255]++] = v;
+    }
+    const s = src,
+      o = so;
+    src = dst;
+    so = dO;
+    dst = s;
+    dO = o;
+  }
+  if (src !== order) order.set(src.subarray(so, so + n), lo);
+}
+
 function build(list) {
   const n = list.length,
     T = new Float32Array(n * 9),
@@ -177,6 +240,42 @@ function build(list) {
     order[i] = i;
     for (let k = 0; k < 3; k++) cen[i * 3 + k] = (t[k] + t[3 + k] + t[6 + k]) / 3;
   });
+  const keys = [0, 1, 2].map(ax => {
+      const K = new Uint32Array(n);
+      for (let i = 0; i < n; i++) K[i] = sortKey(cen[i * 3 + ax]);
+      return K;
+    }),
+    tmp = new Int32Array(n),
+    counts = new Int32Array(256);
+  // each triangle's own box (lowest x, y, z, then highest)
+  const TB = new Float32Array(n * 6);
+  for (let i = 0; i < n; i++) {
+    const o = i * 9,
+      b = i * 6;
+    let x0 = Infinity,
+      y0 = Infinity,
+      z0 = Infinity,
+      x1 = -Infinity,
+      y1 = -Infinity,
+      z1 = -Infinity;
+    for (let v = 0; v < 9; v += 3) {
+      const x = T[o + v],
+        y = T[o + v + 1],
+        z = T[o + v + 2];
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      if (z < z0) z0 = z;
+      if (z > z1) z1 = z;
+    }
+    TB[b] = x0;
+    TB[b + 1] = y0;
+    TB[b + 2] = z0;
+    TB[b + 3] = x1;
+    TB[b + 4] = y1;
+    TB[b + 5] = z1;
+  }
   const box = [],
     left = [],
     right = [],
@@ -191,18 +290,13 @@ function build(list) {
       y1 = -Infinity,
       z1 = -Infinity;
     for (let i = lo; i < hi; i++) {
-      const o = order[i] * 9;
-      for (let v = 0; v < 9; v += 3) {
-        const x = T[o + v],
-          y = T[o + v + 1],
-          z = T[o + v + 2];
-        if (x < x0) x0 = x;
-        if (x > x1) x1 = x;
-        if (y < y0) y0 = y;
-        if (y > y1) y1 = y;
-        if (z < z0) z0 = z;
-        if (z > z1) z1 = z;
-      }
+      const b = order[i] * 6;
+      if (TB[b] < x0) x0 = TB[b];
+      if (TB[b + 1] < y0) y0 = TB[b + 1];
+      if (TB[b + 2] < z0) z0 = TB[b + 2];
+      if (TB[b + 3] > x1) x1 = TB[b + 3];
+      if (TB[b + 4] > y1) y1 = TB[b + 4];
+      if (TB[b + 5] > z1) z1 = TB[b + 5];
     }
     box.push(x0, y0, z0, x1, y1, z1);
     left.push(-1);
@@ -211,9 +305,7 @@ function build(list) {
     count.push(hi - lo);
     if (hi - lo > 4) {
       const ax = x1 - x0 >= y1 - y0 && x1 - x0 >= z1 - z0 ? 0 : y1 - y0 >= z1 - z0 ? 1 : 2;
-      const part = order.subarray(lo, hi),
-        sorted = Array.from(part).sort((a, b) => cen[a * 3 + ax] - cen[b * 3 + ax]);
-      part.set(sorted);
+      stableSortBy(order, lo, hi, keys[ax], tmp, counts);
       const mid = (lo + hi) >> 1;
       count[id] = 0;
       left[id] = make(lo, mid);
