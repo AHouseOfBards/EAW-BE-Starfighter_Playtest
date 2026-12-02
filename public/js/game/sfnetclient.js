@@ -10,6 +10,7 @@ import { crash } from './sfcrash.js';
 import { fireSound, weaponFireSound } from './weaponswap.js';
 import { normalizeFighterStats, normalizeLaunched, rosterForFaction } from './starfighterfleets.js';
 import { sfWeaponVfx } from './shipscale.js';
+import { BOLTS_BYTES, FarBolts } from './sffarbolts.js';
 import { ANG, BUTTON_SLOTS, HOST_QUIET, HYP, INPUT_EVERY, MATE_FAR, MATE_NEAR, REC, RELAY_INPUT_SLOWER, SNAP, SPREAD_OF, decodeRef, fromB64, lerpA, r1, r3, unpackSnap } from './sfnetwire.js';
 
 // What the copy's own step may run of the simulation's methods (World), besides those hookClient puts in their place.
@@ -225,6 +226,7 @@ export const clientMethods = {
 
   // A snapshot sent as bytes.
   clientBytes(buf) {
+    if (buf instanceof ArrayBuffer && buf.byteLength && new Uint8Array(buf, 0, 1)[0] === BOLTS_BYTES) return this.ready && !this.cfg.inWorker && (this.world.sfFarBolts ||= new FarBolts(this)).add(buf);
     const m = this.ready && unpackSnap(buf);
     if (m) this.snapshot(m);
   },

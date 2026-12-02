@@ -10,11 +10,16 @@ export const PAGE_PEER = 1;
 
 // What this link does differently from one to another computer (SfNet `link`, sfnetwire.js LINK): every step's news
 // goes out, with every ship in it, each step's snapshot whole, and the copy is drawn little more than a step behind
-// the battle. Its shots are those a joined pilot's page is sent: none further than FAR from the page's camera, and no
-// ship's shot further than SHIP_SHOTS_FAR unless it is at the pilot's craft (sfnethost.js snapshotFor).
-export const PORT_LINK = { every: 0, wait: 1 / 30 + 0.01, delay: 0.05, farEvery: 1, far: FAR, shipShots: SHIP_SHOTS_FAR, mode: 0.1, flags: 0.1, part: Infinity };
-// The same with every shot of the battle (sfbattlelink.js: ?noshotcut).
-export const PORT_LINK_ALL_SHOTS = { ...PORT_LINK, far: Infinity, shipShots: Infinity };
+// the battle. Its shots are those a joined pilot's page is sent: none further than FAR from the pilot, and no ship's
+// shot further than SHIP_SHOTS_FAR unless it is at the pilot's craft (sfnethost.js snapshotFor); but every ship's
+// shot past that is sent too, only to be seen (sffarbolts.js).
+export const PORT_LINK = { every: 0, wait: 1 / 30 + 0.01, delay: 0.05, farEvery: 1, far: FAR, shipShots: SHIP_SHOTS_FAR, bolts: Infinity, mode: 0.1, flags: 0.1, part: Infinity };
+// The page's choice (sfbattlelink.js): ?noshotcut every shot of the battle whole; ?shipfar=N ships' shots whole out
+// to N rather than SHIP_SHOTS_FAR; ?nofarbolts none past that.
+export function portLink({ all = false, shipFar = 0, noBolts = false } = {}) {
+  if (all) return { ...PORT_LINK, far: Infinity, shipShots: Infinity, bolts: 0 };
+  return { ...PORT_LINK, shipShots: shipFar > 0 ? shipFar : PORT_LINK.shipShots, bolts: noBolts ? 0 : PORT_LINK.bolts };
+}
 
 export class PortSession {
   constructor(port, id) {

@@ -2153,6 +2153,18 @@ export class Renderer {
           if (Math.random() < dt * 40) this.spawnParticle(p.x, p.y, p.z, 0, 0, 0, 4, 6, 0.5, p.r * 0.6, p.g * 0.6, p.b * 0.6, 0.6);
         } else laser(p, inv);
       }
+      // ships' bolts sent only to be seen (sffarbolts.js), drawn as their own shots are, without their glow or sparks
+      const far = world.sfFarBolts,
+        farAt = far?.shownAt();
+      if (farAt != null)
+        far.each(farAt, p => {
+          const P = p.def;
+          if (!(P._cr ??= P.num('Projectile_Custom_Render', 0)) && !(P._sm ??= P.str('Space_Model_Name'))) return;
+          const inv = 1 / p.speed,
+            look = this.shotModels.lookOf(p.def);
+          if (!look) laser(p, inv);
+          else if (look.parts.length) this.shotModels.add(look.parts, p.def._shotModel.scale * p.vfx, p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, Infinity);
+        });
       if (lit && cand.length) {
         cand.sort((a, b) => a.prio - b.prio);
         const seen = boltSeen,
