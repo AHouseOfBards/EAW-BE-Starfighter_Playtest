@@ -696,7 +696,10 @@ function sceneryStrutAvoid(u, obs, dir, hx, hy) {
 }
 
 // Smoothly steers a fighter's goal around nearby capital ships / stations (tangential hull-skim, never radial bounce.)
-function applyObstacleAvoidance(world, u, dir) {
+// When `strikeTarget` is set (an attacking bomber still on its torpedo run), hold the run against `strikeTarget`
+// until real hull collision distance (BOMBER_COLL_MARGIN) while avoiding all other ships normally.
+const BOMBER_COLL_MARGIN = 35;
+function applyObstacleAvoidance(world, u, dir, strikeTarget = null) {
   if (!dir || !world.units || !world.units.length) return dir;
   const obsList = bigShipObstacles(world);
   if (!obsList.length) return dir;
@@ -718,15 +721,16 @@ function applyObstacleAvoidance(world, u, dir) {
       if (sceneryStrutAvoid(u, obs, dir, hx, hy)) break;
       continue;
     }
-    const safeR = obs.hitRadius + 65;
+    const isStrikeTgt = strikeTarget && obs === strikeTarget;
+    const safeR = obs.hitRadius + (isStrikeTgt ? BOMBER_COLL_MARGIN : 65);
     const dx = u.x - obs.x;
     const dy = u.y - obs.y;
     const dz = (u.z || 0) - (obs.z || 0);
     // (most are too far off along one axis alone, which is cheaper to see than how far off they are)
-    const near = safeR * 1.4,
-      box = world.starfighterMode ? Math.max(near, (obs.hitA || 0) + HULL_MARGIN) : near;
+    const near = isStrikeTgt ? safeR : safeR * 1.4,
+      box = world.starfighterMode ? Math.max(near, (obs.hitA || 0) + (isStrikeTgt ? BOMBER_COLL_MARGIN : HULL_MARGIN)) : near;
     if (dx > box || dx < -box || dy > box || dy < -box || dz > box || dz < -box) continue;
-    if (world.starfighterMode && hullBoxAvoid(u, obs, dir, dx, dy, dz - (obs.hitZ || 0))) break;
+    if (world.starfighterMode && hullBoxAvoid(u, obs, dir, dx, dy, dz - (obs.hitZ || 0), isStrikeTgt ? BOMBER_COLL_MARGIN : HULL_MARGIN)) break;
     if (dx > near || dx < -near || dy > near || dy < -near || dz > near || dz < -near) continue;
     const d = Math.hypot(dx, dy, dz);
     if (d > near || d < 1e-3) continue;
@@ -756,7 +760,7 @@ function applyObstacleAvoidance(world, u, dir) {
 // of it by the nearest face, and along it the way it is already turning, as it does round the sphere. Returns whether it
 // was that near.
 const HULL_MARGIN = 65;
-function hullBoxAvoid(u, obs, dir, dx, dy, dz) {
+function hullBoxAvoid(u, obs, dir, dx, dy, dz, margin = HULL_MARGIN) {
   const A = obs.hitA || 0,
     B = obs.hitB || 0,
     C = obs.hitC || 0;
@@ -765,9 +769,9 @@ function hullBoxAvoid(u, obs, dir, dx, dy, dz) {
     s = Math.sin(obs.heading || 0),
     lx = dx * c + dy * s,
     ly = -dx * s + dy * c,
-    bx = A + HULL_MARGIN,
-    by = B + HULL_MARGIN,
-    bz = C + HULL_MARGIN;
+    bx = A + margin,
+    by = B + margin,
+    bz = C + margin;
   if (Math.abs(lx) >= bx || Math.abs(ly) >= by || Math.abs(dz) >= bz) return false;
   // out by the face it is nearest (in the plane, by the side or an end; over or under when that is nearer)
   const px = bx - Math.abs(lx),
@@ -2307,19 +2311,30 @@ function evaluateDirective(world, u, dt, ctx) {
         gz = clamp(gz + Math.cos(ph * 0.8) * BOMBER_WEAVE * 0.5, Z_LEASH_MIN, Z_LEASH_MAX);
       }
     }
+    const holdTorpRun =
+      world.starfighterMode &&
+      profile.role === SHIP_ROLE.BOMBER &&
+      (u.sfLoad !== undefined ? u.sfLoad > 0 : (u.fstate?.aiTorpCd ?? 99) <= 3.5)
+        ? tgt
+        : null;
     return smoothDirective(
       fg,
       u,
-      applyObstacleAvoidance(world, u, {
-        gx,
-        gy,
-        gz,
-        want: runWant,
-        turnFactor: clamp(profile.turnMaxRad / Math.max(0.1, u.turnRate || 1.5), 0.2, 0.55),
-        fireAt: canBurst ? tgt : null,
-        loopAllowed: true,
-        modeTag: 'attack'
-      }),
+      applyObstacleAvoidance(
+        world,
+        u,
+        {
+          gx,
+          gy,
+          gz,
+          want: runWant,
+          turnFactor: clamp(profile.turnMaxRad / Math.max(0.1, u.turnRate || 1.5), 0.2, 0.55),
+          fireAt: canBurst ? tgt : null,
+          loopAllowed: true,
+          modeTag: 'attack'
+        },
+        holdTorpRun
+      ),
       dt,
       5.0
     );
