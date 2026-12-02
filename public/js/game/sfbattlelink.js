@@ -9,6 +9,7 @@ import { SfNet } from './sfnet.js';
 import { PAGE_PEER, PORT_LINK, PortSession } from './sfport.js';
 import { BattleClock } from './sfpace.js';
 import { battleSnapshot } from './spaceprobe.js';
+import { SfCopyLink, wantsCopyWorker } from './sfcopylink.js';
 
 // How long a thread may take to send its battle (ms), and how long it may go without a word while the battle runs
 // (ms of the page's battle clock: a pause, or a hidden tab, does not count).
@@ -71,6 +72,7 @@ export class SfBattleLink {
     }
     this.session = new PortSession(channel.port1, PAGE_PEER);
     this.net = new SfNet(game, { role: 'client', me: PAGE_PEER, session: this.session, link: PORT_LINK, now: () => this.clock.now() });
+    if (wantsCopyWorker(this.net)) this.copy = new SfCopyLink(this.net);
     const shown = new Promise(res => (this.net.onReady = res));
     this.net.start();
     await Promise.race([shown, gone]).finally(() => clearTimeout(late));
@@ -142,6 +144,7 @@ export class SfBattleLink {
     // (a battle still loading stops loading: main.js)
     this.fail?.(new Error('stopped'));
     this.net?.stop();
+    this.copy?.stop();
     this.session?.close();
     this.worker?.terminate();
     this.worker = null;
