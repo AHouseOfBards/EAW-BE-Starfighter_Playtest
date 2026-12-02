@@ -95,7 +95,9 @@ export const ACTIONS = [
   { id: 'FLIGHT_WING_SPACING', page: 6, extra: { col: 0, row: 9 }, label: 'Wing: Cycle Spacing', keys: ['Digit4'] },
   { id: 'FLIGHT_WING_FORMATION', page: 6, extra: { col: 1, row: 9 }, label: 'Wing: Cycle Formation', keys: ['Digit5'] },
   { id: 'FLIGHT_SQUAD_PREV', page: 6, extra: { col: 0, row: 10 }, label: 'Previous Squadron', keys: ['BracketLeft'] },
-  { id: 'FLIGHT_SQUAD_NEXT', page: 6, extra: { col: 1, row: 10 }, label: 'Next Squadron', keys: ['BracketRight'] }
+  { id: 'FLIGHT_SQUAD_NEXT', page: 6, extra: { col: 1, row: 10 }, label: 'Next Squadron', keys: ['BracketRight'] },
+  { id: 'FLIGHT_TARGET_ATTACKER', page: 6, extra: { col: 0, row: 11 }, label: 'Lock My Attacker', keys: ['KeyG'] },
+  { id: 'FLIGHT_TARGET_OBJECTIVE', page: 6, extra: { col: 1, row: 11 }, label: 'Lock Objective', keys: ['KeyF'] }
 ];
 const byId = new Map(ACTIONS.map(a => [a.id, a]));
 
