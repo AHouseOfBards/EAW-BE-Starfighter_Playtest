@@ -147,7 +147,12 @@ assert(!/\{/.test(U.lessonText(U.LESSONS.find(l => l.id === 'roll').text)), 'eve
 const at = id => U.LESSONS.findIndex(l => l.id === id);
 L.update(1 / 30);
 assert.equal(L.at, at('welcome'), 'the lessons open with the welcome');
-for (let i = 0; i < 30 * 7; i++) L.update(1 / 30);
+const run = secs => {
+  for (let i = 0; i < Math.round(30 * secs); i++) L.update(1 / 30);
+};
+run(11);
+assert.equal(L.at, at('hud'), 'then the HUD');
+run(11);
 assert.equal(L.at, at('aim'), 'then steering');
 assert(K.actionAllowed('AIM') && !K.actionAllowed('FIRE'), 'which unlocks steering only');
 const turn = (dh, dp) => {
@@ -158,25 +163,27 @@ const turn = (dh, dp) => {
 turn(1, 0);
 turn(-2, 0);
 turn(0, 0.5);
-for (let i = 0; i < 40; i++) L.update(1 / 30);
+run(7);
 assert.equal(L.at, at('aim'), 'turning only some of the ways does not finish it');
 turn(0, -1);
-for (let i = 0; i < 40; i++) L.update(1 / 30);
+run(1.5);
+assert.equal(L.at, at('aim'), 'a lesson stays up, marked done, for a moment');
+run(5.5);
 assert.equal(L.at, at('throttle'), 'turning left, right, up and down finishes it');
 ui.flightInput.throttle = 1;
 L.update(1 / 30);
 ui.flightInput.throttle = 0.2;
-for (let i = 0; i < 40; i++) L.update(1 / 30);
+run(7);
 assert.equal(L.at, at('roll'), 'full throttle then slow finishes the throttle lesson');
 ui.ctl.roll = 1;
 for (let i = 0; i < 20; i++) L.update(1 / 30);
 ui.ctl.roll = -1;
 for (let i = 0; i < 20; i++) L.update(1 / 30);
 ui.ctl.roll = 0;
-for (let i = 0; i < 40; i++) L.update(1 / 30);
+run(7);
 assert.equal(L.at, at('roll'), 'rolling both ways is not enough without levelling out');
 ui.levelTimer = 2;
-for (let i = 0; i < 40; i++) L.update(1 / 30);
+run(7);
 assert.equal(L.at, at('boost'), 'and levelling out finishes it');
 L.dispose();
 assert(K.actionAllowed('FIRE'), 'every control works once the lessons are gone');
