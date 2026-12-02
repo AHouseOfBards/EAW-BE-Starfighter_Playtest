@@ -34,6 +34,7 @@ and commands run from the repo root. Numbers are the code's current values. Chec
 | Turn an engine faction name into a row | `sfIdentity()` |
 | Give a row its ships and craft for this mod | `SF_FACTIONS[row].sources[<Workshop id>]` |
 | Give a new row callsigns: 16, none repeated | `CALLSIGNS`, then the row's `callsigns` |
+| Give a row its announcer: the base game's `RHD`, `EHD` or `UHD` lines | the row's `officer` |
 
 ### The marker
 
@@ -87,6 +88,14 @@ Start from each station's `Tactical_Buildable_Objects_Multiplayer`, then follow 
 - **Categories.** FotR's Venator and Providence are `Frigate`. TR can file an MC80 as `Frigate` with a capital
   `Ship_Class`. Compare hull length, role, hull and shields, and guns.
 
+### A mod that replaces the base game's units
+
+Some mods overwrite the base game's unit files instead of adding beside them. Remake 4.0 does: its `Star_Destroyer` and
+`Victory_Destroyer` carry Remake's stats, and the base Rebels' `Calamari_Cruiser`, `Home_One` and
+`Alliance_Assault_Frigate` don't exist under it. With such a mod loaded, **base-game rows can't be fielded intact**:
+they lose slots, so `sfFactionOffer()` refuses them or they fall back to stand-ins. Give the mod its own source entry for
+every faction it offers, and don't promise mixed games of base factions against the mod's.
+
 `fleetOf()` drops a missing type when its slot has another that exists. If none exist, it keeps the written list and
 the offer check refuses the faction. So one misspelt variant can go unnoticed. The mod test checks every ship left
 **after** that filtering, so also check each name in your row directly with `db.type(name)`.
@@ -116,6 +125,15 @@ Every slot in `SF_SLOTS` needs a ship, except `command` when the row has `noComm
   when they differ from `cruiser` (for example, FotR Republic puts Venators alongside Victories and Dreadnaughts). Every
   ship in `heavy` must also appear in one of the row's slots; `fleetOf()` filters missing entries the same way it
   filters slots.
+- **Dreadnoughts (`dreadnought`, optional, Fleet Battle only).** Battlecruisers and dreadnoughts between the
+  capitals and the command ships. `dreadnoughts: [fewest, most]` says how many Fleet Battle fields in its capitals'
+  places, and one leads the fleet where the map has no room for a command ship. A row without them fields capitals
+  there. Every ship listed must exist; check its length against the capitals and the command ships.
+- **Caps.** An entry may carry a third number, the most of that ship one side fields in a Fleet Battle:
+  `['Bellator_Star_Dreadnought', 1, 1]` for a ship the faction had few of.
+- **Losses.** Fleet Battle's loss budget (`LOSS_BUDGET` in `bf2fleet.js`) counts a ship by its slot class: flagship,
+  iconic and dreadnought ships count as capitals, heavy and frigate ships as line ships. A ship in the wrong slot
+  changes which losses it can take.
 - **Roles.** `roles.raider` picks Flash Action's raiders, and `roles.line` picks Fleet Battle's smallest line ship. If
   they are left out, the first and last corvette are used. The offer check doesn't check either, so make sure both
   exist.
@@ -131,7 +149,14 @@ Each row needs **2 multirole, 2 interceptor, 2 bomber and 2 hero** craft. That m
 | Elite (`elite: true`) | 1 interceptor, 1 bomber | `ELITE_BP_COST`: 500 |
 | Hero (`hero: true`) | 2 heroes | `HERO_BP_COST`: 2,200, or `HERO_FREIGHTER_BP_COST`: 2,800 for a freighter or gunship |
 
-The offer check counts only `kind`. Check the tier, cost, `elite` and `hero` fields yourself. If there are too many
+The offer check counts only `kind`. Check the tier, cost, `elite` and `hero` fields yourself.
+
+**Write each `desc` from the craft as it flies, not from its name or the mod's text.** Its archetype and `markCraft()`
+change what it has: a `bomber` archetype has shields and a dorsal auto-turret, a `heavyBomber` has shields, an `interceptor` with
+`Shield_Points` becomes `shieldedInterceptor`, and a craft with no ordnance gets a linked or ion alternate fire
+(`altFireOf()` in `sfaltfire.js`). Check shields, guns, ion cannons, torpedoes or missiles (and how many), alternate fire
+and auto-turret against `test-sf-altfire.mjs` and `crafts.mjs` before writing it. Adding Remake found eleven
+descriptions that left something out. If there are too many
 craft, choose by what is iconic, then different, then right for the era.
 
 AI craft come from `aiFighters` and `aiBombers`. Pick different jobs, and include every squadron in them in `crafts`,
@@ -201,6 +226,10 @@ with a short side under 9,200 units (`sfMapFit()`).
 - **Use `modelMetres` only for a mod built to scale.** Measure several craft, frigates and capitals before picking it.
   TR and FotR use 2, and their craft mostly measure right. TR's largest ships are about two-thirds of real size, so
   their lengths are listed. FotR lists the ships in its slots. Mark an estimated length in a comment.
+- **Estimating a length the mod doesn't give.** Work out the mod's own metres per model unit from ships with known
+  lengths in that mod (an ISD at 1,600 m, a Victory at 900, an MC80 at 1,200, a Nebulon-B at 300...), take the median,
+  and multiply each unknown ship's model length (`rawY`) by it. Remake measures about 2.2 m a unit. Prefer a canon
+  length where one exists. Write the source beside each value, and mark estimates with `// *`.
 - **A ship with no length** falls back to its older size class, and a structure keeps its EaW size. Neither is checked
   against real sizes.
 - **Include whatever is left after a ship or station dies.** Check each `Death_Clone` too: its type can need its own
@@ -225,6 +254,9 @@ Without an entry, a craft uses `Scale_Factor` × `modelMetres`, or its EaW size 
 `sfCraftBall()` then sets how near a shot must pass to hit: the craft's longest side, between 14 and 26 units, or 55%
 of that side if that is larger. `sfCraftSize()` sizes the engine glow. Don't change either rule just to fix a wrong
 model size.
+
+Upstream's Space Battlefront has a "Fighter size" setting (`world.craftScale`, `craftScaleFor()` in `sim.js`). It is off in
+the Starfighter modes, so don't rely on it to fix a craft's size.
 
 Run the scale test below. It compares craft with known sizes, checks every fleet ship has a length, and checks command
 ships. Add the new mod to it, with expected sizes for its best-known craft.
@@ -607,6 +639,12 @@ hidden passive form running. Never let a player's craft use an ability such as a
   large ship arrives. A jumping ship's place is `hyper.tx/ty`, not its drawn position. Check the lane, the arrival
   point, the exit and any new ship for the right streak, flash, sound and shake. Arrivals must not look like a line or
   a synchronised group. Nothing already in battle may move without a jump.
+- **Keep ships out of planets and big scenery.** Fleet Battle lifts ships above planets and moons below the battle
+  (`mapFloors()` in `bf2fleet.js`, `floorAt()` in `sffloor.js`), but skips a planet whose top is `FLOOR_TOP_MAX` (2,000)
+  or more above zero. Low-orbit planets in the mods (`LowOrbit_*`, Remake's `AAA_Planet_*_low_light`) can reach higher.
+  Flash Action and Deep Strike spawns aren't lifted above planets, and their placement doesn't always avoid
+  `Asteroid Field*` cover volumes. Check every map of the mod for ships, transports and fighters that start inside a
+  planet, an asteroid field, a huge asteroid or a dock.
 - **Use the launch helpers** for later squadrons: `safestPoint()`, `launchPoint()` and `wavePoint()`. Never drop a
   squadron into a fight or a hull.
 
@@ -632,6 +670,9 @@ hidden passive form running. Never let a player's craft use an ability such as a
   `world.sfScenery`. `sceneryStepNormal()` then uses their full 3D position, rotation and size. `In_Background` objects,
   glows without an opaque surface, and objects that reach 12,000 units or more aren't solid. Headless probes usually
   skip `placeScenery()`, so fly into rotated and off-centre decorations to check them.
+- **Check docks and gantries.** A craft may fly through a dock's open bay, but not through its struts. AI craft avoid
+  scenery by its outer sphere only, so once inside a hollow dock they don't see the struts. Fly a few AI squadrons
+  through every dock on the mod's maps (The Maw has eight) and count how often they cross the solid mesh.
 - **Check models made of several parts.** Include hardpoints, and look for visible parts with no mesh to collide with,
   especially on stations. Keep the visible shape and the collision shape in step.
 
@@ -936,8 +977,11 @@ Adding a source doesn't make every test run it. The Workshop IDs are written int
 | `test-sf-cockpits.mjs` | Add the ID to its loop, plus names, cockpits, music and briefings. |
 | `test-sf-crash.mjs`, `test-sf-ordnance.mjs`, `test-sf-altfire.mjs` | Add the ID to each `have` list. |
 | `test-sf-factions.mjs` | Add faction-mapping checks, including any reused names. |
+| `test-sf-shipmatch.mjs` | Add the ID. It spawns every fleet ship and checks its class match (recharge, hardpoint health, gun range). |
 | `test-starfighter-arrivals.mjs` | Nothing to add for a supported source. It reads a full mod path from `SWR_MOD`. |
 
+A new test that reads the game's or a mod's `.MEG` files should use `tools/megfetch.mjs` (`installMegFetch()`) for its
+file reads instead of its own copy of that code.
 If you change these lists to read their IDs from `SF_SOURCES`, keep the mod-specific checks.
 
 `test-deep-strike.mjs` **only loads the base game**, even with a mod installed, as do `test-sf-net.mjs` and
