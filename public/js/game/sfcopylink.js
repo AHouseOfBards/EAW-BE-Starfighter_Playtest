@@ -9,6 +9,7 @@
 import { pageOverlay } from '../vfs.js';
 import { battleSnapshot } from './spaceprobe.js';
 import { COPY, END } from './sfcopywire.js';
+import { shotPosed, shotMoved, shotShownAt } from './shots.js';
 
 const ON = typeof location === 'undefined' || !new URLSearchParams(location.search).has('nocopyworker');
 // How long the page waits for a step's answer before flying that step's shots itself (ms), and after how many such
@@ -410,12 +411,7 @@ export class SfCopyLink {
       w.projectiles = mine;
       for (const p of left) {
         w.projectiles.push(p);
-        if (p.cx !== undefined) {
-          p.cx = p.x;
-          p.cy = p.y;
-          p.cz = p.z;
-          p.ca = p.age;
-        }
+        if (shotPosed(p)) shotMoved(p, false);
       }
       const kept = new Set(left);
       for (const p of theirs) if (!kept.has(p)) this.remote.delete(p.id);
@@ -505,16 +501,7 @@ export class SfCopyLink {
       put(p, R, o + 1);
       p.copySeen = s;
       // (as main.js remember has it after a step: where the shot was and where it is now)
-      if (p.cx !== undefined) {
-        p.px = p.cx;
-        p.py = p.cy;
-        p.pz = p.cz;
-        p.pa = p.ca;
-        p.cx = p.x;
-        p.cy = p.y;
-        p.cz = p.z;
-        p.ca = p.age;
-      }
+      if (shotPosed(p)) shotMoved(p, true);
     }
     // (one the thread no longer has, and has said nothing of, ended without a word: a shot that only flies)
     for (const p of this.remote.values()) if (!p.copyGone && p.copyBorn < s && p.copySeen !== s) this.end(p, true);
@@ -542,16 +529,7 @@ export class SfCopyLink {
         continue;
       }
       ps[n++] = p;
-      if (p.copySeen === this.done && p.cx !== undefined && p.px !== undefined) {
-        p.tx = p.cx;
-        p.ty = p.cy;
-        p.tz = p.cz;
-        p.ta = p.ca;
-        p.x = p.px + (p.cx - p.px) * k;
-        p.y = p.py + (p.cy - p.py) * k;
-        p.z = p.pz + (p.cz - p.pz) * k;
-        if (p.ca !== undefined && p.pa !== undefined) p.age = p.pa + (p.ca - p.pa) * k;
-      }
+      if (p.copySeen === this.done && shotPosed(p)) shotShownAt(p, k);
     }
     ps.length = n;
   }
