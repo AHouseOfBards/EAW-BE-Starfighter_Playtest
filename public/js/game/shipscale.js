@@ -80,7 +80,31 @@ const CRAFT_SIZE_M = {
   nv_virago: [21, 'z'],
   nv_black_sun_fighter: [16, 'y'], // *
   cis_vulturecis: [6.96, 'y'],
-  cis_vulturetrf: [6.96, 'y']
+  cis_vulturetrf: [6.96, 'y'],
+  // Empire at War Remake 4.0
+  rebel_x_wing: [13.1, 'y'],
+  rebel_a_wing: [6.9, 'y'],
+  rebel_b_wing: [16.9, 'z'],
+  rebel_y_wing: [23.4, 'y'],
+  rebel_e_wing: [11.2, 'y'],
+  rebel_cutlass: [14, 'y'], // *
+  'neutral_yt-1300': [34.75, 'y'],
+  'neutral_republic_z95_headhunter': [11.8, 'y'],
+  'neutral_republic_v-wing': [7.9, 'y'],
+  'neutral_republic_arc-170': [12.71, 'y'],
+  empire_tie_fighter: [8.8, 'z'],
+  empire_tie_interceptor: [9.2, 'y'],
+  empire_tie_bomber: [11, 'x'],
+  empire_tie_defender: [9.6, 'x'],
+  empire_tie_advanced: [9.2, 'y'],
+  empire_tie_avenger: [10.4, 'y'],
+  empire_tie_hunter: [9.5, 'y'], // *
+  empire_tie_scimitar: [13.8, 'y'],
+  empire_xg1_starwing: [10, 'y'],
+  underworld_black_sun_rihkxyrk: [14, 'y'], // *
+  underworld_black_sun_skipray: [25, 'y'],
+  neutral_mandalorian_starviper: [21, 'z'],
+  neutral_mandalorian_starviper_black: [21, 'z']
 };
 
 const sideOf = (box, axis) => box.max[axis] - box.min[axis];
