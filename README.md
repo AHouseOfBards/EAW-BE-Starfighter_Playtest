@@ -8,9 +8,9 @@ own copy of the game.
 ## What's new in this playtest
 
 - **Three Starfighter modes:** **Flash Action**, **Fleet Battle** and **Deep Strike**, playable in Skirmish and
-  Multiplayer with the base game, *Thrawn's Revenge* or *Fall of the Republic*.
+  Multiplayer with the base game, *Thrawn's Revenge*, *Fall of the Republic* or *Empire at War Remake*.
 - **Fleet Battle:** starfighters fight between two full-size fleets of capital ships, cruisers, frigates and corvettes
-  stacked across 3D lanes, with up to 16 squadrons a side.
+  stacked across 3D lanes, with 32 squadrons a side (or 16, in the advanced options).
 
 ## What you need
 
@@ -49,9 +49,9 @@ BP).
 - **Flash Action.** Win the opening dogfight to attack first, then destroy the enemy frigates and their flagship. Kills
   and damage raise your side's morale, and enough morale takes the offense from the other side. Up to 10 squadrons a
   side, for up to 20 minutes.
-- **Fleet Battle.** Dogfight in the middle of two full-size fleets. Each side starts with 250 tickets and loses 1 for
+- **Fleet Battle.** Dogfight in the middle of two full-size fleets. Each side starts with 500 tickets (250 with 16 squadrons) and loses 1 for
   each of its starfighters shot down and 15 for each of its corvettes. The first side to run out loses; after 20
-  minutes, the side with more tickets wins. Up to 16 squadrons a side, on large maps only.
+  minutes, the side with more tickets wins. 32 squadrons a side, or 16 in the advanced options, on large maps only.
 - **Deep Strike.** Attack or defend one target: a lone flagship, a Starbase or a convoy of six transports. The attackers
   have limited tickets to break through the escorts and destroy it before it escapes or help arrives. Bomber strikes do
   most of the damage, so protect your side's and intercept the enemy's. In a convoy raid, one transport that escapes
@@ -67,7 +67,8 @@ BP).
 | Throttle up / down | W / S |
 | Roll left / right | A / D |
 | Afterburner boost | Shift |
-| Lock target / lock nearest enemy | T / E |
+| Target ahead / target nearest enemy | T / E |
+| Target my attacker / cycle targets | G / F |
 | Cycle target hardpoints | Q |
 | Toggle S-foils | X |
 | First / third person | C |

@@ -2,11 +2,15 @@
 // boost and S-foils. State and arithmetic only, so it runs in the page and in Node tests alike.
 
 import { sbfLog, sbfThrottle } from './battlefrontlog.js';
-import { BOOST_REGEN, STARFIGHTER_PROFILES, starfighterHasSFoils, starfighterProfileForType } from './starfighterdefs.js';
+import { activePad } from './padcursor.js';
+import { BOOST_REGEN, STARFIGHTER_PROFILES, TURN_AT_SPEED, starfighterHasSFoils, starfighterProfileForType } from './starfighterdefs.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 export const THROTTLE_PRESETS = [0, 0.33, 0.66, 1.0];
+// In the Starfighter modes the throttle stops at the speed a craft turns best at (TURN_AT_SPEED.bestThrottle) until it
+// has been pushed this much further (a share of the whole throttle: about a tenth of a second on the keys).
+export const NOTCH_GRIP = 0.12;
 export const FOTG_XWING_PHYSICS = STARFIGHTER_PROFILES.xwing;
 export const playerPhysicsForShip = starfighterProfileForType;
 export const shipHasSFoils = starfighterHasSFoils;
@@ -36,6 +40,8 @@ export class PlayerFlightInput {
     this.boostLockout = false;
     this.cameraMode = 'chase'; // 'chase' | 'cockpit'
     this.invertPitch = false;
+    this.notch = false; // the throttle's best-turn notch (Starfighter modes; ui.js sets it)
+    this.notchPush = 0; // how far the throttle has been pushed while held at the notch
     this.loadPreferences();
     // Xbox / standard Gamepad state
     this.padConnected = false;
@@ -92,7 +98,7 @@ export class PlayerFlightInput {
     this.joyY = clamp(this.joyY + my * ky, -1, 1);
   }
 
-  // Polls the first connected standard Gamepad (Xbox One Bluetooth / USB).
+  // Polls the controller being played with (activePad, padcursor.js).
   // Layout (Squadrons / BFII Aviator):
   // - Left Stick: Y = Throttle up/down, X = Roll
   // - Right Stick: X = Yaw, Y = Pitch
@@ -102,15 +108,7 @@ export class PlayerFlightInput {
   // - R3 (11): Cycle Hardpoint, Back/View (8): Controls Help
   pollGamepad(dt, gamepads = null, paused = false) {
     const pads = gamepads || (typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : null);
-    let pad = null;
-    if (pads) {
-      for (const p of pads) {
-        if (p && p.connected) {
-          pad = p;
-          break;
-        }
-      }
-    }
+    const pad = pads ? activePad(pads) : null;
     if (!pad) {
       if (this.padConnected) {
         this.padConnected = false;
@@ -177,7 +175,7 @@ export class PlayerFlightInput {
       cycleThrottle: lbHeld && justPressed(0), // LB + A = Speed Preset
       fireTorp: justPressed(5), // RB = Fire Proton Torpedo
       targetLock: !lbHeld && justPressed(6), // LT = Lock Ahead / Nearest
-      lockNearest: lbHeld && justPressed(6), // LB + LT = Lock Nearest
+      lockNearest: lbHeld && justPressed(6), // LB + LT = Target Nearest Enemy
       toggleCamera: !lbHeld && justPressed(3), // Y = 1st / 3rd Person Cam
       toggleHud: lbHeld && justPressed(3), // LB + Y = Toggle HUD
       toggleSFoils: !lbHeld && justPressed(2), // X = Toggle S-Foils
@@ -236,7 +234,21 @@ export class PlayerFlightInput {
 
   stepThrottle(delta) {
     const prev = this.throttle;
-    this.throttle = clamp(this.throttle + delta, 0, 1);
+    let next = clamp(prev + delta, 0, 1);
+    if (this.notch && delta) {
+      const N = TURN_AT_SPEED.bestThrottle;
+      if (prev === N) {
+        // held at the notch: pushed far enough one way, it goes on by what was pushed past the grip
+        this.notchPush = (Math.sign(this.notchPush) === Math.sign(delta) ? this.notchPush : 0) + delta;
+        if (Math.abs(this.notchPush) < NOTCH_GRIP) return;
+        next = clamp(N + Math.sign(delta) * Math.max(1e-3, Math.abs(this.notchPush) - NOTCH_GRIP), 0, 1);
+        this.notchPush = 0;
+      } else if ((prev - N) * (next - N) <= 0) {
+        next = N;
+        this.notchPush = 0;
+      }
+    }
+    this.throttle = next;
     if (Math.abs(this.throttle - prev) > 0.01) {
       sbfThrottle('throttle', 400, 'FlightInput', 'throttle changed', { throttle: Math.round(this.throttle * 100) + '%' });
     }

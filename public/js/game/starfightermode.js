@@ -58,6 +58,19 @@ const FA_MORALE = { fighter: 8, bomber: 10, streak: 4 };
 // the next harder to hold. The side on offense can build up this much of it at most, enough to hold off a few kills: the
 // defenders take the offense back at the far end of the bar, so they never need more than this and 100 to reach it.
 export const FA_LEAD = 30;
+// Why a side wins Flash Action on time (flashTimeLead's steps, in order), as this pilot's side reads it when it is
+// the side that wins, and when the other side is.
+const TIME_LEAD_WHY = [
+  ['MORE OF THEIR FLEET DESTROYED', 'MORE OF OUR FLEET DESTROYED'],
+  ['THEIR FLAGSHIP MORE DAMAGED', 'OUR FLAGSHIP MORE DAMAGED'],
+  ['AHEAD ON MORALE', 'AHEAD ON MORALE'],
+  ['MORE KILLS', 'MORE KILLS'],
+  ['HIGHER SCORE', 'HIGHER SCORE'],
+  ['FEWER PILOTS LOST', 'FEWER PILOTS LOST'],
+  ['LEVEL, WE DEFENDED LAST', 'LEVEL, THEY DEFENDED LAST']
+];
+// Flash Action shows who wins on time in the battle clock's last this many seconds.
+const TIME_LEAD_SHOWN = 60;
 // How long the dogfight after a stalled attack lasts (seconds).
 export const FA_STALL_DOGFIGHT = 45;
 // A pilot who hit something in the last this many seconds before it died gets an assist, worth this many BP.
@@ -177,6 +190,9 @@ export const MODE_RULES = {
       storySeq: 0,
       scenesLost: 0,
       lossSide: 0, // the side whose ship the next scene loses
+      lossPlan: [], // the ships still to be lost, in order: { side, kind } (bf2fleet.js)
+      lossDue: 0, // when the next of them falls due
+      bf2Tickets: 0, // each side's tickets at the start
       relief: null,
       nextDepart: 0,
       nextArrive: 0,
@@ -366,7 +382,7 @@ export class StarfighterMode {
       const names = callsignsForFaction(facName);
       // Fill each team's roster (humans + named AI pilots) to one pilot a squadron, so the scoreboard ranks all pilots,
       // AI pilots earn BP for Heroes, and a player joining takes an AI pilot's seat.
-      const targetTeamSize = sfSquadsPerSide(this.kind);
+      const targetTeamSize = sfSquadsPerSide(this.kind, this.options);
       let nameIdx = 0;
       // The battle's own AI player keeps its seat but flies under a callsign, not its lobby name ("Bot 1").
       for (const p of existingBots) if (/^Bot \d+$/.test(p.name || '')) p.name = names[nameIdx++ % names.length];
@@ -466,7 +482,7 @@ export class StarfighterMode {
       // All opening squadrons jump in via hyperspace so the battle feels like both forces arriving. A Flash Action side
       // opens with every AI seat filled, so its dogfight is a full one from the start.
       const humans = [...this.playerState.values()].filter(x => x.player.human && x.player.team === st.team).length;
-      this.spawnAiWave(st, false, R.openingWave(Math.max(0, sfSquadsPerSide(this.kind) - humans)));
+      this.spawnAiWave(st, false, R.openingWave(Math.max(0, sfSquadsPerSide(this.kind, this.options) - humans)));
     }
     for (const ps of this.playerState.values()) {
       if (!ps.player.human || ps.player.left || (ps.squad && !ps.squad.dead)) continue;
@@ -762,6 +778,11 @@ export class StarfighterMode {
   // score, then the one that lost fewer pilots, then the side defending at the end (in a dogfight, the side that
   // defended last; at the very start, the first side).
   flashTimeWinner(a, b) {
+    return this.flashTimeLead(a, b).st;
+  }
+
+  // The side flashTimeWinner gives, and which of its steps decided it (TIME_LEAD_WHY).
+  flashTimeLead(a, b) {
     // How far a side has got into the other's fleet: the tiers the other has had to send, less one still standing.
     const taken = en => Math.max(0, (en.tier || 0) - ((en.tier >= 3 ? en.flagship && !en.flagship.dead : en.frigates.some(f => f && !f.dead)) ? 1 : 0));
     const hurt = en => (en.flagship && !en.flagship.dead && en.flagship.maxHealth > 0 ? 1 - en.flagship.health / en.flagship.maxHealth : 0);
@@ -776,8 +797,41 @@ export class StarfighterMode {
       [sum(b, 'deaths'), sum(a, 'deaths')],
       [holding(a) ? 1 : 0, holding(b) ? 1 : 0]
     ];
-    for (const [x, y] of score) if (Math.abs(x - y) > 1e-6) return x > y ? a : b;
-    return a;
+    for (let i = 0; i < score.length; i++) {
+      const [x, y] = score[i];
+      if (Math.abs(x - y) > 1e-6) return { st: x > y ? a : b, why: i };
+    }
+    return { st: a, why: score.length - 1 };
+  }
+
+  // Flash Action's last minute, under the top bar: who wins if the clock runs out now, and why.
+  flashTimeLeadText(mySt) {
+    const [a, b] = this.teams.map(t => this.teamState.get(t.id));
+    if (!a || !b || !mySt) return null;
+    const { st, why } = this.flashTimeLead(a, b),
+      we = st === mySt;
+    return `${we ? 'WE' : 'THEY'} WIN ON TIME · ${TIME_LEAD_WHY[why][we ? 0 : 1]}`;
+  }
+
+  // The enemy ships and craft that are `player`'s side's objective now (Cycle Targets): in Deep Strike the attackers'
+  // ships of the phase; elsewhere the enemy's corvettes, Flash Action's raider, frigates and capital ships where they are
+  // marked, and its Flagship (or Starbase); and the craft of an enemy bomber strike.
+  objectiveUnits(player) {
+    const mySt = player && this.teamState.get(player.team?.id),
+      enSt = mySt && this.otherTeam(mySt);
+    if (!enSt) return [];
+    const out = [];
+    if (this.kind === 'deep_strike') {
+      if (this.deepStrikeSides().def === enSt) out.push(...this.deepStrikeShips());
+    } else {
+      out.push(...enSt.escorts);
+      if (this.kind === 'flash_action') out.push(enSt.raider);
+      if (this.rules.shipMarkers) out.push(...enSt.frigates, ...enSt.capitals);
+      out.push(enSt.flagship && !enSt.flagship.dead ? enSt.flagship : enSt.target);
+    }
+    const ev = this.activeEvent;
+    if (ev && ev.attackerTeamId !== mySt.team.id) for (const u of ev.units) out.push(...(u?.isSquad ? u.fighters : [u]));
+    return out.filter(u => u && !u.dead);
   }
 
   // A side's name as players know it: its faction row's (the Confederacy, not the engine's REBEL).
@@ -1059,12 +1113,12 @@ export class StarfighterMode {
     // Bombers are not regular spawns: they arrive as high-damage special Protect/Intercept events.
     this.fighterWaveTimer -= dt;
     if (this.fighterWaveTimer <= 0) {
-      // Each side flies sfSquadsPerSide squadrons (16 Fleet Battle, 10 Flash Action, 5 Deep Strike): AI squadrons fill
+      // Each side flies sfSquadsPerSide squadrons (32 Fleet Battle, or 16 with `fewer`; 10 Flash Action; 5 Deep Strike): AI squadrons fill
       // the seats human pilots leave, so a full side of players flies no AI squadrons.
       this.fighterWaveTimer = R.waveEvery * (0.7 + simRandom() * 0.6);
       for (const st of this.teamState.values()) {
         const humans = [...this.playerState.values()].filter(x => x.player.human && x.player.team === st.team).length;
-        const targetAi = Math.max(0, sfSquadsPerSide(this.kind) - humans);
+        const targetAi = Math.max(0, sfSquadsPerSide(this.kind, this.options) - humans);
         const have = st.aiFighters.length;
         if (have < targetAi) this.spawnAiWave(st, false, Math.min(R.waveMost, targetAi - have));
       }
@@ -1195,10 +1249,11 @@ export class StarfighterMode {
       phaseTimer: this.phaseTimer,
       matchTimeLeft: this.rules.matchTime ? Math.max(0, this.rules.matchTime - this.time) : null,
       nextStep: this.kind === 'flash_action' ? this.flashNextStep(mySt, enSt) : null,
+      timeLead: this.kind === 'flash_action' && this.rules.matchTime && this.rules.matchTime - this.time <= TIME_LEAD_SHOWN && !this.world.winner ? this.flashTimeLeadText(mySt) : null,
       morale: this.morale,
       attackerTeamIdx: this.attackerTeamIdx,
       myTeamIdx: mySt?.index ?? 0,
-      maxTickets: BF2_TICKETS,
+      maxTickets: this.bf2Tickets || BF2_TICKETS,
       team0: { name: this.sideName(t0), score: t0.score, tickets: t0.tickets, flagshipPct: flagshipPct(t0), frigates: t0.frigates.length, escorts: t0.escorts.length, tier: t0.tier },
       team1: { name: this.sideName(t1), score: t1.score, tickets: t1.tickets, flagshipPct: flagshipPct(t1), frigates: t1.frigates.length, escorts: t1.escorts.length, tier: t1.tier },
       bp: ps?.bp ?? 0,
@@ -1255,7 +1310,7 @@ export class StarfighterMode {
     return {
       kind: this.kind,
       time: this.time,
-      maxTickets: BF2_TICKETS,
+      maxTickets: this.bf2Tickets || BF2_TICKETS,
       team0: t0 ? { name: this.sideName(t0), score: t0.score, tickets: t0.tickets, tier: t0.tier } : null,
       team1: t1 ? { name: this.sideName(t1), score: t1.score, tickets: t1.tickets, tier: t1.tier } : null,
       deepStrike: this.kind === 'deep_strike' ? this.deepStrikeHud() : null,
