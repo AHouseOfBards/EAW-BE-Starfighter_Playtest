@@ -959,6 +959,8 @@ export class Unit {
     this.extBox = undefined;
     this.cull = undefined;
     this.hpColl = undefined;
+    // (the box round all of hpColl's boxes: x0, y0, z0, x1, y1, z1)
+    this.hpCollBox = undefined;
     this.pathOff = undefined;
     this.visMask = 0;
     this.collR = undefined;
@@ -1826,7 +1828,15 @@ export class Unit {
               bx[5] = Math.max(bx[5], v.z);
             }
         const pad = 1e-3 + 1e-6 * r;
-        (this.hpColl ||= []).push({ hp, coll: partColl, inv: invEls, r, x0: bx[0] - pad, y0: bx[1] - pad, z0: bx[2] - pad, x1: bx[3] + pad, y1: bx[4] + pad, z1: bx[5] + pad });
+        const part = { hp, coll: partColl, inv: invEls, r, x0: bx[0] - pad, y0: bx[1] - pad, z0: bx[2] - pad, x1: bx[3] + pad, y1: bx[4] + pad, z1: bx[5] + pad };
+        (this.hpColl ||= []).push(part);
+        const all = (this.hpCollBox ||= Float64Array.of(Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity));
+        all[0] = Math.min(all[0], part.x0);
+        all[1] = Math.min(all[1], part.y0);
+        all[2] = Math.min(all[2], part.z0);
+        all[3] = Math.max(all[3], part.x1);
+        all[4] = Math.max(all[4], part.y1);
+        all[5] = Math.max(all[5], part.z1);
       }
       const partShape = solidOf(attach) || partColl;
       if (partShape) {
@@ -7689,7 +7699,20 @@ export class World {
       B = to(x1, y1, z1, _ms1);
     let best = o.coll ? meshHit(o.coll, A.x, A.y, A.z, B.x - A.x, B.y - A.y, B.z - A.z) : -1;
     this.hitPart = null;
-    if (o.hpColl && !bare)
+    // (a shot wholly to one side of the box round all the parts is to that side of each of them)
+    const all = o.hpCollBox;
+    if (
+      o.hpColl &&
+      !bare &&
+      !(
+        (A.x < all[0] && B.x < all[0]) ||
+        (A.x > all[3] && B.x > all[3]) ||
+        (A.y < all[1] && B.y < all[1]) ||
+        (A.y > all[4] && B.y > all[4]) ||
+        (A.z < all[2] && B.z < all[2]) ||
+        (A.z > all[5] && B.z > all[5])
+      )
+    )
       for (const part of o.hpColl) {
         // the whole shot is to one side of the part's box
         if (

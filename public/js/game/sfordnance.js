@@ -179,10 +179,13 @@ export function coverIn(world) {
 }
 
 // The rocks filed by the cells of a coarse grid they reach into (with room for a step), so a shot looks only at those
-// near it. Rocks never move: the grid is made again only when the list of them changes.
+// near it. Rocks never move: the grid is made again only when the list of them changes. Beside each cell's rocks,
+// `nums` has each one's x, y, z and reach (coverReach), four numbers a rock, for telling which are near a shot.
 const COVER_CELL = 2048,
   COVER_STEP = 512;
-function coverNear(world, x, y) {
+const coverReach = o => Math.max(o.visualRadius || 0, o.collR || 0, o.hitA || 0, o.hitB || 0, o.isScenery ? o.hitRadius : 0);
+// Which of the grid's cells (x, y) is in, or -1 for none with rocks.
+function coverCell(world, x, y) {
   const list = coverIn(world);
   let g = world.sfCoverGrid;
   if (!g || g.list !== list && (g.n !== list.length || g.first !== list[0] || g.last !== list[list.length - 1])) {
@@ -191,7 +194,7 @@ function coverNear(world, x, y) {
       ix1 = -Infinity,
       iy0 = Infinity,
       iy1 = -Infinity;
-    const reach = list.map(o => Math.max(o.visualRadius || 0, o.collR || 0, o.hitA || 0, o.hitB || 0, o.isScenery ? o.hitRadius : 0) + COVER_STEP);
+    const reach = list.map(o => coverReach(o) + COVER_STEP);
     list.forEach((o, i) => {
       const r = reach[i];
       ix0 = Math.min(ix0, Math.floor((o.x - r) / COVER_CELL));
@@ -201,7 +204,7 @@ function coverNear(world, x, y) {
     });
     const w = list.length ? ix1 - ix0 + 1 : 0,
       h = list.length ? iy1 - iy0 + 1 : 0;
-    g = world.sfCoverGrid = { n: list.length, first: list[0], last: list[list.length - 1], ix0, iy0, w, h, cells: new Array(w * h).fill(NO_COVER) };
+    g = world.sfCoverGrid = { n: list.length, first: list[0], last: list[list.length - 1], ix0, iy0, w, h, cells: new Array(w * h).fill(NO_COVER), nums: null };
     list.forEach((o, i) => {
       const r = reach[i];
       for (let ix = Math.floor((o.x - r) / COVER_CELL); ix <= Math.floor((o.x + r) / COVER_CELL); ix++)
@@ -211,11 +214,20 @@ function coverNear(world, x, y) {
           else g.cells[k].push(o);
         }
     });
+    g.nums = g.cells.map(l => {
+      const a = new Float64Array(l.length * 4);
+      l.forEach((o, i) => a.set([o.x, o.y, o.z || 0, coverReach(o)], i * 4));
+      return a;
+    });
   }
   g.list = list;
   const ix = Math.floor(x / COVER_CELL) - g.ix0,
     iy = Math.floor(y / COVER_CELL) - g.iy0;
-  return ix >= 0 && ix < g.w && iy >= 0 && iy < g.h ? g.cells[ix * g.h + iy] : NO_COVER;
+  return ix >= 0 && ix < g.w && iy >= 0 && iy < g.h && g.cells[ix * g.h + iy].length ? ix * g.h + iy : -1;
+}
+function coverNear(world, x, y) {
+  const k = coverCell(world, x, y);
+  return k < 0 ? NO_COVER : world.sfCoverGrid.cells[k];
 }
 const NO_COVER = [];
 
@@ -225,13 +237,25 @@ export function coverHit(world, x0, y0, z0, x1, y1, z1) {
   const dx = x1 - x0,
     dy = y1 - y0,
     dz = z1 - z0;
-  // (a step well inside COVER_STEP looks only at the rocks of its cell, and needs its length only when there are some)
-  const short = dx * dx + dy * dy + dz * dz < COVER_STEP * COVER_STEP * 0.999,
-    list = short ? coverNear(world, x1, y1) : null;
-  if (short && !list.length) return best;
+  // (a step well inside COVER_STEP looks only at the rocks of its cell, from the cell's numbers, and needs its length
+  // only when there are some)
+  if (dx * dx + dy * dy + dz * dz < COVER_STEP * COVER_STEP * 0.999) {
+    const k = coverCell(world, x1, y1);
+    if (k < 0) return best;
+    const list = world.sfCoverGrid.cells[k],
+      num = world.sfCoverGrid.nums[k],
+      step = Math.hypot(dx, dy, dz);
+    for (let i = 0, j = 0; i < list.length; i++, j += 4) {
+      const r = num[j + 3] + step;
+      if ((num[j] - x1) ** 2 + (num[j + 1] - y1) ** 2 + (num[j + 2] - z1) ** 2 > r * r) continue;
+      const t = world.meshStepNormal(list[i], x0, y0, z0, x1, y1, z1, null);
+      if (t >= 0 && (best < 0 || t < best)) best = t;
+    }
+    return best;
+  }
   const step = Math.hypot(dx, dy, dz);
-  for (const o of short || step <= COVER_STEP ? list || coverNear(world, x1, y1) : coverIn(world)) {
-    const r = Math.max(o.visualRadius || 0, o.collR || 0, o.hitA || 0, o.hitB || 0, o.isScenery ? o.hitRadius : 0) + step;
+  for (const o of step <= COVER_STEP ? coverNear(world, x1, y1) : coverIn(world)) {
+    const r = coverReach(o) + step;
     if ((o.x - x1) ** 2 + (o.y - y1) ** 2 + ((o.z || 0) - z1) ** 2 > r * r) continue;
     const t = world.meshStepNormal(o, x0, y0, z0, x1, y1, z1, null);
     if (t >= 0 && (best < 0 || t < best)) best = t;
