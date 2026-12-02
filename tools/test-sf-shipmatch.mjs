@@ -18,21 +18,26 @@ const GAME = process.argv[2];
 if (!GAME) {
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...['1976399102', '1125571106'].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
+  const have = ['base', ...['1976399102', '1125571106', '1770851727'].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf ship match: ok (${have.join(', ')})`);
   process.exit(0);
 }
 
 const archive = openGame(GAME_DIR, GAME === 'base' ? [] : [path.join(WORKSHOP, GAME)]);
-globalThis.fetch = async input => {
+globalThis.fetch = async (input, init) => {
   const p = String(input);
   if (p.startsWith('api/find?q=')) {
     const re = new RegExp(decodeURIComponent(p.slice(11)), 'i');
     return new Response(JSON.stringify([...archive.index.keys()].filter(n => re.test(n))));
   }
-  const key = archive.resolve(decodeURIComponent(p.replace(/^asset\//, '').split('?')[0])),
-    data = key && archive.read(key);
+  const key = archive.resolve(decodeURIComponent(p.replace(/^asset\//, '').split('?')[0]));
+  const m = key && /^bytes=(\d+)-(\d*)$/.exec(init?.headers?.Range || init?.headers?.range || '');
+  if (m) {
+    const total = archive.index.get(key).size, start = +m[1], end = m[2] ? Math.min(+m[2], total - 1) : total - 1;
+    return start >= total ? new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } }) : new Response(new Uint8Array(archive.readPart(key, start, end - start + 1)), { status: 206, headers: { 'Content-Range': `bytes ${start}-${end}/${total}` } });
+  }
+  const data = key && archive.read(key);
   return new Response(data ? new Uint8Array(data) : null, { status: data ? 200 : 404 });
 };
 const THREE = await import('../public/vendor/three/build/three.module.js');

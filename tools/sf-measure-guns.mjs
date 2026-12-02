@@ -88,14 +88,19 @@ async function measure(game) {
   if (!gameDir) throw new Error('set SWR_GAME to the Empire at War folder');
   const workshop = process.env.SWR_WORKSHOP || path.join(gameDir, '..', '..', 'workshop', 'content', '32470');
   const archive = openGame(gameDir, game === 'base' ? [] : [path.join(workshop, game)]);
-  globalThis.fetch = async input => {
+  globalThis.fetch = async (input, init) => {
     const p = String(input);
     if (p.startsWith('api/find?q=')) {
       const re = new RegExp(decodeURIComponent(p.slice(11)), 'i');
       return new Response(JSON.stringify([...archive.index.keys()].filter(n => re.test(n))));
     }
-    const key = archive.resolve(decodeURIComponent(p.replace(/^asset\//, '').split('?')[0])),
-      data = key && archive.read(key);
+    const key = archive.resolve(decodeURIComponent(p.replace(/^asset\//, '').split('?')[0]));
+    const m = key && /^bytes=(\d+)-(\d*)$/.exec(init?.headers?.Range || init?.headers?.range || '');
+    if (m) {
+      const total = archive.index.get(key).size, start = +m[1], end = m[2] ? Math.min(+m[2], total - 1) : total - 1;
+      return start >= total ? new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } }) : new Response(new Uint8Array(archive.readPart(key, start, end - start + 1)), { status: 206, headers: { 'Content-Range': `bytes ${start}-${end}/${total}` } });
+    }
+    const data = key && archive.read(key);
     return new Response(data ? new Uint8Array(data) : null, { status: data ? 200 : 404 });
   };
   const THREE = await import('../public/vendor/three/build/three.module.js');
@@ -127,7 +132,7 @@ async function measure(game) {
   if (!facs.length) throw new Error('no faction this game offers in the Starfighter modes');
   const CRAFT =
     process.env.CRAFT ||
-    { base: 'Rebel_X-Wing_Squadron', 1125571106: 'X_Wing_Squadron_Buildable', 1976399102: 'ARC_170_Squadron_Buildable' }[source] ||
+    { base: 'Rebel_X-Wing_Squadron', 1125571106: 'X_Wing_Squadron_Buildable', 1976399102: 'ARC_170_Squadron_Buildable', 1770851727: 'X-Wing_Squadron' }[source] ||
     F.rosterForFaction(facs[0]).find(r => r.kind === 'multirole')?.key;
   {
     const names = new Set(),
