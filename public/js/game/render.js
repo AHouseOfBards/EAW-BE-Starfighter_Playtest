@@ -6,6 +6,11 @@ import { diag } from '../diag.js';
 // The layer of the scenery drawn as a backdrop (main.js placeScenery), and the near plane it is drawn with.
 export const BACKDROP_LAYER = 2;
 const BACKDROP_NEAR = 50;
+// The layer of the pilot's cockpit, drawn after everything else with its own near plane. The world is drawn with a
+// near plane no closer than WORLD_NEAR: one as near as the cockpit's leaves the depth buffer too coarse far off, and
+// the surfaces of ships and planets flicker through each other.
+const COCKPIT_LAYER = 3;
+const WORLD_NEAR = 1.5;
 import { ParticleManager, particleReach } from '../particles.js';
 import { basisOf } from '../particlesim.js';
 import { PostFX } from './post.js';
@@ -2469,6 +2474,16 @@ export class Renderer {
       cam.updateProjectionMatrix();
       r.clearDepth();
     }
+    const pit = this.chase?.cockpit?.root,
+      pitShown = !!pit?.visible && pit.parent === this.scene,
+      pitNear = cam.near;
+    if (pitShown) {
+      pit.traverse(o => o.layers.set(COCKPIT_LAYER));
+      if (pitNear < WORLD_NEAR) {
+        cam.near = WORLD_NEAR;
+        cam.updateProjectionMatrix();
+      }
+    }
     if (world && !NO_INSTANCING) {
       for (const o of this.scene.children) if (!o.userData.ship) o.updateMatrixWorld();
       this.instances ||= new Instances(this.scene);
@@ -2482,6 +2497,17 @@ export class Renderer {
       this.scene.matrixWorldAutoUpdate = true;
       this.instances.restore();
     } else r.render(this.scene, cam);
+    if (pitShown) {
+      r.clearDepth();
+      cam.near = pitNear;
+      cam.updateProjectionMatrix();
+      cam.layers.set(COCKPIT_LAYER);
+      const auto = this.scene.matrixWorldAutoUpdate;
+      this.scene.matrixWorldAutoUpdate = false;
+      r.render(this.scene, cam);
+      this.scene.matrixWorldAutoUpdate = auto;
+      cam.layers.set(0);
+    }
     diag.lap('draw');
     if (offscreen) post.end(cam);
     if (post.flare) post.drawFlare(cam, this.sunPoint(cam), this.sunBlocked(world, cam), dt || 0.016);

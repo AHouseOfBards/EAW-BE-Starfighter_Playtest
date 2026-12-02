@@ -20,6 +20,10 @@ export const FAR = 9000;
 // Ships' shots (the most of a Fleet Battle's) go to a page only this near its camera, unless at its pilot's craft.
 export const SHIP_SHOTS_FAR = 6000;
 export const FAR_EVERY = 3;
+// What a link may have its own of (SfNet `link`: sfport.js has one within a page). `wait` is how much of the display
+// delay covers the gap between snapshots; `far` and `shipShots` are FAR and SHIP_SHOTS_FAR; `mode` and `flags` are how
+// often the mode's state and ships' marks go.
+export const LINK = { every: SNAP.every, wait: 2 * SNAP.every, delay: SNAP.delay, farEvery: FAR_EVERY, far: FAR, shipShots: SHIP_SHOTS_FAR, mode: MODE_EVERY, flags: FLAG_EVERY };
 export const INPUT_EVERY = 1 / 30;
 // Pilots one battle seats on the lobby relay (each costs the relay about 45 messages a second), and how much less often
 // a pilot on it sends its controls.
@@ -188,7 +192,7 @@ export function decodeRef(v, find) {
 export const SENT = {
   mode: new Set([
     'activeEvent', 'aiOrderTimer', 'alerted', 'attackerTeamIdx', 'bf2Area', 'bf2ArrivedBy', 'bf2Clearance',
-    'bf2HangarBack', 'bf2Launched', 'bf2Reach', 'corvetteSide', 'corvetteTimer', 'cutsceneInfo', 'cutsceneTimer',
+    'bf2Launched', 'bf2Reach', 'corvetteSide', 'corvetteTimer', 'cutsceneInfo', 'cutsceneTimer',
     'dsCruisers', 'dsEndReveal', 'dsMissed', 'dsPhase', 'dsReveal', 'endReason', 'ending', 'eventTimer', 'fighterWaveTimer',
     'flakTimer', 'jumpPoint', 'kind', 'lossSide', 'matchLive', 'morale', 'nextArrive', 'nextDepart',
     'nextJumpAt', 'obstaclesAt', 'offenseRound', 'openingUntil', 'phase', 'phaseTimer', 'playerState',
@@ -272,9 +276,10 @@ export function unitFlags(u) {
   return out;
 }
 
-// A ship's pose and state in a snapshot: id, position, heading/pitch/roll, speed, hull and shields, and its jump.
+// A ship's pose and state in a snapshot: id, position, heading/pitch/roll, speed, hull and shields, and its jump (how
+// far along it is, where it comes out, and how long it is held before it goes on, in fiftieths of a second).
 export const REC = 27;
-export const HYP = 14;
+export const HYP = 16;
 export function writeUnit(dv, o, u) {
   dv.setUint32(o, u.id);
   dv.setFloat32(o + 4, u.x);
@@ -294,5 +299,6 @@ export function writeUnit(dv, o, u) {
   dv.setFloat32(o + 31, h.tx);
   dv.setFloat32(o + 35, h.ty);
   dv.setInt16(o + 39, Math.round(wrapA(h.h) * ANG));
+  dv.setUint16(o + 41, hold && h.holdUntil ? Math.min(65535, Math.round(Math.max(0, h.holdUntil - u.world.time) * 50)) : 0);
   return REC + HYP;
 }
