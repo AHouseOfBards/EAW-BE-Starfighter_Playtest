@@ -1,4 +1,11 @@
 import { ScanAhead } from './scanjobs.js';
+const SEARCH = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
+// A starfighter battle's copy on a joined page (sfnet.js) leaves out the work of the step whose results it never uses
+// (see where LIGHT_COPY is read). ?nolightcopy does it all; ?lightcheck does it all and counts every result of it that
+// is used (lightCheck), which the copy without it would have gone without.
+const LIGHT_COPY = !SEARCH?.has('nolightcopy');
+const LIGHT_CHECK = !!SEARCH?.has('lightcheck');
+export const lightCheck = { steps: 0, used: 0 };
 import { addHeat, gunsLocked, gunsRest, heatOf, heatShot, isGun } from './sfheat.js';
 import { floorAt } from './sffloor.js';
 import { ALT_FIRE, altWeapon, sfAltFire } from './sfaltfire.js';
@@ -4078,7 +4085,25 @@ export class World {
     }
     this.unitGridN = units.length;
     this.unitGridHitReach = hitReach;
-    (this.ahead ||= new ScanAhead()).prepare(units, dt);
+    const ahead = (this.ahead ||= new ScanAhead());
+    // (the target scans for the ships whose time to look again has come: a copy steps no ship but the pilot's fighter,
+    // which does not ask for one, so their timers never run down and nothing takes what is found)
+    if (this.netCopy && LIGHT_COPY && !LIGHT_CHECK) ahead.clear();
+    else {
+      ahead.prepare(units, dt);
+      if (this.netCopy && LIGHT_CHECK) {
+        lightCheck.steps++;
+        if (!ahead.counted) {
+          ahead.counted = true;
+          const take = ahead.take;
+          ahead.take = function (u) {
+            const r = take.call(this, u);
+            if (r) lightCheck.used++;
+            return r;
+          };
+        }
+      }
+    }
     if (this.timers.length) {
       const due = this.timers.filter(t => t.at <= this.time);
       if (due.length) {
