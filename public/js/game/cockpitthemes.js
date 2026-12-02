@@ -716,9 +716,11 @@ export function paintWall(g, kind, W, H, [base, dark, hi], accent) {
       g.fillRect((x + 0.08) * W, (y + 0.07) * H, 0.24 * W, 0.045 * H);
       g.globalAlpha = 1;
       if (kind === 'plates' && i % 2) {
+        g.fillStyle = 'rgba(0,0,0,0.6)';
+        g.fillRect(0.04 * W, (y + 0.06) * H, 0.18 * W, 0.045 * H);
         g.fillStyle = accent;
         g.globalAlpha = 0.7;
-        g.fillRect(0.04 * W, (y + 0.06) * H, 0.18 * W, 0.12 * H);
+        g.fillRect(0.05 * W, (y + 0.075) * H, 0.16 * W, 0.015 * H);
         g.globalAlpha = 1;
       }
     }
@@ -805,4 +807,90 @@ export function paintWall(g, kind, W, H, [base, dark, hi], accent) {
     g.fillRect(0.08 * W, 0.695 * H, 0.3 * W, 5);
     g.globalAlpha = 1;
   }
+  wallDetail(g, kind, W, H, dark, hi, accent);
+}
+
+// The small parts every wall carries over its pattern, so a wide wall seen close beside the pilot has something to
+// look at: inset hatches with rivets at their corners, vent grilles, stencilled label plates, a cable run in clips and
+// a few small lamps. Laid out the same every time, clear of the tile's edges so it still tiles.
+function wallDetail(g, kind, W, H, dark, hi, accent) {
+  const px = v => v * W,
+    py = v => v * H;
+  const lit = kind === 'padding' || kind === 'inlay' ? 0.5 : 1; // (soft walls take the parts more lightly)
+  // hatches: a dark seam, the light along its lower edge, a rivet in each corner
+  for (const [x, y, w, h] of [[0.06, 0.3, 0.2, 0.16], [0.62, 0.08, 0.26, 0.12], [0.55, 0.52, 0.16, 0.22]]) {
+    g.globalAlpha = 0.6 * lit;
+    g.strokeStyle = dark;
+    g.lineWidth = 2;
+    g.strokeRect(px(x), py(y), px(w), py(h));
+    g.strokeStyle = hi;
+    g.globalAlpha = 0.28 * lit;
+    g.lineWidth = 1;
+    g.strokeRect(px(x) + 1.5, py(y) + 1.5, px(w), py(h));
+    for (const [rx, ry] of [[x + 0.012, y + 0.012], [x + w - 0.012, y + 0.012], [x + 0.012, y + h - 0.012], [x + w - 0.012, y + h - 0.012]]) {
+      g.globalAlpha = 0.7 * lit;
+      g.fillStyle = dark;
+      g.beginPath();
+      g.arc(px(rx), py(ry), 2.2, 0, Math.PI * 2);
+      g.fill();
+      g.globalAlpha = 0.35 * lit;
+      g.fillStyle = hi;
+      g.beginPath();
+      g.arc(px(rx) - 0.6, py(ry) - 0.6, 1, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  // vent grilles: rows of slots in a recessed frame
+  for (const [x, y, w, rows] of [[0.1, 0.62, 0.22, 7], [0.7, 0.82, 0.18, 5]]) {
+    g.globalAlpha = 0.45 * lit;
+    g.fillStyle = 'rgba(0,0,0,0.7)';
+    g.fillRect(px(x) - 3, py(y) - 3, px(w) + 6, rows * 6 + 4);
+    for (let r = 0; r < rows; r++) {
+      g.globalAlpha = 0.8 * lit;
+      g.fillStyle = '#05070a';
+      g.fillRect(px(x), py(y) + r * 6, px(w), 3);
+      g.globalAlpha = 0.25 * lit;
+      g.fillStyle = hi;
+      g.fillRect(px(x), py(y) + r * 6 + 3, px(w), 1);
+    }
+  }
+  // stencilled label plates: a light plate with dark marks on it
+  for (const [x, y, n] of [[0.66, 0.24, 5], [0.3, 0.06, 3], [0.06, 0.88, 4]]) {
+    g.globalAlpha = 0.22 * lit;
+    g.fillStyle = hi;
+    g.fillRect(px(x), py(y), n * 9 + 6, 10);
+    g.globalAlpha = 0.55 * lit;
+    g.fillStyle = dark;
+    for (let k = 0; k < n; k++) g.fillRect(px(x) + 4 + k * 9, py(y) + 3, 5 + ((k * 3) % 3), 4);
+  }
+  // a cable run across the tile, held in clips
+  const cy = py(0.5);
+  g.globalAlpha = 0.75 * lit;
+  g.strokeStyle = '#0b0d11';
+  g.lineWidth = 7;
+  g.beginPath();
+  g.moveTo(0, cy);
+  g.lineTo(W, cy);
+  g.stroke();
+  g.globalAlpha = 0.3 * lit;
+  g.strokeStyle = hi;
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.moveTo(0, cy - 2);
+  g.lineTo(W, cy - 2);
+  g.stroke();
+  g.fillStyle = dark;
+  for (let k = 0; k < 4; k++) {
+    g.globalAlpha = 0.9 * lit;
+    g.fillRect(((k + 0.4) / 4) * W - 4, cy - 6, 8, 12);
+  }
+  // small lamps by the hatches
+  g.fillStyle = accent;
+  for (const [x, y] of [[0.29, 0.31], [0.29, 0.345], [0.9, 0.09], [0.73, 0.53]]) {
+    g.globalAlpha = 0.85;
+    g.fillRect(px(x), py(y), 5, 3);
+    g.globalAlpha = 0.18;
+    g.fillRect(px(x) - 3, py(y) - 3, 11, 9);
+  }
+  g.globalAlpha = 1;
 }
