@@ -601,7 +601,8 @@ export const clientMethods = {
       this.hostT = m.t;
       this.recvAt = this.now();
     }
-    this.adaptDelay(m.t);
+    // (the display delay goes by when each step's snapshot comes: its first part)
+    if (!m.p) this.adaptDelay(m.t);
     const bytes = m.u || fromB64(m.b),
       dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let o = 0;

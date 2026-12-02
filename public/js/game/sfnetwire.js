@@ -22,8 +22,8 @@ export const SHIP_SHOTS_FAR = 6000;
 export const FAR_EVERY = 3;
 // What a link may have its own of (SfNet `link`: sfport.js has one within a page). `wait` is how much of the display
 // delay covers the gap between snapshots; `far` and `shipShots` are FAR and SHIP_SHOTS_FAR; `mode` and `flags` are how
-// often the mode's state and ships' marks go.
-export const LINK = { every: SNAP.every, wait: 2 * SNAP.every, delay: SNAP.delay, farEvery: FAR_EVERY, far: FAR, shipShots: SHIP_SHOTS_FAR, mode: MODE_EVERY, flags: FLAG_EVERY };
+// often the mode's state and ships' marks go; `part` is the most bytes one part of a snapshot comes to (splitSnap).
+export const LINK = { every: SNAP.every, wait: 2 * SNAP.every, delay: SNAP.delay, farEvery: FAR_EVERY, far: FAR, shipShots: SHIP_SHOTS_FAR, mode: MODE_EVERY, flags: FLAG_EVERY, part: 10000 };
 export const INPUT_EVERY = 1 / 30;
 // Pilots one battle seats on the lobby relay (each costs the relay about 45 messages a second), and how much less often
 // a pilot on it sends its controls.
@@ -102,11 +102,14 @@ export function fromB64(s) {
   return out;
 }
 
-// --- A snapshot { k: 'sf-s', t, u (the ships' records, bytes), s and h (shots, when there are any) }. As bytes: what it
-// is (SNAP_BYTES), its time, how long the ships' records are, the records, and the shots as JSON. As a message: the
-// same with the records in base64 (`b`).
+// --- A snapshot { k: 'sf-s', t, u (the ships' records, bytes), s and h (shots, when there are any), p (which part of
+// the step's snapshot it is, when not the first: splitSnap) }. As bytes: what it is (SNAP_BYTES), its time, how long
+// the ships' records are, which part it is, the records, and the shots as JSON. As a message: the same with the
+// records in base64 (`b`).
 export const SNAP_BYTES = 1;
-const SNAP_HEAD = 13;
+export const SNAP_HEAD = 14;
+// The most bytes one part of a snapshot comes to (net.js sends nothing over its fast channel above 15000).
+export const SNAP_PART = LINK.part;
 export function packSnap(m) {
   const shots = m.s || m.h ? new TextEncoder().encode(JSON.stringify({ s: m.s, h: m.h })) : new Uint8Array(0),
     out = new Uint8Array(SNAP_HEAD + m.u.length + shots.length),
@@ -114,6 +117,7 @@ export function packSnap(m) {
   dv.setUint8(0, SNAP_BYTES);
   dv.setFloat64(1, m.t);
   dv.setUint32(9, m.u.length);
+  dv.setUint8(13, Math.min(255, m.p || 0));
   out.set(m.u, SNAP_HEAD);
   out.set(shots, SNAP_HEAD + m.u.length);
   return out;
@@ -125,7 +129,9 @@ export function unpackSnap(buf) {
     n = dv.getUint32(9),
     t = dv.getFloat64(1);
   if (dv.getUint8(0) !== SNAP_BYTES || !Number.isFinite(t) || SNAP_HEAD + n > buf.byteLength) return null;
-  const m = { k: 'sf-s', t, u: new Uint8Array(buf, SNAP_HEAD, n) };
+  const m = { k: 'sf-s', t, u: new Uint8Array(buf, SNAP_HEAD, n) },
+    p = dv.getUint8(13);
+  if (p) m.p = p;
   if (SNAP_HEAD + n === buf.byteLength) return m;
   try {
     const { s, h } = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, SNAP_HEAD + n)));
@@ -137,6 +143,50 @@ export function unpackSnap(buf) {
   }
 }
 export const snapText = ({ u, ...m }) => ({ ...m, b: toB64(u) });
+
+// A snapshot as parts of about even size, each no more than `most` bytes as packSnap writes it (a ship's record, a
+// shot or a homing shot is never cut): each part is a snapshot of its own, with the step's time, that a page reads
+// as it comes, whatever else of the step is lost. One that fits goes whole.
+export function splitSnap(m, most = SNAP_PART) {
+  const u = m.u,
+    s = m.s || [],
+    h = m.h || [];
+  // (packSnap's JSON: {"s":[...],"h":[...]}, each row and the comma after it)
+  const sLen = s.map(r => JSON.stringify(r).length + 1),
+    hLen = h.map(r => JSON.stringify(r).length + 1),
+    rows = (L, from = 0) => L.reduce((a, b) => a + b, 0) - from;
+  const total = SNAP_HEAD + u.length + rows(sLen) + rows(hLen) + 16;
+  if (total <= most) return [m];
+  // (each part has room for its share and one more of the biggest thing in it, so the last part is not left a scrap)
+  const biggest = Math.max(REC + HYP, ...sLen, ...hLen),
+    room = Math.min(most, Math.ceil(total / Math.ceil(total / (most - SNAP_HEAD - 16 - biggest))) + SNAP_HEAD + 16 + biggest),
+    parts = [];
+  let part = null,
+    size = 0;
+  const next = need => {
+    if (part && size + need <= room) return;
+    parts.push((part = { k: 'sf-s', t: m.t, a: 0, b: 0, s: [], h: [] }));
+    if (parts.length > 1) part.p = parts.length - 1;
+    size = SNAP_HEAD + 16;
+  };
+  // the ships' records, whole (sfnetclient.js reads them so: a jumping ship's has HYP more)
+  for (let o = 0; o < u.length; ) {
+    const len = REC + (u[o + 26] & 1 ? HYP : 0),
+      had = part;
+    next(len);
+    if (part !== had) part.a = o;
+    part.b = o += len;
+    size += len;
+  }
+  for (let i = 0; i < s.length; i++) next(sLen[i]), part.s.push(s[i]), (size += sLen[i]);
+  for (let i = 0; i < h.length; i++) next(hLen[i]), part.h.push(h[i]), (size += hLen[i]);
+  return parts.map(({ a, b, s, h, ...p }) => {
+    const out = { ...p, u: u.subarray(a, b) };
+    if (s.length) out.s = s;
+    if (h.length) out.h = h;
+    return out;
+  });
+}
 
 // --- References between the battles: ships, squadrons, players, sides, hardpoints and game types go by id or name.
 export const isEntity = v => v.world && v.type && v.id !== undefined && (v.isSquad !== undefined || v.fighters !== undefined || v.hardpoints !== undefined);
