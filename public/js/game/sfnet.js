@@ -43,6 +43,9 @@ export class SfNet {
     this.modeSent = new Map();
     this.flagSent = new Map();
     this.hpSent = new Map();
+    this.turretSent = new Map();
+    // (the ships whose turrets the page turns: sfnetclient.js turrets)
+    this.turning = new Set();
     this.plSent = '';
     this.defIds = new Map();
     this.sentBytes = 0;

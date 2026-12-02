@@ -302,6 +302,7 @@ export const clientMethods = {
     this.modeApply(m.m || []);
     this.flags(m.f || []);
     this.hardpoints(m.h || []);
+    this.turrets(m.ht || []);
     this.winner(m.W);
     this.hostT = m.t;
     this.recvAt = this.now();
@@ -378,6 +379,7 @@ export const clientMethods = {
     this.modeApply(m.m || []);
     this.flags(m.f || []);
     this.hardpoints(m.h || []);
+    this.turrets(m.ht || []);
     this.winner(m.W);
     this.seq = m.q;
     this.resyncing = false;
@@ -515,6 +517,7 @@ export const clientMethods = {
     if (m.m) this.modeApply(m.m);
     if (m.f) this.flags(m.f);
     if (m.h) this.hardpoints(m.h);
+    if (m.ht) this.turrets(m.ht);
     for (const ev of m.e || []) this.event(ev);
     if (m.W !== undefined) this.winner(m.W);
     if (m.m) this.claimSquad();
@@ -623,6 +626,20 @@ export const clientMethods = {
           }
         } else h.health = ((c - 1) / 254) * h.maxHealth;
       });
+    }
+  },
+
+  // The host's turret hardpoints' targets (sfnethost.js turretCode): the page turns those turrets toward them itself,
+  // as the battle does (clientTick), so the drawn barrels point where the battle's shots leave them.
+  turrets(list) {
+    for (const [id, code] of list) {
+      const u = this.byId.get(id);
+      if (!u?.hardpoints) continue;
+      for (let k = 0; k + 1 < code.length; k += 2) {
+        const h = u.hardpoints[code[k]];
+        if (h) h.target = code[k + 1] ? this.byId.get(code[k + 1]) || null : null;
+      }
+      this.turning.add(u);
     }
   },
 
@@ -855,6 +872,10 @@ export const clientMethods = {
     if (Math.abs(est - this.clock) > SNAP.drift) this.clock = est;
     else this.clock += (est - this.clock) * Math.min(1, dt * 2);
     this.pose();
+    for (const u of this.turning) {
+      if (u.dead || !this.byId.has(u.id)) this.turning.delete(u);
+      else if (u.hasTurretHardpoints) u.turnTurretHardpoints(dt);
+    }
     this.sendInput();
     this.hostQuiet();
   },
