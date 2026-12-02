@@ -909,7 +909,11 @@ export class CockpitView {
         g.fillRect(sx, sy, 22, 34);
       }
     } else if (kind === 'wall') {
-      paintWall(g, opts.texture, W, H, opts.colors, opts.accent);
+      // (drawn at 512 and scaled up, so a canvas twice the size keeps the same look with sharper small parts)
+      g.save();
+      g.scale(W / 512, H / 512);
+      paintWall(g, opts.texture, 512, 512, opts.colors, opts.accent);
+      g.restore();
     } else if (kind === 'r2dome') {
       // Astromech R2 unit dome texture (weathered white/silver with royal blue panels & red eye)
       g.fillStyle = '#cfd6de';
@@ -1057,7 +1061,7 @@ export class CockpitView {
             ? { base: '#241c16', hi: '#3c2f24', accent: '#ffaa38', warn: '#ff5d38' }
             : { base: '#1e2632', hi: '#323f52', accent: '#56dcff', warn: '#ffb347' };
     const bulkheadTex = theme
-      ? CockpitView.makePanelTexture('wall', { texture: theme.texture, colors: theme.wall, accent: theme.texture === 'plates' || theme.texture === 'inlay' ? theme.trim[theme.texture === 'inlay' ? 2 : 0] : theme.lights[0] })
+      ? CockpitView.makePanelTexture('wall', { w: 1024, h: 1024, texture: theme.texture, colors: theme.wall, accent: theme.texture === 'plates' || theme.texture === 'inlay' ? theme.trim[theme.texture === 'inlay' ? 2 : 0] : theme.lights[0] })
       : CockpitView.makePanelTexture('bulkhead', bulkheadLook);
     const seatTex = CockpitView.makePanelTexture('seat', {
       base: theme ? theme.seat || '#1a1f27' : isImperial ? '#1a1f27' : isIg2000 ? '#2b3138' : isZann ? '#2a2018' : '#232933'
