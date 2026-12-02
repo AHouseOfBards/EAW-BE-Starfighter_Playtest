@@ -1257,10 +1257,8 @@ class Game {
         else w.tacticalSuperweapons.addTarget(this.placeScenery(o));
         continue;
       }
-      if (!again) {
-        w.addField(o.type, o.pos[0], o.pos[1], o.type.num('Scale_Factor', 1) * (o.scale || 1));
-        this.addRadarField(w, o);
-      }
+      const field = again ? null : w.addField(o.type, o.pos[0], o.pos[1], o.type.num('Scale_Factor', 1) * (o.scale || 1));
+      if (!again) this.addRadarField(w, o);
       if (!getModelData(o.type.str('Space_Model_Name'))) continue;
       // In_Background only says where an object draws: a tactical superweapon placed on the map (AotR's Endor Death
       // Star, far out behind the battle) is still a unit the mission's scripts find and fire
@@ -1268,7 +1266,14 @@ class Game {
         (o.type.bool('In_Background') && !isTacticalSuperweapon(o.type)) || o.type.bool('Is_Decoration') || !o.type.behaviors().size;
       if (scenery) {
         // (a decoration in the battle space is solid to craft in the Starfighter modes: sim.js sfScenery)
-        if (!again) this.placeScenery(o, false, !o.type.bool('In_Background'));
+        if (!again) {
+          const placed = this.placeScenery(o, false, !o.type.bool('In_Background'));
+          // (a field's cloud is as deep as it is drawn: sim.js inField)
+          if (field && placed.depth > 0) {
+            field.z = placed.midZ;
+            field.h = placed.depth;
+          }
+        }
         continue;
       }
       const authored = authoredMapOwner(this.setup, o);
@@ -1477,12 +1482,16 @@ class Game {
           });
         if (handle) particles.push(handle);
       }
+    // (how high the middle of what is drawn sits, and half its depth)
+    const drawn = inst && !inst.drawBox.isEmpty() ? inst.drawBox : null;
     return {
       type: o.type,
       owner: 'Neutral',
       x: o.pos[0],
       y: o.pos[1],
       z: o.pos[2],
+      midZ: drawn ? g.position.z + ((drawn.min.z + drawn.max.z) / 2) * g.scale.z : g.position.z,
+      depth: drawn ? ((drawn.max.z - drawn.min.z) / 2) * g.scale.z : 0,
       rotation: o.rot.slice(),
       scale: o.scale || 1,
       dead: false,

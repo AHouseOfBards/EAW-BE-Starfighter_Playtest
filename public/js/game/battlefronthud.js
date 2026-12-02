@@ -1243,10 +1243,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.lineTo(cardW - 12, 30);
       ctx.stroke();
 
-      // Segmented Shield & Hull bars (show visual shield interference when inside a Nebula or Ion Storm.)
+      // Segmented Shield & Hull bars (shields are off inside an ion storm; a nebula stops abilities, not shields)
       const shCur = fighter.shield || 0;
       const shMax = fighter.maxShield || 0;
-      const shJammed = !!(fighter.inNebula || fighter.inIon);
+      const shJammed = !!fighter.inIon;
       const shFrac = shMax > 0 ? (shJammed ? 0 : shCur / shMax) : 0;
       const hpCur = fighter.health ?? fighter.hp ?? 1;
       const hpMax = fighter.maxHealth ?? fighter.maxHp ?? 1;
@@ -1260,7 +1260,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         drawSegmentedBar(ctx, 44, 37, 206, 9, 0.14 * flick, '#ffb347', 14);
         ctx.fillStyle = '#ffb347';
         ctx.textAlign = 'right';
-        ctx.fillText(fighter.inIon ? 'ION' : 'NEBULA', cardW - 14, 46);
+        ctx.fillText('ION', cardW - 14, 46);
       } else {
         ctx.fillStyle = '#7adfff';
         ctx.fillText('SHD', 14, 46);
