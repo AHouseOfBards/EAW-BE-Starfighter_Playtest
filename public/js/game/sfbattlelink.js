@@ -10,13 +10,19 @@ import { PAGE_PEER, PORT_LINK, PortSession } from './sfport.js';
 import { BattleClock } from './sfpace.js';
 import { battleSnapshot } from './spaceprobe.js';
 
+// How long a thread may take to send its battle (ms), and how long it may go without a word while the battle runs
+// (ms of the page's battle clock: a pause, or a hidden tab, does not count).
+const START_WAIT = 180000,
+  QUIET_MAX = 10000;
+
 // (read as the page loads: going back to the main menu clears the address)
 const ON = new URLSearchParams(location.search).has('sfthread');
 
-// Whether `setup`'s battle runs on its own thread.
+// Whether `setup`'s battle runs on its own thread. (A battle whose thread did not start runs on the page: main.js.)
 export function wantsThread(setup) {
   return !!(
     ON &&
+    setup.sfThread !== false &&
     setup.starfighterMode &&
     !(setup.net || setup.sfNet || setup.restore || setup.benchmark || setup.attract || setup.spectate || setup.campaign) &&
     setup.players?.filter(p => p.human).length === 1
@@ -30,19 +36,22 @@ export class SfBattleLink {
     this.rate = 1; // how much of the speed asked for the thread keeps up with
     this.report = null; // what its last steps cost (BattleHost report)
     this.routeThreads = [];
+    this.heardAt = 0; // the battle clock when the thread last said how it is doing
   }
 
   // Starts the thread, and resolves once this page has its battle.
   async start() {
+    if (this.stopped) throw new Error('stopped');
     const { game } = this,
       w = game.world,
       channel = new MessageChannel();
+    // (rejects when the thread fails, or the battle is left, before this page has its battle)
+    const gone = new Promise((_, rej) => (this.fail = rej));
+    gone.catch(() => {});
+    const late = setTimeout(() => this.failed('it did not send the battle'), START_WAIT);
     this.worker = new Worker(new URL('./sfbattleworker.js', import.meta.url), { type: 'module' });
-    const ready = new Promise((res, rej) => {
-      this.fail = rej;
-      this.worker.onerror = e => this.failed(e.message);
-      this.worker.onmessage = e => this.hear(e.data, res);
-    });
+    this.worker.onerror = e => this.failed(e.message);
+    const ready = new Promise(res => (this.worker.onmessage = e => this.hear(e.data, res)));
     this.worker.postMessage(
       {
         ...battleSnapshot(game, {}, new Map()),
@@ -56,7 +65,7 @@ export class SfBattleLink {
       [channel.port2]
     );
     // the pilots the battle has seated, as it has them (SfNet's own news of them has no colours)
-    for (const p of await ready) {
+    for (const p of await Promise.race([ready, gone])) {
       const team = w.teams.find(t => t.id === p.team);
       if (team && !w.players.some(x => x.id === p.id)) w.addPlayer(new Player(p.id, team, { human: p.human, credits: 0, color: new THREE.Color(p.color), difficulty: p.difficulty, name: p.name }));
     }
@@ -64,13 +73,15 @@ export class SfBattleLink {
     this.net = new SfNet(game, { role: 'client', me: PAGE_PEER, session: this.session, link: PORT_LINK, now: () => this.clock.now() });
     const shown = new Promise(res => (this.net.onReady = res));
     this.net.start();
-    await Promise.race([shown, new Promise((_, rej) => (this.fail = rej))]);
+    await Promise.race([shown, gone]).finally(() => clearTimeout(late));
     this.running = true;
+    this.heardAt = this.clock.now();
   }
 
   hear(m, ready) {
     if (m.k === 'ready') ready(m.players);
     else if (m.k === 'report') {
+      this.heardAt = this.clock.now();
       this.report = m.report;
       this.rate = m.rate > 0.97 ? 1 : m.rate;
     }
@@ -85,12 +96,16 @@ export class SfBattleLink {
     }
   }
 
-  // The thread has stopped on an error: a battle that has not started does not, and one under way cannot go on.
+  // The thread has failed (an error, or no word from it): a battle that has not started runs on the page instead
+  // (main.js), and one under way ends, back to the main menu.
   failed(why) {
     console.error('[battle thread]', why);
-    if (this.stopped) return;
-    this.fail(new Error('The battle thread failed: ' + why));
-    if (this.running) this.net.hostGone('The battle has stopped because of an error.');
+    if (this.stopped || this.lost) return;
+    this.fail?.(new Error('The battle thread failed: ' + why));
+    if (!this.running) return;
+    this.lost = true;
+    this.worker?.terminate();
+    this.net.hostGone('The battle stopped because of an error.');
   }
 
   // (a file from a mod folder the page has open: workeroverlay.js)
@@ -110,10 +125,11 @@ export class SfBattleLink {
 
   // Each frame the page draws.
   frame() {
-    if (!this.running || this.stopped) return;
+    if (!this.running || this.stopped || this.lost) return;
     const g = this.game,
       run = !g.paused && !g.tacticalMovies?.pausesMode;
     this.clock.frame(run ? g.speed * this.rate : 0);
+    if (this.clock.now() - this.heardAt > QUIET_MAX) return this.failed('it stopped answering');
     this.worker.postMessage({ k: 'pace', run, speed: g.speed });
   }
 
@@ -123,6 +139,8 @@ export class SfBattleLink {
 
   stop() {
     this.stopped = true;
+    // (a battle still loading stops loading: main.js)
+    this.fail?.(new Error('stopped'));
     this.net?.stop();
     this.session?.close();
     this.worker?.terminate();

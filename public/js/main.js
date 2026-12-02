@@ -764,7 +764,19 @@ class Game {
     }
     if (this.sfThread) {
       progress('Preparing the battle', 1);
-      await this.sfThread.start();
+      try {
+        await this.sfThread.start();
+      } catch (e) {
+        // (a battle left while it loads stops here)
+        if (this.over) return;
+        // the battle loads again, run on the page
+        console.warn('The battle thread did not start: the battle runs on the page.', e);
+        dropLoadScreen();
+        Game.loading = null;
+        window.game = this;
+        stageStart({ ...this.setup, sfThread: false });
+        return;
+      }
     }
     if (!this.setup.attract) hideSplash();
     if (this.setup.replay) this.message('Replaying a recorded battle. It pauses at the moment the bug report was made.', 'good');
@@ -2919,6 +2931,10 @@ async function boot() {
     const g = window.game;
     if (!g || g.over) {
       saveStatus('There is no battle in progress to save.', 'bad');
+      return;
+    }
+    if (g.noSave) {
+      saveStatus('This battle cannot be saved.', 'bad');
       return;
     }
     try {
