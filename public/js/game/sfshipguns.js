@@ -175,6 +175,28 @@ export function gunsVsFighter(u) {
   if (own > 0 && mid > 0) fit = Math.max(1 / FIT_MAX, Math.min(FIT_MAX, Math.max(mid * (1 - SPREAD), Math.min(mid * (1 + SPREAD), own)) / own));
   return (g.damage ?? 1) * fit;
 }
+// A ship gun that cannot aim at starfighters (its Fire_Category_Restrictions) still hits one that crosses its line of
+// fire. Such a stray hit does no more to a craft than the shooter's heaviest gun that can aim at it, so an anti-ship
+// cannon (an Underworld starbase's main cannon, an Aggressor's super ion cannon, a Subjugator's ion cannons) does not
+// destroy a craft outright. Returns that cap, or 0 when the hit is not capped. Kept per shooter, gun and craft type.
+export function strayCapVsFighter(world, from, target, proj, amount) {
+  if (!proj || !from.hardpoints?.length || !target.type) return 0;
+  const key = proj.name + '|' + target.type.name,
+    seen = (from.sfStrayCap ||= new Map());
+  let cap = seen.get(key);
+  if (cap === undefined) {
+    let aims = false,
+      top = 0;
+    for (const h of from.hardpoints) {
+      if (!h.isWeapon || !h.proj || world.restricted(h, target)) continue;
+      if (h.proj === proj) aims = true;
+      else if (isGun(h.proj)) top = Math.max(top, h.projDamage || h.proj.num('Projectile_Damage', 0));
+    }
+    cap = aims ? 0 : top;
+    seen.set(key, cap);
+  }
+  return cap > 0 && amount > cap ? cap : 0;
+}
 export function scatterVsFighter(u) {
   const c = shipClass(u);
   return (c && GUNS[tables().source]?.[c]?.scatter) ?? 1;
