@@ -109,7 +109,7 @@ How the AI uses the row:
 | Interceptor | 5–7 (a TIE type 7) |
 | Bomber | 3 (a TIE Bomber 4) |
 | Heavy fighter and heavy bomber | 3 |
-| Hero | its ace wing (up to 6) |
+| Hero | its Hero squadron (up to 6) |
 
 - **Profile matching.** It moves from name-matching regexes to the table: each fighter entry names its archetype. Unlisted craft fall back to their category: Bomber gives the bomber archetype, a fast Fighter gives interceptor, and any other gives multirole.
 
