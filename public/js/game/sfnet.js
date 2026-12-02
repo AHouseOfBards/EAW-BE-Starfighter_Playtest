@@ -65,6 +65,7 @@ export class SfNet {
     this.inAt = 0;
     this.lastButtons = '';
     this.quietShown = false; // (the host-silent banner is up: hostQuiet)
+    this.mateShift = null; // (how far the host's copy of the pilot's craft is behind it: pose)
   }
 
   now() {

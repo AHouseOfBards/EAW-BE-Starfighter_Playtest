@@ -10,7 +10,7 @@ import { crash } from './sfcrash.js';
 import { fireSound, weaponFireSound } from './weaponswap.js';
 import { normalizeFighterStats, normalizeLaunched } from './starfighterfleets.js';
 import { sfWeaponVfx } from './shipscale.js';
-import { ANG, BUTTON_SLOTS, HOST_QUIET, HYP, INPUT_EVERY, MATE_SHIFT, REC, RELAY_INPUT_SLOWER, SNAP, SPREAD_OF, decodeRef, fromB64, lerpA, r1, r3, unpackSnap } from './sfnetwire.js';
+import { ANG, BUTTON_SLOTS, HOST_QUIET, HYP, INPUT_EVERY, MATE_FAR, MATE_NEAR, REC, RELAY_INPUT_SLOWER, SNAP, SPREAD_OF, decodeRef, fromB64, lerpA, r1, r3, unpackSnap } from './sfnetwire.js';
 
 // What the copy's own step may run of the simulation's methods (World), besides those hookClient puts in their place.
 // Any other does nothing there, and the console says so once: a new method is off until it is put here on purpose.
@@ -821,13 +821,12 @@ export const clientMethods = {
       c = this.clock,
       flown = this.byId.get(w.possessedEntityId),
       mates = flown && !flown.dead ? flown.squad : null;
-    // Through the pilot's jump and for MATE_SHIFT seconds after it, their squadmates are drawn shifted by how far the
-    // host's copy of the pilot's craft is behind it here, fading out, so the squadron comes out of the jump together.
-    if (flown?.hyper) {
-      this.mateShiftUntil = w.time + MATE_SHIFT;
-      this.mateShift = null;
-    }
-    const fade = mates && this.mateShift ? Math.max(0, Math.min(1, ((this.mateShiftUntil || 0) - w.time) / MATE_SHIFT)) : 0;
+    // The pilot's squadmates fly with the host's copy of the pilot's craft, which is behind it here: they are drawn
+    // shifted by how far (mateShift), so the squadron flies together on this page too. Not through the pilot's jump,
+    // where the jump has them all; and less for a squadmate further from that copy (MATE_NEAR, MATE_FAR).
+    if (flown?.hyper) this.mateShift = null;
+    const shift = mates && this.mateShift,
+      near2 = MATE_NEAR * MATE_NEAR;
     for (const [id, T] of this.track) {
       const u = this.byId.get(id);
       if (!u || u.dead || !T.s.length) continue;
@@ -861,7 +860,7 @@ export const clientMethods = {
         const hx = a.x + (b.x - a.x) * k,
           hy = a.y + (b.y - a.y) * k,
           hz = a.z + (b.z - a.z) * k;
-        this.mateShift = { x: u.x - hx, y: u.y - hy, z: (u.z || 0) - hz };
+        this.mateShift = { x: u.x - hx, y: u.y - hy, z: (u.z || 0) - hz, hx, hy, hz };
       }
       if (u.hyper || w.isPossessed(u)) continue;
       // (a page's jump can end a moment before the host's does in the news: a place on the way in, far behind it, is
@@ -871,10 +870,12 @@ export const clientMethods = {
       u.x = a.x + (b.x - a.x) * k;
       u.y = a.y + (b.y - a.y) * k;
       u.z = a.z + (b.z - a.z) * k;
-      if (fade > 0 && u.squad === mates) {
-        u.x += this.mateShift.x * fade;
-        u.y += this.mateShift.y * fade;
-        u.z += this.mateShift.z * fade;
+      if (shift && u.squad === mates) {
+        const d2 = (u.x - shift.hx) ** 2 + (u.y - shift.hy) ** 2 + (u.z - shift.hz) ** 2,
+          k = d2 <= near2 ? 1 : Math.max(0, (MATE_FAR - Math.sqrt(d2)) / (MATE_FAR - MATE_NEAR));
+        u.x += shift.x * k;
+        u.y += shift.y * k;
+        u.z += shift.z * k;
       }
       u.heading = lerpA(a.h, b.h, k);
       u.pitch = lerpA(a.p, b.p, k);
