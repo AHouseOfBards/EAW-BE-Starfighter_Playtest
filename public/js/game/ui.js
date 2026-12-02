@@ -15,7 +15,7 @@ import { ids } from './commands.js';
 import { encodeDirectState } from './spacebattlehooks.js';
 import { showLiveScoreboard, hideLiveScoreboard } from './starfighterscoreboard.js';
 import { CommandBar } from './hud.js';
-import { pressed, held, groupKey, withKey, bothButtonsRotate, keysOf, keyName, edgePan, mouseBind, scrollScale, actionAllowed } from './keybinds.js';
+import { ACTIONS, pressed, held, groupKey, withKey, bothButtonsRotate, keysOf, keyName, edgePan, mouseBind, scrollScale, actionAllowed } from './keybinds.js';
 import { AcademyLessons } from './flightacademyui.js';
 // The flight keys that are held rather than pressed (keybinds.js FLIGHT_*)
 // Seconds left on a battle clock that are called out; how often (ms) a tail and leaving the battle sound at most, and
@@ -27,6 +27,8 @@ const SF_OOB_ALARM_EVERY = 2000;
 // How many of the craft that hit the pilot's own are kept for Target My Attacker.
 const ATTACKERS_KEPT = 6;
 
+// Space pauses a flying pilot as well as the pause key, unless they have bound Space to a flight control.
+const spacePauses = e => e.code === 'Space' && !ACTIONS.some(a => a.id.startsWith('FLIGHT_') && keysOf(a.id).includes('Space'));
 const HELD_FLIGHT = ['FLIGHT_THROTTLE_UP', 'FLIGHT_THROTTLE_DOWN', 'FLIGHT_ROLL_LEFT', 'FLIGHT_ROLL_RIGHT', 'FLIGHT_BOOST', 'FLIGHT_LOOK_BEHIND'];
 
 // The RTS camera's keys in a Starfighter battle: none held.
@@ -712,13 +714,13 @@ export class UI {
       return;
     }
     // A multiplayer battle cannot pause: in a Starfighter battle the pause key shows the scoreboard while it is held.
-    if ((game.lock || game.sfNet) && this.world?.starfighterMode && (pressed(e, 'PAUSE') || (this.ctl?.battlefront && e.code === 'Space'))) {
+    if ((game.lock || game.sfNet) && this.world?.starfighterMode && (pressed(e, 'PAUSE') || (this.ctl?.battlefront && spacePauses(e)))) {
       e.preventDefault();
       this.liveScoreKey = e.code;
       this.holdLiveScoreboard('key', true);
       return;
     }
-    if (this.ctl?.battlefront && (e.code === 'Space' || pressed(e, 'PAUSE'))) {
+    if (this.ctl?.battlefront && (spacePauses(e) || pressed(e, 'PAUSE'))) {
       e.preventDefault();
       game.togglePause();
       return;
@@ -934,7 +936,7 @@ export class UI {
         return;
       }
       // (the held flight keys are read each frame; here they only keep the key from anything else)
-      if (HELD_FLIGHT.some(id => pressed(e, id)) || e.code === 'Space') return;
+      if (HELD_FLIGHT.some(id => pressed(e, id)) || spacePauses(e)) return;
     }
     if (pressed(e, 'DIRECT_VIEW') && this.direct && !this.ctl?.battlefront) {
       this.toggleChase();

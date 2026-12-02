@@ -1509,8 +1509,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           title: 'KB+M · COMBAT & SQUAD',
           x: 302,
           rows: [
-            ['Left Click', 'Fire Lasers'],
-            ['Right Click', state.sfMode ? 'Alternate Fire' : 'Torpedo / Missile'],
+            ['Left Click', 'Fire Blasters'],
+            ['Right Click', !state.sfMode ? 'Torpedo / Missile' : state.altFire === 'ion' ? 'Ion Shot' : state.altFire ? 'Linked Shot' : state.ordnanceKind === 'missile' ? 'Fire Missile' : 'Fire Torpedo'],
             [keysText('FLIGHT_TARGET'), 'Target Ahead'],
             [keysText('FLIGHT_NEAREST'), 'Target Nearest Enemy'],
             [keysText('FLIGHT_TARGET_ATTACKER'), 'Target My Attacker'],
@@ -1521,10 +1521,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             [keysText('FLIGHT_WING_FORM'), 'Wing: Form Up'],
             [keysText('FLIGHT_WING_SPACING'), 'Cycle Spacing'],
             [keysText('FLIGHT_WING_FORMATION'), 'Cycle Formation'],
-            ['Space', 'Pause / Unpause'],
+            [`Space / ${keysText('PAUSE')}`, 'Pause / Unpause'],
             [`${keysText('FLIGHT_SQUAD_PREV')} / ${keysText('FLIGHT_SQUAD_NEXT')}`, 'Hop Squadron'],
             [keysText('FLIGHT_CONTROLS'), 'Controls'],
-            ['V / Esc', 'Return to RTS']
+            state.sfMode ? ['Esc', 'Menu'] : ['V / Esc', 'Return to RTS']
           ]
         },
         {
@@ -1534,8 +1534,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ['Right Stick', 'Pitch & Yaw'],
             ['Left Stick', 'Throttle & Roll'],
             ['L3 (Hold)', 'Afterburner'],
-            ['RT', 'Fire Lasers'],
-            ['RB', state.sfMode ? 'Alternate Fire' : 'Torpedo / Missile'],
+            ['RT', 'Fire Blasters'],
+            ['RB', !state.sfMode ? 'Torpedo / Missile' : state.altFire === 'ion' ? 'Ion Shot' : state.altFire ? 'Linked Shot' : state.ordnanceKind === 'missile' ? 'Fire Missile' : 'Fire Torpedo'],
             ['LT', 'Target Ahead'],
             ['A', 'Cycle Hardpoint'],
             ['X', 'Toggle S-Foils'],
