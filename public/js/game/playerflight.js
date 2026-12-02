@@ -2,11 +2,14 @@
 // boost and S-foils. State and arithmetic only, so it runs in the page and in Node tests alike.
 
 import { sbfLog, sbfThrottle } from './battlefrontlog.js';
-import { BOOST_REGEN, STARFIGHTER_PROFILES, starfighterHasSFoils, starfighterProfileForType } from './starfighterdefs.js';
+import { BOOST_REGEN, STARFIGHTER_PROFILES, TURN_AT_SPEED, starfighterHasSFoils, starfighterProfileForType } from './starfighterdefs.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 export const THROTTLE_PRESETS = [0, 0.33, 0.66, 1.0];
+// In the Starfighter modes the throttle stops at the speed a craft turns best at (TURN_AT_SPEED.bestThrottle) until it
+// has been pushed this much further (a share of the whole throttle: about a tenth of a second on the keys).
+export const NOTCH_GRIP = 0.12;
 export const FOTG_XWING_PHYSICS = STARFIGHTER_PROFILES.xwing;
 export const playerPhysicsForShip = starfighterProfileForType;
 export const shipHasSFoils = starfighterHasSFoils;
@@ -36,6 +39,8 @@ export class PlayerFlightInput {
     this.boostLockout = false;
     this.cameraMode = 'chase'; // 'chase' | 'cockpit'
     this.invertPitch = false;
+    this.notch = false; // the throttle's best-turn notch (Starfighter modes; ui.js sets it)
+    this.notchPush = 0; // how far the throttle has been pushed while held at the notch
     this.loadPreferences();
     // Xbox / standard Gamepad state
     this.padConnected = false;
@@ -236,7 +241,21 @@ export class PlayerFlightInput {
 
   stepThrottle(delta) {
     const prev = this.throttle;
-    this.throttle = clamp(this.throttle + delta, 0, 1);
+    let next = clamp(prev + delta, 0, 1);
+    if (this.notch && delta) {
+      const N = TURN_AT_SPEED.bestThrottle;
+      if (prev === N) {
+        // held at the notch: pushed far enough one way, it goes on by what was pushed past the grip
+        this.notchPush = (Math.sign(this.notchPush) === Math.sign(delta) ? this.notchPush : 0) + delta;
+        if (Math.abs(this.notchPush) < NOTCH_GRIP) return;
+        next = clamp(N + Math.sign(delta) * Math.max(1e-3, Math.abs(this.notchPush) - NOTCH_GRIP), 0, 1);
+        this.notchPush = 0;
+      } else if ((prev - N) * (next - N) <= 0) {
+        next = N;
+        this.notchPush = 0;
+      }
+    }
+    this.throttle = next;
     if (Math.abs(this.throttle - prev) > 0.01) {
       sbfThrottle('throttle', 400, 'FlightInput', 'throttle changed', { throttle: Math.round(this.throttle * 100) + '%' });
     }

@@ -22,6 +22,9 @@ const SF_CLOCK_CALLS = [60, 10];
 const SF_TAIL_ALARM_EVERY = 15000;
 const SF_TAIL_HOLD = 1500;
 const SF_OOB_ALARM_EVERY = 2000;
+// How many of the craft that hit the pilot's own are kept for Lock My Attacker.
+const ATTACKERS_KEPT = 6;
+
 const HELD_FLIGHT = ['FLIGHT_THROTTLE_UP', 'FLIGHT_THROTTLE_DOWN', 'FLIGHT_ROLL_LEFT', 'FLIGHT_ROLL_RIGHT', 'FLIGHT_BOOST', 'FLIGHT_LOOK_BEHIND'];
 
 // The RTS camera's keys in a Starfighter battle: none held.
@@ -290,6 +293,9 @@ export class UI {
       { passive: false }
     );
     this.sfNotices = new SfNotices();
+    // (noteAttacker)
+    this.attackers = [];
+    this.attackersOf = null;
     on(window, 'keydown', e => this.keyDown(e));
     on(window, 'keyup', e => {
       this.keys.delete(e.code);
@@ -854,6 +860,37 @@ export class UI {
           this.torpedoLockTimer = 0;
           sbfLog('Targeting', `locked nearest enemy ${picked.type?.name || picked.id}`);
         }
+        return;
+      }
+      if (pressed(e, 'FLIGHT_TARGET_ATTACKER')) {
+        const lead = this.direct.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct;
+        if (!lead) return;
+        this.noteAttacker(lead);
+        const picked = this.attackers.find(u => this.canLockTarget(u, lead));
+        if (picked) {
+          this.battlefrontTarget = picked;
+          this.battlefrontTargetHp = this.pickHardpointNearAim(lead, picked);
+          this.torpedoLockTimer = 0;
+          sbfLog('Targeting', `locked attacker ${picked.type?.name || picked.id}`);
+        }
+        return;
+      }
+      if (pressed(e, 'FLIGHT_TARGET_OBJECTIVE')) {
+        const lead = this.direct.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct;
+        const mode = this.world?.starfighterMode;
+        if (!lead || !mode?.objectiveUnits) return;
+        // the nearest one; pressed again, the next nearest
+        const d2 = u => (u.x - lead.x) ** 2 + (u.y - lead.y) ** 2 + ((u.z || 0) - (lead.z || 0)) ** 2;
+        const list = mode
+          .objectiveUnits(this.player)
+          .filter(u => this.canLockTarget(u, lead))
+          .sort((a, b) => d2(a) - d2(b));
+        if (!list.length) return;
+        const picked = list[(list.indexOf(this.battlefrontTarget) + 1) % list.length];
+        this.battlefrontTarget = picked;
+        this.battlefrontTargetHp = this.pickHardpointNearAim(lead, picked);
+        this.torpedoLockTimer = 0;
+        sbfLog('Targeting', `locked objective ${picked.type?.name || picked.id}`);
         return;
       }
       if (pressed(e, 'FLIGHT_HARDPOINT')) {
@@ -2155,6 +2192,8 @@ export class UI {
       if (this.world && !this.game.lock && !this.world.isPossessed?.(lead))
         this.world.setPossessed ? this.world.setPossessed(this.player, lead.id) : (this.world.possessedEntityId = lead.id);
       const fi = (this.flightInput ||= new PlayerFlightInput());
+      fi.notch = !!this.world?.starfighterMode;
+      this.noteAttacker(lead);
       const canSFoils = shipHasSFoils(lead);
       if (!canSFoils && fi.sFoils === false) fi.sFoils = true;
       // (a menu over the battle has the controller, and the craft flies straight on)
@@ -3638,6 +3677,31 @@ export class UI {
     return this.game.observer ? this.world.viewerSees(s) : this.world.canSee(this.player, s);
   }
 
+  // Whether `u` is something the pilot flying `lead` can lock: an enemy they can see, not scenery (a Fleet Battle set
+  // piece, a nebula), not invincible or just arrived.
+  canLockTarget(u, lead) {
+    if (!u || u.dead || u.sfInvincible || u.sfSetPiece || !u.player || u.player.id < 0 || u.player.team === lead.player.team || !this.world.viewerSees(u)) return false;
+    if ((u.spawnProtectUntil || 0) > this.world.time) return false;
+    if (u.isPad && !(u.maxHealth > 0)) return false;
+    return !(u.type && (u.type.bool('Is_Nebula') || u.type.bool('Is_Ion_Storm')));
+  }
+
+  // Who has hit the craft the pilot is flying, the latest first (a few of them, for Lock My Attacker): the same craft
+  // again moves to the front. A new craft starts a new list.
+  noteAttacker(lead) {
+    if (this.attackersOf !== lead) {
+      this.attackersOf = lead;
+      this.attackers.length = 0;
+    }
+    let a = lead.hitFrom || lead.lastAttacker;
+    if (a?.isSquad) a = a.fighters.find(f => !f.dead);
+    if (!a || a.dead || a === this.attackers[0]) return;
+    const i = this.attackers.indexOf(a);
+    if (i >= 0) this.attackers.splice(i, 1);
+    this.attackers.unshift(a);
+    if (this.attackers.length > ATTACKERS_KEPT) this.attackers.length = ATTACKERS_KEPT;
+  }
+
   findTargetInFront(lead) {
     const cp = Math.cos(lead.pitch || 0);
     const fx = Math.cos(lead.heading) * cp,
@@ -3647,10 +3711,7 @@ export class UI {
       let best = null,
         bestScore = Infinity;
       for (const u of this.world.units) {
-        if (u.dead || u.sfInvincible || u.sfSetPiece || u.player.id < 0 || u.player.team === lead.player.team || !this.world.viewerSees(u)) continue;
-        if ((u.spawnProtectUntil || 0) > this.world.time) continue;
-        if (u.isPad && !(u.maxHealth > 0)) continue;
-        if (u.type && (u.type.bool('Is_Nebula') || u.type.bool('Is_Ion_Storm'))) continue;
+        if (!this.canLockTarget(u, lead)) continue;
         const dx = u.x - lead.x,
           dy = u.y - lead.y,
           dz = (u.z || 0) - (lead.z || 0);

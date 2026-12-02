@@ -33,7 +33,7 @@ export const hostMethods = {
       const was = u.dead;
       kill.call(this, u, attacker);
       if (!was && u.dead && self.known.has(u.id)) {
-        self.known.delete(u.id);
+        self.forget(u.id);
         self.events.push(['k', u.id, encodeRef(attacker) ?? null, r1(u.x), r1(u.y), r1(u.z || 0)]);
       }
     };
@@ -244,7 +244,8 @@ export const hostMethods = {
       return m.k === 'hello' ? this.hello(from, m, P) : this.seatFor(from, P, m.team);
     }
     if (m.k === 'sf-ready') {
-      if (P.ready) return;
+      // (one from a page still on an earlier battle on this room)
+      if (P.ready || m.ep >>> 0 !== this.battleId) return;
       if (!P.player) P.player = this.world.players.find(x => x.peer === from) || null;
       // (the battle's stream is for pilots with a seat, and the lobby's spectators)
       const S = this.game.setup || {};
@@ -490,8 +491,14 @@ export const hostMethods = {
     for (const [id, e] of this.known)
       if (e.dead) {
         out.push(id);
-        this.known.delete(id);
+        this.forget(id);
       }
+  },
+
+  // A ship or squadron the pages no longer have: no page needs to be told it is still.
+  forget(id) {
+    this.known.delete(id);
+    for (const P of this.peers.values()) P.still?.delete(id);
   },
 
   rosterFor(P) {
@@ -502,6 +509,7 @@ export const hostMethods = {
     const flat = modeFlat(w.starfighterMode || {});
     return {
       k: 'sf-all',
+      ep: this.battleId,
       t: w.time,
       me: P.player ? P.player.id : -1,
       pl: this.playerRows(),
