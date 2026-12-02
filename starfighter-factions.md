@@ -48,7 +48,7 @@ export const SF_FACTIONS = {
 
 ## 2. Ship slots
 
-"Capital ship" means two things: in the game it is any ship that isn't a starfighter, but here **Capital** is only the battle-line ship class. A ship's class here is decided by what it is (size, hull and role), **not** by the mod's category. FotR calls the Venator a "frigate"; it is still our Capital for the Republic.
+"Capital ship" means two things: in the game it is any ship that isn't a starfighter, but here **Capital** is only the battle-line ship class. A ship's class here is decided by what it is (size, hull and role), **not** by the mod's category. FotR calls the Venator a "frigate"; it is still our Capital for the Republic. Some rows also use it as a heavy warship: the Republic's Fleet Battle heavy lanes, and Pentastar's Cruiser slot.
 
 | Slot | What it is | Used by (today's field) | Examples |
 |---|---|---|---|
@@ -167,8 +167,8 @@ FotR's engine factions: "Empire" = Galactic Republic, "Rebel" = Confederacy, plu
 | Slot | Galactic Republic | Confederacy (CIS) | Hutt Cartels |
 |---|---|---|---|
 | Command | Praetor-I Battlecruiser; Procurator | Subjugator; Lucrehulk Battleship | Dor'bulla Warship |
-| Capital | Venator (2) + Imperator ISD-I (1) | Providence Dreadnought (2) + Recusant Dreadnought (1) | Vontor Destroyer; Voracious Carrier |
-| Cruiser | Victory-I; Dreadnaught (`REP_DHC`) | Recusant Light Destroyer; Bulwark-I | Karagga Destroyer; Szajin Cruiser |
+| Capital | Venator (5) + Imperator ISD-I (1) | Providence Dreadnought (2) + Recusant Dreadnought (1) | Vontor Destroyer; Voracious Carrier |
+| Cruiser | Victory-I; Dreadnaught (`REP_DHC`); Fleet Battle heavy lanes: Venator (2) + Victory-I (1) + Dreadnaught (1) | Recusant Light Destroyer (3) + Bulwark-I (1) | Karagga Destroyer; Szajin Cruiser |
 | Frigate | Acclamator-I (Assault); Acclamator-II | Munificent Star Frigate | Kossak Frigate; Barabbula Frigate |
 | Escort Frigate | Pelta; Arquitens | Diamond Cruiser; Lupus Missile Frigate | Juvard Frigate |
 | Carrier | Acclamator-I (Carrier); Starbolt | Providence Carrier; Captor | Ubrikkian Cruiser† |
@@ -222,7 +222,7 @@ TR has ten playable factions. Nine are offered; Hapes is not.
 | Command | Home One Type; Mediator; Starhawk-I | Allegiance; Praetor-II; Tagge |
 | Capital | **Nebula** (2) + MC80b (1) + MC90 (1) | **Imperial-I** (2) + **Imperial-II** (1) (+Tector) |
 | Cruiser | Dauntless; Majestic; MC75 | Victory-I; Victory-II; Procursator |
-| Frigate | Assault Frigate-II; MC40a; Liberator | Acclamator-II; Imperial DHC; Vindicator |
+| Frigate | Assault Frigate-I (2) + Nebulon-B (early) (2) + Assault Frigate-II (1) + MC40a (1) | Strike Cruiser (2) + Imperial DHC (2) + Vindicator (2) + Acclamator-II (1) |
 | Escort Frigate | Nebulon-B (early); Belarus | Lancer Frigate; Patrol Nebulon-B |
 | Carrier | Endurance; Quasar Fire | Ton-Falk Escort Carrier; Imperial Escort Carrier |
 | Corvette | CR90; Corona; Warrior Gunship; Marauder | Carrack; Crusader; IPV-1 |
@@ -233,14 +233,14 @@ TR has ten playable factions. Nine are offered; Hapes is not.
 
 | Faction | Command | Capital | Cruiser | Escort Frigate | Carrier |
 |---|---|---|---|---|---|
-| Hutt Cartels | Dor'bulla Warship | Vontor; Karabos | Karagga; Szajin | Juvard | Batil Carrier |
-| Eriadu Authority | Torpedo Sphere; Allegiance | Imperial-I/II | Victory-I/II | Arquitens | Imperial Escort Carrier |
-| Greater Maldrood | Tagge; Altor | Imperial-I/II; Tector | Victory-I/II; Vindicator | Tartan | Imperial Escort Carrier |
-| Pentastar | Praetor Carrier; Tagge | Imperial-I; Secutor; Tector | Procursator; Victory-II | Tartan; Trenchant | Ton-Falk |
-| Zsinj's Empire | Sorannan (Iron Fist type) | Imperial-I/II; Aggressor | Victory-II; Dragon | Lancer; Nebulon-B | Quasar Fire |
-| Corporate Sector | Lucrehulk; Bulwark-III | Bulwark-II; Invincible; Keldabe | Dauntless; Recusant | Nebulon-B; Marauder | Dreadnaught Heavy Carrier |
+| Hutt Cartels | Dor'bulla Warship | Vontor (2) + Karabos (1) | Karagga; Szajin | Juvard | Batil Carrier |
+| Eriadu Authority | Torpedo Sphere; Allegiance | Imperial-I/II | Victory-I | Arquitens | Imperial Escort Carrier |
+| Greater Maldrood | Tagge; Altor | Imperial-I/II; Tector | Crimson Victory-II (2) + Victory-I (1) | Tartan | Imperial Escort Carrier |
+| Pentastar | Praetor Carrier; Tagge | Imperial-I; Secutor; Tector | Procursator; Venator | Tartan; Trenchant | Ton-Falk |
+| Zsinj's Empire | Sorannan (Iron Fist type) | Imperial-I/II; Aggressor | Victory-II (2) + Dragon (1) | Lancer; Nebulon-B | Quasar Fire |
+| Corporate Sector | Lucrehulk; Bulwark-III | Invincible (3) + Bulwark-II (1) + Keldabe (1) | CSA Victory-I (2) + Bulwark-I (1) + Recusant (1) | Nebulon-B; Marauder | Dreadnaught Heavy Carrier |
 
-The frigate, corvette and convoy slots for the warlords come from their lists in `sum-tr.txt` (for example, Maldrood: Acclamator-II, Carrack, Customs Corvette; Corporate Sector: Munificent, Etti Lighter). I'll fill them during the build and check each type exists.
+The frigate, corvette and convoy slots for the warlords come from their lists in `sum-tr.txt` (for example, Maldrood: Vindicator, Strike Cruiser, Carrack, Customs Corvette; Corporate Sector: Liberator, Gladiator-I, Etti Lighter). I'll fill them during the build and check each type exists.
 
 ## 9. Build order
 

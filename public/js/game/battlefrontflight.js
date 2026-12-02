@@ -16,7 +16,7 @@ import {
   shipRoleProfile,
   SHIP_ROLE
 } from './fotgflightai.js';
-import { sfCraftFlight, starfighterCapabilities } from './starfighterdefs.js';
+import { sfCraftFlight, sfTurnAtSpeed, starfighterCapabilities } from './starfighterdefs.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // The piloted craft's own soft altitude leash, widened with the AI's for a Fleet Battle (setPlayerZLeash).
@@ -94,14 +94,19 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       k = Math.max(k, 1.25);
     }
 
-    // Smooth afterburner ramp-up and coast-down (prevents instant forward/back jump).
+    // Smooth afterburner ramp-up and coast-down (prevents instant forward/back jump). In the Starfighter modes a boost
+    // takes the craft quickly up to its full-throttle speed and no further (sfcruise.js).
     const boostTarget = D.boost ? 1 : 0;
     const boostRate = D.boost ? 1.1 : 0.75;
     st.boostBlend = (st.boostBlend || 0) + (boostTarget - (st.boostBlend || 0)) * Math.min(1, dt * boostRate);
+    const fullPace = maxPace * (effectiveSFoilsClosed ? 1.25 : 1);
     if (st.boostBlend > 0.005) {
-      const bScale = 1 + 0.45 * st.boostBlend;
-      pace *= bScale;
-      k = Math.max(k, bScale);
+      if (world.starfighterMode) pace += (fullPace - pace) * (D.boost ? 1 : st.boostBlend);
+      else {
+        const bScale = 1 + 0.45 * st.boostBlend;
+        pace *= bScale;
+        k = Math.max(k, bScale);
+      }
     }
 
     if (st.prevSFoils === undefined) st.prevSFoils = !effectiveSFoilsClosed;
@@ -119,10 +124,11 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       }
     }
 
-    // Quaternion 6DoF player flight physics with Squadrons-style throttle sweet spot & per-ship damping.
+    // Quaternion 6DoF player flight physics with Squadrons-style throttle sweet spot & per-ship damping. (In the
+    // Starfighter modes the sweet spot is the craft's speed, not its throttle: sfTurnAtSpeed.)
     const sweet = 1.2 - 0.3 * Math.min(1, Math.abs(tNorm - 0.58) / 0.42);
     const boostTurnScale = (st.boostBlend || 0) > 0.05 ? 1 - 0.18 * st.boostBlend : 1;
-    const agil = sweet * boostTurnScale;
+    const agil = world.starfighterMode ? sfTurnAtSpeed((u.speed || 0) / Math.max(1, maxPace), minFrac) : sweet * boostTurnScale;
     const dampK = Math.min(1, dt / phys.rotDamp);
     const rollDampK = Math.min(1, dt / phys.rollDamp);
     const targetYawVel = -clamp(D.turn, -1, 1) * phys.yawRate * agil;
@@ -185,16 +191,16 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
     const turnLoad = Math.min(1, Math.hypot((st.rotVelYaw || 0) / Math.max(0.1, phys.yawRate), (st.rotVelPitch || 0) / Math.max(0.1, phys.pitchRate)));
     const turnBleed = (st.boostBlend > 0.1 ? 0.12 : 0.24) * turnLoad * turnLoad;
     if (weighty) {
-      // Cruising (sfcruise.js). Neither it, closed S-foils nor a boost adds to another past the craft's fastest.
+      // Cruising (sfcruise.js). Closed S-foils add nothing to it past the craft's fastest.
       const cruising = stepCruise(world, u, dt, {
         top: maxPace,
-        from: maxPace * (effectiveSFoilsClosed ? 1.25 : 1),
+        from: fullPace,
         ready: D.boost || tNorm > 0.95,
         load: turnLoad,
         boosting: !!D.boost,
         firing: (D.firing && !effectiveSFoilsClosed) || !!D.fireTorp
       });
-      pace = Math.min(Math.max(cruiseSpeed(u, maxPace), maxPace * 1.45), Math.max(pace, cruising));
+      pace = Math.min(Math.max(cruiseSpeed(u, maxPace), fullPace), Math.max(pace, cruising));
     }
     pace = Math.max(minPace, pace * (1 - turnBleed) * (1 - FLIGHT_WEIGHT.drag * Math.min(1, slide / FLIGHT_WEIGHT.most)));
     st.collCalmTimer = Math.max(0, (st.collCalmTimer || 0) - dt);
@@ -655,7 +661,8 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       gz = clamp(pz + fz * 260, Z_LEASH_MIN, Z_LEASH_MAX);
       const wBoostTgt = D.boost ? 1 : 0;
       st.boostBlend = (st.boostBlend || 0) + (wBoostTgt - (st.boostBlend || 0)) * Math.min(1, dt * (D.boost ? 1.1 : 0.75));
-      const wBoostScale = st.boostBlend > 0.005 ? 1 + 0.45 * st.boostBlend : 1;
+      // (in the Starfighter modes a boost goes no faster than full throttle, as the leader's)
+      const wBoostScale = st.boostBlend > 0.005 && !world.starfighterMode ? 1 + 0.45 * st.boostBlend : 1;
       const catchup = clamp((distToSlot - 25) / 100, 0, 1);
       // They cruise with their leader, each by the same rules, so one that is hit falls back to its ordinary speed.
       let cruiseTop = 0;

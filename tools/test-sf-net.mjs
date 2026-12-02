@@ -372,16 +372,19 @@ async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'E
   // what is shown moves (poses, shots in flight, effects). A new piece of the simulation that changes state on the
   // copy fails here.
   {
-    // (what was sent before is all in, and shown; a ship lost meanwhile must be one the host has lost)
-    const had = C.units.filter(u => !u.dead).map(u => u.id);
+    // (what was sent before is all in, and shown; a ship lost meanwhile must be one the host has lost, or one already
+    // jumping out when the host's news stopped: the host started that, and the copy only plays it out)
+    const had = C.units.filter(u => !u.dead && !u.hyper?.out).map(u => u.id);
     for (let k = 0; k < 45; k++) C.update(STEP);
     const own = had.filter(id => !C.units.some(u => u.id === id && !u.dead) && H.units.some(u => u.id === id && !u.dead));
     assert.deepEqual(own, [], `${kind}: the copy lost ships on its own`);
+    // (and the ships already jumping out, and their squadrons: the host started that, and the copy plays it out)
+    const leaving = new Set(C.units.filter(u => u.hyper?.out).flatMap(u => [u.id, u.squad?.id]));
     const state = () =>
       JSON.stringify({
         // (the dead are only waiting to be cleared away; one that dies here is missing afterwards)
-        units: C.units.filter(u => !u.dead).map(u => [u.id, r(u.health), r(u.shield), (u.hardpoints || []).map(h => [!!h.alive, r(h.health)]), u.statuses?.length || 0]),
-        squads: C.squads.map(q => [q.id, !!q.dead, q.fighters.length]),
+        units: C.units.filter(u => !u.dead && !leaving.has(u.id)).map(u => [u.id, r(u.health), r(u.shield), (u.hardpoints || []).map(h => [!!h.alive, r(h.health)]), u.statuses?.length || 0]),
+        squads: C.squads.filter(q => !leaving.has(q.id)).map(q => [q.id, !!q.dead, q.fighters.length]),
         players: C.players.map(p => [p.id, p.team?.id, p.credits, JSON.stringify(p.stats || {})]),
         mode: [...modeFlat(C.starfighterMode)].filter(([k]) => !QUIET_MODE.has(k.split('|').pop()))
       });

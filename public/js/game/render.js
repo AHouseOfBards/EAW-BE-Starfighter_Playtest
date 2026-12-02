@@ -1568,7 +1568,9 @@ export class Renderer {
     };
   }
 
-  startShotFx(p, look) {
+  startShotFx(p, look, world) {
+    // (a shot's effects tilt with it in the flown modes only)
+    const tilt = !!(world?.starfighterMode || world?.fotgAI);
     const scale = p.def._shotModel.scale * (p.vfx || 1),
       hs = [];
     for (const px of look.proxies) {
@@ -1601,7 +1603,7 @@ export class Renderer {
         f.z = p.z + az * lx - dz * ly + uz * lz;
         f.rot = Math.atan2(dy, dx) + Math.PI / 2;
         f.roll = 0;
-        f.pitch = Math.asin(Math.max(-1, Math.min(1, dz)));
+        f.pitch = tilt ? Math.asin(Math.max(-1, Math.min(1, dz))) : 0;
         f.scale = SHOT_FX_SCALE ? scale : p.vfx || 1;
         f.vx = p.vx;
         f.vy = p.vy;
@@ -1642,7 +1644,7 @@ export class Renderer {
         f.z = u.z + lz;
         f.rot = u.heading + Math.PI / 2;
         f.roll = ro;
-        f.pitch = pi;
+        f.pitch = u.world?.starfighterMode || u.world?.fotgAI ? pi : 0;
         const boostK = px.engine && u.id === u.world?.possessedEntityId ? this.chase?.boosting || 0 : 0;
         // (a craft's engine effects sized by its speed in the Starfighter modes)
         const spdK = px.engine && u.isFighter && u.world?.starfighterMode ? 0.4 + 0.65 * Math.min(1.3, (u.speed || 0) / Math.max(1, u.maxSpeed || 1)) : 1;
@@ -1665,7 +1667,7 @@ export class Renderer {
       // (carried with the craft in the Starfighter modes; trailing behind it elsewhere, as the game draws them)
       { points: u.proxyPoints(px), basis: u.proxyBasis(px), local: !!u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)) }
     );
-    px.engine = /engine/i.test(px.name) || /^pe_/i.test(px.name);
+    px.engine = /engine/i.test(px.name) || (!!u.world?.starfighterMode && /^pe_/i.test(px.name));
     px.sys = sys;
     u.fxReach = Math.max(u.fxReach, particleReach(px.name) + Math.hypot(l.x, l.y, l.z));
     return true;
@@ -1866,7 +1868,7 @@ export class Renderer {
       if (tg) {
         let ox = u.x,
           oy = u.y,
-          oz = u.z + u.height * 0.5;
+          oz = u.z + (t.hp && !u.world?.starfighterMode ? t.hp.local.z : u.height * 0.5);
         if (t.hp && u.world?.starfighterMode) {
           const ch = Math.cos(u.heading),
             sh = Math.sin(u.heading);
@@ -1986,7 +1988,7 @@ export class Renderer {
     planetClock.value += dt;
     if (this.cameraOverride) this.cameraOverride(dt);
     else {
-      if (!(this.chase && this.chase.active && this.chase.k >= 0.999)) this.rig.apply(dt);
+      if (!(this.chase && this.chase.active && this.chase.k >= 0.999 && this.chase.mode !== 'orbit')) this.rig.apply(dt);
       if (this.chase && this.chase.active) this.chase.frame(this.camera, this.rig.x, this.rig.y, 0, null, this.scene, world);
     }
     if (this.chase) this.chase.updateHyperspaceTunnel(this.camera, this.scene, dt);
@@ -2122,9 +2124,23 @@ export class Renderer {
         if (!(P._cr ??= P.num('Projectile_Custom_Render', 0)) && !(P._sm ??= P.str('Space_Model_Name'))) continue;
         const inv = 1 / p.speed;
         const look = this.shotModels.lookOf(p.def);
-        if (p.fxs === null) p.fxs = look && look.proxies.length ? this.startShotFx(p, look) : NO_FX;
+        // (a mod's bolt can carry a flash that starts at the gun, and a wide glow, which from its own cockpit would fill
+        // the view: the pilot's bolts fly without the flash there, and without the glow until they are clear of it)
+        const own = !!(world.starfighterMode && look?.parts.length) && !p.missile && this.chase?.inCockpit && p.from && p.from.id === world.possessedEntityId;
+        if (p.fxs === null) p.fxs = look && look.proxies.length && !own ? this.startShotFx(p, look, world) : NO_FX;
         if (look) {
-          if (look.parts.length) this.shotModels.add(look.parts, p.def._shotModel.scale * (p.vfx || 1), p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv);
+          if (look.parts.length)
+            this.shotModels.add(
+              look.parts,
+              p.def._shotModel.scale * (p.vfx || 1),
+              p.x,
+              p.y,
+              p.z,
+              p.vx * inv,
+              p.vy * inv,
+              p.vz * inv,
+              own ? Math.hypot(p.x - cpos.x, p.y - cpos.y, p.z - cpos.z) : Infinity
+            );
         } else if (p.missile && p.def.num('Projectile_Custom_Render', 0) > 0) {
           laser(p, inv);
         } else if (p.missile) {
@@ -2293,7 +2309,7 @@ export class Renderer {
         if (u.isMobile && (!u.hyper || flare > 0) && u.engineGlows.length && !(u.isFighter && world.possessedEntityId && u.id === world.possessedEntityId)) {
           const c = Math.cos(u.heading),
             s = Math.sin(u.heading),
-            pi = u.pitch || 0,
+            pi = world.starfighterMode || world.fotgAI ? u.pitch || 0 : 0,
             cpi = Math.cos(pi),
             spi = Math.sin(pi);
           const thrust = (u.retreatFlight || flare ? 1 : 0.55 + 0.45 * Math.min(1, u.speed / (u.maxSpeed || 1))) * (1 + 1.8 * flare);
