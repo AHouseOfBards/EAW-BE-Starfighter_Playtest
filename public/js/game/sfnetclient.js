@@ -10,7 +10,7 @@ import { crash } from './sfcrash.js';
 import { fireSound, weaponFireSound } from './weaponswap.js';
 import { normalizeFighterStats, normalizeLaunched } from './starfighterfleets.js';
 import { sfWeaponVfx } from './shipscale.js';
-import { ANG, BUTTON_SLOTS, HYP, INPUT_EVERY, MATE_SHIFT, REC, RELAY_INPUT_SLOWER, SNAP, SPREAD_OF, decodeRef, fromB64, lerpA, r1, r3, unpackSnap } from './sfnetwire.js';
+import { ANG, BUTTON_SLOTS, HOST_QUIET, HYP, INPUT_EVERY, MATE_SHIFT, REC, RELAY_INPUT_SLOWER, SNAP, SPREAD_OF, decodeRef, fromB64, lerpA, r1, r3, unpackSnap } from './sfnetwire.js';
 
 // What the copy's own step may run of the simulation's methods (World), besides those hookClient puts in their place.
 // Any other does nothing there, and the console says so once: a new method is off until it is put here on purpose.
@@ -190,6 +190,8 @@ export const clientMethods = {
     if (m.k === 'sfNextMatch') this.nextMatch = m;
     else if (m.k === 'kicked') this.hostGone('The host removed you from the game.');
     else if (m.k === 'sf-all') {
+      // (the whole of an earlier battle on this room, come late)
+      if (m.ep >>> 0 !== this.battleId) return;
       if (!this.ready) this.roster(m);
       else if (m.re) this.resync(m);
     } else if (!this.ready) return;
@@ -799,6 +801,19 @@ export const clientMethods = {
     else this.clock += (est - this.clock) * Math.min(1, dt * 2);
     this.pose();
     this.sendInput();
+    this.hostQuiet();
+  },
+
+  // A banner while the host has sent no snapshot for HOST_QUIET, gone when one comes (net.js ends the battle if the
+  // host has left for good).
+  hostQuiet() {
+    const N = this.game.ui?.sfNotices;
+    if (!N) return;
+    const quiet = !this.game.over && !this.world.winner && this.now() - this.recvAt > HOST_QUIET;
+    if (quiet === !!this.quietShown) return;
+    this.quietShown = quiet;
+    if (quiet) N.show('banner', { title: 'LOST CONTACT WITH THE HOST', subtitle: 'WAITING FOR IT TO COME BACK', hostQuiet: true }, 1e9);
+    else N.lists.banner = N.lists.banner.filter(n => !n.hostQuiet);
   },
 
   pose() {
