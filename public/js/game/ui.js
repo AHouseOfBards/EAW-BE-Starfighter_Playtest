@@ -58,6 +58,7 @@ import { sbfLog, sbfWarn, sbfThrottle } from './battlefrontlog.js';
 import { TrackCam, TRACK_LOOK } from './trackcam.js';
 import { playerSpecial, specialTargets } from './superweapon.js';
 import { spaceBarWidth } from './healthbars.js';
+import { officerForFaction } from './sffactions.js';
 // game and mod text goes into markup escaped, so a unit name can't carry HTML
 const html = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -1422,14 +1423,14 @@ export class UI {
   }
 
   // The faction's announcer, as the prefix of its announcements' sound events (RHD, EHD or UHD), from the first of
-  // them it has. A mod's faction may lack the base game's.
+  // them it has. A mod's faction may lack the base game's: in a Starfighter battle it then has its row's officer.
   announcer() {
     const f = this.player?.faction;
     for (const tag of ['Reinforcements_Enroute_SFXEvent', 'SFXEvent_Mission_Added', 'SFXEvent_Space_Base_Under_Attack_Announcement']) {
       const m = /^([A-Z0-9]+HD)_/i.exec(f?.str?.(tag) || '');
       if (m) return m[1].toUpperCase();
     }
-    return '';
+    return this.world?.starfighterMode ? officerForFaction(this.player?.team?.faction || this.player?.factionName) || '' : '';
   }
 
   // A call heard with the HUD off too: the first of the faction's `tags` that this game has, else the first of
@@ -1651,7 +1652,7 @@ export class UI {
     }
     const hud = this.world.starfighterMode.getHudState(this.player);
     this.hangarPicker.show(this.player?.team?.faction || this.player?.factionName, hud);
-    this.playCall(['Reinforcements_Selection_SFXEvent'], ['GUI_Transmission_SFX']);
+    this.playCall(['Reinforcements_Selection_SFXEvent'], ['*_Choose_Reinforcements']);
   }
 
   tickStarfighterMode(dt) {

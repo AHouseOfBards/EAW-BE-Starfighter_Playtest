@@ -4,11 +4,15 @@
 //
 // A row is a faction identity (the Empire, the Rebellion, the Zann Consortium, ...). A source (the base game, or a
 // mod by its Workshop id) gives the row its own ships. A slot lists one type, or a few of the same class to vary
-// between: an entry may carry a weight, ['Imperial_II', 1] beside ['Imperial_I', 2]. A pick never leaves its slot's
+// between: an entry may carry a weight, ['Imperial_II', 1] beside ['Imperial_I', 2], and a cap, the most of it one
+// side fields in a Fleet Battle (['Imperator', 1, 1]: a ship the faction had few of). A pick never leaves its slot's
 // class: a Victory is never a Capital, an ISD never a Cruiser. Data and pure helpers only.
 //
 // Slots (classes by what a ship is, not by the mod's category):
 //   command        the side's super-heavy flagships, which dwarf the rest of its fleet (Fleet Battle's command ship)
+//   dreadnought    (optional) battlecruisers and dreadnoughts, between its capitals and its command ships: Fleet
+//                  Battle fields `dreadnoughts` [fewest, most] of them in its capitals' places, and leads with one
+//                  where the map has no room for a command ship. A row without them fields capitals there.
 //   capital        the battle-line ship (Flash Action's and Deep Strike's flagship, Fleet Battle's capitals)
 //   cruiser        a heavy warship below the line
 //   frigate        a general frigate
@@ -33,6 +37,8 @@ export const HERO_BP_COST = 2200;
 export const HERO_FREIGHTER_BP_COST = 2800;
 
 export const SF_SLOTS = ['command', 'capital', 'cruiser', 'frigate', 'escortFrigate', 'carrier', 'corvette', 'convoy', 'station'];
+// The slots a row may leave out (Fleet Battle's only).
+export const SF_EXTRA_SLOTS = ['dreadnought', 'heavy'];
 export const SF_FIGHTER_KINDS = { multirole: 2, interceptor: 2, bomber: 2, hero: 2 };
 
 // One callsign for each AI pilot a side can have (16, in a Fleet Battle), none repeated.
@@ -52,7 +58,8 @@ const CALLSIGNS = {
   EOTH: ['Spike Two', 'Gray Three', 'Nirauan Four', 'Hand Five', 'Admonitor Six', 'Spike Seven', 'Gray Five', 'Nirauan Two', 'Hand Three', 'Admonitor Four', 'Strikefast Two', 'Frontier Three', 'Strikefast Four', 'Frontier Five', 'Csilla Six', 'Csilla Two']
 };
 
-// The faction rows. `roles` names the ship a mode's older roles take where a slot lists more than one: `raider`
+// The faction rows. `officer` is the base game announcer whose lines (RHD, EHD or UHD) a Starfighter battle plays
+// for a faction whose own game gives it none (the mods leave theirs out). `roles` names the ship a mode's older roles take where a slot lists more than one: `raider`
 // (Flash Action's raiders) and `line` (Fleet Battle's smallest battle-line ship), both from the corvettes. `heavy`
 // lists the ships of a Fleet Battle's heavy lanes where they differ from `cruiser`, all of them from the row's slots.
 // A mod's row also gives `crafts` (each craft's archetype in starfighterdefs.js: the vanilla+ profile it flies with and
@@ -66,6 +73,7 @@ export const SF_FACTIONS = {
   REBELLION: {
     label: 'Rebel Alliance',
     callsigns: CALLSIGNS.REBEL,
+    officer: 'RHD',
     sources: {
       base: {
         command: ['Home_One'],
@@ -96,6 +104,7 @@ export const SF_FACTIONS = {
   EMPIRE: {
     label: 'Galactic Empire',
     callsigns: CALLSIGNS.EMPIRE,
+    officer: 'EHD',
     sources: {
       base: {
         command: ['Executor_Super_Star_Destroyer'],
@@ -121,7 +130,9 @@ export const SF_FACTIONS = {
         ]
       },
       [TR]: {
-        command: ['Skirmish_Praetor_II_Battlecruiser', 'Skirmish_Tagge_Battlecruiser', 'Executor_Star_Dreadnought'],
+        command: ['Executor_Star_Dreadnought', 'Sovereign_Star_Dreadnought'],
+        dreadnought: [['Skirmish_Praetor_II_Battlecruiser', 2], ['Skirmish_Tagge_Battlecruiser', 2]],
+        dreadnoughts: [1, 2],
         capital: [['Skirmish_Imperial_I_Star_Destroyer', 2], ['Skirmish_Imperial_II_Star_Destroyer', 1]],
         cruiser: ['Skirmish_Victory_I_Star_Destroyer', 'Skirmish_Victory_II_Star_Destroyer', 'Skirmish_Procursator_Star_Destroyer'],
         frigate: [['Skirmish_Strike_Cruiser', 2], ['Skirmish_Imperial_DHC', 2], ['Skirmish_Vindicator_Cruiser', 2], ['Skirmish_Acclamator_II', 1]],
@@ -159,6 +170,7 @@ export const SF_FACTIONS = {
   ZANN: {
     label: 'Zann Consortium',
     callsigns: CALLSIGNS.UNDERWORLD,
+    officer: 'UHD',
     sources: {
       base: {
         command: ['Kedalbe_Battleship'], // the Zann Consortium has no super-heavy: its largest battleship leads
@@ -191,12 +203,16 @@ export const SF_FACTIONS = {
   REPUBLIC: {
     label: 'Galactic Republic',
     callsigns: CALLSIGNS.REPUBLIC,
+    officer: 'RHD',
     sources: {
       [FOTR]: {
-        command: ['Skirmish_Praetor_I_Battlecruiser', 'Skirmish_Procurator_Battlecruiser', 'Mandator_II_Dreadnought'],
-        capital: [['Skirmish_Venator_Star_Destroyer', 5], ['Skirmish_Imperator_Star_Destroyer', 1]],
+        command: ['Mandator_II_Dreadnought'],
+        dreadnought: [['Skirmish_Praetor_I_Battlecruiser', 1], ['Skirmish_Procurator_Battlecruiser', 2]],
+        dreadnoughts: [1, 1],
+        // (the Imperator and the Victory were new at the end of the war: few of them)
+        capital: [['Skirmish_Venator_Star_Destroyer', 6], ['Skirmish_Imperator_Star_Destroyer', 1, 1]],
         cruiser: ['Skirmish_Victory_I_Star_Destroyer', 'Skirmish_REP_DHC'],
-        heavy: [['Skirmish_Venator_Star_Destroyer', 2], ['Skirmish_Victory_I_Star_Destroyer', 1], ['Skirmish_REP_DHC', 1]],
+        heavy: [['Skirmish_Venator_Star_Destroyer', 2], ['Skirmish_Victory_I_Star_Destroyer', 1, 1], ['Skirmish_REP_DHC', 1]],
         frigate: ['Skirmish_Acclamator_I_Assault', 'Skirmish_Acclamator_II'],
         escortFrigate: ['Skirmish_Pelta', 'Skirmish_Arquitens'],
         carrier: ['Skirmish_Acclamator_I_Carrier', 'Skirmish_Starbolt'],
@@ -253,9 +269,12 @@ export const SF_FACTIONS = {
     label: 'Confederacy of Independent Systems',
     short: 'Separatists',
     callsigns: CALLSIGNS.CIS,
+    officer: 'EHD',
     sources: {
       [FOTR]: {
-        command: ['Skirmish_Subjugator', 'Skirmish_Lucrehulk_Battleship'],
+        command: ['Skirmish_Subjugator'],
+        dreadnought: ['Skirmish_Lucrehulk_Battleship'],
+        dreadnoughts: [2, 5],
         capital: [['Skirmish_Providence_Dreadnought', 2], ['Skirmish_Recusant_Dreadnought', 1]],
         cruiser: [['Skirmish_Recusant_Light_Destroyer', 3], ['Skirmish_Bulwark_I', 1]],
         frigate: ['Skirmish_Munificent'],
@@ -310,6 +329,7 @@ export const SF_FACTIONS = {
   HUTTS: {
     label: 'Hutt Cartels',
     callsigns: CALLSIGNS.HUTTS,
+    officer: 'UHD',
     sources: {
       [FOTR]: {
         command: ['Skirmish_DorBulla_Warship'],
@@ -401,9 +421,12 @@ export const SF_FACTIONS = {
   NEWREPUBLIC: {
     label: 'New Republic',
     callsigns: CALLSIGNS.NEWREPUBLIC,
+    officer: 'RHD',
     sources: {
       [TR]: {
-        command: ['Skirmish_Home_One_Type', 'Skirmish_Mediator', 'Viscount_Star_Defender'],
+        command: ['Viscount_Star_Defender'],
+        dreadnought: ['Skirmish_Mediator', 'Skirmish_Home_One_Type'],
+        dreadnoughts: [1, 1],
         capital: [['Skirmish_Nebula_Star_Destroyer', 2], ['Skirmish_MC80B_Early', 1], ['Skirmish_MC90', 1]],
         cruiser: ['Skirmish_Dauntless', 'Skirmish_Majestic', 'Skirmish_MC75'],
         frigate: [['Skirmish_Alliance_Assault_Frigate', 2], ['Skirmish_Nebulon_B_Frigate_Early', 2], ['Skirmish_Alliance_Assault_Frigate_II', 1], ['Skirmish_MC40a', 1]],
@@ -442,9 +465,12 @@ export const SF_FACTIONS = {
   ERIADU: {
     label: 'Eriadu Authority',
     callsigns: CALLSIGNS.ERIADU,
+    officer: 'EHD',
     sources: {
       [TR]: {
-        command: ['Praetor_II_Battlecruiser', 'Bellator_Star_Dreadnought', 'Assertor_Star_Dreadnought'],
+        command: ['Assertor_Star_Dreadnought', 'Sovereign_Star_Dreadnought'],
+        dreadnought: [['Praetor_II_Battlecruiser', 2], ['Skirmish_Tagge_Battlecruiser', 1], ['Bellator_Star_Dreadnought', 1, 1]],
+        dreadnoughts: [1, 2],
         capital: [['Skirmish_Imperial_I_Star_Destroyer', 2], ['Skirmish_Imperial_II_Star_Destroyer', 1]],
         cruiser: ['Skirmish_Victory_I_Star_Destroyer'],
         frigate: [['Skirmish_Imperial_I_Frigate', 2], ['Skirmish_Gladiator_I', 2], ['Skirmish_Acclamator_Patrol_Refit', 1]],
@@ -482,9 +508,12 @@ export const SF_FACTIONS = {
   MALDROOD: {
     label: 'Greater Maldrood',
     callsigns: CALLSIGNS.MALDROOD,
+    officer: 'EHD',
     sources: {
       [TR]: {
-        command: ['Skirmish_Tagge_Battlecruiser', 'Bellator_Star_Dreadnought', 'Sovereign_Star_Dreadnought'],
+        command: ['Sovereign_Star_Dreadnought', 'Bellator_Star_Dreadnought'],
+        dreadnought: ['Skirmish_Tagge_Battlecruiser'],
+        dreadnoughts: [1, 1],
         capital: [['Skirmish_Imperial_I_Star_Destroyer', 2], ['Skirmish_Imperial_II_Star_Destroyer', 1], ['Skirmish_Tector_Star_Destroyer', 1]],
         cruiser: [['Skirmish_Crimson_Victory_II_Star_Destroyer', 2], ['Skirmish_Victory_I_Star_Destroyer', 1]],
         frigate: [['Skirmish_Vindicator_Cruiser', 2], ['Skirmish_Strike_Cruiser', 2], ['Skirmish_Acclamator_II', 1], ['Skirmish_Imperial_II_Frigate', 1]],
@@ -522,9 +551,12 @@ export const SF_FACTIONS = {
   PENTASTAR: {
     label: 'Pentastar Alignment',
     callsigns: CALLSIGNS.PENTASTAR,
+    officer: 'EHD',
     sources: {
       [TR]: {
-        command: ['Skirmish_Praetor_Carrier_Battlecruiser', 'Mandator_III_Dreadnought', 'Reaper'],
+        command: ['Reaper', 'Mandator_III_Dreadnought'],
+        dreadnought: [['Skirmish_Praetor_Carrier_Battlecruiser', 2], ['Skirmish_Tagge_Battlecruiser', 1]],
+        dreadnoughts: [1, 2],
         capital: [['Skirmish_Imperial_I_Star_Destroyer', 2], ['Skirmish_Secutor_Star_Destroyer', 1], ['Skirmish_Tector_Star_Destroyer', 1]],
         cruiser: ['Skirmish_Procursator_Star_Destroyer', 'Skirmish_Venator_Star_Destroyer'],
         frigate: ['Skirmish_Acclamator_I_Assault', 'Skirmish_Enforcer_Picket_Cruiser', 'Skirmish_Imperial_DHC'],
@@ -562,9 +594,12 @@ export const SF_FACTIONS = {
   ZSINJ: {
     label: "Zsinj's Empire",
     callsigns: CALLSIGNS.ZSINJ,
+    officer: 'EHD',
     sources: {
       [TR]: {
-        command: ['Skirmish_Sorannan_Star_Destroyer', 'Vengeance_Star_Dreadnought'],
+        command: ['Vengeance_Star_Dreadnought', 'Sovereign_Star_Dreadnought'],
+        dreadnought: [['Skirmish_Sorannan_Star_Destroyer', 3], ['Skirmish_Tagge_Battlecruiser', 1]],
+        dreadnoughts: [1, 2],
         capital: [['Skirmish_Imperial_I_Star_Destroyer', 2], ['Skirmish_Imperial_II_Star_Destroyer', 1], ['Skirmish_Aggressor_Star_Destroyer', 1]],
         cruiser: [['Skirmish_Victory_II_Star_Destroyer', 2], ['Skirmish_Dragon_Heavy_Cruiser', 1]],
         frigate: [['Skirmish_Imperial_Nebulon_B', 3], ['Skirmish_Neutron_Star', 2], ['Skirmish_Vengeance_Frigate', 1]],
@@ -603,9 +638,12 @@ export const SF_FACTIONS = {
     label: 'Corporate Sector Authority',
     short: 'Corporate Sector',
     callsigns: CALLSIGNS.CSA,
+    officer: 'UHD',
     sources: {
       [TR]: {
-        command: ['Skirmish_Lucrehulk', 'Mandator_II_Dreadnought'],
+        command: ['Mandator_II_Dreadnought'],
+        dreadnought: [['Skirmish_Lucrehulk', 2], ['Skirmish_CSA_Tagge_Battlecruiser', 1]],
+        dreadnoughts: [1, 2],
         capital: [['Skirmish_Invincible', 3], ['Skirmish_Bulwark_II', 1], ['Skirmish_Keldabe', 1]],
         cruiser: [['Skirmish_CSA_Victory_I_Star_Destroyer', 2], ['Skirmish_Bulwark_I', 1], ['Skirmish_Recusant_Light_Destroyer', 1]],
         frigate: [['Skirmish_Liberator_Cruiser', 2], ['Skirmish_CSA_Gladiator_I', 2], ['Skirmish_Neutron_Star_CSA', 1]],
@@ -644,6 +682,7 @@ export const SF_FACTIONS = {
   EOTH: {
     label: 'Empire of the Hand',
     callsigns: CALLSIGNS.EOTH,
+    officer: 'EHD',
     sources: {
       [TR]: {
         command: ['Skirmish_Intego_Destroyer'],
@@ -757,6 +796,7 @@ export function sfIdentity(factionName, source = sfSource()) {
 
 const entryName = e => (Array.isArray(e) ? e[0] : e);
 const entryWeight = e => (Array.isArray(e) ? e[1] : 1);
+const entryCap = e => (Array.isArray(e) && e[2] > 0 ? e[2] : Infinity);
 const exists = n => !!db.type?.(n);
 
 // A side's fleet, as the modes read it: each slot's list (`ships`, with weights, only types the game has), the older
@@ -771,11 +811,13 @@ function fleetOf(row, identity, source) {
     // nothing of it in the game: keep the list as written (the offer check reports it; the modes skip what is missing)
     ships[slot] = have.length ? have : all;
   }
-  // (a Fleet Battle's heavy lanes only, where the row lists ships for them: each is in another of its slots too)
-  const heavy = (row.heavy || []).filter(e => exists(entryName(e)));
-  if (heavy.length) ships.heavy = heavy;
+  // (Fleet Battle's dreadnoughts and heavy lanes, where the row lists ships for them)
+  for (const slot of SF_EXTRA_SLOTS) {
+    const have = (row[slot] || []).filter(e => exists(entryName(e)));
+    if (have.length) ships[slot] = have;
+  }
   const first = slot => entryName(ships[slot][0]) || null;
-  const fleet = { identity, source, ships };
+  const fleet = { identity, source, ships, dreadnoughts: ships.dreadnought ? row.dreadnoughts || [1, 1] : [0, 0] };
   for (const [k, slot] of Object.entries(FLEET_KEYS)) fleet[k] = first(slot);
   if (row.noCommand) fleet.command = null;
   fleet.raider = row.roles?.raider || first('corvette');
@@ -826,7 +868,7 @@ function markShips(row, src = {}) {
     const t = db.type(name);
     if (t) t._sfLengthM = metres;
   }
-  for (const slot of SF_SLOTS)
+  for (const slot of [...SF_SLOTS, ...SF_EXTRA_SLOTS])
     for (const e of row[slot] || []) {
       const t = db.type(entryName(e));
       if (!t) continue;
@@ -869,14 +911,24 @@ export function rosterForFaction(name) {
   return fleetForFaction(name).roster.filter(r => exists(r.key));
 }
 
+export function officerForFaction(name) {
+  return (SF_FACTIONS[sfIdentity(name)] || SF_FACTIONS.REBELLION).officer;
+}
+
 export function callsignsForFaction(name) {
   return (SF_FACTIONS[sfIdentity(name)] || SF_FACTIONS.REBELLION).callsigns;
 }
 
 // One ship for `slot` of a fleet: its only ship, or a weighted roll between its ships (the battle's seeded random, so
 // every page and replay rolls the same).
-export function pickShip(fleet, slot) {
-  const list = fleet?.ships?.[slot] || [];
+// `taken`, where given: how many of each ship the side already fields, so a capped ship (entryCap) is passed over once
+// it has its most (unless every ship of the slot has).
+export function pickShip(fleet, slot, taken = null) {
+  let list = fleet?.ships?.[slot] || [];
+  if (taken) {
+    const open = list.filter(e => (taken.get(entryName(e)) || 0) < entryCap(e));
+    if (open.length) list = open;
+  }
   if (list.length < 2) return entryName(list[0]) || null;
   const total = list.reduce((n, e) => n + entryWeight(e), 0);
   let r = simRandom() * total;
@@ -888,6 +940,7 @@ export function pickShip(fleet, slot) {
 // them flies is rolled in the battle. The command ships, by far the largest models, are in a Fleet Battle only.
 export function fleetTypes(fleet, { command = false } = {}) {
   const ships = SF_SLOTS.filter(s => s !== 'command' || (command && fleet.command)).flatMap(s => fleet.ships[s].map(entryName));
+  if (command) ships.push(...(fleet.ships.dreadnought || []).map(entryName));
   return [...new Set([...ships, fleet.raider, fleet.cruiser, ...fleet.aiFighters, ...fleet.aiBombers, ...fleet.roster.map(r => r.key)])].filter(Boolean);
 }
 
