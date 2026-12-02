@@ -88,6 +88,8 @@ const UNDER_CLEARANCE = 650;
 // little), and anything bigger than this is a backdrop.
 const BLOCK_Z = CLEAR_Z + 100;
 const BLOCK_MAX = 4000;
+// The highest a background planet's top may reach and still be a floor the battle is fought over (mapFloors).
+const FLOOR_TOP_MAX = 2000;
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -166,7 +168,8 @@ export const bf2Methods = {
   },
 
   // The planets and moons of the map's background that lie below the battle, as { x, y, r, top }: how far they reach
-  // across, and the height of their top. Ships keep above them (bf2Course, bf2CommandLanes, bf2Roamer).
+  // across, and the height of their top. Ships keep above them (bf2Course, bf2CommandLanes, bf2Roamer). (One whose top
+  // pokes a little above the middle of the battle counts too: the battle is fought over it.)
   mapFloors() {
     if (this.mapFloorList) return this.mapFloorList;
     const list = [];
@@ -178,8 +181,9 @@ export const bf2Methods = {
       if (!b) continue;
       const k = t.num('Scale_Factor', 1) * (o.scale || 1),
         z = o.pos[2] + t.num('Layer_Z_Adjust', 0),
-        top = z + b.max.z * k;
-      if (top < 0) list.push({ x: o.pos[0], y: o.pos[1], r: (Math.max(b.max.x - b.min.x, b.max.y - b.min.y) / 2) * k, top });
+        top = z + b.max.z * k,
+        bottom = z + b.min.z * k;
+      if (bottom < 0 && top < FLOOR_TOP_MAX) list.push({ x: o.pos[0], y: o.pos[1], r: (Math.max(b.max.x - b.min.x, b.max.y - b.min.y) / 2) * k, top });
     }
     return (this.mapFloorList = list);
   },
