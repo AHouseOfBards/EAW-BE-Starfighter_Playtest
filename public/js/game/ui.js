@@ -228,6 +228,8 @@ const autoRetarget = st => !!st && st.auto && st.active && !st.def.toggle && st.
 
 // A Starfighter cutscene cannot be skipped for this long after it starts (seconds).
 const SF_SKIP_AFTER = 1.5;
+// (seconds left of the Hangar countdown when the picked craft's cockpit is made: see tickStarfighterMode)
+const SF_COCKPIT_WARM_AT = 2;
 
 export class UI {
   // The flight controls of the craft we pilot. In a lockstep game they live here, on our page only: the battle is shared
@@ -1782,6 +1784,18 @@ export class UI {
           this.hangarPicker.onLaunch?.(entry.key);
         }
       } else this.sfQueuedSent = null;
+      // The picked craft's cockpit and the flight view's speed streaks are made in the Hangar's last seconds: made as
+      // the pilot takes the craft, they cost the frame the battle goes live (togglePossession) about 80 ms more.
+      if (!sf.matchLive && (hud?.preMatchTimer ?? 0) > 0.05 && hud.preMatchTimer < SF_COCKPIT_WARM_AT) {
+        const t = db.type(this.hangarPicker.roster?.[this.hangarPicker.selectedIdx]?.key || ''),
+          craft = t && (t.has('Squadron_Units') ? t.list('Squadron_Units')[0] : t.name);
+        if (craft && craft !== this.sfCockpitWarm) {
+          this.sfCockpitWarm = craft;
+          const C = (this.r.chase ||= new ChaseView(this.r.dom));
+          C.prewarmCockpit(craft);
+          C.initSpeedStreaks(this.r.scene);
+        }
+      }
       // 10-second Pre-Match Hangar Lobby auto-launch when countdown reaches 0 (throttled for MP lockstep).
       const nowMs = performance.now();
       if (!sf.matchLive && (hud?.preMatchTimer ?? 1) <= 0.05 && hud?.needsPick && nowMs - (this.sfAutoLaunchAt || 0) > 650) {
