@@ -88,7 +88,7 @@ export const ACTIONS = [
   { id: 'FLIGHT_CONTROLS', page: 6, extra: { col: 1, row: 5 }, label: 'Show Controls', keys: ['KeyK'] },
   { id: 'FLIGHT_TARGET', page: 6, extra: { col: 0, row: 6 }, label: 'Target Ahead', keys: ['KeyT'] },
   { id: 'FLIGHT_NEAREST', page: 6, extra: { col: 1, row: 6 }, label: 'Target Nearest Enemy', keys: ['KeyE'] },
-  { id: 'FLIGHT_HARDPOINT', page: 6, extra: { col: 0, row: 7 }, label: 'Cycle Hardpoint', keys: ['KeyQ', 'Shift+KeyS'] },
+  { id: 'FLIGHT_HARDPOINT', page: 6, extra: { col: 0, row: 7 }, label: 'Cycle Hardpoint', keys: ['KeyQ'] },
   { id: 'FLIGHT_WING_ATTACK', page: 6, extra: { col: 1, row: 7 }, label: 'Wing: Attack My Target', keys: ['Digit1'] },
   { id: 'FLIGHT_WING_COVER', page: 6, extra: { col: 0, row: 8 }, label: 'Wing: Cover Me', keys: ['Digit2'] },
   { id: 'FLIGHT_WING_FORM', page: 6, extra: { col: 1, row: 8 }, label: 'Wing: Form Up', keys: ['Digit3'] },
