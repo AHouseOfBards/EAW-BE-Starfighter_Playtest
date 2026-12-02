@@ -16,7 +16,7 @@ import { listSaves, getSave, deleteSave, importSaveFile, validate, packSave, unp
 import { inApp } from '../platform.js';
 import { optionBoxes, offersRandomEvents, popCapRowsLayout, popCapSliders, popCapText } from './campaignsettings.js';
 import { sfFactionsOf } from './sffactions.js';
-import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog, sfPilotsPerSide, DS_VARIANTS, SF_NET_FORMAT } from './starfightermodes.js';
+import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog, sfPilotsPerSide, sfSquadsPerSide, DS_VARIANTS, SF_NET_FORMAT } from './starfightermodes.js';
 
 const T = (id, fallback) => {
   const s = db.text.get(id);
@@ -1249,7 +1249,7 @@ async function openStaging(args) {
     );
   const manyTeams = () => spaceTeams() && usedTeams().length > 2;
   // A starfighter battle's side holds one human pilot a squadron, up to sfPilotsPerSide (AI flies the rest).
-  const sidePilots = () => sfPilotsPerSide(st.type);
+  const sidePilots = () => sfPilotsPerSide(st.type, st.type === 'bf2_fleet_battle' && st.fbFewer ? { fewer: true } : null);
   const pilotsOn = (t, except = null) => slots.filter(x => x !== except && x.kind === 'human' && x.team === t).length;
   const sideOpen = (t, s) => !starfighter() || t === SPECTATOR_TEAM || t === s.team || pilotsOn(t, s) < sidePilots();
   const sideWithRoom = (t, s) => {
@@ -1872,6 +1872,7 @@ async function openStaging(args) {
                 `${mapPlayers.get(st.mapFile) ? `(${mapPlayers.get(st.mapFile)}) ` : ''}${mapName(st.mapFile)} (${kindLabel(st.mapFile)})`
               ],
               ...(st.type === 'deep_strike' ? [['Roles', st.dsAttacker === 1 ? 'Team 1 Defenders · Team 2 Attackers' : 'Team 1 Attackers · Team 2 Defenders'], ['Target', DS_VARIANTS[st.dsVariant] || 'Random']] : []),
+              ...(st.type === 'bf2_fleet_battle' ? [['Squadrons', `${sfSquadsPerSide(st.type, st.fbFewer ? { fewer: true } : null)} a side`]] : []),
               ['Side Swap', 'On after match']
             ]
           : [
@@ -2099,7 +2100,8 @@ async function openStaging(args) {
         ? {
             spaceBattlefront: true,
             starfighterMode: st.type,
-            ...(st.type === 'deep_strike' ? { sfOptions: { attackerTeam: st.dsAttacker === 1 ? 1 : 0, ...(DS_VARIANTS[st.dsVariant] ? { variant: st.dsVariant } : {}) } } : {})
+            ...(st.type === 'deep_strike' ? { sfOptions: { attackerTeam: st.dsAttacker === 1 ? 1 : 0, ...(DS_VARIANTS[st.dsVariant] ? { variant: st.dsVariant } : {}) } } : {}),
+            ...(st.type === 'bf2_fleet_battle' && st.fbFewer ? { sfOptions: { fewer: true } } : {})
           }
         : !isLand(st.mapFile) && st.spaceBattlefront
           ? { spaceBattlefront: true }

@@ -213,7 +213,7 @@ export function sfNetLink(game) {
     // the next battle's set-up, with everyone who is here now in a seat
     seat(setup, swap) {
       const rows = pilotRows(game).map(r => (swap && (r.team === 0 || r.team === 1) ? { ...r, team: 1 - r.team } : r));
-      return { ...setup, players: seatPilots(rows, sfSquadsPerSide(setup.starfighterMode), sfPilotsPerSide(setup.starfighterMode)) };
+      return { ...setup, players: seatPilots(rows, sfSquadsPerSide(setup.starfighterMode, setup.sfOptions), sfPilotsPerSide(setup.starfighterMode, setup.sfOptions)) };
     },
     next(setup) {
       game.sfNet?.stop();

@@ -379,7 +379,7 @@ export class StarfighterMode {
       const names = callsignsForFaction(facName);
       // Fill each team's roster (humans + named AI pilots) to one pilot a squadron, so the scoreboard ranks all pilots,
       // AI pilots earn BP for Heroes, and a player joining takes an AI pilot's seat.
-      const targetTeamSize = sfSquadsPerSide(this.kind);
+      const targetTeamSize = sfSquadsPerSide(this.kind, this.options);
       let nameIdx = 0;
       // The battle's own AI player keeps its seat but flies under a callsign, not its lobby name ("Bot 1").
       for (const p of existingBots) if (/^Bot \d+$/.test(p.name || '')) p.name = names[nameIdx++ % names.length];
@@ -479,7 +479,7 @@ export class StarfighterMode {
       // All opening squadrons jump in via hyperspace so the battle feels like both forces arriving. A Flash Action side
       // opens with every AI seat filled, so its dogfight is a full one from the start.
       const humans = [...this.playerState.values()].filter(x => x.player.human && x.player.team === st.team).length;
-      this.spawnAiWave(st, false, R.openingWave(Math.max(0, sfSquadsPerSide(this.kind) - humans)));
+      this.spawnAiWave(st, false, R.openingWave(Math.max(0, sfSquadsPerSide(this.kind, this.options) - humans)));
     }
     for (const ps of this.playerState.values()) {
       if (!ps.player.human || ps.player.left || (ps.squad && !ps.squad.dead)) continue;
@@ -1110,12 +1110,12 @@ export class StarfighterMode {
     // Bombers are not regular spawns: they arrive as high-damage special Protect/Intercept events.
     this.fighterWaveTimer -= dt;
     if (this.fighterWaveTimer <= 0) {
-      // Each side flies sfSquadsPerSide squadrons (16 Fleet Battle, 10 Flash Action, 5 Deep Strike): AI squadrons fill
+      // Each side flies sfSquadsPerSide squadrons (32 Fleet Battle, or 16 with `fewer`; 10 Flash Action; 5 Deep Strike): AI squadrons fill
       // the seats human pilots leave, so a full side of players flies no AI squadrons.
       this.fighterWaveTimer = R.waveEvery * (0.7 + simRandom() * 0.6);
       for (const st of this.teamState.values()) {
         const humans = [...this.playerState.values()].filter(x => x.player.human && x.player.team === st.team).length;
-        const targetAi = Math.max(0, sfSquadsPerSide(this.kind) - humans);
+        const targetAi = Math.max(0, sfSquadsPerSide(this.kind, this.options) - humans);
         const have = st.aiFighters.length;
         if (have < targetAi) this.spawnAiWave(st, false, Math.min(R.waveMost, targetAi - have));
       }
