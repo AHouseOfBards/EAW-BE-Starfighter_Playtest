@@ -53,6 +53,7 @@ export class SfNet {
     this.byId = new Map();
     this.track = new Map();
     this.defs = new Map();
+    this.shotInfo = new Map(); // a shot's type -> what each of its shots takes from it (sfnetclient.js shot)
     this.clock = null;
     this.hostT = 0;
     this.recvAt = 0;

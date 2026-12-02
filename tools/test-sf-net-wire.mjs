@@ -71,6 +71,13 @@ console.warn = (...a) => warned.push(a.join(' '));
   assert.deepEqual(unitFlags({ id: 1, health: 5, sfRole: 'escort', scale: 2, sfHitBy: new Map(), sfMadeUp: 1 }), { sfRole: 'escort', scale: 2 });
   assert.equal(warned.length, 1);
   assert.ok(warned[0].includes('sfMadeUp'));
+  // (the host's every-step look reads the listed marks by name: the same marks and values)
+  const ship = { id: 1, health: 5, sfRole: 'escort', scale: 2, sfHitBy: new Map(), sfMadeUp: 1, sfStation: { x: 1.23456, y: 2, h: 0.5 } },
+    flags = {};
+  const text = W.sentFlags(ship, flags);
+  assert.deepEqual(flags, unitFlags(ship));
+  ship.sfStation.x = 3;
+  assert.notEqual(W.sentFlags(ship, {}), text, 'its text changes with any mark');
   // (a field both sent and skipped would be sent or not by which is looked at first)
   for (const k of W.MODE_SKIP) assert.ok(!['mode', 'side', 'pilot'].some(l => W.SENT[l].has(k)), k + ' is sent and skipped');
   for (const k of W.FLAG_SKIP) assert.ok(!W.SENT.unit.has(k), k + ' is sent and skipped');
