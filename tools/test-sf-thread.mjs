@@ -56,6 +56,7 @@ const { dynamicName } = await import('../public/js/game/dynamicmap.js');
 const { battleSnapshot } = await import('../public/js/game/spaceprobe.js');
 const { BattleHost, buildBattle } = await import('../public/js/game/sfbattlehost.js');
 const { PAGE_PEER, PORT_LINK, PortSession, THREAD_PEER } = await import('../public/js/game/sfport.js');
+const { BOLTS_BYTES } = await import('../public/js/game/sffarbolts.js');
 const { SfNet } = await import('../public/js/game/sfnet.js');
 
 const offOnCopy = [];
@@ -153,6 +154,13 @@ async function run(kind, map) {
     }
     return out;
   };
+  // and the ships' shots past that, sent only to be seen (sffarbolts.js)
+  let farBolts = 0;
+  const bytes = net.clientBytes;
+  net.clientBytes = buf => {
+    if (new Uint8Array(buf, 0, 1)[0] === BOLTS_BYTES) farBolts += new DataView(buf).getUint16(9);
+    return bytes.call(net, buf);
+  };
   const shot = net.shot;
   net.shot = r => {
     const from = r[1] && net.byId.get(r[1]);
@@ -206,6 +214,7 @@ async function run(kind, map) {
   assert.ok(hits > 0, `${kind}: they are told of their hits`);
   // (Flash Action's opening dogfight has no ships firing)
   assert.ok((sent > 0 || kind === 'flash_action') && shown >= sent * 0.95, `${kind}: every ship's shot in reach is shown (${shown} of ${sent})`);
+  assert.ok(kind === 'flash_action' || (farBolts > 0 && C.sfFarBolts), `${kind}: far ships' bolts reach the page (${farBolts})`);
   assert.ok(net.delay < 0.1, `${kind}: the copy is drawn close behind (${net.delay})`);
   const a = new Set(live(H)),
     missing = live(H).filter(id => !live(C).includes(id)),
@@ -215,7 +224,7 @@ async function run(kind, map) {
     cs = C.starfighterMode.getScoreboard();
   assert.equal(cs.team0?.rows?.length ?? cs.rows?.length, hs.team0?.rows?.length ?? hs.rows?.length, 'the scoreboard has every pilot');
   const report = host.report();
-  console.log(`${kind}: ${a.size} live, flown ${flown} steps (worst ${worst.toFixed(1)} off), ${hits} hits, ${shown} of ${sent} ship shots, delay ${net.delay.toFixed(3)} s, scripts ${battle.scripts ? battle.scripts.instances.length : 'none'}, battle's step ${report.step.toFixed(1)} ms (${report.net.toFixed(1)} of it the link)`);
+  console.log(`${kind}: ${a.size} live, flown ${flown} steps (worst ${worst.toFixed(1)} off), ${hits} hits, ${shown} of ${sent} ship shots, ${farBolts} far bolts, delay ${net.delay.toFixed(3)} s, scripts ${battle.scripts ? battle.scripts.instances.length : 'none'}, battle's step ${report.step.toFixed(1)} ms (${report.net.toFixed(1)} of it the link)`);
 
   // the end: the news of it, the ending and its length
   H.starfighterMode.declareVictory([...H.starfighterMode.teamState.values()][0]);
