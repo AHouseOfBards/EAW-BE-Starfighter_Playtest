@@ -331,7 +331,7 @@ export const hostMethods = {
       z = Math.max(-20000, Math.min(20000, z));
       speed = Math.max(0, Math.min(5000, speed));
       P.flown.netPose = { x, y, z, heading, pitch, roll, speed, flip: !!flip, at: w.time, used: false };
-      P.focus = { x, y };
+      P.focus = { x, y, z };
     }
   },
 

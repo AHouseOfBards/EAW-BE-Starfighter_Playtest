@@ -1,6 +1,6 @@
 // A Starfighter battle on a thread of its own (public/js/game/sfbattlehost.js), in one process: the battle built from
 // what a page that shows it sends, and the page's copy of it, over a MessagePort. The page gets every ship before the
-// battle's first step, its pilot picks a craft, flies and hits with it, and every ship's shots reach it. (The thread
+// battle's first step, its pilot picks a craft, flies and hits with it, and every ship's shot near it reaches it. (The thread
 // itself and the page's side of it, sfbattleworker.js and sfbattlelink.js, need a browser.)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -135,14 +135,22 @@ async function run(kind, map) {
     lead.sfPiloted = true;
     C.setPossessed(me, lead.id);
   };
-  // the shots ships fire in the battle, and those the page is shown
+  // the shots ships fire in the battle within the page's reach, and those the page is shown: none further than the
+  // link's far from where the page is, and no ship's shot further than its shipShots unless it is at the pilot's craft
   let shown = 0,
     sent = 0,
     waited = 0;
   const shotOut = host.net.shotOut;
   host.net.shotOut = made => {
     const out = shotOut.call(host.net, made);
-    if (out && made.from && !made.from.isFighter) sent++;
+    if (out && made.from && !made.from.isFighter) {
+      const s = host.net.shots.at(-1),
+        P = host.net.peers.get(PAGE_PEER),
+        F = P?.focus,
+        L = host.net.link,
+        d = F ? Math.hypot(s.x - F.x, s.y - F.y, (s.r[6] || 0) - (F.z || 0)) : 0;
+      if (d <= L.far && (d <= L.shipShots || (P.flown && s.r[2] === P.flown.id))) sent++;
+    }
     return out;
   };
   const shot = net.shot;
@@ -197,7 +205,7 @@ async function run(kind, map) {
   assert.ok(worst < 5, `${kind}: the battle has their craft where they fly it (worst ${worst.toFixed(1)})`);
   assert.ok(hits > 0, `${kind}: they are told of their hits`);
   // (Flash Action's opening dogfight has no ships firing)
-  assert.ok((sent > 0 || kind === 'flash_action') && shown >= sent * 0.95, `${kind}: every ship's shots are shown (${shown} of ${sent})`);
+  assert.ok((sent > 0 || kind === 'flash_action') && shown >= sent * 0.95, `${kind}: every ship's shot in reach is shown (${shown} of ${sent})`);
   assert.ok(net.delay < 0.1, `${kind}: the copy is drawn close behind (${net.delay})`);
   const a = new Set(live(H)),
     missing = live(H).filter(id => !live(C).includes(id)),

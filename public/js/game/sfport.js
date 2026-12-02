@@ -1,15 +1,20 @@
 // The link between a page and a Starfighter battle run on a thread of its own (sfbattlelink.js, sfbattleworker.js):
 // the part of a NetSession (net.js) that SfNet uses, over a MessagePort. Nothing is lost on it or comes out of order.
 
+import { FAR, SHIP_SHOTS_FAR } from './sfnetwire.js';
+
 // The peer ids of its two ends. (A hosted battle's pilots have the host's page at 0 and their own ids from the relay:
 // the page that holds the thread is neither.)
 export const THREAD_PEER = 0;
 export const PAGE_PEER = 1;
 
 // What this link does differently from one to another computer (SfNet `link`, sfnetwire.js LINK): every step's news
-// goes out, with every ship and every shot in it, each step's snapshot whole, and the copy is drawn little more than a
-// step behind the battle.
-export const PORT_LINK = { every: 0, wait: 1 / 30 + 0.01, delay: 0.05, farEvery: 1, far: Infinity, shipShots: Infinity, mode: 0.1, flags: 0.1, part: Infinity };
+// goes out, with every ship in it, each step's snapshot whole, and the copy is drawn little more than a step behind
+// the battle. Its shots are those a joined pilot's page is sent: none further than FAR from the page's camera, and no
+// ship's shot further than SHIP_SHOTS_FAR unless it is at the pilot's craft (sfnethost.js snapshotFor).
+export const PORT_LINK = { every: 0, wait: 1 / 30 + 0.01, delay: 0.05, farEvery: 1, far: FAR, shipShots: SHIP_SHOTS_FAR, mode: 0.1, flags: 0.1, part: Infinity };
+// The same with every shot of the battle (sfbattlelink.js: ?noshotcut).
+export const PORT_LINK_ALL_SHOTS = { ...PORT_LINK, far: Infinity, shipShots: Infinity };
 
 export class PortSession {
   constructor(port, id) {
