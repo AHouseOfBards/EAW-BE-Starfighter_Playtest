@@ -1522,7 +1522,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             [keysText('FLIGHT_WING_SPACING'), 'Cycle Spacing'],
             [keysText('FLIGHT_WING_FORMATION'), 'Cycle Formation'],
             [`Space / ${keysText('PAUSE')}`, 'Pause / Unpause'],
-            [`${keysText('FLIGHT_SQUAD_PREV')} / ${keysText('FLIGHT_SQUAD_NEXT')}`, 'Hop Squadron'],
+            // (a Starfighter pilot flies one squadron: there is none to hop to)
+            ...(state.sfMode ? [] : [[`${keysText('FLIGHT_SQUAD_PREV')} / ${keysText('FLIGHT_SQUAD_NEXT')}`, 'Hop Squadron']]),
             [keysText('FLIGHT_CONTROLS'), 'Controls'],
             state.sfMode ? ['Esc', 'Menu'] : ['V / Esc', 'Return to RTS']
           ]
@@ -1542,7 +1543,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ['Y', '1st / 3rd Cam'],
             ['R3 (Hold)', 'Look Behind'],
             ['B (Tap)', 'Auto-Level'],
-            ['B (Hold)', 'Return to RTS'],
+            ...(state.sfMode ? [] : [['B (Hold)', 'Return to RTS']]),
             ['View / Menu', 'Controls / Pause']
           ]
         },
@@ -1562,7 +1563,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ['D-Pad Left', 'Wing: Form Up'],
             ['D-Pad Right', 'Cycle Formation'],
             ['LB + D-Pad U/D', 'Cycle Spacing'],
-            ['LB + D-Pad L/R', 'Hop Squadron']
+            ...(state.sfMode ? [] : [['LB + D-Pad L/R', 'Hop Squadron']])
           ]
         }
       ];
