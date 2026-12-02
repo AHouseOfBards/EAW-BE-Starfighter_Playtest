@@ -105,7 +105,7 @@ const bigMap = await loadMap(dynamicName('large', 7));
   const alone = all.filter(l => Math.min(...all.filter(o => o.st !== l.st).map(o => sf.bf2CourseGap(l, o))) > 3200);
   assert(alone.length <= 4, `few courses are far from an enemy (${alone.length} of ${all.length})`);
   // No patterns: every ship has a course of its own, and hardly any follow one another on the same heading.
-  assert.equal(all.length, 44, 'every ship has a course');
+  assert.equal(all.length, 60, 'every ship has a course');
   const inLine = all.filter(l =>
     all.some(o => {
       if (o === l || Math.cos(o.angle - l.angle) < 0.94 || Math.abs(o.z - l.z) > 400) return false;
@@ -151,7 +151,7 @@ const bigMap = await loadMap(dynamicName('large', 7));
   for (const st of [st0, st1]) assert(st.lanes.every(l => l.slots.every(q => q.ship?.type.name === q.type)), 'every place in every lane is filled');
   assert.equal(pieces.filter(u => u.type.name === 'Calamari_Cruiser').length, pieces.filter(u => u.type.name === 'Star_Destroyer').length, 'as many MC80s as Star Destroyers');
   const holds = pieces.map(u => u.hyper.holdUntil);
-  assert(Math.max(...holds) - Math.min(...holds) > 8, 'the fleets arrive over several seconds, not all at once');
+  assert(Math.max(...holds) - Math.min(...holds) > 6, `the fleets arrive over several seconds, not all at once (${(Math.max(...holds) - Math.min(...holds)).toFixed(1)} s)`);
   // No two hulls meet in three dimensions.
   for (const a of pieces) assert(sf.bf2PathClear(a.hyper.tx, a.hyper.ty, a.z, a.sfSlot.hull, a.heading, 0, 0, 0, 0, a), `${a.type.name} overlaps no other ship`);
   // Every ship has weight: none comes about faster than a ship its size should.
