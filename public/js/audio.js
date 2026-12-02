@@ -137,7 +137,7 @@ export class Audio {
       }
       s.x = u.x + s.dx;
       s.y = u.y + s.dy;
-      if (u.z !== undefined) s.z = u.z + s.dz;
+      if (u.z !== undefined && s.z !== undefined) s.z = u.z + s.dz;
       if (s.voice && !this.headphones) {
         if (s.panner) this.setPanner(s.panner, this.ear.x, this.ear.y, this.ear.z);
         if (s.pan) s.pan.pan.value = 0;
@@ -187,8 +187,9 @@ export class Audio {
   }
 
   soundHeight(x, y, z) {
-    if (this.flying) return z ?? this.ear.z;
-    return z ?? (this.heightAt ? this.heightAt(x, y) || 0 : 0);
+    if (Number.isFinite(z)) return z;
+    if (this.flying) return this.ear.z;
+    return this.heightAt ? this.heightAt(x, y) || 0 : 0;
   }
 
   placedPanner(saturation, x, y, flat = false, z) {
@@ -472,7 +473,7 @@ export class Audio {
       from: follows ? from : null,
       dx: follows ? x - from.x : 0,
       dy: follows ? y - from.y : 0,
-      dz: follows && from.z !== undefined ? z - from.z : 0,
+      dz: follows && Number.isFinite(z) && Number.isFinite(from.z) ? z - from.z : 0,
       level,
       saturation,
       voice: spoken,
