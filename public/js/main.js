@@ -38,6 +38,9 @@ import { startUnitNames } from './game/unitnames.js';
 import { Lockstep, TURN, CHAT_MAX, chatText } from './game/netgame.js';
 import { SfNet } from './game/sfnet.js';
 import { SfBattleLink, wantsThread } from './game/sfbattlelink.js';
+import { warmSolids } from './game/collmesh.js';
+import { craftEngines } from './game/sfengines.js';
+import { CraftStock } from './game/sfcraftstock.js';
 import { ticker, NetSession } from './net.js';
 import { execute } from './game/commands.js';
 import { SkirmishAI } from './game/ai.js';
@@ -548,6 +551,14 @@ class Game {
       // battle is on its own thread takes it from there (sfbattlelink.js)
       if (this.setup.sfNet?.role !== 'client' && !this.sfThread) world.starfighterMode.init();
       world.radarAlways = true;
+      // (the hull shapes shots and crashes meet, and the craft's engines, made before the battle runs rather than on
+      // each kind of ship's first hit or first flight: sim.js meshStepNormal, sfengines.js)
+      const command = sfModeKey(this.setup.starfighterMode) === 'bf2_fleet_battle',
+        kinds = (this.setup.teamFactions || []).flatMap(f => [...fleetTypes(fleetForFaction(f), { command })]).map(n => db.type(n)).filter(Boolean),
+        modelOf = t => getModelData(t.str('Space_Model_Name')),
+        craft = kinds.flatMap(t => t.list('Squadron_Units').map(n => db.type(n)).filter(Boolean)).map(modelOf);
+      warmSolids([...kinds.map(modelOf), ...craft, ...world.units.map(u => u.rawModel), ...(world.sfScenery || []).map(o => o.rawModel)]);
+      for (const m of craft) craftEngines(m);
     }
     if (this.setup.instant) {
       this.instant = new InstantBattle(this, this.setup.restore ? new Map() : placeInstantBattle(world, teams, this.setup));
@@ -844,6 +855,8 @@ class Game {
     this.bench?.dispose();
     this.bench = null;
     releaseTacticalSpeech(this);
+    // (the craft models a Starfighter battle built ahead: sfcraftstock.js)
+    if (this.craftStock) dropPrebuilt();
     diag.detach(this.renderer?.renderer);
     if (this.renderer) spareRenderer = this.renderer.dispose(keep);
     if (window.game === this) window.game = null;
@@ -2587,6 +2600,7 @@ class Game {
     }
     diag.lap('sound');
     this.renderer.render(this.world, this.paused ? 0 : real * this.speed, g => this.ui.drawOverlay(g));
+    if (this.world.starfighterMode && !this.paused) (this.craftStock ||= new CraftStock(this.world)).frame(now, performance.now() - now);
     diag.end();
   }
 }
