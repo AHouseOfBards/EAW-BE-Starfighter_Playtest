@@ -42,6 +42,7 @@ for (const f of Object.values(FACTION_FLEETS))
     const t = db.type(key);
     if (t) S.modelsForType(t, null, names, seen);
   }
+S.modelsForType(db.type('Asteroid Huge'), null, names, seen);
 await preloadModels([...names].filter(Boolean));
 
 // (the fastest a jump moves a ship in one frame, and a step of the battle is one frame)
@@ -140,6 +141,84 @@ for (const [kind, map, seconds] of [
   console.log(`${kind}: ${calls} looks along a gun, ${blocked} blocked; furthest a ship went within a step ${moved.toFixed(1)} (${movedBy}); ${departed} made to jump out, ${doomed} to break up`);
   if (kind === 'bf2_fleet_battle') assert.ok(calls > 1000 && departed && doomed, `${kind}: fleet guns looked for a clear line, past ships jumping out and breaking up`);
   assert.ok(moved < SIGHT_SLACK / 2, `${kind}: no ship moved near SIGHT_SLACK within a step (${moved.toFixed(1)}, ${movedBy})`);
+}
+
+// --- A Fleet Battle lane ship's bolt is tested only against fighters and the ship it was fired at: it passes through
+// another ship and a rock, and still strikes a fighter crossing its path. A corvette's bolt, along the same line,
+// bursts on the first of them.
+{
+  S.resetEntityIds();
+  seedSim(5);
+  const w = new S.World({ scene: new THREE.Scene(), fx: nothing, audio: nothing, map: large });
+  Object.assign(w, { modelOpts: { headless: true }, artReady: () => true, fotgAI: true, onEvent: () => {} });
+  const E = w.addPlayer(new S.Player(0, w.addTeam(new S.Team(0, 'Empire')), { human: false, credits: 0, color: new THREE.Color(1), name: 'E' })),
+    R = w.addPlayer(new S.Player(1, w.addTeam(new S.Team(1, 'Rebel')), { human: false, credits: 0, color: new THREE.Color(1), name: 'R' }));
+  w.starfighterMode = new StarfighterMode(w, 'bf2_fleet_battle');
+  for (const u of [...w.units]) w.removeUnit(u);
+  w.units.length = 0;
+  const Z = 900;
+  const put = (u, x, y, z = Z) => Object.assign(u, { x, y, z, heading: 0, pitch: 0, roll: 0, hyper: null, speed: 0, maxHealth: 1e7, health: 1e7, maxShield: 0, shield: 0 });
+  const one = (key, player) => {
+    const q = w.spawn(db.type(key), player, 0, 0, 0),
+      [u, ...rest] = q.fighters || [q];
+    for (const r of rest) r.dead = true;
+    w.units = w.units.filter(x => !x.dead);
+    return put(u, 0, 0);
+  };
+  const shooter = one('Star_Destroyer', E),
+    target = one('Calamari_Cruiser', R),
+    between = one('Nebulon_B_Frigate', R),
+    fighter = one('Rebel_X-Wing_Squadron', R),
+    rock = one('Asteroid Huge', w.neutral);
+  put(target, 9000, 0);
+  const gun = shooter.hardpoints.find(h => h.proj && /LASER/i.test(h.proj.name) && !/ION/i.test(h.proj.name));
+  assert.ok(gun, 'the shooter has a laser');
+  let struck = [],
+    burst = 0;
+  const own = w.shotStruck;
+  w.shotStruck = function (p, k, ...a) {
+    struck.push(this._hitters[k]);
+    return own.call(this, p, k, ...a);
+  };
+  const ended = w.shotEnded;
+  w.shotEnded = function (p) {
+    if (!struck.length && p.hitDone) burst++;
+    return ended.call(this, p);
+  };
+  const fire = (cls, place) => {
+    shooter.sfSlot = { cls };
+    struck = [];
+    burst = 0;
+    for (const p of w.projectiles) p.dead = true;
+    w.updateProjectiles(1 / 30);
+    w.projectiles.length = 0;
+    w.time += 10;
+    assert.ok(w.launch(gun.proj, shooter, target, null, shooter.x, shooter.y, shooter.z, gun.proj.str('Damage_Type'), null, { range: 12000 }), 'fired');
+    const p = w.projectiles.at(-1),
+      v = Math.hypot(p.vx, p.vy, p.vz),
+      along = d => [shooter.x + (p.vx / v) * d, shooter.y + (p.vy / v) * d, shooter.z + (p.vz / v) * d];
+    put(between, ...(place.between ? along(2500) : [0, 40000]));
+    put(rock, ...(place.rock ? along(4500) : [0, -40000]));
+    put(fighter, ...(place.clear ? [5000, 40000] : along(6500)));
+    // (rocks never move in a battle: the grid of them is made again for this one)
+    w.sfCoverGrid = null;
+    for (let k = 0; k < 400 && w.projectiles.includes(p) && !p.dead; k++) {
+      w.time += 1 / 30;
+      w.updateProjectiles(1 / 30);
+    }
+    return p;
+  };
+  for (const place of [{ between: true }, { rock: true }, { between: true, rock: true }]) {
+    const p = fire('heavy', place);
+    assert.ok(p.laneBolt, "a lane ship's bolt");
+    assert.deepEqual(struck, [fighter], `it passes ${Object.keys(place).join(' and ')} and strikes the fighter`);
+    const q = fire('cruiser', place);
+    assert.ok(!q.laneBolt, "a corvette's is not");
+    assert.ok(place.between ? struck[0] === between : !struck.length && burst, `a corvette's bursts on the ${place.between ? 'ship' : 'rock'} in the way (${struck.map(u => u.type.name)}, ${burst})`);
+  }
+  // and it still strikes the ship it was fired at
+  fire('heavy', { clear: true });
+  assert.deepEqual(struck, [target], 'with nothing in the way it strikes its target');
 }
 console.log('sf sight ok');
 
