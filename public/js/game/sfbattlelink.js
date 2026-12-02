@@ -60,6 +60,8 @@ export class SfBattleLink {
         port: channel.port2,
         base: new URL('.', location.href).href,
         pageroutes: new URLSearchParams(location.search).has('pageroutes'),
+        // ?noshotcut: the battle sends this page every shot, however far from its camera (sfport.js)
+        allShots: new URLSearchParams(location.search).has('noshotcut'),
         seed: Number.isFinite(game.setup.seed) ? game.setup.seed >>> 0 : (Math.random() * 4294967296) >>> 0,
         scenery: (w.sfScenery || []).map(({ type, x, y, z, hitRadius, sfInv, sfScale }) => ({ type: type.name, x, y, z, hitRadius, sfInv, sfScale }))
       },

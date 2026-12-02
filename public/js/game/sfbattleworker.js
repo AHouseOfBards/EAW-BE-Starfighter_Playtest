@@ -5,7 +5,7 @@ import { db, loadGameData } from '../gamedata.js';
 import { keepPositionsOnly } from '../alo.js';
 import { loadMap } from '../ted.js';
 import { BattleHost, buildBattle } from './sfbattlehost.js';
-import { PortSession, THREAD_PEER } from './sfport.js';
+import { PORT_LINK_ALL_SHOTS, PortSession, THREAD_PEER } from './sfport.js';
 import { BEAT_MS } from './sfpace.js';
 
 keepPositionsOnly();
@@ -34,7 +34,7 @@ async function run(m) {
   const map = m.map
     ? { ...m.map, objects: m.map.objects.map(o => ({ ...o, type: db.type(o.type) })).filter(o => o.type) }
     : await loadMap(m.mapFile);
-  const host = new BattleHost(await buildBattle(m, map), new PortSession(m.port, THREAD_PEER));
+  const host = new BattleHost(await buildBattle(m, map), new PortSession(m.port, THREAD_PEER), m.allShots ? { link: PORT_LINK_ALL_SHOTS } : {});
   globalThis.battle = host; // (for the console, as the page has window.game)
 
   let pace = { run: false, speed: 1 },
