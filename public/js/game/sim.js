@@ -627,6 +627,11 @@ function hullAim(t, x, y, gun = null, time = 0) {
   return { x: t.x + c * k.along - s * k.side, y: t.y + s * k.along + c * k.side, z: t.z + (t.hitZ || 0) + k.up };
 }
 
+// How far a ship bigger than a fighter can move within one step, and more: its fastest flight, a departure at full
+// speed, a doomed ship's drift, or the fastest frame of a hyperspace jump (HYPER, 750). sfSightBlocked tells which ships
+// may be in a gun's way from where they were when it first looked that step, this much wider (test-sf-sight).
+export const SIGHT_SLACK = 2000;
+
 export const HYPER = (() => {
   const ease = x => (x <= 0.5 ? (x * 4) / 3 : 2 / 3 + ((x - (x * x) / 2 - 0.5 + 0.125) * 4) / 3 / 0.5);
   const step = f =>
@@ -7359,10 +7364,14 @@ export class World {
   }
 
   // Whether another non-fighter ship's hull lies across the line from a fleet ship's gun at (x, y, z) to its target.
+  // (the ships far to one side of the line, by where they were at the step's first look (sightPlaces), are passed over
+  // without looking at them)
   sfSightBlocked(u, T, x, y, z) {
     if (!T || u.isFighter) return false;
     const ships = this.starfighterMode.flightObstacles?.();
     if (!ships || !ships.length) return false;
+    const S = this._sight && this._sight.list === ships && this._sight.at === this.time ? this._sight : this.sightPlaces(ships),
+      P = S.p;
     const tx = T.x,
       ty = T.y,
       tz = T.z || 0;
@@ -7370,7 +7379,10 @@ export class World {
       maxX = Math.max(x, tx),
       minY = Math.min(y, ty),
       maxY = Math.max(y, ty);
-    for (const o of ships) {
+    for (let i = 0, j = 0; i < ships.length; i++, j += 3) {
+      const far = P[j + 2];
+      if (P[j] + far < minX || P[j] - far > maxX || P[j + 1] + far < minY || P[j + 1] - far > maxY) continue;
+      const o = ships[i];
       if (o === u || o === T || o.dead || !o.hitA) continue;
       const reach = o.hitReach || Math.hypot(o.hitA, o.hitB);
       if (o.x + reach < minX || o.x - reach > maxX || o.y + reach < minY || o.y - reach > maxY) continue;
@@ -7384,6 +7396,23 @@ export class World {
       if (t >= 0) return true;
     }
     return false;
+  }
+
+  // Where each of the step's flight obstacles is, and the most its hull reaches (as makeHitGrid has it) and SIGHT_SLACK
+  // beyond: x, y and that reach, three numbers a ship.
+  sightPlaces(ships) {
+    const S = (this._sight ||= { list: null, at: NaN, p: new Float64Array(0) });
+    S.list = ships;
+    S.at = this.time;
+    if (S.p.length < ships.length * 3) S.p = new Float64Array(ships.length * 6);
+    const P = S.p;
+    for (let i = 0, j = 0; i < ships.length; i++, j += 3) {
+      const o = ships[i];
+      P[j] = o.x;
+      P[j + 1] = o.y;
+      P[j + 2] = Math.max(o.hitReach || 0, Math.hypot(o.hitA, o.hitB) + Math.abs(o.hitF || 0) + Math.abs(o.hitL || 0)) + SIGHT_SLACK;
+    }
+    return S;
   }
 
   // News for the pilot who is flying `u`: their shot hit something, or they were hit or fired a torpedo. It is an event
