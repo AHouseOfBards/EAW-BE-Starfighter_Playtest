@@ -582,7 +582,8 @@ export async function openMultiplayer({
       key: g.id,
       label: g.name,
       parts: [
-        (g.locked ? '* ' : '') + g.name + (ours(g) ? '' : ' (other version)') + `  [${ids.get(g.id).label} #${ids.get(g.id).hash}]`,
+        // (what a starfighter battle runs is told when it is picked or pointed at: its name leaves no room for it here)
+        (g.locked ? '* ' : '') + g.name + (ours(g) ? '' : ' (other version)') + (isSfMode(g.mode) ? '' : `  [${ids.get(g.id).label} #${ids.get(g.id).hash}]`),
         typeLabel(g.mode),
         `${g.players}/${g.slots}`,
         g.mode === 'galactic' ? campaignName(g.map) : mapName(g.map),
@@ -626,7 +627,7 @@ export async function openMultiplayer({
   }
   refresh();
 
-  const enter = async (gameId, host, options = null, password = '') => {
+  const enter = async (gameId, host, options = null, password = '', mode = games.find(g => g.id === gameId)?.mode) => {
     if (busy) return;
     busy = true;
     storeName(myName());
@@ -658,7 +659,7 @@ export async function openMultiplayer({
       kind,
       options,
       password,
-      sfJoin: !host && isSfMode(games.find(g => g.id === gameId)?.mode),
+      sfJoin: !host && isSfMode(mode),
       back: () => {
         openMultiplayer({ maps, landMaps, customMaps, factions, audio, launch, relaunch, quit, back, version, kind });
       }
@@ -726,7 +727,7 @@ export async function openMultiplayer({
       const what = g ? `Join "${String(g.name).slice(0, 48)}", hosted by ${String(g.host).slice(0, 32)}?` : 'Join the game you were invited to?';
       if (!(await confirmBox(what))) return;
       say('Joining the game you were invited to…');
-      enter(invited, false);
+      enter(invited, false, null, '', g?.mode);
     })();
   }
   dlg.on(K.join, join);

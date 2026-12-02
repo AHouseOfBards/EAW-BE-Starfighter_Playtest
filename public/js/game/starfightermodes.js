@@ -15,7 +15,7 @@ export const DS_VARIANTS = { capital: 'Flagship', station: 'Starbase', convoy: '
 
 export const SF_MODES = {
   flash_action: {
-    label: 'Flash Action (Squadrons)',
+    label: 'Flash Action',
     title: 'FLASH ACTION',
     // Starfighter squadrons a side: AI squadrons fill what human pilots leave, and every one can be a player's.
     squads: 10,
@@ -23,7 +23,7 @@ export const SF_MODES = {
       'Win the opening dogfight to attack first, then destroy the enemy frigates and their flagship. Kills and damage raise morale, and enough of it takes the offense. Lasts up to 20 minutes.'
   },
   bf2_fleet_battle: {
-    label: 'Fleet Battle (BF2)',
+    label: 'Fleet Battle',
     title: 'FLEET BATTLE',
     squads: 16,
     // Its fleets of real-size capital ships need a large map.

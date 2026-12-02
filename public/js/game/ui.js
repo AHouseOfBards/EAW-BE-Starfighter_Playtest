@@ -296,8 +296,11 @@ export class UI {
     on(window, 'blur', () => {
       if (this.liveScoreHeld?.has('key')) this.holdLiveScoreboard('key', false);
       this.keys.clear();
-      this.fireHeld = false;
-      this.freeLookHeld = false;
+      // (a pilot's trigger lets go when the window does; the game's own direct control keeps firing, as upstream)
+      if (this.ctl?.battlefront || this.world?.starfighterMode) {
+        this.fireHeld = false;
+        this.freeLookHeld = false;
+      }
     });
     on(dom, 'mouseleave', () => {
       this.mouse.inside = false;
@@ -2006,6 +2009,19 @@ export class UI {
   }
 
   releaseDirect() {
+    // (the game's own direct control, outside Battlefront and the Starfighter modes, lets go as upstream does; a pilot's
+    // HUD is there from their first craft on, even once that craft and its control are gone)
+    if (!this.ctl?.battlefront && !this.battlefrontHud && !this.world?.starfighterMode) {
+      const e = this.direct;
+      if (!e) return;
+      e.direct = null;
+      this.game.mirror?.steer(e, null);
+      this.direct = null;
+      this.following = null;
+      this.fireHeld = false;
+      this.r.chase?.exit();
+      return;
+    }
     if (typeof document !== 'undefined') {
       if (this.world?.starfighterMode) document.body.classList.remove('hud-hidden');
       else document.body.classList.remove('sbf-flight', 'sbf-hud-hidden', 'hud-hidden');
