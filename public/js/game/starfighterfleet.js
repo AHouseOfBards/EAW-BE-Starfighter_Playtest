@@ -51,10 +51,10 @@ const entryName = e => (Array.isArray(e) ? e[0] : e);
 
 export const fleetMethods = {
   // One ship for a slot of a side's fleet (sffactions.js): a seeded pick between the slot's ships, so a faction's
-  // variants all take their turn; a fleet without the slot keeps its older single ship.
-  pickFor(st, slot) {
+  // variants all take their turn; a fleet without the slot keeps its older single ship. `taken`: see pickShip.
+  pickFor(st, slot, taken = null) {
     const f = st.fleet;
-    return (f.ships?.[slot]?.length && pickShip(f, slot)) || f[SLOT_FALLBACK[slot]] || null;
+    return (f.ships?.[slot]?.length && pickShip(f, slot, taken)) || f[SLOT_FALLBACK[slot]] || null;
   },
 
   // The first ship of a slot (or its older single field): whether the slot has anything at all.

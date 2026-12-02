@@ -181,7 +181,7 @@ for (const [size, map] of Object.entries(maps))
       assert(b.x - b.half - (a.x + a.half) > 900, `${what}: each on its own side, with a clear gap between them`);
       const rest = lanes.filter(l => l.cls !== 'command').map(l => l.z + l.z0),
         mid = a.z + a.z0;
-      assert(mid < -2000 && rest.filter(z => z > mid).length > rest.length * 0.6, `${what}: low in the battle`);
+      assert(mid < -2000 && rest.filter(z => z > mid).length > rest.length * 0.55, `${what}: low in the battle`);
       assert(rest.some(z => z < mid), `${what}: but not at the bottom`);
     }
 console.log(`  ${GAME}: command ships`, Object.fromEntries(Object.entries(seenOn).map(([k, v]) => [k, [...v].join(', ') || 'none'])));

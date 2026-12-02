@@ -49,7 +49,7 @@ for (const fac of Object.keys(src.factions)) {
   assert(offer.ok, `${MOD} ${fac}: offered (${offer.missing.join(', ')})`);
   const fleet = F.fleetForFaction(fac);
   assert.equal(fleet.source, MOD, `${MOD} ${fac}: its own ships`);
-  for (const slot of F.SF_SLOTS) for (const e of fleet.ships[slot]) assert(db.type(Array.isArray(e) ? e[0] : e), `${MOD} ${fac} ${slot}: ${e} in the mod`);
+  for (const slot of [...F.SF_SLOTS, ...F.SF_EXTRA_SLOTS]) for (const e of fleet.ships[slot] || []) assert(db.type(Array.isArray(e) ? e[0] : e), `${MOD} ${fac} ${slot}: ${e} in the mod`);
   for (const r of F.rosterForFaction(fac)) {
     const sq = db.type(r.key);
     const lead = db.type(sq.list('Squadron_Units')[0]) || sq;
