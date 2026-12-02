@@ -14,28 +14,34 @@ const GAME_DIR =
 assert(GAME_DIR && fs.existsSync(GAME_DIR), 'EaW game install found');
 const WORKSHOP = process.env.SWR_WORKSHOP || path.join(GAME_DIR, '..', '..', 'workshop', 'content', '32470');
 const FOTR = '1976399102',
-  TR = '1125571106';
+  TR = '1125571106',
+  EAWR = '1770851727';
 
 const GAME = process.argv[2];
 if (!GAME) {
   // one process per game: its data is loaded once per process
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...[FOTR, TR].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
+  const have = ['base', ...[FOTR, TR, EAWR].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf scale: ok (${have.join(', ')})`);
   process.exit(0);
 }
 
 const archive = openGame(GAME_DIR, GAME === 'base' ? [] : [path.join(WORKSHOP, GAME)]);
-globalThis.fetch = async input => {
+globalThis.fetch = async (input, init) => {
   const p = String(input);
   if (p.startsWith('api/find?q=')) {
     const re = new RegExp(decodeURIComponent(p.slice(11)), 'i');
     return new Response(JSON.stringify([...archive.index.keys()].filter(n => re.test(n))));
   }
-  const key = archive.resolve(decodeURIComponent(p.replace(/^asset\//, '').split('?')[0])),
-    data = key && archive.read(key);
+  const key = archive.resolve(decodeURIComponent(p.replace(/^asset\//, '').split('?')[0]));
+  const m = key && /^bytes=(\d+)-(\d*)$/.exec(init?.headers?.Range || init?.headers?.range || '');
+  if (m) {
+    const total = archive.index.get(key).size, start = +m[1], end = m[2] ? Math.min(+m[2], total - 1) : total - 1;
+    return start >= total ? new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } }) : new Response(new Uint8Array(archive.readPart(key, start, end - start + 1)), { status: 206, headers: { 'Content-Range': `bytes ${start}-${end}/${total}` } });
+  }
+  const data = key && archive.read(key);
   return new Response(data ? new Uint8Array(data) : null, { status: data ? 200 : 404 });
 };
 const THREE = await import('../public/vendor/three/build/three.module.js');
@@ -115,7 +121,14 @@ const metres = new Map();
     'v-wing_starfighter.alo': [1, 7.9],
     'nv_vwing.alo': [1, 7.9],
     'btl-b_y-wing.alo': [1, 23.4],
-    'naboo_n1_starfighter.alo': [1, 11]
+    'naboo_n1_starfighter.alo': [1, 11],
+    'rebel_x_wing.alo': [1, 13.1],
+    'rebel_a_wing.alo': [1, 6.9],
+    'rebel_b_wing.alo': [2, 16.9],
+    'rebel_y_wing.alo': [1, 23.4],
+    'empire_tie_fighter.alo': [2, 8.8],
+    'neutral_republic_arc-170.alo': [1, 12.71],
+    'neutral_republic_v-wing.alo': [1, 7.9]
   };
   let found = 0;
   for (const [m, [axis, want]] of Object.entries(known)) {
@@ -146,8 +159,8 @@ for (const f of fleets) {
 }
 if (GAME !== FOTR) {
   const exec = ruler.hullOf(GAME === 'base' ? 'Executor_Super_Star_Destroyer' : 'Executor_Star_Dreadnought').hx * 2,
-    isd = ruler.hullOf(GAME === 'base' ? 'Star_Destroyer' : 'Skirmish_Imperial_I_Star_Destroyer').hx * 2,
-    xwing = metres.get('rv_xwing.alo')[1] * UNITS_PER_METRE;
+    isd = ruler.hullOf(GAME === TR ? 'Skirmish_Imperial_I_Star_Destroyer' : 'Star_Destroyer').hx * 2,
+    xwing = (metres.get('rv_xwing.alo') || metres.get('rebel_x_wing.alo'))[1] * UNITS_PER_METRE;
   assert(Math.abs(isd / xwing - 125) < 8, `a Star Destroyer is ${(isd / xwing).toFixed(0)} X-wings long`);
   assert(Math.abs(exec / xwing - 1418) < 60, `an Executor is ${(exec / xwing).toFixed(0)} X-wings long`);
 }
