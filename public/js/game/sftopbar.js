@@ -69,6 +69,15 @@ export function topBarModel(sf) {
   };
 }
 
+// Everything drawTopBar takes from `sf` and `under`, as one string: two equal strings draw the same bar (at the same
+// size and place). The HUD keeps the drawn bar while the string stays the same (battlefronthud.js HudLayer).
+export function topBarKey(sf, under = '') {
+  const m = topBarModel(sf),
+    t = q => (q ? `${q.text}~${q.color}` : '-');
+  const bars = m.bars ? `${m.bars[0].frac}~${m.bars[0].color}~${m.bars[1].frac}~${m.bars[1].color}` : m.shared;
+  return `${t(m.left)}|${t(m.right)}|${t(m.clock)}|${bars}|${t(m.note)}|${t(m.count)}|${Math.floor(sf.bp || 0)}|${sf.bp >= HERO_BP_COST}|${under}`;
+}
+
 // Draws the bar, the BP counter beside it, and `under` (a reward or the current event) below. Returns the space taken:
 // its `left`, `right` and `bottom` edges, for what is drawn round it.
 export function drawTopBar(ctx, sf, { cx, width, scale: k, fontUi, fontNum, under = '' }) {
