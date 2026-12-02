@@ -186,9 +186,10 @@ export class Audio {
     return h;
   }
 
+  // The height a sound is heard at. Flying (the Starfighter modes, Space Battlefront), at its own height, else the
+  // listener's. From the RTS view, on the plane, as upstream hears every sound, whatever height it was played at.
   soundHeight(x, y, z) {
-    if (Number.isFinite(z)) return z;
-    if (this.flying) return this.ear.z;
+    if (this.flying) return Number.isFinite(z) ? z : this.ear.z;
     return this.heightAt ? this.heightAt(x, y) || 0 : 0;
   }
 
