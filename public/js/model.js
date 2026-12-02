@@ -1059,9 +1059,14 @@ function rigIndex(bones) {
 // The nodes of a model report when they hide or show, and its meshes when they get another material or geometry, to
 // the unit that draws them in batches (ours). A unit none of whose parts changed is then drawn from the list it made
 // last time, instead of being checked part by part every frame: with thousands of fighters on screen those checks
-// were most of the cost of collecting the batches. See Instances.collect.
+// were most of the cost of collecting the batches. An idling piece of scenery keeps such a list too (instKeep). See
+// Instances.collect.
 function dropDrawPlan(part) {
-  if (part.drawnBy) part.drawnBy.instPlan = null;
+  const unit = part.drawnBy;
+  if (unit) {
+    unit.instPlan = null;
+    unit.instKeep = null;
+  }
 }
 function reportVisibility(prototype) {
   Object.defineProperty(prototype, 'visible', {

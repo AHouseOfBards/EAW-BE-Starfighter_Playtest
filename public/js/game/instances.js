@@ -78,6 +78,7 @@ export class Instances {
   static checked = 0;
   static skins = true;
   static drawPlans = DRAW_PLANS;
+  static keeps = !(typeof location !== 'undefined' && new URLSearchParams(location.search).has('nokeeps'));
 
   constructor(scene) {
     this.scene = scene;
@@ -256,6 +257,7 @@ export class Instances {
     u.instMoves = !u.instTurretsOnly || u.turrets.length > 0;
     u.instPosed = -1;
     u.instPlan = null;
+    u.instKeep = null;
     this.units.add(u);
     return list;
   }
@@ -430,7 +432,11 @@ export class Instances {
         put.push(obj);
         continue;
       }
-      if (!list || ((u.id + stamp) & 63) === 0) list = this.scan(u);
+      let scanned = false;
+      if (!list || ((u.id + stamp) & 63) === 0) {
+        list = this.scan(u);
+        scanned = true;
+      }
       u.instStamp = stamp;
       if (!obj.visible) continue;
       let pose = -1;
@@ -503,6 +509,64 @@ export class Instances {
         put.push(obj);
         continue;
       }
+      // A kept piece of scenery none of whose parts has reported a change since its last full pass (instKeep, made
+      // below) goes into the batches that pass found, part by part, without checking each part again. A part whose
+      // batch row still holds what it wrote there last frame is not written again: nothing has moved it since.
+      const keep = Instances.keeps && kept && !scanned && !castsShadow ? u.instKeep : null;
+      if (keep && !Instances.check) {
+        const still = keep.pose === u.model.poseVersion,
+          parts = keep.list;
+        for (let i = 0; i < parts.length; i++) {
+          const e = parts[i];
+          let p = e.pool;
+          if (fading && !p.mat.transparent) {
+            const f = (e.fpool ||= this.fadePool(p));
+            if (f.ready) p = f;
+          }
+          if (p.n === p.cap) this.size(p, p.cap * 2);
+          const a = p.im.instanceMatrix.array,
+            at = p.n * 16;
+          if (!still || e.keepStamp !== stamp - 1 || e.keepRows !== a || e.keepAt !== p.n) {
+            const me = e.mesh.matrixWorld.elements;
+            for (let k = 0; k < 16; k++) a[at + k] = me[k];
+          }
+          e.keepStamp = stamp;
+          e.keepRows = a;
+          e.keepAt = p.n;
+          const t = p.tint.array,
+            tt = p.n * 4;
+          t[tt] = tr;
+          t[tt + 1] = tg;
+          t[tt + 2] = tb;
+          t[tt + 3] = ta;
+          p.n++;
+          drawn++;
+        }
+        if (!keep.rest) {
+          obj.visible = false;
+          put.push(obj);
+        }
+        continue;
+      }
+      // (with Instances.check, a unit that could go the way above goes the full way and counts every difference)
+      let vi = 0;
+      const keepable =
+        !keep &&
+        whole &&
+        !u.instKeep &&
+        !!u.anim &&
+        !!u.model &&
+        !u.isMobile &&
+        !u.turrets?.length &&
+        obj.parent === scene &&
+        !u.buildAnim &&
+        !u.construction &&
+        !u.pendingProxies.length &&
+        !u.instMerges &&
+        !castsShadow;
+      const making = keepable ? (this.keepOut ||= []) : null;
+      let makeable = keepable;
+      if (making) making.length = 0;
       if (u.instMerges && (u.anim || u.buildAnim)) this.unmerge(u);
       if (u.instMerges)
         for (let i = 0; i < list.length; i++) {
@@ -623,7 +687,21 @@ export class Instances {
           const a = p.im.instanceMatrix.array,
             me = m.matrixWorld.elements,
             at = p.n * 16;
+          if (keep) {
+            Instances.checked++;
+            if (keep.list[vi++] !== e) Instances.mismatches++;
+            else if (keep.pose === u.model.poseVersion && e.keepStamp === stamp - 1 && e.keepRows === a && e.keepAt === p.n)
+              for (let k = 0; k < 16; k++)
+                if (a[at + k] !== Math.fround(me[k])) {
+                  Instances.mismatches++;
+                  break;
+                }
+          }
           for (let k = 0; k < 16; k++) a[at + k] = me[k];
+          e.keepStamp = stamp;
+          e.keepRows = a;
+          e.keepAt = p.n;
+          if (making) making.push(e);
         } else if (castsShadow) {
           // shadow casters keep their own world matrix current, as other readers of a caster expect
           const a = p.im.instanceMatrix.array,
@@ -631,7 +709,10 @@ export class Instances {
             at = p.n * 16;
           for (let k = 0; k < 16; k++) a[at + k] = me[k];
         } else mulInto(p.im.instanceMatrix.array, p.n * 16, world.elements, e.local.elements);
-        if (e.skin) p.rows[p.n] = e.skin.mats;
+        if (e.skin) {
+          p.rows[p.n] = e.skin.mats;
+          makeable = false;
+        }
         const t = p.tint.array,
           tt = p.n * 4;
         t[tt] = tr;
@@ -657,6 +738,10 @@ export class Instances {
           });
         }
       }
+      if (keep && (vi !== keep.list.length || rest !== keep.rest)) Instances.mismatches++;
+      if (u.instKeep) u.instKeep.pose = u.model.poseVersion;
+      else if (makeable && list.every(e => !e.members && shownUnder(u, obj, e.mesh) !== null))
+        u.instKeep = { list: making.slice(), rest, pose: u.model.poseVersion };
       if (!rest) {
         obj.visible = false;
         put.push(obj);
