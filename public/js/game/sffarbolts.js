@@ -9,16 +9,23 @@ const HEAD = 11,
   EACH = 29,
   // (each bolt's columns on the page: where it was fired, its velocity, when it stops, when it was fired, width, length, vfx)
   C = 11;
-// rows: [x, y, z, vx, vy, vz, how far it flies, def id, width, length, vfx]
-export function packFarBolts(t, rows) {
-  const n = Math.min(rows.length, 65535),
+// rows: [x, y, z, vx, vy, vz, how far it flies, def id, width, length, vfx], as packets of no more than `most` bytes
+export function packFarBolts(t, rows, most = Infinity) {
+  const per = Math.max(1, Math.min(65535, Math.floor((most - HEAD) / EACH))),
+    parts = [];
+  for (let a = 0; a < rows.length; a += per) parts.push(packPart(t, rows, a, Math.min(rows.length, a + per)));
+  return parts;
+}
+
+function packPart(t, rows, a, b) {
+  const n = b - a,
     out = new Uint8Array(HEAD + n * EACH),
     dv = new DataView(out.buffer);
   dv.setUint8(0, BOLTS_BYTES);
   dv.setFloat64(1, t);
   dv.setUint16(9, n);
   for (let i = 0, o = HEAD; i < n; i++, o += EACH) {
-    const [x, y, z, vx, vy, vz, stop, d, width, length, vfx] = rows[i],
+    const [x, y, z, vx, vy, vz, stop, d, width, length, vfx] = rows[a + i],
       speed = Math.hypot(vx, vy, vz) || 1;
     dv.setFloat32(o, x);
     dv.setFloat32(o + 4, y);

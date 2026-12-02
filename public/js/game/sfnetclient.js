@@ -221,7 +221,9 @@ export const clientMethods = {
       const p = this.world.players.find(x => x.id === m.id);
       if (p && typeof m.text === 'string') this.game.chatLine?.(p, m.text.slice(0, CHAT_MAX), !!m.team, p === this.game.human);
     }
-    else if (m.k === 'sf-b' && Array.isArray(m.b)) for (const x of m.b.slice(0, 3)) if (x?.k !== 'sf-b') this.clientMessage(x);
+    // (far ships' bolts as a message: their bytes in base64)
+    else if (m.k === 'sf-fb' && typeof m.B === 'string') this.clientBytes(fromB64(m.B).buffer);
+    else if (m.k === 'sf-b' && Array.isArray(m.b)) for (const x of m.b.slice(0, 4)) if (x?.k !== 'sf-b') this.clientMessage(x);
   },
 
   // A snapshot sent as bytes.

@@ -7,7 +7,7 @@ import { notePast, seenDelay } from './sfhits.js';
 import { crash } from './sfcrash.js';
 import { packFarBolts } from './sffarbolts.js';
 import { sfPilotsPerSide, SF_NET_FORMAT } from './starfightermodes.js';
-import { ASK_EVERY, FORWARD, HOLD, HOMING_ID, HYP, MOVE_FIRST, MOVE_MAX, MOVE_RATE, POSE_FRESH, REC, RELAY_SEATS, RESYNC_EVERY, STILL_AGAIN, STILL_SENDS, encodeRef, modeFlat, packSnap, r1, r3, sentFlags, snapText, splitSnap, unitFlags, writeUnit } from './sfnetwire.js';
+import { ASK_EVERY, FORWARD, HOLD, HOMING_ID, HYP, MOVE_FIRST, MOVE_MAX, MOVE_RATE, POSE_FRESH, REC, RELAY_SEATS, RESYNC_EVERY, STILL_AGAIN, STILL_SENDS, encodeRef, modeFlat, packSnap, r1, r3, sentFlags, snapText, splitSnap, toB64, unitFlags, writeUnit } from './sfnetwire.js';
 
 // The shortest time between two chat lines from one joined page (seconds).
 const CHAT_EVERY = 0.5;
@@ -253,6 +253,7 @@ export const hostMethods = {
       const S = this.game.setup || {};
       if (!P.player && !(S.spectators || S.net?.spectators || []).includes(from)) return;
       P.seq = 0;
+      P.noBolts = !!m.nb;
       this.session.send(from, { ...this.rosterFor(P), q: 0 });
       P.ready = true;
       return;
@@ -649,7 +650,8 @@ export const hostMethods = {
       // (through the relay, the step's messages go as one, in the order they are read)
       const news = reliable && { ...reliable, q: (P.seq = (P.seq || 0) + 1) };
       if (this.relayed(peer)) {
-        this.send(peer, { k: 'sf-b', b: [news, notes, snapText(snap)].filter(Boolean) });
+        const bolts = snap.fb ? packFarBolts(snap.t, snap.fb).map(b => ({ k: 'sf-fb', B: toB64(b) })) : [];
+        this.send(peer, { k: 'sf-b', b: [news, notes, snapText(snap), ...bolts].filter(Boolean) });
         continue;
       }
       if (news) this.send(peer, news);
@@ -675,11 +677,12 @@ export const hostMethods = {
       if (this.countBytes) this.sentBytes += bytes.length;
       this.session.sendBytes(peer, bytes, () => snapText(part));
     }
-    if (snap.fb) {
-      const bytes = packFarBolts(snap.t, snap.fb);
-      if (this.countBytes) (this.sentBytes += bytes.length), (this.boltBytes = (this.boltBytes || 0) + bytes.length);
-      this.session.sendBytes(peer, bytes, () => null);
-    }
+    // (far ships' bolts after it, in parts that fit as the snapshot's do)
+    if (snap.fb)
+      for (const bytes of packFarBolts(snap.t, snap.fb, this.link.part)) {
+        if (this.countBytes) (this.sentBytes += bytes.length), (this.boltBytes = (this.boltBytes || 0) + bytes.length);
+        this.session.sendBytes(peer, bytes, () => ({ k: 'sf-fb', B: toB64(bytes) }));
+      }
   },
 
   // A ship's shot as a far bolt (sffarbolts.js packFarBolts): it flies to its target's hull, or as far as it can.
@@ -695,7 +698,7 @@ export const hostMethods = {
       F = P.focus,
       far2 = this.link.far ** 2,
       ship2 = this.link.shipShots ** 2,
-      bolt2 = (this.link.bolts || 0) ** 2,
+      bolt2 = P.noBolts ? 0 : (this.link.bolts || 0) ** 2,
       bolts = [],
       // (how far from the page's camera, in 3D)
       d2 = F ? (o, z = o.z) => (o.x - F.x) ** 2 + (o.y - F.y) ** 2 + ((z || 0) - (F.z || 0)) ** 2 : () => 0,
