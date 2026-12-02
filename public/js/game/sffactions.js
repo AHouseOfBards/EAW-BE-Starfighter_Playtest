@@ -58,7 +58,8 @@ const CALLSIGNS = {
   EOTH: ['Spike Two', 'Gray Three', 'Nirauan Four', 'Hand Five', 'Admonitor Six', 'Spike Seven', 'Gray Five', 'Nirauan Two', 'Hand Three', 'Admonitor Four', 'Strikefast Two', 'Frontier Three', 'Strikefast Four', 'Frontier Five', 'Csilla Six', 'Csilla Two']
 };
 
-// The faction rows. `roles` names the ship a mode's older roles take where a slot lists more than one: `raider`
+// The faction rows. `officer` is the base game announcer whose lines (RHD, EHD or UHD) a Starfighter battle plays
+// for a faction whose own game gives it none (the mods leave theirs out). `roles` names the ship a mode's older roles take where a slot lists more than one: `raider`
 // (Flash Action's raiders) and `line` (Fleet Battle's smallest battle-line ship), both from the corvettes. `heavy`
 // lists the ships of a Fleet Battle's heavy lanes where they differ from `cruiser`, all of them from the row's slots.
 // A mod's row also gives `crafts` (each craft's archetype in starfighterdefs.js: the vanilla+ profile it flies with and
@@ -72,6 +73,7 @@ export const SF_FACTIONS = {
   REBELLION: {
     label: 'Rebel Alliance',
     callsigns: CALLSIGNS.REBEL,
+    officer: 'RHD',
     sources: {
       base: {
         command: ['Home_One'],
@@ -102,6 +104,7 @@ export const SF_FACTIONS = {
   EMPIRE: {
     label: 'Galactic Empire',
     callsigns: CALLSIGNS.EMPIRE,
+    officer: 'EHD',
     sources: {
       base: {
         command: ['Executor_Super_Star_Destroyer'],
@@ -167,6 +170,7 @@ export const SF_FACTIONS = {
   ZANN: {
     label: 'Zann Consortium',
     callsigns: CALLSIGNS.UNDERWORLD,
+    officer: 'UHD',
     sources: {
       base: {
         command: ['Kedalbe_Battleship'], // the Zann Consortium has no super-heavy: its largest battleship leads
@@ -199,6 +203,7 @@ export const SF_FACTIONS = {
   REPUBLIC: {
     label: 'Galactic Republic',
     callsigns: CALLSIGNS.REPUBLIC,
+    officer: 'RHD',
     sources: {
       [FOTR]: {
         command: ['Mandator_II_Dreadnought'],
@@ -264,6 +269,7 @@ export const SF_FACTIONS = {
     label: 'Confederacy of Independent Systems',
     short: 'Separatists',
     callsigns: CALLSIGNS.CIS,
+    officer: 'EHD',
     sources: {
       [FOTR]: {
         command: ['Skirmish_Subjugator'],
@@ -323,6 +329,7 @@ export const SF_FACTIONS = {
   HUTTS: {
     label: 'Hutt Cartels',
     callsigns: CALLSIGNS.HUTTS,
+    officer: 'UHD',
     sources: {
       [FOTR]: {
         command: ['Skirmish_DorBulla_Warship'],
@@ -414,6 +421,7 @@ export const SF_FACTIONS = {
   NEWREPUBLIC: {
     label: 'New Republic',
     callsigns: CALLSIGNS.NEWREPUBLIC,
+    officer: 'RHD',
     sources: {
       [TR]: {
         command: ['Viscount_Star_Defender'],
@@ -457,6 +465,7 @@ export const SF_FACTIONS = {
   ERIADU: {
     label: 'Eriadu Authority',
     callsigns: CALLSIGNS.ERIADU,
+    officer: 'EHD',
     sources: {
       [TR]: {
         command: ['Assertor_Star_Dreadnought', 'Sovereign_Star_Dreadnought'],
@@ -499,6 +508,7 @@ export const SF_FACTIONS = {
   MALDROOD: {
     label: 'Greater Maldrood',
     callsigns: CALLSIGNS.MALDROOD,
+    officer: 'EHD',
     sources: {
       [TR]: {
         command: ['Sovereign_Star_Dreadnought', 'Bellator_Star_Dreadnought'],
@@ -541,6 +551,7 @@ export const SF_FACTIONS = {
   PENTASTAR: {
     label: 'Pentastar Alignment',
     callsigns: CALLSIGNS.PENTASTAR,
+    officer: 'EHD',
     sources: {
       [TR]: {
         command: ['Reaper', 'Mandator_III_Dreadnought'],
@@ -583,6 +594,7 @@ export const SF_FACTIONS = {
   ZSINJ: {
     label: "Zsinj's Empire",
     callsigns: CALLSIGNS.ZSINJ,
+    officer: 'EHD',
     sources: {
       [TR]: {
         command: ['Vengeance_Star_Dreadnought', 'Sovereign_Star_Dreadnought'],
@@ -626,6 +638,7 @@ export const SF_FACTIONS = {
     label: 'Corporate Sector Authority',
     short: 'Corporate Sector',
     callsigns: CALLSIGNS.CSA,
+    officer: 'UHD',
     sources: {
       [TR]: {
         command: ['Mandator_II_Dreadnought'],
@@ -669,6 +682,7 @@ export const SF_FACTIONS = {
   EOTH: {
     label: 'Empire of the Hand',
     callsigns: CALLSIGNS.EOTH,
+    officer: 'EHD',
     sources: {
       [TR]: {
         command: ['Skirmish_Intego_Destroyer'],
@@ -895,6 +909,10 @@ export function fleetForFaction(name) {
 
 export function rosterForFaction(name) {
   return fleetForFaction(name).roster.filter(r => exists(r.key));
+}
+
+export function officerForFaction(name) {
+  return (SF_FACTIONS[sfIdentity(name)] || SF_FACTIONS.REBELLION).officer;
 }
 
 export function callsignsForFaction(name) {
