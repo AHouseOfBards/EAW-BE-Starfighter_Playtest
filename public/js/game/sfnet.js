@@ -15,7 +15,7 @@
 // joiners stays open on the relay (multiplayer.js does not lock it).
 import { sfPilotsPerSide, sfSquadsPerSide, SF_NET_FORMAT } from './starfightermodes.js';
 import { toMainMenu } from './transit.js';
-import { GIVE_UP, READY_EVERY, SNAP } from './sfnetwire.js';
+import { GIVE_UP, LINK, READY_EVERY } from './sfnetwire.js';
 import { CHAT_MAX } from './netgame.js';
 import { hostMethods } from './sfnethost.js';
 import { clientMethods } from './sfnetclient.js';
@@ -30,6 +30,7 @@ export class SfNet {
     this.cfg = cfg;
     this.role = cfg.role;
     this.session = cfg.session;
+    this.link = { ...LINK, ...cfg.link };
     // host
     this.peers = new Map(); // peer -> { player, ready, focus, n, defs, name }
     this.gone = new Set(); // peers that left (the next battle's set-up drops them)
@@ -57,7 +58,7 @@ export class SfNet {
     this.recvAt = 0;
     // how far behind the host the copy is drawn (seconds; adaptDelay), and the last snapshots' arrivals against the
     // host's clock
-    this.delay = SNAP.delay;
+    this.delay = this.link.delay;
     this.arrivals = [];
     this.ready = false;
     this.applying = 0;

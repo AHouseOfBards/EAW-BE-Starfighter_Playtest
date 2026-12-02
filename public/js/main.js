@@ -37,6 +37,7 @@ import { seedSim, simSeed } from './game/simrandom.js';
 import { startUnitNames } from './game/unitnames.js';
 import { Lockstep, TURN, CHAT_MAX, chatText } from './game/netgame.js';
 import { SfNet } from './game/sfnet.js';
+import { SfBattleLink, wantsThread } from './game/sfbattlelink.js';
 import { ticker, NetSession } from './net.js';
 import { execute } from './game/commands.js';
 import { SkirmishAI } from './game/ai.js';
@@ -459,7 +460,11 @@ class Game {
     world.onEvent = (kind, data) => this.onEvent(kind, data);
     this.workerMode = this.wantsWorker();
     this.mirrorCampaign = this.workerMode && !!this.setup.campaign;
-    if (!this.workerMode && !new URLSearchParams(location.search).has('noscripts'))
+    if (wantsThread(this.setup)) {
+      this.sfThread = new SfBattleLink(this);
+      this.noSave = true; // (the page has only its copy of the battle)
+    }
+    if (!this.workerMode && !this.sfThread && !new URLSearchParams(location.search).has('noscripts'))
       this.scriptsReady = ScriptHost.create(this)
         .then(h => {
           this.scripts = h;
@@ -539,8 +544,9 @@ class Game {
     this.placeMap(map, teams, stationType);
     if (this.setup.starfighterMode) {
       world.starfighterMode = new StarfighterMode(world, this.setup.starfighterMode, this.setup.sfOptions);
-      // a page joining a host's battle takes the battle from the host (sfnet.js) instead of setting it up
-      if (this.setup.sfNet?.role !== 'client') world.starfighterMode.init();
+      // a page joining a host's battle takes the battle from the host (sfnet.js) instead of setting it up, and one whose
+      // battle is on its own thread takes it from there (sfbattlelink.js)
+      if (this.setup.sfNet?.role !== 'client' && !this.sfThread) world.starfighterMode.init();
       world.radarAlways = true;
     }
     if (this.setup.instant) {
@@ -755,6 +761,22 @@ class Game {
       // The host's page runs the battle for everyone: it keeps stepping while its tab is hidden (see missedFrame).
       if (cfg.role === 'host') this.missTicker = ticker(TICK * 1000, () => this.missedFrame());
     }
+    if (this.sfThread) {
+      progress('Preparing the battle', 1);
+      try {
+        await this.sfThread.start();
+      } catch (e) {
+        // (a battle left while it loads stops here)
+        if (this.over) return;
+        // the battle loads again, run on the page
+        console.warn('The battle thread did not start: the battle runs on the page.', e);
+        dropLoadScreen();
+        Game.loading = null;
+        window.game = this;
+        stageStart({ ...this.setup, sfThread: false });
+        return;
+      }
+    }
     if (!this.setup.attract) hideSplash();
     if (this.setup.replay) this.message('Replaying a recorded battle. It pauses at the moment the bug report was made.', 'good');
     $('loading').classList.add('hidden');
@@ -808,6 +830,7 @@ class Game {
     this.missTicker?.stop();
     this.lock?.close();
     this.sfNet?.stop();
+    this.sfThread?.stop();
     if (this.mirror?.worker) this.mirror.stop();
     this.world?.paths?.stop?.();
     this.front?.dispose();
@@ -2476,14 +2499,17 @@ class Game {
     const real = Math.max(0, Math.min(0.1, (now - this.last) / 1000));
     if (this.bench) this.bench.tick(now - this.last, now);
     this.last = now;
+    this.sfThread?.frame();
     if (this.mirror) {
       this.mirror.frame(real);
       diag.lap('logic');
     } else if (this.lock) this.lockFrame(real);
     else if (!this.paused && !this.tacticalMovies?.pausesMode) {
-      const w = this.world;
+      const w = this.world,
+        // (a page whose battle is on its own thread slows with it when it cannot keep up)
+        pace = this.speed * (this.sfThread?.rate ?? 1);
       this.settle();
-      this.owed = Math.min((this.owed || 0) + real * this.speed, 4 * TICK);
+      this.owed = Math.min((this.owed || 0) + real * pace, 4 * TICK);
       for (;;) {
         if (!this.midStep) {
           w.updateBegin(TICK);
@@ -2506,7 +2532,7 @@ class Game {
           this.owed -= TICK;
           continue;
         }
-        w.updateSome(Math.ceil(w.units.length * Math.min(1, (this.owed + real * this.speed) / TICK)));
+        w.updateSome(Math.ceil(w.units.length * Math.min(1, (this.owed + real * pace) / TICK)));
         break;
       }
       this.present(this.owed / TICK);
@@ -2902,6 +2928,10 @@ async function boot() {
     const g = window.game;
     if (!g || g.over) {
       saveStatus('There is no battle in progress to save.', 'bad');
+      return;
+    }
+    if (g.noSave) {
+      saveStatus('This battle cannot be saved.', 'bad');
       return;
     }
     try {
