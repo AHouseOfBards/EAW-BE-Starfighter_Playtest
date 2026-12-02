@@ -865,6 +865,15 @@ In a Starfighter battle the RTS's keys and mouse do nothing, in flight or out of
 `mouseDown()` returns before any RTS handling when no craft is being flown. The flight keys, Escape (the menu), pause
 (the scoreboard while held) and chat still work. A mod needs no key setup. `tools/test-sf-keys.mjs` checks this.
 
+### Flight Academy
+
+Flight Academy flies one craft per game against one ship of the other side (`ACADEMY` in `flightacademy.js`: the two
+faction-table keys and the craft's type). A mod with no entry flies its first faction's first free Hangar craft against
+its second faction. Add an entry when that craft is a poor first craft (an interceptor with no torpedoes skips the
+torpedo lesson, and a craft with no S-foils skips that one). The target ship is the enemy's `frigate` slot. The drone is
+its first `aiFighters` type. Check that the lessons name the right keys and that every lesson can be finished in that
+craft. `tools/test-flight-academy.mjs` runs the base game.
+
 ### Heroes
 
 The roster controls which heroes appear and what they cost, but two checks don't use its `hero: true` field:
@@ -1012,12 +1021,12 @@ check. Read the output too: `have` lists leave out uninstalled mods, so a passin
 11. **Walk through Deep Strike.** Run `dsobj.mjs` for **every offered faction × three targets**. Check its logs and
     raid count, then check every possible target and the real balance.
 12. **Finish the player's view.** Check cockpits, scopes, HUD names, descriptions, briefings, callsigns, heroes, music,
-    voices and effects. Check cockpits with real screenshots.
+    voices, effects and a full Flight Academy run. Check cockpits with real screenshots.
 13. **Check multiplayer.** Put each new field on the right `SENT` or skip list, and each new `sf*` ship or squadron
     field in `sfmarks.js`. Add to `COPY_RUNS` only what a joined page must run. Check `SF_NET_FORMAT`, then play a
     full modded match with two pages. Check joining late and the host leaving.
 14. **Run every test and probe below.** Add the mod to the hard-coded lists first. Run everything again for the base
-    game and **both existing mods** if shared code changed. Investigate every skip, warning, `FAIL` and `NOTE`.
+    game and **every existing mod** if shared code changed. Investigate every skip, warning, `FAIL` and `NOTE`.
 15. **Play full matches.** Play every mode as each offered faction at least once. Between them, cover all three Deep
     Strike targets, both attacking sides, all Hangar craft, every ship choice and each difficulty. Check the result
     screen and the next match.
