@@ -38,6 +38,7 @@ import { startUnitNames } from './game/unitnames.js';
 import { Lockstep, TURN, CHAT_MAX, chatText } from './game/netgame.js';
 import { SfNet } from './game/sfnet.js';
 import { SfBattleLink, wantsThread } from './game/sfbattlelink.js';
+import { warmSolids } from './game/collmesh.js';
 import { ticker, NetSession } from './net.js';
 import { execute } from './game/commands.js';
 import { SkirmishAI } from './game/ai.js';
@@ -549,6 +550,14 @@ class Game {
       // battle is on its own thread takes it from there (sfbattlelink.js)
       if (this.setup.sfNet?.role !== 'client' && !this.sfThread) world.starfighterMode.init();
       world.radarAlways = true;
+      // (the hull shapes shots and crashes meet, made before the battle runs rather than on each kind of ship's first
+      // hit: sim.js meshStepNormal)
+      const command = sfModeKey(this.setup.starfighterMode) === 'bf2_fleet_battle';
+      warmSolids([
+        ...(this.setup.teamFactions || []).flatMap(f => [...fleetTypes(fleetForFaction(f), { command })]).map(n => getModelData(db.type(n)?.str('Space_Model_Name'))),
+        ...world.units.map(u => u.rawModel),
+        ...(world.sfScenery || []).map(o => o.rawModel)
+      ]);
     }
     if (this.setup.instant) {
       this.instant = new InstantBattle(this, this.setup.restore ? new Map() : placeInstantBattle(world, teams, this.setup));
