@@ -104,7 +104,8 @@ class Batch {
   }
 }
 
-const _v = [0, 0, 0];
+const _v = [0, 0, 0],
+  _t = [0, 0, 0];
 
 export function basisOf(e) {
   const b = [];
@@ -446,6 +447,34 @@ class System {
       p.vy = vy;
       p.vz = vz;
     } else {
+      const ro = f.roll || 0,
+        pi = f.pitch || 0;
+      if (ro || pi) {
+        const co = Math.cos(ro),
+          so = Math.sin(ro),
+          cq = Math.cos(pi),
+          sq = Math.sin(pi),
+          tilt = (x, y, z, o) => {
+            const ax = x * co + z * so,
+              az = z * co - x * so;
+            o[0] = ax;
+            o[1] = y * cq + az * sq;
+            o[2] = az * cq - y * sq;
+            return o;
+          };
+        tilt(lx, ly, lz, _t);
+        lx = _t[0];
+        ly = _t[1];
+        lz = _t[2];
+        tilt(vx, vy, vz, _t);
+        vx = _t[0];
+        vy = _t[1];
+        vz = _t[2];
+        tilt(rx, ry, rz, _t);
+        rx = _t[0];
+        ry = _t[1];
+        rz = _t[2];
+      }
       p.x = f.x + cr * lx - sr * ly;
       p.y = f.y + sr * lx + cr * ly;
       p.z = f.z + lz;
@@ -569,8 +598,8 @@ class System {
       sc = f.scale * this.scale;
     const co = Math.cos(f.roll || 0),
       so = Math.sin(f.roll || 0),
-      cp = Math.cos(f.pitch || 0),
-      sp = Math.sin(f.pitch || 0);
+      cq = Math.cos(f.pitch || 0),
+      sq = Math.sin(f.pitch || 0);
     const slot = this.slot;
     for (const s of this.emitters) {
       const e = s.e;
@@ -607,9 +636,9 @@ class System {
           if (slot >= 0) at = slot;
           else {
             const lx = p.x * co + p.z * so,
-              lz0 = p.z * co - p.x * so,
-              ly = p.y * cp + lz0 * sp,
-              lz = lz0 * cp - p.y * sp;
+              rz = p.z * co - p.x * so,
+              ly = p.y * cq + rz * sq,
+              lz = rz * cq - p.y * sq;
             x = f.x + cr * lx - sr * ly;
             y = f.y + sr * lx + cr * ly;
             z = f.z + lz;
@@ -639,8 +668,8 @@ class System {
           if (!p.world && this.forceLocal) {
             const lx = vx * co + vz * so,
               lz0 = vz * co - vx * so,
-              ly = vy * cp + lz0 * sp;
-            vz = lz0 * cp - vy * sp;
+              ly = vy * cq + lz0 * sq;
+            vz = lz0 * cq - vy * sq;
             vx = cr * lx - sr * ly;
             vy = sr * lx + cr * ly;
           } else if (!p.world) {

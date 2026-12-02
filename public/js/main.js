@@ -30,6 +30,7 @@ import { loadTacticalCamera, loadTacticalCameraData } from './game/tacticalcamer
 import { World, Player, Team, modelsForType, factionArtTypes, buildListFor, isUpgradeType, resetEntityIds, isBuildPadType } from './game/sim.js';
 import { StarfighterMode, fleetForFaction } from './game/starfightermode.js';
 import { fleetTypes, sfPicks } from './game/sffactions.js';
+import { academyPlan } from './game/flightacademy.js';
 import { showStarfighterScoreboard } from './game/starfighterscoreboard.js';
 import { sfEndLine } from './game/sfvoice.js';
 import { UnitPoses } from './game/unitposes.js';
@@ -64,11 +65,15 @@ import { Advisor } from './game/advisor.js';
 import { FrontEnd } from './game/frontend.js';
 import { InstantBattle, placeInstantBattle, shipsOf, leftOutOfInstant } from './game/instantbattle.js';
 import { openInstantBattle } from './game/instantmenu.js';
+import { openSandbox, sandboxSetup } from './game/sandboxmenu.js';
+import { Sandbox, spaceSandboxWorld } from './game/sandbox.js';
 import { isDynamic, dynamicMaps, warmDynamicMaps, dynamicMapStation } from './game/dynamicmap.js';
 import { showSummary } from './game/summary.js';
 import { showLoadScreen, endLoadScreen, dropLoadScreen, activeLoadScreen, loadProgress } from './game/loadscreen.js';
 import { chooseVariant } from './game/sfbriefing.js';
 import { LandGame } from './game/landgame.js';
+import { SpaceShooter, spaceShooterWanted, spaceCfg, saveSpaceCfg } from './game/spaceshooter.js';
+import { SpaceNet } from './game/spacenet.js';
 import { GalacticGame } from './game/galactic.js';
 import { startServiceWorker, assetsAvailable } from './pack.js';
 import { ensureCurrentBuild } from './update.js';
@@ -182,7 +187,7 @@ function resetPage() {
   });
   $('view').replaceChildren();
   for (const id of ['menu', 'lobby']) $(id).classList.add('hidden');
-  document.body.classList.remove('attract', 'cinematic', 'sbf-cinematic', 'commandbar-hidden', 'hud-hidden', 'shooter-on', 'letterboxed', 'original-hud', 'track-cam');
+  document.body.classList.remove('attract', 'cinematic', 'sbf-cinematic', 'commandbar-hidden', 'hud-hidden', 'shooter-on', 'space-shooter-on', 'ss-fly', 'letterboxed', 'original-hud', 'track-cam');
   document.documentElement.style.removeProperty('--letterbox');
 }
 function endGame(next) {
@@ -193,7 +198,7 @@ function endGame(next) {
     } catch (e) {
       console.warn('ending the game', e);
     }
-    for (const part of [g.tacticalMovies, g.tutorialFx]) {
+    for (const part of [g.tacticalMovies, g.tutorialFx, g.sandbox]) {
       try {
         part?.dispose?.();
       } catch (e) {
@@ -316,11 +321,12 @@ class Game {
     const names = (this.artNames = new Set()),
       seen = (this.artSeen = new Set()),
       later = [];
-    const instant = this.setup.instant;
+    const instant = this.setup.instant,
+      bare = instant || this.setup.sandbox;
     if (instant)
       for (const army of instant.armies || [])
         for (const n of army || []) for (const t of shipsOf(db.type(n))) modelsForType(t, factions, names, seen, null);
-    if (!this.setup.attract && !this.setup.campaign && !instant)
+    if (!this.setup.attract && !this.setup.campaign && !bare)
       for (const f of factions) modelsForType(stationType(f), factions, names, seen, later);
     const cb = this.setup.campaign;
     if (cb)
@@ -339,7 +345,7 @@ class Game {
         [...(cb.storyPlots || []).map(p => p.name), this.setup.tacticalStoryPlot, 'SANDBOX_STANDARD.XML'].filter(Boolean)
       ))
         modelsForType(t, factions, names, seen, null);
-    if (!this.setup.attract && !this.setup.campaign && !instant)
+    if (!this.setup.attract && !this.setup.campaign && !bare)
       for (const f of factions)
         for (const k of ['Standalone_Space_Maps_Special_Weapon_A', 'Standalone_Space_Maps_Special_Weapon_B']) {
           const t = db.faction(f) && db.type(db.faction(f).str(k).trim());
@@ -360,7 +366,7 @@ class Game {
               if (t) modelsForType(t, factions, superweaponAssets, new Set(), null);
             }
     for (const name of superweaponAssets) names.add(name);
-    if (!this.setup.attract && !instant)
+    if (!this.setup.attract && !bare)
       for (const o of map.objects) {
         if (!/^TEAM_\d\d_/i.test(o.type.name) || !o.type.has('Marker_For_Specific_Object_Type')) continue;
         for (const f of factions) {
@@ -454,8 +460,13 @@ class Game {
       resetEntityIds();
       seedSim(this.setup.seed >>> 0);
     }
+    // (a Starfighter mode is its own battle: Space Battlefront stays out of it)
+    const spaceShooter = !this.setup.starfighterMode && spaceShooterWanted(this.setup);
+    if (spaceShooter) this.setup.fog = false;
     if (!this.setup.campaign) startUnitNames(this.setup.seed ?? simSeed());
     const world = (this.world = new World({ scene: this.renderer.scene, fx: this.renderer, audio, map }));
+    // in multiplayer the host's Fighter size counts for everyone: hits are worked out on the host
+    if (spaceShooter) world.craftScale = Math.max(1, Math.min(4, +(this.setup.craftScale ?? spaceCfg.size) || 1));
     world.colorize = colorizes(this.setup);
     world.bring = type => {
       this.bring(type);
@@ -463,13 +474,15 @@ class Game {
     // set before the script host starts: it wraps this handler (kills reach STORY_TACTICAL_DESTROY and Lua death events),
     // and an assignment after its async start would drop that wrapper
     world.onEvent = (kind, data) => this.onEvent(kind, data);
-    this.workerMode = this.wantsWorker();
+    this.workerMode = this.wantsWorker() && !spaceShooter;
     this.mirrorCampaign = this.workerMode && !!this.setup.campaign;
     if (wantsThread(this.setup)) {
       this.sfThread = new SfBattleLink(this);
       this.noSave = true; // (the page has only its copy of the battle)
     }
-    if (!this.workerMode && !this.sfThread && !new URLSearchParams(location.search).has('noscripts'))
+    // Space Battlefront mode in multiplayer: the host runs the battle, the other pages mirror it (game/spacenet.js)
+    this.netClient = !!spaceShooter && this.setup.shooterNet?.role === 'client';
+    if (!this.workerMode && !this.sfThread && !this.netClient && !new URLSearchParams(location.search).has('noscripts'))
       this.scriptsReady = ScriptHost.create(this)
         .then(h => {
           this.scripts = h;
@@ -503,7 +516,12 @@ class Game {
         })
       );
       if (cfg.human && cfg.peer !== undefined && cfg.peer !== null) p.peer = cfg.peer;
-      if (cfg.human && (!netted || cfg.peer === netMe || cfg.peers?.includes(netMe))) this.human = p;
+      // Space Battlefront multiplayer runs without lockstep: the page's player is the slot of its peer, when the lobby
+      // gave the slots peers (a direct join plays the host's slot alongside the host)
+      const sn = !netted && this.setup.shooterNet,
+        me = sn ? sn.me : netMe,
+        mine = netted || (sn && (cfg.peer !== undefined || cfg.peers)) ? cfg.peer === me || !!cfg.peers?.includes(me) : true;
+      if (cfg.human && mine) this.human = p;
       else if (cfg.human && this.setup.net?.spectators?.includes(this.setup.net.me) && !this.human) {
         this.human = p;
         this.spectator = true;
@@ -517,18 +535,18 @@ class Game {
     }
     await Promise.all(
       world.players
-        .filter(p => !p.human)
+        .filter(p => !p.human || (spaceShooter && !p.team.mapSide))
         .map(async p => {
-          p.adjust = await difficultyAdjustment(p.factionName, p.difficulty).catch(() => null);
+          p.adjust = await difficultyAdjustment(p.factionName, p.difficulty || 'medium').catch(() => null);
         })
     );
     const human = this.human;
     audio.human = human;
     world.viewer = human;
     world.fog = this.setup.fog !== false;
-    world.fotgAI = !!this.setup.spaceBattlefront;
+    world.fotgAI = !!this.setup.spaceBattlefront && !spaceShooter;
 
-    world.skirmish = !this.setup.attract && !this.setup.benchmark && !this.setup.campaign && !this.setup.instant;
+    world.skirmish = !this.setup.attract && !this.setup.benchmark && !this.setup.campaign && !this.setup.instant && !this.setup.sandbox;
     world.campaign = !!this.setup.campaign;
     world.tacticalRules = setTacticalRules({ campaign: !!this.setup.campaign, skirmish: !!this.setup.campaign?.skirmishRules, corrupted: (this.setup.campaign?.corruption ?? -1) !== -1 });
     await installTacticalBattle(this);
@@ -566,6 +584,7 @@ class Game {
       this.instant = new InstantBattle(this, this.setup.restore ? new Map() : placeInstantBattle(world, teams, this.setup));
       world.radarAlways = true;
     }
+    if (this.setup.sandbox) world.radarAlways = true;
     if (this.setup.campaign) {
       const cbk = this.setup.campaign;
       await loadBlackMarket();
@@ -629,13 +648,13 @@ class Game {
       this.retreat.restore(this.setup.restore.battle.retreat, this.savedThing);
     if (loaded) this.loadedSave = { save: this.setup.restore, refs: loaded.refs };
     this.ais =
-      this.setup.benchmark || this.workerMode || this.setup.starfighterMode
+      this.setup.benchmark || this.workerMode || this.setup.starfighterMode || this.netClient
         ? []
         : this.setup.attract
           ? await this.attractAIs(world)
-          : world.players.filter(p => !p.human && !p.team.mapSide).map(p => new SkirmishAI(world, p, p.difficulty));
+          : world.players.filter(p => (!p.human || spaceShooter) && !p.team.mapSide).map(p => new SkirmishAI(world, p, p.difficulty));
     world.goals =
-      this.workerMode || this.setup.starfighterMode || new URLSearchParams(location.search).has('oldai')
+      this.workerMode || this.setup.starfighterMode || this.netClient || new URLSearchParams(location.search).has('oldai')
         ? null
         : new SpaceGoals(world, () => this.ais);
     this.freeStores = [];
@@ -807,9 +826,23 @@ class Game {
     else if (this.instant) {
       this.message(`${db.t(map.textId) || map.planet} — the last fleet standing wins`);
       this.instant.intro();
+    } else if (this.setup.sandbox) {
+      this.message(`${db.t(map.textId) || map.planet} — sandbox`);
+      this.sandbox = new Sandbox(this, spaceSandboxWorld(this));
     } else if (this.campaignBook && (this.setup.campaign?.linked?.cinematic ?? 1) === 1) campaignIntro(this);
     if (this.observer) this.spectatorView = new SpectatorView(this);
     this.reportView = this.spectatorView || (this.setup.benchmark || this.setup.attract ? null : new SpectatorView(this, 'space', { quiet: true }));
+    if (spaceShooter && !this.observer) this.spaceShooter = new SpaceShooter(this);
+    if (this.spaceShooter && this.setup.shooterNet) {
+      this.spaceNet = new SpaceNet(this, this.setup.shooterNet);
+      this.spaceShooter.net = this.spaceNet;
+      this.spaceShooter.director.client = this.netClient;
+      await this.spaceNet.start();
+      if (this.netClient) {
+        this.mirror = this.spaceNet.mirror;
+        this.spaceNet.attach(this.spaceShooter);
+      }
+    }
     this.last = performance.now();
     requestAnimationFrame(this.frame);
     window.game = this;
@@ -851,6 +884,8 @@ class Game {
     this.front?.dispose();
     this.cine?.stop();
     if (this.menus) while (this.menus.stack.length) this.menus.stack.pop().close();
+    this.spaceShooter?.dispose();
+    this.spaceShooter = null;
     this.ui?.destroy();
     this.spectatorView?.destroy();
     this.spectatorView = null;
@@ -1209,6 +1244,7 @@ class Game {
         w.mapObjects.set(mapIndex, [new TacticalMarker(o, () => w.neutral)]);
       const team = /^TEAM_(\d\d)_/.exec(n);
       if (this.setup.instant && (team || leftOutOfInstant(o.type))) continue;
+      if (this.setup.sandbox && team) continue;
       if (team) {
         const t = teams[+team[1]];
         if (!t || !t.players.length) continue;
@@ -1590,10 +1626,13 @@ class Game {
       else if (kind === 'died') this.noteDeath(d.entity);
       return;
     }
-    if (kind === 'reinforcementReady' && d.player === me)
+    // In space Battlefront mode your side's AI calls in reinforcements and builds, so there is nothing to drag or
+    // place: those RTS notices stay quiet.
+    const quiet = !!this.spaceShooter;
+    if (kind === 'reinforcementReady' && d.player === me && !quiet)
       this.message(`${db.t(d.type.str('Text_ID')) || d.type.name} ready — drag it from Reinforcements onto the map`, 'good');
-    else if (kind === 'built' && d.player === me && !d.replaced && d.entity?.isStructure) this.message(`${d.entity.name} ready`, 'good');
-    else if (kind === 'upgrade' && d.player === me) this.message(`${db.t(d.type.str('Text_ID'))} complete`, 'good');
+    else if (kind === 'built' && d.player === me && !quiet && !d.replaced && d.entity?.isStructure) this.message(`${d.entity.name} ready`, 'good');
+    else if (kind === 'upgrade' && d.player === me && !quiet) this.message(`${db.t(d.type.str('Text_ID'))} complete`, 'good');
     else if (kind === 'overrun' && me && d.team === me.team) this.audio.play(me.faction?.str('SFXEvent_HUD_Tactical_Victory_Near'));
     else if (kind === 'stationLevelLost' && me) {
       const friendly = d.unit.player.team === me.team,
@@ -1937,6 +1976,14 @@ class Game {
       Built ${s.built} · Destroyed ${s.killed} · Lost ${s.lost}</p>`;
     $('resumeBtn').textContent = 'Keep watching';
     if (!this.victoryNotified) this.tacticalVictoryNotice(winner);
+    if (this.spaceShooter) {
+      this.spaceShooter.ended(won, () =>
+        this.showSummary(won).then(shown => {
+          if (!shown) this.toggleMenu();
+        })
+      );
+      return;
+    }
     const delayMs = ready ? 0 : this.world?.starfighterMode ? this.world.starfighterMode.endingMs() : 2500;
     setTimeout(
       () =>
@@ -2097,7 +2144,10 @@ class Game {
       else G.deadline = performance.now() + AI_STEP_MS;
     }
     try {
-      for (let i = 0; i < n; i++) ais[(first + i) % n].update(TICK);
+      for (let i = 0; i < n; i++) {
+        const ai = ais[(first + i) % n];
+        if (!this.sandbox?.commanderIdle(ai.player)) ai.update(TICK);
+      }
     } finally {
       if (G) {
         G.deadline = undefined;
@@ -2301,7 +2351,7 @@ class Game {
 
   async endLoading() {
     window.loadLog?.push([Math.round(performance.now()), 'Loaded', diag.preloaded]);
-    const direct = this.setup.benchmark || this.setup.restore || this.setup.direct || this.setup.net || !!this.setup.starfighterMode;
+    const direct = this.setup.benchmark || this.setup.restore || this.setup.direct || this.setup.net || this.setup.shooterNet || !!this.setup.starfighterMode;
     await endLoadScreen({
       direct,
       hold: on => {
@@ -2532,7 +2582,9 @@ class Game {
     this.last = now;
     this.sfThread?.frame();
     if (this.mirror) {
+      this.spaceNet?.clientFrame(real);
       this.mirror.frame(real);
+      this.spaceNet?.afterMirror(real);
       diag.lap('logic');
     } else if (this.lock) this.lockFrame(real);
     else if (!this.paused && !this.tacticalMovies?.pausesMode) {
@@ -2559,6 +2611,7 @@ class Game {
           this.stepCinematicJumps(TICK);
           diag.lap('ai');
           this.remember();
+          this.spaceNet?.hostStep();
           this.midStep = false;
           this.owed -= TICK;
           continue;
@@ -2584,6 +2637,7 @@ class Game {
     this.linkedPresentation?.update(real, !!this.menus?.open);
     this.linkedPresentation?.paint();
     this.ui.update(real);
+    this.spaceShooter?.frame(real);
     this.superweaponHUD?.update(real);
     diag.lap('hud');
     const rig = this.renderer.rig;
@@ -2619,7 +2673,7 @@ class Game {
     diag.lap('sound');
     // (the copy's shots flown on their own thread are put in place: sfcopylink.js)
     this.sfCopy?.sync();
-    this.renderer.render(this.world, this.paused ? 0 : real * this.speed, g => this.ui.drawOverlay(g));
+    this.renderer.render(this.world, this.paused ? 0 : real * this.speed, g => this.spaceShooter?.overlay(g) || this.ui.drawOverlay(g));
     if (this.world.starfighterMode && !this.paused) (this.craftStock ||= new CraftStock(this.world)).frame(now, performance.now() - now);
     diag.end();
   }
@@ -3013,6 +3067,20 @@ async function boot() {
         });
       return;
     }
+    if (params.has('sandbox')) {
+      const land = params.get('mode') === 'land' && quickLand.length,
+        list = land ? [...quickLand, ...customMaps.land] : [...quickSpace, ...customMaps.space],
+        want = (params.get('map') || (land ? 'TATOOINE' : 'KUAT')).toUpperCase();
+      launch(
+        sandboxSetup({
+          mode: land ? 'land' : 'space',
+          mapFile: list.find(m => m.toUpperCase().includes(want)) || list[0],
+          factions: FACTIONS,
+          fog: params.get('fog') === '1'
+        })
+      );
+      return;
+    }
     if (params.get('mode') === 'land' && quickLand.length) {
       const want = (params.get('map') || 'TATOOINE').toUpperCase();
       const all = players.map(p => ({ ...p }));
@@ -3072,7 +3140,9 @@ async function boot() {
       players: players.map(p => ({ ...p, ...(mptest && p.human ? { peer: 0, name: 'Test' } : {}) })),
       ...(params.has('spectate') ? { spectate: true } : {}),
       // ?sfhost=<room>: host the starfighter battle for pilots joining with ?sfjoin=<room>
-      ...(params.has('sfmode') && params.has('sfhost') ? { sfNet: { role: 'host', room: params.get('sfhost'), name: params.get('name') || 'Host', relaunch } } : {})
+      ...(params.has('sfmode') && params.has('sfhost') ? { sfNet: { role: 'host', room: params.get('sfhost'), name: params.get('name') || 'Host', relaunch } } : {}),
+      // a test host for space Battlefront multiplayer; others join with play.html?mpjoin=ROOM
+      ...(params.has('mphost') && params.has('spaceshooter') ? { shooterNet: { role: 'host', room: params.get('mphost') }, spaceShooter: true } : {})
     })
       .start()
       .catch(e => {
@@ -3346,20 +3416,35 @@ async function boot() {
     };
   }
   {
-    const box = $('optSpaceBattlefront');
-    if (box) {
+    const box = $('optSpaceShooter');
+    let on = false;
+    try {
+      on = localStorage.getItem('swr-space-shooter') === '1';
+    } catch {}
+    box.checked = on;
+    window.spaceShooterMode = on;
+    box.parentElement.title =
+      'Battlefront mode in space: skirmish space battles are played from one ship of your fleet while the AI runs both fleets. Fly a fighter or bomber yourself from a chase view, or captain a corvette, frigate or capital ship with fire at will, focus fire on a target and its subsystems, and route power between engines, weapons and shields. No fog of war. Takes effect from the next space battle. Not in multiplayer or the campaign.';
+    box.onchange = () => {
+      window.spaceShooterMode = box.checked;
+      try {
+        localStorage.setItem('swr-space-shooter', box.checked ? '1' : '0');
+      } catch {}
+    };
+    const sfBox = $('optSpaceBattlefront');
+    if (sfBox) {
       let on = false;
       try {
         on = localStorage.getItem('swr-space-battlefront') === '1';
       } catch {}
-      box.checked = on;
+      sfBox.checked = on;
       window.spaceBattlefront = on;
-      box.parentElement.title =
-        'Space Battlefront mode: select any of your starfighter squadrons and press V to pilot in first or third person with 6DoF flight, 3D cockpits, proton torpedoes, wingman orders, and 3D dogfight AI. Takes effect from the next space battle.';
-      box.onchange = () => {
-        window.spaceBattlefront = box.checked;
+      sfBox.parentElement.title =
+        'Squadron piloting: select any of your starfighter squadrons and press V to pilot in first or third person with 6DoF flight, 3D cockpits, proton torpedoes, wingman orders, and 3D dogfight AI. Takes effect from the next space battle.';
+      sfBox.onchange = () => {
+        window.spaceBattlefront = sfBox.checked;
         try {
-          localStorage.setItem('swr-space-battlefront', box.checked ? '1' : '0');
+          localStorage.setItem('swr-space-battlefront', sfBox.checked ? '1' : '0');
         } catch {}
       };
     }
@@ -3381,7 +3466,36 @@ async function boot() {
       } catch {}
     };
   }
+  for (const [id, key, scale, kind, tip] of [
+    ['optSpaceSens', 'sens', 100, 'range', 'With Battlefront mode in space on: how far the craft turns for a mouse movement.'],
+    ['optSpaceCentre', 'ret', 10, 'range', 'With Battlefront mode in space on: how quickly the virtual stick drifts back to centre when you stop moving the mouse.'],
+    ['optSpaceCam', 'cam', 100, 'range', 'With Battlefront mode in space on: how far the chase camera sits behind a fighter.'],
+    ['optSpaceSticky', 'sticky', 100, 'range', 'With Battlefront mode in space on: how strongly the aim is drawn onto the lead point of your target once it is close. All the way left is off.'],
+    ['optSpaceSpeed', 'speed', 100, 'range', 'With Battlefront mode in space on: how fast every fighter flies, yours and the AI ones. 100% is the standard Battlefront pace; it changes at once, also mid-battle.'],
+    ['optSpaceSize', 'size', 100, 'range', 'With Battlefront mode in space on: how large fighters and bombers are drawn, hit and collide, compared with their data size. Helps with mods that build fighters to true scale beside their capital ships. Applies from the next battle.'],
+    ['optSpaceSkill', 'skill', 100, 'range', 'With Battlefront mode in space on: how many enemy pilots are veterans and aces. Rookies swing into turns slowly and weave lazily; aces turn crisply, weave hard and carry an Ace marker. Applies to fighters that launch after the change.'],
+    ['optSpaceInvert', 'invert', 1, 'check', 'With Battlefront mode in space on: pushing the mouse forward pitches the nose up.'],
+    ['optSpaceRoll', 'mouseRoll', 1, 'check', 'With Battlefront mode in space on: moving the mouse left and right rolls the fighter instead of turning it; A and D then turn.'],
+    ['optSpaceOverlord', 'overlord', 1, 'check', 'With Battlefront mode in space on: scroll far out of your craft (or press L) to pull back into the tactical view and order your fleet; zoom all the way in on one of your ships or fighters (or select it and press L) to take its controls. Applies from the next battle.'],
+    ['optSpaceAssist', 'assist', 1, 'check', 'With Battlefront mode in space on: shots near your target bend onto its lead point, the aim slows over enemies on a pad and sticky aim works.']
+  ]) {
+    const box = $(id);
+    if (!box) continue;
+    if (kind === 'check') box.checked = !!spaceCfg[key];
+    else box.value = Math.round((spaceCfg[key] ?? (key === 'sticky' ? 0.25 : 1)) * scale);
+    box.parentElement.title = tip;
+    const save = () => {
+      spaceCfg[key] = kind === 'check' ? box.checked : +box.value / scale;
+      saveSpaceCfg();
+    };
+    box.oninput = save;
+    box.onchange = save;
+  }
   for (const [id, key, flag, def, min, max, scale, old, tip] of [
+    ['optSpaceCap', 'swr-space-cap', 'spaceShooterCap', 50, 10, 150, 1, {}, 'With Battlefront mode in space on: how many fighters and bombers each side keeps in the battle. Lost craft are replaced from the station, a carrier or by hyperspace while the side has tickets left.'],
+    ['optSpaceShips', 'swr-space-ships', 'spaceShooterShips', 4, 0, 20, 1, {}, 'With Battlefront mode in space on: how many corvettes and frigates each side keeps in the battle; both sides always have the same number. Missing ones arrive by hyperspace, picked from what the side can build at its station, while it has tickets left. All the way left is off.'],
+    ['optSpaceCapitals', 'swr-space-capitals', 'spaceShooterCapitals', 2, 0, 10, 1, {}, 'With Battlefront mode in space on: how many capital ships (Star Destroyers, Mon Calamari cruisers and the like) each side keeps in the battle; both sides always have the same number. They come from what the stations of the side can build, at any station level. All the way left is off.'],
+    ['optSpaceTickets', 'swr-space-tickets', 'spaceShooterTickets', 1200, 100, 4000, 1, {}, 'With Battlefront mode in space on: each side starts with this many tickets. Every fighter or bomber sent in to replace a lost one costs one, a corvette 3, a frigate 6, a capital ship 12 and a super capital 25. A side out of tickets with no fighters or warships left loses; destroying a station still wins as usual.'],
     ['optShooterCap', 'swr-shooter-cap', 'shooterCap', 50, 10, 200, 1, {}, 'With Battlefront mode on: the most soldiers each side has on the field at once. Fallen soldiers respawn until a side is back at this number. Vehicles and units from buildings are not counted.'],
     ['optShooterTickets', 'swr-shooter-tickets', 'shooterTickets', 150, 50, 500, 1, { 0: 150, 1: 150 }, 'With Battlefront mode on: each side starts with this many reinforcement tickets. Every soldier lost costs one, every vehicle two, and a side holding more than half the points drains the others by one every 5 s. A side out of tickets loses.'],
     ['optShooterConquest', 'swr-shooter-conquest', 'shooterConquest', 20, 10, 50, 10, {}, 'With Battlefront mode on, in conquest land battles: each infantry company a side sends is worth its soldier count times this many tickets. Vehicles are worth one each and do not respawn.'],
@@ -3463,8 +3577,9 @@ async function boot() {
     };
   }
   $('loading').classList.add('hidden');
-  const lobby = cancel =>
+  const lobby = (cancel, only = null) =>
     openLobby({
+      only,
       maps: [...maps, ...dynamicMaps()],
       landMaps,
       customMaps,
@@ -3478,6 +3593,30 @@ async function boot() {
         launch(setup);
       }
     });
+  // Flight Academy: no setup. The game's lesson sides (flightacademy.js), against an easy AI side that never flies, on
+  // the first of the game's own maps (the lessons clear it of rocks and storms).
+  const academy = () => {
+    const plan = academyPlan(),
+      side = k => FACTIONS.find(f => String(f).toUpperCase() === k);
+    const mapFile = maps.find(m => /CORUSCANT|KUAT|ALDERAAN|FONDOR/i.test(m)) || maps[0];
+    if (!mapFile) return;
+    audio.unlock();
+    leaveFor('space');
+    launch({
+      mode: 'space',
+      mapFile,
+      credits: getCredits(),
+      popCap: getPop(),
+      fog: false,
+      teamFactions: [side(plan.side) || FACTIONS[0], side(plan.enemy) || FACTIONS.find(f => f !== (side(plan.side) || FACTIONS[0]))],
+      players: [
+        { human: true, team: 0, color: PALETTE[0], auto: false },
+        { human: false, team: 1, difficulty: 'easy', color: PALETTE[1], auto: false }
+      ],
+      spaceBattlefront: true,
+      starfighterMode: 'flight_academy'
+    });
+  };
   const instant = cancel =>
     openInstantBattle({
       maps: [...maps, ...customMaps.space.filter(m => !maps.includes(m)), ...dynamicMaps()],
@@ -3490,10 +3629,33 @@ async function boot() {
         launch(setup);
       }
     });
-  const multiplayer = async kind => {
-    leaveFor('multiplayer');
+  const sandbox = cancel =>
+    openSandbox({
+      spaceMaps: [...maps, ...customMaps.space.filter(m => !maps.includes(m))],
+      landMaps: [...landMaps, ...customMaps.land.filter(m => !landMaps.includes(m))],
+      factions: FACTIONS,
+      cancel,
+      start: setup => {
+        audio.unlock();
+        leaveFor(setup.mode);
+        launch(setup);
+      }
+    });
+  // Starfighter Command's Multiplayer (`cancel` given) opens over the main menu, which keeps running behind it: backing
+  // out returns to the menu at once, and the menu battle ends only when a battle launches.
+  const multiplayer = async (kind, sf = false, cancel = null, host = false) => {
+    if (!cancel) leaveFor('multiplayer');
     hideSplash();
-    history.replaceState(null, '', location.pathname + '?multiplayer' + (kind === 'lan' ? '=lan' : ''));
+    history.replaceState(null, '', location.pathname + '?multiplayer' + (kind === 'lan' ? '=lan' : '') + (sf ? '&sf' : ''));
+    const over = cancel
+      ? {
+          launch: relaunch,
+          back: () => {
+            history.replaceState(null, '', location.pathname);
+            cancel();
+          }
+        }
+      : {};
     const ok = await openMultiplayer({
       maps,
       landMaps,
@@ -3505,16 +3667,20 @@ async function boot() {
       relaunch,
       quit: () => leaveFor('multiplayer'),
       kind,
-      back: () => leaveTo(location.pathname)
+      sf,
+      host,
+      back: () => leaveTo(location.pathname),
+      ...over
     }).catch(e => {
       console.warn('multiplayer', e);
       return false;
     });
-    if (!ok) leaveTo(location.pathname);
+    if (!ok) over.back ? over.back() : leaveTo(location.pathname);
   };
   const exits = {
     lobby,
     instant,
+    sandbox,
     multiplayer,
     load: loadSave,
     start: setup => {
@@ -3682,6 +3848,7 @@ async function boot() {
       quit: () => leaveFor('multiplayer'),
       join: params.get('join'),
       kind: params.get('multiplayer') === 'lan' ? 'lan' : 'internet',
+      sf: params.has('sf'),
       back: () => leaveTo(location.pathname)
     }).catch(e => {
       console.warn('multiplayer', e);
@@ -3702,7 +3869,7 @@ async function boot() {
   await mainMenu();
 }
 
-async function startFrontEnd(mapFile, { lobby, instant, multiplayer, load, start }) {
+async function startFrontEnd(mapFile, { lobby, instant, sandbox, multiplayer, load, start }) {
   if (!(await loadMap(mapFile).catch(() => null))) return false;
   const land = (await loadMapHeader(mapFile).catch(() => null))?.kind === 1;
   const attractSetup = {
@@ -3730,7 +3897,9 @@ async function startFrontEnd(mapFile, { lobby, instant, multiplayer, load, start
   addEventListener('pointerdown', unlock, true);
   const front = (game.front = new FrontEnd(game, {
     skirmish: cancel => lobby(cancel),
+    starfighter: { battle: (mode, cancel) => lobby(cancel, mode), multiplayer: (host, cancel) => multiplayer('internet', true, cancel, host), academy },
     instant: cancel => instant(cancel),
+    sandbox: cancel => sandbox(cancel),
     multiplayer,
     start,
     leave: () => leaveTo('index.html')

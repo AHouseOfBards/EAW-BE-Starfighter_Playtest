@@ -137,7 +137,7 @@ export class Audio {
       }
       s.x = u.x + s.dx;
       s.y = u.y + s.dy;
-      if (u.z !== undefined) s.z = u.z + s.dz;
+      if (u.z !== undefined && s.z !== undefined) s.z = u.z + s.dz;
       if (s.voice && !this.headphones) {
         if (s.panner) this.setPanner(s.panner, this.ear.x, this.ear.y, this.ear.z);
         if (s.pan) s.pan.pan.value = 0;
@@ -156,7 +156,7 @@ export class Audio {
       if (!l.panner || !u || u.dead || u.x === undefined) continue;
       l.x = u.x;
       l.y = u.y;
-      this.placePanner(l.panner, l.x, l.y, u.z);
+      this.placePanner(l.panner, l.x, l.y, this.flying ? u.z : undefined);
     }
   }
 
@@ -172,6 +172,14 @@ export class Audio {
     return this.play(name, at.x, at.y);
   }
 
+  // A sound at a height (an aircraft overhead): the next play() is placed at z instead of on the ground under it,
+  // heard `reach` times as far as its event says (a battle in the sky is far bigger than one on the ground).
+  playHigh(name, x, y, z, reach = 1) {
+    this.zNext = Number.isFinite(z) ? z : undefined;
+    this.reachNext = reach;
+    return this.play(name, x, y);
+  }
+
   reach(sat, x, y, voice, z) {
     const h = this.hear(sat, x, y, z);
     if (voice) h.gain = Math.max(VOICE_FLOOR, h.gain);
@@ -179,7 +187,8 @@ export class Audio {
   }
 
   soundHeight(x, y, z) {
-    if (this.flying) return z ?? this.ear.z;
+    if (Number.isFinite(z)) return z;
+    if (this.flying) return this.ear.z;
     return this.heightAt ? this.heightAt(x, y) || 0 : 0;
   }
 
@@ -368,9 +377,13 @@ export class Audio {
   }
 
   play(name, x, y, language = activeLanguage, z) {
-    const from = this.followNext;
+    const from = this.followNext,
+      reachK = this.reachNext || 1;
     this.followNext = null;
-    z ??= from?.z;
+    // (off a flight the ground is under every sound, but one placed in the sky: playHigh)
+    z = this.flying ? (z ?? this.zNext ?? from?.z) : this.zNext;
+    this.zNext = undefined;
+    this.reachNext = 0;
     if (!name || !this.ctx) return false;
     if (this.menuOnly && !/^GUI_/i.test(name.trim())) return false;
     // Inside the hyperspace tunnel nothing out in the battle is heard.
@@ -426,7 +439,7 @@ export class Audio {
     }
 
     let gain = (ev.num('Min_Volume', 80) + Math.random() * (ev.num('Max_Volume', 80) - ev.num('Min_Volume', 80))) / 100;
-    const saturation = ev.num('Volume_Saturation_Distance', spoken ? VOICE_SATURATION : 400),
+    const saturation = ev.num('Volume_Saturation_Distance', spoken ? VOICE_SATURATION : 400) * reachK,
       placed = positional && !this.spatial && !!this.space3D && this.ear.placed && !!this.ctx.createPanner;
     let pan = 0,
       far = 1;
@@ -460,7 +473,7 @@ export class Audio {
       from: follows ? from : null,
       dx: follows ? x - from.x : 0,
       dy: follows ? y - from.y : 0,
-      dz: follows && from.z !== undefined ? z - from.z : 0,
+      dz: follows && Number.isFinite(z) && Number.isFinite(from.z) ? z - from.z : 0,
       level,
       saturation,
       voice: spoken,
@@ -510,7 +523,7 @@ export class Audio {
       }
       if (instance.from && !S) this.following.add(instance);
       src.connect(g);
-      if (S) S.route(g, x, y);
+      if (S) S.route(g, x, y, z);
       else node.connect(this.master);
       const at = this.ctx.currentTime + delay,
         end = at + buf.duration / rate;
@@ -668,7 +681,7 @@ export class Audio {
           g.gain.linearRampToValueAtTime(target, this.ctx.currentTime + Math.max(0.05, fadeIn));
           src.connect(g);
           let out = g;
-          l.panner = placed ? this.placedPanner(ev.num('Volume_Saturation_Distance', 400) * (c.reach || 1), l.x, l.y, false, l.from?.z ?? c.z) : null;
+          l.panner = placed ? this.placedPanner(ev.num('Volume_Saturation_Distance', 400) * (c.reach || 1), l.x, l.y, false, this.flying ? (l.from?.z ?? c.z) : undefined) : null;
           if (l.panner) {
             g.connect(l.panner);
             out = l.panner;
@@ -691,7 +704,7 @@ export class Audio {
         if (l.gain) l.gain.gain.setTargetAtTime(gain, now, 0.15);
         if (c.rate && l.src) l.src.playbackRate.setTargetAtTime(c.rate, now, 0.2);
         if (l.pan) l.pan.pan.setTargetAtTime(pan, now, 0.15);
-        if (l.panner) this.placePanner(l.panner, c.x, c.y, c.unit?.z ?? c.z);
+        if (l.panner) this.placePanner(l.panner, c.x, c.y, this.flying ? (c.unit?.z ?? c.z) : undefined);
       }
     }
   }
@@ -729,13 +742,14 @@ export class Audio {
     return this.play(name, x, y, undefined, z);
   }
 
-  // `at`: the track to start with (a random one when not given). `fadeIn`: seconds each track takes to come up.
-  setPlaylist(files, fade = false, once = false, at = null, fadeIn = 0) {
+  // xfade (seconds): the old track fades out and the new one fades in over that time; `fadeIn`: seconds each track
+  // takes to come up (xfade when not given); `at`: the track to start with (a random one when not given).
+  setPlaylist(files, fade = false, once = false, xfade = 0, fadeIn = xfade, at = null) {
     this.musicMode = -1;
     this.musicEvent = null;
     this.musicGain = 1;
-    this.fadeOut = 0;
-    this.fadeIn = fadeIn;
+    this.fadeOut = Math.max(0, xfade);
+    this.fadeIn = Math.max(0, fadeIn);
     this.playlist = files.slice();
     this.once = once;
     this.playIndex = at ?? Math.floor(Math.random() * Math.max(1, files.length));
@@ -773,7 +787,7 @@ export class Audio {
     } catch {}
   }
   musicLevel() {
-    return this.musicVolume * this.masterVolume * this.musicGain * (this.musicDuck ?? 1);
+    return this.musicVolume * this.masterVolume * this.musicGain * (this.musicDuck ?? 1) * (this.musicSwell ?? 1);
   }
 
   // Lowers the music to DUCK_MUSIC until `end` (the audio clock), then brings it back, in a few steps.
@@ -790,6 +804,15 @@ export class Audio {
     if ((this.musicDuck ?? 1) > DUCK_MUSIC) to(DUCK_MUSIC);
     clearTimeout(this.duckTimer);
     this.duckTimer = setTimeout(() => to(1), Math.max(0, (this.duckEnd - this.ctx.currentTime) * 1000 + 150));
+  }
+
+  // A live multiplier on the music (the Battlefront mode swells the battle music with the fight).
+  setMusicSwell(k) {
+    k = Math.max(0, Math.min(1, k));
+    const was = this.musicSwell ?? 1;
+    this.musicSwell = was + (k - was) * 0.05;
+    const el = this.music;
+    if (el && !el.fading && Math.abs(el.volume - this.musicLevel()) > 0.005) el.volume = this.musicLevel();
   }
 
   nextTrack(fade = false) {
@@ -809,7 +832,7 @@ export class Audio {
     const old = this.music;
     if (old) {
       old.onended = old.onerror = null;
-      if (fade && this.musicEvent && this.fadeOut > 0) {
+      if (fade && this.fadeOut > 0) {
         const from = old.volume,
           start = performance.now(),
           span = this.fadeOut * 1000;
@@ -849,11 +872,13 @@ export class Audio {
       const start = performance.now(),
         span = this.fadeIn * 1000;
       el.volume = 0;
+      el.fading = true;
       const step = () => {
         if (this.music !== el) return;
         const k = Math.min(1, (performance.now() - start) / span);
         el.volume = this.musicLevel() * k;
         if (k < 1) setTimeout(step, 50);
+        else el.fading = false;
       };
       el.addEventListener('playing', step, { once: true });
     }

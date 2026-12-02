@@ -2,8 +2,16 @@
 // them all (on the job threads when the battle has them) and writes the results back. The packing and the
 // kernel are the same with and without job threads, so a battle plays out the same either way.
 import { sfCraftFlight, sfTurnAtSpeed } from './starfighterdefs.js';
-import { F, O, MoveScene, moveFighter, flyRow } from './fighterflight.js';
+import { F, O, PROBE_CELL, MoveScene, moveFighter, flyRow } from './fighterflight.js';
 import { MOVE_CAP, MOVE_HEAD, readMoveHead, sharedMoveScene } from './scanjobs.js';
+
+// A page's Starfighter copy packs only the probe cells its moving fighters are in: a fighter's probe reads the one cell
+// under it (fighterflight.js probe), so the moves come out the same. ?noobstaclecut packs every cell; ?obstaclecheck
+// packs the few and counts the fighters whose cell differs from the whole grid's (obstacleCheck).
+const QS = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
+const NEAR_CELLS = !QS?.has('noobstaclecut'),
+  NEAR_CHECK = !!QS?.has('obstaclecheck');
+export const obstacleCheck = { fighters: 0, diffs: 0 };
 
 const grown = (array, Type, size) => (array && array.length >= size ? array : new Type(Math.max(size, array ? array.length * 2 : 1024)));
 
@@ -62,7 +70,7 @@ export class FighterMoves {
       shared = ahead && ahead.moveShared();
     const fits = shared && count <= MOVE_CAP.FIGHTERS && w.obstacles.length <= MOVE_CAP.OBSTACLES;
     const store = fits ? shared : this.localStore(count);
-    if (!this.packObstacles(store, fits)) return this.runLocal(list, dt);
+    if (!this.packObstacles(store, fits, list)) return this.runLocal(list, dt);
     this.packFighters(store, list);
     const h = store.head;
     h[MOVE_HEAD.MIN_X] = w.min.x;
@@ -83,7 +91,7 @@ export class FighterMoves {
 
   runLocal(list, dt) {
     const store = this.localStore(list.length);
-    this.packObstacles(store, false);
+    this.packObstacles(store, false, list);
     this.packFighters(store, list);
     const w = this.world,
       h = store.head,
@@ -108,24 +116,37 @@ export class FighterMoves {
     return L;
   }
 
-  // The battle's probe grid, cell by cell in ascending key order, with each obstacle's pose now. False when
-  // it does not fit the shared columns.
-  packObstacles(store, shared) {
+  // The battle's probe grid, cell by cell in ascending key order, with each obstacle's pose now (on a page's copy, only
+  // the cells under `movers`). False when it does not fit the shared columns.
+  packObstacles(store, shared, movers) {
     const w = this.world,
       grid = w.obstacleGrid,
       rows = this.obstacleRows,
       ahead = w.ahead;
     rows.clear();
-    const all = (this.sortedKeys = grown(this.sortedKeys, Float64Array, grid ? grid.size : 0));
+    const near = NEAR_CELLS && w.netCopy && movers && grid;
+    const all = (this.sortedKeys = grown(this.sortedKeys, Float64Array, near ? movers.length : grid ? grid.size : 0));
     let n = 0,
       items = 0;
-    if (grid)
+    if (near)
+      for (const u of movers) {
+        const key = Math.floor(u.x / PROBE_CELL) * 65536 + Math.floor(u.y / PROBE_CELL),
+          list = grid.get(key);
+        if (!list || !list.length) continue;
+        let had = false;
+        for (let i = 0; i < n && !had; i++) had = all[i] === key;
+        if (had) continue;
+        all[n++] = key;
+        items += list.length;
+      }
+    else if (grid)
       for (const [key, list] of grid)
         if (list.length) {
           all[n++] = key;
           items += list.length;
         }
     const keys = all.subarray(0, n).sort();
+    if (near && NEAR_CHECK) this.checkCells(keys, movers, grid);
     if (shared && (keys.length > MOVE_CAP.CELLS || items > MOVE_CAP.ITEMS)) return false;
     if (!shared) {
       store.keys = grown(store.keys, Float64Array, keys.length);
@@ -167,6 +188,17 @@ export class FighterMoves {
     return true;
   }
 
+  // (?obstaclecheck) each mover's cell in the few packed, against the whole grid
+  checkCells(keys, movers, grid) {
+    for (const u of movers) {
+      const key = Math.floor(u.x / PROBE_CELL) * 65536 + Math.floor(u.y / PROBE_CELL),
+        whole = grid.get(key)?.length ? grid.get(key) : null,
+        packed = keys.includes(key) ? grid.get(key) : null;
+      obstacleCheck.fighters++;
+      if (whole !== packed) obstacleCheck.diffs++;
+    }
+  }
+
   packFighters(store, list) {
     const fi = store.fighters,
       w = this.world;
@@ -190,8 +222,8 @@ export class FighterMoves {
         range = sf ? u.maxSpeed * sf.pace * (1 - sf.floor) : 0;
       fi[row + F.TURN_RATE] = sf ? sf.yawRate * sfTurnAtSpeed((u.speed || 0) / Math.max(1, u.maxSpeed * sf.pace), sf.floor) : u.turnRate;
       fi[row + F.ACCEL] = u.accel === undefined ? NaN : u.accel;
-      fi[row + F.LIFT] = fly.lift;
-      fi[row + F.ROLL_RATE] = fly.roll;
+      fi[row + F.LIFT] = fly.lift * (w.liftScale || 1);
+      fi[row + F.ROLL_RATE] = fly.roll * (w.rollScale || 1);
       // (a boost picks up speed faster, as a player's does in battlefrontflight.js)
       fi[row + F.THRUST] = sf ? range * sf.up * (u.fstate?.boostBlend > 0.05 ? 1.75 : 1) : fly.thrust;
       fi[row + F.DECEL] = sf ? range * sf.down : NaN;
@@ -204,11 +236,13 @@ export class FighterMoves {
       fi[row + F.WANT] = r.want;
       fi[row + F.WANT_IF_HIT] = r.wantIfHit;
       fi[row + F.TURN_FACTOR] = r.turnFactor;
-      fi[row + F.LOOP_ALLOWED] = r.loopAllowed;
+      fi[row + F.LOOP_ALLOWED] = w.noLoops ? 0 : r.loopAllowed;
       fi[row + F.LEADER] = r.leader;
       fi[row + F.LOOP] = st.loop === undefined ? NaN : st.loop;
       fi[row + F.AVOID] = st.avoid === undefined ? NaN : st.avoid;
       fi[row + F.FLIPPED] = 0;
+      fi[row + F.SPIN] = w.fighterSpin ? st.spin || w.fighterSpin : 0;
+      fi[row + F.YAW_RATE] = st.yawRate || 0;
     }
   }
 
@@ -231,6 +265,7 @@ export class FighterMoves {
       st.loop = loop === loop ? loop : undefined;
       st.avoid = avoid === avoid ? avoid : undefined;
       if (fi[row + F.FLIPPED]) u.flip = true;
+      st.yawRate = fi[row + F.YAW_RATE];
       u.syncObj();
     }
   }

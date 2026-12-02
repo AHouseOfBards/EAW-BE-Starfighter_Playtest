@@ -3,6 +3,7 @@
 
 import { sbfLog, sbfThrottle } from './battlefrontlog.js';
 import { activePad } from './padcursor.js';
+import { actionAllowed } from './keybinds.js';
 import { BOOST_REGEN, STARFIGHTER_PROFILES, TURN_AT_SPEED, starfighterHasSFoils, starfighterProfileForType } from './starfighterdefs.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -23,6 +24,32 @@ function applyStickCurve(x, y, deadzone, power) {
   const scale = curved / mag;
   return { x: clamp(x * scale, -1, 1), y: clamp(y * scale, -1, 1) };
 }
+
+// The controller's actions and the controls (keybinds.js) they are, for Flight Academy's lessons. AIM, FIRE and
+// ALT_FIRE are the stick or mouse, the trigger and the torpedo or alternate fire.
+const PAD_ACTIONS = {
+  firing: 'FIRE',
+  boost: 'FLIGHT_BOOST',
+  freeLook: 'AIM',
+  lookBehind: 'FLIGHT_LOOK_BEHIND',
+  autoLevel: 'FLIGHT_LEVEL',
+  cycleThrottle: 'FLIGHT_THROTTLE_UP',
+  fireTorp: 'ALT_FIRE',
+  targetLock: 'FLIGHT_TARGET',
+  lockNearest: 'FLIGHT_NEAREST',
+  toggleCamera: 'FLIGHT_CAMERA',
+  toggleHud: 'FLIGHT_HUD',
+  toggleSFoils: 'FLIGHT_SFOILS',
+  toggleInvertPitch: 'FLIGHT_INVERT',
+  cycleHardpoint: 'FLIGHT_HARDPOINT',
+  wingAttack: 'FLIGHT_WING_ATTACK',
+  wingCover: 'FLIGHT_WING_COVER',
+  wingForm: 'FLIGHT_WING_FORM',
+  wingFormation: 'FLIGHT_WING_FORMATION',
+  wingSpacing: 'FLIGHT_WING_SPACING',
+  hopSquadPrev: 'FLIGHT_SQUAD_PREV',
+  hopSquadNext: 'FLIGHT_SQUAD_NEXT'
+};
 
 export class PlayerFlightInput {
   constructor() {
@@ -90,6 +117,7 @@ export class PlayerFlightInput {
   // Pulling opposite to current deflection snaps cleanly back toward center instead of fighting the player.
   onMouseMove(dx, dy) {
     if (Math.abs(dx) + Math.abs(dy) > 0.5) this.usingGamepad = false;
+    if (!actionAllowed('AIM')) return;
     const mx = dx * this.sensitivity;
     const my = dy * this.sensitivity;
     const kx = mx !== 0 && this.joyX !== 0 && Math.sign(mx) !== Math.sign(this.joyX) ? 2.4 : 1.0;
@@ -142,11 +170,11 @@ export class PlayerFlightInput {
     }
     if (!paused) {
       const ls = applyStickCurve(ax[0] || 0, ax[1] || 0, 0.14, 1.35);
-      this.padRoll = -ls.x;
-      if (Math.abs(ls.y) > 0.01) this.stepThrottle(-ls.y * dt * 0.95);
+      this.padRoll = actionAllowed('FLIGHT_ROLL_LEFT') ? -ls.x : 0;
+      if (Math.abs(ls.y) > 0.01 && actionAllowed('FLIGHT_THROTTLE_UP')) this.stepThrottle(-ls.y * dt * 0.95);
 
       // Right stick: X = yaw, Y = pitch, or 360 deg Free Look while holding LB (Action Modifier).
-      if (lbHeld) {
+      if (lbHeld || !actionAllowed('AIM')) {
         this.padYaw = 0;
         this.padPitch = 0;
       } else {
@@ -194,6 +222,8 @@ export class PlayerFlightInput {
       hopSquadNext: lbHeld && justPressed(15) // LB + D-Pad Right = Next Squadron
     };
 
+    // (a control Flight Academy has not taught yet does nothing: keybinds.js actionAllowed)
+    for (const k in PAD_ACTIONS) if (actions[k] && !actionAllowed(PAD_ACTIONS[k])) actions[k] = false;
     this.padPrevButtons.length = btns.length;
     let anyBtn = false;
     for (let i = 0; i < btns.length; i++) {

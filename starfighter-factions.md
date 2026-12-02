@@ -1,6 +1,6 @@
 # Starfighter modes: the faction table
 
-Design date: 2026-11-30. Sources: the base game (Forces of Corruption), **Thrawn's Revenge 3.3** (Workshop 1125571106) and **Fall of the Republic 1.4** (Workshop 1976399102). Every playable faction's space roster was read from its starbases' build lists and its heroes, then sorted by hull, shields and role.
+Design date: 2026-11-30 (see section 11 for what came after; where they differ, follow `sffactions.js` and `starfighter-mods.md`). Sources: the base game (Forces of Corruption), **Thrawn's Revenge 3.3** (Workshop 1125571106) and **Fall of the Republic 1.4** (Workshop 1976399102). Every playable faction's space roster was read from its starbases' build lists and its heroes, then sorted by hull, shields and role.
 
 Scan output (scratchpad):
 - `modclass-vanilla.json`, `modclass-1125571106.json`, `modclass-1976399102.json`
@@ -255,3 +255,14 @@ The frigate, corvette and convoy slots for the warlords come from their lists in
 
 - The base-game stretches marked †. The main one: the Rebellion has no carrier, so a Nebulon-B stands in.
 - How much capital variety to use. The default weighting is about two-thirds the iconic hull, one third the variant.
+
+## 11. Added after the design
+
+- **Empire at War Remake 4.0** (Workshop 1770851727) is a fourth source: Rebellion, Empire and Zann Consortium rows.
+  Remake replaces the base game's unit files, so base-game rows can't be fielded intact under it.
+- **Extra Fleet Battle slots:** `dreadnought` (battlecruisers and dreadnoughts, with `dreadnoughts: [fewest, most]`)
+  and `heavy` (Fleet Battle's heavy lanes when they differ from `cruiser`).
+- **Caps:** a slot entry may carry a third number, the most of that ship one side fields in a Fleet Battle.
+- **Announcer:** each row names the base game's announcer whose lines it plays (`officer`: `RHD`, `EHD` or `UHD`).
+- **Callsigns:** 16 per row, one for each AI pilot a Fleet Battle side can have.
+- **Fleet Battle size:** 32 squadrons a side (16 in the advanced options), up to 16 human pilots a side.

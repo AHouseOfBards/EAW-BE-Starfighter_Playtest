@@ -67,8 +67,12 @@ export async function openLobby({
   init,
   start,
   audio,
-  cancel = null
+  cancel = null,
+  only = null
 }) {
+  // `only`: a Starfighter mode's key when Starfighter Command opens this screen for that mode; otherwise Skirmish's own
+  // Space and Land.
+  const allowed = m => (only ? sfModeKey(m) === only : m === 'space' || m === 'land');
   const dlg = await openDialog('IDD_SKIRMISH_STAGING_DIALOG', { modal: false });
   if (!dlg) return false;
   const saved = loadSetup() || {};
@@ -79,7 +83,7 @@ export async function openLobby({
   const onlyCustom = mode => !official[mode].length && !!customMaps[mode].length;
   const st = {
     preBuilt: typeof saved.preBuilt === 'boolean' ? saved.preBuilt : true,
-    mode: 'space',
+    mode: only || 'space',
     custom: onlyCustom('space'),
     mapFile: init.mapFile,
     teamFactions: init.teamFactions.map((f, i) => (factions.includes(saved.teamFactions?.[i]) ? saved.teamFactions[i] : f)),
@@ -102,7 +106,7 @@ export async function openLobby({
   const mapsOf = () => (isSfMode(st.mode) ? sfFit(st.mode, listFor(st.custom, 'space')) : listFor(st.custom, mapKind(st.mode)));
   const lastKey = () => (st.custom ? 'custom ' : '') + mapKind(st.mode);
   if (
-    (saved.mode === 'space' || saved.mode === 'land' || isSfMode(saved.mode)) &&
+    allowed(saved.mode) &&
     listFor(!!saved.custom || onlyCustom(mapKind(saved.mode)), mapKind(saved.mode)).includes(saved.mapFile)
   ) {
     st.mode = sfModeKey(saved.mode) || saved.mode;
@@ -259,13 +263,8 @@ export async function openLobby({
     const picked = dlg.ctl('IDC_STAGING_MAP_LIST').querySelector('.sel');
     if (picked) picked.scrollIntoView({ block: 'nearest' });
   };
-  const kinds = [
-    { key: 'space', label: T('TEXT_GAME_TYPE_TEAM_SPACE', 'Space') },
-    { key: 'flash_action', label: SF_MODES.flash_action.label },
-    { key: 'bf2_fleet_battle', label: SF_MODES.bf2_fleet_battle.label },
-    { key: 'deep_strike', label: SF_MODES.deep_strike.label }
-  ];
-  if (landMaps.length || customMaps.land.length) kinds.push({ key: 'land', label: T('TEXT_GAME_TYPE_TEAM_LAND', 'Land') });
+  const kinds = only ? [{ key: only, label: SF_MODES[only].label }] : [{ key: 'space', label: T('TEXT_GAME_TYPE_TEAM_SPACE', 'Space') }];
+  if (!only && (landMaps.length || customMaps.land.length)) kinds.push({ key: 'land', label: T('TEXT_GAME_TYPE_TEAM_LAND', 'Land') });
   dlg
     .list('IDC_GAME_TYPE_LIST', kinds, row => {
       if (st.mode !== row.key) {
@@ -556,7 +555,7 @@ export async function advancedOptions(st) {
   dlg.el.appendChild(fog);
   const gun = fog.cloneNode(true);
   gun.style.top = parseFloat(fog.style.top || like.y) + 30 + 'px';
-  gun.lastChild.textContent = 'Battlefront mode (land)';
+  gun.lastChild.textContent = 'Battlefront mode';
   gun.classList.toggle('on', !!st.shooter);
   gun.onclick = () => {
     st.shooter = !st.shooter;
@@ -565,7 +564,7 @@ export async function advancedOptions(st) {
   dlg.el.appendChild(gun);
   const sbf = fog.cloneNode(true);
   sbf.style.top = parseFloat(fog.style.top || like.y) + 60 + 'px';
-  sbf.lastChild.textContent = 'Space Battlefront mode';
+  sbf.lastChild.textContent = 'Squadron piloting';
   sbf.classList.toggle('on', !!st.spaceBattlefront);
   sbf.onclick = () => {
     st.spaceBattlefront = !st.spaceBattlefront;

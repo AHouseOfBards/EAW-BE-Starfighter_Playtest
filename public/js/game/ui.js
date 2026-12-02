@@ -15,7 +15,8 @@ import { ids } from './commands.js';
 import { encodeDirectState } from './spacebattlehooks.js';
 import { showLiveScoreboard, hideLiveScoreboard } from './starfighterscoreboard.js';
 import { CommandBar } from './hud.js';
-import { pressed, held, groupKey, withKey, bothButtonsRotate, keysOf, keyName, edgePan, mouseBind, scrollScale } from './keybinds.js';
+import { pressed, held, groupKey, withKey, bothButtonsRotate, keysOf, keyName, edgePan, mouseBind, scrollScale, actionAllowed } from './keybinds.js';
+import { AcademyLessons } from './flightacademyui.js';
 // The flight keys that are held rather than pressed (keybinds.js FLIGHT_*)
 // Seconds left on a battle clock that are called out; how often (ms) a tail and leaving the battle sound at most, and
 // how long a craft must sit on the pilot's tail first.
@@ -332,6 +333,7 @@ export class UI {
     for (const off of this.handlers) off();
     this.releaseDirect();
     this.hangarPicker?.destroy?.();
+    this.academy?.dispose();
     this.hangarPicker = null;
     if (this.r) this.r.cameraOverride = null;
     this.battlefrontHud?.destroy?.();
@@ -419,7 +421,7 @@ export class UI {
     }
     if (this.direct) {
       if (e.button === 0) this.fireHeld = true;
-      if (e.button === 2 && this.ctl?.battlefront) {
+      if (e.button === 2 && this.ctl?.battlefront && actionAllowed('ALT_FIRE')) {
         e.preventDefault();
         const lead = this.direct.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct;
         const capsT = lead && starfighterCapabilities(lead);
@@ -1160,7 +1162,7 @@ export class UI {
       return this.releaseDirect();
     }
     if (!forceEntity && !this.game.setup?.spaceBattlefront) {
-      this.game.message('Enable Space Battlefront mode in Skirmish Advanced Settings to pilot fighters', 'bad');
+      this.game.message('Turn on Squadron piloting in Skirmish Advanced Settings to pilot fighters', 'bad');
       return;
     }
     const e =
@@ -1688,6 +1690,7 @@ export class UI {
     if (activeLoadScreen()) return;
     if (typeof document !== 'undefined' && !document.body.classList.contains('sbf-flight')) document.body.classList.add('sbf-flight');
     const hud = sf.getHudState(this.player);
+    if (sf.kind === 'flight_academy') (this.academy ||= new AcademyLessons(this)).update(dt);
     // The battle clock's last minute and last ten seconds, heard with the HUD off too.
     const left = hud?.matchTimeLeft;
     if (left != null && !this.world.winner)
@@ -2448,7 +2451,7 @@ export class UI {
         D.torpDumbfire = false;
       }
       // (a joined pilot's overheated guns stop on the host too: the trigger is let go for them)
-      D.firing = (!!this.fireHeld || !!pad?.firing) && !(this.world.starfighterMode && gunsLocked(lead, this.world.time));
+      D.firing = (!!this.fireHeld || !!pad?.firing) && actionAllowed('FIRE') && !(this.world.starfighterMode && gunsLocked(lead, this.world.time));
       // Detect if an enemy fighter is closely tailing & aiming at the player for HUD threat alert,
       // and spot newly visible hostile squadrons entering sensor range so they never blend into the starfield.
       let threatOnSix = false;
@@ -2727,6 +2730,23 @@ export class UI {
     if (this.placing && !this.placing.list.length) this.cancelPlacing();
   }
 
+  // A placement for another tool (the sandbox): the same ghosts, formation, wheel turning and drag line as calling in
+  // reinforcements, without the reinforcement pool, unit cap or reinforcement zones. onPlace gets the spots and facing
+  // of a click and returns whether to stay on for another.
+  startCustomPlacing(types, onPlace) {
+    this.cancelPlacing();
+    const pl = (this.placing = { list: [], ghosts: [], slots: [], dragging: false, ok: false, x: 0, y: 0, heading: 0, turned: false, why: '', onPlace });
+    for (const type of types) {
+      pl.list.push(type);
+      pl.ghosts.push(this.r.makeGhost(ghostModels(type)));
+    }
+    pl.slots = formation(
+      pl.ghosts.map(g => Math.max(40, g.radius || 0)),
+      30
+    );
+    this.hudTimer = 0;
+  }
+
   addPlacing(type) {
     const pl = this.placing;
     if (!pl || pl.dragging) {
@@ -2802,7 +2822,7 @@ export class UI {
     pl.ok = true;
     pl.ghosts.forEach((gh, i) => {
       const p = at[i],
-        why = this.world.cantReinforce(this.player, p.x, p.y, gh.radius || 0, pl.list[i], heading) || '';
+        why = pl.onPlace ? '' : this.world.cantReinforce(this.player, p.x, p.y, gh.radius || 0, pl.list[i], heading) || '';
       if (why && !pl.why) pl.why = why;
       gh.set(p.x, p.y, heading, !why);
     });
@@ -2825,6 +2845,15 @@ export class UI {
     if (!pl.ok) {
       this.game.message(pl.why || 'Cannot call reinforcements there', 'bad');
       this.game.audio.play('GUI_Bad_Sound');
+      return;
+    }
+    if (pl.onPlace) {
+      const keep = pl.onPlace(
+        pl.list.map((type, i) => ({ type, x: pl.at[i].x, y: pl.at[i].y })),
+        pl.face
+      );
+      pl.press = null;
+      if (!keep) this.cancelPlacing();
       return;
     }
     let r = null;
@@ -3610,7 +3639,7 @@ export class UI {
     if (this.placing) this.updatePlacing();
     if (this.moveDrag) this.updateMoveDrag();
     this.r.updateSelection(this.game.endScreen || this.track?.on ? [] : this.selection, this.player);
-    this.r.fogPlacing = !!this.placing;
+    this.r.fogPlacing = !!this.placing && !this.placing.onPlace;
     this.hudTimer -= dt;
     if (this.hudTimer <= 0) {
       this.hudTimer = 0.15;
