@@ -1160,7 +1160,7 @@ export class UI {
       return this.releaseDirect();
     }
     if (!forceEntity && !this.game.setup?.spaceBattlefront) {
-      this.game.message('Turn on Starfighter flight in Skirmish Advanced Settings to pilot fighters', 'bad');
+      this.game.message('Turn on Squadron piloting in Skirmish Advanced Settings to pilot fighters', 'bad');
       return;
     }
     const e =
