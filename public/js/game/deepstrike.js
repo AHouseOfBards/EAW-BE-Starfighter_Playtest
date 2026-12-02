@@ -35,9 +35,9 @@ export const DS_NEAR_SYSTEM = 150;
 const _at = { x: 0, y: 0, z: 0 };
 
 // Attacker tickets at the start, given for each phase won on its clock, and lost for each phase missed.
-export const DS_TICKETS = 45;
+export const DS_TICKETS = 60;
 // A Starbase raid starts with more: its guns cost more fighters.
-export const DS_STATION_TICKETS = 60;
+export const DS_STATION_TICKETS = 75;
 export const DS_PHASE_BONUS = 10;
 export const DS_MISS = 15;
 // Each phase's clock (seconds), and the clock a missed phase starts again with.
@@ -54,24 +54,25 @@ const DS_SCREEN_SLOTS = ['cruiser', 'frigate', 'escortFrigate', 'corvette'];
 // What a whole bomber strike does to each kind of objective, as a share of everything it can take: every bomber with
 // all its torpedoes home. Two strikes destroy a cruiser (one leaves it badly damaged), and one destroys a transport or
 // a convoy's light escort. The phase two systems count together, and the last phase's target by its hull.
-export const DS_STRIKE = { cruiser: 0.72, escort: 1.05, transport: 1.05, systems: 0.55, capital: 0.42, station: 0.36 };
+export const DS_STRIKE = { cruiser: 0.88, escort: 1.2, transport: 1.3, systems: 1.05, capital: 0.9, station: 0.85 };
 // A strike bomber has done its part of that once this many of its torpedoes have hit.
 export const DS_STRIKE_HITS = 2;
 // Any other hit of a strike bomber's on them, its guns' above all, does this share of its usual damage.
 export const DS_STRIKE_GUNS = 0.1;
 // On a convoy, where one bomber strike is worth a whole ship, the defenders' fighters hit its bombers this many times
 // harder: going after them is how the convoy is saved. (One nobody goes after still does all its work.)
-export const DS_INTERCEPT = 2;
+export const DS_INTERCEPT = 1.6;
 // Any other fighter's hits on the target and its cruisers do this share.
-export const DS_PILOT_SCALE = 0.45;
+export const DS_PILOT_SCALE = 0.65;
 // The target's and its cruisers' guns do this share of their usual damage to fighters.
-export const DS_GUNS_SCALE = 0.6;
+export const DS_GUNS_SCALE = 0.25;
 // Any ship's guns hit a craft at full strength out to DS_FLAK_NEAR, less and less further out, down to
 // DS_FLAK_FAR_SCALE at DS_FLAK_FAR and beyond: flak is a close-in danger, whatever range a mod gives its batteries.
-export const DS_FLAK_NEAR = 1200,
-  DS_FLAK_FAR = 2400,
-  DS_FLAK_FAR_SCALE = 0.25;
+export const DS_FLAK_NEAR = 900,
+  DS_FLAK_FAR = 2000,
+  DS_FLAK_FAR_SCALE = 0.15;
 export function dsFlakFalloff(from, target) {
+  if (!Number.isFinite(target?.x) || !Number.isFinite(from?.x)) return 1;
   const d = Math.hypot(target.x - from.x, target.y - from.y, (target.z || 0) - (from.z || 0));
   if (d <= DS_FLAK_NEAR) return 1;
   return 1 - (1 - DS_FLAK_FAR_SCALE) * Math.min(1, (d - DS_FLAK_NEAR) / (DS_FLAK_FAR - DS_FLAK_NEAR));
@@ -93,12 +94,12 @@ const DS_SYSTEM_HEALTH = 6;
 // costs no more than a five-ship X-Wing flight.
 export const DS_SQUAD_TICKETS = 5;
 // Seconds from one bomber strike to the next (starfightermode.js keeps to it whatever happens on the way).
-export const DS_STRIKE_EVERY = 90;
+export const DS_STRIKE_EVERY = 80;
 // The first comes this long into the battle.
-const DS_STRIKE_FIRST = 45;
+const DS_STRIKE_FIRST = 30;
 // A strike lasts this long (seconds), and then what is left of it jumps out. A bomber that has done its part leaves
 // sooner (see strikeHit).
-export const DS_STRIKE_TIME = 78;
+export const DS_STRIKE_TIME = 68;
 // The longest a commander may hold a strike for an opening, whatever its difficulty: the one before it is always over.
 export const DS_STRIKE_HOLD = 12;
 // The raiders have no ship of their own: they jump in this far inside their edge of the battle, whatever their faction,
@@ -133,7 +134,7 @@ export const DS_FRONT = 3;
 export const DS_ESCORTS = 2;
 // The escorts are light anti-fighter ships: their guns go easier still on fighters, or a side that flies unshielded
 // craft could not get past them.
-export const DS_ESCORT_GUNS = 0.35;
+export const DS_ESCORT_GUNS = 0.14;
 // The convoy's course bends no more than lets ships on the inside of a turn close up by this share of their spacing.
 const CONVOY_SQUEEZE = 0.4;
 // Transports' and their escorts' hull and shields, as shares of their usual pools.
@@ -730,7 +731,7 @@ export const deepStrikeMethods = {
   deepStrikeHitScale(target, from, amount = 0, opts = null) {
     if (target.isFighter && from.isFighter) return this.variant === 'convoy' && target.sfLoad !== undefined ? DS_INTERCEPT : 1;
     const def = this.deepStrikeSides().def;
-    if (target.isFighter && from.sfCruiser && this.variant === 'convoy') return DS_ESCORT_GUNS;
+    if (target.isFighter && from.sfCruiser && this.variant === 'convoy') return DS_ESCORT_GUNS * dsFlakFalloff(from, target);
     if (target.isFighter) return (def && (from === def.target || from.sfCruiser || from.sfTransport) ? DS_GUNS_SCALE : 1) * dsFlakFalloff(from, target);
     if (!def || !(target === def.target || target.sfCruiser || target.sfTransport)) return 1;
     // (told by its load, which stays with it: its shots may still be in flight once it has left the strike)
