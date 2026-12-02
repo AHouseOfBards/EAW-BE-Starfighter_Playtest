@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { openGame } from './megfs.mjs';
+import { installMegFetch } from './megfetch.mjs';
 
 const GAME_DIR =
   process.env.SWR_GAME ||
@@ -24,21 +25,7 @@ if (!GAME) {
 }
 
 const archive = openGame(GAME_DIR, GAME === 'base' ? [] : [path.join(WORKSHOP, GAME)]);
-globalThis.fetch = async (input, init) => {
-  const p = String(input);
-  if (p.startsWith('api/find?q=')) {
-    const re = new RegExp(decodeURIComponent(p.slice(11)), 'i');
-    return new Response(JSON.stringify([...archive.index.keys()].filter(n => re.test(n))));
-  }
-  const key = archive.resolve(decodeURIComponent(p.replace(/^asset\//, '').split('?')[0]));
-  const m = key && /^bytes=(\d+)-(\d*)$/.exec(init?.headers?.Range || init?.headers?.range || '');
-  if (m) {
-    const total = archive.index.get(key).size, start = +m[1], end = m[2] ? Math.min(+m[2], total - 1) : total - 1;
-    return start >= total ? new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } }) : new Response(new Uint8Array(archive.readPart(key, start, end - start + 1)), { status: 206, headers: { 'Content-Range': `bytes ${start}-${end}/${total}` } });
-  }
-  const data = key && archive.read(key);
-  return new Response(data ? new Uint8Array(data) : null, { status: data ? 200 : 404 });
-};
+installMegFetch(archive);
 const THREE = await import('../public/vendor/three/build/three.module.js');
 const { db, loadGameData } = await import('../public/js/gamedata.js');
 await loadGameData();
