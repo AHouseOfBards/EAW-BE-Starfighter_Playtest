@@ -8,7 +8,7 @@ import * as THREE from '../../vendor/three/build/three.module.js';
 import { playerLeadPoint } from './fotgflightai.js';
 import { drawIonView } from './ioneffect.js';
 import { drawFit, drawRow, fitText } from './hudtext.js';
-import { drawTopBar } from './sftopbar.js';
+import { drawTopBar, topBarKey } from './sftopbar.js';
 import { keysText } from './keybinds.js';
 import { TURN_AT_SPEED } from './starfighterdefs.js';
 
@@ -72,6 +72,202 @@ function drawSegmentedBar(ctx, x, y, w, h, frac, color, segs = 12) {
   }
 }
 
+// A part of the HUD that changes only now and then (the bar at the top, the frames of the status card and the radar):
+// drawn into a canvas of its own when what it shows changes, and copied onto the HUD every frame. The layer covers a
+// rectangle of the HUD's device pixels and is drawn with the HUD's own transform shifted by whole pixels, so the copy
+// puts every pixel where drawing in place would have.
+class HudLayer {
+  constructor() {
+    this.canvas = null;
+    this.ctx = null;
+    this.key = null;
+    this.x = 0;
+    this.y = 0;
+    this.out = null;
+  }
+
+  // The context to draw the part into, with the HUD's transform for device pixel ratio `dpr`, when `key` (what the part
+  // shows) differs from what the layer holds; null when the layer is current. x, y, w, h: the rectangle covered, in
+  // device pixels.
+  begin(key, x, y, w, h, dpr) {
+    const full = `${key}|${x}|${y}|${w}|${h}|${dpr}`;
+    if (this.ctx && full === this.key) return null;
+    if (!this.canvas) {
+      this.canvas = document.createElement('canvas');
+      this.ctx = this.canvas.getContext('2d');
+    }
+    const c = this.canvas,
+      g = this.ctx;
+    if (c.width !== w || c.height !== h) {
+      c.width = w;
+      c.height = h;
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, w, h);
+    g.setTransform(dpr, 0, 0, dpr, -x, -y);
+    this.key = full;
+    this.x = x;
+    this.y = y;
+    return g;
+  }
+
+  paint(ctx) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(this.canvas, this.x, this.y);
+    ctx.restore();
+  }
+}
+
+// The device pixel rectangle [x, y, w, h] round CSS rectangle left, top, right, bottom, kept on a canvas pw x ph.
+function pixelRect(left, top, right, bottom, dpr, pw, ph) {
+  const x = Math.max(0, Math.floor(left * dpr)),
+    y = Math.max(0, Math.floor(top * dpr));
+  return [x, y, Math.max(1, Math.min(pw, Math.ceil(right * dpr)) - x), Math.max(1, Math.min(ph, Math.ceil(bottom * dpr)) - y)];
+}
+
+// The status card's frame and the words on it that change only now and then, in the card's own units (310 x 148): the
+// bevelled frame, the camera and S-foil pills, the craft's name, the shield and hull labels, the wing strip and the
+// hint row. `s`: BattlefrontHUD's cardLook.
+function drawCardFrame(ctx, s) {
+  const cardW = 310;
+  const cardH = 148;
+  ctx.textAlign = 'left';
+  // Outer beveled EaW olive-bronze / gunmetal tactical console frame
+  chamferPath(ctx, 0, 0, cardW, cardH, 10);
+  const grad = ctx.createLinearGradient(0, 0, 0, cardH);
+  grad.addColorStop(0, 'rgba(42, 36, 18, 0.93)');
+  grad.addColorStop(0.24, 'rgba(16, 15, 10, 0.95)');
+  grad.addColorStop(1, 'rgba(10, 10, 8, 0.96)');
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.strokeStyle = '#9c8236';
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+  ctx.lineWidth = 1;
+  chamferPath(ctx, 2, 2, cardW - 4, cardH - 4, 8);
+  ctx.stroke();
+
+  // Gold EaW top-left & bottom-right tactical corner accents
+  ctx.strokeStyle = '#ffe07a';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(0, 22);
+  ctx.lineTo(0, 10);
+  ctx.lineTo(10, 0);
+  ctx.lineTo(40, 0);
+  ctx.moveTo(cardW - 36, cardH);
+  ctx.lineTo(cardW - 10, cardH);
+  ctx.lineTo(cardW, cardH - 10);
+  ctx.lineTo(cardW, cardH - 22);
+  ctx.stroke();
+
+  // Header row: the status pills from the right, then the ship's name
+  let px = cardW - 12;
+  const camTag = s.cam;
+  ctx.font = `bold 9.5px ${FONT_MONO}`;
+  const camW = ctx.measureText(camTag).width + 14;
+  px -= camW;
+  drawPill(ctx, px, 8, camTag, '#efe2b8', 'rgba(42, 36, 16, 0.85)', '#9c8236', `bold 9.5px ${FONT_MONO}`);
+
+  if (s.foils === 'open' || s.foils === 'cruise') {
+    const open = s.foils === 'open';
+    const sfTag = open ? 'S-FOILS OPEN' : 'CRUISE';
+    const sfW = ctx.measureText(sfTag).width + 14;
+    px -= sfW + 5;
+    drawPill(
+      ctx,
+      px,
+      8,
+      sfTag,
+      open ? '#7dff9c' : '#ffd27a',
+      open ? 'rgba(18, 56, 28, 0.78)' : 'rgba(72, 50, 14, 0.78)',
+      open ? '#56c470' : '#c9a646',
+      `bold 9.5px ${FONT_MONO}`
+    );
+  } else if (s.foils === 'turret') {
+    const tTag = 'AUTO-TURRET';
+    const tW = ctx.measureText(tTag).width + 14;
+    px -= tW + 5;
+    drawPill(ctx, px, 8, tTag, '#8ee8ff', 'rgba(16, 48, 68, 0.78)', '#4b9ec4', `bold 9.5px ${FONT_MONO}`);
+  }
+
+  // The name has what the pills leave.
+  ctx.fillStyle = '#ffe58a';
+  drawFit(ctx, s.name, 14, 21, px - 14 - 8, 13, FONT_UI, { min: 0.65, shadow: true });
+
+  // Recessed brass divider
+  ctx.strokeStyle = 'rgba(216, 186, 86, 0.36)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(12, 30);
+  ctx.lineTo(cardW - 12, 30);
+  ctx.stroke();
+
+  ctx.font = `bold 10px ${FONT_MONO}`;
+  if (!s.jammed) {
+    ctx.fillStyle = '#7adfff';
+    ctx.fillText('SHD', 14, 46);
+  }
+  ctx.fillStyle = '#8ef5a8';
+  ctx.fillText('HUL', 14, 62);
+
+  // Wingman tactical strip (recessed EaW obsidian well)
+  ctx.fillStyle = 'rgba(9, 9, 7, 0.88)';
+  ctx.fillRect(12, 104, cardW - 24, 20);
+  ctx.strokeStyle = 'rgba(156, 130, 54, 0.45)';
+  ctx.strokeRect(12.5, 104.5, cardW - 25, 19);
+  ctx.fillStyle = '#d8cba4';
+  drawFit(ctx, s.wing, 18, 118, cardW - 36, 10, FONT_MONO, { min: 0.7 });
+
+  // Bottom hint row
+  ctx.fillStyle = '#ffe58a';
+  drawFit(ctx, s.hint, 14, 140, cardW / 2 - 20, 10, FONT_UI);
+  ctx.fillStyle = '#c4b588';
+  ctx.textAlign = 'right';
+  drawFit(ctx, s.exit, cardW - 14, 140, cardW / 2 - 20, 10, FONT_MONO, { weight: 'normal' });
+  ctx.textAlign = 'left';
+}
+
+// The radar's bezel, dish, range rings and forward firing cone, round rcx, rcy with radius rad.
+function drawRadarFrame(ctx, rcx, rcy, rad, uiScale) {
+  // Brushed olive-bronze outer bezel + obsidian scope dish
+  ctx.beginPath();
+  ctx.arc(rcx, rcy, rad + 3 * uiScale, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(42, 36, 16, 0.92)';
+  ctx.fill();
+  ctx.strokeStyle = '#c9a646';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(rcx, rcy, rad, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(7, 11, 10, 0.92)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(156, 130, 54, 0.65)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  // Range rings + crosshairs + forward firing cone
+  ctx.strokeStyle = 'rgba(168, 148, 72, 0.28)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(rcx, rcy, rad * 0.55, 0, Math.PI * 2);
+  ctx.moveTo(rcx - rad, rcy);
+  ctx.lineTo(rcx + rad, rcy);
+  ctx.moveTo(rcx, rcy - rad);
+  ctx.lineTo(rcx, rcy + rad);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(75, 195, 247, 0.08)';
+  ctx.beginPath();
+  ctx.moveTo(rcx, rcy);
+  ctx.arc(rcx, rcy, rad, -Math.PI * 0.5 - 0.45, -Math.PI * 0.5 + 0.45);
+  ctx.closePath();
+  ctx.fill();
+}
+
 export class BattlefrontHUD {
   constructor() {
     this.canvas = null;
@@ -91,6 +287,12 @@ export class BattlefrontHUD {
     this.smoothLeadTargetId = 0;
     this.prevBoostVisual = 0;
     this.boostIgnitionPulse = 0;
+    this.fontGen = 0;
+    this.barLayer = null;
+    this.cardLayer = null;
+    this.statsRow = { key: '' };
+    this.nameType = undefined;
+    this.nameText = '';
   }
 
   noteHit(d) {
@@ -140,6 +342,14 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
     c.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:48;display:none;opacity:0;';
     document.body.appendChild(c);
     this.ctx = c.getContext('2d');
+    // Text measured or drawn before a font has loaded is measured and drawn again once it has (the layers, the stats
+    // row's widths).
+    this.fontGen = 0;
+    this.onFonts = () => {
+      this.fontGen++;
+      this.statsRow.key = '';
+    };
+    document.fonts?.addEventListener?.('loadingdone', this.onFonts);
   }
 
   show(on) {
@@ -172,6 +382,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
   }
 
   destroy() {
+    if (this.onFonts) document.fonts?.removeEventListener?.('loadingdone', this.onFonts);
+    this.onFonts = null;
+    this.barLayer = this.cardLayer = null;
     this.canvas?.remove();
     this.styleEl?.remove();
     if (typeof document !== 'undefined') document.body.style.removeProperty('--sf-messages-top');
@@ -736,14 +949,14 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       if (state.sfMode) {
         const sf = state.sfMode;
         ctx.save();
-        const bar = drawTopBar(ctx, sf, {
-          cx,
-          width,
-          scale: uiScale,
-          fontUi: FONT_UI,
-          fontNum: FONT_MONO,
-          under: state.sfReward?.text || sf.activeEvent || sf.timeLead || ''
-        });
+        // (drawn into its layer only when its words, bars or size change: once a second for the clock)
+        const under = state.sfReward?.text || sf.activeEvent || sf.timeLead || '',
+          L = (this.barLayer ||= new HudLayer()),
+          [lx, ly, lw, lh] = pixelRect(0, 0, width, 130 * uiScale, dpr, pw, ph),
+          lc = L.begin(`${topBarKey(sf, under)}|${width}|${uiScale}|${this.fontGen}`, lx, ly, lw, lh, dpr);
+        if (lc) L.out = drawTopBar(lc, sf, { cx, width, scale: uiScale, fontUi: FONT_UI, fontNum: FONT_MONO, under });
+        L.paint(ctx);
+        const bar = L.out;
         topBar = bar;
         // (the page's messages, chat among them, go just under it)
         const below = Math.round(bar.bottom + 6 * uiScale);
@@ -1165,89 +1378,62 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
     // 3. 3rd-Person Side Telemetry Card & Sensor Radar (smoothly cross-fades out when transitioning into 1st-person cockpit.)
     const thirdPersonAlpha = Math.max(0, Math.min(1, 1 - cockpitBlend));
     if (!hideHud && fighter && flightInput && thirdPersonAlpha > 0.01) {
-      ctx.save();
-      ctx.globalAlpha = thirdPersonAlpha;
       const cardW = 310;
       const cardH = 148;
       const padEdge = 20 * uiScale;
-      ctx.translate(width - padEdge - cardW * uiScale, height - padEdge - cardH * uiScale);
-      ctx.scale(uiScale, uiScale);
-
-      // Outer beveled EaW olive-bronze / gunmetal tactical console frame
-      chamferPath(ctx, 0, 0, cardW, cardH, 10);
-      const grad = ctx.createLinearGradient(0, 0, 0, cardH);
-      grad.addColorStop(0, 'rgba(42, 36, 18, 0.93)');
-      grad.addColorStop(0.24, 'rgba(16, 15, 10, 0.95)');
-      grad.addColorStop(1, 'rgba(10, 10, 8, 0.96)');
-      ctx.fillStyle = grad;
-      ctx.fill();
-      ctx.strokeStyle = '#9c8236';
-      ctx.lineWidth = 1.8;
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
-      ctx.lineWidth = 1;
-      chamferPath(ctx, 2, 2, cardW - 4, cardH - 4, 8);
-      ctx.stroke();
-
-      // Gold EaW top-left & bottom-right tactical corner accents
-      ctx.strokeStyle = '#ffe07a';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(0, 22);
-      ctx.lineTo(0, 10);
-      ctx.lineTo(10, 0);
-      ctx.lineTo(40, 0);
-      ctx.moveTo(cardW - 36, cardH);
-      ctx.lineTo(cardW - 10, cardH);
-      ctx.lineTo(cardW, cardH - 10);
-      ctx.lineTo(cardW, cardH - 22);
-      ctx.stroke();
-
-      // Header row: the status pills from the right, then the ship's name
-      let px = cardW - 12;
-      const camTag = flightInput.cameraMode === 'cockpit' ? 'COCKPIT' : 'CHASE';
-      ctx.font = `bold 9.5px ${FONT_MONO}`;
-      const camW = ctx.measureText(camTag).width + 14;
-      px -= camW;
-      drawPill(ctx, px, 8, camTag, '#efe2b8', 'rgba(42, 36, 16, 0.85)', '#9c8236', `bold 9.5px ${FONT_MONO}`);
-
-      if (state.hasSFoils !== false) {
-        const sfTag = flightInput.sFoils ? 'S-FOILS OPEN' : 'CRUISE';
-        const sfW = ctx.measureText(sfTag).width + 14;
-        px -= sfW + 5;
-        drawPill(
-          ctx,
-          px,
-          8,
-          sfTag,
-          flightInput.sFoils ? '#7dff9c' : '#ffd27a',
-          flightInput.sFoils ? 'rgba(18, 56, 28, 0.78)' : 'rgba(72, 50, 14, 0.78)',
-          flightInput.sFoils ? '#56c470' : '#c9a646',
-          `bold 9.5px ${FONT_MONO}`
-        );
-      } else if (state.hasAutoTurret) {
-        const tTag = 'AUTO-TURRET';
-        const tW = ctx.measureText(tTag).width + 14;
-        px -= tW + 5;
-        drawPill(ctx, px, 8, tTag, '#8ee8ff', 'rgba(16, 48, 68, 0.78)', '#4b9ec4', `bold 9.5px ${FONT_MONO}`);
+      const cardX = width - padEdge - cardW * uiScale,
+        cardY = height - padEdge - cardH * uiScale;
+      const radar = !!world?.units;
+      const rad = 58 * uiScale;
+      const rcx = width - padEdge - cardW * uiScale - rad - 16 * uiScale;
+      const rcy = height - padEdge - rad - 6 * uiScale;
+      const shJammed = !!fighter.inIon;
+      if (this.nameType !== fighter.type) {
+        this.nameType = fighter.type;
+        this.nameText = displayName(fighter.type, 'STARFIGHTER');
       }
-
-      // The name has what the pills leave.
-      ctx.fillStyle = '#ffe58a';
-      drawFit(ctx, displayName(fighter.type, 'STARFIGHTER'), 14, 21, px - 14 - 8, 13, FONT_UI, { min: 0.65, shadow: true });
-
-      // Recessed brass divider
-      ctx.strokeStyle = 'rgba(216, 186, 86, 0.36)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(12, 30);
-      ctx.lineTo(cardW - 12, 30);
-      ctx.stroke();
+      const look = (this.cardLook ||= {});
+      look.cam = flightInput.cameraMode === 'cockpit' ? 'COCKPIT' : 'CHASE';
+      look.foils = state.hasSFoils !== false ? (flightInput.sFoils ? 'open' : 'cruise') : state.hasAutoTurret ? 'turret' : '';
+      look.name = this.nameText;
+      look.wing = `WING: ${wingmanOrder || 'ENGAGE AT WILL'} · ${wingmanFormation || 'DAGGERS'} (${wingmanSpacing || 'REGULAR'})`;
+      look.hint = flightInput.padConnected ? '[VIEW] Controls' : `[${keysText('FLIGHT_CONTROLS')}] Controls`;
+      look.exit = flightInput.padConnected ? 'CONTROLLER' : '[V] EXIT';
+      look.jammed = shJammed;
+      // Fully shown, the frames of the card and the radar come from a layer drawn again only when their words or size
+      // change. While the card fades for the cockpit they are drawn in place, under its alpha.
+      const layered = thirdPersonAlpha === 1;
+      if (layered) {
+        const m = 4 * uiScale + 2,
+          L = (this.cardLayer ||= new HudLayer()),
+          [lx, ly, lw, lh] = pixelRect(radar ? rcx - rad - 3 * uiScale - m : cardX - m, Math.min(cardY, rcy - rad - 3 * uiScale) - m, width - padEdge + m, height - padEdge + m, dpr, pw, ph),
+          lc = L.begin(
+            `${look.cam}|${look.foils}|${look.name}|${look.wing}|${look.hint}|${look.exit}|${look.jammed}|${radar}|${cardX}|${cardY}|${uiScale}|${this.fontGen}`,
+            lx,
+            ly,
+            lw,
+            lh,
+            dpr
+          );
+        if (lc) {
+          lc.save();
+          lc.translate(cardX, cardY);
+          lc.scale(uiScale, uiScale);
+          drawCardFrame(lc, look);
+          lc.restore();
+          if (radar) drawRadarFrame(lc, rcx, rcy, rad, uiScale);
+        }
+        L.paint(ctx);
+      }
+      ctx.save();
+      ctx.globalAlpha = thirdPersonAlpha;
+      ctx.translate(cardX, cardY);
+      ctx.scale(uiScale, uiScale);
+      if (!layered) drawCardFrame(ctx, look);
 
       // Segmented Shield & Hull bars (shields are off inside an ion storm; a nebula stops abilities, not shields)
       const shCur = fighter.shield || 0;
       const shMax = fighter.maxShield || 0;
-      const shJammed = !!fighter.inIon;
       const shFrac = shMax > 0 ? (shJammed ? 0 : shCur / shMax) : 0;
       const hpCur = fighter.health ?? fighter.hp ?? 1;
       const hpMax = fighter.maxHealth ?? fighter.maxHp ?? 1;
@@ -1263,8 +1449,6 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.textAlign = 'right';
         ctx.fillText('ION', cardW - 14, 46);
       } else {
-        ctx.fillStyle = '#7adfff';
-        ctx.fillText('SHD', 14, 46);
         drawSegmentedBar(ctx, 44, 37, 206, 9, shFrac, '#4bc3f7', 14);
         ctx.fillStyle = '#cdeeff';
         ctx.textAlign = 'right';
@@ -1272,8 +1456,6 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       }
 
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#8ef5a8';
-      ctx.fillText('HUL', 14, 62);
       drawSegmentedBar(ctx, 44, 53, 206, 9, hpFrac, hpFrac < 0.3 ? '#ff5a47' : '#6be888', 14);
       ctx.fillStyle = '#d8ffe2';
       ctx.textAlign = 'right';
@@ -1299,77 +1481,20 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const empty = state.sfMode && state.sfMode.canRearm !== false ? `${ordTag} 0 (HANGAR)` : `${ordTag} 0`;
         stats.push({ text: torpAmmo > 0 ? `${ordTag} ${torpAmmo}` : empty, widest: torpAmmo > 0 ? `${ordTag} 00` : empty, color: torpAmmo > 0 ? '#ffd86b' : '#ff6b57' });
       }
-      drawRow(ctx, stats, 14, 83, cardW - 28, 11.5, FONT_MONO);
+      drawRow(ctx, stats, 14, 83, cardW - 28, 11.5, FONT_MONO, 8, this.statsRow);
 
       // Smooth afterburner bar
       ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
       ctx.fillRect(14, 90, cardW - 28, 6);
       ctx.fillStyle = flightInput.boosting ? '#ff9f1c' : '#f2c96b';
       ctx.fillRect(14, 90, (cardW - 28) * flightInput.afterburner, 6);
-
-      // Wingman tactical strip (recessed EaW obsidian well)
-      ctx.fillStyle = 'rgba(9, 9, 7, 0.88)';
-      ctx.fillRect(12, 104, cardW - 24, 20);
-      ctx.strokeStyle = 'rgba(156, 130, 54, 0.45)';
-      ctx.strokeRect(12.5, 104.5, cardW - 25, 19);
-      ctx.fillStyle = '#d8cba4';
-      const wOrd = wingmanOrder || 'ENGAGE AT WILL';
-      const wFrm = wingmanFormation || 'DAGGERS';
-      const wSpc = wingmanSpacing || 'REGULAR';
-      drawFit(ctx, `WING: ${wOrd} · ${wFrm} (${wSpc})`, 18, 118, cardW - 36, 10, FONT_MONO, { min: 0.7 });
-
-      // Bottom hint row
-      ctx.fillStyle = '#ffe58a';
-      drawFit(ctx, flightInput.padConnected ? '[VIEW] Controls' : `[${keysText('FLIGHT_CONTROLS')}] Controls`, 14, 140, cardW / 2 - 20, 10, FONT_UI);
-      ctx.fillStyle = '#c4b588';
-      ctx.textAlign = 'right';
-      drawFit(ctx, flightInput.padConnected ? 'CONTROLLER' : '[V] EXIT', cardW - 14, 140, cardW / 2 - 20, 10, FONT_MONO, { weight: 'normal' });
-      ctx.textAlign = 'left';
       ctx.restore();
 
       // 3b. 3rd-Person Local Nose-Up 360° Sensor Radar (EaW bronze-bezel tactical scope)
-      if (world?.units && thirdPersonAlpha > 0.01) {
+      if (radar) {
         ctx.save();
         ctx.globalAlpha = thirdPersonAlpha;
-        const rad = 58 * uiScale;
-        const rcx = width - padEdge - cardW * uiScale - rad - 16 * uiScale;
-        const rcy = height - padEdge - rad - 6 * uiScale;
-
-        // Brushed olive-bronze outer bezel + obsidian scope dish
-        ctx.beginPath();
-        ctx.arc(rcx, rcy, rad + 3 * uiScale, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(42, 36, 16, 0.92)';
-        ctx.fill();
-        ctx.strokeStyle = '#c9a646';
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.arc(rcx, rcy, rad, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(7, 11, 10, 0.92)';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(156, 130, 54, 0.65)';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-
-        // Range rings + crosshairs + forward firing cone
-        ctx.strokeStyle = 'rgba(168, 148, 72, 0.28)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(rcx, rcy, rad * 0.55, 0, Math.PI * 2);
-        ctx.moveTo(rcx - rad, rcy);
-        ctx.lineTo(rcx + rad, rcy);
-        ctx.moveTo(rcx, rcy - rad);
-        ctx.lineTo(rcx, rcy + rad);
-        ctx.stroke();
-
-        ctx.fillStyle = 'rgba(75, 195, 247, 0.08)';
-        ctx.beginPath();
-        ctx.moveTo(rcx, rcy);
-        ctx.arc(rcx, rcy, rad, -Math.PI * 0.5 - 0.45, -Math.PI * 0.5 + 0.45);
-        ctx.closePath();
-        ctx.fill();
-
+        if (!layered) drawRadarFrame(ctx, rcx, rcy, rad, uiScale);
         const ch = Math.cos(fighter.heading || 0);
         const sh = Math.sin(fighter.heading || 0);
         const range = 2200;

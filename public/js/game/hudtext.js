@@ -37,13 +37,27 @@ export function drawFit(ctx, text, x, y, maxW, size, font, opts = {}) {
 
 // Draws several texts along one row from `x` to `x + w`, with equal gaps, all in one size that fits. Each item is
 // { text, color, widest }: `widest` is the longest the text gets, so nothing moves as its numbers change.
-export function drawRow(ctx, items, x, y, w, size, font, gap = 8) {
+// `memo` (an object the caller keeps) holds the size and widths found for the same widest texts and space, so a row
+// drawn every frame is measured only when those change; the caller empties it (memo.key = '') when fonts load.
+export function drawRow(ctx, items, x, y, w, size, font, gap = 8, memo = null) {
   const room = w - gap * (items.length - 1);
   let widths;
-  for (let k = 1; ; k -= 0.04) {
-    ctx.font = `bold ${Math.round(size * k * 4) / 4}px ${font}`;
-    widths = items.map(q => ctx.measureText(q.widest || q.text).width);
-    if (k <= 0.5 || widths.reduce((a, b) => a + b, 0) <= room) break;
+  const key = memo ? `${w}|${size}|${font}|${gap}|${items.map(q => q.widest || q.text).join('\u0001')}` : '';
+  if (memo && memo.key === key) {
+    ctx.font = memo.font;
+    widths = memo.widths;
+  } else {
+    let f = '';
+    for (let k = 1; ; k -= 0.04) {
+      ctx.font = f = `bold ${Math.round(size * k * 4) / 4}px ${font}`;
+      widths = items.map(q => ctx.measureText(q.widest || q.text).width);
+      if (k <= 0.5 || widths.reduce((a, b) => a + b, 0) <= room) break;
+    }
+    if (memo) {
+      memo.key = key;
+      memo.font = f;
+      memo.widths = widths;
+    }
   }
   const space = items.length > 1 ? (w - widths.reduce((a, b) => a + b, 0)) / (items.length - 1) : 0;
   ctx.textAlign = 'left';
