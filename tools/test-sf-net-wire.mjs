@@ -119,7 +119,7 @@ console.warn = (...a) => warned.push(a.join(' '));
 const page = () => {
   const P = Object.create(clientMethods);
   return Object.assign(P, {
-    ready: true, hostT: 0, delay: 0.15, arrivals: [], byId: new Map(), track: new Map(), homers: new Map(),
+    ready: true, battleId: 0, hostT: 0, delay: 0.15, arrivals: [], byId: new Map(), track: new Map(), homers: new Map(),
     now: () => 0, jump() {}, shot() {}, sent: [], session: { send: (to, m) => P.sent.push(m) }, resyncAsked: -Infinity
   });
 };

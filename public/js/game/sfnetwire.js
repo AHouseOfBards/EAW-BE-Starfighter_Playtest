@@ -44,10 +44,15 @@ export const MOVE_FIRST = 3100;
 // How often a page may have the whole battle sent again (seconds of battle), and ask for a seat or vote (ms).
 export const RESYNC_EVERY = 1.5;
 export const ASK_EVERY = 400;
+// How long a joined page goes without a snapshot from its host before it tells its pilot (ms).
+export const HOST_QUIET = 3000;
 // Where a shot's row has the host's id of a homing one.
 export const HOMING_ID = 25;
-// How long after a pilot's jump their squadmates are still drawn shifted toward them (seconds of battle).
-export const MATE_SHIFT = 2.5;
+// A joined pilot's squadmates are drawn shifted by how far the host's copy of the pilot's craft is behind it, in full
+// within MATE_NEAR of that copy, less and less out to MATE_FAR, and not at all beyond (a squadmate off in its own fight
+// is drawn where its fight is).
+export const MATE_NEAR = 800;
+export const MATE_FAR = 1600;
 export const ANG = 32767 / Math.PI;
 
 // Events of the host's battle the pages see as their own (the HUD, banners, cutscenes and the ending listen for them).
