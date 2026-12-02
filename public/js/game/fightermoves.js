@@ -7,13 +7,20 @@ import { MOVE_CAP, MOVE_HEAD, readMoveHead, sharedMoveScene } from './scanjobs.j
 
 const grown = (array, Type, size) => (array && array.length >= size ? array : new Type(Math.max(size, array ? array.length * 2 : 1024)));
 
+// (pack number * ROW_SPAN + row stays a small integer, so the Map holds it without boxing a number)
+const ROW_SPAN = 2 ** 16,
+  PACKS = 2 ** 14;
+
 export class FighterMoves {
   constructor(world) {
     this.world = world;
     this.fighters = [];
     this.requests = [];
     this.local = { head: new Float64Array(8), fighters: null, obstacles: null, keys: null, starts: null, items: null };
+    // each obstacle's row in this pack: pack number * ROW_SPAN + row (kept between packs, so the Map is not
+    // emptied and refilled every step)
     this.obstacleRows = new Map();
+    this.packNo = 0;
     this.sortedKeys = null; // (a Float64Array, sorted as numbers without a compare function)
   }
 
@@ -115,7 +122,15 @@ export class FighterMoves {
       grid = w.obstacleGrid,
       rows = this.obstacleRows,
       ahead = w.ahead;
-    rows.clear();
+    // (with more obstacles than a pack number leaves room for, the Map is emptied every pack, as it was before)
+    const big = w.obstacles.length >= ROW_SPAN;
+    if (++this.packNo >= PACKS || rows.size > 2 * Math.max(64, w.obstacles.length) || big) {
+      rows.clear();
+      this.packNo = 1;
+    }
+    const base = big ? 0 : this.packNo * ROW_SPAN,
+      top = big ? Infinity : base + ROW_SPAN;
+    let made = 0;
     const all = (this.sortedKeys = grown(this.sortedKeys, Float64Array, grid ? grid.size : 0));
     let n = 0,
       items = 0;
@@ -138,10 +153,11 @@ export class FighterMoves {
       store.keys[c] = keys[c];
       store.starts[c] = at;
       for (const o of grid.get(keys[c])) {
-        let row = rows.get(o);
-        if (row === undefined) {
-          row = rows.size;
-          rows.set(o, row);
+        const had = rows.get(o);
+        let row = had !== undefined && had >= base && had < top ? had - base : -1;
+        if (row < 0) {
+          row = made++;
+          rows.set(o, base + row);
           const r = row * O.STRIDE,
             cull = o.cull,
             box = o.lookBox;
