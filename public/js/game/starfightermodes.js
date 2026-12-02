@@ -19,6 +19,8 @@ export const SF_MODES = {
     title: 'FLASH ACTION',
     // Starfighter squadrons a side: AI squadrons fill what human pilots leave, and every one can be a player's.
     squads: 10,
+    // Ten squadrons a side get lost on the very largest maps (a few mods' maps run past 21,000 a side).
+    maxMap: 20200,
     about:
       'Win the opening dogfight to attack first, then destroy the enemy frigates and their flagship. Kills and damage raise morale, and enough of it takes the offense. Lasts up to 20 minutes.'
   },
