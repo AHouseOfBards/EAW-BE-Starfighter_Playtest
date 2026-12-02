@@ -1,7 +1,8 @@
 # Starfighter modes: adding support for a mod
 
-This guide is for adding an Empire at War mod to Flash Action, Fleet Battle and Deep Strike. Two mods are supported:
-**Thrawn's Revenge** (TR, Workshop `1125571106`) and **Fall of the Republic** (FotR, Workshop `1976399102`).
+This guide is for adding an Empire at War mod to Flash Action, Fleet Battle and Deep Strike. Three mods are supported:
+**Thrawn's Revenge** (TR, Workshop `1125571106`), **Fall of the Republic** (FotR, Workshop `1976399102`), and
+**Empire at War Remake 4.0** (EaWR, Workshop `1770851727`).
 
 Read these as well:
 

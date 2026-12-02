@@ -1,5 +1,6 @@
 // The scoreboard after a Starfighter battle, and the vote on the next map. Styled after the game's own dialogs.
 
+import { activePad } from './padcursor.js';
 import { DS_VARIANTS, SF_MODES, sfModeFitsMap, sfModeFog, sfModeKey } from './starfightermodes.js';
 import { skirmishMaps, mapPlaySize, mapTitle, loadMapPreview } from '../ted.js';
 import { stageStart, toMainMenu } from './transit.js';
@@ -638,8 +639,8 @@ export async function showStarfighterScoreboard(game, won) {
     let rafId = 0;
     let timerId = 0;
     const offs = [];
-    // Initialize A (0) and Start (9) as already pressed so holding them at match end never misfires on frame 1
-    const padPrev = { 0: true, 9: true };
+    // A, B, Y and Start count as already pressed, so one held as the match ends does nothing on the first frame
+    const padPrev = { 0: true, 1: true, 3: true, 9: true };
     let stickNext = 0;
 
     const cleanup = () => {
@@ -876,8 +877,7 @@ export async function showStarfighterScoreboard(game, won) {
     // Controller focus lock (D-Pad / Left Stick + A / Start + B to Leave + Y to Swap Sides)
     const pollPad = () => {
       if (closed) return;
-      const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? [...navigator.getGamepads()] : [];
-      const pad = pads.find(p => p && p.connected);
+      const pad = typeof navigator !== 'undefined' ? activePad() : null;
       if (pad) {
         const btns = pad.buttons || [];
         const down = i => !!(btns[i] && (btns[i].pressed || btns[i].value > 0.4));

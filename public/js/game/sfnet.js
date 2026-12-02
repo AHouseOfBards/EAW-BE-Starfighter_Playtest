@@ -65,10 +65,18 @@ export class SfNet {
     this.applying = 0;
     this.inAt = 0;
     this.lastButtons = '';
+    this.quietShown = false; // (the host-silent banner is up: hostQuiet)
+    this.mateShift = null; // (how far the host's copy of the pilot's craft is behind it: pose)
   }
 
   now() {
     return this.cfg.now ? this.cfg.now() : performance.now();
+  }
+
+  // Which battle this is: its set-up's seed, new for every battle. sf-ready and sf-all carry it, so one sent for an
+  // earlier battle on the same room is not read as this one's.
+  get battleId() {
+    return (this.game.setup?.seed ?? 0) >>> 0;
   }
 
   start() {
@@ -102,7 +110,7 @@ export class SfNet {
       S.links?.get(0)?.retryLater?.();
       // (the host may have gone while this page was loading)
       if (S.closing) return this.hostGone('The host has left the game.');
-      const hello = () => !this.ready && S.send(0, { k: 'sf-ready' });
+      const hello = () => !this.ready && S.send(0, { k: 'sf-ready', ep: this.battleId });
       hello();
       const from = this.now();
       this.readyTimer = setInterval(() => {
@@ -205,7 +213,7 @@ export function sfNetLink(game) {
     // the next battle's set-up, with everyone who is here now in a seat
     seat(setup, swap) {
       const rows = pilotRows(game).map(r => (swap && (r.team === 0 || r.team === 1) ? { ...r, team: 1 - r.team } : r));
-      return { ...setup, players: seatPilots(rows, sfSquadsPerSide(setup.starfighterMode), sfPilotsPerSide(setup.starfighterMode)) };
+      return { ...setup, players: seatPilots(rows, sfSquadsPerSide(setup.starfighterMode, setup.sfOptions), sfPilotsPerSide(setup.starfighterMode, setup.sfOptions)) };
     },
     next(setup) {
       game.sfNet?.stop();

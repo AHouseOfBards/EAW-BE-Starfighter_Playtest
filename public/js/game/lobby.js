@@ -5,7 +5,7 @@ import { mapHeader, mapTitle, loadMapPreview } from '../ted.js';
 import { startMarks } from './mapstarts.js';
 import { PALETTE, ROWS, slotWindow, rowsOf } from './slotrows.js';
 import { leaveTo } from '../leaveguard.js';
-import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog, DS_VARIANTS } from './starfightermodes.js';
+import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog, DS_VARIANTS, sfSquadsPerSide } from './starfightermodes.js';
 import { sfFactionsOf, sfPicks } from './sffactions.js';
 import { DYNAMIC_SIZES, isDynamic, dynamicSize, resizeDynamic, liveMaps, seedBar, dockSeedBar } from './dynamicmap.js';
 
@@ -89,7 +89,8 @@ export async function openLobby({
     shooter: !!globalThis.shooterMode,
     spaceBattlefront: loadSpaceBfPref(),
     dsRole: saved.dsRole === 'defend' ? 'defend' : 'attack',
-    dsVariant: DS_VARIANTS[saved.dsVariant] ? saved.dsVariant : ''
+    dsVariant: DS_VARIANTS[saved.dsVariant] ? saved.dsVariant : '',
+    fbFewer: saved.fbFewer === true
   };
   const mapKind = m => (m === 'land' ? 'land' : 'space');
   const lastMap = { space: init.mapFile, land: landMaps.find(m => /TATOOINE/i.test(m)) || landMaps[0] };
@@ -441,6 +442,7 @@ export async function openLobby({
       teamFactions: st.teamFactions,
       dsRole: st.dsRole,
       dsVariant: st.dsVariant,
+      fbFewer: !!st.fbFewer,
       slots: slots.map(({ kind, team, color, auto }) => ({ kind, team, color, auto }))
     });
   dlg.on('IDC_SELECT_OPTIONS', async () => {
@@ -486,6 +488,7 @@ export async function openLobby({
       players,
       ...(isSf ? { spaceBattlefront: true, starfighterMode: st.mode } : st.mode === 'space' && st.spaceBattlefront ? { spaceBattlefront: true } : {}),
       ...(st.mode === 'deep_strike' ? { sfOptions: { attackerTeam: st.dsRole === 'defend' ? 1 : 0, ...(DS_VARIANTS[st.dsVariant] ? { variant: st.dsVariant } : {}) } } : {}),
+      ...(st.mode === 'bf2_fleet_battle' && st.fbFewer ? { sfOptions: { fewer: true } } : {}),
       ...(spectate ? { spectate: true } : {})
     });
   });
@@ -569,6 +572,21 @@ export async function advancedOptions(st) {
     sbf.classList.toggle('on', st.spaceBattlefront);
   };
   dlg.el.appendChild(sbf);
+  // Fleet Battle: its full count of squadrons a side, or the smaller one for smaller machines
+  if ((st.mode || st.type) === 'bf2_fleet_battle') {
+    const size = fog.cloneNode(true);
+    size.style.top = parseFloat(fog.style.top || like.y) + 90 + 'px';
+    const sizeLabel = () => {
+      size.lastChild.textContent = `Fleet Battle squadrons: ${sfSquadsPerSide('bf2_fleet_battle', { fewer: !!st.fbFewer })} a side`;
+      size.classList.toggle('on', !!st.fbFewer);
+    };
+    size.onclick = () => {
+      st.fbFewer = !st.fbFewer;
+      sizeLabel();
+    };
+    sizeLabel();
+    dlg.el.appendChild(size);
+  }
   // Deep Strike: its target, or one rolled for each battle
   if ((st.mode || st.type) === 'deep_strike') {
     const kinds = ['', ...Object.keys(DS_VARIANTS)];

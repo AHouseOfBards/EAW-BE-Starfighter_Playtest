@@ -48,4 +48,21 @@ assert.equal(padStep([], null, 1, 0, box), null);
   assert(!mouseMoved({ type: 'mousemove', movementX: 0, movementY: 0 }), 'the page changing under a still mouse is not a move');
   assert(mouseMoved({ type: 'mousemove', movementX: 0, movementY: -1 }) && mouseMoved({ type: 'mousedown' }) && mouseMoved({ type: 'wheel' }));
 }
+// The controller played with is the one last pressed or pushed, not just the first in the browser's list.
+{
+  const { activePad } = await import('../public/js/game/padcursor.js');
+  const pad = (index, mapping, buttons = [0, 0], axes = [0, 0, 0, 0]) => ({ index, mapping, connected: true, buttons: buttons.map(v => ({ pressed: v > 0.5, value: v })), axes });
+  const stick = pad(0, '', [0, 0], [0, 0, -1, 0]),
+    xbox = pad(1, 'standard');
+  assert.equal(activePad([stick, xbox]), xbox, 'a flight stick ahead of a game pad: the game pad (standard layout)');
+  assert.equal(activePad([stick, xbox]), xbox, 'a throttle held at full is not use');
+  const stickFire = pad(0, '', [1, 0], [0, 0, -1, 0]);
+  assert.equal(activePad([stickFire, xbox]), stickFire, 'a button pressed on the stick: the stick');
+  assert.equal(activePad([stickFire, xbox]), stickFire, 'and it stays the one until another is used');
+  const xboxA = pad(1, 'standard', [1, 0]);
+  assert.equal(activePad([stickFire, xboxA]), xboxA, 'then the game pad again');
+  assert.equal(activePad([null, xbox]), xbox, 'the stick unplugged: still the game pad');
+  assert.equal(activePad([stick]), stick, 'the game pad unplugged: the stick, the only one left');
+  assert.equal(activePad([]), null);
+}
 console.log('menu pad: ok');

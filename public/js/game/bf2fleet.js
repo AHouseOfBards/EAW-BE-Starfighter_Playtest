@@ -10,9 +10,9 @@
 // only by a scene. Where the map has room for both, each fleet is led by a command ship. The two lie low in the battle,
 // broadside to each other, and never move (bf2CommandLanes). Every course keeps clear of the map's asteroids and
 // wreckage (mapBlocks).
-// The battle is won on tickets: each side starts with 250, and loses one for each of its starfighters shot down (a
-// human pilot's the same as an AI's), and fifteen for each of its focus-fire corvettes, pairs of which jump into the
-// fight every minute or so.
+// The battle is won on tickets: each side starts with 250 for every 16 squadrons it fields (bf2StartTickets), and loses
+// one for each of its starfighters shot down (a human pilot's the same as an AI's), and fifteen for each of its
+// focus-fire corvettes, pairs of which jump into the fight every minute or so.
 // Nothing jumps in until the pre-match Hangar timer runs out (see bf2Launch).
 // Large maps only (starfightermodes.js).
 // Methods of StarfighterMode (mixed in by starfightermode.js); `this` is the mode.
@@ -25,13 +25,16 @@ import { coverIn } from './sfordnance.js';
 import { setZLeash } from './fotgflightai.js';
 import { setPlayerZLeash } from './battlefrontflight.js';
 import { DS_SQUAD_TICKETS } from './deepstrike.js';
+import { sfSquadsPerSide } from './starfightermodes.js';
 
-export const BF2_TICKETS = 250;
+export const BF2_TICKETS = 250; // a side's tickets for every BF2_TICKET_SQUADS squadrons it fields
+const BF2_TICKET_SQUADS = 16;
 export const BF2_CORVETTE_TICKETS = 15;
 // How many ships of each class a side has (bf2ClassType gives the ship each class is in a fleet), and how many of its
 // courses are laid beside whichever enemy courses are furthest from a fight.
-// (a side's dreadnoughts, where its row has them, take some of its flagships' places: bf2FleetLanes)
-const FLEET = { flagship: 7, heavy: 5, frigate: 7, cruiser: 3 };
+// (a side's dreadnoughts, where its row has them, take some of its flagships' places: bf2FleetLanes; `iconic` courses
+// are always the side's best-known capital ship, its row's first: sffactions.js `iconic`)
+const FLEET = { flagship: 7, iconic: 6, heavy: 7, frigate: 7, cruiser: 3 };
 const FLEET_SIZE = Object.values(FLEET).reduce((a, b) => a + b);
 const SUPPORT = 6;
 // Courses: how far a ship flies along one, how steeply it may climb or dive, how many are tried for each ship, and how
@@ -45,6 +48,7 @@ const COURSE_HEIGHT = 5200;
 const LANE_SPEED_MIN = 9;
 const LANE_SPEED_MAX = 22;
 const LANE_TIME = 420; // about how long (s) a ship takes to cruise its lane
+const LANE_PACE = 1.08; // capital ships and frigates cruise this much faster than that, to read as moving (not the corvettes)
 // Vertical spread of the 4 stacked 3D tiers (a filled 3D cube rather than a tall tower or flat plane).
 export const BF2_Z_RANGE = 1150;
 const CLEAR_Z = 150; // vertical clearance between tiers
@@ -61,7 +65,13 @@ const FIRST_RELIEF = 75; // no ship is relieved in the battle's first seconds,
 const MIN_STAY = 120; // nor in its own,
 const MIN_PROGRESS = 0.55; // nor before it is this far down its lane
 const SPOOL = 6; // a ship leaving gathers way for this long before it jumps
-const FIRST_SCENE = 45;
+const FIRST_LOSS = [90, 150]; // when the battle's first ship may be lost (s, the least and most)
+const LOSS_EVERY = [60, 110]; // and the time from one loss to the next falling due
+const LOSS_BUDGET = { capital: 2, line: 4 }; // ships each side loses in a battle, by kind (LOSS_KIND)
+const LOSS_KIND = { flagship: 'capital', iconic: 'capital', dreadnought: 'capital', heavy: 'line', frigate: 'line' };
+const SCENE_RETRY = [15, 25]; // after a scene that ends with no loss, the next is tried this much later
+const SCENE_AFTER_ESCAPE = [20, 30]; // and after one whose ship got away crippled, at least this much later
+const REPLACE_LOST = [30, 75]; // a ship lost in a scene is replaced this long after it goes up
 const BREAKUP = 14; // how long a ship lost in a scene takes to break up
 const STRIKE_TIME = 90; // a bomber strike that has not got through by now has failed
 const STRIKE_RUN = 12; // bomber-seconds at the target's hull a strike needs to get through
@@ -72,7 +82,7 @@ const ROAMERS = 2; // corvettes and gunboats per side that dart about the battle
 const ROAMER_EVERY = 30; // seconds before a lost roamer is replaced
 // The longest a lane runs (units), centred on the map: on a huge or massive map the battle stays one battle.
 const MAX_LANE = 12000;
-const FIELD = 17000; // the widest and longest the fleets' part of the map can be
+const FIELD = 20000; // the widest and longest the fleets' part of the map can be
 // Hangar ships sit this far outside the lanes.
 const HANGAR_BACK = 1400;
 // Command ships: the room they keep from the edge of the map, how far apart their sides are, how high the middles of
@@ -217,11 +227,25 @@ export const bf2Methods = {
 
   setupBf2FleetBattle() {
     this.phase = 'fleet';
-    this.storyAt = FIRST_SCENE;
-    this.lossSide = simRandom() < 0.5 ? 0 : 1;
+    // The ships the battle will lose, in order: each side loses LOSS_BUDGET's ships in an order of its own, and the
+    // sides take strict turns, the first chosen at random.
+    const first = simRandom() < 0.5 ? 0 : 1,
+      orders = [first, 1 - first].map(side => {
+        const kinds = Object.entries(LOSS_BUDGET).flatMap(([kind, n]) => Array(n).fill(kind));
+        for (let i = kinds.length - 1; i > 0; i--) {
+          const j = Math.floor(simRandom() * (i + 1));
+          [kinds[i], kinds[j]] = [kinds[j], kinds[i]];
+        }
+        return kinds.map(kind => ({ side, kind }));
+      });
+    this.lossPlan = orders[0].flatMap((e, i) => [e, orders[1][i]]);
+    this.lossDue = between(...FIRST_LOSS);
+    this.storyAt = this.lossDue;
+    this.lossSide = first;
+    this.bf2Tickets = this.bf2StartTickets();
     this.relief = { at: FIRST_RELIEF, side: simRandom() < 0.5 ? 0 : 1, answer: null };
     const sides = [...this.teamState.values()].sort((a, b) => a.index - b.index);
-    for (const st of sides) st.tickets = BF2_TICKETS;
+    for (const st of sides) st.tickets = this.bf2Tickets;
     const lanes = this.bf2PlanLanes(sides);
     // Fighters may climb and dive past the fleets, AI and pilots alike: the altitude leash reaches well beyond the
     // highest and lowest hull there can be, so there is always room to fly under (or over) any ship.
@@ -296,6 +320,7 @@ export const bf2Methods = {
   bf2ClassType(st, cls) {
     const f = st.fleet;
     if (cls === 'cruiser') return f.cruiser || f.convoy;
+    if (cls === 'iconic') return f.iconic;
     const taken = this.bf2Taken?.get(st) || null;
     const type = this.pickFor(st, { flagship: 'capital', dreadnought: 'dreadnought', heavy: f.ships.heavy ? 'heavy' : 'cruiser', frigate: 'frigate' }[cls], taken);
     if (taken && type) taken.set(type, (taken.get(type) || 0) + 1);
@@ -397,7 +422,7 @@ export const bf2Methods = {
       const cost = 2 * alike + (line ? 6 : 0) + (foe < Infinity ? Math.max(0, foe - 1500) / 1000 : 0) + Math.abs(c.z - wish) / 1500;
       if (!best || cost < best.cost) best = { ...c, cost };
     }
-    if (best) best.speed = clamp((best.travel / LANE_TIME) * between(0.8, 1.2), LANE_SPEED_MIN, LANE_SPEED_MAX);
+    if (best) best.speed = clamp((best.travel / LANE_TIME) * between(0.8, 1.2), LANE_SPEED_MIN, LANE_SPEED_MAX) * (spec.cls === 'cruiser' ? 1 : LANE_PACE);
     return best;
   },
 
@@ -930,7 +955,7 @@ export const bf2Methods = {
           const u = slot.ship;
           if (u && (u.dead || (u.hyper && u.hyper.out))) {
             slot.ship = null;
-            slot.openAt = this.time + (u.sfScuttled ? between(7, 11) : between(3, 6));
+            slot.openAt = this.time + (u.sfScuttled ? between(...REPLACE_LOST) : between(3, 6));
           }
           if (!slot.ship && this.time >= slot.openAt) open.push({ st, lane, slot });
         }
@@ -1102,13 +1127,22 @@ export const bf2Methods = {
     this.world.damage(u, u.maxHealth * 10 + 99999, { shields: false });
   },
 
-  // The scenes of the battle, one at a time and a different kind each time: a broadside duel, a bomber strike, a
-  // barrage. The two sides take it in turn to be the one that may lose a ship.
+  // A side's tickets at the start: BF2_TICKETS for every BF2_TICKET_SQUADS squadrons a side.
+  bf2StartTickets() {
+    return Math.round((BF2_TICKETS * sfSquadsPerSide(this.kind, this.options)) / BF2_TICKET_SQUADS);
+  },
+
+  // The scenes of the battle, one at a time, each one the loss next due in the plan (lossPlan): a broadside duel, a
+  // bomber strike or a barrage, the kinds taken in turn, skipping any that cannot be played for that ship now. A scene
+  // whose ship is destroyed spends its place in the plan; one with no loss, or whose ship gets away crippled, leaves
+  // it due, for the next scene.
   updateStory(dt) {
     const s = this.story;
     if (!s) {
-      if (this.time < this.storyAt) return;
-      this.story = this.bf2Scene(['duel', 'strike', 'barrage'][this.storySeq++ % 3]);
+      if (this.time < this.storyAt || !this.lossPlan.length) return;
+      const want = this.lossPlan[0];
+      this.lossSide = want.side;
+      for (let i = 0; i < 3 && !this.story; i++) this.story = this.bf2Scene(['duel', 'strike', 'barrage'][this.storySeq++ % 3], want.kind);
       if (!this.story) this.storyAt = this.time + 5;
       return;
     }
@@ -1122,7 +1156,7 @@ export const bf2Methods = {
       const live = s.units.filter(f => f && !f.dead);
       for (const f of live) if (!f.hyper && this.bf2HullGap(f, v) < 600) s.run += dt;
       if (s.run >= STRIKE_RUN) {
-        this.bf2EndScene();
+        this.bf2EndScene(true);
         this.bf2Doom(v);
       } else if (!live.length || this.time >= s.until) {
         this.bf2EndScene();
@@ -1130,15 +1164,19 @@ export const bf2Methods = {
       return;
     }
     if (this.time < s.until) return;
-    this.bf2EndScene();
     // Every third ship beaten this way gets away: crippled, it jumps out burning.
     this.scenesLost++;
     if (this.scenesLost % 3 === 0 && this.bf2CanJump(v)) {
+      this.bf2EndScene();
+      this.storyAt = Math.max(this.lossDue, this.time + between(...SCENE_AFTER_ESCAPE));
       v.sfCrippled = { next: this.time };
       v.health = Math.min(v.health, v.maxHealth * 0.25);
       this.world.damageProxies(v);
       this.bf2Depart(v);
-    } else this.bf2Doom(v);
+    } else {
+      this.bf2EndScene(true);
+      this.bf2Doom(v);
+    }
   },
 
   // How far point p is from the box of ship u's hull (0 inside it).
@@ -1155,38 +1193,44 @@ export const bf2Methods = {
     );
   },
 
-  bf2EndScene() {
+  // The scene is over; `lost` when its ship was destroyed, which spends the loss due and sets when the next falls due.
+  bf2EndScene(lost = false) {
     const s = this.story;
     if (!s) return;
     for (const u of [s.victim, ...s.attackers]) u.sfFocusFoe = null;
     this.story = null;
-    this.storyAt = this.time + between(25, 40);
+    if (lost) {
+      this.lossPlan.shift();
+      this.lossDue += between(...LOSS_EVERY);
+      this.storyAt = Math.max(this.lossDue, this.time + between(...SCENE_RETRY));
+    } else this.storyAt = this.time + between(...SCENE_RETRY);
   },
 
-  // Sets up a scene, or returns null when there is no good place for one now. A duel is fought with one enemy capital
-  // ship and a barrage fired by two or three enemy ships, the nearest to the victim and all within reach of it.
-  bf2Scene(kind) {
+  // Sets up a scene in which side lossSide may lose a ship of loss kind `want` (LOSS_KIND), or returns null when there is
+  // no good place for one now. A duel is fought with one enemy capital ship and a barrage fired by two or three enemy
+  // ships, the nearest to the victim and all within reach of it.
+  bf2Scene(kind, want) {
     const vic = [...this.teamState.values()].find(t => t.index === this.lossSide);
     const atk = vic && this.otherTeam(vic);
     if (!atk) return null;
     const shipsOf = st => (st.lanes || []).flatMap(l => l.ships).filter(u => this.bf2Free(u) && u.sfSlot.cls !== 'command');
-    const heavy = u => u.sfSlot.cls === 'flagship' || u.sfSlot.cls === 'dreadnought' || u.sfSlot.cls === 'heavy';
+    const heavy = u => u.sfSlot.cls === 'flagship' || u.sfSlot.cls === 'iconic' || u.sfSlot.cls === 'dreadnought' || u.sfSlot.cls === 'heavy';
+    const wanted = u => LOSS_KIND[u.sfSlot.cls] === want;
     const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
     if (kind === 'strike') {
-      const marks = shipsOf(vic).filter(heavy);
+      const marks = shipsOf(vic).filter(wanted);
       if (!marks.length || atk.aiBombers.some(b => b && !b.dead)) return null;
       const victim = marks[Math.floor(simRandom() * marks.length)];
       const units = [];
       for (const sq of this.spawnAiWave(atk, true, 2, victim)) units.push(...(sq.isSquad ? sq.fighters : [sq]));
       if (!units.length) return null;
-      this.lossSide = 1 - this.lossSide;
       return { kind, side: atk, victim, attackers: [], units, run: 0, until: this.time + STRIKE_TIME };
     }
     const duel = kind === 'duel';
     const guns = shipsOf(atk).filter(a => !duel || heavy(a));
     let best = null;
     for (const v of shipsOf(vic)) {
-      if (duel && !heavy(v)) continue;
+      if (!wanted(v) || (duel && !heavy(v))) continue;
       const near = guns
         .filter(a => far(a, v) < BIG_GUN_RANGE)
         .sort((a, b) => far(a, v) - far(b, v) || a.id - b.id)
@@ -1196,7 +1240,6 @@ export const bf2Methods = {
       if (!best || score < best.score) best = { v, near, score };
     }
     if (!best) return null;
-    this.lossSide = 1 - this.lossSide;
     const until = this.time + (duel ? 26 : 20);
     best.v.sfFocusFoe = best.near[0];
     for (const a of best.near) a.sfFocusFoe = best.v;
@@ -1308,7 +1351,7 @@ export const bf2Methods = {
     vicSt.tickets = Math.max(0, vicSt.tickets - cost);
     const enemy = this.otherTeam(vicSt);
     this.lastTicketsTo = enemy; // (the last tie-break when time runs out, bf2TimeWinner)
-    if (vicSt.tickets <= BF2_TICKETS * 0.15 && !this.victoryNearFired.has(`tickets_${vicSt.team.id}`)) {
+    if (vicSt.tickets <= this.bf2Tickets * 0.15 && !this.victoryNearFired.has(`tickets_${vicSt.team.id}`)) {
       this.victoryNearFired.add(`tickets_${vicSt.team.id}`);
       if (enemy) this.world.onEvent('sfVictoryNear', { teamId: enemy.team.id });
     }

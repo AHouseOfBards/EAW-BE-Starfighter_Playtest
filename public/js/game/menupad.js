@@ -6,10 +6,10 @@
 //   in front of the game      MAIN (less what leads only to other modes: ELSEWHERE) and the set-up screens they share
 //                             with other modes, which say for themselves what may be reached (dlg.padScope)
 //   SHARED                    boxes that open over another dialog: as the one they are over
-// The Hangar, the scoreboard and the loading screen read the controller themselves. The Hangar, and the craft being
+// The Hangar and the scoreboard read the controller themselves. The Hangar, and the craft being
 // flown, leave it to a menu that is up (padMenuOpen).
 
-import { mouseMoved, watchPadCursor } from './padcursor.js';
+import { activePad, mouseMoved, watchPadCursor } from './padcursor.js';
 
 const MAIN = new Set([
   'IDD_MAIN_MENU_DIALOG',
@@ -93,7 +93,8 @@ const top = () => {
   while (dialogs.length && !dialogs[dialogs.length - 1].veil.isConnected) dialogs.pop();
   return dialogs.length - 1;
 };
-// The loading screen, which reads the controller itself, and the chat box, which is not a menu.
+// The loading screen, which a Starfighter battle passes straight through (endLoading, main.js), and the chat box, which
+// is not a menu.
 const readsItself = d => /_LOAD_DIALOG$|_CHAT_DIALOG$/.test(d.id) && d.id !== 'IDD_LOAD_GAME_DIALOG';
 const game = () => (typeof window === 'undefined' ? null : window.game);
 
@@ -187,6 +188,7 @@ const first = list => {
 function step(d, scope, dx, dy) {
   const cur = focused && d.veil.contains(focused) ? focused : null;
   if (dx && cur?.classList.contains('dlg-slider')) return (dx > 0 ? cur._plus : cur._minus)?.click?.();
+  if (dx && cur?.tagName === 'SELECT') return choose(cur, dx);
   if (dx && cur?.type === 'range') {
     dx > 0 ? cur.stepUp() : cur.stepDown();
     cur.dispatchEvent(new Event('input', { bubbles: true }));
@@ -207,6 +209,18 @@ function step(d, scope, dx, dy) {
   focus(cur ? padStep(list, cur, dx, dy) : first(list));
 }
 
+// A native drop-down list steps through its choices: a synthetic click does not open one.
+function choose(sel, by, wrap = false) {
+  const n = sel.options.length;
+  if (!n) return;
+  let i = sel.selectedIndex + by;
+  if (wrap) i = (i + n) % n;
+  if (i < 0 || i >= n || i === sel.selectedIndex) return;
+  sel.selectedIndex = i;
+  sel.dispatchEvent(new Event('input', { bubbles: true }));
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
 function press(d, scope, ids) {
   for (const id of ids) {
     const c = d.ctls.get(id);
@@ -218,6 +232,7 @@ function activate(d, scope) {
   const list = items(d, scope);
   if (!focused || !list.includes(focused)) return focus(first(list));
   if (focused.tagName === 'INPUT' && !/checkbox|radio|button/.test(focused.type)) return focused.focus();
+  if (focused.tagName === 'SELECT') return choose(focused, 1, true);
   const combo = focused.classList.contains('dlg-combo') ? focused : null,
     option = focused.classList.contains('dlg-opt');
   const from = option ? focused._padFrom : null;
@@ -237,8 +252,13 @@ function back(d, scope) {
     d.veil.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     return from && focus(from);
   }
-  // (a box laid over the dialog has to be answered)
-  if (!d.veil.querySelector('[data-pad-box]')) press(d, scope, BACK);
+  // B first leaves a text box being typed in
+  const typing = document.activeElement;
+  if (typing?.tagName === 'INPUT' && !/checkbox|radio|button|range/.test(typing.type) && d.veil.contains(typing)) return typing.blur();
+  // (a box laid over the dialog is answered by its own cancel, if it has one: data-pad-cancel)
+  const box = [...d.veil.querySelectorAll('[data-pad-box]')].pop();
+  if (box) return box.querySelector('[data-pad-cancel]')?.click();
+  press(d, scope, BACK);
 }
 
 function poll() {
@@ -246,7 +266,7 @@ function poll() {
   const i = top();
   if (i < 0) return unfocus();
   raf = requestAnimationFrame(poll);
-  const pad = navigator.getGamepads && [...navigator.getGamepads()].find(p => p && p.connected);
+  const pad = activePad();
   const down = n => !!(pad?.buttons[n] && (pad.buttons[n].pressed || pad.buttons[n].value > 0.45)),
     just = n => down(n) && !prev[n];
   const d = dialogs[i],

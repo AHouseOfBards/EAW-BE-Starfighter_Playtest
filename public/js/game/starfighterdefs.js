@@ -806,7 +806,7 @@ export function sfCraftFlight(type) {
 // as its main guns and the ion cannons as its alternate fire, and carries no torpedoes or missiles.
 export function sfIonOnly(unit) {
   if (!unit || unit.sfIonOnly !== undefined) return !!unit?.sfIonOnly;
-  const guns = (unit.hardpoints || []).filter(h => h.isWeapon && h.proj && !/TORPEDO|MISSILE|BOMB/i.test(h.proj.name));
+  const guns = (unit.hardpoints || []).filter(h => h.isWeapon && h.proj && !/TORPEDO|MISSILE|BOMB|ROCKET/i.test(h.proj.name)); // (isGun, sfheat.js)
   return (unit.sfIonOnly = !unit.weapon && guns.length > 0 && guns.every(h => /ION/i.test(h.proj.name)));
 }
 
@@ -843,8 +843,27 @@ const MODEL_NOZZLES = {
   cis_hyena: [[-3.82, 0.92, 0]], // the backs of its two body pods
   uv_houndstooth: [[-31, 1.4, -2.4]], // the lip at the back of its hull
   nv_virago: [[-6.5, 1, 0]],
-  cis_vulturetrf: [[-6.4, 0.3, 0]]
+  cis_vulturetrf: [[-6.4, 0.3, 0]],
+  // Empire at War Remake 4.0 (models whose additive glow meshes extend behind the hull box or include extra lights)
+  rebel_x_wing: [[-10.5, 1.4, 0.7], [-10.5, 1.4, -0.7]],
+  rebel_b_wing: [[-5.5, 0.6, -1.5], [-5.5, 0.6, 1.5]],
+  rebel_cutlass: [[-10.8, 3.6, 0]],
+  'neutral_republic_z95_headhunter': [[-6.2, 2.5, 0]],
+  neutral_mandalorian_starviper: [[-7.2, 1.5, 0]],
+  neutral_mandalorian_starviper_black: [[-7.2, 1.5, 0]],
+  empire_tie_avenger: [[-5.0, 0.8, 0]]
 };
+
+// Models in MODEL_NOZZLES whose glow meshes should be overridden instead of used as fallback.
+const OVERRIDE_NOZZLES = new Set([
+  'rebel_x_wing',
+  'rebel_b_wing',
+  'rebel_cutlass',
+  'neutral_republic_z95_headhunter',
+  'neutral_mandalorian_starviper',
+  'neutral_mandalorian_starviper_black',
+  'empire_tie_avenger'
+]);
 
 // A craft's engine nozzles in its own frame at its scale (x forward, y left, z up): where its model puts its engines
 // (sfengines.js), blended between the S-foils-open and closed sets by `foilBlend` (1 open). `hasEffect(name)` says
@@ -855,6 +874,8 @@ export function engineNozzlesForUnit(unit, foilBlend = 1, hasEffect = null) {
   const sc = unit?.scale || 0.7;
   const type = unit?.type;
   const mdlName = type?.str?.('Space_Model_Name');
+  const stem = mdlName?.toLowerCase().replace(/\.alo$/, '');
+  if (OVERRIDE_NOZZLES.has(stem)) return MODEL_NOZZLES[stem].flatMap(([x, y, z]) => [{ x, y, z }, { x, y: -y, z }]);
   const e = craftEngines(unit?.rawModel || (mdlName ? getModelData(mdlName) : null));
   for (const { open, closed } of e?.sets || []) {
     const t = closed ? Math.max(0, Math.min(1, foilBlend)) : 1,
