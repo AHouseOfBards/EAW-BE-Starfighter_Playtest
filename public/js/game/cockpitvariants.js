@@ -76,6 +76,13 @@ const CRAFT = {
   // New Republic
   E_WING: 'rebel_xwing',
 
+  // Empire at War Remake 4.0
+  ROGUE_1: 'rebel_xwing',
+  'E-WING': 'rebel_xwing',
+  CUTLASS: 'rebel_ywing',
+  RIHKXYRK: 'zann_pirate',
+  HULLCRACKER: 'rebel_z95',
+
   // Imperial remnants
   PREYBIRD: 'gen_veteran',
   MISSILE_BOAT: 'gen_gunboat',
