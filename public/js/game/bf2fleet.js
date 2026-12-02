@@ -20,6 +20,7 @@
 import { simRandom } from './simrandom.js';
 import { HYPER, LOGIC_FPS } from './sim.js';
 import { buildModel, getModelData } from '../model.js';
+import { floorAt } from './sffloor.js';
 import { coverIn } from './sfordnance.js';
 import { setZLeash } from './fotgflightai.js';
 import { setPlayerZLeash } from './battlefrontflight.js';
@@ -160,6 +161,39 @@ export const bf2Methods = {
       if (r > 0 && r < BLOCK_MAX) list.push({ x: o.pos[0], y: o.pos[1], z: o.pos[2] + t.num('Layer_Z_Adjust', 0), r, h: r });
     }
     return (this.mapBlockList = list);
+  },
+
+  // The planets and moons of the map's background that lie below the battle, as { x, y, r, top }: how far they reach
+  // across, and the height of their top. Ships keep above them (bf2Course, bf2CommandLanes, bf2Roamer).
+  mapFloors() {
+    if (this.mapFloorList) return this.mapFloorList;
+    const list = [];
+    for (const o of this.world.map?.objects || []) {
+      const t = o.type;
+      if (!t || !o.pos || !t.bool('In_Background') || t.bool('Is_Marker') || t.behaviors().has('MARKER')) continue;
+      const data = getModelData(t.str('Space_Model_Name')),
+        b = data && buildModel(data, { headless: true }).box;
+      if (!b) continue;
+      const k = t.num('Scale_Factor', 1) * (o.scale || 1),
+        z = o.pos[2] + t.num('Layer_Z_Adjust', 0),
+        top = z + b.max.z * k;
+      if (top < 0) list.push({ x: o.pos[0], y: o.pos[1], r: (Math.max(b.max.x - b.min.x, b.max.y - b.min.y) / 2) * k, top });
+    }
+    return (this.mapFloorList = list);
+  },
+
+  // The highest top of the floors (mapFloors) within `half` of the line from (x0, y0) to (x1, y1), or -Infinity.
+  floorAlong(x0, y0, x1, y1, half) {
+    const dx = x1 - x0,
+      dy = y1 - y0,
+      d2 = dx * dx + dy * dy || 1;
+    let top = -Infinity;
+    for (const f of this.mapFloors()) {
+      const k = clamp(((f.x - x0) * dx + (f.y - y0) * dy) / d2, 0, 1),
+        need = half + f.r;
+      if ((x0 + dx * k - f.x) ** 2 + (y0 + dy * k - f.y) ** 2 < need * need) top = Math.max(top, f.top);
+    }
+    return top;
   },
 
   // The things in mapBlocks within `half` of the line from (x0, y0) to (x1, y1), at any height.
@@ -325,7 +359,14 @@ export const bf2Methods = {
         const h = c.hz + b.h + BLOCK_Z;
         taken.push([b.z - hull.z0 - h, b.z - hull.z0 + h]);
       }
-      const ok = v => Math.abs(v + hull.z0) + c.hz <= top && taken.every(([lo, hi]) => v <= lo || v >= hi);
+      // (and nothing below a planet or moon under it, nor, to keep clear of one, above the top of the battle)
+      const floor = this.floorAlong(c.startX - jx, c.startY - jy, c.endX + jx, c.endY + jy, spec.half + 100);
+      if (floor > -Infinity) taken.push([-Infinity, floor - hull.z0 + c.hz + BLOCK_Z]);
+      const ok = v =>
+        Number.isFinite(v) &&
+        Math.abs(v + hull.z0) + c.hz <= top &&
+        (floor === -Infinity || v + hull.z0 + c.hz <= COURSE_HEIGHT + CLEAR_Z) &&
+        taken.every(([lo, hi]) => v <= lo || v >= hi);
       const heights = [wish, ...taken.flat()].filter(ok).sort((p, q) => Math.abs(p - wish) - Math.abs(q - wish));
       if (!heights.length) continue;
       c.z = heights[0];
@@ -445,6 +486,8 @@ export const bf2Methods = {
     specs.forEach((q, i) => {
       const { hx, hz } = q.slots[0].hull;
       for (const b of this.blocksAlong(xs[i], cy - hx, xs[i], cy + hx, q.half + 100)) mid = Math.min(mid, b.z - b.h - BLOCK_Z - hz);
+      // (but above a planet or moon under them)
+      mid = Math.max(mid, this.floorAlong(xs[i], cy - hx, xs[i], cy + hx, q.half + 100) + BLOCK_Z + hz);
     });
     const turn = simRandom() < 0.5 ? 1 : -1;
     const apart = xs[1] - xs[0];
@@ -585,6 +628,7 @@ export const bf2Methods = {
       if (!this.bf2SpotClear(rx, ry, rz, hull, 220, 140, heading)) return false;
       const near = this.blocksAlong(rx - Math.cos(heading) * JUMP_PATH, ry - Math.sin(heading) * JUMP_PATH, rx, ry, hull.hx + 100);
       if (near.some(b => Math.abs(rz + hull.z0 - b.z) < b.h + hull.hz + BLOCK_Z)) return false;
+      if (rz + hull.z0 - hull.hz < this.floorAlong(rx - Math.cos(heading) * JUMP_PATH, ry - Math.sin(heading) * JUMP_PATH, rx, ry, hull.hx + 100) + BLOCK_Z) return false;
       // Keep independent roamers well separated so multiple corvettes/cruisers never spawn bunched together.
       for (const s of this.teamState.values()) {
         for (const o of [...(s.roamers || []), ...(s.escorts || [])]) {
@@ -738,6 +782,9 @@ export const bf2Methods = {
       const look = Math.max(500, u.speed * 7),
         myA = u.hitA || 100,
         myB = u.hitB || 50;
+      // (its keel above a planet or moon below the battle, where it is and ahead: sffloor.js)
+      const floor = Math.max(floorAt(this.world, u.x, u.y), floorAt(this.world, u.x + ch * look, u.y + sh * look));
+      if (floor > -Infinity) wantZ = Math.max(wantZ, floor + me.h - me.z0);
       let nearest = Infinity;
       let hitAvoidZ = null;
       for (const o of this.flightObstacles()) {
