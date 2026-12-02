@@ -4,7 +4,7 @@ import { craftVoice } from './sfvoice.js';
 import { FAST_FORWARD } from './galacticspeed.js';
 import * as THREE from 'three';
 import { db, selectionBoxColors } from '../gamedata.js';
-import { getModelData, buildModel } from '../model.js';
+import { getModelData, buildModel, setAdditiveOverlayBias } from '../model.js';
 import { BeaconView } from './beacons.js';
 import { iconUrl, iconCanvasRect, iconAtlas, iconOpaque } from '../icons.js';
 import { nativeAbilityIcon } from './nativeabilityicons.js';
@@ -260,6 +260,7 @@ export class UI {
     this.reinSig = null;
     this.bar = !this.world?.starfighterMode && game.hudAssets ? new CommandBar(game, this, game.hudAssets) : null;
     document.body.classList.toggle('original-hud', !!this.bar);
+    setAdditiveOverlayBias(!!this.world?.starfighterMode);
     if (this.world?.starfighterMode && typeof document !== 'undefined') {
       document.body.classList.add('sbf-flight');
       (this.battlefrontHud ||= new BattlefrontHUD()).ensureStyle();
@@ -327,6 +328,7 @@ export class UI {
     this.battlefrontHud?.destroy?.();
     this.battlefrontHud = null;
     // (nothing of this battle's screen carries into the next: its cutscene look, a held scoreboard, a hidden HUD)
+    setAdditiveOverlayBias(false);
     if (typeof document !== 'undefined') document.body.classList.remove('sbf-flight', 'sbf-hud-hidden', 'sbf-cinematic');
     hideLiveScoreboard();
     this.sfCutscene = null;

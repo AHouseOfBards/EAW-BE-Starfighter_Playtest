@@ -109,8 +109,12 @@ Every slot in `SF_SLOTS` needs a ship, except `command` when the row has `noComm
 | `station` | The faction's Tech 5 Starbase | Measure each one; see sections 3 and 9. |
 
 - **Lists and weights.** Entries look like `['Type', 2]`, and `pickShip()` rolls with `simRandom`. Keep each list to
-  one class and usually one or two ships. `fleetTypes()` lists everything that could be rolled so it can be loaded
+  one class and usually one to four ships. `fleetTypes()` lists everything that could be rolled so it can be loaded
   first. It includes command ships only for Fleet Battle.
+- **Fleet Battle heavy lanes (`heavy`).** A row may also set an optional `heavy` list for Fleet Battle's heavy lanes
+  when they differ from `cruiser` (for example, FotR Republic puts Venators alongside Victories and Dreadnaughts). Every
+  ship in `heavy` must also appear in one of the row's slots; `fleetOf()` filters missing entries the same way it
+  filters slots.
 - **Roles.** `roles.raider` picks Flash Action's raiders, and `roles.line` picks Fleet Battle's smallest line ship. If
   they are left out, the first and last corvette are used. The offer check doesn't check either, so make sure both
   exist.
@@ -337,8 +341,15 @@ damage.
   shows the same count, but Flash Action's re-arming (`starfightermode.js`) reads only the profile's `torpMax`, so
   such a craft never re-arms. Give it a profile that carries ordnance: an archetype, a `tweak`, or `missiles:` in its `crafts` entry.
   An ion-only craft (`sfIonOnly()`) carries none, whatever its hardpoints say.
-- **Match the weapon and the words.** `ordnanceKind` chooses torpedoes or missiles. The projectile is the craft's own
-  hardpoint of that kind, or a base-game one. The description, flight, damage and count must all agree.
+- **Match the weapon and the words.** `ordnanceKind` chooses torpedoes or missiles. For a craft's **launcher** (fired
+  by a pilot or by AI through `sim.js`), a torpedo craft matches a hardpoint whose projectile name contains `TORPEDO`,
+  and falls back to `Proj_Ship_Proton_Torpedo_Light` or `Proj_Ship_Proton_Torpedo` when it has none (including mod craft
+  whose XML only lists `Proj_Ship_Proton_Rocket`). A missile craft matches `MISSILE`, falling back to
+  `Proj_Ship_Concussion_Missile`, `Proj_Ship_Concussion_Missile_Bossk` or `Proj_Ship_Proton_Torpedo_Light`. Follow
+  `starfighter-hud.md`'s weapon words in Hangar descriptions and HUD text: `blasters` for a craft's main weapons,
+  `torpedo` for its tracking anti-ship weapon (including mod proton rockets), `missile` for dumbfire concussion
+  missiles, `bomb` for mod proton bombs, and `ship weapons` for fleet ships. The description, flight, damage and count
+  must all agree.
 - **Torpedoes and bombs go through shields, missiles and rockets don't.** `craftShields()` in `sfordnance.js` decides
   this by projectile name for every craft's torpedo, bomb, missile or rocket, whatever the game's data says. It covers
   shots from a plain hardpoint too, such as a mod's wrist rockets (`Proj_Wrist_rocket`) or speeder bombs
@@ -467,9 +478,11 @@ Starbase is `station`. Hangars have none.
   shorter. A ship whose longest weapon is a missile still has its longest *gun* brought to the class's range.
 - **The Starbase** has one value in every game: 88,200 hull, 22,000 shields and 37 a second (`STATION`, `matchStation()`).
 - **Gun damage to craft** (`gunsVsFighter()`, used by `damageScale()`) is measured, not worked out. `SHIP_GUN_FIT` in
-  `sfshipfit.js` holds each ship's share, by game and `class:type`. A ship not listed there falls back to `GUNS`, its
-  game's share for the class, times how its guns compare with the class's middle ship (`gunRating()`), kept within 3×.
-  A new or updated mod should be measured (see "Measure it").
+  `sfshipfit.js` holds each ship's share, by game (`base`, TR `1125571106`, FotR `1976399102`) and `class:type`,
+  including `station` and `transport` entries. A ship not listed there falls back to `GUNS` (which has a row per game
+  and class, including `transport`), times how its weapons compare with the class's middle ship (`gunRating()`), kept
+  within 3× (`FIT_MAX`). Measure a new mod, and re-measure whenever a mod's fleet line-ups or slots change (see
+  "Measure it").
 - **Scatter at craft** (`scatterVsFighter()`) widens or tightens a class's shots at fighters, from `GUNS`. Escort
   corvettes miss craft by at least `ESCORT_SCATTER` (14) in `starfighterfleet.js`. A hardpoint's `inaccuracy` is a Map
   of category to distance: build a new Map to change it, since `Math.max()` on the Map itself gives `NaN` and no scatter.
@@ -799,8 +812,9 @@ with the HUD off. Automated checks don't prove that a pilot can see or use it.
 - **Write the briefing.** Add an adjective for each new row to `SF_ADJECTIVES` in `sfbriefing.js`. It must work in
   "an ... convoy" and "the ... fleet". Check Flash Action, Fleet Battle, and Deep Strike's three targets on both
   sides, with and without a planet name. Also check a faction fighting itself.
-- **Follow `starfighter-hud.md`.** Put a message in one place. Keep banners short, menus in normal sentences and
-  numbers true to the code.
+- **Follow `starfighter-hud.md`.** Put a message in one place. Keep banners short, menus in normal sentences, numbers
+  true to the code, and weapon words consistent (`blasters`, `torpedo`, `missile`, `bomb`, `ship weapons`, `LINKED SHOT`
+  and `ION SHOT`).
 
 ### Controls
 
