@@ -109,7 +109,7 @@ export const hostMethods = {
     const players = this.world.players.filter(p => p.id >= 0 && p.human && !p.left).length;
     // the battle being fought now (after a vote it can be another map or mode than the one the game was listed with)
     const S = this.game.setup || {};
-    this.session.setListing({ ...L, map: S.mapFile || L.map, mode: S.starfighterMode || L.mode, started: true, players, slots: sfPilotsPerSide(mode?.kind) * 2 });
+    this.session.setListing({ ...L, map: S.mapFile || L.map, mode: S.starfighterMode || L.mode, started: true, players, slots: sfPilotsPerSide(mode?.kind, mode?.options) * 2 });
   },
 
   // The joined pilot who is flying `u`, if any.
@@ -361,7 +361,7 @@ export const hostMethods = {
 
   sides() {
     const mode = this.world.starfighterMode,
-      cap = sfPilotsPerSide(mode?.kind);
+      cap = sfPilotsPerSide(mode?.kind, mode?.options);
     return (mode?.teams || []).map(t => {
       const humans = this.world.players.filter(p => p.team === t && p.human && !p.left).length;
       return { label: t.factionName || 'Team ' + (t.id + 1), pilots: humans, cap, full: humans >= cap || !this.freeSeat(t) };
