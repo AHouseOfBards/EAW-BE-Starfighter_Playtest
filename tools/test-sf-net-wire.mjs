@@ -14,7 +14,7 @@ const { clientMethods, COPY_RUNS } = await import('../public/js/game/sfnetclient
 const { hostMethods } = await import('../public/js/game/sfnethost.js');
 const { pilotRows, seatPilots } = await import('../public/js/game/sfnet.js');
 const { NetSession } = await import('../public/js/net.js');
-const { encodeRef, decodeRef, packSnap, unpackSnap, snapText, fromB64, modeFlat, unitFlags, writeUnit, ANG, REC, HYP } = W;
+const { encodeRef, decodeRef, packSnap, unpackSnap, splitSnap, snapText, fromB64, modeFlat, unitFlags, writeUnit, ANG, REC, HYP, SNAP_HEAD } = W;
 
 const wire = v => JSON.parse(JSON.stringify(v));
 const warned = [];
@@ -173,19 +173,40 @@ const records = new Uint8Array(buf, 0, len);
   }
 }
 
-// --- a snapshot as bytes: what goes in comes out, and what is not a whole one is nothing
+// --- a snapshot as bytes: what goes in comes out, every field of every shot exactly, and what is not a whole one is
+// nothing
 {
   const u = Uint8Array.from({ length: 60 }, (_, i) => i * 4),
     copy = b => b.slice().buffer;
-  const full = packSnap({ k: 'sf-s', t: 12.345678, u, s: [[1, 2, 'é']], h: [[7]] }),
+  // shots as the host writes them (shotOut): every field, then none of those that are often nothing, then the most
+  // and least each can be
+  const H = Object.create(hostMethods);
+  Object.assign(H, { defIds: new Map(), events: [], shots: [] });
+  const def = name => ({ name }),
+    ship = { id: 4000000000, hardpoints: [{}, {}, {}] },
+    from = { id: 77 };
+  H.shotOut({ def: def('A'), from, owner: { id: 3 }, target: ship, targetHp: ship.hardpoints[2], x: -12345.67, y: 8765.43, z: -0.05, vx: 1234.5, vy: -0.04, vz: 3.333, ox: 1.26, oy: -2.24, oz: 0.35, aim: { x: 10.01, y: -20.02, z: 30.03 }, reach: 4999.6, width: 1.2345, length: 77.7777, vfx: 2.5, homing: true, missile: true, cover: true, shields: true, hull: true, cat: 1, damage: 199.5, ion: 0.0125, id: 123456, guide: 2 });
+  H.shotOut({ def: def('B'), from: null, target: { id: 9, free: true, x: -50.04, y: 60.06, z: 0 }, x: 1, y: 2, z: 3, vx: 0, vy: 0, vz: 0, cat: -1 });
+  H.shotOut({ def: def('C'), from, target: ship, x: 199999.9, y: -199999.9, z: 20000, vx: -9999.9, vy: 9999.9, vz: 0.1, reach: 2 ** 31 - 1, width: 1e6, length: 0.001, vfx: 0, cat: 9, damage: -5, ion: 3.999, owner: { id: 0 }, guide: 1 });
+  const rows = H.shots.map(x => x.r),
+    homing = [[5, -1.1, 2.2, -3.3, 400.4, -500.5, 0.6, 1], [4294967295, 0, 0, 0, 0, 0, 0, 0]];
+  assert.equal(rows.length, 3);
+  assert.ok(rows.every(r => r.length === 30));
+  const full = packSnap({ k: 'sf-s', t: 12.345678, u, s: rows, h: homing }),
     bare = packSnap({ k: 'sf-s', t: 0, u });
   const back = unpackSnap(copy(full));
-  assert.deepEqual({ ...back, u: [...back.u] }, { k: 'sf-s', t: 12.345678, u: [...u], s: [[1, 2, 'é']], h: [[7]] });
+  // (as they came when they went as JSON, which writes -0 as 0)
+  assert.deepEqual({ ...back, u: [...back.u] }, { k: 'sf-s', t: 12.345678, u: [...u], s: wire(rows), h: wire(homing) }, 'every field comes back as it went');
+  for (const r of back.s) for (const v of r) assert.ok(!Object.is(v, -0), 'and no -0 where JSON gave 0');
+  assert.ok(full.length - SNAP_HEAD - u.length < JSON.stringify({ s: rows, h: homing }).length * 0.75, 'in fewer bytes than the JSON');
   assert.deepEqual(Object.keys(unpackSnap(copy(bare))), ['k', 't', 'u'], 'no shots, none said');
-  assert.deepEqual(fromB64(snapText({ k: 'sf-s', t: 1, u }).b), u, 'the message has the same records');
+  assert.deepEqual(Object.keys(unpackSnap(copy(packSnap({ k: 'sf-s', t: 0, u, s: rows })))), ['k', 't', 'u', 's'], 'shots and no homing shots');
+  const text = wire(snapText({ k: 'sf-s', t: 1, u, s: rows, h: homing, p: 2 })),
+    read = unpackSnap(fromB64(text.B).buffer);
+  assert.deepEqual({ ...read, u: [...read.u] }, { k: 'sf-s', t: 1, p: 2, u: [...u], s: wire(rows), h: wire(homing) }, 'the message has the same bytes');
   for (let n = 0; n < full.length; n++) {
     const m = unpackSnap(copy(full.subarray(0, n)));
-    assert.ok(m === null || (n === 13 + u.length && m.u.length === u.length), `cut to ${n} bytes`);
+    assert.ok(m === null || (n === SNAP_HEAD + u.length && m.u.length === u.length), `cut to ${n} bytes`);
   }
   const bad = (at, v) => {
     const b = full.slice();
@@ -194,11 +215,54 @@ const records = new Uint8Array(buf, 0, len);
   };
   assert.equal(bad(0, 9), null, 'another kind of thing');
   assert.equal(bad(9, 255), null, 'more records than there are bytes');
-  assert.equal(bad(full.length - 1, 0), null, 'shots that cannot be read');
+  assert.equal(bad(SNAP_HEAD + u.length + 1, 200), null, 'more shots than there are bytes');
+  const more = new Uint8Array(full.length + 1);
+  more.set(full);
+  assert.equal(unpackSnap(more.buffer), null, 'bytes after the homing shots');
   for (const x of [null, undefined, 'text', new ArrayBuffer(0), u]) assert.equal(unpackSnap(x), null);
   const nan = full.slice();
   new DataView(nan.buffer).setFloat64(1, NaN);
   assert.equal(unpackSnap(nan.buffer), null, 'no time');
+}
+
+// --- a snapshot too big for one fast message goes in parts: each no bigger than asked, each a snapshot of its own
+// with the step's time, every record, shot and homing shot in one of them, whole; only the first counts for the delay
+{
+  const many = [];
+  for (let i = 0; i < 400; i++) many.push({ ...ships[i % 3], id: 100 + i });
+  const b = new ArrayBuffer(many.length * (REC + HYP));
+  let n = 0;
+  for (const u of many) n += writeUnit(new DataView(b), n, u);
+  const u = new Uint8Array(b, 0, n),
+    s = Array.from({ length: 90 }, (_, i) => Object.assign(Array(30).fill(0), { 0: i % 50, 1: i + 1, 2: 7, 3: -1, 4: i * 1.5, 20: i % 64, 24: -1, 25: i % 3 ? 0 : 500 + i })),
+    h = Array.from({ length: 30 }, (_, i) => [1000 + i, 1, 2, 3, 4.5, -5.5, 6, i % 2]),
+    snap = { k: 'sf-s', t: 33.5, u, s, h },
+    parts = splitSnap(snap, 4000);
+  assert.ok(parts.length > 1, `in parts (${parts.length})`);
+  const back = parts.map(m => unpackSnap(packSnap(m).buffer));
+  for (const [i, m] of back.entries()) {
+    assert.ok(packSnap(parts[i]).length <= 4000, `part ${i} fits (${packSnap(parts[i]).length})`);
+    assert.equal(m.t, 33.5);
+    assert.equal(m.p, i || undefined, 'which part it is');
+  }
+  const sizes = parts.map(m => packSnap(m).length);
+  assert.ok(Math.max(...sizes) - Math.min(...sizes) < 1500, `of about even size (${sizes})`);
+  assert.deepEqual([...back.flatMap(m => [...m.u])], [...u], 'every record, whole and in order');
+  assert.deepEqual(back.flatMap(m => m.s || []), s, 'every shot');
+  assert.deepEqual(back.flatMap(m => m.h || []), h, 'every homing shot');
+  assert.deepEqual(splitSnap(snap, 1e9), [snap], 'one that fits goes whole');
+  // a page reads the parts as they come, whichever are lost
+  const P = page();
+  many.forEach(x => P.byId.set(x.id, x));
+  let adapted = 0;
+  P.adaptDelay = () => adapted++;
+  P.clientBytes(packSnap(parts[1]).buffer);
+  const first = P.track.size;
+  assert.ok(first > 0 && first < many.length, 'a later part alone gives its own ships');
+  P.clientBytes(packSnap(parts[0]).buffer);
+  for (const m of parts.slice(2)) P.clientBytes(packSnap(m).buffer);
+  assert.equal(P.track.size, many.length, 'and all of them give every ship');
+  assert.equal(adapted, 1, 'the display delay counts the step once');
 }
 
 // --- the host's news is numbered: told twice it counts once, and with some missing the page asks for the battle again
@@ -318,7 +382,8 @@ const records = new Uint8Array(buf, 0, len);
     shots = [{ x: 100, y: 0, r: row(100) }, { x: W.FAR + 500, y: 0, r: row(W.FAR + 500) }];
   const P = { n: 0, focus: { x: 0, y: 0, z: 0 } },
     seen = [0, 1, 2, 3].map(() => ids(H.snapshotFor(P, [])));
-  assert.deepEqual(seen, [[1, 2, 3], [1], [1], [1, 2, 3]], 'far fighters and big ships come every FAR_EVERY');
+  // (each in its own one of those snapshots, by its id, so that each snapshot carries a share)
+  assert.deepEqual(seen, [[1, 3], [1, 2], [1], [1, 3]], 'far fighters and big ships come every FAR_EVERY');
   assert.equal(H.snapshotFor(P, shots).s.length, 1, 'shots far from it do not');
   assert.equal(H.snapshotFor({ n: 1 }, shots).s.length, 2, 'with no camera yet, everything is near');
   // a pilot's own shots: their guns they have fired themselves; their alternate fire and torpedoes are the host's

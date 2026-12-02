@@ -125,6 +125,8 @@ export class Shot {
     // (how much bigger a fleet gun's shot and its effects are drawn: shipscale.js sfWeaponVfx)
     this.vfx = made.vfx || 1;
     this.guide = made.guide || 0;
+    // (a Fleet Battle lane ship's bolt: World.shotStrike tests it only against fighters and the ship it was fired at)
+    this.laneBolt = kind === SHOT_PLAIN && !!made.laneBolt;
     this.seek = made.seek || null;
     this.lag = made.lag || 0;
     this.lockHp = made.lockHp || null;

@@ -22,8 +22,8 @@ export const SHIP_SHOTS_FAR = 6000;
 export const FAR_EVERY = 3;
 // What a link may have its own of (SfNet `link`: sfport.js has one within a page). `wait` is how much of the display
 // delay covers the gap between snapshots; `far` and `shipShots` are FAR and SHIP_SHOTS_FAR; `mode` and `flags` are how
-// often the mode's state and ships' marks go.
-export const LINK = { every: SNAP.every, wait: 2 * SNAP.every, delay: SNAP.delay, farEvery: FAR_EVERY, far: FAR, shipShots: SHIP_SHOTS_FAR, mode: MODE_EVERY, flags: FLAG_EVERY };
+// often the mode's state and ships' marks go; `part` is the most bytes one part of a snapshot comes to (splitSnap).
+export const LINK = { every: SNAP.every, wait: 2 * SNAP.every, delay: SNAP.delay, farEvery: FAR_EVERY, far: FAR, shipShots: SHIP_SHOTS_FAR, mode: MODE_EVERY, flags: FLAG_EVERY, part: 10000 };
 export const INPUT_EVERY = 1 / 30;
 // Pilots one battle seats on the lobby relay (each costs the relay about 45 messages a second), and how much less often
 // a pilot on it sends its controls.
@@ -102,20 +102,40 @@ export function fromB64(s) {
   return out;
 }
 
-// --- A snapshot { k: 'sf-s', t, u (the ships' records, bytes), s and h (shots, when there are any) }. As bytes: what it
-// is (SNAP_BYTES), its time, how long the ships' records are, the records, and the shots as JSON. As a message: the
-// same with the records in base64 (`b`).
+// --- A snapshot { k: 'sf-s', t, u (the ships' records, bytes), s and h (shots and homing shots, when there are any:
+// sfnethost.js shotOut and homingOut rows), p (which part of the step's snapshot it is, when not the first: splitSnap) }.
+// As bytes: what it is (SNAP_BYTES), its time, how long the ships' records are, which part it is, the records, and
+// then, when there are shots, how many shots, the shots (writeShot), how many homing shots and those (writeHoming). As
+// a message: the same bytes in base64 (`B`).
 export const SNAP_BYTES = 1;
-const SNAP_HEAD = 13;
+export const SNAP_HEAD = 14;
+// The most bytes one part of a snapshot comes to (net.js sends nothing over its fast channel above 15000).
+export const SNAP_PART = LINK.part;
 export function packSnap(m) {
-  const shots = m.s || m.h ? new TextEncoder().encode(JSON.stringify({ s: m.s, h: m.h })) : new Uint8Array(0),
-    out = new Uint8Array(SNAP_HEAD + m.u.length + shots.length),
+  const s = m.s || [],
+    h = m.h || [],
+    any = s.length || h.length;
+  let size = SNAP_HEAD + m.u.length;
+  if (any) {
+    size += 4 + h.length * HOMING_BYTES;
+    for (const r of s) size += shotBytes(r);
+  }
+  const out = new Uint8Array(size),
     dv = new DataView(out.buffer);
   dv.setUint8(0, SNAP_BYTES);
   dv.setFloat64(1, m.t);
   dv.setUint32(9, m.u.length);
+  dv.setUint8(13, Math.min(255, m.p || 0));
   out.set(m.u, SNAP_HEAD);
-  out.set(shots, SNAP_HEAD + m.u.length);
+  if (any) {
+    let o = SNAP_HEAD + m.u.length;
+    dv.setUint16(o, s.length);
+    o += 2;
+    for (const r of s) o = writeShot(dv, o, r);
+    dv.setUint16(o, h.length);
+    o += 2;
+    for (const r of h) o = writeHoming(dv, o, r);
+  }
   return out;
 }
 // (null for anything that is not a whole snapshot)
@@ -125,18 +145,192 @@ export function unpackSnap(buf) {
     n = dv.getUint32(9),
     t = dv.getFloat64(1);
   if (dv.getUint8(0) !== SNAP_BYTES || !Number.isFinite(t) || SNAP_HEAD + n > buf.byteLength) return null;
-  const m = { k: 'sf-s', t, u: new Uint8Array(buf, SNAP_HEAD, n) };
-  if (SNAP_HEAD + n === buf.byteLength) return m;
-  try {
-    const { s, h } = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, SNAP_HEAD + n)));
-    if (Array.isArray(s)) m.s = s;
-    if (Array.isArray(h)) m.h = h;
-    return m;
-  } catch {
-    return null;
+  const m = { k: 'sf-s', t, u: new Uint8Array(buf, SNAP_HEAD, n) },
+    p = dv.getUint8(13);
+  if (p) m.p = p;
+  const end = buf.byteLength;
+  let o = SNAP_HEAD + n;
+  if (o === end) return m;
+  if (o + 2 > end) return null;
+  const s = [],
+    shots = dv.getUint16(o);
+  o += 2;
+  for (let i = 0; i < shots; i++) {
+    const r = readShot(dv, o, end);
+    if (!r) return null;
+    s.push(r);
+    o = readShot.end;
   }
+  if (o + 2 > end) return null;
+  const homing = dv.getUint16(o);
+  o += 2;
+  if (o + homing * HOMING_BYTES !== end) return null;
+  const h = [];
+  for (let i = 0; i < homing; i++, o += HOMING_BYTES) h.push(readHoming(dv, o));
+  if (s.length) m.s = s;
+  if (h.length) m.h = h;
+  return m;
 }
-export const snapText = ({ u, ...m }) => ({ ...m, b: toB64(u) });
+
+// A shot's row (sfnethost.js shotOut, 30 numbers) as bytes. Its numbers are whole, or tenths (r1) or thousandths (r3)
+// of a unit, and are written as whole numbers of those, so each comes back exactly. Those that are often nothing are
+// written only when they are something, as the last byte of the fixed part says: the gun's offset (10-12), where it
+// aimed (13-15), its ion damage (23), its homing id (25), how it is guided (26) and the point it was fired at (27-29).
+const SHOT_FIXED = 63;
+// [first, how many, written as: tenths (10) or thousandths (1000) in 4 bytes each, 0 a whole number in 4, -1 in 1]
+const SHOT_HAS = [
+  [10, 3, 10],
+  [13, 3, 10],
+  [23, 1, 1000],
+  [25, 1, 0],
+  [26, 1, -1],
+  [27, 3, 10]
+];
+const SHOT_HAS_BYTES = SHOT_HAS.map(([, n, as]) => (as < 0 ? n : 4 * n));
+function shotHas(r) {
+  let mask = 0;
+  for (let k = 0; k < SHOT_HAS.length; k++) {
+    const [at, n] = SHOT_HAS[k];
+    for (let i = at; i < at + n; i++)
+      if (r[i]) {
+        mask |= 1 << k;
+        break;
+      }
+  }
+  return mask;
+}
+export function shotBytes(r) {
+  const mask = shotHas(r);
+  let n = SHOT_FIXED;
+  for (let k = 0; k < SHOT_HAS.length; k++) if (mask & (1 << k)) n += SHOT_HAS_BYTES[k];
+  return n;
+}
+const tenths = v => Math.round((v || 0) * 10),
+  thousandths = v => Math.round((v || 0) * 1000);
+export function writeShot(dv, o, r) {
+  dv.setUint16(o, r[0]);
+  dv.setUint32(o + 2, r[1]);
+  dv.setUint32(o + 6, r[2]);
+  dv.setInt16(o + 10, r[3]);
+  for (let i = 0; i < 6; i++) dv.setInt32(o + 12 + i * 4, tenths(r[4 + i]));
+  dv.setInt32(o + 36, r[16] || 0);
+  dv.setInt32(o + 40, thousandths(r[17]));
+  dv.setInt32(o + 44, thousandths(r[18]));
+  dv.setInt32(o + 48, thousandths(r[19]));
+  dv.setUint8(o + 52, r[20]);
+  dv.setInt8(o + 53, r[21] || 0);
+  dv.setInt32(o + 54, r[22] || 0);
+  dv.setInt32(o + 58, r[24]);
+  const mask = shotHas(r);
+  dv.setUint8(o + 62, mask);
+  o += SHOT_FIXED;
+  for (let k = 0; k < SHOT_HAS.length; k++) {
+    if (!(mask & (1 << k))) continue;
+    const [at, n, as] = SHOT_HAS[k];
+    for (let i = at; i < at + n; i++)
+      if (as < 0) dv.setUint8(o++, r[i]);
+      else {
+        dv.setInt32(o, as ? Math.round((r[i] || 0) * as) : r[i]);
+        o += 4;
+      }
+  }
+  return o;
+}
+// (null for one cut short; readShot.end is where the next one begins)
+export function readShot(dv, o, end) {
+  if (o + SHOT_FIXED > end) return null;
+  const r = new Array(30).fill(0);
+  r[0] = dv.getUint16(o);
+  r[1] = dv.getUint32(o + 2);
+  r[2] = dv.getUint32(o + 6);
+  r[3] = dv.getInt16(o + 10);
+  for (let i = 0; i < 6; i++) r[4 + i] = dv.getInt32(o + 12 + i * 4) / 10;
+  r[16] = dv.getInt32(o + 36);
+  r[17] = dv.getInt32(o + 40) / 1000;
+  r[18] = dv.getInt32(o + 44) / 1000;
+  r[19] = dv.getInt32(o + 48) / 1000;
+  r[20] = dv.getUint8(o + 52);
+  r[21] = dv.getInt8(o + 53);
+  r[22] = dv.getInt32(o + 54);
+  r[24] = dv.getInt32(o + 58);
+  const mask = dv.getUint8(o + 62);
+  o += SHOT_FIXED;
+  for (let k = 0; k < SHOT_HAS.length; k++) {
+    if (!(mask & (1 << k))) continue;
+    if (o + SHOT_HAS_BYTES[k] > end) return null;
+    const [at, n, as] = SHOT_HAS[k];
+    for (let i = at; i < at + n; i++)
+      if (as < 0) r[i] = dv.getUint8(o++);
+      else {
+        r[i] = as ? dv.getInt32(o) / as : dv.getInt32(o);
+        o += 4;
+      }
+  }
+  readShot.end = o;
+  return r;
+}
+readShot.end = 0;
+
+// A homing shot's row (sfnethost.js homingOut): its id, where it is and how fast it goes (tenths), and whether it is
+// still locked on.
+export const HOMING_BYTES = 29;
+export function writeHoming(dv, o, r) {
+  dv.setUint32(o, r[0]);
+  for (let i = 0; i < 6; i++) dv.setInt32(o + 4 + i * 4, tenths(r[1 + i]));
+  dv.setUint8(o + 28, r[7] ? 1 : 0);
+  return o + HOMING_BYTES;
+}
+export function readHoming(dv, o) {
+  const r = [dv.getUint32(o)];
+  for (let i = 0; i < 6; i++) r.push(dv.getInt32(o + 4 + i * 4) / 10);
+  r.push(dv.getUint8(o + 28));
+  return r;
+}
+export const snapText = m => ({ k: 'sf-s', B: toB64(packSnap(m)) });
+
+// A snapshot as parts of about even size, each no more than `most` bytes as packSnap writes it (a ship's record, a
+// shot or a homing shot is never cut): each part is a snapshot of its own, with the step's time, that a page reads
+// as it comes, whatever else of the step is lost. One that fits goes whole.
+export function splitSnap(m, most = SNAP_PART) {
+  const u = m.u,
+    s = m.s || [],
+    h = m.h || [];
+  // (packSnap's bytes for each shot and homing shot, and the 4 that count them)
+  const sLen = s.map(shotBytes),
+    hLen = h.map(() => HOMING_BYTES),
+    rows = L => L.reduce((a, b) => a + b, 0);
+  const total = SNAP_HEAD + u.length + rows(sLen) + rows(hLen) + 4;
+  if (total <= most) return [m];
+  // (each part has room for its share and one more of the biggest thing in it, so the last part is not left a scrap)
+  const biggest = Math.max(REC + HYP, ...sLen, ...hLen),
+    room = Math.min(most, Math.ceil(total / Math.ceil(total / (most - SNAP_HEAD - 4 - biggest))) + SNAP_HEAD + 4 + biggest),
+    parts = [];
+  let part = null,
+    size = 0;
+  const next = need => {
+    if (part && size + need <= room) return;
+    parts.push((part = { k: 'sf-s', t: m.t, a: 0, b: 0, s: [], h: [] }));
+    if (parts.length > 1) part.p = parts.length - 1;
+    size = SNAP_HEAD + 4;
+  };
+  // the ships' records, whole (sfnetclient.js reads them so: a jumping ship's has HYP more)
+  for (let o = 0; o < u.length; ) {
+    const len = REC + (u[o + 26] & 1 ? HYP : 0),
+      had = part;
+    next(len);
+    if (part !== had) part.a = o;
+    part.b = o += len;
+    size += len;
+  }
+  for (let i = 0; i < s.length; i++) next(sLen[i]), part.s.push(s[i]), (size += sLen[i]);
+  for (let i = 0; i < h.length; i++) next(hLen[i]), part.h.push(h[i]), (size += hLen[i]);
+  return parts.map(({ a, b, s, h, ...p }) => {
+    const out = { ...p, u: u.subarray(a, b) };
+    if (s.length) out.s = s;
+    if (h.length) out.h = h;
+    return out;
+  });
+}
 
 // --- References between the battles: ships, squadrons, players, sides, hardpoints and game types go by id or name.
 export const isEntity = v => v.world && v.type && v.id !== undefined && (v.isSquad !== undefined || v.fighters !== undefined || v.hardpoints !== undefined);

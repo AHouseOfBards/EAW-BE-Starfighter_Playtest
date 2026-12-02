@@ -7,8 +7,9 @@ export const THREAD_PEER = 0;
 export const PAGE_PEER = 1;
 
 // What this link does differently from one to another computer (SfNet `link`, sfnetwire.js LINK): every step's news
-// goes out, with every ship and every shot in it, and the copy is drawn little more than a step behind the battle.
-export const PORT_LINK = { every: 0, wait: 1 / 30 + 0.01, delay: 0.05, farEvery: 1, far: Infinity, shipShots: Infinity, mode: 0.1, flags: 0.1 };
+// goes out, with every ship and every shot in it, each step's snapshot whole, and the copy is drawn little more than a
+// step behind the battle.
+export const PORT_LINK = { every: 0, wait: 1 / 30 + 0.01, delay: 0.05, farEvery: 1, far: Infinity, shipShots: Infinity, mode: 0.1, flags: 0.1, part: Infinity };
 
 export class PortSession {
   constructor(port, id) {
