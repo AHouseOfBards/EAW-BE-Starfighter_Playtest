@@ -68,7 +68,7 @@ export const FORWARD = new Set([
 // The mode's fields that are not state: what it is part of, and what the copy works out for itself.
 // (A Fleet Battle side's lanes, and the caches of where hulls and obstacles are, only steer the host's set pieces.)
 // (lastTicketsTo, a whole side's state, is only the host's last time-out tie-break)
-export const MODE_SKIP = new Set(['world', 'options', 'lanes', 'hullCache', 'obstacleList', 'story', 'dsCourse', 'dsLead', 'dsBack', 'lastTicketsTo']);
+export const MODE_SKIP = new Set(['world', 'options', 'lanes', 'hullCache', 'obstacleList', 'mapBlockList', 'story', 'dsCourse', 'dsLead', 'dsBack', 'lastTicketsTo']);
 // A field bigger than this is working state of the host's, not something a page shows.
 export const BIG = 16384;
 // A still ship is sent this many times before a page is taken to have it, and every still ship again after this
@@ -194,7 +194,7 @@ export const SENT = {
     'activeEvent', 'aiOrderTimer', 'alerted', 'attackerTeamIdx', 'bf2Area', 'bf2ArrivedBy', 'bf2Clearance',
     'bf2HangarBack', 'bf2Launched', 'bf2Reach', 'corvetteSide', 'corvetteTimer', 'cutsceneInfo', 'cutsceneTimer',
     'dsCruisers', 'dsEndReveal', 'dsMissed', 'dsPhase', 'dsReveal', 'endReason', 'ending', 'eventTimer', 'fighterWaveTimer',
-    'flakTimer', 'jumpPoint', 'kind', 'lossSide', 'mapBlockList', 'matchLive', 'morale', 'nextArrive', 'nextDepart',
+    'flakTimer', 'jumpPoint', 'kind', 'lossSide', 'matchLive', 'morale', 'nextArrive', 'nextDepart',
     'nextJumpAt', 'obstaclesAt', 'offenseRound', 'openingUntil', 'phase', 'phaseTimer', 'playerState',
     'preMatchTimer', 'preMatchWait', 'relief', 'scenesLost', 'started', 'storyAt', 'storySeq', 'strikeDueAt',
     'teamState', 'teams', 'ticketDebt', 'tickets', 'time', 'variant', 'victoryNearFired'

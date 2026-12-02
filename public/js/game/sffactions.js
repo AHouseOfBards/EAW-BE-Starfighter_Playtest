@@ -53,7 +53,8 @@ const CALLSIGNS = {
 };
 
 // The faction rows. `roles` names the ship a mode's older roles take where a slot lists more than one: `raider`
-// (Flash Action's raiders) and `line` (Fleet Battle's smallest battle-line ship), both from the corvettes.
+// (Flash Action's raiders) and `line` (Fleet Battle's smallest battle-line ship), both from the corvettes. `heavy`
+// lists the ships of a Fleet Battle's heavy lanes where they differ from `cruiser`, all of them from the row's slots.
 // A mod's row also gives `crafts` (each craft's archetype in starfighterdefs.js: the vanilla+ profile it flies with and
 // its squadron size, in place of the mod's own stats and twelve-craft squadrons) and `lengths` (each ship's length in
 // metres, which shipscale.js draws it at, as SHIP_LENGTH_M does for the base game's ships).
@@ -123,7 +124,7 @@ export const SF_FACTIONS = {
         command: ['Skirmish_Praetor_II_Battlecruiser', 'Skirmish_Tagge_Battlecruiser', 'Executor_Star_Dreadnought'],
         capital: [['Skirmish_Imperial_I_Star_Destroyer', 2], ['Skirmish_Imperial_II_Star_Destroyer', 1]],
         cruiser: ['Skirmish_Victory_I_Star_Destroyer', 'Skirmish_Victory_II_Star_Destroyer', 'Skirmish_Procursator_Star_Destroyer'],
-        frigate: ['Skirmish_Acclamator_II', 'Skirmish_Imperial_DHC', 'Skirmish_Vindicator_Cruiser'],
+        frigate: [['Skirmish_Strike_Cruiser', 2], ['Skirmish_Imperial_DHC', 2], ['Skirmish_Vindicator_Cruiser', 2], ['Skirmish_Acclamator_II', 1]],
         escortFrigate: ['Skirmish_Lancer_Frigate', 'Skirmish_Patrol_Nebulon_B'],
         carrier: ['Skirmish_Ton_Falk_Escort_Carrier', 'Skirmish_Imperial_Escort_Carrier'],
         corvette: ['Skirmish_IPV1', 'Skirmish_Crusader', 'Skirmish_Carrack_Cruiser'],
@@ -193,8 +194,9 @@ export const SF_FACTIONS = {
     sources: {
       [FOTR]: {
         command: ['Skirmish_Praetor_I_Battlecruiser', 'Skirmish_Procurator_Battlecruiser', 'Mandator_II_Dreadnought'],
-        capital: [['Skirmish_Venator_Star_Destroyer', 2], ['Skirmish_Imperator_Star_Destroyer', 1]],
+        capital: [['Skirmish_Venator_Star_Destroyer', 5], ['Skirmish_Imperator_Star_Destroyer', 1]],
         cruiser: ['Skirmish_Victory_I_Star_Destroyer', 'Skirmish_REP_DHC'],
+        heavy: [['Skirmish_Venator_Star_Destroyer', 2], ['Skirmish_Victory_I_Star_Destroyer', 1], ['Skirmish_REP_DHC', 1]],
         frigate: ['Skirmish_Acclamator_I_Assault', 'Skirmish_Acclamator_II'],
         escortFrigate: ['Skirmish_Pelta', 'Skirmish_Arquitens'],
         carrier: ['Skirmish_Acclamator_I_Carrier', 'Skirmish_Starbolt'],
@@ -255,7 +257,7 @@ export const SF_FACTIONS = {
       [FOTR]: {
         command: ['Skirmish_Subjugator', 'Skirmish_Lucrehulk_Battleship'],
         capital: [['Skirmish_Providence_Dreadnought', 2], ['Skirmish_Recusant_Dreadnought', 1]],
-        cruiser: ['Skirmish_Recusant_Light_Destroyer', 'Skirmish_Bulwark_I'],
+        cruiser: [['Skirmish_Recusant_Light_Destroyer', 3], ['Skirmish_Bulwark_I', 1]],
         frigate: ['Skirmish_Munificent'],
         escortFrigate: ['Skirmish_Diamond_Frigate', 'Skirmish_Lupus_Missile_Frigate'],
         carrier: ['Skirmish_Providence', 'Skirmish_Captor'],
@@ -360,7 +362,7 @@ export const SF_FACTIONS = {
       },
       [TR]: {
         command: ['Skirmish_DorBulla_Warship'],
-        capital: ['Skirmish_Vontor_Destroyer', 'Skirmish_Karabos_Destroyer'],
+        capital: [['Skirmish_Vontor_Destroyer', 2], ['Skirmish_Karabos_Destroyer', 1]],
         cruiser: ['Skirmish_Karagga_Destroyer', 'Skirmish_Szajin_Cruiser'],
         frigate: ['Skirmish_Kossak_Frigate', 'Skirmish_Barabbula_Frigate'],
         escortFrigate: ['Skirmish_Juvard_Frigate'],
@@ -404,7 +406,7 @@ export const SF_FACTIONS = {
         command: ['Skirmish_Home_One_Type', 'Skirmish_Mediator', 'Viscount_Star_Defender'],
         capital: [['Skirmish_Nebula_Star_Destroyer', 2], ['Skirmish_MC80B_Early', 1], ['Skirmish_MC90', 1]],
         cruiser: ['Skirmish_Dauntless', 'Skirmish_Majestic', 'Skirmish_MC75'],
-        frigate: ['Skirmish_Alliance_Assault_Frigate_II', 'Skirmish_MC40a', 'Skirmish_Liberator_Cruiser_NR'],
+        frigate: [['Skirmish_Alliance_Assault_Frigate', 2], ['Skirmish_Nebulon_B_Frigate_Early', 2], ['Skirmish_Alliance_Assault_Frigate_II', 1], ['Skirmish_MC40a', 1]],
         escortFrigate: ['Skirmish_Nebulon_B_Frigate_Early', 'Skirmish_Belarus'],
         carrier: ['Skirmish_Endurance_Fleet_Carrier', 'Skirmish_Quasar'],
         corvette: ['Skirmish_Warrior_Gunship', 'Skirmish_CR90', 'Skirmish_Corona', 'Skirmish_Marauder_NR'],
@@ -444,8 +446,8 @@ export const SF_FACTIONS = {
       [TR]: {
         command: ['Praetor_II_Battlecruiser', 'Bellator_Star_Dreadnought', 'Assertor_Star_Dreadnought'],
         capital: [['Skirmish_Imperial_I_Star_Destroyer', 2], ['Skirmish_Imperial_II_Star_Destroyer', 1]],
-        cruiser: ['Skirmish_Victory_I_Star_Destroyer', 'Skirmish_Crimson_Victory_II_Star_Destroyer'],
-        frigate: ['Skirmish_Imperial_I_Frigate', 'Skirmish_Acclamator_Patrol_Refit', 'Skirmish_Gladiator_I'],
+        cruiser: ['Skirmish_Victory_I_Star_Destroyer'],
+        frigate: [['Skirmish_Imperial_I_Frigate', 2], ['Skirmish_Gladiator_I', 2], ['Skirmish_Acclamator_Patrol_Refit', 1]],
         escortFrigate: ['Skirmish_Arquitens'],
         carrier: ['Skirmish_Imperial_Escort_Carrier'],
         corvette: ['Skirmish_IPV1', 'Skirmish_Raider_II_Corvette', 'Skirmish_Charger_C70', 'Skirmish_Adz_Patrol_Destroyer'],
@@ -484,8 +486,8 @@ export const SF_FACTIONS = {
       [TR]: {
         command: ['Skirmish_Tagge_Battlecruiser', 'Bellator_Star_Dreadnought', 'Sovereign_Star_Dreadnought'],
         capital: [['Skirmish_Imperial_I_Star_Destroyer', 2], ['Skirmish_Imperial_II_Star_Destroyer', 1], ['Skirmish_Tector_Star_Destroyer', 1]],
-        cruiser: ['Skirmish_Victory_I_Star_Destroyer', 'Skirmish_Crimson_Victory_II_Star_Destroyer', 'Skirmish_Vindicator_Cruiser'],
-        frigate: ['Skirmish_Acclamator_II', 'Skirmish_Imperial_II_Frigate', 'Skirmish_Broadside_Cruiser'],
+        cruiser: [['Skirmish_Crimson_Victory_II_Star_Destroyer', 2], ['Skirmish_Victory_I_Star_Destroyer', 1]],
+        frigate: [['Skirmish_Vindicator_Cruiser', 2], ['Skirmish_Strike_Cruiser', 2], ['Skirmish_Acclamator_II', 1], ['Skirmish_Imperial_II_Frigate', 1]],
         escortFrigate: ['Skirmish_Tartan_Patrol_Cruiser'],
         carrier: ['Skirmish_Imperial_Escort_Carrier'],
         corvette: ['Skirmish_IPV1_Zeta', 'Skirmish_Customs_Corvette', 'Skirmish_Carrack_Cruiser'],
@@ -524,7 +526,7 @@ export const SF_FACTIONS = {
       [TR]: {
         command: ['Skirmish_Praetor_Carrier_Battlecruiser', 'Mandator_III_Dreadnought', 'Reaper'],
         capital: [['Skirmish_Imperial_I_Star_Destroyer', 2], ['Skirmish_Secutor_Star_Destroyer', 1], ['Skirmish_Tector_Star_Destroyer', 1]],
-        cruiser: ['Skirmish_Procursator_Star_Destroyer', 'Skirmish_Crimson_Victory_II_Star_Destroyer'],
+        cruiser: ['Skirmish_Procursator_Star_Destroyer', 'Skirmish_Venator_Star_Destroyer'],
         frigate: ['Skirmish_Acclamator_I_Assault', 'Skirmish_Enforcer_Picket_Cruiser', 'Skirmish_Imperial_DHC'],
         escortFrigate: ['Skirmish_Tartan_Patrol_Cruiser', 'Skirmish_Trenchant'],
         carrier: ['Skirmish_Ton_Falk_Escort_Carrier'],
@@ -564,8 +566,8 @@ export const SF_FACTIONS = {
       [TR]: {
         command: ['Skirmish_Sorannan_Star_Destroyer', 'Vengeance_Star_Dreadnought'],
         capital: [['Skirmish_Imperial_I_Star_Destroyer', 2], ['Skirmish_Imperial_II_Star_Destroyer', 1], ['Skirmish_Aggressor_Star_Destroyer', 1]],
-        cruiser: ['Skirmish_Victory_II_Star_Destroyer', 'Skirmish_Dragon_Heavy_Cruiser'],
-        frigate: ['Skirmish_Munificent', 'Skirmish_Space_ARC_Cruiser', 'Skirmish_Vengeance_Frigate'],
+        cruiser: [['Skirmish_Victory_II_Star_Destroyer', 2], ['Skirmish_Dragon_Heavy_Cruiser', 1]],
+        frigate: [['Skirmish_Imperial_Nebulon_B', 3], ['Skirmish_Neutron_Star', 2], ['Skirmish_Vengeance_Frigate', 1]],
         escortFrigate: ['Skirmish_Lancer_Frigate', 'Skirmish_Imperial_Nebulon_B'],
         carrier: ['Skirmish_Quasar_Empire'],
         corvette: ['Skirmish_CR92', 'Skirmish_Imperial_CR90', 'Skirmish_Interceptor_IV_Frigate'],
@@ -604,9 +606,9 @@ export const SF_FACTIONS = {
     sources: {
       [TR]: {
         command: ['Skirmish_Lucrehulk', 'Mandator_II_Dreadnought'],
-        capital: ['Skirmish_Bulwark_II', 'Skirmish_Invincible', 'Skirmish_Keldabe'],
-        cruiser: ['Skirmish_Dauntless_CSA', 'Skirmish_Recusant_Light_Destroyer'],
-        frigate: ['Skirmish_Munificent', 'Skirmish_Liberator_Cruiser', 'Skirmish_MC30c'],
+        capital: [['Skirmish_Invincible', 3], ['Skirmish_Bulwark_II', 1], ['Skirmish_Keldabe', 1]],
+        cruiser: [['Skirmish_CSA_Victory_I_Star_Destroyer', 2], ['Skirmish_Bulwark_I', 1], ['Skirmish_Recusant_Light_Destroyer', 1]],
+        frigate: [['Skirmish_Liberator_Cruiser', 2], ['Skirmish_CSA_Gladiator_I', 2], ['Skirmish_Neutron_Star_CSA', 1]],
         escortFrigate: ['Skirmish_CSA_Nebulon_B', 'Skirmish_Marauder'],
         carrier: ['Skirmish_DHC_Carrier'],
         corvette: ['Skirmish_Etti_Lighter', 'Skirmish_Vigil'],
@@ -646,9 +648,9 @@ export const SF_FACTIONS = {
       [TR]: {
         command: ['Skirmish_Intego_Destroyer'],
         noCommand: true, // (no ship of theirs dwarfs their Star Destroyers)
-        capital: [['Skirmish_EOTH_Imperial_I_Star_Destroyer', 2], ['Skirmish_Phalanx_Destroyer', 1], ['Skirmish_Syndic_Destroyer', 1]],
-        cruiser: ['Skirmish_EotH_Victory_I_Star_Destroyer', 'Skirmish_Chaf_Destroyer', 'Skirmish_Raju'],
-        frigate: ['Skirmish_Kynigos_Cruiser', 'Skirmish_Shandian', 'Skirmish_Rohkea_Frigate'],
+        capital: [['Skirmish_Phalanx_Destroyer', 2], ['Skirmish_Syndic_Destroyer', 1], ['Skirmish_EOTH_Imperial_I_Star_Destroyer', 1]],
+        cruiser: [['Skirmish_Chaf_Destroyer', 3], ['Skirmish_EotH_Victory_I_Star_Destroyer', 1], ['Skirmish_Raju', 1]],
+        frigate: [['Skirmish_Kynigos_Cruiser', 2], ['Skirmish_Rohkea_Frigate', 2], ['Skirmish_Shandian', 1]],
         escortFrigate: ['Skirmish_Fruoro_Picket_Ship', 'Skirmish_Syzygos_Corvette'],
         carrier: ['Skirmish_EotH_Ton_Falk_Escort_Carrier', 'Skirmish_Ormos_Carrier'],
         corvette: ['Skirmish_Kuuro_Gunship', 'Skirmish_Krini_Corvette', 'Skirmish_Muqaraea_Corvette'],
@@ -769,6 +771,9 @@ function fleetOf(row, identity, source) {
     // nothing of it in the game: keep the list as written (the offer check reports it; the modes skip what is missing)
     ships[slot] = have.length ? have : all;
   }
+  // (a Fleet Battle's heavy lanes only, where the row lists ships for them: each is in another of its slots too)
+  const heavy = (row.heavy || []).filter(e => exists(entryName(e)));
+  if (heavy.length) ships.heavy = heavy;
   const first = slot => entryName(ships[slot][0]) || null;
   const fleet = { identity, source, ships };
   for (const [k, slot] of Object.entries(FLEET_KEYS)) fleet[k] = first(slot);

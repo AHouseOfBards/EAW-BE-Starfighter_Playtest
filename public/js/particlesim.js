@@ -636,13 +636,18 @@ class System {
           let vx = p.vx + p.rx,
             vy = p.vy + p.ry,
             vz = p.vz + p.rz;
-          if (!p.world) {
+          if (!p.world && this.forceLocal) {
             const lx = vx * co + vz * so,
               lz0 = vz * co - vx * so,
               ly = vy * cp + lz0 * sp;
             vz = lz0 * cp - vy * sp;
             vx = cr * lx - sr * ly;
             vy = sr * lx + cr * ly;
+          } else if (!p.world) {
+            // (as the game's own: turned with the heading only)
+            const t = vx;
+            vx = cr * t - sr * vy;
+            vy = sr * t + cr * vy;
           }
           batch.stretchLast(vx * sk, vy * sk, vz * sk, stretch);
         }
