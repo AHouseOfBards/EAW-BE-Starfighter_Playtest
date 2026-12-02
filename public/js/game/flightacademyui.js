@@ -5,7 +5,8 @@
 import { keysOf, keyName, setActionGate } from './keybinds.js';
 import { heatOf } from './sfheat.js';
 import { shipHasSFoils } from './playerflight.js';
-import { starfighterCapabilities } from './starfighterdefs.js';
+import { sfCraftFlight, starfighterCapabilities } from './starfighterdefs.js';
+import { cruiseShare } from './sfcruise.js';
 import { ALT_FIRE, sfAltFire } from './sfaltfire.js';
 
 // Every control a lesson can hold back. The rest (pause, the controls list, HUD on and off, inverted pitch) always work.
@@ -56,6 +57,10 @@ const PAD = {
   FLIGHT_WING_ATTACK: 'D-PAD UP',
   FLIGHT_WING_COVER: 'D-PAD DOWN',
   FLIGHT_WING_FORM: 'D-PAD LEFT',
+  FLIGHT_TARGET_CYCLE: 'LT',
+  FLIGHT_WING_FORMATION: 'D-PAD RIGHT',
+  FLIGHT_WING_SPACING: 'LB + D-PAD UP',
+  FLIGHT_CONTROLS: 'VIEW',
   PAUSE: 'MENU'
 };
 const MOUSE = { AIM: 'THE MOUSE', FIRE: 'LEFT MOUSE', ALT_FIRE: 'RIGHT MOUSE' };
@@ -78,8 +83,14 @@ export const LESSONS = [
   {
     id: 'welcome',
     title: 'FLIGHT ACADEMY',
-    text: 'YOUR CRAFT CANNOT BE DESTROYED · EACH LESSON UNLOCKS NEW CONTROLS',
-    wait: 6
+    text: 'YOUR CRAFT CANNOT BE DESTROYED · EACH LESSON UNLOCKS NEW CONTROLS · {FLIGHT_CONTROLS} SHOWS THEM ALL',
+    wait: 9
+  },
+  {
+    id: 'hud',
+    title: 'YOUR HUD',
+    text: 'THE TOP BAR SHOWS THE BATTLE · YOUR CRAFT AND RADAR ARE BOTTOM RIGHT · THE MAP IS BOTTOM LEFT',
+    wait: 9
   },
   {
     id: 'aim',
@@ -114,17 +125,38 @@ export const LESSONS = [
     done: (c, s) => (s.boost || 0) > 1.5
   },
   {
+    id: 'sfoils',
+    title: 'S-FOILS',
+    text: 'CLOSE YOUR S-FOILS WITH {FLIGHT_SFOILS} TO FLY FASTER · OPEN THEM AGAIN TO FIRE',
+    unlock: ['FLIGHT_SFOILS'],
+    needs: c => shipHasSFoils(c.lead),
+    done: (c, s) => {
+      if (c.fi.sFoils === false) s.closed = true;
+      return !!s.closed && c.fi.sFoils !== false;
+    }
+  },
+  {
+    id: 'cruise',
+    title: 'CRUISE',
+    text: 'TURN TOWARD THE TARGET SHIP · HOLD FULL THROTTLE AND FLY STRAIGHT TO CRUISE · FIRING OR A HARD TURN ENDS IT',
+    // (done once the craft has cruised and is near the ship, where the next lessons are flown)
+    done: (c, s) => {
+      if (cruiseShare(c.lead, c.lead.maxSpeed * sfCraftFlight(c.lead.type).pace) > CRUISE_SHARE) s.cruised = true;
+      return !!s.cruised && !!c.target && Math.hypot(c.lead.x - c.target.x, c.lead.y - c.target.y) < CRUISE_NEAR + (c.target.hitA || 0);
+    }
+  },
+  {
     id: 'fire',
     title: 'BLASTERS',
-    text: 'FIRE WITH {FIRE} · LET GO BEFORE YOUR BLASTERS OVERHEAT',
+    text: 'FIRE AT THE TARGET SHIP WITH {FIRE} · LET GO BEFORE YOUR BLASTERS OVERHEAT',
     unlock: ['FIRE'],
     done: c => heatOf(c.lead, c.world.time) > 0.5
   },
   {
     id: 'target',
     title: 'TARGET THE SHIP',
-    text: 'AN ENEMY SHIP IS AHEAD · TARGET IT WITH {FLIGHT_TARGET} OR {FLIGHT_NEAREST}',
-    unlock: ['FLIGHT_TARGET', 'FLIGHT_NEAREST', 'FLIGHT_TARGET_CYCLE'],
+    text: 'TARGET THE SHIP · {FLIGHT_TARGET} TARGETS WHAT IS AHEAD · {FLIGHT_NEAREST} THE NEAREST ENEMY',
+    unlock: ['FLIGHT_TARGET', 'FLIGHT_NEAREST'],
     done: c => !!c.target && c.ui.battlefrontTarget === c.target
   },
   {
@@ -155,17 +187,6 @@ export const LESSONS = [
     done: c => (c.lead.fstate?.altCd || 0) > 0
   },
   {
-    id: 'sfoils',
-    title: 'S-FOILS',
-    text: 'CLOSE YOUR S-FOILS WITH {FLIGHT_SFOILS} TO FLY FASTER · OPEN THEM AGAIN TO FIRE',
-    unlock: ['FLIGHT_SFOILS'],
-    needs: c => shipHasSFoils(c.lead),
-    done: (c, s) => {
-      if (c.fi.sFoils === false) s.closed = true;
-      return !!s.closed && c.fi.sFoils !== false;
-    }
-  },
-  {
     id: 'views',
     title: 'VIEWS',
     text: 'SWITCH BETWEEN COCKPIT AND CHASE VIEW WITH {FLIGHT_CAMERA} · HOLD {FLIGHT_LOOK_BEHIND} TO LOOK BEHIND',
@@ -178,9 +199,22 @@ export const LESSONS = [
     }
   },
   {
+    id: 'cycle',
+    title: 'SWITCH TARGETS',
+    text: 'A DRONE FIGHTER HAS ARRIVED · SWITCH YOUR TARGET BETWEEN THE SHIP AND THE DRONE WITH {FLIGHT_TARGET_CYCLE}',
+    unlock: ['FLIGHT_TARGET_CYCLE'],
+    start: c => c.mode.academySpawnDrone(),
+    done: (c, s) => {
+      const t = c.ui.battlefrontTarget;
+      if (t && t === c.target) s.ship = (s.ship || 0) + 1;
+      if (t && t === c.mode.academyDrone) s.drone = true;
+      return !!s.drone && (s.ship || 0) > 0;
+    }
+  },
+  {
     id: 'drone',
     title: 'SHOOT DOWN THE DRONE',
-    text: 'A DRONE FIGHTER IS CIRCLING THE SHIP · TARGET IT WITH {FLIGHT_NEAREST} · AIM AT THE RING AHEAD OF IT',
+    text: 'AIM AT THE RING AHEAD OF IT · IT SHOWS WHERE YOUR SHOTS MEET IT',
     start: c => c.mode.academySpawnDrone(),
     done: (c, s) => {
       if (c.mode.academyDrone) s.seen = true;
@@ -191,12 +225,23 @@ export const LESSONS = [
     id: 'wingmen',
     title: 'WINGMEN',
     text: 'GIVE YOUR WINGMEN AN ORDER · {FLIGHT_WING_ATTACK} ATTACK MY TARGET · {FLIGHT_WING_COVER} COVER ME · {FLIGHT_WING_FORM} FORM UP',
-    unlock: ['FLIGHT_WING_ATTACK', 'FLIGHT_WING_COVER', 'FLIGHT_WING_FORM', 'FLIGHT_WING_SPACING', 'FLIGHT_WING_FORMATION'],
+    unlock: ['FLIGHT_WING_ATTACK', 'FLIGHT_WING_COVER', 'FLIGHT_WING_FORM'],
     start: (c, s) => {
       c.mode.academyWingsFree = true;
       s.order = c.ui.wingmanDirective || 'ENGAGE AT WILL';
     },
     done: (c, s) => (c.ui.wingmanDirective || 'ENGAGE AT WILL') !== s.order
+  },
+  {
+    id: 'formation',
+    title: 'FORMATION',
+    text: '{FLIGHT_WING_FORMATION} CHANGES THE FORMATION · {FLIGHT_WING_SPACING} CHANGES THE SPACING · TRY BOTH',
+    unlock: ['FLIGHT_WING_SPACING', 'FLIGHT_WING_FORMATION'],
+    start: (c, s) => {
+      s.fm = c.ui.ctl?.wingmanFormation;
+      s.sp = c.ui.ctl?.wingmanSpacing;
+    },
+    done: (c, s) => c.ui.ctl?.wingmanFormation !== s.fm && c.ui.ctl?.wingmanSpacing !== s.sp
   },
   {
     id: 'pause',
@@ -219,6 +264,14 @@ export const LESSONS = [
 
 // How far (radians) the steering lesson wants the craft turned each way: left, right, up and down.
 const STEER_EACH = 0.4;
+// The cruising lesson: how far into its cruising speed the craft must get, and how near the target ship it must then be.
+const CRUISE_SHARE = 0.6,
+  CRUISE_NEAR = 1800;
+// The pace between lessons: a lesson stays up at least MIN_SHOW seconds before its task can count, stays up marked done
+// for DONE_HOLD seconds, and the panel is then away for GAP seconds before the next one.
+const MIN_SHOW = 2,
+  DONE_HOLD = 2.5,
+  GAP = 1.2;
 const isMissile = c => starfighterCapabilities(c.lead).ordnanceKind === 'missile';
 const deadHardpoints = t => (t?.hardpoints || []).filter(h => !h.alive).length;
 
@@ -276,18 +329,31 @@ export class AcademyLessons {
     const L = LESSONS[this.at],
       s = this.state;
     this.track(c, dt);
+    // (between two lessons the panel is away for a moment)
+    if (this.gap > 0) {
+      this.gap -= dt;
+      if (this.gap > 0) return this.show(false);
+      this.begin(this.at + 1, c);
+      return this.draw(c, false);
+    }
     this.shown += dt;
-    const finished = L.wait ? this.shown >= L.wait : !!L.done?.(c, s);
-    if (finished) {
-      if (!this.doneFor && !L.wait) ui.game.audio?.play?.('GUI_Button_Press_2_SFX');
+    // (a task done counts once, and only after the lesson has been up long enough to read)
+    if (!s.complete && (L.wait ? this.shown >= L.wait : !!L.done?.(c, s) && this.shown >= MIN_SHOW)) {
+      s.complete = true;
+      if (!L.wait) ui.game.audio?.play?.('GUI_Button_Press_2_SFX');
+    }
+    if (s.complete) {
       this.doneFor += dt;
       if (L.finish) {
         L.finish(c);
         return this.dispose();
       }
-      if (L.wait || this.doneFor > 1.2) this.begin(this.at + 1, c);
+      if (this.doneFor >= (L.wait ? 0 : DONE_HOLD)) {
+        this.gap = GAP;
+        return this.show(false);
+      }
     }
-    this.draw(c, finished && !L.wait);
+    this.draw(c, !!s.complete && !L.wait);
   }
 
   // What the lessons count over time: how far the nose has turned, how long the pilot has rolled each way and boosted.
@@ -318,7 +384,7 @@ export class AcademyLessons {
     while (i < LESSONS.length - 1 && LESSONS[i].needs && !LESSONS[i].needs(c)) i++;
     this.at = i;
     this.state = {};
-    this.shown = this.doneFor = 0;
+    this.shown = this.doneFor = this.gap = 0;
     const L = LESSONS[i];
     for (const id of L.unlock || []) this.unlocked.add(id);
     L.start?.(c, this.state);
@@ -346,9 +412,10 @@ export class AcademyLessons {
     // (lessons are numbered among those this craft has, without the welcome and the end)
     const L = LESSONS[this.at],
       pad = !!c.fi.usingGamepad,
-      flown = LESSONS.filter(l => !l.needs || l.needs(c)),
-      count = flown.length - 2,
-      n = flown.indexOf(L);
+      // (numbered among the lessons with a task: the timed ones, welcome, HUD and end, are not counted)
+      flown = LESSONS.filter(l => !l.wait && (!l.needs || l.needs(c))),
+      count = flown.length,
+      n = flown.indexOf(L) + 1;
     const key = `${this.at}|${pad}|${done}`;
     if (this.drawn !== key) {
       this.drawn = key;
