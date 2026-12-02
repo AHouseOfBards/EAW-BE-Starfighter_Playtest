@@ -263,17 +263,13 @@ export const bf2Methods = {
     return hull && { st, cls, slots: [{ cls, type, hull, ship: null, openAt: 0 }], half: hull.hy, len: 2 * hull.hx };
   },
 
-  // The part of the map the fleets fight over: between the Hangar ships, and no wider or longer than FIELD.
-  bf2Field(sides) {
-    const w = this.world,
-      width = w.max.x - w.min.x;
-    // The Hangar ships stand outside it; on a small map they stand closer, to leave the fleets room.
-    this.bf2HangarBack = clamp(500 + (width - 12000) * 0.3, 500, HANGAR_BACK);
-    const room = Math.max(...sides.map(st => (this.slotHull(st.fleet, 'carrier')?.hx || 300) * 2)) + this.bf2HangarBack + EDGE;
+  // The part of the map the fleets fight over: all of it but its edges, and no wider or longer than FIELD.
+  bf2Field() {
+    const w = this.world;
     return {
       cx: (w.min.x + w.max.x) / 2,
       cy: (w.min.y + w.max.y) / 2,
-      spanX: Math.min(FIELD, Math.max(4000, width - 2 * room)),
+      spanX: Math.min(FIELD, Math.max(4000, w.max.x - w.min.x - 2 * EDGE)),
       spanY: Math.min(FIELD, Math.max(4000, w.max.y - w.min.y - 2 * EDGE))
     };
   },
@@ -373,7 +369,7 @@ export const bf2Methods = {
   // Every ship's course (`lane`): the command ships' first, then the fleets', the two sides in turn and the biggest ships
   // first, at heights spread evenly from the bottom of the battle to the top and dealt out at random.
   bf2PlanLanes(sides) {
-    this.bf2Area = this.bf2Field(sides);
+    this.bf2Area = this.bf2Field();
     // The command ships come only where every other ship still has a course.
     const command = this.bf2CommandLanes(sides);
     const lanes = this.bf2FleetLanes(sides, command);

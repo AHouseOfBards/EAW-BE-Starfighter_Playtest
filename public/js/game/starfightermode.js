@@ -185,7 +185,6 @@ export const MODE_RULES = {
       bf2Area: null, // where the lanes are, how far up and down the ships and the pilots reach, and the Hangars' place
       bf2Reach: 0,
       bf2Clearance: 0,
-      bf2HangarBack: 0,
       bf2Launched: false,
       bf2ArrivedBy: 0 // when the last command ship is out of its jump
     }),
