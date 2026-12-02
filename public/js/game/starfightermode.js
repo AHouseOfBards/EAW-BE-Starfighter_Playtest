@@ -11,6 +11,8 @@ import { displayName, seconds } from './sfnotices.js';
 import { HYPER, LOGIC_FPS } from './sim.js';
 import { gunsVsFighter } from './sfshipguns.js';
 import { isGun } from './sfheat.js';
+// (a mod's proton rockets are torpedoes here too)
+const ORDNANCE = /TORPEDO|MISSILE|BOMB|ROCKET/i;
 import { starfighterProfileForType } from './starfighterdefs.js';
 import { fleetMethods, sfFleetSpan, DS_LAUNCH_FIGHTER_GAP, LAUNCH_FIGHTER_GAP } from './starfighterfleet.js';
 import { aiMethods } from './starfighterai.js';
@@ -592,10 +594,10 @@ export class StarfighterMode {
     if (!from) return 1;
     const R = this.rules;
     let k = 1;
-    // A strike's bombers hit ships harder (the Protect/Intercept objective), weighted so each faction's strike lands
-    // about as hard (starfighterfleets.js strikeWeight). A Deep Strike strike's torpedoes do set shares of their
-    // objective instead (deepstrike.js strikeHit).
-    if (R.strikeVsShips && !target.isFighter && from.sfEventBomber) k *= R.strikeVsShips * (from.sfStrikeWeight || 1);
+    // A strike's bombers' torpedoes and missiles hit ships harder (the Protect/Intercept objective), weighted so each
+    // faction's strike lands about as hard (starfighterfleets.js strikeWeight); their guns hit as any craft's do. A Deep
+    // Strike strike's torpedoes do set shares of their objective instead (deepstrike.js strikeHit).
+    if (R.strikeVsShips && !target.isFighter && from.sfEventBomber && ORDNANCE.test(opts.proj?.name || '')) k *= R.strikeVsShips * (from.sfStrikeWeight || 1);
     // Deep Strike: the bomber strikes do the real damage to the target and its cruisers, pilots' guns much less, and
     // their guns go a little easier on fighters.
     if (R.hitScale && (!target.isFighter !== !from.isFighter || target.sfLoad !== undefined)) k *= R.hitScale(this, target, from, amount, opts);
