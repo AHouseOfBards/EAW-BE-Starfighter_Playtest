@@ -1,6 +1,6 @@
 // The page's side of a Starfighter battle run on a thread of its own (sfbattleworker.js): it starts the thread, shows
-// its battle as a joined page shows its host's (sfnet.js), and tells it when to run. For a battle fought alone, with
-// ?sfthread in the address (wantsThread). It is not a multiplayer battle to the rest of the page: game.sfNet is not
+// its battle as a joined page shows its host's (sfnet.js), and tells it when to run. For a battle fought alone, unless
+// the address has ?nosfthread (wantsThread). It is not a multiplayer battle to the rest of the page: game.sfNet is not
 // set, so it pauses, and so on, as one run on the page.
 import * as THREE from 'three';
 import { pageOverlay } from '../vfs.js';
@@ -16,7 +16,7 @@ const START_WAIT = 180000,
   QUIET_MAX = 10000;
 
 // (read as the page loads: going back to the main menu clears the address)
-const ON = new URLSearchParams(location.search).has('sfthread');
+const ON = !new URLSearchParams(location.search).has('nosfthread');
 
 // Whether `setup`'s battle runs on its own thread. (A battle whose thread did not start runs on the page: main.js.)
 export function wantsThread(setup) {
