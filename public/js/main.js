@@ -1,5 +1,6 @@
 import { tacticalIntro } from './game/tacticalintro.js';
 import { sfModeKey, sfModeFog, SF_NET_FORMAT } from './game/starfightermodes.js';
+import { rememberShots, presentShots, settleShots } from './game/shots.js';
 import { TacticalMarker } from './game/tacticalobjects.js';
 import { initCursorLock } from './cursorlock.js';
 import { initSoftCursor } from './softcursor.js';
@@ -2346,6 +2347,8 @@ class Game {
       q.cx = q.x;
       q.cy = q.y;
     }
+    // (the starfighter modes' thousands of shots keep these places in the shot store's columns: shots.js)
+    if (w.starfighterMode) return rememberShots(w.shotStore(), w.projectiles);
     for (const p of w.projectiles) {
       if (p.cx === undefined) {
         p.px = p.x;
@@ -2383,6 +2386,7 @@ class Game {
       sq.push(q);
     }
     const shots = w.projectiles;
+    if (w.starfighterMode) return presentShots(w.shotStore(), shots, k, sp);
     for (let i = 0; i < shots.length; i++) {
       const p = shots[i];
       if (p.dead || p.cx === undefined) continue;
@@ -2408,13 +2412,15 @@ class Game {
       if (q.x === q.ix) q.x = q.tx;
       if (q.y === q.iy) q.y = q.ty;
     }
-    for (let i = 0; i < sp.length; i++) {
-      const p = sp[i];
-      p.x = p.tx;
-      p.y = p.ty;
-      p.z = p.tz;
-      p.age = p.ta;
-    }
+    if (this.world?.starfighterMode) settleShots(this.world.shotStore(), sp);
+    else
+      for (let i = 0; i < sp.length; i++) {
+        const p = sp[i];
+        p.x = p.tx;
+        p.y = p.ty;
+        p.z = p.tz;
+        p.age = p.ta;
+      }
     su.length = 0;
     sq.length = 0;
     sp.length = 0;

@@ -8,7 +8,7 @@ import { Player, HYPER, LOGIC_FPS, directState } from './sim.js';
 import { guideOrdnance } from './sfordnance.js';
 import { crash } from './sfcrash.js';
 import { fireSound, weaponFireSound } from './weaponswap.js';
-import { normalizeFighterStats, normalizeLaunched } from './starfighterfleets.js';
+import { normalizeFighterStats, normalizeLaunched, rosterForFaction } from './starfighterfleets.js';
 import { sfWeaponVfx } from './shipscale.js';
 import { ANG, BUTTON_SLOTS, HOST_QUIET, HYP, INPUT_EVERY, MATE_FAR, MATE_NEAR, REC, RELAY_INPUT_SLOWER, SNAP, SPREAD_OF, decodeRef, fromB64, lerpA, r1, r3, unpackSnap } from './sfnetwire.js';
 
@@ -311,6 +311,25 @@ export const clientMethods = {
     this.ready = true;
     this.session.quietFor = 0;
     this.onReady?.(m.me);
+    this.claimSquad();
+  },
+
+  // The squadron the host has in the air for this page's pilot, when the page is flying nothing: one the host launched
+  // before the page came in (a battle that went on without waiting longer for a page still loading: its sfPlayerSpawned
+  // went only to the pages already in), or whose news was in what a resync replaced. Looked for once the page has the
+  // battle and whenever the host's word on the mode comes in, as the squadron may reach the page a snapshot after the
+  // roster. The page takes it as the host's sfPlayerSpawned would have had it do, once, and only one it was never told
+  // of (one it was told of and let go, as at the end of the battle, stays let go).
+  claimSquad() {
+    const w = this.world,
+      me = w.players.find(p => p.id === this.me),
+      ps = me && w.starfighterMode?.playerState?.get(me.id),
+      sq = ps?.squad;
+    if (!sq || sq.dead || sq === this.claimed || sq === this.toldOf || !sq.fighters?.some(f => !f.dead) || w.winner) return;
+    if (this.game.ui?.direct && !this.game.ui.direct.dead) return;
+    this.claimed = sq;
+    const entry = rosterForFaction(me.team?.factionName || me.factionName).find(r => r.key === ps.lastShipKey) || null;
+    w.onEvent('sfPlayerSpawned', { player: me, squad: sq, entry });
   },
 
   askResync() {
@@ -362,6 +381,7 @@ export const clientMethods = {
     this.winner(m.W);
     this.seq = m.q;
     this.resyncing = false;
+    this.claimSquad();
   },
 
   players(rows) {
@@ -497,6 +517,7 @@ export const clientMethods = {
     if (m.h) this.hardpoints(m.h);
     for (const ev of m.e || []) this.event(ev);
     if (m.W !== undefined) this.winner(m.W);
+    if (m.m) this.claimSquad();
   },
 
   winner(id) {
@@ -540,7 +561,12 @@ export const clientMethods = {
       if (ev[1] === 'gameover' && data?.winner && !w.winner) w.winner = data.winner;
       // (the opening waits for the next snapshot, which has the jumps of the ships it watches)
       if (ev[1] === 'sfOpening') this.openingDue = data;
-      else w.onEvent(ev[1], data);
+      // (one this page took when it came in: claimSquad)
+      else if (ev[1] === 'sfPlayerSpawned' && data?.squad && data.squad === this.claimed) return;
+      else {
+        if (ev[1] === 'sfPlayerSpawned' && data?.squad && data.player?.id === this.me) this.toldOf = data.squad;
+        w.onEvent(ev[1], data);
+      }
     }
   },
 
