@@ -6,7 +6,7 @@ import { Player } from './sim.js';
 import { notePast, seenDelay } from './sfhits.js';
 import { crash } from './sfcrash.js';
 import { sfPilotsPerSide, SF_NET_FORMAT } from './starfightermodes.js';
-import { ASK_EVERY, FORWARD, HOLD, HOMING_ID, HYP, MOVE_FIRST, MOVE_MAX, MOVE_RATE, POSE_FRESH, REC, RELAY_SEATS, RESYNC_EVERY, STILL_AGAIN, STILL_SENDS, encodeRef, modeFlat, packSnap, r1, r3, sentFlags, snapText, unitFlags, writeUnit } from './sfnetwire.js';
+import { ASK_EVERY, FORWARD, HOLD, HOMING_ID, HYP, MOVE_FIRST, MOVE_MAX, MOVE_RATE, POSE_FRESH, REC, RELAY_SEATS, RESYNC_EVERY, STILL_AGAIN, STILL_SENDS, encodeRef, modeFlat, packSnap, r1, r3, sentFlags, snapText, splitSnap, unitFlags, writeUnit } from './sfnetwire.js';
 
 // The shortest time between two chat lines from one joined page (seconds).
 const CHAT_EVERY = 0.5;
@@ -665,11 +665,14 @@ export const hostMethods = {
     this.session.send(peer, msg);
   },
 
-  // A snapshot, on the fast channel as bytes (net.js sends the message instead where they cannot go).
+  // A snapshot, on the fast channel as bytes (net.js sends the message instead where they cannot go), in as many
+  // parts as it takes to fit (splitSnap).
   sendSnap(peer, snap) {
-    const bytes = packSnap(snap);
-    if (this.countBytes) this.sentBytes += bytes.length;
-    this.session.sendBytes(peer, bytes, () => snapText(snap));
+    for (const part of splitSnap(snap, this.link.part)) {
+      const bytes = packSnap(part);
+      if (this.countBytes) this.sentBytes += bytes.length;
+      this.session.sendBytes(peer, bytes, () => snapText(part));
+    }
   },
 
   snapshotFor(P, shots, homing = []) {
@@ -679,7 +682,8 @@ export const hostMethods = {
       ship2 = this.link.shipShots ** 2,
       // (how far from the page's camera, in 3D)
       d2 = F ? (o, z = o.z) => (o.x - F.x) ** 2 + (o.y - F.y) ** 2 + ((z || 0) - (F.z || 0)) ** 2 : () => 0,
-      tick = P.n++ % this.link.farEvery === 0,
+      n = P.n++,
+      every = this.link.farEvery,
       flown = P.flown,
       list = [];
     // (now and then every still ship again, and the dead ones forgotten)
@@ -689,8 +693,9 @@ export const hostMethods = {
       // a still ship this page already has, unchanged, needs nothing more: sent STILL_SENDS times (the fast channel may
       // lose any one), again on a hit, and again every STILL_AGAIN snapshots
       if (!e.hyper && !e.isFighter && e.speed === 0 && !e.hardpoints?.length && P.still?.get(e.id) === e.health + '|' + e.shield + '|' + STILL_SENDS) continue;
-      // ships bigger than a fighter turn and drift slowly: a third of the snapshots is plenty, as for far fighters
-      if (!tick && !e.hyper && (!e.isFighter || d2(e) > far2)) continue;
+      // ships bigger than a fighter turn and drift slowly: a third of the snapshots is plenty, as for far fighters (each
+      // its own third, by its id, so every snapshot carries a share of them)
+      if ((n + e.id) % every !== 0 && !e.hyper && (!e.isFighter || d2(e) > far2)) continue;
       list.push(e);
     }
     // the pilot's own fighter: its hull, shields and jump (where it is, is theirs)

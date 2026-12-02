@@ -14,7 +14,7 @@ const { clientMethods, COPY_RUNS } = await import('../public/js/game/sfnetclient
 const { hostMethods } = await import('../public/js/game/sfnethost.js');
 const { pilotRows, seatPilots } = await import('../public/js/game/sfnet.js');
 const { NetSession } = await import('../public/js/net.js');
-const { encodeRef, decodeRef, packSnap, unpackSnap, snapText, fromB64, modeFlat, unitFlags, writeUnit, ANG, REC, HYP } = W;
+const { encodeRef, decodeRef, packSnap, unpackSnap, splitSnap, snapText, fromB64, modeFlat, unitFlags, writeUnit, ANG, REC, HYP, SNAP_HEAD } = W;
 
 const wire = v => JSON.parse(JSON.stringify(v));
 const warned = [];
@@ -185,7 +185,7 @@ const records = new Uint8Array(buf, 0, len);
   assert.deepEqual(fromB64(snapText({ k: 'sf-s', t: 1, u }).b), u, 'the message has the same records');
   for (let n = 0; n < full.length; n++) {
     const m = unpackSnap(copy(full.subarray(0, n)));
-    assert.ok(m === null || (n === 13 + u.length && m.u.length === u.length), `cut to ${n} bytes`);
+    assert.ok(m === null || (n === SNAP_HEAD + u.length && m.u.length === u.length), `cut to ${n} bytes`);
   }
   const bad = (at, v) => {
     const b = full.slice();
@@ -199,6 +199,46 @@ const records = new Uint8Array(buf, 0, len);
   const nan = full.slice();
   new DataView(nan.buffer).setFloat64(1, NaN);
   assert.equal(unpackSnap(nan.buffer), null, 'no time');
+}
+
+// --- a snapshot too big for one fast message goes in parts: each no bigger than asked, each a snapshot of its own
+// with the step's time, every record, shot and homing shot in one of them, whole; only the first counts for the delay
+{
+  const many = [];
+  for (let i = 0; i < 400; i++) many.push({ ...ships[i % 3], id: 100 + i });
+  const b = new ArrayBuffer(many.length * (REC + HYP));
+  let n = 0;
+  for (const u of many) n += writeUnit(new DataView(b), n, u);
+  const u = new Uint8Array(b, 0, n),
+    s = Array.from({ length: 90 }, (_, i) => [i, 1.5, 'shot', [2, 3]]),
+    h = Array.from({ length: 30 }, (_, i) => [1000 + i, 1, 2, 3]),
+    snap = { k: 'sf-s', t: 33.5, u, s, h },
+    parts = splitSnap(snap, 4000);
+  assert.ok(parts.length > 1, `in parts (${parts.length})`);
+  const back = parts.map(m => unpackSnap(packSnap(m).buffer));
+  for (const [i, m] of back.entries()) {
+    assert.ok(packSnap(parts[i]).length <= 4000, `part ${i} fits (${packSnap(parts[i]).length})`);
+    assert.equal(m.t, 33.5);
+    assert.equal(m.p, i || undefined, 'which part it is');
+  }
+  const sizes = parts.map(m => packSnap(m).length);
+  assert.ok(Math.max(...sizes) - Math.min(...sizes) < 1500, `of about even size (${sizes})`);
+  assert.deepEqual([...back.flatMap(m => [...m.u])], [...u], 'every record, whole and in order');
+  assert.deepEqual(back.flatMap(m => m.s || []), s, 'every shot');
+  assert.deepEqual(back.flatMap(m => m.h || []), h, 'every homing shot');
+  assert.deepEqual(splitSnap(snap, 1e9), [snap], 'one that fits goes whole');
+  // a page reads the parts as they come, whichever are lost
+  const P = page();
+  many.forEach(x => P.byId.set(x.id, x));
+  let adapted = 0;
+  P.adaptDelay = () => adapted++;
+  P.clientBytes(packSnap(parts[1]).buffer);
+  const first = P.track.size;
+  assert.ok(first > 0 && first < many.length, 'a later part alone gives its own ships');
+  P.clientBytes(packSnap(parts[0]).buffer);
+  for (const m of parts.slice(2)) P.clientBytes(packSnap(m).buffer);
+  assert.equal(P.track.size, many.length, 'and all of them give every ship');
+  assert.equal(adapted, 1, 'the display delay counts the step once');
 }
 
 // --- the host's news is numbered: told twice it counts once, and with some missing the page asks for the battle again
@@ -318,7 +358,8 @@ const records = new Uint8Array(buf, 0, len);
     shots = [{ x: 100, y: 0, r: row(100) }, { x: W.FAR + 500, y: 0, r: row(W.FAR + 500) }];
   const P = { n: 0, focus: { x: 0, y: 0, z: 0 } },
     seen = [0, 1, 2, 3].map(() => ids(H.snapshotFor(P, [])));
-  assert.deepEqual(seen, [[1, 2, 3], [1], [1], [1, 2, 3]], 'far fighters and big ships come every FAR_EVERY');
+  // (each in its own one of those snapshots, by its id, so that each snapshot carries a share)
+  assert.deepEqual(seen, [[1, 3], [1, 2], [1], [1, 3]], 'far fighters and big ships come every FAR_EVERY');
   assert.equal(H.snapshotFor(P, shots).s.length, 1, 'shots far from it do not');
   assert.equal(H.snapshotFor({ n: 1 }, shots).s.length, 2, 'with no camera yet, everything is near');
   // a pilot's own shots: their guns they have fired themselves; their alternate fire and torpedoes are the host's
