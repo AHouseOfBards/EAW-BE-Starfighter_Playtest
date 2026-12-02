@@ -9152,8 +9152,8 @@ export class World {
         const isMissileShip = phys.ordnanceKind === 'missile';
         const matchedHp = torpHp && (isMissileShip ? /MISSILE/i.test(torpHp.proj.name) : /TORPEDO/i.test(torpHp.proj.name)) ? torpHp : null;
         const torpProj = isMissileShip
-          ? matchedHp?.proj || db.type('Proj_Ship_Concussion_Missile') || db.type('Proj_Ship_Concussion_Missile_Bossk') || db.type('Proj_Ship_Proton_Torpedo_Light')
-          : matchedHp?.proj || db.type('Proj_Ship_Proton_Torpedo_Light') || db.type('Proj_Ship_Proton_Torpedo');
+          ? matchedHp?.proj || db.type('Proj_Ship_Concussion_Missile') || db.type('Proj_Ship_Concussion_Missile_Bossk') || db.type('Proj_Ship_Proton_Torpedo_Light') || torpHp?.proj
+          : matchedHp?.proj || db.type('Proj_Ship_Proton_Torpedo_Light') || db.type('Proj_Ship_Proton_Torpedo') || torpHp?.proj;
         if (torpProj) {
           const c = Math.cos(u.heading),
             s = Math.sin(u.heading),
@@ -9236,8 +9236,8 @@ export class World {
               const isMissileShip = phys.ordnanceKind === 'missile';
               const matchedHp = torpHp && (isMissileShip ? /MISSILE/i.test(torpHp.proj.name) : /TORPEDO/i.test(torpHp.proj.name)) ? torpHp : null;
               const torpProj = isMissileShip
-                ? matchedHp?.proj || db.type('Proj_Ship_Concussion_Missile') || db.type('Proj_Ship_Concussion_Missile_Bossk') || db.type('Proj_Ship_Proton_Torpedo_Light')
-                : matchedHp?.proj || db.type('Proj_Ship_Proton_Torpedo_Light') || db.type('Proj_Ship_Proton_Torpedo');
+                ? matchedHp?.proj || db.type('Proj_Ship_Concussion_Missile') || db.type('Proj_Ship_Concussion_Missile_Bossk') || db.type('Proj_Ship_Proton_Torpedo_Light') || torpHp?.proj
+                : matchedHp?.proj || db.type('Proj_Ship_Proton_Torpedo_Light') || db.type('Proj_Ship_Proton_Torpedo') || torpHp?.proj;
               if (torpProj) {
                 const hp = st.aimHp && st.aimHp.alive && st.aimHp.unit === tgt ? st.aimHp : null;
                 const c = Math.cos(u.heading),
@@ -9268,7 +9268,7 @@ export class World {
     }
     let w = u.weapon;
     if (this.isPossessed(u) && u.weapons?.length > 1) {
-      w = u.weapons.find(g => g && g.proj && !/TORPEDO|MISSILE|BOMB/i.test(g.proj.name)) || w;
+      w = u.weapons.find(g => g && isGun(g.proj)) || w;
     }
     // (guns too hot to fire hold it; its torpedoes and missiles do not: sfheat.js)
     const hot = !!this.starfighterMode && gunsRest(u, this.time, this.isPossessed(u) ? null : skillOf(this, u).heatCare);
@@ -9507,7 +9507,7 @@ export class World {
     const ionOnly = !!this.starfighterMode && sfIonOnly(u),
       ionAlt = !!this.starfighterMode && sfAltFire(u) === 'ion';
     if (!fireAt || st.hpLaserCd > 0) return;
-    const laserHps = u.hardpoints?.filter(h => h.isWeapon && h.alive && h.proj && !/TORPEDO|MISSILE|BOMB/i.test(h.proj.name)) || [];
+    const laserHps = u.hardpoints?.filter(h => h.isWeapon && h.alive && isGun(h.proj)) || [];
     if (!laserHps.length) return;
     // Prefer non-ion laser hardpoints when multiple weapon types exist, but include all matching barrels across left/right pods.
     const pureLasers = laserHps.filter(h => !/ION/i.test(h.proj.name));

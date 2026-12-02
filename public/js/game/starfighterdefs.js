@@ -806,7 +806,7 @@ export function sfCraftFlight(type) {
 // as its main guns and the ion cannons as its alternate fire, and carries no torpedoes or missiles.
 export function sfIonOnly(unit) {
   if (!unit || unit.sfIonOnly !== undefined) return !!unit?.sfIonOnly;
-  const guns = (unit.hardpoints || []).filter(h => h.isWeapon && h.proj && !/TORPEDO|MISSILE|BOMB/i.test(h.proj.name));
+  const guns = (unit.hardpoints || []).filter(h => h.isWeapon && h.proj && !/TORPEDO|MISSILE|BOMB|ROCKET/i.test(h.proj.name)); // (isGun, sfheat.js)
   return (unit.sfIonOnly = !unit.weapon && guns.length > 0 && guns.every(h => /ION/i.test(h.proj.name)));
 }
 

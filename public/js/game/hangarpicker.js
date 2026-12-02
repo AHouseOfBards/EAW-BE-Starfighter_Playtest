@@ -4,6 +4,7 @@
 
 import { ALT_FIRE, altFireOf } from './sfaltfire.js';
 import { padMenuOpen } from './menupad.js';
+import { activePad } from './padcursor.js';
 import { SF_FACTIONS, fleetForFaction, rosterForFaction } from './starfightermode.js';
 import { starfighterProfileForType } from './starfighterdefs.js';
 import { db } from '../gamedata.js';
@@ -647,7 +648,7 @@ export class HangarPicker {
 
   pollGamepad() {
     if (typeof navigator === 'undefined' || !navigator.getGamepads || !this.roster.length) return;
-    const pad = [...navigator.getGamepads()].find(p => p && p.connected);
+    const pad = activePad();
     if (!pad) return;
 
     const btns = pad.buttons || [];
