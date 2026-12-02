@@ -25,7 +25,7 @@ const TICK = 1 / 30;
 const CLIP_KINDS = ['IDLE', 'DIE', 'DEPLOY', 'UNDEPLOY', 'BUILD'];
 const nothing = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => undefined });
 
-async function loadArt(types) {
+export async function loadArt(types) {
   const names = new Set(),
     seen = new Set();
   for (const t of types) if (t) modelsForType(t, null, names, seen);
