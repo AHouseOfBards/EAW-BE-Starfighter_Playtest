@@ -23,6 +23,7 @@ import { db } from '../gamedata.js';
 import { diminishingFirepower, normalDamage } from './diminishing.js';
 import { simRandom } from './simrandom.js';
 import { matchStation, pilotArmor } from './sfshipguns.js';
+import { floorAt } from './sffloor.js';
 import { sfFleetSpan } from './starfighterfleet.js';
 import { DS_VARIANTS } from './starfightermodes.js';
 
@@ -256,13 +257,21 @@ export const deepStrikeMethods = {
       for (const [k, name] of screens.entries()) {
         const flank = k % 2 ? 1 : -1;
         const want = { x: u.x + dir * Math.max(course ? b.hx + 1000 : b.hx * 0.6 + 1100, ahead), y: u.y + flank * Math.max(course ? b.hy * 0.6 + 400 : b.hy + 900, apart) };
-        // (out of any rocks, if that still keeps it clear)
-        const safe = this.clearOfHazards(want.x, want.y, 260, false, null, flank),
-          at = dir * (safe.x - u.x) >= ahead && flank * (safe.y - u.y) >= apart ? safe : want;
+        // Keep the cruiser clear of asteroid fields and scenery props without pulling it onto the target or off-map.
+        const ch = this.hullOf(name);
+        const cPad = Math.max(260, (ch ? Math.max(ch.hx, ch.hy) : 0) + 120);
+        const safe = this.clearOfHazards(want.x, want.y, cPad, false, null, flank);
+        const at =
+          dir * (safe.x - u.x) >= ahead && flank * (safe.y - u.y) >= apart
+            ? safe
+            : {
+                x: clamp(dir * (safe.x - u.x) >= ahead ? safe.x : u.x + dir * ahead, this.world.min.x + 260, this.world.max.x - 260),
+                y: clamp(flank * (safe.y - u.y) >= apart ? safe.y : u.y + flank * apart, this.world.min.y + 260, this.world.max.y - 260)
+              };
         const c = this.spawnCapital(st.owner, name, at.x, at.y, course ? course.heading : st.anchor.heading, 1.0, 'frigate', false, { exact: true });
         if (c) {
           c.sfCruiser = true;
-          if (course) this.joinCourse(c);
+          if (course) this.joinCourse(c, c.z || 0);
           c.maxHealth = Math.round(c.maxHealth * DS_CRUISER_POOL);
           c.health = c.maxHealth;
           if (c.maxShield > 0) {
@@ -329,7 +338,8 @@ export const deepStrikeMethods = {
     while (i < P.length - 1 && P[i].d < d) i++;
     const a = P[i - 1],
       b = P[i],
-      k = (d - a.d) / (b.d - a.d);
+      span = b.d - a.d,
+      k = span > 1e-6 ? (d - a.d) / span : 0;
     // (the heading turns evenly from one stretch to the next)
     const way = j => Math.atan2(P[j].y - P[j - 1].y, P[j].x - P[j - 1].x);
     const here = way(i),
@@ -360,15 +370,28 @@ export const deepStrikeMethods = {
 
   // The Flagship runs slowly across the defenders' rear for its jump point.
   setupFlagshipCourse(u) {
-    const w = this.world,
-      way = simRandom() < 0.5 ? -1 : 1,
-      cy = (w.min.y + w.max.y) / 2;
+    const w = this.world;
+    let way = simRandom() < 0.5 ? -1 : 1;
+    const cy = (w.min.y + w.max.y) / 2;
     const run = clamp(w.max.y - w.min.y - 2 * ((u.hitA || 500) + 1200), 400, DS_FLAGSHIP_RUN);
-    u.y = cy - (way * run) / 2;
-    const C = this.layCourse([{ x: u.x, y: u.y }, { x: u.x, y: u.y + way * run }], way);
+    const pad = Math.max(260, Math.max(u.hitA || 0, u.hitB || 0) + 120);
+    const safe = this.clearOfHazards(u.x, cy - (way * run) / 2, pad, false, u);
+    u.x = safe.x;
+    u.y = safe.y;
+    const fl = floorAt(w, u.x, u.y);
+    if (Number.isFinite(fl)) {
+      u.z = Math.max(u.z || 0, fl + (u.hitC || 0) - (u.hitZ || 0));
+      this.widenZLeash(u.z + (u.hitC || 0));
+    }
+    let endY = clamp(u.y + way * run, w.min.y + 260, w.max.y - 260);
+    if (Math.abs(endY - u.y) < 400) {
+      way = -way;
+      endY = clamp(u.y + way * run, w.min.y + 260, w.max.y - 260);
+    }
+    const C = this.layCourse([{ x: u.x, y: u.y }, { x: u.x, y: endY }], way);
     u.heading = C.heading;
     u.syncObj?.();
-    this.joinCourse(u);
+    this.joinCourse(u, u.z || 0);
     return C;
   },
 
@@ -403,7 +426,8 @@ export const deepStrikeMethods = {
     this.jumpPoint = { x: pts[48].x, y: pts[48].y, z: 0 };
     CONVOY_PLACES.forEach(([a, b, z], k) => {
       const p = this.coursePoint(a * gapA, b * gapB);
-      const u = this.spawnCapital(st.owner, this.pickFor(st, 'convoy'), p.x, p.y, p.heading, 1.0, 'convoy', false, { exact: true });
+      const safe = this.clearOfHazards(p.x, p.y, Math.max(220, Math.max(hull.hx, hull.hy) + 100), true);
+      const u = this.spawnCapital(st.owner, this.pickFor(st, 'convoy'), safe.x, safe.y, p.heading, 1.0, 'convoy', false, { exact: true });
       if (!u) return;
       u.sfTransport = true;
       u.sfRear = k >= DS_FRONT;
@@ -411,8 +435,11 @@ export const deepStrikeMethods = {
       u.hpDies = false;
       u.sfNoHp = true;
       this.scalePools(u, DS_TRANSPORT_POOL);
-      u.sfFlight = { course: true, along: a * gapA, across: b * gapB, z };
-      u.z = z;
+      const fl = floorAt(w, u.x, u.y);
+      const uz = Number.isFinite(fl) ? Math.max(z, fl + (u.hitC || 0) - (u.hitZ || 0)) : z;
+      if (Number.isFinite(fl)) this.widenZLeash(uz + (u.hitC || 0));
+      u.z = uz;
+      this.joinCourse(u, uz);
       u.syncObj?.();
       st.transports.push(u);
     });
@@ -423,12 +450,16 @@ export const deepStrikeMethods = {
         b = raiders * escB,
         z = k ? -60 : 60;
       const p = this.coursePoint(a, b);
-      const u = this.spawnCapital(st.owner, this.pickFor(st, 'escortFrigate'), p.x, p.y, p.heading, 1.0, 'escort', false, { exact: true });
+      const safe = this.clearOfHazards(p.x, p.y, Math.max(220, Math.max(escort.hx, escort.hy) + 100), true);
+      const u = this.spawnCapital(st.owner, this.pickFor(st, 'escortFrigate'), safe.x, safe.y, p.heading, 1.0, 'escort', false, { exact: true });
       if (!u) continue;
       u.sfCruiser = true;
       this.scalePools(u, DS_ESCORT_POOL);
-      u.sfFlight = { course: true, along: a, across: b, z };
-      u.z = z;
+      const fl = floorAt(w, u.x, u.y);
+      const uz = Number.isFinite(fl) ? Math.max(z, fl + (u.hitC || 0) - (u.hitZ || 0)) : z;
+      if (Number.isFinite(fl)) this.widenZLeash(uz + (u.hitC || 0));
+      u.z = uz;
+      this.joinCourse(u, uz);
       u.syncObj?.();
       st.escorts.push(u);
     }
@@ -654,9 +685,28 @@ export const deepStrikeMethods = {
   // The Tech 5 Starbase, with its own shields and weapons, deep in the defenders' half.
   spawnStation(st, typeName) {
     const t = db.type(typeName);
-    const at = this.placeHull(typeName, st.anchor.x, st.anchor.y, st.index === 0 ? -1 : 1);
+    const flank = st.index === 0 ? -1 : 1;
+    const me = this.hullOf(typeName);
+    const pad = Math.max(260, (me ? Math.max(me.hx, me.hy) : 0) + 120);
+    const safe = this.clearOfHazards(st.anchor.x, st.anchor.y, pad, false, null, flank);
+    let at = this.placeHull(typeName, safe.x, safe.y, flank);
+    // If placeHull clamped back toward an edge hazard, push radially clear and keep the hull in-bounds.
+    if (Math.hypot(at.x - safe.x, at.y - safe.y) > 10) {
+      const pushed = this.clearOfHazards(at.x, at.y, pad, false, null, 0);
+      const mx = (me?.hx || 140) + 120, my = (me?.hy || 140) + 120;
+      at = {
+        x: clamp(pushed.x, this.world.min.x + mx, Math.max(this.world.min.x + mx, this.world.max.x - mx)),
+        y: clamp(pushed.y, this.world.min.y + my, Math.max(this.world.min.y + my, this.world.max.y - my))
+      };
+    }
     const u = this.world.spawn(t, st.owner, at.x, at.y, st.anchor.heading);
     if (!u || u.isSquad) return null;
+    const fl = floorAt(this.world, u.x, u.y);
+    if (Number.isFinite(fl)) {
+      u.z = Math.max(u.z || 0, fl + (u.hitC || 0) - (u.hitZ || 0));
+      this.widenZLeash(u.z + (u.hitC || 0));
+      u.syncObj?.();
+    }
     u.sfRole = 'station';
     // No garrison of its own: the defenders are the battle order the mode sets up (its squadrons and cruisers), so a
     // mod's Starbase launches no patrol craft of its own.
