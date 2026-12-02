@@ -5,6 +5,7 @@
 
 import { sbfThrottle } from './battlefrontlog.js';
 import { skillOf } from './aidifficulty.js';
+import { meshHitNormal, solidOf } from './collmesh.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
 import { floorAt } from './sffloor.js';
 import { courseOf, gunSpeed } from './sfordnance.js';
@@ -607,6 +608,93 @@ function missilesAt(world, u) {
   return world._fotgShots.get(u) || NO_SHOTS;
 }
 
+// Look-ahead along a craft's path against a scenery prop's solid mesh when inside its box, so craft steer off
+// dock struts while flying cleanly through open hollow bays.
+const DOCK_LOOKAHEAD = 380;
+const _sceneryNormal = { x: 0, y: 0, z: 0 };
+function sceneryStrutAvoid(u, obs, dir, hx, hy) {
+  const mesh = obs.rawModel && solidOf(obs.rawModel);
+  const inv = obs.sfInv;
+  if (!mesh || !inv) return false;
+  const ux = u.x,
+    uy = u.y,
+    uz = u.z || 0;
+  const lx0 = inv[0] * ux + inv[4] * uy + inv[8] * uz + inv[12],
+    ly0 = inv[1] * ux + inv[5] * uy + inv[9] * uz + inv[13],
+    lz0 = inv[2] * ux + inv[6] * uy + inv[10] * uz + inv[14];
+  const pitch = u.pitch || 0,
+    cp = Math.cos(pitch);
+  let vx = hx * cp * DOCK_LOOKAHEAD,
+    vy = hy * cp * DOCK_LOOKAHEAD,
+    vz = Math.sin(pitch) * DOCK_LOOKAHEAD;
+  _sceneryNormal.x = _sceneryNormal.y = _sceneryNormal.z = 0;
+  let hit = meshHitNormal(
+    mesh,
+    lx0,
+    ly0,
+    lz0,
+    inv[0] * vx + inv[4] * vy + inv[8] * vz,
+    inv[1] * vx + inv[5] * vy + inv[9] * vz,
+    inv[2] * vx + inv[6] * vy + inv[10] * vz,
+    _sceneryNormal
+  );
+  if (hit === null || hit < 0 || hit > 1) {
+    // Also check along the intended goal direction so craft do not turn directly into a strut.
+    const gx = dir.gx - ux,
+      gy = dir.gy - uy,
+      gz = (dir.gz ?? uz) - uz,
+      gl = Math.hypot(gx, gy, gz);
+    if (gl > 1) {
+      const k = DOCK_LOOKAHEAD / gl;
+      vx = gx * k;
+      vy = gy * k;
+      vz = gz * k;
+      _sceneryNormal.x = _sceneryNormal.y = _sceneryNormal.z = 0;
+      hit = meshHitNormal(
+        mesh,
+        lx0,
+        ly0,
+        lz0,
+        inv[0] * vx + inv[4] * vy + inv[8] * vz,
+        inv[1] * vx + inv[5] * vy + inv[9] * vz,
+        inv[2] * vx + inv[6] * vy + inv[10] * vz,
+        _sceneryNormal
+      );
+    }
+  }
+  if (hit === null || hit < 0 || hit > 1) return false;
+  // Transform local outward surface normal back to world space (sfInv's upper 3x3 transpose, normalized).
+  // meshHitNormal already orients _sceneryNormal against the incoming ray.
+  const nlx = _sceneryNormal.x,
+    nly = _sceneryNormal.y,
+    nlz = _sceneryNormal.z;
+  let nx = inv[0] * nlx + inv[1] * nly + inv[2] * nlz,
+    ny = inv[4] * nlx + inv[5] * nly + inv[6] * nlz,
+    nz = inv[8] * nlx + inv[9] * nly + inv[10] * nlz;
+  const nLen = Math.hypot(nx, ny, nz) || 1;
+  nx /= nLen;
+  ny /= nLen;
+  nz /= nLen;
+  const push = clamp(1.35 - hit, 0.45, 1.35) * DOCK_LOOKAHEAD;
+  const horiz = Math.hypot(nx, ny);
+  if (horiz < 0.25) {
+    // Horizontal strut/floor/roof: keep flying forward while climbing or diving cleanly clear.
+    dir.gx = ux + hx * push;
+    dir.gy = uy + hy * push;
+    dir.gz = clamp(uz + (nz >= 0 ? 1 : -1) * push, Z_LEASH_MIN, Z_LEASH_MAX);
+  } else {
+    const hnx = nx / horiz,
+      hny = ny / horiz;
+    const side = hx * hny - hy * hnx >= 0 ? 1 : -1;
+    const tx = -hny * side,
+      ty = hnx * side;
+    dir.gx = ux + (hnx * 0.95 + tx * 0.55) * push;
+    dir.gy = uy + (hny * 0.95 + ty * 0.55) * push;
+    dir.gz = clamp(uz + nz * push * 0.85, Z_LEASH_MIN, Z_LEASH_MAX);
+  }
+  return true;
+}
+
 // Smoothly steers a fighter's goal around nearby capital ships / stations (tangential hull-skim, never radial bounce.)
 function applyObstacleAvoidance(world, u, dir) {
   if (!dir || !world.units || !world.units.length) return dir;
@@ -626,6 +714,10 @@ function applyObstacleAvoidance(world, u, dir) {
     if (ex > b || ex < -b || ey > b || ey < -b || ez > b || ez < -b) continue;
     const obs = obsList[i];
     if (obs === u) continue;
+    if (obs.isScenery && obs.rawModel && obs.sfInv) {
+      if (sceneryStrutAvoid(u, obs, dir, hx, hy)) break;
+      continue;
+    }
     const safeR = obs.hitRadius + 65;
     const dx = u.x - obs.x;
     const dy = u.y - obs.y;
