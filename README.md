@@ -7,10 +7,11 @@ own copy of the game.
 
 ## What's new in this playtest
 
-- **Three Starfighter modes:** **Flash Action**, **Fleet Battle** and **Deep Strike**, playable in Skirmish and
-  Multiplayer with the base game, *Thrawn's Revenge*, *Fall of the Republic* or *Empire at War Remake*.
-- **Fleet Battle:** starfighters fight between two full-size fleets of capital ships, cruisers, frigates and corvettes
-  stacked across 3D lanes, with 32 squadrons a side (or 16, in the advanced options).
+- Three Starfighter modes, Flash Action, Fleet Battle and Deep Strike, alone or online, with the base game,
+  *Thrawn's Revenge*, *Fall of the Republic* or *Empire at War Remake*.
+- Flight Academy, a solo tutorial that teaches one control at a time.
+- In Fleet Battle, starfighters fight between two full-size fleets of capital ships, cruisers, frigates and corvettes,
+  with 32 squadrons a side (or 16, in the advanced options).
 
 ## What you need
 
@@ -34,26 +35,38 @@ You can play the Starfighter modes with the base game or with one of these mods:
 | --- | --- |
 | Thrawn's Revenge | `...\steamapps\workshop\content\32470\1125571106` |
 | Fall of the Republic | `...\steamapps\workshop\content\32470\1976399102` |
+| Empire at War Remake | `...\steamapps\workshop\content\32470\1770851727` |
 
 Subscribe to the mod on Steam. On the start page, click **Add a mod folder**, pick the mod's folder and turn the mod
 on. Only factions with a full Starfighter roster are offered in the Starfighter menus.
 
 ## How to play
 
-Under **Skirmish**, pick a mode from the game type list, then choose a map and your faction. Before each launch, pick
-your craft in the **Hangar** (four free craft, two Elite craft for 500 Battle Points, and two Heroes for 2,200 or 2,800
-BP).
+Open **Starfighter Command** from the main menu.
+
+- **Single Player:** pick Flash Action, Fleet Battle or Deep Strike, then choose a map and your faction.
+- **Flight Academy:** start the tutorial. It needs no setup and asks you to confirm before it starts.
+- **Multiplayer:** host a battle or join one (see below).
+
+Before each launch, pick your craft in the **Hangar**: four free craft, two Elite craft for 500 Battle Points (BP) and
+two Heroes for 2,200 or 2,800 BP.
+
+### Flight Academy
+
+New to flying? Start here. You fly your side's X-wing (an ARC-170 in *Fall of the Republic*) beside a target ship and
+one drone fighter, and neither of them shoots back. Each lesson teaches one control, and the next starts only when you
+have used it. Your craft cannot be destroyed.
 
 ### The three modes
 
 - **Flash Action.** Win the opening dogfight to attack first, then destroy the enemy frigates and their flagship. Kills
   and damage raise your side's morale, and enough morale takes the offense from the other side. Up to 10 squadrons a
   side, for up to 20 minutes.
-- **Fleet Battle.** Dogfight in the middle of two full-size fleets. Each side starts with 500 tickets (250 with 16 squadrons) and loses 1 for
-  each of its starfighters shot down and 15 for each of its corvettes. The first side to run out loses; after 20
+- **Fleet Battle.** Dogfight in the middle of two full-size fleets. Each side starts with 500 tickets (250 with 16
+  squadrons) and loses 1 for each of its starfighters shot down and 15 for each of its corvettes. The first side to run out loses; after 20
   minutes, the side with more tickets wins. 32 squadrons a side, or 16 in the advanced options, on large maps only.
-- **Deep Strike.** Attack or defend one target: a lone flagship, a Starbase or a convoy of six transports. The attackers
-  have limited tickets to break through the escorts and destroy it before it escapes or help arrives. Bomber strikes do
+- **Deep Strike.** Attack or defend one target: a lone flagship, a starbase or a convoy of six transports. The attackers
+  have limited tickets to break through its cruisers or escorts and destroy it before it escapes or help arrives. Bomber strikes do
   most of the damage, so protect your side's and intercept the enemy's. In a convoy raid, one transport that escapes
   wins it for the defenders. Up to 5 squadrons a side.
 
@@ -67,6 +80,7 @@ BP).
 | Throttle up / down | W / S |
 | Roll left / right | A / D |
 | Afterburner boost | Shift |
+| Level out | R |
 | Target ahead / target nearest enemy | T / E |
 | Target my attacker / cycle targets | G / F |
 | Cycle target hardpoints | Q |
@@ -75,6 +89,7 @@ BP).
 | Look behind (hold) | B |
 | Wingmen: attack my target, cover me, form up | 1, 2, 3 |
 | Show all controls | K |
+| Pause (solo) | P or Space |
 | Scoreboard, online (hold) | P |
 | Chat (multiplayer) | Enter |
 
@@ -82,10 +97,10 @@ You can change the flying keys in the keyboard options, on the **Flight Controls
 
 ## Join a battle (multiplayer)
 
-1. Open **Multiplayer** from the main menu.
-2. **To join a battle:** pick any open Starfighter battle in the game list and click **Join**. You can join a battle
+1. Open **Starfighter Command** from the main menu, then **Multiplayer**.
+2. **To join a battle:** pick any Starfighter battle in the list and click **Join**. You can join a battle
    while it is already being fought, pick your craft in the Hangar and jump straight in.
-3. **To host a battle:** click **Host**, choose a Starfighter mode, a map and your faction, and start. The battle begins
+3. **To host a battle:** click **Host a Battle**, choose a Starfighter mode, a map and your faction, and start. The battle begins
    at once and appears in the game list for other pilots to join.
 4. Up to 16 pilots can fly in one battle (up to 8 a side in Flash Action and Fleet Battle, or 5 a side in Deep Strike).
    Make sure you have the same mod and load order active as the host.
