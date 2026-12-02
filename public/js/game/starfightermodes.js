@@ -45,6 +45,14 @@ export const SF_MODES = {
     area: 12200,
     about:
       'A raid on a lone capital ship, a starbase or a convoy of six transports. Attackers have limited tickets to break through its escorts and destroy it before it escapes or help arrives. If one transport escapes, the defenders win. Bomber strikes do most of the damage. Defenders respawn without limit.'
+  },
+  // Flying lessons, alone, in one craft of each game (flightacademy.js). It needs no setup and takes no map choice.
+  flight_academy: {
+    label: 'Flight Academy',
+    title: 'FLIGHT ACADEMY',
+    squads: 1,
+    solo: true,
+    about: 'Learn to fly, one control at a time, against a target ship that does not shoot back and one drone fighter. Your craft cannot be destroyed.'
   }
 };
 
@@ -59,7 +67,8 @@ const ALIASES = {
   bf2: 'bf2_fleet_battle',
   classic: 'bf2_fleet_battle',
   deep: 'deep_strike',
-  strike: 'deep_strike'
+  strike: 'deep_strike',
+  academy: 'flight_academy'
 };
 
 // The mode key for a key or alias, or null when it names no starfighter mode.
