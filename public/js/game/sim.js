@@ -1180,7 +1180,10 @@ export class Unit {
     const destroyable = this.hardpoints.filter(h => h.destroyable);
     this.hpDriven = destroyable.length > 0;
     this.hpDies = this.hpDriven && t.bool('Should_Be_Destroyed_When_All_Hardpoints_Destroyed', true);
-    if (db.type(t.list('Projectile_Types')[0]) && !this.hardpoints.some(h => h.isWeapon)) {
+    // (in a Starfighter battle a fighter whose hardpoints carry only ordnance keeps its own guns too: a mod may give its
+    // lasers as Projectile_Types and its launcher as a hardpoint)
+    const hpGuns = this.hardpoints.some(h => h.isWeapon && (!this.world?.starfighterMode || !this.isFighter || isGun(h.proj)));
+    if (db.type(t.list('Projectile_Types')[0]) && !hpGuns) {
       const muzzles = this.model ? this.stillModel(() => this.modelMuzzles()) : [],
         scatter = o => new Map(o.tuples('Targeting_Fire_Inaccuracy').map(([c, v]) => [c.toUpperCase(), parseFloat(v)])),
         own = scatter(t),
