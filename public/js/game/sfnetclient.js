@@ -839,13 +839,17 @@ export const clientMethods = {
     for (const [id, T] of this.track) {
       const u = this.byId.get(id);
       if (!u || u.dead || !T.s.length) continue;
+      // (b: the first snapshot at or after the clock, else the newest; a: the one before b. Their times only rise, and
+      // the clock is near the newest, so the search runs from the newest back.)
       const S = T.s;
-      let a = S[0],
-        b = S[0];
-      for (let i = 0; i < S.length; i++) {
+      let i = S.length - 1,
+        a,
+        b;
+      if (S[i].t < c) a = b = S[i];
+      else {
+        while (i > 0 && S[i - 1].t >= c) i--;
         b = S[i];
-        if (S[i].t >= c) break;
-        a = S[i];
+        a = S[i > 0 ? i - 1 : 0];
       }
       // Past the newest news, a ship sent less often than every snapshot (ships, far fighters) goes on as it was going,
       // for at most one more gap between its news, instead of stopping until the next.
