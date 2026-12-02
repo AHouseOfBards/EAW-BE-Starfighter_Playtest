@@ -125,16 +125,17 @@ export function normalizeLaunched(f) {
 }
 
 // Bomber strikes: every faction's strike should land about as hard, whatever its bombers carry. A squadron's torpedo
-// payload (craft x torpedoes x torpedo damage) against STRIKE_PAYLOAD gives the weight its strike craft hit with:
-// a three-ship Y-Wing or Skipray flight carries little more than half what a four-ship TIE Bomber wing does.
-const STRIKE_PAYLOAD = 8000;
+// damage per second (craft x torpedo damage / seconds between torpedoes) against STRIKE_DPS gives the weight its strike
+// craft's torpedoes and missiles hit ships with: a three-ship Y-Wing flight fires about two thirds of what a four-ship
+// TIE Bomber wing does.
+const STRIKE_DPS = 200;
 export function strikeWeight(sq) {
   const lead = sq?.isSquad ? sq.fighters[0] : sq;
   if (!lead) return 1;
   const p = starfighterProfileForType(lead.type);
   const craft = (sq.isSquad && (sq.members?.length || sq.type?.list?.('Squadron_Units')?.length)) || 1;
-  const payload = craft * (p?.torpMax || 0) * (p?.torpCapDmg || 0);
-  return payload > 0 ? Math.max(0.6, Math.min(2, STRIKE_PAYLOAD / payload)) : 1;
+  const dps = p?.torpReload > 0 ? (craft * (p.torpCapDmg || 0)) / p.torpReload : 0;
+  return dps > 0 ? Math.max(0.6, Math.min(2, STRIKE_DPS / dps)) : 1;
 }
 
 export function isBomberType(type) {

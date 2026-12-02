@@ -781,7 +781,9 @@ function fleetOf(row, identity, source) {
   fleet.raider = row.roles?.raider || first('corvette');
   fleet.cruiser = row.roles?.line || entryName(ships.corvette[ships.corvette.length - 1]) || null;
   fleet.aiFighters = row.aiFighters || [];
-  fleet.aiBombers = row.aiBombers || [];
+  // (a strike flies the free bombers: a bomber the Hangar sells for Battle Points comes only when a pilot buys it)
+  const free = (row.aiBombers || []).filter(k => !((row.roster || []).find(r => r.key === k)?.bp > 0));
+  fleet.aiBombers = free.length ? free : row.aiBombers || [];
   fleet.roster = row.roster || [];
   markCraft(row, SF_SOURCES[source]);
   markShips(row, SF_SOURCES[source]);
