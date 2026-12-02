@@ -86,7 +86,8 @@ export const LESSONS = [
     title: 'STEER',
     text: 'STEER WITH {AIM} · TURN LEFT, RIGHT, UP AND DOWN',
     unlock: ['AIM'],
-    done: (c, s) => (s.turned || 0) > 2.6
+    // (each of the four ways, this far)
+    done: (c, s) => ['yawL', 'yawR', 'up', 'down'].every(k => (s[k] || 0) > STEER_EACH)
   },
   {
     id: 'throttle',
@@ -103,7 +104,7 @@ export const LESSONS = [
     title: 'ROLL',
     text: 'ROLL LEFT WITH {FLIGHT_ROLL_LEFT} AND RIGHT WITH {FLIGHT_ROLL_RIGHT} · {FLIGHT_LEVEL} LEVELS YOU OUT',
     unlock: ['FLIGHT_ROLL_LEFT', 'FLIGHT_ROLL_RIGHT', 'FLIGHT_LEVEL'],
-    done: (c, s) => (s.left || 0) > 0.5 && (s.right || 0) > 0.5
+    done: (c, s) => (s.left || 0) > 0.5 && (s.right || 0) > 0.5 && !!s.levelled
   },
   {
     id: 'boost',
@@ -142,7 +143,8 @@ export const LESSONS = [
     unlock: ['ALT_FIRE'],
     needs: c => starfighterCapabilities(c.lead).canTorp,
     start: (c, s) => (s.ammo = c.ui.torpAmmo ?? 0),
-    done: (c, s) => (c.ui.torpAmmo ?? 0) < s.ammo
+    // (a torpedo only counts fired with a lock; a missile has none)
+    done: (c, s) => (c.ui.torpAmmo ?? 0) < s.ammo && (isMissile(c) || !!s.locked)
   },
   {
     id: 'alt',
@@ -215,6 +217,8 @@ export const LESSONS = [
   }
 ];
 
+// How far (radians) the steering lesson wants the craft turned each way: left, right, up and down.
+const STEER_EACH = 0.4;
 const isMissile = c => starfighterCapabilities(c.lead).ordnanceKind === 'missile';
 const deadHardpoints = t => (t?.hardpoints || []).filter(h => !h.alive).length;
 
@@ -291,15 +295,22 @@ export class AcademyLessons {
     const s = this.state,
       L = c.lead;
     if (this.last) {
-      let dh = Math.abs((L.heading || 0) - this.last.h);
-      if (dh > Math.PI) dh = 2 * Math.PI - dh;
-      s.turned = (s.turned || 0) + dh + Math.abs((L.pitch || 0) - this.last.p);
+      let dh = (L.heading || 0) - this.last.h;
+      if (dh > Math.PI) dh -= 2 * Math.PI;
+      if (dh < -Math.PI) dh += 2 * Math.PI;
+      const dp = (L.pitch || 0) - this.last.p;
+      if (dh > 0) s.yawL = (s.yawL || 0) + dh;
+      else s.yawR = (s.yawR || 0) - dh;
+      if (dp > 0) s.up = (s.up || 0) + dp;
+      else s.down = (s.down || 0) - dp;
     }
     this.last = { h: L.heading || 0, p: L.pitch || 0 };
     const roll = this.ui.ctl?.roll || 0;
     if (roll > 0.4) s.left = (s.left || 0) + dt;
     if (roll < -0.4) s.right = (s.right || 0) + dt;
     if ((c.fi.boostVisual || 0) > 0.3) s.boost = (s.boost || 0) + dt;
+    if ((this.ui.levelTimer || 0) > 0) s.levelled = true;
+    if ((this.ui.torpedoLockTimer || 0) >= 2) s.locked = true;
   }
 
   // Starts lesson `i`, skipping any this craft has nothing for.
