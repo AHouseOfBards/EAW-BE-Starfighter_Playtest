@@ -1270,7 +1270,8 @@ export class Unit {
 
   finishHardpoints() {
     if (this.hpColl) this.collR = Math.max(this.collR || 0, ...this.hpColl.map(p => p.r * this.scale));
-    if (this.hpShapeColl) this.collR = Math.max(this.collR || 0, ...this.hpShapeColl.map(p => p.r * this.scale));
+    if (this.hpShapeColl && (this.world?.starfighterMode || this.world?.sfModeAside || this.world?.fotgAI))
+      this.collR = Math.max(this.collR || 0, ...this.hpShapeColl.map(p => p.r * this.scale));
     for (const h of this.hardpoints) h.route = h.mesh ? this.hardpoints.find(o => o.mesh === h.mesh) : null;
   }
 
@@ -4743,6 +4744,7 @@ export class World {
     const C = VIS_CELL,
       grid = this.visGrid || (this.visGrid = new Map());
     const occ = (this._visOcc ||= []);
+    const flown = this.possessedEntityId > 0 || this.possessedIds?.size > 0;
     for (const cell of occ) {
       cell.units.length = 0;
       cell.unseen.fill(0);
@@ -4794,8 +4796,8 @@ export class World {
     box.length = 0;
     for (const o of units) {
       if (o.dead || o.player.id < 0) continue;
-      const reachBase = this.isPossessed(o) ? Math.max(o.revealRange, 1800) : o.revealRange;
-    const reach = Math.max(reachBase + maxHit, 160);
+      const reachBase = flown && this.isPossessed(o) ? Math.max(o.revealRange, 1800) : o.revealRange;
+      const reach = Math.max(reachBase + maxHit, 160);
       if (!(reach >= 0)) continue;
       const key = o.squad || o;
       let g = groups.get(key);
@@ -4833,7 +4835,7 @@ export class World {
         const o = g[i - 1];
         sx += o.x;
         sy += o.y;
-        const rr = this.isPossessed(o) ? Math.max(o.revealRange, 1800) : o.revealRange;
+        const rr = flown && this.isPossessed(o) ? Math.max(o.revealRange, 1800) : o.revealRange;
         if (rr > maxReach) maxReach = rr;
       }
       const gcx = sx / (g.length / 2),
@@ -4856,7 +4858,7 @@ export class World {
             const o = g[i],
               b = g[i + 1];
             if (ix < box[b] || ix > box[b + 1] || iy < box[b + 2] || iy > box[b + 3]) continue;
-            const r = u.cloaked ? 160 : (this.isPossessed(o) ? Math.max(o.revealRange, 1800) : o.revealRange) + u.hitRadius;
+            const r = u.cloaked ? 160 : (flown && this.isPossessed(o) ? Math.max(o.revealRange, 1800) : o.revealRange) + u.hitRadius;
             if (dist2(u, o) <= r * r) {
               u.visMask |= bit;
               cell.unseen[slot]--;
@@ -6118,7 +6120,7 @@ export class World {
     // In Fleet Battle, set-piece capitals/frigates reserve their big turbolasers/ion cannons strictly for enemy
     // ships (never shooting tiny fighters with heavy guns) and spread fire across multiple targets.
     const spreadFire = !!(u.sfSetPiece && this.starfighterMode?.rules.spreadFire);
-    const hpProjName = String(hp.proj?.name || hp.def?.name || '');
+    const hpProjName = spreadFire ? String(hp.proj?.name || hp.def?.name || '') : '';
     const isBigGun = spreadFire && /TURBO|ION|HEAVY|TORP|MISSILE/i.test(hpProjName) && !/ANTI_FIGHTER|SMALL_LASER|POINT_DEFENSE/i.test(hpProjName);
     if (isBigGun && had && had.isFighter) {
       best = null;
@@ -8801,8 +8803,13 @@ export class World {
     for (const u of this.units) if (u.isFighter && !u.dead && !u.hyper && u.l1x !== undefined) shiftHistory(u);
     const moved = this.fighterMoves.run(dt);
     const fireFrom = performance.now();
+    const plain = !this.starfighterMode && !this.fotgAI;
     for (const u of moved) {
       if (u.dead || u.suspended) continue;
+      if (plain && !this.isPossessed(u)) {
+        this.firePlainFighter(u, dt);
+        continue;
+      }
       if (this.isPossessed(u) && u.fstate.battlefrontPose) {
         const bp = u.fstate.battlefrontPose;
         u.x = bp.x;
@@ -8849,6 +8856,42 @@ export class World {
     }
     this.stepTimes.move += fireFrom - moveFrom;
     this.stepTimes.fire += performance.now() - fireFrom;
+  }
+
+  // A plain RTS battle's fighters (no flight, no Starfighter mode, not flown by a player) fire as the RTS has them.
+  // It is a function of its own, as a battle has hundreds of them, and fireFighterWeapons is slower for them.
+  firePlainFighter(u, dt) {
+    const st = u.fstate,
+      fireAt = st.fireAt;
+    st.fireAt = null;
+    const w = u.weapon;
+    if (u.cloaked) return;
+    if (!w) {
+      if (u.hasWeapons) this.updateFighterHardpoints(u, dt, fireAt && fireAt.isSquad ? this.nearestOf(fireAt, u) : fireAt, st);
+      return;
+    }
+    if (w.pulsesLeft > 0) {
+      w.pulseTimer -= dt;
+      if (w.pulseTimer > 0) return;
+      if (!fireAt || fireAt.dead || (fireAt.isSquad && !fireAt.fighters.length)) {
+        w.pulsesLeft = 0;
+        return;
+      }
+      if (this.canShoot(u, w) && this.fireFighter(u, w, fireAt, false)) this.pulseDone(u, w);
+      return;
+    }
+    w.cooldown -= dt;
+    if (w.cooldown > 0 || !fireAt || st.mode === 'break') return;
+    const near = fireAt.isSquad ? this.nearestOf(fireAt, u) : fireAt;
+    if (!near) return;
+    const dx = near.x - u.x,
+      dy = near.y - u.y;
+    const reach = w.range + near.hitRadius;
+    if (!near.free && dx * dx + dy * dy > reach * reach) return;
+    if (!this.canShoot(u, w)) return;
+    w.pulsesLeft = w.pulses;
+    if (this.fireFighter(u, w, fireAt, true)) this.pulseDone(u, w);
+    else w.pulsesLeft = 0;
   }
 
   fireFighterWeapons(u, dt) {
@@ -9060,7 +9103,7 @@ export class World {
     }
     if (!this.canShoot(u, w)) return;
     w.pulsesLeft = w.pulses;
-    if (this.fireFighter(u, w, near, true)) this.pulseDone(u, w);
+    if (this.fireFighter(u, w, isPlayerFighter || this.fotgAI || this.starfighterMode ? near : fireAt, true)) this.pulseDone(u, w);
     else w.pulsesLeft = 0;
   }
 
@@ -9336,10 +9379,12 @@ export class World {
       y: 0,
       z: 0
     };
+    // (a craft flown as a starfighter fires from its guns as it banks and along its pitch; an RTS fighter as upstream)
+    const flown = !!(this.fotgAI || this.starfighterMode) || this.isPossessed(u);
     const c = Math.cos(u.heading),
       s = Math.sin(u.heading),
       p = u.pitch || 0,
-      r = u.roll || 0,
+      r = flown ? u.roll || 0 : 0,
       cr = Math.cos(r),
       sr = Math.sin(r),
       ry = m.y * cr + m.z * sr,
@@ -9447,7 +9492,7 @@ export class World {
       shotType,
       w.inaccuracy,
       isPlayer || (w.forward ??= u.type.bool('Fires_Forward'))
-        ? { range: shotRange, forward: u.heading, pitch: p, aimDir, damage: shotDmg, alt: w.alt }
+        ? { range: shotRange, forward: u.heading, pitch: flown ? p : undefined, aimDir, damage: shotDmg, alt: w.alt }
         : { range: shotRange, cone: this.fireConeOf(u), aimDir, damage: shotDmg, alt: w.alt }
     );
     if (!ok) return false;

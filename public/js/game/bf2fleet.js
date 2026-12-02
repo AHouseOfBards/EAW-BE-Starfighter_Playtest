@@ -68,13 +68,14 @@ const ROAMERS = 2; // corvettes and gunboats per side that dart about the battle
 const ROAMER_EVERY = 30; // seconds before a lost roamer is replaced
 // The longest a lane runs (units), centred on the map: on a huge or massive map the battle stays one battle.
 const MAX_LANE = 12000;
+const FIELD = 17000; // the widest and longest the fleets' part of the map can be
 // Hangar ships sit this far outside the lanes.
 const HANGAR_BACK = 1400;
 // Command ships: the room they keep from the edge of the map, how far apart their sides are, how high the middles of
 // their hulls are (lower where something on the map is in the way), and how much of the length of the longest that fits
 // another must have to be picked instead of it.
 const COMMAND_ROOM = 1000;
-const COMMAND_GAP = 1800;
+const COMMAND_GAP = 3000;
 const COMMAND_Z = -2600;
 const COMMAND_SHARE = 0.75;
 // Room a fighter has to fly under the lowest hull (and over the highest) before its altitude leash pulls it back.
@@ -253,7 +254,7 @@ export const bf2Methods = {
   bf2ClassType(st, cls) {
     const f = st.fleet;
     if (cls === 'cruiser') return f.cruiser || f.convoy;
-    return this.pickFor(st, { flagship: 'capital', heavy: 'cruiser', frigate: 'frigate' }[cls]);
+    return this.pickFor(st, { flagship: 'capital', heavy: f.ships.heavy ? 'heavy' : 'cruiser', frigate: 'frigate' }[cls]);
   },
 
   // What planning a course needs to know of the ship that flies it.
@@ -262,7 +263,7 @@ export const bf2Methods = {
     return hull && { st, cls, slots: [{ cls, type, hull, ship: null, openAt: 0 }], half: hull.hy, len: 2 * hull.hx };
   },
 
-  // The part of the map the fleets fight over: between the Hangar ships, and no longer than MAX_LANE.
+  // The part of the map the fleets fight over: between the Hangar ships, and no wider or longer than FIELD.
   bf2Field(sides) {
     const w = this.world,
       width = w.max.x - w.min.x;
@@ -272,8 +273,8 @@ export const bf2Methods = {
     return {
       cx: (w.min.x + w.max.x) / 2,
       cy: (w.min.y + w.max.y) / 2,
-      spanX: Math.min(MAX_LANE + 3000, Math.max(4000, width - 2 * room)),
-      spanY: Math.min(MAX_LANE + 3000, Math.max(4000, w.max.y - w.min.y - 2 * EDGE))
+      spanX: Math.min(FIELD, Math.max(4000, width - 2 * room)),
+      spanY: Math.min(FIELD, Math.max(4000, w.max.y - w.min.y - 2 * EDGE))
     };
   },
 

@@ -303,7 +303,7 @@ export function unregisterPadDialog(veil) {
 // scoreboard, or a menu it reaches.
 function padReaches() {
   const g = game();
-  if (g && !g.setup?.attract) return !!(g.world?.starfighterMode || g.ui?.direct);
+  if (g && !g.setup?.attract) return !!(g.world?.starfighterMode || g.ui?.ctl?.battlefront);
   const i = top();
   return i >= 0 && padScopeOf(dialogs, i, g) !== false;
 }

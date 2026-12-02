@@ -2198,7 +2198,6 @@ class Game {
     this.lock = new Lockstep(this, this.setup.net);
     progress('Waiting for the other players', 1);
     await this.lock.ready();
-    if (this.lock.lost) throw new Error('Connection lost while loading');
     if (window.autofireDefault) this.command({ c: 'autofire', on: true });
     this.missTicker = ticker(TICK * 1000, () => this.missedFrame());
   }

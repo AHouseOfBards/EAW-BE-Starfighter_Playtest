@@ -252,7 +252,9 @@ class Link {
   sendFast(msg) {
     const s = this.fast && this.mode === 'direct' && this.fast.readyState === 'open' ? JSON.stringify(msg) : null;
     if (s && s.length <= FAST_MAX) {
-      // (an unordered message a backed-up channel would deliver late is worth nothing: the next one replaces it)
+      if (!this.session.watchHost) return this.fast.send(s);
+      // (in a starfighter battle an unordered message a backed-up channel would deliver late is worth nothing: the next
+      // one replaces it)
       if (this.fast.bufferedAmount > FAST_BACKLOG) return;
       try {
         this.fast.send(s);
@@ -492,7 +494,8 @@ export class NetSession extends Emitter {
       const n = msg.n,
         key = from + ':' + msg._part;
       const i = msg.i;
-      if (!Number.isInteger(n) || n < 2 || n > (from === 0 ? MAX_PARTS : PEER_PARTS) || !Number.isInteger(i) || i < 0 || i >= n) return;
+      // (in a starfighter battle, watchHost, only the host sends big messages)
+      if (!Number.isInteger(n) || n < 2 || n > (from === 0 || !this.watchHost ? MAX_PARTS : PEER_PARTS) || !Number.isInteger(i) || i < 0 || i >= n) return;
       if (typeof msg.s !== 'string' || msg.s.length > PART) return;
       let got = this.pieces.get(key);
       if (!got) {
@@ -500,7 +503,7 @@ export class NetSession extends Emitter {
         if (open.length >= MAX_OPEN_PARTS) this.pieces.delete(open.shift());
         // (all of a peer's open split messages together: no more pieces than the largest one message may have)
         let held = open.reduce((t, k) => t + this.pieces.get(k).n, 0);
-        while (open.length && held + n > MAX_PARTS) {
+        while (this.watchHost && open.length && held + n > MAX_PARTS) {
           held -= this.pieces.get(open[0]).n;
           this.pieces.delete(open.shift());
         }
