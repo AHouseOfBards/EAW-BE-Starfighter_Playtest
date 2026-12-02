@@ -185,10 +185,10 @@ export function applyDirect(w, id, m, actor = null) {
     }
     return null;
   };
-  const owner = actor || w.viewer;
   const e = find(id);
   if (!e) return;
-  if (owner && e.player !== owner) return;
+  // (a command from a player touches only that player's craft; with none, steering is the viewer's, as upstream)
+  if (actor && e.player !== actor) return;
   if (!m) {
     if (e.direct?.battlefront) sbfLog('Worker', `released direct control on entity ${e.id}`);
     e.direct = null;
@@ -198,7 +198,7 @@ export function applyDirect(w, id, m, actor = null) {
     }
     return;
   }
-  if (e.dead) return;
+  if (e.dead || (!actor && e.player !== w.viewer)) return;
   if (!e.direct) {
     e.setOrder({ kind: 'idle' });
     e.direct = directState();

@@ -134,11 +134,21 @@ export class ChaseView {
   }
 
   enter(x, y, z, size, heading, start = 0, obj = null, scale = 0) {
-    this.fit(size, obj, scale);
-    this.min = this.size * 1.8;
+    // (the game's own chase view of a unit under direct control is framed as upstream frames it)
+    const orbit = this.mode === 'orbit';
+    if (orbit) {
+      this.size = Math.max(4, size || 20);
+      this.height = this.size * 0.5;
+      this.centerZOffset = 0;
+      if (obj) {
+        _box.setFromObject(obj);
+        if (!_box.isEmpty()) this.height = Math.min(this.size * 4, Math.max(this.size * 0.2, _box.max.z - z));
+      }
+    } else this.fit(size, obj, scale);
+    this.min = this.size * (orbit ? 1.6 : 1.8);
     this.max = Math.max(this.size * 40, start * 8);
     if (!this.on && this.k <= 0) {
-      this.dist = Math.min(this.max, Math.max(this.min, this.size * 4.4, start));
+      this.dist = Math.min(this.max, Math.max(this.min, this.size * (orbit ? 4.5 : 4.4), start));
       this.yaw = heading || 0;
       this.pitch = 0.18;
     }
