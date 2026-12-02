@@ -561,6 +561,18 @@ function bigShipObstacles(world) {
   }
   // the map's decorations in the Starfighter modes (main.js placeScenery)
   if (world.starfighterMode) for (const o of world.sfScenery || []) if (o.hitRadius >= 55) list.push(o);
+  // and where each is, with how near a craft must be along each axis to be looked at (applyObstacleAvoidance), in one
+  // array, so the many it passes over are passed over without reading each ship
+  const n = list.length,
+    box = world._fotgObsBox?.length >= n * 4 ? world._fotgObsBox : (world._fotgObsBox = new Float64Array(Math.max(64, n * 8)));
+  for (let i = 0; i < n; i++) {
+    const o = list[i],
+      near = (o.hitRadius + 65) * 1.4;
+    box[i * 4] = o.x;
+    box[i * 4 + 1] = o.y;
+    box[i * 4 + 2] = o.z || 0;
+    box[i * 4 + 3] = world.starfighterMode ? Math.max(near, (o.hitA || 0) + HULL_MARGIN) : near;
+  }
   return (world._fotgObs = list);
 }
 
@@ -601,8 +613,18 @@ function applyObstacleAvoidance(world, u, dir) {
   const obsList = bigShipObstacles(world);
   if (!obsList.length) return dir;
   const hx = Math.cos(u.heading || 0),
-    hy = Math.sin(u.heading || 0);
-  for (const obs of obsList) {
+    hy = Math.sin(u.heading || 0),
+    ux = u.x,
+    uy = u.y,
+    uz = u.z || 0,
+    at = world._fotgObsBox;
+  for (let i = 0; i < obsList.length; i++) {
+    const b = at[i * 4 + 3],
+      ex = ux - at[i * 4],
+      ey = uy - at[i * 4 + 1],
+      ez = uz - at[i * 4 + 2];
+    if (ex > b || ex < -b || ey > b || ey < -b || ez > b || ez < -b) continue;
+    const obs = obsList[i];
     if (obs === u) continue;
     const safeR = obs.hitRadius + 65;
     const dx = u.x - obs.x;

@@ -757,6 +757,13 @@ class Hardpoint {
     this.rules = undefined;
     this.lookAt = undefined;
     this.repairers = null;
+    // (set in the Starfighter modes only; here so that every hardpoint keeps one layout)
+    this.barrel = undefined;
+    this.sfObjective = undefined;
+    this.sfObjectiveRank = undefined;
+    this.sfBlocked = undefined;
+    this.sfBlockedUntil = undefined;
+    this.sfHullAim = undefined;
   }
   worldPos(out) {
     const local = this.local;
@@ -1059,6 +1066,81 @@ export class Unit {
     this.instTurretsOnly = undefined;
     this.instPosed = undefined;
     this.aim = undefined;
+    // Fields set on some units only (the Starfighter modes' marks, sfmarks.js, among them) start out here, so every unit
+    // keeps one layout and the loops over units stay fast.
+    this.spawnProtectUntil = undefined;
+    this.sfInvincible = undefined;
+    this.lastHitByPilot = undefined;
+    this.hitFrom = undefined;
+    this.sides = undefined;
+    this.tip = undefined;
+    this.tipSlow = undefined;
+    this.hpShapeColl = undefined;
+    this.rawModel = undefined;
+    this.modeProxies = undefined;
+    this.craftSize = undefined;
+    this._shape = undefined;
+    this._sepSeq = undefined;
+    this._lastMissileAt = undefined;
+    this._lastAiMissileAt = undefined;
+    this._lowWarnAt = undefined;
+    this._engFoilBlend = undefined;
+    this._spotStamp = undefined;
+    this.sfNoHp = undefined;
+    this.sfSetPiece = undefined;
+    this.sfHullFloor = undefined;
+    this.sfRole = undefined;
+    this.sfCruiser = undefined;
+    this.sfTransport = undefined;
+    this.sfRear = undefined;
+    this.sfRoamer = undefined;
+    this.sfReinforcement = undefined;
+    this.sfStation = undefined;
+    this.sfFace = undefined;
+    this.sfSince = undefined;
+    this.sfSystems = undefined;
+    this.sfIonOnly = undefined;
+    this.sfSelfHealed = undefined;
+    this.sfRepairing = undefined;
+    this.sfCrippled = undefined;
+    this.sfDoom = undefined;
+    this.sfFocus = undefined;
+    this.sfFocusFoe = undefined;
+    this.sfScuttled = undefined;
+    this.sfEndAt = undefined;
+    this.sfWreckNext = undefined;
+    this.sfEventBomber = undefined;
+    this.sfStrikeWeight = undefined;
+    this.sfLoad = undefined;
+    this.sfLoadHit = undefined;
+    this.sfLed = undefined;
+    this.sfLaserProj = undefined;
+    this.sfGunCd = undefined;
+    this.sfAiBomber = undefined;
+    this.sfAiTeam = undefined;
+    this.sfPlayerOwner = undefined;
+    this.sfDuty = undefined;
+    this.sfPost = undefined;
+    this.sfSector = undefined;
+    this.sfGoal = undefined;
+    this.sfStrike = undefined;
+    this.sfLeash = undefined;
+    this.sfPairs = undefined;
+    this.sfPairKey = undefined;
+    this.sfSeek = undefined;
+    this.sfSeekUntil = undefined;
+    this.sfLane = undefined;
+    this.sfSlot = undefined;
+    this.sfFlight = undefined;
+    this.sfWingLead = undefined;
+    this.sfHz = undefined;
+    this.sfZ0 = undefined;
+    this.sfVz = undefined;
+    this.sfYaw = undefined;
+    this.sfHitBy = undefined;
+    this.sfPiloted = undefined;
+    this.sfAlt = undefined;
+    this.sfGun = undefined;
     this.setup();
     if (!this.model && world.lateArt && type.str('Space_Model_Name')) world.lateArt(this);
   }
@@ -1122,7 +1204,8 @@ export class Unit {
               inaccuracy: swap ? [own, scatter(proj)] : [own],
               muzzles,
               muzzleIndex: 0,
-              fixed: -1
+              fixed: -1,
+              forward: undefined
             }
           : null;
       });
@@ -2245,6 +2328,23 @@ export class Squad {
     this.isTypes = undefined;
     this._lists = undefined;
     this.idleFrom = undefined;
+    // Fields set on some squadrons only (the Starfighter modes' marks, sfmarks.js, among them), so every squadron keeps one
+    // layout.
+    this.cmdUntil = undefined;
+    this.heroLead = undefined;
+    this.sfAiBomber = undefined;
+    this.sfAiTeam = undefined;
+    this.sfPlayerOwner = undefined;
+    this.sfDuty = undefined;
+    this.sfPost = undefined;
+    this.sfSector = undefined;
+    this.sfGoal = undefined;
+    this.sfStrike = undefined;
+    this.sfLeash = undefined;
+    this.sfPairs = undefined;
+    this.sfPairKey = undefined;
+    this.sfSeek = undefined;
+    this.sfSeekUntil = undefined;
     let members = type.has('Squadron_Units') ? type.list('Squadron_Units') : [type.name];
     // A Starfighter battle flies a mod's big squadrons at our own sizes (starfighterdefs.js squadSizeFor).
     if (world.starfighterMode && members.length > 1) {
@@ -2281,7 +2381,15 @@ export class Squad {
         lock: undefined,
         dog: undefined,
         move: undefined,
-        fireAt: null
+        fireAt: null,
+        // (set by flight and the Starfighter modes; here so that every craft's state keeps one layout)
+        fotg: undefined,
+        boostBlend: 0,
+        cruise: undefined,
+        aiTorpCd: undefined,
+        heat: undefined,
+        altCd: undefined,
+        aimHp: undefined
       };
       this.fighters.push(u);
       world.units.push(u);
@@ -7168,13 +7276,14 @@ export class World {
     const friends = this.sfFriendHitters;
     if (friends && friends.length)
       for (let k = 0; k < friends.length; k++) {
+        // (the nearness first, from the step's numbers: most ships are far from the shot)
         const index = friends[k],
-          o = hitters[index];
-        if (o === from || o.dead || o.player.team !== team) continue;
-        const r = hitR[index] + step,
+          r = hitR[index] + step,
           awayX = hitX[index] - x1,
           awayY = hitY[index] - y1;
         if (awayX * awayX + awayY * awayY > r * r) continue;
+        const o = hitters[index];
+        if (o === from || o.dead || o.player.team !== team) continue;
         let tt;
         if (H.shape[index] === HIT_MESH) {
           tt = segNear(x0, y0, z0, x1, y1, z1, hitX[index], hitY[index], H.z[index], H.meshReach[index])
@@ -7517,7 +7626,6 @@ export class World {
     this.hitPart = null;
     if (o.hpColl && !bare)
       for (const part of o.hpColl) {
-        if (!part.hp.alive && part.hp.destroyable) continue;
         // the whole shot is to one side of the part's box
         if (
           (A.x < part.x0 && B.x < part.x0) ||
@@ -7528,6 +7636,7 @@ export class World {
           (A.z > part.z1 && B.z > part.z1)
         )
           continue;
+        if (!part.hp.alive && part.hp.destroyable) continue;
         const e = part.inv,
           ax = e[0] * A.x + e[4] * A.y + e[8] * A.z + e[12],
           ay = e[1] * A.x + e[5] * A.y + e[9] * A.z + e[13],
