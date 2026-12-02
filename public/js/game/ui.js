@@ -839,7 +839,7 @@ export class UI {
       }
       if (pressed(e, 'FLIGHT_INVERT')) {
         const inv = (this.flightInput ||= new PlayerFlightInput()).toggleInvertPitch();
-        this.game.message(inv ? 'Pitch Controls: Flight Sim (Inverted)' : 'Pitch Controls: Standard', 'good');
+        this.game.message(inv ? 'PITCH · INVERTED' : 'PITCH · STANDARD', 'good');
         return;
       }
       if (pressed(e, 'FLIGHT_TARGET')) {
@@ -1994,7 +1994,7 @@ export class UI {
     this.wingmanDirective = dir;
     if (this.ctl) this.ctl.wingmanMode = mode;
     sbfLog('Wingman', `directive issued: ${dir}`, { mode });
-    this.game.message(`Wingmen: ${dir}`, 'good');
+    this.game.message(`WINGMEN · ${dir}`, 'good');
     const lead = this.direct?.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct;
     const tag = mode === 1 ? 'SFXEvent_Attack' : mode === 2 ? 'SFXEvent_Guard' : 'SFXEvent_Move';
     const sfx = craftVoice(lead?.type, tag);
@@ -2008,7 +2008,7 @@ export class UI {
     if (D) D.wingmanSpacing = next;
     this.wingmanSpacingLabel = labels[next];
     sbfLog('Wingman', `formation spacing: ${labels[next]}`, { spacing: next });
-    this.game.message(`Wingmen Spacing: ${labels[next]}`, 'good');
+    this.game.message(`WING SPACING · ${labels[next]}`, 'good');
   }
 
   cycleWingmanFormation() {
@@ -2018,7 +2018,7 @@ export class UI {
     if (D) D.wingmanFormation = next;
     this.wingmanFormationLabel = labels[next];
     sbfLog('Wingman', `formation shape: ${labels[next]}`, { formation: next });
-    this.game.message(`Wingmen Formation: ${labels[next]}`, 'good');
+    this.game.message(`WING FORMATION · ${labels[next]}`, 'good');
   }
 
   toggleDirect() {
@@ -2213,7 +2213,7 @@ export class UI {
         }
         if (pad.toggleInvertPitch) {
           const inv = fi.toggleInvertPitch();
-          this.game.message(inv ? 'Pitch Controls: Flight Sim (Inverted)' : 'Pitch Controls: Standard', 'good');
+          this.game.message(inv ? 'PITCH · INVERTED' : 'PITCH · STANDARD', 'good');
         }
         if (pad.cycleThrottle) fi.cycleThrottlePreset();
         if (pad.targetLock || pad.lockNearest) {
