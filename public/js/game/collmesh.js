@@ -41,9 +41,13 @@ export function solidOf(model) {
   );
 }
 
-// Makes the solid shapes of `models` now (each is made once, on its first use otherwise).
+// Makes the solid and collision shapes of `models` now (each is made once, on its first use otherwise).
 export function warmSolids(models) {
-  for (const m of models) if (m && m.meshes) solidOf(m);
+  for (const m of models)
+    if (m && m.meshes) {
+      solidOf(m);
+      collisionOf(m);
+    }
 }
 
 function meshSet(model, store, keep) {
