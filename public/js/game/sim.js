@@ -7235,13 +7235,14 @@ export class World {
     const friends = this.sfFriendHitters;
     if (friends && friends.length)
       for (let k = 0; k < friends.length; k++) {
+        // (the nearness first, from the step's numbers: most ships are far from the shot)
         const index = friends[k],
-          o = hitters[index];
-        if (o === from || o.dead || o.player.team !== team) continue;
-        const r = hitR[index] + step,
+          r = hitR[index] + step,
           awayX = hitX[index] - x1,
           awayY = hitY[index] - y1;
         if (awayX * awayX + awayY * awayY > r * r) continue;
+        const o = hitters[index];
+        if (o === from || o.dead || o.player.team !== team) continue;
         let tt;
         if (H.shape[index] === HIT_MESH) {
           tt = segNear(x0, y0, z0, x1, y1, z1, hitX[index], hitY[index], H.z[index], H.meshReach[index])
@@ -7584,7 +7585,6 @@ export class World {
     this.hitPart = null;
     if (o.hpColl && !bare)
       for (const part of o.hpColl) {
-        if (!part.hp.alive && part.hp.destroyable) continue;
         // the whole shot is to one side of the part's box
         if (
           (A.x < part.x0 && B.x < part.x0) ||
@@ -7595,6 +7595,7 @@ export class World {
           (A.z > part.z1 && B.z > part.z1)
         )
           continue;
+        if (!part.hp.alive && part.hp.destroyable) continue;
         const e = part.inv,
           ax = e[0] * A.x + e[4] * A.y + e[8] * A.z + e[12],
           ay = e[1] * A.x + e[5] * A.y + e[9] * A.z + e[13],
