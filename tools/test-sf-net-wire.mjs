@@ -499,5 +499,22 @@ const records = new Uint8Array(buf, 0, len);
   assert.deepEqual([after(W.GIVE_UP, 60000), after(W.GIVE_UP, W.GIVE_UP + 1000)], [false, true], 'while one loads, as long as the page waits for it');
   [globalThis.setInterval, performance.now] = real;
 }
+// --- far ships' bolts (sffarbolts.js): packed in parts that fit, and flown back where they were sent from
+{
+  const { BOLTS_BYTES, FarBolts, packFarBolts } = await import('../public/js/game/sffarbolts.js');
+  const rows = Array.from({ length: 700 }, (_, i) => [1000 + i, -2000.5, 300, 0, 1500, 0, 3000, i % 2, 3.5, 40, 1.2]);
+  const parts = packFarBolts(12.5, rows, 10000);
+  assert.ok(parts.length === 3 && parts.every(p => p.length <= 10000 && p[0] === BOLTS_BYTES), `far bolts in parts that fit (${parts.map(p => p.length)})`);
+  assert.equal(packFarBolts(12.5, rows).length, 1, 'and in one where any size goes');
+  const net = { defs: new Map([[0, { name: 'a' }], [1, { name: 'b' }]]), clock: 12.5 };
+  const F = new FarBolts(net);
+  for (const p of parts) F.add(p.slice().buffer);
+  const seen = [];
+  F.each(13, v => seen.push([v.def.name, v.x, v.y, v.z, Math.round(v.vy), v.width, v.length, v.vfx]));
+  assert.equal(seen.length, 700, 'every bolt flies');
+  assert.deepEqual(seen[1], ['b', 1001, -2000.5 + 750, 300, 1500, 3.5, 40, 1.2], 'half a second on from where it was fired, as fast and as big');
+  F.each(15, null);
+  assert.equal(F.n, 0, 'and is gone where it stops');
+}
 console.log('sf net wire ok');
 process.exit(0);
