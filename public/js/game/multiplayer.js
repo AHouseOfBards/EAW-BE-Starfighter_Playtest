@@ -517,7 +517,7 @@ export async function openMultiplayer({
   const myName = () => ((nameBox ? nameBox.value.trim() : fixedName) || 'Player').slice(0, 24);
   // (the services this edition does not have are shown switched off; Starfighter Command's list leaves them out)
   for (const id of K.off) sf ? dlg.show(id, false) : dlg.enable(id, false);
-  if (sf && def('IDC_INTERNET_DIALOG_HEADER')) dlg.setText('IDC_INTERNET_DIALOG_HEADER', 'Starfighter Command - Join a Battle');
+  if (sf && def('IDC_INTERNET_DIALOG_HEADER')) dlg.setText('IDC_INTERNET_DIALOG_HEADER', 'Starfighter Command: Join a Battle');
   dlg.show('IDC_GAME_LIST2', false);
 
   const lines = [];
@@ -1921,7 +1921,7 @@ async function openStaging(args) {
               ],
               ...(st.type === 'deep_strike' ? [['Roles', st.dsAttacker === 1 ? 'Team 1 Defenders · Team 2 Attackers' : 'Team 1 Attackers · Team 2 Defenders'], ['Target', DS_VARIANTS[st.dsVariant] || 'Random']] : []),
               ...(st.type === 'bf2_fleet_battle' ? [['Squadrons', `${sfSquadsPerSide(st.type, st.fbFewer ? { fewer: true } : null)} a side`]] : []),
-              ['Side Swap', 'On after match']
+              ['Side Swap', 'After each battle']
             ]
           : [
               [
