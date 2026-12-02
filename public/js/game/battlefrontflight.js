@@ -3,6 +3,7 @@
 // Extracted from sim.js so vanilla RTS simulation code stays clean and upstream-friendly.
 
 import { crash } from './sfcrash.js';
+import { floorAt } from './sffloor.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
 import { useAbility } from './abilities.js';
@@ -244,6 +245,9 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       spd2 = spd;
     if (nz > Z_LEASH_MAX) nz -= (nz - Z_LEASH_MAX) * Math.min(1, dt * 2.5);
     else if (nz < Z_LEASH_MIN) nz -= (nz - Z_LEASH_MIN) * Math.min(1, dt * 2.5);
+    // (a planet or moon below the battle pushes it up the same way: sffloor.js)
+    const floor = floorAt(world, nx, ny);
+    if (nz < floor) nz -= (nz - floor) * Math.min(1, dt * 2.5);
 
     // Precision 3D collision against stations, capital ships, frigates, turrets, freighters, and asteroid rocks.
     // Tight inner-hull footprint (0.52x box) so weaving between spires has zero phantom slowdown.
