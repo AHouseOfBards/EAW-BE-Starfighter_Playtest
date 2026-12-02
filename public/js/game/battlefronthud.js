@@ -474,12 +474,12 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.fillText('PAUSED', cx, by + bh * 0.68);
       ctx.textAlign = 'left';
     } else if (!hideHud) {
-      // (i) INCOMING MISSILE / PROTON TORPEDO: Upper-central FOV right above reticle (crimson diamond hazard + double-chevron radar pointer)
+      // (i) INCOMING MISSILE / TORPEDO: Upper-central FOV right above reticle (crimson diamond hazard + double-chevron radar pointer)
       if (state.incomingMissile) {
         const m = state.incomingMissile;
         const urgent = m.dist < 380;
         const pulse = 0.6 + 0.4 * Math.sin(nowMs * (urgent ? 0.03 : 0.018));
-        const label = `${m.isTorp ? 'PROTON TORPEDO' : 'MISSILE LOCK'}  ${m.dist}m`;
+        const label = `${m.isTorp ? 'INCOMING TORPEDO' : 'INCOMING MISSILE'}  ${m.dist}m`;
         ctx.font = `bold ${Math.round(11.5 * uiScale)}px ${FONT_MONO}`;
         const tw = ctx.measureText(label).width;
         const bw = Math.max(210 * uiScale, tw + 44 * uiScale);

@@ -627,7 +627,7 @@ export async function showStarfighterScoreboard(game, won) {
             ${isMp && isHost ? '<button class="eaw-btn eaw-btn-primary" data-sf-nav="launch" data-sf-launch="1">LAUNCH NOW</button>' : ''}
             ${isMp && isHost && net.rehost ? '<button class="eaw-btn" data-sf-nav="lobby" data-sf-lobby="1">BACK TO LOBBY</button>' : ''}
             ${!isMp ? '<button class="eaw-btn eaw-btn-primary" data-sf-nav="again" data-sf-again="1">PLAY AGAIN</button>' : ''}
-            <button class="eaw-btn" data-sf-nav="menu" data-sf-menu="1">${isMp ? 'LEAVE MATCH' : 'RETURN TO MENU'}</button>
+            <button class="eaw-btn" data-sf-nav="menu" data-sf-menu="1">${isMp ? 'LEAVE BATTLE' : 'RETURN TO MENU'}</button>
           </div>
         </div>
       </div>
