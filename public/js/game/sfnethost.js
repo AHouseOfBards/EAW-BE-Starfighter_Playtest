@@ -6,7 +6,7 @@ import { Player } from './sim.js';
 import { notePast, seenDelay } from './sfhits.js';
 import { crash } from './sfcrash.js';
 import { sfPilotsPerSide, SF_NET_FORMAT } from './starfightermodes.js';
-import { ASK_EVERY, FORWARD, HOLD, HOMING_ID, HYP, MOVE_FIRST, MOVE_MAX, MOVE_RATE, POSE_FRESH, REC, RELAY_SEATS, RESYNC_EVERY, STILL_AGAIN, STILL_SENDS, encodeRef, modeFlat, packSnap, r1, r3, snapText, unitFlags, writeUnit } from './sfnetwire.js';
+import { ASK_EVERY, FORWARD, HOLD, HOMING_ID, HYP, MOVE_FIRST, MOVE_MAX, MOVE_RATE, POSE_FRESH, REC, RELAY_SEATS, RESYNC_EVERY, STILL_AGAIN, STILL_SENDS, encodeRef, modeFlat, packSnap, r1, r3, sentFlags, snapText, unitFlags, writeUnit } from './sfnetwire.js';
 
 // The shortest time between two chat lines from one joined page (seconds).
 const CHAT_EVERY = 0.5;
@@ -524,6 +524,18 @@ export const hostMethods = {
     return u.hardpoints.map(h => (h.alive ? 1 + Math.round((Math.max(0, h.health) / (h.maxHealth || 1)) * 254) : 0));
   },
 
+  // hpCode(u).join(), written out without the list
+  hpText(u) {
+    const list = u.hardpoints;
+    let s = '';
+    for (let i = 0; i < list.length; i++) {
+      const h = list[i];
+      if (i) s += ',';
+      s += h.alive ? 1 + Math.round((Math.max(0, h.health) / (h.maxHealth || 1)) * 254) : 0;
+    }
+    return s;
+  },
+
   hardpointsAll() {
     const out = [];
     for (const [id, e] of this.known) if (!e.dead && e.hardpoints?.length) out.push([id, this.hpCode(e)]);
@@ -591,17 +603,19 @@ export const hostMethods = {
         h = [];
       for (const [id, e] of this.known) {
         if (e.dead || e.fighters) continue;
-        const s = JSON.stringify(unitFlags(e));
+        // (a ship's first look goes over all its fields, to warn of a mark on no list: sfnetwire.js)
+        if (!this.flagSent.has(id)) unitFlags(e);
+        const flags = {},
+          s = sentFlags(e, flags);
         if (this.flagSent.get(id) !== s) {
           this.flagSent.set(id, s);
-          f.push([id, JSON.parse(s)]);
+          f.push([id, JSON.parse(JSON.stringify(flags))]);
         }
         if (e.hardpoints?.length) {
-          const code = this.hpCode(e),
-            hs = code.join();
+          const hs = this.hpText(e);
           if (this.hpSent.get(id) !== hs) {
             this.hpSent.set(id, hs);
-            h.push([id, code]);
+            h.push([id, this.hpCode(e)]);
           }
         }
       }
