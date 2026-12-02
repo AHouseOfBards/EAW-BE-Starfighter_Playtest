@@ -7273,35 +7273,58 @@ export class World {
       }
     // In a starfighter battle a shot also bursts on a ship of its own side that it flies into (not on its own gun's
     // ship, nor on fighters): fleets do not shoot through each other. It does that ship no harm (shotStruck).
-    const friends = this.sfFriendHitters;
-    if (friends && friends.length)
-      for (let k = 0; k < friends.length; k++) {
+    // (only that side's ships near the shot in x are looked at, and those in the order of sfFriendHitters)
+    const friends = this.sfFriendHitters,
+      mine = friends && friends.length && shotTeam !== undefined ? this._friendByTeam[shotTeam] : null,
+      near = this._friendsNear;
+    let nearN = 0;
+    if (mine && mine.length) {
+      const wide = this._friendReach[shotTeam] + step + 1,
+        lo = x1 - wide,
+        hi = x1 + wide;
+      let a = 0,
+        b = mine.length;
+      while (a < b) {
+        const m = (a + b) >> 1;
+        if (hitX[friends[mine[m]]] < lo) a = m + 1;
+        else b = m;
+      }
+      for (let j = a; j < mine.length; j++) {
+        const k = mine[j],
+          index = friends[k];
+        if (hitX[index] > hi) break;
         // (the nearness first, from the step's numbers: most ships are far from the shot)
-        const index = friends[k],
-          r = hitR[index] + step,
+        const r = hitR[index] + step,
           awayX = hitX[index] - x1,
           awayY = hitY[index] - y1;
         if (awayX * awayX + awayY * awayY > r * r) continue;
-        const o = hitters[index];
-        if (o === from || o.dead || o.player.team !== team) continue;
-        let tt;
-        if (H.shape[index] === HIT_MESH) {
-          tt = segNear(x0, y0, z0, x1, y1, z1, hitX[index], hitY[index], H.z[index], H.meshReach[index])
-            ? this.meshStep(o, x0, y0, z0, x1, y1, z1)
-            : -1;
-        } else if (o.hitA) {
-          const h = o.heading || 0,
-            c = Math.cos(h),
-            s = Math.sin(h);
-          tt = sweepBox(x0, y0, z0, x1, y1, z1, o.x + c * (o.hitF || 0) - s * (o.hitL || 0), o.y + s * (o.hitF || 0) + c * (o.hitL || 0), o.z + (o.hitZ || 0), h, o.hitA, o.hitB, o.hitC || o.hitB);
-        } else
-          tt = sweep(x0, y0, z0, x1, y1, z1, hitX[index], hitY[index], H.z[index], 0, o.hitRadius, o.hitRadius, o.hitRadius);
-        if (tt >= 0 && tt < ht) {
-          ht = tt;
-          hit = index;
-          hitPart = null;
-        }
+        let at = nearN++;
+        for (; at > 0 && near[at - 1] > k; at--) near[at] = near[at - 1];
+        near[at] = k;
       }
+    }
+    for (let n = 0; n < nearN; n++) {
+      const index = friends[near[n]],
+        o = hitters[index];
+      if (o === from || o.dead || o.player.team !== team) continue;
+      let tt;
+      if (H.shape[index] === HIT_MESH) {
+        tt = segNear(x0, y0, z0, x1, y1, z1, hitX[index], hitY[index], H.z[index], H.meshReach[index])
+          ? this.meshStep(o, x0, y0, z0, x1, y1, z1)
+          : -1;
+      } else if (o.hitA) {
+        const h = o.heading || 0,
+          c = Math.cos(h),
+          s = Math.sin(h);
+        tt = sweepBox(x0, y0, z0, x1, y1, z1, o.x + c * (o.hitF || 0) - s * (o.hitL || 0), o.y + s * (o.hitF || 0) + c * (o.hitL || 0), o.z + (o.hitZ || 0), h, o.hitA, o.hitB, o.hitC || o.hitB);
+      } else
+        tt = sweep(x0, y0, z0, x1, y1, z1, hitX[index], hitY[index], H.z[index], 0, o.hitRadius, o.hitRadius, o.hitRadius);
+      if (tt >= 0 && tt < ht) {
+        ht = tt;
+        hit = index;
+        hitPart = null;
+      }
+    }
     this.strikeAlong = ht;
     this.strikePart = hitPart;
     return hit;
@@ -7545,11 +7568,35 @@ export class World {
         H.radius[i] = o.hitRadius;
       }
     }
+    if (friends && friends.length) this.sortFriendHitters(friends, teams.size);
     const split = teams.size > 0 && teams.size <= HIT_TEAMS;
     if (split) this.fileHitters((this.hitByTeam ||= new HitGrid(HIT_CELL)), H.ownList, teams.size);
     let whole = !split;
     if (!whole) for (let i = 0; i < this.shotRowCount && !whole; i++) if (!teams.has(this.shots.team[this.shotRows[i]])) whole = true;
     if (whole) this.fileEveryHitter();
+  }
+
+  // The places in `friends` of each team's ships (by hitTeams), ordered by x, and how far the farthest-reaching of them
+  // reaches: a shot looks only at its own side's ships within that reach of it in x (shotStrike).
+  sortFriendHitters(friends, teamCount) {
+    const H = this.hitNumbers,
+      byTeam = (this._friendByTeam ||= []),
+      reach = (this._friendReach ||= []);
+    this._friendsNear ||= [];
+    for (let t = 0; t < teamCount; t++) {
+      if (byTeam[t]) byTeam[t].length = 0;
+      else byTeam[t] = [];
+      reach[t] = 0;
+    }
+    for (let k = 0; k < friends.length; k++) {
+      const index = friends[k],
+        t = H.ownList[index];
+      byTeam[t].push(k);
+      if (H.reach[index] > reach[t]) reach[t] = H.reach[index];
+    }
+    const X = H.x,
+      byX = (a, b) => X[friends[a]] - X[friends[b]] || a - b;
+    for (let t = 0; t < teamCount; t++) if (byTeam[t].length > 1) byTeam[t].sort(byX);
   }
 
   // The one list of every hittable unit, for shots of a team that has no unit in the grid (or with too many teams).

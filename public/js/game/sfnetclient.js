@@ -30,7 +30,7 @@ export const COPY_RUNS = new Set([
   'launchPoint', 'launch', 'firedOn', 'pulseDone', 'spendShot', 'beam',
   // shots in flight, what they strike, and how that looks and sounds (damage is put back, hookClient)
   'addShot', 'alignShotRows', 'updateProjectiles', 'seekTarget', 'seekTake', 'jammed', 'shotEnded', 'shotFliesOn',
-  'shotHidden', 'shotStore', 'shotStrike', 'shotStruck', 'makeHitGrid', 'fileHitters', 'fileEveryHitter', 'razable', 'cullOf',
+  'shotHidden', 'shotStore', 'shotStrike', 'shotStruck', 'makeHitGrid', 'sortFriendHitters', 'fileHitters', 'fileEveryHitter', 'razable', 'cullOf',
   'meshStep', 'meshStepNormal', 'sceneryStepNormal', 'areaDamage', 'blastHit', 'blastSurface', 'delayed', 'applyDamage',
   'damageProxies', 'damageRate', 'defenseOf', 'healthVoice', 'ionHit', 'ionImmune', 'noteIon'
 ]);
@@ -605,22 +605,37 @@ export const clientMethods = {
     let o = 0;
     while (o + REC <= bytes.length) {
       const id = dv.getUint32(o),
-        s = {
-          t: m.t,
-          x: dv.getFloat32(o + 4),
-          y: dv.getFloat32(o + 8),
-          z: dv.getFloat32(o + 12),
-          h: dv.getInt16(o + 16) / ANG,
-          p: dv.getInt16(o + 18) / ANG,
-          r: dv.getInt16(o + 20) / ANG,
-          v: dv.getUint16(o + 22) / 4,
-          hp: dv.getUint8(o + 24) / 255,
-          sh: dv.getUint8(o + 25) / 255,
-          fl: dv.getUint8(o + 26)
-        };
+        fl = dv.getUint8(o + 26),
+        len = REC + (fl & 1 ? HYP : 0);
+      if (o + len > bytes.length) break;
+      let T = this.track.get(id);
+      if (!T) {
+        // a snapshot that overtook the news of a ship's end makes no new track
+        if (!this.byId.has(id)) {
+          o += len;
+          continue;
+        }
+        this.track.set(id, (T = { s: [], last: null }));
+      }
+      if (T.last && m.t <= T.last.t) {
+        o += len;
+        continue;
+      }
+      // (a track keeps its last SNAP.keep: the oldest is written over with the newest)
+      const s = T.s.length >= SNAP.keep ? T.s.shift() : { t: 0, x: 0, y: 0, z: 0, h: 0, p: 0, r: 0, v: 0, hp: 0, sh: 0, fl: 0, hf: 0, tx: 0, ty: 0, th: 0, hl: 0 };
+      s.t = m.t;
+      s.x = dv.getFloat32(o + 4);
+      s.y = dv.getFloat32(o + 8);
+      s.z = dv.getFloat32(o + 12);
+      s.h = dv.getInt16(o + 16) / ANG;
+      s.p = dv.getInt16(o + 18) / ANG;
+      s.r = dv.getInt16(o + 20) / ANG;
+      s.v = dv.getUint16(o + 22) / 4;
+      s.hp = dv.getUint8(o + 24) / 255;
+      s.sh = dv.getUint8(o + 25) / 255;
+      s.fl = fl;
       o += REC;
-      if (s.fl & 1) {
-        if (o + HYP > bytes.length) break;
+      if (fl & 1) {
         s.hf = dv.getFloat32(o);
         s.tx = dv.getFloat32(o + 4);
         s.ty = dv.getFloat32(o + 8);
@@ -628,16 +643,8 @@ export const clientMethods = {
         s.hl = dv.getUint16(o + 14) / 50;
         o += HYP;
       }
-      let T = this.track.get(id);
-      if (!T) {
-        // a snapshot that overtook the news of a ship's end makes no new track
-        if (!this.byId.has(id)) continue;
-        this.track.set(id, (T = { s: [], last: null }));
-      }
-      if (T.last && m.t <= T.last.t) continue;
       T.s.push(s);
       T.last = s;
-      if (T.s.length > SNAP.keep) T.s.splice(0, T.s.length - SNAP.keep);
       this.jump(id, s);
     }
     // (the battle's opening, once the ships coming in are in their jumps here: sfcinema.js picks its shots from them)
@@ -698,8 +705,24 @@ export const clientMethods = {
       target = fl & 32 ? { ...(this.freeSpot ||= directState().spot), x: px, y: py, z: pz } : this.byId.get(tid),
       from = fromId ? this.byId.get(fromId) || null : null;
     if (!def || !target || target.dead) return;
-    const col = def.vec('Projectile_Laser_Color', [255, 255, 255, 255]),
-      owner = w.players.find(p => p.id === ownerId) || from?.player || w.neutral;
+    let D = this.shotInfo.get(def);
+    if (!D) {
+      const col = def.vec('Projectile_Laser_Color', [255, 255, 255, 255]);
+      D = {
+        blastRange: def.num('Projectile_Blast_Area_Range', 0),
+        blastDamage: def.num('Projectile_Blast_Area_Damage', 0),
+        damageType: def.str('Damage_Type'),
+        turn: def.num('Max_Rate_Of_Turn', 0) * LOGIC_FPS * (Math.PI / 180),
+        scan: def.num('Projectile_Max_Scan_Range', 0),
+        r: col[0] / 255,
+        g: col[1] / 255,
+        b: col[2] / 255,
+        life: def.num('Projectile_Max_Lifetime', 0),
+        end: particleFile(def.str('Projectile_Lifetime_Detonation_Particle'))
+      };
+      this.shotInfo.set(def, D);
+    }
+    const owner = w.players.find(p => p.id === ownerId) || from?.player || w.neutral;
     const made = {
       id: -(this.shotN = (this.shotN || 0) + 1),
       def,
@@ -727,10 +750,10 @@ export const clientMethods = {
       path: null,
       damage,
       mult: 1,
-      blastRange: def.num('Projectile_Blast_Area_Range', 0),
-      blastDamage: def.num('Projectile_Blast_Area_Damage', 0),
+      blastRange: D.blastRange,
+      blastDamage: D.blastDamage,
       ion,
-      damageType: def.str('Damage_Type'),
+      damageType: D.damageType,
       owner,
       from,
       cover: !!(fl & 4),
@@ -738,8 +761,8 @@ export const clientMethods = {
       shields: !!(fl & 8),
       hull: !!(fl & 16),
       homing: !!(fl & 1),
-      turn: def.num('Max_Rate_Of_Turn', 0) * LOGIC_FPS * (Math.PI / 180),
-      scan: def.num('Projectile_Max_Scan_Range', 0),
+      turn: D.turn,
+      scan: D.scan,
       vfx,
       width,
       length,
@@ -747,12 +770,12 @@ export const clientMethods = {
         hit: particleFile(def.str('Projectile_Object_Detonation_Particle')),
         shield: particleFile(def.str('Projectile_Absorbed_By_Shields_Particle'))
       }),
-      r: col[0] / 255,
-      g: col[1] / 255,
-      b: col[2] / 255,
+      r: D.r,
+      g: D.g,
+      b: D.b,
       missile: !!(fl & 2),
-      life: def.num('Projectile_Max_Lifetime', 0),
-      end: particleFile(def.str('Projectile_Lifetime_Detonation_Particle')),
+      life: D.life,
+      end: D.end,
       age: 0,
       fxs: null,
       fxSeen: 0
