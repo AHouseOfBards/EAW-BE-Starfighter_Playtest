@@ -5,8 +5,9 @@ import { CHAT_MAX } from './netgame.js';
 import { Player } from './sim.js';
 import { notePast, seenDelay } from './sfhits.js';
 import { crash } from './sfcrash.js';
+import { packFarBolts } from './sffarbolts.js';
 import { sfPilotsPerSide, SF_NET_FORMAT } from './starfightermodes.js';
-import { ASK_EVERY, FORWARD, HOLD, HOMING_ID, HYP, MOVE_FIRST, MOVE_MAX, MOVE_RATE, POSE_FRESH, REC, RELAY_SEATS, RESYNC_EVERY, STILL_AGAIN, STILL_SENDS, encodeRef, modeFlat, packSnap, r1, r3, sentFlags, snapText, splitSnap, unitFlags, writeUnit } from './sfnetwire.js';
+import { ASK_EVERY, FORWARD, HOLD, HOMING_ID, HYP, MOVE_FIRST, MOVE_MAX, MOVE_RATE, POSE_FRESH, REC, RELAY_SEATS, RESYNC_EVERY, STILL_AGAIN, STILL_SENDS, encodeRef, modeFlat, packSnap, r1, r3, sentFlags, snapText, splitSnap, toB64, unitFlags, writeUnit } from './sfnetwire.js';
 
 // The shortest time between two chat lines from one joined page (seconds).
 const CHAT_EVERY = 0.5;
@@ -252,6 +253,7 @@ export const hostMethods = {
       const S = this.game.setup || {};
       if (!P.player && !(S.spectators || S.net?.spectators || []).includes(from)) return;
       P.seq = 0;
+      P.noBolts = !!m.nb;
       this.session.send(from, { ...this.rosterFor(P), q: 0 });
       P.ready = true;
       return;
@@ -331,7 +333,7 @@ export const hostMethods = {
       z = Math.max(-20000, Math.min(20000, z));
       speed = Math.max(0, Math.min(5000, speed));
       P.flown.netPose = { x, y, z, heading, pitch, roll, speed, flip: !!flip, at: w.time, used: false };
-      P.focus = { x, y };
+      P.focus = { x, y, z };
     }
   },
 
@@ -676,7 +678,8 @@ export const hostMethods = {
       // (through the relay, the step's messages go as one, in the order they are read)
       const news = reliable && { ...reliable, q: (P.seq = (P.seq || 0) + 1) };
       if (this.relayed(peer)) {
-        this.send(peer, { k: 'sf-b', b: [news, notes, snapText(snap)].filter(Boolean) });
+        const bolts = snap.fb ? packFarBolts(snap.t, snap.fb).map(b => ({ k: 'sf-fb', B: toB64(b) })) : [];
+        this.send(peer, { k: 'sf-b', b: [news, notes, snapText(snap), ...bolts].filter(Boolean) });
         continue;
       }
       if (news) this.send(peer, news);
@@ -702,6 +705,20 @@ export const hostMethods = {
       if (this.countBytes) this.sentBytes += bytes.length;
       this.session.sendBytes(peer, bytes, () => snapText(part));
     }
+    // (far ships' bolts after it, in parts that fit as the snapshot's do)
+    if (snap.fb)
+      for (const bytes of packFarBolts(snap.t, snap.fb, this.link.part)) {
+        if (this.countBytes) (this.sentBytes += bytes.length), (this.boltBytes = (this.boltBytes || 0) + bytes.length);
+        this.session.sendBytes(peer, bytes, () => ({ k: 'sf-fb', B: toB64(bytes) }));
+      }
+  },
+
+  // A ship's shot as a far bolt (sffarbolts.js packFarBolts): it flies to its target's hull, or as far as it can.
+  farBolt(r) {
+    const t = this.known.get(r[2]),
+      reach = r[16] || 0,
+      stop = t && !t.dead ? Math.min(reach || Infinity, Math.max(0, Math.hypot(t.x - r[4], t.y - r[5], (t.z || 0) - r[6]) - (t.hitRadius || 0) * 0.5)) : reach;
+    return [r[4], r[5], r[6], r[7], r[8], r[9], stop, r[0], r[17], r[18], r[19]];
   },
 
   snapshotFor(P, shots, homing = []) {
@@ -709,6 +726,8 @@ export const hostMethods = {
       F = P.focus,
       far2 = this.link.far ** 2,
       ship2 = this.link.shipShots ** 2,
+      bolt2 = P.noBolts ? 0 : (this.link.bolts || 0) ** 2,
+      bolts = [],
       // (how far from the page's camera, in 3D)
       d2 = F ? (o, z = o.z) => (o.x - F.x) ** 2 + (o.y - F.y) ** 2 + ((z || 0) - (F.z || 0)) ** 2 : () => 0,
       n = P.n++,
@@ -746,13 +765,18 @@ export const hostMethods = {
     for (const s of shots) {
       // (their own guns they fire themselves; their torpedoes and other alternate fire are the host's)
       if (s.from && s.from === flown && !s.r[HOMING_ID] && !s.missile && !s.alt) continue;
-      const far = d2(s, s.r[6]);
-      if (far > far2) continue;
-      if (far > ship2 && s.from && !s.from.isFighter && !(flown && s.r[2] === flown.id)) continue;
+      const far = d2(s, s.r[6]),
+        ship = s.from && !s.from.isFighter;
+      if (far > far2 || (far > ship2 && ship && !(flown && s.r[2] === flown.id))) {
+        // (a ship's bolt past that, near enough, only to be seen: sffarbolts.js)
+        if (bolt2 && ship && !s.missile && !s.alt && far <= bolt2) bolts.push(this.farBolt(s.r));
+        continue;
+      }
       out.push(s.r);
     }
     const msg = { k: 'sf-s', t: w.time, u: new Uint8Array(buf, 0, o) };
     if (out.length) msg.s = out;
+    if (bolts.length) msg.fb = bolts;
     const near = homing.filter(s => d2(s, s.r[3]) < far2);
     if (near.length) msg.h = near.map(s => s.r);
     return msg;

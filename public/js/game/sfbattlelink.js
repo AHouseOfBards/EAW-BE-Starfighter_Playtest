@@ -60,6 +60,8 @@ export class SfBattleLink {
         port: channel.port2,
         base: new URL('.', location.href).href,
         pageroutes: new URLSearchParams(location.search).has('pageroutes'),
+        // which shots the battle sends this page (sfport.js portLink)
+        shots: (q => ({ all: q.has('noshotcut'), shipFar: +q.get('shipfar') || 0, noBolts: q.has('nofarbolts') }))(new URLSearchParams(location.search)),
         seed: Number.isFinite(game.setup.seed) ? game.setup.seed >>> 0 : (Math.random() * 4294967296) >>> 0,
         scenery: (w.sfScenery || []).map(({ type, x, y, z, hitRadius, sfInv, sfScale }) => ({ type: type.name, x, y, z, hitRadius, sfInv, sfScale }))
       },
