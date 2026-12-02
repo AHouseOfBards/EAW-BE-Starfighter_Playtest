@@ -14,7 +14,7 @@ export class FighterMoves {
     this.requests = [];
     this.local = { head: new Float64Array(8), fighters: null, obstacles: null, keys: null, starts: null, items: null };
     this.obstacleRows = new Map();
-    this.sortedKeys = [];
+    this.sortedKeys = null; // (a Float64Array, sorted as numbers without a compare function)
   }
 
   // Called from a fighter's step once it knows where it wants to go.
@@ -114,18 +114,18 @@ export class FighterMoves {
     const w = this.world,
       grid = w.obstacleGrid,
       rows = this.obstacleRows,
-      keys = this.sortedKeys,
       ahead = w.ahead;
     rows.clear();
-    keys.length = 0;
-    let items = 0;
+    const all = (this.sortedKeys = grown(this.sortedKeys, Float64Array, grid ? grid.size : 0));
+    let n = 0,
+      items = 0;
     if (grid)
       for (const [key, list] of grid)
         if (list.length) {
-          keys.push(key);
+          all[n++] = key;
           items += list.length;
         }
-    keys.sort((a, b) => a - b);
+    const keys = all.subarray(0, n).sort();
     if (shared && (keys.length > MOVE_CAP.CELLS || items > MOVE_CAP.ITEMS)) return false;
     if (!shared) {
       store.keys = grown(store.keys, Float64Array, keys.length);
