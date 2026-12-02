@@ -556,7 +556,7 @@ export async function advancedOptions(st) {
   dlg.el.appendChild(fog);
   const gun = fog.cloneNode(true);
   gun.style.top = parseFloat(fog.style.top || like.y) + 30 + 'px';
-  gun.lastChild.textContent = 'Battlefront mode (land)';
+  gun.lastChild.textContent = 'Battlefront mode';
   gun.classList.toggle('on', !!st.shooter);
   gun.onclick = () => {
     st.shooter = !st.shooter;
@@ -565,7 +565,7 @@ export async function advancedOptions(st) {
   dlg.el.appendChild(gun);
   const sbf = fog.cloneNode(true);
   sbf.style.top = parseFloat(fog.style.top || like.y) + 60 + 'px';
-  sbf.lastChild.textContent = 'Space Battlefront mode';
+  sbf.lastChild.textContent = 'Starfighter flight';
   sbf.classList.toggle('on', !!st.spaceBattlefront);
   sbf.onclick = () => {
     st.spaceBattlefront = !st.spaceBattlefront;

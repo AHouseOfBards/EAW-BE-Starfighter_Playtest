@@ -212,7 +212,7 @@ export class SfMusic {
     if (!files.length) return false;
     this.state = state;
     this.since = this.now();
-    this.audio.setPlaylist(files, true, once, 0, FADE_IN);
+    this.audio.setPlaylist(files, true, once, 0, FADE_IN, 0);
     return true;
   }
 
