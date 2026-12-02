@@ -86,9 +86,9 @@ for (const [src, s] of Object.entries(F.SF_SOURCES)) {
     const row = F.SF_FACTIONS[id]?.sources?.[src];
     assert(row, `${src}: ${id} has a row`);
     assert.equal(F.SF_FACTIONS[id].callsigns?.length, 16, `${src} ${id}: 16 callsigns`);
-    for (const slot of F.SF_SLOTS) {
-      assert(row[slot]?.length, `${src} ${id}: ${slot} filled`);
-      for (const e of row[slot]) {
+    for (const slot of [...F.SF_SLOTS, ...F.SF_EXTRA_SLOTS]) {
+      if (F.SF_SLOTS.includes(slot)) assert(row[slot]?.length, `${src} ${id}: ${slot} filled`);
+      for (const e of row[slot] || []) {
         const n = Array.isArray(e) ? e[0] : e;
         assert(row.lengths?.[n] || SHIP_LENGTH_M[n] || s.modelMetres, `${src} ${id}: ${n} has a length`);
       }

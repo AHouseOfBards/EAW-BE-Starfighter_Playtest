@@ -30,6 +30,7 @@ export const BF2_TICKETS = 250;
 export const BF2_CORVETTE_TICKETS = 15;
 // How many ships of each class a side has (bf2ClassType gives the ship each class is in a fleet), and how many of its
 // courses are laid beside whichever enemy courses are furthest from a fight.
+// (a side's dreadnoughts, where its row has them, take some of its flagships' places: bf2FleetLanes)
 const FLEET = { flagship: 7, heavy: 5, frigate: 7, cruiser: 3 };
 const FLEET_SIZE = Object.values(FLEET).reduce((a, b) => a + b);
 const SUPPORT = 6;
@@ -291,10 +292,14 @@ export const bf2Methods = {
 
   // The ship a class is in a fleet: a pick from the class's slot (sffactions.js), made once for each lane. Every class
   // is in every fleet, so the two sides always match. The battle line's smallest class is the row's `line` corvette.
+  // (a side's capped ships count against what it already fields: bf2FleetLanes keeps the count)
   bf2ClassType(st, cls) {
     const f = st.fleet;
     if (cls === 'cruiser') return f.cruiser || f.convoy;
-    return this.pickFor(st, { flagship: 'capital', heavy: f.ships.heavy ? 'heavy' : 'cruiser', frigate: 'frigate' }[cls]);
+    const taken = this.bf2Taken?.get(st) || null;
+    const type = this.pickFor(st, { flagship: 'capital', dreadnought: 'dreadnought', heavy: f.ships.heavy ? 'heavy' : 'cruiser', frigate: 'frigate' }[cls], taken);
+    if (taken && type) taken.set(type, (taken.get(type) || 0) + 1);
+    return type;
   },
 
   // What planning a course needs to know of the ship that flies it.
@@ -430,6 +435,16 @@ export const bf2Methods = {
     const lanes = [...command];
     const deal = [];
     for (const [cls, n] of Object.entries(FLEET)) for (let k = 0; k < n; k++) deal.push(cls);
+    // Each side's dreadnoughts (its row's `dreadnoughts`, rolled) take its first capitals' places.
+    this.bf2Taken = new Map(sides.map(st => [st, new Map()]));
+    const dreads = new Map(
+      sides.map(st => {
+        const [lo, hi] = st.fleet.dreadnoughts || [0, 0];
+        // (rolled only where there is a choice, so a fleet without one plans as it always has)
+        return [st, Math.min(FLEET.flagship - 1, hi > lo ? lo + Math.floor(simRandom() * (hi - lo + 1)) : lo)];
+      })
+    );
+    const rank = deal.map((cls, i) => deal.slice(0, i).filter(c => c === cls).length);
     const total = deal.length * sides.length;
     const heights = Array.from({ length: total }, (_, i) => (((i + simRandom()) / total) * 2 - 1) * COURSE_HEIGHT);
     for (let i = total - 1; i > 0; i--) {
@@ -447,7 +462,7 @@ export const bf2Methods = {
       deal.forEach((cls, i) => {
         if (support.has(i) !== helpers) return;
         for (const st of sides) {
-          const spec = this.bf2CourseSpec(st, cls);
+          const spec = this.bf2CourseSpec(st, cls === 'flagship' && rank[i] < dreads.get(st) ? 'dreadnought' : cls);
           if (!spec) continue;
           const z = heights.pop();
           const alone = l => Math.min(...lanes.filter(o => o.st !== l.st).map(o => this.bf2CourseGap(l, o)));
@@ -476,7 +491,8 @@ export const bf2Methods = {
       roomY = w.max.y - w.min.y - 2 * (EDGE + COMMAND_ROOM);
     const specs = sides.map(st => {
       if (!st.fleet.command) return null;
-      const all = st.fleet.ships.command
+      // (a dreadnought leads where none of them fits)
+      const all = [...st.fleet.ships.command, ...(st.fleet.ships.dreadnought || [])]
         .map(e => this.bf2CourseSpec(st, 'command', Array.isArray(e) ? e[0] : e))
         .filter(q => q && q.len <= roomY && 2 * q.half <= roomX);
       const top = Math.max(...all.map(q => q.len));
@@ -1154,7 +1170,7 @@ export const bf2Methods = {
     const atk = vic && this.otherTeam(vic);
     if (!atk) return null;
     const shipsOf = st => (st.lanes || []).flatMap(l => l.ships).filter(u => this.bf2Free(u) && u.sfSlot.cls !== 'command');
-    const heavy = u => u.sfSlot.cls === 'flagship' || u.sfSlot.cls === 'heavy';
+    const heavy = u => u.sfSlot.cls === 'flagship' || u.sfSlot.cls === 'dreadnought' || u.sfSlot.cls === 'heavy';
     const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
     if (kind === 'strike') {
       const marks = shipsOf(vic).filter(heavy);
