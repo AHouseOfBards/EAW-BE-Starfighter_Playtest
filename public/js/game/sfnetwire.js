@@ -276,6 +276,31 @@ export function unitFlags(u) {
   return out;
 }
 
+// The marks unitFlags sends, read by name rather than found among all of a ship's fields: the same marks and values
+// (in the order of SENT.unit), put on `out`, without the warning for a mark on no list. It returns a text that differs
+// whenever the marks do, for telling whether they have changed.
+const SENT_UNIT = [...SENT.unit];
+function putFlag(out, k, v) {
+  const e = encodeRef(v);
+  if (e === undefined) return '';
+  const t = typeof e;
+  // (a number, a flag or a short string is well under the limit even written out)
+  const j = t === 'number' || t === 'boolean' || e === null ? String(e) : JSON.stringify(e);
+  if (j.length > 512) {
+    tell(`the ships' mark ${k} is over 512 bytes: not sent`);
+    return '';
+  }
+  out[k] = e;
+  return k + ':' + j + ',';
+}
+export const sentFlags = new Function(
+  'putFlag',
+  'hasOwn',
+  'return function sentFlags(u, out) { let v, s = "";' +
+    SENT_UNIT.map(k => `v = u[${JSON.stringify(k)}]; if (v !== undefined && hasOwn(u, ${JSON.stringify(k)})) s += putFlag(out, ${JSON.stringify(k)}, v);`).join('') +
+    'return s; }'
+)(putFlag, Object.hasOwn);
+
 // A ship's pose and state in a snapshot: id, position, heading/pitch/roll, speed, hull and shields, and its jump (how
 // far along it is, where it comes out, and how long it is held before it goes on, in fiftieths of a second).
 export const REC = 27;
