@@ -618,6 +618,24 @@ function emissiveAdditiveColor(emissive) {
   return new THREE.Color(level, level, level);
 }
 
+let additiveOverlayBias = false;
+// Starfighter modes draw the world with a near plane of 1.5 (versus 20 in RTS), which reduces 24-bit depth precision
+// at battle distances so additive surface overlays (lightmaps and Hutt red sail/fin shells layered 0.5-2.5 model units
+// over an opaque hull) can Z-fight against the hull underneath. Toggled on only for Starfighter battles so RTS stays
+// identical to upstream.
+export function setAdditiveOverlayBias(on) {
+  const next = !!on;
+  if (additiveOverlayBias === next) return;
+  additiveOverlayBias = next;
+  for (const m of materialCache.values()) {
+    if (!m?.userData?.additiveOverlay) continue;
+    m.polygonOffset = next;
+    m.polygonOffsetFactor = next ? -2 : 0;
+    m.polygonOffsetUnits = next ? -4 : 0;
+    m.needsUpdate = true;
+  }
+}
+
 function makeMaterial(mat, format, teamColor, selfShadow = false) {
   const shader = mat.shader;
   const p = mat.params;
@@ -744,6 +762,9 @@ function makeMaterial(mat, format, teamColor, selfShadow = false) {
     side: (additive || alpha) && !/nebula/.test(shader) ? THREE.FrontSide : THREE.DoubleSide,
     transparent: additive || alpha,
     depthWrite: !(additive || alpha),
+    polygonOffset: additiveOverlayBias && nativeAdditive && !nebula,
+    polygonOffsetFactor: additiveOverlayBias && nativeAdditive && !nebula ? -2 : 0,
+    polygonOffsetUnits: additiveOverlayBias && nativeAdditive && !nebula ? -4 : 0,
     blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending
   });
   if (defines.REFLECT) m.clone = keepSkyAtlas;
@@ -753,6 +774,7 @@ function makeMaterial(mat, format, teamColor, selfShadow = false) {
     m.blending = THREE.CustomBlending;
   }
   m.userData.additive = additive;
+  m.userData.additiveOverlay = nativeAdditive && !nebula;
   m.userData.alpha = alpha;
   if (shader === 'skydome.fx') m.userData.ignoresLightScale = true;
   if (emissiveAdditive) m.userData.lightScaleGain = Math.max(1, 1 + (Number(p.Emissive) || 0));
