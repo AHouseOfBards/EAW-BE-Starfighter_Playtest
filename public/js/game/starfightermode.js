@@ -190,6 +190,9 @@ export const MODE_RULES = {
       storySeq: 0,
       scenesLost: 0,
       lossSide: 0, // the side whose ship the next scene loses
+      lossPlan: [], // the ships still to be lost, in order: { side, kind } (bf2fleet.js)
+      lossDue: 0, // when the next of them falls due
+      bf2Tickets: 0, // each side's tickets at the start
       relief: null,
       nextDepart: 0,
       nextArrive: 0,
@@ -1250,7 +1253,7 @@ export class StarfighterMode {
       morale: this.morale,
       attackerTeamIdx: this.attackerTeamIdx,
       myTeamIdx: mySt?.index ?? 0,
-      maxTickets: BF2_TICKETS,
+      maxTickets: this.bf2Tickets || BF2_TICKETS,
       team0: { name: this.sideName(t0), score: t0.score, tickets: t0.tickets, flagshipPct: flagshipPct(t0), frigates: t0.frigates.length, escorts: t0.escorts.length, tier: t0.tier },
       team1: { name: this.sideName(t1), score: t1.score, tickets: t1.tickets, flagshipPct: flagshipPct(t1), frigates: t1.frigates.length, escorts: t1.escorts.length, tier: t1.tier },
       bp: ps?.bp ?? 0,
@@ -1307,7 +1310,7 @@ export class StarfighterMode {
     return {
       kind: this.kind,
       time: this.time,
-      maxTickets: BF2_TICKETS,
+      maxTickets: this.bf2Tickets || BF2_TICKETS,
       team0: t0 ? { name: this.sideName(t0), score: t0.score, tickets: t0.tickets, tier: t0.tier } : null,
       team1: t1 ? { name: this.sideName(t1), score: t1.score, tickets: t1.tickets, tier: t1.tier } : null,
       deepStrike: this.kind === 'deep_strike' ? this.deepStrikeHud() : null,

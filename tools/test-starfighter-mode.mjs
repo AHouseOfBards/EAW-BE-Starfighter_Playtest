@@ -31,6 +31,7 @@ const { seedSim } = await import('../public/js/game/simrandom.js');
 const { execute } = await import('../public/js/game/commands.js');
 const { StarfighterMode, FACTION_FLEETS, rosterForFaction, HERO_BP_COST, BF2_MATCH_TIME } = await import('../public/js/game/starfightermode.js');
 const { BF2_TICKETS, BF2_CORVETTE_TICKETS } = await import('../public/js/game/bf2fleet.js');
+const { sfSquadsPerSide: squadsPerSide } = await import('../public/js/game/starfightermodes.js');
 
 const maps = [...archive.index.keys()].filter(n => /\\MAPS\\[^\\]*\.TED$/.test(n));
 const mapFile = maps.find(n => /_SPACE_PLANET_/.test(n) && /KUAT/.test(n)) || maps.find(n => /SPACE/.test(n));
@@ -117,7 +118,7 @@ const bigMap = await loadMap(dynamicName('large', 7));
   assert(inLine.length <= 4, `ships do not follow one another (${inLine.length} of ${all.length})`);
   for (const st of [st0, st1]) {
     const out = st.index === 0 ? -1 : 1;
-    assert.equal(st.tickets, BF2_TICKETS, 'each side starts with its tickets');
+    assert.equal(st.tickets, Math.round((BF2_TICKETS * squadsPerSide(sf.kind, sf.options)) / 16), 'each side starts with 250 tickets for every 16 squadrons');
     assert(!st.hangarShip, 'nobody needs a Hangar ship');
     assert.equal(sf.homeOf(st), null, 'and there is nowhere to repair or re-arm');
     assert(['flagship', 'heavy', 'frigate', 'cruiser'].every(c => st.lanes.some(l => l.cls === c)), 'every class of ship');

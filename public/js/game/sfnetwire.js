@@ -196,10 +196,10 @@ export function decodeRef(v, find) {
 // the host says so once in the console: a new field goes on a list, or in a skip list, on purpose.
 export const SENT = {
   mode: new Set([
-    'activeEvent', 'aiOrderTimer', 'alerted', 'attackerTeamIdx', 'bf2Area', 'bf2ArrivedBy', 'bf2Clearance',
+    'activeEvent', 'aiOrderTimer', 'alerted', 'attackerTeamIdx', 'bf2Area', 'bf2ArrivedBy', 'bf2Clearance', 'bf2Tickets',
     'bf2Launched', 'bf2Reach', 'corvetteSide', 'corvetteTimer', 'cutsceneInfo', 'cutsceneTimer',
     'dsCruisers', 'dsEndReveal', 'dsMissed', 'dsPhase', 'dsReveal', 'endReason', 'ending', 'eventTimer', 'fighterWaveTimer',
-    'flakTimer', 'jumpPoint', 'kind', 'lossSide', 'matchLive', 'morale', 'nextArrive', 'nextDepart',
+    'flakTimer', 'jumpPoint', 'kind', 'lossDue', 'lossPlan', 'lossSide', 'matchLive', 'morale', 'nextArrive', 'nextDepart',
     'nextJumpAt', 'obstaclesAt', 'offenseRound', 'openingUntil', 'phase', 'phaseTimer', 'playerState',
     'preMatchTimer', 'preMatchWait', 'relief', 'scenesLost', 'started', 'storyAt', 'storySeq', 'strikeDueAt',
     'teamState', 'teams', 'ticketDebt', 'tickets', 'time', 'variant', 'victoryNearFired'
