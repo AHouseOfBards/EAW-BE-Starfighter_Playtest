@@ -1,6 +1,6 @@
 // The heat of a craft's guns in the Starfighter modes. Firing heats them, and they cool soon after it stops, so short
 // bursts almost never overheat them. Held for a few seconds they overheat: they cannot fire until they have cooled,
-// which takes longer than letting go in time would. Torpedoes, missiles, bombs and automatic turrets make no heat.
+// which takes longer than letting go in time would. Torpedoes, missiles, rockets, bombs and automatic turrets make no heat.
 // Every craft goes by the same rule, pilots' and AI craft alike. Its limits come from its own guns, so a mod's craft
 // need nothing set up for them. AI pilots differ only in how well they avoid it (heatCare in aidifficulty.js).
 // Part of the battle (sim.js fireFighterWeapons). The host decides when a joined pilot's guns overheat, and their own
@@ -20,7 +20,7 @@ export const HEAT = { from: 4.2, to: 5.6, ion: 4, hero: 6, rest: 0.35, cool: 1.5
 const FASTEST = 0.14,
   SLOWEST = 0.4;
 
-export const isGun = proj => !!proj && !/TORPEDO|MISSILE|BOMB/i.test(proj.name);
+export const isGun = proj => !!proj && !/TORPEDO|MISSILE|BOMB|ROCKET/i.test(proj.name);
 
 // How `u`'s guns heat: `every`, the seconds between shots, `hold`, the seconds of firing that overheat them, and `rest`.
 export function gunHeat(u, proj) {
