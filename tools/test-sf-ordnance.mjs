@@ -17,21 +17,26 @@ const GAME = process.argv[2];
 if (!GAME) {
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...['1976399102', '1125571106'].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
+  const have = ['base', ...['1976399102', '1125571106', '1770851727'].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf ordnance: ok (${have.join(', ')})`);
   process.exit(0);
 }
 
 const archive = openGame(GAME_DIR, GAME === 'base' ? [] : [path.join(WORKSHOP, GAME)]);
-globalThis.fetch = async input => {
+globalThis.fetch = async (input, init) => {
   const p = String(input);
   if (p.startsWith('api/find?q=')) {
     const re = new RegExp(decodeURIComponent(p.slice(11)), 'i');
     return new Response(JSON.stringify([...archive.index.keys()].filter(n => re.test(n))));
   }
-  const key = archive.resolve(decodeURIComponent(p.replace(/^asset\//, '').split('?')[0])),
-    data = key && archive.read(key);
+  const key = archive.resolve(decodeURIComponent(p.replace(/^asset\//, '').split('?')[0]));
+  const m = key && /^bytes=(\d+)-(\d*)$/.exec(init?.headers?.Range || init?.headers?.range || '');
+  if (m) {
+    const total = archive.index.get(key).size, start = +m[1], end = m[2] ? Math.min(+m[2], total - 1) : total - 1;
+    return start >= total ? new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } }) : new Response(new Uint8Array(archive.readPart(key, start, end - start + 1)), { status: 206, headers: { 'Content-Range': `bytes ${start}-${end}/${total}` } });
+  }
+  const data = key && archive.read(key);
   return new Response(data ? new Uint8Array(data) : null, { status: data ? 200 : 404 });
 };
 const THREE = await import('../public/vendor/three/build/three.module.js');
@@ -50,7 +55,7 @@ const DT = 1 / 30,
   RAD = Math.PI / 180;
 const factions = { base: ['Rebel', 'Empire'] }[GAME] || Object.keys(F.SF_SOURCES[GAME].factions).slice(0, 2);
 const fleets = factions.map(F.fleetForFaction);
-const rock = db.type('Asteroid Huge') ? 'Asteroid Huge' : [...db.types.values()].find(t => /ASTEROID.*HUGE/i.test(t.name) && t.behaviors().has('SPACE_OBSTACLE'))?.name;
+const rock = db.type('Asteroid Huge') ? 'Asteroid Huge' : [...db.types.values()].find(t => /ASTEROID.*HUGE/i.test(t.name) && t.behaviors().has('SPACE_OBSTACLE') && !t.bool('Is_Asteroid_Field'))?.name;
 assert(rock, 'a rock to hide behind');
 const corvettes = [...new Set(fleets.flatMap(f => f.ships.corvette.map(e => (Array.isArray(e) ? e[0] : e))))];
 const craft = fleets.map(f => f.roster.find(r => r.kind === 'multirole').key),
@@ -59,8 +64,8 @@ const names = new Set(),
   seen = new Set();
 for (const k of [rock, bomber, ...corvettes, ...craft]) S.modelsForType(db.type(k), null, names, seen);
 const named = n => db.type(n) && n;
-const TORP = db.type(named('Proj_Ship_Proton_Torpedo_Light') || 'Proj_Ship_Proton_Torpedo'),
-  MISSILE = db.type(named('Proj_Ship_Concussion_Missile') || 'Proj_Ship_Concussion_Missile_Bossk');
+const TORP = db.type(named('Proj_Ship_Proton_Torpedo_Light') || named('Proj_Ship_Proton_Torpedo') || 'Proj_Proton_Torpedo_Homing'),
+  MISSILE = db.type(named('Proj_Ship_Concussion_Missile') || named('Proj_Ship_Concussion_Missile_Bossk') || 'Proj_Missile_Concussion_SF');
 assert(TORP && MISSILE, 'the game has torpedoes and missiles');
 await preloadModels([...names].filter(Boolean));
 
