@@ -565,7 +565,7 @@ export class StarfighterMode {
     }
 
     const t = db.type(entry.key);
-    if (!t) return { ok: false, why: 'Unit type missing' };
+    if (!t) return { ok: false, why: 'Craft not found' };
 
     // Before the pre-match timer runs out a pick is only remembered: every pilot jumps in together when it does.
     if (!this.matchLive && this.preMatchTimer > 0) {
@@ -576,7 +576,7 @@ export class StarfighterMode {
     // Pilots jump in clear of enemies and of their own fleet's hulls (starfighterfleet.js).
     const at = this.launchPoint(st);
     const sq = this.world.spawn(t, player, at.x, at.y, at.heading);
-    if (!sq) return { ok: false, why: 'Spawn failed' };
+    if (!sq) return { ok: false, why: 'Launch failed' };
     normalizeSquadStats(sq, !!entry.hero);
 
     // A pilot's jump waits out the opening, so they come in as it ends.
