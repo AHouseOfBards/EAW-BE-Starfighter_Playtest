@@ -628,7 +628,7 @@ export class CockpitView {
     drawFit(g, statusLine, 276, 199, 214, 12, MFD_FONT);
 
     // --- RIGHT MFD: Ship Systems ---
-    const shJammed = !!(fighter && (fighter.inNebula || fighter.inIon));
+    const shJammed = !!fighter?.inIon;
     const shF = fighter && fighter.maxShield > 0 ? (shJammed ? 0 : Math.max(0, Math.min(1, (fighter.shield || 0) / fighter.maxShield))) : 0;
     const hpF = fighter && fighter.maxHealth > 0 ? Math.max(0, Math.min(1, (fighter.health || 0) / fighter.maxHealth)) : 1;
     const abF = Math.max(0, Math.min(1, state?.afterburner ?? 1));
@@ -638,7 +638,7 @@ export class CockpitView {
       g.fillText('SHD', 536, 54);
       drawSegs(572, 43, 176, 12, 0.12, '#ffb347', 10);
       g.fillStyle = '#ffd27a';
-      drawFit(g, fighter.inIon ? 'ION INTERFERENCE' : 'NEBULA INTERFERENCE', 582, 53, 160, 9.5, MFD_FONT);
+      drawFit(g, 'ION INTERFERENCE', 582, 53, 160, 9.5, MFD_FONT);
       g.font = `bold 11.5px ${MFD_FONT}`;
     } else {
       g.fillStyle = '#7adfff';
