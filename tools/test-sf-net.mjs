@@ -582,5 +582,79 @@ for (const [kind, map, opts] of [
   [globalThis.setInterval, globalThis.setTimeout] = real;
   assert.equal(went.at(-1), 'hello', 'one without asks to join it');
 }
+// --- a pilot whose page is still loading when their battle launches (the host waits HOLD seconds for it, then launches
+// them in a craft of their own): their page flies that squadron once it comes in, as one that picked it would, over a
+// direct link and over the relay. One that joins once the battle is on picks a craft and flies it.
+{
+  const { HOLD } = await import('../public/js/game/sfnetwire.js');
+  const joinCase = (kind, map, { relay = false, hot = false } = {}) => {
+    const was = process.env.SF_RELAY;
+    if (relay) process.env.SF_RELAY = '1';
+    else delete process.env.SF_RELAY;
+    try {
+      S.resetEntityIds();
+      seedSim(9);
+      const H = world(map, 'Rebel', 'Empire', kind, true);
+      const link = new Link();
+      const hostNet = new SfNet({ world: H, setup: { starfighterMode: kind, players: [] }, message() {} }, { role: 'host', session: link.session('host', 0), now: () => link.t * 1000 });
+      hostNet.start();
+      const C = world(map, 'Rebel', 'Empire', kind, false),
+        ui = { direct: null },
+        spawned = [];
+      C.onEvent = (k, d) => {
+        if (k !== 'sfPlayerSpawned' || d?.player?.peer !== 1 || !d.squad) return;
+        spawned.push(d.squad.id);
+        ui.direct = d.squad;
+        C.setPossessed(d.player, d.squad.fighters.find(f => !f.dead).id);
+      };
+      const clientNet = new SfNet({ world: C, setup: { starfighterMode: kind }, ui, message() {} }, { role: 'client', session: link.session('client', 1), now: () => link.t * 1000 });
+      hostNet.peerOf(1, 'Joiner');
+      // the pilot is seated early (in the countdown) or late (the battle on), and their page comes in well after
+      const seatAt = hot ? HOLD + 15 : 1,
+        readyAt = hot ? HOLD + 25 : HOLD + 8,
+        end = readyAt + 12;
+      let t = 0,
+        asked = false,
+        started = false;
+      for (; t < end; t += STEP) {
+        if (!hostNet.peers.get(1)?.player && t >= seatAt) {
+          link.client.send(0, { k: 'hello', name: 'Joiner', fmt: SF_NET_FORMAT });
+          link.client.send(0, { k: 'sf-side', team: 1 });
+        }
+        if (t >= readyAt && !started) {
+          started = true;
+          clientNet.start();
+        }
+        H.update(STEP);
+        link.pump(t);
+        if (clientNet.ready) C.update(STEP);
+        // (one with nothing in the air picks a craft from the Hangar)
+        const me = C.players.find(p => p.human && p.peer === 1),
+          hud = me && clientNet.ready && C.starfighterMode.getHudState(me);
+        if (hud?.needsPick && !asked) {
+          asked = true;
+          C.starfighterMode.spawnPlayerSquadron(me, rosterForFaction(me.team.factionName).find(r => !r.bp && !r.hero).key);
+        }
+      }
+      const seat = H.players.find(p => p.human && p.peer === 1),
+        ps = seat && H.starfighterMode.playerState.get(seat.id);
+      return { seat, squad: ps?.squad, ui, spawned, asked, clientNet };
+    } finally {
+      if (was === undefined) delete process.env.SF_RELAY;
+      else process.env.SF_RELAY = was;
+    }
+  };
+  for (const [kind, map] of [['flash_action', small], ['deep_strike', small], ['bf2_fleet_battle', large]])
+    for (const relay of [false, true])
+      for (const hot of [false, true]) {
+        const r = joinCase(kind, map, { relay, hot }),
+          what = `${kind}, ${relay ? 'relay' : 'direct'}, ${hot ? 'joined with the battle on' : 'seated in the countdown'}`;
+        assert.ok(r.clientNet.ready && r.seat, `${what}: the page came in, with a seat`);
+        assert.ok(r.squad && !r.squad.dead, `${what}: the host has the pilot's squadron in the air`);
+        assert.equal(r.asked, hot, `${what}: ${hot ? 'the pilot picked a craft' : 'the host launched the pilot, who did not pick'}`);
+        assert.equal(r.ui.direct?.id, r.squad.id, `${what}: and the page flies it (${r.spawned})`);
+        assert.equal(r.spawned.length, 1, `${what}: once`);
+      }
+}
 assert.deepEqual(offOnCopy, [], 'the copy runs only what it may');
 console.log('sf net ok');
