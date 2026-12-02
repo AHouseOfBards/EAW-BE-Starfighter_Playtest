@@ -30,8 +30,9 @@ export const BF2_TICKETS = 250;
 export const BF2_CORVETTE_TICKETS = 15;
 // How many ships of each class a side has (bf2ClassType gives the ship each class is in a fleet), and how many of its
 // courses are laid beside whichever enemy courses are furthest from a fight.
-// (a side's dreadnoughts, where its row has them, take some of its flagships' places: bf2FleetLanes)
-const FLEET = { flagship: 7, heavy: 5, frigate: 7, cruiser: 3 };
+// (a side's dreadnoughts, where its row has them, take some of its flagships' places: bf2FleetLanes; `iconic` courses
+// are always the side's best-known capital ship, its row's first: sffactions.js `iconic`)
+const FLEET = { flagship: 7, iconic: 6, heavy: 7, frigate: 7, cruiser: 3 };
 const FLEET_SIZE = Object.values(FLEET).reduce((a, b) => a + b);
 const SUPPORT = 6;
 // Courses: how far a ship flies along one, how steeply it may climb or dive, how many are tried for each ship, and how
@@ -45,6 +46,7 @@ const COURSE_HEIGHT = 5200;
 const LANE_SPEED_MIN = 9;
 const LANE_SPEED_MAX = 22;
 const LANE_TIME = 420; // about how long (s) a ship takes to cruise its lane
+const LANE_PACE = 1.08; // capital ships and frigates cruise this much faster than that, to read as moving (not the corvettes)
 // Vertical spread of the 4 stacked 3D tiers (a filled 3D cube rather than a tall tower or flat plane).
 export const BF2_Z_RANGE = 1150;
 const CLEAR_Z = 150; // vertical clearance between tiers
@@ -72,7 +74,7 @@ const ROAMERS = 2; // corvettes and gunboats per side that dart about the battle
 const ROAMER_EVERY = 30; // seconds before a lost roamer is replaced
 // The longest a lane runs (units), centred on the map: on a huge or massive map the battle stays one battle.
 const MAX_LANE = 12000;
-const FIELD = 17000; // the widest and longest the fleets' part of the map can be
+const FIELD = 20000; // the widest and longest the fleets' part of the map can be
 // Hangar ships sit this far outside the lanes.
 const HANGAR_BACK = 1400;
 // Command ships: the room they keep from the edge of the map, how far apart their sides are, how high the middles of
@@ -296,6 +298,7 @@ export const bf2Methods = {
   bf2ClassType(st, cls) {
     const f = st.fleet;
     if (cls === 'cruiser') return f.cruiser || f.convoy;
+    if (cls === 'iconic') return f.iconic;
     const taken = this.bf2Taken?.get(st) || null;
     const type = this.pickFor(st, { flagship: 'capital', dreadnought: 'dreadnought', heavy: f.ships.heavy ? 'heavy' : 'cruiser', frigate: 'frigate' }[cls], taken);
     if (taken && type) taken.set(type, (taken.get(type) || 0) + 1);
@@ -397,7 +400,7 @@ export const bf2Methods = {
       const cost = 2 * alike + (line ? 6 : 0) + (foe < Infinity ? Math.max(0, foe - 1500) / 1000 : 0) + Math.abs(c.z - wish) / 1500;
       if (!best || cost < best.cost) best = { ...c, cost };
     }
-    if (best) best.speed = clamp((best.travel / LANE_TIME) * between(0.8, 1.2), LANE_SPEED_MIN, LANE_SPEED_MAX);
+    if (best) best.speed = clamp((best.travel / LANE_TIME) * between(0.8, 1.2), LANE_SPEED_MIN, LANE_SPEED_MAX) * (spec.cls === 'cruiser' ? 1 : LANE_PACE);
     return best;
   },
 
@@ -1170,7 +1173,7 @@ export const bf2Methods = {
     const atk = vic && this.otherTeam(vic);
     if (!atk) return null;
     const shipsOf = st => (st.lanes || []).flatMap(l => l.ships).filter(u => this.bf2Free(u) && u.sfSlot.cls !== 'command');
-    const heavy = u => u.sfSlot.cls === 'flagship' || u.sfSlot.cls === 'dreadnought' || u.sfSlot.cls === 'heavy';
+    const heavy = u => u.sfSlot.cls === 'flagship' || u.sfSlot.cls === 'iconic' || u.sfSlot.cls === 'dreadnought' || u.sfSlot.cls === 'heavy';
     const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
     if (kind === 'strike') {
       const marks = shipsOf(vic).filter(heavy);

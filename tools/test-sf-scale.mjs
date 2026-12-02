@@ -161,7 +161,7 @@ for (const [size, map] of Object.entries(maps))
       const what = `${size}, ${factions[i]} and ${factions[j]}`;
       const lanes = sides.flatMap(st => st.lanes);
       const cmd = lanes.filter(l => l.cls === 'command');
-      assert.equal(lanes.length - cmd.length, 44, `${what}: every other ship has a course`);
+      assert.equal(lanes.length - cmd.length, 60, `${what}: every other ship has a course`);
       if (i === j || !fleets[i].command || !fleets[j].command) assert.equal(cmd.length, 0, `${what}: no command ships`);
       if (!cmd.length) continue;
       assert.equal(new Set(cmd.map(l => l.st)).size, 2, `${what}: one a side`);

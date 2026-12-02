@@ -820,6 +820,8 @@ function fleetOf(row, identity, source) {
   const fleet = { identity, source, ships, dreadnoughts: ships.dreadnought ? row.dreadnoughts || [1, 1] : [0, 0] };
   for (const [k, slot] of Object.entries(FLEET_KEYS)) fleet[k] = first(slot);
   if (row.noCommand) fleet.command = null;
+  // (Fleet Battle's iconic courses: the side's best-known capital ship)
+  fleet.iconic = fleet.flagship;
   fleet.raider = row.roles?.raider || first('corvette');
   fleet.cruiser = row.roles?.line || entryName(ships.corvette[ships.corvette.length - 1]) || null;
   fleet.aiFighters = row.aiFighters || [];
