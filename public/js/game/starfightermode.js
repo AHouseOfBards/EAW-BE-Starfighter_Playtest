@@ -58,6 +58,19 @@ const FA_MORALE = { fighter: 8, bomber: 10, streak: 4 };
 // the next harder to hold. The side on offense can build up this much of it at most, enough to hold off a few kills: the
 // defenders take the offense back at the far end of the bar, so they never need more than this and 100 to reach it.
 export const FA_LEAD = 30;
+// Why a side wins Flash Action on time (flashTimeLead's steps, in order), as this pilot's side reads it when it is
+// the side that wins, and when the other side is.
+const TIME_LEAD_WHY = [
+  ['MORE OF THEIR FLEET DESTROYED', 'MORE OF OUR FLEET DESTROYED'],
+  ['THEIR FLAGSHIP MORE DAMAGED', 'OUR FLAGSHIP MORE DAMAGED'],
+  ['AHEAD ON MORALE', 'AHEAD ON MORALE'],
+  ['MORE KILLS', 'MORE KILLS'],
+  ['HIGHER SCORE', 'HIGHER SCORE'],
+  ['FEWER PILOTS LOST', 'FEWER PILOTS LOST'],
+  ['LEVEL, WE DEFENDED LAST', 'LEVEL, THEY DEFENDED LAST']
+];
+// Flash Action shows who wins on time in the battle clock's last this many seconds.
+const TIME_LEAD_SHOWN = 60;
 // How long the dogfight after a stalled attack lasts (seconds).
 export const FA_STALL_DOGFIGHT = 45;
 // A pilot who hit something in the last this many seconds before it died gets an assist, worth this many BP.
@@ -762,6 +775,11 @@ export class StarfighterMode {
   // score, then the one that lost fewer pilots, then the side defending at the end (in a dogfight, the side that
   // defended last; at the very start, the first side).
   flashTimeWinner(a, b) {
+    return this.flashTimeLead(a, b).st;
+  }
+
+  // The side flashTimeWinner gives, and which of its steps decided it (TIME_LEAD_WHY).
+  flashTimeLead(a, b) {
     // How far a side has got into the other's fleet: the tiers the other has had to send, less one still standing.
     const taken = en => Math.max(0, (en.tier || 0) - ((en.tier >= 3 ? en.flagship && !en.flagship.dead : en.frigates.some(f => f && !f.dead)) ? 1 : 0));
     const hurt = en => (en.flagship && !en.flagship.dead && en.flagship.maxHealth > 0 ? 1 - en.flagship.health / en.flagship.maxHealth : 0);
@@ -776,8 +794,20 @@ export class StarfighterMode {
       [sum(b, 'deaths'), sum(a, 'deaths')],
       [holding(a) ? 1 : 0, holding(b) ? 1 : 0]
     ];
-    for (const [x, y] of score) if (Math.abs(x - y) > 1e-6) return x > y ? a : b;
-    return a;
+    for (let i = 0; i < score.length; i++) {
+      const [x, y] = score[i];
+      if (Math.abs(x - y) > 1e-6) return { st: x > y ? a : b, why: i };
+    }
+    return { st: a, why: score.length - 1 };
+  }
+
+  // Flash Action's last minute, under the top bar: who wins if the clock runs out now, and why.
+  flashTimeLeadText(mySt) {
+    const [a, b] = this.teams.map(t => this.teamState.get(t.id));
+    if (!a || !b || !mySt) return null;
+    const { st, why } = this.flashTimeLead(a, b),
+      we = st === mySt;
+    return `${we ? 'WE' : 'THEY'} WIN ON TIME · ${TIME_LEAD_WHY[why][we ? 0 : 1]}`;
   }
 
   // A side's name as players know it: its faction row's (the Confederacy, not the engine's REBEL).
@@ -1195,6 +1225,7 @@ export class StarfighterMode {
       phaseTimer: this.phaseTimer,
       matchTimeLeft: this.rules.matchTime ? Math.max(0, this.rules.matchTime - this.time) : null,
       nextStep: this.kind === 'flash_action' ? this.flashNextStep(mySt, enSt) : null,
+      timeLead: this.kind === 'flash_action' && this.rules.matchTime && this.rules.matchTime - this.time <= TIME_LEAD_SHOWN && !this.world.winner ? this.flashTimeLeadText(mySt) : null,
       morale: this.morale,
       attackerTeamIdx: this.attackerTeamIdx,
       myTeamIdx: mySt?.index ?? 0,

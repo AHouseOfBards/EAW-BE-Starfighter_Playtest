@@ -741,7 +741,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           scale: uiScale,
           fontUi: FONT_UI,
           fontNum: FONT_MONO,
-          under: state.sfReward?.text || sf.activeEvent || ''
+          under: state.sfReward?.text || sf.activeEvent || sf.timeLead || ''
         });
         topBar = bar;
         // (the page's messages, chat among them, go just under it)
