@@ -781,6 +781,7 @@ export const clientMethods = {
       g: D.g,
       b: D.b,
       missile: !!(fl & 2),
+      laneBolt: !!(fl & 64),
       life: D.life,
       end: D.end,
       age: 0,

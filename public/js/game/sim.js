@@ -105,6 +105,11 @@ const UNIT_CELL = 1024,
   UNIT_PAD = 200;
 const HIT_CELL = 256;
 const NO_GIANTS = [];
+// A Fleet Battle lane ship (bf2fleet.js bf2LaneShip): a flagship, iconic, dreadnought, heavy, frigate or command ship,
+// not a corvette (a lane's cruiser, a roamer or a focus-fire corvette). Its bolts are tested only against fighters and
+// the ship they were fired at (shotStrike): its crossfire is dangerous to fighters, and passes through other ships and
+// rocks.
+const laneShip = u => !!u.sfSlot && u.sfSlot.cls !== 'cruiser' && !u.sfRoamer && !u.sfFocus;
 // Teams the projectile grid keeps separate lists for; the list after them holds every unit.
 const HIT_TEAMS = 7;
 // How a hittable unit is tested against a shot's step.
@@ -6673,7 +6678,8 @@ export class World {
       end: particleFile(proj.str('Projectile_Lifetime_Detonation_Particle')),
       age: 0,
       fxs: null,
-      fxSeen: 0
+      fxSeen: 0,
+      laneBolt: !!this.starfighterMode && this.starfighterMode.kind === 'bf2_fleet_battle' && laneShip(shooter)
     };
     if (this.starfighterMode) armOrdnance(fired);
     this.addShot(fired);
@@ -6998,7 +7004,8 @@ export class World {
           reach = store.reach[row];
         let struck = this.shotStrike(store.team[row], x0, y0, z0, x1, y1, z1, step, ps[i].from, ps[i]);
         // In a Starfighter mode a rock stops a bolt as it does a torpedo (sfordnance.js): it bursts there, harmless.
-        const rock = this.starfighterMode ? coverHit(this, x0, y0, z0, x1, y1, z1) : -1;
+        // (not a lane ship's: shotStrike)
+        const rock = this.starfighterMode && !ps[i].laneBolt ? coverHit(this, x0, y0, z0, x1, y1, z1) : -1;
         if (rock >= 0 && (struck < 0 || rock <= this.strikeAlong)) {
           const p = ps[i];
           store.x[row] = x0 + (x1 - x0) * rock;
@@ -7221,7 +7228,9 @@ export class World {
     const grid = everyone ? this.hitEveryone : this.hitByTeam,
       list = everyone ? 0 : shotTeam;
     const lag = shot ? shot.lag : 0,
-      fuse = !!(shot && shot.seek);
+      fuse = !!(shot && shot.seek),
+      // (a lane ship's bolt: fighters and its own target only)
+      aimed = shot && shot.laneBolt ? shot.target : undefined;
     const cx0 = Math.floor(Math.min(x0, x1) / C),
       cx1 = Math.floor(Math.max(x0, x1) / C),
       cy0 = Math.floor(Math.min(y0, y1) / C),
@@ -7241,6 +7250,7 @@ export class World {
             awayY = hitY[index] - y1;
           if (awayX * awayX + awayY * awayY > r * r) continue;
           if (lag && hitters[index].isFighter) continue;
+          if (aimed !== undefined && hitters[index] !== aimed && !hitters[index].isFighter) continue;
           const shape = H.shape[index];
           this.hitPart = null;
           let tt;
@@ -7308,7 +7318,7 @@ export class World {
     // ship, nor on fighters): fleets do not shoot through each other. It does that ship no harm (shotStruck).
     // (only that side's ships near the shot in x are looked at, and those in the order of sfFriendHitters)
     const friends = this.sfFriendHitters,
-      mine = friends && friends.length && shotTeam !== undefined ? this._friendByTeam[shotTeam] : null,
+      mine = aimed === undefined && friends && friends.length && shotTeam !== undefined ? this._friendByTeam[shotTeam] : null,
       near = this._friendsNear;
     let nearN = 0;
     if (mine && mine.length) {
