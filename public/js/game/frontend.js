@@ -5,6 +5,7 @@ import { openMainCampaignMenu, suggestTutorial, tutorialSuggested, markTutorialS
 import { TacticalMovies } from './tacticalmovies.js';
 import { tutorialFinished } from './tutorialprofile.js';
 import { loadDialogs } from './dialogs.js';
+import { confirmBox } from './multiplayer.js';
 
 const PANEL = { cls: 'front', stretch: true };
 
@@ -153,19 +154,21 @@ export class FrontEnd {
     return true;
   }
 
-  // Starfighter Command: Single Player and Multiplayer, on the game's own Multiplayer screen.
+  // Starfighter Command: Single Player, Multiplayer and Flight Academy, on the game's own Multiplayer screen (its
+  // Internet, LAN and Network buttons). Flight Academy needs no setup: a yes or no, then the lessons start.
   async starfighterMenu() {
-    const def = (await loadDialogs())?.dialogs.get('IDD_MULTIPLAYER_DIALOG'),
-      net = def?.controls.find(c => c.id === 'IDC_MAIN_OPTIONS_NETWORK');
-    const dlg = await this.screen('IDD_MULTIPLAYER_DIALOG', ['IDC_MAIN_OPTIONS_NETWORK'], {
-      adjust: c => (net && c.id === 'IDC_OK_MAIN' ? { ...c, y: net.y } : null)
-    });
+    const dlg = await this.screen('IDD_MULTIPLAYER_DIALOG', []);
     if (!dlg) return;
     dlg.setText('IDC_STATIC_MULTIPLAYER', 'Starfighter Command');
     dlg.setText('IDC_MULTIPLAYER_INTERNET_BUTTON', 'Single Player');
     dlg.setText('IDC_MULTIPLAYER_LAN_BUTTON', 'Multiplayer');
+    dlg.setText('IDC_MAIN_OPTIONS_NETWORK', 'Flight Academy');
+    dlg.enable('IDC_MAIN_OPTIONS_NETWORK', true);
     dlg.on('IDC_MULTIPLAYER_INTERNET_BUTTON', () => this.starfighterSingle());
     dlg.on('IDC_MULTIPLAYER_LAN_BUTTON', () => this.starfighterMultiplayer());
+    dlg.on('IDC_MAIN_OPTIONS_NETWORK', async () => {
+      if (await confirmBox('Start Flight Academy?')) this.starfighter.academy();
+    });
     dlg.on('IDC_OK_MAIN', () => this.menus.pop());
   }
 

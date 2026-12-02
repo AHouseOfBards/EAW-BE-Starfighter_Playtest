@@ -913,7 +913,7 @@ async function campaignOptions(st, campaign) {
   });
 }
 
-async function confirmBox(question) {
+export async function confirmBox(question) {
   const dlg = await openDialog('IDD_DIALOG_BOX_QUIT_CONFIRM', SCREEN);
   if (!dlg) return confirm(question);
   dlg.setText('IDC_CAPTION', question);

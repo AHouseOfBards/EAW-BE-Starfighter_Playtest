@@ -30,6 +30,7 @@ import { loadTacticalCamera, loadTacticalCameraData } from './game/tacticalcamer
 import { World, Player, Team, modelsForType, factionArtTypes, buildListFor, isUpgradeType, resetEntityIds, isBuildPadType } from './game/sim.js';
 import { StarfighterMode, fleetForFaction } from './game/starfightermode.js';
 import { fleetTypes, sfPicks } from './game/sffactions.js';
+import { academyPlan } from './game/flightacademy.js';
 import { showStarfighterScoreboard } from './game/starfighterscoreboard.js';
 import { sfEndLine } from './game/sfvoice.js';
 import { UnitPoses } from './game/unitposes.js';
@@ -3594,6 +3595,30 @@ async function boot() {
         launch(setup);
       }
     });
+  // Flight Academy: no setup. The game's lesson sides (flightacademy.js), against an easy AI side that never flies, on
+  // the first of the game's own maps (the lessons clear it of rocks and storms).
+  const academy = () => {
+    const plan = academyPlan(),
+      side = k => FACTIONS.find(f => String(f).toUpperCase() === k);
+    const mapFile = maps.find(m => /CORUSCANT|KUAT|ALDERAAN|FONDOR/i.test(m)) || maps[0];
+    if (!mapFile) return;
+    audio.unlock();
+    leaveFor('space');
+    launch({
+      mode: 'space',
+      mapFile,
+      credits: getCredits(),
+      popCap: getPop(),
+      fog: false,
+      teamFactions: [side(plan.side) || FACTIONS[0], side(plan.enemy) || FACTIONS.find(f => f !== (side(plan.side) || FACTIONS[0]))],
+      players: [
+        { human: true, team: 0, color: PALETTE[0], auto: false },
+        { human: false, team: 1, difficulty: 'easy', color: PALETTE[1], auto: false }
+      ],
+      spaceBattlefront: true,
+      starfighterMode: 'flight_academy'
+    });
+  };
   const instant = cancel =>
     openInstantBattle({
       maps: [...maps, ...customMaps.space.filter(m => !maps.includes(m)), ...dynamicMaps()],
@@ -3874,7 +3899,7 @@ async function startFrontEnd(mapFile, { lobby, instant, sandbox, multiplayer, lo
   addEventListener('pointerdown', unlock, true);
   const front = (game.front = new FrontEnd(game, {
     skirmish: cancel => lobby(cancel),
-    starfighter: { battle: (mode, cancel) => lobby(cancel, mode), multiplayer: (host, cancel) => multiplayer('internet', true, cancel, host) },
+    starfighter: { battle: (mode, cancel) => lobby(cancel, mode), multiplayer: (host, cancel) => multiplayer('internet', true, cancel, host), academy },
     instant: cancel => instant(cancel),
     sandbox: cancel => sandbox(cancel),
     multiplayer,

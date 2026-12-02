@@ -175,8 +175,16 @@ if (globalThis.addEventListener) {
   addEventListener('blur', () => down.clear());
 }
 
+// While Flight Academy's lessons run, a control not taught yet does nothing (flightacademyui.js): `fn(id)` says whether
+// action `id` works, for the keys, the controller and the mouse alike. null: every control works.
+let gate = null;
+export function setActionGate(fn) {
+  gate = fn || null;
+}
+export const actionAllowed = id => !gate || gate(id);
+
 export function pressed(e, id) {
-  if (e.metaKey) return false;
+  if (e.metaKey || (gate && !gate(id))) return false;
   for (const k of keysOf(id)) {
     const [mods, codes] = split(k);
     if (!codes.includes(e.code) || !codes.every(c => c === e.code || down.has(c))) continue;
@@ -187,6 +195,7 @@ export function pressed(e, id) {
 }
 
 export function held(keys, id) {
+  if (gate && !gate(id)) return false;
   const ctrl = keys.has('ControlLeft') || keys.has('ControlRight');
   for (const k of keysOf(id)) {
     const [mods, codes] = split(k);
