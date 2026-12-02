@@ -532,7 +532,9 @@ export const clientMethods = {
     } else if (ev[0] === 'ev') {
       const data = decodeRef(ev[2], F);
       if (ev[1] === 'gameover' && data?.winner && !w.winner) w.winner = data.winner;
-      w.onEvent(ev[1], data);
+      // (the opening waits for the next snapshot, which has the jumps of the ships it watches)
+      if (ev[1] === 'sfOpening') this.openingDue = data;
+      else w.onEvent(ev[1], data);
     }
   },
 
@@ -623,6 +625,7 @@ export const clientMethods = {
         s.tx = dv.getFloat32(o + 4);
         s.ty = dv.getFloat32(o + 8);
         s.th = dv.getInt16(o + 12) / ANG;
+        s.hl = dv.getUint16(o + 14) / 50;
         o += HYP;
       }
       let T = this.track.get(id);
@@ -636,6 +639,12 @@ export const clientMethods = {
       T.last = s;
       if (T.s.length > SNAP.keep) T.s.splice(0, T.s.length - SNAP.keep);
       this.jump(id, s);
+    }
+    // (the battle's opening, once the ships coming in are in their jumps here: sfcinema.js picks its shots from them)
+    if (this.openingDue) {
+      const d = this.openingDue;
+      this.openingDue = null;
+      this.world.onEvent('sfOpening', d);
     }
     for (const r of m.s || []) this.shot(r);
     for (const [id, x, y, z, vx, vy, vz, locked] of m.h || []) {
@@ -678,7 +687,8 @@ export const clientMethods = {
     } else if (Math.abs(h.f - f) > 3) h.f = f;
     // (the jump itself is flat: only the host knows how high it is)
     if (u.hyper) u.z = s.z;
-    if (u.hyper) u.hyper.holdUntil = s.fl & 4 ? this.world.time + 0.3 : 0;
+    // (held as long as the host's is, and this.delay more; one held with no end in sight, a moment at a time)
+    if (u.hyper) u.hyper.holdUntil = s.fl & 4 ? this.world.time + (s.hl > 0 ? s.hl + this.delay : 0.3) : 0;
   },
 
   shot(r) {
