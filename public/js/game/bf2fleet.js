@@ -529,11 +529,11 @@ export const bf2Methods = {
     u.sfHullFloor = HULL_FLOOR;
     u.sfNoHp = true;
     // Strip tractor/proton/superlaser/laser-defense beam abilities on Fleet Battle set-piece ships so ISDs don't clip beams through other ships.
-    // (the automatic laser defense a ship carries as a passive too)
+    // Their passive abilities and auras go too.
     const stripped = a => !['TRACTOR_BEAM', 'ENERGY_WEAPON', 'LEECH_SHIELDS', 'SUPER_LASER', 'LASER_DEFENSE'].includes(a.def?.kind);
     if (u.abilities?.length) u.abilities = u.abilities.filter(stripped);
-    if (u.passives?.length) u.passives = u.passives.filter(stripped);
-    if (u.abilities) u.tickedAbilities = u.passives?.length ? u.abilities.concat(u.passives) : u.abilities;
+    if (u.passives?.length) u.passives = [];
+    if (u.abilities) u.tickedAbilities = u.abilities;
     // Set-piece capitals/frigates in Fleet Battle fire 20% slower so the battlefield stays readable and fair.
     // (a command ship's heavy guns reach the other's)
     const reach = Math.max(BIG_GUN_RANGE, lane.reach || 0);
