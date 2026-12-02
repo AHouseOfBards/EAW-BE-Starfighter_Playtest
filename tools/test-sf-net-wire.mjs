@@ -173,16 +173,37 @@ const records = new Uint8Array(buf, 0, len);
   }
 }
 
-// --- a snapshot as bytes: what goes in comes out, and what is not a whole one is nothing
+// --- a snapshot as bytes: what goes in comes out, every field of every shot exactly, and what is not a whole one is
+// nothing
 {
   const u = Uint8Array.from({ length: 60 }, (_, i) => i * 4),
     copy = b => b.slice().buffer;
-  const full = packSnap({ k: 'sf-s', t: 12.345678, u, s: [[1, 2, 'é']], h: [[7]] }),
+  // shots as the host writes them (shotOut): every field, then none of those that are often nothing, then the most
+  // and least each can be
+  const H = Object.create(hostMethods);
+  Object.assign(H, { defIds: new Map(), events: [], shots: [] });
+  const def = name => ({ name }),
+    ship = { id: 4000000000, hardpoints: [{}, {}, {}] },
+    from = { id: 77 };
+  H.shotOut({ def: def('A'), from, owner: { id: 3 }, target: ship, targetHp: ship.hardpoints[2], x: -12345.67, y: 8765.43, z: -0.05, vx: 1234.5, vy: -0.04, vz: 3.333, ox: 1.26, oy: -2.24, oz: 0.35, aim: { x: 10.01, y: -20.02, z: 30.03 }, reach: 4999.6, width: 1.2345, length: 77.7777, vfx: 2.5, homing: true, missile: true, cover: true, shields: true, hull: true, cat: 1, damage: 199.5, ion: 0.0125, id: 123456, guide: 2 });
+  H.shotOut({ def: def('B'), from: null, target: { id: 9, free: true, x: -50.04, y: 60.06, z: 0 }, x: 1, y: 2, z: 3, vx: 0, vy: 0, vz: 0, cat: -1 });
+  H.shotOut({ def: def('C'), from, target: ship, x: 199999.9, y: -199999.9, z: 20000, vx: -9999.9, vy: 9999.9, vz: 0.1, reach: 2 ** 31 - 1, width: 1e6, length: 0.001, vfx: 0, cat: 9, damage: -5, ion: 3.999, owner: { id: 0 }, guide: 1 });
+  const rows = H.shots.map(x => x.r),
+    homing = [[5, -1.1, 2.2, -3.3, 400.4, -500.5, 0.6, 1], [4294967295, 0, 0, 0, 0, 0, 0, 0]];
+  assert.equal(rows.length, 3);
+  assert.ok(rows.every(r => r.length === 30));
+  const full = packSnap({ k: 'sf-s', t: 12.345678, u, s: rows, h: homing }),
     bare = packSnap({ k: 'sf-s', t: 0, u });
   const back = unpackSnap(copy(full));
-  assert.deepEqual({ ...back, u: [...back.u] }, { k: 'sf-s', t: 12.345678, u: [...u], s: [[1, 2, 'é']], h: [[7]] });
+  // (as they came when they went as JSON, which writes -0 as 0)
+  assert.deepEqual({ ...back, u: [...back.u] }, { k: 'sf-s', t: 12.345678, u: [...u], s: wire(rows), h: wire(homing) }, 'every field comes back as it went');
+  for (const r of back.s) for (const v of r) assert.ok(!Object.is(v, -0), 'and no -0 where JSON gave 0');
+  assert.ok(full.length - SNAP_HEAD - u.length < JSON.stringify({ s: rows, h: homing }).length * 0.75, 'in fewer bytes than the JSON');
   assert.deepEqual(Object.keys(unpackSnap(copy(bare))), ['k', 't', 'u'], 'no shots, none said');
-  assert.deepEqual(fromB64(snapText({ k: 'sf-s', t: 1, u }).b), u, 'the message has the same records');
+  assert.deepEqual(Object.keys(unpackSnap(copy(packSnap({ k: 'sf-s', t: 0, u, s: rows })))), ['k', 't', 'u', 's'], 'shots and no homing shots');
+  const text = wire(snapText({ k: 'sf-s', t: 1, u, s: rows, h: homing, p: 2 })),
+    read = unpackSnap(fromB64(text.B).buffer);
+  assert.deepEqual({ ...read, u: [...read.u] }, { k: 'sf-s', t: 1, p: 2, u: [...u], s: wire(rows), h: wire(homing) }, 'the message has the same bytes');
   for (let n = 0; n < full.length; n++) {
     const m = unpackSnap(copy(full.subarray(0, n)));
     assert.ok(m === null || (n === SNAP_HEAD + u.length && m.u.length === u.length), `cut to ${n} bytes`);
@@ -194,7 +215,10 @@ const records = new Uint8Array(buf, 0, len);
   };
   assert.equal(bad(0, 9), null, 'another kind of thing');
   assert.equal(bad(9, 255), null, 'more records than there are bytes');
-  assert.equal(bad(full.length - 1, 0), null, 'shots that cannot be read');
+  assert.equal(bad(SNAP_HEAD + u.length + 1, 200), null, 'more shots than there are bytes');
+  const more = new Uint8Array(full.length + 1);
+  more.set(full);
+  assert.equal(unpackSnap(more.buffer), null, 'bytes after the homing shots');
   for (const x of [null, undefined, 'text', new ArrayBuffer(0), u]) assert.equal(unpackSnap(x), null);
   const nan = full.slice();
   new DataView(nan.buffer).setFloat64(1, NaN);
@@ -210,8 +234,8 @@ const records = new Uint8Array(buf, 0, len);
   let n = 0;
   for (const u of many) n += writeUnit(new DataView(b), n, u);
   const u = new Uint8Array(b, 0, n),
-    s = Array.from({ length: 90 }, (_, i) => [i, 1.5, 'shot', [2, 3]]),
-    h = Array.from({ length: 30 }, (_, i) => [1000 + i, 1, 2, 3]),
+    s = Array.from({ length: 90 }, (_, i) => Object.assign(Array(30).fill(0), { 0: i % 50, 1: i + 1, 2: 7, 3: -1, 4: i * 1.5, 20: i % 64, 24: -1, 25: i % 3 ? 0 : 500 + i })),
+    h = Array.from({ length: 30 }, (_, i) => [1000 + i, 1, 2, 3, 4.5, -5.5, 6, i % 2]),
     snap = { k: 'sf-s', t: 33.5, u, s, h },
     parts = splitSnap(snap, 4000);
   assert.ok(parts.length > 1, `in parts (${parts.length})`);

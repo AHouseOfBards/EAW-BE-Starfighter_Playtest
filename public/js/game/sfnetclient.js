@@ -210,7 +210,11 @@ export const clientMethods = {
       }
       this.reliable(m);
     }
-    else if (m.k === 'sf-s') this.snapshot(m);
+    else if (m.k === 'sf-s') {
+      // (a snapshot as a message: its bytes in base64)
+      const snap = typeof m.B === 'string' ? unpackSnap(fromB64(m.B).buffer) : null;
+      if (snap) this.snapshot(snap);
+    }
     else if (m.k === 'sf-n') this.notes(m.n || []);
     else if (m.k === 'sf-say') {
       const p = this.world.players.find(x => x.id === m.id);
@@ -603,7 +607,7 @@ export const clientMethods = {
     }
     // (the display delay goes by when each step's snapshot comes: its first part)
     if (!m.p) this.adaptDelay(m.t);
-    const bytes = m.u || fromB64(m.b),
+    const bytes = m.u,
       dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let o = 0;
     while (o + REC <= bytes.length) {
