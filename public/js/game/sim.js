@@ -742,6 +742,12 @@ class Hardpoint {
     this.rules = undefined;
     this.lookAt = undefined;
     this.repairers = null;
+    // (set in the Starfighter modes only; here so that every hardpoint keeps one layout)
+    this.barrel = undefined;
+    this.sfObjective = undefined;
+    this.sfObjectiveRank = undefined;
+    this.sfBlocked = undefined;
+    this.sfBlockedUntil = undefined;
   }
   worldPos(out) {
     const local = this.local;
@@ -1176,7 +1182,8 @@ export class Unit {
               inaccuracy: swap ? [own, scatter(proj)] : [own],
               muzzles,
               muzzleIndex: 0,
-              fixed: -1
+              fixed: -1,
+              forward: undefined
             }
           : null;
       });
@@ -2283,6 +2290,23 @@ export class Squad {
     this.isTypes = undefined;
     this._lists = undefined;
     this.idleFrom = undefined;
+    // Fields set on some squadrons only (the Starfighter modes' marks, sfmarks.js, among them), so every squadron keeps one
+    // layout.
+    this.cmdUntil = undefined;
+    this.heroLead = undefined;
+    this.sfAiBomber = undefined;
+    this.sfAiTeam = undefined;
+    this.sfPlayerOwner = undefined;
+    this.sfDuty = undefined;
+    this.sfPost = undefined;
+    this.sfSector = undefined;
+    this.sfGoal = undefined;
+    this.sfStrike = undefined;
+    this.sfLeash = undefined;
+    this.sfPairs = undefined;
+    this.sfPairKey = undefined;
+    this.sfSeek = undefined;
+    this.sfSeekUntil = undefined;
     let members = type.has('Squadron_Units') ? type.list('Squadron_Units') : [type.name];
     // A Starfighter battle flies a mod's big squadrons at our own sizes (starfighterdefs.js squadSizeFor).
     if (world.starfighterMode && members.length > 1) {
@@ -2319,7 +2343,15 @@ export class Squad {
         lock: undefined,
         dog: undefined,
         move: undefined,
-        fireAt: null
+        fireAt: null,
+        // (set by flight and the Starfighter modes; here so that every craft's state keeps one layout)
+        fotg: undefined,
+        boostBlend: 0,
+        cruise: undefined,
+        aiTorpCd: undefined,
+        heat: undefined,
+        altCd: undefined,
+        aimHp: undefined
       };
       this.fighters.push(u);
       world.units.push(u);
