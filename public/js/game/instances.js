@@ -423,6 +423,13 @@ export class Instances {
       if (u.dead || !u.obj) continue;
       const obj = u.obj;
       let list = u.instList;
+      // (a ship drawn at next to no size, still in its hyperspace jump or not yet placed, is taken in, and its parts
+      // joined, once it shows, rather than every ship of a fleet that has just jumped at once)
+      if (!list && this.waitJumps && obj.scale.x < 1e-3) {
+        obj.visible = false;
+        put.push(obj);
+        continue;
+      }
       if (!list || ((u.id + stamp) & 63) === 0) list = this.scan(u);
       u.instStamp = stamp;
       if (!obj.visible) continue;
