@@ -1898,7 +1898,7 @@ async function openStaging(args) {
       if (!starfighter()) {
         if (isLand(st.mapFile)) rows.push([T('TEXT_PRE_BUILT_BASE', 'Pre-built base'), st.preBuilt !== false ? yes : no]);
         rows.push(['Battlefront mode', st.shooter ? yes : no]);
-        if (!isLand(st.mapFile) && !campaign() && !st.shooter) rows.push(['Starfighter flight', st.spaceBattlefront ? yes : no]);
+        if (!isLand(st.mapFile) && !campaign() && !st.shooter) rows.push(['Squadron piloting', st.spaceBattlefront ? yes : no]);
       }
       if (st.save) rows.unshift(['Saved game', st.save.name]);
       for (const e of extraRows.splice(0)) e.remove();

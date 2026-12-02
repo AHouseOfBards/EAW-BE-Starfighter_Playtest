@@ -3441,7 +3441,7 @@ async function boot() {
       sfBox.checked = on;
       window.spaceBattlefront = on;
       sfBox.parentElement.title =
-        'Starfighter flight: select any of your starfighter squadrons and press V to pilot in first or third person with 6DoF flight, 3D cockpits, proton torpedoes, wingman orders, and 3D dogfight AI. Takes effect from the next space battle.';
+        'Squadron piloting: select any of your starfighter squadrons and press V to pilot in first or third person with 6DoF flight, 3D cockpits, proton torpedoes, wingman orders, and 3D dogfight AI. Takes effect from the next space battle.';
       sfBox.onchange = () => {
         window.spaceBattlefront = sfBox.checked;
         try {
