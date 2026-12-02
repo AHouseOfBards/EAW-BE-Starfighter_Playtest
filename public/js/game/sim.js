@@ -763,6 +763,7 @@ class Hardpoint {
     this.sfObjectiveRank = undefined;
     this.sfBlocked = undefined;
     this.sfBlockedUntil = undefined;
+    this.sfHullAim = undefined;
   }
   worldPos(out) {
     const local = this.local;
