@@ -11,9 +11,6 @@ own copy of the game.
   Multiplayer with the base game, *Thrawn's Revenge* or *Fall of the Republic*.
 - **Fleet Battle:** starfighters fight between two full-size fleets of capital ships, cruisers, frigates and corvettes
   stacked across 3D lanes, with up to 16 squadrons a side.
-- **Battle thread:** solo Starfighter battles now run their simulation on a background worker thread by default, keeping
-  frame rates smoother in large fights. To turn it off and run on the main thread instead, add `?nosfthread` to the page
-  address.
 
 ## What you need
 
@@ -49,16 +46,16 @@ BP).
 
 ### The three modes
 
-- **Flash Action.** Two fleets fight with up to 10 squadrons a side. Win the opening dogfight to take the offense first,
-  then destroy the enemy frigates and their flagship. Kills and damage raise your side's morale, and enough of it takes
-  the offense. A battle lasts up to 20 minutes.
-- **Fleet Battle.** Starfighters fight between two fleets of full-size capital ships, with up to 16 squadrons a side.
-  Shoot down fighters and corvettes to drain the enemy's tickets, and spend BP on Elite craft and Heroes. Needs a large
-  map.
-- **Deep Strike.** A raid on one target with up to 5 squadrons a side: a lone flagship, a Starbase or a convoy of six
-  transports. The attackers have limited tickets to break through the escorts and destroy the target before it escapes
-  or help arrives. Bomber strikes do most of the damage: protect your side's strikes and intercept the enemy's. In a
-  convoy raid, the defenders win if one transport escapes.
+- **Flash Action.** Win the opening dogfight to attack first, then destroy the enemy frigates and their flagship. Kills
+  and damage raise your side's morale, and enough morale takes the offense from the other side. Up to 10 squadrons a
+  side, for up to 20 minutes.
+- **Fleet Battle.** Dogfight in the middle of two full-size fleets. Each side starts with 250 tickets and loses 1 for
+  each of its starfighters shot down and 15 for each of its corvettes. The first side to run out loses; after 20
+  minutes, the side with more tickets wins. Up to 16 squadrons a side, on large maps only.
+- **Deep Strike.** Attack or defend one target: a lone flagship, a Starbase or a convoy of six transports. The attackers
+  have limited tickets to break through the escorts and destroy it before it escapes or help arrives. Bomber strikes do
+  most of the damage, so protect your side's and intercept the enemy's. In a convoy raid, one transport that escapes
+  wins it for the defenders. Up to 5 squadrons a side.
 
 ### Controls
 
@@ -93,15 +90,6 @@ You can change the flying keys in the keyboard options, on the **Flight Controls
    Make sure you have the same mod and load order active as the host.
 
 You can't watch a Starfighter battle as a spectator without flying in it.
-
-## Battle thread and troubleshooting
-
-Solo Starfighter battles run on a background battle thread by default. If you run into a freeze, a missing HUD update
-or want to compare performance on the main thread, open the site with `?nosfthread` at the end of the URL:
-
-`https://ahouseofbards.github.io/EAW-BE-Starfighter_Playtest/?nosfthread`
-
-Multiplayer battles always run on the host's main thread.
 
 ## Report a problem
 
