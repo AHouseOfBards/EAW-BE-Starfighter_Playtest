@@ -40,6 +40,7 @@ import { SfNet } from './game/sfnet.js';
 import { SfBattleLink, wantsThread } from './game/sfbattlelink.js';
 import { warmSolids } from './game/collmesh.js';
 import { craftEngines } from './game/sfengines.js';
+import { CraftStock } from './game/sfcraftstock.js';
 import { ticker, NetSession } from './net.js';
 import { execute } from './game/commands.js';
 import { SkirmishAI } from './game/ai.js';
@@ -855,6 +856,8 @@ class Game {
     this.bench?.dispose();
     this.bench = null;
     releaseTacticalSpeech(this);
+    // (the craft models a Starfighter battle built ahead: sfcraftstock.js)
+    if (this.craftStock) dropPrebuilt();
     diag.detach(this.renderer?.renderer);
     if (this.renderer) spareRenderer = this.renderer.dispose(keep);
     if (window.game === this) window.game = null;
@@ -2598,6 +2601,7 @@ class Game {
     }
     diag.lap('sound');
     this.renderer.render(this.world, this.paused ? 0 : real * this.speed, g => this.ui.drawOverlay(g));
+    if (this.world.starfighterMode && !this.paused) (this.craftStock ||= new CraftStock(this.world)).frame(now, performance.now() - now);
     diag.end();
   }
 }
