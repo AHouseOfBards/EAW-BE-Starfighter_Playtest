@@ -1,4 +1,5 @@
 import { padMenuOpen } from './menupad.js';
+import { activePad } from './padcursor.js';
 import { SfNotices, displayName } from './sfnotices.js';
 import { craftVoice } from './sfvoice.js';
 import { FAST_FORWARD } from './galacticspeed.js';
@@ -1799,7 +1800,7 @@ export class UI {
       this.sfCutscene.left = Math.max(0, this.sfCutscene.left - dt);
       // A on a controller skips it too (once let go of: a held A from flying does not)
       if (this.canSkipSfCutscene() && typeof navigator !== 'undefined' && navigator.getGamepads) {
-        const pad = [...navigator.getGamepads()].find(p => p && p.connected);
+        const pad = activePad();
         const a = !!pad?.buttons?.[0]?.pressed;
         if (a && this.sfCutscene.padAUp && this.sfSkipReady()) this.sfCutscene.left = 0.001;
         this.sfCutscene.padAUp = !a;

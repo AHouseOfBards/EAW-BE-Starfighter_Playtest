@@ -1185,6 +1185,7 @@ async function openStaging(args) {
     const cancel = document.createElement('button');
     cancel.style.cssText = 'padding:6px 18px;background:#17140c;border:1px solid #a88d3a;color:#f2e2b0;cursor:pointer;font:inherit';
     cancel.textContent = 'CANCEL';
+    cancel.dataset.padCancel = '';
     cancel.onclick = () => leave(null);
     panel.append(title, line, cancel);
     joining.appendChild(panel);

@@ -48,7 +48,7 @@ export class SfBattleLink {
     // (rejects when the thread fails, or the battle is left, before this page has its battle)
     const gone = new Promise((_, rej) => (this.fail = rej));
     gone.catch(() => {});
-    const late = setTimeout(() => this.failed('it did not send the battle'), START_WAIT);
+    this.late = setTimeout(() => this.failed('it did not send the battle'), START_WAIT);
     this.worker = new Worker(new URL('./sfbattleworker.js', import.meta.url), { type: 'module' });
     this.worker.onerror = e => this.failed(e.message);
     const ready = new Promise(res => (this.worker.onmessage = e => this.hear(e.data, res)));
@@ -73,7 +73,7 @@ export class SfBattleLink {
     this.net = new SfNet(game, { role: 'client', me: PAGE_PEER, session: this.session, link: PORT_LINK, now: () => this.clock.now() });
     const shown = new Promise(res => (this.net.onReady = res));
     this.net.start();
-    await Promise.race([shown, gone]).finally(() => clearTimeout(late));
+    await Promise.race([shown, gone]).finally(() => clearTimeout(this.late));
     this.running = true;
     this.heardAt = this.clock.now();
   }
@@ -99,8 +99,9 @@ export class SfBattleLink {
   // The thread has failed (an error, or no word from it): a battle that has not started runs on the page instead
   // (main.js), and one under way ends, back to the main menu.
   failed(why) {
-    console.error('[battle thread]', why);
+    clearTimeout(this.late);
     if (this.stopped || this.lost) return;
+    console.error('[battle thread]', why);
     this.fail?.(new Error('The battle thread failed: ' + why));
     if (!this.running) return;
     this.lost = true;
@@ -139,6 +140,7 @@ export class SfBattleLink {
 
   stop() {
     this.stopped = true;
+    clearTimeout(this.late);
     // (a battle still loading stops loading: main.js)
     this.fail?.(new Error('stopped'));
     this.net?.stop();

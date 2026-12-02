@@ -2,6 +2,7 @@
 // boost and S-foils. State and arithmetic only, so it runs in the page and in Node tests alike.
 
 import { sbfLog, sbfThrottle } from './battlefrontlog.js';
+import { activePad } from './padcursor.js';
 import { BOOST_REGEN, STARFIGHTER_PROFILES, TURN_AT_SPEED, starfighterHasSFoils, starfighterProfileForType } from './starfighterdefs.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -97,7 +98,7 @@ export class PlayerFlightInput {
     this.joyY = clamp(this.joyY + my * ky, -1, 1);
   }
 
-  // Polls the first connected standard Gamepad (Xbox One Bluetooth / USB).
+  // Polls the controller being played with (activePad, padcursor.js).
   // Layout (Squadrons / BFII Aviator):
   // - Left Stick: Y = Throttle up/down, X = Roll
   // - Right Stick: X = Yaw, Y = Pitch
@@ -107,15 +108,7 @@ export class PlayerFlightInput {
   // - R3 (11): Cycle Hardpoint, Back/View (8): Controls Help
   pollGamepad(dt, gamepads = null, paused = false) {
     const pads = gamepads || (typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : null);
-    let pad = null;
-    if (pads) {
-      for (const p of pads) {
-        if (p && p.connected) {
-          pad = p;
-          break;
-        }
-      }
-    }
+    const pad = pads ? activePad(pads) : null;
     if (!pad) {
       if (this.padConnected) {
         this.padConnected = false;
