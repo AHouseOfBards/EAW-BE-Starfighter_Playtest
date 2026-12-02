@@ -810,6 +810,27 @@ export class StarfighterMode {
     return `${we ? 'WE' : 'THEY'} WIN ON TIME · ${TIME_LEAD_WHY[why][we ? 0 : 1]}`;
   }
 
+  // The enemy ships and craft that are `player`'s side's objective now (Lock Objective): in Deep Strike the attackers'
+  // ships of the phase; elsewhere the enemy's corvettes, Flash Action's raider, frigates and capital ships where they are
+  // marked, and its Flagship (or Starbase); and the craft of an enemy bomber strike.
+  objectiveUnits(player) {
+    const mySt = player && this.teamState.get(player.team?.id),
+      enSt = mySt && this.otherTeam(mySt);
+    if (!enSt) return [];
+    const out = [];
+    if (this.kind === 'deep_strike') {
+      if (this.deepStrikeSides().def === enSt) out.push(...this.deepStrikeShips());
+    } else {
+      out.push(...enSt.escorts);
+      if (this.kind === 'flash_action') out.push(enSt.raider);
+      if (this.rules.shipMarkers) out.push(...enSt.frigates, ...enSt.capitals);
+      out.push(enSt.flagship && !enSt.flagship.dead ? enSt.flagship : enSt.target);
+    }
+    const ev = this.activeEvent;
+    if (ev && ev.attackerTeamId !== mySt.team.id) for (const u of ev.units) out.push(...(u?.isSquad ? u.fighters : [u]));
+    return out.filter(u => u && !u.dead);
+  }
+
   // A side's name as players know it: its faction row's (the Confederacy, not the engine's REBEL).
   sideName(st) {
     const row = SF_FACTIONS[st?.fleet?.identity];

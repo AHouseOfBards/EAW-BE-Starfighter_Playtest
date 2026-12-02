@@ -10,6 +10,7 @@ import { drawIonView } from './ioneffect.js';
 import { drawFit, drawRow, fitText } from './hudtext.js';
 import { drawTopBar } from './sftopbar.js';
 import { keysText } from './keybinds.js';
+import { TURN_AT_SPEED } from './starfighterdefs.js';
 
 const _v = new THREE.Vector3();
 const _proj = new THREE.Vector3();
@@ -1285,7 +1286,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       const ab = Math.round(flightInput.afterburner * 100);
       const stats = [
         { text: `SPD ${spd}`, widest: 'SPD 000', color: state.cruise > 0.05 ? '#6bd6ff' : '#e4f5ff' },
-        { text: `THR ${throt}%`, widest: 'THR 100%', color: '#9dd4ee' },
+        // (gold at the best-turn notch: playerflight.js stepThrottle)
+        { text: `THR ${throt}%`, widest: 'THR 100%', color: flightInput.notch && flightInput.throttle === TURN_AT_SPEED.bestThrottle ? '#ffd86b' : '#9dd4ee' },
         { text: `BOOST ${ab}%`, widest: 'BOOST 100%', color: flightInput.boosting ? '#ff9f1c' : '#f2c96b' }
       ];
       const alt = ALT_FIRE[state.altFire];
@@ -1511,6 +1513,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ['Right Click', state.sfMode ? 'Alternate Fire' : 'Torpedo / Missile'],
             [keysText('FLIGHT_TARGET'), 'Lock Target'],
             [keysText('FLIGHT_NEAREST'), 'Lock Nearest'],
+            [keysText('FLIGHT_TARGET_ATTACKER'), 'Lock My Attacker'],
+            [keysText('FLIGHT_TARGET_OBJECTIVE'), 'Lock Objective'],
             [keysText('FLIGHT_HARDPOINT'), 'Cycle Hardpoint'],
             [keysText('FLIGHT_WING_ATTACK'), 'Wing: Attack'],
             [keysText('FLIGHT_WING_COVER'), 'Wing: Cover Me'],
