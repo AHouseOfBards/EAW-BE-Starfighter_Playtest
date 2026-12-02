@@ -47,6 +47,8 @@ const LANE_TIME = 420; // about how long (s) a ship takes to cruise its lane
 // Vertical spread of the 4 stacked 3D tiers (a filled 3D cube rather than a tall tower or flat plane).
 export const BF2_Z_RANGE = 1150;
 const CLEAR_Z = 150; // vertical clearance between tiers
+// How much further apart than the least they need two ships' courses are kept (corvettes and gunboats roam, so not theirs).
+const COURSE_ROOM = 1.1;
 const EDGE = 150; // lanes stop this far inside the map
 const JUMP_PATH = 3300; // how far a ship is seen streaking along its course as it jumps in or out (HYPER in sim.js)
 const OPENING_EVERY = 0.8; // seconds between the pairs of ships (one of each side) that open the battle, at most
@@ -76,7 +78,7 @@ const HANGAR_BACK = 1400;
 // their hulls are (lower where something on the map is in the way), and how much of the length of the longest that fits
 // another must have to be picked instead of it.
 const COMMAND_ROOM = 1000;
-const COMMAND_GAP = 3000;
+const COMMAND_GAP = 3300;
 const COMMAND_Z = -2600;
 const COMMAND_SHARE = 0.75;
 // Room a fighter has to fly under the lowest hull (and over the highest) before its altitude leash pulls it back.
@@ -347,10 +349,10 @@ export const bf2Methods = {
       const wish = (z ?? (simRandom() * 2 - 1) * COURSE_HEIGHT) - hull.z0;
       const taken = [];
       for (const o of others) {
-        const need = spec.half + o.half + 200;
+        const need = (spec.half + o.half + 200) * COURSE_ROOM;
         if (segDist2(c.startX, c.startY, c.endX, c.endY, o.startX, o.startY, o.endX, o.endY) >= need * need) continue;
         const mid = o.z + o.z0 - hull.z0,
-          h = c.hz + o.hz + CLEAR_Z;
+          h = (c.hz + o.hz + CLEAR_Z) * COURSE_ROOM;
         taken.push([mid - h, mid + h]);
       }
       const jx = dx * JUMP_PATH,
