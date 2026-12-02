@@ -19,6 +19,7 @@ import { fleetTypes } from './sffactions.js';
 import { SfNet } from './sfnet.js';
 import { PAGE_PEER, PORT_LINK, THREAD_PEER } from './sfport.js';
 import { guard } from './spacebattlehooks.js';
+import { warmSolids } from './collmesh.js';
 
 const TICK = 1 / 30;
 const CLIP_KINDS = ['IDLE', 'DIE', 'DEPLOY', 'UNDEPLOY', 'BUILD'];
@@ -139,6 +140,13 @@ export async function buildBattle(m, map) {
   w.starfighterMode = new StarfighterMode(w, m.setup.starfighterMode, m.setup.sfOptions);
   w.starfighterMode.init();
   w.radarAlways = true;
+  // (the hull shapes shots and crashes meet, made before the battle runs rather than on each kind of ship's first hit:
+  // sim.js meshStepNormal)
+  warmSolids([
+    ...(m.setup.teamFactions || []).flatMap(f => [...fleetTypes(fleetForFaction(f), { command })]).map(n => getModelData(db.type(n)?.str('Space_Model_Name'))),
+    ...w.units.map(u => u.rawModel),
+    ...(w.sfScenery || []).map(o => o.rawModel)
+  ]);
   if (scripts) {
     await scripts.prime().catch(e => console.warn('battle thread: scripts', e));
     await scripts.compileAll(3000).catch(() => null);
