@@ -195,6 +195,16 @@ const WEAPON_HARDPOINTS = new Set([
 
 const SIZE_CLASSES = ['FIGHTER', 'BOMBER', 'TRANSPORT', 'CORVETTE', 'FRIGATE', 'CAPITAL', 'SUPER', 'STRUCTURE'];
 
+// Space Battlefront mode's Fighter size setting: fighters and bombers draw, hit and collide this many times their
+// data size (world.craftScale). Mods that build fighters to true scale beside their capital ships (the Remake's
+// TIE is about 1/144 of a Star Destroyer, the base game's about 1/42) are hard to follow from a chase camera.
+export function craftScaleFor(world, type) {
+  const k = world && world.craftScale;
+  if (!(k > 0) || k === 1 || !type.behaviors().has('FIGHTER_LOCOMOTOR')) return 1;
+  const c = sizeClass(type);
+  return c === 'FIGHTER' || c === 'BOMBER' ? k : 1;
+}
+
 export function sizeClass(type) {
   const cats = type.categories();
   for (const c of SIZE_CLASSES) if (cats.has(c)) return c;
@@ -788,6 +798,62 @@ class Hardpoint {
   }
 }
 
+export const unitOut = (u, lx, ly, lz, out, spin = 0) => {
+  const r = u.roll || 0,
+    p = u.pitch || 0;
+  if (r) {
+    const cr = Math.cos(r),
+      sr = Math.sin(r),
+      y = ly * cr + lz * sr;
+    lz = lz * cr - ly * sr;
+    ly = y;
+  }
+  if (p) {
+    const cp = Math.cos(p),
+      sp = Math.sin(p),
+      x = lx * cp - lz * sp;
+    lz = lx * sp + lz * cp;
+    lx = x;
+  }
+  const c = Math.cos(u.heading + spin),
+    s = Math.sin(u.heading + spin);
+  out.x = c * lx - s * ly;
+  out.y = s * lx + c * ly;
+  out.z = lz;
+  return out;
+};
+
+export const unitIn = (u, dx, dy, dz, out, spin = 0) => {
+  const c = Math.cos(u.heading + spin),
+    s = Math.sin(u.heading + spin),
+    p = u.pitch || 0,
+    r = u.roll || 0;
+  let ax = c * dx + s * dy,
+    ay = c * dy - s * dx,
+    az = dz;
+  if (p) {
+    const cp = Math.cos(p),
+      sp = Math.sin(p),
+      f = ax * cp + az * sp;
+    az = az * cp - ax * sp;
+    ax = f;
+  }
+  if (r) {
+    const cr = Math.cos(r),
+      sr = Math.sin(r),
+      y = ay * cr - az * sr;
+    az = ay * sr + az * cr;
+    ay = y;
+  }
+  out.x = ax;
+  out.y = ay;
+  out.z = az;
+  return out;
+};
+
+const _uo = { x: 0, y: 0, z: 0 },
+  _ui = { x: 0, y: 0, z: 0 };
+
 let nextId = 1;
 let shotIds = 0;
 // While a unit is fitted out (stillModel: its hardpoints, muzzles and effect bones) its model does not move:
@@ -843,7 +909,7 @@ export class Unit {
       else if (this.sizeClass === 'FRIGATE') sfCapScale = 2.75;
       else sfCapScale = 2.375;
     }
-    this.scale = type.num('Scale_Factor', 1) * sfCapScale;
+    this.scale = type.num('Scale_Factor', 1) * sfCapScale * craftScaleFor(world, type);
     this.armor = type.str('Armor_Type', 'Armor_Default');
     this.shieldArmor = type.str('Shield_Armor_Type', 'Shield_Default');
     const M = spaceSpeedFactor();
@@ -958,6 +1024,13 @@ export class Unit {
     this.mapIndex = undefined;
     this.gridAt = undefined;
     this.direct = undefined;
+    this.pilot = undefined;
+    this.view = undefined;
+    this.turnVel = undefined;
+    this.orderAt = undefined;
+    this.held = undefined;
+    this.aiWas = undefined;
+    this.tfHeld = undefined;
     this.hitA = undefined;
     this.hitB = undefined;
     this.hitC = undefined;
@@ -1761,8 +1834,31 @@ export class Unit {
       let wantYaw = 0,
         wantPitch = 0;
       if (target) {
-        wantYaw = wrapAngle(Math.atan2(target.y - this.y, target.x - this.x) - this.heading - hp.facing);
-        wantPitch = Math.atan2(target.z - (this.z + hp.local.z), Math.max(1, Math.hypot(target.x - this.x, target.y - this.y)));
+        const c = Math.cos(this.heading),
+          s = Math.sin(this.heading),
+          dx = target.x - this.x,
+          dy = target.y - this.y;
+        let ax = c * dx + s * dy,
+          ay = c * dy - s * dx,
+          dz = target.z - this.z;
+        // A pitched or banked hull (a captained ship in Battlefront mode) turns its turrets in its own frame: undo the
+        // pitch, then the bank, as placeOnUnit applies them the other way round.
+        if (this.pitch) {
+          const cp = Math.cos(this.pitch),
+            sp = Math.sin(this.pitch),
+            f = ax * cp + dz * sp;
+          dz = dz * cp - ax * sp;
+          ax = f;
+        }
+        if (this.roll) {
+          const cr = Math.cos(this.roll),
+            sr = Math.sin(this.roll),
+            l = ay * cr - dz * sr;
+          dz = ay * sr + dz * cr;
+          ay = l;
+        }
+        wantYaw = wrapAngle(Math.atan2(ay, ax) - hp.facing);
+        wantPitch = Math.atan2(dz - hp.local.z, Math.max(1, Math.hypot(ax, ay)));
       }
       if (pivot.yawLimit < Math.PI) wantYaw = Math.max(-pivot.yawLimit, Math.min(pivot.yawLimit, wantYaw));
       wantPitch = Math.max(-pivot.pitchLimit, Math.min(pivot.pitchLimit, wantPitch));
@@ -2068,6 +2164,8 @@ export class Unit {
   }
 
   setOrder(order, keepQueue = false) {
+    if (this.pilot || (this.held && !order.held)) return;
+    if (this.world.orderGate && !this.world.orderGate(this, order)) return;
     order = onMap(this.world, order);
     this.order = order;
     if (!keepQueue) this.queue = null;
@@ -2102,7 +2200,8 @@ const _fl = { x: 0, y: 0, z: 0 },
   _turnedA = { x: 0, y: 0, z: 0 },
   _turnedB = { x: 0, y: 0, z: 0 },
   _origin = { x: 0, y: 0, z: 0 };
-const _arc = { cos: 1, sin: 0, x: 0, y: 0, z: 0, frame: null, cosFacing: 1, sinFacing: 0, turret: false, turretLimit: 0, coneHalf: 0, coneUp: 0 };
+const DECK_FIRE_SIN2 = Math.sin((25 * Math.PI) / 180) ** 2;
+const _arc = { cos: 1, sin: 0, pitch: 0, roll: 0, deck: false, x: 0, y: 0, z: 0, frame: null, cosFacing: 1, sinFacing: 0, turret: false, turretLimit: 0, coneHalf: 0, coneUp: 0 };
 const _p = { x: 0, y: 0, z: 0 },
   _p2 = { x: 0, y: 0, z: 0 },
   _p3 = { x: 0, y: 0, z: 0 },
@@ -2280,7 +2379,7 @@ function squadronTeam(type) {
 }
 
 export class Squad {
-  constructor(world, type, player, x, y, heading) {
+  constructor(world, type, player, x, y, heading, empty = false) {
     this.world = world;
     this.id = nextId++;
     this.type = type;
@@ -2346,6 +2445,12 @@ export class Squad {
     this._iconFrame = undefined;
     this.scripted = undefined;
     this.noAI = undefined;
+    this.pilot = undefined;
+    this.held = undefined;
+    this.aiWas = undefined;
+    this.split = undefined;
+    this.wingLead = undefined;
+    this.flight = undefined;
     this.scriptNoAI = undefined;
     this.scriptSelectable = undefined;
     this.spotted = undefined;
@@ -2375,7 +2480,7 @@ export class Squad {
     this.sfPairKey = undefined;
     this.sfSeek = undefined;
     this.sfSeekUntil = undefined;
-    let members = type.has('Squadron_Units') ? type.list('Squadron_Units') : [type.name];
+    let members = empty ? [] : type.has('Squadron_Units') ? type.list('Squadron_Units') : [type.name];
     // A Starfighter battle flies a mod's big squadrons at our own sizes (starfighterdefs.js squadSizeFor).
     if (world.starfighterMode && members.length > 1) {
       const fit = squadSizeFor(type, db.type(members[0]));
@@ -2419,7 +2524,11 @@ export class Squad {
         aiTorpCd: undefined,
         heat: undefined,
         altCd: undefined,
-        aimHp: undefined
+        aimHp: undefined,
+        yawRate: 0,
+        spin: 0,
+        skill: 0,
+        tg: undefined
       };
       this.fighters.push(u);
       world.units.push(u);
@@ -2485,6 +2594,8 @@ export class Squad {
     return 70;
   }
   setOrder(order, keepQueue = false) {
+    if (this.pilot || (this.held && !order.held)) return;
+    if (this.world.orderGate && !this.world.orderGate(this, order)) return;
     order = onMap(this.world, order);
     this.order = order;
     if (!keepQueue) this.queue = null;
@@ -2585,6 +2696,42 @@ export class World {
   addPlayer(p) {
     this.players.push(p);
     return p;
+  }
+
+  splitSquad(s) {
+    const out = [];
+    if (s.dead || s.fighters.length < 2) return out;
+    const pop = s.pop / s.fighters.length;
+    while (s.fighters.length > 1) {
+      const f = s.fighters.pop(),
+        q = new Squad(this, s.type, s.player, f.x, f.y, f.heading, true);
+      q.fighters.push(f);
+      f.squad = q;
+      f.member = 0;
+      f.slot = { x: 0, y: 0, z: f.slot ? f.slot.z : 0 };
+      q.stacked = s.stacked;
+      q.size = 1;
+      q.pop = pop;
+      q.speed = f.maxSpeed;
+      q.sizeClass = f.sizeClass;
+      q.carrier = s.carrier;
+      q.noAI = s.noAI;
+      this.squads.push(q);
+      out.push(q);
+    }
+    const f0 = s.fighters[0];
+    if (f0) {
+      f0.member = 0;
+      f0.slot = { x: 0, y: 0, z: f0.slot ? f0.slot.z : 0 };
+      s.speed = f0.maxSpeed;
+    }
+    s.size = 1;
+    s.pop = pop;
+    s.replenish = undefined;
+    s.split = out;
+    for (const q of out) if (s.order && s.order.kind !== 'idle') q.setOrder({ ...s.order });
+    this.recountPop();
+    return out;
   }
 
   spawn(type, player, x, y, heading = 0, opts = {}) {
@@ -3076,6 +3223,9 @@ export class World {
       if (pop > 0 && p.pop + pop + this.queuedPop(p) > p.popCap) return 'Population cap reached';
     }
     if (p.lockedTech && p.lockedTech.has(type)) return 'Not available';
+    // A game mode may hold some types back (Battlefront mode keeps fighter numbers at its quota).
+    const held = this.buildGate ? this.buildGate(p, type) : null;
+    if (held) return held;
     if (p.human && !builder.isPad && builder.buildQueues) {
       const q = builder.buildQueues.get(p.id + ':' + type.str('Tactical_Production_Queue', 'Tactical_Units'));
       if (q && q.length >= db.constants.num('Max_Build_Queue', 5)) return 'Build queue full';
@@ -3205,6 +3355,7 @@ export class World {
       return null;
     }
     if (this.popRoom(p) < reinforcePop(type)) return null;
+    if (this.buildGate && this.buildGate(p, type)) return null;
     const th = this.startFacing(p);
     for (let i = 0; i < 10; i++) {
       const a = th + i * 0.6283185;
@@ -4459,6 +4610,7 @@ export class World {
       this.updateWeapons(u, dt);
       if (u.weapon) this.updateTurret(u, dt);
     }
+    if (this.keepOut && !u.isFighter && u.isMobile && !u.suspended && !u.dead) this.keepOut(u, dt);
   }
 
   finishConstruction(u) {
@@ -4636,7 +4788,7 @@ export class World {
         n = live.length,
         was = n >= g.want;
       let k = 0;
-      for (let j = 0; j < n; j++) if (!live[j].dead) live[k++] = live[j];
+      for (let j = 0; j < n; j++) if (!live[j].dead || (live[j].split && live[j].split.some(q => !q.dead))) live[k++] = live[j];
       if (k < n) {
         live.length = k;
         if (full && was) u.spawnTimer = u.spawnDelay;
@@ -4650,6 +4802,11 @@ export class World {
     u.spawnTimer -= dt;
     if (u.spawnTimer > 0) return;
     if (!byHand && this.launches >= LAUNCHES_PER_STEP) return;
+    // Battlefront mode keeps fighter numbers even: a carrier waits while its side is at the fighter quota.
+    if (!byHand && this.carrierGate && !this.carrierGate(u)) {
+      u.spawnTimer = u.spawnDelay;
+      return;
+    }
     const first = Math.min(gs.length - 1, Math.floor(rand(0, gs.length)));
     for (let i = 0; i < gs.length; i++) {
       const g = gs[(first + i) % gs.length];
@@ -5381,7 +5538,17 @@ export class World {
     }
   }
 
+  // A sandbox team told not to engage on its own lists no enemies and fires only at what it was ordered to attack.
+  holdScan(u) {
+    u.enemies.length = 0;
+    if (u.squad) return;
+    const ord = u.order,
+      ordered = ord.kind === 'attack' && ord.target ? this.resolveTarget(ord.target) : null;
+    u.target = ordered && !this.befriended(u, ord.target) ? ordered : null;
+  }
+
   scan(u) {
+    if (this.calmTeams?.has(u.player.team)) return this.holdScan(u);
     const range = u.maxRange + 250;
     const r2 = range * range;
     const list = u.enemies;
@@ -5508,6 +5675,8 @@ export class World {
   }
 
   updateShip(u, dt) {
+    if (u.pilot) return u.pilot.shipStep(u, dt);
+    if (this.altitude) this.altitude(u, dt);
     if (u.direct) return this.steerShip(u, dt);
     // A Fleet Battle ship flies its own course in three dimensions (bf2fleet.js flyShip).
     if (u.sfFlight && this.starfighterMode) return this.starfighterMode.flyShip(u, dt);
@@ -5610,7 +5779,7 @@ export class World {
     u.cruise = maxSpeed;
     let wantSpeed = 0,
       turn = 0,
-      off = 0,
+      left = 0,
       done = false;
     let via = false,
       legSpeed = Infinity;
@@ -5651,7 +5820,7 @@ export class World {
       } else {
         const diff = wrapAngle(Math.atan2(dy, dx) - u.heading);
         turn = clamp(diff, -turnRate * dt, turnRate * dt);
-        off = diff;
+        left = diff;
         const align = Math.max(0, Math.cos(diff));
         wantSpeed = Math.min(legSpeed, maxSpeed * (Math.abs(diff) > 1.0 ? 0.3 : align));
         if (!via && Math.abs(diff) > 0.6 && d < (2.5 * Math.max(u.speed, maxSpeed * 0.3)) / turnRate) wantSpeed = 0;
@@ -5670,20 +5839,24 @@ export class World {
       const r = (turnRate / this.turnSlowdown(u)) * dt,
         d = wrapAngle(u.tip - u.heading);
       turn = clamp(d, -r, r);
-      off = d;
-      if (Math.abs(d) <= r) u.tip = undefined;
+      left = d;
+      if (Math.abs(d) <= r && !this.turnWeight) u.tip = undefined;
     }
     if (u.sfStation && this.starfighterMode) {
       // A Starfighter battle's fleet ships have weight: a turn builds up and eases off, and one with no way on swings
       // slowly.
       const most = turnRate * (0.5 + 0.5 * Math.min(1, u.speed / Math.max(1, maxSpeed * 0.4)));
-      const want = clamp(off * 0.6, -most, most),
+      const want = clamp(left * 0.6, -most, most),
         step = turnRate * 0.45 * dt;
       u.sfYaw = (u.sfYaw || 0) + clamp(want - (u.sfYaw || 0), -step, step);
       turn = u.sfYaw * dt;
     }
     if (hold) wantSpeed = Math.min(u.speed, maxSpeed);
     u.going = (!!goal && !done) || (hold && u.speed > 1);
+    if (this.turnWeight) {
+      turn = this.turnWeight(u, turn, left, turnRate, dt);
+      if (u.tip !== undefined && Math.abs(wrapAngle(u.tip - u.heading - turn)) < 1e-3 && Math.abs(u.turnVel) * dt < 1e-3) u.tip = undefined;
+    }
     u.heading = wrapAngle(u.heading + turn);
     const a = u.accel * dt;
     u.speed += clamp(wantSpeed - u.speed, -a * 1.5, a);
@@ -6220,6 +6393,9 @@ export class World {
       oz = F ? F.oz : o.z || 0;
     arc.cos = c;
     arc.sin = s;
+    arc.pitch = u.pitch || 0;
+    arc.roll = u.roll || 0;
+    arc.deck = !!(this.overDeck && this.overDeck(u));
     placeOnUnit(u, ox, oy, oz, arc, h);
     arc.frame = F;
     arc.cosFacing = F ? 1 : Math.cos(hp.facing);
@@ -6236,10 +6412,29 @@ export class World {
       s = arc.sin,
       F = arc.frame;
     const dx = x - arc.x,
-      dy = y - arc.y,
+      dy = y - arc.y;
+    let ax = c * dx + s * dy,
+      ay = c * dy - s * dx,
       dz = z - arc.z;
-    const ax = c * dx + s * dy,
-      ay = c * dy - s * dx;
+    // Into the unit's own frame when it is pitched or banked (a captained ship can pitch its nose in Battlefront
+    // mode): undo the pitch, then the bank, as placeOnUnit applies them the other way round.
+    if (arc.pitch) {
+      const cp = Math.cos(arc.pitch),
+        sp = Math.sin(arc.pitch),
+        f = ax * cp + dz * sp;
+      dz = dz * cp - ax * sp;
+      ax = f;
+    }
+    if (arc.roll) {
+      const cr = Math.cos(arc.roll),
+        sr = Math.sin(arc.roll),
+        l = ay * cr - dz * sr;
+      dz = ay * sr + dz * cr;
+      ay = l;
+    }
+    // Battlefront mode: a captained ship that turns its deck toward a target fires every battery over the top of
+    // the hull at it, once the target sits at least DECK_FIRE above the deck.
+    if (arc.deck && dz > 0 && dz * dz >= DECK_FIRE_SIN2 * (ax * ax + ay * ay + dz * dz)) return true;
     let lx, ly, lz;
     if (F) {
       lx = ax * F.xx + ay * F.xy + dz * F.xz;
@@ -6284,6 +6479,10 @@ export class World {
       const m = hp.manual;
       if (m && m.dead) hp.manual = hp.manualBy = null;
       return m && !m.dead && this.canBear(u, hp, m) ? m : null;
+    }
+    if (u.pilot) {
+      const t = u.pilot.hpTarget(u, hp);
+      if (t !== undefined) return t;
     }
     if (u.direct) {
       const a = u.direct.firing && u.direct.target;
@@ -8375,6 +8574,10 @@ export class World {
         this.recountPop();
       }
     } else if (rp) rp.timer = rp.every;
+    if (s.pilot) {
+      s.pilot.squadStep(s);
+      return;
+    }
     if (s.direct) {
       s.mode = 'idle';
       s.target = null;
@@ -8389,6 +8592,10 @@ export class World {
     if (s.target && !tgt) {
       s.scanTimer = 0;
       s.homeOf = null;
+    }
+    // A sandbox team held from engaging on its own keeps only a target it was ordered to attack.
+    if (ord.kind !== 'attack' && this.calmTeams?.has(s.player.team)) {
+      tgt = s.target = s.fireTarget = null;
     }
     s.cruise = undefined;
     const wing = ord.wing && (ord.kind === 'move' || ord.kind === 'attackmove' || ord.kind === 'attack') ? ord.wing : null,
@@ -8417,7 +8624,7 @@ export class World {
         tgt = this.squadPick(s, lead, tgt, wing.escort);
       }
       if (!tgt && (!s.fireTarget || s.fireTarget.dead)) s.fireTarget = atkTarget;
-    } else if (s.scanTimer <= 0 && lead) {
+    } else if (s.scanTimer <= 0 && lead && !this.calmTeams?.has(s.player.team)) {
       s.scanTimer = 1 + simRandom() * 0.5;
       if (ord.kind === 'idle' && s.homeOf !== ord) {
         s.homeOf = ord;
@@ -8843,11 +9050,40 @@ export class World {
     out.x = o.x;
     out.y = o.y;
     out.z = o.z;
+    if (this.smoothTail) {
+      // Battlefront mode: chase where the partner will be, and let the chase point drift rather than jump, so a
+      // weaving target does not set the whole furball twitching.
+      const d = Math.hypot(o.x - u.x, o.y - u.y, o.z - u.z),
+        t = Math.min(1.2, d / Math.max(60, u.speed || 60)),
+        c = Math.cos(o.heading || 0),
+        s = Math.sin(o.heading || 0),
+        p = Math.cos(o.pitch || 0),
+        sp = o.speed || 0;
+      out.x += c * p * sp * t;
+      out.y += s * p * sp * t;
+      out.z += Math.sin(o.pitch || 0) * sp * t;
+      const st = u.fstate,
+        g = st.tg || (st.tg = { x: out.x, y: out.y, z: out.z, o });
+      if (g.o !== o) {
+        g.o = o;
+        g.x = out.x;
+        g.y = out.y;
+        g.z = out.z;
+      }
+      const k = Math.min(1, (3 / LOGIC_FPS) * this.smoothTail);
+      g.x += (out.x - g.x) * k;
+      g.y += (out.y - g.y) * k;
+      g.z += (out.z - g.z) * k;
+      out.x = g.x;
+      out.y = g.y;
+      out.z = g.z;
+    }
     out.v = (o.x - u.x) ** 2 + (o.y - u.y) ** 2 + (o.z - u.z) ** 2 < mf * mf ? low : o.speed;
     return out;
   }
 
   updateFighter(u, dt) {
+    if (u.pilot) return u.pilot.fighterStep(u, dt);
     const s = u.squad,
       st = u.fstate,
       F = this.flight(u);
@@ -9079,6 +9315,25 @@ export class World {
       if (s.mode !== 'idle' || s.order.kind !== 'idle' || (u.fireIdle ??= u.type.bool('Can_Fighter_Fire_When_Idle'))) fireAt = s.fireTarget;
     }
     }
+    if (s && s.pilot && lead !== u) {
+      const P = s.pilot.wing(u, lead, top, low);
+      gx = P.x;
+      gy = P.y;
+      gz = P.z;
+      want = P.v;
+      k = P.k;
+      fireAt = P.fire;
+    } else if (s && s.wingLead && this.flightWing && !tgt) {
+      const P = this.flightWing(u, s, top, low);
+      if (P) {
+        gx = P.x;
+        gy = P.y;
+        gz = P.z;
+        want = P.v;
+        k = P.k;
+        if (P.fire) fireAt = P.fire;
+      }
+    }
     // Fighters never fly slower than their minimum speed (ours), except Battlefront player, escort wingmen matching 0 throttle,
     // and AI fighters pulling a defensive airbrake / Hard-Brake Overshoot Trap (allowed down to 0.72 * low).
     const minSpeedFloor = modeTag === 'break' ? sfLow * 0.72 : sfLow;
@@ -9089,6 +9344,22 @@ export class World {
     if (low > 0) {
       const o = s && s.order;
       wantIfHit = o && o.kind === 'guard' && o.target ? Math.min(low, top * 0.5) : low;
+    }
+    // Battlefront mode hooks: a detour around a hangar wins over the evade jink; the obstacle probe in the move
+    // step still overrides both.
+    const around = this.detour ? this.detour(u, gx, gy, gz !== gz ? gzDefault : gz) : null;
+    if (around) {
+      gx = around.x;
+      gy = around.y;
+      gz = around.z;
+    } else if (this.evade) {
+      const E = this.evade(u, top);
+      if (E) {
+        gx = E.x;
+        gy = E.y;
+        gz = E.z;
+        want = E.v;
+      }
     }
     st.fireAt = fireAt;
     this.fighterMoves.request(u, gx, gy, gz, gzDefault, want, wantIfHit, k, loopAllowed, lead === u);
@@ -9104,6 +9375,7 @@ export class World {
     for (const u of this.units) if (u.isFighter && !u.dead && !u.hyper && u.l1x !== undefined) shiftHistory(u);
     const moved = this.fighterMoves.run(dt);
     const fireFrom = performance.now();
+    if (this.keepOut) for (const u of moved) if (!u.dead && !u.suspended) this.keepOut(u, dt);
     const plain = !this.starfighterMode && !this.fotgAI;
     for (const u of moved) {
       if (u.dead || u.suspended) continue;

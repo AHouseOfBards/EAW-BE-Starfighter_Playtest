@@ -419,9 +419,9 @@ export class Batch {
           vec3 at = center.xyz;
           if (slot >= 0.0) {
             vec4 fa = texelFetch(frames, ivec2(0, int(slot + 0.5)), 0), fb = texelFetch(frames, ivec2(1, int(slot + 0.5)), 0);
-            float cr = cos(fa.w), sr = sin(fa.w), co = cos(fb.x), so = sin(fb.x), cp = cos(fb.y), sp = sin(fb.y);
-            float lx = at.x * co + at.z * so, lz0 = at.z * co - at.x * so;
-            float ly = at.y * cp + lz0 * sp, lz = lz0 * cp - at.y * sp;
+            float cr = cos(fa.w), sr = sin(fa.w), co = cos(fb.x), so = sin(fb.x), cq = cos(fb.y), sq = sin(fb.y);
+            float lx = at.x * co + at.z * so, rz = at.z * co - at.x * so;
+            float ly = at.y * cq + rz * sq, lz = rz * cq - at.y * sq;
             at = vec3(fa.x + cr * lx - sr * ly, fa.y + sr * lx + cr * ly, fa.z + lz);
           }
           vec4 mv = viewMatrix * vec4(at, 1.0);
