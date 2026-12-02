@@ -4,7 +4,7 @@ import { mapPlaySize } from '../ted.js';
 // The layout of what a Starfighter battle's pages send each other (sfnet.js): the shot rows (shotOut and shot), the
 // controls (spacebattlehooks.js encodeDirectState), the snapshot records (writeUnit) and the roster rows. Any change to
 // one of them changes this number: a page that joins sends it with its hello, and the host turns away one that differs.
-export const SF_NET_FORMAT = 2;
+export const SF_NET_FORMAT = 5;
 
 // Deep Strike's targets, as players know them. A battle rolls one unless its set-up names it.
 export const DS_VARIANTS = { capital: 'Flagship', station: 'Starbase', convoy: 'Convoy Escort' };

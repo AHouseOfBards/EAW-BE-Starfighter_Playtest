@@ -105,6 +105,11 @@ const UNIT_CELL = 1024,
   UNIT_PAD = 200;
 const HIT_CELL = 256;
 const NO_GIANTS = [];
+// A Fleet Battle lane ship (bf2fleet.js bf2LaneShip): a flagship, iconic, dreadnought, heavy, frigate or command ship,
+// not a corvette (a lane's cruiser, a roamer or a focus-fire corvette). Its bolts are tested only against fighters and
+// the ship they were fired at (shotStrike): its crossfire is dangerous to fighters, and passes through other ships and
+// rocks.
+const laneShip = u => !!u.sfSlot && u.sfSlot.cls !== 'cruiser' && !u.sfRoamer && !u.sfFocus;
 // Teams the projectile grid keeps separate lists for; the list after them holds every unit.
 const HIT_TEAMS = 7;
 // How a hittable unit is tested against a shot's step.
@@ -627,6 +632,11 @@ function hullAim(t, x, y, gun = null, time = 0) {
   return { x: t.x + c * k.along - s * k.side, y: t.y + s * k.along + c * k.side, z: t.z + (t.hitZ || 0) + k.up };
 }
 
+// How far a ship bigger than a fighter can move within one step, and more: its fastest flight, a departure at full
+// speed, a doomed ship's drift, or the fastest frame of a hyperspace jump (HYPER, 750). sfSightBlocked tells which ships
+// may be in a gun's way from where they were when it first looked that step, this much wider (test-sf-sight).
+export const SIGHT_SLACK = 2000;
+
 export const HYPER = (() => {
   const ease = x => (x <= 0.5 ? (x * 4) / 3 : 2 / 3 + ((x - (x * x) / 2 - 0.5 + 0.125) * 4) / 3 / 0.5);
   const step = f =>
@@ -959,6 +969,8 @@ export class Unit {
     this.extBox = undefined;
     this.cull = undefined;
     this.hpColl = undefined;
+    // (the box round all of hpColl's boxes: x0, y0, z0, x1, y1, z1)
+    this.hpCollBox = undefined;
     this.pathOff = undefined;
     this.visMask = 0;
     this.collR = undefined;
@@ -1826,7 +1838,15 @@ export class Unit {
               bx[5] = Math.max(bx[5], v.z);
             }
         const pad = 1e-3 + 1e-6 * r;
-        (this.hpColl ||= []).push({ hp, coll: partColl, inv: invEls, r, x0: bx[0] - pad, y0: bx[1] - pad, z0: bx[2] - pad, x1: bx[3] + pad, y1: bx[4] + pad, z1: bx[5] + pad });
+        const part = { hp, coll: partColl, inv: invEls, r, x0: bx[0] - pad, y0: bx[1] - pad, z0: bx[2] - pad, x1: bx[3] + pad, y1: bx[4] + pad, z1: bx[5] + pad };
+        (this.hpColl ||= []).push(part);
+        const all = (this.hpCollBox ||= Float64Array.of(Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity));
+        all[0] = Math.min(all[0], part.x0);
+        all[1] = Math.min(all[1], part.y0);
+        all[2] = Math.min(all[2], part.z0);
+        all[3] = Math.max(all[3], part.x1);
+        all[4] = Math.max(all[4], part.y1);
+        all[5] = Math.max(all[5], part.z1);
       }
       const partShape = solidOf(attach) || partColl;
       if (partShape) {
@@ -6658,7 +6678,8 @@ export class World {
       end: particleFile(proj.str('Projectile_Lifetime_Detonation_Particle')),
       age: 0,
       fxs: null,
-      fxSeen: 0
+      fxSeen: 0,
+      laneBolt: !!this.starfighterMode && this.starfighterMode.kind === 'bf2_fleet_battle' && laneShip(shooter)
     };
     if (this.starfighterMode) armOrdnance(fired);
     this.addShot(fired);
@@ -6983,7 +7004,8 @@ export class World {
           reach = store.reach[row];
         let struck = this.shotStrike(store.team[row], x0, y0, z0, x1, y1, z1, step, ps[i].from, ps[i]);
         // In a Starfighter mode a rock stops a bolt as it does a torpedo (sfordnance.js): it bursts there, harmless.
-        const rock = this.starfighterMode ? coverHit(this, x0, y0, z0, x1, y1, z1) : -1;
+        // (not a lane ship's: shotStrike)
+        const rock = this.starfighterMode && !ps[i].laneBolt ? coverHit(this, x0, y0, z0, x1, y1, z1) : -1;
         if (rock >= 0 && (struck < 0 || rock <= this.strikeAlong)) {
           const p = ps[i];
           store.x[row] = x0 + (x1 - x0) * rock;
@@ -7206,7 +7228,9 @@ export class World {
     const grid = everyone ? this.hitEveryone : this.hitByTeam,
       list = everyone ? 0 : shotTeam;
     const lag = shot ? shot.lag : 0,
-      fuse = !!(shot && shot.seek);
+      fuse = !!(shot && shot.seek),
+      // (a lane ship's bolt: fighters and its own target only)
+      aimed = shot && shot.laneBolt ? shot.target : undefined;
     const cx0 = Math.floor(Math.min(x0, x1) / C),
       cx1 = Math.floor(Math.max(x0, x1) / C),
       cy0 = Math.floor(Math.min(y0, y1) / C),
@@ -7226,6 +7250,7 @@ export class World {
             awayY = hitY[index] - y1;
           if (awayX * awayX + awayY * awayY > r * r) continue;
           if (lag && hitters[index].isFighter) continue;
+          if (aimed !== undefined && hitters[index] !== aimed && !hitters[index].isFighter) continue;
           const shape = H.shape[index];
           this.hitPart = null;
           let tt;
@@ -7293,7 +7318,7 @@ export class World {
     // ship, nor on fighters): fleets do not shoot through each other. It does that ship no harm (shotStruck).
     // (only that side's ships near the shot in x are looked at, and those in the order of sfFriendHitters)
     const friends = this.sfFriendHitters,
-      mine = friends && friends.length && shotTeam !== undefined ? this._friendByTeam[shotTeam] : null,
+      mine = aimed === undefined && friends && friends.length && shotTeam !== undefined ? this._friendByTeam[shotTeam] : null,
       near = this._friendsNear;
     let nearN = 0;
     if (mine && mine.length) {
@@ -7349,10 +7374,14 @@ export class World {
   }
 
   // Whether another non-fighter ship's hull lies across the line from a fleet ship's gun at (x, y, z) to its target.
+  // (the ships far to one side of the line, by where they were at the step's first look (sightPlaces), are passed over
+  // without looking at them)
   sfSightBlocked(u, T, x, y, z) {
     if (!T || u.isFighter) return false;
     const ships = this.starfighterMode.flightObstacles?.();
     if (!ships || !ships.length) return false;
+    const S = this._sight && this._sight.list === ships && this._sight.at === this.time ? this._sight : this.sightPlaces(ships),
+      P = S.p;
     const tx = T.x,
       ty = T.y,
       tz = T.z || 0;
@@ -7360,7 +7389,10 @@ export class World {
       maxX = Math.max(x, tx),
       minY = Math.min(y, ty),
       maxY = Math.max(y, ty);
-    for (const o of ships) {
+    for (let i = 0, j = 0; i < ships.length; i++, j += 3) {
+      const far = P[j + 2];
+      if (P[j] + far < minX || P[j] - far > maxX || P[j + 1] + far < minY || P[j + 1] - far > maxY) continue;
+      const o = ships[i];
       if (o === u || o === T || o.dead || !o.hitA) continue;
       const reach = o.hitReach || Math.hypot(o.hitA, o.hitB);
       if (o.x + reach < minX || o.x - reach > maxX || o.y + reach < minY || o.y - reach > maxY) continue;
@@ -7374,6 +7406,23 @@ export class World {
       if (t >= 0) return true;
     }
     return false;
+  }
+
+  // Where each of the step's flight obstacles is, and the most its hull reaches (as makeHitGrid has it) and SIGHT_SLACK
+  // beyond: x, y and that reach, three numbers a ship.
+  sightPlaces(ships) {
+    const S = (this._sight ||= { list: null, at: NaN, p: new Float64Array(0) });
+    S.list = ships;
+    S.at = this.time;
+    if (S.p.length < ships.length * 3) S.p = new Float64Array(ships.length * 6);
+    const P = S.p;
+    for (let i = 0, j = 0; i < ships.length; i++, j += 3) {
+      const o = ships[i];
+      P[j] = o.x;
+      P[j + 1] = o.y;
+      P[j + 2] = Math.max(o.hitReach || 0, Math.hypot(o.hitA, o.hitB) + Math.abs(o.hitF || 0) + Math.abs(o.hitL || 0)) + SIGHT_SLACK;
+    }
+    return S;
   }
 
   // News for the pilot who is flying `u`: their shot hit something, or they were hit or fired a torpedo. It is an event
@@ -7689,7 +7738,20 @@ export class World {
       B = to(x1, y1, z1, _ms1);
     let best = o.coll ? meshHit(o.coll, A.x, A.y, A.z, B.x - A.x, B.y - A.y, B.z - A.z) : -1;
     this.hitPart = null;
-    if (o.hpColl && !bare)
+    // (a shot wholly to one side of the box round all the parts is to that side of each of them)
+    const all = o.hpCollBox;
+    if (
+      o.hpColl &&
+      !bare &&
+      !(
+        (A.x < all[0] && B.x < all[0]) ||
+        (A.x > all[3] && B.x > all[3]) ||
+        (A.y < all[1] && B.y < all[1]) ||
+        (A.y > all[4] && B.y > all[4]) ||
+        (A.z < all[2] && B.z < all[2]) ||
+        (A.z > all[5] && B.z > all[5])
+      )
+    )
       for (const part of o.hpColl) {
         // the whole shot is to one side of the part's box
         if (
