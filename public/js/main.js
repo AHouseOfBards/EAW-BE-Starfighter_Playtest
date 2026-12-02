@@ -37,6 +37,7 @@ import { seedSim, simSeed } from './game/simrandom.js';
 import { startUnitNames } from './game/unitnames.js';
 import { Lockstep, TURN, CHAT_MAX, chatText } from './game/netgame.js';
 import { SfNet } from './game/sfnet.js';
+import { SfCopyLink, wantsCopyWorker } from './game/sfcopylink.js';
 import { SfBattleLink, wantsThread } from './game/sfbattlelink.js';
 import { warmSolids } from './game/collmesh.js';
 import { craftEngines } from './game/sfengines.js';
@@ -769,6 +770,7 @@ class Game {
         cfg.me = 0;
       }
       this.sfNet = new SfNet(this, cfg);
+      if (wantsCopyWorker(this.sfNet)) new SfCopyLink(this.sfNet);
       this.sfNet.start();
       // The host's page runs the battle for everyone: it keeps stepping while its tab is hidden (see missedFrame).
       if (cfg.role === 'host') this.missTicker = ticker(TICK * 1000, () => this.missedFrame());
@@ -842,6 +844,7 @@ class Game {
     this.missTicker?.stop();
     this.lock?.close();
     this.sfNet?.stop();
+    this.sfCopy?.stop();
     this.sfThread?.stop();
     if (this.mirror?.worker) this.mirror.stop();
     this.world?.paths?.stop?.();
@@ -2609,6 +2612,8 @@ class Game {
       audio.setLoops(em);
     }
     diag.lap('sound');
+    // (the copy's shots flown on their own thread are put in place: sfcopylink.js)
+    this.sfCopy?.sync();
     this.renderer.render(this.world, this.paused ? 0 : real * this.speed, g => this.ui.drawOverlay(g));
     if (this.world.starfighterMode && !this.paused) (this.craftStock ||= new CraftStock(this.world)).frame(now, performance.now() - now);
     diag.end();
