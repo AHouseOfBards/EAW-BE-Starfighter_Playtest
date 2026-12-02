@@ -4714,13 +4714,30 @@ export class World {
     return false;
   }
 
+  // A field is a circle on the map; in the Starfighter modes it also has a height: `z`, the middle of the cloud as it
+  // is drawn, and `h`, half its depth (main.js sets both from its model), and a craft is in it only inside that
+  // flattened ball.
   addField(type, x, y, scale = 1) {
     const asteroid = type.bool('Is_Asteroid_Field'),
       nebula = type.bool('Is_Nebula'),
       ion = type.bool('Is_Ion_Storm');
     const r = type.num('Space_Obstacle_Radius', 0) * scale;
-    if (!(asteroid || nebula || ion) || r <= 0) return;
-    this.fields.push({ x, y, r, asteroid, nebula, ion, radar: !type.has('Is_Visible_On_Radar') || type.bool('Is_Visible_On_Radar') });
+    if (!(asteroid || nebula || ion) || r <= 0) return null;
+    const f = { x, y, r, asteroid, nebula, ion, radar: !type.has('Is_Visible_On_Radar') || type.bool('Is_Visible_On_Radar'), z: 0, h: 0 };
+    this.fields.push(f);
+    return f;
+  }
+
+  // Whether `u` is inside field `f`.
+  inField(f, u) {
+    const dx = u.x - f.x,
+      dy = u.y - f.y,
+      d2 = dx * dx + dy * dy,
+      r2 = f.r * f.r;
+    if (d2 > r2) return false;
+    if (!this.starfighterMode || !(f.h > 0)) return true;
+    const dz = ((u.z || 0) - f.z) / f.h;
+    return d2 / r2 + dz * dz <= 1;
   }
 
   jammed(u) {
@@ -4752,7 +4769,7 @@ export class World {
   }
 
   ionFieldAt(u) {
-    for (const f of this.fieldsNear(u.x, u.y)) if (f.ion && (u.x - f.x) ** 2 + (u.y - f.y) ** 2 <= f.r * f.r) return true;
+    for (const f of this.fieldsNear(u.x, u.y)) if (f.ion && this.inField(f, u)) return true;
     return false;
   }
 
@@ -4765,9 +4782,7 @@ export class World {
       neb = false,
       ion = false;
     for (const f of this.fieldsNear(u.x, u.y)) {
-      const dx = u.x - f.x,
-        dy = u.y - f.y;
-      if (dx * dx + dy * dy > f.r * f.r) continue;
+      if (!this.inField(f, u)) continue;
       if (f.asteroid) ast++;
       if (f.nebula) neb = true;
       if (f.ion) ion = true;
