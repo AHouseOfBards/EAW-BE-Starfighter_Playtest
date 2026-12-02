@@ -584,10 +584,10 @@ export class CockpitView {
       const torpReload = state?.torpReload || 0;
       const torpLabel = isMsl
         ? (state?.torpAmmo ?? 0) <= 0
-          ? 'MSL EMPTY (HANGAR)'
+          ? 'NO MISSILES (HANGAR)'
           : torpReload > 0.05
-            ? `MSL CYCLE ${torpReload.toFixed(1)}s`
-            : 'MSL DUMBFIRE READY'
+            ? `RELOAD ${torpReload.toFixed(1)}s`
+            : 'MISSILE READY'
         : torpReload > 0.05
           ? `RELOAD ${torpReload.toFixed(1)}s`
           : lockFrac >= 1
@@ -596,8 +596,8 @@ export class CockpitView {
               ? 'LOCKING...'
               : (state?.torpAmmo ?? 0) > 0
                 ? dist > 1850 + (target.hitRadius || 0)
-                  ? 'OUT OF TORP RANGE'
-                  : 'TORP STANDBY'
+                  ? 'OUT OF TORPEDO RANGE'
+                  : 'TORPEDO STANDBY'
                 : '';
       drawFit(g, torpLabel, 268, 173, 230, 12.5, MFD_FONT);
     } else {
@@ -690,7 +690,7 @@ export class CockpitView {
       const ammoVal = state?.torpAmmo ?? 0;
       drawFit(g, ammoVal > 0 ? `${ordName}: ${ammoVal}` : state?.sfMode ? `${ordName}: 0 (HANGAR)` : `${ordName}: 0`, 536, 143, 212, 13.5, MFD_FONT);
     }
-    const wModes = ['AUTO ESCORT', 'ATTACK TGT', 'COVER ME', 'FORM UP'];
+    const wModes = ['ENGAGE AT WILL', 'ATTACK MY TARGET', 'COVER ME', 'FORM UP'];
     const wOrd = state?.wingmanOrder || wModes[state?.wingmanMode || 0] || 'FORM UP';
     const wFrm = state?.wingmanFormation || 'DAGGERS';
     const wSpc = state?.wingmanSpacing || 'REGULAR';
