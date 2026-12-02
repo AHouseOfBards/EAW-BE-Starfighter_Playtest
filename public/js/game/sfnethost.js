@@ -519,6 +519,7 @@ export const hostMethods = {
       m: [...flat].map(([k, v]) => [k, JSON.parse(v)]),
       f: this.flagsAll(),
       h: this.hardpointsAll(),
+      ht: this.turretsAll(),
       W: w.winner ? w.winner.id : -1
     };
   },
@@ -543,6 +544,24 @@ export const hostMethods = {
       s += h.alive ? 1 + Math.round((Math.max(0, h.health) / (h.maxHealth || 1)) * 254) : 0;
     }
     return s;
+  },
+
+  // What each turret hardpoint (one the battle turns: sim.js turnTurretHardpoints) is aimed at, as pairs of its index
+  // and its target's id (0: none), so the page turns its turrets as the battle does.
+  turretCode(u) {
+    const out = [];
+    u.hardpoints.forEach((h, i) => {
+      if (!h.turretPivot) return;
+      const t = h.alive && h.target && !h.target.dead ? h.target : null;
+      out.push(i, t && t.id !== undefined ? t.id : 0);
+    });
+    return out;
+  },
+
+  turretsAll() {
+    const out = [];
+    for (const [id, e] of this.known) if (!e.dead && e.hasTurretHardpoints) out.push([id, this.turretCode(e)]);
+    return out;
   },
 
   hardpointsAll() {
@@ -609,7 +628,8 @@ export const hostMethods = {
     if (w.time >= this.flagAt) {
       this.flagAt = w.time + this.link.flags;
       const f = [],
-        h = [];
+        h = [],
+        ht = [];
       for (const [id, e] of this.known) {
         if (e.dead || e.fighters) continue;
         // (a ship's first look goes over all its fields, to warn of a mark on no list: sfnetwire.js)
@@ -626,13 +646,21 @@ export const hostMethods = {
             this.hpSent.set(id, hs);
             h.push([id, this.hpCode(e)]);
           }
+          if (e.hasTurretHardpoints) {
+            const ts = this.turretCode(e).join();
+            if (this.turretSent.get(id) !== ts) {
+              this.turretSent.set(id, ts);
+              ht.push([id, this.turretCode(e)]);
+            }
+          }
         }
       }
-      for (const id of this.flagSent.keys()) if (!this.known.has(id)) this.flagSent.delete(id), this.hpSent.delete(id);
+      for (const id of this.flagSent.keys()) if (!this.known.has(id)) this.flagSent.delete(id), this.hpSent.delete(id), this.turretSent.delete(id);
       if (f.length) msg.f = f;
       if (h.length) msg.h = h;
+      if (ht.length) msg.ht = ht;
     }
-    const reliable = msg.c || msg.g || msg.e || msg.m || msg.pl || msg.f || msg.h || msg.W >= 0 ? msg : null;
+    const reliable = msg.c || msg.g || msg.e || msg.m || msg.pl || msg.f || msg.h || msg.ht || msg.W >= 0 ? msg : null;
     const shots = this.shots.splice(0);
     for (const [peer, P] of this.peers) {
       if (!P.ready) continue;
