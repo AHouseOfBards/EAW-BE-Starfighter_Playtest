@@ -3578,8 +3578,9 @@ async function boot() {
     };
   }
   $('loading').classList.add('hidden');
-  const lobby = cancel =>
+  const lobby = (cancel, only = null) =>
     openLobby({
+      only,
       maps: [...maps, ...dynamicMaps()],
       landMaps,
       customMaps,
@@ -3617,10 +3618,21 @@ async function boot() {
         launch(setup);
       }
     });
-  const multiplayer = async kind => {
-    leaveFor('multiplayer');
+  // Starfighter Command's Multiplayer (`cancel` given) opens over the main menu, which keeps running behind it: backing
+  // out returns to the menu at once, and the menu battle ends only when a battle launches.
+  const multiplayer = async (kind, sf = false, cancel = null, host = false) => {
+    if (!cancel) leaveFor('multiplayer');
     hideSplash();
-    history.replaceState(null, '', location.pathname + '?multiplayer' + (kind === 'lan' ? '=lan' : ''));
+    history.replaceState(null, '', location.pathname + '?multiplayer' + (kind === 'lan' ? '=lan' : '') + (sf ? '&sf' : ''));
+    const over = cancel
+      ? {
+          launch: relaunch,
+          back: () => {
+            history.replaceState(null, '', location.pathname);
+            cancel();
+          }
+        }
+      : {};
     const ok = await openMultiplayer({
       maps,
       landMaps,
@@ -3632,12 +3644,15 @@ async function boot() {
       relaunch,
       quit: () => leaveFor('multiplayer'),
       kind,
-      back: () => leaveTo(location.pathname)
+      sf,
+      host,
+      back: () => leaveTo(location.pathname),
+      ...over
     }).catch(e => {
       console.warn('multiplayer', e);
       return false;
     });
-    if (!ok) leaveTo(location.pathname);
+    if (!ok) over.back ? over.back() : leaveTo(location.pathname);
   };
   const exits = {
     lobby,
@@ -3810,6 +3825,7 @@ async function boot() {
       quit: () => leaveFor('multiplayer'),
       join: params.get('join'),
       kind: params.get('multiplayer') === 'lan' ? 'lan' : 'internet',
+      sf: params.has('sf'),
       back: () => leaveTo(location.pathname)
     }).catch(e => {
       console.warn('multiplayer', e);
@@ -3858,6 +3874,7 @@ async function startFrontEnd(mapFile, { lobby, instant, sandbox, multiplayer, lo
   addEventListener('pointerdown', unlock, true);
   const front = (game.front = new FrontEnd(game, {
     skirmish: cancel => lobby(cancel),
+    starfighter: { battle: (mode, cancel) => lobby(cancel, mode), multiplayer: (host, cancel) => multiplayer('internet', true, cancel, host) },
     instant: cancel => instant(cancel),
     sandbox: cancel => sandbox(cancel),
     multiplayer,
