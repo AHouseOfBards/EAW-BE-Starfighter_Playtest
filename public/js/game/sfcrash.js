@@ -1,12 +1,16 @@
-// Crashing in the Starfighter modes: a pilot who flies into a rock, a ship or a station is hurt by how fast they hit
-// it. A brush does nothing, and no crash takes more than CRASH.cap of a craft's full hull and shields, so a healthy
-// craft always survives one. After it the pilot cannot be hurt by another for a moment, long enough to break away
-// (shots still hurt). The pilot who had just hit them, chased them into it or led them into it gets the kill.
+// Crashing in the Starfighter modes: a craft that flies into a rock, a ship or a station is hurt by how fast it hits
+// it, measured against its own cruising speed. A brush does nothing; flown straight in at its cruising speed, it is
+// destroyed, however healthy. After a crash it cannot be hurt by another for a moment, long enough to break away
+// (shots still hurt). The pilot who had just hit it, chased it into it or led it into it gets the kill.
 import { db } from '../gamedata.js';
+import { coverHit } from './sfordnance.js';
+import { cruiseSpeed } from './sfcruise.js';
+import { sfCraftFlight } from './starfighterdefs.js';
 
 // Speed is the speed into the surface, not along it: `from` is the least that hurts, taking `least` of the craft's
-// full hull and shields, and at `full` a crash takes all of `cap`. `safe` is how long the pilot then has.
-export const CRASH = { from: 45, full: 260, least: 0.06, cap: 0.4, safe: 1.75 };
+// full hull and shields, rising evenly to all of them at its deadly speed (deadlySpeed). `safe` is how long the craft
+// then has.
+export const CRASH = { from: 45, least: 0.06, safe: 1.75 };
 // Who gets the kill: the enemy starfighter that hit the craft last, this lately (seconds), else the nearest this close
 // that was chasing it, or that it was chasing (so leading an enemy through rocks can be a kill).
 const HIT_WITHIN = 8,
@@ -22,10 +26,17 @@ function noseOn(a, b, d) {
   return ((b.x - a.x) * Math.cos(a.heading) * c + (b.y - a.y) * Math.sin(a.heading) * c + ((b.z || 0) - (a.z || 0)) * Math.sin(a.pitch || 0)) / d;
 }
 
-// The share of a craft's full hull and shields a crash at this speed takes.
-export function crashShare(speed) {
+// The speed into a surface that destroys `u`: its cruising speed (sfcruise.js), or twice its top speed for a craft that
+// never cruises.
+export function deadlySpeed(u) {
+  const top = (u.maxSpeed || 0) * sfCraftFlight(u.type).pace;
+  return Math.max(CRASH.from * 2, cruiseSpeed(u, top) || top * 2);
+}
+
+// The share of a craft's full hull and shields a crash at this speed takes, `deadly` being its deadly speed.
+export function crashShare(speed, deadly) {
   if (!(speed >= CRASH.from)) return 0;
-  return CRASH.least + (CRASH.cap - CRASH.least) * Math.min(1, (speed - CRASH.from) / (CRASH.full - CRASH.from));
+  return Math.min(1, CRASH.least + ((1 - CRASH.least) * (speed - CRASH.from)) / (deadly - CRASH.from));
 }
 
 // Who forced `u` to crash, if anyone.
@@ -57,7 +68,7 @@ export function crashedBy(world, u) {
 // it does: `slack` is how much sooner than `safe` it takes another, as news of crashes does not come evenly.
 // Returns whether it hurt.
 export function crash(world, u, speed, slack = 0) {
-  const share = crashShare(speed),
+  const share = crashShare(speed, deadlySpeed(u)),
     st = u.fstate;
   if (!share || !st || u.dead || u.hyper || u.invulnerable || u.limbo || world.time < (st.crashSafeUntil || 0) - slack) return false;
   if ((u.spawnProtectUntil || 0) > world.time) return false;
@@ -90,4 +101,67 @@ export function crash(world, u, speed, slack = 0) {
     world.kill(u, by ? by.player : null);
   }
   return true;
+}
+
+// An AI starfighter flies into ships, stations and rocks as a pilot's craft does (battlefrontflight.js): its path this
+// step, out to its nose, is traced against the hull of what is near it (meshStepNormal; the ships, stations and rocks of
+// its cell, then the map's other rocks: coverHit). Where it meets one it stops just off the surface, turned along it,
+// slowed as a pilot is (a glancing brush hardly at all), and hurt by crash() as a pilot is.
+const _n = { x: 0, y: 0, z: 1 },
+  _best = { x: 0, y: 0, z: 1 };
+export function crashAI(world, u) {
+  if (world.netCopy || u.l1x === undefined || u.dead || u.hyper) return;
+  const x0 = u.l1x,
+    y0 = u.l1y,
+    z0 = u.l1z || 0,
+    cp = Math.cos(u.pitch || 0),
+    fx = Math.cos(u.heading) * cp,
+    fy = Math.sin(u.heading) * cp,
+    fz = Math.sin(u.pitch || 0),
+    b = u.model?.box,
+    // (as far ahead of its middle as the pilot's nose probe: battlefrontflight.js noseFwd)
+    nose = b ? Math.max(3.2, Math.min(7.2, (b.max.y - b.min.y) * 0.5 * (u.scale || 1) * 0.54)) : 5,
+    x1 = u.x + fx * nose,
+    y1 = u.y + fy * nose,
+    z1 = (u.z || 0) + fz * nose,
+    step = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
+  if (step < 1e-3) return;
+  let best = -1;
+  for (const o of world.obstaclesNear(u.x, u.y)) {
+    if (o.dead || o.hyper || o.isFighter || !(o.rawModel || o.coll || o.hpShapeColl || o.hpColl)) continue;
+    if (o.type && (o.type.bool('Is_Nebula') || o.type.bool('Is_Ion_Storm'))) continue;
+    const r = Math.max(o.hitRadius || 0, o.collR || 0, o.visualRadius || 0, o.hitA || 0, o.hitB || 0) + step;
+    if ((o.x - x1) ** 2 + (o.y - y1) ** 2 + ((o.z || 0) - z1) ** 2 > r * r) continue;
+    const t = world.meshStepNormal(o, x0, y0, z0, x1, y1, z1, _n);
+    if (t >= 0 && (best < 0 || t < best)) {
+      best = t;
+      Object.assign(_best, _n);
+    }
+  }
+  const rock = coverHit(world, x0, y0, z0, x1, y1, z1, _n);
+  if (rock >= 0 && (best < 0 || rock < best)) {
+    best = rock;
+    Object.assign(_best, _n);
+  }
+  if (best < 0) return;
+  const { x: nx, y: ny, z: nz } = _best,
+    into = Math.max(0, Math.min(1, -(fx * nx + fy * ny + fz * nz))),
+    speed = u.speed || 0;
+  // (just off the surface, its middle back from the nose)
+  u.x = x0 + (x1 - x0) * best - fx * nose + nx * 1.6;
+  u.y = y0 + (y1 - y0) * best - fy * nose + ny * 1.6;
+  u.z = z0 + (z1 - z0) * best - fz * nose + nz * 1.6;
+  // (turned along the surface)
+  const inward = Math.min(0, fx * nx + fy * ny + fz * nz),
+    gx = fx - nx * inward + nx * 0.25,
+    gy = fy - ny * inward + ny * 0.25,
+    gz = fz - nz * inward + nz * 0.25,
+    gl = Math.hypot(gx, gy, gz);
+  if (gl > 1e-4) {
+    u.heading = Math.atan2(gy, gx);
+    u.pitch = Math.asin(Math.max(-1, Math.min(1, gz / gl)));
+  }
+  u.speed = into < 0.35 ? speed * (0.98 - into * 0.14) : Math.max(24, Math.min(speed, (u.maxSpeed || speed) * (0.45 - into * 0.24)));
+  // (counted for the battle checks: tools/sf-battles)
+  if (crash(world, u, speed * into)) world.aiCrashes = (world.aiCrashes || 0) + 1;
 }

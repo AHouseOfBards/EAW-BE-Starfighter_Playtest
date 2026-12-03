@@ -8,6 +8,7 @@ const LIGHT_CHECK = !!SEARCH?.has('lightcheck');
 export const lightCheck = { steps: 0, used: 0 };
 import { addHeat, gunsLocked, gunsRest, heatOf, heatShot, isGun } from './sfheat.js';
 import { floorAt } from './sffloor.js';
+import { crashAI } from './sfcrash.js';
 import { ALT_FIRE, altWeapon, sfAltFire } from './sfaltfire.js';
 import { TacticalMarker } from './tacticalobjects.js';
 import { FighterMoves } from './fightermoves.js';
@@ -99,7 +100,8 @@ export function stationLevel(unit) {
   return Math.max(0, Math.min(base, base - Math.trunc((gone * base) / total)));
 }
 const PROBE_CELL = 1024,
-  PROBE_PAD = 80;
+  PROBE_PAD = 80,
+  NO_OBSTACLES = [];
 const _seek = { p: null, best: null, bi: 0, bd: 0 },
   _nearCap = [],
   byGridAt = (a, b) => a.gridAt - b.gridAt;
@@ -1674,6 +1676,13 @@ export class Unit {
       time = Math.max(0, Math.min(a.duration, a.duration * (1 - p.time / p.anim.duration)));
     this.anim = new AnimState(this.model, a, { loop, time });
     return true;
+  }
+
+  // Whether the S-foils are still moving: its DEPLOY or UNDEPLOY clip is playing.
+  foilsMoving() {
+    const p = this.anim;
+    if (!p || p.done || !this.modelFile) return false;
+    return p.anim === getALA(animName(this.modelFile, 'DEPLOY')) || p.anim === getALA(animName(this.modelFile, 'UNDEPLOY'));
   }
 
   // Stops the clip and puts every bone back to the model's rest pose and visibility (the superweapon's laser parts
@@ -4028,6 +4037,11 @@ export class World {
       u.syncObj?.();
       this.mapObjects?.set(r.mapIndex, [u]);
     }
+  }
+
+  // The ships, stations and rocks (obstacleGrid) filed in the cell that holds (x, y).
+  obstaclesNear(x, y) {
+    return this.obstacleGrid?.get(Math.floor(x / PROBE_CELL) * 65536 + Math.floor(y / PROBE_CELL)) || NO_OBSTACLES;
   }
 
   isPossessed(u) {
@@ -9390,10 +9404,13 @@ export class World {
     const plain = !this.starfighterMode && !this.fotgAI;
     for (const u of moved) {
       if (u.dead || u.suspended) continue;
-      // An AI craft is pushed up from a planet or moon below the battle as a pilot's is (sffloor.js).
+      // An AI craft is pushed up from a planet or moon below the battle as a pilot's is (sffloor.js), and crashes into
+      // ships, stations and rocks as a pilot's does (sfcrash.js crashAI).
       if (this.starfighterMode && !this.isPossessed(u)) {
         const floor = floorAt(this, u.x, u.y);
         if (u.z < floor) u.z -= (u.z - floor) * Math.min(1, dt * 2.5);
+        if (!this.flownElsewhere?.(u)) crashAI(this, u);
+        if (u.dead) continue;
       }
       if (plain && !this.isPossessed(u)) {
         this.firePlainFighter(u, dt);

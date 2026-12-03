@@ -36,7 +36,7 @@ const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
 const { StarfighterMode } = await import('../public/js/game/starfightermode.js');
 const F = await import('../public/js/game/sffactions.js');
-const { CRASH, crash, crashShare, crashedBy } = await import('../public/js/game/sfcrash.js');
+const { CRASH, crash, crashShare, crashedBy, deadlySpeed } = await import('../public/js/game/sfcrash.js');
 
 const DT = 1 / 30;
 
@@ -86,12 +86,14 @@ const reset = () => {
 const stone = w.spawn(db.type(rock), w.neutral, 900, 0, 0);
 stone.z = Z;
 
-// 1. The numbers: a brush is nothing, harder is worse, and no crash is more than the cap.
-assert.equal(crashShare(CRASH.from - 1), 0);
-assert(crashShare(60) < crashShare(150) && crashShare(150) < crashShare(CRASH.full));
-assert.equal(crashShare(5000), CRASH.cap);
-assert.equal(crashShare(NaN), 0);
-assert(CRASH.cap < 0.5, 'a healthy craft survives two');
+// 1. The numbers: a brush is nothing, harder is worse, and straight in at its cruising speed destroys a craft.
+const deadly = deadlySpeed(u);
+assert.equal(crashShare(CRASH.from - 1, deadly), 0);
+assert(crashShare(60, deadly) < crashShare(150, deadly) && crashShare(150, deadly) < crashShare(deadly, deadly));
+assert.equal(crashShare(deadly, deadly), 1, 'straight in at cruising speed destroys it');
+assert.equal(crashShare(5000, deadly), 1);
+assert.equal(crashShare(NaN, deadly), 0);
+assert(deadly > u.maxSpeed, `its deadly speed (${deadly.toFixed(0)}) is past its top speed`);
 
 // 2. Flown into a rock: hurt once, told so, then safe for a while.
 const D = Object.assign(S.directState(), { battlefront: true, throttle: 1 });
@@ -117,13 +119,13 @@ const fly = (y, seconds, boost = false) => {
 {
   const hits = fly(0, 12);
   assert(hits.length, 'a crash into a rock hurts');
-  assert(hits.every(h => h.took <= CRASH.cap + 1e-6 && h.took >= CRASH.least - 1e-6), `each within the cap (${hits.map(h => h.took.toFixed(2))})`);
+  assert(hits.every(h => h.took < 1 && h.took >= CRASH.least - 1e-6), `none at its top speed is deadly (${hits.map(h => h.took.toFixed(2))})`);
   for (let i = 1; i < hits.length; i++) assert(hits[i].at - hits[i - 1].at >= CRASH.safe - 1e-6, 'never two close together');
   assert(events.filter(([k]) => k === 'sbfDamaged').length === hits.length, 'and the pilot is told of each');
-  assert(!u.dead || hits.length >= 3);
+  assert(!u.dead || hits.length >= 2);
   const fast = fly(0, 4, true);
   assert(fast.length && fast[0].took >= hits[0].took - 1e-6, 'a boost makes it worse');
-  console.log(`  ${GAME}: crash takes ${(hits[0].took * 100).toFixed(0)}% (${(fast[0].took * 100).toFixed(0)}% on boost), ${hits.length} in 12 s held into the rock`);
+  console.log(`  ${GAME}: crash takes ${(hits[0].took * 100).toFixed(0)}% (${(fast[0].took * 100).toFixed(0)}% on boost), ${hits.length} in 12 s held into the rock; deadly at ${deadly.toFixed(0)}`);
   assert.equal(fly(stone.visualRadius + 400, 8).length, 0, 'a miss is a miss');
 }
 
@@ -171,6 +173,30 @@ assert.equal(crashedBy(w, u), null, 'not long ago');
   assert(crash(w, u, 200) && u.dead);
   assert(told.length === 1 && told[0][0] === u && told[0][1] === B && told[0][2] === foe, 'the kill is theirs');
   assert.equal(B.stats.killed, kills + 1);
+}
+// 5. An AI craft crashes the same way: flown at the rock from just short of it, too close to turn away, it is hurt and
+// does not go through.
+{
+  reset();
+  w.setPossessed(A, 0);
+  u.squad.direct = null;
+  u.sfPiloted = false;
+  w.starfighterMode.onUnitKilled = () => {};
+  // (just short of where the rock's surface is, on the line to its middle)
+  const from = stone.x - stone.visualRadius * 2,
+    t = w.meshStepNormal(stone, from, 0, Z, stone.x, 0, Z, null);
+  assert(t >= 0, 'the rock has a surface');
+  put(u, from + (stone.x - from) * t - 30, 0);
+  u.speed = u.maxSpeed;
+  const crashes = w.aiCrashes || 0;
+  let far = -Infinity;
+  for (let t = 0; t < 3 && !u.dead; t += DT) {
+    put(foe, 0, 9000);
+    w.update(DT);
+    if (Math.abs(u.y) < stone.visualRadius * 0.3 && Math.abs(u.z - Z) < stone.visualRadius * 0.3) far = Math.max(far, u.x);
+  }
+  assert(left() < 1 && (w.aiCrashes || 0) > crashes, `an AI craft flown into a rock is hurt (${left().toFixed(2)})`);
+  assert(far < stone.x, 'and does not go through it');
 }
 console.log(`sf crash, ${GAME}: ok`);
 process.exit(0);

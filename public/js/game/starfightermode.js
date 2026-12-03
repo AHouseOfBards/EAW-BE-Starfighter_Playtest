@@ -1264,6 +1264,11 @@ export class StarfighterMode {
       if (!systems.length) objectives.push({ x: mySt.target.x, y: mySt.target.y, z: mySt.target.z || 0, label: 'PROTECT', color: '#7dff9c' });
       for (const f of mySt.frigates) if (arrived(f) && f.sfCruiser) objectives.push({ x: f.x, y: f.y, z: f.z || 0, label: 'PROTECT', color: '#7dff9c' });
     }
+    // Flight Academy: the target ship the lessons are flown at, marked so it can be found from anywhere.
+    if (this.kind === 'flight_academy') {
+      const t = this.academyParts?.().target;
+      if (arrived(t)) objectives.push({ x: t.x, y: t.y, z: t.z || 0, label: 'TARGET SHIP', color: '#ffd87a', big: true, edge: true });
+    }
     for (const h of systems) {
       const mine = h.unit === mySt?.target;
       mark(h.worldPos({ x: 0, y: 0, z: 0 }), mine ? 'PROTECT SYSTEM' : 'SYSTEM', mine ? '#7dff9c' : '#ffb03c');

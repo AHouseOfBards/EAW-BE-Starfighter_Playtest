@@ -92,7 +92,8 @@ export const academyMethods = {
   },
 
   // Each step: the pilot's craft is mended in full (it cannot be destroyed), their wingmen hold their fire until the
-  // lesson on orders, and the target ship's hull stays above its floor.
+  // lesson on orders, and the target ship's hull stays above its floor. It has no shields, so its hardpoints go down to
+  // a new pilot's blasters in a few passes.
   academyStep() {
     const { squad, target } = this.academyParts();
     if (squad)
@@ -104,6 +105,11 @@ export const academyMethods = {
         if (!this.world.isPossessed(f)) f.holdFire = !this.academyWingsFree;
       }
     if (target && target.health < target.maxHealth * TARGET_FLOOR) target.health = target.maxHealth * TARGET_FLOOR;
+    // (it never fires: held each step, as its arrival can clear a hold set when it was placed)
+    if (target) {
+      target.shield = 0;
+      target.holdFire = true;
+    }
     if (this.academyDrone?.dead) this.academyDrone = null;
   },
 

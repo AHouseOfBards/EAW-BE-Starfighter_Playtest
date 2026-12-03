@@ -26,6 +26,11 @@ const SF_TAIL_HOLD = 1500;
 const SF_OOB_ALARM_EVERY = 2000;
 // How many of the craft that hit the pilot's own are kept for Target My Attacker.
 const ATTACKERS_KEPT = 6;
+// Target Ahead (ui.js aimedAt): how far along the nose it looks, how near the aim line a hardpoint counts as aimed at,
+// and how much of a unit's drawn radius counts as its body.
+const AIM_REACH = 6000,
+  AIM_HP_REACH = 45,
+  AIM_BODY = 0.75;
 
 // Space pauses a flying pilot as well as the pause key, unless they have bound Space to a flight control.
 const spacePauses = e => e.code === 'Space' && !ACTIONS.some(a => a.id.startsWith('FLIGHT_') && keysOf(a.id).includes('Space'));
@@ -835,7 +840,8 @@ export class UI {
         const lead = this.direct.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct;
         if (!shipHasSFoils(lead)) return;
         const now = performance.now();
-        if (now - (this.lastSFoilAt || 0) < 2200) return;
+        // (and not while the S-foils are still moving: a clip turned back partway jumps on some models)
+        if (now - (this.lastSFoilAt || 0) < 2200 || lead?.foilsMoving?.()) return;
         this.lastSFoilAt = now;
         (this.flightInput ||= new PlayerFlightInput()).toggleSFoils();
         return;
@@ -847,17 +853,7 @@ export class UI {
       }
       if (pressed(e, 'FLIGHT_TARGET')) {
         const lead = this.direct.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct;
-        const picked = lead && (this.findTargetInFront(lead) || this.findNearestEnemyFighter(lead));
-        if (picked) {
-          if (picked === this.battlefrontTarget && this.targetableHardpointsOf(picked).length > 0) {
-            this.cycleBattlefrontHardpoint();
-          } else {
-            this.battlefrontTarget = picked;
-            this.battlefrontTargetHp = this.pickHardpointNearAim(lead, picked);
-            this.torpedoLockTimer = 0;
-            sbfLog('Targeting', `locked target ${picked.type?.name || picked.id}`, { hp: this.battlefrontTargetHp?.kind || null });
-          }
-        }
+        if (lead) this.targetAhead(lead);
         return;
       }
       if (pressed(e, 'FLIGHT_NEAREST')) {
@@ -1330,6 +1326,55 @@ export class UI {
     if (!t || t.dead || t.isFighter || t.sfNoHp || !t.hardpoints || !t.hardpoints.length) return [];
     const dest = t.hardpoints.filter(hp => hp.alive && hp.targetable && hp.destroyable);
     return dest.length ? dest : t.hardpoints.filter(hp => hp.alive && hp.targetable);
+  }
+
+  // Target Ahead (T, a controller's LT): what the nose is on is locked, every time. A hardpoint the aim is on, with its
+  // ship; else a ship whose hull the aim crosses, the nearest; else what is ahead or the nearest enemy, as before.
+  targetAhead(lead) {
+    const on = this.aimedAt(lead);
+    const picked = on?.u || this.findTargetInFront(lead) || this.findNearestEnemyFighter(lead);
+    if (!picked) return;
+    this.battlefrontTarget = picked;
+    this.battlefrontTargetHp = on ? on.hp : this.pickHardpointNearAim(lead, picked);
+    this.torpedoLockTimer = 0;
+    sbfLog('Targeting', `locked target ${picked.type?.name || picked.id}`, { hp: this.battlefrontTargetHp?.kind || null, aimed: !!on });
+  }
+
+  // What the nose points at: { u, hp } for a lockable unit's hardpoint within AIM_HP_REACH of the aim line, or { u, hp:
+  // null } for a unit whose body (AIM_BODY of its drawn radius) the line crosses; the nearest along the line wins.
+  aimedAt(lead) {
+    const cp = Math.cos(lead.pitch || 0),
+      fx = Math.cos(lead.heading) * cp,
+      fy = Math.sin(lead.heading) * cp,
+      fz = Math.sin(lead.pitch || 0),
+      wp = { x: 0, y: 0, z: 0 };
+    // (how far from the aim line a point is, and how far along it; null behind or out of reach)
+    const line = (x, y, z) => {
+      const dx = x - lead.x,
+        dy = y - lead.y,
+        dz = z - (lead.z || 0),
+        along = dx * fx + dy * fy + dz * fz;
+      if (along < 1 || along > AIM_REACH) return null;
+      return { along, off: Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - along * along)) };
+    };
+    let best = null;
+    for (const u of this.world.units) {
+      if (!this.canLockTarget(u, lead)) continue;
+      const r = Math.max(u.visualRadius || 0, u.hitRadius || 0);
+      const c = line(u.x, u.y, u.z || 0);
+      if (!c || c.off > r + AIM_HP_REACH) continue;
+      // (on one unit, the hardpoint nearest the aim line; else its body, if the line crosses it)
+      let mine = null;
+      for (const hp of this.targetableHardpointsOf(u)) {
+        if (typeof hp.worldPos !== 'function') continue;
+        hp.worldPos(wp);
+        const h = line(wp.x, wp.y, wp.z || 0);
+        if (h && h.off <= AIM_HP_REACH && (!mine || h.off < mine.off)) mine = { u, hp, along: h.along, off: h.off };
+      }
+      if (!mine && c.off <= r * AIM_BODY) mine = { u, hp: null, along: c.along };
+      if (mine && (!best || mine.along < best.along)) best = mine;
+    }
+    return best;
   }
 
   pickHardpointNearAim(lead, t, maxDeg = 24) {
@@ -2237,7 +2282,7 @@ export class UI {
         }
         if (pad.toggleSFoils && canSFoils) {
           const now = performance.now();
-          if (now - (this.lastSFoilAt || 0) >= 2200) {
+          if (now - (this.lastSFoilAt || 0) >= 2200 && !lead?.foilsMoving?.()) {
             this.lastSFoilAt = now;
             fi.toggleSFoils();
           }
@@ -2247,21 +2292,14 @@ export class UI {
           this.game.message(inv ? 'PITCH · INVERTED' : 'PITCH · STANDARD', 'good');
         }
         if (pad.cycleThrottle) fi.cycleThrottlePreset();
-        if (pad.targetLock || pad.lockNearest) {
-          const best = pad.lockNearest
-            ? this.findNearestEnemyFighter(lead)
-            : this.findTargetInFront(lead) || this.findNearestEnemyFighter(lead);
+        if (pad.targetLock) this.targetAhead(lead);
+        else if (pad.lockNearest) {
+          const best = this.findNearestEnemyFighter(lead);
           if (best) {
-            if (!pad.lockNearest && best === this.battlefrontTarget && this.targetableHardpointsOf(best).length > 0) {
-              this.cycleBattlefrontHardpoint();
-            } else {
-              this.battlefrontTarget = best;
-              this.battlefrontTargetHp = pad.lockNearest ? null : this.pickHardpointNearAim(lead, best);
-              this.torpedoLockTimer = 0;
-              sbfLog('Targeting', `locked ${pad.lockNearest ? 'nearest' : 'forward/nearest'} target ${best.type?.name || best.id} (Gamepad)`, {
-                hp: this.battlefrontTargetHp?.kind || null
-              });
-            }
+            this.battlefrontTarget = best;
+            this.battlefrontTargetHp = null;
+            this.torpedoLockTimer = 0;
+            sbfLog('Targeting', `locked nearest target ${best.type?.name || best.id} (Gamepad)`);
           }
         }
         if (pad.fireTorp && fi.sFoils !== false) {

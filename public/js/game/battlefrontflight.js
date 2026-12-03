@@ -70,6 +70,12 @@ function slideCourse(world, st, phys, dt) {
   return Math.acos(clamp(_bfGo.dot(_bfFwd), -1, 1));
 }
 
+// How much faster a craft flies with its S-foils closed, in every game. Its top speed already holds the game's own
+// S-foil speed (the ability's SPEED_MULTIPLIER, while it is on); closedFoilScale takes that back out so the two do not
+// add up.
+const CLOSED_FOIL_SPEED = 1.25;
+const closedFoilScale = u => CLOSED_FOIL_SPEED / (u.abilities?.find(a => a.active && a.def.kind === 'SPOILER_LOCK')?.def.mods?.get('SPEED_MULTIPLIER') || 1);
+
 export function stepBattlefrontFlight(world, u, dt, ctx) {
   const { D, s, lead, st, top, low, gzBase } = ctx;
   let { k, gx, gy, gz, want, fireAt, loopAllowed, modeTag } = ctx;
@@ -90,9 +96,10 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
     const maxPace = effTop * phys.speedScale;
     const minPace = maxPace * minFrac;
     let pace = minPace + (maxPace - minPace) * tNorm;
+    const closedK = effectiveSFoilsClosed ? closedFoilScale(u) : 1;
     if (effectiveSFoilsClosed) {
-      pace *= 1.25;
-      k = Math.max(k, 1.25);
+      pace *= closedK;
+      k = Math.max(k, CLOSED_FOIL_SPEED);
     }
 
     // Smooth afterburner ramp-up and coast-down (prevents instant forward/back jump). In the Starfighter modes a boost
@@ -100,7 +107,7 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
     const boostTarget = D.boost ? 1 : 0;
     const boostRate = D.boost ? 1.1 : 0.75;
     st.boostBlend = (st.boostBlend || 0) + (boostTarget - (st.boostBlend || 0)) * Math.min(1, dt * boostRate);
-    const fullPace = maxPace * (effectiveSFoilsClosed ? 1.25 : 1);
+    const fullPace = maxPace * closedK;
     if (st.boostBlend > 0.005) {
       if (world.starfighterMode) pace += (fullPace - pace) * (D.boost ? 1 : st.boostBlend);
       else {
@@ -601,7 +608,7 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
     const wingFlight = world.starfighterMode ? sfCraftFlight(u.type) : null,
       ownTop = wingFlight ? top * wingFlight.pace : top,
       ownLow = wingFlight ? ownTop * wingFlight.floor : low;
-    const wingTop = wingSFoilsClosed ? ownTop * 1.25 : ownTop;
+    const wingTop = wingSFoilsClosed ? ownTop * closedFoilScale(u) : ownTop;
     if ((isSfFreePilot || D.wingmanMode !== 3) && wingTgt && !wingSFoilsClosed) {
       const wfg = evaluateFotGFlightAI(world, u, dt, {
         squad: s,
@@ -675,7 +682,7 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
         if (cruising) cruiseTop = Math.min(cruiseSpeed(u, ownTop), Math.max(cruising, lead.speed) * (1 + 0.1 * catchup));
       }
       const boostTop = Math.max(wingTop * wBoostScale * (1 + 0.35 * catchup), cruiseTop);
-      k = Math.max(wingSFoilsClosed ? 1.25 : 1, wBoostScale, 1 + 0.35 * catchup);
+      k = Math.max(wingSFoilsClosed ? CLOSED_FOIL_SPEED : 1, wBoostScale, 1 + 0.35 * catchup);
       want = clamp(lead.speed + along * 1.3, 0, along > 10 || st.boostBlend > 0.05 ? boostTop : Math.max(wingTop, cruiseTop));
       loopAllowed = false;
       fireAt = null;
