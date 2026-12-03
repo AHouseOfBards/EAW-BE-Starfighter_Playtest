@@ -92,7 +92,7 @@ console.warn = (...a) => warned.push(a.join(' '));
     world: ['sfCover', 'sfCoverAt', 'sfCoverGrid', 'sfFriendHitters', 'sfModeAside', 'sfScenery', 'sfFarBolts'],
     page: [
       'sfAutoLaunchAt', 'sfCutscene', 'sfDeathCam', 'sfEndCutscene', 'sfHyperExitUntil', 'sfMusic', 'sfNeedChaseEnter', 'sfNet',
-      'sfNotices', 'sfQueuedSent', 'sfWasHyper', 'sfArrival', 'sfClockCalled', 'sfTailedAt', 'sfMix', 'sfThread', 'sfCopy'
+      'sfNotices', 'sfQueuedSent', 'sfWasHyper', 'sfArrival', 'sfClockCalled', 'sfTailedAt', 'sfMix', 'sfThread', 'sfCopy', 'sfCockpitWarm'
     ],
     setup: ['sfNetPlayers', 'sfOptions']
   };
