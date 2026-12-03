@@ -40,7 +40,7 @@ import { startUnitNames } from './game/unitnames.js';
 import { Lockstep, TURN, CHAT_MAX, chatText } from './game/netgame.js';
 import { SfNet } from './game/sfnet.js';
 import { SfCopyLink, wantsCopyWorker } from './game/sfcopylink.js';
-import { SfBattleLink, wantsThread } from './game/sfbattlelink.js';
+import { SfBattleLink, wantsThread, spareBattleThread, dropSpareBattleThread } from './game/sfbattlelink.js';
 import { warmSolids } from './game/collmesh.js';
 import { craftEngines } from './game/sfengines.js';
 import { CraftStock } from './game/sfcraftstock.js';
@@ -308,6 +308,9 @@ class Game {
     $('lobby').classList.add('hidden');
     if (!this.setup.attract) showSplash();
     progress('Loading map', 0);
+    // (a battle on its own thread starts it now: it loads the game data and the fleets' art while this page loads)
+    if (wantsThread(this.setup)) (this.sfThread = new SfBattleLink(this)).prepare();
+    else if (!this.setup.attract) dropSpareBattleThread();
     const map = await loadMap(mapFile, { teams: teamFactions.length, instant: !!this.setup.instant, packed: this.setup.dynamicMap });
     ensureMissionPlayers(this.setup, map);
     startEnvironment(map, this.setup);
@@ -478,7 +481,7 @@ class Game {
     this.workerMode = this.wantsWorker() && !spaceShooter;
     this.mirrorCampaign = this.workerMode && !!this.setup.campaign;
     if (wantsThread(this.setup)) {
-      this.sfThread = new SfBattleLink(this);
+      this.sfThread ||= new SfBattleLink(this);
       this.noSave = true; // (the page has only its copy of the battle)
     }
     // Space Battlefront mode in multiplayer: the host runs the battle, the other pages mirror it (game/spacenet.js)
@@ -812,6 +815,8 @@ class Game {
       }
     }
     if (!this.setup.attract) hideSplash();
+    // (the main menu is up: a battle thread gets the game data ready for the next battle fought alone)
+    else setTimeout(() => !this.over && spareBattleThread(), 2000);
     if (this.setup.replay) this.message('Replaying a recorded battle. It pauses at the moment the bug report was made.', 'good');
     $('loading').classList.add('hidden');
     $('hud').classList.remove('hidden');
@@ -2675,7 +2680,7 @@ class Game {
     // (the copy's shots flown on their own thread are put in place: sfcopylink.js)
     this.sfCopy?.sync();
     this.renderer.render(this.world, this.paused ? 0 : real * this.speed, g => this.spaceShooter?.overlay(g) || this.ui.drawOverlay(g));
-    if (this.world.starfighterMode && !this.paused) (this.craftStock ||= new CraftStock(this.world)).frame(now, performance.now() - now);
+    if (this.world.starfighterMode && !this.paused) (this.craftStock ||= new CraftStock(this.world, this.renderer)).frame(now, performance.now() - now);
     diag.end();
   }
 }
