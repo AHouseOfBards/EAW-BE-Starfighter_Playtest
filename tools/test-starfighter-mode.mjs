@@ -493,6 +493,9 @@ const bigMap = await loadMap(dynamicName('large', 7));
     assert(sq.direct?.battlefront && w.isPossessed(lead) && lead.sfPiloted, 'bfSteer takes control and possession together');
     const next = sq.fighters.find(f => f !== lead && !f.dead);
     w.kill(lead, null);
+    // (after a moment, so the pilot sees they were shot down: PILOT_HANDOVER_S)
+    assert(next && !w.isPossessed(next), 'The next wingman is not flown the moment the fighter dies');
+    for (let k = 0; k < 40; k++) w.update(1 / 30);
     assert(next && w.isPossessed(next) && next.sfPiloted, 'The battle hands the pilot the next wingman when their fighter dies');
     execute(w, pilot, { c: 'bfSteer', id: enc.id, m: null });
     assert(!sq.direct && !w.isPossessed(next), 'Releasing through bfSteer ends possession');
