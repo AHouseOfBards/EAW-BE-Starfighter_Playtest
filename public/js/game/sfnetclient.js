@@ -11,7 +11,12 @@ import { fireSound, weaponFireSound } from './weaponswap.js';
 import { normalizeFighterStats, normalizeLaunched, rosterForFaction } from './starfighterfleets.js';
 import { sfWeaponVfx } from './shipscale.js';
 import { BOLTS_BYTES, FarBolts } from './sffarbolts.js';
+import { preparedType } from './sfcraftstock.js';
 import { ANG, BUTTON_SLOTS, HOST_QUIET, HYP, INPUT_EVERY, MATE_FAR, MATE_NEAR, REC, RELAY_INPUT_SLOWER, SNAP, SPREAD_OF, decodeRef, fromB64, lerpA, r1, r3, unpackSnap } from './sfnetwire.js';
+
+// (reliableInTurn: news making more ships than this makes them over several frames, this many ms of a frame)
+const CREATE_AT_ONCE = 24,
+  CREATE_MS = 6;
 
 // What the copy's own step may run of the simulation's methods (World), besides those hookClient puts in their place.
 // Any other does nothing there, and the console says so once: a new method is off until it is put here on purpose.
@@ -193,6 +198,8 @@ export const clientMethods = {
     else if (m.k === 'sf-all') {
       // (the whole of an earlier battle on this room, come late)
       if (m.ep >>> 0 !== this.battleId) return;
+      // (news still being made belongs to the battle this replaces)
+      if (!this.ready || m.re) this.held = null;
       if (!this.ready) this.roster(m);
       else if (m.re) this.resync(m);
     } else if (!this.ready) return;
@@ -209,7 +216,7 @@ export const clientMethods = {
         }
         this.seq = m.q;
       }
-      this.reliable(m);
+      this.reliableInTurn(m);
     }
     else if (m.k === 'sf-s') {
       // (a snapshot as a message: its bytes in base64)
@@ -501,6 +508,41 @@ export const clientMethods = {
     if (u.hyper && !u.hyper.shown) return;
     u.obj?.scale.setScalar(u.scale);
     u.obj?.updateMatrix();
+  },
+
+  // News that makes many ships at once (a Fleet Battle going live makes some 160, and a big reinforcement wave its
+  // own) makes them over several frames, at most CREATE_MS of each (clientTick). News after it waits behind it, in
+  // order, so nothing refers to a ship not made yet; a snapshot meanwhile passes over the ships still to come.
+  // (Ships known ahead have their models built before they come: sfcraftstock.js.)
+  // Only ships not prepared ahead count: a Fleet Battle's opening (its models built, and their shaders and pools
+  // readied, in the Hangar: sfcraftstock.js) is made at once, so go-live shows when the battle goes live.
+  reliableInTurn(m) {
+    if (!this.held?.length && !(this.unprepared(m.c) > CREATE_AT_ONCE)) return this.reliable(m);
+    (this.held ||= []).push(m);
+    this.makeHeld();
+  },
+
+  unprepared(list) {
+    if (!list || list.length <= CREATE_AT_ONCE) return 0;
+    let n = 0;
+    for (const r of list) if (!preparedType(db.type(r[0] === 'f' ? r[3] : r[2]))) n++;
+    return n;
+  },
+
+  makeHeld() {
+    const end = performance.now() + CREATE_MS;
+    while (this.held?.length) {
+      const m = this.held[0];
+      if (m.c?.length) {
+        this.apply(() => {
+          while (m.c.length && performance.now() < end) this.create(m.c.shift());
+        });
+        if (m.c.length) return;
+      }
+      this.held.shift();
+      this.reliable(m);
+      if (performance.now() >= end) return;
+    }
   },
 
   reliable(m) {
@@ -870,6 +912,7 @@ export const clientMethods = {
 
   // Each step of the copy: its clock, where each ship is at that time, and what the pilot is doing.
   clientTick(dt) {
+    if (this.held?.length) this.makeHeld();
     if (this.clock === null) return;
     const est = this.hostT + (this.now() - this.recvAt) / 1000 - this.delay;
     this.clock += dt;

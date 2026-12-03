@@ -1344,6 +1344,7 @@ export function prebuildModel(model, teamColor, n) {
   let list = prebuilt.get(model);
   if (!list) prebuilt.set(model, (list = []));
   for (let i = 0; i < n; i++) list.push({ teamColor, inst: buildModel(model, { teamColor, fresh: true }) });
+  return n > 0 ? list[list.length - 1].inst : null;
 }
 export function prebuiltCount(model, teamColor) {
   let n = 0;

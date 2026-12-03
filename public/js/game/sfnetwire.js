@@ -434,6 +434,12 @@ export function modeFlat(mode) {
       out.set(k, JSON.stringify([...v.keys()]));
       for (const [mk, obj] of v)
         for (const f of Object.keys(obj)) {
+          // (of a side's lanes, a page needs only which ships fly them, to build their models before they come:
+          // sfcraftstock.js)
+          if (f === 'lanes' && k === 'teamState' && Array.isArray(obj.lanes)) {
+            const types = obj.lanes.map(l => l?.slots?.[0]?.type).filter(t => typeof t === 'string');
+            if (types.length) out.set(k + '|' + mk + '|laneTypes', JSON.stringify(types));
+          }
           if (MODE_SKIP.has(f)) continue;
           if (!list.has(f)) {
             tell(`the ${k === 'teamState' ? 'side' : 'pilot'}'s field ${f} is on no list (sfnetwire.js SENT): not sent`);
