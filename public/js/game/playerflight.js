@@ -65,7 +65,7 @@ export class PlayerFlightInput {
     this.boosting = false;
     this.boostVisual = 0; // smoothed 0..1 for FOV & speed-streaks
     this.boostLockout = false;
-    this.cameraMode = 'chase'; // 'chase' | 'cockpit'
+    this.cameraMode = 'chase'; // 'chase' | 'cockpit' | 'hull'
     this.invertPitch = false;
     this.notch = false; // the throttle's best-turn notch (Starfighter modes; ui.js sets it)
     this.notchPush = 0; // how far the throttle has been pushed while held at the notch
@@ -85,7 +85,7 @@ export class PlayerFlightInput {
       const inv = localStorage.getItem('sbf.invertPitch');
       if (inv !== null) this.invertPitch = inv === '1';
       const cam = localStorage.getItem('sbf.cameraMode');
-      if (cam === 'chase' || cam === 'cockpit') this.cameraMode = cam;
+      if (cam === 'chase' || cam === 'cockpit' || cam === 'hull') this.cameraMode = cam;
     } catch {}
   }
 
@@ -204,7 +204,7 @@ export class PlayerFlightInput {
       fireTorp: justPressed(5), // RB = Fire Proton Torpedo
       targetLock: !lbHeld && justPressed(6), // LT = Lock Ahead / Nearest
       lockNearest: lbHeld && justPressed(6), // LB + LT = Target Nearest Enemy
-      toggleCamera: !lbHeld && justPressed(3), // Y = 1st / 3rd Person Cam
+      toggleCamera: !lbHeld && justPressed(3), // Y = next camera view (chase, cockpit, hull)
       toggleHud: lbHeld && justPressed(3), // LB + Y = Toggle HUD
       toggleSFoils: !lbHeld && justPressed(2), // X = Toggle S-Foils
       toggleInvertPitch: lbHeld && justPressed(2), // LB + X = Invert Pitch
@@ -297,7 +297,8 @@ export class PlayerFlightInput {
   }
 
   toggleCameraMode() {
-    this.cameraMode = this.cameraMode === 'chase' ? 'cockpit' : 'chase';
+    // chase, then cockpit, then the hull camera on the craft's back, then chase again
+    this.cameraMode = this.cameraMode === 'chase' ? 'cockpit' : this.cameraMode === 'cockpit' ? 'hull' : 'chase';
     this.savePreferences();
     sbfLog('Camera', `switched to ${this.cameraMode} view`);
     return this.cameraMode;
