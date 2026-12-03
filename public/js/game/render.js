@@ -730,6 +730,9 @@ function sceneryWait(x, y, z, r, neutral, eye) {
   return neutral && d2 > (SCENERY_ANIM_FAR * r) ** 2 ? SCENERY_ANIM_FAR_STEP : SCENERY_ANIM_STEP;
 }
 
+// Whether a sphere at x, y, z of radius r is at all in the view _frustum was last set to.
+const shotShown = (x, y, z, r) => _frustum.intersectsSphere(_shotSphere.set(_shotAt.set(x, y, z), r));
+
 // A starting debt (seconds) for the idle animation of scenery number i, so that pieces stepping at the same lower rate
 // step on different frames instead of all on one.
 const sceneryPhase = i => ((i * 0.618034) % 1) * SCENERY_ANIM_STEP;
@@ -2133,7 +2136,12 @@ export class Renderer {
       pu.zScale.value = C.num('Laser_Beam_Z_Scale_Factor', 8);
       ku.zScale.value = C.num('Laser_Kite_Z_Scale_Factor', 1.2);
     }
+    // In a Starfighter battle a shot wholly out of view is not drawn (shotShown; _frustum is set for it below).
+    let cullShots = false;
+    const laserGrow = 1 + Math.max(pills.mesh.material.uniforms.zScale.value, kites.mesh.material.uniforms.zScale.value);
     const laser = (p, inv) => {
+      // (a laser's width grows with its depth by up to 1 + its batch's zScale: laser.js)
+      if (cullShots && !shotShown(p.x, p.y, p.z, p.length + p.width * laserGrow)) return;
       const L = LaserBatch.lookOf(p.def);
       (L.kite ? kites : pills).add(p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, p.length, p.width, L);
     };
@@ -2179,6 +2187,7 @@ export class Renderer {
     } else this.blasts = null;
     if (world) {
       const stamp = ++this.shotStamp;
+      if ((cullShots = !!world.starfighterMode)) _frustum.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
       for (const p of world.projectiles) {
         p.fxSeen = stamp;
         if (p.hidden) continue;
@@ -2225,7 +2234,7 @@ export class Renderer {
         const own = !!(world.starfighterMode && look?.parts.length) && !p.missile && this.chase?.inCockpit && p.from && p.from.id === world.possessedEntityId;
         if (p.fxs === null) p.fxs = look && look.proxies.length && !own ? this.startShotFx(p, look, world) : NO_FX;
         if (look) {
-          if (look.parts.length)
+          if (look.parts.length && (!cullShots || shotShown(p.x, p.y, p.z, look.reach * p.def._shotModel.scale * (p.vfx || 1))))
             this.shotModels.add(
               look.parts,
               p.def._shotModel.scale * (p.vfx || 1),
@@ -2254,7 +2263,8 @@ export class Renderer {
           const inv = 1 / p.speed,
             look = this.shotModels.lookOf(p.def);
           if (!look) laser(p, inv);
-          else if (look.parts.length) this.shotModels.add(look.parts, p.def._shotModel.scale * p.vfx, p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, Infinity);
+          else if (look.parts.length && (!cullShots || shotShown(p.x, p.y, p.z, look.reach * p.def._shotModel.scale * p.vfx)))
+            this.shotModels.add(look.parts, p.def._shotModel.scale * p.vfx, p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, Infinity);
         });
       if (lit && cand.length) {
         cand.sort((a, b) => a.prio - b.prio);
@@ -2766,6 +2776,8 @@ const _frustum = new THREE.Frustum(),
   _pm = new THREE.Matrix4(),
   _sphere = new THREE.Sphere(),
   _idleBox = new THREE.Box3(),
+  _shotSphere = new THREE.Sphere(),
+  _shotAt = new THREE.Vector3(),
   _shadowCentre = new THREE.Vector3(),
   _shadowPoint = new THREE.Vector3();
 const _tq = new THREE.Quaternion(),

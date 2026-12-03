@@ -63,7 +63,9 @@ export class ShotModels {
     }
     const files = await Promise.all(proxies.map(px => Promise.resolve(loadParticles(px.name)).catch(() => null)));
     const live = proxies.filter((px, i) => files[i]);
-    this.byFile.set(file, parts.length || live.length ? { parts, proxies: live } : null);
+    // (reach: how far its parts reach from the shot's place, at a scale of 1)
+    const reach = Math.max(0, ...parts.map(p => p.reach));
+    this.byFile.set(file, parts.length || live.length ? { parts, proxies: live, reach } : null);
   }
 
   pool(mat, meshes) {
@@ -110,7 +112,9 @@ export class ShotModels {
     // how far it reaches to the side of the shot's path
     let half = 0;
     for (let i = 0; i < nv; i++) half = Math.max(half, Math.hypot(out.position[i * 3], out.position[i * 3 + 2]));
-    const p = { geo, mat, order: meshes[0].renderOrder, n: 0, cap: 0, im: null, half, glow: false };
+    geo.computeBoundingSphere();
+    const bs = geo.boundingSphere,
+      p = { geo, mat, order: meshes[0].renderOrder, n: 0, cap: 0, im: null, half, glow: false, reach: bs.center.length() + bs.radius };
     this.size(p, 64);
     this.pools.push(p);
     return p;
