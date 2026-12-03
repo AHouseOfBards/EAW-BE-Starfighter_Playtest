@@ -4,7 +4,7 @@
 // an AI pilot by heroAiAbilities. Abilities of other craft, and every ability outside these modes, are as their game has
 // them.
 import { db } from '../gamedata.js';
-import { parseAbilities, useAbility } from './abilities.js';
+import { parseAbilities, useAbility, validTarget, inRange } from './abilities.js';
 
 // kind: { dur: the most it lasts (s), rech: the least it takes to come back (s), ... }
 //   INVULNERABILITY  (Plot Armor) no weapon damage at all; a crash still hurts (sfcrash.js takes hull directly)
@@ -110,6 +110,18 @@ export function heroAbilityView(u) {
     st.active ? 0 : Math.max(0, st.cooldown || 0),
     st.def.recharge || 0
   ]);
+}
+
+// Why the ability `kind` of `u`, aimed at a target, cannot go off at `target` now ('' when it can, or is not aimed): the
+// pilot's HUD shows it in place of READY, and the key passes over it (useHeroAbility).
+export function heroAbilityBlock(u, kind, target) {
+  const st = u?.abilities?.find(s => s.def.kind === kind);
+  if (!st || st.def.target !== 'unit') return '';
+  const t = target?.isSquad ? target.fighters.find(f => !f.dead) : target;
+  if (!t || t.dead || t.free || !t.type || t.x === undefined || !t.player || t.player.id < 0 || t.player.team === u.player.team) return 'LOCK A TARGET';
+  if (!validTarget(st.def, t)) return 'WRONG TARGET';
+  const range = SF_HERO_RULES[kind]?.range ?? st.def.range;
+  return range && !inRange(u, t, range) ? 'OUT OF RANGE' : '';
 }
 
 // A pilot's Hero Ability key: stops a Stealth that is on, else fires the first ability ready. `target` is the pilot's

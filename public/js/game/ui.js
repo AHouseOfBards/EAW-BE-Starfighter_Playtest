@@ -61,7 +61,7 @@ import { cruiseShare, cruiseSpeed } from './sfcruise.js';
 import { HEAT, gunsLocked, heatOf } from './sfheat.js';
 import { sfAltFire } from './sfaltfire.js';
 import { boostTankOf, sfCraftFlight, starfighterCapabilities } from './starfighterdefs.js';
-import { SF_HERO_RULES, heroAbilityView } from './sfheroabilities.js';
+import { SF_HERO_RULES, heroAbilityView, heroAbilityBlock } from './sfheroabilities.js';
 import { FlightFeel } from './flightfeel.js';
 import { BattlefrontHUD } from './battlefronthud.js';
 import { actionNear, directShots, followUp, frameShot, openingShots, seen } from './sfcinema.js';
@@ -3052,7 +3052,7 @@ export class UI {
     if (!this.world?.starfighterMode) return;
     const shown = this.heroAbilityShown();
     if (!shown.length) return;
-    if (!shown.some(a => a[3] <= 0 || (a[0] === 'STEALTH' && a[2] > 0))) {
+    if (!shown.some(a => (a[3] <= 0 && a[2] <= 0 && !a[5]) || (a[0] === 'STEALTH' && a[2] > 0))) {
       this.game.audio?.play?.('GUI_Bad_Sound');
       return;
     }
@@ -3089,7 +3089,10 @@ export class UI {
     }
     this.heroTurboOn = turbo;
     this.heroRapidOn = rapid;
-    return list;
+    // (and, for one aimed at a target, why it cannot go off at the pilot's locked target now)
+    const D = this.ctl,
+      at = D?.target && D.target !== D.spot ? D.target : null;
+    return list.map(a => [...a.slice(0, 5), heroAbilityBlock(lead, a[0], at)]);
   }
 
   useAbilityAt(n) {

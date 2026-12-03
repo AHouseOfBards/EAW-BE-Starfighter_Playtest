@@ -121,6 +121,18 @@ for (const fac of factions) {
       const ship = k === 'LUCKY_SHOT' ? w.spawn(db.type(F.fleetForFaction(foeFac).escort), B, 900, 0, 0) : null;
       if (ship) ship.z = 100;
       const shipBefore = ship ? ship.health + (ship.shield || 0) : 0;
+      // (one aimed at a target says why it cannot go off, and the key passes over it then)
+      if (st.def.target === 'unit') {
+        assert.equal(H.heroAbilityBlock(u, k, null), 'LOCK A TARGET', `${r.key}: ${k} without a target`);
+        assert.equal(H.heroAbilityBlock(u, k, ship || foe), '', `${r.key}: ${k} at a target in reach`);
+        const far = ship || foe,
+          was = far.x;
+        far.x = u.x + 5000;
+        assert.equal(H.heroAbilityBlock(u, k, far), 'OUT OF RANGE', `${r.key}: ${k} at a target out of reach`);
+        assert.equal(H.useHeroAbility(w, u, far), null, `${r.key}: the key passes over ${k} out of reach`);
+        assert(!st.active && !(st.cooldown > 0), `${r.key}: ${k} is still ready`);
+        far.x = was;
+      }
       await press(ship || foe);
       const pressedAt = w.time;
       fired++;
