@@ -54,7 +54,7 @@ const DS_SCREEN_SLOTS = ['cruiser', 'frigate', 'escortFrigate', 'corvette'];
 // What a whole bomber strike does to each kind of objective, as a share of everything it can take: every bomber with
 // all its torpedoes home. Two strikes destroy a cruiser (one leaves it badly damaged), and one destroys a transport or
 // a convoy's light escort. The phase two systems count together, and the last phase's target by its hull.
-export const DS_STRIKE = { cruiser: 0.8, escort: 1.08, transport: 1.09, systems: 0.9, capital: 0.8, station: 0.48 };
+export const DS_STRIKE = { cruiser: 0.8, escort: 1.08, transport: 1.09, systems: 0.9, capital: 0.8, station: 0.44 };
 // A strike bomber has done its part of that once this many of its torpedoes have hit.
 export const DS_STRIKE_HITS = 2;
 // Any other hit of a strike bomber's on them, its guns' above all, does this share of its usual damage.
@@ -145,17 +145,17 @@ const DS_MOD = {
     convoyTickets: 66,
     gunsScale: 0.28,
     escortGuns: 0.11,
-    intercept: 1.35,
-    strike: { cruiser: 0.78, escort: 1.25, transport: 1.25, systems: 0.66, stationSystems: 0.92, capital: 0.56, station: 0.78 }
+    intercept: 1.5,
+    strike: { cruiser: 0.78, escort: 1.25, transport: 1.25, systems: 0.66, stationSystems: 1.0, capital: 0.56, station: 0.9 }
   },
   '1976399102': {
-    tickets: 55,
+    tickets: 66,
     stationTickets: 74,
     convoyTickets: 70,
     gunsScale: 0.28,
     escortGuns: 0.11,
     intercept: 1.38,
-    strike: { cruiser: 0.78, escort: 1.25, transport: 1.25, systems: 0.68, stationSystems: 0.92, capital: 0.58, station: 0.78 }
+    strike: { cruiser: 0.78, escort: 1.25, transport: 1.25, systems: 0.68, stationSystems: 0.97, capital: 0.68, station: 0.85 }
   },
   '1770851727': {
     tickets: 34,
@@ -785,8 +785,24 @@ export const deepStrikeMethods = {
     if (!def || !(target === def.target || target.sfCruiser || target.sfTransport)) return 1;
     // (told by its load, which stays with it: its shots may still be in flight once it has left the strike)
     if (from.sfLoad !== undefined) return this.strikeHit(target, from, amount, opts) || DS_STRIKE_GUNS;
+    // A human pilot flying a bomber counts toward the strike on torpedo hits just as an AI strike bomber does.
+    const humanLoad = this.humanBomberHitLoad(from);
+    if (humanLoad > 0) {
+      const k = this.strikeHit(target, from, amount, opts, humanLoad);
+      if (k > 0) return k;
+    }
     if (!target.sfTransport) return DS_PILOT_SCALE;
     return this.fliesBomber(from) ? DS_TRANSPORT_BOMBER : DS_TRANSPORT_PILOT;
+  },
+
+  // Per-torpedo strike share for a human-piloted bomber (equal to one AI strike bomber's sfLoadHit), or 0 otherwise.
+  humanBomberHitLoad(from) {
+    if (!from?.player?.human || !(from.sfPiloted || this.world.isPossessed?.(from)) || !this.fliesBomber(from)) return 0;
+    const fleet = this.teamState.get(from.player.team?.id)?.fleet;
+    const key = fleet?.aiBombers?.[0];
+    const sqSize = (key && db.type(key)?.list?.('Squadron_Units')?.length) || 3;
+    const strikeBombers = Math.max(2, sqSize * 2);
+    return 1 / (strikeBombers * DS_STRIKE_HITS);
   },
 
   // What a torpedo of a bomber strike does to one of the phase's objectives, as a scale for its usual damage, or 0
@@ -797,8 +813,8 @@ export const deepStrikeMethods = {
   // it flies and however many, with shields or not, at any difficulty and against any armour. (The same torpedo does
   // up to eight times as much to one faction's cruiser as to a transport.) A bomber shot down takes the rest of its
   // share with it.
-  strikeHit(target, from, amount, opts) {
-    if (!(from.sfLoad > 0) || !(amount > 0) || !/TORP|MISSILE|ROCKET|BOMB/i.test(opts?.proj?.name || '') || !this.deepStrikeShips().includes(target)) return 0;
+  strikeHit(target, from, amount, opts, fixedLoad = 0) {
+    if ((!(from.sfLoad > 0) && !(fixedLoad > 0)) || !(amount > 0) || !/TORP|MISSILE|ROCKET|BOMB/i.test(opts?.proj?.name || '') || !this.deepStrikeShips().includes(target)) return 0;
     const w = this.world,
       systems = this.dsPhase === 2 && !target.sfTransport;
     if (systems && !opts.hp?.route?.sfObjective) {
@@ -824,11 +840,13 @@ export const deepStrikeMethods = {
     let does = amount * target.mods.damageTaken * w.defenseOf(target) * (pilotArmor(target, from, opts.proj, opts.damageType, shielded) ?? db.damageMod(opts.damageType, shielded ? target.shieldArmor : target.armor));
     if (from.mods && from.mods.diminish !== false && normalDamage(opts.proj)) does *= diminishingFirepower(target.lastNormalHit >= 0 ? w.time - target.lastNormalHit : 1e6);
     if (!(does > 0)) return 0;
-    const load = Math.min(from.sfLoad, from.sfLoadHit),
+    const load = fixedLoad > 0 ? fixedLoad : Math.min(from.sfLoad, from.sfLoadHit),
       want = Math.min(load * share * pool, shielded ? Infinity : part ? part.health : target.health);
-    // (what a hardpoint or ship about to go does not need is kept for the next; a sliver is let go)
-    from.sfLoad -= Math.max(want / (share * pool), load * 0.05);
-    if (from.sfLoad < from.sfLoadHit * 0.02) from.sfLoad = 0;
+    if (!(fixedLoad > 0)) {
+      // (what a hardpoint or ship about to go does not need is kept for the next; a sliver is let go)
+      from.sfLoad -= Math.max(want / (share * pool), load * 0.05);
+      if (from.sfLoad < from.sfLoadHit * 0.02) from.sfLoad = 0;
+    }
     return want / does;
   },
 
