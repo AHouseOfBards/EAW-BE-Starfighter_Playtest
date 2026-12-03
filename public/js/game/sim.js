@@ -7164,7 +7164,7 @@ export class World {
       });
       return;
     }
-    this.damage(o, amount, { damageType, hp, attacker: owner, from, shields, hull, x: o.x, y: o.y, z: o.z, proj });
+    this.damage(o, amount, { damageType, hp, attacker: owner, from, shields, hull, x: o.x, y: o.y, z: o.z, proj, blast: true });
   }
 
   detonate(proj, owner, x, y, z, scale = 1, big = false) {
