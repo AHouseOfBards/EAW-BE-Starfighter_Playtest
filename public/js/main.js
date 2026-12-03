@@ -3684,6 +3684,7 @@ async function boot() {
     instant,
     sandbox,
     multiplayer,
+    academy,
     load: loadSave,
     start: setup => {
       leaveFor(setup.mode);
@@ -3871,7 +3872,7 @@ async function boot() {
   await mainMenu();
 }
 
-async function startFrontEnd(mapFile, { lobby, instant, sandbox, multiplayer, load, start }) {
+async function startFrontEnd(mapFile, { lobby, instant, sandbox, multiplayer, academy, load, start }) {
   if (!(await loadMap(mapFile).catch(() => null))) return false;
   const land = (await loadMapHeader(mapFile).catch(() => null))?.kind === 1;
   const attractSetup = {
