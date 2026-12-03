@@ -97,7 +97,8 @@ export const ACTIONS = [
   { id: 'FLIGHT_SQUAD_PREV', page: 6, extra: { col: 0, row: 10 }, label: 'Previous Squadron', keys: ['BracketLeft'] },
   { id: 'FLIGHT_SQUAD_NEXT', page: 6, extra: { col: 1, row: 10 }, label: 'Next Squadron', keys: ['BracketRight'] },
   { id: 'FLIGHT_TARGET_ATTACKER', page: 6, extra: { col: 0, row: 11 }, label: 'Target My Attacker', keys: ['KeyG'] },
-  { id: 'FLIGHT_TARGET_CYCLE', page: 6, extra: { col: 1, row: 11 }, label: 'Cycle Targets', keys: ['KeyF'] }
+  { id: 'FLIGHT_TARGET_CYCLE', page: 6, extra: { col: 1, row: 11 }, label: 'Cycle Targets', keys: ['KeyF'] },
+  { id: 'FLIGHT_HERO_ABILITY', page: 6, extra: { col: 0, row: 12 }, label: 'Hero Ability', keys: ['KeyZ'] }
 ];
 const byId = new Map(ACTIONS.map(a => [a.id, a]));
 

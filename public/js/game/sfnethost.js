@@ -8,6 +8,7 @@ import { crash } from './sfcrash.js';
 import { packFarBolts } from './sffarbolts.js';
 import { sfPilotsPerSide, SF_NET_FORMAT } from './starfightermodes.js';
 import { ASK_EVERY, FORWARD, HOLD, HOMING_ID, HYP, MOVE_FIRST, MOVE_MAX, MOVE_RATE, POSE_FRESH, REC, RELAY_SEATS, RESYNC_EVERY, STILL_AGAIN, STILL_SENDS, encodeRef, modeFlat, packSnap, r1, r3, sentFlags, snapText, splitSnap, toB64, unitFlags, writeUnit } from './sfnetwire.js';
+import { heroAbilityView } from './sfheroabilities.js';
 
 // The shortest time between two chat lines from one joined page (seconds).
 const CHAT_EVERY = 0.5;
@@ -672,6 +673,13 @@ export const hostMethods = {
         P.ammo = ammo;
         P.armed = P.flown;
         P.notes.push(['ammo', ammo]);
+      }
+      // and a Hero's abilities, as each starts, ends or is ready again (the page counts down the rest itself)
+      const abs = P.flown && !P.flown.dead ? heroAbilityView(P.flown) : [],
+        abKey = abs.length ? P.flown.id + '|' + abs.map(a => a[0] + (a[2] > 0 ? '+' : a[3] > 0 ? '-' : '')).join() : '';
+      if (abKey !== (P.abKey || '')) {
+        P.abKey = abKey;
+        P.notes.push(['ab', [this.world.time, abs.map(a => [a[0], a[1], +a[2].toFixed(2), +a[3].toFixed(2), a[4]])]]);
       }
       const notes = P.notes.length ? { k: 'sf-n', n: P.notes.splice(0) } : null,
         snap = this.snapshotFor(P, shots, homing);

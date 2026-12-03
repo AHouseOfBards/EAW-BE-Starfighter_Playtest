@@ -5,7 +5,7 @@ import { Player } from './sim.js';
 import { marksSent } from './sfmarks.js';
 
 // The slots of the controls (encodeDirectState) that are buttons or picks: a change to one goes at once, reliably.
-export const BUTTON_SLOTS = [2, 10, 11, 13, 14, 15, 17, 18, 19];
+export const BUTTON_SLOTS = [2, 10, 11, 13, 14, 15, 17, 18, 19, 20];
 
 // (`delay` is the least the copy is drawn behind the host; an uneven link draws it later, up to `most`: within what the
 // host will rewind for a pilot's shots, sfhits.js MAX_REWIND)
