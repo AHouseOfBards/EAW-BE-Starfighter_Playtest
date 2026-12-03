@@ -1430,12 +1430,26 @@ export class Renderer {
   // Map props' idle animations in a Starfighter battle (they are neutral scenery, and cast no shadow): a prop out of
   // view does not step, and one in view steps at the lower rates of sceneryWait for its distance, catching up on the
   // time it skipped. _frustum is this frame's view.
+  // A prop placed in a group of its own (main.js placeScenery) that has not moved since its matrices were last worked
+  // out is marked still (userData.still), and draw leaves its matrices as they are: a step works out its model's own
+  // (syncFromBones).
   stepIdlers(dt, cam) {
     const list = this.idlers;
     for (let i = 0; i < list.length; i++) {
       const a = list[i],
         root = a.inst.root;
       a.owed ??= sceneryPhase(i);
+      const g = root.parent;
+      if (g && g.parent === this.scene && g.children.length === 1 && !a.inst.billboards.length) {
+        const k = (a.placed ||= new Float64Array(11)),
+          p = g.position,
+          q = g.quaternion,
+          sc = g.scale;
+        const still =
+          k[10] === 1 && k[0] === p.x && k[1] === p.y && k[2] === p.z && k[3] === q.x && k[4] === q.y && k[5] === q.z && k[6] === q.w && k[7] === sc.x && k[8] === sc.y && k[9] === sc.z;
+        if (!still) k.set([p.x, p.y, p.z, q.x, q.y, q.z, q.w, sc.x, sc.y, sc.z, 1]);
+        g.userData.still = still;
+      }
       _idleBox.copy(a.inst.box).applyMatrix4(root.matrixWorld).getBoundingSphere(_sphere);
       const c = _sphere.center;
       if (!_frustum.intersectsSphere(_sphere) || sceneryWait(c.x, c.y, c.z, _sphere.radius, true, cam.position) > a.owed + dt) {
@@ -2576,7 +2590,7 @@ export class Renderer {
       }
     }
     if (world && !NO_INSTANCING) {
-      for (const o of this.scene.children) if (!o.userData.ship) o.updateMatrixWorld();
+      for (const o of this.scene.children) if (!o.userData.ship && !o.userData.still) o.updateMatrixWorld();
       this.instances ||= new Instances(this.scene);
       this.instances.gpu = r === this.gpu ? r : null;
       this.instances.renderer = r;
