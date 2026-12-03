@@ -4205,46 +4205,131 @@ export class World {
     this.interdictors.length = 0;
     this.obstacles = units.filter(o => !o.dead && !o.hyper && inLookTree(o.type));
     const grid = this.obstacleGrid || (this.obstacleGrid = new Map());
-    for (const l of grid.values()) l.length = 0;
-    for (const o of this.obstacles) {
-      const c = this.cullOf(o),
-        r =
-          Math.max(o.radius || 0, o.hitRadius || 0, o.collR || 0, c ? Math.hypot(c[0] - o.x, c[1] - o.y) + Math.hypot(c[3], c[4]) : 0) +
-          PROBE_PAD;
-      if (r <= PROBE_PAD) continue;
-      const x0 = Math.floor((o.x - r) / PROBE_CELL),
-        x1 = Math.floor((o.x + r) / PROBE_CELL),
-        y0 = Math.floor((o.y - r) / PROBE_CELL),
-        y1 = Math.floor((o.y + r) / PROBE_CELL);
-      for (let ix = x0; ix <= x1; ix++)
-        for (let iy = y0; iy <= y1; iy++) {
-          const k = ix * 65536 + iy;
-          let l = grid.get(k);
-          if (!l) grid.set(k, (l = []));
-          l.push(o);
+    if (this.starfighterMode) {
+      // Starfighter mode: skip clearing/rebuilding obstacleGrid when the obstacle list and every obstacle's
+      // PROBE_CELL bounds are unchanged from the previous step (capital ships stay in the same cells for many steps).
+      const prev = this._obsPrev;
+      let dirty = !this._obsGridBuilt || !prev || prev.length !== this.obstacles.length;
+      for (let i = 0; i < this.obstacles.length; i++) {
+        const o = this.obstacles[i];
+        if (!dirty && prev[i] !== o) dirty = true;
+        const c = this.cullOf(o),
+          r =
+            Math.max(o.radius || 0, o.hitRadius || 0, o.collR || 0, c ? Math.hypot(c[0] - o.x, c[1] - o.y) + Math.hypot(c[3], c[4]) : 0) +
+            PROBE_PAD;
+        let x0 = 1,
+          x1 = 0,
+          y0 = 1,
+          y1 = 0;
+        if (r > PROBE_PAD) {
+          x0 = Math.floor((o.x - r) / PROBE_CELL);
+          x1 = Math.floor((o.x + r) / PROBE_CELL);
+          y0 = Math.floor((o.y - r) / PROBE_CELL);
+          y1 = Math.floor((o.y + r) / PROBE_CELL);
         }
+        if (o._ogx0 !== x0 || o._ogx1 !== x1 || o._ogy0 !== y0 || o._ogy1 !== y1) {
+          o._ogx0 = x0;
+          o._ogx1 = x1;
+          o._ogy0 = y0;
+          o._ogy1 = y1;
+          dirty = true;
+        }
+      }
+      if (dirty) {
+        const ogUsed = (this._ogUsed ||= []);
+        for (let i = 0; i < ogUsed.length; i++) ogUsed[i].length = 0;
+        ogUsed.length = 0;
+        for (let i = 0; i < this.obstacles.length; i++) {
+          const o = this.obstacles[i],
+            x0 = o._ogx0,
+            x1 = o._ogx1,
+            y0 = o._ogy0,
+            y1 = o._ogy1;
+          if (x0 > x1) continue;
+          for (let ix = x0; ix <= x1; ix++)
+            for (let iy = y0; iy <= y1; iy++) {
+              const k = ix * 65536 + iy;
+              let l = grid.get(k);
+              if (!l) grid.set(k, (l = []));
+              if (!l.length) ogUsed.push(l);
+              l.push(o);
+            }
+        }
+        this._obsPrev = this.obstacles;
+        this._obsGridBuilt = true;
+      }
+    } else {
+      for (const l of grid.values()) l.length = 0;
+      for (const o of this.obstacles) {
+        const c = this.cullOf(o),
+          r =
+            Math.max(o.radius || 0, o.hitRadius || 0, o.collR || 0, c ? Math.hypot(c[0] - o.x, c[1] - o.y) + Math.hypot(c[3], c[4]) : 0) +
+            PROBE_PAD;
+        if (r <= PROBE_PAD) continue;
+        const x0 = Math.floor((o.x - r) / PROBE_CELL),
+          x1 = Math.floor((o.x + r) / PROBE_CELL),
+          y0 = Math.floor((o.y - r) / PROBE_CELL),
+          y1 = Math.floor((o.y + r) / PROBE_CELL);
+        for (let ix = x0; ix <= x1; ix++)
+          for (let iy = y0; iy <= y1; iy++) {
+            const k = ix * 65536 + iy;
+            let l = grid.get(k);
+            if (!l) grid.set(k, (l = []));
+            l.push(o);
+          }
+      }
     }
     const ug = this.unitGrid || (this.unitGrid = new Map());
-    for (const l of ug.values()) l.length = 0;
     let hitReach = 0;
     const cells = this.unitGridCells;
     cells.minX = cells.minY = Infinity;
     cells.maxX = cells.maxY = -Infinity;
-    for (let i = 0; i < units.length; i++) {
-      const o = units[i];
-      o.gridAt = i;
-      if (o.dead) continue;
-      if (o.hitRadius > hitReach) hitReach = o.hitRadius;
-      const cellX = Math.floor(o.x / UNIT_CELL),
-        cellY = Math.floor(o.y / UNIT_CELL);
-      if (cellX < cells.minX) cells.minX = cellX;
-      if (cellX > cells.maxX) cells.maxX = cellX;
-      if (cellY < cells.minY) cells.minY = cellY;
-      if (cellY > cells.maxY) cells.maxY = cellY;
-      const k = cellX * 65536 + cellY;
-      let l = ug.get(k);
-      if (!l) ug.set(k, (l = []));
-      l.push(o);
+    if (this.starfighterMode) {
+      // Starfighter mode: clear only the buckets populated last step and reuse each unit's last bucket when its cell is unchanged.
+      const ugUsed = (this._ugUsed ||= []);
+      for (let i = 0; i < ugUsed.length; i++) ugUsed[i].length = 0;
+      ugUsed.length = 0;
+      for (let i = 0; i < units.length; i++) {
+        const o = units[i];
+        o.gridAt = i;
+        if (o.dead) continue;
+        if (o.hitRadius > hitReach) hitReach = o.hitRadius;
+        const cellX = Math.floor(o.x / UNIT_CELL),
+          cellY = Math.floor(o.y / UNIT_CELL);
+        if (cellX < cells.minX) cells.minX = cellX;
+        if (cellX > cells.maxX) cells.maxX = cellX;
+        if (cellY < cells.minY) cells.minY = cellY;
+        if (cellY > cells.maxY) cells.maxY = cellY;
+        const k = cellX * 65536 + cellY;
+        let l = o._ugMap === ug && o._ugKey === k ? o._ugList : null;
+        if (!l) {
+          l = ug.get(k);
+          if (!l) ug.set(k, (l = []));
+          o._ugMap = ug;
+          o._ugKey = k;
+          o._ugList = l;
+        }
+        if (!l.length) ugUsed.push(l);
+        l.push(o);
+      }
+    } else {
+      for (const l of ug.values()) l.length = 0;
+      for (let i = 0; i < units.length; i++) {
+        const o = units[i];
+        o.gridAt = i;
+        if (o.dead) continue;
+        if (o.hitRadius > hitReach) hitReach = o.hitRadius;
+        const cellX = Math.floor(o.x / UNIT_CELL),
+          cellY = Math.floor(o.y / UNIT_CELL);
+        if (cellX < cells.minX) cells.minX = cellX;
+        if (cellX > cells.maxX) cells.maxX = cellX;
+        if (cellY < cells.minY) cells.minY = cellY;
+        if (cellY > cells.maxY) cells.maxY = cellY;
+        const k = cellX * 65536 + cellY;
+        let l = ug.get(k);
+        if (!l) ug.set(k, (l = []));
+        l.push(o);
+      }
     }
     this.unitGridN = units.length;
     this.unitGridHitReach = hitReach;
