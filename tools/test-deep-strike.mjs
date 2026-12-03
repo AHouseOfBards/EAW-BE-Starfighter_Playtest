@@ -322,6 +322,27 @@ const strikeOn = (r, target) => {
     assert(c.dead || !(c.health > 0), `${a} on ${d}: two destroy it`);
   }
   assert(DS_STRIKE.transport >= 1 && DS_STRIKE.transport < 1.5, 'one strike destroys about one transport');
+  // A human pilot in a bomber counts toward the strike on torpedo hits just as an AI strike bomber does, while blasters keep DS_PILOT_SCALE.
+  {
+    const hb = raid('Rebel', 'Empire', { variant: 'capital' }),
+      c = hb.def.frigates[0],
+      bKey = hb.atk.fleet.roster.find(x => x.kind === 'bomber').key,
+      fKey = hb.atk.fleet.roster.find(x => x.kind !== 'bomber').key;
+    const bomberSq = hb.w.spawn(db.type(bKey), hb.p0, 0, 0, 0);
+    const bomber = bomberSq.fighters[0];
+    bomber.sfPiloted = true;
+    const torp = db.type('Proj_Ship_Proton_Torpedo');
+    const hpBefore = c.health;
+    hb.w.damage(c, 100, { from: bomber, attacker: hb.p0, proj: torp, damageType: torp.str('Damage_Type'), shields: false });
+    const dealt = hpBefore - c.health;
+    const expected = hb.sf.humanBomberHitLoad(bomber) * DS_STRIKE.cruiser * c.maxHealth;
+    assert(Math.abs(dealt - expected) < expected * 0.15, `human bomber torpedo counts toward strike (dealt ${Math.round(dealt)}, expected ~${Math.round(expected)})`);
+    assert.equal(hb.sf.deepStrikeHitScale(c, bomber, 100, {}), DS_PILOT_SCALE, 'human bomber blasters keep DS_PILOT_SCALE');
+    const fighterSq = hb.w.spawn(db.type(fKey), hb.p0, 0, 0, 0);
+    const fighter = fighterSq.fighters[0];
+    fighter.sfPiloted = true;
+    assert.equal(hb.sf.deepStrikeHitScale(c, fighter, 100, { proj: torp, damageType: torp.str('Damage_Type'), shields: false }), DS_PILOT_SCALE, 'non-bomber human fighter keeps DS_PILOT_SCALE');
+  }
 }
 
 // 5b2. Strikes start DS_STRIKE_EVERY apart. One held back for an opening does not put off the next, and a new phase
