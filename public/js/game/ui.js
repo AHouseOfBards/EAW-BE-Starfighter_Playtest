@@ -10,7 +10,7 @@ import { BeaconView } from './beacons.js';
 import { iconUrl, iconCanvasRect, iconAtlas, iconOpaque } from '../icons.js';
 import { nativeAbilityIcon } from './nativeabilityicons.js';
 import { loadTextureCanvas } from '../dds.js';
-import { buildCost, buildTime, isUpgradeType, isSquadronType, isCompanyType, companySpaceUnits, spacePop, reinforcePop, hiddenInJump, directState } from './sim.js';
+import { buildCost, buildTime, isUpgradeType, isSquadronType, isCompanyType, companySpaceUnits, spacePop, reinforcePop, hiddenInJump, directState, PILOT_HANDOVER_S } from './sim.js';
 import { ids } from './commands.js';
 import { encodeDirectState } from './spacebattlehooks.js';
 import { showLiveScoreboard, hideLiveScoreboard } from './starfighterscoreboard.js';
@@ -61,6 +61,7 @@ import { cruiseShare, cruiseSpeed } from './sfcruise.js';
 import { HEAT, gunsLocked, heatOf } from './sfheat.js';
 import { sfAltFire } from './sfaltfire.js';
 import { boostTankOf, sfCraftFlight, starfighterCapabilities } from './starfighterdefs.js';
+import { SF_HERO_RULES, heroAbilityView } from './sfheroabilities.js';
 import { FlightFeel } from './flightfeel.js';
 import { BattlefrontHUD } from './battlefronthud.js';
 import { actionNear, directShots, followUp, frameShot, openingShots, seen } from './sfcinema.js';
@@ -834,6 +835,11 @@ export class UI {
         const fi = (this.flightInput ||= new PlayerFlightInput());
         fi.toggleCameraMode();
         if (this.r.chase) this.r.chase.mode = fi.cameraMode;
+        return;
+      }
+      // (the Starfighter modes' only: elsewhere the key is free for what the RTS gives it)
+      if (this.world?.starfighterMode && pressed(e, 'FLIGHT_HERO_ABILITY')) {
+        this.heroAbilityKey();
         return;
       }
       if (pressed(e, 'FLIGHT_SFOILS')) {
@@ -1979,6 +1985,26 @@ export class UI {
         cam.up.set(0, 0, 1);
         cam.lookAt(home.x, home.y, 18);
       };
+    } else if (this.leadLost?.at && this.direct?.handoverAt > this.world.time) {
+      // The pilot's craft is gone: the view backs off from where it was and watches it go (steerDirect).
+      const L = this.leadLost;
+      if (this.r.chase?.cockpit) this.r.chase.cockpit.root.visible = false;
+      this.r.cameraOverride = dt => {
+        const cam = this.r.camera,
+          [x, y, z] = L.at;
+        if (L.from) {
+          const dx = L.from.x - x,
+            dy = L.from.y - y,
+            dz = L.from.z - z,
+            d = Math.hypot(dx, dy, dz) || 1,
+            to = Math.max(d, L.back),
+            r = d + (to - d) * Math.min(1, (dt || 0) * 4);
+          cam.position.set(x + (dx / d) * r, y + (dy / d) * r, z + (dz / d) * r);
+          L.from.copy(cam.position);
+        }
+        cam.up.set(0, 0, 1);
+        cam.lookAt(x, y, z);
+      };
     } else {
       if (this.r.cameraOverride) this.r.cameraOverride = null;
       if (this.sfWasHyper && lead && !lead.hyper) {
@@ -2244,6 +2270,32 @@ export class UI {
         this.releaseDirect();
         return;
       }
+      // In a Starfighter mode the pilot sees their craft go for PILOT_HANDOVER_S before they take the next wingman (the
+      // battle holds the squadron's controls for as long: World.kill). Copy pages, where the battle does not see the
+      // craft die, start the wait here.
+      if (this.world?.starfighterMode && this.possessedLeadId && this.possessedLeadId !== lead.id) {
+        const w = this.world;
+        if (this.leadLost?.id !== this.possessedLeadId) {
+          if (!(e.handoverAt > w.time)) e.handoverAt = w.time + PILOT_HANDOVER_S;
+          // (a copy page may have given the wingman to the pilot on the step that saw the craft go)
+          if (!this.game.lock && w.isPossessed?.(lead)) w.setPossessed(this.player, 0);
+          const cam = this.r.camera,
+            gone = this.flownCraft;
+          this.leadLost = {
+            id: this.possessedLeadId,
+            from: cam ? cam.position.clone() : null,
+            at: gone && Number.isFinite(gone.x) ? [gone.x, gone.y, gone.z || 0] : null,
+            back: Math.max(40, (gone?.hitRadius || 8) * 5)
+          };
+        }
+        if (e.handoverAt > w.time) {
+          this.fireHeld = false;
+          this.heroAbilityPulse = 0;
+          return;
+        }
+      }
+      this.leadLost = null;
+      this.flownCraft = lead;
       if (this.possessedLeadId && this.possessedLeadId !== lead.id) {
         sbfLog('Possession', `player fighter destroyed, auto-transferred to wingman ${lead.id}`);
         const caps = starfighterCapabilities(lead);
@@ -2302,6 +2354,7 @@ export class UI {
             sbfLog('Targeting', `locked nearest target ${best.type?.name || best.id} (Gamepad)`);
           }
         }
+        if (pad.heroAbility) this.heroAbilityKey();
         if (pad.fireTorp && fi.sFoils !== false) {
           const capsT = starfighterCapabilities(lead);
           const canTorp = capsT.canTorp && (this.torpAmmo ?? 0) > 0 && !(this.torpReloadTimer > 0.08);
@@ -2521,6 +2574,9 @@ export class UI {
         D.fireTorp = false;
         D.torpDumbfire = false;
       }
+      // (held long enough for the host to see it: the sim fires once for each press, sfheroabilities.js)
+      D.heroAbility = this.heroAbilityPulse > 0;
+      if (this.heroAbilityPulse > 0) this.heroAbilityPulse = Math.max(0, this.heroAbilityPulse - dt);
       // (a joined pilot's overheated guns stop on the host too: the trigger is let go for them)
       D.firing = (!!this.fireHeld || !!pad?.firing) && actionAllowed('FIRE') && !(this.world.starfighterMode && gunsLocked(lead, this.world.time));
       // Detect if an enemy fighter is closely tailing & aiming at the player for HUD threat alert,
@@ -2637,6 +2693,7 @@ export class UI {
         altFire: this.altFire(lead),
         altWait: lead.fstate?.altCd || 0,
         torpAmmo: this.torpAmmo ?? 6,
+        heroAbility: this.world?.starfighterMode ? this.heroAbilityShown() : null,
         accelNorm: this.r.chase?.accelNorm || 0,
         cockpitBlend: this.r.chase?.cockpitBlend || 0,
         strain: this.world?.starfighterMode ? this.r.chase?.strain || 0 : 0,
@@ -2988,6 +3045,51 @@ export class UI {
       grid.appendChild(d);
     }
     el.append(head, grid);
+  }
+
+  // The Hero Ability key, in the Starfighter modes: a Hero craft fires its first ability ready (sfheroabilities.js).
+  heroAbilityKey() {
+    if (!this.world?.starfighterMode) return;
+    const shown = this.heroAbilityShown();
+    if (!shown.length) return;
+    if (!shown.some(a => a[3] <= 0 || (a[0] === 'STEALTH' && a[2] > 0))) {
+      this.game.audio?.play?.('GUI_Bad_Sound');
+      return;
+    }
+    this.heroAbilityPulse = 0.3;
+  }
+
+  // What the pilot's HUD shows of the flown craft's Hero abilities (sfheroabilities.js heroAbilityView): its own, or on a
+  // page that shows another's battle (a joined pilot, or a battle on its own thread) the host's word, counted down.
+  heroAbilityShown() {
+    const lead = this.flownLead?.();
+    if (!lead || lead.dead) return [];
+    // (a new craft starts with nothing on)
+    if (this.heroModsLead !== lead) {
+      this.heroModsLead = lead;
+      this.heroTurboOn = this.heroRapidOn = false;
+    }
+    const copy = !!(this.world.netCopy || this.game.sfNet?.role === 'client' || this.game.sfThread);
+    let list;
+    if (copy) {
+      const note = this.heroAbilityNote;
+      if (!note) return [];
+      const gone = Math.max(0, this.world.time - note.at);
+      list = note.list.map(([k, label, on, wait, whole]) => [k, label, on > 0 ? Math.max(0, on - gone) : 0, on > 0 ? 0 : Math.max(0, wait - gone), whole]);
+    } else list = heroAbilityView(lead);
+    const turbo = list.some(a => a[0] === 'TURBO' && a[2] > 0),
+      rapid = list.some(a => a[0] === 'POWER_TO_WEAPONS' && a[2] > 0);
+    // (SLAM fills the afterburner as it starts)
+    if (turbo && !this.heroTurboOn && this.flightInput) this.flightInput.afterburner = 1;
+    // (a page that flies a copy of its craft fires its guns and sets its pace itself: Rapid Fire and SLAM there too)
+    if (copy && lead.mods) {
+      const R = SF_HERO_RULES;
+      if (rapid !== !!this.heroRapidOn) lead.mods.gunRate = rapid ? R.POWER_TO_WEAPONS.gunRate : 1;
+      if (turbo !== !!this.heroTurboOn) lead.mods.speed = turbo ? lead.mods.speed * R.TURBO.speed : lead.mods.speed / R.TURBO.speed;
+    }
+    this.heroTurboOn = turbo;
+    this.heroRapidOn = rapid;
+    return list;
   }
 
   useAbilityAt(n) {

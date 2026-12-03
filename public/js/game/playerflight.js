@@ -40,6 +40,7 @@ const PAD_ACTIONS = {
   toggleCamera: 'FLIGHT_CAMERA',
   toggleHud: 'FLIGHT_HUD',
   toggleSFoils: 'FLIGHT_SFOILS',
+  heroAbility: 'FLIGHT_HERO_ABILITY',
   toggleInvertPitch: 'FLIGHT_INVERT',
   cycleHardpoint: 'FLIGHT_HARDPOINT',
   wingAttack: 'FLIGHT_WING_ATTACK',
@@ -201,7 +202,8 @@ export class PlayerFlightInput {
       exitToRts, // Hold B (0.45s) = Return to RTS
       autoLevel: autoLevelTap || (bNow && this.bHoldTimer < 0.45 && this.bHoldTimer > 0.08),
       cycleThrottle: lbHeld && justPressed(0), // LB + A = Speed Preset
-      fireTorp: justPressed(5), // RB = Fire Proton Torpedo
+      fireTorp: !lbHeld && justPressed(5), // RB = Fire Proton Torpedo
+      heroAbility: lbHeld && justPressed(5), // LB + RB = Hero Ability (Starfighter modes)
       targetLock: !lbHeld && justPressed(6), // LT = Lock Ahead / Nearest
       lockNearest: lbHeld && justPressed(6), // LB + LT = Target Nearest Enemy
       toggleCamera: !lbHeld && justPressed(3), // Y = next camera view (chase, cockpit, hull)
