@@ -156,6 +156,23 @@ function tiltAsAuthored(u, o) {
   u.roll = _tiltE.y;
 }
 const FACTIONS = [];
+// Flight Academy's battle (its menu button and ?sfmode=academy): this game's lesson sides (flightacademy.js academyPlan),
+// the pilot against an easy AI side that never flies, no fog.
+function academySetup() {
+  const plan = academyPlan(),
+    side = k => FACTIONS.find(f => String(f).toUpperCase() === k),
+    own = side(plan.side) || FACTIONS[0];
+  return {
+    fog: false,
+    teamFactions: [own, side(plan.enemy) || FACTIONS.find(f => f !== own)],
+    players: [
+      { human: true, team: 0, color: SLOT_COLORS[0], auto: false },
+      { human: false, team: 1, difficulty: 'easy', color: SLOT_COLORS[1], auto: false }
+    ],
+    spaceBattlefront: true,
+    starfighterMode: 'flight_academy'
+  };
+}
 const ATTRACT_AI_PLAYERS = [
   [0, 'BasicRebel'],
   [6, 'AI_Player_Underworld']
@@ -3143,6 +3160,8 @@ async function boot() {
         : {}),
       teamFactions: params.has('sfmode') ? sfPicks([getTeam1(), getTeam2()], FACTIONS) : [getTeam1(), getTeam2()],
       players: players.map(p => ({ ...p, ...(mptest && p.human ? { peer: 0, name: 'Test' } : {}) })),
+      // (?sfmode=academy starts Flight Academy as its menu button does: its own two sides, one pilot and one AI)
+      ...(params.has('sfmode') && sfModeKey(params.get('sfmode')) === 'flight_academy' ? academySetup() : {}),
       ...(params.has('spectate') ? { spectate: true } : {}),
       // ?sfhost=<room>: host the starfighter battle for pilots joining with ?sfjoin=<room>
       ...(params.has('sfmode') && params.has('sfhost') ? { sfNet: { role: 'host', room: params.get('sfhost'), name: params.get('name') || 'Host', relaunch } } : {}),
@@ -3601,26 +3620,11 @@ async function boot() {
   // Flight Academy: no setup. The game's lesson sides (flightacademy.js), against an easy AI side that never flies, on
   // the first of the game's own maps (the lessons clear it of rocks and storms).
   const academy = () => {
-    const plan = academyPlan(),
-      side = k => FACTIONS.find(f => String(f).toUpperCase() === k);
     const mapFile = maps.find(m => /CORUSCANT|KUAT|ALDERAAN|FONDOR/i.test(m)) || maps[0];
     if (!mapFile) return;
     audio.unlock();
     leaveFor('space');
-    launch({
-      mode: 'space',
-      mapFile,
-      credits: getCredits(),
-      popCap: getPop(),
-      fog: false,
-      teamFactions: [side(plan.side) || FACTIONS[0], side(plan.enemy) || FACTIONS.find(f => f !== (side(plan.side) || FACTIONS[0]))],
-      players: [
-        { human: true, team: 0, color: PALETTE[0], auto: false },
-        { human: false, team: 1, difficulty: 'easy', color: PALETTE[1], auto: false }
-      ],
-      spaceBattlefront: true,
-      starfighterMode: 'flight_academy'
-    });
+    launch({ mode: 'space', mapFile, credits: getCredits(), popCap: getPop(), ...academySetup() });
   };
   const instant = cancel =>
     openInstantBattle({

@@ -231,9 +231,12 @@ function coverNear(world, x, y) {
 }
 const NO_COVER = [];
 
-// How far along the step from (x0, y0, z0) to (x1, y1, z1) a shot meets a rock (0 to 1), or -1.
-export function coverHit(world, x0, y0, z0, x1, y1, z1) {
+// How far along the step from (x0, y0, z0) to (x1, y1, z1) a shot meets a rock (0 to 1), or -1. With `outNormal`, the
+// rock's surface there faces that way (written to it).
+const _coverN = { x: 0, y: 0, z: 1 };
+export function coverHit(world, x0, y0, z0, x1, y1, z1, outNormal = null) {
   let best = -1;
+  const N = outNormal ? _coverN : null;
   const dx = x1 - x0,
     dy = y1 - y0,
     dz = z1 - z0;
@@ -248,8 +251,11 @@ export function coverHit(world, x0, y0, z0, x1, y1, z1) {
     for (let i = 0, j = 0; i < list.length; i++, j += 4) {
       const r = num[j + 3] + step;
       if ((num[j] - x1) ** 2 + (num[j + 1] - y1) ** 2 + (num[j + 2] - z1) ** 2 > r * r) continue;
-      const t = world.meshStepNormal(list[i], x0, y0, z0, x1, y1, z1, null);
-      if (t >= 0 && (best < 0 || t < best)) best = t;
+      const t = world.meshStepNormal(list[i], x0, y0, z0, x1, y1, z1, N);
+      if (t >= 0 && (best < 0 || t < best)) {
+        best = t;
+        if (N) Object.assign(outNormal, N);
+      }
     }
     return best;
   }
@@ -257,8 +263,11 @@ export function coverHit(world, x0, y0, z0, x1, y1, z1) {
   for (const o of step <= COVER_STEP ? coverNear(world, x1, y1) : coverIn(world)) {
     const r = coverReach(o) + step;
     if ((o.x - x1) ** 2 + (o.y - y1) ** 2 + ((o.z || 0) - z1) ** 2 > r * r) continue;
-    const t = world.meshStepNormal(o, x0, y0, z0, x1, y1, z1, null);
-    if (t >= 0 && (best < 0 || t < best)) best = t;
+    const t = world.meshStepNormal(o, x0, y0, z0, x1, y1, z1, N);
+    if (t >= 0 && (best < 0 || t < best)) {
+      best = t;
+      if (N) Object.assign(outNormal, N);
+    }
   }
   return best;
 }

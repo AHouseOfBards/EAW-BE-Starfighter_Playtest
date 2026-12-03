@@ -14,6 +14,9 @@ import { BOLTS_BYTES, FarBolts } from './sffarbolts.js';
 import { preparedType } from './sfcraftstock.js';
 import { ANG, BUTTON_SLOTS, HOST_QUIET, HYP, INPUT_EVERY, MATE_FAR, MATE_NEAR, REC, RELAY_INPUT_SLOWER, SNAP, SPREAD_OF, decodeRef, fromB64, lerpA, r1, r3, unpackSnap } from './sfnetwire.js';
 
+// How much of the change in the squadmates' shift (pose) is taken each step.
+const MATE_EASE = 0.2;
+
 // (reliableInTurn: news making more ships than this makes them over several frames, this many ms of a frame)
 const CREATE_AT_ONCE = 24,
   CREATE_MS = 6;
@@ -987,7 +990,15 @@ export const clientMethods = {
         const hx = a.x + (b.x - a.x) * k,
           hy = a.y + (b.y - a.y) * k,
           hz = a.z + (b.z - a.z) * k;
-        this.mateShift = { x: u.x - hx, y: u.y - hy, z: (u.z || 0) - hz, hx, hy, hz };
+        // (eased step to step: the host's copy is drawn from news that comes unevenly, and an unsmoothed shift shakes
+        // the squadmates beside the pilot)
+        const m = this.mateShift,
+          sx = u.x - hx,
+          sy = u.y - hy,
+          sz = (u.z || 0) - hz;
+        this.mateShift = m
+          ? { x: m.x + (sx - m.x) * MATE_EASE, y: m.y + (sy - m.y) * MATE_EASE, z: m.z + (sz - m.z) * MATE_EASE, hx, hy, hz }
+          : { x: sx, y: sy, z: sz, hx, hy, hz };
       }
       if (u.hyper || w.isPossessed(u)) continue;
       // (a page's jump can end a moment before the host's does in the news: a place on the way in, far behind it, is
