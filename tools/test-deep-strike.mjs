@@ -258,8 +258,10 @@ for (const variant of ['capital', 'station']) {
   assert.equal(hud().phase, 1, 'phase one first');
   assert(hud().clock > DS_PHASE_TIME[1] - 3, 'with its clock showing');
   const t = r.def.target;
+  assert.equal(hud().targetFloor, 0.85, 'phase one exposes the 85% hull floor for the bar marker');
   kill(r.w, t);
   assert(!t.dead && t.health >= t.maxHealth * 0.6 - 1, 'the target holds before the last phase');
+  assert(hud().targetHeld && /HULL HOLDING/.test(hud().targetText) && /FIRST$/.test(hud().objective.atk), 'HUD marks the hull floor when held');
   // Missed: tickets lost, the clock again, the same objective.
   r.sf.phaseTimer = 0.2;
   r.run(1);
@@ -270,11 +272,13 @@ for (const variant of ['capital', 'station']) {
   for (const c of r.def.frigates) kill(r.w, c);
   r.run(0.5);
   assert.equal(r.sf.dsPhase, 2, 'the cruisers gone: phase two');
+  assert.equal(hud().targetFloor, 0.7, 'phase two exposes the 70% hull floor');
   assert.equal(r.sf.tickets, DS_TICKETS - DS_MISS + DS_PHASE_BONUS, 'a phase won gives tickets');
   assert(r.sf.getHudState(r.p0).objectives.some(o => o.label === 'SYSTEM'), 'the key systems are marked');
   for (const h of t.sfSystems) r.w.destroyHardpoint(t, h, null);
   r.run(0.5);
   assert.equal(r.sf.dsPhase, 3, 'the systems gone: phase three');
+  assert.equal(hud().targetFloor, 0, 'phase three clears the hull floor');
   r.sf.phaseTimer = 50; // inside its alert (the last minute)
   r.run(1);
   assert(r.events.some(([k, d]) => k === 'sfPhaseBanner' && d.kind === 'deep_strike_alert'), 'the last phase alert fires');
@@ -318,6 +322,28 @@ const strikeOn = (r, target) => {
     assert(c.dead || !(c.health > 0), `${a} on ${d}: two destroy it`);
   }
   assert(DS_STRIKE.transport >= 1 && DS_STRIKE.transport < 1.5, 'one strike destroys about one transport');
+  // A human pilot in a bomber counts toward the strike on torpedo hits just as an AI strike bomber does, while blasters keep DS_PILOT_SCALE.
+  {
+    const hb = raid('Rebel', 'Empire', { variant: 'capital' }),
+      c = hb.def.frigates[0],
+      bKey = hb.atk.fleet.roster.find(x => x.kind === 'bomber').key,
+      fKey = hb.atk.fleet.roster.find(x => x.kind !== 'bomber').key;
+    const bomberSq = hb.w.spawn(db.type(bKey), hb.p0, 0, 0, 0);
+    const bomber = bomberSq.fighters[0];
+    bomber.sfPiloted = true;
+    const torp = db.type('Proj_Ship_Proton_Torpedo');
+    const hpBefore = c.health;
+    hb.w.damage(c, 100, { from: bomber, attacker: hb.p0, proj: torp, damageType: torp.str('Damage_Type'), shields: false });
+    const dealt = hpBefore - c.health;
+    const expected = hb.sf.humanBomberHitLoad(bomber) * DS_STRIKE.cruiser * c.maxHealth;
+    assert(Math.abs(dealt - expected) < expected * 0.15, `human bomber torpedo counts toward strike (dealt ${Math.round(dealt)}, expected ~${Math.round(expected)})`);
+    assert.equal(hb.sf.deepStrikeHitScale(c, bomber, 100, {}), DS_PILOT_SCALE, 'human bomber blasters keep DS_PILOT_SCALE');
+    assert.equal(hb.sf.deepStrikeHitScale(c, bomber, 100, { proj: torp, damageType: torp.str('Damage_Type'), shields: false, blast: true }), DS_PILOT_SCALE, 'human bomber splash does not multiply strike hits');
+    const fighterSq = hb.w.spawn(db.type(fKey), hb.p0, 0, 0, 0);
+    const fighter = fighterSq.fighters[0];
+    fighter.sfPiloted = true;
+    assert.equal(hb.sf.deepStrikeHitScale(c, fighter, 100, { proj: torp, damageType: torp.str('Damage_Type'), shields: false }), DS_PILOT_SCALE, 'non-bomber human fighter keeps DS_PILOT_SCALE');
+  }
 }
 
 // 5b2. Strikes start DS_STRIKE_EVERY apart. One held back for an opening does not put off the next, and a new phase
