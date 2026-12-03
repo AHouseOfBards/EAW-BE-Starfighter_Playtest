@@ -766,6 +766,30 @@ export class Instances {
     this.drawn = drawn;
   }
 
+  // The pools a model's parts will be drawn from, made, and their shaders readied for the screen, before any unit has
+  // the model: a Starfighter battle's opening ships, in its Hangar countdown (sfcraftstock.js). Otherwise each new kind
+  // of ship's pools are made, and their shaders compiled, in the frames after go-live.
+  warmModel(root, renderer, camera) {
+    const fresh = [];
+    root.traverse(o => {
+      if (!o.isMesh || o.isInstancedMesh || !o.geometry) return;
+      const decal = !instanceable.has(o.material);
+      if (decal && !(SPACE_DECALS && alphaInstanceable.has(o.material) && !o.isSkinnedMesh)) return;
+      if (this.pools.get(o.material)?.has(o.geometry)) return;
+      fresh.push(this.poolFor(o, false, decal));
+    });
+    for (const p of fresh) {
+      const was = p.im.visible;
+      p.im.visible = true;
+      try {
+        renderer.compile(p.im, camera);
+      } finally {
+        p.im.visible = was;
+      }
+    }
+    return fresh.length;
+  }
+
   prepare(renderer, camera) {
     const idle = this.list.filter(p => !p.im.visible);
     for (const p of idle) p.im.visible = true;
