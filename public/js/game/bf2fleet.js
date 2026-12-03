@@ -20,6 +20,7 @@
 import { simRandom } from './simrandom.js';
 import { HYPER, LOGIC_FPS } from './sim.js';
 import { buildModel, getModelData } from '../model.js';
+import { solidOf } from './collmesh.js';
 import { floorAt } from './sffloor.js';
 import { coverIn } from './sfordnance.js';
 import { setZLeash } from './fotgflightai.js';
@@ -100,7 +101,7 @@ const UNDER_CLEARANCE = 650;
 const BLOCK_Z = CLEAR_Z + 100;
 const BLOCK_MAX = 4000;
 // The highest a background planet's top may reach and still be a floor the battle is fought over (mapFloors).
-const FLOOR_TOP_MAX = 2000;
+const FLOOR_TOP_MAX = 4000;
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -184,17 +185,73 @@ export const bf2Methods = {
   mapFloors() {
     if (this.mapFloorList) return this.mapFloorList;
     const list = [];
-    for (const o of this.world.map?.objects || []) {
+    const w = this.world,
+      pad = 1500;
+    const xLo = w.min.x - pad,
+      xHi = w.max.x + pad,
+      yLo = w.min.y - pad,
+      yHi = w.max.y + pad;
+    const DEG = Math.PI / 180;
+    for (const o of w.map?.objects || []) {
       const t = o.type;
       if (!t || !o.pos || !t.bool('In_Background') || t.bool('Is_Marker') || t.behaviors().has('MARKER')) continue;
       const data = getModelData(t.str('Space_Model_Name')),
         b = data && buildModel(data, { headless: true }).box;
-      if (!b) continue;
+      if (!b || b.isEmpty()) continue;
       const k = t.num('Scale_Factor', 1) * (o.scale || 1),
-        z = o.pos[2] + t.num('Layer_Z_Adjust', 0),
-        top = z + b.max.z * k,
-        bottom = z + b.min.z * k;
-      if (bottom < 0 && top < FLOOR_TOP_MAX) list.push({ x: o.pos[0], y: o.pos[1], r: (Math.max(b.max.x - b.min.x, b.max.y - b.min.y) / 2) * k, top });
+        ox = o.pos[0],
+        oy = o.pos[1],
+        oz = o.pos[2] + t.num('Layer_Z_Adjust', 0);
+      const rx = (o.rot?.[0] || 0) * DEG,
+        ry = (o.rot?.[1] || 0) * DEG,
+        rz = (o.rot?.[2] || 0) * DEG;
+      if (Math.abs(rx) < 1e-4 && Math.abs(ry) < 1e-4) {
+        const top = oz + b.max.z * k,
+          bottom = oz + b.min.z * k;
+        if (bottom < 0 && top < FLOOR_TOP_MAX) list.push({ x: ox, y: oy, r: (Math.max(b.max.x - b.min.x, b.max.y - b.min.y) / 2) * k, top });
+        continue;
+      }
+      // Tilted background planet/backdrop (Euler ZYX * _modelTurnQ(+90° Z), matching main.js placeScenery):
+      // use bone-transformed solidOf(data) vertices over the playable map so tilted edges 50k units off-map don't inflate top.
+      const solid = solidOf(data);
+      const verts = solid?.T;
+      if (!verts?.length) continue;
+      const cx = Math.cos(rx), sx = Math.sin(rx),
+        cy = Math.cos(ry), sy = Math.sin(ry),
+        cz = Math.cos(rz), sz = Math.sin(rz);
+      // R = Rz(rz) * Ry(ry) * Rx(rx) * Rz(+90°)
+      const r00 = cz * cy, r01 = cz * sy * sx - sz * cx, r02 = cz * sy * cx + sz * sx;
+      const r10 = sz * cy, r11 = sz * sy * sx + cz * cx, r12 = sz * sy * cx - cz * sx;
+      const r20 = -sy,     r21 = cy * sx,                r22 = cy * cx;
+      // Right-multiply by Rz(+90°): (x, y, z) -> (-y, x, z), so col0' = col1, col1' = -col0, col2' = col2
+      const m00 = r01 * k, m01 = -r00 * k, m02 = r02 * k;
+      const m10 = r11 * k, m11 = -r10 * k, m12 = r12 * k;
+      const m20 = r21 * k, m21 = -r20 * k, m22 = r22 * k;
+      let minZ = Infinity, topIn = -Infinity, topX = ox, topY = oy;
+      let ix0 = Infinity, ix1 = -Infinity, iy0 = Infinity, iy1 = -Infinity;
+      for (let i = 0; i < verts.length; i += 3) {
+        const lx = verts[i], ly = verts[i + 1], lz = verts[i + 2];
+        const wx = ox + m00 * lx + m01 * ly + m02 * lz;
+        const wy = oy + m10 * lx + m11 * ly + m12 * lz;
+        const wz = oz + m20 * lx + m21 * ly + m22 * lz;
+        if (wz < minZ) minZ = wz;
+        if (wx >= xLo && wx <= xHi && wy >= yLo && wy <= yHi) {
+          if (wz > topIn) {
+            topIn = wz;
+            topX = wx;
+            topY = wy;
+          }
+          if (wx < ix0) ix0 = wx;
+          if (wx > ix1) ix1 = wx;
+          if (wy < iy0) iy0 = wy;
+          if (wy > iy1) iy1 = wy;
+        }
+      }
+      if (minZ < 0 && topIn > -Infinity && topIn < FLOOR_TOP_MAX) {
+        // Center the floor cap at (topX, topY) with generous radius so floorAt's hemisphere never dips below the high edge.
+        const r = Math.hypot(ix1 - ix0, iy1 - iy0) * 1.5;
+        if (r > 0) list.push({ x: topX, y: topY, r, top: topIn });
+      }
     }
     return (this.mapFloorList = list);
   },

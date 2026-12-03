@@ -5,6 +5,7 @@
 
 import { sbfThrottle } from './battlefrontlog.js';
 import { skillOf } from './aidifficulty.js';
+import { meshHitNormal, solidOf } from './collmesh.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
 import { floorAt } from './sffloor.js';
 import { courseOf, gunSpeed } from './sfordnance.js';
@@ -607,8 +608,98 @@ function missilesAt(world, u) {
   return world._fotgShots.get(u) || NO_SHOTS;
 }
 
+// Look-ahead along a craft's path against a scenery prop's solid mesh when inside its box, so craft steer off
+// dock struts while flying cleanly through open hollow bays.
+const DOCK_LOOKAHEAD = 380;
+const _sceneryNormal = { x: 0, y: 0, z: 0 };
+function sceneryStrutAvoid(u, obs, dir, hx, hy) {
+  const mesh = obs.rawModel && solidOf(obs.rawModel);
+  const inv = obs.sfInv;
+  if (!mesh || !inv) return false;
+  const ux = u.x,
+    uy = u.y,
+    uz = u.z || 0;
+  const lx0 = inv[0] * ux + inv[4] * uy + inv[8] * uz + inv[12],
+    ly0 = inv[1] * ux + inv[5] * uy + inv[9] * uz + inv[13],
+    lz0 = inv[2] * ux + inv[6] * uy + inv[10] * uz + inv[14];
+  const pitch = u.pitch || 0,
+    cp = Math.cos(pitch);
+  let vx = hx * cp * DOCK_LOOKAHEAD,
+    vy = hy * cp * DOCK_LOOKAHEAD,
+    vz = Math.sin(pitch) * DOCK_LOOKAHEAD;
+  _sceneryNormal.x = _sceneryNormal.y = _sceneryNormal.z = 0;
+  let hit = meshHitNormal(
+    mesh,
+    lx0,
+    ly0,
+    lz0,
+    inv[0] * vx + inv[4] * vy + inv[8] * vz,
+    inv[1] * vx + inv[5] * vy + inv[9] * vz,
+    inv[2] * vx + inv[6] * vy + inv[10] * vz,
+    _sceneryNormal
+  );
+  if (hit === null || hit < 0 || hit > 1) {
+    // Also check along the intended goal direction so craft do not turn directly into a strut.
+    const gx = dir.gx - ux,
+      gy = dir.gy - uy,
+      gz = (dir.gz ?? uz) - uz,
+      gl = Math.hypot(gx, gy, gz);
+    if (gl > 1) {
+      const k = DOCK_LOOKAHEAD / gl;
+      vx = gx * k;
+      vy = gy * k;
+      vz = gz * k;
+      _sceneryNormal.x = _sceneryNormal.y = _sceneryNormal.z = 0;
+      hit = meshHitNormal(
+        mesh,
+        lx0,
+        ly0,
+        lz0,
+        inv[0] * vx + inv[4] * vy + inv[8] * vz,
+        inv[1] * vx + inv[5] * vy + inv[9] * vz,
+        inv[2] * vx + inv[6] * vy + inv[10] * vz,
+        _sceneryNormal
+      );
+    }
+  }
+  if (hit === null || hit < 0 || hit > 1) return false;
+  // Transform local outward surface normal back to world space (sfInv's upper 3x3 transpose, normalized).
+  // meshHitNormal already orients _sceneryNormal against the incoming ray.
+  const nlx = _sceneryNormal.x,
+    nly = _sceneryNormal.y,
+    nlz = _sceneryNormal.z;
+  let nx = inv[0] * nlx + inv[1] * nly + inv[2] * nlz,
+    ny = inv[4] * nlx + inv[5] * nly + inv[6] * nlz,
+    nz = inv[8] * nlx + inv[9] * nly + inv[10] * nlz;
+  const nLen = Math.hypot(nx, ny, nz) || 1;
+  nx /= nLen;
+  ny /= nLen;
+  nz /= nLen;
+  const push = clamp(1.35 - hit, 0.45, 1.35) * DOCK_LOOKAHEAD;
+  const horiz = Math.hypot(nx, ny);
+  if (horiz < 0.25) {
+    // Horizontal strut/floor/roof: keep flying forward while climbing or diving cleanly clear.
+    dir.gx = ux + hx * push;
+    dir.gy = uy + hy * push;
+    dir.gz = clamp(uz + (nz >= 0 ? 1 : -1) * push, Z_LEASH_MIN, Z_LEASH_MAX);
+  } else {
+    const hnx = nx / horiz,
+      hny = ny / horiz;
+    const side = hx * hny - hy * hnx >= 0 ? 1 : -1;
+    const tx = -hny * side,
+      ty = hnx * side;
+    dir.gx = ux + (hnx * 0.95 + tx * 0.55) * push;
+    dir.gy = uy + (hny * 0.95 + ty * 0.55) * push;
+    dir.gz = clamp(uz + nz * push * 0.85, Z_LEASH_MIN, Z_LEASH_MAX);
+  }
+  return true;
+}
+
 // Smoothly steers a fighter's goal around nearby capital ships / stations (tangential hull-skim, never radial bounce.)
-function applyObstacleAvoidance(world, u, dir) {
+// When `strikeTarget` is set (an attacking bomber still on its torpedo run), hold the run against `strikeTarget`
+// until real hull collision distance (BOMBER_COLL_MARGIN) while avoiding all other ships normally.
+const BOMBER_COLL_MARGIN = 35;
+function applyObstacleAvoidance(world, u, dir, strikeTarget = null) {
   if (!dir || !world.units || !world.units.length) return dir;
   const obsList = bigShipObstacles(world);
   if (!obsList.length) return dir;
@@ -626,15 +717,20 @@ function applyObstacleAvoidance(world, u, dir) {
     if (ex > b || ex < -b || ey > b || ey < -b || ez > b || ez < -b) continue;
     const obs = obsList[i];
     if (obs === u) continue;
-    const safeR = obs.hitRadius + 65;
+    if (obs.isScenery && obs.rawModel && obs.sfInv) {
+      if (sceneryStrutAvoid(u, obs, dir, hx, hy)) break;
+      continue;
+    }
+    const isStrikeTgt = strikeTarget && obs === strikeTarget;
+    const safeR = obs.hitRadius + (isStrikeTgt ? BOMBER_COLL_MARGIN : 65);
     const dx = u.x - obs.x;
     const dy = u.y - obs.y;
     const dz = (u.z || 0) - (obs.z || 0);
     // (most are too far off along one axis alone, which is cheaper to see than how far off they are)
-    const near = safeR * 1.4,
-      box = world.starfighterMode ? Math.max(near, (obs.hitA || 0) + HULL_MARGIN) : near;
+    const near = isStrikeTgt ? safeR : safeR * 1.4,
+      box = world.starfighterMode ? Math.max(near, (obs.hitA || 0) + (isStrikeTgt ? BOMBER_COLL_MARGIN : HULL_MARGIN)) : near;
     if (dx > box || dx < -box || dy > box || dy < -box || dz > box || dz < -box) continue;
-    if (world.starfighterMode && hullBoxAvoid(u, obs, dir, dx, dy, dz - (obs.hitZ || 0))) break;
+    if (world.starfighterMode && hullBoxAvoid(u, obs, dir, dx, dy, dz - (obs.hitZ || 0), isStrikeTgt ? BOMBER_COLL_MARGIN : HULL_MARGIN)) break;
     if (dx > near || dx < -near || dy > near || dy < -near || dz > near || dz < -near) continue;
     const d = Math.hypot(dx, dy, dz);
     if (d > near || d < 1e-3) continue;
@@ -664,7 +760,7 @@ function applyObstacleAvoidance(world, u, dir) {
 // of it by the nearest face, and along it the way it is already turning, as it does round the sphere. Returns whether it
 // was that near.
 const HULL_MARGIN = 65;
-function hullBoxAvoid(u, obs, dir, dx, dy, dz) {
+function hullBoxAvoid(u, obs, dir, dx, dy, dz, margin = HULL_MARGIN) {
   const A = obs.hitA || 0,
     B = obs.hitB || 0,
     C = obs.hitC || 0;
@@ -673,9 +769,9 @@ function hullBoxAvoid(u, obs, dir, dx, dy, dz) {
     s = Math.sin(obs.heading || 0),
     lx = dx * c + dy * s,
     ly = -dx * s + dy * c,
-    bx = A + HULL_MARGIN,
-    by = B + HULL_MARGIN,
-    bz = C + HULL_MARGIN;
+    bx = A + margin,
+    by = B + margin,
+    bz = C + margin;
   if (Math.abs(lx) >= bx || Math.abs(ly) >= by || Math.abs(dz) >= bz) return false;
   // out by the face it is nearest (in the plane, by the side or an end; over or under when that is nearer)
   const px = bx - Math.abs(lx),
@@ -2215,19 +2311,30 @@ function evaluateDirective(world, u, dt, ctx) {
         gz = clamp(gz + Math.cos(ph * 0.8) * BOMBER_WEAVE * 0.5, Z_LEASH_MIN, Z_LEASH_MAX);
       }
     }
+    const holdTorpRun =
+      world.starfighterMode &&
+      profile.role === SHIP_ROLE.BOMBER &&
+      (u.sfLoad !== undefined ? u.sfLoad > 0 : (u.fstate?.aiTorpCd ?? 99) <= 3.5)
+        ? tgt
+        : null;
     return smoothDirective(
       fg,
       u,
-      applyObstacleAvoidance(world, u, {
-        gx,
-        gy,
-        gz,
-        want: runWant,
-        turnFactor: clamp(profile.turnMaxRad / Math.max(0.1, u.turnRate || 1.5), 0.2, 0.55),
-        fireAt: canBurst ? tgt : null,
-        loopAllowed: true,
-        modeTag: 'attack'
-      }),
+      applyObstacleAvoidance(
+        world,
+        u,
+        {
+          gx,
+          gy,
+          gz,
+          want: runWant,
+          turnFactor: clamp(profile.turnMaxRad / Math.max(0.1, u.turnRate || 1.5), 0.2, 0.55),
+          fireAt: canBurst ? tgt : null,
+          loopAllowed: true,
+          modeTag: 'attack'
+        },
+        holdTorpRun
+      ),
       dt,
       5.0
     );
