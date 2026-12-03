@@ -1032,6 +1032,7 @@ export const deepStrikeMethods = {
       tickets: this.tickets,
       maxTickets: dsMaxTickets(this.variant),
       targetPct: pct,
+      targetFloor: t && t.sfHullFloor > DS_LAST_HULL ? t.sfHullFloor : 0,
       targetLabel: name,
       targetText: this.variant === 'convoy' ? `${name} ${left.length}/${ships.length} LEFT` : `${name} ${pct}%${held ? ' · HULL HOLDING' : ''}`,
       targetHeld: held,

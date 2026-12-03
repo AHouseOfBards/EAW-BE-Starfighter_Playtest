@@ -36,7 +36,7 @@ export function topBarModel(sf) {
       clock: ds.clock == null ? null : { text: clockText(ds.clock), color: left <= 30 && left % 2 ? '#ff7b5c' : GOLD },
       bars: [
         { frac: frac(ds.tickets, ds.maxTickets), color: attacking ? OUR_BAR : THEIR_BAR },
-        { frac: frac(ds.targetPct, 100), color: attacking ? THEIR_BAR : OUR_BAR }
+        { frac: frac(ds.targetPct, 100), color: attacking ? THEIR_BAR : OUR_BAR, floor: ds.targetFloor || 0, held: !!ds.targetHeld }
       ],
       note: { text: attacking ? ds.objective.atk : ds.objective.def, color: '#e8dfc8' },
       count: ds.count ? { text: ds.count, color: GOLD } : null
@@ -74,7 +74,7 @@ export function topBarModel(sf) {
 export function topBarKey(sf, under = '') {
   const m = topBarModel(sf),
     t = q => (q ? `${q.text}~${q.color}` : '-');
-  const bars = m.bars ? `${m.bars[0].frac}~${m.bars[0].color}~${m.bars[1].frac}~${m.bars[1].color}` : m.shared;
+  const bars = m.bars ? `${m.bars[0].frac}~${m.bars[0].color}~${m.bars[1].frac}~${m.bars[1].color}~${m.bars[1].floor || 0}~${m.bars[1].held ? 1 : 0}` : m.shared;
   return `${t(m.left)}|${t(m.right)}|${t(m.clock)}|${bars}|${t(m.note)}|${t(m.count)}|${Math.floor(sf.bp || 0)}|${sf.bp >= HERO_BP_COST}|${under}`;
 }
 
@@ -147,6 +147,11 @@ export function drawTopBar(ctx, sf, { cx, width, scale: k, fontUi, fontNum, unde
     ctx.fillRect(x + pad, barY, bw * m.bars[0].frac, barH);
     ctx.fillStyle = m.bars[1].color;
     ctx.fillRect(x + w - pad - bw * m.bars[1].frac, barY, bw * m.bars[1].frac, barH);
+    if (m.bars[1].floor > 0) {
+      const fx = x + w - pad - bw * m.bars[1].floor;
+      ctx.fillStyle = m.bars[1].held ? '#ffe58a' : GOLD;
+      ctx.fillRect(fx - 1, barY - 2 * k, 2, barH + 4 * k);
+    }
   } else {
     ctx.fillRect(x + pad, barY, inner, barH);
     ctx.fillStyle = OUR_BAR;
