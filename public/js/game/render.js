@@ -24,6 +24,7 @@ import { gfx, pixelRatio, shadowSize, shadowReach, gammaOn } from '../gfx.js';
 import { Instances, mulInto } from './instances.js';
 import { fitShadowToView } from './shadowfit.js';
 import { ShotModels } from './shotmodels.js';
+import { FAR_BOLT_STRIDE } from './sffarbolts.js';
 import { LaserBatch } from './laser.js';
 import { engineNozzlesForUnit, starfighterProfileForType } from './starfighterdefs.js';
 import { TractorBeams } from './tractorbeam.js';
@@ -144,7 +145,12 @@ class SpriteBatch {
   }
   end() {
     this.mesh.geometry.instanceCount = this.count;
+    if (!this.count) return;
+    this.aCenter.clearUpdateRanges();
+    this.aCenter.addUpdateRange(0, this.count * 4);
     this.aCenter.needsUpdate = true;
+    this.aColor.clearUpdateRanges();
+    this.aColor.addUpdateRange(0, this.count * 4);
     this.aColor.needsUpdate = true;
   }
 }
@@ -211,6 +217,13 @@ class BoltBatch {
   }
   end() {
     this.mesh.geometry.instanceCount = this.count;
+    if (!this.count) return;
+    this.aA.clearUpdateRanges();
+    this.aA.addUpdateRange(0, this.count * 4);
+    this.aB.clearUpdateRanges();
+    this.aB.addUpdateRange(0, this.count * 4);
+    this.aC.clearUpdateRanges();
+    this.aC.addUpdateRange(0, this.count * 3);
     this.aA.needsUpdate = this.aB.needsUpdate = this.aC.needsUpdate = true;
   }
 }
@@ -2264,16 +2277,65 @@ export class Renderer {
       // parts without its glow parts, and no sparks
       const far = world.sfFarBolts,
         farAt = far?.shownAt();
-      if (farAt != null)
-        far.each(farAt, p => {
-          const P = p.def;
-          if (!(P._cr ??= P.num('Projectile_Custom_Render', 0)) && !(P._sm ??= P.str('Space_Model_Name'))) return;
-          const inv = 1 / p.speed,
-            look = this.shotModels.lookOf(p.def);
-          if (!look) laser(p, inv);
-          else if (look.core.length && (!cullShots || shotShown(p.x, p.y, p.z, look.reach * p.def._shotModel.scale * p.vfx)))
-            this.shotModels.add(look.core, p.def._shotModel.scale * p.vfx, p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, Infinity);
-        });
+      if (farAt != null && far.n) {
+        far.prune(farAt);
+        const f = far.f,
+          defs = far.defs,
+          nFar = far.n,
+          S = FAR_BOLT_STRIDE,
+          sm = this.shotModels;
+        // Inline the 6 frustum planes once so off-screen far bolts are rejected without object/Sphere overhead.
+        const pl = _frustum.planes,
+          p0x = pl[0].normal.x, p0y = pl[0].normal.y, p0z = pl[0].normal.z, p0w = pl[0].constant,
+          p1x = pl[1].normal.x, p1y = pl[1].normal.y, p1z = pl[1].normal.z, p1w = pl[1].constant,
+          p2x = pl[2].normal.x, p2y = pl[2].normal.y, p2z = pl[2].normal.z, p2w = pl[2].constant,
+          p3x = pl[3].normal.x, p3y = pl[3].normal.y, p3z = pl[3].normal.z, p3w = pl[3].constant,
+          p4x = pl[4].normal.x, p4y = pl[4].normal.y, p4z = pl[4].normal.z, p4w = pl[4].constant,
+          p5x = pl[5].normal.x, p5y = pl[5].normal.y, p5z = pl[5].normal.z, p5w = pl[5].constant;
+        for (let i = 0, k = 0; i < nFar; i++, k += S) {
+          const a = farAt - f[k + 7];
+          if (a < 0) continue;
+          const P = defs[i],
+            x = f[k] + f[k + 3] * a,
+            y = f[k + 1] + f[k + 4] * a,
+            z = f[k + 2] + f[k + 5] * a,
+            look = sm.lookOf(P);
+          if (look) {
+            if (!look.core.length) continue;
+            const sc = P._shotModel.scale * f[k + 10];
+            if (cullShots) {
+              const r = -look.reach * sc;
+              if (
+                p0x * x + p0y * y + p0z * z + p0w < r ||
+                p1x * x + p1y * y + p1z * z + p1w < r ||
+                p2x * x + p2y * y + p2z * z + p2w < r ||
+                p3x * x + p3y * y + p3z * z + p3w < r ||
+                p4x * x + p4y * y + p4z * z + p4w < r ||
+                p5x * x + p5y * y + p5z * z + p5w < r
+              )
+                continue;
+            }
+            sm.add(look.core, sc, x, y, z, f[k + 11], f[k + 12], f[k + 13], Infinity);
+          } else {
+            const w = f[k + 8],
+              l = f[k + 9];
+            if (cullShots) {
+              const r = -(l + w * laserGrow);
+              if (
+                p0x * x + p0y * y + p0z * z + p0w < r ||
+                p1x * x + p1y * y + p1z * z + p1w < r ||
+                p2x * x + p2y * y + p2z * z + p2w < r ||
+                p3x * x + p3y * y + p3z * z + p3w < r ||
+                p4x * x + p4y * y + p4z * z + p4w < r ||
+                p5x * x + p5y * y + p5z * z + p5w < r
+              )
+                continue;
+            }
+            const L = LaserBatch.lookOf(P);
+            (L.kite ? kites : pills).add(x, y, z, f[k + 11], f[k + 12], f[k + 13], l, w, L);
+          }
+        }
+      }
       if (lit && cand.length) {
         cand.sort((a, b) => a.prio - b.prio);
         const seen = boltSeen,

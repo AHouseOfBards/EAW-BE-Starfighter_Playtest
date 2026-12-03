@@ -221,7 +221,7 @@ export const SF_FACTIONS = {
         ],
         crafts: {
           TIE_Fighter_Squadron: { arch: 'light', tweak: { sfHull: 80, laserDmg: 7.5, fireCd: 0.105 } },
-          XG1_Starwing_Squadron: { arch: 'heavy', tweak: { sfHull: 70, sfShield: 35, sfEffSpeed: 4.9, laserDmg: 3.8, fireCd: 0.21 } },
+          XG1_Starwing_Squadron: { arch: 'multirole', tweak: { sfHull: 62, sfShield: 35, sfEffSpeed: 4.9, laserDmg: 3.8, fireCd: 0.21 } },
           TIE_Hunter_Squadron: { arch: 'multirole' },
           TIE_Interceptor_Squadron: { arch: 'interceptor', tweak: { sfHull: 62, laserDmg: 7.5, fireCd: 0.095 } },
           TIE_Avenger_Squadron: { arch: 'interceptor', missiles: 6 },
