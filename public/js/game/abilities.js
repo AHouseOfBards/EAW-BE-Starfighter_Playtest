@@ -365,7 +365,7 @@ const hostile = (a, b) => b.player.id >= 0 && a.player.team !== b.player.team;
 const members = e => (e.isSquad ? e.fighters : [e]);
 const posOf = e => (e.isSquad ? e.fighters[0] || e : e);
 
-function validTarget(def, target) {
+export function validTarget(def, target) {
   const spec = def.spec;
   if (!spec) return true;
   const cats = spec
