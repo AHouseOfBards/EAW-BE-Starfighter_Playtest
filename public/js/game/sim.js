@@ -80,6 +80,7 @@ import { pilotArmor, scatterVsFighter } from './sfshipguns.js';
 import { armOrdnance, boltSize, craftShields, chaseReaches, coverHit, gunSpeed, seekPoint, SEEK_FUSE, SEEK_FUSE_MIN, MISSILE_FIGHTER_DAMAGE, TORPEDO_MIN_RANGE } from './sfordnance.js';
 import { pastPlace } from './sfhits.js';
 import { normalizeLaunched } from './starfighterfleets.js';
+import { sfSource } from './sffactions.js';
 import { sfCraftBall, sfCraftScale, sfCraftSize, sfShipScale, sfWeaponVfx } from './shipscale.js';
 import { powerOn } from './battlepowers.js';
 export const spacePop = t =>
@@ -9594,16 +9595,18 @@ export class World {
             const isBomber = /BOMBER|Y[-_ ]?WING|B[-_ ]?WING|SKIPRAY/i.test(u.type?.name || '') || !!u.type?.categories?.().has('BOMBER');
             // Bombers conserve torpedoes for capital ships & structures; player's own AI wingmen only torpedo capitals (not fighters off your nose).
             const isPlayerWingman = !!(u.squad?.direct?.battlefront && !this.isPossessed(u));
+            const isMissileShip = phys.ordnanceKind === 'missile';
+            const remakeTorp = this.starfighterMode && !isMissileShip && sfSource() === '1770851727';
+            const fighterChance = remakeTorp ? sk.torpFighterChance * 0.35 : sk.torpFighterChance;
             const canFireAtFighter = !tgt.isFighter
               ? true
               : isPlayerWingman
                 ? false
                 : isBomber
                   ? simRandom() < sk.torpBomberFighterChance
-                  : sk.torpFighterChance >= 1 || (sk.torpFighterChance > 0 && simRandom() < sk.torpFighterChance);
-            const near = this.starfighterMode && tgt.isFighter && phys.ordnanceKind !== 'missile' ? TORPEDO_MIN_RANGE : 220;
+                  : fighterChance >= 1 || (fighterChance > 0 && simRandom() < fighterChance);
+            const near = this.starfighterMode && tgt.isFighter && !isMissileShip ? TORPEDO_MIN_RANGE : 220;
             if (canFireAtFighter && d > near && d < 1650 && this.inCone(u, tgt.x, tgt.y, tgt.z || 0, 0.26, 0.26, 1650 * 1650)) {
-              const isMissileShip = phys.ordnanceKind === 'missile';
               const matchedHp = torpHp && (isMissileShip ? /MISSILE/i.test(torpHp.proj.name) : /TORPEDO/i.test(torpHp.proj.name)) ? torpHp : null;
               const torpProj = isMissileShip
                 ? matchedHp?.proj || db.type('Proj_Ship_Concussion_Missile') || db.type('Proj_Ship_Concussion_Missile_Bossk') || db.type('Proj_Ship_Proton_Torpedo_Light') || torpHp?.proj
@@ -9623,7 +9626,7 @@ export class World {
                   ? { range: 2100, damage: dmg, dumbfire: true, minSpeed: 460 }
                   : { range: 2100, damage: dmg };
                 if (this.launch(torpProj, u, tgt, hp, tx, ty, tz, torpProj.str('Damage_Type'), null, aiOpts)) {
-                  const baseReload = phys.torpReload || 8.0;
+                  const baseReload = (phys.torpReload || 8.0) * (remakeTorp && tgt.isFighter ? 1.8 : 1.0);
                   const diffCd = sk.torpCooldownScale;
                   const conserveMult = isBomber && tgt.isFighter ? 2.5 : 1.0;
                   st.aiTorpCd = baseReload * diffCd * conserveMult + simRandom() * 3.0;
@@ -9745,6 +9748,14 @@ export class World {
     for (const hp of u.hardpoints) {
       if (!hp.isWeapon || !hp.alive || !modeAllows(hp.modes, (u.squad || u).abilities)) continue;
       if (noGuns && isGun(hp.proj)) continue;
+      // In Starfighter modes, aiTorpCd already governs fighter-vs-fighter torpedoes and missiles; skip duplicate
+      // ordnance hardpoint firing against fighters (bombs and anti-ship salvos still fire normally at ships).
+      const dupOrd = noGuns && hp.proj && /TORPEDO|MISSILE/i.test(hp.proj.name);
+      if (dupOrd && (target?.isFighter || hp.target?.isFighter)) {
+        hp.pulsesLeft = 0;
+        hp.cooldown -= dt;
+        continue;
+      }
       if (hot && isGun(hp.proj)) {
         hp.pulsesLeft = 0;
         hp.cooldown -= dt;
