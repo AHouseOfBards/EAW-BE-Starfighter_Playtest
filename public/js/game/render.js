@@ -24,6 +24,7 @@ import { gfx, pixelRatio, shadowSize, shadowReach, gammaOn } from '../gfx.js';
 import { Instances, mulInto } from './instances.js';
 import { fitShadowToView } from './shadowfit.js';
 import { ShotModels } from './shotmodels.js';
+import { FAR_BOLT_STRIDE } from './sffarbolts.js';
 import { LaserBatch } from './laser.js';
 import { engineNozzlesForUnit, starfighterProfileForType } from './starfighterdefs.js';
 import { TractorBeams } from './tractorbeam.js';
@@ -2274,7 +2275,7 @@ export class Renderer {
         const f = far.f,
           defs = far.defs,
           nFar = far.n,
-          S = 14,
+          S = FAR_BOLT_STRIDE,
           sm = this.shotModels;
         // Inline the 6 frustum planes once so off-screen far bolts are rejected without object/Sphere overhead.
         const pl = _frustum.planes,

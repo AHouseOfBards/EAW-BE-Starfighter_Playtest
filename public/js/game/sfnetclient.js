@@ -983,7 +983,11 @@ export const clientMethods = {
           a.sh === b.sh &&
           a.fl === b.fl);
       const needShift = !!(shift && u.squad === mates);
-      if (same && T.posed === b && !u.netUnseen && !needShift && u !== flown && !w.isPossessed(u)) continue;
+      if (same && T.posed === b && !u.netUnseen && !needShift && !u.hyper && u !== flown && !w.isPossessed(u)) {
+        if (u.maxHealth > 0) u.health = Math.max(b.hp > 0 ? 1e-3 : 0, b.hp * u.maxHealth);
+        if (u.maxShield > 0) u.shield = b.sh * u.maxShield;
+        continue;
+      }
       const k = b.t > a.t ? Math.max(0, Math.min(2, (c - a.t) / (b.t - a.t))) : 1,
         n = k < 0.5 ? a : b;
       if (u.netUnseen) this.seen(u);
