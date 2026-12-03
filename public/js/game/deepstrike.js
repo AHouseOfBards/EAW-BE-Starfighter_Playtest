@@ -23,6 +23,7 @@ import { db } from '../gamedata.js';
 import { diminishingFirepower, normalDamage } from './diminishing.js';
 import { simRandom } from './simrandom.js';
 import { matchStation, pilotArmor } from './sfshipguns.js';
+import { floorAt } from './sffloor.js';
 import { sfFleetSpan } from './starfighterfleet.js';
 import { DS_VARIANTS } from './starfightermodes.js';
 
@@ -34,9 +35,9 @@ export const DS_NEAR_SYSTEM = 150;
 const _at = { x: 0, y: 0, z: 0 };
 
 // Attacker tickets at the start, given for each phase won on its clock, and lost for each phase missed.
-export const DS_TICKETS = 45;
+export const DS_TICKETS = 60;
 // A Starbase raid starts with more: its guns cost more fighters.
-export const DS_STATION_TICKETS = 60;
+export const DS_STATION_TICKETS = 75;
 export const DS_PHASE_BONUS = 10;
 export const DS_MISS = 15;
 // Each phase's clock (seconds), and the clock a missed phase starts again with.
@@ -53,24 +54,25 @@ const DS_SCREEN_SLOTS = ['cruiser', 'frigate', 'escortFrigate', 'corvette'];
 // What a whole bomber strike does to each kind of objective, as a share of everything it can take: every bomber with
 // all its torpedoes home. Two strikes destroy a cruiser (one leaves it badly damaged), and one destroys a transport or
 // a convoy's light escort. The phase two systems count together, and the last phase's target by its hull.
-export const DS_STRIKE = { cruiser: 0.72, escort: 1.05, transport: 1.05, systems: 0.55, capital: 0.42, station: 0.36 };
+export const DS_STRIKE = { cruiser: 0.88, escort: 1.2, transport: 1.3, systems: 1.05, capital: 0.9, station: 0.85 };
 // A strike bomber has done its part of that once this many of its torpedoes have hit.
 export const DS_STRIKE_HITS = 2;
 // Any other hit of a strike bomber's on them, its guns' above all, does this share of its usual damage.
 export const DS_STRIKE_GUNS = 0.1;
 // On a convoy, where one bomber strike is worth a whole ship, the defenders' fighters hit its bombers this many times
 // harder: going after them is how the convoy is saved. (One nobody goes after still does all its work.)
-export const DS_INTERCEPT = 2;
+export const DS_INTERCEPT = 1.6;
 // Any other fighter's hits on the target and its cruisers do this share.
-export const DS_PILOT_SCALE = 0.45;
+export const DS_PILOT_SCALE = 0.65;
 // The target's and its cruisers' guns do this share of their usual damage to fighters.
-export const DS_GUNS_SCALE = 0.6;
+export const DS_GUNS_SCALE = 0.25;
 // Any ship's guns hit a craft at full strength out to DS_FLAK_NEAR, less and less further out, down to
 // DS_FLAK_FAR_SCALE at DS_FLAK_FAR and beyond: flak is a close-in danger, whatever range a mod gives its batteries.
-export const DS_FLAK_NEAR = 1200,
-  DS_FLAK_FAR = 2400,
-  DS_FLAK_FAR_SCALE = 0.25;
+export const DS_FLAK_NEAR = 900,
+  DS_FLAK_FAR = 2000,
+  DS_FLAK_FAR_SCALE = 0.15;
 export function dsFlakFalloff(from, target) {
+  if (!Number.isFinite(target?.x) || !Number.isFinite(from?.x)) return 1;
   const d = Math.hypot(target.x - from.x, target.y - from.y, (target.z || 0) - (from.z || 0));
   if (d <= DS_FLAK_NEAR) return 1;
   return 1 - (1 - DS_FLAK_FAR_SCALE) * Math.min(1, (d - DS_FLAK_NEAR) / (DS_FLAK_FAR - DS_FLAK_NEAR));
@@ -92,12 +94,12 @@ const DS_SYSTEM_HEALTH = 6;
 // costs no more than a five-ship X-Wing flight.
 export const DS_SQUAD_TICKETS = 5;
 // Seconds from one bomber strike to the next (starfightermode.js keeps to it whatever happens on the way).
-export const DS_STRIKE_EVERY = 90;
+export const DS_STRIKE_EVERY = 80;
 // The first comes this long into the battle.
-const DS_STRIKE_FIRST = 45;
+const DS_STRIKE_FIRST = 30;
 // A strike lasts this long (seconds), and then what is left of it jumps out. A bomber that has done its part leaves
 // sooner (see strikeHit).
-export const DS_STRIKE_TIME = 78;
+export const DS_STRIKE_TIME = 68;
 // The longest a commander may hold a strike for an opening, whatever its difficulty: the one before it is always over.
 export const DS_STRIKE_HOLD = 12;
 // The raiders have no ship of their own: they jump in this far inside their edge of the battle, whatever their faction,
@@ -132,7 +134,7 @@ export const DS_FRONT = 3;
 export const DS_ESCORTS = 2;
 // The escorts are light anti-fighter ships: their guns go easier still on fighters, or a side that flies unshielded
 // craft could not get past them.
-export const DS_ESCORT_GUNS = 0.35;
+export const DS_ESCORT_GUNS = 0.14;
 // The convoy's course bends no more than lets ships on the inside of a turn close up by this share of their spacing.
 const CONVOY_SQUEEZE = 0.4;
 // Transports' and their escorts' hull and shields, as shares of their usual pools.
@@ -256,13 +258,21 @@ export const deepStrikeMethods = {
       for (const [k, name] of screens.entries()) {
         const flank = k % 2 ? 1 : -1;
         const want = { x: u.x + dir * Math.max(course ? b.hx + 1000 : b.hx * 0.6 + 1100, ahead), y: u.y + flank * Math.max(course ? b.hy * 0.6 + 400 : b.hy + 900, apart) };
-        // (out of any rocks, if that still keeps it clear)
-        const safe = this.clearOfHazards(want.x, want.y, 260, false, null, flank),
-          at = dir * (safe.x - u.x) >= ahead && flank * (safe.y - u.y) >= apart ? safe : want;
+        // Keep the cruiser clear of asteroid fields and scenery props without pulling it onto the target or off-map.
+        const ch = this.hullOf(name);
+        const cPad = Math.max(260, (ch ? Math.max(ch.hx, ch.hy) : 0) + 120);
+        const safe = this.clearOfHazards(want.x, want.y, cPad, false, null, flank);
+        const at =
+          dir * (safe.x - u.x) >= ahead && flank * (safe.y - u.y) >= apart
+            ? safe
+            : {
+                x: clamp(dir * (safe.x - u.x) >= ahead ? safe.x : u.x + dir * ahead, this.world.min.x + 260, this.world.max.x - 260),
+                y: clamp(flank * (safe.y - u.y) >= apart ? safe.y : u.y + flank * apart, this.world.min.y + 260, this.world.max.y - 260)
+              };
         const c = this.spawnCapital(st.owner, name, at.x, at.y, course ? course.heading : st.anchor.heading, 1.0, 'frigate', false, { exact: true });
         if (c) {
           c.sfCruiser = true;
-          if (course) this.joinCourse(c);
+          if (course) this.joinCourse(c, c.z || 0);
           c.maxHealth = Math.round(c.maxHealth * DS_CRUISER_POOL);
           c.health = c.maxHealth;
           if (c.maxShield > 0) {
@@ -329,7 +339,8 @@ export const deepStrikeMethods = {
     while (i < P.length - 1 && P[i].d < d) i++;
     const a = P[i - 1],
       b = P[i],
-      k = (d - a.d) / (b.d - a.d);
+      span = b.d - a.d,
+      k = span > 1e-6 ? (d - a.d) / span : 0;
     // (the heading turns evenly from one stretch to the next)
     const way = j => Math.atan2(P[j].y - P[j - 1].y, P[j].x - P[j - 1].x);
     const here = way(i),
@@ -360,15 +371,28 @@ export const deepStrikeMethods = {
 
   // The Flagship runs slowly across the defenders' rear for its jump point.
   setupFlagshipCourse(u) {
-    const w = this.world,
-      way = simRandom() < 0.5 ? -1 : 1,
-      cy = (w.min.y + w.max.y) / 2;
+    const w = this.world;
+    let way = simRandom() < 0.5 ? -1 : 1;
+    const cy = (w.min.y + w.max.y) / 2;
     const run = clamp(w.max.y - w.min.y - 2 * ((u.hitA || 500) + 1200), 400, DS_FLAGSHIP_RUN);
-    u.y = cy - (way * run) / 2;
-    const C = this.layCourse([{ x: u.x, y: u.y }, { x: u.x, y: u.y + way * run }], way);
+    const pad = Math.max(260, Math.max(u.hitA || 0, u.hitB || 0) + 120);
+    const safe = this.clearOfHazards(u.x, cy - (way * run) / 2, pad, false, u);
+    u.x = safe.x;
+    u.y = safe.y;
+    const fl = floorAt(w, u.x, u.y);
+    if (Number.isFinite(fl)) {
+      u.z = Math.max(u.z || 0, fl + (u.hitC || 0) - (u.hitZ || 0));
+      this.widenZLeash(u.z + (u.hitC || 0));
+    }
+    let endY = clamp(u.y + way * run, w.min.y + 260, w.max.y - 260);
+    if (Math.abs(endY - u.y) < 400) {
+      way = -way;
+      endY = clamp(u.y + way * run, w.min.y + 260, w.max.y - 260);
+    }
+    const C = this.layCourse([{ x: u.x, y: u.y }, { x: u.x, y: endY }], way);
     u.heading = C.heading;
     u.syncObj?.();
-    this.joinCourse(u);
+    this.joinCourse(u, u.z || 0);
     return C;
   },
 
@@ -403,7 +427,8 @@ export const deepStrikeMethods = {
     this.jumpPoint = { x: pts[48].x, y: pts[48].y, z: 0 };
     CONVOY_PLACES.forEach(([a, b, z], k) => {
       const p = this.coursePoint(a * gapA, b * gapB);
-      const u = this.spawnCapital(st.owner, this.pickFor(st, 'convoy'), p.x, p.y, p.heading, 1.0, 'convoy', false, { exact: true });
+      const safe = this.clearOfHazards(p.x, p.y, Math.max(220, Math.max(hull.hx, hull.hy) + 100), true);
+      const u = this.spawnCapital(st.owner, this.pickFor(st, 'convoy'), safe.x, safe.y, p.heading, 1.0, 'convoy', false, { exact: true });
       if (!u) return;
       u.sfTransport = true;
       u.sfRear = k >= DS_FRONT;
@@ -411,8 +436,11 @@ export const deepStrikeMethods = {
       u.hpDies = false;
       u.sfNoHp = true;
       this.scalePools(u, DS_TRANSPORT_POOL);
-      u.sfFlight = { course: true, along: a * gapA, across: b * gapB, z };
-      u.z = z;
+      const fl = floorAt(w, u.x, u.y);
+      const uz = Number.isFinite(fl) ? Math.max(z, fl + (u.hitC || 0) - (u.hitZ || 0)) : z;
+      if (Number.isFinite(fl)) this.widenZLeash(uz + (u.hitC || 0));
+      u.z = uz;
+      this.joinCourse(u, uz);
       u.syncObj?.();
       st.transports.push(u);
     });
@@ -423,12 +451,16 @@ export const deepStrikeMethods = {
         b = raiders * escB,
         z = k ? -60 : 60;
       const p = this.coursePoint(a, b);
-      const u = this.spawnCapital(st.owner, this.pickFor(st, 'escortFrigate'), p.x, p.y, p.heading, 1.0, 'escort', false, { exact: true });
+      const safe = this.clearOfHazards(p.x, p.y, Math.max(220, Math.max(escort.hx, escort.hy) + 100), true);
+      const u = this.spawnCapital(st.owner, this.pickFor(st, 'escortFrigate'), safe.x, safe.y, p.heading, 1.0, 'escort', false, { exact: true });
       if (!u) continue;
       u.sfCruiser = true;
       this.scalePools(u, DS_ESCORT_POOL);
-      u.sfFlight = { course: true, along: a, across: b, z };
-      u.z = z;
+      const fl = floorAt(w, u.x, u.y);
+      const uz = Number.isFinite(fl) ? Math.max(z, fl + (u.hitC || 0) - (u.hitZ || 0)) : z;
+      if (Number.isFinite(fl)) this.widenZLeash(uz + (u.hitC || 0));
+      u.z = uz;
+      this.joinCourse(u, uz);
       u.syncObj?.();
       st.escorts.push(u);
     }
@@ -654,9 +686,28 @@ export const deepStrikeMethods = {
   // The Tech 5 Starbase, with its own shields and weapons, deep in the defenders' half.
   spawnStation(st, typeName) {
     const t = db.type(typeName);
-    const at = this.placeHull(typeName, st.anchor.x, st.anchor.y, st.index === 0 ? -1 : 1);
+    const flank = st.index === 0 ? -1 : 1;
+    const me = this.hullOf(typeName);
+    const pad = Math.max(260, (me ? Math.max(me.hx, me.hy) : 0) + 120);
+    const safe = this.clearOfHazards(st.anchor.x, st.anchor.y, pad, false, null, flank);
+    let at = this.placeHull(typeName, safe.x, safe.y, flank);
+    // If placeHull clamped back toward an edge hazard, push radially clear and keep the hull in-bounds.
+    if (Math.hypot(at.x - safe.x, at.y - safe.y) > 10) {
+      const pushed = this.clearOfHazards(at.x, at.y, pad, false, null, 0);
+      const mx = (me?.hx || 140) + 120, my = (me?.hy || 140) + 120;
+      at = {
+        x: clamp(pushed.x, this.world.min.x + mx, Math.max(this.world.min.x + mx, this.world.max.x - mx)),
+        y: clamp(pushed.y, this.world.min.y + my, Math.max(this.world.min.y + my, this.world.max.y - my))
+      };
+    }
     const u = this.world.spawn(t, st.owner, at.x, at.y, st.anchor.heading);
     if (!u || u.isSquad) return null;
+    const fl = floorAt(this.world, u.x, u.y);
+    if (Number.isFinite(fl)) {
+      u.z = Math.max(u.z || 0, fl + (u.hitC || 0) - (u.hitZ || 0));
+      this.widenZLeash(u.z + (u.hitC || 0));
+      u.syncObj?.();
+    }
     u.sfRole = 'station';
     // No garrison of its own: the defenders are the battle order the mode sets up (its squadrons and cruisers), so a
     // mod's Starbase launches no patrol craft of its own.
@@ -680,7 +731,7 @@ export const deepStrikeMethods = {
   deepStrikeHitScale(target, from, amount = 0, opts = null) {
     if (target.isFighter && from.isFighter) return this.variant === 'convoy' && target.sfLoad !== undefined ? DS_INTERCEPT : 1;
     const def = this.deepStrikeSides().def;
-    if (target.isFighter && from.sfCruiser && this.variant === 'convoy') return DS_ESCORT_GUNS;
+    if (target.isFighter && from.sfCruiser && this.variant === 'convoy') return DS_ESCORT_GUNS * dsFlakFalloff(from, target);
     if (target.isFighter) return (def && (from === def.target || from.sfCruiser || from.sfTransport) ? DS_GUNS_SCALE : 1) * dsFlakFalloff(from, target);
     if (!def || !(target === def.target || target.sfCruiser || target.sfTransport)) return 1;
     // (told by its load, which stays with it: its shots may still be in flight once it has left the strike)
