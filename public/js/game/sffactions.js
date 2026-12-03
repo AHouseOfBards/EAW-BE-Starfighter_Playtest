@@ -126,7 +126,7 @@ export const SF_FACTIONS = {
         crafts: {
           'X-Wing_Squadron': { arch: 'multirole' },
           'Z-95_Squadron_R': { arch: 'multirole', missiles: 8 },
-          'V-Wing_Squadron_R': { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0, sfHull: 52, sfShield: 35 } },
+          'V-Wing_Squadron_R': { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0, sfHull: 52, sfShield: 35, laserDmg: 7.2, fireCd: 0.105 } },
           'A-Wing_Squadron': { arch: 'interceptor', missiles: 6 },
           'E-Wing_Squadron': { arch: 'multirole' },
           'Y-Wing_Squadron': { arch: 'bomber' },
@@ -220,10 +220,10 @@ export const SF_FACTIONS = {
           { key: 'Boba_Fett_Slave_I', kind: 'hero', name: 'Slave I', role: 'Hero', desc: 'Boba Fett shielded gunship with ion cannons and 12 concussion missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
         ],
         crafts: {
-          TIE_Fighter_Squadron: { arch: 'light', tweak: { sfHull: 80 } },
-          XG1_Starwing_Squadron: { arch: 'heavy', tweak: { sfHull: 70, sfShield: 35, sfEffSpeed: 4.9 } },
+          TIE_Fighter_Squadron: { arch: 'light', tweak: { sfHull: 80, laserDmg: 7.5, fireCd: 0.105 } },
+          XG1_Starwing_Squadron: { arch: 'heavy', tweak: { sfHull: 70, sfShield: 35, sfEffSpeed: 4.9, laserDmg: 3.8, fireCd: 0.21 } },
           TIE_Hunter_Squadron: { arch: 'multirole' },
-          TIE_Interceptor_Squadron: { arch: 'interceptor', tweak: { sfHull: 62 } },
+          TIE_Interceptor_Squadron: { arch: 'interceptor', tweak: { sfHull: 62, laserDmg: 7.5, fireCd: 0.095 } },
           TIE_Avenger_Squadron: { arch: 'interceptor', missiles: 6 },
           TIE_Bomber_Squadron: { arch: 'bomber' },
           TIE_Scimitar_Squadron: { arch: 'bomber' },
@@ -355,10 +355,10 @@ export const SF_FACTIONS = {
           { key: 'Bossk_Houndstooth', kind: 'hero', name: "Hound's Tooth", role: 'Hero', desc: 'Bossk shielded freighter with ion cannons, auto-turret and 10 missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
         ],
         crafts: {
-          Rihkxyrk_Squadron: { arch: 'multirole', missiles: 6 },
+          Rihkxyrk_Squadron: { arch: 'multirole', missiles: 6, tweak: { laserDmg: 7.5, fireCd: 0.115 } },
           'Arc-170_Squadron_U': { arch: 'multirole' },
-          'V-Wing_Squadron_U': { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0, sfHull: 52, sfShield: 35 } },
-          StarViper_Squadron_U: { arch: 'interceptor', tweak: { sfHull: 55, sfShield: 40 } },
+          'V-Wing_Squadron_U': { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0, sfHull: 52, sfShield: 35, laserDmg: 7.2, fireCd: 0.105 } },
+          StarViper_Squadron_U: { arch: 'interceptor', tweak: { sfHull: 55, sfShield: 40, laserDmg: 7.5, fireCd: 0.105 } },
           Hullcracker_Squadron_U: { arch: 'bomber' },
           Skipray_Squadron: { arch: 'heavyBomber' },
           Peggat_Squadron: { arch: 'heroAce' },

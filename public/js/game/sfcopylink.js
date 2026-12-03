@@ -16,10 +16,12 @@ const ON = typeof location === 'undefined' || !new URLSearchParams(location.sear
 // steps in a row it stops using the thread.
 const WAIT_MS = 6,
   GIVE_UP = 30;
-// A shot can come near the pilot when its way passes within REACH of where they are, plus as far as their craft can fly
-// (PILOT_SPEED a second) by the time the shot gets there.
+// A shot is near the pilot when it is within REACH of their craft, plus as far as it and the craft (PILOT_SPEED a
+// second) can fly towards each other in NEAR_STEPS steps.
 const REACH = 500,
-  PILOT_SPEED = 1200;
+  PILOT_SPEED = 1200,
+  NEAR_STEPS = 2,
+  TICK = 1 / 30;
 
 export function wantsCopyWorker(net) {
   return ON && net.role === 'client' && !net.cfg.inWorker && !!net.world.starfighterMode && typeof SharedArrayBuffer === 'function' && !!globalThis.crossOriginIsolated;
@@ -36,7 +38,7 @@ export class SfCopyLink {
     this.ready = false; // the thread has its copy
     this.live = false; // new shots go to the thread
     this.k = 0; // how far the frame being drawn is between the last two steps (main.js present)
-    this.stats = { steps: 0, waited: 0, waitMs: 0, flownHere: 0, overflow: 0, strikes: 0, pilotHits: 0 };
+    this.stats = { steps: 0, waited: 0, waitMs: 0, flownHere: 0, overflow: 0, strikes: 0, pilotHits: 0, claimed: 0 };
     this.misses = 0;
     this.ctl = new Int32Array(new SharedArrayBuffer(4 * (COPY.LATEST + 1)));
     this.rowBuf = new SharedArrayBuffer(8 * COPY.SLOTS * COPY.ROW_CAP * COPY.ROW);
@@ -299,37 +301,55 @@ export class SfCopyLink {
     st.missing += Math.abs(c.rows.size - seen);
   }
 
-  // Whether a new shot is this page's to fly: one of its pilot's, a homing one, or one whose way comes near enough.
+  // Whether a new shot is this page's to fly: one of its pilot's, a homing one, or one near the pilot (claim takes the
+  // thread's shots that come near later).
   local(p) {
     if (p.homing || p.remote || p.missile || p.wait > 0 || p.point || p.path) return true;
-    const w = this.world,
-      id = w.possessedEntityId,
-      u = id ? this.net.byId.get(id) : null;
+    const id = this.world.possessedEntityId;
     if (p.from && id && p.from.id === id) return true;
-    let px, py, pz;
+    const at = this.near();
+    return !at || this.isNear(p, at);
+  }
+
+  // Where the page's shots are wanted: around the pilot's craft, or the camera without one (null when neither is known).
+  near() {
+    const id = this.world.possessedEntityId,
+      u = id ? this.net.byId.get(id) : null,
+      at = (this.nearAt ||= { x: 0, y: 0, z: 0 });
     if (u && !u.dead) {
-      px = u.x;
-      py = u.y;
-      pz = u.z || 0;
-    } else {
-      const c = this.game.renderer?.camera?.position;
-      if (!c) return true;
-      px = c.x;
-      py = c.y;
-      pz = c.z;
+      at.x = u.x;
+      at.y = u.y;
+      at.z = u.z || 0;
+      return at;
     }
+    const c = this.game.renderer?.camera?.position;
+    if (!c) return null;
+    at.x = c.x;
+    at.y = c.y;
+    at.z = c.z;
+    return at;
+  }
+
+  isNear(p, at) {
     const sp = p.speed || Math.hypot(p.vx, p.vy, p.vz);
-    if (!(sp > 0)) return true;
-    const ux = p.vx / sp,
-      uy = p.vy / sp,
-      uz = p.vz / sp,
-      len = p.reach > 0 ? Math.max(0, p.reach - (p.flown || 0)) : p.life > 0 ? sp * Math.max(0, p.life - (p.age || 0)) : 1e5,
-      t = Math.max(0, Math.min(len, (px - p.x) * ux + (py - p.y) * uy + (pz - p.z) * uz)),
-      dx = p.x + ux * t - px,
-      dy = p.y + uy * t - py,
-      dz = p.z + uz * t - pz;
-    const near = REACH + PILOT_SPEED * (t / sp);
-    return dx * dx + dy * dy + dz * dz < near * near;
+    if (!(sp >= 0) || !(sp < Infinity)) return true;
+    const d = REACH + NEAR_STEPS * TICK * (sp + PILOT_SPEED),
+      dx = p.x - at.x,
+      dy = p.y - at.y,
+      dz = p.z - at.z;
+    return !(dx * dx + dy * dy + dz * dz >= d * d);
+  }
+
+  // After a step's answer: each of the thread's shots that has come near is the page's to fly from the next step on,
+  // from where the thread has it (the thread's copy flies every shot, and goes on with its own; what it says of this
+  // one is not heard any more).
+  claim() {
+    const at = this.near();
+    for (const [id, p] of this.remote)
+      if (!p.copyGone && (!at || this.isNear(p, at))) {
+        this.remote.delete(id);
+        this.stats.claimed++;
+      }
   }
 
   // Just before the frame is drawn: the steps ended since the last frame, played from the thread's answers.
@@ -383,6 +403,7 @@ export class SfCopyLink {
     }
     this.stats.steps += this.seq - this.done;
     this.done = this.seq;
+    this.claim();
     this.drop();
   }
 

@@ -189,7 +189,7 @@ export const LESSONS = [
   {
     id: 'views',
     title: 'VIEWS',
-    text: 'SWITCH BETWEEN COCKPIT AND CHASE VIEW WITH {FLIGHT_CAMERA} · HOLD {FLIGHT_LOOK_BEHIND} TO LOOK BEHIND',
+    text: '{FLIGHT_CAMERA} SWITCHES BETWEEN CHASE, COCKPIT AND HULL VIEWS · HOLD {FLIGHT_LOOK_BEHIND} TO LOOK BEHIND',
     unlock: ['FLIGHT_CAMERA', 'FLIGHT_LOOK_BEHIND'],
     start: (c, s) => (s.from = c.fi.cameraMode),
     done: (c, s) => {

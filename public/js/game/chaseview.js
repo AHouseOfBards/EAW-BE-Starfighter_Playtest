@@ -30,7 +30,11 @@ const _box = new THREE.Box3(),
   _cpQ = new THREE.Quaternion(),
   _chaseQ = new THREE.Quaternion(),
   _freeQ = new THREE.Quaternion(),
-  _freeEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+  _freeEuler = new THREE.Euler(0, 0, 0, 'YXZ'),
+  _hullEye = new THREE.Vector3(),
+  _hullQ = new THREE.Quaternion(),
+  // (the hull camera looks a little down at the craft's back)
+  _hullTip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.2);
 const ease = t => t * t * (3 - 2 * t);
 
 // The speed streaks' pictures (ChaseView._makeVfxTexture), by kind.
@@ -44,7 +48,7 @@ export class ChaseView {
     this.yaw = 0;
     this.pitch = 0.18;
     this.roll = 0;
-    this.mode = 'orbit'; // 'orbit' | 'chase' | 'cockpit'
+    this.mode = 'orbit'; // 'orbit' | 'chase' | 'cockpit' | 'hull'
     this.flightPose = null;
     this.lookBehind = false;
     this.behindBlend = 0;
@@ -64,6 +68,7 @@ export class ChaseView {
     this.boosting = false;
     this.cockpit = null;
     this.cockpitBlend = 0; // smooth 0 (chase) <-> 1 (cockpit) transition
+    this.hullBlend = 0; // smooth 0 <-> 1 (the hull camera, on the craft's back)
     this.prevSpeed = null;
     this.accelNorm = 0; // smoothed -1 (braking) .. +1 (hard accel)
     this.mfdState = null;
@@ -394,7 +399,7 @@ export class ChaseView {
     const sk = this.skim || 0;
     const spd = (this.speedNorm || 0) + sk * 0.6;
     const entryGate = this.k >= 0.96 ? Math.min(1, (this.k - 0.96) / 0.04) : 0;
-    const inFlight = this.on && (this.mode === 'chase' || this.mode === 'cockpit') && entryGate > 0.01;
+    const inFlight = this.on && (this.mode === 'chase' || this.mode === 'cockpit' || this.mode === 'hull') && entryGate > 0.01;
 
     if (!inFlight) {
       group.visible = false;
@@ -590,6 +595,9 @@ export class ChaseView {
     const stepCp = dtReal / 0.28;
     if (this.cockpitBlend < wantCockpit) this.cockpitBlend = Math.min(1, this.cockpitBlend + stepCp);
     else if (this.cockpitBlend > wantCockpit) this.cockpitBlend = Math.max(0, this.cockpitBlend - stepCp);
+    const wantHull = this.on && this.mode === 'hull' && !this.lookBehind ? 1 : 0;
+    if (this.hullBlend < wantHull) this.hullBlend = Math.min(1, this.hullBlend + stepCp);
+    else if (this.hullBlend > wantHull) this.hullBlend = Math.max(0, this.hullBlend - stepCp);
 
     // Track smoothly-sampled longitudinal acceleration (change-gated so 30Hz sim ticks never cause 60/144Hz camera stutter.)
     if (this.flightPose && !this.paused) {
@@ -616,11 +624,11 @@ export class ChaseView {
     }
 
     if (this.baseFov && cam.updateProjectionMatrix) {
-      const isFlight = this.on && (this.mode === 'chase' || this.mode === 'cockpit');
+      const isFlight = this.on && (this.mode === 'chase' || this.mode === 'cockpit' || this.mode === 'hull');
       const targetFov = isFlight
         ? this.baseFov - 4 + this.speedNorm * 10 + this.boosting * 16 + this.accelNorm * 8 + (this.skim || 0) * 4
         : this.baseFov;
-      const targetNear = isFlight ? (this.cockpitBlend > 0.5 ? 0.12 : 1.5) : this.baseNear;
+      const targetNear = isFlight ? (this.cockpitBlend > 0.5 ? 0.12 : this.hullBlend > 0.05 ? 0.25 : 1.5) : this.baseNear;
       const projLerp = this.paused ? 0 : Math.min(1, 1 - Math.exp(-11 * dtReal));
       if (this.curFov === undefined) this.curFov = cam.fov || this.baseFov;
       if (!this.paused && Math.abs(this.curFov - targetFov) > 0.04) {
@@ -646,7 +654,7 @@ export class ChaseView {
     }
     const p = this.pivot,
       fp = this.flightPose;
-    if (fp && (this.mode === 'chase' || this.mode === 'cockpit')) {
+    if (fp && (this.mode === 'chase' || this.mode === 'cockpit' || this.mode === 'hull')) {
       const ch = Math.cos(fp.heading),
         sh = Math.sin(fp.heading),
         cp = Math.cos(fp.pitch),
@@ -680,6 +688,11 @@ export class ChaseView {
       _freeEuler.set(fpitch, fy, 0, 'YXZ');
       _freeQ.setFromEuler(_freeEuler);
       _cpQ.copy(_shipQ).multiply(_freeQ);
+      // The hull camera: fixed low on the craft's back, well behind the cockpit and a little left of its middle (an
+      // X-wing's astromech is just ahead and to the right), looking ahead along the hull and tipped down a little, so the
+      // hull fills the bottom of the frame. It turns and rolls with the craft, with no lag.
+      _hullEye.set(p.x, p.y, p.z).addScaledVector(_fwd, -this.size * 0.7).addScaledVector(_up, this.size * 0.3).addScaledVector(_right, -this.size * 0.12);
+      _hullQ.copy(_shipQ).multiply(_hullTip).multiply(_freeQ);
 
       // Compute 3rd-person chase pose with silky wrap-safe angle spring directly chasing ship heading/pitch
       // (zero 30Hz input step jitter: smooth at 60/120/144Hz.).
@@ -799,8 +812,9 @@ export class ChaseView {
       _chaseQ.copy(cam.quaternion);
 
       // Desired flight pose (interpolated smoothly between 3rd-person chase and 1st-person cockpit)
-      const desiredEye = _from.lerpVectors(_eye, _cpEye, cpT);
-      const desiredQ = _chaseQ.clone().slerp(_cpQ, cpT);
+      const hT = ease(this.hullBlend);
+      const desiredEye = _from.lerpVectors(_eye, _cpEye, cpT).lerp(_hullEye, hT);
+      const desiredQ = _chaseQ.clone().slerp(_cpQ, cpT).slerp(_hullQ, hT);
 
       // Smoothly blend RTS entry swoop AND/or wingman/squadron transfer glide
       if (enterS < 0.999) {

@@ -1393,7 +1393,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         this.nameText = displayName(fighter.type, 'STARFIGHTER');
       }
       const look = (this.cardLook ||= {});
-      look.cam = flightInput.cameraMode === 'cockpit' ? 'COCKPIT' : 'CHASE';
+      look.cam = flightInput.cameraMode === 'cockpit' ? 'COCKPIT' : flightInput.cameraMode === 'hull' ? 'HULL' : 'CHASE';
       look.foils = state.hasSFoils !== false ? (flightInput.sFoils ? 'open' : 'cruise') : state.hasAutoTurret ? 'turret' : '';
       look.name = this.nameText;
       look.wing = `WING: ${wingmanOrder || 'ENGAGE AT WILL'} · ${wingmanFormation || 'DAGGERS'} (${wingmanSpacing || 'REGULAR'})`;
@@ -1624,7 +1624,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             [keysText('FLIGHT_LEVEL'), 'Auto-Level'],
             [keysText('FLIGHT_INVERT'), 'Invert Pitch'],
             [keysText('FLIGHT_SFOILS'), 'Toggle S-Foils'],
-            [keysText('FLIGHT_CAMERA'), '1st / 3rd Cam'],
+            [keysText('FLIGHT_CAMERA'), 'Camera View'],
             [keysText('FLIGHT_LOOK_BEHIND') + ' (Hold)', 'Look Behind'],
             ['Mid Mouse', '360° Free Look'],
             [keysText('FLIGHT_HUD'), 'Toggle HUD']
@@ -1665,7 +1665,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ['LT', 'Target Ahead'],
             ['A', 'Cycle Hardpoint'],
             ['X', 'Toggle S-Foils'],
-            ['Y', '1st / 3rd Cam'],
+            ['Y', 'Camera View'],
             ['R3 (Hold)', 'Look Behind'],
             ['B (Tap)', 'Auto-Level'],
             ...(state.sfMode ? [] : [['B (Hold)', 'Return to RTS']]),
