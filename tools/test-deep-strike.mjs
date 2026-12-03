@@ -338,6 +338,7 @@ const strikeOn = (r, target) => {
     const expected = hb.sf.humanBomberHitLoad(bomber) * DS_STRIKE.cruiser * c.maxHealth;
     assert(Math.abs(dealt - expected) < expected * 0.15, `human bomber torpedo counts toward strike (dealt ${Math.round(dealt)}, expected ~${Math.round(expected)})`);
     assert.equal(hb.sf.deepStrikeHitScale(c, bomber, 100, {}), DS_PILOT_SCALE, 'human bomber blasters keep DS_PILOT_SCALE');
+    assert.equal(hb.sf.deepStrikeHitScale(c, bomber, 100, { proj: torp, damageType: torp.str('Damage_Type'), shields: false, blast: true }), DS_PILOT_SCALE, 'human bomber splash does not multiply strike hits');
     const fighterSq = hb.w.spawn(db.type(fKey), hb.p0, 0, 0, 0);
     const fighter = fighterSq.fighters[0];
     fighter.sfPiloted = true;

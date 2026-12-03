@@ -785,8 +785,8 @@ export const deepStrikeMethods = {
     if (!def || !(target === def.target || target.sfCruiser || target.sfTransport)) return 1;
     // (told by its load, which stays with it: its shots may still be in flight once it has left the strike)
     if (from.sfLoad !== undefined) return this.strikeHit(target, from, amount, opts) || DS_STRIKE_GUNS;
-    // A human pilot flying a bomber counts toward the strike on torpedo hits just as an AI strike bomber does.
-    const humanLoad = this.humanBomberHitLoad(from);
+    // A human pilot flying a bomber counts toward the strike on direct torpedo/bomb hits just as an AI strike bomber does.
+    const humanLoad = opts?.blast ? 0 : this.humanBomberHitLoad(from);
     if (humanLoad > 0) {
       const k = this.strikeHit(target, from, amount, opts, humanLoad);
       if (k > 0) return k;
