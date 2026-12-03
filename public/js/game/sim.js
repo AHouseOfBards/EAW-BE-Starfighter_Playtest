@@ -1756,12 +1756,13 @@ export class Unit {
     // engine card for one point, off to one side, so in a Starfighter mode only a fighter's corners that all but
     // coincide are one.
     const near = this.isFighter && this.world?.starfighterMode && pos.count <= 64 ? this.model.radius * 0.02 : 0;
-    // (every unit of a type works out the same points from the same mesh: they are kept per mesh geometry, by what
-    // else they depend on, and shared; nothing changes them)
-    let byGeo = proxyPointsKept.get(pos);
-    if (!byGeo) proxyPointsKept.set(pos, (byGeo = new Map()));
-    const key = `${pos.version}|${this.scale}|${near}|${mw.join(',')}|${pw[12]},${pw[13]},${pw[14]}`;
-    const kept = byGeo.get(key);
+    // (in a Starfighter mode every unit of a type works out the same points from the same mesh: they are kept per mesh
+    // geometry, by what else they depend on, and shared; nothing changes them)
+    const share = !!this.world?.starfighterMode;
+    let byGeo = share ? proxyPointsKept.get(pos) : null;
+    if (share && !byGeo) proxyPointsKept.set(pos, (byGeo = new Map()));
+    const key = share ? `${pos.version}|${this.scale}|${near}|${mw.join(',')}|${pw[12]},${pw[13]},${pw[14]}` : '';
+    const kept = share ? byGeo.get(key) : undefined;
     if (kept !== undefined) return (proxy.points = kept);
     const seen = new Set(),
       pts = [];
@@ -1779,7 +1780,7 @@ export class Unit {
     }
     const step = Math.max(1, Math.ceil(pts.length / 40));
     proxy.points = pts.filter((_, i) => i % step === 0);
-    byGeo.set(key, proxy.points);
+    if (share) byGeo.set(key, proxy.points);
     return proxy.points;
   }
 
