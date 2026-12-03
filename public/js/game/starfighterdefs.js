@@ -2,7 +2,7 @@
 // shows, and its engine nozzles (read from its model, sfengines.js). A craft takes its class's profile by name.
 
 import { getModelData } from '../model.js';
-import { craftEngines, rearOf } from './sfengines.js';
+import { craftEngines, livePoints, rearOf } from './sfengines.js';
 
 export const STARFIGHTER_PROFILES = {
   xwing: {
@@ -844,29 +844,17 @@ const MODEL_NOZZLES = {
   uv_houndstooth: [[-31, 1.4, -2.4]], // the lip at the back of its hull
   nv_virago: [[-6.5, 1, 0]],
   cis_vulturetrf: [[-6.4, 0.3, 0]],
-  // Empire at War Remake 4.0 (models whose additive glow meshes extend behind the hull box or include extra lights)
-  rebel_x_wing: [[-10.5, 1.4, 0.7], [-10.5, 1.4, -0.7]],
-  rebel_b_wing: [[-5.5, 0.6, -1.5], [-5.5, 0.6, 1.5]],
-  rebel_cutlass: [[-10.8, 3.6, 0]],
-  'neutral_republic_z95_headhunter': [[-6.2, 2.5, 0]],
-  neutral_mandalorian_starviper: [[-7.2, 1.5, 0]],
-  neutral_mandalorian_starviper_black: [[-7.2, 1.5, 0]],
+  // Empire at War Remake 4.0 (a model whose glow meshes are mostly running lights)
   empire_tie_avenger: [[-5.0, 0.8, 0]]
 };
 
-// Models in MODEL_NOZZLES whose glow meshes should be overridden instead of used as fallback.
-const OVERRIDE_NOZZLES = new Set([
-  'rebel_x_wing',
-  'rebel_b_wing',
-  'rebel_cutlass',
-  'neutral_republic_z95_headhunter',
-  'neutral_mandalorian_starviper',
-  'neutral_mandalorian_starviper_black',
-  'empire_tie_avenger'
-]);
+// Models in MODEL_NOZZLES whose glow meshes should be overridden instead of used as fallback (the Remake TIE Avenger's
+// glow is mostly running lights).
+const OVERRIDE_NOZZLES = new Set(['empire_tie_avenger']);
 
 // A craft's engine nozzles in its own frame at its scale (x forward, y left, z up): where its model puts its engines
-// (sfengines.js), blended between the S-foils-open and closed sets by `foilBlend` (1 open). `hasEffect(name)` says
+// (sfengines.js), blended between the S-foils-open and closed sets by `foilBlend` (1 open); glow-mesh engines instead
+// follow the model's current pose (livePoints), as its glow does. `hasEffect(name)` says
 // whether a particle effect a model names exists; points from one that does not are left out. A model with no
 // engines of its own takes the ones listed for it (MODEL_NOZZLES), else its class's pattern (fallbackNozzles, sized to
 // the craft), set on the back of its hull.
@@ -877,8 +865,9 @@ export function engineNozzlesForUnit(unit, foilBlend = 1, hasEffect = null) {
   const stem = mdlName?.toLowerCase().replace(/\.alo$/, '');
   if (OVERRIDE_NOZZLES.has(stem)) return MODEL_NOZZLES[stem].flatMap(([x, y, z]) => [{ x, y, z }, { x, y: -y, z }]);
   const e = craftEngines(unit?.rawModel || (mdlName ? getModelData(mdlName) : null));
-  for (const { open, closed } of e?.sets || []) {
+  for (const { open: rest, closed, source } of e?.sets || []) {
     const t = closed ? Math.max(0, Math.min(1, foilBlend)) : 1,
+      open = source === 'glow' ? livePoints(rest, unit?.model) : rest,
       out = [];
     open.forEach((o, i) => {
       if (o.effect && hasEffect && !hasEffect(o.effect)) return;

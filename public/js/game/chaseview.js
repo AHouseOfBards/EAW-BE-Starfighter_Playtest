@@ -8,6 +8,9 @@ const LOOK = 0.0025;
 const PITCH_LO = -0.6,
   PITCH_HI = 1.2;
 const LIFT = 0.2;
+// How strongly speed, cruise, boost and acceleration show in flight: the widening view, the camera's pull back, the dust
+// and the slipstream streaks.
+const FEEL = 1.3;
 // The chase view in the Starfighter modes: how fast it comes round after the craft (a second), also on boost, how far
 // behind it can be left (radians), and how far it leans into a turn. The lean is on a spring, so it swings a little
 // past and settles.
@@ -410,8 +413,8 @@ export class ChaseView {
 
     // Freeze phases cleanly when paused (dtReal === 0) so there is zero jitter.
     if (dtReal > 0) {
-      this.dustPhase = (this.dustPhase + dtReal * (0.28 + spd * 0.85 + bv * 1.45 + acc * 0.45)) % 1000;
-      this.speedPhase = (this.speedPhase + dtReal * (1.05 + spd * 1.65 + bv * 4.4 + acc * 2.1)) % 1000;
+      this.dustPhase = (this.dustPhase + dtReal * (0.28 + (spd * 0.85 + bv * 1.45 + acc * 0.45) * FEEL)) % 1000;
+      this.speedPhase = (this.speedPhase + dtReal * (1.05 + (spd * 1.65 + bv * 4.4 + acc * 2.1) * FEEL)) % 1000;
     }
 
     group.visible = true;
@@ -426,7 +429,7 @@ export class ChaseView {
       dustMesh.visible = false;
     } else {
       dustMesh.visible = true;
-      const dustOp = (0.14 + Math.min(1, spd * 0.72 + bv * 0.28) * 0.14) * entryGate;
+      const dustOp = (0.14 + Math.min(1, spd * 0.72 + bv * 0.28) * 0.14 * FEEL) * entryGate;
       dustMesh.material.opacity = dustOp;
       const pos = dustMesh.geometry.attributes.position.array;
       const col = dustMesh.geometry.attributes.color.array;
@@ -435,7 +438,7 @@ export class ChaseView {
       const spanZ = cp ? 38.0 : 56.0;
       const minRad = cp ? 2.6 : 8.5;
       const radSpan = cp ? 11.5 : 20.0;
-      const baseLen = 0.24 + spd * 0.95 + bv * 0.75 + acc * 0.35;
+      const baseLen = 0.24 + (spd * 0.95 + bv * 0.75 + acc * 0.35) * FEEL;
       const baseHalfW = cp ? 0.058 : 0.098;
       for (let i = 0; i < count; i++) {
         const o = i * 18;
@@ -497,18 +500,18 @@ export class ChaseView {
     const accelRaw = Math.max(0, (acc - 0.1) / 0.9);
     const accelSmooth = accelRaw * accelRaw * (3 - 2 * accelRaw);
     const topCruiseWhisper = Math.max(0, (spd - 0.86) / 0.14) * 0.16;
-    const slipIntensity = Math.min(1, accelSmooth * 0.72 + bv * 0.96 + topCruiseWhisper + sk * 0.7) * entryGate;
+    const slipIntensity = Math.min(FEEL, (accelSmooth * 0.72 + bv * 0.96 + topCruiseWhisper + sk * 0.7) * FEEL) * entryGate;
 
     if (slipIntensity <= 0.025) {
       slipMesh.visible = false;
     } else {
       slipMesh.visible = true;
-      slipMesh.material.opacity = Math.min(0.54, slipIntensity * 0.52);
+      slipMesh.material.opacity = Math.min(0.54 * FEEL, slipIntensity * 0.52);
       const pos = slipMesh.geometry.attributes.position.array;
       const col = slipMesh.geometry.attributes.color.array;
       const count = pos.length / 18;
       const activeCount = Math.max(4, Math.min(count, Math.round(count * Math.min(1, 0.22 + slipIntensity * 0.85))));
-      const baseLen = 2.4 + slipIntensity * 7.2 + bv * 5.2;
+      const baseLen = 2.4 + slipIntensity * 7.2 + bv * 5.2 * FEEL;
       const baseHalfW = (cp ? 0.065 : 0.105) + slipIntensity * (cp ? 0.055 : 0.085) + bv * (cp ? 0.03 : 0.045);
       const nearZ = cp ? 4.4 : 15.5;
       const spanZ = cp ? 34.0 : 48.0;
@@ -626,7 +629,7 @@ export class ChaseView {
     if (this.baseFov && cam.updateProjectionMatrix) {
       const isFlight = this.on && (this.mode === 'chase' || this.mode === 'cockpit' || this.mode === 'hull');
       const targetFov = isFlight
-        ? this.baseFov - 4 + this.speedNorm * 10 + this.boosting * 16 + this.accelNorm * 8 + (this.skim || 0) * 4
+        ? this.baseFov - 4 + (this.speedNorm * 10 + this.boosting * 16 + this.accelNorm * 8 + (this.skim || 0) * 4) * FEEL
         : this.baseFov;
       const targetNear = isFlight ? (this.cockpitBlend > 0.5 ? 0.12 : this.hullBlend > 0.05 ? 0.25 : 1.5) : this.baseNear;
       const projLerp = this.paused ? 0 : Math.min(1, 1 - Math.exp(-11 * dtReal));
@@ -748,7 +751,7 @@ export class ChaseView {
         sy = Math.sin(eyeYaw),
         cop = Math.cos(orbPitch),
         sop = Math.sin(orbPitch);
-      const accelPull = this.accelNorm * 14 + this.boosting * 20 + (this.speedNorm - 0.5) * 8;
+      const accelPull = (this.accelNorm * 14 + this.boosting * 20 + (this.speedNorm - 0.5) * 8) * FEEL;
       const orbDist = Math.max(this.dist * (0.82 + 0.32 * this.behindBlend) + accelPull, this.size * 3.1);
       const isPaused = !!this.paused;
       const shake = isPaused ? 0 : this.boosting > 0.15 ? (this.boosting - 0.15) * 0.14 : 0;
@@ -756,7 +759,8 @@ export class ChaseView {
       const shZ = shake ? Math.cos(now * 0.058) * shake : 0;
       const lift = (this.centerZOffset || 0) + this.height * 0.92;
       _eye.set(p.x - cy * cop * orbDist + shX + cu.x * lift, p.y - sy * cop * orbDist + cu.y * lift, p.z - sop * orbDist + shZ + cu.z * lift);
-      // Bound 3rd-person chase camera outside capital ships, space stations, turrets, and asteroids.
+      // The chase camera stays outside capital ships, space stations, turrets and rocks (the map's decorations too): it
+      // comes in along its line to the craft at once when something is in the way, and goes back out smoothly.
       if (world && typeof world.meshStepNormal === 'function' && world.units) {
         const dx = _eye.x - p.x,
           dy = _eye.y - p.y,
@@ -764,7 +768,9 @@ export class ChaseView {
         const rayLen = Math.hypot(dx, dy, dz);
         let bestFrac = 1.0;
         if (rayLen > 1) {
-          for (const obs of world.units) {
+          const scenery = world.starfighterMode && world.sfScenery;
+          for (let i = 0, n = world.units.length + (scenery ? scenery.length : 0); i < n; i++) {
+            const obs = i < world.units.length ? world.units[i] : scenery[i - world.units.length];
             if (!obs || obs.dead || obs.isFighter) continue;
             if (obs.type && (obs.type.bool('Is_Nebula') || obs.type.bool('Is_Ion_Storm'))) continue;
             const reach = Math.max(obs.hitRadius || 0, obs.collR || 0, obs.visualRadius || 0, obs.hitA || 0, obs.hitB || 0) + rayLen + 20;
@@ -780,8 +786,7 @@ export class ChaseView {
           }
         }
         const curFrac = this.camClipFrac ?? 1.0;
-        const rate = bestFrac < curFrac ? 24 : 7;
-        this.camClipFrac = curFrac + (bestFrac - curFrac) * Math.min(1, 1 - Math.exp(-rate * dtReal));
+        this.camClipFrac = bestFrac < curFrac ? bestFrac : curFrac + (bestFrac - curFrac) * Math.min(1, 1 - Math.exp(-7 * dtReal));
         if (this.camClipFrac < 0.999) {
           _eye.set(p.x + dx * this.camClipFrac, p.y + dy * this.camClipFrac, p.z + dz * this.camClipFrac);
         }

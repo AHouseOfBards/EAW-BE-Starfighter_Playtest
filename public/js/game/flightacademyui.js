@@ -57,7 +57,6 @@ const PAD = {
   FLIGHT_WING_ATTACK: 'D-PAD UP',
   FLIGHT_WING_COVER: 'D-PAD DOWN',
   FLIGHT_WING_FORM: 'D-PAD LEFT',
-  FLIGHT_TARGET_CYCLE: 'LT',
   FLIGHT_WING_FORMATION: 'D-PAD RIGHT',
   FLIGHT_WING_SPACING: 'LB + D-PAD UP',
   FLIGHT_CONTROLS: 'VIEW',
@@ -73,23 +72,43 @@ export function controlName(id, pad = false) {
   return k.length ? k.map(keyName).join(' / ').toUpperCase() : 'UNBOUND';
 }
 
-// Fills a lesson's {CONTROL} places.
-export const lessonText = (text, pad = false) => text.replace(/\{([A-Z_]+)\}/g, (_, id) => controlName(id, pad));
+// Fills a lesson's {CONTROL} places, each name marked (KEY_OPEN, KEY_CLOSE) to be shown in bold. {=WORDS} marks
+// words that name a control as they are (the controller's sticks).
+export const KEY_OPEN = '',
+  KEY_CLOSE = '';
+export const lessonText = (text, pad = false) =>
+  text.replace(/\{(=[^}]+|[A-Z_]+)\}/g, (_, id) => KEY_OPEN + (id[0] === '=' ? id.slice(1) : controlName(id, pad)) + KEY_CLOSE);
+
+// A lesson's text as HTML: the control names in bold.
+const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+const lessonHtml = words =>
+  words
+    .replace(/[&<>"]/g, ch => ESC[ch])
+    .replaceAll(KEY_OPEN, '<b>')
+    .replaceAll(KEY_CLOSE, '</b>');
+
+// A lesson's text for this craft and input: `padText` where the controller works differently (sticks, a shared
+// target button), else `text`; either may be a function of the lesson's context.
+export function lessonTextFor(L, c, pad) {
+  const t = pad && L.padText ? L.padText : L.text;
+  return lessonText(typeof t === 'function' ? t(c) : t, pad);
+}
 
 // The lessons, in order. `unlock`: the controls it teaches (they stay unlocked). `needs`: whether this craft has what it
 // teaches. `start`: what happens as it begins. `done`: whether its task is done (`s` is the lesson's own state). `wait`:
 // a lesson with no task moves on after this many seconds. A title or text can depend on the craft (a function of `c`).
+// `padText`: the text when the pilot flies with a controller, where it works differently from the keys.
 export const LESSONS = [
   {
     id: 'welcome',
     title: 'FLIGHT ACADEMY',
-    text: 'YOUR CRAFT CANNOT BE DESTROYED · EACH LESSON UNLOCKS NEW CONTROLS · {FLIGHT_CONTROLS} SHOWS THEM ALL',
+    text: 'EACH LESSON UNLOCKS THE CONTROLS IT TEACHES · {FLIGHT_CONTROLS} SHOWS EVERY CONTROL',
     wait: 9
   },
   {
     id: 'hud',
     title: 'YOUR HUD',
-    text: 'THE TOP BAR SHOWS THE BATTLE · YOUR CRAFT AND RADAR ARE BOTTOM RIGHT · THE MAP IS BOTTOM LEFT',
+    text: 'THE BATTLE IS AT THE TOP · YOUR CRAFT, SHIELDS AND RADAR BOTTOM RIGHT · THE MAP BOTTOM LEFT',
     wait: 9
   },
   {
@@ -104,6 +123,7 @@ export const LESSONS = [
     id: 'throttle',
     title: 'THROTTLE',
     text: 'FULL THROTTLE WITH {FLIGHT_THROTTLE_UP} · THEN SLOW TO A THIRD WITH {FLIGHT_THROTTLE_DOWN}',
+    padText: 'PUSH THE {=LEFT STICK} UP FOR FULL THROTTLE · THEN PULL IT DOWN TO SLOW TO A THIRD',
     unlock: ['FLIGHT_THROTTLE_UP', 'FLIGHT_THROTTLE_DOWN'],
     done: (c, s) => {
       if (c.fi.throttle > 0.95) s.full = true;
@@ -114,20 +134,21 @@ export const LESSONS = [
     id: 'roll',
     title: 'ROLL',
     text: 'ROLL LEFT WITH {FLIGHT_ROLL_LEFT} AND RIGHT WITH {FLIGHT_ROLL_RIGHT} · {FLIGHT_LEVEL} LEVELS YOU OUT',
+    padText: 'ROLL WITH THE {=LEFT STICK}, LEFT AND RIGHT · TAP {FLIGHT_LEVEL} TO LEVEL OUT',
     unlock: ['FLIGHT_ROLL_LEFT', 'FLIGHT_ROLL_RIGHT', 'FLIGHT_LEVEL'],
     done: (c, s) => (s.left || 0) > 0.5 && (s.right || 0) > 0.5 && !!s.levelled
   },
   {
     id: 'boost',
     title: 'BOOST',
-    text: 'HOLD {FLIGHT_BOOST} TO BOOST · IT DRAINS, THEN REFILLS',
+    text: 'HOLD {FLIGHT_BOOST} TO BOOST · THE BOOST BAR DRAINS, THEN REFILLS',
     unlock: ['FLIGHT_BOOST'],
     done: (c, s) => (s.boost || 0) > 1.5
   },
   {
     id: 'sfoils',
     title: 'S-FOILS',
-    text: 'CLOSE YOUR S-FOILS WITH {FLIGHT_SFOILS} TO FLY FASTER · OPEN THEM AGAIN TO FIRE',
+    text: '{FLIGHT_SFOILS} CLOSES YOUR S-FOILS TO FLY FASTER · OPEN THEM AGAIN TO FIRE',
     unlock: ['FLIGHT_SFOILS'],
     needs: c => shipHasSFoils(c.lead),
     done: (c, s) => {
@@ -138,7 +159,7 @@ export const LESSONS = [
   {
     id: 'cruise',
     title: 'CRUISE',
-    text: 'TURN TOWARD THE TARGET SHIP · HOLD FULL THROTTLE AND FLY STRAIGHT TO CRUISE · FIRING OR A HARD TURN ENDS IT',
+    text: 'FACE THE TARGET SHIP · HOLD FULL THROTTLE AND FLY STRAIGHT TO CRUISE · FIRING OR A HARD TURN DROPS YOU OUT',
     // (done once the craft has cruised and is near the ship, where the next lessons are flown)
     done: (c, s) => {
       if (cruiseShare(c.lead, c.lead.maxSpeed * sfCraftFlight(c.lead.type).pace) > CRUISE_SHARE) s.cruised = true;
@@ -148,7 +169,7 @@ export const LESSONS = [
   {
     id: 'fire',
     title: 'BLASTERS',
-    text: 'FIRE AT THE TARGET SHIP WITH {FIRE} · LET GO BEFORE YOUR BLASTERS OVERHEAT',
+    text: 'FIRE AT THE TARGET SHIP WITH {FIRE} · STOP BEFORE YOUR BLASTERS OVERHEAT',
     unlock: ['FIRE'],
     done: c => heatOf(c.lead, c.world.time) > 0.5
   },
@@ -156,13 +177,14 @@ export const LESSONS = [
     id: 'target',
     title: 'TARGET THE SHIP',
     text: 'TARGET THE SHIP · {FLIGHT_TARGET} TARGETS WHAT IS AHEAD · {FLIGHT_NEAREST} THE NEAREST ENEMY',
+    padText: 'AIM AT THE SHIP AND PRESS {FLIGHT_TARGET} TO TARGET IT · {FLIGHT_NEAREST} TARGETS THE NEAREST ENEMY',
     unlock: ['FLIGHT_TARGET', 'FLIGHT_NEAREST'],
     done: c => !!c.target && c.ui.battlefrontTarget === c.target
   },
   {
     id: 'hardpoint',
     title: 'DESTROY A HARDPOINT',
-    text: 'PICK A HARDPOINT WITH {FLIGHT_HARDPOINT} · DESTROY IT',
+    text: '{FLIGHT_HARDPOINT} PICKS A HARDPOINT ON YOUR TARGET · DESTROY ONE',
     unlock: ['FLIGHT_HARDPOINT'],
     start: (c, s) => (s.lost = deadHardpoints(c.target)),
     done: (c, s) => !c.target || deadHardpoints(c.target) > s.lost
@@ -171,7 +193,7 @@ export const LESSONS = [
     id: 'torpedo',
     // (a missile is dumbfire: it does not lock)
     title: c => (isMissile(c) ? 'MISSILES' : 'TORPEDOES'),
-    text: c => (isMissile(c) ? 'AIM AT THE SHIP · FIRE A MISSILE WITH {ALT_FIRE}' : 'KEEP THE SHIP IN YOUR SIGHTS UNTIL THE TORPEDO LOCKS · FIRE WITH {ALT_FIRE}'),
+    text: c => (isMissile(c) ? 'MISSILES DO NOT LOCK · AIM AT THE SHIP AND FIRE ONE WITH {ALT_FIRE}' : 'KEEP THE SHIP IN YOUR SIGHTS UNTIL THE TORPEDO LOCKS · THEN FIRE WITH {ALT_FIRE}'),
     unlock: ['ALT_FIRE'],
     needs: c => starfighterCapabilities(c.lead).canTorp,
     start: (c, s) => (s.ammo = c.ui.torpAmmo ?? 0),
@@ -181,7 +203,7 @@ export const LESSONS = [
   {
     id: 'alt',
     title: c => ALT_FIRE[sfAltFire(c.lead)]?.label || 'LINKED SHOT',
-    text: c => (sfAltFire(c.lead) === 'ion' ? 'FIRE AN ION SHOT WITH {ALT_FIRE}' : 'FIRE A LINKED SHOT WITH {ALT_FIRE} · ALL YOUR BLASTERS AT ONCE'),
+    text: c => (sfAltFire(c.lead) === 'ion' ? 'FIRE AN ION SHOT AT THE SHIP WITH {ALT_FIRE}' : 'FIRE A LINKED SHOT WITH {ALT_FIRE} · ALL YOUR BLASTERS AT ONCE'),
     unlock: ['ALT_FIRE'],
     needs: c => !starfighterCapabilities(c.lead).canTorp && !!c.ui.altFire(c.lead),
     done: c => (c.lead.fstate?.altCd || 0) > 0
@@ -201,7 +223,8 @@ export const LESSONS = [
   {
     id: 'cycle',
     title: 'SWITCH TARGETS',
-    text: 'A DRONE FIGHTER HAS ARRIVED · SWITCH YOUR TARGET BETWEEN THE SHIP AND THE DRONE WITH {FLIGHT_TARGET_CYCLE}',
+    text: 'A DRONE FIGHTER HAS ARRIVED · {FLIGHT_TARGET_CYCLE} SWITCHES YOUR TARGET · TARGET THE DRONE, THEN THE SHIP',
+    padText: 'A DRONE FIGHTER HAS ARRIVED · AIM AT IT AND PRESS {FLIGHT_TARGET} · THEN TARGET THE SHIP AGAIN',
     unlock: ['FLIGHT_TARGET_CYCLE'],
     start: c => c.mode.academySpawnDrone(),
     done: (c, s) => {
@@ -214,7 +237,7 @@ export const LESSONS = [
   {
     id: 'drone',
     title: 'SHOOT DOWN THE DRONE',
-    text: 'AIM AT THE RING AHEAD OF IT · IT SHOWS WHERE YOUR SHOTS MEET IT',
+    text: 'AIM AT THE RING AHEAD OF THE DRONE · IT SHOWS WHERE YOUR SHOTS WILL MEET IT',
     start: c => c.mode.academySpawnDrone(),
     done: (c, s) => {
       if (c.mode.academyDrone) s.seen = true;
@@ -255,7 +278,7 @@ export const LESSONS = [
   {
     id: 'end',
     title: 'TRAINING COMPLETE',
-    text: 'ALL CONTROLS UNLOCKED',
+    text: 'EVERY CONTROL IS UNLOCKED · {FLIGHT_CONTROLS} SHOWS THEM ALL',
     unlock: [...LOCKABLE],
     wait: 4,
     finish: c => c.mode.academyFinish()
@@ -279,15 +302,28 @@ const deadHardpoints = t => (t?.hardpoints || []).filter(h => !h.alive).length;
 // when the pilot turns the flight HUD off: the lessons are not part of the HUD.
 const CSS = `
 #sfAcademy{--u:clamp(1px,calc(100vh / 1080),2.2px);position:fixed;left:50%;top:13%;transform:translateX(-50%);
-z-index:30;pointer-events:none;min-width:calc(560 * var(--u));max-width:min(calc(1100 * var(--u)),80vw);
+z-index:30;pointer-events:none;width:min(calc(1000 * var(--u)),80vw);box-sizing:border-box;
 padding:calc(16 * var(--u)) calc(30 * var(--u)) calc(18 * var(--u));background:rgba(4,7,12,.93);
 border:calc(1.5 * var(--u)) solid var(--acc,#e88b72);border-left-width:calc(6 * var(--u));border-radius:calc(3 * var(--u));
 box-shadow:0 0 calc(24 * var(--u)) rgba(0,0,0,.75);font-family:inherit;color:#eef3f8;text-align:left;letter-spacing:.06em;
 text-shadow:0 1px 2px #000}
 #sfAcademy .step{font-size:calc(15 * var(--u));opacity:.75}
 #sfAcademy .title{font-size:calc(30 * var(--u));color:var(--acc,#e88b72);margin:calc(3 * var(--u)) 0 calc(8 * var(--u))}
-#sfAcademy .text{font-size:calc(21 * var(--u));line-height:1.45}
+#sfAcademy .text{font-size:calc(21 * var(--u));line-height:1.45;height:calc(2 * 1.45 * 21 * var(--u));overflow:hidden}
+#sfAcademy .text b{font-weight:800;color:#fff}
 #sfAcademy.done .title::after{content:'  ·  DONE';opacity:.8}`;
+
+// The panel keeps one size: its text gets smaller, down to TEXT_MIN of its size, until it fits in TEXT_LINES lines.
+const TEXT_LINES = 2,
+  TEXT_MIN = 0.7;
+function fitText(el) {
+  el.style.fontSize = '';
+  const base = parseFloat(getComputedStyle(el).fontSize) || 21;
+  for (let f = 1; f >= TEXT_MIN; f -= 0.05) {
+    el.style.fontSize = `${base * f}px`;
+    if (el.scrollHeight <= Math.ceil(base * f * 1.45 * TEXT_LINES) + 2) return;
+  }
+}
 
 // The lesson colour: the pilot's side's (as its Hangar shows it).
 const accentOf = factionName => {
@@ -326,6 +362,8 @@ export class AcademyLessons {
     const c = this.context();
     if (!c || ui.sfCutscene || c.lead.hyper) return this.show(false);
     if (this.at < 0) this.begin(0, c);
+    // (while the game is paused, no lesson's clock runs: its time on screen, its done mark, the gap after it)
+    if (ui.game.paused) dt = 0;
     const L = LESSONS[this.at],
       s = this.state;
     this.track(c, dt);
@@ -416,16 +454,19 @@ export class AcademyLessons {
       flown = LESSONS.filter(l => !l.wait && (!l.needs || l.needs(c))),
       count = flown.length,
       n = flown.indexOf(L) + 1;
-    const key = `${this.at}|${pad}|${done}`;
+    // (the text is made each frame, so a key rebound or a switch between controller and keys shows at once)
+    const words = lessonTextFor(L, c, pad),
+      key = `${this.at}|${done}|${words}`;
+    this.show(true);
     if (this.drawn !== key) {
       this.drawn = key;
       const [step, title, text] = this.el.children;
       step.textContent = L.wait ? '' : `LESSON ${n} OF ${count}`;
       title.textContent = typeof L.title === 'function' ? L.title(c) : L.title;
-      text.textContent = lessonText(typeof L.text === 'function' ? L.text(c) : L.text, pad);
+      text.innerHTML = lessonHtml(words);
       this.el.classList.toggle('done', done);
+      fitText(text);
     }
-    this.show(true);
   }
 
   dispose() {
