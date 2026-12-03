@@ -10,8 +10,9 @@ own copy of the game.
 - Three Starfighter modes, Flash Action, Fleet Battle and Deep Strike, alone or online, with the base game,
   *Thrawn's Revenge*, *Fall of the Republic* or *Empire at War Remake*.
 - Flight Academy, a solo tutorial that teaches one control at a time.
-- In Fleet Battle, starfighters fight between two full-size fleets of capital ships, cruisers, frigates and corvettes,
-  with 32 squadrons a side (or 16, in the advanced options).
+- In Fleet Battle, starfighters fight between two full-size fleets, 30 ships a side led by each faction's best-known
+  capital ships, with 32 squadrons a side (or 16, in the advanced options).
+- Three camera views while you fly: chase, cockpit, and a hull camera fixed to your craft's back for cinematic shots.
 
 ## What you need
 
@@ -62,12 +63,13 @@ have used it. Your craft cannot be destroyed.
 - **Flash Action.** Win the opening dogfight to attack first, then destroy the enemy frigates and their flagship. Kills
   and damage raise your side's morale, and enough morale takes the offense from the other side. Up to 10 squadrons a
   side, for up to 20 minutes.
-- **Fleet Battle.** Dogfight in the middle of two full-size fleets. Each side starts with 500 tickets (250 with 16
-  squadrons) and loses 1 for each of its starfighters shot down and 15 for each of its corvettes. The first side to run out loses; after 20
-  minutes, the side with more tickets wins. 32 squadrons a side, or 16 in the advanced options, on large maps only.
+- **Fleet Battle.** Dogfight in the middle of two full-size fleets of 30 ships a side. Each side starts with 500
+  tickets (250 with 16 squadrons). It loses 5 for each full squadron of starfighters shot down (shared out among the
+  squadron's craft) and 15 for each of its corvettes. The first side to run out loses; after 20 minutes, the side with
+  more tickets wins. 32 squadrons a side, or 16 in the advanced options, on large maps only.
 - **Deep Strike.** Attack or defend one target: a lone flagship, a starbase or a convoy of six transports. The attackers
-  have limited tickets to break through its cruisers or escorts and destroy it before it escapes or help arrives. Bomber strikes do
-  most of the damage, so protect your side's and intercept the enemy's. In a convoy raid, one transport that escapes
+  have limited tickets to break through its cruisers or escorts and destroy it before it escapes or help arrives.
+  Bomber strikes do most of the damage, so protect your side's and intercept the enemy's. In a convoy raid, one transport that escapes
   wins it for the defenders. Up to 5 squadrons a side.
 
 ### Controls
@@ -85,9 +87,13 @@ have used it. Your craft cannot be destroyed.
 | Target my attacker / cycle targets | G / F |
 | Cycle target hardpoints | Q |
 | Toggle S-foils | X |
-| First / third person | C |
+| Camera view: chase, cockpit, hull | C |
 | Look behind (hold) | B |
 | Wingmen: attack my target, cover me, form up | 1, 2, 3 |
+| Wingmen: cycle spacing, cycle formation | 4, 5 |
+| Previous / next squadron | [ / ] |
+| Invert pitch | I |
+| Hide / show HUD | H |
 | Show all controls | K |
 | Pause (solo) | P or Space |
 | Scoreboard, online (hold) | P |
@@ -100,10 +106,10 @@ You can change the flying keys in the keyboard options, on the **Flight Controls
 1. Open **Starfighter Command** from the main menu, then **Multiplayer**.
 2. **To join a battle:** pick any Starfighter battle in the list and click **Join**. You can join a battle
    while it is already being fought, pick your craft in the Hangar and jump straight in.
-3. **To host a battle:** click **Host a Battle**, choose a Starfighter mode, a map and your faction, and start. The battle begins
-   at once and appears in the game list for other pilots to join.
+3. **To host a battle:** click **Host a Battle**, choose a Starfighter mode, a map and your faction, and start. The
+   battle begins at once and appears in the game list for other pilots to join.
 4. Up to 16 pilots can fly in one battle (up to 8 a side in Flash Action and Fleet Battle, or 5 a side in Deep Strike).
-   Make sure you have the same mod and load order active as the host.
+   Have the same mod, and the same load order, turned on as the host.
 
 You can't watch a Starfighter battle as a spectator without flying in it.
 
