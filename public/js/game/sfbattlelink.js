@@ -4,6 +4,7 @@
 // set, so it pauses, and so on, as one run on the page.
 import * as THREE from 'three';
 import { pageOverlay } from '../vfs.js';
+import { activeLanguage } from '../language.js';
 import { Player } from './sim.js';
 import { SfNet } from './sfnet.js';
 import { PAGE_PEER, PORT_LINK, PortSession } from './sfport.js';
@@ -33,6 +34,53 @@ export function wantsThread(setup) {
   );
 }
 
+// A battle thread started while the main menu is up, with the game data loaded, for the next battle fought alone: it
+// takes it (SfBattleLink.prepare) rather than starting one and waiting for it to read the game data again.
+let spare = null;
+const newThread = () => new Worker(new URL('./sfbattleworker.js', import.meta.url), { type: 'module' });
+const base = () => new URL('.', location.href).href;
+
+export function spareBattleThread() {
+  if (!ON || spare) return;
+  const worker = newThread(),
+    s = (spare = { worker, language: activeLanguage });
+  const drop = why => {
+    if (spare !== s) return;
+    console.warn('[battle thread] the spare thread failed:', why);
+    worker.terminate();
+    spare = null;
+  };
+  worker.onerror = e => drop(e.message);
+  worker.onmessage = e => {
+    const m = e.data;
+    if (m.k === 'vfs') answerFile(worker, m);
+    else if (m.k === 'log') console[m.level === 'warn' ? 'warn' : 'error']('[battle thread] ' + m.text);
+    else if (m.k === 'failed') drop(m.why);
+  };
+  worker.postMessage({ k: 'prep', base: base(), language: activeLanguage, setup: null });
+}
+
+// A battle that will not use it (on the page, or in multiplayer) ends the spare thread, and the memory it holds.
+export function dropSpareBattleThread() {
+  spare?.worker.terminate();
+  spare = null;
+}
+
+// (a file from a mod folder the page has open: workeroverlay.js)
+async function answerFile(worker, m) {
+  let result;
+  try {
+    const o = await pageOverlay();
+    if (m.op === 'meta') result = o ? { names: o.names, whole: !!o.whole } : null;
+    else if (o) result = await o[m.op](...m.args);
+  } catch (e) {
+    console.warn('battle thread file', m.op, m.args?.[0], e);
+  }
+  if (result instanceof ArrayBuffer) result = result.slice(0);
+  else if (ArrayBuffer.isView(result)) result = result.slice().buffer;
+  worker?.postMessage({ k: 'vfsr', id: m.id, result }, result instanceof ArrayBuffer ? [result] : []);
+}
+
 export class SfBattleLink {
   constructor(game) {
     this.game = game;
@@ -43,7 +91,27 @@ export class SfBattleLink {
     this.heardAt = 0; // the battle clock when the thread last said how it is doing
   }
 
-  // Starts the thread, and resolves once this page has its battle.
+  // Starts the thread as the page starts loading the battle (main.js Game.start), so it loads the game data and the
+  // fleets' art while the page loads its own; start() then sends it the battle the page has placed.
+  prepare() {
+    if (this.worker || this.stopped) return;
+    const s = this.game.setup;
+    // (the spare thread, unless it read the game data in another language)
+    if (spare && spare.language === activeLanguage) this.worker = spare.worker;
+    else dropSpareBattleThread();
+    spare = null;
+    this.worker ||= newThread();
+    this.worker.onerror = e => this.failed(e.message);
+    this.worker.onmessage = e => this.hear(e.data);
+    this.worker.postMessage({
+      k: 'prep',
+      base: base(),
+      language: activeLanguage,
+      setup: { teamFactions: [...(s.teamFactions || [])], starfighterMode: s.starfighterMode }
+    });
+  }
+
+  // Starts the thread (unless prepare did), and resolves once this page has its battle.
   async start() {
     if (this.stopped) throw new Error('stopped');
     const { game } = this,
@@ -53,15 +121,16 @@ export class SfBattleLink {
     const gone = new Promise((_, rej) => (this.fail = rej));
     gone.catch(() => {});
     this.late = setTimeout(() => this.failed('it did not send the battle'), START_WAIT);
-    this.worker = new Worker(new URL('./sfbattleworker.js', import.meta.url), { type: 'module' });
-    this.worker.onerror = e => this.failed(e.message);
-    const ready = new Promise(res => (this.worker.onmessage = e => this.hear(e.data, res)));
+    this.prepare();
+    const ready = new Promise(res => (this.onReady = res));
+    // (a thread that failed while it loaded early)
+    if (this.earlyFail) this.failed(this.earlyFail);
     this.worker.postMessage(
       {
         ...battleSnapshot(game, {}, new Map()),
         k: 'run',
         port: channel.port2,
-        base: new URL('.', location.href).href,
+        base: base(),
         pageroutes: new URLSearchParams(location.search).has('pageroutes'),
         // which shots the battle sends this page (sfport.js portLink)
         shots: (q => ({ all: q.has('noshotcut'), shipFar: +q.get('shipfar') || 0, noBolts: q.has('nofarbolts') }))(new URLSearchParams(location.search)),
@@ -85,8 +154,8 @@ export class SfBattleLink {
     this.heardAt = this.clock.now();
   }
 
-  hear(m, ready) {
-    if (m.k === 'ready') ready(m.players);
+  hear(m) {
+    if (m.k === 'ready') this.onReady?.(m.players);
     else if (m.k === 'report') {
       this.heardAt = this.clock.now();
       this.report = m.report;
@@ -94,7 +163,7 @@ export class SfBattleLink {
     }
     else if (m.k === 'log') console[m.level === 'warn' ? 'warn' : 'error']('[battle thread] ' + m.text);
     else if (m.k === 'failed') this.failed(m.why);
-    else if (m.k === 'vfs') this.answerFile(m);
+    else if (m.k === 'vfs') answerFile(this.worker, m);
     else if (m.k === 'spawnRoute') {
       const wk = new Worker(new URL('./pathworker.js', import.meta.url), { type: 'module' });
       wk.onerror = e => console.error('route thread', e.message);
@@ -106,29 +175,19 @@ export class SfBattleLink {
   // The thread has failed (an error, or no word from it): a battle that has not started runs on the page instead
   // (main.js), and one under way ends, back to the main menu.
   failed(why) {
-    clearTimeout(this.late);
     if (this.stopped || this.lost) return;
+    // (before start: start fails with it)
+    if (!this.fail) {
+      this.earlyFail ||= why;
+      return;
+    }
+    clearTimeout(this.late);
     console.error('[battle thread]', why);
     this.fail?.(new Error('The battle thread failed: ' + why));
     if (!this.running) return;
     this.lost = true;
     this.worker?.terminate();
     this.net.hostGone('The battle stopped because of an error.');
-  }
-
-  // (a file from a mod folder the page has open: workeroverlay.js)
-  async answerFile(m) {
-    let result;
-    try {
-      const o = await pageOverlay();
-      if (m.op === 'meta') result = o ? { names: o.names, whole: !!o.whole } : null;
-      else if (o) result = await o[m.op](...m.args);
-    } catch (e) {
-      console.warn('battle thread file', m.op, m.args?.[0], e);
-    }
-    if (result instanceof ArrayBuffer) result = result.slice(0);
-    else if (ArrayBuffer.isView(result)) result = result.slice().buffer;
-    this.worker?.postMessage({ k: 'vfsr', id: m.id, result }, result instanceof ArrayBuffer ? [result] : []);
   }
 
   // Each frame the page draws.
