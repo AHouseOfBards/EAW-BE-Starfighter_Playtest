@@ -82,7 +82,7 @@ export const ACTIONS = [
   { id: 'FLIGHT_LEVEL', page: 6, extra: { col: 1, row: 2 }, label: 'Auto-Level', keys: ['KeyR'] },
   { id: 'FLIGHT_INVERT', page: 6, extra: { col: 0, row: 3 }, label: 'Invert Pitch', keys: ['KeyI'] },
   { id: 'FLIGHT_SFOILS', page: 6, extra: { col: 1, row: 3 }, label: 'Toggle S-Foils', keys: ['KeyX'] },
-  { id: 'FLIGHT_CAMERA', page: 6, extra: { col: 0, row: 4 }, label: '1st / 3rd Person Camera', keys: ['KeyC'] },
+  { id: 'FLIGHT_CAMERA', page: 6, extra: { col: 0, row: 4 }, label: 'Camera View (Chase, Cockpit, Hull)', keys: ['KeyC'] },
   { id: 'FLIGHT_LOOK_BEHIND', page: 6, extra: { col: 1, row: 4 }, label: 'Look Behind (hold)', keys: ['KeyB'] },
   { id: 'FLIGHT_HUD', page: 6, extra: { col: 0, row: 5 }, label: 'Hide / Show HUD', keys: ['KeyH'] },
   { id: 'FLIGHT_CONTROLS', page: 6, extra: { col: 1, row: 5 }, label: 'Show Controls', keys: ['KeyK'] },
