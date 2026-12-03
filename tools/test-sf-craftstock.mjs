@@ -1,5 +1,6 @@
 // The page's craft stock (public/js/game/sfcraftstock.js) plans, before a battle goes live, the craft models the
-// go-live step will need: every side's opening AI squadrons and each pilot's queued pick. Checked on a host battle of
+// go-live step will need: every side's opening AI squadrons and each pilot's queued pick, and in a Fleet Battle each
+// side's lane ships (and its corvettes). Checked on a host battle of
 // each mode in the base game: what the plan holds against the craft beginLiveBattle makes, by model and team colour.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -37,7 +38,7 @@ const { unitTeamColor } = await import('../public/js/game/teamcolor.js');
 const names = new Set(),
   seen = new Set();
 for (const f of Object.values(FACTION_FLEETS))
-  for (const key of [f.flagship, f.lightFrigate, f.heavyFrigate, f.escort, f.raider, f.convoy, ...f.aiFighters, ...f.aiBombers, ...f.roster.map(r => r.key)]) {
+  for (const key of [f.flagship, f.lightFrigate, f.heavyFrigate, f.escort, f.raider, f.convoy, ...f.aiFighters, ...f.aiBombers, ...f.roster.map(r => r.key), ...Object.values(f.ships || {}).flat().map(e => (Array.isArray(e) ? e[0] : e)), f.cruiser, f.iconic, f.command]) {
     const t = db.type(key);
     if (t) S.modelsForType(t, null, names, seen);
   }
@@ -69,7 +70,11 @@ const large = await loadMap(dynamicName('large', 7));
 for (const [kind, map] of [['flash_action', small], ['deep_strike', small], ['bf2_fleet_battle', large]]) {
   let planned = 0,
     made = 0,
-    covered = 0;
+    covered = 0,
+    ships = 0,
+    shipsReady = 0,
+    hpNeed = 0,
+    hpReady = 0;
   for (const seed of [3, 7, 11]) {
     const w = world(map, kind, seed),
       m = w.starfighterMode,
@@ -77,14 +82,34 @@ for (const [kind, map] of [['flash_action', small], ['deep_strike', small], ['bf
     const free = m.teamState.get(pilot.team.id).fleet.roster.find(r => !r.bp && db.type(r.key));
     assert.ok(m.spawnPlayerSquadron(pilot, free.key).queued, `${kind}: the pilot's pick waits for go-live`);
     const stock = new CraftStock(w);
+    // (the hardpoints' models too, counted on their own below)
+    stock.lookOpening(m);
+    const withHp = new Map();
+    for (const [model, byColor] of stock.open) for (const { color, n } of byColor.values()) withHp.set(key(model, color), (withHp.get(key(model, color)) || 0) + n);
+    stock.hardpoints = false;
     stock.lookOpening(m);
     const plan = new Map();
     for (const [model, byColor] of stock.open) for (const { color, n } of byColor.values()) plan.set(key(model, color), (plan.get(key(model, color)) || 0) + n);
     // the craft the go-live step makes, by model and colour
     const need = new Map(),
+      needShips = new Map(),
       spawn = w.spawn;
     w.spawn = function (...a) {
       const u = spawn.apply(this, a);
+      for (const h of (u && !u.isSquad && u.player?.id >= 0 && u.hardpoints) || []) {
+        const att = h.def?.str('Model_To_Attach'), md = att && getModelData(att);
+        if (!md) continue;
+        hpNeed++;
+        const k = key(md, unitTeamColor(w.colorize !== false, u.type, u.player.factionName, u.player.color));
+        if ((withHp.get(k) || 0) > 0) {
+          hpReady++;
+          withHp.set(k, withHp.get(k) - 1);
+        }
+      }
+      if (u && !u.isSquad && !u.isFighter && u.player?.id >= 0) {
+        const k = key(getModelData(u.type.str('Space_Model_Name')), unitTeamColor(w.colorize !== false, u.type, u.player.factionName, u.player.color));
+        needShips.set(k, (needShips.get(k) || 0) + 1);
+      }
       for (const f of u?.isSquad ? u.fighters : u?.isFighter ? [u] : []) {
         const model = getModelData(f.type.str('Space_Model_Name')),
           color = f.player && f.player.id >= 0 ? unitTeamColor(w.colorize !== false, f.type, f.player.factionName, f.player.color) : null;
@@ -98,12 +123,19 @@ for (const [kind, map] of [['flash_action', small], ['deep_strike', small], ['bf
       made += n;
       covered += Math.min(n, plan.get(k) || 0);
     }
+    for (const [k, n] of needShips) {
+      ships += n;
+      shipsReady += Math.min(n, plan.get(k) || 0);
+    }
     for (const n of plan.values()) planned += n;
     assert.ok(need.size > 0, `${kind}: go-live makes craft`);
   }
   console.log(`${kind}: go-live made ${made} craft over 3 battles, the plan had ${planned}, ${covered} of them ready (${((100 * covered) / made).toFixed(0)}%)`);
+  if (ships) console.log(`${kind}: go-live made ${ships} ships, ${shipsReady} of them ready (${((100 * shipsReady) / ships).toFixed(0)}%); their hardpoints' models ${hpReady} of ${hpNeed} ready`);
+  if (hpNeed) assert.ok(hpReady >= 0.9 * hpNeed, `${kind}: the plan covers the hardpoints' models (${hpReady}/${hpNeed})`);
   assert.ok(covered >= 0.85 * made, `${kind}: the plan covers most of the go-live craft (${covered}/${made})`);
+  if (kind === 'bf2_fleet_battle') assert.ok(shipsReady >= 0.9 * ships, `${kind}: the plan covers the fleets' ships (${shipsReady}/${ships})`);
   // (what the plan has over goes to the waves that follow: every kind in it comes in sooner or later)
-  assert.ok(planned <= 3 * made, `${kind}: the plan is not far larger than what go-live makes (${planned}/${made})`);
+  assert.ok(planned <= 3 * (made + ships), `${kind}: the plan is not far larger than what go-live makes (${planned}/${made + ships})`);
 }
 console.log('test-sf-craftstock: ok');
