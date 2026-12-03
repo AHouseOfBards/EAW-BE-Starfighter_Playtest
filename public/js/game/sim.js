@@ -81,6 +81,7 @@ import { pilotArmor, scatterVsFighter } from './sfshipguns.js';
 import { armOrdnance, boltSize, craftShields, chaseReaches, coverHit, gunSpeed, seekPoint, SEEK_FUSE, SEEK_FUSE_MIN, MISSILE_FIGHTER_DAMAGE, TORPEDO_MIN_RANGE } from './sfordnance.js';
 import { pastPlace } from './sfhits.js';
 import { normalizeLaunched } from './starfighterfleets.js';
+import { sfSource } from './sffactions.js';
 import { sfCraftBall, sfCraftScale, sfCraftSize, sfShipScale, sfWeaponVfx } from './shipscale.js';
 import { powerOn } from './battlepowers.js';
 import { heroAbilityStep, heroAiAbilities, heroAbilities, isHeroCraft, useHeroAbility } from './sfheroabilities.js';
@@ -777,6 +778,8 @@ class Hardpoint {
     this.targetHp = null;
     this.manual = null;
     this.manualBy = null;
+    // a player at a gunner seat of the ship (Battlefront mode): aims this hardpoint while they hold the trigger
+    this.gunner = null;
     this.local = { x: 0, y: 0, z: 0 };
     this.fireLocal = [];
     this.turretPivot = null;
@@ -1451,9 +1454,14 @@ export class Unit {
   }
 
   sizeRings() {
-    const box = this.type.num('Select_Box_Scale', 0);
-    this.ringSize = box * 10 > this.visualRadius ? box : this.visualRadius * 2.2;
-    this.ringZ = this.type.num('Select_Box_Z_Adjust', 0);
+    // As in the original game, a unit shows a selection ring only when Select_Box_Scale is above 0, sized Select_Box_Scale
+    // times Scale_Factor with no floor, so mods hide the ring with 0 or with a value smaller than the hull. A type without
+    // the tag has no ring either.
+    const t = this.type,
+      box = t.num('Select_Box_Scale', 0),
+      sf = t.num('Scale_Factor', 1);
+    this.ringSize = box > 0 ? box * (Number.isFinite(sf) && sf > 0 ? sf : 1) : 0;
+    this.ringZ = t.num('Select_Box_Z_Adjust', 0);
   }
 
   // Blast meshes start hidden, hidden engine meshes glow with the throttle, and a shield mesh flashes on hits.
@@ -4250,46 +4258,137 @@ export class World {
     this.interdictors.length = 0;
     this.obstacles = units.filter(o => !o.dead && !o.hyper && inLookTree(o.type));
     const grid = this.obstacleGrid || (this.obstacleGrid = new Map());
-    for (const l of grid.values()) l.length = 0;
-    for (const o of this.obstacles) {
-      const c = this.cullOf(o),
-        r =
-          Math.max(o.radius || 0, o.hitRadius || 0, o.collR || 0, c ? Math.hypot(c[0] - o.x, c[1] - o.y) + Math.hypot(c[3], c[4]) : 0) +
-          PROBE_PAD;
-      if (r <= PROBE_PAD) continue;
-      const x0 = Math.floor((o.x - r) / PROBE_CELL),
-        x1 = Math.floor((o.x + r) / PROBE_CELL),
-        y0 = Math.floor((o.y - r) / PROBE_CELL),
-        y1 = Math.floor((o.y + r) / PROBE_CELL);
-      for (let ix = x0; ix <= x1; ix++)
-        for (let iy = y0; iy <= y1; iy++) {
-          const k = ix * 65536 + iy;
-          let l = grid.get(k);
-          if (!l) grid.set(k, (l = []));
-          l.push(o);
+    if (this.starfighterMode) {
+      // Starfighter mode: skip clearing/rebuilding obstacleGrid when the obstacle list and every obstacle's
+      // PROBE_CELL bounds are unchanged from the previous step (capital ships stay in the same cells for many steps).
+      const prev = this._obsPrev;
+      const newMap = this._obsGridMap !== grid;
+      let dirty = newMap || !prev || prev.length !== this.obstacles.length;
+      for (let i = 0; i < this.obstacles.length; i++) {
+        const o = this.obstacles[i];
+        if (!dirty && prev[i] !== o) dirty = true;
+        const c = this.cullOf(o),
+          r =
+            Math.max(o.radius || 0, o.hitRadius || 0, o.collR || 0, c ? Math.hypot(c[0] - o.x, c[1] - o.y) + Math.hypot(c[3], c[4]) : 0) +
+            PROBE_PAD;
+        let x0 = 1,
+          x1 = 0,
+          y0 = 1,
+          y1 = 0;
+        if (r > PROBE_PAD) {
+          x0 = Math.floor((o.x - r) / PROBE_CELL);
+          x1 = Math.floor((o.x + r) / PROBE_CELL);
+          y0 = Math.floor((o.y - r) / PROBE_CELL);
+          y1 = Math.floor((o.y + r) / PROBE_CELL);
         }
+        if (o._ogx0 !== x0 || o._ogx1 !== x1 || o._ogy0 !== y0 || o._ogy1 !== y1) {
+          o._ogx0 = x0;
+          o._ogx1 = x1;
+          o._ogy0 = y0;
+          o._ogy1 = y1;
+          dirty = true;
+        }
+      }
+      if (dirty) {
+        const ogUsed = (this._ogUsed ||= []);
+        if (newMap) {
+          for (const l of grid.values()) l.length = 0;
+          ogUsed.length = 0;
+        } else {
+          for (let i = 0; i < ogUsed.length; i++) ogUsed[i].length = 0;
+          ogUsed.length = 0;
+        }
+        for (let i = 0; i < this.obstacles.length; i++) {
+          const o = this.obstacles[i],
+            x0 = o._ogx0,
+            x1 = o._ogx1,
+            y0 = o._ogy0,
+            y1 = o._ogy1;
+          if (x0 > x1) continue;
+          for (let ix = x0; ix <= x1; ix++)
+            for (let iy = y0; iy <= y1; iy++) {
+              const k = ix * 65536 + iy;
+              let l = grid.get(k);
+              if (!l) grid.set(k, (l = []));
+              if (!l.length) ogUsed.push(l);
+              l.push(o);
+            }
+        }
+        this._obsPrev = this.obstacles;
+        this._obsGridMap = grid;
+      }
+    } else {
+      for (const l of grid.values()) l.length = 0;
+      for (const o of this.obstacles) {
+        const c = this.cullOf(o),
+          r =
+            Math.max(o.radius || 0, o.hitRadius || 0, o.collR || 0, c ? Math.hypot(c[0] - o.x, c[1] - o.y) + Math.hypot(c[3], c[4]) : 0) +
+            PROBE_PAD;
+        if (r <= PROBE_PAD) continue;
+        const x0 = Math.floor((o.x - r) / PROBE_CELL),
+          x1 = Math.floor((o.x + r) / PROBE_CELL),
+          y0 = Math.floor((o.y - r) / PROBE_CELL),
+          y1 = Math.floor((o.y + r) / PROBE_CELL);
+        for (let ix = x0; ix <= x1; ix++)
+          for (let iy = y0; iy <= y1; iy++) {
+            const k = ix * 65536 + iy;
+            let l = grid.get(k);
+            if (!l) grid.set(k, (l = []));
+            l.push(o);
+          }
+      }
     }
     const ug = this.unitGrid || (this.unitGrid = new Map());
-    for (const l of ug.values()) l.length = 0;
     let hitReach = 0;
     const cells = this.unitGridCells;
     cells.minX = cells.minY = Infinity;
     cells.maxX = cells.maxY = -Infinity;
-    for (let i = 0; i < units.length; i++) {
-      const o = units[i];
-      o.gridAt = i;
-      if (o.dead) continue;
-      if (o.hitRadius > hitReach) hitReach = o.hitRadius;
-      const cellX = Math.floor(o.x / UNIT_CELL),
-        cellY = Math.floor(o.y / UNIT_CELL);
-      if (cellX < cells.minX) cells.minX = cellX;
-      if (cellX > cells.maxX) cells.maxX = cellX;
-      if (cellY < cells.minY) cells.minY = cellY;
-      if (cellY > cells.maxY) cells.maxY = cellY;
-      const k = cellX * 65536 + cellY;
-      let l = ug.get(k);
-      if (!l) ug.set(k, (l = []));
-      l.push(o);
+    if (this.starfighterMode) {
+      // Starfighter mode: clear only the buckets populated last step and reuse each unit's last bucket when its cell is unchanged.
+      const ugUsed = (this._ugUsed ||= []);
+      for (let i = 0; i < ugUsed.length; i++) ugUsed[i].length = 0;
+      ugUsed.length = 0;
+      for (let i = 0; i < units.length; i++) {
+        const o = units[i];
+        o.gridAt = i;
+        if (o.dead) continue;
+        if (o.hitRadius > hitReach) hitReach = o.hitRadius;
+        const cellX = Math.floor(o.x / UNIT_CELL),
+          cellY = Math.floor(o.y / UNIT_CELL);
+        if (cellX < cells.minX) cells.minX = cellX;
+        if (cellX > cells.maxX) cells.maxX = cellX;
+        if (cellY < cells.minY) cells.minY = cellY;
+        if (cellY > cells.maxY) cells.maxY = cellY;
+        const k = cellX * 65536 + cellY;
+        let l = o._ugMap === ug && o._ugKey === k ? o._ugList : null;
+        if (!l) {
+          l = ug.get(k);
+          if (!l) ug.set(k, (l = []));
+          o._ugMap = ug;
+          o._ugKey = k;
+          o._ugList = l;
+        }
+        if (!l.length) ugUsed.push(l);
+        l.push(o);
+      }
+    } else {
+      for (const l of ug.values()) l.length = 0;
+      for (let i = 0; i < units.length; i++) {
+        const o = units[i];
+        o.gridAt = i;
+        if (o.dead) continue;
+        if (o.hitRadius > hitReach) hitReach = o.hitRadius;
+        const cellX = Math.floor(o.x / UNIT_CELL),
+          cellY = Math.floor(o.y / UNIT_CELL);
+        if (cellX < cells.minX) cells.minX = cellX;
+        if (cellX > cells.maxX) cells.maxX = cellX;
+        if (cellY < cells.minY) cells.minY = cellY;
+        if (cellY > cells.maxY) cells.maxY = cellY;
+        const k = cellX * 65536 + cellY;
+        let l = ug.get(k);
+        if (!l) ug.set(k, (l = []));
+        l.push(o);
+      }
     }
     this.unitGridN = units.length;
     this.unitGridHitReach = hitReach;
@@ -6265,7 +6364,7 @@ export class World {
         hp.pulseTimer = 0;
       }
       let fired =
-        !!hp.target && !hp.target.dead && (!hp.target.free || !!u.direct) && this.canBear(u, hp, hp.target) && this.fireHardpoint(u, hp, true);
+        !!hp.target && !hp.target.dead && (!hp.target.free || !!u.direct || !!hp.gunner) && this.canBear(u, hp, hp.target) && this.fireHardpoint(u, hp, true);
       if (!fired) {
         const o = this.hardpointTarget(u, hp);
         if (o && o !== hp.target) {
@@ -6542,6 +6641,10 @@ export class World {
       const m = hp.manual;
       if (m && m.dead) hp.manual = hp.manualBy = null;
       return m && !m.dead && this.canBear(u, hp, m) ? m : null;
+    }
+    if (hp.gunner) {
+      const t = hp.gunner.hpTarget(u, hp);
+      if (t !== undefined) return t;
     }
     if (u.pilot) {
       const t = u.pilot.hpTarget(u, hp);
@@ -7124,7 +7227,7 @@ export class World {
       });
       return;
     }
-    this.damage(o, amount, { damageType, hp, attacker: owner, from, shields, hull, x: o.x, y: o.y, z: o.z, proj });
+    this.damage(o, amount, { damageType, hp, attacker: owner, from, shields, hull, x: o.x, y: o.y, z: o.z, proj, blast: true });
   }
 
   detonate(proj, owner, x, y, z, scale = 1, big = false) {
@@ -9656,16 +9759,18 @@ export class World {
             const isBomber = /BOMBER|Y[-_ ]?WING|B[-_ ]?WING|SKIPRAY/i.test(u.type?.name || '') || !!u.type?.categories?.().has('BOMBER');
             // Bombers conserve torpedoes for capital ships & structures; player's own AI wingmen only torpedo capitals (not fighters off your nose).
             const isPlayerWingman = !!(u.squad?.direct?.battlefront && !this.isPossessed(u));
+            const isMissileShip = phys.ordnanceKind === 'missile';
+            const remakeTorp = this.starfighterMode && !isMissileShip && sfSource() === '1770851727';
+            const fighterChance = remakeTorp ? sk.torpFighterChance * 0.35 : sk.torpFighterChance;
             const canFireAtFighter = !tgt.isFighter
               ? true
               : isPlayerWingman
                 ? false
                 : isBomber
                   ? simRandom() < sk.torpBomberFighterChance
-                  : sk.torpFighterChance >= 1 || (sk.torpFighterChance > 0 && simRandom() < sk.torpFighterChance);
-            const near = this.starfighterMode && tgt.isFighter && phys.ordnanceKind !== 'missile' ? TORPEDO_MIN_RANGE : 220;
+                  : fighterChance >= 1 || (fighterChance > 0 && simRandom() < fighterChance);
+            const near = this.starfighterMode && tgt.isFighter && !isMissileShip ? TORPEDO_MIN_RANGE : 220;
             if (canFireAtFighter && d > near && d < 1650 && this.inCone(u, tgt.x, tgt.y, tgt.z || 0, 0.26, 0.26, 1650 * 1650)) {
-              const isMissileShip = phys.ordnanceKind === 'missile';
               const matchedHp = torpHp && (isMissileShip ? /MISSILE/i.test(torpHp.proj.name) : /TORPEDO/i.test(torpHp.proj.name)) ? torpHp : null;
               const torpProj = isMissileShip
                 ? matchedHp?.proj || db.type('Proj_Ship_Concussion_Missile') || db.type('Proj_Ship_Concussion_Missile_Bossk') || db.type('Proj_Ship_Proton_Torpedo_Light') || torpHp?.proj
@@ -9685,7 +9790,7 @@ export class World {
                   ? { range: 2100, damage: dmg, dumbfire: true, minSpeed: 460 }
                   : { range: 2100, damage: dmg };
                 if (this.launch(torpProj, u, tgt, hp, tx, ty, tz, torpProj.str('Damage_Type'), null, aiOpts)) {
-                  const baseReload = phys.torpReload || 8.0;
+                  const baseReload = (phys.torpReload || 8.0) * (remakeTorp && tgt.isFighter ? 1.8 : 1.0);
                   const diffCd = sk.torpCooldownScale;
                   const conserveMult = isBomber && tgt.isFighter ? 2.5 : 1.0;
                   st.aiTorpCd = baseReload * diffCd * conserveMult + simRandom() * 3.0;
@@ -9807,6 +9912,15 @@ export class World {
     for (const hp of u.hardpoints) {
       if (!hp.isWeapon || !hp.alive || !modeAllows(hp.modes, (u.squad || u).abilities)) continue;
       if (noGuns && isGun(hp.proj)) continue;
+      // In Starfighter modes, aiTorpCd already governs fighter-vs-fighter torpedoes and missiles; skip duplicate
+      // ordnance hardpoint firing against fighters (bombs and anti-ship salvos still fire normally at ships).
+      const dupOrd = noGuns && hp.proj && /TORPEDO|MISSILE/i.test(hp.proj.name);
+      if (dupOrd && (target?.isFighter || hp.target?.isFighter)) {
+        hp.pulsesLeft = 0;
+        hp.target = null;
+        hp.cooldown -= dt;
+        continue;
+      }
       if (hot && isGun(hp.proj)) {
         hp.pulsesLeft = 0;
         hp.cooldown -= dt;

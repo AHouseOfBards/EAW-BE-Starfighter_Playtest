@@ -9,15 +9,84 @@ import { Unit, Squad } from './sim.js';
 import { SpaceRecorder, UNIT, SHOT as SHOT_ROW } from './spacerecord.js';
 import { plain, stepRecord } from './spacebattlehooks.js';
 import { SpaceMirror } from './spacemirror.js';
-import { SpaceShooter, VOLLEY } from './spaceshooter.js';
+import { SpaceShooter, VOLLEY, FOOT } from './spaceshooter.js';
 import { refreshMods } from './abilities.js';
-import { Hangar } from './hangar.js';
+import { Hangar, Walker, crewOf } from './hangar.js';
+import { HotJoin, battlefrontBinding, leaveWithBattle } from './hotjoin.js';
 
 const SS = SpaceShooter.prototype;
 
 // The battle steps 30 times a second; the host sends every second step. Client poses go 20 times a second.
-const NET = { every: 2, pose: 1 / 20, ready: 2, key: 30, hangar: 30 };
+const NET = { every: 2, pose: 1 / 20, ready: 2, key: 30, hangar: 30, seat: 4 };
 const TICK = 1 / 30;
+// players on foot in a hangar: how often a page tells where it walks, how often the host passes it on (in battle
+// steps), and how quickly the others' walkers catch up with what they last heard
+const CREW = { every: 0.1, relay: 3, follow: 12 };
+const CREW_ANIMS = ['IDLE', 'MOVE', 'ATTACKIDLE'];
+
+// The other players walking the same hangar, drawn as crew in this page's copy of it. A row is
+// [key, x, y, face, anim, playerId, name], in the hangar's own frame.
+class HangarCrew {
+  constructor(world) {
+    this.world = world;
+    this.walkers = new Map();
+  }
+
+  show(H, rows) {
+    const seen = new Set();
+    if (H && !H.gone)
+      for (const [key, x, y, face, anim, playerId, name] of rows) {
+        if (![x, y, face].every(Number.isFinite)) continue;
+        seen.add(key);
+        let W = this.walkers.get(key);
+        if (!W || W.H !== H) {
+          W?.walker.dispose();
+          const player = this.world.players.find(p => p.id === playerId);
+          W = { H, walker: new Walker(H.group, crewOf(player?.factionName), H.F * FOOT.tall, player?.color), x, y, face, tx: x, ty: y, tf: face, anim: 0 };
+          this.walkers.set(key, W);
+        }
+        W.tx = x;
+        W.ty = y;
+        W.tf = face;
+        W.anim = anim | 0;
+        W.name = String(name || '').slice(0, 24);
+      }
+    for (const [key, W] of this.walkers)
+      if (!seen.has(key)) {
+        W.walker.dispose();
+        this.walkers.delete(key);
+      }
+  }
+
+  step(dt) {
+    const k = Math.min(1, dt * CREW.follow);
+    for (const W of this.walkers.values()) {
+      W.x += (W.tx - W.x) * k;
+      W.y += (W.ty - W.y) * k;
+      W.face += Math.atan2(Math.sin(W.tf - W.face), Math.cos(W.tf - W.face)) * k;
+      W.walker.set(W.x, W.y, 0, W.face);
+      W.walker.play(CREW_ANIMS[W.anim] || 'IDLE');
+      W.walker.step(dt);
+    }
+  }
+
+  dispose() {
+    for (const W of this.walkers.values()) W.walker.dispose();
+    this.walkers.clear();
+  }
+}
+
+// A craft's pose: x, y, z, heading, pitch, roll.
+const poseOf = u => [u.x, u.y, u.z || 0, u.heading, u.pitch || 0, u.roll || 0];
+const turnBetween = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+
+// Where a shooter walks in its hangar, as a crew row (or null when it is not on foot).
+const footRow = (key, s, playerId, name = '') => {
+  const F = s && s.state === 'foot' ? s.foot : null;
+  if (!F) return null;
+  const r = v => Math.round(v * 100) / 100;
+  return [key, r(F.x), r(F.y), r(F.face), F.moving ? 1 : F.aiming ? 2 : 0, playerId, name];
+};
 
 const enc = a => {
   const b = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
@@ -119,6 +188,10 @@ function tee(real, to, events) {
   });
 }
 
+// How the host carries on a craft another player flies between the poses that player's page sends: along the
+// velocity of the last poses for at most `lead` seconds, easing towards that at `follow` per second.
+const POSE = { lead: 0.25, follow: 10, blend: 0.5, gap: 0.5 };
+
 // The host's stand-in for a craft another player flies: it puts the craft where that player's page says it is and
 // aims the ship's batteries the way the player chose.
 class RemotePilot {
@@ -130,6 +203,9 @@ class RemotePilot {
     this.kind = this.me.isFighter ? 'fighter' : 'ship';
     this.isRemote = true;
     this.pose = null;
+    this.poseAt = 0;
+    this.heardAt = 0;
+    this.velocity = null;
     this.target = null;
     this.focus = true;
     this.fireAtWill = true;
@@ -154,6 +230,23 @@ class RemotePilot {
   sound() {}
   tone() {}
 
+  // A pose from the player's page, stamped with that page's clock (ms): a late or reordered one is dropped, and the
+  // velocity between poses is kept to carry the craft on until the next one.
+  hear(p, at) {
+    const now = performance.now();
+    if (Number.isFinite(at) && this.pose && at <= this.poseAt) return;
+    const gap = Number.isFinite(at) && this.pose ? (at - this.poseAt) / 1000 : 0;
+    if (gap > 0 && gap < POSE.gap) {
+      const q = this.pose,
+        v = [(p[0] - q[0]) / gap, (p[1] - q[1]) / gap, (p[2] - q[2]) / gap],
+        V = this.velocity;
+      this.velocity = V ? V.map((old, i) => old + (v[i] - old) * POSE.blend) : v;
+    } else this.velocity = null;
+    this.pose = p;
+    this.poseAt = Number.isFinite(at) ? at : 0;
+    this.heardAt = now;
+  }
+
   place(u, dt) {
     if (this.volleyOwed.length && this.world.time >= this.volleyAt + VOLLEY.settle) {
       for (const [hp, owed] of this.volleyOwed) if (hp.alive) hp.cooldown += owed;
@@ -161,10 +254,12 @@ class RemotePilot {
     }
     const p = this.pose;
     if (!p) return;
-    const k = Math.min(1, dt * 18);
-    u.x += (p[0] - u.x) * k;
-    u.y += (p[1] - u.y) * k;
-    u.z = (u.z || 0) + (p[2] - (u.z || 0)) * k;
+    const V = this.velocity,
+      ahead = V ? Math.min(POSE.lead, (performance.now() - this.heardAt) / 1000) : 0,
+      k = Math.min(1, dt * POSE.follow);
+    u.x += (p[0] + (V ? V[0] * ahead : 0) - u.x) * k;
+    u.y += (p[1] + (V ? V[1] * ahead : 0) - u.y) * k;
+    u.z = (u.z || 0) + (p[2] + (V ? V[2] * ahead : 0) - (u.z || 0)) * k;
     u.heading = wrap(u.heading + wrap(p[3] - u.heading) * k);
     u.pitch = p[4];
     u.roll = p[5];
@@ -254,6 +349,8 @@ export class SpaceNet {
     this.role = cfg.role;
     this.peers = new Set();
     this.names = new Map();
+    this.feet = new Map();
+    this.crew = new HangarCrew(this.world);
     this.remote = new Map();
     this.steps = 0;
     this.events = [];
@@ -276,8 +373,10 @@ export class SpaceNet {
       S.on('message', (from, m) => this.hostMessage(from, m));
       S.on('join', (p, name) => this.names.set(p, String(name || 'Player ' + p).slice(0, 24)));
       S.on('leave', p => this.drop(p));
+      if (this.cfg.hot) this.hot = HotJoin.for(this.game, S, this.cfg.hot, battlefrontBinding(this));
     } else {
       this.hookClient();
+      if (this.game.setup.hotjoin) leaveWithBattle(this.game, S);
       S.on('message', (from, m) => this.clientMessage(m));
       S.on('closed', () => {
         const g = this.game;
@@ -407,7 +506,7 @@ export class SpaceNet {
   playerOf(peer) {
     const g = this.game,
       w = this.world,
-      i = (g.setup.players || []).findIndex(c => c.human && (c.peer === peer || (c.peers && c.peers.includes(peer))));
+      i = (g.setup.players || []).findIndex(c => (c.human && c.peer === peer) || (c.peers && c.peers.includes(peer)));
     return (i >= 0 && w.players[i]) || g.human;
   }
 
@@ -434,7 +533,7 @@ export class SpaceNet {
     } else if (m.k === 'ss-free') this.free(from);
     else if (m.k === 'ss-pose') {
       const R = this.remote.get(from);
-      if (R && R.me.id === m.id && Array.isArray(m.p)) R.pose = m.p;
+      if (R && R.me.id === m.id && Array.isArray(m.p) && m.p.length >= 7 && m.p.every(Number.isFinite)) R.hear(m.p, +m.t);
     } else if (m.k === 'ss-aim') {
       const R = this.remote.get(from);
       if (!R) return;
@@ -443,7 +542,17 @@ export class SpaceNet {
       R.fireAtWill = m.w !== 0;
     } else if (m.k === 'ss-l') this.remoteLaunch(from, m);
     else if (m.k === 'ss-do') this.remoteDo(from, m);
-    else if (m.k === 'ss-board') this.remoteBoard(from);
+    else if (m.k === 'ss-board') this.remoteBoard(from, m.i);
+    else if (m.k === 'ss-gun') this.remoteSeat(from, m);
+    else if (m.k === 'ss-gaim') {
+      const G = this.game.spaceShooter?.seats.of(from);
+      if (!G) return;
+      G.firing = !!m.f;
+      G.aim = m.t ? this.find(m.t) : Array.isArray(m.s) && m.s.length === 3 && m.s.every(Number.isFinite) ? spot(m.s[0], m.s[1], m.s[2]) : null;
+    } else if (m.k === 'ss-foot') {
+      if (m.off) this.feet.delete(from);
+      else this.feet.set(from, [from, +m.x, +m.y, +m.f, m.a | 0, this.playerOf(from).id, this.peerName(from)]);
+    }
   }
 
   // What another player did with their craft: run on the host, where the battle is.
@@ -471,12 +580,13 @@ export class SpaceNet {
   }
 
   // A player launches from their side's hangar: the craft on a ready pad becomes theirs, sitting on the pad.
-  remoteBoard(peer) {
+  remoteBoard(peer, pad = -1) {
     const w = this.world,
       p = this.playerOf(peer),
       D = this.game.spaceShooter?.director,
       H = D && D.hangarOf(p.team),
-      i = H ? H.slots.findIndex((sl, k) => H.ready(k)) : -1;
+      // the pad the player walked to, else the first ready one
+      i = !H ? -1 : Number.isInteger(pad) && H.slots[pad] && H.ready(pad) ? pad : H.slots.findIndex((sl, k) => H.ready(k));
     if (i < 0) {
       this.session.send(peer, { k: 'ss-boarded', ok: false });
       return;
@@ -497,6 +607,69 @@ export class SpaceNet {
     H.handoff(i, q.fighters);
     this.take(peer, q);
     this.session.send(peer, { k: 'ss-boarded', ok: true, id: q.id, i });
+  }
+
+  // A player asks for a gunner seat on a ship of their side: theirs if it is free.
+  remoteSeat(peer, m) {
+    const board = this.game.spaceShooter?.seats;
+    if (!board) return;
+    if (m.off) {
+      board.free(peer);
+      return;
+    }
+    const ship = this.find(+m.id),
+      key = String(m.key || ''),
+      ok = !!(ship && !ship.dead && ship.player && ship.player.team === this.playerOf(peer).team && board.take(ship, key, peer, this.peerName(peer)));
+    this.session.send(peer, { k: 'ss-gunok', id: +m.id, key, ok });
+  }
+
+  peerName(peer) {
+    const cfg = (this.game.setup.players || []).find(c => (c.human && c.peer === peer) || (c.peers && c.peers.includes(peer)));
+    return String(this.names.get(peer) || (cfg && cfg.peer === peer && cfg.name) || 'Player ' + peer).slice(0, 24);
+  }
+
+  // Who flies which craft (the host's own and every other player's), once a second: every page puts their names on
+  // the craft they fly.
+  sendPilots() {
+    const who = new Map(),
+      s = this.game.spaceShooter;
+    if (s && s.me && !s.me.dead) who.set(s.me, String(this.cfg.name || 'Host').slice(0, 24));
+    for (const [peer, R] of this.remote) if (R.me && !R.me.dead) who.set(R.me, this.peerName(peer));
+    this.pilots = who;
+    const board = s && s.seats;
+    board?.sweep();
+    if (!this.peers.size) return;
+    const list = [...who].map(([u, name]) => [u.id, name]),
+      seats = board ? board.rows() : [];
+    for (const peer of this.peers) this.session.send(peer, { k: 'ss-who', w: list, g: seats });
+  }
+
+  // The name of the player flying a craft, or null.
+  pilotName(u) {
+    if (this.role === 'host') return (this.pilots && this.pilots.get(u)) || null;
+    const id = this.hostId(u);
+    return (id !== undefined && this.pilotIds && this.pilotIds.get(id)) || null;
+  }
+
+  // Everyone on foot in a hangar goes to the other players of that side; the host draws the ones in its own hangar.
+  sendCrew() {
+    const g = this.game,
+      w = this.world,
+      s = g.spaceShooter,
+      rows = [...this.feet.values()],
+      mine = footRow('h', s, g.human.id, String(this.cfg.name || 'Host').slice(0, 24));
+    if (mine) rows.push(mine);
+    const teamOf = row => w.players.find(p => p.id === row[5])?.team;
+    const D = s && s.director;
+    this.crew.show(D && D.hangarOf(g.human.team), rows.filter(r => r[0] !== 'h' && teamOf(r) === g.human.team));
+    for (const peer of this.peers) {
+      const team = this.playerOf(peer).team,
+        theirs = rows.filter(r => r[0] !== peer && teamOf(r) === team);
+      if (!theirs.length && !this.feetSent?.has(peer)) continue;
+      (this.feetSent ||= new Set())[theirs.length ? 'add' : 'delete'](peer);
+      const S = this.session;
+      (S.sendFast ? S.sendFast.bind(S) : S.send.bind(S))(peer, { k: 'ss-feet', r: theirs });
+    }
   }
 
   // Each player's hangar: what stands on its pads, once a second.
@@ -561,6 +734,8 @@ export class SpaceNet {
 
   drop(peer) {
     this.peers.delete(peer);
+    this.feet.delete(peer);
+    this.game.spaceShooter?.seats.free(peer);
     this.free(peer);
   }
 
@@ -671,7 +846,12 @@ export class SpaceNet {
         this.free(peer);
       }
     for (const R of this.remote.values()) R.fleetStep();
-    if (this.steps % NET.hangar === 0) this.sendHangars();
+    if (this.steps % NET.hangar === 0) {
+      this.sendHangars();
+      this.sendPilots();
+    }
+    if (this.steps % CREW.relay === 0) this.sendCrew();
+    this.crew.step(TICK);
     if (!this.rec || ++this.steps % NET.every) return;
     if (!this.peers.size) {
       this.events.length = 0;
@@ -788,6 +968,16 @@ export class SpaceNet {
         if (this.H && this.H.slots[m.i]) this.H.handoff(m.i, []);
       }
     } else if (m.k === 'ss-hg') this.hangar(m);
+    else if (m.k === 'ss-feet' && Array.isArray(m.r)) this.crew.show(this.H, m.r.filter(r => Array.isArray(r)));
+    else if (m.k === 'ss-who' && Array.isArray(m.w)) {
+      this.pilotIds = new Map(m.w.filter(r => Array.isArray(r)).map(([id, name]) => [+id, String(name).slice(0, 24)]));
+      if (Array.isArray(m.g)) this.seatRows = new Map(m.g.filter(r => Array.isArray(r)).map(([id, key, name]) => [+id + ':' + key, String(name).slice(0, 24)]));
+    } else if (m.k === 'ss-gunok' && this.seatWait && this.seatWait.id === m.id && this.seatWait.key === m.key) {
+      const W = this.seatWait;
+      this.seatWait = null;
+      clearTimeout(W.timer);
+      W.done(!!m.ok);
+    }
     else if (m.k === 'ss-died' && s && s.me) {
       const by = m.by ? this.mirror.byW.get(m.by) : null;
       if (by) s.hurtBy = by;
@@ -1009,16 +1199,27 @@ export class SpaceNet {
       SS.applyPower.call(s);
       send('pow', { p: s.pow.slice() });
     };
+    // the hangar on this page mirrors the host's pads: walk it as on the host, and E at a ready craft asks the host
+    // for that craft
     s.launch = () => {
       if (s.state === 'deploy' && s.pick && s.pick.isHangar) {
-        if (!this.boarding) {
-          this.boarding = true;
-          this.session.send(0, { k: 'ss-board' });
-          s.say('Launching from the hangar', '#9fd6ff', 1.2);
-        }
+        if (this.H && !this.H.gone) s.startFoot(this.H);
+        else s.say('The hangar is not ready yet', '#ff6a5a', 1.6);
         return;
       }
       SS.launch.call(s);
+    };
+    s.board = i => {
+      const H = this.H;
+      if (!s.foot || i < 0 || !H || !H.ready(i)) {
+        s.tone('empty');
+        return;
+      }
+      if (this.boarding) return;
+      this.boarding = true;
+      const cam = s.r.camera;
+      this.boardCam = { p: cam.position.clone(), q: cam.quaternion.clone() };
+      this.session.send(0, { k: 'ss-board', i });
     };
     this.shooter = s;
   }
@@ -1149,14 +1350,17 @@ export class SpaceNet {
     const g = this.game,
       s = g.spaceShooter;
     if (!this.started || !s) return;
+    this.crew.step(real);
+    this.sendFoot(s);
     if (this.ended && !g.over) {
       g.gameOver(this.world.teams.find(t => t.id === this.ended.winner) || null);
       return;
     }
     if (this.boardId !== undefined && this.boardId !== null) {
       const e = this.mirror.byW.get(this.boardId);
-      if (e && !e.dead && s.state === 'deploy') {
+      if (e && !e.dead && (s.state === 'deploy' || s.state === 'foot')) {
         this.boardId = null;
+        s.endFoot();
         s.take(e);
         // lift off the pad and out of the hangar mouth, as a craft boarded on the host does
         const H = this.H,
@@ -1165,10 +1369,12 @@ export class SpaceNet {
           const cam = s.r.camera,
             lz = sl.rest || H.F * 0.2;
           s.home = { H, i: this.boardSlot };
-          s.lift = { H, i: this.boardSlot, t: 0, lx: sl.x, ly: sl.y, lz, z0: lz, v: 0, cam0: { p: cam.position.clone(), q: cam.quaternion.clone() } };
+          s.lift = { H, i: this.boardSlot, t: 0, lx: sl.x, ly: sl.y, lz, z0: lz, v: 0, cam0: this.boardCam || { p: cam.position.clone(), q: cam.quaternion.clone() } };
+          this.boardCam = null;
         }
       }
     }
+    this.unshowOwn();
     const u = s.me;
     if (u && u.dead && u === this.ownUnit) this.lose();
     if (s.me && s.ent && this.ownEnt !== s.ent) this.claim(s.ent);
@@ -1177,9 +1383,11 @@ export class SpaceNet {
     this.acc = Math.min((this.acc || 0) + real, 4 * TICK);
     while (this.acc >= TICK) {
       this.acc -= TICK;
+      const before = poseOf(s.me);
       if (s.me.isFighter) s.fighterStep(s.me, TICK);
       else s.shipStep(s.me, TICK);
       if (!s.me) break;
+      this.ownSteps = { u: s.me, prev: before, cur: poseOf(s.me) };
       if (s.sq) s.squadStep(s.sq);
     }
     const now = performance.now();
@@ -1187,7 +1395,7 @@ export class SpaceNet {
       this.poseAt = now;
       const m = s.me;
       const S = this.session;
-      (S.sendFast ? S.sendFast.bind(S) : S.send.bind(S))(0, { k: 'ss-pose', id: this.hostId(m), p: [m.x, m.y, m.z || 0, m.heading, m.pitch || 0, m.roll || 0, m.speed || 0] });
+      (S.sendFast ? S.sendFast.bind(S) : S.send.bind(S))(0, { k: 'ss-pose', id: this.hostId(m), t: Math.round(now), p: [m.x, m.y, m.z || 0, m.heading, m.pitch || 0, m.roll || 0, m.speed || 0] });
       const T = s.target && !s.target.dead ? this.hostId(s.target) || 0 : 0,
         key = T + ':' + (s.focus ? 1 : 0) + ':' + (s.fireAtWill ? 1 : 0);
       if (key !== this.aimKey) {
@@ -1195,9 +1403,98 @@ export class SpaceNet {
         this.session.send(0, { k: 'ss-aim', t: T, f: s.focus ? 1 : 0, w: s.fireAtWill ? 1 : 0 });
       }
     }
+    this.showOwn(this.acc / TICK);
+  }
+
+  // The craft this page flies moves in steps of the flight model, 30 a second; like every other craft it is drawn the
+  // given part of the way from its previous step to its last one. Its true pose goes back before the next steps.
+  showOwn(part) {
+    const O = this.ownSteps,
+      u = O && O.u;
+    if (!u || u.dead || u !== this.game.spaceShooter?.me) return;
+    // moved since its last step by something else (a jump, a push): drawn where it is, and the steps go on from there
+    const now = poseOf(u);
+    if (now.some((v, i) => v !== O.cur[i])) O.prev = O.cur = now;
+    const [x0, y0, z0, h0, p0, r0] = O.prev,
+      [x1, y1, z1, h1, p1, r1] = O.cur,
+      k = 1 - Math.min(1, part);
+    // drawn a part of a step behind the true pose, so it never runs ahead of where the flight model has been
+    u.x = x1 + (x0 - x1) * k;
+    u.y = y1 + (y0 - y1) * k;
+    u.z = z1 + (z0 - z1) * k;
+    u.heading = h1 + turnBetween(h1, h0) * k;
+    u.pitch = p1 + turnBetween(p1, p0) * k;
+    u.roll = r1 + turnBetween(r1, r0) * k;
+    u.syncObj();
+    this.shownOwn = O;
+    O.shown = poseOf(u);
+  }
+
+  // Each value goes back only where nothing else moved the craft since it was drawn (a lift, a push, a jump).
+  unshowOwn() {
+    const O = this.shownOwn;
+    this.shownOwn = null;
+    if (!O || O.u.dead || !O.shown) return;
+    const u = O.u,
+      [x, y, z, heading, pitch, roll] = O.cur,
+      [sx, sy, sz, sh, sp, sr] = O.shown;
+    if (u.x === sx) u.x = x;
+    if (u.y === sy) u.y = y;
+    if ((u.z || 0) === sz) u.z = z;
+    if (u.heading === sh) u.heading = heading;
+    if ((u.pitch || 0) === sp) u.pitch = pitch;
+    if ((u.roll || 0) === sr) u.roll = roll;
+  }
+
+  // ---- gunner seats on a client ----
+
+  seatTaken(ship, key) {
+    const id = this.hostId(ship);
+    return id !== undefined && !!this.seatRows && this.seatRows.has(id + ':' + key);
+  }
+
+  requestSeat(ship, key) {
+    const id = this.hostId(ship);
+    if (id === undefined) return Promise.resolve(false);
+    if (this.seatWait) {
+      clearTimeout(this.seatWait.timer);
+      this.seatWait.done(false);
+    }
+    return new Promise(done => {
+      this.seatWait = { id, key, done, timer: setTimeout(() => this.seatWait?.id === id && (this.seatWait = null, done(false)), NET.seat * 1000) };
+      this.session.send(0, { k: 'ss-gun', id, key });
+    });
+  }
+
+  leaveSeat() {
+    this.session.send(0, { k: 'ss-gun', off: 1 });
+  }
+
+  // what this page's gunner aims at (a ship, or a free point) and whether they hold the trigger
+  sendAim(unit, at, firing) {
+    const t = unit ? this.hostId(unit) || 0 : 0,
+      r = v => Math.round(v);
+    this.session.send(0, { k: 'ss-gaim', t, s: !t && at ? [r(at[0]), r(at[1]), r(at[2])] : null, f: firing ? 1 : 0 });
+  }
+
+  // On a client: where this player walks in the hangar, to the host, and once when they stop walking it.
+  sendFoot(s) {
+    const row = footRow(0, s, 0),
+      now = performance.now();
+    if (!row) {
+      if (this.footSent) this.session.send(0, { k: 'ss-foot', off: 1 });
+      this.footSent = false;
+      return;
+    }
+    if (now - (this.footAt || 0) < CREW.every * 1000) return;
+    this.footAt = now;
+    this.footSent = true;
+    const S = this.session;
+    (S.sendFast ? S.sendFast.bind(S) : S.send.bind(S))(0, { k: 'ss-foot', x: row[1], y: row[2], f: row[3], a: row[4] });
   }
 
   dispose() {
+    this.crew.dispose();
     clearInterval(this.readyTimer);
     this.unhookProto?.();
   }

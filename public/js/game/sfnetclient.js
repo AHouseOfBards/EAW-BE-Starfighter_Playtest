@@ -716,11 +716,12 @@ export const clientMethods = {
       let T = this.track.get(id);
       if (!T) {
         // a snapshot that overtook the news of a ship's end makes no new track
-        if (!this.byId.has(id)) {
+        const u = this.byId.get(id);
+        if (!u) {
           o += len;
           continue;
         }
-        this.track.set(id, (T = { s: [], last: null }));
+        this.track.set(id, (T = { u, s: [], last: null, posed: null }));
       }
       if (T.last && m.t <= T.last.t) {
         o += len;
@@ -728,6 +729,7 @@ export const clientMethods = {
       }
       // (a track keeps its last SNAP.keep: the oldest is written over with the newest)
       const s = T.s.length >= SNAP.keep ? T.s.shift() : { t: 0, x: 0, y: 0, z: 0, h: 0, p: 0, r: 0, v: 0, hp: 0, sh: 0, fl: 0, hf: 0, tx: 0, ty: 0, th: 0, hl: 0 };
+      if (T.posed === s) T.posed = null;
       s.t = m.t;
       s.x = dv.getFloat32(o + 4);
       s.y = dv.getFloat32(o + 8);
@@ -959,8 +961,8 @@ export const clientMethods = {
     if (flown?.hyper) this.mateShift = null;
     const shift = mates && this.mateShift,
       near2 = MATE_NEAR * MATE_NEAR;
-    for (const [id, T] of this.track) {
-      const u = this.byId.get(id);
+    for (const T of this.track.values()) {
+      const u = T.u;
       if (!u || u.dead || !T.s.length) continue;
       // (b: the first snapshot at or after the clock, else the newest; a: the one before b. Their times only rise, and
       // the clock is near the newest, so the search runs from the newest back.)
@@ -977,6 +979,24 @@ export const clientMethods = {
       // Past the newest news, a ship sent less often than every snapshot (ships, far fighters) goes on as it was going,
       // for at most one more gap between its news, instead of stopping until the next.
       if (c > b.t && a === b && S.length > 1) a = S[S.length - 2];
+      const same =
+        a === b ||
+        (a.x === b.x &&
+          a.y === b.y &&
+          a.z === b.z &&
+          a.h === b.h &&
+          a.p === b.p &&
+          a.r === b.r &&
+          a.v === b.v &&
+          a.hp === b.hp &&
+          a.sh === b.sh &&
+          a.fl === b.fl);
+      const needShift = !!(shift && u.squad === mates);
+      if (same && T.posed === b && !u.netUnseen && !needShift && !u.hyper && u !== flown && !w.isPossessed(u)) {
+        if (u.maxHealth > 0) u.health = Math.max(b.hp > 0 ? 1e-3 : 0, b.hp * u.maxHealth);
+        if (u.maxShield > 0) u.shield = b.sh * u.maxShield;
+        continue;
+      }
       const k = b.t > a.t ? Math.max(0, Math.min(2, (c - a.t) / (b.t - a.t))) : 1,
         n = k < 0.5 ? a : b;
       if (u.netUnseen) this.seen(u);
@@ -1006,25 +1026,32 @@ export const clientMethods = {
           ? { x: m.x + (sx - m.x) * MATE_EASE, y: m.y + (sy - m.y) * MATE_EASE, z: m.z + (sz - m.z) * MATE_EASE, hx, hy, hz }
           : { x: sx, y: sy, z: sz, hx, hy, hz };
       }
-      if (u.hyper || w.isPossessed(u)) continue;
+      if (u.hyper || w.isPossessed(u)) {
+        T.posed = null;
+        continue;
+      }
       // (a page's jump can end a moment before the host's does in the news: a place on the way in, far behind it, is
       // not where it is now)
-      if (b.fl & 1) continue;
+      if (b.fl & 1) {
+        T.posed = null;
+        continue;
+      }
       if (a.fl & 1) a = b;
       u.x = a.x + (b.x - a.x) * k;
       u.y = a.y + (b.y - a.y) * k;
       u.z = a.z + (b.z - a.z) * k;
-      if (shift && u.squad === mates) {
+      if (needShift) {
         const d2 = (u.x - shift.hx) ** 2 + (u.y - shift.hy) ** 2 + (u.z - shift.hz) ** 2,
-          k = d2 <= near2 ? 1 : Math.max(0, (MATE_FAR - Math.sqrt(d2)) / (MATE_FAR - MATE_NEAR));
-        u.x += shift.x * k;
-        u.y += shift.y * k;
-        u.z += shift.z * k;
+          sk = d2 <= near2 ? 1 : Math.max(0, (MATE_FAR - Math.sqrt(d2)) / (MATE_FAR - MATE_NEAR));
+        u.x += shift.x * sk;
+        u.y += shift.y * sk;
+        u.z += shift.z * sk;
       }
       u.heading = lerpA(a.h, b.h, k);
       u.pitch = lerpA(a.p, b.p, k);
       u.roll = lerpA(a.r, b.r, k);
       u.speed = a.v + (b.v - a.v) * k;
+      T.posed = same && !needShift ? b : null;
     }
   },
 

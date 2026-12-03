@@ -83,7 +83,7 @@ import { TacticalMovies } from './game/tacticalmovies.js';
 import { loadPrioritySets } from './game/priorities.js';
 import { loadDialogs, openDialog } from './game/dialogs.js';
 import { Menus } from './game/menus.js';
-import { openLobby } from './game/lobby.js';
+import { openLobby, skirmishCreditRange } from './game/lobby.js';
 import { openMultiplayer } from './game/multiplayer.js';
 import { BUILD } from './build.js';
 import {
@@ -207,6 +207,21 @@ function resetPage() {
   document.body.classList.remove('attract', 'cinematic', 'sbf-cinematic', 'commandbar-hidden', 'hud-hidden', 'shooter-on', 'space-shooter-on', 'ss-fly', 'letterboxed', 'original-hud', 'track-cam');
   document.documentElement.style.removeProperty('--letterbox');
 }
+// A finished game can still be pointed at after it ends: by work it started that never finishes (a wait on a promise
+// that is never settled) or a callback kept somewhere shared. Each such holder kept its whole battle or galaxy, a
+// gigabyte or more in a large one, and over a long campaign the page ran into its memory limit. So the game lets go
+// of everything it holds: a holder keeps only an empty shell. Plain values stay, for code that asks whether it is over.
+function forgetParts(g) {
+  g.ended = true;
+  for (const k of Object.keys(g)) {
+    const v = g[k];
+    if (v && (typeof v === 'object' || typeof v === 'function'))
+      try {
+        g[k] = null;
+      } catch {}
+  }
+}
+
 function endGame(next) {
   const g = window.game;
   if (g) {
@@ -215,7 +230,8 @@ function endGame(next) {
     } catch (e) {
       console.warn('ending the game', e);
     }
-    for (const part of [g.tacticalMovies, g.tutorialFx, g.sandbox]) {
+    // movie players own a decoder thread, whose message handler keeps the whole game alive until it is stopped
+    for (const part of [g.tacticalMovies, g.movies, g.tutorialFx, g.sandbox]) {
       try {
         part?.dispose?.();
       } catch (e) {
@@ -227,6 +243,7 @@ function endGame(next) {
         dlg?.close?.();
       } catch {}
     }
+    forgetParts(g);
   }
   window.game = null;
   releaseKeptPictures();
@@ -541,7 +558,8 @@ class Game {
       const sn = !netted && this.setup.shooterNet,
         me = sn ? sn.me : netMe,
         mine = netted || (sn && (cfg.peer !== undefined || cfg.peers)) ? cfg.peer === me || !!cfg.peers?.includes(me) : true;
-      if (cfg.human && mine) this.human = p;
+      // a player who joined a running Battlefront battle plays on a seat's player, which may be a computer player
+      if ((cfg.human || (sn && cfg.peers?.includes(me))) && mine) this.human = p;
       else if (cfg.human && this.setup.net?.spectators?.includes(this.setup.net.me) && !this.human) {
         this.human = p;
         this.spectator = true;
@@ -2448,9 +2466,12 @@ class Game {
     su.length = 0;
     sq.length = 0;
     sp.length = 0;
-    if (this.poses) this.poses.present(w.units, k, su);
+    // a multiplayer Battlefront page flies its own craft itself: drawing it between the host's steps would put it back
+    const own = this.mirror?.netOwn?.size ? this.mirror.netOwn : null;
+    if (this.poses) this.poses.present(w.units, k, su, own);
     for (const q of w.squads) {
       if (q.dead || q.cx === undefined || (q.px === q.cx && q.py === q.cy && q.cx === q.x && q.cy === q.y)) continue;
+      if (own !== null && own.has(q)) continue;
       q.tx = q.x;
       q.ty = q.y;
       q.x = q.ix = q.px + (q.cx - q.px) * k;
@@ -2743,26 +2764,31 @@ async function boot() {
   const { space: maps, land: landMaps, custom: customMaps } = await skirmishMaps();
   setTimeout(warmDynamicMaps, 4000);
   const anyMap = m => isDynamic(m) || [maps, landMaps, customMaps.space, customMaps.land].some(l => l.includes(m));
-  const launch = setup =>
-    setup.mode === 'galactic' && setup.net && !galaxyFrameSetup()
-      ? (startGalaxyFrame(setup), Promise.resolve())
-      : (autoColors(setup.players, setup.teamFactions, SLOT_COLORS),
-        setup.mode === 'land'
-          ? new LandGame(setup, { audio, progress })
-          : setup.mode === 'galactic'
-            ? new GalacticGame(setup, { audio, progress })
-            : new Game({ benchmark: 0, ...setup }))
-          .start()
-          .catch(e => {
-            console.error(e);
-            try {
-              setup.net?.session?.close?.();
-              setup.sfNet?.session?.close?.();
-            } catch {}
-            dropLoadScreen();
-            if (setup.linkedTactical && window.parent !== window) window.parent.game?.abortLinkedTactical(e.message);
-            else showMessage('Failed to start: ' + e.message);
-          });
+  const launch = setup => {
+    if (setup.mode === 'galactic' && setup.net && !galaxyFrameSetup()) {
+      startGalaxyFrame(setup);
+      return Promise.resolve();
+    }
+    autoColors(setup.players, setup.teamFactions, SLOT_COLORS);
+    const game =
+      setup.mode === 'land'
+        ? new LandGame(setup, { audio, progress })
+        : setup.mode === 'galactic'
+          ? new GalacticGame(setup, { audio, progress })
+          : new Game({ benchmark: 0, ...setup });
+    return game.start().catch(e => {
+      // a game left while it was still loading has let go of its parts (see endGame): its loading stops on them
+      if (game.ended) return;
+      console.error(e);
+      try {
+        setup.net?.session?.close?.();
+        setup.sfNet?.session?.close?.();
+      } catch {}
+      dropLoadScreen();
+      if (setup.linkedTactical && window.parent !== window) window.parent.game?.abortLinkedTactical(e.message);
+      else showMessage('Failed to start: ' + e.message);
+    });
+  };
   const leaveFor = mode => {
     if (window.game) endGame(mode || 'space');
   };
@@ -2800,14 +2826,15 @@ async function boot() {
   );
   const getCredits = choices(
     $('pickCredits'),
-    [
-      [2000, '2,000'],
-      [4000, '4,000'],
-      [6000, '6,000'],
-      [8000, '8,000'],
-      [15000, '15,000']
-    ],
-    +(params.get('credits') || 6000)
+    (() => {
+      const { lo, hi } = skirmishCreditRange();
+      const picks = [...new Set([lo, 2000, 4000, 6000, 8000, 15000, 25000, 50000, 100000, hi])].filter(c => c >= lo && c <= hi);
+      return picks.sort((a, b) => a - b).map(c => [c, c.toLocaleString('en-US')]);
+    })(),
+    (() => {
+      const { lo, hi } = skirmishCreditRange();
+      return Math.min(hi, Math.max(lo, +(params.get('credits') || 6000)));
+    })()
   );
   const getPop = choices(
     $('pickPop'),

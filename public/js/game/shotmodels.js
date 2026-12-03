@@ -19,15 +19,22 @@ export class ShotModels {
     let look = P._shotModel;
     if (look === undefined) {
       const file = P.num('Projectile_Custom_Render', 0) > 0 ? '' : P.str('Space_Model_Name');
-      look = P._shotModel = file ? { file: file.toUpperCase(), scale: P.num('Scale_Factor', 1) } : null;
+      look = P._shotModel = file ? { file: file.toUpperCase(), scale: P.num('Scale_Factor', 1), ready: undefined, owner: null } : null;
     }
     if (!look) return null;
+    if (look.owner === this && look.ready !== undefined) return look.ready;
     const f = look.file;
     if (!this.byFile.has(f)) {
       this.byFile.set(f, null);
       this.load(f);
+      return null;
     }
-    return this.byFile.get(f);
+    const got = this.byFile.get(f);
+    if (got !== null) {
+      look.owner = this;
+      look.ready = got;
+    }
+    return got;
   }
 
   async load(file) {
@@ -150,7 +157,7 @@ export class ShotModels {
     let ux = -dz * dx,
       uy = -dz * dy,
       uz = 1 - dz * dz;
-    const ul = Math.hypot(ux, uy, uz);
+    const ul = Math.sqrt(ux * ux + uy * uy + uz * uz);
     if (ul < 1e-4) {
       ux = 1;
       uy = 0;
