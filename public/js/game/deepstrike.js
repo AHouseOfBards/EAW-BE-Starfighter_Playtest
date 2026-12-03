@@ -23,6 +23,7 @@ import { db } from '../gamedata.js';
 import { diminishingFirepower, normalDamage } from './diminishing.js';
 import { simRandom } from './simrandom.js';
 import { matchStation, pilotArmor } from './sfshipguns.js';
+import { sfSource } from './sffactions.js';
 import { floorAt } from './sffloor.js';
 import { sfFleetSpan } from './starfighterfleet.js';
 import { DS_VARIANTS } from './starfightermodes.js';
@@ -34,10 +35,9 @@ const live = u => !!u && !u.dead;
 export const DS_NEAR_SYSTEM = 150;
 const _at = { x: 0, y: 0, z: 0 };
 
-// Attacker tickets at the start, given for each phase won on its clock, and lost for each phase missed.
-export const DS_TICKETS = 60;
-// A Starbase raid starts with more: its guns cost more fighters.
-export const DS_STATION_TICKETS = 75;
+// Attacker tickets at the start (base game; per-mod overrides live in DS_MOD), given per phase won, and lost per miss.
+export const DS_TICKETS = 56;
+export const DS_STATION_TICKETS = 48;
 export const DS_PHASE_BONUS = 10;
 export const DS_MISS = 15;
 // Each phase's clock (seconds), and the clock a missed phase starts again with.
@@ -54,18 +54,18 @@ const DS_SCREEN_SLOTS = ['cruiser', 'frigate', 'escortFrigate', 'corvette'];
 // What a whole bomber strike does to each kind of objective, as a share of everything it can take: every bomber with
 // all its torpedoes home. Two strikes destroy a cruiser (one leaves it badly damaged), and one destroys a transport or
 // a convoy's light escort. The phase two systems count together, and the last phase's target by its hull.
-export const DS_STRIKE = { cruiser: 0.88, escort: 1.2, transport: 1.3, systems: 1.05, capital: 0.9, station: 0.85 };
+export const DS_STRIKE = { cruiser: 0.8, escort: 1.08, transport: 1.09, systems: 0.9, capital: 0.8, station: 0.48 };
 // A strike bomber has done its part of that once this many of its torpedoes have hit.
 export const DS_STRIKE_HITS = 2;
 // Any other hit of a strike bomber's on them, its guns' above all, does this share of its usual damage.
 export const DS_STRIKE_GUNS = 0.1;
 // On a convoy, where one bomber strike is worth a whole ship, the defenders' fighters hit its bombers this many times
 // harder: going after them is how the convoy is saved. (One nobody goes after still does all its work.)
-export const DS_INTERCEPT = 1.6;
+export const DS_INTERCEPT = 1.77;
 // Any other fighter's hits on the target and its cruisers do this share.
 export const DS_PILOT_SCALE = 0.65;
 // The target's and its cruisers' guns do this share of their usual damage to fighters.
-export const DS_GUNS_SCALE = 0.25;
+export const DS_GUNS_SCALE = 0.3;
 // Any ship's guns hit a craft at full strength out to DS_FLAK_NEAR, less and less further out, down to
 // DS_FLAK_FAR_SCALE at DS_FLAK_FAR and beyond: flak is a close-in danger, whatever range a mod gives its batteries.
 export const DS_FLAK_NEAR = 900,
@@ -134,7 +134,55 @@ export const DS_FRONT = 3;
 export const DS_ESCORTS = 2;
 // The escorts are light anti-fighter ships: their guns go easier still on fighters, or a side that flies unshielded
 // craft could not get past them.
-export const DS_ESCORT_GUNS = 0.14;
+export const DS_ESCORT_GUNS = 0.2;
+
+// Per-mod Deep Strike tuning (Deep Strike only): balances each game's fighter attrition, escort firepower, and
+// Starbase/Flagship strike pace around 50-50 without changing Fleet Battle, Flash Action, or RTS.
+const DS_MOD = {
+  '1125571106': {
+    tickets: 50,
+    stationTickets: 74,
+    convoyTickets: 66,
+    gunsScale: 0.28,
+    escortGuns: 0.11,
+    intercept: 1.35,
+    strike: { cruiser: 0.78, escort: 1.25, transport: 1.25, systems: 0.66, stationSystems: 0.92, capital: 0.56, station: 0.78 }
+  },
+  '1976399102': {
+    tickets: 55,
+    stationTickets: 74,
+    convoyTickets: 70,
+    gunsScale: 0.28,
+    escortGuns: 0.11,
+    intercept: 1.38,
+    strike: { cruiser: 0.78, escort: 1.25, transport: 1.25, systems: 0.68, stationSystems: 0.92, capital: 0.58, station: 0.78 }
+  },
+  '1770851727': {
+    tickets: 34,
+    stationTickets: 70,
+    convoyTickets: 60,
+    gunsScale: 0.25,
+    escortGuns: 0.14,
+    intercept: 1.6,
+    strike: { cruiser: 0.8, escort: 1.2, transport: 1.3, systems: 0.56, stationSystems: 0.62, capital: 0.39, station: 0.87 }
+  }
+};
+function dsTune() {
+  const m = DS_MOD[sfSource()];
+  return m || {
+    tickets: DS_TICKETS,
+    stationTickets: DS_STATION_TICKETS,
+    convoyTickets: DS_TICKETS,
+    gunsScale: DS_GUNS_SCALE,
+    escortGuns: DS_ESCORT_GUNS,
+    intercept: DS_INTERCEPT,
+    strike: DS_STRIKE
+  };
+}
+function dsMaxTickets(variant) {
+  const tune = dsTune();
+  return variant === 'station' ? tune.stationTickets : variant === 'convoy' ? tune.convoyTickets : tune.tickets;
+}
 // The convoy's course bends no more than lets ships on the inside of a turn close up by this share of their spacing.
 const CONVOY_SQUEEZE = 0.4;
 // Transports' and their escorts' hull and shields, as shares of their usual pools.
@@ -212,7 +260,7 @@ export const deepStrikeMethods = {
     const defSt = [...this.teamState.values()].find(s => s.index !== atkIdx);
     // (a faction with no transport fields its Flagship)
     if (this.variant === 'convoy' && defSt && !db.type(this.slotFallbackName(defSt, 'convoy'))) this.variant = 'capital';
-    this.tickets = this.variant === 'station' ? DS_STATION_TICKETS : DS_TICKETS;
+    this.tickets = dsMaxTickets(this.variant);
     this.phaseTimer = DS_PHASE_TIME[1];
     this.eventTimer = DS_STRIKE_FIRST;
     for (const st of this.teamState.values()) {
@@ -729,10 +777,11 @@ export const deepStrikeMethods = {
   // and its cruisers take any other fighter's hits at DS_PILOT_SCALE (a transport, at its own shares), and their own
   // guns hit fighters at DS_GUNS_SCALE. Fighters hit each other as usual, but a convoy strike's bombers at DS_INTERCEPT.
   deepStrikeHitScale(target, from, amount = 0, opts = null) {
-    if (target.isFighter && from.isFighter) return this.variant === 'convoy' && target.sfLoad !== undefined ? DS_INTERCEPT : 1;
+    const tune = dsTune();
+    if (target.isFighter && from.isFighter) return this.variant === 'convoy' && target.sfLoad !== undefined ? tune.intercept : 1;
     const def = this.deepStrikeSides().def;
-    if (target.isFighter && from.sfCruiser && this.variant === 'convoy') return DS_ESCORT_GUNS * dsFlakFalloff(from, target);
-    if (target.isFighter) return (def && (from === def.target || from.sfCruiser || from.sfTransport) ? DS_GUNS_SCALE : 1) * dsFlakFalloff(from, target);
+    if (target.isFighter && from.sfCruiser && this.variant === 'convoy') return tune.escortGuns * dsFlakFalloff(from, target);
+    if (target.isFighter) return (def && (from === def.target || from.sfCruiser || from.sfTransport) ? tune.gunsScale : 1) * dsFlakFalloff(from, target);
     if (!def || !(target === def.target || target.sfCruiser || target.sfTransport)) return 1;
     // (told by its load, which stays with it: its shots may still be in flight once it has left the strike)
     if (from.sfLoad !== undefined) return this.strikeHit(target, from, amount, opts) || DS_STRIKE_GUNS;
@@ -761,11 +810,12 @@ export const deepStrikeMethods = {
     const hp = opts.hp && opts.hp.unit === target && !target.sfNoHp ? opts.hp.route : null,
       part = hp?.destroyable ? hp : null;
     if (part && !part.alive) return 0;
+    const strike = dsTune().strike;
     let pool = part ? target.hardpoints.reduce((n, h) => n + (h.destroyable ? h.maxHealth : 0), 0) : target.maxHealth,
-      share = target.sfTransport ? DS_STRIKE.transport : target.sfCruiser ? (this.variant === 'convoy' ? DS_STRIKE.escort : DS_STRIKE.cruiser) : DS_STRIKE[this.variant];
+      share = target.sfTransport ? strike.transport : target.sfCruiser ? (this.variant === 'convoy' ? strike.escort : strike.cruiser) : strike[this.variant];
     if (systems) {
       pool = target.sfSystems.reduce((n, h) => n + h.maxHealth, 0);
-      share = DS_STRIKE.systems;
+      share = this.variant === 'station' && strike.stationSystems ? strike.stationSystems : strike.systems;
     }
     // (a torpedo usually goes through shields; one that does not has them to get through as well)
     const shielded = opts.shields !== false && target.shield > 0;
@@ -831,7 +881,7 @@ export const deepStrikeMethods = {
   spendTickets(n) {
     const { atk, def } = this.deepStrikeSides();
     this.tickets = Math.max(0, this.tickets - n);
-    const max = this.variant === 'station' ? DS_STATION_TICKETS : DS_TICKETS;
+    const max = dsMaxTickets(this.variant);
     if (def && this.tickets <= Math.round(max * 0.2) && !this.victoryNearFired.has('tickets')) {
       this.victoryNearFired.add('tickets');
       this.world.onEvent('sfVictoryNear', { teamId: def.team.id });
@@ -980,7 +1030,7 @@ export const deepStrikeMethods = {
       variant: this.variant,
       attackerIdx: atk?.index ?? 0,
       tickets: this.tickets,
-      maxTickets: this.variant === 'station' ? DS_STATION_TICKETS : DS_TICKETS,
+      maxTickets: dsMaxTickets(this.variant),
       targetPct: pct,
       targetLabel: name,
       targetText: this.variant === 'convoy' ? `${name} ${left.length}/${ships.length} LEFT` : `${name} ${pct}%${held ? ' · HULL HOLDING' : ''}`,
