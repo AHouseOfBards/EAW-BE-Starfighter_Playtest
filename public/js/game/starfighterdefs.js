@@ -700,6 +700,60 @@ export const SF_ARCHETYPES = {
   heroGunship: { profile: 'slave1', size: 1 } // a hero gunship (Slave I)
 };
 
+// A hero ace squadron flies its own craft's class at an ace's edge (`as` in the faction table): the multirole ace is
+// hero_xwing as it is; an interceptor ace is the fastest and quickest to turn, with the best guns and a few missiles; a
+// heavy ace (TIE Defender, TIE X7, Starwing, ARC-170) carries the heaviest shields and torpedoes; a bomber ace the most
+// torpedoes and the toughest hull, at a bomber's pace. Each stays ahead of its faction's other craft (heroFloor,
+// sffactions.js).
+const ROT = (s, k) => (Math.PI * 2) / (s / k);
+export const HERO_ACE_CLASS = {
+  multirole: {},
+  interceptor: {
+    sfHull: 440,
+    sfShield: 140,
+    sfShieldRegen: 8,
+    sfEffSpeed: 7.8,
+    pitchRate: ROT(3.2, 1.14),
+    yawRate: ROT(4.15, 1.14),
+    rollRate: ROT(2.05, 1.12),
+    damp: 0.2,
+    aburnScale: 1.3,
+    laserDmg: 5.6,
+    fireCd: 0.1,
+    canTorp: true,
+    ordnanceKind: 'missile',
+    torpMax: 4,
+    torpLockTime: 0,
+    torpReload: 1.05,
+    torpCapDmg: 65
+  },
+  heavy: {
+    sfHull: 470,
+    sfShield: 230,
+    sfShieldRegen: 12,
+    sfEffSpeed: 6.9,
+    laserDmg: 5.4,
+    fireCd: 0.115,
+    torpMax: 10,
+    torpCapDmg: 125
+  },
+  bomber: {
+    sfHull: 600,
+    sfShield: 170,
+    sfShieldRegen: 8,
+    sfEffSpeed: 4.8,
+    pitchRate: ROT(3.2, 0.86),
+    yawRate: ROT(4.15, 0.86),
+    rollRate: ROT(2.05, 0.88),
+    damp: 0.27,
+    laserDmg: 6.8,
+    fireCd: 0.145,
+    torpMax: 16,
+    torpReload: 4.2,
+    torpCapDmg: 140
+  }
+};
+
 // What a craft carries when the faction table gives it concussion missiles its archetype does not have (`missiles`, how
 // many): the A-wing's.
 const craftMissiles = n => {
@@ -708,10 +762,13 @@ const craftMissiles = n => {
 };
 
 // Gives a craft type its archetype: the profile it flies with (and any tweak of it) and its squadron size.
-export function setCraftArchetype(type, arch, { size, tweak, elite, missiles } = {}) {
+// `profile` flies it on another profile than its archetype's (a hero freighter that is not the Falcon), `as` is a hero
+// ace's class (HERO_ACE_CLASS).
+export function setCraftArchetype(type, arch, { size, tweak, elite, missiles, profile, as } = {}) {
   const a = SF_ARCHETYPES[arch];
   if (!type || !a) return;
-  const base = STARFIGHTER_PROFILES[a.profile];
+  const base = STARFIGHTER_PROFILES[profile] || STARFIGHTER_PROFILES[a.profile];
+  if (arch === 'heroAce' && HERO_ACE_CLASS[as]) tweak = { ...HERO_ACE_CLASS[as], ...tweak };
   // (an Elite interceptor is worth its Battle Points over the free one: shields at least, and harder-hitting guns)
   if (elite && !tweak && (arch === 'interceptor' || arch === 'shieldedInterceptor'))
     tweak = { sfShield: Math.max(base.sfShield || 0, 38), sfShieldRegen: Math.max(base.sfShieldRegen || 0, 4), laserDmg: (base.laserDmg || 3.85) * 1.1 };
@@ -756,9 +813,12 @@ const BOOST_CLASS_OF = {
   houndstooth: 'hero'
 };
 
-// Vader's TIE Advanced shares its profile with the ordinary one, so it is known by name.
+// A craft the faction table names a Hero (and every craft of its squadron) is a hero; Vader's TIE Advanced, which shares
+// its profile with the ordinary one, is known by name where no table names it.
 export const boostClassOf = type =>
-  /VADER/i.test(typeof type === 'string' ? type : type?.name || '') ? 'hero' : BOOST_CLASS_OF[starfighterProfileForType(type).id] || 'multirole';
+  type?._sfKind === 'hero' || /VADER/i.test(typeof type === 'string' ? type : type?.name || '')
+    ? 'hero'
+    : BOOST_CLASS_OF[starfighterProfileForType(type).id] || 'multirole';
 
 // The size of a craft's afterburner tank, in base tanks.
 export const boostTankOf = type => BOOST_CLASS[boostClassOf(type)] * BOOST_AMOUNT;

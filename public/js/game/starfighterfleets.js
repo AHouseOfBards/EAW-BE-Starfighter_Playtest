@@ -5,6 +5,7 @@ import { db } from '../gamedata.js';
 import { starfighterProfileForType } from './starfighterdefs.js';
 import { sfSource } from './sffactions.js';
 import { isGun } from './sfheat.js';
+import { boundHeroAbilities } from './sfheroabilities.js';
 
 // The faction table (each faction's ships, AI squadrons and Hangar roster, for the base game and each mod) is
 // sffactions.js; its lookups are re-exported here, where the modes have always found them.
@@ -99,6 +100,7 @@ const REF_PACE = 144 * 1.25,
   EAWR_GUN_RANGE_MIN = 1000;
 export function normalizeFighterStats(u, lead = null) {
   if (!u?.isFighter) return;
+  boundHeroAbilities(u);
   const own = starfighterProfileForType(u.type);
   const p = lead ? starfighterProfileForType(lead.type) : own;
   if (!(p?.sfHull > 0)) return;

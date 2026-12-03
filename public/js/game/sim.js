@@ -83,12 +83,15 @@ import { pastPlace } from './sfhits.js';
 import { normalizeLaunched } from './starfighterfleets.js';
 import { sfCraftBall, sfCraftScale, sfCraftSize, sfShipScale, sfWeaponVfx } from './shipscale.js';
 import { powerOn } from './battlepowers.js';
+import { heroAbilityStep, heroAiAbilities, heroAbilities, isHeroCraft, useHeroAbility } from './sfheroabilities.js';
 export const spacePop = t =>
   t.has('Space_Override_Population_Value') ? t.num('Space_Override_Population_Value', 0) : t.num('Population_Value', 0);
 
 export const reinforcePop = t => Math.trunc(spacePop(t) + 0.5);
 
 export const LOGIC_FPS = 30;
+// How long a Starfighter mode's pilot watches their craft go before they take the next wingman (World.kill).
+export const PILOT_HANDOVER_S = 1;
 
 export function stationLevel(unit) {
   const base = unit.type.num('Base_Level', 0),
@@ -283,6 +286,7 @@ export function directState() {
     level: false,
     firing: false,
     fireTorp: false,
+    heroAbility: false,
     target: null,
     targetHp: null,
     spot: {
@@ -986,6 +990,7 @@ export class Unit {
       speed: 1,
       damageTaken: 1,
       damageDealt: 1,
+      gunRate: 1,
       diminish: true
     };
     this.revealRange = type.num('Space_FOW_Reveal_Range', 600);
@@ -2689,6 +2694,7 @@ export class World {
     this.possessedEntityId = 0;
     this.possessedByPlayer = new Map();
     this.possessedIds = new Set();
+    this.pilotHandovers = [];
     this.stepTimes = { begin: 0, units: 0, decide: 0, move: 0, fire: 0, squads: 0, shots: 0, fog: 0, end: 0 };
     this.unitGridHitReach = 0;
     this.unitGridCells = { minX: 0, maxX: -1, minY: 0, maxY: -1 };
@@ -4069,6 +4075,35 @@ export class World {
     if (this.possessedEntityId === entityId) this.possessedEntityId = 0;
   }
 
+  // A pilot whose craft was destroyed takes the wingman `next` (World.kill).
+  handOverTo(pilot, next) {
+    next.sfPiloted = true;
+    this.setPossessed(pilot, next.id);
+    if (next.fstate) {
+      next.fstate.quat = null;
+      next.fstate.rotVelYaw = 0;
+      next.fstate.rotVelPitch = 0;
+      next.fstate.rotVelRoll = 0;
+      next.fstate.boostBlend = 0;
+      next.fstate.turnBank = 0;
+      next.fstate.torpCd = 0;
+      next.fstate.prevSFoils = undefined;
+    }
+  }
+
+  // The wingmen pilots take over once PILOT_HANDOVER_S has passed: the squadron's first craft still flying, unless the
+  // pilot has taken another craft since.
+  pilotHandoverDue() {
+    const list = this.pilotHandovers;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const h = list[i];
+      if (this.time < h.at) continue;
+      list.splice(i, 1);
+      const next = h.sq.fighters?.find(f => !f.dead);
+      if (next && !this.possessedByPlayer.get(h.pilot.id) && !this.isPossessed(next)) this.handOverTo(h.pilot, next);
+    }
+  }
+
   kill(u, attacker) {
     if (u.dead) return;
     if (u.cannotDie) {
@@ -4081,19 +4116,15 @@ export class World {
       const sq = u.squad;
       const next = sq && sq.fighters.find(f => f !== u && !f.dead);
       // The pilot takes over the next wingman here, in the battle, so every peer of a lockstep game does it on the same step.
+      // In a Starfighter mode the pilot first sees their craft go for PILOT_HANDOVER_S (pilotHandoverDue), the wingman
+      // flying on as a wingman meanwhile.
       if (next && flownBy !== undefined) {
-        next.sfPiloted = true;
-        this.setPossessed(this.players.find(p => p.id === flownBy) || u.player, next.id);
-      }
-      if (next && next.fstate) {
-        next.fstate.quat = null;
-        next.fstate.rotVelYaw = 0;
-        next.fstate.rotVelPitch = 0;
-        next.fstate.rotVelRoll = 0;
-        next.fstate.boostBlend = 0;
-        next.fstate.turnBank = 0;
-        next.fstate.torpCd = 0;
-        next.fstate.prevSFoils = undefined;
+        const pilot = this.players.find(p => p.id === flownBy) || u.player;
+        if (this.starfighterMode) {
+          sq.handoverAt = this.time + PILOT_HANDOVER_S;
+          this.pilotHandovers.push({ pilot, sq, at: sq.handoverAt });
+        }
+        else this.handOverTo(pilot, next);
       }
     }
     this.removeUnit(u);
@@ -4212,6 +4243,7 @@ export class World {
     this.time += dt;
     this.launches = 0;
     if (this.respawns.length) this.respawnDue();
+    if (this.pilotHandovers?.length) this.pilotHandoverDue();
     if (this.repairs && this.repairs.size) this.tickRepairs(dt);
     if (this.starfighterMode) this.starfighterMode.update(dt);
     const units = this.units;
@@ -4299,9 +4331,15 @@ export class World {
       for (const u of units) if (u.pendingAbility && !u.dead) this.checkPending(u);
       for (const sq of this.squads) if (sq.pendingAbility && !sq.dead) this.checkPending(sq);
       for (const u of units) {
-        if (u.dead || u.player.id < 0 || u.hyper || !u.abilities.length || !u.abilities.some(a => a.auto)) continue;
+        if (u.dead || u.player.id < 0 || u.hyper || !u.abilities.length) continue;
         // (a craft a player flies fires only what the player fires)
         if (this.starfighterMode && this.isPossessed(u)) continue;
+        // (a Hero's, held to the Starfighter modes' rules, each when it helps; its wingmen fire none: sfheroabilities.js)
+        if (this.starfighterMode && isHeroCraft(u)) {
+          if (!this.netCopy && heroAbilities(u).length) heroAiAbilities(this, u);
+          continue;
+        }
+        if (!u.abilities.some(a => a.auto)) continue;
         if (!u.squad) aiUseAbilities(this, u, true);
         else if (u.squad.fighters[0] === u) aiUseAbilities(this, u.squad, true);
       }
@@ -9118,7 +9156,8 @@ export class World {
     const top = (s && mode === 'move' ? s.speed : u.maxSpeed) * own,
       low = u.minSpeed * own;
     const tgt = mode === 'combat' && s.target && !s.target.dead ? s.target : null;
-    const D = s ? s.direct : u.direct;
+    // (a pilot watching their craft go leaves the squadron to its wingmen: pilotHandoverDue)
+    const D = s ? (s.handoverAt > this.time ? null : s.direct) : u.direct;
     const gzBase = u.type.num('Layer_Z_Adjust', 0) + 35 + (u.squad && u.squad.stacked && u.slot ? u.slot.z : (u.id * 37) % 50);
     let gx = 0,
       gy = 0,
@@ -9510,6 +9549,12 @@ export class World {
       if (st.torpCd > 0) st.torpCd = Math.max(0, st.torpCd - dt);
       const D = u.squad ? u.squad.direct : u.direct;
       const phys = playerPhysicsForShip(u.type);
+      // (a Hero's ability key, once for each press, and its Stealth ended by firing: sfheroabilities.js)
+      if (this.starfighterMode && D?.battlefront && !this.netCopy) {
+        if (D.heroAbility && !st.heroAbilityHeld) useHeroAbility(this, u, D.target && D.target !== D.spot ? D.target : null);
+        st.heroAbilityHeld = !!D.heroAbility;
+        heroAbilityStep(this, u, D.firing);
+      }
       if (phys.hasAutoTurret && !u.cloaked) this.updatePlayerAutoTurret(u, dt, st, phys);
       const torpHp = u.hardpoints?.find(h => h.isWeapon && h.alive && h.proj && /TORPEDO|MISSILE/i.test(h.proj.name));
       const ionAlt = !!this.starfighterMode && sfIonOnly(u);
@@ -9690,7 +9735,7 @@ export class World {
     w.cooldown -= dt;
     const isPlayerFighter = this.isPossessed(u);
     if (isPlayerFighter) {
-      const maxPlayerCd = playerPhysicsForShip(u.type).fireCd || 0.145;
+      const maxPlayerCd = (playerPhysicsForShip(u.type).fireCd || 0.145) / (u.mods.gunRate || 1);
       if (w.cooldown > maxPlayerCd) w.cooldown = maxPlayerCd;
     }
     if (w.cooldown > 0 || !fireAt || (!isPlayerFighter && st.mode === 'break')) return;
@@ -9718,7 +9763,7 @@ export class World {
       // Per-ship-class fire cadence (paced so player & AI starfighters trade fair, punchy volleys).
       const phys = playerPhysicsForShip(u.type);
       w.pulsesLeft = 0;
-      w.cooldown = (phys.fireCd || 0.15) * 1.25;
+      w.cooldown = ((phys.fireCd || 0.15) * 1.25) / (u.mods.gunRate || 1);
       return;
     }
     if (this.starfighterMode && u.isFighter && isGun(w.proj)) {
@@ -9876,7 +9921,7 @@ export class World {
   sfAiGunWait(u) {
     const sk = skillOf(this, u),
       hard = DIFFICULTY.hard?.fireScale || sk.fireScale || 1;
-    return (playerPhysicsForShip(u.type).fireCd || 0.34) * 1.25 * ((sk.fireScale || hard) / hard) + Math.floor(simRandom() * 4) / LOGIC_FPS;
+    return ((playerPhysicsForShip(u.type).fireCd || 0.34) * 1.25 * ((sk.fireScale || hard) / hard) + Math.floor(simRandom() * 4) / LOGIC_FPS) / (u.mods.gunRate || 1);
   }
 
   // The laser an ion-only craft (sfIonOnly) fires as its main guns in the Starfighter modes: the gun its type lists, if

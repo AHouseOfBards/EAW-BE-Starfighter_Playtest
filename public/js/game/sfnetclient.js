@@ -254,6 +254,12 @@ export const clientMethods = {
         if (this.game.ui) this.game.ui.torpAmmo = data;
         continue;
       }
+      // The host's word on this pilot's Hero abilities: [its time, [kind, label, active left, wait, whole wait], ...]
+      // (sfheroabilities.js heroAbilityView), counted down from there.
+      if (kind === 'ab') {
+        if (this.game.ui && Array.isArray(data) && Array.isArray(data[1])) this.game.ui.heroAbilityNote = { at: w.time, list: data[1].slice(0, 4) };
+        continue;
+      }
       // The host's word that its guns have overheated, when this page has not worked it out already.
       if (kind === 'sbfGunsHot') {
         if (u?.fstate && !gunsLocked(u, w.time)) lockGuns(u, w.time);
