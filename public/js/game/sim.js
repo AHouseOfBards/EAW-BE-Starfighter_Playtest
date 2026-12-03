@@ -1756,6 +1756,14 @@ export class Unit {
     // engine card for one point, off to one side, so in a Starfighter mode only a fighter's corners that all but
     // coincide are one.
     const near = this.isFighter && this.world?.starfighterMode && pos.count <= 64 ? this.model.radius * 0.02 : 0;
+    // (in a Starfighter mode every unit of a type works out the same points from the same mesh: they are kept per mesh
+    // geometry, by what else they depend on, and shared; nothing changes them)
+    const share = !!this.world?.starfighterMode;
+    let byGeo = share ? proxyPointsKept.get(pos) : null;
+    if (share && !byGeo) proxyPointsKept.set(pos, (byGeo = new Map()));
+    const key = share ? `${pos.version}|${this.scale}|${near}|${mw.join(',')}|${pw[12]},${pw[13]},${pw[14]}` : '';
+    const kept = share ? byGeo.get(key) : undefined;
+    if (kept !== undefined) return (proxy.points = kept);
     const seen = new Set(),
       pts = [];
     for (let i = 0; i < pos.count; i++) {
@@ -1772,6 +1780,7 @@ export class Unit {
     }
     const step = Math.max(1, Math.ceil(pts.length / 40));
     proxy.points = pts.filter((_, i) => i % step === 0);
+    if (share) byGeo.set(key, proxy.points);
     return proxy.points;
   }
 
@@ -2192,6 +2201,8 @@ const _Z = new THREE.Vector3(0, 0, 1),
 const _qz = new THREE.Quaternion(),
   _qr = new THREE.Quaternion();
 const NO_EULER = () => {};
+// Unit.proxyPoints' points, by mesh position attribute, then by everything else they depend on.
+const proxyPointsKept = new WeakMap();
 const _m1 = new THREE.Matrix4(),
   _m2 = new THREE.Matrix4(),
   _m3 = new THREE.Matrix4();

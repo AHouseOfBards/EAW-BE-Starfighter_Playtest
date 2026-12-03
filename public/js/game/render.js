@@ -38,6 +38,10 @@ import { beginHyperFx, drawHyper, endHyperFx, engineFlare } from './hyperfx.js';
 // SCENERY_ANIM_NEAR times its own radius.
 const SCENERY_ANIM_STEP = 1 / 15;
 const SCENERY_ANIM_NEAR = 6;
+// Neutral scenery (asteroids, junk, debris: nothing a pilot fights) beyond SCENERY_ANIM_FAR times its radius steps at
+// most every SCENERY_ANIM_FAR_STEP seconds.
+const SCENERY_ANIM_FAR = 12;
+const SCENERY_ANIM_FAR_STEP = 1 / 5;
 const DEG = Math.PI / 180;
 const NO_FX = [];
 const SHOT_FX_SCALE = false;
@@ -716,6 +720,22 @@ async function startGPU() {
 }
 
 const glOptions = () => ({ antialias: gfx.aa !== false, powerPreference: 'high-performance', stencil: true });
+
+// How long a still piece of scenery in a Starfighter battle (a turretless unit, or a map prop) of radius r at x, y, z
+// may go between steps of its idle animation, seen from the camera at `eye`: 0 near it (every frame),
+// SCENERY_ANIM_STEP a good way off, SCENERY_ANIM_FAR_STEP far off when it is neutral.
+function sceneryWait(x, y, z, r, neutral, eye) {
+  const d2 = (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2;
+  if (d2 <= (SCENERY_ANIM_NEAR * r) ** 2) return 0;
+  return neutral && d2 > (SCENERY_ANIM_FAR * r) ** 2 ? SCENERY_ANIM_FAR_STEP : SCENERY_ANIM_STEP;
+}
+
+// Whether a sphere at x, y, z of radius r is at all in the view _frustum was last set to.
+const shotShown = (x, y, z, r) => _frustum.intersectsSphere(_shotSphere.set(_shotAt.set(x, y, z), r));
+
+// A starting debt (seconds) for the idle animation of scenery number i, so that pieces stepping at the same lower rate
+// step on different frames instead of all on one.
+const sceneryPhase = i => ((i * 0.618034) % 1) * SCENERY_ANIM_STEP;
 
 export class Renderer {
   static async create(container, spare = null) {
@@ -1410,6 +1430,40 @@ export class Renderer {
     if (a) this.idlers.push(new AnimState(inst, a, { loop: true, time: Math.random() * a.duration }));
   }
 
+  // Map props' idle animations in a Starfighter battle (they are neutral scenery, and cast no shadow): a prop out of
+  // view does not step, and one in view steps at the lower rates of sceneryWait for its distance, catching up on the
+  // time it skipped. _frustum is this frame's view.
+  // A prop placed in a group of its own (main.js placeScenery) that has not moved since its matrices were last worked
+  // out is marked still (userData.still), and draw leaves its matrices as they are: a step works out its model's own
+  // (syncFromBones).
+  stepIdlers(dt, cam) {
+    const list = this.idlers;
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i],
+        root = a.inst.root;
+      a.owed ??= sceneryPhase(i);
+      const g = root.parent;
+      if (g && g.parent === this.scene && g.children.length === 1 && !a.inst.billboards.length) {
+        const k = (a.placed ||= new Float64Array(11)),
+          p = g.position,
+          q = g.quaternion,
+          sc = g.scale;
+        const still =
+          k[10] === 1 && k[0] === p.x && k[1] === p.y && k[2] === p.z && k[3] === q.x && k[4] === q.y && k[5] === q.z && k[6] === q.w && k[7] === sc.x && k[8] === sc.y && k[9] === sc.z;
+        if (!still) k.set([p.x, p.y, p.z, q.x, q.y, q.z, q.w, sc.x, sc.y, sc.z, 1]);
+        g.userData.still = still;
+      }
+      _idleBox.copy(a.inst.box).applyMatrix4(root.matrixWorld).getBoundingSphere(_sphere);
+      const c = _sphere.center;
+      if (!_frustum.intersectsSphere(_sphere) || sceneryWait(c.x, c.y, c.z, _sphere.radius, true, cam.position) > a.owed + dt) {
+        a.owed += dt;
+        continue;
+      }
+      a.step(dt + a.owed);
+      a.owed = 0;
+    }
+  }
+
   deathClone(u, name, spin = false, vx = 0, vy = 0, vz = 0, boom = '', size = 0) {
     const type = (name && db.type(name)) || u.type,
       file = type.str('Space_Model_Name'),
@@ -2082,7 +2136,12 @@ export class Renderer {
       pu.zScale.value = C.num('Laser_Beam_Z_Scale_Factor', 8);
       ku.zScale.value = C.num('Laser_Kite_Z_Scale_Factor', 1.2);
     }
+    // In a Starfighter battle a shot wholly out of view is not drawn (shotShown; _frustum is set for it below).
+    let cullShots = false;
+    const laserGrow = 1 + Math.max(pills.mesh.material.uniforms.zScale.value, kites.mesh.material.uniforms.zScale.value);
     const laser = (p, inv) => {
+      // (a laser's width grows with its depth by up to 1 + its batch's zScale: laser.js)
+      if (cullShots && !shotShown(p.x, p.y, p.z, p.length + p.width * laserGrow)) return;
       const L = LaserBatch.lookOf(p.def);
       (L.kite ? kites : pills).add(p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, p.length, p.width, L);
     };
@@ -2128,6 +2187,7 @@ export class Renderer {
     } else this.blasts = null;
     if (world) {
       const stamp = ++this.shotStamp;
+      if ((cullShots = !!world.starfighterMode)) _frustum.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
       for (const p of world.projectiles) {
         p.fxSeen = stamp;
         if (p.hidden) continue;
@@ -2174,7 +2234,7 @@ export class Renderer {
         const own = !!(world.starfighterMode && look?.parts.length) && !p.missile && this.chase?.inCockpit && p.from && p.from.id === world.possessedEntityId;
         if (p.fxs === null) p.fxs = look && look.proxies.length && !own ? this.startShotFx(p, look, world) : NO_FX;
         if (look) {
-          if (look.parts.length)
+          if (look.parts.length && (!cullShots || shotShown(p.x, p.y, p.z, look.reach * p.def._shotModel.scale * (p.vfx || 1))))
             this.shotModels.add(
               look.parts,
               p.def._shotModel.scale * (p.vfx || 1),
@@ -2203,7 +2263,8 @@ export class Renderer {
           const inv = 1 / p.speed,
             look = this.shotModels.lookOf(p.def);
           if (!look) laser(p, inv);
-          else if (look.parts.length) this.shotModels.add(look.parts, p.def._shotModel.scale * p.vfx, p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, Infinity);
+          else if (look.parts.length && (!cullShots || shotShown(p.x, p.y, p.z, look.reach * p.def._shotModel.scale * p.vfx)))
+            this.shotModels.add(look.parts, p.def._shotModel.scale * p.vfx, p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, Infinity);
         });
       if (lit && cand.length) {
         cand.sort((a, b) => a.prio - b.prio);
@@ -2285,13 +2346,12 @@ export class Renderer {
             world.starfighterMode &&
             !u.isMobile &&
             !u.turrets.length &&
-            (u.animOwed || 0) + dt < SCENERY_ANIM_STEP &&
-            (u.x - cam.position.x) ** 2 + (u.y - cam.position.y) ** 2 + ((u.z || 0) - cam.position.z) ** 2 > (SCENERY_ANIM_NEAR * (u.visualRadius || 50)) ** 2
+            sceneryWait(u.x, u.y, u.z || 0, u.visualRadius || 50, u.player?.id < 0, cam.position) > (u.animOwed ??= sceneryPhase(u.id)) + dt
           )
             // Scenery a good way off (asteroid fields, drifting junk: a big starfighter map has a couple of hundred
             // of them) idles at a lower rate. Its drift is too slow to show the difference, and posing all their
             // bones every frame was a tenth of a Massive battle's frame. Unposed, its parts keep last frame's places
-            // (animIdle, instances.js).
+            // (animIdle, instances.js). Neutral scenery further still idles at a lower rate again (sceneryWait).
             {
               u.animOwed = (u.animOwed || 0) + dt;
               u.animIdle = true;
@@ -2410,7 +2470,8 @@ export class Renderer {
       }
     }
     if (world?.starfighterMode) endHyperFx(sp, bolts, lit, cam.position);
-    for (const a of this.idlers) a.step(dt);
+    if (world?.starfighterMode) this.stepIdlers(dt, cam);
+    else for (const a of this.idlers) a.step(dt);
     for (const inst of this.sceneryBillboards) updateBillboards(inst, cam);
     if (this.clones.length) this.updateClones(dt);
     const pulls = (this.pulls ||= []),
@@ -2539,7 +2600,7 @@ export class Renderer {
       }
     }
     if (world && !NO_INSTANCING) {
-      for (const o of this.scene.children) if (!o.userData.ship) o.updateMatrixWorld();
+      for (const o of this.scene.children) if (!o.userData.ship && !o.userData.still) o.updateMatrixWorld();
       this.instances ||= new Instances(this.scene);
       this.instances.gpu = r === this.gpu ? r : null;
       this.instances.renderer = r;
@@ -2714,6 +2775,9 @@ const SPACE_BOLT = { radius: 220, missile: 150, beam: 260, power: 1.4, blastMin:
 const _frustum = new THREE.Frustum(),
   _pm = new THREE.Matrix4(),
   _sphere = new THREE.Sphere(),
+  _idleBox = new THREE.Box3(),
+  _shotSphere = new THREE.Sphere(),
+  _shotAt = new THREE.Vector3(),
   _shadowCentre = new THREE.Vector3(),
   _shadowPoint = new THREE.Vector3();
 const _tq = new THREE.Quaternion(),
