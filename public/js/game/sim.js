@@ -4209,7 +4209,8 @@ export class World {
       // Starfighter mode: skip clearing/rebuilding obstacleGrid when the obstacle list and every obstacle's
       // PROBE_CELL bounds are unchanged from the previous step (capital ships stay in the same cells for many steps).
       const prev = this._obsPrev;
-      let dirty = !this._obsGridBuilt || !prev || prev.length !== this.obstacles.length;
+      const newMap = this._obsGridMap !== grid;
+      let dirty = newMap || !prev || prev.length !== this.obstacles.length;
       for (let i = 0; i < this.obstacles.length; i++) {
         const o = this.obstacles[i];
         if (!dirty && prev[i] !== o) dirty = true;
@@ -4237,8 +4238,13 @@ export class World {
       }
       if (dirty) {
         const ogUsed = (this._ogUsed ||= []);
-        for (let i = 0; i < ogUsed.length; i++) ogUsed[i].length = 0;
-        ogUsed.length = 0;
+        if (newMap) {
+          for (const l of grid.values()) l.length = 0;
+          ogUsed.length = 0;
+        } else {
+          for (let i = 0; i < ogUsed.length; i++) ogUsed[i].length = 0;
+          ogUsed.length = 0;
+        }
         for (let i = 0; i < this.obstacles.length; i++) {
           const o = this.obstacles[i],
             x0 = o._ogx0,
@@ -4256,7 +4262,7 @@ export class World {
             }
         }
         this._obsPrev = this.obstacles;
-        this._obsGridBuilt = true;
+        this._obsGridMap = grid;
       }
     } else {
       for (const l of grid.values()) l.length = 0;
@@ -9838,6 +9844,7 @@ export class World {
       const dupOrd = noGuns && hp.proj && /TORPEDO|MISSILE/i.test(hp.proj.name);
       if (dupOrd && (target?.isFighter || hp.target?.isFighter)) {
         hp.pulsesLeft = 0;
+        hp.target = null;
         hp.cooldown -= dt;
         continue;
       }
