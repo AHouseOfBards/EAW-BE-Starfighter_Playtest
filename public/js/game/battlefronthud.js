@@ -1000,8 +1000,14 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       if (heroAb?.length && !inHyperspace) {
         ctx.save();
         const key = flightInput?.usingGamepad ? 'LB+RB' : keysText('FLIGHT_HERO_ABILITY');
-        const parts = heroAb.map(([, label, on, wait]) =>
-          on > 0 ? { t: `${label} · ON ${seconds(on)}`, c: '#8ef0ff' } : wait > 0 ? { t: `${label} · ${seconds(wait)}`, c: '#9db4c4' } : { t: `${label} · READY`, c: '#ffd86b' }
+        const parts = heroAb.map(([, label, on, wait, , block]) =>
+          on > 0
+            ? { t: `${label} · ON ${seconds(on)}`, c: '#8ef0ff' }
+            : wait > 0
+              ? { t: `${label} · ${seconds(wait)}`, c: '#9db4c4' }
+              : block
+                ? { t: `${label} · ${block}`, c: '#ff9a7a' }
+                : { t: `${label} · READY`, c: '#ffd86b' }
         );
         const text = `[${key}] ` + parts.map(p => p.t).join('   ');
         ctx.font = `bold ${Math.round(10 * uiScale)}px ${FONT_MONO}`;
