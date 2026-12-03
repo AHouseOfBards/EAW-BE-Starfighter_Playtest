@@ -473,14 +473,14 @@ export const aiMethods = {
       if (ship) for (const sq of [...pool]) give(sq, work, ship);
       return;
     }
-    // Flash Action: one squadron guards the fleet's first frigate (or the Flagship) and one attacks the enemy's, each
-    // while there is another free. The rest pair off against the enemy's squadrons.
-    const jobs = [
-      ['guard', [...st.frigates, st.flagship].find(u => u && !u.dead)],
-      ['attack', bomberTarget]
-    ];
-    for (const [kind, ship] of jobs)
-      if (ship && pool.size > 1) give([...pool].find(q => goalOf(q).kind === kind && goalOf(q).target === ship) || nearest(ship, pool), kind, ship);
+    // Flash Action: one squadron guards the fleet's first frigate (or the Flagship) and two attack the enemy's
+    // objective while on offense (one otherwise), each while another squadron stays free for dogfights.
+    const attackCount = this.phase !== 'dogfight' && this.attackerTeamIdx === st.index ? 2 : 1;
+    const guardShip = [...st.frigates, st.flagship].find(u => u && !u.dead);
+    if (guardShip && pool.size > 1)
+      give([...pool].find(q => goalOf(q).kind === 'guard' && goalOf(q).target === guardShip) || nearest(guardShip, pool), 'guard', guardShip);
+    for (let k = 0; k < attackCount && bomberTarget && pool.size > 1; k++)
+      give([...pool].find(q => goalOf(q).kind === 'attack' && goalOf(q).target === bomberTarget) || nearest(bomberTarget, pool), 'attack', bomberTarget);
     this.pairOff([...pool], enemyAi, taken, give);
     if (bomberTarget) for (const sq of [...pool]) give(sq, 'attack', bomberTarget);
   },
