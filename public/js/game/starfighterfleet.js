@@ -8,6 +8,9 @@ import { simRandom } from './simrandom.js';
 import { sfShipScale } from './shipscale.js';
 import { limitShipHandling, normalizeCapitalStats, pickShip } from './starfighterfleets.js';
 import { matchShip } from './sfshipguns.js';
+import { floorAt } from './sffloor.js';
+import { setZLeash, Z_LEASH_MAX } from './fotgflightai.js';
+import { setPlayerZLeash } from './battlefrontflight.js';
 
 // Clear space kept between two fleet ships' hulls.
 const HULL_GAP = 140;
@@ -134,7 +137,16 @@ export const fleetMethods = {
     const fighterGap = this.rules.launchGap;
     let worst = 1;
     for (const u of this.world.units) {
-      if (u.dead || u.isPad || !u.player || u.player.id < 0) continue;
+      if (u.dead || u.isPad) continue;
+      if (!u.player || u.player.id < 0) {
+        // Keep squadrons out of neutral asteroid fields and large rocks.
+        const rockR = u.type?.bool('Is_Asteroid_Field') || (u.hitRadius || 0) >= 80 ? Math.max(u.hitRadius || 0, u.visualRadius || 0, u.collR || 0) : 0;
+        if (rockR > 0) {
+          const d = Math.hypot(p.x - u.x, p.y - u.y, (p.z || 0) - (u.z || 0));
+          if (d < rockR + 120) worst = Math.min(worst, Math.max(0, (d - rockR) / 120));
+        }
+        continue;
+      }
       const foe = u.player.team !== st.team;
       if (u.isFighter) {
         if (!foe || u.hyper?.out) continue;
@@ -142,7 +154,21 @@ export const fleetMethods = {
         worst = Math.min(worst, Math.hypot(p.x - at.x, p.y - at.y, (p.z || 0) - (u.z || 0)) / fighterGap);
       } else if (u.hitA > 0) worst = Math.min(worst, this.hullGap(p, u) / (foe ? LAUNCH_SHIP_GAP : LAUNCH_HULL_GAP));
     }
+    for (const o of this.world.sfScenery || []) {
+      if (!(o.hitRadius > 0) || o.hitRadius >= 4000) continue;
+      const d = Math.hypot(p.x - o.x, p.y - o.y, (p.z || 0) - (o.z || 0));
+      if (d < o.hitRadius + 120) worst = Math.min(worst, Math.max(0, (d - o.hitRadius) / 120));
+    }
     return worst;
+  },
+
+  // Widen both AI and player altitude leashes when a Flash Action / Deep Strike spawn is lifted above a low-orbit planet.
+  widenZLeash(topZ) {
+    if (this.kind === 'bf2_fleet_battle') return;
+    if (topZ + 300 > Z_LEASH_MAX) {
+      setZLeash(topZ + 650);
+      setPlayerZLeash(topZ + 700);
+    }
   },
 
   // The first safe place of those `place(k)` gives for k = 0, 1, 2..., else the safest of them.
@@ -150,14 +176,20 @@ export const fleetMethods = {
     let best = null,
       bs = -1;
     for (let k = 0; k < tries; k++) {
-      const p = place(k),
-        s = this.launchSafety(st, p);
-      if (s >= 1) return p;
+      const p = place(k);
+      const fl = floorAt(this.world, p.x, p.y);
+      if (Number.isFinite(fl)) p.z = Math.max(p.z || 0, fl);
+      const s = this.launchSafety(st, p);
+      if (s >= 1) {
+        this.widenZLeash(p.z || 0);
+        return p;
+      }
       if (s > bs) {
         bs = s;
         best = p;
       }
     }
+    if (best) this.widenZLeash(best.z || 0);
     return best;
   },
 
@@ -343,21 +375,28 @@ export const fleetMethods = {
         // each other a little differently every step walk a whole line sideways.
         if (!avoidShips && u.isMobile) continue;
         const isHazard = u.type.bool('Is_Nebula') || u.type.bool('Is_Ion_Storm') || u.type.bool('Is_Asteroid_Field');
-        const isMapObstacle = !u.isFighter && !u.isPad && (u.isStructure || (u.collR || 0) >= 90);
+        const isMapObstacle = !u.isFighter && !u.isPad && (u.isStructure || (u.collR || 0) >= 90 || (u.player === this.world.neutral && (u.hitRadius || 0) >= 60));
         const isOtherShip = avoidShips && !u.isFighter && !u.isPad && !isHazard;
         if (!isHazard && !isMapObstacle && !isOtherShip) continue;
         const r =
           isHazard || isMapObstacle
-            ? Math.max(u.radius || 0, u.visualRadius || 0, u.collR || 0, 220) + pad
+            ? Math.max(u.radius || 0, u.visualRadius || 0, u.collR || 0, u.hitRadius || 0, u.hitA || 0, u.hitB || 0, 220) + pad
             : Math.max(u.hitRadius || 0, u.visualRadius || 0, 140) + Math.min(pad, 220);
         const dx = rx - u.x,
           dy = ry - u.y;
         const d = Math.hypot(dx, dy);
         if (d < r) {
           const push = r - d + 55;
-          // When splitting around a large central obstacle, bias deflection cleanly onto the ship's flank (+Y or -Y)
+          // When splitting around a large central obstacle, bias deflection cleanly onto the ship's flank (+Y or -Y),
+          // flipping to -flankBias if pushing that way would hit the map edge and clamp back into the hazard.
           if (flankBias && (isHazard || isMapObstacle)) {
-            ry += flankBias * push;
+            const edgePad = Math.max(260, pad);
+            const nextY = ry + flankBias * push;
+            if (nextY >= this.world.min.y + edgePad && nextY <= this.world.max.y - edgePad) {
+              ry = nextY;
+            } else {
+              ry -= flankBias * push;
+            }
           } else {
             const nx = d > 1 ? dx / d : 0;
             const ny = d > 1 ? dy / d : flankBias || (ry >= 0 ? 1 : -1);
@@ -366,11 +405,33 @@ export const fleetMethods = {
           }
         }
       }
+      for (const b of this.mapBlocks?.() || []) {
+        const r = b.r + pad;
+        const dx = rx - b.x,
+          dy = ry - b.y;
+        const d = Math.hypot(dx, dy);
+        if (d < r) {
+          const push = r - d + 55;
+          if (flankBias) {
+            const edgePad = Math.max(260, pad);
+            const nextY = ry + flankBias * push;
+            if (nextY >= this.world.min.y + edgePad && nextY <= this.world.max.y - edgePad) {
+              ry = nextY;
+            } else {
+              ry -= flankBias * push;
+            }
+          } else {
+            const nx = d > 1 ? dx / d : 0;
+            const ny = d > 1 ? dy / d : flankBias || (ry >= 0 ? 1 : -1);
+            rx += nx * push;
+            ry += ny * push;
+          }
+        }
+      }
+      rx = Math.max(this.world.min.x + 260, Math.min(this.world.max.x - 260, rx));
+      ry = Math.max(this.world.min.y + 260, Math.min(this.world.max.y - 260, ry));
     }
-    return {
-      x: Math.max(this.world.min.x + 260, Math.min(this.world.max.x - 260, rx)),
-      y: Math.max(this.world.min.y + 260, Math.min(this.world.max.y - 260, ry))
-    };
+    return { x: rx, y: ry };
   },
 
   // `opts.exact`: spawn at (x, y) as given, for a ship whose place is already known to be clear (a Fleet Battle lane).
@@ -381,7 +442,9 @@ export const fleetMethods = {
     const flankSign = y >= cy ? 1 : -1;
     let place = { x, y, evict: [] };
     if (!opts.exact) {
-      const safe = this.clearOfHazards(x, y, 260, false, null, flankSign);
+      const me = this.hullOf(typeName);
+      const pad = Math.max(260, (me ? Math.max(me.hx, me.hy) : 0) + 120);
+      const safe = this.clearOfHazards(x, y, pad, false, null, flankSign);
       place = this.placeHull(typeName, safe.x, safe.y, flankSign);
     }
     x = place.x;
@@ -426,6 +489,14 @@ export const fleetMethods = {
       if (st) {
         const k = ++st.heightSeq % FLASH_HEIGHTS.length;
         u.z = (u.z || 0) + FLASH_HEIGHTS[k] * (st.index === 0 ? 1 : -1);
+      }
+    }
+    if (this.kind !== 'bf2_fleet_battle') {
+      const fl = floorAt(this.world, x, y);
+      if (Number.isFinite(fl)) {
+        u.z = Math.max(u.z || 0, fl + (u.hitC || 0) - (u.hitZ || 0));
+        this.widenZLeash(u.z + (u.hitC || 0));
+        u.syncObj?.();
       }
     }
     u.sfStation = { x, y, baseX: x, baseY: y, heading, flankSign, patrolPhase: simRandom() * Math.PI * 2 };
