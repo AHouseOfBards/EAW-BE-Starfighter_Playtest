@@ -560,8 +560,8 @@ function bigShipObstacles(world) {
   for (const o of world.units || []) {
     if (!o.dead && !o.isFighter && !o.isSquad && !o.hyper && (o.isStation || (o.hitRadius || 0) >= 55)) list.push(o);
   }
-  // the map's decorations in the Starfighter modes (main.js placeScenery)
-  if (world.starfighterMode) for (const o of world.sfScenery || []) if (o.hitRadius >= 55) list.push(o);
+  // the map's decorations without solid meshes in the Starfighter modes (mesh props use avoidScenery)
+  if (world.starfighterMode) for (const o of world.sfScenery || []) if (o.hitRadius >= 55 && !(o.rawModel && o.sfInv)) list.push(o);
   // and where each is, with how near a craft must be along each axis to be looked at (applyObstacleAvoidance), in one
   // array, so the many it passes over are passed over without reading each ship
   const n = list.length,
@@ -608,27 +608,21 @@ function missilesAt(world, u) {
   return world._fotgShots.get(u) || NO_SHOTS;
 }
 
-// Look-ahead along a craft's path against a scenery prop's solid mesh when inside its box, so craft steer off
-// dock struts while flying cleanly through open hollow bays.
-const DOCK_LOOKAHEAD = 380;
+// Look-ahead along a craft's path against scenery props' solid meshes (docks, stations, asteroids) so craft steer off
+// solid struts while flying cleanly through open hollow bays. Runs after directive smoothing so formation wingmen,
+// intercepting craft, and high-speed cruisers all react immediately without smoothing lag.
+const DOCK_LOOKAHEAD = 420;
+const DOCK_WING_OFF = 24;
+const DOCK_HOLD_SECS = 0.35;
 const _sceneryNormal = { x: 0, y: 0, z: 0 };
-function sceneryStrutAvoid(u, obs, dir, hx, hy) {
-  const mesh = obs.rawModel && solidOf(obs.rawModel);
-  const inv = obs.sfInv;
-  if (!mesh || !inv) return false;
-  const ux = u.x,
-    uy = u.y,
-    uz = u.z || 0;
-  const lx0 = inv[0] * ux + inv[4] * uy + inv[8] * uz + inv[12],
-    ly0 = inv[1] * ux + inv[5] * uy + inv[9] * uz + inv[13],
-    lz0 = inv[2] * ux + inv[6] * uy + inv[10] * uz + inv[14];
-  const pitch = u.pitch || 0,
-    cp = Math.cos(pitch);
-  let vx = hx * cp * DOCK_LOOKAHEAD,
-    vy = hy * cp * DOCK_LOOKAHEAD,
-    vz = Math.sin(pitch) * DOCK_LOOKAHEAD;
-  _sceneryNormal.x = _sceneryNormal.y = _sceneryNormal.z = 0;
-  let hit = meshHitNormal(
+const _bestNormal = { x: 0, y: 0, z: 0 };
+
+function castSceneryRay(mesh, inv, ox, oy, oz, vx, vy, vz, outNormal) {
+  const lx0 = inv[0] * ox + inv[4] * oy + inv[8] * oz + inv[12],
+    ly0 = inv[1] * ox + inv[5] * oy + inv[9] * oz + inv[13],
+    lz0 = inv[2] * ox + inv[6] * oy + inv[10] * oz + inv[14];
+  outNormal.x = outNormal.y = outNormal.z = 0;
+  return meshHitNormal(
     mesh,
     lx0,
     ly0,
@@ -636,63 +630,131 @@ function sceneryStrutAvoid(u, obs, dir, hx, hy) {
     inv[0] * vx + inv[4] * vy + inv[8] * vz,
     inv[1] * vx + inv[5] * vy + inv[9] * vz,
     inv[2] * vx + inv[6] * vy + inv[10] * vz,
-    _sceneryNormal
+    outNormal
   );
-  if (hit === null || hit < 0 || hit > 1) {
-    // Also check along the intended goal direction so craft do not turn directly into a strut.
-    const gx = dir.gx - ux,
-      gy = dir.gy - uy,
-      gz = (dir.gz ?? uz) - uz,
-      gl = Math.hypot(gx, gy, gz);
-    if (gl > 1) {
-      const k = DOCK_LOOKAHEAD / gl;
-      vx = gx * k;
-      vy = gy * k;
-      vz = gz * k;
-      _sceneryNormal.x = _sceneryNormal.y = _sceneryNormal.z = 0;
-      hit = meshHitNormal(
-        mesh,
-        lx0,
-        ly0,
-        lz0,
-        inv[0] * vx + inv[4] * vy + inv[8] * vz,
-        inv[1] * vx + inv[5] * vy + inv[9] * vz,
-        inv[2] * vx + inv[6] * vy + inv[10] * vz,
-        _sceneryNormal
-      );
+}
+
+function avoidScenery(world, u, fg, dir) {
+  const list = world.sfScenery;
+  if (!list || !list.length) return;
+  const ux = u.x,
+    uy = u.y,
+    uz = u.z || 0;
+  const hx = Math.cos(u.heading || 0),
+    hy = Math.sin(u.heading || 0),
+    pitch = u.pitch || 0,
+    cp = Math.cos(pitch),
+    sp = Math.sin(pitch);
+  const look = Math.max(DOCK_LOOKAHEAD, (u.speed || 0) * 1.65);
+  const vx = hx * cp * look,
+    vy = hy * cp * look,
+    vz = sp * look;
+  const rx = -hy * DOCK_WING_OFF,
+    ry = hx * DOCK_WING_OFF;
+  const gx = dir.gx - ux,
+    gy = dir.gy - uy,
+    gz = (dir.gz ?? uz) - uz,
+    gl = Math.hypot(gx, gy, gz);
+  const hasGoal = gl > 1;
+  const gvx = hasGoal ? (gx / gl) * look * 0.85 : 0,
+    gvy = hasGoal ? (gy / gl) * look * 0.85 : 0,
+    gvz = hasGoal ? (gz / gl) * look * 0.85 : 0;
+
+  let bestHit = Infinity,
+    bestInv = null;
+  for (let i = 0; i < list.length; i++) {
+    const obs = list[i];
+    if (!obs || obs.hitRadius < 55 || !obs.rawModel || !obs.sfInv) continue;
+    const reach = obs.hitRadius + look + 40;
+    const ex = ux - obs.x,
+      ey = uy - obs.y,
+      ez = uz - (obs.z || 0);
+    if (ex > reach || ex < -reach || ey > reach || ey < -reach || ez > reach || ez < -reach) continue;
+    const mesh = solidOf(obs.rawModel);
+    if (!mesh) continue;
+    const inv = obs.sfInv;
+    let hit = castSceneryRay(mesh, inv, ux, uy, uz, vx, vy, vz, _sceneryNormal);
+    if (hit === null || hit < 0 || hit > 1) {
+      hit = castSceneryRay(mesh, inv, ux + rx, uy + ry, uz, vx * 0.85, vy * 0.85, vz * 0.85, _sceneryNormal);
+    }
+    if (hit === null || hit < 0 || hit > 1) {
+      hit = castSceneryRay(mesh, inv, ux - rx, uy - ry, uz, vx * 0.85, vy * 0.85, vz * 0.85, _sceneryNormal);
+    }
+    if ((hit === null || hit < 0 || hit > 1) && hasGoal) {
+      hit = castSceneryRay(mesh, inv, ux, uy, uz, gvx, gvy, gvz, _sceneryNormal);
+    }
+    if (hit !== null && hit >= 0 && hit <= 1 && hit < bestHit) {
+      bestHit = hit;
+      bestInv = inv;
+      _bestNormal.x = _sceneryNormal.x;
+      _bestNormal.y = _sceneryNormal.y;
+      _bestNormal.z = _sceneryNormal.z;
     }
   }
-  if (hit === null || hit < 0 || hit > 1) return false;
-  // Transform local outward surface normal back to world space (sfInv's upper 3x3 transpose, normalized).
-  // meshHitNormal already orients _sceneryNormal against the incoming ray.
-  const nlx = _sceneryNormal.x,
-    nly = _sceneryNormal.y,
-    nlz = _sceneryNormal.z;
-  let nx = inv[0] * nlx + inv[1] * nly + inv[2] * nlz,
-    ny = inv[4] * nlx + inv[5] * nly + inv[6] * nlz,
-    nz = inv[8] * nlx + inv[9] * nly + inv[10] * nlz;
-  const nLen = Math.hypot(nx, ny, nz) || 1;
-  nx /= nLen;
-  ny /= nLen;
-  nz /= nLen;
-  const push = clamp(1.35 - hit, 0.45, 1.35) * DOCK_LOOKAHEAD;
-  const horiz = Math.hypot(nx, ny);
-  if (horiz < 0.25) {
-    // Horizontal strut/floor/roof: keep flying forward while climbing or diving cleanly clear.
-    dir.gx = ux + hx * push;
-    dir.gy = uy + hy * push;
-    dir.gz = clamp(uz + (nz >= 0 ? 1 : -1) * push, Z_LEASH_MIN, Z_LEASH_MAX);
-  } else {
-    const hnx = nx / horiz,
-      hny = ny / horiz;
-    const side = hx * hny - hy * hnx >= 0 ? 1 : -1;
-    const tx = -hny * side,
-      ty = hnx * side;
-    dir.gx = ux + (hnx * 0.95 + tx * 0.55) * push;
-    dir.gy = uy + (hny * 0.95 + ty * 0.55) * push;
-    dir.gz = clamp(uz + nz * push * 0.85, Z_LEASH_MIN, Z_LEASH_MAX);
+
+  if (bestInv) {
+    // Transform local outward surface normal back to world space (sfInv's upper 3x3 transpose, normalized).
+    const nlx = _bestNormal.x,
+      nly = _bestNormal.y,
+      nlz = _bestNormal.z;
+    let nx = bestInv[0] * nlx + bestInv[1] * nly + bestInv[2] * nlz,
+      ny = bestInv[4] * nlx + bestInv[5] * nly + bestInv[6] * nlz,
+      nz = bestInv[8] * nlx + bestInv[9] * nly + bestInv[10] * nlz;
+    const nLen = Math.hypot(nx, ny, nz) || 1;
+    nx /= nLen;
+    ny /= nLen;
+    nz /= nLen;
+    const holding = fg.strutUntil > (world.time || 0);
+    const horiz = Math.hypot(nx, ny);
+    let sx, sy, sz;
+    if (horiz < 0.25) {
+      const zDir = holding && fg.strutZDir ? fg.strutZDir : nz >= 0 ? 1 : -1;
+      fg.strutZDir = zDir;
+      sx = hx;
+      sy = hy;
+      sz = zDir;
+    } else {
+      const hnx = nx / horiz,
+        hny = ny / horiz;
+      const cross = hx * hny - hy * hnx;
+      const keepSide = holding && fg.strutSide && cross * fg.strutSide >= -0.75;
+      const side = keepSide ? fg.strutSide : cross >= 0 ? 1 : -1;
+      fg.strutSide = side;
+      // Turn consistently 90° to the locked side of current heading (never crossing 180° when adjacent strut faces differ).
+      sx = -hy * side;
+      sy = hx * side;
+      sz = nz * 0.5;
+    }
+    const push = clamp(1.35 - bestHit, 0.5, 1.35) * look;
+    dir.gx = ux + sx * push;
+    dir.gy = uy + sy * push;
+    dir.gz = clamp(uz + sz * push, Z_LEASH_MIN, Z_LEASH_MAX);
+    dir.cruise = false;
+    dir.follow = false;
+    dir.loopAllowed = false;
+    dir.turnFactor = Math.max(dir.turnFactor || 0, 1.0);
+    fg.smoothGx = null;
+    fg.strutUntil = (world.time || 0) + DOCK_HOLD_SECS;
+    fg.strutSx = sx;
+    fg.strutSy = sy;
+    fg.strutSz = sz;
+    return;
   }
-  return true;
+
+  if (fg.strutUntil > (world.time || 0)) {
+    const push = look * 0.75;
+    dir.gx = ux + fg.strutSx * push;
+    dir.gy = uy + fg.strutSy * push;
+    dir.gz = clamp(uz + fg.strutSz * push, Z_LEASH_MIN, Z_LEASH_MAX);
+    dir.cruise = false;
+    dir.follow = false;
+    dir.loopAllowed = false;
+    dir.turnFactor = Math.max(dir.turnFactor || 0, 0.9);
+    fg.smoothGx = null;
+  } else {
+    fg.strutSide = 0;
+    fg.strutZDir = 0;
+  }
 }
 
 // Smoothly steers a fighter's goal around nearby capital ships / stations (tangential hull-skim, never radial bounce.)
@@ -717,10 +779,6 @@ function applyObstacleAvoidance(world, u, dir, strikeTarget = null) {
     if (ex > b || ex < -b || ey > b || ey < -b || ez > b || ez < -b) continue;
     const obs = obsList[i];
     if (obs === u) continue;
-    if (obs.isScenery && obs.rawModel && obs.sfInv) {
-      if (sceneryStrutAvoid(u, obs, dir, hx, hy)) break;
-      continue;
-    }
     const isStrikeTgt = strikeTarget && obs === strikeTarget;
     const safeR = obs.hitRadius + (isStrikeTgt ? BOMBER_COLL_MARGIN : 65);
     const dx = u.x - obs.x;
@@ -1635,12 +1693,14 @@ function burstAllowsFire(fg, profile, dt) {
  */
 export function evaluateFotGFlightAI(world, u, dt, ctx) {
   const dir = evaluateDirective(world, u, dt, ctx);
+  const fg = getFotgState(u);
   if (dir && world.starfighterMode) {
     clearArrivals(world, u, dir, ctx.top);
+    avoidScenery(world, u, fg, dir);
     // (above a planet or moon below the battle, where it is going and where it is: sffloor.js)
     if (Number.isFinite(dir.gz)) dir.gz = Math.max(dir.gz, floorAt(world, dir.gx, dir.gy), floorAt(world, u.x, u.y));
   }
-  return governSpeed(world, u, getFotgState(u), skillOf(world, u), dir, ctx.top, dt);
+  return governSpeed(world, u, fg, skillOf(world, u), dir, ctx.top, dt);
 }
 
 function evaluateDirective(world, u, dt, ctx) {

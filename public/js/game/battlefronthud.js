@@ -29,6 +29,74 @@ function projectPoint(camera, x, y, z, w, h) {
   };
 }
 
+// A marker that has to be found (sf.objectives `big`): four corner brackets round the spot, its name and distance above.
+function drawBigMark(ctx, p, obj, d, u) {
+  const r = 22 * u,
+    k = 9 * u;
+  ctx.save();
+  ctx.lineWidth = 2.2 * u;
+  ctx.shadowColor = 'rgba(0,0,0,.8)';
+  ctx.shadowBlur = 4 * u;
+  ctx.beginPath();
+  for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    ctx.moveTo(p.x + sx * r, p.y + sy * (r - k));
+    ctx.lineTo(p.x + sx * r, p.y + sy * r);
+    ctx.lineTo(p.x + sx * (r - k), p.y + sy * r);
+  }
+  ctx.stroke();
+  ctx.font = `bold ${Math.round(12 * u)}px ${FONT_MONO}`;
+  ctx.textAlign = 'center';
+  ctx.fillText(obj.label, p.x, p.y - r - 18 * u);
+  ctx.fillText(`${d}m`, p.x, p.y - r - 5 * u);
+  ctx.restore();
+}
+
+// A marker off the screen or behind (sf.objectives `edge`): an arrow at the screen's edge, toward where to turn, with
+// its name and distance beside it.
+function drawEdgeMark(ctx, camera, obj, d, w, h, top, u) {
+  _v.set(obj.x, obj.y, obj.z || 0).applyMatrix4(camera.matrixWorldInverse);
+  let dx = _v.x,
+    dy = -_v.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-6) (dx = 0), (dy = 1);
+  else (dx /= len), (dy /= len);
+  const m = 46 * u,
+    cx = w / 2,
+    cy = (top + h) / 2,
+    hw = w / 2 - m,
+    hh = (h - top) / 2 - m,
+    t = Math.min(Math.abs(dx) > 1e-6 ? hw / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-6 ? hh / Math.abs(dy) : Infinity),
+    x = cx + dx * t,
+    y = cy + dy * t,
+    a = Math.atan2(dy, dx),
+    s = 15 * u;
+  ctx.save();
+  ctx.fillStyle = ctx.strokeStyle = obj.color || '#ffd87a';
+  ctx.shadowColor = 'rgba(0,0,0,.8)';
+  ctx.shadowBlur = 4 * u;
+  ctx.translate(x, y);
+  ctx.rotate(a);
+  ctx.beginPath();
+  ctx.moveTo(s, 0);
+  ctx.lineTo(-s * 0.7, -s * 0.75);
+  ctx.lineTo(-s * 0.35, 0);
+  ctx.lineTo(-s * 0.7, s * 0.75);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.fillStyle = obj.color || '#ffd87a';
+  ctx.shadowColor = 'rgba(0,0,0,.8)';
+  ctx.shadowBlur = 4 * u;
+  ctx.font = `bold ${Math.round(12 * u)}px ${FONT_MONO}`;
+  ctx.textAlign = 'center';
+  const ty = y - dy * 30 * u,
+    tx = x - dx * 30 * u;
+  ctx.fillText(obj.label, tx, ty - 7 * u);
+  ctx.fillText(`${d}m`, tx, ty + 8 * u);
+  ctx.restore();
+}
+
 function chamferPath(ctx, x, y, w, h, cut) {
   ctx.beginPath();
   ctx.moveTo(x + cut, y);
@@ -968,12 +1036,20 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           ctx.textAlign = 'center';
           for (const obj of sf.objectives) {
             const p = projectPoint(camera, obj.x, obj.y, obj.z || 0, width, height);
-            if (!p || p.x < 24 || p.x > width - 24 || p.y < bar.bottom + 24 * uiScale || p.y > height - 24) continue;
             const d = Math.round(Math.hypot(obj.x - fighter.x, obj.y - fighter.y, (obj.z || 0) - (fighter.z || 0)));
+            const top = bar.bottom + 24 * uiScale;
+            if (!p || p.x < 24 || p.x > width - 24 || p.y < top || p.y > height - 24) {
+              if (obj.edge) drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale);
+              continue;
+            }
             ctx.strokeStyle = obj.color || '#ffd87a';
+            ctx.fillStyle = obj.color || '#ffd87a';
+            if (obj.big) {
+              drawBigMark(ctx, p, obj, d, uiScale);
+              continue;
+            }
             ctx.lineWidth = 1.4;
             ctx.strokeRect(p.x - 6 * uiScale, p.y - 6 * uiScale, 12 * uiScale, 12 * uiScale);
-            ctx.fillStyle = obj.color || '#ffd87a';
             ctx.fillText(`${obj.label} ${d}m`, p.x, p.y - 10 * uiScale);
           }
         }

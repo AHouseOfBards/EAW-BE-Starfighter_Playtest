@@ -144,6 +144,7 @@ assert(!K.pressed(fake, 'FLIGHT_THROTTLE_UP'), 'a held-back key does nothing');
 assert.equal(U.controlName('FLIGHT_THROTTLE_UP'), 'W', "a lesson names the pilot's own key");
 assert.equal(U.controlName('FIRE', true), 'RT', "and the controller's button when they fly with one");
 assert(!/\{/.test(U.lessonText(U.LESSONS.find(l => l.id === 'roll').text)), 'every control in a lesson is named');
+assert(U.lessonText('FIRE WITH {FIRE}', true).includes(U.KEY_OPEN + 'RT' + U.KEY_CLOSE), 'a control named in a lesson is marked to show in bold');
 const at = id => U.LESSONS.findIndex(l => l.id === id);
 L.update(1 / 30);
 assert.equal(L.at, at('welcome'), 'the lessons open with the welcome');

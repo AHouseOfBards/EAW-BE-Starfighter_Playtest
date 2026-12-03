@@ -64,8 +64,10 @@ function meshVerts(mesh, W) {
       S = g.vertices.skinIndex && g.boneMap ? g.vertices.skinIndex : null,
       base = out.length;
     for (let i = 0; i < g.nVerts; i++) {
-      const m = (S ? W[g.boneMap[S[i * 4]]] : W[mesh.bone]) || IDENTITY;
+      const bone = S ? g.boneMap[S[i * 4]] : mesh.bone,
+        m = W[bone] || IDENTITY;
       const p = toCraft(m, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
+      p.bone = W[bone] ? bone : -1;
       if (N) {
         const nx = N[i * 3],
           ny = N[i * 3 + 1],
@@ -124,6 +126,7 @@ function pieces(verts) {
   }
   return [...by.values()].map(p => ({
     n: p.n,
+    bone: p.verts[0].bone,
     verts: p.verts,
     x: p.x / p.n,
     y: p.y / p.n,
@@ -138,16 +141,21 @@ function pieces(verts) {
 }
 
 // Pieces of glow that touch (their boxes meet, give or take 0.4% of the craft) are one engine: a nozzle's rim and
-// disc, or the two sides of one card. The engine is at the middle of them across the craft, at their back face.
+// disc, or the two sides of one card. Engine meshes on different bones are different engines, as they move apart (the
+// Remake X-wing's four, one on the end of each S-foil, overlap at rest); each of those is at the middle of its glow. The engine is at the middle of them across the craft, at their back face.
 // Unless it is in a mesh named for the engines, glow that faces anywhere but back is a light, not an engine. A closed
 // shape of glow faces every way, so it counts.
-function mergePieces(list, craft) {
+function mergePieces(list, craft, hull) {
   const gap = craft * 0.004,
     parent = list.map((_, i) => i);
   const find = i => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const apart = new Set();
   for (let i = 0; i < list.length; i++)
-    for (let j = i + 1; j < list.length; j++)
-      if ([0, 1, 2].every(k => list[i].min[k] <= list[j].max[k] + gap && list[j].min[k] <= list[i].max[k] + gap)) parent[find(j)] = find(i);
+    for (let j = i + 1; j < list.length; j++) {
+      if (![0, 1, 2].every(k => list[i].min[k] <= list[j].max[k] + gap && list[j].min[k] <= list[i].max[k] + gap)) continue;
+      if (list[i].named && list[j].named && list[i].bone !== list[j].bone) apart.add(list[i]).add(list[j]);
+      else parent[find(j)] = find(i);
+    }
   const groups = new Map();
   list.forEach((p, i) => {
     const k = find(i);
@@ -161,6 +169,7 @@ function mergePieces(list, craft) {
       nx = mean('nx'),
       side = Math.hypot(mean('ny'), mean('nz'));
     if (!g.some(p => p.named) && Math.hypot(nx, side) >= 0.3 && !(nx <= -0.3 && -nx >= side)) continue;
+    const bone = g.reduce((a, p) => (p.n > a.n ? p : a)).bone;
     const lo = k => Math.min(...g.map(p => p.min[k])),
       hi = k => Math.max(...g.map(p => p.max[k])),
       wide = hi(1) - lo(1),
@@ -168,7 +177,12 @@ function mergePieces(list, craft) {
       long = Math.max(wide, tall),
       ratio = long / Math.max(Math.min(wide, tall), long * 0.02);
     if (!(ratio >= (long >= craft * 0.25 ? 4.5 : 6))) {
-      out.push({ x: lo(0), y: mean('y'), z: mean('z') });
+      // (glow that sticks out behind the hull, as a card kept apart from another on its own bone does, is the engine's
+      // flame: the engine is at its middle)
+      const y = mean('y'),
+        z = mean('z'),
+        out_ = g.some(p => apart.has(p)) || (hull && lo(0) < rearOf(hull, y, z) - craft * 0.06);
+      out.push({ x: out_ ? (lo(0) + hi(0)) / 2 : lo(0), y, z, bone });
       continue;
     }
     // A bar of glow, six or more times as long as it is deep (the Millennium Falcon's), or four and a half when it is
@@ -179,7 +193,7 @@ function mergePieces(list, craft) {
       count = Math.min(BAR_POINTS, Math.round(ratio));
     for (let i = 0; i < count; i++) {
       const at = from + ((i + 0.5) / count) * long,
-        point = { x: backAlong(verts, along, at), y: (lo(1) + hi(1)) / 2, z: (lo(2) + hi(2)) / 2 };
+        point = { x: backAlong(verts, along, at), y: (lo(1) + hi(1)) / 2, z: (lo(2) + hi(2)) / 2, bone };
       point[along] = at;
       out.push(point);
     }
@@ -221,6 +235,62 @@ function hullOf(data, W) {
   const step = Math.ceil(pts.length / HULL_POINTS);
   if (step > 1) pts = pts.filter((_, i) => i % step === 0);
   return { min, max, pts, size: Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]), memo: new Map() };
+}
+
+// Each point's place in its bone's rest frame (`local`, model axes), so it can follow the bone as the model animates
+// (livePoints). A point on no bone, or on a bone that flattens it, keeps only its rest place.
+function boneLocal(points, W) {
+  for (const p of points) {
+    const m = p.bone >= 0 ? W[p.bone] : null;
+    if (!m) continue;
+    const [a, b, c, , d, e, f, , g, h, i] = m,
+      A = e * i - f * h,
+      B = f * g - d * i,
+      C = d * h - e * g,
+      det = a * A + b * B + c * C;
+    if (Math.abs(det) < 1e-9) continue;
+    // (the model point: forward is the model's -y, left its +x; see toCraft)
+    const x = p.y - m[3],
+      y = -p.x - m[7],
+      z = p.z - m[11];
+    p.local = [
+      (A * x + (c * h - b * i) * y + (b * f - c * e) * z) / det,
+      (B * x + (a * i - c * g) * y + (c * d - a * f) * z) / det,
+      (C * x + (b * g - a * h) * y + (a * e - b * d) * z) / det
+    ];
+  }
+  return points;
+}
+
+// `points` (a set's `open`) where model instance `inst` has them now, in the craft's frame: each point with a bone
+// follows that bone's current pose up to the model's root (the S-foils as they open and close); the others stay put.
+export function livePoints(points, inst) {
+  const bones = inst?.bones;
+  if (!bones?.length) return points;
+  return points.map(p => {
+    let o = p.local && bones[p.bone];
+    if (!o) return p;
+    let [x, y, z] = p.local;
+    for (; o && o !== inst.root; o = o.parent) {
+      const s = o.scale,
+        q = o.quaternion,
+        t = o.position;
+      x *= s.x;
+      y *= s.y;
+      z *= s.z;
+      // (rotate by q: v + 2w(u x v) + 2u x (u x v))
+      const cx = q.y * z - q.z * y,
+        cy = q.z * x - q.x * z,
+        cz = q.x * y - q.y * x;
+      const rx = x + 2 * (q.w * cx + q.y * cz - q.z * cy),
+        ry = y + 2 * (q.w * cy + q.z * cx - q.x * cz),
+        rz = z + 2 * (q.w * cz + q.x * cy - q.y * cx);
+      x = rx + t.x;
+      y = ry + t.y;
+      z = rz + t.z;
+    }
+    return { x: -y, y: x, z };
+  });
 }
 
 function enginesOf(data) {
@@ -278,7 +348,7 @@ function enginesOf(data) {
       glow.push(p);
     }
   }
-  add(mergePieces(glow, size), null, 'glow');
+  add(boneLocal(mergePieces(glow, size, hull), W), null, 'glow');
   return { sets, hull };
 }
 

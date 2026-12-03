@@ -44,6 +44,13 @@ const SCENERY_ANIM_FAR = 12;
 const SCENERY_ANIM_FAR_STEP = 1 / 5;
 const DEG = Math.PI / 180;
 const NO_FX = [];
+// Whether a ship's model lights its own engines (a shown, additive mesh named for them), so the engine glow drawn at
+// its engine hardpoint would be a second one.
+const ownEngineGlow = u =>
+  !!u.rawModel &&
+  (u._ownEngineGlow ??= !!u.rawModel.meshes?.some(
+    m => !m.hidden && !m.collision && /engine|thrust|exhaust/i.test(m.name) && m.subs.some(s => /additive/i.test(s.material?.shader || ''))
+  ));
 const SHOT_FX_SCALE = false;
 const NO_INSTANCING = typeof location !== 'undefined' && new URLSearchParams(location.search).get('instancing') === '0';
 const boneShown = (b, root) => {
@@ -2424,7 +2431,14 @@ export class Renderer {
           }
         }
         const flare = u.hyper && world.starfighterMode ? engineFlare(u) : 0;
-        if (u.isMobile && (!u.hyper || flare > 0) && u.engineGlows.length && !(u.isFighter && world.possessedEntityId && u.id === world.possessedEntityId)) {
+        // (in the starfighter modes, not on a ship whose model lights its own engines: the two would show as a double glow)
+        if (
+          u.isMobile &&
+          (!u.hyper || flare > 0) &&
+          u.engineGlows.length &&
+          !(u.isFighter && world.possessedEntityId && u.id === world.possessedEntityId) &&
+          !(world.starfighterMode && ownEngineGlow(u))
+        ) {
           const thrust = (u.retreatFlight || flare ? 1 : 0.55 + 0.45 * Math.min(1, u.speed / (u.maxSpeed || 1))) * (1 + 1.8 * flare);
           const V = u.view || u,
             c = Math.cos(V.heading),
