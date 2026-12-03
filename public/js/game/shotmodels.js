@@ -65,7 +65,8 @@ export class ShotModels {
     const live = proxies.filter((px, i) => files[i]);
     // (reach: how far its parts reach from the shot's place, at a scale of 1)
     const reach = Math.max(0, ...parts.map(p => p.reach));
-    this.byFile.set(file, parts.length || live.length ? { parts, proxies: live, reach } : null);
+    // (core: its parts without the glow, as far ship bolts are drawn: render.js)
+    this.byFile.set(file, parts.length || live.length ? { parts, core: parts.filter(p => !p.glow), proxies: live, reach } : null);
   }
 
   pool(mat, meshes) {

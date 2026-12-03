@@ -4,7 +4,8 @@ import './workeroverlay.js';
 import { db, loadGameData } from '../gamedata.js';
 import { keepPositionsOnly } from '../alo.js';
 import { loadMap } from '../ted.js';
-import { BattleHost, buildBattle } from './sfbattlehost.js';
+import { BattleHost, buildBattle, loadFleetArt } from './sfbattlehost.js';
+import { warmSolids } from './collmesh.js';
 import { PortSession, THREAD_PEER, portLink } from './sfport.js';
 import { BEAT_MS } from './sfpace.js';
 
@@ -12,7 +13,9 @@ keepPositionsOnly();
 
 const TICK = 1 / 30;
 const REPORT_EVERY = 30,
-  BEHIND_MS = 100;
+  BEHIND_MS = 100,
+  // (ms at a time spent making the hull shapes between steps, while the Hangar counts down)
+  WARM_MS = 8;
 
 // Errors and warnings here go to the page too, for its log and a bug report.
 const logText = v => (v instanceof Error ? v.stack || String(v) : String(v));
@@ -25,16 +28,36 @@ for (const level of ['error', 'warn']) {
   };
 }
 
+// The game data, loaded as soon as the thread starts (a spare thread, while the main menu is up: sfbattlelink.js
+// spareBattleThread), then the fleets' art once the page starts loading its battle (prepare with its setup).
+let prep = null,
+  prepLanguage = null;
+function prepare(m) {
+  if (!prep || prepLanguage !== m.language) {
+    prepLanguage = m.language;
+    prep = loadGameData(() => {}, { language: m.language }).then(
+      () => true,
+      e => {
+        console.warn('battle thread: early load', e);
+        return false;
+      }
+    );
+  }
+  if (m.setup) prep = prep.then(ok => ok && loadFleetArt(m.setup).then(() => true, e => (console.warn('battle thread: fleet art', e), true)));
+}
+
 async function run(m) {
   // (no helper threads to look for targets ahead: a battle steps here as it does on the page)
   globalThis.SWR_NOJOBS = true;
   globalThis.SWR_PAGE_ROUTES = !!m.pageroutes;
   globalThis.SWR_SPAWN_ROUTE = port => postMessage({ k: 'spawnRoute', port }, [port]);
-  await loadGameData(() => {}, { language: m.language });
+  // (the early load, unless it failed or read another language)
+  if (!(prep && prepLanguage === m.language && (await prep))) await loadGameData(() => {}, { language: m.language });
   const map = m.map
     ? { ...m.map, objects: m.map.objects.map(o => ({ ...o, type: db.type(o.type) })).filter(o => o.type) }
     : await loadMap(m.mapFile);
-  const host = new BattleHost(await buildBattle(m, map), new PortSession(m.port, THREAD_PEER), { link: portLink(m.shots) });
+  const built = await buildBattle(m, map, { warmLater: true }),
+    host = new BattleHost(built, new PortSession(m.port, THREAD_PEER), { link: portLink(m.shots) });
   globalThis.battle = host; // (for the console, as the page has window.game)
 
   let pace = { run: false, speed: 1 },
@@ -63,6 +86,16 @@ async function run(m) {
     }
     timer = setTimeout(tick, Math.max(0, due - performance.now()));
   };
+  // The hull shapes shots and crashes meet (sim.js meshStepNormal), made between steps a few ms at a time, while the
+  // Hangar counts down, rather than before the page may show the battle. (A shape not made yet when first met is made
+  // then: the same shape, so the battle is the same either way.)
+  const warm = built.warm.filter(Boolean).reverse(),
+    warmStep = () => {
+      const end = performance.now() + WARM_MS;
+      while (warm.length && performance.now() < end) warmSolids([warm.pop()]);
+      if (warm.length) setTimeout(warmStep, 1);
+    };
+  if (warm.length) setTimeout(warmStep, 1);
   onmessage = e => {
     const c = e.data;
     if (c.k === 'pace') {
@@ -79,6 +112,10 @@ async function run(m) {
 
 onmessage = e => {
   const m = e.data;
+  if (m?.k === 'prep') {
+    globalThis.SWR_BASE = m.base;
+    prepare(m);
+  }
   if (m?.k !== 'run') return;
   globalThis.SWR_BASE = m.base;
   run(m).catch(err => postMessage({ k: 'failed', why: String(err?.stack || err) }));

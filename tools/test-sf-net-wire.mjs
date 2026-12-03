@@ -64,6 +64,10 @@ console.warn = (...a) => warned.push(a.join(' '));
   assert.equal(warned.length, 3, 'each field on no list is told of, once');
   for (const k of ['madeUp', 'madeUpSide', 'madeUpPilot']) assert.ok(warned.some(x => x.includes(k + ' ')), k);
   warned.length = 0;
+  // (of a side's lanes, only which ships fly them: each page builds their models ahead, sfcraftstock.js)
+  const laned = modeFlat({ teamState: new Map([[1, { lanes: [{ slots: [{ type: 'Star_Destroyer', hull: {} }] }, { slots: [{ type: 'Acclamator_Assault_Ship' }] }] }]]) });
+  assert.equal(laned.get('teamState|1|laneTypes'), '["Star_Destroyer","Acclamator_Assault_Ship"]', 'lane ship types sent');
+  assert.ok(![...laned.keys()].some(k => k.endsWith('|lanes')), 'the lanes themselves are not');
   assert.ok(!modeFlat({ phase: 'x'.repeat(W.BIG) }).has('phase'), 'one too big is not sent');
   assert.equal(warned.length, 1);
 

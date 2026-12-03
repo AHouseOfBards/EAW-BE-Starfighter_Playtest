@@ -40,17 +40,26 @@ export async function loadArt(types) {
   );
 }
 
+// The fleets' ship types of `setup`.
+const fleetsOf = setup => {
+  const command = sfModeKey(setup.starfighterMode) === 'bf2_fleet_battle';
+  return (setup.teamFactions || []).flatMap(f => [...fleetTypes(fleetForFaction(f), { command })]);
+};
+
+// The fleets' art, loaded while the page still loads its own (sfbattlelink.js prepare): all `setup` needs is its
+// factions and mode. buildBattle then loads only what this did not (the map's objects and scenery).
+export async function loadFleetArt(setup) {
+  await loadArt(fleetsOf(setup).map(n => db.type(n)));
+  // (and their hull shapes, the bulk of what buildBattle would make, while the page is still loading)
+  warmSolids(fleetsOf(setup).map(n => getModelData(db.type(n)?.str('Space_Model_Name'))));
+}
+
 // The battle of `m` (what the page has placed, and `map`), as the page's own battle is made (main.js): its scenery and
 // fields, then the mode's fleets and pilots. Its scripts go with it (null with no scripts).
-export async function buildBattle(m, map) {
-  const command = sfModeKey(m.setup.starfighterMode) === 'bf2_fleet_battle';
-  await loadArt(
-    [
-      ...m.mapObjects.map(x => x.type),
-      ...(m.scenery || []).map(x => x.type),
-      ...(m.setup.teamFactions || []).flatMap(f => [...fleetTypes(fleetForFaction(f), { command })])
-    ].map(n => db.type(n))
-  );
+// With `warmLater`, the hull shapes are not made here: they come back as `warm`, for the caller to make (each is made
+// on its first use otherwise, the same either way).
+export async function buildBattle(m, map, { warmLater = false } = {}) {
+  await loadArt([...m.mapObjects.map(x => x.type), ...(m.scenery || []).map(x => x.type), ...fleetsOf(m.setup)].map(n => db.type(n)));
   await loadPrioritySets().catch(() => null);
   if (Number.isFinite(m.seed)) seedSim(m.seed);
 
@@ -142,16 +151,17 @@ export async function buildBattle(m, map) {
   w.radarAlways = true;
   // (the hull shapes shots and crashes meet, made before the battle runs rather than on each kind of ship's first hit:
   // sim.js meshStepNormal)
-  warmSolids([
-    ...(m.setup.teamFactions || []).flatMap(f => [...fleetTypes(fleetForFaction(f), { command })]).map(n => getModelData(db.type(n)?.str('Space_Model_Name'))),
+  const warm = [
+    ...fleetsOf(m.setup).map(n => getModelData(db.type(n)?.str('Space_Model_Name'))),
     ...w.units.map(u => u.rawModel),
     ...(w.sfScenery || []).map(o => o.rawModel)
-  ]);
+  ];
+  if (!warmLater) warmSolids(warm);
   if (scripts) {
     await scripts.prime().catch(e => console.warn('battle thread: scripts', e));
     await scripts.compileAll(3000).catch(() => null);
   }
-  return { world: w, game, scripts };
+  return { world: w, game, scripts, warm: warmLater ? warm : [] };
 }
 
 // The battle's steps, and its news to the page on `session` (a PortSession).
