@@ -783,6 +783,13 @@ export class StarfighterMode {
       const ps = atkPlayer && this.playerState.get(atkPlayer.id);
       if (ps) ps.kills++;
       let gain = intercept ? FA_MORALE.bomber : FA_MORALE.fighter;
+      // Scale non-strike fighter morale by squadron size (5-ship reference) so 7-ship TIE/Vulture wings do not feed
+      // extra morale per squadron lost compared to 5-ship flights.
+      if (!intercept && this.kind === 'flash_action' && u.squad?.isSquad) {
+        const raw = u.squad.members?.length || u.squad.type?.list?.('Squadron_Units')?.length || 5;
+        const size = Math.max(3, Math.min(7, Math.max(raw, (u.squad.fighters?.length || 0))));
+        gain *= 5 / size;
+      }
       // A pilot's third kill in a short time is a streak, worth a little more.
       if (ps && this.kind === 'flash_action') {
         ps.recentKills = (ps.recentKills || []).filter(t => this.time - t < STREAK_WINDOW);
