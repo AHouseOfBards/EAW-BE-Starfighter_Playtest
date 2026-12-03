@@ -10,6 +10,7 @@ import { starfighterProfileForType } from './starfighterdefs.js';
 import { db } from '../gamedata.js';
 import { iconUrl } from '../icons.js';
 import { seconds } from './sfnotices.js';
+import { heroAbilityNames } from './sfheroabilities.js';
 
 // A name or line from the game's data (or a mod's) as text.
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -784,7 +785,7 @@ export class HangarPicker {
               <span class="eaw-brief-role">${roleLabel(cur)}</span>
             </div>
             <div class="eaw-brief-desc">${esc(cur.desc)}</div>
-            <div class="eaw-brief-meta">${curMeta.torpMax > 0 ? `ORDNANCE: ${curMeta.torpMax} ${ordNoun}` : `ALTERNATE FIRE: ${ALT_FIRE[curMeta.alt].label}`}${curMeta.prof?.hasAutoTurret ? ' / AUTO-TURRET' : ''}${cur.bp > 0 ? ` / COST: ${cur.bp} BP` : ''}</div>
+            <div class="eaw-brief-meta">${curMeta.torpMax > 0 ? `ORDNANCE: ${curMeta.torpMax} ${ordNoun}` : `ALTERNATE FIRE: ${ALT_FIRE[curMeta.alt].label}`}${curMeta.prof?.hasAutoTurret ? ' / AUTO-TURRET' : ''}${cur.hero && heroAbilityNames(cur.key).length ? ` / ABILITY: ${esc(heroAbilityNames(cur.key).join(', '))}` : ''}${cur.bp > 0 ? ` / COST: ${cur.bp} BP` : ''}</div>
           </div>
           <div class="eaw-brief-stats">
             ${renderFlatBar('SPEED', curMeta.speedPips, '#4da3e0')}

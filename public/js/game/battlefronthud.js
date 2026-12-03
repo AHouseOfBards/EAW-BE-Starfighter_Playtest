@@ -995,6 +995,39 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.restore();
       }
 
+      // (v-d) HERO ABILITY PILL: a Hero craft's abilities (sfheroabilities.js), each ready, on or coming back, with the key
+      const heroAb = state.heroAbility;
+      if (heroAb?.length && !inHyperspace) {
+        ctx.save();
+        const key = flightInput?.usingGamepad ? 'LB+RB' : keysText('FLIGHT_HERO_ABILITY');
+        const parts = heroAb.map(([, label, on, wait]) =>
+          on > 0 ? { t: `${label} · ON ${seconds(on)}`, c: '#8ef0ff' } : wait > 0 ? { t: `${label} · ${seconds(wait)}`, c: '#9db4c4' } : { t: `${label} · READY`, c: '#ffd86b' }
+        );
+        const text = `[${key}] ` + parts.map(p => p.t).join('   ');
+        ctx.font = `bold ${Math.round(10 * uiScale)}px ${FONT_MONO}`;
+        const bw = ctx.measureText(text).width + 22 * uiScale,
+          by = cy + 148 * uiScale;
+        const ready = parts.some(p => p.c === '#ffd86b'),
+          on = parts.some(p => p.c === '#8ef0ff');
+        ctx.fillStyle = 'rgba(8, 22, 34, 0.8)';
+        ctx.fillRect(cx - bw * 0.5, by, bw, 20 * uiScale);
+        ctx.strokeStyle = on ? 'rgba(92, 242, 255, 0.75)' : ready ? 'rgba(255, 216, 107, 0.7)' : 'rgba(157, 180, 196, 0.45)';
+        ctx.lineWidth = 1.1;
+        ctx.strokeRect(cx - bw * 0.5, by, bw, 20 * uiScale);
+        ctx.textAlign = 'left';
+        let x = cx - bw * 0.5 + 11 * uiScale;
+        ctx.fillStyle = '#e4f5ff';
+        ctx.fillText(`[${key}] `, x, by + 14 * uiScale);
+        x += ctx.measureText(`[${key}] `).width;
+        parts.forEach((p, i) => {
+          ctx.fillStyle = p.c;
+          const t = (i ? '   ' : '') + p.t;
+          ctx.fillText(t, x, by + 14 * uiScale);
+          x += ctx.measureText(t).width;
+        });
+        ctx.restore();
+      }
+
       // (v) HANGAR REPAIR & RE-ARM INDICATOR
       if (state.sfRepairing) {
         ctx.save();
@@ -1717,6 +1750,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             [keysText('FLIGHT_TARGET_ATTACKER'), 'Target My Attacker'],
             [keysText('FLIGHT_TARGET_CYCLE'), 'Cycle Targets'],
             [keysText('FLIGHT_HARDPOINT'), 'Cycle Hardpoint'],
+            ...(state.heroAbility?.length ? [[keysText('FLIGHT_HERO_ABILITY'), 'Hero Ability']] : []),
             [keysText('FLIGHT_WING_ATTACK'), 'Wing: Attack'],
             [keysText('FLIGHT_WING_COVER'), 'Wing: Cover Me'],
             [keysText('FLIGHT_WING_FORM'), 'Wing: Form Up'],
@@ -1756,6 +1790,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ['LB + R-Stick', '360° Free Look'],
             ['LB + LT', 'Target Nearest Enemy'],
             ['LB + A', 'Speed Preset'],
+            ...(state.heroAbility?.length ? [['LB + RB', 'Hero Ability']] : []),
             ['LB + X', 'Invert Pitch'],
             ['LB + Y', 'Toggle HUD'],
             ['LB + Menu', 'Options Menu'],

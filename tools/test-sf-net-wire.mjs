@@ -320,7 +320,8 @@ const records = new Uint8Array(buf, 0, len);
     fireAlt: "the host fires a pilot's", aiAltFire: "the host flies the AI's craft", checkPending: "the host's orders",
     fireHardpoint: "only a craft no pilot flies fires its hardpoints this way (updateFighterHardpoints)",
     dogfight: 'not with the flight AI on, as in every Starfighter battle',
-    firePlainFighter: 'only in a plain RTS battle, never a Starfighter one'
+    firePlainFighter: 'only in a plain RTS battle, never a Starfighter one',
+    pilotHandoverDue: "the host's: its list is filled by kill, which the copy never runs"
   };
   // updateUnit and damage run for the pilot's craft too, from their place-holders
   const UNIT = ['addCredits', 'completeBuild', 'finishConstruction', 'pullPools', 'scan', 'updateCapture', 'updateGarrison', 'updateHeal', 'updateSelfHeal', 'updateShip', 'updateSwarm', 'updateTurret', 'updateWeapons'];

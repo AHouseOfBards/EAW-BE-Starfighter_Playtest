@@ -29,7 +29,7 @@
 import { db } from '../gamedata.js';
 import { contentNow } from '../content.js';
 import { simRandom } from './simrandom.js';
-import { setCraftArchetype } from './starfighterdefs.js';
+import { setCraftArchetype, starfighterProfileForType } from './starfighterdefs.js';
 
 // The Hangar's three tiers: four free craft, two Elite craft (no team limit or cooldown) and two Heroes.
 export const ELITE_BP_COST = 500;
@@ -132,7 +132,7 @@ export const SF_FACTIONS = {
           'Y-Wing_Squadron': { arch: 'bomber' },
           'Cutlass_Squadron': { arch: 'bomber' },
           'B-Wing_Squadron': { arch: 'heavyBomber' },
-          Rogue_Squadron_MP: { arch: 'heroAce' },
+          Rogue_Squadron_MP: { arch: 'heroAce', as: 'multirole', tweak: { laserDmg: 6.9 } },
           Millennium_Falcon: { arch: 'heroFreighter' }
         },
         lengths: {
@@ -228,7 +228,7 @@ export const SF_FACTIONS = {
           TIE_Bomber_Squadron: { arch: 'bomber' },
           TIE_Scimitar_Squadron: { arch: 'bomber' },
           TIE_Defender_Squadron: { arch: 'heavy' },
-          Black_Squadron: { arch: 'heroAce', tweak: { canTorp: false, torpMax: 0 } },
+          Black_Squadron: { arch: 'heroAce', as: 'interceptor', tweak: { canTorp: false, torpMax: 0 } },
           Boba_Fett_Slave_I: { arch: 'heroGunship' }
         },
         lengths: {
@@ -295,8 +295,8 @@ export const SF_FACTIONS = {
           TIE_Bomber_Squadron_Buildable: { arch: 'bomber' },
           TIE_Avenger_Squadron_Buildable: { arch: 'interceptor' },
           Missile_Boat_Squadron_Buildable: { arch: 'heavyBomber' },
-          Soontir_Fel_181st_Squadron_MP: { arch: 'heroAce' },
-          Maarek_Stele_181st_Squadron_MP: { arch: 'heroAce' }
+          Soontir_Fel_181st_Squadron_MP: { arch: 'heroAce', as: 'interceptor' },
+          Maarek_Stele_181st_Squadron_MP: { arch: 'heroAce', as: 'heavy' }
         }
       }
     }
@@ -361,8 +361,8 @@ export const SF_FACTIONS = {
           StarViper_Squadron_U: { arch: 'interceptor', tweak: { sfHull: 55, sfShield: 40, laserDmg: 7.5, fireCd: 0.105 } },
           Hullcracker_Squadron_U: { arch: 'bomber' },
           Skipray_Squadron: { arch: 'heavyBomber' },
-          Peggat_Squadron: { arch: 'heroAce' },
-          Bossk_Houndstooth: { arch: 'heroFreighter' }
+          Peggat_Squadron: { arch: 'heroAce', as: 'interceptor' },
+          Bossk_Houndstooth: { arch: 'heroFreighter', profile: 'houndstooth' }
         },
         lengths: {
           Subjugator_Zann: 4800,
@@ -431,8 +431,8 @@ export const SF_FACTIONS = {
           Clone_BTLB_Y_Wing_Squadron_Buildable: { arch: 'bomber' },
           NTB_630_Squadron_Buildable: { arch: 'heavyBomber' },
           Torrent_Squadron_Buildable: { arch: 'light' },
-          Odd_Ball_ARC170_Squad_Seven_Squadron_MP: { arch: 'heroAce' },
-          Rhys_Dallows_Bravo_Squadron_MP: { arch: 'heroAce' }
+          Odd_Ball_ARC170_Squad_Seven_Squadron_MP: { arch: 'heroAce', as: 'heavy' },
+          Rhys_Dallows_Bravo_Squadron_MP: { arch: 'heroAce', as: 'interceptor' }
         },
         lengths: {
           Skirmish_Praetor_I_Battlecruiser: 3878,
@@ -494,8 +494,8 @@ export const SF_FACTIONS = {
           Mankvim_Squadron_Buildable: { arch: 'interceptor' },
           Hyena_Squadron_Buildable: { arch: 'bomber' },
           Belbullab24_Squadron_Buildable: { arch: 'heavyBomber' },
-          Vulpus_Squadron_MP: { arch: 'heroAce' },
-          DFS1VR_31st_Squadron: { arch: 'heroAce' }
+          Vulpus_Squadron_MP: { arch: 'heroAce', as: 'interceptor' },
+          DFS1VR_31st_Squadron: { arch: 'heroAce', as: 'multirole' }
         },
         lengths: {
           Skirmish_Subjugator: 4845,
@@ -552,8 +552,8 @@ export const SF_FACTIONS = {
           Scyk_Heavy_Fighter_Squadron_Buildable: { arch: 'interceptor' },
           MorningStar_C_Squadron_Buildable: { arch: 'bomber' },
           Kimogila_Squadron_Buildable: { arch: 'heavy' },
-          Piknab_Carsels_Gungan_Glory_Squadron_MP: { arch: 'heroAce' },
-          Teroch_Komrk_Squadron: { arch: 'heroGunship' }
+          Piknab_Carsels_Gungan_Glory_Squadron_MP: { arch: 'heroAce', as: 'multirole' },
+          Teroch_Komrk_Squadron: { arch: 'heroGunship', tweak: { sfHull: 1100, sfShield: 180, sfEffSpeed: 5.9, laserDmg: 9.6, fireCd: 0.2, torpMax: 16 } }
         },
         lengths: {
           Skirmish_DorBulla_Warship: 4011,
@@ -601,8 +601,8 @@ export const SF_FACTIONS = {
           BTLS1_Y_Wing_Squadron_Buildable: { arch: 'bomber' },
           StarViper_Squadron_Buildable: { arch: 'interceptor' },
           Kimogila_Squadron_Buildable: { arch: 'heavy' },
-          Thweek_StarViper_II_Squadron_MP: { arch: 'heroAce' },
-          Kath_Scarlet: { arch: 'heroGunship' }
+          Thweek_StarViper_II_Squadron_MP: { arch: 'heroAce', as: 'interceptor' },
+          Kath_Scarlet: { arch: 'heroGunship', tweak: { sfHull: 840, sfShield: 280, sfEffSpeed: 7.3, laserDmg: 11.2, fireCd: 0.22, torpMax: 10 } }
         },
         lengths: { Hutt_Star_Base_5: 1800 }
       }
@@ -646,8 +646,8 @@ export const SF_FACTIONS = {
           Y_Wing_Squadron_Buildable: { arch: 'bomber' },
           E_Wing_Squadron_Buildable: { arch: 'interceptor' },
           B_Wing_Squadron_Buildable: { arch: 'heavyBomber' },
-          Wedge_Antilles_Rogue_Xwing_MP: { arch: 'heroAce' },
-          Alexandra_Winger_Blue_Squadron_MP: { arch: 'heroAce' }
+          Wedge_Antilles_Rogue_Xwing_MP: { arch: 'heroAce', as: 'multirole', tweak: { laserDmg: 6.9 } },
+          Alexandra_Winger_Blue_Squadron_MP: { arch: 'heroAce', as: 'multirole', tweak: { sfShield: 170, sfShieldRegen: 11 } }
         },
         lengths: { Rebel_Star_Base_5: 1400 }
       }
@@ -690,8 +690,8 @@ export const SF_FACTIONS = {
           TIE_Bomber_Squadron_Buildable: { arch: 'bomber' },
           A9_Squadron_Buildable: { arch: 'interceptor' },
           Scimitar_Squadron_Buildable: { arch: 'heavyBomber' },
-          Tomax_Bren_White_Death_Squadron: { arch: 'heroAce' },
-          Nerwal_Avenger_Squadron_MP: { arch: 'heroAce' }
+          Tomax_Bren_White_Death_Squadron: { arch: 'heroAce', as: 'bomber' },
+          Nerwal_Avenger_Squadron_MP: { arch: 'heroAce', as: 'interceptor' }
         }
       }
     }
@@ -733,8 +733,8 @@ export const SF_FACTIONS = {
           TIE_Bomber_Squadron_Buildable: { arch: 'bomber' },
           TIE_Avenger_Squadron_Buildable: { arch: 'interceptor' },
           TIE_Oppressor_Squadron_Buildable: { arch: 'heavyBomber' },
-          Tyresi_Gurtt_Bolt_Squadron_MP: { arch: 'heroAce' },
-          Vynder_Rho_Squadron_MP: { arch: 'heroAce' }
+          Tyresi_Gurtt_Bolt_Squadron_MP: { arch: 'heroAce', as: 'multirole' },
+          Vynder_Rho_Squadron_MP: { arch: 'heroAce', as: 'heavy' }
         }
       }
     }
@@ -776,8 +776,8 @@ export const SF_FACTIONS = {
           TIE_Bomber_Squadron_Buildable: { arch: 'bomber' },
           V38_Assault_Fighter_Buildable: { arch: 'interceptor' },
           Starwing_Squadron_Buildable: { arch: 'heavyBomber' },
-          Whisper_Sigma_Squadron_MP: { arch: 'heroAce' },
-          Imperial_Ace_Squadron_MP: { arch: 'heroAce' }
+          Whisper_Sigma_Squadron_MP: { arch: 'heroAce', as: 'interceptor' },
+          Imperial_Ace_Squadron_MP: { arch: 'heroAce', as: 'heavy' }
         }
       }
     }
@@ -819,8 +819,8 @@ export const SF_FACTIONS = {
           TIE_Bomber_Squadron_Buildable: { arch: 'bomber' },
           TIE_Raptor_Squadron_Buildable: { arch: 'interceptor', missiles: 6 },
           Starwing_Squadron_Buildable: { arch: 'heavyBomber' },
-          Tetran_Cowall_False_181st_Squadron_MP: { arch: 'heroAce' },
-          Jag_127th_Squadron_MP: { arch: 'heroAce' }
+          Tetran_Cowall_False_181st_Squadron_MP: { arch: 'heroAce', as: 'interceptor' },
+          Jag_127th_Squadron_MP: { arch: 'heroAce', as: 'heavy' }
         }
       }
     }
@@ -863,8 +863,8 @@ export const SF_FACTIONS = {
           BTLB_Y_Wing_Squadron_Buildable: { arch: 'bomber' },
           Mankvim_Squadron_Buildable: { arch: 'interceptor' },
           H_Wing_Squadron_Buildable: { arch: 'heavyBomber' },
-          Sparhawk_Squadron: { arch: 'heroAce' },
-          Myrsk_Mankvim_Squadron: { arch: 'heroAce' }
+          Sparhawk_Squadron: { arch: 'heroAce', as: 'multirole' },
+          Myrsk_Mankvim_Squadron: { arch: 'heroAce', as: 'interceptor' }
         },
         lengths: { CSA_Star_Base_5: 1400 }
       }
@@ -906,8 +906,8 @@ export const SF_FACTIONS = {
           Syca_Bomber_Squadron_Buildable: { arch: 'bomber' },
           Scarssis_Squadron_Buildable: { arch: 'interceptor' },
           Janah_Bomber_Squadron_Buildable: { arch: 'heavyBomber' },
-          Soontir_Fel_Gray_Squadron_MP: { arch: 'heroAce' },
-          Jagged_Fel_Spike_Squadron_MP: { arch: 'heroAce' }
+          Soontir_Fel_Gray_Squadron_MP: { arch: 'heroAce', as: 'interceptor' },
+          Jagged_Fel_Spike_Squadron_MP: { arch: 'heroAce', as: 'multirole' }
         },
         lengths: { EotH_Star_Base_5: 1400 }
       }
@@ -1057,6 +1057,35 @@ function markCraft(row, src = {}) {
       if (src.modelMetres) u._sfModelMetres = src.modelMetres;
       if (craft?.arch) setCraftArchetype(u, craft.arch, craft);
     }
+  }
+  heroFloor(row);
+}
+
+// Every Hero stays ahead of the other craft of its side: its leader's guns do at least HERO_FLOOR.guns times the damage a
+// second of the side's best-armed other craft, and its hull and shields come to at least HERO_FLOOR.pools times the
+// toughest's (a mod's own balance can make a free craft hit harder than the ace profile does).
+const HERO_FLOOR = { guns: 1.3, pools: 4 };
+const gunDps = p => (p.laserDmg || 0) / (p.fireCd || 0.145);
+function heroFloor(row) {
+  const lead = t => db.type(t.list?.('Squadron_Units')?.[0] || '') || t,
+    roster = (row.roster || []).map(r => ({ kind: r.kind, t: db.type(r.key) })).filter(r => r.t),
+    others = roster.filter(r => r.kind !== 'hero').map(r => starfighterProfileForType(lead(r.t)));
+  if (!others.length) return;
+  const guns = Math.max(...others.map(gunDps)) * HERO_FLOOR.guns,
+    pools = Math.max(...others.map(p => (p.sfHull || 0) + (p.sfShield || 0))) * HERO_FLOOR.pools;
+  for (const r of roster) {
+    if (r.kind !== 'hero') continue;
+    const t = lead(r.t),
+      p = starfighterProfileForType(t),
+      pool = (p.sfHull || 0) + (p.sfShield || 0),
+      weak = gunDps(p) < guns,
+      thin = pool > 0 && pool < pools;
+    if (!weak && !thin) continue;
+    t._sbfProfile = {
+      ...p,
+      ...(weak ? { laserDmg: +(guns * (p.fireCd || 0.145)).toFixed(2) } : {}),
+      ...(thin ? { sfHull: Math.round(((p.sfHull || 0) * pools) / pool), sfShield: Math.round(((p.sfShield || 0) * pools) / pool) } : {})
+    };
   }
 }
 
