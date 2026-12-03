@@ -10,6 +10,14 @@ import { sfFactionsOf, sfPicks } from './sffactions.js';
 import { DYNAMIC_SIZES, isDynamic, dynamicSize, resizeDynamic, liveMaps, seedBar, dockSeedBar } from './dynamicmap.js';
 
 const T = (id, fallback) => db.t(id) || fallback;
+
+// Skirmish starting credits range: GameConstants Min_/Max_Skirmish_Credits, with the maximum never below 15,000.
+export function skirmishCreditRange() {
+  const lo = Math.max(0, db.constants?.num('Min_Skirmish_Credits', 2000) ?? 2000),
+    hi = Math.max(15000, lo + 1000, db.constants?.num('Max_Skirmish_Credits', 15000) ?? 15000),
+    step = [500, 1000, 2500, 5000, 10000, 25000, 50000, 100000].find(n => (hi - lo) / n <= 400) || 250000;
+  return { lo, hi, step };
+}
 const POP_MAX = 10000,
   POP_STEP = 50,
   SETUP_KEY = 'swr-skirmish-setup';
@@ -494,16 +502,16 @@ export async function openLobby({
   return true;
 }
 
-export async function advancedOptions(st) {
+export async function advancedOptions(st, { multiplayer = false } = {}) {
   const dlg = await openDialog('IDD_INTERNET_STAGING_DIALOG_ADVANCED_SKIRMISH_OPTIONS');
   if (!dlg) return;
   const was = { ...st };
   if (typeof st.shooter !== 'boolean') st.shooter = !!globalThis.shooterMode;
   if (typeof st.spaceBattlefront !== 'boolean') st.spaceBattlefront = loadSpaceBfPref();
-  const LO = 2000,
-    HI = 15000,
-    toV = c => (c - LO) / (HI - LO),
-    toC = v => Math.round((LO + v * (HI - LO)) / 500) * 500;
+  const { lo: LO, hi: HI, step: STEP } = skirmishCreditRange(),
+    toV = c => Math.min(1, Math.max(0, (c - LO) / (HI - LO))),
+    toC = v => Math.min(HI, Math.max(LO, LO + Math.round((v * (HI - LO)) / STEP) * STEP));
+  st.credits = toC(toV(st.credits));
   const show = () => {
     dlg.slider('IDC_SKIRMISH_CREDITS_SLIDER', toV(st.credits), v => {
       st.credits = toC(v);
@@ -557,9 +565,16 @@ export async function advancedOptions(st) {
   gun.style.top = parseFloat(fog.style.top || like.y) + 30 + 'px';
   gun.lastChild.textContent = 'Battlefront mode';
   gun.classList.toggle('on', !!st.shooter);
+  // multiplayer: the host may keep the game listed and open while the battle runs
+  const hot = multiplayer && !isSfMode(st.mode || st.type) ? fog.cloneNode(true) : null;
+  const showHot = () => {
+    if (!hot) return;
+    hot.classList.toggle('on', !!st.hotjoin);
+  };
   gun.onclick = () => {
     st.shooter = !st.shooter;
     gun.classList.toggle('on', st.shooter);
+    showHot();
   };
   dlg.el.appendChild(gun);
   const sbf = fog.cloneNode(true);
@@ -618,6 +633,17 @@ export async function advancedOptions(st) {
       dlg.el.appendChild(side);
     }
   }
+  if (hot) {
+    hot.style.top = parseFloat(gun.style.top) + 60 + 'px';
+    hot.lastChild.textContent = 'Hot join';
+    hot.title = 'Keep the game listed during the battle: players take the open slots and load straight into it';
+    hot.onclick = () => {
+      st.hotjoin = !st.hotjoin;
+      showHot();
+    };
+    dlg.el.appendChild(hot);
+    showHot();
+  }
   show();
   return new Promise(done => {
     dlg.on('IDC_BUTTON_ACCEPT', () => {
@@ -632,13 +658,15 @@ export async function advancedOptions(st) {
       done(false);
     });
     dlg.on('IDC_DEFAULTS_BUTTON', () => {
-      st.credits = 6000;
+      st.credits = toC(toV(6000));
       st.popCap = 0;
       st.fog = true;
       st.shooter = false;
       st.spaceBattlefront = false;
+      st.hotjoin = false;
       gun.classList.toggle('on', false);
       sbf.classList.toggle('on', false);
+      showHot();
       show();
     });
   });
