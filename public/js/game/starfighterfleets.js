@@ -3,6 +3,8 @@
 
 import { db } from '../gamedata.js';
 import { starfighterProfileForType } from './starfighterdefs.js';
+import { sfSource } from './sffactions.js';
+import { isGun } from './sfheat.js';
 
 // The faction table (each faction's ships, AI squadrons and Hangar roster, for the base game and each mod) is
 // sffactions.js; its lookups are re-exported here, where the modes have always found them.
@@ -93,7 +95,8 @@ export function normalizeCapitalStats(u, role, hpScale = 1) {
 // and every wingman flies the leader's craft at a share of them.
 const REF_PACE = 144 * 1.25,
   REF_EFF = 5.6,
-  HERO_WINGMAN_SHARE = 0.35;
+  HERO_WINGMAN_SHARE = 0.35,
+  EAWR_GUN_RANGE_MIN = 1000;
 export function normalizeFighterStats(u, lead = null) {
   if (!u?.isFighter) return;
   const own = starfighterProfileForType(u.type);
@@ -106,6 +109,71 @@ export function normalizeFighterStats(u, lead = null) {
   u.shield = u.maxShield;
   u.shieldRate = (p.sfShieldRegen || 0) * k;
   if (p.sfEffSpeed > 0) u.maxSpeed = (REF_PACE * (p.sfEffSpeed / REF_EFF)) / (own.speedScale || 1);
+  // Remake 4.0 fighter normalization:
+  // 1. Remake XML splits fighters into Armor_Fighter_Light/Medium/Heavy where Heavy takes only 40% damage from
+  //    light lasers (giving XG1_Starwing 2.5x effective laser EHP vs base game's uniform Armor_Fighter).
+  //    Normalize non-bomber Remake fighters to Armor_Fighter_Light so all fighters take consistent laser damage.
+  // 2. Normalize gun engagement range (1000u) and laser cadence across u.weapon, u.weapons, and u.hardpoints
+  //    to match base-game fighter roles (~62-85 DPS, 4-shot bursts instead of 500-pulse dead-target jams).
+  // 3. Prevent raw XML ordnance hardpoints from double-firing at fighters, and tame XG1_Starwing's burst.
+  if (sfSource() === '1770851727') {
+    const isIon = p => /(^|_)ION(_|$)/i.test(p?.name || '');
+    const isBomber = own.role === 'bomber' || !!u.type?.categories?.().has('BOMBER');
+    const isHero = !!lead || !!u.isHero || !!u.squad?.isHero || u.maxHealth >= 300;
+    const isStarwing = !isHero && /^XG1_Starwing/i.test(u.type?.name || '');
+    const isUnderdog = !isHero && /^(TIE_Fighter|TIE_Interceptor|V-Wing|Rihkxyrk|Starviper)/i.test(u.type?.name || '');
+    if (!isBomber && !isHero && u.armor && /^Armor_Fighter_/i.test(u.armor)) u.armor = 'Armor_Fighter_Light';
+    if (u.bonus) {
+      if (isUnderdog) {
+        u.bonus.damage = (u.bonus.damage || 1) * 1.65;
+        u.bonus.fireRate = (u.bonus.fireRate || 1) * 1.45;
+      } else if (isStarwing) {
+        u.bonus.damage = (u.bonus.damage || 1) * 0.7;
+        u.bonus.fireRate = (u.bonus.fireRate || 1) * 0.75;
+      }
+    }
+    const gunSlots = [];
+    if (u.weapon?.proj) gunSlots.push(u.weapon);
+    if (u.weapons?.length) for (const g of u.weapons) if (g?.proj && g !== u.weapon) gunSlots.push(g);
+    if (u.hardpoints?.length) for (const h of u.hardpoints) if (h.isWeapon && h.proj) gunSlots.push(h);
+    const lasers = gunSlots.filter(h => isGun(h.proj) && !isIon(h.proj));
+    const targetTotalDps = isBomber || isHero ? 0 : isStarwing ? 36 : !u.maxShield ? 90 : 65;
+    const perBarrelDps = lasers.length && targetTotalDps > 0 ? targetTotalDps / lasers.length : 0;
+    for (const hp of gunSlots) {
+      if (isGun(hp.proj)) {
+        if ((hp.range || 0) < EAWR_GUN_RANGE_MIN) hp.range = EAWR_GUN_RANGE_MIN;
+        if (isStarwing && isIon(hp.proj)) {
+          hp.pulses = 1;
+          hp.rechargeMin = 7.5;
+          hp.rechargeMax = 7.5;
+          if ('recharge' in hp) hp.recharge = 7.5;
+        } else if (!isIon(hp.proj) && perBarrelDps > 0) {
+          const dmg = hp.proj.num('Projectile_Damage', 5);
+          const vsF = db.damageMod(hp.proj.str('Damage_Type'), u.armor) || 1;
+          const pulses = 4;
+          const wantCycle = (dmg * pulses * vsF) / perBarrelDps;
+          const pDelay = Math.max(0.08, Math.min(0.35, wantCycle * 0.18));
+          const cd = Math.max(0.12, Math.min(1.4, wantCycle - pDelay * (pulses - 1)));
+          hp.pulses = pulses;
+          hp.pulseDelay = pDelay;
+          hp.rechargeMin = cd;
+          hp.rechargeMax = cd;
+          if ('recharge' in hp) hp.recharge = cd;
+        } else if ((hp.pulses || 1) > 6) {
+          hp.pulses = 4;
+          const gap = Math.max(0.35, hp.pulseDelay || 0.5);
+          hp.rechargeMin = gap;
+          hp.rechargeMax = gap;
+          if ('recharge' in hp) hp.recharge = gap;
+        }
+      } else if (/TORPEDO|MISSILE|ROCKET|BOMB/i.test(hp.proj.name)) {
+        if (isStarwing && (hp.pulses || 1) > 1) hp.pulses = 1;
+        hp.restrict = new Set(hp.restrict);
+        hp.restrict.add('FIGHTER');
+        hp.restrict.add('BOMBER');
+      }
+    }
+  }
 }
 
 // The same for every craft of a newly spawned squadron (or a lone Hero ship). A Hero squadron keeps its leader's craft
