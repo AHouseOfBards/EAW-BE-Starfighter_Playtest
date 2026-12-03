@@ -258,8 +258,10 @@ for (const variant of ['capital', 'station']) {
   assert.equal(hud().phase, 1, 'phase one first');
   assert(hud().clock > DS_PHASE_TIME[1] - 3, 'with its clock showing');
   const t = r.def.target;
+  assert.equal(hud().targetFloor, 0.85, 'phase one exposes the 85% hull floor for the bar marker');
   kill(r.w, t);
   assert(!t.dead && t.health >= t.maxHealth * 0.6 - 1, 'the target holds before the last phase');
+  assert(hud().targetHeld && /HULL HOLDING/.test(hud().targetText) && /FIRST$/.test(hud().objective.atk), 'HUD marks the hull floor when held');
   // Missed: tickets lost, the clock again, the same objective.
   r.sf.phaseTimer = 0.2;
   r.run(1);
@@ -270,11 +272,13 @@ for (const variant of ['capital', 'station']) {
   for (const c of r.def.frigates) kill(r.w, c);
   r.run(0.5);
   assert.equal(r.sf.dsPhase, 2, 'the cruisers gone: phase two');
+  assert.equal(hud().targetFloor, 0.7, 'phase two exposes the 70% hull floor');
   assert.equal(r.sf.tickets, DS_TICKETS - DS_MISS + DS_PHASE_BONUS, 'a phase won gives tickets');
   assert(r.sf.getHudState(r.p0).objectives.some(o => o.label === 'SYSTEM'), 'the key systems are marked');
   for (const h of t.sfSystems) r.w.destroyHardpoint(t, h, null);
   r.run(0.5);
   assert.equal(r.sf.dsPhase, 3, 'the systems gone: phase three');
+  assert.equal(hud().targetFloor, 0, 'phase three clears the hull floor');
   r.sf.phaseTimer = 50; // inside its alert (the last minute)
   r.run(1);
   assert(r.events.some(([k, d]) => k === 'sfPhaseBanner' && d.kind === 'deep_strike_alert'), 'the last phase alert fires');
