@@ -126,7 +126,7 @@ export const SF_FACTIONS = {
         crafts: {
           'X-Wing_Squadron': { arch: 'multirole' },
           'Z-95_Squadron_R': { arch: 'multirole', missiles: 8 },
-          'V-Wing_Squadron_R': { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0 } },
+          'V-Wing_Squadron_R': { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0, sfHull: 52, sfShield: 35 } },
           'A-Wing_Squadron': { arch: 'interceptor', missiles: 6 },
           'E-Wing_Squadron': { arch: 'multirole' },
           'Y-Wing_Squadron': { arch: 'bomber' },
@@ -220,10 +220,10 @@ export const SF_FACTIONS = {
           { key: 'Boba_Fett_Slave_I', kind: 'hero', name: 'Slave I', role: 'Hero', desc: 'Boba Fett shielded gunship with ion cannons and 12 concussion missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
         ],
         crafts: {
-          TIE_Fighter_Squadron: { arch: 'light' },
-          XG1_Starwing_Squadron: { arch: 'multirole' },
+          TIE_Fighter_Squadron: { arch: 'light', tweak: { sfHull: 80 } },
+          XG1_Starwing_Squadron: { arch: 'heavy', tweak: { sfHull: 70, sfShield: 35, sfEffSpeed: 4.9 } },
           TIE_Hunter_Squadron: { arch: 'multirole' },
-          TIE_Interceptor_Squadron: { arch: 'interceptor' },
+          TIE_Interceptor_Squadron: { arch: 'interceptor', tweak: { sfHull: 62 } },
           TIE_Avenger_Squadron: { arch: 'interceptor', missiles: 6 },
           TIE_Bomber_Squadron: { arch: 'bomber' },
           TIE_Scimitar_Squadron: { arch: 'bomber' },
@@ -357,8 +357,8 @@ export const SF_FACTIONS = {
         crafts: {
           Rihkxyrk_Squadron: { arch: 'multirole', missiles: 6 },
           'Arc-170_Squadron_U': { arch: 'multirole' },
-          'V-Wing_Squadron_U': { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0 } },
-          StarViper_Squadron_U: { arch: 'interceptor' },
+          'V-Wing_Squadron_U': { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0, sfHull: 52, sfShield: 35 } },
+          StarViper_Squadron_U: { arch: 'interceptor', tweak: { sfHull: 55, sfShield: 40 } },
           Hullcracker_Squadron_U: { arch: 'bomber' },
           Skipray_Squadron: { arch: 'heavyBomber' },
           Peggat_Squadron: { arch: 'heroAce' },
