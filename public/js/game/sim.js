@@ -778,6 +778,8 @@ class Hardpoint {
     this.targetHp = null;
     this.manual = null;
     this.manualBy = null;
+    // a player at a gunner seat of the ship (Battlefront mode): aims this hardpoint while they hold the trigger
+    this.gunner = null;
     this.local = { x: 0, y: 0, z: 0 };
     this.fireLocal = [];
     this.turretPivot = null;
@@ -1452,9 +1454,14 @@ export class Unit {
   }
 
   sizeRings() {
-    const box = this.type.num('Select_Box_Scale', 0);
-    this.ringSize = box * 10 > this.visualRadius ? box : this.visualRadius * 2.2;
-    this.ringZ = this.type.num('Select_Box_Z_Adjust', 0);
+    // As in the original game, a unit shows a selection ring only when Select_Box_Scale is above 0, sized Select_Box_Scale
+    // times Scale_Factor with no floor, so mods hide the ring with 0 or with a value smaller than the hull. A type without
+    // the tag has no ring either.
+    const t = this.type,
+      box = t.num('Select_Box_Scale', 0),
+      sf = t.num('Scale_Factor', 1);
+    this.ringSize = box > 0 ? box * (Number.isFinite(sf) && sf > 0 ? sf : 1) : 0;
+    this.ringZ = t.num('Select_Box_Z_Adjust', 0);
   }
 
   // Blast meshes start hidden, hidden engine meshes glow with the throttle, and a shield mesh flashes on hits.
@@ -6357,7 +6364,7 @@ export class World {
         hp.pulseTimer = 0;
       }
       let fired =
-        !!hp.target && !hp.target.dead && (!hp.target.free || !!u.direct) && this.canBear(u, hp, hp.target) && this.fireHardpoint(u, hp, true);
+        !!hp.target && !hp.target.dead && (!hp.target.free || !!u.direct || !!hp.gunner) && this.canBear(u, hp, hp.target) && this.fireHardpoint(u, hp, true);
       if (!fired) {
         const o = this.hardpointTarget(u, hp);
         if (o && o !== hp.target) {
@@ -6634,6 +6641,10 @@ export class World {
       const m = hp.manual;
       if (m && m.dead) hp.manual = hp.manualBy = null;
       return m && !m.dead && this.canBear(u, hp, m) ? m : null;
+    }
+    if (hp.gunner) {
+      const t = hp.gunner.hpTarget(u, hp);
+      if (t !== undefined) return t;
     }
     if (u.pilot) {
       const t = u.pilot.hpTarget(u, hp);
