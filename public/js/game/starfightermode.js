@@ -25,6 +25,7 @@ import {
   RESPAWN_DELAY_BASE,
   RESPAWN_DELAY_NO_HANGAR,
   SPAWN_PROTECT_AFTER_JUMP,
+  callsignAt,
   callsignsForFaction,
   fleetForFaction,
   rosterForFaction,
@@ -429,10 +430,10 @@ export class StarfighterMode {
       const targetTeamSize = sfSquadsPerSide(this.kind, this.options);
       let nameIdx = 0;
       // The battle's own AI player keeps its seat but flies under a callsign, not its lobby name ("Bot 1").
-      for (const p of existingBots) if (/^Bot \d+$/.test(p.name || '')) p.name = names[nameIdx++ % names.length];
+      for (const p of existingBots) if (/^Bot \d+$/.test(p.name || '')) p.name = callsignAt(names, nameIdx++);
       while (teamHumans.length + aiPilots.length < targetTeamSize && PlayerCtor) {
         const nextId = w.players.reduce((m, p) => Math.max(m, p.id), -1) + 1;
-        const botName = names[nameIdx++ % names.length];
+        const botName = callsignAt(names, nameIdx++);
         const botP = w.addPlayer(
           new PlayerCtor(nextId, team, {
             human: false,

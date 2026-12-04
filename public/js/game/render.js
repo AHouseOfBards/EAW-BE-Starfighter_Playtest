@@ -1275,7 +1275,7 @@ export class Renderer {
   }
 
   updateFog(world, dt) {
-    if (!world.fog || !world.viewer || world.reveal || (this.chase?.on && (this.chase.mode === 'chase' || this.chase.mode === 'cockpit'))) {
+    if (!world.fog || !world.viewer || world.reveal || (this.chase?.on && (this.chase.mode === 'chase' || this.chase.mode === 'cockpit' || this.chase.mode === 'hull'))) {
       if (this.fog) this.fog.mesh.visible = false;
       return;
     }
@@ -2326,6 +2326,15 @@ export class Renderer {
             );
         } else if (p.missile && p.def.num('Projectile_Custom_Render', 0) > 0) {
           laser(p, inv);
+          // (in the Starfighter modes such a torpedo, a small spark at the RTS's distance, gets a glow and a trail of its
+          // own colour, as a mod's torpedo model has: at a pilot's distance it is otherwise a dot)
+          if (world?.starfighterMode && !p.hidden) {
+            const L = LaserBatch.lookOf(p.def),
+              k = p.vfx || 1;
+            sp.add(p.x, p.y, p.z, (10 + p.width * 2.2) * k, Math.min(1, L.r + 0.25), Math.min(1, L.g + 0.25), Math.min(1, L.b + 0.25), 1.3);
+            sp.add(p.x, p.y, p.z, (4 + p.width) * k, 1, 0.95, 0.85, 1.1);
+            if (Math.random() < dt * 45) this.spawnParticle(p.x, p.y, p.z, 0, 0, 0, 3 * k, 5 * k, 0.45, L.r * 0.7, L.g * 0.7, L.b * 0.7, 0.55);
+          }
         } else if (p.missile) {
           sp.add(p.x, p.y, p.z, 7 + p.width, p.r, p.g, p.b, 1.2);
           if (Math.random() < dt * 40) this.spawnParticle(p.x, p.y, p.z, 0, 0, 0, 4, 6, 0.5, p.r * 0.6, p.g * 0.6, p.b * 0.6, 0.6);
