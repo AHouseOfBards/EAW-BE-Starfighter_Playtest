@@ -13,6 +13,7 @@ import { normalizeFighterStats, normalizeLaunched, rosterForFaction } from './st
 import { sfWeaponVfx } from './shipscale.js';
 import { BOLTS_BYTES, FarBolts } from './sffarbolts.js';
 import { preparedType } from './sfcraftstock.js';
+import { poleFlipped } from './unitposes.js';
 import { ANG, BUTTON_SLOTS, HOST_QUIET, HYP, INPUT_EVERY, MATE_FAR, MATE_NEAR, REC, RELAY_INPUT_SLOWER, SNAP, SPREAD_OF, decodeRef, fromB64, lerpA, r1, r3, unpackSnap } from './sfnetwire.js';
 
 // How much of the change in the squadmates' shift (pose) is taken each step.
@@ -1052,9 +1053,16 @@ export const clientMethods = {
         u.y += shift.y * sk;
         u.z += shift.z * sk;
       }
-      u.heading = lerpA(a.h, b.h, k);
-      u.pitch = lerpA(a.p, b.p, k);
-      u.roll = lerpA(a.r, b.r, k);
+      // (over the top of a loop the two poses can be written different ways round: unitposes.js poleFlipped)
+      if (poleFlipped(a.h, a.p, b.h, b.p)) {
+        u.heading = lerpA(a.h + Math.PI, b.h, k);
+        u.pitch = lerpA((a.p >= 0 ? Math.PI : -Math.PI) - a.p, b.p, k);
+        u.roll = lerpA(a.r + Math.PI, b.r, k);
+      } else {
+        u.heading = lerpA(a.h, b.h, k);
+        u.pitch = lerpA(a.p, b.p, k);
+        u.roll = lerpA(a.r, b.r, k);
+      }
       u.speed = a.v + (b.v - a.v) * k;
       T.posed = same && !needShift ? b : null;
     }
