@@ -9648,6 +9648,9 @@ export class World {
     st.fireAt = null;
     const alt = this.starfighterMode ? sfAltFire(u) : null;
     if (st.altCd > 0) st.altCd = Math.max(0, st.altCd - dt);
+    // (in the Starfighter modes an AI craft told to hold its fire fires nothing: guns, torpedoes, missiles; Flight
+    // Academy's wingmen until the lesson on orders)
+    if (this.starfighterMode && u.holdFire && !this.isPossessed(u)) return;
     if (this.isPossessed(u)) {
       if (st.torpCd > 0) st.torpCd = Math.max(0, st.torpCd - dt);
       const D = u.squad ? u.squad.direct : u.direct;
