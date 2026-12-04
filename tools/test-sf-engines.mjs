@@ -135,7 +135,7 @@ const known = {
     Ginivex_Vulpus_Escort: [6, 'glow'],
     N1_Bravo: [2, 'glow'],
     NTB_630: [3, 'glow'],
-    Torrent: [2, 'none'],
+    Clone_Z95_Headhunter: [4, 'glow'],
     Hyena_Droid: [2, 'none'],
     Vulture_Droid: [2, 'none'],
     Vulture_31st: [2, 'none']

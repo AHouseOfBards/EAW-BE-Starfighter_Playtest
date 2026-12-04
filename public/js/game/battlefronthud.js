@@ -723,9 +723,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.textAlign = 'center';
         ctx.font = `bold ${Math.round(10.5 * uiScale)}px ${FONT_UI}`;
         ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
-        ctx.fillText('GUNS OVERHEATED', cx + 1, cy + 70 * uiScale + 1);
+        ctx.fillText('BLASTERS OVERHEATED', cx + 1, cy + 70 * uiScale + 1);
         ctx.fillStyle = color;
-        ctx.fillText('GUNS OVERHEATED', cx, cy + 70 * uiScale);
+        ctx.fillText('BLASTERS OVERHEATED', cx, cy + 70 * uiScale);
         ctx.textAlign = 'left';
       }
     }
@@ -1513,7 +1513,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       look.name = this.nameText;
       look.wing = `WING: ${wingmanOrder || 'ENGAGE AT WILL'} · ${wingmanFormation || 'DAGGERS'} (${wingmanSpacing || 'REGULAR'})`;
       look.hint = flightInput.padConnected ? '[VIEW] Controls' : `[${keysText('FLIGHT_CONTROLS')}] Controls`;
-      look.exit = flightInput.padConnected ? 'CONTROLLER' : '[V] EXIT';
+      look.exit = state.sfMode ? '' : flightInput.padConnected ? 'CONTROLLER' : '[V] EXIT';
       look.jammed = shJammed;
       // Fully shown, the frames of the card and the radar come from a layer drawn again only when their words or size
       // change. While the card fades for the cockpit they are drawn in place, under its alpha.
@@ -1762,7 +1762,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             [keysText('FLIGHT_WING_FORM'), 'Wing: Form Up'],
             [keysText('FLIGHT_WING_SPACING'), 'Cycle Spacing'],
             [keysText('FLIGHT_WING_FORMATION'), 'Cycle Formation'],
-            [`Space / ${keysText('PAUSE')}`, 'Pause / Unpause'],
+            state.sfMode && state.online ? [keysText('PAUSE') + ' (Hold)', 'Scoreboard'] : [`Space / ${keysText('PAUSE')}`, 'Pause / Unpause'],
             // (a Starfighter pilot flies one squadron: there is none to hop to)
             ...(state.sfMode ? [] : [[`${keysText('FLIGHT_SQUAD_PREV')} / ${keysText('FLIGHT_SQUAD_NEXT')}`, 'Hop Squadron']]),
             [keysText('FLIGHT_CONTROLS'), 'Controls'],

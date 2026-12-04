@@ -189,7 +189,9 @@ export class Audio {
   // The height a sound is heard at. Flying (the Starfighter modes, Space Battlefront), at its own height, else the
   // listener's. From the RTS view, on the plane, as upstream hears every sound, whatever height it was played at.
   soundHeight(x, y, z) {
-    if (this.flying) return Number.isFinite(z) ? z : this.ear.z;
+    // (a height given is used as given, in flight or not: upstream's playHigh, the air war over a land battle)
+    if (Number.isFinite(z)) return z;
+    if (this.flying) return this.ear.z;
     return this.heightAt ? this.heightAt(x, y) || 0 : 0;
   }
 
@@ -237,6 +239,8 @@ export class Audio {
     this.sfMix = false;
     clearTimeout(this.duckTimer);
     this.musicDuck = 1;
+    clearInterval(this.drainTimer);
+    this.musicDrain = 1;
     this.speech?.clear(false);
     if (this.speech) this.speech.suspended = 0;
     this.hud = [];
@@ -790,7 +794,7 @@ export class Audio {
     } catch {}
   }
   musicLevel() {
-    return this.musicVolume * this.masterVolume * this.musicGain * (this.musicDuck ?? 1) * (this.musicSwell ?? 1);
+    return this.musicVolume * this.masterVolume * this.musicGain * (this.musicDuck ?? 1) * (this.musicSwell ?? 1) * (this.musicDrain ?? 1);
   }
 
   // Lowers the music to DUCK_MUSIC until `end` (the audio clock), then brings it back, in a few steps.
@@ -807,6 +811,26 @@ export class Audio {
     if ((this.musicDuck ?? 1) > DUCK_MUSIC) to(DUCK_MUSIC);
     clearTimeout(this.duckTimer);
     this.duckTimer = setTimeout(() => to(1), Math.max(0, (this.duckEnd - this.ctx.currentTime) * 1000 + 150));
+  }
+
+  // A Seismic Charge going off within `reach` of the listener: the music drains out at once, stays out for `hold`
+  // seconds, then comes back over `back` seconds.
+  drainMusicNear(x, y, z, reach, hold = 1.2, back = 2.5) {
+    if (!this.ctx || this.listenerDistance(x, y, z) > reach) return;
+    clearInterval(this.drainTimer);
+    const start = performance.now(),
+      set = k => {
+        this.musicDrain = k;
+        if (this.music) this.music.volume = this.musicLevel();
+      };
+    set(0.08);
+    this.drainTimer = setInterval(() => {
+      const t = (performance.now() - start) / 1000 - hold;
+      if (t < 0) return;
+      const k = Math.min(1, t / back);
+      set(0.08 + 0.92 * k * k);
+      if (k >= 1) clearInterval(this.drainTimer);
+    }, 50);
   }
 
   // A live multiplier on the music (the Battlefront mode swells the battle music with the fight).

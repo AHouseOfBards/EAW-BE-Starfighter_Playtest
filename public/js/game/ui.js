@@ -369,7 +369,7 @@ export class UI {
     }
     if (this.r.chase?.on) {
       if (this.ctl?.battlefront) {
-        if (!this.game.paused && this.flightInput) {
+        if (!this.game.paused && this.flightInput && actionAllowed('FLIGHT_THROTTLE_UP')) {
           this.flightInput.stepThrottle(-Math.sign(e.deltaY) * 0.08);
         }
       } else {
@@ -830,7 +830,8 @@ export class UI {
       this.toggleDirect();
       return;
     }
-    if (this.ctl?.battlefront && !e.ctrlKey && !e.altKey) {
+    // (pressed() matches a key's modifiers itself, so a flight key rebound to a Ctrl or Alt combination works)
+    if (this.ctl?.battlefront) {
       if (pressed(e, 'FLIGHT_CAMERA')) {
         const fi = (this.flightInput ||= new PlayerFlightInput());
         fi.toggleCameraMode();
@@ -2685,6 +2686,8 @@ export class UI {
         world: this.world,
         fighter: lead,
         flightInput: fi,
+        // (a Starfighter battle online cannot pause: the pause key holds the scoreboard up)
+        online: !!(this.game.lock || this.game.sfNet),
         target: locked,
         targetHp: this.battlefrontTargetHp,
         torpedoLock: this.torpedoLockTimer,

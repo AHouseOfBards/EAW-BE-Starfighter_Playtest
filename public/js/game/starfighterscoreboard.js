@@ -863,6 +863,8 @@ export async function showStarfighterScoreboard(game, won) {
 
     const onKey = e => {
       if (closed) return;
+      // (keys typed into a text field are the field's: the multiplayer chat)
+      if (e.target?.closest?.('input, textarea, select, [contenteditable]')) return;
       if (e.code === 'ArrowRight' || e.code === 'KeyD') moveFocus(1);
       else if (e.code === 'ArrowLeft' || e.code === 'KeyA') moveFocus(-1);
       else if (e.code === 'ArrowDown' || e.code === 'KeyS') jumpRow(true);

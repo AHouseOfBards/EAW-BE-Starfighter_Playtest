@@ -611,8 +611,11 @@ function start(world, u, st, target) {
         go = def.sfBlast && world.starfighterMode ? () => def.sfBlast(world, u, x, y, z) : () => world.detonate(proj, u.player, x, y, z, 1);
       if (secs > 0) world.delayed(secs, x, y, z, go);
       else go();
-      if (bomb) world.fx.flash(x, y, z, 30, 0xffcc66);
-      else if (def.sfxTarget) sound(world, u, def.sfxTarget);
+      if (bomb) {
+        world.fx.flash(x, y, z, 30, 0xffcc66);
+        // (the charge itself, drawn where it was dropped as its game draws it, in the Starfighter modes)
+        if (world.starfighterMode) world.fx.made?.(proj.str('Space_Model_Name'), x, y, z);
+      } else if (def.sfxTarget) sound(world, u, def.sfxTarget);
     }
   }
   refreshMods(u);

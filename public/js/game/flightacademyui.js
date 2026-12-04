@@ -228,6 +228,8 @@ export const LESSONS = [
     unlock: ['FLIGHT_TARGET_CYCLE'],
     start: c => c.mode.academySpawnDrone(),
     done: (c, s) => {
+      // (a drone shot down before it was targeted is sent again)
+      if (!s.drone && !c.mode.academyDrone) c.mode.academySpawnDrone();
       const t = c.ui.battlefrontTarget;
       if (t && t === c.target) s.ship = (s.ship || 0) + 1;
       if (t && t === c.mode.academyDrone) s.drone = true;
@@ -283,7 +285,7 @@ export const LESSONS = [
   {
     id: 'end',
     title: 'TRAINING COMPLETE',
-    text: 'EVERY CONTROL IS UNLOCKED · {FLIGHT_CONTROLS} SHOWS THEM ALL',
+    text: '{FLIGHT_CONTROLS} SHOWS EVERY CONTROL IN ANY BATTLE',
     unlock: [...LOCKABLE],
     wait: 4,
     finish: c => c.mode.academyFinish()

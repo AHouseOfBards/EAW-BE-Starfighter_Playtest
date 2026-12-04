@@ -1277,6 +1277,9 @@ export class StarfighterMode {
     if (this.kind === 'flight_academy') {
       const t = this.academyParts?.().target;
       if (arrived(t)) objectives.push({ x: t.x, y: t.y, z: t.z || 0, label: 'TARGET SHIP', color: '#ffd87a', big: true, edge: true });
+      // and the drone, once it has arrived, so a new pilot can find a single fighter
+      const d = this.academyDrone;
+      if (arrived(d)) objectives.push({ x: d.x, y: d.y, z: d.z || 0, label: 'DRONE', color: '#ff9a3c', edge: true });
     }
     for (const h of systems) {
       const mine = h.unit === mySt?.target;
@@ -1352,7 +1355,7 @@ export class StarfighterMode {
   getScoreboard() {
     const rows = [...this.playerState.values()]
       .map(ps => ({
-        name: ps.player.name || (ps.player.human ? 'Pilot' : 'AI Ace'),
+        name: ps.player.name || (ps.player.human ? 'Pilot' : 'AI Pilot'),
         human: !!ps.player.human,
         teamId: ps.player.team?.id ?? 0,
         faction: this.sideName(this.teamState.get(ps.player.team?.id)) || ps.player.factionName || '',

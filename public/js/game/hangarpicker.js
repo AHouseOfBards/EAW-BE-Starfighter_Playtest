@@ -530,6 +530,8 @@ export class HangarPicker {
       this._onKey = e => {
         // (a menu over the Hangar has the keys)
         if (!this.visible || !this.roster.length || window.game?.menus?.open || padMenuOpen()) return;
+        // (nor keys typed into a text field: the multiplayer chat)
+        if (e.target?.closest?.('input, textarea, select, [contenteditable]')) return;
         if (e.code === 'ArrowRight' || e.code === 'KeyD') {
           this._moveSelection(1, 0);
           e.preventDefault();
@@ -785,7 +787,7 @@ export class HangarPicker {
               <span class="eaw-brief-role">${roleLabel(cur)}</span>
             </div>
             <div class="eaw-brief-desc">${esc(cur.desc)}</div>
-            <div class="eaw-brief-meta">${curMeta.torpMax > 0 ? `ORDNANCE: ${curMeta.torpMax} ${ordNoun}` : `ALTERNATE FIRE: ${ALT_FIRE[curMeta.alt].label}`}${curMeta.prof?.hasAutoTurret ? ' / AUTO-TURRET' : ''}${cur.hero && heroAbilityNames(cur.key).length ? ` / ABILITY: ${esc(heroAbilityNames(cur.key).join(', '))}` : ''}${cur.bp > 0 ? ` / COST: ${cur.bp} BP` : ''}</div>
+            <div class="eaw-brief-meta">${curMeta.torpMax > 0 ? `${curMeta.torpMax} ${ordNoun}` : `ALTERNATE FIRE: ${ALT_FIRE[curMeta.alt].label}`}${curMeta.prof?.hasAutoTurret ? ' / AUTO-TURRET' : ''}${cur.hero && heroAbilityNames(cur.key).length ? ` / ABILITY: ${esc(heroAbilityNames(cur.key).join(', '))}` : ''}${cur.bp > 0 ? ` / COST: ${cur.bp} BP` : ''}</div>
           </div>
           <div class="eaw-brief-stats">
             ${renderFlatBar('SPEED', curMeta.speedPips, '#4da3e0')}

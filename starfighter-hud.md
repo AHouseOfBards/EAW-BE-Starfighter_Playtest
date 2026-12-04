@@ -62,6 +62,9 @@ one twice running.
 7. **Don't use exclamation marks.** Size, colour and sound show how urgent something is.
 8. **Use a ship's in-game name** (`displayName`) and a side's name from the faction table (`sideName`). Never show a
    type name such as `TIE_Fighter_Squadron`, or the engine's faction name.
+9. **Only tell players what they can act on.** Say what to do and what is at stake. Leave out how the mode is built
+   or what will not happen: a briefing should not say that the targets will not shoot back or that the craft cannot be
+   destroyed.
 
 ### Words
 
