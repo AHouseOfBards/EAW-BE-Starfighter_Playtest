@@ -568,6 +568,9 @@ export function bankIntoTurn(unit, turn, turnRate, dt) {
 }
 const spaceSpeedFactor = () => db.constants.num('Object_Max_Speed_Multiplier_Space', 1);
 
+// How far, at least, the pilot hears their own guns at full volume (the base game's fighter guns' Volume_Saturation_Distance).
+const OWN_GUN_REACH = 300;
+
 function shotDamage(proj, override) {
   const d = override > 0 ? override : proj.num('Projectile_Damage', 5);
   if (d !== 0) return d;
@@ -10022,6 +10025,7 @@ export class World {
       damageType: hp.damageType || hp.proj.str('Damage_Type'),
       damage: hp.projDamage,
       inaccuracy: hp.inaccuracy,
+      fireSfx: hp.fireSfx,
       muzzles: muzzles.length ? muzzles : [{ x: 10, y: 2.2, z: 0 }, { x: 10, y: -2.2, z: 0 }],
       fixed: -1,
       muzzleIndex: 0,
@@ -10080,6 +10084,7 @@ export class World {
       damageType: mainLaser ? 'Damage_Fighter' : laserHp.damageType || laserHp.proj.str('Damage_Type'),
       damage: laserHp.projDamage,
       inaccuracy: laserHp.inaccuracy,
+      fireSfx: laserHp.fireSfx,
       muzzles: muzzles.length ? muzzles : [{ x: 10, y: 2.2, z: 0 }, { x: 10, y: -2.2, z: 0 }],
       fixed: -1,
       muzzleIndex: st.hpMuzzleIdx || 0,
@@ -10267,8 +10272,16 @@ export class World {
     if (!ok) return false;
     if (!w.alt && heatShot(this, u, w.proj)) this.pilotNote(u, 'sbfGunsHot', {});
     if (!isPlayer) this.spendShot(u, w);
-    const sfx = fireSound(u.type, w.proj);
-    if (sfx && first && this.viewerSees(u)) this.audio.play(sfx, x, y, undefined, u.z);
+    // (a craft whose guns are hardpoints, as most of a mod's are, is heard by its hardpoint's sound)
+    const sfx = weaponFireSound(u.type, w);
+    if (sfx && first && this.viewerSees(u)) {
+      // The pilot's own guns are heard from the camera behind them at least as far as the base game's fighter guns are
+      // (a mod's may fade within a few lengths of the craft).
+      if (u.id === this.possessedEntityId) {
+        const sat = db.sfx.get(sfx.trim().toUpperCase())?.num('Volume_Saturation_Distance', OWN_GUN_REACH) || OWN_GUN_REACH;
+        this.audio.playHigh(sfx, x, y, u.z, Math.max(1, OWN_GUN_REACH / sat));
+      } else this.audio.play(sfx, x, y, undefined, u.z);
+    }
     return true;
   }
 

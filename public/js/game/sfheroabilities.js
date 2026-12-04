@@ -3,7 +3,7 @@
 // how soon it comes back, and what it does to craft. A pilot fires them with the Hero Ability key (the first one ready);
 // an AI pilot by heroAiAbilities. Abilities of other craft, and every ability outside these modes, are as their game has
 // them.
-import { db } from '../gamedata.js';
+import { db, particleFile } from '../gamedata.js';
 import { parseAbilities, useAbility, validTarget, inRange } from './abilities.js';
 
 // kind: { dur: the most it lasts (s), rech: the least it takes to come back (s), ... }
@@ -57,14 +57,16 @@ function boundDef(def) {
     // (a Lucky Shot that works in these modes, and a Seismic Charge's fuse and blast)
     sfCrit: def.kind === 'LUCKY_SHOT',
     sfFuse: def.kind === 'HARMONIC_BOMB' ? Math.min(def.node.num('Bomb_Countdown_Seconds', 1.5), rule.fuse) : undefined,
-    sfBlast: def.kind === 'HARMONIC_BOMB' ? (world, u, x, y, z) => seismic(world, u, x, y, z, rule) : undefined
+    sfBlast: def.kind === 'HARMONIC_BOMB' ? (world, u, x, y, z) => seismic(world, u, x, y, z, rule, def.blast) : undefined
   };
   bounded.set(def, out);
   return out;
 }
 
-// A Seismic Charge in these modes: its rule's damage to every enemy in reach, the same to a craft as to a ship.
-function seismic(world, u, x, y, z, rule) {
+// A Seismic Charge in these modes: its rule's damage to every enemy in reach, the same to a craft as to a ship. It
+// goes off as its game draws it (its projectile's detonation effect), with the ring spreading as far as it reaches,
+// its blast sound, and the music drained out for a moment near it.
+function seismic(world, u, x, y, z, rule, proj) {
   const r2 = rule.radius * rule.radius;
   for (const o of world.units.slice()) {
     if (o.dead || o.hyper || o.player.id < 0 || o.player.team === u.player.team || !o.targetableUnit) continue;
@@ -72,7 +74,20 @@ function seismic(world, u, x, y, z, rule) {
     if ((o.x - x) ** 2 + (o.y - y) ** 2 + ((o.z || 0) - z) ** 2 > Math.max(r2, reach * reach)) continue;
     world.damage(o, rule.damage, { damageType: 'Damage_Default', attacker: u.player, from: u });
   }
-  world.fx.explosion?.(x, y, z, rule.radius * 0.8, true);
+  const blast = { x, y, z, radius: rule.radius, proj: proj?.name || '' };
+  showSeismic(world, blast);
+  // (and on every page that shows this battle: sfnetwire.js FORWARD, sfnetclient.js)
+  world.onEvent?.('sfSeismic', blast);
+}
+
+// How a Seismic Charge's blast looks and sounds on this page.
+export function showSeismic(world, { x, y, z, radius, proj }) {
+  const p = proj ? db.type(proj) : null,
+    own = p ? particleFile(p.str('Projectile_Lifetime_Detonation_Particle')) || particleFile(p.str('Projectile_Object_Detonation_Particle')) : '';
+  world.fx.explosion?.(x, y, z, radius * 0.8, true, own);
+  world.fx.seismicRing?.(x, y, z, radius);
+  world.audio.play?.(p?.str('Projectile_SFXEvent_Detonate') || 'Unit_Star_Destroyer_Death_SFX', x, y, undefined, z);
+  world.audio.drainMusicNear?.(x, y, z, radius * 4);
 }
 
 export const isHeroCraft = u => u?.type?._sfKind === 'hero';
@@ -81,6 +96,11 @@ export const isHeroCraft = u => u?.type?._sfKind === 'hero';
 export function boundHeroAbilities(u) {
   if (!isHeroCraft(u) || !u.abilities?.length) return;
   for (const st of u.abilities) if (SF_HERO_RULES[st.def.kind]) st.def = boundDef(st.def);
+  // (a Seismic Charge's charge and blast effects are loaded before its first drop)
+  for (const st of u.abilities) {
+    const p = st.def.kind === 'HARMONIC_BOMB' ? st.def.blast : null;
+    if (p) u.world?.fx?.warm?.(p.str('Space_Model_Name'), particleFile(p.str('Projectile_Lifetime_Detonation_Particle')) || particleFile(p.str('Projectile_Object_Detonation_Particle')));
+  }
 }
 
 // The names of the Hero abilities a Hero squadron's leader brings (the Hangar's briefing).

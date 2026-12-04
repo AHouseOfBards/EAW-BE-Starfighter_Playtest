@@ -32,9 +32,9 @@ const MODE_NAMES = { flash_action: 'Flash Action', bf2_fleet_battle: 'Fleet Batt
 
 export const BRIEFINGS = {
   flight_academy: [
-    'Welcome to the Flight Academy. A target ship is waiting {near}, and it will not shoot back. Each lesson teaches one control, and your craft cannot be destroyed.',
-    'Your training flight is {near}. Learn each control in turn, then fly against a target ship and a drone fighter. Neither of them will shoot back.',
-    'This is a training flight {near}. Take each lesson at your own pace. Nothing out here will shoot at you, and your craft cannot be destroyed.'
+    'Your training flight is {near}. Each lesson teaches one control. Learn them all, then put them to use against a target ship and a drone fighter.',
+    'Learn to fly your craft {near}, one control at a time. The last lessons send you and your wingmen against a target ship and a drone fighter.',
+    'This is a training flight {near}. Take each lesson in turn, then use what you learned on the target ship waiting for you.'
   ],
   flash_action: [
     '{Own} and {enemy} squadrons have met {near}. Win the opening dogfight to attack first, then destroy the enemy frigates and their flagship.',
@@ -43,7 +43,7 @@ export const BRIEFINGS = {
   ],
   bf2_fleet_battle: [
     '{An enemy} fleet has jumped in {near}, and ours is there to meet it. Shoot down its fighters and corvettes to drain the enemy tickets.',
-    'Both fleets are in position {near}. Shoot down the {enemy} fighters, and watch for their corvettes. Corvette torpedoes are a danger to every pilot, so destroy them early.',
+    'Both fleets are in position {near}. Shoot down the {enemy} fighters, and watch for their corvettes. Corvette missiles are a danger to every pilot, so destroy them early.',
     'Our squadrons are launching against the {enemy} fleet {near}. The first side to run out of tickets loses, so shoot down all you can and save Battle Points for Elite craft and Heroes.'
   ],
   'deep_strike:capital:attack': [
