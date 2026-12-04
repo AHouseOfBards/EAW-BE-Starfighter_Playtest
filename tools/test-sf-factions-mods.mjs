@@ -65,6 +65,27 @@ for (const fac of Object.keys(src.factions)) {
   assert(Math.abs(sfShipScale(null, cap, box) * 100 - metres * UNITS_PER_METRE) < 1e-6, `${MOD} ${fac}: drawn at its length`);
   assert(cap._sfSpeedScale > 0 && cap._sfSpeedScale < 1, `${MOD} ${fac}: flies at the base game's pace`);
 }
+// Fall of the Republic and Remake craft fly the base game's numbers of their role (user, 2026-12-04)
+const gunsOf = key => {
+  const sq = db.type(key),
+    p = D.starfighterProfileForType(db.type(sq.list('Squadron_Units')[0]) || sq);
+  return { id: p.id, dps: +(p.laserDmg / p.fireCd).toFixed(2), size: D.squadSizeFor(sq, db.type(sq.list('Squadron_Units')[0])) };
+};
+const baseDps = id => +(D.STARFIGHTER_PROFILES[id].laserDmg / D.STARFIGHTER_PROFILES[id].fireCd).toFixed(2);
+if (MOD === '1976399102') {
+  F.fleetForFaction('Empire');
+  F.fleetForFaction('Rebel');
+  assert.equal(gunsOf('Clone_Z95_Headhunter_Squadron_Buildable').id, 'z95', 'FotR Clone Z-95 flies the Z-95');
+  assert.equal(gunsOf('Clone_Nimbus_V_Wing_Squadron_Buildable').id, 'vwing', 'FotR V-wing flies the V-wing');
+  const hyena = gunsOf('Hyena_Squadron_Buildable');
+  assert(hyena.id === 'tiebomber' && hyena.size === 4, 'FotR Hyena flies the TIE Bomber, four to a wing');
+  assert.equal(gunsOf('TriFighter_Squadron_Buildable').size, 7, 'FotR Tri-fighter: seven, unshielded');
+}
+if (MOD === '1770851727') {
+  for (const f of ['Rebel', 'Empire', 'Underworld']) F.fleetForFaction(f);
+  for (const [key, role] of [['TIE_Fighter_Squadron', 'light'], ['TIE_Interceptor_Squadron', 'interceptor'], ['XG1_Starwing_Squadron', 'xwing'], ['Rihkxyrk_Squadron', 'xwing'], ['Arc-170_Squadron_U', 'xwing'], ['V-Wing_Squadron_R', 'awing'], ['V-Wing_Squadron_U', 'awing'], ['StarViper_Squadron_U', 'awing']])
+    assert.equal(gunsOf(key).dps, baseDps(role), `Remake ${key}: its role's guns`);
+}
 // a playable faction the table has no row for under this mod is turned away (Thrawn's Revenge's Hapes)
 if (MOD === '1125571106') assert(!F.sfFactionOffer('Hapes_Consortium').ok, 'Hapes is not offered');
 console.log(`  ${src.label}: ${Object.keys(src.factions).join(', ')} offered`);
