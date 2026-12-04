@@ -355,10 +355,10 @@ export const SF_FACTIONS = {
           { key: 'Bossk_Houndstooth', kind: 'hero', name: "Hound's Tooth", role: 'Hero', desc: 'Bossk shielded freighter with ion cannons, auto-turret and 10 missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
         ],
         crafts: {
-          Rihkxyrk_Squadron: { arch: 'multirole', missiles: 6, tweak: { laserDmg: 7.5, fireCd: 0.115 } },
-          'Arc-170_Squadron_U': { arch: 'multirole' },
-          'V-Wing_Squadron_U': { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0, sfHull: 52, sfShield: 35, laserDmg: 7.2, fireCd: 0.105 } },
-          StarViper_Squadron_U: { arch: 'interceptor', tweak: { sfHull: 55, sfShield: 40, laserDmg: 7.5, fireCd: 0.105 } },
+          Rihkxyrk_Squadron: { arch: 'multirole', missiles: 6, tweak: { sfHull: 76, sfShield: 44, laserDmg: 8.4, fireCd: 0.105 } },
+          'Arc-170_Squadron_U': { arch: 'multirole', tweak: { sfHull: 78, sfShield: 46, laserDmg: 6.4, fireCd: 0.115 } },
+          'V-Wing_Squadron_U': { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0, sfHull: 56, sfShield: 38, laserDmg: 7.6, fireCd: 0.1 } },
+          StarViper_Squadron_U: { arch: 'interceptor', tweak: { sfHull: 62, sfShield: 46, laserDmg: 8.4, fireCd: 0.095 } },
           Hullcracker_Squadron_U: { arch: 'bomber' },
           Skipray_Squadron: { arch: 'heavyBomber' },
           Peggat_Squadron: { arch: 'heroAce', as: 'interceptor' },
@@ -411,7 +411,7 @@ export const SF_FACTIONS = {
         convoy: ['Skirmish_Consular_Refit'],
         station: ['Empire_Star_Base_5'],
         roles: { raider: 'Skirmish_DP20', line: 'Skirmish_CR90' },
-        aiFighters: ['ARC_170_Squadron_Buildable', 'Clone_Nimbus_V_Wing_Squadron_Buildable', 'Torrent_Squadron_Buildable'],
+        aiFighters: ['ARC_170_Squadron_Buildable', 'Clone_Nimbus_V_Wing_Squadron_Buildable', 'Clone_Z95_Headhunter_Squadron_Buildable'],
         aiBombers: ['Clone_BTLB_Y_Wing_Squadron_Buildable', 'NTB_630_Squadron_Buildable'],
         roster: [
           { key: 'ARC_170_Squadron_Buildable', kind: 'multirole', name: 'ARC-170', role: 'Fighter', desc: 'Heavy clone fighter with a tail gunner and 6 proton torpedoes.', bp: 0 },
@@ -490,7 +490,7 @@ export const SF_FACTIONS = {
         crafts: {
           Vulture_Squadron_Buildable: { arch: 'light' },
           Belbullab22_Squadron_Buildable: { arch: 'multirole' },
-          TriFighter_Squadron_Buildable: { arch: 'interceptor', missiles: 6 },
+          TriFighter_Squadron_Buildable: { arch: 'interceptor' },
           Mankvim_Squadron_Buildable: { arch: 'interceptor' },
           Hyena_Squadron_Buildable: { arch: 'bomber' },
           Belbullab24_Squadron_Buildable: { arch: 'heavyBomber' },
@@ -729,7 +729,7 @@ export const SF_FACTIONS = {
         crafts: {
           TIE_Fighter_Squadron_Buildable: { arch: 'light' },
           TIE_Interceptor_Squadron_Buildable: { arch: 'interceptor' },
-          TIE_gt_Squadron_Buildable: { arch: 'multirole' },
+          TIE_gt_Squadron_Buildable: { arch: 'multirole', missiles: 6 },
           TIE_Bomber_Squadron_Buildable: { arch: 'bomber' },
           TIE_Avenger_Squadron_Buildable: { arch: 'interceptor' },
           TIE_Oppressor_Squadron_Buildable: { arch: 'heavyBomber' },
@@ -772,7 +772,7 @@ export const SF_FACTIONS = {
         crafts: {
           TIE_Fighter_Squadron_Buildable: { arch: 'light' },
           TIE_Interceptor_Squadron_Buildable: { arch: 'interceptor' },
-          TIE_gt_Squadron_Buildable: { arch: 'multirole' },
+          TIE_gt_Squadron_Buildable: { arch: 'multirole', missiles: 6 },
           TIE_Bomber_Squadron_Buildable: { arch: 'bomber' },
           V38_Assault_Fighter_Buildable: { arch: 'interceptor' },
           Starwing_Squadron_Buildable: { arch: 'heavyBomber' },

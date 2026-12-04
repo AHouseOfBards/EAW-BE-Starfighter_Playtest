@@ -444,3 +444,5 @@ assert.ok(mm.n > 50, `squadmates were looked at (${mm.n})`);
 assert.ok(mm.sum / mm.n < 25 && mm.worst < 120, `squadmates fly beside the pilot as on the host (mean ${fmt(mm.sum / mm.n)}, worst ${fmt(mm.worst)})`);
 if (extra) assert.ok(extra.refused, `a relayed page past the relay's ${RELAY_SEATS} seats is turned away`);
 console.log('test-sf-net-relay: ok');
+// (the battles' timers would keep the process alive)
+process.exit(0);

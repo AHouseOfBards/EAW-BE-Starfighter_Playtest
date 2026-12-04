@@ -674,11 +674,14 @@ const bigMap = await loadMap(dynamicName('large', 7));
   const { isBomberType } = await import('../public/js/game/starfighterfleets.js');
   const enemy = () => st1.aiFighters.flatMap(q => q.fighters).find(f => !f.dead && !isBomberType(f.type));
   const m0 = sf.morale;
+  // (scaled by the squadron's size against a five-ship flight: a seven-ship wing's craft is worth 5/7 of 8)
+  const victim = enemy(),
+    size = Math.max(3, Math.min(7, Math.max(victim.squad.members?.length || victim.squad.type?.list?.('Squadron_Units')?.length || 5, victim.squad.fighters.length)));
+  w.kill(victim, p0);
+  assert.ok(Math.abs(sf.morale - m0 - (8 * 5) / size) < 1e-9, 'a fighter kill is 8 morale for a five-ship flight');
   w.kill(enemy(), p0);
-  assert.equal(sf.morale - m0, 8, 'a fighter kill is 8 morale');
   w.kill(enemy(), p0);
-  w.kill(enemy(), p0);
-  assert.equal(sf.morale - m0, 8 + 8 + 12, 'a third kill in a short time is a streak');
+  assert.ok(Math.abs(sf.morale - m0 - ((3 * 8 * 5) / size + 4)) < 1e-9, 'a third kill in a short time is a streak');
   const notes = () => events.filter(([k]) => k === 'sfKillNote').map(([, d]) => d);
   assert.equal(notes().length, 3, 'the kill feed names each kill');
   assert(notes().every(n => n.player === p0 && n.kind === 'kill' && n.bp === 80 && n.name && !n.name.includes('_')), 'with its name and points');

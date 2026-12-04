@@ -6,6 +6,7 @@
 
 import { drawFit } from './hudtext.js';
 import { HERO_BP_COST } from './sffactions.js';
+import { FA_FLIP } from './starfightermode.js';
 
 const OURS = '#5cf2ff',
   THEIRS = '#ff6b52',
@@ -59,8 +60,11 @@ export function topBarModel(sf) {
     };
   }
   // Flash Action: one bar for both sides, and the clock of this push beside the objective.
-  const offense = sf.attackerTeamIdx === sf.myTeamIdx,
-    morale = sf.myTeamIdx === 1 ? -(sf.morale || 0) : sf.morale || 0;
+  const offense = sf.attackerTeamIdx === sf.myTeamIdx;
+  let morale = sf.myTeamIdx === 1 ? -(sf.morale || 0) : sf.morale || 0;
+  // (during an offense the defenders take it back at FA_FLIP: their half of the bar is drawn to that, so a full bar is
+  // still the flip)
+  if (sf.phase !== 'dogfight' && sf.attackerTeamIdx >= 0 && (offense ? morale < 0 : morale > 0)) morale = (morale * 100) / FA_FLIP;
   return {
     ...sides,
     shared: Math.max(0, Math.min(1, (morale + 100) / 200)),
