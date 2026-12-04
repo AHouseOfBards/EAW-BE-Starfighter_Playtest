@@ -61,6 +61,10 @@ const FA_MORALE = { fighter: 8, bomber: 10, streak: 4 };
 // need more than this and FA_FLIP to reach it.
 export const FA_LEAD = 30;
 export const FA_FLIP = 70;
+// During an offense the defending side's lost AI squadrons come back this many at a time (the attackers' one), and its
+// fighter kills move the bar this many times as far, so the side that opens on offense does not simply keep it.
+export const FA_DEFEND_WAVE = 2;
+export const FA_DEFEND_MORALE = 1.5;
 // Why a side wins Flash Action on time (flashTimeLead's steps, in order), as this pilot's side reads it when it is
 // the side that wins, and when the other side is.
 const TIME_LEAD_WHY = [
@@ -97,7 +101,9 @@ const OPENING_AFTER = 3;
 //   opening          seconds of opening cutscene; openingWave is how many AI squadrons each side opens with
 //   phase, phaseTime the phase a battle starts in, and its clock (seconds; 0 for none)
 //   matchTime        the battle's clock (seconds; 0 for none), and timeWinner who wins when it runs out
-//   waveEvery        seconds between checks for AI squadrons to replace, and waveMost how many come in at once
+//   waveEvery        seconds between checks for AI squadrons to replace, and waveMost how many come in at once;
+//                    defendWaveMost how many come in at once for the side defending against an offense (Flash Action:
+//                    the defenders' reinforcements arrive faster, so the side that opens on offense does not keep it)
 //   launchGap        how far from enemy fighters squadrons try to jump in
 //   strikes          whether there are bomber strikes; strikeTime is how long one lasts and strikeHold the longest a
 //                    commander may hold one back. strikeSteady: their timer never waits for the last one to be over.
@@ -129,6 +135,7 @@ export const MODE_RULES = {
     matchTime: FA_MATCH_TIME,
     waveEvery: 18,
     waveMost: 1,
+    defendWaveMost: FA_DEFEND_WAVE,
     launchGap: LAUNCH_FIGHTER_GAP,
     strikes: true,
     strikeTime: 85,
@@ -801,6 +808,7 @@ export class StarfighterMode {
           ps.recentKills = [];
         }
       }
+      if (this.kind === 'flash_action' && this.phase !== 'dogfight' && this.attackerTeamIdx >= 0 && atkSt.index !== this.attackerTeamIdx) gain *= FA_DEFEND_MORALE;
       this.shiftMorale(atkSt.index, gain);
     } else if (u.sfRole === 'escort' || u.sfRole === 'raider') {
       if (atkPlayer) this.awardBP(atkPlayer, 180, u.sfCruiser ? 'ESCORT DESTROYED' : 'CORVETTE DESTROYED');
@@ -1176,7 +1184,8 @@ export class StarfighterMode {
         const humans = [...this.playerState.values()].filter(x => x.player.human && x.player.team === st.team).length;
         const targetAi = Math.max(0, sfSquadsPerSide(this.kind, this.options) - humans);
         const have = st.aiFighters.length;
-        if (have < targetAi) this.spawnAiWave(st, false, Math.min(R.waveMost, targetAi - have));
+        const defending = R.defendWaveMost && this.phase !== 'dogfight' && this.attackerTeamIdx >= 0 && st.index !== this.attackerTeamIdx;
+        if (have < targetAi) this.spawnAiWave(st, false, Math.min(defending ? R.defendWaveMost : R.waveMost, targetAi - have));
       }
     }
 
