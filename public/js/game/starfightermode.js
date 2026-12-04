@@ -57,8 +57,10 @@ export function rankRows(rows) {
 const FA_MORALE = { fighter: 8, bomber: 10, streak: 4 };
 // The bar starts level at every stage and whenever the offense changes hands, so ground lost in one stage does not make
 // the next harder to hold. The side on offense can build up this much of it at most, enough to hold off a few kills: the
-// defenders take the offense back at the far end of the bar, so they never need more than this and 100 to reach it.
+// defenders take the offense back at FA_FLIP on their side (the far end of the bar as drawn: sftopbar.js), so they never
+// need more than this and FA_FLIP to reach it.
 export const FA_LEAD = 30;
+export const FA_FLIP = 70;
 // Why a side wins Flash Action on time (flashTimeLead's steps, in order), as this pilot's side reads it when it is
 // the side that wins, and when the other side is.
 const TIME_LEAD_WHY = [
@@ -783,6 +785,13 @@ export class StarfighterMode {
       const ps = atkPlayer && this.playerState.get(atkPlayer.id);
       if (ps) ps.kills++;
       let gain = intercept ? FA_MORALE.bomber : FA_MORALE.fighter;
+      // Scale non-strike fighter morale by squadron size (5-ship reference) so 7-ship TIE/Vulture wings do not feed
+      // extra morale per squadron lost compared to 5-ship flights.
+      if (!intercept && this.kind === 'flash_action' && u.squad?.isSquad) {
+        const raw = u.squad.members?.length || u.squad.type?.list?.('Squadron_Units')?.length || 5;
+        const size = Math.max(3, Math.min(7, Math.max(raw, (u.squad.fighters?.length || 0))));
+        gain *= 5 / size;
+      }
       // A pilot's third kill in a short time is a streak, worth a little more.
       if (ps && this.kind === 'flash_action') {
         ps.recentKills = (ps.recentKills || []).filter(t => this.time - t < STREAK_WINDOW);
@@ -932,8 +941,8 @@ export class StarfighterMode {
     this.world.onEvent('gameover', { winner: winSt.team });
   }
 
-  // Flash Action morale: team 0 pushes toward +100, team 1 toward -100.
-  // Filling the morale bar to 100% on the defending/dogfighting side always flips Offense immediately.
+  // Flash Action morale: team 0 pushes toward +100, team 1 toward -100. A dogfight goes to the side that reaches 100;
+  // during an offense the defenders take it back at FA_FLIP (their end of the bar as drawn).
   shiftMorale(teamIdx, amount) {
     if (this.kind !== 'flash_action' || this.world.winner) return;
     const sign = teamIdx === 0 ? 1 : -1;
@@ -942,9 +951,9 @@ export class StarfighterMode {
     if (this.phase === 'dogfight') {
       if (this.morale >= 100) this.beginOffense(0);
       else if (this.morale <= -100) this.beginOffense(1);
-    } else if (this.attackerTeamIdx === 0 && this.morale <= -100) {
+    } else if (this.attackerTeamIdx === 0 && this.morale <= -FA_FLIP) {
       this.beginOffense(1);
-    } else if (this.attackerTeamIdx === 1 && this.morale >= 100) {
+    } else if (this.attackerTeamIdx === 1 && this.morale >= FA_FLIP) {
       this.beginOffense(0);
     }
   }

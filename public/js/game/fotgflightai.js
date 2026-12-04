@@ -9,7 +9,7 @@ import { meshHitNormal, solidOf } from './collmesh.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
 import { floorAt } from './sffloor.js';
 import { courseOf, gunSpeed } from './sfordnance.js';
-import { BOOST_REGEN, boostTankOf, sfCraftFlight } from './starfighterdefs.js';
+import { BOOST_REGEN, boostTankOf, sfCraftFlight, starfighterProfileForType } from './starfighterdefs.js';
 
 const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
@@ -118,6 +118,12 @@ const ROLE_PROFILES = {
   }
 };
 
+// Light craft (a fast interceptor with little hull: V-wing, A-wing, StarViper, TIE Interceptor) fly hit and run: they
+// never stay in a turning fight (a stalemate is broken sooner), turn into a pursuer far less often, and after a pass
+// they extend longer, to come back in from range.
+const LIGHT_HULL = 62;
+const LIGHT_PROFILE = { ...ROLE_PROFILES[SHIP_ROLE.INTERCEPTOR], light: true, extendMin: 2.6, extendSpan: 1.0, stalemateTime: 2.5, turnFight: -0.45 };
+
 export function shipRoleProfile(u) {
   if (u?.squad?.sfAiBomber || u?.sfEventBomber) return ROLE_PROFILES[SHIP_ROLE.BOMBER];
   const t = u?.type;
@@ -126,7 +132,11 @@ export function shipRoleProfile(u) {
   const cats = t?.categories?.();
   let p = ROLE_PROFILES[SHIP_ROLE.FIGHTER];
   if (/BOMBER|Y[-_ ]?WING|B[-_ ]?WING|SKIPRAY/.test(name) || cats?.has('BOMBER')) p = ROLE_PROFILES[SHIP_ROLE.BOMBER];
-  else if (/INTERCEPTOR|A[-_ ]?WING|TIE[-_ ]?FIGHTER|TIE[-_ ]?SCOUT|V[-_ ]?WING|Z[-_ ]?95|STARVIPER/.test(name)) p = ROLE_PROFILES[SHIP_ROLE.INTERCEPTOR];
+  else if (/INTERCEPTOR|A[-_ ]?WING|TIE[-_ ]?FIGHTER|TIE[-_ ]?SCOUT|V[-_ ]?WING|Z[-_ ]?95|STARVIPER/.test(name)) {
+    p = ROLE_PROFILES[SHIP_ROLE.INTERCEPTOR];
+    const sp = t && starfighterProfileForType(t);
+    if (sp && sp.sfHull <= LIGHT_HULL && (sp.sfEffSpeed || 0) >= 7.3) p = LIGHT_PROFILE;
+  }
   if (t) t._sbfRoleProfile = p;
   return p;
 }
@@ -1390,7 +1400,7 @@ function choosePlan(world, u, fg, six, profile, skill, dist, mate) {
         s = 1;
         break;
       case 'turn': // into the pursuer, to fight it: for a craft that turns as well, and can take some fire
-        s = 0.65 + j * (clamp((turn - 1) * 1.2, -0.15, 0.4) + (hurt ? -0.3 : 0.1)) - (dist < 200 ? 0.2 : 0);
+        s = 0.65 + j * (clamp((turn - 1) * 1.2, -0.15, 0.4) + (hurt ? -0.3 : 0.1)) - (dist < 200 ? 0.2 : 0) + (profile.turnFight || 0);
         break;
       case 'brake_trap': // slow and turn so a pursuer closing too fast flies past: best for the slower or heavier craft
         if (skill.brakeFactor >= 0.75 || dist > (bomber ? 520 : 340) || (j >= 0.5 && six.speed < u.speed * 1.12)) continue;
@@ -2512,7 +2522,7 @@ function evaluateDirective(world, u, dt, ctx) {
     // Stalemate detection: break turning circles after 4.5s into a clean climbing extension.
     if (dist <= FOTG_STALEMATE_DIST && !canShoot) {
       fg.stalemateTimer += dt;
-      if (fg.stalemateTimer >= FOTG_STALEMATE_TIME) {
+      if (fg.stalemateTimer >= (profile.stalemateTime ?? FOTG_STALEMATE_TIME)) {
         fg.stalemateTimer = 0;
         fg.extendTimer = (profile.extendMin + detUnitRand(u, world.time, 7) * profile.extendSpan) * (skill.extendScale ?? 0.85);
         fg.extendHeading = wrapAngle(u.heading + (detUnitRand(u, world.time, 8) >= 0.5 ? 0.5 : -0.5));
