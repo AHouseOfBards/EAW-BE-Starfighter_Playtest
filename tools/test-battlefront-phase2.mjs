@@ -20,7 +20,9 @@ assert(axes.yaw > 0 && axes.pitch < 0, 'mouse move maps to virtual joystick yaw/
 fi.setThrottlePreset(3);
 assert.equal(fi.throttle, 1.0);
 assert.equal(fi.toggleSFoils(), false);
+// (C cycles chase, cockpit and hull)
 assert.equal(fi.toggleCameraMode(), 'cockpit');
+assert.equal(fi.toggleCameraMode(), 'hull');
 assert.equal(fi.toggleCameraMode(), 'chase');
 
 const D = directState();

@@ -154,12 +154,16 @@ for (const fac of ['Rebel', 'Empire', 'Underworld']) {
   const lead = mine.fighters.find(f => !f.dead);
   lead.sfPiloted = true;
   for (const f of mine.fighters) f.spawnProtectUntil = 0;
+  // (a craft a person flies costs what an AI's does: its squadron's share)
+  const size = Math.max(mine.members?.length || mine.type?.list?.('Squadron_Units')?.length || 0, mine.fighters.length),
+    owed = (r.sf.ticketDebt || 0) + DS_SQUAD_TICKETS / size;
   kill(r.w, lead);
-  assert.equal(r.sf.tickets, DS_TICKETS - 3, 'the pilot craft costs two');
+  assert.equal(r.sf.tickets, DS_TICKETS - 1 - Math.floor(owed + 1e-9), 'the pilot craft costs its squadron share, as an AI craft');
   const enemy = r.w.units.find(u => u.isFighter && !u.dead && u.player?.team === r.t1);
   if (enemy) {
+    const before = r.sf.tickets;
     kill(r.w, enemy);
-    assert.equal(r.sf.tickets, DS_TICKETS - 3, 'a defender lost costs the attackers nothing');
+    assert.equal(r.sf.tickets, before, 'a defender lost costs the attackers nothing');
   }
   // A whole AI squadron costs DS_SQUAD_TICKETS however many craft it has: each of a seven-ship TIE wing's craft
   // costs its share, the fractions carried.

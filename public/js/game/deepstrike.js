@@ -871,11 +871,7 @@ export const deepStrikeMethods = {
       return;
     }
     if (!vicSt.attacking || !u.isFighter) return;
-    const pilot = !!u.player?.human && (u.sfPiloted || !u.squad);
-    if (pilot) {
-      this.spendTickets(2);
-      return;
-    }
+    // (a craft a person flies costs what an AI's does)
     // The squadron's full size: its type's list of craft (its `fighters` loses each one as it dies).
     const sq = u.squad?.isSquad ? u.squad : null;
     const size = sq ? Math.max(sq.members?.length || sq.type?.list?.('Squadron_Units')?.length || 0, sq.fighters.filter(f => f !== u).length + 1) : 1;
