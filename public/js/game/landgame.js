@@ -323,9 +323,9 @@ export class LandGame {
       seedSim(setup.seed >>> 0);
     }
     if (!setup.campaign) startUnitNames(setup.seed ?? simSeed());
-    const netMe = setup.net ? setup.net.me : setup.shooterNet && (setup.shooterNet.role === 'client' || setup.campaign) ? setup.shooterNet.me : undefined;
+    const netMe = setup.net ? setup.net.me : setup.shooterNet && (setup.shooterNet.role === 'client' || setup.campaign || setup.hotjoin) ? setup.shooterNet.me : undefined;
     const human =
-      (netMe !== undefined && setup.players.find(p => p.human && (p.peer === netMe || p.peers?.includes(netMe)))) ||
+      (netMe !== undefined && setup.players.find(p => (p.human && p.peer === netMe) || p.peers?.includes(netMe))) ||
       setup.players.find(p => p.human) ||
       setup.players[0];
     this.observer = !!setup.spectate || (!setup.campaign && !!setup.net?.spectators?.includes(setup.net.me));
@@ -758,7 +758,7 @@ export class LandGame {
     lighting.fowMap.value = fogTexture(t);
     lighting.fowSide.value = (t.size - 1) * CELL;
     scene.add(this.ground);
-    this.water = buildWater(t);
+    this.water = await buildWater(t);
     if (this.water) scene.add(this.water);
     await this.applyEnvironment(env);
 
@@ -1041,7 +1041,7 @@ export class LandGame {
       if (!this.audio.play(type.str('SFXEvent_Build_Complete')))
         this.audio.play(db.faction(this.factions[side]).str('Reinforcements_Ready_SFXEvent'));
     };
-    const fx = (this.fx = new ParticleManager(scene));
+    const fx = (this.fx = new ParticleManager(scene, this.camera));
     this.shotLooks = new Shots(scene, fx);
     const decals = (this.decals = new Decals(world, scene));
     const particle = name => {
@@ -3386,6 +3386,8 @@ export class LandGame {
   frame(now) {
     if (this.modeSuspended) return;
     if (!this.warming) requestAnimationFrame(this.frame);
+    // (a call without a usable time counts as no time passed, so the view and timers never take a NaN)
+    if (!Number.isFinite(now)) now = this.last ?? performance.now();
     // a battle draws at most the frame cap (the menu backdrop at most MENU_FPS); warm-up and the benchmark are uncapped
     const gate = (this.frameGate ||= new FrameGate(this.setup.benchmark ? 0 : this.setup.attract ? menuFrameCap : frameCap));
     if (!this.warming && gate.skip(now)) return;
@@ -5001,7 +5003,7 @@ export class LandGame {
           const m = o.isMesh && o.material;
           if (!m || Array.isArray(m) || !m.userData.shield) return;
           const c = m.clone();
-          for (const k of ['time', 'map', 'waveMap', 'distortMap']) c.uniforms[k] = m.uniforms[k];
+          for (const k of ['time', 'map', 'waveMap', 'distortMap']) if (m.uniforms[k]) c.uniforms[k] = m.uniforms[k];
           if (c.uniforms.steady) c.uniforms.steady.value = 1;
           c.userData = { ...m.userData };
           const d = new THREE.Mesh(o.geometry, c);
@@ -5022,7 +5024,9 @@ export class LandGame {
         const c = u.dome.color.split(/[\s,]+/).map(Number);
         for (const o of u.dome.meshes) {
           o.visible = (on || !!this.warmDomes) && u.seen !== false;
-          (o.material.uniforms.tint || o.material.uniforms.shieldColor)?.value.setRGB(c[0] || 0.2, c[1] || 0.2, c[2] ?? 0.8);
+          // (a shield drawn with a mod's own effect keeps the colour its model gives it)
+          if (!o.material.userData.modEffect)
+            (o.material.uniforms.tint || o.material.uniforms.shieldColor)?.value.setRGB(c[0] || 0.2, c[1] || 0.2, c[2] ?? 0.8);
           if (o.visible) {
             const s = o.userData.src;
             s.updateWorldMatrix(true, false);

@@ -240,13 +240,17 @@ export class GalacticGame {
     } catch {
       this.simplifiedFactionColors = !expansion();
     }
-    onProductionEvent((kind, p, type) =>
-      this.story?.scoringCall(
-        kind === 'begin' ? 'Galactic_Production_Begin_Event' : 'Galactic_Production_Canceled_Event',
-        this.story.planet(p),
-        this.story.type(type)
+    // the galaxy modules call one listener each; a galaxy that ends takes its own away, or the battle after it would
+    // keep it in memory and call it about its own campaign
+    this.offGalaxyEvents = [
+      onProductionEvent((kind, p, type) =>
+        this.story?.scoringCall(
+          kind === 'begin' ? 'Galactic_Production_Begin_Event' : 'Galactic_Production_Canceled_Event',
+          this.story.planet(p),
+          this.story.type(type)
+        )
       )
-    );
+    ];
     try {
       this.autoResolveOption = localStorage.getItem('swr-auto-resolve') === '1';
     } catch {
@@ -280,7 +284,8 @@ export class GalacticGame {
     this.overview?.cancelDrag();
     this.unsubscribeLanguage?.();
     this.speechStoryDone?.();
-    for (const part of [this.story, this.ai, this.storyDialog, this.galacticLog, this.locationUI, this.movies, this.scriptUI, this.screenText]) {
+    for (const off of this.offGalaxyEvents || []) off();
+    for (const part of [this.story, this.ai, this.storyDialog, this.galacticLog, this.locationUI, this.movies, this.storyMovie, this.scriptUI, this.screenText]) {
       try {
         part?.dispose?.();
       } catch (e) {
@@ -505,15 +510,17 @@ export class GalacticGame {
     this.storyDialog = new GalacticStoryDialog(this);
     this.galacticLog = new GalacticLog(this, hud);
     this.locationUI = new GalacticSearch(this);
-    onOrbit((planet, owner, units, raid) => {
-      if (this.galaxy.planets.includes(planet)) this.story?.fleetEntered?.({ owner, units, raid: raid ? planet.index : undefined }, planet);
-    });
-    onLanded((g, planet, unit) => {
-      if (g === this.galaxy) this.story?.unitLanded?.(planet, unit);
-    });
-    onControllerChange((planet, old, now, bonus) => {
-      if (!this.over) this.planetChangedHands(planet, old, now, bonus);
-    });
+    this.offGalaxyEvents.push(
+      onOrbit((planet, owner, units, raid) => {
+        if (this.galaxy.planets.includes(planet)) this.story?.fleetEntered?.({ owner, units, raid: raid ? planet.index : undefined }, planet);
+      }),
+      onLanded((g, planet, unit) => {
+        if (g === this.galaxy) this.story?.unitLanded?.(planet, unit);
+      }),
+      onControllerChange((planet, old, now, bonus) => {
+        if (!this.over) this.planetChangedHands(planet, old, now, bonus);
+      })
+    );
     g.hostSnapshot = () => ({
       controlsLocked: !!this.controlsLocked,
       suspendAI: !!this.suspendAI,
@@ -811,7 +818,7 @@ export class GalacticGame {
     if (!file) return;
     const [, definition] = await Promise.all([this.planetViews[p.index]?.destroyedLoad, loadParticles(file)]);
     if (!definition || this.over) return;
-    this.abilityParticles ||= new ParticleManager(this.scene);
+    this.abilityParticles ||= new ParticleManager(this.scene, this.camera);
     const root = this.planetViews[p.index]?.inst,
       b = root?.boneByName.get(String(bone || '').toUpperCase());
     const at = b?.getWorldPosition(new THREE.Vector3()) || new THREE.Vector3(...p.pos);
@@ -831,7 +838,7 @@ export class GalacticGame {
     const managers = (this.attachedParticles ||= new Map());
     let manager = managers.get(scene);
     if (!manager) {
-      manager = new ParticleManager(scene);
+      manager = new ParticleManager(scene, this.camera);
       managers.set(scene, manager);
     }
     const end = (this.galaxy.time || 0) + type.num('Particle_Lifetime_Frames', 0) / LOGIC_FPS,

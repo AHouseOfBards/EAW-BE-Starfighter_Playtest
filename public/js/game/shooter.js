@@ -113,7 +113,13 @@ const REACH = 1600,
   FP_MUZZLE_Y = -0.42,
   SOUND_FALLOFF = 2,
   DUMMY = { wait: 15 },
-  REMOTE = { delay: 0.1, keep: 10, fire: 0.04, reach: 45 },
+  // another player's soldier or vehicle on the host: played back behind the sender's clock (mapped to the host's by
+  // the quickest arrival, allowed to drift `drift` per second) by `delay`, or by the gap between that player's samples
+  // plus how late they come (up to `most`; what was heard fades by `forget` a second), and carried on along its last
+  // velocity for at most `ahead` seconds when the next sample is late all the same
+  // The playback time never runs backwards: it runs between `slow` and `fast` of real time to follow a changing delay,
+  // and only jumps when it is more than `jump` seconds off.
+  REMOTE = { delay: 0.1, most: 0.25, margin: 0.03, forget: 0.5, keep: 10, fire: 0.04, reach: 45, drift: 0.05, ahead: 0.2, slow: 0.75, fast: 1.25, jump: 0.5 },
   IDLE_GUN = { firing: false, target: null },
   LAG = { reach: 60 },
   PLAYER_TAG = { reach: 2400, foeReach: 700, font: 15, edge: 40, showDist: 120 },
@@ -527,6 +533,7 @@ export const shooterWanted = setup =>
   setup.mode === 'land' &&
   !setup.net &&
   !setup.campaign?.linked &&
+  !setup.sandbox &&
   !setup.restore &&
   (!setup.benchmark || new URLSearchParams(location.search).has('shooter')) &&
   !setup.spectate &&
@@ -5493,9 +5500,8 @@ export class Shooter {
     const kinds = pick.units || [pick.unit],
       t = kinds[Math.floor(Math.random() * kinds.length)],
       p = pts[Math.floor(Math.random() * pts.length)],
-      a = Math.random() * Math.PI * 2,
-      r = 30 + Math.random() * 50,
-      o = w.nearestOpen(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, t.str('MovementClass').match(/infantry/i) ? 1 : 3);
+      need = t.str('MovementClass').match(/infantry/i) ? 1 : 3,
+      o = this.spawnNear(p, need);
     if (!o) return false;
     this.spawningN[s] = (this.spawningN[s] || 0) + 1;
     const car = !pick.foot;
@@ -5520,6 +5526,21 @@ export class Shooter {
       .catch(() => null)
       .then(q => done(this.single(q)));
     return true;
+  }
+
+  // An open spot a short way from a spawn point, inside the playable area and on ground that walks to the point:
+  // open cells on a cliff top or past the map's edge next to a post would strand whatever spawns there.
+  spawnNear(p, need) {
+    const w = this.world,
+      at = w.isOpen(p.x, p.y, need) ? p : w.nearestOpen(p.x, p.y, need),
+      zone = at ? w.placeZone(at.x, at.y, need) : -1;
+    for (let i = 0; i < 6; i++) {
+      const a = Math.random() * Math.PI * 2,
+        r = 30 + Math.random() * 50,
+        o = w.nearestOpen(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, need);
+      if (o && w.inPlay(o.x, o.y) && (zone < 0 || w.placeZone(o.x, o.y, need) === zone)) return o;
+    }
+    return at ? { x: at.x, y: at.y } : null;
   }
 
   hq(side) {
@@ -6582,7 +6603,7 @@ export class Shooter {
   }
 
   peerSide(peer) {
-    const i = this.game.players.findIndex(p => p.human && (p.peer === peer || p.peers?.includes(peer)));
+    const i = this.game.players.findIndex(p => (p.human && p.peer === peer) || p.peers?.includes(peer));
     return i >= 0 ? i : this.me;
   }
 
@@ -6876,8 +6897,24 @@ export class Shooter {
     if (!u) return;
     const n = [m.x, m.y, m.z, m.h];
     if (!n.every(Number.isFinite)) return;
-    const R = u.remote;
-    R.s.push({ t: this.world.time, x: m.x, y: m.y, z: m.z, h: m.h, r: Number.isFinite(m.r) ? m.r : 0, p: Number.isFinite(m.p) ? m.p : 0, kind: typeof m.a === 'string' ? m.a.slice(0, 40) : R.kind });
+    const R = u.remote,
+      now = this.world.time;
+    let at = now;
+    // stamped with the sender's clock: even spacing whatever the network did, and late or reordered samples dropped
+    if (Number.isFinite(m.t)) {
+      const gap = now - m.t;
+      const since = R.offAt === undefined ? 0 : Math.max(0, now - R.offAt);
+      R.off = R.off === undefined ? gap : Math.min(gap, R.off + since * REMOTE.drift);
+      R.offAt = now;
+      const fade = Math.max(0, 1 - since * REMOTE.forget),
+        last = R.s.length ? R.s[R.s.length - 1].sent : undefined;
+      R.late = Math.max(gap - R.off, (R.late || 0) * fade);
+      R.spacing = Math.max(last !== undefined ? m.t - last : 0, (R.spacing || 0) * fade);
+      R.delay = Math.min(REMOTE.most, Math.max(REMOTE.delay, R.late + R.spacing + REMOTE.margin));
+      at = m.t + R.off;
+      if (R.s.length && at <= R.s[R.s.length - 1].t) return;
+    }
+    R.s.push({ t: at, sent: Number.isFinite(m.t) ? m.t : undefined, x: m.x, y: m.y, z: m.z, h: m.h, r: Number.isFinite(m.r) ? m.r : 0, p: Number.isFinite(m.p) ? m.p : 0, kind: typeof m.a === 'string' ? m.a.slice(0, 40) : R.kind });
     if (R.s.length > REMOTE.keep) R.s.splice(0, R.s.length - REMOTE.keep);
   }
 
@@ -6902,7 +6939,10 @@ export class Shooter {
       return;
     }
     if (S.length) {
-      const c = w.time - REMOTE.delay;
+      const want = w.time - (R.delay || REMOTE.delay);
+      if (R.play === undefined || Math.abs(want - R.play) > REMOTE.jump) R.play = want;
+      else R.play += dt * Math.min(REMOTE.fast, Math.max(REMOTE.slow, 1 + (want - R.play) * 4));
+      const c = R.play;
       let a = S[0],
         b = S[0];
       for (const s of S) {
@@ -6910,13 +6950,20 @@ export class Shooter {
         b = s;
         if (s.t >= c) break;
       }
-      const k = b.t > a.t ? Math.max(0, Math.min(1, (c - a.t) / (b.t - a.t))) : 1,
-        nx = a.x + (b.x - a.x) * k,
+      let k = b.t > a.t ? Math.max(0, Math.min(1, (c - a.t) / (b.t - a.t))) : 1;
+      // the next sample is late: go on along the last two for a moment rather than stand and then jump
+      const late = S.length > 1 && c > b.t ? Math.min(c - b.t, REMOTE.ahead) : 0,
+        P = late ? S[S.length - 2] : null;
+      if (late && b.t > P.t) {
+        a = P;
+        k = 1 + late / (b.t - P.t);
+      }
+      const nx = a.x + (b.x - a.x) * k,
         ny = a.y + (b.y - a.y) * k;
       u.v = dt > 0 ? Math.hypot(nx - u.x, ny - u.y) / dt : 0;
       u.x = nx;
       u.y = ny;
-      u.z = a.z + (b.z - a.z) * k;
+      u.z = a.z + (b.z - a.z) * Math.min(k, 1);
       u.heading = a.h + wrap(b.h - a.h) * k;
       if (u.flies) {
         u.netRoll = (a.r || 0) + ((b.r || 0) - (a.r || 0)) * k;
@@ -8615,7 +8662,10 @@ export class Shooter {
         twist = Math.abs(rel) > Math.PI / 2 + 0.1 ? rel - Math.sign(rel) * Math.PI : rel;
       want = Math.max(-HIP_TURN, Math.min(HIP_TURN, twist));
     }
-    if (dt > 0) R.hip = (R.hip || 0) + (want - (R.hip || 0)) * Math.min(1, dt * BOT_RIG.hipRate);
+    // a rig's first frame can pass no time (paused, or a frame with no step): R.hip is unset then, and adding it
+    // to the facing would leave the body's rotation NaN for good
+    R.hip ||= 0;
+    if (dt > 0) R.hip += (want - R.hip) * Math.min(1, dt * BOT_RIG.hipRate);
     if (Math.abs(R.hip) < 1e-3 || u.fixedHeading) return;
     u.holder.rotation.z = u.heading + Math.PI / 2 + R.hip;
     u.holder.updateMatrixWorld(true);

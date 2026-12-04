@@ -1073,12 +1073,26 @@ export class LandWorld {
     this.onAttachFx = null;
     this.time = 0;
     this.points = [];
-    const caps = (db.faction(this.factions[0])?.str('Land_Skirmish_Unit_Cap_By_Player_Count') || '')
-      .split(/[\s,]+/)
-      .filter(Boolean)
-      .map(Number);
-    this.popLimit = 10;
-    for (let i = 0; i + 1 < caps.length; i += 2) if (caps[i] <= 2) this.popLimit = caps[i + 1];
+    // The unit cap comes from each side's own faction, looked up by the number of players (human and AI) as the
+    // engine does: pairs sorted by count, linear between them, 0 past either end, truncated. A faction without the
+    // table keeps the old default of 10.
+    this.popLimits = this.factions.map(f => {
+      const caps = (db.faction(f)?.str('Land_Skirmish_Unit_Cap_By_Player_Count') || '')
+          .split(/[s,]+/)
+          .filter(Boolean)
+          .map(Number),
+        pairs = [];
+      for (let i = 0; i + 1 < caps.length; i += 2) pairs.push([caps[i], caps[i + 1]]);
+      pairs.sort((p, q) => p[0] - q[0]);
+      if (pairs.length < 2) return 10;
+      const n = this.factions.length,
+        j = pairs.findIndex(p => p[0] >= n);
+      if (n < pairs[0][0] || j < 0) return 0;
+      if (j === 0 || pairs[j][0] === n) return pairs[j][1];
+      const [x0, y0] = pairs[j - 1],
+        [x1, y1] = pairs[j];
+      return Math.trunc(y0 + ((n - x0) / (x1 - x0)) * (y1 - y0));
+    });
     this.transports = [];
     this.campaign = false;
     this.campaignSides = null;
@@ -2616,11 +2630,18 @@ export class LandWorld {
       for (const u of this.units) if (!u.dead && u.side === side) capacity += u.type.num('Additional_Population_Capacity', 0);
       return Math.min(db.constants.num('Max_Ground_Forces_On_Planet', 10), capacity);
     }
-    const cap = Math.min(
-      this.popLimit,
-      this.points.reduce((a, p) => a + (p.side >= 0 && this.ally(p.side, side) && p.reinforce ? p.cap : 0), 0)
-    );
-    return cap;
+    // Skirmish: the faction's base capacity plus Additional_Population_Capacity of everything the side and its
+    // allies own (points, structures, units), as the engine counts it; mods put it on structures, not only points.
+    const memo = (this.capMemo ||= { t: -1, by: [] });
+    if (memo.t !== this.time) {
+      memo.t = this.time;
+      memo.by = [];
+    }
+    if (memo.by[side] !== undefined) return memo.by[side];
+    let capacity = db.faction(this.factions[side])?.num('Base_Population_Capacity', 0) || 0;
+    for (const p of this.points) if (p.side >= 0 && this.ally(p.side, side)) capacity += p.cap;
+    for (const u of this.units) if (!u.dead && u.side >= 0 && this.ally(u.side, side)) capacity += u.type.num('Additional_Population_Capacity', 0);
+    return (memo.by[side] = Math.min(this.popLimits[side] ?? 10, capacity));
   }
   popUsed(side) {
     if (this.shooter) return this.shooter.popUsed(side);

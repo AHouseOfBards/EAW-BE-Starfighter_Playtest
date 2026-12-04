@@ -16,6 +16,7 @@ const hostCraftScale = () => {
 };
 import { LOBBY, SITE } from '../deploy.js';
 import { advancedOptions, SPECTATOR_TEAM, listingNote, loadSpaceBfPref } from './lobby.js';
+import { seatsFor } from './hotjoin.js';
 import { openInstantBattle } from './instantmenu.js';
 import { dynamicMaps, isDynamic, parseDynamic, adoptDynamic, seedBar, dockSeedBar, shareDynamicMap } from './dynamicmap.js';
 import { startMarks } from './mapstarts.js';
@@ -608,7 +609,7 @@ export async function openMultiplayer({
       // a starfighter battle takes pilots while it is being fought (sfnet.js), and only then: there is no room to wait
       // in before it
       // (Starfighter Command lists only Starfighter battles, the game's own Multiplayer only the rest)
-      games = (await listGames()).filter(g => isSfMode(g.mode) === sf && (isSfMode(g.mode) ? g.started : !g.started));
+      games = (await listGames()).filter(g => isSfMode(g.mode) === sf && (isSfMode(g.mode) ? g.started : !g.started || g.hotjoin));
     } catch (e) {
       failed = e;
       games = [];
@@ -620,7 +621,7 @@ export async function openMultiplayer({
       label: g.name,
       parts: [
         // (what a starfighter battle runs is told when it is picked or pointed at: its name leaves no room for it here)
-        (g.locked ? '* ' : '') + g.name + (ours(g) ? '' : ' (other version)') + (isSfMode(g.mode) ? '' : `  [${ids.get(g.id).label} #${ids.get(g.id).hash}]`),
+        (g.locked ? '* ' : '') + g.name + (g.started && !isSfMode(g.mode) ? ' (in battle)' : '') + (ours(g) ? '' : ' (other version)') + (isSfMode(g.mode) ? '' : `  [${ids.get(g.id).label} #${ids.get(g.id).hash}]`),
         typeLabel(g.mode),
         `${g.players}/${g.slots}`,
         g.mode === 'galactic' ? campaignName(g.map) : mapName(g.map),
@@ -822,6 +823,22 @@ export async function openMultiplayer({
   return true;
 }
 
+// the host may keep a conquest listed and open while it runs: players take the open factions
+function hotJoinBox(dlg, st) {
+  const box = dlg.ctl('IDC_ALLOW_RANDOM_EVENTS');
+  if (!box) return;
+  if (!dlg.ctl('IDC_SWR_HOT_JOIN')) {
+    const top = parseFloat(box.style.top) || 0,
+      step = Math.max(20, (parseFloat(box.style.height) || 0) * 1.8),
+      rows = dlg.ctl('IDC_SWR_GROUND_AUTORESOLVE') ? 2 : 1;
+    dlg.clone('IDC_ALLOW_RANDOM_EVENTS', 'IDC_SWR_HOT_JOIN', null, top + (box.parentNode?._top || 0) + step * rows);
+  }
+  dlg.setText('IDC_SWR_HOT_JOIN', 'Hot join');
+  dlg.check('IDC_SWR_HOT_JOIN', !!st.hotjoin, on => {
+    st.hotjoin = on;
+  });
+}
+
 async function campaignOptions(st, campaign) {
   const id = 'IDD_CAMPAIGN_ADVANCED_OPTIONS_DIALOG',
     dlg = await openDialog(id, { ...SCREEN, ...popCapRowsLayout((await loadDialogs())?.dialogs.get(id)) });
@@ -882,6 +899,7 @@ async function campaignOptions(st, campaign) {
       }
     );
     optionBoxes(dlg, st, T('TEXT_GROUND_AUTORESOLVE', 'Auto-resolve all ground battles'));
+    hotJoinBox(dlg, st);
     popCapSliders(dlg, st);
   };
   for (const id of ['IDC_SKIRMISH_CREDITS_SLIDER', 'IDC_SKIRMISH_STARTING_TECH_LEVEL_SLIDER', 'IDC_SKIRMISH_MAX_TECH_LEVEL_SLIDER'])
@@ -1078,7 +1096,8 @@ async function openStaging(args) {
       maps: [...maps, ...customMaps.space.filter(m => !maps.includes(m)), ...dynamicMaps()],
       factions,
       audio,
-      start: setup => launch({ ...setup, net: setup.spectators ? { ...netFor(), spectators: setup.spectators } : netFor() }),
+      start: (setup, hot = null) =>
+        launch({ ...setup, net: { ...netFor(), ...(setup.spectators ? { spectators: setup.spectators } : {}), ...(hot ? { hot } : {}) } }),
       mp: {
         session: net,
         host,
@@ -1290,6 +1309,8 @@ async function openStaging(args) {
     for (const s of slots) if (s.peer !== 0) s.ready = false;
   };
   const spaceTeams = () => !campaign() && !isLand(st.mapFile) && !starfighter();
+  // (a starfighter battle takes pilots while it is fought in its own way: no hot join)
+  const hotjoinOn = () => !!st.hotjoin && !starfighter();
   const teamCount = () => (spaceTeams() ? MAX_TEAMS : 2);
   const usedTeams = () =>
     [...new Set(slots.filter(s => s.kind !== 'closed' && s.kind !== 'open' && s.team !== SPECTATOR_TEAM).map(s => s.team))].sort(
@@ -1408,7 +1429,16 @@ async function openStaging(args) {
         });
       } else if (m.k === 'kicked') leave('The host removed you from the game.');
       else if (m.k === 'sf-sides' && Array.isArray(m.sides)) lateSide(m.sides);
-      else if (m.k === 'start') {
+      else if (m.k === 'hot' && m.setup) {
+        // the host's battle is already running: load straight into it (a lockstep battle comes with the host's save)
+        note.textContent = 'Joining the battle...';
+        if (!m.save) begin(m.setup);
+        else
+          unpackSave(m.save).then(
+            snap => begin({ ...m.setup, restore: snap.mode === 'galactic' ? snap.galaxy : snap }, +m.epoch || 0, +m.gen || 0),
+            e => leave('The battle could not be read: ' + e.message)
+          );
+      } else if (m.k === 'start') {
         // a starfighter battle being fought lets a pilot straight in (sfnet.js); any other game only one this player
         // said it was ready for
         if (m.late && m.setup?.starfighterMode) return begin(m.setup);
@@ -1423,7 +1453,12 @@ async function openStaging(args) {
         }
       }
     });
-    net.send(0, { k: 'hello', name, version, data, fmt: SF_NET_FORMAT, ...(password ? { password } : {}) });
+    // said again until the host answers: a hot-join host may still be loading its battle
+    const hello = () => net.send(0, { k: 'hello', name, version, data, fmt: SF_NET_FORMAT, ...(password ? { password } : {}) });
+    hello();
+    const helloAgain = setInterval(hello, 4000);
+    track('message', () => clearInterval(helloAgain));
+    offs.push(() => clearInterval(helloAgain));
   }
   const offClosed = track('closed', why => {
     if (!started) leave(why === 'host left' ? 'The host closed the game.' : 'The connection to the game was lost (' + why + ').');
@@ -1813,7 +1848,8 @@ async function openStaging(args) {
           .filter(([value]) => !(s.saved && value === 'closed'))
           .filter(([value]) => host || value === s.kind)
           .map(([value, label]) => ({ value, label: wasLabel(s, label) }));
-        const free = !!st.save && s.kind === 'open' && me >= 0;
+        // a saved game's slot, or an open slot of a running hot-join battle
+        const free = s.kind === 'open' && ((!!st.save && me >= 0) || (!host && !!st.hot));
         if (free) opts.push({ value: 'take', label: 'Take this slot' });
         dlg.combo(`IDC_PLAYER_NAME_${r}`, opts, s.kind, v => {
           if (v === 'take') {
@@ -1879,7 +1915,9 @@ async function openStaging(args) {
         s.team,
         v => change('team', v)
       );
-      for (const k of ['FACTION', 'COLOR', 'TEAM']) dlg.enable(`IDC_PLAYER_${k}_${r}`, filled && editable && !s.saved);
+      // with hot join the host sets up the open slots too: the side each joining player will take
+      const seatSetup = host && s.kind === 'open' && hotjoinOn();
+      for (const k of ['FACTION', 'COLOR', 'TEAM']) dlg.enable(`IDC_PLAYER_${k}_${r}`, (filled || seatSetup) && editable && !s.saved);
       for (const k of ['FACTION', 'COLOR']) dlg.show(`IDC_PLAYER_${k}_${r}`, s.team !== SPECTATOR_TEAM);
       if (menuEntry() && s.kind === 'human' && s.peer !== 0) dlg.enable(`IDC_PLAYER_FACTION_${r}`, false);
       if (campaign()) dlg.show(`IDC_PLAYER_TEAM_${r}`, false);
@@ -1936,6 +1974,7 @@ async function openStaging(args) {
         if (isLand(st.mapFile)) rows.push([T('TEXT_PRE_BUILT_BASE', 'Pre-built base'), st.preBuilt !== false ? yes : no]);
         rows.push(['Battlefront mode', st.shooter ? yes : no]);
         if (!isLand(st.mapFile) && !campaign() && !st.shooter) rows.push(['Squadron piloting', st.spaceBattlefront ? yes : no]);
+        rows.push(['Hot join', st.hotjoin ? yes : no]);
       }
       if (st.save) rows.unshift(['Saved game', st.save.name]);
       for (const e of extraRows.splice(0)) e.remove();
@@ -2005,7 +2044,7 @@ async function openStaging(args) {
   dlg.on('IDC_SELECT_OPTIONS', async () => {
     if (!host) return;
     if (campaign()) await campaignOptions(st, campaignOf(st.mapFile)?.campaign);
-    else await advancedOptions(st);
+    else await advancedOptions(st, { multiplayer: true });
     unready();
     publish();
   });
@@ -2071,6 +2110,9 @@ async function openStaging(args) {
         note.textContent = `${fLabel(clash.faction)} already has a player. Give the computer player a side of its own.`;
         return;
       }
+      // hot join: an open slot's faction is played by the computer until someone takes it
+      const openSides = hotjoinOn() ? slots.filter(s => s.kind === 'open' && !held.has(sideOf(s)) && held.add(sideOf(s))) : [];
+      const seated = [...players, ...openSides];
       note.textContent = '';
       const variant = campaignVariant(entry, players.find(s => s.peer === 0)?.faction || players[0].faction);
       const humanTypes = entry.variants
@@ -2095,6 +2137,7 @@ async function openStaging(args) {
         humanTypes,
         ...(globalThis.shooterMode ? { shooter: true } : {}),
         ...(globalThis.spaceShooterMode ? { spaceShooter: true, craftScale: hostCraftScale() } : {}),
+        ...(hotjoinOn() ? { hotjoin: true } : {}),
         seed: crypto.getRandomValues(new Uint32Array(1))[0],
         options: {
           credits: st.credits,
@@ -2106,12 +2149,18 @@ async function openStaging(args) {
           landPopCap: st.landPopCap || 0,
           spacePopCap: st.spacePopCap || 0
         },
-        players: players.map(s =>
+        players: seated.map(s =>
           s.kind === 'human'
             ? { human: true, peer: s.peer, name: s.name, faction: entry.menu || s.faction, color: s.color }
-            : { human: false, faction: s.faction, difficulty: s.kind, color: s.color }
+            : { human: false, faction: s.faction, difficulty: s.kind === 'open' ? 'medium' : s.kind, color: s.color }
         )
       };
+      if (setup.hotjoin)
+        hotSeats = seated.flatMap((s, player) =>
+          s.kind === 'human' || s.kind === 'open'
+            ? [{ player, peer: s.kind === 'human' ? s.peer : null, name: s.kind === 'human' ? s.name : '', was: '', team: s.team, color: s.color, faction: s.faction }]
+            : []
+        );
       net.setListing(null);
       net.broadcast({ k: 'start', setup });
       begin(setup);
@@ -2122,6 +2171,10 @@ async function openStaging(args) {
     // A starfighter battle starts at once, the host alone if need be: pilots join it from the game list while it is
     // fought (sfnet.js), and a side nobody is on yet has an AI commander.
     if (starfighter()) for (const t of [0, 1]) if (!fighters.some(s => s.team === t)) fighters.push({ kind: 'medium', team: t });
+    // hot join: a team the host gave only open slots is played by the computer until players take them
+    else if (hotjoinOn())
+      for (const s of slots)
+        if (s.kind === 'open' && s.team !== SPECTATOR_TEAM && !fighters.some(f => f.team === s.team)) fighters.push(s);
     const used = [...new Set(fighters.map(p => p.team))].sort((a, b) => a - b);
     if (used.length < 2 || (!spaceTeams() && used.some(t => t > 1))) {
       note.textContent = 'At least two teams need a player.';
@@ -2159,10 +2212,12 @@ async function openStaging(args) {
           : !isLand(st.mapFile) && st.spaceBattlefront
             ? { spaceBattlefront: true }
             : {}),
+      // the host keeps the game open: players take the open seats while the battle runs
+      ...(hotjoinOn() ? { hotjoin: true } : {}),
       players: fighters.map(s =>
         s.kind === 'human'
           ? { human: true, peer: s.peer, name: s.name, team: used.indexOf(s.team), color: s.color, auto: false }
-          : { human: false, team: used.indexOf(s.team), difficulty: s.kind, color: s.color, auto: false }
+          : { human: false, team: used.indexOf(s.team), difficulty: s.kind === 'open' ? 'medium' : s.kind, color: s.color, auto: false }
       ),
       ...(watchers.length ? { spectators: watchers.map(s => s.peer), spectatorNames: watchers.map(s => s.name) } : {})
     };
@@ -2179,18 +2234,23 @@ async function openStaging(args) {
       }
       note.textContent = '';
     }
+    if (setup.hotjoin) hotSeats = seatsFor(slots.map(s => ({ ...s, faction: st.teamFactions[s.team] })), setup.players, used);
     net.setListing(null);
     net.broadcast({ k: 'start', setup });
     begin(setup);
   });
 
-  let started = false;
-  const begin = setup => {
+  let started = false,
+    hotSeats = null;
+  const begin = (setup, epoch = 0, galaxyGen = 0) => {
     if (started) return;
     started = true;
     // a starfighter battle stays open (and listed) for pilots to join while it is fought
     const sf = !!setup.starfighterMode && (setup.mode ?? 'space') === 'space'; // (one hosted from a link names no mode)
-    if (host && !sf) net.lock(true);
+    const hot = host && !sf && setup.hotjoin && hotSeats;
+    const stagingState = JSON.parse(JSON.stringify({ ...st, save: null }));
+    const hotJoin = hot ? { hot: { seats: hotSeats, version, data, password, st: stagingState, meta: kind !== 'lan' ? listingMeta() : null } } : {};
+    if (host && !sf && !hot) net.lock(true);
     clearInterval(beat);
     for (const off of offs) off();
     dlg.close();
@@ -2204,11 +2264,14 @@ async function openStaging(args) {
       return;
     }
     if ((setup.shooter && setup.mode === 'land') || (setup.spaceShooter && setup.mode !== 'land' && setup.mode !== 'galactic')) {
-      launch({ ...setup, shooterNet: { role: host ? 'host' : 'client', session: net, me: net.id, name } });
+      launch({ ...setup, shooterNet: { role: host ? 'host' : 'client', session: net, me: net.id, name, ...hotJoin } });
       return;
     }
     const link = !campaign() ? netFor() : { session: net, me: net.id, relaunch };
     if (setup.spectators) link.spectators = setup.spectators;
+    if (hot) Object.assign(link, hotJoin);
+    if (epoch) link.epoch = epoch;
+    if (galaxyGen) link.galaxyGen = galaxyGen;
     launch({ ...setup, net: link });
   };
 

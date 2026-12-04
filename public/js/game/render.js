@@ -1186,9 +1186,9 @@ export class Renderer {
       const own = s.player === me;
       if (s.isSquad)
         for (const f of s.fighters) {
-          if (!f.dead) r.add(f.x, f.y, f.z + f.ringZ, f.ringSize, f.heading, own, f.type, f.player);
+          if (!f.dead && f.ringSize > 0) r.add(f.x, f.y, f.z + f.ringZ, f.ringSize, f.heading, own, f.type, f.player);
         }
-      else r.add(s.x, s.y, s.z + s.ringZ, s.ringSize, s.heading, own, s.type, s.player);
+      else if (s.ringSize > 0) r.add(s.x, s.y, s.z + s.ringZ, s.ringSize, s.heading, own, s.type, s.player);
       // A selected healer shows its Heal_Range_Blob_Material over the area it mends.
       const h = !s.isSquad && own ? s.heal : null;
       if (h && h.blob && h.range > 0) r.addBlob(h.blob, s.x, s.y, s.z + (s.ringZ || 0), h.range * 2);
@@ -1226,7 +1226,8 @@ export class Renderer {
         if (!o.isMesh) return;
         const src = o.material;
         o.material = src.clone();
-        o.material.uniforms.map.value = src.uniforms.map.value;
+        // (cloning copies the textures; the copy draws the loaded ones)
+        for (const [name, uniform] of Object.entries(src.uniforms)) if (uniform.value?.isTexture) o.material.uniforms[name].value = uniform.value;
         if (src.uniforms.time) o.material.uniforms.time = src.uniforms.time;
         o.material.depthTest = false;
         o.material.depthWrite = false;
