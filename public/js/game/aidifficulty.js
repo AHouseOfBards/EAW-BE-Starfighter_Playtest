@@ -192,9 +192,9 @@ const ORDER = { easy: 0, medium: 1, hard: 2 };
 // The hardest difficulty among the AI players (medium when there are none): what human pilots are up against, and the
 // difficulty their own AI wingmen and squadrons fly at so allies stay as sharp as the enemy.
 export function opponentDifficulty(world) {
-  let best = 'medium';
-  for (const p of world?.players || []) if (p && !p.human && p.difficulty && (ORDER[p.difficulty] ?? 1) > ORDER[best]) best = p.difficulty;
-  return best;
+  let best = null;
+  for (const p of world?.players || []) if (p && !p.human && p.difficulty && (!best || (ORDER[p.difficulty] ?? 1) > (ORDER[best] ?? 1))) best = p.difficulty;
+  return best || 'medium';
 }
 
 // The difficulty a unit (or a player) flies and fights at.
