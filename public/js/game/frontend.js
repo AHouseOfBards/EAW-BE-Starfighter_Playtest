@@ -86,7 +86,12 @@ export class FrontEnd {
     this.artwork = new MenuArtwork(o);
     await this.artwork.refresh();
     addEventListener('keydown', this.onKey, true);
-    return this.main();
+    const shown = await this.main();
+    // (back from Flight Academy: Starfighter Command's own screen, over the main menu)
+    const at = sessionStorage.getItem('swr-menu-at');
+    sessionStorage.removeItem('swr-menu-at');
+    if (shown && at === 'starfighter') await this.starfighterMenu();
+    return shown;
   }
   dispose() {
     this.artwork?.dispose();

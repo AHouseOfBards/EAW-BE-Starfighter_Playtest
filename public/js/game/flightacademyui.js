@@ -101,9 +101,9 @@ export function lessonTextFor(L, c, pad) {
 export const LESSONS = [
   {
     id: 'welcome',
-    title: 'FLIGHT ACADEMY',
-    text: 'EACH LESSON UNLOCKS THE CONTROLS IT TEACHES · {FLIGHT_CONTROLS} SHOWS EVERY CONTROL',
-    wait: 9
+    title: 'WELCOME TO FLIGHT ACADEMY!',
+    text: '',
+    wait: 4
   },
   {
     id: 'hud',
@@ -264,7 +264,12 @@ export const LESSONS = [
       s.fm = c.ui.ctl?.wingmanFormation;
       s.sp = c.ui.ctl?.wingmanSpacing;
     },
-    done: (c, s) => c.ui.ctl?.wingmanFormation !== s.fm && c.ui.ctl?.wingmanSpacing !== s.sp
+    // (each counts once it has been changed at all: a press that cycles back round to where it began still counts)
+    done: (c, s) => {
+      if (c.ui.ctl?.wingmanFormation !== s.fm) s.fmDone = true;
+      if (c.ui.ctl?.wingmanSpacing !== s.sp) s.spDone = true;
+      return !!s.fmDone && !!s.spDone;
+    }
   },
   {
     id: 'pause',

@@ -2025,6 +2025,14 @@ class Game {
       return;
     }
     const delayMs = ready ? 0 : this.world?.starfighterMode ? this.world.starfighterMode.endingMs() : 2500;
+    // (Flight Academy has no scoreboard or next-map vote: after its ending, straight back to Starfighter Command)
+    if (this.setup?.starfighterMode === 'flight_academy') {
+      setTimeout(() => {
+        sessionStorage.setItem('swr-menu-at', 'starfighter');
+        toMainMenu();
+      }, delayMs);
+      return;
+    }
     setTimeout(
       () =>
         this.showSummary(won).then(shown => {
