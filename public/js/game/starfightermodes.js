@@ -52,7 +52,7 @@ export const SF_MODES = {
     title: 'FLIGHT ACADEMY',
     squads: 1,
     solo: true,
-    about: 'Learn to fly one control at a time. You practice on a target ship and one drone fighter, and neither shoots back. Your craft cannot be destroyed.'
+    about: 'Learn to fly one control at a time, then put it all to use against a target ship and a drone fighter.'
   }
 };
 

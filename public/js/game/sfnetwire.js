@@ -58,6 +58,7 @@ export const ANG = 32767 / Math.PI;
 // Events of the host's battle the pages see as their own (the HUD, banners, cutscenes and the ending listen for them).
 // `killed` and `died` are not among them: a page's copy raises those itself when the host's kill reaches it.
 export const FORWARD = new Set([
+  'sfSeismic',
   'sfPhaseBanner',
   'sfVictoryNear',
   'sfPlayerSpawned',

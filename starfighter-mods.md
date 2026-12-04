@@ -530,10 +530,12 @@ craft weapons against each class and the Starbase.
 
 ### Measure it
 
-The headless balance probes **aren't in the repo**. They share a `boot.mjs` that loads the game, adds `MOD` if set, and
-imports code from `ROOT`. Use an existing set, or write a small script with the same setup and outputs. `boot.mjs`
-lists the mods and factions it knows, so **add the new mod to `GAME` and `FACTIONS`**. Otherwise it is treated as FotR.
-It imports `tools/megfs.mjs` from its own fixed path, which `ROOT` doesn't change.
+The headless balance probes **aren't in the repo**: they are the maintainers' own tools. Steps that name one
+(`crafts.mjs`, `dps.mjs`, `dsobj.mjs`, `coll.mjs` and the rest) are done by the maintainers when a mod is added; a
+modder can skip them, or write a small script with the same setup. They share a `boot.mjs` that loads the game, adds
+`MOD` if set, and imports code from `ROOT`. `boot.mjs` lists the mods and factions it knows, so **add the new mod to
+`GAME` and `FACTIONS`**. Otherwise it is treated as FotR. It imports `tools/megfs.mjs` from its own fixed path, which
+`ROOT` doesn't change.
 
 To measure a mod's ships for `SHIP_GUN_FIT`, use `tools/sf-measure-guns.mjs`, which **is in the repo**. The mod must
 already be in `SF_SOURCES` and have a row in `GUNS`.
@@ -1014,11 +1016,11 @@ check. Read the output too: `have` lists leave out uninstalled mods, so a passin
 7. **Check every shot and model.** Check weapon classes, projectile speed and size, firing points, muzzle flashes,
    engines, textures and effects in WebGL **and** WebGPU.
 8. **Check the stats.** Check squadrons, shields, regen, guns, damage types, ordnance, hero wingmen and whole fleets.
-   Use `crafts.mjs` and `dps.mjs`, then duels and whole battles.
+   The maintainers use `crafts.mjs` and `dps.mjs` (see [Measure it](#measure-it)), then duels and whole battles.
 9. **Audit every ability.** Check active and passive forms, squadron members and ability-spawned units in every mode.
 10. **Check the space.** Test all supported map sizes, hulls, rocks, jumps, stations and decorations. Run arrival and
     collision checks, then fly around every giant hull.
-11. **Walk through Deep Strike.** Run `dsobj.mjs` for **every offered faction × three targets**. Check its logs and
+11. **Walk through Deep Strike.** The maintainers run `dsobj.mjs` for **every offered faction × three targets**. Check its logs and
     raid count, then check every possible target and the real balance.
 12. **Finish the player's view.** Check cockpits, scopes, HUD names, descriptions, briefings, callsigns, heroes, music,
     voices, effects and a full Flight Academy run. Check cockpits with real screenshots.
@@ -1086,7 +1088,8 @@ multiplayer through its normal menus too. A shortcut such as `?sfhost` or `?sfjo
 
 ### Probes
 
-Use the probe setup from section 6, and run each at least once for the new mod:
+These are the maintainers' probes (not in the repo; see [Measure it](#measure-it)). They run each at least once for
+the new mod:
 
 | Probe | What to check |
 |---|---|
