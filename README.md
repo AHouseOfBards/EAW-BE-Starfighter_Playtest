@@ -41,6 +41,9 @@ You can play the Starfighter modes with the base game or with one of these mods:
 Subscribe to the mod on Steam. On the start page, click **Add a mod folder**, pick the mod's folder and turn the mod
 on. Only factions with a full Starfighter roster are offered in the Starfighter menus.
 
+Firefox has no **Add a mod folder** button: it can't open a folder the way Chrome, Edge and Brave can. Use one of
+those browsers to play with a mod.
+
 ## How to play
 
 Open **Starfighter Command** from the main menu.
@@ -54,9 +57,9 @@ two Heroes for 2,200 or 2,800 BP.
 
 ### Flight Academy
 
-New to flying? Start here. You fly your side's X-wing (an ARC-170 in *Fall of the Republic*) beside a target ship and
-one drone fighter, and neither of them shoots back. Each lesson teaches one control, and the next starts only when you
-have used it. Your craft cannot be destroyed.
+New to flying? Start here. You fly your side's X-wing (an ARC-170 in *Fall of the Republic*). Each lesson teaches one
+control, and the next starts only when you have used it. Then you put it all to use against a target ship and a drone
+fighter.
 
 ### The three modes
 
@@ -64,9 +67,9 @@ have used it. Your craft cannot be destroyed.
   and damage raise your side's morale, and enough morale takes the offense from the other side. Up to 10 squadrons a
   side, for up to 20 minutes.
 - **Fleet Battle.** Dogfight in the middle of two full-size fleets of 30 ships a side. Each side starts with 500
-  tickets (250 with 16 squadrons). It loses 5 for each full squadron of starfighters shot down (shared out among the
-  squadron's craft) and 15 for each of its corvettes. The first side to run out loses; after 20 minutes, the side with
-  more tickets wins. 32 squadrons a side, or 16 in the advanced options, on large maps only.
+  tickets (250 with 16 squadrons). It loses 5 for each full squadron of starfighters shot down and 15 for each of its
+  corvettes. The first side to run out loses; after 20 minutes, the side with more tickets wins. 32 squadrons a side,
+  or 16 in the advanced options, on large maps only.
 - **Deep Strike.** Attack or defend one target: a lone flagship, a starbase or a convoy of six transports. The attackers
   have limited tickets to break through its cruisers or escorts and destroy it before it escapes or help arrives.
   Bomber strikes do most of the damage, so protect your side's and intercept the enemy's. In a convoy raid, one transport that escapes
@@ -91,7 +94,7 @@ have used it. Your craft cannot be destroyed.
 | Look behind (hold) | B |
 | Wingmen: attack my target, cover me, form up | 1, 2, 3 |
 | Wingmen: cycle spacing, cycle formation | 4, 5 |
-| Previous / next squadron | [ / ] |
+| Hero ability (Hero craft) | Z |
 | Invert pitch | I |
 | Hide / show HUD | H |
 | Show all controls | K |
@@ -112,6 +115,10 @@ You can change the flying keys in the keyboard options, on the **Flight Controls
    Have the same mod, and the same load order, turned on as the host.
 
 You can't watch a Starfighter battle as a spectator without flying in it.
+
+## Known issues
+
+- Firefox can't add a mod folder (see [Add a mod](#add-a-mod)). The base game works in every browser listed above.
 
 ## Report a problem
 
