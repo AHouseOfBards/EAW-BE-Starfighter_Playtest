@@ -690,7 +690,7 @@ const unnamed = new Set();
 export const SF_ARCHETYPES = {
   light: { profile: 'light', size: 7 }, // TIE Fighter
   multirole: { profile: 'xwing', size: 5 }, // X-wing
-  interceptor: { profile: 'interceptor', size: 5 }, // TIE Interceptor
+  interceptor: { profile: 'interceptor', size: 5 }, // TIE Interceptor (7 when it has no shields: setCraftArchetype)
   shieldedInterceptor: { profile: 'awing', size: 5 }, // A-wing: an interceptor its mod gives shields
   heavy: { profile: 'tiedefender', size: 3 }, // TIE Defender: a heavy fighter, counted as a bomber
   bomber: { profile: 'ywing', size: 3 }, // Y-wing / TIE Bomber
@@ -775,8 +775,11 @@ export function setCraftArchetype(type, arch, { size, tweak, elite, missiles, pr
   if (missiles) tweak = { ...tweak, ...craftMissiles(missiles) };
   type._sbfProfile = tweak ? { ...base, ...tweak, id: base.id } : base;
   type._sfArch = arch;
-  type._sfSquadSize = size || a.size;
+  // (an interceptor without shields flies as many as the base game's TIE Interceptor: unshielded craft have the
+  // bigger squadrons, their extra lives)
+  type._sfSquadSize = size || (arch === 'interceptor' && !(type._sbfProfile.sfShield > 0) ? UNSHIELDED_INTERCEPTOR_SIZE : a.size);
 }
+const UNSHIELDED_INTERCEPTOR_SIZE = 7;
 
 // How many craft a squadron of `type` flies in a Starfighter battle: its archetype's size where the faction table
 // gives one, else (a mod's twelve-craft squadron no table names) a bomber's or a multirole's; null leaves it as is.

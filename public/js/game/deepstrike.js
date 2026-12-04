@@ -27,6 +27,7 @@ import { sfSource } from './sffactions.js';
 import { floorAt } from './sffloor.js';
 import { sfFleetSpan } from './starfighterfleet.js';
 import { DS_VARIANTS } from './starfightermodes.js';
+import { squadSizeFor } from './starfighterdefs.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const live = u => !!u && !u.dead;
@@ -800,7 +801,10 @@ export const deepStrikeMethods = {
     if (!from?.player?.human || !(from.sfPiloted || this.world.isPossessed?.(from)) || !this.fliesBomber(from)) return 0;
     const fleet = this.teamState.get(from.player.team?.id)?.fleet;
     const key = fleet?.aiBombers?.[0];
-    const sqSize = (key && db.type(key)?.list?.('Squadron_Units')?.length) || 3;
+    // (the craft a strike squadron really flies: a mod's twelve-craft squadron flies at our own size, squadSizeFor)
+    const type = key && db.type(key),
+      members = type?.list?.('Squadron_Units') || [];
+    const sqSize = (type && (squadSizeFor(type, db.type(members[0])) ?? members.length)) || 3;
     const strikeBombers = Math.max(2, sqSize * 2);
     return 1 / (strikeBombers * DS_STRIKE_HITS);
   },

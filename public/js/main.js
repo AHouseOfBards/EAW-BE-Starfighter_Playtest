@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { db, loadGameData, skirmishStation, skirmishFactions, autoColors, switchLanguage } from './gamedata.js';
 import { findFiles, fetchText, fromInstall, pendingFiles } from './vfs.js';
 import { gfx, storeGfx, pixelRatio, frameCap, menuFrameCap, FrameGate } from './gfx.js';
+import { SteadyFrames } from './game/steadyframes.js';
 import { loadMap, loadMapHeader, startEnvironment, skirmishMaps, mapTitle } from './ted.js';
 import { preloadModels, getModelData, buildModel, resetLighting, prebuildModel, dropPrebuilt } from './model.js';
 import { loadALA, animName } from './ala.js';
@@ -2621,12 +2622,16 @@ class Game {
     if (this.modeSuspended) return;
     requestAnimationFrame(this.frame);
     // a battle draws at most the frame cap (the menu backdrop at most MENU_FPS); the benchmark measures uncapped
-    // the starfighter modes draw at most 60 whatever the setting, for a steady frame rate
+    // the starfighter modes draw at most 60 whatever the setting, for a steady frame rate, at a whole share of the
+    // screen's refresh (steadyframes.js)
+    const steady = (this.steadyFrames ||= new SteadyFrames());
     if (!this.frameGate) {
-      const modeCap = () => (this.world?.starfighterMode ? Math.min(frameCap() || STARFIGHTER_FPS, STARFIGHTER_FPS) : frameCap());
+      const modeCap = () => (this.world?.starfighterMode ? steady.cap(Math.min(frameCap() || STARFIGHTER_FPS, STARFIGHTER_FPS)) : frameCap());
       this.frameGate = new FrameGate(this.setup.benchmark ? 0 : this.setup.attract ? menuFrameCap : modeCap);
     }
+    steady.note(now);
     if (this.frameGate.skip(now)) return;
+    if (this.world?.starfighterMode && !this.setup.benchmark && !this.setup.attract) steady.frameDrawn(now, steady.cap(Math.min(frameCap() || STARFIGHTER_FPS, STARFIGHTER_FPS)));
     diag.begin(now);
     const real = Math.max(0, Math.min(0.1, (now - this.last) / 1000));
     if (this.bench) this.bench.tick(now - this.last, now);

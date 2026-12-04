@@ -19,6 +19,7 @@ export {
   SF_SLOTS,
   fleetForFaction,
   rosterForFaction,
+  callsignAt,
   callsignsForFaction,
   pickShip,
   sfFactionOffer,

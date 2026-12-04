@@ -176,7 +176,7 @@ export const LESSONS = [
   {
     id: 'target',
     title: 'TARGET THE SHIP',
-    text: 'TARGET THE SHIP · {FLIGHT_TARGET} TARGETS WHAT IS AHEAD · {FLIGHT_NEAREST} THE NEAREST ENEMY',
+    text: 'AIM AT THE SHIP · {FLIGHT_TARGET} TARGETS WHAT IS AHEAD · {FLIGHT_NEAREST} THE NEAREST ENEMY',
     padText: 'AIM AT THE SHIP AND PRESS {FLIGHT_TARGET} TO TARGET IT · {FLIGHT_NEAREST} TARGETS THE NEAREST ENEMY',
     unlock: ['FLIGHT_TARGET', 'FLIGHT_NEAREST'],
     done: c => !!c.target && c.ui.battlefrontTarget === c.target

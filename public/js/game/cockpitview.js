@@ -663,16 +663,17 @@ export class CockpitView {
         spd = Math.max(0, fighter?.speed || 0),
         cruising = spd > top * 1.01;
       g.fillStyle = cruising ? '#6bd6ff' : '#f2e6c2';
-      g.fillText('SPD', 536, 111);
-      drawSegs(572, 100, 176, 12, spd / most, '#6bd6ff', 10);
-      drawSegs(572, 100, 176, 12, Math.min(spd, top) / most, '#e6d39c', 10);
+      g.fillText('SPD', 536, 109);
+      drawSegs(572, 98, 176, 12, spd / most, '#6bd6ff', 10);
+      drawSegs(572, 98, 176, 12, Math.min(spd, top) / most, '#e6d39c', 10);
       const mx = 572 + (176 * top) / most;
       g.fillStyle = '#fff3d0';
-      g.fillRect(mx - 1, 97, 2, 18);
+      g.fillRect(mx - 1, 95, 2, 18);
       const heat = Math.max(0, Math.min(1, state.heat || 0));
       g.fillStyle = state.gunsLocked ? '#ff5a47' : '#f2c96b';
-      g.fillText('GUN', 536, 130);
-      drawSegs(572, 119, 176, 12, heat, state.gunsLocked ? '#ff5a47' : heat >= state.heatWarn ? '#ff9f1c' : '#f2c96b', 10);
+      // (a row higher than the rest's spacing would put it: the ordnance line below needs the room)
+      g.fillText('GUN', 536, 125);
+      drawSegs(572, 114, 176, 12, heat, state.gunsLocked ? '#ff5a47' : heat >= state.heatWarn ? '#ff9f1c' : '#f2c96b', 10);
     } else {
       const flightStats = [
         { text: `SPD ${Math.round(fighter?.speed || 0)}`, widest: 'SPD 000', color: '#f2e6c2' },
