@@ -103,6 +103,21 @@ lead.health = 1;
 step(2);
 assert.equal(lead.health, lead.maxHealth, 'and is mended in full');
 assert(squad.fighters.filter(f => f !== lead && !f.dead).every(f => f.holdFire), 'the wingmen hold their fire');
+// (and fire nothing at all: not even at the drone, close by and holding its own fire)
+{
+  const wing = squad.fighters.filter(f => f !== lead && !f.dead),
+    d = sf.academySpawnDrone();
+  for (const f of wing) Object.assign(f, { x: d.x - 500, y: d.y, z: d.z });
+  let fromWing = 0;
+  const dmg0 = w.damage.bind(w);
+  w.damage = (t, amt, o) => ((fromWing += t === d && wing.includes(o?.from) ? amt : 0), dmg0(t, amt, o));
+  step(30 * 30);
+  delete w.damage;
+  assert.equal(fromWing, 0, 'the wingmen shot at the drone');
+  w.kill?.(d) ?? (d.dead = true);
+  d.dead = true;
+  step(1);
+}
 sf.academyWingsFree = true;
 step(2);
 assert(squad.fighters.filter(f => f !== lead && !f.dead).every(f => !f.holdFire), 'until the lesson on orders');

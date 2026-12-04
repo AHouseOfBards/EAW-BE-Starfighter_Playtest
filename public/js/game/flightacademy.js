@@ -41,6 +41,9 @@ const DRONE_OFF = 900;
 const DRONE_PACE = 0.6;
 // The target ship's hull never falls below this share: its hardpoints can be destroyed, the ship itself only at the end.
 const TARGET_FLOOR = 0.5;
+// The target ship's hull and hardpoints are this share of its kind's, so a new pilot's blasters take a hardpoint down
+// in a pass or two.
+const TARGET_HEALTH = 0.25;
 
 export const academyMethods = {
   // The pilot's side: its Hangar ship, held in hyperspace until the battle goes live. The other side: the target ship,
@@ -71,6 +74,12 @@ export const academyMethods = {
       if (target) {
         target.holdFire = true;
         target.maxSpeed = 0;
+        target.maxHealth *= TARGET_HEALTH;
+        target.health = target.maxHealth;
+        for (const hp of target.hardpoints || []) {
+          hp.maxHealth *= TARGET_HEALTH;
+          hp.health = Math.min(hp.health, hp.maxHealth);
+        }
         enSt.frigates.push(target);
       }
     }
