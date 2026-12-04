@@ -787,7 +787,7 @@ export class HangarPicker {
               <span class="eaw-brief-role">${roleLabel(cur)}</span>
             </div>
             <div class="eaw-brief-desc">${esc(cur.desc)}</div>
-            <div class="eaw-brief-meta">${curMeta.torpMax > 0 ? `${curMeta.torpMax} ${ordNoun}` : `ALTERNATE FIRE: ${ALT_FIRE[curMeta.alt].label}`}${curMeta.prof?.hasAutoTurret ? ' / AUTO-TURRET' : ''}${cur.hero && heroAbilityNames(cur.key).length ? ` / ABILITY: ${esc(heroAbilityNames(cur.key).join(', '))}` : ''}${cur.bp > 0 ? ` / COST: ${cur.bp} BP` : ''}</div>
+            <div class="eaw-brief-meta">${curMeta.torpMax > 0 ? `${curMeta.torpMax} ${ordNoun}` : `ALTERNATE FIRE: ${ALT_FIRE[curMeta.alt].label}`}${curMeta.prof?.hasAutoTurret ? ' · AUTO-TURRET' : ''}${cur.hero && heroAbilityNames(cur.key).length ? ` · ABILITY: ${esc(heroAbilityNames(cur.key).join(', '))}` : ''}${cur.bp > 0 ? ` · COST: ${cur.bp} BP` : ''}</div>
           </div>
           <div class="eaw-brief-stats">
             ${renderFlatBar('SPEED', curMeta.speedPips, '#4da3e0')}
