@@ -179,9 +179,12 @@ export function execute(world, player, cmd) {
     case 'retreat':
       world.retreat?.request(player);
       return {};
-    case 'bfSteer':
+    case 'bfSteer': {
+      // (flying a craft, the 13th field, only where the battle allows it: Squadron piloting on, or a Starfighter mode)
+      if (Array.isArray(cmd.m) && cmd.m[12] && !(world.fotgAI || world.starfighterMode)) return {};
       applyDirect(world, cmd.id, cmd.m, player);
       return {};
+    }
     case 'sfSpawn': {
       const res = world.starfighterMode?.spawnPlayerSquadron(player, String(cmd.ship || ''));
       return res && !res.ok ? { why: res.why } : {};

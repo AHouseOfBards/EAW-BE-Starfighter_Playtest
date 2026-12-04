@@ -63,6 +63,7 @@ export function altWeapon(u, kind) {
     damageType: gun.damageType || gun.proj.str('Damage_Type'),
     damage: A.damage / muzzles.length,
     inaccuracy: gun.inaccuracy,
+    fireSfx: gun.fireSfx,
     muzzles,
     fixed: -1,
     muzzleIndex: 0,

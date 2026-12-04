@@ -11,6 +11,29 @@ const BACKDROP_NEAR = 50;
 // near plane no closer than WORLD_NEAR: one as near as the cockpit's leaves the depth buffer too coarse far off, and
 // the surfaces of ships and planets flicker through each other.
 const COCKPIT_LAYER = 3;
+// A Seismic Charge's ring (seismicRing): how long it takes to spread, and how far past the charge's reach it goes.
+const SEISMIC_RING = { secs: 1.6, reach: 1.15 };
+let seismicTex = null,
+  seismicPlane = null;
+// The ring's look: a thin bright blue-white edge with a faint haze inside it, on a square drawn flat.
+function seismicTexture() {
+  if (seismicTex) return seismicTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const g = c.getContext('2d'),
+    grad = g.createRadialGradient(256, 256, 0, 256, 256, 256);
+  grad.addColorStop(0, 'rgba(110,160,255,0)');
+  grad.addColorStop(0.55, 'rgba(110,160,255,0.05)');
+  grad.addColorStop(0.86, 'rgba(140,195,255,0.25)');
+  grad.addColorStop(0.94, 'rgba(235,248,255,1)');
+  grad.addColorStop(0.97, 'rgba(150,205,255,0.45)');
+  grad.addColorStop(1, 'rgba(110,160,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 512, 512);
+  seismicTex = new THREE.CanvasTexture(c);
+  seismicTex.colorSpace = THREE.NoColorSpace;
+  return seismicTex;
+}
 const WORLD_NEAR = 1.5;
 import { ParticleManager, particleReach } from '../particles.js';
 import { basisOf } from '../particlesim.js';
@@ -1946,6 +1969,40 @@ export class Renderer {
     this.spawnParticle(x, y, z + 4, 0, 0, 0, 10, 40, 0.2, 0.35, 0.6, 1, target.shieldMesh ? 0.5 : 0.9);
   }
 
+  // A Seismic Charge going off: a flat ring spreading out over the battle's plane to a little past its reach.
+  seismicRing(x, y, z, radius) {
+    if (x === undefined || typeof document === 'undefined') return;
+    const mat = new THREE.MeshBasicMaterial({ map: seismicTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh((seismicPlane ||= new THREE.PlaneGeometry(2, 2)), mat);
+    mesh.position.set(x, y, z || 0);
+    mesh.frustumCulled = false;
+    this.scene.add(mesh);
+    (this.seismicRings ||= []).push({ mesh, radius, age: 0 });
+  }
+
+  stepSeismicRings(dt) {
+    const list = this.seismicRings;
+    if (!list?.length) return;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const ring = list[i];
+      ring.age += dt;
+      const k = ring.age / SEISMIC_RING.secs;
+      if (k >= 1) {
+        this.scene.remove(ring.mesh);
+        ring.mesh.material.dispose();
+        list.splice(i, 1);
+        continue;
+      }
+      ring.mesh.scale.setScalar(Math.max(1, ring.radius * SEISMIC_RING.reach * (1 - (1 - k) ** 3)));
+      ring.mesh.material.opacity = k < 0.45 ? 1 : 1 - (k - 0.45) / 0.55;
+    }
+  }
+
+  // Starts loading particle effects before their first use (a Hero's Seismic Charge and its blast).
+  warm(...files) {
+    for (const f of files) if (f) this.fxParticles.ready(f);
+  }
+
   flash(x, y, z, size, color) {
     const c = new THREE.Color(color);
     this.spawnParticle(x, y, z, 0, 0, 0, size * 0.3, size * 2, 0.8, c.r, c.g, c.b, 1.2);
@@ -2606,6 +2663,7 @@ export class Renderer {
     this.shotModels.end();
     diag.lap('scene update');
     this.fxParticles.update(dt, this.camera);
+    this.stepSeismicRings(dt || 0);
     diag.lap('particles');
 
     if (world) this.updateFog(world, dt || 0.016);
@@ -2677,6 +2735,16 @@ export class Renderer {
         cam.updateProjectionMatrix();
       }
     }
+    // The hull camera sits on the pilot's own craft, so it needs a near plane as close as the cockpit's; the world is
+    // drawn with WORLD_NEAR all the same and the own craft alone after it, on COCKPIT_LAYER with the close near plane.
+    const hullCam = !pitShown && !!world && (this.chase?.hullBlend || 0) > 0.05 && pitNear < WORLD_NEAR,
+      ownUnit = hullCam && world.possessedEntityId ? world.units.find(x => x.id === world.possessedEntityId) : null,
+      ownObj = ownUnit && !ownUnit.dead && ownUnit.obj?.visible && ownUnit.obj.parent === this.scene ? ownUnit.obj : null;
+    if (hullCam) {
+      cam.near = WORLD_NEAR;
+      cam.updateProjectionMatrix();
+    }
+    if (ownObj) ownObj.visible = false;
     if (world && !NO_INSTANCING) {
       for (const o of this.scene.children) if (!o.userData.ship && !o.userData.still) o.updateMatrixWorld();
       this.instances ||= new Instances(this.scene);
@@ -2691,6 +2759,30 @@ export class Renderer {
       this.scene.matrixWorldAutoUpdate = true;
       this.instances.restore();
     } else r.render(this.scene, cam);
+    if (hullCam) {
+      cam.near = pitNear;
+      cam.updateProjectionMatrix();
+      if (ownObj) {
+        ownObj.visible = true;
+        ownObj.updateMatrixWorld(true);
+        const masks = [];
+        ownObj.traverse(o => {
+          masks.push(o.layers.mask);
+          o.layers.set(COCKPIT_LAYER);
+        });
+        r.clearDepth();
+        cam.layers.set(COCKPIT_LAYER);
+        const auto = this.scene.matrixWorldAutoUpdate;
+        this.scene.matrixWorldAutoUpdate = false;
+        r.render(this.scene, cam);
+        this.scene.matrixWorldAutoUpdate = auto;
+        cam.layers.set(0);
+        let i = 0;
+        ownObj.traverse(o => {
+          o.layers.mask = masks[i++];
+        });
+      }
+    }
     if (pitShown) {
       r.clearDepth();
       cam.near = pitNear;
