@@ -1,3 +1,4 @@
+import { poleFlipped } from './unitposes.js';
 import * as THREE from 'three';
 import { keysOf, keyName } from './keybinds.js';
 import { sbfLog } from './battlefrontlog.js';
@@ -15,6 +16,11 @@ const FEEL = 1.3;
 // behind it can be left (radians), and how far it leans into a turn. The lean is on a spring, so it swings a little
 // past and settles.
 const WEIGHTY = { follow: 8.2, boost: 6, yaw: 0.27, pitch: 0.18, lean: 0.11, stiff: 60, damp: 9.5 };
+// In the Starfighter modes the chase view has a harder time keeping up the faster the craft goes: none at SLOW_AT, up to
+// `most` more (40%: it takes that much longer to come round, can fall that much further behind, and is pulled that
+// much further back as the craft speeds up) at FAST_AT and over. A sharp turn at a crawl is followed closely; one at
+// dogfight speed leaves the view fighting to catch up.
+const SPEED_LAG = { slowAt: 60, fastAt: 280, most: 0.4 };
 
 const _box = new THREE.Box3(),
   _dir = new THREE.Vector3(),
@@ -712,10 +718,20 @@ export class ChaseView {
         this.chasePitch = fp.pitch;
         if (weighty) cu.set(ux, uy, uz).normalize();
       } else {
+        // (over the top of a loop the craft's heading and pitch are written the other way round from one step to the
+        // next (unitposes.js poleFlipped): the view's lagging heading and pitch are put the same way round, or it would
+        // swing across the loop to catch up)
+        if (poleFlipped(this.fpHead ?? fp.heading, this.fpPitch ?? fp.pitch, fp.heading, fp.pitch)) {
+          this.chaseHead += Math.PI;
+          this.chasePitch = (this.fpPitch >= 0 ? Math.PI : -Math.PI) - this.chasePitch;
+        }
         let dH = fp.heading - this.chaseHead;
         while (dH > Math.PI) dH -= Math.PI * 2;
         while (dH < -Math.PI) dH += Math.PI * 2;
-        const maxYaw = weighty ? WEIGHTY.yaw : 0.21;
+        // (how much harder the view finds it to keep up at this speed: 1 at a crawl, 1 + SPEED_LAG.most flat out)
+        const lagK = weighty ? 1 + SPEED_LAG.most * Math.min(1, Math.max(0, ((fp.speed || 0) - SPEED_LAG.slowAt) / (SPEED_LAG.fastAt - SPEED_LAG.slowAt))) : 1;
+        this.lagK = lagK;
+        const maxYaw = weighty ? WEIGHTY.yaw * lagK : 0.21;
         if (dH > maxYaw) {
           this.chaseHead = fp.heading - maxYaw;
           dH = maxYaw;
@@ -724,7 +740,7 @@ export class ChaseView {
           dH = -maxYaw;
         }
         let dP = fp.pitch - this.chasePitch;
-        const maxPitch = weighty ? WEIGHTY.pitch : 0.13;
+        const maxPitch = weighty ? WEIGHTY.pitch * lagK : 0.13;
         if (dP > maxPitch) {
           this.chasePitch = fp.pitch - maxPitch;
           dP = maxPitch;
@@ -732,12 +748,14 @@ export class ChaseView {
           this.chasePitch = fp.pitch + maxPitch;
           dP = -maxPitch;
         }
-        const pace = this.boosting > 0.1 ? (weighty ? WEIGHTY.boost : 8.0) : weighty ? WEIGHTY.follow : 11.5;
+        const pace = (this.boosting > 0.1 ? (weighty ? WEIGHTY.boost : 8.0) : weighty ? WEIGHTY.follow : 11.5) / lagK;
         const follow = 1 - Math.exp(-pace * dtReal);
         this.chaseHead += dH * follow;
         this.chasePitch += dP * follow;
         if (weighty) cu.lerp(_upTo.set(ux, uy, uz), follow).normalize();
       }
+      this.fpHead = fp.heading;
+      this.fpPitch = fp.pitch;
       let lagH = this.chaseHead - fp.heading;
       while (lagH > Math.PI) lagH -= Math.PI * 2;
       while (lagH < -Math.PI) lagH += Math.PI * 2;
@@ -751,7 +769,7 @@ export class ChaseView {
         sy = Math.sin(eyeYaw),
         cop = Math.cos(orbPitch),
         sop = Math.sin(orbPitch);
-      const accelPull = (this.accelNorm * 14 + this.boosting * 20 + (this.speedNorm - 0.5) * 8) * FEEL;
+      const accelPull = (this.accelNorm * 14 * (this.lagK || 1) + this.boosting * 20 + (this.speedNorm - 0.5) * 8) * FEEL;
       const orbDist = Math.max(this.dist * (0.82 + 0.32 * this.behindBlend) + accelPull, this.size * 3.1);
       const isPaused = !!this.paused;
       const shake = isPaused ? 0 : this.boosting > 0.15 ? (this.boosting - 0.15) * 0.14 : 0;

@@ -90,8 +90,10 @@ function drawEdgeMark(ctx, camera, obj, d, w, h, top, u) {
   ctx.shadowBlur = 4 * u;
   ctx.font = `bold ${Math.round(12 * u)}px ${FONT_MONO}`;
   ctx.textAlign = 'center';
-  const ty = y - dy * 30 * u,
-    tx = x - dx * 30 * u;
+  // (the label clear of its arrow: moved in by half its width as well where the arrow points sideways)
+  const half = Math.max(ctx.measureText(obj.label).width, ctx.measureText(`${d}m`).width) / 2,
+    ty = y - dy * 30 * u,
+    tx = x - dx * (30 * u + half * Math.abs(dx));
   ctx.fillText(obj.label, tx, ty - 7 * u);
   ctx.fillText(`${d}m`, tx, ty + 8 * u);
   ctx.restore();
@@ -1700,7 +1702,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       const closeTag = `[${keysText('FLIGHT_CONTROLS')}] / VIEW  CLOSE`;
       ctx.font = `bold 10px ${FONT_MONO}`;
       const closeX = mw - 24 - (ctx.measureText(closeTag).width + 14);
-      const pitchTag = flightInput?.invertPitch ? 'PITCH: FLIGHT (INVERTED)  [I / LB+X]' : 'PITCH: STANDARD  [I / LB+X]';
+      const pitchKeys = `[${keysText('FLIGHT_INVERT').toUpperCase()} / LB+X]`,
+        pitchTag = flightInput?.invertPitch ? `PITCH: FLIGHT (INVERTED)  ${pitchKeys}` : `PITCH: STANDARD  ${pitchKeys}`;
       ctx.font = `bold 9.5px ${FONT_MONO}`;
       const pitchX = closeX - 10 - (ctx.measureText(pitchTag).width + 14);
       drawPill(
@@ -1813,6 +1816,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       // Each row: a key cap `capW` wide, then what it does, in a column `colW` wide.
       const colW = 258,
         capW = 112;
+      // (the rows close up a little when a column has more than the frame holds at the usual spacing: a Hero craft's
+      // extra row)
+      const most = Math.max(...sections.map(sec => sec.rows.length)),
+        rowStep = Math.min(23.5, (mh - 24 - 94) / Math.max(1, most - 1));
       for (const sec of sections) {
         ctx.fillStyle = '#f2c96b';
         drawFit(ctx, sec.title, sec.x, 66, colW, 11.5, FONT_UI);
@@ -1834,7 +1841,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
 
           ctx.fillStyle = '#ebe2c8';
           drawFit(ctx, desc, sec.x + capW + 8, ry + 1, colW - capW - 8, 11.5, FONT_UI, { weight: 'normal' });
-          ry += 23.5;
+          ry += rowStep;
         }
       }
 

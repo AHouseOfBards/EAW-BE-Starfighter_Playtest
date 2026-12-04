@@ -263,6 +263,10 @@ const NAMES = {
   Escape: 'TEXT_KEY_ESCAPE'
 };
 const FALLBACK = {
+  ShiftLeft: 'Shift',
+  ShiftRight: 'Shift',
+  ControlLeft: 'Ctrl',
+  ControlRight: 'Ctrl',
   AltLeft: 'Left Alt',
   AltRight: 'Right Alt',
   ArrowLeft: 'Left Arrow',
@@ -326,12 +330,13 @@ export function keyNames(keys) {
 // The keys bound to an action, as the controls card shows them ('W', 'Q / Shift + S').
 export function keysText(id) {
   const k = keysOf(id);
-  return k.length ? k.map(keyName).join(' / ') : '-';
+  // (a key with a left and a right one, both bound, is named once: 'Shift')
+  return k.length ? [...new Set(k.map(keyName))].join(' / ') : '-';
 }
 
 export function withKey(text, id) {
   const k = keysOf(id);
-  return k.length ? `${text} [${k.map(keyName).join(' / ')}]` : text;
+  return k.length ? `${text} [${[...new Set(k.map(keyName))].join(' / ')}]` : text;
 }
 
 let bothRotate = null;

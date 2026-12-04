@@ -1148,6 +1148,21 @@ export function callsignsForFaction(name) {
   return (SF_FACTIONS[sfIdentity(name)] || SF_FACTIONS.REBELLION).callsigns;
 }
 
+// The i'th AI pilot's callsign from a side's list, never repeated: past the list's end, more of the same flights
+// ('Red Twelve') or, for designations ('DFS-311'), more numbers.
+const MORE = ['Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+export function callsignAt(list, i) {
+  if (i < list.length) return list[i];
+  const used = new Set(list),
+    flights = [...new Set(list.map(n => n.split(' ')).filter(w => w.length === 2 && MORE.includes(w[1])).map(w => w[0]))],
+    more = [];
+  for (const num of MORE) for (const f of flights) if (!used.has(`${f} ${num}`)) more.push(`${f} ${num}`);
+  const k = i - list.length;
+  if (k < more.length) return more[k];
+  const pre = /^([A-Z]+-)\d+$/.exec(list[0] || '')?.[1] || 'Pilot ';
+  return `${pre}${1800 + k}`;
+}
+
 // One ship for `slot` of a fleet: its only ship, or a weighted roll between its ships (the battle's seeded random, so
 // every page and replay rolls the same).
 // `taken`, where given: how many of each ship the side already fields, so a capped ship (entryCap) is passed over once
