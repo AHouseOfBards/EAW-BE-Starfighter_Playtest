@@ -4108,7 +4108,8 @@ export class World {
       if (this.time < h.at) continue;
       list.splice(i, 1);
       const next = h.sq.fighters?.find(f => !f.dead);
-      if (next && !this.possessedByPlayer.get(h.pilot.id) && !this.isPossessed(next)) this.handOverTo(h.pilot, next);
+      // (not to a pilot who left meanwhile: their seat is an AI pilot's now)
+      if (next && h.pilot.human && !this.possessedByPlayer.get(h.pilot.id) && !this.isPossessed(next)) this.handOverTo(h.pilot, next);
     }
   }
 
