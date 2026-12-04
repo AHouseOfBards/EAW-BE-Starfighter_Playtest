@@ -3727,8 +3727,8 @@ export class World {
       if (target.hurtByNext === undefined) target.hurtByNext = this.nextAttackerDecay(target);
     }
     if (quiet) x = undefined;
-    // Battlefront player survivability tuning (does not affect RTS AI-vs-AI balance):
-    // Scales with AI difficulty so Easy stays forgiving while Hard removes hidden player toughness cheats.
+    // Battlefront player survivability tuning (does not affect RTS AI-vs-AI balance): on Easy, AI ship missiles and
+    // hits on an unshielded hull do less to a human pilot (aidifficulty.js; 1 on Medium and Hard).
     // (only against AI fire: between human pilots every hit counts in full)
     if (this.isPossessed(target) && !this.isPossessed(from || attacker)) {
       const sk = skillOf(this, from || attacker);

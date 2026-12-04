@@ -19,6 +19,18 @@ const HEADING = 3,
 const kept = value => (value === undefined ? NaN : value);
 const givenBack = value => (value !== value ? undefined : value);
 
+// Whether two poses of a climbing or diving craft are written different ways round at the top or bottom of a loop: a
+// craft's heading, pitch and roll name its turn with the pitch kept within a quarter turn of level, so as its nose goes
+// past straight up (or down) the heading and roll jump half round. Such a jump, with the pitch near the vertical on
+// both sides, is that, not a turn. The same pose the other way round is heading + PI, (+-PI) - pitch, roll + PI.
+const POLE_PITCH = 0.9,
+  POLE_TURN = Math.PI * 0.65;
+export function poleFlipped(h0, p0, h1, p1) {
+  if (!(Math.abs(p0) > POLE_PITCH && Math.abs(p1) > POLE_PITCH) || Math.sign(p0) !== Math.sign(p1)) return false;
+  const d = Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0));
+  return Math.abs(d) > POLE_TURN;
+}
+
 export class UnitPoses {
   constructor() {
     this.values = new Float64Array(1024 * ROW);
@@ -126,11 +138,11 @@ export class UnitPoses {
         currentRoll = values[row + CURRENT + ROLL],
         previousX = values[row + PREVIOUS],
         previousY = values[row + PREVIOUS + 1],
-        previousZ = values[row + PREVIOUS + 2],
-        previousHeading = values[row + PREVIOUS + HEADING],
-        previousRoll = values[row + PREVIOUS + ROLL];
-      const currentPitch = values[row + CURRENT_PITCH],
+        previousZ = values[row + PREVIOUS + 2];
+      let previousHeading = values[row + PREVIOUS + HEADING],
+        previousRoll = values[row + PREVIOUS + ROLL],
         previousPitch = values[row + PREVIOUS_PITCH];
+      const currentPitch = values[row + CURRENT_PITCH];
       if (
         previousX === currentX &&
         previousY === currentY &&
@@ -156,6 +168,14 @@ export class UnitPoses {
       values[row + TRUE + 2] = unit.z;
       values[row + TRUE + HEADING] = unit.heading;
       values[row + TRUE + ROLL] = kept(unit.roll);
+      // (over the top of a loop, or under its bottom, the same pose is written the other way round: heading and roll
+      // turned half round and the pitch mirrored past the vertical. Drawn between the two ways it would spin the craft
+      // through a wild half turn for a frame: the previous pose is put the same way round as the current first.)
+      if ((currentPitch || previousPitch) && poleFlipped(previousHeading, previousPitch, currentHeading, currentPitch)) {
+        previousHeading += Math.PI;
+        previousPitch = (previousPitch >= 0 ? Math.PI : -Math.PI) - previousPitch;
+        previousRoll += Math.PI;
+      }
       let turn = currentHeading - previousHeading;
       if (turn > Math.PI) turn -= 2 * Math.PI;
       else if (turn < -Math.PI) turn += 2 * Math.PI;

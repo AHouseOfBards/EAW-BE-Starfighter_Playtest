@@ -73,7 +73,10 @@ const prof = D.starfighterProfileForType(craft);
 assert.equal(prof.id, 'interceptor', 'an archetype flies its base profile');
 assert.equal(prof.sfEffSpeed, 7, 'with its tweak');
 assert.equal(D.STARFIGHTER_PROFILES.interceptor.sfEffSpeed !== 7, true, 'the base profile is untouched');
-assert.equal(D.squadSizeFor(fake(12, []), craft), 5, 'its squadron flies the archetype size');
+assert.equal(D.squadSizeFor(fake(12, []), craft), 7, 'an unshielded interceptor flies as many as the TIE Interceptor');
+const shielded = fake(1, ['FIGHTER']);
+D.setCraftArchetype(shielded, 'interceptor', { tweak: { sfShield: 35 } });
+assert.equal(D.squadSizeFor(fake(12, []), shielded), 5, 'a shielded one flies the archetype size');
 const { isBomberType } = await import('../public/js/game/starfighterfleets.js');
 assert(isBomberType(db.type('TIE_Defender_Squadron')) && isBomberType(db.type('Y-Wing_Squadron')) && !isBomberType(db.type('Rebel_X-Wing_Squadron')), 'bomber kinds from the table');
 // every mod row, read as data (the mods need not be installed): its source's factions name rows that have it, every
