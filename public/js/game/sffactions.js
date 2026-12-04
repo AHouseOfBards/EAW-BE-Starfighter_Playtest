@@ -126,13 +126,13 @@ export const SF_FACTIONS = {
         crafts: {
           'X-Wing_Squadron': { arch: 'multirole' },
           'Z-95_Squadron_R': { arch: 'multirole', missiles: 8 },
-          'V-Wing_Squadron_R': { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0, sfHull: 52, sfShield: 35, laserDmg: 7.2, fireCd: 0.105 } },
+          'V-Wing_Squadron_R': { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0, sfHull: 52, sfShield: 35 } },
           'A-Wing_Squadron': { arch: 'interceptor', missiles: 6 },
           'E-Wing_Squadron': { arch: 'multirole' },
           'Y-Wing_Squadron': { arch: 'bomber' },
           'Cutlass_Squadron': { arch: 'bomber' },
           'B-Wing_Squadron': { arch: 'heavyBomber' },
-          Rogue_Squadron_MP: { arch: 'heroAce', as: 'multirole', tweak: { laserDmg: 6.9 } },
+          Rogue_Squadron_MP: { arch: 'heroAce', as: 'multirole' },
           Millennium_Falcon: { arch: 'heroFreighter' }
         },
         lengths: {
@@ -220,10 +220,10 @@ export const SF_FACTIONS = {
           { key: 'Boba_Fett_Slave_I', kind: 'hero', name: 'Slave I', role: 'Hero', desc: 'Boba Fett shielded gunship with ion cannons and 12 concussion missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
         ],
         crafts: {
-          TIE_Fighter_Squadron: { arch: 'light', tweak: { sfHull: 80, laserDmg: 7.5, fireCd: 0.105 } },
-          XG1_Starwing_Squadron: { arch: 'multirole', tweak: { sfHull: 62, sfShield: 35, sfEffSpeed: 4.9, laserDmg: 3.8, fireCd: 0.21 } },
+          TIE_Fighter_Squadron: { arch: 'light', tweak: { sfHull: 80 } },
+          XG1_Starwing_Squadron: { arch: 'multirole', tweak: { sfHull: 62, sfShield: 35, sfEffSpeed: 4.9 } },
           TIE_Hunter_Squadron: { arch: 'multirole' },
-          TIE_Interceptor_Squadron: { arch: 'interceptor', tweak: { sfHull: 62, laserDmg: 7.5, fireCd: 0.095 } },
+          TIE_Interceptor_Squadron: { arch: 'interceptor', tweak: { sfHull: 62 } },
           TIE_Avenger_Squadron: { arch: 'interceptor', missiles: 6 },
           TIE_Bomber_Squadron: { arch: 'bomber' },
           TIE_Scimitar_Squadron: { arch: 'bomber' },
@@ -355,10 +355,10 @@ export const SF_FACTIONS = {
           { key: 'Bossk_Houndstooth', kind: 'hero', name: "Hound's Tooth", role: 'Hero', desc: 'Bossk shielded freighter with ion cannons, auto-turret and 10 missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
         ],
         crafts: {
-          Rihkxyrk_Squadron: { arch: 'multirole', missiles: 6, tweak: { sfHull: 76, sfShield: 44, laserDmg: 8.4, fireCd: 0.105 } },
-          'Arc-170_Squadron_U': { arch: 'multirole', tweak: { sfHull: 78, sfShield: 46, laserDmg: 6.4, fireCd: 0.115 } },
-          'V-Wing_Squadron_U': { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0, sfHull: 56, sfShield: 38, laserDmg: 7.6, fireCd: 0.1 } },
-          StarViper_Squadron_U: { arch: 'interceptor', tweak: { sfHull: 62, sfShield: 46, laserDmg: 8.4, fireCd: 0.095 } },
+          Rihkxyrk_Squadron: { arch: 'multirole', missiles: 6, tweak: { sfHull: 76, sfShield: 44 } },
+          'Arc-170_Squadron_U': { arch: 'multirole', tweak: { sfHull: 78, sfShield: 46 } },
+          'V-Wing_Squadron_U': { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0, sfHull: 56, sfShield: 38 } },
+          StarViper_Squadron_U: { arch: 'interceptor', tweak: { sfHull: 62, sfShield: 46 } },
           Hullcracker_Squadron_U: { arch: 'bomber' },
           Skipray_Squadron: { arch: 'heavyBomber' },
           Peggat_Squadron: { arch: 'heroAce', as: 'interceptor' },
@@ -425,9 +425,11 @@ export const SF_FACTIONS = {
         ],
         crafts: {
           ARC_170_Squadron_Buildable: { arch: 'multirole' },
-          Clone_Z95_Headhunter_Squadron_Buildable: { arch: 'multirole' },
-          Clone_Nimbus_V_Wing_Squadron_Buildable: { arch: 'interceptor' },
-          Eta2_Actis_Squadron_Buildable: { arch: 'interceptor' },
+          // (each craft flies the base game's craft of its role: the Clone Z-95 the Z-95, the V-wing the base V-wing,
+          // the Eta-2 the A-wing as the Elite interceptor; the CIS's unshielded Hyena the TIE Bomber, four to a wing)
+          Clone_Z95_Headhunter_Squadron_Buildable: { arch: 'multirole', profile: 'z95' },
+          Clone_Nimbus_V_Wing_Squadron_Buildable: { arch: 'interceptor', profile: 'vwing' },
+          Eta2_Actis_Squadron_Buildable: { arch: 'interceptor', profile: 'awing', tweak: {} },
           Clone_BTLB_Y_Wing_Squadron_Buildable: { arch: 'bomber' },
           NTB_630_Squadron_Buildable: { arch: 'heavyBomber' },
           Torrent_Squadron_Buildable: { arch: 'light' },
@@ -491,8 +493,8 @@ export const SF_FACTIONS = {
           Vulture_Squadron_Buildable: { arch: 'light' },
           Belbullab22_Squadron_Buildable: { arch: 'multirole' },
           TriFighter_Squadron_Buildable: { arch: 'interceptor' },
-          Mankvim_Squadron_Buildable: { arch: 'interceptor' },
-          Hyena_Squadron_Buildable: { arch: 'bomber' },
+          Mankvim_Squadron_Buildable: { arch: 'interceptor', profile: 'awing', tweak: {} },
+          Hyena_Squadron_Buildable: { arch: 'bomber', profile: 'tiebomber', size: 4 },
           Belbullab24_Squadron_Buildable: { arch: 'heavyBomber' },
           Vulpus_Squadron_MP: { arch: 'heroAce', as: 'interceptor' },
           DFS1VR_31st_Squadron: { arch: 'heroAce', as: 'multirole' }

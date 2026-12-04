@@ -124,8 +124,7 @@ export function normalizeFighterStats(u, lead = null) {
     const isHero = !!lead || !!u.isHero || !!u.squad?.isHero || u.maxHealth >= 300;
     const isStarwing = !isHero && /^XG1_Starwing/i.test(u.type?.name || '');
     if (!isBomber && !isHero && u.armor && /^Armor_Fighter_/i.test(u.armor)) u.armor = 'Armor_Fighter_Light';
-    // Remake laser damage/fire-rate role balance lives in sffactions.js [EAWR] crafts[].tweak (laserDmg, fireCd)
-    // so ALT_FIRE and torpedoes keep fixed rule values and hero auras (applyBonuses) never overwrite it.
+    // (Remake guns hit as the base game's craft of the same role do: their profiles' laserDmg and fireCd, sffactions.js)
     const gunSlots = [];
     if (u.weapon?.proj) gunSlots.push(u.weapon);
     if (u.weapons?.length) for (const g of u.weapons) if (g?.proj && g !== u.weapon) gunSlots.push(g);
