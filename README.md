@@ -25,12 +25,12 @@ Five updates are planned after launch. The order may change as we test.
 - Hardcore difficulty.
 - Every controller button can be remapped.
 - A desktop app for the browser edition.
+- Cinematic cameras.
 
 **Update 2**
 
 - New Mode: Aces · a one-on-one duel against another player or an AI of your choice.
 - New mods: *Age of Legends*, *Awakening of the Rebellion* and *Revan's Revenge*.
-- Cinematic cameras.
 - Pilot stats.
 - New Flight Academy lessons.
 
