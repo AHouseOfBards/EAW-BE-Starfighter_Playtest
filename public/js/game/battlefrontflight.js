@@ -231,9 +231,18 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
     }
     // Soft outer flight margin (1400u beyond map edge) + 8s Out-of-Bounds countdown instead of a hard invisible wall.
     const OOB_MARGIN = 1400;
+    const OOB_ARRIVAL = 12;
     const nx = clamp(u.x + _bfGo.x * spd * dt, world.min.x - OOB_MARGIN, world.max.x + OOB_MARGIN);
     const ny = clamp(u.y + _bfGo.y * spd * dt, world.min.y - OOB_MARGIN, world.max.y + OOB_MARGIN);
-    const outOfBounds = nx < world.min.x || nx > world.max.x || ny < world.min.y || ny > world.max.y;
+    // A craft arriving (in hyperspace, then until it first reaches the battlefield, for at most OOB_ARRIVAL s after it
+    // drops out) is not counted as leaving it.
+    if (u.hyper) {
+      st.oobArmed = false;
+      st.oobArriveUntil = world.time + OOB_ARRIVAL;
+    }
+    const outside = nx < world.min.x || nx > world.max.x || ny < world.min.y || ny > world.max.y;
+    if (!outside) st.oobArmed = true;
+    const outOfBounds = outside && !u.hyper && (st.oobArmed !== false || world.time > (st.oobArriveUntil || 0));
     if (outOfBounds) {
       st.oobRemaining = st.oobRemaining > 0 ? Math.max(0, st.oobRemaining - dt) : 8.0;
       u.oobTimer = st.oobRemaining;
