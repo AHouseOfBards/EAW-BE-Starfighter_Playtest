@@ -16,6 +16,41 @@ own copy of the game.
   capital ships, with 32 squadrons a side (or 16, in the advanced options).
 - Three camera views while you fly: chase, cockpit, and a hull camera fixed to your craft's back for cinematic shots.
 
+## Coming next
+
+Five updates are planned after launch. The order may change as we test.
+
+**Update 1**
+
+- Hardcore difficulty.
+- Every controller button can be remapped.
+- A desktop app for the browser edition.
+
+**Update 2**
+
+- New Mode: Aces · a one-on-one duel against another player or an AI of your choice.
+- New mods: *Age of Legends*, *Awakening of the Rebellion* and *Revan's Revenge*.
+- Cinematic cameras.
+- Pilot stats.
+- New Flight Academy lessons.
+
+**Update 3**
+
+- New Mode: Last Stand · one squadron against endless waves.
+- New mods: *Republic at War*, *Humanity's Retaliation* and *Phoenix Rising*.
+- More scripted events in Fleet Battle.
+- Ships take visible damage as the battle goes on.
+- Spectator mode and replays.
+
+**Update 4**
+
+- New Mode: Racing.
+- Larger multiplayer battles.
+
+**Update 5**
+
+- Starfighter modes in *Empire at War: Revised*.
+
 ## What you need
 
 - Your own copy of *Star Wars: Empire at War - Gold Pack* (Forces of Corruption), for example from Steam. Nothing from
