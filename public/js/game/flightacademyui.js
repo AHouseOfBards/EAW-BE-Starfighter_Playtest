@@ -22,6 +22,7 @@ const LOCKABLE = new Set([
   'FLIGHT_LEVEL',
   'FLIGHT_SFOILS',
   'FLIGHT_CAMERA',
+  'FLIGHT_CINEMA',
   'FLIGHT_LOOK_BEHIND',
   'FLIGHT_TARGET',
   'FLIGHT_NEAREST',
@@ -50,6 +51,7 @@ const PAD = {
   FLIGHT_LEVEL: 'B',
   FLIGHT_SFOILS: 'X',
   FLIGHT_CAMERA: 'Y',
+  FLIGHT_CINEMA: 'LB + D-PAD LEFT OR RIGHT',
   FLIGHT_LOOK_BEHIND: 'R3',
   FLIGHT_TARGET: 'LT',
   FLIGHT_NEAREST: 'LB + LT',
@@ -211,13 +213,26 @@ export const LESSONS = [
   {
     id: 'views',
     title: 'VIEWS',
-    text: '{FLIGHT_CAMERA} SWITCHES BETWEEN CHASE, COCKPIT AND HULL VIEWS · HOLD {FLIGHT_LOOK_BEHIND} TO LOOK BEHIND',
+    text: '{FLIGHT_CAMERA} SWITCHES BETWEEN CHASE AND COCKPIT VIEWS · HOLD {FLIGHT_LOOK_BEHIND} TO LOOK BEHIND',
     unlock: ['FLIGHT_CAMERA', 'FLIGHT_LOOK_BEHIND'],
     start: (c, s) => (s.from = c.fi.cameraMode),
     done: (c, s) => {
       if (c.fi.cameraMode !== s.from) s.switched = true;
       if (c.ui.r?.chase?.lookBehind) s.behind = true;
       return !!s.switched && !!s.behind;
+    }
+  },
+  {
+    id: 'cinema',
+    title: 'CINEMATIC CAMERAS',
+    text: 'HOLD {FLIGHT_CINEMA} AND PRESS A NUMBER, 0 TO 9, FOR A CINEMATIC CAMERA · {FLIGHT_CAMERA} BRINGS BACK YOUR VIEW',
+    padText: '{FLIGHT_CINEMA} STEPS THROUGH THE CINEMATIC CAMERAS · {FLIGHT_CAMERA} BRINGS BACK YOUR VIEW',
+    unlock: ['FLIGHT_CINEMA'],
+    // (done on the first cinematic camera chosen)
+    start: (c, s) => (s.from = c.fi.cameraMode),
+    done: (c, s) => {
+      const m = c.fi.cameraMode;
+      return m !== s.from && (m.startsWith('cine') || m === 'hull');
     }
   },
   {

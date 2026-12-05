@@ -11,6 +11,7 @@ import { drawFit, drawRow, fitText } from './hudtext.js';
 import { drawTopBar, topBarKey } from './sftopbar.js';
 import { keysText } from './keybinds.js';
 import { TURN_AT_SPEED } from './starfighterdefs.js';
+import { CINE_SHOTS } from './cinecams.js';
 
 const _v = new THREE.Vector3();
 const _proj = new THREE.Vector3();
@@ -682,13 +683,16 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
     }
 
     // The hull camera looks down a little to show the hull, so there the reticle sits where the guns aim: on the aim spot
-    // 2000 units along the nose (ui.js D.spot), not at the middle of the screen.
+    // 2000 units along the nose (ui.js D.spot), not at the middle of the screen. So does a cinematic camera's, which is
+    // hidden while that spot is out of its view.
     {
       if (!this.reticleEl?.isConnected) this.reticleEl = document.querySelector('.chase-reticle');
       const ret = this.reticleEl;
       if (ret) {
-        let tf = '';
-        if (hullBlend >= 0.5 && fighter && camera) {
+        let tf = '',
+          off = false;
+        const cine = !!flightInput?.cameraMode?.startsWith('cine');
+        if ((hullBlend >= 0.5 || cine) && fighter && camera) {
           const cp = Math.cos(fighter.pitch || 0),
             vw = window.innerWidth,
             vh = window.innerHeight,
@@ -701,8 +705,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
               vh
             );
           if (p) tf = `translate(${(p.x - vw / 2).toFixed(1)}px, ${(p.y - vh / 2).toFixed(1)}px)`;
+          off = cine && (!p || p.x < 0 || p.y < 0 || p.x > vw || p.y > vh);
         }
         if (ret.style.transform !== tf) ret.style.transform = tf;
+        if (ret.style.visibility !== (off ? 'hidden' : '')) ret.style.visibility = off ? 'hidden' : '';
       }
     }
 
@@ -1537,7 +1543,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         this.nameText = displayName(fighter.type, 'STARFIGHTER');
       }
       const look = (this.cardLook ||= {});
-      look.cam = flightInput.cameraMode === 'cockpit' ? 'COCKPIT' : flightInput.cameraMode === 'hull' ? 'HULL' : 'CHASE';
+      const cm = flightInput.cameraMode;
+      look.cam = cm === 'cockpit' ? 'COCKPIT' : cm === 'hull' ? 'HULL' : cm?.startsWith('cine') ? CINE_SHOTS[cm.slice(4)] || 'CHASE' : 'CHASE';
       look.foils = state.hasSFoils !== false ? (flightInput.sFoils ? 'open' : 'cruise') : state.hasAutoTurret ? 'turret' : '';
       look.name = this.nameText;
       look.wing = `WING: ${wingmanOrder || 'ENGAGE AT WILL'} · ${wingmanFormation || 'DAGGERS'} (${wingmanSpacing || 'REGULAR'})`;
@@ -1770,6 +1777,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             [keysText('FLIGHT_INVERT'), 'Invert Pitch'],
             [keysText('FLIGHT_SFOILS'), 'Toggle S-Foils'],
             [keysText('FLIGHT_CAMERA'), 'Camera View'],
+            ...(state.sfMode ? [[keysText('FLIGHT_CINEMA') + ' + 0-9', 'Cinematic Cameras']] : []),
             [keysText('FLIGHT_LOOK_BEHIND') + ' (Hold)', 'Look Behind'],
             ['Mid Mouse', '360° Free Look'],
             [keysText('FLIGHT_HUD'), 'Toggle HUD']
@@ -1836,7 +1844,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ['D-Pad Left', 'Wing: Form Up'],
             ['D-Pad Right', 'Cycle Formation'],
             ['LB + D-Pad U/D', 'Cycle Spacing'],
-            ...(state.sfMode ? [] : [['LB + D-Pad L/R', 'Hop Squadron']])
+            state.sfMode ? ['LB + D-Pad L/R', 'Cinematic Cameras'] : ['LB + D-Pad L/R', 'Hop Squadron']
           ]
         }
       ];
