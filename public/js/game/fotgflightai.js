@@ -2281,19 +2281,44 @@ function evaluateDirective(world, u, dt, ctx) {
   if (!dogfightTarget && tgt && !tgt.isSquad) {
     fg.state = FOTG_STATE.ATTACK_RUN;
     u.fstate.partner = null;
-    // Smart bomber hardpoint prioritization: Shield Generators -> Hangars -> Heavy Weapons
+    // Bomber hardpoint priority: a Deep Strike target's key systems (its objective) first, in their own order
+    // (deepstrike.js markSystems), then Shield Generators -> Hangars -> Heavy Weapons -> the rest. While no key system is
+    // left, each squadron on the same ship takes its own hardpoint (the best one no other squadron has), keeps it until it
+    // is destroyed, and joins another squadron's once none is free; the craft of a squadron all go for its one.
     let priHp = null;
     if (tgt.hardpoints && tgt.hardpoints.length) {
-      let bestPri = -1;
+      const rank = h => {
+        const hn = String(h.def?.name || h.type || '').toUpperCase();
+        return h.sfObjective ? 5 + (h.sfObjectiveRank || 0) : /SHIELD/.test(hn) ? 4 : /HANGAR|FIGHTER/.test(hn) ? 3 : /TURBO|ION|HEAVY|LASER|CONCUSSION|TORP/.test(hn) ? 2 : 1;
+      };
+      const own = sf && squad && !squad.direct ? squad.sfStrikeHp : null;
+      const claims = sf && squad && !squad.direct ? (tgt.sfHpClaims ||= new Map()) : null;
+      const takenByOther = h => {
+        const s = claims?.get(h);
+        return !!s && s !== squad && !s.dead && s.sfStrikeHp?.hp === h && s.sfStrikeHp.tgt === tgt;
+      };
+      let bestPri = -1,
+        freeBest = null,
+        freePri = -1,
+        objective = false;
       for (const h of tgt.hardpoints) {
         if (!h || !h.alive) continue;
-        const hn = String(h.def?.name || h.type || '').toUpperCase();
-        // A Deep Strike target's key systems (its objective) come first, in their own order (deepstrike.js markSystems).
-        const pri = h.sfObjective ? 5 + (h.sfObjectiveRank || 0) : /SHIELD/.test(hn) ? 4 : /HANGAR|FIGHTER/.test(hn) ? 3 : /TURBO|ION|HEAVY|LASER|CONCUSSION|TORP/.test(hn) ? 2 : 1;
+        const pri = rank(h);
+        if (h.sfObjective) objective = true;
         if (pri > bestPri) {
           bestPri = pri;
           priHp = h;
         }
+        if (pri > freePri && !takenByOther(h)) {
+          freePri = pri;
+          freeBest = h;
+        }
+      }
+      if (claims && !objective) {
+        if (own && own.tgt === tgt && own.hp.alive) priHp = own.hp;
+        else if (freeBest) priHp = freeBest;
+        squad.sfStrikeHp = { tgt, hp: priHp };
+        claims.set(priHp, squad);
       }
     }
     u.fstate.aimHp = priHp;
