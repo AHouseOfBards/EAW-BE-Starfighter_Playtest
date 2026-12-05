@@ -25,7 +25,6 @@ Five updates are planned after launch. The order may change as we test.
 - Hardcore difficulty.
 - Every controller button can be remapped.
 - A desktop app for the browser edition.
-- Cinematic cameras.
 
 **Update 2**
 
