@@ -27,7 +27,8 @@ export function altFireOf(type) {
     ion = guns.filter(isIon);
   // (one whose only guns are ion cannons carries no torpedoes or missiles: starfighterdefs.js sfIonOnly)
   if (guns.length && ion.length === guns.length) return 'ion';
-  if (weapons.some(p => /TORPEDO|MISSILE/i.test(p.name)) || starfighterProfileForType(type).canTorp) return null;
+  // (torpedoes or missiles only as the base craft of its role carries them, whatever hardpoints a mod's model has)
+  if (starfighterProfileForType(type).canTorp) return null;
   if (ion.length) return 'ion';
   return guns.length || db.type(type.list('Projectile_Types')[0]) ? 'linked' : null;
 }
