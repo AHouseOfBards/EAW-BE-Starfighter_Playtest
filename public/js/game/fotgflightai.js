@@ -1086,6 +1086,8 @@ function governSpeed(world, u, fg, skill, dir, top, dt) {
     if (cruising) dir.want = Math.max(dir.want, dir.follow ? Math.min(cruising, asked) : cruising * 0.94);
     // Dealing with a human pilot, it flies no faster than its difficulty's humanPace, or humanPaceHit just after a hit
     // (aidifficulty.js), so a pilot at full throttle closes. A missile dodge is as fast as it likes.
+    // It turns at its difficulty's humanTurn share as well (fightermoves.js).
+    fg.turnScale = skill.vsHuman ? skill.humanTurn ?? 1 : 1;
     if (skill.vsHuman && !(fg.evadeTimer > 0 && fg.evadeMode === 'missile'))
       dir.want = Math.min(dir.want, top * (world.time - (u.lastHitTime ?? -99) > HUMAN_SHOT_MEMORY ? skill.humanPace : skill.humanPaceHit));
   }

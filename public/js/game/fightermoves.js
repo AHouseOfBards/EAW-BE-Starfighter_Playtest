@@ -220,7 +220,8 @@ export class FighterMoves {
       // well as a player's at the speed it flies: sfTurnAtSpeed).
       const sf = w.starfighterMode && u.isFighter && !w.isPossessed(u) ? sfCraftFlight(u.type) : null,
         range = sf ? u.maxSpeed * sf.pace * (1 - sf.floor) : 0;
-      fi[row + F.TURN_RATE] = sf ? sf.yawRate * sfTurnAtSpeed((u.speed || 0) / Math.max(1, u.maxSpeed * sf.pace), sf.floor) : u.turnRate;
+      // (and, dealing with a human pilot, at its difficulty's humanTurn share: aidifficulty.js)
+      fi[row + F.TURN_RATE] = sf ? sf.yawRate * sfTurnAtSpeed((u.speed || 0) / Math.max(1, u.maxSpeed * sf.pace), sf.floor) * (u.fstate?.fotg?.turnScale ?? 1) : u.turnRate;
       fi[row + F.ACCEL] = u.accel === undefined ? NaN : u.accel;
       fi[row + F.LIFT] = fly.lift * (w.liftScale || 1);
       fi[row + F.ROLL_RATE] = fly.roll * (w.rollScale || 1);
