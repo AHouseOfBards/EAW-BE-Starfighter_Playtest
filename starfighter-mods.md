@@ -21,6 +21,8 @@ and commands run from the repo root. Numbers are the code's current values. Chec
   new name against the patterns.
 - **Keep the simulation deterministic.** Use `simRandom`, and never let the local camera or viewer affect it.
 - **Measure before tuning**, one change at a time. A headless battle can't check rendering, cockpits or readability.
+- **Mods run scripts.** A unit's `Lua_Script` runs in the page but not in a headless battle (see Read the mod's
+  scripts). When the page and a headless run disagree, suspect a mod script first.
 - **Type data is shared.** One squadron or craft can be in several faction rows, and marks such as `_sfArch` and
   `_sfKind` go on its shared type. Give it the same kind, archetype, size and tweak in every row of a source. An
   archetype is set again by each row, so the last wins. A kind stays as the first row set it.
@@ -87,6 +89,28 @@ Start from each station's `Tactical_Buildable_Objects_Multiplayer`, then follow 
 - **Squadrons.** Read every `Squadron_Units` line and every distinct craft in the squadron, not only the leader.
 - **Categories.** FotR's Venator and Providence are `Frigate`. TR can file an MC80 as `Frigate` with a capital
   `Ship_Class`. Compare hull length, role, hull and shields, and guns.
+
+### Read the mod's scripts
+
+A mod's units can carry a `Lua_Script` (`Data/Scripts/GameObject/`, with its libraries in `Data/Scripts/Library/`).
+These run in every battle in the page, Starfighter modes included. A headless battle (`tools/`, balance runs) does not
+run them, so anything a script does shows only in the browser.
+
+- **List them.** For every ship, craft and station the faction rows use, note its `Lua_Script` and read the script and
+  the libraries it loads. Search them for calls that move, spawn, remove or change a unit: `Teleport`,
+  `Teleport_And_Face`, `Spawn_Unit`, `Create_Generic_Object`, `Despawn`, `Change_Owner`, `Hide`, `Override_Max_Speed`,
+  `Set_Cannot_Be_Killed` and the like.
+- **The mode places its ships.** In the Starfighter modes a script cannot move a ship the mode placed (`u.sfSlot` or
+  `u.sfStation`: `unitWrap` `place()` in `scripts.js`). Remake's `liblayerz.lua` teleports every capital ship onto
+  its own height layers just after it spawns. Without this guard it squashes a Fleet Battle's stacked fleets into one
+  band about 500 high, with ships inside each other, and only in the page.
+- **Bookkeeping units.** Some scripts and `Destruction_Survivors` add invisible units for the strategy game's
+  economy (Remake's `*_Death_Penalty_Dummy`, `DUMMY_STARSHIP`). The Starfighter modes have no credits: such a unit
+  must not spawn or become a target (`kill()` in `sim.js` skips `DUMMY_STARSHIP` survivors).
+- **Check in the page.** Run the mode in the browser, reading the battle from the page (`window.game.world`), and
+  compare with a headless run of the same seed: positions and heights of ships,
+  units that appear or vanish, owners and speeds. A difference is a script, or something else that only the page
+  does.
 
 ### A mod that replaces the base game's units
 
