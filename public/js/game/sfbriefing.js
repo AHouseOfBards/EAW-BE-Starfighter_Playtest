@@ -31,10 +31,11 @@ export const SF_ADJECTIVES = {
 const MODE_NAMES = { flash_action: 'Flash Action', bf2_fleet_battle: 'Fleet Battle', deep_strike: 'Deep Strike', flight_academy: 'Flight Academy' };
 
 export const BRIEFINGS = {
+  // (Flight Academy's texts and title name no place: where the lessons are flown does not matter to them)
   flight_academy: [
-    'Your training flight is {near}. Each lesson teaches one control. Learn them all, then put them to use against a target ship and a drone fighter.',
-    'Learn to fly your craft {near}, one control at a time. The last lessons send you and your wingmen against a target ship and a drone fighter.',
-    'This is a training flight {near}. Take each lesson in turn, then use what you learned on the target ship waiting for you.'
+    'Learn to fly, one control at a time. Then put it all to use against a target ship and a drone fighter.',
+    'Each lesson teaches one control, and the next starts when you have used it. The last ones send you against a target ship and a drone fighter.',
+    'Take the lessons in order, one control each. Finish with a target ship and a drone fighter.'
   ],
   flash_action: [
     '{Own} and {enemy} squadrons have met {near}. Win the opening dogfight to attack first, then destroy the enemy frigates and their flagship.',
@@ -54,7 +55,7 @@ export const BRIEFINGS = {
   'deep_strike:capital:defend': [
     'Our flagship has been found {near}, and {enemy} bombers are on their way. Protect its cruisers, and hold the attackers off until it can jump.',
     '{An enemy} strike force has caught our flagship {near} with only its cruisers to protect it. Intercept the bombers first, because they do most of the damage.',
-    'Our flagship is {near} and cannot jump yet, and {enemy} squadrons have reached it. The attackers have limited tickets. Shoot them down until they run out or our flagship escapes.'
+    'Our flagship {near} cannot jump yet, and {enemy} squadrons have reached it. The attackers have limited tickets. Shoot them down until they run out or our flagship escapes.'
   ],
   'deep_strike:station:attack': [
     '{An enemy} starbase {near} has only a few cruisers to protect it. Destroy the cruisers, then its systems, and finish it before help arrives.',
@@ -67,14 +68,14 @@ export const BRIEFINGS = {
     'Our starbase {near} is under attack from {enemy} bombers. The attackers have limited tickets. Shoot them down until they run out or help arrives.'
   ],
   'deep_strike:convoy:attack': [
-    '{An enemy} convoy is alone {near}. We must take this chance to strike and destroy it. No transport can be allowed to escape.',
+    '{An enemy} convoy is alone {near}. Destroy every transport before it reaches the jump point.',
     '{Six} {enemy} transports are heading for a jump point {near} with only {two} escorts. Destroy the escorts first, then the transports. If one escapes, we lose.',
     'We have found {an enemy} supply route {near}, and a convoy is on it now. Protect our bombers on their runs, and destroy every transport before the convoy can jump.'
   ],
   'deep_strike:convoy:defend': [
-    'Our convoy is crossing open space {near}, and {enemy} squadrons have found it. Protect the transports until they can jump. If one escapes, we win.',
+    'Our convoy is {near}, and {enemy} squadrons have found it. Protect the transports until they can jump. If one escapes, we win.',
     '{An enemy} strike force is attacking our convoy {near}. Intercept its bombers, and get at least one transport to the jump point.',
-    'Our {six} transports have {two} escorts and a long way to go {near}. {Enemy} bombers are coming for them, so stay close and shoot the bombers down.'
+    'Our {six} transports {near} have only {two} escorts, and {enemy} bombers are coming for them. Stay close and shoot the bombers down.'
   ]
 };
 
@@ -150,7 +151,7 @@ export function sfBriefing(setup, place = '', mapName = '', random = Math.random
   if (!mode) return null;
   const variant = mode === 'deep_strike' && DS_VARIANTS[setup.sfOptions?.variant];
   const where = (place || mapName).replace(/^The /, 'the ');
-  const title = MODE_NAMES[mode] + (variant ? `: ${variant}` : '') + (where ? ` at ${where}` : '');
+  const title = MODE_NAMES[mode] + (variant ? `: ${variant}` : '') + (where && mode !== 'flight_academy' ? ` at ${where}` : '');
   const key = briefingKey(setup),
     texts = BRIEFINGS[key],
     at = 'swr.sfbriefing.' + key;
