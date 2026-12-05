@@ -576,6 +576,11 @@ const shadowHalfExtent = cameraDistance => Math.max(500, Math.min(4500, cameraDi
 // The shadow camera looks down on a square of twice the half extent around the camera target; its
 // corners reach about 1.42 half extents away, and a ship a little outside can still throw its shadow in.
 const SHADOW_CASTER_REACH = 1.5;
+// In flight the shadows reach as far as the strategy camera's from this far away (the most it gives), and this much
+// further along the sunlight than its own depth: ships stacked high and low, and a planet's surface far below.
+const FLY_SHADOW_VIEW = 5300,
+  FLY_SHADOW_DEPTH = 24000;
+const _flyAhead = new THREE.Vector3();
 const flashTint = (flash, now) => {
   if (now >= flash.until) {
     flash.tint.w = 0;
@@ -812,7 +817,12 @@ export class Renderer {
     this.shotModels = new ShotModels(this.scene);
     this.shotFx = [];
     this.shotStamp = 0;
-    this.scene.add(this.sprites.mesh, this.bolts.mesh, this.pills.mesh, this.kites.mesh);
+    // The pilot's own engine plumes on the hull camera: drawn with the own craft, after the world (draw), so its hull
+    // hides only the part of them truly behind it.
+    this.ownSprites = new SpriteBatch(64, glowTex());
+    this.ownSprites.mesh.layers.set(COCKPIT_LAYER);
+    this.ownSprites.mesh.visible = false;
+    this.scene.add(this.sprites.mesh, this.bolts.mesh, this.pills.mesh, this.kites.mesh, this.ownSprites.mesh);
     this.fxParticles = new ParticleManager(this.scene);
     this.post = new PostFX(this.renderer);
     this.fxParticles.heatScene = this.post.heatScene;
@@ -1085,6 +1095,17 @@ export class Renderer {
   // Squadron fighters cast no shadow: they are small, many and move every step.
   castsShadowInView(unit) {
     if (!unit.casters || !this.shadowsOn || unit.squad) return false;
+    const f = this.flyShadow;
+    if (f) {
+      // (in flight: its distance from the shadow's middle across the sunlight, as the shadow camera sees it)
+      const dir = lighting.sunDir.value,
+        vx = unit.x - f.x,
+        vy = unit.y - f.y,
+        vz = (unit.z || 0) - f.z,
+        along = vx * dir.x + vy * dir.y + vz * dir.z,
+        reach = f.half * SHADOW_CASTER_REACH + (unit.visualRadius || 0);
+      return vx * vx + vy * vy + vz * vz - along * along <= reach * reach;
+    }
     const rig = this.rig,
       reach = shadowHalfExtent(rig.dist) * SHADOW_CASTER_REACH + (unit.visualRadius || 0);
     return (unit.x - rig.x) ** 2 + (unit.y - rig.y) ** 2 <= reach * reach;
@@ -1128,22 +1149,40 @@ export class Renderer {
       lighting.shadowTexel.value = 1 / size;
     }
     lighting.shadowOn.value = 1;
-    const rig = this.rig,
+    // The shadows cover the ground round the strategy camera's target; in the Starfighter modes they follow the view
+    // instead, in all three dimensions, out ahead of the eye and deep enough for ships stacked high and
+    // low and a planet far below (flyShadow, also read by castsShadowInView).
+    const fly = !!world?.starfighterMode,
+      rig = this.rig,
       cam = sh.camera,
-      half = shadowHalfExtent(rig.dist),
-      far = half * 4;
+      half = fly ? shadowHalfExtent(FLY_SHADOW_VIEW) : shadowHalfExtent(rig.dist),
+      far = half * 4 + (fly ? FLY_SHADOW_DEPTH / 2 : 0);
+    let cx = rig.x,
+      cy = rig.y,
+      cz = 0;
+    if (fly) {
+      const v = this.camera;
+      v.updateMatrixWorld();
+      _flyAhead.set(0, 0, -1).transformDirection(v.matrixWorld);
+      cx = v.position.x + _flyAhead.x * half * 0.7;
+      cy = v.position.y + _flyAhead.y * half * 0.7;
+      cz = v.position.z + _flyAhead.z * half * 0.7;
+      this.flyShadow = { x: cx, y: cy, z: cz, half };
+    } else this.flyShadow = null;
     const dir = lighting.sunDir.value;
     cam.left = cam.bottom = -half;
     cam.right = cam.top = half;
-    cam.near = Math.max(1, far - half * 1.5);
-    cam.far = far + half * 1.5;
-    cam.position.set(rig.x + dir.x * far, rig.y + dir.y * far, dir.z * far);
+    cam.near = Math.max(1, far - half * 1.5 - (fly ? FLY_SHADOW_DEPTH / 2 : 0));
+    cam.far = far + half * 1.5 + (fly ? FLY_SHADOW_DEPTH : 0);
+    cam.position.set(cx + dir.x * far, cy + dir.y * far, cz + dir.z * far);
     cam.up.set(0, 0, 1);
-    cam.lookAt(rig.x, rig.y, 0);
+    cam.lookAt(cx, cy, cz);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
-    fitShadowToView(this.camera, cam, rig.x, rig.y, 0, half);
-    if (world) this.coverShadowedUnits(world, cam, rig.x, rig.y, half);
+    if (!fly) {
+      fitShadowToView(this.camera, cam, rig.x, rig.y, 0, half);
+      if (world) this.coverShadowedUnits(world, cam, rig.x, rig.y, half);
+    }
     lighting.shadowMatrix.value.copy(sh.bias).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
     const batches = sh.batches;
     for (const b of batches.values()) b.n = 0;
@@ -2174,6 +2213,7 @@ export class Renderer {
 
     const sp = this.sprites;
     sp.begin();
+    this.ownSprites.begin();
     const ps = this.particles;
     let n = 0;
     for (let i = 0; i < ps.length; i++) {
@@ -2536,7 +2576,8 @@ export class Renderer {
           const sFoilsClosed = u.abilities?.some(a => a.active && a.def.kind === 'SPOILER_LOCK') || u.fstate?.prevSFoils === false;
           const targetFoil = sFoilsClosed ? 0 : 1;
           u._engFoilBlend = u._engFoilBlend === undefined ? targetFoil : u._engFoilBlend + (targetFoil - u._engFoilBlend) * Math.min(1, dt * 2.2);
-          const nozzles = engineNozzlesForUnit(u, u._engFoilBlend, n => this.fxParticles.state(n) !== 'missing');
+          const nozzles = engineNozzlesForUnit(u, u._engFoilBlend, n => this.fxParticles.state(n) !== 'missing'),
+            ps = isPlayerFighter ? this.ownSprites : sp;
           const [er, eg, eb] = starfighterProfileForType(u.type).engColor;
           const sizeK = Math.max(0.8, Math.min(2.4, u.craftSize || (u.scale || 0.7) / 0.7));
           for (const l of nozzles) {
@@ -2550,12 +2591,12 @@ export class Renderer {
               ez = u.z + lz;
             if (isPlayerFighter) {
               const coreSz = (0.65 + thr * 0.52 + bk * 0.42) * sizeK;
-              sp.add(ex + bx * 0.4 * sizeK, ey + by * 0.4 * sizeK, ez + bz * 0.4 * sizeK, coreSz, Math.min(1, er + bk * 0.2), Math.min(1, eg + bk * 0.2), Math.min(1, eb + bk * 0.2), Math.min(0.75, 0.35 + thr * 0.25 + bk * 0.1));
-              sp.add(ex + bx * 1.2 * sizeK, ey + by * 1.2 * sizeK, ez + bz * 1.2 * sizeK, coreSz * 0.7, er, eg * 0.72, eb * 0.75, Math.min(0.55, 0.2 + thr * 0.2 + bk * 0.12));
+              ps.add(ex + bx * 0.4 * sizeK, ey + by * 0.4 * sizeK, ez + bz * 0.4 * sizeK, coreSz, Math.min(1, er + bk * 0.2), Math.min(1, eg + bk * 0.2), Math.min(1, eb + bk * 0.2), Math.min(0.75, 0.35 + thr * 0.25 + bk * 0.1));
+              ps.add(ex + bx * 1.2 * sizeK, ey + by * 1.2 * sizeK, ez + bz * 1.2 * sizeK, coreSz * 0.7, er, eg * 0.72, eb * 0.75, Math.min(0.55, 0.2 + thr * 0.2 + bk * 0.12));
             }
             if (bk > 0.05) {
-              sp.add(ex + bx * 2.2 * sizeK, ey + by * 2.2 * sizeK, ez + bz * 2.2 * sizeK, (0.8 + bk * 0.65) * sizeK, 0.72, 0.92, 1.0, 0.32 * bk);
-              sp.add(ex + bx * 3.8 * sizeK, ey + by * 3.8 * sizeK, ez + bz * 3.8 * sizeK, (0.55 + bk * 0.48) * sizeK, 1.0, 0.5, 0.28, 0.18 * bk);
+              ps.add(ex + bx * 2.2 * sizeK, ey + by * 2.2 * sizeK, ez + bz * 2.2 * sizeK, (0.8 + bk * 0.65) * sizeK, 0.72, 0.92, 1.0, 0.32 * bk);
+              ps.add(ex + bx * 3.8 * sizeK, ey + by * 3.8 * sizeK, ez + bz * 3.8 * sizeK, (0.55 + bk * 0.48) * sizeK, 1.0, 0.5, 0.28, 0.18 * bk);
             }
           }
         }
@@ -2666,6 +2707,7 @@ export class Renderer {
     if (pulls.length || this.tractor) (this.tractor ||= new TractorBeams(this.scene)).update(dt || 0, pulls, cam, sp);
     if (superLasers.length || this.superLasers) (this.superLasers ||= new SuperLaserBeams(this.scene)).update(superLasers, cam);
     sp.end();
+    this.ownSprites.end();
     bolts.end();
     pills.end();
     kites.end();
@@ -2756,6 +2798,10 @@ export class Renderer {
       cam.updateProjectionMatrix();
     }
     if (ownObj) ownObj.visible = false;
+    // (the own plumes go with the own craft's pass on the hull camera, else with the world's)
+    const ownSp = this.ownSprites.mesh;
+    ownSp.visible = this.ownSprites.count > 0;
+    ownSp.layers.set(ownObj ? COCKPIT_LAYER : 0);
     if (world && !NO_INSTANCING) {
       for (const o of this.scene.children) if (!o.userData.ship && !o.userData.still) o.updateMatrixWorld();
       this.instances ||= new Instances(this.scene);
@@ -2788,6 +2834,7 @@ export class Renderer {
         r.render(this.scene, cam);
         this.scene.matrixWorldAutoUpdate = auto;
         cam.layers.set(0);
+        ownSp.layers.set(0);
         let i = 0;
         ownObj.traverse(o => {
           o.layers.mask = masks[i++];

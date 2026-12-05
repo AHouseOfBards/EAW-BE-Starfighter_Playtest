@@ -670,7 +670,8 @@ const SF_BALL = {
   light: 14.78
 };
 
-// The hit sphere of a mod's craft `type` (0 when its profile has none: it keeps the one its model gives).
+// The hit sphere of a mod's craft `type` (0 when its profile has none: it keeps the one its model gives). sim.js widens it
+// for a craft longer than twice it.
 export function sfRoleBall(type) {
   return type?._sfModelMetres ? SF_BALL[starfighterProfileForType(type).id] || 0 : 0;
 }
@@ -907,7 +908,8 @@ export function starfighterCapabilities(unit) {
   const hasSFoils = starfighterHasSFoils(unit);
   const ionAlt = !!unit?.hardpoints && sfIonOnly(unit);
   const hasTorpHp = !!unit?.hardpoints?.some(h => h.isWeapon && h.alive && h.proj && /TORPEDO|MISSILE/i.test(h.proj.name));
-  const canTorp = !ionAlt && !!(hasTorpHp || profile.canTorp);
+  // (in the Starfighter modes only as the base craft of its role carries them: sim.js fireFighterWeapons)
+  const canTorp = !ionAlt && !!((unit?.world?.starfighterMode ? false : hasTorpHp) || profile.canTorp);
   return {
     profile,
     hasSFoils,
