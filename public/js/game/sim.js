@@ -1451,7 +1451,9 @@ export class Unit {
         b = this.model.box;
       this.collBall = m > 1 ? Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) * 0.5 * this.scale * m : 0;
       if (this.isFighter && w.starfighterMode) {
-        this.collBall = sfRoleBall(t) || sfCraftBall(b, this.scale);
+        // (a mod's craft takes the sphere of the base craft of its role, but always one that takes in its whole hull)
+        const role = sfRoleBall(t);
+        this.collBall = role ? Math.max(role, Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) * 0.5 * this.scale) : sfCraftBall(b, this.scale);
         this.craftSize = sfCraftSize(b, this.scale);
       }
     }
@@ -4105,6 +4107,19 @@ export class World {
 
   // A pilot whose craft was destroyed takes the wingman `next` (World.kill).
   handOverTo(pilot, next) {
+    // (a wingman outside the battlefield comes back in first, turned toward its middle, so the pilot does not take over a
+    // craft already counting down to its loss)
+    if (this.starfighterMode && !next.hyper) {
+      const m = 300,
+        x = clamp(next.x, this.min.x + m, this.max.x - m),
+        y = clamp(next.y, this.min.y + m, this.max.y - m);
+      if (x !== next.x || y !== next.y) {
+        next.x = x;
+        next.y = y;
+        next.heading = Math.atan2((this.min.y + this.max.y) / 2 - y, (this.min.x + this.max.x) / 2 - x);
+        next.syncObj();
+      }
+    }
     next.sfPiloted = true;
     this.setPossessed(pilot, next.id);
     if (next.fstate) {
@@ -4160,6 +4175,9 @@ export class World {
     if (u.mapIndex !== undefined && !u.squad) this.mapGone.add(u.mapIndex);
     this.respawnLater(u);
     for (const pick of survivorPicks(u.type)) {
+      // (the Starfighter modes have no credits: a mod's invisible bookkeeping ship, as Remake's death-penalty dummies, would
+      // only be a target nobody can see)
+      if (this.starfighterMode && pick.behaviors().has('DUMMY_STARSHIP')) continue;
       const a = simRandom() * Math.PI * 2,
         d = (u.hitRadius > 0 ? u.hitRadius : 20) + 20;
       this.spawn(pick, u.player, u.x + Math.cos(a) * d, u.y + Math.sin(a) * d, u.heading || 0);
@@ -9690,7 +9708,9 @@ export class World {
       if (phys.hasAutoTurret && !u.cloaked) this.updatePlayerAutoTurret(u, dt, st, phys);
       const torpHp = u.hardpoints?.find(h => h.isWeapon && h.alive && h.proj && /TORPEDO|MISSILE/i.test(h.proj.name));
       const ionAlt = !!this.starfighterMode && sfIonOnly(u);
-      const canCarryTorp = !ionAlt && !!(torpHp || phys.canTorp);
+      // (in the Starfighter modes a craft carries torpedoes or missiles only as the base craft of its role does: a mod's model
+      // with an ordnance hardpoint does not give them to a craft whose role has none)
+      const canCarryTorp = !ionAlt && !!(this.starfighterMode ? phys.canTorp : torpHp || phys.canTorp);
       if (st.torpAmmo === undefined) st.torpAmmo = canCarryTorp ? phys.torpMax || 6 : 0;
       const sFoilsClosed = !!(u.abilities?.some(a => a.def.kind === 'SPOILER_LOCK') && D?.sFoils === false);
       // (a craft with no torpedoes or missiles: the same button fires its alternate fire)
@@ -9780,7 +9800,7 @@ export class World {
         const phys = playerPhysicsForShip(u.type);
         const torpHp = u.hardpoints?.find(h => h.isWeapon && h.alive && h.proj && /TORPEDO|MISSILE/i.test(h.proj.name));
         // (ion-only craft carry no torpedoes or missiles in the Starfighter modes)
-        if ((torpHp || phys.canTorp) && !(this.starfighterMode && sfIonOnly(u))) {
+        if ((this.starfighterMode ? phys.canTorp : torpHp || phys.canTorp) && !(this.starfighterMode && sfIonOnly(u))) {
           const tgt = fireAt.isSquad ? this.nearestOf(fireAt, u) : fireAt;
           if (tgt && !tgt.dead && !tgt.free && (!tgt.cloaked || tgt.player === u.player)) {
             const d = Math.hypot(tgt.x - u.x, tgt.y - u.y, (tgt.z || 0) - (u.z || 0));
