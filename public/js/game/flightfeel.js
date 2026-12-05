@@ -171,7 +171,8 @@ export class FlightFeel {
     if (chase) {
       chase.strain = this.strain;
       chase.skim = this.skim;
-      chase.rumble = Math.max(this.wake(world, lead), this.strain * 0.8);
+      // A hard turn rumbles the view, except from the hull camera, where it reads as the craft jittering.
+      chase.rumble = Math.max(this.wake(world, lead), this.strain * 0.8 * (1 - Math.min(1, chase.hullBlend || 0)));
     }
   }
 

@@ -17,7 +17,7 @@ import {
   shipRoleProfile,
   SHIP_ROLE
 } from './fotgflightai.js';
-import { sfCraftFlight, sfTurnAtSpeed, starfighterCapabilities } from './starfighterdefs.js';
+import { sfCraftFlight, sfTurnAtSpeed, starfighterCapabilities, SF_ACCEL } from './starfighterdefs.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // The piloted craft's own soft altitude leash, widened with the AI's for a Fleet Battle (setPlayerZLeash).
@@ -216,7 +216,7 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
     // and reversing between acceleration and deceleration has a natural turbine spool transition.
     const baseDamp = phys.damp || 0.25;
     const boostAccel = st.boostBlend > 0.05 ? 1.75 : 1.0;
-    const accelTau = (baseDamp * 3.1) / boostAccel;
+    const accelTau = (baseDamp * 3.1) / boostAccel / (world.starfighterMode ? SF_ACCEL : 1);
     const decelTau = baseDamp * 4.2;
     if (st.thrustSpool === undefined) st.thrustSpool = Math.max(minPace, u.speed || minPace);
     const spoolTau = (pace >= st.thrustSpool ? accelTau : decelTau) * 0.45;
