@@ -817,7 +817,9 @@ export const bf2Methods = {
     };
   },
 
-  // `n` 3D sector points spread evenly across the entire 3D battle cube (full X, Y, and all 5 vertical Z levels).
+  // `n` 3D sector points spread over the whole battle cube: along each axis the points fall one to each equal slice of
+  // the full range (the first at the low end, the last at the high end), and the three axes are shuffled against each
+  // other by an irrational stride, so every part of the box has a point and no two axes line up.
   bf2Sectors(n) {
     const w = this.world;
     const lanes = [...this.teamState.values()].flatMap(s => s.lanes || []);
@@ -829,10 +831,20 @@ export const bf2Methods = {
       hiY = lanes.length ? Math.max(...lanes.map(l => Math.max(l.startY, l.endY))) : cy + 2500;
     const zSpan = Math.max(800, (this.bf2Clearance || 1200) - 350);
     const k = Math.max(4, n);
+    // The slice each point takes along an axis: its rank among the points by the fractional part of i * stride.
+    const slices = stride => {
+      const order = Array.from({ length: k }, (_, i) => i).sort((a, b) => ((a * stride + 0.5) % 1) - ((b * stride + 0.5) % 1) || a - b);
+      const at = new Array(k);
+      order.forEach((i, r) => (at[i] = r));
+      return at;
+    };
+    const sx = slices(0.8191725),
+      sy = slices(0.6710436),
+      sz = slices(0.5497005);
     return Array.from({ length: k }, (_, i) => ({
-      x: loX + ((i * 0.618034) % 1) * (hiX - loX),
-      y: loY + ((i + 0.5) / k) * (hiY - loY),
-      z: (((i % 5) + 0.5) / 5 - 0.5) * 2 * zSpan
+      x: loX + ((sx[i] + 0.5) / k) * (hiX - loX),
+      y: loY + ((sy[i] + 0.5) / k) * (hiY - loY),
+      z: ((sz[i] + 0.5) / k - 0.5) * 2 * zSpan
     }));
   },
 

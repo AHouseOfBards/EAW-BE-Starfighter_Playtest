@@ -311,7 +311,7 @@ const bigMap = await loadMap(dynamicName('large', 7));
   // An ion hit that cuts a fighter's engines shows on it, and for its pilot, exactly as long as it is slowed.
   {
     const { ionLeft, ionBurst, drawIonHull, drawIonView } = await import('../public/js/game/ioneffect.js');
-    const f = w.units.find(q => q.isFighter && !q.dead && !q.hyper && q.energy?.value > 0 && !q.statuses.length);
+    const f = w.units.find(q => q.isFighter && !q.dead && !q.hyper && q.energy?.value > 0 && !q.statuses.length && !w.ionImmune(q));
     const bolts = [],
       glows = [],
       near = { x: f.x + 60, y: f.y, z: f.z };

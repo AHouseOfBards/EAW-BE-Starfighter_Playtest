@@ -17,6 +17,10 @@ const STRIKE_LEASH = 2000;
 const KEEP_OUT = 1.15;
 // Each squadron already on an enemy makes it look this much further away to the next one choosing.
 const SHARE_OUT = 1500;
+// Fleet Battle: how much further an enemy counts as being, per unit of its distance from the squadron's sector centre,
+// and how far from that centre the squadron's leash lets it fight.
+const SECTOR_PULL = 2;
+const SECTOR_LEASH = 1300;
 // Elite bombers and heavy strikers go out with the bomber waves, Elite interceptors with the fighter waves.
 const isBomberEntry = r => (r.kind ? r.kind === 'bomber' : /BOMBER|HEAVY/i.test(r.role || ''));
 const leadOf = sq => (sq?.isSquad ? sq.fighters.find(f => !f.dead) : sq) || null;
@@ -297,9 +301,27 @@ export const aiMethods = {
     }
   },
 
-  // Keeps Deep Strike's leashes on what they are for, as it moves (`sq.sfLeash`: { x, y, z, r }, or null to roam; the
-  // fighter AI only reads it). A squadron sent after bombers or guarding them is held to the bombers themselves, so
-  // coming back takes it to them, and one that holds is held to its area.
+  // The Fleet Battle's sector points, one set for both sides, sized for the most squadrons either has had at once (so a
+  // squadron's sector stays where it is as others are lost).
+  fleetSectors() {
+    let n = 0;
+    for (const t of this.teamState.values()) n = Math.max(n, t.aiFighters.filter(q => q && !q.dead).length);
+    if (!(n <= (this.sectorCount || 0))) this.sectorCount = n;
+    if (this.sectorPoints?.length !== Math.max(4, this.sectorCount)) this.sectorPoints = this.bf2Sectors(this.sectorCount);
+    return this.sectorPoints;
+  },
+
+  // A sector no living squadron of the side holds, or the next in turn when all are held.
+  freeSector(st, count) {
+    const held = new Set(st.aiFighters.filter(q => q && !q.dead && q.sfSector !== undefined).map(q => q.sfSector % count));
+    for (let i = 0; i < count; i++) if (!held.has(i)) return i;
+    return ++st.sectorSeq % count;
+  },
+
+  // Keeps the leashes on what they are for, as it moves (`sq.sfLeash`: { x, y, z, r }, or null to roam; the fighter AI
+  // only reads it). In a Fleet Battle a squadron is held to its sector. In Deep Strike a squadron sent after bombers or
+  // guarding them is held to the bombers themselves, so coming back takes it to them, and one that holds is held to its
+  // area.
   moveLeashes(st, areas) {
     for (const sq of st.aiFighters) {
       if (sq.dead) continue;
@@ -314,6 +336,11 @@ export const aiMethods = {
           c = areaOf(sq, areas);
           r = c ? c.r : 0;
         }
+      }
+      if (this.kind === 'bf2_fleet_battle' && !this.flownByPilot(sq) && sq.sfSector !== undefined && !sq.sfStrike) {
+        const at = this.fleetSectors();
+        c = at[sq.sfSector % at.length];
+        r = SECTOR_LEASH;
       }
       if (!c) sq.sfLeash = null;
       else sq.sfLeash = Object.assign(sq.sfLeash || {}, { x: c.x, y: c.y, z: c.z || 0, r });
@@ -442,9 +469,9 @@ export const aiMethods = {
       // Fleet Battle: every squadron looks for enemy squadrons. Each has its own part of the battle (its sector) and
       // leans toward the enemies in it, so the fights are spread all over. Of the ships only the focus-fire corvettes
       // are worth attacking, when there are no enemy squadrons.
-      const points = this.bf2Sectors(squads.length);
-      for (const sq of pool) if (sq.sfSector === undefined) sq.sfSector = ++st.sectorSeq;
-      this.pairOff([...pool], enemyFighters, taken, give, (sq, at) => 0.5 * dist3(at, points[sq.sfSector % points.length]));
+      const points = this.fleetSectors();
+      for (const sq of squads) if (sq.sfSector === undefined) sq.sfSector = this.freeSector(st, points.length);
+      this.pairOff([...pool], enemyFighters, taken, give, (sq, at) => SECTOR_PULL * dist3(at, points[sq.sfSector % points.length]));
       const corvettes = enemy.escorts.filter(u => u && !u.dead && !u.hyper && u.sfFocus);
       if (corvettes.length) for (const sq of [...pool]) give(sq, 'attack', nearest(arrival(leadOf(sq)), corvettes));
       return;
