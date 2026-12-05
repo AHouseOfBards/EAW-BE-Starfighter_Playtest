@@ -214,7 +214,8 @@ export class PlayerFlightInput {
       toggleHelp: !lbHeld && justPressed(8), // View = Controls Menu
       togglePause: !lbHeld && justPressed(9), // Menu = Pause / Unpause (single player)
       menuHeld: !lbHeld && pressed(9), // Menu (Hold) = Live Scoreboard (multiplayer, which cannot pause)
-      openMenu: lbHeld && (justPressed(9) || justPressed(8)), // LB + Menu/View = Game Options / Quit Menu (MP & SP)
+      openMenu: lbHeld && justPressed(9), // LB + Menu = Game Options / Quit Menu (MP & SP)
+      scoreHeld: lbHeld && pressed(8), // LB + View (Hold) = Live Scoreboard (MP & SP)
       wingAttack: !lbHeld && justPressed(12), // D-Pad Up = Wing: Attack
       wingCover: !lbHeld && justPressed(13), // D-Pad Down = Wing: Cover Me
       wingForm: !lbHeld && justPressed(14), // D-Pad Left = Wing: Form Up

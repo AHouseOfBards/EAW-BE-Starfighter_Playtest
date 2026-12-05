@@ -2404,10 +2404,10 @@ export class UI {
         if (pad.openMenu) {
           this.holdLiveScoreboard('pad', false);
           this.game.toggleMenu();
-        } else if (this.game.lock || this.game.sfNet) {
-          this.holdLiveScoreboard('pad', !!pad.menuHeld);
-        } else if (pad.togglePause) {
-          this.game.togglePause();
+        } else {
+          const online = !!(this.game.lock || this.game.sfNet);
+          this.holdLiveScoreboard('pad', !!pad.scoreHeld || (online && !!pad.menuHeld));
+          if (!online && pad.togglePause) this.game.togglePause();
         }
         if (pad.toggleHud) {
           this.hideBattlefrontHud = !this.hideBattlefrontHud;

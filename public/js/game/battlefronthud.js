@@ -1830,6 +1830,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ['LB + X', 'Invert Pitch'],
             ['LB + Y', 'Toggle HUD'],
             ['LB + Menu', 'Options Menu'],
+            ['LB + View (Hold)', 'Scoreboard'],
             ['D-Pad Up', 'Wing: Attack'],
             ['D-Pad Down', 'Wing: Cover Me'],
             ['D-Pad Left', 'Wing: Form Up'],
