@@ -691,8 +691,8 @@ export class HangarPicker {
       }
     }
 
-    // LB + Menu/View opens the menu, as in flight; A or Menu alone launches
-    if (down(4) && (just(9) || just(8))) window.game?.toggleMenu?.();
+    // LB + Menu opens the menu, as in flight; A or Menu alone launches
+    if (down(4) && just(9)) window.game?.toggleMenu?.();
     else if (just(0) || just(9)) this.tryLaunch(this.selectedIdx);
     for (const i of [0, 8, 9, 12, 13, 14, 15]) this.padPrev[i] = down(i);
   }
