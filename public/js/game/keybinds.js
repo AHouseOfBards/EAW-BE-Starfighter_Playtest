@@ -82,7 +82,7 @@ export const ACTIONS = [
   { id: 'FLIGHT_LEVEL', page: 6, extra: { col: 1, row: 2 }, label: 'Auto-Level', keys: ['KeyR'] },
   { id: 'FLIGHT_INVERT', page: 6, extra: { col: 0, row: 3 }, label: 'Invert Pitch', keys: ['KeyI'] },
   { id: 'FLIGHT_SFOILS', page: 6, extra: { col: 1, row: 3 }, label: 'Toggle S-Foils', keys: ['KeyX'] },
-  { id: 'FLIGHT_CAMERA', page: 6, extra: { col: 0, row: 4 }, label: 'Camera View (Chase, Cockpit, Hull)', keys: ['KeyC'] },
+  { id: 'FLIGHT_CAMERA', page: 6, extra: { col: 0, row: 4 }, label: 'Camera View (Chase, Cockpit)', keys: ['KeyC'] },
   { id: 'FLIGHT_LOOK_BEHIND', page: 6, extra: { col: 1, row: 4 }, label: 'Look Behind (hold)', keys: ['KeyB'] },
   { id: 'FLIGHT_HUD', page: 6, extra: { col: 0, row: 5 }, label: 'Hide / Show HUD', keys: ['KeyH'] },
   { id: 'FLIGHT_CONTROLS', page: 6, extra: { col: 1, row: 5 }, label: 'Show Controls', keys: ['KeyK'] },
@@ -98,7 +98,9 @@ export const ACTIONS = [
   { id: 'FLIGHT_SQUAD_NEXT', page: 6, extra: { col: 1, row: 10 }, label: 'Next Squadron', keys: ['BracketRight'] },
   { id: 'FLIGHT_TARGET_ATTACKER', page: 6, extra: { col: 0, row: 11 }, label: 'Target My Attacker', keys: ['KeyG'] },
   { id: 'FLIGHT_TARGET_CYCLE', page: 6, extra: { col: 1, row: 11 }, label: 'Cycle Targets', keys: ['KeyF'] },
-  { id: 'FLIGHT_HERO_ABILITY', page: 6, extra: { col: 0, row: 12 }, label: 'Hero Ability', keys: ['KeyZ'] }
+  { id: 'FLIGHT_HERO_ABILITY', page: 6, extra: { col: 0, row: 12 }, label: 'Hero Ability', keys: ['KeyZ'] },
+  // Held with 0-9 in the Starfighter modes: the cinematic cameras (chaseview.js CINE_SHOTS)
+  { id: 'FLIGHT_CINEMA', page: 6, extra: { col: 1, row: 12 }, label: 'Cinematic Cameras (hold, then 0-9)', keys: ['KeyN'] }
 ];
 const byId = new Map(ACTIONS.map(a => [a.id, a]));
 

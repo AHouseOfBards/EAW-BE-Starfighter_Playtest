@@ -3185,6 +3185,8 @@ async function boot() {
     const mptest = params.has('mptest') ? { session: { on: () => () => {}, send() {}, broadcast() {} }, me: 0 } : null;
     new Game({
       ...(mptest ? { net: mptest, seed: +params.get('mptest') || 1 } : {}),
+      // (?seed=N: the same battle each time, for timing runs)
+      ...(params.has('seed') && !mptest ? { seed: +params.get('seed') >>> 0 } : {}),
       benchmark: bench,
       benchSpacing,
       benchPads: params.has('padfleet'),

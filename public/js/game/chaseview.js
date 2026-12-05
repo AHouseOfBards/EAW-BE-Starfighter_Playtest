@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { keysOf, keyName } from './keybinds.js';
 import { sbfLog } from './battlefrontlog.js';
 import { CockpitView } from './cockpitview.js';
+import { isFlightView } from './cinecams.js';
 
 const BLEND = 0.9;
 const LOOK = 0.0025;
@@ -45,6 +46,22 @@ const _box = new THREE.Box3(),
   // (the hull camera looks a little down at the craft's back)
   _hullTip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.2);
 const ease = t => t * t * (3 - 2 * t);
+
+// The cinematic cameras (cinecams.js) are placed in the craft's own size (ChaseView.fit), so each frames every craft
+// alike.
+// How fast the orbit camera goes round (radians a second), and how far ahead of the craft (seconds of flight) the
+// fly-by camera waits, how far to the side and above (craft sizes), and how far past it the craft goes (or how long a
+// craft that turned away is waited for, seconds) before the camera moves on ahead again.
+const ORBIT_PACE = 0.3;
+const FLYBY = { ahead: 1.2, side: 1.2, up: 0.4, past: 7, far: 60, wait: 4 };
+const UNDER_HIGH = 0.6;
+const _xAxis = new THREE.Vector3(1, 0, 0),
+  _cineUp = new THREE.Quaternion(),
+  _h1 = new THREE.Vector3(),
+  _h2 = new THREE.Vector3(),
+  _cEye = new THREE.Vector3(),
+  _cUp = new THREE.Vector3(),
+  _cQ = new THREE.Quaternion();
 
 // The speed streaks' pictures (ChaseView._makeVfxTexture), by kind.
 const vfxCanvases = new Map();
@@ -145,6 +162,7 @@ export class ChaseView {
       }
     }
     this.size = baseSize;
+    this.belly = minZOff;
     // Keep camera eye height modest relative to the ship's center so tall lower wings/hulls never clip off the bottom edge.
     this.height = Math.min(this.size * 0.95, Math.max(this.size * 0.25, maxZOff * 0.65));
     this.centerZOffset = Math.max(-0.4, Math.min(0.4, ((maxZOff + minZOff) * 0.35) / this.size)) * this.size;
@@ -204,6 +222,17 @@ export class ChaseView {
       document.exitPointerLock?.();
     }
     this.showReticle(false);
+  }
+
+  // The view cuts to the camera just chosen (ui.js cinemaShot): no blend from the one before.
+  cut() {
+    this.cockpitBlend = this.mode === 'cockpit' ? 1 : 0;
+    this.hullBlend = this.mode === 'hull' ? 1 : 0;
+    this.transferT = 1;
+    this.cineT = 0;
+    this.flyby = null;
+    this.chaseHead = undefined;
+    this.chasePitch = undefined;
   }
 
   beginTransferGlide(cam) {
@@ -408,7 +437,8 @@ export class ChaseView {
     const sk = this.skim || 0;
     const spd = (this.speedNorm || 0) + sk * 0.6;
     const entryGate = this.k >= 0.96 ? Math.min(1, (this.k - 0.96) / 0.04) : 0;
-    const inFlight = this.on && (this.mode === 'chase' || this.mode === 'cockpit' || this.mode === 'hull') && entryGate > 0.01;
+    // (no streaks on a cinematic camera: they are drawn round the pilot's own view of the way ahead)
+    const inFlight = this.on && isFlightView(this.mode) && !this.mode.startsWith('cine') && entryGate > 0.01;
 
     if (!inFlight) {
       group.visible = false;
@@ -635,11 +665,12 @@ export class ChaseView {
     }
 
     if (this.baseFov && cam.updateProjectionMatrix) {
-      const isFlight = this.on && (this.mode === 'chase' || this.mode === 'cockpit' || this.mode === 'hull');
-      const targetFov = isFlight
+      const isFlight = this.on && isFlightView(this.mode),
+        cine = isFlight && this.mode.startsWith('cine');
+      const targetFov = isFlight && !cine
         ? this.baseFov - 4 + (this.speedNorm * 10 + this.boosting * 16 + this.accelNorm * 8 + (this.skim || 0) * 4) * FEEL
         : this.baseFov;
-      const targetNear = isFlight ? (this.cockpitBlend > 0.5 ? 0.12 : this.hullBlend > 0.05 ? 0.25 : 1.5) : this.baseNear;
+      const targetNear = isFlight ? (this.cockpitBlend > 0.5 ? 0.12 : this.hullBlend > 0.05 ? 0.25 : cine ? 0.5 : 1.5) : this.baseNear;
       const projLerp = this.paused ? 0 : Math.min(1, 1 - Math.exp(-11 * dtReal));
       if (this.curFov === undefined) this.curFov = cam.fov || this.baseFov;
       if (!this.paused && Math.abs(this.curFov - targetFov) > 0.04) {
@@ -665,7 +696,7 @@ export class ChaseView {
     }
     const p = this.pivot,
       fp = this.flightPose;
-    if (fp && (this.mode === 'chase' || this.mode === 'cockpit' || this.mode === 'hull')) {
+    if (fp && isFlightView(this.mode)) {
       const ch = Math.cos(fp.heading),
         sh = Math.sin(fp.heading),
         cp = Math.cos(fp.pitch),
@@ -840,6 +871,12 @@ export class ChaseView {
       const hT = ease(this.hullBlend);
       const desiredEye = _from.lerpVectors(_eye, _cpEye, cpT).lerp(_hullEye, hT);
       const desiredQ = _chaseQ.clone().slerp(_cpQ, cpT).slerp(_hullQ, hT);
+      if (this.mode.startsWith('cine')) {
+        this.cineT = (this.cineT || 0) + (isPaused ? 0 : dtReal);
+        this.cinePose(cam, +this.mode.slice(4), p, fp, cu);
+        desiredEye.copy(_cEye);
+        desiredQ.copy(_cQ);
+      }
 
       // Smoothly blend RTS entry swoop AND/or wingman/squadron transfer glide
       if (enterS < 0.999) {
@@ -903,6 +940,77 @@ export class ChaseView {
     _at.set(lx + (_at.x - lx) * s, ly + (_at.y - ly) * s, lz + (_at.z - lz) * s);
     cam.up.set(0, 0, 1);
     cam.lookAt(_at);
+  }
+
+  // A cinematic camera's place and turn (into _cEye and _cQ) for the craft at `p`, with _fwd, _up and _right its own
+  // axes and `cu` the chase view's lagging up. The camera is left where it was.
+  cinePose(cam, shot, p, fp, cu) {
+    const s = this.size;
+    _cEye.set(p.x, p.y, p.z);
+    _cUp.copy(_up);
+    let look = true;
+    if (shot === 4) {
+      // just under and behind the craft, looking ahead along its belly: tipped up so the craft sits in the top part of
+      // the frame (above the middle by UNDER_HIGH of the half-height), however wide the screen
+      const back = s * 0.9,
+        below = Math.max(s * 0.3, s * 0.1 - (this.belly ?? -s * 0.3)),
+        half = ((cam.fov || 50) * Math.PI) / 360;
+      _cEye.addScaledVector(_fwd, -back).addScaledVector(_up, -below);
+      _cQ.copy(_shipQ).multiply(_cineUp.setFromAxisAngle(_xAxis, Math.atan2(below, back) - half * UNDER_HIGH));
+      look = false;
+    } else if (shot === 5) {
+      // straight behind, fixed to the craft
+      _cEye.addScaledVector(_fwd, -s * 3.2).addScaledVector(_up, s * 0.1);
+      _cQ.copy(_shipQ);
+      look = false;
+    } else if (shot === 6) {
+      // slowly round the craft, level with it
+      _h1.copy(_fwd).addScaledVector(cu, -_fwd.dot(cu));
+      if (_h1.lengthSq() < 1e-6) _h1.copy(_right);
+      _h1.normalize();
+      _h2.crossVectors(cu, _h1);
+      const a = Math.PI + this.cineT * ORBIT_PACE;
+      _cEye.addScaledVector(_h1, Math.cos(a) * s * 4.2).addScaledVector(_h2, Math.sin(a) * s * 4.2).addScaledVector(cu, s * 0.7);
+      _cUp.copy(cu);
+    } else if (shot === 7 || shot === 8) {
+      // high above or far below, the craft's nose to the top of the frame
+      _cEye.addScaledVector(_up, (shot === 7 ? 1 : -1) * s * 6.5).addScaledVector(_fwd, -s * 1.0);
+      _cUp.copy(_fwd);
+    } else if (shot === 9) {
+      // out ahead, looking back at the craft coming on
+      _cEye.addScaledVector(_fwd, s * 5).addScaledVector(_up, s * 0.7);
+    } else {
+      // still, ahead of the craft and off to one side: it streaks past, then the camera waits further on
+      const f = this.flyby,
+        dx = f ? p.x - f.x : 0,
+        dy = f ? p.y - f.y : 0,
+        dz = f ? p.z - f.z : 0;
+      if (!f || dx * _fwd.x + dy * _fwd.y + dz * _fwd.z > s * FLYBY.past || dx * dx + dy * dy + dz * dz > (s * FLYBY.far) ** 2 || this.cineT - f.at > FLYBY.wait) {
+        const side = (this.flybySide = -(this.flybySide || -1)),
+          ahead = Math.max(s * 8, (fp.speed || 0) * FLYBY.ahead);
+        this.flyby = {
+          x: p.x + _fwd.x * ahead + _right.x * side * s * FLYBY.side + cu.x * s * FLYBY.up,
+          y: p.y + _fwd.y * ahead + _right.y * side * s * FLYBY.side + cu.y * s * FLYBY.up,
+          z: p.z + _fwd.z * ahead + _right.z * side * s * FLYBY.side + cu.z * s * FLYBY.up,
+          at: this.cineT
+        };
+      }
+      _cEye.set(this.flyby.x, this.flyby.y, this.flyby.z);
+      _cUp.copy(cu);
+    }
+    if (look) {
+      const keepPos = _h1.copy(cam.position),
+        keepQ = _cQ.copy(cam.quaternion),
+        keepUp = _h2.copy(cam.up);
+      cam.position.copy(_cEye);
+      cam.up.copy(_cUp);
+      cam.lookAt(p.x, p.y, p.z);
+      const q = cam.quaternion.clone();
+      cam.position.copy(keepPos);
+      cam.up.copy(keepUp);
+      cam.quaternion.copy(keepQ);
+      _cQ.copy(q);
+    }
   }
 
   aimPoint(cam, z, far, out) {

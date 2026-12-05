@@ -38,6 +38,8 @@ const PAD_ACTIONS = {
   targetLock: 'FLIGHT_TARGET',
   lockNearest: 'FLIGHT_NEAREST',
   toggleCamera: 'FLIGHT_CAMERA',
+  cinePrev: 'FLIGHT_CINEMA',
+  cineNext: 'FLIGHT_CINEMA',
   toggleHud: 'FLIGHT_HUD',
   toggleSFoils: 'FLIGHT_SFOILS',
   heroAbility: 'FLIGHT_HERO_ABILITY',
@@ -66,7 +68,7 @@ export class PlayerFlightInput {
     this.boosting = false;
     this.boostVisual = 0; // smoothed 0..1 for FOV & speed-streaks
     this.boostLockout = false;
-    this.cameraMode = 'chase'; // 'chase' | 'cockpit' | 'hull'
+    this.cameraMode = 'chase'; // 'chase' | 'cockpit' | 'hull' | 'cine<digit>' (a cinematic camera: chaseview.js CINE_SHOTS)
     this.invertPitch = false;
     this.notch = false; // the throttle's best-turn notch (Starfighter modes; ui.js sets it)
     this.notchPush = 0; // how far the throttle has been pushed while held at the notch
@@ -94,7 +96,8 @@ export class PlayerFlightInput {
     try {
       if (typeof localStorage === 'undefined') return;
       localStorage.setItem('sbf.invertPitch', this.invertPitch ? '1' : '0');
-      localStorage.setItem('sbf.cameraMode', this.cameraMode);
+      // (a cinematic camera is not kept: the next flight starts in the view the camera key last chose)
+      if (!this.cameraMode.startsWith('cine')) localStorage.setItem('sbf.cameraMode', this.cameraMode);
     } catch {}
   }
 
@@ -128,13 +131,13 @@ export class PlayerFlightInput {
   }
 
   // Polls the controller being played with (activePad, padcursor.js).
-  // Layout (Squadrons / BFII Aviator):
-  // - Left Stick: Y = Throttle up/down, X = Roll
-  // - Right Stick: X = Yaw, Y = Pitch
-  // - RT (7): Fire Blasters, RB (5): Proton Torpedo, LB (4): Boost, LT (6): Target Lock
-  // - Y (3): Toggle 1st/3rd Camera, X (2): S-Foils, B (1): Look Behind, A (0): Auto-Level
+  // Layout (each button's action is beside it in `actions` below; LB (4) held is the modifier):
+  // - Left Stick: Y = Throttle up/down, X = Roll; Right Stick: X = Yaw, Y = Pitch (LB held: free look)
+  // - RT (7): Fire Blasters, RB (5): Torpedo / alternate fire, LT (6): Target Ahead, L3 (10): Boost, R3 (11): Look Behind
+  // - Y (3): Camera View, X (2): S-Foils, B (1): Auto-Level (tap), A (0): Cycle Hardpoint
   // - D-Pad Up (12): Attack My Target, Down (13): Cover Me, Left (14): Form Up, Right (15): Cycle Formation
-  // - R3 (11): Cycle Hardpoint, Back/View (8): Controls Help
+  // - View (8): Controls Help, Menu (9): Pause; LB + D-Pad Left/Right: hop squadron, or the cinematic cameras in the
+  //   Starfighter modes
   pollGamepad(dt, gamepads = null, paused = false) {
     const pads = gamepads || (typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : null);
     const pad = pads ? activePad(pads) : null;
@@ -222,7 +225,10 @@ export class PlayerFlightInput {
       wingFormation: !lbHeld && justPressed(15), // D-Pad Right = Cycle Formation
       wingSpacing: lbHeld && (justPressed(12) || justPressed(13)), // LB + D-Pad Up/Down = Cycle Spacing
       hopSquadPrev: lbHeld && justPressed(14), // LB + D-Pad Left = Prev Squadron
-      hopSquadNext: lbHeld && justPressed(15) // LB + D-Pad Right = Next Squadron
+      hopSquadNext: lbHeld && justPressed(15), // LB + D-Pad Right = Next Squadron
+      // (the same buttons step through the cinematic cameras in the Starfighter modes, where there is no squadron to hop to)
+      cinePrev: lbHeld && justPressed(14), // LB + D-Pad Left = Previous Cinematic Camera
+      cineNext: lbHeld && justPressed(15) // LB + D-Pad Right = Next Cinematic Camera
     };
 
     // (a control Flight Academy has not taught yet does nothing: keybinds.js actionAllowed)
@@ -299,9 +305,19 @@ export class PlayerFlightInput {
     return this.sFoils;
   }
 
-  toggleCameraMode() {
-    // chase, then cockpit, then the hull camera on the craft's back, then chase again
-    this.cameraMode = this.cameraMode === 'chase' ? 'cockpit' : this.cameraMode === 'cockpit' ? 'hull' : 'chase';
+  // The camera key: chase, then cockpit, then (outside the Starfighter modes, `sf` false) the hull camera on the craft's
+  // back, then chase again. In the Starfighter modes the hull camera is one of the cinematic cameras instead, and the key
+  // brings any of them back to the chase view.
+  toggleCameraMode(sf = false) {
+    const m = this.cameraMode;
+    this.cameraMode = m === 'chase' ? 'cockpit' : m === 'cockpit' && !sf ? 'hull' : 'chase';
+    this.savePreferences();
+    sbfLog('Camera', `switched to ${this.cameraMode} view`);
+    return this.cameraMode;
+  }
+
+  setCameraMode(mode) {
+    this.cameraMode = mode;
     this.savePreferences();
     sbfLog('Camera', `switched to ${this.cameraMode} view`);
     return this.cameraMode;
