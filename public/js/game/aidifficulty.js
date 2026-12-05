@@ -42,6 +42,14 @@ export const DIFFICULTY = {
     runTurnEvery: 2.4, // ...and about how many seconds apart the swings are
     extendCurve: 0, // radians a second it keeps turning through the break after a pass
     breakHelix: 0, // units of corkscrew a craft weaves into a break or a missile dodge (0: a clean turn)
+    // Against a human pilot (starfighter modes only: its target, its pursuer or the craft it just passed is flown by a person)
+    humanPace: 0.7, // share of its top speed it flies at (a Tri-fighter, 235, then flies under an ARC-170's 180)...
+    humanPaceHit: 0.76, // ...and while the pilot has just hit it
+    humanBoostUse: 0, // chance to boost then
+    humanExtendScale: 0.65, // multiplies extendScale: how long it runs after a pass
+    humanRunWeave: 0.2, // runWeave then
+    humanRunTurnEvery: 4.5, // runTurnEvery then: a long steady course the pilot can follow
+    humanJinkScale: 1, // multiplies jinkInterval: how seldom it reverses a break
     // Battle awareness
     teamwork: 0.15, // chance to pincer a shared target, or turn onto the tail of whoever is chasing a friend
     isolationBias: 0, // 0..1: how much targeting favours enemies far from their allies, and damaged ones
@@ -101,6 +109,14 @@ export const DIFFICULTY = {
     runTurnEvery: 1.6,
     extendCurve: 0.05,
     breakHelix: 15,
+    // Against a human pilot (starfighter modes only: its target, its pursuer or the craft it just passed is flown by a person)
+    humanPace: 0.84, // share of its top speed it flies at...
+    humanPaceHit: 0.92, // ...and while the pilot has just hit it
+    humanBoostUse: 0.25, // chance to boost then
+    humanExtendScale: 0.85, // multiplies extendScale: how long it runs after a pass
+    humanRunWeave: 0.5, // runWeave then
+    humanRunTurnEvery: 2.4, // runTurnEvery then: a long steady course the pilot can follow
+    humanJinkScale: 1.5, // multiplies jinkInterval: how seldom it reverses a break
     teamwork: 0.5,
     isolationBias: 0.5,
     dragChance: 0.4,
@@ -156,6 +172,14 @@ export const DIFFICULTY = {
     runTurnEvery: 0.75,
     extendCurve: 0.6,
     breakHelix: 75,
+    // Against a human pilot (starfighter modes only: its target, its pursuer or the craft it just passed is flown by a person)
+    humanPace: 1, // share of its top speed it flies at (unchanged)...
+    humanPaceHit: 1, // ...and while the pilot has just hit it
+    humanBoostUse: 0.9, // chance to boost then
+    humanExtendScale: 1, // multiplies extendScale: how long it runs after a pass
+    humanRunWeave: 1, // runWeave then
+    humanRunTurnEvery: 0.75, // runTurnEvery then: a long steady course the pilot can follow
+    humanJinkScale: 1, // multiplies jinkInterval: how seldom it reverses a break
     teamwork: 0.95,
     isolationBias: 1,
     dragChance: 0.85,
@@ -206,3 +230,25 @@ export function difficultyOf(world, u) {
 }
 
 export const skillOf = (world, u) => DIFFICULTY[difficultyOf(world, u)];
+
+// The row a craft flies at while it is dealing with a human pilot `foe` (a starfighter mode; one flown by a person):
+// the human* knobs replace the plain ones, so a pilot gets runs and breaks that are easy to follow. Against anyone else
+// it is the plain row. (One derived row per difficulty, kept.)
+const humanRows = new WeakMap();
+export function skillVs(world, u, foe) {
+  const row = skillOf(world, u);
+  if (!foe || foe.dead || !world.starfighterMode || !world.isPossessed?.(foe) || row.humanPace === undefined) return row;
+  let v = humanRows.get(row);
+  if (!v) {
+    v = Object.assign({}, row, {
+      boostUse: row.humanBoostUse,
+      extendScale: row.extendScale * row.humanExtendScale,
+      runWeave: row.humanRunWeave,
+      runTurnEvery: row.humanRunTurnEvery,
+      jinkInterval: row.jinkInterval * row.humanJinkScale,
+      vsHuman: true
+    });
+    humanRows.set(row, v);
+  }
+  return v;
+}
