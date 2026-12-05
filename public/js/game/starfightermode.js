@@ -15,6 +15,9 @@ import { isGun } from './sfheat.js';
 const ORDNANCE = /TORPEDO|MISSILE|BOMB|ROCKET/i;
 import { starfighterProfileForType } from './starfighterdefs.js';
 import { fleetMethods, sfFleetSpan, DS_LAUNCH_FIGHTER_GAP, LAUNCH_FIGHTER_GAP } from './starfighterfleet.js';
+
+// How far above and below the battle's middle craft may fly in Flash Action, Deep Strike and the other modes, at least.
+const SF_ZROOM = 1600;
 import { aiMethods } from './starfighterai.js';
 import { deepStrikeMethods, DS_STRIKE_EVERY, DS_STRIKE_HOLD, DS_STRIKE_TIME } from './deepstrike.js';
 import { bf2Methods, BF2_TICKETS } from './bf2fleet.js';
@@ -393,6 +396,12 @@ export class StarfighterMode {
     const activeTeams = w.teams.filter(t => !t.mapSide && w.players.some(p => p.id >= 0 && p.team === t));
     this.teams = activeTeams.slice(0, 2);
     if (this.teams.length < 2) return;
+    // Room to fight above and below the battle's middle (a Fleet Battle works out its own from its stacked ships): the
+    // leashes are never narrower than SF_ZROOM, and widen further for any ship that reaches beyond (widenZLeash).
+    if (this.kind !== 'bf2_fleet_battle') {
+      this.zLeashHalf = SF_ZROOM;
+      this.applyZLeash();
+    }
 
     // Remove all vanilla skirmish starbases, build pads, turrets, mining asteroids, merchant docks, sensor nodes, and neutral structures.
     // Keep only visual environmental props (Nebulas, Ion Storms, Asteroid Fields).

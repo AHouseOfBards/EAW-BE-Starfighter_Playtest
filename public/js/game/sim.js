@@ -1426,6 +1426,8 @@ export class Unit {
       this.hitZ = (b.max.z + b.min.z) * 0.5 * s;
       this.hitF = -(b.max.y + b.min.y) * 0.5 * s;
       this.hitL = (b.max.x + b.min.x) * 0.5 * s;
+      // (a starfighter mode's ship whose model came in after it was placed: craft can still reach all of it)
+      if (this.sfRole && w.starfighterMode?.widenZLeash) w.starfighterMode.widenZLeash((this.z || 0) + this.hitZ + this.hitC, (this.z || 0) + this.hitZ - this.hitC);
     }
     // (In the Starfighter modes a Starbase's shots stop on the hull a pilot sees, the surface crashes use
     // (meshStepNormal): a mod's own collision mesh for one can sit far outside it.)

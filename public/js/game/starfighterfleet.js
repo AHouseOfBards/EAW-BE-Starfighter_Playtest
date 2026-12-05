@@ -504,9 +504,10 @@ export const fleetMethods = {
       const fl = floorAt(this.world, x, y);
       if (Number.isFinite(fl)) {
         u.z = Math.max(u.z || 0, fl + (u.hitC || 0) - (u.hitZ || 0));
-        this.widenZLeash(u.z + (u.hitC || 0));
         u.syncObj?.();
       }
+      // craft can fly over and under the whole of every ship, however tall
+      this.widenZLeash((u.z || 0) + (u.hitZ || 0) + (u.hitC || 0), (u.z || 0) + (u.hitZ || 0) - (u.hitC || 0));
     }
     u.sfStation = { x, y, baseX: x, baseY: y, heading, flankSign, patrolPhase: simRandom() * Math.PI * 2 };
     u.setOrder({ kind: 'idle', face: heading });
