@@ -18,7 +18,7 @@ own copy of the game.
 
 ## Coming next
 
-Five updates are planned after launch. The order may change as we test.
+Five updates are planned after launch. The order may change as I test.
 
 **Update 1**
 
