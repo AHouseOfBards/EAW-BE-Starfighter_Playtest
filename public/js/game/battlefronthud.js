@@ -396,7 +396,7 @@ export class BattlefrontHUD {
       st.textContent = `#hud > :not(#minimap):not(#messages) { transition: opacity 0.38s ease; }
 body.sbf-flight #hud > :not(#minimap):not(#messages) { opacity: 0 !important; pointer-events: none !important; }
 body.sbf-flight #messages { top: var(--sf-messages-top, calc(var(--unit) * 44)); }
-body.sbf-hud-hidden #minimap, body.sbf-hud-hidden .chase-reticle { opacity: 0 !important; pointer-events: none !important; }
+body.sbf-hud-hidden #minimap, body.sbf-hud-hidden #messages, body.sbf-hud-hidden .chase-reticle { opacity: 0 !important; pointer-events: none !important; }
 .sbf-hud { transition: opacity 0.38s ease; }
 body.sbf-cinematic #hud > *, body.sbf-cinematic #buildTag, body.sbf-cinematic .objective-panel, body.sbf-cinematic #view canvas.overlay,
 body.sbf-cinematic .chase-reticle { display: none !important; }`;
