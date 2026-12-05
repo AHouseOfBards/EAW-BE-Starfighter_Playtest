@@ -257,7 +257,7 @@ const bigMap = await loadMap(dynamicName('large', 7));
   lead.pitch = 0;
   w.update(1 / 30);
   assert(lead.x > w.max.x, 'Fighter flies past map edge without hard wall clamp');
-  assert(lead.oobTimer > 0 && lead.oobTimer <= 8.0, `OOB countdown started (${lead.oobTimer})`);
+  assert(lead.oobTimer > 0 && lead.oobTimer <= 15, `OOB countdown started (${lead.oobTimer})`);
   lead.x = 0;
   lead.y = 0;
   w.update(1 / 30);

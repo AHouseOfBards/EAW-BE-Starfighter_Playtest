@@ -40,6 +40,7 @@ const { dynamicName } = await import('../public/js/game/dynamicmap.js');
 const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
 const { StarfighterMode } = await import('../public/js/game/starfightermode.js');
+const { sfRoleBall } = await import('../public/js/game/starfighterdefs.js');
 const F = await import('../public/js/game/sffactions.js');
 const { UNITS_PER_METRE, sfShipScale } = await import('../public/js/game/shipscale.js');
 
@@ -87,7 +88,9 @@ const metres = new Map();
         assert(u.isFighter && longest > 5 * UNITS_PER_METRE && longest < 60 * UNITS_PER_METRE, `${name} is ${(longest / UNITS_PER_METRE).toFixed(1)} m`);
         // the same rule for how near a shot must pass, for every craft
         assert(u.collBall >= 14 && u.collBall <= Math.max(26, longest * 0.55 + 1e-6), `${name}: hit within ${u.collBall.toFixed(1)}`);
-        assert(u.collBall >= Math.min(26, longest) - 1e-6, `${name}: hit anywhere near its hull`);
+        // (a mod's craft takes the sphere of the base craft of its role, which still takes in its whole hull)
+        if (sfRoleBall(u.type)) assert(u.collBall >= longest * 0.5 - 1e-6, `${name}: hit anywhere on its hull`);
+        else assert(u.collBall >= Math.min(26, longest) - 1e-6, `${name}: hit anywhere near its hull`);
         assert(u.craftSize > 0.3 && u.craftSize < 5);
         metres.set(u.type.str('Space_Model_Name').toLowerCase(), ['x', 'y', 'z'].map(a => size(u, a) / UNITS_PER_METRE));
       }

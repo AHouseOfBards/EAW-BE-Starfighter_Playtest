@@ -55,7 +55,7 @@ const DS_SCREEN_SLOTS = ['cruiser', 'frigate', 'escortFrigate', 'corvette'];
 // What a whole bomber strike does to each kind of objective, as a share of everything it can take: every bomber with
 // all its torpedoes home. Two strikes destroy a cruiser (one leaves it badly damaged), and one destroys a transport or
 // a convoy's light escort. The phase two systems count together, and the last phase's target by its hull.
-export const DS_STRIKE = { cruiser: 0.8, escort: 1.08, transport: 1.09, systems: 0.9, capital: 0.8, station: 0.44 };
+export const DS_STRIKE = { cruiser: 0.8, escort: 1.08, transport: 1.01, systems: 0.9, capital: 0.8, station: 0.44 };
 // A strike bomber has done its part of that once this many of its torpedoes have hit.
 export const DS_STRIKE_HITS = 2;
 // Any other hit of a strike bomber's on them, its guns' above all, does this share of its usual damage.
@@ -165,7 +165,7 @@ const DS_MOD = {
     gunsScale: 0.25,
     escortGuns: 0.14,
     intercept: 1.6,
-    strike: { cruiser: 0.8, escort: 1.2, transport: 1.3, systems: 0.56, stationSystems: 0.62, capital: 0.39, station: 0.87 }
+    strike: { cruiser: 0.8, escort: 1.2, transport: 1.3, systems: 0.56, stationSystems: 0.62, capital: 0.39, station: 1.1 }
   }
 };
 function dsTune() {

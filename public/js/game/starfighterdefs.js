@@ -650,6 +650,32 @@ export const STARFIGHTER_PROFILES = {
   }
 };
 
+// The radius of the sphere a shot must touch to hit each base craft (shipscale.js sfCraftBall of its model), by flight
+// profile. A mod's craft takes its profile's: the size of a mod's model, and its wingspan, would otherwise make the
+// craft of one side bigger targets than the base game's craft of the same role are.
+const SF_BALL = {
+  xwing: 22,
+  hero_xwing: 22,
+  ywing: 26,
+  bwing: 26,
+  awing: 14,
+  vwing: 14,
+  z95: 22.28,
+  z95_underworld: 22.28,
+  tiebomber: 18.48,
+  tiedefender: 16.13,
+  tiephantom: 17.47,
+  tiescout: 15.12,
+  interceptor: 15.46,
+  light: 14.78
+};
+
+// The hit sphere of a mod's craft `type` (0 when its profile has none: it keeps the one its model gives). sim.js widens it
+// for a craft longer than twice it.
+export function sfRoleBall(type) {
+  return type?._sfModelMetres ? SF_BALL[starfighterProfileForType(type).id] || 0 : 0;
+}
+
 export function starfighterProfileForType(type) {
   if (!type) return STARFIGHTER_PROFILES.xwing;
   if (typeof type === 'object' && type._sbfProfile) return type._sbfProfile;
@@ -882,7 +908,8 @@ export function starfighterCapabilities(unit) {
   const hasSFoils = starfighterHasSFoils(unit);
   const ionAlt = !!unit?.hardpoints && sfIonOnly(unit);
   const hasTorpHp = !!unit?.hardpoints?.some(h => h.isWeapon && h.alive && h.proj && /TORPEDO|MISSILE/i.test(h.proj.name));
-  const canTorp = !ionAlt && !!(hasTorpHp || profile.canTorp);
+  // (in the Starfighter modes only as the base craft of its role carries them: sim.js fireFighterWeapons)
+  const canTorp = !ionAlt && !!((unit?.world?.starfighterMode ? false : hasTorpHp) || profile.canTorp);
   return {
     profile,
     hasSFoils,
