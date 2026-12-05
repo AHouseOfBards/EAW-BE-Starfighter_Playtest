@@ -2744,12 +2744,14 @@ export class Renderer {
         cam.updateProjectionMatrix();
       }
     }
-    // The hull camera sits on the pilot's own craft, so it needs a near plane as close as the cockpit's; the world is
-    // drawn with WORLD_NEAR all the same and the own craft alone after it, on COCKPIT_LAYER with the close near plane.
-    const hullCam = !pitShown && !!world && (this.chase?.hullBlend || 0) > 0.05 && pitNear < WORLD_NEAR,
+    // The world is never drawn with a near plane closer than WORLD_NEAR (a hidden cockpit's or a cinematic camera's
+    // close one would leave far ships flickering). The hull camera sits on the pilot's own craft, so that craft is
+    // drawn alone after the world, on COCKPIT_LAYER with the close near plane.
+    const nearWorld = !pitShown && !!world && pitNear < WORLD_NEAR,
+      hullCam = nearWorld && (this.chase?.hullBlend || 0) > 0.05,
       ownUnit = hullCam && world.possessedEntityId ? world.units.find(x => x.id === world.possessedEntityId) : null,
       ownObj = ownUnit && !ownUnit.dead && ownUnit.obj?.visible && ownUnit.obj.parent === this.scene ? ownUnit.obj : null;
-    if (hullCam) {
+    if (nearWorld) {
       cam.near = WORLD_NEAR;
       cam.updateProjectionMatrix();
     }
@@ -2768,7 +2770,7 @@ export class Renderer {
       this.scene.matrixWorldAutoUpdate = true;
       this.instances.restore();
     } else r.render(this.scene, cam);
-    if (hullCam) {
+    if (nearWorld) {
       cam.near = pitNear;
       cam.updateProjectionMatrix();
       if (ownObj) {
