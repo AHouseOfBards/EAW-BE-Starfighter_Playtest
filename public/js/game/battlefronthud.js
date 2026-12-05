@@ -479,6 +479,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       torpAmmo,
       accelNorm = 0,
       cockpitBlend = 0,
+      hullBlend = 0,
       threatOnSix,
       hideHud,
       paused,
@@ -642,8 +643,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       }
     }
 
-    // 0c. 3rd-Person Nose-Aligned Convergence Crosshair (eliminates parallax offset while banking/diving)
-    if (!hideHud && cockpitBlend < 0.5 && fighter && camera) {
+    // 0c. 3rd-Person Nose-Aligned Convergence Crosshair (eliminates parallax offset while banking/diving); not on the
+    // hull camera, whose view is the nose's own (the reticle is the aim)
+    if (!hideHud && cockpitBlend < 0.5 && hullBlend < 0.5 && fighter && camera) {
       const ch = Math.cos(fighter.heading || 0),
         sh = Math.sin(fighter.heading || 0),
         cp = Math.cos(fighter.pitch || 0),
