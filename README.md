@@ -14,7 +14,7 @@ own copy of the game.
   select.
 - In Fleet Battle, starfighters fight between two full-size fleets, 30 ships a side led by each faction's best-known
   capital ships, with 32 squadrons a side (or 16, in the advanced options).
-- Three camera views while you fly: chase, cockpit, and a hull camera fixed to your craft's back for cinematic shots.
+- Chase and cockpit views while you fly, plus eight cinematic cameras, such as an orbit and a fly-by.
 
 ## Coming next
 
