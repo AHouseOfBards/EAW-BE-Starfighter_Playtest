@@ -4,7 +4,7 @@
 // burst-fire cadence, and true 3D altitude bands while preserving vanilla RTS orders & lockstep determinism.
 
 import { sbfThrottle } from './battlefrontlog.js';
-import { skillOf } from './aidifficulty.js';
+import { skillOf, skillVs } from './aidifficulty.js';
 import { meshHitNormal, solidOf } from './collmesh.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
 import { floorAt } from './sffloor.js';
@@ -1084,6 +1084,10 @@ function governSpeed(world, u, fg, skill, dir, top, dt) {
       cruising = stepCruise(world, u, dt, { top, ready: !!dir.cruise, load, boosting, firing: !!dir.fireAt });
     // (a leader a little slower than it could, so the craft forming up on it can catch up)
     if (cruising) dir.want = Math.max(dir.want, dir.follow ? Math.min(cruising, asked) : cruising * 0.94);
+    // Dealing with a human pilot, it flies no faster than its difficulty's humanPace, or humanPaceHit just after a hit
+    // (aidifficulty.js), so a pilot at full throttle closes. A missile dodge is as fast as it likes.
+    if (skill.vsHuman && !(fg.evadeTimer > 0 && fg.evadeMode === 'missile'))
+      dir.want = Math.min(dir.want, top * (world.time - (u.lastHitTime ?? -99) > HUMAN_SHOT_MEMORY ? skill.humanPace : skill.humanPaceHit));
   }
   return dir;
 }
@@ -1124,6 +1128,9 @@ const LEASH_IN = 0.8,
   LEASH_TAKE = 0.9;
 const PLANS = ['jink', 'turn', 'brake_trap', 'spiral', 'drag', 'run'];
 
+// The craft a craft is dealing with right now: whoever it is evading, the one it just passed, or its target.
+const foeOf = fg => (fg.evadeTimer > 0 ? fg.evadeThreat : fg.extendTimer > 0 ? fg.extendFrom : fg.foe);
+const HUMAN_SHOT_MEMORY = 1; // seconds after a hit that it counts as under fire
 const flownByPerson = (world, u) => (world.isPossessed ? world.isPossessed(u) : !!(world.possessedEntityId && u.id === world.possessedEntityId));
 const between = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
 
@@ -1700,7 +1707,7 @@ export function evaluateFotGFlightAI(world, u, dt, ctx) {
     // (above a planet or moon below the battle, where it is going and where it is: sffloor.js)
     if (Number.isFinite(dir.gz)) dir.gz = Math.max(dir.gz, floorAt(world, dir.gx, dir.gy), floorAt(world, u.x, u.y));
   }
-  return governSpeed(world, u, fg, skillOf(world, u), dir, ctx.top, dt);
+  return governSpeed(world, u, fg, skillVs(world, u, foeOf(fg)), dir, ctx.top, dt);
 }
 
 function evaluateDirective(world, u, dt, ctx) {
@@ -1710,7 +1717,7 @@ function evaluateDirective(world, u, dt, ctx) {
   const sf = !!world.starfighterMode;
   const leash = sf ? leashOf(u, fg, squad) : null;
   const profile = shipRoleProfile(u);
-  const skill = aiSkillForUnit(world, u);
+  const skill = skillVs(world, u, foeOf(fg));
   const idx = squad ? Math.max(0, squad.fighters.indexOf(u)) : 0;
   // A bomber squadron still on its way to the ship it was sent at (an attack order, not yet in range of it).
   const dashTo =
@@ -2258,6 +2265,8 @@ function evaluateDirective(world, u, dt, ctx) {
       }
     }
   }
+
+  fg.foe = dogfightTarget;
 
   // State: ATTACK_RUN (Capital Ship / Non-Squadron Target, smooth dive curves & grazing fly-past climb-outs.)
   if (sf && !dogfightTarget && squad && !squad.direct && !bomberRole) {

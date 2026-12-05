@@ -397,7 +397,7 @@ export const SENT = {
     'flakTimer', 'jumpPoint', 'kind', 'lossDue', 'lossPlan', 'lossSide', 'matchLive', 'morale', 'nextArrive', 'nextDepart',
     'nextJumpAt', 'obstaclesAt', 'offenseRound', 'openingUntil', 'phase', 'phaseTimer', 'playerState',
     'preMatchTimer', 'preMatchWait', 'relief', 'scenesLost', 'started', 'storyAt', 'storySeq', 'strikeDueAt',
-    'teamState', 'teams', 'ticketDebt', 'tickets', 'time', 'variant', 'victoryNearFired'
+    'teamState', 'teams', 'ticketDebt', 'tickets', 'time', 'variant', 'victoryNearFired', 'zLeashHalf'
   ]),
   side: new Set([
     'aiBombers', 'aiFighters', 'aiHeroCooldown', 'aiPilots', 'aiWaveSeq', 'anchor', 'attacking', 'capitals',
