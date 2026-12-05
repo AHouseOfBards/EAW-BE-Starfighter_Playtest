@@ -4,6 +4,9 @@
 import { getModelData } from '../model.js';
 import { craftEngines, livePoints, rearOf } from './sfengines.js';
 
+// Acceleration of every ship and craft in the starfighter modes, against the RTS.
+export const SF_ACCEL = 1.15;
+
 export const STARFIGHTER_PROFILES = {
   xwing: {
     id: 'xwing',

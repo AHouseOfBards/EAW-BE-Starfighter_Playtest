@@ -25,7 +25,7 @@ import {
   shipRoleProfile
 } from './fotgflightai.js';
 import { FOTG_XWING_PHYSICS, playerPhysicsForShip } from './playerflight.js';
-import { squadSizeFor, sfCraftFlight, sfIonOnly } from './starfighterdefs.js';
+import { squadSizeFor, sfCraftFlight, sfIonOnly, SF_ACCEL } from './starfighterdefs.js';
 import { craftVoice } from './sfvoice.js';
 import { stepBattlefrontFlight, setPlayerZLeash } from './battlefrontflight.js';
 import { wrapAngle as wrapAngleShared } from './fighterflight.js';
@@ -930,7 +930,8 @@ export class Unit {
     this.turnRate = type.num('Max_Rate_Of_Turn', 1) * LOGIC_FPS * DEG * M;
     this.bankAngle = type.num('Bank_Turn_Angle', 0) * DEG;
     this.rollRate = type.num('Max_Rate_Of_Roll', 0) * LOGIC_FPS * DEG * M;
-    this.accel = type.num('OverrideAcceleration', 0) * LOGIC_FPS * LOGIC_FPS * M || Math.max(10, this.maxSpeed * 0.6);
+    // The starfighter modes give every ship and craft 15% more acceleration than the RTS.
+    this.accel = (type.num('OverrideAcceleration', 0) * LOGIC_FPS * LOGIC_FPS * M || Math.max(10, this.maxSpeed * 0.6)) * (world?.starfighterMode ? SF_ACCEL : 1);
     this.maxShield = type.num('Shield_Points', 0);
     this.shield = this.maxShield;
     this.shieldRate = type.num('Shield_Refresh_Rate', 0) / db.constants.num('ShieldRechargeIntervalInSecs', 3);
