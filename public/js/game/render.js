@@ -57,6 +57,7 @@ import { unitOut, unitIn } from './sim.js';
 import { releaseRenderer } from '../rendererrelease.js';
 import { drawIonHull } from './ioneffect.js';
 import { beginHyperFx, drawHyper, endHyperFx, engineFlare } from './hyperfx.js';
+import { isFlightView } from './cinecams.js';
 
 // Scenery that is not near the camera steps its idle animation at most this often (seconds); near is within
 // SCENERY_ANIM_NEAR times its own radius.
@@ -1314,7 +1315,7 @@ export class Renderer {
   }
 
   updateFog(world, dt) {
-    if (!world.fog || !world.viewer || world.reveal || (this.chase?.on && (this.chase.mode === 'chase' || this.chase.mode === 'cockpit' || this.chase.mode === 'hull'))) {
+    if (!world.fog || !world.viewer || world.reveal || (this.chase?.on && isFlightView(this.chase.mode))) {
       if (this.fog) this.fog.mesh.visible = false;
       return;
     }
@@ -2787,10 +2788,11 @@ export class Renderer {
       }
     }
     // The world is never drawn with a near plane closer than WORLD_NEAR (a hidden cockpit's or a cinematic camera's
-    // close one would leave far ships flickering). The hull camera sits on the pilot's own craft, so that craft is
-    // drawn alone after the world, on COCKPIT_LAYER with the close near plane.
+    // close one would leave far ships flickering). The hull camera and the cinematic ones can sit on or close to the
+    // pilot's own craft, so with them that craft is drawn alone after the world, on COCKPIT_LAYER with the close near
+    // plane.
     const nearWorld = !pitShown && !!world && pitNear < WORLD_NEAR,
-      hullCam = nearWorld && (this.chase?.hullBlend || 0) > 0.05,
+      hullCam = nearWorld && ((this.chase?.hullBlend || 0) > 0.05 || !!this.chase?.mode?.startsWith('cine')),
       ownUnit = hullCam && world.possessedEntityId ? world.units.find(x => x.id === world.possessedEntityId) : null,
       ownObj = ownUnit && !ownUnit.dead && ownUnit.obj?.visible && ownUnit.obj.parent === this.scene ? ownUnit.obj : null;
     if (nearWorld) {
