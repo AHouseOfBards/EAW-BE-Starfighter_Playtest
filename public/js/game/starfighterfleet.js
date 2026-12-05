@@ -560,8 +560,9 @@ export const fleetMethods = {
   },
 
   // Brings a squadron or ship in out of hyperspace. Squadrons and ships called in together arrive one after another, a
-  // fraction of a second apart, and so do the craft of a squadron, as no two jumps are ever quite in step. `now`: its
-  // leader does not wait (a pilot's own squadron); `hold`: seconds everyone waits first.
+  // fraction of a second apart, and so do the craft of a squadron, as no two jumps are ever quite in step. `now`: a
+  // pilot's own squadron, which does not wait and comes in as one, in formation through the tunnel round its pilot;
+  // `hold`: seconds everyone waits first.
   jumpIn(e, { now = false, hold = 0 } = {}) {
     const w = this.world;
     w.startHyperspace(e);
@@ -576,7 +577,7 @@ export const fleetMethods = {
     for (const u of e.isSquad ? e.fighters : [e]) {
       if (u.dead || !u.hyper) continue;
       if (at > 0) u.hyper.holdUntil = w.time + at;
-      at += 0.07 + simRandom() * 0.2;
+      if (!now) at += 0.07 + simRandom() * 0.2;
     }
     if (e.isSquad) e.hyper += at;
   },
