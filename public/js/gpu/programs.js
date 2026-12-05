@@ -18,14 +18,18 @@ struct Pass {
   sunSpecular: vec3f, boltN: f32,
   boltAt: array<vec4f, 16>,
   boltTint: array<vec4f, 16>,
-  shadowTint: vec3f, _f: f32,
+  shadowTint: vec3f, revNear: f32,
 }
 @group(0) @binding(0) var<uniform> P: Pass;
 @group(0) @binding(1) var shadowMap: texture_depth_2d;
 @group(0) @binding(2) var shadowS: sampler_comparison;
 @group(0) @binding(3) var fowMap: texture_2d<f32>;
 @group(0) @binding(4) var fowS: sampler;
-fn glDepth(p: vec4f) -> vec4f { return vec4f(p.x, -p.y, (p.z + p.w) * 0.5, p.w); }
+// A perspective pass with reversed depth (P.revNear > 0) stores near / distance: 1 at the near plane, towards 0 far off,
+// which a float depth buffer holds finely at every range. Any other pass keeps GL's depth, moved to 0..1.
+fn glDepth(p: vec4f) -> vec4f { return select(vec4f(p.x, -p.y, (p.z + p.w) * 0.5, p.w), vec4f(p.x, -p.y, P.revNear, p.w), P.revNear > 0.0); }
+// A quad given straight in clip space (z 0, w 1), drawn at the middle of the depth range in either kind of pass.
+fn glScreen(p: vec4f) -> vec4f { return vec4f(p.x, -p.y, 0.5, p.w); }
 fn glMod(x: f32, y: f32) -> f32 { return x - y * floor(x / y); }
 fn fillTerm(n: vec3f, d: vec3f) -> f32 {
   let x = dot(n, d);
@@ -41,7 +45,7 @@ fn softFade(pos: vec4f, view: vec2f) -> f32 {
   if (d <= 0.0 || d >= 1.0) { return 1.0; }
   let n = d * 2.0 - 1.0;
   let a = P.proj[2][2]; let b = P.proj[3][2];
-  let solid = select(b / (n + a), (b - n) / a, P.proj[3][3] > 0.5);
+  let solid = select(select(b / (n + a), (b - n) / a, P.proj[3][3] > 0.5), P.revNear / d, P.revNear > 0.0);
   let k = clamp((solid - view.x) / clamp(view.y * 0.6, 1e-4, 45.0), 0.0, 1.0);
   return k * k * (3.0 - 2.0 * k);
 }
