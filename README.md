@@ -53,8 +53,8 @@ Five updates are planned after launch. The order may change as we test.
 
 ## What you need
 
-- Your own copy of *Star Wars: Empire at War - Gold Pack* (Forces of Corruption), for example from Steam. Nothing from
-  the game is hosted here.
+- Your own copy of *Star Wars: Empire at War Gold Pack* (with *Forces of Corruption*), for example from Steam.
+  Nothing from the game is hosted here.
 - A computer with Chrome, Edge, Brave or Firefox.
 - A mouse and keyboard, or a controller.
 
@@ -94,9 +94,8 @@ two Heroes for 2,200 or 2,800 BP.
 
 ### Flight Academy
 
-New to flying? Start here. You fly your side's X-wing (an ARC-170 in *Fall of the Republic*). Each lesson teaches one
-control, and the next starts only when you have used it. Then you put it all to use against a target ship and a drone
-fighter.
+Learn how to fly, one control at a time. Each lesson starts only when you have used the control from the one before.
+Then you put it all to use against a target ship and a drone fighter.
 
 ### The three modes
 
@@ -109,8 +108,8 @@ fighter.
   or 16 in the advanced options, on large maps only.
 - **Deep Strike.** Attack or defend one target: a lone flagship, a starbase or a convoy of six transports. The attackers
   have limited tickets to break through its cruisers or escorts and destroy it before it escapes or help arrives.
-  Bomber strikes do most of the damage, so protect your side's and intercept the enemy's. In a convoy raid, one transport that escapes
-  wins it for the defenders. Up to 5 squadrons a side.
+  Bomber strikes do most of the damage, so protect your side's and intercept the enemy's. In a convoy raid, one
+  transport that escapes wins it for the defenders. Up to 5 squadrons a side.
 
 ### Controls
 
@@ -159,9 +158,9 @@ You can't watch a Starfighter battle as a spectator without flying in it.
 
 ## Report a problem
 
-Found a bug, or something that feels wrong in a battle?
-[Open an issue](https://github.com/AHouseOfBards/EAW-BE-Starfighter_Playtest/issues/new) and say which mode, faction
-and craft you were flying, whether you were solo or online, and which mod you had on (if any).
+To report a bug, or something that feels wrong in a battle,
+[open an issue](https://github.com/AHouseOfBards/EAW-BE-Starfighter_Playtest/issues/new). Say which mode, faction and
+craft you were flying, whether you were solo or online, and which mod you had on (if any).
 
 ## The full game
 
