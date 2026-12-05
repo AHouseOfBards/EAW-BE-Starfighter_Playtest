@@ -2663,6 +2663,16 @@ export const SF_SHIELD_PAUSE = 3;
 // ...and then at this share of their usual speed.
 export const SF_SHIELD_RECHARGE = 0.4;
 
+// The muzzles a craft's linked shot fires from in the Starfighter modes: its guns' own, and for a craft whose model has
+// one gun point (a Remake TIE Fighter, a TR TIE/gt) two points beside it, so its linked shot is two bolts as every other
+// craft's is and its guns do what its profile says.
+function linkedMuzzles(ms) {
+  if (ms.length >= 2) return ms;
+  if (!ms.length) return [{ x: 10, y: 2.2, z: 0 }, { x: 10, y: -2.2, z: 0 }];
+  const m = ms[0];
+  return [{ ...m, y: m.y + 1.2 }, { ...m, y: m.y - 1.2 }];
+}
+
 export class World {
   constructor({ scene, fx, audio, map }) {
     this.scene = scene;
@@ -10026,7 +10036,7 @@ export class World {
       damage: hp.projDamage,
       inaccuracy: hp.inaccuracy,
       fireSfx: hp.fireSfx,
-      muzzles: muzzles.length ? muzzles : [{ x: 10, y: 2.2, z: 0 }, { x: 10, y: -2.2, z: 0 }],
+      muzzles: linkedMuzzles(muzzles),
       fixed: -1,
       muzzleIndex: 0,
       forward: true
@@ -10085,7 +10095,7 @@ export class World {
       damage: laserHp.projDamage,
       inaccuracy: laserHp.inaccuracy,
       fireSfx: laserHp.fireSfx,
-      muzzles: muzzles.length ? muzzles : [{ x: 10, y: 2.2, z: 0 }, { x: 10, y: -2.2, z: 0 }],
+      muzzles: this.starfighterMode ? linkedMuzzles(muzzles) : muzzles.length ? muzzles : [{ x: 10, y: 2.2, z: 0 }, { x: 10, y: -2.2, z: 0 }],
       fixed: -1,
       muzzleIndex: st.hpMuzzleIdx || 0,
       forward: true
