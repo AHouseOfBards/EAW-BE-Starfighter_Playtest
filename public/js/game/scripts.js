@@ -744,6 +744,9 @@ export class ScriptHost {
       const dx = x - e.x,
         dy = y - e.y;
       for (const u of members()) {
+        // (in the Starfighter modes the mode places its ships, every one at its own height: a mod's script moving one, as
+        // Remake's layer script does each ship it spawns, would set fleets inside each other)
+        if (w.starfighterMode && (u.sfSlot || u.sfStation)) continue;
         u.x += dx;
         u.y += dy;
         if (z !== undefined && u.type) u.z = z + u.type.num('Layer_Z_Adjust', 0);
