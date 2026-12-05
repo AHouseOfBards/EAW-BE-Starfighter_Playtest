@@ -591,8 +591,10 @@ export class ChaseView {
   }
 
   frame(cam, lx, ly, lz, floor = null, scene = null, world = null) {
-    const now = performance.now(),
-      real = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0;
+    // The time of the frame being drawn (main.js frameAt, the time the craft's drawn pose is for), else the clock now.
+    const now = this.frameAt ?? performance.now();
+    this.frameAt = undefined;
+    const real = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0;
     this.last = now;
     this.k = Math.min(1, Math.max(0, this.k + (this.on ? real : -real) / BLEND));
     if (!this.baseFov && cam.fov) this.baseFov = cam.fov;
