@@ -126,7 +126,8 @@ Then you put it all to use against a target ship and a drone fighter.
 | Target my attacker / cycle targets | G / F | - |
 | Cycle target hardpoints | Q | A |
 | Toggle S-foils | X | X |
-| Camera view: chase, cockpit, hull | C | Y |
+| Camera view: chase, cockpit | C | Y |
+| Cinematic cameras | Hold N, then 0-9 | LB + D-pad left / right |
 | Look behind (hold) | B | R3 |
 | Look around (hold) | - | LB + right stick |
 | Speed preset | - | LB + A |
