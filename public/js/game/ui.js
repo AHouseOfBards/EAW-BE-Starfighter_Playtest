@@ -832,9 +832,18 @@ export class UI {
     }
     // (pressed() matches a key's modifiers itself, so a flight key rebound to a Ctrl or Alt combination works)
     if (this.ctl?.battlefront) {
+      // (the Starfighter modes' cinematic cameras: hold their key, then a digit; a digit alone stays a wingman order)
+      if (this.world?.starfighterMode) {
+        if (pressed(e, 'FLIGHT_CINEMA')) return;
+        const d = /^(?:Digit|Numpad)([0-9])$/.exec(e.code);
+        if (d && held(this.keys, 'FLIGHT_CINEMA')) {
+          this.cinemaShot(+d[1]);
+          return;
+        }
+      }
       if (pressed(e, 'FLIGHT_CAMERA')) {
         const fi = (this.flightInput ||= new PlayerFlightInput());
-        fi.toggleCameraMode();
+        fi.toggleCameraMode(!!this.world?.starfighterMode);
         if (this.r.chase) this.r.chase.mode = fi.cameraMode;
         return;
       }
@@ -2096,6 +2105,28 @@ export class UI {
 
   // Wingman orders: 1 attack my target, 2 cover me, 3 form up. Giving the order already in force again returns the
   // wingmen to 0, engaging at will (in the starfighter modes the first wingman covers you and the rest fly free).
+  // A cinematic camera (hold the cinematic key, then `n`): 1 chase, 2 cockpit, 3 hull, the rest chaseview.js CINE_SHOTS.
+  // The view cuts to it.
+  cinemaShot(n) {
+    const fi = (this.flightInput ||= new PlayerFlightInput());
+    fi.setCameraMode(n === 1 ? 'chase' : n === 2 ? 'cockpit' : n === 3 ? 'hull' : 'cine' + n);
+    const C = this.r.chase;
+    if (C) {
+      C.mode = fi.cameraMode;
+      C.cut();
+    }
+  }
+
+  // The controller's way through the cinematic cameras: the next (`dir` 1) or previous one, in the order of their keys
+  // (1-9, then 0), from the view now.
+  cinemaStep(dir) {
+    const order = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0],
+      m = this.flightInput?.cameraMode || 'chase',
+      now = m === 'chase' ? 1 : m === 'cockpit' ? 2 : m === 'hull' ? 3 : +m.slice(4),
+      i = order.indexOf(now);
+    this.cinemaShot(order[(i + dir + order.length) % order.length]);
+  }
+
   setWingmanDirective(dir, mode = 0) {
     if (mode !== 0 && (this.ctl?.wingmanMode || 0) === mode) {
       mode = 0;
@@ -2337,7 +2368,7 @@ export class UI {
           return;
         }
         if (pad.toggleCamera) {
-          fi.toggleCameraMode();
+          fi.toggleCameraMode(!!this.world?.starfighterMode);
           if (this.r.chase) this.r.chase.mode = fi.cameraMode;
         }
         if (pad.toggleSFoils && canSFoils) {
@@ -2391,11 +2422,13 @@ export class UI {
         if (pad.wingForm) this.setWingmanDirective('FORM UP', 3);
         if (pad.wingFormation) this.cycleWingmanFormation();
         if (pad.wingSpacing) this.cycleWingmanSpacing();
-        if (pad.hopSquadPrev) {
+        if (this.world?.starfighterMode) {
+          if (pad.cinePrev) this.cinemaStep(-1);
+          if (pad.cineNext) this.cinemaStep(1);
+        } else if (pad.hopSquadPrev) {
           this.hopBattlefrontSquadron(-1);
           return;
-        }
-        if (pad.hopSquadNext) {
+        } else if (pad.hopSquadNext) {
           this.hopBattlefrontSquadron(1);
           return;
         }
@@ -4039,7 +4072,7 @@ export class UI {
         this.r.chase.lookBehind = !!pad?.lookBehind;
       }
       if (pad?.toggleCamera) {
-        this.flightInput.toggleCameraMode();
+        this.flightInput.toggleCameraMode(!!this.world?.starfighterMode);
         if (this.r.chase) this.r.chase.mode = this.flightInput.cameraMode;
       }
       if (pad?.togglePause && !this.game.lock) this.game.togglePause();
