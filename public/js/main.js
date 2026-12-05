@@ -2637,6 +2637,8 @@ class Game {
     const real = Math.max(0, Math.min(0.1, (now - this.last) / 1000));
     if (this.bench) this.bench.tick(now - this.last, now);
     this.last = now;
+    // (the flight camera times itself by this frame's own time, as the drawn poses are: chaseview.js)
+    if (this.renderer?.chase) this.renderer.chase.frameAt = now;
     this.sfThread?.frame();
     if (this.mirror) {
       this.spaceNet?.clientFrame(real);
