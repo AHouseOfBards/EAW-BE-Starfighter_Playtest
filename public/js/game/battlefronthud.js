@@ -681,6 +681,31 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       }
     }
 
+    // The hull camera looks down a little to show the hull, so there the reticle sits where the guns aim: on the aim spot
+    // 2000 units along the nose (ui.js D.spot), not at the middle of the screen.
+    {
+      if (!this.reticleEl?.isConnected) this.reticleEl = document.querySelector('.chase-reticle');
+      const ret = this.reticleEl;
+      if (ret) {
+        let tf = '';
+        if (hullBlend >= 0.5 && fighter && camera) {
+          const cp = Math.cos(fighter.pitch || 0),
+            vw = window.innerWidth,
+            vh = window.innerHeight,
+            p = projectPoint(
+              camera,
+              fighter.x + Math.cos(fighter.heading || 0) * cp * 2000,
+              fighter.y + Math.sin(fighter.heading || 0) * cp * 2000,
+              (fighter.z || 0) + Math.sin(fighter.pitch || 0) * 2000,
+              vw,
+              vh
+            );
+          if (p) tf = `translate(${(p.x - vw / 2).toFixed(1)}px, ${(p.y - vh / 2).toFixed(1)}px)`;
+        }
+        if (ret.style.transform !== tf) ret.style.transform = tf;
+      }
+    }
+
     // 1. Virtual joystick ring (auto-hidden when actively steering via Xbox Gamepad or HUD hidden)
     ctx.save();
     if (!hideHud) {
