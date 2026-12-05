@@ -162,13 +162,22 @@ export const fleetMethods = {
     return worst;
   },
 
-  // Widen both AI and player altitude leashes when a Flash Action / Deep Strike spawn is lifted above a low-orbit planet.
-  widenZLeash(topZ) {
+  // Widens both AI and player altitude leashes (never narrows them) when a Flash Action / Deep Strike ship or spawn
+  // reaches up to topZ, or (a big target) down to bottomZ, so craft can fly over and under all of it.
+  widenZLeash(topZ, bottomZ = Infinity) {
     if (this.kind === 'bf2_fleet_battle') return;
-    if (topZ + 300 > Z_LEASH_MAX) {
-      setZLeash(topZ + 650);
-      setPlayerZLeash(topZ + 700);
+    const half = Math.max(topZ + 300 > Z_LEASH_MAX ? topZ + 650 : 0, bottomZ - 300 < -Z_LEASH_MAX ? 650 - bottomZ : 0);
+    if (half > Z_LEASH_MAX) {
+      this.zLeashHalf = half;
+      this.applyZLeash();
     }
+  },
+
+  // Sets the leashes to the widened height (a joined pilot's page too, from the host's zLeashHalf: sfnetclient.js).
+  applyZLeash() {
+    if (this.kind === 'bf2_fleet_battle' || !(this.zLeashHalf > Z_LEASH_MAX)) return;
+    setZLeash(this.zLeashHalf);
+    setPlayerZLeash(this.zLeashHalf + 50);
   },
 
   // The first safe place of those `place(k)` gives for k = 0, 1, 2..., else the safest of them.

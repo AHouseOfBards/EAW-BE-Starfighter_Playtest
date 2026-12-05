@@ -658,6 +658,8 @@ export const clientMethods = {
     mode.syncReveal?.();
     // (and in a Fleet Battle its pilot can fly as high as everyone else)
     mode.bf2Leash?.();
+    // (and in the other modes as low and high as a big ship or the target reaches)
+    mode.applyZLeash?.();
   },
 
   flags(list) {

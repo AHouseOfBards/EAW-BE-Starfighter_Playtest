@@ -2646,7 +2646,7 @@ export class UI {
       // An enemy craft settling on the pilot's tail, and the pilot leaving the battle, heard with the HUD off too.
       const audio = this.game.audio;
       if (this.world.starfighterMode && audio?.play && !this.world.winner) {
-        if ((lead.oobTimer || 0) > 0 && nowMs - (this.lastOobAlarmAt || 0) > SF_OOB_ALARM_EVERY) {
+        if ((lead.oobTimer || 0) > 0 && !lead.hyper && nowMs - (this.lastOobAlarmAt || 0) > SF_OOB_ALARM_EVERY) {
           this.lastOobAlarmAt = nowMs;
           audio.boostNext = 0.6;
           audio.play('SFX_UMP_EmpireKesselAlarm');
@@ -2714,7 +2714,7 @@ export class UI {
         threatOnSix: this.tailAlarm(threatOnSix, nowMs),
         incomingMissile,
         spottedHostile,
-        oobTimer: lead?.oobTimer || 0,
+        oobTimer: lead && !lead.hyper ? lead.oobTimer || 0 : 0,
         sfRepairing: !!lead?.sfRepairing,
         spawnProtectLeft: Math.max(0, (lead?.spawnProtectUntil || 0) - (this.world?.time || 0)),
         hyperExitFrac: 0,
