@@ -2012,6 +2012,13 @@ export class UI {
         this.sfWasHyper = false;
         this.sfHyperExitUntil = performance.now() + 720;
         if (this.r.chase) this.r.chase.hyperShake = 0.48;
+        // (the chase view was entered before the jump and its blend stood still while the arrival camera drove the
+        // view; it is whole again here, or it would swoop in from the battle view's place)
+        if (this.r.chase?.on && this.r.chase.k < 1) {
+          this.r.chase.k = 1;
+          this.r.chase.chaseHead = lead.heading || 0;
+          this.r.chase.chasePitch = lead.pitch || 0;
+        }
       }
       if (this.sfNeedChaseEnter && lead && !lead.hyper && this.r.chase) {
         this.sfNeedChaseEnter = false;
