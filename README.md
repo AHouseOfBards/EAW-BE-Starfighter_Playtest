@@ -113,30 +113,35 @@ Then you put it all to use against a target ship and a drone fighter.
 
 ### Controls
 
-| Action | Default |
-| --- | --- |
-| Aim | Mouse |
-| Fire blasters | Left mouse button |
-| Fire torpedo or missile (or a linked shot / ion shot on craft without them) | Right mouse button |
-| Throttle up / down | W / S |
-| Roll left / right | A / D |
-| Afterburner boost | Shift |
-| Level out | R |
-| Target ahead / target nearest enemy | T / E |
-| Target my attacker / cycle targets | G / F |
-| Cycle target hardpoints | Q |
-| Toggle S-foils | X |
-| Camera view: chase, cockpit, hull | C |
-| Look behind (hold) | B |
-| Wingmen: attack my target, cover me, form up | 1, 2, 3 |
-| Wingmen: cycle spacing, cycle formation | 4, 5 |
-| Hero ability (Hero craft) | Z |
-| Invert pitch | I |
-| Hide / show HUD | H |
-| Show all controls | K |
-| Pause (solo) | P or Space |
-| Scoreboard, online (hold) | P |
-| Chat (multiplayer) | Enter |
+| Action | Keyboard and mouse | Controller |
+| --- | --- | --- |
+| Aim | Mouse | Right stick |
+| Fire blasters | Left mouse button | RT |
+| Fire torpedo or missile (or a linked shot / ion shot on craft without them) | Right mouse button | RB |
+| Throttle up / down | W / S | Left stick up / down |
+| Roll left / right | A / D | Left stick left / right |
+| Afterburner boost | Shift | L3 (hold) |
+| Level out | R | B |
+| Target ahead / target nearest enemy | T / E | LT / LB + LT |
+| Target my attacker / cycle targets | G / F | - |
+| Cycle target hardpoints | Q | A |
+| Toggle S-foils | X | X |
+| Camera view: chase, cockpit, hull | C | Y |
+| Look behind (hold) | B | R3 |
+| Look around (hold) | - | LB + right stick |
+| Speed preset | - | LB + A |
+| Wingmen: attack my target, cover me, form up | 1, 2, 3 | D-pad up, down, left |
+| Wingmen: cycle spacing, cycle formation | 4, 5 | LB + D-pad up or down, D-pad right |
+| Hero ability (Hero craft) | Z | LB + RB |
+| Invert pitch | I | LB + X |
+| Hide / show HUD | H | LB + Y |
+| Show all controls | K | View |
+| Pause (solo) | P or Space | Menu |
+| Scoreboard, online (hold) | P | Menu, or LB + View |
+| Options menu | Esc | LB + Menu |
+| Chat (multiplayer) | Enter | - |
+
+Controller buttons are named as on an Xbox controller.
 
 You can change the flying keys in the keyboard options, on the **Flight Controls** page.
 
