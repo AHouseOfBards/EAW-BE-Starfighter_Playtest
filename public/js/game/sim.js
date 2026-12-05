@@ -25,7 +25,7 @@ import {
   shipRoleProfile
 } from './fotgflightai.js';
 import { FOTG_XWING_PHYSICS, playerPhysicsForShip } from './playerflight.js';
-import { squadSizeFor, sfCraftFlight, sfIonOnly, SF_ACCEL } from './starfighterdefs.js';
+import { squadSizeFor, sfCraftFlight, sfIonOnly, sfRoleBall, SF_ACCEL } from './starfighterdefs.js';
 import { craftVoice } from './sfvoice.js';
 import { stepBattlefrontFlight, setPlayerZLeash } from './battlefrontflight.js';
 import { wrapAngle as wrapAngleShared } from './fighterflight.js';
@@ -551,6 +551,10 @@ function rotateAbout(point, pivotX, pivotY, pivotZ, axisX, axisY, axisZ, angle) 
   point.z = pivotZ + z * cos + (axisX * y - axisY * x) * sin + axisZ * along;
   return point;
 }
+
+// The base game's pitch and roll rates (4 and 5 degrees a frame at its space speed multiplier of 1.2), in radians a second.
+const SF_MIN_LIFT = 4 * 1.2 * LOGIC_FPS * DEG,
+  SF_MIN_ROLL = 5 * 1.2 * LOGIC_FPS * DEG;
 
 export function bankIntoTurn(unit, turn, turnRate, dt) {
   const bank = unit.bankAngle;
@@ -1447,7 +1451,7 @@ export class Unit {
         b = this.model.box;
       this.collBall = m > 1 ? Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) * 0.5 * this.scale * m : 0;
       if (this.isFighter && w.starfighterMode) {
-        this.collBall = sfCraftBall(b, this.scale);
+        this.collBall = sfRoleBall(t) || sfCraftBall(b, this.scale);
         this.craftSize = sfCraftSize(b, this.scale);
       }
     }
@@ -9160,13 +9164,18 @@ export class World {
     return u.guardAt;
   }
 
+  // How fast a craft pitches and rolls to line up on its target: its own Max_Lift and Max_Rate_Of_Roll. In the Starfighter
+  // modes no craft does either slower than the base game's: a mod's craft with a low value would sit well off its
+  // target's height and shoot past it while its enemy, with the base game's, tracks it.
   flight(u) {
-    const t = u.type;
+    const t = u.type,
+      sf = !!u.world?.starfighterMode && u.isFighter,
+      key = sf ? '_flySf' : '_fly';
     return (
-      t._fly ||
-      (t._fly = {
-        lift: t.num('Max_Lift', 0) * LOGIC_FPS * DEG * spaceSpeedFactor(),
-        roll: (t.num('Max_Rate_Of_Roll', 0) || 5) * LOGIC_FPS * DEG * spaceSpeedFactor(),
+      t[key] ||
+      (t[key] = {
+        lift: Math.max(t.num('Max_Lift', 0) * LOGIC_FPS * DEG * spaceSpeedFactor(), sf ? SF_MIN_LIFT : 0),
+        roll: Math.max((t.num('Max_Rate_Of_Roll', 0) || 5) * LOGIC_FPS * DEG * spaceSpeedFactor(), sf ? SF_MIN_ROLL : 0),
         thrust: t.num('Max_Thrust', 0) * LOGIC_FPS * LOGIC_FPS,
         bank: t.num('Bank_Turn_Angle', 0) * DEG,
         strafe: t.num('Strafe_Distance', 0),
@@ -10261,6 +10270,16 @@ export class World {
         const al = Math.hypot(ax, ay, az) || 1;
         aimDir = { x: ax / al, y: ay / al, z: az / al };
       }
+    }
+    // (an AI craft whose guns are hardpoints, as a mod's are, converges them on the point 600 units ahead of its nose as a
+    // pilot's do: guns out on the wings would otherwise fire parallel bolts that pass either side of a target ahead)
+    else if (this.starfighterMode && u.isFighter && u.sfGun === w) {
+      const cp = Math.cos(p);
+      const ax = u.x + c * cp * 600 - x,
+        ay = u.y + s * cp * 600 - y,
+        az = (u.z || 0) + Math.sin(p) * 600 - z;
+      const al = Math.hypot(ax, ay, az) || 1;
+      aimDir = { x: ax / al, y: ay / al, z: az / al };
     }
     // (in the Starfighter modes an AI fighter's guns reach and hit as a player's in the same craft do)
     const asPlayer = isPlayer || (!!this.starfighterMode && u.isFighter && isGun(w.proj));

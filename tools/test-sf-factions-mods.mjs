@@ -86,6 +86,24 @@ if (MOD === '1770851727') {
   for (const [key, role] of [['TIE_Fighter_Squadron', 'light'], ['TIE_Interceptor_Squadron', 'interceptor'], ['XG1_Starwing_Squadron', 'xwing'], ['Rihkxyrk_Squadron', 'xwing'], ['Arc-170_Squadron_U', 'xwing'], ['V-Wing_Squadron_R', 'awing'], ['V-Wing_Squadron_U', 'awing'], ['StarViper_Squadron_U', 'awing']])
     assert.equal(gunsOf(key).dps, baseDps(role), `Remake ${key}: its role's guns`);
 }
+// no craft pitches or rolls slower than the base game's in the Starfighter modes, whatever the mod's own Max_Lift says
+{
+  const { World } = await import('../public/js/game/sim.js');
+  const baseLift = (4 * 1.2 * 30 * Math.PI) / 180,
+    baseRoll = (5 * 1.2 * 30 * Math.PI) / 180;
+  let n = 0;
+  for (const fac of Object.keys(src.factions)) {
+    F.fleetForFaction(fac);
+    for (const r of F.rosterForFaction(fac)) {
+      const sq = db.type(r.key),
+        lead = db.type(sq.list('Squadron_Units')[0]) || sq,
+        fly = World.prototype.flight.call(null, { type: lead, isFighter: true, world: { starfighterMode: {} } });
+      assert(fly.lift >= baseLift - 1e-9 && fly.roll >= baseRoll - 1e-9, `${MOD} ${lead.name}: pitches and rolls as the base game's craft do`);
+      n++;
+    }
+  }
+  assert(n > 0, `${MOD}: craft checked`);
+}
 // a playable faction the table has no row for under this mod is turned away (Thrawn's Revenge's Hapes)
 if (MOD === '1125571106') assert(!F.sfFactionOffer('Hapes_Consortium').ok, 'Hapes is not offered');
 console.log(`  ${src.label}: ${Object.keys(src.factions).join(', ')} offered`);
