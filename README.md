@@ -10,6 +10,8 @@ own copy of the game.
 - Three Starfighter modes, Flash Action, Fleet Battle and Deep Strike, alone or online, with the base game,
   *Thrawn's Revenge*, *Fall of the Republic* or *Empire at War Remake*.
 - Flight Academy, a solo tutorial that teaches one control at a time.
+- Enemy and ally starfighter AI has been overhauled to fly like real pilots, and it scales with the difficulty you
+  select.
 - In Fleet Battle, starfighters fight between two full-size fleets, 30 ships a side led by each faction's best-known
   capital ships, with 32 squadrons a side (or 16, in the advanced options).
 - Three camera views while you fly: chase, cockpit, and a hull camera fixed to your craft's back for cinematic shots.
