@@ -340,7 +340,8 @@ for (const [key, texts] of Object.entries(B.BRIEFINGS)) {
           assert(!/\b[Aa] [AEIOUaeiou]|\b[Aa]n [^AEIOUaeiou]/.test(s), `${key}: a or an: ${s}`);
           assert(!/near in|near The|Rebellion|\bEmpire (convoy|fleet|flagship|starbase|squadrons)/.test(s), `${key}: ${s}`);
           assert(/(^|[.] )[a-z]/.test(s) === false, `${key}: sentences start with a capital: ${s}`);
-          assert(s.includes(place ? 'near ' + place.replace('The', 'the') : 'in deep space'), `${key}: says where: ${s}`);
+          if (key === 'flight_academy') assert(!/near|deep space/.test(s), `${key}: names no place: ${s}`);
+          else assert(s.includes(place ? 'near ' + place.replace('The', 'the') : 'in deep space'), `${key}: says where: ${s}`);
         }
 }
 if (!MOD) {
@@ -349,6 +350,7 @@ if (!MOD) {
   assert.equal(B.sfBriefing(setupOf('Rebel', 'Empire', { starfighterMode: 'bf2_fleet_battle' }), 'Kuat').title, 'Fleet Battle at Kuat');
   assert.equal(B.sfBriefing(setupOf('Rebel', 'Empire', { starfighterMode: 'flash_action' }), '', 'Asteroid Rush').title, 'Flash Action at Asteroid Rush');
   assert.equal(B.sfBriefing(setupOf('Rebel', 'Empire', {}), 'Kuat'), null, 'an ordinary battle keeps its own');
+  assert.equal(B.sfBriefing(setupOf('Rebel', 'Empire', { starfighterMode: 'flight_academy' }), 'Kuat').title, 'Flight Academy');
   const convoy = B.BRIEFINGS['deep_strike:convoy:attack'][0];
   assert(B.fillBriefing(convoy, ds(0), 'Kamino').startsWith('An Imperial convoy is alone near Kamino.'));
   assert(B.fillBriefing(convoy, ds(1), 'Kamino').startsWith('A Rebel convoy is alone near Kamino.'));
