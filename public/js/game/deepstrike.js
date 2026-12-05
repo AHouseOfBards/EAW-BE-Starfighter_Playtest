@@ -430,7 +430,7 @@ export const deepStrikeMethods = {
     u.y = safe.y;
     const fl = floorAt(w, u.x, u.y);
     if (Number.isFinite(fl)) u.z = Math.max(u.z || 0, fl + (u.hitC || 0) - (u.hitZ || 0));
-    this.widenZLeash((u.z || 0) + (u.hitC || 0), (u.z || 0) + (u.hitZ || 0) - (u.hitC || 0));
+    this.widenZLeash((u.z || 0) + (u.hitZ || 0) + (u.hitC || 0), (u.z || 0) + (u.hitZ || 0) - (u.hitC || 0));
     let endY = clamp(u.y + way * run, w.min.y + 260, w.max.y - 260);
     if (Math.abs(endY - u.y) < 400) {
       way = -way;
@@ -754,7 +754,7 @@ export const deepStrikeMethods = {
       u.z = Math.max(u.z || 0, fl + (u.hitC || 0) - (u.hitZ || 0));
       u.syncObj?.();
     }
-    this.widenZLeash((u.z || 0) + (u.hitC || 0), (u.z || 0) + (u.hitZ || 0) - (u.hitC || 0));
+    this.widenZLeash((u.z || 0) + (u.hitZ || 0) + (u.hitC || 0), (u.z || 0) + (u.hitZ || 0) - (u.hitC || 0));
     u.sfRole = 'station';
     // No garrison of its own: the defenders are the battle order the mode sets up (its squadrons and cruisers), so a
     // mod's Starbase launches no patrol craft of its own.
