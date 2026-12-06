@@ -4858,6 +4858,11 @@ export class UI {
     const now = performance.now(),
       dt = Math.min(0.5, (now - (this.radarAt || now)) / 1000);
     this.radarAt = now;
-    this.radar.draw($('minimap'), this, dt * (this.game.paused ? 0 : this.game.speed || 1));
+    // (Hardcore has no minimap: sfhardcore.js)
+    const mm = $('minimap'),
+      hide = !!this.world?.starfighterMode && hardcoreOn(this.world);
+    if (mm && (mm.style.visibility === 'hidden') !== hide) mm.style.visibility = hide ? 'hidden' : '';
+    if (hide) return;
+    this.radar.draw(mm, this, dt * (this.game.paused ? 0 : this.game.speed || 1));
   }
 }

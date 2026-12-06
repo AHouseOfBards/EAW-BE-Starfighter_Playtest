@@ -5,7 +5,7 @@
 //   they do on any difficulty.
 // - A crash flown in at crashKill of the craft's deadly speed (sfcrash.js) or faster destroys it; a scrape only hurts.
 // - The HUD has no lead marker (the cockpits' targeting computers still show theirs) and no "enemy on your six"
-//   warning, and the radar shows only what is within `radar`.
+//   warning, no minimap, and the radar shows only what is within `radar`.
 // The host's choice of AI difficulty turns it on, so a joined page knows it from the battle's players.
 import { opponentDifficulty } from './aidifficulty.js';
 import { boostClassOf } from './starfighterdefs.js';
