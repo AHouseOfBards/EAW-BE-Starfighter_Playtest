@@ -21,10 +21,13 @@ own copy of the game.
 
 ## Coming next
 
-Five updates are planned after launch. The order may change as I test.
+Five updates are planned after launch. The order may change as I test. Finished items stay on the list, crossed out.
 
 **Update 1**
 
+- ~~Eight cinematic cameras.~~
+- ~~Hardcore difficulty.~~
+- ~~A lead marker for missiles.~~
 - Every controller button can be remapped.
 - A desktop app for the browser edition.
 
