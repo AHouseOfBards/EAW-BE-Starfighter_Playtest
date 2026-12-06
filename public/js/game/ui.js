@@ -56,6 +56,7 @@ import { DoubleClick } from './doubleclick.js';
 import { showHand, formation, slotAt, stretched, laidOut, WHEEL_TURN } from './placehand.js';
 import { ArcView } from './directview.js';
 import { ChaseView } from './chaseview.js';
+import { hardcoreOn } from './sfhardcore.js';
 import { PlayerFlightInput, playerPhysicsForShip, shipHasSFoils } from './playerflight.js';
 import { cruiseShare, cruiseSpeed } from './sfcruise.js';
 import { HEAT, gunsLocked, heatOf } from './sfheat.js';
@@ -2744,7 +2745,9 @@ export class UI {
         cruise: this.world?.starfighterMode ? this.r.chase?.cruise || 0 : 0,
         heat: this.world?.starfighterMode ? heatOf(lead, this.world.time) : 0,
         gunsLocked: !!this.world?.starfighterMode && gunsLocked(lead, this.world.time),
-        threatOnSix: this.tailAlarm(threatOnSix, nowMs),
+        // (Hardcore's HUD has no "enemy on your six" and no lead marker: sfhardcore.js)
+        hardcore: !!this.world?.starfighterMode && hardcoreOn(this.world),
+        threatOnSix: this.world?.starfighterMode && hardcoreOn(this.world) ? false : this.tailAlarm(threatOnSix, nowMs),
         incomingMissile,
         spottedHostile,
         oobTimer: lead && !lead.hyper ? lead.oobTimer || 0 : 0,

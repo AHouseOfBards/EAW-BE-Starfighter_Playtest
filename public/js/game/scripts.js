@@ -26,7 +26,8 @@ const NATIVES =
     ' '
   );
 
-const LEVELS = { easy: 'Easy', medium: 'Normal', hard: 'Hard' };
+// (a Starfighter battle's Hardcore is Hard to a mod's scripts)
+const LEVELS = { easy: 'Easy', medium: 'Normal', hard: 'Hard', hardcore: 'Hard' };
 const lead = e => (e && e.isSquad ? e.fighters[0] : e);
 const scriptMarkers = w => {
   if (w.scriptMarkers) return w.scriptMarkers();

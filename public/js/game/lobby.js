@@ -7,6 +7,7 @@ import { PALETTE, ROWS, slotWindow, rowsOf } from './slotrows.js';
 import { leaveTo } from '../leaveguard.js';
 import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog, DS_VARIANTS, sfSquadsPerSide } from './starfightermodes.js';
 import { sfFactionsOf, sfPicks } from './sffactions.js';
+import { hardcoreLabel } from './sfhardcore.js';
 import { DYNAMIC_SIZES, isDynamic, dynamicSize, resizeDynamic, liveMaps, seedBar, dockSeedBar } from './dynamicmap.js';
 
 const T = (id, fallback) => db.t(id) || fallback;
@@ -324,7 +325,8 @@ export async function openLobby({
       ...(!sf && s.kind === 'you' ? [{ value: SPECTATOR_TEAM, label: T('TEXT_SPECTATOR', 'Spectator') }] : []),
       ...[...Array(st.mode === 'space' ? MAX_TEAMS : 2).keys()].map(t => ({ value: t, label: `${T('TEXT_TEAM', 'Team')} ${t + 1}` }))
     ];
-    const aiOpts = sf ? who.filter(([v]) => v !== 'closed') : who;
+    // (a Starfighter battle also has Hardcore: sfhardcore.js)
+    const aiOpts = sf ? [...who.filter(([v]) => v !== 'closed'), ['hardcore', hardcoreLabel()]] : who;
     if (s.kind === 'you') dlg.combo(`IDC_PLAYER_NAME_${r}`, [{ value: 'you', label: T('TEXT_PLAYER', 'Player') }], 'you', () => {});
     else
       dlg.combo(
