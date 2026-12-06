@@ -313,7 +313,9 @@ function cleanMeta(meta) {
     content: cleanContent(meta.content),
     locked: !!meta.locked,
     started: !!meta.started,
-    hotjoin: !!meta.hotjoin
+    hotjoin: !!meta.hotjoin,
+    // (a Starfighter battle's AI difficulty, for the list's AI column)
+    ai: s(meta.ai, 16)
   };
 }
 

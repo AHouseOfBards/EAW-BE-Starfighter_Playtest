@@ -1,4 +1,5 @@
 import { ScanAhead } from './scanjobs.js';
+import { hardcoreOn, hardcoreHull, killable } from './sfhardcore.js';
 const SEARCH = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
 // A starfighter battle's copy on a joined page (sfnet.js) leaves out the work of the step whose results it never uses
 // (see where LIGHT_COPY is read). ?nolightcopy does it all; ?lightcheck does it all and counts every result of it that
@@ -3774,6 +3775,8 @@ export class World {
       this.audio.playFor(hearer, target.player.faction.str('SFXEvent_Space_Base_Under_Attack_Announcement'));
       this.onEvent('baseAttacked', { unit: target });
     }
+    // (whether the hit finds the craft's shields down: Hardcore's blaster rule)
+    const bare = !(shields && target.maxShield > 0 && target.shield > 0 && !(target.shieldDownTimer > 0));
     if (shields && target.maxShield > 0 && this.inIonStorm(target)) {
       if (target.isActive('DEFEND')) useAbility(this, target, 'DEFEND', false);
     } else if (shields && target.maxShield > 0 && target.shieldDownTimer > 0) {
@@ -3830,6 +3833,7 @@ export class World {
       }
     }
     let d = amount * ((this.starfighterMode && pilotArmor(target, from, proj, damageType, false)) ?? db.damageMod(damageType, target.armor));
+    if (bare && proj && this.starfighterMode && hardcoreOn(this)) d = hardcoreHull(target, from, categoryOf(proj) === CAT.LASER, d);
     if (this.viewerSees(target)) {
       // Impacts from a fleet ship's guns are as much larger as its shots are (shipscale.js); a joined pilot's page,
       // which runs this with its mode set aside, is handed the size (sfnet.js).
@@ -9811,7 +9815,11 @@ export class World {
             const isMissileShip = phys.ordnanceKind === 'missile';
             const remakeTorp = this.starfighterMode && !isMissileShip && sfSource() === '1770851727';
             const fighterChance = remakeTorp ? sk.torpFighterChance * 0.35 : sk.torpFighterChance;
-            const canFireAtFighter = !tgt.isFighter
+            // (Hardcore keeps its torpedoes and missiles for a craft they will finish)
+            const saving = sk.killShot && tgt.isFighter && !killable(tgt, this.starfighterMode && isMissileShip ? MISSILE_FIGHTER_DAMAGE : sk.torpFighterDamage);
+            const canFireAtFighter = saving
+              ? false
+              : !tgt.isFighter
               ? true
               : isPlayerWingman
                 ? false
