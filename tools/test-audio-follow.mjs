@@ -234,9 +234,10 @@ console.log('audio follow ok');
   high.z = 6500;
   flight.listenFrom(eye, true);
   assert.equal(moving.positionZ.value, 6500, 'and follows its craft up');
-  // The view from above is unchanged: everything is on the plane.
+  // From above, a sound with no height of its own is heard on the plane; one given a height (upstream's playHigh) keeps it.
   flight.listenFrom(eye);
-  assert.equal(flight.soundHeight(0, 0, 6000), 0, 'from above, sounds are heard on the plane');
+  assert.equal(flight.soundHeight(0, 0), 0, 'from above, sounds are heard on the plane');
+  assert.equal(flight.soundHeight(0, 0, 6000), 6000, 'a sound given a height keeps it');
 }
 // The pilot's flight feel (flightfeel.js): fly-bys are timed from the closest pass, a big ship's engines sit at its
 // stern and sound deeper the bigger it is, the warnings sound once as they are crossed, and the hyperspace tunnel's
