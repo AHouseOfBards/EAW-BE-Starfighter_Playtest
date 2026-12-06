@@ -9,6 +9,7 @@ import { meshHitNormal, solidOf } from './collmesh.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
 import { floorAt } from './sffloor.js';
 import { courseOf, gunSpeed } from './sfordnance.js';
+import { db } from '../gamedata.js';
 import { BOOST_REGEN, boostTankOf, sfCraftFlight } from './starfighterdefs.js';
 
 const DEG = Math.PI / 180;
@@ -196,8 +197,8 @@ export function formationOffset(index, count, formation = 1, spacingScale = 1.0)
   return { x: baseBack - 40 * sc, y: baseLat + side * 44 * sc, z: baseZ - 10 * sc };
 }
 
-// Computes a 3D velocity-lead point for projectile speed `projSpeed`.
-export function computeLeadPoint(shooter, target, projSpeed, out) {
+// Computes a 3D velocity-lead point for projectile speed `projSpeed`, looking at most `most` seconds ahead.
+export function computeLeadPoint(shooter, target, projSpeed, out, most = 1.8) {
   const dx = target.x - shooter.x;
   const dy = target.y - shooter.y;
   const dz = (target.z || 0) - (shooter.z || 0);
@@ -213,7 +214,7 @@ export function computeLeadPoint(shooter, target, projSpeed, out) {
   const vx = to.x * tv;
   const vy = to.y * tv;
   const vz = to.z * tv;
-  const t = clamp(dist / projSpeed, 0, 1.8);
+  const t = clamp(dist / projSpeed, 0, most);
   out.x = target.x + vx * t;
   out.y = target.y + vy * t;
   out.z = clamp((target.z || 0) + vz * t, Z_LEASH_MIN, Z_LEASH_MAX);
@@ -233,6 +234,31 @@ export function playerLeadPoint(shooter, target, hp, out) {
   }
   return computeLeadPoint(shooter, at, speed, out);
 }
+
+// Where a pilot in `shooter` aims a concussion missile so it meets `target` (or its hardpoint `hp`): the HUD's missile
+// lead marker and the cockpits' targeting computers show this point. The missile is the one sim.js fires for a missile
+// craft; a pilot's flies at 1.55 times its usual speed, and at least MISSILE_LEAST, straight, as far as its range.
+const MISSILE_LEAST = 540,
+  MISSILE_FLIGHT = 2400;
+export function playerMissileLeadPoint(shooter, target, hp, out) {
+  const own = shooter.hardpoints?.find(h => h.isWeapon && h.alive && h.proj && /TORPEDO|MISSILE/i.test(h.proj.name));
+  const proj =
+    (own && /MISSILE/i.test(own.proj.name) ? own.proj : null) ||
+    db.type('Proj_Ship_Concussion_Missile') ||
+    db.type('Proj_Ship_Concussion_Missile_Bossk') ||
+    db.type('Proj_Ship_Proton_Torpedo_Light') ||
+    own?.proj;
+  const speed = Math.max(MISSILE_LEAST, (proj ? gunSpeed(shooter, proj) * 30 : 0) * 1.55);
+  let at = target;
+  if (hp?.alive && typeof hp.worldPos === 'function') {
+    hp.worldPos(_aimHp);
+    at = { x: _aimHp.x, y: _aimHp.y, z: _aimHp.z, speed: target.speed || 0, heading: target.heading || 0, pitch: target.pitch || 0 };
+  }
+  return computeLeadPoint(shooter, at, speed, out, MISSILE_FLIGHT / speed);
+}
+
+// Whether a pilot's HUD `state` shows the missile lead marker: a craft that fires missiles and has one left.
+export const showsMissileLead = state => state?.ordnanceKind === 'missile' && !!state.canTorp && (state.torpAmmo ?? 0) > 0;
 
 function unitProjectileSpeed(u) {
   const w = u.weapon;

@@ -5,7 +5,7 @@ import { ALT_FIRE } from './sfaltfire.js';
 import { HEAT } from './sfheat.js';
 import { displayName, seconds } from './sfnotices.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
-import { playerLeadPoint } from './fotgflightai.js';
+import { playerLeadPoint, playerMissileLeadPoint, showsMissileLead } from './fotgflightai.js';
 import { drawIonView } from './ioneffect.js';
 import { drawFit, drawRow, fitText } from './hudtext.js';
 import { drawTopBar, topBarKey } from './sftopbar.js';
@@ -13,10 +13,13 @@ import { keysText } from './keybinds.js';
 import { TURN_AT_SPEED } from './starfighterdefs.js';
 import { CINE_SHOTS } from './cinecams.js';
 import { HARDCORE } from './sfhardcore.js';
+import { MISSILE_LEAD } from './cockpitscopes.js';
 
 const _v = new THREE.Vector3();
 const _proj = new THREE.Vector3();
-const _lead = { x: 0, y: 0, z: 0 };
+const _lead = { x: 0, y: 0, z: 0 },
+  _missileLead = { x: 0, y: 0, z: 0 };
+const xyz = p => [p.x, p.y, p.z];
 const _hpPos = { x: 0, y: 0, z: 0 };
 
 const FONT_UI = '"EmpireAtWar-Medium", "EmpireAtWar", "Eurostile", "Segoe UI", sans-serif';
@@ -1523,6 +1526,34 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.stroke();
       } else {
         this.smoothLeadX = null;
+      }
+
+      // Missile lead marker: where a concussion missile meets the target, for a craft with missiles left (a diamond, in
+      // its own colour; Hardcore leaves it to the cockpit screens)
+      const mp = tp && !state.hardcore && showsMissileLead(state) ? projectPoint(camera, ...xyz(playerMissileLeadPoint(fighter, target, targetHp, _missileLead)), width, height) : null;
+      if (mp) {
+        if (this.smoothMissileId !== target.id || this.smoothMissileX == null) {
+          this.smoothMissileId = target.id;
+          this.smoothMissileX = mp.x;
+          this.smoothMissileY = mp.y;
+        } else {
+          this.smoothMissileX += (mp.x - this.smoothMissileX) * 0.42;
+          this.smoothMissileY += (mp.y - this.smoothMissileY) * 0.42;
+        }
+        const r = 8 * uiScale,
+          x = this.smoothMissileX,
+          y = this.smoothMissileY;
+        ctx.strokeStyle = MISSILE_LEAD;
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.moveTo(x, y - r);
+        ctx.lineTo(x + r, y);
+        ctx.lineTo(x, y + r);
+        ctx.lineTo(x - r, y);
+        ctx.closePath();
+        ctx.stroke();
+      } else {
+        this.smoothMissileX = null;
       }
     }
 
