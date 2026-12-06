@@ -27,6 +27,11 @@ import { listSaves, getSave, deleteSave, importSaveFile, validate, packSave, unp
 import { inApp } from '../platform.js';
 import { optionBoxes, offersRandomEvents, popCapRowsLayout, popCapSliders, popCapText } from './campaignsettings.js';
 import { sfFactionsOf } from './sffactions.js';
+import { hardcoreLabel } from './sfhardcore.js';
+
+// The AI difficulty a Starfighter battle's listing names (`ai`), as its AI list shows it.
+const AI_NAMES = { easy: ['TEXT_EASY_AI_PLAYER', 'Easy AI'], medium: ['TEXT_MEDIUM_AI_PLAYER', 'Medium AI'], hard: ['TEXT_HARD_AI_PLAYER', 'Hard AI'] };
+const aiName = ai => (ai === 'hardcore' ? hardcoreLabel() : AI_NAMES[ai] ? T(...AI_NAMES[ai]) : '');
 import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog, sfPilotsPerSide, sfSquadsPerSide, DS_VARIANTS, SF_NET_FORMAT } from './starfightermodes.js';
 
 const T = (id, fallback) => {
@@ -519,6 +524,8 @@ export async function openMultiplayer({
   // (the services this edition does not have are shown switched off; Starfighter Command's list leaves them out)
   for (const id of K.off) sf ? dlg.show(id, false) : dlg.enable(id, false);
   if (sf && def('IDC_INTERNET_DIALOG_HEADER')) dlg.setText('IDC_INTERNET_DIALOG_HEADER', 'Starfighter Command: Join a Battle');
+  // (a Starfighter battle's last column is its AI difficulty, where the game's own list has the ping it never shows)
+  if (sf && def('IDC_INTERNET_PING_BUTTON')) dlg.setText('IDC_INTERNET_PING_BUTTON', 'AI');
   dlg.show('IDC_GAME_LIST2', false);
 
   const lines = [];
@@ -625,7 +632,7 @@ export async function openMultiplayer({
         typeLabel(g.mode),
         `${g.players}/${g.slots}`,
         g.mode === 'galactic' ? campaignName(g.map) : mapName(g.map),
-        ''
+        isSfMode(g.mode) ? aiName(g.ai) : ''
       ]
     }));
     const sig = JSON.stringify(rows) + !!failed;
@@ -1279,7 +1286,9 @@ async function openStaging(args) {
       slots: slots.filter(s => s.kind === 'human' || s.kind === 'open').length,
       version,
       mod: data,
-      content: listingContent(contentNow(), { listLocal: listLocalPref() })
+      content: listingContent(contentNow(), { listLocal: listLocalPref() }),
+      // (a Starfighter battle's AI difficulty: its hardest AI seat, Medium with none, as the battle has it)
+      ...(starfighter() ? { ai: ['hardcore', 'hard', 'medium', 'easy'].find(k => slots.some(s => s.kind === k)) || 'medium' } : {})
     });
   const single = () => campaign() && !!campaignOf(st.mapFile)?.variants,
     menuEntry = () => campaign() && !!campaignOf(st.mapFile)?.menu;
@@ -1465,7 +1474,7 @@ async function openStaging(args) {
   });
 
   let loaded = null;
-  const AI_KINDS = ['easy', 'medium', 'hard'];
+  const AI_KINDS = ['easy', 'medium', 'hard', 'hardcore'];
   const wasLabel = (s, label) => (s.was && s.was !== s.name ? `${label} (was ${s.was})` : label);
   const take = (from, to) => {
     const a = slots[from],
@@ -1816,7 +1825,9 @@ async function openStaging(args) {
     ['closed', T('TEXT_CLOSED', 'Closed')],
     ['easy', T('TEXT_EASY_AI_PLAYER', 'Easy AI')],
     ['medium', T('TEXT_MEDIUM_AI_PLAYER', 'Medium AI')],
-    ['hard', T('TEXT_HARD_AI_PLAYER', 'Hard AI')]
+    ['hard', T('TEXT_HARD_AI_PLAYER', 'Hard AI')],
+    // (a Starfighter battle also has Hardcore: sfhardcore.js)
+    ...(starfighter() ? [['hardcore', hardcoreLabel()]] : [])
   ];
   const render = () => {
     const me = mine();

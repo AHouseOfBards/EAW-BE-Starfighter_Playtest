@@ -1,11 +1,12 @@
 // Crashing in the Starfighter modes: a craft that flies into a rock, a ship or a station is hurt by how fast it hits
 // it, measured against its own cruising speed. A brush does nothing; flown straight in at its cruising speed, it is
-// destroyed, however healthy. After a crash it cannot be hurt by another for a moment, long enough to break away
+// destroyed, however healthy (on Hardcore already at HARDCORE.crashKill of that: sfhardcore.js). After a crash it cannot be hurt by another for a moment, long enough to break away
 // (shots still hurt). The pilot who had just hit it, chased it into it or led it into it gets the kill.
 import { db } from '../gamedata.js';
 import { coverHit } from './sfordnance.js';
 import { cruiseSpeed } from './sfcruise.js';
 import { sfCraftFlight } from './starfighterdefs.js';
+import { HARDCORE, hardcoreOn } from './sfhardcore.js';
 
 // Speed is the speed into the surface, not along it: `from` is the least that hurts, taking `least` of the craft's
 // full hull and shields, rising evenly to all of them at its deadly speed (deadlySpeed). `safe` is how long the craft
@@ -39,6 +40,10 @@ export function crashShare(speed, deadly) {
   return Math.min(1, CRASH.least + ((1 - CRASH.least) * (speed - CRASH.from)) / (deadly - CRASH.from));
 }
 
+// The share a crash at `speed` takes in `world`, `deadly` being the craft's deadly speed: on Hardcore all of it from
+// HARDCORE.crashKill of that speed on.
+export const crashTakes = (world, speed, deadly) => (hardcoreOn(world) && speed >= deadly * HARDCORE.crashKill ? 1 : crashShare(speed, deadly));
+
 // Who forced `u` to crash, if anyone.
 export function crashedBy(world, u) {
   let best = null,
@@ -68,7 +73,7 @@ export function crashedBy(world, u) {
 // it does: `slack` is how much sooner than `safe` it takes another, as news of crashes does not come evenly.
 // Returns whether it hurt.
 export function crash(world, u, speed, slack = 0) {
-  const share = crashShare(speed, deadlySpeed(u)),
+  const share = crashTakes(world, speed, deadlySpeed(u)),
     st = u.fstate;
   if (!share || !st || u.dead || u.hyper || u.invulnerable || u.limbo || world.time < (st.crashSafeUntil || 0) - slack) return false;
   if ((u.spawnProtectUntil || 0) > world.time) return false;
