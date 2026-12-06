@@ -34,7 +34,7 @@ Five updates are planned after launch. The order may change as I test. Finished 
 **Update 2**
 
 - New Mode: Aces · a one-on-one duel against another player or an AI of your choice.
-- New mods: *Age of Legends*, *Awakening of the Rebellion* and *Revan's Revenge*.
+- New mods: *Age of Legends*, *Awakening of the Rebellion*, *Revan's Revenge* and *Star Wars Battlefront Commander GCW*.
 - Pilot stats.
 - New Flight Academy lessons.
 
@@ -54,6 +54,7 @@ Five updates are planned after launch. The order may change as I test. Finished 
 **Update 5**
 
 - Starfighter modes in *Empire at War: Revised*.
+- New Mode: Story Campaign · ten missions that play in the base game and every supported mod.
 
 ## What you need
 
