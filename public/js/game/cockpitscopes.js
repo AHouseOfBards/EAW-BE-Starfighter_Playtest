@@ -6,10 +6,12 @@
 //   the mark    where to aim so the shots meet the target: the same point as the HUD's lead ring
 //               (fotgflightai.js playerLeadPoint). Bring it to the middle. Each cockpit's own sign of a firing
 //               solution then shows: the same cone and range the guns settle on a target in (sim.js, fireFighter).
+//   missiles    a craft with missiles left also shows where a missile meets the target (playerMissileLeadPoint), as a
+//               diamond in MISSILE_LEAD, the same on every screen and on the HUD. It stays on Hardcore.
 // A target far off the nose is shown with an arrow the way to turn, and no mark until it is in view. Every craft's screen is its own.
 // All of it is drawing: nothing here touches the simulation.
 
-import { playerLeadPoint } from './fotgflightai.js';
+import { playerLeadPoint, playerMissileLeadPoint, showsMissileLead } from './fotgflightai.js';
 import { cockpitFor } from './cockpitvariants.js';
 
 export const SCOPE_SIZE = 256;
@@ -24,7 +26,12 @@ const TORP_LOCK = 2; // ui.js torpedoLockTimer when locked on
 const FIELD = 0.62;
 const ZOOM = 9;
 
-const _lead = { x: 0, y: 0, z: 0 };
+const _lead = { x: 0, y: 0, z: 0 },
+  _missile = { x: 0, y: 0, z: 0 };
+// the missile lead marker's colour, here and on the HUD (battlefronthud.js)
+export const MISSILE_LEAD = '#c88cff';
+// a world point `p` from the pilot's eye
+const ahead = (p, eye) => [p.x - eye.x, p.y - eye.y, p.z - eye.z];
 
 // A world direction in the ship's own frame (x right, y up, z back), as its orientation (a quaternion) has it.
 function toShip(q, x, y, z) {
@@ -57,6 +64,7 @@ export function scopeSolution(state, eye, q) {
   playerLeadPoint(f, t, state.targetHp, _lead);
   const lead = place(toShip(q, _lead.x - eye.x, _lead.y - eye.y, _lead.z - eye.z));
   const mark = place(toShip(q, t.x - eye.x, t.y - eye.y, (t.z || 0) - eye.z));
+  const missile = showsMissileLead(state) ? place(toShip(q, ...ahead(playerMissileLeadPoint(f, t, state.targetHp, _missile), eye))) : null;
   const dist = Math.hypot(t.x - f.x, t.y - f.y, (t.z || 0) - (f.z || 0));
   // the target's own axes (as chaseview.js has a ship's), in our frame
   const h = t.heading || 0,
@@ -76,6 +84,7 @@ export function scopeSolution(state, eye, q) {
   return {
     lead,
     mark,
+    missile,
     dist,
     inRange,
     on: inRange && lead.off <= SOLUTION_CONE,
@@ -916,6 +925,16 @@ function torpLight(g, sol) {
   text(g, locked ? 'LOCKED' : sol.torp > 0 ? 'LOCKING' : 'IN RANGE', 0, y + 19, 18);
 }
 
+// The missile lead marker, the same on every screen: a diamond where a missile meets the target, while it is in view.
+function missileMark(g, sol) {
+  const m = sol?.missile;
+  if (!m || m.out || sol.mark.out) return;
+  g.globalAlpha = 1;
+  g.strokeStyle = MISSILE_LEAD;
+  g.lineWidth = 3;
+  poly(g, 4, 11, 0, m.x, m.y);
+}
+
 // Draws one screen (a SCOPES entry, or its `pair`) over a whole SCOPE_SIZE canvas. `roll`: how far the ship is rolled.
 export function drawScope(g, st, sol, time = 0, roll = 0) {
   g.save();
@@ -930,7 +949,10 @@ export function drawScope(g, st, sol, time = 0, roll = 0) {
   st.draw(g, sol, st, time, roll);
   g.restore();
   g.save();
-  if (!st.targetOnly) torpLight(g, sol);
+  if (!st.targetOnly) {
+    missileMark(g, sol);
+    torpLight(g, sol);
+  }
   g.restore();
   g.globalAlpha = 0.1;
   g.fillStyle = '#000000';

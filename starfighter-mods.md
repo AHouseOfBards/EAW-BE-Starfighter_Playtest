@@ -874,7 +874,9 @@ Take a real screenshot, then fly, aim, boost, jump and look around. Check that t
 the view, the scope matches the HUD's lead ring, and muzzle flashes don't fill the view. Check that the scope works
 with the HUD off. Automated checks don't prove that a pilot can see or use it.
 
-The cockpit screens show the lead marker on every difficulty, Hardcore included, so check it there too.
+The cockpit screens show the lead marker on every difficulty, Hardcore included, so check it there too. A craft
+with missiles left also shows the missile lead marker, a violet diamond, on the HUD and on every screen (Hardcore
+keeps only the screens'). It follows the missile `sim.js` fires for the craft, so check it on each missile craft.
 
 ### Cameras
 
