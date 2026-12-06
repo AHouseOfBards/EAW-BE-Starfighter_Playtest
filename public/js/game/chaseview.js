@@ -137,6 +137,7 @@ export class ChaseView {
   // craft in its jump, or just made on a joined page, is drawn tiny and can still be at another height.
   fit(size, obj = null, scale = 0) {
     let baseSize = Math.max(4, size || 20);
+    let span = baseSize;
     let boxH = baseSize;
     let maxZOff = baseSize * 0.5;
     let minZOff = -baseSize * 0.5;
@@ -158,10 +159,14 @@ export class ChaseView {
         minZOff = _box.min.z;
         // Scale camera distance to fit tall/wide ships (StarViper, B-Wing, Slave I, Hound's Tooth, IG-2000, Falcon)
         const visualSpan = Math.max(bw, bl, boxH * 1.45);
-        baseSize = Math.max(baseSize, visualSpan * 0.52);
+        span = Math.max(4, visualSpan * 0.52);
+        baseSize = Math.max(baseSize, span);
       }
     }
     this.size = baseSize;
+    // (the cinematic cameras go by the model alone, so a small craft fills as much of the frame as a large one;
+    // the under camera goes by `size`)
+    this.cineSize = span;
     this.belly = minZOff;
     // Keep camera eye height modest relative to the ship's center so tall lower wings/hulls never clip off the bottom edge.
     this.height = Math.min(this.size * 0.95, Math.max(this.size * 0.25, maxZOff * 0.65));
@@ -945,15 +950,17 @@ export class ChaseView {
   // A cinematic camera's place and turn (into _cEye and _cQ) for the craft at `p`, with _fwd, _up and _right its own
   // axes and `cu` the chase view's lagging up. The camera is left where it was.
   cinePose(cam, shot, p, fp, cu) {
-    const s = this.size;
+    const s = this.cineSize || this.size;
     _cEye.set(p.x, p.y, p.z);
     _cUp.copy(_up);
     let look = true;
     if (shot === 4) {
       // just under and behind the craft, looking ahead along its belly: tipped up so the craft sits in the top part of
-      // the frame (above the middle by UNDER_HIGH of the half-height), however wide the screen
-      const back = s * 0.9,
-        below = Math.max(s * 0.3, s * 0.1 - (this.belly ?? -s * 0.3)),
+      // the frame (above the middle by UNDER_HIGH of the half-height), however wide the screen. It goes by `size`: any
+      // nearer, a small craft's nose would cover the reticle
+      const z = this.size,
+        back = z * 0.9,
+        below = Math.max(z * 0.3, z * 0.1 - (this.belly ?? -z * 0.3)),
         half = ((cam.fov || 50) * Math.PI) / 360;
       _cEye.addScaledVector(_fwd, -back).addScaledVector(_up, -below);
       _cQ.copy(_shipQ).multiply(_cineUp.setFromAxisAngle(_xAxis, Math.atan2(below, back) - half * UNDER_HIGH));
@@ -981,13 +988,14 @@ export class ChaseView {
       _cEye.addScaledVector(_fwd, s * 5).addScaledVector(_up, s * 0.7);
     } else {
       // still, ahead of the craft and off to one side: it streaks past, then the camera waits further on
+      // (how far ahead it waits and when it moves on go by `size`, so a small, fast craft does not outrun it)
       const f = this.flyby,
         dx = f ? p.x - f.x : 0,
         dy = f ? p.y - f.y : 0,
         dz = f ? p.z - f.z : 0;
-      if (!f || dx * _fwd.x + dy * _fwd.y + dz * _fwd.z > s * FLYBY.past || dx * dx + dy * dy + dz * dz > (s * FLYBY.far) ** 2 || this.cineT - f.at > FLYBY.wait) {
+      if (!f || dx * _fwd.x + dy * _fwd.y + dz * _fwd.z > this.size * FLYBY.past || dx * dx + dy * dy + dz * dz > (this.size * FLYBY.far) ** 2 || this.cineT - f.at > FLYBY.wait) {
         const side = (this.flybySide = -(this.flybySide || -1)),
-          ahead = Math.max(s * 8, (fp.speed || 0) * FLYBY.ahead);
+          ahead = Math.max(this.size * 8, (fp.speed || 0) * FLYBY.ahead);
         this.flyby = {
           x: p.x + _fwd.x * ahead + _right.x * side * s * FLYBY.side + cu.x * s * FLYBY.up,
           y: p.y + _fwd.y * ahead + _right.y * side * s * FLYBY.side + cu.y * s * FLYBY.up,
