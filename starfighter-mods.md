@@ -100,15 +100,17 @@ run them, so anything a script does shows only in the browser.
   the libraries it loads. Search them for calls that move, spawn, remove or change a unit: `Teleport`,
   `Teleport_And_Face`, `Spawn_Unit`, `Create_Generic_Object`, `Despawn`, `Change_Owner`, `Hide`, `Override_Max_Speed`,
   `Set_Cannot_Be_Killed` and the like.
-- **The mode places its ships.** In the Starfighter modes a script cannot move a ship the mode placed (`u.sfSlot` or
-  `u.sfStation`: `unitWrap` `place()` in `scripts.js`). Remake's `liblayerz.lua` teleports every capital ship onto
+- **The mode places its ships.** In the Starfighter modes a script cannot move, hide or jump a ship the mode placed
+  (`u.sfSlot` or `u.sfStation`: `modeOwns()` in `scripts.js`, used by `place()`, `Hide`, `Cinematic_Hyperspace_In` and
+  `Cancel_Hyperspace`). Remake's `liblayerz.lua` teleports every capital ship onto
   its own height layers just after it spawns. Without this guard it squashes a Fleet Battle's stacked fleets into one
   band about 500 high, with ships inside each other, and only in the page.
 - **Bookkeeping units.** Some scripts and `Destruction_Survivors` add invisible units for the strategy game's
   economy (Remake's `*_Death_Penalty_Dummy`, `DUMMY_STARSHIP`). The Starfighter modes have no credits: such a unit
   must not spawn or become a target (`kill()` in `sim.js` skips `DUMMY_STARSHIP` survivors).
-- **Check in the page.** Run the mode in the browser, reading the battle from the page (`window.game.world`), and
-  compare with a headless run of the same seed: positions and heights of ships,
+- **Check in the page.** Run the mode in the browser with `?nosfthread`, reading the battle from the page
+  (`window.game.world`). A battle flown alone otherwise runs on its own thread (`sfbattlelink.js`), and the page holds
+  only a copy of it, as a joined page does. Compare with a headless run of the same seed: positions and heights of ships,
   units that appear or vanish, owners and speeds. A difference is a script, or something else that only the page
   does.
 
@@ -276,7 +278,10 @@ is measured on. Choose the axis that matches the published size. TR's B-wing is 
 Without an entry, a craft uses `Scale_Factor` × `modelMetres`, or its EaW size if the source has no `modelMetres`.
 
 `sfCraftBall()` then sets how near a shot must pass to hit: the craft's longest side, between 14 and 26 units, or 55%
-of that side if that is larger. `sfCraftSize()` sizes the engine glow. Don't change either rule just to fix a wrong
+of that side if that is larger. A mod's craft with `modelMetres` instead takes the sphere of the base craft of its role
+(`SF_BALL` and `sfRoleBall()` in `starfighterdefs.js`), widened to half its longest side when it is longer, so a
+mod's craft is as easy to hit as the base craft it stands in for.
+`sfCraftSize()` sizes the engine glow. Don't change either rule just to fix a wrong
 model size.
 
 Upstream's Space Battlefront has a "Fighter size" setting (`world.craftScale`, `craftScaleFor()` in `sim.js`). It is off in
@@ -393,11 +398,11 @@ damage.
 
 ### Check torpedoes and missiles
 
-- **What a craft carries.** `sim.js` gives a craft ordnance if its profile has `canTorp` **or** any working weapon
-  hardpoint whose projectile name contains `TORPEDO` or `MISSILE`. If `torpMax` is 0, it carries **six**. The Hangar
-  shows the same count, but Flash Action's re-arming (`starfightermode.js`) reads only the profile's `torpMax`, so
-  such a craft never re-arms. Give it a profile that carries ordnance: an archetype, a `tweak`, or `missiles:` in its `crafts` entry.
-  An ion-only craft (`sfIonOnly()`) carries none, whatever its hardpoints say.
+- **What a craft carries.** In the Starfighter modes `sim.js` gives a craft ordnance only if its profile has
+  `canTorp`, as the base craft of its role does. A torpedo or missile hardpoint on the mod's model gives it none (FotR's
+  Tri-fighter carries none, as the base game's interceptor carries none). Outside these modes a hardpoint still does.
+  A profile with `canTorp` and `torpMax` 0 carries **six**. To give a craft ordnance, give it a profile that carries
+  it: an archetype, a `tweak`, or `missiles:` in its `crafts` entry. An ion-only craft (`sfIonOnly()`) carries none.
 - **Match the weapon and the words.** `ordnanceKind` chooses torpedoes or missiles. For a craft's **launcher** (fired
   by a pilot or by AI through `sim.js`), a torpedo craft matches a hardpoint whose projectile name contains `TORPEDO`,
   and falls back to `Proj_Ship_Proton_Torpedo_Light` or `Proj_Ship_Proton_Torpedo` when it has none (including mod craft
@@ -869,6 +874,19 @@ Take a real screenshot, then fly, aim, boost, jump and look around. Check that t
 the view, the scope matches the HUD's lead ring, and muzzle flashes don't fill the view. Check that the scope works
 with the HUD off. Automated checks don't prove that a pilot can see or use it.
 
+The cockpit screens show the lead marker on every difficulty, Hardcore included, so check it there too.
+
+### Cameras
+
+Pilots have ten views: C switches between chase and cockpit, and holding N with a number picks one of the others (1-3:
+chase, cockpit and hull; 4-0: the cinematic cameras in `CINE_SHOTS` in `cinecams.js`). A controller steps through
+them with LB and the D-pad's left and right. `cinePose()` in `chaseview.js` places each one from the craft's model box,
+so a mod needs no camera setup, but an odd model can put a camera inside the hull or show only part of the craft.
+
+Check every distinct craft in all ten views, with real screenshots, in flight and while turning. The craft must be in
+view and whole, the camera must not sit inside it, and the reticle must stay on the craft's line of fire. The under
+camera (4) tilts to fit the screen's height, so check it at a wide screen size too.
+
 ### Names and text
 
 - **Use the mod's own names.** `displayName()` in `sfnotices.js` uses `Text_ID`, then a cleaned-up type name. Fix
@@ -879,7 +897,11 @@ with the HUD off. Automated checks don't prove that a pilot can see or use it.
   faction name**. FotR's Confederacy (`REBEL`) therefore gets the Rebels' orange and `REB`. Check both for each faction.
 - **Write the briefing.** Add an adjective for each new row to `SF_ADJECTIVES` in `sfbriefing.js`. It must work in
   "an ... convoy" and "the ... fleet". Check Flash Action, Fleet Battle, and Deep Strike's three targets on both
-  sides, with and without a planet name. Also check a faction fighting itself.
+  sides, with and without a planet name. Also check a faction fighting itself. Flight Academy's loading text and title
+  name no place, so a mod adds nothing there; `tools/test-sf-cockpits.mjs` checks this.
+- **Name Hardcore in the mod's style.** A mod that renames the AI difficulties (Remake's "AI on Kolto", "AI on Spice"
+  and "AI on Death Sticks") gets a Hardcore name in the same style in `NAMES` in `sfhardcore.js` ("AI on Glitterstim").
+  Without one it shows as "Hardcore AI". Check the name in the battle setup and in the server list's AI column.
 - **Follow `starfighter-hud.md`.** Put a message in one place. Keep banners short, menus in normal sentences, numbers
   true to the code, and weapon words consistent (`blasters`, `torpedo`, `missile`, `bomb`, `ship weapons`, `LINKED SHOT`
   and `ION SHOT`).
@@ -898,7 +920,22 @@ faction-table keys and the craft's type). A mod with no entry flies its first fa
 its second faction. Add an entry when that craft is a poor first craft (an interceptor with no torpedoes skips the
 torpedo lesson, and a craft with no S-foils skips that one). The target ship is the enemy's `frigate` slot. The drone is
 its first `aiFighters` type. Check that the lessons name the right keys and that every lesson can be finished in that
-craft. `tools/test-flight-academy.mjs` runs the base game.
+craft, including the cinematic camera lesson (done on the first cinematic camera picked).
+`tools/test-flight-academy.mjs` runs the base game.
+
+### Hardcore
+
+Hardcore is the hardest AI difficulty of Flash Action, Fleet Battle and Deep Strike (`sfhardcore.js`). The AI flies the
+`hardcore` row of `aidifficulty.js`: the same knobs as Hard, with quicker reactions and tactics, and no stat changes.
+Every pilot, human and AI, flies under its rules:
+
+- A blaster hit on a craft's bare hull takes at least a set share of it: about four hits down a fighter, five a bomber
+  (`HARDCORE`). `boostClassOf()` decides which is a bomber, so check each craft's class.
+- A crash at half the craft's deadly speed or more destroys it (`crashTakes()` in `sfcrash.js`).
+- The HUD has no lead marker (the cockpit screens keep theirs), no "enemy on your six" warning, and a shorter radar.
+
+A mod needs no setup beyond a name (see Names and text). Fly a Hardcore battle with each offered faction and check
+that its bombers take five hits and its other craft four.
 
 ### Heroes
 
@@ -1047,7 +1084,8 @@ check. Read the output too: `have` lists leave out uninstalled mods, so a passin
 11. **Walk through Deep Strike.** The maintainers run `dsobj.mjs` for **every offered faction × three targets**. Check its logs and
     raid count, then check every possible target and the real balance.
 12. **Finish the player's view.** Check cockpits, scopes, HUD names, descriptions, briefings, callsigns, heroes, music,
-    voices, effects and a full Flight Academy run. Check cockpits with real screenshots.
+    voices, effects and a full Flight Academy run. Check cockpits and all ten camera views with real screenshots,
+    and the mod's Hardcore name.
 13. **Check multiplayer.** Put each new field on the right `SENT` or skip list, and each new `sf*` ship or squadron
     field in `sfmarks.js`. Add to `COPY_RUNS` only what a joined page must run. Check `SF_NET_FORMAT`, then play a
     full modded match with two pages. Check joining late and the host leaving.
@@ -1074,6 +1112,7 @@ node tools/test-starfighter-mode.mjs
 node tools/test-deep-strike.mjs
 node tools/test-sf-laser-defense.mjs
 node tools/test-sf-keys.mjs
+node tools/test-sf-hardcore.mjs
 node tools/test-sf-net-wire.mjs
 node tools/test-sf-net.mjs
 SF_LOSE=1 node tools/test-sf-net.mjs
@@ -1107,7 +1146,9 @@ Set `SWR_WORKSHOP` if the game and Workshop folders aren't in the usual Steam la
 folder beside the repo, whatever `SWR_GAME` says. Before calling a failure new, run the same test on unchanged code.
 Run long tests one at a time.
 
-For browser checks, start the server with `SWR_GAME` set and add the mod with `--mod <path>` (see `README.md`). Test
+For browser checks, start the server with `SWR_GAME` set and add the mod with `--mod <path>` (see `README.md`). Add
+`?seed=N` to the address to fight the same battle each time, and `?nosfthread` to run it on the page. Run automated
+browsers with `--mute-audio` unless you are checking sound. Test
 multiplayer through its normal menus too. A shortcut such as `?sfhost` or `?sfjoin` can skip part of the normal setup.
 
 ### Probes

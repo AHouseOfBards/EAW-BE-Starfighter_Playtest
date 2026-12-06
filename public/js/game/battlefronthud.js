@@ -12,6 +12,7 @@ import { drawTopBar, topBarKey } from './sftopbar.js';
 import { keysText } from './keybinds.js';
 import { TURN_AT_SPEED } from './starfighterdefs.js';
 import { CINE_SHOTS } from './cinecams.js';
+import { HARDCORE } from './sfhardcore.js';
 
 const _v = new THREE.Vector3();
 const _proj = new THREE.Vector3();
@@ -1496,7 +1497,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
 
       // Velocity lead pip (the cockpits' targeting computers show the same point)
       playerLeadPoint(fighter, target, targetHp, _lead);
-      const lp = tp ? projectPoint(camera, _lead.x, _lead.y, _lead.z, width, height) : null;
+      const lp = tp && !state.hardcore ? projectPoint(camera, _lead.x, _lead.y, _lead.z, width, height) : null;
       if (lp) {
         if (this.smoothLeadTargetId !== target.id || this.smoothLeadX === null) {
           this.smoothLeadTargetId = target.id;
@@ -1648,7 +1649,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         if (!layered) drawRadarFrame(ctx, rcx, rcy, rad, uiScale);
         const ch = Math.cos(fighter.heading || 0);
         const sh = Math.sin(fighter.heading || 0);
-        const range = 2200;
+        const range = state.hardcore ? HARDCORE.radar : 2200;
         if (!inHyperspace) for (const u of world.units) {
           if (u.dead || u === fighter || u.player?.id < 0) continue;
           const isEnemy = u.player?.team !== fighter.player?.team;
