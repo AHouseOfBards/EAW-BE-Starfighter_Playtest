@@ -15,6 +15,9 @@ own copy of the game.
 - In Fleet Battle, starfighters fight between two full-size fleets, 30 ships a side led by each faction's best-known
   capital ships, with 32 squadrons a side (or 16, in the advanced options).
 - Chase and cockpit views while you fly, plus eight cinematic cameras, such as an orbit and a fly-by.
+- Hardcore, the hardest AI difficulty: sharper AI pilots, craft that go down in a few hits, deadly crashes and a
+  minimal HUD.
+- Craft with missiles show a second lead marker, a violet diamond, where to aim them.
 
 ## Coming next
 
@@ -22,7 +25,6 @@ Five updates are planned after launch. The order may change as I test.
 
 **Update 1**
 
-- Hardcore difficulty.
 - Every controller button can be remapped.
 - A desktop app for the browser edition.
 
