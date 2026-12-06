@@ -830,6 +830,8 @@ export async function openMultiplayer({
   return true;
 }
 
+const CHEATS_BOX_OFFSET = 240;
+
 // the host may keep a conquest listed and open while it runs: players take the open factions
 function hotJoinBox(dlg, st) {
   const box = dlg.ctl('IDC_ALLOW_RANDOM_EVENTS');
@@ -843,6 +845,24 @@ function hotJoinBox(dlg, st) {
   dlg.setText('IDC_SWR_HOT_JOIN', 'Hot join');
   dlg.check('IDC_SWR_HOT_JOIN', !!st.hotjoin, on => {
     st.hotjoin = on;
+  });
+  cheatsBox(dlg, st);
+}
+
+// the host may let every player use the console cheats; it sits beside Hot join
+function cheatsBox(dlg, st) {
+  const hot = dlg.ctl('IDC_SWR_HOT_JOIN');
+  if (!hot) return;
+  if (!dlg.ctl('IDC_SWR_CHEATS'))
+    dlg.clone(
+      'IDC_SWR_HOT_JOIN',
+      'IDC_SWR_CHEATS',
+      (parseFloat(hot.style.left) || 0) + CHEATS_BOX_OFFSET,
+      (parseFloat(hot.style.top) || 0) + (hot.parentNode?._top || 0)
+    );
+  dlg.setText('IDC_SWR_CHEATS', 'Cheats');
+  dlg.check('IDC_SWR_CHEATS', !!st.cheats, on => {
+    st.cheats = on;
   });
 }
 
@@ -931,7 +951,9 @@ async function campaignOptions(st, campaign) {
         groundAutoResolve: false,
         randomEvents: true,
         landPopCap: 0,
-        spacePopCap: 0
+        spacePopCap: 0,
+        hotjoin: false,
+        cheats: false
       });
       show();
     });
@@ -1169,7 +1191,8 @@ async function openStaging(args) {
     groundAutoResolve: false,
     randomEvents: true,
     landPopCap: 0,
-    spacePopCap: 0
+    spacePopCap: 0,
+    cheats: false
   };
   const campaign = () => st.type === 'campaign';
   const starfighter = () => isSfMode(st.type);
@@ -1986,6 +2009,7 @@ async function openStaging(args) {
         rows.push(['Battlefront mode', st.shooter ? yes : no]);
         if (!isLand(st.mapFile) && !campaign() && !st.shooter) rows.push(['Squadron piloting', st.spaceBattlefront ? yes : no]);
         rows.push(['Hot join', st.hotjoin ? yes : no]);
+        rows.push(['Cheats', st.cheats ? yes : no]);
       }
       if (st.save) rows.unshift(['Saved game', st.save.name]);
       for (const e of extraRows.splice(0)) e.remove();
@@ -2149,6 +2173,7 @@ async function openStaging(args) {
         ...(globalThis.shooterMode ? { shooter: true } : {}),
         ...(globalThis.spaceShooterMode ? { spaceShooter: true, craftScale: hostCraftScale() } : {}),
         ...(hotjoinOn() ? { hotjoin: true } : {}),
+        ...(st.cheats ? { cheats: true } : {}),
         seed: crypto.getRandomValues(new Uint32Array(1))[0],
         options: {
           credits: st.credits,
@@ -2225,6 +2250,8 @@ async function openStaging(args) {
             : {}),
       // the host keeps the game open: players take the open seats while the battle runs
       ...(hotjoinOn() ? { hotjoin: true } : {}),
+      // the host lets every player use the console cheats
+      ...(st.cheats ? { cheats: true } : {}),
       players: fighters.map(s =>
         s.kind === 'human'
           ? { human: true, peer: s.peer, name: s.name, team: used.indexOf(s.team), color: s.color, auto: false }
