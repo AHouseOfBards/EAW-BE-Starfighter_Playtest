@@ -932,7 +932,8 @@ Every pilot, human and AI, flies under its rules:
 - A blaster hit on a craft's bare hull takes at least a set share of it: about four hits down a fighter, five a bomber
   (`HARDCORE`). `boostClassOf()` decides which is a bomber, so check each craft's class.
 - A crash at half the craft's deadly speed or more destroys it (`crashTakes()` in `sfcrash.js`).
-- The HUD has no lead marker (the cockpit screens keep theirs), no "enemy on your six" warning, and a shorter radar.
+- The HUD has no lead marker (the cockpit screens keep theirs), no "enemy on your six" warning, no minimap and a
+  shorter radar.
 
 A mod needs no setup beyond a name (see Names and text). Fly a Hardcore battle with each offered faction and check
 that its bombers take five hits and its other craft four.
