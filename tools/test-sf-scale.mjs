@@ -16,14 +16,15 @@ assert(GAME_DIR && fs.existsSync(GAME_DIR), 'EaW game install found');
 const WORKSHOP = process.env.SWR_WORKSHOP || path.join(GAME_DIR, '..', '..', 'workshop', 'content', '32470');
 const FOTR = '1976399102',
   TR = '1125571106',
-  EAWR = '1770851727';
+  EAWR = '1770851727',
+  BFC = '2712013423';
 
 const GAME = process.argv[2];
 if (!GAME) {
   // one process per game: its data is loaded once per process
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...[FOTR, TR, EAWR].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
+  const have = ['base', ...[FOTR, TR, EAWR, BFC].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf scale: ok (${have.join(', ')})`);
   process.exit(0);
@@ -148,8 +149,8 @@ for (const f of fleets) {
   for (const e of f.ships.command) assert(area(entry(e)) > line * 2.5, `${entry(e)} dwarfs the ${f.identity} battle line (${(area(entry(e)) / line).toFixed(1)} times)`);
 }
 if (GAME !== FOTR) {
-  const exec = ruler.hullOf(GAME === 'base' ? 'Executor_Super_Star_Destroyer' : 'Executor_Star_Dreadnought').hx * 2,
-    isd = ruler.hullOf(GAME === TR ? 'Skirmish_Imperial_I_Star_Destroyer' : 'Star_Destroyer').hx * 2,
+  const exec = ruler.hullOf(GAME === 'base' || GAME === BFC ? 'Executor_Super_Star_Destroyer' : 'Executor_Star_Dreadnought').hx * 2,
+    isd = ruler.hullOf(GAME === TR ? 'Skirmish_Imperial_I_Star_Destroyer' : GAME === BFC ? 'Star_Destroyer_I' : 'Star_Destroyer').hx * 2,
     xwing = (metres.get('rv_xwing.alo') || metres.get('rebel_x_wing.alo'))[1] * UNITS_PER_METRE;
   assert(Math.abs(isd / xwing - 125) < 8, `a Star Destroyer is ${(isd / xwing).toFixed(0)} X-wings long`);
   assert(Math.abs(exec / xwing - 1418) < 60, `an Executor is ${(exec / xwing).toFixed(0)} X-wings long`);
