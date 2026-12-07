@@ -89,6 +89,43 @@ for (let t = 0; t < 900; t += 3.7) {
 }
 assert.ok(most[0] < 12000 && most[1] < 5000 && most[2] < 10000, `at most ${most}`);
 assert.ok(least > 50, `at least ${least} bolts`);
+// Battle lines: each fleet on its own side but for the front, about as large as the other, formed up behind it facing the
+// enemy, with some firing across and no shot through the part of the map that is flown in, nor through a planet.
+for (const name of ['one', 'two', 'three']) {
+  const l = layBackdrop(seedOf(name), min, max, { floors, lines: true }),
+    formed = l.ships.filter(s => l.spots[s.spot].formed),
+    long = l.ships.filter(s => s.long),
+    of = side => l.ships.filter(s => s.side === side).length;
+  assert.deepEqual(l, layBackdrop(seedOf(name), min, max, { floors, lines: true }), 'one seed gives one battle');
+  assert.ok(l.ships.length > 2600, `${l.ships.length} ships`);
+  assert.ok(Math.abs(of(0) - of(1)) < 0.12 * l.ships.length, `sides ${of(0)} and ${of(1)}`);
+  for (const s of formed) {
+    assert.ok(s.side ? s.x > 5000 : s.x < -5000, 'a formed-up ship is behind its own front');
+    assert.ok((s.side ? -s.dx : s.dx) > 0.9, 'and faces the enemy');
+  }
+  assert.ok(l.ships.filter(s => !l.spots[s.spot].formed).every(s => Math.abs(s.x) < 17000), 'the fights are all at the front');
+  assert.ok(long.length > 150, `${long.length} fire across`);
+  for (const s of long) {
+    const foe = l.ships[s.foe];
+    assert.notEqual(foe.side, s.side);
+    for (let k = 0; k <= 200; k++) {
+      const [x, y, z] = ['x', 'y', 'z'].map(c => s[c] + ((foe[c] - s[c]) * k) / 200);
+      assert.ok(Math.abs(x) > max.x + 3000 || Math.abs(y) > max.y + 3000 || Math.abs(z) > 7000, 'no shot goes through where pilots fly');
+      assert.ok(floors.every(f => Math.hypot(x - f.x, y - f.y, z - f.top + f.r) > f.r), 'nor through a planet');
+    }
+  }
+  let count = [0, 0, 0],
+    top = [0, 0, 0];
+  const tally = k => ({ begin: () => (count[k] = 0), add: (...v) => (sound(v), count[k]++), end() {} }),
+    d = new SfBackdrop(l, tally(0), tally(1), [[1, 0, 0], [0, 1, 0]], tally(2));
+  for (let t = 0; t < 600; t += 7.3) {
+    d.frame(t);
+    top = top.map((v, k) => Math.max(v, count[k]));
+  }
+  assert.ok(top[0] < 12000 && top[1] < 5000 && top[2] < 10000, `at most ${top}`);
+  console.log(`battle lines: ${l.ships.length} ships (${of(0)} and ${of(1)}), ${formed.length} formed up, ${long.length} firing across, up to ${top} glows, bolts, smoke`);
+}
+
 // Leaving out what is outside the view changes nothing in it: from 60 places and ways, all that touches the view is still drawn.
 const drawn = [],
   into = kind => ({ begin() {}, end() {}, add: (...v) => drawn.push([kind, ...v]) }),

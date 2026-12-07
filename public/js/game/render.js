@@ -2789,7 +2789,8 @@ export class Renderer {
       const laid = layBackdrop(world.battleSeed >>> 0, world.min, world.max, {
         floors: mode.mapFloors?.() || [],
         lengths: kinds.map(k => k.map(x => x.length)),
-        fame: kinds.map(k => k.map(x => x.fame))
+        fame: kinds.map(k => k.map(x => x.fame)),
+        lines: !!mode.options?.lines
       });
       this.sfBackdropArt = new SfBackdropArt(laid, kinds, world.min, world.max);
       // (how far it reaches from the middle of the map: the backdrop pass's far plane takes it all in)
