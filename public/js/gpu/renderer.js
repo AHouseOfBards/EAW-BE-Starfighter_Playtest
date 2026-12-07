@@ -16,6 +16,9 @@ const MSAA = 4;
 const START_WAIT_MS = 5000;
 const RESTORE_WAIT_MS = 15000;
 const LOSSES = 3;
+// ?gputime (for measuring): each render pass's GPU time, by the renderer's `gpuLabel`, into globalThis.__gpuT
+const GPU_TIME = typeof location !== 'undefined' && /[?&]gputime(&|$)/.test(location.search);
+const GT_MAX = 512;
 const LAZY = [
   'mipPipe',
   'mipSampler',
@@ -189,7 +192,9 @@ export class GPURenderer {
       if (late) console.warn('webgpu: no adapter in ' + wait + ' ms');
       return null;
     }
-    const requiredFeatures = ['texture-compression-bc', 'float32-filterable', 'depth32float-stencil8'].filter(f => adapter.features.has(f));
+    const requiredFeatures = ['texture-compression-bc', 'float32-filterable', 'depth32float-stencil8', ...(GPU_TIME ? ['timestamp-query'] : [])].filter(f =>
+      adapter.features.has(f)
+    );
     const asked = adapter.requestDevice({ requiredFeatures });
     const device = await within(asked);
     if (!device) {
@@ -502,6 +507,7 @@ export class GPURenderer {
     for (const c of this.chunks) c.used = 0;
     this.arenaObj.used = 0;
     this.retired.length = 0;
+    if (GPU_TIME) this.gtBegin();
   }
 
   endFrame() {
@@ -535,7 +541,9 @@ export class GPURenderer {
     if (this.pslots.used) this.sendSlots(q);
     for (const [C, n] of this.retiredPass) q.writeBuffer(C.buffer, 0, C.f32, 0, (n * PASS) / 4);
     if (this.passAt) q.writeBuffer(this.passChunk.buffer, 0, this.passChunk.f32, 0, (this.passAt * PASS) / 4);
+    const gt = GPU_TIME ? this.gtResolve(enc) : null;
     q.submit([enc.finish()]);
+    if (gt) this.gtRead(gt);
     this.encoder = null;
     for (const [C] of this.retiredPass) C.buffer.destroy();
     this.retiredPass.length = 0;
@@ -682,6 +690,65 @@ export class GPURenderer {
     return s;
   }
 
+  // (?gputime) frames: frame number -> [GPU ms of all its passes, { label: ms }]
+  gtBegin() {
+    const d = this.device;
+    if (!d.features.has('timestamp-query')) {
+      globalThis.__gpuT ||= { ok: false, err: 'no timestamp-query on this device', frames: new Map(), frame: 0 };
+      return;
+    }
+    const G = (this.gt ||= {
+      set: d.createQuerySet({ type: 'timestamp', count: GT_MAX }),
+      res: d.createBuffer({ size: GT_MAX * 8, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }),
+      free: [],
+      labels: [],
+      n: 0
+    });
+    G.n = 0;
+    G.labels = [];
+    globalThis.__gpuT ||= { ok: true, frames: new Map(), frame: 0 };
+  }
+
+  gtStamp() {
+    const G = this.gt;
+    if (!G || !this.encoder || G.n + 2 > GT_MAX) return undefined;
+    G.labels.push(this.gpuLabel || (this.target ? 'target' : 'screen'));
+    G.n += 2;
+    return { querySet: G.set, beginningOfPassWriteIndex: G.n - 2, endOfPassWriteIndex: G.n - 1 };
+  }
+
+  gtResolve(enc) {
+    const G = this.gt;
+    if (!G || !G.n) return null;
+    const buf = G.free.pop() || this.device.createBuffer({ size: GT_MAX * 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    enc.resolveQuerySet(G.set, 0, G.n, G.res, 0);
+    enc.copyBufferToBuffer(G.res, 0, buf, 0, G.n * 8);
+    return { buf, n: G.n, labels: G.labels, frame: this.frameNo };
+  }
+
+  gtRead(r) {
+    r.buf.mapAsync(GPUMapMode.READ).then(
+      () => {
+        const t = new BigInt64Array(r.buf.getMappedRange(0, r.n * 8)),
+          by = {};
+        let all = 0;
+        for (let i = 0; i < r.n; i += 2) {
+          const ms = t[i + 1] > t[i] ? Number(t[i + 1] - t[i]) / 1e6 : 0,
+            k = r.labels[i / 2];
+          by[k] = (by[k] || 0) + ms;
+          all += ms;
+        }
+        r.buf.unmap();
+        const T = globalThis.__gpuT;
+        T.frames.set(r.frame, [all, by]);
+        T.frame = r.frame;
+        if (T.frames.size > 6000) T.frames.delete(T.frames.keys().next().value);
+        this.gt.free.push(r.buf);
+      },
+      () => {}
+    );
+  }
+
   render(scene, camera) {
     if (this.lost) return;
     this.begin();
@@ -720,6 +787,7 @@ export class GPURenderer {
       clearValue: (owed && owed.value) || [0, 0, 0, 1]
     };
     const pass = this.encoder.beginRenderPass({
+      timestampWrites: GPU_TIME ? this.gtStamp() : undefined,
       colorAttachments: [color],
       depthStencilAttachment: T.depthView
         ? {
@@ -828,6 +896,7 @@ export class GPURenderer {
     rp.draw(3);
     rp.end();
     const pass = this.encoder.beginRenderPass({
+      timestampWrites: GPU_TIME ? this.gtStamp() : undefined,
       colorAttachments: [
         { view: T.colorView, resolveTarget: T.samples > 1 && !this.holdResolve ? T.resolve : undefined, loadOp: 'load', storeOp: 'store' }
       ],

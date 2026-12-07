@@ -9,6 +9,9 @@ export const BACKDROP_LAYER = 2;
 const BACKDROP_NEAR = 50;
 const sfLook = new THREE.Vector3();
 const NO_SF_BACKDROP = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nobackdrop');
+// ?rthread: space battles are drawn on the render worker (mirror.js sends the scene, renderworker.js draws it)
+const RENDER_THREAD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('rthread') && mirrorSupported(),
+  RENDER_THREAD_WAIT_MS = 10000;
 // The layer of the pilot's cockpit, drawn after everything else with its own near plane. The world is drawn with a
 // near plane no closer than WORLD_NEAR: one as near as the cockpit's leaves the depth buffer too coarse far off, and
 // the surfaces of ships and planets flicker through each other.
@@ -59,6 +62,7 @@ import { SuperLaserBeams } from './superlaserbeam.js';
 import { BoltFeed, boltTint, clearBolts, extraFxOn, useGrade } from './extrafx.js';
 import { unitOut, unitIn } from './sim.js';
 import { releaseRenderer } from '../rendererrelease.js';
+import { MirrorRenderer, mirrorSupported } from '../mirror.js';
 import { drawIonHull } from './sfion.js';
 import { beginHyperFx, drawHyper, endHyperFx, engineFlare } from './sfhyperfx.js';
 import { isFlightView } from './sfcinecams.js';
@@ -772,6 +776,26 @@ async function startGPU() {
   }
 }
 
+// The renderer that draws on the render worker, or null where the worker cannot draw as the page would (no worker, no
+// WebGPU on it where the page has it, or no answer in time): the page then draws itself.
+async function startRenderThread() {
+  let r = null;
+  try {
+    const webgpu = wantGPU();
+    r = new MirrorRenderer({ ...glOptions(), webgpu, programs: ['./gpu/programs-space.js', './gpu/programs-lens.js'] });
+    const on = await Promise.race([r.started, new Promise(res => setTimeout(res, RENDER_THREAD_WAIT_MS, 'late'))]);
+    if (on === (webgpu ? 'webgpu' : 'webgl')) {
+      if (webgpu) r.gpuEnv(lighting, programSources);
+      return r;
+    }
+    console.warn('render worker:', on, '- drawn on the page');
+  } catch (e) {
+    console.warn('render worker', e, '- drawn on the page');
+  }
+  r?.dispose();
+  return null;
+}
+
 const glOptions = () => ({ antialias: gfx.aa !== false, powerPreference: 'high-performance', stencil: true });
 
 // How long a still piece of scenery in a Starfighter battle (a turretless unit, or a map prop) of radius r at x, y, z
@@ -792,6 +816,11 @@ const sceneryPhase = i => ((i * 0.618034) % 1) * SCENERY_ANIM_STEP;
 
 export class Renderer {
   static async create(container, spare = null) {
+    if (spare?.isMirror) return new Renderer(container, null, spare);
+    if (RENDER_THREAD && !spare) {
+      const r = await startRenderThread();
+      if (r) return new Renderer(container, null, r);
+    }
     if (spare) return new Renderer(container, spare.isWebGLRenderer ? null : spare, spare.isWebGLRenderer ? spare : null);
     return new Renderer(container, await startGPU());
   }
@@ -862,7 +891,7 @@ export class Renderer {
     this.dom.remove();
     this.overlay.remove();
     if (keep) return this.renderer;
-    if (this.gpu) this.gpu.dispose();
+    if (this.gpu || this.renderer.isMirror) (this.gpu || this.renderer).dispose();
     else {
       releaseRenderer(this.renderer);
       this.renderer.dispose();
@@ -2818,9 +2847,15 @@ export class Renderer {
   }
 
   draw(world, r, dt) {
+    // (the render worker two frames behind: this frame is not sent, so that the page never runs ahead of it)
+    if (r.isMirror && r.behind()) {
+      r.skip();
+      return;
+    }
     this.updateSfBackdrop(world, dt, r);
     const cam = this.camera;
     r.autoClear = false;
+    r.gpuLabel = 'shadows';
     this.updateShadows(world, r);
     diag.lap('shadows');
     refreshModEffects();
@@ -2830,6 +2865,7 @@ export class Renderer {
     const offscreen = post.begin();
     r.clear();
     // (the sky's models are centred on the middle of the map, not on the camera: from near an edge its far side is further off)
+    r.gpuLabel = 'sky';
     const skyFar = this.skyFar && this.skyFar + cam.position.length();
     if (skyFar > cam.far) {
       const far = cam.far;
@@ -2840,6 +2876,7 @@ export class Renderer {
       cam.updateProjectionMatrix();
     } else r.render(this.bgScene, cam);
     r.clearDepth();
+    r.gpuLabel = 'backdrop';
     if (this.backdrops) {
       // The backdrops (main.js placeScenery), with a near plane suited to their distance, behind everything else.
       // Its far plane takes in the whole of each, however far it reaches, so none is cut off as the view turns.
@@ -2886,6 +2923,7 @@ export class Renderer {
     const ownSp = this.ownSprites.mesh;
     ownSp.visible = this.ownSprites.count > 0;
     ownSp.layers.set(ownObj ? COCKPIT_LAYER : 0);
+    r.gpuLabel = 'world';
     if (world && !NO_INSTANCING) {
       for (const o of this.scene.children) if (!o.userData.ship && !o.userData.still) o.updateMatrixWorld();
       this.instances ||= new Instances(this.scene);
@@ -2903,6 +2941,7 @@ export class Renderer {
     if (nearWorld) {
       cam.near = pitNear;
       cam.updateProjectionMatrix();
+      r.gpuLabel = 'own craft';
       if (ownObj) {
         ownObj.visible = true;
         ownObj.updateMatrixWorld(true);
@@ -2925,6 +2964,7 @@ export class Renderer {
         });
       }
     }
+    r.gpuLabel = 'cockpit';
     if (pitShown) {
       r.clearDepth();
       cam.near = pitNear;
@@ -2937,9 +2977,13 @@ export class Renderer {
       cam.layers.set(0);
     }
     diag.lap('draw');
+    r.gpuLabel = 'post';
     if (offscreen) post.end(cam);
+    r.gpuLabel = 'flare';
     if (post.flare) post.drawFlare(cam, this.sunPoint(cam), this.sunBlocked(world, cam), dt || 0.016);
+    r.gpuLabel = null;
     if (r.endFrame) r.endFrame();
+    if (r.isMirror) r.flush();
     diag.lap('post');
   }
 

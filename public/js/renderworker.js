@@ -66,6 +66,8 @@ async function init({ canvas, params, done }) {
   doneAt = done;
   if (params.webgpu) {
     const { GPURenderer } = await import('./gpu/renderer.js');
+    // (the families of programs the page draws with beyond the land's own: space battles name theirs)
+    for (const p of params.programs || []) await import(p);
     R = await GPURenderer.create(canvas).catch(e => {
       postMessage({ error: 'webgpu: ' + ((e && e.message) || e) });
       return null;
@@ -590,10 +592,14 @@ function step(op) {
 onmessage = e => {
   const d = e.data;
   if (d.init) {
-    ready = init(d.init).then(() => {
-      for (const x of early.splice(0)) handle(x);
-      ready = true;
-    });
+    ready = init(d.init).then(
+      () => {
+        for (const x of early.splice(0)) handle(x);
+        ready = true;
+        postMessage({ started: gpu ? 'webgpu' : 'webgl' });
+      },
+      e => postMessage({ started: 'failed', error: 'start: ' + ((e && e.stack) || e) })
+    );
     return;
   }
   if (ready !== true) {
