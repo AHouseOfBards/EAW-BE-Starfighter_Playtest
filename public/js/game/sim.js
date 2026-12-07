@@ -138,7 +138,50 @@ function hitNumbersFor(room) {
     numbers[name] = new Float64Array(room);
   numbers.shape = new Uint8Array(room);
   numbers.ownList = new Int32Array(room);
+  // (the Starfighter modes': see hullFrame)
+  numbers.frame = new Float64Array(room * HULL_FRAME);
   return numbers;
+}
+// For each ship with a collision mesh, what takes a place into its mesh's space as meshStep does (nine numbers), and the
+// box round the mesh and its hardpoints' there, with a little to spare: a shot wholly to one side of it meets neither.
+const HULL_FRAME = 15,
+  HULL_SPARE = 0.01;
+function hullFrame(F, at, o) {
+  const k = 1 / (o.scale || 1),
+    a = -((o.heading || 0) + Math.PI / 2),
+    c = Math.cos(a),
+    s = Math.sin(a),
+    cp = Math.cos(o.pitch || 0),
+    sp = Math.sin(o.pitch || 0),
+    cr = Math.cos(-(o.roll || 0)),
+    sr = Math.sin(-(o.roll || 0));
+  F[at] = (cr * c + sr * sp * s) * k;
+  F[at + 1] = (sr * sp * c - cr * s) * k;
+  F[at + 2] = sr * cp * k;
+  F[at + 3] = cp * s * k;
+  F[at + 4] = cp * c * k;
+  F[at + 5] = -sp * k;
+  F[at + 6] = (cr * sp * s - sr * c) * k;
+  F[at + 7] = (sr * s + cr * sp * c) * k;
+  F[at + 8] = cr * cp * k;
+  const hull = o.coll && o.coll.box,
+    parts = o.hpColl && o.hpCollBox;
+  for (let i = 0; i < 3; i++) {
+    F[at + 9 + i] = Math.min(hull ? hull[i] : Infinity, parts ? parts[i] : Infinity) - HULL_SPARE;
+    F[at + 12 + i] = Math.max(hull ? hull[i + 3] : -Infinity, parts ? parts[i + 3] : -Infinity) + HULL_SPARE;
+  }
+}
+// Whether a shot's step, from and to these places as seen from the ship's own, is wholly to one side of that box.
+function besideHull(F, at, ax, ay, az, bx, by, bz) {
+  for (let i = 0; i < 3; i++) {
+    const m = at + i * 3,
+      a = F[m] * ax + F[m + 1] * ay + F[m + 2] * az,
+      b = F[m] * bx + F[m + 1] * by + F[m + 2] * bz,
+      lo = F[at + 9 + i],
+      hi = F[at + 12 + i];
+    if ((a < lo && b < lo) || (a > hi && b > hi)) return true;
+  }
+  return false;
 }
 const ATTACKER_DECAY_FRAMES = 150;
 const VIS_CELL = 512;
@@ -7657,7 +7700,8 @@ export class World {
       hitR = H.reach,
       C = HIT_CELL,
       shotTeam = this.hitTeams.get(team),
-      everyone = shotTeam === undefined || this.hitTeams.size > HIT_TEAMS;
+      everyone = shotTeam === undefined || this.hitTeams.size > HIT_TEAMS,
+      frames = this.sfFriendHitters ? H.frame : null;
     if (everyone && !this.hitWhole) this.fileEveryHitter();
     const grid = everyone ? this.hitEveryone : this.hitByTeam,
       list = everyone ? 0 : shotTeam;
@@ -7691,7 +7735,11 @@ export class World {
           if (shape === HIT_MESH) {
             const o = hitters[index];
             if (o.dead || o.player.team === team) continue;
-            tt = segNear(x0, y0, z0, x1, y1, z1, hitX[index], hitY[index], H.z[index], H.meshReach[index])
+            const ox = hitX[index],
+              oy = hitY[index],
+              oz = H.z[index];
+            tt = !(frames && besideHull(frames, index * HULL_FRAME, x0 - ox, y0 - oy, z0 - oz, x1 - ox, y1 - oy, z1 - oz)) &&
+              segNear(x0, y0, z0, x1, y1, z1, ox, oy, oz, H.meshReach[index])
               ? this.meshStep(o, x0, y0, z0, x1, y1, z1)
               : -1;
           } else if (shape === HIT_BOX) {
@@ -7786,7 +7834,11 @@ export class World {
       if (o === from || o.dead || o.player.team !== team) continue;
       let tt;
       if (H.shape[index] === HIT_MESH) {
-        tt = segNear(x0, y0, z0, x1, y1, z1, hitX[index], hitY[index], H.z[index], H.meshReach[index])
+        const ox = hitX[index],
+          oy = hitY[index],
+          oz = H.z[index];
+        tt = !besideHull(H.frame, index * HULL_FRAME, x0 - ox, y0 - oy, z0 - oz, x1 - ox, y1 - oy, z1 - oz) &&
+          segNear(x0, y0, z0, x1, y1, z1, ox, oy, oz, H.meshReach[index])
           ? this.meshStep(o, x0, y0, z0, x1, y1, z1)
           : -1;
       } else if (o.hitA) {
@@ -8052,6 +8104,7 @@ export class World {
       if (o.coll || o.hpColl) {
         H.shape[i] = HIT_MESH;
         H.meshReach[i] = o.collR;
+        if (friends) hullFrame(H.frame, i * HULL_FRAME, o);
       } else if (o.hitA) {
         const h = o.heading || 0,
           ch = Math.cos(h),
