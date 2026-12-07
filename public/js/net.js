@@ -125,6 +125,11 @@ class Link {
     // which try at a direct connection this is (0, the first), and how many tries the relay has had
     this.gen = 0;
     this.tries = 0;
+    if (typeof RTCPeerConnection === 'undefined') {
+      this.pc = null;
+      queueMicrotask(() => this.useRelay());
+      return;
+    }
     this.openPc();
     this.timer = setTimeout(() => {
       if (this.mode === 'connecting') this.useRelay();
@@ -159,7 +164,7 @@ class Link {
 
   // On the relay in a Starfighter battle: the joined page tries for a direct link again after the next delay.
   retryLater() {
-    if (!this.initiator || !this.session.watchHost || this.mode !== 'relay' || this.tries >= RETRY_DIRECT.length) return;
+    if (typeof RTCPeerConnection === 'undefined' || !this.initiator || !this.session.watchHost || this.mode !== 'relay' || this.tries >= RETRY_DIRECT.length) return;
     clearTimeout(this.retryTimer);
     this.retryTimer = setTimeout(() => this.retry(), RETRY_DIRECT[this.tries++]);
   }
@@ -176,7 +181,7 @@ class Link {
     clearTimeout(this.retryGiveUp);
     if (this.mode !== 'relay') return;
     try {
-      this.pc.close();
+      this.pc?.close();
     } catch {}
     this.retryLater();
   }
@@ -196,16 +201,17 @@ class Link {
   }
 
   async onSignal(d) {
+    if (typeof RTCPeerConnection === 'undefined') return;
     // (an offer of a later try, while on the relay, gets a fresh connection; a signal of an earlier try is dropped)
     const g = d.g || 0;
     if (g > this.gen && !this.initiator && this.mode === 'relay' && d.sdp?.type === 'offer') {
       this.gen = g;
       try {
-        this.pc.close();
+        this.pc?.close();
       } catch {}
       this.openPc();
     }
-    if (g !== this.gen) return;
+    if (g !== this.gen || !this.pc) return;
     try {
       if (d.sdp) {
         await this.pc.setRemoteDescription(d.sdp);
@@ -295,7 +301,7 @@ class Link {
     if (this.mode !== 'direct') return;
     this.mode = 'relay';
     try {
-      this.pc.close();
+      this.pc?.close();
     } catch {}
     this.session.emit('link', this.peer, 'relay');
     this.retryLater();
@@ -307,7 +313,7 @@ class Link {
     this.mode = mode;
     if (mode === 'relay')
       try {
-        this.pc.close();
+        this.pc?.close();
       } catch {}
     for (const m of this.queue) this.send(m);
     this.queue = [];
@@ -346,7 +352,7 @@ class Link {
     clearTimeout(this.retryGiveUp);
     try {
       this.dc?.close();
-      this.pc.close();
+      this.pc?.close();
     } catch {}
     this.mode = 'closed';
   }
