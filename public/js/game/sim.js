@@ -8142,7 +8142,8 @@ export class World {
     const split = teams.size > 0 && teams.size <= HIT_TEAMS;
     if (split) this.fileHitters((this.hitByTeam ||= new HitGrid(HIT_CELL)), H.ownList, teams.size);
     let whole = !split;
-    if (!whole) for (let i = 0; i < this.shotRowCount && !whole; i++) if (!teams.has(this.shots.team[this.shotRows[i]])) whole = true;
+    // (in a Starfighter mode the first shot that needs it has it filed: shotStrike)
+    if (!whole && !friends) for (let i = 0; i < this.shotRowCount && !whole; i++) if (!teams.has(this.shots.team[this.shotRows[i]])) whole = true;
     if (whole) this.fileEveryHitter();
   }
 
@@ -10123,22 +10124,36 @@ export class World {
   fireAiHardpointLasers(u, dt, target, st, hot) {
     if (u.sfGunCd > 0) u.sfGunCd = Math.max(0, u.sfGunCd - dt);
     if (hot || u.holdFire || u.sfGunCd > 0 || !target || target.dead || st.mode === 'break') return;
-    const guns = u.hardpoints?.filter(h => h.isWeapon && h.alive && h.proj && isGun(h.proj) && modeAllows(h.modes, (u.squad || u).abilities)) || [];
-    if (!guns.length) return;
-    const lasers = guns.filter(h => !/ION/i.test(h.proj.name)),
-      use = lasers.length ? lasers : guns,
-      hp = use[0],
-      // (an ion-only craft fires lasers: its ion cannons are its alternate fire)
-      mainLaser = !lasers.length ? this.sfMainLaser(u) : null;
-    if (this.restricted(hp, target)) return;
+    if (!u.hardpoints) return;
+    // (the first of its lasers, or of its other guns, says whether it can fire at all)
+    const abilities = (u.squad || u).abilities,
+      ready = h => h.isWeapon && h.alive && h.proj && isGun(h.proj) && modeAllows(h.modes, abilities),
+      laser = h => !/ION/i.test(h.proj.name);
+    let hp = null,
+      lasers = false;
+    for (const h of u.hardpoints) {
+      if (!ready(h)) continue;
+      hp ||= h;
+      if (laser(h)) {
+        hp = h;
+        lasers = true;
+        break;
+      }
+    }
+    if (!hp || this.restricted(hp, target)) return;
     const dx = target.x - u.x,
       dy = target.y - u.y,
       reach = hp.range + target.hitRadius;
     if (!target.free && dx * dx + dy * dy > reach * reach) return;
     if (hp.minRange > 0 && dx * dx + dy * dy < hp.minRange * hp.minRange) return;
     if (Math.abs(wrapAngle(Math.atan2(dy, dx) - u.heading)) > Math.max(hp.coneHalf, 0.4)) return;
-    const muzzles = [];
-    for (const h of use) for (const m of h.fireLocal || []) if (!muzzles.some(e => Math.hypot(e.x - m.x, e.y - m.y, e.z - m.z) < 0.35)) muzzles.push(m);
+    // (an ion-only craft fires lasers: its ion cannons are its alternate fire)
+    const mainLaser = !lasers ? this.sfMainLaser(u) : null,
+      muzzles = [];
+    if (!u.sfGun)
+      for (const h of u.hardpoints)
+        if (ready(h) && (!lasers || laser(h)))
+          for (const m of h.fireLocal || []) if (!muzzles.some(e => Math.hypot(e.x - m.x, e.y - m.y, e.z - m.z) < 0.35)) muzzles.push(m);
     const w = (u.sfGun ||= {
       proj: hp.proj,
       range: hp.range || 600,
