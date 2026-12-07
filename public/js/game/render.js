@@ -7,6 +7,7 @@ import { diag } from '../diag.js';
 // The layer of the scenery drawn as a backdrop (main.js placeScenery), and the near plane it is drawn with.
 export const BACKDROP_LAYER = 2;
 const BACKDROP_NEAR = 50;
+const sfLook = new THREE.Vector3();
 const NO_SF_BACKDROP = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nobackdrop');
 // The layer of the pilot's cockpit, drawn after everything else with its own near plane. The world is drawn with a
 // near plane no closer than WORLD_NEAR: one as near as the cockpit's leaves the depth buffer too coarse far off, and
@@ -2754,7 +2755,7 @@ export class Renderer {
     if (this.sfBackdropOf !== world) {
       this.sfBackdropOf = world;
       if (this.sfBackdrop) {
-        for (const b of [this.sfBackdrop.glows, this.sfBackdrop.bolts]) {
+        for (const b of [this.sfBackdrop.glows, this.sfBackdrop.bolts, this.sfBackdrop.smoke]) {
           this.scene.remove(b.mesh);
           b.mesh.geometry.dispose();
           b.mesh.material.dispose();
@@ -2770,10 +2771,15 @@ export class Renderer {
       if (mode?.kind !== 'bf2_fleet_battle' || NO_SF_BACKDROP || !(mode.teamState.size > 1)) return;
       const glows = new SpriteBatch(6000, glowTex()),
         bolts = new BoltBatch(3000, boltTex()),
+        smoke = new SpriteBatch(4000, glowTex()),
         sides = [...mode.teamState.values()],
         teams = sides.map(s => s.team),
         kinds = sides.map(s => backdropKinds(world, s));
-      for (const b of [glows, bolts]) {
+      // (the smoke takes light away, from the sky and the ships' pictures)
+      smoke.mesh.material.blendSrc = THREE.ZeroFactor;
+      smoke.mesh.material.blendDst = THREE.OneMinusSrcColorFactor;
+      smoke.mesh.renderOrder = 4.5;
+      for (const b of [glows, bolts, smoke]) {
         b.mesh.layers.set(BACKDROP_LAYER);
         this.scene.add(b.mesh);
       }
@@ -2786,21 +2792,24 @@ export class Renderer {
         laid,
         glows,
         bolts,
-        teams.map((t, i) => (/EMPIRE|IMPERIAL|WARLORD/i.test(t?.factionName || t?.faction || '') ? [0.25, 1, 0.3] : i ? [0.35, 0.55, 1] : [1, 0.25, 0.18]))
+        teams.map((t, i) => (/EMPIRE|IMPERIAL|WARLORD/i.test(t?.factionName || t?.faction || '') ? [0.25, 1, 0.3] : i ? [0.35, 0.55, 1] : [1, 0.25, 0.18])),
+        smoke
       );
       this.sfBackdropAt = world.time;
       this.backdrops++;
     }
     // (between the battle's steps its time runs on with the frames, never more than a step ahead)
     this.sfBackdropAt = Math.max(world.time - 0.1, Math.min(world.time + 1 / 30, this.sfBackdropAt + (dt || 0)));
-    this.sfBackdrop.frame(this.sfBackdropAt);
+    const eye = this.camera.position;
+    this.sfBackdrop.frame(this.sfBackdropAt, eye, this.camera.getWorldDirection(sfLook));
     const art = this.sfBackdropArt;
     if (!art.done) art.step(r);
     if (art.mesh && !art.mesh.parent) {
       art.mesh.layers.set(BACKDROP_LAYER);
       this.scene.add(art.mesh);
     }
-    art.place(this.sfBackdropAt, this.camera.position);
+    art.near(this.sfBackdropAt, eye, this.scene, BACKDROP_LAYER);
+    art.place(this.sfBackdropAt, eye);
   }
 
   draw(world, r, dt) {
