@@ -7,7 +7,7 @@ import { buildModel, getModelData, lighting, updateBillboards } from '../model.j
 import { db } from '../gamedata.js';
 import { sfShipScale } from './sfshipscale.js';
 import { unitTeamColor } from './teamcolor.js';
-import { shipAt, ICONIC, KNOWN } from './sfbackdrop.js';
+import { ICONIC, KNOWN, inSides, shipAt } from './sfbackdrop.js';
 
 const SLOTS = ['capital', 'cruiser', 'frigate', 'escortFrigate', 'carrier', 'corvette'];
 const SHEET = 2048, // the width of the sheet all the pictures are on,
@@ -369,19 +369,25 @@ export class SfBackdropArt {
     this.mesh.renderOrder = 4;
   }
 
-  // Puts the pictures where their ships are at battle time `t`, each turned to a viewer at `eye`.
-  place(t, eye) {
+  // Puts the pictures where their ships are at battle time `t`, each turned to a viewer at `eye`: those that can be within the
+  // view's side planes `sides`. The rest stay as they were, and are put right the moment they can be seen again.
+  place(t, eye, sides = null) {
     if (!this.mesh) return;
     const p = this.position.array,
       turn = (this.turns = (this.turns ?? -1) + 1);
     for (let i = 0, o = 0; i < this.tiles.length; i++) {
       const tile = this.tiles[i];
+      const s = this.ships[tile.ship],
+        was = tile.out;
+      // (wherever its drift takes it and whichever way it is turned)
+      tile.reach ??= Math.hypot(Math.abs(tile.midX) + tile.halfW, Math.abs(tile.midY) + tile.halfH) + Math.abs(s.far);
+      tile.out = !!turn && !inSides(sides, s.x, s.y, s.z, s.x, s.y, s.z, tile.reach);
       // (the far ones a quarter of them a frame: nothing of it shows)
-      if (turn && tile.dist > FAR && (i + turn) % 4 && !tile.model) {
+      if (tile.out || (turn && !was && tile.dist > FAR && (i + turn) % 4 && !tile.model)) {
         o += 12;
         continue;
       }
-      shipAt(this.ships[tile.ship], t, _at);
+      shipAt(s, t, _at);
       if (tile.model && t - tile.since > NEAR_SWAP) {
         p.fill(0, o, (o += 12));
         continue;
