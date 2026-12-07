@@ -2852,6 +2852,21 @@ export class Renderer {
     art.place(this.sfBackdropAt, eye, sides);
   }
 
+  // Draws what is on `layer` of the scene: the objects right under it that are on that layer, with all they hold. (The rest is
+  // not even looked through: a Fleet Battle's ships have thousands of parts, and none of them is on a layer of its own.)
+  drawLayer(r, cam, layer) {
+    const scene = this.scene,
+      all = scene.children;
+    scene.children = all.filter(o => o.layers.isEnabled(layer));
+    cam.layers.set(layer);
+    try {
+      r.render(scene, cam);
+    } finally {
+      scene.children = all;
+      cam.layers.set(0);
+    }
+  }
+
   draw(world, r, dt) {
     // (the render worker two frames behind: this frame is not sent, so that the page never runs ahead of it)
     if (r.isMirror && r.behind()) {
@@ -2894,9 +2909,7 @@ export class Renderer {
       cam.near = Math.max(near, BACKDROP_NEAR);
       cam.far = reach * 1.02;
       cam.updateProjectionMatrix();
-      cam.layers.set(BACKDROP_LAYER);
-      r.render(this.scene, cam);
-      cam.layers.set(0);
+      this.drawLayer(r, cam, BACKDROP_LAYER);
       cam.near = near;
       cam.far = far;
       cam.updateProjectionMatrix();
@@ -2957,12 +2970,10 @@ export class Renderer {
           o.layers.set(COCKPIT_LAYER);
         });
         r.clearDepth();
-        cam.layers.set(COCKPIT_LAYER);
         const auto = this.scene.matrixWorldAutoUpdate;
         this.scene.matrixWorldAutoUpdate = false;
-        r.render(this.scene, cam);
+        this.drawLayer(r, cam, COCKPIT_LAYER);
         this.scene.matrixWorldAutoUpdate = auto;
-        cam.layers.set(0);
         ownSp.layers.set(0);
         let i = 0;
         ownObj.traverse(o => {
@@ -2975,12 +2986,10 @@ export class Renderer {
       r.clearDepth();
       cam.near = pitNear;
       cam.updateProjectionMatrix();
-      cam.layers.set(COCKPIT_LAYER);
       const auto = this.scene.matrixWorldAutoUpdate;
       this.scene.matrixWorldAutoUpdate = false;
-      r.render(this.scene, cam);
+      this.drawLayer(r, cam, COCKPIT_LAYER);
       this.scene.matrixWorldAutoUpdate = auto;
-      cam.layers.set(0);
     }
     diag.lap('draw');
     r.gpuLabel = 'post';
