@@ -7,6 +7,7 @@ import { diag } from '../diag.js';
 // The layer of the scenery drawn as a backdrop (main.js placeScenery), and the near plane it is drawn with.
 export const BACKDROP_LAYER = 2;
 const BACKDROP_NEAR = 50;
+const NO_SF_BACKDROP = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nobackdrop');
 // The layer of the pilot's cockpit, drawn after everything else with its own near plane. The world is drawn with a
 // near plane no closer than WORLD_NEAR: one as near as the cockpit's leaves the depth buffer too coarse far off, and
 // the surfaces of ships and planets flicker through each other.
@@ -48,6 +49,8 @@ import { Instances, mulInto } from './instances.js';
 import { fitShadowToView } from './shadowfit.js';
 import { ShotModels } from './shotmodels.js';
 import { FAR_BOLT_STRIDE } from './sffarbolts.js';
+import { SfBackdrop, layBackdrop, seedOf } from './sfbackdrop.js';
+import { SfBackdropArt, backdropKinds } from './sfbackdropart.js';
 import { LaserBatch } from './laser.js';
 import { engineNozzlesForUnit, starfighterProfileForType } from './sfdefs.js';
 import { TractorBeams } from './tractorbeam.js';
@@ -2745,7 +2748,63 @@ export class Renderer {
     diag.lap('overlay');
   }
 
+  // The battle beyond a Fleet Battle's own (sfbackdrop.js), drawn with the backdrops.
+  updateSfBackdrop(world, dt, r) {
+    const mode = world?.starfighterMode;
+    if (this.sfBackdropOf !== world) {
+      this.sfBackdropOf = world;
+      if (this.sfBackdrop) {
+        for (const b of [this.sfBackdrop.glows, this.sfBackdrop.bolts]) {
+          this.scene.remove(b.mesh);
+          b.mesh.geometry.dispose();
+          b.mesh.material.dispose();
+        }
+        if (this.sfBackdropArt.mesh) this.scene.remove(this.sfBackdropArt.mesh);
+        this.sfBackdropArt.dispose();
+        this.sfBackdrop = this.sfBackdropArt = null;
+        this.backdrops--;
+      }
+    }
+    if (!this.sfBackdrop) {
+      // (once the battle has its two sides)
+      if (mode?.kind !== 'bf2_fleet_battle' || NO_SF_BACKDROP || !(mode.teamState.size > 1)) return;
+      const glows = new SpriteBatch(6000, glowTex()),
+        bolts = new BoltBatch(3000, boltTex()),
+        sides = [...mode.teamState.values()],
+        teams = sides.map(s => s.team),
+        kinds = sides.map(s => backdropKinds(world, s));
+      for (const b of [glows, bolts]) {
+        b.mesh.layers.set(BACKDROP_LAYER);
+        this.scene.add(b.mesh);
+      }
+      const laid = layBackdrop(seedOf(`${world.map?.name || ''}/${teams.map(t => t?.factionName || t?.faction).join('/')}`), world.min, world.max, {
+        floors: mode.mapFloors?.() || [],
+        lengths: kinds.map(k => k.map(x => x.length))
+      });
+      this.sfBackdropArt = new SfBackdropArt(laid, kinds, { x: (world.min.x + world.max.x) / 2, y: (world.min.y + world.max.y) / 2 });
+      this.sfBackdrop = new SfBackdrop(
+        laid,
+        glows,
+        bolts,
+        teams.map((t, i) => (/EMPIRE|IMPERIAL|WARLORD/i.test(t?.factionName || t?.faction || '') ? [0.25, 1, 0.3] : i ? [0.35, 0.55, 1] : [1, 0.25, 0.18]))
+      );
+      this.sfBackdropAt = world.time;
+      this.backdrops++;
+    }
+    // (between the battle's steps its time runs on with the frames, never more than a step ahead)
+    this.sfBackdropAt = Math.max(world.time - 0.1, Math.min(world.time + 1 / 30, this.sfBackdropAt + (dt || 0)));
+    this.sfBackdrop.frame(this.sfBackdropAt);
+    const art = this.sfBackdropArt;
+    if (!art.done) art.step(r);
+    if (art.mesh && !art.mesh.parent) {
+      art.mesh.layers.set(BACKDROP_LAYER);
+      this.scene.add(art.mesh);
+    }
+    art.place(this.sfBackdropAt, this.camera.position);
+  }
+
   draw(world, r, dt) {
+    this.updateSfBackdrop(world, dt, r);
     const cam = this.camera;
     r.autoClear = false;
     this.updateShadows(world, r);
