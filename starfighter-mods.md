@@ -740,6 +740,15 @@ lane. Both factions need one, and a faction doesn't get command ships against it
 chooses from the longest and any at least 75% as long (`COMMAND_SHARE`). A missing command ship can be right, so check
 its size before changing the row. Check stations at full size too, even if their models look small in the RTS.
 
+#### Billboards on map scenery
+
+Some map objects (suns, planets' glows, black holes, nebulae) carry **billboards**: flat pictures in the model that
+turn to face the camera, so a flat glow or ring always looks round. The RTS camera never rolls, so the game turns
+them with the screen. A starfighter's camera banks and rolls, so in these modes `updateBillboards()` in `model.js`
+keeps them upright to the world instead (`level`); otherwise a glow or ring round a planet or black hole spins as the
+pilot turns. Fly past every map's scenery and roll the craft; a glow that still turns with the view, or one seen edge
+on, needs its billboard mode checked (the model's bone `billboard` value; 6 is the sun glow).
+
 ## 9. Walk through Deep Strike
 
 Test every **offered** defending faction with each target:
