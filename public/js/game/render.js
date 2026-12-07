@@ -2771,7 +2771,7 @@ export class Renderer {
       if (mode?.kind !== 'bf2_fleet_battle' || NO_SF_BACKDROP || !(mode.teamState.size > 1)) return;
       const glows = new SpriteBatch(12000, glowTex()),
         bolts = new BoltBatch(5000, boltTex()),
-        smoke = new SpriteBatch(8000, glowTex()),
+        smoke = new SpriteBatch(10000, glowTex()),
         sides = [...mode.teamState.values()],
         teams = sides.map(s => s.team),
         kinds = sides.map(s => backdropKinds(world, s));
@@ -2785,7 +2785,8 @@ export class Renderer {
       }
       const laid = layBackdrop(world.battleSeed >>> 0, world.min, world.max, {
         floors: mode.mapFloors?.() || [],
-        lengths: kinds.map(k => k.map(x => x.length))
+        lengths: kinds.map(k => k.map(x => x.length)),
+        fame: kinds.map(k => k.map(x => x.fame))
       });
       this.sfBackdropArt = new SfBackdropArt(laid, kinds, world.min, world.max);
       this.sfBackdrop = new SfBackdrop(

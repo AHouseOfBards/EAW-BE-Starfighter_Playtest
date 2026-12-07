@@ -7,7 +7,7 @@ import { buildModel, getModelData, lighting, updateBillboards } from '../model.j
 import { db } from '../gamedata.js';
 import { sfShipScale } from './sfshipscale.js';
 import { unitTeamColor } from './teamcolor.js';
-import { shipAt } from './sfbackdrop.js';
+import { shipAt, ICONIC, KNOWN } from './sfbackdrop.js';
 
 const SLOTS = ['capital', 'cruiser', 'frigate', 'escortFrigate', 'carrier', 'corvette'];
 const SHEET = 2048, // the width of the sheet all the pictures are on,
@@ -18,6 +18,7 @@ const SHEET = 2048, // the width of the sheet all the pictures are on,
   SHARPEST = 1400, // pixels to a radian: about what a screen shows
   EDGE = 3, // empty room round each, so that none runs into the next in the smaller copies
   A_FRAME = 10; // pictures taken a frame
+const FAR = 30000;
 const NEAR_SIZE = 0.075, // a ship this large in view (its length over its distance) is drawn as a model,
   NEAR_MOST = 12, // at most this many of them
   NEAR_TRIANGLES = 300000, // and this many triangles in all;
@@ -27,6 +28,8 @@ const NEAR_SIZE = 0.075, // a ship this large in view (its length over its dista
 // What side `s` (sfmode.js teamState) can send, shortest first: the ships of its faction's table whose models are here.
 export function backdropKinds(world, s) {
   const names = new Set(SLOTS.flatMap(slot => (s.fleet?.ships?.[slot] || []).map(e => (Array.isArray(e) ? e[0] : e)))),
+    // (a table lists the best-known ship of a class first)
+    first = new Set(SLOTS.map(slot => [s.fleet?.ships?.[slot]?.[0]].flat()[0])),
     kinds = [];
   for (const name of names) {
     const type = db.type(name),
@@ -35,7 +38,7 @@ export function backdropKinds(world, s) {
     const box = buildModel(data, { headless: true }).box,
       scale = sfShipScale(world, type, box) || type.num('Scale_Factor', 1) * 2.5,
       color = s.owner ? unitTeamColor(world.colorize !== false, type, s.owner.factionName, s.owner.color) : null;
-    kinds.push({ type, data, box, scale, color, length: (box.max.y - box.min.y) * scale, inst: null });
+    kinds.push({ type, data, box, scale, color, length: (box.max.y - box.min.y) * scale, fame: name === s.fleet.iconic ? ICONIC : first.has(name) ? KNOWN : 1, inst: null });
   }
   return kinds.sort((a, b) => a.length - b.length || (a.type.name < b.type.name ? -1 : 1));
 }
@@ -358,9 +361,15 @@ export class SfBackdropArt {
   // Puts the pictures where their ships are at battle time `t`, each turned to a viewer at `eye`.
   place(t, eye) {
     if (!this.mesh) return;
-    const p = this.position.array;
+    const p = this.position.array,
+      turn = (this.turns = (this.turns ?? -1) + 1);
     for (let i = 0, o = 0; i < this.tiles.length; i++) {
       const tile = this.tiles[i];
+      // (the far ones a quarter of them a frame: nothing of it shows)
+      if (turn && tile.dist > FAR && (i + turn) % 4 && !tile.model) {
+        o += 12;
+        continue;
+      }
       shipAt(this.ships[tile.ship], t, _at);
       if (tile.model && t - tile.since > NEAR_SWAP) {
         p.fill(0, o, (o += 12));
