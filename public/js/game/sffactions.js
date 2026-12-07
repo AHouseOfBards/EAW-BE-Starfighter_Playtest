@@ -352,7 +352,7 @@ export const SF_FACTIONS = {
         convoy: ['Imperial_ATAT_Barge'],
         station: ['Skirmish_Empire_Star_Base_5'],
         roles: { raider: 'Raider_Corvette', line: 'Tartan_Patrol_Cruiser' },
-        aiFighters: ['TIE_Fighter_Squadron', 'TIE_Interceptor_Squadron', 'TIE_Hunter_Squadron'],
+        aiFighters: ['TIE_Fighter_Squadron', 'TIE_Interceptor_Squadron', 'TIE_Defender_Squadron'],
         aiBombers: ['TIE_Bomber_Squadron', 'TIE_Defender_Squadron'],
         roster: [
           { key: 'TIE_Fighter_Squadron', kind: 'multirole', name: 'TIE Fighter', role: 'Fighter', desc: 'Seven-ship unshielded wing with a linked shot and sturdier hull.', bp: 0 },
@@ -367,7 +367,7 @@ export const SF_FACTIONS = {
         crafts: {
           TIE_Fighter_Squadron: { arch: 'light' },
           TIE_Hunter_Squadron: { arch: 'multirole' },
-          TIE_Interceptor_Squadron: { arch: 'interceptor' },
+          TIE_Interceptor_Squadron: { arch: 'interceptor', size: 5 },
           TIE_Bomber_Squadron: { arch: 'bomber' },
           TIE_Phantom_Squadron: { arch: 'interceptor' },
           TIE_Defender_Squadron: { arch: 'heavy' },
@@ -1100,7 +1100,7 @@ export const SF_FACTIONS = {
           { key: 'Houndstooth', kind: 'hero', name: "Hound's Tooth", role: 'Hero', desc: 'Bossk heavy shielded freighter with 10 concussion missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
         ],
         crafts: {
-          StarViper_Squadron: { arch: 'multirole' },
+          StarViper_Squadron: { arch: 'multirole', tweak: { sfHull: 78, sfShield: 42 } },
           Gauntlet_Squadron: { arch: 'multirole' },
           Fang_Figther_Squadron: { arch: 'interceptor' },
           Skipray_Squadron: { arch: 'bomber' },
