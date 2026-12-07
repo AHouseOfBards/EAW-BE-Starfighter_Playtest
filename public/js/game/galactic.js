@@ -140,6 +140,7 @@ const SILENT = new Proxy(function () {}, {
 });
 const DEG = Math.PI / 180;
 const PLANET_TEXTURE_CAP = 1024;
+const ROUTE_LIFT = 2;
 const STORY_SAVE_WAIT_SECONDS = 5;
 const STORY_SAVE_RETRY_SECONDS = 0.25;
 const _pickRay = new THREE.Raycaster(),
@@ -1171,9 +1172,11 @@ export class GalacticGame {
               : THREE.NormalBlending;
     this.routes = [];
     for (const r of g.routes) {
+      // The engine draws each lane 2 units above the planets it joins; seen from the low planet close-up camera
+      // that lift moves the lanes a long way on screen.
       const look = this.routeLook(r),
-        A = g.planets[r.a].pos,
-        B = g.planets[r.b].pos;
+        A = [g.planets[r.a].pos[0], g.planets[r.a].pos[1], g.planets[r.a].pos[2] + ROUTE_LIFT],
+        B = [g.planets[r.b].pos[0], g.planets[r.b].pos[1], g.planets[r.b].pos[2] + ROUTE_LIFT];
       this.routes.push({ r, look, A, B, axes: routeAxes(A, B), ticks: 0, clock: 0, lastZoom: -1, owners: null, ownerChanged: false });
     }
     this.routeBatches = new RouteBatches(this.scene, name => loadTexture(name, { repeat: false }), blendOf);
@@ -1903,7 +1906,9 @@ export class GalacticGame {
         o.y = e.clientY;
       }
       if (this.drag && this.panFree()) {
-        this.dragPan(e.clientX - this.drag.x, e.clientY - this.drag.y);
+        // a middle drag moves the camera the way the mouse goes; the right drag holds the map under the cursor
+        const d = this.drag.mid ? -1 : 1;
+        this.dragPan(d * (e.clientX - this.drag.x), d * (e.clientY - this.drag.y));
         this.drag.x = e.clientX;
         this.drag.y = e.clientY;
       }
@@ -1930,7 +1935,7 @@ export class GalacticGame {
         el.setPointerCapture(e.pointerId);
         if (e.button === 1) e.preventDefault();
       }
-      // a plain middle drag pans the map, as the right one does
+      // a plain middle drag pans the map
       if (e.button === 1) {
         // A double tap of the middle button puts the camera back to its starting angle, as in the original game.
         if ((this.midTwice ||= new DoubleClick()).hit(e.clientX, e.clientY)) {
@@ -1940,7 +1945,7 @@ export class GalacticGame {
           return;
         }
         if (!orbit) {
-          this.drag = { x: e.clientX, y: e.clientY };
+          this.drag = { x: e.clientX, y: e.clientY, mid: true };
           el.setPointerCapture(e.pointerId);
         }
         return;
@@ -2425,7 +2430,9 @@ export class GalacticGame {
         grab = !!ground && this.galaxy.planets[ground.p].garrison.some(u => u.owner === this.me);
       }
     }
-    (this.pointers ||= new Pointers(this.renderer.domElement)).set(dragging ? 'POINTER_GRABBING' : grab ? 'POINTER_CAN_GRAB' : null);
+    (this.pointers ||= new Pointers(this.renderer.domElement)).set(
+      this.drag?.mid ? 'POINTER_MAP_SCROLLING_MODE' : dragging ? 'POINTER_GRABBING' : grab ? 'POINTER_CAN_GRAB' : null
+    );
   }
 
   refreshZoomedInfo() {
