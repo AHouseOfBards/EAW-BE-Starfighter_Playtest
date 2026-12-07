@@ -43,6 +43,7 @@ import { BountyBook, bountyValue } from './bounty.js';
 import { losingSideBonus } from './losingbonus.js';
 import { getModelData, buildModel, flattenModel, PartGroup } from '../model.js';
 import { HitGrid } from './hitgrid.js';
+import { ShotSieve } from './sfshotsieve.js';
 import { Shot, ShotStore, SHOT_PLAIN, SHOT_GENERAL } from './shots.js';
 import { getALA, animName, AnimState } from '../ala.js';
 import {
@@ -138,7 +139,51 @@ function hitNumbersFor(room) {
     numbers[name] = new Float64Array(room);
   numbers.shape = new Uint8Array(room);
   numbers.ownList = new Int32Array(room);
+  // (the Starfighter modes': see hullFrame)
+  numbers.frame = new Float64Array(room * HULL_FRAME);
   return numbers;
+}
+const HIT_SHAPES = { MESH: HIT_MESH, BOX: HIT_BOX };
+// For each ship with a collision mesh, what takes a place into its mesh's space as meshStep does (nine numbers), and the
+// box round the mesh and its hardpoints' there, with a little to spare: a shot wholly to one side of it meets neither.
+const HULL_FRAME = 15,
+  HULL_SPARE = 0.01;
+function hullFrame(F, at, o) {
+  const k = 1 / (o.scale || 1),
+    a = -((o.heading || 0) + Math.PI / 2),
+    c = Math.cos(a),
+    s = Math.sin(a),
+    cp = Math.cos(o.pitch || 0),
+    sp = Math.sin(o.pitch || 0),
+    cr = Math.cos(-(o.roll || 0)),
+    sr = Math.sin(-(o.roll || 0));
+  F[at] = (cr * c + sr * sp * s) * k;
+  F[at + 1] = (sr * sp * c - cr * s) * k;
+  F[at + 2] = sr * cp * k;
+  F[at + 3] = cp * s * k;
+  F[at + 4] = cp * c * k;
+  F[at + 5] = -sp * k;
+  F[at + 6] = (cr * sp * s - sr * c) * k;
+  F[at + 7] = (sr * s + cr * sp * c) * k;
+  F[at + 8] = cr * cp * k;
+  const hull = o.coll && o.coll.box,
+    parts = o.hpColl && o.hpCollBox;
+  for (let i = 0; i < 3; i++) {
+    F[at + 9 + i] = Math.min(hull ? hull[i] : Infinity, parts ? parts[i] : Infinity) - HULL_SPARE;
+    F[at + 12 + i] = Math.max(hull ? hull[i + 3] : -Infinity, parts ? parts[i + 3] : -Infinity) + HULL_SPARE;
+  }
+}
+// Whether a shot's step, from and to these places as seen from the ship's own, is wholly to one side of that box.
+function besideHull(F, at, ax, ay, az, bx, by, bz) {
+  for (let i = 0; i < 3; i++) {
+    const m = at + i * 3,
+      a = F[m] * ax + F[m + 1] * ay + F[m + 2] * az,
+      b = F[m] * bx + F[m + 1] * by + F[m + 2] * bz,
+      lo = F[at + 9 + i],
+      hi = F[at + 12 + i];
+    if ((a < lo && b < lo) || (a > hi && b > hi)) return true;
+  }
+  return false;
 }
 const ATTACKER_DECAY_FRAMES = 150;
 const VIS_CELL = 512;
@@ -498,30 +543,53 @@ const castsShadow = m => {
 // A point given in a unit's own frame (forward, left, up) placed in the world where the drawn model has it: leaned
 // by the unit's bank, tilted by its pitch, then turned to the heading (the unit's own heading unless one is given).
 // Hardpoints fire from here and are hit here, so a banking ship's guns stay on its hull.
+// (a ship's hardpoints are mostly placed one after another, so the last angles' sines and cosines are kept)
+const _turned = { roll: 0, cosRoll: 1, sinRoll: 0, pitch: 0, cosPitch: 1, sinPitch: 0, heading: 0, cos: 1, sin: 0 };
 export function placeOnUnit(unit, forward, left, up, out, heading = unit.heading) {
   const roll = unit.roll || 0,
-    pitch = unit.pitch || 0;
+    pitch = unit.pitch || 0,
+    T = _turned;
   if (roll) {
-    const cosRoll = Math.cos(roll),
-      sinRoll = Math.sin(roll),
+    if (roll !== T.roll) {
+      T.roll = roll;
+      T.cosRoll = Math.cos(roll);
+      T.sinRoll = Math.sin(roll);
+    }
+    const cosRoll = T.cosRoll,
+      sinRoll = T.sinRoll,
       leaned = left * cosRoll + up * sinRoll;
     up = up * cosRoll - left * sinRoll;
     left = leaned;
   }
   if (pitch) {
-    const cosPitch = Math.cos(pitch),
-      sinPitch = Math.sin(pitch),
+    if (pitch !== T.pitch) {
+      T.pitch = pitch;
+      T.cosPitch = Math.cos(pitch);
+      T.sinPitch = Math.sin(pitch);
+    }
+    const cosPitch = T.cosPitch,
+      sinPitch = T.sinPitch,
       tilted = forward * cosPitch - up * sinPitch;
     up = forward * sinPitch + up * cosPitch;
     forward = tilted;
   }
-  const c = Math.cos(heading),
-    s = Math.sin(heading);
+  if (heading !== T.heading) {
+    T.heading = heading;
+    T.cos = Math.cos(heading);
+    T.sin = Math.sin(heading);
+  }
+  const c = T.cos,
+    s = T.sin;
   out.x = unit.x + c * forward - s * left;
   out.y = unit.y + s * forward + c * left;
   out.z = (unit.z || 0) + up;
   return out;
 }
+
+const foilsLocked = abilities => {
+  if (abilities) for (let i = 0; i < abilities.length; i++) if (abilities[i].active && abilities[i].def.kind === 'SPOILER_LOCK') return true;
+  return false;
+};
 
 const unitDirection = (x, y, z) => {
   const length = Math.hypot(x, y, z) || 1;
@@ -5368,6 +5436,14 @@ export class World {
     for (const cell of occ)
       for (const u of cell.units)
         for (const bit of teamBits) if (!(u.visMask & bit)) cell.unseen[31 - Math.clz32(bit)]++;
+    // (each team's cells with units it does not see yet: one it sees all of is dropped from its list)
+    const open = (this.visOpen ||= []);
+    for (const bit of teamBits) {
+      const slot = 31 - Math.clz32(bit),
+        list = (open[slot] ||= []);
+      list.length = 0;
+      for (const cell of occ) if (cell.unseen[slot]) list.push(cell);
+    }
     const groups = (this.visGroups ||= new Map()),
       box = (this.visBox ||= []);
     for (const g of groups.values()) g.length = 0;
@@ -5422,9 +5498,12 @@ export class World {
       for (let i = 0; i < g.length; i += 2) gR = Math.max(gR, Math.hypot(g[i].x - gcx, g[i].y - gcy));
       gR = gR * (1 + 1e-9) + 1e-6;
       // (the occupied cells only, rather than every cell of the box)
-      for (let ci = 0; ci < occ.length; ci++) {
-        const cell = occ[ci];
+      const cells = open[slot] || occ;
+      let kept = 0;
+      for (let ci = 0; ci < cells.length; ci++) {
+        const cell = cells[ci];
         if (!cell.unseen[slot]) continue;
+        if (cells !== occ) cells[kept++] = cell;
         const ix = cell.ix,
           iy = cell.iy;
         if (ix < x0 || ix > x1 || iy < y0 || iy > y1) continue;
@@ -5446,6 +5525,7 @@ export class World {
           if (!cell.unseen[slot]) break;
         }
       }
+      if (cells !== occ) cells.length = kept;
     }
     const FC = (this.fowCell ||= db.constants.num('DesiredSpaceFOWCellSize', 100)),
       regrow = (this.fowRegrow ??= db.constants.num('SpaceFOWRegrowTime', 6)),
@@ -6806,8 +6886,7 @@ export class World {
   fireHardpoint(u, hp, cone = false) {
     if (u.sfDoom) return false; // breaking up (sffleetbattle.js bf2Doom)
     const { x, y, z } = this.firePoint(u, hp, _firePoint);
-    const T = hp.target,
-      th = hp.targetHp || (cone && T.hpDriven ? this.nearestHp(T, u) : null);
+    const T = hp.target;
     // In a starfighter battle a fleet ship's gun holds fire while another ship's hull is between it and its target.
     if (this.starfighterMode && this.sfSightBlocked(u, T, x, y, z)) {
       // (in Deep Strike it then looks for another target, rather than wait on that one)
@@ -6819,6 +6898,7 @@ export class World {
       }
       return false;
     }
+    const th = hp.targetHp || (cone && T.hpDriven ? this.nearestHp(T, u) : null);
     const ok = this.launch(
       hp.proj,
       u,
@@ -7424,6 +7504,10 @@ export class World {
         }
         if (r > 0) deflect.push(u, r);
       }
+    // (the Starfighter modes': most bolts are near nothing, and go on from their numbers alone)
+    const sieve = ps.length && this.starfighterMode ? this.shotSieve : null;
+    let sieveTeam = null,
+      sieveOwn = -1;
     let n = 0;
     for (let i = 0; i < ps.length; i++) {
       const row = this.shotRows[i];
@@ -7443,10 +7527,16 @@ export class World {
           z1 = (store.z[row] = z0 + store.vz[row] * dt),
           flown = (store.flown[row] += step),
           reach = store.reach[row];
-        let struck = this.shotStrike(store.team[row], x0, y0, z0, x1, y1, z1, step, ps[i].from, ps[i]);
+        const team = store.team[row];
+        if (sieve && team !== sieveTeam) {
+          sieveTeam = team;
+          sieveOwn = this.hitTeams.get(team) ?? -1;
+        }
+        const struck =
+          sieve && !store.sought[row] && !sieve.near(sieveOwn, step, x0, y0, z0, x1, y1, z1) ? -1 : this.shotStrike(team, x0, y0, z0, x1, y1, z1, step, ps[i].from, ps[i]);
         // In a Starfighter mode a rock stops a bolt as it does a torpedo (sfordnance.js): it bursts there, harmless.
         // (not a lane ship's: shotStrike)
-        const rock = this.starfighterMode && !ps[i].laneBolt ? coverHit(this, x0, y0, z0, x1, y1, z1) : -1;
+        const rock = this.starfighterMode && !store.lane[row] ? coverHit(this, x0, y0, z0, x1, y1, z1) : -1;
         if (rock >= 0 && (struck < 0 || rock <= this.strikeAlong)) {
           const p = ps[i];
           store.x[row] = x0 + (x1 - x0) * rock;
@@ -7664,7 +7754,8 @@ export class World {
       hitR = H.reach,
       C = HIT_CELL,
       shotTeam = this.hitTeams.get(team),
-      everyone = shotTeam === undefined || this.hitTeams.size > HIT_TEAMS;
+      everyone = shotTeam === undefined || this.hitTeams.size > HIT_TEAMS,
+      frames = this.sfFriendHitters ? H.frame : null;
     if (everyone && !this.hitWhole) this.fileEveryHitter();
     const grid = everyone ? this.hitEveryone : this.hitByTeam,
       list = everyone ? 0 : shotTeam;
@@ -7698,7 +7789,11 @@ export class World {
           if (shape === HIT_MESH) {
             const o = hitters[index];
             if (o.dead || o.player.team === team) continue;
-            tt = segNear(x0, y0, z0, x1, y1, z1, hitX[index], hitY[index], H.z[index], H.meshReach[index])
+            const ox = hitX[index],
+              oy = hitY[index],
+              oz = H.z[index];
+            tt = !(frames && besideHull(frames, index * HULL_FRAME, x0 - ox, y0 - oy, z0 - oz, x1 - ox, y1 - oy, z1 - oz)) &&
+              segNear(x0, y0, z0, x1, y1, z1, ox, oy, oz, H.meshReach[index])
               ? this.meshStep(o, x0, y0, z0, x1, y1, z1)
               : -1;
           } else if (shape === HIT_BOX) {
@@ -7793,7 +7888,11 @@ export class World {
       if (o === from || o.dead || o.player.team !== team) continue;
       let tt;
       if (H.shape[index] === HIT_MESH) {
-        tt = segNear(x0, y0, z0, x1, y1, z1, hitX[index], hitY[index], H.z[index], H.meshReach[index])
+        const ox = hitX[index],
+          oy = hitY[index],
+          oz = H.z[index];
+        tt = !besideHull(H.frame, index * HULL_FRAME, x0 - ox, y0 - oy, z0 - oz, x1 - ox, y1 - oy, z1 - oz) &&
+          segNear(x0, y0, z0, x1, y1, z1, ox, oy, oz, H.meshReach[index])
           ? this.meshStep(o, x0, y0, z0, x1, y1, z1)
           : -1;
       } else if (o.hitA) {
@@ -8059,6 +8158,7 @@ export class World {
       if (o.coll || o.hpColl) {
         H.shape[i] = HIT_MESH;
         H.meshReach[i] = o.collR;
+        if (friends) hullFrame(H.frame, i * HULL_FRAME, o);
       } else if (o.hitA) {
         const h = o.heading || 0,
           ch = Math.cos(h),
@@ -8077,10 +8177,15 @@ export class World {
       }
     }
     if (friends && friends.length) this.sortFriendHitters(friends, teams.size);
+    if (friends) {
+      const edge = HIT_CELL * 4;
+      (this.shotSieve ||= new ShotSieve()).build(H, hitters, hitters.length, HIT_SHAPES, HULL_FRAME, besideHull, this.min.x - edge, this.min.y - edge, this.max.x + edge, this.max.y + edge);
+    }
     const split = teams.size > 0 && teams.size <= HIT_TEAMS;
     if (split) this.fileHitters((this.hitByTeam ||= new HitGrid(HIT_CELL)), H.ownList, teams.size);
     let whole = !split;
-    if (!whole) for (let i = 0; i < this.shotRowCount && !whole; i++) if (!teams.has(this.shots.team[this.shotRows[i]])) whole = true;
+    // (in a Starfighter mode the first shot that needs it has it filed: shotStrike)
+    if (!whole && !friends) for (let i = 0; i < this.shotRowCount && !whole; i++) if (!teams.has(this.shots.team[this.shotRows[i]])) whole = true;
     if (whole) this.fileEveryHitter();
   }
 
@@ -9330,7 +9435,7 @@ export class World {
     // Auto-open S-Foils (disable SPOILER_LOCK) when an autonomous RTS squadron encounters enemies or enemy structures.
     // Never overrides when the player is actively piloting in Battlefront mode.
     // (with flight on only: an RTS player's own S-foil choice stands otherwise)
-    if (!D && (this.starfighterMode || this.fotgAI) && u.abilities?.some(a => a.active && a.def.kind === 'SPOILER_LOCK')) {
+    if (!D && (this.starfighterMode || this.fotgAI) && foilsLocked(u.abilities)) {
       let enemyNear = !!tgt;
       if (!enemyNear) {
         const r2 = 950 * 950;
@@ -10061,22 +10166,36 @@ export class World {
   fireAiHardpointLasers(u, dt, target, st, hot) {
     if (u.sfGunCd > 0) u.sfGunCd = Math.max(0, u.sfGunCd - dt);
     if (hot || u.holdFire || u.sfGunCd > 0 || !target || target.dead || st.mode === 'break') return;
-    const guns = u.hardpoints?.filter(h => h.isWeapon && h.alive && h.proj && isGun(h.proj) && modeAllows(h.modes, (u.squad || u).abilities)) || [];
-    if (!guns.length) return;
-    const lasers = guns.filter(h => !/ION/i.test(h.proj.name)),
-      use = lasers.length ? lasers : guns,
-      hp = use[0],
-      // (an ion-only craft fires lasers: its ion cannons are its alternate fire)
-      mainLaser = !lasers.length ? this.sfMainLaser(u) : null;
-    if (this.restricted(hp, target)) return;
+    if (!u.hardpoints) return;
+    // (the first of its lasers, or of its other guns, says whether it can fire at all)
+    const abilities = (u.squad || u).abilities,
+      ready = h => h.isWeapon && h.alive && h.proj && isGun(h.proj) && modeAllows(h.modes, abilities),
+      laser = h => !/ION/i.test(h.proj.name);
+    let hp = null,
+      lasers = false;
+    for (const h of u.hardpoints) {
+      if (!ready(h)) continue;
+      hp ||= h;
+      if (laser(h)) {
+        hp = h;
+        lasers = true;
+        break;
+      }
+    }
+    if (!hp || this.restricted(hp, target)) return;
     const dx = target.x - u.x,
       dy = target.y - u.y,
       reach = hp.range + target.hitRadius;
     if (!target.free && dx * dx + dy * dy > reach * reach) return;
     if (hp.minRange > 0 && dx * dx + dy * dy < hp.minRange * hp.minRange) return;
     if (Math.abs(wrapAngle(Math.atan2(dy, dx) - u.heading)) > Math.max(hp.coneHalf, 0.4)) return;
-    const muzzles = [];
-    for (const h of use) for (const m of h.fireLocal || []) if (!muzzles.some(e => Math.hypot(e.x - m.x, e.y - m.y, e.z - m.z) < 0.35)) muzzles.push(m);
+    // (an ion-only craft fires lasers: its ion cannons are its alternate fire)
+    const mainLaser = !lasers ? this.sfMainLaser(u) : null,
+      muzzles = [];
+    if (!u.sfGun)
+      for (const h of u.hardpoints)
+        if (ready(h) && (!lasers || laser(h)))
+          for (const m of h.fireLocal || []) if (!muzzles.some(e => Math.hypot(e.x - m.x, e.y - m.y, e.z - m.z) < 0.35)) muzzles.push(m);
     const w = (u.sfGun ||= {
       proj: hp.proj,
       range: hp.range || 600,
@@ -10198,8 +10317,9 @@ export class World {
     if (!t || t.dead || t.free || (t.cloaked && t.player !== u.player)) return;
     if (gunsRest(u, this.time, sk.heatCare) || (sk.heatCare < 1 && heatOf(u, this.time) + A.heat > sk.heatCare)) return;
     if (kind === 'ion' && t.isFighter && !(t.shield > 0)) return;
+    if (Math.hypot(t.x - u.x, t.y - u.y, (t.z || 0) - (u.z || 0)) > A.reach + (t.hitRadius || 0)) return;
     const w = altWeapon(u, kind);
-    if (!w || Math.hypot(t.x - u.x, t.y - u.y, (t.z || 0) - (u.z || 0)) > A.reach + (t.hitRadius || 0)) return;
+    if (!w) return;
     const L = leadOf(_p3, u.x, u.y, u.z || 0, t, t.x, t.y, t.z || 0, gunSpeed(u, w.proj) * LOGIC_FPS * 1.55) || t;
     if (!this.inCone(u, L.x, L.y, L.z || 0, 0.12, 0.12, Infinity)) return;
     this.fireAlt(u, kind, t, A.every * sk.torpCooldownScale + simRandom() * 2);
