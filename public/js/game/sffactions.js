@@ -365,9 +365,9 @@ export const SF_FACTIONS = {
           { key: '181st_Squadron', kind: 'hero', name: '181st Squadron', role: 'Hero', desc: 'Elite 181st TIE Interceptor aces with rapid quad blasters.', bp: HERO_BP_COST, hero: true }
         ],
         crafts: {
-          TIE_Fighter_Squadron: { arch: 'light' },
+          TIE_Fighter_Squadron: { arch: 'light', tweak: { sfHull: 80 } },
           TIE_Hunter_Squadron: { arch: 'multirole' },
-          TIE_Interceptor_Squadron: { arch: 'interceptor', size: 5 },
+          TIE_Interceptor_Squadron: { arch: 'interceptor', size: 5, tweak: { sfHull: 62 } },
           TIE_Bomber_Squadron: { arch: 'bomber' },
           TIE_Phantom_Squadron: { arch: 'interceptor' },
           TIE_Defender_Squadron: { arch: 'heavy' },
@@ -1080,7 +1080,7 @@ export const SF_FACTIONS = {
         command: ['Veragitor'],
         capital: [['Kedalbe_Battleship', 2], ['Kandosii', 2], ['Krayt_Class_Destroyer', 1], ['Venator_U', 1]],
         cruiser: [['Mandalorian_Cruiser_01', 2], ['Mandalorian_Cruiser_02', 2], ['Kyramud', 1]],
-        frigate: [['Vengeance_Frigate', 2], ['Jehavey_Frigate', 2], ['Acclamator_Assault_Ship_U', 1], ['Munificent_Frigate_M', 1]],
+        frigate: [['Jehavey_Frigate', 2], ['Sabaoth_frigate', 2], ['Acclamator_Assault_Ship_U', 1], ['Munificent_Frigate_M', 1]],
         escortFrigate: ['Crusader_Gunship', 'Interceptor4_Frigate'],
         carrier: ['Sabaoth_frigate'], // stand-in carrier for Mandalorian fleets
         corvette: ['Crusader_Gunship', 'Corellian_Corvette_Underworld', 'Imperial_Gozanti_Cruiser_U'],
@@ -1100,10 +1100,10 @@ export const SF_FACTIONS = {
           { key: 'Houndstooth', kind: 'hero', name: "Hound's Tooth", role: 'Hero', desc: 'Bossk heavy shielded freighter with 10 concussion missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
         ],
         crafts: {
-          StarViper_Squadron: { arch: 'multirole', tweak: { sfHull: 78, sfShield: 42 } },
+          StarViper_Squadron: { arch: 'multirole', tweak: { sfHull: 78, sfShield: 44, laserDmg: 4.5 } },
           Gauntlet_Squadron: { arch: 'multirole' },
-          Fang_Figther_Squadron: { arch: 'interceptor' },
-          Skipray_Squadron: { arch: 'bomber' },
+          Fang_Figther_Squadron: { arch: 'interceptor', tweak: { sfHull: 54, sfShield: 40, laserDmg: 4.3, fireCd: 0.11 } },
+          Skipray_Squadron: { arch: 'bomber', tweak: { sfHull: 76, sfShield: 45 } },
           VWing_Squadron_U: { arch: 'interceptor' },
           Underworld_Havoc_Bomber_Squadron: { arch: 'heavyBomber' },
           'IG-2000': { arch: 'heroGunship' },
