@@ -1,6 +1,7 @@
 // The battle beyond a Fleet Battle's own (public/js/game/sfbackdrop.js): the same for everyone in a battle, another in the next one, clear of the map and its
 // planets, spread out, and drawn within its batches.
 import assert from 'node:assert/strict';
+import * as THREE from '../public/vendor/three/build/three.module.js';
 import { ICONIC, KNOWN, layBackdrop, seedOf, shipAt, SfBackdrop } from '../public/js/game/sfbackdrop.js';
 
 const min = { x: -19600, y: -19600 },
@@ -88,4 +89,44 @@ for (let t = 0; t < 900; t += 3.7) {
 }
 assert.ok(most[0] < 12000 && most[1] < 5000 && most[2] < 10000, `at most ${most}`);
 assert.ok(least > 50, `at least ${least} bolts`);
+// Leaving out what is outside the view changes nothing in it: from 60 places and ways, all that touches the view is still drawn.
+const drawn = [],
+  into = kind => ({ begin() {}, end() {}, add: (...v) => drawn.push([kind, ...v]) }),
+  c = new SfBackdrop(a, into('glow'), into('bolt'), [[1, 0, 0], [0, 1, 0]], into('smoke')),
+  cam = new THREE.PerspectiveCamera(55, 3440 / 1440, 20, 200000),
+  view = new THREE.Frustum(),
+  look = new THREE.Vector3(),
+  ball = new THREE.Sphere(),
+  line = new THREE.Vector3();
+let all = 0,
+  kept = 0,
+  msAll = 0,
+  msKept = 0;
+const touches = ([kind, ...v]) => {
+  // (a bolt: any of many points along it, so that none is missed)
+  if (kind !== 'bolt') return view.intersectsSphere(ball.set(line.set(v[0], v[1], v[2]), v[3] * Math.SQRT2));
+  for (let k = 0; k <= 20; k++) if (view.intersectsSphere(ball.set(line.set(v[0] + ((v[3] - v[0]) * k) / 20, v[1] + ((v[4] - v[1]) * k) / 20, v[2] + ((v[5] - v[2]) * k) / 20), v[6]))) return true;
+  return false;
+};
+for (let i = 0; i < 60; i++) {
+  const t = 40 + i * 13.3;
+  cam.position.set(15000 * Math.sin(i * 2.1), 15000 * Math.cos(i * 1.3), 5000 * Math.sin(i * 0.7));
+  cam.rotation.set(i * 0.9, i * 0.53, i * 1.7);
+  cam.updateMatrixWorld();
+  view.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+  cam.getWorldDirection(look);
+  drawn.length = 0;
+  let from = performance.now();
+  c.frame(t, cam.position, look);
+  msAll += performance.now() - from;
+  all += drawn.length;
+  const want = drawn.filter(touches).map(String).sort();
+  drawn.length = 0;
+  from = performance.now();
+  c.frame(t, cam.position, look, view.planes);
+  msKept += performance.now() - from;
+  kept += drawn.length;
+  assert.deepEqual(drawn.filter(touches).map(String).sort(), want, `view ${i}: all that touches it is drawn`);
+}
+console.log(`view test: ${Math.round(all / 60)} things a frame before, ${Math.round(kept / 60)} now; ${(msAll / 60).toFixed(2)} -> ${(msKept / 60).toFixed(2)} ms`);
 console.log(`sf backdrop ok: ${a.ships.length} ships, ${a.spots.length} hot spots, up to ${most[0]} glows, ${least}-${most[1]} bolts, ${most[2]} of smoke, ${(ms / frames).toFixed(2)} ms a frame here`);
