@@ -2541,7 +2541,7 @@ export class Renderer {
           }
         }
         if (u.turrets.length) this.aimTurrets(u, dt);
-        if (u.model && u.model.billboards.length) updateBillboards(u.model, cam);
+        if (u.model && u.model.billboards.length) updateBillboards(u.model, cam, !!world?.starfighterMode);
         if (u.shieldMesh) {
           const on = !!u.abilities?.some(s => s.active && s.def.kind === 'DEFEND');
           if (u.shieldMesh.visible !== on) u.shieldMesh.visible = on;
@@ -2658,7 +2658,7 @@ export class Renderer {
     if (world?.starfighterMode) endHyperFx(sp, bolts, lit, cam.position);
     if (world?.starfighterMode) this.stepIdlers(dt, cam);
     else for (const a of this.idlers) a.step(dt);
-    for (const inst of this.sceneryBillboards) updateBillboards(inst, cam);
+    for (const inst of this.sceneryBillboards) updateBillboards(inst, cam, !!world?.starfighterMode);
     if (this.clones.length) this.updateClones(dt);
     const pulls = (this.pulls ||= []),
       superLasers = (this.superLaserList ||= []);
