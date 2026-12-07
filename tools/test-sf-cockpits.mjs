@@ -32,14 +32,14 @@ const { db, loadGameData } = await import('../public/js/gamedata.js');
 await loadGameData();
 const THREE = await import('../public/vendor/three/build/three.module.js');
 const F = await import('../public/js/game/sffactions.js');
-const { CockpitView } = await import('../public/js/game/cockpitview.js');
-const { THEMES, themeNet } = await import('../public/js/game/cockpitthemes.js');
-const { COCKPITS, cockpitFor, namedCockpit } = await import('../public/js/game/cockpitvariants.js');
-const { SCOPES, SCOPE_SIZE, SOLUTION_CONE, SOLUTION_RANGE, drawScope, scopeSolution } = await import('../public/js/game/cockpitscopes.js');
-const { computeLeadPoint, playerLeadPoint } = await import('../public/js/game/fotgflightai.js');
+const { CockpitView } = await import('../public/js/game/sfcockpitview.js');
+const { THEMES, themeNet } = await import('../public/js/game/sfcockpitthemes.js');
+const { COCKPITS, cockpitFor, namedCockpit } = await import('../public/js/game/sfcockpitvariants.js');
+const { SCOPES, SCOPE_SIZE, SOLUTION_CONE, SOLUTION_RANGE, drawScope, scopeSolution } = await import('../public/js/game/sfcockpitscopes.js');
+const { computeLeadPoint, playerLeadPoint } = await import('../public/js/game/sfdogfightai.js');
 const M = await import('../public/js/game/sfmusic.js');
 const B = await import('../public/js/game/sfbriefing.js');
-const { DS_VARIANTS } = await import('../public/js/game/starfightermodes.js');
+const { DS_VARIANTS } = await import('../public/js/game/sfmodes.js');
 
 const source = F.sfSource();
 assert.equal(source, MOD || 'base');
@@ -399,7 +399,7 @@ if (!MOD) {
 
 // 5. The end of a match: a Deep Strike card names its target, and the battle voted for has it.
 if (!MOD) {
-  const { buildNextSetup, cardLabel } = await import('../public/js/game/starfighterscoreboard.js');
+  const { buildNextSetup, cardLabel } = await import('../public/js/game/sfscoreboard.js');
   assert.match(cardLabel({ mode: 'deep_strike', variant: 'convoy' }), /DEEP STRIKE · CONVOY ESCORT/i);
   assert.doesNotMatch(cardLabel({ mode: 'flash_action' }), /·/);
   const now = { mapFile: 'a.ted', starfighterMode: 'deep_strike', sfOptions: { attackerTeam: 1, variant: 'capital' }, players: [{ human: true, team: 0 }], teamFactions: ['Rebel', 'Empire'] };

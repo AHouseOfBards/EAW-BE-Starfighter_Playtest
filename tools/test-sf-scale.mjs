@@ -39,10 +39,10 @@ const { preloadModels } = await import('../public/js/model.js');
 const { dynamicName } = await import('../public/js/game/dynamicmap.js');
 const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
-const { StarfighterMode } = await import('../public/js/game/starfightermode.js');
-const { sfRoleBall } = await import('../public/js/game/starfighterdefs.js');
+const { StarfighterMode } = await import('../public/js/game/sfmode.js');
+const { sfRoleBall } = await import('../public/js/game/sfdefs.js');
 const F = await import('../public/js/game/sffactions.js');
-const { UNITS_PER_METRE, sfShipScale } = await import('../public/js/game/shipscale.js');
+const { UNITS_PER_METRE, sfShipScale } = await import('../public/js/game/sfshipscale.js');
 
 assert.equal(F.sfSource(), GAME, 'the game is the one asked for');
 const factions = GAME === 'base' ? ['Rebel', 'Empire', 'Underworld'] : Object.keys(F.SF_SOURCES[GAME].factions);

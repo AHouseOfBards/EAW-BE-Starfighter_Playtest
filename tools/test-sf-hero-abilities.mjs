@@ -34,10 +34,10 @@ const { loadMap } = await import('../public/js/ted.js');
 const { dynamicName } = await import('../public/js/game/dynamicmap.js');
 const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
-const { StarfighterMode } = await import('../public/js/game/starfightermode.js');
+const { StarfighterMode } = await import('../public/js/game/sfmode.js');
 const F = await import('../public/js/game/sffactions.js');
-const { starfighterProfileForType } = await import('../public/js/game/starfighterdefs.js');
-const { normalizeSquadStats } = await import('../public/js/game/starfighterfleets.js');
+const { starfighterProfileForType } = await import('../public/js/game/sfdefs.js');
+const { normalizeSquadStats } = await import('../public/js/game/sfstats.js');
 const H = await import('../public/js/game/sfheroabilities.js');
 const { crash } = await import('../public/js/game/sfcrash.js');
 

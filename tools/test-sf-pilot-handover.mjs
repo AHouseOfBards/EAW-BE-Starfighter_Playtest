@@ -19,7 +19,7 @@ const { loadMap } = await import('../public/js/ted.js');
 const { dynamicName } = await import('../public/js/game/dynamicmap.js');
 const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
-const { StarfighterMode } = await import('../public/js/game/starfightermode.js');
+const { StarfighterMode } = await import('../public/js/game/sfmode.js');
 
 const DT = 1 / 30;
 const nothing = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => undefined });

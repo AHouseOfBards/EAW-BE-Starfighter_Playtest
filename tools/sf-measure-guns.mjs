@@ -97,9 +97,9 @@ async function measure(game) {
   const { preloadModels } = await import('../public/js/model.js');
   const S = await import('../public/js/game/sim.js');
   const { seedSim } = await import('../public/js/game/simrandom.js');
-  const { StarfighterMode } = await import('../public/js/game/starfightermode.js');
+  const { StarfighterMode } = await import('../public/js/game/sfmode.js');
   const F = await import('../public/js/game/sffactions.js');
-  const SF = await import('../public/js/game/starfighterfleets.js');
+  const SF = await import('../public/js/game/sfstats.js');
   const SG = await import('../public/js/game/sfshipguns.js');
   const FIT = await import('../public/js/game/sfshipfit.js');
   const { dynamicName } = await import('../public/js/game/dynamicmap.js');

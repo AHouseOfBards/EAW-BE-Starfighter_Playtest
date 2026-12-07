@@ -34,7 +34,7 @@ const { preloadModels } = await import('../public/js/model.js');
 const { dynamicName } = await import('../public/js/game/dynamicmap.js');
 const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
-const { StarfighterMode } = await import('../public/js/game/starfightermode.js');
+const { StarfighterMode } = await import('../public/js/game/sfmode.js');
 const F = await import('../public/js/game/sffactions.js');
 const { CRASH, crash, crashShare, crashedBy, deadlySpeed } = await import('../public/js/game/sfcrash.js');
 
@@ -182,11 +182,14 @@ assert.equal(crashedBy(w, u), null, 'not long ago');
   u.squad.direct = null;
   u.sfPiloted = false;
   w.starfighterMode.onUnitKilled = () => {};
-  // (just short of where the rock's surface is, on the line to its middle)
+  // (a tenth of a second short of the rock's surface, flying squarely at it: a sloped face would make it a brush)
   const from = stone.x - stone.visualRadius * 2,
-    t = w.meshStepNormal(stone, from, 0, Z, stone.x, 0, Z, null);
+    n = { x: 0, y: 0, z: 0 },
+    t = w.meshStepNormal(stone, from, 0, Z, stone.x, 0, Z, n),
+    off = u.maxSpeed * 0.1;
   assert(t >= 0, 'the rock has a surface');
-  put(u, from + (stone.x - from) * t - 30, 0);
+  put(u, from + (stone.x - from) * t + n.x * off, n.y * off, Z + n.z * off, Math.atan2(-n.y, -n.x));
+  u.pitch = Math.asin(-n.z);
   u.speed = u.maxSpeed;
   const crashes = w.aiCrashes || 0;
   let far = -Infinity;

@@ -119,7 +119,7 @@ Everything we fixed for base-game ships has to be done again for each mod hull w
 
 | Item | What to do |
 |---|---|
-| Scale | Real lengths per hull in `shipscale.js`: ISD 1,600 m, Venator 1,137 m, Providence 1,088 m, Nebula 1,040 m and so on. Fall back to model bounds × `Scale_Factor`. |
+| Scale | Real lengths per hull in `sfshipscale.js`: ISD 1,600 m, Venator 1,137 m, Providence 1,088 m, Nebula 1,040 m and so on. Fall back to model bounds × `Scale_Factor`. |
 | Speed and turning | Big hulls slowed to our fleet pacing: weighty turns, as in the base game. Speed by class, not the mod's `Max_Speed`; TR ships are much faster. |
 | Hull, shield and hardpoint pools | Normalised by slot class: `normalizeShipStats` already does this by role, so it needs the new slot names. Mod pools run 2–5× vanilla. |
 | Damage | Turbolaser, ion and flak damage brought into our ship-vs-ship and ship-vs-fighter dampers. Checks: mods' point-defence flak against our fighters, and their torpedo/missile spam. |

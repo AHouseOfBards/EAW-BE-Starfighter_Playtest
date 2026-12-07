@@ -29,9 +29,9 @@ const { preloadModels } = await import('../public/js/model.js');
 const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
 const { execute } = await import('../public/js/game/commands.js');
-const { StarfighterMode, FACTION_FLEETS, rosterForFaction, HERO_BP_COST, BF2_MATCH_TIME } = await import('../public/js/game/starfightermode.js');
-const { BF2_TICKETS, BF2_CORVETTE_TICKETS } = await import('../public/js/game/bf2fleet.js');
-const { sfSquadsPerSide: squadsPerSide } = await import('../public/js/game/starfightermodes.js');
+const { StarfighterMode, FACTION_FLEETS, rosterForFaction, HERO_BP_COST, BF2_MATCH_TIME } = await import('../public/js/game/sfmode.js');
+const { BF2_TICKETS, BF2_CORVETTE_TICKETS } = await import('../public/js/game/sffleetbattle.js');
+const { sfSquadsPerSide: squadsPerSide } = await import('../public/js/game/sfmodes.js');
 
 const maps = [...archive.index.keys()].filter(n => /\\MAPS\\[^\\]*\.TED$/.test(n));
 const mapFile = maps.find(n => /_SPACE_PLANET_/.test(n) && /KUAT/.test(n)) || maps.find(n => /SPACE/.test(n));
@@ -310,7 +310,7 @@ const bigMap = await loadMap(dynamicName('large', 7));
 
   // An ion hit that cuts a fighter's engines shows on it, and for its pilot, exactly as long as it is slowed.
   {
-    const { ionLeft, ionBurst, drawIonHull, drawIonView } = await import('../public/js/game/ioneffect.js');
+    const { ionLeft, ionBurst, drawIonHull, drawIonView } = await import('../public/js/game/sfion.js');
     const f = w.units.find(q => q.isFighter && !q.dead && !q.hyper && q.energy?.value > 0 && !q.statuses.length && !w.ionImmune(q));
     const bolts = [],
       glows = [],
@@ -534,8 +534,8 @@ const bigMap = await loadMap(dynamicName('large', 7));
 // 4. The Hangar's tiers: four free craft, two 500 BP Elites (no Hero limit or cooldown) and two Heroes per faction, all
 // flown on the starfighter balance curve rather than the RTS's own pools.
 {
-  const { ELITE_BP_COST } = await import('../public/js/game/starfighterfleets.js');
-  const { starfighterProfileForType } = await import('../public/js/game/starfighterdefs.js');
+  const { ELITE_BP_COST } = await import('../public/js/game/sfstats.js');
+  const { starfighterProfileForType } = await import('../public/js/game/sfdefs.js');
   for (const fac of ['Rebel', 'Empire', 'Underworld']) {
     const r = rosterForFaction(fac);
     assert.equal(r.length, 8, `${fac}: eight craft in the Hangar`);
@@ -582,8 +582,8 @@ const bigMap = await loadMap(dynamicName('large', 7));
 // 5. Flash Action's pacing: a full opening dogfight, kills and damage that move morale (with the pilot told so), the
 // Flagship's screen coming back once at most, a Hero slot kept for the pilots, and a battle clock with a tiebreak.
 {
-  const { FA_LEAD, FA_MATCH_TIME } = await import('../public/js/game/starfightermode.js');
-  const { sfSquadsPerSide } = await import('../public/js/game/starfightermodes.js');
+  const { FA_LEAD, FA_MATCH_TIME } = await import('../public/js/game/sfmode.js');
+  const { sfSquadsPerSide } = await import('../public/js/game/sfmodes.js');
   const make = (seed, kind = 'flash_action', options = undefined) => {
     S.resetEntityIds();
     seedSim(seed);
@@ -636,7 +636,7 @@ const bigMap = await loadMap(dynamicName('large', 7));
   // An attack that runs out of time: a short dogfight at level morale decides the next offense. Ships lost in it do not
   // end it, level morale favours the side that was not attacking, and the next attack sends the next ships.
   {
-    const { FA_STALL_DOGFIGHT } = await import('../public/js/game/starfightermode.js');
+    const { FA_STALL_DOGFIGHT } = await import('../public/js/game/sfmode.js');
     const b = make(31);
     b.w.sfNoOpening = true;
     b.sf.beginLiveBattle();
@@ -671,7 +671,7 @@ const bigMap = await loadMap(dynamicName('large', 7));
   assert.equal(sf.sideName(st0), 'Rebel Alliance', 'sides go by their faction names');
   assert.equal(sf.getHudState(p0).team1.name, 'Galactic Empire');
   // kills: 8 a fighter, the third in a short time a streak; the pilot sees each
-  const { isBomberType } = await import('../public/js/game/starfighterfleets.js');
+  const { isBomberType } = await import('../public/js/game/sfstats.js');
   const enemy = () => st1.aiFighters.flatMap(q => q.fighters).find(f => !f.dead && !isBomberType(f.type));
   const m0 = sf.morale;
   // (scaled by the squadron's size against a five-ship flight: a seven-ship wing's craft is worth 5/7 of 8)

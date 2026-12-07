@@ -39,9 +39,9 @@ const { preloadModels, getModelData } = await import('../public/js/model.js');
 const { dynamicName } = await import('../public/js/game/dynamicmap.js');
 const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
-const { StarfighterMode } = await import('../public/js/game/starfightermode.js');
+const { StarfighterMode } = await import('../public/js/game/sfmode.js');
 const F = await import('../public/js/game/sffactions.js');
-const { engineNozzlesForUnit } = await import('../public/js/game/starfighterdefs.js');
+const { engineNozzlesForUnit } = await import('../public/js/game/sfdefs.js');
 const { craftEngines } = await import('../public/js/game/sfengines.js');
 
 assert.equal(F.sfSource(), GAME, 'the game is the one asked for');
