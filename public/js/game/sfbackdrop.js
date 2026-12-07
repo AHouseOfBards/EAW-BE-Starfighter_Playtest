@@ -7,12 +7,13 @@
 const KEEP_OUT = 6000;
 // How far past that the fleets reach.
 const REACH = 30000;
-const SHIPS = 640,
+const SHIPS = 900,
   CRAFT = 2400,
   FIGHT_RANGE = 6000, // how far apart two ships that fire on each other may be
   BOLT_SPEED = 2600,
   BOLT_LENGTH = 420,
-  BOLT_WIDTH = 16;
+  BOLT_WIDTH = 16,
+  FLAK = 6; // bursts going on in a fight at once
 
 const TAU = Math.PI * 2,
   SIZES = [500, 900, 1600, 2600];
@@ -40,8 +41,8 @@ function chance(a, b, c = 0) {
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
 }
 
-// The fleets for a map from `min` to `max`: one great melee all round it, in a shallow layer at the battle's own height, every
-// ship level. It is made of many fights at close range, thickest near the map. In each, large ships of both sides run
+// The fleets for a map from `min` to `max`: one great melee all round it, in a layer about the battle's own height, some of
+// it well above, every ship level. It is made of many fights at close range, thickest near the map. In each, large ships of both sides run
 // alongside or past each other and fire their broadsides, with smaller ones about them. Fights near one another lie much the
 // same way. `lengths` are each side's ships' lengths to pick from (units, shortest first), `floors` the planets and moons
 // under the battle ({ x, y, r, top }), which no ship is put in.
@@ -64,10 +65,12 @@ export function layBackdrop(seed, min, max, { lengths = [SIZES, SIZES], floors =
       edge = Math.min(hx / Math.max(1e-6, Math.abs(Math.cos(a))), hy / Math.max(1e-6, Math.abs(Math.sin(a)))),
       x = cx + Math.cos(a) * (edge + 1500 + out),
       y = cy + Math.sin(a) * (edge + 1500 + out),
-      z = 500 + (1500 + 0.06 * out) * around(),
-      room = 4600 + 0.06 * out;
-    if (!clear(x, y, z) || spots.some(s => (s.x - x) ** 2 + (s.y - y) ** 2 < room * room)) continue;
+      high = random() < 0.28,
+      z = high ? 3500 + (3500 + 0.12 * out) * random() : 300 + (2200 + 0.07 * out) * around(),
+      room = 4100 + 0.06 * out;
+    if (!clear(x, y, z) || spots.some(s => (s.x - x) ** 2 + (s.y - y) ** 2 + (1.5 * (s.z - z)) ** 2 < room * room)) continue;
     const spot = spots.length,
+      first = list.length,
       way = lie(x, y) + 0.5 * around(),
       dx = Math.cos(way),
       dy = Math.sin(way),
@@ -87,15 +90,15 @@ export function layBackdrop(seed, min, max, { lengths = [SIZES, SIZES], floors =
         heading = way + (side ? turned : 0) + 0.16 * around(),
         s = { x: x + dx * along - dy * b, y: y + dy * along + dx * b, z: z + up };
       if (!clear(s.x, s.y, s.z) || list.some(o => Math.abs(o.x - s.x) < 3000 && Math.hypot(o.x - s.x, o.y - s.y, (o.z - s.z) * 2) < (o.length + length) * 0.42)) return;
-      list.push({ ...s, spot, side, kind, length, dx: Math.cos(heading), dy: Math.sin(heading), dz: 0, far, slow, phase, foe: -1, every: 3 + 5 * random(), burns: random() < 0.16 ? 1 + Math.floor(3 * random()) : 0 });
+      list.push({ ...s, spot, side, kind, length, dx: Math.cos(heading), dy: Math.sin(heading), dz: 0, far, slow, phase, foe: -1, every: 2.4 + 4 * random(), burns: random() < 0.2 ? 1 + Math.floor(3 * random()) : 0 });
     };
     for (const side of [0, 1]) {
       const large = random() < 0.35 ? 2 : 1;
-      for (let k = 0; k < large; k++) put(side, 1100 * around() + k * 2700, 750 + 500 * random(), 500 * around(), 0.6, 1);
+      for (let k = 0; k < large; k++) put(side, 1100 * around() + k * 2700, 750 + 500 * random(), 700 * around(), 0.6, 1);
       for (let k = 2 + Math.floor(2 * random()); k > 0; k--) put(side, 3000 * around(), 900 + 1800 * random(), 900 * around(), 0.3, 0.8);
       for (let k = 1 + Math.floor(2 * random()); k > 0; k--) put(side, 3400 * around(), 300 + 2400 * random(), 1100 * around(), 0, 0.35);
     }
-    spots.push({ x, y, z, busy: 35 + 50 * random(), turn: random() * TAU });
+    spots.push({ x, y, z, first, count: list.length - first, busy: 35 + 50 * random(), turn: random() * TAU });
   }
   for (let i = 0; i < list.length; i++) {
     const a = list[i];
@@ -133,24 +136,37 @@ export function shipAt(s, t, out) {
 }
 
 export class SfBackdrop {
-  // `glows` and `bolts`: the batches it draws with (render.js SpriteBatch and BoltBatch). `tints`: each side's gun colour.
-  constructor(laid, glows, bolts, tints) {
+  // `glows`, `bolts` and `smoke`: the batches it draws with (render.js SpriteBatch and BoltBatch; smoke darkens what is behind
+  // it). `tints`: each side's gun colour.
+  constructor(laid, glows, bolts, tints, smoke) {
+    this.smoke = smoke;
+    this.seen = new Uint8Array(laid.spots.length).fill(1);
     this.laid = laid;
     this.glows = glows;
     this.bolts = bolts;
     this.tints = tints;
   }
 
-  // Draws it as it is at battle time `t` (seconds).
-  frame(t) {
+  // Draws it as it is at battle time `t` (seconds): only the fights in front of a viewer at `eye` who looks along `look`.
+  frame(t, eye = null, look = null) {
     const { ships, squads, spots } = this.laid,
       glows = this.glows,
       bolts = this.bolts;
     glows.begin();
     bolts.begin();
+    this.smoke.begin();
+    if (eye)
+      for (let i = 0; i < spots.length; i++) {
+        const p = spots[i],
+          x = p.x - eye.x,
+          y = p.y - eye.y,
+          z = p.z - eye.z;
+        this.seen[i] = x * look.x + y * look.y + z * look.z > 0.25 * Math.hypot(x, y, z) - 5000 ? 1 : 0;
+      }
     for (let i = 0; i < ships.length; i++) {
       const s = ships[i],
         len = s.length;
+      if (!this.seen[s.spot]) continue;
       shipAt(s, t, at);
       const x = at.x,
         y = at.y,
@@ -164,10 +180,12 @@ export class SfBackdrop {
         const on = (chance(i, k, 40) - 0.5) * len * 0.7,
           flicker = 0.75 + 0.25 * Math.sin(t * (5 + 4 * chance(i, k, 41)) + i);
         glows.add(x + s.dx * on, y + s.dy * on, z + len * 0.03, len * (0.035 + 0.04 * chance(i, k, 42)) * flicker, 1, 0.5, 0.16, 0.9 * flicker);
+        if (!k) this.trail(i, s, t, x + s.dx * on, y + s.dy * on, z + len * 0.03);
       }
     }
     for (let i = 0; i < squads.length; i++) {
       const q = squads[i];
+      if (!this.seen[ships[q.ship].spot]) continue;
       shipAt(ships[q.ship], t, at);
       const a = q.phase + q.rate * t,
         cosTurn = Math.cos(q.turn),
@@ -180,8 +198,13 @@ export class SfBackdrop {
         glows.add(at.x + u * cosTurn - v * sinTurn, at.y + u * sinTurn + v * cosTurn, at.z + w, 26, 0.75, 0.85, 1, 0.55);
       }
     }
-    for (let i = 0; i < spots.length; i++) this.blast(i, t);
+    for (let i = 0; i < spots.length; i++)
+      if (this.seen[i]) {
+        this.blast(i, t);
+        this.flak(i, t);
+      }
     glows.end();
+    this.smoke.end();
     bolts.end();
   }
 
@@ -196,12 +219,15 @@ export class SfBackdrop {
       d = Math.hypot(dx, dy, dz) || 1,
       flight = d / BOLT_SPEED,
       // how much of the time this part of the battle is firing: it comes and goes
-      busy = spot ? 0.3 + 0.55 * (0.5 + 0.5 * Math.sin((t * TAU) / spot.busy + spot.turn)) : 0.3,
+      busy = spot ? 0.45 + 0.5 * (0.5 + 0.5 * Math.sin((t * TAU) / spot.busy + spot.turn)) : 0.3,
+      // (the large ships' guns throw heavier bolts, and more of them)
+      heavy = s.length > 1400 ? 1.6 : 1,
+      long = BOLT_LENGTH * heavy,
       last = Math.floor(t / s.every);
     for (let turn = last; turn >= 0 && turn * s.every > t - s.every - flight - 2; turn--) {
       if (chance(i, turn) > busy) continue;
       const from = (turn + 0.6 * chance(i, turn, 1)) * s.every,
-        shots = 3 + Math.floor(4 * chance(i, turn, 2));
+        shots = 3 + Math.floor(4 * heavy * chance(i, turn, 2));
       for (let k = 0; k < shots; k++) {
         const age = t - from - k * 0.17;
         if (age < 0 || age > flight + 0.3) continue;
@@ -213,27 +239,64 @@ export class SfBackdrop {
           ez = dz + pz;
         if (age <= flight) {
           const head = age / flight,
-            tail = Math.max(0, head - BOLT_LENGTH / d);
-          this.bolts.add(x + ex * tail, y + ey * tail, z + ez * tail, x + ex * head, y + ey * head, z + ez * head, BOLT_WIDTH, tint[0], tint[1], tint[2]);
+            tail = Math.max(0, head - long / d);
+          this.bolts.add(x + ex * tail, y + ey * tail, z + ez * tail, x + ex * head, y + ey * head, z + ez * head, BOLT_WIDTH * heavy, tint[0], tint[1], tint[2]);
         } else {
           const fade = 1 - (age - flight) / 0.3;
-          this.glows.add(x + ex, y + ey, z + ez, 90 + 70 * (1 - fade), 1, 0.75, 0.45, fade);
+          this.glows.add(x + ex, y + ey, z + ez, (90 + 70 * (1 - fade)) * heavy, 1, 0.75, 0.45, fade);
         }
       }
     }
   }
 
+  // The smoke of the fire at (x, y, z) on ship i: it drifts astern and up, and thins as it spreads.
+  trail(i, s, t, x, y, z) {
+    const life = 16,
+      puffs = 9;
+    for (let k = 0; k < puffs; k++) {
+      const turn = t / life + k / puffs,
+        age = turn - Math.floor(turn),
+        n = Math.floor(turn) * puffs + k,
+        back = age * s.length * 0.75,
+        wide = s.length * 0.09 * age,
+        thick = 0.75 * Math.min(1, age * 8) * (1 - age) ** 1.3;
+      this.smoke.add(
+        x - s.dx * back + (chance(i, n, 50) - 0.5) * wide * 2,
+        y - s.dy * back + (chance(i, n, 51) - 0.5) * wide * 2,
+        z + age * s.length * 0.1 + (chance(i, n, 52) - 0.5) * wide,
+        s.length * (0.03 + 0.1 * age),
+        0.8,
+        0.9,
+        1,
+        thick
+      );
+    }
+  }
+
+  // Flak bursts in fight i: a flash, and a dark puff that hangs a while.
+  flak(i, t) {
+    const p = this.laid.spots[i];
+    for (let k = 0; k < FLAK; k++) {
+      const every = 2.2 + 2.6 * chance(i, k, 60),
+        turn = Math.floor(t / every + k / FLAK),
+        age = (t / every + k / FLAK - turn) * every,
+        x = p.x + (chance(i, turn, 61 + k) - 0.5) * 4200,
+        y = p.y + (chance(i, turn, 71 + k) - 0.5) * 4200,
+        z = p.z + (chance(i, turn, 81 + k) - 0.5) * 1800;
+      if (age < 0.22) this.glows.add(x, y, z, 130 + 300 * age, 1, 0.72, 0.4, 1 - age / 0.22);
+      this.smoke.add(x, y, z, 70 + 45 * age, 0.85, 0.92, 1, 0.6 * Math.max(0, 1 - age / every));
+    }
+  }
+
   // The explosions of hot spot i: every so often one of its ships is hit hard.
   blast(i, t) {
-    const every = 14 + 18 * chance(i, 0, 5),
+    const every = 8 + 14 * chance(i, 0, 5),
       turn = Math.floor(t / every),
       age = t - (turn + 0.5 * chance(i, turn, 6)) * every,
       life = 2.6;
     if (age < 0 || age > life) return;
-    const ships = this.laid.ships,
-      first = Math.floor(chance(i, turn, 7) * ships.length);
-    let s = null;
-    for (let k = 0; k < ships.length && !s; k++) if (ships[(first + k) % ships.length].spot === i) s = ships[(first + k) % ships.length];
+    const p = this.laid.spots[i],
+      s = this.laid.ships[p.first + Math.floor(chance(i, turn, 7) * p.count)];
     if (!s) return;
     shipAt(s, t, at);
     const k = age / life,

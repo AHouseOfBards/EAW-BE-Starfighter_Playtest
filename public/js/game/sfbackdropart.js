@@ -1,6 +1,7 @@
 // The ships of the battle beyond (sfbackdrop.js) as pictures. Each ship is photographed once, as it lies and in the map's own
 // light, from the middle of the map, and is then one flat picture turned to the viewer. However detailed a mod's models are,
-// the whole of it is one draw of a few thousand corners. The pictures are taken a few a frame while the battle opens.
+// the whole of it is one draw of a few thousand corners. The pictures are taken a few a frame while the battle opens. Only
+// the few that look largest are drawn as models, as many as a set number of triangles allows.
 import * as THREE from 'three';
 import { buildModel, getModelData, lighting, updateBillboards } from '../model.js';
 import { db } from '../gamedata.js';
@@ -15,6 +16,11 @@ const SHEET = 2048, // the sheet all the pictures are on,
   FINE = 2, // each at this many times its size and then scaled down
   SHARPEST = 1400, // pixels to a radian: about what a screen shows
   A_FRAME = 6; // pictures taken a frame
+const NEAR_SIZE = 0.075, // a ship this large in view (its length over its distance) is drawn as a model,
+  NEAR_MOST = 12, // at most this many of them
+  NEAR_TRIANGLES = 300000, // and this many triangles in all;
+  NEAR_LOOK = 0.5, // looked over this often (seconds),
+  NEAR_SWAP = 0.6; // and its picture is kept this long under it, while the card makes it ready
 
 // What side `s` (sfmode.js teamState) can send, shortest first: the ships of its faction's table whose models are here.
 export function backdropKinds(world, s) {
@@ -45,6 +51,13 @@ function modelOf(kind) {
     if (bone) bone.add(buildModel(part, { teamColor: kind.color, fresh: true }).root);
   }
   return inst;
+}
+function trianglesOf(root) {
+  let n = 0;
+  root.traverseVisible(o => {
+    if (o.isMesh) n += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+  });
+  return n;
 }
 function texturesHere(root) {
   let here = true;
@@ -102,6 +115,8 @@ export class SfBackdropArt {
     this.kinds = kinds;
     this.centre = new THREE.Vector3(centre.x, centre.y, 0);
     this.mesh = null;
+    this.models = new Set(); // the tiles drawn as models
+    this.lookedAt = -Infinity;
     this.tiles = this.ships.map((s, i) => this.frameOf(s, i)).filter(Boolean);
     for (let sharp = SHARPEST; ; sharp *= 0.9) {
       for (const t of this.tiles) {
@@ -168,7 +183,10 @@ export class SfBackdropArt {
     const first = this.tiles[this.next];
     for (let k = this.next; k < Math.min(this.tiles.length, this.next + A_FRAME); k++) {
       const kind = this.tiles[k].kind;
-      kind.inst ||= modelOf(kind);
+      if (!kind.inst) {
+        kind.inst = modelOf(kind);
+        kind.triangles = trianglesOf(kind.inst.root);
+      }
       if (!texturesHere(kind.inst.root)) return;
     }
     const was = {
@@ -288,7 +306,8 @@ export class SfBackdropArt {
         b = (t.band * BAND + t.y + t.h - 1) / SHEET;
       // (both renderers' rows run from the bottom up)
       uv.set([u0, a, u1, a, u1, b, u0, b], i * 8);
-      color.fill(1 - 0.45 * Math.min(1, Math.max(0, (t.dist - 15000) / 35000)), i * 12, i * 12 + 12);
+      // (darker the further off)
+      color.fill(0.28 + 0.72 * Math.exp(-Math.max(0, t.dist - 14000) / 14000), i * 12, i * 12 + 12);
       index.set([0, 1, 2, 0, 2, 3].map(k => i * 4 + k), i * 6);
     });
     const geo = new THREE.BufferGeometry();
@@ -320,6 +339,10 @@ export class SfBackdropArt {
     for (let i = 0, o = 0; i < this.tiles.length; i++) {
       const tile = this.tiles[i];
       shipAt(this.ships[tile.ship], t, _at);
+      if (tile.model && t - tile.since > NEAR_SWAP) {
+        p.fill(0, o, (o += 12));
+        continue;
+      }
       let dx = _at.x - eye.x,
         dy = _at.y - eye.y,
         dz = _at.z - eye.z;
@@ -341,6 +364,61 @@ export class SfBackdropArt {
     this.position.needsUpdate = true;
   }
 
+  // Draws the ships that look largest from `eye` as models in `scene`, on `layer`.
+  near(t, eye, scene, layer) {
+    if (!this.mesh) return;
+    if (!(Math.abs(t - this.lookedAt) < NEAR_LOOK)) {
+      this.lookedAt = t;
+      const large = [];
+      for (const tile of this.tiles) {
+        const s = this.ships[tile.ship],
+          size = (s.length / Math.hypot(s.x - eye.x, s.y - eye.y, s.z - eye.z)) * (tile.model ? 1.25 : 1);
+        if (size > NEAR_SIZE) large.push([size, tile]);
+      }
+      large.sort((a, b) => b[0] - a[0]);
+      const want = new Set();
+      let triangles = 0;
+      for (const [, tile] of large) {
+        if (want.size >= NEAR_MOST) break;
+        if (triangles + tile.kind.triangles > NEAR_TRIANGLES) continue;
+        triangles += tile.kind.triangles;
+        want.add(tile);
+      }
+      for (const tile of this.models)
+        if (!want.has(tile)) {
+          scene.remove(tile.model);
+          (tile.kind.spare ||= []).push(tile.model);
+          tile.model = null;
+          this.models.delete(tile);
+        }
+      // (one a look: a model takes a while to build)
+      for (const tile of want)
+        if (!tile.model) {
+          tile.model = tile.kind.spare?.pop() || this.build(tile.kind, layer);
+          tile.since = t;
+          this.models.add(tile);
+          scene.add(tile.model);
+          break;
+        }
+    }
+    for (const tile of this.models) {
+      const s = this.ships[tile.ship];
+      shipAt(s, t, _at);
+      turnOf(s, tile.model.matrix).scale(_v.setScalar(tile.kind.scale)).setPosition(_at.x, _at.y, _at.z);
+      tile.model.matrixWorldNeedsUpdate = true;
+    }
+  }
+
+  build(kind, layer) {
+    const holder = new THREE.Group(),
+      inst = modelOf(kind);
+    holder.matrixAutoUpdate = false;
+    holder.add(inst.root);
+    inst.syncFromBones();
+    holder.traverse(o => o.layers.set(layer));
+    return holder;
+  }
+
   // Lets go of all that only taking the pictures needs.
   drop() {
     for (const t of this.targets || []) t.dispose();
@@ -350,6 +428,8 @@ export class SfBackdropArt {
 
   dispose() {
     this.gone = this.done = true;
+    for (const tile of this.models) tile.model.removeFromParent();
+    this.models.clear();
     this.drop();
     this.mesh?.geometry.dispose();
     this.mesh?.material.dispose();
