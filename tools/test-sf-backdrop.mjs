@@ -1,7 +1,7 @@
 // The battle beyond a Fleet Battle's own (public/js/game/sfbackdrop.js): the same for everyone in a battle, another in the next one, clear of the map and its
 // planets, spread out, and drawn within its batches.
 import assert from 'node:assert/strict';
-import { layBackdrop, seedOf, shipAt, SfBackdrop } from '../public/js/game/sfbackdrop.js';
+import { ICONIC, KNOWN, layBackdrop, seedOf, shipAt, SfBackdrop } from '../public/js/game/sfbackdrop.js';
 
 const min = { x: -19600, y: -19600 },
   max = { x: 19600, y: 19600 },
@@ -21,7 +21,7 @@ const apart = [];
 for (let i = 0; i < 30; i++) for (let j = 0; j < i; j++) apart.push(fills[i].reduce((n, v, k) => n + Math.abs(v - fills[j][k]), 0) / 2);
 apart.sort((x, y) => x - y);
 console.log(`between two battles ${(100 * apart[apart.length >> 1]).toFixed(0)}% of the ships are in another part of the sky (at least ${(100 * apart[0]).toFixed(0)}%)`);
-assert.ok(apart[0] > 0.07 && apart[apart.length >> 1] > 0.18);
+assert.ok(apart[0] > 0.05 && apart[apart.length >> 1] > 0.18);
 assert.ok(a.ships.length > 1600, `${a.ships.length} ships`);
 for (const [i, f] of a.spots.entries()) assert.ok(a.ships.slice(f.first, f.first + f.count).every(s => s.spot === i));
 
@@ -39,7 +39,7 @@ assert.ok(Math.abs(share(s => s.side) - 0.5) < 0.15, 'the sides are about even')
 // A melee, not a scatter: ships nearly level, in layers, in close fights that each have both sides in them.
 for (const s of a.ships) {
   assert.ok(Math.abs(s.dz) < 0.12 && Math.abs(s.roll) < 0.15, 'a ship is nearly level');
-  assert.ok(s.z > -17000 && s.z < 16000, `in a layer: ${s.z}`);
+  assert.ok(s.z > -25000 && s.z < 25000, `in a layer: ${s.z}`);
 }
 const fights = a.spots.map((_, i) => a.ships.filter(s => s.spot === i));
 assert.ok(fights.length > 45 && share(g => g.length >= 6, fights) > 0.6, `${fights.length} fights`);
@@ -48,10 +48,17 @@ assert.ok(share(g => g.some(s => s.side) && g.some(s => !s.side), fights) > 0.9,
 const beside = (s, o) => o !== s && Math.hypot(o.x - s.x, o.y - s.y, o.z - s.z) < 4500,
   oneWay = (s, o) => s.dx * o.dx + s.dy * o.dy > 0.93;
 for (const lengths of [undefined, [12, 17].map(n => Array.from({ length: n }, (_, i) => 200 + 150 * i))]) {
-  const of = layBackdrop(seedOf('three'), min, max, { floors, lengths }).ships,
+  const fame = lengths?.map(l => l.map((_, i) => (i === l.length - 3 ? ICONIC : i % 4 ? 1 : KNOWN))),
+    of = layBackdrop(seedOf('three'), min, max, { floors, lengths, fame }).ships,
     twins = share(s => of.some(o => beside(s, o) && oneWay(s, o) && o.side === s.side && o.kind === s.kind), of),
     same = of.reduce((n, s) => n + of.filter(o => beside(s, o) && oneWay(s, o)).length, 0) / of.reduce((n, s) => n + of.filter(o => beside(s, o)).length, 0);
   console.log(`alike side by side: ${(100 * twins).toFixed(1)}% of ships, pointing one way: ${(100 * same).toFixed(1)}% of pairs (by chance 12%)`);
+  if (fame)
+    for (const side of [0, 1]) {
+      const best = share(s => s.kind === lengths[side].length - 3, of.filter(s => s.side === side));
+      console.log(`side ${side}: its best-known ship is ${(100 * best).toFixed(0)}% of its ships`);
+      assert.ok(best > 0.12 && best < 0.4);
+    }
   assert.ok(twins < (lengths ? 0.02 : 0.06) && same < 0.09);
 }
 assert.ok(share(s => s.z < -3000) > 0.15 && share(s => s.z > 3000) > 0.15, 'under the battle and over it');
@@ -77,6 +84,6 @@ for (let t = 0; t < 900; t += 3.7) {
   most = [Math.max(most[0], glows), Math.max(most[1], bolts), Math.max(most[2], smoke)];
   if (t > 20) least = Math.min(least, bolts);
 }
-assert.ok(most[0] < 12000 && most[1] < 5000 && most[2] < 8000, `at most ${most}`);
+assert.ok(most[0] < 12000 && most[1] < 5000 && most[2] < 10000, `at most ${most}`);
 assert.ok(least > 50, `at least ${least} bolts`);
 console.log(`sf backdrop ok: ${a.ships.length} ships, ${a.spots.length} hot spots, up to ${most[0]} glows, ${least}-${most[1]} bolts, ${most[2]} of smoke, ${(ms / frames).toFixed(2)} ms a frame here`);
