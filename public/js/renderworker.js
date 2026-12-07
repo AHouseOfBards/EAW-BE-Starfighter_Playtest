@@ -416,7 +416,7 @@ function step(op) {
       if (!gpu) R.setScissorTest(op[1]);
       break;
     case 'clearColor':
-      if (!gpu) R.setClearColor(new THREE.Color().setRGB(op[1], op[2], op[3]), op[4]);
+      R.setClearColor(new THREE.Color().setRGB(op[1], op[2], op[3]), op[4]);
       break;
     case 'clear':
       R.clear(op[1], op[2], op[3]);
@@ -572,6 +572,18 @@ function step(op) {
       dispose(op[1]);
       things.delete(op[1]);
       break;
+    case 'readTarget': {
+      const [, id, rt, x, y, w, h] = op,
+        t = things.get(rt),
+        data = new Uint8Array(w * h * 4),
+        give = () => postMessage({ read: id, pixels: { width: w, height: h, data } }, [data.buffer]);
+      if (gpu) R.readRenderTargetPixelsAsync(t, x, y, w, h, data).then(give);
+      else {
+        R.readRenderTargetPixels(t, x, y, w, h, data);
+        give();
+      }
+      break;
+    }
     case 'read': {
       if (gpu) {
         const id = op[1];

@@ -457,6 +457,16 @@ export class MirrorRenderer {
     return this.done ? Atomics.load(this.done, 0) : this.frameNo - this.pending;
   }
 
+  // (as the page's own renderers do it: `buffer` filled once the worker has drawn all that was asked for before)
+  async readRenderTargetPixelsAsync(t, x, y, w, h, buffer) {
+    const id = this.next++;
+    this.ops.push(['readTarget', id, this.rt(t), x, y, w, h]);
+    const got = new Promise(res => this.reads.set(id, res));
+    this.send(false);
+    buffer.set((await got).data);
+    return buffer;
+  }
+
   readPixels() {
     const id = this.next++;
     this.ops.push(['read', id]);
@@ -559,6 +569,7 @@ export class MirrorRenderer {
     set('toneMappingExposure', this.toneMappingExposure);
     set('checkShaderErrors', this.debug.checkShaderErrors);
     set('localClippingEnabled', this.localClippingEnabled);
+    set('syncPipelines', !!this.syncPipelines);
     if (this.clippingPlanes.length) this.warn('renderer.clippingPlanes');
     if (d) this.ops.push(['state', d]);
   }
