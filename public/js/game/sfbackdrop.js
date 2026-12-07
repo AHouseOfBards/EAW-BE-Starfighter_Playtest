@@ -5,14 +5,11 @@
 
 // How far it keeps from the map: past the furthest a craft can fly out (sfflight.js), with room for a ship and its drift.
 const KEEP_OUT = 6000;
-// How far past that it reaches out, and how far up and down. (What is right over or under the map is at least OVER away.)
-const REACH = 30000,
-  HEIGHT = 15000,
-  OVER = 13000;
-const SPOTS = 11, // where the fighting is thickest
-  SHIPS = 640,
+// How far past that the fleets reach.
+const REACH = 30000;
+const SHIPS = 640,
   CRAFT = 2400,
-  FIGHT_RANGE = 8000, // how far apart two ships that fire on each other may be
+  FIGHT_RANGE = 6000, // how far apart two ships that fire on each other may be
   BOLT_SPEED = 2600,
   BOLT_LENGTH = 420,
   BOLT_WIDTH = 16;
@@ -43,63 +40,62 @@ function chance(a, b, c = 0) {
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
 }
 
-// The fleets for a map from `min` to `max`: `lengths` are each side's ships' lengths to pick from (units, shortest first), `floors` the planets
-// and moons under the battle ({ x, y, r, top }), which no ship is put in.
+// The fleets for a map from `min` to `max`: one great melee all round it, in a shallow layer at the battle's own height, every
+// ship level. It is made of many fights at close range, thickest near the map. In each, large ships of both sides run
+// alongside or past each other and fire their broadsides, with smaller ones about them. Fights near one another lie much the
+// same way. `lengths` are each side's ships' lengths to pick from (units, shortest first), `floors` the planets and moons
+// under the battle ({ x, y, r, top }), which no ship is put in.
 export function layBackdrop(seed, min, max, { lengths = [SIZES, SIZES], floors = [], ships = SHIPS, craft = CRAFT } = {}) {
   const random = randomFrom(seed),
     cx = (min.x + max.x) / 2,
     cy = (min.y + max.y) / 2,
     hx = (max.x - min.x) / 2 + KEEP_OUT,
     hy = (max.y - min.y) / 2 + KEEP_OUT,
-    bell = () => random() + random() + random() - 1.5;
-  const clear = (x, y, z) =>
-    (Math.abs(x - cx) > hx || Math.abs(y - cy) > hy || Math.abs(z) > OVER) && !floors.some(f => z < f.top + 3000 && (x - f.x) ** 2 + (y - f.y) ** 2 < (f.r + 2000) ** 2);
-  // A place anywhere in it (or in direction `a`), thinner further out.
-  const anywhere = (a = random() * TAU) => {
-    const out = REACH * random() ** 1.6,
-      dx = Math.cos(a),
-      dy = Math.sin(a),
-      edge = Math.min(hx / Math.max(1e-6, Math.abs(dx)), hy / Math.max(1e-6, Math.abs(dy)));
-    return { x: cx + dx * (edge + out), y: cy + dy * (edge + out), z: bell() * HEIGHT };
-  };
-  const spots = [];
-  for (let tries = 0; spots.length < SPOTS && tries < 400; tries++) {
-    // (one in each direction, so that no side of the map looks out on empty space)
-    const p = anywhere(((spots.length + random()) / SPOTS) * TAU);
-    if (clear(p.x, p.y, p.z) && spots.every(s => Math.hypot(s.x - p.x, s.y - p.y, s.z - p.z) > 7000)) spots.push({ ...p, wide: 3000 + 5000 * random(), turn: random() * TAU, busy: 35 + 50 * random() });
-  }
-  const list = [];
-  for (let tries = 0; list.length < ships && tries < ships * 20; tries++) {
-    const spot = spots.length && random() < 0.72 ? Math.floor(random() * spots.length) : -1,
-      s = spots[spot];
-    const p = s ? { x: s.x + bell() * s.wide * 1.6, y: s.y + bell() * s.wide * 1.6, z: s.z + bell() * s.wide * 0.9 } : anywhere();
-    if (!clear(p.x, p.y, p.z)) continue;
-    // the two sides meet at a spot, each thicker on its own side of it, and are mixed elsewhere
-    const across = s ? ((p.x - s.x) * Math.cos(s.turn) + (p.y - s.y) * Math.sin(s.turn)) / s.wide : 0,
-      side = random() < 0.5 + Math.max(-0.4, Math.min(0.4, across * 0.6)) ? 1 : 0,
-      // (most ships are the smaller ones)
-      sizes = lengths[side].length ? lengths[side] : SIZES,
-      kind = Math.floor(sizes.length * random() ** 1.5),
-      length = sizes[kind],
-      heading = random() * TAU,
-      climb = (random() - 0.5) * 0.25;
-    if (list.some(o => Math.abs(o.x - p.x) < 4000 && Math.hypot(o.x - p.x, o.y - p.y, o.z - p.z) < (o.length + length) * 0.7)) continue;
-    list.push({
-      ...p,
-      spot,
-      side,
-      kind,
-      length,
-      dx: Math.cos(heading) * Math.cos(climb),
-      dy: Math.sin(heading) * Math.cos(climb),
-      dz: Math.sin(climb),
-      // it goes on and comes about so slowly that no turn is seen: `far` either way
-      far: 500 + 900 * random(),
-      slow: 0.008 + 0.008 * random(),
-      phase: random() * TAU,
-      foe: -1,
-      every: 3 + 6 * random()
-    });
+    around = () => random() + random() - 1,
+    sizesOf = side => (lengths[side].length ? lengths[side] : SIZES),
+    bend = [random() * TAU, random() * TAU, random() * TAU];
+  const clear = (x, y, z) => (Math.abs(x - cx) > hx || Math.abs(y - cy) > hy) && !floors.some(f => z < f.top + 800 && (x - f.x) ** 2 + (y - f.y) ** 2 < (f.r + 1500) ** 2);
+  const lie = (x, y) => bend[0] + 1.1 * Math.sin(x / 11000 + bend[1]) + 1.1 * Math.sin(y / 9000 + bend[2]);
+  const list = [],
+    spots = [];
+  for (let tries = 0; list.length < ships && tries < 6000; tries++) {
+    const a = random() * TAU,
+      out = REACH * random() ** 1.5,
+      edge = Math.min(hx / Math.max(1e-6, Math.abs(Math.cos(a))), hy / Math.max(1e-6, Math.abs(Math.sin(a)))),
+      x = cx + Math.cos(a) * (edge + 1500 + out),
+      y = cy + Math.sin(a) * (edge + 1500 + out),
+      z = 500 + (1500 + 0.06 * out) * around(),
+      room = 4600 + 0.06 * out;
+    if (!clear(x, y, z) || spots.some(s => (s.x - x) ** 2 + (s.y - y) ** 2 < room * room)) continue;
+    const spot = spots.length,
+      way = lie(x, y) + 0.5 * around(),
+      dx = Math.cos(way),
+      dy = Math.sin(way),
+      // the two sides pass each other, or run the same way
+      turned = random() < 0.6 ? Math.PI : 0,
+      near = random() < 0.5 ? 1 : -1,
+      // (each ship goes on and comes back along its own way, so slowly that no turn is seen)
+      slow = 0.008 + 0.006 * random(),
+      phase = random() * TAU,
+      far = 300 + 700 * random();
+    // A ship `along` the way they lie and `aside` from the middle, on its own side of it.
+    const put = (side, along, aside, up, from, to) => {
+      const sizes = sizesOf(side),
+        kind = Math.min(sizes.length - 1, Math.floor(sizes.length * (from + (to - from) * random()))),
+        length = sizes[kind],
+        b = (side ? near : -near) * aside,
+        heading = way + (side ? turned : 0) + 0.16 * around(),
+        s = { x: x + dx * along - dy * b, y: y + dy * along + dx * b, z: z + up };
+      if (!clear(s.x, s.y, s.z) || list.some(o => Math.abs(o.x - s.x) < 3000 && Math.hypot(o.x - s.x, o.y - s.y, (o.z - s.z) * 2) < (o.length + length) * 0.42)) return;
+      list.push({ ...s, spot, side, kind, length, dx: Math.cos(heading), dy: Math.sin(heading), dz: 0, far, slow, phase, foe: -1, every: 3 + 5 * random(), burns: random() < 0.16 ? 1 + Math.floor(3 * random()) : 0 });
+    };
+    for (const side of [0, 1]) {
+      const large = random() < 0.35 ? 2 : 1;
+      for (let k = 0; k < large; k++) put(side, 1100 * around() + k * 2700, 750 + 500 * random(), 500 * around(), 0.6, 1);
+      for (let k = 2 + Math.floor(2 * random()); k > 0; k--) put(side, 3000 * around(), 900 + 1800 * random(), 900 * around(), 0.3, 0.8);
+      for (let k = 1 + Math.floor(2 * random()); k > 0; k--) put(side, 3400 * around(), 300 + 2400 * random(), 1100 * around(), 0, 0.35);
+    }
+    spots.push({ x, y, z, busy: 35 + 50 * random(), turn: random() * TAU });
   }
   for (let i = 0; i < list.length; i++) {
     const a = list[i];
@@ -114,11 +110,13 @@ export function layBackdrop(seed, min, max, { lengths = [SIZES, SIZES], floors =
       }
     }
   }
-  // Squadrons, each round a ship.
-  const squads = [];
+  // Squadrons, each round a ship: most at the front.
+  const squads = [],
+    fighting = list.map((s, i) => i).filter(i => list[i].foe >= 0);
   for (let n = 0; n < craft && list.length; ) {
-    const size = 5 + Math.floor(random() * 8);
-    squads.push({ ship: Math.floor(random() * list.length), size, r: 500 + 1800 * random(), tilt: (random() - 0.5) * 1.6, turn: random() * TAU, rate: (random() < 0.5 ? -1 : 1) * (0.05 + 0.09 * random()), phase: random() * TAU });
+    const size = 5 + Math.floor(random() * 8),
+      ship = fighting.length && random() < 0.8 ? fighting[Math.floor(random() * fighting.length)] : Math.floor(random() * list.length);
+    squads.push({ ship, size, r: 500 + 1800 * random(), tilt: (random() - 0.5) * 0.9, turn: random() * TAU, rate: (random() < 0.5 ? -1 : 1) * (0.05 + 0.09 * random()), phase: random() * TAU });
     n += size;
   }
   return { spots, ships: list, squads };
@@ -161,6 +159,12 @@ export class SfBackdrop {
         tint = s.side ? ENGINE_WARM : ENGINE_COOL;
       glows.add(x - s.dx * back, y - s.dy * back, z - s.dz * back, len * 0.03, tint[0], tint[1], tint[2], 0.9);
       if (s.foe >= 0) this.fire(i, s, t, x, y, z, spots[s.spot]);
+      // fires along its hull
+      for (let k = 0; k < s.burns; k++) {
+        const on = (chance(i, k, 40) - 0.5) * len * 0.7,
+          flicker = 0.75 + 0.25 * Math.sin(t * (5 + 4 * chance(i, k, 41)) + i);
+        glows.add(x + s.dx * on, y + s.dy * on, z + len * 0.03, len * (0.035 + 0.04 * chance(i, k, 42)) * flicker, 1, 0.5, 0.16, 0.9 * flicker);
+      }
     }
     for (let i = 0; i < squads.length; i++) {
       const q = squads[i];
@@ -221,7 +225,7 @@ export class SfBackdrop {
 
   // The explosions of hot spot i: every so often one of its ships is hit hard.
   blast(i, t) {
-    const every = 7 + 9 * chance(i, 0, 5),
+    const every = 14 + 18 * chance(i, 0, 5),
       turn = Math.floor(t / every),
       age = t - (turn + 0.5 * chance(i, turn, 6)) * every,
       life = 2.6;

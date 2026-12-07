@@ -238,8 +238,6 @@ export class SfBackdropArt {
     const W = SHEET * FINE,
       H = BAND * FINE,
       on = this.targets.map(() => new Uint8Array(W * H * 4));
-    // (WebGPU's rows run from the top down)
-    this.flip = !r.isWebGLRenderer;
     if (r.isWebGLRenderer) this.targets.forEach((t, i) => r.readRenderTargetPixels(t, 0, 0, W, H, on[i]));
     else for (let i = 0; i < 2; i++) await r.readRenderTargetPixelsAsync(this.targets[i], 0, 0, W, H, on[i]);
     if (this.gone) return;
@@ -287,9 +285,9 @@ export class SfBackdropArt {
       const u0 = (t.x + 1) / SHEET,
         u1 = (t.x + t.w - 1) / SHEET,
         a = (t.band * BAND + t.y + 1) / SHEET,
-        b = (t.band * BAND + t.y + t.h - 1) / SHEET,
-        [low, high] = this.flip ? [b, a] : [a, b];
-      uv.set([u0, low, u1, low, u1, high, u0, high], i * 8);
+        b = (t.band * BAND + t.y + t.h - 1) / SHEET;
+      // (both renderers' rows run from the bottom up)
+      uv.set([u0, a, u1, a, u1, b, u0, b], i * 8);
       color.fill(1 - 0.45 * Math.min(1, Math.max(0, (t.dist - 15000) / 35000)), i * 12, i * 12 + 12);
       index.set([0, 1, 2, 0, 2, 3].map(k => i * 4 + k), i * 6);
     });
