@@ -813,6 +813,7 @@ export class Renderer {
     this.scene = new THREE.Scene();
     this.bgScene = new THREE.Scene();
     this.backdrops = 0;
+    this.backdropBalls = []; // the spheres the backdrops reach to (main.js placeScenery)
     this.camera = new THREE.PerspectiveCamera(42, 1, 20, 90000);
     this.rig = new CameraRig(this.camera);
     this.sprites = new SpriteBatch(6000, glowTex());
@@ -2825,9 +2826,11 @@ export class Renderer {
     useGrade(post, !!world && extraFxOn());
     const offscreen = post.begin();
     r.clear();
-    if (this.skyFar > cam.far) {
+    // (the sky's models are centred on the middle of the map, not on the camera: from near an edge its far side is further off)
+    const skyFar = this.skyFar && this.skyFar + cam.position.length();
+    if (skyFar > cam.far) {
       const far = cam.far;
-      cam.far = this.skyFar;
+      cam.far = skyFar;
       cam.updateProjectionMatrix();
       r.render(this.bgScene, cam);
       cam.far = far;
@@ -2836,13 +2839,20 @@ export class Renderer {
     r.clearDepth();
     if (this.backdrops) {
       // The backdrops (main.js placeScenery), with a near plane suited to their distance, behind everything else.
-      const near = cam.near;
+      // Its far plane takes in the whole of each, however far it reaches, so none is cut off as the view turns.
+      const near = cam.near,
+        far = cam.far;
+      let reach = far;
+      for (const b of this.backdropBalls) reach = Math.max(reach, cam.position.distanceTo(b.center) + b.radius);
+      if (this.sfBackdropBall) reach = Math.max(reach, cam.position.distanceTo(this.sfBackdropBall.center) + this.sfBackdropBall.radius);
       cam.near = Math.max(near, BACKDROP_NEAR);
+      cam.far = reach * 1.02;
       cam.updateProjectionMatrix();
       cam.layers.set(BACKDROP_LAYER);
       r.render(this.scene, cam);
       cam.layers.set(0);
       cam.near = near;
+      cam.far = far;
       cam.updateProjectionMatrix();
       r.clearDepth();
     }
