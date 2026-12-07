@@ -43,6 +43,7 @@ import { BountyBook, bountyValue } from './bounty.js';
 import { losingSideBonus } from './losingbonus.js';
 import { getModelData, buildModel, flattenModel, PartGroup } from '../model.js';
 import { HitGrid } from './hitgrid.js';
+import { ShotSieve } from './sfshotsieve.js';
 import { Shot, ShotStore, SHOT_PLAIN, SHOT_GENERAL } from './shots.js';
 import { getALA, animName, AnimState } from '../ala.js';
 import {
@@ -142,6 +143,7 @@ function hitNumbersFor(room) {
   numbers.frame = new Float64Array(room * HULL_FRAME);
   return numbers;
 }
+const HIT_SHAPES = { MESH: HIT_MESH, BOX: HIT_BOX };
 // For each ship with a collision mesh, what takes a place into its mesh's space as meshStep does (nine numbers), and the
 // box round the mesh and its hardpoints' there, with a little to spare: a shot wholly to one side of it meets neither.
 const HULL_FRAME = 15,
@@ -7460,6 +7462,10 @@ export class World {
         }
         if (r > 0) deflect.push(u, r);
       }
+    // (the Starfighter modes': most bolts are near nothing, and go on from their numbers alone)
+    const sieve = ps.length && this.starfighterMode ? this.shotSieve : null;
+    let sieveTeam = null,
+      sieveOwn = -1;
     let n = 0;
     for (let i = 0; i < ps.length; i++) {
       const row = this.shotRows[i];
@@ -7479,10 +7485,16 @@ export class World {
           z1 = (store.z[row] = z0 + store.vz[row] * dt),
           flown = (store.flown[row] += step),
           reach = store.reach[row];
-        let struck = this.shotStrike(store.team[row], x0, y0, z0, x1, y1, z1, step, ps[i].from, ps[i]);
+        const team = store.team[row];
+        if (sieve && team !== sieveTeam) {
+          sieveTeam = team;
+          sieveOwn = this.hitTeams.get(team) ?? -1;
+        }
+        const struck =
+          sieve && !store.sought[row] && !sieve.near(sieveOwn, step, x0, y0, z0, x1, y1, z1) ? -1 : this.shotStrike(team, x0, y0, z0, x1, y1, z1, step, ps[i].from, ps[i]);
         // In a Starfighter mode a rock stops a bolt as it does a torpedo (sfordnance.js): it bursts there, harmless.
         // (not a lane ship's: shotStrike)
-        const rock = this.starfighterMode && !ps[i].laneBolt ? coverHit(this, x0, y0, z0, x1, y1, z1) : -1;
+        const rock = this.starfighterMode && !store.lane[row] ? coverHit(this, x0, y0, z0, x1, y1, z1) : -1;
         if (rock >= 0 && (struck < 0 || rock <= this.strikeAlong)) {
           const p = ps[i];
           store.x[row] = x0 + (x1 - x0) * rock;
@@ -8123,6 +8135,10 @@ export class World {
       }
     }
     if (friends && friends.length) this.sortFriendHitters(friends, teams.size);
+    if (friends) {
+      const edge = HIT_CELL * 4;
+      (this.shotSieve ||= new ShotSieve()).build(H, hitters, hitters.length, HIT_SHAPES, HULL_FRAME, besideHull, this.min.x - edge, this.min.y - edge, this.max.x + edge, this.max.y + edge);
+    }
     const split = teams.size > 0 && teams.size <= HIT_TEAMS;
     if (split) this.fileHitters((this.hitByTeam ||= new HitGrid(HIT_CELL)), H.ownList, teams.size);
     let whole = !split;
