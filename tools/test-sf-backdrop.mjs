@@ -1,4 +1,4 @@
-// The battle beyond a Fleet Battle's own (public/js/game/sfbackdrop.js): the same for everyone on a map, clear of the map and its
+// The battle beyond a Fleet Battle's own (public/js/game/sfbackdrop.js): the same for everyone in a battle, another in the next one, clear of the map and its
 // planets, spread out, and drawn within its batches.
 import assert from 'node:assert/strict';
 import { layBackdrop, seedOf, shipAt, SfBackdrop } from '../public/js/game/sfbackdrop.js';
@@ -8,8 +8,20 @@ const min = { x: -19600, y: -19600 },
   floors = [{ x: 0, y: 45000, r: 14000, top: 2000 }, { x: 3000, y: 0, r: 60000, top: -9000 }],
   lay = name => layBackdrop(seedOf(name), min, max, { floors });
 const a = lay('one');
-assert.deepEqual(a, lay('one'), 'the same map gives the same battle');
-assert.notDeepEqual(a.ships[0], lay('two').ships[0]);
+assert.deepEqual(a, lay('one'), 'one seed gives one battle');
+// How full each of 8 ways round and 3 heights is, in 30 battles: never the same twice, and never empty.
+const fills = Array.from({ length: 30 }, (_, n) => {
+  const { ships } = lay('battle ' + n),
+    v = new Array(24).fill(0);
+  assert.ok(ships.length > 1600, `battle ${n}: ${ships.length} ships`);
+  for (const s of ships) v[(Math.floor(((Math.atan2(s.y, s.x) + Math.PI) / (2 * Math.PI)) * 8) % 8) + 8 * (s.z < -3000 ? 0 : s.z > 3000 ? 2 : 1)] += 1 / ships.length;
+  return v;
+});
+const apart = [];
+for (let i = 0; i < 30; i++) for (let j = 0; j < i; j++) apart.push(fills[i].reduce((n, v, k) => n + Math.abs(v - fills[j][k]), 0) / 2);
+apart.sort((x, y) => x - y);
+console.log(`between two battles ${(100 * apart[apart.length >> 1]).toFixed(0)}% of the ships are in another part of the sky (at least ${(100 * apart[0]).toFixed(0)}%)`);
+assert.ok(apart[0] > 0.07 && apart[apart.length >> 1] > 0.18);
 assert.ok(a.ships.length > 1600, `${a.ships.length} ships`);
 for (const [i, f] of a.spots.entries()) assert.ok(a.ships.slice(f.first, f.first + f.count).every(s => s.spot === i));
 

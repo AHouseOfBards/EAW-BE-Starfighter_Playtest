@@ -50,7 +50,7 @@ import { Instances, mulInto } from './instances.js';
 import { fitShadowToView } from './shadowfit.js';
 import { ShotModels } from './shotmodels.js';
 import { FAR_BOLT_STRIDE } from './sffarbolts.js';
-import { SfBackdrop, layBackdrop, seedOf } from './sfbackdrop.js';
+import { SfBackdrop, layBackdrop } from './sfbackdrop.js';
 import { SfBackdropArt, backdropKinds } from './sfbackdropart.js';
 import { LaserBatch } from './laser.js';
 import { engineNozzlesForUnit, starfighterProfileForType } from './sfdefs.js';
@@ -2783,7 +2783,7 @@ export class Renderer {
         b.mesh.layers.set(BACKDROP_LAYER);
         this.scene.add(b.mesh);
       }
-      const laid = layBackdrop(seedOf(`${world.map?.name || ''}/${teams.map(t => t?.factionName || t?.faction).join('/')}`), world.min, world.max, {
+      const laid = layBackdrop(world.battleSeed >>> 0, world.min, world.max, {
         floors: mode.mapFloors?.() || [],
         lengths: kinds.map(k => k.map(x => x.length))
       });
