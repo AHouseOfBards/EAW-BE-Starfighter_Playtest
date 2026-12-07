@@ -32,14 +32,14 @@ const { loadMap } = await import('../public/js/ted.js');
 const { preloadModels } = await import('../public/js/model.js');
 const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
-const { StarfighterMode, FACTION_FLEETS } = await import('../public/js/game/starfightermode.js');
+const { StarfighterMode, FACTION_FLEETS } = await import('../public/js/game/sfmode.js');
 const { dynamicName } = await import('../public/js/game/dynamicmap.js');
 const { SfNet, encodeRef, pilotRows, sfNetLink, modeFlat } = await import('../public/js/game/sfnet.js');
 // The mode's fields the copy keeps going itself between the host's news: its clocks.
 const QUIET_MODE = new Set(['time', 'phaseTimer', 'eventTimer', 'preMatchTimer', 'cutsceneTimer', 'dsCourseAt']);
 const { notePast, pastPlace, seenDelay, MAX_REWIND } = await import('../public/js/game/sfhits.js');
-const { sfSquadsPerSide, SF_NET_FORMAT } = await import('../public/js/game/starfightermodes.js');
-const { rosterForFaction } = await import('../public/js/game/starfighterfleets.js');
+const { sfSquadsPerSide, SF_NET_FORMAT } = await import('../public/js/game/sfmodes.js');
+const { rosterForFaction } = await import('../public/js/game/sfstats.js');
 
 const names = new Set(),
   seen = new Set();

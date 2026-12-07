@@ -57,6 +57,17 @@ const moduleKey = s =>
     .replace(/\.LUA$/i, '')
     .replace(/\./g, '/');
 const yes = s => /^(true|yes|1)$/i.test(String(s));
+// Objects newest first, as the engine walks its object list from the back: script spawns latest first, then the
+// campaign starting forces from the last one in the file to the first. Objects with no birth stamp keep their
+// relative order ahead of them.
+const SPAWN_BIRTH = 1e6;
+const byBirth = list =>
+  list.some(o => (o.record || o).born !== undefined)
+    ? list
+        .map((o, i) => [(o.record || o).born ?? Infinity, i, o])
+        .sort((a, b) => b[0] - a[0] || a[1] - b[1])
+        .map(e => e[2])
+    : list;
 const WARM_PASSES = 600;
 const scriptNames = new WeakMap();
 const objectScriptName = type => {
@@ -562,6 +573,15 @@ export class GalacticStoryHost extends StoryPlots {
       game = this.game,
       self = this;
     for (const n of ['_ScriptMessage', '_OuputDebug', '_MessagePopup']) vm.global(n, () => {});
+    // The engine appends each line to the named file (starting it afresh on the first write of a session); we keep
+    // the lines per file name, as battle scripts do.
+    this.messages = new Map();
+    vm.global('_CustomScriptMessage', (file, text) => {
+      const k = String(file || '');
+      let l = this.messages.get(k);
+      if (!l) this.messages.set(k, (l = []));
+      if (l.length < 20000) l.push(String(text));
+    });
     vm.global('DumpCallStack', () => '');
     vm.global('GetThreadID', () => this.current?.running?.id || 0);
     vm.global('_ScriptExit', () => {
@@ -822,14 +842,14 @@ export class GalacticStoryHost extends StoryPlots {
     });
     vm.global('Find_All_Objects_Of_Type', (name, category) => {
       if (name?.__faction)
-        return (this.objectIndex().byOwner.get(key(name.__faction)) || [])
+        return byBirth(this.objectIndex().byOwner.get(key(name.__faction)) || [])
           .filter(o => !category || o.type.categories().has(key(category)))
           .map(o => this.object(o));
       const n = key(name?.__type?.name || name);
       return game.galaxy.planets
         .filter(p => key(p.name) === n)
         .map(p => this.planet(p))
-        .concat((this.objectIndex().byType.get(n) || []).map(o => this.object(o)));
+        .concat(byBirth(this.objectIndex().byType.get(n) || []).map(o => this.object(o)));
     });
     vm.global('Spawn_Unit', (type, where, owner) => {
       const object = this.spawn(type, where, owner);
@@ -1074,8 +1094,7 @@ export class GalacticStoryHost extends StoryPlots {
     if (name === 'VARIABLE_TARGET.MAXSTARBASELEVELUNNORMALIZED') return p ? planetMaxStarbase(p, 0) : 0;
     if (name === 'VARIABLE_TARGET.OPENSTRUCTURESLOTSUNNORMALIZED')
       return p ? Math.max(0, planetMaxGroundSlots(p, 0) - p.groundStructures.length) : 0;
-    if (name === 'VARIABLE_TARGET.HASSTRUCTURE' || name === 'VARIABLE_SELF.HASSTRUCTURE')
-      return this.objects().some(o => at(o) && matching(o)) ? 1 : 0;
+    if (name === 'VARIABLE_TARGET.HASSTRUCTURE') return this.objects().some(o => at(o) && matching(o)) ? 1 : 0;
     if (name === 'VARIABLE_TARGET.ACTIVETRADEROUTES') {
       if (!p) return 0;
       const routes = g.routes.filter(r => r.a === p.index || r.b === p.index),
@@ -1132,6 +1151,24 @@ export class GalacticStoryHost extends StoryPlots {
     if (name === 'VARIABLE_TARGET.ISOWNEDBYSELF') return key(target.planet?.owner) === key(owner?.__faction) ? 1 : 0;
     const flag = /^VARIABLE_STORYFLAG\[([^\]]+)\]$/i.exec(variable);
     if (flag) return +this.flags.get(flag[1]) || 0;
+    // Variable_Self asks about everything the player owns, not just the target planet; the AI's own
+    // perception handles it (completion, planet counts), with a plain count across the player's worlds as fallback.
+    const selfStructure = /^VARIABLE_SELF\.(STRUCTURECOUNT|HASSTRUCTURE)$/.exec(name);
+    if (selfStructure) {
+      const mind = !this.askingMind && owner?.__faction && this.game.ai?.perceiver?.(owner.__faction);
+      if (mind) {
+        this.askingMind = true;
+        try {
+          const value = mind.read(variable, params, target);
+          if (Number.isFinite(+value)) return +value;
+        } catch {
+        } finally {
+          this.askingMind = false;
+        }
+      }
+      const count = this.objects().filter(o => key(o.owner) === key(owner?.__faction) && matching(o)).length;
+      return selfStructure[1] === 'STRUCTURECOUNT' ? count : +(count > 0);
+    }
     if (/\.STRUCTURECOUNT$/.test(name)) {
       return this.objects().filter(
         o =>
@@ -1316,10 +1353,14 @@ export class GalacticStoryHost extends StoryPlots {
     if (!t || !planet || !owner?.__faction) return undefined;
     this.objectCache = null;
     this.reasonCache.clear();
+    this.game.ai?.dropMinds?.();
     const fleets = this.game.galaxy.fleets,
       firstNewFleet = fleets.length;
     const record = placeStartingForce(planet, owner.__faction, t, fleets);
-    if (record) this.game.victory?.heroSpawned(t, owner.__faction);
+    if (record) {
+      record.born ??= SPAWN_BIRTH + (this.births = (this.births || 0) + 1);
+      this.game.victory?.heroSpawned(t, owner.__faction);
+    }
     if (D.on)
       this.dbg(
         'spawn',
@@ -1399,6 +1440,7 @@ export class GalacticStoryHost extends StoryPlots {
     }
     this.objectCache = null;
     this.reasonCache.clear();
+    this.game.ai?.dropMinds?.();
     return made > 0;
   }
   createGeneric(type, where, owner) {
@@ -1546,6 +1588,7 @@ export class GalacticStoryHost extends StoryPlots {
   despawn(object) {
     this.objectCache = null;
     this.reasonCache.clear();
+    this.game.ai?.dropMinds?.();
     object.dead = true;
     const record = object.record || object;
     record.dead = true;
@@ -1975,6 +2018,7 @@ export class GalacticStoryHost extends StoryPlots {
     else after();
     this.objectCache = null;
     this.reasonCache.clear();
+    this.game.ai?.dropMinds?.();
   }
   deaths(fn) {
     if (this.deathRound) return fn();
@@ -2013,6 +2057,7 @@ export class GalacticStoryHost extends StoryPlots {
     this.game.victory?.ownershipChanged();
     this.objectCache = null;
     this.reasonCache.clear();
+    this.game.ai?.dropMinds?.();
   }
   reward(e) {
     if (this.commonReward(e)) return;

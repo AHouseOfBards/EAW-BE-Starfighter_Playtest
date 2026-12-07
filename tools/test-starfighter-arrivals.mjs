@@ -35,7 +35,7 @@ const { preloadModels } = await import('../public/js/model.js');
 const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
 const { execute } = await import('../public/js/game/commands.js');
-const { StarfighterMode } = await import('../public/js/game/starfightermode.js');
+const { StarfighterMode } = await import('../public/js/game/sfmode.js');
 const { SF_SOURCES, sfSource, fleetForFaction } = await import('../public/js/game/sffactions.js');
 const FACTIONS = MODS.length ? Object.keys(SF_SOURCES[sfSource()].factions) : ['Rebel', 'Empire', 'Underworld'];
 const { dynamicName } = await import('../public/js/game/dynamicmap.js');
@@ -164,7 +164,7 @@ for (const [fa, fb] of PAIRINGS) {
   }
 }
 
-// Arrivals are staggered (starfighterfleet.js jumpIn): a squadron's craft drop out one after another, squadrons queue
+// Arrivals are staggered (sffleet.js jumpIn): a squadron's craft drop out one after another, squadrons queue
 // behind each other, no AI squadron waits longer than the queue's limit, and a human pilot's craft (`now`) never queues.
 {
   const b = battle('flash_action', FACTIONS[0], FACTIONS[1], 13);

@@ -34,7 +34,7 @@ const { preloadModels } = await import('../public/js/model.js');
 const { dynamicName } = await import('../public/js/game/dynamicmap.js');
 const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
-const { StarfighterMode } = await import('../public/js/game/starfightermode.js');
+const { StarfighterMode } = await import('../public/js/game/sfmode.js');
 const F = await import('../public/js/game/sffactions.js');
 const O = await import('../public/js/game/sfordnance.js');
 
@@ -326,7 +326,7 @@ for (const key of corvettes) {
   assert.equal(hits({ unit: heavy, alive: true }), hitPart, "another ship's");
   assert.equal(hits(part, true), hitPart, 'a ship whose hardpoints cannot be hit');
   // nothing locked, and no part struck: the nearest key system with no mesh of its own, if it is near enough
-  const { DS_NEAR_SYSTEM } = await import('../public/js/game/deepstrike.js');
+  const { DS_NEAR_SYSTEM } = await import('../public/js/game/sfdeepstrike.js');
   const sys = (x, more) => {
     const h = { unit: foe, alive: true, worldPos: o => Object.assign(o, { x, y: 0, z: 0 }), ...more };
     h.route = more?.route || h;
@@ -358,7 +358,7 @@ for (const key of corvettes) {
 // 7. A pilot's unguided torpedo or missile does its damage by what it hits: a fighter, a ship, or a turret (which has no
 // hardpoints). A guided torpedo does its own.
 {
-  const D7 = await import('../public/js/game/starfighterdefs.js');
+  const D7 = await import('../public/js/game/sfdefs.js');
   const dealt = (byHit, hit) => {
     const was = w.damage;
     let got = null;
@@ -408,7 +408,7 @@ for (const key of corvettes) {
 // 8. An AI pilot's missile does a fighter what a player's does; its torpedo does what the difficulty says. Outside
 // these modes both do the latter.
 {
-  const D8 = await import('../public/js/game/starfighterdefs.js'),
+  const D8 = await import('../public/js/game/sfdefs.js'),
     mode = w.starfighterMode,
     launch = w.launch,
     checked = { torpedo: 0, missile: 0 };

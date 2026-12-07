@@ -1,4 +1,4 @@
-// How AI craft fight in the Starfighter modes (fotgflightai.js): in pairs, each craft under fire defending itself while
+// How AI craft fight in the Starfighter modes (sfdogfightai.js): in pairs, each craft under fire defending itself while
 // its wingman goes for the attacker and the rest of the squadron carries on; plans that fail are dropped, sooner the
 // higher the difficulty; leashes; looking for a fight; and staying out of the way of arriving ships.
 import assert from 'node:assert/strict';
@@ -30,8 +30,8 @@ const { preloadModels } = await import('../public/js/model.js');
 const { dynamicName } = await import('../public/js/game/dynamicmap.js');
 const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
-const { StarfighterMode } = await import('../public/js/game/starfightermode.js');
-const { normalizeSquadStats } = await import('../public/js/game/starfighterfleets.js');
+const { StarfighterMode } = await import('../public/js/game/sfmode.js');
+const { normalizeSquadStats } = await import('../public/js/game/sfstats.js');
 
 const DT = 1 / 30;
 const XW = 'Rebel_X-Wing_Squadron',
@@ -327,7 +327,7 @@ for (const [difficulty, most] of [
   ship.hyper = { tx: 0, ty: 0, h: 0 };
   const inside = f => Math.abs(f.x) < ship.hitA && Math.abs(f.y) < ship.hitB && Math.abs(f.z) < ship.hitC;
   q.fighters.forEach((f, i) => Object.assign(f, { x: i * 40, y: 40 - i * 30, z: 0 }));
-  const { evaluateFotGFlightAI } = await import('../public/js/game/fotgflightai.js');
+  const { evaluateFotGFlightAI } = await import('../public/js/game/sfdogfightai.js');
   // (only the fighter AI sees the ship: the rest of the battle has no use for a bare one)
   const units = w.units;
   const seeing = Object.assign(Object.create(w), { units: [...units, ship], _sfInAt: undefined, _sfIn: undefined });

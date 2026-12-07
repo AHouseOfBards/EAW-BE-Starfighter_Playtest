@@ -39,8 +39,8 @@ globalThis.fetch = async input => {
 const { db, loadGameData } = await import('../public/js/gamedata.js');
 await loadGameData();
 const F = await import('../public/js/game/sffactions.js');
-const D = await import('../public/js/game/starfighterdefs.js');
-const { sfShipScale, UNITS_PER_METRE } = await import('../public/js/game/shipscale.js');
+const D = await import('../public/js/game/sfdefs.js');
+const { sfShipScale, UNITS_PER_METRE } = await import('../public/js/game/sfshipscale.js');
 
 assert.equal(F.sfSource(), MOD, `${MOD}: found by its marker`);
 const src = F.SF_SOURCES[MOD];

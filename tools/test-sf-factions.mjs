@@ -62,7 +62,7 @@ assert(a.every(x => x === 'A' || x === 'B') && nA > 160 && nA < 240, `weighted a
 assert.equal(F.pickShip(F.fleetForFaction('Rebel'), 'capital'), 'Calamari_Cruiser', 'a one-ship slot is that ship');
 // archetypes: a mod craft flies one of our profiles at our squadron size; a twelve-craft squadron no table names comes
 // down to a bomber's or a multirole's size; a base-game squadron is left as it is
-const D = await import('../public/js/game/starfighterdefs.js');
+const D = await import('../public/js/game/sfdefs.js');
 const fake = (n, cats) => ({ name: 'Fake', list: k => (k === 'Squadron_Units' ? Array(n).fill('Fake_Craft') : []), categories: () => new Set(cats) });
 assert.equal(D.squadSizeFor(fake(12, []), fake(1, ['FIGHTER'])), 5, 'a big squadron: multirole size');
 assert.equal(D.squadSizeFor(fake(12, []), fake(1, ['BOMBER'])), 3, 'a big bomber squadron: bomber size');
@@ -77,11 +77,11 @@ assert.equal(D.squadSizeFor(fake(12, []), craft), 7, 'an unshielded interceptor 
 const shielded = fake(1, ['FIGHTER']);
 D.setCraftArchetype(shielded, 'interceptor', { tweak: { sfShield: 35 } });
 assert.equal(D.squadSizeFor(fake(12, []), shielded), 5, 'a shielded one flies the archetype size');
-const { isBomberType } = await import('../public/js/game/starfighterfleets.js');
+const { isBomberType } = await import('../public/js/game/sfstats.js');
 assert(isBomberType(db.type('TIE_Defender_Squadron')) && isBomberType(db.type('Y-Wing_Squadron')) && !isBomberType(db.type('Rebel_X-Wing_Squadron')), 'bomber kinds from the table');
 // every mod row, read as data (the mods need not be installed): its source's factions name rows that have it, every
 // slot is filled, the fighter rule holds, every craft has an archetype and every ship a length
-const { SHIP_LENGTH_M } = await import('../public/js/game/shipscale.js');
+const { SHIP_LENGTH_M } = await import('../public/js/game/sfshipscale.js');
 for (const [src, s] of Object.entries(F.SF_SOURCES)) {
   if (src === 'base') continue;
   assert(s.marker, `${src}: a marker type`);
