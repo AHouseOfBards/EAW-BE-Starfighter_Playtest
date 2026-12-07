@@ -1187,7 +1187,7 @@ export class StarfighterMode {
     // Bombers are not regular spawns: they arrive as high-damage special Protect/Intercept events.
     this.fighterWaveTimer -= dt;
     if (this.fighterWaveTimer <= 0) {
-      // Each side flies sfSquadsPerSide squadrons (32 Fleet Battle, or 16 with `fewer`; 10 Flash Action; 5 Deep Strike): AI squadrons fill
+      // Each side flies sfSquadsPerSide squadrons (84 Fleet Battle, or the 64 or 32 its set-up asks for; 10 Flash Action; 5 Deep Strike): AI squadrons fill
       // the seats human pilots leave, so a full side of players flies no AI squadrons.
       this.fighterWaveTimer = R.waveEvery * (0.7 + simRandom() * 0.6);
       for (const st of this.teamState.values()) {

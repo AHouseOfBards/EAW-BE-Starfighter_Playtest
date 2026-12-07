@@ -31,13 +31,13 @@ import { sfSquadsPerSide } from './sfmodes.js';
 export const BF2_TICKETS = 250; // a side's tickets for every BF2_TICKET_SQUADS squadrons it fields
 const BF2_TICKET_SQUADS = 16;
 export const BF2_CORVETTE_TICKETS = 15;
-// How many ships of each class a side has (bf2ClassType gives the ship each class is in a fleet), and how many of its
+// How many ships of each class a side has (bf2ClassType gives the ship each class is in a fleet), and what share of its
 // courses are laid beside whichever enemy courses are furthest from a fight.
 // (a side's dreadnoughts, where its row has them, take some of its flagships' places: bf2FleetLanes; `iconic` courses
 // are always the side's best-known capital ship, its row's first: sffactions.js `iconic`)
-const FLEET = { flagship: 7, iconic: 6, heavy: 7, frigate: 7, cruiser: 3 };
-const FLEET_SIZE = Object.values(FLEET).reduce((a, b) => a + b);
-const SUPPORT = 6;
+const FLEET = { flagship: 14, iconic: 12, heavy: 14, frigate: 14, cruiser: 6 };
+const FEWER = { flagship: 7, iconic: 6, heavy: 7, frigate: 7, cruiser: 3 }; // (with the set-up's `fewerShips`)
+const SUPPORT = 0.2;
 // Courses: how far a ship flies along one, how steeply it may climb or dive, how many are tried for each ship, and how
 // far from the middle height they are spread.
 const COURSE_MIN = 3500;
@@ -507,23 +507,29 @@ export const bf2Methods = {
     // The command ships come only where every other ship still has a course.
     const command = this.bf2CommandLanes(sides);
     const lanes = this.bf2FleetLanes(sides, command);
-    if (!command.length || lanes.length === command.length + sides.length * FLEET_SIZE) return lanes;
+    if (!command.length || lanes.length === command.length + sides.length * Object.values(this.bf2Classes()).reduce((a, b) => a + b)) return lanes;
     const without = this.bf2FleetLanes(sides, []);
     return without.length > lanes.length - command.length ? without : lanes;
+  },
+
+  // How many ships of each class a side has.
+  bf2Classes() {
+    return this.options?.fewerShips ? FEWER : FLEET;
   },
 
   // The fleets' courses, clear of the command ships' places in `command`, and those.
   bf2FleetLanes(sides, command) {
     const lanes = [...command];
-    const deal = [];
-    for (const [cls, n] of Object.entries(FLEET)) for (let k = 0; k < n; k++) deal.push(cls);
+    const deal = [],
+      classes = this.bf2Classes();
+    for (const [cls, n] of Object.entries(classes)) for (let k = 0; k < n; k++) deal.push(cls);
     // Each side's dreadnoughts (its row's `dreadnoughts`, rolled) take its first capitals' places.
     this.bf2Taken = new Map(sides.map(st => [st, new Map()]));
     const dreads = new Map(
       sides.map(st => {
         const [lo, hi] = st.fleet.dreadnoughts || [0, 0];
         // (rolled only where there is a choice, so a fleet without one plans as it always has)
-        return [st, Math.min(FLEET.flagship - 1, hi > lo ? lo + Math.floor(simRandom() * (hi - lo + 1)) : lo)];
+        return [st, Math.min(classes.flagship - 1, hi > lo ? lo + Math.floor(simRandom() * (hi - lo + 1)) : lo)];
       })
     );
     const rank = deal.map((cls, i) => deal.slice(0, i).filter(c => c === cls).length);
@@ -537,9 +543,10 @@ export const bf2Methods = {
       const c = this.bf2Course(spec, lanes, opts) || this.bf2Course(spec, lanes);
       if (c) lanes.push({ ...spec, ...c, seq: lanes.length, ships: [] });
     };
-    // The last SUPPORT ships of each side (dealt from all its classes) go where an enemy has nobody to fight.
-    const support = new Set();
-    for (let k = 0; k < SUPPORT; k++) support.add(deal.length - 1 - Math.floor((k * deal.length) / SUPPORT));
+    // The last of the ships of each side, a SUPPORT share of them (dealt from all its classes) go where an enemy has nobody to fight.
+    const support = new Set(),
+      helps = Math.round(deal.length * SUPPORT);
+    for (let k = 0; k < helps; k++) support.add(deal.length - 1 - Math.floor((k * deal.length) / helps));
     const run = helpers =>
       deal.forEach((cls, i) => {
         if (support.has(i) !== helpers) return;
@@ -567,7 +574,7 @@ export const bf2Methods = {
   bf2CommandLanes(sides) {
     const w = this.world,
       { cx, cy } = this.bf2Area;
-    if (sides.length < 2 || sides[0].fleet.identity === sides[1].fleet.identity) return [];
+    if (this.options?.noCommand || sides.length < 2 || sides[0].fleet.identity === sides[1].fleet.identity) return [];
     // Each may take half the width there is, less the gap between them, and all of the length.
     const roomX = (w.max.x - w.min.x - 2 * (EDGE + COMMAND_ROOM) - COMMAND_GAP) / 2,
       roomY = w.max.y - w.min.y - 2 * (EDGE + COMMAND_ROOM);

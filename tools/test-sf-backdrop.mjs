@@ -1,0 +1,91 @@
+// The battle beyond a Fleet Battle's own (public/js/game/sfbackdrop.js): the same for everyone in a battle, another in the next one, clear of the map and its
+// planets, spread out, and drawn within its batches.
+import assert from 'node:assert/strict';
+import { ICONIC, KNOWN, layBackdrop, seedOf, shipAt, SfBackdrop } from '../public/js/game/sfbackdrop.js';
+
+const min = { x: -19600, y: -19600 },
+  max = { x: 19600, y: 19600 },
+  floors = [{ x: 0, y: 45000, r: 14000, top: 2000 }, { x: 3000, y: 0, r: 60000, top: -9000 }],
+  lay = name => layBackdrop(seedOf(name), min, max, { floors });
+const a = lay('one');
+assert.deepEqual(a, lay('one'), 'one seed gives one battle');
+// How full each of 8 ways round and 3 heights is, in 30 battles: never the same twice, and never empty.
+const fills = Array.from({ length: 30 }, (_, n) => {
+  const { ships } = lay('battle ' + n),
+    v = new Array(24).fill(0);
+  assert.ok(ships.length > 1600, `battle ${n}: ${ships.length} ships`);
+  for (const s of ships) v[(Math.floor(((Math.atan2(s.y, s.x) + Math.PI) / (2 * Math.PI)) * 8) % 8) + 8 * (s.z < -3000 ? 0 : s.z > 3000 ? 2 : 1)] += 1 / ships.length;
+  return v;
+});
+const apart = [];
+for (let i = 0; i < 30; i++) for (let j = 0; j < i; j++) apart.push(fills[i].reduce((n, v, k) => n + Math.abs(v - fills[j][k]), 0) / 2);
+apart.sort((x, y) => x - y);
+console.log(`between two battles ${(100 * apart[apart.length >> 1]).toFixed(0)}% of the ships are in another part of the sky (at least ${(100 * apart[0]).toFixed(0)}%)`);
+assert.ok(apart[0] > 0.05 && apart[apart.length >> 1] > 0.12);
+// (and no way round is ever left empty: each of the 8 has at least a third of its even share)
+for (const v of fills) for (let k = 0; k < 8; k++) assert.ok(v[k] + v[k + 8] + v[k + 16] > 1 / 24, 'a thin side of the sky');
+assert.ok(a.ships.length > 1600, `${a.ships.length} ships`);
+for (const [i, f] of a.spots.entries()) assert.ok(a.ships.slice(f.first, f.first + f.count).every(s => s.spot === i));
+
+const p = { x: 0, y: 0, z: 0 };
+for (const s of a.ships)
+  for (const t of [0, 100, 400, 900, 1500]) {
+    shipAt(s, t, p);
+    const out = Math.max(Math.abs(p.x), Math.abs(p.y)) - 19600;
+    assert.ok(out > 1400 + s.length || Math.abs(p.z) > 8500, 'a ship is past the furthest a pilot can fly');
+    for (const f of floors) assert.ok(Math.hypot(p.x - f.x, p.y - f.y, p.z - f.top + f.r) > f.r, 'and in no planet');
+  }
+const share = (f, of = a.ships) => of.filter(f).length / of.length;
+for (const [n, f] of Object.entries({ left: s => s.y > 19600, right: s => s.y < -19600, ahead: s => s.x > 19600, behind: s => s.x < -19600 })) assert.ok(share(f) > 0.06, `ships ${n}: ${share(f)}`);
+assert.ok(Math.abs(share(s => s.side) - 0.5) < 0.15, 'the sides are about even');
+// A melee, not a scatter: ships nearly level, in layers, in close fights that each have both sides in them.
+for (const s of a.ships) {
+  assert.ok(Math.abs(s.dz) < 0.12 && Math.abs(s.roll) < 0.15, 'a ship is nearly level');
+  assert.ok(s.z > -25000 && s.z < 25000, `in a layer: ${s.z}`);
+}
+const fights = a.spots.map((_, i) => a.ships.filter(s => s.spot === i));
+assert.ok(fights.length > 45 && share(g => g.length >= 6, fights) > 0.6, `${fights.length} fights`);
+assert.ok(share(g => g.some(s => s.side) && g.some(s => !s.side), fights) > 0.9, 'both sides are in each');
+// No rows or stacks: hardly a ship has one of its own kind beside it that points its way.
+const beside = (s, o) => o !== s && Math.hypot(o.x - s.x, o.y - s.y, o.z - s.z) < 4500,
+  oneWay = (s, o) => s.dx * o.dx + s.dy * o.dy > 0.93;
+for (const lengths of [undefined, [12, 17].map(n => Array.from({ length: n }, (_, i) => 200 + 150 * i))]) {
+  const fame = lengths?.map(l => l.map((_, i) => (i === l.length - 3 ? ICONIC : i % 4 ? 1 : KNOWN))),
+    of = layBackdrop(seedOf('three'), min, max, { floors, lengths, fame }).ships,
+    twins = share(s => of.some(o => beside(s, o) && oneWay(s, o) && o.side === s.side && o.kind === s.kind), of),
+    same = of.reduce((n, s) => n + of.filter(o => beside(s, o) && oneWay(s, o)).length, 0) / of.reduce((n, s) => n + of.filter(o => beside(s, o)).length, 0);
+  console.log(`alike side by side: ${(100 * twins).toFixed(1)}% of ships, pointing one way: ${(100 * same).toFixed(1)}% of pairs (by chance 12%)`);
+  if (fame)
+    for (const side of [0, 1]) {
+      const best = share(s => s.kind === lengths[side].length - 3, of.filter(s => s.side === side));
+      console.log(`side ${side}: its best-known ship is ${(100 * best).toFixed(0)}% of its ships`);
+      assert.ok(best > 0.12 && best < 0.4);
+    }
+  assert.ok(twins < (lengths ? 0.02 : 0.06) && same < 0.09);
+}
+assert.ok(share(s => s.z < -3000) > 0.15 && share(s => s.z > 3000) > 0.15, 'under the battle and over it');
+assert.ok(share(s => s.z > 6000 && Math.abs(s.x) < 19600 && Math.abs(s.y) < 19600) > 0.02, 'right over the map too');
+assert.ok(share(s => s.foe >= 0) > 0.9, 'nearly all have an enemy in range');
+assert.ok(share(s => s.length >= 900) > 0.45, 'many are large');
+
+// Drawn over a quarter of an hour: every number is sound, it stays within its batches, and there is always some firing.
+let glows = 0,
+  bolts = 0,
+  smoke = 0,
+  most = [0, 0, 0],
+  least = Infinity;
+const sound = v => v.forEach(n => assert.ok(Number.isFinite(n)));
+const b = new SfBackdrop(a, { begin: () => (glows = 0), add: (...v) => (sound(v), glows++), end() {} }, { begin: () => (bolts = 0), add: (...v) => (sound(v), bolts++), end() {} }, [[1, 0, 0], [0, 1, 0]], { begin: () => (smoke = 0), add: (...v) => (sound(v), smoke++), end() {} });
+let ms = 0,
+  frames = 0;
+for (let t = 0; t < 900; t += 3.7) {
+  const from = performance.now();
+  b.frame(t);
+  ms += performance.now() - from;
+  frames++;
+  most = [Math.max(most[0], glows), Math.max(most[1], bolts), Math.max(most[2], smoke)];
+  if (t > 20) least = Math.min(least, bolts);
+}
+assert.ok(most[0] < 12000 && most[1] < 5000 && most[2] < 10000, `at most ${most}`);
+assert.ok(least > 50, `at least ${least} bolts`);
+console.log(`sf backdrop ok: ${a.ships.length} ships, ${a.spots.length} hot spots, up to ${most[0]} glows, ${least}-${most[1]} bolts, ${most[2]} of smoke, ${(ms / frames).toFixed(2)} ms a frame here`);

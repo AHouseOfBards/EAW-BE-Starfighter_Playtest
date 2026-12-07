@@ -7,6 +7,8 @@ import { diag } from '../diag.js';
 // The layer of the scenery drawn as a backdrop (main.js placeScenery), and the near plane it is drawn with.
 export const BACKDROP_LAYER = 2;
 const BACKDROP_NEAR = 50;
+const sfLook = new THREE.Vector3();
+const NO_SF_BACKDROP = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nobackdrop');
 // The layer of the pilot's cockpit, drawn after everything else with its own near plane. The world is drawn with a
 // near plane no closer than WORLD_NEAR: one as near as the cockpit's leaves the depth buffer too coarse far off, and
 // the surfaces of ships and planets flicker through each other.
@@ -48,6 +50,8 @@ import { Instances, mulInto } from './instances.js';
 import { fitShadowToView } from './shadowfit.js';
 import { ShotModels } from './shotmodels.js';
 import { FAR_BOLT_STRIDE } from './sffarbolts.js';
+import { SfBackdrop, layBackdrop } from './sfbackdrop.js';
+import { SfBackdropArt, backdropKinds } from './sfbackdropart.js';
 import { LaserBatch } from './laser.js';
 import { engineNozzlesForUnit, starfighterProfileForType } from './sfdefs.js';
 import { TractorBeams } from './tractorbeam.js';
@@ -809,6 +813,7 @@ export class Renderer {
     this.scene = new THREE.Scene();
     this.bgScene = new THREE.Scene();
     this.backdrops = 0;
+    this.backdropBalls = []; // the spheres the backdrops reach to (main.js placeScenery)
     this.camera = new THREE.PerspectiveCamera(42, 1, 20, 90000);
     this.rig = new CameraRig(this.camera);
     this.sprites = new SpriteBatch(6000, glowTex());
@@ -2541,7 +2546,7 @@ export class Renderer {
           }
         }
         if (u.turrets.length) this.aimTurrets(u, dt);
-        if (u.model && u.model.billboards.length) updateBillboards(u.model, cam);
+        if (u.model && u.model.billboards.length) updateBillboards(u.model, cam, !!world?.starfighterMode);
         if (u.shieldMesh) {
           const on = !!u.abilities?.some(s => s.active && s.def.kind === 'DEFEND');
           if (u.shieldMesh.visible !== on) u.shieldMesh.visible = on;
@@ -2658,7 +2663,7 @@ export class Renderer {
     if (world?.starfighterMode) endHyperFx(sp, bolts, lit, cam.position);
     if (world?.starfighterMode) this.stepIdlers(dt, cam);
     else for (const a of this.idlers) a.step(dt);
-    for (const inst of this.sceneryBillboards) updateBillboards(inst, cam);
+    for (const inst of this.sceneryBillboards) updateBillboards(inst, cam, !!world?.starfighterMode);
     if (this.clones.length) this.updateClones(dt);
     const pulls = (this.pulls ||= []),
       superLasers = (this.superLaserList ||= []);
@@ -2745,7 +2750,75 @@ export class Renderer {
     diag.lap('overlay');
   }
 
+  // The battle beyond a Fleet Battle's own (sfbackdrop.js), drawn with the backdrops.
+  updateSfBackdrop(world, dt, r) {
+    const mode = world?.starfighterMode;
+    if (this.sfBackdropOf !== world) {
+      this.sfBackdropOf = world;
+      if (this.sfBackdrop) {
+        for (const b of [this.sfBackdrop.glows, this.sfBackdrop.bolts, this.sfBackdrop.smoke]) {
+          this.scene.remove(b.mesh);
+          b.mesh.geometry.dispose();
+          b.mesh.material.dispose();
+        }
+        if (this.sfBackdropArt.mesh) this.scene.remove(this.sfBackdropArt.mesh);
+        this.sfBackdropArt.dispose();
+        this.sfBackdrop = this.sfBackdropArt = this.sfBackdropBall = null;
+        this.backdrops--;
+      }
+    }
+    if (!this.sfBackdrop) {
+      // (once the battle has its two sides)
+      if (mode?.kind !== 'bf2_fleet_battle' || NO_SF_BACKDROP || mode.options?.noBackdrop || !(mode.teamState.size > 1)) return;
+      const glows = new SpriteBatch(12000, glowTex()),
+        bolts = new BoltBatch(5000, boltTex()),
+        smoke = new SpriteBatch(10000, glowTex()),
+        sides = [...mode.teamState.values()],
+        teams = sides.map(s => s.team),
+        kinds = sides.map(s => backdropKinds(world, s));
+      // (the smoke takes light away, from the sky and the ships' pictures)
+      smoke.mesh.material.blendSrc = THREE.ZeroFactor;
+      smoke.mesh.material.blendDst = THREE.OneMinusSrcColorFactor;
+      smoke.mesh.renderOrder = 4.5;
+      for (const b of [glows, bolts, smoke]) {
+        b.mesh.layers.set(BACKDROP_LAYER);
+        this.scene.add(b.mesh);
+      }
+      const laid = layBackdrop(world.battleSeed >>> 0, world.min, world.max, {
+        floors: mode.mapFloors?.() || [],
+        lengths: kinds.map(k => k.map(x => x.length)),
+        fame: kinds.map(k => k.map(x => x.fame))
+      });
+      this.sfBackdropArt = new SfBackdropArt(laid, kinds, world.min, world.max);
+      // (how far it reaches from the middle of the map: the backdrop pass's far plane takes it all in)
+      const mid = new THREE.Vector3((world.min.x + world.max.x) / 2, (world.min.y + world.max.y) / 2, 0);
+      this.sfBackdropBall = new THREE.Sphere(mid, Math.max(0, ...laid.ships.map(q => Math.hypot(q.x - mid.x, q.y - mid.y, q.z) + q.length + (q.far || 0))));
+      this.sfBackdrop = new SfBackdrop(
+        laid,
+        glows,
+        bolts,
+        teams.map((t, i) => (/EMPIRE|IMPERIAL|WARLORD/i.test(t?.factionName || t?.faction || '') ? [0.25, 1, 0.3] : i ? [0.35, 0.55, 1] : [1, 0.25, 0.18])),
+        smoke
+      );
+      this.sfBackdropAt = world.time;
+      this.backdrops++;
+    }
+    // (between the battle's steps its time runs on with the frames, never more than a step ahead)
+    this.sfBackdropAt = Math.max(world.time - 0.1, Math.min(world.time + 1 / 30, this.sfBackdropAt + (dt || 0)));
+    const eye = this.camera.position;
+    this.sfBackdrop.frame(this.sfBackdropAt, eye, this.camera.getWorldDirection(sfLook));
+    const art = this.sfBackdropArt;
+    if (!art.done) art.step(r);
+    if (art.mesh && !art.mesh.parent) {
+      art.mesh.layers.set(BACKDROP_LAYER);
+      this.scene.add(art.mesh);
+    }
+    art.near(this.sfBackdropAt, eye, this.scene, BACKDROP_LAYER);
+    art.place(this.sfBackdropAt, eye);
+  }
+
   draw(world, r, dt) {
+    this.updateSfBackdrop(world, dt, r);
     const cam = this.camera;
     r.autoClear = false;
     this.updateShadows(world, r);
@@ -2756,9 +2829,11 @@ export class Renderer {
     useGrade(post, !!world && extraFxOn());
     const offscreen = post.begin();
     r.clear();
-    if (this.skyFar > cam.far) {
+    // (the sky's models are centred on the middle of the map, not on the camera: from near an edge its far side is further off)
+    const skyFar = this.skyFar && this.skyFar + cam.position.length();
+    if (skyFar > cam.far) {
       const far = cam.far;
-      cam.far = this.skyFar;
+      cam.far = skyFar;
       cam.updateProjectionMatrix();
       r.render(this.bgScene, cam);
       cam.far = far;
@@ -2767,13 +2842,20 @@ export class Renderer {
     r.clearDepth();
     if (this.backdrops) {
       // The backdrops (main.js placeScenery), with a near plane suited to their distance, behind everything else.
-      const near = cam.near;
+      // Its far plane takes in the whole of each, however far it reaches, so none is cut off as the view turns.
+      const near = cam.near,
+        far = cam.far;
+      let reach = far;
+      for (const b of this.backdropBalls) reach = Math.max(reach, cam.position.distanceTo(b.center) + b.radius);
+      if (this.sfBackdropBall) reach = Math.max(reach, cam.position.distanceTo(this.sfBackdropBall.center) + this.sfBackdropBall.radius);
       cam.near = Math.max(near, BACKDROP_NEAR);
+      cam.far = reach * 1.02;
       cam.updateProjectionMatrix();
       cam.layers.set(BACKDROP_LAYER);
       r.render(this.scene, cam);
       cam.layers.set(0);
       cam.near = near;
+      cam.far = far;
       cam.updateProjectionMatrix();
       r.clearDepth();
     }
