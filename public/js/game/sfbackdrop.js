@@ -56,10 +56,13 @@ function chance(a, b, c = 0) {
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
 }
 
-// The fleets for a map from `min` to `max`: one great melee all round it, over it and under it, in layers, every ship nearly level. It is made of many fights at close range, thickest near the map. In each, large ships of both sides run
-// alongside or past each other and fire their broadsides, with smaller ones about them. No two ships near one another are of
-// one kind or point the same way, as far as that can be had: rows and stacks of them look made. `lengths` are each side's ships' lengths to pick from (units, shortest first), `floors` the planets and moons
-// under the battle ({ x, y, r, top }), which no ship is put in.
+// The fleets for a map from `min` to `max`: one great melee all round it, over it and under it, in layers, every ship nearly
+// level. It is made of many fights at close range, thickest near the map. In each, large ships of both sides run alongside or
+// past each other and fire their broadsides, with smaller ones about them. No two ships near one another are of one kind or
+// point the same way, as far as that can be had: rows and stacks of them look made. `seed` is the battle's own, and with it
+// each battle has its ships in other places, and its thick and thin sides, heights and layers. `lengths` are each side's ships'
+// lengths to pick from (units, shortest first), `floors` the planets and moons under the battle ({ x, y, r, top }), which no
+// ship is put in.
 export function layBackdrop(seed, min, max, { lengths = [SIZES, SIZES], floors = [], ships = SHIPS, craft = CRAFT } = {}) {
   const random = randomFrom(seed),
     cx = (min.x + max.x) / 2,
@@ -68,15 +71,21 @@ export function layBackdrop(seed, min, max, { lengths = [SIZES, SIZES], floors =
     hy = (max.y - min.y) / 2 + KEEP_OUT,
     around = () => random() + random() - 1,
     sizesOf = side => (lengths[side].length ? lengths[side] : SIZES),
-    bend = [random() * TAU, random() * TAU, random() * TAU];
+    bend = [random() * TAU, random() * TAU],
+    thick = [1, 2, 3].map(n => ({ n, at: random() * TAU, much: (0.4 + 0.6 * random()) / n })),
+    // how likely a fight is that way (radians)
+    crowd = a => Math.max(0.12, 0.5 + 0.6 * thick.reduce((v, k) => v + k.much * Math.cos(k.n * a - k.at), 0)),
+    // (the layers clear of where pilots can fly stay so)
+    layers = LAYERS.map(l => ({ ...l, z: l.z + (Math.abs(l.z) > OVER ? Math.sign(l.z) * 900 * random() : 700 * around()), share: l.share * (0.65 + 0.7 * random()) })),
+    shares = layers.reduce((v, l) => v + l.share, 0);
   // (a planet is a ball; 2500 leaves room for a ship and its drift)
   const clear = (x, y, z) => (Math.abs(x - cx) > hx || Math.abs(y - cy) > hy || Math.abs(z) > OVER) && !floors.some(f => Math.hypot(x - f.x, y - f.y, z - f.top + f.r) < f.r + 2500);
   const list = [],
     spots = [];
   let upTo = 0;
-  for (const layer of LAYERS) {
-    upTo += layer.share * ships;
-    for (let tries = 0; list.length < upTo && tries < 3000; tries++) fight(layer);
+  for (const layer of layers) {
+    upTo += (layer.share / shares) * ships;
+    for (let tries = 0; list.length < upTo && tries < 4500; tries++) fight(layer);
   }
   function fight(layer) {
     const whole = Math.abs(layer.z) - layer.deep > OVER,
@@ -87,9 +96,9 @@ export function layBackdrop(seed, min, max, { lengths = [SIZES, SIZES], floors =
       from = whole ? (edge + REACH) * random() ** 1.15 : edge + 1500 + out,
       x = cx + Math.cos(a) * from,
       y = cy + Math.sin(a) * from,
-      z = layer.z + 900 * Math.sin(x / 7000 + bend[1]) * Math.sin(y / 8000 + bend[2]) + (layer.deep - 900) * around(),
+      z = layer.z + 900 * Math.sin(x / 7000 + bend[0]) * Math.sin(y / 8000 + bend[1]) + (layer.deep - 900) * around(),
       room = 4100 + 0.05 * Math.max(0, from - 12000);
-    if (!clear(x, y, z) || spots.some(s => (s.x - x) ** 2 + (s.y - y) ** 2 + (1.5 * (s.z - z)) ** 2 < room * room)) return;
+    if (random() > crowd(a) || !clear(x, y, z) || spots.some(s => (s.x - x) ** 2 + (s.y - y) ** 2 + (1.5 * (s.z - z)) ** 2 < room * room)) return;
     const spot = spots.length,
       first = list.length,
       way = random() * TAU,
