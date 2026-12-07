@@ -17,6 +17,7 @@ const hostCraftScale = () => {
 import { LOBBY, SITE } from '../deploy.js';
 import { advancedOptions, SPECTATOR_TEAM, listingNote, loadSpaceBfPref } from './lobby.js';
 import { seatsFor } from './hotjoin.js';
+import { sfOptionGroups, sfSetupOptions } from './sfoptions.js';
 import { openInstantBattle } from './instantmenu.js';
 import { dynamicMaps, isDynamic, parseDynamic, adoptDynamic, seedBar, dockSeedBar, shareDynamicMap } from './dynamicmap.js';
 import { startMarks } from './mapstarts.js';
@@ -1350,7 +1351,7 @@ async function openStaging(args) {
     );
   const manyTeams = () => spaceTeams() && usedTeams().length > 2;
   // A starfighter battle's side holds one human pilot a squadron, up to sfPilotsPerSide (AI flies the rest).
-  const sidePilots = () => sfPilotsPerSide(st.type, st.type === 'bf2_fleet_battle' && st.fbFewer ? { fewer: true } : null);
+  const sidePilots = () => sfPilotsPerSide(st.type, sfSetupOptions(st, st.type));
   const pilotsOn = (t, except = null) => slots.filter(x => x !== except && x.kind === 'human' && x.team === t).length;
   const sideOpen = (t, s) => !starfighter() || t === SPECTATOR_TEAM || t === s.team || pilotsOn(t, s) < sidePilots();
   const sideWithRoom = (t, s) => {
@@ -1992,7 +1993,14 @@ async function openStaging(args) {
                 `${mapPlayers.get(st.mapFile) ? `(${mapPlayers.get(st.mapFile)}) ` : ''}${mapName(st.mapFile)} (${kindLabel(st.mapFile)})`
               ],
               ...(st.type === 'deep_strike' ? [['Roles', st.dsAttacker === 1 ? 'Team 1 Defenders · Team 2 Attackers' : 'Team 1 Attackers · Team 2 Defenders'], ['Target', DS_VARIANTS[st.dsVariant] || 'Random']] : []),
-              ...(st.type === 'bf2_fleet_battle' ? [['Squadrons', `${sfSquadsPerSide(st.type, st.fbFewer ? { fewer: true } : null)} a side`]] : []),
+              ...(st.type === 'bf2_fleet_battle'
+                ? [
+                    ['Squadrons', `${sfSquadsPerSide(st.type, sfSetupOptions(st, st.type))} a side`],
+                    ['Capital ships', st.fbFewerShips ? 'Fewer' : 'All'],
+                    ['Command ships', st.fbNoCommand ? no : yes],
+                    ['Background battle', st.fbNoBackdrop ? no : yes]
+                  ]
+                : []),
               ['Side Swap', 'After each battle']
             ]
           : [
@@ -2033,7 +2041,7 @@ async function openStaging(args) {
       dlg.setImage('IDC_IMAGE', '');
       seeds.update();
     }
-    if (host) dlg.enable('IDC_SELECT_OPTIONS', !single() && !st.save);
+    if (host) dlg.enable('IDC_SELECT_OPTIONS', !single() && !st.save && (!starfighter() || !!sfOptionGroups(st.type, { multiplayer: true }).length));
     const hint = !single()
       ? ''
       : menuEntry()
@@ -2222,6 +2230,7 @@ async function openStaging(args) {
     }
     note.textContent = '';
     const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+    const sfOptions = starfighter() && sfSetupOptions(st, st.type, st.dsAttacker === 1 ? 1 : 0);
     const setup = {
       mode: isLand(st.mapFile) ? 'land' : 'space',
       type: st.type,
@@ -2237,8 +2246,7 @@ async function openStaging(args) {
         ? {
             spaceBattlefront: true,
             starfighterMode: st.type,
-            ...(st.type === 'deep_strike' ? { sfOptions: { attackerTeam: st.dsAttacker === 1 ? 1 : 0, ...(DS_VARIANTS[st.dsVariant] ? { variant: st.dsVariant } : {}) } } : {}),
-            ...(st.type === 'bf2_fleet_battle' && st.fbFewer ? { sfOptions: { fewer: true } } : {})
+            ...(sfOptions ? { sfOptions } : {})
           }
         : // one Battlefront switch: soldiers on a land map, fighters and captained ships on a space map
           st.shooter
@@ -2251,7 +2259,7 @@ async function openStaging(args) {
       // the host keeps the game open: players take the open seats while the battle runs
       ...(hotjoinOn() ? { hotjoin: true } : {}),
       // the host lets every player use the console cheats
-      ...(st.cheats ? { cheats: true } : {}),
+      ...(st.cheats && !starfighter() ? { cheats: true } : {}),
       players: fighters.map(s =>
         s.kind === 'human'
           ? { human: true, peer: s.peer, name: s.name, team: used.indexOf(s.team), color: s.color, auto: false }

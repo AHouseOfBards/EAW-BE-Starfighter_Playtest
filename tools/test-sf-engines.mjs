@@ -16,14 +16,15 @@ assert(GAME_DIR && fs.existsSync(GAME_DIR), 'EaW game install found');
 const WORKSHOP = process.env.SWR_WORKSHOP || path.join(GAME_DIR, '..', '..', 'workshop', 'content', '32470');
 const FOTR = '1976399102',
   TR = '1125571106',
-  EAWR = '1770851727';
+  EAWR = '1770851727',
+  BFC = '2712013423';
 
 const GAME = process.argv[2];
 if (!GAME) {
   // one process per game: its data is loaded once per process
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...[FOTR, TR, EAWR].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
+  const have = ['base', ...[FOTR, TR, EAWR, BFC].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf engines: ok (${have.join(', ')})`);
   process.exit(0);
@@ -91,9 +92,10 @@ for (const [name, u] of craft) {
     assert(p.y >= b.min.x * u.scale - slack && p.y <= b.max.x * u.scale + slack, `${at} is within its width`);
     assert(p.z >= b.min.z * u.scale - slack && p.z <= b.max.z * u.scale + slack, `${at} is within its height`);
   }
-  // (a few models are built a little off the middle)
+  // (a few models are built a little off the middle; GCW's B-Wing is modelled sideways with its asymmetric T-wing)
   const middle = open.reduce((t, p) => t + p.y, 0) / open.length;
-  assert(Math.abs(middle) < size * 0.03, `${name}: its engines balance about its middle (${middle.toFixed(2)})`);
+  const tol = GAME === BFC && name === 'B-Wing' ? size * 0.25 : size * 0.03;
+  assert(Math.abs(middle) < tol, `${name}: its engines balance about its middle (${middle.toFixed(2)})`);
 }
 
 // 2. How many engines some craft have, and what in the model says so ('none': its list or its class does).
@@ -151,6 +153,16 @@ const known = {
     TIE_Defender: [5, 'glow'],
     'Arc-170': [2, 'glow'],
     Skipray: [1, 'proxy']
+  },
+  [BFC]: {
+    'X-Wing': [4, 'proxy'],
+    'Y-Wing': [2, 'proxy'],
+    'A-Wing': [2, 'proxy'],
+    'B-Wing': [4, 'proxy'],
+    TIE_Fighter: [2, 'none'],
+    Fang_Fighter: [6, 'proxy'],
+    Skipray_Blastboat: [1, 'proxy'],
+    Millennium_Falcon: [5, 'glow']
   }
 }[GAME];
 for (const [name, want] of Object.entries(known)) {
@@ -189,7 +201,8 @@ const cards = {
     Scarssis: [[2], [1]]
   },
   [FOTR]: { Eta2_Actis: [[2], [1]] },
-  [EAWR]: {}
+  [EAWR]: {},
+  [BFC]: {}
 }[GAME];
 for (const [name, [inMode, elsewhere]] of Object.entries(cards)) {
   assert.deepEqual(corners(craft.get(name), true), inMode, `${name}'s corners in a Starfighter mode`);

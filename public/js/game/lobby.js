@@ -5,7 +5,8 @@ import { mapHeader, mapTitle, loadMapPreview } from '../ted.js';
 import { startMarks } from './mapstarts.js';
 import { PALETTE, ROWS, slotWindow, rowsOf } from './slotrows.js';
 import { leaveTo } from '../leaveguard.js';
-import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog, DS_VARIANTS, sfSquadsPerSide } from './sfmodes.js';
+import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog } from './sfmodes.js';
+import { sfAdvancedOptions, sfOptionGroups, sfOptionsIn, sfSetupOptions } from './sfoptions.js';
 import { sfFactionsOf, sfPicks } from './sffactions.js';
 import { hardcoreLabel } from './sfhardcore.js';
 import { DYNAMIC_SIZES, isDynamic, dynamicSize, resizeDynamic, liveMaps, seedBar, dockSeedBar } from './dynamicmap.js';
@@ -102,8 +103,7 @@ export async function openLobby({
     shooter: !!globalThis.shooterMode,
     spaceBattlefront: loadSpaceBfPref(),
     dsRole: saved.dsRole === 'defend' ? 'defend' : 'attack',
-    dsVariant: DS_VARIANTS[saved.dsVariant] ? saved.dsVariant : '',
-    fbFewer: saved.fbFewer === true
+    ...sfOptionsIn(saved)
   };
   const mapKind = m => (m === 'land' ? 'land' : 'space');
   const lastMap = { space: init.mapFile, land: landMaps.find(m => /TATOOINE/i.test(m)) || landMaps[0] };
@@ -378,6 +378,7 @@ export async function openLobby({
   };
   const refresh = () => {
     const sf = sfMode();
+    dlg.enable('IDC_SELECT_OPTIONS', !sf || !!sfOptionGroups(st.mode).length);
     if (sf) {
       if (slots[0]) {
         slots[0].kind = 'you';
@@ -450,8 +451,7 @@ export async function openLobby({
       fog: st.fog,
       teamFactions: st.teamFactions,
       dsRole: st.dsRole,
-      dsVariant: st.dsVariant,
-      fbFewer: !!st.fbFewer,
+      ...sfOptionsIn(st),
       slots: slots.map(({ kind, team, color, auto }) => ({ kind, team, color, auto }))
     });
   dlg.on('IDC_SELECT_OPTIONS', async () => {
@@ -486,6 +486,7 @@ export async function openLobby({
     for (const p of players) p.team = used.indexOf(p.team);
     remember();
     dlg.close();
+    const sfOptions = isSf && sfSetupOptions(st, st.mode, st.dsRole === 'defend' ? 1 : 0);
     start({
       mode: isSf ? 'space' : st.mode,
       preBuilt: st.preBuilt,
@@ -496,8 +497,7 @@ export async function openLobby({
       teamFactions: used.map(t => picks()[t]),
       players,
       ...(isSf ? { spaceBattlefront: true, starfighterMode: st.mode } : st.mode === 'space' && st.spaceBattlefront ? { spaceBattlefront: true } : {}),
-      ...(st.mode === 'deep_strike' ? { sfOptions: { attackerTeam: st.dsRole === 'defend' ? 1 : 0, ...(DS_VARIANTS[st.dsVariant] ? { variant: st.dsVariant } : {}) } } : {}),
-      ...(st.mode === 'bf2_fleet_battle' && st.fbFewer ? { sfOptions: { fewer: true } } : {}),
+      ...(sfOptions ? { sfOptions } : {}),
       ...(spectate ? { spectate: true } : {})
     });
   });
@@ -505,6 +505,8 @@ export async function openLobby({
 }
 
 export async function advancedOptions(st, { multiplayer = false } = {}) {
+  const sf = multiplayer ? st.type : st.mode;
+  if (isSfMode(sf)) return sfAdvancedOptions(st, sf, { multiplayer });
   const dlg = await openDialog('IDD_INTERNET_STAGING_DIALOG_ADVANCED_SKIRMISH_OPTIONS');
   if (!dlg) return;
   const was = { ...st };
@@ -568,7 +570,7 @@ export async function advancedOptions(st, { multiplayer = false } = {}) {
   gun.lastChild.textContent = 'Battlefront mode';
   gun.classList.toggle('on', !!st.shooter);
   // multiplayer: the host may keep the game listed and open while the battle runs
-  const hot = multiplayer && !isSfMode(st.mode || st.type) ? fog.cloneNode(true) : null;
+  const hot = multiplayer ? fog.cloneNode(true) : null;
   const showHot = () => {
     if (!hot) return;
     hot.classList.toggle('on', !!st.hotjoin);
@@ -588,53 +590,6 @@ export async function advancedOptions(st, { multiplayer = false } = {}) {
     sbf.classList.toggle('on', st.spaceBattlefront);
   };
   dlg.el.appendChild(sbf);
-  // Fleet Battle: its full count of squadrons a side, or the smaller one for smaller machines
-  if ((st.mode || st.type) === 'bf2_fleet_battle') {
-    const size = fog.cloneNode(true);
-    size.style.top = parseFloat(fog.style.top || like.y) + 90 + 'px';
-    const sizeLabel = () => {
-      size.lastChild.textContent = `Fleet Battle squadrons: ${sfSquadsPerSide('bf2_fleet_battle', { fewer: !!st.fbFewer })} a side`;
-      size.classList.toggle('on', !!st.fbFewer);
-    };
-    size.onclick = () => {
-      st.fbFewer = !st.fbFewer;
-      sizeLabel();
-    };
-    sizeLabel();
-    dlg.el.appendChild(size);
-  }
-  // Deep Strike: its target, or one rolled for each battle
-  if ((st.mode || st.type) === 'deep_strike') {
-    const kinds = ['', ...Object.keys(DS_VARIANTS)];
-    const target = fog.cloneNode(true);
-    target.style.top = parseFloat(fog.style.top || like.y) + 90 + 'px';
-    const label = () => {
-      if (!kinds.includes(st.dsVariant || '')) st.dsVariant = '';
-      target.lastChild.textContent = `Deep Strike target: ${st.dsVariant ? DS_VARIANTS[st.dsVariant] : 'Random'}`;
-      target.classList.toggle('on', !!st.dsVariant);
-    };
-    target.onclick = () => {
-      st.dsVariant = kinds[(kinds.indexOf(st.dsVariant || '') + 1) % kinds.length];
-      label();
-    };
-    label();
-    dlg.el.appendChild(target);
-    // (in multiplayer also which side attacks; on one's own it is the role picked for the battle)
-    if (st.type === 'deep_strike') {
-      const side = fog.cloneNode(true);
-      side.style.top = parseFloat(fog.style.top || like.y) + 120 + 'px';
-      const sideLabel = () => {
-        side.lastChild.textContent = `Deep Strike attackers: Team ${st.dsAttacker === 1 ? 2 : 1}`;
-        side.classList.toggle('on', st.dsAttacker === 1);
-      };
-      side.onclick = () => {
-        st.dsAttacker = st.dsAttacker === 1 ? 0 : 1;
-        sideLabel();
-      };
-      sideLabel();
-      dlg.el.appendChild(side);
-    }
-  }
   if (hot) {
     hot.style.top = parseFloat(gun.style.top) + 60 + 'px';
     hot.lastChild.textContent = 'Hot join';
