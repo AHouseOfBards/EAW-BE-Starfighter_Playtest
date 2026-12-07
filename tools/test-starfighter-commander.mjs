@@ -1,4 +1,4 @@
-// Starfighter commanders at each difficulty (starfighterai.js): when they spend Battle Points on a Hero, whether they
+// Starfighter commanders at each difficulty (sfai.js): when they spend Battle Points on a Hero, whether they
 // hold a bomber strike for an opening, whether they send help to a pilot who is outnumbered, and whether they hunt an
 // enemy human pilot who has strayed from their team.
 import assert from 'node:assert/strict';
@@ -32,13 +32,13 @@ const { preloadModels } = await import('../public/js/model.js');
 const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
 const { execute } = await import('../public/js/game/commands.js');
-const { StarfighterMode, FACTION_FLEETS, assaultLineFor } = await import('../public/js/game/starfightermode.js');
+const { StarfighterMode, FACTION_FLEETS, assaultLineFor } = await import('../public/js/game/sfmode.js');
 
 const maps = [...archive.index.keys()].filter(n => /\\MAPS\\[^\\]*\.TED$/.test(n));
 const mapFile = maps.find(n => /_SPACE_PLANET_/.test(n) && /KUAT/.test(n)) || maps.find(n => /SPACE/.test(n));
 const map = await loadMap(mapFile.split('\\').pop());
 
-const { rosterForFaction } = await import('../public/js/game/starfightermode.js');
+const { rosterForFaction } = await import('../public/js/game/sfmode.js');
 const names = new Set(),
   seen = new Set();
 for (const f of Object.values(FACTION_FLEETS)) {

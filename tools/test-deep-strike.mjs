@@ -1,4 +1,4 @@
-// Deep Strike (deepstrike.js): both targets for every faction, real-size starbases, attacker tickets, the hidden clock
+// Deep Strike (sfdeepstrike.js): both targets for every faction, real-size starbases, attacker tickets, the hidden clock
 // and its two-minute alert, attacker-only bomber strikes, and each way the raid can end.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -32,13 +32,13 @@ const { solidOf } = await import('../public/js/game/collmesh.js');
 const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
 const { execute } = await import('../public/js/game/commands.js');
-const { StarfighterMode, FACTION_FLEETS, assaultLineFor } = await import('../public/js/game/starfightermode.js');
+const { StarfighterMode, FACTION_FLEETS, assaultLineFor } = await import('../public/js/game/sfmode.js');
 
 const maps = [...archive.index.keys()].filter(n => /\\MAPS\\[^\\]*\.TED$/.test(n));
 const mapFile = maps.find(n => /_SPACE_PLANET_/.test(n) && /KUAT/.test(n)) || maps.find(n => /SPACE/.test(n));
 const map = await loadMap(mapFile.split('\\').pop());
 
-const { rosterForFaction } = await import('../public/js/game/starfightermode.js');
+const { rosterForFaction } = await import('../public/js/game/sfmode.js');
 const names = new Set(),
   seen = new Set();
 for (const f of Object.values(FACTION_FLEETS)) {
@@ -69,8 +69,8 @@ const {
   DS_TRANSPORT_BOMBER,
   DS_TRANSPORT_PILOT,
   DS_ESCORT_GUNS
-} = await import('../public/js/game/deepstrike.js');
-const { DS_VARIANTS, sfModeFitsMap } = await import('../public/js/game/starfightermodes.js');
+} = await import('../public/js/game/sfdeepstrike.js');
+const { DS_VARIANTS, sfModeFitsMap } = await import('../public/js/game/sfmodes.js');
 const nothing = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => undefined });
 
 function raid(attacker, defender, options) {
@@ -779,8 +779,8 @@ for (const [attackerTeam, how] of [[0, 'time'], [1, 'time'], [0, 'tickets']]) {
   assert(!n.w.units.some(u => u.sfReinforcement) && !n.def.target.sfInvincible && !n.sf.ending, `${tag}: nothing carries over`);
 }
 {
-  // The light pieces of the jumps (hyperfx.js) belong to one battle.
-  const F = await import('../public/js/game/hyperfx.js');
+  // The light pieces of the jumps (sfhyperfx.js) belong to one battle.
+  const F = await import('../public/js/game/sfhyperfx.js');
   const cam = { x: 0, y: 0, z: 0 },
     noop = { add() {} },
     u = { id: 1, hitA: 900, hitB: 300, x: 0, y: 0, z: 0, scale: 1, obj: { scale: { y: 1, set() {}, setScalar() {} }, position: { set() {} }, updateMatrix() {} } };
