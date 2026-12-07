@@ -1,4 +1,4 @@
-// Flight Academy (flightacademy.js, flightacademyui.js), with the base game: the pilot's Hangar ship arrives and the
+// Flight Academy (sfacademy.js, sfacademyui.js), with the base game: the pilot's Hangar ship arrives and the
 // pilot launches beside it in the game's lesson craft, with no Hangar choice and no AI squadrons; the target ship never
 // shoots or moves and keeps its hull; the pilot's craft cannot be destroyed; the drone is one fighter that holds its
 // fire; the end destroys the target ship. Then the lessons: a control not taught yet does nothing, the controls are
@@ -35,11 +35,11 @@ const { loadMap } = await import('../public/js/ted.js');
 const { preloadModels } = await import('../public/js/model.js');
 const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
-const { StarfighterMode, fleetForFaction } = await import('../public/js/game/starfightermode.js');
-const A = await import('../public/js/game/flightacademy.js');
-const U = await import('../public/js/game/flightacademyui.js');
+const { StarfighterMode, fleetForFaction } = await import('../public/js/game/sfmode.js');
+const A = await import('../public/js/game/sfacademy.js');
+const U = await import('../public/js/game/sfacademyui.js');
 const K = await import('../public/js/game/keybinds.js');
-const { SF_MODES, sfModeKey } = await import('../public/js/game/starfightermodes.js');
+const { SF_MODES, sfModeKey } = await import('../public/js/game/sfmodes.js');
 
 assert.equal(sfModeKey('academy'), 'flight_academy');
 assert(SF_MODES.flight_academy.solo, 'Flight Academy is solo');

@@ -1,7 +1,7 @@
-// AI pilots in the Starfighter modes fly their craft as a player does (starfighterdefs.js sfCraftFlight): the same top
+// AI pilots in the Starfighter modes fly their craft as a player does (sfdefs.js sfCraftFlight): the same top
 // speed, the same slowest speed, about as long to speed up and slow down, and about the same speed kept in a hard
-// turn. And some pilots in a faster craft run from a pursuer rather than turn with it (fotgflightai.js runsFrom).
-// Base game only (every craft is put on the same scale, a mod's too: starfighterfleets.js).
+// turn. And some pilots in a faster craft run from a pursuer rather than turn with it (sfdogfightai.js runsFrom).
+// Base game only (every craft is put on the same scale, a mod's too: sfstats.js).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { openGame } from './megfs.mjs';
@@ -31,10 +31,10 @@ const { preloadModels } = await import('../public/js/model.js');
 const { dynamicName } = await import('../public/js/game/dynamicmap.js');
 const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
-const { StarfighterMode } = await import('../public/js/game/starfightermode.js');
-const { normalizeSquadStats } = await import('../public/js/game/starfighterfleets.js');
-const { sfCraftFlight } = await import('../public/js/game/starfighterdefs.js');
-const { runsFrom, shipRoleProfile } = await import('../public/js/game/fotgflightai.js');
+const { StarfighterMode } = await import('../public/js/game/sfmode.js');
+const { normalizeSquadStats } = await import('../public/js/game/sfstats.js');
+const { sfCraftFlight } = await import('../public/js/game/sfdefs.js');
+const { runsFrom, shipRoleProfile } = await import('../public/js/game/sfdogfightai.js');
 
 const DT = 1 / 30;
 // one of each kind: a fighter, an interceptor, a bomber, a heavy bomber, a Hero ship

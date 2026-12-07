@@ -28,7 +28,7 @@ const { loadMap } = await import('../public/js/ted.js');
 const { preloadModels } = await import('../public/js/model.js');
 const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
-const { starfighterCapabilities, engineNozzlesForUnit } = await import('../public/js/game/starfighterdefs.js');
+const { starfighterCapabilities, engineNozzlesForUnit } = await import('../public/js/game/sfdefs.js');
 
 const maps = [...archive.index.keys()].filter(n => /\\MAPS\\[^\\]*\.TED$/.test(n));
 const mapFile = maps.find(n => /_SPACE_PLANET_/.test(n) && /KUAT/.test(n)) || maps.find(n => /SPACE/.test(n));
