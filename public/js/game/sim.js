@@ -543,30 +543,53 @@ const castsShadow = m => {
 // A point given in a unit's own frame (forward, left, up) placed in the world where the drawn model has it: leaned
 // by the unit's bank, tilted by its pitch, then turned to the heading (the unit's own heading unless one is given).
 // Hardpoints fire from here and are hit here, so a banking ship's guns stay on its hull.
+// (a ship's hardpoints are mostly placed one after another, so the last angles' sines and cosines are kept)
+const _turned = { roll: 0, cosRoll: 1, sinRoll: 0, pitch: 0, cosPitch: 1, sinPitch: 0, heading: 0, cos: 1, sin: 0 };
 export function placeOnUnit(unit, forward, left, up, out, heading = unit.heading) {
   const roll = unit.roll || 0,
-    pitch = unit.pitch || 0;
+    pitch = unit.pitch || 0,
+    T = _turned;
   if (roll) {
-    const cosRoll = Math.cos(roll),
-      sinRoll = Math.sin(roll),
+    if (roll !== T.roll) {
+      T.roll = roll;
+      T.cosRoll = Math.cos(roll);
+      T.sinRoll = Math.sin(roll);
+    }
+    const cosRoll = T.cosRoll,
+      sinRoll = T.sinRoll,
       leaned = left * cosRoll + up * sinRoll;
     up = up * cosRoll - left * sinRoll;
     left = leaned;
   }
   if (pitch) {
-    const cosPitch = Math.cos(pitch),
-      sinPitch = Math.sin(pitch),
+    if (pitch !== T.pitch) {
+      T.pitch = pitch;
+      T.cosPitch = Math.cos(pitch);
+      T.sinPitch = Math.sin(pitch);
+    }
+    const cosPitch = T.cosPitch,
+      sinPitch = T.sinPitch,
       tilted = forward * cosPitch - up * sinPitch;
     up = forward * sinPitch + up * cosPitch;
     forward = tilted;
   }
-  const c = Math.cos(heading),
-    s = Math.sin(heading);
+  if (heading !== T.heading) {
+    T.heading = heading;
+    T.cos = Math.cos(heading);
+    T.sin = Math.sin(heading);
+  }
+  const c = T.cos,
+    s = T.sin;
   out.x = unit.x + c * forward - s * left;
   out.y = unit.y + s * forward + c * left;
   out.z = (unit.z || 0) + up;
   return out;
 }
+
+const foilsLocked = abilities => {
+  if (abilities) for (let i = 0; i < abilities.length; i++) if (abilities[i].active && abilities[i].def.kind === 'SPOILER_LOCK') return true;
+  return false;
+};
 
 const unitDirection = (x, y, z) => {
   const length = Math.hypot(x, y, z) || 1;
@@ -5406,6 +5429,14 @@ export class World {
     for (const cell of occ)
       for (const u of cell.units)
         for (const bit of teamBits) if (!(u.visMask & bit)) cell.unseen[31 - Math.clz32(bit)]++;
+    // (each team's cells with units it does not see yet: one it sees all of is dropped from its list)
+    const open = (this.visOpen ||= []);
+    for (const bit of teamBits) {
+      const slot = 31 - Math.clz32(bit),
+        list = (open[slot] ||= []);
+      list.length = 0;
+      for (const cell of occ) if (cell.unseen[slot]) list.push(cell);
+    }
     const groups = (this.visGroups ||= new Map()),
       box = (this.visBox ||= []);
     for (const g of groups.values()) g.length = 0;
@@ -5460,9 +5491,12 @@ export class World {
       for (let i = 0; i < g.length; i += 2) gR = Math.max(gR, Math.hypot(g[i].x - gcx, g[i].y - gcy));
       gR = gR * (1 + 1e-9) + 1e-6;
       // (the occupied cells only, rather than every cell of the box)
-      for (let ci = 0; ci < occ.length; ci++) {
-        const cell = occ[ci];
+      const cells = open[slot] || occ;
+      let kept = 0;
+      for (let ci = 0; ci < cells.length; ci++) {
+        const cell = cells[ci];
         if (!cell.unseen[slot]) continue;
+        if (cells !== occ) cells[kept++] = cell;
         const ix = cell.ix,
           iy = cell.iy;
         if (ix < x0 || ix > x1 || iy < y0 || iy > y1) continue;
@@ -5484,6 +5518,7 @@ export class World {
           if (!cell.unseen[slot]) break;
         }
       }
+      if (cells !== occ) cells.length = kept;
     }
     const FC = (this.fowCell ||= db.constants.num('DesiredSpaceFOWCellSize', 100)),
       regrow = (this.fowRegrow ??= db.constants.num('SpaceFOWRegrowTime', 6)),
@@ -9393,7 +9428,7 @@ export class World {
     // Auto-open S-Foils (disable SPOILER_LOCK) when an autonomous RTS squadron encounters enemies or enemy structures.
     // Never overrides when the player is actively piloting in Battlefront mode.
     // (with flight on only: an RTS player's own S-foil choice stands otherwise)
-    if (!D && (this.starfighterMode || this.fotgAI) && u.abilities?.some(a => a.active && a.def.kind === 'SPOILER_LOCK')) {
+    if (!D && (this.starfighterMode || this.fotgAI) && foilsLocked(u.abilities)) {
       let enemyNear = !!tgt;
       if (!enemyNear) {
         const r2 = 950 * 950;

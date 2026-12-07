@@ -641,6 +641,7 @@ export function findLocalDogfightTarget(world, fighter, preferredSquad, maxRange
 }
 
 // Per-tick cache of large non-fighter hulls (capitals/frigates/stations) so ~100 AI fighters don't re-scan all 150+ units every step.
+const OBS_CELL = 1024;
 function bigShipObstacles(world) {
   if (world._fotgObsAt === world.time && world._fotgObs) return world._fotgObs;
   world._fotgObsAt = world.time;
@@ -653,14 +654,26 @@ function bigShipObstacles(world) {
   // and where each is, with how near a craft must be along each axis to be looked at (applyObstacleAvoidance), in one
   // array, so the many it passes over are passed over without reading each ship
   const n = list.length,
-    box = world._fotgObsBox?.length >= n * 4 ? world._fotgObsBox : (world._fotgObsBox = new Float64Array(Math.max(64, n * 8)));
+    box = world._fotgObsBox?.length >= n * 4 ? world._fotgObsBox : (world._fotgObsBox = new Float64Array(Math.max(64, n * 8))),
+    cells = (world._fotgObsCells ||= new Map());
+  cells.clear();
   for (let i = 0; i < n; i++) {
     const o = list[i],
       near = (o.hitRadius + 65) * 1.4;
     box[i * 4] = o.x;
     box[i * 4 + 1] = o.y;
     box[i * 4 + 2] = o.z || 0;
-    box[i * 4 + 3] = world.starfighterMode ? Math.max(near, (o.hitA || 0) + HULL_MARGIN) : near;
+    const b = (box[i * 4 + 3] = world.starfighterMode ? Math.max(near, (o.hitA || 0) + HULL_MARGIN) : near);
+    // (and in the cells it is that near to, in the order of the list)
+    const x1 = Math.floor((o.x + b) / OBS_CELL),
+      y1 = Math.floor((o.y + b) / OBS_CELL);
+    for (let x = Math.floor((o.x - b) / OBS_CELL); x <= x1; x++)
+      for (let y = Math.floor((o.y - b) / OBS_CELL); y <= y1; y++) {
+        const k = x * 65536 + y,
+          at = cells.get(k);
+        if (at) at.push(i);
+        else cells.set(k, [i]);
+      }
   }
   return (world._fotgObs = list);
 }
@@ -858,9 +871,12 @@ function applyObstacleAvoidance(world, u, dir, strikeTarget = null) {
     ux = u.x,
     uy = u.y,
     uz = u.z || 0,
-    at = world._fotgObsBox;
-  for (let i = 0; i < obsList.length; i++) {
-    const b = at[i * 4 + 3],
+    at = world._fotgObsBox,
+    here = world._fotgObsCells.get(Math.floor(ux / OBS_CELL) * 65536 + Math.floor(uy / OBS_CELL));
+  if (!here) return dir;
+  for (let n = 0; n < here.length; n++) {
+    const i = here[n],
+      b = at[i * 4 + 3],
       ex = ux - at[i * 4],
       ey = uy - at[i * 4 + 1],
       ez = uz - at[i * 4 + 2];
@@ -1007,8 +1023,10 @@ function craftCells(world) {
   if (world._sepAt === world.time && world._sepCells) return world._sepCells;
   const cells = (world._sepCells ||= new Map());
   // (the cells craft have left are kept empty for reuse, up to a point)
+  const used = (world._sepUsed ||= []);
   if (cells.size > 4096) cells.clear();
-  for (const list of cells.values()) list.length = 0;
+  for (const list of used) list.length = 0;
+  used.length = 0;
   let seq = 0;
   for (const sq of world.squads) {
     if (!sq || sq.dead || !sq.fighters?.length) continue;
@@ -1016,9 +1034,10 @@ function craftCells(world) {
       o._sepSeq = seq++;
       if (o.dead) continue;
       const k = Math.floor(o.x / SEP_CELL) * 65536 + Math.floor(o.y / SEP_CELL);
-      const list = cells.get(k);
-      if (list) list.push(o);
-      else cells.set(k, [o]);
+      let list = cells.get(k);
+      if (!list) cells.set(k, (list = []));
+      if (!list.length) used.push(list);
+      list.push(o);
     }
   }
   world._sepAt = world.time;
