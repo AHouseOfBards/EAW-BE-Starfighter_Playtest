@@ -395,9 +395,56 @@ function isEnemyFighter(u, e) {
   return e !== u;
 }
 
+// The craft of every squadron not of `team`, in the order of the battle's squadrons, and where each was at the step's
+// first look: x, y and z, three numbers a craft. One in its jump has no place (NaN), so it is always looked at. A craft
+// moves less than PLACE_SLACK in a step.
+const PLACE_SLACK = 250;
+function enemyPlaces(world, team) {
+  const all = (world._sfPlaces ||= new Map());
+  let P = all.get(team);
+  if (!P) all.set(team, (P = { at: NaN, squads: null, n: 0, craft: [], places: new Float64Array(3 * 256) }));
+  if (P.at === world.time && P.squads === world.squads && P.n === world.squads.length) return P;
+  P.at = world.time;
+  P.squads = world.squads;
+  P.n = world.squads.length;
+  const craft = P.craft;
+  craft.length = 0;
+  for (const sq of world.squads) {
+    if (!sq || sq.dead || !sq.fighters?.length || (sq.player && sq.player.team === team)) continue;
+    for (const e of sq.fighters) if (!e.dead) craft.push(e);
+  }
+  if (P.places.length < craft.length * 3) P.places = new Float64Array(craft.length * 6);
+  for (let i = 0, j = 0; i < craft.length; i++, j += 3) {
+    const e = craft[i];
+    P.places[j] = e.hyper ? NaN : e.x;
+    P.places[j + 1] = e.y;
+    P.places[j + 2] = e.z || 0;
+  }
+  return P;
+}
+
 // Collects candidate enemy fighters from all enemy squadrons in the world (breaking RTS squad-lock tunnel vision),
 // with fallback to `squad.target` for headless unit tests without `world.squads`.
-function forEachEnemyFighter(world, fighter, fallbackSquad, cb) {
+// In a Starfighter mode only those within `range` of `at` are looked at, in the same order (`cb` tests the range itself).
+function forEachEnemyFighter(world, fighter, fallbackSquad, at, range, cb) {
+  if (world.starfighterMode && world.squads?.length && fighter.player?.team) {
+    const { craft, places } = enemyPlaces(world, fighter.player.team),
+      reach = range + PLACE_SLACK,
+      r2 = reach * reach,
+      { x, y } = at,
+      z = at.z || 0;
+    for (let i = 0, j = 0; i < craft.length; i++, j += 3) {
+      const dx = places[j] - x,
+        dy = places[j + 1] - y,
+        dz = places[j + 2] - z;
+      if (dx * dx + dy * dy + dz * dz > r2) continue;
+      const e = craft[i];
+      if (e.dead || e.squad?.dead || !isEnemyFighter(fighter, e) || e.cloaked || e.hyper) continue;
+      if (world.canSee && !world.canSee(fighter.player, e)) continue;
+      cb(e);
+    }
+    return;
+  }
   if (world.squads && world.squads.length) {
     const myTeam = fighter.player?.team;
     for (const sq of world.squads) {
@@ -426,7 +473,7 @@ export function findThreatFor(world, fighter, protectedUnit, maxRange = 950) {
   let best = null;
   let bestScore = Infinity;
   const r2 = maxRange * maxRange;
-  forEachEnemyFighter(world, fighter, fallback, e => {
+  forEachEnemyFighter(world, fighter, fallback, protectedUnit, maxRange, e => {
     const dx = protectedUnit.x - e.x;
     const dy = protectedUnit.y - e.y;
     const dz = (protectedUnit.z || 0) - (e.z || 0);
@@ -465,15 +512,30 @@ export function localOdds(world, u) {
     const R2 = ODDS_RANGE * ODDS_RANGE,
       C2 = 800 * 800,
       S2 = 1600 * 1600;
-    for (const f of all) map.set(f.id, { friends: 0, others: 0, close: 0, foes: 0, nearShip: false });
+    // (in order of x, so each is only held against those within range of it that way, from a list of their places)
+    all.sort((a, b) => a.x - b.x);
+    const at = world._fotgOddsPlaces?.length >= all.length * 3 ? world._fotgOddsPlaces : (world._fotgOddsPlaces = new Float64Array(Math.max(768, all.length * 6))),
+      odds = all.map((f, i) => {
+        at[i * 3] = f.x;
+        at[i * 3 + 1] = f.y;
+        at[i * 3 + 2] = f.z || 0;
+        const o = { friends: 0, others: 0, close: 0, foes: 0, nearShip: false };
+        map.set(f.id, o);
+        return o;
+      });
     for (let i = 0; i < all.length; i++) {
       const a = all[i],
-        oa = map.get(a.id);
+        oa = odds[i],
+        ax = at[i * 3],
+        ay = at[i * 3 + 1],
+        az = at[i * 3 + 2];
       for (let j = i + 1; j < all.length; j++) {
-        const b = all[j];
-        const d2 = (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + ((a.z || 0) - (b.z || 0)) ** 2;
+        const dx = at[j * 3] - ax;
+        if (dx > ODDS_RANGE) break;
+        const d2 = dx ** 2 + (at[j * 3 + 1] - ay) ** 2 + (at[j * 3 + 2] - az) ** 2;
         if (d2 > R2) continue;
-        const ob = map.get(b.id);
+        const b = all[j],
+          ob = odds[j];
         if (a.player.team === b.player.team) {
           oa.friends++;
           ob.friends++;
@@ -535,7 +597,7 @@ export function findLocalDogfightTarget(world, fighter, preferredSquad, maxRange
     }
   }
   const candidates = [];
-  forEachEnemyFighter(world, fighter, preferredSquad, e => {
+  forEachEnemyFighter(world, fighter, preferredSquad, fighter, maxRange, e => {
     const dx = e.x - fighter.x;
     const dy = e.y - fighter.y;
     const dz = (e.z || 0) - (fighter.z || 0);
@@ -579,6 +641,7 @@ export function findLocalDogfightTarget(world, fighter, preferredSquad, maxRange
 }
 
 // Per-tick cache of large non-fighter hulls (capitals/frigates/stations) so ~100 AI fighters don't re-scan all 150+ units every step.
+const OBS_CELL = 1024;
 function bigShipObstacles(world) {
   if (world._fotgObsAt === world.time && world._fotgObs) return world._fotgObs;
   world._fotgObsAt = world.time;
@@ -591,14 +654,26 @@ function bigShipObstacles(world) {
   // and where each is, with how near a craft must be along each axis to be looked at (applyObstacleAvoidance), in one
   // array, so the many it passes over are passed over without reading each ship
   const n = list.length,
-    box = world._fotgObsBox?.length >= n * 4 ? world._fotgObsBox : (world._fotgObsBox = new Float64Array(Math.max(64, n * 8)));
+    box = world._fotgObsBox?.length >= n * 4 ? world._fotgObsBox : (world._fotgObsBox = new Float64Array(Math.max(64, n * 8))),
+    cells = (world._fotgObsCells ||= new Map());
+  cells.clear();
   for (let i = 0; i < n; i++) {
     const o = list[i],
       near = (o.hitRadius + 65) * 1.4;
     box[i * 4] = o.x;
     box[i * 4 + 1] = o.y;
     box[i * 4 + 2] = o.z || 0;
-    box[i * 4 + 3] = world.starfighterMode ? Math.max(near, (o.hitA || 0) + HULL_MARGIN) : near;
+    const b = (box[i * 4 + 3] = world.starfighterMode ? Math.max(near, (o.hitA || 0) + HULL_MARGIN) : near);
+    // (and in the cells it is that near to, in the order of the list)
+    const x1 = Math.floor((o.x + b) / OBS_CELL),
+      y1 = Math.floor((o.y + b) / OBS_CELL);
+    for (let x = Math.floor((o.x - b) / OBS_CELL); x <= x1; x++)
+      for (let y = Math.floor((o.y - b) / OBS_CELL); y <= y1; y++) {
+        const k = x * 65536 + y,
+          at = cells.get(k);
+        if (at) at.push(i);
+        else cells.set(k, [i]);
+      }
   }
   return (world._fotgObs = list);
 }
@@ -796,9 +871,12 @@ function applyObstacleAvoidance(world, u, dir, strikeTarget = null) {
     ux = u.x,
     uy = u.y,
     uz = u.z || 0,
-    at = world._fotgObsBox;
-  for (let i = 0; i < obsList.length; i++) {
-    const b = at[i * 4 + 3],
+    at = world._fotgObsBox,
+    here = world._fotgObsCells.get(Math.floor(ux / OBS_CELL) * 65536 + Math.floor(uy / OBS_CELL));
+  if (!here) return dir;
+  for (let n = 0; n < here.length; n++) {
+    const i = here[n],
+      b = at[i * 4 + 3],
       ex = ux - at[i * 4],
       ey = uy - at[i * 4 + 1],
       ez = uz - at[i * 4 + 2];
@@ -945,8 +1023,10 @@ function craftCells(world) {
   if (world._sepAt === world.time && world._sepCells) return world._sepCells;
   const cells = (world._sepCells ||= new Map());
   // (the cells craft have left are kept empty for reuse, up to a point)
+  const used = (world._sepUsed ||= []);
   if (cells.size > 4096) cells.clear();
-  for (const list of cells.values()) list.length = 0;
+  for (const list of used) list.length = 0;
+  used.length = 0;
   let seq = 0;
   for (const sq of world.squads) {
     if (!sq || sq.dead || !sq.fighters?.length) continue;
@@ -954,9 +1034,10 @@ function craftCells(world) {
       o._sepSeq = seq++;
       if (o.dead) continue;
       const k = Math.floor(o.x / SEP_CELL) * 65536 + Math.floor(o.y / SEP_CELL);
-      const list = cells.get(k);
-      if (list) list.push(o);
-      else cells.set(k, [o]);
+      let list = cells.get(k);
+      if (!list) cells.set(k, (list = []));
+      if (!list.length) used.push(list);
+      list.push(o);
     }
   }
   world._sepAt = world.time;
@@ -1184,6 +1265,15 @@ function craftByTeam(world) {
     if (!list) map.set(sq.player.team, (list = []));
     for (const f of sq.fighters) if (!f.dead && !f.hyper) list.push(f);
   }
+  // (and where each was at this first look, in `places`: x, y and z, three numbers a craft)
+  for (const list of map.values()) {
+    if (!(list.places?.length >= list.length * 3)) list.places = new Float64Array(Math.max(256, list.length * 6));
+    for (let i = 0, j = 0; i < list.length; i++, j += 3) {
+      list.places[j] = list[i].x;
+      list.places[j + 1] = list[i].y;
+      list.places[j + 2] = list[i].z || 0;
+    }
+  }
   return map;
 }
 
@@ -1193,12 +1283,22 @@ const fightable = (u, e) => !!e && e.isFighter !== false && !e.dead && !e.hyper 
 // The nearest enemy on this craft's tail: behind it, with its nose on it. (An AI pursuer is known by its target as
 // well, so one that is pulling lead still counts.)
 function tailOf(world, u, range) {
-  const r2 = range * range;
+  const r2 = range * range,
+    far = (range + PLACE_SLACK) ** 2,
+    ux = u.x,
+    uy = u.y,
+    uz = u.z || 0;
   let best = null,
     bd = r2;
   for (const [team, list] of craftByTeam(world)) {
     if (team === u.player?.team) continue;
-    for (const e of list) {
+    const places = list.places;
+    for (let i = 0, j = 0; i < list.length; i++, j += 3) {
+      const px = places[j] - ux,
+        py = places[j + 1] - uy,
+        pz = places[j + 2] - uz;
+      if (px * px + py * py + pz * pz > far) continue;
+      const e = list[i];
       if (e.dead || e.cloaked) continue;
       const d2 = (e.x - u.x) ** 2 + (e.y - u.y) ** 2 + ((e.z || 0) - (u.z || 0)) ** 2;
       if (d2 >= bd || aheadOf(u, e) > -0.1) continue;
@@ -1589,23 +1689,32 @@ function fallsBack(world, u, fg, squad, skill) {
   return true;
 }
 
-// The enemy craft a squadron with nothing to do goes looking for: the nearest, a little further for each friendly
-// squadron already on its way to that squadron. One answer for the whole squadron, so it travels together.
-function seekTarget(world, u, squad, leash) {
-  if (fightable(u, squad.sfSeek) && world.time < squad.sfSeekUntil) return squad.sfSeek;
-  squad.sfSeekUntil = world.time + SEEK_EVERY;
+// How many other squadrons of its side are on their way to each enemy squadron.
+function seekClaims(world, u, squad) {
   const claimed = new Map();
   for (const q of world.squads) {
     if (q === squad || q.dead || q.player?.team !== u.player?.team) continue;
     const t = q.sfSeek && !q.sfSeek.dead && world.time < q.sfSeekUntil + 1 ? q.sfSeek.squad : q.order?.kind === 'attack' ? q.order.target : null;
     if (t) claimed.set(t, (claimed.get(t) || 0) + 1);
   }
+  return claimed;
+}
+
+// The enemy craft a squadron with nothing to do goes looking for: the nearest, a little further for each friendly
+// squadron already on its way to that squadron. One answer for the whole squadron, so it travels together.
+function seekTarget(world, u, squad, leash) {
+  if (fightable(u, squad.sfSeek) && world.time < squad.sfSeekUntil) return squad.sfSeek;
+  squad.sfSeekUntil = world.time + SEEK_EVERY;
+  // (how many are on their way to each, counted once there is one it may take: an escort often has none in its leash)
+  let claimed = null;
+  const take = leash ? leash.r * LEASH_TAKE : 0;
   let best = null,
     bs = Infinity;
   for (const [team, list] of craftByTeam(world)) {
     if (team === u.player?.team) continue;
     for (const e of list) {
-      if (e.dead || e.cloaked || (leash && between(e, leash) > leash.r * LEASH_TAKE)) continue;
+      if (e.dead || e.cloaked || (leash && (e.x - leash.x > take || leash.x - e.x > take || between(e, leash) > take))) continue;
+      claimed ||= seekClaims(world, u, squad);
       const s = between(u, e) + 900 * (claimed.get(e.squad) || 0);
       if (s < bs) {
         bs = s;
