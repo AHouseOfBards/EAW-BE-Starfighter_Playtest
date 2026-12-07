@@ -133,10 +133,11 @@ export function crashAI(world, u) {
   if (step < 1e-3) return;
   let best = -1;
   for (const o of world.obstaclesNear(u.x, u.y)) {
-    if (o.dead || o.hyper || o.isFighter || !(o.rawModel || o.coll || o.hpShapeColl || o.hpColl)) continue;
-    if (o.type && (o.type.bool('Is_Nebula') || o.type.bool('Is_Ion_Storm'))) continue;
+    // (how far off it is first: most are not near enough)
     const r = Math.max(o.hitRadius || 0, o.collR || 0, o.visualRadius || 0, o.hitA || 0, o.hitB || 0) + step;
     if ((o.x - x1) ** 2 + (o.y - y1) ** 2 + ((o.z || 0) - z1) ** 2 > r * r) continue;
+    if (o.dead || o.hyper || o.isFighter || !(o.rawModel || o.coll || o.hpShapeColl || o.hpColl)) continue;
+    if (o.type && (o.type.bool('Is_Nebula') || o.type.bool('Is_Ion_Storm'))) continue;
     const t = world.meshStepNormal(o, x0, y0, z0, x1, y1, z1, _n);
     if (t >= 0 && (best < 0 || t < best)) {
       best = t;

@@ -512,15 +512,30 @@ export function localOdds(world, u) {
     const R2 = ODDS_RANGE * ODDS_RANGE,
       C2 = 800 * 800,
       S2 = 1600 * 1600;
-    for (const f of all) map.set(f.id, { friends: 0, others: 0, close: 0, foes: 0, nearShip: false });
+    // (in order of x, so each is only held against those within range of it that way, from a list of their places)
+    all.sort((a, b) => a.x - b.x);
+    const at = world._fotgOddsPlaces?.length >= all.length * 3 ? world._fotgOddsPlaces : (world._fotgOddsPlaces = new Float64Array(Math.max(768, all.length * 6))),
+      odds = all.map((f, i) => {
+        at[i * 3] = f.x;
+        at[i * 3 + 1] = f.y;
+        at[i * 3 + 2] = f.z || 0;
+        const o = { friends: 0, others: 0, close: 0, foes: 0, nearShip: false };
+        map.set(f.id, o);
+        return o;
+      });
     for (let i = 0; i < all.length; i++) {
       const a = all[i],
-        oa = map.get(a.id);
+        oa = odds[i],
+        ax = at[i * 3],
+        ay = at[i * 3 + 1],
+        az = at[i * 3 + 2];
       for (let j = i + 1; j < all.length; j++) {
-        const b = all[j];
-        const d2 = (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + ((a.z || 0) - (b.z || 0)) ** 2;
+        const dx = at[j * 3] - ax;
+        if (dx > ODDS_RANGE) break;
+        const d2 = dx ** 2 + (at[j * 3 + 1] - ay) ** 2 + (at[j * 3 + 2] - az) ** 2;
         if (d2 > R2) continue;
-        const ob = map.get(b.id);
+        const b = all[j],
+          ob = odds[j];
         if (a.player.team === b.player.team) {
           oa.friends++;
           ob.friends++;
@@ -1655,23 +1670,32 @@ function fallsBack(world, u, fg, squad, skill) {
   return true;
 }
 
-// The enemy craft a squadron with nothing to do goes looking for: the nearest, a little further for each friendly
-// squadron already on its way to that squadron. One answer for the whole squadron, so it travels together.
-function seekTarget(world, u, squad, leash) {
-  if (fightable(u, squad.sfSeek) && world.time < squad.sfSeekUntil) return squad.sfSeek;
-  squad.sfSeekUntil = world.time + SEEK_EVERY;
+// How many other squadrons of its side are on their way to each enemy squadron.
+function seekClaims(world, u, squad) {
   const claimed = new Map();
   for (const q of world.squads) {
     if (q === squad || q.dead || q.player?.team !== u.player?.team) continue;
     const t = q.sfSeek && !q.sfSeek.dead && world.time < q.sfSeekUntil + 1 ? q.sfSeek.squad : q.order?.kind === 'attack' ? q.order.target : null;
     if (t) claimed.set(t, (claimed.get(t) || 0) + 1);
   }
+  return claimed;
+}
+
+// The enemy craft a squadron with nothing to do goes looking for: the nearest, a little further for each friendly
+// squadron already on its way to that squadron. One answer for the whole squadron, so it travels together.
+function seekTarget(world, u, squad, leash) {
+  if (fightable(u, squad.sfSeek) && world.time < squad.sfSeekUntil) return squad.sfSeek;
+  squad.sfSeekUntil = world.time + SEEK_EVERY;
+  // (how many are on their way to each, counted once there is one it may take: an escort often has none in its leash)
+  let claimed = null;
+  const take = leash ? leash.r * LEASH_TAKE : 0;
   let best = null,
     bs = Infinity;
   for (const [team, list] of craftByTeam(world)) {
     if (team === u.player?.team) continue;
     for (const e of list) {
-      if (e.dead || e.cloaked || (leash && between(e, leash) > leash.r * LEASH_TAKE)) continue;
+      if (e.dead || e.cloaked || (leash && (e.x - leash.x > take || leash.x - e.x > take || between(e, leash) > take))) continue;
+      claimed ||= seekClaims(world, u, squad);
       const s = between(u, e) + 900 * (claimed.get(e.squad) || 0);
       if (s < bs) {
         bs = s;
