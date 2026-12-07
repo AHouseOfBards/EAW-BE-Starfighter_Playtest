@@ -206,6 +206,16 @@ export function shipAt(s, t, out) {
   return out;
 }
 
+// Whether anything within `r` of the line from a to b can be in the view. `sides`: its four side planes, facing in (none: all is).
+export function inSides(sides, ax, ay, az, bx, by, bz, r) {
+  if (sides)
+    for (let i = 0; i < 4; i++) {
+      const { normal: n, constant: c } = sides[i];
+      if (n.x * ax + n.y * ay + n.z * az + c < -r && n.x * bx + n.y * by + n.z * bz + c < -r) return false;
+    }
+  return true;
+}
+
 export class SfBackdrop {
   // `glows`, `bolts` and `smoke`: the batches it draws with (render.js SpriteBatch and BoltBatch; smoke darkens what is behind
   // it). `tints`: each side's gun colour.
@@ -218,8 +228,9 @@ export class SfBackdrop {
     this.tints = tints;
   }
 
-  // Draws it as it is at battle time `t` (seconds): only the fights in front of a viewer at `eye` who looks along `look`.
-  frame(t, eye = null, look = null) {
+  // Draws it as it is at battle time `t` (seconds): only the fights in front of a viewer at `eye` who looks along `look`, and
+  // of those only what can be within the view's four side planes `sides`. (Each reach below is the furthest that part is drawn.)
+  frame(t, eye = null, look = null, sides = null) {
     const { ships, squads, spots } = this.laid,
       glows = this.glows,
       bolts = this.bolts;
@@ -245,8 +256,9 @@ export class SfBackdrop {
         z = at.z,
         back = len * 0.5,
         tint = s.side ? ENGINE_WARM : ENGINE_COOL;
+      if (s.foe >= 0) this.fire(i, s, t, x, y, z, spots[s.spot], sides);
+      if (!inSides(sides, x, y, z, x, y, z, len * (s.burns ? 1.6 : 0.6))) continue;
       glows.add(x - s.dx * back, y - s.dy * back, z - s.dz * back, len * 0.03, tint[0], tint[1], tint[2], 0.9);
-      if (s.foe >= 0) this.fire(i, s, t, x, y, z, spots[s.spot]);
       // fires along its hull
       for (let k = 0; k < s.burns; k++) {
         const on = (chance(i, k, 40) - 0.5) * len * 0.7,
@@ -259,6 +271,7 @@ export class SfBackdrop {
       const q = squads[i];
       if (this.seen[ships[q.ship].spot] < 2) continue;
       shipAt(ships[q.ship], t, at);
+      if (!inSides(sides, at.x, at.y, at.z, at.x, at.y, at.z, q.r * 1.1 + 120)) continue;
       const a = q.phase + q.rate * t,
         cosTurn = Math.cos(q.turn),
         sinTurn = Math.sin(q.turn);
@@ -272,8 +285,9 @@ export class SfBackdrop {
     }
     for (let i = 0; i < spots.length; i++)
       if (this.seen[i]) {
-        this.blast(i, t);
-        if (this.seen[i] > 1) this.flak(i, t);
+        const p = spots[i];
+        this.blast(i, t, sides);
+        if (this.seen[i] > 1 && inSides(sides, p.x, p.y, p.z, p.x, p.y, p.z, 3800)) this.flak(i, t);
       }
     glows.end();
     this.smoke.end();
@@ -281,10 +295,11 @@ export class SfBackdrop {
   }
 
   // Ship i's volleys at its foe: each bolt from where it is fired to where it lands, with a flash there.
-  fire(i, s, t, x, y, z, spot) {
+  fire(i, s, t, x, y, z, spot, sides) {
     const foe = this.laid.ships[s.foe],
       tint = this.tints[s.side];
     shipAt(foe, t, to);
+    if (!inSides(sides, x, y, z, to.x, to.y, to.z, foe.length * 0.4 + 450)) return;
     const dx = to.x - x,
       dy = to.y - y,
       dz = to.z - z,
@@ -361,7 +376,7 @@ export class SfBackdrop {
   }
 
   // The explosions of hot spot i: every so often one of its ships is hit hard.
-  blast(i, t) {
+  blast(i, t, sides) {
     const every = 8 + 14 * chance(i, 0, 5),
       turn = Math.floor(t / every),
       age = t - (turn + 0.5 * chance(i, turn, 6)) * every,
@@ -371,6 +386,7 @@ export class SfBackdrop {
       s = this.laid.ships[p.first + Math.floor(chance(i, turn, 7) * p.count)];
     if (!s) return;
     shipAt(s, t, at);
+    if (!inSides(sides, at.x, at.y, at.z, at.x, at.y, at.z, s.length * 1.5)) return;
     const k = age / life,
       off = (chance(i, turn, 8) - 0.5) * s.length * 0.7,
       size = s.length * (0.25 + 0.5 * Math.sqrt(k)),

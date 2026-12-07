@@ -7,7 +7,9 @@ import { diag } from '../diag.js';
 // The layer of the scenery drawn as a backdrop (main.js placeScenery), and the near plane it is drawn with.
 export const BACKDROP_LAYER = 2;
 const BACKDROP_NEAR = 50;
-const sfLook = new THREE.Vector3();
+const sfLook = new THREE.Vector3(),
+  sfView = new THREE.Frustum(),
+  sfViewMatrix = new THREE.Matrix4();
 const NO_SF_BACKDROP = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nobackdrop');
 // The layer of the pilot's cockpit, drawn after everything else with its own near plane. The world is drawn with a
 // near plane no closer than WORLD_NEAR: one as near as the cockpit's leaves the depth buffer too coarse far off, and
@@ -2806,7 +2808,10 @@ export class Renderer {
     // (between the battle's steps its time runs on with the frames, never more than a step ahead)
     this.sfBackdropAt = Math.max(world.time - 0.1, Math.min(world.time + 1 / 30, this.sfBackdropAt + (dt || 0)));
     const eye = this.camera.position;
-    this.sfBackdrop.frame(this.sfBackdropAt, eye, this.camera.getWorldDirection(sfLook));
+    // (getWorldDirection also brings the camera's own matrices up to date)
+    const look = this.camera.getWorldDirection(sfLook),
+      sides = sfView.setFromProjectionMatrix(sfViewMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse)).planes;
+    this.sfBackdrop.frame(this.sfBackdropAt, eye, look, sides);
     const art = this.sfBackdropArt;
     if (!art.done) art.step(r);
     if (art.mesh && !art.mesh.parent) {
@@ -2814,7 +2819,7 @@ export class Renderer {
       this.scene.add(art.mesh);
     }
     art.near(this.sfBackdropAt, eye, this.scene, BACKDROP_LAYER);
-    art.place(this.sfBackdropAt, eye);
+    art.place(this.sfBackdropAt, eye, sides);
   }
 
   draw(world, r, dt) {
