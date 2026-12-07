@@ -218,7 +218,10 @@ export class SfBackdropArt {
       auto: r.autoClear,
       shadowOn: lighting.shadowOn.value,
       shadow: lighting.shadowMatrix.value.clone(),
-      fog: lighting.fogRange.value.clone()
+      fog: lighting.fogRange.value.clone(),
+      ambient: lighting.ambient.value.clone(),
+      bounceDir: lighting.fillDir2.value.clone(),
+      bounce: lighting.fillColor2.value.clone()
     };
     try {
       r.autoClear = false;
@@ -227,6 +230,11 @@ export class SfBackdropArt {
       lighting.shadowOn.value = 1;
       lighting.shadowMatrix.value.set(0, 0, 0, 9, 0, 0, 0, 9, 0, 0, 0, 9, 0, 0, 0, 1);
       lighting.fogRange.value.set(0, 0);
+      // (a little more light in their shadowed sides, and some from the planet under them, so one lit from behind still reads
+      // as a ship against the planet's glow and not a black cut-out)
+      lighting.ambient.value.multiplyScalar(1.3);
+      lighting.fillDir2.value.set(0, 0, -1);
+      lighting.fillColor2.value.setRGB(0.16, 0.2, 0.27);
       if (first.band !== this.cleared) {
         this.cleared = first.band;
         this.targets.forEach((t, white) => {
@@ -241,6 +249,9 @@ export class SfBackdropArt {
       lighting.shadowOn.value = was.shadowOn;
       lighting.shadowMatrix.value.copy(was.shadow);
       lighting.fogRange.value.copy(was.fog);
+      lighting.ambient.value.copy(was.ambient);
+      lighting.fillDir2.value.copy(was.bounceDir);
+      lighting.fillColor2.value.copy(was.bounce);
       r.syncPipelines = false;
       r.autoClear = was.auto;
       r.setClearColor(was.clear, was.alpha);

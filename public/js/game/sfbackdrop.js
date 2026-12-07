@@ -83,7 +83,7 @@ export function layBackdrop(seed, min, max, { lengths = [SIZES, SIZES], fame = [
     bend = [random() * TAU, random() * TAU],
     thick = [1, 2, 3].map(n => ({ n, at: random() * TAU, much: (0.4 + 0.6 * random()) / n })),
     // how likely a fight is that way (radians)
-    crowd = a => Math.max(0.12, 0.5 + 0.6 * thick.reduce((v, k) => v + k.much * Math.cos(k.n * a - k.at), 0)),
+    crowd = a => Math.max(0.35, 0.55 + 0.55 * thick.reduce((v, k) => v + k.much * Math.cos(k.n * a - k.at), 0)),
     // (the layers clear of where pilots can fly stay so)
     layers = LAYERS.map(l => ({ ...l, z: l.z + (Math.abs(l.z) > OVER ? Math.sign(l.z) * 900 * random() : 700 * around()), share: l.share * (0.65 + 0.7 * random()) })),
     shares = layers.reduce((v, l) => v + l.share, 0);

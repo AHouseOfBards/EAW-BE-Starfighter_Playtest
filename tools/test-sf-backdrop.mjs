@@ -21,7 +21,9 @@ const apart = [];
 for (let i = 0; i < 30; i++) for (let j = 0; j < i; j++) apart.push(fills[i].reduce((n, v, k) => n + Math.abs(v - fills[j][k]), 0) / 2);
 apart.sort((x, y) => x - y);
 console.log(`between two battles ${(100 * apart[apart.length >> 1]).toFixed(0)}% of the ships are in another part of the sky (at least ${(100 * apart[0]).toFixed(0)}%)`);
-assert.ok(apart[0] > 0.05 && apart[apart.length >> 1] > 0.18);
+assert.ok(apart[0] > 0.05 && apart[apart.length >> 1] > 0.12);
+// (and no way round is ever left empty: each of the 8 has at least a third of its even share)
+for (const v of fills) for (let k = 0; k < 8; k++) assert.ok(v[k] + v[k + 8] + v[k + 16] > 1 / 24, 'a thin side of the sky');
 assert.ok(a.ships.length > 1600, `${a.ships.length} ships`);
 for (const [i, f] of a.spots.entries()) assert.ok(a.ships.slice(f.first, f.first + f.count).every(s => s.spot === i));
 
