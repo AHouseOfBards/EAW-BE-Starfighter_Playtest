@@ -8,7 +8,8 @@ own copy of the game.
 ## What's new in this playtest
 
 - Three Starfighter modes, Flash Action, Fleet Battle and Deep Strike, alone or online, with the base game,
-  *Thrawn's Revenge*, *Fall of the Republic* or *Empire at War Remake*.
+  *Thrawn's Revenge*, *Fall of the Republic*, *Empire at War Remake* or *Star Wars Battlefront Commander GCW*. (The
+  last is new, and its balance is still being tuned.)
 - Flight Academy, a solo tutorial that teaches one control at a time.
 - Enemy and ally starfighter AI has been overhauled to fly like real pilots, and it scales with the difficulty you
   select.
@@ -34,7 +35,7 @@ Five updates are planned after launch. The order may change as I test. Finished 
 **Update 2**
 
 - New Mode: Aces · a one-on-one duel against another player or an AI of your choice.
-- New mods: *Age of Legends*, *Awakening of the Rebellion*, *Revan's Revenge* and *Star Wars Battlefront Commander GCW*.
+- New mods: *Age of Legends*, *Awakening of the Rebellion*, *Revan's Revenge* and ~~*Star Wars Battlefront Commander GCW*~~.
 - Pilot stats.
 - New Flight Academy lessons.
 
@@ -79,6 +80,7 @@ You can play the Starfighter modes with the base game or with one of these mods:
 | Thrawn's Revenge | `...\steamapps\workshop\content\32470\1125571106` |
 | Fall of the Republic | `...\steamapps\workshop\content\32470\1976399102` |
 | Empire at War Remake | `...\steamapps\workshop\content\32470\1770851727` |
+| Star Wars Battlefront Commander GCW | `...\steamapps\workshop\content\32470\2712013423` |
 
 Subscribe to the mod on Steam. On the start page, click **Add a mod folder**, pick the mod's folder and turn the mod
 on. Only factions with a full Starfighter roster are offered in the Starfighter menus.

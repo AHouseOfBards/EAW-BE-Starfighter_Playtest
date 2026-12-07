@@ -18,7 +18,7 @@ const GAME = process.argv[2];
 if (!GAME) {
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...['1976399102', '1125571106', '1770851727'].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
+  const have = ['base', ...['1976399102', '1125571106', '1770851727', '2712013423'].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf altfire: ok (${have.join(', ')})`);
   process.exit(0);
