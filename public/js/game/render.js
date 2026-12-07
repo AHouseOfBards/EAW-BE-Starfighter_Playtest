@@ -2768,7 +2768,7 @@ export class Renderer {
     }
     if (!this.sfBackdrop) {
       // (once the battle has its two sides)
-      if (mode?.kind !== 'bf2_fleet_battle' || NO_SF_BACKDROP || !(mode.teamState.size > 1)) return;
+      if (mode?.kind !== 'bf2_fleet_battle' || NO_SF_BACKDROP || mode.options?.noBackdrop || !(mode.teamState.size > 1)) return;
       const glows = new SpriteBatch(12000, glowTex()),
         bolts = new BoltBatch(5000, boltTex()),
         smoke = new SpriteBatch(10000, glowTex()),
