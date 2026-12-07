@@ -52,7 +52,7 @@ export const GUNS = {
   },
   2712013423: {
     flagship: { damage: 1 },
-    cruiser: { damage: 1 },
+    cruiser: { damage: 0.75, scatter: 1.2 },
     frigate: { damage: 1 },
     corvette: { damage: 0.45 },
     raider: { damage: 0.5 },
