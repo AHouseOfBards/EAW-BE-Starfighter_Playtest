@@ -26,8 +26,7 @@ const OVER = 8800, // (the highest and lowest a craft can fly in a Fleet Battle 
     { z: 5800, deep: 2700, share: 0.13 },
     { z: 12300, deep: 2600, share: 0.12 }
   ],
-  // The outer ring: how far from the middle of the map it is, and how far up and down. (Nothing past 90,000 from the viewer is
-  // drawn.)
+  // The outer ring: how far from the middle of the map it is, and how far up and down. (render.js draws it all, however far)
   RING = { from: 42000, to: 64000, high: 23000 },
   // How near one another ships count as side by side.
   ALIKE = 5200,
