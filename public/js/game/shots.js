@@ -44,7 +44,7 @@ export class ShotStore {
       this[name] = column;
     };
     for (const name of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'age', 'flown', 'speed', 'reach', 'life']) numbers(name);
-    for (const name of ['kind', 'dead', 'hidden', 'homingFlag']) {
+    for (const name of ['kind', 'dead', 'hidden', 'homingFlag', 'lane', 'sought']) {
       const column = new Uint8Array(capacity);
       if (this[name]) column.set(this[name]);
       this[name] = column;
@@ -152,6 +152,9 @@ export class Shot {
     this.laneBolt = kind === SHOT_PLAIN && !!made.laneBolt;
     this.seek = made.seek || null;
     this.lag = made.lag || 0;
+    store.lane[row] = this.laneBolt ? 1 : 0;
+    // (one World.shotStrike tests against more than where things are now, or further from them)
+    store.sought[row] = this.lag || this.seek ? 1 : 0;
     this.lockHp = made.lockHp || null;
     this.byHit = made.byHit || null;
     this.remote = made.remote || false;
