@@ -198,8 +198,13 @@ export class MirrorRenderer {
     const off = canvas.transferControlToOffscreen();
     this.done = typeof SharedArrayBuffer !== 'undefined' && self.crossOriginIsolated ? new Int32Array(new SharedArrayBuffer(4)) : null;
     this.worker = new Worker(new URL('./renderworker.js', import.meta.url), { type: 'module' });
+    // what the worker draws with once it has started: 'webgpu', 'webgl', or 'failed'
+    this.started = new Promise(res => (this.onStarted = res));
     this.worker.onmessage = e => this.answer(e.data);
-    this.worker.onerror = e => console.warn('render worker failed', e.message || e);
+    this.worker.onerror = e => {
+      console.warn('render worker failed', e.message || e);
+      this.onStarted('failed');
+    };
     this.worker.postMessage({ init: { canvas: off, params: { ...params }, done: this.done } }, [off]);
     this.webgpu = !!params.webgpu;
     if (this.webgpu) canvas.style.transform = 'scaleY(-1)';
@@ -497,6 +502,7 @@ export class MirrorRenderer {
       if (res) res(d.pixels);
     }
     if (d.error) console.warn('render worker:', d.error);
+    if (d.started) this.onStarted(d.started);
     if (d.gpuLost) dropGPU();
   }
 
