@@ -7,7 +7,9 @@ import { diag } from '../diag.js';
 // The layer of the scenery drawn as a backdrop (main.js placeScenery), and the near plane it is drawn with.
 export const BACKDROP_LAYER = 2;
 const BACKDROP_NEAR = 50;
-const sfLook = new THREE.Vector3();
+const sfLook = new THREE.Vector3(),
+  sfView = new THREE.Frustum(),
+  sfViewMatrix = new THREE.Matrix4();
 const NO_SF_BACKDROP = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nobackdrop');
 // ?rthread: space battles are drawn on the render worker (mirror.js sends the scene, renderworker.js draws it)
 const RENDER_THREAD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('rthread') && mirrorSupported(),
@@ -2816,7 +2818,8 @@ export class Renderer {
       const laid = layBackdrop(world.battleSeed >>> 0, world.min, world.max, {
         floors: mode.mapFloors?.() || [],
         lengths: kinds.map(k => k.map(x => x.length)),
-        fame: kinds.map(k => k.map(x => x.fame))
+        fame: kinds.map(k => k.map(x => x.fame)),
+        lines: !!mode.options?.lines
       });
       this.sfBackdropArt = new SfBackdropArt(laid, kinds, world.min, world.max);
       // (how far it reaches from the middle of the map: the backdrop pass's far plane takes it all in)
@@ -2835,7 +2838,10 @@ export class Renderer {
     // (between the battle's steps its time runs on with the frames, never more than a step ahead)
     this.sfBackdropAt = Math.max(world.time - 0.1, Math.min(world.time + 1 / 30, this.sfBackdropAt + (dt || 0)));
     const eye = this.camera.position;
-    this.sfBackdrop.frame(this.sfBackdropAt, eye, this.camera.getWorldDirection(sfLook));
+    // (getWorldDirection also brings the camera's own matrices up to date)
+    const look = this.camera.getWorldDirection(sfLook),
+      sides = sfView.setFromProjectionMatrix(sfViewMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse)).planes;
+    this.sfBackdrop.frame(this.sfBackdropAt, eye, look, sides);
     const art = this.sfBackdropArt;
     if (!art.done) art.step(r);
     if (art.mesh && !art.mesh.parent) {
@@ -2843,7 +2849,7 @@ export class Renderer {
       this.scene.add(art.mesh);
     }
     art.near(this.sfBackdropAt, eye, this.scene, BACKDROP_LAYER);
-    art.place(this.sfBackdropAt, eye);
+    art.place(this.sfBackdropAt, eye, sides);
   }
 
   draw(world, r, dt) {

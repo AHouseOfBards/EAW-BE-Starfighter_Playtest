@@ -18,6 +18,14 @@ export function sfOptionGroups(kind, { multiplayer = false } = {}) {
         }))
       },
       {
+        title: 'Layout',
+        one: true,
+        ticks: [
+          ['Melee', false],
+          ['Battle lines', true]
+        ].map(([label, lines]) => ({ label, on: st => !!st.fbLines === lines, pick: st => (st.fbLines = lines) }))
+      },
+      {
         title: 'Battle',
         ticks: [
           ['fbNoBackdrop', 'No background battle'],
@@ -51,7 +59,7 @@ export function sfOptionGroups(kind, { multiplayer = false } = {}) {
   return [];
 }
 // The settings of every mode's options as a new lobby has them.
-export const SF_OPTION_DEFAULTS = { fbSquads: SF_MODES.bf2_fleet_battle.squads, fbNoBackdrop: false, fbNoCommand: false, fbFewerShips: false, dsVariant: '', dsAttacker: 0 };
+export const SF_OPTION_DEFAULTS = { fbSquads: SF_MODES.bf2_fleet_battle.squads, fbLines: false, fbNoBackdrop: false, fbNoCommand: false, fbFewerShips: false, dsVariant: '', dsAttacker: 0 };
 // Those of them in `from` (a lobby's settings, or the ones saved from the last).
 export const sfOptionsIn = from => Object.fromEntries(Object.entries(SF_OPTION_DEFAULTS).map(([k, v]) => [k, typeof from?.[k] === typeof v ? from[k] : v]));
 
@@ -61,6 +69,7 @@ export function sfSetupOptions(st, kind, attackerTeam = 0) {
   if (kind !== 'bf2_fleet_battle') return undefined;
   return {
     squads: sfSquadsPerSide(kind, { squads: st.fbSquads }),
+    ...(st.fbLines ? { lines: true } : {}),
     ...(st.fbNoBackdrop ? { noBackdrop: true } : {}),
     ...(st.fbNoCommand ? { noCommand: true } : {}),
     ...(st.fbFewerShips ? { fewerShips: true } : {})
