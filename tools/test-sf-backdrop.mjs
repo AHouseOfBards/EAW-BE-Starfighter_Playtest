@@ -5,12 +5,12 @@ import { layBackdrop, seedOf, shipAt, SfBackdrop } from '../public/js/game/sfbac
 
 const min = { x: -19600, y: -19600 },
   max = { x: 19600, y: 19600 },
-  floors = [{ x: 0, y: 45000, r: 14000, top: 2000 }],
+  floors = [{ x: 0, y: 45000, r: 14000, top: 2000 }, { x: 3000, y: 0, r: 60000, top: -9000 }],
   lay = name => layBackdrop(seedOf(name), min, max, { floors });
 const a = lay('one');
 assert.deepEqual(a, lay('one'), 'the same map gives the same battle');
 assert.notDeepEqual(a.ships[0], lay('two').ships[0]);
-assert.ok(a.ships.length > 600, `${a.ships.length} ships`);
+assert.ok(a.ships.length > 1600, `${a.ships.length} ships`);
 for (const [i, f] of a.spots.entries()) assert.ok(a.ships.slice(f.first, f.first + f.count).every(s => s.spot === i));
 
 const p = { x: 0, y: 0, z: 0 };
@@ -18,21 +18,32 @@ for (const s of a.ships)
   for (const t of [0, 100, 400, 900, 1500]) {
     shipAt(s, t, p);
     const out = Math.max(Math.abs(p.x), Math.abs(p.y)) - 19600;
-    assert.ok(out > 1400 + s.length, 'a ship is past the furthest a pilot can fly');
-    assert.ok(p.z > 2000 || Math.hypot(p.x, p.y - 45000) > 14000, 'and in no planet');
+    assert.ok(out > 1400 + s.length || Math.abs(p.z) > 8500, 'a ship is past the furthest a pilot can fly');
+    for (const f of floors) assert.ok(Math.hypot(p.x - f.x, p.y - f.y, p.z - f.top + f.r) > f.r, 'and in no planet');
   }
 const share = (f, of = a.ships) => of.filter(f).length / of.length;
 for (const [n, f] of Object.entries({ left: s => s.y > 19600, right: s => s.y < -19600, ahead: s => s.x > 19600, behind: s => s.x < -19600 })) assert.ok(share(f) > 0.06, `ships ${n}: ${share(f)}`);
 assert.ok(Math.abs(share(s => s.side) - 0.5) < 0.15, 'the sides are about even');
-// A melee, not a scatter: level ships in a layer, in close fights that each have both sides in them, lying along one way.
+// A melee, not a scatter: ships nearly level, in layers, in close fights that each have both sides in them.
 for (const s of a.ships) {
-  assert.ok(s.dz === 0, 'a ship is level');
-  assert.ok(s.z > -6000 && s.z < 13000, `at the battle's height: ${s.z}`);
+  assert.ok(Math.abs(s.dz) < 0.12 && Math.abs(s.roll) < 0.15, 'a ship is nearly level');
+  assert.ok(s.z > -17000 && s.z < 16000, `in a layer: ${s.z}`);
 }
 const fights = a.spots.map((_, i) => a.ships.filter(s => s.spot === i));
 assert.ok(fights.length > 45 && share(g => g.length >= 6, fights) > 0.6, `${fights.length} fights`);
 assert.ok(share(g => g.some(s => s.side) && g.some(s => !s.side), fights) > 0.9, 'both sides are in each');
-for (const g of fights) for (const s of g) assert.ok(Math.abs(s.dx * g[0].dx + s.dy * g[0].dy) > 0.8, 'the ships of a fight lie along one way');
+// No rows or stacks: hardly a ship has one of its own kind beside it that points its way.
+const beside = (s, o) => o !== s && Math.hypot(o.x - s.x, o.y - s.y, o.z - s.z) < 4500,
+  oneWay = (s, o) => s.dx * o.dx + s.dy * o.dy > 0.93;
+for (const lengths of [undefined, [12, 17].map(n => Array.from({ length: n }, (_, i) => 200 + 150 * i))]) {
+  const of = layBackdrop(seedOf('three'), min, max, { floors, lengths }).ships,
+    twins = share(s => of.some(o => beside(s, o) && oneWay(s, o) && o.side === s.side && o.kind === s.kind), of),
+    same = of.reduce((n, s) => n + of.filter(o => beside(s, o) && oneWay(s, o)).length, 0) / of.reduce((n, s) => n + of.filter(o => beside(s, o)).length, 0);
+  console.log(`alike side by side: ${(100 * twins).toFixed(1)}% of ships, pointing one way: ${(100 * same).toFixed(1)}% of pairs (by chance 12%)`);
+  assert.ok(twins < (lengths ? 0.02 : 0.06) && same < 0.09);
+}
+assert.ok(share(s => s.z < -3000) > 0.15 && share(s => s.z > 3000) > 0.15, 'under the battle and over it');
+assert.ok(share(s => s.z > 6000 && Math.abs(s.x) < 19600 && Math.abs(s.y) < 19600) > 0.02, 'right over the map too');
 assert.ok(share(s => s.foe >= 0) > 0.9, 'nearly all have an enemy in range');
 assert.ok(share(s => s.length >= 900) > 0.45, 'many are large');
 
@@ -54,6 +65,6 @@ for (let t = 0; t < 900; t += 3.7) {
   most = [Math.max(most[0], glows), Math.max(most[1], bolts), Math.max(most[2], smoke)];
   if (t > 20) least = Math.min(least, bolts);
 }
-assert.ok(most[0] < 6000 && most[1] < 3000 && most[2] < 4000, `at most ${most}`);
+assert.ok(most[0] < 12000 && most[1] < 5000 && most[2] < 8000, `at most ${most}`);
 assert.ok(least > 50, `at least ${least} bolts`);
 console.log(`sf backdrop ok: ${a.ships.length} ships, ${a.spots.length} hot spots, up to ${most[0]} glows, ${least}-${most[1]} bolts, ${most[2]} of smoke, ${(ms / frames).toFixed(2)} ms a frame here`);

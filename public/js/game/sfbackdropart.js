@@ -1,5 +1,5 @@
 // The ships of the battle beyond (sfbackdrop.js) as pictures. Each ship is photographed once, as it lies and in the map's own
-// light, from the middle of the map, and is then one flat picture turned to the viewer. However detailed a mod's models are,
+// light, from the map, and is then one flat picture turned to the viewer (one right over or under the map lies flat). However detailed a mod's models are,
 // the whole of it is one draw of a few thousand corners. The pictures are taken a few a frame while the battle opens. Only
 // the few that look largest are drawn as models, as many as a set number of triangles allows.
 import * as THREE from 'three';
@@ -10,12 +10,14 @@ import { unitTeamColor } from './teamcolor.js';
 import { shipAt } from './sfbackdrop.js';
 
 const SLOTS = ['capital', 'cruiser', 'frigate', 'escortFrigate', 'carrier', 'corvette'];
-const SHEET = 2048, // the sheet all the pictures are on,
-  BANDS = 4, // taken in this many bands one after the other,
-  BAND = SHEET / BANDS,
+const SHEET = 2048, // the width of the sheet all the pictures are on,
+  BANDS = 8, // taken in this many bands one after the other,
+  BAND = 512, // each this high,
+  SHEET_HIGH = BANDS * BAND,
   FINE = 2, // each at this many times its size and then scaled down
   SHARPEST = 1400, // pixels to a radian: about what a screen shows
-  A_FRAME = 6; // pictures taken a frame
+  EDGE = 3, // empty room round each, so that none runs into the next in the smaller copies
+  A_FRAME = 10; // pictures taken a frame
 const NEAR_SIZE = 0.075, // a ship this large in view (its length over its distance) is drawn as a model,
   NEAR_MOST = 12, // at most this many of them
   NEAR_TRIANGLES = 300000, // and this many triangles in all;
@@ -74,11 +76,13 @@ const _m = new THREE.Matrix4(),
   _v = new THREE.Vector3(),
   _at = { x: 0, y: 0, z: 0 };
 
-// The turn of a model (nose along -y) that heads along (dx, dy, dz) with its masts up.
+// The turn of a model (nose along -y) that heads along (dx, dy, dz) with its masts up, but for its roll.
 function turnOf(s, out) {
   _y.set(-s.dx, -s.dy, -s.dz);
   _x.crossVectors(_y, _z.set(0, 0, 1)).normalize();
   _z.crossVectors(_x, _y);
+  _x.applyAxisAngle(_y, s.roll || 0);
+  _z.applyAxisAngle(_y, s.roll || 0);
   return out.makeBasis(_x, _y, _z);
 }
 
@@ -109,20 +113,21 @@ export function packTiles(tiles, width, band, bands) {
 }
 
 export class SfBackdropArt {
-  // `kinds`: each side's (backdropKinds), which the ships of `laid` name by side and number.
-  constructor(laid, kinds, centre) {
+  // `kinds`: each side's (backdropKinds), which the ships of `laid` name by side and number. `min`, `max`: the map's bounds.
+  constructor(laid, kinds, min, max) {
     this.ships = laid.ships;
     this.kinds = kinds;
-    this.centre = new THREE.Vector3(centre.x, centre.y, 0);
+    this.min = min;
+    this.max = max;
     this.mesh = null;
     this.models = new Set(); // the tiles drawn as models
     this.lookedAt = -Infinity;
     this.tiles = this.ships.map((s, i) => this.frameOf(s, i)).filter(Boolean);
     for (let sharp = SHARPEST; ; sharp *= 0.9) {
       for (const t of this.tiles) {
-        const k = Math.min(sharp / t.dist, (BAND - 4) / (2 * Math.max(t.halfW, t.halfH)));
-        t.w = Math.max(4, Math.ceil(2 * t.halfW * k) + 2);
-        t.h = Math.max(4, Math.ceil(2 * t.halfH * k) + 2);
+        const k = Math.min(sharp / t.dist, (BAND - 2 * EDGE - 3) / (2 * Math.max(t.halfW, t.halfH)));
+        t.w = Math.ceil(2 * t.halfW * k) + 2 * EDGE + 2;
+        t.h = Math.ceil(2 * t.halfH * k) + 2 * EDGE + 2;
       }
       this.sharp = sharp; // (as fine as fits on the sheet)
       if (packTiles(this.tiles, SHEET, BAND, BANDS)) break;
@@ -134,16 +139,31 @@ export class SfBackdropArt {
     this.done = !this.tiles.length;
   }
 
-  // Where ship i's hull lies in the view from the middle of the map: its middle's offset from the ship's place, and half
+  // Turns `cam` to ship s from where its picture is taken: the part of the map's middle nearest to it, or for a ship more
+  // over or under the map than beside it, right under or over it. True for such a one.
+  aim(cam, s) {
+    const { min, max } = this,
+      within = (v, a, b, k) => Math.max((a + b) / 2 - ((b - a) / 2) * k, Math.min((a + b) / 2 + ((b - a) / 2) * k, v)),
+      steep = Math.hypot(s.x - within(s.x, min.x, max.x, 1), s.y - within(s.y, min.y, max.y, 1)) < Math.abs(s.z) * 0.8;
+    if (steep) {
+      cam.up.set(0, 1, 0);
+      cam.position.set(s.x, s.y, 0);
+    } else {
+      cam.up.set(0, 0, 1);
+      cam.position.set(within(s.x, min.x, max.x, 0.5), within(s.y, min.y, max.y, 0.5), 0);
+    }
+    cam.lookAt(s.x, s.y, s.z);
+    cam.updateMatrixWorld();
+    return steep;
+  }
+
+  // Where ship i's hull lies in that view: its middle's offset from the ship's place, and half
   // its width and height there.
   frameOf(s, i) {
     const kind = this.kinds[s.side][s.kind];
     if (!kind) return null;
-    const cam = new THREE.OrthographicCamera();
-    cam.up.set(0, 0, 1);
-    cam.position.copy(this.centre);
-    cam.lookAt(s.x, s.y, s.z);
-    cam.updateMatrixWorld();
+    const cam = (this.sight ||= new THREE.OrthographicCamera()),
+      steep = this.aim(cam, s);
     const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0),
       up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1),
       turn = turnOf(s, _m),
@@ -161,7 +181,7 @@ export class SfBackdropArt {
           y0 = Math.min(y0, _v.dot(up));
           y1 = Math.max(y1, _v.dot(up));
         }
-    return { ship: i, kind, dist: Math.hypot(s.x - this.centre.x, s.y - this.centre.y, s.z), midX: (x0 + x1) / 2, midY: (y0 + y1) / 2, halfW: ((x1 - x0) / 2) * 1.04, halfH: ((y1 - y0) / 2) * 1.04 };
+    return { ship: i, kind, flat: steep ? Math.sign(s.z) : 0, dist: cam.position.distanceTo(_v.set(s.x, s.y, s.z)), midX: (x0 + x1) / 2, midY: (y0 + y1) / 2, halfW: ((x1 - x0) / 2) * 1.04, halfH: ((y1 - y0) / 2) * 1.04 };
   }
 
   // Takes the next few pictures with renderer `r`, until all are taken and the mesh is made.
@@ -172,11 +192,10 @@ export class SfBackdropArt {
     if (!this.scene) {
       this.scene = new THREE.Scene();
       this.cam = new THREE.OrthographicCamera();
-      this.cam.up.set(0, 0, 1);
       this.holder = new THREE.Group();
       this.holder.matrixAutoUpdate = false;
       this.scene.add(this.holder);
-      this.sheet = new Uint8Array(SHEET * SHEET * 4);
+      this.sheet = new Uint8Array(SHEET * SHEET_HIGH * 4);
       // (the same pictures on black and on white: what differs is how much of the sky shows through)
       this.targets = [0, 1].map(() => new THREE.WebGLRenderTarget(W, H));
     }
@@ -194,13 +213,16 @@ export class SfBackdropArt {
       clear: r.getClearColor(new THREE.Color()),
       alpha: r.getClearAlpha(),
       auto: r.autoClear,
-      shadow: lighting.shadowOn.value,
+      shadowOn: lighting.shadowOn.value,
+      shadow: lighting.shadowMatrix.value.clone(),
       fog: lighting.fogRange.value.clone()
     };
     try {
       r.autoClear = false;
       r.syncPipelines = true;
-      lighting.shadowOn.value = 0;
+      // (no shadows fall on them, but a hull still shades its own far side)
+      lighting.shadowOn.value = 1;
+      lighting.shadowMatrix.value.set(0, 0, 0, 9, 0, 0, 0, 9, 0, 0, 0, 9, 0, 0, 0, 1);
       lighting.fogRange.value.set(0, 0);
       if (first.band !== this.cleared) {
         this.cleared = first.band;
@@ -213,7 +235,8 @@ export class SfBackdropArt {
       }
       for (let n = 0; n < A_FRAME && this.tiles[this.next]?.band === first.band; n++) this.take(r, this.tiles[this.next++]);
     } finally {
-      lighting.shadowOn.value = was.shadow;
+      lighting.shadowOn.value = was.shadowOn;
+      lighting.shadowMatrix.value.copy(was.shadow);
       lighting.fogRange.value.copy(was.fog);
       r.syncPipelines = false;
       r.autoClear = was.auto;
@@ -230,8 +253,7 @@ export class SfBackdropArt {
       deep = t.kind.length * 2;
     turnOf(s, holder.matrix).scale(_v.setScalar(t.kind.scale)).setPosition(s.x, s.y, s.z);
     holder.add(root);
-    cam.position.copy(this.centre);
-    cam.lookAt(s.x, s.y, s.z);
+    this.aim(cam, s);
     cam.left = t.midX - t.halfW;
     cam.right = t.midX + t.halfW;
     cam.bottom = t.midY - t.halfH;
@@ -239,12 +261,11 @@ export class SfBackdropArt {
     cam.near = Math.max(1, t.dist - deep);
     cam.far = t.dist + deep;
     cam.updateProjectionMatrix();
-    cam.updateMatrixWorld();
     this.scene.updateMatrixWorld(true);
     updateBillboards(t.kind.inst, cam);
     t.kind.inst.syncFromBones();
     for (const target of this.targets) {
-      target.viewport.set((t.x + 1) * FINE, (t.y + 1) * FINE, (t.w - 2) * FINE, (t.h - 2) * FINE);
+      target.viewport.set((t.x + EDGE) * FINE, (t.y + EDGE) * FINE, (t.w - 2 * EDGE) * FINE, (t.h - 2 * EDGE) * FINE);
       r.setRenderTarget(target);
       r.render(this.scene, cam);
     }
@@ -288,9 +309,11 @@ export class SfBackdropArt {
   finish() {
     this.done = true;
     this.drop();
-    const map = (this.map = new THREE.DataTexture(this.sheet, SHEET, SHEET, THREE.RGBAFormat));
+    const map = (this.map = new THREE.DataTexture(this.sheet, SHEET, SHEET_HIGH, THREE.RGBAFormat));
     map.magFilter = THREE.LinearFilter;
-    map.minFilter = THREE.LinearFilter;
+    // (smaller copies of the sheet, so a picture drawn small does not sparkle as the view turns)
+    map.minFilter = THREE.LinearMipmapLinearFilter;
+    map.generateMipmaps = true;
     map.needsUpdate = true;
     // far ones first: they are drawn over each other
     const tiles = this.tiles.sort((a, b) => b.dist - a.dist),
@@ -300,14 +323,14 @@ export class SfBackdropArt {
       index = new Uint32Array(n * 6);
     this.position = new THREE.BufferAttribute(new Float32Array(n * 12), 3).setUsage(THREE.DynamicDrawUsage);
     tiles.forEach((t, i) => {
-      const u0 = (t.x + 1) / SHEET,
-        u1 = (t.x + t.w - 1) / SHEET,
-        a = (t.band * BAND + t.y + 1) / SHEET,
-        b = (t.band * BAND + t.y + t.h - 1) / SHEET;
+      const u0 = (t.x + EDGE) / SHEET,
+        u1 = (t.x + t.w - EDGE) / SHEET,
+        a = (t.band * BAND + t.y + EDGE) / SHEET_HIGH,
+        b = (t.band * BAND + t.y + t.h - EDGE) / SHEET_HIGH;
       // (both renderers' rows run from the bottom up)
       uv.set([u0, a, u1, a, u1, b, u0, b], i * 8);
       // (darker the further off)
-      color.fill(0.28 + 0.72 * Math.exp(-Math.max(0, t.dist - 14000) / 14000), i * 12, i * 12 + 12);
+      color.fill(0.28 + 0.72 * Math.exp(-Math.max(0, t.dist - 10000) / 15000), i * 12, i * 12 + 12);
       index.set([0, 1, 2, 0, 2, 3].map(k => i * 4 + k), i * 6);
     });
     const geo = new THREE.BufferGeometry();
@@ -343,16 +366,21 @@ export class SfBackdropArt {
         p.fill(0, o, (o += 12));
         continue;
       }
-      let dx = _at.x - eye.x,
+      const dx = _at.x - eye.x,
         dy = _at.y - eye.y,
-        dz = _at.z - eye.z;
-      const flat = Math.hypot(dx, dy) || 1,
-        d = Math.hypot(flat, dz),
-        rx = dy / flat,
+        dz = _at.z - eye.z,
+        flat = Math.hypot(dx, dy) || 1,
+        d = Math.hypot(flat, dz);
+      let rx = dy / flat,
         ry = -dx / flat,
         ux = (-dx * dz) / (flat * d),
         uy = (-dy * dz) / (flat * d),
         uz = flat / d;
+      if (tile.flat) {
+        rx = -tile.flat;
+        ry = ux = uz = 0;
+        uy = 1;
+      }
       for (let k = 0; k < 4; k++) {
         const a = tile.midX + (k === 1 || k === 2 ? tile.halfW : -tile.halfW),
           b = tile.midY + (k > 1 ? tile.halfH : -tile.halfH);
