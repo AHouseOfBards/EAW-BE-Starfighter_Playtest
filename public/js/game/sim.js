@@ -6879,8 +6879,7 @@ export class World {
   fireHardpoint(u, hp, cone = false) {
     if (u.sfDoom) return false; // breaking up (sffleetbattle.js bf2Doom)
     const { x, y, z } = this.firePoint(u, hp, _firePoint);
-    const T = hp.target,
-      th = hp.targetHp || (cone && T.hpDriven ? this.nearestHp(T, u) : null);
+    const T = hp.target;
     // In a starfighter battle a fleet ship's gun holds fire while another ship's hull is between it and its target.
     if (this.starfighterMode && this.sfSightBlocked(u, T, x, y, z)) {
       // (in Deep Strike it then looks for another target, rather than wait on that one)
@@ -6892,6 +6891,7 @@ export class World {
       }
       return false;
     }
+    const th = hp.targetHp || (cone && T.hpDriven ? this.nearestHp(T, u) : null);
     const ok = this.launch(
       hp.proj,
       u,
@@ -10310,8 +10310,9 @@ export class World {
     if (!t || t.dead || t.free || (t.cloaked && t.player !== u.player)) return;
     if (gunsRest(u, this.time, sk.heatCare) || (sk.heatCare < 1 && heatOf(u, this.time) + A.heat > sk.heatCare)) return;
     if (kind === 'ion' && t.isFighter && !(t.shield > 0)) return;
+    if (Math.hypot(t.x - u.x, t.y - u.y, (t.z || 0) - (u.z || 0)) > A.reach + (t.hitRadius || 0)) return;
     const w = altWeapon(u, kind);
-    if (!w || Math.hypot(t.x - u.x, t.y - u.y, (t.z || 0) - (u.z || 0)) > A.reach + (t.hitRadius || 0)) return;
+    if (!w) return;
     const L = leadOf(_p3, u.x, u.y, u.z || 0, t, t.x, t.y, t.z || 0, gunSpeed(u, w.proj) * LOGIC_FPS * 1.55) || t;
     if (!this.inCone(u, L.x, L.y, L.z || 0, 0.12, 0.12, Infinity)) return;
     this.fireAlt(u, kind, t, A.every * sk.torpCooldownScale + simRandom() * 2);
