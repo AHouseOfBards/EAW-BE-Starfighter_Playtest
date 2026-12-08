@@ -13,6 +13,8 @@ export const SNAP = { every: 1 / 15, delay: 0.15, most: 0.3, keep: 12, drift: 0.
 // How many of the last snapshots' arrivals the display delay is worked out from.
 export const SPREAD_OF = 45;
 export const MODE_EVERY = 0.25;
+// How many times the mode's news goes out before each side's and pilot's fields have all been gone over (modeFlat).
+export const MODE_SHARES = 3;
 export const FLAG_EVERY = 0.5;
 // Ships further than this from a pilot, and ships bigger than fighters, are sent every FAR_EVERY snapshots; shots
 // further than this are not sent.
@@ -421,7 +423,9 @@ function tell(what) {
   console.warn(`Starfighter net: ${what}`);
 }
 
-export function modeFlat(mode) {
+// (`share` of `shares`: of each side's and each pilot's fields, only those of every shares-th side or pilot from the
+// share-th, so that a battle's many pilots are gone over a share at a time; the mode's own fields are always there)
+export function modeFlat(mode, share = 0, shares = 1) {
   const out = new Map();
   for (const k of Object.keys(mode)) {
     if (MODE_SKIP.has(k)) continue;
@@ -434,7 +438,9 @@ export function modeFlat(mode) {
     if (v instanceof Map && (k === 'teamState' || k === 'playerState')) {
       const list = k === 'teamState' ? SENT.side : SENT.pilot;
       out.set(k, JSON.stringify([...v.keys()]));
-      for (const [mk, obj] of v)
+      let i = -1;
+      for (const [mk, obj] of v) {
+        if (++i % shares !== share) continue;
         for (const f of Object.keys(obj)) {
           // (of a side's lanes, a page needs only which ships fly them, to build their models before they come:
           // sfcraftstock.js)
@@ -453,6 +459,7 @@ export function modeFlat(mode) {
           if (j.length <= BIG) out.set(k + '|' + mk + '|' + f, j);
           else tell(`${k} field ${f} is over ${BIG} bytes: not sent`);
         }
+      }
       continue;
     }
     const e = encodeRef(v);
