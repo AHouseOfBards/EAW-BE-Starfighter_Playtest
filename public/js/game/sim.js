@@ -8126,11 +8126,18 @@ export class World {
     teams.clear();
     hitters.length = 0;
     this.hitWhole = false;
+    // (on a copy of the battle only units the step's shots can reach are filed: the copy needs no list for its AI)
+    const near = this.netCopy ? this.shotsReach() : null;
     for (const o of this.units) {
       if (o.dead || inJump(o) || !o.targetableUnit || (o.player.id < 0 && !this.razable(o))) continue;
       if (!(o.type.collidable ??= o.type.bool('Collidable_By_Projectile_Living', false))) continue;
-      hitters.push(o);
       if (!teams.has(o.player.team)) teams.set(o.player.team, teams.size);
+      if (near) {
+        if (o.hitA) o.hitReach ??= Math.hypot(o.hitA, o.hitB) + Math.abs(o.hitF) + Math.abs(o.hitL);
+        const r = Math.max(o.hitReach || o.hitRadius || 0, o.collR || 0, o.collBall || 0);
+        if (o.x + r < near.x0 || o.x - r > near.x1 || o.y + r < near.y0 || o.y - r > near.y1) continue;
+      }
+      hitters.push(o);
     }
     if (!this.hitNumbers || this.hitNumbers.x.length < hitters.length) this.hitNumbers = hitNumbersFor(Math.max(1024, hitters.length * 2));
     const H = this.hitNumbers;
@@ -8187,6 +8194,21 @@ export class World {
     // (in a Starfighter mode the first shot that needs it has it filed: shotStrike)
     if (!whole && !friends) for (let i = 0; i < this.shotRowCount && !whole; i++) if (!teams.has(this.shots.team[this.shotRows[i]])) whole = true;
     if (whole) this.fileEveryHitter();
+  }
+
+  // The square the step's shots are in, with room for how far each can fly in it.
+  shotsReach() {
+    const b = (this._shotsReach ||= { x0: 0, y0: 0, x1: 0, y1: 0 });
+    b.x0 = b.y0 = Infinity;
+    b.x1 = b.y1 = -Infinity;
+    for (const p of this.projectiles) {
+      const room = 200 + 0.1 * Math.max(p.speed || 0, Math.hypot(p.vx || 0, p.vy || 0));
+      b.x0 = Math.min(b.x0, p.x - room);
+      b.y0 = Math.min(b.y0, p.y - room);
+      b.x1 = Math.max(b.x1, p.x + room);
+      b.y1 = Math.max(b.y1, p.y + room);
+    }
+    return b;
   }
 
   // The places in `friends` of each team's ships (by hitTeams), ordered by x, and how far the farthest-reaching of them
