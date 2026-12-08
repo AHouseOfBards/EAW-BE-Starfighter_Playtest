@@ -34,7 +34,7 @@ export const COPY_RUNS = new Set([
   'audible', 'canSee', 'isPossessed', 'setPossessed', 'decayAttackers', 'nextAttackerDecay', 'tickBonuses',
   // the pilot's craft: how it flies and what it fires
   'updateFighter', 'flight', 'pursuit', 'matchSpeed', 'sideCruise', 'sideError', 'marketOf', 'sfFighter',
-  'sfSelfHeal', 'sfNoRepair', 'ionFieldAt', 'inField', 'fieldsNear', 'inIonStorm', 'updateFields', 'randomHardpoint',
+  'sfSelfHeal', 'sfNoRepair', 'updateHeal', 'showHealFeedback', 'ionFieldAt', 'inField', 'fieldsNear', 'inIonStorm', 'updateFields', 'randomHardpoint',
   'fireFighter', 'fireFighterSingle', 'fireFighterWeapons', 'firePlayerHardpointLasers',
   'fireAiHardpointLasers', 'updateFighterHardpoints', 'updatePlayerAutoTurret', 'sfMainLaser', 'sfAiGunWait', 'fixedScatter', 'canShoot', 'inCone', 'inConeFrom', 'hpInCone',
   'arcOf', 'inArc', 'restricted', 'fireConeOf', 'hullAimAt', 'pickHardpoint', 'nearestHardpoint', 'nearestOf',
