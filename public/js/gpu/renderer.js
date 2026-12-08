@@ -1765,7 +1765,14 @@ export class GPURenderer {
         }
         if (a && !a.isInterleavedBufferAttribute && !a.normalized && a.itemSize === k) {
           const src = a.array;
-          for (let i = lo, o = lo * stride + at, q = lo * k; i < hi; i++, o += stride) for (let j = 0; j < k; j++) data[o + j] = src[q++];
+          // (written out for the usual sizes: the loop over j was most of the time of a geometry rewritten each frame)
+          let o = lo * stride + at,
+            q = lo * k;
+          if (k === 3) for (let i = lo; i < hi; i++, o += stride, q += 3) (data[o] = src[q]), (data[o + 1] = src[q + 1]), (data[o + 2] = src[q + 2]);
+          else if (k === 4)
+            for (let i = lo; i < hi; i++, o += stride, q += 4) (data[o] = src[q]), (data[o + 1] = src[q + 1]), (data[o + 2] = src[q + 2]), (data[o + 3] = src[q + 3]);
+          else if (k === 2) for (let i = lo; i < hi; i++, o += stride, q += 2) (data[o] = src[q]), (data[o + 1] = src[q + 1]);
+          else for (let i = lo; i < hi; i++, o += stride) for (let j = 0; j < k; j++) data[o + j] = src[q++];
         } else if (a)
           for (let i = lo; i < hi; i++)
             for (let j = 0; j < k; j++)

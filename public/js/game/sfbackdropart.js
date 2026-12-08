@@ -7,7 +7,7 @@ import { buildModel, getModelData, lighting, updateBillboards } from '../model.j
 import { db } from '../gamedata.js';
 import { sfShipScale } from './sfshipscale.js';
 import { unitTeamColor } from './teamcolor.js';
-import { ICONIC, KNOWN, inSides, shipAt } from './sfbackdrop.js';
+import { ICONIC, KNOWN, shipAt } from './sfbackdrop.js';
 
 const SLOTS = ['capital', 'cruiser', 'frigate', 'escortFrigate', 'carrier', 'corvette'];
 const SHEET = 2048, // the width of the sheet all the pictures are on,
@@ -19,6 +19,8 @@ const SHEET = 2048, // the width of the sheet all the pictures are on,
   EDGE = 3, // empty room round each, so that none runs into the next in the smaller copies
   A_FRAME = 10; // pictures taken a frame
 const FAR = 30000;
+// (with no view given, planes nothing is behind)
+const NO_SIDES = [0, 1, 2, 3].map(() => ({ normal: { x: 0, y: 0, z: 0 }, constant: Infinity }));
 const NEAR_SIZE = 0.075, // a ship this large in view (its length over its distance) is drawn as a model,
   NEAR_MOST = 12, // at most this many of them
   NEAR_TRIANGLES = 300000, // and this many triangles in all;
@@ -374,19 +376,52 @@ export class SfBackdropArt {
   place(t, eye, sides = null) {
     if (!this.mesh) return;
     const p = this.position.array,
-      turn = (this.turns = (this.turns ?? -1) + 1);
-    for (let i = 0, o = 0; i < this.tiles.length; i++) {
-      const tile = this.tiles[i];
-      const s = this.ships[tile.ship],
-        was = tile.out;
-      // (wherever its drift takes it and whichever way it is turned)
-      tile.reach ??= Math.hypot(Math.abs(tile.midX) + tile.halfW, Math.abs(tile.midY) + tile.halfH) + Math.abs(s.far);
-      tile.out = !!turn && !inSides(sides, s.x, s.y, s.z, s.x, s.y, s.z, tile.reach);
+      turn = (this.turns = (this.turns ?? -1) + 1),
+      tiles = this.tiles,
+      n = tiles.length;
+    // Each tile's ship's place and how far the tile reaches from it (wherever its drift takes it and whichever way it is
+    // turned), and whether it was out of view, in plain number arrays: read from the tiles themselves, a frame's look
+    // through them all cost more than placing the ones in view.
+    let C = this.cull;
+    if (!C) {
+      C = this.cull = new Float64Array(n * 4);
+      this.outs = new Uint8Array(n);
+      this.far = new Uint8Array(n);
+      for (let i = 0; i < n; i++) {
+        const tile = tiles[i],
+          s = this.ships[tile.ship];
+        C[i * 4] = s.x;
+        C[i * 4 + 1] = s.y;
+        C[i * 4 + 2] = s.z;
+        C[i * 4 + 3] = Math.hypot(Math.abs(tile.midX) + tile.halfW, Math.abs(tile.midY) + tile.halfH) + Math.abs(s.far);
+        this.far[i] = tile.dist > FAR ? 1 : 0;
+      }
+    }
+    const outs = this.outs,
+      far = this.far,
+      [a, b, c, d] = sides || NO_SIDES,
+      ax = a.normal.x, ay = a.normal.y, az = a.normal.z, ac = a.constant,
+      bx = b.normal.x, by = b.normal.y, bz = b.normal.z, bc = b.constant,
+      cx = c.normal.x, cy = c.normal.y, cz = c.normal.z, cc = c.constant,
+      dx = d.normal.x, dy = d.normal.y, dz = d.normal.z, dc = d.constant;
+    for (let i = 0, o = 0; i < n; i++) {
+      const was = outs[i],
+        x = C[i * 4],
+        y = C[i * 4 + 1],
+        z = C[i * 4 + 2],
+        r = -C[i * 4 + 3];
+      // (as inSides: out when wholly behind any of the four side planes)
+      const out =
+        turn > 0 &&
+        (ax * x + ay * y + az * z + ac < r || bx * x + by * y + bz * z + bc < r || cx * x + cy * y + cz * z + cc < r || dx * x + dy * y + dz * z + dc < r);
+      outs[i] = out ? 1 : 0;
       // (the far ones a quarter of them a frame: nothing of it shows)
-      if (tile.out || (turn && !was && tile.dist > FAR && (i + turn) % 4 && !tile.model)) {
+      if (out || (turn && !was && far[i] && (i + turn) % 4 && !tiles[i].model)) {
         o += 12;
         continue;
       }
+      const tile = tiles[i],
+        s = this.ships[tile.ship];
       shipAt(s, t, _at);
       if (tile.model && t - tile.since > NEAR_SWAP) {
         p.fill(0, o, (o += 12));
