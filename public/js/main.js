@@ -2499,7 +2499,10 @@ class Game {
     sp.length = 0;
     // a multiplayer Battlefront page flies its own craft itself: drawing it between the host's steps would put it back
     const own = this.mirror?.netOwn?.size ? this.mirror.netOwn : null;
-    if (this.poses) this.poses.present(w.units, k, su, own);
+    if (this.poses) {
+      this.poses.present(w.units, k, su, own);
+      w.shownPoses = this.poses;
+    }
     for (const q of w.squads) {
       if (q.dead || q.cx === undefined || (q.px === q.cx && q.py === q.cy && q.cx === q.x && q.cy === q.y)) continue;
       if (own !== null && own.has(q)) continue;

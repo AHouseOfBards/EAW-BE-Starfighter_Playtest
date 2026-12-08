@@ -13,7 +13,16 @@ import { keysText } from './keybinds.js';
 import { TURN_AT_SPEED } from './sfdefs.js';
 import { CINE_SHOTS } from './sfcinecams.js';
 import { HARDCORE } from './sfhardcore.js';
-import { MISSILE_LEAD } from './sfcockpitscopes.js';
+import { MISSILE_LEAD } from './sfcockpitscopes.js';
+
+// Where the battle's units are shown this frame, side by side in the order of world.units (main.js present, unitposes.js
+// at), or null when that is not of this list. It is only for passing over the far ones: a unit within AT_SLACK of a
+// range is looked at itself.
+const AT_SLACK = 300;
+const shownAt = world => {
+  const P = world.shownPoses;
+  return P && P.atUnits === world.units && P.at.length >= 3 * world.units.length ? P.at : null;
+};
 
 const _v = new THREE.Vector3();
 const _proj = new THREE.Vector3();
@@ -1234,8 +1243,18 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       const maxRange2 = 2600 * 2600;
       ctx.save();
       ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
-      for (const u of world.units) {
-        // (how far off first: most of a big battle's units are out of range)
+      const units = world.units,
+        at = shownAt(world),
+        near2 = (2600 + AT_SLACK) ** 2;
+      for (let i = 0; i < units.length; i++) {
+        // (how far off first: most of a big battle's units are out of range, and where each is shown is read side by side)
+        if (at !== null) {
+          const ax = at[3 * i] - fighter.x,
+            ay = at[3 * i + 1] - fighter.y,
+            az = at[3 * i + 2] - (fighter.z || 0);
+          if (!(ax * ax + ay * ay + az * az <= near2)) continue;
+        }
+        const u = units[i];
         const dx = u.x - fighter.x,
           dy = u.y - fighter.y,
           dz = (u.z || 0) - (fighter.z || 0);
@@ -1682,10 +1701,19 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const ch = Math.cos(fighter.heading || 0);
         const sh = Math.sin(fighter.heading || 0);
         const range = state.hardcore ? HARDCORE.radar : 2200;
-        if (!inHyperspace) for (const u of world.units) {
+        const units = world.units,
+          at = shownAt(world),
+          wide = range + AT_SLACK;
+        if (!inHyperspace) for (let i = 0; i < units.length; i++) {
+          // (how far off first: most of a big battle's units are out of range, and where each is shown is read side by side)
+          if (at !== null) {
+            const ax = at[3 * i] - fighter.x,
+              ay = at[3 * i + 1] - fighter.y;
+            if (!(ax <= wide && ax >= -wide && ay <= wide && ay >= -wide)) continue;
+          }
+          const u = units[i];
           const dx = u.x - fighter.x;
           const dy = u.y - fighter.y;
-          // (how far off first: most of a big battle's units are out of range)
           if (dx > range || dx < -range || dy > range || dy < -range) continue;
           const dist = Math.hypot(dx, dy);
           if (dist > range) continue;
