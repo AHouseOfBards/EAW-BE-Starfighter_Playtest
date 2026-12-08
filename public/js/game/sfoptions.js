@@ -4,7 +4,7 @@ import { openDialog } from './dialogs.js';
 import { DS_VARIANTS, SF_MODES, sfSquadsPerSide } from './sfmodes.js';
 
 // What a mode offers, as titled groups of ticks: `on` reads a tick from the lobby's settings, `pick` sets it there. In a
-// group with `one` a single tick is on at a time.
+// group with `one` a single tick is on at a time. A group with `below` stands under the one before it in the window.
 export function sfOptionGroups(kind, { multiplayer = false } = {}) {
   if (kind === 'bf2_fleet_battle')
     return [
@@ -20,27 +20,34 @@ export function sfOptionGroups(kind, { multiplayer = false } = {}) {
       {
         title: 'Layout',
         one: true,
+        below: true,
         ticks: [
           ['Melee', false],
           ['Battle lines', true]
         ].map(([label, lines]) => ({ label, on: st => !!st.fbLines === lines, pick: st => (st.fbLines = lines) }))
       },
       {
-        title: 'Battle',
-        // (half or no background battle: one or the other)
+        title: 'Background battle',
+        one: true,
         ticks: [
-          ['fbHalfBackdrop', 'Half background battle', 'fbNoBackdrop'],
-          ['fbNoBackdrop', 'No background battle', 'fbHalfBackdrop'],
-          ['fbNoCommand', 'No command ships'],
-          ['fbFewerShips', 'Fewer capital ships']
-        ].map(([key, label, other]) => ({
+          ['Full', false, false],
+          ['Half', true, false],
+          ['None', false, true]
+        ].map(([label, half, none]) => ({
           label,
-          on: st => !!st[key],
-          pick: (st, on) => {
-            st[key] = on;
-            if (on && other) st[other] = false;
+          on: st => !!st.fbNoBackdrop === none && (none || !!st.fbHalfBackdrop === half),
+          pick: st => {
+            st.fbHalfBackdrop = half;
+            st.fbNoBackdrop = none;
           }
         }))
+      },
+      {
+        title: 'Battle',
+        ticks: [
+          ['fbNoCommand', 'No command ships'],
+          ['fbFewerShips', 'Fewer capital ships']
+        ].map(([key, label]) => ({ label, on: st => !!st[key], pick: (st, on) => (st[key] = on) }))
       }
     ];
   if (kind === 'deep_strike')
@@ -94,18 +101,27 @@ export async function sfAdvancedOptions(st, kind, { multiplayer = false } = {}) 
   const was = { ...SF_OPTION_DEFAULTS, ...st },
     tick = dlg.def.controls.find(c => c.id === 'IDC_ALLOW_HEROES'),
     all = [],
-    // where each group stands across the window, and its right edge (three: the last has the longest labels)
-    across = groups.length > 2 ? [0, 160, 325, 525] : [0, 270, 525];
+    // the columns' places across the window, and the last one's right edge (three: the last has the longest labels)
+    columns = groups.filter(g => !g.below).length,
+    across = columns > 2 ? [0, 160, 325, 525] : [0, 270, 525];
+  let column = -1,
+    down = 0;
   groups.forEach((group, g) => {
-    const x = tick.x + across[g],
+    if (group.below) down += 34 + 31 * groups[g - 1].ticks.length + 20;
+    else {
+      column++;
+      down = 0;
+    }
+    const x = tick.x + across[column],
+      top = tick.y + down,
       title = `IDC_SF_GROUP_${g}`;
-    dlg.clone('IDC_SKIRMISH_CREDITS_TEXT', title, x, tick.y).style.textAlign = 'left';
+    dlg.clone('IDC_SKIRMISH_CREDITS_TEXT', title, x, top).style.textAlign = 'left';
     dlg.setText(title, group.title);
     group.ticks.forEach((t, i) => {
       const id = `IDC_SF_TICK_${g}_${i}`,
-        el = dlg.clone('IDC_ALLOW_HEROES', id, x, tick.y + 34 + 31 * i);
+        el = dlg.clone('IDC_ALLOW_HEROES', id, x, top + 34 + 31 * i);
       el.classList.remove('off');
-      el.style.width = `${across[g + 1] - across[g] - 10}px`;
+      el.style.width = `${across[column + 1] - across[column] - 10}px`;
       dlg.setText(id, t.label);
       dlg.check(id, t.on(st), on => {
         t.pick(st, group.one || on);

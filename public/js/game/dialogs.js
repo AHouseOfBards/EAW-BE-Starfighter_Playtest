@@ -1423,9 +1423,11 @@ export async function openDialog(
         return;
       }
       if (c)
-        (c.classList.contains('dlg-btn') || c.classList.contains('dlg-radio') || c.classList.contains('dlg-check')
-          ? c.firstChild
-          : c
+        (c.classList.contains('dlg-check')
+          ? c.lastChild
+          : c.classList.contains('dlg-btn') || c.classList.contains('dlg-radio')
+            ? c.firstChild
+            : c
         ).textContent = nativeFonts && c.classList.contains('dlg-txt') ? dialogStaticText(t) : t;
     },
     setText(cid, value, color = null) {
