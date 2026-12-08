@@ -1755,8 +1755,14 @@ export class GPURenderer {
         hi = span ? span[1] : count,
         data = span ? g.data : new Float32Array(rows * stride);
       let at = 0;
-      for (const [n, k] of names) {
-        const a = attrs[n];
+      for (let ni = 0; ni < names.length; ni++) {
+        const [n, k] = names[ni],
+          a = attrs[n];
+        // (rewriting some rows: an attribute that did not change is already in them)
+        if (span && a && a.version === g.versions[ni]) {
+          at += k;
+          continue;
+        }
         if (a && !a.isInterleavedBufferAttribute && !a.normalized && a.itemSize === k) {
           const src = a.array;
           for (let i = lo, o = lo * stride + at, q = lo * k; i < hi; i++, o += stride) for (let j = 0; j < k; j++) data[o + j] = src[q++];
