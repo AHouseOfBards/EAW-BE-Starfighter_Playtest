@@ -2850,6 +2850,7 @@ export class Renderer {
       }
       const laid = layBackdrop(world.battleSeed >>> 0, world.min, world.max, {
         floors: mode.mapFloors?.() || [],
+        solids: mode.mapSolids?.() || [],
         lengths: kinds.map(k => k.map(x => x.length)),
         fame: kinds.map(k => k.map(x => x.fame)),
         lines: !!mode.options?.lines,

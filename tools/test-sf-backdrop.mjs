@@ -36,6 +36,19 @@ for (const s of a.ships)
     assert.ok(out > 1400 + s.length || Math.abs(p.z) > 8500, 'a ship is past the furthest a pilot can fly');
     for (const f of floors) assert.ok(Math.hypot(p.x - f.x, p.y - f.y, p.z - f.top + f.r) > f.r, 'and in no planet');
   }
+// The map's other things (a planet beside the map, one over it, a station far off): no ship, its drift or its craft reaches into
+// them, the longest included; and a ball round the whole map would empty the sky, so such a one is never given.
+{
+  const solids = [{ x: -42000, y: 5000, z: -2000, r: 16000 }, { x: 8000, y: -9000, z: 21000, r: 9000 }, { x: 30000, y: 30000, z: 800, r: 2500 }],
+    lengths = [[300, 900, 2400, 16000], [300, 900, 2400, 16000]],
+    { ships } = layBackdrop(seedOf('solids'), min, max, { floors, solids, lengths });
+  assert.ok(ships.length > 1500, `${ships.length} ships with solids`);
+  for (const s of ships) {
+    for (const b of solids) assert.ok(Math.hypot(s.x - b.x, s.y - b.y, s.z - b.z) > b.r + s.length / 2 + s.far, 'a ship reaches into a thing on the map');
+    const out = Math.max(Math.abs(s.x), Math.abs(s.y)) - 19600 - s.far - s.length / 2;
+    assert.ok(out > 1400 || Math.abs(s.z) - s.far - s.length / 2 > 6400, 'a long ship reaches over the map');
+  }
+}
 const share = (f, of = a.ships) => of.filter(f).length / of.length;
 for (const [n, f] of Object.entries({ left: s => s.y > 19600, right: s => s.y < -19600, ahead: s => s.x > 19600, behind: s => s.x < -19600 })) assert.ok(share(f) > 0.06, `ships ${n}: ${share(f)}`);
 assert.ok(Math.abs(share(s => s.side) - 0.5) < 0.15, 'the sides are about even');
