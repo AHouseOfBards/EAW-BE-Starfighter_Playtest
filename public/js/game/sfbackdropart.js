@@ -415,6 +415,8 @@ export class SfBackdropArt {
         p[o++] = _at.z + uz * b;
       }
     }
+    this.position.clearUpdateRanges();
+    this.position.addUpdateRange(0, p.length);
     this.position.needsUpdate = true;
   }
 
