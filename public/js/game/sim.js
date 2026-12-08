@@ -6417,7 +6417,9 @@ export class World {
   updateHeal(u, dt, h = u.heal) {
     if ((h.timer -= dt) > 0) return;
     h.timer = h.interval;
+    // (a joined page shows the repairs, but the health it mends is the host's: sfnetclient.js)
     const mend = t => {
+      if (this.netCopy) return;
       let worst = null,
         wf = 1;
       for (const p of t.hardpoints)
@@ -6473,7 +6475,7 @@ export class World {
         h.said = this.time;
         if (this.audible(best.x, best.y, best.player)) this.audio.playAt(best.player, h.sfx, best.x, best.y);
       }
-      this.onEvent('healed', { unit: best, by: u });
+      if (!this.netCopy) this.onEvent('healed', { unit: best, by: u });
     }
     if (healedAny) this.showHealFeedback(u, h.ownerLook);
   }

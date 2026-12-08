@@ -17,14 +17,15 @@ const WORKSHOP = process.env.SWR_WORKSHOP || path.join(GAME_DIR, '..', '..', 'wo
 const FOTR = '1976399102',
   TR = '1125571106',
   EAWR = '1770851727',
-  BFC = '2712013423';
+  BFC = '2712013423',
+  AOTR = '1397421866';
 
 const GAME = process.argv[2];
 if (!GAME) {
   // one process per game: its data is loaded once per process
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...[FOTR, TR, EAWR, BFC].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
+  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf scale: ok (${have.join(', ')})`);
   process.exit(0);
@@ -119,7 +120,12 @@ const metres = new Map();
     'rebel_y_wing.alo': [1, 23.4],
     'empire_tie_fighter.alo': [2, 8.8],
     'neutral_republic_arc-170.alo': [1, 12.71],
-    'neutral_republic_v-wing.alo': [1, 7.9]
+    'neutral_republic_v-wing.alo': [1, 7.9],
+    'rv_x_wing.alo': [1, 13.1],
+    'ga_awing.alo': [1, 6.9],
+    'rv_y_wing.alo': [1, 23.4],
+    'ev_tie_interceptor_e.alo': [1, 9.2],
+    'bs_slave1_space.alo': [2, 21.5]
   };
   let found = 0;
   for (const [m, [axis, want]] of Object.entries(known)) {
@@ -149,9 +155,9 @@ for (const f of fleets) {
   for (const e of f.ships.command) assert(area(entry(e)) > line * 2.5, `${entry(e)} dwarfs the ${f.identity} battle line (${(area(entry(e)) / line).toFixed(1)} times)`);
 }
 if (GAME !== FOTR) {
-  const exec = ruler.hullOf(GAME === 'base' || GAME === BFC ? 'Executor_Super_Star_Destroyer' : 'Executor_Star_Dreadnought').hx * 2,
-    isd = ruler.hullOf(GAME === TR ? 'Skirmish_Imperial_I_Star_Destroyer' : GAME === BFC ? 'Star_Destroyer_I' : 'Star_Destroyer').hx * 2,
-    xwing = (metres.get('rv_xwing.alo') || metres.get('rebel_x_wing.alo'))[1] * UNITS_PER_METRE;
+  const exec = ruler.hullOf(GAME === 'base' || GAME === BFC ? 'Executor_Super_Star_Destroyer' : GAME === AOTR ? 'E_Executor_Star_Destroyer' : 'Executor_Star_Dreadnought').hx * 2,
+    isd = ruler.hullOf(GAME === TR ? 'Skirmish_Imperial_I_Star_Destroyer' : GAME === BFC ? 'Star_Destroyer_I' : GAME === AOTR ? 'E_Imperial_Star_Destroyer_1' : 'Star_Destroyer').hx * 2,
+    xwing = (metres.get('rv_xwing.alo') || metres.get('rebel_x_wing.alo') || metres.get('rv_x_wing.alo'))[1] * UNITS_PER_METRE;
   assert(Math.abs(isd / xwing - 125) < 8, `a Star Destroyer is ${(isd / xwing).toFixed(0)} X-wings long`);
   assert(Math.abs(exec / xwing - 1418) < 60, `an Executor is ${(exec / xwing).toFixed(0)} X-wings long`);
 }
