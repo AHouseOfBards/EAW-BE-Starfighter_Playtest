@@ -1235,13 +1235,14 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.save();
       ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
       for (const u of world.units) {
-        if (u.dead || u === fighter || u === target || u.sfInvincible || u.sfSetPiece || u.player?.id < 0 || u.player?.team === myTeam) continue;
-        if (world.viewerSees && !world.viewerSees(u)) continue;
+        // (how far off first: most of a big battle's units are out of range)
         const dx = u.x - fighter.x,
           dy = u.y - fighter.y,
           dz = (u.z || 0) - (fighter.z || 0);
         const d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > maxRange2 || d2 < 25) continue;
+        if (u.dead || u === fighter || u === target || u.sfInvincible || u.sfSetPiece || u.player?.id < 0 || u.player?.team === myTeam) continue;
+        if (world.viewerSees && !world.viewerSees(u)) continue;
         const p = projectPoint(camera, u.x, u.y, u.z || 0, width, height);
         if (!p || p.x < 24 || p.x > width - 24 || p.y < 24 || p.y > height - 24) continue;
         const dist = Math.round(Math.sqrt(d2));
@@ -1682,14 +1683,16 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const sh = Math.sin(fighter.heading || 0);
         const range = state.hardcore ? HARDCORE.radar : 2200;
         if (!inHyperspace) for (const u of world.units) {
+          const dx = u.x - fighter.x;
+          const dy = u.y - fighter.y;
+          // (how far off first: most of a big battle's units are out of range)
+          if (dx > range || dx < -range || dy > range || dy < -range) continue;
+          const dist = Math.hypot(dx, dy);
+          if (dist > range) continue;
           if (u.dead || u === fighter || u.player?.id < 0) continue;
           const isEnemy = u.player?.team !== fighter.player?.team;
           // Respect Fog of War / sensor view & local radar range (no map-wide wallhack.).
           if (isEnemy && world.viewerSees && !world.viewerSees(u)) continue;
-          const dx = u.x - fighter.x;
-          const dy = u.y - fighter.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist > range) continue;
           const fwd = dx * ch + dy * sh;
           const right = dx * sh - dy * ch;
           const scaleR = (rad - 5) / range;
