@@ -13,16 +13,8 @@ import { keysText } from './keybinds.js';
 import { TURN_AT_SPEED } from './sfdefs.js';
 import { CINE_SHOTS } from './sfcinecams.js';
 import { HARDCORE } from './sfhardcore.js';
-import { MISSILE_LEAD } from './sfcockpitscopes.js';
-
-// Where the battle's units are shown this frame, side by side in the order of world.units (main.js present, unitposes.js
-// at), or null when that is not of this list. It is only for passing over the far ones: a unit within AT_SLACK of a
-// range is looked at itself.
-const AT_SLACK = 300;
-const shownAt = world => {
-  const P = world.shownPoses;
-  return P && P.atUnits === world.units && P.at.length >= 3 * world.units.length ? P.at : null;
-};
+import { MISSILE_LEAD } from './sfcockpitscopes.js';
+import { AT_SLACK, shownAt } from './unitposes.js';
 
 const _v = new THREE.Vector3();
 const _proj = new THREE.Vector3();
