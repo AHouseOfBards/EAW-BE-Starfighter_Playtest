@@ -46,6 +46,7 @@ Five updates are planned after launch. The order may change as I test. Finished 
 - More scripted events in Fleet Battle.
 - Ships take visible damage as the battle goes on.
 - Spectator mode and replays.
+- Host Configurable Ships used in battles.
 
 **Update 4**
 
