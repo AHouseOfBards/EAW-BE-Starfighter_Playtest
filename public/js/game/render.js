@@ -58,6 +58,7 @@ import { Instances, mulInto } from './instances.js';
 import { fitShadowToView } from './shadowfit.js';
 import { ShotModels } from './shotmodels.js';
 import { FAR_BOLT_STRIDE } from './sffarbolts.js';
+import { farGeometry } from './farmesh.js';
 import { SfBackdrop, layBackdrop } from './sfbackdrop.js';
 import { SfBackdropLink } from './sfbackdroplink.js';
 import { SfBackdropArt, backdropKinds } from './sfbackdropart.js';
@@ -91,6 +92,8 @@ const ownEngineGlow = u =>
     m => !m.hidden && !m.collision && /engine|thrust|exhaust/i.test(m.name) && m.subs.some(s => /additive/i.test(s.material?.shader || ''))
   ));
 const SHOT_FX_SCALE = false;
+// ?nofar: far ships are drawn with all their triangles.
+const NO_FAR = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nofar');
 const NO_INSTANCING = typeof location !== 'undefined' && new URLSearchParams(location.search).get('instancing') === '0';
 const boneShown = (b, root) => {
   for (; b && b !== root; b = b.parent) if (!b.visible) return false;
@@ -848,6 +851,7 @@ export class Renderer {
     this.scene = new THREE.Scene();
     this.bgScene = new THREE.Scene();
     this.backdrops = 0;
+    this.farShips = !NO_FAR;
     this.backdropBalls = []; // the spheres the backdrops reach to (main.js placeScenery)
     this.camera = new THREE.PerspectiveCamera(42, 1, 20, 90000);
     this.rig = new CameraRig(this.camera);
@@ -1231,11 +1235,14 @@ export class Renderer {
       for (const u of world.units) {
         if (u.dead || !u.casters || !u.obj.visible || !this.castsShadowInView(u)) continue;
         for (const m of u.casters) {
-          let b = batches.get(m.geometry);
-          if (!b) batches.set(m.geometry, (b = { n: 0, im: null }));
+          // (in flight, with no more triangles than half a dot of the shadow map can show)
+          const ball = m.geometry.boundingSphere,
+            shape = fly && this.farShips && ball ? farGeometry(m.geometry, (ball.radius * 2 * u.obj.scale.x) / (half / sh.size)) : m.geometry;
+          let b = batches.get(shape);
+          if (!b) batches.set(shape, (b = { n: 0, im: null }));
           if (!b.im || b.n === b.im.instanceMatrix.count) {
             const cap = b.im ? b.im.instanceMatrix.count * 2 : 8,
-              im = new THREE.InstancedMesh(m.geometry, sh.depth, cap);
+              im = new THREE.InstancedMesh(shape, sh.depth, cap);
             im.frustumCulled = false;
             im.matrixAutoUpdate = false;
             im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -2952,6 +2959,8 @@ export class Renderer {
       this.instances.renderer = r;
       this.instances.camera = cam;
       this.instances.waitJumps = !!world.starfighterMode;
+      this.instances.far = !!world.starfighterMode && this.farShips;
+      this.instances.high = this.height * r.getPixelRatio();
       this.instances.collect(world.units, cam, unit => this.castsShadowInView(unit));
       this.instances.hidden = this.instances.put.length;
       this.scene.matrixWorldAutoUpdate = false;

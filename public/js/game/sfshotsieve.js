@@ -9,6 +9,22 @@ const STEP_MOST = 128;
 // A little to spare round each box, for the last digits of its sums.
 const SPARE = 1;
 const BOX = 6;
+// How many numbers a hull's frame has (besideHull).
+export const HULL_FRAME = 15;
+
+// Whether a shot's step, from and to these places as seen from a ship's own, is wholly to one side of the box round its
+// hull. F holds its frame from `at`: what takes a place into its mesh's space (nine numbers) and the box there (six).
+export function besideHull(F, at, ax, ay, az, bx, by, bz) {
+  for (let i = 0; i < 3; i++) {
+    const m = at + i * 3,
+      a = F[m] * ax + F[m + 1] * ay + F[m + 2] * az,
+      b = F[m] * bx + F[m + 1] * by + F[m + 2] * bz,
+      lo = F[at + 9 + i],
+      hi = F[at + 12 + i];
+    if ((a < lo && b < lo) || (a > hi && b > hi)) return true;
+  }
+  return false;
+}
 
 export class ShotSieve {
   constructor() {
@@ -17,20 +33,18 @@ export class ShotSieve {
     this.framed = new Uint8Array(1024); // whether its hull's own box is all there is of it
     this.starts = new Int32Array(1);
     this.items = new Int32Array(4096);
+    this.hull = null; // (sfshotjobs.js: whether a step meets thing i's hull itself)
   }
 
-  // Files `count` things by the step's numbers for them (sim.js makeHitGrid): H, the hull frames in it, `stride` numbers
-  // each, and `besideHull`, which says whether a step is to one side of such a hull. The cells run over the map, from
+  // Files `count` things by the step's numbers for them (sim.js makeHitGrid). The cells run over the map, from
   // (fromX, fromY) to (toX, toY).
-  build(H, hitters, count, shapes, stride, besideHull, fromX, fromY, toX, toY) {
+  build(H, hitters, count, shapes, fromX, fromY, toX, toY) {
     if (this.craftOf.length < count) {
       this.boxes = new Float64Array(BOX * count * 2);
       this.craftOf = new Int32Array(count * 2);
       this.framed = new Uint8Array(count * 2);
     }
     this.H = H;
-    this.stride = stride;
-    this.besideHull = besideHull;
     const B = this.boxes,
       minX = (this.minX = Math.floor(fromX / CELL)),
       minY = (this.minY = Math.floor(fromY / CELL)),
@@ -80,7 +94,7 @@ export class ShotSieve {
       hz;
     if (H.shape[i] === shapes.MESH) {
       const F = H.frame,
-        at = i * this.stride,
+        at = i * HULL_FRAME,
         k2 = F[at] * F[at] + F[at + 1] * F[at + 1] + F[at + 2] * F[at + 2];
       hx = hy = hz = 0;
       // (a hull with no box at all is never met: only its ball counts)
@@ -136,7 +150,8 @@ export class ShotSieve {
           x = H.x[i],
           y = H.y[i],
           z = H.z[i];
-        if (this.besideHull(H.frame, i * this.stride, x0 - x, y0 - y, z0 - z, x1 - x, y1 - y, z1 - z)) continue;
+        if (besideHull(H.frame, i * HULL_FRAME, x0 - x, y0 - y, z0 - z, x1 - x, y1 - y, z1 - z)) continue;
+        if (this.hull && !this.hull(i, x0, y0, z0, x1, y1, z1)) continue;
       }
       return true;
     }

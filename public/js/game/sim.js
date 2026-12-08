@@ -43,7 +43,7 @@ import { BountyBook, bountyValue } from './bounty.js';
 import { losingSideBonus } from './losingbonus.js';
 import { getModelData, buildModel, flattenModel, PartGroup } from '../model.js';
 import { HitGrid } from './hitgrid.js';
-import { ShotSieve } from './sfshotsieve.js';
+import { HULL_FRAME, ShotSieve, besideHull } from './sfshotsieve.js';
 import { Shot, ShotStore, SHOT_PLAIN, SHOT_GENERAL } from './shots.js';
 import { getALA, animName, AnimState } from '../ala.js';
 import {
@@ -146,8 +146,7 @@ function hitNumbersFor(room) {
 const HIT_SHAPES = { MESH: HIT_MESH, BOX: HIT_BOX };
 // For each ship with a collision mesh, what takes a place into its mesh's space as meshStep does (nine numbers), and the
 // box round the mesh and its hardpoints' there, with a little to spare: a shot wholly to one side of it meets neither.
-const HULL_FRAME = 15,
-  HULL_SPARE = 0.01;
+const HULL_SPARE = 0.01;
 function hullFrame(F, at, o) {
   const k = 1 / (o.scale || 1),
     a = -((o.heading || 0) + Math.PI / 2),
@@ -172,18 +171,6 @@ function hullFrame(F, at, o) {
     F[at + 9 + i] = Math.min(hull ? hull[i] : Infinity, parts ? parts[i] : Infinity) - HULL_SPARE;
     F[at + 12 + i] = Math.max(hull ? hull[i + 3] : -Infinity, parts ? parts[i + 3] : -Infinity) + HULL_SPARE;
   }
-}
-// Whether a shot's step, from and to these places as seen from the ship's own, is wholly to one side of that box.
-function besideHull(F, at, ax, ay, az, bx, by, bz) {
-  for (let i = 0; i < 3; i++) {
-    const m = at + i * 3,
-      a = F[m] * ax + F[m + 1] * ay + F[m + 2] * az,
-      b = F[m] * bx + F[m + 1] * by + F[m + 2] * bz,
-      lo = F[at + 9 + i],
-      hi = F[at + 12 + i];
-    if ((a < lo && b < lo) || (a > hi && b > hi)) return true;
-  }
-  return false;
 }
 const ATTACKER_DECAY_FRAMES = 150;
 const VIS_CELL = 512;
@@ -7530,6 +7517,9 @@ export class World {
     const sieve = ps.length && this.starfighterMode ? this.shotSieve : null;
     let sieveTeam = null,
       sieveOwn = -1;
+    // (looked at by several threads in a big battle: those that surely meet nothing are marked 0)
+    const looked = sieve && this.shotJobs?.look(this, dt) ? ps.length : 0,
+      met = looked ? this.shotJobs.met : null;
     let n = 0;
     for (let i = 0; i < ps.length; i++) {
       const row = this.shotRows[i];
@@ -7555,7 +7545,7 @@ export class World {
           sieveOwn = this.hitTeams.get(team) ?? -1;
         }
         const struck =
-          sieve && !store.sought[row] && !sieve.near(sieveOwn, step, x0, y0, z0, x1, y1, z1) ? -1 : this.shotStrike(team, x0, y0, z0, x1, y1, z1, step, ps[i].from, ps[i]);
+          sieve && !store.sought[row] && !(i < looked ? met[i] : sieve.near(sieveOwn, step, x0, y0, z0, x1, y1, z1)) ? -1 : this.shotStrike(team, x0, y0, z0, x1, y1, z1, step, ps[i].from, ps[i]);
         // In a Starfighter mode a rock stops a bolt as it does a torpedo (sfordnance.js): it bursts there, harmless.
         // (not a lane ship's: shotStrike)
         const rock = this.starfighterMode && !store.lane[row] ? coverHit(this, x0, y0, z0, x1, y1, z1) : -1;
@@ -8208,7 +8198,7 @@ export class World {
     if (friends && friends.length) this.sortFriendHitters(friends, teams.size);
     if (friends) {
       const edge = HIT_CELL * 4;
-      (this.shotSieve ||= new ShotSieve()).build(H, hitters, hitters.length, HIT_SHAPES, HULL_FRAME, besideHull, this.min.x - edge, this.min.y - edge, this.max.x + edge, this.max.y + edge);
+      (this.shotSieve ||= new ShotSieve()).build(H, hitters, hitters.length, HIT_SHAPES, this.min.x - edge, this.min.y - edge, this.max.x + edge, this.max.y + edge);
     }
     const split = teams.size > 0 && teams.size <= HIT_TEAMS;
     if (split) this.fileHitters((this.hitByTeam ||= new HitGrid(HIT_CELL)), H.ownList, teams.size);
