@@ -308,7 +308,7 @@ const records = new Uint8Array(buf, 0, len);
 // --- the copy's step runs only what is listed; the host's news, the page's screens and its events run anything
 {
   for (const k of COPY_RUNS) assert.equal(typeof World.prototype[k], 'function', k + ' is listed, and the simulation has no such method');
-  for (const k of ['spawn', 'kill', 'destroyHardpoint', 'damage', 'scan', 'updateWeapons', 'updateGarrison', 'placeStartingSpawns', 'updateHeal', 'updateCapture', 'addCredits', 'completeBuild', 'respawnDue', 'startHyperOut'])
+  for (const k of ['spawn', 'kill', 'destroyHardpoint', 'damage', 'scan', 'updateWeapons', 'updateGarrison', 'placeStartingSpawns', 'updateCapture', 'addCredits', 'completeBuild', 'respawnDue', 'startHyperOut'])
     assert.ok(typeof World.prototype[k] === 'function' && !COPY_RUNS.has(k), k + ' is for the host');
   // What one of them calls is listed too, unless it has a place-holder (hookClient) or is the host's: each such call is
   // here with why it may do nothing. A new one fails until it is listed on either side.
@@ -324,7 +324,7 @@ const records = new Uint8Array(buf, 0, len);
     pilotHandoverDue: "the host's: its list is filled by kill, which the copy never runs"
   };
   // updateUnit and damage run for the pilot's craft too, from their place-holders
-  const UNIT = ['addCredits', 'completeBuild', 'finishConstruction', 'pullPools', 'scan', 'updateCapture', 'updateGarrison', 'updateHeal', 'updateSelfHeal', 'updateShip', 'updateSwarm', 'updateTurret', 'updateWeapons'];
+  const UNIT = ['addCredits', 'completeBuild', 'finishConstruction', 'pullPools', 'scan', 'updateCapture', 'updateGarrison', 'updateSelfHeal', 'updateShip', 'updateSwarm', 'updateTurret', 'updateWeapons'];
   for (const k of UNIT) OFF[k] = 'for ships, stations and squadrons, or what the host works out and sends';
   const off = new Map();
   for (const k of [...COPY_RUNS, 'updateUnit', 'damage', 'ionStun'])

@@ -17,14 +17,15 @@ const WORKSHOP = process.env.SWR_WORKSHOP || path.join(GAME_DIR, '..', '..', 'wo
 const FOTR = '1976399102',
   TR = '1125571106',
   EAWR = '1770851727',
-  BFC = '2712013423';
+  BFC = '2712013423',
+  AOTR = '1397421866';
 
 const GAME = process.argv[2];
 if (!GAME) {
   // one process per game: its data is loaded once per process
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...[FOTR, TR, EAWR, BFC].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
+  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf engines: ok (${have.join(', ')})`);
   process.exit(0);
@@ -83,7 +84,8 @@ for (const [name, u] of craft) {
     slack = size * 0.06;
   const open = engineNozzlesForUnit(u, 1, hasEffect),
     closed = engineNozzlesForUnit(u, 0, hasEffect);
-  assert(open.length >= 1 && open.length <= 7, `${name} has ${open.length} engines`);
+  const maxEng = GAME === AOTR && name === 'Millennium_Falcon' ? 12 : 7;
+  assert(open.length >= 1 && open.length <= maxEng, `${name} has ${open.length} engines`);
   assert.equal(closed.length, open.length, `${name}: as many engines with its S-foils closed`);
   for (const p of [...open, ...closed]) {
     const at = `${name}: an engine at ${[p.x, p.y, p.z].map(v => v.toFixed(1)).join(', ')}`;
@@ -163,6 +165,18 @@ const known = {
     Fang_Fighter: [6, 'proxy'],
     Skipray_Blastboat: [1, 'proxy'],
     Millennium_Falcon: [5, 'glow']
+  },
+  [AOTR]: {
+    R_X_Wing: [4, 'proxy'],
+    R_Y_Wing: [2, 'proxy'],
+    R_A_Wing: [6, 'proxy'],
+    R_B_Wing: [4, 'proxy'],
+    E_TIE_Fighter: [2, 'glow'],
+    E_TIE_Interceptor: [2, 'glow'],
+    U_StarViper: [4, 'proxy'],
+    U_Skipray: [1, 'proxy'],
+    Slave_I: [7, 'proxy'],
+    Millennium_Falcon: [12, 'proxy']
   }
 }[GAME];
 for (const [name, want] of Object.entries(known)) {
@@ -202,7 +216,8 @@ const cards = {
   },
   [FOTR]: { Eta2_Actis: [[2], [1]] },
   [EAWR]: {},
-  [BFC]: {}
+  [BFC]: {},
+  [AOTR]: {}
 }[GAME];
 for (const [name, [inMode, elsewhere]] of Object.entries(cards)) {
   assert.deepEqual(corners(craft.get(name), true), inMode, `${name}'s corners in a Starfighter mode`);
