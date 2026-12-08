@@ -69,7 +69,7 @@ function battle(map, facs, seed = 5) {
   const w = new S.World({ scene: new THREE.Scene(), fx: nothing, audio: nothing, map });
   Object.assign(w, { modelOpts: { headless: true }, artReady: () => true, fotgAI: true, onEvent() {} });
   facs.forEach((f, i) => w.addPlayer(new S.Player(i, w.addTeam(new S.Team(i, f)), { human: false, credits: 0, color: new THREE.Color(1), difficulty: 'medium', name: 'P' + i })));
-  const sf = (w.starfighterMode = new StarfighterMode(w, 'bf2_fleet_battle'));
+  const sf = (w.starfighterMode = new StarfighterMode(w, 'bf2_fleet_battle', { moreShips: true }));
   sf.init();
   return { w, sf, sides: [...sf.teamState.values()] };
 }
