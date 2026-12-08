@@ -20,10 +20,10 @@ for (const kind of Object.keys(SF_MODES))
 assert.deepEqual(sfOptionGroups('flash_action', { multiplayer: true }), []);
 assert.equal(sfOptionGroups('deep_strike').length, 1, 'on your own the role is picked elsewhere');
 const fleet = st => sfSetupOptions({ ...SF_OPTION_DEFAULTS, ...st }, 'bf2_fleet_battle');
-assert.deepEqual(fleet({}), { squads: 84 });
-assert.deepEqual(fleet({ fbSquads: 32, fbNoCommand: true, fbFewerShips: true, fbNoBackdrop: true }), { squads: 32, noBackdrop: true, noCommand: true, fewerShips: true });
-assert.deepEqual(fleet({ fbSquads: 32, fbHalfBackdrop: true }), { squads: 32, halfBackdrop: true });
-assert.deepEqual(fleet({ fbSquads: 32, fbHalfBackdrop: true, fbNoBackdrop: true }), { squads: 32, noBackdrop: true });
+assert.deepEqual(fleet({}), { squads: 64 });
+assert.deepEqual(fleet({ fbSquadrons: 32, fbNoCommand: true, fbMoreShips: true, fbNoBackdrop: true }), { squads: 32, noBackdrop: true, noCommand: true, moreShips: true });
+assert.deepEqual(fleet({ fbSquadrons: 32, fbHalfBackdrop: true }), { squads: 32, halfBackdrop: true });
+assert.deepEqual(fleet({ fbSquadrons: 32, fbHalfBackdrop: true, fbNoBackdrop: true }), { squads: 32, noBackdrop: true });
 // Background battle: Full, Half or None, one at a time; the battles after a vote keep it, whatever mode comes between.
 {
   const ticks = sfOptionGroups('bf2_fleet_battle').find(g => g.title === 'Background battle').ticks,
@@ -42,9 +42,11 @@ assert.deepEqual(fleet({ fbSquads: 32, fbHalfBackdrop: true, fbNoBackdrop: true 
   ticks[0].pick(st, true);
   assert.deepEqual(shown(), [true, false, false]);
 }
-assert.equal(sfSquadsPerSide('bf2_fleet_battle', { squads: 64 }), 64);
-assert.equal(sfSquadsPerSide('bf2_fleet_battle', { squads: 1000 }), 84, 'a count the mode does not have');
-assert.deepEqual(sfOptionsIn({ fbSquads: 'x', fbNoCommand: true, other: 1 }), { ...SF_OPTION_DEFAULTS, fbNoCommand: true });
+assert.equal(sfSquadsPerSide('bf2_fleet_battle', { squads: 84 }), 84);
+assert.equal(sfSquadsPerSide('bf2_fleet_battle', { squads: 1000 }), 64, 'a count the mode does not have');
+assert.deepEqual(sfOptionsIn({ fbSquadrons: 'x', fbNoCommand: true, other: 1 }), { ...SF_OPTION_DEFAULTS, fbNoCommand: true });
+assert.equal(sfOptionsIn({ fbFewer: true }).fbSquadrons, 32, 'fewer squadrons picked in an earlier build');
+assert.equal(sfOptionsIn({ fbFewer: true, fbSquadrons: 84 }).fbSquadrons, 84);
 assert.deepEqual(sfSetupOptions({ dsVariant: 'station' }, 'deep_strike', 1), { attackerTeam: 1, variant: 'station' });
 assert.equal(sfSetupOptions({}, 'flash_action'), undefined);
 console.log('sf options ok');

@@ -3234,6 +3234,10 @@ async function boot() {
       ...(params.has('sfmode') && sfModeKey(params.get('sfmode')) === 'deep_strike'
         ? { sfOptions: { attackerTeam: params.get('dsrole') === 'defend' ? 1 : 0, ...(params.get('dsvariant') ? { variant: params.get('dsvariant') } : {}) } }
         : {}),
+      // Fleet Battle testing: &fbsquads=84|32 sets the squadrons a side, &fbmore the larger fleets.
+      ...(params.has('sfmode') && sfModeKey(params.get('sfmode')) === 'bf2_fleet_battle' && (params.has('fbsquads') || params.has('fbmore'))
+        ? { sfOptions: { ...(params.has('fbsquads') ? { squads: +params.get('fbsquads') } : {}), ...(params.has('fbmore') ? { moreShips: true } : {}) } }
+        : {}),
       teamFactions: params.has('sfmode') ? sfPicks([getTeam1(), getTeam2()], FACTIONS) : [getTeam1(), getTeam2()],
       players: players.map(p => ({ ...p, ...(mptest && p.human ? { peer: 0, name: 'Test' } : {}) })),
       // (?sfmode=academy starts Flight Academy as its menu button does: its own two sides, one pilot and one AI)

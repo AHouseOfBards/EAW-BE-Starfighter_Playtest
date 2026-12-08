@@ -27,7 +27,7 @@ export const SF_MODES = {
   bf2_fleet_battle: {
     label: 'Fleet Battle',
     title: 'FLEET BATTLE',
-    squads: 84,
+    squads: 64,
     // the counts a set-up may ask for (sfOptions.squads)
     sizes: [84, 64, 32],
     // Its fleets of real-size capital ships need a large map.
