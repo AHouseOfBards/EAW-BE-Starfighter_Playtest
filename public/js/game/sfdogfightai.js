@@ -1836,8 +1836,52 @@ function burstAllowsFire(fg, profile, dt) {
  * or `null` if vanilla fallback should handle this fighter.
  */
 export function evaluateFotGFlightAI(world, u, dt, ctx) {
-  const dir = evaluateDirective(world, u, dt, ctx);
   const fg = getFotgState(u);
+  if (!world.starfighterMode || !ctx.squad) return decide(world, u, fg, dt, ctx);
+  // (between decisions it flies and fires by its last one, every step)
+  const since = (fg.thinkDt || 0) + dt,
+    held = fg.held;
+  if (held && since < THINK_MOST && !thinksNow(world, ctx.squad, ctx.tgt)) {
+    fg.thinkDt = since;
+    if (held.fireAt?.dead) held.fireAt = null;
+    return held;
+  }
+  fg.thinkDt = 0;
+  return (fg.held = decide(world, u, fg, since < THINK_MOST ? since : dt, ctx));
+}
+
+// In a Starfighter mode a squadron far from every pilot decides every second step, and one further still every third:
+// too far off for the pilot to see a difference. The pilots are the people flying, on whichever page, each where
+// their craft is (or was, until they fly again). The craft of a squadron decide on the same step, as they go by each
+// other. With nobody flying yet, every craft decides every step, and one sent at a ship always does.
+const THINK_FAR = 3500,
+  THINK_FURTHER = 6000,
+  THINK_MOST = 0.15; // (seconds: a longer gap is a craft that was not being decided, and starts afresh)
+function thinksNow(world, squad, tgt) {
+  if (squad.sfThinkAt === world.time) return squad.sfThinks;
+  squad.sfThinkAt = world.time;
+  let near = Infinity;
+  for (const p of pilotPlaces(world).values()) near = Math.min(near, (p.x - squad.x) ** 2 + (p.y - squad.y) ** 2);
+  const at = squad.order?.kind === 'attack' && squad.order.target ? squad.order.target : tgt,
+    strikes = !!at && !at.isSquad && !at.isFighter;
+  const every = strikes || near === Infinity || !(near > THINK_FAR ** 2) ? 1 : near > THINK_FURTHER ** 2 ? 3 : 2;
+  return (squad.sfThinks = every === 1 || (Math.round(world.time * 30) + (squad.id || 0)) % every === 0);
+}
+
+// Where each person flying is, by player, gathered once a step.
+function pilotPlaces(world) {
+  const places = (world._sfPilots ||= new Map());
+  if (world._sfPilotsAt === world.time || !world.possessedByPlayer?.size) return places;
+  world._sfPilotsAt = world.time;
+  for (const [player, id] of world.possessedByPlayer) {
+    const u = id && world.units.find(x => x.id === id);
+    if (u && !u.dead) places.set(player, { x: u.x, y: u.y });
+  }
+  return places;
+}
+
+function decide(world, u, fg, dt, ctx) {
+  const dir = evaluateDirective(world, u, dt, ctx);
   if (dir && world.starfighterMode) {
     clearArrivals(world, u, dir, ctx.top);
     avoidScenery(world, u, fg, dir);
