@@ -3,11 +3,12 @@
 // the whole of it is one draw of a few thousand corners. The pictures are taken a few a frame while the battle opens. Only
 // the few that look largest are drawn as models, as many as a set number of triangles allows.
 import * as THREE from 'three';
-import { buildModel, getModelData, lighting, updateBillboards } from '../model.js';
+import { buildModel, getModelData, instanceable, lighting, updateBillboards } from '../model.js';
 import { db } from '../gamedata.js';
 import { sfShipScale } from './sfshipscale.js';
 import { unitTeamColor } from './teamcolor.js';
 import { ICONIC, KNOWN, shipAt } from './sfbackdrop.js';
+import { mergeableGeometry, mergeGeometries, mergeKey } from './landinstances.js';
 
 const SLOTS = ['capital', 'cruiser', 'frigate', 'escortFrigate', 'carrier', 'corvette'];
 const SHEET = 2048, // the width of the sheet all the pictures are on,
@@ -562,8 +563,44 @@ export class SfBackdropArt {
       o.geometry.boundingSphere || o.geometry.computeBoundingSphere();
       ball.copy(o.geometry.boundingSphere).applyMatrix4(o.matrix);
       reach = Math.max(reach, ball.center.length() + ball.radius);
-      holder.add(o);
     }
+    // The solid parts that share a look (material and draw order) are one mesh: each part was a draw of its own, and a
+    // mod's ship has hundreds. (See-through parts keep their own order among themselves; the kind keeps what it merged.)
+    const groups = new Map(),
+      shown = [];
+    for (const o of parts) {
+      const m = o.material;
+      // (only the rigid, solid looks the world's own ships are drawn in batches of)
+      if (Array.isArray(m) || !instanceable.has(m) || o.isSkinnedMesh || o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) {
+        shown.push(o);
+        continue;
+      }
+      const key = m.id + ':' + o.renderOrder;
+      let g = groups.get(key);
+      if (!g) groups.set(key, (g = []));
+      g.push(o);
+    }
+    const kept = (kind.merged ||= new Map());
+    for (const g of groups.values()) {
+      const names = Object.keys(g[0].geometry.attributes),
+        same = g.length > 1 ? g.filter(o => mergeableGeometry(o.geometry, names)) : [];
+      for (const o of g) if (same.length < 2 || !same.includes(o)) shown.push(o);
+      if (same.length < 2) continue;
+      const mats = same.map(o => o.matrix),
+        key = g[0].material.id + '|' + mergeKey(same, mats);
+      let geometry = kept.get(key);
+      if (!geometry) {
+        kept.set(key, (geometry = mergeGeometries(same, mats)));
+        geometry.computeBoundingSphere();
+      }
+      const one = new THREE.Mesh(geometry, g[0].material);
+      one.renderOrder = g[0].renderOrder;
+      one.frustumCulled = false;
+      shown.push(one);
+    }
+    parts.length = 0;
+    parts.push(...shown);
+    for (const o of parts) holder.add(o);
     for (const o of [holder, ...parts]) {
       o.layers.set(layer);
       o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false;

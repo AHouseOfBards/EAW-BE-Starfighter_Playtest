@@ -2262,7 +2262,8 @@ export class Renderer {
     const sp = this.sprites;
     sp.begin();
     this.ownSprites.begin();
-    const ps = this.particles;
+    const ps = this.particles,
+      drag = Math.exp(-dt * 1.5);
     let n = 0;
     for (let i = 0; i < ps.length; i++) {
       const p = ps[i];
@@ -2271,8 +2272,7 @@ export class Renderer {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
-      const k = p.age / p.life,
-        drag = Math.exp(-dt * 1.5);
+      const k = p.age / p.life;
       p.vx *= drag;
       p.vy *= drag;
       p.vz *= drag;
@@ -2608,7 +2608,10 @@ export class Renderer {
           }
         }
         if (u.turrets.length) this.aimTurrets(u, dt);
-        if (u.model && u.model.billboards.length) updateBillboards(u.model, cam, !!world?.starfighterMode);
+        // (a unit's glows that face the camera are turned only while it is in view: turning them poses the whole model
+        // again, and off screen that shows nowhere; it is turned the frame it comes into view)
+        if (u.model && u.model.billboards.length && (!world.starfighterMode || shotShown(u.x, u.y, u.z || 0, (u.visualRadius || 50) * 2 + 100)))
+          updateBillboards(u.model, cam, !!world?.starfighterMode);
         if (u.shieldMesh) {
           const on = !!u.abilities?.some(s => s.active && s.def.kind === 'DEFEND');
           if (u.shieldMesh.visible !== on) u.shieldMesh.visible = on;
