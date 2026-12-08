@@ -35,8 +35,8 @@ export const BF2_CORVETTE_TICKETS = 15;
 // courses are laid beside whichever enemy courses are furthest from a fight.
 // (a side's dreadnoughts, where its row has them, take some of its flagships' places: bf2FleetLanes; `iconic` courses
 // are always the side's best-known capital ship, its row's first: sffactions.js `iconic`)
-const FLEET = { flagship: 14, iconic: 12, heavy: 14, frigate: 14, cruiser: 6 };
-const FEWER = { flagship: 7, iconic: 6, heavy: 7, frigate: 7, cruiser: 3 }; // (with the set-up's `fewerShips`)
+const FLEET = { flagship: 7, iconic: 6, heavy: 7, frigate: 7, cruiser: 3 };
+const MORE = { flagship: 14, iconic: 12, heavy: 14, frigate: 14, cruiser: 6 }; // (with the set-up's `moreShips`)
 const SUPPORT = 0.2;
 // Courses: how far a ship flies along one, how steeply it may climb or dive, how many are tried for each ship, and how
 // far from the middle height they are spread.
@@ -548,7 +548,7 @@ export const bf2Methods = {
 
   // How many ships of each class a side has.
   bf2Classes() {
-    return this.options?.fewerShips ? FEWER : FLEET;
+    return this.options?.moreShips ? MORE : FLEET;
   },
 
   // The fleets' courses, clear of the command ships' places in `command`, and those.

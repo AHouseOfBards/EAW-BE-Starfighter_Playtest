@@ -2046,7 +2046,7 @@ async function openStaging(args) {
               ...(st.type === 'bf2_fleet_battle'
                 ? [
                     ['Squadrons', `${sfSquadsPerSide(st.type, sfSetupOptions(st, st.type))} a side`],
-                    ['Capital ships', st.fbFewerShips ? 'Fewer' : 'All'],
+                    ['Capital ships', st.fbMoreShips ? '60 a side' : '30 a side'],
                     ['Command ships', st.fbNoCommand ? no : yes],
                     ['Background battle', st.fbNoBackdrop ? 'None' : st.fbHalfBackdrop ? 'Half' : 'Full'],
                     ['Layout', st.fbLines ? 'Battle lines' : 'Melee']
