@@ -60,7 +60,7 @@ import {
 import { simRandom } from './simrandom.js';
 import { skillOf, opponentDifficulty, DIFFICULTY } from './sfdifficulty.js';
 import { diminishedHit, normalDamage } from './diminishing.js';
-import { tacticalCost, padCost, buildListTag } from './tacticalrules.js';
+import { tacticalCost, padCost, buildListTag, runsAutomatically, HEAL_DEFAULT_STYLE } from './tacticalrules.js';
 import { collisionOf, extentBoxOf, meshHit, meshHitNormal, solidOf } from './collmesh.js';
 import {
   CAT,
@@ -195,6 +195,7 @@ const DOG_CELL = 400,
   PAIR_CONE = Math.PI / 2,
   RUN_CONE = Math.PI / 4,
   IDLE_NEAR = 90,
+  IDLE_SLOT_REACHED = 20,
   IDLE_CELL = 120;
 const DEG = Math.PI / 180;
 const FACE_SLACK = 10 * DEG;
@@ -531,6 +532,8 @@ const ambientDelay = type => {
     hi = Math.max(0, type.num('SFXEvent_Ambient_Moving_Max_Delay_Seconds', 0));
   return hi > lo ? rand(lo, hi) : lo;
 };
+// A fighter-flown unit with no minimum speed (Min_Speed 0) can stand still; real fighters always keep flying.
+const stopsWhenIdle = fighter => !(fighter.minSpeed > 0);
 const flownThrough = u => (u.isField ??= isFieldType(u.type) || (u.isStructure && !u.type.behaviors().has('SPACE_OBSTACLE')));
 
 const shadowModels = new WeakMap();
@@ -1420,6 +1423,7 @@ export class Unit {
           .filter(Boolean)
           .map(c => c.toUpperCase());
       (this.heals ||= []).push({
+        style: heal.val('Activation_Style'),
         range: heal.num('Heal_Range', 0),
         percent: heal.num('Heal_Percent', 0),
         amount: heal.num('Heal_Amount', 0),
@@ -6415,6 +6419,7 @@ export class World {
   }
 
   updateHeal(u, dt, h = u.heal) {
+    if (!runsAutomatically(h.style, 'space', HEAL_DEFAULT_STYLE)) return;
     if ((h.timer -= dt) > 0) return;
     h.timer = h.interval;
     // (a joined page shows the repairs, but the health it mends is the host's: sfnetclient.js)
@@ -9091,7 +9096,7 @@ export class World {
             s.goal = p;
           } else about = p;
         }
-      } else if (ord.kind === 'idle' && s.home) {
+      } else if (ord.kind === 'idle' && s.home && !stopsWhenIdle(lead)) {
         if (dist2(lead, s.home) > IDLE_NEAR * IDLE_NEAR * 4) {
           mode = 'move';
           s.goal = s.home;
@@ -9578,7 +9583,25 @@ export class World {
       }
       want = top;
     }
-    if (mode === 'idle' && s && !tgt) {
+    if (mode === 'idle' && s && !tgt && stopsWhenIdle(u)) {
+      // A ship that flies like a fighter but has no minimum speed (Min_Speed 0, as some mods give corvettes and
+      // carriers) brakes and holds where it is when idle, as in the original game, instead of circling a spot.
+      form = false;
+      const ahead = Math.max(50, u.speed / Math.max(0.1, u.turnRate));
+      gx = u.x + Math.cos(u.heading) * ahead;
+      gy = u.y + Math.sin(u.heading) * ahead;
+      want = 0;
+      if (lead !== u) {
+        const slotX = lead.x + Math.cos(lead.heading) * (u.slot.x - lead.slot.x) - Math.sin(lead.heading) * (u.slot.y - lead.slot.y),
+          slotY = lead.y + Math.sin(lead.heading) * (u.slot.x - lead.slot.x) + Math.cos(lead.heading) * (u.slot.y - lead.slot.y),
+          distance = Math.hypot(slotX - u.x, slotY - u.y);
+        if (distance > IDLE_SLOT_REACHED) {
+          gx = slotX;
+          gy = slotY;
+          want = Math.min(top, Math.sqrt(2 * (F.thrust || u.accel) * distance));
+        }
+      }
+    } else if (mode === 'idle' && s && !tgt) {
       const c = s.about || lead,
         m = Math.max(1, Math.hypot(lead.x - c.x, lead.y - c.y));
       if (lead !== u) {

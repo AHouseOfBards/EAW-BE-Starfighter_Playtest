@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { db, selectionBoxColors } from '../gamedata.js';
 import { getModelData, buildModel, setAdditiveOverlayBias } from '../model.js';
 import { BeaconView } from './beacons.js';
-import { iconUrl, iconCanvasRect, iconAtlas, iconOpaque, drawIcon } from '../icons.js';
+import { iconUrl, iconCanvasRect, iconAtlas, iconOpaque, drawIcon, tintCanvas, cssRgb } from '../icons.js';
 import { nativeAbilityIcon } from './nativeabilityicons.js';
 import { loadTextureCanvas } from '../dds.js';
 import { buildCost, buildTime, isUpgradeType, isSquadronType, isCompanyType, companySpaceUnits, spacePop, reinforcePop, hiddenInJump, directState, PILOT_HANDOVER_S } from './sim.js';
@@ -15,7 +15,7 @@ import { ids } from './commands.js';
 import { encodeDirectState } from './spacebattlehooks.js';
 import { showLiveScoreboard, hideLiveScoreboard } from './sfscoreboard.js';
 import { CommandBar } from './hud.js';
-import { ACTIONS, pressed, held, groupKey, withKey, bothButtonsRotate, keysOf, keyName, edgePan, mouseBind, scrollScale, actionAllowed } from './keybinds.js';
+import { ACTIONS, pressed, held, groupKey, withKey, bothButtonsRotate, keysOf, keyName, edgePan, mouseBind, scrollScale, fastScrollFactor, actionAllowed } from './keybinds.js';
 import { AcademyLessons } from './sfacademyui.js';
 // The flight keys that are held rather than pressed (keybinds.js FLIGHT_*)
 // Seconds left on a battle clock that are called out; how often (ms) a tail and leaving the battle sound at most, and
@@ -3782,7 +3782,8 @@ export class UI {
       });
       this.beaconView.update(w.beacons.live(w.time).filter(b => b.owner.team === this.player.team));
     }
-    const pan = rig.dist * 0.9 * dt * scrollScale();
+    // space Battlefront keeps Shift for its own controls, so its deploy overview pans at the normal pace
+    const pan = rig.dist * 0.9 * dt * scrollScale() * (this.game.spaceShooter ? 1 : fastScrollFactor(k));
     let px = 0,
       py = 0;
     if (held(k, 'SCROLL_LEFT')) px -= 1;
@@ -4473,11 +4474,7 @@ export class UI {
         const tc = t.getContext('2d');
         tc.scale(pr, pr);
         art(r, 0, 0, n, n, tc);
-        tc.globalCompositeOperation = 'multiply';
-        tc.fillStyle = color;
-        tc.fillRect(0, 0, n, n);
-        tc.globalCompositeOperation = 'destination-in';
-        art(r, 0, 0, n, n, tc);
+        tintCanvas(tc, t.width, t.height, cssRgb(tc, color));
         c.drawImage(t, pad + inset, pad + inset, n, n);
       };
       c.globalAlpha = alpha * (bar ? bar.alpha : 1);
