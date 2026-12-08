@@ -4,30 +4,30 @@
     <meta charset="utf-8" />
     <script src="js/consolelog.js"></script>
     <script src="js/keycodefallback.js"></script>
-    <title>Empire at War: Browser Edition</title>
+    <title>Empire at War Browser Edition, Starfighter Playtest</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <link rel="icon" href="favicon.ico" sizes="48x48" />
     <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192" />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
     <link rel="manifest" href="manifest.webmanifest" />
-    <meta name="apple-mobile-web-app-title" content="EaW BE" />
+    <meta name="apple-mobile-web-app-title" content="EaW Playtest" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="theme-color" content="#010307" />
     <meta
       name="description"
-      content="Play Star Wars: Empire at War and Forces of Corruption in your browser: space and land skirmish, galactic conquest and online multiplayer, running on your own copy of the game. Nothing to install."
+      content="Fly starfighters in Star Wars: Empire at War, in Flash Action, Fleet Battle and Deep Strike, alone or online, running in your browser on your own copy of the game."
     />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Empire at War: Browser Edition" />
-    <meta property="og:title" content="Empire at War: Browser Edition" />
+    <meta property="og:site_name" content="Empire at War Browser Edition, Starfighter Playtest" />
+    <meta property="og:title" content="Empire at War Browser Edition, Starfighter Playtest" />
     <meta
       property="og:description"
-      content="Play Star Wars: Empire at War and Forces of Corruption in your browser: space and land skirmish, galactic conquest and online multiplayer, running on your own copy of the game. Nothing to install."
+      content="Fly starfighters in Star Wars: Empire at War, in Flash Action, Fleet Battle and Deep Strike, alone or online, running in your browser on your own copy of the game."
     />
-    <meta property="og:url" content="https://playeaw.com/" />
-    <meta property="og:image" content="https://playeaw.com/icons/share.jpg" />
+    <meta property="og:url" content="https://ahouseofbards.github.io/EAW-BE-Starfighter_Playtest/" />
+    <meta property="og:image" content="https://ahouseofbards.github.io/EAW-BE-Starfighter_Playtest/icons/share.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Empire at War: Browser Edition, the Imperial and Rebel emblems side by side" />
@@ -1138,11 +1138,11 @@
       <header>
         <div class="kicker">Star Wars</div>
         <h1>Empire at War</h1>
-        <div class="sub"><span id="subName">Forces of Corruption</span> · in the browser</div>
+        <div class="sub"><span id="subName">Forces of Corruption</span> · Starfighter Playtest</div>
         <div class="credit">
           Created by Glenn332
           <div id="kofi"><a class="ask" href="https://ko-fi.com/Z4S429CUIG" target="_blank" rel="noopener">Support me on Ko-fi</a></div>
-          <a class="repo" href="https://github.com/Glenn332/Empire-At-War-Browser-Edition" target="_blank" rel="noopener">
+          <a class="repo" href="https://github.com/AHouseOfBards/EAW-BE-Starfighter_Playtest" target="_blank" rel="noopener">
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path
                 d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"
@@ -1180,22 +1180,6 @@
           <div id="storeNote" class="store"></div>
         </div>
         <a id="play" class="launch hidden" href="play.html">Launch</a>
-      </section>
-
-      <section class="mod-box">
-        <h2 class="rail">Game</h2>
-        <div class="edition" role="radiogroup" aria-label="Which game to play" id="edition">
-          <button type="button" role="radio" data-edition="foc">
-            Forces of Corruption<small>The expansion, over the base game</small>
-          </button>
-          <button type="button" role="radio" data-edition="eaw">Empire at War<small>The original game alone</small></button>
-        </div>
-        <p id="editionStatus" class="status"></p>
-        <p class="note">
-          Both are played from the same copy of the game: the folder or archive below holds them both. Each keeps its own saves. Mods are
-          almost always made for Forces of Corruption, so running the original usually does not work with mods: turn them off below when you
-          play it.
-        </p>
       </section>
 
       <section class="mod-box">
@@ -1412,8 +1396,7 @@
     </script>
     <script type="module">
       window.swrStarted = true;
-      import { startServiceWorker, packInfo, importPack, fileStream, removePack, assetsAvailable, ensureOriginal } from './js/pack.js';
-      import { EDITIONS, edition, setEdition } from './js/edition.js';
+      import { startServiceWorker, packInfo, importPack, fileStream, removePack, assetsAvailable } from './js/pack.js';
       import {
         supported as modsSupported,
         archivesSupported,
@@ -1444,7 +1427,6 @@
         restoreLocal
       } from './js/mods.js';
       import { inApp, appSetup, appPickFolder } from './js/localfolder.js';
-      import { desktopStrip } from './js/appupdate.js';
 
       const $ = id => document.getElementById(id);
 
@@ -2052,50 +2034,6 @@
         box.addEventListener('change', save);
         box.addEventListener('input', save);
       }
-      async function showEdition() {
-        const now = edition();
-        for (const b of $('edition').querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.edition === now));
-        $('subName').textContent = EDITIONS.find(e => e.id === now).name;
-        const on = foldersSupported() || archivesSupported() ? (await listMods().catch(() => [])).filter(m => m.on) : [];
-        $('editionStatus').textContent =
-          now === 'eaw' && on.length
-            ? `${on.length === 1 ? 'A mod is' : on.length + ' mods are'} turned on below: with the original game ${on.length === 1 ? 'it' : 'they'} will most likely not work.`
-            : '';
-        $('editionStatus').className = 'status bad';
-      }
-      $('edition').addEventListener('click', async e => {
-        const b = e.target.closest('button[data-edition]');
-        if (!b || busy || b.dataset.edition === edition()) return;
-        if (b.dataset.edition === 'eaw') {
-          const info = await packInfo(),
-            own = foldersSupported() ? await getGame().catch(() => null) : null;
-          if (!own && info && !info.eaw) {
-            busy = true;
-            $('editionStatus').className = 'status';
-            try {
-              const say = t => {
-                $('editionStatus').textContent = t;
-              };
-              if (!(await ensureOriginal(say))) {
-                $('editionStatus').className = 'status bad';
-                say(
-                  'This archive has no GameData folder, so it holds Forces of Corruption only. Import an archive of the whole game folder to play the original.'
-                );
-                return;
-              }
-            } catch (err) {
-              $('editionStatus').className = 'status bad';
-              $('editionStatus').textContent = 'Could not read the archive: ' + err.message;
-              return;
-            } finally {
-              busy = false;
-            }
-          }
-        }
-        setEdition(b.dataset.edition);
-        showEdition();
-      });
-      showEdition();
 
       const mb = n => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : (n / 1048576).toFixed(0) + ' MB');
       const status = (text, cls = '') => {
@@ -2532,7 +2470,6 @@
         $('modStatus').className = 'status ' + cls;
       };
       async function showMods() {
-        showEdition();
         const el = $('mods');
         el.replaceChildren();
         $('addMod').classList.toggle('hidden', !foldersSupported());
@@ -3043,7 +2980,6 @@
       }
       showMods();
       findLocal();
-      desktopStrip();
       if (modsSupported())
         nameMods().then(
           changed => changed && showMods(),

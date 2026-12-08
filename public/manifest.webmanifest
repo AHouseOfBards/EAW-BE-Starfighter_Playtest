@@ -1,7 +1,7 @@
 {
-  "name": "Empire at War: Browser Edition",
-  "short_name": "EaW BE",
-  "description": "Empire at War in the browser, running on your own copy of the game data",
+  "name": "Empire at War Browser Edition, Starfighter Playtest",
+  "short_name": "EaW Playtest",
+  "description": "Fly starfighters in Star Wars: Empire at War, in Flash Action, Fleet Battle and Deep Strike, alone or online, running in your browser on your own copy of the game.",
   "id": "./",
   "start_url": "./",
   "scope": "./",
