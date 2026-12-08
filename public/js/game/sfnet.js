@@ -39,7 +39,10 @@ export class SfNet {
     this.shots = [];
     this.snapAt = 0;
     this.modeAt = 0;
-    this.flagAt = 0;
+    this.modeShare = -1; // (the share of the sides and pilots last gone over: hostStep)
+    this.snapBuf = null; // (what snapshotFor writes the ships into, and its view)
+    this.snapView = null;
+    this.flagShare = -1; // (the share of the ships whose marks were last looked over: hostStep)
     this.modeSent = new Map();
     this.flagSent = new Map();
     this.hpSent = new Map();
