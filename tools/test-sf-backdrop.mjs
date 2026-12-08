@@ -122,7 +122,7 @@ for (const name of ['one', 'two', 'three']) {
     d.frame(t);
     top = top.map((v, k) => Math.max(v, count[k]));
   }
-  assert.ok(top[0] < 12000 && top[1] < 5000 && top[2] < 10000, `at most ${top}`);
+  assert.ok(top[0] < 12000 && top[1] < 7000 && top[2] < 10000, `at most ${top}`);
   console.log(`battle lines: ${l.ships.length} ships (${of(0)} and ${of(1)}), ${formed.length} formed up, ${long.length} firing across, up to ${top} glows, bolts, smoke`);
 }
 

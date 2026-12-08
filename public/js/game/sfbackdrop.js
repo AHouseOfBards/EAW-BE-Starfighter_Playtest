@@ -41,7 +41,7 @@ const FRONT = {
   bend: 2200, // and how far that middle winds
   along: 62000, // how far it runs each way
   rear: [12500, 58000], // how far behind the front the fleets stand
-  guns: 0.4, // of the ships that stand, this many fire across it
+  guns: 0.6, // of the ships that stand, this many fire across it
   range: 52000
 };
 
@@ -168,7 +168,7 @@ export function layBackdrop(seed, min, max, { lengths = [SIZES, SIZES], fame = [
         turn = heading + 0.05 * around(),
         s = { x: x + ahead * (row + slant * k + 260 * around()), y: y + k * gap + 200 * around(), z: z + up + 240 * around() };
       if (!clear(s.x, s.y, s.z) || list.some(o => Math.abs(o.x - s.x) < ALIKE && Math.hypot(o.x - s.x, o.y - s.y, (o.z - s.z) * 1.5) < (o.length + length) * 0.5)) return;
-      list.push({ ...s, spot, side, kind, length, dx: Math.cos(turn), dy: Math.sin(turn), dz: 0, roll: 0.03 * around(), far, slow, phase, foe: -1, every: 9 + 9 * random(), burns: random() < 0.04 ? 1 : 0 });
+      list.push({ ...s, spot, side, kind, length, dx: Math.cos(turn), dy: Math.sin(turn), dz: 0, roll: 0.03 * around(), far, slow, phase, foe: -1, every: 7 + 8 * random(), burns: random() < 0.04 ? 1 : 0 });
     };
     const large = 2 + Math.floor(3 * random()),
       small = 3 + Math.floor(4 * random());
@@ -398,7 +398,9 @@ export class SfBackdrop {
       busy = spot ? 0.45 + 0.5 * (0.5 + 0.5 * Math.sin((t * TAU) / spot.busy + spot.turn)) : 0.3,
       // (the large ships' guns throw heavier bolts, and more of them)
       heavy = s.length > 1400 ? 1.6 : 1,
-      long = BOLT_LENGTH * heavy,
+      // (those fired across the front are seen from much further off)
+      wide = BOLT_WIDTH * heavy * (s.long ? 1.8 : 1),
+      long = BOLT_LENGTH * heavy * (s.long ? 1.8 : 1),
       last = Math.floor(t / s.every);
     for (let turn = last; turn >= 0 && turn * s.every > t - s.every - flight - 2; turn--) {
       if (chance(i, turn) > busy) continue;
@@ -416,7 +418,7 @@ export class SfBackdrop {
         if (age <= flight) {
           const head = age / flight,
             tail = Math.max(0, head - long / d);
-          this.bolts.add(x + ex * tail, y + ey * tail, z + ez * tail, x + ex * head, y + ey * head, z + ez * head, BOLT_WIDTH * heavy, tint[0], tint[1], tint[2]);
+          this.bolts.add(x + ex * tail, y + ey * tail, z + ez * tail, x + ex * head, y + ey * head, z + ez * head, wide, tint[0], tint[1], tint[2]);
         } else {
           const fade = 1 - (age - flight) / 0.3;
           this.glows.add(x + ex, y + ey, z + ez, (90 + 70 * (1 - fade)) * heavy, 1, 0.75, 0.45, fade);
