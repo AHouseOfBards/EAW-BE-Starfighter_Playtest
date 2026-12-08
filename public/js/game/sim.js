@@ -1751,21 +1751,28 @@ export class Unit {
     // A fighter's rest pose is its attack pose (S-foils open). Its DEPLOY clip folds them into the
     // locked cruise pose, so it only plays while Lock S-foils is on; a model built mid-lock starts folded.
     if (this.isFighter) {
-      if (this.abilities?.some(s => s.active && s.def.kind === 'SPOILER_LOCK') && this.playAnim('DEPLOY')) this.anim.time = this.anim.anim.duration;
+      if (this.abilities?.some(s => s.active && s.def.kind === 'SPOILER_LOCK') && this.playAnim('DEPLOY', { whole: this.foilsWhole() }))
+        this.anim.time = this.anim.anim.duration;
     } else this.playAnim('IDLE', { loop: true, random: true });
   }
 
   // `reverses` names the clip this one undoes (DEPLOY/UNDEPLOY): when that clip is still playing, the new one
   // starts at the mirrored point so a quick re-toggle turns the parts back instead of snapping, as the engine does.
-  playAnim(kind, { loop = false, random = false, reverses = null, index = 0 } = {}) {
+  playAnim(kind, { loop = false, random = false, reverses = null, index = 0, whole = false } = {}) {
     const a = this.model && getALA(animName(this.modelFile || '', kind, index));
     if (!a) return false;
     let time = random ? Math.random() * a.duration : 0;
     const p = this.anim;
     if (reverses && p && !p.done && p.anim.duration > 0 && p.anim === getALA(animName(this.modelFile || '', reverses)))
       time = Math.max(0, Math.min(a.duration, a.duration * (1 - p.time / p.anim.duration)));
-    this.anim = new AnimState(this.model, a, { loop, time });
+    this.anim = new AnimState(this.model, a, { loop, time, whole });
     return true;
+  }
+
+  // In the Starfighter modes the S-foils fold all the way, to their clips' last frames: opening from one frame short of
+  // closed would snap them across that frame.
+  foilsWhole() {
+    return !!this.world?.starfighterMode;
   }
 
   // Whether the S-foils are still moving: its DEPLOY or UNDEPLOY clip is playing.
