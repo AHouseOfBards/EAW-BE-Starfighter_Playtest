@@ -2760,6 +2760,7 @@ class Game {
     this.sfCopy?.sync();
     this.renderer.render(this.world, this.paused ? 0 : real * this.speed, g => this.spaceShooter?.overlay(g) || this.ui.drawOverlay(g));
     if (this.world.starfighterMode && !this.paused) (this.craftStock ||= new CraftStock(this.world, this.renderer)).frame(now, performance.now() - now);
+    if (starfighter) steady.worked(performance.now() - now);
     diag.end();
   }
 }
