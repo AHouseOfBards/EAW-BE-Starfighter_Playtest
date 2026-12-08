@@ -174,6 +174,7 @@ const _proj = new THREE.Matrix4(),
   _v4 = new THREE.Vector4(),
   _cam = new THREE.Vector3();
 
+let geoIds = 0;
 export class GPURenderer {
   static async open(wait = START_WAIT_MS) {
     let late = false;
@@ -273,6 +274,7 @@ export class GPURenderer {
     this.instBufs = new WeakMap();
     this.framedAt = new WeakMap();
     this.geoSeen = new WeakMap();
+    this.geoId = ++geoIds;
     this.matState = new WeakMap();
     this.modules = new Map();
     this.pipelines = new Map();
@@ -1709,9 +1711,15 @@ export class GPURenderer {
   geometryOf(pipe, geometry) {
     const names = pipe.vertex,
       attrs = geometry.attributes;
-    let byGeo = this.geoSeen.get(geometry);
-    if (!byGeo) this.geoSeen.set(geometry, (byGeo = new Map()));
-    let seen = byGeo.get(names);
+    // (what it was last drawn with is kept on it: nearly always the same again)
+    const last = geometry.gpuLast;
+    let byGeo = null,
+      seen = last && last.by === this.geoId && last.names === names ? last : null;
+    if (!seen) {
+      byGeo = this.geoSeen.get(geometry);
+      if (!byGeo) this.geoSeen.set(geometry, (byGeo = new Map()));
+      seen = byGeo.get(names);
+    }
     if (seen) {
       let same = true;
       for (let i = 0; i < names.length; i++) {
@@ -1721,7 +1729,10 @@ export class GPURenderer {
           break;
         }
       }
-      if (same) return seen.buffer;
+      if (same) {
+        geometry.gpuLast = seen;
+        return seen.buffer;
+      }
     }
     let sig = '';
     for (const [n] of names) {
@@ -1772,11 +1783,16 @@ export class GPURenderer {
       g.attrs = names.map(([n]) => attrs[n]);
       g.versions = names.map(([n]) => attrs[n] && attrs[n].version);
     }
-    byGeo.set(names, {
+    if (!byGeo) byGeo = this.geoSeen.get(geometry);
+    const now = {
+      by: this.geoId,
+      names,
       attrs: names.map(n => attrs[n[0]]),
       versions: names.map(n => attrs[n[0]] && attrs[n[0]].version),
       buffer: g.buffer
-    });
+    };
+    byGeo.set(names, now);
+    geometry.gpuLast = now;
     return g.buffer;
   }
 

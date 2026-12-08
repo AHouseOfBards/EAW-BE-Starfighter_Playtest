@@ -292,7 +292,7 @@ export class SfBackdropArt {
       H = BAND * FINE,
       on = this.targets.map(() => new Uint8Array(W * H * 4));
     if (r.isWebGLRenderer) this.targets.forEach((t, i) => r.readRenderTargetPixels(t, 0, 0, W, H, on[i]));
-    else for (let i = 0; i < 2; i++) await r.readRenderTargetPixelsAsync(this.targets[i], 0, 0, W, H, on[i]);
+    else for (let i = 0; i < 2 && !this.gone; i++) await r.readRenderTargetPixelsAsync(this.targets[i], 0, 0, W, H, on[i]);
     if (this.gone) return;
     const [black, white] = on,
       out = this.sheet,
@@ -469,7 +469,12 @@ export class SfBackdropArt {
     holder.matrixAutoUpdate = false;
     holder.add(inst.root);
     inst.syncFromBones();
-    holder.traverse(o => o.layers.set(layer));
+    // (its parts never move against each other, and the backdrop pass alone works out where they are)
+    holder.traverse(o => {
+      o.layers.set(layer);
+      if (o.matrixAutoUpdate) o.updateMatrix();
+      o.matrixAutoUpdate = false;
+    });
     return holder;
   }
 

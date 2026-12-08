@@ -41,7 +41,7 @@ export const COPY_RUNS = new Set([
   'launchPoint', 'launch', 'firedOn', 'pulseDone', 'spendShot', 'beam',
   // shots in flight, what they strike, and how that looks and sounds (damage is put back, hookClient)
   'addShot', 'alignShotRows', 'updateProjectiles', 'seekTarget', 'seekTake', 'jammed', 'shotEnded', 'shotFliesOn',
-  'shotHidden', 'shotStore', 'shotStrike', 'shotStruck', 'makeHitGrid', 'sortFriendHitters', 'fileHitters', 'fileEveryHitter', 'razable', 'cullOf',
+  'shotHidden', 'shotStore', 'shotStrike', 'shotStruck', 'makeHitGrid', 'shotsReach', 'sortFriendHitters', 'fileHitters', 'fileEveryHitter', 'razable', 'cullOf',
   'meshStep', 'meshStepNormal', 'sceneryStepNormal', 'areaDamage', 'blastHit', 'blastSurface', 'delayed', 'applyDamage',
   'damageProxies', 'damageRate', 'defenseOf', 'healthVoice', 'ionHit', 'ionImmune', 'noteIon'
 ]);
