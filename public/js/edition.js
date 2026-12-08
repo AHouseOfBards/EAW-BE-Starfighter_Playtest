@@ -5,12 +5,9 @@ export const EDITIONS = [
   { id: 'eaw', name: 'Empire at War' }
 ];
 
+// This build plays Forces of Corruption only.
 export function edition() {
-  try {
-    return localStorage.getItem(KEY) === 'eaw' ? 'eaw' : 'foc';
-  } catch {
-    return 'foc';
-  }
+  return 'foc';
 }
 
 export function setEdition(id) {

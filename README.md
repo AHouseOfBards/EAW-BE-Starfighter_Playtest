@@ -1,162 +1,182 @@
-<p align="center">
-  <img src="https://playeaw.com/icons/share.jpg" alt="Star Wars: Empire at War - Browser Edition" width="800">
-</p>
+# Empire at War Browser Edition, Starfighter Playtest
 
-<p align="center">
-  <b><a href="https://playeaw.com">Play now at playeaw.com</a></b>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/Glenn332/Empire-At-War-Browser-Edition/releases/latest/download/EmpireAtWarBrowserEdition-setup.exe">Windows app</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/Glenn332/Empire-At-War-Browser-Edition/blob/main/progression.md">Progress</a>
-  &nbsp;·&nbsp;
-  <a href="https://discord.gg/KMv48XHfQe">Discord</a>
-</p>
+**Play it here: [ahouseofbards.github.io/EAW-BE-Starfighter_Playtest](https://ahouseofbards.github.io/EAW-BE-Starfighter_Playtest/)**
 
-<p align="center">
-  <a href="https://ko-fi.com/Z4S429CUIG"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a>
-  <a href="https://discord.gg/KMv48XHfQe"><img src="public/icons/discord-button.svg" alt="Join our Discord"></a>
-</p>
+Fly starfighters in the space battles of *Star Wars: Empire at War*, alone or online. It runs in your browser on your
+own copy of the game.
 
-# Empire at War: Browser Edition
+## What's new in this playtest
 
-*Star Wars: Empire at War* came out in 2006, and *Forces of Corruption* followed it. Nearly twenty years on, people
-still play them, and the modding community keeps them alive with huge total-conversion mods. The original engine has
-not kept up. It is 32-bit and single-threaded, and it was built for the hardware of its day. Large mod battles can
-bring a modern PC to its knees.
+- Three Starfighter modes, Flash Action, Fleet Battle and Deep Strike, alone or online, with the base game,
+  *Thrawn's Revenge*, *Fall of the Republic*, *Empire at War Remake* or *Star Wars Battlefront Commander GCW*. (The
+  last is new, and its balance is still being tuned.)
+- Flight Academy, a solo tutorial that teaches one control at a time.
+- Enemy and ally starfighter AI has been overhauled to fly like real pilots, and it scales with the difficulty you
+  select.
+- In Fleet Battle, starfighters fight between two full-size fleets, 30 ships a side led by each faction's best-known
+  capital ships, with 32 squadrons a side (or 16, in the advanced options).
+- Chase and cockpit views while you fly, plus eight cinematic cameras, such as an orbit and a fly-by.
+- Hardcore, the hardest AI difficulty: sharper AI pilots, craft that go down in a few hits, deadly crashes and a
+  minimal HUD.
+- Craft with missiles show a second lead marker, a violet diamond, where to aim them.
 
-This project brings the game back on a new engine that runs in your browser. It reads your own copy of the game, so
-you get the same units, maps, models, sounds, scripts and AI, and it is built to keep big battles running smoothly.
+## Coming next
 
-## Where to play
+Five updates are planned after launch. The order may change as I test. Finished items stay on the list, crossed out.
 
-- **In the browser:** go to [playeaw.com](https://playeaw.com). Use Chrome, Edge, Brave or Firefox on a computer.
-- **As a Windows app:** [download the installer](https://github.com/Glenn332/Empire-At-War-Browser-Edition/releases/latest/download/EmpireAtWarBrowserEdition-setup.exe).
-  The app finds your Steam install and your Workshop mods by itself, and it updates itself.
+**Update 1**
 
-You need your own copy of *Star Wars: Empire at War - Gold Pack* (the base game and *Forces of Corruption*), for
-example from Steam. Nothing of the game is hosted or shipped here. On first start, you point the game at your
-installed game folder. You can also import the folder once as a single archive, which works in every browser and
-lets you play offline afterwards. The start page walks you through both options.
+- ~~Eight cinematic cameras.~~
+- ~~Hardcore difficulty.~~
+- ~~A lead marker for missiles.~~
+- Every controller button can be remapped.
+- A desktop app for the browser edition.
 
-## What you can play
+**Update 2**
 
-- **Space skirmish:** the original maps, factions, units, heroes, abilities and HUD, against the computer or
-  friends.
-- **Land skirmish:** ground battles with reinforcement points, buildings, garrisons and turrets.
-- **Galactic conquest:** the campaigns and the galaxy map, with invasions that lead into real space and land
-  battles. This mode is still in progress.
-- **Multiplayer:** internet and LAN games through the original lobby screens, including saving a multiplayer game.
-- **Mods:** Steam Workshop and local mods load the way the original loads them, and you can stack several in your
-  own order. Fixes are made in the engine, never for one particular mod.
+- New Mode: Aces · a one-on-one duel against another player or an AI of your choice.
+- New mods: *Age of Legends*, *Awakening of the Rebellion*, *Revan's Revenge* and ~~*Star Wars Battlefront Commander GCW*~~.
+- Pilot stats.
+- New Flight Academy lessons.
 
-[progression.md](progression.md) shows exactly what is finished, what is partial and what is still missing.
+**Update 3**
 
-## Built for big battles
+- New Mode: Last Stand · one squadron against endless waves.
+- New mods: *Republic at War*, *Humanity's Retaliation* and *Phoenix Rising*.
+- More scripted events in Fleet Battle.
+- Ships take visible damage as the battle goes on.
+- Spectator mode and replays.
+- Host Configurable Ships used in battles.
 
-The point is to play battles the original engine struggles with:
+**Update 4**
 
-- Hundreds of ships and fighters at once. The built-in benchmark starts at 100 against 100 and goes up to 400 ships
-  per side.
-- Hot paths such as route planning and the soldiers' animation run in WebAssembly. The space battle can step on a
-  thread of its own, apart from the drawing.
-- Rendering uses WebGL or WebGPU, with instancing and batching, so dense mod battles stay fluid.
-- Press **F2** in any battle or on the galaxy map to see frame times live.
+- New Mode: Racing.
+- Larger multiplayer battles.
 
-## Faithful to the original
+**Update 5**
 
-The engine is new code, not a port of the original executable. It behaves like the original because it reads the
-same files and follows the same rules: the XML unit database, the `.meg` archives, the models and animations,
-particles, maps, the Lua story and AI scripts, the audio events and the game's own dialogs. Where the original's
-behaviour is not obvious from its data, it is worked out from how the original engine does it. Where something is
-still our own approximation, the progress list says so.
+- Starfighter modes in *Empire at War: Revised*.
+- New Mode: Story Campaign · ten missions that play in the base game and every supported mod.
 
-## Controls
+## What you need
 
-The controls are the same as the original:
+- Your own copy of *Star Wars: Empire at War Gold Pack* (with *Forces of Corruption*), for example from Steam.
+  Nothing from the game is hosted here.
+- A computer with Chrome, Edge, Brave or Firefox.
+- A mouse and keyboard, or a controller.
 
-| | |
-|---|---|
-| Left click / drag | select, box-select (Shift adds, double click selects the same type) |
-| Right click | move, or attack what is under the cursor |
-| Ctrl + right click | attack-move |
-| M / T / F / G / X | move, attack, attack-move, guard, stop |
-| WASD / arrows / screen edge / middle-drag | pan |
-| Wheel / Q, E | zoom / rotate |
-| Ctrl + middle-drag | turn and tilt the camera, also on the galaxy map (remap it under Controls → Other) |
-| Ctrl+1…9, 1…9 | set / recall a control group |
-| P, + / - | pause, game speed |
-| Esc | cancel, deselect, menu |
+## Link your game
 
-## For developers
+1. Open the link above.
+2. Click **Choose your game folder** and pick the folder the game is installed in. On Steam it is usually
+   `C:\Program Files (x86)\Steam\steamapps\common\Star Wars Empire at War`.
+3. If your browser can't open that folder, the start page shows two other ways in, step by step.
 
-It is plain JavaScript modules on three.js, with no build step needed to run it.
+## Add a mod
 
-```bash
-npm install
-npm start
-```
+You can play the Starfighter modes with the base game or with one of these mods:
 
-This starts a development server on http://localhost:8377/. It serves the game data straight out of an install next
-to this folder (`../Star Wars Empire at War`) or from `SWR_GAME=<path>`. Add `--mod <path>` to lay a mod over it.
+| Mod | Steam Workshop folder |
+| --- | --- |
+| Thrawn's Revenge | `...\steamapps\workshop\content\32470\1125571106` |
+| Fall of the Republic | `...\steamapps\workshop\content\32470\1976399102` |
+| Empire at War Remake | `...\steamapps\workshop\content\32470\1770851727` |
+| Star Wars Battlefront Commander GCW | `...\steamapps\workshop\content\32470\2712013423` |
 
-Some useful addresses:
+Subscribe to the mod on Steam. On the start page, click **Add a mod folder**, pick the mod's folder and turn the mod
+on. Only factions with a full Starfighter roster are offered in the Starfighter menus.
 
-- `play.html?autostart&faction=Empire&enemy=Rebel&map=KUAT` skips the setup screen.
-- `play.html?mode=land` starts a land battle.
-- `play.html?benchmark=100` starts the space benchmark, and `play.html?mode=land&benchmark=30` the land one.
-- `viewer.html?model=EV_STARDESTROYER.ALO` opens the model viewer.
+Firefox has no **Add a mod folder** button: it can't open a folder the way Chrome, Edge and Brave can. Use one of
+those browsers to play with a mod.
 
-Other commands:
+## How to play
 
-| Command | What it does |
-|---|---|
-| `npm run wasm` | rebuild the WebAssembly modules from `wasm/` |
-| `npm run build:prod` | build the site into `dist/` |
-| `npm run deploy:prod` | build and publish the site and the multiplayer lobby (`lobby/`) to Cloudflare |
-| `npm run app` | build the desktop app for the system it runs on (`src-tauri/`, Tauri; Windows, macOS or Linux) |
-| `npm run app:android` | build the Android app (an APK; needs JDK 17, `ANDROID_HOME` and `NDK_HOME`; `-- --debug` for a test build, `-- --tester` for a release APK signed with the SDK debug key to share with testers) |
+Open **Starfighter Command** from the main menu.
 
-The code lives in a few places:
+- **Single Player:** pick Flash Action, Fleet Battle or Deep Strike, then choose a map and your faction.
+- **Flight Academy:** start the tutorial. It needs no setup and asks you to confirm before it starts.
+- **Multiplayer:** host a battle or join one (see below).
 
-- `public/` is the whole site.
-- `public/js/` holds the file formats, rendering and audio.
-- `public/js/game/` holds the simulation, AI, HUD, land battles and galactic conquest.
-- `tools/` has Node helpers and tests.
+Before each launch, pick your craft in the **Hangar**: four free craft, two Elite craft for 500 Battle Points (BP) and
+two Heroes for 2,200 or 2,800 BP.
 
-## Use of AI
+### Flight Academy
 
-This project is AI-assisted. I use AI to:
+Learn how to fly, one control at a time. Each lesson starts only when you have used the control from the one before.
+Then you put it all to use against a target ship and a drone fighter.
 
-- study how the original engine behaves, which is where it helps the most,
-- write functions, from editor autocomplete to fully generated functions,
-- write most of the automated tests,
-- write git commit messages.
+### The three modes
 
-Implementation is done with Anthropic's Claude models and testing with OpenAI's GPT models.
+- **Flash Action.** Win the opening dogfight to attack first, then destroy the enemy frigates and their flagship. Kills
+  and damage raise your side's morale, and enough morale takes the offense from the other side. Up to 10 squadrons a
+  side, for up to 20 minutes.
+- **Fleet Battle.** Dogfight in the middle of two full-size fleets of 30 ships a side. Each side starts with 500
+  tickets (250 with 16 squadrons). It loses 5 for each full squadron of starfighters shot down and 15 for each of its
+  corvettes. The first side to run out loses; after 20 minutes, the side with more tickets wins. 32 squadrons a side,
+  or 16 in the advanced options, on large maps only.
+- **Deep Strike.** Attack or defend one target: a lone flagship, a starbase or a convoy of six transports. The attackers
+  have limited tickets to break through its cruisers or escorts and destroy it before it escapes or help arrives.
+  Bomber strikes do most of the damage, so protect your side's and intercept the enemy's. In a convoy raid, one
+  transport that escapes wins it for the defenders. Up to 5 squadrons a side.
 
-I inspect and test every generated function myself, and everything that ships is my responsibility. Game behaviour
-is checked by hand against the original game and against the mods people have sent me, and automated tests guard
-against regressions.
+### Controls
 
-The project has no generated assets. Every model, texture, sound and voice line comes from your own copy of the game.
+| Action | Keyboard and mouse | Controller |
+| --- | --- | --- |
+| Aim | Mouse | Right stick |
+| Fire blasters | Left mouse button | RT |
+| Fire torpedo or missile (or a linked shot / ion shot on craft without them) | Right mouse button | RB |
+| Throttle up / down | W / S | Left stick up / down |
+| Roll left / right | A / D | Left stick left / right |
+| Afterburner boost | Shift | L3 (hold) |
+| Level out | R | B |
+| Target ahead / target nearest enemy | T / E | LT / LB + LT |
+| Target my attacker / cycle targets | G / F | - |
+| Cycle target hardpoints | Q | A |
+| Toggle S-foils | X | X |
+| Camera view: chase, cockpit | C | Y |
+| Cinematic cameras | Hold N, then 0-9 | LB + D-pad left / right |
+| Look behind (hold) | B | R3 |
+| Look around (hold) | - | LB + right stick |
+| Speed preset | - | LB + A |
+| Wingmen: attack my target, cover me, form up | 1, 2, 3 | D-pad up, down, left |
+| Wingmen: cycle spacing, cycle formation | 4, 5 | LB + D-pad up or down, D-pad right |
+| Hero ability (Hero craft) | Z | LB + RB |
+| Invert pitch | I | LB + X |
+| Hide / show HUD | H | LB + Y |
+| Show all controls | K | View |
+| Pause (solo) | P or Space | Menu |
+| Scoreboard, online (hold) | P | Menu, or LB + View |
+| Options menu | Esc | LB + Menu |
+| Chat (multiplayer) | Enter | - |
 
-## License
+Controller buttons are named as on an Xbox controller.
 
-Copyright (C) 2026 Glenn332
+You can change the flying keys in the keyboard options, on the **Flight Controls** page.
 
-The engine's code is free software: you can redistribute it and/or modify it under the terms of the GNU General
-Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option)
-any later version. It is distributed in the hope that it will be useful, but without any warranty. See
-[LICENSE](LICENSE) for the full text.
+## Join a battle (multiplayer)
 
-Bundled libraries keep their own licenses: three.js and Fengari are MIT (`public/vendor/three/LICENSE`,
-`public/vendor/fengari/LICENSE`), and the FFmpeg core is GPL-2.0-or-later (`public/vendor/ffmpeg/COPYING.GPLv2`,
-source in `public/vendor/ffmpeg/SOURCE.md`).
+1. Open **Starfighter Command** from the main menu, then **Multiplayer**.
+2. **To join a battle:** pick any Starfighter battle in the list and click **Join**. You can join a battle
+   while it is already being fought, pick your craft in the Hangar and jump straight in.
+3. **To host a battle:** click **Host a Battle**, choose a Starfighter mode, a map and your faction, and start. The
+   battle begins at once and appears in the game list for other pilots to join.
+4. Up to 16 pilots can fly in one battle (up to 8 a side in Flash Action and Fleet Battle, or 5 a side in Deep Strike).
+   Have the same mod, and the same load order, turned on as the host.
 
-## Legal
+You can't watch a Starfighter battle as a spectator without flying in it.
 
-This is a non-commercial fan project. It is not affiliated with or endorsed by Lucasfilm, Disney, Petroglyph or
-Electronic Arts. *Star Wars*, *Star Wars: Empire at War* and its game data are © and ™ Lucasfilm Ltd. / Petroglyph.
-The license above covers only this project's own code. It grants no rights to the game, its data, or the Star Wars
-names and trademarks. The engine contains none of the original game's code or data; you need your own copy of the
-game to play.
+## Known issues
+
+- Firefox can't add a mod folder (see [Add a mod](#add-a-mod)). The base game works in every browser listed above.
+
+## Report a problem
+
+To report a bug, or something that feels wrong in a battle,
+[open an issue](https://github.com/AHouseOfBards/EAW-BE-Starfighter_Playtest/issues/new). Say which mode, faction and
+craft you were flying, whether you were solo or online, and which mod you had on (if any).
+
+## The full game
+
+The full *Empire at War: Browser Edition*, with space and land skirmish, galactic conquest and multiplayer, is at
+[playeaw.com](https://playeaw.com).
