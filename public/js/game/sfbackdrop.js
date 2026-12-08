@@ -15,6 +15,10 @@ const SHIPS = 2200,
   BOLT_LENGTH = 420,
   BOLT_WIDTH = 16,
   FLAK = 6; // bursts going on in a fight at once
+// (how many there are in a whole one: render.js lays half as many for a half one)
+export const BACKDROP_SHIPS = SHIPS,
+  BACKDROP_OUTER = OUTER,
+  BACKDROP_CRAFT = CRAFT;
 
 // The layers of it, one over another: their middle heights, how far up and down a fight may be from that, and their shares of
 // the ships. Those further up or down than OVER also lie right over and under the map.

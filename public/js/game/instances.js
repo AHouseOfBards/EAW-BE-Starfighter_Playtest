@@ -122,7 +122,12 @@ export class Instances {
         n: 0,
         cap: 0,
         im: null,
-        tint: null
+        tint: null,
+        // (every pool has all its fields from the start, so the loops over them see one shape)
+        pid: undefined,
+        compiling: undefined,
+        fadeTwin: null,
+        fars: null
       };
       this.size(p, 8);
       byGeo.set(mesh.geometry, p);

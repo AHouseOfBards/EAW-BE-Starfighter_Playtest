@@ -22,6 +22,8 @@ assert.equal(sfOptionGroups('deep_strike').length, 1, 'on your own the role is p
 const fleet = st => sfSetupOptions({ ...SF_OPTION_DEFAULTS, ...st }, 'bf2_fleet_battle');
 assert.deepEqual(fleet({}), { squads: 84 });
 assert.deepEqual(fleet({ fbSquads: 32, fbNoCommand: true, fbFewerShips: true, fbNoBackdrop: true }), { squads: 32, noBackdrop: true, noCommand: true, fewerShips: true });
+assert.deepEqual(fleet({ fbSquads: 32, fbHalfBackdrop: true }), { squads: 32, halfBackdrop: true });
+assert.deepEqual(fleet({ fbSquads: 32, fbHalfBackdrop: true, fbNoBackdrop: true }), { squads: 32, noBackdrop: true });
 assert.equal(sfSquadsPerSide('bf2_fleet_battle', { squads: 64 }), 64);
 assert.equal(sfSquadsPerSide('bf2_fleet_battle', { squads: 1000 }), 84, 'a count the mode does not have');
 assert.deepEqual(sfOptionsIn({ fbSquads: 'x', fbNoCommand: true, other: 1 }), { ...SF_OPTION_DEFAULTS, fbNoCommand: true });
