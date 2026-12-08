@@ -399,11 +399,11 @@ export class SfBackdropArt {
     }
     const outs = this.outs,
       far = this.far,
-      [a, b, c, d] = sides || NO_SIDES,
-      ax = a.normal.x, ay = a.normal.y, az = a.normal.z, ac = a.constant,
-      bx = b.normal.x, by = b.normal.y, bz = b.normal.z, bc = b.constant,
-      cx = c.normal.x, cy = c.normal.y, cz = c.normal.z, cc = c.constant,
-      dx = d.normal.x, dy = d.normal.y, dz = d.normal.z, dc = d.constant;
+      [s0, s1, s2, s3] = sides || NO_SIDES,
+      p0x = s0.normal.x, p0y = s0.normal.y, p0z = s0.normal.z, p0c = s0.constant,
+      p1x = s1.normal.x, p1y = s1.normal.y, p1z = s1.normal.z, p1c = s1.constant,
+      p2x = s2.normal.x, p2y = s2.normal.y, p2z = s2.normal.z, p2c = s2.constant,
+      p3x = s3.normal.x, p3y = s3.normal.y, p3z = s3.normal.z, p3c = s3.constant;
     for (let i = 0, o = 0; i < n; i++) {
       const was = outs[i],
         x = C[i * 4],
@@ -413,7 +413,7 @@ export class SfBackdropArt {
       // (as inSides: out when wholly behind any of the four side planes)
       const out =
         turn > 0 &&
-        (ax * x + ay * y + az * z + ac < r || bx * x + by * y + bz * z + bc < r || cx * x + cy * y + cz * z + cc < r || dx * x + dy * y + dz * z + dc < r);
+        (p0x * x + p0y * y + p0z * z + p0c < r || p1x * x + p1y * y + p1z * z + p1c < r || p2x * x + p2y * y + p2z * z + p2c < r || p3x * x + p3y * y + p3z * z + p3c < r);
       outs[i] = out ? 1 : 0;
       // (the far ones a quarter of them a frame: nothing of it shows)
       if (out || (turn && !was && far[i] && (i + turn) % 4 && !tiles[i].model)) {
