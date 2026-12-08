@@ -85,10 +85,11 @@ function chance(a, b, c = 0) {
 // only the best-known kinds come side by side, as far as that can be had: rows and stacks of them look made. Past all that a ring of far fights, at every
 // height, closes the view. `seed` is the battle's own, and with it
 // each battle has its ships in other places, and its thick and thin sides, heights and layers. `lengths` are each side's ships'
-// lengths to pick from (units, shortest first), `fame` how often each of them comes (1: as any other), `floors` the planets and moons under the battle ({ x, y, r, top }), which no
-// ship is put in. With `lines` it is two fleets facing each other across a front instead (FRONT): the fights are all along that,
+// lengths to pick from (units, shortest first), `fame` how often each of them comes (1: as any other), `floors` the planets and moons under the battle ({ x, y, r, top }) and
+// `solids` the map's other things as balls ({ x, y, z, r }: planets, moons, stations, rocks and the like, wherever they are), which no
+// ship, its drift or the craft about it reaches into. With `lines` it is two fleets facing each other across a front instead (FRONT): the fights are all along that,
 // and behind it each side's ships stand formed up, some of them firing across.
-export function layBackdrop(seed, min, max, { lengths = [SIZES, SIZES], fame = [], floors = [], ships = SHIPS, outer = OUTER, craft = CRAFT, lines = false } = {}) {
+export function layBackdrop(seed, min, max, { lengths = [SIZES, SIZES], fame = [], floors = [], solids = [], ships = SHIPS, outer = OUTER, craft = CRAFT, lines = false } = {}) {
   const random = randomFrom(seed),
     cx = (min.x + max.x) / 2,
     cy = (min.y + max.y) / 2,
@@ -103,8 +104,19 @@ export function layBackdrop(seed, min, max, { lengths = [SIZES, SIZES], fame = [
     // (the layers clear of where pilots can fly stay so)
     layers = LAYERS.map(l => ({ ...l, z: l.z + (Math.abs(l.z) > OVER ? Math.sign(l.z) * 900 * random() : 700 * around()), share: l.share * (0.65 + 0.7 * random()) })),
     shares = layers.reduce((v, l) => v + l.share, 0);
-  // (a planet is a ball; 2500 leaves room for a ship and its drift)
-  const clear = (x, y, z) => (Math.abs(x - cx) > hx || Math.abs(y - cy) > hy || Math.abs(z) > OVER) && !floors.some(f => Math.hypot(x - f.x, y - f.y, z - f.top + f.r) < f.r + 2500);
+  // Whether a ship (or a fight's middle) at (x, y, z) keeps out of the map and off its things, with `reach` all round it for
+  // its length, drift and craft. (A planet is a ball; 2500 leaves room for a smaller ship and its drift, so only longer
+  // ones need more off the map.) Those of the map's things a ship could never be near are left out first.
+  const blocks = solids.filter(b => Math.abs(b.x - cx) + b.r > hx - KEEP_OUT || Math.abs(b.y - cy) + b.r > hy - KEEP_OUT || Math.abs(b.z) + b.r > OVER);
+  const clear = (x, y, z, reach = 2500) => {
+    const more = Math.max(0, reach - 2500);
+    if (!(Math.abs(x - cx) > hx + more || Math.abs(y - cy) > hy + more || Math.abs(z) > OVER + more)) return false;
+    for (const f of floors) if (Math.hypot(x - f.x, y - f.y, z - f.top + f.r) < f.r + reach) return false;
+    for (const b of blocks) if (Math.hypot(x - b.x, y - b.y, z - b.z) < b.r + reach) return false;
+    return true;
+  };
+  // (a ship's half length, its drift both ways and the craft about it)
+  const reachOf = (length, far) => length / 2 + far + 1500;
   const list = [],
     spots = [];
   // One of `side`'s kinds from `from` to `to` of the way up its sizes; its best-known ships also where the largest go.
@@ -171,7 +183,7 @@ export function layBackdrop(seed, min, max, { lengths = [SIZES, SIZES], fame = [
         length = sizes[kind],
         turn = heading + 0.05 * around(),
         s = { x: x + ahead * (row + slant * k + 260 * around()), y: y + k * gap + 200 * around(), z: z + up + 240 * around() };
-      if (!clear(s.x, s.y, s.z) || list.some(o => Math.abs(o.x - s.x) < ALIKE && Math.hypot(o.x - s.x, o.y - s.y, (o.z - s.z) * 1.5) < (o.length + length) * 0.5)) return;
+      if (!clear(s.x, s.y, s.z, reachOf(length, far)) || list.some(o => Math.abs(o.x - s.x) < ALIKE && Math.hypot(o.x - s.x, o.y - s.y, (o.z - s.z) * 1.5) < (o.length + length) * 0.5)) return;
       list.push({ ...s, spot, side, kind, length, dx: Math.cos(turn), dy: Math.sin(turn), dz: 0, roll: 0.03 * around(), far, slow, phase, foe: -1, every: 7 + 8 * random(), burns: random() < 0.04 ? 1 : 0 });
     };
     const large = 2 + Math.floor(3 * random()),
@@ -232,9 +244,10 @@ export function layBackdrop(seed, min, max, { lengths = [SIZES, SIZES], fame = [
         if (!like) break;
       }
       const { kind, way3 } = best,
-        length = sizes[kind];
-      if (!clear(s.x, s.y, s.z) || by.some(o => Math.hypot(o.x - s.x, o.y - s.y, (o.z - s.z) * 1.5) < (o.length + length) * 0.5)) return;
-      list.push({ ...s, spot, side, kind, length, ...way3, roll: 0.14 * around(), far: far * (0.6 + 0.8 * random()), slow, phase: phase + around(), foe: -1, every: 2.4 + 4 * random(), burns: random() < 0.2 ? 1 + Math.floor(3 * random()) : 0 });
+        length = sizes[kind],
+        drift = far * (0.6 + 0.8 * random());
+      if (!clear(s.x, s.y, s.z, reachOf(length, drift)) || by.some(o => Math.hypot(o.x - s.x, o.y - s.y, (o.z - s.z) * 1.5) < (o.length + length) * 0.5)) return;
+      list.push({ ...s, spot, side, kind, length, ...way3, roll: 0.14 * around(), far: drift, slow, phase: phase + around(), foe: -1, every: 2.4 + 4 * random(), burns: random() < 0.2 ? 1 + Math.floor(3 * random()) : 0 });
     };
     for (const side of [0, 1]) {
       const large = random() < 0.35 ? 2 : 1;

@@ -256,6 +256,40 @@ export const bf2Methods = {
     return (this.mapFloorList = list);
   },
 
+  // Every thing on the map that has a model (planets, moons, stations, rocks, wrecks and the like, in the background or
+  // not), as a ball { x, y, z, r } round it: the background battle keeps its ships out of them. (A ball round the middle of
+  // the map, as a sky would be, is left out: the battle is inside it.)
+  mapSolids() {
+    if (this.mapSolidList) return this.mapSolidList;
+    const w = this.world,
+      mx = (w.min.x + w.max.x) / 2,
+      my = (w.min.y + w.max.y) / 2,
+      boxes = new Map(),
+      list = this.mapBlocks().map(b => ({ x: b.x, y: b.y, z: b.z, r: Math.hypot(b.r, b.h) }));
+    for (const o of w.map?.objects || []) {
+      const t = o.type;
+      if (!t || !o.pos || t.bool('Is_Marker') || t.behaviors().has('MARKER')) continue;
+      if (!boxes.has(t)) {
+        const data = getModelData(t.str('Space_Model_Name')),
+          b = data && buildModel(data, { headless: true }).box;
+        boxes.set(t, b && !b.isEmpty() ? b : null);
+      }
+      const b = boxes.get(t);
+      if (!b) continue;
+      const k = t.num('Scale_Factor', 1) * (o.scale || 1),
+        sx = (b.max.x - b.min.x) / 2,
+        sy = (b.max.y - b.min.y) / 2,
+        sz = (b.max.z - b.min.z) / 2,
+        // (a ball's model fits in a ball as wide as it; anything else in one round its box's corners, however it is turned)
+        round = Math.max(sx, sy, sz) < 1.15 * Math.min(sx, sy, sz),
+        off = Math.hypot((b.max.x + b.min.x) / 2, (b.max.y + b.min.y) / 2, (b.max.z + b.min.z) / 2),
+        r = ((round ? Math.max(sx, sy, sz) : Math.hypot(sx, sy, sz)) + off) * k,
+        z = o.pos[2] + t.num('Layer_Z_Adjust', 0);
+      if (r > 0 && Math.hypot(o.pos[0] - mx, o.pos[1] - my, z) > r) list.push({ x: o.pos[0], y: o.pos[1], z, r });
+    }
+    return (this.mapSolidList = list);
+  },
+
   // The highest top of the floors (mapFloors) within `half` of the line from (x0, y0) to (x1, y1), or -Infinity.
   floorAlong(x0, y0, x1, y1, half) {
     const dx = x1 - x0,
