@@ -2354,10 +2354,30 @@ export class Renderer {
     if (world) {
       const stamp = ++this.shotStamp;
       if ((cullShots = !!world.starfighterMode)) _frustum.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+      const SX = cullShots ? world.shotStore() : null,
+        sides = _frustum.planes;
       for (const p of world.projectiles) {
         p.fxSeen = stamp;
         if (p.hidden) continue;
         const P = p.def;
+        // (a bolt that is nowhere near the view has nothing more to it once its effects are started: most of them are)
+        if (SX !== null && p.fxs !== null && !p.missile) {
+          const row = p.row,
+            x = SX.x[row],
+            y = SX.y[row],
+            z = SX.z[row],
+            model = P._shotModel,
+            reach = -(100 + p.length + p.width * laserGrow + (model && model.ready ? model.ready.reach * model.scale * (p.vfx || 1) : 0));
+          let out = false;
+          for (let i = 0; i < 4; i++) {
+            const n = sides[i].normal;
+            if (n.x * x + n.y * y + n.z * z + sides[i].constant < reach) {
+              out = true;
+              break;
+            }
+          }
+          if (out) continue;
+        }
         if (lit && hulls.length && _frustum.containsPoint(_boltAt.set(p.x, p.y, p.z))) {
           const reach = (p.missile ? SPACE_BOLT.missile : SPACE_BOLT.radius) * zk;
           let gap = Infinity,
@@ -2649,13 +2669,14 @@ export class Renderer {
           }
         }
         const flare = u.hyper && world.starfighterMode ? engineFlare(u) : 0;
-        // (in the starfighter modes, not on a ship whose model lights its own engines: the two would show as a double glow)
+        // (in the starfighter modes, not on a ship whose model lights its own engines: the two would show as a double glow;
+        // nor on one out of view)
         if (
           u.isMobile &&
           (!u.hyper || flare > 0) &&
           u.engineGlows.length &&
           !(u.isFighter && world.possessedEntityId && u.id === world.possessedEntityId) &&
-          !(world.starfighterMode && ownEngineGlow(u))
+          !(world.starfighterMode && (ownEngineGlow(u) || !shotShown(u.x, u.y, u.z || 0, (u.visualRadius || 50) * 4)))
         ) {
           const thrust = (u.retreatFlight || flare ? 1 : 0.55 + 0.45 * Math.min(1, u.speed / (u.maxSpeed || 1))) * (1 + 1.8 * flare);
           const V = u.view || u,
@@ -2857,7 +2878,7 @@ export class Renderer {
       art.mesh.layers.set(BACKDROP_LAYER);
       this.scene.add(art.mesh);
     }
-    art.near(this.sfBackdropAt, eye, this.scene, BACKDROP_LAYER);
+    art.near(this.sfBackdropAt, eye, this.scene, BACKDROP_LAYER, sides);
     art.place(this.sfBackdropAt, eye, sides);
   }
 
