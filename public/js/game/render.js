@@ -2802,7 +2802,7 @@ export class Renderer {
       // (once the battle has its two sides)
       if (mode?.kind !== 'bf2_fleet_battle' || NO_SF_BACKDROP || mode.options?.noBackdrop || !(mode.teamState.size > 1)) return;
       const glows = new SpriteBatch(12000, glowTex()),
-        bolts = new BoltBatch(5000, boltTex()),
+        bolts = new BoltBatch(7000, boltTex()),
         smoke = new SpriteBatch(10000, glowTex()),
         sides = [...mode.teamState.values()],
         teams = sides.map(s => s.team),

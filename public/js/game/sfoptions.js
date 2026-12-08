@@ -84,9 +84,11 @@ export async function sfAdvancedOptions(st, kind, { multiplayer = false } = {}) 
   if (!dlg) return false;
   const was = { ...SF_OPTION_DEFAULTS, ...st },
     tick = dlg.def.controls.find(c => c.id === 'IDC_ALLOW_HEROES'),
-    all = [];
+    all = [],
+    // where each group stands across the window, and its right edge (three: the last has the longest labels)
+    across = groups.length > 2 ? [0, 160, 325, 525] : [0, 270, 525];
   groups.forEach((group, g) => {
-    const x = tick.x + g * 270,
+    const x = tick.x + across[g],
       title = `IDC_SF_GROUP_${g}`;
     dlg.clone('IDC_SKIRMISH_CREDITS_TEXT', title, x, tick.y).style.textAlign = 'left';
     dlg.setText(title, group.title);
@@ -94,7 +96,7 @@ export async function sfAdvancedOptions(st, kind, { multiplayer = false } = {}) 
       const id = `IDC_SF_TICK_${g}_${i}`,
         el = dlg.clone('IDC_ALLOW_HEROES', id, x, tick.y + 34 + 31 * i);
       el.classList.remove('off');
-      el.style.width = '250px';
+      el.style.width = `${across[g + 1] - across[g] - 10}px`;
       dlg.setText(id, t.label);
       dlg.check(id, t.on(st), on => {
         t.pick(st, group.one || on);
