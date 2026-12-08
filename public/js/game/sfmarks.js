@@ -67,6 +67,8 @@ export const SHIP_MARKS = {
   sfHitBy: [HERE, 'the human players who have hit it, and when'],
   sfHpClaims: [HERE, "which squadron is attacking each of its hardpoints (sfdogfightai.js), and a squadron's own (sfStrikeHp)"],
   sfStrikeHp: [HERE],
+  sfThinkAt: [HERE, "when a squadron last worked out whether its craft decide this step, far from every pilot (sfThinks; sfdogfightai.js)"],
+  sfThinks: [HERE],
   // Each page's own: not sent.
   sfPiloted: [HERE, "a craft a person has flown (its loss is a pilot's death)"],
   sfAlt: [HERE, "its alternate fire: 'linked', 'ion', or null for torpedoes or missiles, worked out when first asked (sfaltfire.js)"],
