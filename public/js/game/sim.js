@@ -2754,6 +2754,9 @@ function linkedMuzzles(ms) {
   return [{ ...m, y: m.y + 1.2 }, { ...m, y: m.y - 1.2 }];
 }
 
+// How long a Starfighter battle's ship gun in a burst, with nothing it can fire on, waits before it looks again (updateWeapons).
+const SF_BURST_RETRY = 0.2;
+
 export class World {
   constructor({ scene, fx, audio, map }) {
     this.scene = scene;
@@ -6510,7 +6513,12 @@ export class World {
           fired = this.fireHardpoint(u, hp, true);
         }
       }
-      if (!fired) continue;
+      if (!fired) {
+        // (in a Starfighter battle a burst with nothing it can fire on looks again a moment later, not every step: three
+        // in four of a full Fleet Battle's target searches were such bursts)
+        if (this.starfighterMode) hp.pulseTimer = SF_BURST_RETRY;
+        continue;
+      }
       if (--hp.pulsesLeft > 0) hp.pulseTimer = hp.pulseDelay * modeDelay(hp, u.abilities);
       else {
         hp.cooldown = (rand(hp.rechargeMin, hp.rechargeMax) * u.mods.weaponDelay * rechargeDelay(hp, u.abilities)) / u.bonus.fireRate;
