@@ -337,7 +337,9 @@ export class SfBackdropArt {
       uv = new Float32Array(n * 8),
       color = new Float32Array(n * 12),
       index = new Uint32Array(n * 6);
-    this.position = new THREE.BufferAttribute(new Float32Array(n * 12), 3).setUsage(THREE.DynamicDrawUsage);
+    // (where each picture's corners are, and what else it has: the ones in view are copied from here for drawing)
+    this.corners = new Float32Array(n * 12);
+    this.looks = { uv, color };
     tiles.forEach((t, i) => {
       const u0 = (t.x + EDGE) / SHEET,
         u1 = (t.x + t.w - EDGE) / SHEET,
@@ -350,9 +352,16 @@ export class SfBackdropArt {
       index.set([0, 1, 2, 0, 2, 3].map(k => i * 4 + k), i * 6);
     });
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', this.position);
-    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    geo.setAttribute('color', new THREE.BufferAttribute(color, 3));
+    this.drawn = [
+      ['position', 3],
+      ['uv', 2],
+      ['color', 3]
+    ].map(([name, size]) => {
+      const a = new THREE.BufferAttribute(new Float32Array(n * 4 * size), size).setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute(name, a);
+      return a;
+    });
+    this.shown = new Int32Array(n).fill(-1);
     geo.setIndex(new THREE.BufferAttribute(index, 1));
     this.mesh = new THREE.Mesh(
       geo,
@@ -372,10 +381,11 @@ export class SfBackdropArt {
   }
 
   // Puts the pictures where their ships are at battle time `t`, each turned to a viewer at `eye`: those that can be within the
-  // view's side planes `sides`. The rest stay as they were, and are put right the moment they can be seen again.
+  // view's side planes `sides`. Only those are drawn. The rest stay as they were, and are put right the moment they can be
+  // seen again.
   place(t, eye, sides = null) {
     if (!this.mesh) return;
-    const p = this.position.array,
+    const p = this.corners,
       turn = (this.turns = (this.turns ?? -1) + 1),
       tiles = this.tiles,
       n = tiles.length;
@@ -404,6 +414,23 @@ export class SfBackdropArt {
       p1x = s1.normal.x, p1y = s1.normal.y, p1z = s1.normal.z, p1c = s1.constant,
       p2x = s2.normal.x, p2y = s2.normal.y, p2z = s2.normal.z, p2c = s2.constant,
       p3x = s3.normal.x, p3y = s3.normal.y, p3z = s3.normal.z, p3c = s3.constant;
+    const shown = this.shown,
+      [position, uv, color] = this.drawn,
+      P = position.array;
+    let k = 0,
+      firstNew = n;
+    const draw = i => {
+      // (a picture that takes the place of another in the list brings its own look)
+      if (shown[k] !== i) {
+        shown[k] = i;
+        if (k < firstNew) firstNew = k;
+        const { uv: u, color: c } = this.looks;
+        for (let j = 0; j < 8; j++) uv.array[k * 8 + j] = u[i * 8 + j];
+        for (let j = 0; j < 12; j++) color.array[k * 12 + j] = c[i * 12 + j];
+      }
+      for (let j = 0; j < 12; j++) P[k * 12 + j] = p[i * 12 + j];
+      k++;
+    };
     for (let i = 0, o = 0; i < n; i++) {
       const was = outs[i],
         x = C[i * 4],
@@ -417,6 +444,7 @@ export class SfBackdropArt {
       outs[i] = out ? 1 : 0;
       // (the far ones a quarter of them a frame: nothing of it shows)
       if (out || (turn && !was && far[i] && (i + turn) % 4 && !tiles[i].model)) {
+        if (!out) draw(i);
         o += 12;
         continue;
       }
@@ -424,7 +452,7 @@ export class SfBackdropArt {
         s = this.ships[tile.ship];
       shipAt(s, t, _at);
       if (tile.model && t - tile.since > NEAR_SWAP) {
-        p.fill(0, o, (o += 12));
+        o += 12;
         continue;
       }
       const dx = _at.x - eye.x,
@@ -449,14 +477,22 @@ export class SfBackdropArt {
         p[o++] = _at.y + ry * a + uy * b;
         p[o++] = _at.z + uz * b;
       }
+      draw(i);
     }
-    this.position.clearUpdateRanges();
-    this.position.addUpdateRange(0, p.length);
-    this.position.needsUpdate = true;
+    const send = (a, each, from) => {
+      if (from >= k) return;
+      a.clearUpdateRanges();
+      a.addUpdateRange(from * each, (k - from) * each);
+      a.needsUpdate = true;
+    };
+    send(position, 12, 0);
+    send(uv, 8, firstNew);
+    send(color, 12, firstNew);
+    this.mesh.geometry.setDrawRange(0, k * 6);
   }
 
-  // Draws the ships that look largest from `eye` as models in `scene`, on `layer`.
-  near(t, eye, scene, layer) {
+  // Draws the ships that look largest from `eye` as models in `scene`, on `layer`: those within the view's side planes.
+  near(t, eye, scene, layer, sides = NO_SIDES) {
     if (!this.mesh) return;
     if (!(Math.abs(t - this.lookedAt) < NEAR_LOOK)) {
       this.lookedAt = t;
@@ -495,23 +531,45 @@ export class SfBackdropArt {
     for (const tile of this.models) {
       const s = this.ships[tile.ship];
       shipAt(s, t, _at);
-      turnOf(s, tile.model.matrix).scale(_v.setScalar(tile.kind.scale)).setPosition(_at.x, _at.y, _at.z);
-      tile.model.matrixWorldNeedsUpdate = true;
+      const ship = tile.model,
+        at = turnOf(s, ship.matrix).scale(_v.setScalar(tile.kind.scale)).setPosition(_at.x, _at.y, _at.z),
+        reach = -ship.userData.reach * tile.kind.scale;
+      ship.visible = true;
+      for (let i = 0; i < 4; i++) if (sides[i].normal.x * _at.x + sides[i].normal.y * _at.y + sides[i].normal.z * _at.z + sides[i].constant < reach) ship.visible = false;
+      if (ship.visible) for (const part of ship.children) part.matrixWorld.multiplyMatrices(at, part.matrix);
     }
   }
 
   build(kind, layer) {
     const holder = new THREE.Group(),
       inst = modelOf(kind);
-    holder.matrixAutoUpdate = false;
     holder.add(inst.root);
     inst.syncFromBones();
-    // (its parts never move against each other, and the backdrop pass alone works out where they are)
-    holder.traverse(o => {
-      o.layers.set(layer);
-      if (o.matrixAutoUpdate) o.updateMatrix();
-      o.matrixAutoUpdate = false;
+    holder.updateMatrixWorld(true);
+    // Its parts never move against each other: those that show go right under it, each where it is on the ship, and only
+    // near() places them. (A ship's bones and groups were most of what the backdrop pass had to look through.)
+    const parts = [],
+      ball = new THREE.Sphere();
+    let reach = 0;
+    holder.traverseVisible(o => {
+      if (o.isMesh) parts.push(o);
     });
+    holder.clear();
+    for (const o of parts) {
+      o.clear();
+      o.removeFromParent();
+      o.matrix.copy(o.matrixWorld);
+      o.geometry.boundingSphere || o.geometry.computeBoundingSphere();
+      ball.copy(o.geometry.boundingSphere).applyMatrix4(o.matrix);
+      reach = Math.max(reach, ball.center.length() + ball.radius);
+      holder.add(o);
+    }
+    for (const o of [holder, ...parts]) {
+      o.layers.set(layer);
+      o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false;
+    }
+    holder.updateMatrixWorld = () => {};
+    holder.userData.reach = reach;
     return holder;
   }
 
