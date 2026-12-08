@@ -12,7 +12,13 @@ self.onmessage = e => {
     // (odd: the battle is changing what the helpers read)
     if (seen & 1) continue;
     Atomics.add(ctl, CTL.ACTIVE, 1);
-    if (Atomics.load(ctl, CTL.GEN) === seen) scene.work();
-    if (Atomics.sub(ctl, CTL.ACTIVE, 1) === 1) Atomics.notify(ctl, CTL.ACTIVE);
+    try {
+      if (Atomics.load(ctl, CTL.GEN) === seen) scene.work();
+    } catch (e) {
+      // (the battle stops waiting for this step's answers and tests every shot itself: sfshotjobs.js giveUp)
+      console.error('Starfighter shot helper failed', e);
+    } finally {
+      if (Atomics.sub(ctl, CTL.ACTIVE, 1) === 1) Atomics.notify(ctl, CTL.ACTIVE);
+    }
   }
 };

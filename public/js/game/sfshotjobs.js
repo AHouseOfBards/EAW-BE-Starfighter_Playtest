@@ -24,6 +24,8 @@ const SHOT = 8,
 const CHUNK = 128;
 // Fewer shots than this are not worth waking a thread for.
 const WORTH = 600;
+// How long (ms) the battle waits on its helpers before it takes them to have stopped (giveUp).
+const GIVE_UP_MS = 1000;
 
 const sharedOf = (Kind, n) => new Kind(new SharedArrayBuffer(n * Kind.BYTES_PER_ELEMENT));
 
@@ -185,6 +187,7 @@ export class ShotJobs {
     this.partsOf = new WeakMap();
     this.round = 0;
     this.full = false;
+    this.broken = false; // a helper stopped answering (giveUp)
     spawn(this.sh, n);
   }
 
@@ -285,10 +288,15 @@ export class ShotJobs {
       hitters = world._hitters,
       things = hitters.length,
       cells = sieve.width * sieve.height;
-    if (count < WORTH || count > SHOTS || things > THINGS || cells > CELLS || sieve.starts[cells] > ITEMS || !Atomics.load(ctl, CTL.READY)) return false;
-    // (a helper still at the last step's shots is let finish before anything it reads is changed)
+    if (this.broken || count < WORTH || count > SHOTS || things > THINGS || cells > CELLS || sieve.starts[cells] > ITEMS || !Atomics.load(ctl, CTL.READY)) return false;
+    // (a helper still at the last step's shots is let finish before anything it reads is changed; one that never does
+    // has stopped, and the battle tests every shot itself from then on: the same answers, only without the help)
     Atomics.add(ctl, CTL.GEN, 1);
-    for (let a; (a = Atomics.load(ctl, CTL.ACTIVE)) !== 0; ) Atomics.wait(ctl, CTL.ACTIVE, a, 5);
+    const since = performance.now();
+    for (let a; (a = Atomics.load(ctl, CTL.ACTIVE)) !== 0; ) {
+      if (performance.now() - since > GIVE_UP_MS) return this.giveUp();
+      Atomics.wait(ctl, CTL.ACTIVE, a, 5);
+    }
     const to = sh.sieve,
       H = world.hitNumbers;
     to.boxes.set(sieve.boxes.subarray(0, things * 6));
@@ -334,8 +342,20 @@ export class ShotJobs {
     Atomics.add(ctl, CTL.GEN, 1);
     Atomics.notify(ctl, CTL.GEN);
     this.scene.work();
-    for (let d; (d = Atomics.load(ctl, CTL.DONE)) < count; ) Atomics.wait(ctl, CTL.DONE, d, 5);
+    const begun = performance.now();
+    for (let d; (d = Atomics.load(ctl, CTL.DONE)) < count; ) {
+      if (performance.now() - begun > GIVE_UP_MS) return this.giveUp();
+      Atomics.wait(ctl, CTL.DONE, d, 5);
+    }
     return true;
+  }
+
+  // A helper has stopped part way (it failed, or its thread is gone): no more help, and this step's shots are tested
+  // by the battle itself.
+  giveUp() {
+    this.broken = true;
+    console.warn('Starfighter shot helpers stopped answering: the battle tests every shot itself');
+    return false;
   }
 
   get met() {
