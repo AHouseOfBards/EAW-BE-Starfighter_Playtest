@@ -31,6 +31,15 @@ export function poleFlipped(h0, p0, h1, p1) {
   return Math.abs(d) > POLE_TURN;
 }
 
+// Where the battle's units are shown this frame, side by side in the order of world.units (UnitPoses at, which main.js
+// present leaves on the world as shownPoses), or null when that is not of this list. It is only for passing over the
+// far ones: a unit within AT_SLACK of a range is looked at itself.
+export const AT_SLACK = 300;
+export function shownAt(world) {
+  const P = world.shownPoses;
+  return P && P.atUnits === world.units && P.at.length >= 3 * world.units.length ? P.at : null;
+}
+
 export class UnitPoses {
   constructor() {
     this.values = new Float64Array(1024 * ROW);
