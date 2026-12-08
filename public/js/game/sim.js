@@ -2755,6 +2755,8 @@ export class World {
     this.audio = audio;
     this.map = map;
     this.time = 0;
+    // (a Starfighter battle thread's helpers for its shots: sfshotjobs.js)
+    this.shotJobs = null;
     // console cheats: whether this battle takes them, and who has which one on
     this.cheats = false;
     this.cheatFlags = null;

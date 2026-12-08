@@ -184,6 +184,7 @@ export class ShotJobs {
     this.meshN = this.floatN = this.intN = this.partN = 0;
     this.partsOf = new WeakMap();
     this.round = 0;
+    this.full = false;
     spawn(this.sh, n);
   }
 

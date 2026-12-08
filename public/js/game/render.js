@@ -59,7 +59,7 @@ import { fitShadowToView } from './shadowfit.js';
 import { ShotModels } from './shotmodels.js';
 import { FAR_BOLT_STRIDE } from './sffarbolts.js';
 import { farGeometry } from './farmesh.js';
-import { SfBackdrop, layBackdrop } from './sfbackdrop.js';
+import { BACKDROP_CRAFT, BACKDROP_OUTER, BACKDROP_SHIPS, SfBackdrop, layBackdrop } from './sfbackdrop.js';
 import { SfBackdropLink } from './sfbackdroplink.js';
 import { SfBackdropArt, backdropKinds } from './sfbackdropart.js';
 import { LaserBatch } from './laser.js';
@@ -2852,7 +2852,9 @@ export class Renderer {
         floors: mode.mapFloors?.() || [],
         lengths: kinds.map(k => k.map(x => x.length)),
         fame: kinds.map(k => k.map(x => x.fame)),
-        lines: !!mode.options?.lines
+        lines: !!mode.options?.lines,
+        // (half of it: half the ships and craft, so half the fire, in the same layout)
+        ...(mode.options?.halfBackdrop ? { ships: BACKDROP_SHIPS / 2, outer: BACKDROP_OUTER / 2, craft: BACKDROP_CRAFT / 2 } : {})
       });
       this.sfBackdropArt = new SfBackdropArt(laid, kinds, world.min, world.max);
       // (how far it reaches from the middle of the map: the backdrop pass's far plane takes it all in)

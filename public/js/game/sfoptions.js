@@ -27,11 +27,20 @@ export function sfOptionGroups(kind, { multiplayer = false } = {}) {
       },
       {
         title: 'Battle',
+        // (half or no background battle: one or the other)
         ticks: [
-          ['fbNoBackdrop', 'No background battle'],
+          ['fbHalfBackdrop', 'Half background battle', 'fbNoBackdrop'],
+          ['fbNoBackdrop', 'No background battle', 'fbHalfBackdrop'],
           ['fbNoCommand', 'No command ships'],
           ['fbFewerShips', 'Fewer capital ships']
-        ].map(([key, label]) => ({ label, on: st => !!st[key], pick: (st, on) => (st[key] = on) }))
+        ].map(([key, label, other]) => ({
+          label,
+          on: st => !!st[key],
+          pick: (st, on) => {
+            st[key] = on;
+            if (on && other) st[other] = false;
+          }
+        }))
       }
     ];
   if (kind === 'deep_strike')
@@ -59,7 +68,7 @@ export function sfOptionGroups(kind, { multiplayer = false } = {}) {
   return [];
 }
 // The settings of every mode's options as a new lobby has them.
-export const SF_OPTION_DEFAULTS = { fbSquads: SF_MODES.bf2_fleet_battle.squads, fbLines: false, fbNoBackdrop: false, fbNoCommand: false, fbFewerShips: false, dsVariant: '', dsAttacker: 0 };
+export const SF_OPTION_DEFAULTS = { fbSquads: SF_MODES.bf2_fleet_battle.squads, fbLines: false, fbNoBackdrop: false, fbHalfBackdrop: false, fbNoCommand: false, fbFewerShips: false, dsVariant: '', dsAttacker: 0 };
 // Those of them in `from` (a lobby's settings, or the ones saved from the last).
 export const sfOptionsIn = from => Object.fromEntries(Object.entries(SF_OPTION_DEFAULTS).map(([k, v]) => [k, typeof from?.[k] === typeof v ? from[k] : v]));
 
@@ -70,7 +79,7 @@ export function sfSetupOptions(st, kind, attackerTeam = 0) {
   return {
     squads: sfSquadsPerSide(kind, { squads: st.fbSquads }),
     ...(st.fbLines ? { lines: true } : {}),
-    ...(st.fbNoBackdrop ? { noBackdrop: true } : {}),
+    ...(st.fbNoBackdrop ? { noBackdrop: true } : st.fbHalfBackdrop ? { halfBackdrop: true } : {}),
     ...(st.fbNoCommand ? { noCommand: true } : {}),
     ...(st.fbFewerShips ? { fewerShips: true } : {})
   };
