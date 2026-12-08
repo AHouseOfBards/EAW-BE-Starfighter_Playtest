@@ -119,7 +119,7 @@ async function measure(game) {
   if (!facs.length) throw new Error('no faction this game offers in the Starfighter modes');
   const CRAFT =
     process.env.CRAFT ||
-    { base: 'Rebel_X-Wing_Squadron', 1125571106: 'X_Wing_Squadron_Buildable', 1976399102: 'ARC_170_Squadron_Buildable', 1770851727: 'X-Wing_Squadron', 2712013423: 'Rebel_X-Wing_Squadron' }[source] ||
+    { base: 'Rebel_X-Wing_Squadron', 1125571106: 'X_Wing_Squadron_Buildable', 1976399102: 'ARC_170_Squadron_Buildable', 1770851727: 'X-Wing_Squadron', 2712013423: 'Rebel_X-Wing_Squadron', 1397421866: 'R_X_Wing_S' }[source] ||
     F.rosterForFaction(facs[0]).find(r => r.kind === 'multirole')?.key;
   {
     const names = new Set(),
