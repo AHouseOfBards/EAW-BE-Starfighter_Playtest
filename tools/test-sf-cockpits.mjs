@@ -19,7 +19,7 @@ const MOD = process.argv[2];
 if (!MOD) {
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  for (const id of ['1976399102', '1125571106', '1770851727', '2712013423'])
+  for (const id of ['1976399102', '1125571106', '1770851727', '2712013423', '1397421866'])
     if (fs.existsSync(path.join(WORKSHOP, id))) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
 }
 
