@@ -24,6 +24,20 @@ assert.deepEqual(fleet({}), { squads: 84 });
 assert.deepEqual(fleet({ fbSquads: 32, fbNoCommand: true, fbFewerShips: true, fbNoBackdrop: true }), { squads: 32, noBackdrop: true, noCommand: true, fewerShips: true });
 assert.deepEqual(fleet({ fbSquads: 32, fbHalfBackdrop: true }), { squads: 32, halfBackdrop: true });
 assert.deepEqual(fleet({ fbSquads: 32, fbHalfBackdrop: true, fbNoBackdrop: true }), { squads: 32, noBackdrop: true });
+// Half and no background battle: ticking one clears the other; the battles after a vote keep it, whatever mode comes between.
+{
+  const ticks = sfOptionGroups('bf2_fleet_battle').find(g => g.title === 'Battle').ticks,
+    st = { ...SF_OPTION_DEFAULTS };
+  ticks[0].pick(st, true);
+  ticks[1].pick(st, true);
+  assert.deepEqual([ticks[0].on(st), ticks[1].on(st)], [false, true]);
+  ticks[0].pick(st, true);
+  assert.deepEqual([ticks[0].on(st), ticks[1].on(st)], [true, false]);
+  const { buildNextSetup } = await import('../public/js/game/sfscoreboard.js'),
+    first = { starfighterMode: 'bf2_fleet_battle', sfOptions: sfSetupOptions(st, 'bf2_fleet_battle'), players: [] },
+    after = buildNextSetup(buildNextSetup(first, { mode: 'flash_action' }, true, []), { mode: 'bf2_fleet_battle' }, true, []);
+  assert.equal(after.sfOptions.halfBackdrop, true);
+}
 assert.equal(sfSquadsPerSide('bf2_fleet_battle', { squads: 64 }), 64);
 assert.equal(sfSquadsPerSide('bf2_fleet_battle', { squads: 1000 }), 84, 'a count the mode does not have');
 assert.deepEqual(sfOptionsIn({ fbSquads: 'x', fbNoCommand: true, other: 1 }), { ...SF_OPTION_DEFAULTS, fbNoCommand: true });
