@@ -1170,7 +1170,7 @@ export function runsFrom(world, u, fg, six, profile) {
 // a target, escaping, surging out of a break) boosts if it is ready, as often as its difficulty's boostUse allows. In a
 // Starfighter mode a boost is a player's: it brings the craft quickly up to its top speed and no further (fightermoves.js
 // gives it the quicker pick-up), so a craft well below its top speed that wants it boosts too; only cruising goes
-// faster.
+// faster (and a boost in a cruise, up to the cruising speed: sfcruise.js).
 function governSpeed(world, u, fg, skill, dir, top, dt) {
   fg.boostLeft = Math.max(0, (fg.boostLeft || 0) - dt);
   fg.boostCd = Math.max(0, (fg.boostCd || 0) - dt);
