@@ -39,7 +39,9 @@ const PUSH_SHARE = 0.5, // the share of battles that have one
   FALL = 4, // once they have met, the two fall: this much faster each second (units a second),
   FALL_MOST = 80, // up to this,
   NOSE_DOWN = -0.75, // pitching over to this (radians), slowly,
-  FALL_BURN = 24, // and break up this long after (s)
+  FALL_BURN = 600, // burning all the way down (their end comes from where they fall: pushFalls)
+  DEEP = 3500, // they fall this far below the lowest ship of the battle, and are gone there, out of sight,
+  CLEAR = 250, // unless a ship lies below them: then they go only this close above it, and break up there
   BACK_OFF = 4, // the corvette backs off this long once they have met, then turns away and jumps out
   SLANT = 0.22, // how steeply the rammed ship is shoved down into the other (rise over run)
   AIM_RAYS = 9; // the heights tried for the corvette's mark (pushRun)
@@ -490,7 +492,9 @@ export const pushMethods = {
       this.pushSparks(v, 4, true, p);
       this.bf2EndScene(true);
       this.bf2Doom(v, FALL_BURN);
-      this.bf2Doom(p, FALL_BURN + 3);
+      this.bf2Doom(p, FALL_BURN);
+      v.sfNoWreck = p.sfNoWreck = true; // (they leave no wreck: pushFalls)
+      P.fallNext = 0;
     }
   },
 
@@ -504,9 +508,65 @@ export const pushMethods = {
     }
     const { victim: v, other: o } = P;
     if (P.warped && v.sfDoom && !v.dead && !v.hyper) this.bf2Burn(null, v);
+    this.pushFalls(P);
     if (v.dead && o.dead) {
       P.phase = 'done';
       this.pushNow = null;
+    }
+  },
+
+  // How far the two falling ships go (every half second): DEEP below the lowest ship of the battle, where each is
+  // simply gone (out of sight from the battle); or, when a ship lies in the way below one, or the planet does, CLEAR
+  // above it, where it breaks up (the end of the burn, bf2Burn). The room a falling hull takes is its length all round
+  // (it falls nose down and turns); a ship below is in the way if their circles overlap where the falling one will be
+  // by the time it gets down to it.
+  pushFalls(P) {
+    if (this.time < (P.fallNext || 0)) return;
+    P.fallNext = this.time + 0.5;
+    const w = this.world,
+      falling = [P.victim, P.other].filter(u => u && !u.dead && u.sfDoom && u.sfNoWreck);
+    if (!falling.length) return;
+    let lowest = Infinity;
+    const ships = [];
+    for (const o of w.units) {
+      if (o.dead || o.isFighter || o.isSquad || o.hyper || !(o.hitA > 0) || falling.includes(o) || o === P.ram) continue;
+      const oh = this.hullHeight(o),
+        bottom = (o.z || 0) + oh.z0 - oh.h;
+      if (bottom < lowest) lowest = bottom;
+      ships.push({ o, top: (o.z || 0) + oh.z0 + oh.h, R: Math.max(o.hitA || 0, o.hitB || 0) });
+    }
+    if (!Number.isFinite(lowest)) lowest = Math.min(...falling.map(u => u.z || 0));
+    for (const u of falling) {
+      const R = u.hitA || 0,
+        uz = u.z || 0,
+        fall = Math.max(20, -P.vz);
+      let stop = lowest - DEEP - R,
+        hit = false;
+      const floor = floorAt(w, u.x, u.y) + R + CLEAR;
+      if (floor > stop) {
+        stop = floor;
+        hit = true;
+      }
+      for (const { o, top, R: oR } of ships) {
+        const at = top + R + CLEAR;
+        if (at <= stop || at > uz + R) continue;
+        const t = Math.max(0, (uz - at) / fall),
+          dx = u.x + P.vx * t - o.x,
+          dy = u.y + P.vy * t - o.y;
+        if (dx * dx + dy * dy < (R + oR) ** 2) {
+          stop = at;
+          hit = true;
+        }
+      }
+      if (uz > stop) continue;
+      if (hit) {
+        u.sfDoom.at = this.time; // (breaks up: bf2Burn)
+        if (!P.warped || u !== P.victim) this.bf2Burn(null, u);
+      } else {
+        u.sfNoRemains = true;
+        u.sfHullFloor = 0;
+        w.kill(u, null);
+      }
     }
   },
 
@@ -639,7 +699,7 @@ export const pushMethods = {
           const slow = Math.exp(-dt / 12);
           P.vx *= slow;
           P.vy *= slow;
-          P.vz = Math.max(-FALL_MOST, P.vz * slow - FALL * dt);
+          P.vz = Math.max(-FALL_MOST, P.vz - FALL * dt);
         }
       }
       u.x += P.vx * dt;

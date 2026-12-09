@@ -19,7 +19,7 @@ const DRIFT = 0.25, // the share of its speed a wreck keeps
 export const wreckMethods = {
   // Whether ship u, lost now, leaves a wreck.
   leavesWreck(u) {
-    if (this.kind !== 'bf2_fleet_battle' || this.world.winner || u.isFighter || u.isSquad || u.sfWreck || !(u.hitA > 0)) return false;
+    if (this.kind !== 'bf2_fleet_battle' || this.world.winner || u.isFighter || u.isSquad || u.sfWreck || u.sfNoWreck || !(u.hitA > 0)) return false;
     if (!u.sfSlot && !u.sfFocus && !u.sfRoamer) return false;
     return !NEVER.has(u.sfSlot?.cls);
   },
