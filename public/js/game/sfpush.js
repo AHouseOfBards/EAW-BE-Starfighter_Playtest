@@ -41,6 +41,7 @@ const PUSH_SHARE = 0.5, // the share of battles that have one
   NOSE_DOWN = -0.75, // pitching over to this (radians), slowly,
   FALL_BURN = 24, // and break up this long after (s)
   BACK_OFF = 4, // the corvette backs off this long once they have met, then turns away and jumps out
+  SLANT = 0.22, // how steeply the rammed ship is shoved down into the other (rise over run)
   AIM_RAYS = 9; // the heights tried for the corvette's mark (pushRun)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -183,7 +184,7 @@ export const pushMethods = {
 
   // Sets up a push on side `vic`'s ships by side `atk`'s corvette, the rammed ship one of loss kind `want`, or returns
   // null when there is no place for one now (sffleetbattle.js bf2Scene). The rammed ship (v) is one already lying right
-  // beside another of its fleet (p), or, more often, one like p that jumps in just below it (now and then above), on
+  // beside another of its fleet (p), or, more often, one like p that jumps in just above it (it is shoved down into p, as in the film), on
   // the same heading, a little to one side and a little along. Either way v is hit hard and loses power first
   // (HIT_TIME), lies dead in space (DEAD_TIME) while the corvette comes, and only then is rammed and shoved.
   bf2PushScene(vic, atk, ships, wanted) {
@@ -225,6 +226,8 @@ export const pushMethods = {
           dz = (p.z || 0) + ph.z0 - (v.z || 0) - vh.z0,
           d = Math.hypot(dx, dy, dz);
         if (d < 1 || d > (v.hitA || 0) + (p.hitA || 0) + GAP[1] + 200) continue;
+        // (v the higher of the two: it is shoved down into p)
+        if (dz > -0.1 * d) continue;
         // (the push can be on a slant: the fleets fly at every height, and seldom two at one)
         const dir = { x: dx / d, y: dy / d, z: dz / d };
         if (Math.abs(dir.x * Math.cos(v.heading) + dir.y * Math.sin(v.heading)) > SIDE) continue;
@@ -283,19 +286,19 @@ export const pushMethods = {
     return { kind: 'push', side: atk, victim: v, attackers: [p], push };
   },
 
-  // Where a ship like p would lie for a push into p, worked out against the real hulls: just below p (now and then above),
+  // Where a ship like p would lie for a push into p, worked out against the real hulls: just above p (shoved down into it),
   // a little to one side and along, the gap between them along the push WARP_GAP. Its course in is clear, and so is the
   // corvette's run at it. Null if there is no such place. (p is slowing to a stop: the place is beside where it stops.)
   pushPlace(p, hull) {
     const ph = this.hullHeight(p),
       stop = (p.speed || 0) ** 2 / (2 * Math.max(1, (p.accel || 4) * HOLD)),
       s = simRandom() < 0.5 ? 1 : -1,
-      down = simRandom() < 0.8 ? -1 : 1,
+      down = 1, // (always above: the rammed ship careens down into p)
       ch = Math.cos(p.heading),
       sh = Math.sin(p.heading),
       bx = -sh * s,
       by = ch * s,
-      lift = -0.14 * down,
+      lift = -SLANT * down,
       n = Math.hypot(1, lift),
       dir = { x: -bx / n, y: -by / n, z: lift / n }, // (from the new ship toward p)
       slide = (simRandom() - 0.5) * 0.3 * (p.hitA || 0),
@@ -304,7 +307,7 @@ export const pushMethods = {
     const px = p.x + ch * stop,
       py = p.y + sh * stop;
     // (only a little above or below: the two hulls' edges are to meet, a little offset, as in the film)
-    for (const drop of [0.4, 0.3, 0.5, 0.6]) {
+    for (const drop of [0.5, 0.4, 0.6, 0.7]) {
       const place = L => {
         ghost.x = px + ch * slide + bx * L;
         ghost.y = py + sh * slide + by * L;
