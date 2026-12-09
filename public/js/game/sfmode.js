@@ -235,7 +235,7 @@ export const MODE_RULES = {
     afterKill: (m, u, vicSt) => m.bf2Kill(u, vicSt),
     timeWinner: (m, a, b) => m.bf2TimeWinner(a, b),
     launchPoint: (m, st) => m.bf2LaunchPoint(st),
-    wavePoint: (m, st, near) => m.bf2LaunchPoint(st, near),
+    wavePoint: (m, st, near, height) => m.bf2LaunchPoint(st, near, height),
     heroMoment: (m, st) => m.bf2HeroMoment(st),
     ending: (m, E, out, winSt, loseSt) => m.fleetEnding(E, out, loseSt)
   },
