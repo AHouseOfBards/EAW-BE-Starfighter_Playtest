@@ -197,8 +197,8 @@ export const bf2Methods = {
     return (this.mapBlockList = list);
   },
 
-  // The planets and moons of the map's background that lie below the battle, as { x, y, r, top }: how far they reach
-  // across, and the height of their top. Ships keep above them (bf2Course, bf2CommandLanes, bf2Roamer). (One whose top
+  // The planets and moons of the map's background that lie below the battle, as { x, y, r, w, top }: the ball their
+  // surface is part of (r), how far they reach across (w), and the height of their top. Ships keep above them (bf2Course, bf2CommandLanes, bf2Roamer). (One whose top
   // pokes a little above the middle of the battle counts too: the battle is fought over it.)
   mapFloors() {
     if (this.mapFloorList) return this.mapFloorList;
@@ -225,8 +225,12 @@ export const bf2Methods = {
         rz = (o.rot?.[2] || 0) * DEG;
       if (Math.abs(rx) < 1e-4 && Math.abs(ry) < 1e-4) {
         const top = oz + b.max.z * k,
-          bottom = oz + b.min.z * k;
-        if (bottom < 0 && top < FLOOR_TOP_MAX) list.push({ x: ox, y: oy, r: (Math.max(b.max.x - b.min.x, b.max.y - b.min.y) / 2) * k, top });
+          bottom = oz + b.min.z * k,
+          w = (Math.max(b.max.x - b.min.x, b.max.y - b.min.y) / 2) * k,
+          h = top - bottom;
+        // (a low-orbit planet's model is only its top, far wider than it is high: its surface is the ball through its
+        // top and its rim, far larger than its width, or its rim would be thousands of units below where it is drawn)
+        if (bottom < 0 && top < FLOOR_TOP_MAX) list.push({ x: ox, y: oy, r: h > 0 && h < w ? (w * w + h * h) / (2 * h) : w, w, top });
         continue;
       }
       // Tilted background planet/backdrop (Euler ZYX * _modelTurnQ(+90° Z), matching main.js placeScenery):
@@ -268,7 +272,7 @@ export const bf2Methods = {
       if (minZ < 0 && topIn > -Infinity && topIn < FLOOR_TOP_MAX) {
         // Center the floor cap at (topX, topY) with generous radius so floorAt's hemisphere never dips below the high edge.
         const r = Math.hypot(ix1 - ix0, iy1 - iy0) * 1.5;
-        if (r > 0) list.push({ x: topX, y: topY, r, top: topIn });
+        if (r > 0) list.push({ x: topX, y: topY, r, w: r, top: topIn });
       }
     }
     return (this.mapFloorList = list);
@@ -316,7 +320,7 @@ export const bf2Methods = {
     let top = -Infinity;
     for (const f of this.mapFloors()) {
       const k = clamp(((f.x - x0) * dx + (f.y - y0) * dy) / d2, 0, 1),
-        need = half + f.r;
+        need = half + f.w;
       if ((x0 + dx * k - f.x) ** 2 + (y0 + dy * k - f.y) ** 2 < need * need) top = Math.max(top, f.top);
     }
     return top;

@@ -89,7 +89,7 @@ function chance(a, b, c = 0) {
 // only the best-known kinds come side by side, as far as that can be had: rows and stacks of them look made. Past all that a ring of far fights, at every
 // height, closes the view. `seed` is the battle's own, and with it
 // each battle has its ships in other places, and its thick and thin sides, heights and layers. `lengths` are each side's ships'
-// lengths to pick from (units, shortest first), `fame` how often each of them comes (1: as any other), `floors` the planets and moons under the battle ({ x, y, r, top }) and
+// lengths to pick from (units, shortest first), `fame` how often each of them comes (1: as any other), `floors` the planets and moons under the battle ({ x, y, r, top }: balls of radius r) and
 // `solids` the map's other things as balls ({ x, y, z, r }: planets, moons, stations, rocks and the like, wherever they are), which no
 // ship, its drift or the craft about it reaches into. With `lines` it is two fleets facing each other across a front instead (FRONT): the fights are all along that,
 // and behind it each side's ships stand formed up, some of them firing across.

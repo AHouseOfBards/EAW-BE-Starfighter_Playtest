@@ -13,8 +13,8 @@ export const SF_MAP_DEFAULTS = { scenery: false, asteroids: true, nebulae: true,
 // How far a starfighter battle sets the map's background below it (a planet, a moon) lower than the map has it (units),
 // by mode: the battle's own ships are drawn far larger than the RTS's, and need the room over it. Fleet Battle's fleets
 // most. Drawn (main.js placeScenery) and solid (sffleetbattle.js mapFloors) alike.
-const BACKDROP_DROP = { bf2_fleet_battle: 3000 },
-  BACKDROP_DROP_ELSE = 1200;
+const BACKDROP_DROP = { bf2_fleet_battle: 6000 },
+  BACKDROP_DROP_ELSE = 2500;
 export function sfBackdropDrop(mode, o) {
   if (!mode || !o?.type?.bool('In_Background') || !o.pos) return 0;
   // (only what lies below the battle)

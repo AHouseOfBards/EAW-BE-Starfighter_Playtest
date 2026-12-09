@@ -158,6 +158,11 @@ const HANGAR_CSS = `
   color: #9e8a4c;
   pointer-events: none;
 }
+/* (before the battle goes live: the squadron picked, which may not be the one highlighted) */
+#sbf-hangar-picker .eaw-tile-key.is-ready {
+  color: #9fbf7a;
+  letter-spacing: 0.06em;
+}
 #sbf-hangar-picker .eaw-tile-bp {
   position: absolute;
   top: calc(4 * var(--sbf-u));
@@ -770,7 +775,7 @@ export class HangarPicker {
             : `<span class="eaw-tile-bp" style="color:#9fbf7a;border-color:#4d6236;">FREE</span>`;
 
         return `<div class="eaw-tile${sel ? ' is-selected' : ''}${locked ? ' is-locked' : ''}" data-sf-idx="${i}">
-          <span class="eaw-tile-key">${i + 1}</span>
+          ${preMatchSec > 0 && r.key === st.queuedShip ? '<span class="eaw-tile-key is-ready">READY</span>' : `<span class="eaw-tile-key">${i + 1}</span>`}
           ${bpStamp}
           ${renderPortrait(meta.url, r, theme)}
           <div class="eaw-tile-name">${esc(r.name)}</div>
