@@ -2499,7 +2499,7 @@ export class UI {
         if (pad?.freeLook) C.freeLook(pad.freeLookX * dt * 420, pad.freeLookY * dt * 420);
         C.freeLookActive = !!this.freeLookHeld || !!pad?.freeLook;
         // Cruising widens the view and lengthens the streaks (sfcruise.js). In the Starfighter modes a boost goes no
-        // faster than full throttle, so it shows less than it does elsewhere.
+        // faster than full throttle outside a cruise, so it shows less than it does elsewhere.
         const cruise = this.world.starfighterMode ? cruiseShare(lead, lead.maxSpeed * sfCraftFlight(lead.type).pace) : 0;
         C.cruise = (C.cruise || 0) + (cruise - (C.cruise || 0)) * Math.min(1, dt * 4);
         C.setFlightPose(

@@ -103,7 +103,8 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
     }
 
     // Smooth afterburner ramp-up and coast-down (prevents instant forward/back jump). In the Starfighter modes a boost
-    // takes the craft quickly up to its full-throttle speed and no further (sfcruise.js).
+    // takes the craft quickly up to its full-throttle speed and no further, or in a cruise up to its cruising speed
+    // (sfcruise.js).
     const boostTarget = D.boost ? 1 : 0;
     const boostRate = D.boost ? 1.1 : 0.75;
     st.boostBlend = (st.boostBlend || 0) + (boostTarget - (st.boostBlend || 0)) * Math.min(1, dt * boostRate);

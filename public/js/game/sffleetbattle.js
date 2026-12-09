@@ -94,6 +94,10 @@ const COMMAND_ROOM = 1000;
 const COMMAND_GAP = 3300;
 const COMMAND_Z = -2600;
 const COMMAND_SHARE = 0.75;
+// With Battle lines (the set-up's `lines`; the fleets beyond the map face each other across a front along y, the first side's
+// on the low x side: sfbackdrop.js FRONT) each side's ships fly the way its own line faces, the first side's towards high x,
+// give or take at most LINE_TURN, most of them much less, so a side's ships look to have come in from the same way.
+const LINE_TURN = Math.PI / 2;
 // Room a fighter has to fly under the lowest hull (and over the highest) before its altitude leash pulls it back.
 const UNDER_CLEARANCE = 650;
 
@@ -444,8 +448,9 @@ export const bf2Methods = {
     const { cx, cy, spanX, spanY } = this.bf2Area;
     const hull = spec.slots[0].hull;
     let best = null;
+    const facing = this.bf2LineFacing(spec.st);
     for (let i = 0; i < COURSE_TRIES; i++) {
-      const angle = (simRandom() * 2 - 1) * Math.PI;
+      const angle = facing === null ? (simRandom() * 2 - 1) * Math.PI : facing + LINE_TURN * (simRandom() + simRandom() - 1);
       const dx = Math.cos(angle),
         dy = Math.sin(angle),
         ax = Math.abs(dx),
@@ -517,6 +522,11 @@ export const bf2Methods = {
     }
     if (best) best.speed = clamp((best.travel / LANE_TIME) * between(0.8, 1.2), LANE_SPEED_MIN, LANE_SPEED_MAX) * (spec.cls === 'cruiser' ? 1 : LANE_PACE);
     return best;
+  },
+
+  // The way side `st`'s line faces with Battle lines (radians), or null without them.
+  bf2LineFacing(st) {
+    return this.options?.lines ? (st.index === 0 ? 0 : Math.PI) : null;
   },
 
   // About how far apart two courses are.
@@ -625,6 +635,7 @@ export const bf2Methods = {
       return best[Math.floor(simRandom() * best.length)];
     });
     if (specs.some(q => !q)) return [];
+    if (this.options?.lines) return this.bf2CommandLines(specs);
     const widths = specs.map(q => 2 * q.half);
     const left = cx - (widths[0] + COMMAND_GAP + widths[1]) / 2;
     const xs = [left + widths[0] / 2, left + widths[0] + COMMAND_GAP + widths[1] / 2];
@@ -647,6 +658,39 @@ export const bf2Methods = {
       return {
         ...spec, angle, dx, dy, x, y: cy, z: mid - hull.z0, seq: i, length: spec.len, rise: 0, travel: 0, hz: hull.hz, z0: hull.z0,
         startX: x - dx * hull.hx, startY: cy - dy * hull.hx, endX: x + dx * hull.hx, endY: cy + dy * hull.hx,
+        speed: 0, ships: [], command: true, helped: true, reach: apart * 1.1
+      };
+    });
+  },
+
+  // The command ships with Battle lines: side by side across the middle of the battle, each facing the way its own line
+  // does (so they lie broadside on, bow to the other's stern), the first side's on the low y side or the high one at random.
+  // Each takes half the length there is, less the gap between them, and all of the width.
+  bf2CommandLines(specs) {
+    const w = this.world,
+      { cx, cy } = this.bf2Area,
+      roomX = w.max.x - w.min.x - 2 * (EDGE + COMMAND_ROOM),
+      roomY = (w.max.y - w.min.y - 2 * (EDGE + COMMAND_ROOM) - COMMAND_GAP) / 2;
+    if (specs.some(q => q.len > roomX || 2 * q.half > roomY)) return [];
+    const widths = specs.map(q => 2 * q.half),
+      first = simRandom() < 0.5 ? 1 : -1,
+      ys = [cy - (first * (widths[1] + COMMAND_GAP)) / 2, cy + (first * (widths[0] + COMMAND_GAP)) / 2];
+    let mid = COMMAND_Z;
+    specs.forEach((q, i) => {
+      const { hx, hz } = q.slots[0].hull;
+      for (const b of this.blocksAlong(cx - hx, ys[i], cx + hx, ys[i], q.half + 100)) mid = Math.min(mid, b.z - b.h - BLOCK_Z - hz);
+      mid = Math.max(mid, this.floorAlong(cx - hx, ys[i], cx + hx, ys[i], q.half + 100) + BLOCK_Z + hz);
+    });
+    const apart = Math.abs(ys[1] - ys[0]);
+    return specs.map((spec, i) => {
+      const hull = spec.slots[0].hull,
+        angle = this.bf2LineFacing(spec.st),
+        dx = Math.cos(angle),
+        dy = Math.sin(angle),
+        y = ys[i];
+      return {
+        ...spec, angle, dx, dy, x: cx, y, z: mid - hull.z0, seq: i, length: spec.len, rise: 0, travel: 0, hz: hull.hz, z0: hull.z0,
+        startX: cx - dx * hull.hx, startY: y - dy * hull.hx, endX: cx + dx * hull.hx, endY: y + dy * hull.hx,
         speed: 0, ships: [], command: true, helped: true, reach: apart * 1.1
       };
     });
