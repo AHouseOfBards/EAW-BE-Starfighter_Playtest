@@ -1999,7 +1999,16 @@ export class UI {
         // 3rd-person chase: smoothly follow our squadron out of hyperspace into exact chase distance (zero jump on exit.)
         const endDist = Math.max(24, (lead.hitRadius || 8) * 3.8);
         const endHeight = Math.max(7, (lead.hitRadius || 8) * 0.95);
-        if (this.r.chase) this.r.chase.boosting = 1.0;
+        if (this.r.chase) {
+          this.r.chase.boosting = 1.0;
+          // (this camera drives the view, and the chase view's own blend stands still: one changed to from the cockpit
+          // mid-jump, even while paused, leaves the cockpit at once, or the pilot's craft stays hidden as in the cockpit)
+          if (this.r.chase.mode === 'cockpit' || this.r.chase.cockpitBlend > 0) {
+            this.r.chase.mode = this.flightInput?.cameraMode || 'chase';
+            this.r.chase.cockpitBlend = 0;
+            if (this.r.chase.cockpit?.root) this.r.chase.cockpit.root.visible = false;
+          }
+        }
         this.r.cameraOverride = () => {
           const cam = this.r.camera;
           const h = lead.hyper?.h ?? lead.heading ?? 0;
