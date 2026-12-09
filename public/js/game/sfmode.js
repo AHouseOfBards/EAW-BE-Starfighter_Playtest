@@ -24,6 +24,7 @@ import { bf2Methods, BF2_TICKETS } from './sffleetbattle.js';
 import { academyMethods } from './sfacademy.js';
 import { endingMethods } from './sfending.js';
 import { wreckMethods } from './sfwrecks.js';
+import { pushMethods } from './sfpush.js';
 import {
   HERO_COOLDOWN_S,
   RESPAWN_DELAY_BASE,
@@ -204,6 +205,8 @@ export const MODE_RULES = {
       storyAt: 0,
       storySeq: 0,
       scenesLost: 0,
+      pushAt: 0, // from when this battle's corvette push may be played (0: none), and the one under way (sfpush.js)
+      pushNow: null,
       lossSide: 0, // the side whose ship the next scene loses
       lossPlan: [], // the ships still to be lost, in order: { side, kind } (sffleetbattle.js)
       lossDue: 0, // when the next of them falls due
@@ -1403,4 +1406,4 @@ export class StarfighterMode {
   }
 }
 
-Object.assign(StarfighterMode.prototype, fleetMethods, aiMethods, deepStrikeMethods, bf2Methods, endingMethods, academyMethods, wreckMethods);
+Object.assign(StarfighterMode.prototype, fleetMethods, aiMethods, deepStrikeMethods, bf2Methods, endingMethods, academyMethods, wreckMethods, pushMethods);

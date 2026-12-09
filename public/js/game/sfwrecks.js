@@ -39,7 +39,9 @@ export const wreckMethods = {
     o.sfNoHp = true;
     o.sfSince = this.time;
     o.sfWear = [1, 1, 1];
-    o.sfWreck = { at: this.time, vx: Math.cos(o.heading) * v, vy: Math.sin(o.heading) * v, spin: (simRandom() < 0.5 ? -1 : 1) * SPIN * (0.4 + 0.6 * simRandom()) };
+    // (a ship lost in a push goes the way it was being shoved: sfpush.js)
+    const pushed = u.sfFlight?.push;
+    o.sfWreck = { at: this.time, vx: pushed ? pushed.vx * DRIFT : Math.cos(o.heading) * v, vy: pushed ? pushed.vy * DRIFT : Math.sin(o.heading) * v, spin: (simRandom() < 0.5 ? -1 : 1) * SPIN * (0.4 + 0.6 * simRandom()) };
     o.syncObj?.();
     const list = (this.wrecks ||= []);
     list.push(o);
