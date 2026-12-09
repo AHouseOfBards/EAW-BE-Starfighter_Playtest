@@ -24,8 +24,7 @@ import {
   Z_LEASH_MIN,
   Z_LEASH_MAX,
   setZLeash,
-  shipRoleProfile,
-  FIRE_CONE_RAD
+  shipRoleProfile
 } from './sfdogfightai.js';
 import { FOTG_XWING_PHYSICS, playerPhysicsForShip } from './sfplayerflight.js';
 import { squadSizeFor, sfCraftFlight, sfIonOnly, sfRoleBall, SF_ACCEL } from './sfdefs.js';
@@ -2456,12 +2455,12 @@ function shiftHistory(u) {
   u.l1y = u.y;
   u.l1z = u.z;
 }
-// The cone an AI pilot of this skill fires its guns in (sfdogfightai.js), as launch takes one. (One per skill row.)
-const gunCones = new WeakMap();
-function aiGunCone(sk) {
-  let c = gunCones.get(sk);
-  if (!c) gunCones.set(sk, (c = { yaw: FIRE_CONE_RAD * (sk.coneScale || 1), pitch: FIRE_CONE_RAD * (sk.coneScale || 1) }));
-  return c;
+// The cone an AI craft whose guns are hardpoints (a mod's) fires them in: its type's, as the base game's craft fire in
+// theirs (20 degrees each side for most, 45 for the TIE Interceptor), and never wider than the widest of those.
+const CRAFT_CONE_MOST = Math.PI / 4;
+function craftConeOf(world, u) {
+  const c = world.fireConeOf(u);
+  return (u.craftCone ||= { yaw: Math.min(c.yaw, CRAFT_CONE_MOST), pitch: Math.min(c.pitch, CRAFT_CONE_MOST) });
 }
 const leadOf = (out, x, y, z, T, ax, ay, az, speed) => {
   if (T.l1x === undefined) {
@@ -7131,6 +7130,13 @@ export class World {
       off.y += Math.sin(ang1) * Math.cos(ang2) * mag;
       off.z += Math.sin(ang2) * mag * 0.85;
     }
+    // (a Starfighter craft's shot fired in a cone goes only when its true lead is in it: the pilot is lined up, whatever
+    // its aim's error; others' when their aim is: below)
+    const craftCone = !!this.starfighterMode && shooter.isFighter;
+    if (craftCone && opts && opts.cone && opts.forward === undefined && cat !== CAT.BOMB) {
+      if (!lead.x && !lead.y && !lead.z) return false;
+      if (!this.inConeFrom(shooter, x, y, z, lead.x, lead.y, lead.z, opts.cone.yaw, opts.cone.pitch, Infinity)) return false;
+    }
     // An AI pilot's gun shot at anyone but a human pilot (theirs are spread below) misjudges how far its target will
     // move by up to its skill's leadError (a share of the lead), and so misses a crossing target more than one ahead.
     if (this.starfighterMode && shooter.isFighter && cat !== CAT.MISSILE && isGun(proj) && !this.isPossessed(shooter) && !this.isPossessed(target)) {
@@ -7145,7 +7151,7 @@ export class World {
     const aim = aimsOff(cat) || (target && this.isPossessed(target))
       ? { x: lead.x + off.x, y: lead.y + off.y, z: lead.z + off.z }
       : { x: lead.x, y: lead.y, z: lead.z };
-    if (opts && opts.cone && opts.forward === undefined && cat !== CAT.BOMB) {
+    if (!craftCone && opts && opts.cone && opts.forward === undefined && cat !== CAT.BOMB) {
       if (!aim.x && !aim.y && !aim.z) return false;
       if (!this.inConeFrom(shooter, x, y, z, aim.x, aim.y, aim.z, opts.cone.yaw, opts.cone.pitch, Infinity)) return false;
     }
@@ -10527,7 +10533,7 @@ export class World {
     // (the A-wing's own damage type doubles its hits on craft hulls; in the Starfighter modes it hits as other fighters do)
     const shotType = this.starfighterMode && u.isFighter && /^Damage_AWing$/i.test(w.damageType || '') ? 'Damage_Fighter' : w.damageType;
     // (in the Starfighter modes an AI pilot whose guns are hardpoints, as a mod's are, aims its guns and its alternate
-    // fire at its lead as the base game's craft do, within the cone it fires in: sfdogfightai.js)
+    // fire at its lead as the base game's craft do, within its type's cone: craftConeOf)
     const aimed = !isPlayer && !!this.starfighterMode && u.isFighter && (u.sfGun === w || !!w.alt);
     const ok = this.launch(
       w.proj,
@@ -10541,7 +10547,7 @@ export class World {
       w.inaccuracy,
       isPlayer || (!aimed && (w.forward ??= u.type.bool('Fires_Forward')))
         ? { range: shotRange, forward: u.heading, pitch: flown ? p : undefined, aimDir, damage: shotDmg, alt: w.alt }
-        : { range: shotRange, cone: aimed ? aiGunCone(skillOf(this, u)) : this.fireConeOf(u), aimDir, damage: shotDmg, alt: w.alt }
+        : { range: shotRange, cone: aimed ? craftConeOf(this, u) : this.fireConeOf(u), aimDir, damage: shotDmg, alt: w.alt }
     );
     if (!ok) return false;
     if (!w.alt && heatShot(this, u, w.proj)) this.pilotNote(u, 'sbfGunsHot', {});
