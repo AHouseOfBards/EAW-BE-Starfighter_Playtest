@@ -10,7 +10,7 @@ import { BeaconView } from './beacons.js';
 import { iconUrl, iconCanvasRect, iconAtlas, iconOpaque, drawIcon, tintCanvas, cssRgb } from '../icons.js';
 import { nativeAbilityIcon } from './nativeabilityicons.js';
 import { loadTextureCanvas } from '../dds.js';
-import { buildCost, buildTime, isUpgradeType, isSquadronType, isCompanyType, companySpaceUnits, spacePop, reinforcePop, hiddenInJump, directState, PILOT_HANDOVER_S } from './sim.js';
+import { buildCost, buildTime, isUpgradeType, isSquadronType, isCompanyType, companySpaceUnits, spacePop, reinforcePop, hiddenInJump, directState, PILOT_HANDOVER_S, HYPER } from './sim.js';
 import { ids } from './commands.js';
 import { encodeDirectState } from './spacebattlehooks.js';
 import { showLiveScoreboard, hideLiveScoreboard } from './sfscoreboard.js';
@@ -66,6 +66,9 @@ import { boostTankOf, sfCraftFlight, starfighterCapabilities } from './sfdefs.js
 import { SF_HERO_RULES, heroAbilityView, heroAbilityBlock } from './sfheroabilities.js';
 import { FlightFeel } from './sfflightfeel.js';
 import { playerZLeash } from './sfflight.js';
+// How far into the hyperspace tunnel the view is (chaseview.js hyperFrac) for a craft in its jump `h`: the full tunnel
+// from the start of an arrival, blooming to white over its last frames before the drop out. (A jump out: full.)
+const rideFrac = h => 0.72 + Math.min(1, ((h.out ? h.f : HYPER.frames - h.f) || 0) / 38) * 0.28;
 // How long (ms) the ceiling or floor warning stays after the craft leaves the limit.
 const ZEDGE_SHOW = 1600;
 import { floorAt } from './sffloor.js';
@@ -1977,7 +1980,7 @@ export class UI {
     } else if (lead && lead.hyper) {
       const isCockpit = (this.flightInput?.cameraMode || 'chase') === 'cockpit';
       this.sfWasHyper = true;
-      if (this.r.chase) this.r.chase.hyperFrac = 0.72 + Math.min(1, (lead.hyper.f || 0) / 38) * 0.28;
+      if (this.r.chase) this.r.chase.hyperFrac = rideFrac(lead.hyper);
       if (isCockpit && this.r.chase) {
         // Ride hyperspace arrival RIGHT inside the 3D cockpit instead of staring at the back of the ship.
         if (this.r.cameraOverride) this.r.cameraOverride = null;
@@ -2757,7 +2760,7 @@ export class UI {
       }
       const sfHud = this.world.starfighterMode ? this.world.starfighterMode.getHudState(this.player) : null;
       const curHyperFrac = lead?.hyper
-        ? 0.72 + Math.min(1, (lead.hyper.f || 0) / 38) * 0.28
+        ? rideFrac(lead.hyper)
         : this.sfHyperExitUntil && this.sfHyperExitUntil > nowMs
           ? ((this.sfHyperExitUntil - nowMs) / 720) * 0.64
           : 0;
