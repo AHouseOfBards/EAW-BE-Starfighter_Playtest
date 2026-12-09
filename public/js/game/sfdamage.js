@@ -11,8 +11,8 @@ const WORN = [0.2, 0.6]; // how worn the others end up (the least and most)
 const OVER = [240, 600]; // how long (s) a ship takes to get there
 const FRESH = 0.35; // the opening ships come in with up to this much of their wear, from the fighting before
 const CRIPPLED = 0.85; // the least wear of a ship that has lost a scene
-const FIRES = [5, 30]; // a ship's places for fires, by its size
-const FIRE_PER = 45; // one for each so many units of its half length
+const FIRES = [8, 60]; // a ship's places for fires, by its size
+const FIRE_PER = 25; // one for each so many units of its half length
 const PX = 0.00075; // a pixel, about this many units per unit of distance (42 degree view, ~1000 px high)
 const LEAST_PX = 0.7; // a fire smaller than this on screen is not drawn
 const SPARKS = 3500; // how near (units) a fire throws sparks
@@ -111,7 +111,7 @@ export function drawWear(u, time, now, dt, sp, eye, R) {
     n = F.length / 3,
     lit = wear * n,
     far = Math.hypot(u.x - eye.x, u.y - eye.y, u.z - eye.z),
-    base = Math.max(7, Math.min(90, (u.hitA || 100) * 0.035)),
+    base = Math.max(10, Math.min(150, (u.hitA || 100) * 0.065)),
     least = far * PX * LEAST_PX;
   if (base * 1.6 < least) return;
   for (let i = 0; i < n && i < lit; i++) {
@@ -126,7 +126,9 @@ export function drawWear(u, time, now, dt, sp, eye, R) {
       size = base * (0.5 + 0.9 * p) * Math.min(1, lit - i + 0.25),
       flick = 0.72 + 0.18 * Math.sin(now * (7 + 5 * p) + p * 40) + 0.1 * Math.sin(now * (17 + 9 * p) + p * 90);
     if (size < least) continue;
-    sp.add(x, y, z, size * 1.5 * flick, 1, 0.36, 0.08, 0.5 * flick);
+    // (a wide, faint glow round the fire, the flames, and their white-hot heart)
+    sp.add(x, y, z, size * 3.2 * flick, 1, 0.3, 0.05, 0.18 * flick);
+    sp.add(x, y, z, size * 1.5 * flick, 1, 0.36, 0.08, 0.55 * flick);
     sp.add(x, y, z, size * 0.6 * flick, 1, 0.78, 0.4, 0.75 * flick);
     if (dt > 0 && far < SPARKS && Math.random() < dt * 3)
       R.spawnParticle(x, y, z, (Math.random() - 0.5) * size, (Math.random() - 0.5) * size, (Math.random() - 0.2) * size, size * 0.12, 0, 0.5 + Math.random() * 0.7, 1, 0.55, 0.2, 0.8);
