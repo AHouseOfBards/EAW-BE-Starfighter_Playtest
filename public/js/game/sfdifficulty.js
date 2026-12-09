@@ -122,7 +122,7 @@ export const DIFFICULTY = {
     // Against a human pilot (starfighter modes only: its target, its pursuer or the craft it just passed is flown by a person)
     humanPace: 0.84, // share of its top speed it flies at...
     humanPaceHit: 0.92, // ...and while the pilot has just hit it
-    humanTurn: 0.88, // share of its turn rate it turns at
+    humanTurn: 0.8, // share of its turn rate it turns at (a pilot can stay with it in a turn)
     humanBoostUse: 0.25, // chance to boost then
     humanExtendScale: 0.85, // multiplies extendScale: how long it runs after a pass
     humanRunWeave: 0.5, // runWeave then

@@ -120,6 +120,7 @@ import { installCampaignStoryView, addStoryGoal, mergeStoryGoals } from './game/
 import { stepTacticalSpeech, releaseTacticalSpeech } from './game/tacticalspeech.js';
 import { disposeObjectivePanel } from './game/objectivepanel.js';
 import { isSuperweaponTarget, isTacticalSuperweapon, superweaponClipNames } from './game/tacticalsuperweapon.js';
+import { sfMapHidden } from './game/sfscenery.js';
 import { TacticalSuperweaponHUD } from './game/tacticalsuperweaponhud.js';
 import { TacticalPauseShell } from './game/pauseshell.js';
 import { tacticalAnnouncement } from './game/tacticalvictory.js';
@@ -1360,6 +1361,9 @@ class Game {
         else w.tacticalSuperweapons.addTarget(this.placeScenery(o));
         continue;
       }
+      // (a starfighter battle has the map's scenery, asteroids, nebulae and structures as its host's Map options say:
+      // sfscenery.js)
+      if (this.setup.starfighterMode && sfMapHidden(o, this.setup.sfOptions)) continue;
       const field = again ? null : w.addField(o.type, o.pos[0], o.pos[1], o.type.num('Scale_Factor', 1) * (o.scale || 1));
       if (!again) this.addRadarField(w, o);
       if (!getModelData(o.type.str('Space_Model_Name'))) continue;
