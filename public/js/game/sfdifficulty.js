@@ -48,13 +48,15 @@ export const DIFFICULTY = {
     extendCurve: 0, // radians a second it keeps turning through the break after a pass
     breakHelix: 0, // units of corkscrew a craft weaves into a break or a missile dodge (0: a clean turn)
     // Against a human pilot (starfighter modes only: its target, its pursuer or the craft it just passed is flown by a person)
-    humanPace: 0.7, // share of its top speed it flies at (a Tri-fighter, 235, then flies under an ARC-170's 180)...
-    humanPaceHit: 0.76, // ...and while the pilot has just hit it
-    humanTurn: 0.62, // share of its turn rate it turns at (slower, it would otherwise turn at its tightest)
+    humanPace: 0.6, // share of its top speed it flies at (a Tri-fighter, 235, then flies well under an ARC-170's 180)...
+    humanPaceHit: 0.66, // ...and while the pilot has just hit it
+    humanPilotPace: 0.85, // and never faster than this share of the pilot's own craft's top speed
+    humanTurn: 0.5, // share of its turn and climb rate it turns at (slower, it would otherwise turn at its tightest)
+    humanAccel: 0.7, // share of its acceleration
     humanBoostUse: 0, // chance to boost then
     humanExtendScale: 0.65, // multiplies extendScale: how long it runs after a pass
     humanRunWeave: 0.2, // runWeave then
-    humanRunTurnEvery: 4.5, // runTurnEvery then: a long steady course the pilot can follow
+    humanRunTurnEvery: 5.5, // runTurnEvery then: a long steady course the pilot can follow
     humanJinkScale: 1, // multiplies jinkInterval: how seldom it reverses a break
     // Battle awareness
     teamwork: 0.15, // chance to pincer a shared target, or turn onto the tail of whoever is chasing a friend
@@ -120,13 +122,15 @@ export const DIFFICULTY = {
     extendCurve: 0.05,
     breakHelix: 15,
     // Against a human pilot (starfighter modes only: its target, its pursuer or the craft it just passed is flown by a person)
-    humanPace: 0.84, // share of its top speed it flies at...
-    humanPaceHit: 0.92, // ...and while the pilot has just hit it
-    humanTurn: 0.8, // share of its turn rate it turns at (a pilot can stay with it in a turn)
-    humanBoostUse: 0.25, // chance to boost then
+    humanPace: 0.72, // share of its top speed it flies at...
+    humanPaceHit: 0.8, // ...and while the pilot has just hit it
+    humanPilotPace: 0.95, // and never faster than this share of the pilot's own craft's top speed
+    humanTurn: 0.65, // share of its turn and climb rate it turns at (a pilot can stay with it in a turn)
+    humanAccel: 0.75, // share of its acceleration
+    humanBoostUse: 0.15, // chance to boost then
     humanExtendScale: 0.85, // multiplies extendScale: how long it runs after a pass
     humanRunWeave: 0.5, // runWeave then
-    humanRunTurnEvery: 2.4, // runTurnEvery then: a long steady course the pilot can follow
+    humanRunTurnEvery: 3.2, // runTurnEvery then: a long steady course the pilot can follow
     humanJinkScale: 1.5, // multiplies jinkInterval: how seldom it reverses a break
     teamwork: 0.5,
     isolationBias: 0.5,
