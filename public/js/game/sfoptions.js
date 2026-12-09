@@ -40,7 +40,10 @@ export function sfOptionGroups(kind, { multiplayer = false } = {}) {
       {
         title: 'Battle',
         below: true,
-        ticks: [{ label: 'No command ships', on: st => !!st.fbNoCommand, pick: (st, on) => (st.fbNoCommand = on) }]
+        ticks: [
+          { label: 'No command ships', on: st => !!st.fbNoCommand, pick: (st, on) => (st.fbNoCommand = on) },
+          { label: 'No dreadnoughts', on: st => !!st.fbNoDread, pick: (st, on) => (st.fbNoDread = on) }
+        ]
       },
       {
         title: 'Background battle',
@@ -109,6 +112,7 @@ export const SF_OPTION_DEFAULTS = {
   fbNoBackdrop: false,
   fbHalfBackdrop: false,
   fbNoCommand: false,
+  fbNoDread: false,
   fbMoreShips: false,
   dsVariant: '',
   dsAttacker: 0,
@@ -134,6 +138,7 @@ export function sfSetupOptions(st, kind, attackerTeam = 0) {
     ...(st.fbLines ? { lines: true } : {}),
     ...(st.fbNoBackdrop ? { noBackdrop: true } : st.fbHalfBackdrop ? { halfBackdrop: true } : {}),
     ...(st.fbNoCommand ? { noCommand: true } : {}),
+    ...(st.fbNoDread ? { noDread: true } : {}),
     ...(st.fbMoreShips ? { moreShips: true } : {})
   };
 }
@@ -155,16 +160,18 @@ export async function sfAdvancedOptions(st, kind, { multiplayer = false } = {}) 
     across = (columns > 2 ? [0, 160, 325, 525] : [0, 270, 525]).map(x => Math.round((x * wide) / 525)),
     // the first tick's height, or higher where the mod's window has it low down
     from = Math.min(tick.y, 54);
-  // (rows a little closer in a window whose fullest column has more than five ticks, so it still fits)
+  // (rows a little closer in a window whose fullest column has more than five ticks, so it still fits; closer again
+  // past six)
   const filled = [];
   groups.forEach(g => (g.below ? (filled[filled.length - 1] += g.ticks.length) : filled.push(g.ticks.length)));
-  const tight = Math.max(...filled) > 5,
-    gap = tight ? 30 : 34,
-    pitch = tight ? 27 : 31;
+  const most = Math.max(...filled),
+    gap = most > 6 ? 26 : most > 5 ? 30 : 34,
+    pitch = most > 6 ? 24 : most > 5 ? 27 : 31,
+    apart = most > 6 ? 14 : 20;
   let column = -1,
     down = 0;
   groups.forEach((group, g) => {
-    if (group.below) down += gap + pitch * groups[g - 1].ticks.length + 20;
+    if (group.below) down += gap + pitch * groups[g - 1].ticks.length + apart;
     else {
       column++;
       down = 0;
