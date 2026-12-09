@@ -25,6 +25,7 @@ export const SHIP_MARKS = {
   sfIonAt: [SENT, 'when ion fire last caught a craft, and until when it cannot be ioned again (sfIonSafe)'],
   sfIonSafe: [SENT],
   sfSelfHealed: [SENT, 'how much hull a Hero has healed on itself (at most half its hull)'],
+  sfFlier: [SENT, "the name of the person flying it (its teammates' HUDs show it above the craft)"],
   sfRepairing: [SENT, "a pilot's craft out of combat by its side's Hangar ship (Flash Action), being repaired and re-armed (the HUD says so)"],
   // Scenes and endings.
   sfWear: [SENT, 'how much battle damage a Fleet Battle ship takes on: where it starts, where it ends and over how long (sfdamage.js)'],

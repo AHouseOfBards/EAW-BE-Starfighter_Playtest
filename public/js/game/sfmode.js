@@ -1103,6 +1103,30 @@ export class StarfighterMode {
     else this.stallOffense();
   }
 
+  // Puts each person's name on the craft they fly (sfFlier), for their teammates' HUDs (sfhud.js), and takes it off a
+  // craft no one flies now. Every few steps: a handover to a wingman shows within a fraction of a second.
+  markFliers() {
+    const w = this.world;
+    if (w.netCopy || (this.flierAt || 0) > this.time) return;
+    this.flierAt = this.time + 0.25;
+    const want = new Map();
+    for (const [pid, eid] of w.possessedByPlayer || []) {
+      if (!eid) continue;
+      const p = w.players.find(q => q.id === pid);
+      if (p?.human && p.name) want.set(eid, p.name);
+    }
+    const had = (this.fliers ||= new Set());
+    for (const u of had) if (u.dead || want.get(u.id) !== u.sfFlier) (u.sfFlier = undefined), had.delete(u);
+    if (!want.size) return;
+    for (const u of w.units) {
+      const name = want.get(u.id);
+      if (name !== undefined && u.sfFlier !== name) {
+        u.sfFlier = name;
+        had.add(u);
+      }
+    }
+  }
+
   update(dt) {
     if (!this.started) return;
     if (this.world.winner) return this.updateEnding(dt);
@@ -1122,6 +1146,7 @@ export class StarfighterMode {
     }
     R.step(this, dt);
     if (this.world.winner) return;
+    this.markFliers();
     if (this.cutsceneTimer > 0) {
       this.cutsceneTimer = Math.max(0, this.cutsceneTimer - dt);
       if (this.cutsceneTimer <= 0) this.cutsceneInfo = null;
