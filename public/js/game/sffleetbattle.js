@@ -20,6 +20,7 @@
 import { simRandom } from './simrandom.js';
 import { HYPER, LOGIC_FPS } from './sim.js';
 import { buildModel, getModelData } from '../model.js';
+import { sfMapHidden } from './sfscenery.js';
 import { solidOf } from './collmesh.js';
 import { floorAt } from './sffloor.js';
 import { coverIn } from './sfordnance.js';
@@ -39,6 +40,13 @@ export const BF2_CORVETTE_TICKETS = 15;
 const FLEET = { flagship: 7, iconic: 6, heavy: 7, frigate: 7, cruiser: 3 };
 const MORE = { flagship: 14, iconic: 12, heavy: 14, frigate: 14, cruiser: 6 }; // (with the set-up's `moreShips`)
 const SUPPORT = 0.2;
+// (a ship replacing one flies a course elsewhere: its middle this far from the old one's, or turned this far from it,
+// tried this many times a round; after this long waiting, any new course)
+const NEW_COURSE_AWAY = 2500,
+  NEW_COURSE_TURN = 0.6,
+  NEW_COURSE_TRIES = 3,
+  NEW_COURSE_WAIT = 40;
+const NO_COMMAND_CAPITALS = 3;
 // Courses: how far a ship flies along one, how steeply it may climb or dive, how many are tried for each ship, and how
 // far from the middle height they are spread.
 const COURSE_MIN = 3500;
@@ -56,6 +64,9 @@ export const BF2_Z_RANGE = 1150;
 const CLEAR_Z = 150; // vertical clearance between tiers
 // How much further apart than the least they need two ships' courses are kept (corvettes and gunboats roam, so not theirs).
 const COURSE_ROOM = 1.1;
+// (a lane ship's trim and its course's slope pitch and roll it up to about 0.11 rad: its ends and sides rise and fall
+// this share of its half length and beam, so crossing courses keep that much more height apart, the more the bigger the ships)
+const TILT_ROOM = 0.12;
 const EDGE = 150; // lanes stop this far inside the map
 const JUMP_PATH = 3300; // how far a ship is seen streaking along its course as it jumps in or out (HYPER in sim.js)
 const OPENING_EVERY = 0.8; // seconds between the pairs of ships (one of each side) that open the battle, at most
@@ -170,7 +181,7 @@ export const bf2Methods = {
     const sizes = new Map();
     for (const o of this.world.map?.objects || []) {
       const t = o.type;
-      if (!t || !o.pos || t.bool('In_Background') || t.bool('Is_Marker') || t.behaviors().has('MARKER')) continue;
+      if (!t || !o.pos || t.bool('In_Background') || t.bool('Is_Marker') || t.behaviors().has('MARKER') || sfMapHidden(o, this.options)) continue;
       if (!t.bool('Is_Decoration') && t.behaviors().size) continue;
       if (!sizes.has(t)) {
         const data = getModelData(t.str('Space_Model_Name')),
@@ -199,7 +210,7 @@ export const bf2Methods = {
     const DEG = Math.PI / 180;
     for (const o of w.map?.objects || []) {
       const t = o.type;
-      if (!t || !o.pos || !t.bool('In_Background') || t.bool('Is_Marker') || t.behaviors().has('MARKER')) continue;
+      if (!t || !o.pos || !t.bool('In_Background') || t.bool('Is_Marker') || t.behaviors().has('MARKER') || sfMapHidden(o, this.options)) continue;
       const data = getModelData(t.str('Space_Model_Name')),
         b = data && buildModel(data, { headless: true }).box;
       if (!b || b.isEmpty()) continue;
@@ -273,7 +284,7 @@ export const bf2Methods = {
       list = this.mapBlocks().map(b => ({ x: b.x, y: b.y, z: b.z, r: Math.hypot(b.r, b.h) }));
     for (const o of w.map?.objects || []) {
       const t = o.type;
-      if (!t || !o.pos || t.bool('Is_Marker') || t.behaviors().has('MARKER')) continue;
+      if (!t || !o.pos || t.bool('Is_Marker') || t.behaviors().has('MARKER') || sfMapHidden(o, this.options)) continue;
       if (!boxes.has(t)) {
         const data = getModelData(t.str('Space_Model_Name')),
           b = data && buildModel(data, { headless: true }).box;
@@ -484,7 +495,7 @@ export const bf2Methods = {
         const need = (spec.half + o.half + 200) * COURSE_ROOM;
         if (segDist2(c.startX, c.startY, c.endX, c.endY, o.startX, o.startY, o.endX, o.endY) >= need * need) continue;
         const mid = o.z + o.z0 - hull.z0,
-          h = (c.hz + o.hz + CLEAR_Z) * COURSE_ROOM;
+          h = (c.hz + o.hz + CLEAR_Z) * COURSE_ROOM + TILT_ROOM * ((spec.len + (o.len || 0)) / 2 + spec.half + o.half);
         taken.push([mid - h, mid + h]);
       }
       const jx = dx * JUMP_PATH,
@@ -558,9 +569,11 @@ export const bf2Methods = {
     return without.length > lanes.length - command.length ? without : lanes;
   },
 
-  // How many ships of each class a side has.
+  // How many ships of each class a side has: with no command ships (the set-up's `noCommand`), NO_COMMAND_CAPITALS more
+  // capital ships each, in the room theirs would take.
   bf2Classes() {
-    return this.options?.moreShips ? MORE : FLEET;
+    const base = this.options?.moreShips ? MORE : FLEET;
+    return this.options?.noCommand ? { ...base, flagship: base.flagship + NO_COMMAND_CAPITALS } : base;
   },
 
   // The fleets' courses, clear of the command ships' places in `command`, and those.
@@ -1125,8 +1138,17 @@ export const bf2Methods = {
     if (this.time >= this.nextArrive) {
       const all = [...this.teamState.values()].flatMap(st => st.lanes || []);
       for (const o of open) {
-        // The fresh ship flies a new course, so the battle never falls into a pattern.
-        const course = this.bf2Course(o.lane, all.filter(l => l !== o.lane), { top: this.bf2Reach });
+        // The fresh ship flies a new course, so the battle never falls into a pattern: somewhere else in the battle, or
+        // at another heading, never where the last one flew (the slot waits for one; after a long wait any new course,
+        // and only then the old one).
+        const others = all.filter(l => l !== o.lane),
+          waited = this.time - o.slot.openAt;
+        let course = null;
+        for (let k = 0; k < NEW_COURSE_TRIES && !course; k++) {
+          const c = this.bf2Course(o.lane, others, { top: this.bf2Reach });
+          if (c && (waited > NEW_COURSE_WAIT || this.bf2Elsewhere(o.lane, c))) course = c;
+        }
+        if (!course && waited < NEW_COURSE_WAIT * 2) continue;
         if (course) Object.assign(o.lane, course);
         if (!this.bf2Entry(o.lane, o.slot) || !this.bf2LaneShip(o.st, o.lane, o.slot, o.slot.hull.hx)) continue;
         this.nextArrive = this.time + ARRIVE_EVERY;
@@ -1145,6 +1167,14 @@ export const bf2Methods = {
         this.bf2Roamer(st);
       }
     }
+  },
+
+  // Whether course c is elsewhere than `lane` (the one it would replace): its middle well away, or its heading well turned.
+  bf2Elsewhere(lane, c) {
+    const mx = (lane.startX + lane.endX) / 2 - (c.startX + c.endX) / 2,
+      my = (lane.startY + lane.endY) / 2 - (c.startY + c.endY) / 2,
+      turn = Math.abs(Math.atan2(Math.sin(c.angle - lane.angle), Math.cos(c.angle - lane.angle)));
+    return Math.hypot(mx, my) > Math.max(NEW_COURSE_AWAY, 1.5 * (lane.len || 0)) || turn > NEW_COURSE_TURN;
   },
 
   // Whether the ship of `slot` can jump in at the start of its course now: its place and the course it is seen streaking
