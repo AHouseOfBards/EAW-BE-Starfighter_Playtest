@@ -149,7 +149,7 @@ export function frameShot(cam, shot, t) {
       break;
     }
     case 'crane': {
-      const d = r * (0.75 + 1.6 * k) + 60,
+      const d = r * (1.05 + 1.4 * k) + 60,
         ang = p.h + Math.PI * side + t * 0.03;
       cx = p.x + Math.cos(ang) * d;
       cy = p.y + Math.sin(ang) * d;
