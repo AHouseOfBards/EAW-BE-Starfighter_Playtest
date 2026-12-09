@@ -27,13 +27,18 @@ export const SHIP_MARKS = {
   sfSelfHealed: [SENT, 'how much hull a Hero has healed on itself (at most half its hull)'],
   sfRepairing: [SENT, "a pilot's craft out of combat by its side's Hangar ship (Flash Action), being repaired and re-armed (the HUD says so)"],
   // Scenes and endings.
+  sfWear: [SENT, 'how much battle damage a Fleet Battle ship takes on: where it starts, where it ends and over how long (sfdamage.js)'],
   sfCrippled: [SENT, 'a Fleet Battle ship that lost a scene and jumps out burning, and when its next fire is due'],
+  sfNoWreck: [HERE, 'a ship lost in a corvette push: it falls away and leaves no wreck (sfpush.js pushFalls)'],
   sfDoom: [SENT, 'a ship breaking up: when it goes up, how long it burns, its next blast, and how it sinks and rolls'],
   sfFocus: [SENT, 'a Fleet Battle focus-fire corvette (worth tickets to the enemy)'],
   sfFocusFoe: [SENT, 'the ship it turns its heavy guns on in a Fleet Battle scene'],
   sfScuttled: [SENT, "destroyed by a Fleet Battle scene or ending, not by anyone's fire"],
   sfEndAt: [SENT, 'when the ending blows it up or jumps it out'],
   sfWreckNext: [SENT, "when its wreck's next explosion is due in the ending"],
+  sfScar: [SENT, 'where a Fleet Battle ship was struck in a scene: model-space points its fires spread from (sfpush.js, sfdamage.js)'],
+  sfWreck: [SENT, 'a Fleet Battle wreck (a neutral ship): when it was left, how it drifts and how it rolls over (sfwrecks.js)'],
+  sfNoRemains: [SENT, 'its loss shows no death model: it leaves a wreck, or is a wreck that goes'],
   // Fighters, and their squadrons (a squadron of one craft is that craft).
   sfEventBomber: [SENT, "one of a strike's bombers"],
   sfStrikeWeight: [SENT, "how much harder (or softer) it hits ships, so that every faction's strikes land about as hard"],
@@ -56,6 +61,7 @@ export const SHIP_MARKS = {
   sfSeek: [SENT, 'the enemy craft it goes looking for with nothing else to do, and when it looks again (sfSeekUntil)'],
   sfSeekUntil: [SENT],
   // The host's own: not sent. How it steers its set pieces, and who has hit what (it works out the assists).
+  sfFires: [HERE, "the places on a worn ship's hull that burn, worked out by each page when first drawn"],
   sfLane: [HERE, "a Fleet Battle ship's lane, and its class slot in the fleet (sfSlot)"],
   sfSlot: [HERE],
   sfFlight: [HERE, 'how a set piece flies: a Fleet Battle lane or corvette run, or its place on a Deep Strike course'],
