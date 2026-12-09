@@ -42,7 +42,7 @@ const T = (id, fallback) => {
 const NAME_KEY = 'swr.mpname';
 const MAX_TEAMS = 10;
 
-const storedName = () => {
+export const storedName = () => {
   try {
     return localStorage.getItem(NAME_KEY) || '';
   } catch {
@@ -1014,7 +1014,7 @@ async function campaignOptions(st, campaign) {
         spacePopCap: 0,
         hotjoin: false,
         cheats: false,
-        everyFaction: false
+        everyFaction: true
       });
       show();
     });
@@ -1255,7 +1255,7 @@ async function openStaging(args) {
     landPopCap: 0,
     spacePopCap: 0,
     cheats: false,
-    everyFaction: false
+    everyFaction: true
   };
   const campaign = () => st.type === 'campaign';
   const starfighter = () => isSfMode(st.type);

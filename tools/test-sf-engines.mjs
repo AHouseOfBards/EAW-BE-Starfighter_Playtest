@@ -133,7 +133,7 @@ const known = {
   },
   [FOTR]: {
     Eta2_Actis: [2, 'proxy'],
-    Clone_Nimbus_V_Wing: [2, 'glow'],
+    Torrent: [2, 'none'],
     Clone_ARC_170: [2, 'glow'],
     Clone_BTLB_Y_Wing: [2, 'glow'],
     Ginivex_Vulpus_Escort: [6, 'glow'],
