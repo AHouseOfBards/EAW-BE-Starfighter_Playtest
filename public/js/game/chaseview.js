@@ -1185,16 +1185,25 @@ export class ChaseView {
             float x = vUv.x;
             float z = vUv.y;
             float t = uTime;
-            // Film hyperspace: the cloud tunnel, its lobes drifting round as they rush past
-            float n1 = noiseP(vec2(x * 6.0 + z * 1.5 + t * 0.12, z * 3.0 - t * 1.9), 6.0);
-            float n2 = noiseP(vec2(x * 14.0 - z * 2.0 - t * 0.2, z * 7.0 - t * 3.1), 14.0);
-            float wisp = noiseP(vec2(x * 40.0, z * 2.2 - t * 4.2), 40.0);
-            float cloud = clamp(n1 * 0.62 + n2 * 0.38, 0.0, 1.0);
+            // Film hyperspace: the cloud tunnel, churning: its lobes swirl round as they rush past, twisted by a slow warp, in
+            // four sizes of cloud, with dark gulfs between them, bright folds on their edges and thin wisps
+            float sw = z * 0.45 + t * 0.04;
+            float warp = noiseP(vec2((x + sw) * 5.0, z * 2.5 - t * 1.3), 5.0);
+            float xs = x + sw + (warp - 0.5) * 0.09;
+            float n1 = noiseP(vec2(xs * 6.0, z * 3.0 - t * 1.9), 6.0);
+            float n2 = noiseP(vec2(xs * 12.0, z * 6.0 - t * 2.6), 12.0);
+            float n3 = noiseP(vec2(xs * 24.0, z * 11.0 - t * 3.4), 24.0);
+            float n4 = noiseP(vec2(xs * 48.0, z * 19.0 - t * 4.6), 48.0);
+            float wisp = noiseP(vec2(xs * 40.0 + z * 4.0, z * 2.2 - t * 4.2), 40.0);
+            float cloud = clamp(n1 * 0.46 + n2 * 0.27 + n3 * 0.17 + n4 * 0.1, 0.0, 1.0);
+            float fold = 1.0 - abs(2.0 * n3 - 1.0);
             vec3 deep = vec3(0.02, 0.09, 0.3);
             vec3 mid = vec3(0.16, 0.42, 0.78);
             vec3 pale = vec3(0.7, 0.86, 0.98);
-            vec3 col = mix(deep, mid, smoothstep(0.28, 0.72, cloud));
-            col += pale * pow(wisp, 3.0) * 0.55 * smoothstep(0.35, 0.8, cloud);
+            vec3 col = mix(deep * 0.75, mid, smoothstep(0.3, 0.7, cloud));
+            col = mix(col, deep * 0.4, (1.0 - smoothstep(0.22, 0.42, cloud)) * 0.45);
+            col += pale * pow(fold, 5.0) * 0.3 * smoothstep(0.38, 0.72, cloud);
+            col += pale * pow(wisp, 3.0) * 0.6 * smoothstep(0.35, 0.8, cloud);
             col += pale * pow(z, 5.0) * 0.9;
             // ...blooming to white near the end of the ride
             float bloom = smoothstep(0.25, 0.75, ride);
