@@ -3,7 +3,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
+// (a host offers a direct link to a peer it lets in: this one's offer never comes back)
 globalThis.RTCPeerConnection = class {
+  createDataChannel() {
+    return {};
+  }
+  createOffer() {
+    return new Promise(() => {});
+  }
   close() {}
 };
 globalThis.addEventListener ||= () => {};

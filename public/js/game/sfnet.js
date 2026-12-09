@@ -94,6 +94,8 @@ export class SfNet {
       // (a pilot whose direct link fails carries on over the relay: net.js fallBack)
       S.watchHost = true;
       this.hookHost();
+      // (pilots already on the relay are offered a direct link again from time to time: net.js retryLater)
+      for (const link of S.links?.values?.() || []) link.retryLater?.();
       this.offs = [
         S.on('message', (from, m) => this.hostMessage(from, m)),
         S.on('join', (p, name) => this.peerOf(p, name)),
@@ -115,8 +117,6 @@ export class SfNet {
       this.offs = [S.on('message', (from, m) => from === 0 && this.clientMessage(m)), S.on('bytes', (from, buf) => from === 0 && this.clientBytes(buf)), S.on('closed', () => this.hostGone('The host has left the game.'))];
       S.watchHost = true;
       S.quietFor = GIVE_UP; // (until this page has the battle: sfnetclient.js roster)
-      // a link already on the relay starts trying for a direct one again
-      S.links?.get(0)?.retryLater?.();
       // (the host may have gone while this page was loading)
       if (S.closing) return this.hostGone('The host has left the game.');
       // (?nofarbolts: the host sends this page no far ships' bolts, sffarbolts.js)
