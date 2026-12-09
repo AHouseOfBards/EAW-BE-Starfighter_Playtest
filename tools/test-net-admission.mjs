@@ -1,8 +1,32 @@
 // A gated host session: a peer that has not passed hello/password hears nothing and is heard only for 'hello'.
 import assert from 'node:assert/strict';
 
+const pcs = [];
 globalThis.RTCPeerConnection = class {
-  close() {}
+  constructor() {
+    pcs.push(this);
+    this.remote = [];
+    this.signalingState = 'stable';
+  }
+  createDataChannel(label) {
+    return { label, readyState: 'connecting' };
+  }
+  async createOffer() {
+    return { type: 'offer', sdp: 'host address' };
+  }
+  async setLocalDescription(d) {
+    this.localDescription = { toJSON: () => d };
+    this.signalingState = 'have-local-offer';
+  }
+  async setRemoteDescription(d) {
+    this.remote.push(d);
+  }
+  async addIceCandidate(c) {
+    this.remote.push(c);
+  }
+  close() {
+    this.closed = true;
+  }
 };
 globalThis.addEventListener ||= () => {};
 globalThis.removeEventListener ||= () => {};
@@ -33,9 +57,29 @@ assert.equal(s.pieces.size, 0, 'its split messages are not even kept');
 s.receive(1, { k: 'hello', name: 'P1' });
 assert.deepEqual(heard, ['1:hello']);
 
+// the host's address: no direct link for a peer that is still knocking, and its offers and candidates are ignored
+assert.equal(pcs.length, 0, 'no direct link is offered before a peer is let in');
+s.control({ t: 'from', from: 2, d: { rtc: { sdp: { type: 'offer', sdp: 'x' } } } });
+s.control({ t: 'from', from: 2, d: { rtc: { ice: { candidate: 'x' } } } });
+await new Promise(r => setTimeout(r, 0));
+assert.equal(pcs.length, 0, "a knocking peer's offer gets no answer");
+assert.equal(
+  sent.some(m => m.d?.rtc),
+  false,
+  'and nothing about the host connection is sent'
+);
+
 s.broadcast({ k: 'state' });
 assert.deepEqual(got, { 1: [], 2: [] }, 'no broadcast reaches a peer not let in');
 s.admit(1);
+await new Promise(r => setTimeout(r, 0));
+assert.equal(pcs.length, 1, 'once let in, the host offers a direct link');
+assert.deepEqual(sent.at(-1), { t: 'to', to: 1, d: { rtc: { sdp: { type: 'offer', sdp: 'host address' } } } });
+s.control({ t: 'from', from: 1, d: { rtc: { sdp: { type: 'answer', sdp: 'y' } } } });
+s.control({ t: 'from', from: 1, d: { rtc: { sdp: { type: 'offer', sdp: 'z' } } } });
+await new Promise(r => setTimeout(r, 0));
+assert.deepEqual(pcs[0].remote, [{ type: 'answer', sdp: 'y' }], 'the answer is taken, an offer from a joiner is not');
+assert.equal(pcs.length, 1);
 s.broadcast({ k: 'state' });
 s.broadcast({ k: 'turn' });
 assert.deepEqual(got, { 1: ['state', 'turn'], 2: [] });
@@ -64,6 +108,8 @@ const open = host(false),
   any = [];
 open.on('message', (from, m) => any.push(m.k));
 open.control({ t: 'join', id: 3 });
+await new Promise(r => setTimeout(r, 0));
+assert.equal(pcs.length, 2, 'an ungated host offers a direct link at once');
 open.links.get(3).send = m => any.push('to3:' + m.k);
 open.receive(3, { k: 'sh-hello' });
 open.broadcast({ k: 'x' });
@@ -89,3 +135,50 @@ assert.equal(
 assert.equal(await lobbyWith('?lobby=javascript:alert(1)', 'playeaw.com', true, 4), LOBBY, 'only http(s) lobby servers');
 assert.equal(asked, 2);
 console.log('net admission ok');
+
+// --- a Starfighter battle's host (watchHost): a direct link that fails goes back to the relay, and is offered again
+{
+  const real = globalThis.setTimeout,
+    waits = [];
+  globalThis.setTimeout = (fn, ms, ...a) => (ms >= 8000 ? (waits.push([fn, ms]), waits.length) : real(fn, ms, ...a));
+  const out = [],
+    h = host(false, out),
+    modes = [];
+  h.watchHost = true;
+  h.ws = { readyState: 1, close() {}, send() {} };
+  h.on('link', (p, mode) => modes.push(mode));
+  h.control({ t: 'join', id: 1, name: 'P1' });
+  const link = h.links.get(1),
+    settle = () => new Promise(r => real(r, 0));
+  await settle();
+  const open = () => {
+    link.pc.connectionState = 'connected';
+    link.dc.readyState = 'open';
+    link.dc.onopen();
+  };
+  open();
+  assert.equal(link.mode, 'direct');
+  link.pc.connectionState = 'failed';
+  link.pc.onconnectionstatechange();
+  assert.deepEqual([link.mode, h.links.has(1)], ['relay', true], 'the player is kept, on the relay');
+  assert(out.some(m => m.d.relay), 'and told');
+  const [again, ms] = waits.at(-1);
+  assert.equal(ms, 20000);
+  out.length = 0;
+  again();
+  await settle();
+  assert.equal(out.find(m => m.d.rtc?.sdp)?.d.rtc.g, 1, 'a later offer is numbered');
+  const pc = link.pc,
+    n = pc.remote.length;
+  h.control({ t: 'from', from: 1, d: { rtc: { sdp: { type: 'answer', sdp: 'old' } } } });
+  await settle();
+  assert.equal(pc.remote.length, n, "an earlier try's answer is dropped");
+  h.control({ t: 'from', from: 1, d: { rtc: { sdp: { type: 'answer', sdp: 'new' }, g: 1 } } });
+  await settle();
+  assert.equal(pc.remote.length, n + 1);
+  open();
+  assert.deepEqual(modes, ['direct', 'relay', 'direct']);
+  globalThis.setTimeout = real;
+  h.close();
+}
+console.log('direct link retries ok');
