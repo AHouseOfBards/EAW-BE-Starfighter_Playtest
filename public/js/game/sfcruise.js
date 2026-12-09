@@ -19,7 +19,7 @@ export const CRUISE = {
   gain: { bomber: 1.1, multirole: 1, hero: 1, interceptor: 0.9 },
   cap: 600,
   build: 4,
-  drop: 1.2,
+  drop: 1.6,
   turn: 0.6,
   boosted: 0.75,
   after: { hit: 5, fire: 3, turn: 1.5 }
@@ -69,6 +69,8 @@ export function stepCruise(world, u, dt, { top, from = top, ready, load = 0, boo
 
 // How far `u` is into its cruising speed (0 to 1), for the view, the sound and the flight HUD.
 export function cruiseShare(u, top) {
-  const most = u?.fstate?.cruise?.speed > 0 ? cruiseSpeed(u, top) : 0;
-  return most ? Math.max(0, Math.min(1, (Math.min(u.speed, u.fstate.cruise.speed) - top) / (most - top))) : 0;
+  const c = u?.fstate?.cruise,
+    most = c?.speed > 0 || c?.drop > 0 ? cruiseSpeed(u, top) : 0;
+  // (while a craft sheds its cruising speed, the view and the sound follow it down rather than ending at once)
+  return most ? Math.max(0, Math.min(1, ((c.speed > 0 ? Math.min(u.speed, c.speed) : u.speed) - top) / (most - top))) : 0;
 }
