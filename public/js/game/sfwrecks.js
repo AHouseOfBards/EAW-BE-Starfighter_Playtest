@@ -31,8 +31,9 @@ export const wreckMethods = {
     if (!o || o.isSquad) return null;
     const v = (u.speed || 0) * DRIFT;
     o.z = u.z || 0;
-    o.pitch = u.pitch || 0;
-    o.roll = u.roll || 0;
+    // (it heels over and dips its nose as it goes dead: no ship under way looks like that)
+    o.pitch = (u.pitch || 0) - 0.06 - 0.06 * simRandom();
+    o.roll = (u.roll || 0) + (simRandom() < 0.5 ? -1 : 1) * (0.25 + 0.15 * simRandom());
     o.noGarrison = true;
     o.sfInvincible = true;
     o.sfNoHp = true;
