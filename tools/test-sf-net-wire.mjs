@@ -99,7 +99,7 @@ console.warn = (...a) => warned.push(a.join(' '));
       'sfNotices', 'sfQueuedSent', 'sfWasHyper', 'sfArrival', 'sfClockCalled', 'sfTailedAt', 'sfMix', 'sfThread', 'sfCopy', 'sfCockpitWarm'
     ],
     setup: ['sfNetPlayers', 'sfOptions'],
-    render: ['sfBackdropOf', 'sfBackdrop', 'sfBackdropArt', 'sfBackdropBall', 'sfBackdropLink', 'sfBackdropAt']
+    render: ['sfBackdropOf', 'sfBackdrop', 'sfBackdropArt', 'sfBackdropBall', 'sfBackdropLink', 'sfBackdropAt', 'sfScarFires']
   };
   const known = new Set([...Object.keys(SHIP_MARKS), ...Object.values(elsewhere).flat()]),
     set = new Map(),
