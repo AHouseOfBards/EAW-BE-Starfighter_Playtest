@@ -1751,13 +1751,12 @@ export class UI {
     if (!this.world?.starfighterMode || this.world.winner || this.game.observer || this.sfCutscene) return;
     if (!this.hangarPicker) {
       this.hangarPicker = new HangarPicker(shipKey => {
-        this.sfFlownIn = this.world;
         if (this.game.lock) this.game.command({ c: 'sfSpawn', ship: shipKey });
         else this.world.starfighterMode?.spawnPlayerSquadron(this.player, shipKey);
       });
     }
     const hud = this.world.starfighterMode.getHudState(this.player);
-    // (until the pilot first launches in this battle, the Hangar hides it: their first look is their own jump in)
+    // (until the pilot first has a craft in this battle, the Hangar hides it: their first look is their own jump in)
     this.hangarPicker.show(this.player?.team?.faction || this.player?.factionName, hud, this.sfFlownIn !== this.world);
     this.playCall(['Reinforcements_Selection_SFXEvent'], ['*_Choose_Reinforcements']);
   }
@@ -1901,6 +1900,8 @@ export class UI {
     }
     // Camera ownership in Starfighter Mode: never show the top-down RTS camera.
     const lead = this.direct && (this.direct.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct);
+    // (the pilot has had a craft in this battle, however it was launched: the Hangar shows the battle behind it from now on)
+    if (lead) this.sfFlownIn = this.world;
     if (this.sfCutscene && this.sfCutscene.left > 0) {
       if (this.r.chase) this.r.chase.hyperFrac = 0;
       // Extended Hyperspace Reinforcement Cutscene (6.5s-7.5s wide sweeping look at arriving frigates/flagship, ALL UI OFF for all players)

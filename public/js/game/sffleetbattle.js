@@ -635,7 +635,9 @@ export const bf2Methods = {
       return best[Math.floor(simRandom() * best.length)];
     });
     if (specs.some(q => !q)) return [];
-    if (this.options?.lines) return this.bf2CommandLines(specs);
+    // (with Battle lines, side by side facing their lines' ways where the map has the room; else as without them)
+    const lined = this.options?.lines ? this.bf2CommandLines(specs) : [];
+    if (lined.length) return lined;
     const widths = specs.map(q => 2 * q.half);
     const left = cx - (widths[0] + COMMAND_GAP + widths[1]) / 2;
     const xs = [left + widths[0] / 2, left + widths[0] + COMMAND_GAP + widths[1] / 2];
