@@ -46,7 +46,7 @@ const NEW_COURSE_AWAY = 2500,
   NEW_COURSE_TURN = 0.6,
   NEW_COURSE_TRIES = 3,
   NEW_COURSE_WAIT = 40;
-const NO_COMMAND_CAPITALS = 3;
+const NO_COMMAND_CAPITALS = 4;
 // How far from the middle of the battle (along x) they go, on their side's own side of it.
 const NO_COMMAND_OUT = 3000;
 // Courses: how far a ship flies along one, how steeply it may climb or dive, how many are tried for each ship, and how
@@ -566,7 +566,7 @@ export const bf2Methods = {
     // The command ships come only where every other ship still has a course.
     const command = this.bf2CommandLanes(sides);
     const lanes = this.bf2FleetLanes(sides, command);
-    if (!command.length || lanes.length === command.length + sides.length * Object.values(this.bf2Classes()).reduce((a, b) => a + b)) return lanes;
+    if (!command.length || lanes.length === command.length + this.bf2Dealt) return lanes;
     const without = this.bf2FleetLanes(sides, []);
     return without.length > lanes.length - command.length ? without : lanes;
   },
@@ -582,18 +582,27 @@ export const bf2Methods = {
   bf2FleetLanes(sides, command) {
     const lanes = [...command];
     const deal = [],
-      classes = this.bf2Classes();
-    for (const [cls, n] of Object.entries(classes)) for (let k = 0; k < n; k++) deal.push(cls);
-    // Each side's dreadnoughts (its row's `dreadnoughts`, rolled) take its first capitals' places.
+      base = this.bf2Classes();
+    // Each side's dreadnoughts (its row's `dreadnoughts`, rolled) take its first capitals' places; with the set-up's
+    // `noDread`, two capital ships come for each instead.
     this.bf2Taken = new Map(sides.map(st => [st, new Map()]));
-    const dreads = new Map(
+    const rolled = new Map(
       sides.map(st => {
         const [lo, hi] = st.fleet.dreadnoughts || [0, 0];
         // (rolled only where there is a choice, so a fleet without one plans as it always has)
-        return [st, Math.min(classes.flagship - 1, hi > lo ? lo + Math.floor(simRandom() * (hi - lo + 1)) : lo)];
+        return [st, Math.min(base.flagship - 1, hi > lo ? lo + Math.floor(simRandom() * (hi - lo + 1)) : lo)];
       })
     );
+    const noDread = !!this.options?.noDread,
+      dreads = new Map(sides.map(st => [st, noDread ? 0 : rolled.get(st)])),
+      extra = new Map(sides.map(st => [st, noDread ? rolled.get(st) : 0])),
+      most = Math.max(0, ...extra.values()),
+      classes = { ...base, flagship: base.flagship + most };
+    for (const [cls, n] of Object.entries(classes)) for (let k = 0; k < n; k++) deal.push(cls);
     const rank = deal.map((cls, i) => deal.slice(0, i).filter(c => c === cls).length);
+    // (a side with fewer added capitals than the most has fewer courses: the last of its flagships' are skipped)
+    const skip = (st, cls, i) => cls === 'flagship' && rank[i] >= base.flagship + extra.get(st);
+    this.bf2Dealt = sides.reduce((n, st) => n + deal.filter((cls, i) => !skip(st, cls, i)).length, 0);
     const filler = (cls, i) => !!this.options?.noCommand && cls === 'flagship' && rank[i] < NO_COMMAND_CAPITALS;
     const total = deal.length * sides.length;
     const heights = Array.from({ length: total }, (_, i) => (((i + simRandom()) / total) * 2 - 1) * COURSE_HEIGHT);
@@ -613,6 +622,7 @@ export const bf2Methods = {
       deal.forEach((cls, i) => {
         if (support.has(i) !== helpers) return;
         for (const st of sides) {
+          if (skip(st, cls, i)) continue;
           const spec = this.bf2CourseSpec(st, cls === 'flagship' && rank[i] < dreads.get(st) ? 'dreadnought' : cls);
           if (!spec) continue;
           const z = heights.pop();
@@ -647,8 +657,8 @@ export const bf2Methods = {
       roomY = w.max.y - w.min.y - 2 * (EDGE + COMMAND_ROOM);
     const specs = sides.map(st => {
       if (!st.fleet.command) return null;
-      // (a dreadnought leads where none of them fits)
-      const all = [...st.fleet.ships.command, ...(st.fleet.ships.dreadnought || [])]
+      // (a dreadnought leads where none of them fits, unless the set-up has none)
+      const all = [...st.fleet.ships.command, ...((!this.options?.noDread && st.fleet.ships.dreadnought) || [])]
         .map(e => this.bf2CourseSpec(st, 'command', Array.isArray(e) ? e[0] : e))
         .filter(q => q && q.len <= roomY && 2 * q.half <= roomX);
       const top = Math.max(...all.map(q => q.len));

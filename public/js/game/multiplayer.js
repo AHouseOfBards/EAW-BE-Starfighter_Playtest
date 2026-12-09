@@ -2073,6 +2073,7 @@ async function openStaging(args) {
                     ['Squadrons', `${sfSquadsPerSide(st.type, sfSetupOptions(st, st.type))} a side`],
                     ['Capital ships', st.fbMoreShips ? '60 a side' : '30 a side'],
                     ['Command ships', st.fbNoCommand ? no : yes],
+                    ['Dreadnoughts', st.fbNoDread ? no : yes],
                     ['Background battle', st.fbNoBackdrop ? 'None' : st.fbHalfBackdrop ? 'Half' : 'Full'],
                     ['Layout', st.fbLines ? 'Battle lines' : 'Melee']
                   ]
