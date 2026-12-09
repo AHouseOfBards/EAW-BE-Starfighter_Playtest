@@ -26,7 +26,8 @@ import {
   Z_LEASH_MIN,
   Z_LEASH_MAX,
   setZLeash,
-  shipRoleProfile
+  shipRoleProfile,
+  FIRE_CONE_RAD
 } from './sfdogfightai.js';
 import { FOTG_XWING_PHYSICS, playerPhysicsForShip } from './sfplayerflight.js';
 import { squadSizeFor, sfCraftFlight, sfIonOnly, sfRoleBall, SF_ACCEL } from './sfdefs.js';
@@ -2456,6 +2457,13 @@ function shiftHistory(u) {
   u.l1x = u.x;
   u.l1y = u.y;
   u.l1z = u.z;
+}
+// The cone an AI pilot of this skill fires its guns in (sfdogfightai.js), as launch takes one. (One per skill row.)
+const gunCones = new WeakMap();
+function aiGunCone(sk) {
+  let c = gunCones.get(sk);
+  if (!c) gunCones.set(sk, (c = { yaw: FIRE_CONE_RAD * (sk.coneScale || 1), pitch: FIRE_CONE_RAD * (sk.coneScale || 1) }));
+  return c;
 }
 const leadOf = (out, x, y, z, T, ax, ay, az, speed) => {
   if (T.l1x === undefined) {
@@ -7028,6 +7036,11 @@ export class World {
   launch(proj, shooter, target, targetHp, x, y, z, damageType, inaccuracy, opts = null) {
     let speed = gunSpeed(shooter, proj) * LOGIC_FPS;
     if (!(speed > 0)) return;
+    // (a player's shots fly faster; in the Starfighter modes so do every fighter's gun shots, as players' do; the shot
+    // is led at the speed it truly flies)
+    if (this.isPossessed(shooter) || (this.starfighterMode && shooter.isFighter && isGun(proj))) speed *= 1.55;
+    if (opts && opts.speedMult) speed *= opts.speedMult;
+    if (opts && opts.minSpeed) speed = Math.max(speed, opts.minSpeed);
     if (!targetHp && target.hpDriven && !target.sfNoHp) targetHp = this.pickHardpoint(target, x, y, shooter);
     if (targetHp && target.sfNoHp) targetHp = null;
     const cat = categoryOf(proj),
@@ -7150,6 +7163,17 @@ export class World {
       off.y += Math.sin(ang1) * Math.cos(ang2) * mag;
       off.z += Math.sin(ang2) * mag * 0.85;
     }
+    // An AI pilot's gun shot at anyone but a human pilot (theirs are spread below) misjudges how far its target will
+    // move by up to its skill's leadError (a share of the lead), and so misses a crossing target more than one ahead.
+    if (this.starfighterMode && shooter.isFighter && cat !== CAT.MISSILE && isGun(proj) && !this.isPossessed(shooter) && !this.isPossessed(target)) {
+      const e = skillOf(this, shooter).leadError || 0;
+      if (e > 0) {
+        const k = 1 + e * (simRandom() + simRandom() - 1) * 2;
+        lead.x = tp.x + (lead.x - tp.x) * k;
+        lead.y = tp.y + (lead.y - tp.y) * k;
+        lead.z = tp.z + (lead.z - tp.z) * k;
+      }
+    }
     const aim = aimsOff(cat) || (target && this.isPossessed(target))
       ? { x: lead.x + off.x, y: lead.y + off.y, z: lead.z + off.z }
       : { x: lead.x, y: lead.y, z: lead.z };
@@ -7178,11 +7202,6 @@ export class World {
       }
       off.x = off.y = off.z = 0;
     }
-    // (a player's shots fly faster; in the Starfighter modes so do every fighter's gun shots, as players' do)
-    const isPlayerShot = this.isPossessed(shooter);
-    if (isPlayerShot || (this.starfighterMode && shooter.isFighter && isGun(proj))) speed *= 1.55;
-    if (opts && opts.speedMult) speed *= opts.speedMult;
-    if (opts && opts.minSpeed) speed = Math.max(speed, opts.minSpeed);
     const len = Math.hypot(dx, dy, dz) || 1;
     const col = proj.vec('Projectile_Laser_Color', [255, 255, 255, 255]);
     const homing = cat === CAT.MISSILE && !(opts && opts.dumbfire);
@@ -10543,6 +10562,9 @@ export class World {
     const shotDmg = asPlayer && !w.alt ? playerPhysicsForShip(u.type).laserDmg || w.damage : w.damage;
     // (the A-wing's own damage type doubles its hits on craft hulls; in the Starfighter modes it hits as other fighters do)
     const shotType = this.starfighterMode && u.isFighter && /^Damage_AWing$/i.test(w.damageType || '') ? 'Damage_Fighter' : w.damageType;
+    // (in the Starfighter modes an AI pilot whose guns are hardpoints, as a mod's are, aims its guns and its alternate
+    // fire at its lead as the base game's craft do, within the cone it fires in: sfdogfightai.js)
+    const aimed = !isPlayer && !!this.starfighterMode && u.isFighter && (u.sfGun === w || !!w.alt);
     const ok = this.launch(
       w.proj,
       u,
@@ -10553,9 +10575,9 @@ export class World {
       z,
       shotType,
       w.inaccuracy,
-      isPlayer || (w.forward ??= u.type.bool('Fires_Forward'))
+      isPlayer || (!aimed && (w.forward ??= u.type.bool('Fires_Forward')))
         ? { range: shotRange, forward: u.heading, pitch: flown ? p : undefined, aimDir, damage: shotDmg, alt: w.alt }
-        : { range: shotRange, cone: this.fireConeOf(u), aimDir, damage: shotDmg, alt: w.alt }
+        : { range: shotRange, cone: aimed ? aiGunCone(skillOf(this, u)) : this.fireConeOf(u), aimDir, damage: shotDmg, alt: w.alt }
     );
     if (!ok) return false;
     if (!w.alt && heatShot(this, u, w.proj)) this.pilotNote(u, 'sbfGunsHot', {});
