@@ -258,6 +258,18 @@ export function playerMissileLeadPoint(shooter, target, hp, out) {
   return computeLeadPoint(shooter, at, speed, out, MISSILE_FLIGHT / speed);
 }
 
+// Whether the HUD shows a lead marker yet: once the target is within LEAD_SHOWN times what the shots reach (a pilot's
+// gun shots fly at least GUN_REACH, as sim.js fires them; a missile MISSILE_FLIGHT). Further off, nothing reaches it
+// and the straight-line guess is no help.
+const LEAD_SHOWN = 1.5,
+  GUN_REACH = 2100;
+export function leadShown(shooter, target, missile = false) {
+  const gun = shooter.hardpoints?.find(h => h.isWeapon && h.alive && h.proj && !/TORPEDO|MISSILE/i.test(h.proj.name));
+  const reach = missile ? MISSILE_FLIGHT : Math.max(gun?.range || 0, GUN_REACH);
+  const d = Math.hypot(target.x - shooter.x, target.y - shooter.y, (target.z || 0) - (shooter.z || 0)) - (target.hitRadius || 0);
+  return d <= reach * LEAD_SHOWN;
+}
+
 // Whether a pilot's HUD `state` shows the missile lead marker: a craft that fires missiles and has one left.
 export const showsMissileLead = state => state?.ordnanceKind === 'missile' && !!state.canTorp && (state.torpAmmo ?? 0) > 0;
 
@@ -2025,7 +2037,8 @@ function evaluateDirective(world, u, dt, ctx) {
   // every machine of a multiplayer battle.
   if (world.projectiles && world.projectiles.length) {
     for (const p of missilesAt(world, u)) {
-      if (p.dead || !p.homing || p.target !== u) continue;
+      // (a missile tracking it too: the break takes it out of the missile's small cone, sfordnance.js TRACK)
+      if (p.dead || (!p.homing && p.track?.t !== u) || p.target !== u) continue;
       if (u.player?.team !== undefined && (p.team ?? p.owner?.team) === u.player.team) continue;
       const pd = Math.hypot(p.x - u.x, p.y - u.y, (p.z || 0) - (u.z || 0));
       if (pd > Math.max(SHAKE_MIN, (p.speed || 600) * SHAKE_LEAD)) continue;
@@ -2034,7 +2047,7 @@ function evaluateDirective(world, u, dt, ctx) {
       fg.shookId = pid;
       if (detUnitRand(u, pid * 17 + 3, 23) >= (bomberRole ? mChance : mChance * 0.5)) continue;
       // (in the starfighter modes the break has to do it: sfordnance.js)
-      if (!p.seek) {
+      if (!p.seek && p.homing) {
         p.target = null;
         p.targetHp = null;
         p.scan = 0;

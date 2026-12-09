@@ -61,7 +61,7 @@ import { hardcoreOn } from './sfhardcore.js';
 import { PlayerFlightInput, playerPhysicsForShip, shipHasSFoils } from './sfplayerflight.js';
 import { cruiseShare, cruiseSpeed } from './sfcruise.js';
 import { HEAT, gunsLocked, heatOf } from './sfheat.js';
-import { sfAltFire } from './sfaltfire.js';
+import { CHARGE_TIME, sfAltFire } from './sfaltfire.js';
 import { boostTankOf, sfCraftFlight, starfighterCapabilities } from './sfdefs.js';
 import { SF_HERO_RULES, heroAbilityView, heroAbilityBlock } from './sfheroabilities.js';
 import { FlightFeel } from './sfflightfeel.js';
@@ -455,7 +455,7 @@ export class UI {
         const capsT = lead && starfighterCapabilities(lead);
         const canTorp = lead && capsT.canTorp && (this.torpAmmo ?? 0) > 0 && !(this.torpReloadTimer > 0);
         if (this.altFire(lead)) {
-          if (!this.askAltFire(lead)) this.game.audio?.play?.('GUI_Button_Press_2_SFX');
+          if (!this.chargeAlt(lead, 'mouse')) this.game.audio?.play?.('GUI_Button_Press_2_SFX');
         } else if (capsT?.ionAlt && this.flightInput?.sFoils !== false) {
           this.fireTorpPulse = 0.12;
           this.fireTorpDumbfire = true;
@@ -621,6 +621,7 @@ export class UI {
   mouseUp(e) {
     if (this.game.controlsLocked) return;
     if (e.button === 1) this.freeLookHeld = false;
+    if (this.direct && e.button === 2 && this.altCharge?.by === 'mouse') this.releaseAlt();
     if (this.direct && e.button === 0) {
       this.fireHeld = false;
       return;
@@ -777,7 +778,7 @@ export class UI {
       return;
     }
     // Starfighter testing hotkeys: single player only, and only with ?sfdev in the address.
-    if (this.world?.starfighterMode && !this.game.lock && !this.game.sfThread && !this.world.winner && SF_DEV_KEYS) {
+    if (this.world?.starfighterMode && !this.game.lock && !this.game.sfThread && !this.game.setup?.sfNet && !this.game.setup?.net && !this.world.winner && SF_DEV_KEYS) {
       const sf = this.world.starfighterMode;
       const mySt = sf.teamState?.get(this.player?.team?.id);
       const enSt = mySt && sf.otherTeam(mySt);
@@ -1258,6 +1259,7 @@ export class UI {
       this.torpedoLockTimer = 0;
       this.torpReloadTimer = 0;
       this.fireTorpPulse = 0;
+      this.altCharge = null;
       this.wingmanDirective = 'ENGAGE AT WILL';
       this.wingmanSpacingLabel = 'REGULAR';
       this.wingmanFormationLabel = 'DAGGERS';
@@ -2117,12 +2119,34 @@ export class UI {
     return this.world?.starfighterMode ? sfAltFire(lead) : null;
   }
 
-  // Fires it. Returns false when it is not ready, or the guns are too hot or stowed.
-  askAltFire(lead) {
+  // Fires it, charged `charge` (0 to 1). Returns false when it is not ready, or the guns are too hot or stowed.
+  askAltFire(lead, charge = 1) {
     if (lead.fstate?.altCd > 0.1 || this.flightInput?.sFoils === false || gunsLocked(lead, this.world.time)) return false;
     this.fireTorpPulse = 0.25;
     this.fireTorpDumbfire = true;
+    this.altShot = charge;
     return true;
+  }
+
+  // The alternate fire is charged: held (right mouse, or RB: `by`), it fires when let go (releaseAlt), the stronger the
+  // longer it was held, up to CHARGE_TIME (sfaltfire.js). Begins only when it is ready; false when it is not.
+  chargeAlt(lead, by) {
+    if (lead.fstate?.altCd > 0.1 || this.flightInput?.sFoils === false || gunsLocked(lead, this.world.time)) return false;
+    this.altCharge = { from: this.world.time, by };
+    return true;
+  }
+
+  // How far charged it is (0 to 1), or null when it is not being charged.
+  altCharged() {
+    return this.altCharge ? Math.min(1, Math.max(0, (this.world.time - this.altCharge.from) / CHARGE_TIME)) : null;
+  }
+
+  releaseAlt() {
+    const charge = this.altCharged();
+    this.altCharge = null;
+    const lead = this.direct?.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct;
+    if (charge == null || !lead || !this.altFire(lead)) return;
+    if (!this.askAltFire(lead, charge)) this.game.audio?.play?.('GUI_Button_Press_2_SFX');
   }
 
   onBattlefrontTorp(d) {
@@ -2405,6 +2429,8 @@ export class UI {
       const polled = fi.pollGamepad(dt, null, menuUp);
       if (menuUp) fi.padYaw = fi.padPitch = fi.padRoll = 0;
       const pad = menuUp ? null : polled;
+      // (a charged alternate fire from RB fires when RB is let go: chargeAlt)
+      if (this.altCharge?.by === 'pad' && !pad?.altHeld) this.releaseAlt();
       if (pad) {
         if (pad.exitToRts) {
           this.togglePossession();
@@ -2441,7 +2467,7 @@ export class UI {
           const capsT = starfighterCapabilities(lead);
           const canTorp = capsT.canTorp && (this.torpAmmo ?? 0) > 0 && !(this.torpReloadTimer > 0.08);
           if (this.altFire(lead)) {
-            if (!this.askAltFire(lead)) this.game.audio?.play?.('GUI_Bad_Sound');
+            if (!this.chargeAlt(lead, 'pad')) this.game.audio?.play?.('GUI_Bad_Sound');
           } else if (capsT.ionAlt) {
             this.fireTorpPulse = 0.12;
             this.fireTorpDumbfire = true;
@@ -2563,6 +2589,7 @@ export class UI {
             ordnanceKind: starfighterCapabilities(lead).ordnanceKind,
             altFire: this.altFire(lead),
             altWait: lead.fstate?.altCd || 0,
+            altCharge: this.altCharged(),
             torpedoLock: this.torpedoLockTimer || 0,
             torpInRange: !!this.torpInRange,
             // (the cockpit's speed and gun heat bars, in the Starfighter modes)
@@ -2654,6 +2681,7 @@ export class UI {
         this.fireTorpPulse = Math.max(0, this.fireTorpPulse - dt);
         D.fireTorp = true;
         D.torpDumbfire = !!this.fireTorpDumbfire;
+        D.altCharge = this.altShot ?? 1;
       } else {
         D.fireTorp = false;
         D.torpDumbfire = false;
@@ -2790,6 +2818,7 @@ export class UI {
         ordnanceKind: capsNow.ordnanceKind,
         altFire: this.altFire(lead),
         altWait: lead.fstate?.altCd || 0,
+        altCharge: this.altCharged(),
         torpAmmo: this.torpAmmo ?? 6,
         heroAbility: this.world?.starfighterMode ? this.heroAbilityShown() : null,
         accelNorm: this.r.chase?.accelNorm || 0,
