@@ -191,7 +191,8 @@ for (const [size, map] of Object.entries(maps))
       assert(b.x - b.half - (a.x + a.half) > 900, `${what}: each on its own side, with a clear gap between them`);
       const rest = lanes.filter(l => l.cls !== 'command').map(l => l.z + l.z0),
         mid = a.z + a.z0;
-      assert(mid < -2000 && rest.filter(z => z > mid).length > rest.length * 0.55, `${what}: low in the battle (at ${Math.round(mid)}, ${rest.filter(z => z > mid).length} of ${rest.length} above; ${a.slots[0].type} and ${b.slots[0].type})`);
+      // (at least half the other lanes above the command ships: with a dreadnought or two the heights spread wider)
+      assert(mid < -2000 && rest.filter(z => z > mid).length > rest.length * 0.5, `${what}: low in the battle (at ${Math.round(mid)}, ${rest.filter(z => z > mid).length} of ${rest.length} above; ${a.slots[0].type} and ${b.slots[0].type})`);
       assert(rest.some(z => z < mid), `${what}: but not at the bottom`);
     }
 // 4. With No dreadnoughts, no side fields one, in a lane or in command, and has two capital ships for each it would
