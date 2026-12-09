@@ -303,7 +303,8 @@ export const pushMethods = {
       ghost = Object.create(p); // (the new ship's hull where it would be: it is a ship like p)
     const px = p.x + ch * stop,
       py = p.y + sh * stop;
-    for (const drop of [1.5, 1.3, 1.7, 1.1]) {
+    // (only a little above or below: the two hulls' edges are to meet, a little offset, as in the film)
+    for (const drop of [0.4, 0.3, 0.5, 0.6]) {
       const place = L => {
         ghost.x = px + ch * slide + bx * L;
         ghost.y = py + sh * slide + by * L;
