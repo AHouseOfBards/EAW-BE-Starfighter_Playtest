@@ -1,7 +1,7 @@
 // The corvette push, a Fleet Battle scene (after the end of Rogue One): an enemy corvette jumps in beside a capital
 // ship, rams its side and shoves it up into another capital ship of its fleet lying just above it, a little to one side;
-// the two lose way, fall nose down and break up. The corvette stays dug into the side of the ship it rammed, and goes
-// up with it. Some battles only, at most once. The rammed ship is the loss the battle has due; the other is one more
+// the two lose way, fall nose down and break up. Once they meet, the corvette lets go, backs off and jumps out.
+// Some battles only, at most once. The rammed ship is the loss the battle has due; the other is one more
 // than the plan (the push raises that side's losses by one). Contact is real: rays from the hull meshes' outermost
 // points, never boxes. The damage sits where the hulls met: the contact points, in each model's own space, are marked on
 // the ships (sfScar) and fires spread from there over the fall (sfdamage.js), the same for every model in every mod.
@@ -11,11 +11,13 @@ import { simRandom } from './simrandom.js';
 import { solidOf } from './collmesh.js';
 import { floorAt } from './sffloor.js';
 import { LOGIC_FPS } from './sim.js';
+import { wearOf } from './sfdamage.js';
 
 const PUSH_SHARE = 0.5, // the share of battles that have one
   PUSH_FROM = [200, 700], // from when in the battle it may be played (s)
-  HIT_TIME = 30, // the rammed ship is hit hard this long before it loses power
-  DEAD_TIME = 45, // and lies dead in space this long before the corvette reaches it
+  HIT_TIME = [26, 34], // a rammed ship that jumped in is hit hard this long before it loses power (s, least and most)
+  DEAD_TIME = [24, 36], // and lies dead in space this long before the corvette reaches it
+  WORN = 0.5, // a rammed ship already in the battle is at least this worn when the corvette comes (no power loss)
   RAM_LEAD = 25, // the corvette jumps in this long before then
   RUN = 1100, // this far off the rammed ship's side
   HOLD = 0.4, // the share of its acceleration a ship in the scene slows to a stop with
@@ -33,7 +35,8 @@ const PUSH_SHARE = 0.5, // the share of battles that have one
   FALL = 4, // once they have met, the two fall: this much faster each second (units a second),
   FALL_MOST = 80, // up to this,
   NOSE_DOWN = -0.75, // pitching over to this (radians), slowly,
-  FALL_BURN = 24; // and break up this long after (s)
+  FALL_BURN = 24, // and break up this long after (s)
+  BACK_OFF = 4; // the corvette backs off this long once they have met, then turns away and jumps out
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -233,7 +236,17 @@ export const pushMethods = {
       }
     if (!best) return null;
     const { v, p } = best,
-      push = { phase: 'hit', ram: null, type, hull, victim: v, other: p, warped: !!best.warped, dir: best.dir, vx: 0, vy: 0, vz: 0, next: 0, at: 0 };
+      push = { phase: best.warped ? 'hit' : 'dead', ram: null, type, hull, victim: v, other: p, warped: !!best.warped, dir: best.dir, vx: 0, vy: 0, vz: 0, next: 0, at: 0 };
+    // (a ship already in the battle skips the jump in, the beating and the power loss: it shows some damage, and the
+    // corvette comes for it at once)
+    if (!best.warped) {
+      const w = wearOf(v, this.time);
+      v.sfSince = this.time;
+      v.sfWear = [+w.toFixed(3), Math.max(w, WORN), 10];
+      push.at = this.time;
+      push.contactAt = this.time + RAM_LEAD;
+      push.corvetteAt = this.time;
+    }
     for (const u of [v, p]) {
       u.sfFocusFoe = null;
       u.sfFlight = { ...(u.sfFlight || {}), push, was: u.sfFlight || null };
@@ -321,8 +334,9 @@ export const pushMethods = {
       if (!P.at) {
         // In and under fire: its wear climbs to burning all over within HIT_TIME, with blasts along the hull.
         P.at = this.time;
+        P.hitFor = between(...HIT_TIME);
         v.sfSince = this.time;
-        v.sfWear = [+Math.max(0, Math.min(0.5, v.sfWear?.[0] ?? 0)).toFixed(3), 0.95, HIT_TIME];
+        v.sfWear = [+Math.max(0, Math.min(0.5, v.sfWear?.[0] ?? 0)).toFixed(3), 0.95, Math.round(P.hitFor)];
         P.next = this.time;
       }
       if (P.phase === 'hit') {
@@ -330,13 +344,13 @@ export const pushMethods = {
           P.next = this.time + between(0.5, 1.3);
           this.bf2HullBlast(v, between(50, 130));
         }
-        if (this.time < P.at + HIT_TIME) return;
+        if (this.time < P.at + P.hitFor) return;
         // Its power goes: one last blast deep in the hull, and its guns fall silent and its engines die.
         P.phase = 'dead';
         v.holdFire = true;
         for (let i = 0; i < 3; i++) this.bf2HullBlast(v, between(160, 260), i === 2);
         this.pushScar(v, { x: v.x, y: v.y, z: (v.z || 0) + this.hullHeight(v).z0 });
-        P.contactAt = this.time + DEAD_TIME;
+        P.contactAt = this.time + between(...DEAD_TIME);
         P.corvetteAt = P.contactAt - RAM_LEAD;
         return;
       }
@@ -415,7 +429,7 @@ export const pushMethods = {
       }
       if (this.time > P.until) return this.pushOff(s);
       if (P.gap > speed / LOGIC_FPS + TOUCH) return;
-      // The crash: both are lost; they lose way together and fall, the corvette still dug in.
+      // The crash: both are lost; they lose way together and fall, and the corvette lets go (flyPush).
       P.phase = 'crash';
       P.vx *= 0.4;
       P.vy *= 0.4;
@@ -430,21 +444,16 @@ export const pushMethods = {
   },
 
   // After the crash, once the story has moved on (updateBf2): a ship that jumped in for the scene is on no lane, so its
-  // breakup is run from here; the corvette, dug into v, goes up when v does.
+  // breakup is run from here. (The corvette has let go and is on its way out: flyPush.)
   updatePushes() {
     const P = this.pushNow;
     if (!P || P.phase !== 'crash') {
       if (P?.phase === 'done') this.pushNow = null;
       return;
     }
-    const { ram: c, victim: v, other: o } = P;
+    const { victim: v, other: o } = P;
     if (P.warped && v.sfDoom && !v.dead && !v.hyper) this.bf2Burn(null, v);
-    if (v.dead && c && !c.dead) {
-      for (let i = 0; i < 3; i++) this.bf2HullBlast(c, between(120, 220), i === 2);
-      c.sfInvincible = false;
-      this.world.damage(c, c.maxHealth * 10 + 99999, { shields: false });
-    }
-    if (v.dead && o.dead && (!c || c.dead)) {
+    if (v.dead && o.dead) {
       P.phase = 'done';
       this.pushNow = null;
     }
@@ -523,8 +532,29 @@ export const pushMethods = {
         u.x += Math.cos(u.heading) * flat * dt;
         u.y += Math.sin(u.heading) * flat * dt;
         u.z = (u.z || 0) + Math.sin(u.pitch) * u.speed * dt;
-      } else if (P.at?.m && P.phase !== 'done') {
-        // Dug into v's side, held in v's own frame, so it stays put on the hull as v pitches over in the fall.
+      } else if (P.phase === 'crash' || P.phase === 'done') {
+        // Its work done, it lets go: it backs off the way it came, turns away and jumps out.
+        const L = (F.leave ||= { at: this.time }),
+          t = this.time - L.at,
+          away = Math.atan2(-P.dir.y, -P.dir.x),
+          turn = t > BACK_OFF ? 0.3 * dt : 0;
+        u.heading = wrap(u.heading + clamp(wrap(away - u.heading), -turn, turn));
+        u.pitch = (u.pitch || 0) * (1 - ease(0.5));
+        u.speed = Math.min(30, (u.speed || 0) + 8 * dt);
+        // (backing off: astern along the push, so it never crosses either hull)
+        const k = t > BACK_OFF ? 1 : -1,
+          hx = t > BACK_OFF ? Math.cos(u.heading) : P.dir.x,
+          hy = t > BACK_OFF ? Math.sin(u.heading) : P.dir.y;
+        u.x += hx * u.speed * dt * k;
+        u.y += hy * u.speed * dt * k;
+        if (t <= BACK_OFF) u.z = (u.z || 0) - P.dir.z * u.speed * dt;
+        if (t > BACK_OFF && Math.abs(wrap(away - u.heading)) < 0.15 && !u.hyper) {
+          u.sfFlight = null;
+          this.world.startHyperOut(u);
+          return;
+        }
+      } else if (P.at?.m) {
+        // Dug into v's side, held in v's own frame, so it stays put on the hull as v is shoved.
         const v = P.victim;
         this.pushWorld(v, P.at.m, u);
         u.heading = wrap(v.heading + P.at.h);
