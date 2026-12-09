@@ -101,7 +101,7 @@ export function hullPlaces(mesh, id, n) {
 // Where a ship was struck in a scene (sfScar: x, y, z in the model's space, when, and a number to lay its fires out by):
 // fires on the hull round that point, the nearest first, spreading over the hull from there as time goes on, and now
 // and then a blast at their edge. The places are on the ship's own solid mesh, so it is the same for any model.
-const SCAR_FIRES = 36, // the most fires round one place
+const SCAR_FIRES = 24, // the most fires round one place
   SCAR_FROM = 0.1, // how far they reach at first (a share of the ship's half length)
   SCAR_SPREAD = 0.025, // how much further each second
   SCAR_MOST = 0.8; // and at most
@@ -112,7 +112,7 @@ function drawScars(u, time, now, dt, sp, eye, R) {
     A = u.hitA || 100;
   if (!e || !mesh) return;
   const far = Math.hypot(u.x - eye.x, u.y - eye.y, u.z - eye.z),
-    base = Math.max(14, Math.min(200, A * 0.08)),
+    base = Math.max(12, Math.min(140, A * 0.055)),
     least = far * PX * LEAST_PX;
   if (base * 2 < least) return;
   const k = 1 / (u.scale || 1);
@@ -138,7 +138,7 @@ function drawScars(u, time, now, dt, sp, eye, R) {
         size = base * (1.4 - 0.7 * (i / F.length)) * (0.7 + 0.6 * p),
         flick = 0.72 + 0.18 * Math.sin(now * (7 + 5 * p) + p * 40) + 0.1 * Math.sin(now * (17 + 9 * p) + p * 90);
       if (size < least) continue;
-      sp.add(x, y, z, size * 3.4 * flick, 1, 0.3, 0.05, 0.2 * flick);
+      sp.add(x, y, z, size * 2.6 * flick, 1, 0.3, 0.05, 0.14 * flick);
       sp.add(x, y, z, size * 1.6 * flick, 1, 0.36, 0.08, 0.6 * flick);
       sp.add(x, y, z, size * 0.65 * flick, 1, 0.8, 0.45, 0.8 * flick);
       // (blasts where the fire is spreading)
