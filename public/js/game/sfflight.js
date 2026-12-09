@@ -226,7 +226,8 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
     if (st.collCalmTimer > 0 && st.thrustSpool > u.speed) speedTau *= 2.8;
     let spd = Math.max(minPace * 0.85, u.speed + (st.thrustSpool - u.speed) * Math.min(1, 1 - Math.exp(-dt / Math.max(0.1, speedTau))));
     if (weighty && st.cruise.drop > 0) {
-      if (u.speed > pace) spd = Math.max(pace, Math.min(spd, u.speed - st.cruise.drop * dt));
+      // (a cruise ended: the craft sheds its cruising speed steadily over CRUISE.drop s, quickly but never at once)
+      if (u.speed > pace) spd = Math.max(pace, u.speed - st.cruise.drop * dt);
       st.thrustSpool = Math.min(st.thrustSpool, spd);
       if (spd <= pace) st.cruise.drop = 0;
     }
