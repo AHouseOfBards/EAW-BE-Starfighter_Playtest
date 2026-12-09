@@ -861,6 +861,8 @@ class Game {
         return;
       }
     }
+    if (world.starfighterMode) await this.renderer.readySfBackdrop(world).catch(e => console.warn('background battle', e));
+    if (this.over) return;
     if (!this.setup.attract) hideSplash();
     // (the main menu is up: a battle thread gets the game data ready for the next battle fought alone)
     else setTimeout(() => !this.over && spareBattleThread(), 2000);
