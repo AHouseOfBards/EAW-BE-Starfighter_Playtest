@@ -726,11 +726,11 @@ export const SF_FACTIONS = {
         convoy: ['Skirmish_Consular_Refit'],
         station: ['Empire_Star_Base_5'],
         roles: { raider: 'Skirmish_DP20', line: 'Skirmish_CR90' },
-        aiFighters: ['ARC_170_Squadron_Buildable', 'Clone_Nimbus_V_Wing_Squadron_Buildable', 'Clone_Z95_Headhunter_Squadron_Buildable'],
+        aiFighters: ['ARC_170_Squadron_Buildable', 'Torrent_Squadron_Buildable', 'Clone_Z95_Headhunter_Squadron_Buildable'],
         aiBombers: ['Clone_BTLB_Y_Wing_Squadron_Buildable', 'NTB_630_Squadron_Buildable'],
         roster: [
           { key: 'ARC_170_Squadron_Buildable', kind: 'multirole', name: 'ARC-170', role: 'Fighter', desc: 'Heavy clone fighter with a tail gunner and 6 proton torpedoes.', bp: 0 },
-          { key: 'Clone_Nimbus_V_Wing_Squadron_Buildable', kind: 'interceptor', name: 'V-Wing', role: 'Interceptor', desc: 'Fast-firing close-range dogfighter with 6 concussion missiles.', bp: 0 },
+          { key: 'Torrent_Squadron_Buildable', kind: 'interceptor', name: 'V-19 Torrent', role: 'Interceptor', desc: 'Fast-firing close-range dogfighter with concussion missiles.', bp: 0 },
           { key: 'Clone_Z95_Headhunter_Squadron_Buildable', kind: 'multirole', name: 'Clone Z-95', role: 'Fighter', desc: 'Shielded clone Headhunter with 8 concussion missiles.', bp: 0 },
           { key: 'Clone_BTLB_Y_Wing_Squadron_Buildable', kind: 'bomber', name: 'BTL-B Y-Wing', role: 'Bomber', desc: '12 proton torpedoes and a dorsal ion turret.', bp: 0 },
           { key: 'Eta2_Actis_Squadron_Buildable', kind: 'interceptor', name: 'Eta-2 Actis', role: 'Interceptor', desc: 'Jedi interceptor: the fastest, tightest-turning craft in the fleet.', bp: ELITE_BP_COST, elite: true },
@@ -740,14 +740,13 @@ export const SF_FACTIONS = {
         ],
         crafts: {
           ARC_170_Squadron_Buildable: { arch: 'multirole' },
-          // (each craft flies the base game's craft of its role: the Clone Z-95 the Z-95, the V-wing the base V-wing,
+          // (each craft flies the base game's craft of its role: the Clone Z-95 the Z-95, the V-19 Torrent the base V-wing,
           // the Eta-2 the A-wing as the Elite interceptor; the CIS's unshielded Hyena the TIE Bomber, four to a wing)
           Clone_Z95_Headhunter_Squadron_Buildable: { arch: 'multirole', profile: 'z95' },
-          Clone_Nimbus_V_Wing_Squadron_Buildable: { arch: 'interceptor', profile: 'vwing' },
+          Torrent_Squadron_Buildable: { arch: 'interceptor', profile: 'vwing' },
           Eta2_Actis_Squadron_Buildable: { arch: 'interceptor', profile: 'awing', tweak: {} },
           Clone_BTLB_Y_Wing_Squadron_Buildable: { arch: 'bomber' },
           NTB_630_Squadron_Buildable: { arch: 'heavyBomber' },
-          Torrent_Squadron_Buildable: { arch: 'light' },
           Odd_Ball_ARC170_Squad_Seven_Squadron_MP: { arch: 'heroAce', as: 'heavy' },
           Rhys_Dallows_Bravo_Squadron_MP: { arch: 'heroAce', as: 'interceptor' }
         },
