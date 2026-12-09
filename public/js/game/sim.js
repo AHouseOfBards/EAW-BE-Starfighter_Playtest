@@ -17,6 +17,8 @@ import { FighterMoves } from './fightermoves.js';
 import { FighterDecisions } from './fighterdecisions.js';
 import {
   evaluateFotGFlightAI,
+  beginDecisions,
+  endDecisions,
   findThreatFor,
   findLocalDogfightTarget,
   fingerFourOffset,
@@ -9783,7 +9785,9 @@ export class World {
   // then fires in unit order from where it ended up.
   moveFighters(dt) {
     const from = performance.now();
+    if (this.starfighterMode) beginDecisions(this);
     this.fighterDecisions.run(dt);
+    if (this.starfighterMode) endDecisions(this);
     const moveFrom = performance.now();
     this.stepTimes.decide += moveFrom - from;
     for (const u of this.units) if (u.isFighter && !u.dead && !u.hyper && u.l1x !== undefined) shiftHistory(u);

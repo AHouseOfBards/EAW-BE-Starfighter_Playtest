@@ -269,6 +269,64 @@ function unitProjectileSpeed(u) {
   return 900;
 }
 
+// A step's decisions (FighterDecisions.run) read what other squadrons' craft decided as it was when the step began,
+// never what one decided earlier in the same pass: so no squadron's decisions depend on the order squadrons are decided
+// in (and they can be split over threads). beginDecisions keeps those values; a craft's own and its squadmates' are read
+// as they are. Claims on a ship's hardpoints made in the pass are applied after it, in the order made (endDecisions).
+export function beginDecisions(world) {
+  for (const u of world.units) {
+    const st = u.isFighter && !u.dead ? u.fstate : null;
+    if (!st) continue;
+    st.partnerWas = st.partner;
+    const fg = st.fotg;
+    if (fg) {
+      fg.stateWas = fg.state;
+      fg.evadeWas = fg.evadeTimer;
+    }
+  }
+  for (const q of world.squads || []) {
+    if (!q || q.dead) continue;
+    q.sfSeekWas = q.sfSeek;
+    q.sfSeekUntilWas = q.sfSeekUntil;
+    q.sfStrikeWas = q.sfStrikeHp;
+  }
+  (world._sfHpClaimsDue ||= []).length = 0;
+  (world._sfDragDue ||= []).length = 0;
+}
+
+// What the pass asked of others, applied once it is over. Where two asked the same of one (two squadrons claiming one
+// hardpoint, two craft calling one friend onto their pursuers), the lowest id has it, whatever order they were decided in.
+export function endDecisions(world) {
+  const due = world._sfHpClaimsDue;
+  if (due?.length) {
+    const best = new Map();
+    for (let i = 0; i < due.length; i += 3) {
+      let m = best.get(due[i]);
+      if (!m) best.set(due[i], (m = new Map()));
+      const had = m.get(due[i + 1]);
+      if (!had || due[i + 2].id < had.id) m.set(due[i + 1], due[i + 2]);
+    }
+    for (const [claims, m] of best) for (const [h, s] of m) claims.set(h, s);
+    due.length = 0;
+  }
+  const calls = world._sfDragDue;
+  if (calls?.length) {
+    const best = new Map();
+    for (let i = 0; i < calls.length; i += 3) {
+      const had = best.get(calls[i + 1]);
+      if (!had || calls[i].id < had[0].id) best.set(calls[i + 1], [calls[i], calls[i + 2]]);
+    }
+    for (const [f, [, call]] of best) getFotgState(f).dragCall = call;
+    calls.length = 0;
+  }
+}
+
+// Craft u asks friend f to take the shot at its pursuer (after the pass: endDecisions).
+function callDrag(world, u, f, call) {
+  if (world._sfDragDue) world._sfDragDue.push(u, f, call);
+  else getFotgState(f).dragCall = call;
+}
+
 function totalHealth(u) {
   return (u.health ?? u.hp ?? 0) + (u.shield || 0);
 }
@@ -1105,7 +1163,7 @@ function dragPartner(world, u, threat) {
   for (const sq of world.squads) {
     if (!sq || sq.dead || sq.player?.team !== team) continue;
     for (const f of sq.fighters || []) {
-      if (f === u || f.dead || f.hyper || f === threat || f.fstate?.fotg?.evadeTimer > 0) continue;
+      if (f === u || f.dead || f.hyper || f === threat || f.fstate?.fotg?.evadeWas > 0) continue;
       if (world.starfighterMode && shipRoleProfile(f).role === SHIP_ROLE.BOMBER) continue; // (it would not take the shot)
       const dx = f.x - u.x,
         dy = f.y - u.y,
@@ -1302,7 +1360,7 @@ function tailOf(world, u, range) {
       if (e.dead || e.cloaked) continue;
       const d2 = (e.x - u.x) ** 2 + (e.y - u.y) ** 2 + ((e.z || 0) - (u.z || 0)) ** 2;
       if (d2 >= bd || aheadOf(u, e) > -0.1) continue;
-      const cone = e.fstate?.partner === u && !flownByPerson(world, e) ? 0.72 : TAIL_CONE;
+      const cone = e.fstate?.partnerWas === u && !flownByPerson(world, e) ? 0.72 : TAIL_CONE;
       if (!world.inCone(e, u.x, u.y, u.z || 0, cone, cone, r2) || (world.canSee && !world.canSee(u.player, e))) continue;
       bd = d2;
       best = e;
@@ -1368,8 +1426,8 @@ function crowded(world, u, e, skill, held = false) {
   if (!flownByPerson(world, e)) return false;
   let room = localOdds(world, e).others > 0 ? skill.attackersWithAllies : skill.attackersAlone;
   for (const f of craftByTeam(world).get(u.player?.team) || []) {
-    if (f === u || f.dead || f.fstate?.partner !== e || (held && f.id > u.id)) continue;
-    const state = f.fstate.fotg?.state;
+    if (f === u || f.dead || f.fstate?.partnerWas !== e || (held && f.id > u.id)) continue;
+    const state = f.fstate.fotg?.stateWas;
     if ((state === FOTG_STATE.INTERCEPT || state === FOTG_STATE.EXTEND) && --room <= 0) return true;
   }
   return false;
@@ -1616,7 +1674,7 @@ function startDefence(world, u, fg, six, profile, skill, gzBase) {
       fg.evadeTimer = 3.2;
       fg.evadePhaseTimer = 0;
       fg.dragMate = mate;
-      getFotgState(mate).dragCall = { threat: six, until: now + 4 };
+      callDrag(world, u, mate, { threat: six, until: now + 4 });
       break;
     case 'run':
       fg.evadeTimer = RUN_TIME + rand(43);
@@ -1627,7 +1685,7 @@ function startDefence(world, u, fg, six, profile, skill, gzBase) {
   // A bomber calls a friend nearby onto its pursuer whatever it does itself.
   if (bomber && six && fg.evadeMode !== 'drag' && detUnitRand(u, Math.floor(now / 3), 36) < skill.teamwork) {
     const help = dragPartner(world, u, six);
-    if (help) getFotgState(help).dragCall = { threat: six, until: now + 4 };
+    if (help) callDrag(world, u, help, { threat: six, until: now + 4 });
   }
 }
 
@@ -1694,7 +1752,7 @@ function seekClaims(world, u, squad) {
   const claimed = new Map();
   for (const q of world.squads) {
     if (q === squad || q.dead || q.player?.team !== u.player?.team) continue;
-    const t = q.sfSeek && !q.sfSeek.dead && world.time < q.sfSeekUntil + 1 ? q.sfSeek.squad : q.order?.kind === 'attack' ? q.order.target : null;
+    const t = q.sfSeekWas && !q.sfSeekWas.dead && world.time < q.sfSeekUntilWas + 1 ? q.sfSeekWas.squad : q.order?.kind === 'attack' ? q.order.target : null;
     if (t) claimed.set(t, (claimed.get(t) || 0) + 1);
   }
   return claimed;
@@ -2088,8 +2146,7 @@ function evaluateDirective(world, u, dt, ctx) {
       fg.dragMate = mate;
       fg.evadeTimer = 3.2;
       fg.evadePhaseTimer = 0;
-      const mfg = getFotgState(mate);
-      mfg.dragCall = { threat: six, until: world.time + 4 };
+      callDrag(world, u, mate, { threat: six, until: world.time + 4 });
     } else {
       const canBrakeTrap = skill.brakeFactor < 0.75 && sixDist < 320 && profile.role !== SHIP_ROLE.BOMBER;
       fg.evadeTimer = 2.0 + detUnitRand(u, world.time, 5) * 0.95;
@@ -2474,7 +2531,7 @@ function evaluateDirective(world, u, dt, ctx) {
       const claims = sf && squad && !squad.direct ? (tgt.sfHpClaims ||= new Map()) : null;
       const takenByOther = h => {
         const s = claims?.get(h);
-        return !!s && s !== squad && !s.dead && s.sfStrikeHp?.hp === h && s.sfStrikeHp.tgt === tgt;
+        return !!s && s !== squad && !s.dead && s.sfStrikeWas?.hp === h && s.sfStrikeWas.tgt === tgt;
       };
       let bestPri = -1,
         freeBest = null,
@@ -2497,7 +2554,9 @@ function evaluateDirective(world, u, dt, ctx) {
         if (own && own.tgt === tgt && own.hp.alive) priHp = own.hp;
         else if (freeBest) priHp = freeBest;
         squad.sfStrikeHp = { tgt, hp: priHp };
-        claims.set(priHp, squad);
+        // (after the pass: beginDecisions)
+        if (world._sfHpClaimsDue) world._sfHpClaimsDue.push(claims, priHp, squad);
+        else claims.set(priHp, squad);
       }
     }
     u.fstate.aimHp = priHp;
