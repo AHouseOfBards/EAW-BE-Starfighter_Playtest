@@ -4105,6 +4105,9 @@ export class UI {
         this.flightInput.toggleCameraMode(!!this.world?.starfighterMode);
         if (this.r.chase) this.r.chase.mode = this.flightInput.cameraMode;
       }
+      // (the cinematic cameras can be stepped through while paused, as the keyboard's can: a still to look round)
+      if (this.world?.starfighterMode && pad?.cinePrev) this.cinemaStep(-1);
+      if (this.world?.starfighterMode && pad?.cineNext) this.cinemaStep(1);
       if (pad?.togglePause && !this.game.lock) this.game.togglePause();
       if (pad?.toggleHelp) this.showBattlefrontControls = !this.showBattlefrontControls;
       if (pad?.toggleHud) {

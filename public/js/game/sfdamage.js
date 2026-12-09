@@ -10,10 +10,12 @@
 
 import { solidOf } from './collmesh.js';
 
-const BURNING = 0.1; // the share of ships that end up burning all over
-const WORN = [0.2, 0.6]; // how worn the others end up (the least and most)
-const OVER = [240, 600]; // how long (s) a ship takes to get there
-const FRESH = 0.35; // the opening ships come in with up to this much of their wear, from the fighting before
+const BURNING = 0.05; // the share of ships that end up burning all over
+const UNHURT = 0.25; // the share that end up all but untouched,
+const SCRATCHED = 0.08; // worn this much at most
+const WORN = [0.1, 0.5]; // how worn the others end up (the least and most)
+const OVER = [500, 1500]; // how long (s) a ship takes to get there: over the whole battle (20 minutes), some never do
+const FRESH = 0.2; // the opening ships come in with up to this much of their wear, from the fighting before
 const CRIPPLED = 0.85; // the least wear of a ship that has lost a scene
 const FIRES = [8, 60]; // a ship's places for fires, by its size
 const FIRE_PER = 25; // one for each so many units of its half length
@@ -38,10 +40,10 @@ function flame(u, x, y, z, size, flick, p, now, px, sp, smoke, e, m0, m1, m2) {
   ny /= nl;
   nz /= nl;
   if (nx * (x - u.x) + ny * (y - u.y) + nz * (z - (u.z || 0)) < 0) ((nx = -nx), (ny = -ny), (nz = -nz));
-  // (it burns just off the hull, so the hull does not hide it: the collision mesh lies a little inside the model)
-  x += nx * size * 0.35;
-  y += ny * size * 0.35;
-  z += nz * size * 0.35;
+  // (it burns just off the hull, on the model's own surface, so the hull does not hide it)
+  x += nx * size * 0.12;
+  y += ny * size * 0.12;
+  z += nz * size * 0.12;
   // (two ways across that, for the tongues' sway)
   let ax = -ny,
     ay = nx,
@@ -110,7 +112,8 @@ function flame(u, x, y, z, size, flick, p, now, px, sp, smoke, e, m0, m1, m2) {
 
 // A ship's wear: where it starts, where it ends and how long it takes. `roll` gives numbers from 0 to 1 (the battle's own).
 export function rollWear(roll, opening = false) {
-  const most = roll() < BURNING ? 1 : WORN[0] + (WORN[1] - WORN[0]) * roll(),
+  const r = roll(),
+    most = r < BURNING ? 1 : r < BURNING + UNHURT ? SCRATCHED * roll() : WORN[0] + (WORN[1] - WORN[0]) * roll(),
     over = OVER[0] + (OVER[1] - OVER[0]) * roll(),
     from = opening ? most * FRESH * roll() : 0;
   return [+from.toFixed(3), +most.toFixed(3), Math.round(over)];
@@ -209,7 +212,7 @@ function drawScars(u, time, now, dt, sp, eye, R) {
     A = u.hitA || 100;
   if (!e || !mesh) return;
   const far = Math.hypot(u.x - eye.x, u.y - eye.y, u.z - eye.z),
-    base = Math.max(12, Math.min(140, A * 0.055)),
+    base = Math.max(7, Math.min(84, A * 0.033)),
     least = far * PX * LEAST_PX;
   if (base * 2 < least) return;
   const k = 1 / (u.scale || 1);
@@ -246,7 +249,8 @@ function drawScars(u, time, now, dt, sp, eye, R) {
 // Draws ship u's fires. `time` is the battle's clock (the host's, on a joined page), `now` the page's own, which the
 // flames flicker by. `sp` is the glow batch, `eye` the camera's place, R the renderer (its sparks and blasts).
 export function drawWear(u, time, now, dt, sp, eye, R) {
-  if (!u.coll || u.hyper) return;
+  const solid = (u.rawModel && solidOf(u.rawModel)) || u.coll;
+  if (!solid || u.hyper) return;
   if (u.sfScar) drawScars(u, time, now, dt, sp, eye, R);
   const wear = wearOf(u, time);
   if (wear <= 0) return;
@@ -254,7 +258,8 @@ export function drawWear(u, time, now, dt, sp, eye, R) {
   if (F === undefined) {
     const n = Math.max(FIRES[0], Math.min(FIRES[1], Math.round((u.hitA || 100) / FIRE_PER)));
     u.sfFireWays = new Float32Array(n * 3);
-    F = u.sfFires = hullPlaces(u.coll, u.id, n, u.sfFireWays);
+    // (on the model's own surface, not the collision shape, which can stand off the hull across its gaps)
+    F = u.sfFires = hullPlaces(solid, u.id, n, u.sfFireWays);
   }
   if (!F) return;
   const W = u.sfFireWays;
@@ -262,7 +267,7 @@ export function drawWear(u, time, now, dt, sp, eye, R) {
     n = F.length / 3,
     lit = wear * n,
     far = Math.hypot(u.x - eye.x, u.y - eye.y, u.z - eye.z),
-    base = Math.max(10, Math.min(150, (u.hitA || 100) * 0.065)),
+    base = Math.max(6, Math.min(90, (u.hitA || 100) * 0.039)),
     least = far * PX * LEAST_PX;
   if (base * 1.6 < least) return;
   for (let i = 0; i < n && i < lit; i++) {

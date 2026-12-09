@@ -92,6 +92,20 @@ const ownEngineGlow = u =>
   (u._ownEngineGlow ??= !!u.rawModel.meshes?.some(
     m => !m.hidden && !m.collision && /engine|thrust|exhaust/i.test(m.name) && m.subs.some(s => /additive/i.test(s.material?.shader || ''))
   ));
+// A Fleet Battle wreck's lights go out: its model's glowing meshes (additive ones named for engines, hangars or lights) are
+// hidden, where it has them, once (sfwrecks.js). Its engine glows are not drawn either.
+const WRECK_LIGHTS = /LIGHT|GLOW|ENGINE|THRUST|EXHAUST|HANGAR|LAMP|BEACON/i;
+function darkenWreck(u) {
+  u.wreckDark = true;
+  for (const [name, mesh] of u.model?.meshByName || []) {
+    if (!WRECK_LIGHTS.test(name)) continue;
+    let lit = false;
+    mesh.traverse(o => {
+      if (o.material?.userData?.additive) lit = true;
+    });
+    if (lit) mesh.visible = false;
+  }
+}
 const SHOT_FX_SCALE = false;
 // ?nofar: far ships are drawn with all their triangles.
 const NO_FAR = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nofar');
@@ -2625,10 +2639,11 @@ export class Renderer {
           if (world.starfighterMode) this.hyperStreak(u, sp, bolts, world, lit);
           else this.darken(u);
         } else if (u.isFighter && world.starfighterMode && u.statuses.length) drawIonHull(u, bolts, sp, cam.position);
+        if (u.sfWreck && !u.wreckDark) darkenWreck(u);
         if (u.engineMeshes.length) {
           // (a ship jumping out in the starfighter modes burns its engines up to the leap: sfhyperfx.js engineFlare)
           const on =
-            (!u.hyper || (world.starfighterMode && (u.hyper.out || isOwnJump(u, world)))) && (u.retreatFlight || u.hyper?.out || u.speed > u.maxSpeed * 0.08) && u.engineAlive();
+            !u.sfWreck && (!u.hyper || (world.starfighterMode && (u.hyper.out || isOwnJump(u, world)))) && (u.retreatFlight || u.hyper?.out || u.speed > u.maxSpeed * 0.08) && u.engineAlive();
           for (const m of u.engineMeshes) if (m.visible !== on) m.visible = on;
         }
         const isPlayerFighter = u.id === world.possessedEntityId;
@@ -2682,6 +2697,7 @@ export class Renderer {
           u.isMobile &&
           (!u.hyper || flare > 0) &&
           u.engineGlows.length &&
+          !u.sfWreck &&
           !(u.isFighter && world.possessedEntityId && u.id === world.possessedEntityId) &&
           !(world.starfighterMode && (ownEngineGlow(u) || !shotShown(u.x, u.y, u.z || 0, (u.visualRadius || 50) * 4)))
         ) {
