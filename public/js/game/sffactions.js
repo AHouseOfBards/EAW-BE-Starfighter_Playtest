@@ -742,10 +742,11 @@ export const SF_FACTIONS = {
         ],
         crafts: {
           ARC_170_Squadron_Buildable: { arch: 'multirole' },
-          // (each craft flies the base game's craft of its role: the Clone Z-95 the Z-95, the V-19 Torrent the base V-wing,
+          // (each craft flies the base game's craft of its role: the Clone Z-95 the Z-95, the V-19 Torrent the A-wing (the
+          // Rebels' interceptor) with its linked shot in place of missiles,
           // the Eta-2 the A-wing as the Elite interceptor; the CIS's unshielded Hyena the TIE Bomber, four to a wing)
           Clone_Z95_Headhunter_Squadron_Buildable: { arch: 'multirole', profile: 'z95' },
-          Torrent_Squadron_Buildable: { arch: 'interceptor', profile: 'vwing' },
+          Torrent_Squadron_Buildable: { arch: 'interceptor', profile: 'awing', tweak: { canTorp: false, torpMax: 0 } },
           Eta2_Actis_Squadron_Buildable: { arch: 'interceptor', profile: 'awing', tweak: {} },
           Clone_BTLB_Y_Wing_Squadron_Buildable: { arch: 'bomber' },
           NTB_630_Squadron_Buildable: { arch: 'heavyBomber' },
