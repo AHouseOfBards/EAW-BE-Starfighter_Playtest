@@ -28,7 +28,7 @@ const PUSH_SHARE = 0.5, // the share of battles that have one
   PUSH_TIME = 90, // a push not home by then is given up
   GAP = [150, 600], // the room between two capital ships' hulls, along the push, for a pair already there
   WARP_GAP = [250, 450], // and that a ship jumped in for the push leaves
-  MASS = 9, // the largest ship a corvette can push, in lengths of the corvette,
+  MASS = 12, // the largest ship a corvette can push, in lengths of the corvette (a CR90 on a Star Destroyer: 10.7),
   SMALLEST = 3, // and the smallest: a ship that dwarfs it
   BIG = new Set(['flagship', 'iconic', 'heavy']), // the classes it may push (no dreadnoughts, frigates or cruisers)
   SLEW = [0.012, 0.022], // how fast the shoved ship slews round at full push (radians a second)
@@ -186,12 +186,27 @@ export const pushMethods = {
   // the same heading, a little to one side and a little along. Either way v is hit hard and loses power first
   // (HIT_TIME), lies dead in space (DEAD_TIME) while the corvette comes, and only then is rammed and shoved.
   bf2PushScene(vic, atk, ships, wanted) {
-    // (the smallest ship of the side's corvettes: some lists carry gunboats and light cruisers too)
-    const type = (atk.fleet?.ships?.corvette || [])
-        .map(e => (Array.isArray(e) ? e[0] : e))
-        .filter(n => this.bf2Hull(n))
-        .sort((a, b) => this.bf2Hull(a).hx - this.bf2Hull(b).hx || (a < b ? -1 : 1))[0] || this.pickFor(atk, 'corvette'),
-      hull = type && this.bf2Hull(type);
+    // (the side's corvettes, smallest first, the first that has a ship to push taken: some lists carry gunboats and
+    // light cruisers too, and a ship too big for the smallest may suit the next)
+    const types = [
+      ...new Set(
+        (atk.fleet?.ships?.corvette || [])
+          .map(e => (Array.isArray(e) ? e[0] : e))
+          .filter(n => this.bf2Hull(n))
+          .sort((a, b) => this.bf2Hull(a).hx - this.bf2Hull(b).hx || (a < b ? -1 : 1))
+      ),
+    ];
+    if (!types.length) types.push(this.pickFor(atk, 'corvette'));
+    for (const type of types) {
+      const scene = this.bf2PushWith(vic, atk, ships, wanted, type);
+      if (scene) return scene;
+    }
+    return null;
+  },
+
+  // bf2PushScene with corvette type `type`.
+  bf2PushWith(vic, atk, ships, wanted, type) {
+    const hull = type && this.bf2Hull(type);
     // A capital ship, several times the corvette's length (never a frigate or cruiser of about its own size), and not
     // the largest of all.
     const big = u => BIG.has(u.sfSlot?.cls) && (u.hitA || 0) >= SMALLEST * hull.hx && (u.hitA || 0) <= MASS * hull.hx;
