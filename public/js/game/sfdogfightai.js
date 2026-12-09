@@ -9,6 +9,7 @@ import { meshHitNormal, solidOf } from './collmesh.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
 import { floorAt } from './sffloor.js';
 import { courseOf, gunSpeed } from './sfordnance.js';
+import { isGun } from './sfheat.js';
 import { db } from '../gamedata.js';
 import { BOOST_REGEN, boostTankOf, sfCraftFlight } from './sfdefs.js';
 
@@ -260,13 +261,13 @@ export function playerMissileLeadPoint(shooter, target, hp, out) {
 // Whether a pilot's HUD `state` shows the missile lead marker: a craft that fires missiles and has one left.
 export const showsMissileLead = state => state?.ordnanceKind === 'missile' && !!state.canTorp && (state.torpAmmo ?? 0) > 0;
 
-function unitProjectileSpeed(u) {
-  const w = u.weapon;
-  if (w && w.proj) {
-    const s = gunSpeed(u, w.proj) * 30;
-    if (s > 0) return s;
-  }
-  return 900;
+// How fast the shots it aims fly: its weapon's, or (a craft whose guns are hardpoints, as a mod's are) its guns'; in the
+// Starfighter modes a fighter's gun shots fly faster, as sim.js launch fires them, and it leads them at that speed.
+function unitProjectileSpeed(u, world) {
+  const proj = u.weapon?.proj || u.sfGun?.proj || u.hardpoints?.find(h => h.isWeapon && h.alive && isGun(h.proj))?.proj;
+  const s = proj ? gunSpeed(u, proj) * 30 : 0;
+  if (!(s > 0)) return 900;
+  return world?.starfighterMode && u.isFighter && isGun(proj) ? s * 1.55 : s;
 }
 
 function totalHealth(u) {
@@ -2618,7 +2619,7 @@ function evaluateDirective(world, u, dt, ctx) {
   // State: INTERCEPT / PURSUIT (3D Dogfighting with Overshoot -> Extend Rhythm & Burst Cadence)
   if (dogfightTarget && !dogfightTarget.dead) {
     fg.state = FOTG_STATE.INTERCEPT;
-    const projSpeed = unitProjectileSpeed(u);
+    const projSpeed = unitProjectileSpeed(u, world);
     fg.aimTimer -= dt;
     if (fg.aimTimer <= 0) {
       fg.aimTimer = skill.aimDelay;
