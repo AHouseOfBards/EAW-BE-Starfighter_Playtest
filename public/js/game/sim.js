@@ -85,7 +85,7 @@ import { armOrdnance, boltSize, craftShields, chaseReaches, coverHit, gunSpeed, 
 import { pastPlace } from './sfhits.js';
 import { normalizeLaunched } from './sfstats.js';
 import { sfSource } from './sffactions.js';
-import { sfCraftBall, sfCraftScale, sfCraftSize, sfShipScale, sfWeaponVfx } from './sfshipscale.js';
+import { sfCraftBall, sfCraftScale, sfCraftSize, sfShipGrowth, sfShipScale, sfWeaponVfx } from './sfshipscale.js';
 import { powerOn } from './battlepowers.js';
 import { heroAbilityStep, heroAiAbilities, heroAbilities, isHeroCraft, useHeroAbility } from './sfheroabilities.js';
 export const spacePop = t =>
@@ -4727,6 +4727,8 @@ export class World {
       u.obj.scale.setScalar(u.scale);
       u.syncObj();
       u.hyper = null;
+      // (a Starfighter mode's AI craft comes out flying straight and eases into its first turn: fightermoves.js)
+      if (this.starfighterMode && u.isFighter) u.hyperEnd = this.time;
       return;
     }
     const i = Math.floor(h.f),
@@ -6620,7 +6622,11 @@ export class World {
           )
             this.spendShot(u, w);
           const sfx = fireSound(u.type, w.proj);
-          if (sfx && w.pulsesLeft === w.pulses && this.viewerSees(u)) this.audio.play(sfx, x, y, undefined, u.z);
+          if (sfx && w.pulsesLeft === w.pulses && this.viewerSees(u)) {
+            // (a fleet ship drawn larger in a starfighter mode is heard as much further off: sfShipGrowth)
+            if (this.starfighterMode) this.audio.reachNext = sfShipGrowth(u);
+            this.audio.play(sfx, x, y, undefined, u.z);
+          }
         }
         w.pulsesLeft--;
         w.pulseTimer = w.pulseDelay;
