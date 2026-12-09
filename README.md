@@ -13,7 +13,10 @@ own copy of the game.
 - Starfighter AI that flies like a real pilot and scales with the difficulty you pick. The hardest, Hardcore, also has
   craft that go down in a few hits, deadly crashes and a minimal HUD.
 - Chase and cockpit views, plus eight cinematic cameras, such as an orbit and a fly-by.
-- A second lead marker, a violet diamond, for craft with missiles.
+- A second lead marker, a violet diamond, for craft with missiles. Lead markers show once a target is nearly in reach.
+- Charged shots: hold the linked or ion shot to charge it, let go to fire. Missiles now follow a craft dead ahead.
+- Enemy squadrons fly as wingman pairs, and your wingmen cover you.
+- Fleet Battle can be played without dreadnoughts, with two more capital ships a side in place of each.
 - A Windows app (see [Desktop app](#desktop-app)).
 
 ## Coming next
@@ -116,7 +119,8 @@ Then you put it all to use against a target ship and a drone fighter.
   faction's best-known capital ships, with more of the battle going on beyond the map. Each side starts with 1,000
   tickets (500 with 32 squadrons). It loses 5 for each full squadron of starfighters shot down and 15 for each of its
   corvettes. The first side to run out loses; after 20 minutes, the side with more tickets wins. The advanced options
-  have 32 or 84 squadrons, 60 ships a side, fleets in battle lines, and half or none of the battle beyond the map.
+  have 32 or 84 squadrons, 60 ships a side, no command ships or no dreadnoughts, fleets in battle lines, and half or
+  none of the battle beyond the map.
   Large maps only.
 - **Deep Strike.** Attack or defend one target: a lone flagship, a starbase or a convoy of six transports. The attackers
   have limited tickets to break through its cruisers or escorts and destroy it before it escapes or help arrives.
@@ -129,7 +133,7 @@ Then you put it all to use against a target ship and a drone fighter.
 | --- | --- | --- |
 | Aim | Mouse | Right stick |
 | Fire blasters | Left mouse button | RT |
-| Fire torpedo or missile (or a linked shot / ion shot on craft without them) | Right mouse button | RB |
+| Fire torpedo or missile (or hold, then let go, for a charged linked shot / ion shot on craft without them) | Right mouse button | RB |
 | Throttle up / down | W / S | Left stick up / down |
 | Roll left / right | A / D | Left stick left / right |
 | Afterburner boost | Shift | L3 (hold) |
