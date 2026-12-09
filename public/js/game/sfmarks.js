@@ -56,6 +56,9 @@ export const SHIP_MARKS = {
   sfSeek: [SENT, 'the enemy craft it goes looking for with nothing else to do, and when it looks again (sfSeekUntil)'],
   sfSeekUntil: [SENT],
   // The host's own: not sent. How it steers its set pieces, and who has hit what (it works out the assists).
+  sfSeekWas: [HERE, 'sfSeek, sfSeekUntil and its claimed hardpoint as the pilot AI step began (sfdogfightai.js beginDecisions)'],
+  sfSeekUntilWas: [HERE],
+  sfStrikeWas: [HERE],
   sfLane: [HERE, "a Fleet Battle ship's lane, and its class slot in the fleet (sfSlot)"],
   sfSlot: [HERE],
   sfFlight: [HERE, 'how a set piece flies: a Fleet Battle lane or corvette run, or its place on a Deep Strike course'],
