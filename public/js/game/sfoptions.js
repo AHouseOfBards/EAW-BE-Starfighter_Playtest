@@ -2,10 +2,29 @@
 // lobby.js advancedOptions, none of which counts in these modes.)
 import { openDialog } from './dialogs.js';
 import { DS_VARIANTS, SF_MODES, sfSquadsPerSide } from './sfmodes.js';
+import { SF_MAP_DEFAULTS } from './sfscenery.js';
+
+// The map's own objects a battle has (sfscenery.js), in every mode but Flight Academy: each a tick of its own.
+const MAP_TICKS = [
+  ['scenery', 'mapScenery', 'Scenery'],
+  ['asteroids', 'mapAsteroids', 'Asteroids'],
+  ['nebulae', 'mapNebulae', 'Nebulae, ion storms'],
+  ['structures', 'mapStructures', 'Structures']
+];
+const mapGroup = below => ({
+  title: 'Map',
+  below,
+  ticks: MAP_TICKS.map(([, key, label]) => ({ label, on: st => !!(st[key] ?? SF_OPTION_DEFAULTS[key]), pick: (st, on) => (st[key] = on) }))
+});
+
+// The Map ticks that are on, for the lobby's list of the battle's settings.
+export const sfMapSummary = st => MAP_TICKS.filter(([, key]) => st?.[key] ?? SF_OPTION_DEFAULTS[key]).map(([, , label]) => label).join(' · ') || 'Bare';
 
 // What a mode offers, as titled groups of ticks: `on` reads a tick from the lobby's settings, `pick` sets it there. In a
 // group with `one` a single tick is on at a time. A group with `below` stands under the one before it in the window.
 export function sfOptionGroups(kind, { multiplayer = false } = {}) {
+  if (kind === 'flight_academy') return [];
+  if (kind !== 'bf2_fleet_battle' && kind !== 'deep_strike') return [mapGroup(false)];
   if (kind === 'bf2_fleet_battle')
     return [
       {
@@ -44,11 +63,13 @@ export function sfOptionGroups(kind, { multiplayer = false } = {}) {
       },
       {
         title: 'Battle',
+        below: true,
         ticks: [
           ['fbNoCommand', 'No command ships'],
           ['fbMoreShips', 'More capital ships']
         ].map(([key, label]) => ({ label, on: st => !!st[key], pick: (st, on) => (st[key] = on) }))
-      }
+      },
+      mapGroup(false)
     ];
   if (kind === 'deep_strike')
     return [
@@ -70,12 +91,23 @@ export function sfOptionGroups(kind, { multiplayer = false } = {}) {
               ticks: [0, 1].map(team => ({ label: `Team ${team + 1}`, on: st => (st.dsAttacker === 1 ? 1 : 0) === team, pick: st => (st.dsAttacker = team) }))
             }
           ]
-        : [])
+        : []),
+      mapGroup(false)
     ];
   return [];
 }
 // The settings of every mode's options as a new lobby has them.
-export const SF_OPTION_DEFAULTS = { fbSquadrons: SF_MODES.bf2_fleet_battle.squads, fbLines: false, fbNoBackdrop: false, fbHalfBackdrop: false, fbNoCommand: false, fbMoreShips: false, dsVariant: '', dsAttacker: 0 };
+export const SF_OPTION_DEFAULTS = {
+  fbSquadrons: SF_MODES.bf2_fleet_battle.squads,
+  fbLines: false,
+  fbNoBackdrop: false,
+  fbHalfBackdrop: false,
+  fbNoCommand: false,
+  fbMoreShips: false,
+  dsVariant: '',
+  dsAttacker: 0,
+  ...Object.fromEntries(MAP_TICKS.map(([kind, key]) => [key, SF_MAP_DEFAULTS[kind]]))
+};
 // Those of them in `from` (a lobby's settings, or the ones saved from the last).
 // (`fbFewer`, saved by earlier builds, asked for fewer squadrons: the fewest there are now)
 export const sfOptionsIn = from => {
@@ -85,9 +117,13 @@ export const sfOptionsIn = from => {
 
 // A battle's set-up options (setup.sfOptions) from a lobby's settings, or undefined. `attackerTeam`: Deep Strike's.
 export function sfSetupOptions(st, kind, attackerTeam = 0) {
-  if (kind === 'deep_strike') return { attackerTeam, ...(DS_VARIANTS[st.dsVariant] ? { variant: st.dsVariant } : {}) };
-  if (kind !== 'bf2_fleet_battle') return undefined;
+  // (the Map ticks, where they differ from SF_MAP_DEFAULTS)
+  const changed = MAP_TICKS.filter(([kind, key]) => typeof st?.[key] === 'boolean' && st[key] !== SF_MAP_DEFAULTS[kind]),
+    map = changed.length && kind !== 'flight_academy' ? { map: Object.fromEntries(changed.map(([kind, key]) => [kind, st[key]])) } : {};
+  if (kind === 'deep_strike') return { attackerTeam, ...(DS_VARIANTS[st.dsVariant] ? { variant: st.dsVariant } : {}), ...map };
+  if (kind !== 'bf2_fleet_battle') return map.map ? map : undefined;
   return {
+    ...map,
     squads: sfSquadsPerSide(kind, { squads: st.fbSquadrons }),
     ...(st.fbLines ? { lines: true } : {}),
     ...(st.fbNoBackdrop ? { noBackdrop: true } : st.fbHalfBackdrop ? { halfBackdrop: true } : {}),
