@@ -65,6 +65,10 @@ import { sfAltFire } from './sfaltfire.js';
 import { boostTankOf, sfCraftFlight, starfighterCapabilities } from './sfdefs.js';
 import { SF_HERO_RULES, heroAbilityView, heroAbilityBlock } from './sfheroabilities.js';
 import { FlightFeel } from './sfflightfeel.js';
+import { playerZLeash } from './sfflight.js';
+// How long (ms) the ceiling or floor warning stays after the craft leaves the limit.
+const ZEDGE_SHOW = 1600;
+import { floorAt } from './sffloor.js';
 import { BattlefrontHUD } from './sfhud.js';
 import { actionNear, directShots, followUp, frameShot, openingShots, seen } from './sfcinema.js';
 import { HangarPicker } from './sfhangar.js';
@@ -1494,6 +1498,19 @@ export class UI {
     return tailed;
   }
 
+  // 'ceiling' or 'floor' for a moment after the pilot's craft reaches the top or bottom of the battle (its altitude
+  // limit, or a planet below), so the push back is understood; '' otherwise. (sfhud.js draws it.)
+  zEdgeWarn(lead, nowMs) {
+    if (!lead || lead.hyper || !this.world?.starfighterMode) return '';
+    const [lo, hi] = playerZLeash(),
+      z = lead.z || 0,
+      floor = Math.max(lo, floorAt(this.world, lead.x, lead.y));
+    if (z >= hi - 8) this.zEdgeHit = { at: nowMs, side: 'ceiling' };
+    else if (z <= floor + 8) this.zEdgeHit = { at: nowMs, side: 'floor' };
+    const h = this.zEdgeHit;
+    return h && nowMs - h.at < ZEDGE_SHOW ? h.side : '';
+  }
+
   // The craft the player is flying in a starfighter mode (or riding out of hyperspace), if any.
   flownLead() {
     const e = this.direct;
@@ -2776,6 +2793,7 @@ export class UI {
         incomingMissile,
         spottedHostile,
         oobTimer: lead && !lead.hyper ? lead.oobTimer || 0 : 0,
+        zEdge: this.zEdgeWarn(lead, nowMs),
         sfRepairing: !!lead?.sfRepairing,
         spawnProtectLeft: Math.max(0, (lead?.spawnProtectUntil || 0) - (this.world?.time || 0)),
         hyperExitFrac: 0,

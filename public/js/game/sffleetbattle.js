@@ -47,6 +47,8 @@ const NEW_COURSE_AWAY = 2500,
   NEW_COURSE_TRIES = 3,
   NEW_COURSE_WAIT = 40;
 const NO_COMMAND_CAPITALS = 3;
+// How far from the middle of the battle (along x) they go, on their side's own side of it.
+const NO_COMMAND_OUT = 3000;
 // Courses: how far a ship flies along one, how steeply it may climb or dive, how many are tried for each ship, and how
 // far from the middle height they are spread.
 const COURSE_MIN = 3500;
@@ -592,6 +594,7 @@ export const bf2Methods = {
       })
     );
     const rank = deal.map((cls, i) => deal.slice(0, i).filter(c => c === cls).length);
+    const filler = (cls, i) => !!this.options?.noCommand && cls === 'flagship' && rank[i] < NO_COMMAND_CAPITALS;
     const total = deal.length * sides.length;
     const heights = Array.from({ length: total }, (_, i) => (((i + simRandom()) / total) * 2 - 1) * COURSE_HEIGHT);
     for (let i = total - 1; i > 0; i--) {
@@ -615,7 +618,12 @@ export const bf2Methods = {
           const z = heights.pop();
           const alone = l => Math.min(...lanes.filter(o => o.st !== l.st).map(o => this.bf2CourseGap(l, o)));
           const mark = helpers && lanes.filter(l => l.st !== st && !l.helped).sort((p, q) => alone(q) - alone(p) || p.seq - q.seq)[0];
-          if (mark) {
+          // (with no command ships, the capitals added for them take their place: low in the battle, each side's on
+          // its own side of the middle, where its command ship would lie)
+          if (!helpers && filler(cls, i)) {
+            const side = st.index === 0 ? -1 : 1;
+            add(spec, { at: { x: this.bf2Area.cx + side * NO_COMMAND_OUT, y: this.bf2Area.cy }, z: COMMAND_Z + between(-600, 600) });
+          } else if (mark) {
             mark.helped = true;
             add(spec, { at: mark, z: mark.z + mark.z0 + (simRandom() < 0.5 ? -1 : 1) * (mark.hz + spec.slots[0].hull.hz + between(200, 800)) });
           } else add(spec, { z });
