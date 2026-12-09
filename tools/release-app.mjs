@@ -225,7 +225,7 @@ function publish() {
       '--draft',
       '--verify-tag',
       '--title',
-      `Empire at War Browser Edition ${version}`,
+      `EaW Starfighter Playtest ${version}`,
       '--notes-file',
       notesFile
     );
