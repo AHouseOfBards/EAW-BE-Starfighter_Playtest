@@ -1792,14 +1792,28 @@ function sfDestination(world, u, fg, ctx, leash, out) {
     const e = seekTarget(world, u, squad, leash);
     if (e) return set(e, flownByPerson(world, e) ? WATCH_RADIUS : 0);
   }
-  if (leash) return set(leash, Math.min(600, leash.r * 0.4));
-  if (squad.mode === 'move' && squad.goal) return set(squad.goal, 0);
-  return set(squad.about || lead, 400, clamp(gzBase + Math.sin(world.time * 0.42 + (squad.id || 0) * 1.3) * 48, Z_LEASH_MIN, Z_LEASH_MAX));
+  if (leash) return apart(fg, set(leash, Math.min(600, leash.r * 0.4)), leash.r * 0.4);
+  if (squad.mode === 'move' && squad.goal) return apart(fg, set(squad.goal, 0), PAIR_APART);
+  return apart(fg, set(squad.about || lead, 400, clamp(gzBase + Math.sin(world.time * 0.42 + (squad.id || 0) * 1.3) * 48, Z_LEASH_MIN, Z_LEASH_MAX)), PAIR_APART);
 }
 
-// Travelling: the first of the squadron's craft with nothing to fight goes where the squadron was sent (or looks for a
-// fight), and the others with nothing to fight keep formation on it. One far from it, or on its way back inside the
-// leash, flies there by itself.
+// A squadron's wingman pairs make their own way: the second and later pairs go to a place `most` or less to one side
+// of their squadron's, each its own way round and a little higher or lower, so they do not fly as one group.
+const PAIR_APART = 700;
+function apart(fg, out, most) {
+  const n = fg.pairNo || 0;
+  if (!n) return out;
+  const a = n * 2.4,
+    d = Math.min(most, PAIR_APART);
+  out.x += Math.cos(a) * d;
+  out.y += Math.sin(a) * d;
+  out.z = clamp(out.z + (n % 2 ? 160 : -160), Z_LEASH_MIN, Z_LEASH_MAX);
+  return out;
+}
+
+// Travelling: the first craft of each wingman pair with nothing to fight goes where its pair was sent (or looks for a
+// fight), and the others of the pair with nothing to fight keep formation on it, so a squadron travels as its pairs.
+// One far from it, or on its way back inside the leash, flies there by itself.
 const _dest = { x: 0, y: 0, z: 0, r: 0 };
 function travel(world, u, fg, ctx, skill, profile, dt, leash) {
   const { squad, top, low } = ctx;
@@ -1807,14 +1821,15 @@ function travel(world, u, fg, ctx, skill, profile, dt, leash) {
   fg.freeAt = world.time;
   let guide = null,
     slot = 0;
-  for (const f of squad.fighters) {
+  const mates = fg.pair || squad.fighters;
+  for (const f of mates) {
     if (f === u) break;
     if (f.dead || f.hyper || !(world.time - (f.fstate?.fotg?.freeAt ?? -99) < 0.05)) continue;
     if (guide) slot++;
     else if (between(u, f) < FOLLOW_RANGE && !f.fstate.fotg.leashBack) guide = f;
   }
   if (guide && !fg.leashBack) {
-    const off = formationOffset(slot + 1, squad.fighters.length, 1 /* DAGGERS */, 1.6),
+    const off = formationOffset(slot + 1, mates.length, 1 /* DAGGERS */, 1.6),
       ch = Math.cos(guide.heading),
       sh = Math.sin(guide.heading),
       cp = Math.cos(guide.pitch || 0),
@@ -1885,7 +1900,7 @@ export function evaluateFotGFlightAI(world, u, dt, ctx) {
   return (fg.held = decide(world, u, fg, since < THINK_MOST ? since : dt, ctx));
 }
 
-// In a Starfighter mode a squadron far from every pilot decides every second step, and one further still every third:
+// In a Starfighter mode a squadron all of whose craft are far from every pilot decides every second step, and one further still every third:
 // too far off for the pilot to see a difference. The pilots are the people flying, on whichever page, each where
 // their craft is (or was, until they fly again). The craft of a squadron decide on the same step, as they go by each
 // other. With nobody flying yet, every craft decides every step, and one sent at a ship always does.
@@ -1895,8 +1910,10 @@ const THINK_FAR = 3500,
 function thinksNow(world, squad, tgt) {
   if (squad.sfThinkAt === world.time) return squad.sfThinks;
   squad.sfThinkAt = world.time;
+  // (by its nearest craft: its wingman pairs may be far apart)
   let near = Infinity;
-  for (const p of pilotPlaces(world).values()) near = Math.min(near, (p.x - squad.x) ** 2 + (p.y - squad.y) ** 2);
+  for (const p of pilotPlaces(world).values())
+    for (const f of squad.fighters || [squad]) if (!f.dead) near = Math.min(near, (p.x - f.x) ** 2 + (p.y - f.y) ** 2);
   const at = squad.order?.kind === 'attack' && squad.order.target ? squad.order.target : tgt,
     strikes = !!at && !at.isSquad && !at.isFighter;
   const every = strikes || near === Infinity || !(near > THINK_FAR ** 2) ? 1 : near > THINK_FURTHER ** 2 ? 3 : 2;

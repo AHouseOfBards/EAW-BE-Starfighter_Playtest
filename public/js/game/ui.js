@@ -1876,11 +1876,12 @@ export class UI {
     }
     if (this.hangarPicker?.visible) {
       this.hangarPicker.update(hud);
-      // Before the battle goes live, the highlighted squadron is the pick: it is sent (once per change) so it is the one
-      // that jumps in when the pre-match timer runs out, with everyone else's.
+      // Before the battle goes live, the squadron highlighted when the Hangar opens is the pick until the pilot picks
+      // another (A, Enter or a second click): it is sent once, so a pilot who picks nothing still jumps in with everyone
+      // else. Moving over the cards only looks at them.
       if (!sf.matchLive && (hud?.preMatchTimer ?? 0) > 0.05 && hud?.needsPick) {
         const entry = this.hangarPicker.roster?.[this.hangarPicker.selectedIdx];
-        if (entry && entry.key !== hud.queuedShip && entry.key !== this.sfQueuedSent && this.hangarPicker.canLaunch(entry).ok) {
+        if (entry && !hud.queuedShip && !this.sfQueuedSent && this.hangarPicker.canLaunch(entry).ok) {
           this.sfQueuedSent = entry.key;
           this.hangarPicker.onLaunch?.(entry.key);
         }
@@ -1917,7 +1918,9 @@ export class UI {
       const nowMs = performance.now();
       if (!sf.matchLive && (hud?.preMatchTimer ?? 1) <= 0.05 && hud?.needsPick && nowMs - (this.sfAutoLaunchAt || 0) > 650) {
         this.sfAutoLaunchAt = nowMs;
-        this.hangarPicker.tryLaunch(this.hangarPicker.selectedIdx || 0);
+        const roster = this.hangarPicker.roster || [],
+          queued = roster.findIndex(r => r.key === hud.queuedShip);
+        this.hangarPicker.tryLaunch(queued >= 0 ? queued : this.hangarPicker.selectedIdx || 0);
       }
     }
     // Camera ownership in Starfighter Mode: never show the top-down RTS camera.
