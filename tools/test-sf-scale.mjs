@@ -63,13 +63,13 @@ for (const f of fleets) {
 await preloadModels([...names].filter(Boolean));
 
 const nothing = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => undefined });
-function battle(map, facs, seed = 5) {
+function battle(map, facs, seed = 5, options = {}) {
   S.resetEntityIds();
   seedSim(seed);
   const w = new S.World({ scene: new THREE.Scene(), fx: nothing, audio: nothing, map });
   Object.assign(w, { modelOpts: { headless: true }, artReady: () => true, fotgAI: true, onEvent() {} });
   facs.forEach((f, i) => w.addPlayer(new S.Player(i, w.addTeam(new S.Team(i, f)), { human: false, credits: 0, color: new THREE.Color(1), difficulty: 'medium', name: 'P' + i })));
-  const sf = (w.starfighterMode = new StarfighterMode(w, 'bf2_fleet_battle', { moreShips: true }));
+  const sf = (w.starfighterMode = new StarfighterMode(w, 'bf2_fleet_battle', { moreShips: true, ...options }));
   sf.init();
   return { w, sf, sides: [...sf.teamState.values()] };
 }
@@ -191,9 +191,31 @@ for (const [size, map] of Object.entries(maps))
       assert(b.x - b.half - (a.x + a.half) > 900, `${what}: each on its own side, with a clear gap between them`);
       const rest = lanes.filter(l => l.cls !== 'command').map(l => l.z + l.z0),
         mid = a.z + a.z0;
-      assert(mid < -2000 && rest.filter(z => z > mid).length > rest.length * 0.55, `${what}: low in the battle`);
+      // (at least half the other lanes above the command ships: with a dreadnought or two the heights spread wider)
+      assert(mid < -2000 && rest.filter(z => z > mid).length > rest.length * 0.5, `${what}: low in the battle (at ${Math.round(mid)}, ${rest.filter(z => z > mid).length} of ${rest.length} above; ${a.slots[0].type} and ${b.slots[0].type})`);
       assert(rest.some(z => z < mid), `${what}: but not at the bottom`);
     }
+// 4. With No dreadnoughts, no side fields one, in a lane or in command, and has two capital ships for each it would
+// have had (the same seed rolls the same number of them).
+{
+  const dread = st => new Set((st.fleet.ships.dreadnought || []).map(entry));
+  const fleetLanes = st => st.lanes.filter(l => l.cls !== 'command');
+  let had = 0;
+  for (let i = 0; i < factions.length; i++) {
+    const pair = [factions[i], factions[(i + 1) % factions.length]];
+    const was = battle(maps.massive, pair, 41 + i).sides.map(st => fleetLanes(st).filter(l => l.slots.some(q => dread(st).has(q.type))).length);
+    had += was[0] + was[1];
+    const { sides } = battle(maps.massive, pair, 41 + i, { noDread: true });
+    sides.forEach((st, k) => {
+      assert(!st.lanes.some(l => l.slots.some(q => dread(st).has(q.type))), `${pair[k]}: no dreadnoughts with No dreadnoughts`);
+      assert.equal(fleetLanes(st).length, 60 + was[k], `${pair[k]}: two capital ships for each of its ${was[k]} dreadnoughts`);
+    });
+  }
+  assert(had > 0 || !fleets.some(f => f.ships.dreadnought), 'dreadnoughts fly without the tick');
+  // With No command ships, four more capital ships a side.
+  const { sides } = battle(maps.massive, factions.slice(0, 2), 61, { noCommand: true });
+  for (const st of sides) assert.equal(st.lanes.length, 64, 'four capital ships for the command ship');
+}
 console.log(`  ${GAME}: command ships`, Object.fromEntries(Object.entries(seenOn).map(([k, v]) => [k, [...v].join(', ') || 'none'])));
 assert(seenOn.massive.size >= 2, 'the largest maps have command ships');
 if (GAME === 'base') assert(!seenOn.large.size && !seenOn.huge.size && seenOn.massive.has('Executor_Super_Star_Destroyer'), 'the Executor only where it fits');

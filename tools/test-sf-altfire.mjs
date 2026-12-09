@@ -38,7 +38,7 @@ const { StarfighterMode } = await import('../public/js/game/sfmode.js');
 const F = await import('../public/js/game/sffactions.js');
 const D = await import('../public/js/game/sfdefs.js');
 const { normalizeSquadStats } = await import('../public/js/game/sfstats.js');
-const { ALT_FIRE, MOST_BOLTS, altFireOf, sfAltFire } = await import('../public/js/game/sfaltfire.js');
+const { ALT_FIRE, CHARGE_LEAST, CHARGE_TIME, MOST_BOLTS, altFireOf, sfAltFire } = await import('../public/js/game/sfaltfire.js');
 const { HEAT, heatOf, gunsLocked, lockGuns } = await import('../public/js/game/sfheat.js');
 
 const DT = 1 / 30;
@@ -82,6 +82,22 @@ for (const key of keys) {
     const total = made.reduce((n, p) => n + p.damage, 0);
     assert(Math.abs(total - rule.damage) < 0.5, `${key}: ${total} damage in all, not ${rule.damage}`);
     assert(made.every(p => /ION/i.test(p.def.name) === (alt === 'ion')), `${key}: ${made[0].def.name} for ${alt}`);
+    // let go at once, it does only CHARGE_LEAST of that, and heats the guns that much less
+    {
+      const was = { ...u.fstate };
+      u.fstate = { mode: 'attack' };
+      clear();
+      w.time += 20;
+      assert(w.fireAlt(u, alt, foe, rule.every, 0), `${key}: it fires uncharged`);
+      const tap = shots().reduce((n, p) => n + p.damage, 0);
+      assert(Math.abs(tap - rule.damage * CHARGE_LEAST) < 0.5, `${key}: uncharged, ${tap} damage, not ${rule.damage * CHARGE_LEAST}`);
+      assert(Math.abs(heatOf(u, w.time) - rule.heat * CHARGE_LEAST) < 0.01, `${key}: and its share of the heat`);
+      u.fstate = was;
+      w.time += 20;
+      clear();
+      u.fstate.heat = null;
+      assert(w.fireAlt(u, alt, foe, rule.every), `${key}: it fires again`);
+    }
     assert.equal(u.fstate.altCd, rule.every, `${key}: ready again in its time`);
     assert(Math.abs(heatOf(u, w.time) - rule.heat) < 0.01, `${key}: its heat, and no more (${heatOf(u, w.time)})`);
     // The button, held down, as a pilot in this craft: one shot, then none until it is ready; none from hot guns.
@@ -127,12 +143,16 @@ for (const key of keys) {
     const ai = (x, shield) => {
       clear();
       Object.assign(v, { x, y: 0, z: 900, speed: 0, hyper: null, shield, heading: 0 });
-      Object.assign(u.fstate, { altCd: 0, heat: null, mode: 'attack' });
+      Object.assign(u.fstate, { altCd: 0, heat: null, mode: 'attack', altFrom: null });
       w.time += 20;
+      // (it charges first: nothing the moment it has a shot, then the shot once charged)
+      w.aiAltFire(u, alt, v, u.fstate);
+      if (shots().length) return 'at once';
+      w.time += CHARGE_TIME;
       w.aiAltFire(u, alt, v, u.fstate);
       return shots().length > 0;
     };
-    assert(ai(500, 20), `${key}: an AI pilot fires it`);
+    assert.equal(ai(500, 20), true, `${key}: an AI pilot charges it, then fires it`);
     assert(u.fstate.altCd > 0, 'and waits');
     assert(!ai(-500, 20) && !ai(2500, 20), `${key}: not at one behind or far off`);
     assert.equal(ai(500, 0), alt === 'linked', `${key}: an ion shot is for shields`);

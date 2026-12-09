@@ -20,7 +20,7 @@
 import { simRandom } from './simrandom.js';
 import { HYPER, LOGIC_FPS } from './sim.js';
 import { buildModel, getModelData } from '../model.js';
-import { sfMapHidden } from './sfscenery.js';
+import { sfMapHidden, sfBackdropDrop } from './sfscenery.js';
 import { solidOf } from './collmesh.js';
 import { floorAt } from './sffloor.js';
 import { coverIn } from './sfordnance.js';
@@ -46,7 +46,7 @@ const NEW_COURSE_AWAY = 2500,
   NEW_COURSE_TURN = 0.6,
   NEW_COURSE_TRIES = 3,
   NEW_COURSE_WAIT = 40;
-const NO_COMMAND_CAPITALS = 3;
+const NO_COMMAND_CAPITALS = 4;
 // How far from the middle of the battle (along x) they go, on their side's own side of it.
 const NO_COMMAND_OUT = 3000;
 // Courses: how far a ship flies along one, how steeply it may climb or dive, how many are tried for each ship, and how
@@ -197,8 +197,8 @@ export const bf2Methods = {
     return (this.mapBlockList = list);
   },
 
-  // The planets and moons of the map's background that lie below the battle, as { x, y, r, top }: how far they reach
-  // across, and the height of their top. Ships keep above them (bf2Course, bf2CommandLanes, bf2Roamer). (One whose top
+  // The planets and moons of the map's background that lie below the battle, as { x, y, r, w, top }: the ball their
+  // surface is part of (r), how far they reach across (w), and the height of their top. Ships keep above them (bf2Course, bf2CommandLanes, bf2Roamer). (One whose top
   // pokes a little above the middle of the battle counts too: the battle is fought over it.)
   mapFloors() {
     if (this.mapFloorList) return this.mapFloorList;
@@ -219,14 +219,18 @@ export const bf2Methods = {
       const k = t.num('Scale_Factor', 1) * (o.scale || 1),
         ox = o.pos[0],
         oy = o.pos[1],
-        oz = o.pos[2] + t.num('Layer_Z_Adjust', 0);
+        oz = o.pos[2] + t.num('Layer_Z_Adjust', 0) - sfBackdropDrop(this.kind, o);
       const rx = (o.rot?.[0] || 0) * DEG,
         ry = (o.rot?.[1] || 0) * DEG,
         rz = (o.rot?.[2] || 0) * DEG;
       if (Math.abs(rx) < 1e-4 && Math.abs(ry) < 1e-4) {
         const top = oz + b.max.z * k,
-          bottom = oz + b.min.z * k;
-        if (bottom < 0 && top < FLOOR_TOP_MAX) list.push({ x: ox, y: oy, r: (Math.max(b.max.x - b.min.x, b.max.y - b.min.y) / 2) * k, top });
+          bottom = oz + b.min.z * k,
+          w = (Math.max(b.max.x - b.min.x, b.max.y - b.min.y) / 2) * k,
+          h = top - bottom;
+        // (a low-orbit planet's model is only its top, far wider than it is high: its surface is the ball through its
+        // top and its rim, far larger than its width, or its rim would be thousands of units below where it is drawn)
+        if (bottom < 0 && top < FLOOR_TOP_MAX) list.push({ x: ox, y: oy, r: h > 0 && h < w ? (w * w + h * h) / (2 * h) : w, w, top });
         continue;
       }
       // Tilted background planet/backdrop (Euler ZYX * _modelTurnQ(+90° Z), matching main.js placeScenery):
@@ -268,7 +272,7 @@ export const bf2Methods = {
       if (minZ < 0 && topIn > -Infinity && topIn < FLOOR_TOP_MAX) {
         // Center the floor cap at (topX, topY) with generous radius so floorAt's hemisphere never dips below the high edge.
         const r = Math.hypot(ix1 - ix0, iy1 - iy0) * 1.5;
-        if (r > 0) list.push({ x: topX, y: topY, r, top: topIn });
+        if (r > 0) list.push({ x: topX, y: topY, r, w: r, top: topIn });
       }
     }
     return (this.mapFloorList = list);
@@ -316,7 +320,7 @@ export const bf2Methods = {
     let top = -Infinity;
     for (const f of this.mapFloors()) {
       const k = clamp(((f.x - x0) * dx + (f.y - y0) * dy) / d2, 0, 1),
-        need = half + f.r;
+        need = half + f.w;
       if ((x0 + dx * k - f.x) ** 2 + (y0 + dy * k - f.y) ** 2 < need * need) top = Math.max(top, f.top);
     }
     return top;
@@ -566,7 +570,7 @@ export const bf2Methods = {
     // The command ships come only where every other ship still has a course.
     const command = this.bf2CommandLanes(sides);
     const lanes = this.bf2FleetLanes(sides, command);
-    if (!command.length || lanes.length === command.length + sides.length * Object.values(this.bf2Classes()).reduce((a, b) => a + b)) return lanes;
+    if (!command.length || lanes.length === command.length + this.bf2Dealt) return lanes;
     const without = this.bf2FleetLanes(sides, []);
     return without.length > lanes.length - command.length ? without : lanes;
   },
@@ -582,18 +586,27 @@ export const bf2Methods = {
   bf2FleetLanes(sides, command) {
     const lanes = [...command];
     const deal = [],
-      classes = this.bf2Classes();
-    for (const [cls, n] of Object.entries(classes)) for (let k = 0; k < n; k++) deal.push(cls);
-    // Each side's dreadnoughts (its row's `dreadnoughts`, rolled) take its first capitals' places.
+      base = this.bf2Classes();
+    // Each side's dreadnoughts (its row's `dreadnoughts`, rolled) take its first capitals' places; with the set-up's
+    // `noDread`, two capital ships come for each instead.
     this.bf2Taken = new Map(sides.map(st => [st, new Map()]));
-    const dreads = new Map(
+    const rolled = new Map(
       sides.map(st => {
         const [lo, hi] = st.fleet.dreadnoughts || [0, 0];
         // (rolled only where there is a choice, so a fleet without one plans as it always has)
-        return [st, Math.min(classes.flagship - 1, hi > lo ? lo + Math.floor(simRandom() * (hi - lo + 1)) : lo)];
+        return [st, Math.min(base.flagship - 1, hi > lo ? lo + Math.floor(simRandom() * (hi - lo + 1)) : lo)];
       })
     );
+    const noDread = !!this.options?.noDread,
+      dreads = new Map(sides.map(st => [st, noDread ? 0 : rolled.get(st)])),
+      extra = new Map(sides.map(st => [st, noDread ? rolled.get(st) : 0])),
+      most = Math.max(0, ...extra.values()),
+      classes = { ...base, flagship: base.flagship + most };
+    for (const [cls, n] of Object.entries(classes)) for (let k = 0; k < n; k++) deal.push(cls);
     const rank = deal.map((cls, i) => deal.slice(0, i).filter(c => c === cls).length);
+    // (a side with fewer added capitals than the most has fewer courses: the last of its flagships' are skipped)
+    const skip = (st, cls, i) => cls === 'flagship' && rank[i] >= base.flagship + extra.get(st);
+    this.bf2Dealt = sides.reduce((n, st) => n + deal.filter((cls, i) => !skip(st, cls, i)).length, 0);
     const filler = (cls, i) => !!this.options?.noCommand && cls === 'flagship' && rank[i] < NO_COMMAND_CAPITALS;
     const total = deal.length * sides.length;
     const heights = Array.from({ length: total }, (_, i) => (((i + simRandom()) / total) * 2 - 1) * COURSE_HEIGHT);
@@ -613,6 +626,7 @@ export const bf2Methods = {
       deal.forEach((cls, i) => {
         if (support.has(i) !== helpers) return;
         for (const st of sides) {
+          if (skip(st, cls, i)) continue;
           const spec = this.bf2CourseSpec(st, cls === 'flagship' && rank[i] < dreads.get(st) ? 'dreadnought' : cls);
           if (!spec) continue;
           const z = heights.pop();
@@ -647,8 +661,8 @@ export const bf2Methods = {
       roomY = w.max.y - w.min.y - 2 * (EDGE + COMMAND_ROOM);
     const specs = sides.map(st => {
       if (!st.fleet.command) return null;
-      // (a dreadnought leads where none of them fits)
-      const all = [...st.fleet.ships.command, ...(st.fleet.ships.dreadnought || [])]
+      // (a dreadnought leads where none of them fits, unless the set-up has none)
+      const all = [...st.fleet.ships.command, ...((!this.options?.noDread && st.fleet.ships.dreadnought) || [])]
         .map(e => this.bf2CourseSpec(st, 'command', Array.isArray(e) ? e[0] : e))
         .filter(q => q && q.len <= roomY && 2 * q.half <= roomX);
       const top = Math.max(...all.map(q => q.len));

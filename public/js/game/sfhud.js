@@ -5,7 +5,7 @@ import { ALT_FIRE } from './sfaltfire.js';
 import { HEAT } from './sfheat.js';
 import { displayName, seconds } from './sfnotices.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
-import { playerLeadPoint, playerMissileLeadPoint, showsMissileLead } from './sfdogfightai.js';
+import { leadShown, playerLeadPoint, playerMissileLeadPoint, showsMissileLead } from './sfdogfightai.js';
 import { drawIonView } from './sfion.js';
 import { drawFit, drawRow, fitText } from './hudtext.js';
 import { drawTopBar, topBarKey } from './sftopbar.js';
@@ -771,6 +771,23 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.fillText('BLASTERS OVERHEATED', cx, cy + 70 * uiScale);
         ctx.textAlign = 'left';
       }
+    }
+
+    // The alternate fire's charge, right of the reticle, opposite the heat (ui.js chargeAlt): filling from below while
+    // it is held, gold once full.
+    if (!hideHud && !inHyperspace && fighter && state.altCharge != null) {
+      const r = 48 * uiScale,
+        from = Math.PI * 0.25,
+        span = Math.PI * 0.5;
+      ctx.lineWidth = 3.4 * uiScale;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, from - span, from);
+      ctx.stroke();
+      ctx.strokeStyle = state.altCharge >= 1 ? '#ffd86b' : '#6bd6ff';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, from - span * state.altCharge, from);
+      ctx.stroke();
     }
 
     // 1a. Paused badge (top-center): Native EaW olive-gold beveled command plaque
@@ -1566,9 +1583,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         }
       }
 
-      // Velocity lead pip (the cockpits' targeting computers show the same point)
+      // Velocity lead pip (the cockpits' targeting computers show the same point), once the target is nearly in reach
       playerLeadPoint(fighter, target, targetHp, _lead);
-      const lp = tp && !state.hardcore ? projectPoint(camera, _lead.x, _lead.y, _lead.z, width, height) : null;
+      const lp = tp && !state.hardcore && leadShown(fighter, target) ? projectPoint(camera, _lead.x, _lead.y, _lead.z, width, height) : null;
       if (lp) {
         if (this.smoothLeadTargetId !== target.id || this.smoothLeadX === null) {
           this.smoothLeadTargetId = target.id;
@@ -1598,7 +1615,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
 
       // Missile lead marker: where a concussion missile meets the target, for a craft with missiles left (a diamond, in
       // its own colour; Hardcore leaves it to the cockpit screens)
-      const mp = tp && !state.hardcore && showsMissileLead(state) ? projectPoint(camera, ...xyz(playerMissileLeadPoint(fighter, target, targetHp, _missileLead)), width, height) : null;
+      const mp = tp && !state.hardcore && showsMissileLead(state) && leadShown(fighter, target, true) ? projectPoint(camera, ...xyz(playerMissileLeadPoint(fighter, target, targetHp, _missileLead)), width, height) : null;
       if (mp) {
         if (this.smoothMissileId !== target.id || this.smoothMissileX == null) {
           this.smoothMissileId = target.id;
@@ -1725,8 +1742,13 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ];
       const alt = ALT_FIRE[state.altFire];
       if (alt) {
-        const wait = Math.ceil(state.altWait || 0);
-        stats.push({ text: wait > 0 ? `${alt.tag} ${wait}s` : `${alt.tag} READY`, widest: `${alt.tag} READY`, color: wait > 0 ? '#9dd4ee' : '#ffd86b' });
+        const wait = Math.ceil(state.altWait || 0),
+          charge = state.altCharge;
+        stats.push(
+          charge != null
+            ? { text: `${alt.tag} ${Math.round(charge * 100)}%`, widest: `${alt.tag} READY`, color: charge >= 1 ? '#ffd86b' : '#6bd6ff' }
+            : { text: wait > 0 ? `${alt.tag} ${wait}s` : `${alt.tag} READY`, widest: `${alt.tag} READY`, color: wait > 0 ? '#9dd4ee' : '#ffd86b' }
+        );
       } else if (typeof torpAmmo === 'number' && (state.canTorp || torpAmmo > 0)) {
         const ordTag = state.ordnanceKind === 'missile' ? 'MSL' : 'TRP';
         const empty = state.sfMode && state.sfMode.canRearm !== false ? `${ordTag} 0 (HANGAR)` : `${ordTag} 0`;
@@ -1899,7 +1921,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           x: 302,
           rows: [
             ['Left Click', 'Fire Blasters'],
-            ['Right Click', !state.sfMode ? 'Torpedo / Missile' : state.altFire === 'ion' ? 'Ion Shot' : state.altFire ? 'Linked Shot' : state.ordnanceKind === 'missile' ? 'Fire Missile' : 'Fire Torpedo'],
+            ['Right Click', !state.sfMode ? 'Torpedo / Missile' : state.altFire === 'ion' ? 'Ion Shot (hold, let go)' : state.altFire ? 'Linked Shot (hold, let go)' : state.ordnanceKind === 'missile' ? 'Fire Missile' : 'Fire Torpedo'],
             [keysText('FLIGHT_TARGET'), 'Target Ahead'],
             [keysText('FLIGHT_NEAREST'), 'Target Nearest Enemy'],
             [keysText('FLIGHT_TARGET_ATTACKER'), 'Target My Attacker'],
@@ -1926,7 +1948,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ['Left Stick', 'Throttle & Roll'],
             ['L3 (Hold)', 'Afterburner'],
             ['RT', 'Fire Blasters'],
-            ['RB', !state.sfMode ? 'Torpedo / Missile' : state.altFire === 'ion' ? 'Ion Shot' : state.altFire ? 'Linked Shot' : state.ordnanceKind === 'missile' ? 'Fire Missile' : 'Fire Torpedo'],
+            ['RB', !state.sfMode ? 'Torpedo / Missile' : state.altFire === 'ion' ? 'Ion Shot (hold, let go)' : state.altFire ? 'Linked Shot (hold, let go)' : state.ordnanceKind === 'missile' ? 'Fire Missile' : 'Fire Torpedo'],
             ['LT', 'Target Ahead'],
             ['A', 'Cycle Hardpoint'],
             ['X', 'Toggle S-Foils'],
