@@ -76,7 +76,7 @@ if (MOD === '1976399102') {
   F.fleetForFaction('Empire');
   F.fleetForFaction('Rebel');
   assert.equal(gunsOf('Clone_Z95_Headhunter_Squadron_Buildable').id, 'z95', 'FotR Clone Z-95 flies the Z-95');
-  assert.equal(gunsOf('Clone_Nimbus_V_Wing_Squadron_Buildable').id, 'vwing', 'FotR V-wing flies the V-wing');
+  assert.equal(gunsOf('Torrent_Squadron_Buildable').id, 'vwing', 'FotR V-19 Torrent flies the V-wing');
   const hyena = gunsOf('Hyena_Squadron_Buildable');
   assert(hyena.id === 'tiebomber' && hyena.size === 4, 'FotR Hyena flies the TIE Bomber, four to a wing');
   assert.equal(gunsOf('TriFighter_Squadron_Buildable').size, 7, 'FotR Tri-fighter: seven, unshielded');
