@@ -1273,6 +1273,7 @@ export class Unit {
     this.sfEndAt = undefined;
     this.sfWreckNext = undefined;
     this.sfWreck = undefined;
+    this.sfScar = undefined;
     this.sfNoRemains = undefined;
     this.sfEventBomber = undefined;
     this.sfStrikeWeight = undefined;
