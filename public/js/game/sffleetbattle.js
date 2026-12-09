@@ -27,6 +27,7 @@ import { setZLeash } from './sfdogfightai.js';
 import { setPlayerZLeash } from './sfflight.js';
 import { DS_SQUAD_TICKETS } from './sfdeepstrike.js';
 import { sfSquadsPerSide } from './sfmodes.js';
+import { rollWear } from './sfdamage.js';
 
 export const BF2_TICKETS = 250; // a side's tickets for every BF2_TICKET_SQUADS squadrons it fields
 const BF2_TICKET_SQUADS = 16;
@@ -670,6 +671,7 @@ export const bf2Methods = {
     slot.ship = u;
     u.sfSlot = slot;
     u.sfSince = this.time;
+    u.sfWear = rollWear(simRandom, this.time < FIRST_RELIEF);
     u.sfSetPiece = true;
     u.sfHullFloor = HULL_FLOOR;
     u.sfNoHp = true;
@@ -933,6 +935,7 @@ export const bf2Methods = {
       want = top;
     const me = this.hullHeight(u);
     const uz = (u.z || 0) + me.z0;
+    if (F.lane) wantZ = this.overWrecks(u, wantZ, me, uz);
     if (!F.lane) {
       const ch = Math.cos(u.heading),
         sh = Math.sin(u.heading);
@@ -1367,6 +1370,7 @@ export const bf2Methods = {
     this.bf2Rotate();
     this.updateStory(dt);
     this.updateDepartures();
+    this.updateWrecks(dt);
     // Focus-fire corvettes, the two sides in turn.
     this.corvetteTimer -= dt;
     if (this.corvetteTimer <= 0) {

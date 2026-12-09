@@ -600,6 +600,7 @@ export const clientMethods = {
         u.y = ev[4];
         u.z = ev[5];
       }
+      if (ev[6]) u.sfNoRemains = true;
       this.apply(() => w.kill(u, decodeRef(ev[2], F)));
     } else if (ev[0] === 'hd') {
       const u = this.byId.get(ev[1]),

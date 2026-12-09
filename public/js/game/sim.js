@@ -1264,12 +1264,16 @@ export class Unit {
     this.sfSelfHealed = undefined;
     this.sfRepairing = undefined;
     this.sfCrippled = undefined;
+    this.sfWear = undefined;
+    this.sfFires = undefined;
     this.sfDoom = undefined;
     this.sfFocus = undefined;
     this.sfFocusFoe = undefined;
     this.sfScuttled = undefined;
     this.sfEndAt = undefined;
     this.sfWreckNext = undefined;
+    this.sfWreck = undefined;
+    this.sfNoRemains = undefined;
     this.sfEventBomber = undefined;
     this.sfStrikeWeight = undefined;
     this.sfLoad = undefined;
@@ -4292,8 +4296,11 @@ export class World {
       }
     }
     const seen = u.l1x !== undefined;
+    // (a Fleet Battle ship that leaves a wreck, and a wreck that goes, leave no death model: sfwrecks.js)
+    const wrecks = !this.netCopy && !!this.starfighterMode?.leavesWreck?.(u);
+    if (wrecks) u.sfNoRemains = true;
     // A wreck tumbling away in the fog stays hidden like the ship it was.
-    if (this.viewerSees(u))
+    if (this.viewerSees(u) && !u.sfNoRemains)
       this.fx.deathClone(
       u,
       ct.name,
@@ -4304,6 +4311,7 @@ export class World {
       spin ? boom : '',
       size
     );
+    if (wrecks) this.starfighterMode.bf2Wreck(u);
     if (u.player && u.player.id >= 0 && !u.underConstruction) {
       u.player.stats.lost++;
       if (u.player.human && !u.isFighter && this.time - (this.lastLossVoice ?? -99) > 8) {
@@ -8143,7 +8151,7 @@ export class World {
     // (on a copy of the battle only units the step's shots can reach are filed: the copy needs no list for its AI)
     const near = this.netCopy ? this.shotsReach() : null;
     for (const o of this.units) {
-      if (o.dead || inJump(o) || !o.targetableUnit || (o.player.id < 0 && !this.razable(o))) continue;
+      if (o.dead || inJump(o) || !o.targetableUnit || (o.player.id < 0 && !this.razable(o) && !o.sfWreck)) continue;
       if (!(o.type.collidable ??= o.type.bool('Collidable_By_Projectile_Living', false))) continue;
       if (!teams.has(o.player.team)) teams.set(o.player.team, teams.size);
       if (near) {
