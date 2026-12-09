@@ -2818,6 +2818,17 @@ export class Renderer {
     diag.lap('overlay');
   }
 
+  // While a battle loads: takes every picture of the battle beyond it, so it is all there when the battle first shows. Gives
+  // up after `most` milliseconds (the rest are then taken as the battle runs).
+  async readySfBackdrop(world, most = 45000) {
+    const until = performance.now() + most;
+    do {
+      this.updateSfBackdrop(world, 0, this.renderer);
+      if (!this.sfBackdrop || (this.sfBackdropArt.done && this.sfBackdropArt.mesh?.parent)) return;
+      await new Promise(r => setTimeout(r, 0));
+    } while (performance.now() < until && !this.sfBackdropArt.gone && this.sfBackdropArt.tiles.length);
+  }
+
   // The battle beyond a Fleet Battle's own (sfbackdrop.js), drawn with the backdrops.
   updateSfBackdrop(world, dt, r) {
     const mode = world?.starfighterMode;
@@ -2882,6 +2893,8 @@ export class Renderer {
     if (!this.sfBackdropLink?.frame(this.sfBackdropAt, this.sfBackdropAt + (dt || 0), eye, look, this.camera, sfWide, sfWideMatrix)) this.sfBackdrop.frame(this.sfBackdropAt, eye, look, sides);
     const art = this.sfBackdropArt;
     if (!art.done) art.step(r);
+    // (no fire before the ships it comes from)
+    for (const b of [this.sfBackdrop.glows, this.sfBackdrop.bolts, this.sfBackdrop.smoke]) b.mesh.visible = art.done;
     if (art.mesh && !art.mesh.parent) {
       art.mesh.layers.set(BACKDROP_LAYER);
       this.scene.add(art.mesh);
