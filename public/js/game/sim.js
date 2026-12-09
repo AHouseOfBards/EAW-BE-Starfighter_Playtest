@@ -36,7 +36,7 @@ import { ProjectileMods } from './projectilemods.js';
 import { survivorPicks } from './survivors.js';
 import { unitTeamColor } from './teamcolor.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
-import { db, spawnList, SPAWN_TIERS, particleFile } from '../gamedata.js';
+import { ARMOR_REDUCED_HIT, db, spawnList, SPAWN_TIERS, particleFile } from '../gamedata.js';
 import { Pathfinder, layerMask, ASTEROID_LAYERS } from './pathfind.js';
 import { prioritySet, priorityOf, setOf } from './priorities.js';
 import { BountyBook, bountyValue } from './bounty.js';
@@ -3240,9 +3240,9 @@ export class World {
     }
     for (const p of this.players) if (!(p.popCap > 0)) p.popCap = p.popExtra;
     for (const p of this.players) if (p.popCapFixed > 0) p.popCap = p.popCapFixed;
-    if (battlePopulationLifted(this)) liftSpacePopulationCaps(this);
     if (!this.campaign) for (const p of this.players) for (const t of p.reinforcements) p.pop += spacePop(t);
     for (const s of this.squads) if (!s.dead && !s.carrier) s.player.pop += s.pop;
+    if (this.cheatFlags) liftSpacePopulationCaps(this);
   }
 
   *selectables() {
@@ -3361,7 +3361,7 @@ export class World {
       return 'Limit reached';
     if (!isUpgradeType(type)) {
       const pop = spacePop(type);
-      if (pop > 0 && p.pop + pop + this.queuedPop(p) > p.popCap) return 'Population cap reached';
+      if (pop > 0 && !battlePopulationLifted(this, p) && p.pop + pop + this.queuedPop(p) > p.popCap) return 'Population cap reached';
     }
     if (p.lockedTech && p.lockedTech.has(type)) return 'Not available';
     // A game mode may hold some types back (Battlefront mode keeps fighter numbers at its quota).
@@ -3383,6 +3383,7 @@ export class World {
   }
 
   queuedPop(p) {
+    if (battlePopulationLifted(this, p)) return 0;
     let c = 0;
     for (const u of this.withQueues()) {
       if (u.player.team !== p.team) continue;
@@ -3529,6 +3530,7 @@ export class World {
   // Population still free on the battlefield. Skirmish counts queued
   // reinforcements in p.pop, a campaign battle does not.
   popRoom(p) {
+    if (battlePopulationLifted(this, p)) return p.popCap;
     let fielded = p.pop;
     if (!this.campaign) for (const t of p.reinforcements) fielded -= spacePop(t);
     return p.popCap - fielded;
@@ -3923,13 +3925,17 @@ export class World {
         this.audio.playFor(target.player, alarm, target);
       }
     }
-    let d = amount * ((this.starfighterMode && pilotArmor(target, from, proj, damageType, false)) ?? db.damageMod(damageType, target.armor));
+    const armorMod = (this.starfighterMode && pilotArmor(target, from, proj, damageType, false)) ?? db.damageMod(damageType, target.armor);
+    let d = amount * armorMod;
     if (bare && proj && this.starfighterMode && hardcoreOn(this)) d = hardcoreHull(target, from, categoryOf(proj) === CAT.LASER, d);
     if (this.viewerSees(target)) {
       // Impacts from a fleet ship's guns are as much larger as its shots are (sfshipscale.js); a joined pilot's page,
       // which runs this with its mode set aside, is handed the size (sfnet.js).
       const k = vfx ?? (this.starfighterMode && from && !from.isFighter && proj ? sfWeaponVfx(from, proj) : 1);
-      this.fx.hit(x, y, z, Math.min(40 * k, (6 + d * 0.5) * k), fx && fx.hit);
+      // a hit the armour takes most of (three quarters of the damage or less gets through) shows the projectile's
+      // armour-reduced detonation instead, when it has one, as in the original game
+      const hitFx = fx && (armorMod <= ARMOR_REDUCED_HIT && fx.armored ? fx.armored : fx.hit);
+      this.fx.hit(x, y, z, Math.min(40 * k, (6 + d * 0.5) * k), hitFx);
     }
     // A Fleet Battle ship (sfNoHp) takes every hit on its hull: its hardpoints are never targeted or shot away.
     const part = hp && hp.unit === target && !target.sfNoHp ? hp.route : null;
@@ -6522,8 +6528,10 @@ export class World {
       let fired =
         !!hp.target && !hp.target.dead && (!hp.target.free || !!u.direct || !!hp.gunner) && this.canBear(u, hp, hp.target) && this.fireHardpoint(u, hp, true);
       if (!fired) {
+        // Aim again when the target changed, or when the shot had no chosen hardpoint: the one the player ordered
+        // may have come into reach since the last aim.
         const o = this.hardpointTarget(u, hp);
-        if (o && o !== hp.target) {
+        if (o && (o !== hp.target || !hp.targetHp)) {
           this.aimHardpoint(u, hp, o);
           fired = this.fireHardpoint(u, hp, true);
         }
@@ -6568,9 +6576,12 @@ export class World {
     const ord = u.order.kind === 'attack' && t.hpDriven && this.resolveTarget(u.order.target) === t;
     hp.targetHp = u.targetHp && u.targetHp.unit === t && u.targetHp.alive ? u.targetHp : ord ? this.orderHp(u, t) : null;
     if (hp.targetHp) {
+      // A chosen hardpoint is in reach while it lies within the weapon's range plus the target ship's radius, as in
+      // the original game, so a weapon that reaches the hull also reaches a hardpoint deep inside it.
       hp.worldPos(_p);
       hp.targetHp.worldPos(_p2);
-      if ((_p2.x - _p.x) ** 2 + (_p2.y - _p.y) ** 2 > (hp.range + 40) ** 2) hp.targetHp = null;
+      const reach = hp.range + (t.hitRadius || 0);
+      if ((_p2.x - _p.x) ** 2 + (_p2.y - _p.y) ** 2 > reach * reach) hp.targetHp = null;
     }
   }
 
@@ -6795,6 +6806,27 @@ export class World {
     return best;
   }
 
+  // The hardpoint a weapon fires at when none was chosen: the target's nearest one, or else the nearest one inside
+  // the weapon's firing arc, so a weapon that cannot bear on the nearest still finds something to hit.
+  hardpointInArc(target, unit, weapon) {
+    const nearest = this.nearestHp(target, unit);
+    if (!nearest) return null;
+    nearest.worldPos(_ph);
+    if (this.hpInCone(unit, weapon, _ph.x, _ph.y, _ph.z)) return nearest;
+    let best = null,
+      bestDistance = Infinity;
+    for (const hardpoint of target.hardpoints) {
+      if (!hardpoint.alive || !hardpoint.targetable || hardpoint === nearest) continue;
+      hardpoint.worldPos(_ph);
+      const distance = (_ph.x - unit.x) ** 2 + (_ph.y - unit.y) ** 2 + (_ph.z - (unit.z || 0)) ** 2;
+      if (distance < bestDistance && this.hpInCone(unit, weapon, _ph.x, _ph.y, _ph.z)) {
+        bestDistance = distance;
+        best = hardpoint;
+      }
+    }
+    return best || nearest;
+  }
+
   orderHp(u, t) {
     const h = u.orderHp;
     if (h && h.alive && h.unit === t) return h;
@@ -6932,7 +6964,7 @@ export class World {
       }
       return false;
     }
-    const th = hp.targetHp || (cone && T.hpDriven ? this.nearestHp(T, u) : null);
+    const th = hp.targetHp || (cone && T.hpDriven ? this.hardpointInArc(T, u, hp) : null);
     const ok = this.launch(
       hp.proj,
       u,
@@ -7241,6 +7273,7 @@ export class World {
       length: proj.num('Projectile_Length', 10) * (this.starfighterMode ? 0.8 * vfx + 0.2 : 1) * trim,
       fx: (proj._fx ||= {
         hit: particleFile(proj.str('Projectile_Object_Detonation_Particle')),
+        armored: particleFile(proj.str('Projectile_Object_Armor_Reduced_Detonation_Particle')),
         shield: particleFile(proj.str('Projectile_Absorbed_By_Shields_Particle'))
       }),
       r: col[0] / 255,
@@ -7329,6 +7362,7 @@ export class World {
       ion: 0,
       fx: (proj._fx ||= {
         hit: particleFile(proj.str('Projectile_Object_Detonation_Particle')),
+        armored: particleFile(proj.str('Projectile_Object_Armor_Reduced_Detonation_Particle')),
         shield: particleFile(proj.str('Projectile_Absorbed_By_Shields_Particle'))
       }),
       r: col[0] / 255,

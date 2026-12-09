@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { loadModel } from '../model.js';
+import { AnimState, animName, loadALA, loopTime } from '../ala.js';
 import { db } from '../gamedata.js';
 import { LaserBatch } from './laser.js';
 
@@ -7,6 +8,12 @@ const MAX = 900;
 const _q = new THREE.Quaternion(),
   _X = new THREE.Vector3(1, 0, 0),
   _up = new THREE.Vector3(0, 0, 1);
+
+// how fast a shot climbs, the lob of an arcing shot included
+function riseOf(s) {
+  const k = Math.max(0, 1 - s.left / s.total);
+  return (s.vz || 0) + (s.arc ? (s.arc * 4 * (1 - 2 * k) * (s.speed ?? s.w.speed)) / Math.max(1, s.total) : 0);
+}
 
 export class Shots {
   constructor(scene, fx) {
@@ -77,6 +84,8 @@ export class Shots {
             f.y = s.y;
             f.z = s.z;
             f.rot = Math.atan2(s.vy, s.vx) + Math.PI / 2;
+            // the effect tips up or down with the shot's flight, its arc included, as a shot model does
+            f.pitch = Math.atan2(riseOf(s), Math.hypot(s.vx, s.vy) || 1e-3);
             f.scale = 1;
             f.vx = s.vx;
             f.vy = s.vy;
@@ -90,8 +99,13 @@ export class Shots {
           if (!holder) {
             holder = new THREE.Group();
             loadModel(L.file)
-              .then(inst => {
-                if (inst) holder.add(inst.root);
+              .then(async inst => {
+                if (!inst) return;
+                holder.add(inst.root);
+                // the model plays its idle animation while it flies, as in the original game (a bolt's bones
+                // stretch it into a streak)
+                const idle = await Promise.resolve(loadALA(animName(L.file, 'IDLE', 0))).catch(() => null);
+                if (idle && idle.frames > 1) holder.userData.idle = new AnimState(inst, idle, { loop: true });
               })
               .catch(() => {});
             this.scene.add(holder);
@@ -99,14 +113,18 @@ export class Shots {
           // holders are pooled by model file, and projectiles sharing a model differ in Scale_Factor
           holder.scale.setScalar(L.scale);
           holder.visible = true;
-          it = { holder, file: L.file };
+          it = { holder, file: L.file, born: performance.now() };
         }
         this.live.set(s, it);
       }
       if (it.holder) {
+        const idle = it.holder.userData.idle;
+        if (idle) {
+          idle.time = ((performance.now() - it.born) / 1000) % loopTime(idle.anim);
+          idle.pose();
+        }
         const sp = Math.hypot(s.vx, s.vy) || 1e-3,
-          k = Math.max(0, 1 - s.left / s.total);
-        const rise = s.vz + (s.arc ? (s.arc * 4 * (1 - 2 * k) * (s.speed ?? s.w.speed)) / Math.max(1, s.total) : 0);
+          rise = riseOf(s);
         it.holder.position.set(s.x, s.y, s.z);
         it.holder.quaternion
           .setFromAxisAngle(_up, Math.atan2(s.vy, s.vx) + Math.PI / 2)

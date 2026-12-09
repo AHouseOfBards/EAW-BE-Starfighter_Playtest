@@ -1,7 +1,7 @@
 import { tacticalIntro } from './game/tacticalintro.js';
 import { sfModeKey, sfModeFog, SF_NET_FORMAT } from './game/sfmodes.js';
 import { rememberShots, presentShots, settleShots } from './game/shots.js';
-import { cheatsAllowed } from './game/cheats.js';
+import { cheatsAllowed, applyBattlePopulation } from './game/cheats.js';
 import { TacticalMarker } from './game/tacticalobjects.js';
 import { initCursorLock } from './cursorlock.js';
 import { initSoftCursor } from './softcursor.js';
@@ -46,7 +46,7 @@ import { SfBattleLink, wantsThread, spareBattleThread, dropSpareBattleThread } f
 import { warmSolids } from './game/collmesh.js';
 import { craftEngines } from './game/sfengines.js';
 import { CraftStock } from './game/sfcraftstock.js';
-import { ticker, NetSession } from './net.js';
+import { ticker, NetSession, cleanSetupNames } from './net.js';
 import { execute } from './game/commands.js';
 import { SkirmishAI } from './game/ai.js';
 import { loadSpaceBrain } from './game/spacebrain.js';
@@ -87,7 +87,7 @@ import { loadPrioritySets } from './game/priorities.js';
 import { loadDialogs, openDialog } from './game/dialogs.js';
 import { Menus } from './game/menus.js';
 import { openLobby, skirmishCreditRange } from './game/lobby.js';
-import { openMultiplayer } from './game/multiplayer.js';
+import { openMultiplayer, storedName } from './game/multiplayer.js';
 import { BUILD } from './build.js';
 import {
   snapshot,
@@ -595,6 +595,7 @@ class Game {
     world.fotgAI = !!this.setup.spaceBattlefront && !spaceShooter;
     // (a Starfighter battle with other pilots counts as networked: its setup has no Cheats option, so they stay off)
     world.cheats = cheatsAllowed(this.setup, !!(this.setup.net || this.setup.sfNet));
+    applyBattlePopulation(world, this.setup.popFree, faction => world.players.filter(p => p.factionName?.toUpperCase() === faction));
 
     world.skirmish = !this.setup.attract && !this.setup.benchmark && !this.setup.campaign && !this.setup.instant && !this.setup.sandbox;
     world.campaign = !!this.setup.campaign;
@@ -2816,6 +2817,8 @@ async function boot() {
   setTimeout(warmDynamicMaps, 4000);
   const anyMap = m => isDynamic(m) || [maps, landMaps, customMaps.space, customMaps.land].some(l => l.includes(m));
   const launch = setup => {
+    // a networked game's names came from other players' pages
+    if (setup.net || setup.shooterNet) cleanSetupNames(setup);
     if (setup.mode === 'galactic' && setup.net && !galaxyFrameSetup()) {
       startGalaxyFrame(setup);
       return Promise.resolve();
@@ -2857,6 +2860,8 @@ async function boot() {
     sel.appendChild(o);
   }
   const params = new URLSearchParams(location.search);
+  // a drop-in room's host or joiner goes by the name from the URL, else the name set in the multiplayer lobby
+  const mpName = () => (params.get('name') || storedName() || 'Player').slice(0, 24);
   const pref = quickSpace.find(m => m.toUpperCase().includes((params.get('map') || 'KUAT').toUpperCase()));
   if (pref) sel.value = pref;
   const label = f => db.t(db.faction(f).str('Text_ID')) || f;
@@ -3212,7 +3217,7 @@ async function boot() {
         teamFactions: [getTeam1(), getTeam2()],
         players: all,
         ...(params.has('spectate') ? { spectate: true } : {}),
-        ...(params.has('mphost') ? { shooterNet: { role: 'host', room: params.get('mphost') } } : {})
+        ...(params.has('mphost') ? { shooterNet: { role: 'host', room: params.get('mphost'), name: mpName() } } : {})
       });
       return;
     }
@@ -3250,7 +3255,7 @@ async function boot() {
       // ?sfhost=<room>: host the starfighter battle for pilots joining with ?sfjoin=<room>
       ...(params.has('sfmode') && params.has('sfhost') ? { sfNet: { role: 'host', room: params.get('sfhost'), name: params.get('name') || 'Host', relaunch } } : {}),
       // a test host for space Battlefront multiplayer; others join with play.html?mpjoin=ROOM
-      ...(params.has('mphost') && params.has('spaceshooter') ? { shooterNet: { role: 'host', room: params.get('mphost') }, spaceShooter: true } : {})
+      ...(params.has('mphost') && params.has('spaceshooter') ? { shooterNet: { role: 'host', room: params.get('mphost'), name: mpName() }, spaceShooter: true } : {})
     })
       .start()
       .catch(e => {
@@ -3908,20 +3913,30 @@ async function boot() {
     const room = params.get('mpjoin'),
       S = new NetSession();
     try {
-      await S.connect(room, { host: false, name: params.get('name') || 'Player' });
+      await S.connect(room, { host: false, name: mpName() });
     } catch (e) {
       showMessage('Could not join: ' + e.message);
       return;
     }
+    const { dataFingerprint } = await import('./game/multiplayer.js');
     const setup = await new Promise(res => {
+      // asked again until the host has let this page in
+      const ask = () => {
+        S.send(0, { k: 'hello', name: mpName(), data: dataFingerprint() });
+        S.send(0, { k: 'sh-hello' });
+      };
+      const again = setInterval(ask, 1000);
       const off = S.on('message', (from, m) => {
-        if (m && m.k === 'sh-setup') {
+        if (m && (m.k === 'sh-setup' || m.k === 'refuse')) {
           off();
-          res(m.setup);
+          clearInterval(again);
+          res(m.k === 'sh-setup' ? m.setup : null);
+          if (m.k === 'refuse') showMessage('Could not join: ' + String(m.why || 'refused'));
         }
       });
-      S.send(0, { k: 'sh-hello' });
+      ask();
     });
+    if (!setup) return;
     audio.unlock?.();
     launch({ ...setup, direct: true, shooterNet: { role: 'client', session: S, room, me: S.id } });
     return;
