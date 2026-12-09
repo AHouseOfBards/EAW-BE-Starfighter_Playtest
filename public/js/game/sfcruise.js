@@ -2,9 +2,9 @@
 // flying fairly straight, a craft at its ordinary top speed slowly gains more, up to its cruising speed, about twice
 // its top speed. Out of a cruise a boost only brings a craft quickly up to its top speed, never past it: cruising is the
 // one way to go faster. A boost begun in a cruise takes the craft on up to its cruising speed (never past that) as
-// quickly as a boost gains speed anywhere, and lets it turn a little harder before the turn ends the cruise. Firing, a hard turn and any
-// damage each end it, boost or none: the craft quickly drops to its ordinary speed and must wait to cruise again. A
-// strike's bombers (sfEventBomber) never cruise.
+// quickly as a boost gains speed anywhere, and lets it turn a little harder before a turn ends the cruise. Firing, a
+// hard turn and any damage each end it, boost or none: the craft quickly drops to its ordinary speed and must wait to
+// cruise again. A strike's bombers (sfEventBomber) never cruise.
 // Part of the battle: pilots' craft, their wingmen and AI craft all go by it (sfflight.js, sfdogfightai.js).
 import { ionLeft } from './sfion.js';
 import { boostClassOf } from './sfdefs.js';
