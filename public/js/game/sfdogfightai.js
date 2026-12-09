@@ -628,6 +628,13 @@ export function findLocalDogfightTarget(world, fighter, preferredSquad, maxRange
     }
     if (sf) {
       if (crowded(world, fighter, e, skill)) return;
+      // (a squadron fights as pairs: one another pair of its own is already on is left to them while there are others)
+      const pair = fighter.fstate?.fotg?.pair;
+      for (const m of fighter.squad?.fighters || [])
+        if (m !== fighter && !m.dead && m.fstate?.partner === e && !(pair && pair.includes(m))) {
+          score *= 2.4;
+          break;
+        }
     } else if (isTargetPossessed(e)) {
       const cap = localOdds(world, e).others > 0 ? skill.attackersWithAllies : skill.attackersAlone;
       if ((attackerCounts.get(e.id) || 0) >= cap) score *= 9.0;
@@ -1356,14 +1363,23 @@ function pairUp(world, squad) {
 }
 
 // Whoever is attacking a craft's wingman: shooting it, or known to be on its tail.
+// In a squadron a person leads, its first pair are that pilot's wingmen too: they turn on whoever is shooting the pilot
+// or is on the pilot's tail, as on their own wingman's.
 function pairAttacker(world, u, fg) {
-  if (!fg.pair) return null;
-  for (const m of fg.pair) {
-    if (m === u || m.dead || m.hyper) continue;
-    const six = m.fstate?.fotg?.sixThreat,
-      by = shooterOf(world, m, 2.5) || (fightable(u, six) ? six : null);
-    if (by && between(u, by) < PAIR_RANGE) return by;
-  }
+  if (fg.pair)
+    for (const m of fg.pair) {
+      if (m === u || m.dead || m.hyper) continue;
+      const six = m.fstate?.fotg?.sixThreat,
+        by = shooterOf(world, m, 2.5) || (fightable(u, six) ? six : null);
+      if (by && between(u, by) < PAIR_RANGE) return by;
+    }
+  const sq = u.squad;
+  if (sq?.direct && !(fg.pairNo > 0))
+    for (const m of sq.fighters) {
+      if (m === u || m.dead || m.hyper || !flownByPerson(world, m)) continue;
+      const by = shooterOf(world, m, 2.5) || tailOf(world, m, TAIL_RANGE * 1.5);
+      if (by && fightable(u, by) && between(u, by) < PAIR_RANGE) return by;
+    }
   return null;
 }
 

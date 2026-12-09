@@ -72,8 +72,8 @@ export const DIFFICULTY = {
     // How far it misjudges where its gun target will be: up to this share of the lead, at anyone but a human pilot
     // (scatterVsPlayer is theirs).
     leadError: 1.4,
-    leadFrac: 0.6, // share of the target's motion its shots lead, against a human pilot
-    scatterVsPlayer: 1.55, // spread of fighter shots at a human pilot
+    leadFrac: 0.45, // share of the target's motion its shots lead, against a human pilot
+    scatterVsPlayer: 2.0, // spread of fighter shots at a human pilot
     flakVsPlayer: 1.3, // spread of capital ship and turret shots at a human pilot
     torpFighterChance: 0, // chance a non-bomber spends a torpedo on a fighter it has lined up
     torpBomberFighterChance: 0.12,
@@ -137,13 +137,13 @@ export const DIFFICULTY = {
     dragChance: 0.4,
     retreatRatio: 2.5,
     boostUse: 0.55,
-    attackersAlone: 3,
+    attackersAlone: 2,
     attackersWithAllies: 2,
     fireScale: 0.65,
     dualFire: true,
     leadError: 1.0,
-    leadFrac: 0.9,
-    scatterVsPlayer: 0.78,
+    leadFrac: 0.75,
+    scatterVsPlayer: 1.05,
     flakVsPlayer: 1.0,
     torpFighterChance: 0.65,
     torpBomberFighterChance: 0.12,
