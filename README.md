@@ -14,7 +14,8 @@ own copy of the game.
 - Enemy and ally starfighter AI has been overhauled to fly like real pilots, and it scales with the difficulty you
   select.
 - In Fleet Battle, starfighters fight between two full-size fleets, 30 ships a side led by each faction's best-known
-  capital ships, with 32 squadrons a side (or 16, in the advanced options).
+  capital ships, with 64 squadrons a side and more of the battle going on beyond the map. The advanced options have 32 or
+  84 squadrons, 60 ships a side, the fleets in battle lines, and half or none of the battle beyond.
 - Chase and cockpit views while you fly, plus eight cinematic cameras, such as an orbit and a fly-by.
 - Hardcore, the hardest AI difficulty: sharper AI pilots, craft that go down in a few hits, deadly crashes and a
   minimal HUD.
@@ -110,10 +111,10 @@ Then you put it all to use against a target ship and a drone fighter.
 - **Flash Action.** Win the opening dogfight to attack first, then destroy the enemy frigates and their flagship. Kills
   and damage raise your side's morale, and enough morale takes the offense from the other side. Up to 10 squadrons a
   side, for up to 20 minutes.
-- **Fleet Battle.** Dogfight in the middle of two full-size fleets of 30 ships a side. Each side starts with 500
-  tickets (250 with 16 squadrons). It loses 5 for each full squadron of starfighters shot down and 15 for each of its
-  corvettes. The first side to run out loses; after 20 minutes, the side with more tickets wins. 32 squadrons a side,
-  or 16 in the advanced options, on large maps only.
+- **Fleet Battle.** Dogfight in the middle of two full-size fleets of 30 ships a side. Each side starts with 1,000
+  tickets (500 with 32 squadrons). It loses 5 for each full squadron of starfighters shot down and 15 for each of its
+  corvettes. The first side to run out loses; after 20 minutes, the side with more tickets wins. 64 squadrons a side,
+  or 32 or 84 in the advanced options, on large maps only.
 - **Deep Strike.** Attack or defend one target: a lone flagship, a starbase or a convoy of six transports. The attackers
   have limited tickets to break through its cruisers or escorts and destroy it before it escapes or help arrives.
   Bomber strikes do most of the damage, so protect your side's and intercept the enemy's. In a convoy raid, one
