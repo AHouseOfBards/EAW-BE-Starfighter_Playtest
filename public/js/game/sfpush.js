@@ -28,7 +28,11 @@ const PUSH_SHARE = 0.5, // the share of battles that have one
   PUSH_TIME = 90, // a push not home by then is given up
   GAP = [150, 600], // the room between two capital ships' hulls, along the push, for a pair already there
   WARP_GAP = [250, 450], // and that a ship jumped in for the push leaves
-  MASS = 6, // the largest ship a corvette can push, in lengths of the corvette
+  MASS = 9, // the largest ship a corvette can push, in lengths of the corvette,
+  SMALLEST = 3, // and the smallest: a ship that dwarfs it
+  BIG = new Set(['flagship', 'iconic', 'heavy']), // the classes it may push (no dreadnoughts, frigates or cruisers)
+  SLEW = [0.012, 0.022], // how fast the shoved ship slews round at full push (radians a second)
+  HEEL = [0.18, 0.3], // and how far it heels over (radians)
   SIDE = 0.65, // how square to the rammed ship's side the push must be (cosine of the angle off its beam, at most)
   POINTS = 220, // the outermost points of a hull its contact rays start from
   TOUCH = 4, // units: in contact
@@ -182,13 +186,20 @@ export const pushMethods = {
   // the same heading, a little to one side and a little along. Either way v is hit hard and loses power first
   // (HIT_TIME), lies dead in space (DEAD_TIME) while the corvette comes, and only then is rammed and shoved.
   bf2PushScene(vic, atk, ships, wanted) {
-    const type = this.pickFor(atk, 'corvette'),
+    // (the smallest ship of the side's corvettes: some lists carry gunboats and light cruisers too)
+    const type = (atk.fleet?.ships?.corvette || [])
+        .map(e => (Array.isArray(e) ? e[0] : e))
+        .filter(n => this.bf2Hull(n))
+        .sort((a, b) => this.bf2Hull(a).hx - this.bf2Hull(b).hx || (a < b ? -1 : 1))[0] || this.pickFor(atk, 'corvette'),
       hull = type && this.bf2Hull(type);
+    // A capital ship, several times the corvette's length (never a frigate or cruiser of about its own size), and not
+    // the largest of all.
+    const big = u => BIG.has(u.sfSlot?.cls) && (u.hitA || 0) >= SMALLEST * hull.hx && (u.hitA || 0) <= MASS * hull.hx;
     if (!hull) return null;
     const mine = ships(vic),
       pairs = [];
     for (const v of mine) {
-      if (!wanted(v) || v.sfSlot.cls === 'dreadnought' || (v.hitA || 0) > MASS * hull.hx) continue;
+      if (!wanted(v) || !big(v)) continue;
       const vh = this.hullHeight(v);
       for (const p of mine) {
         if (p === v) continue;
@@ -216,7 +227,7 @@ export const pushMethods = {
     }
     if (!best)
       for (const p of mine) {
-        if (!wanted(p) || p.sfSlot.cls === 'dreadnought' || (p.hitA || 0) > MASS * hull.hx) continue;
+        if (!wanted(p) || !big(p)) continue;
         const at = this.pushPlace(p, hull);
         if (!at) continue;
         const v = this.spawnCapital(vic.owner, p.type.name, at.x, at.y, p.heading, 1, 'frigate', true, { exact: true });
@@ -276,7 +287,7 @@ export const pushMethods = {
       ghost = Object.create(p); // (the new ship's hull where it would be: it is a ship like p)
     const px = p.x + ch * stop,
       py = p.y + sh * stop;
-    for (const drop of [1.25, 1.05, 1.45, 0.85]) {
+    for (const drop of [1.5, 1.3, 1.7, 1.1]) {
       const place = L => {
         ghost.x = px + ch * slide + bx * L;
         ghost.y = py + sh * slide + by * L;
@@ -403,7 +414,10 @@ export const pushMethods = {
         sh = Math.sin(v.heading),
         a = (c.x - v.x) * ch + (c.y - v.y) * sh;
       P.at = { m: this.pushLocal(v, c), h: wrap(c.heading - v.heading), p: (c.pitch || 0) - (v.pitch || 0) };
-      P.spin = clamp(-a / Math.max(1, v.hitA || 1), -1, 1) * Math.sign(-P.dir.x * sh + P.dir.y * ch) * 0.004;
+      // (struck off its middle it slews round as it goes, and heels over away from the corvette: it careens)
+      const side = Math.sign(-P.dir.x * sh + P.dir.y * ch) || 1;
+      P.spin = (Math.abs(a) > 0.1 * (v.hitA || 0) ? Math.sign(-a) : simRandom() < 0.5 ? -1 : 1) * side * between(...SLEW);
+      P.heel = side * between(...HEEL);
       this.pushScar(v, this.pushMet.b);
       this.pushSparks(c, 4, true);
       P.pv = this.pushPoints(v, P.dir);
@@ -580,7 +594,10 @@ export const pushMethods = {
           P.vx = P.dir.x * want;
           P.vy = P.dir.y * want;
           P.vz = P.dir.z * want;
-          u.heading = wrap(u.heading + P.spin * dt);
+          const k = Math.min(1, want / P.top);
+          u.heading = wrap(u.heading + P.spin * k * dt);
+          u.roll = (u.roll || 0) + (P.heel * k - (u.roll || 0)) * ease(0.25);
+          u.pitch = (u.pitch || 0) + (-0.08 * k - (u.pitch || 0)) * ease(0.2);
         } else {
           const slow = Math.exp(-dt / 12);
           P.vx *= slow;
