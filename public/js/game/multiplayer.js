@@ -2077,7 +2077,7 @@ async function openStaging(args) {
                     ['Layout', st.fbLines ? 'Battle lines' : 'Melee']
                   ]
                 : []),
-              ['Map', sfMapSummary(st)],
+              ['Shown on map', sfMapSummary(st)],
               ['Side Swap', 'After each battle']
             ]
           : [
