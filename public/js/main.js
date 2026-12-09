@@ -120,7 +120,7 @@ import { installCampaignStoryView, addStoryGoal, mergeStoryGoals } from './game/
 import { stepTacticalSpeech, releaseTacticalSpeech } from './game/tacticalspeech.js';
 import { disposeObjectivePanel } from './game/objectivepanel.js';
 import { isSuperweaponTarget, isTacticalSuperweapon, superweaponClipNames } from './game/tacticalsuperweapon.js';
-import { sfMapHidden } from './game/sfscenery.js';
+import { sfMapHidden, sfBackdropDrop } from './game/sfscenery.js';
 import { TacticalSuperweaponHUD } from './game/tacticalsuperweaponhud.js';
 import { TacticalPauseShell } from './game/pauseshell.js';
 import { tacticalAnnouncement } from './game/tacticalvictory.js';
@@ -1509,7 +1509,7 @@ class Game {
       inst = data ? buildModel(data) : null;
     const g = new THREE.Group();
     if (inst) g.add(inst.root);
-    g.position.set(o.pos[0], o.pos[1], o.pos[2] + o.type.num('Layer_Z_Adjust', 0));
+    g.position.set(o.pos[0], o.pos[1], o.pos[2] + o.type.num('Layer_Z_Adjust', 0) - sfBackdropDrop(this.setup.starfighterMode, o));
     g.quaternion.setFromEuler(new THREE.Euler(o.rot[0] * DEG, o.rot[1] * DEG, o.rot[2] * DEG, 'ZYX')).multiply(_modelTurnQ);
     g.scale.setScalar(o.type.num('Scale_Factor', 1) * (o.scale || 1));
     this.renderer.scene.add(g);

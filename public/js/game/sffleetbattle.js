@@ -20,7 +20,7 @@
 import { simRandom } from './simrandom.js';
 import { HYPER, LOGIC_FPS } from './sim.js';
 import { buildModel, getModelData } from '../model.js';
-import { sfMapHidden } from './sfscenery.js';
+import { sfMapHidden, sfBackdropDrop } from './sfscenery.js';
 import { solidOf } from './collmesh.js';
 import { floorAt } from './sffloor.js';
 import { coverIn } from './sfordnance.js';
@@ -219,7 +219,7 @@ export const bf2Methods = {
       const k = t.num('Scale_Factor', 1) * (o.scale || 1),
         ox = o.pos[0],
         oy = o.pos[1],
-        oz = o.pos[2] + t.num('Layer_Z_Adjust', 0);
+        oz = o.pos[2] + t.num('Layer_Z_Adjust', 0) - sfBackdropDrop(this.kind, o);
       const rx = (o.rot?.[0] || 0) * DEG,
         ry = (o.rot?.[1] || 0) * DEG,
         rz = (o.rot?.[2] || 0) * DEG;

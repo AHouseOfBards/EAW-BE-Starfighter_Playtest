@@ -36,7 +36,10 @@ const OVER = 8800, // (the highest and lowest a craft can fly in a Fleet Battle 
   // How near one another ships count as side by side.
   ALIKE = 5200,
   // Fights further off than this show no flak, smoke or craft.
-  PLAIN = 34000;
+  PLAIN = 34000,
+  // How far over a planet or moon under the battle a fight keeps, more than its ships' reach: seen from among them, any
+  // nearer and they seem to skim it.
+  FLOOR_GAP = 2500;
 
 // The layout with battle lines (layBackdrop `lines`): the front runs along y through the middle of the map, the first side's
 // fleet on the low x side of it and the second's on the high one, as their command ships lie (sffleetbattle.js bf2CommandLanes).
@@ -112,7 +115,7 @@ export function layBackdrop(seed, min, max, { lengths = [SIZES, SIZES], fame = [
   const clear = (x, y, z, reach = 2500) => {
     const more = Math.max(0, reach - 2500);
     if (!(Math.abs(x - cx) > hx + more || Math.abs(y - cy) > hy + more || Math.abs(z) > OVER + more)) return false;
-    for (const f of floors) if (Math.hypot(x - f.x, y - f.y, z - f.top + f.r) < f.r + reach) return false;
+    for (const f of floors) if (Math.hypot(x - f.x, y - f.y, z - f.top + f.r) < f.r + reach + FLOOR_GAP) return false;
     for (const b of blocks) if (Math.hypot(x - b.x, y - b.y, z - b.z) < b.r + reach) return false;
     return true;
   };
