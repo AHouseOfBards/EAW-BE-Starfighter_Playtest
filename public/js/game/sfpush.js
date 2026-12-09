@@ -40,7 +40,8 @@ const PUSH_SHARE = 0.5, // the share of battles that have one
   FALL_MOST = 80, // up to this,
   NOSE_DOWN = -0.75, // pitching over to this (radians), slowly,
   FALL_BURN = 24, // and break up this long after (s)
-  BACK_OFF = 4; // the corvette backs off this long once they have met, then turns away and jumps out
+  BACK_OFF = 4, // the corvette backs off this long once they have met, then turns away and jumps out
+  AIM_RAYS = 9; // the heights tried for the corvette's mark (pushRun)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -329,23 +330,39 @@ export const pushMethods = {
     return null;
   },
 
-  // The corvette's run at ship v (its hull height vh) along direction dir: off v's other side, square on, aimed at a
-  // point of v's hull (not a gap in it), where it comes out and its streak in are clear. Null if there is none.
+  // The corvette's run at ship v (its hull height vh) along direction dir: off v's other side, square on, aimed at the
+  // point of v's hull that stands out farthest on that side (the edge of a wedge, not the tower on its back), where it
+  // comes out and its streak in are clear. Null if there is none.
   pushRun(v, vh, dir, hull) {
     const cz = hull.z0 || 0,
       along = (simRandom() - 0.5) * 0.6 * (v.hitA || 0),
       ox = v.x + Math.cos(v.heading) * along,
       oy = v.y + Math.sin(v.heading) * along,
       run = Math.max(v.hitB || 0, vh.h) + hull.hx + RUN,
-      x = ox - dir.x * run,
-      y = oy - dir.y * run,
-      z = (v.z || 0) + vh.z0 - dir.z * run - cz,
       angle = Math.atan2(dir.y, dir.x);
+    // (rays in along the run at heights over the hull's: the one that meets it soonest)
+    let lift = 0,
+      soonest = Infinity;
+    for (let i = 0; i < AIM_RAYS; i++) {
+      const h = (i / (AIM_RAYS - 1) - 0.5) * 1.8 * vh.h,
+        sx = ox - dir.x * run,
+        sy = oy - dir.y * run,
+        sz = (v.z || 0) + vh.z0 + h - dir.z * run,
+        t = this.world.meshStepNormal(v, sx, sy, sz, sx + dir.x * (run + 200), sy + dir.y * (run + 200), sz + dir.z * (run + 200), _n);
+      if (t >= 0 && t < soonest - 1e-4) {
+        soonest = t;
+        lift = h;
+      }
+    }
+    if (!Number.isFinite(soonest)) return null;
+    const x = ox - dir.x * run,
+      y = oy - dir.y * run,
+      z = (v.z || 0) + vh.z0 + lift - dir.z * run - cz;
     if (!this.bf2SpotClear(x, y, z, hull, 200, 120, angle)) return null;
     if (!this.bf2PathClear(x, y, z, hull, angle, 3300, (run - Math.max(v.hitB || 0, vh.h) - hull.hx - 60) * Math.hypot(dir.x, dir.y), 80, 60, v)) return null;
     if (this.world.meshStepNormal(v, x, y, z + cz, x + dir.x * (run + 200), y + dir.y * (run + 200), z + cz + dir.z * (run + 200), _n) < 0) return null;
     if (floorAt(this.world, x, y) > z - hull.hz) return null;
-    return { x, y, z, angle, along };
+    return { x, y, z, angle, along, lift };
   },
 
   // The scene's turn (updateStory): v hit hard and losing power, the corvette's run, the push and the crash.
@@ -401,6 +418,7 @@ export const pushMethods = {
         r.syncObj?.();
         P.ram = r;
         P.along = run.along;
+        P.lift = run.lift;
         P.phase = 'ram';
         P.until = P.contactAt + 30;
         s.attackers.push(r);
@@ -549,7 +567,7 @@ export const pushMethods = {
           top = Math.max(u.maxSpeed || 40, 50) * 1.3,
           tx = v.x + Math.cos(v.heading) * P.along - u.x,
           ty = v.y + Math.sin(v.heading) * P.along - u.y,
-          tz = (v.z || 0) + vh.z0 - (u.z || 0) - me.z0,
+          tz = (v.z || 0) + vh.z0 + (P.lift || 0) - (u.z || 0) - me.z0,
           left = Math.hypot(tx, ty, tz),
           pace = clamp(left / Math.max(0.5, P.contactAt - this.time), top * 0.4, top),
           turn = 0.12 * dt;
