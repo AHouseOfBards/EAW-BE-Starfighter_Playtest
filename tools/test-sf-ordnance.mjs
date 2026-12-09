@@ -270,7 +270,9 @@ for (const key of corvettes) {
       put(from, 0, 0);
       put(foe, 300, off);
       const h0 = foe.health;
-      fire(proj, foe, null, { range: 600, damage: 10, dumbfire: true, forward: 0, pitch: 0 });
+      // (a missile here flies dead straight: how it tracks is 10's)
+      const p = fire(proj, foe, null, { range: 600, damage: 10, dumbfire: true, forward: 0, pitch: 0 });
+      if (p) p.track = null;
       for (let i = 0; i < 40; i++) step();
       if (foe.health < h0) widest = off;
     }
@@ -495,6 +497,35 @@ for (const key of corvettes) {
     n++;
   }
   console.log(`  ${GAME}: ${n} Hero squadrons with a named pilot checked`);
+}
+// 10. A starfighter's missile, fired straight, tracks a craft only inside its very small cone (TRACK): one a little off
+// its line it turns onto and hits, one further off it never sees, and one that breaks out of the cone it loses.
+{
+  const { TRACK } = await import('../public/js/game/sfordnance.js');
+  w.possessedIds.clear();
+  w.possessedEntityId = 0;
+  const shoot = (off, breaks = false) => {
+    clear();
+    put(from, 0, 0);
+    put(foe, 900, off);
+    put(heavy, -5000, 5000); // (out of the way)
+    w.unitGridN = Infinity; // (units moved by hand: no grid of where they are)
+    if (!w.units.includes(foe)) w.units.push(foe);
+    const h0 = foe.health;
+    const p = fire(MISSILE, { x: 900, y: 0, z: Z, free: true }, null, { range: 2400, damage: 10, dumbfire: true, forward: 0, pitch: 0 });
+    assert(p.track && !p.track.t, 'a missile fired at no craft tracks, and has nothing yet');
+    for (let i = 0; i < 90 && w.projectiles.includes(p); i++) {
+      if (breaks && p.track.t) foe.y += 25; // (hard across its path, once it is tracked)
+      step();
+    }
+    return foe.health < h0;
+  };
+  const inside = Math.round(900 * Math.tan(Math.acos(TRACK.cone)) * 0.5),
+    outside = Math.round(900 * Math.tan(Math.acos(TRACK.cone)) * 2.5);
+  assert(inside > foe.collBall * 1.5, 'the cone reaches past what a straight shot hits');
+  assert(shoot(inside), `one ${inside} off its line it tracks and hits`);
+  assert(!shoot(outside), `one ${outside} off it never sees`);
+  assert(!shoot(inside, true), 'one that breaks hard across its path it loses');
 }
 console.log(`sf ordnance, ${GAME}: ok (${corvettes.length} corvettes)`);
 process.exit(0);
