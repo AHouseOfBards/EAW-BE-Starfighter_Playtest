@@ -8,7 +8,7 @@ import { activePad } from './padcursor.js';
 import { SF_FACTIONS, fleetForFaction, rosterForFaction } from './sfmode.js';
 import { starfighterProfileForType } from './sfdefs.js';
 import { db } from '../gamedata.js';
-import { iconUrl } from '../icons.js';
+import { iconUrlLarge } from '../icons.js';
 import { seconds } from './sfnotices.js';
 import { heroAbilityNames } from './sfheroabilities.js';
 
@@ -432,7 +432,7 @@ function resolveShipMeta(entry) {
       memberType = db.type(sqMembers[0]) || null;
     }
     const iconName = t?.str?.('Icon_Name') || memberType?.str?.('Icon_Name') || '';
-    url = iconName ? iconUrl(iconName) : '';
+    url = iconName ? iconUrlLarge(iconName) : '';
   } catch {}
 
   let prof = null;
