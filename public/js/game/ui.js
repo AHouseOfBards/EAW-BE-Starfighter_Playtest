@@ -1751,12 +1751,14 @@ export class UI {
     if (!this.world?.starfighterMode || this.world.winner || this.game.observer || this.sfCutscene) return;
     if (!this.hangarPicker) {
       this.hangarPicker = new HangarPicker(shipKey => {
+        this.sfFlownIn = this.world;
         if (this.game.lock) this.game.command({ c: 'sfSpawn', ship: shipKey });
         else this.world.starfighterMode?.spawnPlayerSquadron(this.player, shipKey);
       });
     }
     const hud = this.world.starfighterMode.getHudState(this.player);
-    this.hangarPicker.show(this.player?.team?.faction || this.player?.factionName, hud);
+    // (until the pilot first launches in this battle, the Hangar hides it: their first look is their own jump in)
+    this.hangarPicker.show(this.player?.team?.faction || this.player?.factionName, hud, this.sfFlownIn !== this.world);
     this.playCall(['Reinforcements_Selection_SFXEvent'], ['*_Choose_Reinforcements']);
   }
 
