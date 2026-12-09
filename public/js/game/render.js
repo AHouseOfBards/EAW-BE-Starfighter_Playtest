@@ -856,7 +856,15 @@ export class Renderer {
     this.backdropBalls = []; // the spheres the backdrops reach to (main.js placeScenery)
     this.camera = new THREE.PerspectiveCamera(42, 1, 20, 90000);
     this.rig = new CameraRig(this.camera);
-    this.sprites = new SpriteBatch(6000, glowTex());
+    this.sprites = new SpriteBatch(8000, glowTex());
+    // The smoke of the Fleet Battle ships' fires (sfdamage.js): it takes light away from what is behind it.
+    this.wearSmoke = new SpriteBatch(4000, glowTex());
+    this.wearSmoke.mesh.material.blendSrc = THREE.ZeroFactor;
+    this.wearSmoke.mesh.material.blendDst = THREE.OneMinusSrcColorFactor;
+    // (and leaves the picture's alpha as it was)
+    this.wearSmoke.mesh.material.blendSrcAlpha = THREE.ZeroFactor;
+    this.wearSmoke.mesh.material.blendDstAlpha = THREE.OneFactor;
+    this.wearSmoke.mesh.renderOrder = 4.6;
     this.bolts = new BoltBatch(4000, boltTex());
     this.pills = new LaserBatch(4000, false);
     this.kites = new LaserBatch(4000, true);
@@ -868,7 +876,7 @@ export class Renderer {
     this.ownSprites = new SpriteBatch(64, glowTex());
     this.ownSprites.mesh.layers.set(COCKPIT_LAYER);
     this.ownSprites.mesh.visible = false;
-    this.scene.add(this.sprites.mesh, this.bolts.mesh, this.pills.mesh, this.kites.mesh, this.ownSprites.mesh);
+    this.scene.add(this.sprites.mesh, this.wearSmoke.mesh, this.bolts.mesh, this.pills.mesh, this.kites.mesh, this.ownSprites.mesh);
     this.fxParticles = new ParticleManager(this.scene);
     this.post = new PostFX(this.renderer);
     this.fxParticles.heatScene = this.post.heatScene;
@@ -2256,6 +2264,7 @@ export class Renderer {
 
     const sp = this.sprites;
     sp.begin();
+    this.wearSmoke.begin();
     this.ownSprites.begin();
     const ps = this.particles,
       drag = Math.exp(-dt * 1.5);
@@ -2775,6 +2784,7 @@ export class Renderer {
     if (pulls.length || this.tractor) (this.tractor ||= new TractorBeams(this.scene)).update(dt || 0, pulls, cam, sp);
     if (superLasers.length || this.superLasers) (this.superLasers ||= new SuperLaserBeams(this.scene)).update(superLasers, cam);
     sp.end();
+    this.wearSmoke.end();
     this.ownSprites.end();
     bolts.end();
     pills.end();
