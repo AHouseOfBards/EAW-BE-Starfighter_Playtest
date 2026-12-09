@@ -1250,16 +1250,41 @@ export class Renderer {
     cam.lookAt(cx, cy, cz);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
+    if (fly) {
+      // (in flight the middle moves with the view every frame: it is kept to whole dots of the shadow map across the
+      // sun's view, so a ship's shadow is drawn the same each frame rather than shimmering round its place)
+      const e = cam.matrixWorld.elements,
+        dot = (2 * half) / sh.size,
+        a = cx * e[0] + cy * e[1] + cz * e[2],
+        b = cx * e[4] + cy * e[5] + cz * e[6],
+        da = Math.round(a / dot) * dot - a,
+        db = Math.round(b / dot) * dot - b;
+      cx += e[0] * da + e[4] * db;
+      cy += e[1] * da + e[5] * db;
+      cz += e[2] * da + e[6] * db;
+      this.flyShadow = { x: cx, y: cy, z: cz, half };
+      cam.position.set(cx + dir.x * far, cy + dir.y * far, cz + dir.z * far);
+      cam.lookAt(cx, cy, cz);
+      cam.updateMatrixWorld();
+    }
     if (!fly) {
       fitShadowToView(this.camera, cam, rig.x, rig.y, 0, half);
       if (world) this.coverShadowedUnits(world, cam, rig.x, rig.y, half);
     }
     lighting.shadowMatrix.value.copy(sh.bias).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
-    const batches = sh.batches;
+    const batches = sh.batches,
+      // (the stamp the instance pass, just after this one, gives this frame: Instances.collect)
+      next = (this.instances?.stamp ?? 0) + 1;
     for (const b of batches.values()) b.n = 0;
     if (world)
       for (const u of world.units) {
         if (u.dead || !u.casters || !u.obj.visible || !this.castsShadowInView(u)) continue;
+        // A moving ship's parts are placed for this frame here, as the instance pass would only after this one: a
+        // shadow a frame behind its ship moved about with the frame times. (That pass then leaves them be: instFresh.)
+        if (!(u.instStatic && u.obj.parent === this.scene) && u.instFresh !== next) {
+          u.obj.updateWorldMatrix(u.obj.parent !== this.scene, true);
+          u.instFresh = next;
+        }
         for (const m of u.casters) {
           // (in flight, with no more triangles than half a dot of the shadow map can show)
           const ball = m.geometry.boundingSphere,
