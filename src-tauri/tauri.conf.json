@@ -35,7 +35,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDIzNDNCOTgyNEJBODM4QjEKUldTeE9LaExncmxESTczS0VFTXJaYnEwdWFDOCtYNGZjN2JuanlwQ1puMmYvcVJIejZtdkVyY2kK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdENTgxM0ZERkI1OTI0MUMKUldRY0pGbjcvUk5ZZmIvcVNzNlFaRHZyK2IvUUZmLzdHNy9LMVNPODEzL1VjQ2VkdkkvWUJiM0UK",
       "endpoints": [
         "https://github.com/AHouseOfBards/EAW-BE-Starfighter_Playtest/releases/latest/download/latest.json"
       ],
