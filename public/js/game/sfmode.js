@@ -241,7 +241,7 @@ export const MODE_RULES = {
     launchPoint: (m, st) => m.bf2LaunchPoint(st),
     wavePoint: (m, st, near, height) => m.bf2LaunchPoint(st, near, height),
     heroMoment: (m, st) => m.bf2HeroMoment(st),
-    ending: (m, E, out, winSt, loseSt) => m.fleetEnding(E, out, loseSt)
+    ending: (m, E, out, winSt, loseSt) => m.fleetEnding(E, out, loseSt, winSt)
   },
   deep_strike: {
     opening: 8,
