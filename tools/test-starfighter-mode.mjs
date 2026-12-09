@@ -362,6 +362,8 @@ const bigMap = await loadMap(dynamicName('large', 7));
       was = [foe.x, foe.y, foe.z, foe.spawnProtectUntil],
       turret = { autoTurretCd: 0 };
     Object.assign(foe, { x: f.x + 100, y: f.y, z: f.z, spawnProtectUntil: 0 });
+    // (moved next to the pilot, it is in sight: the fog has not had a step to see it there)
+    foe.seenBy |= f.player.bit;
     w.updatePlayerAutoTurret(f, 1 / 30, turret, { id: 'ywing' });
     assert.equal(turret.autoTurretCd, SF_ION_TURRET_EVERY, 'the ion turret waits between shots');
     [foe.x, foe.y, foe.z, foe.spawnProtectUntil] = was;
