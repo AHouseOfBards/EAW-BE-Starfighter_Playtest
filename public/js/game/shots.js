@@ -168,6 +168,7 @@ export class Shot {
     // (one World.shotStrike tests against more than where things are now, or further from them)
     store.sought[row] = this.lag || this.seek ? 1 : 0;
     this.lockHp = made.lockHp || null;
+    this.track = made.track || null;
     this.byHit = made.byHit || null;
     this.remote = made.remote || false;
     this.quiet = 0;

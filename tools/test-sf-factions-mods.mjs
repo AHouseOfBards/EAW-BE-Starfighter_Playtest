@@ -69,14 +69,15 @@ for (const fac of Object.keys(src.factions)) {
 const gunsOf = key => {
   const sq = db.type(key),
     p = D.starfighterProfileForType(db.type(sq.list('Squadron_Units')[0]) || sq);
-  return { id: p.id, dps: +(p.laserDmg / p.fireCd).toFixed(2), size: D.squadSizeFor(sq, db.type(sq.list('Squadron_Units')[0])) };
+  return { id: p.id, canTorp: !!p.canTorp, dps: +(p.laserDmg / p.fireCd).toFixed(2), size: D.squadSizeFor(sq, db.type(sq.list('Squadron_Units')[0])) };
 };
 const baseDps = id => +(D.STARFIGHTER_PROFILES[id].laserDmg / D.STARFIGHTER_PROFILES[id].fireCd).toFixed(2);
 if (MOD === '1976399102') {
   F.fleetForFaction('Empire');
   F.fleetForFaction('Rebel');
   assert.equal(gunsOf('Clone_Z95_Headhunter_Squadron_Buildable').id, 'z95', 'FotR Clone Z-95 flies the Z-95');
-  assert.equal(gunsOf('Torrent_Squadron_Buildable').id, 'vwing', 'FotR V-19 Torrent flies the V-wing');
+  const torrent = gunsOf('Torrent_Squadron_Buildable');
+  assert(torrent.id === 'awing' && !torrent.canTorp, 'FotR V-19 Torrent flies the A-wing (the Rebel interceptor), with its linked shot and no missiles');
   const hyena = gunsOf('Hyena_Squadron_Buildable');
   assert(hyena.id === 'tiebomber' && hyena.size === 4, 'FotR Hyena flies the TIE Bomber, four to a wing');
   assert.equal(gunsOf('TriFighter_Squadron_Buildable').size, 7, 'FotR Tri-fighter: seven, unshielded');
