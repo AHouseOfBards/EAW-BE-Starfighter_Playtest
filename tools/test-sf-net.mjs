@@ -237,7 +237,7 @@ async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'E
   const homing = { seen: new Set(), worst: 0, strays: 0 };
   let noted = 0;
   // the pilot's guns: when each side's overheated, and the shots each fired while they could not (sfheat.js)
-  const guns = { host: null, page: null, hostShots: 0, pageShots: 0, pairs: 0, hurtAt: 0, hurtSeen: false };
+  const guns = { host: null, page: null, hostShots: 0, pageShots: 0, pairs: 0, hurtAt: 0, hurtSeen: false, named: false };
   for (const [w, key] of [[H, 'hostShots'], [C, 'pageShots']]) {
     const single = w.fireFighterSingle;
     w.fireFighterSingle = function (u, ...a) {
@@ -284,6 +284,8 @@ async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'E
       ui.ctl.turn = 0.4;
       const lead = sq.fighters.find(f => f.id === [...C.possessedIds][0] && !f.dead);
       const hl = lead && H.units.find(x => x.id === lead.id && !x.dead);
+      // (the host names the pilot on the craft they fly, and the page is told: teammates' HUDs show it)
+      if (lead?.sfFlier === 'Joiner') guns.named = true;
       if (lead && hl && !lead.hyper && !hl.hyper) {
         flyFrom ||= { t, x: lead.x, y: lead.y, z: lead.z };
         // (they never climb or dive)
@@ -448,6 +450,7 @@ for (const [kind, map, opts] of [
   assert.ok(G.page && G.host && Math.abs(G.page - G.host) < 2 * LATENCY + 0.4, `${kind}: the pilot's guns overheat on their page and on the host alike`);
   assert.equal(G.pageShots + G.hostShots, 0, `${kind}: and fire no shots on either while they cannot`);
   assert.ok(G.hurtSeen, `${kind}: a hit on the pilot's craft is one on their page`);
+  assert.ok(G.named, `${kind}: the page is told the name of the person flying its craft`);
   console.log(`  homing shots shown ${r.homing.seen.size}, worst ${r.homing.worst.toFixed(0)} from the host's`);
   assert.equal(r.homing.strays, 0, `${kind}: no homing shot is flown on the page alone`);
   if (kind !== 'deep_strike') assert.ok(r.homing.seen.size > 2, `${kind}: homing shots are shown`);

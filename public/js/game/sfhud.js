@@ -25,6 +25,9 @@ const _hpPos = { x: 0, y: 0, z: 0 };
 
 const FONT_UI = '"EmpireAtWar-Medium", "EmpireAtWar", "Eurostile", "Segoe UI", sans-serif';
 const FONT_MONO = '"EmpireAtWar-Medium", Consolas, "Cascadia Code", monospace';
+// A teammate's name shows above their craft within NAME_RANGE, cut to NAME_MOST letters (also on an enemy's target pill).
+const NAME_RANGE = 6000,
+  NAME_MOST = 20;
 
 function projectPoint(camera, x, y, z, w, h) {
   _v.set(x, y, z).project(camera);
@@ -1276,6 +1279,40 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.restore();
     }
 
+    // 1c'. Teammates' names: above the craft another person on this side flies (sfFlier). An enemy pilot's name is shown
+    // only on the target pill, so no one can tell people from the AI at a glance. Kept clear of the reticle's warnings.
+    if (!hideSensors && fighter && camera && world?.units) {
+      const myTeam = fighter.player?.team,
+        units = world.units,
+        clear2 = (90 * uiScale) ** 2;
+      let opened = false;
+      for (let i = 0; i < units.length; i++) {
+        const u = units[i];
+        if (!u.sfFlier || u === fighter || u.dead || u.player?.team !== myTeam) continue;
+        const dx = u.x - fighter.x,
+          dy = u.y - fighter.y,
+          dz = (u.z || 0) - (fighter.z || 0),
+          d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > NAME_RANGE * NAME_RANGE) continue;
+        const p = projectPoint(camera, u.x, u.y, u.z || 0, width, height);
+        if (!p || p.x < 24 || p.x > width - 24 || p.y < 40 || p.y > height - 24) continue;
+        if ((p.x - cx) ** 2 + (p.y - cy) ** 2 < clear2) continue;
+        if (!opened) {
+          ctx.save();
+          ctx.font = `bold ${Math.round(10 * uiScale)}px ${FONT_MONO}`;
+          ctx.textAlign = 'center';
+          opened = true;
+        }
+        const k = 1 - Math.min(1, Math.sqrt(d2) / NAME_RANGE),
+          name = String(u.sfFlier).slice(0, NAME_MOST);
+        ctx.fillStyle = `rgba(0, 0, 0, ${(0.35 + 0.35 * k).toFixed(2)})`;
+        ctx.fillText(name, p.x + 1, p.y - 14 * uiScale + 1);
+        ctx.fillStyle = `rgba(150, 214, 255, ${(0.55 + 0.4 * k).toFixed(2)})`;
+        ctx.fillText(name, p.x, p.y - 14 * uiScale);
+      }
+      if (opened) ctx.restore();
+    }
+
     // 1b. Hit-marker X ticks & Kill Confirmation Banner
     if (nowMs < this.hitUntil) {
       const alpha = Math.min(1, (this.hitUntil - nowMs) / 180);
@@ -1339,7 +1376,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.stroke();
 
         // Target label pill + distance
-        const label = `${displayName(target.type)}  ${dist}m`;
+        const who = target.sfFlier && target.player?.team !== fighter?.player?.team ? `${String(target.sfFlier).slice(0, NAME_MOST)} · ` : '';
+        const label = `${who}${displayName(target.type)}  ${dist}m`;
         ctx.font = `bold ${Math.round(11 * uiScale)}px ${FONT_MONO}`;
         const lw = ctx.measureText(label).width;
         ctx.fillStyle = 'rgba(6, 14, 24, 0.72)';
