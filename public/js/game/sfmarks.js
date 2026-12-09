@@ -35,6 +35,7 @@ export const SHIP_MARKS = {
   sfScuttled: [SENT, "destroyed by a Fleet Battle scene or ending, not by anyone's fire"],
   sfEndAt: [SENT, 'when the ending blows it up or jumps it out'],
   sfWreckNext: [SENT, "when its wreck's next explosion is due in the ending"],
+  sfScar: [SENT, 'where a Fleet Battle ship was struck in a scene: model-space points its fires spread from (sfpush.js, sfdamage.js)'],
   sfWreck: [SENT, 'a Fleet Battle wreck (a neutral ship): when it was left, how it drifts and how it rolls over (sfwrecks.js)'],
   sfNoRemains: [SENT, 'its loss shows no death model: it leaves a wreck, or is a wreck that goes'],
   // Fighters, and their squadrons (a squadron of one craft is that craft).

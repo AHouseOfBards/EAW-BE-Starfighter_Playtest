@@ -1,9 +1,12 @@
 // The corvette push, a Fleet Battle scene (after the end of Rogue One): an enemy corvette jumps in beside a capital
-// ship, rams its side and shoves it into another capital ship of its fleet; the two go down together. The corvette stays dug into
-// the side of the ship it rammed, and goes up with it when that ship breaks up. Some battles only, at most once. The rammed ship is the loss the battle has due; the other
-// is one more than the plan (the push raises that side's losses by one). Contact is real: rays from the hull meshes'
-// outermost points, never boxes. Methods of StarfighterMode (mixed in by sfmode.js); `this` is the mode. The host decides
-// and flies it; joined pages see the ships where the host puts them.
+// ship, rams its side and shoves it up into another capital ship of its fleet lying just above it, a little to one side;
+// the two lose way, fall nose down and break up. The corvette stays dug into the side of the ship it rammed, and goes
+// up with it. Some battles only, at most once. The rammed ship is the loss the battle has due; the other is one more
+// than the plan (the push raises that side's losses by one). Contact is real: rays from the hull meshes' outermost
+// points, never boxes. The damage sits where the hulls met: the contact points, in each model's own space, are marked on
+// the ships (sfScar) and fires spread from there over the fall (sfdamage.js), the same for every model in every mod.
+// Methods of StarfighterMode (mixed in by sfmode.js); `this` is the mode. The host decides and flies it; joined pages
+// see the ships where the host puts them, and their marks.
 import { simRandom } from './simrandom.js';
 import { solidOf } from './collmesh.js';
 import { floorAt } from './sffloor.js';
@@ -11,15 +14,26 @@ import { LOGIC_FPS } from './sim.js';
 
 const PUSH_SHARE = 0.5, // the share of battles that have one
   PUSH_FROM = [200, 700], // from when in the battle it may be played (s)
-  RUN = 1100, // how far off the rammed ship's side the corvette comes out of hyperspace
-  RAM_TIME = 45, // a corvette that has not reached its mark by then gives up
-  PUSH_TIME = 90, // nor one that has not shoved it home by then
-  GAP = [150, 900], // the room between two capital ships' hulls, along the push, for a pair already there
-  WARP_GAP = [350, 650], // and that a ship jumped in for the push leaves
+  HIT_TIME = 30, // the rammed ship is hit hard this long before it loses power
+  DEAD_TIME = 45, // and lies dead in space this long before the corvette reaches it
+  RAM_LEAD = 25, // the corvette jumps in this long before then
+  RUN = 1100, // this far off the rammed ship's side
+  HOLD = 0.4, // the share of its acceleration a ship in the scene slows to a stop with
+  STALL = 2, // on contact the corvette stops dead in the hull for this long, then opens up its engines:
+  JOLT = 3, // (the rammed ship takes this much way from the impact, units a second, and loses it again)
+  PUSH_SPEED = [10, 20], // it shoves the ship up to this pace (units a second, by the corvette's speed),
+  PUSH_RAMP = 15, // reached over this long: a corvette moving a capital ship
+  PUSH_TIME = 90, // a push not home by then is given up
+  GAP = [150, 600], // the room between two capital ships' hulls, along the push, for a pair already there
+  WARP_GAP = [250, 450], // and that a ship jumped in for the push leaves
   MASS = 6, // the largest ship a corvette can push, in lengths of the corvette
   SIDE = 0.65, // how square to the rammed ship's side the push must be (cosine of the angle off its beam, at most)
   POINTS = 220, // the outermost points of a hull its contact rays start from
-  TOUCH = 4; // units: in contact
+  TOUCH = 4, // units: in contact
+  FALL = 4, // once they have met, the two fall: this much faster each second (units a second),
+  FALL_MOST = 80, // up to this,
+  NOSE_DOWN = -0.75, // pitching over to this (radians), slowly,
+  FALL_BURN = 24; // and break up this long after (s)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -104,27 +118,71 @@ export const pushMethods = {
     const w = this.world,
       p = { x: 0, y: 0, z: 0 };
     let best = Infinity;
+    // (where: the point of each hull that meets the other's, in the world: `this.pushMet`)
+    const met = (this.pushMet ||= { a: { x: 0, y: 0, z: 0 }, b: { x: 0, y: 0, z: 0 } });
     for (const m of pa) {
       this.pushWorld(a, m, p);
       const t = w.meshStepNormal(b, p.x, p.y, p.z, p.x + d.x * reach, p.y + d.y * reach, p.z + d.z * reach, _n);
-      if (t >= 0) best = Math.min(best, t * reach);
+      if (t >= 0 && t * reach < best) {
+        best = t * reach;
+        Object.assign(met.a, p);
+        met.b.x = p.x + d.x * best;
+        met.b.y = p.y + d.y * best;
+        met.b.z = p.z + d.z * best;
+      }
     }
     for (const m of pb) {
       this.pushWorld(b, m, p);
       const t = w.meshStepNormal(a, p.x, p.y, p.z, p.x - d.x * reach, p.y - d.y * reach, p.z - d.z * reach, _n);
-      if (t >= 0) best = Math.min(best, t * reach);
+      if (t >= 0 && t * reach < best) {
+        best = t * reach;
+        Object.assign(met.b, p);
+        met.a.x = p.x - d.x * best;
+        met.a.y = p.y - d.y * best;
+        met.a.z = p.z - d.z * best;
+      }
     }
     return best;
   },
 
+  // A point in the world as a point of ship o's model, in its own units (as sim.js meshStep has it).
+  pushLocal(o, p) {
+    const k = 1 / (o.scale || 1),
+      a = -((o.heading || 0) + Math.PI / 2),
+      P = o.pitch || 0,
+      R = o.roll || 0;
+    const x = p.x - o.x,
+      y = p.y - o.y,
+      z = p.z - (o.z || 0);
+    let X = x * Math.cos(a) - y * Math.sin(a),
+      Y = x * Math.sin(a) + y * Math.cos(a),
+      Z = z;
+    const y2 = Y * Math.cos(P) - Z * Math.sin(P);
+    Z = Y * Math.sin(P) + Z * Math.cos(P);
+    Y = y2;
+    const x2 = X * Math.cos(-R) + Z * Math.sin(-R);
+    Z = -X * Math.sin(-R) + Z * Math.cos(-R);
+    X = x2;
+    return [X * k, Y * k, Z * k];
+  },
+
+  // Marks where ship o was struck (world point p): fires spread from there (sfdamage.js drawScars). Each mark is x, y, z
+  // in the model's own space, when (battle time), and the number its fires are laid out by.
+  pushScar(o, p) {
+    const [x, y, z] = this.pushLocal(o, p);
+    o.sfScar = [...(o.sfScar || []), Math.round(x), Math.round(y), Math.round(z), Math.round(this.time * 10) / 10, o.id];
+  },
+
   // Sets up a push on side `vic`'s ships by side `atk`'s corvette, the rammed ship one of loss kind `want`, or returns
-  // null when no pair of ships lies right for one now (sffleetbattle.js bf2Scene).
+  // null when there is no place for one now (sffleetbattle.js bf2Scene). The rammed ship (v) is one already lying right
+  // beside another of its fleet (p), or, more often, one like p that jumps in just below it (now and then above), on
+  // the same heading, a little to one side and a little along. Either way v is hit hard and loses power first
+  // (HIT_TIME), lies dead in space (DEAD_TIME) while the corvette comes, and only then is rammed and shoved.
   bf2PushScene(vic, atk, ships, wanted) {
     const type = this.pickFor(atk, 'corvette'),
       hull = type && this.bf2Hull(type);
     if (!hull) return null;
     const mine = ships(vic),
-      cz = hull.z0 || 0,
       pairs = [];
     for (const v of mine) {
       if (!wanted(v) || v.sfSlot.cls === 'dreadnought' || (v.hitA || 0) > MASS * hull.hx) continue;
@@ -144,74 +202,92 @@ export const pushMethods = {
       }
     }
     // (the real gaps of the nearest few pairs only: each takes the hulls' corners)
-    pairs.sort((a, b) => Math.abs(a.d - 600) - Math.abs(b.d - 600) || a.v.id - b.v.id || a.p.id - b.p.id);
+    pairs.sort((a, b) => Math.abs(a.d - 400) - Math.abs(b.d - 400) || a.v.id - b.v.id || a.p.id - b.p.id);
     let best = null;
     for (const { v, p, dir, vh } of pairs.slice(0, 4)) {
       const gap = this.pushGap(v, this.pushPoints(v, dir), p, this.pushPoints(p, back(dir)), dir, GAP[1] + 600);
-      if (!(gap >= GAP[0] && gap <= GAP[1])) continue;
-      const run = this.pushRun(v, vh, dir, hull);
-      if (run) {
-        best = { v, p, dir, ...run };
+      if (gap >= GAP[0] && gap <= GAP[1] && this.pushRun(v, vh, dir, hull)) {
+        best = { v, p, dir };
         break;
       }
     }
-    // None lies right: a ship of v's fleet jumps in alongside it, level with it and on the same heading, a little way
-    // off its beam (the scene's second ship, the one it is shoved into).
     if (!best)
-      for (const v of mine) {
-        if (!wanted(v) || v.sfSlot.cls === 'dreadnought' || (v.hitA || 0) > MASS * hull.hx) continue;
-        const name = v.type.name,
-          ph = this.bf2Hull(name),
-          mh = this.bf2Hull(name),
-          vh = this.hullHeight(v);
-        if (!ph) continue;
-        const s = simRandom() < 0.5 ? 1 : -1,
-          bx = -Math.sin(v.heading) * s,
-          by = Math.cos(v.heading) * s,
-          off = mh.hy + between(...WARP_GAP) + ph.hy,
-          slide = (simRandom() - 0.5) * 0.5 * ph.hx,
-          px = v.x + bx * off + Math.cos(v.heading) * slide,
-          py = v.y + by * off + Math.sin(v.heading) * slide,
-          pz = (v.z || 0) + vh.z0 - (ph.z0 || 0);
-        if (!this.bf2SpotClear(px, py, pz, ph, 80, 60, v.heading) || !this.bf2PathClear(px, py, pz, ph, v.heading, 3300, 0, 80, 60, v)) continue;
-        const dir = { x: bx, y: by, z: 0 },
-          run = this.pushRun(v, vh, dir, hull);
-        if (!run) continue;
-        const p = this.spawnCapital(vic.owner, name, px, py, v.heading, 1, 'frigate', true, { exact: true });
-        if (!p) continue;
-        p.z = pz;
-        p.pitch = v.pitch || 0;
-        p.roll = v.roll || 0;
-        p.sfSetPiece = true;
-        p.sfHullFloor = 0.15; // (as a lane ship's: weapons fire never takes it lower)
-        p.sfNoHp = true;
-        p.sfRoamer = true;
-        p.sfSince = this.time;
-        p.sfWear = v.sfWear;
-        p.setOrder({ kind: 'idle' });
-        p.syncObj?.();
-        best = { v, p, dir, warped: true, ...run };
+      for (const p of mine) {
+        if (!wanted(p) || p.sfSlot.cls === 'dreadnought' || (p.hitA || 0) > MASS * hull.hx) continue;
+        const at = this.pushPlace(p, hull);
+        if (!at) continue;
+        const v = this.spawnCapital(vic.owner, p.type.name, at.x, at.y, p.heading, 1, 'frigate', true, { exact: true });
+        if (!v) continue;
+        v.z = at.z;
+        v.pitch = p.pitch || 0;
+        v.roll = p.roll || 0;
+        v.sfSetPiece = true;
+        v.sfHullFloor = 0.15; // (as a lane ship's: weapons fire never takes it lower)
+        v.sfNoHp = true;
+        v.sfRoamer = true;
+        v.sfWear = p.sfWear;
+        v.setOrder({ kind: 'idle' });
+        v.syncObj?.();
+        best = { v, p, dir: at.dir, warped: true };
         break;
       }
     if (!best) return null;
-    // The corvette: nothing can shoot it down or lock on to it, and it carries no marker. It is the scene, not a prize.
-    const c = this.spawnCapital(atk.owner, type, best.x, best.y, best.angle, 1, 'escort', true, { exact: true });
-    if (!c) return null;
-    c.z = best.z;
-    c.pitch = Math.asin(best.dir.z);
-    c.sfRoamer = true;
-    c.sfInvincible = true;
-    c.sfSetPiece = true;
-    c.setOrder({ kind: 'idle' });
-    c.syncObj?.();
-    const push = { phase: 'ram', ram: c, victim: best.v, other: best.p, warped: !!best.warped, dir: best.dir, along: best.along, vx: 0, vy: 0, vz: 0, until: this.time + RAM_TIME, next: 0 };
-    for (const u of [c, best.v, best.p]) {
+    const { v, p } = best,
+      push = { phase: 'hit', ram: null, type, hull, victim: v, other: p, warped: !!best.warped, dir: best.dir, vx: 0, vy: 0, vz: 0, next: 0, at: 0 };
+    for (const u of [v, p]) {
       u.sfFocusFoe = null;
       u.sfFlight = { ...(u.sfFlight || {}), push, was: u.sfFlight || null };
     }
     this.pushAt = 0;
     this.pushNow = push;
-    return { kind: 'push', side: atk, victim: best.v, attackers: [best.p, c], push };
+    return { kind: 'push', side: atk, victim: v, attackers: [p], push };
+  },
+
+  // Where a ship like p would lie for a push into p, worked out against the real hulls: just below p (now and then above),
+  // a little to one side and along, the gap between them along the push WARP_GAP. Its course in is clear, and so is the
+  // corvette's run at it. Null if there is no such place. (p is slowing to a stop: the place is beside where it stops.)
+  pushPlace(p, hull) {
+    const ph = this.hullHeight(p),
+      stop = (p.speed || 0) ** 2 / (2 * Math.max(1, (p.accel || 4) * HOLD)),
+      s = simRandom() < 0.5 ? 1 : -1,
+      down = simRandom() < 0.8 ? -1 : 1,
+      ch = Math.cos(p.heading),
+      sh = Math.sin(p.heading),
+      bx = -sh * s,
+      by = ch * s,
+      lift = -0.14 * down,
+      n = Math.hypot(1, lift),
+      dir = { x: -bx / n, y: -by / n, z: lift / n }, // (from the new ship toward p)
+      slide = (simRandom() - 0.5) * 0.3 * (p.hitA || 0),
+      want = between(...WARP_GAP),
+      ghost = Object.create(p); // (the new ship's hull where it would be: it is a ship like p)
+    const px = p.x + ch * stop,
+      py = p.y + sh * stop;
+    for (const drop of [1.25, 1.05, 1.45, 0.85]) {
+      const place = L => {
+        ghost.x = px + ch * slide + bx * L;
+        ghost.y = py + sh * slide + by * L;
+        ghost.z = (p.z || 0) + down * drop * ph.h;
+        const real = { x: p.x, y: p.y };
+        p.x = px;
+        p.y = py;
+        const gap = this.pushGap(ghost, this.pushPoints(ghost, dir), p, this.pushPoints(p, back(dir)), dir, 6000);
+        p.x = real.x;
+        p.y = real.y;
+        return gap;
+      };
+      let L = 2 * (p.hitB || ph.h) + 900,
+        gap = place(L);
+      if (!Number.isFinite(gap)) continue;
+      L -= (gap - want) * n;
+      gap = place(L);
+      if (Math.abs(gap - want) > 150) continue;
+      const at = { x: ghost.x, y: ghost.y, z: ghost.z, dir };
+      if (!this.bf2PathClear(at.x, at.y, at.z, this.bf2Hull(p.type.name), p.heading, 3300, 0, 80, 60, p)) continue;
+      if (!this.pushRun(ghost, this.hullHeight(p), dir, hull)) continue;
+      return at;
+    }
+    return null;
   },
 
   // The corvette's run at ship v (its hull height vh) along direction dir: off v's other side, square on, aimed at a
@@ -233,14 +309,67 @@ export const pushMethods = {
     return { x, y, z, angle, along };
   },
 
-  // The scene's turn (updateStory): the corvette's run, the push, and the crash, or the scene given up.
+  // The scene's turn (updateStory): v hit hard and losing power, the corvette's run, the push and the crash.
   updatePush(s) {
     const P = s.push,
-      { ram: c, victim: v, other: p } = P;
+      { victim: v, other: p } = P,
+      c = P.ram;
     const gone = u => !u || u.dead || u.hyper?.out || u.sfDoom; // (a ship jumped in for the scene may still be on its way)
+    if (gone(v) || gone(p)) return this.pushOff(s);
+    if (P.phase === 'hit' || P.phase === 'dead') {
+      if (v.hyper) return;
+      if (!P.at) {
+        // In and under fire: its wear climbs to burning all over within HIT_TIME, with blasts along the hull.
+        P.at = this.time;
+        v.sfSince = this.time;
+        v.sfWear = [+Math.max(0, Math.min(0.5, v.sfWear?.[0] ?? 0)).toFixed(3), 0.95, HIT_TIME];
+        P.next = this.time;
+      }
+      if (P.phase === 'hit') {
+        if (this.time >= P.next) {
+          P.next = this.time + between(0.5, 1.3);
+          this.bf2HullBlast(v, between(50, 130));
+        }
+        if (this.time < P.at + HIT_TIME) return;
+        // Its power goes: one last blast deep in the hull, and its guns fall silent and its engines die.
+        P.phase = 'dead';
+        v.holdFire = true;
+        for (let i = 0; i < 3; i++) this.bf2HullBlast(v, between(160, 260), i === 2);
+        this.pushScar(v, { x: v.x, y: v.y, z: (v.z || 0) + this.hullHeight(v).z0 });
+        P.contactAt = this.time + DEAD_TIME;
+        P.corvetteAt = P.contactAt - RAM_LEAD;
+        return;
+      }
+      // Dead in space; the corvette jumps in in time to reach it when it is due.
+      if (!c && this.time >= P.corvetteAt) {
+        const run = this.pushRun(v, this.hullHeight(v), P.dir, P.hull);
+        if (!run) {
+          if (this.time > P.contactAt + 10) return this.pushOff(s);
+          P.corvetteAt = this.time + 1;
+          return;
+        }
+        const r = this.spawnCapital(s.side.owner, P.type, run.x, run.y, run.angle, 1, 'escort', true, { exact: true });
+        if (!r) return this.pushOff(s);
+        r.z = run.z;
+        r.pitch = Math.asin(P.dir.z);
+        // (nothing can shoot it down or lock on to it, and it carries no marker: it is the scene, not a prize)
+        r.sfRoamer = true;
+        r.sfInvincible = true;
+        r.sfSetPiece = true;
+        r.setOrder({ kind: 'idle' });
+        r.sfFlight = { push: P, was: null };
+        r.syncObj?.();
+        P.ram = r;
+        P.along = run.along;
+        P.phase = 'ram';
+        P.until = P.contactAt + 30;
+        s.attackers.push(r);
+      }
+      return;
+    }
     if (P.phase === 'ram') {
-      if (gone(v) || gone(p) || c.dead || this.time > P.until) return this.pushOff(s);
-      if (c.hyper || p.hyper) return;
+      if (c.dead || this.time > P.until) return this.pushOff(s);
+      if (c.hyper) return;
       P.pv ||= this.pushPoints(c, P.dir);
       P.qv ||= this.pushPoints(v, back(P.dir));
       const step = Math.max(10, (c.speed || 0) * 0.3);
@@ -249,30 +378,32 @@ export const pushMethods = {
         P.next = this.time + 0.5;
       }
       if (P.gap > (c.speed || 0) / LOGIC_FPS + TOUCH) return;
-      // Contact: the corvette digs in and the push begins. Nothing stops it now.
-      P.phase = 'push';
-      P.until = this.time + PUSH_TIME;
-      P.vx = P.dir.x * (c.speed || 0) * 0.3;
-      P.vy = P.dir.y * (c.speed || 0) * 0.3;
-      P.vz = P.dir.z * (c.speed || 0) * 0.3;
-      P.top = clamp((c.maxSpeed || 40) * 0.5, 22, 45);
-      // (where the corvette sits on the rammed ship, in that ship's frame)
+      // Contact: the corvette stops dead in v's side, the hull gives, and v takes a jolt; then it opens up its engines.
+      P.phase = 'stall';
+      P.pushFrom = this.time + STALL;
+      P.vx = P.dir.x * JOLT;
+      P.vy = P.dir.y * JOLT;
+      P.vz = P.dir.z * JOLT;
+      P.top = clamp((c.maxSpeed || 40) * 0.35, PUSH_SPEED[0], PUSH_SPEED[1]);
       const ch = Math.cos(v.heading),
         sh = Math.sin(v.heading),
-        rx = c.x - v.x,
-        ry = c.y - v.y;
-      P.at = { a: rx * ch + ry * sh, b: -rx * sh + ry * ch, z: (c.z || 0) - (v.z || 0), h: wrap(c.heading - v.heading) };
-      P.spin = clamp(-P.at.a / Math.max(1, v.hitA || 1), -1, 1) * Math.sign(-P.dir.x * sh + P.dir.y * ch) * 0.006;
-      c.sfInvincible = true;
-      this.pushSparks(c, 3, true);
+        a = (c.x - v.x) * ch + (c.y - v.y) * sh;
+      P.at = { m: this.pushLocal(v, c), h: wrap(c.heading - v.heading), p: (c.pitch || 0) - (v.pitch || 0) };
+      P.spin = clamp(-a / Math.max(1, v.hitA || 1), -1, 1) * Math.sign(-P.dir.x * sh + P.dir.y * ch) * 0.004;
+      this.pushScar(v, this.pushMet.b);
+      this.pushSparks(c, 4, true);
       P.pv = this.pushPoints(v, P.dir);
       P.qv = this.pushPoints(p, back(P.dir));
       P.gap = Infinity;
       P.next = 0;
+      P.until = this.time + PUSH_TIME;
+      return;
+    }
+    if (P.phase === 'stall') {
+      if (this.time >= P.pushFrom) P.phase = 'push';
       return;
     }
     if (P.phase === 'push') {
-      if (gone(v) || gone(p)) return this.pushOff(s);
       if (this.time >= P.sparks || !P.sparks) {
         P.sparks = this.time + between(0.4, 0.9);
         this.pushSparks(c, 1, false);
@@ -284,52 +415,60 @@ export const pushMethods = {
       }
       if (this.time > P.until) return this.pushOff(s);
       if (P.gap > speed / LOGIC_FPS + TOUCH) return;
-      // The crash: both are lost, and they go on together, slowing, the corvette still dug in.
+      // The crash: both are lost; they lose way together and fall, the corvette still dug in.
       P.phase = 'crash';
       P.vx *= 0.4;
       P.vy *= 0.4;
       P.vz *= 0.4;
+      this.pushScar(v, this.pushMet.a);
+      this.pushScar(p, this.pushMet.b);
       this.pushSparks(v, 4, true, p);
       this.bf2EndScene(true);
-      this.bf2Doom(v);
-      this.bf2Doom(p);
+      this.bf2Doom(v, FALL_BURN);
+      this.bf2Doom(p, FALL_BURN + 3);
     }
   },
 
-  // The corvette's end, once the story has moved on (updateBf2): dug into the rammed ship, it goes up when that ship does.
+  // After the crash, once the story has moved on (updateBf2): a ship that jumped in for the scene is on no lane, so its
+  // breakup is run from here; the corvette, dug into v, goes up when v does.
   updatePushes() {
     const P = this.pushNow;
-    if (!P || P.phase === 'ram' || P.phase === 'push') return;
-    if (P.phase !== 'crash') {
-      this.pushNow = null;
+    if (!P || P.phase !== 'crash') {
+      if (P?.phase === 'done') this.pushNow = null;
       return;
     }
-    const c = P.ram,
-      o = P.other;
-    // (a ship jumped in for the scene is on no lane, so its breakup is run from here)
-    if (P.warped && o.sfDoom && !o.dead && !o.hyper) this.bf2Burn(null, o);
-    if (P.victim.dead && !c.dead) {
+    const { ram: c, victim: v, other: o } = P;
+    if (P.warped && v.sfDoom && !v.dead && !v.hyper) this.bf2Burn(null, v);
+    if (v.dead && c && !c.dead) {
       for (let i = 0; i < 3; i++) this.bf2HullBlast(c, between(120, 220), i === 2);
       c.sfInvincible = false;
       this.world.damage(c, c.maxHealth * 10 + 99999, { shields: false });
     }
-    if (c.dead && o.dead) {
+    if (v.dead && o.dead && (!c || c.dead)) {
       P.phase = 'done';
       this.pushNow = null;
     }
   },
 
-  // The scene is given up before the crash: the ships go back to what they were doing (lane ships to their lanes, the
-  // corvette to roaming the battle), and the scene's loss is still due.
+  // The scene is given up before the crash (a ship in it gone some other way, or the corvette kept from its mark): the
+  // ships go back to what they were doing. A rammed ship that has already lost power is lost all the same (it is the
+  // loss the battle has due); one jumped in that has not leaves the way it came, and so does the corvette.
   pushOff(s) {
-    const P = s.push;
+    const P = s.push,
+      v = P.victim;
+    const dead = P.phase !== 'hit' && v && !v.dead && !v.hyper && !v.sfDoom;
     P.phase = 'done';
-    this.bf2EndScene();
-    for (const u of [P.ram, P.victim, P.other]) {
+    this.bf2EndScene(dead);
+    for (const u of [P.ram, v, P.other]) {
       if (!u || u.dead || !u.sfFlight?.push) continue;
       u.sfFlight = u.sfFlight.was;
-      // (the ships that came for the scene leave the way they came)
-      if (u === P.ram || (P.warped && u === P.other)) {
+      if (u === v && dead) {
+        if (P.warped) u.sfFlight = null;
+        this.bf2Doom(u);
+        if (P.warped) this.pushNow = { ...P, phase: 'crash', ram: null, other: { dead: true } }; // (its breakup run from updatePushes)
+        continue;
+      }
+      if (u === P.ram || (P.warped && u === v)) {
         u.sfFlight = null;
         if (!u.hyper) this.world.startHyperOut(u);
       }
@@ -358,76 +497,77 @@ export const pushMethods = {
       P = F.push,
       w = this.world;
     const ease = k => Math.min(1, dt * k);
-    if (P.phase === 'ram' && u === P.ram) {
-      // Full ahead at its mark's side, square on, at the height of the mark's hull.
-      // Full ahead at its mark's side (or belly, or back), homing on the point it was aimed at.
-      const v = P.victim,
-        vh = this.hullHeight(v),
-        me = this.hullHeight(u),
-        top = Math.max(u.maxSpeed || 40, 50) * 1.3,
-        tx = v.x + Math.cos(v.heading) * P.along - u.x,
-        ty = v.y + Math.sin(v.heading) * P.along - u.y,
-        tz = (v.z || 0) + vh.z0 - (u.z || 0) - me.z0,
-        turn = 0.12 * dt;
-      u.speed = Math.min(top, (u.speed || 0) + Math.max(u.accel || 8, top * 0.3) * dt);
-      u.heading = wrap(u.heading + clamp(wrap(Math.atan2(ty, tx) - u.heading), -turn, turn));
-      u.pitch = clamp((u.pitch || 0) + clamp(Math.atan2(tz, Math.hypot(tx, ty)) - (u.pitch || 0), -turn, turn), -1.2, 1.2);
-      u.roll = (u.roll || 0) * (1 - ease(2));
-      const flat = Math.cos(u.pitch) * u.speed;
-      u.x += Math.cos(u.heading) * flat * dt;
-      u.y += Math.sin(u.heading) * flat * dt;
-      u.z = (u.z || 0) + Math.sin(u.pitch) * u.speed * dt;
-    } else if (P.phase === 'ram') {
-      // The two capital ships slow to a stop, holding their heading.
-      u.speed = Math.max(0, (u.speed || 0) - Math.max(1, (u.accel || 4) * 0.4) * dt);
+    const stopping = () => {
+      u.speed = Math.max(0, (u.speed || 0) - Math.max(1, (u.accel || 4) * HOLD) * dt);
       u.x += Math.cos(u.heading) * u.speed * dt;
       u.y += Math.sin(u.heading) * u.speed * dt;
-    } else if (u === P.ram && P.phase !== 'done') {
-      // Dug into the rammed ship's side: it goes where that ship goes.
-      const v = P.victim,
-        ch = Math.cos(v.heading),
-        sh = Math.sin(v.heading);
-      u.x = v.x + ch * P.at.a - sh * P.at.b;
-      u.y = v.y + sh * P.at.a + ch * P.at.b;
-      u.z = (v.z || 0) + P.at.z;
-      u.heading = wrap(v.heading + P.at.h);
-      u.speed = Math.hypot(P.vx, P.vy, P.vz);
-    } else if (u === P.ram) {
-      u.speed = 0;
-    } else {
-      // Pushed (the rammed ship) or struck (the other): carried sideways, slowing once they have met, and once lost,
-      // settling and heeling over (bf2Doom).
-      if (u === P.victim && P.phase === 'push') {
-        // (gathering way slowly: a corvette's engines against a capital ship's weight)
-        const want = Math.min(P.top, Math.hypot(P.vx, P.vy, P.vz) + P.top * 0.08 * dt);
-        P.vx = P.dir.x * want;
-        P.vy = P.dir.y * want;
-        P.vz = P.dir.z * want;
-        u.heading = wrap(u.heading + P.spin * dt);
-        u.roll = (u.roll || 0) + (0.05 * Math.sign(P.spin || 1) - (u.roll || 0)) * ease(0.3);
-      }
-      if (P.phase === 'push' && u === P.other) {
-        u.speed = Math.max(0, (u.speed || 0) - Math.max(1, (u.accel || 4) * 0.4) * dt);
-        u.x += Math.cos(u.heading) * u.speed * dt;
-        u.y += Math.sin(u.heading) * u.speed * dt;
-      } else if (P.phase !== 'push' || u === P.victim) {
-        if (P.phase !== 'push') {
-          const slow = Math.exp(-dt / 12);
-          P.vx *= u === P.victim ? slow : 1;
-          P.vy *= u === P.victim ? slow : 1;
-          P.vz *= u === P.victim ? slow : 1;
-        }
-        u.x += P.vx * dt;
-        u.y += P.vy * dt;
-        u.z = (u.z || 0) + P.vz * dt;
+    };
+    if (u === P.ram) {
+      if (P.phase === 'ram') {
+        // At its mark's side, homing on the point it was aimed at, at the pace that has it there when it is due.
+        const v = P.victim,
+          vh = this.hullHeight(v),
+          me = this.hullHeight(u),
+          top = Math.max(u.maxSpeed || 40, 50) * 1.3,
+          tx = v.x + Math.cos(v.heading) * P.along - u.x,
+          ty = v.y + Math.sin(v.heading) * P.along - u.y,
+          tz = (v.z || 0) + vh.z0 - (u.z || 0) - me.z0,
+          left = Math.hypot(tx, ty, tz),
+          pace = clamp(left / Math.max(0.5, P.contactAt - this.time), top * 0.4, top),
+          turn = 0.12 * dt;
+        u.speed = clamp(pace, (u.speed || 0) - top * 0.3 * dt, (u.speed || 0) + top * 0.3 * dt);
+        u.heading = wrap(u.heading + clamp(wrap(Math.atan2(ty, tx) - u.heading), -turn, turn));
+        u.pitch = clamp((u.pitch || 0) + clamp(Math.atan2(tz, Math.hypot(tx, ty)) - (u.pitch || 0), -turn, turn), -1.2, 1.2);
+        u.roll = (u.roll || 0) * (1 - ease(2));
+        const flat = Math.cos(u.pitch) * u.speed;
+        u.x += Math.cos(u.heading) * flat * dt;
+        u.y += Math.sin(u.heading) * flat * dt;
+        u.z = (u.z || 0) + Math.sin(u.pitch) * u.speed * dt;
+      } else if (P.at?.m && P.phase !== 'done') {
+        // Dug into v's side, held in v's own frame, so it stays put on the hull as v pitches over in the fall.
+        const v = P.victim;
+        this.pushWorld(v, P.at.m, u);
+        u.heading = wrap(v.heading + P.at.h);
+        u.pitch = (v.pitch || 0) + P.at.p;
+        u.roll = v.roll || 0;
         u.speed = Math.hypot(P.vx, P.vy, P.vz);
+      } else u.speed = 0;
+    } else if (P.phase === 'hit' || P.phase === 'dead' || P.phase === 'ram' || (P.phase !== 'crash' && P.phase !== 'done' && u === P.other)) {
+      // Before the push (and the other ship all through it): slowing to a stop, holding the heading.
+      stopping();
+      if (u === P.victim && P.phase === 'dead') u.roll = (u.roll || 0) + (0.04 - (u.roll || 0)) * ease(0.1); // (dead: it heels a little)
+    } else {
+      // The rammed ship: jolted, then shoved, slowly gathering way (a corvette's engines against a capital ship's
+      // weight); both, once they have met, carried on together, losing way and falling nose down.
+      if (u === P.victim) {
+        if (P.phase === 'stall') {
+          const slow = Math.exp(-dt / 1.5);
+          P.vx *= slow;
+          P.vy *= slow;
+          P.vz *= slow;
+        } else if (P.phase === 'push') {
+          const want = Math.min(P.top, Math.hypot(P.vx, P.vy, P.vz) + (P.top / PUSH_RAMP) * dt);
+          P.vx = P.dir.x * want;
+          P.vy = P.dir.y * want;
+          P.vz = P.dir.z * want;
+          u.heading = wrap(u.heading + P.spin * dt);
+        } else {
+          const slow = Math.exp(-dt / 12);
+          P.vx *= slow;
+          P.vy *= slow;
+          P.vz = Math.max(-FALL_MOST, P.vz * slow - FALL * dt);
+        }
       }
+      u.x += P.vx * dt;
+      u.y += P.vy * dt;
+      u.z = (u.z || 0) + P.vz * dt;
+      u.speed = Math.hypot(P.vx, P.vy, P.vz);
       if (u.sfDoom) {
         const me = this.hullHeight(u);
-        // (settling as it goes, on top of the way the crash carries it)
-        u.z = Math.max((u.z || 0) - 4 * dt, floorAt(w, u.x, u.y) + me.h - me.z0);
-        u.roll = (u.roll || 0) + (u.sfDoom.roll - (u.roll || 0)) * ease(0.35);
-        u.pitch = (u.pitch || 0) + (-0.11 - (u.pitch || 0)) * ease(0.35);
+        // (nose down, the way they fall; never through a planet below)
+        u.z = Math.max(u.z || 0, floorAt(w, u.x, u.y) + me.h - me.z0);
+        u.roll = (u.roll || 0) + (u.sfDoom.roll - (u.roll || 0)) * ease(0.2);
+        u.pitch = (u.pitch || 0) + (NOSE_DOWN * (u === P.victim ? 1 : 0.8) - (u.pitch || 0)) * ease(0.12);
       }
     }
     u.going = u.speed > 1;
