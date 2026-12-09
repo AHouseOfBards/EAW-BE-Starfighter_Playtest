@@ -23,6 +23,7 @@ import { deepStrikeMethods, DS_STRIKE_EVERY, DS_STRIKE_HOLD, DS_STRIKE_TIME } fr
 import { bf2Methods, BF2_TICKETS } from './sffleetbattle.js';
 import { academyMethods } from './sfacademy.js';
 import { endingMethods } from './sfending.js';
+import { wreckMethods } from './sfwrecks.js';
 import {
   HERO_COOLDOWN_S,
   RESPAWN_DELAY_BASE,
@@ -1402,4 +1403,4 @@ export class StarfighterMode {
   }
 }
 
-Object.assign(StarfighterMode.prototype, fleetMethods, aiMethods, deepStrikeMethods, bf2Methods, endingMethods, academyMethods);
+Object.assign(StarfighterMode.prototype, fleetMethods, aiMethods, deepStrikeMethods, bf2Methods, endingMethods, academyMethods, wreckMethods);

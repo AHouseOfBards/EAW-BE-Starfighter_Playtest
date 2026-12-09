@@ -36,7 +36,7 @@ export const hostMethods = {
       kill.call(this, u, attacker);
       if (!was && u.dead && self.known.has(u.id)) {
         self.forget(u.id);
-        self.events.push(['k', u.id, encodeRef(attacker) ?? null, r1(u.x), r1(u.y), r1(u.z || 0)]);
+        self.events.push(['k', u.id, encodeRef(attacker) ?? null, r1(u.x), r1(u.y), r1(u.z || 0), u.sfNoRemains ? 1 : 0]);
       }
     };
     const destroyHardpoint = w.destroyHardpoint;
