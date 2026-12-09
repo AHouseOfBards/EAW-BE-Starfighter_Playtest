@@ -36,7 +36,7 @@ Five updates are planned after launch. The order may change as I test. Finished 
 **Update 2**
 
 - New Mode: Aces · a one-on-one duel against another player or an AI of your choice.
-- New mods: *Age of Legends*, *Awakening of the Rebellion*, *Revan's Revenge* and ~~*Star Wars Battlefront Commander GCW*~~.
+- New mods: *Age of Legends*, ~~*Awakening of the Rebellion*~~, *Revan's Revenge* and ~~*Star Wars Battlefront Commander GCW*~~.
 - Pilot stats.
 - New Flight Academy lessons.
 
