@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Empire at War Browser Edition",
-  "identifier": "com.playeaw.browseredition",
-  "version": "0.1.31",
+  "productName": "EaW Starfighter Playtest",
+  "identifier": "com.ahouseofbards.starfighterplaytest",
+  "version": "0.2.0",
   "build": {
     "frontendDist": "../dist-app"
   },
@@ -28,21 +28,21 @@
         "installerHooks": "installer-hooks.nsh"
       }
     },
-    "publisher": "Glenn332",
-    "copyright": "© Glenn332. Star Wars is a trademark of Lucasfilm Ltd. A fan project, not affiliated with Lucasfilm.",
-    "shortDescription": "Star Wars: Empire at War in a desktop app, played from your own copy of the game",
+    "publisher": "AHouseOfBards",
+    "copyright": "© Glenn332 and AHouseOfBards. Star Wars is a trademark of Lucasfilm Ltd. A fan project, not affiliated with Lucasfilm.",
+    "shortDescription": "The Starfighter playtest of the Empire at War Browser Edition, played from your own copy of the game",
     "longDescription": "Star Wars: Empire at War and Forces of Corruption in a desktop app, played from your own copy of the game, with your Steam Workshop mods."
   },
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDIzNDNCOTgyNEJBODM4QjEKUldTeE9LaExncmxESTczS0VFTXJaYnEwdWFDOCtYNGZjN2JuanlwQ1puMmYvcVJIejZtdkVyY2kK",
       "endpoints": [
-        "https://github.com/Glenn332/Empire-At-War-Browser-Edition/releases/latest/download/latest.json"
+        "https://github.com/AHouseOfBards/EAW-BE-Starfighter_Playtest/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"
       }
     }
   },
-  "mainBinaryName": "Empire at War Browser Edition"
+  "mainBinaryName": "EaW Starfighter Playtest"
 }

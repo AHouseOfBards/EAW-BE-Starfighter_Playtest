@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-const SITE: &str = "https://nightly.playeaw.com";
+const SITE: &str = "https://ahouseofbards.github.io/EAW-BE-Starfighter_Playtest";
 const CURRENT_FILE: &str = "current.txt";
 const PREVIOUS_FILE: &str = "previous.txt";
 const SWITCH_MARKER: &str = "api/channel";

@@ -1,9 +1,9 @@
-// Invite links that open the app: playeaw://join/<code>?lobby=<lobby url>&kind=lan
+// Invite links that open the app: eawstarfighter://join/<code>?lobby=<lobby url>&kind=lan
 // The site offers one of these next to its own invite link; the system hands it to the app
 // (Windows and Linux as an argument, macOS as an open-URL event), which opens the multiplayer
 // lobby and joins the game.
 
-pub const SCHEME: &str = "playeaw";
+pub const SCHEME: &str = "eawstarfighter";
 
 /// The play.html query that joins the game an invite link names.
 pub fn page_query(link: &str) -> Option<String> {
@@ -63,6 +63,8 @@ fn is_join_code(code: &str) -> bool {
 }
 
 const NIGHTLY_LOBBY: &str = "sw-revival-lobby.glenncool.workers.dev";
+// (the Starfighter playtest's own lobby)
+const PLAYTEST_LOBBY: &str = "starfighter-lobby.sw-revival-lobby.workers.dev";
 
 /// A link only points the app at the project's own lobby services (the live one and the
 /// nightly test one), so a link from anywhere cannot send the app to someone else's server.
@@ -73,10 +75,10 @@ fn is_known_lobby(url: &str) -> bool {
     let host = host.trim_end_matches('/');
     !host.contains(['/', '\\', '@', ':', '?', '#', '%'])
         && !host.chars().any(char::is_whitespace)
-        && (host == "playeaw.com" || host.ends_with(".playeaw.com") || host == NIGHTLY_LOBBY)
+        && (host == "playeaw.com" || host.ends_with(".playeaw.com") || host == NIGHTLY_LOBBY || host == PLAYTEST_LOBBY)
 }
 
-/// The installer points playeaw:// links at the installed app (installer-hooks.nsh), so a
+/// The installer points eawstarfighter:// links at the installed app (installer-hooks.nsh), so a
 /// release build leaves the registry alone. A development build takes the links only when no
 /// working app has them, so invites can be tried without stealing them from an installed app.
 #[cfg(windows)]
@@ -122,7 +124,7 @@ pub fn register() {
     }
 }
 
-/// Points playeaw:// links at this copy of the app through a desktop entry in the user's
+/// Points eawstarfighter:// links at this copy of the app through a desktop entry in the user's
 /// applications folder and the xdg default for the scheme. An AppImage names itself in
 /// APPIMAGE (its own binary runs from a temporary mount). A development build leaves the
 /// links to the installed app.
@@ -150,7 +152,7 @@ pub fn register() {
     };
     let entry_name = format!("{SCHEME}-invite.desktop");
     let entry = format!(
-        "[Desktop Entry]\nType=Application\nName=Empire at War Browser Edition\nExec={} %u\nNoDisplay=true\nTerminal=false\nMimeType=x-scheme-handler/{SCHEME};\n",
+        "[Desktop Entry]\nType=Application\nName=EaW Starfighter Playtest\nExec={} %u\nNoDisplay=true\nTerminal=false\nMimeType=x-scheme-handler/{SCHEME};\n",
         desktop_exec_quote(&exe.to_string_lossy())
     );
     let entry_path = applications.join(&entry_name);

@@ -18,7 +18,7 @@ pub struct Settings {
 pub fn data_dir() -> PathBuf {
     user_data_base()
         .unwrap_or_else(std::env::temp_dir)
-        .join("com.playeaw.browseredition")
+        .join("com.ahouseofbards.starfighterplaytest")
 }
 
 /// Android's private files folder of the app, which only the app itself can reach.
@@ -50,7 +50,7 @@ fn android_package() -> String {
             let package = name.split(':').next()?.trim().to_string();
             (!package.is_empty()).then_some(package)
         })
-        .unwrap_or_else(|| "com.playeaw.browseredition".into())
+        .unwrap_or_else(|| "com.ahouseofbards.starfighterplaytest".into())
 }
 
 /// iOS keeps everything inside the app's container: settings in Library, and the game in
