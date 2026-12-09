@@ -11,14 +11,15 @@ const MAP_TICKS = [
   ['nebulae', 'mapNebulae', 'Nebulae, ion storms'],
   ['structures', 'mapStructures', 'Structures']
 ];
+// (titled so a tick plainly means the thing is there, an empty box that it is taken away)
 const mapGroup = below => ({
-  title: 'Map',
+  title: 'Shown on map',
   below,
   ticks: MAP_TICKS.map(([, key, label]) => ({ label, on: st => !!(st[key] ?? SF_OPTION_DEFAULTS[key]), pick: (st, on) => (st[key] = on) }))
 });
 
 // The Map ticks that are on, for the lobby's list of the battle's settings.
-export const sfMapSummary = st => MAP_TICKS.filter(([, key]) => st?.[key] ?? SF_OPTION_DEFAULTS[key]).map(([, , label]) => label).join(' · ') || 'Bare';
+export const sfMapSummary = st => MAP_TICKS.filter(([, key]) => st?.[key] ?? SF_OPTION_DEFAULTS[key]).map(([, , label]) => label).join(' · ') || 'Nothing';
 
 // What a mode offers, as titled groups of ticks: `on` reads a tick from the lobby's settings, `pick` sets it there. In a
 // group with `one` a single tick is on at a time. A group with `below` stands under the one before it in the window.

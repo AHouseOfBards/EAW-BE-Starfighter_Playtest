@@ -905,6 +905,24 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.restore();
       }
 
+      // The top or bottom of the battle reached: a brief amber note where the out-of-bounds countdown would be.
+      if (state.zEdge && !((state.oobTimer || 0) > 0)) {
+        const bw = 300 * uiScale,
+          bh = 30 * uiScale,
+          bx = cx - bw * 0.5,
+          by = cy - 118 * uiScale;
+        ctx.save();
+        ctx.fillStyle = 'rgba(70, 44, 6, 0.78)';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeStyle = 'rgba(255, 196, 92, 0.9)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(bx, by, bw, bh);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffe9c2';
+        drawFit(ctx, state.zEdge === 'ceiling' ? 'BATTLE CEILING' : 'BATTLE FLOOR', cx, by + bh * 0.68, bw - 20 * uiScale, 12.5 * uiScale, FONT_MONO);
+        ctx.restore();
+      }
+
       // (iv) OUT-OF-BOUNDS COUNTDOWN: Replaces hard invisible map-edge wall with 8s return timer
       if ((state.oobTimer || 0) > 0) {
         const pulse = 0.68 + 0.32 * Math.sin(nowMs * 0.02);

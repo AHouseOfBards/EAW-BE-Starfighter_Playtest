@@ -1230,7 +1230,7 @@ export function runsFrom(world, u, fg, six, profile) {
 // Starfighter mode a boost is a player's: it brings the craft quickly up to its top speed and no further (fightermoves.js
 // gives it the quicker pick-up), so a craft well below its top speed that wants it boosts too; only cruising goes
 // faster (and a boost in a cruise, up to the cruising speed: sfcruise.js).
-function governSpeed(world, u, fg, skill, dir, top, dt) {
+function governSpeed(world, u, fg, skill, dir, top, dt, foe = null) {
   fg.boostLeft = Math.max(0, (fg.boostLeft || 0) - dt);
   fg.boostCd = Math.max(0, (fg.boostCd || 0) - dt);
   const short = world.starfighterMode && dir && dir.want >= top * 0.98 && u.speed < top * 0.8;
@@ -1253,9 +1253,15 @@ function governSpeed(world, u, fg, skill, dir, top, dt) {
     // Dealing with a human pilot, it flies no faster than its difficulty's humanPace, or humanPaceHit just after a hit
     // (sfdifficulty.js), so a pilot at full throttle closes. A missile dodge is as fast as it likes.
     // It turns at its difficulty's humanTurn share as well (fightermoves.js).
+    // (and gains speed at its humanAccel share; and on Easy and Medium never flies faster than humanPilotPace of the
+    // pilot's own craft's top speed, so a fast craft's runs stay within the pilot's reach)
     fg.turnScale = skill.vsHuman ? skill.humanTurn ?? 1 : 1;
-    if (skill.vsHuman && !(fg.evadeTimer > 0 && fg.evadeMode === 'missile'))
+    fg.accelScale = skill.vsHuman ? skill.humanAccel ?? 1 : 1;
+    if (skill.vsHuman && !(fg.evadeTimer > 0 && fg.evadeMode === 'missile')) {
       dir.want = Math.min(dir.want, top * (world.time - (u.lastHitTime ?? -99) > HUMAN_SHOT_MEMORY ? skill.humanPace : skill.humanPaceHit));
+      const fp = foe && skill.humanPilotPace ? sfCraftFlight(foe.type) : null;
+      if (fp && foe.maxSpeed > 0) dir.want = Math.min(dir.want, foe.maxSpeed * fp.pace * skill.humanPilotPace);
+    }
   }
   return dir;
 }
@@ -1947,7 +1953,8 @@ function decide(world, u, fg, dt, ctx) {
     // (above a planet or moon below the battle, where it is going and where it is: sffloor.js)
     if (Number.isFinite(dir.gz)) dir.gz = Math.max(dir.gz, floorAt(world, dir.gx, dir.gy), floorAt(world, u.x, u.y));
   }
-  return governSpeed(world, u, fg, skillVs(world, u, foeOf(fg)), dir, ctx.top, dt);
+  const foe = foeOf(fg);
+  return governSpeed(world, u, fg, skillVs(world, u, foe), dir, ctx.top, dt, foe);
 }
 
 function evaluateDirective(world, u, dt, ctx) {
