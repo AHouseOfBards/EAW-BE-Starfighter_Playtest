@@ -1,7 +1,7 @@
 import { inApp } from './platform.js';
 import { BUILD } from './build.js';
 
-const REPO = 'Glenn332/Empire-At-War-Browser-Edition';
+const REPO = 'AHouseOfBards/EAW-BE-Starfighter_Playtest';
 const ASSET = 'EmpireAtWarBrowserEdition-setup.exe';
 export const FEED = `https://api.github.com/repos/${REPO}/releases/latest`;
 const downloadOf = asset => `https://github.com/${REPO}/releases/latest/download/${asset}`;
@@ -99,7 +99,7 @@ async function onTheSite() {
   const say = (build, note) => {
     get.textContent = `Download for ${build.name}`;
     get.href = downloadOf(build.asset);
-    strip({ badge: build.badge, what: `Empire at War Browser Edition for ${build.name}`, state: build.state, note, acts: [get] });
+    strip({ badge: build.badge, what: `EaW Starfighter Playtest for ${build.name}`, state: build.state, note, acts: [get] });
   };
   say(BUILDS.windows, BUILDS.windows.needs);
   const { build, release } = await offeredBuild();

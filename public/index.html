@@ -1427,6 +1427,7 @@
         restoreLocal
       } from './js/mods.js';
       import { inApp, appSetup, appPickFolder } from './js/localfolder.js';
+      import { desktopStrip } from './js/appupdate.js';
 
       const $ = id => document.getElementById(id);
 
@@ -3025,6 +3026,7 @@
       }
       showMods();
       findLocal();
+      desktopStrip();
       if (modsSupported())
         nameMods().then(
           changed => changed && showMods(),

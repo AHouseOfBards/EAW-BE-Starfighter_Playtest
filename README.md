@@ -7,19 +7,14 @@ own copy of the game.
 
 ## What's new in this playtest
 
-- Three Starfighter modes, Flash Action, Fleet Battle and Deep Strike, alone or online, with the base game,
-  *Thrawn's Revenge*, *Fall of the Republic*, *Empire at War Remake* or *Star Wars Battlefront Commander GCW*. (The
-  last is new, and its balance is still being tuned.)
+- Three Starfighter modes, Flash Action, Fleet Battle and Deep Strike, alone or online, in the base game and five mods
+  (see [Add a mod](#add-a-mod)).
 - Flight Academy, a solo tutorial that teaches one control at a time.
-- Enemy and ally starfighter AI has been overhauled to fly like real pilots, and it scales with the difficulty you
-  select.
-- In Fleet Battle, starfighters fight between two full-size fleets, 30 ships a side led by each faction's best-known
-  capital ships, with 64 squadrons a side and more of the battle going on beyond the map. The advanced options have 32 or
-  84 squadrons, 60 ships a side, the fleets in battle lines, and half or none of the battle beyond.
-- Chase and cockpit views while you fly, plus eight cinematic cameras, such as an orbit and a fly-by.
-- Hardcore, the hardest AI difficulty: sharper AI pilots, craft that go down in a few hits, deadly crashes and a
-  minimal HUD.
-- Craft with missiles show a second lead marker, a violet diamond, where to aim them.
+- Starfighter AI that flies like a real pilot and scales with the difficulty you pick. The hardest, Hardcore, also has
+  craft that go down in a few hits, deadly crashes and a minimal HUD.
+- Chase and cockpit views, plus eight cinematic cameras, such as an orbit and a fly-by.
+- A second lead marker, a violet diamond, for craft with missiles.
+- A Windows app (see [Desktop app](#desktop-app)).
 
 ## Coming next
 
@@ -31,7 +26,7 @@ Five updates are planned after launch. The order may change as I test. Finished 
 - ~~Hardcore difficulty.~~
 - ~~A lead marker for missiles.~~
 - Every controller button can be remapped.
-- A desktop app for the browser edition.
+- ~~A desktop app for the browser edition.~~
 
 **Update 2**
 
@@ -66,6 +61,11 @@ Five updates are planned after launch. The order may change as I test. Finished 
 - A computer with Chrome, Edge, Brave or Firefox.
 - A mouse and keyboard, or a controller.
 
+## Desktop app
+
+On Windows, the start page offers a download of the app. It plays the same game in its own window and updates itself
+when a new version is out.
+
 ## Link your game
 
 1. Open the link above.
@@ -83,6 +83,7 @@ You can play the Starfighter modes with the base game or with one of these mods:
 | Fall of the Republic | `...\steamapps\workshop\content\32470\1976399102` |
 | Empire at War Remake | `...\steamapps\workshop\content\32470\1770851727` |
 | Star Wars Battlefront Commander GCW | `...\steamapps\workshop\content\32470\2712013423` |
+| Awakening of the Rebellion | `...\steamapps\workshop\content\32470\1397421866` |
 
 Subscribe to the mod on Steam. On the start page, click **Add a mod folder**, pick the mod's folder and turn the mod
 on. Only factions with a full Starfighter roster are offered in the Starfighter menus.
@@ -111,10 +112,12 @@ Then you put it all to use against a target ship and a drone fighter.
 - **Flash Action.** Win the opening dogfight to attack first, then destroy the enemy frigates and their flagship. Kills
   and damage raise your side's morale, and enough morale takes the offense from the other side. Up to 10 squadrons a
   side, for up to 20 minutes.
-- **Fleet Battle.** Dogfight in the middle of two full-size fleets of 30 ships a side. Each side starts with 1,000
+- **Fleet Battle.** Dogfight in the middle of two full-size fleets, 30 ships and 64 squadrons a side, led by each
+  faction's best-known capital ships, with more of the battle going on beyond the map. Each side starts with 1,000
   tickets (500 with 32 squadrons). It loses 5 for each full squadron of starfighters shot down and 15 for each of its
-  corvettes. The first side to run out loses; after 20 minutes, the side with more tickets wins. 64 squadrons a side,
-  or 32 or 84 in the advanced options, on large maps only.
+  corvettes. The first side to run out loses; after 20 minutes, the side with more tickets wins. The advanced options
+  have 32 or 84 squadrons, 60 ships a side, fleets in battle lines, and half or none of the battle beyond the map.
+  Large maps only.
 - **Deep Strike.** Attack or defend one target: a lone flagship, a starbase or a convoy of six transports. The attackers
   have limited tickets to break through its cruisers or escorts and destroy it before it escapes or help arrives.
   Bomber strikes do most of the damage, so protect your side's and intercept the enemy's. In a convoy raid, one
