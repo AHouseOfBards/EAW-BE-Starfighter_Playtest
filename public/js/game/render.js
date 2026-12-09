@@ -72,6 +72,7 @@ import { releaseRenderer } from '../rendererrelease.js';
 import { MirrorRenderer, mirrorSupported } from '../mirror.js';
 import { drawIonHull } from './sfion.js';
 import { beginHyperFx, drawHyper, endHyperFx, engineFlare } from './sfhyperfx.js';
+import { drawWear } from './sfdamage.js';
 import { isFlightView } from './sfcinecams.js';
 
 // Scenery that is not near the camera steps its idle animation at most this often (seconds); near is within
@@ -2696,6 +2697,7 @@ export class Renderer {
             sp.add(u.x + c * lx - s * ly, u.y + s * lx + c * ly, u.z + lz, size, 0.45, 0.65, 1, 0.9);
           }
         }
+        if (u.sfWear !== undefined && shotShown(u.x, u.y, u.z || 0, (u.visualRadius || 50) * 1.5)) drawWear(u, world.starfighterMode.time, world.time, dt, sp, cam.position, this);
         if (!u.smokingPoints) continue;
         for (const hp of u.hardpoints) {
           if (hp.alive || !hp.smoke) continue;
