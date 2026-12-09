@@ -3,7 +3,7 @@ import { PALETTE, ROWS, MAX_SLOTS, slotWindow, rowsOf } from './slotrows.js';
 import { openDialog, loadDialogs } from './dialogs.js';
 import { loadTextureCanvas, canvasUrl } from '../dds.js';
 import { mapHeader, mapTitle, controlMap, loadMapPreview } from '../ted.js';
-import { NetSession, Hall, listGames, newGameId, lobbyUrl, lobbyFromLink } from '../net.js';
+import { NetSession, Hall, listGames, newGameId, lobbyUrl, lobbyFromLink, cleanName, rateGate, CHAT_BURST, CHAT_RATE } from '../net.js';
 
 // The host's space Battlefront Fighter size (Options, Tweaks), sent with the setup so every player's craft are the
 // size the host deals hits at.
@@ -905,6 +905,26 @@ function cheatsBox(dlg, st) {
   });
 }
 
+// the host may keep every playable faction nobody took in the conquest, run by the computer; it sits under Hot join
+function everyFactionBox(dlg, st) {
+  const hot = dlg.ctl('IDC_SWR_HOT_JOIN');
+  if (!hot) return;
+  if (!dlg.ctl('IDC_SWR_EVERY_FACTION'))
+    dlg.clone(
+      'IDC_SWR_HOT_JOIN',
+      'IDC_SWR_EVERY_FACTION',
+      null,
+      (parseFloat(hot.style.top) || 0) + (hot.parentNode?._top || 0) + Math.max(20, (parseFloat(hot.style.height) || 0) * 1.8)
+    );
+  dlg.setText('IDC_SWR_EVERY_FACTION', EVERY_FACTION);
+  const box = dlg.ctl('IDC_SWR_EVERY_FACTION');
+  if (box) box.title = 'Factions nobody picked stay in as computer players instead of leaving the galaxy. Bigger, slower games.';
+  dlg.check('IDC_SWR_EVERY_FACTION', !!st.everyFaction, on => {
+    st.everyFaction = on;
+  });
+}
+const EVERY_FACTION = 'All factions play (AI)';
+
 async function campaignOptions(st, campaign) {
   const id = 'IDD_CAMPAIGN_ADVANCED_OPTIONS_DIALOG',
     dlg = await openDialog(id, { ...SCREEN, ...popCapRowsLayout((await loadDialogs())?.dialogs.get(id)) });
@@ -966,6 +986,7 @@ async function campaignOptions(st, campaign) {
     );
     optionBoxes(dlg, st, T('TEXT_GROUND_AUTORESOLVE', 'Auto-resolve all ground battles'));
     hotJoinBox(dlg, st);
+    everyFactionBox(dlg, st);
     popCapSliders(dlg, st);
   };
   for (const id of ['IDC_SKIRMISH_CREDITS_SLIDER', 'IDC_SKIRMISH_STARTING_TECH_LEVEL_SLIDER', 'IDC_SKIRMISH_MAX_TECH_LEVEL_SLIDER'])
@@ -992,7 +1013,8 @@ async function campaignOptions(st, campaign) {
         landPopCap: 0,
         spacePopCap: 0,
         hotjoin: false,
-        cheats: false
+        cheats: false,
+        everyFaction: false
       });
       show();
     });
@@ -1232,7 +1254,8 @@ async function openStaging(args) {
     randomEvents: true,
     landPopCap: 0,
     spacePopCap: 0,
-    cheats: false
+    cheats: false,
+    everyFaction: false
   };
   const campaign = () => st.type === 'campaign';
   const starfighter = () => isSfMode(st.type);
@@ -1399,6 +1422,7 @@ async function openStaging(args) {
     return a < b ? 0 : b < a ? 1 : t === 1 ? 1 : 0;
   };
   if (host) {
+    const chatGate = rateGate(CHAT_BURST, CHAT_RATE);
     track('message', (from, m) => {
       const i = slots.findIndex(s => s.kind === 'human' && s.peer === from);
       if (m.k === 'hello') {
@@ -1412,7 +1436,7 @@ async function openStaging(args) {
           return;
         }
         if (slots.some(s => s.kind === 'human' && s.peer === from)) return;
-        const who = String(m.name || 'Player').slice(0, 24);
+        const who = cleanName(m.name);
         const free = slots.find(s => s.kind === 'open' && s.was && s.was === who) || slots.find(s => s.kind === 'open');
         if (!free) {
           net.send(from, { k: 'refuse', why: 'The game is full.' });
@@ -1451,7 +1475,7 @@ async function openStaging(args) {
       } else if (m.k === 'ready') {
         slots[i].ready = !!m.on;
         publish();
-      } else if (m.k === 'chat') {
+      } else if (m.k === 'chat' && chatGate(from)) {
         const text = String(m.text || '').slice(0, 200);
         if (text) {
           addChat(slots[i].name, text);
@@ -1481,13 +1505,14 @@ async function openStaging(args) {
       }
       if (m.k === 'state') {
         st = m.st;
-        slots = m.slots;
+        slots = Array.isArray(m.slots) ? m.slots : [];
+        for (const s of slots) if (s && typeof s === 'object') for (const k of ['name', 'was']) if (s[k]) s[k] = cleanName(s[k], '');
         render();
         if (starfighter() && !askedSide && mine() >= 0) {
           askedSide = true;
           chooseSide();
         }
-      } else if (m.k === 'chat') addChat(m.name, m.text);
+      } else if (m.k === 'chat') addChat(cleanName(m.name, ''), m.text);
       else if (m.k === 'refuse') leave(m.why);
       else if (m.k === 'password') {
         if (m.wrong) addChat('', T('TEXT_BAD_PASSWORD', 'The password is not right.'));
@@ -2069,6 +2094,7 @@ async function openStaging(args) {
         if (!isLand(st.mapFile) && !campaign() && !st.shooter) rows.push(['Squadron piloting', st.spaceBattlefront ? yes : no]);
         rows.push(['Hot join', st.hotjoin ? yes : no]);
         rows.push(['Cheats', st.cheats ? yes : no]);
+        if (campaign()) rows.push([EVERY_FACTION, st.everyFaction ? yes : no]);
       }
       if (st.save) rows.unshift(['Saved game', st.save.name]);
       for (const e of extraRows.splice(0)) e.remove();
@@ -2242,7 +2268,8 @@ async function openStaging(args) {
           groundAutoResolve: st.groundAutoResolve === true,
           ...(offersRandomEvents() ? { randomEvents: st.randomEvents !== false } : {}),
           landPopCap: st.landPopCap || 0,
-          spacePopCap: st.spacePopCap || 0
+          spacePopCap: st.spacePopCap || 0,
+          ...(st.everyFaction ? { everyFaction: true } : {})
         },
         players: seated.map(s =>
           s.kind === 'human'

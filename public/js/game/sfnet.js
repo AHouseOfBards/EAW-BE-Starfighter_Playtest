@@ -102,6 +102,8 @@ export class SfNet {
       for (const p of this.cfg.peers || []) this.peerOf(p);
       // (pilots who left while this page was loading)
       const links = S.links;
+      // (a link already on the relay is offered a direct one again)
+      if (links instanceof Map) for (const l of links.values()) if (!l.pc) l.retryLater?.();
       if (links instanceof Map)
         for (const p of this.world.players.filter(x => x.id >= 0 && x.human && x.peer !== undefined && x.peer !== this.hostPeer)) if (!links.has(p.peer)) this.release(p.peer);
       this.holdCountdown();
@@ -115,8 +117,6 @@ export class SfNet {
       this.offs = [S.on('message', (from, m) => from === 0 && this.clientMessage(m)), S.on('bytes', (from, buf) => from === 0 && this.clientBytes(buf)), S.on('closed', () => this.hostGone('The host has left the game.'))];
       S.watchHost = true;
       S.quietFor = GIVE_UP; // (until this page has the battle: sfnetclient.js roster)
-      // a link already on the relay starts trying for a direct one again
-      S.links?.get(0)?.retryLater?.();
       // (the host may have gone while this page was loading)
       if (S.closing) return this.hostGone('The host has left the game.');
       // (?nofarbolts: the host sends this page no far ships' bolts, sffarbolts.js)

@@ -4,6 +4,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 globalThis.RTCPeerConnection = class {
+  createDataChannel(label) {
+    return { label, readyState: 'connecting' };
+  }
+  async createOffer() {
+    return { type: 'offer', sdp: '' };
+  }
+  async setLocalDescription(d) {
+    this.localDescription = { toJSON: () => d };
+  }
   close() {}
 };
 globalThis.addEventListener ||= () => {};
