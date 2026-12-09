@@ -334,6 +334,7 @@ export const bf2Methods = {
     this.lossDue = between(...FIRST_LOSS);
     this.storyAt = this.lossDue;
     this.lossSide = first;
+    this.planPush();
     this.bf2Tickets = this.bf2StartTickets();
     this.relief = { at: FIRST_RELIEF, side: simRandom() < 0.5 ? 0 : 1, answer: null };
     const sides = [...this.teamState.values()].sort((a, b) => a.index - b.index);
@@ -916,6 +917,7 @@ export const bf2Methods = {
   flyShip(u, dt) {
     const F = u.sfFlight;
     if (!F || u.hyper) return;
+    if (F.push) return this.flyPush(u, dt); // a corvette push (sfpush.js)
     if (F.course) return this.flyCourse(u, dt); // Deep Strike's moving target
     // A command ship stays where it is until it breaks up (a jump out is flown by sim.js).
     if (F.still && !u.sfDoom) {
@@ -1252,13 +1254,23 @@ export const bf2Methods = {
   updateStory(dt) {
     const s = this.story;
     if (!s) {
-      if (this.time < this.storyAt || !this.lossPlan.length) return;
+      if (!this.lossPlan.length) return;
       const want = this.lossPlan[0];
+      // A corvette push (sfpush.js) wants two ships lying just right, so it is looked for often, from a little before
+      // the next loss is due.
+      if (this.pushAt && this.time >= this.pushAt && this.time >= this.storyAt - 40) {
+        this.lossSide = want.side;
+        this.story = this.bf2Scene('push', want.kind);
+        if (this.story) return;
+        this.pushAt = this.time + 6;
+      }
+      if (this.time < this.storyAt) return;
       this.lossSide = want.side;
       for (let i = 0; i < 3 && !this.story; i++) this.story = this.bf2Scene(['duel', 'strike', 'barrage'][this.storySeq++ % 3], want.kind);
       if (!this.story) this.storyAt = this.time + 5;
       return;
     }
+    if (s.kind === 'push') return this.updatePush(s);
     const v = s.victim;
     if (v.dead || v.hyper) {
       this.bf2EndScene();
@@ -1330,6 +1342,7 @@ export const bf2Methods = {
     const heavy = u => u.sfSlot.cls === 'flagship' || u.sfSlot.cls === 'iconic' || u.sfSlot.cls === 'dreadnought' || u.sfSlot.cls === 'heavy';
     const wanted = u => LOSS_KIND[u.sfSlot.cls] === want;
     const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
+    if (kind === 'push') return this.bf2PushScene(vic, atk, shipsOf, wanted);
     if (kind === 'strike') {
       const marks = shipsOf(vic).filter(wanted);
       if (!marks.length || atk.aiBombers.some(b => b && !b.dead)) return null;
@@ -1371,6 +1384,7 @@ export const bf2Methods = {
     this.updateStory(dt);
     this.updateDepartures();
     this.updateWrecks(dt);
+    this.updatePushes();
     // Focus-fire corvettes, the two sides in turn.
     this.corvetteTimer -= dt;
     if (this.corvetteTimer <= 0) {
