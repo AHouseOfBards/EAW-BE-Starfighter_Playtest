@@ -75,6 +75,9 @@ import { beginHyperFx, drawHyper, endHyperFx, engineFlare } from './sfhyperfx.js
 import { drawWear } from './sfdamage.js';
 import { isFlightView } from './sfcinecams.js';
 
+// The glow of a mod starfighter's torpedo and missile in the Starfighter modes (shots, below): warm red, pale amber.
+const MOD_TORPEDO_GLOW = [1, 0.42, 0.3],
+  MOD_MISSILE_GLOW = [1, 0.75, 0.45];
 // Scenery that is not near the camera steps its idle animation at most this often (seconds); near is within
 // SCENERY_ANIM_NEAR times its own radius.
 const SCENERY_ANIM_STEP = 1 / 15;
@@ -2437,8 +2440,10 @@ export class Renderer {
         // the view: the pilot's bolts fly without the flash there, and without the glow until they are clear of it)
         const own = !!(world.starfighterMode && look?.parts.length) && !p.missile && this.chase?.inCockpit && p.from && p.from.id === world.possessedEntityId;
         if (p.fxs === null) p.fxs = look && look.proxies.length && !own ? this.startShotFx(p, look, world) : NO_FX;
+        // (a mod's starfighter torpedo model is a dark ball its particles glow around, which would hide the glow below)
+        const craftOrdnance = !!(p.missile && world?.starfighterMode && !p.hidden && p.from?.isFighter);
         if (look) {
-          if (look.parts.length && (!cullShots || shotShown(p.x, p.y, p.z, look.reach * p.def._shotModel.scale * (p.vfx || 1))))
+          if (look.parts.length && !(craftOrdnance && /TORP/i.test(P.name)) && (!cullShots || shotShown(p.x, p.y, p.z, look.reach * p.def._shotModel.scale * (p.vfx || 1))))
             this.shotModels.add(
               this.shotModels.partsAt(look, p.age || 0),
               p.def._shotModel.scale * (p.vfx || 1),
@@ -2450,6 +2455,16 @@ export class Renderer {
               p.vz * inv,
               own ? Math.hypot(p.x - cpos.x, p.y - cpos.y, p.z - cpos.z) : Infinity
             );
+          // (a mod's starfighter torpedo or missile model is sized for the RTS's view, a speck at a pilot's distance,
+          // and its particles fall behind a shot this fast: in the Starfighter modes it gets the base game's glow and
+          // trail, in a torpedo's or a missile's colour)
+          if (craftOrdnance) {
+            const k = p.vfx || 1,
+              c = /TORP/i.test(p.def.name) ? MOD_TORPEDO_GLOW : MOD_MISSILE_GLOW;
+            sp.add(p.x, p.y, p.z, 21 * k, c[0], c[1], c[2], 1.3);
+            sp.add(p.x, p.y, p.z, 9 * k, 1, 0.95, 0.85, 1.1);
+            if (Math.random() < dt * 45) this.spawnParticle(p.x, p.y, p.z, 0, 0, 0, 3 * k, 5 * k, 0.45, c[0] * 0.7, c[1] * 0.7, c[2] * 0.7, 0.55);
+          }
         } else if (p.missile && p.def.num('Projectile_Custom_Render', 0) > 0) {
           laser(p, inv);
           // (in the Starfighter modes such a torpedo, a small spark at the RTS's distance, gets a glow and a trail of its
