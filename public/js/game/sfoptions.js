@@ -105,9 +105,14 @@ export async function sfAdvancedOptions(st, kind, { multiplayer = false } = {}) 
   const was = { ...SF_OPTION_DEFAULTS, ...st },
     tick = dlg.def.controls.find(c => c.id === 'IDC_ALLOW_HEROES'),
     all = [],
+    // the label the titles are copies of (a mod's own window may have it unnamed, as the Remake's has every label)
+    label = dlg.ctl('IDC_SKIRMISH_CREDITS_TEXT') ? 'IDC_SKIRMISH_CREDITS_TEXT' : 'IDC_STATIC',
     // the columns' places across the window, and the last one's right edge (three: the last has the longest labels)
     columns = groups.filter(g => !g.below).length,
-    across = columns > 2 ? [0, 160, 325, 525] : [0, 270, 525];
+    wide = Math.min(525, dlg.def.w - 2 * tick.x),
+    across = (columns > 2 ? [0, 160, 325, 525] : [0, 270, 525]).map(x => Math.round((x * wide) / 525)),
+    // the first tick's height, or higher where the mod's window has it low down
+    from = Math.min(tick.y, 54);
   let column = -1,
     down = 0;
   groups.forEach((group, g) => {
@@ -117,16 +122,18 @@ export async function sfAdvancedOptions(st, kind, { multiplayer = false } = {}) 
       down = 0;
     }
     const x = tick.x + across[column],
-      top = tick.y + down,
+      top = from + down,
       title = `IDC_SF_GROUP_${g}`;
-    dlg.clone('IDC_SKIRMISH_CREDITS_TEXT', title, x, top).style.textAlign = 'left';
+    const head = dlg.clone(label, title, x, top);
+    if (head) head.style.textAlign = 'left';
     dlg.setText(title, group.title);
     group.ticks.forEach((t, i) => {
       const id = `IDC_SF_TICK_${g}_${i}`,
         el = dlg.clone('IDC_ALLOW_HEROES', id, x, top + 34 + 31 * i);
       el.classList.remove('off');
       el.style.width = `${across[column + 1] - across[column] - 10}px`;
-      dlg.setText(id, t.label);
+      // (not setText, which looks words up in the game's text: the Remake has an empty one for NONE)
+      el.lastChild.textContent = t.label;
       dlg.check(id, t.on(st), on => {
         t.pick(st, group.one || on);
         show();
@@ -152,6 +159,7 @@ export async function sfAdvancedOptions(st, kind, { multiplayer = false } = {}) 
     'IDC_WIN_CONDITION_COMBO'
   ])
     dlg.show(id, false);
+  if (label === 'IDC_STATIC') for (const el of dlg.el.querySelectorAll('[data-id="IDC_STATIC"]')) el.hidden = true;
   return new Promise(done => {
     dlg.on('IDC_BUTTON_ACCEPT', () => {
       dlg.close();
