@@ -1266,6 +1266,7 @@ export class Unit {
     this.sfCrippled = undefined;
     this.sfWear = undefined;
     this.sfFires = undefined;
+    this.sfFireWays = undefined;
     this.sfDoom = undefined;
     this.sfFocus = undefined;
     this.sfFocusFoe = undefined;
