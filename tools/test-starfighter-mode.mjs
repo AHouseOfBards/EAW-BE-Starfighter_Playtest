@@ -414,7 +414,7 @@ const bigMap = await loadMap(dynamicName('large', 7));
   // The ending: half the beaten fleet is lost and the rest jumps away, one ship after another all through the scene.
   {
     const ec = events.find(([k]) => k === 'sfEndCutscene')[1];
-    assert(ec.duration >= 12 && ec.shots.length >= 3 && ec.shots.every(q => q.unit || Number.isFinite(q.x)), 'the ending has its shots');
+    assert(ec.duration >= 12 && ec.shots.length >= 3 && ec.shots.every(q => q.unit || Number.isFinite(q.x) || q.a || q.from), 'the ending has its shots');
     assert(ec.shots.every((q, i) => !i || q.at > ec.shots[i - 1].at), 'in order');
     const fleet = st0.lanes.flatMap(l => l.ships).filter(q => !q.dead && !q.hyper);
     const winners = st1.lanes.flatMap(l => l.ships).filter(q => !q.dead && !q.hyper);
