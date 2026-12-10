@@ -16,6 +16,28 @@ export const FOTG_XWING_PHYSICS = STARFIGHTER_PROFILES.xwing;
 export const playerPhysicsForShip = starfighterProfileForType;
 export const shipHasSFoils = starfighterHasSFoils;
 
+// The pilot's own sensitivity settings (player settings, not the battle's: Options > Tweaks), kept in this browser.
+// `mouse` scales how far the mouse moves the virtual stick; `pad` shapes the controller's aim stick (above 1 it answers
+// sooner near the middle, below 1 it is finer there), always reaching full turn at full deflection.
+export const SF_SENS = { mouse: 1, pad: 1 };
+export const SF_SENS_RANGE = { mouse: [0.25, 3], pad: [0.5, 2] };
+const SENS_KEY = { mouse: 'sbf.mouseSens', pad: 'sbf.padSens' };
+try {
+  if (typeof localStorage !== 'undefined')
+    for (const k of Object.keys(SF_SENS)) {
+      const v = +localStorage.getItem(SENS_KEY[k]);
+      if (v > 0) SF_SENS[k] = clamp(v, ...SF_SENS_RANGE[k]);
+    }
+} catch {}
+export function setSfSens(kind, v) {
+  SF_SENS[kind] = clamp(+v || 1, ...SF_SENS_RANGE[kind]);
+  try {
+    localStorage.setItem(SENS_KEY[kind], String(SF_SENS[kind]));
+  } catch {}
+  return SF_SENS[kind];
+}
+const padCurve = a => (SF_SENS.pad === 1 ? a : Math.sign(a) * Math.pow(Math.abs(a), 1 / SF_SENS.pad));
+
 function applyStickCurve(x, y, deadzone, power) {
   const mag = Math.hypot(x, y);
   if (mag <= deadzone) return { x: 0, y: 0 };
@@ -123,8 +145,8 @@ export class PlayerFlightInput {
   onMouseMove(dx, dy) {
     if (Math.abs(dx) + Math.abs(dy) > 0.5) this.usingGamepad = false;
     if (!actionAllowed('AIM')) return;
-    const mx = dx * this.sensitivity;
-    const my = dy * this.sensitivity;
+    const mx = dx * this.sensitivity * SF_SENS.mouse;
+    const my = dy * this.sensitivity * SF_SENS.mouse;
     const kx = mx !== 0 && this.joyX !== 0 && Math.sign(mx) !== Math.sign(this.joyX) ? 2.4 : 1.0;
     const ky = my !== 0 && this.joyY !== 0 && Math.sign(my) !== Math.sign(this.joyY) ? 2.4 : 1.0;
     this.joyX = clamp(this.joyX + mx * kx, -1, 1);
@@ -252,7 +274,7 @@ export class PlayerFlightInput {
   stickAxes() {
     const pSign = this.invertPitch ? -1 : 1;
     if (this.padConnected && (Math.abs(this.padYaw) > 0.001 || Math.abs(this.padPitch) > 0.001)) {
-      return { yaw: this.padYaw, pitch: this.padPitch * pSign };
+      return { yaw: padCurve(this.padYaw), pitch: padCurve(this.padPitch) * pSign };
     }
     const c = applyStickCurve(this.joyX, this.joyY, this.deadzone, 1.25);
     return { yaw: c.x, pitch: c.y * pSign };
