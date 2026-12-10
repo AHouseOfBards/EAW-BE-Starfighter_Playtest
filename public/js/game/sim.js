@@ -1298,6 +1298,7 @@ export class Unit {
     this.sfGoal = undefined;
     this.sfStrike = undefined;
     this.sfLeash = undefined;
+    this.sfPairAt = undefined;
     this.sfPairs = undefined;
     this.sfPairKey = undefined;
     this.sfSeek = undefined;
@@ -2603,6 +2604,7 @@ export class Squad {
     this.sfGoal = undefined;
     this.sfStrike = undefined;
     this.sfLeash = undefined;
+    this.sfPairAt = undefined;
     this.sfPairs = undefined;
     this.sfPairKey = undefined;
     this.sfSeek = undefined;
