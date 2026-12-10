@@ -94,6 +94,12 @@ const SF_SENS_SLIDERS = [
     kind: 'pad',
     label: 'Starfighter controller sensitivity',
     tip: 'How the aim stick answers in the Starfighter modes: higher turns harder from a small push, lower is finer near the middle. Full push is always a full turn.'
+  },
+  {
+    id: 'IDC_TWEAK_SF_CENTRE',
+    kind: 'centre',
+    label: 'Starfighter stick centring',
+    tip: 'How fast the mouse stick springs back to the middle when you stop moving the mouse, in the Starfighter modes. Off: it stays where you left it, so the craft keeps turning until you move the mouse back.'
   }
 ];
 const TWEAK_EXTRA = [
@@ -1027,7 +1033,7 @@ export class Menus {
     for (const s of SF_SENS_SLIDERS) {
       const [lo, hi] = SF_SENS_RANGE[s.kind],
         steps = Math.round((hi - lo) / 0.05),
-        show = v => dlg.setText(s.id + '_VALUE', `${v.toFixed(2)}x`);
+        show = v => dlg.setText(s.id + '_VALUE', s.kind === 'centre' && v <= 0 ? 'Off' : `${v.toFixed(2)}x`);
       dlg.setText(s.id + '_LABEL', s.label);
       for (const id of [s.id + '_LABEL', s.id]) dlg.ctl(id) && (dlg.ctl(id).title = s.tip);
       show(SF_SENS[s.kind]);
