@@ -601,6 +601,8 @@ const bigMap = await loadMap(dynamicName('large', 7));
     w.addPlayer(new S.Player(1, t1, { human: false, credits: 0, color: new THREE.Color(0xff4422), difficulty: 'medium', name: 'AI' }));
     const sf = (w.starfighterMode = new StarfighterMode(w, kind, options));
     sf.init();
+    // (the pilot picks the X-wing in the Hangar before the start: nothing launches a pilot who picked nothing)
+    sf.spawnPlayerSquadron(p0, 'Rebel_X-Wing_Squadron');
     return { w, sf, t0, t1, p0, events, st0: sf.teamState.get(t0.id), st1: sf.teamState.get(t1.id) };
   };
   // Repair and re-arm: beside its own side's Hangar ship a Flash Action pilot's craft gets its hull and ordnance back.
