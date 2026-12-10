@@ -94,6 +94,9 @@ Start from each station's `Tactical_Buildable_Objects_Multiplayer`, then follow 
   `sim.js` (`sfShipOnFighterLocomotor()`, used by `Unit.isFighter` and `spawn()`) treats `CORVETTE`, `FRIGATE`, `CAPITAL`
   and `SUPER` categories as ships: no fighter, spawned alone rather than in a squadron of one, so the mode can place
   them (Humanity's Retaliation's Covenant CRS). Plain RTS stays unchanged.
+- **Energy damage.** In the Starfighter modes only an ion shot (`Projectile_Disables_Engines_When_Power_Drained`, or
+  `ION` in its name) drains a starfighter's power. Humanity's Retaliation's Covenant plasma cannons do energy damage,
+  and UNSC craft carry 500 power, which soaked up nearly half of every Covenant hit: UNSC won every Flash Action.
 - **Very large Starbases.** A unit lists enemies within its longest gun's reach of its middle. A Starbase lists them
   within that reach of any part of its hull (`scanRange()` in `scanjobs.js`): Humanity's Retaliation's Covenant
   Starbase is wider than its guns reach.
@@ -216,7 +219,8 @@ aces: { HR_Noble_Six_Squadron: { from: 'B312_Squadron' } }
 `ensureAces()` in `sffactions.js` builds the squadron from its `from` squadron with `db.derive()`, and gives it its
 own copy of each craft, named `<ace>__<craft>`. The copy is needed because a squadron's craft types are shared: the
 first `kind` that `markCraft()` sets on a type wins, and the last archetype does, so a hero copy that shared the free
-craft's type would turn the free craft into a hero. Use the ace's name in the roster, `crafts` and the AI lists like
+craft's type would turn the free craft into a hero. Give `count` to fly the ace with more craft than its squadron has (its last craft repeated): Master Chief's Broadsword
+and the two Covenant lances fly four. Use the ace's name in the roster, `crafts` and the AI lists like
 any other squadron, and give it an archetype, a `tweak` and a `size` there. The copy keeps the model, guns and
 engines, so the Hangar card, cockpit and scale come from the original craft. Humanity's Retaliation uses six.
 
