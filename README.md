@@ -131,13 +131,12 @@ Then you put it all to use against a target ship and a drone fighter.
 - **Flash Action.** Win the opening dogfight to attack first, then destroy the enemy frigates and their flagship. Kills
   and damage raise your side's morale, and enough morale takes the offense from the other side. Up to 10 squadrons a
   side, for up to 20 minutes.
-- **Fleet Battle.** Dogfight in the middle of two full-size fleets, 30 ships and 64 squadrons a side, led by each
-  faction's best-known capital ships, with more of the battle going on beyond the map. Each side starts with 1,000
-  tickets (500 with 32 squadrons). It loses 5 for each full squadron of starfighters shot down and 15 for each of its
-  corvettes. The first side to run out loses; after 20 minutes, the side with more tickets wins. The advanced options
-  have 32 or 84 squadrons, 60 ships a side, no command ships or no dreadnoughts, fleets in battle lines, and half or
-  none of the battle beyond the map.
-  Large maps only.
+- **Fleet Battle.** Dogfight in the middle of two full-size fleets, led by each faction's best-known capital ships,
+  with a background battle going on far beyond the map. By default 30 ships and 64 squadrons a side; up to 60 ships and
+  96 squadrons a side, with up to 2,200 more ships and 4,200 more starfighters fighting in the background battle. Shoot
+  down the enemy's starfighters and its corvettes to run its side out of tickets, or hold more tickets when time runs
+  out. The advanced options set the fleet size, no command ships or no dreadnoughts, fleets in battle lines, and how
+  much of the background battle there is. Large maps only.
 - **Deep Strike.** Attack or defend one target: a lone flagship, a starbase or a convoy of six transports. The attackers
   have limited tickets to break through its cruisers or escorts and destroy it before it escapes or help arrives.
   Bomber strikes do most of the damage, so protect your side's and intercept the enemy's. In a convoy raid, one
