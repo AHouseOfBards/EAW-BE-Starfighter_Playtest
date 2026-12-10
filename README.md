@@ -7,8 +7,10 @@ own copy of the game.
 
 ## What's new in this playtest
 
-- Three Starfighter modes, Flash Action, Fleet Battle and Deep Strike, alone or online, in the base game and five mods
+- Three Starfighter modes, Flash Action, Fleet Battle and Deep Strike, alone or online, in the base game and six mods
   (see [Mod support](#mod-support)).
+- New mod: *Humanity's Retaliation*. Fly the UNSC's Sabres, Broadswords and Longswords or the Covenant's Banshees and
+  Seraphs, each from a cockpit of its own, with the mod's named aces as heroes.
 - Flight Academy, a solo tutorial that teaches one control at a time.
 - Starfighter AI that flies like a real pilot and scales with the difficulty you pick. The hardest, Hardcore, also has
   craft that go down in a few hits, deadly crashes and a minimal HUD.
