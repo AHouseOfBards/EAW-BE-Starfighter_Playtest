@@ -192,6 +192,131 @@ export const THEMES = {
     rings: [[-1.04, 0.46, 0.4, 0.08], [-0.58, 0.59, 0.55, 0.02], [-0.06, 0.64, 0.59, 0.01], [0.34, 0.63, 0.58, 0], [0.54, 0.52, 0.5, 0], [0.66, 0.3, 0.32, 0]],
     glass: (i, up) => i < 2 && up > 0.05 && (i === 0 || up < 0.72),
     frames: [0.012, 0.018]
+  },
+  // Humanity's Retaliation (Halo). From the games' own cockpits where there are any (Halopedia's pictures: the Sabre
+  // in Halo: Reach, the Broadsword in Halo 4, the Longsword, the Banshee's seat), and in their makers' style where there
+  // are none. The UNSC's: grey steel in stencils and hazard stripes, thick frames, green or blue screens. The Covenant's:
+  // closed pods of glossy violet alloy, a slot of window or a viewscreen, and holographic panels for instruments.
+  //
+  // The Sabre: a tall narrow canopy raked well back, one heavy rail down its middle, green screens each side
+  halo_sabre: {
+    wall: ['#55595a', '#2a2d2e', '#80868a'],
+    trim: ['#9ba33c', '#4b5019', '#d0da6c'],
+    frame: ['#383c3e', '#18191a', '#5b6064'],
+    dash: ['#2b2f30', '#131516', '#464b4d'],
+    seat: '#2f322e',
+    console: ['#0c140c', '#1a2a1a'],
+    lights: ['#6dff5e', '#ff4a3a', '#c4ffae'],
+    led: ['#6dff5e', '#ffb03a'],
+    glow: [0.24, 0.6, 0.22],
+    texture: 'unsc',
+    sides: 10,
+    turn: Math.PI / 10,
+    square: 2.6,
+    rake: 0.3,
+    rings: [[-1.02, 0.4, 0.44, 0.1], [-0.6, 0.52, 0.58, 0.04], [-0.18, 0.58, 0.62, 0.02], [0.22, 0.58, 0.6, 0], [0.5, 0.5, 0.52, 0], [0.64, 0.32, 0.34, 0]],
+    glass: (i, up) => i < 3 && up > -0.3,
+    frames: [0.032, 0.03]
+  },
+  // The Broadsword: one wide wrap of glass under a curved arch, low blue screens
+  halo_broadsword: {
+    wall: ['#3d444c', '#1b1f24', '#68727d'],
+    trim: ['#c27a2c', '#5e3810', '#f0ab5c'],
+    frame: ['#2c3238', '#121518', '#4b545d'],
+    dash: ['#22272d', '#0e1114', '#3c444c'],
+    seat: '#262a2f',
+    console: ['#0a121b', '#16273a'],
+    lights: ['#4fb6ff', '#ffa040', '#d8f0ff'],
+    led: ['#4fb6ff', '#ffa040'],
+    glow: [0.22, 0.48, 0.76],
+    texture: 'unsc',
+    sides: 12,
+    turn: Math.PI / 12,
+    square: 2.3,
+    rake: 0.22,
+    rings: [[-1.04, 0.48, 0.4, 0.08], [-0.62, 0.62, 0.54, 0.02], [-0.2, 0.68, 0.58, 0.01], [0.22, 0.66, 0.57, 0], [0.5, 0.54, 0.5, 0], [0.64, 0.32, 0.32, 0]],
+    glass: (i, up) => i < 2 ? up > -0.08 : i === 2 && up > 0.35,
+    frames: [0.022, 0.024]
+  },
+  // The Longsword and the bombers: a roomy flight deck, windows wrapped round it under a deep roof of panels
+  halo_longsword: {
+    wall: ['#5d6164', '#2d3032', '#8b9093'],
+    trim: ['#b59a3a', '#574817', '#e6cd6e'],
+    frame: ['#404447', '#1c1e20', '#63686c'],
+    dash: ['#2e3234', '#141617', '#4a4f52'],
+    seat: '#34372f',
+    console: ['#14110a', '#2c2616'],
+    lights: ['#ffb43a', '#6dff5e', '#fff0c8'],
+    led: ['#ffb43a', '#6dff5e'],
+    glow: [0.6, 0.44, 0.18],
+    texture: 'unsc',
+    sides: 8,
+    turn: Math.PI / 8,
+    square: 3.6,
+    rake: 0.08,
+    rings: [[-1.0, 0.56, 0.44, 0.08], [-0.6, 0.68, 0.58, 0.02], [-0.16, 0.74, 0.64, 0], [0.24, 0.74, 0.64, 0], [0.5, 0.62, 0.6, 0], [0.66, 0.36, 0.38, 0]],
+    glass: (i, up) => i < 2 && up > -0.3 && up < 0.9,
+    frames: [0.034, 0.034]
+  },
+  // The Banshee: a sealed pod, the pilot low in it, one slot of viewscreen ahead
+  halo_banshee: {
+    wall: ['#3b2a52', '#1a1126', '#6d4d96'],
+    trim: ['#8c5ecc', '#3f2662', '#c99dff'],
+    frame: ['#2a1d3d', '#110a1b', '#4d3870'],
+    dash: ['#1e1529', '#0b0712', '#362751'],
+    seat: '#1d1627',
+    console: ['#120a1c', '#2b1842'],
+    lights: ['#d46cff', '#5ce1ff', '#ffe4ff'],
+    led: ['#d46cff', '#5ce1ff'],
+    glow: [0.5, 0.26, 0.72],
+    texture: 'covenant',
+    sides: 12,
+    turn: Math.PI / 12,
+    square: 1.8,
+    rake: 0,
+    rings: [[-0.96, 0.42, 0.36, 0.08], [-0.6, 0.56, 0.5, 0.03], [-0.18, 0.62, 0.56, 0], [0.24, 0.6, 0.55, 0], [0.5, 0.46, 0.47, 0], [0.64, 0.26, 0.28, 0]],
+    glass: (i, up) => i === 0 && up > 0.12 && up < 0.8,
+    frames: [0.012, 0.014]
+  },
+  // The Seraph: a long sealed cabin, its viewscreen a wide band, and holographic panels arched round the pilot
+  halo_seraph: {
+    wall: ['#2f3358', '#141629', '#5a62a2'],
+    trim: ['#5f8ad8', '#253a66', '#a8c8ff'],
+    frame: ['#22264a', '#0d0f20', '#3f4680'],
+    dash: ['#191c36', '#090a16', '#2f3462'],
+    seat: '#1a1c30',
+    console: ['#0b0d20', '#1b2050'],
+    lights: ['#8a7dff', '#4fe8ff', '#eef0ff'],
+    led: ['#8a7dff', '#4fe8ff'],
+    glow: [0.34, 0.3, 0.78],
+    texture: 'covenant',
+    sides: 14,
+    turn: Math.PI / 14,
+    square: 1.9,
+    rake: 0.1,
+    rings: [[-1.02, 0.5, 0.36, 0.07], [-0.64, 0.64, 0.5, 0.02], [-0.2, 0.7, 0.56, 0], [0.22, 0.68, 0.55, 0], [0.5, 0.54, 0.48, 0], [0.64, 0.3, 0.28, 0]],
+    glass: (i, up) => i < 2 && up > 0.02 && up < 0.62,
+    frames: [0.01, 0.012]
+  },
+  // The Tarasque and the Gigas: heavy strike craft, a broad armoured pod with two slits of window
+  halo_cov_heavy: {
+    wall: ['#46284a', '#1e0f22', '#7a4a80'],
+    trim: ['#b0549c', '#561e4a', '#ec98d8'],
+    frame: ['#30193a', '#13081a', '#563266'],
+    dash: ['#221326', '#0d0610', '#3d2444'],
+    seat: '#22141f',
+    console: ['#170a16', '#331634'],
+    lights: ['#ff6ad8', '#6ce8ff', '#ffe6fa'],
+    led: ['#ff6ad8', '#6ce8ff'],
+    glow: [0.62, 0.24, 0.56],
+    texture: 'covenant',
+    sides: 10,
+    turn: Math.PI / 10,
+    square: 2.4,
+    rake: 0.04,
+    rings: [[-1.0, 0.52, 0.4, 0.06], [-0.6, 0.66, 0.54, 0.02], [-0.16, 0.72, 0.6, 0], [0.24, 0.7, 0.6, 0], [0.5, 0.56, 0.52, 0], [0.64, 0.32, 0.32, 0]],
+    glass: (i, up) => i === 0 && ((up > 0.16 && up < 0.42) || (up > 0.55 && up < 0.8)),
+    frames: [0.02, 0.02]
   }
 };
 
@@ -628,6 +753,112 @@ const INSIDE = {
     box(K, 0.2, 0.004, 0.02, K.ledL, [0, 0.557, -0.15]);
     box(K, 0.2, 0.004, 0.02, K.ledL, [0, 0.557, 0.11]);
     nose(K, [0.38, 0.1, 0.19, 1.6, 12]);
+  },
+  halo_sabre(K, T, { pts }) {
+    floor(K);
+    consoles(K, BY_HAND);
+    sideStick(K);
+    throttle(K);
+    // the heavy rail down the middle of the canopy, from the windshield to the roll bar behind the seat
+    K.beam(pts.slice(0, 5).map(r => [r[2][0] * 0.97, r[2][1] * 0.97, r[2][2]]), 0.03, 0.026, false, K.frame);
+    K.beam([7, 8, 9, 0, 1, 2, 3, 4, 5].map(j => wallAt(T, pts, 0.36, j, 0.94)), 0.03, 0.03, false, K.frame);
+    both(side => {
+      // a green screen in a hooded pod each side of the dashboard, red caution buttons under it
+      box(K, 0.17, 0.13, 0.08, K.dash, [side * 0.41, -0.11, -0.6], [-0.1, -side * 0.35, 0]);
+      K.add(new THREE.PlaneGeometry(0.14, 0.1), K.console, null, [side * 0.395, -0.106, -0.558], [-0.1, -side * 0.35, 0]);
+      box(K, 0.18, 0.012, 0.09, K.trim, [side * 0.41, -0.04, -0.6], [-0.1, -side * 0.35, 0]);
+      for (let k = 0; k < 2; k++) cyl(K, 0.016, 0.016, 0.012, k ? K.ledR : K.trim, [side * (0.37 + k * 0.05), -0.2, -0.56], [Math.PI / 2 - 0.2, 0, 0], 12);
+      // the yellow band along each sill
+      box(K, 0.012, 0.02, 0.8, K.trim, [side * 0.565, -0.2, -0.16]);
+    });
+    nose(K, [0.34, 0.1, 0.2, 1.7, 10]);
+  },
+
+  halo_broadsword(K, T, { pts }) {
+    floor(K);
+    consoles(K);
+    sideStick(K);
+    throttle(K);
+    // the arch over the canopy, and a lit edge under it
+    K.beam([0, 1, 2, 3, 4, 5, 6].map(j => wallAt(T, pts, -0.42, j, 0.95)), 0.026, 0.03, false, K.frame);
+    K.beam([1, 2, 3, 4, 5].map(j => wallAt(T, pts, -0.4, j, 0.92)), 0.004, 0.004, false, K.ledL, true);
+    both(side => {
+      // low blue screens set in the sills
+      for (let k = 0; k < 2; k++) {
+        box(K, 0.07, 0.09, 0.1, K.dash, [side * 0.47, -0.22, -0.46 + k * 0.13], [0, 0, side * 0.5]);
+        K.add(new THREE.PlaneGeometry(0.08, 0.06), K.console, null, [side * 0.438, -0.2, -0.46 + k * 0.13], [0, side * Math.PI / 2, side * 0.5]);
+      }
+      // orange grab handles on the arch
+      box(K, 0.014, 0.1, 0.02, K.trim, [side * 0.56, 0.05, -0.4], [0, 0, side * 0.4]);
+    });
+    nose(K, [0.4, 0.16, 0.2, 1.4, 12]);
+  },
+
+  halo_longsword(K, T, { pts }) {
+    floor(K);
+    consoles(K, { spans: [[-0.5, -0.24], [-0.2, 0.06]] });
+    yoke(K);
+    // the deep roof of panels over the windows, lit in amber
+    box(K, 0.62, 0.05, 0.6, K.dash, [0, 0.6, -0.24], [0.04, 0, 0]);
+    K.add(new THREE.PlaneGeometry(0.5, 0.16), K.console, null, [0, 0.572, -0.36], [Math.PI / 2 - 0.04, 0, 0]);
+    K.add(new THREE.PlaneGeometry(0.5, 0.16), K.console, null, [0, 0.572, -0.12], [Math.PI / 2 - 0.04, 0, 0]);
+    both(side => {
+      for (let k = 0; k < 4; k++) box(K, 0.02, 0.008, 0.08, k % 2 ? K.ledR : K.ledL, [side * (0.08 + k * 0.05), 0.572, 0.02], [0.04, 0, 0]);
+      // hazard stripes on the bulkhead posts behind the windows
+      for (let k = 0; k < 4; k++) box(K, 0.02, 0.05, 0.014, k % 2 ? K.frame : K.trim, mirror(wallAt(T, pts, 0.3, 1, 0.92), side).map((v, a) => (a === 1 ? v - 0.06 * k : v)));
+      // the systems officer's screen bank beside the seat
+      box(K, 0.16, 0.28, 0.06, K.dash, [side * 0.42, 0.0, 0.36], [0, -side * 0.5, 0]);
+      K.add(new THREE.PlaneGeometry(0.12, 0.2), K.console, null, [side * 0.402, 0.0, 0.332], [0, -side * 0.5, 0]);
+    });
+    nose(K, [0.5, 0.26, 0.24, 1.6, 8]);
+  },
+
+  halo_banshee(K, T, { pts }) {
+    floor(K);
+    consoles(K, { spans: [[-0.5, -0.27]] });
+    both(side => {
+      // the two handles the pilot steers by
+      K.beam([[side * 0.3, -0.34, -0.34], [side * 0.28, -0.24, -0.42], [side * 0.22, -0.2, -0.44]], 0.014, 0.014, false, K.trim);
+      ball(K, 0.024, K.ledL, [side * 0.22, -0.2, -0.44]);
+      // holographic readouts standing over each console: lit panes and the lines on them
+      K.add(new THREE.PlaneGeometry(0.14, 0.1), K.console, null, [side * 0.44, -0.12, -0.3], [-0.2, -side * 0.6, 0]);
+      for (let k = 0; k < 3; k++) box(K, 0.1, 0.004, 0.002, k === 1 ? K.ledR : K.ledL, [side * 0.437, -0.1 - k * 0.025, -0.296], [-0.2, -side * 0.6, 0]);
+    });
+    // the curved brow over the viewscreen
+    K.beam([1, 2, 3, 4, 5].map(j => wallAt(T, pts, -0.62, j, 0.93)), 0.02, 0.026, false, K.trim);
+    nose(K, [0.36, 0.14, 0.18, 1.1, 12]);
+  },
+
+  halo_seraph(K, T, { pts }) {
+    floor(K);
+    consoles(K, BY_HAND);
+    both(side => {
+      // a ring of holographic panes arched round the pilot, each lit along its edges
+      for (let k = 0; k < 3; k++) {
+        const z = -0.42 + k * 0.2,
+          a = -side * (0.55 + k * 0.15);
+        K.add(new THREE.PlaneGeometry(0.16, 0.12), K.console, null, [side * (0.46 - k * 0.02), 0.02 + k * 0.03, z], [0, a, 0]);
+        box(K, 0.17, 0.004, 0.004, K.ledL, [side * (0.46 - k * 0.02), 0.085 + k * 0.03, z], [0, a, 0]);
+      }
+      // the control spheres the pilot's hands rest in
+      ball(K, 0.036, K.trim, [side * 0.46, -0.24, -0.12]);
+      hoop(K, 0.042, 0.004, K.ledR, [side * 0.46, -0.24, -0.12], [Math.PI / 2, 0, 0]);
+    });
+    nose(K, [0.44, 0.08, 0.16, 1.6, 14]);
+  },
+
+  halo_cov_heavy(K, T, { pts }) {
+    floor(K);
+    consoles(K);
+    both(side => {
+      // two control spheres, and a bank of lit cells on each console
+      ball(K, 0.04, K.trim, [side * 0.47, -0.24, -0.1]);
+      hoop(K, 0.046, 0.005, K.ledL, [side * 0.47, -0.24, -0.1], [Math.PI / 2, 0, 0]);
+      for (let k = 0; k < 4; k++) cyl(K, 0.022, 0.022, 0.01, k % 2 ? K.ledR : K.ledL, [side * 0.49, -0.26, 0.08 + k * 0.05], [0, 0, side * 0.61], 6);
+    });
+    // the armoured bar between the two slits
+    K.beam([1, 2, 3, 4].map(j => wallAt(T, pts, -0.9, j, 0.93)), 0.03, 0.022, false, K.frame);
+    nose(K, [0.46, 0.2, 0.22, 1.5, 10]);
   }
 };
 
@@ -806,6 +1037,64 @@ export function paintWall(g, kind, W, H, [base, dark, hi], accent) {
     g.globalAlpha = 0.8;
     g.fillRect(0.08 * W, 0.695 * H, 0.3 * W, 5);
     g.globalAlpha = 1;
+  } else if (kind === 'unsc') {
+    // the UNSC's: square-cut panels, a hazard stripe along the bottom and stencilled marks
+    for (const y of [0.02, 0.5]) groove([[0, y], [1, y]], 4);
+    for (const x of [0.02, 0.36, 0.7]) groove([[x, 0.02], [x, 0.5]], 3);
+    groove([[0.5, 0.5], [0.5, 1]], 3);
+    g.save();
+    g.beginPath();
+    g.rect(0, 0.9 * H, W, 0.06 * H);
+    g.clip();
+    for (let k = -2; k < 14; k++) {
+      g.fillStyle = k % 2 ? 'rgba(20,20,16,0.85)' : accent;
+      g.globalAlpha = k % 2 ? 1 : 0.55;
+      g.beginPath();
+      g.moveTo((k / 12) * W, 0.96 * H);
+      g.lineTo(((k + 1) / 12) * W, 0.96 * H);
+      g.lineTo(((k + 1.6) / 12) * W, 0.9 * H);
+      g.lineTo(((k + 0.6) / 12) * W, 0.9 * H);
+      g.closePath();
+      g.fill();
+    }
+    g.restore();
+    g.globalAlpha = 0.5;
+    g.fillStyle = dark;
+    g.font = `bold ${Math.round(H * 0.045)}px sans-serif`;
+    g.fillText('UNSC', 0.06 * W, 0.12 * H);
+    g.fillText('M45A7', 0.74 * W, 0.62 * H);
+    g.globalAlpha = 1;
+  } else if (kind === 'covenant') {
+    // the Covenant's: one smooth sheet of alloy, a sheen across it, and lines that flow round it like script
+    const sheen = g.createLinearGradient(0, 0, W, H);
+    sheen.addColorStop(0, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.45, 'rgba(255,230,255,0.14)');
+    sheen.addColorStop(0.55, 'rgba(255,230,255,0.05)');
+    sheen.addColorStop(1, 'rgba(0,0,0,0.2)');
+    g.fillStyle = sheen;
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle = accent;
+    g.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      const y = (i + 0.5) / 3;
+      g.globalAlpha = 0.45;
+      g.beginPath();
+      g.moveTo(0, y * H);
+      g.bezierCurveTo(W * 0.25, (y - 0.12) * H, W * 0.5, (y + 0.12) * H, W, y * H);
+      g.stroke();
+      // glyphs along it
+      g.globalAlpha = 0.6;
+      for (let k = 0; k < 5; k++) {
+        const x = ((k + 0.5) / 5) * W,
+          yy = y * H + Math.sin(k * 1.7 + i) * H * 0.03;
+        g.beginPath();
+        g.moveTo(x - 6, yy + 8);
+        g.lineTo(x, yy - 8);
+        g.lineTo(x + 6, yy + 8);
+        g.stroke();
+      }
+    }
+    g.globalAlpha = 1;
   }
   wallDetail(g, kind, W, H, dark, hi, accent);
 }
@@ -816,7 +1105,7 @@ export function paintWall(g, kind, W, H, [base, dark, hi], accent) {
 function wallDetail(g, kind, W, H, dark, hi, accent) {
   const px = v => v * W,
     py = v => v * H;
-  const lit = kind === 'padding' || kind === 'inlay' ? 0.5 : 1; // (soft walls take the parts more lightly)
+  const lit = kind === 'covenant' ? 0.12 : kind === 'padding' || kind === 'inlay' ? 0.5 : 1; // (soft walls take the parts more lightly; the Covenant's have none of a human ship's)
   // hatches: a dark seam, the light along its lower edge, a rivet in each corner
   for (const [x, y, w, h] of [[0.06, 0.3, 0.2, 0.16], [0.62, 0.08, 0.26, 0.12], [0.55, 0.52, 0.16, 0.22]]) {
     g.globalAlpha = 0.6 * lit;
