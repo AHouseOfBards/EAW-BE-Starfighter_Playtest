@@ -8,7 +8,7 @@ own copy of the game.
 ## What's new in this playtest
 
 - Three Starfighter modes, Flash Action, Fleet Battle and Deep Strike, alone or online, in the base game and five mods
-  (see [Add a mod](#add-a-mod)).
+  (see [Mod support](#mod-support)).
 - Flight Academy, a solo tutorial that teaches one control at a time.
 - Starfighter AI that flies like a real pilot and scales with the difficulty you pick. The hardest, Hardcore, also has
   craft that go down in a few hits, deadly crashes and a minimal HUD.
@@ -22,6 +22,7 @@ own copy of the game.
 ## Coming next
 
 Five updates are planned after launch. The order may change as I test. Finished items stay on the list, crossed out.
+New mods have their own list under [Mod support](#mod-support).
 
 **Update 1**
 
@@ -34,14 +35,12 @@ Five updates are planned after launch. The order may change as I test. Finished 
 **Update 2**
 
 - New Mode: Aces · a one-on-one duel against another player or an AI of your choice.
-- New mods: *Age of Legends*, ~~*Awakening of the Rebellion*~~, *Revan's Revenge* and ~~*Star Wars Battlefront Commander GCW*~~.
 - Pilot stats.
 - New Flight Academy lessons.
 
 **Update 3**
 
 - New Mode: Last Stand · one squadron against endless waves.
-- New mods: *Republic at War*, *Humanity's Retaliation* and *Phoenix Rising*.
 - More scripted events in Fleet Battle.
 - Ships take visible damage as the battle goes on.
 - Spectator mode and replays.
@@ -76,7 +75,9 @@ when a new version is out.
    `C:\Program Files (x86)\Steam\steamapps\common\Star Wars Empire at War`.
 3. If your browser can't open that folder, the start page shows two other ways in, step by step.
 
-## Add a mod
+## Mod support
+
+### Supported
 
 You can play the Starfighter modes with the base game or with one of these mods:
 
@@ -87,6 +88,21 @@ You can play the Starfighter modes with the base game or with one of these mods:
 | Empire at War Remake | `...\steamapps\workshop\content\32470\1770851727` |
 | Star Wars Battlefront Commander GCW | `...\steamapps\workshop\content\32470\2712013423` |
 | Awakening of the Rebellion | `...\steamapps\workshop\content\32470\1397421866` |
+
+### Being worked on
+
+- *Age of Legends*
+- *Revan's Revenge*
+- *Republic at War*
+- *Humanity's Retaliation*
+- *Phoenix Rising*
+- *Star Wars Alliance Rebellion*
+- *Empire at War Remake* 3.5
+- *Empire at War Remake* 5.0
+- *Empire at War Remake* 4.0 with the *Clone Wars Holdout Factions* submod
+- *Awakening of the Clone Wars*
+
+### Add a mod
 
 Subscribe to the mod on Steam. On the start page, click **Add a mod folder**, pick the mod's folder and turn the mod
 on. Only factions with a full Starfighter roster are offered in the Starfighter menus.
