@@ -3914,7 +3914,15 @@ export class World {
       }
       amount = (d - took) / k;
     }
-    if (proj && target.energy && target.energy.value > 0 && proj.bool('Projectile_Does_Energy_Damage')) {
+    // (in a Starfighter mode only an ion shot drains a starfighter's power: Humanity's Retaliation's Covenant plasma
+    // cannons also do energy damage, and a craft's power would soak it up before its hull)
+    if (
+      proj &&
+      target.energy &&
+      target.energy.value > 0 &&
+      proj.bool('Projectile_Does_Energy_Damage') &&
+      !(this.starfighterMode && this.sfFighter(target) && !proj.bool('Projectile_Disables_Engines_When_Power_Drained') && !/(^|_)ION/i.test(proj.name))
+    ) {
       const k = db.damageMod(damageType, target.shieldArmor) || 1,
         d = amount * k,
         drained = Math.min(target.energy.value, d);

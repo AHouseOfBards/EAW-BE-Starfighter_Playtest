@@ -1498,8 +1498,9 @@ export const SF_FACTIONS = {
           { key: 'HR_SpecOps_Banshee_Squadron', kind: 'hero', name: 'Spec Ops Lance', role: 'Hero', desc: 'Spec Ops Sangheili in Banshees.', bp: HERO_BP_COST, hero: true }
         ],
         crafts: {
-          Seraph_Squadron: { arch: 'multirole' },
-          HR_Morsam_Seraph_Squadron: { arch: 'multirole', tweak: { sfHull: 85, sfShield: 45, sfEffSpeed: 5.2 } },
+          // (a Seraph squadron is two craft, a UNSC fighter squadron three: each Seraph carries half as much again)
+          Seraph_Squadron: { arch: 'multirole', tweak: { sfHull: 105, sfShield: 52, laserDmg: 6.2 } },
+          HR_Morsam_Seraph_Squadron: { arch: 'multirole', tweak: { sfHull: 125, sfShield: 62, laserDmg: 6.2, sfEffSpeed: 4.6 } },
           Banshee_Squadron: { arch: 'interceptor' },
           Cerastes_Squadron: { arch: 'bomber' },
           HR_Ultra_Banshee_Squadron: { arch: 'interceptor' },
@@ -1600,11 +1601,11 @@ export const SF_SOURCES = {
     factions: { REBEL: 'UNSC', EMPIRE: 'COVENANT' },
     aces: {
       HR_Noble_Six_Squadron: { from: 'B312_Squadron' }, // (its wingmen are the free Sabre)
-      HR_Chief_Broadsword_Squadron: { from: 'Broadsword_Squadron' },
+      HR_Chief_Broadsword_Squadron: { from: 'Broadsword_Squadron', count: 4 },
       HR_Morsam_Seraph_Squadron: { from: 'Seraph_Squadron' },
       HR_Ultra_Banshee_Squadron: { from: 'Banshee_Squadron' },
-      HR_Zealot_Seraph_Squadron: { from: 'Seraph_Squadron' },
-      HR_SpecOps_Banshee_Squadron: { from: 'Banshee_Squadron' }
+      HR_Zealot_Seraph_Squadron: { from: 'Seraph_Squadron', count: 4 },
+      HR_SpecOps_Banshee_Squadron: { from: 'Banshee_Squadron', count: 4 }
     }
   }
 };
@@ -1632,12 +1633,14 @@ const ACE_JOIN = '__';
 function ensureAces(source) {
   const aces = SF_SOURCES[source]?.aces;
   if (!aces || !db.derive) return source;
-  for (const [name, { from }] of Object.entries(aces)) {
+  for (const [name, { from, count }] of Object.entries(aces)) {
     if (db.type(name)) continue;
     const base = db.type(from);
     if (!base) continue;
-    const units = base.list('Squadron_Units'),
-      craft = new Map();
+    // (`count`: the ace flies with more craft than its squadron has, its last craft repeated)
+    const units = base.list('Squadron_Units').slice();
+    while (count && units.length && units.length < count) units.push(units[units.length - 1]);
+    const craft = new Map();
     for (const u of new Set(units)) {
       const t = db.type(u);
       if (t) craft.set(u, db.derive(name + ACE_JOIN + u, t).name);
