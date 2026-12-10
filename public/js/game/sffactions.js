@@ -1615,6 +1615,9 @@ export const SF_SOURCES = {
     ],
     // craftBolts: a craft gun whose shot model is only a flash at the muzzle (the RTS never shows a craft's rounds in
     // flight) gets a bolt of this colour drawn along its shot, first match by projectile name
+    // backdropSpread: its ships are about twice the base game's length, so its battle beyond lies twice as far off
+    // (sfbackdrop.js spreadBackdrop): seen from the map it looks as the base game's does, not a wall of flat pictures
+    backdropSpread: 2,
     // gunTints: the background battle's fire for each side (the Covenant is the Empire's side): its colour, and what it
     // fires (sfbackdrop.js fireStyled: 1 the UNSC's autocannons, MACs and missiles, 2 the Covenant's plasma)
     gunTints: { other: [1, 0.62, 0.22, 1], empire: [0.35, 0.65, 1, 2] },

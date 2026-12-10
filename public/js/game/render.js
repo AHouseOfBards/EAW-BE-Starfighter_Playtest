@@ -59,7 +59,7 @@ import { fitShadowToView } from './shadowfit.js';
 import { ShotModels } from './shotmodels.js';
 import { FAR_BOLT_STRIDE } from './sffarbolts.js';
 import { farGeometry } from './farmesh.js';
-import { BACKDROP_CRAFT, BACKDROP_OUTER, BACKDROP_SHIPS, SfBackdrop, layBackdrop } from './sfbackdrop.js';
+import { BACKDROP_CRAFT, BACKDROP_OUTER, BACKDROP_SHIPS, SfBackdrop, layBackdrop, spreadBackdrop } from './sfbackdrop.js';
 import { SfBackdropLink } from './sfbackdroplink.js';
 import { SfBackdropArt, backdropKinds } from './sfbackdropart.js';
 import { SF_SOURCES, sfSource } from './sffactions.js';
@@ -2930,15 +2930,25 @@ export class Renderer {
         b.mesh.layers.set(BACKDROP_LAYER);
         this.scene.add(b.mesh);
       }
-      const laid = layBackdrop(world.battleSeed >>> 0, world.min, world.max, {
-        floors: mode.mapFloors?.() || [],
-        solids: mode.mapSolids?.() || [],
-        lengths: kinds.map(k => k.map(x => x.length)),
-        fame: kinds.map(k => k.map(x => x.fame)),
-        lines: !!mode.options?.lines,
-        // (half of it: half the ships and craft, so half the fire, in the same layout)
-        ...(mode.options?.halfBackdrop ? { ships: BACKDROP_SHIPS / 2, outer: BACKDROP_OUTER / 2, craft: BACKDROP_CRAFT / 2 } : {})
-      });
+      // (a source with much longer ships lays it out as if they were the base game's, then grows it: spreadBackdrop)
+      const K = SF_SOURCES[sfSource()]?.backdropSpread || 1,
+        mx = (world.min.x + world.max.x) / 2,
+        my = (world.min.y + world.max.y) / 2,
+        inK = o => ({ ...o, x: mx + (o.x - mx) / K, y: my + (o.y - my) / K, ...(o.z != null ? { z: o.z / K } : {}), ...(o.r != null ? { r: o.r / K } : {}), ...(o.top != null ? { top: o.top / K } : {}) });
+      const laid = spreadBackdrop(
+        layBackdrop(world.battleSeed >>> 0, inK(world.min), inK(world.max), {
+          floors: (mode.mapFloors?.() || []).map(inK),
+          solids: (mode.mapSolids?.() || []).map(inK),
+          lengths: kinds.map(k => k.map(x => x.length / K)),
+          fame: kinds.map(k => k.map(x => x.fame)),
+          lines: !!mode.options?.lines,
+          // (half of it: half the ships and craft, so half the fire, in the same layout)
+          ...(mode.options?.halfBackdrop ? { ships: BACKDROP_SHIPS / 2, outer: BACKDROP_OUTER / 2, craft: BACKDROP_CRAFT / 2 } : {})
+        }),
+        mx,
+        my,
+        K
+      );
       this.sfBackdropArt = new SfBackdropArt(laid, kinds, world.min, world.max);
       // (how far it reaches from the middle of the map: the backdrop pass's far plane takes it all in)
       const mid = new THREE.Vector3((world.min.x + world.max.x) / 2, (world.min.y + world.max.y) / 2, 0);
