@@ -88,13 +88,13 @@ You can play the Starfighter modes with the base game or with one of these mods:
 | Empire at War Remake 4.0 | `...\steamapps\workshop\content\32470\1770851727` |
 | Star Wars Battlefront Commander GCW | `...\steamapps\workshop\content\32470\2712013423` |
 | Awakening of the Rebellion | `...\steamapps\workshop\content\32470\1397421866` |
+| Humanity's Retaliation (UNSC and Covenant) | `...\steamapps\workshop\content\32470\1886416517` |
 
 ### Being worked on
 
 - *Age of Legends*
 - *Revan's Revenge*
 - *Republic at War*
-- *Humanity's Retaliation*
 - *Phoenix Rising*
 - *Star Wars Alliance Rebellion*
 - *Empire at War Remake* 3.5

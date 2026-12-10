@@ -273,5 +273,13 @@ export const SHIP_GUN_FIT = {
     "transport:Gallofree_Transport": 1.1988,
     "transport:T_Imperial_Action_Transport": 3.4062,
     "transport:U_ActionIV_Freighter": 1.5745
+  },
+  "1886416517": {
+    "corvette:UNSC_HALBERD": 0.724,
+    "flagship:UNSC_AUTUMN": 0.1975,
+    "frigate:UNSC_PARIS": 0.0287,
+    "frigate:UNSC_STALWART": 0.0414,
+    "frigate:UNSC_STRIDENT": 0.0414,
+    "station:Skirmish_Rebel_Star_Base_5": 8.4792
   }
 };

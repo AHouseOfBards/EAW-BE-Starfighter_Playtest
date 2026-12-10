@@ -13,7 +13,9 @@
 // fit: each ship's damage a second at a share of 1 (dmg / k), averaged over its rows, is brought to its class's
 // target (TARGET) and kept within SPREAD of the class's middle ship. Games with no rows in OUT keep their entries.
 //
-// SWR_GAME: the game folder (else the usual Steam ones). SWR_WORKSHOP: the Workshop content folder (else the one beside
+// ORBIT: how far out from the hull the fighter circles (default 500); a game whose guns against craft all reach less
+// than that (Humanity's Retaliation's Covenant) is measured closer in. HUG=1: the fighter follows an ellipse ORBIT out
+// from the hull's length and beam, not a circle round its longest side. SWR_GAME: the game folder (else the usual Steam ones). SWR_WORKSHOP: the Workshop content folder (else the one beside
 // the game). OUT: where the measurements go (default sf-guns in the current folder). CRAFT: the fighter's type.
 // The game must be in SF_SOURCES (sffactions.js) with its ship classes in GUNS (sfshipguns.js).
 import fs from 'node:fs';
@@ -110,7 +112,8 @@ async function measure(game) {
 
   const nothing = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => undefined });
   const DT = 1 / 30,
-    D = 500,
+    D = +(process.env.ORBIT || 500),
+    HUG = process.env.HUG === '1',
     ORBITS = +(process.env.ORBITS || 2),
     STARTS = (process.env.STARTS || '0,1,2.1,3.7,5').split(',').map(Number),
     MODES = (process.env.MODES || 'flash_action,deep_strike:station,deep_strike:convoy').split(',');
@@ -210,7 +213,10 @@ async function measure(game) {
             Object.assign(f, { hyper: null, spawnProtectUntil: 0, maxHealth: 1e7, health: 1e7, maxShield: 0, shield: 0, shieldRate: 0 });
             w.reveal = true;
             w.fog = false;
-            const R = Math.max(u.hitA || 0, u.hitB || 0) + D,
+            // HUG: an ellipse D out from the hull's length and beam, for short point defence along a long hull
+            const RA = HUG ? (u.hitA || 0) + D : Math.max(u.hitA || 0, u.hitB || 0) + D,
+              RB = HUG ? (u.hitB || 0) + D : RA,
+              R = Math.sqrt((RA * RA + RB * RB) / 2),
               at = { x: u.x, y: u.y, z: u.z || 0, heading: u.heading };
             let dmg = 0;
             const damage = w.damage;
@@ -223,16 +229,22 @@ async function measure(game) {
             const secs = (ORBITS * 2 * Math.PI * R) / 150;
             let ang = start;
             for (let n = 0; n < secs * 30; n++) {
-              ang += (150 * DT) / R;
+              const lx = Math.cos(ang) * RA,
+                ly = Math.sin(ang) * RB,
+                h = HUG ? at.heading : 0,
+                fx = Math.cos(h) * lx - Math.sin(h) * ly,
+                fy = Math.sin(h) * lx + Math.cos(h) * ly,
+                dir = h + Math.atan2(Math.cos(ang) * RB, -Math.sin(ang) * RA);
+              ang += (150 * DT) / Math.hypot(Math.sin(ang) * RA, Math.cos(ang) * RB);
               Object.assign(u, at, { speed: 0 });
               u.health = u.maxHealth;
-              Object.assign(f, { x: at.x + Math.cos(ang) * R, y: at.y + Math.sin(ang) * R, z: at.z + 60, heading: ang + Math.PI / 2, pitch: 0, roll: 0, speed: 150 });
-              if (f.fstate?.quat) f.fstate.quat.set(0, 0, Math.sin((ang + Math.PI / 2) / 2), Math.cos((ang + Math.PI / 2) / 2));
+              Object.assign(f, { x: at.x + fx, y: at.y + fy, z: at.z + 60, heading: dir, pitch: 0, roll: 0, speed: 150 });
+              if (f.fstate?.quat) f.fstate.quat.set(0, 0, Math.sin(dir / 2), Math.cos(dir / 2));
               f.health = 1e7;
               w.update(DT);
               if (f.dead || u.dead) break;
             }
-            rows.push({ source, mode: what, place, cls: SG.shipClass(u), type: u.type.name, start, k: +SG.gunsVsFighter(u).toFixed(3), dmg: dmg / secs });
+            rows.push({ source, mode: what, place, cls: SG.shipClass(u), type: u.type.name, start, k: +SG.gunsVsFighter(u).toFixed(3), dmg: dmg / secs, ...(D !== 500 && { orbit: D }), ...(HUG && { hug: true }) });
           } catch (e) {
             console.log('ERR', def, what, key, start, e.message);
           }
