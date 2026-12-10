@@ -8,6 +8,7 @@ import { activePad } from './padcursor.js';
 import { SF_FACTIONS, fleetForFaction, rosterForFaction } from './sfmode.js';
 import { starfighterProfileForType } from './sfdefs.js';
 import { db } from '../gamedata.js';
+import { SF_SOURCES, sfSource } from './sffactions.js';
 import { iconUrlLarge } from '../icons.js';
 import { seconds } from './sfnotices.js';
 import { heroAbilityNames } from './sfheroabilities.js';
@@ -404,7 +405,7 @@ function factionTheme(factionName) {
 // The short name on a craft's stand-in picture, by faction table row.
 const MONOGRAM = {
   REBELLION: 'REB', EMPIRE: 'IMP', ZANN: 'ZAN', REPUBLIC: 'REP', CIS: 'CIS', HUTTS: 'HUT', NEWREPUBLIC: 'NR',
-  ERIADU: 'ERI', MALDROOD: 'MAL', PENTASTAR: 'PEN', ZSINJ: 'ZSJ', CSA: 'CSA', EOTH: 'EOTH', MANDALORIANS: 'MND', BLACK_SUN: 'BS'
+  ERIADU: 'ERI', MALDROOD: 'MAL', UNSC: 'UNSC', COVENANT: 'COV', PENTASTAR: 'PEN', ZSINJ: 'ZSJ', CSA: 'CSA', EOTH: 'EOTH', MANDALORIANS: 'MND', BLACK_SUN: 'BS'
 };
 // A faction's own colour (its Color in the game's data), lightened to read on the Hangar's dark tiles. Null if none.
 function factionAccent(factionName) {
@@ -438,6 +439,9 @@ function resolveShipMeta(entry) {
     }
     const iconName = t?.str?.('Icon_Name') || memberType?.str?.('Icon_Name') || '';
     url = iconName ? iconUrlLarge(iconName) : '';
+    // (a mod can name an icon it has not got: the source's table gives the one it has)
+    const stand = !url && iconName && SF_SOURCES[sfSource()]?.icons?.[iconName.trim().toUpperCase()];
+    if (stand) url = iconUrlLarge(stand);
   } catch {}
 
   let prof = null;

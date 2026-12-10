@@ -59,9 +59,10 @@ import { fitShadowToView } from './shadowfit.js';
 import { ShotModels } from './shotmodels.js';
 import { FAR_BOLT_STRIDE } from './sffarbolts.js';
 import { farGeometry } from './farmesh.js';
-import { BACKDROP_CRAFT, BACKDROP_OUTER, BACKDROP_SHIPS, SfBackdrop, layBackdrop } from './sfbackdrop.js';
+import { BACKDROP_CRAFT, BACKDROP_OUTER, BACKDROP_SHIPS, SfBackdrop, layBackdrop, spreadBackdrop } from './sfbackdrop.js';
 import { SfBackdropLink } from './sfbackdroplink.js';
 import { SfBackdropArt, backdropKinds } from './sfbackdropart.js';
+import { SF_SOURCES, sfSource } from './sffactions.js';
 import { LaserBatch } from './laser.js';
 import { engineNozzlesForUnit, starfighterProfileForType } from './sfdefs.js';
 import { TractorBeams } from './tractorbeam.js';
@@ -402,6 +403,8 @@ export class CameraRig {
   }
 }
 
+// An engine effect's ring sprites (sffactions' sources: HR's OotF_UNSC_Engine_Blue_Ring), left out where it is carried.
+const ENGINE_RING = /RING/i;
 const RING_GRID = 8,
   RING_GRID_BIG = 32,
   RING_BIG = 80;
@@ -1940,7 +1943,14 @@ export class Renderer {
         );
       },
       // (carried with the craft in the Starfighter modes; trailing behind it elsewhere, as the game draws them)
-      { points: u.proxyPoints(px), basis: u.proxyBasis(px), local: !!u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)) }
+      // (a ring sprite in such an effect, which the game trails out behind as a glowing tube, would sit round the
+      // nozzle as a ring when carried: Humanity's Retaliation's ships' engines)
+      {
+        points: u.proxyPoints(px),
+        basis: u.proxyBasis(px),
+        local: !!u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)),
+        drop: u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)) ? ENGINE_RING : null
+      }
     );
     px.engine = /engine/i.test(px.name) || (!!u.world?.starfighterMode && /^pe_/i.test(px.name));
     px.sys = sys;
@@ -2468,6 +2478,9 @@ export class Renderer {
         // (a mod's starfighter torpedo model is a dark ball its particles glow around, which would hide the glow below)
         const craftOrdnance = !!(p.missile && world?.starfighterMode && !p.hidden && p.from?.isFighter);
         if (look) {
+          // (a mod craft gun's model may be only a muzzle flash: its source gives it a bolt to fly as, sffactions.js)
+          if (P._sfBolt && world?.starfighterMode && !p.missile && !p.hidden && (!cullShots || shotShown(p.x, p.y, p.z, p.length + p.width * laserGrow)))
+            kites.add(p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, p.length, p.width, P._sfBolt);
           if (look.parts.length && !(craftOrdnance && /TORP/i.test(P.name)) && (!cullShots || shotShown(p.x, p.y, p.z, look.reach * p.def._shotModel.scale * (p.vfx || 1))))
             this.shotModels.add(
               this.shotModels.partsAt(look, p.age || 0),
@@ -2533,7 +2546,9 @@ export class Renderer {
             y = f[k + 1] + f[k + 4] * a,
             z = f[k + 2] + f[k + 5] * a,
             look = sm.lookOf(P);
-          if (look) {
+          // (a mod's shot model may be particles only, with no core to draw thin: its source's tint flies instead)
+          const tint = look && !look.core.length ? P._sfBolt || P._sfTint : null;
+          if (look && !tint) {
             if (!look.core.length) continue;
             const sc = P._shotModel.scale * f[k + 10];
             if (cullShots) {
@@ -2564,7 +2579,7 @@ export class Renderer {
               )
                 continue;
             }
-            const L = LaserBatch.lookOf(P);
+            const L = tint || LaserBatch.lookOf(P);
             (L.kite ? kites : pills).add(x, y, z, f[k + 11], f[k + 12], f[k + 13], l, w, L);
           }
         }
@@ -2924,20 +2939,36 @@ export class Renderer {
         b.mesh.layers.set(BACKDROP_LAYER);
         this.scene.add(b.mesh);
       }
-      const laid = layBackdrop(world.battleSeed >>> 0, world.min, world.max, {
-        floors: mode.mapFloors?.() || [],
-        solids: mode.mapSolids?.() || [],
-        lengths: kinds.map(k => k.map(x => x.length)),
-        fame: kinds.map(k => k.map(x => x.fame)),
-        lines: !!mode.options?.lines,
-        // (half of it: half the ships and craft, so half the fire, in the same layout)
-        ...(mode.options?.halfBackdrop ? { ships: BACKDROP_SHIPS / 2, outer: BACKDROP_OUTER / 2, craft: BACKDROP_CRAFT / 2 } : {})
-      });
+      // (a source with much longer ships lays it out as if they were the base game's, then grows it: spreadBackdrop)
+      const K = SF_SOURCES[sfSource()]?.backdropSpread || 1,
+        mx = (world.min.x + world.max.x) / 2,
+        my = (world.min.y + world.max.y) / 2,
+        inK = o => ({ ...o, x: mx + (o.x - mx) / K, y: my + (o.y - my) / K, ...(o.z != null ? { z: o.z / K } : {}), ...(o.r != null ? { r: o.r / K } : {}), ...(o.top != null ? { top: o.top / K } : {}) });
+      const laid = spreadBackdrop(
+        layBackdrop(world.battleSeed >>> 0, inK(world.min), inK(world.max), {
+          floors: (mode.mapFloors?.() || []).map(inK),
+          solids: (mode.mapSolids?.() || []).map(inK),
+          lengths: kinds.map(k => k.map(x => x.length / K)),
+          fame: kinds.map(k => k.map(x => x.fame)),
+          lines: !!mode.options?.lines,
+          // (half of it: half the ships and craft, so half the fire, in the same layout)
+          ...(mode.options?.halfBackdrop ? { ships: BACKDROP_SHIPS / 2, outer: BACKDROP_OUTER / 2, craft: BACKDROP_CRAFT / 2 } : {})
+        }),
+        mx,
+        my,
+        K
+      );
       this.sfBackdropArt = new SfBackdropArt(laid, kinds, world.min, world.max);
       // (how far it reaches from the middle of the map: the backdrop pass's far plane takes it all in)
       const mid = new THREE.Vector3((world.min.x + world.max.x) / 2, (world.min.y + world.max.y) / 2, 0);
       this.sfBackdropBall = new THREE.Sphere(mid, Math.max(0, ...laid.ships.map(q => Math.hypot(q.x - mid.x, q.y - mid.y, q.z) + q.length + (q.far || 0))));
-      const tints = teams.map((t, i) => (/EMPIRE|IMPERIAL|WARLORD/i.test(t?.factionName || t?.faction || '') ? [0.25, 1, 0.3] : i ? [0.35, 0.55, 1] : [1, 0.25, 0.18]));
+      // (a source whose guns are not lasers gives each side's colour: sffactions.js gunTints)
+      const own = SF_SOURCES[sfSource()]?.gunTints;
+      const tints = teams.map((t, i) => {
+        const empire = /EMPIRE|IMPERIAL|WARLORD/i.test(t?.factionName || t?.faction || '');
+        if (own) return own[empire ? 'empire' : 'other'];
+        return empire ? [0.25, 1, 0.3] : i ? [0.35, 0.55, 1] : [1, 0.25, 0.18];
+      });
       this.sfBackdrop = new SfBackdrop(laid, glows, bolts, tints, smoke);
       // (its glows, bolts and smoke worked out on a thread of their own: ?nobdthread keeps them on the page)
       if (!NO_BD_THREAD) this.sfBackdropLink = new SfBackdropLink(this.sfBackdrop, laid, tints);
