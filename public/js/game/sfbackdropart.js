@@ -120,8 +120,11 @@ export function packTiles(tiles, width, band, bands) {
 
 export class SfBackdropArt {
   // `kinds`: each side's (backdropKinds), which the ships of `laid` name by side and number. `min`, `max`: the map's bounds.
-  constructor(laid, kinds, min, max) {
+  constructor(laid, kinds, min, max, { nearLeast = 0 } = {}) {
     this.ships = laid.ships;
+    // (this many of the largest are models whatever their triangles: a source whose models are heavy, sffactions.js
+    // backdropNear)
+    this.nearLeast = nearLeast;
     this.grown = laid.scale || 1; // (sfbackdrop.js spreadBackdrop)
     this.kinds = kinds;
     this.min = min;
@@ -509,7 +512,7 @@ export class SfBackdropArt {
       let triangles = 0;
       for (const [, tile] of large) {
         if (want.size >= NEAR_MOST) break;
-        if (triangles + tile.kind.triangles > NEAR_TRIANGLES) continue;
+        if (triangles + tile.kind.triangles > NEAR_TRIANGLES && want.size >= this.nearLeast) continue;
         triangles += tile.kind.triangles;
         want.add(tile);
       }
