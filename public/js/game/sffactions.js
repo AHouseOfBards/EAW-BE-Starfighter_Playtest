@@ -1479,7 +1479,7 @@ export const SF_FACTIONS = {
         capital: [['COVN_CCS', 2], ['COVN_RCS', 1]],
         cruiser: ['COVN_CPV'],
         frigate: ['COVN_CAR'],
-        escortFrigate: ['COVN_CAR'],
+        escortFrigate: ['COVN_CRS'],
         carrier: ['COVN_DDS'],
         corvette: ['COVN_CRS', 'COVN_SDV'],
         convoy: ['COVN_CRS'],
@@ -1593,6 +1593,8 @@ export const SF_SOURCES = {
   [HR]: {
     label: "Humanity's Retaliation",
     marker: 'UNSC_INFINITY',
+    // (its ships' heavy guns may not fire at craft in the mod: sfshipguns.js lets them in the Starfighter modes)
+    gunsAtCraft: true,
     speedScale: 0.4,
     modelMetres: 2,
     factions: { REBEL: 'UNSC', EMPIRE: 'COVENANT' },

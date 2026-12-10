@@ -91,8 +91,12 @@ Start from each station's `Tactical_Buildable_Objects_Multiplayer`, then follow 
 - **Categories.** FotR's Venator and Providence are `Frigate`. TR can file an MC80 as `Frigate` with a capital
   `Ship_Class`. Compare hull length, role, hull and shields, and guns. Some mods also give corvettes `FIGHTER_LOCOMOTOR`
   in `<SpaceBehavior>` so they bank in RTS (Battlefront Commander GCW's `Corellian_Corvette`). In Starfighter modes
-  `sim.js` (`Unit.isFighter`) excludes `CORVETTE`, `FRIGATE`, `CAPITAL` and `SUPER` categories from `isFighter` so they
-  remain fleet ships while plain RTS stays unchanged.
+  `sim.js` (`sfShipOnFighterLocomotor()`, used by `Unit.isFighter` and `spawn()`) treats `CORVETTE`, `FRIGATE`, `CAPITAL`
+  and `SUPER` categories as ships: no fighter, spawned alone rather than in a squadron of one, so the mode can place
+  them (Humanity's Retaliation's Covenant CRS). Plain RTS stays unchanged.
+- **Very large Starbases.** A unit lists enemies within its longest gun's reach of its middle. A Starbase lists them
+  within that reach of any part of its hull (`scanRange()` in `scanjobs.js`): Humanity's Retaliation's Covenant
+  Starbase is wider than its guns reach.
 
 ### Read the mod's scripts
 
@@ -644,8 +648,10 @@ tool's header). Re-measure after the mod updates its ships.
 (`Fire_Category_Restrictions`), so only its point defence counts against a fighter, and `matchShip()` shortens that
 point defence along with the ship's other guns. A ship that measures 0 keeps its unscaled guns. Humanity's
 Retaliation's Covenant ships carry two to ten pulse lasers that reach under 300 once matched, so nearly all measure
-0, even with the fighter hugging the hull (`HUG=1 ORBIT=150`). Decide per mod whether that is the mod's design to keep
-or a gap to fill.
+0, even with the fighter hugging the hull (`HUG=1 ORBIT=150`). For such a mod, set `gunsAtCraft: true` on its
+`SF_SOURCES` entry: in the Starfighter modes its ships' guns may then fire at fighters and bombers
+(`freeGunsAtCraft()` in `sfshipguns.js`, from `matchShip()` and `matchStation()`), so the fit can bring each ship to
+its class's threat. Torpedoes and missiles keep their restrictions. Measure after setting it.
 
 In Git Bash, from the probe folder:
 
