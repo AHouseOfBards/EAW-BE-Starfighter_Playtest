@@ -9,6 +9,7 @@ import { guideOrdnance } from './sfordnance.js';
 import { crash } from './sfcrash.js';
 import { showSeismic } from './sfheroabilities.js';
 import { fireSound, weaponFireSound } from './weaponswap.js';
+import { sfGunSound } from './sfvoice.js';
 import { normalizeFighterStats, normalizeLaunched, rosterForFaction } from './sfstats.js';
 import { sfShipGrowth, sfWeaponVfx } from './sfshipscale.js';
 import { BOLTS_BYTES, FarBolts } from './sffarbolts.js';
@@ -901,7 +902,7 @@ export const clientMethods = {
     // (a craft or ship whose weapons are hardpoints, as most of a mod's are, is heard by the hardpoint's own sound)
     const hp = from?.hardpoints?.find(h => h.proj === def);
     if (made.missile && from && w.viewerSees(from)) {
-      const sfx = (hp ? weaponFireSound(from.type, hp) : fireSound(from.type, def)) || (from.isFighter && 'Unit_Torpedo_Fire');
+      const sfx = sfGunSound(hp ? weaponFireSound(from.type, hp) : fireSound(from.type, def)) || (from.isFighter && 'Unit_Torpedo_Fire');
       if (sfx) {
         w.audio.reachNext = sfShipGrowth(from);
         w.audio.play(sfx, x, y, undefined, z);
@@ -911,9 +912,10 @@ export const clientMethods = {
       if (!(from.netSfxAt > w.time - 0.08)) {
         from.netSfxAt = w.time;
         // (a craft's main laser that is none of its hardpoints' is heard by its guns')
-        const sfx =
+        const sfx = sfGunSound(
           (hp ? weaponFireSound(from.type, hp) : from.weapon?.fireSfx || fireSound(from.type, def)) ||
-          (from.isFighter && from.hardpoints?.find(h => h.isWeapon && h.fireSfx && isGun(h.proj))?.fireSfx);
+            (from.isFighter && from.hardpoints?.find(h => h.isWeapon && h.fireSfx && isGun(h.proj))?.fireSfx)
+        );
         if (sfx) {
           w.audio.reachNext = sfShipGrowth(from);
           w.audio.playFrom(from, sfx, x, y, z);

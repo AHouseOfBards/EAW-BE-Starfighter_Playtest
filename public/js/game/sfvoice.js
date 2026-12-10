@@ -19,6 +19,17 @@ export function craftVoice(type, tag) {
   return (other && db.type(other)?.str(tag)) || '';
 }
 
+// A gun's sound in the Starfighter modes, never a voice line: a mod can give a craft's guns its attack call (Humanity's
+// Retaliation's Sabre has SFXEvent_Fire Unit_Attack_UNSC_Sabre), which would then speak at every shot. '' for one.
+export function sfGunSound(name) {
+  if (!name) return '';
+  const ev = db.sfx.get(String(name).trim().toUpperCase());
+  if (!ev) return name;
+  if (ev.bool('Is_Unit_Response_VO') || ev.bool('Is_HUD_VO') || ev.bool('Is_Ambient_VO')) return '';
+  const all = [...ev.list('Samples'), ...ev.list('Pre_Samples')];
+  return all.some(s => /[\\/]Voices?[\\/]|_ENG\.wav$/i.test(s)) ? '' : name;
+}
+
 // A side's own lines for winning and losing, by identity, where its faction borrows another side's announcer.
 const OWN_END = {
   CIS: ['CIS_Battle_Victory', 'CIS_Battle_Lost'],
