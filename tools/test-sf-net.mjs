@@ -386,7 +386,8 @@ async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'E
       JSON.stringify({
         // (the dead are only waiting to be cleared away; one that dies here is missing afterwards)
         units: C.units.filter(u => !u.dead && !leaving.has(u.id)).map(u => [u.id, r(u.health), r(u.shield), (u.hardpoints || []).map(h => [!!h.alive, r(h.health)]), u.statuses?.length || 0]),
-        squads: C.squads.filter(q => !leaving.has(q.id)).map(q => [q.id, !!q.dead, q.fighters.length]),
+        // (as with ships: a squadron already lost is only waiting to be cleared away; one lost here is missing after)
+        squads: C.squads.filter(q => !q.dead && !leaving.has(q.id)).map(q => [q.id, q.fighters.length]),
         players: C.players.map(p => [p.id, p.team?.id, p.credits, JSON.stringify(p.stats || {})]),
         mode: [...modeFlat(C.starfighterMode)].filter(([k]) => !QUIET_MODE.has(k.split('|').pop()))
       });
@@ -654,7 +655,8 @@ for (const [kind, map, opts] of [
           what = `${kind}, ${relay ? 'relay' : 'direct'}, ${hot ? 'joined with the battle on' : 'seated in the countdown'}`;
         assert.ok(r.clientNet.ready && r.seat, `${what}: the page came in, with a seat`);
         assert.ok(r.squad && !r.squad.dead, `${what}: the host has the pilot's squadron in the air`);
-        assert.equal(r.asked, hot, `${what}: ${hot ? 'the pilot picked a craft' : 'the host launched the pilot, who did not pick'}`);
+        // (nothing launches a pilot who picked nothing: in the countdown the pick is held, and flown in at the start)
+        assert.ok(r.asked, `${what}: ${hot ? 'the pilot picked a craft' : 'the pilot picked a craft, held until the start'}`);
         assert.equal(r.ui.direct?.id, r.squad.id, `${what}: and the page flies it (${r.spawned})`);
         assert.equal(r.spawned.length, 1, `${what}: once`);
       }
