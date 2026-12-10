@@ -30,7 +30,7 @@ import {
 } from './sfdogfightai.js';
 import { FOTG_XWING_PHYSICS, playerPhysicsForShip } from './sfplayerflight.js';
 import { squadSizeFor, sfCraftFlight, sfIonOnly, sfRoleBall, SF_ACCEL } from './sfdefs.js';
-import { craftVoice, sfGunSound } from './sfvoice.js';
+import { craftVoice, sfGunReach, sfGunSound } from './sfvoice.js';
 import { stepBattlefrontFlight, setPlayerZLeash } from './sfflight.js';
 import { wrapAngle as wrapAngleShared } from './fighterflight.js';
 import { hardpointModes, hardpointDelays, modeAllows, modeDelay, rechargeDelay } from './firemodes.js';
@@ -6727,10 +6727,11 @@ export class World {
             )
           )
             this.spendShot(u, w);
-          const sfx = this.starfighterMode ? sfGunSound(fireSound(u.type, w.proj)) : fireSound(u.type, w.proj);
+          const sfx = this.starfighterMode ? sfGunSound(fireSound(u.type, w.proj), w.proj) : fireSound(u.type, w.proj);
           if (sfx && w.pulsesLeft === w.pulses && this.viewerSees(u)) {
             // (a fleet ship drawn larger in a starfighter mode is heard as much further off: sfShipGrowth)
-            if (this.starfighterMode) this.audio.reachNext = sfShipGrowth(u);
+            // (and at least as far as the base game's guns: sfGunReach)
+            if (this.starfighterMode) this.audio.reachNext = sfShipGrowth(u) * sfGunReach(sfx);
             this.audio.play(sfx, x, y, undefined, u.z);
           }
         }
@@ -10137,7 +10138,7 @@ export class World {
             st.torpCd = phys.torpReload || 7.0;
             D.fireTorp = false;
             D.torpDumbfire = false;
-            const sfx = sfGunSound(fireSound(u.type, torpProj)) || 'Unit_Torpedo_Fire';
+            const sfx = sfGunSound(fireSound(u.type, torpProj), torpProj) || 'Unit_Torpedo_Fire';
             if (sfx && this.viewerSees(u)) this.audio.play(sfx, x, y, undefined, u.z);
             this.pilotNote(u, 'sbfTorp', { ammo: st.torpAmmo, reload: st.torpCd });
           }
@@ -10389,7 +10390,7 @@ export class World {
       })
     ) {
       st.autoTurretCd = isFalcon ? SF_LASER_TURRET_EVERY : SF_ION_TURRET_EVERY;
-      const sfx = sfGunSound(fireSound(u.type, turretProj));
+      const sfx = sfGunSound(fireSound(u.type, turretProj), turretProj);
       if (sfx && this.viewerSees(u)) this.audio.play(sfx, u.x, u.y, undefined, u.z);
     }
   }
@@ -10712,14 +10713,17 @@ export class World {
     if (!w.alt && heatShot(this, u, w.proj)) this.pilotNote(u, 'sbfGunsHot', {});
     if (!isPlayer) this.spendShot(u, w);
     // (a craft whose guns are hardpoints, as most of a mod's are, is heard by its hardpoint's sound)
-    const sfx = sfGunSound(weaponFireSound(u.type, w));
+    const sfx = sfGunSound(weaponFireSound(u.type, w), w.proj);
     if (sfx && first && this.viewerSees(u)) {
       // The pilot's own guns are heard from the camera behind them at least as far as the base game's fighter guns are
       // (a mod's may fade within a few lengths of the craft).
       if (u.id === this.possessedEntityId) {
         const sat = db.sfx.get(sfx.trim().toUpperCase())?.num('Volume_Saturation_Distance', OWN_GUN_REACH) || OWN_GUN_REACH;
         this.audio.playHigh(sfx, x, y, u.z, Math.max(1, OWN_GUN_REACH / sat));
-      } else this.audio.play(sfx, x, y, undefined, u.z);
+      } else {
+        this.audio.reachNext = sfGunReach(sfx);
+        this.audio.play(sfx, x, y, undefined, u.z);
+      }
     }
     return true;
   }

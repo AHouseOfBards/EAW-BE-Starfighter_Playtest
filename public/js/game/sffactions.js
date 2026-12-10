@@ -1621,6 +1621,12 @@ export const SF_SOURCES = {
     // gunTints: the background battle's fire for each side (the Covenant is the Empire's side): its colour, and what it
     // fires (sfbackdrop.js fireStyled: 1 the UNSC's autocannons, MACs and missiles, 2 the Covenant's plasma)
     gunTints: { other: [1, 0.62, 0.22, 1], empire: [0.35, 0.65, 1, 2] },
+    // gunSounds: a gun's sound where the mod gives it none it has (its craft name the base game's Unit_Y_Wing_Fire,
+    // and the Sabre its attack call): sfvoice.js sfGunSound, first match by projectile name
+    gunSounds: [
+      [/COVIE_FIGHTER_PLASMA|BANSHEE/i, 'Unit_Ion_Fire'],
+      [/^PROJ_UNSC_(ASWAC|M2056|110MM|120MM)/i, 'Unit_UNSC_Machinegun_Fighter']
+    ],
     // shotTints: the colour a ship's shot is drawn in far off, where its particles are not (sffarbolts.js)
     shotTints: [
       [/COV|PLASMA|PULSE_LASER|FUEL_?ROD|SDV/i, [110, 190, 255]],
