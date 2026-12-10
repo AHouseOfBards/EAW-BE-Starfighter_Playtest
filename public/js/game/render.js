@@ -403,6 +403,8 @@ export class CameraRig {
   }
 }
 
+// An engine effect's ring sprites (sffactions' sources: HR's OotF_UNSC_Engine_Blue_Ring), left out where it is carried.
+const ENGINE_RING = /RING/i;
 const RING_GRID = 8,
   RING_GRID_BIG = 32,
   RING_BIG = 80;
@@ -1941,7 +1943,14 @@ export class Renderer {
         );
       },
       // (carried with the craft in the Starfighter modes; trailing behind it elsewhere, as the game draws them)
-      { points: u.proxyPoints(px), basis: u.proxyBasis(px), local: !!u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)) }
+      // (a ring sprite in such an effect, which the game trails out behind as a glowing tube, would sit round the
+      // nozzle as a ring when carried: Humanity's Retaliation's ships' engines)
+      {
+        points: u.proxyPoints(px),
+        basis: u.proxyBasis(px),
+        local: !!u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)),
+        drop: u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)) ? ENGINE_RING : null
+      }
     );
     px.engine = /engine/i.test(px.name) || (!!u.world?.starfighterMode && /^pe_/i.test(px.name));
     px.sys = sys;
