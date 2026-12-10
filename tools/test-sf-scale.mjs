@@ -18,14 +18,15 @@ const FOTR = '1976399102',
   TR = '1125571106',
   EAWR = '1770851727',
   BFC = '2712013423',
-  AOTR = '1397421866';
+  AOTR = '1397421866',
+  HR = '1886416517';
 
 const GAME = process.argv[2];
 if (!GAME) {
   // one process per game: its data is loaded once per process
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
+  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR, HR].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf scale: ok (${have.join(', ')})`);
   process.exit(0);
@@ -76,7 +77,8 @@ function battle(map, facs, seed = 5, options = {}) {
 const maps = {};
 for (const size of ['large', 'huge', 'massive']) maps[size] = await loadMap(dynamicName(size, 7));
 
-// 1. Starfighters.
+// 1. Starfighters. (Humanity's Retaliation's C709 Longsword is a 64 m interceptor, 74 m across its wings.)
+const BIG_CRAFT = new Set(['unsc_longsword.alo']);
 const metres = new Map();
 {
   const { w } = battle(maps.large, factions.slice(0, 2));
@@ -87,13 +89,13 @@ const metres = new Map();
       for (const u of q.fighters || [q]) {
         const name = u.type.name,
           longest = Math.max(size(u, 'x'), size(u, 'y'), size(u, 'z'));
-        assert(u.isFighter && longest > 5 * UNITS_PER_METRE && longest < 60 * UNITS_PER_METRE, `${name} is ${(longest / UNITS_PER_METRE).toFixed(1)} m`);
+        assert(u.isFighter && longest > 5 * UNITS_PER_METRE && longest < (BIG_CRAFT.has(u.type.str('Space_Model_Name').toLowerCase()) ? 80 : 60) * UNITS_PER_METRE, `${name} is ${(longest / UNITS_PER_METRE).toFixed(1)} m`);
         // the same rule for how near a shot must pass, for every craft
         assert(u.collBall >= 14 && u.collBall <= Math.max(26, longest * 0.55 + 1e-6), `${name}: hit within ${u.collBall.toFixed(1)}`);
         // (a mod's craft takes the sphere of the base craft of its role, which still takes in its whole hull)
         if (sfRoleBall(u.type)) assert(u.collBall >= longest * 0.5 - 1e-6, `${name}: hit anywhere on its hull`);
         else assert(u.collBall >= Math.min(26, longest) - 1e-6, `${name}: hit anywhere near its hull`);
-        assert(u.craftSize > 0.3 && u.craftSize < 5);
+        assert(u.craftSize > 0.3 && u.craftSize < (BIG_CRAFT.has(u.type.str('Space_Model_Name').toLowerCase()) ? 6 : 5));
         metres.set(u.type.str('Space_Model_Name').toLowerCase(), ['x', 'y', 'z'].map(a => size(u, a) / UNITS_PER_METRE));
       }
     }
@@ -125,7 +127,13 @@ const metres = new Map();
     'ga_awing.alo': [1, 6.9],
     'rv_y_wing.alo': [1, 23.4],
     'ev_tie_interceptor_e.alo': [1, 9.2],
-    'bs_slave1_space.alo': [2, 21.5]
+    'bs_slave1_space.alo': [2, 21.5],
+    'unsc_sabre.alo': [1, 24.6],
+    'unsc_broad.alo': [1, 20.2],
+    'unsc_longsword.alo': [1, 64.1],
+    'covn_seraph_2.alo': [1, 23.9],
+    'covn_banshee.alo': [1, 10.9],
+    'covn_cerastes.alo': [1, 41]
   };
   let found = 0;
   for (const [m, [axis, want]] of Object.entries(known)) {
@@ -154,7 +162,7 @@ for (const f of fleets) {
   const line = Math.max(...f.ships.capital.map(e => area(entry(e))));
   for (const e of f.ships.command) assert(area(entry(e)) > line * 2.5, `${entry(e)} dwarfs the ${f.identity} battle line (${(area(entry(e)) / line).toFixed(1)} times)`);
 }
-if (GAME !== FOTR) {
+if (GAME !== FOTR && GAME !== HR) {
   const exec = ruler.hullOf(GAME === 'base' || GAME === BFC ? 'Executor_Super_Star_Destroyer' : GAME === AOTR ? 'E_Executor_Star_Destroyer' : 'Executor_Star_Dreadnought').hx * 2,
     isd = ruler.hullOf(GAME === TR ? 'Skirmish_Imperial_I_Star_Destroyer' : GAME === BFC ? 'Star_Destroyer_I' : GAME === AOTR ? 'E_Imperial_Star_Destroyer_1' : 'Star_Destroyer').hx * 2,
     xwing = (metres.get('rv_xwing.alo') || metres.get('rebel_x_wing.alo') || metres.get('rv_x_wing.alo'))[1] * UNITS_PER_METRE;

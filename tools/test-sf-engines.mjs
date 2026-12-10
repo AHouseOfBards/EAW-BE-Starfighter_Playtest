@@ -18,14 +18,15 @@ const FOTR = '1976399102',
   TR = '1125571106',
   EAWR = '1770851727',
   BFC = '2712013423',
-  AOTR = '1397421866';
+  AOTR = '1397421866',
+  HR = '1886416517';
 
 const GAME = process.argv[2];
 if (!GAME) {
   // one process per game: its data is loaded once per process
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
+  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR, HR].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf engines: ok (${have.join(', ')})`);
   process.exit(0);
@@ -177,6 +178,18 @@ const known = {
     U_Skipray: [1, 'proxy'],
     Slave_I: [7, 'proxy'],
     Millennium_Falcon: [12, 'proxy']
+  },
+  [HR]: {
+    Sabre: [4, 'proxy'],
+    Broadsword: [2, 'proxy'],
+    Baselard: [1, 'proxy'],
+    Shortsword: [3, 'proxy'],
+    Longsword: [4, 'proxy'],
+    Late_Longsword: [2, 'proxy'],
+    Seraph: [1, 'proxy'],
+    Banshee: [2, 'proxy'],
+    Cerastes: [3, 'proxy'],
+    Tarasque: [2, 'proxy']
   }
 }[GAME];
 for (const [name, want] of Object.entries(known)) {
@@ -217,7 +230,8 @@ const cards = {
   [FOTR]: { Eta2_Actis: [[2], [1]] },
   [EAWR]: {},
   [BFC]: {},
-  [AOTR]: {}
+  [AOTR]: {},
+  [HR]: {}
 }[GAME];
 for (const [name, [inMode, elsewhere]] of Object.entries(cards)) {
   assert.deepEqual(corners(craft.get(name), true), inMode, `${name}'s corners in a Starfighter mode`);
