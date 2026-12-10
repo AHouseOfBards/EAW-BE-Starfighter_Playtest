@@ -82,6 +82,7 @@ import { playerSpecial, specialTargets } from './superweapon.js';
 import { spaceBarWidth } from './healthbars.js';
 import { officerForFaction } from './sffactions.js';
 import { AT_SLACK, shownAt } from './unitposes.js';
+import { escapeStoryCutscene } from './cutsceneskip.js';
 // game and mod text goes into markup escaped, so a unit name can't carry HTML
 const html = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -702,10 +703,10 @@ export class UI {
     }
     if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
     const game = this.game;
+    const storyEscape = () => (game.scripts ? game.scripts.storyEscape() : !!game.storyEscape?.());
     if (
       e.code === 'Escape' &&
-      (game.controlsLocked || game.tacticalCinematics?.on || game.tacticalMovies?.active) &&
-      (game.scripts ? game.scripts.storyEscape() : !!game.storyEscape?.())
+      escapeStoryCutscene(game, storyEscape)
     ) {
       e.preventDefault();
       return;
