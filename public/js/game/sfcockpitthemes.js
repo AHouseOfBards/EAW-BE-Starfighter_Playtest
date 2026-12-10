@@ -215,7 +215,7 @@ export const THEMES = {
     square: 2.6,
     rake: 0.3,
     rings: [[-1.02, 0.4, 0.44, 0.1], [-0.6, 0.52, 0.58, 0.04], [-0.18, 0.58, 0.62, 0.02], [0.22, 0.58, 0.6, 0], [0.5, 0.5, 0.52, 0], [0.64, 0.32, 0.34, 0]],
-    glass: (i, up) => i < 3 && up > -0.3,
+    glass: (i, up) => (i === 0 && up > -0.25) || (i === 1 && up > -0.25 && up < 0.85) || (i === 2 && up > -0.1 && up < 0.6),
     frames: [0.032, 0.03]
   },
   // The Broadsword: one wide wrap of glass under a curved arch, low blue screens
@@ -370,7 +370,9 @@ class Faces {
       ax = Math.abs(n.x),
       ay = Math.abs(n.y),
       az = Math.abs(n.z);
-    const at = p => (ay >= ax && ay >= az ? [p[0], p[2]] : ax >= az ? [p[2], p[1]] : [p[0], p[1]]);
+    // (a side wall's texture runs front to back on one side and back to front on the other, so marks on it never read mirrored)
+    const flip = a[0] + c[0] < 0 ? -1 : 1;
+    const at = p => (ay >= ax && ay >= az ? [p[0], p[2]] : ax >= az ? [p[2] * flip, p[1]] : [p[0], p[1]]);
     for (const p of [a, b, c, a, c, d]) this.uv.push(...at(p).map(v => v * 1.5));
   }
   tri(a, b, c) {
@@ -765,6 +767,7 @@ const INSIDE = {
     both(side => {
       // a green screen in a hooded pod each side of the dashboard, red caution buttons under it
       box(K, 0.17, 0.13, 0.08, K.dash, [side * 0.41, -0.11, -0.6], [-0.1, -side * 0.35, 0]);
+      box(K, 0.07, 0.16, 0.05, K.frame, [side * 0.42, -0.25, -0.61], [0, -side * 0.35, 0]);
       K.add(new THREE.PlaneGeometry(0.14, 0.1), K.console, null, [side * 0.395, -0.106, -0.558], [-0.1, -side * 0.35, 0]);
       box(K, 0.18, 0.012, 0.09, K.trim, [side * 0.41, -0.04, -0.6], [-0.1, -side * 0.35, 0]);
       for (let k = 0; k < 2; k++) cyl(K, 0.016, 0.016, 0.012, k ? K.ledR : K.trim, [side * (0.37 + k * 0.05), -0.2, -0.56], [Math.PI / 2 - 0.2, 0, 0], 12);
@@ -781,15 +784,16 @@ const INSIDE = {
     throttle(K);
     // the arch over the canopy, and a lit edge under it
     K.beam([0, 1, 2, 3, 4, 5, 6].map(j => wallAt(T, pts, -0.42, j, 0.95)), 0.026, 0.03, false, K.frame);
-    K.beam([1, 2, 3, 4, 5].map(j => wallAt(T, pts, -0.4, j, 0.92)), 0.004, 0.004, false, K.ledL, true);
     both(side => {
       // low blue screens set in the sills
       for (let k = 0; k < 2; k++) {
         box(K, 0.07, 0.09, 0.1, K.dash, [side * 0.47, -0.22, -0.46 + k * 0.13], [0, 0, side * 0.5]);
         K.add(new THREE.PlaneGeometry(0.08, 0.06), K.console, null, [side * 0.438, -0.2, -0.46 + k * 0.13], [0, side * Math.PI / 2, side * 0.5]);
       }
-      // orange grab handles on the arch
-      box(K, 0.014, 0.1, 0.02, K.trim, [side * 0.56, 0.05, -0.4], [0, 0, side * 0.4]);
+      // orange grab handles hung from the arch
+      const at = wallAt(T, pts, -0.42, side > 0 ? 1 : 4, 0.9);
+      box(K, 0.08, 0.014, 0.02, K.trim, [at[0], at[1] - 0.04, at[2]], [0, 0, -side * 0.8]);
+      for (const e of [-1, 1]) box(K, 0.01, 0.04, 0.012, K.frame, [at[0] + e * 0.028 * Math.cos(0.8), at[1] - 0.02 - side * e * 0.028 * Math.sin(0.8), at[2]], [0, 0, -side * 0.8]);
     });
     nose(K, [0.4, 0.16, 0.2, 1.4, 12]);
   },
@@ -805,7 +809,7 @@ const INSIDE = {
     both(side => {
       for (let k = 0; k < 4; k++) box(K, 0.02, 0.008, 0.08, k % 2 ? K.ledR : K.ledL, [side * (0.08 + k * 0.05), 0.572, 0.02], [0.04, 0, 0]);
       // hazard stripes on the bulkhead posts behind the windows
-      for (let k = 0; k < 4; k++) box(K, 0.02, 0.05, 0.014, k % 2 ? K.frame : K.trim, mirror(wallAt(T, pts, 0.3, 1, 0.92), side).map((v, a) => (a === 1 ? v - 0.06 * k : v)));
+      for (let k = 0; k < 4; k++) box(K, 0.02, 0.05, 0.014, k % 2 ? K.frame : K.trim, mirror(mix(wallAt(T, pts, 0.3, 1, 0.95), wallAt(T, pts, 0.3, 0, 0.95), 0.1 + k * 0.2), side));
       // the systems officer's screen bank beside the seat
       box(K, 0.16, 0.28, 0.06, K.dash, [side * 0.42, 0.0, 0.36], [0, -side * 0.5, 0]);
       K.add(new THREE.PlaneGeometry(0.12, 0.2), K.console, null, [side * 0.402, 0.0, 0.332], [0, -side * 0.5, 0]);
@@ -819,10 +823,14 @@ const INSIDE = {
     both(side => {
       // the two handles the pilot steers by
       K.beam([[side * 0.3, -0.34, -0.34], [side * 0.28, -0.24, -0.42], [side * 0.22, -0.2, -0.44]], 0.014, 0.014, false, K.trim);
-      ball(K, 0.024, K.ledL, [side * 0.22, -0.2, -0.44]);
+      cyl(K, 0.016, 0.016, 0.06, K.frame, [side * 0.2, -0.2, -0.44], [0, 0, Math.PI / 2], 10);
+      box(K, 0.008, 0.004, 0.008, K.ledL, [side * 0.2, -0.183, -0.44]);
       // holographic readouts standing over each console: lit panes and the lines on them
       K.add(new THREE.PlaneGeometry(0.14, 0.1), K.console, null, [side * 0.44, -0.12, -0.3], [-0.2, -side * 0.6, 0]);
       for (let k = 0; k < 3; k++) box(K, 0.1, 0.004, 0.002, k === 1 ? K.ledR : K.ledL, [side * 0.437, -0.1 - k * 0.025, -0.296], [-0.2, -side * 0.6, 0]);
+      // (its emitter on a stem from the console)
+      box(K, 0.15, 0.014, 0.03, K.frame, [side * 0.44, -0.178, -0.3], [0, -side * 0.6, 0]);
+      box(K, 0.03, 0.1, 0.03, K.frame, [side * 0.44, -0.235, -0.3], [0, -side * 0.6, 0]);
     });
     // the curved brow over the viewscreen
     K.beam([1, 2, 3, 4, 5].map(j => wallAt(T, pts, -0.62, j, 0.93)), 0.02, 0.026, false, K.trim);
@@ -837,8 +845,15 @@ const INSIDE = {
       for (let k = 0; k < 3; k++) {
         const z = -0.42 + k * 0.2,
           a = -side * (0.55 + k * 0.15);
-        K.add(new THREE.PlaneGeometry(0.16, 0.12), K.console, null, [side * (0.46 - k * 0.02), 0.02 + k * 0.03, z], [0, a, 0]);
-        box(K, 0.17, 0.004, 0.004, K.ledL, [side * (0.46 - k * 0.02), 0.085 + k * 0.03, z], [0, a, 0]);
+        const x = 0.5 - k * 0.01,
+          y = -0.1 + k * 0.03;
+        K.add(new THREE.PlaneGeometry(0.16, 0.12), K.console, null, [side * x, y, z], [0, a, 0]);
+        box(K, 0.17, 0.004, 0.004, K.ledL, [side * x, y + 0.065, z], [0, a, 0]);
+        // (its emitter, and the stem down to the console under it)
+        box(K, 0.17, 0.014, 0.03, K.frame, [side * x, y - 0.067, z], [0, a, 0]);
+        box(K, 0.004, 0.004, 0.16, K.ledL, [side * x, y - 0.058, z], [0, a + side * Math.PI / 2, 0]);
+        const top = -0.33 + ((x - 0.4) / 0.165) * 0.115;
+        box(K, 0.03, y - 0.074 - top, 0.03, K.frame, [side * x, (y - 0.074 + top) / 2, z], [0, a, 0]);
       }
       // the control spheres the pilot's hands rest in
       ball(K, 0.036, K.trim, [side * 0.46, -0.24, -0.12]);
@@ -856,6 +871,8 @@ const INSIDE = {
       hoop(K, 0.046, 0.005, K.ledL, [side * 0.47, -0.24, -0.1], [Math.PI / 2, 0, 0]);
       for (let k = 0; k < 4; k++) cyl(K, 0.022, 0.022, 0.01, k % 2 ? K.ledR : K.ledL, [side * 0.49, -0.26, 0.08 + k * 0.05], [0, 0, side * 0.61], 6);
     });
+    // glow lines down the corners of the pod each side, as in the Covenant's ships
+    for (const j of [0, 4]) light(K, pts.slice(1, 5).map(r => r[j]), K.ledL, 0.95, 0.003);
     // the armoured bar between the two slits
     K.beam([1, 2, 3, 4].map(j => wallAt(T, pts, -0.9, j, 0.93)), 0.03, 0.022, false, K.frame);
     nose(K, [0.46, 0.2, 0.22, 1.5, 10]);
@@ -1066,14 +1083,15 @@ export function paintWall(g, kind, W, H, [base, dark, hi], accent) {
     g.globalAlpha = 1;
   } else if (kind === 'covenant') {
     // the Covenant's: one smooth sheet of alloy, a sheen across it, and lines that flow round it like script
-    const sheen = g.createLinearGradient(0, 0, W, H);
-    sheen.addColorStop(0, 'rgba(255,255,255,0)');
-    sheen.addColorStop(0.45, 'rgba(255,230,255,0.14)');
-    sheen.addColorStop(0.55, 'rgba(255,230,255,0.05)');
-    sheen.addColorStop(1, 'rgba(0,0,0,0.2)');
+    // (the same at both edges, so the tiles meet without a seam)
+    const sheen = g.createLinearGradient(0, 0, W, 0);
+    sheen.addColorStop(0, 'rgba(255,230,255,0.02)');
+    sheen.addColorStop(0.5, 'rgba(255,230,255,0.09)');
+    sheen.addColorStop(1, 'rgba(255,230,255,0.02)');
     g.fillStyle = sheen;
     g.fillRect(0, 0, W, H);
     g.strokeStyle = accent;
+    g.fillStyle = accent;
     g.lineWidth = 2;
     for (let i = 0; i < 3; i++) {
       const y = (i + 0.5) / 3;
@@ -1087,11 +1105,23 @@ export function paintWall(g, kind, W, H, [base, dark, hi], accent) {
       for (let k = 0; k < 5; k++) {
         const x = ((k + 0.5) / 5) * W,
           yy = y * H + Math.sin(k * 1.7 + i) * H * 0.03;
+        // a hook, a crescent or a loop with a tail, hung under the line, and a dot beside it
+        const f = (k + i * 2) % 3;
         g.beginPath();
-        g.moveTo(x - 6, yy + 8);
-        g.lineTo(x, yy - 8);
-        g.lineTo(x + 6, yy + 8);
+        if (f === 0) {
+          g.moveTo(x - 7, yy - 6);
+          g.quadraticCurveTo(x + 9, yy - 4, x + 2, yy + 9);
+          g.quadraticCurveTo(x - 2, yy + 13, x - 5, yy + 8);
+        } else if (f === 1) g.arc(x, yy + 2, 8, Math.PI * 0.15, Math.PI * 1.1);
+        else {
+          g.ellipse(x, yy - 1, 5, 7, 0.5, 0, Math.PI * 2);
+          g.moveTo(x + 3, yy + 5);
+          g.quadraticCurveTo(x + 6, yy + 12, x + 12, yy + 10);
+        }
         g.stroke();
+        g.beginPath();
+        g.arc(x + 11, yy - 5, 1.8, 0, Math.PI * 2);
+        g.fill();
       }
     }
     g.globalAlpha = 1;
