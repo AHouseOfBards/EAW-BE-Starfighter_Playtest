@@ -279,10 +279,14 @@ const bigMap = await loadMap(dynamicName('large', 7));
   assert(!events.some(([k, d]) => k === 'sfPhaseBanner' && d.kind === 'capital_lost'), 'scripted capital loss does not show a popup banner');
   assert.equal(st1.tickets, beforeScuttle, 'a scripted loss costs no tickets');
 
-  // Focus-fire corvettes: a pair jumps in, each worth fifteen tickets to the enemy.
+  // Focus-fire corvettes: one jumps in at a time (never a pair), each worth fifteen tickets to the enemy, two at most.
+  sf.bf2Corvettes(st1);
+  assert.equal(st1.escorts.filter(e => e.sfFocus && !e.dead).length, 1, 'one focus-fire corvette jumps in at a time');
+  sf.bf2Corvettes(st1);
   sf.bf2Corvettes(st1);
   const corvettes = st1.escorts.filter(e => e.sfFocus && !e.dead);
-  assert.equal(corvettes.length, 2, 'a pair of focus-fire corvettes jumps in');
+  assert.equal(corvettes.length, 2, 'a side has two focus-fire corvettes out at most');
+  assert(Math.hypot(corvettes[0].hyper ? corvettes[0].hyper.tx - corvettes[1].hyper.tx : corvettes[0].x - corvettes[1].x, corvettes[0].hyper ? corvettes[0].hyper.ty - corvettes[1].hyper.ty : corvettes[0].y - corvettes[1].y) > 1000, 'and they are not together');
   assert(!events.some(([k, d]) => k === 'sfPhaseBanner' && d.kind === 'corvettes'), 'corvettes arrive without a banner');
   for (const e of corvettes) e.hyper = null;
   w.kill(corvettes[0], p0);
