@@ -34,6 +34,29 @@ export function academyCraftKey(factionName, source = sfSource()) {
   return (want && roster.find(r => !r.bp && (r.key === want || lead(r) === want))?.key) || roster.find(r => !r.bp)?.key || roster[0]?.key || null;
 }
 
+// The target ship, the same every time in a game: the plan's `target` if it has one, else the first ship of the enemy's
+// table (frigates first, then the other slots) with a gun that can be shot off. A ship with no hardpoints would leave
+// the lessons on hardpoints with nothing to aim at. (A game none of whose guns can be shot off, as Humanity's
+// Retaliation, gets its first ship with guns: the lessons make the target's guns destroyable, setupFlightAcademy.)
+const TARGET_SLOTS = ['frigate', 'escortFrigate', 'cruiser', 'corvette', 'capital', 'carrier'];
+const armed = (t, off) =>
+  !!t &&
+  t.list('HardPoints').some(n => {
+    const h = db.hardpoint(n);
+    return !!h && !!h.str('Fire_Projectile_Type') && (!off || h.bool('Is_Destroyable', true));
+  });
+export function academyTargetKey(fleet, source = sfSource()) {
+  const want = academyPlan(source).target;
+  if (want && armed(db.type(want), false)) return want;
+  for (const off of [true, false])
+    for (const slot of TARGET_SLOTS)
+      for (const e of fleet?.ships?.[slot] || []) {
+        const name = Array.isArray(e) ? e[0] : e;
+        if (armed(db.type(name), off)) return name;
+      }
+  return null;
+}
+
 // Where the target ship sits from the Hangar ship's launch point: this far ahead, and this far to one side, so a pilot
 // who has not learnt to steer yet flies past it rather than into it. And how far the drone starts from it.
 const TARGET_AHEAD = 2600,
@@ -72,12 +95,15 @@ export const academyMethods = {
       const x = Math.max(w.min.x + 1500, Math.min(w.max.x - 1500, mySt.stageAnchor.x + dir * TARGET_AHEAD));
       const cy = (w.min.y + w.max.y) * 0.5,
         y = mySt.stageAnchor.y + (mySt.stageAnchor.y > cy ? -1 : 1) * TARGET_ASIDE;
-      const target = this.spawnCapital(enSt.owner, this.pickFor(enSt, 'frigate'), x, y, enSt.anchor.heading, 1, 'frigate', false);
+      const target = this.spawnCapital(enSt.owner, academyTargetKey(enSt.fleet) || this.pickFor(enSt, 'frigate'), x, y, enSt.anchor.heading, 1, 'frigate', false);
       if (target) {
         target.holdFire = true;
         target.maxSpeed = 0;
         target.maxHealth *= TARGET_HEALTH;
         target.health = target.maxHealth;
+        // (its guns can always be shot off here, so the lesson on hardpoints has something to destroy)
+        const guns = (target.hardpoints || []).filter(h => h.isWeapon);
+        if (!guns.some(h => h.destroyable && h.targetable)) for (const hp of guns) hp.destroyable = hp.targetable = true;
         for (const hp of target.hardpoints || []) {
           hp.maxHealth *= TARGET_HEALTH;
           hp.health = Math.min(hp.health, hp.maxHealth);
