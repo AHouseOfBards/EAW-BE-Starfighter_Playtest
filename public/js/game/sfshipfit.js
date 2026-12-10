@@ -275,11 +275,27 @@ export const SHIP_GUN_FIT = {
     "transport:U_ActionIV_Freighter": 1.5745
   },
   "1886416517": {
-    "corvette:UNSC_HALBERD": 0.724,
-    "flagship:UNSC_AUTUMN": 0.1975,
-    "frigate:UNSC_PARIS": 0.0287,
-    "frigate:UNSC_STALWART": 0.0414,
-    "frigate:UNSC_STRIDENT": 0.0414,
-    "station:Skirmish_Rebel_Star_Base_5": 8.4792
+    "corvette:COVN_CRS": 0.0287,
+    "corvette:UNSC_DILIGENCE_REFIT": 0.1066,
+    "corvette:UNSC_HALBERD": 0.1219,
+    "corvette:UNSC_HILLSBOROUGH": 0.1188,
+    "cruiser:COVN_CPV": 0.0056,
+    "cruiser:UNSC_HALCYON": 0.0268,
+    "cruiser:UNSC_MARATHON": 0.0148,
+    "flagship:COVN_CCS": 0.0107,
+    "flagship:COVN_RCS": 0.0385,
+    "flagship:UNSC_AUTUMN": 0.0128,
+    "flagship:UNSC_VALIANT": 0.0128,
+    "flagship:UNSC_VINDICATION": 0.0128,
+    "frigate:COVN_CAR": 0.0078,
+    "frigate:UNSC_PARIS": 0.0148,
+    "frigate:UNSC_STALWART": 0.0218,
+    "frigate:UNSC_STRIDENT": 0.0148,
+    "raider:COVN_CRS": 0.0124,
+    "raider:UNSC_GLADIUS": 0.0447,
+    "station:Skirmish_Empire_Star_Base_5": 0.1901,
+    "station:Skirmish_Rebel_Star_Base_5": 0.0087,
+    "transport:COVN_CRS": 0.0112,
+    "transport:UNSC_CHARON": 0.0131
   }
 };
