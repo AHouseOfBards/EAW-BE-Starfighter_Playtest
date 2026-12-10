@@ -18,19 +18,20 @@ export const shipHasSFoils = starfighterHasSFoils;
 
 // The pilot's own sensitivity settings (player settings, not the battle's: Options > Tweaks), kept in this browser.
 // `mouse` scales how far the mouse moves the virtual stick; `pad` shapes the controller's aim stick (above 1 it answers
-// sooner near the middle, below 1 it is finer there), always reaching full turn at full deflection.
-export const SF_SENS = { mouse: 1, pad: 1 };
-export const SF_SENS_RANGE = { mouse: [0.25, 3], pad: [0.5, 2] };
-const SENS_KEY = { mouse: 'sbf.mouseSens', pad: 'sbf.padSens' };
+// sooner near the middle, below 1 it is finer there), always reaching full turn at full deflection. `centre`: how fast
+// the mouse's stick springs back to the middle once the mouse stops (0: it stays where the mouse left it).
+export const SF_SENS = { mouse: 1, pad: 1, centre: 1 };
+export const SF_SENS_RANGE = { mouse: [0.25, 3], pad: [0.5, 2], centre: [0, 2] };
+const SENS_KEY = { mouse: 'sbf.mouseSens', pad: 'sbf.padSens', centre: 'sbf.stickCentre' };
 try {
   if (typeof localStorage !== 'undefined')
     for (const k of Object.keys(SF_SENS)) {
-      const v = +localStorage.getItem(SENS_KEY[k]);
-      if (v > 0) SF_SENS[k] = clamp(v, ...SF_SENS_RANGE[k]);
+      const v = localStorage.getItem(SENS_KEY[k]);
+      if (v !== null && v !== '' && Number.isFinite(+v)) SF_SENS[k] = clamp(+v, ...SF_SENS_RANGE[k]);
     }
 } catch {}
 export function setSfSens(kind, v) {
-  SF_SENS[kind] = clamp(+v || 1, ...SF_SENS_RANGE[kind]);
+  SF_SENS[kind] = clamp(Number.isFinite(+v) ? +v : 1, ...SF_SENS_RANGE[kind]);
   try {
     localStorage.setItem(SENS_KEY[kind], String(SF_SENS[kind]));
   } catch {}
@@ -379,9 +380,10 @@ export class PlayerFlightInput {
     D.boost = this.boosting;
     D.sFoils = this.sFoils;
 
-    // Crisp auto-centering so the ship stops turning promptly when mouse stops moving.
+    // Crisp auto-centering so the ship stops turning promptly when mouse stops moving (as strong as the pilot's stick
+    // centring setting: off, the stick stays where the mouse left it).
     const mag = Math.hypot(this.joyX, this.joyY);
-    const decayRate = mag < 0.2 ? 3.8 : 2.2;
+    const decayRate = (mag < 0.2 ? 3.8 : 2.2) * SF_SENS.centre;
     const decay = Math.exp(-decayRate * dt);
     this.joyX *= decay;
     this.joyY *= decay;
