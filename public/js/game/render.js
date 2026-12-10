@@ -2958,7 +2958,7 @@ export class Renderer {
         my,
         K
       );
-      this.sfBackdropArt = new SfBackdropArt(laid, kinds, world.min, world.max);
+      this.sfBackdropArt = new SfBackdropArt(laid, kinds, world.min, world.max, { nearLeast: SF_SOURCES[sfSource()]?.backdropNear || 0 });
       // (how far it reaches from the middle of the map: the backdrop pass's far plane takes it all in)
       const mid = new THREE.Vector3((world.min.x + world.max.x) / 2, (world.min.y + world.max.y) / 2, 0);
       this.sfBackdropBall = new THREE.Sphere(mid, Math.max(0, ...laid.ships.map(q => Math.hypot(q.x - mid.x, q.y - mid.y, q.z) + q.length + (q.far || 0))));
