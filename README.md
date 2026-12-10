@@ -85,7 +85,7 @@ You can play the Starfighter modes with the base game or with one of these mods:
 | --- | --- |
 | Thrawn's Revenge | `...\steamapps\workshop\content\32470\1125571106` |
 | Fall of the Republic | `...\steamapps\workshop\content\32470\1976399102` |
-| Empire at War Remake | `...\steamapps\workshop\content\32470\1770851727` |
+| Empire at War Remake 4.0 | `...\steamapps\workshop\content\32470\1770851727` |
 | Star Wars Battlefront Commander GCW | `...\steamapps\workshop\content\32470\2712013423` |
 | Awakening of the Rebellion | `...\steamapps\workshop\content\32470\1397421866` |
 
