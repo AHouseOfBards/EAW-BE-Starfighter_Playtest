@@ -1502,7 +1502,8 @@ export const SF_FACTIONS = {
           Seraph_Squadron: { arch: 'multirole', tweak: { sfHull: 105, sfShield: 52, laserDmg: 6.2 } },
           HR_Morsam_Seraph_Squadron: { arch: 'multirole', tweak: { sfHull: 125, sfShield: 62, laserDmg: 6.2, sfEffSpeed: 4.6 } },
           Banshee_Squadron: { arch: 'interceptor' },
-          Cerastes_Squadron: { arch: 'bomber' },
+          // (two to a squadron against the Shortsword's three, as the Seraph)
+          Cerastes_Squadron: { arch: 'bomber', tweak: { sfHull: 105, sfShield: 60 } },
           HR_Ultra_Banshee_Squadron: { arch: 'interceptor' },
           Tarasque_Squadron: { arch: 'heavyBomber' },
           HR_Zealot_Seraph_Squadron: { arch: 'heroAce', as: 'multirole', size: 4 },

@@ -151,7 +151,10 @@ async function measure(game) {
     ['frigate', 'frigate', 0.75],
     ['cruiser', 'frigate', 0.9],
     ['capital', 'flagship', 1],
-    ['raider', 'raider', 0.85]
+    ['raider', 'raider', 0.85],
+    // (a corvette Deep Strike sends to screen its Flagship comes in as a frigate: measured as one too)
+    ['escortFrigate', 'frigate', 0.75, 'screen'],
+    ['corvette', 'frigate', 0.75, 'screen']
   ];
   // The defending side's ships in a fresh battle of `what` (mode or mode:variant), as [place, unit].
   function make(def, what) {
@@ -163,10 +166,10 @@ async function measure(game) {
     const st = [...sf.teamState.values()].find(s => s.index === 1),
       out = [];
     if (mode === 'flash_action') {
-      for (const [slot, role, k] of FLASH)
+      for (const [slot, role, k, place = slot] of FLASH)
         for (const name of new Set(slot === 'raider' ? [st.fleet.raider] : (st.fleet.ships[slot] || []).map(entry))) {
           const u = db.type(name) && sf.spawnCapital(st.owner, name, 0, 0, 0, k, role, false, { exact: true });
-          if (u) out.push([slot, u]);
+          if (u) out.push([place, u]);
         }
     } else if (!variant || sf.variant === variant) {
       for (const u of w.units)
