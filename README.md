@@ -11,7 +11,7 @@ own copy of the game.
   (see [Mod support](#mod-support)).
 - New mod: *Humanity's Retaliation*. Fly the UNSC's Sabres, Broadswords and Longswords or the Covenant's Banshees and
   Seraphs, each from a cockpit of its own, with the mod's named aces as heroes.
-- Flight Academy, a solo tutorial that teaches one control at a time.
+- Flight Academy, a solo tutorial in three parts, with Target Practice to follow.
 - Starfighter AI that flies like a real pilot and scales with the difficulty you pick. The hardest, Hardcore, also has
   craft that go down in a few hits, deadly crashes and a minimal HUD.
 - Chase and cockpit views, plus eight cinematic cameras, such as an orbit and a fly-by.
@@ -38,7 +38,7 @@ New mods have their own list under [Mod support](#mod-support).
 
 - New Mode: Aces · a one-on-one duel against another player or an AI of your choice.
 - Pilot stats.
-- New Flight Academy lessons.
+- ~~New Flight Academy lessons.~~
 
 **Update 3**
 
@@ -117,7 +117,7 @@ those browsers to play with a mod.
 Open **Starfighter Command** from the main menu.
 
 - **Single Player:** pick Flash Action, Fleet Battle or Deep Strike, then choose a map and your faction.
-- **Flight Academy:** start the tutorial. It needs no setup and asks you to confirm before it starts.
+- **Flight Academy:** pick a part of the tutorial. It needs no setup.
 - **Multiplayer:** host a battle or join one (see below).
 
 Before each launch, pick your craft in the **Hangar**: four free craft, two Elite craft for 500 Battle Points (BP) and
@@ -125,8 +125,16 @@ two Heroes for 2,200 or 2,800 BP.
 
 ### Flight Academy
 
-Learn how to fly, one control at a time. Each lesson starts only when you have used the control from the one before.
-Then you put it all to use against a target ship and a drone fighter.
+Four parts, in any order. Finished ones get a tick in the menu.
+
+- **Basic Training:** learn how to fly, one control at a time, then use it all against a target ship and a drone
+  fighter.
+- **Heroes and Villains:** fly a Hero, use its abilities and shoot down an enemy Hero.
+- **Fighter Types:** fly an interceptor, a multirole fighter and a bomber, each at what it does best.
+- **Target Practice:** shoot at four drones that fly like Easy, Medium, Hard and Hardcore pilots. Your kills and
+  accuracy are counted until you quit.
+
+At the end of a part, go on to the next one, fly it again or leave. Your craft cannot be destroyed in any of them.
 
 ### The three modes
 

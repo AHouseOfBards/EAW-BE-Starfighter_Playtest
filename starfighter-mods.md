@@ -1014,7 +1014,18 @@ its second faction. Add an entry when that craft is a poor first craft (an inter
 torpedo lesson, and a craft with no S-foils skips that one). The target ship is the enemy's `frigate` slot. The drone is
 its first `aiFighters` type. Check that the lessons name the right keys and that every lesson can be finished in that
 craft, including the cinematic camera lesson (done on the first cinematic camera picked).
-`tools/test-flight-academy.mjs` runs the base game.
+
+The four parts are rows of `ACADEMY_PARTS` in `sfacademyparts.js` (name, craft, target ship, whether controls are
+locked) and their lessons are in `sfacademylessons.js`. The menu, the end screen and the order all follow those rows. A
+part a game has no craft for shows as "(None)" in the menu and is left out of the end screen. The Hero, the enemy Hero
+and the craft of Fighter Types are picked by rule from the mod's roster. Name others in its `ACADEMY` row with `hero`,
+`villain`, `roles` and `target`. A lesson for something the craft or the pilot's controls lack is skipped, so read the
+texts for each mod: `SHOW=1 node tools/test-flight-academy-games.mjs <mod id>` prints them.
+
+`tools/test-academy-parts.mjs` checks the parts, menu and end screen without game files.
+`tools/test-flight-academy.mjs` runs Basic Training in the base game, and `tools/test-flight-academy-games.mjs` flies
+every part in the base game and each installed mod. Both run with no mod scripts, so also fly each part in the browser:
+`play.html?autostart&sfmode=academy&part=heroes` (or `types`, `practice`).
 
 ### Hardcore
 

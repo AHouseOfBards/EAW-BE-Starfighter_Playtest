@@ -18,6 +18,7 @@ const { FrontEnd } = await import('../public/js/game/frontend.js');
 // The parts, and what follows each.
 const ids = P.ACADEMY_PARTS.map(p => p.id);
 assert.deepEqual(ids, ['basic', 'heroes', 'types', 'practice']);
+assert.equal(P.academyPart('heroes').label, 'Heroes and Villains', 'the part keeps its name: a mode of its own with a like one is planned');
 for (const p of P.ACADEMY_PARTS) assert(L.PART_LESSONS[p.id]?.length, `${p.id} has lessons`);
 assert.equal(P.academyPart('nonsense').id, 'basic', 'an unknown part is Basic Training');
 for (const id of ids.slice(1)) assert(L.PART_LESSONS[id].filter(l => !l.wait).length < L.LESSONS.filter(l => !l.wait).length, `${id} is shorter than Basic Training`);

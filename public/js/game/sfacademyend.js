@@ -132,7 +132,8 @@ export function showAcademyEnd(game) {
   };
   addEventListener('keydown', onKey, true);
   btns.forEach((b, i) => {
-    b.onmouseenter = () => focus(i);
+    // (only a mouse that moves: one left still from the flight sits under a card as the screen opens)
+    b.onmousemove = e => (e.movementX || e.movementY) && i !== at && focus(i);
     b.onclick = () => pick(i);
   });
   focus(0);

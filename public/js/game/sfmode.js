@@ -532,8 +532,9 @@ export class StarfighterMode {
     this.preMatchTimer = 0;
     const R = this.rules;
     R.launch?.(this);
-    // (a Fleet Battle's opening lasts until its command ships are in, sffleetbattle.js bf2Launch)
-    const open = this.world.sfNoOpening ? 0 : Math.max(R.opening, this.bf2ArrivedBy ? this.bf2ArrivedBy - this.world.time + OPENING_AFTER : 0);
+    // (a Fleet Battle's opening lasts until its command ships are in, sffleetbattle.js bf2Launch; a part of Flight
+    // Academy with no target ship has none)
+    const open = this.world.sfNoOpening || (this.academyPart && !this.academyPart.ship) ? 0 : Math.max(R.opening, this.bf2ArrivedBy ? this.bf2ArrivedBy - this.world.time + OPENING_AFTER : 0);
     this.openingUntil = this.world.time + open;
     // Flash Action's Hangar ships have waited in hyperspace through the Hangar (sffleet.js): now they come in.
     for (const st of this.teamState.values()) {

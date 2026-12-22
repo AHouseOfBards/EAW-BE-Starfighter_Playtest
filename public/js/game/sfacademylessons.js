@@ -254,11 +254,11 @@ export const LESSONS = [
   {
     id: 'cinema',
     title: 'CINEMATIC CAMERAS',
-    text: 'HOLD {FLIGHT_CINEMA} AND PRESS A NUMBER, 0 TO 9, FOR A CINEMATIC CAMERA · {FLIGHT_CAMERA} BRINGS BACK YOUR VIEW',
+    text: 'HOLD {FLIGHT_CINEMA} AND PRESS A NUMBER, 3 TO 9, FOR A CINEMATIC CAMERA · {FLIGHT_CAMERA} BRINGS BACK YOUR VIEW',
     padText: '{FLIGHT_CINEMA} STEPS THROUGH THE CINEMATIC CAMERAS · {FLIGHT_CAMERA} BRINGS BACK YOUR VIEW',
     unlock: ['FLIGHT_CINEMA'],
     uses: ['FLIGHT_CINEMA'],
-    // (done on the first cinematic camera chosen)
+    // (done on the first cinematic camera chosen: with 1 and 2 the key gives the chase and cockpit views)
     start: (c, s) => (s.from = c.fi.cameraMode),
     done: (c, s) => {
       const m = c.fi.cameraMode;
@@ -422,7 +422,7 @@ export const PART_LESSONS = {
     {
       id: 'heroes',
       title: 'HEROES AND VILLAINS',
-      text: c => `HEROES HAVE FAR STRONGER HULLS THAN OTHER CRAFT · YOU ARE FLYING ${c.mode.academyCraftName()}`,
+      text: c => `HEROES HAVE FAR STRONGER HULLS THAN OTHER CRAFT · YOUR HERO: ${c.mode.academyCraftName()}`,
       wait: 7
     },
     {

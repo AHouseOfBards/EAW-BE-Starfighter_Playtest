@@ -24,7 +24,6 @@ export const ACADEMY_PARTS = [
     label: 'Heroes and Villains',
     about: 'Fly a Hero, use its ability, then shoot down an enemy Hero.',
     craft: 'hero',
-    ship: true,
     alone: true
   },
   {
