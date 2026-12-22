@@ -615,8 +615,10 @@ export const clientMethods = {
       if (p.hidden) return;
       if (x === undefined) return void w.fx.hit(p.x, p.y, p.z, 10); // (shot down)
       const u = this.byId.get(hit);
-      if (u && !u.dead && u.player?.team !== p.team) w.damage(u, p.damage, { damageType: p.damageType, attacker: p.owner, from: p.from, shields: p.shields, hull: p.hull, x, y, z, fx: p.fx, proj: p.def });
-      else w.fx.hit(x, y, z, 24, p.fx && p.fx.hit);
+      if (u && !u.dead && u.player?.team !== p.team) {
+        const armor = w.damage(u, p.damage, { damageType: p.damageType, attacker: p.owner, from: p.from, shields: p.shields, hull: p.hull, x, y, z, proj: p.def });
+        w.projectileImpact(p, u, armor, x, y, z);
+      } else w.fx.hit(x, y, z, 24, p.fx && p.fx.hit);
     } else if (ev[0] === 'ev') {
       const data = decodeRef(ev[2], F);
       if (ev[1] === 'gameover' && data?.winner && !w.winner) w.winner = data.winner;
