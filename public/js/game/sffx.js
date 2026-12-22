@@ -4,6 +4,7 @@
 //
 // The sheet's red is how hot (or how lit) a point of the shape is, its green how thick it is there.
 import * as THREE from 'three';
+import { ShipBolts } from './sfbolts.js';
 import { CELL } from './sffxcells.js';
 
 const SIDE = 192, // a cell's side, in texture pixels
@@ -218,7 +219,8 @@ export class SfFx {
     // (smoke under fire: a flame shows through the smoke of the one before it)
     this.smoke = new FxBatch(5000, map, 4.6);
     this.fire = new FxBatch(6000, map, 5.1);
-    scene.add(this.smoke.mesh, this.fire.mesh);
+    this.bolts = new ShipBolts(4000);
+    scene.add(this.smoke.mesh, this.fire.mesh, this.bolts.mesh);
     this.blasts = [];
   }
   begin() {
@@ -228,6 +230,7 @@ export class SfFx {
   clear() {
     this.smoke.begin();
     this.fire.begin();
+    this.bolts.begin();
   }
   // A blast `size` across at (x, y, z): a flash, a ball of fire that swells fast, slows and cools to smoke, sparks, and
   // for a `big` one plates thrown clear and a thin front running out ahead.
@@ -309,5 +312,6 @@ export class SfFx {
   end() {
     this.smoke.end();
     this.fire.end();
+    this.bolts.end();
   }
 }

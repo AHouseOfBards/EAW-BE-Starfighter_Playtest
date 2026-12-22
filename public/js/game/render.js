@@ -2323,6 +2323,7 @@ export class Renderer {
     const laser = (p, inv) => {
       // (a laser's width grows with its depth by up to 1 + its batch's zScale: laser.js)
       if (cullShots && !shotShown(p.x, p.y, p.z, p.length + p.width * laserGrow)) return;
+      if (world?.starfighterMode && p.from && !p.from.isFighter && !p.missile) return this.shipBolt(p, inv);
       const L = LaserBatch.lookOf(world?.starfighterMode ? drawnAs(p) : p.def);
       bolt(p, inv, L.kite ? kites : pills, L);
     };
@@ -2545,7 +2546,11 @@ export class Renderer {
               )
                 continue;
             }
-            const L = tint || LaserBatch.lookOf(P);
+            if (!tint) {
+              this.farShipBolt(P, x, y, z, f[k + 11], f[k + 12], f[k + 13], l, w, a);
+              continue;
+            }
+            const L = tint;
             (L.kite ? kites : pills).add(x, y, z, f[k + 11], f[k + 12], f[k + 13], l, w, L);
           }
         }
