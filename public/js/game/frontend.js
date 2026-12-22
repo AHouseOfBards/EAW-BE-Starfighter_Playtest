@@ -5,7 +5,8 @@ import { openMainCampaignMenu, suggestTutorial, tutorialSuggested, markTutorialS
 import { TacticalMovies } from './tacticalmovies.js';
 import { tutorialFinished } from './tutorialprofile.js';
 import { loadDialogs } from './dialogs.js';
-import { confirmBox } from './multiplayer.js';
+import { ACADEMY_PARTS, finishedParts } from './sfacademyparts.js';
+import { academyHas } from './sfacademy.js';
 import { registerPicture } from '../icons.js';
 
 const PANEL = { cls: 'front', stretch: true };
@@ -161,7 +162,7 @@ export class FrontEnd {
   }
 
   // Starfighter Command: Single Player, Multiplayer and Flight Academy, on the game's own Multiplayer screen (its
-  // Internet, LAN and Network buttons). Flight Academy needs no setup: a yes or no, then the lessons start.
+  // Internet, LAN and Network buttons).
   async starfighterMenu() {
     const dlg = await this.screen('IDD_MULTIPLAYER_DIALOG', []);
     if (!dlg) return;
@@ -172,21 +173,41 @@ export class FrontEnd {
     dlg.enable('IDC_MAIN_OPTIONS_NETWORK', true);
     dlg.on('IDC_MULTIPLAYER_INTERNET_BUTTON', () => this.starfighterSingle());
     dlg.on('IDC_MULTIPLAYER_LAN_BUTTON', () => this.starfighterMultiplayer());
-    dlg.on('IDC_MAIN_OPTIONS_NETWORK', async () => {
-      if (await confirmBox('Start Flight Academy?')) this.starfighter.academy();
-    });
+    dlg.on('IDC_MAIN_OPTIONS_NETWORK', () => this.starfighterAcademy());
     dlg.on('IDC_OK_MAIN', () => this.menus.pop());
   }
 
-  // Starfighter Command's Single Player: a button for each mode, on the game's own Single Player screen. Skirmish's
-  // button takes the first mode and the rest stack below it as Instant Battle and Sandbox do there; the campaign
-  // buttons are not shown.
-  async starfighterSingle() {
-    const [first, ...rest] = SF_BATTLES.map(b => ({
-      id: 'IDC_SF_' + b.mode.toUpperCase(),
-      label: b.label,
-      open: cancel => this.starfighter.battle(b.mode, cancel)
-    }));
+  // Starfighter Command's Single Player: a button for each mode.
+  starfighterSingle() {
+    return this.starfighterList(
+      'Single Player',
+      SF_BATTLES.map(b => ({ label: b.label, open: cancel => this.starfighter.battle(b.mode, cancel) }))
+    );
+  }
+
+  // Flight Academy: a button for each part, which starts it (it needs no setup). One this game has nothing for says so;
+  // a finished one has a small tick.
+  async starfighterAcademy() {
+    const parts = ACADEMY_PARTS.map(p => ({ ...p, off: !academyHas(p.id) })),
+      done = finishedParts();
+    const buttons = await this.starfighterList(
+      'Flight Academy',
+      parts.map(p => ({ label: p.label + (p.off ? ' (None)' : ''), open: async () => !p.off && (this.starfighter.academy(p.id), true) }))
+    );
+    buttons?.forEach((b, i) => {
+      if (parts[i].off) b.classList.add('off');
+      if (!done.has(parts[i].id)) return;
+      const tick = document.createElement('span');
+      tick.className = 'sf-done';
+      tick.textContent = '✓';
+      tick.style.cssText = 'position:absolute;right:10px;top:50%;transform:translateY(-50%);font:bold 13px Tahoma,"DejaVu Sans",sans-serif;color:#9fd68a;pointer-events:none';
+      b.appendChild(tick);
+    });
+  }
+
+  // A column of buttons on the game's own Single Player screen: Skirmish's button takes the first entry and the rest
+  // stack below it as Instant Battle and Sandbox do there; the campaign buttons are not shown. Returns the buttons.
+  async starfighterList(title, [first, ...rest]) {
     const dlg = await this.screen('IDD_SINGLE_PLAYER_GAMES_MENU_DIALOG', [
       'IDC_HINT_LIST',
       'IDC_DEBUG_LOAD_SKIRMISH_MAP_BUTTON',
@@ -199,11 +220,11 @@ export class FrontEnd {
       const o = document.getElementById('frontOverlay');
       if (o) o.style.display = on ? '' : 'none';
     };
-    dlg.setText('IDC_STATIC_OPTIONS', 'Single Player');
+    dlg.setText('IDC_STATIC_OPTIONS', title);
     dlg.setText('IDC_SKIRMISH_GAMES_BUTTON', first.label);
     dlg.on('IDC_SKIRMISH_GAMES_BUTTON', () => this.runMode(first, show));
     dlg.on('IDC_BACK_BUTTON_MAIN', () => this.menus.pop());
-    rest.forEach((mode, i) => this.extraEntry(dlg, mode, i, rest.length, show));
+    return [dlg.ctl('IDC_SKIRMISH_GAMES_BUTTON'), ...rest.map((mode, i) => this.extraEntry(dlg, mode, i, rest.length, show))];
   }
 
   // Starfighter Command's Multiplayer: Host a Battle (straight to the host's options) and Join a Battle (the list of
@@ -341,7 +362,7 @@ export class FrontEnd {
         if (c && e) e.style.top = c.y - lift * gap + 'px';
       }
     const y = skirmish.y - lift * gap + (index + 1) * gap;
-    this.menus.extra(dlg, 'IDC_SKIRMISH_GAMES_BUTTON', mode.label, skirmish.x, y, skirmish.w, () => this.runMode(mode, show));
+    return this.menus.extra(dlg, 'IDC_SKIRMISH_GAMES_BUTTON', mode.label, skirmish.x, y, skirmish.w, () => this.runMode(mode, show));
   }
 
   async multiplayer() {

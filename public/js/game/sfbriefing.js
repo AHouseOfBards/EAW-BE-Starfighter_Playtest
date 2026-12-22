@@ -10,6 +10,7 @@
 import { db } from '../gamedata.js';
 import { fleetForFaction, sfIdentity } from './sffactions.js';
 import { DS_VARIANTS, sfModeKey } from './sfmodes.js';
+import { academyPart } from './sfacademyparts.js';
 import { DS_ESCORTS, DS_TRANSPORTS } from './sfdeepstrike.js';
 
 export const SF_ADJECTIVES = {
@@ -155,7 +156,10 @@ export function sfBriefing(setup, place = '', mapName = '', random = Math.random
   if (!mode) return null;
   const variant = mode === 'deep_strike' && DS_VARIANTS[setup.sfOptions?.variant];
   const where = (place || mapName).replace(/^The /, 'the ');
-  const title = MODE_NAMES[mode] + (variant ? `: ${variant}` : '') + (where && mode !== 'flight_academy' ? ` at ${where}` : '');
+  // (Flight Academy's part has its own name, and one line on what it teaches)
+  const part = mode === 'flight_academy' && setup.sfOptions?.academy && academyPart(setup.sfOptions.academy);
+  if (part && part.id !== 'basic') return { title: `${MODE_NAMES[mode]}: ${part.label}`, text: part.about };
+  const title = MODE_NAMES[mode] + (part ? `: ${part.label}` : '') + (variant ? `: ${variant}` : '') + (where && mode !== 'flight_academy' ? ` at ${where}` : '');
   const key = briefingKey(setup),
     texts = BRIEFINGS[key],
     at = 'swr.sfbriefing.' + key;
