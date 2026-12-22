@@ -356,4 +356,83 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f }
 }`
 });
 
-families.push(sprites, beams, ringCut, spaceFog, bright, blur, combine, flare, hyperTunnel, hyperTunnelCap);
+// The same ride through slipspace (sfslipspace.js slipTunnel), for a source whose ships jump that way.
+const slipTunnel = simple({
+  name: 'slipTunnel',
+  params: [
+    ['uTime', 'f'],
+    ['uHyper', 'f']
+  ],
+  match: m => m.isShaderMaterial && only(m, 'uTime', 'uHyper') && m.fragmentShader.startsWith('// Slipspace tunnel\n'),
+  vertex: () => [
+    ['position', 3, 0],
+    ['uv', 2, 1]
+  ],
+  code: () => `
+struct VIn { @location(0) position: vec3f, @location(1) uv: vec2f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f }
+@vertex fn vs(i: VIn) -> VOut { var o: VOut; o.vUv = i.uv; o.pos = glDepth(P.proj * D.modelView * vec4f(i.position, 1.0)); return o; }
+fn tunHash(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+fn tunWrap(x: f32, per: f32) -> f32 { return x - per * floor(x / per); }
+fn tunNoiseP(p: vec2f, per: f32) -> f32 {
+  let i = floor(p);
+  var f = fract(p);
+  f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  let x0 = tunWrap(i.x, per);
+  let x1 = tunWrap(i.x + 1.0, per);
+  let a = tunHash(vec2f(x0, i.y));
+  let b = tunHash(vec2f(x1, i.y));
+  let c = tunHash(vec2f(x0, i.y + 1.0));
+  let d = tunHash(vec2f(x1, i.y + 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let ride = clamp((1.0 - D.uHyper) / 0.28, 0.0, 1.0);
+  let exitT = clamp((0.64 - D.uHyper) / 0.64, 0.0, 1.0);
+  let z = v.vUv.y;
+  let t = D.uTime;
+  let sw = v.vUv.x + z * 0.25 + t * 0.015;
+  let n1 = tunNoiseP(vec2f(sw * 5.0, z * 2.0 - t * 0.9), 5.0);
+  let n2 = tunNoiseP(vec2f(sw * 11.0, z * 5.0 - t * 1.5), 11.0);
+  let n3 = tunNoiseP(vec2f(sw * 23.0, z * 10.0 - t * 2.2), 23.0);
+  let n4 = tunNoiseP(vec2f(sw * 7.0, t * 2.5 - z * 1.5), 7.0);
+  let mist = n1 * 0.55 + n2 * 0.3 + n3 * 0.15;
+  let vein = pow(max(1.0 - abs(n2 * 2.0 - 1.0), 0.0001), 14.0) * smoothstep(0.45, 0.7, n1);
+  let spark = pow(max(1.0 - abs(n3 * 2.0 - 1.0), 0.0001), 24.0) * smoothstep(0.62, 0.8, n4);
+  var col = vec3f(0.008, 0.012, 0.035) + vec3f(0.05, 0.1, 0.2) * smoothstep(0.4, 0.8, mist) + vec3f(0.08, 0.03, 0.15) * smoothstep(0.55, 0.85, n1);
+  col += vec3f(0.06, 0.27, 0.36) * vein + vec3f(0.55, 0.86, 0.9) * spark;
+  col += vec3f(0.2, 0.65, 0.85) * pow(max(z, 0.0001), 6.0) * (0.5 + 0.9 * ride);
+  let edge = mix(1.1, -0.12, smoothstep(0.0, 1.0, exitT)) + (n2 - 0.5) * 0.08;
+  let wall = 1.0 - smoothstep(edge - 0.02, edge + 0.005, z);
+  let rim = smoothstep(edge - 0.16, edge - 0.01, z) * wall;
+  col = mix(col, vec3f(0.45, 0.9, 1.0) * (0.7 + 0.6 * n3), rim);
+  let alpha = wall * (1.0 - smoothstep(0.75, 1.0, exitT)) * smoothstep(0.0, 0.08, z);
+  if (alpha < 0.01) { discard; }
+  return vec4f(col, alpha);
+}`
+});
+
+const slipTunnelCap = simple({
+  name: 'slipTunnelCap',
+  params: [['uHyper', 'f']],
+  match: m => m.isShaderMaterial && only(m, 'uHyper') && m.fragmentShader.startsWith("// Slipspace tunnel's end"),
+  vertex: () => [
+    ['position', 3, 0],
+    ['uv', 2, 1]
+  ],
+  code: () => `
+struct VIn { @location(0) position: vec3f, @location(1) uv: vec2f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f }
+@vertex fn vs(i: VIn) -> VOut { var o: VOut; o.vUv = i.uv; o.pos = glDepth(P.proj * D.modelView * vec4f(i.position, 1.0)); return o; }
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let far = length(v.vUv - vec2f(0.5, 0.5)) * 2.0;
+  let ride = clamp((1.0 - D.uHyper) / 0.28, 0.0, 1.0);
+  let exitT = clamp((0.64 - D.uHyper) / 0.64, 0.0, 1.0);
+  let alpha = (1.0 - smoothstep(0.92, 1.0, far)) * (1.0 - smoothstep(0.0, 0.12, exitT));
+  if (alpha < 0.01) { discard; }
+  var col = mix(vec3f(0.25, 0.75, 0.95), vec3f(0.9, 1.0, 1.0), clamp((1.0 - far) * ride + 0.2, 0.0, 1.0)) * (0.35 + 0.65 * ride);
+  return vec4f(col, alpha);
+}`
+});
+
+families.push(sprites, beams, ringCut, spaceFog, bright, blur, combine, flare, hyperTunnel, hyperTunnelCap, slipTunnel, slipTunnelCap);
