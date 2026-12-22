@@ -24,7 +24,9 @@ export function craftVoice(type, tag) {
 // A gun of `proj` with no sound of its own (none, a voice, or one the mod does not have: its craft borrow the base
 // game's Unit_Y_Wing_Fire) is heard by its source's gunSounds (sffactions.js), where it gives one.
 export function sfGunSound(name, proj = null) {
-  const own = gunSoundOf(name);
+  let own = gunSoundOf(name);
+  // (the base game's TIE Defender fires its ion cannon with a torpedo's sound)
+  if (proj && /ION_CANNON/i.test(proj.name) && /TORPEDO/i.test(own) && db.sfx.get('UNIT_ION_FIRE')) own = 'Unit_Ion_Fire';
   if (own && db.sfx.get(own.trim().toUpperCase())) return own;
   const table = proj && SF_SOURCES[sfSource()]?.gunSounds;
   return (table && table.find(([re]) => re.test(proj.name))?.[1]) || own;
