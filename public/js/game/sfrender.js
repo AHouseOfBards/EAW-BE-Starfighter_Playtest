@@ -111,7 +111,7 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
     const fx = this.sfFx;
     if (!world?.starfighterMode) {
       fx.on = false;
-      fx.blasts.length = 0;
+      fx.blasts.length = fx.strikes.length = 0;
       fx.clear();
     } else fx.drawBlasts(dt || 0, eye);
     fx.end();

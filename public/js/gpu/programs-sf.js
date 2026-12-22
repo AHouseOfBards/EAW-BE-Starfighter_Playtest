@@ -47,9 +47,9 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
   let t = textureSample(mapT, mapS, v.vUv);
   let soft = select(softFade(v.pos, v.vView), 1.0, v.vLook.y > 1.5);
   let a = clamp(t.g * v.vTint.a, 0.0, 1.0) * soft;
-  let hot = clamp((0.88 - v.vLook.x) * 20.0, 0.0, 1.0) * t.r * t.r * t.r;
+  let hot = clamp((0.88 - v.vLook.x) * 20.0, 0.0, 1.0) * step(0.0, v.vLook.x) * t.r * t.r * t.r;
   let c = v.vTint.rgb * (0.3 + 0.9 * t.r) + vec3f(1.0, 0.72, 0.36) * hot;
-  return vec4f(c * a, a * v.vLook.x);
+  return vec4f(c * a, a * max(0.0, v.vLook.x));
 }`
 });
 

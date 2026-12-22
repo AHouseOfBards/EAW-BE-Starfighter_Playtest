@@ -31,4 +31,20 @@ const wgsl = read('gpu/programs-sf.js');
 for (const a of ['fxAt', 'fxTint', 'fxShape', 'fxAxis']) assert.ok(src.includes(`attribute vec4 ${a};`) && wgsl.includes(`['${a}', 4,`), `${a} is in both shaders`);
 assert.ok(read('game/render.js').split('programs-sf.js').length === 3, 'the shader is loaded on the page and on the drawing thread');
 assert.ok(!read('game/sfdamage.js').includes("from './sffx.js'"), 'the battle thread loads sfdamage.js, so it must not load sffx.js');
+
+// a strike and a blast are drawn, end by themselves, and there are never too many
+{
+  const { SfFx } = await import('../public/js/game/sffx.js'),
+    fx = new SfFx({ add() {} }, null),
+    eye = { x: 0, y: 0, z: 500 };
+  for (let i = 0; i < 200; i++) (fx.strike(i, 0, 0, 3, i % 2 === 0), fx.blast(i, 0, 0, 300, true));
+  assert.ok(fx.strikes.length <= 90 && fx.blasts.length <= 40);
+  fx.begin();
+  fx.drawBlasts(0.05, eye);
+  fx.end();
+  assert.ok(fx.fire.count > 100 && fx.fire.count <= fx.fire.max);
+  for (let t = 0; t < 8; t += 0.1) (fx.begin(), fx.drawBlasts(0.1, eye), fx.end());
+  assert.equal(fx.strikes.length + fx.blasts.length, 0, 'all over');
+  assert.equal(fx.fire.count + fx.smoke.count, 0);
+}
 console.log('sf fx ok');

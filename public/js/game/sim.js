@@ -7989,11 +7989,11 @@ export class World {
     const size = this.starfighterMode && shot.from && !shot.from.isFighter ? sfWeaponVfx(shot.from, shot.def) : 1;
     if (this.viewerSees(target)) {
       if (absorbed) {
-        if (effects.shield || this.starfighterMode) this.fx.shieldHit(x, y, z, target, effects.shield, effects.shieldDetail);
+        if (effects.shield || this.starfighterMode) this.fx.shieldHit(x, y, z, target, effects.shield, effects.shieldDetail, size);
       } else {
         const armored = reduced && effects.armored;
         const file = armored || effects.hit;
-        if (file || this.starfighterMode) this.fx.hit(x, y, z, Math.min(40 * size, (6 + shot.damage * (armor ?? 1) * 0.5) * size), file, armored ? effects.armoredDetail : effects.hitDetail);
+        if (file || this.starfighterMode) this.fx.hit(x, y, z, Math.min(40 * size, (6 + shot.damage * (armor ?? 1) * 0.5) * size), file, armored ? effects.armoredDetail : effects.hitDetail, size);
       }
       const extra = absorbed
         ? (target.type._shieldHits ??= target.type.list('Shield_Hit_Particles').map(particleFile))
@@ -8017,7 +8017,7 @@ export class World {
     if (hit.player.team === p.team) {
       if (this.viewerSees(hit)) {
         const k = p.from && !p.from.isFighter && p.def ? sfWeaponVfx(p.from, p.def) : 1;
-        this.fx.hit(hx, hy, hz, Math.min(40 * k, (6 + (p.damage || 0) * 0.5) * k), p.fx && p.fx.hit);
+        this.fx.hit(hx, hy, hz, Math.min(40 * k, (6 + (p.damage || 0) * 0.5) * k), p.fx && p.fx.hit, undefined, k);
       }
       p.hitDone = true;
       return;
