@@ -76,6 +76,7 @@ import { galacticBenchmark, aiActivity, activityText, commandCount, unitCount } 
 import { executeHack } from './galactichack.js';
 import { SabotagePanel, loadSabotageAssets } from './sabotagepanel.js';
 import { sabotageStructure } from './galacticsabotage.js';
+import { tintableMaterial, tintMaterial } from './markertint.js';
 import { GalacticRadar, loadGalacticRadarAssets } from './galacticradar.js';
 import { CHAT_MAX, chatText } from './netgame.js';
 import { PlanetInfo } from './planetinfo.js';
@@ -466,7 +467,7 @@ export class GalacticGame {
         P(`Placing the planets (${++done}/${g.planets.length})`, 0.1 + (0.8 * done) / g.planets.length);
       })
     ).finally(() => setPlanetTextureCap(0));
-    this.uploadPlanetTextures().catch(e => console.warn('planet textures', e));
+    const planetUploads = this.uploadPlanetTextures().catch(e => console.warn('planet textures', e));
     this.bounds = this.planetBounds();
     this.clampPan();
     this.marker = await loadModel('w_planet_select_neutral.alo').catch(() => null);
@@ -474,13 +475,7 @@ export class GalacticGame {
       this.marker.root.visible = false;
       this.scene.add(this.marker.root);
       this.marker.root.traverse(o => {
-        if (o.isMesh) {
-          const own = o.material.clone();
-          for (const k in o.material.uniforms)
-            if (!['diffuse', 'emissive', 'specular'].includes(k)) own.uniforms[k] = o.material.uniforms[k];
-          o.material = own;
-          o.userData.baseColors = ['diffuse', 'emissive', 'specular'].map(k => o.material.uniforms?.[k]?.value.clone());
-        }
+        if (o.isMesh) o.material = tintableMaterial(o.material);
       });
       const idle = await Promise.resolve(loadALA(animName('w_planet_select_neutral.alo', 'IDLE'))).catch(() => null);
       if (idle) {
@@ -592,6 +587,9 @@ export class GalacticGame {
       this.battleEndClosed();
     }
     await this.scriptUI?.ready();
+    // Load in parallel with the campaign scripts. Drawing early would send all
+    // visible textures at once, bypassing the upload batches.
+    if (renderer.uploadTextureBatches) await planetUploads;
 
     hideSplash();
     if (this.setup.restore && !this.setup.result && !this.setup.net) this.setUserPaused?.(true);
@@ -2332,12 +2330,7 @@ export class GalacticGame {
     if (this.markerIdle && String(this.markerKey).split('|')[0] !== String(this.selected)) this.markerIdle.time = 0;
     this.markerKey = key;
     m.root.traverse(o => {
-      const u = o.isMesh && o.material.uniforms,
-        base = o.userData.baseColors;
-      if (u && base)
-        ['diffuse', 'emissive', 'specular'].forEach((k, n) => {
-          if (u[k] && base[n]) u[k].value.copy(base[n]).multiply(new THREE.Color(col[0], col[1], col[2]));
-        });
+      if (o.isMesh) tintMaterial(o.material, col);
     });
   }
 
@@ -4484,7 +4477,9 @@ export class GalacticGame {
     // A copy made after its cached texture let its pictures go reads the file again (see FileTexture.copy).
     await Promise.all([...all].map(t => Promise.resolve(t.userData.pictures).catch(() => null)));
     if (this.over || !this.renderer?.initTexture) return;
-    for (const t of all) if (!t.userData.missing && (t.mipmaps?.[0]?.data || t.image?.data)) this.renderer.initTexture(t);
+    const textures = [...all].filter(texture => !texture.userData.missing && (texture.mipmaps?.[0]?.data || texture.image?.data));
+    if (this.renderer.uploadTextureBatches) return this.renderer.uploadTextureBatches(textures);
+    for (const texture of textures) this.renderer.initTexture(texture);
   }
 
   // The galaxy map loads planet textures at most PLANET_TEXTURE_CAP texels: zoomed out, a planet is a few hundred
