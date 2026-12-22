@@ -69,6 +69,7 @@ import { MirrorRenderer, mirrorSupported } from '../mirror.js';
 import { drawIonHull } from './sfion.js';
 import { beginHyperFx, endHyperFx, engineFlare } from './sfhyperfx.js';
 import { drawWear } from './sfdamage.js';
+import { SfFx } from './sffx.js';
 import { HurtCraft, drawDust, gunFlash, nearBolt } from './sfflightfx.js';
 import { drawnAs, shotLight } from './sffactions.js';
 import { isFlightView } from './sfcinecams.js';
@@ -805,7 +806,7 @@ async function startGPU(acceptAdapter) {
   gpuEnv.programSources = programSources;
   gpuEnv.lighting = lighting;
   try {
-    const [{ GPURenderer }] = await Promise.all([import('../gpu/renderer.js'), import('../gpu/programs-space.js'), import('../gpu/programs-lens.js')]);
+    const [{ GPURenderer }] = await Promise.all([import('../gpu/renderer.js'), import('../gpu/programs-space.js'), import('../gpu/programs-lens.js'), import('../gpu/programs-sf.js')]);
     return await GPURenderer.create(null, acceptAdapter);
   } catch (e) {
     console.warn('webgpu', e);
@@ -819,7 +820,7 @@ async function startRenderThread() {
   let r = null;
   try {
     const webgpu = wantGPU();
-    r = new MirrorRenderer({ ...glOptions(), webgpu, programs: ['./gpu/programs-space.js', './gpu/programs-lens.js'] });
+    r = new MirrorRenderer({ ...glOptions(), webgpu, programs: ['./gpu/programs-space.js', './gpu/programs-lens.js', './gpu/programs-sf.js'] });
     const on = await Promise.race([r.started, new Promise(res => setTimeout(res, RENDER_THREAD_WAIT_MS, 'late'))]);
     if (on === (webgpu ? 'webgpu' : 'webgl')) {
       if (webgpu) r.gpuEnv(lighting, programSources);
@@ -914,14 +915,6 @@ export class Renderer {
     this.scriptedCamera = false;
     this.rig = new CameraRig(this.camera);
     this.sprites = new SpriteBatch(8000, glowTex());
-    // The smoke of the Fleet Battle ships' fires (sfdamage.js): it takes light away from what is behind it.
-    this.wearSmoke = new SpriteBatch(4000, glowTex());
-    this.wearSmoke.mesh.material.blendSrc = THREE.ZeroFactor;
-    this.wearSmoke.mesh.material.blendDst = THREE.OneMinusSrcColorFactor;
-    // (and leaves the picture's alpha as it was)
-    this.wearSmoke.mesh.material.blendSrcAlpha = THREE.ZeroFactor;
-    this.wearSmoke.mesh.material.blendDstAlpha = THREE.OneFactor;
-    this.wearSmoke.mesh.renderOrder = 4.6;
     this.bolts = new BoltBatch(4000, boltTex());
     this.pills = new LaserBatch(4000, false);
     this.kites = new LaserBatch(4000, true);
@@ -933,7 +926,7 @@ export class Renderer {
     this.ownSprites = new SpriteBatch(64, glowTex());
     this.ownSprites.mesh.layers.set(COCKPIT_LAYER);
     this.ownSprites.mesh.visible = false;
-    this.scene.add(this.sprites.mesh, this.wearSmoke.mesh, this.bolts.mesh, this.pills.mesh, this.kites.mesh, this.ownSprites.mesh);
+    this.scene.add(this.sprites.mesh, this.bolts.mesh, this.pills.mesh, this.kites.mesh, this.ownSprites.mesh);
     this.fxParticles = new ParticleManager(this.scene);
     this.post = new PostFX(this.renderer);
     this.fxParticles.heatScene = this.post.heatScene;
@@ -1931,6 +1924,7 @@ export class Renderer {
         this.rig.shake = Math.min(40, this.rig.shake + size * 0.05 * Math.min(1, 2500 / (Math.hypot(x - this.rig.x, y - this.rig.y) + 1)));
       return;
     }
+    if (this.sfFx?.on) return this.sfFx.blast(x, y, z || 0, size, big);
     const n = Math.min(60, 8 + Math.round(size / 6));
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2,
@@ -2270,7 +2264,8 @@ export class Renderer {
 
     const sp = this.sprites;
     sp.begin();
-    this.wearSmoke.begin();
+    // (the Starfighter modes' fire, smoke and blasts: made with their first battle)
+    if (world?.starfighterMode) (this.sfFx ||= new SfFx(this.scene, sp)).begin();
     this.ownSprites.begin();
     const ps = this.particles,
       drag = Math.exp(-dt * 1.5);
@@ -2667,7 +2662,7 @@ export class Renderer {
         if (u.model && u.model.billboards.length && (!world.starfighterMode || shotShown(u.x, u.y, u.z || 0, (u.visualRadius || 50) * 2 + 100)))
           updateBillboards(u.model, cam, !!world?.starfighterMode);
         if (u.shieldMesh) {
-          const on = !!u.abilities?.some(s => s.active && s.def.kind === 'DEFEND');
+          const on = !u.sfDoom && !!u.abilities?.some(s => s.active && s.def.kind === 'DEFEND'); // (a ship breaking up has no shields left to light)
           if (u.shieldMesh.visible !== on) u.shieldMesh.visible = on;
         }
         // The starfighter modes light the arrival instead of darkening it: a black hull on black space reads as nothing.
@@ -2761,7 +2756,7 @@ export class Renderer {
         }
         if (hurt && u.isFighter && !u.hyper && u !== flown)
           hurt.see(u, (u.x - cpos.x) ** 2 + (u.y - cpos.y) ** 2 + ((u.z || 0) - cpos.z) ** 2);
-        if (u.sfWear !== undefined && shotShown(u.x, u.y, u.z || 0, (u.visualRadius || 50) * 1.5)) drawWear(u, world.starfighterMode.time, world.time, dt, sp, cam.position, this);
+        if (u.sfWear !== undefined && shotShown(u.x, u.y, u.z || 0, (u.visualRadius || 50) * 1.5)) drawWear(u, world.starfighterMode.time, world.time, dt, cam.position, this);
         if (!u.smokingPoints) continue;
         for (const hp of u.hardpoints) {
           if (hp.alive || !hp.smoke) continue;
@@ -2836,7 +2831,7 @@ export class Renderer {
     if (pulls.length || this.tractor) (this.tractor ||= new TractorBeams(this.scene)).update(dt || 0, pulls, cam);
     if (superLasers.length || this.superLasers) (this.superLasers ||= new SuperLaserBeams(this.scene)).update(superLasers, cam);
     sp.end();
-    this.wearSmoke.end();
+    if (this.sfFx) this.drawSfFx(world, dt, cpos);
     this.ownSprites.end();
     bolts.end();
     pills.end();

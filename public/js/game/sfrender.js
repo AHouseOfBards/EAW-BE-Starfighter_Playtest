@@ -84,6 +84,17 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
     } while (performance.now() < until && !this.sfBackdropArt.gone && this.sfBackdropArt.tiles.length);
   },
 
+  // The end of a frame's fire and smoke (sffx.js); with no Starfighter battle on show, none of it.
+  drawSfFx(world, dt, eye) {
+    const fx = this.sfFx;
+    if (!world?.starfighterMode) {
+      fx.on = false;
+      fx.blasts.length = 0;
+      fx.clear();
+    } else fx.drawBlasts(dt || 0, eye);
+    fx.end();
+  },
+
   // The battle beyond a Fleet Battle's own (sfbackdrop.js), drawn with the backdrops.
   updateSfBackdrop(world, dt, r) {
     const mode = world?.starfighterMode;
