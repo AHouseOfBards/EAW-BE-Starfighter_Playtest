@@ -39,6 +39,8 @@ function seismicTexture() {
   seismicTex.colorSpace = THREE.NoColorSpace;
   return seismicTex;
 }
+// The view angle (degrees) the cockpit is drawn at in the Starfighter modes, whatever the world's is.
+const PIT_FOV = 49;
 const WORLD_NEAR = 1.5;
 import { ParticleManager, particleReach } from '../particles.js';
 import { basisOf } from '../particlesim.js';
@@ -67,6 +69,8 @@ import { MirrorRenderer, mirrorSupported } from '../mirror.js';
 import { drawIonHull } from './sfion.js';
 import { beginHyperFx, endHyperFx, engineFlare } from './sfhyperfx.js';
 import { drawWear } from './sfdamage.js';
+import { HurtCraft, drawDust, gunFlash, nearBolt } from './sfflightfx.js';
+import { drawnAs, shotLight } from './sffactions.js';
 import { isFlightView } from './sfcinecams.js';
 import { rendererMethods } from './sfrender.js';
 import { mixin } from './sfmixin.js';
@@ -2311,12 +2315,25 @@ export class Renderer {
     // In a Starfighter battle a shot wholly out of view is not drawn (shotShown; _frustum is set for it below).
     let cullShots = false;
     const laserGrow = 1 + Math.max(pills.mesh.material.uniforms.zScale.value, kites.mesh.material.uniforms.zScale.value);
+    // (the pilot's own bolts are longer near the gun: sfflightfx.js)
+    const flown = world?.starfighterMode && world.possessedEntityId ? world.units.find(x => x.id === world.possessedEntityId && !x.dead) : null;
+    const bolt = (p, inv, batch, L) => {
+      if (flown && p.from === flown && !p.missile) {
+        const { length, width, back } = nearBolt(p.length, p.width, p.age, p.flown, _nearBolt);
+        batch.add(p.x - p.vx * inv * back, p.y - p.vy * inv * back, p.z - p.vz * inv * back, p.vx * inv, p.vy * inv, p.vz * inv, length, width, L);
+        return;
+      }
+      batch.add(p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, p.length, p.width, L);
+    };
     const laser = (p, inv) => {
       // (a laser's width grows with its depth by up to 1 + its batch's zScale: laser.js)
       if (cullShots && !shotShown(p.x, p.y, p.z, p.length + p.width * laserGrow)) return;
-      const L = LaserBatch.lookOf(p.def);
-      (L.kite ? kites : pills).add(p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, p.length, p.width, L);
+      const L = LaserBatch.lookOf(world?.starfighterMode ? drawnAs(p) : p.def);
+      bolt(p, inv, L.kite ? kites : pills, L);
     };
+    const hurt = world?.starfighterMode ? (this.hurtCraft ||= new HurtCraft()) : null;
+    hurt?.begin();
+    this.puff ||= this.spawnParticle.bind(this);
     const lit = world && extraFxOn() ? (this.boltFeed ||= new BoltFeed()) : null,
       hulls = (this.hullList ||= []),
       cpos = cam.position;
@@ -2366,6 +2383,7 @@ export class Renderer {
         p.fxSeen = stamp;
         if (p.hidden) continue;
         const P = p.def;
+        if (flown && p.from === flown && !p.missile) gunFlash(p, flown, p.speed > 0 ? 1 / p.speed : 0, shotLight(p) || boltTint(P, p.r, p.g, p.b), this.ownSprites, lit);
         // (a bolt that is nowhere near the view has nothing more to it once its effects are started: most of them are)
         if (SX !== null && p.fxs !== null && !p.missile) {
           const row = p.row,
@@ -2433,7 +2451,7 @@ export class Renderer {
           }
           // (a mod craft gun's model may be only a muzzle flash: its source gives it a bolt to fly as, sffactions.js)
           if (P._sfBolt && world?.starfighterMode && !p.missile && !p.hidden && (!cullShots || shotShown(p.x, p.y, p.z, p.length + p.width * laserGrow)))
-            kites.add(p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, p.length, p.width, P._sfBolt);
+            bolt(p, inv, kites, P._sfBolt);
           if (look.parts.length && !(craftOrdnance && /TORP/i.test(P.name)) && (!cullShots || shotShown(p.x, p.y, p.z, look.reach * p.def._shotModel.scale * (p.vfx || 1))))
             this.shotModels.add(
               this.shotModels.partsAt(look, p),
@@ -2551,7 +2569,7 @@ export class Renderer {
           if (k >= cap) continue;
           used.set(c.hi, k + 1);
           const p = c.p,
-            t = boltTint(p.def, p.r, p.g, p.b);
+            t = (world.starfighterMode && shotLight(p)) || boltTint(p.def, p.r, p.g, p.b);
           lit.add(p.x, p.y, p.z, c.reach, t[0], t[1], t[2], SPACE_BOLT.power / Math.sqrt(zk), 1, c.prio);
           if (++n >= lit.slots) break;
         }
@@ -2670,12 +2688,13 @@ export class Renderer {
           // Subtle, accurate 3D pitch+roll+S-Foil-synced engine plumes & toned-down afterburner flares.
           const bk = isPlayerFighter ? this.chase?.boosting || 0 : u.fstate?.boostBlend || 0;
           const thr = Math.max(0.18, Math.min(1.4, (u.speed || 0) / Math.max(1, u.maxSpeed || 1)));
-          const c = Math.cos(u.heading),
-            s = Math.sin(u.heading),
-            pi = u.pitch || 0,
+          const V = u.view || u,
+            c = Math.cos(V.heading),
+            s = Math.sin(V.heading),
+            pi = V.pitch || 0,
             cpi = Math.cos(pi),
             spi = Math.sin(pi),
-            ro = u.roll || 0,
+            ro = V.roll || 0,
             cro = Math.cos(ro),
             sro = Math.sin(ro);
           const bx = -c * cpi,
@@ -2740,6 +2759,8 @@ export class Renderer {
             sp.add(u.x + c * lx - s * ly, u.y + s * lx + c * ly, u.z + lz, size, 0.45, 0.65, 1, 0.9);
           }
         }
+        if (hurt && u.isFighter && !u.hyper && u !== flown)
+          hurt.see(u, (u.x - cpos.x) ** 2 + (u.y - cpos.y) ** 2 + ((u.z || 0) - cpos.z) ** 2);
         if (u.sfWear !== undefined && shotShown(u.x, u.y, u.z || 0, (u.visualRadius || 50) * 1.5)) drawWear(u, world.starfighterMode.time, world.time, dt, sp, cam.position, this);
         if (!u.smokingPoints) continue;
         for (const hp of u.hardpoints) {
@@ -2765,6 +2786,8 @@ export class Renderer {
         }
       }
     }
+    hurt?.end(world.time, dt, sp, this.puff);
+    if (flown && !flown.hyper && this.chase?.on && !(this.chase.hyperFrac > 0.01)) drawDust(sp, cpos, flown, 1);
     if (world?.starfighterMode) endHyperFx(sp, bolts, lit, cam.position);
     if (world?.starfighterMode) this.stepIdlers(dt, cam);
     else for (const a of this.idlers) a.step(dt);
@@ -2970,12 +2993,19 @@ export class Renderer {
     r.gpuLabel = 'cockpit';
     if (pitShown) {
       r.clearDepth();
+      // The cockpit keeps its size while speed and a boost widen the view of the world.
+      const fov = cam.fov;
       cam.near = pitNear;
+      if (world?.starfighterMode) cam.fov = PIT_FOV;
       cam.updateProjectionMatrix();
       const auto = this.scene.matrixWorldAutoUpdate;
       this.scene.matrixWorldAutoUpdate = false;
       this.drawLayer(r, cam, COCKPIT_LAYER);
       this.scene.matrixWorldAutoUpdate = auto;
+      if (cam.fov !== fov) {
+        cam.fov = fov;
+        cam.updateProjectionMatrix();
+      }
     }
     diag.lap('draw');
     r.gpuLabel = 'post';
@@ -3123,6 +3153,7 @@ const _v = new THREE.Vector3(),
   _mEngine = new THREE.Matrix4(),
   _w = { x: 0, y: 0, z: 0 },
   _s = { x: 0, y: 0, behind: false };
+const _nearBolt = {};
 const SPACE_BOLT = { radius: 220, missile: 150, beam: 260, power: 1.4, blastMin: 200, blastScale: 4, blastTime: 0.45, blastPower: 2.4, hull: 60, zoomAt: 1500, zoomMax: 2.5, camK: 0.02, perHull: 2, beamLag: 120 },
   _boltAt = new THREE.Vector3(),
   hullGrid = { size: 1, cells: new Map() },

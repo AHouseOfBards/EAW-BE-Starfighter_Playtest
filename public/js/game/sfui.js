@@ -21,6 +21,8 @@ import { HangarPicker } from './sfhangar.js';
 import { activeLoadScreen } from './loadscreen.js';
 import { sbfLog } from './sflog.js';
 import { officerForFaction } from './sffactions.js';
+import { hardcoreOn } from './sfhardcore.js';
+import { HitSound } from './sfreticle.js';
 
 // Seconds left on a battle clock that are called out; how often (ms) a tail and leaving the battle sound at most, and
 // how long a craft must sit on the pilot's tail first.
@@ -331,7 +333,9 @@ export const uiMethods = ({ rideFrac }) => ({
   },
 
   onBattlefrontHit(d) {
-    if (this.ctl?.battlefront) this.battlefrontHud?.noteHit(d);
+    if (!this.ctl?.battlefront) return;
+    this.battlefrontHud?.noteHit(d);
+    if (this.world?.starfighterMode && !hardcoreOn(this.world)) (this.hitSound ||= new HitSound(this.game.audio)).play(d?.kill ? 'kill' : d?.shield ? 'shield' : 'hull');
   },
 
   onBattlefrontDamaged(d) {

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { BACKDROP_CRAFT, BACKDROP_OUTER, BACKDROP_SHIPS, SfBackdrop, layBackdrop, spreadBackdrop } from './sfbackdrop.js';
 import { SfBackdropLink } from './sfbackdroplink.js';
 import { SfBackdropArt, backdropKinds } from './sfbackdropart.js';
-import { SF_SOURCES, sfSource } from './sffactions.js';
+import { SF_SOURCES, fleetGunColours, sfSource } from './sffactions.js';
 import { drawHyper } from './sfhyperfx.js';
 
 const sfLook = new THREE.Vector3(),
@@ -144,10 +144,13 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
       this.sfBackdropBall = new THREE.Sphere(mid, Math.max(0, ...laid.ships.map(q => Math.hypot(q.x - mid.x, q.y - mid.y, q.z) + q.length + (q.far || 0))));
       // (a source whose guns are not lasers gives each side's colour: sffactions.js gunTints)
       const own = SF_SOURCES[sfSource()]?.gunTints;
+      // (else what its own ships fire; two sides that fire the same colour are told apart by the second's next one)
+      const fires = teams.map(t => fleetGunColours(t?.factionName || t?.faction || ''));
       const tints = teams.map((t, i) => {
         const empire = /EMPIRE|IMPERIAL|WARLORD/i.test(t?.factionName || t?.faction || '');
         if (own) return own[empire ? 'empire' : 'other'];
-        return empire ? [0.25, 1, 0.3] : i ? [0.35, 0.55, 1] : [1, 0.25, 0.18];
+        const mine = fires[i];
+        return (i && mine[0] === fires[0][0] && mine[1]) || mine[0] || (empire ? [0.25, 1, 0.3] : [1, 0.25, 0.18]);
       });
       this.sfBackdrop = new SfBackdrop(laid, glows, bolts, tints, smoke);
       // (its glows, bolts and smoke worked out on a thread of their own: ?nobdthread keeps them on the page)
