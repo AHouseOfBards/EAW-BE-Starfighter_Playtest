@@ -58,6 +58,14 @@ export const DIFFICULTY = {
     humanRunWeave: 0.2, // runWeave then
     humanRunTurnEvery: 5.5, // runTurnEvery then: a long steady course the pilot can follow
     humanJinkScale: 1, // multiplies jinkInterval: how seldom it reverses a break
+    // Chased by a human pilot
+    chaseGap: 300, // how far in front of the pilot it tries to stay (0: it flies to no gap)...
+    chaseMatch: 1, // ...and how far that sets its speed, not humanPace (0 to 1)
+    chaseSlow: 0.6, // slowest it flies then, a share of the slower craft's top speed: how fast a pilot far back catches up
+    chaseTurns: 1.5, // how much it favours getting away in slow turns over its other defences (a break scores 1)
+    chaseTurn: 0.22, // how hard those turns are, as a share of what the pilot's craft can turn...
+    chaseTurnEvery: 5, // ...about how many seconds each lasts...
+    chaseTime: 8, // ...and how many it keeps them up before it turns to fight
     // Battle awareness
     teamwork: 0.15, // chance to pincer a shared target, or turn onto the tail of whoever is chasing a friend
     isolationBias: 0, // 0..1: how much targeting favours enemies far from their allies, and damaged ones
@@ -132,6 +140,14 @@ export const DIFFICULTY = {
     humanRunWeave: 0.5, // runWeave then
     humanRunTurnEvery: 3.2, // runTurnEvery then: a long steady course the pilot can follow
     humanJinkScale: 1.5, // multiplies jinkInterval: how seldom it reverses a break
+    // Chased by a human pilot
+    chaseGap: 340, // how far in front of the pilot it tries to stay...
+    chaseMatch: 0.5, // ...and how far that sets its speed, not humanPace (0 to 1)
+    chaseSlow: 0.7, // slowest it flies then, a share of the slower craft's top speed
+    chaseTurns: 1.1, // how much it favours getting away in slow turns over its other defences (a break scores 1)
+    chaseTurn: 0.45, // how hard those turns are, as a share of what the pilot's craft can turn...
+    chaseTurnEvery: 3.2, // ...about how many seconds each lasts...
+    chaseTime: 4, // ...and how many it keeps them up before it turns to fight
     teamwork: 0.5,
     isolationBias: 0.5,
     dragChance: 0.4,
