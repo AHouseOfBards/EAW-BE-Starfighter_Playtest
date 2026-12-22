@@ -1881,35 +1881,112 @@ function decide(world, u, fg, dt, ctx) {
   return governSpeed(world, u, fg, skillVs(world, u, foe), dir, ctx.top, dt, foe);
 }
 
+// What one craft's decision this step works from, filled in by evaluateDirective: the caller's ctx (squad, lead, mode, tgt,
+// top, low, gzBase, protectUnit, exactTarget), and what every stage of it asks for. One object, reused.
+//   profile, bomber, skill  how it flies: its kind of craft, whether that is a bomber, and its difficulty
+//   idx                     its place in its squadron
+//   leash                   the leash it fights inside
+//   dashTo                  the ship a bomber is still on its way to
+//   doScan                  whether it looks round this step
+//   canBurst                whether its bursts let it fire now
+//   sf                      whether this is a Starfighter mode
+const _now = {
+  squad: null,
+  lead: null,
+  mode: 'idle',
+  tgt: null,
+  top: 0,
+  low: 0,
+  gzBase: 0,
+  protectUnit: null,
+  exactTarget: null,
+  profile: null,
+  bomber: false,
+  skill: null,
+  idx: 0,
+  leash: null,
+  dashTo: null,
+  doScan: false,
+  canBurst: false,
+  sf: false
+};
+
+// A craft's decision, in stages: what it has taken and what is coming at it (feelDamage, dodgeMissiles, shakeMissiles,
+// watchSix, defendSelf), then the first of these that applies: an evasion or a break under way, falling back, its target,
+// the ship it was sent at, and travelling.
 function evaluateDirective(world, u, dt, ctx) {
-  const fg = getFotgState(u);
-  const sf = !!world.starfighterMode;
+  const fg = getFotgState(u),
+    F = readNow(world, u, fg, dt, ctx),
+    { sf, squad, lead, mode } = F;
+  feelDamage(world, u, fg, F, dt);
+  dodgeMissiles(world, u, fg, F);
+  shakeMissiles(world, u, fg, F);
+  if (F.doScan) watchSix(world, u, fg, F);
+  if (sf) defendSelf(world, u, fg, F, dt);
+  else breakFromSix(world, u, fg, F);
+  if (fg.evadeTimer > 0) return flyEvade(world, u, fg, F, dt);
+  if (fg.extendTimer > 0) return flyExtend(world, u, fg, F, dt);
+  fg.retreatCd = Math.max(0, (fg.retreatCd || 0) - dt);
+  if (fg.retreatTimer > 0) return flyRetreat(world, u, fg, F, dt);
+  if (F.doScan) considerRetreat(world, u, fg, F);
+
+  const target = sf ? sfTarget(world, u, fg, F, F.profile, F.skill, F.doScan, F.leash) : rtsTarget(world, u, fg, F);
+  fg.foe = target;
+  const at = sf && !target && squad && !squad.direct && !F.bomber ? shipOfSquad(u, fg, F) : F.tgt;
+  if (!target && at && !at.isSquad) return flyAttackRun(world, u, fg, F, at, dt);
+  if (target && !target.dead) return flyPursuit(world, u, fg, F, target, dt);
+  if (F.dashTo) return flyDash(world, u, fg, F, dt);
+  if (sf && squad && !squad.direct) return travel(world, u, fg, F, F.skill, F.profile, dt, F.leash);
+  if (squad && mode === 'idle' && !F.tgt) return flyPatrol(world, u, fg, F);
+  if (squad && u !== lead && mode === 'move') return flyFormation(u, fg, F);
+  return null;
+}
+
+function readNow(world, u, fg, dt, ctx) {
+  const F = _now,
+    sf = !!world.starfighterMode,
+    squad = ctx.squad;
+  F.sf = sf;
+  F.squad = squad;
+  F.lead = ctx.lead;
+  F.mode = ctx.mode;
+  F.top = ctx.top;
+  F.low = ctx.low;
+  F.gzBase = ctx.gzBase;
+  F.protectUnit = ctx.protectUnit || null;
+  F.exactTarget = ctx.exactTarget || null;
   // (a Fleet Battle wingman pair with its own sector goes after its own enemy, not its squadron's: sfai.js pairFoes)
-  const P = sf && ctx.squad && !ctx.squad.direct && ctx.squad.sfLeash && fg.pair ? ctx.squad.sfPairAt?.[fg.pair[0].id] : null;
-  if (P) ctx = { ...ctx, tgt: P.foe && !P.foe.dead ? P.foe : null };
-  const { squad, lead, mode, top, low, gzBase, protectUnit = null, exactTarget = null } = ctx;
-  let tgt = ctx.tgt;
-  const leash = sf ? leashOf(u, fg, squad) : null;
-  const profile = shipRoleProfile(u);
-  const skill = skillVs(world, u, foeOf(fg));
-  const idx = squad ? Math.max(0, squad.fighters.indexOf(u)) : 0;
+  const P = sf && squad && !squad.direct && squad.sfLeash && fg.pair ? squad.sfPairAt?.[fg.pair[0].id] : null;
+  F.tgt = P ? (P.foe && !P.foe.dead ? P.foe : null) : ctx.tgt;
+  F.leash = sf ? leashOf(u, fg, squad) : null;
+  const profile = (F.profile = shipRoleProfile(u));
+  F.bomber = profile.role === SHIP_ROLE.BOMBER;
+  F.skill = skillVs(world, u, foeOf(fg));
+  F.idx = squad ? Math.max(0, squad.fighters.indexOf(u)) : 0;
   // A bomber squadron still on its way to the ship it was sent at (an attack order, not yet in range of it).
-  const dashTo =
-    profile.role === SHIP_ROLE.BOMBER && squad && mode === 'move' && squad.order?.kind === 'attack' && squad.order.target && !squad.order.target.dead && !squad.order.target.isSquad
-      ? squad.order.target
-      : null;
+  F.dashTo = F.bomber && squad && F.mode === 'move' ? shipOrder(squad) : null;
 
   // Always advance burst cadence so cooldown recovers naturally while turning.
-  const canBurstNow = burstAllowsFire(fg, profile, dt);
+  F.canBurst = burstAllowsFire(fg, profile, dt);
   // Throttle expensive world threat scans to ~4 Hz per fighter (immediate on first tick, then staggered by unit id).
   fg.scanTimer = (fg.scanTimer === undefined ? 0 : fg.scanTimer) - dt;
-  const doScan = fg.scanTimer <= 0;
-  if (doScan) {
+  F.doScan = fg.scanTimer <= 0;
+  if (F.doScan) {
     fg.scanTimer = 0.21 + ((u.id || 0) % 5) * 0.015;
     if (sf && squad) pairUp(world, squad);
   }
+  return F;
+}
 
-  // 1. Track damage spikes & combat commitment so squadrons don't randomly disengage mid-dogfight.
+// The ship (or station) a squadron is ordered to attack, or null.
+function shipOrder(squad) {
+  const o = squad.order;
+  return o?.kind === 'attack' && o.target && !o.target.dead && !o.target.isSquad ? o.target : null;
+}
+
+// Tracks damage spikes & combat commitment so squadrons don't randomly disengage mid-dogfight.
+function feelDamage(world, u, fg, F, dt) {
+  const { profile, skill, bomber, sf, tgt, protectUnit, gzBase } = F;
   fg.evadeCooldown = Math.max(0, fg.evadeCooldown - dt);
   fg.engageTimer = Math.max(0, (fg.engageTimer || 0) - dt);
   const curHealth = totalHealth(u);
@@ -1925,7 +2002,7 @@ function evaluateDirective(world, u, dt, ctx) {
     const spikeThreshold = Math.max(8, maxTotal * profile.evadeThreshold * (skill.evadeTriggerScale ?? 1.0));
     if (sf) fg.spiked = fg.damageAccum >= spikeThreshold;
     else if (fg.damageAccum >= spikeThreshold && fg.evadeTimer <= 0 && fg.evadeCooldown <= 0 && (tgt || protectUnit || fg.engageTimer > 0)) {
-      const sixThreat = profile.role !== SHIP_ROLE.BOMBER ? findThreatFor(world, u, u, 360) : null;
+      const sixThreat = !bomber ? findThreatFor(world, u, u, 360) : null;
       const canBrakeTrap = !!(sixThreat && skill.brakeFactor < 0.75);
       fg.evadeTimer = (canBrakeTrap ? 2.1 : 1.9) + detUnitRand(u, world.time, 1) * 1.05;
       fg.evadeCooldown = skill.evadeCooldown ?? AI_EVADE_COOLDOWN;
@@ -1945,17 +2022,22 @@ function evaluateDirective(world, u, dt, ctx) {
     fg.damageAccum = 0;
     fg.checkTimer = 0;
   }
+}
 
-  // Detect incoming enemy missiles / proton torpedoes within difficulty-scaled reaction range & probability.
-  // Easy pilots rarely notice/dodge in time; Medium pilots break moderately; Hard aces snap sharp perpendicular evasive maneuvers.
-  // Bombers know torpedoes are what kills them: they notice them further out, more surely, and break for one even
-  // straight after another evasive move.
-  const bomberRole = profile.role === SHIP_ROLE.BOMBER;
-  const mReact = skill.missileReactDist * (bomberRole ? BOMBER_MISSILE_REACH : 1);
+// How surely a pilot dodges a missile it notices.
+const missileChance = (skill, bomber) => Math.min(1, (skill.missileEvadeChance ?? 0.62) + (bomber ? BOMBER_MISSILE_CHANCE : 0));
+
+// Detects incoming enemy missiles / proton torpedoes within difficulty-scaled reaction range & probability.
+// Easy pilots rarely notice/dodge in time; Medium pilots break moderately; Hard aces snap sharp perpendicular evasive maneuvers.
+// Bombers know torpedoes are what kills them: they notice them further out, more surely, and break for one even
+// straight after another evasive move.
+function dodgeMissiles(world, u, fg, F) {
+  const { profile, skill, bomber } = F;
+  const mReact = skill.missileReactDist * (bomber ? BOMBER_MISSILE_REACH : 1);
   const mReact2 = mReact * mReact;
-  const mChance = Math.min(1, (skill.missileEvadeChance ?? 0.62) + (bomberRole ? BOMBER_MISSILE_CHANCE : 0));
+  const mChance = missileChance(skill, bomber);
   const mTurn = skill.missileEvadeTurn ?? 1.15;
-  if (fg.evadeTimer <= 0 && (fg.evadeCooldown <= 0 || bomberRole) && world.projectiles && world.projectiles.length) {
+  if (fg.evadeTimer <= 0 && (fg.evadeCooldown <= 0 || bomber) && world.projectiles && world.projectiles.length) {
     for (const p of missilesAt(world, u)) {
       if (p.dead) continue;
       if (u.player?.team !== undefined && (p.team ?? p.owner?.team) === u.player.team) continue;
@@ -1988,10 +2070,14 @@ function evaluateDirective(world, u, dt, ctx) {
       }
     }
   }
+}
 
-  // Shaking a homing shot: with it about to hit, a hard break can lose its lock (it flies on straight). A bomber has
-  // its difficulty's chance of dodging a missile at it; any other craft half that. Rolled once per shot, the same on
-  // every machine of a multiplayer battle.
+// Shaking a homing shot: with it about to hit, a hard break can lose its lock (it flies on straight). A bomber has
+// its difficulty's chance of dodging a missile at it; any other craft half that. Rolled once per shot, the same on
+// every machine of a multiplayer battle.
+function shakeMissiles(world, u, fg, F) {
+  const { profile, skill, bomber } = F;
+  const mChance = missileChance(skill, bomber);
   if (world.projectiles && world.projectiles.length) {
     for (const p of missilesAt(world, u)) {
       // (a missile tracking it too: the break takes it out of the missile's small cone, sfordnance.js TRACK)
@@ -2002,7 +2088,7 @@ function evaluateDirective(world, u, dt, ctx) {
       const pid = p.id || Math.round((p.x + p.y) * 0.1);
       if (fg.shookId === pid) continue;
       fg.shookId = pid;
-      if (detUnitRand(u, pid * 17 + 3, 23) >= (bomberRole ? mChance : mChance * 0.5)) continue;
+      if (detUnitRand(u, pid * 17 + 3, 23) >= (bomber ? mChance : mChance * 0.5)) continue;
       // (in the starfighter modes the break has to do it: sfordnance.js)
       if (!p.seek && p.homing) {
         p.target = null;
@@ -2017,257 +2103,710 @@ function evaluateDirective(world, u, dt, ctx) {
       fg.evadeZ = clamp((u.z || 0) + (detUnitRand(u, pid, 25) >= 0.5 ? 1 : -1) * profile.altSpan * 0.6, Z_LEASH_MIN, Z_LEASH_MAX);
     }
   }
+}
 
-  // Someone on our six: the craft notices only after the pursuer has stayed there for its reaction time (Hard about
-  // a third of a second, Easy a second and a half), so a skilled pilot can hold a firing solution for a moment. Then
-  // it commits to one defensive move: lead the pursuer across a nearby friend's guns, bait an overshoot with a
-  // brake turn when the pursuer is close, or break and jink. A bomber pressing an attack run holds its course.
-  if (doScan) {
-    const since = world.time - (fg.lastScanAt ?? world.time);
-    fg.lastScanAt = world.time;
-    const pressingRun = (fg.state === FOTG_STATE.ATTACK_RUN && fg.runPhase === 'approach' && profile.role === SHIP_ROLE.BOMBER) || !!dashTo;
-    if (sf) {
-      let th = pressingRun ? null : tailOf(world, u, TAIL_RANGE);
-      if (!th && !pressingRun) {
-        // Whoever is shooting it from further back.
-        const by = shooterOf(world, u, 1.2);
-        if (by && aheadOf(u, by) < 0.2 && between(u, by) < SHOT_RANGE) th = by;
-      }
-      fg.runThreat = pressingRun ? findThreatFor(world, u, u, 650) : null;
-      // (a pursuer out of sight for a moment, in a turn, has not gone)
-      if (th) {
-        fg.sixTime = th === fg.sixThreat ? (fg.sixTime || 0) + since : 0;
-        fg.sixThreat = th;
-        fg.sixSeen = world.time;
-      } else if (!fightable(u, fg.sixThreat) || pressingRun || world.time - fg.sixSeen > 0.6) {
-        fg.sixTime = 0;
-        fg.sixThreat = null;
-      }
-    } else {
-      const th = pressingRun ? null : findThreatFor(world, u, u, 420);
-      fg.runThreat = pressingRun ? findThreatFor(world, u, u, 650) : null;
-      fg.sixTime = th && th === fg.sixThreat ? (fg.sixTime || 0) + since : 0;
-      fg.sixThreat = th;
-    }
-  }
-  const six = fg.sixThreat;
+// Someone on our six: the craft notices only after the pursuer has stayed there for its reaction time (Hard about
+// a third of a second, Easy a second and a half), so a skilled pilot can hold a firing solution for a moment. Then
+// it commits to one defensive move: lead the pursuer across a nearby friend's guns, bait an overshoot with a
+// brake turn when the pursuer is close, or break and jink. A bomber pressing an attack run holds its course.
+function watchSix(world, u, fg, F) {
+  const { bomber, sf, dashTo } = F;
+  const since = world.time - (fg.lastScanAt ?? world.time);
+  fg.lastScanAt = world.time;
+  const pressingRun = (fg.state === FOTG_STATE.ATTACK_RUN && fg.runPhase === 'approach' && bomber) || !!dashTo;
   if (sf) {
-    // A hard hit is noticed at once, a pursuer after the craft's reaction time. An attacker in front is fought, not
-    // run from, unless the craft is nearly lost.
-    const job = bomberRole && squad?.order?.kind === 'attack' && squad.order.target && !squad.order.target.dead && !squad.order.target.isSquad && !squad.direct;
-    if (fg.evadeTimer > 0) reviewDefence(world, u, fg, profile, skill, dt, gzBase, !job);
-    else if (fg.evadeCooldown <= 0) {
-      if (fightable(u, six) && (fg.sixTime >= skill.reaction || fg.spiked)) startDefence(world, u, fg, six, profile, skill, gzBase);
-      else if (fg.spiked) {
-        const by = job ? null : shooterOf(world, u, 1);
-        if (!by || aheadOf(u, by) < 0.2 || totalHealth(u) < 0.3 * ((u.maxHealth || u.maxHp || 1) + (u.maxShield || 0))) startDefence(world, u, fg, by, profile, skill, gzBase);
-      }
+    let th = pressingRun ? null : tailOf(world, u, TAIL_RANGE);
+    if (!th && !pressingRun) {
+      // Whoever is shooting it from further back.
+      const by = shooterOf(world, u, 1.2);
+      if (by && aheadOf(u, by) < 0.2 && between(u, by) < SHOT_RANGE) th = by;
     }
-    fg.spiked = false;
-  } else if (six && !six.dead && fg.sixTime >= skill.reaction && fg.evadeTimer <= 0 && fg.evadeCooldown <= 0) {
-    // Running straight out of an extension is the worst place to be with someone behind: that ends it too.
-    fg.sixTime = 0;
-    fg.extendTimer = 0;
-    const sixDist = Math.hypot(six.x - u.x, six.y - u.y, (six.z || 0) - (u.z || 0));
-    const mate = skill.dragChance > 0 && detUnitRand(u, Math.floor(world.time / 3), 32) < skill.dragChance ? dragPartner(world, u, six) : null;
-    fg.evadeCooldown = skill.evadeCooldown ?? AI_EVADE_COOLDOWN;
-    fg.isGetAway = detUnitRand(u, world.time, 9) < FOTG_GET_AWAY_CHANCE;
-    fg.evadeDir = detUnitRand(u, world.time, 6) >= 0.5 ? 1 : -1;
-    fg.evadePitch = -Math.sign((u.z || 0) - gzBase) || 1;
-    fg.evadePhase = 0;
-    fg.evadeThreat = six;
-    if (mate) {
-      // Drag: fly past the friend's nose with the pursuer in tow and ask the friend to take the shot.
-      fg.evadeMode = 'drag';
-      fg.dragMate = mate;
-      fg.evadeTimer = 3.2;
-      fg.evadePhaseTimer = 0;
-      callDrag(world, u, mate, { threat: six, until: world.time + 4 });
-    } else {
-      const canBrakeTrap = skill.brakeFactor < 0.75 && sixDist < 320 && profile.role !== SHIP_ROLE.BOMBER;
-      fg.evadeTimer = 2.0 + detUnitRand(u, world.time, 5) * 0.95;
-      fg.evadeMode = canBrakeTrap ? 'brake_trap' : 'jink';
-      fg.evadePhaseTimer = canBrakeTrap ? 0.8 + detUnitRand(u, world.time, 14) * 0.3 : skill.jinkInterval || 0;
-      fg.evadeHeading = wrapAngle(u.heading + fg.evadeDir * (canBrakeTrap ? 1.45 : 0.9));
-      fg.evadeZ = clamp((u.z || 0) + fg.evadePitch * (canBrakeTrap ? 135 : 100), Z_LEASH_MIN, Z_LEASH_MAX);
+    fg.runThreat = pressingRun ? findThreatFor(world, u, u, 650) : null;
+    // (a pursuer out of sight for a moment, in a turn, has not gone)
+    if (th) {
+      fg.sixTime = th === fg.sixThreat ? (fg.sixTime || 0) + since : 0;
+      fg.sixThreat = th;
+      fg.sixSeen = world.time;
+    } else if (!fightable(u, fg.sixThreat) || pressingRun || world.time - fg.sixSeen > 0.6) {
+      fg.sixTime = 0;
+      fg.sixThreat = null;
+    }
+  } else {
+    const th = pressingRun ? null : findThreatFor(world, u, u, 420);
+    fg.runThreat = pressingRun ? findThreatFor(world, u, u, 650) : null;
+    fg.sixTime = th && th === fg.sixThreat ? (fg.sixTime || 0) + since : 0;
+    fg.sixThreat = th;
+  }
+}
+
+// Starts a defence, or sees to the one under way. A hard hit is noticed at once, a pursuer after the craft's reaction time. An
+// attacker in front is fought, not run from, unless the craft is nearly lost.
+function defendSelf(world, u, fg, F, dt) {
+  const { squad, profile, skill, bomber, gzBase } = F;
+  const six = fg.sixThreat,
+    job = bomber && squad && !squad.direct && shipOrder(squad);
+  if (fg.evadeTimer > 0) reviewDefence(world, u, fg, profile, skill, dt, gzBase, !job);
+  else if (fg.evadeCooldown <= 0) {
+    if (fightable(u, six) && (fg.sixTime >= skill.reaction || fg.spiked)) startDefence(world, u, fg, six, profile, skill, gzBase);
+    else if (fg.spiked) {
+      const by = job ? null : shooterOf(world, u, 1);
+      if (!by || aheadOf(u, by) < 0.2 || totalHealth(u) < 0.3 * ((u.maxHealth || u.maxHp || 1) + (u.maxShield || 0))) startDefence(world, u, fg, by, profile, skill, gzBase);
     }
   }
+  fg.spiked = false;
+}
 
-  // State: EVADE (Difficulty-scaled multi-phase defensive combat maneuvers:
-  // Hard-Brake Overshoot Trap -> Boost Surge Reversal & Corkscrew S-Turn Jinks on Medium/Hard;
-  // clean smooth break turn on Easy.)
-  if (fg.evadeTimer > 0) {
-    fg.evadeTimer = Math.max(0, fg.evadeTimer - dt);
-    fg.state = FOTG_STATE.EVADE;
-    // (in a Starfighter mode the craft goes back to its fight afterwards)
-    if (!sf) u.fstate.partner = null;
+// The same in an RTS battle with flight on: one move against whoever has been behind the craft for its reaction time.
+function breakFromSix(world, u, fg, F) {
+  const { skill, bomber, gzBase } = F;
+  const six = fg.sixThreat;
+  if (!(six && !six.dead && fg.sixTime >= skill.reaction && fg.evadeTimer <= 0 && fg.evadeCooldown <= 0)) return;
+  // Running straight out of an extension is the worst place to be with someone behind: that ends it too.
+  fg.sixTime = 0;
+  fg.extendTimer = 0;
+  const sixDist = Math.hypot(six.x - u.x, six.y - u.y, (six.z || 0) - (u.z || 0));
+  const mate = skill.dragChance > 0 && detUnitRand(u, Math.floor(world.time / 3), 32) < skill.dragChance ? dragPartner(world, u, six) : null;
+  fg.evadeCooldown = skill.evadeCooldown ?? AI_EVADE_COOLDOWN;
+  fg.isGetAway = detUnitRand(u, world.time, 9) < FOTG_GET_AWAY_CHANCE;
+  fg.evadeDir = detUnitRand(u, world.time, 6) >= 0.5 ? 1 : -1;
+  fg.evadePitch = -Math.sign((u.z || 0) - gzBase) || 1;
+  fg.evadePhase = 0;
+  fg.evadeThreat = six;
+  if (mate) {
+    // Drag: fly past the friend's nose with the pursuer in tow and ask the friend to take the shot.
+    fg.evadeMode = 'drag';
+    fg.dragMate = mate;
+    fg.evadeTimer = 3.2;
+    fg.evadePhaseTimer = 0;
+    callDrag(world, u, mate, { threat: six, until: world.time + 4 });
+  } else {
+    const canBrakeTrap = skill.brakeFactor < 0.75 && sixDist < 320 && !bomber;
+    fg.evadeTimer = 2.0 + detUnitRand(u, world.time, 5) * 0.95;
+    fg.evadeMode = canBrakeTrap ? 'brake_trap' : 'jink';
+    fg.evadePhaseTimer = canBrakeTrap ? 0.8 + detUnitRand(u, world.time, 14) * 0.3 : skill.jinkInterval || 0;
+    fg.evadeHeading = wrapAngle(u.heading + fg.evadeDir * (canBrakeTrap ? 1.45 : 0.9));
+    fg.evadeZ = clamp((u.z || 0) + fg.evadePitch * (canBrakeTrap ? 135 : 100), Z_LEASH_MIN, Z_LEASH_MAX);
+  }
+}
 
-    let want = top * (profile.speedScale * 0.96);
-    const maxEvadeTurn = skill.evadeTurnCap ?? 0.72;
-    let turnCap = clamp((profile.turnMaxRad * (skill.turnSkill || 1)) / Math.max(0.1, u.turnRate || 1.5), 0.1, maxEvadeTurn);
+// EVADE: Difficulty-scaled multi-phase defensive combat maneuvers:
+// Hard-Brake Overshoot Trap -> Boost Surge Reversal & Corkscrew S-Turn Jinks on Medium/Hard;
+// clean smooth break turn on Easy.
+function flyEvade(world, u, fg, F, dt) {
+  const { profile, skill, bomber, sf, top, low, gzBase, canBurst } = F;
+  fg.evadeTimer = Math.max(0, fg.evadeTimer - dt);
+  fg.state = FOTG_STATE.EVADE;
+  // (in a Starfighter mode the craft goes back to its fight afterwards)
+  if (!sf) u.fstate.partner = null;
 
-    if (fg.evadeMode === 'drag') {
-      const m = fg.dragMate;
-      if (!m || m.dead) fg.evadeMode = 'jink';
-      else {
-        // Pass 140 units to one side of the friend, heading where it is pointed, so the pursuer crosses its nose.
-        const side = fg.evadeDir * 140;
-        const mh = m.heading || 0;
-        const px = m.x + Math.cos(mh) * 180 - Math.sin(mh) * side,
-          py = m.y + Math.sin(mh) * 180 + Math.cos(mh) * side;
-        fg.evadeHeading = Math.atan2(py - u.y, px - u.x);
-        fg.evadeZ = clamp(m.z || 0, Z_LEASH_MIN, Z_LEASH_MAX);
-        want = top * clamp(profile.speedScale * (skill.surgeFactor || 1.12), 0.95, 1.24);
-        // Past the friend: break away hard and leave the pursuer to it.
-        if (Math.hypot(px - u.x, py - u.y) < 160) {
-          fg.evadeMode = 'surge';
-          fg.evadeDir = -fg.evadeDir;
-          fg.evadePhaseTimer = skill.jinkInterval || 0.9;
-          fg.evadeHeading = wrapAngle(u.heading + fg.evadeDir * 1.2);
-          fg.evadeTimer = Math.min(fg.evadeTimer, 1.4);
-        }
+  let want = top * (profile.speedScale * 0.96);
+  const maxEvadeTurn = skill.evadeTurnCap ?? 0.72;
+  let turnCap = clamp((profile.turnMaxRad * (skill.turnSkill || 1)) / Math.max(0.1, u.turnRate || 1.5), 0.1, maxEvadeTurn);
+
+  if (fg.evadeMode === 'drag') {
+    const m = fg.dragMate;
+    if (!m || m.dead) fg.evadeMode = 'jink';
+    else {
+      // Pass 140 units to one side of the friend, heading where it is pointed, so the pursuer crosses its nose.
+      const side = fg.evadeDir * 140;
+      const mh = m.heading || 0;
+      const px = m.x + Math.cos(mh) * 180 - Math.sin(mh) * side,
+        py = m.y + Math.sin(mh) * 180 + Math.cos(mh) * side;
+      fg.evadeHeading = Math.atan2(py - u.y, px - u.x);
+      fg.evadeZ = clamp(m.z || 0, Z_LEASH_MIN, Z_LEASH_MAX);
+      want = top * clamp(profile.speedScale * (skill.surgeFactor || 1.12), 0.95, 1.24);
+      // Past the friend: break away hard and leave the pursuer to it.
+      if (Math.hypot(px - u.x, py - u.y) < 160) {
+        fg.evadeMode = 'surge';
+        fg.evadeDir = -fg.evadeDir;
+        fg.evadePhaseTimer = skill.jinkInterval || 0.9;
+        fg.evadeHeading = wrapAngle(u.heading + fg.evadeDir * 1.2);
+        fg.evadeTimer = Math.min(fg.evadeTimer, 1.4);
       }
     }
-    if (fg.evadeMode === 'brake_trap') {
-      fg.evadePhaseTimer -= dt;
-      // Smooth throttle cut + committed banked break turn (realistic ship momentum, never stopping on a dime)
-      // (a heavy craft slows more: it needs the pursuer to fly past)
-      want = Math.max(low * 0.82, top * (skill.brakeFactor - (sf && bomberRole ? 0.2 : 0)));
-      turnCap = clamp((profile.turnMaxRad * (skill.turnSkill || 1)) / Math.max(0.1, u.turnRate || 1.5), 0.14, maxEvadeTurn);
-      let overshotUs = false;
-      const th = fg.evadeThreat;
-      if (th && !th.dead) {
-        const tdx = th.x - u.x;
-        const tdy = th.y - u.y;
-        const td = Math.hypot(tdx, tdy, (th.z || 0) - (u.z || 0));
-        const inFrontDot = td > 1 ? (tdx * Math.cos(u.heading) + tdy * Math.sin(u.heading)) / Math.max(1, Math.hypot(tdx, tdy)) : 0;
-        if (inFrontDot > 0.25 || td > 420) overshotUs = true;
+  }
+  if (fg.evadeMode === 'brake_trap') {
+    fg.evadePhaseTimer -= dt;
+    // Smooth throttle cut + committed banked break turn (realistic ship momentum, never stopping on a dime)
+    // (a heavy craft slows more: it needs the pursuer to fly past)
+    want = Math.max(low * 0.82, top * (skill.brakeFactor - (sf && bomber ? 0.2 : 0)));
+    turnCap = clamp((profile.turnMaxRad * (skill.turnSkill || 1)) / Math.max(0.1, u.turnRate || 1.5), 0.14, maxEvadeTurn);
+    let overshotUs = false;
+    const th = fg.evadeThreat;
+    if (th && !th.dead) {
+      const tdx = th.x - u.x;
+      const tdy = th.y - u.y;
+      const td = Math.hypot(tdx, tdy, (th.z || 0) - (u.z || 0));
+      const inFrontDot = td > 1 ? (tdx * Math.cos(u.heading) + tdy * Math.sin(u.heading)) / Math.max(1, Math.hypot(tdx, tdy)) : 0;
+      if (inFrontDot > 0.25 || td > 420) overshotUs = true;
+    }
+    if (overshotUs || fg.evadePhaseTimer <= 0) {
+      // (a trap that did not work is a defence that has failed)
+      if (sf && !overshotUs && skill.judgement >= 0.5) fg.planFail = Math.max(fg.planFail, skill.adaptTime);
+      fg.evadeMode = 'surge';
+      fg.evadePhase++;
+      fg.evadeDir = -fg.evadeDir;
+      fg.evadePitch = -fg.evadePitch;
+      fg.evadePhaseTimer = skill.jinkInterval || 0.9;
+      want = top * clamp(profile.speedScale * (skill.surgeFactor || 1.12), 0.95, 1.24);
+      if (th && !th.dead && overshotUs) {
+        // Chaser overshot. Snap counter-turn back toward their six while surging to boost speed.
+        fg.evadeHeading = wrapAngle(Math.atan2(th.y - u.y, th.x - u.x) + fg.evadeDir * 0.35);
+        fg.evadeZ = clamp((th.z || 0) + fg.evadePitch * 45, Z_LEASH_MIN, Z_LEASH_MAX);
+      } else {
+        fg.evadeHeading = wrapAngle(u.heading + fg.evadeDir * (1.1 + detUnitRand(u, world.time, 15) * 0.45));
+        fg.evadeZ = clamp((u.z || 0) + fg.evadePitch * 120, Z_LEASH_MIN, Z_LEASH_MAX);
       }
-      if (overshotUs || fg.evadePhaseTimer <= 0) {
-        // (a trap that did not work is a defence that has failed)
-        if (sf && !overshotUs && skill.judgement >= 0.5) fg.planFail = Math.max(fg.planFail, skill.adaptTime);
-        fg.evadeMode = 'surge';
-        fg.evadePhase++;
-        fg.evadeDir = -fg.evadeDir;
-        fg.evadePitch = -fg.evadePitch;
-        fg.evadePhaseTimer = skill.jinkInterval || 0.9;
-        want = top * clamp(profile.speedScale * (skill.surgeFactor || 1.12), 0.95, 1.24);
-        if (th && !th.dead && overshotUs) {
-          // Chaser overshot. Snap counter-turn back toward their six while surging to boost speed.
-          fg.evadeHeading = wrapAngle(Math.atan2(th.y - u.y, th.x - u.x) + fg.evadeDir * 0.35);
-          fg.evadeZ = clamp((th.z || 0) + fg.evadePitch * 45, Z_LEASH_MIN, Z_LEASH_MAX);
-        } else {
-          fg.evadeHeading = wrapAngle(u.heading + fg.evadeDir * (1.1 + detUnitRand(u, world.time, 15) * 0.45));
-          fg.evadeZ = clamp((u.z || 0) + fg.evadePitch * 120, Z_LEASH_MIN, Z_LEASH_MAX);
-        }
-      }
-    } else if (fg.evadeMode === 'surge' || fg.evadeMode === 'missile') {
-      // Boost surge away or into a counter-turn, with periodic corkscrew S-turn reversals on Medium/Hard. Away from a
-      // missile it is a real boost, when one is ready.
-      want = fg.evadeMode === 'missile' ? top * 1.25 : top * clamp(profile.speedScale * (skill.surgeFactor || 1.12), 0.95, 1.24);
-      if (skill.jinkInterval > 0) {
-        fg.evadePhaseTimer -= dt;
-        if (fg.evadePhaseTimer <= 0) {
-          fg.evadePhase++;
-          fg.evadeDir = -fg.evadeDir;
-          fg.evadePitch = (u.z || 0) > gzBase + 340 ? -1 : (u.z || 0) < gzBase - 340 ? 1 : -fg.evadePitch;
-          fg.evadePhaseTimer = skill.jinkInterval * (0.85 + detUnitRand(u, world.time, 16) * 0.3);
-          fg.evadeHeading = wrapAngle(u.heading + fg.evadeDir * (0.95 + detUnitRand(u, world.time, 17) * 0.45));
-          fg.evadeZ = clamp((u.z || 0) + fg.evadePitch * (190 + detUnitRand(u, world.time, 18) * 90), Z_LEASH_MIN, Z_LEASH_MAX);
-        }
-      }
-    } else if (fg.evadeMode === 'run') {
-      // Flat out (on a boost when one is ready), changing course as it goes, away from the edge of the battle; done
-      // once it is well clear.
-      want = top * FLAT_OUT;
-      const th = fg.evadeThreat;
-      if (!th || th.dead || Math.hypot(th.x - u.x, th.y - u.y, (th.z || 0) - (u.z || 0)) > RUN_CLEAR) fg.evadeTimer = 0;
-      else {
-        fg.evadeHeading = weaveCourse(world, u, fg, Math.atan2(u.y - th.y, u.x - th.x), skill, dt);
-        const ax = u.x + Math.cos(fg.evadeHeading) * 1500,
-          ay = u.y + Math.sin(fg.evadeHeading) * 1500;
-        if (ax < world.min.x || ax > world.max.x || ay < world.min.y || ay > world.max.y)
-          fg.evadeHeading = wrapAngle(fg.evadeHeading + fg.evadeDir * 1.1);
-      }
-    } else if (fg.evadeMode === 'turn' && fg.evadeThreat) {
-      // Round to face the pursuer, always the same way, climbing or diving out of its plane.
-      const th = fg.evadeThreat,
-        side = wrapAngle(Math.atan2(th.y - u.y, th.x - u.x) - u.heading);
-      fg.evadeHeading = wrapAngle(u.heading + (Math.abs(side) > 2.3 || side * fg.evadeDir < -0.4 ? fg.evadeDir * 1.6 : side));
-      fg.evadeZ = clamp((th.z || 0) + fg.evadePitch * 110, Z_LEASH_MIN, Z_LEASH_MAX);
-      want = top * 0.86;
-    } else if (fg.evadeMode === 'spiral') {
-      // One hard turn held all the way round, climbing or diving steeply and easing the throttle in and out.
-      fg.evadeHeading = wrapAngle(u.heading + fg.evadeDir * 1.5);
-      fg.evadeZ = clamp((u.z || 0) + fg.evadePitch * 320, Z_LEASH_MIN, Z_LEASH_MAX);
-      if (Math.abs(fg.evadeZ - (u.z || 0)) < 60) fg.evadePitch = -fg.evadePitch;
-      want = top * (0.84 + 0.12 * Math.sin(world.time * 2.3 + u.id));
-    } else if (fg.evadeMode !== 'drag' && skill.jinkInterval > 0) {
-      // Multi-phase Corkscrew / Jink S-Turns: alternate sharp throttle-chop snap turns with boost-surge reversals.
+    }
+  } else if (fg.evadeMode === 'surge' || fg.evadeMode === 'missile') {
+    // Boost surge away or into a counter-turn, with periodic corkscrew S-turn reversals on Medium/Hard. Away from a
+    // missile it is a real boost, when one is ready.
+    want = fg.evadeMode === 'missile' ? top * 1.25 : top * clamp(profile.speedScale * (skill.surgeFactor || 1.12), 0.95, 1.24);
+    if (skill.jinkInterval > 0) {
       fg.evadePhaseTimer -= dt;
       if (fg.evadePhaseTimer <= 0) {
         fg.evadePhase++;
-        // (in a Starfighter mode neither the side nor the moment can be counted on)
-        if (!sf || detUnitRand(u, world.time, 22) < 0.75) fg.evadeDir = -fg.evadeDir;
+        fg.evadeDir = -fg.evadeDir;
         fg.evadePitch = (u.z || 0) > gzBase + 340 ? -1 : (u.z || 0) < gzBase - 340 ? 1 : -fg.evadePitch;
-        fg.evadePhaseTimer = skill.jinkInterval * (sf ? 0.4 + detUnitRand(u, world.time, 19) * 0.65 : 0.85 + detUnitRand(u, world.time, 19) * 0.3);
-        fg.evadeHeading = wrapAngle(u.heading + fg.evadeDir * (1.0 + detUnitRand(u, world.time, 20) * 0.5));
-        fg.evadeZ = clamp((u.z || 0) + fg.evadePitch * (190 + detUnitRand(u, world.time, 21) * 90), Z_LEASH_MIN, Z_LEASH_MAX);
+        fg.evadePhaseTimer = skill.jinkInterval * (0.85 + detUnitRand(u, world.time, 16) * 0.3);
+        fg.evadeHeading = wrapAngle(u.heading + fg.evadeDir * (0.95 + detUnitRand(u, world.time, 17) * 0.45));
+        fg.evadeZ = clamp((u.z || 0) + fg.evadePitch * (190 + detUnitRand(u, world.time, 18) * 90), Z_LEASH_MIN, Z_LEASH_MAX);
       }
-      const isChopPhase = (fg.evadePhase & 1) === 0;
-      want = isChopPhase
-        ? Math.max(low * 0.78, top * Math.min(0.92, skill.brakeFactor + 0.12))
-        : top * clamp(profile.speedScale * (skill.surgeFactor || 1.12), 0.96, 1.22);
     }
+  } else if (fg.evadeMode === 'run') {
+    // Flat out (on a boost when one is ready), changing course as it goes, away from the edge of the battle; done
+    // once it is well clear.
+    want = top * FLAT_OUT;
+    const th = fg.evadeThreat;
+    if (!th || th.dead || Math.hypot(th.x - u.x, th.y - u.y, (th.z || 0) - (u.z || 0)) > RUN_CLEAR) fg.evadeTimer = 0;
+    else {
+      fg.evadeHeading = weaveCourse(world, u, fg, Math.atan2(u.y - th.y, u.x - th.x), skill, dt);
+      const ax = u.x + Math.cos(fg.evadeHeading) * 1500,
+        ay = u.y + Math.sin(fg.evadeHeading) * 1500;
+      if (ax < world.min.x || ax > world.max.x || ay < world.min.y || ay > world.max.y)
+        fg.evadeHeading = wrapAngle(fg.evadeHeading + fg.evadeDir * 1.1);
+    }
+  } else if (fg.evadeMode === 'turn' && fg.evadeThreat) {
+    // Round to face the pursuer, always the same way, climbing or diving out of its plane.
+    const th = fg.evadeThreat,
+      side = wrapAngle(Math.atan2(th.y - u.y, th.x - u.x) - u.heading);
+    fg.evadeHeading = wrapAngle(u.heading + (Math.abs(side) > 2.3 || side * fg.evadeDir < -0.4 ? fg.evadeDir * 1.6 : side));
+    fg.evadeZ = clamp((th.z || 0) + fg.evadePitch * 110, Z_LEASH_MIN, Z_LEASH_MAX);
+    want = top * 0.86;
+  } else if (fg.evadeMode === 'spiral') {
+    // One hard turn held all the way round, climbing or diving steeply and easing the throttle in and out.
+    fg.evadeHeading = wrapAngle(u.heading + fg.evadeDir * 1.5);
+    fg.evadeZ = clamp((u.z || 0) + fg.evadePitch * 320, Z_LEASH_MIN, Z_LEASH_MAX);
+    if (Math.abs(fg.evadeZ - (u.z || 0)) < 60) fg.evadePitch = -fg.evadePitch;
+    want = top * (0.84 + 0.12 * Math.sin(world.time * 2.3 + u.id));
+  } else if (fg.evadeMode !== 'drag' && skill.jinkInterval > 0) {
+    // Multi-phase Corkscrew / Jink S-Turns: alternate sharp throttle-chop snap turns with boost-surge reversals.
+    fg.evadePhaseTimer -= dt;
+    if (fg.evadePhaseTimer <= 0) {
+      fg.evadePhase++;
+      // (in a Starfighter mode neither the side nor the moment can be counted on)
+      if (!sf || detUnitRand(u, world.time, 22) < 0.75) fg.evadeDir = -fg.evadeDir;
+      fg.evadePitch = (u.z || 0) > gzBase + 340 ? -1 : (u.z || 0) < gzBase - 340 ? 1 : -fg.evadePitch;
+      fg.evadePhaseTimer = skill.jinkInterval * (sf ? 0.4 + detUnitRand(u, world.time, 19) * 0.65 : 0.85 + detUnitRand(u, world.time, 19) * 0.3);
+      fg.evadeHeading = wrapAngle(u.heading + fg.evadeDir * (1.0 + detUnitRand(u, world.time, 20) * 0.5));
+      fg.evadeZ = clamp((u.z || 0) + fg.evadePitch * (190 + detUnitRand(u, world.time, 21) * 90), Z_LEASH_MIN, Z_LEASH_MAX);
+    }
+    const isChopPhase = (fg.evadePhase & 1) === 0;
+    want = isChopPhase
+      ? Math.max(low * 0.78, top * Math.min(0.92, skill.brakeFactor + 0.12))
+      : top * clamp(profile.speedScale * (skill.surgeFactor || 1.12), 0.96, 1.22);
+  }
 
-    const dist = Math.max(460, u.speed * 2.1);
-    // Subtle helical corkscrew offset during defensive breaks & missile dodges for Star Wars evasive banking
-    const weave = skill.breakHelix ?? 75,
-      helix = (fg.evadeMode === 'missile' || fg.evadeMode === 'jink') && weave > 0 ? Math.sin(world.time * 3.4 + u.id * 1.3) * weave : 0;
-    const gx = u.x + Math.cos(fg.evadeHeading) * dist - Math.sin(fg.evadeHeading) * helix;
-    const gy = u.y + Math.sin(fg.evadeHeading) * dist + Math.cos(fg.evadeHeading) * helix;
-    const gzHelix = clamp(fg.evadeZ + Math.cos(world.time * 3.4 + u.id * 1.3) * (helix ? (55 * weave) / 75 : 0), Z_LEASH_MIN, Z_LEASH_MAX);
-    // A craft whose own guns turn all the way round (the Millennium Falcon's) goes on firing them at its pursuer.
-    const back =
-      sf && skill.judgement >= 0.5 && canBurstNow && fg.evadeThreat && fg.evadeMode !== 'missile' && u.weapon && !u.type?.bool?.('Fires_Forward') && world.fireConeOf?.(u).yaw > 3 && fightable(u, fg.evadeThreat)
-        ? fg.evadeThreat
-        : null;
+  const dist = Math.max(460, u.speed * 2.1);
+  // Subtle helical corkscrew offset during defensive breaks & missile dodges for Star Wars evasive banking
+  const weave = skill.breakHelix ?? 75,
+    helix = (fg.evadeMode === 'missile' || fg.evadeMode === 'jink') && weave > 0 ? Math.sin(world.time * 3.4 + u.id * 1.3) * weave : 0;
+  const gx = u.x + Math.cos(fg.evadeHeading) * dist - Math.sin(fg.evadeHeading) * helix;
+  const gy = u.y + Math.sin(fg.evadeHeading) * dist + Math.cos(fg.evadeHeading) * helix;
+  const gzHelix = clamp(fg.evadeZ + Math.cos(world.time * 3.4 + u.id * 1.3) * (helix ? (55 * weave) / 75 : 0), Z_LEASH_MIN, Z_LEASH_MAX);
+  // A craft whose own guns turn all the way round (the Millennium Falcon's) goes on firing them at its pursuer.
+  const back =
+    sf && skill.judgement >= 0.5 && canBurst && fg.evadeThreat && fg.evadeMode !== 'missile' && u.weapon && !u.type?.bool?.('Fires_Forward') && world.fireConeOf?.(u).yaw > 3 && fightable(u, fg.evadeThreat)
+      ? fg.evadeThreat
+      : null;
+  return smoothDirective(
+    fg,
+    u,
+    applyFighterSeparation(
+      world,
+      u,
+      applyObstacleAvoidance(world, u, {
+        gx,
+        gy,
+        gz: gzHelix,
+        want,
+        turnFactor: turnCap,
+        fireAt: back,
+        loopAllowed: false,
+        modeTag: back ? 'attack' : 'break'
+      })
+    ),
+    dt,
+    skill.jinkInterval > 0 ? 7.0 : 4.2
+  );
+}
+
+// EXTEND: a clean 2.4-3.8s banked straightaway climb or dive: it makes for fun, readable kill windows.
+function flyExtend(world, u, fg, F, dt) {
+  const { profile, skill, bomber, sf, top, gzBase } = F;
+  fg.extendTimer = Math.max(0, fg.extendTimer - dt);
+  fg.state = FOTG_STATE.EXTEND;
+  if (sf) {
+    // A curving break, not a straight line, and over once there is room to turn back in on the target.
+    fg.extendHeading = wrapAngle(fg.extendHeading + fg.extendTurn * dt);
+    if (!fightable(u, fg.extendFrom) || (skill.judgement >= 0.5 && between(u, fg.extendFrom) > 520)) fg.extendTimer = 0;
+  } else u.fstate.partner = null;
+  const dist = Math.max(500, u.speed * 2.2);
+  const gx = u.x + Math.cos(fg.extendHeading) * dist;
+  const gy = u.y + Math.sin(fg.extendHeading) * dist;
+  const turnCap = clamp((profile.turnMaxRad * (sf ? 0.8 : 0.6)) / Math.max(0.1, u.turnRate || 1.5), 0.05, sf ? 0.5 : 0.32);
+  const allowSplitS = Math.abs((u.z || 0) - gzBase) > 130 && !bomber;
+  return smoothDirective(
+    fg,
+    u,
+    applyFighterSeparation(
+      world,
+      u,
+      applyObstacleAvoidance(world, u, {
+        gx,
+        gy,
+        gz: fg.extendZ,
+        want: top * Math.min(0.94, profile.speedScale),
+        turnFactor: turnCap,
+        fireAt: null,
+        loopAllowed: allowSplitS,
+        modeTag: 'break'
+      })
+    ),
+    dt,
+    3.8
+  );
+}
+
+// RETREAT. A craft clearly losing the local fight (enemies near it outnumber friends by its difficulty's
+// retreatRatio, with no friendly capital ship close) breaks for the nearest friendly ship or squadron, boosting if
+// it can, then turns back in. Chasing it there means flying into its friends' guns. Escorts of a human pilot and
+// craft ordered onto one exact target stay put. (In a Starfighter mode it must be badly hurt as well: fallsBack.)
+function considerRetreat(world, u, fg, F) {
+  const { squad, skill, sf, protectUnit, exactTarget } = F;
+  if (!(fg.retreatCd <= 0 && !protectUnit && !exactTarget && !u.retreatFlight && !(fg.state === FOTG_STATE.ATTACK_RUN && fg.runPhase === 'approach'))) return;
+  const o = localOdds(world, u);
+  if (sf ? fallsBack(world, u, fg, squad, skill) : o.foes >= 2 && !o.nearShip && o.foes >= (o.friends + 1) * skill.retreatRatio) {
+    fg.retreatTimer = 3.5 + detUnitRand(u, world.time, 34) * 1.5;
+    fg.retreatTo = retreatPoint(world, u, u.fstate.partner || fg.sixThreat);
+    sbfThrottle(`retreat-${u.id}`, 1000, 'FotGAI', `fighter ${u.id} outnumbered, falling back`, { foes: o.foes, friends: o.friends });
+  }
+}
+
+function flyRetreat(world, u, fg, F, dt) {
+  const { profile, skill, sf, top } = F;
+  fg.retreatTimer = Math.max(0, fg.retreatTimer - dt);
+  const o = localOdds(world, u);
+  if (o.nearShip && fg.retreatTo?.ship) fg.retreatTimer = Math.min(fg.retreatTimer, 0.6);
+  if (fg.retreatTimer <= 0) fg.retreatCd = 6;
+  fg.state = FOTG_STATE.RETREAT;
+  u.fstate.partner = null;
+  const rt = fg.retreatTo;
+  if (rt?.ship && !rt.ship.dead) {
+    rt.x = rt.ship.x;
+    rt.y = rt.ship.y;
+  }
+  let toX = rt.x,
+    toY = rt.y,
+    toZ = rt.z;
+  if (sf && Math.hypot(rt.x - u.x, rt.y - u.y) > 900) {
+    const c = weaveCourse(world, u, fg, Math.atan2(rt.y - u.y, rt.x - u.x), skill, dt);
+    toX = u.x + Math.cos(c) * 600;
+    toY = u.y + Math.sin(c) * 600;
+    toZ = fg.evadeZ;
+  }
+  return smoothDirective(
+    fg,
+    u,
+    applyFighterSeparation(
+      world,
+      u,
+      applyObstacleAvoidance(world, u, {
+        gx: toX,
+        gy: toY,
+        gz: clamp(toZ, Z_LEASH_MIN, Z_LEASH_MAX),
+        want: top * 1.25,
+        turnFactor: clamp((profile.turnMaxRad * (skill.turnSkill || 1)) / Math.max(0.1, u.turnRate || 1.5), 0.1, skill.evadeTurnCap ?? 0.6),
+        fireAt: null,
+        loopAllowed: false,
+        modeTag: 'break'
+      })
+    ),
+    dt,
+    4.2
+  );
+}
+
+// The enemy craft this one fights in an RTS battle with flight on, or null:
+// - Non-bombers break RTS tunnel vision if an enemy fighter is threatening them or close in the dogfight bubble.
+// - Idle friendly/enemy squadrons scramble to intercept nearby enemy fighters instead of passively orbiting.
+function rtsTarget(world, u, fg, F) {
+  const { squad, lead, tgt, idx, skill, bomber, doScan, protectUnit, exactTarget } = F;
+  let dogfightTarget = null;
+  if (exactTarget && !exactTarget.dead && exactTarget.isFighter) {
+    dogfightTarget = exactTarget;
+    u.fstate.partner = exactTarget;
+  }
+  const call = fg.dragCall;
+  if (!dogfightTarget && call && call.until > world.time && call.threat && !call.threat.dead && !bomber) {
+    dogfightTarget = call.threat;
+    u.fstate.partner = call.threat;
+    fg.engageTimer = Math.max(fg.engageTimer, 4);
+  } else if (call && call.until <= world.time) fg.dragCall = null;
+  if (!dogfightTarget && protectUnit) {
+    if (doScan) {
+      dogfightTarget = findThreatFor(world, u, protectUnit, 1100);
+      if (dogfightTarget) u.fstate.partner = dogfightTarget;
+      else if (bomber) u.fstate.partner = null;
+    } else if (u.fstate.partner && !u.fstate.partner.dead && Math.hypot(u.fstate.partner.x - protectUnit.x, u.fstate.partner.y - protectUnit.y) <= 1250) {
+      dogfightTarget = u.fstate.partner;
+    }
+  }
+  if (!dogfightTarget && tgt && tgt.isSquad) {
+    // Wingman pair screen across all enemy squadrons.
+    if (doScan && squad && idx > 0 && (idx & 1) === 1) {
+      const pairLeader = squad.fighters[idx - 1] || lead;
+      dogfightTarget = findThreatFor(world, u, pairLeader, 750);
+    }
+    if (!dogfightTarget) {
+      let partner = u.fstate.partner;
+      const partnerDist = partner && !partner.dead ? Math.hypot(partner.x - u.x, partner.y - u.y) : Infinity;
+      // Dynamically break RTS squad-lock if a much closer enemy fighter or immediate threat enters our bubble.
+      if (doScan && !bomber && partnerDist > 560) {
+        const closeThreat = findThreatFor(world, u, u, 680) || findLocalDogfightTarget(world, u, null, 540, idx);
+        if (closeThreat && closeThreat !== partner) {
+          partner = closeThreat;
+          u.fstate.partner = partner;
+        }
+      }
+      if (!partner || partner.dead || (partner.squad && partner.squad !== tgt && partnerDist > LOCAL_DOGFIGHT_RANGE)) {
+        partner = findLocalDogfightTarget(world, u, tgt, LOCAL_DOGFIGHT_RANGE * 1.6, idx);
+        if (!partner) {
+          const enemies = tgt.fighters.filter(f => !f.dead);
+          if (enemies.length) {
+            enemies.sort((a, b) => (a.x - u.x) ** 2 + (a.y - u.y) ** 2 - ((b.x - u.x) ** 2 + (b.y - u.y) ** 2));
+            partner = enemies[idx % enemies.length];
+          }
+        }
+        u.fstate.partner = partner;
+      }
+      dogfightTarget = partner;
+    }
+  } else if (!dogfightTarget && !bomber && !u.retreatFlight) {
+    let partner = u.fstate.partner;
+    if (partner && !partner.dead && Math.hypot(partner.x - u.x, partner.y - u.y) <= LOCAL_DOGFIGHT_RANGE) {
+      dogfightTarget = partner;
+    } else if (doScan) {
+      const scrambleRange = fg.engageTimer > 0 || !tgt ? LOCAL_DOGFIGHT_RANGE : 900;
+      const localEnemy = findThreatFor(world, u, u, scrambleRange) || findLocalDogfightTarget(world, u, null, scrambleRange, idx);
+      if (localEnemy) {
+        dogfightTarget = localEnemy;
+        u.fstate.partner = localEnemy;
+        fg.engageTimer = Math.max(fg.engageTimer, 4.0);
+      } else {
+        u.fstate.partner = null;
+      }
+    }
+  }
+
+  // Wingman teamwork ("clear my six"): a craft with nothing to fight goes after whoever is shooting a squadmate. With
+  // its difficulty's teamwork chance (rolled every 2 seconds, not every scan) it also drops its own target for one
+  // sitting on a squadmate's tail, so chasing one craft of a pair brings the other onto yours.
+  const helping = doScan && squad && squad.fighters && squad.fighters.length > 1 && !bomber && !u.retreatFlight;
+  const teamPlay = helping && !!dogfightTarget && detUnitRand(u, Math.floor(world.time / 2), 33) < skill.teamwork;
+  if (helping && (!dogfightTarget || teamPlay)) {
+    const pairMate = squad.fighters[idx ^ 1] || lead;
+    const mates = pairMate && pairMate !== u && !pairMate.dead ? [pairMate, ...squad.fighters] : squad.fighters;
+    const curD = dogfightTarget ? Math.hypot(dogfightTarget.x - u.x, dogfightTarget.y - u.y) : Infinity;
+    for (const mate of mates) {
+      if (!mate || mate === u || mate.dead) continue;
+      if (!dogfightTarget && world.time - (mate.lastHitTime || -99) >= 2.4) continue;
+      const sixThreat = findThreatFor(world, u, mate, skill.clearSixRange || 750);
+      if (sixThreat && sixThreat !== dogfightTarget && Math.hypot(sixThreat.x - u.x, sixThreat.y - u.y) < curD * 1.3) {
+        dogfightTarget = sixThreat;
+        u.fstate.partner = sixThreat;
+        fg.engageTimer = Math.max(fg.engageTimer, 4.5);
+        break;
+      }
+    }
+  }
+  return dogfightTarget;
+}
+
+// The ship (or squadron) a craft goes for with no craft to fight: a squadron's craft attack the ship they were sent at even while its leader is off in a fight, but not one outside
+// their leash, or on their way back inside it.
+function shipOfSquad(u, fg, F) {
+  const { squad, lead, leash } = F;
+  const ship = !F.tgt && u !== lead && lead.fstate?.partner && squad.order?.kind === 'attack' ? squad.order.target : null;
+  const near = ship && !ship.dead && !ship.isSquad && between(u, ship) < (ship.hitRadius || 0) + (fg.state === FOTG_STATE.ATTACK_RUN ? 2200 : 900);
+  const tgt = near ? ship : F.tgt;
+  return tgt && !tgt.isSquad && leash && (fg.leashBack || between(tgt, leash) > leash.r + (tgt.hitRadius || 0)) ? null : tgt;
+}
+
+// Bomber hardpoint priority: a Deep Strike target's key systems (its objective) first, in their own order
+// (sfdeepstrike.js markSystems), then Shield Generators -> Hangars -> Heavy Weapons -> the rest. While no key system is
+// left, each squadron on the same ship takes its own hardpoint (the best one no other squadron has), keeps it until it
+// is destroyed, and joins another squadron's once none is free; the craft of a squadron all go for its one.
+function strikePoint(world, tgt, squad, sf) {
+  if (!tgt.hardpoints?.length) return null;
+  let priHp = null;
+  const rank = h => {
+    const hn = String(h.def?.name || h.type || '').toUpperCase();
+    return h.sfObjective ? 5 + (h.sfObjectiveRank || 0) : /SHIELD/.test(hn) ? 4 : /HANGAR|FIGHTER/.test(hn) ? 3 : /TURBO|ION|HEAVY|LASER|CONCUSSION|TORP/.test(hn) ? 2 : 1;
+  };
+  const own = sf && squad && !squad.direct ? squad.sfStrikeHp : null;
+  const claims = sf && squad && !squad.direct ? (tgt.sfHpClaims ||= new Map()) : null;
+  const takenByOther = h => {
+    const s = claims?.get(h);
+    return !!s && s !== squad && !s.dead && s.sfStrikeWas?.hp === h && s.sfStrikeWas.tgt === tgt;
+  };
+  let bestPri = -1,
+    freeBest = null,
+    freePri = -1,
+    objective = false;
+  for (const h of tgt.hardpoints) {
+    if (!h || !h.alive) continue;
+    const pri = rank(h);
+    if (h.sfObjective) objective = true;
+    if (pri > bestPri) {
+      bestPri = pri;
+      priHp = h;
+    }
+    if (pri > freePri && !takenByOther(h)) {
+      freePri = pri;
+      freeBest = h;
+    }
+  }
+  if (claims && !objective) {
+    if (own && own.tgt === tgt && own.hp.alive) priHp = own.hp;
+    else if (freeBest) priHp = freeBest;
+    squad.sfStrikeHp = { tgt, hp: priHp };
+    // (after the pass: beginDecisions)
+    if (world._sfHpClaimsDue) world._sfHpClaimsDue.push(claims, priHp, squad);
+    else claims.set(priHp, squad);
+  }
+  return priHp;
+}
+
+// ATTACK_RUN: a ship or station. Smooth dive curves and grazing fly-past climb-outs.
+function flyAttackRun(world, u, fg, F, tgt, dt) {
+  const { squad, profile, bomber, idx, top, gzBase, canBurst } = F;
+  fg.state = FOTG_STATE.ATTACK_RUN;
+  u.fstate.partner = null;
+  const priHp = strikePoint(world, tgt, squad, F.sf);
+  u.fstate.aimHp = priHp;
+  const hpPos = priHp && typeof priHp.worldPos === 'function' ? priHp.worldPos({ x: 0, y: 0, z: 0 }) : null;
+  const aim = hpPos || (squad && !squad.direct && squad.aim ? squad.aim : { x: tgt.x, y: tgt.y, z: tgt.z || 0 });
+  const slotOff = idx > 0 ? fingerFourOffset(idx, 1.15) : { x: 0, y: 0, z: 0 };
+  // Rotate formation slot into the approach heading frame so squadrons fan cleanly across the attack axis
+  const approachYaw = Math.atan2(aim.y - u.y, aim.x - u.x);
+  const ca = Math.cos(approachYaw),
+    sa = Math.sin(approachYaw);
+  const perchSign = idx % 3 === 0 ? 1 : idx % 3 === 1 ? -1 : 0.35;
+  const perchZ = perchSign * (profile.altSpan * 0.55);
+  const flankYaw = approachYaw + Math.PI + ((idx % 4) - 1.5) * 0.34;
+  const flankDist = Math.max(0, (tgt.hitRadius || 80) * 0.3);
+  const ax = aim.x + (ca * slotOff.x - sa * slotOff.y) * 0.35 + Math.cos(flankYaw) * flankDist;
+  const ay = aim.y + (sa * slotOff.x + ca * slotOff.y) * 0.35 + Math.sin(flankYaw) * flankDist;
+  const az = clamp((aim.z || 0) + slotOff.z * 1.2, Z_LEASH_MIN, Z_LEASH_MAX);
+
+  const dx = ax - u.x;
+  const dy = ay - u.y;
+  const dz = az - (u.z || 0);
+  const dist = Math.hypot(dx, dy, dz);
+  const minSafe = Math.max((tgt.hitRadius || 80) + 125, (world.flight(u).strafe || 260) * 0.48);
+  const reentryDist = minSafe + Math.max(420, u.speed * 2.4);
+
+  if (fg.runPhase === 'approach') {
+    if (dist <= minSafe) {
+      fg.runPhase = 'break';
+      fg.runTimer = 2.9 + (idx % 3) * 0.4;
+      // Fly-through break heading: continue past the hull at ±28° tangent and climb/dive steeply over/under before banking back.
+      fg.breakYaw = wrapAngle(u.heading + (idx & 1 ? 0.48 : -0.48));
+      sbfThrottle(`atk-break-${u.id}`, 1000, 'FotGAI', `fighter ${u.id} breaking off capital attack run`, { dist: Math.round(dist) });
+    }
+  } else {
+    fg.runTimer -= dt;
+    if ((fg.runTimer <= 0 && dist >= reentryDist) || fg.runTimer <= -3.5) {
+      fg.runPhase = 'approach';
+      sbfThrottle(`atk-in-${u.id}`, 1000, 'FotGAI', `fighter ${u.id} starting capital attack run`, { dist: Math.round(dist) });
+    }
+  }
+
+  if (fg.runPhase === 'break') {
+    const flyYaw = fg.breakYaw ?? wrapAngle(u.heading + (idx & 1 ? 0.48 : -0.48));
+    const gx = u.x + Math.cos(flyYaw) * 520;
+    const gy = u.y + Math.sin(flyYaw) * 520;
+    const gz = clamp((tgt.z || gzBase) + perchZ * 1.75, Z_LEASH_MIN, Z_LEASH_MAX);
     return smoothDirective(
       fg,
       u,
-      applyFighterSeparation(
-        world,
-        u,
-        applyObstacleAvoidance(world, u, {
-          gx,
-          gy,
-          gz: gzHelix,
-          want,
-          turnFactor: turnCap,
-          fireAt: back,
-          loopAllowed: false,
-          modeTag: back ? 'attack' : 'break'
-        })
-      ),
+      applyObstacleAvoidance(world, u, {
+        gx,
+        gy,
+        gz,
+        want: top * profile.speedScale,
+        turnFactor: clamp(profile.turnMaxRad / Math.max(0.1, u.turnRate || 1.5), 0.2, 0.55),
+        fireAt: null,
+        loopAllowed: true,
+        modeTag: 'break'
+      }),
       dt,
-      skill.jinkInterval > 0 ? 7.0 : 4.2
+      4.2
     );
   }
 
-  // State: EXTEND (Clean 2.4-3.8s banked straightaway climb/dive, creates fun, readable kill windows.)
-  if (fg.extendTimer > 0) {
-    fg.extendTimer = Math.max(0, fg.extendTimer - dt);
+  const inFireCone = world.inCone(u, ax, ay, az, FIRE_CONE_RAD * 1.5, FIRE_CONE_RAD * 1.5, Infinity);
+  const fires = inFireCone && canBurst;
+  // Smoothstep dive curve from 900u -> 260u so bombers dive gracefully onto shield generators/hardpoints (no nose-bob step.)
+  const diveT = clamp((dist - 260) / 640, 0, 1);
+  const smoothDive = diveT * diveT * (3 - 2 * diveT);
+  const approachZ = clamp(az + perchZ * smoothDive, Z_LEASH_MIN, Z_LEASH_MAX);
+  // A bomber uses its speed getting there: full throttle on the long approach, boosting while it is still far out,
+  // and with a pursuer behind it weaves (boosting whenever it can) so a chaser cannot simply sit on its tail.
+  let runWant = top * (bomber ? profile.speedScale : profile.speedScale * 0.95),
+    gx = ax,
+    gy = ay,
+    gz = approachZ;
+  if (bomber) {
+    const chased = fg.runThreat && !fg.runThreat.dead;
+    if (dist > BOMBER_DASH || chased) runWant = top * (dist > minSafe * 2 ? 1.25 : 1);
+    else if (dist > minSafe * 2) runWant = top;
+    if (chased && dist > minSafe * 2.5) {
+      const ph = world.time * BOMBER_WEAVE_RATE + (u.id || 0) * 1.7,
+        side = Math.sin(ph) * Math.min(BOMBER_WEAVE, dist * 0.12);
+      gx += -Math.sin(approachYaw) * side;
+      gy += Math.cos(approachYaw) * side;
+      gz = clamp(gz + Math.cos(ph * 0.8) * BOMBER_WEAVE * 0.5, Z_LEASH_MIN, Z_LEASH_MAX);
+    }
+  }
+  const holdTorpRun =
+    world.starfighterMode &&
+    bomber &&
+    (u.sfLoad !== undefined ? u.sfLoad > 0 : (u.fstate?.aiTorpCd ?? 99) <= 3.5)
+      ? tgt
+      : null;
+  return smoothDirective(
+    fg,
+    u,
+    applyObstacleAvoidance(
+      world,
+      u,
+      {
+        gx,
+        gy,
+        gz,
+        want: runWant,
+        turnFactor: clamp(profile.turnMaxRad / Math.max(0.1, u.turnRate || 1.5), 0.2, 0.55),
+        fireAt: fires ? tgt : null,
+        loopAllowed: true,
+        modeTag: 'attack'
+      },
+      holdTorpRun
+    ),
+    dt,
+    5.0
+  );
+}
+
+// INTERCEPT, or pursuit: 3D dogfighting, with an extension after each overshoot, and in bursts.
+function flyPursuit(world, u, fg, F, dogfightTarget, dt) {
+  const { squad, profile, skill, sf, idx, top, low, gzBase, canBurst } = F;
+  fg.state = FOTG_STATE.INTERCEPT;
+  const projSpeed = unitProjectileSpeed(u, world);
+  fg.aimTimer -= dt;
+  if (fg.aimTimer <= 0) {
+    fg.aimTimer = skill.aimDelay;
+    computeLeadPoint(u, dogfightTarget, projSpeed, _lead);
+    fg.cachedLeadX = _lead.x;
+    fg.cachedLeadY = _lead.y;
+    fg.cachedLeadZ = _lead.z;
+  } else {
+    const tv = dogfightTarget.speed || 0;
+    const tp = dogfightTarget.pitch || 0;
+    const tc = Math.cos(tp);
+    fg.cachedLeadX += Math.cos(dogfightTarget.heading || 0) * tc * tv * dt;
+    fg.cachedLeadY += Math.sin(dogfightTarget.heading || 0) * tc * tv * dt;
+    fg.cachedLeadZ = clamp(fg.cachedLeadZ + Math.sin(tp) * tv * dt, Z_LEASH_MIN, Z_LEASH_MAX);
+  }
+
+  // Add gentle lateral flank offset for wingmen attacking the same target so they don't stack in one line.
+  let aimX = fg.cachedLeadX;
+  let aimY = fg.cachedLeadY;
+  let aimZ = fg.cachedLeadZ;
+  const dx = aimX - u.x;
+  const dy = aimY - u.y;
+  const dz = aimZ - (u.z || 0);
+  const dist = Math.hypot(dx, dy, dz);
+  if (dist > 320) {
+    // Pincer: when a squadmate is already on the same target, the second craft swings wide and high to come at it
+    // from the flank (difficulty's teamwork chance, rolled every 3 seconds).
+    let pincer = false;
+    if (sf) pincer = !!fg.pair && fg.pair[0] !== u && dist > 380 && fg.pair[0].fstate?.partner === dogfightTarget && detUnitRand(u, Math.floor(world.time / 3), 35) < skill.teamwork;
+    else if (idx > 0 && squad && dist > 380 && detUnitRand(u, Math.floor(world.time / 3), 35) < skill.teamwork) {
+      for (const m of squad.fighters) if (m !== u && !m.dead && m.fstate?.partner === dogfightTarget && squad.fighters.indexOf(m) < idx) pincer = true;
+    }
+    if (pincer) {
+      const side = idx & 1 ? 1 : -1;
+      const flank = side * Math.min(dist * 0.5, 420);
+      const th = Math.atan2(dy, dx);
+      aimX += -Math.sin(th) * flank;
+      aimY += Math.cos(th) * flank;
+      aimZ = clamp(aimZ + side * Math.min(dist * 0.2, 160), Z_LEASH_MIN, Z_LEASH_MAX);
+    } else if (idx > 0) {
+      const flank = (idx & 1 ? 1 : -1) * skill.flankSpread;
+      const th = Math.atan2(dy, dx);
+      aimX += -Math.sin(th) * flank;
+      aimY += Math.cos(th) * flank;
+    }
+    // Smooth distance-interpolated High-Yo-Yo climb-and-dive arc (no step-function nose-bob.)
+    const vertSign = (u.id & 1) ? 1 : -1;
+    const yoFrac = clamp((dist - 280) / 340, 0, 1);
+    const vertOff = (profile.role === SHIP_ROLE.INTERCEPTOR ? 210 : 145) * (yoFrac * yoFrac * (3 - 2 * yoFrac));
+    aimZ = clamp(aimZ + vertSign * vertOff, Z_LEASH_MIN, Z_LEASH_MAX);
+  }
+
+  const canShoot = world.inCone(u, fg.cachedLeadX, fg.cachedLeadY, fg.cachedLeadZ, FIRE_CONE_RAD * skill.coneScale, FIRE_CONE_RAD * skill.coneScale, Infinity);
+  // Lining up: the target must stay in the cone for the difficulty's telegraph time before the first shot.
+  fg.solution = canShoot && fg.solutionOn === dogfightTarget ? (fg.solution || 0) + dt : 0;
+  fg.solutionOn = canShoot ? dogfightTarget : null;
+
+  // Overshoot / Too-Close Tail-Crowd -> EXTEND transition (prevents AI from parking right on your tail.).
+  const toTgtDot =
+    dist > 1
+      ? (dx * Math.cos(u.heading) + dy * Math.sin(u.heading)) / Math.max(1, Math.hypot(dx, dy))
+      : 1;
+  const realDist = Math.hypot(dogfightTarget.x - u.x, dogfightTarget.y - u.y, (dogfightTarget.z || 0) - (u.z || 0));
+  // Overshot: we passed the target (or are about to ram it) and should extend and come back around. Not when the
+  // target is behind us pointing at us: that is someone on our six, which the defensive moves above handle, and
+  // flying straight away from it would only hand it the shot.
+  // A craft that was in front of us within the last 1.5 s and is now behind is one we passed, even though it points
+  // at us right after the pass.
+  if (toTgtDot > 0.3) fg.aheadAt = world.time;
+  const justPassed = world.time - (fg.aheadAt ?? -99) < 1.5;
+  const chasingUs = !justPassed && world.inCone(dogfightTarget, u.x, u.y, u.z || 0, 0.72, 0.72, Infinity);
+  const overshot = !chasingUs && ((dist < profile.slashDist && toTgtDot < 0.15) || realDist < 145 || (realDist < 185 && !canBurst));
+  if (overshot) {
+    const extScale = skill.extendScale ?? 0.85;
+    fg.extendTimer = (profile.extendMin + detUnitRand(u, world.time, 11) * profile.extendSpan) * extScale;
+    const peelSign = detUnitRand(u, world.time, 12) >= 0.5 ? 1 : -1;
+    fg.extendHeading = wrapAngle(u.heading + peelSign * (realDist < 185 ? 0.65 : 0.32));
+    fg.extendFrom = dogfightTarget;
+    fg.extendTurn = peelSign * skill.extendCurve;
+    const climbSign = (u.z || 0) > gzBase + 120 ? -1 : (u.z || 0) < gzBase - 120 ? 1 : idx & 1 ? 1 : -1;
+    fg.extendZ = clamp((u.z || 0) + climbSign * profile.altSpan * 0.8, Z_LEASH_MIN, Z_LEASH_MAX);
+    fg.stalemateTimer = 0;
     fg.state = FOTG_STATE.EXTEND;
-    if (sf) {
-      // A curving break, not a straight line, and over once there is room to turn back in on the target.
-      fg.extendHeading = wrapAngle(fg.extendHeading + fg.extendTurn * dt);
-      if (!fightable(u, fg.extendFrom) || (skill.judgement >= 0.5 && between(u, fg.extendFrom) > 520)) fg.extendTimer = 0;
-    } else u.fstate.partner = null;
-    const dist = Math.max(500, u.speed * 2.2);
-    const gx = u.x + Math.cos(fg.extendHeading) * dist;
-    const gy = u.y + Math.sin(fg.extendHeading) * dist;
-    const turnCap = clamp((profile.turnMaxRad * (sf ? 0.8 : 0.6)) / Math.max(0.1, u.turnRate || 1.5), 0.05, sf ? 0.5 : 0.32);
-    const allowSplitS = Math.abs((u.z || 0) - gzBase) > 130 && profile.role !== SHIP_ROLE.BOMBER;
     return smoothDirective(
       fg,
       u,
@@ -2275,13 +2814,13 @@ function evaluateDirective(world, u, dt, ctx) {
         world,
         u,
         applyObstacleAvoidance(world, u, {
-          gx,
-          gy,
+          gx: u.x + Math.cos(fg.extendHeading) * 520,
+          gy: u.y + Math.sin(fg.extendHeading) * 520,
           gz: fg.extendZ,
-          want: top * Math.min(0.94, profile.speedScale),
-          turnFactor: turnCap,
+          want: top * clamp(profile.speedScale * (skill.surgeFactor || 1.08), 0.96, 1.2),
+          turnFactor: clamp((profile.turnMaxRad * 0.65 * (skill.turnSkill || 1)) / Math.max(0.1, u.turnRate || 1.5), 0.08, 0.55),
           fireAt: null,
-          loopAllowed: allowSplitS,
+          loopAllowed: false,
           modeTag: 'break'
         })
       ),
@@ -2290,610 +2829,179 @@ function evaluateDirective(world, u, dt, ctx) {
     );
   }
 
-  // State: RETREAT. A craft clearly losing the local fight (enemies near it outnumber friends by its difficulty's
-  // retreatRatio, with no friendly capital ship close) breaks for the nearest friendly ship or squadron, boosting if
-  // it can, then turns back in. Chasing it there means flying into its friends' guns. Escorts of a human pilot and
-  // craft ordered onto one exact target stay put. (In a Starfighter mode it must be badly hurt as well: fallsBack.)
-  fg.retreatCd = Math.max(0, (fg.retreatCd || 0) - dt);
-  if (fg.retreatTimer > 0) {
-    fg.retreatTimer = Math.max(0, fg.retreatTimer - dt);
-    const o = localOdds(world, u);
-    if (o.nearShip && fg.retreatTo?.ship) fg.retreatTimer = Math.min(fg.retreatTimer, 0.6);
-    if (fg.retreatTimer <= 0) fg.retreatCd = 6;
-    fg.state = FOTG_STATE.RETREAT;
-    u.fstate.partner = null;
-    const rt = fg.retreatTo;
-    if (rt?.ship && !rt.ship.dead) {
-      rt.x = rt.ship.x;
-      rt.y = rt.ship.y;
-    }
-    let toX = rt.x,
-      toY = rt.y,
-      toZ = rt.z;
-    if (sf && Math.hypot(rt.x - u.x, rt.y - u.y) > 900) {
-      const c = weaveCourse(world, u, fg, Math.atan2(rt.y - u.y, rt.x - u.x), skill, dt);
-      toX = u.x + Math.cos(c) * 600;
-      toY = u.y + Math.sin(c) * 600;
-      toZ = fg.evadeZ;
-    }
-    return smoothDirective(
-      fg,
-      u,
-      applyFighterSeparation(
-        world,
-        u,
-        applyObstacleAvoidance(world, u, {
-          gx: toX,
-          gy: toY,
-          gz: clamp(toZ, Z_LEASH_MIN, Z_LEASH_MAX),
-          want: top * 1.25,
-          turnFactor: clamp((profile.turnMaxRad * (skill.turnSkill || 1)) / Math.max(0.1, u.turnRate || 1.5), 0.1, skill.evadeTurnCap ?? 0.6),
-          fireAt: null,
-          loopAllowed: false,
-          modeTag: 'break'
-        })
-      ),
-      dt,
-      4.2
-    );
-  }
-  if (doScan && fg.retreatCd <= 0 && !protectUnit && !exactTarget && !u.retreatFlight && !(fg.state === FOTG_STATE.ATTACK_RUN && fg.runPhase === 'approach')) {
-    const o = localOdds(world, u);
-    if (sf ? fallsBack(world, u, fg, squad, skill) : o.foes >= 2 && !o.nearShip && o.foes >= (o.friends + 1) * skill.retreatRatio) {
-      fg.retreatTimer = 3.5 + detUnitRand(u, world.time, 34) * 1.5;
-      fg.retreatTo = retreatPoint(world, u, u.fstate.partner || fg.sixThreat);
-      sbfThrottle(`retreat-${u.id}`, 1000, 'FotGAI', `fighter ${u.id} outnumbered, falling back`, { foes: o.foes, friends: o.friends });
-    }
-  }
-
-  // Opportunistic local dogfight acquisition:
-  // - Non-bombers break RTS tunnel vision if an enemy fighter is threatening them or close in the dogfight bubble.
-  // - Idle friendly/enemy squadrons scramble to intercept nearby enemy fighters instead of passively orbiting.
-  let dogfightTarget = sf ? sfTarget(world, u, fg, ctx, profile, skill, doScan, leash) : null;
-  if (!sf) {
-    if (exactTarget && !exactTarget.dead && exactTarget.isFighter) {
-      dogfightTarget = exactTarget;
-      u.fstate.partner = exactTarget;
-    }
-    const call = fg.dragCall;
-    if (!dogfightTarget && call && call.until > world.time && call.threat && !call.threat.dead && profile.role !== SHIP_ROLE.BOMBER) {
-      dogfightTarget = call.threat;
-      u.fstate.partner = call.threat;
-      fg.engageTimer = Math.max(fg.engageTimer, 4);
-    } else if (call && call.until <= world.time) fg.dragCall = null;
-    if (!dogfightTarget && protectUnit) {
-      if (doScan) {
-        dogfightTarget = findThreatFor(world, u, protectUnit, 1100);
-        if (dogfightTarget) u.fstate.partner = dogfightTarget;
-        else if (profile.role === SHIP_ROLE.BOMBER) u.fstate.partner = null;
-      } else if (u.fstate.partner && !u.fstate.partner.dead && Math.hypot(u.fstate.partner.x - protectUnit.x, u.fstate.partner.y - protectUnit.y) <= 1250) {
-        dogfightTarget = u.fstate.partner;
-      }
-    }
-    if (!dogfightTarget && tgt && tgt.isSquad) {
-      // Wingman pair screen across all enemy squadrons.
-      if (doScan && squad && idx > 0 && (idx & 1) === 1) {
-        const pairLeader = squad.fighters[idx - 1] || lead;
-        dogfightTarget = findThreatFor(world, u, pairLeader, 750);
-      }
-      if (!dogfightTarget) {
-        let partner = u.fstate.partner;
-        const partnerDist = partner && !partner.dead ? Math.hypot(partner.x - u.x, partner.y - u.y) : Infinity;
-        // Dynamically break RTS squad-lock if a much closer enemy fighter or immediate threat enters our bubble.
-        if (doScan && profile.role !== SHIP_ROLE.BOMBER && partnerDist > 560) {
-          const closeThreat = findThreatFor(world, u, u, 680) || findLocalDogfightTarget(world, u, null, 540, idx);
-          if (closeThreat && closeThreat !== partner) {
-            partner = closeThreat;
-            u.fstate.partner = partner;
-          }
-        }
-        if (!partner || partner.dead || (partner.squad && partner.squad !== tgt && partnerDist > LOCAL_DOGFIGHT_RANGE)) {
-          partner = findLocalDogfightTarget(world, u, tgt, LOCAL_DOGFIGHT_RANGE * 1.6, idx);
-          if (!partner) {
-            const enemies = tgt.fighters.filter(f => !f.dead);
-            if (enemies.length) {
-              enemies.sort((a, b) => (a.x - u.x) ** 2 + (a.y - u.y) ** 2 - ((b.x - u.x) ** 2 + (b.y - u.y) ** 2));
-              partner = enemies[idx % enemies.length];
-            }
-          }
-          u.fstate.partner = partner;
-        }
-        dogfightTarget = partner;
-      }
-    } else if (!dogfightTarget && profile.role !== SHIP_ROLE.BOMBER && !u.retreatFlight) {
-      let partner = u.fstate.partner;
-      if (partner && !partner.dead && Math.hypot(partner.x - u.x, partner.y - u.y) <= LOCAL_DOGFIGHT_RANGE) {
-        dogfightTarget = partner;
-      } else if (doScan) {
-        const scrambleRange = fg.engageTimer > 0 || !tgt ? LOCAL_DOGFIGHT_RANGE : 900;
-        const localEnemy = findThreatFor(world, u, u, scrambleRange) || findLocalDogfightTarget(world, u, null, scrambleRange, idx);
-        if (localEnemy) {
-          dogfightTarget = localEnemy;
-          u.fstate.partner = localEnemy;
-          fg.engageTimer = Math.max(fg.engageTimer, 4.0);
-        } else {
-          u.fstate.partner = null;
-        }
-      }
-    }
-
-    // Wingman teamwork ("clear my six"): a craft with nothing to fight goes after whoever is shooting a squadmate. With
-    // its difficulty's teamwork chance (rolled every 2 seconds, not every scan) it also drops its own target for one
-    // sitting on a squadmate's tail, so chasing one craft of a pair brings the other onto yours.
-    const helping = doScan && squad && squad.fighters && squad.fighters.length > 1 && profile.role !== SHIP_ROLE.BOMBER && !u.retreatFlight;
-    const teamPlay = helping && !!dogfightTarget && detUnitRand(u, Math.floor(world.time / 2), 33) < skill.teamwork;
-    if (helping && (!dogfightTarget || teamPlay)) {
-      const pairMate = squad.fighters[idx ^ 1] || lead;
-      const mates = pairMate && pairMate !== u && !pairMate.dead ? [pairMate, ...squad.fighters] : squad.fighters;
-      const curD = dogfightTarget ? Math.hypot(dogfightTarget.x - u.x, dogfightTarget.y - u.y) : Infinity;
-      for (const mate of mates) {
-        if (!mate || mate === u || mate.dead) continue;
-        if (!dogfightTarget && world.time - (mate.lastHitTime || -99) >= 2.4) continue;
-        const sixThreat = findThreatFor(world, u, mate, skill.clearSixRange || 750);
-        if (sixThreat && sixThreat !== dogfightTarget && Math.hypot(sixThreat.x - u.x, sixThreat.y - u.y) < curD * 1.3) {
-          dogfightTarget = sixThreat;
-          u.fstate.partner = sixThreat;
-          fg.engageTimer = Math.max(fg.engageTimer, 4.5);
-          break;
-        }
-      }
-    }
-  }
-
-  fg.foe = dogfightTarget;
-
-  // State: ATTACK_RUN (Capital Ship / Non-Squadron Target, smooth dive curves & grazing fly-past climb-outs.)
-  if (sf && !dogfightTarget && squad && !squad.direct && !bomberRole) {
-    // A squadron's craft attack the ship they were sent at even while its leader is off in a fight, but not one outside
-    // their leash, or on their way back inside it.
-    const ship = !tgt && u !== lead && lead.fstate?.partner && squad.order?.kind === 'attack' ? squad.order.target : null;
-    if (ship && !ship.dead && !ship.isSquad && between(u, ship) < (ship.hitRadius || 0) + (fg.state === FOTG_STATE.ATTACK_RUN ? 2200 : 900)) tgt = ship;
-    if (tgt && !tgt.isSquad && leash && (fg.leashBack || between(tgt, leash) > leash.r + (tgt.hitRadius || 0))) tgt = null;
-  }
-  if (!dogfightTarget && tgt && !tgt.isSquad) {
-    fg.state = FOTG_STATE.ATTACK_RUN;
-    u.fstate.partner = null;
-    // Bomber hardpoint priority: a Deep Strike target's key systems (its objective) first, in their own order
-    // (sfdeepstrike.js markSystems), then Shield Generators -> Hangars -> Heavy Weapons -> the rest. While no key system is
-    // left, each squadron on the same ship takes its own hardpoint (the best one no other squadron has), keeps it until it
-    // is destroyed, and joins another squadron's once none is free; the craft of a squadron all go for its one.
-    let priHp = null;
-    if (tgt.hardpoints && tgt.hardpoints.length) {
-      const rank = h => {
-        const hn = String(h.def?.name || h.type || '').toUpperCase();
-        return h.sfObjective ? 5 + (h.sfObjectiveRank || 0) : /SHIELD/.test(hn) ? 4 : /HANGAR|FIGHTER/.test(hn) ? 3 : /TURBO|ION|HEAVY|LASER|CONCUSSION|TORP/.test(hn) ? 2 : 1;
-      };
-      const own = sf && squad && !squad.direct ? squad.sfStrikeHp : null;
-      const claims = sf && squad && !squad.direct ? (tgt.sfHpClaims ||= new Map()) : null;
-      const takenByOther = h => {
-        const s = claims?.get(h);
-        return !!s && s !== squad && !s.dead && s.sfStrikeWas?.hp === h && s.sfStrikeWas.tgt === tgt;
-      };
-      let bestPri = -1,
-        freeBest = null,
-        freePri = -1,
-        objective = false;
-      for (const h of tgt.hardpoints) {
-        if (!h || !h.alive) continue;
-        const pri = rank(h);
-        if (h.sfObjective) objective = true;
-        if (pri > bestPri) {
-          bestPri = pri;
-          priHp = h;
-        }
-        if (pri > freePri && !takenByOther(h)) {
-          freePri = pri;
-          freeBest = h;
-        }
-      }
-      if (claims && !objective) {
-        if (own && own.tgt === tgt && own.hp.alive) priHp = own.hp;
-        else if (freeBest) priHp = freeBest;
-        squad.sfStrikeHp = { tgt, hp: priHp };
-        // (after the pass: beginDecisions)
-        if (world._sfHpClaimsDue) world._sfHpClaimsDue.push(claims, priHp, squad);
-        else claims.set(priHp, squad);
-      }
-    }
-    u.fstate.aimHp = priHp;
-    const hpPos = priHp && typeof priHp.worldPos === 'function' ? priHp.worldPos({ x: 0, y: 0, z: 0 }) : null;
-    const aim = hpPos || (squad && !squad.direct && squad.aim ? squad.aim : { x: tgt.x, y: tgt.y, z: tgt.z || 0 });
-    const slotOff = idx > 0 ? fingerFourOffset(idx, 1.15) : { x: 0, y: 0, z: 0 };
-    // Rotate formation slot into the approach heading frame so squadrons fan cleanly across the attack axis
-    const approachYaw = Math.atan2(aim.y - u.y, aim.x - u.x);
-    const ca = Math.cos(approachYaw),
-      sa = Math.sin(approachYaw);
-    const perchSign = idx % 3 === 0 ? 1 : idx % 3 === 1 ? -1 : 0.35;
-    const perchZ = perchSign * (profile.altSpan * 0.55);
-    const flankYaw = approachYaw + Math.PI + ((idx % 4) - 1.5) * 0.34;
-    const flankDist = Math.max(0, (tgt.hitRadius || 80) * 0.3);
-    const ax = aim.x + (ca * slotOff.x - sa * slotOff.y) * 0.35 + Math.cos(flankYaw) * flankDist;
-    const ay = aim.y + (sa * slotOff.x + ca * slotOff.y) * 0.35 + Math.sin(flankYaw) * flankDist;
-    const az = clamp((aim.z || 0) + slotOff.z * 1.2, Z_LEASH_MIN, Z_LEASH_MAX);
-
-    const dx = ax - u.x;
-    const dy = ay - u.y;
-    const dz = az - (u.z || 0);
-    const dist = Math.hypot(dx, dy, dz);
-    const minSafe = Math.max((tgt.hitRadius || 80) + 125, (world.flight(u).strafe || 260) * 0.48);
-    const reentryDist = minSafe + Math.max(420, u.speed * 2.4);
-
-    if (fg.runPhase === 'approach') {
-      if (dist <= minSafe) {
-        fg.runPhase = 'break';
-        fg.runTimer = 2.9 + (idx % 3) * 0.4;
-        // Fly-through break heading: continue past the hull at ±28° tangent and climb/dive steeply over/under before banking back.
-        fg.breakYaw = wrapAngle(u.heading + (idx & 1 ? 0.48 : -0.48));
-        sbfThrottle(`atk-break-${u.id}`, 1000, 'FotGAI', `fighter ${u.id} breaking off capital attack run`, { dist: Math.round(dist) });
-      }
-    } else {
-      fg.runTimer -= dt;
-      if ((fg.runTimer <= 0 && dist >= reentryDist) || fg.runTimer <= -3.5) {
-        fg.runPhase = 'approach';
-        sbfThrottle(`atk-in-${u.id}`, 1000, 'FotGAI', `fighter ${u.id} starting capital attack run`, { dist: Math.round(dist) });
-      }
-    }
-
-    if (fg.runPhase === 'break') {
-      const flyYaw = fg.breakYaw ?? wrapAngle(u.heading + (idx & 1 ? 0.48 : -0.48));
-      const gx = u.x + Math.cos(flyYaw) * 520;
-      const gy = u.y + Math.sin(flyYaw) * 520;
-      const gz = clamp((tgt.z || gzBase) + perchZ * 1.75, Z_LEASH_MIN, Z_LEASH_MAX);
-      return smoothDirective(
-        fg,
-        u,
-        applyObstacleAvoidance(world, u, {
-          gx,
-          gy,
-          gz,
-          want: top * profile.speedScale,
-          turnFactor: clamp(profile.turnMaxRad / Math.max(0.1, u.turnRate || 1.5), 0.2, 0.55),
-          fireAt: null,
-          loopAllowed: true,
-          modeTag: 'break'
-        }),
-        dt,
-        4.2
-      );
-    }
-
-    const inFireCone = world.inCone(u, ax, ay, az, FIRE_CONE_RAD * 1.5, FIRE_CONE_RAD * 1.5, Infinity);
-    const canBurst = inFireCone && canBurstNow;
-    // Smoothstep dive curve from 900u -> 260u so bombers dive gracefully onto shield generators/hardpoints (no nose-bob step.)
-    const diveT = clamp((dist - 260) / 640, 0, 1);
-    const smoothDive = diveT * diveT * (3 - 2 * diveT);
-    const approachZ = clamp(az + perchZ * smoothDive, Z_LEASH_MIN, Z_LEASH_MAX);
-    // A bomber uses its speed getting there: full throttle on the long approach, boosting while it is still far out,
-    // and with a pursuer behind it weaves (boosting whenever it can) so a chaser cannot simply sit on its tail.
-    let runWant = top * (profile.role === SHIP_ROLE.BOMBER ? profile.speedScale : profile.speedScale * 0.95),
-      gx = ax,
-      gy = ay,
-      gz = approachZ;
-    if (profile.role === SHIP_ROLE.BOMBER) {
-      const chased = fg.runThreat && !fg.runThreat.dead;
-      if (dist > BOMBER_DASH || chased) runWant = top * (dist > minSafe * 2 ? 1.25 : 1);
-      else if (dist > minSafe * 2) runWant = top;
-      if (chased && dist > minSafe * 2.5) {
-        const ph = world.time * BOMBER_WEAVE_RATE + (u.id || 0) * 1.7,
-          side = Math.sin(ph) * Math.min(BOMBER_WEAVE, dist * 0.12);
-        gx += -Math.sin(approachYaw) * side;
-        gy += Math.cos(approachYaw) * side;
-        gz = clamp(gz + Math.cos(ph * 0.8) * BOMBER_WEAVE * 0.5, Z_LEASH_MIN, Z_LEASH_MAX);
-      }
-    }
-    const holdTorpRun =
-      world.starfighterMode &&
-      profile.role === SHIP_ROLE.BOMBER &&
-      (u.sfLoad !== undefined ? u.sfLoad > 0 : (u.fstate?.aiTorpCd ?? 99) <= 3.5)
-        ? tgt
-        : null;
-    return smoothDirective(
-      fg,
-      u,
-      applyObstacleAvoidance(
-        world,
-        u,
-        {
-          gx,
-          gy,
-          gz,
-          want: runWant,
-          turnFactor: clamp(profile.turnMaxRad / Math.max(0.1, u.turnRate || 1.5), 0.2, 0.55),
-          fireAt: canBurst ? tgt : null,
-          loopAllowed: true,
-          modeTag: 'attack'
-        },
-        holdTorpRun
-      ),
-      dt,
-      5.0
-    );
-  }
-
-  // State: INTERCEPT / PURSUIT (3D Dogfighting with Overshoot -> Extend Rhythm & Burst Cadence)
-  if (dogfightTarget && !dogfightTarget.dead) {
-    fg.state = FOTG_STATE.INTERCEPT;
-    const projSpeed = unitProjectileSpeed(u, world);
-    fg.aimTimer -= dt;
-    if (fg.aimTimer <= 0) {
-      fg.aimTimer = skill.aimDelay;
-      computeLeadPoint(u, dogfightTarget, projSpeed, _lead);
-      fg.cachedLeadX = _lead.x;
-      fg.cachedLeadY = _lead.y;
-      fg.cachedLeadZ = _lead.z;
-    } else {
-      const tv = dogfightTarget.speed || 0;
-      const tp = dogfightTarget.pitch || 0;
-      const tc = Math.cos(tp);
-      fg.cachedLeadX += Math.cos(dogfightTarget.heading || 0) * tc * tv * dt;
-      fg.cachedLeadY += Math.sin(dogfightTarget.heading || 0) * tc * tv * dt;
-      fg.cachedLeadZ = clamp(fg.cachedLeadZ + Math.sin(tp) * tv * dt, Z_LEASH_MIN, Z_LEASH_MAX);
-    }
-
-    // Add gentle lateral flank offset for wingmen attacking the same target so they don't stack in one line.
-    let aimX = fg.cachedLeadX;
-    let aimY = fg.cachedLeadY;
-    let aimZ = fg.cachedLeadZ;
-    const dx = aimX - u.x;
-    const dy = aimY - u.y;
-    const dz = aimZ - (u.z || 0);
-    const dist = Math.hypot(dx, dy, dz);
-    if (dist > 320) {
-      // Pincer: when a squadmate is already on the same target, the second craft swings wide and high to come at it
-      // from the flank (difficulty's teamwork chance, rolled every 3 seconds).
-      let pincer = false;
-      if (sf) pincer = !!fg.pair && fg.pair[0] !== u && dist > 380 && fg.pair[0].fstate?.partner === dogfightTarget && detUnitRand(u, Math.floor(world.time / 3), 35) < skill.teamwork;
-      else if (idx > 0 && squad && dist > 380 && detUnitRand(u, Math.floor(world.time / 3), 35) < skill.teamwork) {
-        for (const m of squad.fighters) if (m !== u && !m.dead && m.fstate?.partner === dogfightTarget && squad.fighters.indexOf(m) < idx) pincer = true;
-      }
-      if (pincer) {
-        const side = idx & 1 ? 1 : -1;
-        const flank = side * Math.min(dist * 0.5, 420);
-        const th = Math.atan2(dy, dx);
-        aimX += -Math.sin(th) * flank;
-        aimY += Math.cos(th) * flank;
-        aimZ = clamp(aimZ + side * Math.min(dist * 0.2, 160), Z_LEASH_MIN, Z_LEASH_MAX);
-      } else if (idx > 0) {
-        const flank = (idx & 1 ? 1 : -1) * skill.flankSpread;
-        const th = Math.atan2(dy, dx);
-        aimX += -Math.sin(th) * flank;
-        aimY += Math.cos(th) * flank;
-      }
-      // Smooth distance-interpolated High-Yo-Yo climb-and-dive arc (no step-function nose-bob.)
-      const vertSign = (u.id & 1) ? 1 : -1;
-      const yoFrac = clamp((dist - 280) / 340, 0, 1);
-      const vertOff = (profile.role === SHIP_ROLE.INTERCEPTOR ? 210 : 145) * (yoFrac * yoFrac * (3 - 2 * yoFrac));
-      aimZ = clamp(aimZ + vertSign * vertOff, Z_LEASH_MIN, Z_LEASH_MAX);
-    }
-
-    const canShoot = world.inCone(u, fg.cachedLeadX, fg.cachedLeadY, fg.cachedLeadZ, FIRE_CONE_RAD * skill.coneScale, FIRE_CONE_RAD * skill.coneScale, Infinity);
-    // Lining up: the target must stay in the cone for the difficulty's telegraph time before the first shot.
-    fg.solution = canShoot && fg.solutionOn === dogfightTarget ? (fg.solution || 0) + dt : 0;
-    fg.solutionOn = canShoot ? dogfightTarget : null;
-
-    // Overshoot / Too-Close Tail-Crowd -> EXTEND transition (prevents AI from parking right on your tail.).
-    const toTgtDot =
-      dist > 1
-        ? (dx * Math.cos(u.heading) + dy * Math.sin(u.heading)) / Math.max(1, Math.hypot(dx, dy))
-        : 1;
-    const realDist = Math.hypot(dogfightTarget.x - u.x, dogfightTarget.y - u.y, (dogfightTarget.z || 0) - (u.z || 0));
-    // Overshot: we passed the target (or are about to ram it) and should extend and come back around. Not when the
-    // target is behind us pointing at us: that is someone on our six, which the defensive moves above handle, and
-    // flying straight away from it would only hand it the shot.
-    // A craft that was in front of us within the last 1.5 s and is now behind is one we passed, even though it points
-    // at us right after the pass.
-    if (toTgtDot > 0.3) fg.aheadAt = world.time;
-    const justPassed = world.time - (fg.aheadAt ?? -99) < 1.5;
-    const chasingUs = !justPassed && world.inCone(dogfightTarget, u.x, u.y, u.z || 0, 0.72, 0.72, Infinity);
-    const overshot = !chasingUs && ((dist < profile.slashDist && toTgtDot < 0.15) || realDist < 145 || (realDist < 185 && !canBurstNow));
-    if (overshot) {
-      const extScale = skill.extendScale ?? 0.85;
-      fg.extendTimer = (profile.extendMin + detUnitRand(u, world.time, 11) * profile.extendSpan) * extScale;
-      const peelSign = detUnitRand(u, world.time, 12) >= 0.5 ? 1 : -1;
-      fg.extendHeading = wrapAngle(u.heading + peelSign * (realDist < 185 ? 0.65 : 0.32));
-      fg.extendFrom = dogfightTarget;
-      fg.extendTurn = peelSign * skill.extendCurve;
-      const climbSign = (u.z || 0) > gzBase + 120 ? -1 : (u.z || 0) < gzBase - 120 ? 1 : idx & 1 ? 1 : -1;
-      fg.extendZ = clamp((u.z || 0) + climbSign * profile.altSpan * 0.8, Z_LEASH_MIN, Z_LEASH_MAX);
+  // Stalemate detection: break turning circles after 4.5s into a clean climbing extension.
+  if (dist <= FOTG_STALEMATE_DIST && !canShoot) {
+    fg.stalemateTimer += dt;
+    if (fg.stalemateTimer >= (profile.stalemateTime ?? FOTG_STALEMATE_TIME)) {
       fg.stalemateTimer = 0;
-      fg.state = FOTG_STATE.EXTEND;
-      return smoothDirective(
-        fg,
-        u,
-        applyFighterSeparation(
-          world,
-          u,
-          applyObstacleAvoidance(world, u, {
-            gx: u.x + Math.cos(fg.extendHeading) * 520,
-            gy: u.y + Math.sin(fg.extendHeading) * 520,
-            gz: fg.extendZ,
-            want: top * clamp(profile.speedScale * (skill.surgeFactor || 1.08), 0.96, 1.2),
-            turnFactor: clamp((profile.turnMaxRad * 0.65 * (skill.turnSkill || 1)) / Math.max(0.1, u.turnRate || 1.5), 0.08, 0.55),
-            fireAt: null,
-            loopAllowed: false,
-            modeTag: 'break'
-          })
-        ),
-        dt,
-        3.8
-      );
+      fg.extendTimer = (profile.extendMin + detUnitRand(u, world.time, 7) * profile.extendSpan) * (skill.extendScale ?? 0.85);
+      fg.extendHeading = wrapAngle(u.heading + (detUnitRand(u, world.time, 8) >= 0.5 ? 0.5 : -0.5));
+      fg.extendFrom = dogfightTarget;
+      fg.extendTurn = Math.sign(wrapAngle(fg.extendHeading - u.heading)) * skill.extendCurve;
+      fg.extendZ = clamp((u.z || 0) + ((u.z || 0) > gzBase ? -1 : 1) * profile.altSpan * 0.85, Z_LEASH_MIN, Z_LEASH_MAX);
+      sbfThrottle(`stalemate-${u.id}`, 1000, 'FotGAI', `fighter ${u.id} breaking stalemate into climb`, { dist: Math.round(dist) });
     }
-
-    // Stalemate detection: break turning circles after 4.5s into a clean climbing extension.
-    if (dist <= FOTG_STALEMATE_DIST && !canShoot) {
-      fg.stalemateTimer += dt;
-      if (fg.stalemateTimer >= (profile.stalemateTime ?? FOTG_STALEMATE_TIME)) {
-        fg.stalemateTimer = 0;
-        fg.extendTimer = (profile.extendMin + detUnitRand(u, world.time, 7) * profile.extendSpan) * (skill.extendScale ?? 0.85);
-        fg.extendHeading = wrapAngle(u.heading + (detUnitRand(u, world.time, 8) >= 0.5 ? 0.5 : -0.5));
-        fg.extendFrom = dogfightTarget;
-        fg.extendTurn = Math.sign(wrapAngle(fg.extendHeading - u.heading)) * skill.extendCurve;
-        fg.extendZ = clamp((u.z || 0) + ((u.z || 0) > gzBase ? -1 : 1) * profile.altSpan * 0.85, Z_LEASH_MIN, Z_LEASH_MAX);
-        sbfThrottle(`stalemate-${u.id}`, 1000, 'FotGAI', `fighter ${u.id} breaking stalemate into climb`, { dist: Math.round(dist) });
-      }
-    } else {
-      fg.stalemateTimer = Math.max(0, fg.stalemateTimer - dt * 0.6);
-    }
-
-    // Realistic pursuit standoff & difficulty-scaled energy management (matches player speed band & surges to close).
-    const spdCap = top * clamp(profile.speedScale, 0.72, 1.22);
-    const standoff = Math.max(240, (world.flight(u).follow || 90) * 2.5);
-    const turnCap = clamp((profile.turnMaxRad * skill.turnSkill) / Math.max(0.1, u.turnRate || 1.5), 0.1, skill.interceptTurnCap ?? 0.74);
-    const tgtSpd = dogfightTarget.speed || top * 0.86;
-    const minDogfightSpd = Math.max(low * 0.9, spdCap * 0.56);
-    let want;
-    if (realDist < standoff * 0.85) {
-      // Match or brake behind a slower target to stay in the guns envelope instead of overshooting
-      want = clamp(tgtSpd * 0.84, minDogfightSpd, spdCap);
-    } else if (realDist < standoff * 1.45) {
-      // Guns engagement envelope: pace the target with clean closing energy
-      const closeFrac = (realDist - standoff * 0.85) / (standoff * 0.6);
-      want = clamp(tgtSpd * (0.94 + closeFrac * 0.26), minDogfightSpd, spdCap);
-    } else {
-      want = spdCap;
-    }
-    // Subtle organic pursuit weave inside the engagement envelope so chasers don't look glued on rails
-    if (realDist > 180 && realDist < 520) {
-      const weave = Math.sin(world.time * 1.15 + u.id * 2.3) * 28;
-      const th = Math.atan2(dy, dx);
-      aimX += -Math.sin(th) * weave;
-      aimY += Math.cos(th) * weave;
-      aimZ = clamp(aimZ + Math.cos(world.time * 0.9 + u.id * 1.7) * 18, Z_LEASH_MIN, Z_LEASH_MAX);
-    }
-    const fireNow = canShoot && canBurstNow && fg.solution >= skill.telegraph;
-    return smoothDirective(
-      fg,
-      u,
-      applyFighterSeparation(
-        world,
-        u,
-        applyObstacleAvoidance(world, u, {
-          gx: aimX,
-          gy: aimY,
-          gz: aimZ,
-          want,
-          turnFactor: turnCap,
-          fireAt: fireNow ? dogfightTarget : null,
-          loopAllowed: false,
-          modeTag: 'attack'
-        })
-      ),
-      dt,
-      4.5
-    );
+  } else {
+    fg.stalemateTimer = Math.max(0, fg.stalemateTimer - dt * 0.6);
   }
 
-  // State: DASH. Bombers on their way to their target fly flat out in a loose spread, boosting while far from it, and
-  // weave (boosting whenever they can) once someone is on their tail. The attack run takes over in range of it.
-  if (dashTo) {
-    fg.state = FOTG_STATE.DASH;
-    const yaw = Math.atan2(dashTo.y - u.y, dashTo.x - u.x),
-      dist = Math.hypot(dashTo.x - u.x, dashTo.y - u.y, (dashTo.z || 0) - (u.z || 0)),
-      slot = fingerFourOffset(idx, 1.15),
-      c = Math.cos(yaw),
-      s = Math.sin(yaw);
-    let gx = dashTo.x - s * slot.y * BOMBER_SPREAD,
-      gy = dashTo.y + c * slot.y * BOMBER_SPREAD,
-      gz = clamp((dashTo.z || 0) + slot.z * BOMBER_SPREAD, Z_LEASH_MIN, Z_LEASH_MAX);
-    const chased = fg.runThreat && !fg.runThreat.dead;
-    if (chased) {
-      const ph = world.time * BOMBER_WEAVE_RATE + (u.id || 0) * 1.7,
-        side = Math.sin(ph) * Math.min(BOMBER_WEAVE * 6, dist * 0.45);
-      gx += -s * side;
-      gy += c * side;
-      gz = clamp(gz + Math.cos(ph * 0.8) * Math.min(BOMBER_WEAVE * 3, dist * 0.25), Z_LEASH_MIN, Z_LEASH_MAX);
-    }
-    return smoothDirective(
-      fg,
-      u,
-      applyFighterSeparation(
-        world,
-        u,
-        applyObstacleAvoidance(world, u, {
-          gx,
-          gy,
-          gz,
-          want: top * (dist > BOMBER_DASH || chased ? 1.25 : 1),
-          turnFactor: clamp(profile.turnMaxRad / Math.max(0.1, u.turnRate || 1.5), 0.2, 0.55),
-          fireAt: null,
-          loopAllowed: false,
-          modeTag: 'form'
-        })
-      ),
-      dt,
-      3.2
-    );
+  // Realistic pursuit standoff & difficulty-scaled energy management (matches player speed band & surges to close).
+  const spdCap = top * clamp(profile.speedScale, 0.72, 1.22);
+  const standoff = Math.max(240, (world.flight(u).follow || 90) * 2.5);
+  const turnCap = clamp((profile.turnMaxRad * skill.turnSkill) / Math.max(0.1, u.turnRate || 1.5), 0.1, skill.interceptTurnCap ?? 0.74);
+  const tgtSpd = dogfightTarget.speed || top * 0.86;
+  const minDogfightSpd = Math.max(low * 0.9, spdCap * 0.56);
+  let want;
+  if (realDist < standoff * 0.85) {
+    // Match or brake behind a slower target to stay in the guns envelope instead of overshooting
+    want = clamp(tgtSpd * 0.84, minDogfightSpd, spdCap);
+  } else if (realDist < standoff * 1.45) {
+    // Guns engagement envelope: pace the target with clean closing energy
+    const closeFrac = (realDist - standoff * 0.85) / (standoff * 0.6);
+    want = clamp(tgtSpd * (0.94 + closeFrac * 0.26), minDogfightSpd, spdCap);
+  } else {
+    want = spdCap;
   }
+  // Subtle organic pursuit weave inside the engagement envelope so chasers don't look glued on rails
+  if (realDist > 180 && realDist < 520) {
+    const weave = Math.sin(world.time * 1.15 + u.id * 2.3) * 28;
+    const th = Math.atan2(dy, dx);
+    aimX += -Math.sin(th) * weave;
+    aimY += Math.cos(th) * weave;
+    aimZ = clamp(aimZ + Math.cos(world.time * 0.9 + u.id * 1.7) * 18, Z_LEASH_MIN, Z_LEASH_MAX);
+  }
+  const fireNow = canShoot && canBurst && fg.solution >= skill.telegraph;
+  return smoothDirective(
+    fg,
+    u,
+    applyFighterSeparation(
+      world,
+      u,
+      applyObstacleAvoidance(world, u, {
+        gx: aimX,
+        gy: aimY,
+        gz: aimZ,
+        want,
+        turnFactor: turnCap,
+        fireAt: fireNow ? dogfightTarget : null,
+        loopAllowed: false,
+        modeTag: 'attack'
+      })
+    ),
+    dt,
+    4.5
+  );
+}
 
-  if (sf && squad && !squad.direct) return travel(world, u, fg, ctx, skill, profile, dt, leash);
-
-  // State: PATROL (idle at destination with gentle undulating 3D altitude orbits & tight 3D wingman formation)
-  if (squad && mode === 'idle' && !tgt) {
-    fg.state = FOTG_STATE.FORMATION;
-    const center = squad.about || lead;
-    const patrolR = 400;
-    const patrolZ = clamp(gzBase + Math.sin(world.time * 0.42 + (squad.id || 0) * 1.3) * 48, Z_LEASH_MIN, Z_LEASH_MAX);
-    if (u === lead) {
-      const ang = Math.atan2(u.y - center.y, u.x - center.x) + 0.45;
-      return {
-        gx: center.x + Math.cos(ang) * patrolR,
-        gy: center.y + Math.sin(ang) * patrolR,
-        gz: patrolZ,
-        want: Math.max(low, top * 0.68),
-        turnFactor: 0.65,
+// DASH. Bombers on their way to their target fly flat out in a loose spread, boosting while far from it, and
+// weave (boosting whenever they can) once someone is on their tail. The attack run takes over in range of it.
+function flyDash(world, u, fg, F, dt) {
+  const { profile, dashTo, idx, top } = F;
+  fg.state = FOTG_STATE.DASH;
+  const yaw = Math.atan2(dashTo.y - u.y, dashTo.x - u.x),
+    dist = Math.hypot(dashTo.x - u.x, dashTo.y - u.y, (dashTo.z || 0) - (u.z || 0)),
+    slot = fingerFourOffset(idx, 1.15),
+    c = Math.cos(yaw),
+    s = Math.sin(yaw);
+  let gx = dashTo.x - s * slot.y * BOMBER_SPREAD,
+    gy = dashTo.y + c * slot.y * BOMBER_SPREAD,
+    gz = clamp((dashTo.z || 0) + slot.z * BOMBER_SPREAD, Z_LEASH_MIN, Z_LEASH_MAX);
+  const chased = fg.runThreat && !fg.runThreat.dead;
+  if (chased) {
+    const ph = world.time * BOMBER_WEAVE_RATE + (u.id || 0) * 1.7,
+      side = Math.sin(ph) * Math.min(BOMBER_WEAVE * 6, dist * 0.45);
+    gx += -s * side;
+    gy += c * side;
+    gz = clamp(gz + Math.cos(ph * 0.8) * Math.min(BOMBER_WEAVE * 3, dist * 0.25), Z_LEASH_MIN, Z_LEASH_MAX);
+  }
+  return smoothDirective(
+    fg,
+    u,
+    applyFighterSeparation(
+      world,
+      u,
+      applyObstacleAvoidance(world, u, {
+        gx,
+        gy,
+        gz,
+        want: top * (dist > BOMBER_DASH || chased ? 1.25 : 1),
+        turnFactor: clamp(profile.turnMaxRad / Math.max(0.1, u.turnRate || 1.5), 0.2, 0.55),
         fireAt: null,
         loopAllowed: false,
         modeTag: 'form'
-      };
-    }
-    const off = formationOffset(idx, squad.fighters.length, 3 /* PATROL */, 1.6);
-    const ch = Math.cos(lead.heading),
-      sh = Math.sin(lead.heading);
-    const cp = Math.cos(lead.pitch || 0),
-      sp = Math.sin(lead.pitch || 0);
-    const px = lead.x + ch * cp * off.x - sh * off.y;
-    const py = lead.y + sh * cp * off.x + ch * off.y;
-    const pz = clamp((lead.z || patrolZ) + sp * off.x + off.z * 0.5, Z_LEASH_MIN, Z_LEASH_MAX);
-    const along = (px - u.x) * ch + (py - u.y) * sh;
+      })
+    ),
+    dt,
+    3.2
+  );
+}
+
+// PATROL: idle, in gentle undulating 3D orbits and a tight 3D wingman formation.
+function flyPatrol(world, u, fg, F) {
+  const { squad, lead, idx, top, low, gzBase } = F;
+  fg.state = FOTG_STATE.FORMATION;
+  const center = squad.about || lead;
+  const patrolR = 400;
+  const patrolZ = clamp(gzBase + Math.sin(world.time * 0.42 + (squad.id || 0) * 1.3) * 48, Z_LEASH_MIN, Z_LEASH_MAX);
+  if (u === lead) {
+    const ang = Math.atan2(u.y - center.y, u.x - center.x) + 0.45;
     return {
-      gx: px + ch * 140,
-      gy: py + sh * 140,
-      gz: pz,
-      want: clamp(lead.speed + clamp(along * 0.9, -0.28 * top, 0.28 * top), low, top),
-      turnFactor: 0.75,
+      gx: center.x + Math.cos(ang) * patrolR,
+      gy: center.y + Math.sin(ang) * patrolR,
+      gz: patrolZ,
+      want: Math.max(low, top * 0.68),
+      turnFactor: 0.65,
       fireAt: null,
       loopAllowed: false,
       modeTag: 'form'
     };
   }
+  const off = formationOffset(idx, squad.fighters.length, 3 /* PATROL */, 1.6);
+  const ch = Math.cos(lead.heading),
+    sh = Math.sin(lead.heading);
+  const cp = Math.cos(lead.pitch || 0),
+    sp = Math.sin(lead.pitch || 0);
+  const px = lead.x + ch * cp * off.x - sh * off.y;
+  const py = lead.y + sh * cp * off.x + ch * off.y;
+  const pz = clamp((lead.z || patrolZ) + sp * off.x + off.z * 0.5, Z_LEASH_MIN, Z_LEASH_MAX);
+  const along = (px - u.x) * ch + (py - u.y) * sh;
+  return {
+    gx: px + ch * 140,
+    gy: py + sh * 140,
+    gz: pz,
+    want: clamp(lead.speed + clamp(along * 0.9, -0.28 * top, 0.28 * top), low, top),
+    turnFactor: 0.75,
+    fireAt: null,
+    loopAllowed: false,
+    modeTag: 'form'
+  };
+}
 
-  // State: WINGMAN FORMATION (true 3D transit formation with longitudinal catch-up speed control)
-  if (squad && u !== lead && mode === 'move') {
-    fg.state = FOTG_STATE.FORMATION;
-    const off = formationOffset(Math.max(1, idx), squad.fighters.length, 1 /* DAGGERS */, 1.6);
-    const ch = Math.cos(lead.heading),
-      sh = Math.sin(lead.heading);
-    const cp = Math.cos(lead.pitch || 0),
-      sp = Math.sin(lead.pitch || 0);
-    const lr = clamp((lead.roll || 0) * 0.4, -0.5, 0.5);
-    const ry = off.y * Math.cos(lr) - off.z * Math.sin(lr);
-    const rz = off.y * Math.sin(lr) + off.z * Math.cos(lr);
-    const px = lead.x + ch * cp * off.x - sh * ry;
-    const py = lead.y + sh * cp * off.x + ch * ry;
-    const pz = clamp((lead.z || gzBase) + sp * off.x + cp * rz * 0.6, Z_LEASH_MIN, Z_LEASH_MAX);
-    const along = (px - u.x) * ch + (py - u.y) * sh;
-    const ahead = Math.max(lead.speed, u.speed) / Math.max(0.1, u.turnRate);
-    return {
-      gx: px + ch * ahead,
-      gy: py + sh * ahead,
-      gz: pz,
-      want: clamp(lead.speed + clamp(along * 0.9, -0.28 * top, 0.28 * top), low, top),
-      turnFactor: 0.75,
-      fireAt: null,
-      loopAllowed: true,
-      modeTag: 'form'
-    };
-  }
-
-  return null;
+// WINGMAN FORMATION: true 3D transit formation with longitudinal catch-up speed control.
+function flyFormation(u, fg, F) {
+  const { squad, lead, idx, top, low, gzBase } = F;
+  fg.state = FOTG_STATE.FORMATION;
+  const off = formationOffset(Math.max(1, idx), squad.fighters.length, 1 /* DAGGERS */, 1.6);
+  const ch = Math.cos(lead.heading),
+    sh = Math.sin(lead.heading);
+  const cp = Math.cos(lead.pitch || 0),
+    sp = Math.sin(lead.pitch || 0);
+  const lr = clamp((lead.roll || 0) * 0.4, -0.5, 0.5);
+  const ry = off.y * Math.cos(lr) - off.z * Math.sin(lr);
+  const rz = off.y * Math.sin(lr) + off.z * Math.cos(lr);
+  const px = lead.x + ch * cp * off.x - sh * ry;
+  const py = lead.y + sh * cp * off.x + ch * ry;
+  const pz = clamp((lead.z || gzBase) + sp * off.x + cp * rz * 0.6, Z_LEASH_MIN, Z_LEASH_MAX);
+  const along = (px - u.x) * ch + (py - u.y) * sh;
+  const ahead = Math.max(lead.speed, u.speed) / Math.max(0.1, u.turnRate);
+  return {
+    gx: px + ch * ahead,
+    gy: py + sh * ahead,
+    gz: pz,
+    want: clamp(lead.speed + clamp(along * 0.9, -0.28 * top, 0.28 * top), low, top),
+    turnFactor: 0.75,
+    fireAt: null,
+    loopAllowed: true,
+    modeTag: 'form'
+  };
 }
