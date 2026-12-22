@@ -86,7 +86,6 @@ function page(id, over = {}) {
     academyFly: r => calls.push('fly ' + r),
     academyCraftName: () => 'CRAFT',
     academyHeroCost: () => '2,200',
-    academyFoeName: () => 'VILLAIN',
     academyHeroHull: () => 7,
     academySpawnFoe: () => calls.push('foe'),
     academySpawnDrone: () => calls.push('drone'),

@@ -445,7 +445,7 @@ export const PART_LESSONS = {
     {
       id: 'villain',
       title: 'TARGET THE ENEMY HERO',
-      text: c => `AIM AT ${c.mode.academyFoeName()} AND PRESS {FLIGHT_TARGET}`,
+      text: 'AIM AT IT AND PRESS {FLIGHT_TARGET}',
       uses: [['FLIGHT_TARGET', 'FLIGHT_NEAREST', 'FLIGHT_TARGET_CYCLE']],
       needs: c => c.mode.academyHasFoe(),
       start: c => c.mode.academySpawnFoe(),
