@@ -1416,8 +1416,8 @@ export class Unit {
     // (in a Starfighter battle a fighter whose hardpoints carry only ordnance keeps its own guns too: a mod may give its
     // lasers as Projectile_Types and its launcher as a hardpoint)
     const ownGuns =
-      this.world?.starfighterMode && this.isFighter
-        ? !this.hardpoints.some(hardpoint => hardpoint.isWeapon && isGun(hardpoint.proj))
+      this.world?.starfighterMode
+        ? !this.hardpoints.some(hardpoint => hardpoint.isWeapon && (!this.isFighter || isGun(hardpoint.proj)))
         : t.behaviors().has('WEAPON') || !this.hardpoints.some(hardpoint => hardpoint.isWeapon);
     if (db.type(projectileTypes[0]) && ownGuns) {
       const muzzles = this.model ? this.stillModel(() => this.modelMuzzles()) : [],
@@ -7093,7 +7093,7 @@ export class World {
     const craftCone = !!this.starfighterMode && shooter.isFighter;
     if (craftCone && opts && opts.cone && opts.forward === undefined && cat !== CAT.BOMB) {
       if (!lead.x && !lead.y && !lead.z) return false;
-      if (!this.inConeFrom(shooter, x, y, z, lead.x, lead.y, lead.z, opts.cone.yaw, opts.cone.pitch, Infinity)) return false;
+      if (!this.inConeFrom(shooter, x, y, z, lead.x, lead.y, lead.z, opts.cone.yaw, opts.cone.pitch, Infinity, this.starfighterMode ? 0 : undefined)) return false;
     }
     // An AI pilot's gun shot at anyone but a human pilot (theirs are spread below) misjudges how far its target will
     // move by up to its skill's leadError (a share of the lead), and so misses a crossing target more than one ahead.
@@ -7111,7 +7111,7 @@ export class World {
       : { x: lead.x, y: lead.y, z: lead.z };
     if (!craftCone && opts && opts.cone && opts.forward === undefined && cat !== CAT.BOMB) {
       if (!aim.x && !aim.y && !aim.z) return false;
-      if (!this.inConeFrom(shooter, x, y, z, aim.x, aim.y, aim.z, opts.cone.yaw, opts.cone.pitch, Infinity)) return false;
+      if (!this.inConeFrom(shooter, x, y, z, aim.x, aim.y, aim.z, opts.cone.yaw, opts.cone.pitch, Infinity, this.starfighterMode ? 0 : undefined)) return false;
     }
     let dx = aim.x - x,
       dy = aim.y - y,
@@ -7988,11 +7988,11 @@ export class World {
     const size = this.starfighterMode && shot.from && !shot.from.isFighter ? sfWeaponVfx(shot.from, shot.def) : 1;
     if (this.viewerSees(target)) {
       if (absorbed) {
-        if (effects.shield) this.fx.shieldHit(x, y, z, target, effects.shield, effects.shieldDetail);
+        if (effects.shield || this.starfighterMode) this.fx.shieldHit(x, y, z, target, effects.shield, effects.shieldDetail);
       } else {
         const armored = reduced && effects.armored;
         const file = armored || effects.hit;
-        if (file) this.fx.hit(x, y, z, Math.min(40 * size, (6 + shot.damage * (armor ?? 1) * 0.5) * size), file, armored ? effects.armoredDetail : effects.hitDetail);
+        if (file || this.starfighterMode) this.fx.hit(x, y, z, Math.min(40 * size, (6 + shot.damage * (armor ?? 1) * 0.5) * size), file, armored ? effects.armoredDetail : effects.hitDetail);
       }
       const extra = absorbed
         ? (target.type._shieldHits ??= target.type.list('Shield_Hit_Particles').map(particleFile))
@@ -8063,7 +8063,7 @@ export class World {
       }
     }
     if (p.def.bool('Projectile_Ion_Stun_On_Detonation')) this.ionHit(p, hit, hx, hy);
-    if (armor !== null && p.blastRange > 0 && p.blastDamage > 0)
+    if ((armor !== null || this.starfighterMode) && p.blastRange > 0 && p.blastDamage > 0)
       this.areaDamage(hx, hy, p.blastRange, p.blastDamage * p.mult, p.damageType, p.owner, {
         shields: p.shields,
         hull: p.hull,
@@ -9741,7 +9741,7 @@ export class World {
     const lead = leadOf(_p3, fighter.x, fighter.y, fighter.z, target, target.x, target.y, rangedTargetHeight(target) || 0, speed);
     if (!lead || (!lead.x && !lead.y && !lead.z)) return false;
     const cone = this.fireConeOf(fighter);
-    return this.inConeFrom(fighter, fighter.x, fighter.y, fighter.z, lead.x, lead.y, lead.z, cone.yaw, cone.pitch, Infinity);
+    return this.inConeFrom(fighter, fighter.x, fighter.y, fighter.z, lead.x, lead.y, lead.z, cone.yaw, cone.pitch, Infinity, this.starfighterMode ? 0 : undefined);
   }
 
   updateFighterHardpoints(fighter, elapsed, target) {
