@@ -59,6 +59,7 @@ import { grabBarArt, grabIconSize, grabHealthWidth, drawSquadronHealth, GrabIcon
 import { AT_SLACK, shownAt } from './unitposes.js';
 import { escapeStoryCutscene } from './cutsceneskip.js';
 import { uiMethods } from './sfui.js';
+import { mixin } from './sfmixin.js';
 // game and mod text goes into markup escaped, so a unit name can't carry HTML
 const html = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -3657,4 +3658,4 @@ export class UI {
   }
 }
 
-Object.assign(UI.prototype, uiMethods({ rideFrac }));
+mixin(UI, uiMethods({ rideFrac }));

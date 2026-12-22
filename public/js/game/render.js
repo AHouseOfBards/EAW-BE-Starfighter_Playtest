@@ -69,6 +69,7 @@ import { beginHyperFx, endHyperFx, engineFlare } from './sfhyperfx.js';
 import { drawWear } from './sfdamage.js';
 import { isFlightView } from './sfcinecams.js';
 import { rendererMethods } from './sfrender.js';
+import { mixin } from './sfmixin.js';
 
 // The glow of a mod starfighter's torpedo and missile in the Starfighter modes (shots, below): warm red, pale amber.
 const MOD_TORPEDO_GLOW = [1, 0.42, 0.3],
@@ -3145,4 +3146,4 @@ const _sq = new THREE.Quaternion(),
   _sY = new THREE.Vector3(0, 1, 0),
   _sZ = new THREE.Vector3(0, 0, 1);
 
-Object.assign(Renderer.prototype, rendererMethods({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch, BoltBatch, sceneryWait, sceneryPhase, isOwnJump, _frustum, _sphere, _idleBox }));
+mixin(Renderer, rendererMethods({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch, BoltBatch, sceneryWait, sceneryPhase, isOwnJump, _frustum, _sphere, _idleBox }));

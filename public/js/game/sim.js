@@ -76,6 +76,7 @@ import { unitNameFor } from './unitnames.js';
 import { CombatMods, MOD, SPACE, bonusSourceDefs, bonusTypeFits, bonusOwnerFits } from './combatmods.js';
 import { pilotArmor, scatterVsFighter } from './sfshipguns.js';
 import { gunMethods } from './sfguns.js';
+import { mixin } from './sfmixin.js';
 import { armOrdnance, boltSize, craftShields, chaseReaches, coverHit, gunSpeed, seekPoint, SEEK_FUSE, SEEK_FUSE_MIN } from './sfordnance.js';
 import { pastPlace } from './sfhits.js';
 import { normalizeLaunched } from './sfstats.js';
@@ -9792,6 +9793,6 @@ export class World {
 }
 
 // (how a craft flown as a starfighter fires)
-Object.assign(World.prototype, gunMethods({ leadOf }));
+mixin(World, gunMethods({ leadOf }));
 
-Object.assign(World.prototype, worldMethods({ PROBE_CELL, NO_OBSTACLES, UNIT_CELL, UNIT_PAD, clamp, inJump, SIGHT_SLACK, HYPER, _p4, _ms0, _ms1, _msN, _msP, _ph, SF_ION_IMMUNE }));
+mixin(World, worldMethods({ PROBE_CELL, NO_OBSTACLES, UNIT_CELL, UNIT_PAD, clamp, inJump, SIGHT_SLACK, HYPER, _p4, _ms0, _ms1, _msN, _msP, _ph, SF_ION_IMMUNE }));

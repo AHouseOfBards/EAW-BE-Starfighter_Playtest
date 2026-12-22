@@ -6,6 +6,7 @@ import { sbfLog } from './sflog.js';
 import { CockpitView } from './sfcockpitview.js';
 import { isFlightView } from './sfcinecams.js';
 import { chaseMethods } from './sfchase.js';
+import { mixin } from './sfmixin.js';
 
 const BLEND = 0.9;
 const LOOK = 0.0025;
@@ -581,4 +582,4 @@ export class ChaseView {
   }
 }
 
-Object.assign(ChaseView.prototype, chaseMethods({ LOOK, FEEL, WEIGHTY, _box, _fwd, _up, _right, _drawn, _shipQ, _xAxis, _cineUp, _h1, _h2, _cEye, _cUp, _cQ }));
+mixin(ChaseView, chaseMethods({ LOOK, FEEL, WEIGHTY, _box, _fwd, _up, _right, _drawn, _shipQ, _xAxis, _cineUp, _h1, _h2, _cEye, _cUp, _cQ }));
