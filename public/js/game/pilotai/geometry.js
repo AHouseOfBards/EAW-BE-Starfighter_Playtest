@@ -50,6 +50,15 @@ export function inCone(u, x, y, z, yaw, pitch, rangeSquared) {
   return Math.abs(Math.atan2(left, forward)) <= yaw && Math.abs(Math.atan2(up, Math.hypot(forward, left))) <= pitch;
 }
 
+// Where craft `u` points (a direction), in `out`.
+export function noseOf(u, out) {
+  const c = Math.cos(u.pitch || 0);
+  out.x = Math.cos(u.heading || 0) * c;
+  out.y = Math.sin(u.heading || 0) * c;
+  out.z = Math.sin(u.pitch || 0);
+  return out;
+}
+
 // Where shots that fly at `speed` from `from` meet something at `at` going `way` (a direction) at its own speed: at most
 // `most` seconds ahead, and between the altitude limits. In `out`.
 export function leadPoint(from, at, way, speed, out, most, zMin, zMax) {

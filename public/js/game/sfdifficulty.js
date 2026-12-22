@@ -268,13 +268,12 @@ export function difficultyOf(world, u) {
 
 export const skillOf = (world, u) => DIFFICULTY[difficultyOf(world, u)];
 
-// The row a craft flies at while it is dealing with a human pilot `foe` (a starfighter mode; one flown by a person):
-// the human* knobs replace the plain ones, so a pilot gets runs and breaks that are easy to follow. Against anyone else
-// it is the plain row. (One derived row per difficulty, kept.)
+// The row a craft flies at while it is dealing with a human pilot (a starfighter mode; one flown by a person), from its own
+// `row` (skillVs: the one craft `u` flies at against `foe`): the human* knobs replace the plain ones, so a pilot gets runs and breaks that are easy to follow. (One derived row
+// per difficulty, kept.)
 const humanRows = new WeakMap();
-export function skillVs(world, u, foe) {
-  const row = skillOf(world, u);
-  if (!foe || foe.dead || !world.starfighterMode || !world.isPossessed?.(foe) || row.humanPace === undefined) return row;
+export function humanRow(row) {
+  if (row.humanPace === undefined) return row;
   let v = humanRows.get(row);
   if (!v) {
     v = Object.assign({}, row, {
@@ -288,4 +287,9 @@ export function skillVs(world, u, foe) {
     humanRows.set(row, v);
   }
   return v;
+}
+
+export function skillVs(world, u, foe) {
+  const row = skillOf(world, u);
+  return foe && !foe.dead && world.starfighterMode && world.isPossessed?.(foe) ? humanRow(row) : row;
 }
