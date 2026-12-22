@@ -212,7 +212,7 @@ async function measure(game) {
             if (q.fighters) q.fighters = [f];
             w.units = w.units.filter(x => !x.dead);
             // (the fighter's own moves and guns are this loop's)
-            w.fireFighterWeapons = () => {};
+            w.sfFireWeapons = () => {};
             Object.assign(f, { hyper: null, spawnProtectUntil: 0, maxHealth: 1e7, health: 1e7, maxShield: 0, shield: 0, shieldRate: 0 });
             w.reveal = true;
             w.fog = false;

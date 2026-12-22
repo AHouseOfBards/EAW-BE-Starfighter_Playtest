@@ -1,5 +1,6 @@
 import { poleFlipped } from './unitposes.js';
 import * as THREE from 'three';
+import { lockMouse } from '../rawmouse.js';
 import { keysOf, keyName } from './keybinds.js';
 import { sbfLog } from './sflog.js';
 import { CockpitView } from './sfcockpitview.js';
@@ -198,10 +199,7 @@ export class ChaseView {
     this.transferT = 1;
     this.on = true;
     sbfLog('ChaseView', 'entered', { mode: this.mode, x: Math.round(x), y: Math.round(y), z: Math.round(z) });
-    try {
-      const p = this.dom.requestPointerLock?.();
-      if (p && p.catch) p.catch(() => {});
-    } catch {}
+    lockMouse(this.dom);
     this.showReticle(true);
   }
 

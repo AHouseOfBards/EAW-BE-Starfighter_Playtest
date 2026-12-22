@@ -337,7 +337,8 @@ const bigMap = await loadMap(dynamicName('large', 7));
     assert(ionLeft(f) === 0 && !draw(near), 'it ends with the slowdown');
 
     // After an ion effect a starfighter cannot be ioned again for SF_ION_IMMUNE seconds, and one cannot be extended.
-    const { SF_ION_MAX, SF_ION_IMMUNE, SF_ION_TURRET_EVERY } = await import('../public/js/game/sim.js');
+    const { SF_ION_MAX, SF_ION_IMMUNE } = await import('../public/js/game/sim.js');
+    const { SF_ION_TURRET_EVERY } = await import('../public/js/game/sfguns.js');
     const t0 = w.time,
       hitIt = () => {
         f.statuses.length = 0;

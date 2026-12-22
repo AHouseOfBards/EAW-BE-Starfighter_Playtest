@@ -88,7 +88,7 @@ export class Audio {
 
   // Seen from above, sounds are all heard on the plane of the battle, from a point the camera looks through. `flying`
   // (in a cockpit, or any Starfighter battle) the ear is at the camera, and every sound is at its own height.
-  listenFrom(camera, flying = false) {
+  listenFrom(camera, craft = null, flying = false) {
     this.flying = flying;
     const M = this.space3D;
     if (!M || !camera?.matrixWorld) return;
@@ -105,9 +105,10 @@ export class Audio {
     forwardZ /= length;
     const reach = flying ? 0 : Math.abs(eyeZ - M.pull),
       ear = this.ear;
-    ear.x = eyeX + forwardX * reach;
-    ear.y = eyeY + forwardY * reach;
-    ear.z = eyeZ + forwardZ * reach;
+    // In flight the pilot hears from the craft even when looking across the map at altitude.
+    ear.x = craft?.x ?? eyeX + forwardX * reach;
+    ear.y = craft?.y ?? eyeY + forwardY * reach;
+    ear.z = craft?.z ?? eyeZ + forwardZ * reach;
     ear.rightX = m[0];
     ear.rightY = m[1];
     ear.rightZ = m[2];
@@ -178,9 +179,12 @@ export class Audio {
   // A sound at a height (an aircraft overhead): the next play() is placed at z instead of on the ground under it,
   // heard `reach` times as far as its event says (a battle in the sky is far bigger than one on the ground).
   playHigh(name, x, y, z, reach = 1) {
-    this.zNext = Number.isFinite(z) ? z : undefined;
-    this.reachNext = reach;
-    return this.play(name, x, y);
+    return this.play(name, x, y, activeLanguage, { z, reach });
+  }
+
+  // Keep the pilot's guns audible within the usual voice limits.
+  playPilotShot(name, muzzle) {
+    return this.play(name, muzzle.x, muzzle.y, activeLanguage, { z: muzzle.z, priority: 0 });
   }
 
   reach(sat, x, y, voice, z) {
@@ -388,14 +392,13 @@ export class Audio {
     return Math.max(-0.9, Math.min(0.9, (dx * fy - dy * fx) / Math.max(d, 1)));
   }
 
-  play(name, x, y, language = activeLanguage, z) {
+  // `placement`: { z, reach, priority }, or only a height, which counts while flying alone (listenFrom).
+  play(name, x, y, language = activeLanguage, placement) {
     const from = this.followNext,
-      reachK = this.reachNext || 1;
+      high = typeof placement === 'number' ? { z: this.flying ? placement : undefined } : placement,
+      zAt = Number.isFinite(high?.z) ? high.z : this.flying ? this.followNext?.z : undefined,
+      reachK = high?.reach || 1;
     this.followNext = null;
-    // (off a flight the ground is under every sound, but one placed in the sky: playHigh)
-    z = this.flying ? (z ?? this.zNext ?? from?.z) : this.zNext;
-    this.zNext = undefined;
-    this.reachNext = 0;
     if (!name || !this.ctx) return false;
     if (this.menuOnly && !/^GUI_/i.test(name.trim())) return false;
     // Inside the hyperspace tunnel nothing out in the battle is heard.
@@ -429,10 +432,10 @@ export class Audio {
       return true;
     }
     const spoken = reply && !hud && x !== undefined && this.headphones,
-      priority = ev.num('Priority', 3),
+      priority = placement?.priority ?? ev.num('Priority', 3),
       positional = spoken || (x !== undefined && !voice && ev.bool('Is_3D', !ev.bool('Is_2D'))),
       counted = positional && !spoken,
-      distance = positional ? this.listenerDistance(x, y, z) : 0,
+      distance = positional ? this.listenerDistance(x, y, zAt) : 0,
       instances = this.instances.get(key) || this.instances.set(key, new Set()).get(key);
     let replaced = null,
       displaced = null;
@@ -440,12 +443,14 @@ export class Audio {
       const limit = ev.num('Max_Instances', 1);
       if (limit <= 0) return true;
       if (instances.size >= limit) {
-        replaced = positional ? this.farthestOf(instances) : null;
-        if (!replaced || distance > this.listenerDistance(replaced.x, replaced.y, replaced.z)) return true;
+        replaced = positional ? this.leastImportantOf(instances) : null;
+        if (!replaced || priority > replaced.priority) return true;
+        if (priority === replaced.priority && distance > this.listenerDistance(replaced.x, replaced.y, replaced.z)) return true;
       }
       if (counted && this.positional.size - (replaced ? 1 : 0) + this.loops.size >= POSITIONAL_VOICES) {
         displaced = this.leastImportantOf(this.positional, replaced);
-        if (!displaced || priority > displaced.priority || distance >= this.listenerDistance(displaced.x, displaced.y, displaced.z)) return true;
+        if (!displaced || priority > displaced.priority) return true;
+        if (placement?.priority == null && distance >= this.listenerDistance(displaced.x, displaced.y, displaced.z)) return true;
       }
       if (!voice && !positional && this.total - this.positional.size >= FLAT_VOICES) return true;
     }
@@ -456,7 +461,7 @@ export class Audio {
     let pan = 0,
       far = 1;
     if (positional) {
-      const h = this.reach(saturation, x, y, spoken, z);
+      const h = this.reach(saturation, x, y, spoken, zAt);
       far = h.gain;
       pan = h.pan;
       if (gain * far < 0.02) return true;
@@ -478,7 +483,7 @@ export class Audio {
     const instance = {
       x,
       y,
-      z,
+      z: zAt,
       priority,
       source: null,
       gain: null,
@@ -487,7 +492,7 @@ export class Audio {
       from: follows ? from : null,
       dx: follows ? x - from.x : 0,
       dy: follows ? y - from.y : 0,
-      dz: follows && Number.isFinite(z) && Number.isFinite(from.z) ? z - from.z : 0,
+      dz: follows && Number.isFinite(zAt) && Number.isFinite(from.z) ? zAt - from.z : 0,
       level,
       saturation,
       voice: spoken,
@@ -523,7 +528,7 @@ export class Audio {
       instance.gain = g;
       let node = g;
       const S = positional ? this.spatial : null,
-        panner = placed ? this.placedPanner(saturation, x, y, spoken, z) : null;
+        panner = placed ? this.placedPanner(saturation, x, y, spoken, zAt) : null;
       if (panner) {
         g.connect(panner);
         node = panner;
@@ -537,7 +542,7 @@ export class Audio {
       }
       if (instance.from && !S) this.following.add(instance);
       src.connect(g);
-      if (S) S.route(g, x, y, z);
+      if (S) S.route(g, x, y, zAt);
       else node.connect(this.master);
       const at = this.ctx.currentTime + delay,
         end = at + buf.duration / rate;
@@ -569,25 +574,11 @@ export class Audio {
     return Math.hypot(x - this.listener.x, y - this.listener.y);
   }
 
-  farthestOf(instances) {
-    let farthest = null,
-      farthestDistance = -1;
-    for (const instance of instances) {
-      if (instance.x === undefined) continue;
-      const distance = this.listenerDistance(instance.x, instance.y, instance.z);
-      if (distance > farthestDistance) {
-        farthest = instance;
-        farthestDistance = distance;
-      }
-    }
-    return farthest;
-  }
-
   leastImportantOf(instances, skipped) {
     let least = null,
       leastDistance = -1;
     for (const instance of instances) {
-      if (instance === skipped) continue;
+      if (instance === skipped || instance.x === undefined) continue;
       const distance = this.listenerDistance(instance.x, instance.y, instance.z);
       if (!least || instance.priority > least.priority || (instance.priority === least.priority && distance > leastDistance)) {
         least = instance;

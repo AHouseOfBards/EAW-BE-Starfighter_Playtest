@@ -49,9 +49,14 @@ const { rosterForFaction } = await import('../public/js/game/sfstats.js');
 // The relay's own limits, read from the lobby worker so this stays in step with it.
 const worker = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '../lobby/src/index.js'), 'utf8');
 const num = re => Function('return ' + worker.match(re)[1])();
-const MAX_FRAME = num(/const MAX_FRAME = ([^;]+);/),
-  RELAY_BURST = num(/const RELAY_BURST = ([^;]+);/),
-  RELAY_RATE = num(/const RELAY_RATE = ([^;]+);/);
+const MAX_FRAME = num(/const MAX_FRAME = ([^;]+);/);
+// (messages at once and a second for an admitted sender: lobby/src/relay.js RelayBudget.accept)
+const relay = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '../lobby/src/relay.js'), 'utf8');
+const allowance = re => relay.match(re).slice(1).map(Number);
+const [hostBurst, hostRate] = allowance(/role === 'host'\) sender\[kind\] = new Allowance\((\d+), (\d+)/),
+  [joinBurst, joinRate] = allowance(/else sender\[kind\] = new Allowance\((\d+), (\d+)/);
+const RELAY_BURST = { host: hostBurst, join: joinBurst },
+  RELAY_RATE = { host: hostRate, join: joinRate };
 // net.js: a message longer than PART goes in parts; each side pings the lobby every PING_EVERY ms
 const netSrc = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '../public/js/net.js'), 'utf8');
 const PART = +netSrc.match(/const PART = (\d+)/)[1],

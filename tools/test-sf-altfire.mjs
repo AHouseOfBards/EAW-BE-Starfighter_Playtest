@@ -111,7 +111,7 @@ for (const key of keys) {
         clear();
         (u.squad ? u.squad.direct : u.direct).fireTorp = true;
         w.time += DT;
-        w.fireFighterWeapons(u, DT);
+        w.sfFireWeapons(u, DT);
         if (shots().length) n++;
       }
       return n;

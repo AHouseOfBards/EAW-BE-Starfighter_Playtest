@@ -316,7 +316,7 @@ for (const key of corvettes) {
     foe.sfNoHp = noHp;
     w.damage = (t, n, o) => (got = o.hp);
     Object.assign(w, { _hitters: [foe], strikeAlong: 0, strikePart: hitPart });
-    const p = { team: A.team, x: 0, y: 0, z: 0, def: MISSILE, damage: 1, target: null, targetHp: null, lockHp };
+    const p = { team: A.team, x: 0, y: 0, z: 0, def: MISSILE, fx: {}, damage: 1, target: null, targetHp: null, lockHp };
     w.shotStruck(p, 0, 0, 0, 0);
     w.damage = was;
     foe.sfNoHp = false;
@@ -340,7 +340,7 @@ for (const key of corvettes) {
     w.damage = (t, n, o) => (got = o.hp);
     Object.assign(foe, { sfSystems: list, hpColl: meshes.map(hp => ({ hp })), sfNoHp: noHp });
     Object.assign(w, { _hitters: [foe], strikeAlong: 0, strikePart: part });
-    w.shotStruck({ team: A.team, x: 0, y: 0, z: 0, def: MISSILE, damage: 1, from: craft ? from : null, target: aimed ? foe : null, targetHp: aimed }, 0, 0, 0, 0);
+    w.shotStruck({ team: A.team, x: 0, y: 0, z: 0, def: MISSILE, fx: {}, damage: 1, from: craft ? from : null, target: aimed ? foe : null, targetHp: aimed }, 0, 0, 0, 0);
     w.damage = was;
     Object.assign(foe, { sfSystems: undefined, hpColl: null, sfNoHp: false });
     return got;
@@ -365,8 +365,10 @@ for (const key of corvettes) {
     const was = w.damage;
     let got = null;
     w.damage = (t, n) => (got = n);
+    w.projectileImpact = () => {}; // (only the damage: these targets are stand-ins)
     Object.assign(w, { _hitters: [hit], strikeAlong: 0, strikePart: null });
-    w.shotStruck({ team: A.team, x: 0, y: 0, z: 0, def: TORP, damage: 7, mult: 2, target: null, targetHp: null, byHit }, 0, 0, 0, 0);
+    w.shotStruck({ team: A.team, x: 0, y: 0, z: 0, def: TORP, fx: {}, damage: 7, mult: 2, target: null, targetHp: null, byHit }, 0, 0, 0, 0);
+    delete w.projectileImpact;
     w.damage = was;
     return got;
   };
@@ -391,7 +393,7 @@ for (const key of corvettes) {
       u.fstate = { mode: 'attack', torpAmmo: 6, torpCd: 0 };
       clear();
       w.time += 10;
-      w.fireFighterWeapons(u, DT);
+      w.sfFireWeapons(u, DT);
       const p = w.projectiles.find(x => !x.dead && x.missile),
         missile = caps.ordnanceKind === 'missile';
       assert(p?.byHit, `${key}: an unguided ${caps.ordnanceKind} goes by what it hits`);
@@ -433,7 +435,7 @@ for (const key of corvettes) {
             if (by === u && at === foe && opts && /TORP|MISSILE/i.test(proj.name) && opts.range === 2100) shot = opts;
             return false;
           };
-          w.fireFighterWeapons(u, DT);
+          w.sfFireWeapons(u, DT);
         }
         w.launch = launch;
         w.starfighterMode = mode;

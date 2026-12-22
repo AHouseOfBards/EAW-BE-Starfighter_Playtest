@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import { revealApplies } from './fogreveal.js';
 import { setPlanetEnvironment, lighting, getModelData, buildModel, updateBillboards, planetClock, programSources } from '../model.js';
 import { refreshModEffects } from '../d3d9/material.js';
 import { env as gpuEnv, wantGPU } from '../gpu/env.js';
+import { inApp } from '../platform.js';
 import { diag } from '../diag.js';
 
 // The layer of the scenery drawn as a backdrop (main.js placeScenery), and the near plane it is drawn with.
@@ -54,9 +56,11 @@ import { loadTexture, whiteTexture, loadTextureCanvas } from '../dds.js';
 import { fetchText, fetchBinary } from '../vfs.js';
 import { parseXML } from '../xml.js';
 import { gfx, pixelRatio, shadowSize, shadowReach, gammaOn } from '../gfx.js';
+import { cinematicOpacity } from './tacticalcameradata.js';
+import { fogOpacity } from './fogfade.js';
 import { Instances, mulInto } from './instances.js';
 import { fitShadowToView } from './shadowfit.js';
-import { ShotModels } from './shotmodels.js';
+import { ShotModels, shotEffectFrame, startShotIdle } from './shotmodels.js';
 import { FAR_BOLT_STRIDE } from './sffarbolts.js';
 import { farGeometry } from './farmesh.js';
 import { BACKDROP_CRAFT, BACKDROP_OUTER, BACKDROP_SHIPS, SfBackdrop, layBackdrop, spreadBackdrop } from './sfbackdrop.js';
@@ -110,7 +114,6 @@ function darkenWreck(u) {
     if (lit) mesh.visible = false;
   }
 }
-const SHOT_FX_SCALE = false;
 // ?nofar: far ships are drawn with all their triangles.
 const NO_FAR = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nofar');
 const NO_INSTANCING = typeof location !== 'undefined' && new URLSearchParams(location.search).get('instancing') === '0';
@@ -374,9 +377,14 @@ export class CameraRig {
     this.y = Math.min(b.maxY, Math.max(b.minY, this.y));
     this.dist = Math.min(this.maxDist, Math.max(this.minDist, this.dist));
   }
-  apply(dt) {
+  tacticalReturn(camera) {
+    if (this.spec) this.dist = this.spec.distMax;
+    this.apply(0, camera);
+    return { x: this.x, y: this.y, z: this.z };
+  }
+  apply(dt, camera = this.camera) {
     const pitch = this.viewPitch(),
-      c = this.camera,
+      c = camera,
       cp = Math.cos(pitch),
       sp = Math.sin(pitch);
     if (this.spec) {
@@ -388,7 +396,7 @@ export class CameraRig {
     }
     let sx = 0,
       sy = 0;
-    if (this.shake > 0.01 && dt > 0) {
+    if (camera === this.camera && this.shake > 0.01 && dt > 0) {
       sx = (Math.random() - 0.5) * this.shake;
       sy = (Math.random() - 0.5) * this.shake;
       this.shake *= Math.exp(-dt * 5);
@@ -590,12 +598,18 @@ class RingBatch {
   }
 }
 const _beamFrom = new THREE.Vector3();
+export function beamOrigin(unit, bone, position) {
+  bone.getWorldPosition(position);
+  // Flattened ships keep the animated skeleton separate from the object that positions the meshes.
+  return unit.model.flat ? unit.obj.localToWorld(position) : position;
+}
+
 // Beam_Texture_Name and Num_Anim_Frames of the unit's Super_Laser_Ability, read once per ability.
 function superLaserLook(unit) {
   const def = unit.abilityState?.('SUPER_LASER')?.def;
-  if (!def) return { texture: 'tractor_beam01.tga', frames: 1 };
+  if (!def) return null;
   return (def.beamLook ??= {
-    texture: def.spec?.val('Beam_Texture_Name').trim() || 'tractor_beam01.tga',
+    texture: def.spec?.val('Beam_Texture_Name').trim(),
     frames: def.spec?.num('Num_Anim_Frames', 1) || 1
   });
 }
@@ -791,15 +805,13 @@ export async function loadBlobMaterials() {
   return blobMaterials;
 }
 
-async function startGPU() {
+async function startGPU(acceptAdapter) {
   if (!wantGPU()) return null;
   gpuEnv.programSources = programSources;
   gpuEnv.lighting = lighting;
   try {
     const [{ GPURenderer }] = await Promise.all([import('../gpu/renderer.js'), import('../gpu/programs-space.js'), import('../gpu/programs-lens.js')]);
-    const gpu = await GPURenderer.create();
-    if (!gpu) console.warn('webgpu: not available here, drawn with WebGL');
-    return gpu;
+    return await GPURenderer.create(null, acceptAdapter);
   } catch (e) {
     console.warn('webgpu', e);
     return null;
@@ -844,18 +856,47 @@ const shotShown = (x, y, z, r) => _frustum.intersectsSphere(_shotSphere.set(_sho
 // step on different frames instead of all on one.
 const sceneryPhase = i => ((i * 0.618034) % 1) * SCENERY_ANIM_STEP;
 
+// A scripted shot can show a ship through fog without granting sight to any player.
+export function spaceModelVisible(unit, viewer, scriptedCamera, fullSight = false) {
+  if (unit.scriptHidden || unit.ridden) return false;
+  if (!viewer) return true;
+  if (scriptedCamera) return !unit.cloaked || unit.player.team === viewer.team;
+  return (fullSight && !unit.cloaked) || !!(unit.seenBy & viewer.bit);
+}
+
 export class Renderer {
-  static async create(container, spare = null) {
-    if (spare?.isMirror) return new Renderer(container, null, spare);
-    if (RENDER_THREAD && !spare) {
-      const r = await startRenderThread();
-      if (r) return new Renderer(container, null, r);
-    }
-    if (spare) return new Renderer(container, spare.isWebGLRenderer ? null : spare, spare.isWebGLRenderer ? spare : null);
-    return new Renderer(container, await startGPU());
+  static async create(container, spare = null, spaceMenu = false) {
+    const { gpu, gl, menuOnly } = await Renderer.selectBackend(spare, spaceMenu);
+    return new Renderer(container, gpu, gl, menuOnly);
   }
 
-  constructor(container, gpu = null, gl = null) {
+  static async selectBackend(spare, spaceMenu) {
+    if (spare?.isWebGLRenderer || spare?.isMirror) return { gl: spare };
+    if (RENDER_THREAD && !spare) {
+      const thread = await startRenderThread();
+      if (thread) return { gl: thread };
+    }
+    // The Windows app can lose the device during the second overview draw on
+    // GCN 5. Keep the menu on WebGL without changing the next battle's choice.
+    const checkMenu = spaceMenu && inApp() && /Windows NT/.test(navigator.userAgent);
+    const needsWebGL = adapter => adapter?.vendor === 'amd' && adapter.architecture === 'gcn-5';
+    if (spare) {
+      if (!checkMenu || !needsWebGL(spare.device.adapterInfo)) return { gpu: spare };
+      spare.dispose();
+      return { menuOnly: true };
+    }
+    let menuOnly = false;
+    const acceptAdapter = adapter => {
+      menuOnly = needsWebGL(adapter);
+      return !menuOnly;
+    };
+    const gpu = await startGPU(checkMenu ? acceptAdapter : null);
+    if (!gpu && !menuOnly && wantGPU()) console.warn('webgpu: not available here, drawn with WebGL');
+    return { gpu, menuOnly };
+  }
+
+  constructor(container, gpu = null, gl = null, menuOnly = false) {
+    this.menuOnly = menuOnly;
     lighting.fogRange.value.set(0, 0);
     lighting.fowSide.value = 0;
     this.gpu = gpu;
@@ -875,6 +916,7 @@ export class Renderer {
     this.farShips = !NO_FAR;
     this.backdropBalls = []; // the spheres the backdrops reach to (main.js placeScenery)
     this.camera = new THREE.PerspectiveCamera(42, 1, 20, 90000);
+    this.scriptedCamera = false;
     this.rig = new CameraRig(this.camera);
     this.sprites = new SpriteBatch(8000, glowTex());
     // The smoke of the Fleet Battle ships' fires (sfdamage.js): it takes light away from what is behind it.
@@ -929,7 +971,7 @@ export class Renderer {
     }
     this.dom.remove();
     this.overlay.remove();
-    if (keep) return this.renderer;
+    if (keep && !this.menuOnly) return this.renderer;
     if (this.gpu || this.renderer.isMirror) (this.gpu || this.renderer).dispose();
     else {
       releaseRenderer(this.renderer);
@@ -1025,7 +1067,7 @@ export class Renderer {
     });
   }
 
-  updateHaze(u, dt) {
+  updateHaze(u, dt, modelOpacity = 1) {
     let h = u.haze;
     if (!h) {
       const c = db.constants.list('Nebula_Effect_Color').map(Number);
@@ -1037,7 +1079,7 @@ export class Renderer {
         inside: false
       };
     }
-    if (u.inNebula && !h.inside) {
+    if ((u.inNebula && !h.inside) || (modelOpacity < 1 && !u.fogFading)) {
       u.obj.traverse(o => {
         const m = o.material;
         if (!o.isMesh || !m || !m.uniforms || !m.uniforms.tint || o.userData.hazed) return;
@@ -1060,6 +1102,7 @@ export class Renderer {
         };
       });
     }
+    u.fogFading = modelOpacity < 1;
     h.inside = !!u.inNebula;
     const target = u.inNebula ? 1 : 0,
       omega = 2 / 0.5,
@@ -1075,12 +1118,12 @@ export class Renderer {
     }
     const to = h.to,
       v = h.v;
-    if (v <= 0) {
+    if (v <= 0 && !u.fogFading) {
       h.color.set(1, 1, 1, 0);
       this.unfade(u);
       return;
     }
-    const opacity = 1 + (to[3] - 1) * v;
+    const opacity = (1 + (to[3] - 1) * v) * modelOpacity;
     h.color.set(1 + (to[0] - 1) * v, 1 + (to[1] - 1) * v, 1 + (to[2] - 1) * v, opacity - 2);
     if (opacity < 0.999) this.fade(u);
     else this.unfade(u);
@@ -1518,7 +1561,7 @@ export class Renderer {
     }
     // The grid is a HUD visual: cinematic camera and H (hide HUD) hide it while fog keeps updating.
     const cl = document.body.classList;
-    f.mesh.visible = !this.cameraOverride && !cl.contains('cinematic') && !cl.contains('hud-hidden');
+    f.mesh.visible = !this.planetaryFlight && !this.cameraOverride && !cl.contains('cinematic') && !cl.contains('hud-hidden');
     const placing = !!this.fogPlacing;
     f.material.uniforms.placing.value = placing ? 1 : 0;
     if (placing !== f.placing) (f.placing = placing), (f.timer = 0);
@@ -1563,7 +1606,7 @@ export class Renderer {
       }
     };
     for (const u of world.units) if (!u.dead && u.player.team === team) clear(u.x, u.y, u.revealRange);
-    for (const r of world.reveals) if (r.team === team) clear(r.x, r.y, r.r);
+    for (const r of world.reveals) if (revealApplies(r, world.viewer.id, team.id)) clear(r.x, r.y, r.r);
     const bytes = f.bytes,
       img = f.image.data;
     let barred = null;
@@ -1722,6 +1765,7 @@ export class Renderer {
       u.wreck = { x: u.x, y: u.y, gone: false };
     }
     this.clones.push({ holder, inst, state, proxies, age: 0, limit, path, wreck: u.wreck || null, end: end ? this.particleOf(end) : '', size: size || 40 });
+    if (this.gloryCamera && type.str('Glory_Cinematics')) this.gloryCamera.begin(type, holder);
   }
 
   particleOf(name) {
@@ -1844,51 +1888,21 @@ export class Renderer {
     };
   }
 
-  startShotFx(p, look, world) {
-    const scale = p.def._shotModel.scale * (p.vfx || 1),
-      hs = [];
-    for (const px of look.proxies) {
-      const h = this.fxParticles.spawn(px.name, f => {
-        const inv = 1 / (Math.hypot(p.vx, p.vy, p.vz) || 1),
-          dx = p.vx * inv,
-          dy = p.vy * inv,
-          dz = p.vz * inv;
-        let ux = -dz * dx,
-          uy = -dz * dy,
-          uz = 1 - dz * dz;
-        const ul = Math.hypot(ux, uy, uz);
-        if (ul < 1e-4) {
-          ux = 1;
-          uy = 0;
-          uz = 0;
-        } else {
-          ux /= ul;
-          uy /= ul;
-          uz /= ul;
-        }
-        const ax = -(dy * uz - dz * uy),
-          ay = -(dz * ux - dx * uz),
-          az = -(dx * uy - dy * ux);
-        const lx = px.x * scale,
-          ly = px.y * scale,
-          lz = px.z * scale;
-        f.x = p.x + ax * lx - dx * ly + ux * lz;
-        f.y = p.y + ay * lx - dy * ly + uy * lz;
-        f.z = p.z + az * lx - dz * ly + uz * lz;
-        f.rot = Math.atan2(dy, dx) + Math.PI / 2;
-        f.roll = 0;
-        // the shot's effects tip up or down with its flight, as its model does
-        f.pitch = Math.asin(Math.max(-1, Math.min(1, dz)));
-        f.scale = SHOT_FX_SCALE ? scale : p.vfx || 1;
-        f.vx = p.vx;
-        f.vy = p.vy;
-        f.vz = p.vz;
-        return !p.hidden;
-      }, { basis: px.basis });
-      if (h) hs.push(h);
+  startShotFx(shot, look) {
+    const grown = shot.vfx || 1, // (a fleet ship's shots in a Starfighter mode: sfshipscale.js)
+      scale = shot.def._shotModel.scale * grown;
+    const handles = [];
+    for (const proxy of look.proxies) {
+      const pose = frame => {
+        const shown = shotEffectFrame(frame, shot, proxy, look, scale);
+        frame.scale *= grown;
+        return shown;
+      };
+      const handle = this.fxParticles.spawn(proxy.name, pose, { basis: proxy.basis });
+      if (handle) handles.push(handle);
     }
-    if (hs.length) this.shotFx.push(p);
-    return hs.length ? hs : NO_FX;
+    if (handles.length) this.shotFx.push(shot);
+    return handles.length ? handles : NO_FX;
   }
 
   attachProxy(u, px) {
@@ -2089,8 +2103,8 @@ export class Renderer {
     });
   }
 
-  hit(x, y, z, size, file = '') {
-    if (x === undefined) return;
+  hit(x, y, z, size, file = '', minimumDetail = -1) {
+    if (x === undefined || gfx.particle <= minimumDetail) return;
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
       this.fxParticles.burst(file, x, y, z);
       return;
@@ -2102,8 +2116,8 @@ export class Renderer {
     }
   }
 
-  shieldHit(x, y, z, target, file = '') {
-    if (x === undefined) return;
+  shieldHit(x, y, z, target, file = '', minimumDetail = -1) {
+    if (x === undefined || gfx.particle <= minimumDetail) return;
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
       this.fxParticles.burst(file, x, y, z);
       return;
@@ -2311,6 +2325,7 @@ export class Renderer {
       if (this.chase && this.chase.active) this.chase.frame(this.camera, this.rig.x, this.rig.y, 0, null, this.scene, world);
     }
     if (this.chase) this.chase.updateHyperspaceTunnel(this.camera, this.scene, dt);
+    this.planetaryFlight?.pose(true);
     this.camera.updateMatrixWorld();
     const cam = this.camera;
 
@@ -2469,21 +2484,24 @@ export class Renderer {
           }
         }
         if (!(P._cr ??= P.num('Projectile_Custom_Render', 0)) && !(P._sm ??= P.str('Space_Model_Name'))) continue;
-        const inv = 1 / p.speed;
+        const inv = p.speed > 0 ? 1 / p.speed : 0;
         const look = this.shotModels.lookOf(p.def);
         // (a mod's bolt can carry a flash that starts at the gun, and a wide glow, which from its own cockpit would fill
         // the view: the pilot's bolts fly without the flash there, and without the glow until they are clear of it)
         const own = !!(world.starfighterMode && look?.parts.length) && !p.missile && this.chase?.inCockpit && p.from && p.from.id === world.possessedEntityId;
-        if (p.fxs === null) p.fxs = look && look.proxies.length && !own ? this.startShotFx(p, look, world) : NO_FX;
         // (a mod's starfighter torpedo model is a dark ball its particles glow around, which would hide the glow below)
         const craftOrdnance = !!(p.missile && world?.starfighterMode && !p.hidden && p.from?.isFighter);
         if (look) {
+          if (p.fxs === null) {
+            startShotIdle(p, p.def, look);
+            p.fxs = look.proxies.length && !own ? this.startShotFx(p, look) : NO_FX;
+          }
           // (a mod craft gun's model may be only a muzzle flash: its source gives it a bolt to fly as, sffactions.js)
           if (P._sfBolt && world?.starfighterMode && !p.missile && !p.hidden && (!cullShots || shotShown(p.x, p.y, p.z, p.length + p.width * laserGrow)))
             kites.add(p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, p.length, p.width, P._sfBolt);
           if (look.parts.length && !(craftOrdnance && /TORP/i.test(P.name)) && (!cullShots || shotShown(p.x, p.y, p.z, look.reach * p.def._shotModel.scale * (p.vfx || 1))))
             this.shotModels.add(
-              this.shotModels.partsAt(look, p.age || 0),
+              this.shotModels.partsAt(look, p),
               p.def._shotModel.scale * (p.vfx || 1),
               p.x,
               p.y,
@@ -2614,19 +2632,29 @@ export class Renderer {
         for (const h of p.fxs) h.release();
       }
       fx.length = fn;
-      const viewer = world.viewer ? world.viewer.bit : 0;
+      const viewer = world.viewer;
+      const fullSight = viewer && world.reveals.some(reveal => reveal.playerOnly === viewer.id);
+      const frame = Math.floor(world.time * 30 + 1e-6);
       _frustum.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
       const tunnel = this.chase?.active ? this.chase.hyperFrac || 0 : 0;
       const ownSquad = tunnel > 0.01 ? world.units.find(x => x.id === world.possessedEntityId)?.squad || null : null;
       if (world.starfighterMode) beginHyperFx(world, dt || 0);
       for (const u of world.units) {
         if (u.dead) continue;
-        let seen = (!viewer || (u.seenBy & viewer) !== 0) && !u.scriptHidden;
+        // (a transport this screen's player rides in, as the troop bay round them: see orbitdrops.js and orbitride.js)
+        const visible = spaceModelVisible(u, viewer, this.scriptedCamera, fullSight);
+        // Riding, script hiding and construction hide the model independently of fog.
+        // (a starfighter battle shows a craft or hides it at once: the fade runs up to a second behind what a pilot can lock)
+        const fogAlpha = u.scriptHidden || u.ridden ? 0 : world.starfighterMode ? +visible : fogOpacity(u, visible, frame, viewer);
+        const opacity = this.cinematicLens && fogAlpha >= 0.025
+          ? fogAlpha * cinematicOpacity(u, cam, this.cinematicLens) : fogAlpha;
+        let seen = fogAlpha >= 0.025 && opacity > 0;
         // A pad built on hides under its building, but only where the viewer sees that building; elsewhere the
         // asteroid stays in view as the viewer last saw it.
         if (seen && u.isPad && u.padChild) {
           const c = u.padChild;
-          seen = !(u._hidesBuilt ??= u.type.bool('Hides_When_Built_On', true)) || (!!viewer && c.player.team !== world.viewer.team && !(c.seenBy & viewer));
+          seen = !(u._hidesBuilt ??= u.type.bool('Hides_When_Built_On', true)) ||
+            (!!viewer && c.player.team !== viewer.team && !spaceModelVisible(c, viewer, this.scriptedCamera, fullSight));
         }
         if (seen && this.chase?.inCockpit && u.id === world.possessedEntityId) {
           seen = false;
@@ -2644,7 +2672,7 @@ export class Renderer {
         if (u.obj.visible !== seen) u.obj.visible = seen;
         if (!seen) continue;
         // No nebula haze in the starfighter modes: up close, and at any height over a nebula, it made ships see-through.
-        if ((u.inNebula || u.haze) && !world.starfighterMode) this.updateHaze(u, dt);
+        if (!world.starfighterMode && (u.inNebula || u.haze || opacity < 1)) this.updateHaze(u, dt, opacity);
         if (u.modeProxies)
           for (const px of u.modeProxies)
             if (!px.on && u.modeOn(px.mode)) {
@@ -2818,21 +2846,16 @@ export class Renderer {
         if (a.obj && !a.obj.visible) continue;
         const tz = (t.z ?? 0) + (t.type ? (t.type._rtz ??= t.type.num('Ranged_Target_Z_Adjust', 0)) : 0),
           bone = b.bone && a.model && a.model.bone ? a.model.bone(b.bone) : null,
-          l = bone && a.localOf ? boneLocal(a, b.bone, bone) : null,
-          from = l
-            ? _beamFrom.set(
-                a.x + Math.cos(a.heading || 0) * l.x - Math.sin(a.heading || 0) * l.y,
-                a.y + Math.sin(a.heading || 0) * l.x + Math.cos(a.heading || 0) * l.y,
-                (a.z ?? 0) + l.z
-              )
-            : _beamFrom.set(a.x, a.y, (a.z ?? 0) + (b.bone ? 0 : (a.height || 0) * 0.3));
+          from = bone
+            ? beamOrigin(a, bone, _beamFrom)
+            : _beamFrom.set(a.x, a.y, (a.z ?? 0) + (b.bone || b.kind ? 0 : (a.height || 0) * 0.3));
         if (b.kind === 'tractor') {
-          pulls.push({ a, b: t, from: from.clone(), to: new THREE.Vector3(t.x, t.y, tz) });
+          pulls.push({ a, b: t, age: b.age, from: from.clone(), to: new THREE.Vector3(t.x, t.y, tz) });
           continue;
         }
         if (b.kind === 'superlaser') {
           const look = superLaserLook(a);
-          superLasers.push({ from: from.clone(), to: new THREE.Vector3(t.x, t.y, tz), width: b.width, color: b.color, ...look });
+          if (look?.texture) superLasers.push({ from: from.clone(), to: new THREE.Vector3(t.x, t.y, tz), width: b.width, color: b.color, age: b.age, ...look });
           continue;
         }
         bolts.add(
@@ -2852,7 +2875,7 @@ export class Renderer {
       }
     if (lit) lit.end();
     else clearBolts();
-    if (pulls.length || this.tractor) (this.tractor ||= new TractorBeams(this.scene)).update(dt || 0, pulls, cam, sp);
+    if (pulls.length || this.tractor) (this.tractor ||= new TractorBeams(this.scene)).update(dt || 0, pulls, cam);
     if (superLasers.length || this.superLasers) (this.superLasers ||= new SuperLaserBeams(this.scene)).update(superLasers, cam);
     sp.end();
     this.wearSmoke.end();

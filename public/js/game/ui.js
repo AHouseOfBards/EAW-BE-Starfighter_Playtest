@@ -2,12 +2,13 @@ import { padMenuOpen } from './menupad.js';
 import { activePad } from './padcursor.js';
 import { SfNotices, displayName } from './sfnotices.js';
 import { craftVoice } from './sfvoice.js';
-import { FAST_FORWARD } from './galacticspeed.js';
+import { tacticalTutorialInput } from './tutorialrewards.js';
+import { stepSpeed } from './galacticspeed.js';
 import * as THREE from 'three';
 import { db, selectionBoxColors } from '../gamedata.js';
 import { getModelData, buildModel, setAdditiveOverlayBias } from '../model.js';
 import { BeaconView } from './beacons.js';
-import { iconUrl, iconCanvasRect, iconAtlas, iconOpaque, drawIcon, tintCanvas, cssRgb } from '../icons.js';
+import { iconUrl, iconCanvasRect, iconAtlas, drawIcon } from '../icons.js';
 import { nativeAbilityIcon } from './nativeabilityicons.js';
 import { loadTextureCanvas } from '../dds.js';
 import { buildCost, buildTime, isUpgradeType, isSquadronType, isCompanyType, companySpaceUnits, spacePop, reinforcePop, hiddenInJump, directState, PILOT_HANDOVER_S, HYPER } from './sim.js';
@@ -79,7 +80,8 @@ import { activeLoadScreen } from './loadscreen.js';
 import { sbfLog, sbfWarn, sbfThrottle } from './sflog.js';
 import { TrackCam, TRACK_LOOK } from './trackcam.js';
 import { playerSpecial, specialTargets } from './superweapon.js';
-import { spaceBarWidth } from './healthbars.js';
+import { showsHealthBar } from './healthbars.js';
+import { grabBarArt, grabIconSize, grabHealthWidth, drawSquadronHealth, GrabIconStamps } from './grabicon.js';
 import { officerForFaction } from './sffactions.js';
 import { AT_SLACK, shownAt } from './unitposes.js';
 import { escapeStoryCutscene } from './cutsceneskip.js';
@@ -104,14 +106,19 @@ function iconFor(type) {
   return iconUrl(name);
 }
 
-const heroTypes = new WeakMap();
-const heroType = t => {
-  if (!t) return false;
-  let v = heroTypes.get(t);
-  if (v === undefined) heroTypes.set(t, (v = t.bool('Is_Named_Hero') || t.bool('Is_Generic_Hero') || t.bool('Show_Hero_Head')));
-  return v;
-};
-const unitIcon = s => !s.isPad && (!!s.isSquad || heroType(s.type) || !!globalThis.showAllUnitIcons);
+const heroIcons = new WeakMap();
+function hasHeroIcon(type) {
+  if (!type) return false;
+  let visible = heroIcons.get(type);
+  if (visible === undefined) {
+    visible = type.bool('Is_Named_Hero') || type.bool('Show_Hero_Head');
+    heroIcons.set(type, visible);
+  }
+  return visible;
+}
+// A standalone fighter uses a squad for flight orders, but has no squadron icon.
+export const unitIcon = entity =>
+  !entity.isPad && ((entity.isSquad && isSquadronType(entity.type)) || hasHeroIcon(entity.type) || !!globalThis.showAllUnitIcons);
 const ARMED_ORDERS = new Set(['guard', 'attack', 'move', 'attackmove']);
 
 function iconNameFor(type) {
@@ -271,6 +278,7 @@ export class UI {
     this.groups = new ControlGroups();
     this.keys = new Set();
     this.mouse = { x: 0, y: 0, inside: false };
+    this.waitForPointerMove = false;
     this.drag = null;
     this.hover = null;
     this.armed = null;
@@ -487,6 +495,7 @@ export class UI {
       this.track.relock();
       return;
     }
+    if (e.button === 0 || e.button === 2) tacticalTutorialInput(this.game, 'click');
     const m = this.mouse;
     m.x = e.clientX;
     m.y = e.clientY;
@@ -566,6 +575,7 @@ export class UI {
 
   mouseMove(e) {
     if (this.game.controlsLocked) return;
+    if (e.movementX || e.movementY) this.waitForPointerMove = false;
     const m = this.mouse;
     if (this.r.chase?.on) {
       if (this.ctl?.battlefront) {
@@ -674,6 +684,7 @@ export class UI {
         const p = this.screenOf(s);
         if (!p.behind && p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) hits.push(s);
       }
+      if (hits.length || (d.shift && this.selection.length)) tacticalTutorialInput(this.game, 'drag_select');
       this.select(hits, d.shift);
     } else {
       const hit = this.pick(d.x0, d.y0);
@@ -1007,13 +1018,13 @@ export class UI {
       return;
     }
     if (flightOnly) return;
-    // Two battle speeds (ours): normal and fast forward, as the fast forward button.
+    // The speed keys step through the Game Speed slider's five rates (ours).
     if (pressed(e, 'SPEED_UP')) {
-      game.setSpeed(FAST_FORWARD);
+      game.setSpeed(stepSpeed(game.speed, 1));
       return;
     }
     if (pressed(e, 'SPEED_DOWN')) {
-      game.setSpeed(1);
+      game.setSpeed(stepSpeed(game.speed, -1));
       return;
     }
     if (pressed(e, 'STOP')) {
@@ -3253,7 +3264,7 @@ export class UI {
 
   screenOf(s, out = {}) {
     const a = this.iconAt(s);
-    if (!s.isSquad) return this.r.project(a.x, a.y, s.z, out);
+    if (!s.isSquad || a.isFighter) return this.r.project(a.x, a.y, a.z, out);
     this.r.project(a.x, a.y, a.z, out);
     out.y -= ICON_LIFT * this.r.height;
     return out;
@@ -3343,6 +3354,7 @@ export class UI {
 
   iconAt(s) {
     if (!s.isSquad) return s;
+    if (!unitIcon(s) && s.fighters.length) return s.fighters[0];
     const m = (this.icons ||= new WeakMap()),
       f = this.overlayFrame,
       parked = !s.direct && s.mode === 'idle' && s.about && s.about.cell;
@@ -3586,6 +3598,7 @@ export class UI {
   // enemy they attack) no longer takes the hover for a frame and hands it back, which flipped the pointer between
   // the attack and the select or move pointer many times a second.
   updateHover(m) {
+    if (this.waitForPointerMove) return (this.hover = null);
     const prev = this.hover,
       can = m.inside && !this.drag?.box && !this.placing,
       resting = can && !!prev && m.x === this.hoverX && m.y === this.hoverY;
@@ -4195,8 +4208,8 @@ export class UI {
     const unit = Math.min(this.r.height / 768, this.r.width / 1024);
     const iconSize = Math.max(22, Math.round(28 * unit));
     const gb = this.grabBar(),
-      grab = gb && gb.blank ? Math.max(16, Math.round(gb.blank.w * gb.scale * unit)) : 0;
-    const grabHealth = gb && gb.health ? Math.max(10, Math.round(gb.health.w * gb.healthScale * unit)) : 0;
+      grab = grabIconSize(gb, unit);
+    const grabHealth = grabHealthWidth(gb, unit);
     this.overlayFrame = (this.overlayFrame || 0) + 1;
     this.logicFramesShown = this.logicFramesSince();
     for (const s of this.world.selectablesInto((this.shown ||= []))) {
@@ -4233,21 +4246,24 @@ export class UI {
         g.globalAlpha = 1;
       }
       if (!s.isPad) {
-        // whole pixels: a bar filled at a fractional position gets soft, blended edges
+        const squadronBar = s.isSquad && hasIcon && gb?.health;
         const w = Math.round(overlayBarWidth(s, hasIcon, r, size, grabHealth)),
-          x = Math.round(p.x - w / 2),
-          y = Math.round(hasIcon ? p.y + size / 2 + 9 : p.y - r - 9);
-        // As in the original game, only the selection and the unit under the cursor show health and shield bars,
-        // full health or not; GUI_Hide_Health_Bar hides a selected unit's bars until the cursor is on it.
-        const showsBars = s === this.hover || (s.selected && !s.type.bool('GUI_Hide_Health_Bar'));
-        if (showsBars) {
-          g.fillStyle = 'rgba(0,0,0,0.6)';
-          g.fillRect(x - 1, y - 1, w + 2, 5);
-          const f = s.healthFrac;
-          g.fillStyle = f > 0.5 ? '#5fe067' : f > 0.25 ? '#f2c744' : '#ff5a4d';
-          g.fillRect(x, y, Math.round(w * f), 3);
-          const n = this.groups.numberOf(s);
-          if (n !== undefined) drawGroupBadge(g, n, x - 3, y + 1.5, 10, true);
+          centerX = squadronBar ? Math.trunc(p.x) + squadronBar.offsetX * unit : p.x,
+          x = Math.round(centerX - w / 2),
+          y = squadronBar ? Math.trunc(p.y) - squadronBar.offsetY * unit : Math.round(hasIcon ? p.y + size / 2 + 9 : p.y - r - 9);
+        const showHealth = showsHealthBar(s, s.selected, s === this.hover, hasIcon);
+        if (showHealth) {
+          const fraction = s.healthFrac;
+          if (squadronBar) {
+            drawSquadronHealth(g, iconAtlas(), squadronBar, centerX, y, unit, fraction);
+          } else {
+            g.fillStyle = 'rgba(0,0,0,0.6)';
+            g.fillRect(x - 1, y - 1, w + 2, 5);
+            g.fillStyle = fraction > 0.5 ? '#5fe067' : fraction > 0.25 ? '#f2c744' : '#ff5a4d';
+            g.fillRect(x, y, Math.round(w * fraction), 3);
+          }
+          const groupNumber = this.groups.numberOf(s);
+          if (groupNumber !== undefined) drawGroupBadge(g, groupNumber, x - 3, squadronBar ? y : y + 1.5, 10, true);
         }
         if (!enemy && s.player.id >= 0) {
           const a = shownAbility(s.abilities),
@@ -4269,7 +4285,7 @@ export class UI {
             g.drawImage(iconAtlas(), rect.x, rect.y, rect.w, rect.h, fx, Math.round(y + 3 - fh), fw, fh);
           }
         }
-        if (showsBars && !s.isSquad && s.maxShield > 0) {
+        if (showHealth && !s.isSquad && s.maxShield > 0 && (s.selected || !s.type.bool('GUI_Hide_Health_Bar'))) {
           g.fillStyle = 'rgba(0,0,0,0.6)';
           g.fillRect(x - 1, y - 6, w + 2, 4);
           g.fillStyle = '#4fb3ff';
@@ -4432,29 +4448,8 @@ export class UI {
   }
 
   grabBar() {
-    if (this._grab !== undefined) return this._grab;
-    const c = this.game.hudAssets?.comps?.get('ST_GRAB_BAR'),
-      tex = k => (c?.val(k) || '').trim().split(/\s+/).filter(Boolean)[0] || '';
-    const rgba = (c?.val('Color') || '')
-        .trim()
-        .split(/[\s,]+/)
-        .map(Number),
-      hb = this.game.hudAssets?.comps?.get('ST_HEALTH_BAR');
-    const health = hb && iconCanvasRect((hb.val('Bar_Texture_Name') || '').trim().split(/\s+/)[0] || '');
-    return (this._grab = c
-      ? {
-          blank: iconCanvasRect(tex('Blank_Texture_Name')),
-          selected: iconCanvasRect(tex('Selected_Texture_Name')),
-          over: iconCanvasRect(tex('Mouse_Over_Texture_Name')),
-          lit: new Set(
-            ['Blank_Texture_Name', 'Selected_Texture_Name', 'Mouse_Over_Texture_Name'].filter(k => iconOpaque(tex(k))).map(k => k[0])
-          ),
-          scale: c.num('Scale', 1),
-          alpha: rgba.length >= 4 && Number.isFinite(rgba[3]) ? rgba[3] / 255 : 1,
-          health,
-          healthScale: hb ? hb.num('Scale', 1) : 1
-        }
-      : null);
+    if (this._grab === undefined) this._grab = grabBarArt(this.game.hudAssets?.comps);
+    return this._grab;
   }
 
   drawUnitIcon(g, s, x, y, enemy, size) {
@@ -4518,69 +4513,9 @@ export class UI {
   }
 
   iconStamp(name, rect, color, size, mode, alpha, selected, pad, s) {
-    const key = name + '|' + color + '|' + size + '|' + mode + '|' + alpha;
-    const stamps = this.iconStamps || (this.iconStamps = new Map());
-    let stamp = stamps.get(key);
-    if (!stamp) {
-      const pr = Math.min(devicePixelRatio, 2),
-        dim = size + pad * 2;
-      stamp = document.createElement('canvas');
-      stamp.width = Math.ceil(dim * pr);
-      stamp.height = Math.ceil(dim * pr);
-      const c = stamp.getContext('2d');
-      c.scale(pr, pr);
-      const art = (r, x, y, w, h, ctx = c) => drawIcon(ctx, iconAtlas(), r.x, r.y, r.w, r.h, x, y, w, h);
-      const bar = this.grabBar();
-      const tinted = (r, inset = 0) => {
-        const n = size - inset * 2;
-        const t = document.createElement('canvas');
-        t.width = t.height = Math.ceil(n * pr);
-        const tc = t.getContext('2d');
-        tc.scale(pr, pr);
-        art(r, 0, 0, n, n, tc);
-        tintCanvas(tc, t.width, t.height, cssRgb(tc, color));
-        c.drawImage(t, pad + inset, pad + inset, n, n);
-      };
-      c.globalAlpha = alpha * (bar ? bar.alpha : 1);
-      const lit = r => {
-        c.globalCompositeOperation = 'lighter';
-        art(r, pad, pad, size, size);
-        c.globalCompositeOperation = 'source-over';
-      };
-      if (bar) {
-        if (bar.blank) {
-          if (bar.lit.has('B')) lit(bar.blank);
-          else tinted(bar.blank);
-        }
-        const inset = Math.round((size * 7) / 60);
-        tinted(rect, inset);
-      } else {
-        c.fillStyle = 'rgba(4,10,20,0.55)';
-        c.fillRect(pad, pad, size, size);
-        c.lineWidth = 1.75;
-        c.strokeStyle = color;
-        c.beginPath();
-        c.roundRect(pad - 0.5, pad - 0.5, size + 1, size + 1, 3.5);
-        c.stroke();
-        art(rect, pad, pad, size, size);
-      }
-      c.globalAlpha = 1;
-      const top = bar && (mode === 2 ? bar.selected : mode === 1 ? bar.over : null);
-      if (top && bar.lit.has(mode === 2 ? 'S' : 'M')) lit(top);
-      else if (top) art(top, pad, pad, size, size);
-      else if (mode && !bar) {
-        c.lineWidth = 3;
-        c.strokeStyle = mode === 2 ? '#ffd421' : color;
-        c.beginPath();
-        c.roundRect(pad - 1.5, pad - 1.5, size + 3, size + 3, 4.5);
-        c.stroke();
-      }
-      if (stamps.size > 400) {
-        stamps.clear();
-        this.stampGen = (this.stampGen || 0) + 1;
-      }
-      stamps.set(key, stamp);
-    }
+    const stamps = (this.grabStamps ||= new GrabIconStamps()),
+      stamp = stamps.stamp(this.grabBar(), name, rect, color, size, mode, alpha, pad);
+    this.stampGen = stamps.generation;
     let seen = this.iconSeen.get(s);
     if (!seen) this.iconSeen.set(s, (seen = {}));
     seen.stamp = stamp;
@@ -4692,7 +4627,7 @@ export class UI {
       cmds.className = 'commands';
       if (canCommand) {
         const COMMANDS = [
-          ['move', 'i_button_command_bar_move.tga', withKey('Move', 'MOVE') + ' — go there, ignoring enemies on the way'],
+          ['move', 'i_button_command_bar_move.tga', withKey('Move', 'MOVE', this.game.setup) + ' — go there, ignoring enemies on the way'],
           ['attack', 'i_button_command_bar_attack.tga', withKey('Attack', 'ATTACK') + ' — attack the enemy you click'],
           [
             'attackmove',

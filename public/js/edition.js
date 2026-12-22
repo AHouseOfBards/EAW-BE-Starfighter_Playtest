@@ -6,6 +6,9 @@ export const EDITIONS = [
 ];
 
 // This build plays Forces of Corruption only.
+// A worker has no localStorage: the page hands its edition over (spaceprobe.js) and the worker sets it here.
+export function useEdition() {}
+
 export function edition() {
   return 'foc';
 }
