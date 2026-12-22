@@ -67,6 +67,8 @@ import { BACKDROP_CRAFT, BACKDROP_OUTER, BACKDROP_SHIPS, SfBackdrop, layBackdrop
 import { SfBackdropLink } from './sfbackdroplink.js';
 import { SfBackdropArt, backdropKinds } from './sfbackdropart.js';
 import { SF_SOURCES, sfSource } from './sffactions.js';
+import { ShotStyles } from './sfshotstyles.js';
+import { craftLook, effectScale, toneCraft } from './sfcraftlook.js';
 import { LaserBatch } from './laser.js';
 import { engineNozzlesForUnit, starfighterProfileForType } from './sfdefs.js';
 import { TractorBeams } from './tractorbeam.js';
@@ -931,6 +933,7 @@ export class Renderer {
     this.pills = new LaserBatch(4000, false);
     this.kites = new LaserBatch(4000, true);
     this.shotModels = new ShotModels(this.scene);
+    this.shotStyles = new ShotStyles();
     this.shotFx = [];
     this.shotStamp = 0;
     // The pilot's own engine plumes on the hull camera: drawn with the own craft, after the world (draw), so its hull
@@ -1908,7 +1911,8 @@ export class Renderer {
   attachProxy(u, px) {
     const state = this.fxParticles.state(px.name);
     if (state !== 'ready') return state === 'missing';
-    const l = px.local;
+    const l = px.local,
+      shown = u.world?.starfighterMode ? effectScale(px.name) : 1;
     const sys = this.fxParticles.spawn(
       px.name,
       f => {
@@ -1940,7 +1944,7 @@ export class Renderer {
         // An effect on the model's bones is as large as the model (Scale_Factor); a craft's engine effects are sized by
         // its speed in the Starfighter modes.
         const spdK = px.engine && u.isFighter && u.world?.starfighterMode ? 0.4 + 0.65 * Math.min(1.3, (u.speed || 0) / Math.max(1, u.maxSpeed || 1)) : 1;
-        f.scale = (u.scale || 1) * spdK * (1 + 0.4 * boostK);
+        f.scale = (u.scale || 1) * spdK * (1 + 0.4 * boostK) * shown;
         f.vx = c * u.speed * cp;
         f.vy = s * u.speed * cp;
         f.vz = u.speed * sp;
@@ -2104,6 +2108,7 @@ export class Renderer {
   }
 
   hit(x, y, z, size, file = '', minimumDetail = -1) {
+    this.shotStyles.hit(file, x, y, z);
     if (x === undefined || gfx.particle <= minimumDetail) return;
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
       this.fxParticles.burst(file, x, y, z);
@@ -2117,6 +2122,7 @@ export class Renderer {
   }
 
   shieldHit(x, y, z, target, file = '', minimumDetail = -1) {
+    this.shotStyles.hit(file, x, y, z);
     if (x === undefined || gfx.particle <= minimumDetail) return;
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
       this.fxParticles.burst(file, x, y, z);
@@ -2424,6 +2430,7 @@ export class Renderer {
     } else this.blasts = null;
     if (world) {
       const stamp = ++this.shotStamp;
+      this.shotStyles.begin(world, dt, cpos, this.chase?.inCockpit ? world.possessedEntityId : -1);
       if ((cullShots = !!world.starfighterMode)) _frustum.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
       const SX = cullShots ? world.shotStore() : null,
         sides = _frustum.planes;
@@ -2483,6 +2490,11 @@ export class Renderer {
             cand.push(c);
           }
         }
+        // (a mod's shots that its source describes: sfshotstyles.js)
+        if (P._sfStyle && world.starfighterMode) {
+          this.shotStyles.draw(p, sp, bolts, stamp);
+          continue;
+        }
         if (!(P._cr ??= P.num('Projectile_Custom_Render', 0)) && !(P._sm ??= P.str('Space_Model_Name'))) continue;
         const inv = p.speed > 0 ? 1 / p.speed : 0;
         const look = this.shotModels.lookOf(p.def);
@@ -2496,9 +2508,6 @@ export class Renderer {
             startShotIdle(p, p.def, look);
             p.fxs = look.proxies.length && !own ? this.startShotFx(p, look) : NO_FX;
           }
-          // (a mod craft gun's model may be only a muzzle flash: its source gives it a bolt to fly as, sffactions.js)
-          if (P._sfBolt && world?.starfighterMode && !p.missile && !p.hidden && (!cullShots || shotShown(p.x, p.y, p.z, p.length + p.width * laserGrow)))
-            kites.add(p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, p.length, p.width, P._sfBolt);
           if (look.parts.length && !(craftOrdnance && /TORP/i.test(P.name)) && (!cullShots || shotShown(p.x, p.y, p.z, look.reach * p.def._shotModel.scale * (p.vfx || 1))))
             this.shotModels.add(
               this.shotModels.partsAt(look, p),
@@ -2564,9 +2573,11 @@ export class Renderer {
             y = f[k + 1] + f[k + 4] * a,
             z = f[k + 2] + f[k + 5] * a,
             look = sm.lookOf(P);
-          // (a mod's shot model may be particles only, with no core to draw thin: its source's tint flies instead)
-          const tint = look && !look.core.length ? P._sfBolt || P._sfTint : null;
-          if (look && !tint) {
+          if (P._sfStyle) {
+            this.shotStyles.streak(P._sfStyle, x, y, z, f[k + 11], f[k + 12], f[k + 13], a * Math.hypot(f[k + 3], f[k + 4], f[k + 5]), sp, bolts);
+            continue;
+          }
+          if (look) {
             if (!look.core.length) continue;
             const sc = P._shotModel.scale * f[k + 10];
             if (cullShots) {
@@ -2597,7 +2608,7 @@ export class Renderer {
               )
                 continue;
             }
-            const L = tint || LaserBatch.lookOf(P);
+            const L = LaserBatch.lookOf(P);
             (L.kite ? kites : pills).add(x, y, z, f[k + 11], f[k + 12], f[k + 13], l, w, L);
           }
         }
@@ -2621,6 +2632,7 @@ export class Renderer {
           if (++n >= lit.slots) break;
         }
       }
+      this.shotStyles.end(sp, bolts, stamp);
       const fx = this.shotFx;
       let fn = 0;
       for (let i = 0; i < fx.length; i++) {
@@ -2679,6 +2691,7 @@ export class Renderer {
               px.on = true;
               u.pendingProxies.push(px);
             }
+        if (world.starfighterMode) toneCraft(u);
         if (u.pendingProxies.length) u.pendingProxies = u.pendingProxies.filter(px => !this.attachProxy(u, px));
         // Only an animated unit asks whether it is in view; most units in a big battle are fighters that never do.
         if ((u.buildAnim && u.construction) || u.anim) {
@@ -2751,7 +2764,7 @@ export class Renderer {
           u._engFoilBlend = u._engFoilBlend === undefined ? targetFoil : u._engFoilBlend + (targetFoil - u._engFoilBlend) * Math.min(1, dt * 2.2);
           const nozzles = engineNozzlesForUnit(u, u._engFoilBlend, n => this.fxParticles.state(n) !== 'missing'),
             ps = isPlayerFighter ? this.ownSprites : sp;
-          const [er, eg, eb] = starfighterProfileForType(u.type).engColor;
+          const [er, eg, eb] = craftLook(u.type)?.engine || starfighterProfileForType(u.type).engColor;
           const sizeK = Math.max(0.8, Math.min(2.4, u.craftSize || (u.scale || 0.7) / 0.7));
           for (const l of nozzles) {
             // Same roll as the model (UnitPoses / syncObj: heading, then pitch, then roll about the long axis).
