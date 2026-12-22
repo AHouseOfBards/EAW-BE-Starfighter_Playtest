@@ -285,7 +285,7 @@ export function bigShipObstacles(B) {
   list.length = 0;
   for (const o of B.ships) if (!o.dead && !o.jumping) list.push(o);
   if (B.starfighter) for (const o of B.rocks) list.push(o);
-  // and where each is, with how near a craft must be along each axis to be looked at (applyObstacleAvoidance), in one
+  // and where each is, with how near a craft must be along each axis to be looked at (steering.js avoidHulls), in one
   // array, so the many it passes over are passed over without reading each ship
   const n = list.length,
     cells = L.cells;

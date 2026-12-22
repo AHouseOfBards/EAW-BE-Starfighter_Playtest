@@ -23,7 +23,9 @@ const DIR = fileURLToPath(new URL('../public/js/game/pilotai/', import.meta.url)
       assert(fs.existsSync(path.join(DIR, at)), `${f}: ${to} is there`);
     }
     assert(!/\bimport\s*\((?!\s*['"`])/.test(code), `${f}: no import worked out as it runs`);
-    const engine = code.match(/\b(window|document|globalThis|process|require|fstate|starfighterMode|hardpoints|sfLeash|sfPairAt|Math\.random|Date\.now|performance)\b/);
+    const engine = code.match(
+      /\b(window|document|globalThis|process|require|fstate|starfighterMode|hardpoints|sfLeash|sfPairAt|Math\.random|Date\.now|performance)\b/
+    );
     assert(!engine, `${f} names ${engine?.[0]}, which is the engine's or the machine's`);
   }
 }
@@ -32,9 +34,30 @@ const DIR = fileURLToPath(new URL('../public/js/game/pilotai/', import.meta.url)
 const AI = await import('../public/js/game/pilotai/index.js');
 const DT = 1 / 30;
 const ROW = {
-  reaction: 0.35, turnSkill: 1, boostUse: 0.8, judgement: 0.9, adaptTime: 1, teamwork: 0.8, dragChance: 0, brakeFactor: 0.6, jinkInterval: 0.7,
-  aimDelay: 0.1, coneScale: 1, telegraph: 0.05, flankSpread: 60, extendCurve: 0.3, retreatRatio: 3, mateReaction: 0.6, attackersAlone: 3,
-  attackersWithAllies: 2, isolationBias: 0.5, missileReactDist: 700, missileEvadeChance: 1, evadeCooldown: 2, runWeave: 1, runTurnEvery: 1
+  reaction: 0.35,
+  turnSkill: 1,
+  boostUse: 0.8,
+  judgement: 0.9,
+  adaptTime: 1,
+  teamwork: 0.8,
+  dragChance: 0,
+  brakeFactor: 0.6,
+  jinkInterval: 0.7,
+  aimDelay: 0.1,
+  coneScale: 1,
+  telegraph: 0.05,
+  flankSpread: 60,
+  extendCurve: 0.3,
+  retreatRatio: 3,
+  mateReaction: 0.6,
+  attackersAlone: 3,
+  attackersWithAllies: 2,
+  isolationBias: 0.5,
+  missileReactDist: 700,
+  missileEvadeChance: 1,
+  evadeCooldown: 2,
+  runWeave: 1,
+  runTurnEvery: 1
 };
 const nothing = [];
 
@@ -71,7 +94,20 @@ function squad(w, team, places, role = AI.SHIP_ROLE.FIGHTER) {
   q.mode = 'idle';
   for (const [x, y, z, heading] of places) {
     const u = new AI.Body({});
-    Object.assign(u, { id: ++ids, team, isFighter: true, x, y, z, heading, speed: 150, maxSpeed: 200, turnRate: 1.5, health: 100, fullHealth: 100 });
+    Object.assign(u, {
+      id: ++ids,
+      team,
+      isFighter: true,
+      x,
+      y,
+      z,
+      heading,
+      speed: 150,
+      maxSpeed: 200,
+      turnRate: 1.5,
+      health: 100,
+      fullHealth: 100
+    });
     Object.assign(u, { squad: q, member: q.fighters.length, pilotable: true, role: AI.ROLE_PROFILES[role], skill: ROW, skillVsHuman: ROW });
     q.fighters.push(u);
     w.bodies.push(u);
@@ -90,14 +126,27 @@ function step(w, secs, each) {
     for (const q of B.squads)
       for (const u of q.fighters) {
         if (u.dead) continue;
-        Object.assign(task, { squad: q, lead: q.fighters[0], mode: q.mode, tgt: q.target, top: u.maxSpeed, low: 60, gzBase: 0, protectUnit: null, exactTarget: null });
+        Object.assign(task, {
+          squad: q,
+          lead: q.fighters[0],
+          mode: q.mode,
+          tgt: q.target,
+          top: u.maxSpeed,
+          low: 60,
+          gzBase: 0,
+          protectUnit: null,
+          exactTarget: null
+        });
         const o = AI.flyPilot(B, u, DT, task);
         if (o) orders.set(u, o);
       }
     AI.endStep(B);
     for (const [u, o] of orders) {
       assert([o.gx, o.gy, o.gz, o.want, o.turnFactor].every(Number.isFinite), 'an order is made of numbers');
-      const turn = Math.atan2(Math.sin(Math.atan2(o.gy - u.y, o.gx - u.x) - u.heading), Math.cos(Math.atan2(o.gy - u.y, o.gx - u.x) - u.heading));
+      const turn = Math.atan2(
+        Math.sin(Math.atan2(o.gy - u.y, o.gx - u.x) - u.heading),
+        Math.cos(Math.atan2(o.gy - u.y, o.gx - u.x) - u.heading)
+      );
       u.heading += Math.max(-u.turnRate * DT, Math.min(u.turnRate * DT, turn));
       u.speed += (o.want - u.speed) * Math.min(1, DT * 2);
       u.x += Math.cos(u.heading) * u.speed * DT;
@@ -111,15 +160,25 @@ function step(w, secs, each) {
 // two craft find an enemy ahead of them, go for it as a pair and fire at it
 {
   const w = battle(),
-    red = squad(w, 1, [[0, 0, 0, 0], [-40, 50, 0, 0]]),
+    red = squad(w, 1, [
+      [0, 0, 0, 0],
+      [-40, 50, 0, 0]
+    ]),
     blue = squad(w, 2, [[700, 0, 0, 0]]);
   let fired = 0;
   step(w, 6, orders => {
     for (const u of red.fighters) if (orders.get(u).fireAt === blue.fighters[0]) fired++;
   });
   assert.equal(red.pairs.length, 1);
-  assert.deepEqual(red.pairs[0].map(u => u.id), red.fighters.map(u => u.id), 'the two fly as a pair');
-  assert(red.fighters.some(u => u.partner === blue.fighters[0]), 'they go for it');
+  assert.deepEqual(
+    red.pairs[0].map(u => u.id),
+    red.fighters.map(u => u.id),
+    'the two fly as a pair'
+  );
+  assert(
+    red.fighters.some(u => u.partner === blue.fighters[0]),
+    'they go for it'
+  );
   assert(fired > 5, `and fire at it (${fired} steps)`);
   assert.equal(w.asked.newPilot, 3, 'one pilot a craft');
 }
@@ -158,10 +217,23 @@ function step(w, secs, each) {
 {
   const w = battle();
   const ship = Object.assign(new AI.Body({ parts: [] }), { id: 900, team: 2, x: 2500, hitRadius: 200 });
-  for (const [worth, y] of [[2, -100], [4, 0], [3, 100]]) ship.ref.parts.push(Object.assign(new AI.Part({ x: 2500, y, z: 0 }), { worth }));
+  for (const [worth, y] of [
+    [2, -100],
+    [4, 0],
+    [3, 100]
+  ])
+    ship.ref.parts.push(Object.assign(new AI.Part({ x: 2500, y, z: 0 }), { worth }));
   w.B.ships.push(ship);
   const send = y => {
-    const q = squad(w, 1, [[0, y, 0, 0], [-60, y + 60, 0, 0]], AI.SHIP_ROLE.BOMBER);
+    const q = squad(
+      w,
+      1,
+      [
+        [0, y, 0, 0],
+        [-60, y + 60, 0, 0]
+      ],
+      AI.SHIP_ROLE.BOMBER
+    );
     Object.assign(q, { mode: 'combat', target: ship, order: 'attack', orderTarget: ship });
     return q;
   };
@@ -170,15 +242,27 @@ function step(w, secs, each) {
   const b = send(400);
   step(w, 0.3);
   const [low, high, mid] = ship.ref.parts;
-  assert(a.fighters.every(u => u.fg.state === AI.STATE.ATTACK_RUN && u.aimPart === high), 'the first takes the best');
-  assert(b.fighters.every(u => u.aimPart === mid), 'and the second the next');
+  assert(
+    a.fighters.every(u => u.fg.state === AI.STATE.ATTACK_RUN && u.aimPart === high),
+    'the first takes the best'
+  );
+  assert(
+    b.fighters.every(u => u.aimPart === mid),
+    'and the second the next'
+  );
   high.alive = false;
   step(w, 0.2);
-  assert(a.fighters.every(u => u.aimPart === low), 'the first goes on to the one left');
+  assert(
+    a.fighters.every(u => u.aimPart === low),
+    'the first goes on to the one left'
+  );
   low.objective = true;
   low.worth = 5;
   step(w, 0.2);
-  assert([...a.fighters, ...b.fighters].every(u => u.aimPart === low), 'all go for the one that has to go');
+  assert(
+    [...a.fighters, ...b.fighters].every(u => u.aimPart === low),
+    'all go for the one that has to go'
+  );
 }
 
 // the same battle twice is the same battle
@@ -186,8 +270,22 @@ function step(w, secs, each) {
   const run = () => {
     ids = 1000;
     const w = battle();
-    squad(w, 1, [[0, 0, 0, 0], [-40, 50, 0, 0], [-80, 0, 20, 0], [-120, 50, 0, 0]]);
-    squad(w, 2, [[900, 100, 0, Math.PI], [940, 150, 40, Math.PI], [980, 100, 0, Math.PI]], AI.SHIP_ROLE.INTERCEPTOR);
+    squad(w, 1, [
+      [0, 0, 0, 0],
+      [-40, 50, 0, 0],
+      [-80, 0, 20, 0],
+      [-120, 50, 0, 0]
+    ]);
+    squad(
+      w,
+      2,
+      [
+        [900, 100, 0, Math.PI],
+        [940, 150, 40, Math.PI],
+        [980, 100, 0, Math.PI]
+      ],
+      AI.SHIP_ROLE.INTERCEPTOR
+    );
     step(w, 20);
     return w.bodies.map(u => [u.x, u.y, u.z, u.heading, u.speed, u.fg.state].join()).join(' ');
   };
