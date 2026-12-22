@@ -12,9 +12,11 @@ import { courseOf, gunSpeed } from './sfordnance.js';
 import { isGun } from './sfheat.js';
 import { db } from '../gamedata.js';
 import { BOOST_REGEN, boostTankOf, sfCraftFlight } from './sfdefs.js';
+import { DEG, aheadOf, between, clamp, detUnitRand, leadPoint, wrapAngle } from './pilotai/geometry.js';
+import { fingerFourOffset, formationOffset } from './pilotai/formation.js';
+import { ROLE_PROFILES, SHIP_ROLE } from './pilotai/roles.js';
 
-const DEG = Math.PI / 180;
-const TAU = Math.PI * 2;
+export { fingerFourOffset, formationOffset, SHIP_ROLE };
 
 export const FOTG_STATE = {
   FORMATION: 'formation',
@@ -75,51 +77,6 @@ const BOMBER_DASH = 1500,
 const SHAKE_LEAD = 0.45,
   SHAKE_MIN = 150;
 
-export const SHIP_ROLE = {
-  INTERCEPTOR: 'interceptor',
-  FIGHTER: 'fighter',
-  BOMBER: 'bomber'
-};
-
-const ROLE_PROFILES = {
-  [SHIP_ROLE.INTERCEPTOR]: {
-    role: SHIP_ROLE.INTERCEPTOR,
-    speedScale: 1.04,
-    turnMaxRad: 1.22,
-    slashDist: 230,
-    extendMin: 1.85,
-    extendSpan: 0.7,
-    burstOn: 1.75,
-    burstOff: 0.35,
-    altSpan: 320,
-    evadeThreshold: 0.14
-  },
-  [SHIP_ROLE.FIGHTER]: {
-    role: SHIP_ROLE.FIGHTER,
-    speedScale: 0.98,
-    turnMaxRad: 1.06,
-    slashDist: 175,
-    extendMin: 1.75,
-    extendSpan: 0.65,
-    burstOn: 1.85,
-    burstOff: 0.35,
-    altSpan: 260,
-    evadeThreshold: 0.16
-  },
-  [SHIP_ROLE.BOMBER]: {
-    role: SHIP_ROLE.BOMBER,
-    speedScale: 0.86,
-    turnMaxRad: 0.68,
-    slashDist: 280,
-    extendMin: 2.5,
-    extendSpan: 0.95,
-    burstOn: 1.9,
-    burstOff: 0.55,
-    altSpan: 200,
-    evadeThreshold: 0.24
-  }
-};
-
 export function shipRoleProfile(u) {
   if (u?.squad?.sfAiBomber || u?.sfEventBomber) return ROLE_PROFILES[SHIP_ROLE.BOMBER];
   const t = u?.type;
@@ -133,93 +90,9 @@ export function shipRoleProfile(u) {
   return p;
 }
 
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const wrapAngle = a => {
-  a %= TAU;
-  if (a > Math.PI) a -= TAU;
-  else if (a < -Math.PI) a += TAU;
-  return a;
-};
-
-// Deterministic pseudo-random in [0, 1) from unit id and world time tick.
-function detUnitRand(u, time, salt = 0) {
-  let x = ((u.id | 0) * 73856093) ^ ((Math.round(time * 30) | 0) * 19349663) ^ ((salt | 0) * 83492791);
-  x = ((x >>> 16) ^ x) * 0x45d9f3b;
-  x = ((x >>> 16) ^ x) * 0x45d9f3b;
-  x = (x >>> 16) ^ x;
-  return (x >>> 0) / 4294967296;
-}
-
-// Finger-Four / V-formation 3D offset in leader-local coordinates (x: forward, y: right, z: up).
-export function fingerFourOffset(index, spacingScale = 1.0) {
-  if (index <= 0) return { x: 0, y: 0, z: 0 };
-  const side = index & 1 ? 1 : -1;
-  const rank = Math.ceil(index / 2);
-  const back = (-rank * 75 - (index === 2 ? 25 : 0)) * spacingScale;
-  const lat = side * (rank * 70 + (index >= 3 ? 30 : 0)) * spacingScale;
-  const vert = (index & 1 ? 1 : -1) * (rank * 26) * spacingScale;
-  return { x: back, y: lat, z: vert };
-}
-
-// Computes 3D wingman slot offset in leader-local coordinates (x: forward, y: right, z: up)
-// for formation shape: 0 = Sword (line), 1 = Daggers (pairs), 2 = Shield (vertical 2D plane), 3 = Patrol (echelon).
-export function formationOffset(index, count, formation = 1, spacingScale = 1.0) {
-  if (index <= 0) return { x: 0, y: 0, z: 0 };
-  const sc = spacingScale;
-  if (formation === 0) {
-    return { x: -index * 72 * sc, y: 0, z: index * 24 * sc };
-  }
-  if (formation === 2) {
-    if (count === 5) {
-      const R = 78 * sc;
-      const a = (index * Math.PI * 2) / 5;
-      return { x: 0, y: Math.sin(a) * R, z: (Math.cos(a) - 1) * R };
-    }
-    const cols = Math.max(2, Math.ceil(Math.sqrt(Math.max(1, count))));
-    const col = index % cols;
-    const row = Math.floor(index / cols);
-    return { x: 0, y: col * 72 * sc, z: -row * 62 * sc };
-  }
-  if (formation === 3) {
-    const side = index & 1 ? 1 : -1;
-    const rank = Math.ceil(index / 2);
-    return { x: -rank * 65 * sc, y: side * rank * 55 * sc, z: 0 };
-  }
-  const pair = Math.floor(index / 2);
-  const isWing = (index & 1) === 1;
-  if (pair === 0) {
-    return { x: -44 * sc, y: 52 * sc, z: -10 * sc };
-  }
-  const side = pair & 1 ? -1 : 1;
-  const baseBack = -pair * 92 * sc;
-  const baseLat = side * (86 + (pair - 1) * 44) * sc;
-  const baseZ = pair * 16 * sc;
-  if (!isWing) return { x: baseBack, y: baseLat, z: baseZ };
-  return { x: baseBack - 40 * sc, y: baseLat + side * 44 * sc, z: baseZ - 10 * sc };
-}
-
 // Computes a 3D velocity-lead point for projectile speed `projSpeed`, looking at most `most` seconds ahead.
 export function computeLeadPoint(shooter, target, projSpeed, out, most = 1.8) {
-  const dx = target.x - shooter.x;
-  const dy = target.y - shooter.y;
-  const dz = (target.z || 0) - (shooter.z || 0);
-  const dist = Math.hypot(dx, dy, dz);
-  if (dist < 1e-3 || !(projSpeed > 1)) {
-    out.x = target.x;
-    out.y = target.y;
-    out.z = target.z || 0;
-    return out;
-  }
-  const tv = target.speed || 0;
-  const to = courseOf(target);
-  const vx = to.x * tv;
-  const vy = to.y * tv;
-  const vz = to.z * tv;
-  const t = clamp(dist / projSpeed, 0, most);
-  out.x = target.x + vx * t;
-  out.y = target.y + vy * t;
-  out.z = clamp((target.z || 0) + vz * t, Z_LEASH_MIN, Z_LEASH_MAX);
-  return out;
+  return leadPoint(shooter, target, courseOf(target), projSpeed, out, most, Z_LEASH_MIN, Z_LEASH_MAX);
 }
 
 // Where a pilot in `shooter` aims so the shots meet `target` (or its hardpoint `hp`): the HUD's lead ring and the
@@ -1325,18 +1198,6 @@ const PLANS = ['jink', 'turn', 'brake_trap', 'spiral', 'drag', 'run'];
 const foeOf = fg => (fg.evadeTimer > 0 ? fg.evadeThreat : fg.extendTimer > 0 ? fg.extendFrom : fg.foe);
 const HUMAN_SHOT_MEMORY = 1; // seconds after a hit that it counts as under fire
 const flownByPerson = (world, u) => (world.isPossessed ? world.isPossessed(u) : !!(world.possessedEntityId && u.id === world.possessedEntityId));
-const between = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
-
-// How far round a craft's nose another is: 1 dead ahead, 0 abeam, -1 dead astern.
-function aheadOf(u, e) {
-  const dx = e.x - u.x,
-    dy = e.y - u.y,
-    dz = (e.z || 0) - (u.z || 0),
-    p = u.pitch || 0,
-    d = Math.hypot(dx, dy, dz) || 1;
-  return ((dx * Math.cos(u.heading) + dy * Math.sin(u.heading)) * Math.cos(p) + dz * Math.sin(p)) / d;
-}
-
 // The craft in squadrons, by team, gathered once a step instead of every craft going through every squadron.
 function craftByTeam(world) {
   if (world._sfCraftAt === world.time && world._sfCraft) return world._sfCraft;
