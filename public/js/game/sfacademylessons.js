@@ -41,7 +41,7 @@ export const LOCKABLE = new Set([
 
 // The controller's names for the controls (sfplayerflight.js pollGamepad), and the mouse's.
 const PAD = {
-  AIM: 'RIGHT STICK',
+  AIM: 'THE RIGHT STICK',
   FIRE: 'RT',
   ALT_FIRE: 'RB',
   FLIGHT_THROTTLE_UP: 'LEFT STICK UP',

@@ -36,7 +36,7 @@ text-shadow:0 1px 2px #000}
 #sfAcademy .step{font-size:calc(15 * var(--u));opacity:.75}
 #sfAcademy .title{font-size:calc(30 * var(--u));color:var(--acc,#e88b72);margin:calc(3 * var(--u)) 0 calc(8 * var(--u))}
 #sfAcademy .text{font-size:calc(21 * var(--u));line-height:1.45;height:calc(2 * 1.45 * 21 * var(--u));overflow:hidden}
-#sfAcademy .text b{font-weight:800;color:#fff}
+#sfAcademy .text b{font-weight:800;color:#fff;white-space:nowrap}
 #sfAcademy.done .title::after{content:'  ·  DONE';opacity:.8}`;
 
 // The panel keeps one size: its text gets smaller, down to TEXT_MIN of its size, until it fits in TEXT_LINES lines.
