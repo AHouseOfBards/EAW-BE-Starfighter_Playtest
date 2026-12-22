@@ -1,5 +1,5 @@
-// The big ships' laser, turbolaser and ion shots in the Starfighter modes, where a game has no model of its own for them
-// (the base game's are a flat dart from the RTS, made to be seen from far above). A laser has a white-hot middle in its
+// The laser, turbolaser and ion shots of ships and craft in the Starfighter modes, where a game has no model of its own for
+// them (the base game's are a flat dart or a speck from the RTS, made to be seen from far above). A laser has a white-hot middle in its
 // colour, a soft light about it, and a tail that thins out behind, so its way and its speed can be read in a still. An ion
 // shot is a pale ball with a trail that beats and breaks up. Only the drawing: hits go by the shots themselves.
 import * as THREE from 'three';

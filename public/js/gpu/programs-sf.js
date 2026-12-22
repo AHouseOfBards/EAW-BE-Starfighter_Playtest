@@ -53,7 +53,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
 }`
 });
 
-// game/sfbolts.js ShipBolts: the big ships' laser and ion shots.
+// game/sfbolts.js ShipBolts: ships' and craft's laser and ion shots.
 const sfBolt = simple({
   name: 'sfBolt',
   match: m => m.isShaderMaterial && m.name === 'sfBolt',

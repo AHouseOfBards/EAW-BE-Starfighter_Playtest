@@ -38,7 +38,7 @@ assert.ok(!read('game/sfdamage.js').includes("from './sffx.js'"), 'the battle th
     fx = new SfFx({ add() {} }, null),
     eye = { x: 0, y: 0, z: 500 };
   for (let i = 0; i < 200; i++) (fx.strike(i, 0, 0, 3, i % 2 === 0), fx.blast(i, 0, 0, 300, true));
-  assert.ok(fx.strikes.length <= 90 && fx.blasts.length <= 40);
+  assert.ok(fx.strikes.length <= 160 && fx.blasts.length <= 40);
   fx.begin();
   fx.drawBlasts(0.05, eye);
   fx.end();

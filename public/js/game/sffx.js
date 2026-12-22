@@ -208,7 +208,7 @@ export class FxBatch {
 const TAU = Math.PI * 2,
   PX = 0.00075, // a pixel, about this many units per unit of distance
   BLASTS = 40, // the most blasts drawn at once
-  STRIKES = 90; // and the most strikes
+  STRIKES = 160; // and the most strikes
 const STRIKE = { hull: 13, shield: 10 }; // how large a strike is (units, for a shot drawn at the game's own size)
 const mix = (a, b, k) => a + (b - a) * k;
 
@@ -280,8 +280,8 @@ export class SfFx {
     if (b.shield) {
       const out = 1 - (1 - t) ** 3;
       if (age < 0.1) fire.add(x, y, z, size * 0.5, 0.8, 0.95, 1.2, 1 - age / 0.1, CELL.ball + (seed & 3), spin);
-      fire.add(x, y, z, size * (0.4 + 0.8 * out), 0.12, 0.42, 1.1, 0.9 * (1 - t) ** 1.5, CELL.ball + ((seed + 1) & 3), spin, 1, -1);
-      if (px > 5) fire.add(x, y, z, size * (0.4 + 1.1 * out), 0.12, 0.4, 1, 0.55 * (1 - t), CELL.ring, spin, 1, -1);
+      fire.add(x, y, z, size * (0.4 + 0.8 * out), 0.22, 0.5, 1, 0.65 * (1 - t) ** 1.5, CELL.ball + ((seed + 1) & 3), spin, 1, -1);
+      if (px > 5) fire.add(x, y, z, size * (0.4 + 1.1 * out), 0.2, 0.5, 1, 0.45 * (1 - t), CELL.ring, spin, 1, -1);
       return;
     }
     if (age < 0.09) fire.add(x, y, z, size * 0.9, 1.5, 1.25, 0.9, 1 - age / 0.09, CELL.ball + (seed & 3), spin);

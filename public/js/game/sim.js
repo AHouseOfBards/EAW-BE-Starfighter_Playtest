@@ -20,7 +20,7 @@ import { FighterDecisions } from './fighterdecisions.js';
 import { startFlight, playFlight, predictFlight } from './spaceflight.js';
 import { evaluateFotGFlightAI, beginDecisions, endDecisions, formationOffset, Z_LEASH_MIN, Z_LEASH_MAX, setZLeash, shipRoleProfile } from './sfdogfightai.js';
 import { squadSizeFor, sfCraftFlight, sfRoleBall, SF_ACCEL } from './sfdefs.js';
-import { craftVoice, sfGunReach, sfGunSound } from './sfvoice.js';
+import { craftVoice, sfGunPitch, sfGunReach, sfGunSound } from './sfvoice.js';
 import { stepBattlefrontFlight, setPlayerZLeash } from './sfflight.js';
 import { wrapAngle as wrapAngleShared } from './fighterflight.js';
 import { hardpointModes, hardpointDelays, modeAllows, modeDelay, rechargeDelay } from './firemodes.js';
@@ -6626,7 +6626,7 @@ export class World {
     const sound = this.starfighterMode ? sfGunSound(fireSound(unit.type, projectile), projectile) : fireSound(unit.type, projectile);
     // (a fleet ship drawn larger in a starfighter mode is heard as much further off, and at least as far as the base game's guns)
     if (sound && weapon.pulsesLeft === weapon.pulses && this.viewerSees(unit))
-      this.audio.play(sound, x, y, undefined, this.starfighterMode ? { z: unit.z, reach: sfShipGrowth(unit) * sfGunReach(sound) } : unit.z);
+      this.audio.play(sound, x, y, undefined, this.starfighterMode ? { z: unit.z, reach: sfShipGrowth(unit) * sfGunReach(sound), pitch: sfGunPitch(unit, sound) } : unit.z);
   }
 
   canShoot(u, w) {
@@ -6947,7 +6947,10 @@ export class World {
     else if (cone) options.hp = hardpoint;
     if (hardpoint.appearanceDelay) options.delayedHardpoint = hardpoint;
     if (!this.launch(hardpoint.proj, unit, target, targetPart, x, y, z, hardpoint.damageType, hardpoint.inaccuracy, options)) return false;
-    if (!hardpoint.appearanceDelay && this.audible(x, y, unit.player)) this.audio.playFrom(unit, weaponFireSound(unit.type, hardpoint), x, y, unit.z);
+    if (!hardpoint.appearanceDelay && this.audible(x, y, unit.player)) {
+      const sound = weaponFireSound(unit.type, hardpoint);
+      this.audio.playFrom(unit, sound, x, y, this.starfighterMode ? { z: unit.z, pitch: sfGunPitch(unit, sound) } : unit.z);
+    }
     return true;
   }
 
