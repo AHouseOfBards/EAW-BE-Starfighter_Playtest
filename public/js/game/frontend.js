@@ -7,6 +7,7 @@ import { tutorialFinished } from './tutorialprofile.js';
 import { loadDialogs } from './dialogs.js';
 import { confirmBox } from './multiplayer.js';
 import { hostMenu } from './sfhost.js';
+import { openModMenu } from './sfmodmenu.js';
 import { registerPicture } from '../icons.js';
 
 const PANEL = { cls: 'front', stretch: true };
@@ -136,6 +137,7 @@ export class FrontEnd {
   }
 
   async main() {
+    if (hostMenu()) return openModMenu(this);
     const column = this.starfighter ? mainColumn((await loadDialogs())?.dialogs.get('IDD_MAIN_MENU_DIALOG')) : null;
     const dlg = await this.screen(
       'IDD_MAIN_MENU_DIALOG',
@@ -152,7 +154,6 @@ export class FrontEnd {
       dlg.setText('IDC_MAIN_MENU_STARFIGHTER', 'Starfighter Command');
       dlg.on('IDC_MAIN_MENU_STARFIGHTER', () => this.starfighterMenu());
     }
-    if (hostMenu()) dlg.setText('IDC_MAIN_MENU_EXIT2', 'Back');
     dlg.on('IDC_MAIN_MENU_TUTORIAL', () => this.campaign(dlg, true));
     dlg.on('IDC_MAIN_MENU_MULTIPLAYER', () => this.multiplayer());
     dlg.on('IDC_MAIN_MENU_SINGLE_PLAYER_GAMES', () => this.single());

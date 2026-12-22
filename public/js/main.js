@@ -72,6 +72,7 @@ import { texturesReady, eachTextureReady, loadTexture, textureBytes, dxtSupporte
 import { loadParticles } from './particles.js';
 import { Advisor } from './game/advisor.js';
 import { hostMenu } from './game/sfhost.js';
+import { modParams } from './game/sfmodmenu.js';
 import { FrontEnd } from './game/frontend.js';
 import { InstantBattle, placeInstantBattle, shipsOf, pickName, leftOutOfInstant } from './game/instantbattle.js';
 import { openInstantBattle } from './game/instantmenu.js';
@@ -3020,7 +3021,7 @@ async function boot() {
     o.textContent = mapTitle(m);
     sel.appendChild(o);
   }
-  const params = new URLSearchParams(location.search);
+  const params = modParams(new URLSearchParams(location.search));
   // a drop-in room's host or joiner goes by the name from the URL, else the name set in the multiplayer lobby
   const mpName = () => (params.get('name') || storedName() || 'Player').slice(0, 24);
   const pref = quickSpace.find(m => m.toUpperCase().includes((params.get('map') || 'KUAT').toUpperCase()));
@@ -3974,12 +3975,13 @@ async function boot() {
         audio.unlock();
         leaveFor(setup.mode);
         launch(setup);
-      }
+      },
+      only: hostMenu() ? 'flash_action' : null
     }).catch(e => {
       console.warn('setup screen', e);
       return false;
     });
-    if (!staged) $('lobby').classList.remove('hidden');
+    if (!staged) for (const id of hostMenu() ? ['loading', 'needData'] : ['lobby']) $(id).classList.remove('hidden');
   };
   setInPlace({
     start: setup =>
@@ -4042,7 +4044,7 @@ async function boot() {
     await launch(mpParent.mpBattles.current.setup);
     return;
   }
-  if (window.parent === window) watchForResume(() => window.game);
+  if (window.parent === window && !hostMenu()) watchForResume(() => window.game);
   if (window.parent === window && !params.has('benchmark') && !gpuFallbackReason()) warnSlowGpu();
   let pending = null;
   try {
@@ -4225,7 +4227,7 @@ async function startFrontEnd(mapFile, { lobby, instant, sandbox, multiplayer, ac
     sandbox: cancel => sandbox(cancel),
     multiplayer,
     start,
-    leave: () => leaveTo(hostMenu() || 'index.html')
+    leave: to => leaveTo(to || hostMenu() || 'index.html')
   }));
   if (!(await front.open())) return false;
   hideSplash();

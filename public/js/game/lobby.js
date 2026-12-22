@@ -5,6 +5,7 @@ import { mapHeader, mapTitle, loadMapPreview } from '../ted.js';
 import { startMarks } from './mapstarts.js';
 import { PALETTE, ROWS, slotWindow, rowsOf } from './slotrows.js';
 import { leaveTo } from '../leaveguard.js';
+import { hostMenu } from './sfhost.js';
 import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog } from './sfmodes.js';
 import { sfAdvancedOptions, sfOptionGroups, sfOptionsIn, sfSetupOptions } from './sfoptions.js';
 import { sfFactionsOf, sfPicks } from './sffactions.js';
@@ -503,7 +504,7 @@ export async function openLobby({
   dlg.el.appendChild(note);
   const startBtn = dlg.def.controls.find(c => c.id === 'IDC_SKIRMISH_START_GAME_BUTTON'),
     opt = dlg.def.controls.find(c => c.id === 'IDC_SELECT_OPTIONS');
-  menus.extra(
+  if (!hostMenu()) menus.extra(
     dlg,
     'IDC_SELECT_OPTIONS',
     T('TEXT_BUTTON_LOAD_GAME', 'Load Game'),
@@ -537,7 +538,7 @@ export async function openLobby({
     if (cancel) {
       dlg.close();
       cancel();
-    } else leaveTo('./');
+    } else leaveTo('index.html');
   });
   dlg.on('IDC_SKIRMISH_START_GAME_BUTTON', () => {
     const isSf = sfMode();

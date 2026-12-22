@@ -11,6 +11,9 @@ export function hostOf(base) {
 
 const HOST = hostOf(new URL('../../', import.meta.url));
 
+// The host's folder, or '' when this build is a site of its own. What only a server answers is asked from there.
+export const HOST_FOLDER = HOST || '';
+
 // The host's menu, or null when this build is a site of its own.
 export const hostMenu = () => (HOST === null ? null : HOST + 'play.html');
 
