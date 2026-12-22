@@ -6,8 +6,9 @@ import { heatOf } from './sfheat.js';
 import { shipHasSFoils } from './sfplayerflight.js';
 import { sfCraftFlight, starfighterCapabilities } from './sfdefs.js';
 import { cruiseShare } from './sfcruise.js';
-import { ALT_FIRE, sfAltFire } from './sfaltfire.js';
+import { sfAltFire } from './sfaltfire.js';
 import { heroAbilities } from './sfheroabilities.js';
+import { SF_CRIT_TORPEDOES } from './abilities.js';
 
 // Every control a lesson can hold back. The rest (pause, the controls list, HUD on and off, inverted pitch) always work.
 export const LOCKABLE = new Set([
@@ -102,6 +103,10 @@ const guns = t => (t?.hardpoints || []).filter(h => h.alive && h.destroyable && 
 // The drones of Fighter Types: as fast as their craft is, and a little slower.
 const DRONE_FAST = 1,
   DRONE_EVEN = 0.8;
+// Said the same way in every lesson that needs it.
+const AT_RING = 'FIRE AT THE RING AHEAD OF IT';
+const AIM_SWITCH = 'AIM AT THE DRONE AND PRESS {FLIGHT_TARGET} · THEN DO THE SAME WITH THE SHIP';
+const SHIP_HARDPOINT = 'TARGET THE SHIP WITH {FLIGHT_TARGET} · PICK ONE WITH {FLIGHT_HARDPOINT}';
 const hasWingmen = c => !!c.lead.squad?.fighters.some(f => f !== c.lead && !f.dead);
 
 // Whether the pilot can give every control lesson `L` needs, with the keys (or the controller) they have.
@@ -117,29 +122,29 @@ export const canDo = (L, pad = false) => (L.uses || []).every(id => (Array.isArr
 export const LESSONS = [
   {
     id: 'welcome',
-    title: 'WELCOME TO FLIGHT ACADEMY!',
+    title: 'LEARN TO FLY',
     text: '',
     wait: 4
   },
   {
     id: 'hud',
-    title: 'YOUR HUD',
-    text: 'THE BATTLE IS AT THE TOP · YOUR CRAFT, SHIELDS AND RADAR BOTTOM RIGHT · THE MAP BOTTOM LEFT',
+    title: 'READ YOUR HUD',
+    text: 'THE TOP BAR SHOWS WHICH SIDE IS WINNING · YOUR CRAFT IS BOTTOM RIGHT',
     wait: 9
   },
   {
     id: 'aim',
     title: 'STEER',
-    text: 'STEER WITH {AIM} · TURN LEFT, RIGHT, UP AND DOWN',
+    text: 'TURN LEFT, RIGHT, UP AND DOWN WITH {AIM}',
     unlock: ['AIM'],
     // (each of the four ways, this far)
     done: (c, s) => ['yawL', 'yawR', 'up', 'down'].every(k => (s[k] || 0) > STEER_EACH)
   },
   {
     id: 'throttle',
-    title: 'THROTTLE',
-    text: 'FULL THROTTLE WITH {FLIGHT_THROTTLE_UP} · THEN SLOW TO A THIRD WITH {FLIGHT_THROTTLE_DOWN}',
-    padText: 'PUSH THE {=LEFT STICK} UP FOR FULL THROTTLE · THEN PULL IT DOWN TO SLOW TO A THIRD',
+    title: 'CHANGE SPEED',
+    text: 'HOLD {FLIGHT_THROTTLE_UP} FOR FULL THROTTLE · THEN HOLD {FLIGHT_THROTTLE_DOWN} TO DROP TO 33%',
+    padText: 'PUSH THE {=LEFT STICK} UP FOR FULL THROTTLE · THEN PULL IT DOWN TO DROP TO 33%',
     unlock: ['FLIGHT_THROTTLE_UP', 'FLIGHT_THROTTLE_DOWN'],
     uses: ['FLIGHT_THROTTLE_UP', 'FLIGHT_THROTTLE_DOWN'],
     done: (c, s) => {
@@ -150,8 +155,8 @@ export const LESSONS = [
   {
     id: 'roll',
     title: 'ROLL',
-    text: 'ROLL LEFT WITH {FLIGHT_ROLL_LEFT} AND RIGHT WITH {FLIGHT_ROLL_RIGHT} · {FLIGHT_LEVEL} LEVELS YOU OUT',
-    padText: 'ROLL WITH THE {=LEFT STICK}, LEFT AND RIGHT · TAP {FLIGHT_LEVEL} TO LEVEL OUT',
+    text: 'ROLL LEFT WITH {FLIGHT_ROLL_LEFT} AND RIGHT WITH {FLIGHT_ROLL_RIGHT} · LEVEL OUT WITH {FLIGHT_LEVEL}',
+    padText: 'ROLL LEFT AND RIGHT WITH THE {=LEFT STICK} · LEVEL OUT WITH {FLIGHT_LEVEL}',
     unlock: ['FLIGHT_ROLL_LEFT', 'FLIGHT_ROLL_RIGHT', 'FLIGHT_LEVEL'],
     uses: ['FLIGHT_ROLL_LEFT', 'FLIGHT_ROLL_RIGHT', 'FLIGHT_LEVEL'],
     done: (c, s) => (s.left || 0) > 0.5 && (s.right || 0) > 0.5 && !!s.levelled
@@ -159,15 +164,15 @@ export const LESSONS = [
   {
     id: 'boost',
     title: 'BOOST',
-    text: 'HOLD {FLIGHT_BOOST} TO BOOST · THE BOOST BAR DRAINS, THEN REFILLS',
+    text: 'HOLD {FLIGHT_BOOST} · THE BOOST BAR REFILLS WHEN YOU LET GO',
     unlock: ['FLIGHT_BOOST'],
     uses: ['FLIGHT_BOOST'],
     done: (c, s) => (s.boost || 0) > 1.5
   },
   {
     id: 'sfoils',
-    title: 'S-FOILS',
-    text: '{FLIGHT_SFOILS} CLOSES YOUR S-FOILS TO FLY FASTER · OPEN THEM AGAIN TO FIRE',
+    title: 'CLOSE YOUR S-FOILS',
+    text: 'PRESS {FLIGHT_SFOILS} TO FLY FASTER · PRESS IT AGAIN TO FIRE',
     unlock: ['FLIGHT_SFOILS'],
     uses: ['FLIGHT_SFOILS'],
     needs: c => shipHasSFoils(c.lead),
@@ -179,7 +184,7 @@ export const LESSONS = [
   {
     id: 'cruise',
     title: 'CRUISE',
-    text: 'FACE THE TARGET SHIP · HOLD FULL THROTTLE AND FLY STRAIGHT TO CRUISE · FIRING OR A HARD TURN DROPS YOU OUT',
+    text: 'FLY STRAIGHT AT THE SHIP ON FULL THROTTLE · FIRING OR A HARD TURN ENDS THE CRUISE',
     // (done once the craft has cruised and is near the ship, where the next lessons are flown)
     done: (c, s) => {
       if (cruiseShare(c.lead, c.lead.maxSpeed * sfCraftFlight(c.lead.type).pace) > CRUISE_SHARE) s.cruised = true;
@@ -188,16 +193,15 @@ export const LESSONS = [
   },
   {
     id: 'fire',
-    title: 'BLASTERS',
-    text: 'FIRE AT THE TARGET SHIP WITH {FIRE} · STOP BEFORE YOUR BLASTERS OVERHEAT',
+    title: 'FIRE YOUR BLASTERS',
+    text: 'AIM AT THE SHIP AND HOLD {FIRE} · STOP BEFORE THEY OVERHEAT',
     unlock: ['FIRE'],
     done: c => heatOf(c.lead, c.world.time) > 0.5
   },
   {
     id: 'target',
-    title: 'TARGETING',
-    text: 'AIM AT THE SHIP · {FLIGHT_TARGET} TARGETS WHAT IS AHEAD · {FLIGHT_NEAREST} THE NEAREST ENEMY',
-    padText: 'AIM AT THE SHIP AND PRESS {FLIGHT_TARGET} TO TARGET IT · {FLIGHT_NEAREST} TARGETS THE NEAREST ENEMY',
+    title: 'TARGET THE SHIP',
+    text: 'AIM AT IT AND PRESS {FLIGHT_TARGET} · {FLIGHT_NEAREST} TARGETS THE NEAREST ENEMY',
     unlock: ['FLIGHT_TARGET', 'FLIGHT_NEAREST'],
     uses: [['FLIGHT_TARGET', 'FLIGHT_NEAREST']],
     done: c => !!c.target && c.ui.battlefrontTarget === c.target
@@ -205,16 +209,16 @@ export const LESSONS = [
   {
     id: 'hardpoint',
     title: 'DESTROY A HARDPOINT',
-    text: '{FLIGHT_HARDPOINT} PICKS A HARDPOINT ON YOUR TARGET · DESTROY ONE',
+    text: 'PICK ONE WITH {FLIGHT_HARDPOINT} · AIM AT IT AND FIRE',
     unlock: ['FLIGHT_HARDPOINT'],
     start: (c, s) => (s.lost = deadHardpoints(c.target)),
     done: (c, s) => !guns(c.target) || deadHardpoints(c.target) > s.lost
   },
   {
     id: 'torpedo',
-    // (a missile is dumbfire: it does not lock)
-    title: c => (isMissile(c) ? 'MISSILES' : 'TORPEDOES'),
-    text: c => (isMissile(c) ? 'MISSILES FOLLOW ONLY WHAT IS DEAD AHEAD · AIM AT THE SHIP AND FIRE ONE WITH {ALT_FIRE}' : 'KEEP THE SHIP IN YOUR SIGHTS UNTIL THE TORPEDO LOCKS · THEN FIRE WITH {ALT_FIRE}'),
+    // (a missile does not lock: it tracks the pilot's target while that is nearly dead ahead, sfordnance.js TRACK)
+    title: c => (isMissile(c) ? 'FIRE A MISSILE' : 'FIRE A TORPEDO'),
+    text: c => (isMissile(c) ? 'AIM AT THE SHIP AND PRESS {ALT_FIRE} · MISSILES FOLLOW WHAT IS DEAD AHEAD' : 'AIM AT THE SHIP UNTIL THE TORPEDO LOCKS · THEN PRESS {ALT_FIRE}'),
     unlock: ['ALT_FIRE'],
     needs: c => starfighterCapabilities(c.lead).canTorp,
     start: (c, s) => (s.ammo = c.ui.torpAmmo ?? 0),
@@ -229,19 +233,16 @@ export const LESSONS = [
   },
   {
     id: 'alt',
-    title: c => ALT_FIRE[sfAltFire(c.lead)]?.label || 'LINKED SHOT',
-    text: c =>
-      sfAltFire(c.lead) === 'ion'
-        ? 'HOLD {ALT_FIRE} TO CHARGE AN ION SHOT · LET GO TO FIRE IT AT THE SHIP'
-        : 'HOLD {ALT_FIRE} TO CHARGE A LINKED SHOT · LET GO TO FIRE ALL YOUR BLASTERS AT ONCE',
+    title: c => (sfAltFire(c.lead) === 'ion' ? 'FIRE AN ION SHOT' : 'FIRE A LINKED SHOT'),
+    text: 'HOLD {ALT_FIRE} TO CHARGE IT · LET GO TO FIRE',
     unlock: ['ALT_FIRE'],
     needs: c => !starfighterCapabilities(c.lead).canTorp && !!c.ui.altFire(c.lead),
     done: c => (c.lead.fstate?.altCd || 0) > 0
   },
   {
     id: 'views',
-    title: 'VIEWS',
-    text: '{FLIGHT_CAMERA} SWITCHES BETWEEN CHASE AND COCKPIT VIEWS · HOLD {FLIGHT_LOOK_BEHIND} TO LOOK BEHIND',
+    title: 'CHANGE YOUR VIEW',
+    text: 'PRESS {FLIGHT_CAMERA} FOR COCKPIT OR CHASE · HOLD {FLIGHT_LOOK_BEHIND} TO LOOK BEHIND',
     unlock: ['FLIGHT_CAMERA', 'FLIGHT_LOOK_BEHIND'],
     uses: ['FLIGHT_CAMERA', 'FLIGHT_LOOK_BEHIND'],
     start: (c, s) => (s.from = c.fi.cameraMode),
@@ -253,9 +254,9 @@ export const LESSONS = [
   },
   {
     id: 'cinema',
-    title: 'CINEMATIC CAMERAS',
-    text: 'HOLD {FLIGHT_CINEMA} AND PRESS A NUMBER, 3 TO 9, FOR A CINEMATIC CAMERA · {FLIGHT_CAMERA} BRINGS BACK YOUR VIEW',
-    padText: '{FLIGHT_CINEMA} STEPS THROUGH THE CINEMATIC CAMERAS · {FLIGHT_CAMERA} BRINGS BACK YOUR VIEW',
+    title: 'USE A CINEMATIC CAMERA',
+    text: 'HOLD {FLIGHT_CINEMA} AND PRESS 3 TO 9 · {FLIGHT_CAMERA} BRINGS BACK YOUR VIEW',
+    padText: 'PRESS {FLIGHT_CINEMA} · {FLIGHT_CAMERA} BRINGS BACK YOUR VIEW',
     unlock: ['FLIGHT_CINEMA'],
     uses: ['FLIGHT_CINEMA'],
     // (done on the first cinematic camera chosen: with 1 and 2 the key gives the chase and cockpit views)
@@ -268,8 +269,8 @@ export const LESSONS = [
   {
     id: 'cycle',
     title: 'SWITCH TARGETS',
-    text: 'A DRONE FIGHTER HAS ARRIVED · {FLIGHT_TARGET_CYCLE} SWITCHES YOUR TARGET · TARGET THE DRONE, THEN THE SHIP',
-    padText: 'A DRONE FIGHTER HAS ARRIVED · AIM AT IT AND PRESS {FLIGHT_TARGET} · THEN TARGET THE SHIP AGAIN',
+    text: () => (keysOf('FLIGHT_TARGET_CYCLE').length ? 'TARGET THE DRONE WITH {FLIGHT_TARGET_CYCLE} · PRESS IT AGAIN FOR THE SHIP' : AIM_SWITCH),
+    padText: AIM_SWITCH,
     unlock: ['FLIGHT_TARGET_CYCLE'],
     uses: [['FLIGHT_TARGET', 'FLIGHT_NEAREST', 'FLIGHT_TARGET_CYCLE']],
     start: c => c.mode.academySpawnDrone(),
@@ -285,7 +286,7 @@ export const LESSONS = [
   {
     id: 'drone',
     title: 'SHOOT DOWN THE DRONE',
-    text: 'AIM AT THE RING AHEAD OF THE DRONE · IT SHOWS WHERE YOUR SHOTS WILL MEET IT',
+    text: AT_RING,
     start: c => c.mode.academySpawnDrone(),
     done: (c, s) => {
       if (c.mode.academyDrone) s.seen = true;
@@ -294,8 +295,8 @@ export const LESSONS = [
   },
   {
     id: 'wingmen',
-    title: 'WINGMEN',
-    text: 'GIVE YOUR WINGMEN AN ORDER · {FLIGHT_WING_ATTACK} ATTACK MY TARGET · {FLIGHT_WING_COVER} COVER ME · {FLIGHT_WING_FORM} FORM UP',
+    title: 'ORDER YOUR WINGMEN',
+    text: '{FLIGHT_WING_ATTACK} TO ATTACK YOUR TARGET, {FLIGHT_WING_COVER} TO COVER YOU, {FLIGHT_WING_FORM} TO FORM UP',
     unlock: ['FLIGHT_WING_ATTACK', 'FLIGHT_WING_COVER', 'FLIGHT_WING_FORM'],
     uses: [['FLIGHT_WING_ATTACK', 'FLIGHT_WING_COVER', 'FLIGHT_WING_FORM']],
     needs: hasWingmen,
@@ -307,8 +308,8 @@ export const LESSONS = [
   },
   {
     id: 'formation',
-    title: 'FORMATION',
-    text: '{FLIGHT_WING_FORMATION} CHANGES THE FORMATION · {FLIGHT_WING_SPACING} CHANGES THE SPACING · TRY BOTH',
+    title: 'CHANGE FORMATION',
+    text: 'CHANGE ITS SHAPE WITH {FLIGHT_WING_FORMATION} · CHANGE ITS SPACING WITH {FLIGHT_WING_SPACING}',
     unlock: ['FLIGHT_WING_SPACING', 'FLIGHT_WING_FORMATION'],
     uses: ['FLIGHT_WING_SPACING', 'FLIGHT_WING_FORMATION'],
     needs: hasWingmen,
@@ -326,7 +327,7 @@ export const LESSONS = [
   {
     id: 'pause',
     title: 'PAUSE',
-    text: 'PAUSE WITH {PAUSE} · PRESS IT AGAIN TO CARRY ON',
+    text: 'PRESS {PAUSE} · PRESS IT AGAIN TO CARRY ON',
     uses: ['PAUSE'],
     done: (c, s) => {
       if (c.ui.game.paused) s.paused = true;
@@ -336,7 +337,7 @@ export const LESSONS = [
   {
     id: 'end',
     title: 'TRAINING COMPLETE',
-    text: '{FLIGHT_CONTROLS} SHOWS EVERY CONTROL IN ANY BATTLE',
+    text: 'PRESS {FLIGHT_CONTROLS} IN ANY BATTLE TO SEE THE CONTROLS',
     unlock: [...LOCKABLE],
     wait: 4,
     finish: c => c.mode.academyFinish()
@@ -346,16 +347,16 @@ export const LESSONS = [
 const SEC = n => `${Math.round(n)} SECONDS`;
 
 // What each kind of Hero ability does, for the pilot who has it and for one who meets it (sfheroabilities.js
-// SF_HERO_RULES). `d`: the ability as its game defines it, held to those rules.
+// SF_HERO_RULES). `d`: the ability as its game defines it, held to those rules; `n`: its name.
 const ABILITY = {
-  INVULNERABILITY: { mine: d => `SHOTS DO NOT HURT YOU FOR ${SEC(d.duration)} · A CRASH STILL DOES`, foe: d => `SHOTS DO NOT HURT IT FOR ${SEC(d.duration)} · WAIT, THEN FIRE` },
-  POWER_TO_WEAPONS: { mine: d => `YOUR BLASTERS FIRE FASTER FOR ${SEC(d.duration)}`, foe: d => `ITS BLASTERS FIRE FASTER FOR ${SEC(d.duration)} · STAY BEHIND IT` },
-  TURBO: { mine: d => `YOU FLY FASTER FOR ${SEC(d.duration)}`, foe: d => `IT FLIES FASTER FOR ${SEC(d.duration)} · KEEP IT IN SIGHT` },
-  STEALTH: { mine: () => 'YOU ARE HIDDEN UNTIL YOU FIRE', foe: () => 'IT IS HIDDEN UNTIL IT FIRES' },
-  HARMONIC_BOMB: { mine: () => 'IT DAMAGES EVERY ENEMY NEAR YOU', foe: () => 'IT DAMAGES ANYONE CLOSE BEHIND · KEEP YOUR DISTANCE' },
-  SENSOR_JAMMING: { mine: d => `NOTHING CAN LOCK ON TO YOU FOR ${SEC(d.duration)}`, foe: () => 'IT BREAKS TORPEDO LOCKS · USE YOUR BLASTERS' },
-  CORRUPT_SYSTEMS: { mine: () => 'IT DRAINS YOUR TARGET\'S SHIELDS', foe: () => 'IT DRAINS YOUR SHIELDS · BREAK AWAY' },
-  LUCKY_SHOT: { mine: () => 'ONE SHOT AS STRONG AS TWO TORPEDOES', foe: () => 'ONE SHOT AS STRONG AS TWO TORPEDOES · KEEP TURNING' }
+  INVULNERABILITY: { mine: d => `SHOTS DO NOT HURT YOU FOR ${SEC(d.duration)}`, foe: (n, d) => `STOP FIRING WHEN IT USES ${n} · IT LASTS ${SEC(d.duration)}` },
+  POWER_TO_WEAPONS: { mine: d => `YOUR BLASTERS FIRE FASTER FOR ${SEC(d.duration)}`, foe: (n, d) => `STAY BEHIND IT · ${n} SPEEDS UP ITS BLASTERS FOR ${SEC(d.duration)}` },
+  TURBO: { mine: d => `YOU FLY FASTER FOR ${SEC(d.duration)}`, foe: (n, d) => `BOOST TO KEEP UP · ${n} LASTS ${SEC(d.duration)}` },
+  STEALTH: { mine: () => 'YOU ARE HIDDEN UNTIL YOU FIRE', foe: n => `WATCH FOR ITS SHOTS · ${n} HIDES IT UNTIL IT FIRES` },
+  HARMONIC_BOMB: { mine: () => 'IT DAMAGES EVERY ENEMY NEAR YOU', foe: n => `KEEP YOUR DISTANCE · ITS ${n} HITS CRAFT CLOSE BEHIND` },
+  SENSOR_JAMMING: { mine: d => `NOTHING CAN LOCK ON TO YOU FOR ${SEC(d.duration)}`, foe: n => `USE YOUR BLASTERS · ${n} BREAKS TORPEDO LOCKS` },
+  CORRUPT_SYSTEMS: { mine: () => "IT DRAINS YOUR TARGET'S SHIELDS", foe: n => `BREAK AWAY WHEN IT USES ${n} · IT DRAINS YOUR SHIELDS` },
+  LUCKY_SHOT: { mine: () => `IT HITS LIKE ${SF_CRIT_TORPEDOES} TORPEDOES`, foe: n => `KEEP TURNING · ${n} HITS LIKE ${SF_CRIT_TORPEDOES} TORPEDOES` }
 };
 const abilityName = st => String(st.def.label || st.def.kind).toUpperCase();
 
@@ -363,10 +364,10 @@ const abilityName = st => String(st.def.label || st.def.kind).toUpperCase();
 // drone to aim it at.
 const abilityLesson = n => ({
   id: 'ability' + (n + 1),
-  title: c => abilityName(heroAbilities(c.lead)[n]),
+  title: c => `USE ${abilityName(heroAbilities(c.lead)[n])}`,
   text: c => {
     const st = heroAbilities(c.lead)[n];
-    return `${st.def.target === 'unit' ? '{FLIGHT_TARGET} TARGETS THE DRONE · GET CLOSE AND PRESS' : 'PRESS'} {FLIGHT_HERO_ABILITY} · ${ABILITY[st.def.kind].mine(st.def)}`;
+    return `${st.def.target === 'unit' ? 'TARGET THE DRONE, GET CLOSE AND PRESS' : 'PRESS'} {FLIGHT_HERO_ABILITY} · ${ABILITY[st.def.kind].mine(st.def)}`;
   },
   uses: ['FLIGHT_HERO_ABILITY'],
   needs: c => !!heroAbilities(c.lead)[n],
@@ -389,9 +390,9 @@ const abilityLesson = n => ({
 
 // Fighter Types: one craft of each role, launched as its lesson starts.
 const ROLE_WORDS = {
-  interceptor: { title: 'INTERCEPTOR', text: 'FAST AND LIGHT · BEST AGAINST FIGHTERS AND BOMBERS' },
-  multirole: { title: 'MULTIROLE FIGHTER', text: 'GOOD AGAINST BOTH CRAFT AND SHIPS' },
-  bomber: { title: 'BOMBER', text: 'SLOW, WITH THE MOST TORPEDOES · BEST AGAINST SHIPS' }
+  interceptor: { title: 'FLY AN INTERCEPTOR', text: 'FAST, FOR SHOOTING DOWN CRAFT' },
+  multirole: { title: 'FLY A MULTIROLE FIGHTER', text: 'FOR CRAFT AND SHIPS ALIKE' },
+  bomber: { title: 'FLY A BOMBER', text: 'SLOW, FOR DESTROYING SHIPS' }
 };
 const flyRole = role => ({
   id: role,
@@ -422,13 +423,13 @@ export const PART_LESSONS = {
     {
       id: 'heroes',
       title: 'HEROES AND VILLAINS',
-      text: c => `HEROES HAVE FAR STRONGER HULLS THAN OTHER CRAFT · YOUR HERO: ${c.mode.academyCraftName()}`,
+      text: c => `YOU ARE FLYING ${c.mode.academyCraftName()} · ${c.mode.academyHeroHull()} TIMES A FIGHTER'S HULL`,
       wait: 7
     },
     {
       id: 'cost',
-      title: 'GETTING A HERO',
-      text: c => `KILLS AND DAMAGE EARN BATTLE POINTS (BP) · A HERO COSTS ${c.mode.academyHeroCost()} BP IN THE HANGAR · ONE A SIDE AT A TIME`,
+      title: 'EARN YOUR HERO',
+      text: c => `SCORE ${c.mode.academyHeroCost()} BATTLE POINTS (BP) · THEN PICK A HERO IN THE HANGAR`,
       wait: 10
     },
     abilityLesson(0),
@@ -436,15 +437,15 @@ export const PART_LESSONS = {
     abilityLesson(2),
     {
       id: 'recharge',
-      title: 'RECHARGE',
-      text: c => `AN ABILITY TAKES TIME TO RECHARGE · THE HUD COUNTS IT DOWN`,
+      title: 'LET IT RECHARGE',
+      text: c => `READY AGAIN IN ${SEC(heroAbilities(c.lead)[0].def.recharge)}`,
       needs: c => !!heroAbilities(c.lead)[0],
       wait: 6
     },
     {
       id: 'villain',
-      title: 'ENEMY HERO',
-      text: c => `THE NEWS AT THE TOP LEFT NAMES EACH HERO THAT ARRIVES · {FLIGHT_TARGET} TARGETS ${c.mode.academyFoeName()}`,
+      title: 'TARGET THE ENEMY HERO',
+      text: c => `AIM AT ${c.mode.academyFoeName()} AND PRESS {FLIGHT_TARGET}`,
       uses: [['FLIGHT_TARGET', 'FLIGHT_NEAREST', 'FLIGHT_TARGET_CYCLE']],
       needs: c => c.mode.academyHasFoe(),
       start: c => c.mode.academySpawnFoe(),
@@ -455,22 +456,22 @@ export const PART_LESSONS = {
       title: 'SHOOT DOWN THE HERO',
       text: c => {
         const st = heroAbilities(c.mode.academyFoe)[0];
-        return st ? `${abilityName(st)}: ${ABILITY[st.def.kind].foe(st.def)}` : 'STAY BEHIND IT AND KEEP FIRING · STOP BEFORE YOUR BLASTERS OVERHEAT';
+        return st ? ABILITY[st.def.kind].foe(abilityName(st), st.def) : `${AT_RING} · STOP BEFORE YOUR BLASTERS OVERHEAT`;
       },
       needs: c => c.mode.academyHasFoe(),
       start: c => c.mode.academySpawnFoe(),
       done: c => !c.mode.academyFoe
     },
     // (a side with no Hero to meet: a drone)
-    { id: 'drone', title: 'SHOOT DOWN THE DRONE', text: 'AIM AT THE RING AHEAD OF THE DRONE', needs: c => !c.mode.academyHasFoe(), start: c => c.mode.academySpawnDrone(), ...droneDown },
-    { id: 'end', title: 'TRAINING COMPLETE', text: 'SAVE YOUR BATTLE POINTS FOR A HERO', wait: 5, finish: c => c.mode.academyFinish() }
+    { id: 'drone', title: 'SHOOT DOWN THE DRONE', text: AT_RING, needs: c => !c.mode.academyHasFoe(), start: c => c.mode.academySpawnDrone(), ...droneDown },
+    { id: 'end', title: 'TRAINING COMPLETE', text: 'SAVE YOUR BP FOR A HERO', wait: 5, finish: c => c.mode.academyFinish() }
   ],
   types: [
     flyRole('interceptor'),
     withRole('interceptor', {
       id: 'catch',
-      title: 'CATCH THE DRONE',
-      text: 'HOLD {FLIGHT_BOOST} TO CATCH UP WITH THE DRONE · SHOOT IT DOWN',
+      title: 'SHOOT DOWN THE DRONE',
+      text: `HOLD {FLIGHT_BOOST} TO CATCH UP · ${AT_RING}`,
       start: c => c.mode.academySpawnDrone(DRONE_FAST),
       ...droneDown
     }),
@@ -478,25 +479,25 @@ export const PART_LESSONS = {
     withRole('multirole', {
       id: 'fighter',
       title: 'SHOOT DOWN THE DRONE',
-      text: 'AIM AT THE RING AHEAD OF THE DRONE · SHOOT IT DOWN',
+      text: AT_RING,
       start: c => c.mode.academySpawnDrone(DRONE_EVEN),
       ...droneDown
     }),
     withRole('multirole', {
       id: 'strike',
-      title: 'NOW THE SHIP',
-      text: '{FLIGHT_TARGET} TARGETS THE SHIP · {FLIGHT_HARDPOINT} PICKS A HARDPOINT · DESTROY ONE',
+      title: 'DESTROY A HARDPOINT',
+      text: SHIP_HARDPOINT,
       start: (c, s) => (s.lost = deadHardpoints(c.target)),
       done: (c, s) => !guns(c.target) || deadHardpoints(c.target) > s.lost
     }),
     flyRole('bomber'),
     withRole('bomber', {
       id: 'run',
-      title: c => (isMissile(c) ? 'MISSILE RUN' : 'TORPEDO RUN'),
+      title: 'DESTROY TWO HARDPOINTS',
       text: c =>
         isMissile(c)
-          ? '{FLIGHT_HARDPOINT} PICKS A HARDPOINT · AIM AND FIRE MISSILES WITH {ALT_FIRE} · DESTROY TWO'
-          : '{FLIGHT_HARDPOINT} PICKS A HARDPOINT · HOLD IT IN YOUR SIGHTS TO LOCK ON · FIRE WITH {ALT_FIRE} · DESTROY TWO',
+          ? 'PICK ONE WITH {FLIGHT_HARDPOINT} · AIM AT IT AND PRESS {ALT_FIRE}'
+          : 'PICK ONE WITH {FLIGHT_HARDPOINT} · AIM AT IT UNTIL THE TORPEDO LOCKS, THEN PRESS {ALT_FIRE}',
       needs: c => starfighterCapabilities(c.lead).canTorp,
       start: (c, s) => {
         s.lost = deadHardpoints(c.target);
@@ -512,20 +513,20 @@ export const PART_LESSONS = {
     withRole('bomber', {
       id: 'bombard',
       title: 'DESTROY A HARDPOINT',
-      text: '{FLIGHT_TARGET} TARGETS THE SHIP · {FLIGHT_HARDPOINT} PICKS A HARDPOINT · DESTROY ONE',
+      text: SHIP_HARDPOINT,
       needs: c => !starfighterCapabilities(c.lead).canTorp,
       start: (c, s) => (s.lost = deadHardpoints(c.target)),
       done: (c, s) => !guns(c.target) || deadHardpoints(c.target) > s.lost
     }),
-    { id: 'end', title: 'TRAINING COMPLETE', text: 'PICK YOUR CRAFT FOR THE JOB IN THE HANGAR', wait: 5, finish: c => c.mode.academyFinish() }
+    { id: 'end', title: 'TRAINING COMPLETE', text: 'PICK THE RIGHT CRAFT IN THE HANGAR', wait: 5, finish: c => c.mode.academyFinish() }
   ],
   practice: [
-    { id: 'practice', title: 'TARGET PRACTICE', text: 'SHOOT DOWN THE DRONES · THEIR COLOUR SHOWS HOW WELL THEY FLY', wait: 8 },
+    { id: 'practice', title: 'SHOOT DOWN THE DRONES', text: 'GREEN IS EASY, YELLOW MEDIUM, ORANGE HARD, RED HARDCORE', wait: 8 },
     {
       id: 'tally',
-      title: 'YOUR TALLY',
-      text: 'YOUR KILLS AND ACCURACY ARE AT THE TOP · OPEN THE MENU WITH {=ESC} AND QUIT TO FINISH',
-      padText: 'YOUR KILLS AND ACCURACY ARE AT THE TOP · OPEN THE MENU WITH {=LB + MENU} AND QUIT TO FINISH',
+      title: 'QUIT WHEN YOU ARE DONE',
+      text: 'OPEN THE MENU WITH {=ESC} AND PICK QUIT · YOUR KILLS ARE AT THE TOP',
+      padText: 'OPEN THE MENU WITH {=LB + MENU} AND PICK QUIT · YOUR KILLS ARE AT THE TOP',
       wait: 9
     }
   ]

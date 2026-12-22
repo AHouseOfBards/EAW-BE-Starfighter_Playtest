@@ -14,7 +14,7 @@ export const ACADEMY_PARTS = [
   {
     id: 'basic',
     label: 'Basic Training',
-    about: 'Learn to fly, one control at a time.',
+    about: 'Learn the controls, then destroy a hardpoint and shoot down a drone.',
     craft: 'plan',
     ship: true,
     locked: true
@@ -22,14 +22,14 @@ export const ACADEMY_PARTS = [
   {
     id: 'heroes',
     label: 'Heroes and Villains',
-    about: 'Fly a Hero, use its ability, then shoot down an enemy Hero.',
+    about: 'Fly a Hero, then shoot down an enemy Hero.',
     craft: 'hero',
     alone: true
   },
   {
     id: 'types',
     label: 'Fighter Types',
-    about: 'Fly an interceptor, a multirole fighter and a bomber, each at what it does best.',
+    about: 'Fly an interceptor, a multirole fighter and a bomber against the targets they are best at.',
     craft: 'roles',
     ship: true,
     alone: true
@@ -37,7 +37,7 @@ export const ACADEMY_PARTS = [
   {
     id: 'practice',
     label: 'Target Practice',
-    about: 'Shoot down four drones, each flown at a different AI skill, for as long as you like.',
+    about: 'Pick any craft and shoot down drones that fly like Easy, Medium, Hard and Hardcore pilots.',
     craft: 'hangar',
     alone: true,
     endless: true
@@ -47,12 +47,12 @@ export const ACADEMY_PARTS = [
 // The roles Fighter Types flies, in turn (the Hangar's kinds of craft).
 export const ACADEMY_ROLES = ['interceptor', 'multirole', 'bomber'];
 
-// Target Practice's drones: the AI skill each is flown at (sfdifficulty.js), and its name and colour on the HUD.
+// Target Practice's drones: the AI skill each is flown at (sfdifficulty.js), its name on the end screen, and its label and colour on the HUD.
 export const ACADEMY_DRONES = [
-  { skill: 'easy', label: 'EASY', color: '#7dff9c' },
-  { skill: 'medium', label: 'MEDIUM', color: '#ffd84a' },
-  { skill: 'hard', label: 'HARD', color: '#ff9a3c' },
-  { skill: 'hardcore', label: 'HARDCORE', color: '#ff5a5a' }
+  { skill: 'easy', name: 'Easy', label: 'EASY', color: '#7dff9c' },
+  { skill: 'medium', name: 'Medium', label: 'MEDIUM', color: '#ffd84a' },
+  { skill: 'hard', name: 'Hard', label: 'HARD', color: '#ff9a3c' },
+  { skill: 'hardcore', name: 'Hardcore', label: 'HARDCORE', color: '#ff5a5a' }
 ];
 
 // The part of this id (Basic Training for any other).

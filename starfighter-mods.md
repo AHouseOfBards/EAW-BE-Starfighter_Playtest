@@ -469,7 +469,7 @@ damage.
   whose XML only lists `Proj_Ship_Proton_Rocket`). A missile craft matches `MISSILE`, falling back to
   `Proj_Ship_Concussion_Missile`, `Proj_Ship_Concussion_Missile_Bossk` or `Proj_Ship_Proton_Torpedo_Light`. Follow
   `starfighter-hud.md`'s weapon words in Hangar descriptions and HUD text: `blasters` for a craft's main weapons,
-  `torpedo` for its tracking anti-ship weapon (including mod proton rockets), `missile` for dumbfire concussion
+  `torpedo` for its tracking anti-ship weapon (including mod proton rockets), `missile` for concussion
   missiles, `bomb` for mod proton bombs, and `ship weapons` for fleet ships. The description, flight, damage and count
   must all agree.
 - **Torpedoes and bombs go through shields, missiles and rockets don't.** `craftShields()` in `sfordnance.js` decides
@@ -477,8 +477,9 @@ damage.
   shots from a plain hardpoint too, such as a mod's wrist rockets (`Proj_Wrist_rocket`) or speeder bombs
   (`Proj_Speeder_Bomb_Concussion`): `armOrdnance()` and `launchPoint()` in `sim.js` both use it. Ships' ordnance, and
   every shot outside the Starfighter modes, keep the game's setting.
-- **Missiles are dumbfire.** A pilot's missiles and an AI pilot's missiles fly straight. A pilot's torpedo homes only
-  after a lock (two seconds on a craft, the profile's `torpLockTime` on a ship); without one it is dumbfire too.
+- **Missiles need no lock.** A missile flies straight, and tracks only what is within 6 degrees of dead ahead (`TRACK` in
+  `sfordnance.js`), from a pilot or an AI pilot. A pilot's torpedo homes only after a lock (two seconds on a craft, the
+  profile's `torpLockTime` on a ship); without one it is dumbfire.
 - **A locked hit damages the locked system.** A homing torpedo fired at a locked hardpoint hits that hardpoint. A
   missile fired with a hardpoint locked carries it (`lockHp`) and damages it if it hits that ship, wherever it lands.
 - **A hit near a key system with no mesh damages it.** A craft's shot that strikes a Deep Strike target, neither aimed

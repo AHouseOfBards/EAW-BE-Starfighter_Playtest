@@ -22,9 +22,9 @@ export function academyNextSetup(setup, id) {
 export function academyCards(part, has = academyHas) {
   const next = nextAcademyPart(part.id, has);
   return [
-    ...(next ? [{ id: next.id, head: 'NEXT', name: next.label }] : []),
-    { id: part.id, head: 'AGAIN', name: part.label },
-    { id: null, head: 'LEAVE', name: 'Starfighter Command' }
+    ...(next ? [{ id: next.id, head: 'Next part', name: next.label }] : []),
+    { id: part.id, head: 'Fly again', name: part.label },
+    { id: null, head: 'Leave', name: 'Starfighter Command' }
   ];
 }
 
@@ -48,12 +48,12 @@ function cardPicture(id) {
 function tallyTable(T) {
   const cell = 'style="text-align:center;font-size:calc(20 * var(--sbf-u));font-family:Consolas,monospace;font-weight:800;';
   const cols = [
-    ...ACADEMY_DRONES.map(d => [`${d.label} KILLS`, T.kills[d.skill], d.color]),
-    ['ACCURACY', `${academyAccuracy(T)}%`, '#e6dec8'],
-    ['TIME ON TARGET', clockText(Math.round(T.onTarget)), '#e6dec8']
+    ...ACADEMY_DRONES.map(d => [`${d.name} kills`, T.kills[d.skill], d.color]),
+    ['Accuracy', `${academyAccuracy(T)}%`, '#e6dec8'],
+    ['Time on target', clockText(Math.round(T.onTarget)), '#e6dec8']
   ];
   return `<div class="eaw-well"><table class="eaw-table">
-    <thead><tr>${cols.map(([name]) => `<th style="text-align:center;">${name}</th>`).join('')}</tr></thead>
+    <thead><tr>${cols.map(([name]) => `<th style="text-align:center;text-transform:none;">${name}</th>`).join('')}</tr></thead>
     <tbody><tr>${cols.map(([, v, color]) => `<td ${cell}color:${color};">${v}</td>`).join('')}</tr></tbody>
   </table></div>`;
 }
@@ -76,8 +76,8 @@ export function showAcademyEnd(game) {
     'background:radial-gradient(ellipse at center, rgba(6,9,14,0.42) 0%, rgba(2,4,8,0.78) 100%)';
   el.innerHTML = `<div class="eaw-frame"><div class="eaw-inner">
     <div class="eaw-banner">
-      <div style="font-size:calc(26 * var(--sbf-u));font-weight:900;letter-spacing:0.14em;text-transform:uppercase;color:#f2cf68;${EDGE}">${esc(part.label)}${part.endless ? '' : ' complete'}</div>
-      <div style="font-size:calc(12 * var(--sbf-u));color:#d6c79c;letter-spacing:0.1em;margin-top:calc(5 * var(--sbf-u));${EDGE}">FLIGHT ACADEMY</div>
+      <div style="font-size:calc(26 * var(--sbf-u));font-weight:900;letter-spacing:0.08em;color:#f2cf68;${EDGE}">${esc(part.label)}${part.endless ? '' : ' complete'}</div>
+      <div style="font-size:calc(12 * var(--sbf-u));color:#d6c79c;letter-spacing:0.1em;margin-top:calc(5 * var(--sbf-u));${EDGE}">Flight Academy</div>
     </div>
     ${mode.academyScore ? tallyTable(mode.academyScore) : ''}
     <div class="eaw-map-grid" style="grid-template-columns:repeat(${cards.length}, minmax(0, 1fr));${cards.length < 3 ? 'width:67%;margin:0 auto;' : ''}">
@@ -85,7 +85,7 @@ export function showAcademyEnd(game) {
         .map((c, i) => {
           const pic = c.id ? cardPicture(c.id) : '';
           return `<button class="eaw-map-card" data-sf-nav="${i}" data-academy="${c.id || 'leave'}">
-            <div class="eaw-map-thumb">${pic ? `<img src="${pic}" alt="" draggable="false" style="object-fit:contain" />` : `<span style="font-size:calc(12 * var(--sbf-u));color:#a5966a;letter-spacing:0.12em;">MENU</span>`}</div>
+            <div class="eaw-map-thumb">${pic ? `<img src="${pic}" alt="" draggable="false" style="object-fit:contain" />` : `<span style="font-size:calc(12 * var(--sbf-u));color:#a5966a;letter-spacing:0.12em;">Menu</span>`}</div>
             <span style="display:flex;align-items:center;gap:calc(6 * var(--sbf-u));font-size:calc(10 * var(--sbf-u));font-weight:800;letter-spacing:0.1em;color:#f2cf68;${EDGE}">
               <span class="eaw-pip eaw-pip-amber" style="width:calc(6 * var(--sbf-u));height:calc(6 * var(--sbf-u));"></span>${c.head}</span>
             <span style="font-size:calc(13 * var(--sbf-u));font-weight:800;letter-spacing:0.04em;color:#f6e7c1;${EDGE}">${esc(c.name)}</span>
@@ -93,7 +93,7 @@ export function showAcademyEnd(game) {
         })
         .join('')}
     </div>
-    <span style="font-size:calc(10 * var(--sbf-u));color:#cbb87d;letter-spacing:0.08em;text-shadow:0 1px 1px #000;">D-PAD / ARROWS: SELECT · A / ENTER: CONFIRM</span>
+    <span style="font-size:calc(10 * var(--sbf-u));color:#cbb87d;letter-spacing:0.08em;text-shadow:0 1px 1px #000;">Select with the arrows or D-pad. Confirm with Enter or A.</span>
   </div></div>`;
   document.body.appendChild(el);
 
@@ -132,11 +132,15 @@ export function showAcademyEnd(game) {
   };
   addEventListener('keydown', onKey, true);
   btns.forEach((b, i) => {
-    // (only a mouse that moves: one left still from the flight sits under a card as the screen opens)
-    b.onmousemove = e => (e.movementX || e.movementY) && i !== at && focus(i);
+    b.onmousemove = () => i !== at && focus(i);
     b.onclick = () => pick(i);
   });
   focus(0);
+  // (the mouse does nothing till it moves: left still from the flight it sits on a card as the screen opens, its button
+  // perhaps still firing)
+  const grid = el.querySelector('.eaw-map-grid');
+  grid.style.pointerEvents = 'none';
+  el.onmousemove = e => (e.movementX || e.movementY) && (grid.style.pointerEvents = '');
   // The controller: D-pad or left stick, A or Start to pick, B to the way out. (Buttons held as it opens do nothing.)
   const held = { 0: true, 1: true, 9: true };
   let stickAt = 0;

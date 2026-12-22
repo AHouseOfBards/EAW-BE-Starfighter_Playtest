@@ -9,7 +9,7 @@ import { sfSource, SF_SOURCES, fleetForFaction, rosterForFaction } from './sffac
 import { normalizeSquadStats } from './sfstats.js';
 import { academyPart, ACADEMY_DRONES, ACADEMY_ROLES } from './sfacademyparts.js';
 import { heroAbilityKinds } from './sfheroabilities.js';
-import { starfighterCapabilities } from './sfdefs.js';
+import { starfighterCapabilities, starfighterProfileForType } from './sfdefs.js';
 import { playerLeadPoint } from './sfdogfightai.js';
 import { isGun } from './sfheat.js';
 
@@ -322,6 +322,14 @@ export const academyMethods = {
   academyHeroCost() {
     const { mySt } = this.academyParts();
     return Math.min(...rosterForFaction(sideOf(mySt)).filter(r => r.hero).map(r => r.bp)).toLocaleString('en-US');
+  },
+
+  // How many times the hull of the lessons' fighter the pilot's own craft has.
+  academyHeroHull() {
+    const { ps } = this.academyParts(),
+      hero = ps?.squad?.isSquad ? ps.squad.fighters[0] : ps?.squad,
+      own = starfighterProfileForType(db.type(leadType({ key: academyCraftKey(sideOf(this.academyParts().mySt)) })));
+    return Math.round((hero?.maxHealth || 0) / (own?.sfHull || 70));
   },
 
   // The name of the craft the pilot is flying, as the Hangar has it.

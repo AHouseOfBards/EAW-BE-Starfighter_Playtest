@@ -14,6 +14,8 @@ const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 const lessonHtml = words =>
   words
     .replace(/[&<>"]/g, ch => ESC[ch])
+    // (a line breaks after a separator, never before it)
+    .replaceAll(' · ', '\u00a0· ')
     .replaceAll(KEY_OPEN, '<b>')
     .replaceAll(KEY_CLOSE, '</b>');
 

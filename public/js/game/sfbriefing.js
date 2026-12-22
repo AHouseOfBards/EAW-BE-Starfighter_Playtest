@@ -38,9 +38,9 @@ const MODE_NAMES = { flash_action: 'Flash Action', bf2_fleet_battle: 'Fleet Batt
 export const BRIEFINGS = {
   // (Flight Academy's texts and title name no place: where the lessons are flown does not matter to them)
   flight_academy: [
-    'Learn to fly, one control at a time. Then put it all to use against a target ship and a drone fighter.',
-    'Each lesson teaches one control, and the next starts when you have used it. The last ones send you against a target ship and a drone fighter.',
-    'Take the lessons in order, one control each. Finish with a target ship and a drone fighter.'
+    'Learn the controls one at a time, then use them against a target ship and a drone fighter.',
+    'Use each control to move on to the next lesson. A target ship and a drone fighter are your last targets.',
+    'Learn to steer, target and fire, then shoot down a drone fighter.'
   ],
   flash_action: [
     '{Own} and {enemy} squadrons have met {near}. Win the opening dogfight to attack first, then destroy the enemy frigates and their flagship.',

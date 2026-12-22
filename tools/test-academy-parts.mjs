@@ -29,9 +29,9 @@ assert.equal(P.nextAcademyPart('practice', all), null);
 
 // The end screen: next (first, so picked), again, leave.
 const cards = id => E.academyCards(P.academyPart(id), all).map(c => [c.head, c.id]);
-assert.deepEqual(cards('basic'), [['NEXT', 'heroes'], ['AGAIN', 'basic'], ['LEAVE', null]]);
-assert.deepEqual(cards('types'), [['NEXT', 'practice'], ['AGAIN', 'types'], ['LEAVE', null]]);
-assert.deepEqual(cards('practice'), [['AGAIN', 'practice'], ['LEAVE', null]], 'nothing follows Target Practice');
+assert.deepEqual(cards('basic'), [['Next part', 'heroes'], ['Fly again', 'basic'], ['Leave', null]]);
+assert.deepEqual(cards('types'), [['Next part', 'practice'], ['Fly again', 'types'], ['Leave', null]]);
+assert.deepEqual(cards('practice'), [['Fly again', 'practice'], ['Leave', null]], 'nothing follows Target Practice');
 const was = { mapFile: 'M.TED', starfighterMode: 'flight_academy', sfOptions: { academy: 'basic' }, restore: {}, seed: 1, players: [1] };
 const next = E.academyNextSetup(was, 'heroes');
 assert.deepEqual([next.sfOptions, next.mapFile, next.starfighterMode, next.restore], [{ academy: 'heroes' }, 'M.TED', 'flight_academy', undefined]);
@@ -87,6 +87,7 @@ function page(id, over = {}) {
     academyCraftName: () => 'CRAFT',
     academyHeroCost: () => '2,200',
     academyFoeName: () => 'VILLAIN',
+    academyHeroHull: () => 7,
     academySpawnFoe: () => calls.push('foe'),
     academySpawnDrone: () => calls.push('drone'),
     academyRearm() {},
@@ -169,12 +170,15 @@ for (const id of ids) {
   const pg = page(id);
   pg.lead.abilities = Object.keys((await import('../public/js/game/sfheroabilities.js')).SF_HERO_RULES)
     .slice(0, 3)
-    .map(kind => ({ def: { kind, label: kind, duration: 4, sfHero: {} }, active: false, cooldown: 0 }));
+    .map(kind => ({ def: { kind, label: kind, duration: 4, recharge: 60, sfHero: {} }, active: false, cooldown: 0 }));
   const c = pg.lessons.context();
   for (const X of pg.lessons.lessons)
     for (const pad of [false, true]) {
       const t = (typeof X.title === 'function' ? X.title(c) : X.title) + L.lessonTextFor(X, c, pad);
       assert(!/undefined|NaN|\{|UNBOUND|—/.test(t), `${id} ${X.id}: ${t}`);
+      // (starfighter-hud.md: no exclamation marks, two facts to a card at most, and short)
+      const text = L.lessonTextFor(X, c, pad);
+      assert(!/!/.test(t) && text.split(' · ').length <= 2 && text.split(' ').length <= 20, `${id} ${X.id} breaks the writing guide: ${text}`);
     }
 }
 

@@ -127,14 +127,13 @@ two Heroes for 2,200 or 2,800 BP.
 
 Four parts, in any order. Finished ones get a tick in the menu.
 
-- **Basic Training:** learn how to fly, one control at a time, then use it all against a target ship and a drone
-  fighter.
-- **Heroes and Villains:** fly a Hero, use its abilities and shoot down an enemy Hero.
-- **Fighter Types:** fly an interceptor, a multirole fighter and a bomber, each at what it does best.
+- **Basic Training:** learn the controls one at a time, then use them against a target ship and a drone fighter.
+- **Heroes and Villains:** fly a Hero, then shoot down an enemy Hero.
+- **Fighter Types:** fly an interceptor, a multirole fighter and a bomber against the targets they are best at.
 - **Target Practice:** shoot at four drones that fly like Easy, Medium, Hard and Hardcore pilots. Your kills and
   accuracy are counted until you quit.
 
-At the end of a part, go on to the next one, fly it again or leave. Your craft cannot be destroyed in any of them.
+At the end of a part, go on to the next one, fly it again or leave.
 
 ### The three modes
 
