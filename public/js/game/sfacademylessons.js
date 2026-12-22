@@ -122,7 +122,7 @@ export const canDo = (L, pad = false) => (L.uses || []).every(id => (Array.isArr
 export const LESSONS = [
   {
     id: 'welcome',
-    title: 'LEARN TO FLY',
+    title: 'WELCOME TO FLIGHT ACADEMY',
     text: '',
     wait: 4
   },
