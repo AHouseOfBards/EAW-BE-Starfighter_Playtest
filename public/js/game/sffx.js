@@ -252,7 +252,10 @@ export class SfFx {
       t = age / life,
       swell = 1 - Math.exp(-age * 4.5),
       near = px > 14,
-      puffs = near ? (big ? 14 : 9) : 4;
+      // (a great blast is many small balls of fire, not a few stretched ones)
+      great = near && size > 220,
+      fine = great ? 0.62 : 1,
+      puffs = great ? 32 : near ? (big ? 14 : 9) : 4;
     // the flash
     if (age < 0.16) {
       const k = 1 - age / 0.16;
@@ -263,13 +266,13 @@ export class SfFx {
       const a = grain(i, 1, seed) * TAU,
         u = grain(i, 2, seed) * 2 - 1,
         w = Math.sqrt(1 - u * u),
-        far = size * (0.25 + 0.85 * grain(i, 3, seed)) * swell,
+        far = size * (0.25 + (great ? 1 : 0.85) * grain(i, 3, seed)) * swell,
         px1 = x + Math.cos(a) * w * far,
         py1 = y + Math.sin(a) * w * far,
         pz1 = z + u * far,
         // (each folds over at its own pace, and some burn out sooner)
         q = Math.min(1, t * (0.8 + 0.9 * grain(i, 4, seed))),
-        s = size * (0.3 + 0.3 * grain(i, 5, seed)) * (0.45 + 0.75 * swell + 0.35 * t),
+        s = size * fine * (0.3 + 0.3 * grain(i, 5, seed)) * (0.45 + 0.75 * swell + 0.35 * t),
         spin = grain(i, 6, seed) * TAU + (grain(i, 7, seed) - 0.5) * 1.2 * age,
         burn = (1 - step(0.18, 0.62, q)) * Math.min(1, age * 14);
       // smoke: comes up as the fire dies, brown at first, then grey
