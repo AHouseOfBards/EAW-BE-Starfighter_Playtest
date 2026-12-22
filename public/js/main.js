@@ -71,6 +71,7 @@ import { BenchOverlay } from './benchoverlay.js';
 import { texturesReady, eachTextureReady, loadTexture, textureBytes, dxtSupported, releaseKeptPictures } from './dds.js';
 import { loadParticles } from './particles.js';
 import { Advisor } from './game/advisor.js';
+import { hostMenu } from './game/sfhost.js';
 import { FrontEnd } from './game/frontend.js';
 import { InstantBattle, placeInstantBattle, shipsOf, pickName, leftOutOfInstant } from './game/instantbattle.js';
 import { openInstantBattle } from './game/instantmenu.js';
@@ -4224,7 +4225,7 @@ async function startFrontEnd(mapFile, { lobby, instant, sandbox, multiplayer, ac
     sandbox: cancel => sandbox(cancel),
     multiplayer,
     start,
-    leave: () => leaveTo('index.html')
+    leave: () => leaveTo(hostMenu() || 'index.html')
   }));
   if (!(await front.open())) return false;
   hideSplash();

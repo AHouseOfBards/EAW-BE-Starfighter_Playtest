@@ -22,7 +22,9 @@ export function skirmishCreditRange() {
 }
 const POP_MAX = 10000,
   POP_STEP = 50,
-  SETUP_KEY = 'swr-skirmish-setup';
+  SETUP_KEY = 'swr-skirmish-setup',
+  // (the Starfighter modes' own: Skirmish drops a setup with their game types and AI players)
+  SF_SETUP_KEY = 'swr-sf-setup';
 const KINDS = ['you', 'closed', 'easy', 'medium', 'hard'];
 const MAX_TEAMS = 10;
 export const SPECTATOR_TEAM = -1;
@@ -32,9 +34,9 @@ export const listingNote = (ok, why) =>
     ? 'The game is on the game list again.'
     : `The game could not be put on the game list${why ? ' (' + why.replace(/\.$/, '') + ')' : ''}. Players can still join with the invite link or the join code.`;
 
-const loadSetup = () => {
+const loadSetup = sf => {
   try {
-    return JSON.parse(localStorage.getItem(SETUP_KEY) || 'null');
+    return JSON.parse((sf && localStorage.getItem(SF_SETUP_KEY)) || localStorage.getItem(SETUP_KEY) || 'null');
   } catch {
     return null;
   }
@@ -55,9 +57,9 @@ export const loadSpaceBfPref = () => {
   } catch {}
   return false;
 };
-const saveSetup = setup => {
+const saveSetup = (setup, sf) => {
   try {
-    localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
+    localStorage.setItem(sf ? SF_SETUP_KEY : SETUP_KEY, JSON.stringify(setup));
   } catch {}
 };
 
@@ -136,7 +138,7 @@ export async function openLobby({
   const layout = battlefrontLayout((await loadDialogs())?.dialogs.get(dialogId), skirmishLists);
   const dlg = await openDialog(dialogId, { modal: false, ...layout });
   if (!dlg) return false;
-  const saved = loadSetup() || {};
+  const saved = loadSetup(only) || {};
   const dynamic = maps.filter(isDynamic),
     official = { space: maps.filter(m => !isDynamic(m)), land: landMaps };
   const listFor = (custom, mode) =>
@@ -526,7 +528,7 @@ export async function openLobby({
       dsRole: st.dsRole,
       ...sfOptionsIn(st),
       slots: slots.map(({ kind, team, color, auto }) => ({ kind, team, color, auto }))
-    });
+    }, only);
   dlg.on('IDC_SELECT_OPTIONS', async () => {
     if (await advancedOptions(st)) remember();
   });

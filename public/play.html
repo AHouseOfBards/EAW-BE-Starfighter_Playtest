@@ -76,7 +76,7 @@
           if (tries === 0) location.reload();
           else if (tries === 1)
             Promise.resolve(navigator.serviceWorker?.getRegistrations())
-              .then(list => Promise.all((list || []).map(r => r.unregister())))
+              .then(list => Promise.all((list || []).filter(r => r.scope === new URL('./', location.href).href).map(r => r.unregister())))
               .catch(() => {})
               .then(() => location.reload());
           else {
