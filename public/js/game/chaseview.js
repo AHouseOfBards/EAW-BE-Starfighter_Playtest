@@ -5,6 +5,7 @@ import { keysOf, keyName } from './keybinds.js';
 import { sbfLog } from './sflog.js';
 import { CockpitView } from './sfcockpitview.js';
 import { isFlightView } from './sfcinecams.js';
+import { slipTunnel } from './sfslipspace.js';
 
 const BLEND = 0.9;
 const LOOK = 0.0025;
@@ -1307,6 +1308,7 @@ export class ChaseView {
       const rearCap = new THREE.Mesh(capGeo.clone().scale(1, 1, -1), capMat);
       rearCap.frustumCulled = false;
       group.add(cylMesh, capMesh, rearMesh, rearCap);
+      slipTunnel([mat, rearMat], capMat); // (a source whose ships jump another way: sfslipspace.js)
       group.userData = { mat, capMat, rearMat };
       this.hyperTunnel = group;
       scene.add(group);
