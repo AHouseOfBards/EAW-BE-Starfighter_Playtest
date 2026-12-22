@@ -30,6 +30,8 @@ function optionsColumn(def, frameBackground) {
   return { tweaks, placed: new Map(moved.map(c => [c.id, { ...c, y: c.y - step }])), replaces: null };
 }
 
+// The least share of its own step a main menu's column may be spread at to take one more button.
+const ROOMY = 0.9;
 // Starfighter Command's button on the main menu goes under Multiplayer, in the column's own step. Everything above it
 // (the column's top, the menu's title and emblem) moves up a step, so the bottom of the menu stays where the game put it
 // on any screen, and buttons a mod adds lower down (Thrawn's Revenge's Game Credits) keep their places.
@@ -46,6 +48,16 @@ function mainColumn(def) {
     .filter(d => d > 0);
   const step = gaps.length ? Math.min(...gaps) : 36;
   const button = { x: mp.x, y: mp.y, w: mp.w, h: mp.h || 22, skin: mp.id };
+  // A column with a wider gap in it has room for one more where it stands (Humanity's Retaliation's, whose art draws a
+  // frame round it: moved up, its first button would leave the frame). It keeps its top and bottom, and all its buttons
+  // share that height evenly.
+  const top = column[0].y,
+    even = (column.at(-1).y - top) / column.length;
+  if (even >= step * ROOMY) {
+    const at = column.indexOf(mp),
+      y = i => Math.round(top + even * i);
+    return { button: { ...button, y: y(at + 1) }, placed: new Map(column.map((c, i) => [c.id, { ...c, y: y(i > at ? i + 1 : i) }])) };
+  }
   const placed = new Map(controls.filter(c => c.id !== 'IDC_MENU_PETRO_LOGO' && c.x >= 0 && c.y <= mp.y).map(c => [c.id, { ...c, y: c.y - step }]));
   return { button, placed };
 }
