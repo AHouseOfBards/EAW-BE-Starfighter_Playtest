@@ -1636,14 +1636,14 @@ export const SF_SOURCES = {
     // effectScale: lights drawn smaller than the mod has them (sfcraftlook.js). Its craft's running lights and engine
     // glows are as large as the craft, for a camera far above: at a pilot's distance they flood the view.
     effectScale: [
-      [/NAVLIGHT/i, 0.12],
+      [/NAVLIGHT/i, 0.05],
       [/COVIE_SERENGINE|BANSHEE_ENGINE/i, 0.4],
       [/UNSC_FIGHTERENGINES/i, 0.6]
     ],
     // craftLooks: a craft's hull tone and engine color, by model file (sfcraftlook.js). The Sabre's pale plates are lit
     // to plain white by these maps: Reach's is dark gunmetal.
     craftLooks: [
-      [/UNSC_SABRE/i, { tone: 0.2, glow: 0, engine: [1, 0.6, 0.28] }],
+      [/UNSC_SABRE/i, { tone: 0.16, glow: 0, engine: [1, 0.6, 0.28] }],
       [/UNSC_(SHORTSWORD|LONGSWORD)/i, { tone: 0.55, glow: 0.3, engine: [1, 0.6, 0.28] }],
       [/^UNSC/i, { engine: [1, 0.6, 0.28] }],
       [/^COVN/i, { engine: [0.5, 0.42, 1] }]

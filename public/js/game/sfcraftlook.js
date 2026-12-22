@@ -17,22 +17,32 @@ export function craftLook(type) {
   return type._sfLook;
 }
 
-// Tones a craft's hull, once: `tone` is the share of the light its plates return, `glow` the share of their own light.
-// (materials are shared by every craft of the model, so each is marked as it is done)
+// Tones a craft's hull: `tone` is the share of the light its plates return, `glow` the share of their own light.
+// Materials are shared by the craft of a model, so each is marked as it is done. The craft's model, and the mod's own
+// shader on it, can come after the craft itself, so a craft is looked at again until the shader is there.
 const toned = new WeakSet();
+const looks = new WeakMap();
+const TRIES = 600;
 export function toneCraft(u) {
   if (toned.has(u)) return;
-  toned.add(u);
   const look = u.isFighter && craftLook(u.type);
-  if (!look || look.tone === undefined) return;
+  const tries = (looks.get(u) || 0) + 1;
+  if (!look || look.tone === undefined || tries > TRIES) return void toned.add(u);
+  looks.set(u, tries);
   u.obj?.traverse(o => {
     for (const m of [o.material].flat()) {
       const U = m?.uniforms;
-      if (!U?.diffuse?.value?.isColor || !U.emissive || toned.has(m) || m.userData.additive) continue;
-      toned.add(m);
-      U.diffuse.value.multiplyScalar(look.tone);
-      U.emissive.value.multiplyScalar(look.glow ?? 1);
-      U.specular?.value?.multiplyScalar(look.tone);
+      if (!U || m.userData.additive) continue;
+      if (m.userData.modEffect && U.lightScale) toned.add(u);
+      else if (!U.diffuse?.value?.isColor || !U.emissive) continue;
+      if (toned.has(U)) continue;
+      toned.add(U);
+      if (U.lightScale) U.lightScale.value.set(look.tone, look.tone, look.tone, 1);
+      else {
+        U.diffuse.value.multiplyScalar(look.tone);
+        U.emissive.value.multiplyScalar(look.glow ?? 1);
+        U.specular?.value?.multiplyScalar(look.tone);
+      }
     }
   });
 }

@@ -123,7 +123,7 @@ function draw(q, open, power, sp, bolts, lit) {
       turn += (hash(beat * 2 + i * 3 + j * 17) - 0.5) * 0.4;
     }
   }
-  if (lit) lit.add(q.x, q.y, q.z, Math.max(400, r * 3), cr, cg, cb, 1.2 * a);
+  if (lit) lit.add(q.x, q.y, q.z, Math.max(400, r * 3), cr, cg, cb, 0.7 * a);
 }
 
 // The pilot's own ride in: the tunnel round their craft (chaseview.js, which times it) becomes the dark of slipspace,
