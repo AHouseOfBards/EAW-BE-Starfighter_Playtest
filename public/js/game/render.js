@@ -67,6 +67,7 @@ import { BACKDROP_CRAFT, BACKDROP_OUTER, BACKDROP_SHIPS, SfBackdrop, layBackdrop
 import { SfBackdropLink } from './sfbackdroplink.js';
 import { SfBackdropArt, backdropKinds } from './sfbackdropart.js';
 import { SF_SOURCES, sfSource } from './sffactions.js';
+import { toneSky } from './sfscenery.js';
 import { ShotStyles } from './sfshotstyles.js';
 import { craftLook, effectScale, toneCraft } from './sfcraftlook.js';
 import { LaserBatch } from './laser.js';
@@ -1440,6 +1441,7 @@ export class Renderer {
         // (cloning copies the textures; the copy draws the loaded ones)
         for (const [name, uniform] of Object.entries(src.uniforms)) if (uniform.value?.isTexture) o.material.uniforms[name].value = uniform.value;
         if (src.uniforms.time) o.material.uniforms.time = src.uniforms.time;
+        if (env.skyTone?.sky === t) toneSky(o.material, env.skyTone.tone);
         o.material.depthTest = false;
         o.material.depthWrite = false;
         o.frustumCulled = false;

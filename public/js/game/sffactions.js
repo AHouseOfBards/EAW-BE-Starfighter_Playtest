@@ -1631,6 +1631,14 @@ export const SF_SOURCES = {
       [/COVIE_FIGHTER_PLASMA|BANSHEE/i, 'Unit_Ion_Fire'],
       [/^PROJ_UNSC_(ASWAC|M2056|110MM|120MM)/i, 'Unit_UNSC_Machinegun_Fighter']
     ],
+    // skies: the mod's own nebulae, one to a map (sfscenery.js sfSky): most of its maps have plain dark stars.
+    // Each with how bright it is drawn, of its own light: at full, the shots and the far ships are lost against them.
+    skies: [
+      ['Teal_Neubula_01', 0.5],
+      ['Blue_Neubula_01', 0.6],
+      ['Purple_Neubula_01', 0.3],
+      ['Orange_Neubula_01', 0.3]
+    ],
     // slipspace: its ships jump through a rupture of this color (sfslipspace.js), not in a streak of light
     slipspace: [0.25, 0.72, 0.95],
     // effectScale: lights drawn smaller than the mod has them (sfcraftlook.js). Its craft's running lights and engine
