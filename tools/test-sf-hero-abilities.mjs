@@ -219,6 +219,20 @@ for (const fac of factions) {
         for (let i = 0; i < 90 && foe.health + foe.shield >= foeBefore && !foe.dead; i++) w.update(DT);
         const took = foeBefore - (foe.health + foe.shield);
         assert(foe.dead || (took > 0 && took <= rule.damage * 1.01 + 1), `Seismic Charge: ${took.toFixed(0)} to a craft in reach`);
+        // (its blast alone: hardest in the middle, least at the last of its reach, nothing past it)
+        const blow = far => {
+          const o = { isFighter: true, dead: false, targetableUnit: true, hitRadius: 8, player: B, x: u.x + far, y: u.y, z: u.z || 0 },
+            hits = [],
+            at = { time: 0, units: [o], modelOpts: { headless: true }, damage: (to, d) => hits.push(d) };
+          at.delayed = (s, x, y, z, go) => ((at.time += s), go());
+          H.seismic(at, u, u.x, u.y, u.z || 0, rule, null);
+          return hits;
+        };
+        assert.deepEqual(blow(0), [rule.damage], 'Seismic Charge: all of it in the middle');
+        assert(Math.abs(blow(rule.radius + 7.9)[0] - rule.edge) < 1, 'and its least at the edge');
+        assert.deepEqual(blow(rule.radius + 9), [], 'and nothing past it');
+        const half = blow(rule.radius / 2 + 8)[0];
+        assert(Math.abs(half - (rule.damage + rule.edge) / 2) < 1, `and half way between at half its reach (${half})`);
       }
       let hold = null;
       const until = async (done, secs) => {

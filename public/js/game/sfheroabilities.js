@@ -21,8 +21,9 @@ import { simRandom } from './simrandom.js';
 //   POWER_TO_WEAPONS (Rapid Fire) the guns fire `gunRate` times as fast at their full damage
 //   TURBO            (SLAM) `speed` times as fast, and a full afterburner for the pilot
 //   STEALTH          hidden from the enemy past `near`; firing the guns, or the key again, ends it
-//   HARMONIC_BOMB    (Seismic Charge) goes off `fuse` seconds after it is dropped at the most, then `damage` to each
-//                    enemy, craft and ships alike, as its ring reaches it, `wave` units a second out to `radius`
+//   HARMONIC_BOMB    (Seismic Charge) goes off `fuse` seconds after it is dropped at the most, then its ring runs
+//                    out to `radius`, `wave` units a second, and does `damage` to each enemy it reaches, craft and ships
+//                    alike, falling evenly to `edge` at the last of its reach
 //   SENSOR_JAMMING   (jamming, flares) nothing near can be locked on or homed in on
 //   CORRUPT_SYSTEMS  the locked target's shields drain and its guns weaken for as long as it is held
 //   LUCKY_SHOT       (Lucky Shot, Critical Strike) `wait` seconds of aim, then one torpedo as hard as two, at the locked
@@ -47,7 +48,7 @@ export const SF_HERO_RULES = {
   POWER_TO_WEAPONS: { dur: 8, rech: 60, gunRate: 1.6 },
   TURBO: { dur: 5, rech: 60, speed: 1.5 },
   STEALTH: { dur: 20, rech: 60, near: 160 },
-  HARMONIC_BOMB: { rech: 60, damage: 150, radius: 400, fuse: 1.5, wave: 450 },
+  HARMONIC_BOMB: { rech: 60, damage: 150, edge: 60, radius: 400, fuse: 1.5, wave: 450 },
   SENSOR_JAMMING: { dur: 15, rech: 60, radius: 300 },
   CORRUPT_SYSTEMS: { dur: 8, rech: 60, range: 1100, hold: 'CORRUPT', breakRange: 1200, cone: Math.cos((60 * Math.PI) / 180), drain: 60, weak: 0.6 },
   LUCKY_SHOT: { rech: 60, range: 1500, wait: 0.5 },
@@ -340,16 +341,17 @@ function kitDefs(key, own) {
 
 // A Seismic Charge going off: its rule's damage to every enemy in reach, the same to a craft as to a ship, as its ring
 // comes to it. One that is past `radius` before the ring is there is not hurt.
-function seismic(world, u, x, y, z, rule, proj) {
+export function seismic(world, u, x, y, z, rule, proj) {
   const from = world.time,
     hit = new Set(),
     go = () => {
       const r = Math.min(rule.radius, (world.time - from) * rule.wave);
       for (const o of world.units.slice()) {
         if (hit.has(o) || o.dead || o.hyper || o.player.id < 0 || o.player.team === u.player.team || !o.targetableUnit) continue;
-        if (Math.hypot(o.x - x, o.y - y, (o.z || 0) - z) > r + (o.hitRadius || 0)) continue;
+        const d = Math.max(0, Math.hypot(o.x - x, o.y - y, (o.z || 0) - z) - (o.hitRadius || 0));
+        if (d > r) continue;
         hit.add(o);
-        world.damage(o, rule.damage, { damageType: 'Damage_Default', attacker: u.player, from: u });
+        world.damage(o, rule.damage + (rule.edge - rule.damage) * (d / rule.radius), { damageType: 'Damage_Default', attacker: u.player, from: u });
       }
       if (r < rule.radius) world.delayed(1 / 30, x, y, z, go);
     };
