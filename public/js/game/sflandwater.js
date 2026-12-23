@@ -66,7 +66,7 @@ class Mirror {
     this.matrix = new THREE.Matrix4();
   }
 
-  draw(renderer, camera, half, draw) {
+  draw(renderer, camera, half, skyFar, draw) {
     const { eye, level, target } = this,
       p = eye.projectionMatrix;
     renderer.getDrawingBufferSize(_size);
@@ -83,7 +83,13 @@ class Mirror {
     eye.far = camera.far;
     eye.updateMatrixWorld();
     p.copy(camera.projectionMatrix);
-    eye.userData.plain = camera.projectionMatrix;
+    // (the sky's dome can stand further off than the camera sees)
+    const sky = (eye.userData.plain ??= new THREE.Matrix4()).copy(p),
+      s = sky.elements,
+      far = Math.max(camera.far, skyFar + _at.length()),
+      close = s[14] / (s[10] - 1);
+    s[10] = -(far + close) / (far - close);
+    s[14] = (-2 * far * close) / (far - close);
     this.matrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(p).multiply(eye.matrixWorldInverse);
     // (its near plane laid along the water, so nothing under it is drawn)
     _plane.setFromNormalAndCoplanarPoint(_up, _at.set(0, 0, level)).applyMatrix4(eye.matrixWorldInverse);
@@ -193,7 +199,7 @@ export function landWater(sheet, land, units) {
   let turn = 0;
   group.userData.tick = dt => (time.value = (time.value + dt) % 36000);
   // `draw(eye, craft)`: draws the scene, and those craft, for the mirrored camera
-  group.userData.mirror = (renderer, camera, draw) => {
+  group.userData.mirror = (renderer, camera, skyFar, draw) => {
     if (camera.matrixWorld.elements[14] <= land.water) return;
     _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     if (!group.children.some(o => _frustum.intersectsBox(_box.copy(o.geometry.boundingBox)))) {
@@ -205,7 +211,7 @@ export function landWater(sheet, land, units) {
     const e = camera.matrixWorld.elements,
       craft = full ? units().filter(u => u.isFighter && !u.dead && u.obj && u.z < land.water + CRAFT_HIGH && Math.hypot(u.x - e[12], u.y - e[13]) < CRAFT_FAR) : [];
     group.visible = false;
-    mirror.draw(renderer, camera, !full, eye => draw(eye, craft));
+    mirror.draw(renderer, camera, !full, skyFar, eye => draw(eye, craft));
     group.visible = true;
   };
   group.userData.dispose = () => mirror.target.dispose();

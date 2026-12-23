@@ -27,14 +27,16 @@ const SEEN = [
 ];
 
 // The least a map's light from all round is.
-const DIM = 0.4;
+const DIM = 0.62;
+// How much wider the shadows of clouds lie than in the land game, where they are seen from close by: they would repeat.
+const CLOUDS = 7;
 // How far off a city's towers are drawn whole.
 const PLAIN = 3400;
 
 // The ground's own material and which slot of it each texture layer has, from the land game's builder: given a patch of
 // two cells that names every layer the map uses.
 async function groundMaterial(t) {
-  const patch = { size: 3, heights: new Float32Array(9), layerIndex: new Uint8Array(9).fill(t.layerIndex[0]), shade: new Uint8Array(9).fill(254), layers: t.layers, clouds: t.clouds, extraLayers: [...new Set(t.layerIndex)] };
+  const patch = { size: 3, heights: new Float32Array(9), layerIndex: new Uint8Array(9).fill(t.layerIndex[0]), shade: new Uint8Array(9).fill(254), layers: t.layers, clouds: { ...t.clouds, tile: (t.clouds?.tile > 0 ? t.clouds.tile : 500) * CLOUDS }, extraLayers: [...new Set(t.layerIndex)] };
   const mesh = await buildTerrain(patch);
   let material = mesh.material;
   if (!material) mesh.traverse(o => o.name === 'GroundApron' && (material = o.material));
@@ -160,7 +162,7 @@ function light(env) {
   const dim = Math.max(...env.ambient, 0.01),
     ambient = env.ambient.map(c => Math.max(c, DIM * (0.75 + (0.25 * c) / dim)));
   lighting.sunDir.value.copy(n(sun.dir));
-  lighting.sunColor.value.setRGB(...sun.color.map(c => c * 1.6));
+  lighting.sunColor.value.setRGB(...sun.color.map(c => c * 1.45));
   lighting.sunSpecular.value.setRGB(...(sun.specular || [1, 1, 1]).map(c => c * 2 * (sun.intensity ?? 0.5)));
   lighting.fillDir.value.copy(n(f1.dir).add(n(f2.dir)).normalize());
   lighting.fillColor.value.setRGB(...f1.color.map((c, i) => (c + f2.color[i]) * 0.8));
@@ -436,9 +438,15 @@ export async function layLandView(renderer, world) {
         for (const o of t.meshes) o.visible = on;
       }
       // (what the water mirrors: the sky, the ground and its props, and craft low over it)
-      water?.userData.mirror?.(r, renderer.camera, (eyeOf, craft = []) => {
+      water?.userData.mirror?.(r, renderer.camera, renderer.skyFar || 0, (eyeOf, craft = []) => {
         const all = renderer.scene.children;
+        // (from the water's own height: from as far under it as a high craft is over it, one looks past the sky's lower rim)
+        const z = eyeOf.position.z;
+        eyeOf.position.z = land.water;
+        eyeOf.updateMatrixWorld();
         drawSky(r, renderer.bgScene, eyeOf);
+        eyeOf.position.z = z;
+        eyeOf.updateMatrixWorld();
         r.clearDepth();
         renderer.scene.children = [root, ...craft.map(u => u.obj).filter(o => o.parent === renderer.scene)];
         try {

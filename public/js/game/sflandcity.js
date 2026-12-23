@@ -206,7 +206,8 @@ export function cityPlan(map, O, cx, cy) {
     if (o === 1 || o === 3) {
       const c = Math.round((y / K + cy) / SRC_CELL) * n + Math.round((x / K + cx) / SRC_CELL);
       // (but for the dark ground of its lots, where that comes up to a street)
-      if (o === 3 || Math.min(...t.layers[t.layerIndex[c]].diffuse) > 0.6) return c;
+      if (o === 3) return n * n + 2;
+      if (Math.min(...t.layers[t.layerIndex[c]].diffuse) > 0.6) return c;
     }
     if (kindAt(x, y) === 'block') return n * n + 2;
     return n * n + (read(inStreet, x, y) > 60 && noise(x / 130, y / 130) > 0.1 ? 1 : 0);
@@ -256,11 +257,11 @@ export function towersOf(land, free, wideOf) {
     return true;
   };
   // (some quarters of a city are taller than others)
-  const tall = (x, y) => Math.max(0, Math.min(1, 0.5 + 0.9 * noise(x / 1700 + 3.3, y / 1700 - 8.1)));
+  const tall = (x, y) => Math.max(0, Math.min(1, 0.5 + 0.9 * noise(x / 2100 + 3.3, y / 2100 - 8.1)));
   const choose = (x, y, ring) => {
     const a = unit(x / 31, y / 37),
       q = Math.floor(unit(y / 23, x / 29) * 9973) % kinds.length;
-    return { q, k: 0.88 + 0.2 * a + (0.12 + 0.12 * Math.min(ring, 2)) * tall(x, y) };
+    return { q, k: 0.76 + 0.2 * a + 0.06 * ring + (Math.max(Math.abs(x) - land.halfX, Math.abs(y) - land.halfY) > 0 ? 1 : 0.5) * tall(x, y) ** 2 };
   };
   const put = (x, y, at, c, far = false) => {
     const type = kinds[c.q];

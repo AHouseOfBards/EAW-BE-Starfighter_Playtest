@@ -4,6 +4,7 @@
 // three.js here.
 import { meshHitNormal, landSolidOf } from './collmesh.js';
 import { SRC_CELL, landModelOf, noise } from './sfland.js';
+import { sowBeyond } from './sflandbeyond.js';
 import { isLine, isTower, isWild, onWalls, towersOf } from './sflandcity.js';
 
 const DEG = Math.PI / 180;
@@ -13,6 +14,7 @@ const PLANT = /tree|bush|fern|palm|maple|pine|cattail|weed|grass|grnd|groundcove
 // How far past the battle's edge there are any.
 const PAST = 3200,
   TREES = 8000;
+const HOUSE = /ruin|tower|building|hut|house|dome|farm|vaporator|statue|obelisk/i;
 const TREE = /tree|palm|maple|pine|canopy/i;
 // More of the plants and small rocks, as the ground is spread out: how many more of each, and how far round it.
 const MORE = 3,
@@ -96,6 +98,33 @@ function placesOf(land, modelOf) {
         out.push({ type: T, name, x, y, z: g + lift, rot: [o.rot[0], o.rot[1], o.rot[2] + a * 57], scale, far });
       }
     }
+  }
+  if (!city) {
+    // the country past the edges, with the map's own kinds of trees, rocks and plants
+    const classes = { tree: [], rock: [], soft: [], lots: [] },
+      row = o => ({ o, T: o.type, name: o.type.name + ' ' + landModelOf(o.type, land.source) });
+    for (const o of land.objects) {
+      if (!isThing(o.type)) continue;
+      const q = row(o);
+      if (/reflection|obstacle/i.test(q.name)) continue;
+      if (TREE.test(q.name)) classes.tree.push(q);
+      else if (SOFT.test(q.name)) classes.soft.push(q);
+      else if (ROCK.test(q.name) && !/big|huge|arch|spire/i.test(q.name)) classes.rock.push(q);
+      else if (HOUSE.test(q.name) && !classes.lots.some(l => l.some(b => b.o === o))) {
+        const lot = land.objects
+          .filter(b => isThing(b.type) && Math.hypot(b.pos[0] - o.pos[0], b.pos[1] - o.pos[1]) < 260)
+          .map(row)
+          .filter(b => HOUSE.test(b.name))
+          .slice(0, 12);
+        for (const b of lot) Object.assign(b, { dx: (b.o.pos[0] - o.pos[0]) * land.opts.ground, dy: (b.o.pos[1] - o.pos[1]) * land.opts.ground, turn: b.o.rot[2] });
+        if (classes.lots.length < 4) classes.lots.push(lot);
+      }
+    }
+    sowBeyond(land, classes, PAST, TREES, ({ o, T, name }, x, y, turn, size, house = false) => {
+      const z = land.heightAt(x, y);
+      if ((land.water !== null && z < land.water + 4) || steep(land, x, y) > (house ? 0.4 : TREE.test(name) ? 0.8 : 0.5)) return;
+      out.push({ type: T, name, x, y, z: z - (house ? 3 : 0), rot: [o.rot[0], o.rot[1], turn], scale: T.num('Scale_Factor', 1) * (o.scale || 1) * size, far: Math.max(Math.abs(x) - land.halfX, Math.abs(y) - land.halfY) > PAST });
+    });
   }
   if (city) {
     const near = new Map(),

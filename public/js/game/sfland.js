@@ -10,6 +10,7 @@
 //   what stands on it (sflandthings.js) keeps its own size, at its spread-out place.
 
 import { cityOf, cityPlan } from './sflandcity.js';
+import { BEYOND, landBeyond } from './sflandbeyond.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const ease = t => t * t * (3 - 2 * t);
@@ -33,9 +34,7 @@ export const LAND = {
   // past that, lines each `grow` times further apart than the last, out to `reach`
   grow: 1.07,
   reach: 60000,
-  // past the map's own edge its mirror image gives way, over this far, to other parts of the same map laid at other angles
-  blend: 1500,
-  // and from here to there far hills rise, this high
+  // past the map's own edge (sflandbeyond.js), from here to there, far mountains rise in some directions, this high
   hillsFrom: 2500,
   hillsTo: 16000,
   hills: 1500,
@@ -149,89 +148,58 @@ export function makeLand(map, opts = {}) {
       i = iy * n + ix;
     return (H[i] * (1 - fx) + H[i + 1] * fx) * (1 - fy) + (H[i + n] * (1 - fx) + H[i + n + 1] * fx) * fy;
   };
-  // Where on the map (x, y) is drawn from, in cells: `at` 0 the map itself (mirrored past its edges), 1 another part of
-  // it at another angle. Writes gx, gy.
-  const TURN = [0, 0.83, 2.2],
-    out = { gx: 0, gy: 0 };
-  const from = (x, y, at) => {
-    const gx = (x / K + cx) / SRC_CELL,
-      gy = (y / K + cy) / SRC_CELL;
-    if (!at) {
-      out.gx = gx;
-      out.gy = gy;
-      return out;
-    }
-    const c = Math.cos(TURN[at]),
-      s = Math.sin(TURN[at]);
-    out.gx = gx * c - gy * s + n * 0.37 * at;
-    out.gy = gx * s + gy * c + n * 0.61 * at;
-    return out;
-  };
   // the map's own edges in the battle's units, and how far past them (x, y) is
   const x0 = -cx * K,
     x1 = ((n - 1) * SRC_CELL - cx) * K,
     y0 = -cy * K,
     y1 = ((n - 1) * SRC_CELL - cy) * K;
   const past = (x, y) => Math.hypot(Math.max(0, x0 - x, x - x1), Math.max(0, y0 - y, y - y1));
-  // how much of the ground at (x, y) is the other parts, and which of the two
-  const mixOf = (x, y, far) => ease(clamp((far + 350 * noise(x / 700, y / 700)) / O.blend, 0, 1));
-  const kindOf = (x, y) => ease(clamp(noise(x / 5200 + 9.3, y / 5200 - 4.1) * 2.2 + 0.5, 0, 1));
+  // the land past them (sflandbeyond.js), and how much of the ground at (x, y) is that: the map's own mirror image, which
+  // meets it without a step, soon gives way to it
+  const wetAt = t.water?.mode ? (t.water.level - base) * KZ : null,
+    salt = [...String(map.file || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7) / 10,
+    beyond = city ? null : landBeyond(map, { n, K, KZ, base, halfX, halfY, water: wetAt, cell: (gx, gy) => Math.round(mir(gy)) * n + Math.round(mir(gx)) }, sample, salt),
+    mixOf = (x, y, far) => ease(clamp((far + 330 * noise(x / 700, y / 700) * clamp(far / 330, 0, 1)) / BEYOND.blend, 0, 1));
   const raw = (x, y) => {
     if (city) return (city.heightAt(x, y, (heights, gx, gy) => sample(gx, gy, heights)) - base) * KZ;
-    let p = from(x, y, 0),
-      h = sample(p.gx, p.gy);
+    let z = (sample((x / K + cx) / SRC_CELL, (y / K + cy) / SRC_CELL) - base) * KZ;
     const far = past(x, y);
     if (far > 0) {
       const m = mixOf(x, y, far);
-      if (m > 0) {
-        const k = kindOf(x, y);
-        p = from(x, y, 1);
-        const a = k < 1 ? sample(p.gx, p.gy) : 0;
-        p = from(x, y, 2);
-        const b = k > 0 ? sample(p.gx, p.gy) : 0;
-        h += (a * (1 - k) + b * k - h) * m;
-      }
+      if (m > 0) z += (beyond.heightAt(x, y) - z) * m;
     }
-    let z = (h - base) * KZ;
     if (far > O.hillsFrom) {
-      const up = ease(clamp((far - O.hillsFrom) / (O.hillsTo - O.hillsFrom), 0, 1)),
+      const up = ease(clamp((far - O.hillsFrom) / (O.hillsTo - O.hillsFrom), 0, 1)) * beyond.range(x, y),
         // (ridges: noise folded about its middle, at three sizes)
         r = (1 - Math.abs(noise(x / 7000, y / 7000))) * 0.6 + (1 - Math.abs(noise(x / 2600 + 31, y / 2600))) * 0.28 + (1 - Math.abs(noise(x / 1100, y / 1100 + 57))) * 0.12;
       z += up * O.hills * Math.max(0, r - 0.42) * 1.7;
     }
     return z;
   };
+  // whether the ground at (x, y) is the land past the map
+  const isBeyond = (x, y) => {
+    const far = past(x, y);
+    return far > 0 && mixOf(x, y, far) > 0.5;
+  };
   // the texture layer and baked shade of the ground at (x, y): the map's own at the nearest of its corners
   const cellAt = (x, y) => {
     if (city) return city.cellAt(x, y);
-    const far = past(x, y);
-    let at = 0;
-    if (far > 0 && mixOf(x, y, far) > 0.5) at = kindOf(x, y) < 0.5 ? 1 : 2;
-    const p = from(x, y, at);
-    return Math.round(mir(p.gy)) * n + Math.round(mir(p.gx));
+    if (isBeyond(x, y)) return beyond.cellAt(x, y, (heightAt(x + 30, y) - heightAt(x - 30, y)) / 60, (heightAt(x, y + 30) - heightAt(x, y - 30)) / 60, heightAt(x, y));
+    return Math.round(mir((y / K + cy) / SRC_CELL)) * n + Math.round(mir((x / K + cx) / SRC_CELL));
   };
-
   // Where past the map's edges a thing at (px, py) on the map stands again: `each(x, y)` for every place within `reach` of
-  // the battle whose ground is that part of the map, its mirror image or one of the parts laid at other angles.
+  // the battle whose ground is that part of the map, or its mirror image by the edge.
   const again = (px, py, reach, each) => {
-    const ox = px / SRC_CELL,
-      oy = py / SRC_CELL;
-    for (const at of [0, 1, 2]) {
-      const c = Math.cos(TURN[at]),
-        s = Math.sin(TURN[at]);
-      for (let a = -3; a <= 3; a++)
-        for (let b = -3; b <= 3; b++)
-          for (const mx of [1, -1])
-            for (const my of [1, -1]) {
-              const gx = mx * ox + a * period - n * 0.37 * at,
-                gy = my * oy + b * period - n * 0.61 * at,
-                x = ((gx * c + gy * s) * SRC_CELL - cx) * K,
-                y = ((gy * c - gx * s) * SRC_CELL - cy) * K;
-              if (Math.max(Math.abs(x) - halfX, Math.abs(y) - halfY) > reach) continue;
-              const far = past(x, y);
-              if (far > 0 && (mixOf(x, y, far) > 0.5 ? (kindOf(x, y) < 0.5 ? 1 : 2) : 0) === at) each(x, y);
-            }
-    }
+    const side = (n - 1) * SRC_CELL;
+    for (const qx of [px, -px, 2 * side - px])
+      for (const qy of [py, -py, 2 * side - py]) {
+        const x = (qx - cx) * K,
+          y = (qy - cy) * K;
+        if (past(x, y) > 0 && !isBeyond(x, y)) each(x, y);
+      }
+    beyond.again(px / SRC_CELL, py / SRC_CELL, reach, (x, y) => {
+      if (isBeyond(x, y) && Math.max(Math.abs(x) - halfX, Math.abs(y) - halfY) < reach) each(x, y);
+    });
   };
 
   // The grid's lines on each axis: even over the battle and its margin, then further and further apart.
@@ -518,7 +486,7 @@ export function makeLand(map, opts = {}) {
   Object.assign(land, {
     map: map.file || '',
     opts: O,
-    source: city ? { ...map, terrain: city.terrain } : map,
+    source: { ...map, terrain: (city || beyond).terrain },
     city,
     halfX,
     halfY,
@@ -541,6 +509,8 @@ export function makeLand(map, opts = {}) {
     near: (x, y, z, room) => nearGround(x, y, z, room) || !!land.things?.near(x, y, z, room) || nearDome(x, y, z, room),
     surfaceAt,
     again,
+    beyond,
+    isBeyond,
     objects: map.objects,
     grid: { axisX: X.axis, axisY: Y.axis, nx, ny, h, cellAt }
   });

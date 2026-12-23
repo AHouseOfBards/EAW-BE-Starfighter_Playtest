@@ -916,7 +916,14 @@ the maps in `LAND_MAPS`. That list has every game's maps, and each game offers t
   `sflandraid.js`).
 - **The shield over the command center** is as large as the building needs, and uses the textures of the mod's own base
   shield. Nothing gets through it until both generators are gone, and any craft that touches it is destroyed.
-- **The raid's numbers** (hulls, tickets, gun damage) are in `RAID`. They are shared by every mod.
+- **The raid's numbers** (hulls, tickets, gun damage) are in `RAID`. They are shared by every mod, but for the attackers'
+  tickets: `RAID.attackers` can give each pair of factions its own, so each attacker wins about half its raids.
+- **The land past the map's edges** is made by `sflandbeyond.js` from what the map has: its ground textures, trees, rocks
+  and ruins, and lakes and rivers only if it has water. Look at a new map from high up and out over each edge.
+- **A ground battle is shown below** (`sflandfight.js`): two firefights, a few burning wrecks and a walker outside the
+  edge. It uses the ground vehicles in the two factions' own companies, and is only drawn: nothing in it can be hit, and
+  the battle doesn't know of it. A side with no fitting vehicles gets no fight. `?nofight` leaves it out.
+- **City maps** need a row in `CITIES` (`sflandcity.js`), which carries their streets on past the edge.
 
 `?sfmode=deep&dsvariant=ground&dsmap=DANTOOINE` starts one, and `test-sf-ground-raid.mjs` checks the base game's.
 
