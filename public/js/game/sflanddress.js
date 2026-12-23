@@ -32,9 +32,19 @@ function onLand(land) {
   const n = { x: 0, y: 0, z: 1 };
   return function (i, x, y, w, h, angle) {
     land.normalAt(x, y, n);
+    const z = land.heightAt(x, y);
+    // (it is flat, the ground is not: laid over the highest of what it covers, and smaller where that would show)
+    let k = 1,
+      up = 0;
+    for (; ; k *= 0.7) {
+      up = 0;
+      const r = (Math.max(w, h) * k) / 4;
+      for (let gx = -2; gx < 3; gx++) for (let gy = -2; gy < 3; gy++) up = Math.max(up, land.heightAt(x + gx * r, y + gy * r) - z + (n.x * gx * r + n.y * gy * r) / n.z);
+      if (up < 2.2 || k < 0.3) break;
+    }
     this.up.set(n.x, n.y, n.z);
     this.q.setFromUnitVectors(this.Z, this.up).multiply(this.qz.setFromAxisAngle(this.Z, angle));
-    this.mesh.setMatrixAt(i, this.m.compose(this.p.set(x, y, land.heightAt(x, y) + OVER), this.q, this.s.set(w, h, 1)));
+    this.mesh.setMatrixAt(i, this.m.compose(this.p.set(x, y, z + Math.min(up, 2.2) + OVER), this.q, this.s.set(w * k, h * k, 1)));
   };
 }
 

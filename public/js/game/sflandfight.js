@@ -133,8 +133,9 @@ export class LandFight {
         if (box.isEmpty()) continue;
         const k = type.num('Scale_Factor', 1) * FIGHT.size,
           up = box.max.z * k,
+          foot = Math.max(0, box.min.z * k), // (what hovers, over the ground)
           long = Math.max(box.max.x - box.min.x, box.max.y - box.min.y) * k,
-          row = { type, colour, k, up, long, gun: gunOf(type, kinds !== plain), file: type.str('Land_Model_Name') };
+          row = { type, colour, k, up, foot, long, gun: gunOf(type, kinds !== plain), file: type.str('Land_Model_Name') };
         // (a droid on two legs has nothing to hold it up but its animations)
         if (up <= FIGHT.low && up < long * 0.62 && long >= 9 && long <= 52) low.push(row);
         else if (up >= FIGHT.walker[0] && up <= FIGHT.walker[1] && /WALK/i.test(type.str('Behavior') + type.str('LandBehavior'))) tall.push(row);
@@ -246,7 +247,7 @@ export class LandFight {
     crumple(u.inst, 0.8, rnd);
     u.holder.rotateX((rnd() - 0.5) * 0.35);
     u.holder.rotateY((rnd() - 0.5) * 0.35);
-    u.holder.position.z -= row.up * 0.12;
+    u.holder.position.z -= row.foot + (row.up - row.foot) * 0.12;
     this.scenes.at(-1).wrecks = (this.scenes.at(-1).wrecks || 0) + 1;
     (this.still ||= []).push(u);
     this.fires.push({ x, y, z: u.z + row.up * 0.35, heading: 0.7, size: 5 + row.up * 0.4 + rnd() * 2, p: 0.1 + rnd() * 0.45 });
