@@ -522,6 +522,8 @@ const bySize = (a, b) => halfOf(b) - halfOf(a);
 // Where a ship is, or will be once it is in.
 const rest = u => (arriving(u) ? { x: u.hyper.tx, y: u.hyper.ty, z: u.z || 0 } : { x: u.x, y: u.y, z: u.z || 0 });
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
+// Whether one is not far above the other: a shot from one over the other would look straight down.
+const level = (a, b) => Math.abs((a.z || 0) - (b.z || 0)) < 0.6 * Math.hypot(a.x - b.x, a.y - b.y);
 function middle(list) {
   const m = { x: 0, y: 0, z: 0 },
     n = list.length || 1;
@@ -538,7 +540,7 @@ function facing(ours, theirs) {
   for (const u of ours)
     for (const o of theirs) {
       const d = gap(u, o);
-      if (d < halfOf(u) * 1.8 + halfOf(o) || d > 14000) continue;
+      if (d < halfOf(u) * 1.8 + halfOf(o) || d > 14000 || !level(u, o)) continue;
       const ahead = Math.cos(wrap(Math.atan2(o.y - u.y, o.x - u.x) - (u.heading || 0)));
       out.push({ u, o, s: Math.min(0.3, halfOf(o) / d) * 4 + ahead + halfOf(u) / 3000 });
     }
@@ -700,7 +702,7 @@ export function endingBeats(world, { won, team, acts, flown = null }) {
   const major = big || of('late')[0] || (won ? fin : null);
   add('last', 10.2, o =>
     firstOf([
-      () => !won && big && fin && here(fin.unit) && here(big.unit) && gap(fin.unit, big.unit) < 5000 && planShot(world, fin.unit, ['shoulder'], { ...o, to: big.unit, least: -1 }),
+      () => !won && big && fin && here(fin.unit) && here(big.unit) && gap(fin.unit, big.unit) < 5000 && level(fin.unit, big.unit) && planShot(world, fin.unit, ['shoulder'], { ...o, to: big.unit, least: -1 }),
       () => major && here(major.unit) && planShot(world, major.unit, big ? ['rise', 'tele'] : ['tele', 'left'], { ...o, leaves: !big }),
       () => any(o)
     ]));
