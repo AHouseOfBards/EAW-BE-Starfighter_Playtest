@@ -31,28 +31,29 @@ export const RAID = {
   // and `any` for the rest of that game's: each attacker wins about half
   attackers: {
     base: {
-      REBELLION: { EMPIRE: 35, ZANN: 35 },
-      EMPIRE: { REBELLION: 57, ZANN: 37 },
-      ZANN: { REBELLION: 57, EMPIRE: 34 }
+      REBELLION: { EMPIRE: 37, ZANN: 37 },
+      EMPIRE: { REBELLION: 59, ZANN: 32 },
+      ZANN: { REBELLION: 60, EMPIRE: 32 }
     },
     // Thrawn's Revenge
-    1125571106: { any: 61, NEWREPUBLIC: { EMPIRE: 51 }, EMPIRE: { NEWREPUBLIC: 83 } },
+    1125571106: { any: 60, NEWREPUBLIC: { EMPIRE: 66 }, EMPIRE: { NEWREPUBLIC: 52 } },
     // Fall of the Republic
-    1976399102: { any: 61, CIS: { REPUBLIC: 81 }, REPUBLIC: { CIS: 38 } },
+    1976399102: { any: 40, CIS: { REPUBLIC: 42 }, REPUBLIC: { CIS: 38 } },
     // Battlefront Commander GCW
-    2712013423: { any: 33, REBELLION: { EMPIRE: 43, MANDALORIANS: 29 }, EMPIRE: { REBELLION: 40, MANDALORIANS: 38 }, MANDALORIANS: { REBELLION: 17, EMPIRE: 19 } },
+    2712013423: { any: 48, REBELLION: { EMPIRE: 45, MANDALORIANS: 64 }, EMPIRE: { REBELLION: 50, MANDALORIANS: 69 }, MANDALORIANS: { REBELLION: 24, EMPIRE: 27 } },
     // Remake
-    1770851727: { any: 41, REBELLION: { EMPIRE: 69, ZANN: 26 }, EMPIRE: { REBELLION: 25, ZANN: 20 }, ZANN: { REBELLION: 30, EMPIRE: 91 } },
+    1770851727: { any: 31, REBELLION: { EMPIRE: 27, ZANN: 26 }, EMPIRE: { REBELLION: 26, ZANN: 31 }, ZANN: { REBELLION: 32, EMPIRE: 46 } },
     // Awakening of the Rebellion
-    1397421866: { any: 50, REBELLION: { EMPIRE: 48, BLACK_SUN: 80 }, EMPIRE: { REBELLION: 57, BLACK_SUN: 64 }, BLACK_SUN: { REBELLION: 35, EMPIRE: 27 } }
+    1397421866: { any: 55, REBELLION: { EMPIRE: 68, BLACK_SUN: 58 }, EMPIRE: { REBELLION: 68, BLACK_SUN: 74 }, BLACK_SUN: { REBELLION: 33, EMPIRE: 37 } }
   },
   // How tough the buildings are for some sides, by game, attacker and defender, as the tickets are, or `any` of either:
   // this many times the hull, and as many strikes to destroy
   tough: {
-    base: { REBELLION: { any: 1.4, ZANN: 1.25 }, EMPIRE: { REBELLION: 0.85 } },
-    1976399102: { REPUBLIC: { CIS: 0.6 }, CIS: { REPUBLIC: 0.72 } },
-    1770851727: { REBELLION: { ZANN: 0.75, EMPIRE: 0.65 }, ZANN: { EMPIRE: 0.55 } },
-    1397421866: { any: 0.75, EMPIRE: { BLACK_SUN: 0.65 }, BLACK_SUN: { any: 0.8 } }
+    base: { REBELLION: { any: 1.4 }, EMPIRE: { REBELLION: 0.85, ZANN: 0.93 } },
+    1976399102: { REPUBLIC: { CIS: 0.8 }, CIS: { REPUBLIC: 0.72 } },
+    2712013423: { MANDALORIANS: { REBELLION: 1.25, EMPIRE: 1.1 } },
+    1770851727: { REBELLION: { EMPIRE: 0.65, ZANN: 1.1 }, EMPIRE: { ZANN: 1.3 }, ZANN: { EMPIRE: 0.55 } },
+    1397421866: { any: 0.75, EMPIRE: { BLACK_SUN: 0.65 }, BLACK_SUN: { any: 1.1 } }
   },
   // and what a phase missed on its clock costs of them
   miss: 15,
