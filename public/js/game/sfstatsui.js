@@ -11,7 +11,7 @@ import { battleFlown, settle } from './sflogbook.js';
 import { DIFFICULTIES, KILL_KINDS, damagedNote, readStats, resetStats, rowFacts, statsFile, statsFromFile, statsState, sumStats, writeStats } from './sfrecord.js';
 
 const LEVEL = Object.fromEntries(ACADEMY_DRONES.map(d => [d.skill, d])); // (each difficulty's name and colour)
-const KIND_NAMES = { fighter: 'Fighters', bomber: 'Bombers', hero: 'Heroes', corvette: 'Corvettes', frigate: 'Frigates and cruisers', transport: 'Transports', capital: 'Capital ships, Starbases' };
+const KIND_NAMES = { fighter: 'Fighters', bomber: 'Bombers', hero: 'Heroes', corvette: 'Corvettes', frigate: 'Frigates and cruisers', transport: 'Transports', capital: 'Capital ships' };
 const LOSS_NAMES = { craft: 'Enemy craft', ship: 'Ship weapons', crash: 'Crashes', out: 'Leaving the battlefield', other: 'Other' };
 const MODES = ['flash_action', 'bf2_fleet_battle', 'deep_strike'];
 const RESULT = { win: ['Won', '#8fe3a6'], loss: ['Lost', '#ff9b84'], none: ['Left', '#b8b09c'] };
@@ -23,22 +23,23 @@ const ratio = (a, b) => (b > 0 ? (a / b).toFixed(1) : a > 0 ? n0(a) : '–');
 const best = v => (v > 0 ? n0(v) : '–');
 export function flightTime(s) {
   const m = Math.floor(s / 60);
-  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : m > 0 ? `${m} min` : `${Math.round(s)} s`;
+  return m >= 60 ? `${n0(Math.floor(m / 60))}h ${m % 60}m` : m > 0 ? `${m}m` : `${Math.round(s)}s`;
 }
 const modeName = k => SF_MODES[k]?.label || k;
 const sideName = k => SF_FACTIONS[k]?.label || k;
 const craftName = (data, id) => data.names[id] || id.split('|')[1]?.replace(/_/g, ' ') || '';
 
 const CSS = `
-#sf-pilot-stats{--u:clamp(.7px,min(100vh / 760,100vw / 1200),2.25px);position:fixed;inset:0;z-index:330;display:flex;align-items:center;
+#sf-pilot-stats{--u:clamp(.7px,min(100vh / 740,100vw / 1240),2.25px);position:fixed;inset:0;z-index:330;display:flex;align-items:center;
 justify-content:center;background:radial-gradient(ellipse at center,rgba(6,9,14,.72) 0%,rgba(2,4,8,.92) 100%);color:#e8dfc8;user-select:none;
 font-family:'EmpireAtWar-Medium','EmpireAtWar','Eurostile','Segoe UI',Tahoma,'DejaVu Sans',sans-serif;font-size:calc(13 * var(--u))}
 #sf-pilot-stats *{box-sizing:border-box}
-#sf-pilot-stats .frame{width:min(calc(1120 * var(--u)),96vw);height:min(calc(700 * var(--u)),95vh);padding:calc(5 * var(--u));border:3px solid;
+#sf-pilot-stats .frame{width:min(calc(1190 * var(--u)),97vw);height:min(calc(700 * var(--u)),95vh);padding:calc(5 * var(--u));border:3px solid;
 border-color:#d8ba56 #4a3b10 #4a3b10 #d8ba56;background:linear-gradient(180deg,#84702a 0%,#4e4012 28%,#342b0d 100%);box-shadow:0 0 0 1px #141005,0 26px 75px rgba(0,0,0,.92)}
 #sf-pilot-stats .inner{height:100%;display:flex;flex-direction:column;gap:calc(10 * var(--u));padding:calc(12 * var(--u)) calc(16 * var(--u));
 background:linear-gradient(180deg,#16140c 0%,#0b0b08 16%,#090906 86%,#14120b 100%);border:2px solid;border-color:#2b240d #8f7930 #8f7930 #2b240d}
-#sf-pilot-stats .head{display:flex;align-items:baseline;justify-content:space-between}
+#sf-pilot-stats .head{display:flex;align-items:center;gap:calc(16 * var(--u))}
+#sf-pilot-stats .head h2{flex:1}
 #sf-pilot-stats h2{margin:0;font-size:calc(23 * var(--u));font-weight:800;letter-spacing:.06em;color:#f2cf68}
 #sf-pilot-stats .dim{color:#b8ad8c}
 #sf-pilot-stats .main{flex:1;min-height:0;display:flex;gap:calc(14 * var(--u))}
@@ -46,7 +47,7 @@ background:linear-gradient(180deg,#16140c 0%,#0b0b08 16%,#090906 86%,#14120b 100
 #sf-pilot-stats .page{flex:1;min-width:0;display:flex;flex-direction:column;gap:calc(10 * var(--u))}
 #sf-pilot-stats .filters{display:flex;flex-wrap:wrap;gap:calc(6 * var(--u)) calc(18 * var(--u))}
 #sf-pilot-stats .seg{display:flex;gap:2px}
-#sf-pilot-stats .body{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:calc(10 * var(--u))}
+#sf-pilot-stats .body{flex:1;min-height:0;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:#8f7930 #14120b;display:flex;flex-direction:column;gap:calc(9 * var(--u))}
 #sf-pilot-stats button{font:inherit;color:#e6d9b4;background:linear-gradient(180deg,#3a321b 0%,#15130c 60%,#241f12 100%);border:1px solid #8f7930;
 border-radius:2px;padding:calc(6 * var(--u)) calc(11 * var(--u));cursor:pointer;white-space:nowrap}
 #sf-pilot-stats .nav button{text-align:left;padding:calc(9 * var(--u)) calc(12 * var(--u));font-size:calc(14 * var(--u))}
@@ -56,7 +57,7 @@ border-radius:2px;padding:calc(6 * var(--u)) calc(11 * var(--u));cursor:pointer;
 #sf-pilot-stats .tiles{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:calc(8 * var(--u))}
 #sf-pilot-stats .well{background:#0a0a07;border:1px solid #5a4b1c;padding:calc(9 * var(--u)) calc(12 * var(--u));min-width:0}
 #sf-pilot-stats .tile b{display:block;font-size:calc(24 * var(--u));font-weight:800;color:#fff1c4;line-height:1.2;white-space:nowrap}
-#sf-pilot-stats .tile span{color:#cbbf9a}
+#sf-pilot-stats .tile span{color:#cbbf9a;white-space:nowrap}
 #sf-pilot-stats .tile small{display:block;font-size:calc(12 * var(--u));color:#a99e7f;white-space:nowrap}
 #sf-pilot-stats .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(8 * var(--u));flex:1}
 #sf-pilot-stats h3{margin:0 0 calc(6 * var(--u));font-size:calc(14 * var(--u));font-weight:800;color:#f2cf68}
@@ -64,6 +65,7 @@ border-radius:2px;padding:calc(6 * var(--u)) calc(11 * var(--u));cursor:pointer;
 #sf-pilot-stats th{font-weight:600;color:#cbbf9a;text-align:right;padding:0 calc(8 * var(--u)) calc(5 * var(--u));vertical-align:bottom}
 #sf-pilot-stats td{text-align:right;padding:calc(4.5 * var(--u)) calc(8 * var(--u));border-top:1px solid rgba(201,166,70,.16);font-variant-numeric:tabular-nums;white-space:nowrap}
 #sf-pilot-stats th.l,#sf-pilot-stats td.l{text-align:left}
+#sf-pilot-stats .even table{table-layout:fixed}
 #sf-pilot-stats tr.faint td{opacity:.42}
 #sf-pilot-stats .cols td{padding-left:0;padding-right:0}
 #sf-pilot-stats .pip{display:inline-block;width:calc(8 * var(--u));height:calc(8 * var(--u));margin-right:calc(8 * var(--u));border-radius:50%}
@@ -115,14 +117,14 @@ function battlesPage(data, view) {
   const fav = Object.entries(S.craft).sort((a, b) => b[1].time - a[1].time)[0],
     pic = fav && pictureOf(data, fav[0]);
   return `<div class="tiles">
-      ${tile('Battles', n0(S.battles), `${n0(S.won)} won, ${n0(S.lost)} lost${S.left ? `, ${n0(S.left)} left` : ''}`)}
-      ${tile('Won', share(S.won, ended), ended ? `of ${n0(ended)} finished` : '')}
+      ${tile('Battles', n0(S.battles), S.left ? `${n0(S.left)} left early` : '')}
+      ${tile('Won', share(S.won, ended), ended ? `${n0(S.won)} won, ${n0(S.lost)} lost` : '')}
       ${tile('Kills', n0(S.kills), `${n0(S.assists)} assists`)}
       ${tile('Kills per loss', ratio(S.kills, S.losses), `${n0(S.losses)} craft lost`)}
-      ${tile('Accuracy', share(S.hits, S.shots), `${n0(S.hits)} blaster hits`)}
+      ${tile('Accuracy', share(S.hits, S.shots), `${n0(S.hits)} hits`)}
       ${tile('Flight time', flightTime(S.time))}
     </div>
-    <div class="well">${table(['Difficulty', 'Battles', 'Won', 'Kills', 'Kills per loss', 'Accuracy', 'Most kills', 'Best streak', 'Best score'], levels)}</div>
+    <div class="well even">${table(['Difficulty', 'Battles', 'Won', 'Kills', 'Kills per loss', 'Accuracy', 'Most kills', 'Best streak', 'Best score'], levels)}</div>
     <div class="cols">
       <div class="well"><h3>Kills</h3>${list(KILL_KINDS.map(k => [KIND_NAMES[k], n0(S.byKind[k])]))}</div>
       <div class="well"><h3>Craft lost to</h3>${list(Object.keys(LOSS_NAMES).filter(k => k !== 'other' || S.byLoss.other).map(k => [LOSS_NAMES[k], n0(S.byLoss[k])]))}</div>
@@ -183,7 +185,7 @@ function practicePage(data) {
   return `<div class="tiles">
       ${tile('Runs', n0(P.runs))}
       ${tile('Kills', n0(all))}
-      ${tile('Accuracy', share(P.hits, P.shots), `${n0(P.hits)} blaster hits`)}
+      ${tile('Accuracy', share(P.hits, P.shots), `${n0(P.hits)} hits`)}
       ${tile('Time on target', share(P.onTarget, P.time), flightTime(P.onTarget))}
       ${tile('Most kills', best(P.bestKills), 'in one run')}
       ${tile('Best accuracy', P.bestAccuracy ? share(P.bestAccuracy, 1) : '–', 'in one run')}
@@ -209,13 +211,12 @@ export function showPilotStats(onClose = null) {
   const el = (up = document.createElement('div'));
   el.id = 'sf-pilot-stats';
   el.innerHTML = `<style>${CSS}</style><div class="frame"><div class="inner">
-    <div class="head"><h2>Pilot Stats</h2><span class="dim" data-since></span></div>
+    <div class="head"><h2>Pilot Stats</h2><span class="dim" data-since></span><span data-games></span></div>
     <div class="main">
       <div class="nav">${PAGES.map(([id, name]) => `<button data-page="${id}">${name}</button>`).join('')}</div>
       <div class="page"><div class="filters">
         <div class="seg">${[['', 'Any difficulty'], ...DIFFICULTIES.map(k => [k, LEVEL[k].name])].map(([k, name]) => `<button data-difficulty="${k}">${name}</button>`).join('')}</div>
         <div class="seg">${[['', 'All'], ['solo', 'Solo'], ['mp', 'Multiplayer']].map(([k, name]) => `<button data-mp="${k}">${name}</button>`).join('')}</div>
-        <div class="seg" data-games></div>
       </div><div class="body"></div></div>
     </div>
     <div class="foot"><span class="note dim"></span><button data-do="save">Save to File</button><button data-do="load">Load from File</button><button data-do="reset">Reset</button><button data-do="back">Back</button></div>

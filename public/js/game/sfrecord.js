@@ -28,7 +28,7 @@ const BESTS = ['bestKills', 'bestStreak', 'bestScore'];
 const LOG_MOST = 20,
   IDS_MOST = 60;
 
-const num = v => (typeof v === 'number' && v > 0 && v < 1e12 ? v : 0);
+const num = v => (typeof v === 'number' && v > 0 && v < 1e15 ? v : 0);
 const word = v => String(v ?? '').replace(/[^\w.-]/g, '').slice(0, 80);
 const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const counts = (v, kinds) => Object.fromEntries(kinds.map(k => [k, num(v?.[k])]));
