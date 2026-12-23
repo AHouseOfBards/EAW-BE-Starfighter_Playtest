@@ -1439,7 +1439,7 @@ export const SF_FACTIONS = {
           Longsword_Squadron: { arch: 'interceptor' },
           Late_Longsword_Squadron: { arch: 'heavyBomber' },
           HR_Noble_Six_Squadron: { arch: 'heroAce', as: 'multirole' },
-          HR_Chief_Broadsword_Squadron: { arch: 'heroAce', as: 'multirole', size: 4 }
+          HR_Chief_Broadsword_Squadron: { arch: 'heroAce', as: 'heavy', size: 4 }
         },
         lengths: {
           UNSC_INFINITY: 5694,
