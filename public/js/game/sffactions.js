@@ -1639,8 +1639,13 @@ export const SF_SOURCES = {
       ['Purple_Neubula_01', 0.3],
       ['Orange_Neubula_01', 0.3]
     ],
-    // slipspace: its ships jump through a rupture of this color (sfslipspace.js), not in a streak of light
-    slipspace: [0.25, 0.72, 0.95],
+    // slipspace: its ships come and go through a portal (sfslip.js), not in a streak of light. Each side's: its rim's
+    // color, how wide the rim is (a share of the portal), the color inside, and how bright the folds of light in it are.
+    // From the games: the UNSC's a dark swirl in a thin blue rim, the Covenant's a pale one with a broad violet rim.
+    slipspace: {
+      REBEL: { rim: [0.3, 0.78, 1], width: 0.1, deep: [0.02, 0.075, 0.2], folds: 0.55 },
+      EMPIRE: { rim: [0.62, 0.5, 1], width: 0.2, deep: [0.1, 0.13, 0.42], folds: 1.15 }
+    },
     // effectScale: lights drawn smaller than the mod has them (sfcraftlook.js). Its craft's running lights and engine
     // glows are as large as the craft, for a camera far above: at a pilot's distance they flood the view.
     effectScale: [

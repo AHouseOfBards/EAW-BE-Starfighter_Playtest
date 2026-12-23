@@ -80,6 +80,8 @@ import { releaseRenderer } from '../rendererrelease.js';
 import { MirrorRenderer, mirrorSupported } from '../mirror.js';
 import { drawIonHull } from './sfion.js';
 import { beginHyperFx, drawHyper, endHyperFx, engineFlare } from './sfhyperfx.js';
+import { slipHides, slipOf, slipOut } from './sfslip.js';
+import { cutRemains, ownSlip } from './sfslipspace.js';
 import { drawWear } from './sfdamage.js';
 import { isFlightView } from './sfcinecams.js';
 
@@ -1033,12 +1035,13 @@ export class Renderer {
   hyperStreak(u, sp, bolts, world, lit) {
     // The pilot's own squadron rides the hyperspace tunnel (chaseview.js) instead: it flies in formation at full size
     // from the first frame, with no streak, flash or stretch, while the sim moves it across the battlefield out of sight.
-    if (isOwnJump(u, world)) {
+    if (isOwnJump(u, world) && !slipOut(u)) {
       if (u.obj.scale.x !== u.scale || u.obj.scale.y !== u.scale) {
         u.obj.scale.setScalar(u.scale);
         u.obj.updateMatrix();
       }
       if (u.hyperGlow) u.hyperGlow[3] = 0;
+      ownSlip(u);
       return;
     }
     drawHyper(u, sp, bolts, lit, this.camera.position);
@@ -1215,7 +1218,7 @@ export class Renderer {
   // inside the shadow camera's square; ships farther away cast nothing that can be seen.
   // Squadron fighters cast no shadow: they are small, many and move every step.
   castsShadowInView(unit) {
-    if (!unit.casters || !this.shadowsOn || unit.squad) return false;
+    if (!unit.casters || !this.shadowsOn || unit.squad || (unit.hyper && slipOf(unit))) return false;
     const f = this.flyShadow;
     if (f) {
       // (in flight: its distance from the shadow's middle across the sunlight, as the shadow camera sees it)
@@ -1719,6 +1722,7 @@ export class Renderer {
     holder.scale.setScalar(type === u.type ? u.scale : type.num('Scale_Factor', u.scale) * (u.type ? u.scale / (u.type.num('Scale_Factor', 1) || 1) : 1));
     holder.add(inst.root);
     for (const [name, mesh] of inst.meshByName) if (/BLAST/.test(name)) mesh.visible = true;
+    if (u.hyper) cutRemains(u, holder);
     this.scene.add(holder);
     const proxies = inst.proxies.filter(p => !/engine/i.test(p.name)).map(p => ({ name: p.name, bone: p.bone, on: false }));
     const state = anim ? new AnimState(inst, anim, {}) : null;
@@ -1952,7 +1956,7 @@ export class Renderer {
         f.vz = u.speed * sp;
         return (
           u.obj.visible &&
-          !u.hyper &&
+          (!u.hyper || (slipOf(u) && u.hyper.shown && !slipHides(u, f.x, f.y))) &&
           !(px.engine && u.id === u.world?.possessedEntityId) &&
           (!px.engine || u.engineAlive()) &&
           (!px.turbo || u.turboOn()) &&
@@ -2741,7 +2745,7 @@ export class Renderer {
         if (u.engineMeshes.length) {
           // (a ship jumping out in the starfighter modes burns its engines up to the leap: sfhyperfx.js engineFlare)
           const on =
-            !u.sfWreck && (!u.hyper || (world.starfighterMode && (u.hyper.out || isOwnJump(u, world)))) && (u.retreatFlight || u.hyper?.out || u.speed > u.maxSpeed * 0.08) && u.engineAlive();
+            !u.sfWreck && (!u.hyper || (world.starfighterMode && (u.hyper.out || slipOf(u) || isOwnJump(u, world)))) && (u.retreatFlight || u.hyper?.out || u.speed > u.maxSpeed * 0.08) && u.engineAlive();
           for (const m of u.engineMeshes) if (m.visible !== on) m.visible = on;
         }
         const isPlayerFighter = u.id === world.possessedEntityId;
@@ -2793,7 +2797,7 @@ export class Renderer {
         // nor on one out of view)
         if (
           u.isMobile &&
-          (!u.hyper || flare > 0) &&
+          (!u.hyper || flare > 0 || (world.starfighterMode && u.hyper.shown && slipOf(u))) &&
           u.engineGlows.length &&
           !u.sfWreck &&
           !(u.isFighter && world.possessedEntityId && u.id === world.possessedEntityId) &&
@@ -2817,6 +2821,7 @@ export class Renderer {
               rz = l.z * cro - l.y * sro,
               lx = pit ? l.x * cpi - rz * spi : l.x,
               lz = pit ? l.x * spi + rz * cpi : rz;
+            if (u.hyper && slipHides(u, u.x + c * lx - s * ly, u.y + s * lx + c * ly)) continue;
             sp.add(u.x + c * lx - s * ly, u.y + s * lx + c * ly, u.z + lz, size, 0.45, 0.65, 1, 0.9);
           }
         }
@@ -2845,7 +2850,7 @@ export class Renderer {
         }
       }
     }
-    if (world?.starfighterMode) endHyperFx(sp, bolts, lit, cam.position);
+    if (world?.starfighterMode) endHyperFx(sp, bolts, lit, cam.position, this.scene);
     if (world?.starfighterMode) this.stepIdlers(dt, cam);
     else for (const a of this.idlers) a.step(dt);
     for (const inst of this.sceneryBillboards) updateBillboards(inst, cam, !!world?.starfighterMode);
