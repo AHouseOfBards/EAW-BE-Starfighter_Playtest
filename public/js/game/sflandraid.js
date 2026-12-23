@@ -49,8 +49,9 @@ export const RAID = {
   // How tough the buildings are for some sides, by game, attacker and defender, as the tickets are, or `any` of either:
   // this many times the hull, and as many strikes to destroy
   tough: {
-    base: { REBELLION: { any: 1.55 } },
-    1976399102: { REPUBLIC: { CIS: 0.6 } },
+    base: { REBELLION: { any: 1.4, ZANN: 1.25 } },
+    1976399102: { REPUBLIC: { CIS: 0.6 }, CIS: { REPUBLIC: 0.72 } },
+    1770851727: { REBELLION: { any: 0.75 }, ZANN: { EMPIRE: 0.7 } },
     1397421866: { any: 0.75, EMPIRE: { BLACK_SUN: 0.65 }, BLACK_SUN: { any: 0.8 } }
   },
   // and what a phase missed on its clock costs of them
@@ -73,6 +74,9 @@ export const RAID = {
   // an anti-aircraft gun's reach, and the share of its usual damage a craft takes
   reach: 1500,
   guns: 0.4,
+  // and what that is multiplied by in some games, whose craft are hit more or less often: a fighter then lasts about as
+  // long within a gun's reach in all of them
+  flak: { 1125571106: 0.78, 1976399102: 0.8, 1770851727: 0.7, 2712013423: 1.25, 1397421866: 1.25 },
   // a fighter's hits on any of them, but for a strike's torpedoes, do this share
   pilots: 0.65,
   // seconds a craft flies in for: from outside the battle's edge, then inside it until it is its pilot's; and its speed
@@ -98,6 +102,8 @@ export function raidFor(table, atk, def) {
   const ours = own?.[atk?.fleet?.identity];
   return ours?.[def?.fleet?.identity] ?? ours?.any ?? own?.any ?? null;
 }
+// The share of an anti-aircraft gun's damage a craft takes, in the game being played.
+export const flakShare = () => RAID.guns * (sfOwn(RAID.flak) ?? 1);
 // The whole of it, at least (flyInstead); it ends at the frame a jump does (`hyper.f`).
 export const FLY_IN = RAID.outside + RAID.inside;
 
@@ -230,28 +236,36 @@ export function planBase(land, faction, side, seed) {
       const p = siteNear(land, side * land.halfX * u, way * land.halfY * v, r * 1.3, placed, rnd);
       land.level(p.x, p.y, r);
       sites[stage].push(p);
-      placed.push(p);
+      placed.push(Object.assign(p, { r }));
     }
   }
   const at = sites[3][0];
   land.dome = domeOf(types[3], at, land.heightAt(at.x, at.y));
   // the rest of the base, which is only there to be seen (and flown into), round its command center
   const around = types.around;
+  const stood = [];
   land.base = around.map((type, k) => {
-    // (where the ground is nearest the center's own height, which it is brought to)
+    // (where the ground is nearest the center's own height, which it is brought to; or further out, at its own height:
+    // on one brought up a long way it would stand on a knob)
+    const r = Math.max(150, spread(type, land) + 60),
+      middle = placed[0].r;
     let x = 0,
       y = 0,
+      to = null,
       least = Infinity;
-    const r = Math.max(150, spread(type, land) + 60);
-    for (let n = 0; n < 12; n++) {
-      const a = face + Math.PI + (k - (around.length - 1) / 2) * 1.1 + (rnd() - 0.5) * 0.4,
-        d = land.dome.r + Math.max(230, r + 60) + rnd() * 120,
+    for (let n = 0; n < 60; n++) {
+      const near = n < 30,
+        a = face + Math.PI + (k - (around.length - 1) / 2) * 1.1 + (rnd() - 0.5) * 1.4,
+        d = near ? land.dome.r + Math.max(230, r + 60) + rnd() * 120 : middle * 1.35 + r + 20 + rnd() * 260,
         px = at.x + Math.cos(a) * d,
-        py = at.y + Math.sin(a) * d,
-        bad = Math.abs(land.heightAt(px, py) - land.dome.z) + 0.5 * roughness(land, px, py, r);
-      if (bad < least) (least = bad), (x = px), (y = py);
+        py = at.y + Math.sin(a) * d;
+      let bad = 0.5 * roughness(land, px, py, r * 1.5) + (near ? Math.abs(land.heightAt(px, py) - land.dome.z) : 15);
+      for (const p of stood) bad += Math.max(0, p.r + r - Math.hypot(px - p.x, py - p.y));
+      for (const p of placed) if (p !== at) bad += Math.max(0, p.r * 1.35 + r - Math.hypot(px - p.x, py - p.y));
+      if (bad < least) (least = bad), (x = px), (y = py), (to = near ? land.dome.z : null);
     }
-    land.level(x, y, r, true, land.dome.z);
+    land.level(x, y, r, true, to);
+    stood.push({ x, y, r });
     return { type, x, y, z: land.heightAt(x, y), heading: face };
   });
   land.plan = { base: at, face, sites };
@@ -304,7 +318,8 @@ export function tendBase(world) {
 function sizeUp(type, land, wide) {
   const box = landSolidOf(getModelData(type.str('Space_Model_Name')))?.box,
     scale = land.num('Scale_Factor', 1),
-    is = box ? Math.max(box[3] - box[0], box[4] - box[1]) * scale : 0;
+    // (a slim tower goes by its height)
+    is = box ? Math.max(box[3] - box[0], box[4] - box[1], box[5]) * scale : 0;
   type.props.set('scale_factor', [String(is > 0 ? scale * Math.max(1, Math.min(4, wide / is)) : scale)]);
   // (a command center no larger than the largest shield there may be over it)
   const { most } = RAID.dome,

@@ -985,6 +985,9 @@ offers those it has.
 - **If an attacker's fair number of tickets is far from the others', change its buildings.** `RAID.tough` makes them
   tougher or weaker for a pair of factions. Raids get much longer with it: at 1.8 the base game's Rebels rarely win. A
   raid should start with more tickets than a missed stage costs (15), and most should end within about 12 minutes.
+- **An anti-aircraft gun is as dangerous in every mod.** Its shots fly at one speed (`GUN.speed`) and do the same damage,
+  whatever the mod's own bolts do. Craft are still hit more often in some mods. Set the mod's `RAID.flak` so that a
+  fighter lasts 45 to 65 seconds within one gun's reach, as in the base game.
 - **Very large maps are drawn smaller.** Land is spread to twice its size, but never past `LAND.widest`, or raids take
   too long to fly and more craft hit the ground. Remake's maps are the only ones this changes.
 - **Pieces of streams and small falls are left out** when they are only a sheet of moving water (`isSheet()`,

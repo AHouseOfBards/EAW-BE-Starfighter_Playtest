@@ -43,10 +43,13 @@ export function vehiclesOf(faction, wide = false) {
   const F = String(faction || '').toUpperCase(),
     names = new Set();
   for (const t of db.types.values()) if (t.tag === 'GroundCompany' && t.list('Affiliation').some(a => a.toUpperCase() === F)) for (const n of t.list('Company_Units')) names.add(n.toUpperCase());
-  return [...names]
+  const all = [...names]
     .map(n => db.type(n))
     .filter(t => t && t.tag === 'GroundVehicle' && t.has('Land_Model_Name') && !t.bool('Is_Named_Hero') && !/dummy/i.test(t.name) && !t.list('CategoryMask').some(c => (wide ? /^(air.*|landhero|infantry|structure|speeder)$/i : /^(air|landhero|infantry)$/i).test(c.trim())) && gunOf(t, wide))
     .sort((a, b) => (a.name < b.name ? -1 : 1));
+  // (what any side can hire from pirates is nobody's own)
+  const own = all.filter(t => !/pirate|_P$|hutt|mercenary/i.test(t.name));
+  return own.length > 1 ? own : all;
 }
 const gunOf = (t, wide) => {
   const own = t.list('Projectile_Types').map(n => db.type(n));
