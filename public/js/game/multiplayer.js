@@ -774,7 +774,7 @@ export async function openMultiplayer({
     games.forEach((g, i) => els[i] && (els[i].title = detailLines(g, { version, data }).join('\n')));
     if (picked && games.some(g => g.id === picked.id)) list?.select(picked.id);
     else picked = null;
-    if (failed) say('The game list could not be reached: ' + failed.message);
+    if (failed) say(sf ? 'The game list could not be reached. Check your connection, then press Refresh.' : 'The game list could not be reached: ' + failed.message);
     else if (!games.length) say(T('TEXT_LAN_NO_GAMES', 'No games are open. Host one, or wait for one to appear.'));
   };
   // each list fetch is a paid lobby-service request: skip it while the page is hidden and catch up when it's shown
