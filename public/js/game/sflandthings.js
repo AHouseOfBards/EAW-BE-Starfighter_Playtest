@@ -16,8 +16,8 @@ const MORE = 3,
   MORE_AT = [90, 330];
 // A thing is solid unless it is a soft plant or reaches no higher than this over the ground (units).
 const LEAST = 9;
-// Those no taller than this AI craft fly over, the others round.
-const LOW = 130;
+// Those no taller than this AI craft fly over (walls and city blocks, too long to go round, are), the others round.
+const LOW = 240;
 const CELL = 240;
 
 const cleared = (land, x, y) => land.pads.some(p => (x - p.x) ** 2 + (y - p.y) ** 2 < (p.r + 30) ** 2);

@@ -902,7 +902,12 @@ raided instead.
 This raid is fought over one of the game's land maps (`LAND_MAPS` in `sfland.js`), drawn larger. A mod gets it without
 a row of its own: `sflandbase.js` finds each faction's buildings by the names the base game gives them, or by a name of
 the same kind in the mod (`..._Anti_Aircraft_Turret`, `Power_Generator`, `..._Command_Center`) with the faction in its
-`Affiliation`. A game that lacks any of the three isn't offered the raid (`raidReady()`).
+`Affiliation`. A game that lacks any of the three isn't offered the raid (`raidReady()`), nor is one that has none of
+the maps in `LAND_MAPS`. That list has every game's maps, and each game offers those it has.
+
+- **Mods with their own land maps need some added to `LAND_MAPS`.** Pick maps about 5,000 units or more from the middle
+  to each edge once drawn larger, with hills to fly low over, open ground for the base, and few towers more than 240
+  units tall. AI craft fly over anything lower and round the rest. Play each map you add and watch for craft that hit it.
 
 - **Check every faction as the defender.** Look at which gun, generator and command center it has.
 - **The gun must move.** Its type needs a `Turret_Bone_Name` and `Barrel_Bone_Name` its model really has, with the muzzle
