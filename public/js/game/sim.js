@@ -1698,8 +1698,9 @@ export class Unit {
       if (px.hidden && !byBone) continue;
       let hp = null;
       for (let b = px.bone; b && !hp; b = b.parent) hp = damageBones.get(b) || null;
-      // (the death blast Remake's Secutor carries in plain sight went off as each one came into a Fleet Battle)
-      if (!hp && this.world?.starfighterMode && /^pd_/i.test(px.name)) continue;
+      // (the death blasts some mods' ships carry in plain sight, such as Remake's Secutor and Awakening of the Rebellion's
+      // Star Destroyers, went off as each one came into a Fleet Battle)
+      if (!hp && this.world?.starfighterMode && /^pd_|explosion/i.test(px.name)) continue;
       const damage = !!hp || /damage|smoke|fire|elec|_ALT\d/i.test(px.name) || /_ALT\d/i.test(px.bone.name);
       const proxy = {
         name: px.name,
