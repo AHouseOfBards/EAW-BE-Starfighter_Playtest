@@ -198,6 +198,8 @@ export class SunShadows {
       if (t.tall < LOW) continue;
       for (const o of t.meshes) {
         const m = o.material;
+        // (grass would lay thin dark streaks across the ground it stands in)
+        if (o.userData.tuft) continue;
         if (m.transparent && !m.alphaTest && m.depthWrite === false) continue;
         // (leaves keep their holes: only a solid one has a plain twin)
         const im = new THREE.InstancedMesh(o.geometry, depthMaterial(m) || m, o.count);

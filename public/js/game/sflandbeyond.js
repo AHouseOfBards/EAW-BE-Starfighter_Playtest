@@ -26,6 +26,9 @@ export const BEYOND = {
   join: 330,
   // how far past the map's edge its own mirror image gives way to them
   blend: 900,
+  // a great lake lies past the battle's edge on two sides, where the map's water is open water: how far off its near shore
+  // is, how long and how wide it is from its middle, and how high the hills behind it are (units)
+  lake: { off: 520, long: 2900, wide: 1700, hills: [750, 1350] },
   // water is laid no further past the battle's edge than this
   wet: 6500
 };
@@ -152,6 +155,74 @@ export function landBeyond(map, M, sample, salt) {
     return r;
   };
 
+  // The great lakes: on the side a pilot over the battle sees most of one from, and on another. In a lake's own terms `v`
+  // is away from the battle and `u` along its shore.
+  const G = BEYOND.lake,
+    lakes = [];
+  if (W !== null && t.water.on && under > many * 0.01) {
+    const sides = [];
+    for (let k = 0; k < 24; k++) {
+      const c = Math.cos((k * Math.PI) / 12),
+        s = Math.sin((k * Math.PI) / 12),
+        edge = Math.min(Math.abs(c) > 0.01 ? M.halfX / Math.abs(c) : Infinity, Math.abs(s) > 0.01 ? M.halfY / Math.abs(s) : Infinity),
+        side = { c, s, id: 0.37 * k, kind: 'lake', x: c * (edge + G.off + G.wide), y: s * (edge + G.off + G.wide), open: 0 };
+      // (how much of it is seen over the ground between, from a few places over the battle)
+      for (const from of [0, 0.35, 0.7])
+        for (const aside of [-0.3, 0, 0.3]) {
+          const at = edge * from,
+            x = at * c - aside * edge * s,
+            y = at * s + aside * edge * c,
+            eye = Math.max(M.height(x, y), W) + 260;
+          let up = -9;
+          for (let q = 1; q <= 14; q++) {
+            const g = ((edge - at) * q) / 14;
+            up = Math.max(up, (Math.max(M.height(x + g * c, y + g * s), W) - eye) / g);
+          }
+          side.open += clamp(((W - eye) / (edge - at + G.off + G.wide) - up) * 8, -1, 0.3);
+        }
+      sides.push(side);
+    }
+    sides.sort((a, b) => b.open - a.open || a.id - b.id);
+    lakes.push(sides[0]);
+    const other = sides.find(q => q.c * sides[0].c + q.s * sides[0].s < -0.3);
+    if (other) lakes.push(other);
+    for (const L of lakes) {
+      const liked = flats.filter(l => GREEN.test(l.name)),
+        soft = flats.filter(l => !ROCKY.test(l.name));
+      L.main = liked[0] || soft[0] || flats[0];
+      L.alt = soft[1] || flats[0];
+      L.third = flats[flats.length - 1];
+      L.ang = Math.atan2(L.s, L.c);
+    }
+  }
+  // How far (x, y) is from the middle of lake `L`, its shore being 1.
+  const lakeAt = (L, x, y) => {
+    const dx = x - L.x,
+      dy = y - L.y,
+      v = dx * L.c + dy * L.s,
+      u = dy * L.c - dx * L.s;
+    L.v = v / G.wide;
+    return Math.hypot(u / G.long, v / G.wide) + 0.2 * noise(x / 1150 + L.id, y / 1150) + 0.08 * noise(x / 380, y / 380 + L.id);
+  };
+  const lakeOf = (x, y) => (Math.max(Math.abs(x) - M.halfX, Math.abs(y) - M.halfY) > 200 ? lakes.find(L => lakeAt(L, x, y) < 2.1) : undefined);
+  // Lays them over the height `z` at (x, y): a deep bed, low banks towards the battle, and hills rising behind.
+  const withLakes = (x, y, z) => {
+    for (const L of lakes) {
+      const q = lakeAt(L, x, y);
+      if (q > 2.9) continue;
+      // (none of it over the battle's own ground)
+      const out = Math.max(Math.abs(x) - M.halfX, Math.abs(y) - M.halfY),
+        back = ss(-0.35, 0.45, L.v),
+        f = 1 - Math.abs(noise(x / 1500 + L.id, y / 1500) + 0.25 * noise(x / 520, y / 520)),
+        hills = (G.hills[0] + (G.hills[1] - G.hills[0]) * (0.5 + 0.5 * noise(x / 2300, y / 2300 + L.id))) * (0.45 + 0.55 * f * f) + 110 * noise(x / 430, y / 430) + 45 * noise(x / 190, y / 190),
+        bank = W + 16 + 26 * ss(1, 1.5, q) + 0.05 * R * (1 + noise(x / 700, y / 700)) * ss(1.05, 1.5, q),
+        land = bank + back * hills * ss(1, 1.92, q),
+        lake = W - 70 + (land - W + 70) * ss(0.93, 1.04, q);
+      z += (lake - z) * (1 - ss(1.9, 2.8, q)) * ss(-40, 460, out);
+    }
+    return z;
+  };
+
   // The height of region `r`'s country at (x, y).
   const low = W === null ? -Infinity : W + 34;
   const plain = (x, y) => 0.05 * R * noise(x / 900, y / 900) + 0.13 * R * noise(x / 2700 + 5, y / 2700) + 0.012 * R * noise(x / 170, y / 170);
@@ -236,6 +307,8 @@ export function landBeyond(map, M, sample, salt) {
     return z;
   };
   const regionAt = (x, y) => {
+    const L = lakeOf(x, y);
+    if (L) return L;
     about(x, y);
     return near[0];
   };
@@ -261,6 +334,7 @@ export function landBeyond(map, M, sample, salt) {
     // (the joins wander)
     let r = near[0];
     if (near.length > 1 && part[1] + 0.3 * noise(x / 190 + 4, y / 190) > part[0]) r = near[1];
+    r = lakeOf(x, y) || r;
     if (r.kind === 'map') {
       const dx = (x - r.x) / K / SRC_CELL,
         dy = (y - r.y) / K / SRC_CELL,
@@ -296,7 +370,7 @@ export function landBeyond(map, M, sample, salt) {
         if (Math.abs(x - r.x) + Math.abs(y - r.y) < BEYOND.size * 1.6 && regionAt(x, y) === r) each(x, y);
       }
   };
-  return { terrain, beach: shore.cell, heightAt, cellAt, vary, made: c => own[c] > 0, regionAt, range, again, regionOf, kinds: pool };
+  return { terrain, beach: shore.cell, heightAt, cellAt, vary, made: c => own[c] > 0, regionAt, range, again, regionOf, lakes, withLakes, kinds: pool };
 }
 
 // What stands past the edges besides the map's own things again: `put(type, x, y, turn, size)` for each. By the kind of

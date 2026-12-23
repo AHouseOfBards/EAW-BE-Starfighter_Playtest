@@ -16,14 +16,19 @@ export const SHAPE = {
   behind: 1.1,
   // land is at least so far over the water, and its bed so far under it (units), once that far from the shore
   over: [0.1, 12],
-  under: [0.17, 30]
+  under: [0.17, 30],
+  // where the water is open water (not ice or lava): the shores are cut back so far, where nothing stands on them and they
+  // are no higher than this over the water, and the bed falls off quickly at its edge, then as it does elsewhere
+  back: 60,
+  low: [50, 130],
+  drop: [0.75, 60]
 };
 
 const EPS = 1e-4;
 
 // Shapes heights `h` over the grid lines `X` and `Y`; `wet`: the water's height, or -Infinity; `rough(x, y)`: noise from -1
-// to 1. Gives how far each of the grid's corners is from the shore (under 0 in the water), or null with no water.
-export function shapeGround(h, X, Y, wet, rough) {
+// to 1; `free(x, y)`, for open water: how free the ground is to be cut back there, from 0 to 1. Gives how far each of the grid's corners is from the shore (under 0 in the water), or null with no water.
+export function shapeGround(h, X, Y, wet, rough, free = null) {
   const nx = X.length,
     ny = Y.length;
   thinOut(h, X, Y);
@@ -39,6 +44,17 @@ export function shapeGround(h, X, Y, wet, rough) {
     for (let n = 0; n < 2; n++) soften(s, nx, ny);
   }
   drown(s, X, Y);
+  if (free) {
+    const at = shoreOf(s, X, Y, 0, k => s[k]);
+    for (let j = 0; j < ny; j++)
+      for (let i = 0; i < nx; i++) {
+        const k = j * nx + i,
+          high = Math.max(0, Math.min(1, (SHAPE.low[1] - (h[k] - wet)) / (SHAPE.low[1] - SHAPE.low[0])));
+        if (at[k] > 0 && at[k] < 2 * SHAPE.back) at[k] -= SHAPE.back * high * free(X[i], Y[j]) * (1 + 0.35 * rough(X[i] * 1.7, Y[j] * 1.7));
+        s[k] = at[k] || -EPS;
+      }
+    drown(s, X, Y);
+  }
   // (from what shore is left: where a spit was, there is deep water)
   const left = s;
   s = shoreOf(left, X, Y, 0, k => left[k]);
@@ -52,7 +68,12 @@ export function shapeGround(h, X, Y, wet, rough) {
           lo = Math.min(SHAPE.over[1], d * SHAPE.over[0]),
           hi = d * SHAPE.beach + (SHAPE.behind * d * d) / (d + 2 * wide);
         h[k] = wet + Math.max(lo, Math.min(hi, h[k] - wet));
-      } else h[k] = Math.max(wet + d * SHAPE.behind, Math.min(h[k], wet - Math.min(SHAPE.under[1], -d * SHAPE.under[0]))) - EPS;
+      } else {
+        // (what the map has in its water stands on the bed as it was)
+        const plain = Math.min(SHAPE.under[1], -d * SHAPE.under[0]),
+          deep = plain + (free ? (Math.min(-d, SHAPE.drop[1]) * SHAPE.drop[0] + Math.max(0, Math.min(-d - SHAPE.drop[1], 200)) * 0.1 - plain) * free(X[i], Y[j]) : 0);
+        h[k] = Math.max(wet + d * SHAPE.behind, Math.min(h[k], wet - deep)) - EPS;
+      }
     }
   notSteep(h, X, Y, SHAPE.steep);
   soften(h, nx, ny);

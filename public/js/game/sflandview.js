@@ -14,6 +14,7 @@ import { LandDress } from './sflanddress.js';
 import { isTower } from './sflandcity.js';
 import { LandFight } from './sflandfight.js';
 import { landWater } from './sflandwater.js';
+import { cardsOf, grassOf, groundUnder, tuftsOf } from './sflandtufts.js';
 import { fillGround } from './sflandtex.js';
 
 const DEG = Math.PI / 180;
@@ -265,7 +266,8 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
   const group = new THREE.Group(),
     tiles = new Map(),
     m = new THREE.Matrix4(),
-    models = new Map();
+    models = new Map(),
+    tufts = new Map();
   for (const o of things) {
     // (one that moves is drawn by itself: sflanddress.js)
     if (o.moves) continue;
@@ -278,6 +280,21 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
     t.scale = Math.max(t.scale, o.scale);
     t.at.push(new THREE.Matrix4().fromArray(o.m));
   }
+  // the grass and bushes in them, as they are for eyes that go past (sflandtufts.js)
+  const under = plain ? null : await groundUnder(land);
+  if (!plain)
+    for (const inst of models.values()) {
+      const meshes = [];
+      inst?.root.traverse(o => o.isMesh && !Array.isArray(o.material) && o.material.transparent && !o.material.userData.additive && meshes.push(o));
+      for (const o of meshes) {
+        if (tufts.has(o.geometry)) continue;
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        const picture = o.material.uniforms?.map?.value,
+          name = inst.model.meshes.flatMap(m => m.subs).map(s => s.material?.params?.BaseTexture).find(Boolean),
+          geo = picture && name && cardsOf(o.geometry);
+        tufts.set(o.geometry, geo ? { geo, material: await grassOf(name, picture) } : { geo: tuftsOf(o.geometry), material: o.material });
+      }
+    }
   let count = 0,
     tris = 0;
   const list = [];
@@ -287,20 +304,24 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
     t.inst.root.traverse(o => {
       if (!o.isMesh || Array.isArray(o.material) || o.visible === false || /COLLISION|SHADOW|STEALTH/i.test(o.name || o.parent?.name || '')) return;
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      const tuft = tufts.get(o.geometry)?.geo,
+        from = tuft || o.geometry,
+        g = new THREE.BufferGeometry();
       // (the model materials read a tint for each piece: none)
-      const g = new THREE.BufferGeometry();
-      for (const k in o.geometry.attributes) g.setAttribute(k, o.geometry.attributes[k]);
-      g.setIndex(plain ? simpler(o.geometry) : o.geometry.index);
+      for (const k in from.attributes) g.setAttribute(k, from.attributes[k]);
+      g.setIndex(plain ? simpler(from) : from.index);
       if (!g.index?.count && plain) return;
-      if (!plain) for (const p of o.geometry.groups) g.addGroup(p.start, p.count, p.materialIndex);
-      g.boundingBox = o.geometry.boundingBox;
+      if (!plain && !tuft) for (const p of o.geometry.groups) g.addGroup(p.start, p.count, p.materialIndex);
+      g.boundingBox = from.boundingBox;
       g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(t.at.length * 4), 4));
-      const im = new THREE.InstancedMesh(g, o.material, t.at.length);
+      if (tuft?.attributes.leaf) g.setAttribute('ground', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => under(w.elements[12], w.elements[13]))), 4));
+      const im = new THREE.InstancedMesh(g, tuft ? tufts.get(o.geometry).material : o.material, t.at.length);
       t.tall = Math.max(t.tall, (o.geometry.boundingBox.max.z - o.geometry.boundingBox.min.z) * t.scale);
       t.at.forEach((w, i) => im.setMatrixAt(i, m.multiplyMatrices(w, o.matrixWorld)));
       im.computeBoundingSphere();
       im.matrixAutoUpdate = false;
       im.visible = false;
+      im.userData.tuft = !!tuft;
       group.add(im);
       t.meshes.push(im);
       count++;

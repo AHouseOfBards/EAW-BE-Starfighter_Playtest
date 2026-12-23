@@ -118,6 +118,27 @@ export function noise(x, y) {
   return ((a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy) * 2 - 1;
 }
 
+// How free the ground of `map` is to be cut back by its water: 0 by anything it has standing there but plants and rocks, 1
+// a way off. `to(x, y)`: a place on the map in the battle's units.
+function freeOf(map, to) {
+  const CELL = 400,
+    near = [130, 330],
+    grid = new Map();
+  for (const o of map.objects) {
+    if (!o.type || !/^(W_)?Prop|Structure|Building/i.test(o.type.tag) || /tree|bush|fern|palm|maple|pine|cattail|weed|grass|grnd|groundcover|canopy|plant|vine|rock|boulder/i.test(o.type.name)) continue;
+    const at = to(o.pos[0], o.pos[1]),
+      key = Math.floor(at[0] / CELL) + '|' + Math.floor(at[1] / CELL);
+    grid.set(key, [...(grid.get(key) || []), at]);
+  }
+  return (x, y) => {
+    let d = near[1];
+    const i = Math.floor(x / CELL),
+      j = Math.floor(y / CELL);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const p of grid.get(i + a + '|' + (j + b)) || []) d = Math.min(d, Math.hypot(p[0] - x, p[1] - y));
+    return clamp((d - near[0]) / (near[1] - near[0]), 0, 1);
+  };
+}
+
 // The ground made from a land map (ted.js loadMap), its middle at (0, 0).
 export function makeLand(map, opts = {}) {
   const O = { ...LAND, ...opts },
@@ -168,7 +189,7 @@ export function makeLand(map, opts = {}) {
   // meets it without a step, soon gives way to it
   const wetAt = t.water?.mode ? (t.water.level - base) * KZ : null,
     salt = [...String(map.file || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7) / 10,
-    beyond = city ? null : landBeyond(map, { n, K, KZ, base, halfX, halfY, water: wetAt, cell: (gx, gy) => Math.round(mir(gy)) * n + Math.round(mir(gx)) }, sample, salt),
+    beyond = city ? null : landBeyond(map, { n, K, KZ, base, halfX, halfY, water: wetAt, height: (x, y) => (sample((x / K + cx) / SRC_CELL, (y / K + cy) / SRC_CELL) - base) * KZ, cell: (gx, gy) => Math.round(mir(gy)) * n + Math.round(mir(gx)) }, sample, salt),
     mixOf = (x, y, far) => ease(clamp((far + 330 * noise(x / 700, y / 700) * clamp(far / 330, 0, 1)) / BEYOND.blend, 0, 1));
   const raw = (x, y) => {
     if (city) return (city.heightAt(x, y, (heights, gx, gy) => sample(gx, gy, heights)) - base) * KZ;
@@ -178,6 +199,7 @@ export function makeLand(map, opts = {}) {
       const m = mixOf(x, y, far);
       if (m > 0) z += (beyond.heightAt(x, y) - z) * m;
     }
+    z = beyond.withLakes(x, y, z);
     if (far > O.hillsFrom) {
       const up = ease(clamp((far - O.hillsFrom) / (O.hillsTo - O.hillsFrom), 0, 1)) * beyond.range(x, y),
         // (ridges: noise folded about its middle, at three sizes)
@@ -242,7 +264,7 @@ export function makeLand(map, opts = {}) {
     h = new Float32Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) h[j * nx + i] = raw(X.axis[i], Y.axis[j]);
   // (its spikes, drops and shores: how far each corner is from the water)
-  const shore = city ? null : shapeGround(h, X.axis, Y.axis, wetAt ?? -Infinity, (x, y) => noise(x / 330 + 9, y / 330));
+  const shore = city ? null : shapeGround(h, X.axis, Y.axis, wetAt ?? -Infinity, (x, y) => noise(x / 330 + 9, y / 330), t.water?.on ? freeOf(map, (x, y) => [(x - cx) * K, (y - cy) * K]) : null);
 
   const inX = X.m * O.cell,
     inY = Y.m * O.cell,

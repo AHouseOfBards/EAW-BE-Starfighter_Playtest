@@ -97,7 +97,16 @@ function placesOf(land, modelOf) {
         far = Math.max(Math.abs(p.x) - land.halfX, Math.abs(p.y) - land.halfY) > PAST;
       if (own && far) continue;
       if (cleared(land, p.x, p.y)) continue;
-      const z = land.heightAt(p.x, p.y);
+      let z = land.heightAt(p.x, p.y);
+      // (the shores are cut back: what the map has growing at the water's edge grows at the new one)
+      if (own && !city && land.water !== null && z < land.water - 3 && PLANT.test(name) && !TREE.test(name))
+        for (let r = 30; r <= 210 && z < land.water - 3; r += 30)
+          for (let a = 0; a < 8 && z < land.water - 3; a++) {
+            const x = p.x + Math.cos((a * Math.PI) / 4) * r,
+              y = p.y + Math.sin((a * Math.PI) / 4) * r,
+              g = land.heightAt(x, y);
+            if (g > land.water - 3 && !cleared(land, x, y)) [p.x, p.y, z] = [x, y, g];
+          }
       if (city) {
         // (only what stands in the map's own streets, clear of the grid's)
         const r = isLine(T) ? 34 : 0;
