@@ -153,6 +153,32 @@ const bigMap = await loadMap(dynamicName('large', 7));
   assert.equal(pieces.filter(u => u.type.name === 'Calamari_Cruiser').length, pieces.filter(u => u.type.name === 'Star_Destroyer').length, 'as many MC80s as Star Destroyers');
   const holds = pieces.map(u => u.hyper.holdUntil);
   assert(Math.max(...holds) - Math.min(...holds) > 6, `the fleets arrive over several seconds, not all at once (${(Math.max(...holds) - Math.min(...holds)).toFixed(1)} s)`);
+  // The last ships of each fleet come in round the pilots once they have control: never across a pilot's way, and never
+  // while a craft is where they will come out.
+  {
+    const late = st0.rear;
+    assert(late.length >= 5 && late.length === st1.rear.length, `as many late ships on both sides (${late.length}, ${st1.rear.length})`);
+    assert(late.every(u => u.hyper.holdUntil > sf.bf2ArrivedBy), 'they come after the opening');
+    for (let k = 0; k < 60; k++) {
+      const p = sf.bf2OpeningPoint(st0, k, k);
+      if (!p) continue;
+      const beside = u => Math.abs((p.y - u.hyper.ty) * Math.cos(u.hyper.h) - (p.x - u.hyper.tx) * Math.sin(u.hyper.h)) > (u.hitB || 200) + 500;
+      assert(late.some(u => u.hyper.h === p.heading && beside(u)), 'a pilot starts alongside a ship to come, not in its way');
+    }
+    const u = late[0],
+      H = u.hyper,
+      craft = (back, side, human) => ({ isFighter: true, x: H.tx - Math.cos(H.h) * back - Math.sin(H.h) * side, y: H.ty - Math.sin(H.h) * back + Math.cos(H.h) * side, z: u.z, heading: H.h, speed: 0, player: { id: 5, human } });
+    const clearWith = f => {
+      const all = w.units;
+      w.units = [f];
+      const ok = sf.bf2WayIn(u);
+      w.units = all;
+      return ok;
+    };
+    assert(!clearWith(craft(0, 0, true)) && !clearWith(craft(0, 0, false)), 'a ship waits while a craft is where it will come out');
+    assert(!clearWith(craft(2500, 0, true)), 'or a pilot is on its way in');
+    assert(clearWith(craft(0, (u.hitB || 200) + 400, true)), 'and comes when they are beside it');
+  }
   // No two hulls meet in three dimensions.
   for (const a of pieces) assert(sf.bf2PathClear(a.hyper.tx, a.hyper.ty, a.z, a.sfSlot.hull, a.heading, 0, 0, 0, 0, a), `${a.type.name} overlaps no other ship`);
   // Every ship has weight: none comes about faster than a ship its size should.
@@ -160,7 +186,9 @@ const bigMap = await loadMap(dynamicName('large', 7));
     assert((u.turnRate * 180) / Math.PI < 12 && u.maxSpeed <= 62, `${u.type.name} turns at ${((u.turnRate * 180) / Math.PI).toFixed(1)} degrees/s`);
   // Lane ships fly straight down their lanes, at their lane's height, in three dimensions.
   for (let i = 0; i < 30 * 30; i++) w.update(1 / 30);
-  assert(pieces.every(u => !u.dead && !u.hyper), 'the whole fleet is on station, and nothing leaves in the opening half minute');
+  // (with no command ships, the end of each fleet comes in once the pilots are flying: some may still be on their way)
+  assert(pieces.every(u => !u.dead && !u.hyper?.out), 'nothing leaves in the opening half minute');
+  assert(pieces.filter(u => !u.hyper).length > pieces.length * 0.7, 'most of the fleet is on station by then');
   for (const st of [st0, st1])
     for (const l of st.lanes)
       for (const u of l.ships.filter(u => !u.dead && !u.hyper)) {
@@ -424,8 +452,8 @@ const bigMap = await loadMap(dynamicName('large', 7));
   // The ending: half the beaten fleet is lost and the rest jumps away, one ship after another all through the scene.
   {
     const ec = events.find(([k]) => k === 'sfEndCutscene')[1];
-    assert(ec.duration >= 12 && ec.shots.length >= 3 && ec.shots.every(q => q.unit || Number.isFinite(q.x) || q.a || q.from), 'the ending has its shots');
-    assert(ec.shots.every((q, i) => !i || q.at > ec.shots[i - 1].at), 'in order');
+    assert(ec.duration >= 12 && ec.acts.every(q => q.unit && q.at > 0 && q.at < ec.duration), 'the ending says what each ship does, within its time');
+    for (const kind of ['last', 'final', 'runner']) assert.equal(ec.acts.filter(q => q.kind === kind).length, 1, `one ship is the ${kind}`);
     const fleet = st0.lanes.flatMap(l => l.ships).filter(q => !q.dead && !q.hyper);
     const winners = st1.lanes.flatMap(l => l.ships).filter(q => !q.dead && !q.hyper);
     const lost = [],
