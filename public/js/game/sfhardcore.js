@@ -13,7 +13,7 @@ import { opponentDifficulty } from './sfdifficulty.js';
 import { boostClassOf } from './sfdefs.js';
 import { sfOwn } from './sffactions.js';
 
-export const HARDCORE = { shieldHits: 0, hits: 3.5, bomberHits: 5, crashKill: 0.5, radar: 1100 };
+export const HARDCORE = { shieldHits: 5, hits: 3.5, bomberHits: 5, crashKill: 0.5, radar: 1100 };
 
 const MODES = new Set(['flash_action', 'bf2_fleet_battle', 'deep_strike']);
 
