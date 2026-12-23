@@ -442,6 +442,10 @@ Check everything in this section on **both renderers** (WebGPU and WebGL) and fr
   line from gun to target. A faction's engine name as a field, such as `EMPIRE: { ... }`, gives that side a style of its
   own. The comment at the top of `sfshotstyles.js` describes each field. `hitFlashes: [[/NAME/i, { size, secs, color }]]`
   is matched to the name of the mod's hit effect, not of the shot.
+- **Bullets** get `tracer: { wide, long, rounds, apart, stray }` in place of `len`, `width` and `glow`: a thin white-hot
+  streak. A light at a bullet's head looks like an orb from behind, which is where the pilot is. `rounds` draws several
+  bullets for each shot of a fast gun. The extra ones are only seen, so damage and rate of fire stay the same. Keep `long`
+  shorter than the space between bullets, or the stream looks like a laser. Add `sparks` to its `hitFlashes` entry.
 - **A shot with no size** (`Projectile_Width`, `Projectile_Length`) gets 3 × 10, or 1 × 4 when it has a
   `Projectile_Custom_Render`. That is far wider than the base game's fighter bolts. It matters only where the modes' own bolt
   is drawn. A shot drawn in a thin laser's place is made narrower and shorter for this (`THREAD_WIDE`, `THREAD_LONG`).
@@ -486,7 +490,7 @@ shells, 2 plasma. `backdropSpread` sets the background battle further off for a 
 | Problem | What happens | Fix |
 |---|---|---|
 | A gun's sound is a voice line (HR's Sabre names its attack call) | It is dropped: events marked as voice, and samples in a `Voice` folder or ending `_ENG.wav` | `gunSounds` |
-| A gun names no sound, or one the mod doesn't have | A craft's gun takes the source's `gunSounds`, first match by shot name. A ship's gun takes another gun's of its kind (`sfShipSound()`). Helper guns that only aim stay silent. | `gunSounds: [[/SHOT/i, 'Unit_Ion_Fire']]` |
+| A gun names no sound, or one the mod doesn't have | A craft's gun takes the source's `gunSounds`, first match by shot name. A ship's gun takes another gun's of its kind (`sfShipSound()`), and then the source's `gunSounds`. Helper guns that only aim stay silent. | `gunSounds: [[/SHOT/i, 'Unit_Ion_Fire']]` |
 | The event exists but its sample files don't | Silence | Check that each sample file exists in the mod or the base game. |
 | A sound fades within a few ship lengths | It is carried as far as the base game's (`sfGunReach()`) | None needed |
 
@@ -533,7 +537,7 @@ Check textures, damage decals, far models and Hangar pictures. A craft with no H
 WebGPU, `game.renderer.unsupported` in the console must be empty: see [New
 materials](#new-materials-workers-and-files).
 
-A craft lit to plain white, or hidden by its own running lights, needs `craftLooks` (by model file: `tone`, `glow`,
+A craft lit to plain white, or hidden by its own running lights, needs `craftLooks` (by model file: `tone`, `fill`, `glow`,
 `engine`) or `effectScale` (by effect name, a share of its size).
 
 ## 6. Balance the craft

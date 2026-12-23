@@ -2450,7 +2450,7 @@ export class Renderer {
     } else this.blasts = null;
     if (world) {
       const stamp = ++this.shotStamp;
-      this.shotStyles.begin(world, dt, cpos, this.chase?.inCockpit ? world.possessedEntityId : -1);
+      this.shotStyles.begin(world, dt, cpos, this.chase?.inCockpit ? world.possessedEntityId : -1, this.sfFx?.bolts);
       if ((cullShots = !!world.starfighterMode)) _frustum.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
       const SX = cullShots ? world.shotStore() : null,
         sides = _frustum.planes;
