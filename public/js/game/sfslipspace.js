@@ -306,7 +306,7 @@ void main() {
   float t = uTime;
   // (nothing of it past the face as that comes up, nor once out; the clock of the half behind the view runs backward)
   float left = 1.0 - clamp((1.0 - uHyper) / 0.28, 0.0, 1.0);
-  if (uHyper < 0.68 || (t >= 0.0 && z * 620.0 - 25.0 > 9.0 + 85.0 * left + 500.0 * left * left * left)) discard;
+  if (uHyper < 0.68 || (t >= 0.0 && z * 620.0 - 25.0 > 25.0 + 69.0 * left + 500.0 * left * left * left)) discard;
   float u = vUv.x + z * 0.12 + t * 0.012 + 0.05 * noiseP(vec2(vUv.x * 4.0, z * 1.5 - t * 0.3), 4.0);
   vec3 bands = smoothstep(vec3(0.38), vec3(0.8), vec3(band(u - 0.014, z, t), band(u, z, t), band(u + 0.014, z, t)));
   float ahead = z * z;
@@ -317,12 +317,13 @@ void main() {
   if (alpha < 0.01) discard;
   gl_FragColor = vec4(col, alpha);
 }`;
-// (the tunnel is 38 wide 595 ahead and 125 wide 25 behind: the face fills it as it comes, down to 8 from the view)
+// (the tunnel is 38 wide 595 ahead and 125 wide 25 behind: the face fills it as it comes, down to 24 from the view, as
+// the arrival camera shows nothing nearer than 20)
 const TUNNEL_END_VERT = `uniform float uHyper;
 varying vec2 vUv; varying float vTan;
 void main() {
   float left = 1.0 - clamp((1.0 - uHyper) / 0.28, 0.0, 1.0);
-  float away = position.z < 0.0 ? 8.0 + 85.0 * left + 500.0 * left * left * left : 593.0;
+  float away = position.z < 0.0 ? 24.0 + 69.0 * left + 500.0 * left * left * left : 593.0;
   float r = min((125.0 - 0.1403 * (away + 25.0)) * 1.04, away * 2.6 + 2.0);
   vUv = position.xy / 42.0;
   vTan = position.z < 0.0 ? r / away : -1.0;
