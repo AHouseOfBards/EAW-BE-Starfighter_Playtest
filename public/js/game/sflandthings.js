@@ -56,6 +56,7 @@ function placesOf(land, modelOf) {
     // the map's own, and past its edges wherever the ground there is this part of it again (tall trees as far as they show)
     const at = [land.place(o.pos[0], o.pos[1])];
     if (grows && !city) land.again(o.pos[0], o.pos[1], TREE.test(name) ? TREES : PAST, (x, y) => at.push({ x, y }));
+    const most = TREE.test(name) ? 0.8 : 0.5;
     for (const p of at) {
       const own = p === at[0],
         far = Math.max(Math.abs(p.x) - land.halfX, Math.abs(p.y) - land.halfY) > PAST;
@@ -80,7 +81,7 @@ function placesOf(land, modelOf) {
       }
       if (!own && land.water !== null && z < land.water + 4) continue;
       // (nothing lies on a cliff's face)
-      if (fill && !city && steep(land, p.x, p.y) > (own ? 1 : 0.75)) continue;
+      if (fill && !city && steep(land, p.x, p.y) > most) continue;
       out.push({ type: T, name, x: p.x, y: p.y, z: z + lift, rot: o.rot, scale, long: city && isLine(T) ? land.opts.ground : 1, grows, far });
       if (!fill) continue;
       for (let k = 0; k < MORE; k++) {
@@ -91,7 +92,7 @@ function placesOf(land, modelOf) {
           y = p.y + Math.sin(a) * r,
           g = land.heightAt(x, y);
         if (cleared(land, x, y) || (land.water !== null && g < land.water + 4)) continue;
-        if (Math.abs(g - z) > r * 0.8 || steep(land, x, y) > 0.7) continue;
+        if (Math.abs(g - z) > r * 0.8 || steep(land, x, y) > most) continue;
         out.push({ type: T, name, x, y, z: g + lift, rot: [o.rot[0], o.rot[1], o.rot[2] + a * 57], scale, far });
       }
     }

@@ -957,6 +957,8 @@ export class Renderer {
   dispose(keep = false) {
     removeEventListener('resize', this.onResize);
     this.fxParticles?.dispose();
+    this.dropSfBackdrop();
+    this.disposed = true;
     this.instances?.jobs?.stop();
     this.post.resize(1, 1);
     if (this.shadows) {

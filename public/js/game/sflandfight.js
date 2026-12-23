@@ -125,7 +125,8 @@ export class LandFight {
           up = box.max.z * k,
           long = Math.max(box.max.x - box.min.x, box.max.y - box.min.y) * k,
           row = { type, colour, k, up, long, gun: gunOf(type), file: type.str('Land_Model_Name') };
-        if (up <= FIGHT.low && long >= 9 && long <= 52) low.push(row);
+        // (a droid on two legs has nothing to hold it up but its animations)
+        if (up <= FIGHT.low && up < long * 0.62 && long >= 9 && long <= 52) low.push(row);
         else if (up >= FIGHT.walker[0] && up <= FIGHT.walker[1] && /WALK/i.test(type.str('Behavior') + type.str('LandBehavior'))) tall.push(row);
       }
       sides.push({ faction, low, tall });
