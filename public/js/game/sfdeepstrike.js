@@ -829,6 +829,7 @@ export const deepStrikeMethods = {
       const k = this.strikeHit(target, from, amount, opts, humanLoad);
       if (k > 0) return k;
     }
+    if (target.sfGround) return RAID.pilots;
     if (!target.sfTransport) return DS_PILOT_SCALE;
     return this.fliesBomber(from) ? DS_TRANSPORT_BOMBER : DS_TRANSPORT_PILOT;
   },
@@ -1014,11 +1015,15 @@ export const deepStrikeMethods = {
       kind: 'deep_strike_missed',
       attackerTeamId: atk.team.id,
       atkTitle: 'OUT OF TIME',
-      atkSubtitle: `LOST ${DS_MISS} TICKETS · ${this.stageText().atk.goal}`,
+      atkSubtitle: `LOST ${this.missCost()} TICKETS · ${this.stageText().atk.goal}`,
       defTitle: 'THE ATTACKERS RAN OUT OF TIME',
-      defSubtitle: `THEY LOST ${DS_MISS} TICKETS · ${this.stageText().def.goal}`
+      defSubtitle: `THEY LOST ${this.missCost()} TICKETS · ${this.stageText().def.goal}`
     });
-    this.spendTickets(DS_MISS);
+    this.spendTickets(this.missCost());
+  },
+
+  missCost() {
+    return this.variant === 'ground' ? RAID.miss : DS_MISS;
   },
 
   // The words for this stage of the raid (or another), for each side.

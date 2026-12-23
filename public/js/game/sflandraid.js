@@ -20,6 +20,8 @@ const FRAMES = 150,
 // The raid's numbers.
 export const RAID = {
   tickets: 56,
+  // and what a phase missed on its clock costs of them
+  miss: 15,
   // where the base lies, as a share of the way from the battle's middle to the defenders' edge
   depth: 0.34,
   // Each stage: how many of its buildings (`n`), how far from the base's middle (`out`), their hull, and what a whole

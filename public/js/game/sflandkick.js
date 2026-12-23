@@ -12,13 +12,13 @@ const KICK = { high: 62, low: 22, slow: 55, fast: 190, gap: 5.5, far: 3200 };
 // Each kind of ground: how long a puff hangs (s), how large it grows, how thick, how high it is thrown, how fast it
 // spreads aside, how far toward the light's own colour it pales in the air, and how many bits come with it.
 const KINDS = {
-  snow: { life: 3.4, grow: 19, thick: 0.85, up: 15, out: 17, pale: 0.6, bits: 0 },
+  snow: { life: 3.4, grow: 19, thick: 1.05, up: 16, out: 18, pale: 0.9, bits: 0 },
   dust: { life: 2.8, grow: 20, thick: 0.75, up: 12, out: 17, pale: 0.34, bits: 0 },
   grit: { life: 1.5, grow: 12, thick: 0.45, up: 10, out: 14, pale: 0.3, bits: 0.35 },
-  grass: { life: 1.6, grow: 12, thick: 0.4, up: 10, out: 14, pale: 0.25, bits: 0.9 },
+  grass: { life: 1.7, grow: 13, thick: 0.5, up: 11, out: 15, pale: 0.35, bits: 1 },
   // (lava: dark smoke and embers)
   lava: { life: 1.6, grow: 12, thick: 0.5, up: 13, out: 12, pale: 0, bits: 0.7 },
-  water: { life: 1.2, grow: 13, thick: 0.85, up: 27, out: 20, pale: 0, bits: 0.6 }
+  water: { life: 1.3, grow: 14, thick: 1.3, up: 30, out: 22, pale: 0, bits: 0.6 }
 };
 // Which kind a ground texture is, by its name, then its bump map's; one that says nothing goes by its colour.
 const NAMES = [
@@ -80,7 +80,7 @@ export class LandKick {
       }) };
     }
     // (the land game's water is water, lava or ice: terrain.js)
-    const wet = FOAM.map((v, k) => Math.min(1, v * (0.35 + 0.65 * this.light[k])));
+    const wet = FOAM.map((v, k) => Math.min(1, v * (0.35 + 0.65 * Math.max(...this.light))));
     this.water = { 2: { kind: 'lava', colour: [0.2, 0.16, 0.15] }, 3: { kind: 'snow', colour: wet } }[t.water?.mode] || { kind: 'water', colour: wet };
   }
   // What lies at (x, y).
@@ -121,7 +121,7 @@ export class LandKick {
   // White water lying on the surface, that spreads.
   foam(x, y, size, strength) {
     if (this.puffs.length >= PUFFS) return;
-    this.puffs.push({ G: this.water, x, y, z: this.land.water + 0.4, vx: 0, vy: 0, vz: 0, size, thick: 0.4 * strength, grow: 9, life: 2.6 + Math.random(), age: 0, spin: Math.random() * 6.3, turn: 0, cell: CELL.smoke + ((Math.random() * 4) | 0), bit: 2, shade: 1 });
+    this.puffs.push({ G: this.water, x, y, z: this.land.water + 0.4, vx: 0, vy: 0, vz: 0, size, thick: 0.8 * strength, grow: 10, life: 2.6 + Math.random(), age: 0, spin: Math.random() * 6.3, turn: 0, cell: CELL.smoke + ((Math.random() * 4) | 0), bit: 2, shade: 1 });
   }
   // The low craft of this frame.
   fly(world, dt, eye) {
@@ -147,15 +147,15 @@ export class LandKick {
       for (let i = 0; i < n; i++) {
         const back = half + 4 + (v * dt * (i + Math.random())) / n,
           side = Math.random() < 0.5 ? -1 : 1,
-          off = side * half * (0.25 + 0.75 * Math.random()),
+          off = side * half * (0.3 + 1.1 * Math.random()),
           x = u.x - c * back - q * off,
           y = u.y - q * back + c * off,
           G = this.at(x, y),
           K = KINDS[G.kind],
           z = land.surfaceAt(x, y),
           out = side * K.out * (0.5 + 0.8 * Math.random()) * (0.6 + 0.6 * s),
-          on = v * 0.14;
-        this.puff(G, x, y, z + 1, c * on - q * out, q * on + c * out, K.up * (0.35 + 0.9 * Math.random()) * (0.5 + 0.7 * s), 2.5 + 2.5 * s, s);
+          on = v * 0.32;
+        this.puff(G, x, y, z + 1, c * on - q * out, q * on + c * out, K.up * (0.35 + 0.9 * Math.random()) * (0.5 + 0.7 * s), 3.5 + 3.5 * s, s);
         if (far < 700 && Math.random() < K.bits * s) this.bit(G, x, y, z + 1, c * on - q * out, q * on + c * out, 10 + 16 * Math.random());
         if (G.kind === 'water' && far < 1500 && i === 0) this.foam(u.x - c * half - q * off * 0.6, u.y - q * half + c * off * 0.6, 3.5, s);
       }
@@ -191,7 +191,7 @@ export class LandKick {
         p.z = low;
         p.vz = 0;
       }
-      const size = p.bit ? p.size : p.size + p.grow * (1 - (1 - t) ** 2),
+      const size = p.bit ? p.size : p.size + p.grow * (1 - (1 - t) ** 3),
         // (none of it right against the view)
         near = clamp((Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) - size - 4) / 22),
         a = p.thick * near * (p.bit ? 1 - t * t : Math.min(1, t * 9) * (1 - t) ** 1.3);
