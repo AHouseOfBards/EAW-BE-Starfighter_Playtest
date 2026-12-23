@@ -1692,9 +1692,10 @@ export const SF_FACTIONS = {
           { key: 'HR_Chief_Broadsword_Squadron', kind: 'hero', name: "Master Chief's Broadsword", role: 'Hero', desc: 'John-117 in a Broadsword, with three wingmen.', bp: HERO_BP_COST, hero: true }
         ],
         crafts: {
-          Sabre_Squadron: { arch: 'multirole' },
-          Broadsword_Squadron: { arch: 'multirole' },
-          Baselard_Squadron: { arch: 'interceptor' },
+          // (a little tougher than their kind: the Covenant won 5 of 5 Fleet Battles and 9 of 12 of Flash Action)
+          Sabre_Squadron: { arch: 'multirole', tweak: { sfHull: 80, sfShield: 40 } },
+          Broadsword_Squadron: { arch: 'multirole', tweak: { sfHull: 80, sfShield: 40 } },
+          Baselard_Squadron: { arch: 'interceptor', tweak: { sfHull: 62 } },
           Shortsword_Squadron: { arch: 'bomber' },
           Longsword_Squadron: { arch: 'interceptor' },
           Late_Longsword_Squadron: { arch: 'heavyBomber' },
