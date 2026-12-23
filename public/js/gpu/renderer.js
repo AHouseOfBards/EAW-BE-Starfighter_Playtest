@@ -1654,12 +1654,15 @@ export class GPURenderer {
         entries.push({ binding: e.binding + 1, resource: this.sampler(list[i], views[i].levels) });
     });
     if (fam.block) {
-      if (!S.block)
+      if (!S.block) {
+        const size = typeof fam.block.size === 'function' ? fam.block.size(m) : fam.block.size;
         S.block = {
-          buffer: this.device.createBuffer({ size: fam.block.size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
-          f32: new Float32Array(fam.block.size / 4),
+          buffer: this.device.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
+          f32: new Float32Array(size / 4),
+          sent: null,
           frame: -1
         };
+      }
       entries.push({ binding: fam.layout.find(e => e.buffer).binding, resource: { buffer: S.block.buffer } });
       this.fillBlock(S, m);
     }
@@ -1672,8 +1675,19 @@ export class GPURenderer {
   fillBlock(S, m) {
     if (S.block.frame === this.frameNo) return;
     S.block.frame = this.frameNo;
-    S.fam.block.fill(m, S.block.f32);
-    this.device.queue.writeBuffer(S.block.buffer, 0, S.block.f32);
+    const block = S.block;
+    S.fam.block.fill(m, block.f32);
+    // Most materials' values stay the same from frame to frame: upload only changed ones. Compared as bits, so that
+    // -0 and NaN count as what they are.
+    const now = (block.u32 ||= new Uint32Array(block.f32.buffer));
+    let sent = block.sent;
+    if (sent) {
+      let i = 0;
+      while (i < now.length && now[i] === sent[i]) i++;
+      if (i === now.length) return;
+      sent.set(now);
+    } else block.sent = now.slice();
+    this.device.queue.writeBuffer(block.buffer, 0, block.f32);
   }
 
   geometryOf(pipe, geometry) {
