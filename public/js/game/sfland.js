@@ -50,12 +50,26 @@ export const LAND_MAPS = [
 // Whether `setup` is a ground raid.
 export const wantsLand = setup => setup?.starfighterMode === 'deep_strike' && setup.sfOptions?.variant === 'ground';
 
-// The land map it is fought over: the one the address names (?dsmap=, any part of its name), else the first.
-export function landMapFor(setup) {
-  const want = (setup.sfOptions?.landMap || (typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('dsmap')) || '').toUpperCase();
-  // (a whole file name is taken as it is, for trying a map outside the list)
+// The land map of the place battle map `map` is at, if there is one a raid is fought on.
+export function landMapNear(map) {
+  const place = String(map?.planet || '').toUpperCase();
+  return (place && LAND_MAPS.find(m => m === '_MP_LAND_' + place + '.TED')) || null;
+}
+
+// The land map `setup`'s raid is fought over: the one its set-up has, or its own map when that is one, or the one the
+// address names (?dsmap=, any part of its name; a whole file name is taken as it is, for trying a map outside the
+// list), or the one of the place its map is at, or else any of them, by the battle's seed.
+export function landMapFor(setup, map = null) {
+  const o = setup.sfOptions || {};
+  if (o.landMap?.toUpperCase().endsWith('.TED')) return o.landMap;
+  const want = (o.landMap || (typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('dsmap')) || '').toUpperCase();
   if (want.endsWith('.TED')) return want;
-  return LAND_MAPS.find(m => want && m.includes(want)) || LAND_MAPS[0];
+  const named = want && LAND_MAPS.find(m => m.includes(want));
+  if (named) return named;
+  const own = String(setup.mapFile || '').toUpperCase();
+  if (LAND_MAPS.includes(own)) return own;
+  const seed = Number.isFinite(setup.seed) ? setup.seed : Math.random() * 4294967296;
+  return landMapNear(map) || LAND_MAPS[(Math.imul(seed, 2654435761) >>> 0) % LAND_MAPS.length];
 }
 
 // Smooth noise from -1 to 1, the same everywhere for the same place.
@@ -445,13 +459,23 @@ export function makeLand(map, opts = {}) {
   return land;
 }
 
-// Lays the ground of land map `file` under the battle whose map is `map`, which keeps nothing of its own but its place
-// in the list: the battle is fought over the ground, in the land map's light.
+// Lays the ground of land map `file` under the battle whose map is `map` (which may be that land map itself), and which
+// keeps nothing of its own: the battle is fought over the ground, in the land map's light and at its place.
 export async function layLand(map, file, load, startEnvironment, ready = null) {
-  const src = await load(file);
+  const src = map.terrain && map.file === file ? { ...map } : await load(file);
   startEnvironment(src);
+  // (its time of day is any of its own, as in the land game; `?dssky=noon` asks for one by name)
+  const sky = globalThis.location && new URLSearchParams(location.search).get('dssky'),
+    k = sky ? (src.environments || []).findIndex(e => e.name?.toUpperCase().includes(sky.toUpperCase())) : -1;
+  if (k >= 0) {
+    src.environment = src.environments[k];
+    src.activeEnvironment = k;
+  }
   const land = (map.sfLand = makeLand(src));
   map.objects = [];
+  map.terrain = null;
+  map.planet = src.planet;
+  map.textId = src.textId;
   map.playMin = [-land.halfX, -land.halfY];
   map.playMax = [land.halfX, land.halfY];
   map.environments = src.environments;

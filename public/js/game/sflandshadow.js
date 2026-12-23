@@ -1,12 +1,15 @@
-// The shadows craft throw on the ground in a battle over a land map: a soft outline of the craft from above, laid over the
-// ground where the sun puts it. It tells a pilot how high they are, so it is darkest and sharpest close to the ground
-// and gone at FADE above it. One piece of geometry for each kind of craft, made again every frame.
+// The shadows of a battle over a land map. The map's own sun (lighting.sunDir) throws all of them, at its true angle:
+// SunShadows draws what the sun sees of the ground, its trees and rocks, the base and every craft into the shadow map the
+// land game's materials read, round where the pilot looks. With shadows turned off in the graphics settings a pilot still
+// needs their craft's to tell how high they are: LandShadows lays a soft outline of each craft on the ground, along the
+// same sun.
 import * as THREE from 'three';
+import { depthMaterial, lighting } from '../model.js';
+import { gfx, shadowSize } from '../gfx.js';
 
 const FADE = 420, // how high above the ground a craft's shadow is gone (units)
   FAR = 2600, // how far from the view shadows are drawn
   DARK = 0.62,
-  AHEAD = 2.2,
   CUT = 5, // each shadow is laid over the ground in CUT by CUT pieces
   SIDE = 128, // its picture's size, with room round it for its soft edge
   ROOM = 1.3;
@@ -64,9 +67,8 @@ const _p = new THREE.Vector3();
 export class LandShadows {
   constructor(land, sun) {
     this.land = land;
-    // (a low sun would throw it out of a pilot's sight)
-    this.dx = -sun.x / Math.max(0.6, sun.z);
-    this.dy = -sun.y / Math.max(0.6, sun.z);
+    this.dx = -sun.x / Math.max(0.1, sun.z);
+    this.dy = -sun.y / Math.max(0.1, sun.z);
     this.kinds = new Map();
     this.root = new THREE.Group();
     this.root.name = 'SfLandShadows';
@@ -132,10 +134,6 @@ export class LandShadows {
         col = k.mesh.geometry.attributes.color.array,
         // (its edge spreads as it climbs)
         r = k.reach * (1 + 0.5 * (1 - near));
-      // (right under it, the pilot's own is below their view: theirs falls ahead of them, further the higher they are)
-      const own = u.id === world.possessedEntityId,
-        dx = own ? Math.cos(u.heading) * AHEAD : this.dx,
-        dy = own ? Math.sin(u.heading) * AHEAD : this.dy;
       let o = k.n++ * (CUT + 1) ** 2 * 3;
       for (let j = 0; j <= CUT; j++)
         for (let i = 0; i <= CUT; i++, o += 3) {
@@ -145,8 +143,8 @@ export class LandShadows {
             sy = _p.y;
           for (let q = 0; q < 2; q++) {
             const h = Math.max(0, _p.z - L.surfaceAt(sx, sy));
-            sx = _p.x + dx * h;
-            sy = _p.y + dy * h;
+            sx = _p.x + this.dx * h;
+            sy = _p.y + this.dy * h;
           }
           pos[o] = sx;
           pos[o + 1] = sy;
@@ -161,5 +159,185 @@ export class LandShadows {
       k.mesh.geometry.setDrawRange(0, k.n * CUT * CUT * 6);
       k.mesh.geometry.attributes.position.needsUpdate = k.mesh.geometry.attributes.color.needsUpdate = true;
     }
+  }
+}
+
+// How far to each side the shadow map reaches, by its size in dots, and how far ahead of the view its middle is (a share
+// of that): a dot is about a unit at the best setting, an eighteenth of an X-wing.
+const HALF = { 512: 700, 1024: 1100, 2048: 1600, 4096: 2200 },
+  MIDDLE = 0.6;
+// Things lower than this throw none worth drawing.
+const LOW = 12;
+const _c = new THREE.Vector3(),
+  _look = new THREE.Vector3(),
+  _s = new THREE.Vector3();
+
+export class SunShadows {
+  // `ground` is the ground's pieces, `tiles` the things standing on it (sflandview.js propsOf).
+  constructor(land, ground, tiles) {
+    this.land = land;
+    this.scene = new THREE.Scene();
+    this.scene.matrixWorldAutoUpdate = false;
+    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2);
+    this.depth = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
+    this.bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+    this.still = [];
+    this.units = new Map(); // by geometry: the parts of craft and buildings
+    this.parts = new WeakMap(); // each unit's meshes that throw a shadow
+    const add = (mesh, ball) => {
+      mesh.matrixAutoUpdate = false;
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.still.push({ mesh, ball });
+    };
+    for (const m of ground.children) add(new THREE.Mesh(m.geometry, this.depth), m.geometry.boundingSphere);
+    for (const t of tiles) {
+      if (t.tall < LOW) continue;
+      for (const o of t.meshes) {
+        const m = o.material;
+        if (m.transparent && !m.alphaTest && m.depthWrite === false) continue;
+        // (leaves keep their holes: only a solid one has a plain twin)
+        const im = new THREE.InstancedMesh(o.geometry, depthMaterial(m) || m, o.count);
+        im.instanceMatrix = o.instanceMatrix;
+        add(im, o.boundingSphere);
+      }
+    }
+  }
+
+  partsOf(u) {
+    let list = this.parts.get(u.obj);
+    if (list) return list;
+    list = [];
+    u.obj.traverse(o => {
+      if (!o.isMesh || !o.geometry || Array.isArray(o.material) || !o.material?.uniforms?.shadowMap || o.material.transparent || o.material.depthWrite === false) return;
+      if (/SHADOW|COLLISION/i.test(o.name || '')) return;
+      list.push(o);
+    });
+    this.parts.set(u.obj, list);
+    return list;
+  }
+
+  put(o) {
+    let b = this.units.get(o.geometry);
+    if (!b) this.units.set(o.geometry, (b = { n: 0, im: null }));
+    if (!b.im || b.n === b.im.instanceMatrix.count) {
+      const im = new THREE.InstancedMesh(o.geometry, this.depth, b.im ? b.n * 2 : 8);
+      im.frustumCulled = false;
+      im.matrixAutoUpdate = false;
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if (b.im) {
+        im.instanceMatrix.array.set(b.im.instanceMatrix.array);
+        this.scene.remove(b.im);
+        b.im.dispose();
+      }
+      this.scene.add(im);
+      b.im = im;
+    }
+    o.matrixWorld.toArray(b.im.instanceMatrix.array, b.n++ * 16);
+  }
+
+  // Draws them for this frame, before the picture itself (render.js updateShadows).
+  draw(renderer, world, r) {
+    this.none ||= lighting.shadowMap.value;
+    if (!gfx.shadows || !world) {
+      lighting.shadowOn.value = 0;
+      lighting.shadowMap.value = this.none;
+      return;
+    }
+    const size = shadowSize();
+    if (this.size !== size) {
+      this.target?.depthTexture.dispose();
+      this.target?.dispose();
+      const t = (this.target = new THREE.WebGLRenderTarget(size, size, { depthBuffer: true }));
+      t.depthTexture = new THREE.DepthTexture(size, size);
+      t.depthTexture.type = THREE.UnsignedIntType;
+      t.depthTexture.compareFunction = THREE.LessEqualCompare;
+      t.depthTexture.magFilter = t.depthTexture.minFilter = THREE.LinearFilter;
+      t.texture.minFilter = t.texture.magFilter = THREE.NearestFilter;
+      this.size = size;
+    }
+    const half = HALF[size] || 1600,
+      cam = this.camera,
+      dir = _s.copy(lighting.sunDir.value).normalize(),
+      eye = renderer.camera;
+    eye.updateMatrixWorld();
+    _look.set(0, 0, -1).transformDirection(eye.matrixWorld);
+    _c.set(eye.position.x + _look.x * half * MIDDLE, eye.position.y + _look.y * half * MIDDLE, 0);
+    _c.z = this.land.heightAt(_c.x, _c.y);
+    // (deep enough along the light for the ground across it and all that flies over it)
+    const slope = Math.hypot(dir.x, dir.y),
+      deep = half * 1.42 * slope + 900,
+      up = deep + 700;
+    cam.left = cam.bottom = -half;
+    cam.right = cam.top = half;
+    cam.near = 1;
+    cam.far = up + deep;
+    cam.up.set(0, 0, 1);
+    const place = () => {
+      cam.position.copy(_c).addScaledVector(dir, up);
+      cam.lookAt(_c);
+      cam.updateMatrixWorld();
+    };
+    place();
+    // (its middle moves by whole dots, across the light and along it, so no shadow's edge crawls as the view turns)
+    const e = cam.matrixWorld.elements,
+      dot = (2 * half) / size;
+    for (const [k, step] of [
+      [0, dot],
+      [4, dot],
+      [8, 64]
+    ]) {
+      const at = _c.x * e[k] + _c.y * e[k + 1] + _c.z * e[k + 2],
+        by = Math.round(at / step) * step - at;
+      _c.x += e[k] * by;
+      _c.y += e[k + 1] * by;
+      _c.z += e[k + 2] * by;
+    }
+    place();
+    cam.updateProjectionMatrix();
+    // whether something `r` across at (x, y, z) could throw one into it
+    const reaches = (x, y, z, r) => {
+      const dx = x - _c.x,
+        dy = y - _c.y,
+        dz = z - _c.z;
+      return Math.abs(dx * e[0] + dy * e[1] + dz * e[2]) < half + r && Math.abs(dx * e[4] + dy * e[5] + dz * e[6]) < half + r;
+    };
+    for (const { mesh, ball } of this.still) mesh.visible = reaches(ball.center.x, ball.center.y, ball.center.z, ball.radius);
+    for (const b of this.units.values()) b.n = 0;
+    // (the stamp the instance pass gives this frame: render.js updateShadows)
+    const next = (renderer.instances?.stamp ?? 0) + 1;
+    for (const u of world.units) {
+      if (u.dead || !u.obj || u.obj.visible === false || (u.hyper && !u.hyper.shown) || !reaches(u.x, u.y, u.z || 0, (u.visualRadius || 30) + 20)) continue;
+      // (each placed for this frame here: the instance pass, which would, runs after this one)
+      u.obj.updateWorldMatrix(true, true);
+      if (!u.instStatic) u.instFresh = next;
+      parts: for (const o of this.partsOf(u)) {
+        for (let q = o; q && q !== u.obj; q = q.parent) if (!q.visible) continue parts;
+        this.put(o);
+      }
+    }
+    for (const [g, b] of this.units) {
+      if (!b.n) {
+        if (b.im) {
+          this.scene.remove(b.im);
+          b.im.dispose();
+        }
+        this.units.delete(g);
+        continue;
+      }
+      b.im.count = b.n;
+      b.im.instanceMatrix.needsUpdate = true;
+    }
+    lighting.shadowOn.value = 0;
+    lighting.shadowMap.value = this.none;
+    r.setRenderTarget(this.target);
+    r.clear();
+    r.render(this.scene, cam);
+    r.setRenderTarget(null);
+    lighting.shadowMatrix.value.copy(this.bias).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+    lighting.shadowMap.value = this.target.depthTexture;
+    lighting.shadowTexel.value = 1 / size;
+    lighting.shadowOn.value = 1;
   }
 }

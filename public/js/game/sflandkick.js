@@ -13,9 +13,9 @@ const KICK = { high: 62, low: 22, slow: 55, fast: 190, gap: 5.5, far: 3200 };
 // spreads aside, how far toward the light's own colour it pales in the air, and how many bits come with it.
 const KINDS = {
   snow: { life: 3.4, grow: 19, thick: 1.05, up: 16, out: 18, pale: 0.9, bits: 0 },
-  dust: { life: 2.8, grow: 20, thick: 0.75, up: 12, out: 17, pale: 0.34, bits: 0 },
-  grit: { life: 1.5, grow: 12, thick: 0.45, up: 10, out: 14, pale: 0.3, bits: 0.35 },
-  grass: { life: 1.7, grow: 13, thick: 0.5, up: 11, out: 15, pale: 0.35, bits: 1 },
+  dust: { life: 2.8, grow: 20, thick: 1.15, up: 13, out: 17, pale: 0.46, bits: 0 },
+  grit: { life: 1.5, grow: 12, thick: 0.7, up: 10, out: 14, pale: 0.3, bits: 0.35 },
+  grass: { life: 1.8, grow: 14, thick: 0.85, up: 12, out: 15, pale: 0.45, bits: 1 },
   // (lava: dark smoke and embers)
   lava: { life: 1.6, grow: 12, thick: 0.5, up: 13, out: 12, pale: 0, bits: 0.7 },
   water: { life: 1.3, grow: 14, thick: 1.3, up: 30, out: 22, pale: 0, bits: 0.6 }
@@ -76,6 +76,8 @@ export class LandKick {
         kind = kindOf(L) || (c[1] === most && c[1] > c[0] * 1.08 ? 'grass' : Math.min(...c) > 0.62 ? 'snow' : 'dust');
       this.ground[i] = { kind, colour: c.map((v, k) => {
         const lit = Math.min(1, v * 1.7 * this.light[k]);
+        // (powder in the air is white, whatever the sun makes of the snow it came off)
+        if (kind === 'snow') return 0.35 + 0.6 * Math.min(1, Math.max(...this.light));
         return lit + (Math.min(1, this.light[k]) - lit) * KINDS[kind].pale;
       }) };
     }
@@ -119,9 +121,9 @@ export class LandKick {
     if (G.kind === 'water') this.foam(x, y, size * 0.5, 0.6);
   }
   // White water lying on the surface, that spreads.
-  foam(x, y, size, strength) {
+  foam(x, y, size, strength, vx = 0, vy = 0) {
     if (this.puffs.length >= PUFFS) return;
-    this.puffs.push({ G: this.water, x, y, z: this.land.water + 0.4, vx: 0, vy: 0, vz: 0, size, thick: 0.8 * strength, grow: 10, life: 2.6 + Math.random(), age: 0, spin: Math.random() * 6.3, turn: 0, cell: CELL.smoke + ((Math.random() * 4) | 0), bit: 2, shade: 1 });
+    this.puffs.push({ G: this.water, x, y, z: this.land.water + 0.4, vx, vy, vz: 0, size, thick: 0.8 * strength, grow: 10, life: 2.6 + Math.random(), age: 0, spin: Math.random() * 6.3, turn: 0, cell: CELL.smoke + ((Math.random() * 4) | 0), bit: 2, shade: 1 });
   }
   // The low craft of this frame.
   fly(world, dt, eye) {
@@ -138,16 +140,18 @@ export class LandKick {
         s = up * up * (0.35 + 0.65 * clamp((v - KICK.slow) / (KICK.fast - KICK.slow))) * (v > KICK.fast * 1.2 ? 1.25 : 1);
       // (for the sound of it: sfflightfeel.js)
       if (u.id === world.possessedEntityId) land.under = { kind: this.at(u.x, u.y).kind, k: Math.min(1, s) };
-      let owed = (this.owed.get(u) || Math.random()) + (v * dt * (0.35 + 0.65 * s)) / (KICK.gap * (1 + far / 420));
-      const n = Math.min(5, Math.floor(owed));
+      let owed = (this.owed.get(u) || Math.random()) + (v * dt * (0.35 + 0.65 * s)) / (KICK.gap * (u.id === world.possessedEntityId ? 0.6 : 1 + far / 420));
+      const n = Math.min(8, Math.floor(owed));
       this.owed.set(u, owed - Math.floor(owed));
       const c = Math.cos(u.heading),
         q = Math.sin(u.heading),
         half = Math.max(5, Math.min(13, (u.visualRadius || 10) * 0.7));
       for (let i = 0; i < n; i++) {
-        const back = half * 0.5 + (v * dt * (i + Math.random())) / n,
+        // (from beside its nose back, out past its wings: a pilot looking on from behind and above sees no ground nearer
+        // than that, and nothing rises in front of them)
+        const back = -half * 1.8 + (v * dt * (i + Math.random())) / n,
           side = Math.random() < 0.5 ? -1 : 1,
-          off = side * half * (0.3 + 1.1 * Math.random()),
+          off = side * half * (0.8 + 0.9 * Math.random()),
           x = u.x - c * back - q * off,
           y = u.y - q * back + c * off,
           G = this.at(x, y),
@@ -157,7 +161,7 @@ export class LandKick {
           on = v * 0.5;
         this.puff(G, x, y, z + 1, c * on - q * out, q * on + c * out, K.up * (0.35 + 0.9 * Math.random()) * (0.5 + 0.7 * s), 3.5 + 3.5 * s, s);
         if (far < 700 && Math.random() < K.bits * s) this.bit(G, x, y, z + 1, c * on - q * out, q * on + c * out, 10 + 16 * Math.random());
-        if (G.kind === 'water' && far < 1500 && i === 0) this.foam(u.x - c * half - q * off * 0.6, u.y - q * half + c * off * 0.6, 3.5, s);
+        if (G.kind === 'water' && far < 1500 && i === 0) this.foam(x, y, 4, s, -q * side * 13, c * side * 13);
       }
     }
   }
@@ -174,6 +178,8 @@ export class LandKick {
       const t = p.age / p.life,
         [r, g, b] = p.bit === 1 && p.G.kind === 'lava' ? EMBER : p.G.colour;
       if (p.bit === 2) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
         smoke.add(p.x, p.y, p.z, p.size + p.grow * t, r, g, b, p.thick * (1 - t) * Math.min(1, t * 12), p.cell, p.spin, 1, 0.95, 2, 0, 0, 1);
         continue;
       }

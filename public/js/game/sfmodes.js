@@ -1,5 +1,7 @@
 // The Starfighter modes as the menus know them: their keys and names, the maps they fit, and how many squadrons a side.
-import { mapPlaySize } from '../ted.js';
+import { mapPlaySize, skirmishMaps } from '../ted.js';
+import { db } from '../gamedata.js';
+import { LAND_MAPS, landMapNear } from './sfland.js';
 
 // The layout of what a Starfighter battle's pages send each other (sfnet.js): the shot rows (shotOut and shot), the
 // controls (spacebattlehooks.js encodeDirectState), the snapshot records (writeUnit) and the roster rows. Any change to
@@ -7,7 +9,26 @@ import { mapPlaySize } from '../ted.js';
 export const SF_NET_FORMAT = 5;
 
 // Deep Strike's targets, as players know them. A battle rolls one unless its set-up names it.
-export const DS_VARIANTS = { capital: 'Flagship', station: 'Starbase', convoy: 'Convoy Escort' };
+export const DS_VARIANTS = { capital: 'Flagship', station: 'Starbase', convoy: 'Convoy Escort', ground: 'Ground Base' };
+
+// The targets a battle on `map` (loaded) can be against when its set-up names none: the ground base only at a place whose
+// land map a raid is fought on, and nothing else on such a land map.
+export function dsTargets(map = null) {
+  if (map && isRaidMap(map.file)) return ['ground'];
+  return Object.keys(DS_VARIANTS).filter(k => k !== 'ground' || (!!landMapNear(map) && raidReady()));
+}
+
+// The maps of a raid on a ground base (sfland.js): `file` is one of them; the ones this game or mod has, once looked for
+// (null until then); and whether its buildings are there to raid.
+export const isRaidMap = file => LAND_MAPS.includes(String(file || '').toUpperCase());
+let raidMaps = null;
+export const raidMapsKnown = () => raidMaps;
+export async function findRaidMaps() {
+  const found = await skirmishMaps().catch(() => null),
+    have = new Set([...(found?.land || []), ...(found?.custom?.land || [])].map(m => m.toUpperCase()));
+  return (raidMaps = raidReady() ? LAND_MAPS.filter(m => have.has(m)) : []);
+}
+export const raidReady = () => !!(db.type('Empire_Defense_Satellite_Laser') && db.type('Rebel_Anti_Aircraft_Turret') && db.type('Power_Generator_R') && db.type('Rebel_Command_Center'));
 
 // The starfighter game modes: their keys, names and the maps they run on. Every mode key used anywhere in the game
 // is one of SF_MODES; the keys of the earlier modes are read only where saved settings and links are, through
@@ -44,7 +65,7 @@ export const SF_MODES = {
     minMap: 8000,
     area: 12200,
     about:
-      'A raid on a lone capital ship, a starbase or a convoy of six transports. Attackers have limited tickets to break through its cruisers or escorts and destroy it before it escapes or help arrives. If one transport escapes, the defenders win. Bomber strikes do most of the damage. Defenders respawn without limit.'
+      'A raid on a lone capital ship, a starbase, a convoy of six transports or a base on a planet. Attackers have limited tickets to break through its defenses and destroy it before it escapes or help arrives. If one transport escapes, the defenders win. Bomber strikes do most of the damage. Defenders respawn without limit.'
   },
   // Flying lessons, alone, in one craft of each game (sfacademy.js). It needs no setup and takes no map choice.
   flight_academy: {
@@ -116,6 +137,7 @@ const limited = k => !!(SF_MODES[sfModeKey(k)]?.minMap || SF_MODES[sfModeKey(k)]
 // Whether a mode can be played on the named map (official, custom or dynamic). A map whose size cannot be read is
 // allowed.
 export async function sfModeFitsMapFile(k, mapFile) {
+  if (isRaidMap(mapFile)) return sfModeKey(k) === 'deep_strike';
   if (!limited(k)) return true;
   const s = await mapPlaySize(mapFile).catch(() => null);
   return !s || sfModeFitsMap(k, s.width, s.height);
@@ -137,7 +159,12 @@ export function sfMapFilter(onReady) {
     for (const m of todo) sizes.set(m, undefined);
     Promise.all(todo.map(m => mapPlaySize(m).then(s => sizes.set(m, s || null), () => sizes.set(m, null)))).then(() => onReady?.());
   };
-  const filter = (k, list) => {
+  // (`target`: Deep Strike's, whose ground base has maps of its own)
+  const filter = (k, list, target = '') => {
+    if (target === 'ground' && sfModeKey(k) === 'deep_strike') {
+      if (!raidMaps) findRaidMaps().then(() => onReady?.());
+      return raidMaps || [];
+    }
     if (!limited(k)) return list;
     load(list);
     return list.filter(m => {

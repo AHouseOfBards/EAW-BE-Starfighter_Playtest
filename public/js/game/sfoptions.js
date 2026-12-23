@@ -1,7 +1,7 @@
 // The host's options of the Starfighter modes: what each mode offers and its window. (The plain skirmish has its own,
 // lobby.js advancedOptions, none of which counts in these modes.)
 import { openDialog } from './dialogs.js';
-import { DS_VARIANTS, SF_MODES, sfSquadsPerSide } from './sfmodes.js';
+import { DS_VARIANTS, SF_MODES, raidReady, sfSquadsPerSide } from './sfmodes.js';
 import { SF_MAP_DEFAULTS } from './sfscenery.js';
 
 // The map's own objects a battle has (sfscenery.js), in every mode but Flight Academy: each a tick of its own.
@@ -85,7 +85,7 @@ export function sfOptionGroups(kind, { multiplayer = false } = {}) {
       {
         title: 'Target',
         one: true,
-        ticks: [['', 'Random'], ...Object.entries(DS_VARIANTS)].map(([key, label]) => ({
+        ticks: [['', 'Random'], ...Object.entries(DS_VARIANTS).filter(([k]) => k !== 'ground' || raidReady())].map(([key, label]) => ({
           label,
           on: st => (DS_VARIANTS[st.dsVariant] ? st.dsVariant : '') === key,
           pick: st => (st.dsVariant = key)

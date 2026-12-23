@@ -289,7 +289,7 @@ export const deepStrikeMethods = {
     this.attackerTeamIdx = atkIdx;
     this.phase = 'deep_strike';
     // Lockstep: every client rolls the same variant from the shared simulation seed.
-    const variants = Object.keys(DS_VARIANTS);
+    const variants = Object.keys(DS_VARIANTS).filter(k => k !== 'ground');
     this.variant = this.world.sfLand ? 'ground' : variants.includes(opts.variant) ? opts.variant : variants[Math.min(variants.length - 1, Math.floor(simRandom() * variants.length))];
     const defSt = [...this.teamState.values()].find(s => s.index !== atkIdx);
     // (a faction with no transport fields its Flagship)

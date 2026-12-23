@@ -8,8 +8,11 @@
 import { db } from '../gamedata.js';
 import { simRandom } from './simrandom.js';
 import { getModelData } from '../model.js';
+import { preloadModels } from '../model.js';
+import { loadMap, startEnvironment } from '../ted.js';
 import { landSolidOf } from './collmesh.js';
-import { standThings } from './sflandthings.js';
+import { landMapFor, layLand } from './sfland.js';
+import { isThing, standThings } from './sflandthings.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const live = u => !!u && !u.dead;
@@ -130,26 +133,122 @@ export const GROUND_STAGES = {
 export const GROUND_TARGET = { name: 'COMMAND CENTER', alert: 'ENEMY REINFORCEMENTS ARE CLOSE', defAlert: 'OUR REINFORCEMENTS ARE CLOSE' };
 const LABELS = { 1: 'AA GUN', 2: 'SHIELD GENERATOR', 3: 'COMMAND CENTER' };
 
+// ---- the ground and the base's places on it
+
+// Lays the ground of `setup`'s raid under its battle, whose map is `map`, and chooses where the base stands. Every page of
+// the battle, and the battle's own thread, does this for itself from the same set-up and gets the same.
+export async function layRaid(map, setup) {
+  const o = (setup.sfOptions ||= {});
+  o.variant = 'ground';
+  o.landMap = landMapFor(setup, map);
+  // (the battle's seed, or one of its own where it has none, which goes with the set-up to every page)
+  o.landSeed ??= Number.isFinite(setup.seed) ? setup.seed >>> 0 : (Math.random() * 4294967296) >>> 0;
+  setup.mapFile = o.landMap;
+  const defender = o.attackerTeam === 1 ? 0 : 1,
+    faction = setup.teamFactions?.[defender] || '';
+  return layLand(map, o.landMap, loadMap, src => startEnvironment(src, { net: true, seed: o.landSeed }), async land => {
+    await preloadModels([...baseModels([faction]), ...land.objects.filter(x => isThing(x.type)).map(x => x.type.str('Land_Model_Name'))]);
+    planBase(land, faction, defender === 0 ? -1 : 1, o.landSeed);
+    standThings(land, getModelData);
+  });
+}
+
+// Where the base of the side `side` of the middle (-1 or 1) stands: land.plan, with its ground made level, and what only
+// stands about it (land.base).
+export function planBase(land, faction, side, seed) {
+  let s = seed >>> 0;
+  const rnd = () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const at = baseSite(land, side, rnd),
+    face = side > 0 ? Math.PI : 0,
+    sites = { 1: [], 2: [], 3: [] };
+  land.level(at.x, at.y, 330);
+  for (const stage of [3, 2, 1]) {
+    const S = RAID.stages[stage],
+      pad = [0, 70, 150, 0][stage];
+    for (let k = 0; k < S.n; k++) {
+      // (its guns in an arc toward the raiders, its generators either side of the middle)
+      const spread = S.n > 1 ? (k / (S.n - 1) - 0.5) * (stage === 1 ? 3.4 : 2.6) : 0,
+        p = stage === 3 ? at : siteNear(land, at, face + spread, S.out, stage === 1, rnd);
+      if (pad) land.level(p.x, p.y, pad);
+      sites[stage].push(p);
+    }
+  }
+  // the rest of the base, which is only there to be seen (and flown into)
+  const around = baseTypes(faction).around;
+  land.base = around.map((type, k) => {
+    const p = siteNear(land, at, face + Math.PI + (k - (around.length - 1) / 2) * 1.1, [430, 600], false, rnd);
+    land.level(p.x, p.y, 170);
+    return { type, x: p.x, y: p.y, z: land.heightAt(p.x, p.y), heading: face };
+  });
+  land.plan = { base: at, face, sites };
+}
+
+// The flattest, driest place for the base in its part of the map.
+function baseSite(land, side, rnd) {
+  let best = null,
+    least = Infinity;
+  for (let k = 0; k < 60; k++) {
+    const x = side * land.halfX * (RAID.depth + (rnd() - 0.5) * 0.3),
+      y = land.halfY * (rnd() - 0.5) * 0.9;
+    const bad = roughness(land, x, y, 500) + Math.abs(y) * 0.01;
+    if (bad < least) {
+      least = bad;
+      best = { x, y };
+    }
+  }
+  return best;
+}
+
+// How uneven the ground is within `r` of (x, y): the most it differs from its middle, much worse where it is water.
+function roughness(land, x, y, r) {
+  const z = land.heightAt(x, y);
+  let most = 0;
+  for (let a = 0; a < 12; a++)
+    for (const d of [0.5, 1]) {
+      const px = x + Math.cos((a * Math.PI) / 6) * r * d,
+        py = y + Math.sin((a * Math.PI) / 6) * r * d,
+        h = land.heightAt(px, py);
+      most = Math.max(most, Math.abs(h - z));
+      if (land.water !== null && h < land.water + 6) most += 60;
+    }
+  return most;
+}
+
+// A place about `way` from the base's middle, `out` away: a high one for a gun, a level one for a building.
+function siteNear(land, at, way, out, high, rnd) {
+  let best = null,
+    least = Infinity;
+  for (let k = 0; k < 16; k++) {
+    const a = way + (rnd() - 0.5) * 0.5,
+      d = out[0] + rnd() * (out[1] - out[0]),
+      x = at.x + Math.cos(a) * d,
+      y = at.y + Math.sin(a) * d,
+      bad = roughness(land, x, y, high ? 70 : 170) - (high ? land.heightAt(x, y) * 0.5 : 0);
+    if (bad < least) {
+      least = bad;
+      best = { x, y };
+    }
+  }
+  return best;
+}
+
 export const landRaidMethods = {
   // ---- the base
 
   setupGround(st) {
     const land = this.world.sfLand,
-      side = st.index === 0 ? -1 : 1,
       B = baseTypes(st.team.factionName || ''),
-      at = this.baseSite(land, side);
+      side = st.index === 0 ? -1 : 1,
+      { base: at, face, sites } = land.plan;
     st.base = at;
     st.ground = { 1: [], 2: [], 3: [] };
-    land.level(at.x, at.y, 330);
-    const face = side > 0 ? Math.PI : 0;
-    for (const stage of [3, 2, 1]) {
-      const S = RAID.stages[stage],
-        pad = [0, 70, 150, 0][stage];
-      for (let k = 0; k < S.n; k++) {
-        // (its guns in an arc toward the raiders, its generators either side of the middle)
-        const spread = S.n > 1 ? (k / (S.n - 1) - 0.5) * (stage === 1 ? 3.4 : 2.6) : 0,
-          p = stage === 3 ? at : this.siteNear(land, at, face + spread, S.out, stage === 1);
-        if (pad) land.level(p.x, p.y, pad);
+    for (const stage of [3, 2, 1])
+      for (const p of sites[stage]) {
         const u = B[stage] && this.world.spawn(B[stage], st.owner, p.x, p.y, face);
         if (!u || u.isSquad) continue;
         u.z = land.heightAt(p.x, p.y);
@@ -159,77 +258,19 @@ export const landRaidMethods = {
         u.sfNoHp = true;
         u.hpDies = false;
         u.maxSpeed = u.turnRate = 0;
-        u.maxHealth = u.health = S.hull;
+        u.maxHealth = u.health = RAID.stages[stage].hull;
         u.maxShield = u.shield = 0;
         // (solid as it is drawn)
         u._shape = landSolidOf(getModelData(B[stage].str('Space_Model_Name')));
         u.syncObj?.();
         st.ground[stage].push(u);
       }
-    }
-    // the rest of the base, which is only there to be seen (and flown into)
-    land.base = [];
-    B.around.forEach((type, k) => {
-      const p = this.siteNear(land, at, face + Math.PI + (k - (B.around.length - 1) / 2) * 1.1, [430, 600], false);
-      land.level(p.x, p.y, 170);
-      land.base.push({ type, x: p.x, y: p.y, z: land.heightAt(p.x, p.y), heading: face });
-    });
     land.raid = [1, 2, 3].flatMap(k => st.ground[k]);
-    standThings(land, getModelData);
     st.target = st.ground[3][0] || null;
     this.holdGround(st);
     const edge = side * land.halfX;
     st.stageAnchor = { x: edge, y: at.y * 0.5, heading: st.anchor.heading };
     st.midAnchor = { ...st.midAnchor, x: at.x + side * 900, y: at.y };
-  },
-
-  // The flattest, driest place for the base in its part of the map.
-  baseSite(land, side) {
-    let best = null,
-      least = Infinity;
-    for (let k = 0; k < 60; k++) {
-      const x = side * land.halfX * (RAID.depth + (simRandom() - 0.5) * 0.3),
-        y = land.halfY * (simRandom() - 0.5) * 0.9;
-      const bad = this.roughness(land, x, y, 500) + Math.abs(y) * 0.01;
-      if (bad < least) {
-        least = bad;
-        best = { x, y };
-      }
-    }
-    return best;
-  },
-
-  // How uneven the ground is within `r` of (x, y): the most it differs from its middle, much worse where it is water.
-  roughness(land, x, y, r) {
-    const z = land.heightAt(x, y);
-    let most = 0;
-    for (let a = 0; a < 12; a++)
-      for (const d of [0.5, 1]) {
-        const px = x + Math.cos((a * Math.PI) / 6) * r * d,
-          py = y + Math.sin((a * Math.PI) / 6) * r * d,
-          h = land.heightAt(px, py);
-        most = Math.max(most, Math.abs(h - z));
-        if (land.water !== null && h < land.water + 6) most += 60;
-      }
-    return most;
-  },
-
-  // A place about `way` from the base's middle, `out` away: a high one for a gun, a level one for a building.
-  siteNear(land, at, way, out, high) {
-    let best = null,
-      least = Infinity;
-    for (let k = 0; k < 16; k++) {
-      const a = way + (simRandom() - 0.5) * 0.5,
-        d = out[0] + simRandom() * (out[1] - out[0]),
-        x = at.x + Math.cos(a) * d,
-        y = at.y + Math.sin(a) * d,
-        bad = this.roughness(land, x, y, high ? 70 : 170) - (high ? land.heightAt(x, y) * 0.5 : 0);
-      if (bad < least) {
-        least = bad;
-        best = { x, y };
-      }
-    }
-    return best;
   },
 
   // A building that is not this stage's yet cannot be destroyed.

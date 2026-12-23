@@ -3,12 +3,13 @@
 // material, whose textures go by place in the world, so they repeat at their own size however far the ground is spread.
 import * as THREE from 'three';
 import { lighting, loadModel } from '../model.js';
+import { gfx } from '../gfx.js';
 import { loadALO } from '../alo.js';
 import { buildTerrain, buildWater, drawSky, skyMaterial } from './terrain.js';
 import { SRC_CELL, noise } from './sfland.js';
 import { arrivalBlack } from './sflandraid.js';
 import { LandKick, kickHits } from './sflandkick.js';
-import { LandShadows } from './sflandshadow.js';
+import { LandShadows, SunShadows } from './sflandshadow.js';
 
 const DEG = Math.PI / 180;
 const CHUNK = 32; // (grid cells to a side of one piece of the ground)
@@ -155,6 +156,8 @@ function light(env) {
   lighting.fillWrap.value = 0;
   lighting.ambient.value.setRGB(...env.ambient.map(c => Math.max(c, 0.25)));
   lighting.mapLights.value = { lights: env.lights.map(l => ({ direction: n(l.dir).toArray(), color: [...l.color], specular: [...(l.specular || [1, 1, 1])] })), ambient: [...env.ambient] };
+  // (a space map leaves its own shadows' colour behind)
+  lighting.shadowTint.value.setRGB(-1, -1, -1);
   lighting.fogTint.value.setRGB(...(env.fog?.color || [0.75, 0.8, 0.85]));
   lighting.fogRange.value.set(...HAZE);
 }
@@ -285,7 +288,8 @@ export async function layLandView(renderer, world) {
   const root = new THREE.Group();
   root.name = 'SfLand';
   root.userData.still = false;
-  root.add(groundMesh(land, material, slot));
+  const ground = groundMesh(land, material, slot);
+  root.add(ground);
   const water = await waterOf(land);
   if (water) root.add(water);
   const props = await propsOf(land);
@@ -294,6 +298,16 @@ export async function layLandView(renderer, world) {
   land.picture = pictureOf(land);
   const shadows = new LandShadows(land, lighting.sunDir.value);
   root.add(shadows.root);
+  // (the battle's own shadow map is for ships in space, far too coarse for a craft over the ground: this one is instead)
+  const sunlight = new SunShadows(land, ground, props.userData.tiles),
+    usual = renderer.updateShadows;
+  renderer.updateShadows = function (w, r = this.renderer) {
+    if (w === world) sunlight.draw(this, w, r);
+    else {
+      this.updateShadows = usual;
+      this.updateShadows(w, r);
+    }
+  };
   // (its dust: the haze's colour, a little darker)
   land.dust = lighting.fogTint.value.toArray().map(c => c * 0.8);
   // (what is thrown up off it, as bright as the land is lit)
@@ -312,12 +326,14 @@ export async function layLandView(renderer, world) {
     props,
     water,
     shadows,
+    sunlight,
     kick,
     counts: props.userData.counts,
     frame(dt, r) {
       for (const f of ticks) f(dt);
       water?.userData.tick?.(dt);
-      shadows.frame(world, renderer.camera.position);
+      shadows.root.visible = !gfx.shadows;
+      if (shadows.root.visible) shadows.frame(world, renderer.camera.position);
       const lead = world.possessedEntityId != null ? world.units.find(u => u.id === world.possessedEntityId) : null,
         k = world.winner ? 0 : arrivalBlack(lead, world.time);
       black.style.display = k > 0 ? '' : 'none';
