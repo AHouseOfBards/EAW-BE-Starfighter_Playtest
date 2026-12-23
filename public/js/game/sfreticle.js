@@ -113,7 +113,7 @@ export class HitSound {
     gain.gain.linearRampToValueAtTime(peak * loud, t + 0.004);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + long);
     osc.connect(gain);
-    gain.connect(ac.destination);
+    gain.connect(this.audio.master || ac.destination);
     osc.start(t);
     osc.stop(t + long + 0.01);
     return true;

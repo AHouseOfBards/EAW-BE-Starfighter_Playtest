@@ -1,16 +1,81 @@
 // Voices in the Starfighter modes where a game's own data leaves one out or gets it wrong. Sound only: nothing here is
 // part of the simulation.
 
-import { db } from '../gamedata.js';
+import { ObjType, db } from '../gamedata.js';
 import { SF_SOURCES, sfIdentity, sfOwn, sfSource } from './sffactions.js';
 import { weaponFireSound } from './weaponswap.js';
 
-const FOTR = '1976399102';
+const FOTR = '1976399102',
+  HR = '1886416517';
 
 // A craft with no voice of its own speaks with another craft's, by source and type name (a squadron or its craft).
 const VOICE_OF = {
   [FOTR]: { VULPUS_SQUADRON_MP: 'Belbullab24', GINIVEX_VULPUS_ESCORT: 'Belbullab24' }
 };
+
+// Sounds of the base game the Starfighter modes play that a mod may not have (Humanity's Retaliation has a sound list of
+// its own): the base game's recordings, which every mod can reach, how loud, how far heard, and how many at once.
+const BASE = {
+  SFX_ASTEROID_DETONATION: [['EXP_Asteroid_Ship_1.wav', 'EXP_Asteroid_Ship_2.wav', 'EXP_Asteroid_Ship_3.wav'], 55, 300, 4],
+  SFX_SHIELD_ABSORB_DETONATION: [['EXP_Shield_Absorb_1.wav', 'EXP_Shield_Absorb_2.wav', 'EXP_Shield_Absorb_3.wav'], 100, 1000, 2],
+  SFX_MAGNEPULSE_DETONATION: [['EXP_Magnepulse_Detonate_3.wav'], 100, 1000, 2],
+  SFX_BOMB_BEEP: [['EXP_Bomb_Beep.wav'], 40, 1000, 2],
+  SFX_PROTON_TORPEDO_DETONATION: [['Explosion_Proton_Torpedo.wav'], 80, 750, 3],
+  SFX_SMALL_DAMAGE_DETONATION: [['EXP_Small_Damage_1.wav', 'EXP_Small_Damage_2.wav', 'EXP_Small_Damage_3.wav'], 35, 200, 4],
+  UNIT_TORPEDO_FIRE: [['GUN_Proton_1.wav'], 75, 300, 3],
+  UNIT_MISSILE_FIRE: [['GUN_Missile_1.wav', 'GUN_Missile_3.wav'], 75, 300, 3],
+  UNIT_TURBO_FIRE: [['GUN_Turbo_1.wav', 'GUN_Turbo_2.wav'], 75, 300, 3],
+  UNIT_HARDPOINT_SHIELDS_DEATH: [['EXP_HP_SHIELDS_1.wav'], 100, 1000, 2],
+  UNIT_HARDPOINT_BAY_DEATH: [['EXP_HP_BAY_1.wav'], 100, 1000, 2],
+  UNIT_HARDPOINT_ENGINES_DEATH: [['EXP_HP_ENGINES_1.wav'], 100, 1000, 2]
+};
+const at = (...files) => files.map(f => f + '.wav');
+// Sounds a mod names but has no recording of, by source: [which events, another event of its own or a row of BASE's kind].
+// (tools/test-sf-weapon-sounds.mjs finds them.)
+const SILENT = {
+  // (emptied: its ships' shields take hits in silence, but a pilot has to hear their own)
+  1770851727: [
+    [/^SFX_SHIELD_ABSORB_DETONATION$/, BASE.SFX_SHIELD_ABSORB_DETONATION],
+    [/^UNIT_ION_FIRE_SUPER_HEAVY$/, 'Unit_Ion_Fire_Heavy'],
+    // (turned down to a tenth for its commanders: the torpedoes' lock tone, which a pilot has to hear)
+    [/^GUI_TOGGLE_ROCKET_ATTACK_ON$/, [at('GUI_Toggle_8'), 100, 400, 3]]
+  ],
+  // (named without their .wav)
+  [HR]: [[/^UNIT_(CRUISER|CORVETTE)_DEATH_SFX$/, 'Unit_UNSC_Frigate_Death']],
+  // (its X-wing's guns, its TIEs' deaths, its turbolasers' hits: a whole set of sounds it names and does not have)
+  2712013423: [
+    [/^TIE_SPACE_EXPLOSION/, [at('EXP_TIE_Fighter_1', 'EXP_TIE_Fighter_2', 'EXP_Tie_Fighter_3'), 80, 750, 3]],
+    [/^([A-Z]_)?WING_SPACE_EXPLOSION/, [at('EXP_A_Wing_1', 'EXP_A_Wing_2', 'EXP_Rebel_Fighter_3'), 80, 750, 3]],
+    [/^DETONATION_SPACE_\w*TURBOLASER/, 'SFX_Small_Damage_Detonation'],
+    [/^DETONATION_SPACE_STARSHIP/, 'SFX_Concussion_Missile_Detonation'],
+    [/^[ENRU]_FIGHTER_\w*LASER/, [at('GUN_X_Wing_1'), 55, 300, 4]],
+    [/^[ENRU]_\w*TURBOLASER/, 'Unit_Turbo_Fire'],
+    [/^N_STARSHIP_\w*ION_\d/, 'Unit_Ion_Fire'],
+    [/^N_STARSHIP_\w*MISSILE/, 'Unit_Missile_Fire'],
+    [/^UNIT_HARDPOINT_VENATOR_DEATH$/, 'Unit_Hardpoint_Turbo_Laser_Death']
+  ]
+};
+const standIns = new Map(); // `source|event` -> what sfSound works out for it
+
+// The sound event to play for `name` in a Starfighter battle: itself, or what stands in for it. (Audio.play asks, by its
+// standIn, which only a Starfighter battle sets: the RTS plays a mod as it is.)
+export function sfSound(name) {
+  const k = String(name || '').trim().toUpperCase(),
+    id = sfSource() + '|' + k;
+  let to = standIns.get(id);
+  if (to === undefined) standIns.set(id, (to = sfOwn(SILENT)?.find(([re]) => re.test(k))?.[1] || (BASE[k] && !db.sfx.has(k) ? BASE[k] : null)));
+  if (!to) return name;
+  if (typeof to === 'string') return to;
+  const key = 'SF_' + k;
+  if (!db.sfx.has(key)) {
+    const [files, volume, reach, most] = to,
+      ev = new ObjType('SFXEvent', key);
+    for (const [t, v] of Object.entries({ samples: files.join(' '), is_3d: 'Yes', min_volume: volume, max_volume: volume, volume_saturation_distance: reach, max_instances: most }))
+      ev.props.set(t, [String(v)]);
+    db.sfx.set(key, ev);
+  }
+  return key;
+}
 
 // A craft's voice line for `tag` (SFXEvent_Select and the like), or another's that stands in for it. '' for none.
 export function craftVoice(type, tag) {
