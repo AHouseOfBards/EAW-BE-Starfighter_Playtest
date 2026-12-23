@@ -39,14 +39,14 @@ const _at = { x: 0, y: 0, z: 0 };
 
 // Attacker tickets at the start (base game; per-mod overrides live in DS_MOD), given per phase won, and lost per miss.
 export const DS_TICKETS = 56;
-export const DS_STATION_TICKETS = 60;
+export const DS_STATION_TICKETS = 58;
 // Factions whose raids need other numbers than the shared ones, by who attacks: one row a faction, one field a number
 // (a raid's tickets, `intercept`, or `stationGuns`: gunsScale against a Starbase, for a faction whose enemy's has far more
 // guns than its own). Any field or faction left out has the shared number.
 export const DS_ATTACKERS = {
-  REBELLION: { stationTickets: 50, convoyTickets: 40 },
+  REBELLION: { tickets: 28, stationTickets: 50, convoyTickets: 42 },
   // (its bombers fly with no shields: at DS_INTERCEPT, near half were lost on the way in. A person's takes 1 as well.)
-  EMPIRE: { tickets: 48, stationTickets: 68, intercept: 1 }
+  EMPIRE: { tickets: 44, stationTickets: 64, convoyTickets: 74, intercept: 1 }
 };
 export const DS_PHASE_BONUS = 10;
 export const DS_MISS = 15;
@@ -154,12 +154,12 @@ export const DS_ESCORT_GUNS = 0.2;
 // Starbase/Flagship strike pace around 50-50 without changing Fleet Battle, Flash Action, or RTS.
 const DS_MOD = {
   '1125571106': {
-    tickets: 85,
-    stationTickets: 120,
-    convoyTickets: 130,
+    tickets: 74,
+    stationTickets: 82,
+    convoyTickets: 135,
     attackers: {
-      EMPIRE: { tickets: 80, stationTickets: 112 },
-      NEWREPUBLIC: { tickets: 90 }
+      EMPIRE: { stationTickets: 58 },
+      NEWREPUBLIC: { stationTickets: 105 }
     },
     gunsScale: 0.28,
     escortGuns: 0.11,
@@ -167,12 +167,12 @@ const DS_MOD = {
     strike: { cruiser: 0.78, escort: 1.25, transport: 1.25, systems: 0.66, stationSystems: 1.0, capital: 0.56, station: 0.9 }
   },
   '1976399102': {
-    tickets: 85,
-    stationTickets: 110,
-    convoyTickets: 90,
+    tickets: 100,
+    stationTickets: 86,
+    convoyTickets: 102,
     attackers: {
-      CIS: { tickets: 68, stationTickets: 92, convoyTickets: 58 },
-      REPUBLIC: { tickets: 136, convoyTickets: 116 }
+      CIS: { tickets: 118 },
+      REPUBLIC: { tickets: 80 }
     },
     gunsScale: 0.28,
     escortGuns: 0.11,
@@ -180,12 +180,12 @@ const DS_MOD = {
     strike: { cruiser: 0.78, escort: 1.25, transport: 1.25, systems: 0.68, stationSystems: 0.97, capital: 0.68, station: 0.85 }
   },
   '1770851727': {
-    tickets: 65,
-    stationTickets: 110,
-    convoyTickets: 80,
+    tickets: 66,
+    stationTickets: 68,
+    convoyTickets: 56,
     attackers: {
-      EMPIRE: { tickets: 58, stationTickets: 85, convoyTickets: 52 },
-      REBELLION: { tickets: 80, stationTickets: 150, intercept: 1 }
+      EMPIRE: { tickets: 46, stationTickets: 50 },
+      REBELLION: { tickets: 88, stationTickets: 86, intercept: 1 }
     },
     gunsScale: 0.25,
     escortGuns: 0.14,
@@ -193,12 +193,12 @@ const DS_MOD = {
     strike: { cruiser: 0.8, escort: 1.2, transport: 1.3, systems: 0.56, stationSystems: 0.62, capital: 0.46, station: 1.1 }
   },
   '2712013423': {
-    tickets: 52,
-    stationTickets: 74,
-    convoyTickets: 68,
+    tickets: 53,
+    stationTickets: 53,
+    convoyTickets: 44,
     attackers: {
-      EMPIRE: { tickets: 65 },
-      REBELLION: { tickets: 95, intercept: 1, stationGuns: 0.065 }
+      EMPIRE: { tickets: 47, convoyTickets: 30 },
+      REBELLION: { tickets: 60, convoyTickets: 58, intercept: 1, stationGuns: 0.065 }
     },
     gunsScale: 0.26,
     escortGuns: 0.12,
@@ -206,12 +206,12 @@ const DS_MOD = {
     strike: { cruiser: 0.78, escort: 1.35, transport: 1.4, systems: 0.65, stationSystems: 1.15, capital: 0.62, station: 1.35 }
   },
   '1397421866': {
-    tickets: 50,
-    stationTickets: 54,
-    convoyTickets: 72,
+    tickets: 108,
+    stationTickets: 90,
+    convoyTickets: 98,
     attackers: {
-      EMPIRE: { intercept: 1 },
-      REBELLION: { stationGuns: 0.08 }
+      EMPIRE: { tickets: 90, convoyTickets: 118, intercept: 1 },
+      REBELLION: { tickets: 125, convoyTickets: 80, stationGuns: 0.08 }
     },
     gunsScale: 0.3,
     escortGuns: 0.12,
@@ -220,11 +220,12 @@ const DS_MOD = {
   },
   // Humanity's Retaliation: its Starbases and Covenant convoy (warships, not freighters) carry many guns
   '1886416517': {
-    tickets: 80,
-    stationTickets: 96,
-    convoyTickets: 92,
+    tickets: 33,
+    stationTickets: 32,
+    convoyTickets: 80,
     attackers: {
-      UNSC: { intercept: 1, stationGuns: 0.05 }
+      COVENANT: { convoyTickets: 51 },
+      UNSC: { convoyTickets: 112, intercept: 1, stationGuns: 0.05 }
     },
     gunsScale: 0.15,
     escortGuns: 0.1,
