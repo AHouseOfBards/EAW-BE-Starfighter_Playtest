@@ -63,7 +63,7 @@ export function landBeyond(map, M, sample, salt) {
     .sort((a, b) => b.n - a.n || a.id - b.id);
   const wild = all.filter(L => !MADE.test(L.name)),
     usable = wild.length ? wild : all,
-    flats = usable.filter(L => L.s < 0.36 && L.share > 0.012).slice(0, 8);
+    flats = usable.filter(L => L.s < 0.36 && L.share > 0.012).slice(0, 7);
   if (!flats.length) flats.push(usable[0] || { cell: 0, name: '' });
   const rock = usable.filter(L => L.share > 0.006 && (L.s > 0.5 || ROCKY.test(L.name))).sort((a, b) => b.s * Math.sqrt(b.share) * (ROCKY.test(b.name) ? 2 : 1) - a.s * Math.sqrt(a.share) * (ROCKY.test(a.name) ? 2 : 1))[0] || flats[0],
     shore = usable.filter(L => SHORE.test(L.name)).sort((a, b) => a.h - b.h)[0] || flats[0];
@@ -78,12 +78,13 @@ export function landBeyond(map, M, sample, salt) {
     },
     used = new Set(t.layerIndex),
     TURN = Math.PI / 2;
-  rock.faces = [0, 1, 2, 3].map(k => lay(rock, l => ({ turn: k * TURN, tilt: 0.95, tile: (l.tile || 215) * 1.3 })));
+  rock.faces = [0, 1, 2, 3].map(k => [1.45, 0.95].map((size, i) => lay(rock, l => ({ turn: k * TURN + 0.16 * i, tilt: 0.95 - 0.12 * i, tile: (l.tile || 215) * size }))));
   for (const L of flats)
     L.cells = L.cells || [
       L.cell,
-      lay(L, l => ({ turn: (l.turn || 0) + 2.1, tile: (l.tile || 215) * 1.45, diffuse: l.diffuse.map(c => c * 0.93) })),
-      lay(L, l => ({ turn: (l.turn || 0) + 4, tile: (l.tile || 215) * 0.83 }))
+      lay(L, l => ({ turn: (l.turn || 0) + 2.1, tile: (l.tile || 215) * 1.5, diffuse: l.diffuse.map(c => c * 0.94) })),
+      lay(L, l => ({ turn: (l.turn || 0) + 4, tile: (l.tile || 215) * 0.8 })),
+      lay(L, l => ({ turn: (l.turn || 0) + 5.3, tile: (l.tile || 215) * 2.1, diffuse: l.diffuse.map(c => c * 0.97) }))
     ];
   const terrain = {
     ...t,
@@ -235,10 +236,24 @@ export function landBeyond(map, M, sample, salt) {
     about(x, y);
     return near[0];
   };
+  // Which way the ground's picture lies at (x, y), and the map's cell `c` as it lies there.
+  const plainer = flats.filter(L => !ROCKY.test(L.name)),
+    bare = plainer.length ? plainer : flats;
+  const lie = new Map(flats.map(L => [L.id, L.cells]));
+  const turnAt = (x, y) => {
+    // (patches hardly wider than the picture itself, so it is seldom seen twice alike side by side)
+    const rag = 0.3 * noise(x / 85, y / 85 + 17);
+    return (noise(x / 290 + 21, y / 290) + rag > 0 ? 1 : 0) + (noise(x / 330 - 40, y / 330 + 9) - rag > 0 ? 2 : 0);
+  };
+  const vary = (c, x, y) => {
+    const k = turnAt(x, y);
+    return (k && lie.get(t.layerIndex[c])?.[k]) || c;
+  };
   // The map's cell whose texture the ground at (x, y) has, where it is this steep and this high.
-  const cellAt = (x, y, sx, sy, z) => {
-    if (Math.hypot(sx, sy) > 0.6 + 0.12 * noise(x / 110, y / 110)) return rock.faces[Math.abs(sx) > Math.abs(sy) ? (sx < 0 ? 1 : 3) : sy < 0 ? 0 : 2];
-    if (W !== null && z < W + 20 + 16 * noise(x / 150, y / 150)) return shore.cell;
+  // `wetBy(d)`: whether there is water within about `d` of it.
+  const cellAt = (x, y, sx, sy, z, wetBy) => {
+    if (Math.hypot(sx, sy) > 0.6 + 0.12 * noise(x / 110, y / 110)) return rock.faces[Math.abs(sx) > Math.abs(sy) ? (sx < 0 ? 1 : 3) : sy < 0 ? 0 : 2][noise(x / 260 + 5, y / 260) + 0.4 * noise(x / 90, y / 90) > 0 ? 1 : 0];
+    if (W !== null && z < W + 70 && (z < W || wetBy(95 + 60 * noise(x / 130, y / 130)))) return shore.cell;
     about(x, y);
     // (the joins wander)
     let r = near[0];
@@ -247,14 +262,16 @@ export function landBeyond(map, M, sample, salt) {
       const dx = (x - r.x) / K / SRC_CELL,
         dy = (y - r.y) / K / SRC_CELL,
         c = M.cell(r.gx + dx * r.c - dy * r.s, r.gy + dx * r.s + dy * r.c);
-      if (!own[c]) return c;
+      if (!own[c]) return vary(c, x, y);
     }
     // (ragged patches, some kilometre across)
     const rag = 0.34 * noise(x / 310 + 9, y / 310) + 0.16 * noise(x / 120, y / 120 + 5),
       a = 0.6 * noise(x / 1500 + r.id * 40, y / 1500) + rag,
-      b = 0.6 * noise(x / 1100, y / 1100 - r.id * 30) - rag,
-      c = noise(x / 480 + 21, y / 480) + 0.35 * noise(x / 130, y / 130 + 17);
-    return (a > 0.27 ? r.alt : b > 0.33 ? r.third : r.main).cells[c > 0.2 ? 1 : c < -0.2 ? 2 : 0];
+      b = 0.6 * noise(x / 1100, y / 1100 - r.id * 30) - rag;
+    // (rock laid flat is seen as rows of its own cracks: other ground shows through it)
+    const L = a > 0.27 ? r.alt : b > 0.33 ? r.third : r.main,
+      soil = ROCKY.test(L.name) && noise(x / 210 - 11, y / 210) + 0.5 * noise(x / 75, y / 75) > 0.15;
+    return (soil ? bare[Math.floor(r.id * 97) % bare.length] : L).cells[turnAt(x, y)];
   };
   // How high the far mountains rise in the direction of (x, y): none in some.
   const range = (x, y) => {
@@ -276,7 +293,7 @@ export function landBeyond(map, M, sample, salt) {
         if (Math.abs(x - r.x) + Math.abs(y - r.y) < BEYOND.size * 1.6 && regionAt(x, y) === r) each(x, y);
       }
   };
-  return { terrain, heightAt, cellAt, regionAt, range, again, regionOf, kinds: pool };
+  return { terrain, heightAt, cellAt, vary, made: c => own[c] > 0, regionAt, range, again, regionOf, kinds: pool };
 }
 
 // What stands past the edges besides the map's own things again: `put(type, x, y, turn, size)` for each. By the kind of

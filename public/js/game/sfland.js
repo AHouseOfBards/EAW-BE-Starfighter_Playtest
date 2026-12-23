@@ -182,10 +182,17 @@ export function makeLand(map, opts = {}) {
     return far > 0 && mixOf(x, y, far) > 0.5;
   };
   // the texture layer and baked shade of the ground at (x, y): the map's own at the nearest of its corners
+  const wetBy = (x, y, r) => [0, 1, 2, 3, 4, 5].some(k => heightAt(x + r * Math.cos(k * 1.047), y + r * Math.sin(k * 1.047)) < wetAt);
+  const painted = (x, y) => beyond.cellAt(x, y, (heightAt(x + 30, y) - heightAt(x - 30, y)) / 60, (heightAt(x, y + 30) - heightAt(x, y - 30)) / 60, heightAt(x, y), r => wetBy(x, y, r));
   const cellAt = (x, y) => {
     if (city) return city.cellAt(x, y);
-    if (isBeyond(x, y)) return beyond.cellAt(x, y, (heightAt(x + 30, y) - heightAt(x - 30, y)) / 60, (heightAt(x, y + 30) - heightAt(x, y - 30)) / 60, heightAt(x, y));
-    return Math.round(mir((y / K + cy) / SRC_CELL)) * n + Math.round(mir((x / K + cx) / SRC_CELL));
+    if (isBeyond(x, y)) return painted(x, y);
+    // (a map's file goes on past its play area with one ground, or a straight strip of another, that nobody was to see: it
+    // is painted like the land past it, but for what is built there)
+    const c = Math.round(mir((y / K + cy) / SRC_CELL)) * n + Math.round(mir((x / K + cx) / SRC_CELL)),
+      out = Math.max(Math.abs(x) - (w * K) / 2, Math.abs(y) - (d * K) / 2);
+    if (out + 260 * noise(x / 520 + 3, y / 520) + 90 * noise(x / 140, y / 140) > 130 && !beyond.made(c)) return painted(x, y);
+    return beyond.vary(c, x, y);
   };
   // Where past the map's edges a thing at (px, py) on the map stands again: `each(x, y)` for every place within `reach` of
   // the battle whose ground is that part of the map, or its mirror image by the edge.

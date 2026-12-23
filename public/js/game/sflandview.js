@@ -27,7 +27,7 @@ const SEEN = [
 ];
 
 // The least a map's light from all round is.
-const DIM = 0.62;
+const DIM = 0.56;
 // How much wider the shadows of clouds lie than in the land game, where they are seen from close by: they would repeat.
 const CLOUDS = 7;
 // How far off a city's towers are drawn whole.
@@ -160,9 +160,12 @@ function light(env) {
     n = v => new THREE.Vector3(...v).normalize();
   // (what is turned from the sun is still seen: a pilot flies right by it)
   const dim = Math.max(...env.ambient, 0.01),
-    ambient = env.ambient.map(c => Math.max(c, DIM * (0.75 + (0.25 * c) / dim)));
+    sky = env.fog?.color || [1, 1, 1],
+    pale = Math.max(...sky, 0.01),
+    // (and has some of the sky's own colour)
+    ambient = env.ambient.map((c, i) => Math.max(c, DIM * (0.4 + (0.2 * c) / dim + (0.4 * sky[i]) / pale)));
   lighting.sunDir.value.copy(n(sun.dir));
-  lighting.sunColor.value.setRGB(...sun.color.map(c => c * 1.45));
+  lighting.sunColor.value.setRGB(...sun.color.map(c => c * 1.3));
   lighting.sunSpecular.value.setRGB(...(sun.specular || [1, 1, 1]).map(c => c * 2 * (sun.intensity ?? 0.5)));
   lighting.fillDir.value.copy(n(f1.dir).add(n(f2.dir)).normalize());
   lighting.fillColor.value.setRGB(...f1.color.map((c, i) => (c + f2.color[i]) * 0.8));
@@ -440,9 +443,9 @@ export async function layLandView(renderer, world) {
       // (what the water mirrors: the sky, the ground and its props, and craft low over it)
       water?.userData.mirror?.(r, renderer.camera, renderer.skyFar || 0, (eyeOf, craft = []) => {
         const all = renderer.scene.children;
-        // (from the water's own height: from as far under it as a high craft is over it, one looks past the sky's lower rim)
+        // (the sky goes with the camera: seen from under the water, its far side would show)
         const z = eyeOf.position.z;
-        eyeOf.position.z = land.water;
+        eyeOf.position.z = renderer.camera.position.z;
         eyeOf.updateMatrixWorld();
         drawSky(r, renderer.bgScene, eyeOf);
         eyeOf.position.z = z;
