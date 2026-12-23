@@ -809,7 +809,7 @@ both sides.
 |---|---|
 | Flash Action | Long side at most 20,200 units |
 | Fleet Battle | Short side at least 12,000 |
-| Deep Strike | Short side at least 8,000. Larger maps use the middle 12,200 by 12,200 (`sfModeArea()`). |
+| Deep Strike | Short side at least 8,000. Larger maps use the middle 12,200 by 12,200 (`sfModeArea()`). A Ground Base raid has its own maps (`LAND_MAPS`). |
 
 TR's and FotR's maps are 15,200 to 22,400 wide. Check that each mode has maps to offer, and play the smallest, a usual
 one and the largest. Look for ships, transports and craft that start inside an asteroid field, a huge rock or a dock.
@@ -850,6 +850,7 @@ Watch a full Fleet Battle on each side, long enough to see ships lost from every
 | Flagship (`capital`) | Two cruisers, a moving target on a clear course, key systems, then the hull |
 | Starbase (`station`) | Two cruisers, a real-size station, key systems, then the hull |
 | Convoy (`convoy`) | Two escorts, three rear transports, then three front ones, on a clear course |
+| Ground Base (`ground`) | Four anti-aircraft guns, two shield generators, then the command center, on a planet |
 
 Test every offered faction as the defender with each target, and every ship in the slot's list. A `cruiser` slot with
 nothing usable means a raid with no cruisers. A `convoy` slot whose first ship doesn't exist means the flagship is
@@ -863,6 +864,24 @@ raided instead.
 - The target's hull can't go below a floor until the last phase, so a raid can't be won early. Losing hardpoints
   doesn't destroy it. In the last phase it is hit as one hull.
 - If the raid fails, the raiders jump out, then the convoy. If the last clock runs out, the target escapes.
+
+### Ground Base
+
+This raid is fought over one of the game's land maps (`LAND_MAPS` in `sfland.js`), drawn larger. A mod gets it without
+a row of its own: `sflandbase.js` finds each faction's buildings by the names the base game gives them, or by a name of
+the same kind in the mod (`..._Anti_Aircraft_Turret`, `Power_Generator`, `..._Command_Center`) with the faction in its
+`Affiliation`. A game that lacks any of the three isn't offered the raid (`raidReady()`).
+
+- **Check every faction as the defender.** Look at which gun, generator and command center it has.
+- **The gun must move.** Its type needs a `Turret_Bone_Name` and `Barrel_Bone_Name` its model really has, with the muzzle
+  bones on the barrel. A gun without them never fires. Watch one follow a craft that circles it, and one that flies low.
+- **The guns and generators are made larger** when the game's own are small targets (`wide` in `RAID.stages`,
+  `sflandraid.js`).
+- **The shield over the command center** is as large as the building needs, and uses the textures of the mod's own base
+  shield. Nothing gets through it until both generators are gone, and any craft that touches it is destroyed.
+- **The raid's numbers** (hulls, tickets, gun damage) are in `RAID`. They are shared by every mod.
+
+`?sfmode=deep&dsvariant=ground&dsmap=DANTOOINE` starts one, and `test-sf-ground-raid.mjs` checks the base game's.
 
 ### Cruisers and key systems
 
@@ -1084,7 +1103,7 @@ node tools/test-flight-academy-games.mjs "$ID"
 SWR_MOD="$SWR_WORKSHOP/$ID" node tools/test-starfighter-arrivals.mjs
 
 # Shared rules (most use the base game)
-for t in sf-factions starfighter-mode deep-strike sf-laser-defense sf-keys sf-hardcore sf-net-wire sf-net \
+for t in sf-factions starfighter-mode deep-strike sf-ground-raid sf-laser-defense sf-keys sf-hardcore sf-net-wire sf-net \
          academy-parts sf-sound sf-bolts sf-backdrop sf-damage sf-fx sf-pilotai-core sf-thread module-graph sf-mod-build; do
   node tools/test-$t.mjs || echo "FAILED: $t"
 done

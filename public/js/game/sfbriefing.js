@@ -84,12 +84,12 @@ export const BRIEFINGS = {
     'Our {six} transports {near} have only {two} escorts, and {enemy} bombers are coming for them. Stay close and shoot the bombers down.'
   ],
   'deep_strike:ground:attack': [
-    'We have found {an enemy} base {on}. Destroy its anti-aircraft guns and shield generators, then its command center. Stay low, and mind the hills.',
-    '{Enemy} reinforcements are on their way to a base {on}. Destroy its command center before they arrive. Its guns and shield generators have to go first.',
-    'We are raiding {an enemy} base {on}. Protect our bombers on their runs, because they do most of the damage.'
+    'We have found {an enemy} base {on}. Destroy its anti-aircraft guns, then its shield generators. Do not fly into the shield over the command center: it destroys any craft that touches it.',
+    '{Enemy} reinforcements are on their way to a base {on}. Destroy its command center before they arrive. Nothing gets through its shield, so its shield generators have to go first.',
+    'We are raiding {an enemy} base {on}. Protect our bombers on their runs, because they do most of the damage. Keep clear of the shield over the command center until it is down.'
   ],
   'deep_strike:ground:defend': [
-    '{Enemy} squadrons are attacking our base {on}. Protect its guns and shield generators, and hold the attackers off until help arrives.',
+    '{Enemy} squadrons are attacking our base {on}. Nothing can hurt the command center while our shield generators stand. Protect them, and do not fly into the shield.',
     '{An enemy} strike force has come for our base {on}. Intercept its bombers, and keep the command center standing until our reinforcements arrive.',
     'Our base {on} is under attack from {enemy} bombers. The attackers have limited tickets. Shoot them down until they run out or help arrives.'
   ]
