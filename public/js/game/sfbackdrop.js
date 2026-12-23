@@ -358,6 +358,7 @@ export class SfBackdrop {
     this.glows = glows;
     this.bolts = bolts;
     this.tints = tints;
+    this.booms = []; // the frame's explosions, for the page to draw as fire and smoke (sffx.js drawBlast)
   }
 
   // Draws it as it is at battle time `t` (seconds): only the fights in front of a viewer at `eye` who looks along `look`, and
@@ -370,6 +371,7 @@ export class SfBackdrop {
     glows.begin();
     bolts.begin();
     this.smoke.begin();
+    this.booms.length = 0;
     if (eye)
       for (let i = 0; i < spots.length; i++) {
         const p = spots[i],
@@ -618,19 +620,21 @@ export class SfBackdrop {
     const every = 8 + 14 * chance(i, 0, 5),
       turn = Math.floor(t / every),
       age = t - (turn + 0.5 * chance(i, turn, 6)) * every,
-      life = 2.6;
-    if (age < 0 || age > life) return;
+      life = 3.2;
+    if (age < 0 || age >= life) return;
     const p = this.laid.spots[i],
       s = this.laid.ships[p.first + Math.floor(chance(i, turn, 7) * p.count)];
     if (!s) return;
     shipAt(s, t, at);
     if (!inSides(sides, at.x, at.y, at.z, at.x, at.y, at.z, s.length * 1.5)) return;
-    const k = age / life,
-      off = (chance(i, turn, 8) - 0.5) * s.length * 0.7,
-      size = s.length * (0.25 + 0.5 * Math.sqrt(k)),
-      a = (1 - k) ** 2;
-    this.glows.add(at.x + s.dx * off, at.y + s.dy * off, at.z + s.dz * off, size, 1, 0.62 - 0.3 * k, 0.3 - 0.22 * k, 1.5 * a);
-    if (k < 0.2) this.glows.add(at.x + s.dx * off, at.y + s.dy * off, at.z + s.dz * off, size * 0.6, 1, 0.95, 0.85, 1 - k * 5);
+    const off = (chance(i, turn, 8) - 0.5) * s.length * 0.7,
+      x = at.x + s.dx * off,
+      y = at.y + s.dy * off,
+      z = at.z + s.dz * off,
+      size = s.length * (0.16 + 0.14 * chance(i, turn, 9));
+    // (a short light over it all; the fire itself is ragged, and burns out into smoke)
+    if (age < 0.5) this.glows.add(x, y, z, size * 2.2, 1, 0.7, 0.4, 0.7 * (1 - age / 0.5) ** 2);
+    this.booms.push({ x, y, z, size, big: false, seed: (i * 977 + turn * 131) % 1000003, age, life });
   }
 }
 const ENGINE_WARM = [1, 0.62, 0.38],

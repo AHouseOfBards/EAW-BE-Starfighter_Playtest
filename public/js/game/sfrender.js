@@ -7,6 +7,7 @@ import { SF_SOURCES, fleetGunColours, gunColour, sfSource, shotLight } from './s
 import { boltTint } from './extrafx.js';
 import { ION, boltShape } from './sfbolts.js';
 import { nearBolt } from './sfflightfx.js';
+import { FarBlasts } from './sffx.js';
 import { drawHyper } from './sfhyperfx.js';
 import { slipOut } from './sfslip.js';
 import { ownSlip } from './sfslipspace.js';
@@ -138,6 +139,8 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
           b.mesh.geometry.dispose();
           b.mesh.material.dispose();
         }
+        this.sfBackdropBlasts?.dispose(this.scene);
+        this.sfBackdropBlasts = null;
         if (this.sfBackdropArt.mesh) this.scene.remove(this.sfBackdropArt.mesh);
         this.sfBackdropArt.dispose();
         this.sfBackdropLink?.stop();
@@ -196,6 +199,7 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
         return (i && mine[0] === fires[0][0] && mine[1]) || mine[0] || (empire ? [0.25, 1, 0.3] : [1, 0.25, 0.18]);
       });
       this.sfBackdrop = new SfBackdrop(laid, glows, bolts, tints, smoke);
+      this.sfBackdropBlasts = new FarBlasts(this.scene, BACKDROP_LAYER);
       // (its glows, bolts and smoke worked out on a thread of their own: ?nobdthread keeps them on the page)
       if (!NO_BD_THREAD) this.sfBackdropLink = new SfBackdropLink(this.sfBackdrop, laid, tints);
       this.sfBackdropAt = world.time;
@@ -212,6 +216,7 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
     if (!art.done) art.step(r);
     // (no fire before the ships it comes from)
     for (const b of [this.sfBackdrop.glows, this.sfBackdrop.bolts, this.sfBackdrop.smoke]) b.mesh.visible = art.done;
+    this.sfBackdropBlasts.draw(art.done ? this.sfBackdrop.booms : [], eye);
     if (art.mesh && !art.mesh.parent) {
       art.mesh.layers.set(BACKDROP_LAYER);
       this.scene.add(art.mesh);
