@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { openGame } from './megfs.mjs';
+import { modDirs, hasMod, REMAKES } from './sf-mods.mjs';
 import { installMegFetch } from './megfetch.mjs';
 
 const GAME_DIR =
@@ -19,11 +20,11 @@ const MOD = process.argv[2];
 if (!MOD) {
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  for (const id of ['1976399102', '1125571106', '1770851727', '2712013423', '1397421866', '1886416517'])
-    if (fs.existsSync(path.join(WORKSHOP, id))) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
+  for (const id of ['1976399102', '1125571106', '1770851727', '2712013423', '1397421866', '1886416517', ...REMAKES])
+    if (hasMod(WORKSHOP, id)) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
 }
 
-const archive = openGame(GAME_DIR, MOD ? [path.join(WORKSHOP, MOD)] : []);
+const archive = openGame(GAME_DIR, MOD ? modDirs(WORKSHOP, MOD) : []);
 installMegFetch(archive);
 const store = new Map();
 globalThis.sessionStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };

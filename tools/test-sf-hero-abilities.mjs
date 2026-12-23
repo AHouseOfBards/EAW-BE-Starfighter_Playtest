@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { openGame } from './megfs.mjs';
+import { modDirs, hasMod, REMAKES } from './sf-mods.mjs';
 import { installMegFetch } from './megfetch.mjs';
 
 const GAME_DIR =
@@ -19,13 +20,13 @@ const GAME = process.argv[2];
 if (!GAME) {
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...['1976399102', '1125571106', '1770851727', '2712013423', '1397421866', '1886416517'].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
+  const have = ['base', ...['1976399102', '1125571106', '1770851727', '2712013423', '1397421866', '1886416517', ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf hero abilities: ok (${have.join(', ')})`);
   process.exit(0);
 }
 
-const archive = openGame(GAME_DIR, GAME === 'base' ? [] : [path.join(WORKSHOP, GAME)]);
+const archive = openGame(GAME_DIR, GAME === 'base' ? [] : modDirs(WORKSHOP, GAME));
 installMegFetch(archive);
 const THREE = await import('../public/vendor/three/build/three.module.js');
 const { db, loadGameData } = await import('../public/js/gamedata.js');
@@ -114,7 +115,7 @@ for (const fac of factions) {
       for (const o of list) if (o !== st) Object.assign(o, { cooldown: 999, active: false });
       Object.assign(st, { cooldown: 0, active: false });
       Object.assign(u, { health: u.maxHealth, shield: u.maxShield, dead: false });
-      Object.assign(foe, { health: foe.maxHealth, shield: foe.maxShield, dead: false, x: k === 'HARMONIC_BOMB' ? u.x - 150 : 600, y: 0 });
+      Object.assign(foe, { health: foe.maxHealth, shield: foe.maxShield, dead: false, x: k === 'HARMONIC_BOMB' ? u.x - 150 : u.x + 600, y: u.y });
       if (!foe.dead && !w.units.includes(foe)) w.units.push(foe);
       const foeBefore = foe.health + foe.shield;
       // (a Lucky Shot at a ship: some games keep it for ships)

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { openGame } from './megfs.mjs';
+import { modDirs, hasMod, REMAKES } from './sf-mods.mjs';
 
 const GAME_DIR =
   process.env.SWR_GAME ||
@@ -18,14 +19,14 @@ const MOD = process.argv[2];
 if (!MOD) {
   // one process per mod: the game data is loaded once per process
   const { execFileSync } = await import('node:child_process');
-  const ids = ['1976399102', '1125571106', '1770851727', '2712013423', '1397421866', '1886416517'];
-  const have = ids.filter(id => fs.existsSync(path.join(WORKSHOP, id)));
+  const ids = ['1976399102', '1125571106', '1770851727', '2712013423', '1397421866', '1886416517', ...REMAKES];
+  const have = ids.filter(id => hasMod(WORKSHOP, id));
   for (const id of have) execFileSync(process.execPath, [import.meta.filename || new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), id], { stdio: 'inherit' });
   console.log(`sf factions under mods: ok (${have.length ? have.join(', ') : 'none installed, skipped'})`);
   process.exit(0);
 }
 
-const archive = openGame(GAME_DIR, [path.join(WORKSHOP, MOD)]);
+const archive = openGame(GAME_DIR, modDirs(WORKSHOP, MOD));
 globalThis.fetch = async input => {
   const p = String(input);
   if (p.startsWith('api/find?q=')) {
