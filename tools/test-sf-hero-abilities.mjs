@@ -1,11 +1,13 @@
 // Heroes in the Starfighter modes (sfheroabilities.js, sffactions.js heroFloor), in the base game and each supported mod
 // that is installed: each offered faction's Heroes stay ahead of its other craft, its two Heroes differ, and every Hero
-// ability is held to its rule (how long it lasts, how soon it is back, what it does) and does it when fired.
+// has an ability with its own name (sfherokits.js), held to its rule (how long it lasts, how soon it is back, what it
+// does), that does it when fired and shows a joined page what it is.
 // `node tools/test-sf-hero-abilities.mjs <mod id>` runs one game.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { openGame } from './megfs.mjs';
+import { modDirs, hasMod, REMAKES } from './sf-mods.mjs';
 import { installMegFetch } from './megfetch.mjs';
 
 const GAME_DIR =
@@ -19,13 +21,13 @@ const GAME = process.argv[2];
 if (!GAME) {
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...['1976399102', '1125571106', '1770851727', '2712013423', '1397421866', '1886416517'].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
+  const have = ['base', ...['1976399102', '1125571106', '1770851727', '2712013423', '1397421866', '1886416517', ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf hero abilities: ok (${have.join(', ')})`);
   process.exit(0);
 }
 
-const archive = openGame(GAME_DIR, GAME === 'base' ? [] : [path.join(WORKSHOP, GAME)]);
+const archive = openGame(GAME_DIR, GAME === 'base' ? [] : modDirs(WORKSHOP, GAME));
 installMegFetch(archive);
 const THREE = await import('../public/vendor/three/build/three.module.js');
 const { db, loadGameData } = await import('../public/js/gamedata.js');
@@ -39,6 +41,10 @@ const F = await import('../public/js/game/sffactions.js');
 const { starfighterProfileForType } = await import('../public/js/game/sfdefs.js');
 const { normalizeSquadStats } = await import('../public/js/game/sfstats.js');
 const H = await import('../public/js/game/sfheroabilities.js');
+const { heroKit, kitKeys } = await import('../public/js/game/sfherokits.js');
+const { encodeRef } = await import('../public/js/game/sfnetwire.js');
+const { heroSamples, heroSounds } = await import('../public/js/game/sfherosound.js');
+const { drawHeroFx } = await import('../public/js/game/sfherofx.js');
 const { crash } = await import('../public/js/game/sfcrash.js');
 
 const DT = 1 / 30;
@@ -50,7 +56,17 @@ const STATS = ['sfHull', 'sfShield', 'sfShieldRegen', 'sfEffSpeed', 'laserDmg', 
 const map = await loadMap(dynamicName('large', 7));
 const factions = Object.keys(F.SF_SOURCES[GAME === 'base' ? 'base' : GAME].factions).filter(f => F.sfFactionOffer(f).ok);
 assert(factions.length >= 2, 'two factions offered');
+// Every sound of ours is a sound: heard, not over full, and quiet again at its end.
+for (const n of heroSounds) {
+  const v = heroSamples(n),
+    peak = v.reduce((m, x) => Math.max(m, Math.abs(x)), 0),
+    last = v.slice(-40).reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+  assert(v.every(Number.isFinite) && peak > 0.05 && peak <= 1 && last < 0.05, `sound ${n}: peak ${peak.toFixed(2)}, end ${last.toFixed(2)}`);
+}
 let fired = 0;
+const kitsSeen = new Set(),
+  source = F.sfSource(),
+  hits = (v, n) => v.health + v.shield < n - 0.5;
 for (const fac of factions) {
   const roster = F.rosterForFaction(fac),
     heroes = roster.filter(r => r.kind === 'hero'),
@@ -64,6 +80,7 @@ for (const fac of factions) {
     assert(dps(p) >= best * 1.3 - 0.05, `${heroes[i].key}: guns ${dps(p).toFixed(0)} a second against the side's best ${best.toFixed(0)}`);
     assert(p.sfHull + (p.sfShield || 0) >= tough * 4 - 1, `${heroes[i].key}: hull and shields ${p.sfHull + p.sfShield} against the toughest ${tough}`);
   }
+  assert(H.heroAbilityNames(heroes[0].key)[0] !== H.heroAbilityNames(heroes[1].key)[0], `${fac}: its two Heroes have abilities of their own`);
   assert(STATS.some(k => profs[0][k] !== profs[1][k]), `${fac}: its two Heroes fly differently`);
 
   // 2. Each Hero's abilities, fired by its pilot's key.
@@ -77,6 +94,30 @@ for (const fac of factions) {
     const [A, B] = [fac, foeFac].map((f, i) => w.addPlayer(new S.Player(i, w.addTeam(new S.Team(i, f)), { human: !i, credits: 0, color: new THREE.Color(1), difficulty: 'medium', name: 'P' + i })));
     w.starfighterMode = new StarfighterMode(w, 'flash_action');
     w.starfighterMode.update = () => {};
+    // (a page that shows the battle: what it draws and what it plays, each step. The battle itself does neither: it runs
+    // on a thread with no picture and no sound)
+    const page = { drawn: 0, heard: [] },
+      flown = () => w.units.find(x => x.id === w.possessedEntityId),
+      batch = {
+        add(...a) {
+          page.drawn++;
+          assert(a.every(v => v === undefined || Number.isFinite(v)), `${r.key}: ${flown()?.sfHeroOn?.map(e => e.k)} is drawn with numbers (${a.slice(0, 5)})`);
+        }
+      },
+      view = { sfFx: { fire: batch, smoke: batch }, sprites: batch, camera: new THREE.PerspectiveCamera(), abilityFx: () => page.drawn++ },
+      step = w.update.bind(w);
+    view.camera.position.set(-60, 40, 150);
+    view.camera.up.set(0, 0, 1);
+    view.camera.lookAt(0, 0, 100);
+    view.camera.updateMatrixWorld();
+    w.update = dt => {
+      step(dt);
+      const was = w.audio;
+      w.audio = { playAt: (p, name, x, y, from, z) => page.heard.push([name, x, y, z]) };
+      drawHeroFx(view, w, view.camera.position);
+      w.audio = was;
+    };
+    w.onEvent = (name, d) => name === 'sfSeismic' && (w.seismicBlasts ||= []).push({ ...d, at: w.time });
     for (const x of [...w.units]) w.removeUnit(x);
     w.units.length = 0;
     const sq = w.spawn(db.type(r.key), A, 0, 0, 0);
@@ -87,6 +128,7 @@ for (const fac of factions) {
     const foeKey = F.rosterForFaction(foeFac).find(x => x.kind === 'multirole').key,
       fq = w.spawn(db.type(foeKey), B, 600, 0, 0),
       foe = (fq.fighters || [fq])[0];
+    normalizeSquadStats(fq);
     for (const f of (fq.fighters || []).slice(1)) f.dead = true;
     w.units = w.units.filter(x => !x.dead);
     for (const x of [u, foe]) Object.assign(x, { z: 100, pitch: 0, roll: 0, hyper: null, speed: 0, spawnProtectUntil: 0 });
@@ -97,6 +139,11 @@ for (const fac of factions) {
     w.setPossessed(A, u.id);
     w.update(DT);
     const list = H.heroAbilities(u);
+    assert(list.length, `${r.key} has an ability`);
+    assert(heroKit(source, r.key), `${r.key} is listed in sfherokits.js`);
+    kitsSeen.add(r.key.toUpperCase());
+    assert.deepEqual(list.map(st => st.def.kind), H.heroAbilityKinds(r.key), `${r.key}: the Hangar names what the key fires`);
+    for (const st of list) assert(st.def.label && !/_/.test(st.def.label), `${r.key}: ${st.def.kind} has a name (${st.def.label})`);
     for (const st of u.abilities) if (H.SF_HERO_RULES[st.def.kind]) assert(st.def.sfHero, `${r.key}: ${st.def.kind} held to its rule`);
     const press = async (at = foe) => {
       D.target = at;
@@ -108,13 +155,14 @@ for (const fac of factions) {
     for (const st of list) {
       const rule = H.SF_HERO_RULES[st.def.kind],
         k = st.def.kind;
-      if (rule.dur) assert(st.def.duration <= rule.dur + 1e-9 && st.def.duration > 0, `${r.key}: ${k} lasts ${st.def.duration}`);
+      if (rule.dur && k !== 'SF_BUZZ') assert(st.def.duration <= rule.dur + 1e-9 && st.def.duration > 0, `${r.key}: ${k} lasts ${st.def.duration}`);
       assert(st.def.recharge >= rule.rech, `${r.key}: ${k} comes back in ${st.def.recharge}`);
       // (the others out of the way, so the key fires this one)
       for (const o of list) if (o !== st) Object.assign(o, { cooldown: 999, active: false });
       Object.assign(st, { cooldown: 0, active: false });
       Object.assign(u, { health: u.maxHealth, shield: u.maxShield, dead: false });
-      Object.assign(foe, { health: foe.maxHealth, shield: foe.maxShield, dead: false, x: k === 'HARMONIC_BOMB' ? u.x - 150 : 600, y: 0 });
+      Object.assign(foe, { health: foe.maxHealth, shield: foe.maxShield, dead: false, x: k === 'HARMONIC_BOMB' ? u.x - 150 : u.x + 600, y: u.y, z: u.z, statuses: [], speed: 0, _lastMissileAt: -99, _lastAiMissileAt: -99 });
+      if (u.squad) u.squad.fighters.length = 1;
       if (!foe.dead && !w.units.includes(foe)) w.units.push(foe);
       const foeBefore = foe.health + foe.shield;
       // (a Lucky Shot at a ship: some games keep it for ships)
@@ -133,10 +181,17 @@ for (const fac of factions) {
         assert(!st.active && !(st.cooldown > 0), `${r.key}: ${k} is still ready`);
         far.x = was;
       }
+      Object.assign(page, { drawn: 0, heard: [] });
       await press(ship || foe);
       const pressedAt = w.time;
+      assert(page.drawn > 0, `${r.key}: ${k} is drawn`);
+      const { on, target } = st.def.sfOwn;
+      for (const n of [on, target]) if (n) assert(page.heard.some(a => a[0] === n && a.slice(1).every(Number.isFinite)), `${r.key}: ${k}: its game's sound ${n} is played by the page`);
       fired++;
-      if (rule.dur) assert(st.active, `${r.key}: ${k} is on after the key`);
+      // (what every page is told: short enough to send, and gone again once it is over)
+      if (st.active || rule.fuse || rule.wait || k === 'SF_BUZZ') assert(u.sfHeroOn?.some(e => e.k === k), `${r.key}: ${k} is marked on the Hero`);
+      assert(JSON.stringify(encodeRef(u.sfHeroOn || [])).length <= 512, `${r.key}: ${k}'s mark fits`);
+      if (st.def.duration) assert(st.active, `${r.key}: ${k} is on after the key`);
       else assert(st.cooldown >= rule.rech - 1, `${r.key}: ${k} went off and is coming back`);
       if (k === 'INVULNERABILITY') {
         const h = u.health + u.shield;
@@ -164,6 +219,61 @@ for (const fac of factions) {
         for (let i = 0; i < 90 && foe.health + foe.shield >= foeBefore && !foe.dead; i++) w.update(DT);
         const took = foeBefore - (foe.health + foe.shield);
         assert(foe.dead || (took > 0 && took <= rule.damage * 1.01 + 1), `Seismic Charge: ${took.toFixed(0)} to a craft in reach`);
+        // (its blast alone: hardest in the middle, least at the last of its reach, nothing past it)
+        const blow = far => {
+          const o = { isFighter: true, dead: false, targetableUnit: true, hitRadius: 8, player: B, x: u.x + far, y: u.y, z: u.z || 0 },
+            hits = [],
+            at = { time: 0, units: [o], modelOpts: { headless: true }, damage: (to, d) => hits.push(d) };
+          at.delayed = (s, x, y, z, go) => ((at.time += s), go());
+          H.seismic(at, u, u.x, u.y, u.z || 0, rule, null);
+          return hits;
+        };
+        assert.deepEqual(blow(0), [rule.damage], 'Seismic Charge: all of it in the middle');
+        assert(Math.abs(blow(rule.radius + 7.9)[0] - rule.edge) < 1, 'and its least at the edge');
+        assert.deepEqual(blow(rule.radius + 9), [], 'and nothing past it');
+        const half = blow(rule.radius / 2 + 8)[0];
+        assert(Math.abs(half - (rule.damage + rule.edge) / 2) < 1, `and half way between at half its reach (${half})`);
+      }
+      let hold = null;
+      const until = async (done, secs) => {
+        for (let t = 0; t < secs && !done(); t += DT) {
+          if (hold) Object.assign(foe, hold);
+          w.update(DT);
+        }
+        return done();
+      };
+      if (rule.hold) {
+        assert(foe.statuses.some(x => x.kind === rule.hold), `${r.key}: ${k} has hold of it`);
+        if (k === 'SF_TRACTOR') assert(foe.mods.speed === rule.speed && foe.mods.turn === rule.turn && rule.speed > 0.4, 'Tractor Beam: the craft it holds is slowed, and still flies');
+        assert.equal(H.heroThreat(w, foe)?.kind, k, `${r.key}: ${k} is told to who it has hold of`);
+        foe.x = u.x - 300;
+        w.update(DT);
+        w.update(DT);
+        assert(!st.active && foe.mods.speed === 1 && foe.mods.turn === 1 && !foe.statuses.some(x => x.kind === rule.hold), `${r.key}: ${k}: behind it, it is free`);
+      }
+      if (k === 'SF_EVADE') assert(u.mods.turn === rule.turn && u.mods.speed === 1, 'Evasive Maneuvers: it turns faster, and flies no faster');
+      if (k === 'SF_SHIELD') {
+        u.shield = u.maxShield * 0.5;
+        for (let i = 0; i < 30; i++) w.update(DT);
+        assert(u.shield > u.maxShield * (0.5 + rule.refill * 0.8) && u.shield <= u.maxShield, 'Boost Shield Power: they go on filling');
+      }
+      if (k === 'SF_FOCUS' || k === 'SF_CLUSTER' || k === 'SF_CLOUD' || k === 'SF_BUZZ') {
+        // (a craft that holds still for it)
+        hold = { x: k === 'SF_CLOUD' ? u.x : u.x + 500, y: u.y, z: u.z, speed: 0 };
+        assert(await until(() => foe.dead || hits(foe, foeBefore), 6), `${r.key}: ${k} hits`);
+        if (k === 'SF_BUZZ') {
+          assert(await until(() => foe.statuses.some(x => x.kind === 'SF_BUZZ'), 1), 'Buzz Droids: on its hull');
+          await until(() => false, 2);
+          const h = foe.health + foe.shield;
+          // (it boosts, whatever its own pilot would do)
+          Object.defineProperty(foe.fstate, 'boostBlend', { get: () => 1, set() {}, configurable: true });
+          await until(() => !foe.statuses.some(x => x.kind === 'SF_BUZZ'), rule.shake + 0.3);
+          Object.defineProperty(foe.fstate, 'boostBlend', { value: 0, writable: true, configurable: true });
+          assert(!foe.statuses.some(x => x.kind === 'SF_BUZZ') && foe.health + foe.shield < h, 'Buzz Droids: a long boost throws them off');
+        } else await until(() => foe.dead, k === 'SF_CLOUD' ? 13 : 4);
+        const took = foeBefore - (foe.health + foe.shield);
+        const most = k === 'SF_CLOUD' ? rule.most : k === 'SF_CLUSTER' ? rule.each * rule.craft : k === 'SF_BUZZ' ? rule.dps * rule.dur + rule.craft : (rule.mates + 1) * rule.craft;
+        assert(!foe.dead && took <= most * 1.6, `${r.key}: ${k} took ${took.toFixed(0)} of ${foeBefore}, and never a whole craft`);
       }
       // it ends in its time, and the key does nothing more until it is back
       for (let t = 0; t < (st.def.duration || 0) + 0.5; t += DT) w.update(DT);
@@ -181,4 +291,5 @@ for (const fac of factions) {
     console.log(`  ${GAME} ${fac} ${r.key}: ${list.map(st => `${st.def.kind} ${st.def.duration || 0}/${st.def.recharge}s`).join(', ') || 'no ability'}`);
   }
 }
+if (!process.env.ONLY) for (const k of kitKeys(source)) if (!kitsSeen.has(k)) console.log(`  ${GAME}: ${k} is listed in sfherokits.js and not in the roster now`);
 console.log(`  ${GAME}: ${fired} Hero abilities fired and held to their rules`);

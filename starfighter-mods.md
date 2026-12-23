@@ -1,16 +1,21 @@
 # Starfighter modes: adding support for a mod
 
 This guide is for adding an Empire at War mod to Flash Action, Fleet Battle, Deep Strike and Flight Academy, and for
-keeping that support right when the mod or the modes change. Six mods are supported:
+keeping that support right when the mod or the modes change. These mods are supported:
 
 | Mod | Workshop ID | Short name here |
 |---|---|---|
 | Thrawn's Revenge | `1125571106` | TR |
 | Fall of the Republic | `1976399102` | FotR |
 | Empire at War Remake 4.0 | `1770851727` | Remake |
+| Clone Wars Holdout Factions, over Remake 4.0 | `2794270450` | CWH |
+| Empire at War Remake 3.5 | `2894927178` | Remake 3.5 |
 | Star Wars Battlefront Commander GCW | `2712013423` | GCW |
 | Awakening of the Rebellion | `1397421866` | AotR |
 | Humanity's Retaliation (Halo) | `1886416517` | HR |
+
+Remake 5.0 (`3689306867`) is set up and tested here but not supported yet: its source has `soon: true`, so the menus
+say so before they open.
 
 Start with the [checklist](#checklist). Each step names the section that explains it. Two other files matter:
 
@@ -69,8 +74,9 @@ A source can also set these fields. Each is described where it is used:
 
 | Field | What it does | Section |
 |---|---|---|
+| `kin` | The supported source this one is a relative of: another version of the mod, or a submod's parent | [below](#relatives-submods-and-other-versions) |
 | `lengths` | Ship lengths in metres, for hulls several factions fly | [3](#3-set-the-scale) |
-| `aces` | Named aces made from craft the mod has | [2](#2-fill-the-slots-and-choose-the-craft) |
+| `aces` | Named aces made from craft the mod has, or a squadron with another of its craft in the lead | [2](#2-fill-the-slots-and-choose-the-craft) |
 | `icons` | A Hangar picture for a craft whose `Icon_Name` the mod has no file for: `{ 'MISSING.TGA': 'ITS_OWN.TGA' }` | [2](#2-fill-the-slots-and-choose-the-craft) |
 | `gunLooks` | A craft whose bolts are drawn as another shot's | [5](#5-check-shots-gun-sounds-and-engines) |
 | `shotStyles`, `hitFlashes` | How shots made of particles are drawn, and the light where they land | [5](#5-check-shots-gun-sounds-and-engines) |
@@ -126,7 +132,10 @@ Start from each station's `Tactical_Buildable_Objects_Multiplayer`, then follow 
 - **Things to leave out.** Drop spawners, such as FotR's one-hull `Flagship_*` units, and ground `*_Team` and
   `*_Company` entries.
 - **Content missing from build lists.** Look for defined craft too. TR's Empire of the Hand needed some of these.
-- **Squadrons.** Read every `Squadron_Units` line and every distinct craft in the squadron, not only the leader.
+- **Squadrons.** Read every `Squadron_Units` line and every distinct craft in the squadron, not only the leader. The
+  pilot flies the first craft listed.
+- **Corvettes sold in squadrons.** Remake 3.5 and 5.0 build their corvettes in twos and threes. A slot needs the ship
+  itself, which is the name in `Squadron_Units`, not the squadron.
 - **Categories.** Compare hull length, role, hull, shields and guns, not `CategoryMask`. FotR's Venator is a
   `Frigate`.
 
@@ -139,13 +148,14 @@ Save this script outside the repo as `mod-audit.mjs`. It has two uses, both afte
 
 ```js
 // node mod-audit.mjs <repo folder> <Workshop ID, or base> [engine faction]   (set SWR_GAME and SWR_WORKSHOP first)
+// (a submod with its parent: parent+submod)
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 const [repo, id, only] = process.argv.slice(2),
   load = file => import(pathToFileURL(path.join(path.resolve(repo), file)).href);
 const { openGame } = await load('tools/megfs.mjs'),
   { installMegFetch } = await load('tools/megfetch.mjs');
-installMegFetch(openGame(process.env.SWR_GAME, id === 'base' ? [] : [path.join(process.env.SWR_WORKSHOP, id)]));
+installMegFetch(openGame(process.env.SWR_GAME, id === 'base' ? [] : id.split('+').map(i => path.join(process.env.SWR_WORKSHOP, i))));
 const { db, loadGameData } = await load('public/js/gamedata.js');
 await loadGameData();
 const F = await load('public/js/game/sffactions.js');
@@ -208,9 +218,12 @@ suspect a script first.
 2. Know what is already stopped. A script can't move, hide or jump a ship the mode placed, or change whether it can be
    hurt, fire or launch fighters (`modeOwns()` in `scripts.js`). Remake's `liblayerz.lua` would otherwise move every
    capital ship to its own height layer and squash a Fleet Battle flat. Anything else a script does still happens.
-3. Look for invisible bookkeeping units, from scripts or `Destruction_Survivors`. One must not spawn or become a
+3. Know which scripts never run. A script whose name begins with `Reinforce` doesn't run for a ship or station the mode
+   places: Remake 3.5's Viscount and its Starbases each call a fleet of their own (`noReinforcements()` in
+   `sfstats.js`). A script that spawns ships under another name needs adding there.
+4. Look for invisible bookkeeping units, from scripts or `Destruction_Survivors`. One must not spawn or become a
    target. `kill()` in `sim.js` skips survivors with the `DUMMY_STARSHIP` behaviour.
-4. Check in the page. Open the mode with `?nosfthread&seed=N` and read `window.game.world` in the console. Without
+5. Check in the page. Open the mode with `?nosfthread&seed=N` and read `window.game.world` in the console. Without
    `nosfthread` the battle runs on its own thread and the page holds only a copy. Compare ship positions and heights,
    owners, speeds, and units that appear or vanish with a headless run.
 
@@ -220,13 +233,32 @@ Remake overwrites the base game's unit files instead of adding beside them, so b
 Give such a mod its own source entry for every faction it offers. Don't promise games of base factions against the
 mod's.
 
-### Submods
+### Relatives: submods and other versions
 
 A submod turned on with its supported parent needs no work. The Starfighter modes play the parent's set-up: the
 parent's rows and roles, craft on the modes' stat curve, and ships as the loaded files have them. Factions the submod adds
 are hidden, and the lobby names the submod (`sfSubmods()`). Give a submod its own entry only when it should field
-ships or factions of its own. A parent loaded from a plain folder, with no Workshop ID, still works but its submods
+ships or factions of its own, as CWH does. A parent loaded from a plain folder, with no Workshop ID, still works but its submods
 aren't named.
+
+Give a relative of a supported mod a source with `kin` set to that mod's ID, and write down only what differs:
+
+- **Rows.** A field a row leaves out is the kin's. `crafts` and `lengths` add to the kin's, entry by entry.
+  `rosterSwaps: { 'Kin_Key': { key: 'New_Key' } }` changes the fields given of one Hangar entry. A faction the relative
+  offers still goes in its own `factions`.
+- **Tables keyed by source** (`GUNS`, `DS_MOD`, `ACADEMY`, music, voices, Hardcore names, gun shares) fall back on the
+  kin's. Read such a table with `sfOwn(TABLE)`, never with `TABLE[sfSource()]`, or a relative silently loses its
+  parent's tuning. `sfKin()` lists the chain, and `sfIsRemake()` asks about the family.
+- **The marker** must be a type its kin doesn't have. The kin's marker may exist in the relative too: `sfSource()` then
+  takes the relative, whatever the load order and even for a Workshop ID the table doesn't know.
+- **A row's `label` and `short`** give the side the mod's own name (CWH's Republic is the Republic Hardliners).
+
+Check what a relative renamed: a slot drops a missing name without a word. The audit prints `MISSING` for squadrons, but
+only your own comparison of the two mods finds a ship.
+
+**A submod works over the version it was made for.** Its files replace the parent's by name, so over another version
+whole unit files vanish. CWH over Remake 3.5 loses 1,655 types, and Zann loses most of its craft. Load both together,
+and check that every side is still offered.
 
 ## 2. Fill the slots and choose the craft
 
@@ -267,7 +299,7 @@ Optional fields of a row, for Fleet Battle:
 | `heavy` | The ships of the heavy lanes, where they differ from `cruiser`. Each must also be in a slot. |
 | `dreadnought` | Battlecruisers and dreadnoughts, between the capitals and the command ships |
 | `dreadnoughts: [fewest, most]` | How many of them take capitals' places. The default is `[1, 1]`. |
-| `evenCraft` | 0 to 1. Flies fewer AI squadrons for a row whose squadrons are bigger than its enemy's. FotR's Confederacy has 0.5. |
+| `evenCraft` | 0 to 1. Flies fewer AI squadrons for a row whose squadrons are bigger than its enemy's: that share of the way to equal craft in a Fleet Battle, all the way in a Deep Strike. FotR's Confederacy has 0.5. |
 | `backdropFame: { ship: n }` | How often a ship shows in the background battle |
 
 - **Entries** look like `'Type'`, `['Type', 2]` (twice as likely) or `['Type', 1, 1]` (at most one a side in a Fleet
@@ -362,6 +394,8 @@ An entry in `crafts` can also have:
   ```
 
   Then use the ace's name like any other squadron, in the roster, `crafts` and the AI lists.
+- **The wrong craft in the lead.** The pilot flies the first craft in `Squadron_Units`. An ace with `lead` puts another of
+  the squadron's craft first, and keeps the craft themselves: `{ from: 'Black_Squadron', lead: 'TIE_Advanced' }`.
 - **The two Heroes must fly differently.** Give two `heroAce` squadrons of one row different `as` classes.
 - **Two checks don't read the roster's `hero: true`.** Evasion in `sim.js` looks at `Is_Named_Hero`, the `SPACEHERO`
   category and name patterns. The afterburner's class (`boostClassOf()`) is a Hero's when the row gives the craft
@@ -442,6 +476,10 @@ Check everything in this section on **both renderers** (WebGPU and WebGL) and fr
   line from gun to target. A faction's engine name as a field, such as `EMPIRE: { ... }`, gives that side a style of its
   own. The comment at the top of `sfshotstyles.js` describes each field. `hitFlashes: [[/NAME/i, { size, secs, color }]]`
   is matched to the name of the mod's hit effect, not of the shot.
+- **Bullets** get `tracer: { wide, long, rounds, apart, stray }` in place of `len`, `width` and `glow`: a thin white-hot
+  streak. A light at a bullet's head looks like an orb from behind, which is where the pilot is. `rounds` draws several
+  bullets for each shot of a fast gun. The extra ones are only seen, so damage and rate of fire stay the same. Keep `long`
+  shorter than the space between bullets, or the stream looks like a laser. Add `sparks` to its `hitFlashes` entry.
 - **A shot with no size** (`Projectile_Width`, `Projectile_Length`) gets 3 × 10, or 1 × 4 when it has a
   `Projectile_Custom_Render`. That is far wider than the base game's fighter bolts. It matters only where the modes' own bolt
   is drawn. A shot drawn in a thin laser's place is made narrower and shorter for this (`THREAD_WIDE`, `THREAD_LONG`).
@@ -486,7 +524,7 @@ shells, 2 plasma. `backdropSpread` sets the background battle further off for a 
 | Problem | What happens | Fix |
 |---|---|---|
 | A gun's sound is a voice line (HR's Sabre names its attack call) | It is dropped: events marked as voice, and samples in a `Voice` folder or ending `_ENG.wav` | `gunSounds` |
-| A gun names no sound, or one the mod doesn't have | A craft's gun takes the source's `gunSounds`, first match by shot name. A ship's gun takes another gun's of its kind (`sfShipSound()`). Helper guns that only aim stay silent. | `gunSounds: [[/SHOT/i, 'Unit_Ion_Fire']]` |
+| A gun names no sound, or one the mod doesn't have | A craft's gun takes the source's `gunSounds`, first match by shot name. A ship's gun takes another gun's of its kind (`sfShipSound()`), and then the source's `gunSounds`. Helper guns that only aim stay silent. | `gunSounds: [[/SHOT/i, 'Unit_Ion_Fire']]` |
 | The event exists but its sample files don't | Silence | Check that each sample file exists in the mod or the base game. |
 | A sound fades within a few ship lengths | It is carried as far as the base game's (`sfGunReach()`) | None needed |
 
@@ -533,7 +571,7 @@ Check textures, damage decals, far models and Hangar pictures. A craft with no H
 WebGPU, `game.renderer.unsupported` in the console must be empty: see [New
 materials](#new-materials-workers-and-files).
 
-A craft lit to plain white, or hidden by its own running lights, needs `craftLooks` (by model file: `tone`, `glow`,
+A craft lit to plain white, or hidden by its own running lights, needs `craftLooks` (by model file: `tone`, `fill`, `glow`,
 `engine`) or `effectScale` (by effect name, a share of its size).
 
 ## 6. Balance the craft
@@ -580,7 +618,8 @@ from the slowest Hangar craft.
   carries nothing, because the base interceptor carries nothing. Give ordnance with an archetype, a `tweak` or
   `missiles: n`. A profile with `canTorp` and `torpMax` 0 carries six. An ion-only craft carries none.
 - **The shot comes from the mod** where a hardpoint fires one of the right kind, by its name (`TORPEDO` or `MISSILE`),
-  and otherwise from the base game.
+  and otherwise from the base game. A mod that replaces the base game's units may not have its stock shots (Remake
+  doesn't). Name one of the mod's own in `stockOrdnance()` in `sfordnance.js`, or those craft never fire.
 - **Torpedoes and bombs go through shields. Missiles and rockets don't.** `craftShields()` in `sfordnance.js` decides
   by the shot's name, for every craft's shot. Ships' ordnance keeps the mod's setting.
 - **Missiles need no lock.** One flies straight and tracks only what is within 6 degrees of dead ahead (`TRACK`). A
@@ -713,7 +752,8 @@ each capital ship and command ship in a Fleet Battle and look for deaths from fu
 
 ### Measure the guns
 
-First give the mod a row in `GUNS`, with every class. Empty objects are enough to start. Then:
+A relative of a supported mod skips the first step: `fit` writes down only the ships its kin doesn't have, brought to
+what its kin's do. Otherwise, first give the mod a row in `GUNS`, with every class. Empty objects are enough to start. Then:
 
 ```bash
 node tools/sf-measure-guns.mjs measure <Workshop ID>   # writes sf-guns/gunhit-<ID>.json
@@ -752,25 +792,40 @@ Starfighter modes run most of the strategy game's abilities. These are the speci
 | `SENSOR_JAMMING` | Protects the jammer's own team in range from locks and homing, if it has an `Effective_Radius` |
 | `LASER_DEFENSE` | Can't shoot down a craft's torpedoes or missiles fired at a ship. It can stop ships' ordnance fired at craft. |
 | Hero self-heal | At most 50% of the craft's hull over its life. Recognised by a heal that names only the craft's own type. |
-| Ship repair | Off in Deep Strike and Flight Academy for heals that leave out craft (`shipRepair`) |
+| Ship repair | Off in Deep Strike and Flight Academy for heals that leave out craft, and for a ship that mends itself (`shipRepair`) |
 | Hero combat bonuses | Help only the hero's own squadron |
 | Absorb Blaster, Redirect Blaster | Do nothing in space |
 | `REPLENISH_WINGMEN` | On. Wingmen come back while the leader lives. |
 | Fleet Battle set pieces | Active and passive `TRACTOR_BEAM`, `ENERGY_WEAPON`, `LEECH_SHIELDS`, `SUPER_LASER` and `LASER_DEFENSE` are removed. |
 
-**Hero abilities** are set off with the Hero Ability key, and only the squadron's leader has them. `SF_HERO_RULES` in
-`sfheroabilities.js` limits each kind for every mod:
+**Hero abilities** are set off with the Hero Ability key, and only the squadron's leader has them. Every Hero has at
+least one:
+
+- **`sfherokits.js`** lists what each Hero has, by game and roster key. A kind written by name alone is the mod's own and
+  keeps the mod's name, sound and effect. One of ours is `{ k, label }`. A Hero that is not listed keeps the kinds
+  below that its mod gives it, or gets Rapid Fire.
+- **`SF_HERO_RULES`** in `sfheroabilities.js` limits each kind for every mod, and says what it does.
+- **`sfherofx.js`** draws each kind and `sfherosound.js` makes the sounds, on every page. The battle writes what is on in
+  the Hero's `sfHeroOn` mark. It draws nothing itself, as it usually runs on a thread with no renderer or sound.
 
 | Kind | Limit | Kind | Limit |
 |---|---|---|---|
-| `INVULNERABILITY` | 4 s, every 90 s | `HARMONIC_BOMB` | 150 damage within 400 |
-| `POWER_TO_WEAPONS` | 8 s, 1.6 times the fire rate | `SENSOR_JAMMING` | At most 15 s |
-| `TURBO` | 5 s, 1.5 times the speed | `CORRUPT_SYSTEMS` | At most 8 s, range 1,500 |
-| `STEALTH` | At most 20 s, ends on firing | `LUCKY_SHOT` | Range 1,500 |
+| `INVULNERABILITY` | 4 s, every 90 s | `SF_CLUSTER` (Cluster Missiles) | 8 missiles, 14 damage each, 4 at one craft |
+| `POWER_TO_WEAPONS` | 8 s, 1.6 times the fire rate | `SF_TRACTOR` (Tractor Beam) | 3.5 s, every 75 s; only what is ahead, within 1,200 |
+| `TURBO` | 5 s, 1.5 times the speed | `SF_FOCUS` (Concentrate Fire) | 6 shots, 18 damage each |
+| `STEALTH` | At most 20 s, ends on firing | `SF_EVADE` (Evasive Maneuvers) | 6 s, 1.6 times the turn |
+| `HARMONIC_BOMB` | 150 damage within 400 | `SF_SHIELD` (Boost Shield Power) | 6 s, every 75 s, 12% of shields a second |
+| `SENSOR_JAMMING` | At most 15 s | `SF_BUZZ` (Buzz Droids) | 8 s, every 75 s, 6 damage a second |
+| `CORRUPT_SYSTEMS` | At most 8 s; only what is ahead, within 1,200 | `SF_CLOUD` (Particle Cloud) | Hangs 9 s, 60 damage to one craft |
+| `LUCKY_SHOT` | Range 1,500, half a second of aim | | |
 
-All but the first return after 60 s or the mod's own time, whichever is longer. A Hero whose abilities are of other
-kinds has no key ability, so pick heroes that have one where you can. A script that sets off an ability doesn't run in
-tests.
+The rest return after 60 s or the mod's own time, whichever is longer.
+
+- **Pick what the craft carries**, or what the mod already gives the Hero. Use the game's or mod's name for it.
+- **Give the target a way out** by flying, and say it in `WAY_OUT` in `sfherohud.js` if the ability takes hold of one
+  craft.
+- **A side's two Heroes** need different abilities.
+- A script that sets off an ability doesn't run in tests.
 
 For each craft, ship and station the audit lists:
 
@@ -839,7 +894,7 @@ both sides.
 |---|---|
 | Flash Action | Long side at most 20,200 units |
 | Fleet Battle | Short side at least 12,000 |
-| Deep Strike | Short side at least 8,000. Larger maps use the middle 12,200 by 12,200 (`sfModeArea()`). |
+| Deep Strike | Short side at least 8,000. Larger maps use the middle 12,200 by 12,200 (`sfModeArea()`). A Ground Base raid has its own maps (`LAND_MAPS`). |
 
 TR's and FotR's maps are 15,200 to 22,400 wide. Check that each mode has maps to offer, and play the smallest, a usual
 one and the largest. Look for ships, transports and craft that start inside an asteroid field, a huge rock or a dock.
@@ -882,6 +937,7 @@ Watch a full Fleet Battle on each side, long enough to see ships lost from every
 | Flagship (`capital`) | Two cruisers, a moving target on a clear course, key systems, then the hull |
 | Starbase (`station`) | Two cruisers, a real-size station, key systems, then the hull |
 | Convoy (`convoy`) | Two escorts, three rear transports, then three front ones, on a clear course |
+| Ground Base (`ground`) | Four anti-aircraft guns, two shield generators, then the command center, on a planet |
 
 Test every offered faction as the defender with each target, and every ship in the slot's list. A `cruiser` slot with
 nothing usable means a raid with no cruisers. A `convoy` slot whose first ship doesn't exist means the flagship is
@@ -891,10 +947,50 @@ raided instead.
 
 - Neither side has a Hangar ship, and craft can't repair or re-arm.
 - The attackers' bombers come only as strikes: the first after 30 s, then every 80 s. A commander can hold one back
-  for 12 s. What is left of a strike jumps out after 68 s.
+  for 12 s. What is left of a strike jumps out after 68 s. Against a Flagship or Starbase it jumps in within 6,600
+  units of its target (`DS_STRIKE_FROM`), so a slow bomber can still use its torpedoes.
+- The first two phases have 300 s each, the last 360 s. A missed phase costs 15 tickets and gives 210 s more.
 - The target's hull can't go below a floor until the last phase, so a raid can't be won early. Losing hardpoints
   doesn't destroy it. In the last phase it is hit as one hull.
 - If the raid fails, the raiders jump out, then the convoy. If the last clock runs out, the target escapes.
+
+### Ground Base
+
+This raid is fought over one of the game's land maps (`LAND_MAPS` in `sfland.js`), drawn larger. A mod gets it without
+a row of its own: `sflandbase.js` finds each faction's buildings by the names the base game gives them, or by a name of
+the same kind in the mod (`..._Anti_Aircraft_Turret`, `Power_Generator`, `..._Command_Center`) with the faction in its
+`Affiliation`. A game that lacks any of the three isn't offered the raid (`raidReady()`), nor is one that has none of
+the maps in `LAND_MAPS`. That list has every game's maps, and each game offers those it has.
+
+- **Mods with their own land maps need some added to `LAND_MAPS`.** Pick maps about 5,000 units or more from the middle
+  to each edge once drawn larger, with hills to fly low over, open ground for the base, and few towers more than 240
+  units tall. AI craft fly over anything lower and round the rest. Play each map you add and watch for craft that hit it.
+
+- **Check every faction as the defender.** Look at which gun, generator and command center it has.
+- **The gun must move.** Its type needs a `Turret_Bone_Name` and `Barrel_Bone_Name` its model really has, with the muzzle
+  bones on the barrel. A gun without them never fires. Watch one follow a craft that circles it, and one that flies low.
+- **The guns and generators are made larger** when the game's own are small targets (`wide` in `RAID.stages`,
+  `sflandraid.js`).
+- **The shield over the command center** is as large as the building needs, and uses the textures of the mod's own base
+  shield. Nothing gets through it until both generators are gone, and any craft that touches it is destroyed.
+- **The raid's numbers** (hulls, tickets, gun damage) are in `RAID`. They are shared by every mod, but for the attackers'
+  tickets: `RAID.attackers` can give each pair of factions its own, so each attacker wins about half its raids. Its keys
+  are the factions' identities (`REBELLION`, `CIS`), and `any` is for the pairs without a number. Give every measured raid its own seed: a
+  seed that favours one side does so on every map. Count from the tickets a raid starts with, not the 20 it earns.
+- **Very large maps are drawn smaller.** Land is spread to twice its size, but never past `LAND.widest`, or raids take
+  too long to fly and more craft hit the ground. Remake's maps are the only ones this changes.
+- **Pieces of streams and small falls are left out** when they are only a sheet of moving water (`isSheet()`,
+  `sflandthings.js`): spread out, they would lie about as white ribbons.
+- **The land past the map's edges** is made by `sflandbeyond.js` from what the map has: its ground textures, trees, rocks
+  and ruins, and lakes and rivers only if it has water. Look at a new map from high up and out over each edge.
+- **A ground battle is shown below** (`sflandfight.js`): two firefights, a few burning wrecks and a walker outside the
+  edge. It uses the ground vehicles in the two factions' own companies, and is only drawn: nothing in it can be hit, and
+  the battle doesn't know of it. A side with no fitting vehicles gets no fight. When a faction has two or fewer that fit
+  by the base game's rule, a wider one also takes guns on hardpoints and shots that are models, as most mods have.
+  `?nofight` leaves it all out.
+- **City maps** need a row in `CITIES` (`sflandcity.js`), which carries their streets on past the edge.
+
+`?sfmode=deep&dsvariant=ground&dsmap=DANTOOINE` starts one, and `test-sf-ground-raid.mjs` checks the base game's.
 
 ### Cruisers and key systems
 
@@ -920,7 +1016,8 @@ value.
 
 | `DS_MOD` field | What it sets | Without a row |
 |---|---|---|
-| `tickets`, `stationTickets`, `convoyTickets` | The attackers' tickets against each target | 56, 48 for a Starbase |
+| `tickets`, `stationTickets`, `convoyTickets` | The attackers' tickets against each target | 56, 58 for a Starbase |
+| `attackers` (optional) | Any of the tickets, `intercept`, `strike`, `stationGuns` or `flagshipGuns` (`gunsScale` against a Starbase or a Flagship) for one attacking faction, by its identity (`EMPIRE: { stationTickets: 68 }`). A faction or field left out uses the row's. Use `stationGuns` when one side's Starbase has far more guns than the other's: GCW's and AotR's Empire Starbases shot down over 100 craft a raid, the Rebels' under 10. Use `flagshipGuns` the same way: the base game's Empire Flagship shot down under one craft a raid, so its guns do three times as much to Rebel raiders (0.9). `strike` here changes only the shares it names, for a faction whose bombers mostly get shot down on the way (the Remake's Rebels against a Flagship). | `DS_ATTACKERS` |
 | `gunsScale` | Damage of the target's and cruisers' guns to craft | 0.3 (`DS_GUNS_SCALE`) |
 | `escortGuns` | The same for a convoy's escorts | 0.2 |
 | `intercept` | How much harder defenders hit a convoy strike's bombers | 1.77 |
@@ -942,8 +1039,11 @@ Other shared values, for judging a result:
 | Craft on transports | 90% from a bomber, 60% from others |
 | Ship guns on craft, by range | Full to 900 units, down to 15% at 2,000 |
 
-**Aim for each side to win about half the raids** on each target, over 30 or more AI raids with sides swapped (the
-maintainers have a probe for this, see [section 15](#15-tests)). Small changes to transports swing a convoy. Then fly
+**Aim for each faction to win about half the raids it attacks in**, on each target: 40 to 60% over 30 or more AI raids
+a faction (the maintainers have a probe for this, see [section 15](#15-tests)). An average of 50% can hide one faction
+winning nearly all of its raids and the other none. Look for the cause before changing tickets: strikes that don't
+reach the target, bombers shot down on the way, or bigger squadrons on one side. More tickets can't win a raid that
+runs out of time. Small changes to transports swing a convoy. Then fly
 each target as attacker and defender, to a win and a loss, with a phase failed and retried.
 `?sfmode=deep&dsvariant=station&dsrole=defend` picks the target and side.
 
@@ -1004,7 +1104,8 @@ The tests run without the mod's scripts, so also fly each part in the browser:
 ### Hardcore
 
 Hardcore works in every mod. About four blaster hits on a bare hull destroy a fighter, and five a bomber (`HARDCORE`
-in `sfhardcore.js`). `boostClassOf()` decides which is a bomber. Fly one battle with each faction and count.
+in `sfhardcore.js`). `boostClassOf()` decides which is a bomber. Any craft's shields are down after five (`shieldHits`; at
+0 they take the damage they do on any difficulty). Fly one battle with each faction and count.
 
 ### Music and voices
 
@@ -1119,7 +1220,7 @@ node tools/test-flight-academy-games.mjs "$ID"
 SWR_MOD="$SWR_WORKSHOP/$ID" node tools/test-starfighter-arrivals.mjs
 
 # Shared rules (most use the base game)
-for t in sf-factions starfighter-mode deep-strike sf-laser-defense sf-keys sf-hardcore sf-net-wire sf-net \
+for t in sf-factions starfighter-mode deep-strike sf-ground-raid sf-laser-defense sf-keys sf-hardcore sf-net-wire sf-net \
          academy-parts sf-sound sf-bolts sf-backdrop sf-damage sf-fx sf-pilotai-core sf-thread module-graph sf-mod-build; do
   node tools/test-$t.mjs || echo "FAILED: $t"
 done

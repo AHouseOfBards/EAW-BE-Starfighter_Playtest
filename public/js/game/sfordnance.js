@@ -12,6 +12,8 @@
 //
 // All of them burst on rocks and on ships of either side, so both are cover. A rock takes no harm.
 
+import { db } from '../gamedata.js';
+
 const RAD = Math.PI / 180;
 
 export const TORPEDO_SPEED = 380;
@@ -64,6 +66,18 @@ export function boltSize(u, proj) {
 
 // A missile's damage to a fighter, before the game's armour table (a torpedo's is torpFighterDamage, sfdifficulty.js).
 export const MISSILE_FIGHTER_DAMAGE = 42;
+
+// The missile or torpedo a craft fires when none of its own hardpoints has one: a stock one of the game's. `own` is
+// whatever ordnance it does have, of the other kind. (The last names are Remake's, which has none of the base game's.)
+const STOCK = {
+  missile: ['Proj_Ship_Concussion_Missile', 'Proj_Ship_Concussion_Missile_Bossk', 'Proj_Ship_Proton_Torpedo_Light'],
+  torpedo: ['Proj_Ship_Proton_Torpedo_Light', 'Proj_Ship_Proton_Torpedo']
+};
+const REMAKE = { missile: 'Proj_Missile_Concussion_SF', torpedo: 'Proj_Proton_Torpedo' };
+export function stockOrdnance(kind, own) {
+  for (const n of STOCK[kind]) if (db.type(n)) return db.type(n);
+  return own || db.type(REMAKE[kind]);
+}
 
 // Whether a starfighter's shot of `proj` hits shields, whatever a game's data says: its torpedoes and bombs go
 // through them, its missiles and rockets do not. Null for any other shot, or one not from a starfighter.
@@ -241,6 +255,7 @@ function coverNear(world, x, y) {
 const NO_COVER = [];
 // Whether a rock's reach is within `room` (well under COVER_STEP) of (x, y, z).
 export function coverClose(world, x, y, z, room) {
+  if (world.sfLand?.near(x, y, z, room)) return true;
   const k = coverCell(world, x, y);
   if (k < 0) return false;
   const num = world.sfCoverGrid.nums[k];
@@ -255,7 +270,16 @@ export function coverClose(world, x, y, z, room) {
 // rock's surface there faces that way (written to it).
 const _coverN = { x: 0, y: 0, z: 1 };
 export function coverHit(world, x0, y0, z0, x1, y1, z1, outNormal = null) {
-  let best = -1;
+  // (a land map's ground first)
+  let best = world.sfLand ? world.sfLand.hit(x0, y0, z0, x1, y1, z1, outNormal) : -1;
+  // (and its base's shield)
+  if (world.sfLand?.dome?.up) {
+    const t = world.sfLand.domeHit(x0, y0, z0, x1, y1, z1, outNormal && _coverN);
+    if (t >= 0 && (best < 0 || t < best)) {
+      best = t;
+      if (outNormal) Object.assign(outNormal, _coverN);
+    }
+  }
   const N = outNormal ? _coverN : null;
   const dx = x1 - x0,
     dy = y1 - y0,

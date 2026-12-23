@@ -46,13 +46,14 @@ import { hardcoreOn } from './sfhardcore.js';
 import { SF_PREFS } from './sfprefs.js';
 import { PlayerFlightInput, playerPhysicsForShip, shipHasSFoils } from './sfplayerflight.js';
 import { cruiseShare, cruiseSpeed } from './sfcruise.js';
+import { heroThreat } from './sfheroabilities.js';
 import { HEAT, gunsLocked, heatOf } from './sfheat.js';
 import { boostTankOf, sfCraftFlight, starfighterCapabilities } from './sfdefs.js';
 import { slipRide } from './sfslip.js';
 // How far into the hyperspace tunnel the view is (chaseview.js hyperFrac) for a craft in its jump `h`: the full tunnel
 // from the start of an arrival, blooming to white over its last frames before the drop out. (A jump out: full.)
 // (one through a slipspace portal has its own timing)
-const rideFrac = (h, u) => slipRide(u) ?? 0.72 + Math.min(1, ((h.out ? h.f : HYPER.frames - h.f) || 0) / 38) * 0.28;
+const rideFrac = (h, u) => h.fly ? 0 : slipRide(u) ?? 0.72 + Math.min(1, ((h.out ? h.f : HYPER.frames - h.f) || 0) / 38) * 0.28;
 import { BattlefrontHUD } from './sfhud.js';
 import { sbfLog, sbfWarn, sbfThrottle } from './sflog.js';
 import { TrackCam, TRACK_LOOK } from './trackcam.js';
@@ -346,6 +347,8 @@ export class UI {
     if (this.r) this.r.cameraOverride = null;
     this.battlefrontHud?.destroy?.();
     this.battlefrontHud = null;
+    this.flightFeel?.stop();
+    this.flightFeel = null;
     // (nothing of this battle's screen carries into the next: its cutscene look, a held scoreboard, a hidden HUD)
     setAdditiveOverlayBias(false);
     if (typeof document !== 'undefined') document.body.classList.remove('sbf-flight', 'sbf-hud-hidden', 'sbf-cinematic');
@@ -1559,6 +1562,13 @@ export class UI {
           }
         );
       }
+      // (a Hero's jamming, flares or stealth throws a lock off: sfheroabilities.js)
+      const lost = this.battlefrontTarget;
+      if (this.world?.starfighterMode && lost?.isFighter && !lost.dead && lost.player?.team !== lead.player.team && (lost.cloaked || this.world.jammed(lost))) {
+        this.battlefrontTarget = this.battlefrontTargetHp = null;
+        this.torpedoLockTimer = 0;
+        this.game.message(`LOCK LOST · ${lost.cloaked ? 'TARGET HIDDEN' : 'TARGET JAMMED'}`, 'bad');
+      }
       if (this.battlefrontTarget && this.battlefrontTarget.dead) {
         // Auto-switch to the closest visible enemy when the currently tracked target is destroyed.
         const nextTgt = this.findNearestEnemyFighter(lead);
@@ -1674,8 +1684,11 @@ export class UI {
           const beepGap = incomingMissile.dist < 380 ? 680 : 1200;
           if (nowMs - (this.lastMissileBeepAt || 0) > beepGap) {
             this.lastMissileBeepAt = nowMs;
-            const ctx = this.game.audio?.ctx;
-            if (ctx && ctx.state === 'running') {
+            const audio = this.game.audio,
+              ctx = audio?.ctx,
+              // (as loud as the sound effects are set, through the game's own volume)
+              loud = 0.038 * ((audio?.sfxVolume ?? 0.7) / 0.7);
+            if (ctx && ctx.state === 'running' && loud > 0.0001) {
               try {
                 const t0 = ctx.currentTime;
                 const osc = ctx.createOscillator();
@@ -1684,10 +1697,10 @@ export class UI {
                 osc.frequency.setValueAtTime(incomingMissile.dist < 380 ? 880 : 720, t0);
                 osc.frequency.exponentialRampToValueAtTime(incomingMissile.dist < 380 ? 660 : 540, t0 + 0.09);
                 gain.gain.setValueAtTime(0.0001, t0);
-                gain.gain.linearRampToValueAtTime(0.038, t0 + 0.012);
+                gain.gain.linearRampToValueAtTime(loud, t0 + 0.012);
                 gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.11);
                 osc.connect(gain);
-                gain.connect(ctx.destination);
+                gain.connect(audio.master || ctx.destination);
                 osc.start(t0);
                 osc.stop(t0 + 0.12);
               } catch {}
@@ -1769,8 +1782,10 @@ export class UI {
         altCharge: this.altCharged(),
         torpAmmo: this.torpAmmo ?? 6,
         heroAbility: this.world?.starfighterMode ? this.heroAbilityShown() : null,
+        heroThreat: this.world?.starfighterMode && !lead.dead ? heroThreat(this.world, lead) : null,
         accelNorm: this.r.chase?.accelNorm || 0,
         cockpitBlend: this.r.chase?.cockpitBlend || 0,
+        cockpitView: this.r.chase?.cockpit,
         hullBlend: this.r.chase?.hullBlend || 0,
         strain: this.world?.starfighterMode ? this.r.chase?.strain || 0 : 0,
         cruise: this.world?.starfighterMode ? this.r.chase?.cruise || 0 : 0,
@@ -3657,7 +3672,7 @@ export class UI {
       hide = !!this.world?.starfighterMode && (hardcoreOn(this.world) || (!SF_PREFS.minimap && !!this.ctl?.battlefront));
     if (mm && (mm.style.visibility === 'hidden') !== hide) mm.style.visibility = hide ? 'hidden' : '';
     if (hide) return;
-    this.radar.draw(mm, this, dt * (this.game.paused ? 0 : this.game.speed || 1));
+    this.radar.draw(mm, this, dt * (this.game.paused ? 0 : this.game.speed || 1), this.world?.sfLand?.picture);
   }
 }
 

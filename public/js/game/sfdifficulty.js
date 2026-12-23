@@ -79,8 +79,8 @@ export const DIFFICULTY = {
     // How far it misjudges where its gun target will be: up to this share of the lead, at anyone but a human pilot
     // (scatterVsPlayer is theirs).
     leadError: 1.4,
-    leadFrac: 0.45, // share of the target's motion its shots lead, against a human pilot
-    scatterVsPlayer: 2.0, // spread of fighter shots at a human pilot
+    leadFrac: 0.6, // share of the target's motion its shots lead, against a human pilot
+    scatterVsPlayer: 1.4, // spread of fighter shots at a human pilot
     flakVsPlayer: 1.3, // spread of capital ship and turret shots at a human pilot
     torpFighterChance: 0, // chance a non-bomber spends a torpedo on a fighter it has lined up
     torpBomberFighterChance: 0.12,
@@ -168,7 +168,7 @@ export const DIFFICULTY = {
     missileMinGap: 5.5,
     playerMissileTaken: 1, // (player protection is Easy's alone: 2026-11-30)
     playerHullTaken: 1,
-    playerRegen: 1.2,
+    playerRegen: 1,
     commandEvery: 4,
     reinforce: 1,
     huntStrays: 0.5,

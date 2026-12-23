@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { openGame } from './megfs.mjs';
+import { modDirs, hasMod, REMAKES } from './sf-mods.mjs';
 import { installMegFetch } from './megfetch.mjs';
 
 const GAME_DIR =
@@ -19,11 +20,11 @@ const MOD = process.argv[2];
 if (!MOD) {
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  for (const id of ['1976399102', '1125571106', '1770851727', '2712013423', '1397421866', '1886416517'])
-    if (fs.existsSync(path.join(WORKSHOP, id))) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
+  for (const id of ['1976399102', '1125571106', '1770851727', '2712013423', '1397421866', '1886416517', ...REMAKES])
+    if (hasMod(WORKSHOP, id)) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
 }
 
-const archive = openGame(GAME_DIR, MOD ? [path.join(WORKSHOP, MOD)] : []);
+const archive = openGame(GAME_DIR, MOD ? modDirs(WORKSHOP, MOD) : []);
 installMegFetch(archive);
 const store = new Map();
 globalThis.sessionStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
@@ -36,6 +37,7 @@ const { CockpitView } = await import('../public/js/game/sfcockpitview.js');
 const { THEMES, themeNet } = await import('../public/js/game/sfcockpitthemes.js');
 const { COCKPITS, cockpitFor, namedCockpit } = await import('../public/js/game/sfcockpitvariants.js');
 const { SCOPES, SCOPE_SIZE, SOLUTION_CONE, SOLUTION_RANGE, drawScope, scopeSolution } = await import('../public/js/game/sfcockpitscopes.js');
+const { panelAt } = await import('../public/js/game/sfpanels.js');
 const { computeLeadPoint, playerLeadPoint } = await import('../public/js/game/sfdogfightai.js');
 const M = await import('../public/js/game/sfmusic.js');
 const B = await import('../public/js/game/sfbriefing.js');
@@ -191,7 +193,18 @@ if (!MOD) {
   for (const id of COCKPITS) {
     const v = new CockpitView();
     v.buildProceduralCockpit(id);
-    v.procedural.updateMatrixWorld(true);
+    v.root.updateMatrixWorld(true);
+    // the HUD's markers keep off the panels: the aim and the sky are clear, the instruments are not
+    v.root.visible = true;
+    const eye = new THREE.PerspectiveCamera(55, 21 / 9, 0.12, 1000);
+    eye.updateMatrixWorld(true);
+    for (const y of [0.1, 0.3, 0.5]) assert(!panelAt(v, eye, 0.5, y), `${id}: a marker shows at ${y} down the view`);
+    assert(panelAt(v, eye, 0.5, 0.92), `${id}: no marker shows over the panels`);
+    v.procedural.traverse(o => {
+      if (!o.userData.screen) return;
+      const p = o.getWorldPosition(new THREE.Vector3()).project(eye);
+      assert(panelAt(v, eye, (p.x + 1) / 2, (1 - p.y) / 2), `${id}: no marker shows over the targeting computer`);
+    });
     const meshes = [];
     v.procedural.traverse(o => o.isMesh && meshes.push(o));
     assert(meshes.some(m => m.userData.exterior), `${id} has a hull outside`);
@@ -341,6 +354,7 @@ for (const [key, texts] of Object.entries(B.BRIEFINGS)) {
           assert(!/near in|near The|Rebellion|\bEmpire (convoy|fleet|flagship|starbase|squadrons)/.test(s), `${key}: ${s}`);
           assert(/(^|[.] )[a-z]/.test(s) === false, `${key}: sentences start with a capital: ${s}`);
           if (key === 'flight_academy') assert(!/near|deep space/.test(s), `${key}: names no place: ${s}`);
+          else if (/:ground:/.test(key)) assert(s.includes(place ? 'on ' + place.replace('The', 'the') : 'on the planet below'), `${key}: says where: ${s}`);
           else assert(s.includes(place ? 'near ' + place.replace('The', 'the') : 'in deep space'), `${key}: says where: ${s}`);
         }
 }
@@ -374,24 +388,24 @@ if (!MOD) {
   for (let seed = 1; seed < 60; seed++) {
     const a = { ...ds(0), sfOptions: { attackerTeam: 1 }, seed },
       b = { ...ds(1), sfOptions: { attackerTeam: 1 }, seed };
-    B.chooseVariant(a);
-    B.chooseVariant(b);
+    await B.chooseVariant(a);
+    await B.chooseVariant(b);
     assert(DS_VARIANTS[a.sfOptions.variant] && a.sfOptions.attackerTeam === 1);
     assert.equal(a.sfOptions.variant, b.sfOptions.variant);
     rolled.add(a.sfOptions.variant);
   }
   assert.equal(rolled.size, 3, 'every target comes up');
   const kept = ds(0);
-  B.chooseVariant(kept);
+  await B.chooseVariant(kept);
   assert.equal(kept.sfOptions.variant, 'convoy', 'a set-up that names one keeps it');
   const client = { ...ds(0), sfOptions: { attackerTeam: 0 }, sfNet: { role: 'client' } };
-  B.chooseVariant(client);
+  await B.chooseVariant(client);
   assert.equal(client.sfOptions.variant, undefined, "a joining page takes the host's");
   // pages that load the next battle together brief their pilots on the same target, from its seed
   for (const seed of [3, 77, 12345]) {
     const [h, c] = ['host', 'client'].map(role => ({ ...ds(0), seed, sfOptions: { attackerTeam: 0 }, sfNet: { role } }));
-    B.chooseVariant(h);
-    B.chooseVariant(c);
+    await B.chooseVariant(h);
+    await B.chooseVariant(c);
     assert.ok(h.sfOptions.variant, 'the host has a target');
     assert.equal(h.sfOptions.variant, c.sfOptions.variant, 'the host and the pages have the same target');
   }

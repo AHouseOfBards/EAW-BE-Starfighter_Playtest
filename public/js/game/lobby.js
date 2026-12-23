@@ -7,7 +7,7 @@ import { PALETTE, ROWS, slotWindow, rowsOf } from './slotrows.js';
 import { leaveTo } from '../leaveguard.js';
 import { hostMenu } from './sfhost.js';
 import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog } from './sfmodes.js';
-import { sfAdvancedOptions, sfOptionGroups, sfOptionsIn, sfSetupOptions } from './sfoptions.js';
+import { escapeLeaves, setTitle, sfAdvancedOptions, sfOptionGroups, sfOptionsIn, sfSetupOptions } from './sfoptions.js';
 import { sfFactionsOf, sfPicks } from './sffactions.js';
 import { hardcoreLabel } from './sfhardcore.js';
 import { DYNAMIC_SIZES, isDynamic, dynamicSize, resizeDynamic, liveMaps, seedBar, dockSeedBar } from './dynamicmap.js';
@@ -139,6 +139,10 @@ export async function openLobby({
   const layout = battlefrontLayout((await loadDialogs())?.dialogs.get(dialogId), skirmishLists);
   const dlg = await openDialog(dialogId, { modal: false, ...layout });
   if (!dlg) return false;
+  if (only) {
+    setTitle(dlg, `${SF_MODES[only].label} Setup`);
+    escapeLeaves(dlg, 'IDC_CANCEL_BUTTON');
+  }
   const saved = loadSetup(only) || {};
   const dynamic = maps.filter(isDynamic),
     official = { space: maps.filter(m => !isDynamic(m)), land: landMaps };
@@ -170,7 +174,7 @@ export async function openLobby({
   });
   sfFit.preload([...official.space, ...customMaps.space, ...dynamic]);
   const orbital = () => st.kind === 'orbitalRTS' || (st.kind === 'battlefront' && st.variant === 'orbital');
-  const mapsOf = () => (isSfMode(st.mode) ? sfFit(st.mode, listFor(st.custom, 'space')) : listFor(st.custom, mapKind(st.mode)));
+  const mapsOf = () => (isSfMode(st.mode) ? sfFit(st.mode, listFor(st.custom, 'space'), st.dsVariant) : listFor(st.custom, mapKind(st.mode)));
   const lastKey = () => (st.custom ? 'custom ' : '') + mapKind(st.mode);
   if (
     allowed(saved.mode) &&
@@ -239,7 +243,10 @@ export async function openLobby({
         else if (h > h0 / 2) part.style.height = h - (h0 - h1) + 'px';
       }
     };
-    resize(dlg.ctl('IDC_GAME_TYPE_LIST'), type.w, type.h, mapList.w, Math.min(type.h, mapList.y - 4 - type.y));
+    // (Humanity's Retaliation has the game types left of the maps, not above them: only kept clear of them there)
+    const beside = type.x < mapList.x && type.y > mapList.y;
+    if (beside) resize(dlg.ctl('IDC_GAME_TYPE_LIST'), type.w, type.h, Math.min(type.w, mapList.x - 6 - type.x), type.h);
+    else resize(dlg.ctl('IDC_GAME_TYPE_LIST'), type.w, type.h, mapList.w, Math.min(type.h, mapList.y - 4 - type.y));
     for (const id of ['IDC_SELECT_OFFICIAL_MAPS', 'IDC_SELECT_CUSTOM_MAPS']) {
       const c = dlg.def.controls.find(x => x.id === id);
       if (c && c.x + c.w > mapList.x - 8) dlg.ctl(id).style.width = mapList.x - 8 - c.x + 'px';
@@ -531,7 +538,11 @@ export async function openLobby({
       slots: slots.map(({ kind, team, color, auto }) => ({ kind, team, color, auto }))
     }, only);
   dlg.on('IDC_SELECT_OPTIONS', async () => {
-    if (await advancedOptions(st)) remember();
+    if (await advancedOptions(st)) {
+      remember();
+      // (a Deep Strike's target may have maps of its own)
+      if (isSfMode(st.mode)) fillMaps();
+    }
   });
   dlg.on('IDC_CANCEL_BUTTON', () => {
     remember();
