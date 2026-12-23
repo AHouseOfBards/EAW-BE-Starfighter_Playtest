@@ -985,6 +985,8 @@ offers those it has.
 - **If an attacker's fair number of tickets is far from the others', change its buildings.** `RAID.tough` makes them
   tougher or weaker for a pair of factions. Raids get much longer with it: at 1.8 the base game's Rebels rarely win. A
   raid should start with more tickets than a missed stage costs (15), and most should end within about 12 minutes.
+- **Ground pictures without smaller copies are filled in.** Remake keeps many at 2048 only, and the land game's ground draws
+  those as plain grey. `sflandtex.js` makes the copies when the map loads.
 - **An anti-aircraft gun is as dangerous in every mod.** Its shots fly at one speed (`GUN.speed`) and do the same damage,
   whatever the mod's own bolts do. Craft are still hit more often in some mods. Set the mod's `RAID.flak` so that a
   fighter lasts 45 to 65 seconds within one gun's reach, as in the base game.

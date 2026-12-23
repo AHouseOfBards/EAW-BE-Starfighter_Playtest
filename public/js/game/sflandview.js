@@ -14,6 +14,7 @@ import { LandDress } from './sflanddress.js';
 import { isTower } from './sflandcity.js';
 import { LandFight } from './sflandfight.js';
 import { landWater } from './sflandwater.js';
+import { fillGround } from './sflandtex.js';
 
 const DEG = Math.PI / 180;
 const CHUNK = 32; // (grid cells to a side of one piece of the ground)
@@ -40,6 +41,7 @@ async function groundMaterial(t) {
   const mesh = await buildTerrain(patch);
   let material = mesh.material;
   if (!material) mesh.traverse(o => o.name === 'GroundApron' && (material = o.material));
+  await fillGround(material, t.layers, patch.paint.slot);
   return { material, slot: patch.paint.slot, tick: mesh.userData.tick };
 }
 

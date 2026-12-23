@@ -16,7 +16,8 @@ const MADE = /concrete|urban|metal|street|panel|_floor/i,
   ROCKY = /rock|cliff|tower|rck/i,
   GREEN = /grass|moss|forest|grnd|flowr/i,
   SANDY = /sand|dirt|smth|salt/i,
-  SHORE = /sand|mud|riverbed|shore|beach/i;
+  // (what a shore is made of: the pebbles and mud the maps lay by their rivers, or else sand)
+  SHORE = [/riverbed|rivrock|mud/i, /sand|shore|beach/i];
 
 export const BEYOND = {
   // how far apart the regions' middles are, how far they are shifted about, and how wide the joins are (units)
@@ -66,7 +67,8 @@ export function landBeyond(map, M, sample, salt) {
     flats = usable.filter(L => L.s < 0.36 && L.share > 0.012).slice(0, 7);
   if (!flats.length) flats.push(usable[0] || { cell: 0, name: '' });
   const rock = usable.filter(L => L.share > 0.006 && (L.s > 0.5 || ROCKY.test(L.name))).sort((a, b) => b.s * Math.sqrt(b.share) * (ROCKY.test(b.name) ? 2 : 1) - a.s * Math.sqrt(a.share) * (ROCKY.test(a.name) ? 2 : 1))[0] || flats[0],
-    shore = usable.filter(L => SHORE.test(L.name)).sort((a, b) => a.h - b.h)[0] || flats[0];
+    // (the lowest that covers some of the map, if any does: a dab of another, somewhere, would not go with the ground beside it)
+    shore = [0.01, 0].flatMap(least => SHORE.map(kind => usable.filter(L => kind.test(L.name) && L.share > least).sort((a, b) => a.h - b.h)[0])).find(Boolean) || flats[0];
   // (Laid over kilometres, one picture shows as a grid. So each ground lies in patches turned and sized differently, and
   // rock on the way its face looks, or it would be drawn out down it: more layers, as places of no other use.)
   const more = [],
