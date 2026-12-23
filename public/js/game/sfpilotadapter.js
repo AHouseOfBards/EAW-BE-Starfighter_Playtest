@@ -348,6 +348,8 @@ class Bridge {
     c.strafe = fly.strafe;
     c.follow = fly.follow;
     c.torpsReady = u.sfLoad !== undefined ? u.sfLoad > 0 : (st.aiTorpCd ?? 99) <= 3.5;
+    // (a Deep Strike strike: kept as far off as other craft, its bombers never got near enough to a big Starbase to fire)
+    c.pressHome = u.sfLoad > 0;
     c.boostBlend = st.boostBlend || 0;
     c.aimPart = undefined;
     // (a Fleet Battle wingman pair's own sector: sfai.js pairSectors, pairFoes)

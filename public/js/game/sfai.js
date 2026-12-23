@@ -108,7 +108,8 @@ export const aiMethods = {
       }
       // (a Fleet Battle squadron has its sector before it comes, and comes in at that height)
       const sector = this.kind === 'bf2_fleet_battle' && !bomber ? this.freeSector(st, this.fleetSectors().length) : undefined;
-      const at = this.rules.wavePoint(this, st, near, sector === undefined ? null : this.sectorPoints[sector].z, bomber);
+      const strikeAt = bomber && this.rules.strikePoint?.(this, st);
+      const at = strikeAt || this.rules.wavePoint(this, st, near, sector === undefined ? null : this.sectorPoints[sector].z);
       const sq = this.world.spawn(t, pilot, at.x, at.y, at.heading);
       if (!sq) continue;
       normalizeSquadStats(sq, !!heroEntry);

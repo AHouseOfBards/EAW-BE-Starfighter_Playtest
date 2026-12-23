@@ -72,6 +72,7 @@ export class Body {
     this.strafe = 0; // how near it passes a ship, and how near it follows a craft (0: the usual)
     this.follow = 0;
     this.torpsReady = false; // it has torpedoes to drop on this run
+    this.pressHome = false; // it flies right up to the ship it was sent at from the first, not only once on its run
     this.boostBlend = 0; // how much its boost shows (0 to 1). The AI moves it on
     this.sector = null; // its wingman pair's own Sector, if it has one
 

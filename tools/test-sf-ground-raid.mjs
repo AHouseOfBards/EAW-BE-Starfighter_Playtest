@@ -199,6 +199,16 @@ const { map, setup, land } = await lay('_MP_LAND_DANTOOINE.TED'),
   centre = base.ground[3][0];
 assert.equal(mode.variant, 'ground');
 assert.equal(mode.tickets, RAID.attackers.base.REBELLION.EMPIRE, 'the attackers have the tickets set for these two sides');
+assert.equal(mode.phaseTimer, RAID.time[1], 'and the first stage its own clock');
+{
+  // (a strike comes in nearer than its squadrons do, and still from the ground raid's own places)
+  const atk = [...mode.teamState.values()].find(s => s.attacking);
+  for (let k = 0; k < 20; k++) {
+    const p = mode.rules.strikePoint(mode, atk);
+    assert.ok(Math.max(Math.abs(p.x) / land.halfX, Math.abs(p.y) / land.halfY) > 0.99, 'a strike starts at the edge');
+    assert.ok(Math.min(...base.ground[1].map(u => Math.hypot(u.x - p.x, u.y - p.y))) <= RAID.strikeFrom + 520, 'within reach of its target');
+  }
+}
 
 // Craft come in from outside the edge, and are let go soon after they cross it, clear of everything.
 {
