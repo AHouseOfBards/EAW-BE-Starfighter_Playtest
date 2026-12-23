@@ -210,6 +210,11 @@ const HANGAR_CSS = `
   text-overflow: ellipsis;
   text-shadow: 0 1px 2px #000;
 }
+/* (a long name, such as MASTER CHIEF'S BROADSWORD, whole instead of cut off) */
+#sbf-hangar-picker .eaw-tile-name.is-long {
+  font-size: calc(10.5 * var(--sbf-u));
+  letter-spacing: 0;
+}
 #sbf-hangar-picker .eaw-tile.is-selected .eaw-tile-name {
   color: #fff7d6;
 }
@@ -795,7 +800,7 @@ export class HangarPicker {
           ${preMatchSec > 0 && r.key === st.queuedShip ? '<span class="eaw-tile-key is-ready">READY</span>' : `<span class="eaw-tile-key">${i + 1}</span>`}
           ${bpStamp}
           ${renderPortrait(meta.url, r, theme)}
-          <div class="eaw-tile-name">${esc(r.name)}</div>
+          <div class="eaw-tile-name${r.name.length > 21 ? ' is-long' : ''}">${esc(r.name)}</div>
         </div>`;
       })
       .join('');

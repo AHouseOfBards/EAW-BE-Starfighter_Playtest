@@ -11,7 +11,7 @@ import { LOBBY, SITE } from '../deploy.js';
 import { channel } from './galacticmpbattle.js';
 import { advancedOptions, battlefrontLayout, battlefrontLists, fillMapLists, planetaryPairs, skirmishMapRows, SPECTATOR_TEAM, listingNote, loadSpaceBfPref } from './lobby.js';
 import { seatsFor } from './hotjoin.js';
-import { escapeLeaves, sfMapSummary, sfOptionGroups, sfSetupOptions } from './sfoptions.js';
+import { escapeLeaves, setTitle, sfMapSummary, sfOptionGroups, sfSetupOptions } from './sfoptions.js';
 import { openInstantBattle } from './instantmenu.js';
 import { dynamicMaps, isDynamic, parseDynamic, adoptDynamic, seedBar, dockSeedBar, shareDynamicMap } from './dynamicmap.js';
 import { startMarks } from './mapstarts.js';
@@ -634,7 +634,13 @@ export async function openMultiplayer({
   // (the services this edition does not have are shown switched off; Starfighter Command's list leaves them out)
   for (const id of K.off) sf ? dlg.show(id, false) : dlg.enable(id, false);
   if (sf) escapeLeaves(dlg, K.exit);
-  if (sf && def('IDC_INTERNET_DIALOG_HEADER')) dlg.setText('IDC_INTERNET_DIALOG_HEADER', 'Starfighter Command: Join a Battle');
+  if (sf) setTitle(dlg, 'Starfighter Command: Join a Battle');
+  // (the game draws two of the column titles dark, with a black edge, and they hardly show: all in the first one's
+  // lettering here)
+  const titled = id => dlg.ctl(id)?.querySelector('span');
+  if (sf && titled('IDC_INTERNET_SERVER_NAME_BUTTON'))
+    for (const id of ['IDC_INTERNET_GAME_TYPE_BUTTON', 'IDC_INTERNET_MAP_NAME_BUTTON'])
+      if (titled(id)) titled(id).style.cssText = titled('IDC_INTERNET_SERVER_NAME_BUTTON').style.cssText;
   // (a Starfighter battle's last column is its AI difficulty, where the game's own list has the ping it never shows)
   if (sf && def('IDC_INTERNET_PING_BUTTON')) dlg.setText('IDC_INTERNET_PING_BUTTON', 'AI');
   dlg.show('IDC_GAME_LIST2', false);
@@ -1296,7 +1302,7 @@ async function openStaging(args) {
   const dlg = await openDialog(K.staging, { ...SCREEN, modal: false, ...layout });
   if (!dlg) return false;
   for (const id of K.stagingOff) dlg.enable(id, false);
-  if (isSfMode(options?.type)) dlg.setText('IDC_INTERNET_DIALOG_HEADER', `${gameTypeName(gameType(options.type))} Setup`);
+  if (isSfMode(options?.type)) setTitle(dlg, `${gameTypeName(gameType(options.type))} Setup`);
   const fLabel = f => T(db.faction(f).str('Text_ID'), f);
   const mapName = mapTitle;
   // The factions to choose from: the Starfighter modes offer only some.
