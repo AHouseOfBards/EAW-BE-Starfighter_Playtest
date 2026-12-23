@@ -29,9 +29,9 @@ export function sfGunSound(name, proj = null) {
   // (the base game's TIE Defender fires its ion cannon with a torpedo's sound)
   if (proj && /ION_CANNON/i.test(proj.name) && /TORPEDO/i.test(own) && db.sfx.get('UNIT_ION_FIRE')) own = 'Unit_Ion_Fire';
   if (own && db.sfx.get(own.trim().toUpperCase())) return own;
-  const table = proj && SF_SOURCES[sfSource()]?.gunSounds;
-  return (table && table.find(([re]) => re.test(proj.name))?.[1]) || own;
+  return sourceSound(proj) || own;
 }
+const sourceSound = proj => (proj && SF_SOURCES[sfSource()]?.gunSounds?.find(([re]) => re.test(proj.name))?.[1]) || '';
 
 // The sound of a torpedo, missile, rocket or bomb of `proj`, fired by a craft of `type` from its hardpoint `hp` if it is
 // one of its own. Never a gun's: most craft get theirs from the Starfighter modes, not their type, whose own
@@ -56,7 +56,7 @@ function gunSoundOf(name) {
 
 // The sound of a ship's hardpoint gun `hp` (its type `type`): its own, or, where it names none or one the game does not
 // have (the Remake's Assault Frigate's lasers), that of another gun of its kind: the ship's own others
-// first, then the game's that fire the same shot, then the most common for the kind. A helper that only aims stays silent.
+// first, then the game's that fire the same shot, then the most common for the kind, then its source's gunSounds. A helper that only aims stays silent.
 const KINDS = [
   [/(^|_)ION(_|$)/i, /_ION_/i],
   [/TORPEDO/i, /TORPEDO/i],
@@ -74,7 +74,7 @@ export function sfShipSound(type, hp) {
   if (heard(own) && (heard(hp.fireSfx) || THROWN.test(own) === THROWN.test(hp.proj.name))) return own;
   const key = type.name + '|' + hp.proj.name;
   let s = shipSounds.get(key);
-  if (s === undefined) shipSounds.set(key, (s = standIn(type, hp.proj.name) || own || ''));
+  if (s === undefined) shipSounds.set(key, (s = standIn(type, hp.proj.name) || sourceSound(hp.proj) || own || ''));
   return s;
 }
 function standIn(type, proj) {
@@ -118,6 +118,13 @@ const FRIGATE = 120; // half the length of a ship heard as the sound was made
 export function sfGunPitch(ship, name) {
   if (!ship || ship.isFighter || !(ship.hitA > 0) || !SHARED.test(String(name || '').trim())) return 1;
   return Math.max(0.7, Math.min(1.12, 1 - Math.log2(ship.hitA / FRIGATE) * 0.09));
+}
+
+// How a ship's jump in or out of hyperspace sounds, by its length: a fighter's as the game has it, a Star Destroyer's a
+// quarter deeper and heard three times as far.
+export function hyperVoice(ship) {
+  const k = Math.max(1, (ship.hitA || 0) / 11);
+  return { pitch: k ** -0.06, reach: Math.min(6, k ** 0.25) };
 }
 
 // A side's own lines for winning and losing, by identity, where its faction borrows another side's announcer.
