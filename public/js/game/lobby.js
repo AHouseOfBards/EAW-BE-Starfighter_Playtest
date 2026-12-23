@@ -7,7 +7,7 @@ import { PALETTE, ROWS, slotWindow, rowsOf } from './slotrows.js';
 import { leaveTo } from '../leaveguard.js';
 import { hostMenu } from './sfhost.js';
 import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog } from './sfmodes.js';
-import { sfAdvancedOptions, sfOptionGroups, sfOptionsIn, sfSetupOptions } from './sfoptions.js';
+import { escapeLeaves, sfAdvancedOptions, sfOptionGroups, sfOptionsIn, sfSetupOptions } from './sfoptions.js';
 import { sfFactionsOf, sfPicks } from './sffactions.js';
 import { hardcoreLabel } from './sfhardcore.js';
 import { DYNAMIC_SIZES, isDynamic, dynamicSize, resizeDynamic, liveMaps, seedBar, dockSeedBar } from './dynamicmap.js';
@@ -139,6 +139,10 @@ export async function openLobby({
   const layout = battlefrontLayout((await loadDialogs())?.dialogs.get(dialogId), skirmishLists);
   const dlg = await openDialog(dialogId, { modal: false, ...layout });
   if (!dlg) return false;
+  if (only) {
+    dlg.setText('IDC_INTERNET_DIALOG_HEADER', `${SF_MODES[only].label} Setup`);
+    escapeLeaves(dlg, 'IDC_CANCEL_BUTTON');
+  }
   const saved = loadSetup(only) || {};
   const dynamic = maps.filter(isDynamic),
     official = { space: maps.filter(m => !isDynamic(m)), land: landMaps };

@@ -199,6 +199,11 @@ if (!MOD) {
     eye.updateMatrixWorld(true);
     for (const y of [0.1, 0.3, 0.5]) assert(!panelAt(v, eye, 0.5, y), `${id}: a marker shows at ${y} down the view`);
     assert(panelAt(v, eye, 0.5, 0.92), `${id}: no marker shows over the panels`);
+    v.procedural.traverse(o => {
+      if (!o.userData.screen) return;
+      const p = o.getWorldPosition(new THREE.Vector3()).project(eye);
+      assert(panelAt(v, eye, (p.x + 1) / 2, (1 - p.y) / 2), `${id}: no marker shows over the targeting computer`);
+    });
     const meshes = [];
     v.procedural.traverse(o => o.isMesh && meshes.push(o));
     assert(meshes.some(m => m.userData.exterior), `${id} has a hull outside`);

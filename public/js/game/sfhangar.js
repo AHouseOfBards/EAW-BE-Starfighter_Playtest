@@ -851,7 +851,7 @@ export class HangarPicker {
       <div class="eaw-footer-hint">
         <span>ARROWS / D-PAD: SELECT</span>
         <span>ENTER / A: LAUNCH</span>
-        <span>1-${this.roster.length}: QUICK LAUNCH</span>
+        <span>1-${Math.min(9, this.roster.length)}: QUICK LAUNCH</span>
       </div>
     </div>`;
 

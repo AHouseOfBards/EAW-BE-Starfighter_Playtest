@@ -6,7 +6,9 @@ import * as THREE from '../../vendor/three/build/three.module.js';
 const DEG = Math.PI / 180,
   // Only what is well below the nose counts: the window's struts are thin, and a marker behind one is still wanted.
   LOWEST_NOSE = -5,
-  THICK = 2;
+  THICK = 2,
+  // A targeting computer's screen counts at any height, with this much around it.
+  ROUND_SCREEN = 1;
 const _ray = new THREE.Raycaster(),
   _dir = new THREE.Vector3(),
   _q = new THREE.Quaternion();
@@ -22,17 +24,20 @@ export function panelAt(view, camera, x, y) {
     view.panelsOf = first;
     view.panels = new Map();
     view.panelMeshes = [];
+    view.screenMeshes = [];
     view.interior.traverse(o => solid(o) && view.panelMeshes.push(o));
+    view.interior.traverse(o => o.userData.screen && view.screenMeshes.push(o));
   }
   _dir.set(x * 2 - 1, 1 - y * 2, 0.5).unproject(camera).sub(camera.position).normalize().applyQuaternion(_q.copy(view.root.quaternion).invert());
   const up = Math.round(Math.asin(Math.max(-1, Math.min(1, _dir.y))) / DEG);
-  if (up > LOWEST_NOSE) return false;
   const side = Math.round(Math.atan2(_dir.x, -_dir.z) / DEG);
+  for (const s of [-ROUND_SCREEN, ROUND_SCREEN]) for (const u of [-ROUND_SCREEN, ROUND_SCREEN]) if (hit(view, side + s, up + u, true)) return true;
+  if (up > LOWEST_NOSE) return false;
   return hit(view, side, up) && hit(view, side - THICK, up) && hit(view, side + THICK, up) && hit(view, side, up - THICK);
 }
 
-function hit(view, side, up) {
-  const key = side * 1000 + up;
+function hit(view, side, up, screen = false) {
+  const key = (side * 1000 + up) * 2 + (screen ? 1 : 0);
   let is = view.panels.get(key);
   if (is === undefined) {
     const s = side * DEG,
@@ -40,7 +45,7 @@ function hit(view, side, up) {
     _dir.set(Math.sin(s) * Math.cos(u), Math.sin(u), -Math.cos(s) * Math.cos(u)).applyQuaternion(view.root.quaternion);
     _ray.set(view.root.position, _dir);
     _ray.far = 4;
-    is = _ray.intersectObjects(view.panelMeshes, false).length > 0;
+    is = _ray.intersectObjects(screen ? view.screenMeshes : view.panelMeshes, false).length > 0;
     view.panels.set(key, is);
   }
   return is;

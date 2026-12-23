@@ -403,12 +403,13 @@ export class Menus {
     g.setUIPause?.('menu', true);
     dlg.enable(
       'IDC_SAVE_GAME',
-      !g.over && !g.setup.benchmark && !g.noSave && !(g.setup.net && g.setup.campaign && !g.galactic) && !(g.world?.starfighterMode && g.setup.net)
+      !g.over && !g.setup.benchmark && !g.noSave && !(g.setup.net && g.setup.campaign && !g.galactic)
     );
     const rehost = g.setup.net?.rehost;
     dlg.enable('IDC_LOAD_GAME', !g.setup.net || !!rehost);
     if (rehost) dlg.setText('IDC_LOAD_GAME', 'Back to Game Setup');
-    if (hostMenu()) for (const id of ['IDC_SAVE_GAME', 'IDC_LOAD_GAME']) dlg.show(id, false);
+    // (a starfighter battle cannot be saved: a save of one came back as an ordinary space battle)
+    if (hostMenu() || g.setup.starfighterMode) for (const id of ['IDC_SAVE_GAME', 'IDC_LOAD_GAME']) if (id === 'IDC_SAVE_GAME' || !rehost) dlg.show(id, false);
     dlg.on('IDC_SAVE_GAME', () => this.save());
     dlg.on('IDC_LOAD_GAME', () => (rehost ? this.confirm('Bring every player back to the game setup?', () => rehost()) : this.load()));
     dlg.on('IDC_INGAME_OPTIONS', () => this.options());

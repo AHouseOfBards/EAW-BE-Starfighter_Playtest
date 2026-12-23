@@ -1106,11 +1106,11 @@ export class CockpitView {
       addMesh(new THREE.BoxGeometry(0.036, 0.036, 0.05), trimMat, 0, 0, -d - 0.02, 0, 0, 0, box);
       if (shape === 'cyl') {
         const r = size * 0.5;
-        addMesh(new THREE.CylinderGeometry(r, r * 0.9, d, 28).rotateX(Math.PI / 2), cowlMat, 0, 0, -d * 0.5, 0, 0, 0, box);
+        addMesh(new THREE.CylinderGeometry(r, r * 0.9, d, 28).rotateX(Math.PI / 2), cowlMat, 0, 0, -d * 0.5, 0, 0, 0, box).userData.screen = true;
         addMesh(new THREE.RingGeometry(r * 0.88, r, 28), trimMat, 0, 0, 0.001, 0, 0, 0, box);
         addMesh(new THREE.CircleGeometry(r * 0.88, 28), scMat, 0, 0, 0.002, 0, 0, 0, box);
       } else {
-        addMesh(new THREE.BoxGeometry(size, size, d), cowlMat, 0, 0, -d * 0.5, 0, 0, 0, box);
+        addMesh(new THREE.BoxGeometry(size, size, d), cowlMat, 0, 0, -d * 0.5, 0, 0, 0, box).userData.screen = true;
         // a hood over the screen
         addMesh(new THREE.BoxGeometry(size + 0.008, 0.008, 0.045), trimMat, 0, size * 0.5, 0.012, 0, 0, 0, box);
         addMesh(new THREE.PlaneGeometry(size * 0.9, size * 0.9), scMat, 0, 0, 0.002, 0, 0, 0, box);

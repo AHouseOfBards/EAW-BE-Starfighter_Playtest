@@ -422,6 +422,7 @@ export class BattlefrontHUD {
       st.textContent = `#hud > :not(#minimap):not(#messages) { transition: opacity 0.38s ease; }
 body.sbf-flight #hud > :not(#minimap):not(#messages) { opacity: 0 !important; pointer-events: none !important; }
 body.sbf-flight #messages { top: var(--sf-messages-top, calc(var(--unit) * 44)); }
+body.sbf-flight #minimap { width: min(222px, 20.6vh); height: min(222px, 20.6vh); }
 body.sbf-hud-hidden #minimap, body.sbf-hud-hidden #messages, body.sbf-hud-hidden .chase-reticle { opacity: 0 !important; pointer-events: none !important; }
 .sbf-hud { transition: opacity 0.38s ease; }
 body.sbf-cinematic #hud > *, body.sbf-cinematic #buildTag, body.sbf-cinematic .objective-panel, body.sbf-cinematic #view canvas.overlay,
@@ -967,7 +968,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const bw = 300 * uiScale,
           bh = 30 * uiScale,
           bx = cx - bw * 0.5,
-          by = cy - 118 * uiScale;
+          by = cy - (state.incomingMissile ? 156 : 118) * uiScale; // (above an incoming missile's warning)
         ctx.save();
         ctx.fillStyle = 'rgba(70, 44, 6, 0.78)';
         ctx.fillRect(bx, by, bw, bh);
@@ -986,7 +987,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const bw = 340 * uiScale;
         const bh = 38 * uiScale;
         const bx = cx - bw * 0.5;
-        const by = cy - 118 * uiScale;
+        const by = cy - (state.incomingMissile ? 164 : 118) * uiScale;
         ctx.save();
         ctx.fillStyle = `rgba(110, 12, 12, ${(0.88 * pulse).toFixed(2)})`;
         ctx.fillRect(bx, by, bw, bh);
@@ -1476,9 +1477,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           ? target.hardpoints.filter(h => h.alive && h.targetable && h.destroyable)
           : [];
         if (subHps.length > 0) {
+          const key = flightInput?.usingGamepad ? 'A' : keysText('FLIGHT_HARDPOINT');
           const subHint = targetHp && targetHp.alive
-            ? `SUB: ${String(targetHp.kind || targetHp.def?.name || 'SUBSYSTEM').replace(/_/g, ' ').toUpperCase().slice(0, 16)}  [Q / A]`
-            : `[Q / A] TARGET HARDPOINT (${subHps.length})`;
+            ? `SUB: ${String(targetHp.kind || targetHp.def?.name || 'SUBSYSTEM').replace(/_/g, ' ').toUpperCase().slice(0, 16)}  [${key}]`
+            : `[${key}] TARGET HARDPOINT (${subHps.length})`;
           ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
           const shw = ctx.measureText(subHint).width;
           ctx.fillStyle = 'rgba(8, 22, 34, 0.78)';
@@ -1535,7 +1537,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           sy /= len;
         }
         const rx = width * 0.5 - 44 * uiScale;
-        const ry = height * 0.5 - 44 * uiScale;
+        // (upward it stops under the mode's bar)
+        const bar = state.sfMode && sy < 0 ? this.barLayer?.out : null;
+        const ry = height * 0.5 - (bar ? bar.bottom + 20 * uiScale : 44 * uiScale);
         const scale = Math.min(Math.abs(rx / (sx || 1e-4)), Math.abs(ry / (sy || 1e-4)));
         const [ax, ay] = clearOfPanel(overPanel, cx, cy, cx + sx * scale, cy + sy * scale, 36 * uiScale);
         const ang = Math.atan2(sy, sx);
