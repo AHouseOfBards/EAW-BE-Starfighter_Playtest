@@ -209,6 +209,66 @@ function meanOf(name) {
   return means.get(name);
 }
 
+// Whether a picture is of a plant in flower: heads of another colour over green, or bright red ones all over. Twigs, dry
+// grass and reeds are of their colour from the foot up, or have little green.
+const blooms = new Map();
+export function bloomsOf(name) {
+  if (!blooms.has(name))
+    blooms.set(
+      name,
+      loadTextureCanvas(name)
+        .then(cv => {
+          const N = 64,
+            small = document.createElement('canvas');
+          small.width = small.height = N;
+          const g = small.getContext('2d', { willReadFrequently: true });
+          g.imageSmoothingQuality = 'high';
+          g.drawImage(cv, 0, 0, N, N);
+          return inFlower(g.getImageData(0, 0, N, N).data, N);
+        })
+        .catch(() => false)
+    );
+  return blooms.get(name);
+}
+function inFlower(d, N) {
+  const seen = [];
+  for (let i = 0; i < N * N; i++) if (d[i * 4 + 3] > 90) seen.push(i);
+  if (!seen.length) return false;
+  const y0 = Math.floor(seen[0] / N),
+    tall = Math.floor(seen[seen.length - 1] / N) + 1 - y0,
+    head = { all: 0, petal: 0 },
+    foot = { all: 0, petal: 0, green: 0 };
+  let red = 0;
+  for (const i of seen) {
+    const [r, g, b] = [d[i * 4], d[i * 4 + 1], d[i * 4 + 2]],
+      most = Math.max(r, g, b),
+      vivid = most > 90 && most - Math.min(r, g, b) > 0.3 * most,
+      petal = vivid && (r > 1.25 * g || b > 1.12 * g || (r > 1.05 * g && r > 130 && b < 0.45 * r)),
+      y = Math.floor(i / N) - y0,
+      part = y < 0.4 * tall ? head : y >= 0.6 * tall ? foot : null;
+    if (vivid && r > 2 * g) red++;
+    if (!part) continue;
+    part.all++;
+    if (petal) part.petal++;
+    if (part === foot && g >= r && g > b) foot.green++;
+  }
+  return red > 0.2 * seen.length || (head.petal > 0.15 * head.all && foot.petal < 0.1 * foot.all && foot.green > 0.6 * foot.all);
+}
+
+// `at(x, y)`: whether a map's ground lies in snow or ice there, or is a bare patch with that all round it.
+export function snowOf(land) {
+  const t = land.source.terrain,
+    white = t.layers.map(L => /snow|frost|(^|_)ice/i.test(L?.texture || '')),
+    on = (x, y) => white[t.layerIndex[land.grid.cellAt(x, y)]];
+  if (!white.some(Boolean)) return () => false;
+  return (x, y) => {
+    if (on(x, y)) return true;
+    let n = 0;
+    for (let k = 0; k < 8; k++) if (on(x + Math.cos((k * Math.PI) / 4) * 120, y + Math.sin((k * Math.PI) / 4) * 120)) n++;
+    return n > 4;
+  };
+}
+
 // What the ground looks like under each of a map's plants: `at(x, y)` its mean colour and how light it lies there.
 export async function groundUnder(land) {
   const t = land.source.terrain,

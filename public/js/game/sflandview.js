@@ -14,7 +14,7 @@ import { LandDress } from './sflanddress.js';
 import { isTower } from './sflandcity.js';
 import { LandFight } from './sflandfight.js';
 import { landWater } from './sflandwater.js';
-import { cardsOf, grassOf, groundUnder, tuftsOf } from './sflandtufts.js';
+import { bloomsOf, cardsOf, grassOf, groundUnder, snowOf, tuftsOf } from './sflandtufts.js';
 import { fillGround } from './sflandtex.js';
 
 const DEG = Math.PI / 180;
@@ -234,6 +234,23 @@ async function skyOf(renderer, map, ticks) {
   }
 }
 
+// A tree's leaves are cut out of their picture where it is half clear. From this far off (units) what is left of that is a
+// mean of leaf and gaps, and few of its dots would pass: trees came apart into flickering dashes. There less is cut.
+const THIN = [2500, 0.08];
+const thinned = new WeakMap();
+function farLeaves(material) {
+  const cut = material.uniforms?.alphaRef;
+  if (!(cut?.value > THIN[1])) return null;
+  if (!thinned.has(material)) {
+    const far = material.clone();
+    // (lit as the near ones are, always)
+    far.uniforms = { ...material.uniforms, alphaRef: { value: THIN[1] } };
+    far.userData = material.userData;
+    thinned.set(material, far);
+  }
+  return thinned.get(material);
+}
+
 // The triangles of geometry `g` that are left when all its corners in one of `n` steps along each side of its box are one
 // corner: a building's shape, with a fraction of its triangles, for far off.
 function simpler(g, n = [4, 4, 9]) {
@@ -267,16 +284,25 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
     tiles = new Map(),
     m = new THREE.Matrix4(),
     models = new Map(),
-    tufts = new Map();
+    tufts = new Map(),
+    snow = snowOf(land),
+    // (whether a model is nothing but grass cards, with a flower's picture)
+    flowers = async inst => {
+      const drawn = inst.model.meshes.flatMap(m => m.subs).map(s => s.material);
+      if (!drawn.length || drawn.some(d => !/grass/i.test(d?.shader || ''))) return false;
+      return (await Promise.all(drawn.map(d => bloomsOf(d.params?.BaseTexture)))).some(Boolean);
+    };
   for (const o of things) {
     // (one that moves is drawn by itself: sflanddress.js)
     if (o.moves) continue;
     if (!models.has(o.file)) models.set(o.file, await loadModel(o.file).catch(() => null));
     const inst = models.get(o.file);
     if (!inst) continue;
+    // (nothing flowers in the snow; none of these is solid)
+    if (snow(o.x, o.y) && (await flowers(inst))) continue;
     const key = `${o.file}|${Math.floor(o.x / TILE)}|${Math.floor(o.y / TILE)}`;
     let t = tiles.get(key);
-    if (!t) tiles.set(key, (t = { inst, tower: isTower(o.type), wide: TILE, at: [], x: (Math.floor(o.x / TILE) + 0.5) * TILE, y: (Math.floor(o.y / TILE) + 0.5) * TILE, tall: 0, scale: 0 }));
+    if (!t) tiles.set(key, (t = { inst, tower: isTower(o.type), tree: /(?<!s)tree|palm|maple|(?<!s)pine|canopy/i.test(o.type.name + o.file), wide: TILE, at: [], x: (Math.floor(o.x / TILE) + 0.5) * TILE, y: (Math.floor(o.y / TILE) + 0.5) * TILE, tall: 0, scale: 0 }));
     t.scale = Math.max(t.scale, o.scale);
     t.at.push(new THREE.Matrix4().fromArray(o.m));
   }
@@ -322,6 +348,8 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
       im.matrixAutoUpdate = false;
       im.visible = false;
       im.userData.tuft = !!tuft;
+      const far = tuft || !t.tree ? null : farLeaves(o.material);
+      if (far) im.userData.leaves = [o.material, far];
       group.add(im);
       t.meshes.push(im);
       count++;
@@ -475,7 +503,10 @@ export async function layLandView(renderer, world) {
       for (const t of [...props.userData.tiles, ...(plain?.userData.tiles || []), ...(skyline?.userData.tiles || [])]) {
         const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7,
           on = d < t.far && d >= (t.near ?? -Infinity);
-        for (const o of t.meshes) o.visible = on;
+        for (const o of t.meshes) {
+          o.visible = on;
+          if (o.userData.leaves) o.material = o.userData.leaves[d > THIN[0] ? 1 : 0];
+        }
       }
       // (what the water mirrors: the sky, the ground and its props, and craft low over it)
       water?.userData.mirror?.(r, renderer.camera, renderer.skyFar || 0, (eyeOf, craft = []) => {
