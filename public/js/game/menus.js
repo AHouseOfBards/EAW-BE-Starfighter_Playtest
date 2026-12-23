@@ -411,7 +411,7 @@ export class Menus {
     dlg.on('IDC_SAVE_GAME', () => this.save());
     dlg.on('IDC_LOAD_GAME', () => (rehost ? this.confirm('Bring every player back to the game setup?', () => rehost()) : this.load()));
     dlg.on('IDC_INGAME_OPTIONS', () => this.options());
-    dlg.on('IDC_GAME_OPTIONS_QUIT', () => this.confirm(T('TEXT_QUIT_SURE', 'Quit Current Game?'), () => toMainMenu()));
+    dlg.on('IDC_GAME_OPTIONS_QUIT', () => this.confirm(T('TEXT_QUIT_SURE', 'Quit Current Game?'), () => g.world?.starfighterMode?.academyLeave(this) || toMainMenu()));
     dlg.on('IDC_GAME_OPTIONS_RESUME', () => this.pop());
     // One extra button in the gap above Quit, made from Resume: the battle report once a battle is over, and auto
     // resolve during a Battlefront battle that offers it.

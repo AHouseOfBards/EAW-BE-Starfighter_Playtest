@@ -39,6 +39,7 @@ import { World, Player, Team, modelsForType, buildListFor, isUpgradeType, resetE
 import { StarfighterMode, fleetForFaction } from './game/sfmode.js';
 import { fleetTypes, sfPicks } from './game/sffactions.js';
 import { academyPlan } from './game/sfacademy.js';
+import { showAcademyEnd } from './game/sfacademyend.js';
 import { showStarfighterScoreboard } from './game/sfscoreboard.js';
 import { sfEndLine } from './game/sfvoice.js';
 import { UnitPoses } from './game/unitposes.js';
@@ -171,9 +172,9 @@ function tiltAsAuthored(u, o) {
   u.roll = _tiltE.y;
 }
 const FACTIONS = [];
-// Flight Academy's battle (its menu button and ?sfmode=academy): this game's lesson sides (sfacademy.js academyPlan),
-// the pilot against an easy AI side that never flies, no fog.
-function academySetup() {
+// Flight Academy's battle (its menu and ?sfmode=academy&part=<id>): this game's lesson sides (sfacademy.js academyPlan),
+// the pilot against an easy AI side, no fog. `part`: sfacademyparts.js.
+function academySetup(part) {
   const plan = academyPlan(),
     side = k => FACTIONS.find(f => String(f).toUpperCase() === k),
     own = side(plan.side) || FACTIONS[0];
@@ -185,7 +186,8 @@ function academySetup() {
       { human: false, team: 1, difficulty: 'easy', color: SLOT_COLORS[1], auto: false }
     ],
     spaceBattlefront: true,
-    starfighterMode: 'flight_academy'
+    starfighterMode: 'flight_academy',
+    sfOptions: { academy: part || 'basic' }
   };
 }
 const ATTRACT_AI_PLAYERS = [
@@ -2168,12 +2170,9 @@ class Game {
       return;
     }
     const delayMs = ready ? 0 : this.world?.starfighterMode ? this.world.starfighterMode.endingMs() : 2500;
-    // (Flight Academy has no scoreboard or next-map vote: after its ending, straight back to Starfighter Command)
+    // (Flight Academy has no scoreboard: its own end screen offers the next part)
     if (this.setup?.starfighterMode === 'flight_academy') {
-      setTimeout(() => {
-        sessionStorage.setItem('swr-menu-at', 'starfighter');
-        toMainMenu();
-      }, delayMs);
+      setTimeout(() => showAcademyEnd(this), delayMs);
       return;
     }
     setTimeout(
@@ -3421,7 +3420,7 @@ async function boot() {
       teamFactions: params.has('sfmode') ? sfPicks([getTeam1(), getTeam2()], FACTIONS) : [getTeam1(), getTeam2()],
       players: players.map(p => ({ ...p, ...(mptest && p.human ? { peer: 0, name: 'Test' } : {}) })),
       // (?sfmode=academy starts Flight Academy as its menu button does: its own two sides, one pilot and one AI)
-      ...(params.has('sfmode') && sfModeKey(params.get('sfmode')) === 'flight_academy' ? academySetup() : {}),
+      ...(params.has('sfmode') && sfModeKey(params.get('sfmode')) === 'flight_academy' ? academySetup(params.get('part')) : {}),
       ...(params.has('spectate') ? { spectate: true } : {}),
       // ?sfhost=<room>: host the starfighter battle for pilots joining with ?sfjoin=<room>
       ...(params.has('sfmode') && params.has('sfhost') ? { sfNet: { role: 'host', room: params.get('sfhost'), name: params.get('name') || 'Host', relaunch } } : {}),
@@ -3873,12 +3872,12 @@ async function boot() {
     });
   // Flight Academy: no setup. The game's lesson sides (sfacademy.js), against an easy AI side that never flies, on
   // the first of the game's own maps (the lessons clear it of rocks and storms).
-  const academy = () => {
+  const academy = part => {
     const mapFile = maps.find(m => /CORUSCANT|KUAT|ALDERAAN|FONDOR/i.test(m)) || maps[0];
     if (!mapFile) return;
     audio.unlock();
     leaveFor('space');
-    launch({ mode: 'space', mapFile, credits: getCredits(), popCap: getPop(), ...academySetup() });
+    launch({ mode: 'space', mapFile, credits: getCredits(), popCap: getPop(), ...academySetup(part) });
   };
   const instant = cancel =>
     openInstantBattle({
