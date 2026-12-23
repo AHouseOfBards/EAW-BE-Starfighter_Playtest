@@ -798,19 +798,34 @@ Starfighter modes run most of the strategy game's abilities. These are the speci
 | `REPLENISH_WINGMEN` | On. Wingmen come back while the leader lives. |
 | Fleet Battle set pieces | Active and passive `TRACTOR_BEAM`, `ENERGY_WEAPON`, `LEECH_SHIELDS`, `SUPER_LASER` and `LASER_DEFENSE` are removed. |
 
-**Hero abilities** are set off with the Hero Ability key, and only the squadron's leader has them. `SF_HERO_RULES` in
-`sfheroabilities.js` limits each kind for every mod:
+**Hero abilities** are set off with the Hero Ability key, and only the squadron's leader has them. Every Hero has at
+least one:
+
+- **`sfherokits.js`** lists what each Hero has, by game and roster key. A kind written by name alone is the mod's own and
+  keeps the mod's name, sound and effect. One of ours is `{ k, label }`. A Hero that is not listed keeps the kinds
+  below that its mod gives it, or gets Rapid Fire.
+- **`SF_HERO_RULES`** in `sfheroabilities.js` limits each kind for every mod, and says what it does.
+- **`sfherofx.js`** draws each kind and `sfherosound.js` makes the sounds, on every page. The battle writes what is on in
+  the Hero's `sfHeroOn` mark. It draws nothing itself, as it usually runs on a thread with no renderer or sound.
 
 | Kind | Limit | Kind | Limit |
 |---|---|---|---|
-| `INVULNERABILITY` | 4 s, every 90 s | `HARMONIC_BOMB` | 150 damage within 400 |
-| `POWER_TO_WEAPONS` | 8 s, 1.6 times the fire rate | `SENSOR_JAMMING` | At most 15 s |
-| `TURBO` | 5 s, 1.5 times the speed | `CORRUPT_SYSTEMS` | At most 8 s, range 1,500 |
-| `STEALTH` | At most 20 s, ends on firing | `LUCKY_SHOT` | Range 1,500 |
+| `INVULNERABILITY` | 4 s, every 90 s | `SF_CLUSTER` (Cluster Missiles) | 8 missiles, 14 damage each, 4 at one craft |
+| `POWER_TO_WEAPONS` | 8 s, 1.6 times the fire rate | `SF_TRACTOR` (Tractor Beam) | 3.5 s, every 75 s; only what is ahead, within 1,200 |
+| `TURBO` | 5 s, 1.5 times the speed | `SF_FOCUS` (Concentrate Fire) | 6 shots, 18 damage each |
+| `STEALTH` | At most 20 s, ends on firing | `SF_EVADE` (Evasive Maneuvers) | 6 s, 1.6 times the turn |
+| `HARMONIC_BOMB` | 150 damage within 400 | `SF_SHIELD` (Boost Shield Power) | 6 s, every 75 s, 12% of shields a second |
+| `SENSOR_JAMMING` | At most 15 s | `SF_BUZZ` (Buzz Droids) | 8 s, every 75 s, 6 damage a second |
+| `CORRUPT_SYSTEMS` | At most 8 s; only what is ahead, within 1,200 | `SF_CLOUD` (Particle Cloud) | Hangs 9 s, 60 damage to one craft |
+| `LUCKY_SHOT` | Range 1,500, half a second of aim | | |
 
-All but the first return after 60 s or the mod's own time, whichever is longer. A Hero whose abilities are of other
-kinds has no key ability, so pick heroes that have one where you can. A script that sets off an ability doesn't run in
-tests.
+The rest return after 60 s or the mod's own time, whichever is longer.
+
+- **Pick what the craft carries**, or what the mod already gives the Hero. Use the game's or mod's name for it.
+- **Give the target a way out** by flying, and say it in `WAY_OUT` in `sfherohud.js` if the ability takes hold of one
+  craft.
+- **A side's two Heroes** need different abilities.
+- A script that sets off an ability doesn't run in tests.
 
 For each craft, ship and station the audit lists:
 

@@ -83,7 +83,7 @@ import { slipHides, slipHidesPart, slipLeft, slipLevel, slipOf, slipRate, slipSo
 import { normalizeLaunched } from './sfstats.js';
 import { sfCraftBall, sfCraftScale, sfCraftSize, sfShipGrowth, sfShipScale, sfWeaponVfx } from './sfshipscale.js';
 import { powerOn } from './battlepowers.js';
-import { heroAiAbilities, heroAbilities, isHeroCraft } from './sfheroabilities.js';
+import { heroAiAbilities, heroAbilities, isHeroCraft, SF_HERO_RULES } from './sfheroabilities.js';
 import { worldMethods } from './sfworld.js';
 export const spacePop = t =>
   t.has('Space_Override_Population_Value') ? t.num('Space_Override_Population_Value', 0) : t.num('Population_Value', 0);
@@ -1119,6 +1119,7 @@ export class Unit {
       damageTaken: 1,
       damageDealt: 1,
       gunRate: 1,
+      turn: 1,
       diminish: true
     };
     this.revealRange = type.num('Space_FOW_Reveal_Range', 600);
@@ -5450,7 +5451,7 @@ export class World {
     const units = this.units;
     const all = this.teams.reduce((m, t) => m | t.bit, 0);
     if (!this.fog) {
-      for (const u of units) if (!u.dead) u.seenBy = all;
+      for (const u of units) if (!u.dead) u.seenBy = this.sfHidden(u) ? u.player.team.bit : all;
       return;
     }
     const C = VIS_CELL,
@@ -5728,7 +5729,16 @@ export class World {
     return this.time - g.at[cy * g.w + cx] >= this.fowRegrow;
   }
 
+  // Whether `u` is a craft hidden by a Hero's ability in the Starfighter modes, with no enemy close enough to make it out
+  // (most of these battles have no fog to hide it in).
+  sfHidden(u) {
+    if (!u.cloaked || !this.starfighterMode || !u.isFighter) return false;
+    const r = SF_HERO_RULES.STEALTH.near;
+    return !this.units.some(o => !o.dead && o.player.id >= 0 && o.player.team !== u.player.team && (o.x - u.x) ** 2 + (o.y - u.y) ** 2 + ((o.z || 0) - (u.z || 0)) ** 2 < (r + (o.hitRadius || 0)) ** 2);
+  }
+
   viewerSees(e) {
+    if (e.cloaked && !this.fog && this.viewer && this.starfighterMode && !(e.seenBy & this.viewer.bit)) return false;
     return !this.fog || !this.viewer || this.reveal || this.canSee(this.viewer, e);
   }
 
@@ -7008,8 +7018,9 @@ export class World {
         : target.sfNoHp && target.hitA > 0
           ? this.hullAimAt(shooter, opts && opts.hp, target, x, y, z, opts && opts.gun)
           : { x: target.x, y: target.y, z: rangedTargetHeight(target) };
+    // (a Hero's ability fires its own, `salvo`, past both of these limits: sfheroabilities.js)
     // Difficulty-scaled missile/torpedo lock budget vs possessed player so incoming locks stay intense, never constant spam.
-    if (cat === CAT.MISSILE && target && this.isPossessed(target) && !this.isPossessed(shooter)) {
+    if (cat === CAT.MISSILE && target && this.isPossessed(target) && !this.isPossessed(shooter) && !opts?.salvo) {
       const sk = skillOf(this, shooter);
       const maxActive = sk.missileMaxActive;
       const minGap = sk.missileMinGap;
@@ -7023,7 +7034,7 @@ export class World {
       target._lastMissileAt = this.time;
     }
     // Cap AI-to-AI fighter torpedo/missile overkill: never send 4 torpedoes after one enemy starfighter.
-    if (this.starfighterMode && cat === CAT.MISSILE && target?.isFighter && !this.isPossessed(shooter) && !this.isPossessed(target)) {
+    if (this.starfighterMode && cat === CAT.MISSILE && !opts?.salvo && target?.isFighter && !this.isPossessed(shooter) && !this.isPossessed(target)) {
       if (this.time - (target._lastAiMissileAt ?? -99) < 2.8) return false;
       const sTeam = shooter.player?.team;
       for (const p of this.projectiles) {
@@ -7184,7 +7195,7 @@ export class World {
     // A fleet ship's shots are drawn to its size and its gun's class in a starfighter battle (sfshipscale.js); in Fleet
     // Battle a capital ship's laser bolts are drawn 15% smaller, so dense crossfire stays readable.
     const alt = (opts && opts.alt) || null;
-    const vfx = this.starfighterMode ? sfWeaponVfx(shooter, proj) * boltSize(shooter, proj) * (alt ? 1 + (ALT_FIRE[alt].size - 1) * (opts.altShare ?? 1) : 1) : 1,
+    const vfx = this.starfighterMode ? sfWeaponVfx(shooter, proj) * boltSize(shooter, proj) * (alt ? 1 + (ALT_FIRE[alt].size - 1) * (opts.altShare ?? 1) : 1) * (opts?.vfx ?? 1) : 1,
       trim = this.starfighterMode && !shooter.isFighter && cat === CAT.LASER ? this.starfighterMode.rules.shipLaserSize : 1;
     const projectile = {
       id: 0,

@@ -39,7 +39,7 @@ const { SfNet, encodeRef, pilotRows, sfNetLink, modeFlat } = await import('../pu
 const QUIET_MODE = new Set(['time', 'phaseTimer', 'eventTimer', 'preMatchTimer', 'cutsceneTimer', 'dsCourseAt']);
 const { notePast, pastPlace, seenDelay, MAX_REWIND } = await import('../public/js/game/sfhits.js');
 const { sfSquadsPerSide, SF_NET_FORMAT } = await import('../public/js/game/sfmodes.js');
-const { rosterForFaction } = await import('../public/js/game/sfstats.js');
+const { rosterForFaction, normalizeSquadStats } = await import('../public/js/game/sfstats.js');
 
 const names = new Set(),
   seen = new Set();
@@ -660,6 +660,116 @@ for (const [kind, map, opts] of [
         assert.equal(r.ui.direct?.id, r.squad.id, `${what}: and the page flies it (${r.spawned})`);
         assert.equal(r.spawned.length, 1, `${what}: once`);
       }
+}
+// --- a joined pilot flies a Hero: their key fires its ability on the host, and their page is shown what it did, what an
+// enemy Hero does to them, and what was on already when they came in (sfheroabilities.js)
+{
+  const { SF_HERO_RULES, heroThreat } = await import('../public/js/game/sfheroabilities.js');
+  S.resetEntityIds();
+  seedSim(11);
+  const H = world(small, 'Rebel', 'Empire', 'flash_action', true);
+  H.starfighterMode.beginLiveBattle();
+  const link = new Link(),
+    hostNet = new SfNet({ world: H, setup: { starfighterMode: 'flash_action', players: [] }, message() {} }, { role: 'host', session: link.session('host', 0), now: () => link.t * 1000 });
+  hostNet.start();
+  let t = 0;
+  for (; t < 20; t += STEP) H.update(STEP);
+  // an AI Hero of the other side has its Plot Armor on as they join
+  const hero = (player, key) => {
+    const q = H.spawn(db.type(key), player, 0, 0, 0);
+    normalizeSquadStats(q, true);
+    for (const f of q.fighters) f.hyper = null;
+    return q.fighters[0];
+  };
+  const falcon = hero(H.players.find(p => p.team.id === 0 && !p.human) || H.players[0], 'Millennium_Falcon');
+  for (let i = 0; i < 5; i++, t += STEP) H.update(STEP);
+  const { useAbility } = await import('../public/js/game/abilities.js');
+  assert.equal(useAbility(H, falcon, 'INVULNERABILITY', true), null, 'the Falcon has its Plot Armor up');
+  const C = world(small, 'Rebel', 'Empire', 'flash_action', false),
+    ui = { direct: null, ctl: null };
+  C.onEvent = (k, d) => {
+    if (k !== 'sfPlayerSpawned' || d?.player?.peer !== 1 || !d.squad) return;
+    const D = S.directState();
+    D.battlefront = true;
+    D.throttle = 1;
+    d.squad.direct = D;
+    ui.direct = d.squad;
+    ui.ctl = D;
+    const lead = d.squad.fighters.find(f => !f.dead);
+    lead.sfPiloted = true;
+    C.setPossessed(d.player, lead.id);
+  };
+  const clientNet = new SfNet({ world: C, setup: { starfighterMode: 'flash_action' }, ui, message() {} }, { role: 'client', session: link.session('client', 1), now: () => link.t * 1000 });
+  hostNet.peerOf(1, 'Joiner');
+  link.client.send(0, { k: 'hello', name: 'Joiner', fmt: SF_NET_FORMAT });
+  link.client.send(0, { k: 'sf-side', team: 1 });
+  link.pump(t);
+  clientNet.start();
+  const step = n => {
+    for (let i = 0; i < n; i++, t += STEP) {
+      H.update(STEP);
+      link.pump(t);
+      if (clientNet.ready) C.update(STEP);
+    }
+  };
+  const wait = (done, secs) => {
+    for (let i = 0; i < secs * 30 && !done(); i++) step(1);
+    return done();
+  };
+  assert.ok(wait(() => clientNet.ready, 3), 'the page came in');
+  let shown;
+  assert.ok(wait(() => (shown = C.units.find(u => u.id === falcon.id))?.sfHeroOn?.some(e => e.k === 'INVULNERABILITY'), 1), 'a page that comes in halfway is shown the Plot Armor that is on');
+  assert.ok(shown.abilities.some(a => a.def.kind === 'INVULNERABILITY' && a.active), 'and has it on its own copy');
+  assert.ok(wait(() => !shown.sfHeroOn.length && !shown.abilities.some(a => a.active), 6), 'until it is over');
+  // they pick Slave I
+  const me = C.players.find(p => p.human && p.peer === 1),
+    seat = H.players.find(p => p.human && p.peer === 1);
+  H.starfighterMode.playerState.get(seat.id).bp = 99999;
+  C.starfighterMode.spawnPlayerSquadron(me, 'Slave_I');
+  assert.ok(wait(() => ui.direct && C.possessedEntityId, 6), 'the pilot flies Slave I');
+  assert.ok(wait(() => !H.units.find(u => u.id === C.possessedEntityId)?.hyper, 15), 'and is out of hyperspace');
+  step(6);
+  const lead = C.units.find(u => u.id === C.possessedEntityId),
+    own = H.units.find(u => u.id === lead.id);
+  // an enemy that stays 100 behind them: hurt by the ring, once, on the host alone
+  const foe = H.units.find(u => u.isFighter && !u.dead && !u.hyper && u.player.team.id === 0 && u !== falcon);
+  Object.assign(foe, { maxHealth: 5000, health: 5000, shield: 0, maxShield: 0 });
+  own.invulnerable = true;
+  const hold = n => {
+    for (let i = 0; i < n; i++) {
+      const e = own.sfHeroOn?.find(x => x.k === 'HARMONIC_BOMB') || hold.at || own;
+      hold.at = { x: e.x, y: e.y, z: e.z };
+      Object.assign(foe, { x: hold.at.x - 100, y: hold.at.y, z: hold.at.z });
+      step(1);
+    }
+  };
+  ui.ctl.heroAbility = true;
+  hold(9);
+  ui.ctl.heroAbility = false;
+  assert.ok(own.abilities.some(a => a.def.kind === 'HARMONIC_BOMB' && a.cooldown > 0), "the pilot's key drops the charge on the host");
+  hold(9);
+  assert.ok(lead.sfHeroOn?.some(e => e.k === 'HARMONIC_BOMB'), 'their page is shown it');
+  assert.ok(Math.abs(ui.heroAbilityNote?.list.find(a => a[0] === 'HARMONIC_BOMB')?.[3] - SF_HERO_RULES.HARMONIC_BOMB.rech) < 2, 'and how long until the next');
+  C.modelOpts = {}; // (a page that draws)
+  hold(75);
+  C.modelOpts = { headless: true };
+  const blasts = C.seismicBlasts || [];
+  assert.equal(blasts.length, 1, 'and its blast, once');
+  assert.ok(blasts[0].radius === 400 && Math.hypot(blasts[0].x - hold.at.x, blasts[0].y - hold.at.y) < 1, 'where it went off');
+  assert.ok(5000 - foe.health >= SF_HERO_RULES.HARMONIC_BOMB.damage - 0.5, `the ring hurt who it went through (${(5000 - foe.health).toFixed(0)})`);
+  // an enemy Hero has a Tractor Beam on them: their page slows and warns them, as the host has it, and lets go with it
+  const { addStatus } = await import('../public/js/game/abilities.js');
+  const R = SF_HERO_RULES.SF_TRACTOR;
+  falcon.dead || Object.assign(falcon, { health: falcon.maxHealth });
+  assert.ok(!falcon.dead, 'the Falcon is still there');
+  addStatus(H, own, { kind: 'SF_TRACTOR', source: falcon, dur: R.dur, speed: R.speed, turn: R.turn });
+  falcon.sfHeroOn = [{ k: 'SF_TRACTOR', l: '', at: H.time, till: H.time + R.dur, to: [own] }];
+  step(12);
+  assert.ok(own.mods.speed === R.speed && lead.mods.speed === R.speed && lead.mods.turn === R.turn, 'a craft held on the host is held on its page');
+  assert.equal(heroThreat(C, lead)?.kind, 'SF_TRACTOR', 'and its pilot is told');
+  step(Math.ceil(R.dur * 30) + 6);
+  assert.ok(wait(() => lead.mods.speed === 1 && lead.mods.turn === 1 && !heroThreat(C, lead), 1), 'and it is let go on both');
+  assert.ok(encodeRef(falcon.sfHeroOn), 'the mark can be sent');
 }
 assert.deepEqual(offOnCopy, [], 'the copy runs only what it may');
 console.log('sf net ok');

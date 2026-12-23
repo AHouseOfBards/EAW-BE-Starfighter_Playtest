@@ -142,7 +142,7 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
     // Starfighter modes the sweet spot is the craft's speed, not its throttle: sfTurnAtSpeed.)
     const sweet = 1.2 - 0.3 * Math.min(1, Math.abs(tNorm - 0.58) / 0.42);
     const boostTurnScale = (st.boostBlend || 0) > 0.05 ? 1 - 0.18 * st.boostBlend : 1;
-    const agil = world.starfighterMode ? sfTurnAtSpeed((u.speed || 0) / Math.max(1, maxPace), minFrac) : sweet * boostTurnScale;
+    const agil = world.starfighterMode ? sfTurnAtSpeed((u.speed || 0) / Math.max(1, maxPace), minFrac) * (u.mods?.turn ?? 1) : sweet * boostTurnScale;
     const dampK = Math.min(1, dt / phys.rotDamp);
     const rollDampK = Math.min(1, dt / phys.rollDamp);
     const targetYawVel = -clamp(D.turn, -1, 1) * phys.yawRate * agil;

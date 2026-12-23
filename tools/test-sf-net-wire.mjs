@@ -103,7 +103,7 @@ console.warn = (...a) => warned.push(a.join(' '));
   const elsewhere = {
     hardpoint: ['sfObjective', 'sfObjectiveRank', 'sfBlocked', 'sfBlockedUntil', 'sfHullAim'],
     player: ['sfCommander'],
-    world: ['sfCover', 'sfCoverAt', 'sfCoverGrid', 'sfFriendHitters', 'sfModeAside', 'sfScenery', 'sfFarBolts'],
+    world: ['sfCover', 'sfCoverAt', 'sfCoverGrid', 'sfFriendHitters', 'sfModeAside', 'sfScenery', 'sfFarBolts', 'sfAhead'],
     page: [
       'sfCutscene', 'sfDeathCam', 'sfWatch', 'sfLateFor', 'sfEndCutscene', 'sfHyperExitUntil', 'sfMusic', 'sfNeedChaseEnter', 'sfNet',
       'sfNotices', 'sfWasHyper', 'sfSlipped', 'sfArrival', 'sfClockCalled', 'sfTailedAt', 'sfMix', 'sfThread', 'sfCopy', 'sfCockpitWarm',
