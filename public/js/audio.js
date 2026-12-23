@@ -417,7 +417,7 @@ export class Audio {
     return Math.max(-0.9, Math.min(0.9, (dx * fy - dy * fx) / Math.max(d, 1)));
   }
 
-  // `placement`: { z, reach, priority }, or only a height, which counts while flying alone (listenFrom).
+  // `placement`: { z, reach, priority, pitch }, or only a height, which counts while flying alone (listenFrom).
   play(name, x, y, language = activeLanguage, placement) {
     const from = this.followNext,
       high = typeof placement === 'number' ? { z: this.flying ? placement : undefined } : placement,
@@ -546,7 +546,7 @@ export class Audio {
       src.buffer = buf;
       const lo = ev.num('Min_Pitch', 100),
         hi = ev.num('Max_Pitch', 100);
-      const rate = (src.playbackRate.value = (lo + Math.random() * (hi - lo)) / 100);
+      const rate = (src.playbackRate.value = ((lo + Math.random() * (hi - lo)) / 100) * (placement?.pitch || 1));
       const g = this.ctx.createGain();
       g.gain.value = gain;
       instance.source = src;

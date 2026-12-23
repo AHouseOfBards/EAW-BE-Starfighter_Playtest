@@ -20,7 +20,7 @@ import { FighterDecisions } from './fighterdecisions.js';
 import { startFlight, playFlight, predictFlight } from './spaceflight.js';
 import { evaluateFotGFlightAI, beginDecisions, endDecisions, formationOffset, Z_LEASH_MIN, Z_LEASH_MAX, setZLeash, shipRoleProfile } from './sfdogfightai.js';
 import { squadSizeFor, sfCraftFlight, sfRoleBall, SF_ACCEL } from './sfdefs.js';
-import { craftVoice, sfGunReach, sfGunSound } from './sfvoice.js';
+import { craftVoice, sfGunPitch, sfGunReach, sfGunSound } from './sfvoice.js';
 import { stepBattlefrontFlight, setPlayerZLeash } from './sfflight.js';
 import { wrapAngle as wrapAngleShared } from './fighterflight.js';
 import { hardpointModes, hardpointDelays, modeAllows, modeDelay, rechargeDelay } from './firemodes.js';
@@ -6631,7 +6631,7 @@ export class World {
     const sound = this.starfighterMode ? sfGunSound(fireSound(unit.type, projectile), projectile) : fireSound(unit.type, projectile);
     // (a fleet ship drawn larger in a starfighter mode is heard as much further off, and at least as far as the base game's guns)
     if (sound && weapon.pulsesLeft === weapon.pulses && this.viewerSees(unit))
-      this.audio.play(sound, x, y, undefined, this.starfighterMode ? { z: unit.z, reach: sfShipGrowth(unit) * sfGunReach(sound) } : unit.z);
+      this.audio.play(sound, x, y, undefined, this.starfighterMode ? { z: unit.z, reach: sfShipGrowth(unit) * sfGunReach(sound), pitch: sfGunPitch(unit, sound) } : unit.z);
   }
 
   canShoot(u, w) {
@@ -6952,7 +6952,10 @@ export class World {
     else if (cone) options.hp = hardpoint;
     if (hardpoint.appearanceDelay) options.delayedHardpoint = hardpoint;
     if (!this.launch(hardpoint.proj, unit, target, targetPart, x, y, z, hardpoint.damageType, hardpoint.inaccuracy, options)) return false;
-    if (!hardpoint.appearanceDelay && this.audible(x, y, unit.player)) this.audio.playFrom(unit, weaponFireSound(unit.type, hardpoint), x, y, unit.z);
+    if (!hardpoint.appearanceDelay && this.audible(x, y, unit.player)) {
+      const sound = weaponFireSound(unit.type, hardpoint);
+      this.audio.playFrom(unit, sound, x, y, this.starfighterMode ? { z: unit.z, pitch: sfGunPitch(unit, sound) } : unit.z);
+    }
     return true;
   }
 
@@ -7994,11 +7997,11 @@ export class World {
     const size = this.starfighterMode && shot.from && !shot.from.isFighter ? sfWeaponVfx(shot.from, shot.def) : 1;
     if (this.viewerSees(target)) {
       if (absorbed) {
-        if (effects.shield || this.starfighterMode) this.fx.shieldHit(x, y, z, target, effects.shield, effects.shieldDetail);
+        if (effects.shield || this.starfighterMode) this.fx.shieldHit(x, y, z, target, effects.shield, effects.shieldDetail, size);
       } else {
         const armored = reduced && effects.armored;
         const file = armored || effects.hit;
-        if (file || this.starfighterMode) this.fx.hit(x, y, z, Math.min(40 * size, (6 + shot.damage * (armor ?? 1) * 0.5) * size), file, armored ? effects.armoredDetail : effects.hitDetail);
+        if (file || this.starfighterMode) this.fx.hit(x, y, z, Math.min(40 * size, (6 + shot.damage * (armor ?? 1) * 0.5) * size), file, armored ? effects.armoredDetail : effects.hitDetail, size);
       }
       const extra = absorbed
         ? (target.type._shieldHits ??= target.type.list('Shield_Hit_Particles').map(particleFile))
@@ -8022,7 +8025,7 @@ export class World {
     if (hit.player.team === p.team) {
       if (this.viewerSees(hit)) {
         const k = p.from && !p.from.isFighter && p.def ? sfWeaponVfx(p.from, p.def) : 1;
-        this.fx.hit(hx, hy, hz, Math.min(40 * k, (6 + (p.damage || 0) * 0.5) * k), p.fx && p.fx.hit);
+        this.fx.hit(hx, hy, hz, Math.min(40 * k, (6 + (p.damage || 0) * 0.5) * k), p.fx && p.fx.hit, undefined, k);
       }
       p.hitDone = true;
       return;

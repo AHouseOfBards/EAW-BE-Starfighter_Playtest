@@ -9,7 +9,7 @@ import { guideOrdnance } from './sfordnance.js';
 import { crash } from './sfcrash.js';
 import { showSeismic } from './sfheroabilities.js';
 import { fireSound, weaponFireSound } from './weaponswap.js';
-import { sfGunReach, sfGunSound } from './sfvoice.js';
+import { sfGunPitch, sfGunReach, sfGunSound } from './sfvoice.js';
 import { normalizeFighterStats, normalizeLaunched, rosterForFaction } from './sfstats.js';
 import { sfShipGrowth } from './sfshipscale.js';
 import { BOLTS_BYTES, FarBolts } from './sffarbolts.js';
@@ -915,7 +915,7 @@ export const clientMethods = {
           def
         );
         if (sfx) {
-          w.audio.playFrom(from, sfx, x, y, { z, reach: sfShipGrowth(from) * sfGunReach(sfx) });
+          w.audio.playFrom(from, sfx, x, y, { z, reach: sfShipGrowth(from) * sfGunReach(sfx), pitch: sfGunPitch(from, sfx) });
         }
       }
     }
