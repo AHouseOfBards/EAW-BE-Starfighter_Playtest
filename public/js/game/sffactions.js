@@ -1441,7 +1441,7 @@ export const SF_FACTIONS = {
           Longsword_Squadron: { arch: 'interceptor' },
           Late_Longsword_Squadron: { arch: 'heavyBomber' },
           HR_Noble_Six_Squadron: { arch: 'heroAce', as: 'multirole' },
-          HR_Chief_Broadsword_Squadron: { arch: 'heroAce', as: 'multirole', size: 4 }
+          HR_Chief_Broadsword_Squadron: { arch: 'heroAce', as: 'heavy', size: 4 }
         },
         lengths: {
           UNSC_INFINITY: 5694,
@@ -1608,6 +1608,9 @@ export const SF_SOURCES = {
     marker: 'UNSC_INFINITY',
     // (its ships' heavy guns may not fire at craft in the mod: sfshipguns.js lets them in the Starfighter modes)
     gunsAtCraft: true,
+    // craftHitMax: the most one hit from a ship takes from a craft (sfshipguns.js shipHitLimit): its MAC shells and
+    // missiles are made to break ships, and the lightest craft here has 54 points of hull and shields together
+    craftHitMax: { gun: 24, ordnance: 40 },
     // icons: an Icon_Name the mod has no picture for, and the mod's own picture of the same craft
     icons: { 'I_BUTTON_UNSC_BROADSWORD.TGA': 'I_BUTTON_UNSC_BROAD.TGA' },
     // weaponClasses: how heavy a fleet ship's shot is drawn (sfshipscale.js), first match by projectile name. The mod's
@@ -1624,8 +1627,6 @@ export const SF_SOURCES = {
       [/MAC_SHELL_.*LIGHT|MAC_SHELL_GLADIUS/i, 0.4],
       [/MAC_SHELL/i, 0.5]
     ],
-    // craftBolts: a craft gun whose shot model is only a flash at the muzzle (the RTS never shows a craft's rounds in
-    // flight) gets a bolt of this colour drawn along its shot, first match by projectile name
     // backdropSpread: its ships are about twice the base game's length, so its battle beyond lies twice as far off
     // (sfbackdrop.js spreadBackdrop): seen from the map it looks as the base game's does, not a wall of flat pictures
     backdropSpread: 2,
@@ -1634,21 +1635,81 @@ export const SF_SOURCES = {
     backdropNear: 8,
     // gunTints: the background battle's fire for each side (the Covenant is the Empire's side): its colour, and what it
     // fires (sfbackdrop.js fireStyled: 1 the UNSC's autocannons, MACs and missiles, 2 the Covenant's plasma)
-    gunTints: { other: [1, 0.62, 0.22, 1], empire: [0.35, 0.65, 1, 2] },
+    gunTints: { other: [1, 0.55, 0.18, 1], empire: [0.5, 0.35, 1, 2] },
     // gunSounds: a gun's sound where the mod gives it none it has (its craft name the base game's Unit_Y_Wing_Fire,
     // and the Sabre its attack call): sfvoice.js sfGunSound, first match by projectile name
     gunSounds: [
       [/COVIE_FIGHTER_PLASMA|BANSHEE/i, 'Unit_Ion_Fire'],
       [/^PROJ_UNSC_(ASWAC|M2056|110MM|120MM)/i, 'Unit_UNSC_Machinegun_Fighter']
     ],
-    // shotTints: the colour a ship's shot is drawn in far off, where its particles are not (sffarbolts.js)
-    shotTints: [
-      [/COV|PLASMA|PULSE_LASER|FUEL_?ROD|SDV/i, [110, 190, 255]],
-      [/./, [255, 190, 90]]
+    // skies: the mod's own nebulae, one to a map (sfscenery.js sfSky): most of its maps have plain dark stars.
+    // Each with how bright it is drawn, of its own light: at full, the shots and the far ships are lost against them.
+    skies: [
+      ['Teal_Neubula_01', 0.5],
+      ['Blue_Neubula_01', 0.6],
+      ['Purple_Neubula_01', 0.3],
+      ['Orange_Neubula_01', 0.3]
     ],
-    craftBolts: [
-      [/COVIE_FIGHTER_PLASMA/i, [100, 200, 255]],
-      [/^PROJ_UNSC_(ASWAC|M2056|110MM|120MM)/i, [255, 196, 90]]
+    // slipspace: its ships come and go through a portal (sfslip.js), not in a streak of light. Each side's: its rim's
+    // color, how wide the rim is (a share of the portal), the color inside, and how bright the folds of light in it are.
+    // From the games: the UNSC's a dark swirl in a thin blue rim, the Covenant's a pale one with a broad violet rim.
+    slipspace: {
+      REBEL: { rim: [0.3, 0.78, 1], width: 0.1, deep: [0.02, 0.075, 0.2], folds: 0.55 },
+      EMPIRE: { rim: [0.62, 0.5, 1], width: 0.2, deep: [0.1, 0.13, 0.42], folds: 1.15 }
+    },
+    // effectScale: lights drawn smaller than the mod has them (sfcraftlook.js). Its craft's running lights and engine
+    // glows are as large as the craft, for a camera far above: at a pilot's distance they flood the view.
+    effectScale: [
+      [/NAVLIGHT/i, 0.05],
+      [/COVIE_SERENGINE|BANSHEE_ENGINE/i, 0.4],
+      [/UNSC_FIGHTERENGINES/i, 0.6]
+    ],
+    // craftLooks: a craft's hull tone and engine color, by model file (sfcraftlook.js). The Sabre's pale plates are lit
+    // to plain white by these maps: Reach's is dark gunmetal.
+    craftLooks: [
+      [/UNSC_SABRE/i, { tone: 0.16, glow: 0, engine: [1, 0.6, 0.28] }],
+      [/UNSC_(SHORTSWORD|LONGSWORD)/i, { tone: 0.55, glow: 0.3, engine: [1, 0.6, 0.28] }],
+      [/^UNSC/i, { engine: [1, 0.6, 0.28] }],
+      [/^COVN/i, { engine: [0.5, 0.42, 1] }]
+    ],
+    // shotStyles: how each shot looks (sfshotstyles.js), first match by projectile name. The mod's own are particle
+    // effects that fall behind a shot as fast as these modes fly it. The UNSC fires tracers, white-gold MAC shells that
+    // light their whole path, and missiles on long pale trails; the Covenant fires violet plasma.
+    shotStyles: [
+      [/^PROJ_UNSC_(ASWAC|M2056|110MM|120MM)/i, { color: [1, 0.55, 0.16], len: 46, width: 1.5, glow: 5, muzzle: { size: 9, secs: 0.06, color: [1, 0.6, 0.2] } }],
+      [/COVIE_FIGHTER_PLASMA/i, { color: [0.45, 0.3, 1], len: 46, width: 2.6, glow: 5 }],
+      [/FUEL_?ROD/i, { color: [0.3, 1, 0.35], len: 0, width: 0, glow: 26, core: 9, trail: { secs: 0.7, width: 2.2, color: [0.2, 0.9, 0.3] } }],
+      [/PLASMA_LANCE/i, { color: [0.75, 0.5, 1], len: 460, width: 26, glow: 46, core: 20, muzzle: { size: 110, secs: 0.12, color: [0.6, 0.35, 1] } }],
+      [/PLASMA_BEAM/i, { color: [0.6, 0.3, 1], len: 330, width: 14, glow: 0, muzzle: { size: 50, secs: 0.08, color: [0.55, 0.3, 1] } }],
+      [/PULSE_LASER/i, { color: [0.85, 0.3, 0.95], len: 220, width: 8, glow: 20 }],
+      [/CLUSTER_TORPEDO|COV_TORPEDO/i, { color: [0.8, 0.3, 1], len: 60, width: 10, glow: 62, core: 26, trail: { secs: 1.3, width: 10, color: [0.6, 0.25, 1], wave: 18 }, muzzle: { size: 90, secs: 0.25, color: [0.6, 0.3, 1] } }],
+      [/SDV_BOMBARDMENT|HEAVY_PLASMA/i, { color: [0.5, 0.35, 1], len: 90, width: 17, glow: 46, core: 18, muzzle: { size: 60, secs: 0.15, color: [0.5, 0.35, 1] } }],
+      [/PLASMA/i, { color: [0.45, 0.4, 1], len: 74, width: 13, glow: 34, core: 13, muzzle: { size: 40, secs: 0.12, color: [0.5, 0.35, 1] } }],
+      [/MAC_SHELL/i, { color: [1, 0.78, 0.4], len: 1100, width: 30, glow: 110, core: 40, wake: 0.5, muzzle: { size: 260, secs: 0.4, color: [1, 0.66, 0.26] } }],
+      [/SHIVA|BIDENT/i, { color: [1, 0.8, 0.55], len: 0, width: 0, glow: 46, core: 18, trail: { secs: 2.6, width: 12, color: [0.72, 0.68, 0.85] } }],
+      [/ARCHER_MISSILE|MEDUSA|ASGM/i, { color: [1, 0.75, 0.45], len: 0, width: 0, glow: 18, core: 7, trail: { secs: 1.3, width: 2.4, color: [0.7, 0.66, 0.85] } }],
+      [/ARCHER|HOWLER|ARES|STREAK/i, { color: [1, 0.75, 0.45], len: 0, width: 0, glow: 26, core: 10, trail: { secs: 2.2, width: 7.5, color: [0.72, 0.66, 0.82] }, muzzle: { size: 50, secs: 0.2, color: [1, 0.7, 0.4] } }],
+      [/ONAGER|CASTOR|COIL|BULLET_BREAK/i, { color: [1, 0.8, 0.5], len: 360, width: 8, glow: 22, muzzle: { size: 50, secs: 0.1, color: [1, 0.72, 0.35] } }],
+      [/SPITFIRE|SENTRY/i, { color: [1, 0.66, 0.28], len: 170, width: 9.5, glow: 22, muzzle: { size: 60, secs: 0.12, color: [1, 0.62, 0.24] } }],
+      [/^PROJ_UNSC_/i, { color: [1, 0.5, 0.14], len: 130, width: 5.5, glow: 11, muzzle: { size: 26, secs: 0.06, color: [1, 0.6, 0.2] } }],
+      // (what these modes give a craft that has no missile of its own: each side's as its own are)
+      [
+        /PROTON_TORPEDO_LIGHT|CONCUSSION_MISSILE/i,
+        {
+          color: [1, 0.75, 0.45], len: 0, width: 0, glow: 18, core: 7, trail: { secs: 1.3, width: 2.4, color: [0.7, 0.66, 0.85] },
+          EMPIRE: { color: [0.8, 0.3, 1], len: 0, width: 0, glow: 28, core: 10, trail: { secs: 0.9, width: 2.6, color: [0.6, 0.25, 1], wave: 4 } }
+        }
+      ]
+    ],
+    // hitFlashes: the light where such a shot lands, by the mod's own hit effect, which plays with it
+    hitFlashes: [
+      [/EXPLOSION_MAC/i, { size: 300, secs: 0.6, color: [1, 0.7, 0.3] }],
+      [/NUKE|EM_EXPLODE/i, { size: 700, secs: 0.9, color: [0.8, 0.85, 1] }],
+      [/COVIE_TORPEDO/i, { size: 190, secs: 0.55, color: [0.7, 0.35, 1] }],
+      [/COVIE_PLASMA/i, { size: 80, secs: 0.3, color: [0.5, 0.35, 1] }],
+      [/DAMAGE_SPACE_COVIE/i, { size: 60, secs: 0.16, color: [0.65, 0.4, 1] }],
+      [/EXPLOSION_MISSILE|EXPLOSION_LAND/i, { size: 80, secs: 0.3, color: [1, 0.62, 0.25] }],
+      [/UNSC_BULLET|SMALL_DAMAGE/i, { size: 26, secs: 0.12, color: [1, 0.65, 0.3] }]
     ],
     speedScale: 0.4,
     modelMetres: 2,
@@ -1843,17 +1904,11 @@ function markShips(row, src = {}) {
       if (src.speedScale && src.speedScale !== 1) t._sfSpeedScale = src.speedScale;
       if (src.modelMetres && !t._sfLengthM) t._sfModelMetres = src.modelMetres;
     }
-  if (src.craftBolts)
+  if (src.shotStyles)
     for (const t of db.types.values())
-      if (t.tag === 'Projectile' && !t._sfBolt) {
-        const hit = src.craftBolts.find(([re]) => re.test(t.name));
-        if (hit) t._sfBolt = { kite: true, u: 0.25, v: 0, size: 0.125, r: hit[1][0] / 255, g: hit[1][1] / 255, b: hit[1][2] / 255 };
-      }
-  if (src.shotTints)
-    for (const t of db.types.values())
-      if (t.tag === 'Projectile' && !t._sfTint) {
-        const c = src.shotTints.find(([re]) => re.test(t.name))?.[1];
-        if (c) t._sfTint = { kite: true, u: 0.25, v: 0, size: 0.125, r: c[0] / 255, g: c[1] / 255, b: c[2] / 255 };
+      if (t.tag === 'Projectile' && !t._sfStyle) {
+        const hit = src.shotStyles.find(([re]) => re.test(t.name));
+        if (hit) t._sfStyle = hit[1];
       }
   if (src.weaponClasses)
     for (const t of db.types.values())
