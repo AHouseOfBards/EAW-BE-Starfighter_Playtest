@@ -1,0 +1,474 @@
+// The ground of a Starfighter battle fought over a land map (Deep Strike's ground raid, an experiment reached only by
+// ?dsvariant=ground): the map's heightfield, scaled up and carried on past its edges, as numbers. What is drawn
+// (sflandview.js) and what craft and shots hit are the same grid, so nothing is ever flown into that is not seen. No
+// three.js and no page here, so a battle thread or a headless run can make the same ground from the same map.
+//
+// Land maps are small beside space ones, and three things in them have three sizes of their own (measured 2026-12-22):
+// soldiers are drawn at about 8 units a metre, walkers and tanks at about 4.6, and the modes' craft at 1.68. So
+//   the ground is spread LAND.ground times across, which brings a map up to a Deep Strike's battle;
+//   its heights grow LAND.height times, the same, so hills keep their shape;
+//   what stands on it (sflandthings.js) keeps its own size, at its spread-out place.
+
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const ease = t => t * t * (3 - 2 * t);
+export const SRC_CELL = 20; // (a land map's own grid: terrain.js CELL)
+
+export const LAND = {
+  ground: 2,
+  height: 2,
+  cell: 40, // the ground's grid, over the battle and `margin` past it on every side (units)
+  margin: 3400,
+  // past that, lines each `grow` times further apart than the last, out to `reach`
+  grow: 1.07,
+  reach: 60000,
+  // past the map's own edge its mirror image gives way, over this far, to other parts of the same map laid at other angles
+  blend: 1500,
+  // and from here to there far hills rise, this high
+  hillsFrom: 2500,
+  hillsTo: 16000,
+  hills: 1500,
+  // an AI craft keeps this far above the highest ground within `look` of it
+  clear: 70,
+  look: 240,
+  // the battle's ceiling, over the highest ground of the battle
+  ceiling: 1100,
+  // how fast into the ground, or anything standing on it, destroys a craft: this share of its top speed (sflandhit.js)
+  deadly: 0.6
+};
+
+// The land maps a ground raid is fought on: big enough at LAND.ground times their size, with ground worth flying low
+// over and room for a base (the full list, with reasons, is in the private notes).
+export const LAND_MAPS = [
+  '_MP_LAND_GEONOSIS.TED',
+  '_MP_LAND_DANTOOINE.TED',
+  '_MP_LAND_ENDOR.TED',
+  '_MP_LAND_KESSEL.TED',
+  '_MP_LAND_MANDALORE.TED',
+  '_MP_LAND_CORELLIA.TED'
+];
+
+// Whether `setup` is a ground raid.
+export const wantsLand = setup => setup?.starfighterMode === 'deep_strike' && setup.sfOptions?.variant === 'ground';
+
+// The land map it is fought over: the one the address names (?dsmap=, any part of its name), else the first.
+export function landMapFor(setup) {
+  const want = (setup.sfOptions?.landMap || (typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('dsmap')) || '').toUpperCase();
+  // (a whole file name is taken as it is, for trying a map outside the list)
+  if (want.endsWith('.TED')) return want;
+  return LAND_MAPS.find(m => want && m.includes(want)) || LAND_MAPS[0];
+}
+
+// Smooth noise from -1 to 1, the same everywhere for the same place.
+function hash(ix, iy) {
+  let h = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+export function noise(x, y) {
+  const ix = Math.floor(x),
+    iy = Math.floor(y),
+    fx = ease(x - ix),
+    fy = ease(y - iy);
+  const a = hash(ix, iy),
+    b = hash(ix + 1, iy),
+    c = hash(ix, iy + 1),
+    d = hash(ix + 1, iy + 1);
+  return ((a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy) * 2 - 1;
+}
+
+// The ground made from a land map (ted.js loadMap), its middle at (0, 0).
+export function makeLand(map, opts = {}) {
+  const O = { ...LAND, ...opts },
+    t = map.terrain,
+    n = t.size,
+    K = O.ground,
+    KZ = O.height,
+    H = t.heights;
+  // the battle: the map's play area, spread out
+  const w = map.playMax[0] - map.playMin[0],
+    d = map.playMax[1] - map.playMin[1],
+    cx = (map.playMin[0] + map.playMax[0]) / 2,
+    cy = (map.playMin[1] + map.playMax[1]) / 2,
+    halfX = (w * K) / 2,
+    halfY = (d * K) / 2;
+  // heights are kept from the map's middling ground, so the battle lies about height 0 as one in space does
+  const sorted = Float32Array.from(H).sort(),
+    base = sorted[sorted.length >> 1];
+  const last = n - 1.001,
+    period = 2 * (n - 1);
+  // (a place past an edge is the one as far inside it)
+  const mir = v => {
+    v = ((v % period) + period) % period;
+    return clamp(v > n - 1 ? period - v : v, 0, last);
+  };
+  const sample = (gx, gy) => {
+    gx = mir(gx);
+    gy = mir(gy);
+    const ix = gx | 0,
+      iy = gy | 0,
+      fx = gx - ix,
+      fy = gy - iy,
+      i = iy * n + ix;
+    return (H[i] * (1 - fx) + H[i + 1] * fx) * (1 - fy) + (H[i + n] * (1 - fx) + H[i + n + 1] * fx) * fy;
+  };
+  // Where on the map (x, y) is drawn from, in cells: `at` 0 the map itself (mirrored past its edges), 1 another part of
+  // it at another angle. Writes gx, gy.
+  const TURN = [0, 0.83, 2.2],
+    out = { gx: 0, gy: 0 };
+  const from = (x, y, at) => {
+    const gx = (x / K + cx) / SRC_CELL,
+      gy = (y / K + cy) / SRC_CELL;
+    if (!at) {
+      out.gx = gx;
+      out.gy = gy;
+      return out;
+    }
+    const c = Math.cos(TURN[at]),
+      s = Math.sin(TURN[at]);
+    out.gx = gx * c - gy * s + n * 0.37 * at;
+    out.gy = gx * s + gy * c + n * 0.61 * at;
+    return out;
+  };
+  // the map's own edges in the battle's units, and how far past them (x, y) is
+  const x0 = -cx * K,
+    x1 = ((n - 1) * SRC_CELL - cx) * K,
+    y0 = -cy * K,
+    y1 = ((n - 1) * SRC_CELL - cy) * K;
+  const past = (x, y) => Math.hypot(Math.max(0, x0 - x, x - x1), Math.max(0, y0 - y, y - y1));
+  // how much of the ground at (x, y) is the other parts, and which of the two
+  const mixOf = (x, y, far) => ease(clamp((far + 350 * noise(x / 700, y / 700)) / O.blend, 0, 1));
+  const kindOf = (x, y) => ease(clamp(noise(x / 5200 + 9.3, y / 5200 - 4.1) * 2.2 + 0.5, 0, 1));
+  const raw = (x, y) => {
+    let p = from(x, y, 0),
+      h = sample(p.gx, p.gy);
+    const far = past(x, y);
+    if (far > 0) {
+      const m = mixOf(x, y, far);
+      if (m > 0) {
+        const k = kindOf(x, y);
+        p = from(x, y, 1);
+        const a = k < 1 ? sample(p.gx, p.gy) : 0;
+        p = from(x, y, 2);
+        const b = k > 0 ? sample(p.gx, p.gy) : 0;
+        h += (a * (1 - k) + b * k - h) * m;
+      }
+    }
+    let z = (h - base) * KZ;
+    if (far > O.hillsFrom) {
+      const up = ease(clamp((far - O.hillsFrom) / (O.hillsTo - O.hillsFrom), 0, 1)),
+        // (ridges: noise folded about its middle, at three sizes)
+        r = (1 - Math.abs(noise(x / 7000, y / 7000))) * 0.6 + (1 - Math.abs(noise(x / 2600 + 31, y / 2600))) * 0.28 + (1 - Math.abs(noise(x / 1100, y / 1100 + 57))) * 0.12;
+      z += up * O.hills * Math.max(0, r - 0.42) * 1.7;
+    }
+    return z;
+  };
+  // the texture layer and baked shade of the ground at (x, y): the map's own at the nearest of its corners
+  const cellAt = (x, y) => {
+    const far = past(x, y);
+    let at = 0;
+    if (far > 0 && mixOf(x, y, far) > 0.5) at = kindOf(x, y) < 0.5 ? 1 : 2;
+    const p = from(x, y, at);
+    return Math.round(mir(p.gy)) * n + Math.round(mir(p.gx));
+  };
+
+  // The grid's lines on each axis: even over the battle and its margin, then further and further apart.
+  const lines = half => {
+    const m = Math.ceil((half + O.margin) / O.cell),
+      side = [];
+    let s = O.cell,
+      at = m * O.cell;
+    while (at < O.reach) {
+      s *= O.grow;
+      at += s;
+      side.push(at);
+    }
+    return { axis: Float64Array.from([...side.slice().reverse().map(v => -v), ...Array.from({ length: 2 * m + 1 }, (_, i) => (i - m) * O.cell), ...side]), first: side.length, m };
+  };
+  const X = lines(halfX),
+    Y = lines(halfY),
+    nx = X.axis.length,
+    ny = Y.axis.length,
+    h = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) h[j * nx + i] = raw(X.axis[i], Y.axis[j]);
+
+  const inX = X.m * O.cell,
+    inY = Y.m * O.cell,
+    C = O.cell;
+  // Which of an axis's gaps between lines `v` lies in.
+  const gapOf = (A, half, v) => {
+    if (v >= -half && v < half) return (((v + half) / C) | 0) + A.first;
+    let lo = 0,
+      hi = A.axis.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (A.axis[mid] <= v) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  };
+  // The height of the ground at (x, y): of the very triangle drawn there.
+  const heightAt = (x, y) => {
+    const ix = gapOf(X, inX, x),
+      iy = gapOf(Y, inY, y),
+      fx = (x - X.axis[ix]) / (X.axis[ix + 1] - X.axis[ix]),
+      fy = (y - Y.axis[iy]) / (Y.axis[iy + 1] - Y.axis[iy]),
+      i = iy * nx + ix,
+      a = h[i],
+      e = h[i + nx + 1];
+    if (fx >= fy) {
+      const b = h[i + 1];
+      return a + (b - a) * fx + (e - b) * fy;
+    }
+    const c = h[i + nx];
+    return a + (c - a) * fy + (e - c) * fx;
+  };
+  // The surface craft and shots meet: the ground, or the water over it.
+  const wet = t.water?.mode ? (t.water.level - base) * KZ : -Infinity,
+    surfaceAt = (x, y) => Math.max(heightAt(x, y), wet);
+  // Which way the surface faces at (x, y).
+  const normalAt = (x, y, o) => {
+    const s = C * 0.5,
+      gx = (surfaceAt(x + s, y) - surfaceAt(x - s, y)) / (2 * s),
+      gy = (surfaceAt(x, y + s) - surfaceAt(x, y - s)) / (2 * s),
+      l = Math.hypot(gx, gy, 1);
+    o.x = -gx / l;
+    o.y = -gy / l;
+    o.z = 1 / l;
+    return o;
+  };
+
+  // How low an AI craft may fly: the highest ground within `look` of it (from a coarser grid, which has the highest of the
+  // ground's corners round each of its own) and `clear` above that.
+  const FC = 80,
+    outX = halfX + 9000,
+    outY = halfY + 9000,
+    fnx = Math.ceil((2 * outX) / FC) + 1,
+    fny = Math.ceil((2 * outY) / FC) + 1;
+  const spread = Math.round(O.look / FC);
+  const pool = (src, step, len, count, stride) => {
+    const o = new Float32Array(src.length);
+    for (let q = 0; q < count; q++)
+      for (let i = 0; i < len; i++) {
+        let v = -Infinity;
+        for (let k = Math.max(0, i - spread); k <= Math.min(len - 1, i + spread); k++) v = Math.max(v, src[q * stride + k * step]);
+        o[q * stride + i * step] = v;
+      }
+    return o;
+  };
+  const land = {};
+  let top = null,
+    ground = null;
+  const levelled = () => {
+    top = new Float32Array(fnx * fny);
+    for (let j = 0; j < fny; j++) for (let i = 0; i < fnx; i++) top[j * fnx + i] = surfaceAt(-outX + i * FC, -outY + j * FC);
+    const raise = (x, y, z) => {
+      const gx = (x + outX) / FC,
+        gy = (y + outY) / FC;
+      if (!(gx >= 0 && gy >= 0 && gx < fnx - 1 && gy < fny - 1)) return;
+      const i = (gy | 0) * fnx + (gx | 0);
+      for (const k of [i, i + 1, i + fnx, i + fnx + 1]) if (z > top[k]) top[k] = z;
+    };
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) raise(X.axis[i], Y.axis[j], h[j * nx + i]);
+    ground = pool(pool(top, 1, fnx, fny, fnx), fnx, fny, fnx, 1);
+    // (and the trees and low buildings, which it flies over: the tall ones it steers round)
+    for (const o of land.things?.low || []) for (let dx = -o.wide; dx <= o.wide; dx += FC / 2) for (let dy = -o.wide; dy <= o.wide; dy += FC / 2) raise(o.x + dx, o.y + dy, o.top);
+    top = pool(pool(top, 1, fnx, fny, fnx), fnx, fny, fnx, 1);
+  };
+  // Levels the ground within `r` of (x, y) for a building, easing back to what it was over as far again. After the last
+  // of them, `levelled` works out again how low craft may fly.
+  const pads = [];
+  const level = (x, y, r) => {
+    const z = Math.max(heightAt(x, y), wet + 8);
+    pads.push({ x, y, r });
+    for (let j = 0; j < ny; j++) {
+      const dy = Y.axis[j] - y;
+      if (Math.abs(dy) > r * 2) continue;
+      for (let i = 0; i < nx; i++) {
+        const d = Math.hypot(X.axis[i] - x, dy);
+        if (d >= r * 2) continue;
+        const k = ease(clamp(2 - d / r, 0, 1)),
+          q = j * nx + i;
+        h[q] += (z - h[q]) * k;
+      }
+    }
+  };
+  const pooled = (T, x, y) => {
+    const gx = clamp((x + outX) / FC, 0, fnx - 1.001),
+      gy = clamp((y + outY) / FC, 0, fny - 1.001),
+      ix = gx | 0,
+      iy = gy | 0,
+      fx = gx - ix,
+      fy = gy - iy,
+      i = iy * fnx + ix;
+    return (T[i] * (1 - fx) + T[i + 1] * fx) * (1 - fy) + (T[i + fnx] * (1 - fx) + T[i + fnx + 1] * fx) * fy;
+  };
+  const known = (x, y) => Math.abs(x) < outX - 200 && Math.abs(y) < outY - 200;
+  const floorAt = (x, y) => (known(x, y) ? pooled(top, x, y) : surfaceAt(x, y) + O.look) + O.clear;
+  // Whether the ground may be within `room` of (x, y, z).
+  const PIECE = 150;
+  const nearGround = (x, y, z, room) => room > PIECE || !known(x, y) || z - room < pooled(ground, x, y);
+
+  // How far along the step from (ax, ay, az) to (bx, by, bz) the surface is met (0 to 1), or -1; the way it faces in `o`.
+  // Exact: the step is followed from one of the drawn triangles to the next.
+  const hitPiece = (ax, ay, az, bx, by, bz, o) => {
+    const dx = bx - ax,
+      dy = by - ay,
+      dz = bz - az;
+    let ix = gapOf(X, inX, ax),
+      iy = gapOf(Y, inY, ay),
+      t = 0,
+      found = -1;
+    const sx = dx > 0 ? 1 : 0,
+      sy = dy > 0 ? 1 : 0;
+    walk: for (let n = 0; n < 4000; n++) {
+      const x0 = X.axis[ix],
+        y0 = Y.axis[iy],
+        w = X.axis[ix + 1] - x0,
+        d = Y.axis[iy + 1] - y0,
+        tx = dx ? (X.axis[ix + sx] - ax) / dx : Infinity,
+        ty = dy ? (Y.axis[iy + sy] - ay) / dy : Infinity,
+        te = Math.max(t, Math.min(1, tx, ty)),
+        i = iy * nx + ix,
+        a = h[i],
+        b = h[i + 1],
+        c = h[i + nx],
+        e = h[i + nx + 1];
+      if (Math.min(az + dz * t, az + dz * te) < Math.max(a, b, c, e)) {
+        // (where it crosses from one of the gap's two triangles to the other)
+        const s0 = (ax + dx * t - x0) / w - (ay + dy * t - y0) / d,
+          s1 = (ax + dx * te - x0) / w - (ay + dy * te - y0) / d,
+          tm = s0 * s1 < 0 ? t + ((te - t) * s0) / (s0 - s1) : te;
+        for (let half = 0; half < (tm < te ? 2 : 1); half++) {
+          const p = half ? tm : t,
+            q = half ? te : tm,
+            m = (p + q) / 2,
+            first = (ax + dx * m - x0) / w >= (ay + dy * m - y0) / d,
+            gx = first ? (b - a) / w : (e - c) / w,
+            gy = first ? (e - b) / d : (c - a) / d,
+            d0 = az + dz * p - a - gx * (ax + dx * p - x0) - gy * (ay + dy * p - y0),
+            d1 = az + dz * q - a - gx * (ax + dx * q - x0) - gy * (ay + dy * q - y0);
+          if (d0 < -1e-3 || d1 < 0) {
+            found = d0 <= 0 ? p : p + ((q - p) * d0) / (d0 - d1);
+            if (o) {
+              const l = Math.hypot(gx, gy, 1);
+              o.x = -gx / l;
+              o.y = -gy / l;
+              o.z = 1 / l;
+            }
+            break walk;
+          }
+        }
+      }
+      if (te >= 1) break;
+      t = te;
+      if (tx <= ty) ix += sx ? 1 : -1;
+      else iy += sy ? 1 : -1;
+      if (ix < 0 || iy < 0 || ix > nx - 2 || iy > ny - 2) break;
+    }
+    // (the water lies flat over it)
+    if (Math.min(az, bz) < wet) {
+      const tw = az <= wet ? 0 : (az - wet) / (az - bz);
+      if (found < 0 || tw < found) {
+        found = tw;
+        if (o) {
+          o.x = o.y = 0;
+          o.z = 1;
+        }
+      }
+    }
+    return found;
+  };
+  const hitGround = (ax, ay, az, bx, by, bz, o = null) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / PIECE));
+    for (let k = 0; k < n; k++) {
+      const p = k / n,
+        q = (k + 1) / n,
+        x = ax + (bx - ax) * q,
+        y = ay + (by - ay) * q,
+        z = az + (bz - az) * q,
+        z0 = az + (bz - az) * p;
+      // (well above everything near: most shots and craft)
+      if (known(x, y) && Math.min(z, z0) > pooled(ground, x, y)) continue;
+      const t = hitPiece(ax + (bx - ax) * p, ay + (by - ay) * p, z0, x, y, z, o);
+      if (t >= 0) return p + (q - p) * t;
+    }
+    return -1;
+  };
+  // The same for the ground and all that stands on it (sflandthings.js).
+  const _t = { x: 0, y: 0, z: 1 };
+  const hit = (ax, ay, az, bx, by, bz, o = null) => {
+    const g = hitGround(ax, ay, az, bx, by, bz, o),
+      t = land.things ? land.things.hit(ax, ay, az, bx, by, bz, o ? _t : null) : -1;
+    if (t < 0 || (g >= 0 && g <= t)) return g;
+    if (o) {
+      o.x = _t.x;
+      o.y = _t.y;
+      o.z = _t.z;
+    }
+    return t;
+  };
+
+  levelled();
+  let lo = Infinity,
+    hi = -Infinity;
+  for (let y = -halfY; y <= halfY; y += 80) for (let x = -halfX; x <= halfX; x += 80) {
+    const v = heightAt(x, y);
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  Object.assign(land, {
+    map: map.file || '',
+    opts: O,
+    source: map,
+    halfX,
+    halfY,
+    lo,
+    hi,
+    ceiling: hi + O.ceiling,
+    // (the battle's middle on the map, and the way from the map's places to the battle's)
+    place: (px, py) => ({ x: (px - cx) * K, y: (py - cy) * K }),
+    water: t.water?.mode ? wet : null,
+    heightAt,
+    normalAt,
+    floorAt,
+    hit,
+    hitGround,
+    level,
+    levelled,
+    pads,
+    // whether the ground, or anything on it, may be within `room` of (x, y, z)
+    near: (x, y, z, room) => nearGround(x, y, z, room) || !!land.things?.near(x, y, z, room),
+    surfaceAt,
+    objects: map.objects,
+    grid: { axisX: X.axis, axisY: Y.axis, nx, ny, h, cellAt }
+  });
+  return land;
+}
+
+// Lays the ground of land map `file` under the battle whose map is `map`, which keeps nothing of its own but its place
+// in the list: the battle is fought over the ground, in the land map's light.
+export async function layLand(map, file, load, startEnvironment, ready = null) {
+  const src = await load(file);
+  startEnvironment(src);
+  const land = (map.sfLand = makeLand(src));
+  map.objects = [];
+  map.playMin = [-land.halfX, -land.halfY];
+  map.playMax = [land.halfX, land.halfY];
+  map.environments = src.environments;
+  map.environment = src.environment;
+  map.activeEnvironment = src.activeEnvironment;
+  await ready?.(land);
+  return land;
+}
+
+// How low an AI craft on its way from (x, y, z) to (gx, gy) may aim there, so it climbs in time for what lies between:
+// the steepest climb any ground within `ahead` of it asks for, carried on to where it is going.
+export function floorAhead(land, x, y, z, gx, gy, ahead) {
+  const d = Math.hypot(gx - x, gy - y) || 1,
+    ux = (gx - x) / d,
+    uy = (gy - y) / d,
+    end = Math.min(d, ahead);
+  let up = -Infinity;
+  for (let s = 80; s < end; s += 80) up = Math.max(up, (land.floorAt(x + ux * s, y + uy * s) - z) / s);
+  return Math.max(up > 0 ? z + up * d : -Infinity, land.floorAt(gx, gy));
+}

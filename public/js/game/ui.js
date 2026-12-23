@@ -50,7 +50,7 @@ import { HEAT, gunsLocked, heatOf } from './sfheat.js';
 import { boostTankOf, sfCraftFlight, starfighterCapabilities } from './sfdefs.js';
 // How far into the hyperspace tunnel the view is (chaseview.js hyperFrac) for a craft in its jump `h`: the full tunnel
 // from the start of an arrival, blooming to white over its last frames before the drop out. (A jump out: full.)
-const rideFrac = h => 0.72 + Math.min(1, ((h.out ? h.f : HYPER.frames - h.f) || 0) / 38) * 0.28;
+const rideFrac = h => h.fly ? 0 : 0.72 + Math.min(1, ((h.out ? h.f : HYPER.frames - h.f) || 0) / 38) * 0.28;
 import { BattlefrontHUD } from './sfhud.js';
 import { sbfLog, sbfWarn, sbfThrottle } from './sflog.js';
 import { TrackCam, TRACK_LOOK } from './trackcam.js';
@@ -3655,7 +3655,7 @@ export class UI {
       hide = !!this.world?.starfighterMode && (hardcoreOn(this.world) || (!SF_PREFS.minimap && !!this.ctl?.battlefront));
     if (mm && (mm.style.visibility === 'hidden') !== hide) mm.style.visibility = hide ? 'hidden' : '';
     if (hide) return;
-    this.radar.draw(mm, this, dt * (this.game.paused ? 0 : this.game.speed || 1));
+    this.radar.draw(mm, this, dt * (this.game.paused ? 0 : this.game.speed || 1), this.world?.sfLand?.picture);
   }
 }
 

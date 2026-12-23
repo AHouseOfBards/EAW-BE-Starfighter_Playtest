@@ -7,6 +7,7 @@ import { coverClose, coverHit } from './sfordnance.js';
 import { cruiseSpeed } from './sfcruise.js';
 import { sfCraftFlight } from './sfdefs.js';
 import { HARDCORE, hardcoreOn } from './sfhardcore.js';
+import { landStep } from './sflandhit.js';
 
 // Speed is the speed into the surface, not along it: `from` is the least that hurts, taking `least` of the craft's
 // full hull and shields, rising evenly to all of them at its deadly speed (deadlySpeed). `safe` is how long the craft
@@ -127,6 +128,8 @@ function nearHull(list, u, room) {
 }
 export function crashAI(world, u) {
   if (world.netCopy || u.l1x === undefined || u.dead || u.hyper) return;
+  // (over a land map the ground, and all that stands on it, comes first)
+  if (world.sfLand && landStep(world, u)) return;
   const x0 = u.l1x,
     y0 = u.l1y,
     z0 = u.l1z || 0,

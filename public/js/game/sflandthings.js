@@ -1,0 +1,229 @@
+// What stands on the ground of a Starfighter battle over a land map (sfland.js): the map's trees, rocks, spires and
+// buildings, spread out with the ground, more of its plants and small rocks filled in between, and the raid's base. The
+// battle and the view (sflandview.js) use this one list, so what is drawn is what is solid, by its own model. Nothing of
+// three.js here.
+import { meshHitNormal, landSolidOf } from './collmesh.js';
+import { SRC_CELL, noise } from './sfland.js';
+
+const DEG = Math.PI / 180;
+const PLANT = /tree|bush|fern|palm|maple|pine|cattail|weed|grass|grnd|groundcover|bamboo|canopy|shroom|tulip|plant|vine/i,
+  ROCK = /rock|crystal|boulder/i,
+  SOFT = /grass|grnd|groundcover|weed|fern|cattail|tulip|bush|vine/i;
+// How far past the battle's edge there are any.
+const PAST = 3200;
+// More of the plants and small rocks, as the ground is spread out: how many more of each, and how far round it.
+const MORE = 3,
+  MORE_AT = [90, 330];
+// A thing is solid unless it is a soft plant or reaches no higher than this over the ground (units).
+const LEAST = 9;
+// Those no taller than this AI craft fly over, the others round.
+const LOW = 130;
+const CELL = 240;
+
+const cleared = (land, x, y) => land.pads.some(p => (x - p.x) ** 2 + (y - p.y) ** 2 < (p.r + 30) ** 2);
+
+// Which of the map's objects stand about as scenery.
+export function isThing(T) {
+  if (!/^Prop/i.test(T.tag) || /Story/i.test(T.tag) || !T.has('Land_Model_Name') || T.behaviors().has('MARKER') || T.bool('Is_Marker')) return false;
+  return !/spawn|reflection|lightbeam|sound|skydome|cin_/i.test(T.name);
+}
+
+// Where they stand once the ground is spread out: { type, x, y, z, rot, scale }.
+function placesOf(land) {
+  const out = [],
+    t = land.source.terrain,
+    n = t.size,
+    side = (n - 1) * SRC_CELL;
+  for (const o of land.objects) {
+    const T = o.type;
+    if (!isThing(T)) continue;
+    const ix = Math.max(0, Math.min(n - 1, Math.round(o.pos[0] / SRC_CELL))),
+      iy = Math.max(0, Math.min(n - 1, Math.round(o.pos[1] / SRC_CELL))),
+      // (as deep in or as high over the ground as the map has it)
+      lift = Math.max(-40, Math.min(40, o.pos[2] - t.heights[iy * n + ix])),
+      name = T.name + ' ' + T.str('Land_Model_Name'),
+      grows = PLANT.test(name) || ROCK.test(name),
+      fill = PLANT.test(name) || (ROCK.test(name) && !/big|huge|arch|spire/i.test(name)),
+      scale = T.num('Scale_Factor', 1) * (o.scale || 1);
+    // the map's own, and its mirror image past each edge, as far as the ground there is the map's own
+    for (const mx of [0, -1, 1])
+      for (const my of [0, -1, 1]) {
+        if ((mx || my) && !grows) continue;
+        const p = land.place(mx < 0 ? -o.pos[0] : mx ? 2 * side - o.pos[0] : o.pos[0], my < 0 ? -o.pos[1] : my ? 2 * side - o.pos[1] : o.pos[1]);
+        if (Math.max(Math.abs(p.x) - land.halfX, Math.abs(p.y) - land.halfY) > PAST) continue;
+        if (cleared(land, p.x, p.y)) continue;
+        const z = land.heightAt(p.x, p.y);
+        if ((mx || my) && land.water !== null && z < land.water + 4) continue;
+        out.push({ type: T, name, x: p.x, y: p.y, z: z + lift, rot: o.rot, scale });
+        if (!fill) continue;
+        for (let k = 0; k < MORE; k++) {
+          // (the same ones every time, by where the map has it)
+          const a = Math.PI * noise(p.x * 0.37 + k * 7.7, p.y * 0.37) * 2 + k * 2.1,
+            r = MORE_AT[0] + (MORE_AT[1] - MORE_AT[0]) * Math.abs(noise(p.y * 0.41, p.x * 0.41 + k * 5.3)),
+            x = p.x + Math.cos(a) * r,
+            y = p.y + Math.sin(a) * r,
+            g = land.heightAt(x, y);
+          if (cleared(land, x, y) || (land.water !== null && g < land.water + 4)) continue;
+          if (Math.abs(g - z) > r * 0.8) continue;
+          out.push({ type: T, name, x, y, z: g + lift, rot: [o.rot[0], o.rot[1], o.rot[2] + a * 57], scale });
+        }
+      }
+  }
+  // (the raid's base: sflandraid.js)
+  for (const b of land.base || []) out.push({ type: b.type, name: b.type.name, x: b.x, y: b.y, z: b.z, rot: [0, 0, b.heading / DEG], scale: b.type.num('Scale_Factor', 1) });
+  return out;
+}
+
+// A model's place as a matrix (column by column, as three.js has them) and its inverse: turned a quarter, rolled,
+// pitched and headed as the map says, at its size.
+function placed(o) {
+  const [rx, ry, rz] = o.rot.map(a => a * DEG),
+    a = Math.cos(rx),
+    b = Math.sin(rx),
+    c = Math.cos(ry),
+    d = Math.sin(ry),
+    e = Math.cos(rz),
+    f = Math.sin(rz),
+    // Rz Ry Rx, then the quarter turn, which makes its first column the second and its second the first turned about
+    X = [c * e, c * f, -d],
+    Y = [b * d * e - a * f, b * d * f + a * e, b * c],
+    Z = [a * d * e + b * f, a * d * f - b * e, a * c],
+    A = [Y, X.map(v => -v), Z],
+    s = o.scale,
+    p = [o.x, o.y, o.z],
+    m = new Float64Array(16),
+    inv = new Float64Array(16);
+  for (let k = 0; k < 3; k++)
+    for (let r = 0; r < 3; r++) {
+      m[k * 4 + r] = A[k][r] * s;
+      inv[r * 4 + k] = A[k][r] / s;
+    }
+  for (let r = 0; r < 3; r++) {
+    m[12 + r] = p[r];
+    inv[12 + r] = -(A[r][0] * p[0] + A[r][1] * p[1] + A[r][2] * p[2]) / s;
+  }
+  m[15] = inv[15] = 1;
+  return { m, inv };
+}
+
+// Stands everything on `land`, whose raid's base is chosen: land.things. `modelOf` gives a model file's data (model.js
+// getModelData), loaded before.
+export function standThings(land, modelOf) {
+  const list = [],
+    solid = [],
+    cells = new Map();
+  for (const o of placesOf(land)) {
+    const file = o.type.str('Land_Model_Name'),
+      data = modelOf(file);
+    if (!data) continue;
+    const shape = landSolidOf(data),
+      { m, inv } = placed(o),
+      b = shape?.box || [-1, -1, -1, 1, 1, 1];
+    // how far it reaches from its place, across, down and up, by the corners of its box
+    let wide = 0,
+      top = -Infinity,
+      low = Infinity;
+    for (let k = 0; k < 8; k++) {
+      const x = b[k & 1 ? 3 : 0],
+        y = b[k & 2 ? 4 : 1],
+        z = b[k & 4 ? 5 : 2],
+        h = m[2] * x + m[6] * y + m[10] * z + o.z;
+      wide = Math.max(wide, Math.hypot(m[0] * x + m[4] * y + m[8] * z, m[1] * x + m[5] * y + m[9] * z));
+      top = Math.max(top, h);
+      low = Math.min(low, h);
+    }
+    const g = land.heightAt(o.x, o.y),
+      t = { type: o.type, file, x: o.x, y: o.y, z: o.z, scale: o.scale, m, inv, shape, wide, top, bottom: low, tall: top - g, seen: 0 };
+    list.push(t);
+    if (!shape || SOFT.test(o.name) || t.tall < LEAST) continue;
+    solid.push(t);
+    for (let ix = Math.floor((o.x - wide) / CELL); ix <= Math.floor((o.x + wide) / CELL); ix++)
+      for (let iy = Math.floor((o.y - wide) / CELL); iy <= Math.floor((o.y + wide) / CELL); iy++) {
+        const key = ix * 65536 + iy;
+        let c = cells.get(key);
+        if (!c) cells.set(key, (c = { top: -Infinity, list: [] }));
+        c.list.push(t);
+        c.top = Math.max(c.top, top);
+      }
+  }
+
+  let turn = 0;
+  const n = { x: 0, y: 0, z: 1 };
+  // How far along one thing is met by a step (0 to 1), or -1; the way its surface faces there in `o`.
+  const hitThing = (t, ax, ay, az, bx, by, bz, o) => {
+    const e = t.inv,
+      x0 = e[0] * ax + e[4] * ay + e[8] * az + e[12],
+      y0 = e[1] * ax + e[5] * ay + e[9] * az + e[13],
+      z0 = e[2] * ax + e[6] * ay + e[10] * az + e[14],
+      x1 = e[0] * bx + e[4] * by + e[8] * bz + e[12],
+      y1 = e[1] * bx + e[5] * by + e[9] * bz + e[13],
+      z1 = e[2] * bx + e[6] * by + e[10] * bz + e[14],
+      k = meshHitNormal(t.shape, x0, y0, z0, x1 - x0, y1 - y0, z1 - z0, o ? n : null);
+    if (k >= 0 && o) {
+      const x = e[0] * n.x + e[1] * n.y + e[2] * n.z,
+        y = e[4] * n.x + e[5] * n.y + e[6] * n.z,
+        z = e[8] * n.x + e[9] * n.y + e[10] * n.z,
+        l = Math.hypot(x, y, z) || 1;
+      o.x = x / l;
+      o.y = y / l;
+      o.z = z / l;
+    }
+    return k;
+  };
+  const _o = { x: 0, y: 0, z: 1 };
+  // The first thing a step from (ax, ay, az) to (bx, by, bz) meets.
+  const hit = (ax, ay, az, bx, by, bz, o = null) => {
+    if (!cells.size) return -1;
+    const dx = bx - ax,
+      dy = by - ay,
+      dz = bz - az,
+      len2 = dx * dx + dy * dy || 1e-9;
+    let ix = Math.floor(ax / CELL),
+      iy = Math.floor(ay / CELL),
+      t0 = 0,
+      best = -1;
+    const ex = Math.floor(bx / CELL),
+      ey = Math.floor(by / CELL);
+    turn++;
+    for (let q = 0; q < 4000; q++) {
+      const tx = dx ? ((ix + (dx > 0 ? 1 : 0)) * CELL - ax) / dx : Infinity,
+        ty = dy ? ((iy + (dy > 0 ? 1 : 0)) * CELL - ay) / dy : Infinity,
+        t1 = Math.min(1, tx, ty),
+        c = cells.get(ix * 65536 + iy);
+      if (c && Math.min(az + dz * t0, az + dz * t1) <= c.top)
+        for (const t of c.list) {
+          if (t.seen === turn) continue;
+          t.seen = turn;
+          // (how near the step comes to it, seen from above)
+          const k = Math.max(0, Math.min(1, ((t.x - ax) * dx + (t.y - ay) * dy) / len2)),
+            px = ax + dx * k - t.x,
+            py = ay + dy * k - t.y;
+          if (px * px + py * py > t.wide * t.wide || Math.min(az, bz) > t.top || Math.max(az, bz) < t.bottom) continue;
+          const at = hitThing(t, ax, ay, az, bx, by, bz, o ? _o : null);
+          if (at >= 0 && (best < 0 || at < best)) {
+            best = at;
+            if (o) Object.assign(o, _o);
+          }
+        }
+      // (one met in this cell is the first of all; one further on may not be)
+      if ((best >= 0 && best <= t1) || (ix === ex && iy === ey) || t1 >= 1) break;
+      t0 = t1;
+      if (tx <= ty) ix += dx > 0 ? 1 : -1;
+      else iy += dy > 0 ? 1 : -1;
+    }
+    return best;
+  };
+  // Whether any may be within `room` of (x, y, z).
+  const near = (x, y, z, room) => {
+    for (let ix = Math.floor((x - room) / CELL); ix <= Math.floor((x + room) / CELL); ix++)
+      for (let iy = Math.floor((y - room) / CELL); iy <= Math.floor((y + room) / CELL); iy++) {
+        const c = cells.get(ix * 65536 + iy);
+        if (!c || z - room > c.top) continue;
+        for (const t of c.list) if ((t.x - x) ** 2 + (t.y - y) ** 2 < (t.wide + room) ** 2 && z - room < t.top) return true;
+      }
+    return false;
+  };
+  land.things = { list, solid, hit, near, low: solid.filter(t => t.tall <= LOW) };
+  land.levelled();
+  return land.things;
+}

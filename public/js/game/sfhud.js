@@ -56,6 +56,14 @@ function drawBigMark(ctx, p, obj, d, u) {
   ctx.stroke();
   ctx.font = `bold ${Math.round(12 * u)}px ${FONT_MONO}`;
   ctx.textAlign = 'center';
+  // (`plate`: over a planet's bright ground and sky, its text is on a dark plate)
+  if (obj.plate) {
+    const w = ctx.measureText(obj.label).width + 10 * u;
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(8, 7, 6, 0.62)';
+    ctx.fillRect(p.x - w / 2, p.y - r - 29 * u, w, 28 * u);
+    ctx.fillStyle = obj.color || '#ffd87a';
+  }
   ctx.fillText(obj.label, p.x, p.y - r - 18 * u);
   ctx.fillText(`${d}m`, p.x, p.y - r - 5 * u);
   ctx.restore();

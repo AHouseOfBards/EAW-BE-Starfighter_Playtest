@@ -213,7 +213,7 @@ export const aiMethods = {
     const strike = this.story?.kind === 'strike' ? this.story.victim : null;
     if (strike && !strike.dead && strike.player?.team === enemy.team) return strike;
     // A convoy: whichever ships the phase is about.
-    if (this.variant === 'convoy' && !enemy.attacking) return this.deepStrikeShips()[0] || null;
+    if ((this.variant === 'convoy' || this.variant === 'ground') && !enemy.attacking) return this.deepStrikeShips()[0] || null;
     return (
       enemy.escorts.find(e => e && !e.dead) ||
       (enemy.raider && !enemy.raider.dead ? enemy.raider : null) ||

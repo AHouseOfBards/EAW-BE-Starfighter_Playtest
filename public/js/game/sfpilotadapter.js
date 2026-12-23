@@ -10,7 +10,8 @@ import { sbfThrottle } from './sflog.js';
 import { humanRow, skillOf } from './sfdifficulty.js';
 import { meshHitNormal, solidOf } from './collmesh.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
-import { floorAt } from './sffloor.js';
+import { safeFloorAt } from './sffloor.js';
+import { floorAhead } from './sfland.js';
 import { gunSpeed } from './sfordnance.js';
 import { isGun } from './sfheat.js';
 import { BOOST_REGEN, boostTankOf, sfCraftFlight } from './sfdefs.js';
@@ -63,6 +64,7 @@ function unitProjectileSpeed(u, world) {
   return world?.starfighterMode && u.isFighter && isGun(proj) ? s * 1.55 : s;
 }
 
+const _landN = { x: 0, y: 0, z: 1 };
 const NO_SHOTS = [],
   NO_PARTS = [];
 const SWEEP = 64; // (steps between clearings of the dead from the lists)
@@ -228,7 +230,7 @@ class Bridge {
       if (!u.dead && !u.isFighter && !u.isSquad && (u.isStation || (u.hitRadius || 0) >= 55)) B.ships.push(this.body(u));
     // the map's decorations: those with solid meshes are asked for by solidAhead, the others are steered round as hulls are
     const scenery = B.starfighter ? w.sfScenery : null;
-    B.solids = scenery?.length > 0;
+    B.solids = scenery?.length > 0 || !!(B.starfighter && w.sfLand);
     if (scenery) for (const o of scenery) if (o.hitRadius >= 55 && !(o.rawModel && o.sfInv)) B.rocks.push(this.body(o));
     this.fillPilots();
   }
@@ -459,7 +461,7 @@ class Bridge {
   solidAhead(c, P) {
     let best = Infinity,
       way = null;
-    for (const o of this.world.sfScenery) {
+    for (const o of this.world.sfScenery || NO_PARTS) {
       if (!o || o.hitRadius < 55 || !o.rawModel || !o.sfInv) continue;
       const reach = o.hitRadius + P.reach + 40,
         ex = P.x - o.x,
@@ -481,6 +483,22 @@ class Bridge {
       _best.y = _normal.y;
       _best.z = _normal.z;
     }
+    // (a land map's ground, and what stands on it)
+    const land = this.world.sfLand;
+    if (land) {
+      const k = P.wing,
+        ray = (x, y, z, vx, vy, vz) => land.hit(x, y, z, x + vx, y + vy, z + vz, _landN);
+      let t = ray(P.x, P.y, P.z, P.vx, P.vy, P.vz);
+      if (t < 0) t = ray(P.x + P.rx, P.y + P.ry, P.z, P.vx * k, P.vy * k, P.vz * k);
+      if (t < 0) t = ray(P.x - P.rx, P.y - P.ry, P.z, P.vx * k, P.vy * k, P.vz * k);
+      if (t < 0 && P.goal) t = ray(P.x, P.y, P.z, P.gx, P.gy, P.gz);
+      if (t >= 0 && t < best) {
+        P.nx = _landN.x;
+        P.ny = _landN.y;
+        P.nz = _landN.z;
+        return t;
+      }
+    }
     if (!way) return Infinity;
     // Transform local outward surface normal back to world space (sfInv's upper 3x3 transpose, normalized).
     const nx = way[0] * _best.x + way[1] * _best.y + way[2] * _best.z,
@@ -494,7 +512,12 @@ class Bridge {
   }
 
   floorAt(x, y) {
-    return floorAt(this.world, x, y);
+    return safeFloorAt(this.world, x, y);
+  }
+
+  floorAhead(c, gx, gy) {
+    const land = this.world.sfLand;
+    return land ? floorAhead(land, c.x, c.y, c.z, gx, gy, Math.max(500, (c.ref.speed || 0) * 3)) : -Infinity;
   }
 
   cruiseSpeed(c, top) {

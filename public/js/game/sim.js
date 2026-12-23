@@ -11,6 +11,7 @@ const LIGHT_CHECK = !!SEARCH?.has('lightcheck');
 export const lightCheck = { steps: 0, used: 0 };
 import { isGun } from './sfheat.js';
 import { floorAt } from './sffloor.js';
+import { flyStep } from './sflandraid.js';
 import { crashAI } from './sfcrash.js';
 import { ALT_FIRE } from './sfaltfire.js';
 import { topUpSpaceCredits, battlePopulationLifted, liftSpacePopulationCaps } from './cheats.js';
@@ -4725,6 +4726,8 @@ export class World {
     const h = u.hyper;
     // A mission can bring one ship in while the arriving fleet waits for Resume_Hyperspace_In.
     if ((this.holdHyperspace && !h.resumes) || (h.holdUntil && this.time < h.holdUntil)) return;
+    // (over a land map a starfighter flies in and away: sflandraid.js)
+    if (h.fly) return flyStep(this, u, dt);
     if (h.out) {
       // A jump out (startHyperOut): the arrival played backwards, the ship gathering speed along its heading until it
       // streaks away, then gone from the battle without being destroyed.

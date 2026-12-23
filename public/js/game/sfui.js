@@ -828,7 +828,7 @@ export const uiMethods = ({ rideFrac }) => ({
       }
     } else if (lead && lead.hyper) {
       const isCockpit = (this.flightInput?.cameraMode || 'chase') === 'cockpit';
-      this.sfWasHyper = true;
+      this.sfWasHyper = !lead.hyper.fly;
       if (this.r.chase) this.r.chase.hyperFrac = rideFrac(lead.hyper);
       if (isCockpit && this.r.chase) {
         // Ride hyperspace arrival RIGHT inside the 3D cockpit instead of staring at the back of the ship.

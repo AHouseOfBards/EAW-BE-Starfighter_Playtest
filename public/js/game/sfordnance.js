@@ -241,6 +241,7 @@ function coverNear(world, x, y) {
 const NO_COVER = [];
 // Whether a rock's reach is within `room` (well under COVER_STEP) of (x, y, z).
 export function coverClose(world, x, y, z, room) {
+  if (world.sfLand?.near(x, y, z, room)) return true;
   const k = coverCell(world, x, y);
   if (k < 0) return false;
   const num = world.sfCoverGrid.nums[k];
@@ -255,7 +256,8 @@ export function coverClose(world, x, y, z, room) {
 // rock's surface there faces that way (written to it).
 const _coverN = { x: 0, y: 0, z: 1 };
 export function coverHit(world, x0, y0, z0, x1, y1, z1, outNormal = null) {
-  let best = -1;
+  // (a land map's ground first)
+  let best = world.sfLand ? world.sfLand.hit(x0, y0, z0, x1, y1, z1, outNormal) : -1;
   const N = outNormal ? _coverN : null;
   const dx = x1 - x0,
     dy = y1 - y0,

@@ -8,6 +8,7 @@ import { boltTint } from './extrafx.js';
 import { ION, boltShape } from './sfbolts.js';
 import { nearBolt } from './sfflightfx.js';
 import { drawHyper } from './sfhyperfx.js';
+import { layLandView } from './sflandview.js';
 
 const sfLook = new THREE.Vector3(),
   sfView = new THREE.Frustum(),
@@ -31,6 +32,7 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
   hyperStreak(u, sp, bolts, world, lit) {
     // The pilot's own squadron rides the hyperspace tunnel (chaseview.js) instead: it flies in formation at full size
     // from the first frame, with no streak, flash or stretch, while the sim moves it across the battlefield out of sight.
+    if (u.hyper.fly) return;
     if (isOwnJump(u, world)) {
       if (u.obj.scale.x !== u.scale || u.obj.scale.y !== u.scale) {
         u.obj.scale.setScalar(u.scale);
@@ -84,6 +86,7 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
   // While a battle loads: takes every picture of the battle beyond it, so it is all there when the battle first shows. Gives
   // up after `most` milliseconds (the rest are then taken as the battle runs).
   async readySfBackdrop(world, most = 45000) {
+    if (world.sfLand) await layLandView(this, world);
     const until = performance.now() + most;
     do {
       this.updateSfBackdrop(world, 0, this.renderer);
@@ -116,6 +119,10 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
   // The end of a frame's fire and smoke (sffx.js); with no Starfighter battle on show, none of it.
   drawSfFx(world, dt, eye) {
     const fx = this.sfFx;
+    // (and what is thrown up off a land map's ground: sflandkick.js)
+    const kick = this.sfLandView && this.sfLandView.world === world ? this.sfLandView.kick : null;
+    if (this.sfKick !== undefined) this.sfKick = kick;
+    if (kick) kick.draw(world, fx, dt || 0, eye);
     if (!world?.starfighterMode) {
       fx.on = false;
       fx.blasts.length = fx.strikes.length = 0;
@@ -126,6 +133,7 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
 
   // The battle beyond a Fleet Battle's own (sfbackdrop.js), drawn with the backdrops.
   updateSfBackdrop(world, dt, r) {
+    if (this.sfLandView?.world === world) this.sfLandView.frame(dt, r);
     const mode = world?.starfighterMode;
     if (this.sfBackdropOf !== world) {
       this.sfBackdropOf = world;

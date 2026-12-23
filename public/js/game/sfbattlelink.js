@@ -12,6 +12,7 @@ import { PAGE_PEER, PORT_LINK, PortSession } from './sfport.js';
 import { BattleClock } from './sfpace.js';
 import { battleSnapshot } from './spaceprobe.js';
 import { SfCopyLink, wantsCopyWorker } from './sfcopylink.js';
+import { wantsLand } from './sfland.js';
 import { sfModeKey } from './sfmodes.js';
 
 // How long a thread may take to send its battle (ms), and how long it may go without a word while the battle runs
@@ -30,6 +31,8 @@ export function wantsThread(setup) {
     setup.starfighterMode &&
     // (Flight Academy's lessons read the pilot's controls each frame, and it has a handful of units: it runs on the page)
     sfModeKey(setup.starfighterMode) !== 'flight_academy' &&
+    // (nor a battle over a land map, an experiment: the thread does not make its ground)
+    !wantsLand(setup) &&
     !(setup.net || setup.sfNet || setup.restore || setup.benchmark || setup.attract || setup.spectate || setup.campaign) &&
     setup.players?.filter(p => p.human).length === 1
   );

@@ -93,6 +93,9 @@ export function shipEngine(u) {
   };
 }
 
+// The base game's own weather loops, for a craft low over a land map (sflandkick.js KINDS).
+const LAND_WIND = { dust: 'Weather_Ambient_Light_Medium_Sandstorm_Loop', snow: 'Weather_Ambient_Medium_Snow_Loop', water: 'Ambient_Waterfall_Loop' };
+
 export class FlightFeel {
   constructor(audio) {
     this.audio = audio;
@@ -132,7 +135,7 @@ export class FlightFeel {
 
   // Every frame: `lead` is the pilot's craft, if they have one.
   update(world, lead, input, chase) {
-    const riding = !!lead?.hyper && !world.winner;
+    const riding = !!lead?.hyper && !lead.hyper.fly && !world.winner;
     // In hyperspace the battle cannot be heard; coming out of it, all of it can at once.
     if (riding !== !!this.riding) {
       this.riding = riding;
@@ -363,6 +366,9 @@ export class FlightFeel {
       for (const e of list) if (!close.has(e.id)) list[k++] = e;
       list.length = k;
     }
+    // (low over a planet, the wind off its ground or the spray off its water: sflandkick.js)
+    const low = world.sfLand?.under;
+    if (low?.k > 0.03) list.push({ id: 'ground', event: LAND_WIND[low.kind] || LAND_WIND.dust, x: ear.x, y: ear.y, z: ear.z, volume: 0.75 * low.k });
     const pace = clamp((lead.speed || 0) / Math.max(1, lead.maxSpeed || 1), 0, 1.4),
       boost = input?.boosting ? 1 : 0,
       strain = this.strain || 0,

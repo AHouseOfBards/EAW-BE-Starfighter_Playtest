@@ -10,6 +10,11 @@
 import { db } from '../gamedata.js';
 import { fleetForFaction, sfIdentity } from './sffactions.js';
 import { DS_VARIANTS, sfModeKey } from './sfmodes.js';
+import { landMapFor, layLand, wantsLand } from './sfland.js';
+import { baseModels } from './sflandraid.js';
+import { isThing } from './sflandthings.js';
+import { preloadModels } from '../model.js';
+import { loadMap, startEnvironment } from '../ted.js';
 import { academyPart } from './sfacademyparts.js';
 import { DS_ESCORTS, DS_TRANSPORTS } from './sfdeepstrike.js';
 
@@ -91,8 +96,11 @@ const article = s => (/^[aeiou]/i.test(s) ? 'an ' : 'a ') + s;
 
 // Deep Strike's target is picked before the battle loads, so the loading screen can name it. Every page of a lockstep
 // battle picks the same one, from the battle's seed. A page that joins a host's battle gets the host's.
-export function chooseVariant(setup) {
+// `map` is the battle's map, loaded, which a raid over a land map (sfland.js, an experiment: only ?dsvariant=ground)
+// lays its ground under; that takes a while, so what it returns is waited for.
+export function chooseVariant(setup, map = null) {
   if (sfModeKey(setup.starfighterMode) !== 'deep_strike') return;
+  if (map && wantsLand(setup)) return layLand(map, landMapFor(setup), loadMap, startEnvironment, land => preloadModels([...baseModels(setup.teamFactions), ...land.objects.filter(o => isThing(o.type)).map(o => o.type.str('Land_Model_Name'))]));
   const o = setup.sfOptions || {};
   let variant = DS_VARIANTS[o.variant] ? o.variant : null;
   // (a page in a host's battle rolls what the host does from its seed, and leaves it to the host when there is none)

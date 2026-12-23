@@ -2696,7 +2696,7 @@ export class Renderer {
         }
         const isPlayerFighter = u.id === world.possessedEntityId;
         const isBoostingWingman = !isPlayerFighter && u.isFighter && (u.fstate?.boostBlend || 0) > 0.05;
-        if (u.isMobile && !u.hyper && (isPlayerFighter || isBoostingWingman) && u.obj?.visible && u.engineAlive()) {
+        if (u.isMobile && (!u.hyper || u.hyper.fly) && (isPlayerFighter || isBoostingWingman) && u.obj?.visible && u.engineAlive()) {
           // Subtle, accurate 3D pitch+roll+S-Foil-synced engine plumes & toned-down afterburner flares.
           const bk = isPlayerFighter ? this.chase?.boosting || 0 : u.fstate?.boostBlend || 0;
           const thr = Math.max(0.18, Math.min(1.4, (u.speed || 0) / Math.max(1, u.maxSpeed || 1)));
@@ -3157,6 +3157,7 @@ export class Renderer {
 
 // Whether a craft belongs to the squadron the viewer is flying.
 const isOwnJump = (u, world) => {
+  if (u.hyper?.fly) return true;
   const pid = world.possessedEntityId;
   return pid != null && (u.id === pid || !!u.squad?.fighters.some(f => f.id === pid));
 };
