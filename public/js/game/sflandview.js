@@ -6,7 +6,7 @@ import { lighting, loadModel, setPlanetEnvironment } from '../model.js';
 import { gfx } from '../gfx.js';
 import { loadALO } from '../alo.js';
 import { buildTerrain, buildWater, drawSky, skyMaterial } from './terrain.js';
-import { SRC_CELL, landModelOf, noise } from './sfland.js';
+import { landModelOf, noise } from './sfland.js';
 import { arrivalBlack } from './sflandraid.js';
 import { LandKick, kickHits } from './sflandkick.js';
 import { LandShadows, SunShadows } from './sflandshadow.js';
@@ -14,6 +14,8 @@ import { LandDress } from './sflanddress.js';
 import { isTower } from './sflandcity.js';
 import { LandFight } from './sflandfight.js';
 import { landWater } from './sflandwater.js';
+import { cardsOf, grassOf, groundUnder, tuftsOf } from './sflandtufts.js';
+import { fillGround } from './sflandtex.js';
 
 const DEG = Math.PI / 180;
 const CHUNK = 32; // (grid cells to a side of one piece of the ground)
@@ -40,6 +42,7 @@ async function groundMaterial(t) {
   const mesh = await buildTerrain(patch);
   let material = mesh.material;
   if (!material) mesh.traverse(o => o.name === 'GroundApron' && (material = o.material));
+  await fillGround(material, t.layers, patch.paint.slot);
   return { material, slot: patch.paint.slot, tick: mesh.userData.tick };
 }
 
@@ -121,31 +124,44 @@ function groundMesh(land, material, slot) {
   return group;
 }
 
-// The water, lava or ice, laid by the land game's builder over a coarser copy of the ground (it knows only a map's own
-// 20-unit cells, so it is laid small and spread out).
+// The water, lava or ice, made by the land game's builder over a coarser copy of the ground (it knows only a map's own
+// 20-unit cells).
 async function waterOf(land) {
   const src = land.source.terrain;
   if (land.water === null) return null;
   const n = 257,
     reach = Math.max(land.halfX, land.halfY) + 9000,
     step = (2 * reach) / (n - 1),
-    k = step / SRC_CELL,
     heights = new Float32Array(n * n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) heights[j * n + i] = land.heightAt(-reach + i * step, -reach + j * step);
   const t = { size: n, heights, water: { ...src.water, level: land.water, fade: (src.water.fade || 10) * 2 } };
   const water = await buildWater(t);
   if (!water) return null;
+  // (then over the ground's own triangles, so it meets the shore just where they do)
+  const { axisX, axisY, nx, ny, h } = land.grid,
+    quads = [];
+  for (let j = 0; j < ny - 1; j++)
+    for (let i = 0; i < nx - 1; i++) {
+      const a = j * nx + i;
+      if (Math.min(h[a], h[a + 1], h[a + nx], h[a + nx + 1]) < land.water) quads.push(a);
+    }
+  const pos = new Float32Array(quads.length * 18),
+    depth = new Float32Array(quads.length * 6);
+  quads.forEach((a, q) =>
+    [a, a + 1, a + nx + 1, a, a + nx + 1, a + nx].forEach((k, c) => {
+      const v = q * 6 + c;
+      pos[v * 3] = axisX[k % nx];
+      pos[v * 3 + 1] = axisY[(k / nx) | 0];
+      pos[v * 3 + 2] = land.water;
+      depth[v] = land.water - h[k];
+    })
+  );
   const seen = new Set();
   water.traverse(o => {
     if (!o.geometry || seen.has(o.geometry)) return;
     seen.add(o.geometry);
-    const p = o.geometry.attributes.position,
-      a = p.array;
-    for (let i = 0; i < p.count; i++) {
-      a[i * 3] = a[i * 3] * k - reach;
-      a[i * 3 + 1] = a[i * 3 + 1] * k - reach;
-    }
-    p.needsUpdate = true;
+    o.geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    o.geometry.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
     o.geometry.computeBoundingBox();
     o.geometry.computeBoundingSphere();
   });
@@ -250,7 +266,8 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
   const group = new THREE.Group(),
     tiles = new Map(),
     m = new THREE.Matrix4(),
-    models = new Map();
+    models = new Map(),
+    tufts = new Map();
   for (const o of things) {
     // (one that moves is drawn by itself: sflanddress.js)
     if (o.moves) continue;
@@ -263,6 +280,21 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
     t.scale = Math.max(t.scale, o.scale);
     t.at.push(new THREE.Matrix4().fromArray(o.m));
   }
+  // the grass and bushes in them, as they are for eyes that go past (sflandtufts.js)
+  const under = plain ? null : await groundUnder(land);
+  if (!plain)
+    for (const inst of models.values()) {
+      const meshes = [];
+      inst?.root.traverse(o => o.isMesh && !Array.isArray(o.material) && o.material.transparent && !o.material.userData.additive && meshes.push(o));
+      for (const o of meshes) {
+        if (tufts.has(o.geometry)) continue;
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        const picture = o.material.uniforms?.map?.value,
+          name = inst.model.meshes.flatMap(m => m.subs).map(s => s.material?.params?.BaseTexture).find(Boolean),
+          geo = picture && name && cardsOf(o.geometry);
+        tufts.set(o.geometry, geo ? { geo, material: await grassOf(name, picture) } : { geo: tuftsOf(o.geometry), material: o.material });
+      }
+    }
   let count = 0,
     tris = 0;
   const list = [];
@@ -272,20 +304,24 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
     t.inst.root.traverse(o => {
       if (!o.isMesh || Array.isArray(o.material) || o.visible === false || /COLLISION|SHADOW|STEALTH/i.test(o.name || o.parent?.name || '')) return;
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      const tuft = tufts.get(o.geometry)?.geo,
+        from = tuft || o.geometry,
+        g = new THREE.BufferGeometry();
       // (the model materials read a tint for each piece: none)
-      const g = new THREE.BufferGeometry();
-      for (const k in o.geometry.attributes) g.setAttribute(k, o.geometry.attributes[k]);
-      g.setIndex(plain ? simpler(o.geometry) : o.geometry.index);
+      for (const k in from.attributes) g.setAttribute(k, from.attributes[k]);
+      g.setIndex(plain ? simpler(from) : from.index);
       if (!g.index?.count && plain) return;
-      if (!plain) for (const p of o.geometry.groups) g.addGroup(p.start, p.count, p.materialIndex);
-      g.boundingBox = o.geometry.boundingBox;
+      if (!plain && !tuft) for (const p of o.geometry.groups) g.addGroup(p.start, p.count, p.materialIndex);
+      g.boundingBox = from.boundingBox;
       g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(t.at.length * 4), 4));
-      const im = new THREE.InstancedMesh(g, o.material, t.at.length);
+      if (tuft?.attributes.leaf) g.setAttribute('ground', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => under(w.elements[12], w.elements[13]))), 4));
+      const im = new THREE.InstancedMesh(g, tuft ? tufts.get(o.geometry).material : o.material, t.at.length);
       t.tall = Math.max(t.tall, (o.geometry.boundingBox.max.z - o.geometry.boundingBox.min.z) * t.scale);
       t.at.forEach((w, i) => im.setMatrixAt(i, m.multiplyMatrices(w, o.matrixWorld)));
       im.computeBoundingSphere();
       im.matrixAutoUpdate = false;
       im.visible = false;
+      im.userData.tuft = !!tuft;
       group.add(im);
       t.meshes.push(im);
       count++;

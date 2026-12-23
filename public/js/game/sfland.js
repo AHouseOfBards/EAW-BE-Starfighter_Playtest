@@ -11,6 +11,7 @@
 
 import { cityOf, cityPlan } from './sflandcity.js';
 import { BEYOND, landBeyond } from './sflandbeyond.js';
+import { shapeGround } from './sflandshape.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const ease = t => t * t * (3 - 2 * t);
@@ -117,6 +118,27 @@ export function noise(x, y) {
   return ((a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy) * 2 - 1;
 }
 
+// How free the ground of `map` is to be cut back by its water: 0 by anything it has standing there but plants and rocks, 1
+// a way off. `to(x, y)`: a place on the map in the battle's units.
+function freeOf(map, to) {
+  const CELL = 400,
+    near = [130, 330],
+    grid = new Map();
+  for (const o of map.objects) {
+    if (!o.type || !/^(W_)?Prop|Structure|Building/i.test(o.type.tag) || /tree|bush|fern|palm|maple|pine|cattail|weed|grass|grnd|groundcover|canopy|plant|vine|rock|boulder/i.test(o.type.name)) continue;
+    const at = to(o.pos[0], o.pos[1]),
+      key = Math.floor(at[0] / CELL) + '|' + Math.floor(at[1] / CELL);
+    grid.set(key, [...(grid.get(key) || []), at]);
+  }
+  return (x, y) => {
+    let d = near[1];
+    const i = Math.floor(x / CELL),
+      j = Math.floor(y / CELL);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const p of grid.get(i + a + '|' + (j + b)) || []) d = Math.min(d, Math.hypot(p[0] - x, p[1] - y));
+    return clamp((d - near[0]) / (near[1] - near[0]), 0, 1);
+  };
+}
+
 // The ground made from a land map (ted.js loadMap), its middle at (0, 0).
 export function makeLand(map, opts = {}) {
   const O = { ...LAND, ...opts },
@@ -167,7 +189,7 @@ export function makeLand(map, opts = {}) {
   // meets it without a step, soon gives way to it
   const wetAt = t.water?.mode ? (t.water.level - base) * KZ : null,
     salt = [...String(map.file || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7) / 10,
-    beyond = city ? null : landBeyond(map, { n, K, KZ, base, halfX, halfY, water: wetAt, cell: (gx, gy) => Math.round(mir(gy)) * n + Math.round(mir(gx)) }, sample, salt),
+    beyond = city ? null : landBeyond(map, { n, K, KZ, base, halfX, halfY, water: wetAt, height: (x, y) => (sample((x / K + cx) / SRC_CELL, (y / K + cy) / SRC_CELL) - base) * KZ, cell: (gx, gy) => Math.round(mir(gy)) * n + Math.round(mir(gx)) }, sample, salt),
     mixOf = (x, y, far) => ease(clamp((far + 330 * noise(x / 700, y / 700) * clamp(far / 330, 0, 1)) / BEYOND.blend, 0, 1));
   const raw = (x, y) => {
     if (city) return (city.heightAt(x, y, (heights, gx, gy) => sample(gx, gy, heights)) - base) * KZ;
@@ -177,6 +199,7 @@ export function makeLand(map, opts = {}) {
       const m = mixOf(x, y, far);
       if (m > 0) z += (beyond.heightAt(x, y) - z) * m;
     }
+    z = beyond.withLakes(x, y, z);
     if (far > O.hillsFrom) {
       const up = ease(clamp((far - O.hillsFrom) / (O.hillsTo - O.hillsFrom), 0, 1)) * beyond.range(x, y),
         // (ridges: noise folded about its middle, at three sizes)
@@ -199,8 +222,11 @@ export function makeLand(map, opts = {}) {
     // (a map's file goes on past its play area with one ground, or a straight strip of another, that nobody was to see: it
     // is painted like the land past it, but for what is built there)
     const c = Math.round(mir((y / K + cy) / SRC_CELL)) * n + Math.round(mir((x / K + cx) / SRC_CELL)),
+      sea = shore ? shore[gapOf(Y, inY, y + C / 2) * nx + gapOf(X, inX, x + C / 2)] : Infinity,
       out = Math.max(Math.abs(x) - (w * K) / 2, Math.abs(y) - (d * K) / 2);
     if (out + 260 * noise(x / 520 + 3, y / 520) + 90 * noise(x / 140, y / 140) > 130 && !beyond.made(c)) return painted(x, y);
+    // (its beaches are sand, or the nearest it has to it)
+    if (sea < 85 + 45 * noise(x / 150, y / 150 + 6) && !beyond.made(c)) return beyond.beach;
     return beyond.vary(c, x, y);
   };
   // Where past the map's edges a thing at (px, py) on the map stands again: `each(x, y)` for every place within `reach` of
@@ -237,6 +263,8 @@ export function makeLand(map, opts = {}) {
     ny = Y.axis.length,
     h = new Float32Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) h[j * nx + i] = raw(X.axis[i], Y.axis[j]);
+  // (its spikes, drops and shores: how far each corner is from the water)
+  const shore = city ? null : shapeGround(h, X.axis, Y.axis, wetAt ?? -Infinity, (x, y) => noise(x / 330 + 9, y / 330), t.water?.on ? freeOf(map, (x, y) => [(x - cx) * K, (y - cy) * K]) : null);
 
   const inX = X.m * O.cell,
     inY = Y.m * O.cell,
@@ -330,23 +358,39 @@ export function makeLand(map, opts = {}) {
     }
     top = pool(pool(top, 1, fnx, fny, fnx), fnx, fny, fnx, 1);
   };
-  // Levels the ground within `r` of (x, y) for a building, easing back to what it was over as far again. After the last
-  // of them, `levelled` works out again how low craft may fly.
-  const pads = [];
-  const level = (x, y, r) => {
-    const z = Math.max(heightAt(x, y), wet + 8);
-    pads.push({ x, y, r });
+  // Levels the ground within `r` of (x, y) for a building, easing back to what it was over as far again; what was made
+  // level before stays so. After the last of them, `levelled` works out again how low craft may fly. `kept`: and nothing
+  // else is to stand there. `to`: to this height.
+  const pads = [],
+    flats = [];
+  const level = (x, y, r, kept = true, to = null) => {
+    // (as much cut away as filled in, or a building on a slope would stand on a mound)
+    let z = heightAt(x, y),
+      n = 1;
+    for (let a = 0; a < 12; a++)
+      for (const d of [0.4, 0.8]) {
+        z += heightAt(x + Math.cos((a * Math.PI) / 6) * r * d, y + Math.sin((a * Math.PI) / 6) * r * d);
+        n++;
+      }
+    z = to ?? Math.max(z / n, wet + 8);
+    const by = flats.filter(p => Math.hypot(p.x - x, p.y - y) < p.r * 1.35 + r * 2);
+    for (const p of by) if (to === null && Math.hypot(p.x - x, p.y - y) < p.r * 1.35 + r) z = p.z;
+    // (another at the same height is no border)
+    const apart = by.filter(p => Math.abs(p.z - z) > 0.5);
     for (let j = 0; j < ny; j++) {
       const dy = Y.axis[j] - y;
       if (Math.abs(dy) > r * 2) continue;
       for (let i = 0; i < nx; i++) {
         const d = Math.hypot(X.axis[i] - x, dy);
         if (d >= r * 2) continue;
-        const k = ease(clamp(2 - d / r, 0, 1)),
-          q = j * nx + i;
+        let k = ease(clamp(2 - d / r, 0, 1));
+        for (const p of apart) k *= ease(clamp((Math.hypot(X.axis[i] - p.x, Y.axis[j] - p.y) / p.r - 1) / 0.35, 0, 1));
+        const q = j * nx + i;
         h[q] += (z - h[q]) * k;
       }
     }
+    flats.push({ x, y, r, z });
+    if (kept) pads.push({ x, y, r });
   };
   const pooled = (T, x, y) => {
     const gx = clamp((x + outX) / FC, 0, fnx - 1.001),
@@ -528,10 +572,13 @@ export function makeLand(map, opts = {}) {
     beyond,
     isBeyond,
     objects: map.objects,
-    grid: { axisX: X.axis, axisY: Y.axis, nx, ny, h, cellAt }
+    grid: { axisX: X.axis, axisY: Y.axis, nx, ny, h, shore, cellAt }
   });
   return land;
 }
+
+// A haze darker than this is black.
+const BLACK = 0.14;
 
 // Lays the ground of land map `file` under the battle whose map is `map` (which may be that land map itself), and which
 // keeps nothing of its own: the battle is fought over the ground, in the land map's light and at its place.
@@ -549,6 +596,19 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
   if (k >= 0) {
     src.environment = src.environments[k];
     src.activeEnvironment = k;
+  } else {
+    // (a black haze stands as a dark band along the sky and hides the far ground: the next of the map's that has none)
+    const all = src.environments || [],
+      dark = e => !!e?.fog?.color && Math.max(...e.fog.color) < BLACK,
+      i = all.indexOf(src.environment);
+    if (i >= 0 && dark(all[i]))
+      for (let j = 1; j < all.length; j++) {
+        const m = (i + j) % all.length;
+        if (dark(all[m])) continue;
+        src.environment = all[m];
+        src.activeEnvironment = m;
+        break;
+      }
   }
   const land = (map.sfLand = makeLand(src, cityOf(file) || {}));
   map.objects = [];

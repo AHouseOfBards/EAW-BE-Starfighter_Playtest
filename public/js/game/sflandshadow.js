@@ -193,11 +193,19 @@ export class SunShadows {
       this.scene.add(mesh);
       this.still.push({ mesh, ball });
     };
-    for (const m of ground.children) add(new THREE.Mesh(m.geometry, this.depth), m.geometry.boundingSphere);
+    for (const m of ground.children) {
+      // (the hills well past the battle's edge throw none: they are where the shadow map ends, which would cut theirs off
+      // in a dark blot with straight sides)
+      const { center: c, radius } = m.geometry.boundingSphere;
+      if (Math.max(Math.abs(c.x) - land.halfX, Math.abs(c.y) - land.halfY) - Math.min(radius, 900) * 0.7 > 700) continue;
+      add(new THREE.Mesh(m.geometry, this.depth), m.geometry.boundingSphere);
+    }
     for (const t of tiles) {
       if (t.tall < LOW) continue;
       for (const o of t.meshes) {
         const m = o.material;
+        // (grass would lay thin dark streaks across the ground it stands in)
+        if (o.userData.tuft) continue;
         if (m.transparent && !m.alphaTest && m.depthWrite === false) continue;
         // (leaves keep their holes: only a solid one has a plain twin)
         const im = new THREE.InstancedMesh(o.geometry, depthMaterial(m) || m, o.count);

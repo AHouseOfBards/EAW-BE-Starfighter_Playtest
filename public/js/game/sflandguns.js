@@ -24,8 +24,10 @@ export const GUN = {
   cross: 1.5 * DEG,
   // how far its aim wanders about the craft, at most (its gunners' difficulty scales it)
   sway: 20,
-  // what each shot does, whatever its game's bolt does
+  // what each shot does and how fast it flies (units a second), whatever its game's bolt does: at the base game's own
+  // speed it took four seconds to a craft at the edge of its reach, in some mods half of one
   damage: 5,
+  speed: 1400,
   // how often it looks for a craft to follow, and how long it stays with one that is behind a hill (s)
   look: 0.4,
   lost: 1.2,
@@ -261,7 +263,7 @@ export function gunStep(world, u) {
     cp = Math.cos(G.pitch),
     aimDir = { x: Math.cos(yaw) * cp, y: Math.sin(yaw) * cp, z: Math.sin(G.pitch) };
   const { x, y, z } = _a;
-  if (world.launch(W.proj, u, t, null, x, y, z, W.damageType, null, { range: reach, damage: GUN.damage, forward: yaw, aimDir }) !== false && first && world.viewerSees(u)) {
+  if (world.launch(W.proj, u, t, null, x, y, z, W.damageType, null, { range: reach, damage: GUN.damage, speedMult: GUN.speed / Math.max(1, gunSpeed(u, W.proj) * 30), forward: yaw, aimDir }) !== false && first && world.viewerSees(u)) {
     const sound = sfGunSound(fireSound(u.type, W.proj), W.proj);
     if (sound) world.audio?.play?.(sound, x, y, undefined, { z, reach: sfGunReach(sound), pitch: sfGunPitch(u, sound) });
   }
@@ -281,7 +283,7 @@ function makeGun(u) {
     left: 0,
     wait: 1,
     shots: 0,
-    speed: Math.max(1, (u.weapon ? gunSpeed(u, u.weapon.proj) : 30) * 30),
+    speed: GUN.speed,
     held: { alive: true, target: null, turretPivot: { stepped: true, yaw: 0, pitch: 0 } }
   };
 }

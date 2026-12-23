@@ -165,9 +165,9 @@ struct VIn { @location(0) position: vec3f, @location(1) depth: f32 }
 struct VOut { @builtin(position) pos: vec4f, @location(0) vWorld: vec3f, @location(1) vMirror: vec4f, @location(2) vDepth: f32 }
 fn cover(at: vec3f, depth: f32) -> f32 {
   let haze = select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, at)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
-  return clamp(D.shore.y + (1.0 - D.shore.y) * clamp(depth * D.shore.x, 0.0, 1.0), 0.0, 1.0) * haze;
+  return smoothstep(0.0, 1.0, depth * D.shore.y) * haze;
 }
-fn mirrored(c: f32) -> f32 { let k = 1.0 - c; return 0.24 + 0.71 * k * k * k * k; }
+fn mirrored(c: f32) -> f32 { let k = 1.0 - c; return 0.32 + 0.64 * k * k * k; }
 fn deep(depth: f32) -> f32 { return 1.0 - exp(-max(depth, 0.0) * D.shore.x * 1.3); }
 `;
 const sfWaterVS = at => `
@@ -192,7 +192,7 @@ const sfWaterBed = simple({
   code: () => `${SF_WATER}${sfWaterVS('vec4f(0.0)')}
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let a = cover(v.vWorld, v.vDepth); let c = clamp(normalize(P.cameraPosition - v.vWorld).z, 0.0, 1.0);
-  return vec4f(mix(vec3f(1.0), D.tint * (1.0 - 0.93 * deep(v.vDepth)) * (1.0 - mirrored(c)), a), 1.0);
+  return vec4f(mix(vec3f(1.0), mix(vec3f(1.0), D.tint, 0.4 + 0.6 * deep(v.vDepth)) * (1.0 - 0.93 * deep(v.vDepth)) * (1.0 - mirrored(c)), a), 1.0);
 }`
 });
 const sfWaterTop = simple({
@@ -269,4 +269,56 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1
 }`
 });
 
-families.push(sfFx, sfBolt, sfStreak, sfDome, sfWaterBed, sfWaterTop);
+// game/sflandtufts.js: the grass of a battle over a land map, each card turned to the eye.
+const sfTuft = simple({
+  name: 'sfTuft',
+  match: m => m.isShaderMaterial && m.name === 'sfTuft',
+  textures: ['map'],
+  vertex: () => [
+    ['position', 3, 0],
+    ['leaf', 3, 1],
+    ['uv', 2, 2]
+  ],
+  perInstance: [
+    ['instanceMatrix', 16, 8],
+    ['ground', 4, 3]
+  ],
+  params: [['bright', 'f']],
+  code: () => `
+struct VIn { @location(0) position: vec3f, @location(1) leaf: vec3f, @location(2) uv: vec2f, @location(3) ground: vec4f, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vWorld: vec3f, @location(2) vUp: f32, @location(3) vGround: vec4f }
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut;
+  let at = (mat4x4f(i.im0, i.im1, i.im2, i.im3) * vec4f(i.position, 1.0)).xyz; let to = P.cameraPosition - at;
+  let size = length(i.im0.xyz); let steep = clamp(to.z / max(length(to), 0.01), 0.0, 1.0);
+  var d = to.xy / max(length(to.xy), 0.01);
+  let c = cos(i.leaf.z); let s = sin(i.leaf.z);
+  d = vec2f(d.x * c - d.y * s, d.x * s + d.y * c);
+  let up = normalize(vec3f(-d * steep * 1.2, 1.0 - 0.4 * steep));
+  o.vWorld = at + (vec3f(-d.y, d.x, 0.0) * i.leaf.x + up * i.leaf.y) * size;
+  o.vUp = clamp(i.leaf.y / 10.0, 0.0, 1.0); o.vUv = i.uv; o.vGround = i.ground;
+  o.pos = glDepth(P.proj * P.view * vec4f(o.vWorld, 1.0));
+  return o;
+}
+fn sunlit(wp: vec3f) -> f32 {
+  if (P.shadowOn < 0.5) { return 1.0; }
+  let p = (P.shadowMatrix * vec4f(wp + vec3f(0.0, 0.0, 3.0), 1.0)).xyz;
+  if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) { return 1.0; }
+  let e = min(p.xy, 1.0 - p.xy);
+  return mix(1.0, mix(0.5, 1.0, textureSampleCompareLevel(shadowMap, shadowS, p.xy, p.z - 0.0015)), smoothstep(0.0, 0.05, min(e.x, e.y)));
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let t = textureSample(mapT, mapS, v.vUv);
+  let a = t.a * smoothstep(0.0, 0.25, v.vUp);
+  if (a < 0.2) { discard; }
+  let far = distance(P.cameraPosition, v.vWorld);
+  let own = t.rgb * D.bright * min(dot(v.vGround.rgb, vec3f(0.299, 0.587, 0.114)), 0.62);
+  var c = mix(v.vGround.rgb, own, (0.3 + 0.55 * v.vUp) * (1.0 - 0.6 * smoothstep(700.0, 3200.0, far))) * (0.78 + 0.34 * v.vUp);
+  let light = P.ambient + P.fillColor * max(P.fillDir.z, 0.0) + P.fillColor2 * max(P.fillDir2.z, 0.0) + P.sunColor * max(P.sunDir.z, 0.0);
+  c *= light * sunlit(v.vWorld) * v.vGround.a;
+  let haze = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
+  return vec4f(mix(P.fogTint, c, haze), a);
+}`
+});
+
+families.push(sfFx, sfBolt, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft);

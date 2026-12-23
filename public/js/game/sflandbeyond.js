@@ -16,7 +16,8 @@ const MADE = /concrete|urban|metal|street|panel|_floor/i,
   ROCKY = /rock|cliff|tower|rck/i,
   GREEN = /grass|moss|forest|grnd|flowr/i,
   SANDY = /sand|dirt|smth|salt/i,
-  SHORE = /sand|mud|riverbed|shore|beach/i;
+  // (what a shore is made of: the pebbles and mud the maps lay by their rivers, or else sand)
+  SHORE = [/riverbed|rivrock|mud/i, /sand|shore|beach/i];
 
 export const BEYOND = {
   // how far apart the regions' middles are, how far they are shifted about, and how wide the joins are (units)
@@ -25,6 +26,9 @@ export const BEYOND = {
   join: 330,
   // how far past the map's edge its own mirror image gives way to them
   blend: 900,
+  // a great lake lies past the battle's edge on two sides, where the map's water is open water: how far off its near shore
+  // is, how long and how wide it is from its middle, and how high the hills behind it are (units)
+  lake: { off: 520, long: 2900, wide: 1700, hills: [600, 1450] },
   // water is laid no further past the battle's edge than this
   wet: 6500
 };
@@ -66,7 +70,8 @@ export function landBeyond(map, M, sample, salt) {
     flats = usable.filter(L => L.s < 0.36 && L.share > 0.012).slice(0, 7);
   if (!flats.length) flats.push(usable[0] || { cell: 0, name: '' });
   const rock = usable.filter(L => L.share > 0.006 && (L.s > 0.5 || ROCKY.test(L.name))).sort((a, b) => b.s * Math.sqrt(b.share) * (ROCKY.test(b.name) ? 2 : 1) - a.s * Math.sqrt(a.share) * (ROCKY.test(a.name) ? 2 : 1))[0] || flats[0],
-    shore = usable.filter(L => SHORE.test(L.name)).sort((a, b) => a.h - b.h)[0] || flats[0];
+    // (the lowest that covers some of the map, if any does: a dab of another, somewhere, would not go with the ground beside it)
+    shore = [0.01, 0].flatMap(least => SHORE.map(kind => usable.filter(L => kind.test(L.name) && L.share > least).sort((a, b) => a.h - b.h)[0])).find(Boolean) || flats[0];
   // (Laid over kilometres, one picture shows as a grid. So each ground lies in patches turned and sized differently, and
   // rock on the way its face looks, or it would be drawn out down it: more layers, as places of no other use.)
   const more = [],
@@ -86,6 +91,8 @@ export function landBeyond(map, M, sample, salt) {
       lay(L, l => ({ turn: (l.turn || 0) + 4, tile: (l.tile || 215) * 0.8 })),
       lay(L, l => ({ turn: (l.turn || 0) + 5.3, tile: (l.tile || 215) * 2.1, diffuse: l.diffuse.map(c => c * 0.97) }))
     ];
+  // (the hills behind a lake are seen whole, from far off: rock three times as large, or it would show as wallpaper)
+  const vast = M.water !== null && t.water.on && under > many * 0.01 ? [0, 1, 2, 3].map(k => lay(rock, l => ({ turn: k * TURN + 0.3, tilt: 0.9, tile: (l.tile || 215) * 4.3 }))) : null;
   const terrain = {
     ...t,
     layers: [...t.layers, ...more],
@@ -95,13 +102,14 @@ export function landBeyond(map, M, sample, salt) {
   const sorted = Float32Array.from(H).sort(),
     R = clamp((sorted[Math.floor(0.95 * (many - 1))] - sorted[Math.floor(0.05 * (many - 1))]) * KZ, 180, 640),
     W = M.water,
-    trees = map.objects.filter(o => /tree|palm|maple|pine|canopy/i.test(o.type.name)).length,
+    trees = map.objects.filter(o => /(?<!s)tree|palm|maple|(?<!s)pine|canopy/i.test(o.type.name)).length,
     rocks = map.objects.filter(o => /rock|crystal|boulder/i.test(o.type.name)).length;
   // the kinds of country it can have
   const pool = ['map', 'plain', 'ridge'];
   if (W !== null && under > many * 0.01) pool.push('lake', 'river');
   else pool.push('canyon');
-  if (steep > many * 0.03) pool.push('mesa');
+  // (tablelands are of dry country: among round green hills they are boxes)
+  if (steep > many * 0.03 && /desert|volcan/i.test(map.terrainType || '')) pool.push('mesa');
   if (trees > 60) pool.push('wood');
   if (/desert|volcan/i.test(map.terrainType || '') || flats.filter(L => SANDY.test(L.name)).length > 2) pool.push('dunes');
   if (rocks > 60) pool.push('rocks');
@@ -149,6 +157,80 @@ export function landBeyond(map, M, sample, salt) {
     return r;
   };
 
+  // The great lakes: on the side a pilot over the battle sees most of one from, and on another. In a lake's own terms `v`
+  // is away from the battle and `u` along its shore.
+  const G = BEYOND.lake,
+    lakes = [];
+  if (W !== null && t.water.on && under > many * 0.01) {
+    const sides = [];
+    for (let k = 0; k < 24; k++) {
+      const c = Math.cos((k * Math.PI) / 12),
+        s = Math.sin((k * Math.PI) / 12),
+        edge = Math.min(Math.abs(c) > 0.01 ? M.halfX / Math.abs(c) : Infinity, Math.abs(s) > 0.01 ? M.halfY / Math.abs(s) : Infinity),
+        side = { c, s, id: 0.37 * k, kind: 'lake', x: c * (edge + G.off + G.wide), y: s * (edge + G.off + G.wide), open: 0 };
+      // (how much of it is seen over the ground between, from a few places over the battle)
+      for (const from of [0, 0.35, 0.7])
+        for (const aside of [-0.3, 0, 0.3]) {
+          const at = edge * from,
+            x = at * c - aside * edge * s,
+            y = at * s + aside * edge * c,
+            eye = Math.max(M.height(x, y), W) + 260;
+          let up = -9;
+          for (let q = 1; q <= 14; q++) {
+            const g = ((edge - at) * q) / 14;
+            up = Math.max(up, (Math.max(M.height(x + g * c, y + g * s), W) - eye) / g);
+          }
+          side.open += clamp(((W - eye) / (edge - at + G.off + G.wide) - up) * 8, -1, 0.3);
+        }
+      sides.push(side);
+    }
+    sides.sort((a, b) => b.open - a.open || a.id - b.id);
+    lakes.push(sides[0]);
+    const other = sides.find(q => q.c * sides[0].c + q.s * sides[0].s < -0.3);
+    if (other) lakes.push(other);
+    for (const L of lakes) {
+      const liked = flats.filter(l => GREEN.test(l.name)),
+        soft = flats.filter(l => !ROCKY.test(l.name));
+      L.main = liked[0] || soft[0] || flats[0];
+      L.alt = soft[1] || flats[0];
+      L.third = flats[flats.length - 1];
+      L.ang = Math.atan2(L.s, L.c);
+    }
+  }
+  // How far (x, y) is from the middle of lake `L`, its shore being 1.
+  const lakeAt = (L, x, y) => {
+    const dx = x - L.x,
+      dy = y - L.y,
+      v = dx * L.c + dy * L.s,
+      u = dy * L.c - dx * L.s;
+    L.v = v / G.wide;
+    return Math.hypot(u / G.long, v / G.wide) + 0.2 * noise(x / 1150 + L.id, y / 1150) + 0.08 * noise(x / 380, y / 380 + L.id);
+  };
+  const lakeOf = (x, y) => (Math.max(Math.abs(x) - M.halfX, Math.abs(y) - M.halfY) > 200 ? lakes.find(L => lakeAt(L, x, y) < 2.1) : undefined);
+  // Lays them over the height `z` at (x, y): a deep bed, low banks towards the battle, and hills rising behind.
+  const withLakes = (x, y, z) => {
+    for (const L of lakes) {
+      const q = lakeAt(L, x, y);
+      if (q > 2.9) continue;
+      // (none of it over the battle's own ground)
+      const out = Math.max(Math.abs(x) - M.halfX, Math.abs(y) - M.halfY),
+        back = ss(-0.35, 0.45, L.v),
+        // (no two alike: their tops are laid out askew, broad and narrow by turns, some sharp and most of them round)
+        wx = x + 900 * noise(x / 2600 + 3, y / 2600 - L.id),
+        wy = y + 900 * noise(x / 2600 - L.id, y / 2600 + 8),
+        broad = ss(-0.3, 0.3, noise(x / 3100 + 17, y / 3100 + L.id)),
+        n = noise(wx / 1250 + L.id, wy / 1250) * (1 - broad) + noise(wx / 2300, wy / 2300 + L.id) * broad + 0.25 * noise(x / 520, y / 520),
+        round = 0.05 + 0.3 * ss(-0.35, 0.25, noise(x / 1900 - 7, y / 1900 + L.id)),
+        f = 1 - Math.sqrt(n * n + round * round) + round * 0.7,
+        hills = (G.hills[0] + (G.hills[1] - G.hills[0]) * ss(-0.6, 0.6, noise(wx / 1700 + 5, wy / 1700 + L.id))) * (0.4 + 0.6 * f * f) + 110 * noise(x / 430, y / 430) + 45 * noise(x / 190, y / 190),
+        bank = W + 16 + 26 * ss(1, 1.5, q) + 0.05 * R * (1 + noise(x / 700, y / 700)) * ss(1.05, 1.5, q),
+        land = bank + back * hills * ss(1, 1.92, q),
+        lake = W - 70 + (land - W + 70) * ss(0.93, 1.04, q);
+      z += (lake - z) * (1 - ss(1.9, 2.8, q)) * ss(-40, 460, out);
+    }
+    return z;
+  };
+
   // The height of region `r`'s country at (x, y).
   const low = W === null ? -Infinity : W + 34;
   const plain = (x, y) => 0.05 * R * noise(x / 900, y / 900) + 0.13 * R * noise(x / 2700 + 5, y / 2700) + 0.012 * R * noise(x / 170, y / 170);
@@ -167,7 +249,7 @@ export function landBeyond(map, M, sample, salt) {
       }
       case 'mesa': {
         const f = 0.72 * noise(x / 1500, y / 1500) + 0.28 * noise(x / 480 + 9, y / 480);
-        return Math.max(low, plain(x, y) * 0.7) + R * (0.55 * ss(0.07, 0.13, f) + 0.42 * ss(0.36, 0.42, f)) + 0.03 * R * noise(x / 260, y / 260);
+        return Math.max(low, plain(x, y) * 0.7) + R * (0.55 * ss(0.04, 0.17, f) + 0.42 * ss(0.33, 0.45, f)) + 0.03 * R * noise(x / 260, y / 260);
       }
       case 'canyon': {
         const c = Math.abs(noise(u / 1900, v / 1900) + 0.28 * noise(x / 560, y / 560));
@@ -233,6 +315,8 @@ export function landBeyond(map, M, sample, salt) {
     return z;
   };
   const regionAt = (x, y) => {
+    const L = lakeOf(x, y);
+    if (L) return L;
     about(x, y);
     return near[0];
   };
@@ -252,12 +336,21 @@ export function landBeyond(map, M, sample, salt) {
   // The map's cell whose texture the ground at (x, y) has, where it is this steep and this high.
   // `wetBy(d)`: whether there is water within about `d` of it.
   const cellAt = (x, y, sx, sy, z, wetBy) => {
-    if (Math.hypot(sx, sy) > 0.6 + 0.12 * noise(x / 110, y / 110)) return rock.faces[Math.abs(sx) > Math.abs(sy) ? (sx < 0 ? 1 : 3) : sy < 0 ? 0 : 2][noise(x / 260 + 5, y / 260) + 0.4 * noise(x / 90, y / 90) > 0 ? 1 : 0];
+    // (where the hills behind a lake are of the ground at their foot, it lies one way all over them: turned another way it is
+    // darker, and that far off each patch of it a square)
+    const behind = W !== null && z > W + 30 ? lakeOf(x, y) : null,
+      least = behind && behind.main.id === rock.id && behind.v > -0.2 ? 0.1 : 0.6;
+    if (Math.hypot(sx, sy) > least + 0.12 * noise(x / 110, y / 110)) {
+      const way = Math.abs(sx) > Math.abs(sy) ? (sx < 0 ? 1 : 3) : sy < 0 ? 0 : 2;
+      if (behind && behind.v > -0.2) return vast[way];
+      return rock.faces[way][noise(x / 260 + 5, y / 260) + 0.4 * noise(x / 90, y / 90) > 0 ? 1 : 0];
+    }
     if (W !== null && z < W + 70 && (z < W || wetBy(95 + 60 * noise(x / 130, y / 130)))) return shore.cell;
     about(x, y);
     // (the joins wander)
     let r = near[0];
     if (near.length > 1 && part[1] + 0.3 * noise(x / 190 + 4, y / 190) > part[0]) r = near[1];
+    r = lakeOf(x, y) || r;
     if (r.kind === 'map') {
       const dx = (x - r.x) / K / SRC_CELL,
         dy = (y - r.y) / K / SRC_CELL,
@@ -293,7 +386,7 @@ export function landBeyond(map, M, sample, salt) {
         if (Math.abs(x - r.x) + Math.abs(y - r.y) < BEYOND.size * 1.6 && regionAt(x, y) === r) each(x, y);
       }
   };
-  return { terrain, heightAt, cellAt, vary, made: c => own[c] > 0, regionAt, range, again, regionOf, kinds: pool };
+  return { terrain, beach: shore.cell, heightAt, cellAt, vary, made: c => own[c] > 0, regionAt, range, again, regionOf, lakes, withLakes, kinds: pool };
 }
 
 // What stands past the edges besides the map's own things again: `put(type, x, y, turn, size)` for each. By the kind of

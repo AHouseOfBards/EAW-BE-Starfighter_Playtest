@@ -29,7 +29,7 @@ import { sfFleetSpan } from './sffleet.js';
 import { noReinforcements } from './sfstats.js';
 import { DS_VARIANTS } from './sfmodes.js';
 import { squadSizeFor } from './sfdefs.js';
-import { GROUND_STAGES, GROUND_TARGET, RAID } from './sflandraid.js';
+import { flakShare, GROUND_STAGES, GROUND_TARGET, RAID, raidFor } from './sflandraid.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const live = u => !!u && !u.dead;
@@ -259,10 +259,7 @@ const DS_GUNS_FIELD = { capital: 'flagshipGuns', station: 'stationGuns' };
 // The tickets side `atk` starts a raid with.
 function dsMaxTickets(variant, atk, def) {
   // (a raid on a base has its own, by both sides)
-  if (variant === 'ground') {
-    const own = sfOwn(RAID.attackers);
-    return own?.[atk?.fleet?.identity]?.[def?.fleet?.identity] ?? own?.any ?? RAID.tickets;
-  }
+  if (variant === 'ground') return raidFor(RAID.attackers, atk, def) ?? RAID.tickets;
   return dsFor(atk, variant === 'station' ? 'stationTickets' : variant === 'convoy' ? 'convoyTickets' : 'tickets');
 }
 // The convoy's course bends no more than lets ships on the inside of a turn close up by this share of their spacing.
@@ -883,7 +880,7 @@ export const deepStrikeMethods = {
     const tune = dsTune();
     const { atk, def } = this.deepStrikeSides();
     if (target.isFighter && from.isFighter) return this.variant === 'convoy' && target.sfLoad !== undefined ? dsFor(atk, 'intercept') : 1;
-    if (target.isFighter && from.sfGround) return RAID.guns;
+    if (target.isFighter && from.sfGround) return flakShare();
     if (target.isFighter && from.sfCruiser && this.variant === 'convoy') return tune.escortGuns * dsFlakFalloff(from, target);
     if (target.isFighter) {
       const guns = dsFor(atk, DS_GUNS_FIELD[this.variant]) ?? tune.gunsScale;
@@ -939,7 +936,7 @@ export const deepStrikeMethods = {
     if (part && !part.alive) return 0;
     const strike = { ...dsTune().strike, ...dsTune().attackers?.[this.deepStrikeSides().atk?.fleet?.identity]?.strike };
     let pool = part ? target.hardpoints.reduce((n, h) => n + (h.destroyable ? h.maxHealth : 0), 0) : target.maxHealth,
-      share = target.sfGround ? RAID.stages[target.sfGround].strike : target.sfTransport ? strike.transport : target.sfCruiser ? (this.variant === 'convoy' ? strike.escort : strike.cruiser) : strike[this.variant];
+      share = target.sfGround ? RAID.stages[target.sfGround].strike / (raidFor(RAID.tough, this.deepStrikeSides().atk, this.deepStrikeSides().def) ?? 1) : target.sfTransport ? strike.transport : target.sfCruiser ? (this.variant === 'convoy' ? strike.escort : strike.cruiser) : strike[this.variant];
     if (systems) {
       pool = target.sfSystems.reduce((n, h) => n + h.maxHealth, 0);
       share = this.variant === 'station' && strike.stationSystems ? strike.stationSystems : strike.systems;

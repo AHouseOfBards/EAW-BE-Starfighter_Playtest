@@ -5,20 +5,24 @@
 import { meshHitNormal, landSolidOf } from './collmesh.js';
 import { SRC_CELL, landModelOf, noise } from './sfland.js';
 import { sowBeyond } from './sflandbeyond.js';
+import { fitOf, footOf, lean, lieOf } from './sflandseat.js';
 import { isLine, isTower, isWild, onWalls, towersOf } from './sflandcity.js';
 
 const DEG = Math.PI / 180;
-const PLANT = /tree|bush|fern|palm|maple|pine|cattail|weed|grass|grnd|groundcover|bamboo|canopy|shroom|tulip|plant|vine/i,
+// (a street light is no tree, nor a spine a pine)
+const PLANT = /(?<!s)tree|bush|fern|palm|maple|(?<!s)pine|cattail|weed|grass|grnd|groundcover|bamboo|canopy|shroom|tulip|plant|vine/i,
   ROCK = /rock|crystal|boulder/i,
   SOFT = /grass|grnd|groundcover|weed|fern|cattail|tulip|bush|vine/i;
 // How far past the battle's edge there are any.
 const PAST = 3200,
   TREES = 8000;
 const HOUSE = /ruin|tower|building|hut|house|dome|farm|vaporator|statue|obelisk/i;
-const TREE = /tree|palm|maple|pine|canopy/i;
+const TREE = /(?<!s)tree|palm|maple|(?<!s)pine|canopy/i;
 // More of the plants and small rocks, as the ground is spread out: how many more of each, and how far round it.
 const MORE = 3,
   MORE_AT = [90, 330];
+// The most things there are within reach of a battle, but for the map's own.
+const MOST = 13000;
 // A thing is solid unless it is a soft plant or reaches no higher than this over the ground (units).
 const LEAST = 9;
 // Those no taller than this AI craft fly over (walls and city blocks, too long to go round, are), the others round.
@@ -32,10 +36,11 @@ function steep(land, x, y) {
 }
 const cleared = (land, x, y) => land.pads.some(p => (x - p.x) ** 2 + (y - p.y) ** 2 < (p.r + 30) ** 2);
 
-// Which of the map's objects stand about as scenery.
+// Which of the map's objects stand about as scenery (Thrawn's Revenge has half of its own as W_Props_Defunct).
 export function isThing(T) {
-  if (!/^Prop/i.test(T.tag) || /Story/i.test(T.tag) || !T.has('Land_Model_Name') || T.behaviors().has('MARKER') || T.bool('Is_Marker')) return false;
-  return !/spawn|reflection|lightbeam|sound|skydome|cin_/i.test(T.name);
+  if (!/^(W_)?Prop/i.test(T.tag) || /Story/i.test(T.tag) || !T.has('Land_Model_Name') || T.behaviors().has('MARKER') || T.bool('Is_Marker')) return false;
+  // (a slide of rocks is made aslant, for the face of the one cliff it lay on; the falls are left out: isSheet)
+  return !/spawn|reflection|lightbeam|sound|skydome|cin_|slide|waterfall/i.test(T.name);
 }
 
 // A piece of a brook or a small fall, nothing but a sheet of moving water: the ground is spread out under them and leaves
@@ -92,7 +97,16 @@ function placesOf(land, modelOf) {
         far = Math.max(Math.abs(p.x) - land.halfX, Math.abs(p.y) - land.halfY) > PAST;
       if (own && far) continue;
       if (cleared(land, p.x, p.y)) continue;
-      const z = land.heightAt(p.x, p.y);
+      let z = land.heightAt(p.x, p.y);
+      // (the shores are cut back: what the map has growing at the water's edge grows at the new one)
+      if (own && !city && land.water !== null && z < land.water - 3 && PLANT.test(name) && !TREE.test(name))
+        for (let r = 30; r <= 210 && z < land.water - 3; r += 30)
+          for (let a = 0; a < 8 && z < land.water - 3; a++) {
+            const x = p.x + Math.cos((a * Math.PI) / 4) * r,
+              y = p.y + Math.sin((a * Math.PI) / 4) * r,
+              g = land.heightAt(x, y);
+            if (g > land.water - 3 && !cleared(land, x, y)) [p.x, p.y, z] = [x, y, g];
+          }
       if (city) {
         // (only what stands in the map's own streets, clear of the grid's)
         const r = isLine(T) ? 34 : 0;
@@ -109,10 +123,11 @@ function placesOf(land, modelOf) {
         }
         if (gone || !beside || (grows && Math.abs(land.heightAt(p.x + 30, p.y) - land.heightAt(p.x - 30, p.y)) + Math.abs(land.heightAt(p.x, p.y + 30) - land.heightAt(p.x, p.y - 30)) > 4)) continue;
       }
-      if (!own && land.water !== null && z < land.water + 4) continue;
+      // (nor in the water, but for what the map has growing at its edge)
+      if (land.water !== null && z < land.water + (!own ? 4 : TREE.test(name) ? 1 : grows ? -4 : -Infinity)) continue;
       // (nothing lies on a cliff's face)
       if (fill && !city && steep(land, p.x, p.y) > most) continue;
-      out.push({ type: T, name, x: p.x, y: p.y, z: z + lift, rot: o.rot, scale, long: piece || (city && isLine(T)) ? land.opts.ground : 1, grows, far });
+      out.push({ type: T, name, x: p.x, y: p.y, z: z + lift, rot: o.rot, scale, long: piece || (city && isLine(T)) ? land.opts.ground : 1, grows, far, lift, own, loose: !city });
       if (!fill) continue;
       for (let k = 0; k < MORE; k++) {
         // (the same ones every time, by where the map has it)
@@ -123,7 +138,7 @@ function placesOf(land, modelOf) {
           g = land.heightAt(x, y);
         if (cleared(land, x, y) || (land.water !== null && g < land.water + 4)) continue;
         if (Math.abs(g - z) > r * 0.8 || steep(land, x, y) > most) continue;
-        out.push({ type: T, name, x, y, z: g + lift, rot: [o.rot[0], o.rot[1], o.rot[2] + a * 57], scale, far });
+        out.push({ type: T, name, x, y, z: g + lift, rot: [o.rot[0], o.rot[1], o.rot[2] + a * 57], scale, far, lift, loose: true });
       }
     }
   }
@@ -151,7 +166,7 @@ function placesOf(land, modelOf) {
     sowBeyond(land, classes, PAST, TREES, ({ o, T, name }, x, y, turn, size, house = false) => {
       const z = land.heightAt(x, y);
       if ((land.water !== null && z < land.water + 4) || steep(land, x, y) > (house ? 0.4 : TREE.test(name) ? 0.8 : 0.5)) return;
-      out.push({ type: T, name, x, y, z: z - (house ? 3 : 0), rot: [o.rot[0], o.rot[1], turn], scale: T.num('Scale_Factor', 1) * (o.scale || 1) * size, far: Math.max(Math.abs(x) - land.halfX, Math.abs(y) - land.halfY) > PAST });
+      out.push({ type: T, name, x, y, z: z - (house ? 3 : 0), rot: [o.rot[0], o.rot[1], turn], scale: T.num('Scale_Factor', 1) * (o.scale || 1) * size, loose: true, far: Math.max(Math.abs(x) - land.halfX, Math.abs(y) - land.halfY) > PAST });
     });
   }
   if (city) {
@@ -198,7 +213,7 @@ function placed(o) {
     X = [c * e, c * f, -d],
     Y = [b * d * e - a * f, b * d * f + a * e, b * c],
     Z = [a * d * e + b * f, a * d * f - b * e, a * c],
-    A = [Y, X.map(v => -v), Z],
+    A = o.lean ? lean([Y, X.map(v => -v), Z], ...o.lean) : [Y, X.map(v => -v), Z],
     s = o.scale,
     // (`long`: a wall drawn out along itself)
     S = [s, s, s],
@@ -219,6 +234,32 @@ function placed(o) {
   return { m, inv };
 }
 
+// How far a thing of height `tall` may be let into the ground to have all its foot on it (units).
+const deepOf = (o, tall) => (TREE.test(o.name) ? 6 + 0.25 * tall : o.grows || PLANT.test(o.name) || ROCK.test(o.name) ? 3 + 0.55 * tall : 3 + 0.1 * tall);
+const HANG = 0.8;
+// Sets `o`, a thing of the map's whose shape is `shape`, to the ground: false where nothing would make it fit.
+function seat(land, o, shape) {
+  if (!shape || !footOf(shape).at.length) return true;
+  const tall = footOf(shape).tall * o.scale,
+    wide = footOf(shape).wide * o.scale * (o.long || 1),
+    grows = PLANT.test(o.name) || ROCK.test(o.name);
+  // (low things, and pieces of a pipe or a wall, lie along the ground; trees, houses and what the map has in its water
+  // stand up)
+  const wet = o.own && !grows && !(o.long > 1) && land.water !== null && land.heightAt(o.x, o.y) < land.water - 8;
+  if (wide > 3 && !wet && !TREE.test(o.name) && (grows ? tall < 1.6 * wide : o.long > 1 || tall < 9 || (tall < 60 && tall < 0.25 * wide))) {
+    const [p, q] = lieOf(land, shape, placed(o).m),
+      l = Math.hypot(p, q),
+      // (what is built, no more than a road goes up)
+      most = grows ? 0.75 : 0.3,
+      k = l > most ? most / l : 1;
+    if (l > 0.01) o.lean = [p * k, q * k];
+  }
+  const { gap, sunk } = fitOf(land, shape, placed(o).m),
+    drop = Math.max(0, gap - HANG);
+  o.z -= drop;
+  return wet || drop === 0 || sunk + drop - footOf(shape).deep * o.scale - Math.max(0, -(o.lift || 0)) <= deepOf(o, tall) * (o.own ? 1.5 : 1);
+}
+
 // Stands everything on `land`, whose raid's base is chosen: land.things. `modelOf` gives a model file's data (model.js
 // getModelData), loaded before.
 export function standThings(land, modelOf) {
@@ -226,6 +267,11 @@ export function standThings(land, modelOf) {
     solid = [],
     skyline = [],
     cells = new Map();
+  const axisOf = (o, shape) => {
+    if (!(o.long > 1) || !shape) return;
+    const s = [0, 1].map(k => shape.box[k + 3] - shape.box[k]);
+    o.axis = s[0] > s[1] * 1.5 ? 0 : s[1] > s[0] * 1.5 ? 1 : -1;
+  };
   // (`shape` for something in another state than new: a building's wreck, which is drawn by sflanddress.js)
   const put = (o, shape = null) => {
     const file = landModelOf(o.type, land.source),
@@ -233,10 +279,8 @@ export function standThings(land, modelOf) {
     if (!data) return;
     const wreck = !!shape;
     shape ||= landSolidOf(data);
-    if (o.long > 1 && shape) {
-      const s = [0, 1].map(k => shape.box[k + 3] - shape.box[k]);
-      o.axis = s[0] > s[1] * 1.5 ? 0 : s[1] > s[0] * 1.5 ? 1 : -1;
-    }
+    axisOf(o, shape);
+    if (o.loose && !o.far && !seat(land, o, shape)) return;
     const { m, inv } = placed(o);
     if (o.far) {
       skyline.push({ type: o.type, file, x: o.x, y: o.y, scale: o.scale, m });
@@ -270,7 +314,30 @@ export function standThings(land, modelOf) {
         c.top = Math.max(c.top, top);
       }
   };
-  for (const o of placesOf(land, modelOf)) put(o);
+  let all = placesOf(land, modelOf);
+  // (no more plants than a page can draw: of those the map has not itself, an even share)
+  const added = o => o.loose && !o.own && !o.far,
+    many = all.filter(added).length,
+    room = Math.max(0, MOST - all.filter(o => !added(o) && !o.far).length);
+  if (many > room) {
+    let n = 0;
+    all = all.filter(o => !added(o) || Math.floor((++n * room) / many) > Math.floor(((n - 1) * room) / many));
+  }
+  // (the ground is made level for the map's buildings first, where it is not, or has them out where that would cut a cliff)
+  for (const o of all) {
+    const shape = o.loose && o.own && !o.grows && !(o.long > 1) && landSolidOf(modelOf(landModelOf(o.type, land.source)));
+    if (!shape) continue;
+    const tall = footOf(shape).tall * o.scale,
+      wide = footOf(shape).wide * o.scale;
+    if (tall < 9 || tall < 0.25 * wide || wide < 6 || wide > 330) continue;
+    const { gap, sunk } = fitOf(land, shape, placed(o).m),
+      off = gap + sunk - footOf(shape).deep * o.scale;
+    if (off > deepOf(o, tall) && off < 130) land.level(o.x, o.y, wide + 50, false);
+  }
+  for (const o of all) {
+    if (o.loose && o.own && !o.grows) o.z = land.heightAt(o.x, o.y) + o.lift;
+    put(o);
+  }
 
   let turn = 0;
   const n = { x: 0, y: 0, z: 1 };

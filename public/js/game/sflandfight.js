@@ -43,10 +43,13 @@ export function vehiclesOf(faction, wide = false) {
   const F = String(faction || '').toUpperCase(),
     names = new Set();
   for (const t of db.types.values()) if (t.tag === 'GroundCompany' && t.list('Affiliation').some(a => a.toUpperCase() === F)) for (const n of t.list('Company_Units')) names.add(n.toUpperCase());
-  return [...names]
+  const all = [...names]
     .map(n => db.type(n))
     .filter(t => t && t.tag === 'GroundVehicle' && t.has('Land_Model_Name') && !t.bool('Is_Named_Hero') && !/dummy/i.test(t.name) && !t.list('CategoryMask').some(c => (wide ? /^(air.*|landhero|infantry|structure|speeder)$/i : /^(air|landhero|infantry)$/i).test(c.trim())) && gunOf(t, wide))
     .sort((a, b) => (a.name < b.name ? -1 : 1));
+  // (what any side can hire from pirates is nobody's own)
+  const own = all.filter(t => !/pirate|_P$|hutt|mercenary/i.test(t.name));
+  return own.length > 1 ? own : all;
 }
 const gunOf = (t, wide) => {
   const own = t.list('Projectile_Types').map(n => db.type(n));
@@ -183,14 +186,14 @@ export class LandFight {
     const walkers = sides.filter(s => s.tall.length);
     for (const s of walkers.slice(0, 1)) {
       const row = any(s.tall);
-      for (let k = 0; k < 60; k++) {
+      for (let k = 0; k < 160; k++) {
         const w = Math.floor(rnd() * 4),
           along = (rnd() * 2 - 1) * 0.6,
           past = 260 + 260 * rnd(),
           x = w < 2 ? (w ? 1 : -1) * (land.halfX + past) : along * land.halfX,
           y = w < 2 ? along * land.halfY : (w === 2 ? 1 : -1) * (land.halfY + past),
           h = w < 2 ? Math.PI / 2 : 0;
-        if (![-300, -150, 0, 150, 300].every(d => fits(land, x + Math.cos(h) * d, y + Math.sin(h) * d, 40, 0.3) && !land.things.near(x + Math.cos(h) * d, y + Math.sin(h) * d, land.heightAt(x + Math.cos(h) * d, y + Math.sin(h) * d) + 15, 30))) continue;
+        if (![-300, -150, 0, 150, 300].every(d => fits(land, x + Math.cos(h) * d, y + Math.sin(h) * d, 40, k < 110 ? 0.14 : 0.24) && !land.things.near(x + Math.cos(h) * d, y + Math.sin(h) * d, land.heightAt(x + Math.cos(h) * d, y + Math.sin(h) * d) + 15, 30))) continue;
         const u = await this.stand(row, x, y, h, true);
         if (!u) break;
         const move = await this.walkOf(row.file);
@@ -221,23 +224,34 @@ export class LandFight {
     holder.add(inst.root);
     holder.scale.setScalar(row.k);
     this.root.add(holder);
-    const u = { row, inst, holder, obj: holder, visualRadius: Math.max(row.long, row.up), x, y, heading, x0: x, y0: y };
+    const u = { row, inst, holder, obj: holder, visualRadius: Math.max(row.long, row.up), x, y, heading, x0: x, y0: y, tall };
     this.seat(u);
     this.crews.push(u);
     return u;
   }
 
+  // It lies on the ground under the whole of it, no part in the air; a walker stands upright, its feet in the ground.
   seat(u) {
     const { land } = this,
-      n = (this.n ||= { x: 0, y: 0, z: 1 });
-    land.normalAt(u.x, u.y, n);
-    if (u.walk) (n.x = n.y = 0), (n.z = 1);
-    const up = (this.up ||= new THREE.Vector3()).set(n.x, n.y, n.z);
-    u.holder.position.set(u.x, u.y, land.heightAt(u.x, u.y));
+      r = u.walk || u.tall ? Math.min(16, u.row.up * 0.25) : u.row.long * 0.4,
+      c = Math.cos(u.heading) * r,
+      s = Math.sin(u.heading) * r,
+      at = (a, b) => land.heightAt(u.x + a * c - b * s, u.y + a * s + b * c),
+      z = land.heightAt(u.x, u.y),
+      [f, k, l, t] = [at(1, 0), at(-1, 0), at(0, 1), at(0, -1)],
+      up = (this.up ||= new THREE.Vector3(0, 0, 1)).set(0, 0, 1);
+    let low = Math.min(z, f, k, l, t);
+    if (!(u.walk || u.tall)) {
+      const along = (f - k) / 2,
+        aside = (l - t) / 2;
+      up.set(-(along * c - aside * s) / (r * r), -(along * s + aside * c) / (r * r), 1).normalize();
+      low = Math.min(z, (f + k) / 2, (l + t) / 2);
+    }
+    u.holder.position.set(u.x, u.y, low);
     u.holder.quaternion
       .setFromUnitVectors((this.Z ||= new THREE.Vector3(0, 0, 1)), up)
       .multiply((this.q ||= new THREE.Quaternion()).setFromAxisAngle(this.Z, u.heading + Math.PI / 2));
-    u.z = u.holder.position.z;
+    u.z = low;
   }
 
   async wreck(row, x, y, rnd) {
