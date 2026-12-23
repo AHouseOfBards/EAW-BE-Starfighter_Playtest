@@ -28,7 +28,7 @@ const FRAG = `
   vec2 ripple(vec4 h, vec3 n) {
     if (h.w < 0.0) return vec2(0.0);
     float s = length(h.xyz), d = distance(n, h.xyz / s), k = 1.0 - h.w, e = 1.0 - k * k, w = 0.008 + 0.05 * s;
-    return vec2((bump((d - s * e) / w) + 0.6 * bump((d - s * e * 0.62) / w)) * k + 1.2 * bump(d / (s * 0.16)) * k * k * k, bump(d / (s * 0.9)) * k);
+    return vec2((bump((d - s * e) / w) + 0.6 * bump((d - s * e * 0.62) / w)) * k + 0.8 * bump(d / (s * 0.2)) * k * k * k, bump(d / (s * 0.9)) * k);
   }
   void main() {
     float t = look.x, weak = look.z, fall = look.w, lit = look.y * mix(1.0, 0.5 + 0.5 * unsteady(t * 9.0), weak);
@@ -55,7 +55,7 @@ const FRAG = `
     }
     float burn = fall * 1.55 - 0.5 * (1.0 - n.z) - 0.9 * a1 * a1 - 0.08, edge = fall > 0.0 ? 1.6 * exp(-abs(burn) * 9.0) + 1.1 * exp(-fall * 8.0) : 0.0;
     a = (fall > 0.0 && burn > 0.0 ? 0.0 : a) + edge * (0.35 + net * 0.6);
-    a = clamp(a * lit * (s < 0.0 ? 0.5 : 1.0) + hit.x * 0.75, 0.0, 0.94);
+    a = clamp(a * lit * (s < 0.0 ? 0.5 : 1.0) + min(hit.x, 1.0) * 0.6, 0.0, 0.94);
     vec3 c = mix(tint, vec3(0.82, 0.95, 1.0), clamp(net * (0.2 + 0.35 * f) + rim * f * 0.55 + foot * 0.45 + hit.x + edge * 0.7, 0.0, 1.0));
     gl_FragColor = vec4(c * a, a);
   }`;
@@ -156,9 +156,14 @@ export class BaseShield {
   // A shot, or a craft, met it at (x, y, z): a ripple as wide as what hit it is strong.
   splash(x, y, z, size = 10) {
     const D = this.land.dome,
-      h = this.hits[this.next++ % HITS],
       l = Math.hypot(x - D.x, y - D.y, z - D.z) || 1,
-      s = Math.min(0.75, 0.06 + size * 0.0035);
+      // (a gun's every shot the same: only what blows up on it makes a large one)
+      s = size > 40 ? Math.min(0.6, 0.12 + size * 0.0022) : 0.085,
+      // (shots that land together make one)
+      same = this.hits.find(h => h.at.w >= 0 && h.at.w < 0.45 && Math.abs(h.size - s) < 0.01 && Math.hypot(h.at.x / s - (x - D.x) / l, h.at.y / s - (y - D.y) / l, h.at.z / s - (z - D.z) / l) < s * 0.8);
+    if (same) return;
+    const h = this.hits[this.next++ % HITS];
+    h.size = s;
     h.at.set(((x - D.x) / l) * s, ((y - D.y) / l) * s, ((z - D.z) / l) * s, 0);
     h.life = RIPPLE * (0.7 + s);
   }

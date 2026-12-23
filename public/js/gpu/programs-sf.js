@@ -126,7 +126,7 @@ fn bump(x: f32) -> f32 { return exp(-x * x); }
 fn ripple(h: vec4f, n: vec3f) -> vec2f {
   if (h.w < 0.0) { return vec2f(0.0); }
   let s = length(h.xyz); let d = distance(n, h.xyz / s); let k = 1.0 - h.w; var e = 1.0 - k * k; let w = 0.008 + 0.05 * s;
-  return vec2f((bump((d - s * e) / w) + 0.6 * bump((d - s * e * 0.62) / w)) * k + 1.2 * bump(d / (s * 0.16)) * k * k * k, bump(d / (s * 0.9)) * k);
+  return vec2f((bump((d - s * e) / w) + 0.6 * bump((d - s * e * 0.62) / w)) * k + 0.8 * bump(d / (s * 0.2)) * k * k * k, bump(d / (s * 0.9)) * k);
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let t = D.look.x; let weak = D.look.z; let fall = D.look.w; let lit = D.look.y * mix(1.0, 0.5 + 0.5 * unsteady(t * 9.0), weak);
@@ -152,7 +152,7 @@ fn ripple(h: vec4f, n: vec3f) -> vec2f {
   }
   let burn = fall * 1.55 - 0.5 * (1.0 - n.z) - 0.9 * a1 * a1 - 0.08; let edge = select(0.0, 1.6 * exp(-abs(burn) * 9.0) + 1.1 * exp(-fall * 8.0), fall > 0.0);
   a = select(a, 0.0, fall > 0.0 && burn > 0.0) + edge * (0.35 + net * 0.6);
-  a = clamp(a * lit * select(1.0, 0.5, s < 0.0) + hit.x * 0.75, 0.0, 0.94);
+  a = clamp(a * lit * select(1.0, 0.5, s < 0.0) + min(hit.x, 1.0) * 0.6, 0.0, 0.94);
   let c = mix(D.tint, vec3f(0.82, 0.95, 1.0), clamp(net * (0.2 + 0.35 * f) + rim * f * 0.55 + foot * 0.45 + hit.x + edge * 0.7, 0.0, 1.0));
   return vec4f(c * a, a);
 }

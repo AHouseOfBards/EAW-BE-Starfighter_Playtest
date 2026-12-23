@@ -98,6 +98,9 @@ function raid(attacker, defender, options) {
 }
 const kill = (w, u) => w.damage(u, u.maxHealth * 10 + 99999, { shields: false });
 
+// (a raid on a ground base needs its land: test-sf-ground-raid.mjs)
+const SPACE_TARGETS = Object.keys(DS_VARIANTS).filter(k => k !== 'ground');
+
 // 1. The targets: a lone, heavier Flagship, or the Tech 5 Starbase drawn at its real size, for every faction.
 for (const fac of ['Rebel', 'Empire', 'Underworld']) {
   const cap = raid('Rebel', fac, { variant: 'capital' });
@@ -589,7 +592,7 @@ for (const fac of ['Rebel', 'Empire', 'Underworld']) {
   assert(!s.sf.dsCourse && s.def.target.x === sx, 'a Starbase stays where it is');
 }
 // 9. Launches are clear of hulls and of the enemy, wherever the target has got to.
-for (const variant of Object.keys(DS_VARIANTS)) {
+for (const variant of SPACE_TARGETS) {
   const r = raid('Rebel', 'Empire', { variant });
   for (let k = 0; k < 6; k++) {
     r.run(8);
@@ -607,7 +610,7 @@ for (const variant of Object.keys(DS_VARIANTS)) {
 
 // 10. Each side's commander: about two thirds of the squadrons hold the objective's area on a leash that follows it and
 // the rest roam; bombers are always answered and escorted; nobody gives orders to a squadron a person flies.
-for (const variant of Object.keys(DS_VARIANTS)) {
+for (const variant of SPACE_TARGETS) {
   const r = raid('Rebel', 'Empire', { variant }),
     { sf, w, atk, def } = r;
   sf.eventTimer = 1e6;
@@ -698,7 +701,7 @@ for (const variant of Object.keys(DS_VARIANTS)) {
 }
 
 // 11. The sides start well apart, with time to get ready.
-for (const variant of Object.keys(DS_VARIANTS)) {
+for (const variant of SPACE_TARGETS) {
   const r = raid('Rebel', 'Empire', { variant });
   const at = u => (u.hyper && !u.hyper.out ? { x: u.hyper.tx, y: u.hyper.ty } : u);
   const of = st => st.aiFighters.flatMap(q => q.fighters.filter(f => !f.dead)).map(at);

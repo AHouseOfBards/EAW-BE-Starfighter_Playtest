@@ -191,9 +191,9 @@ export class LandDress {
         own = !!w.inst.alts?.[s.alt] && s.alt > 0;
       w.holder.visible = own;
       if (s.unit?.model) s.unit.model.root.visible = !own;
-      if (s.unit && !s.unit.sfOwnFx) {
+      if (s.unit && !s.unit.ownFx) {
         // (their fire and smoke come from here, by how damaged they are)
-        s.unit.sfOwnFx = true;
+        s.unit.ownFx = true;
         if (s.unit.proxies) s.unit.proxies = s.unit.proxies.filter(p => !p.damage);
       }
       const at = s.gone ? 3 : s.alt;
