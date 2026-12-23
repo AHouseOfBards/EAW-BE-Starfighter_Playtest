@@ -371,5 +371,32 @@ export const SHIP_GUN_FIT = {
     "station:Skirmish_Underworld_Starbase_Lv5": 19.6645,
     "transport:Gallofree_Transport": 1.0665,
     "transport:Transport_Action_VI": 0.1684
+  },
+  "3689306867": {
+    "corvette:CR-90_Corvette_Unit": 0.3683,
+    "corvette:Crusader_Gunship_Unit": 0.335,
+    "corvette:DP-20_Corvette_Unit": 0.3683,
+    "corvette:Interceptor_IV_Corvette_Unit": 0.5983,
+    "corvette:Lancer_Corvette_Unit": 0.3683,
+    "corvette:Vigil_Corvette_Unit": 0.4323,
+    "cruiser:Vengeance_Destroyer": 0.192,
+    "cruiser:Victory_Destroyer_MK_I": 2.9676,
+    "flagship:Hutt_Capital_Chelandion": 0.6916,
+    "flagship:Kedalbe_Battleship": 0.9715,
+    "frigate:Acclamator_E": 1.1749,
+    "frigate:Arquitens_E": 1.1761,
+    "frigate:CR-90_Corvette_Unit": 0.765,
+    "frigate:Crusader_Gunship_Unit": 0.683,
+    "frigate:DP-20_Corvette_Unit": 1.0598,
+    "frigate:Hammerhead_Frigate_U": 7.7224,
+    "frigate:Interceptor_III_Corvette_Unit": 1.1749,
+    "frigate:Interceptor_IV_Corvette_Unit": 1.1749,
+    "frigate:Lancer_Corvette_Unit": 0.744,
+    "frigate:Marauder_Corvette_Unit": 1.5847,
+    "frigate:Vigil_Corvette_Unit": 1.1749,
+    "frigate:Vindicator_Cruiser": 3.9766,
+    "raider:DP-20_Corvette_Unit": 0.2411,
+    "raider:Interceptor_IV_Corvette_Unit": 0.2865,
+    "raider:Vigil_Corvette_Unit": 0.2411
   }
 };

@@ -184,6 +184,7 @@ const CRAFT = {
   N_KIHRAXZ_B: 'zann_pirate',
   U_SCURRG: 'zann_pirate',
   U_STARVIPER: 'zann_starviper',
+  XIZOR_VIRAGO: 'zann_starviper',
   XIZOR_STAR_VIPER: 'zann_starviper',
   U_SKIPRAY: 'zann_skipray',
   U_RIHKXYRK: 'zann_pirate'
