@@ -64,6 +64,7 @@ function plan(u, h) {
     fy = Math.sin(h.h),
     way = out ? 1 : -1;
   return {
+    model: u.model,
     T,
     ta,
     va,
@@ -87,7 +88,8 @@ function plan(u, h) {
 export function slipOf(u) {
   const h = u.hyper;
   if (!h || u.isSquad) return null;
-  if (h.slip === undefined) h.slip = u.world?.starfighterMode && slipspace() ? plan(u, h) : null;
+  // (worked out again if its model comes late: the size is the model's)
+  if (h.slip === undefined || (h.slip && h.slip.model !== u.model)) h.slip = u.world?.starfighterMode && slipspace() ? plan(u, h) : null;
   return h.slip;
 }
 
@@ -138,10 +140,10 @@ export function slipRide(u) {
   return left > 0 ? 0.72 + 0.28 * Math.min(1, left / 50) : 0.64 * Math.max(0, 1 + left / 22);
 }
 
-// Whether a place on (or at) ship u is behind its portal.
-export function slipHides(u, x, y) {
+// Whether a place on (or at) ship u is behind its portal, or less than `near` in front of it.
+export function slipHides(u, x, y, near = 0) {
   const S = u.hyper ? slipOf(u) : null;
-  return !!S && (x - S.x) * S.nx + (y - S.y) * S.ny < 0;
+  return !!S && (x - S.x) * S.nx + (y - S.y) * S.ny < near;
 }
 const _at = { x: 0, y: 0, z: 0 };
 export const slipHidesPart = hp => !!hp.unit?.hyper && !!slipOf(hp.unit) && slipHides(hp.unit, hp.worldPos(_at).x, _at.y);

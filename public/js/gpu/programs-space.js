@@ -393,7 +393,7 @@ fn band(x: f32, z: f32, t: f32) -> f32 {
   let z = v.vUv.y;
   let t = D.uTime;
   let left = 1.0 - clamp((1.0 - D.uHyper) / 0.28, 0.0, 1.0);
-  if (D.uHyper < 0.68 || (t >= 0.0 && z * 620.0 - 25.0 > 9.0 + 85.0 * left + 500.0 * left * left * left)) { discard; }
+  if (D.uHyper < 0.68 || (t >= 0.0 && z * 620.0 - 25.0 > 25.0 + 69.0 * left + 500.0 * left * left * left)) { discard; }
   let u = v.vUv.x + z * 0.12 + t * 0.012 + 0.05 * tunNoiseP(vec2f(v.vUv.x * 4.0, z * 1.5 - t * 0.3), 4.0);
   let bands = smoothstep(vec3f(0.38), vec3f(0.8), vec3f(band(u - 0.014, z, t), band(u, z, t), band(u + 0.014, z, t)));
   let ahead = z * z;
@@ -420,7 +420,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
   let left = 1.0 - clamp((1.0 - D.uHyper) / 0.28, 0.0, 1.0);
-  let away = select(593.0, 8.0 + 85.0 * left + 500.0 * left * left * left, i.position.z < 0.0);
+  let away = select(593.0, 24.0 + 69.0 * left + 500.0 * left * left * left, i.position.z < 0.0);
   let r = min((125.0 - 0.1403 * (away + 25.0)) * 1.04, away * 2.6 + 2.0);
   o.vUv = i.position.xy / 42.0;
   o.vTan = select(-1.0, r / away, i.position.z < 0.0);

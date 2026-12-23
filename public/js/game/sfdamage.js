@@ -31,7 +31,7 @@ const SMOKE_PX = 2.5; // and one smaller than this without smoke
 // the hull faces there in the model's space, either way out. A scorch lies on the hull under it; tongues leap from it one
 // after another, each torn off as the next comes; its smoke rolls out and astern in a long plume.
 function flame(u, x, y, z, size, p, now, px, fx, e, m0, m1, m2) {
-  if (u.hyper && slipHides(u, x, y)) return; // (behind its slipspace portal)
+  if (u.hyper && slipHides(u, x, y, size * 1.2)) return; // (behind its slipspace portal, or would reach through it)
   let nx = e[0] * m0 + e[4] * m1 + e[8] * m2,
     ny = e[1] * m0 + e[5] * m1 + e[9] * m2,
     nz = e[2] * m0 + e[6] * m1 + e[10] * m2;
@@ -99,10 +99,13 @@ function flame(u, x, y, z, size, p, now, px, fx, e, m0, m1, m2) {
       back = size * 8 * a * a,
       wide = size * 1.3 * a;
     // (lit by the fire at its foot, then grey)
-    const warm = Math.max(0, 1 - a * 5);
+    const warm = Math.max(0, 1 - a * 5),
+      sx = x + nx * out + wx * back + ax * r1 * wide + bx * r2 * wide,
+      sy = y + ny * out + wy * back + ay * r1 * wide + by * r2 * wide;
+    if (u.hyper && slipHides(u, sx, sy, size * (0.3 + 1.2 * a))) continue;
     smoke.add(
-      x + nx * out + wx * back + ax * r1 * wide + bx * r2 * wide,
-      y + ny * out + wy * back + ay * r1 * wide + by * r2 * wide,
+      sx,
+      sy,
       z + nz * out + bz * r2 * wide + size * 0.6 * a,
       size * (0.6 + 2.4 * a),
       0.36 + 0.4 * warm,
