@@ -270,11 +270,7 @@ Optional fields of a row, for Fleet Battle:
   Battle). Keep each list to one class and usually one to four ships.
 - **`roles.raider`** picks Flash Action's raiders and **`roles.line`** Fleet Battle's smallest line ship. Without
   them, the first and last corvette are used. The offer check doesn't check either, so make sure both exist.
-- **Corvettes in Fleet Battle.** `corvetteSplit()` in `sffleet.js` takes every ship in `corvette` and `escortFrigate`
-  whose `CategoryMask` includes `Corvette` and ranks them by `Max_Speed` times `Max_Rate_Of_Turn`, within that
-  faction. The nimblest half, and any that tie with it, roam the battle and make the focus-fire runs. The rest hold a
-  course. Check the result against what each ship is: a CR90 or Raider should roam, and a Tartan or Hammerhead should
-  hold. Flash Action and Deep Strike use the slots as written.
+- **Corvettes in Fleet Battle.** Each has one job. A roaming one flies about the battle and makes the focus-fire runs. A holding one flies a course with the fleet. `corvetteJobs()` in `sffleet.js` takes every ship in `corvette`, and each in `escortFrigate` whose `CategoryMask` includes `Corvette`, and ranks them by `Max_Speed` times `Max_Rate_Of_Turn` within that faction. A ship with at least 85% of the best score roams, and the others hold. If all are that nimble, the row's `line` ship holds. Check the result against what each ship is: a CR90 or Raider roams, and a Tartan, Hammerhead or Marauder holds. Where the mod's numbers say otherwise, name the ship in `roles`: `roam: [...]` or `hold: [...]`. Run `tools/test-sf-corvettes.mjs`. Flash Action and Deep Strike use the slots as written.
 - **The slot decides which losses a ship can take** in Fleet Battle (`LOSS_BUDGET` in `sffleetbattle.js`) and which
   class it is matched to ([section 7](#7-balance-the-ships)).
 - **`short`** is the row's shorter name for the HUD, such as `Separatists`.
@@ -476,9 +472,11 @@ shells, 2 plasma. `backdropSpread` sets the background battle further off for a 
 | Problem | What happens | Fix |
 |---|---|---|
 | A gun's sound is a voice line (HR's Sabre names its attack call) | It is dropped: events marked as voice, and samples in a `Voice` folder or ending `_ENG.wav` | `gunSounds` |
-| A gun names no sound, or one the mod doesn't have | A craft's gun takes the source's `gunSounds`, first match by shot name. A ship's gun stays silent. | `gunSounds: [[/SHOT/i, 'Unit_Ion_Fire']]` |
+| A gun names no sound, or one the mod doesn't have | A craft's gun takes the source's `gunSounds`, first match by shot name. A ship's gun takes another gun's of its kind (`sfShipSound()`). Helper guns that only aim stay silent. | `gunSounds: [[/SHOT/i, 'Unit_Ion_Fire']]` |
 | The event exists but its sample files don't | Silence | Check that each sample file exists in the mod or the base game. |
 | A sound fades within a few ship lengths | It is carried as far as the base game's (`sfGunReach()`) | None needed |
+
+A torpedo or missile never takes its craft's `SFXEvent_Fire`, which is its guns'. `sfOrdnanceSound()` uses the hardpoint's sound, then the shot's, then `Unit_Torpedo_Fire` or `Unit_Missile_Fire`. **Check:** `node tools/test-sf-weapon-sounds.mjs <ID>`.
 
 A ship's guns sound deeper the bigger the ship is (`sfGunPitch()` in `sfvoice.js`), from 1.12 for a small one to 0.7.
 That applies only to sounds the base game gives every ship, such as `Unit_Turbo_Fire`. A sound the mod made for one
@@ -490,7 +488,8 @@ ship keeps its pitch.
 
 `craftEngines()` in `sfengines.js` reads a craft's engine points from its model, taking the first of these it finds:
 
-1. Engine effects: names with `engine`, `thrust` or `exhaust`, or starting `pe_`. Others are listed in
+1. Engine effects: names with `engine`, `thrust` or `exhaust`, or starting `pe_`, or with `eng` as a word of its own,
+   such as `P_Eng_XG1`. Others are listed in
    `OTHER_ENGINE_EFFECTS`.
 2. The corners of a hidden mesh named for an engine.
 3. Visible glow meshes that face backwards and aren't a large part of the craft.
@@ -500,6 +499,7 @@ profile's usual pattern. Add the model to `OVERRIDE_NOZZLES` as well when it has
 
 - **Wrong if** a plume floats beside the hull, comes from a running light, is missing on one side, or stays put when
   the S-foils move. The profile's usual pattern is the most common cause: an X-wing's four engines on another shape.
+  `test-sf-engines.mjs` fails an engine point more than 12% of the craft's length off its hull. A TIE whose model says nothing of its engines gets two in the middle of its back.
 - **Fix** with a `MODEL_NOZZLES` entry: `[x, y, z]` in the craft's own frame (x forward, y left, z up), one for each
   pair.
 - **A craft modelled on its side**, such as GCW's B-wing, has its engines off the middle. That is right.
@@ -1064,6 +1064,7 @@ take the ID as an argument, and run every listed, installed mod without one:
 | `test-sf-scale.mjs` | Known craft sizes |
 | `test-sf-engines.mjs` | Engine counts for known craft |
 | `test-sf-cockpits.mjs` | Names, cockpits, music and briefings |
+| `test-sf-corvettes.mjs`, `test-sf-weapon-sounds.mjs` | |
 | `test-sf-altfire.mjs`, `test-sf-ordnance.mjs`, `test-sf-crash.mjs` | |
 | `test-sf-shipmatch.mjs`, `test-sf-stray-cap.mjs`, `test-sf-superlaser.mjs` | |
 | `test-sf-hero-abilities.mjs`, `test-flight-academy-games.mjs` | |
@@ -1077,7 +1078,8 @@ export SWR_WORKSHOP="<Steam>/steamapps/workshop/content/32470"
 export ID="<Workshop ID>"
 
 # The new mod
-for t in factions-mods scale engines cockpits altfire ordnance crash shipmatch stray-cap superlaser hero-abilities; do
+for t in factions-mods scale engines cockpits altfire ordnance crash shipmatch stray-cap superlaser hero-abilities \
+         corvettes weapon-sounds; do
   node tools/test-sf-$t.mjs "$ID" || echo "FAILED: $t"
 done
 node tools/test-flight-academy-games.mjs "$ID"

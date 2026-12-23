@@ -69,7 +69,7 @@ export const SHIP_MARKS = {
   sfLane: [HERE, "a Fleet Battle ship's lane, and its class slot in the fleet (sfSlot)"],
   sfSlot: [HERE],
   sfFlight: [HERE, 'how a set piece flies: a Fleet Battle lane or corvette run, or its place on a Deep Strike course'],
-  sfWingLead: [HERE, 'the corvette it follows'],
+  sfHelm: [HERE, 'how a roaming corvette is steering: the way it wants, and how fast it is turning, climbing and rolling (sfcorvette.js)'],
   sfHz: [HERE, "its hull's half height and middle height (sfZ0), a Fleet Battle ship's climb (sfVz), and a fleet ship's eased turn (sfYaw)"],
   sfZ0: [HERE],
   sfVz: [HERE],

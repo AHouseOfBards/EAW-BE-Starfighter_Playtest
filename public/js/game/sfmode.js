@@ -26,6 +26,7 @@ import { academyMethods } from './sfacademy.js';
 import { endingMethods } from './sfending.js';
 import { wreckMethods } from './sfwrecks.js';
 import { pushMethods } from './sfpush.js';
+import { corvetteMethods } from './sfcorvette.js';
 import {
   HERO_COOLDOWN_S,
   RESPAWN_DELAY_BASE,
@@ -1451,4 +1452,4 @@ export class StarfighterMode {
   }
 }
 
-Object.assign(StarfighterMode.prototype, fleetMethods, aiMethods, deepStrikeMethods, bf2Methods, endingMethods, academyMethods, wreckMethods, pushMethods);
+Object.assign(StarfighterMode.prototype, fleetMethods, aiMethods, deepStrikeMethods, bf2Methods, endingMethods, academyMethods, wreckMethods, pushMethods, corvetteMethods);
