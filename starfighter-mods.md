@@ -10,6 +10,7 @@ keeping that support right when the mod or the modes change. These mods are supp
 | Empire at War Remake 4.0 | `1770851727` | Remake |
 | Clone Wars Holdout Factions, over Remake 4.0 | `2794270450` | CWH |
 | Empire at War Remake 3.5 | `2894927178` | Remake 3.5 |
+| Empire at War Remake 5.0 | `3689306867` | Remake 5.0 |
 | Star Wars Battlefront Commander GCW | `2712013423` | GCW |
 | Awakening of the Rebellion | `1397421866` | AotR |
 | Humanity's Retaliation (Halo) | `1886416517` | HR |
@@ -384,6 +385,8 @@ An entry in `crafts` can also have:
   ```
 
   Then use the ace's name like any other squadron, in the roster, `crafts` and the AI lists.
+- **The wrong craft in the lead.** The pilot flies the first craft in `Squadron_Units`. An ace with `lead` puts another of
+  the squadron's craft first, and keeps the craft themselves: `{ from: 'Black_Squadron', lead: 'TIE_Advanced' }`.
 - **The two Heroes must fly differently.** Give two `heroAce` squadrons of one row different `as` classes.
 - **Two checks don't read the roster's `hero: true`.** Evasion in `sim.js` looks at `Is_Named_Hero`, the `SPACEHERO`
   category and name patterns. The afterburner's class (`boostClassOf()`) is a Hero's when the row gives the craft

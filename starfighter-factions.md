@@ -78,6 +78,9 @@ balanced within itself.
 ## Factions that aren't offered
 
 - **Hapes Consortium,** Thrawn's Revenge: one fighter and one bomber. Its other craft are versions of the same fighter.
-- **The base game's factions under Remake 4.0.** Remake replaces the base game's units, so it has rows of its own.
+- **Yuuzhan Vong,** Remake 5.0: three squadrons and no Hero craft.
+- **The Republic and the Separatists,** Remake 3.5: the mod defines their units, but its skirmish doesn't offer them. Clone
+  Wars Holdout Factions doesn't work over 3.5 either.
+- **The base game's factions under Remake.** Remake replaces the base game's units, so it has rows of its own.
 - **Factions a submod adds,** unless the submod has rows of its own, as Clone Wars Holdout Factions does. The parent
   mod's factions are used.

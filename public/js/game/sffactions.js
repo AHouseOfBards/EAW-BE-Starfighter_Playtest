@@ -77,6 +77,7 @@ const TR = '1125571106'; // Thrawn's Revenge
 const EAWR = '1770851727'; // Empire at War Remake 4.0
 const CWH = '2794270450'; // Clone Wars Holdout Factions, a submod of Remake 4.0
 const EAWR35 = '2894927178'; // Empire at War Remake 3.5
+const EAWR50 = '3689306867'; // Empire at War Remake 5.0
 const BFC = '2712013423'; // Star Wars Battlefront Commander GCW
 const AOTR = '1397421866'; // Awakening of the Rebellion
 const HR = '1886416517'; // Humanity's Retaliation
@@ -191,6 +192,20 @@ export const SF_FACTIONS = {
           'DP-20_Corvette_Base': 120,
           Gallofree_Transport_Death_Clone: 90,
           Skirmish_Rebel_Starbase_Lv5: 2600 // a Golan III, Legends
+        }
+      },
+      // Remake 5.0: Remake 4.0's row, with its corvettes from pairs (these are the ships in them) and the ships it renamed
+      [EAWR50]: {
+        capital: [['MC-80_Star_Cruiser', 3], ['MC-75_Cruiser_MP', 1], ['Nebula_Star_Destroyer', 1]],
+        cruiser: [['Dauntless_Cruiser_MP', 2], ['Assault_Frigate_Mark_II', 2], ['Bothan_Assault_Cruiser_R', 1]],
+        escortFrigate: [['CR-90_Corvette_Unit', 2], ['DP-20_Corvette_Unit', 1]],
+        corvette: ['DP-20_Corvette_Unit', 'CR-90_Corvette_Unit', 'Marauder_Corvette_Unit'],
+        roles: { raider: 'DP-20_Corvette_Unit', line: 'Marauder_Corvette_Unit' },
+        lengths: {
+          Dauntless_Cruiser_MP: 1000,
+          'CR-90_Corvette_Unit': 150,
+          'DP-20_Corvette_Unit': 120,
+          Marauder_Corvette_Unit: 195
         }
       },
       [BFC]: {
@@ -458,6 +473,24 @@ export const SF_FACTIONS = {
           Arquitens_Empire_Base: 325,
           Imperial_ATAT_Barge_Death_Clone: 120,
           Skirmish_Empire_Starbase_Lv5: 2600
+        }
+      },
+      // (Remake 5.0: as the Rebels')
+      [EAWR50]: {
+        cruiser: [['Victory_Destroyer_MK_I', 2], ['Procursator', 2], ['Enforcer_Cruiser', 1]],
+        frigate: [['Vindicator_Cruiser', 2], ['Gladiator_Star_Destroyer', 2], ['Acclamator_E', 1]],
+        escortFrigate: [['Lancer_Corvette_Unit', 2], ['Vigil_Corvette_Unit', 1]],
+        corvette: ['Vigil_Corvette_Unit', 'Arquitens_E', 'Broadside_Cruiser'],
+        roles: { raider: 'Vigil_Corvette_Unit', line: 'Arquitens_E' },
+        rosterSwaps: { Black_Squadron: { key: 'R5_Black_Squadron' } }, // (the source's aces: Vader leads it)
+        crafts: { R5_Black_Squadron: { arch: 'heroAce', as: 'interceptor', tweak: { canTorp: false, torpMax: 0 } } },
+        lengths: {
+          Victory_Destroyer_MK_I: 900,
+          Death_Clone_Victory_Destroyer_MK_I: 900,
+          Death_Clone_Secutor_Empire: 2200,
+          Acclamator_E: 752,
+          Lancer_Corvette_Unit: 250,
+          Vigil_Corvette_Unit: 255
         }
       },
       [BFC]: {
@@ -756,6 +789,38 @@ export const SF_FACTIONS = {
           Interceptor_5_Base: 130,
           Transport_Action_VI: 125,
           Skirmish_Underworld_Starbase_Lv5: 2600
+        }
+      },
+      // (Remake 5.0: as the Rebels'. The V-Wing is a hired one there, the Hammerhead is the Old Republic's, and the Peggat
+      // Squadron is gone: Xizor flies in its place)
+      [EAWR50]: {
+        capital: [['Aggressor_Destroyer', 2], ['Sabaoth_Destroyer', 2], ['Kedalbe_Battleship', 1], ['Hutt_Capital_Chelandion', 1]],
+        cruiser: [['Vengeance_Destroyer', 2], ['Javelin_U', 2], ['Hutt_Destroyer', 1]],
+        frigate: [['Hutt_Medium_Frigate', 2], ['Hammerhead_Frigate_U', 2], ['Hutt_MRCruiser_U', 1]],
+        escortFrigate: [['Crusader_Gunship_Unit', 2], ['Interceptor_IV_Corvette_Unit', 1]],
+        carrier: ['Freighter_Quasar_U'],
+        corvette: ['Interceptor_IV_Corvette_Unit', 'Interceptor_III_Corvette_Unit', 'Marauder_Corvette_Unit'],
+        roles: { raider: 'Interceptor_IV_Corvette_Unit', line: 'Marauder_Corvette_Unit' },
+        aiFighters: ['Rihkxyrk_Squadron', 'V-Wing_Squadron_Merc_U', 'Arc-170_Squadron_U', 'StarViper_Squadron_U'],
+        rosterSwaps: {
+          'V-Wing_Squadron_U': { key: 'V-Wing_Squadron_Merc_U' },
+          Peggat_Squadron: { key: 'Xizor_Virago', name: 'Virago', desc: "Prince Xizor's StarViper, with strong regenerating shields and concussion missiles." }
+        },
+        crafts: {
+          'V-Wing_Squadron_Merc_U': { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0, sfHull: 56, sfShield: 38 } },
+          Xizor_Virago: { arch: 'heroGunship' }
+        },
+        lengths: {
+          Aggressor_Destroyer: 1480,
+          Kedalbe_Battleship: 1200,
+          Hutt_Capital_Chelandion: 1500,
+          Vengeance_Destroyer: 600,
+          Hammerhead_Frigate_U: 315, // Legends
+          Crusader_Gunship_Unit: 150,
+          Freighter_Quasar_U: 340,
+          Interceptor_IV_Corvette_Unit: 150, // Legends
+          Interceptor_III_Corvette_Unit: 150, // * (the same size as the Interceptor IV)
+          Marauder_Corvette_Unit: 195
         }
       }
     }
@@ -1802,6 +1867,32 @@ export const SF_SOURCES = {
     modelMetres: 2.2,
     factions: { REBEL: 'REBELLION', EMPIRE: 'EMPIRE', UNDERWORLD: 'ZANN' }
   },
+  [EAWR50]: {
+    kin: EAWR,
+    label: 'Remake 5.0',
+    marker: 'A-Wing_Squadron_RA',
+    // (its stations and Home One name no sound for most of their guns, and a few more ships for one of theirs)
+    gunSounds: [
+      [/TURBOLASER_HEAVY_GREEN/i, 'Unit_Turbolaser_Fire_Empire_Ship_2'],
+      [/TURBOLASER_HEAVY_YELLOW/i, 'Unit_Turbolaser_Fire_Underworld_Ship_2'],
+      [/TURBOLASER_MEDIUM_RED/i, 'Unit_Turbolaser_Fire_Rebel_Ship_1'],
+      [/SHIP_LASER_HEAVY_G2/i, 'Unit_Laser_Fire_Empire_Ship_1'],
+      [/SHIP_LASER_HEAVY_R2/i, 'Unit_Laser_Fire_Rebel_Ship_1'],
+      [/ION_CANNON_HEAVY/i, 'Unit_Ion_Fire_Heavy'],
+      [/ION_CANNON_MEDIUM/i, 'Unit_Ion_Fire'],
+      [/SHIP_LASER_MEDIUM_G/i, 'Unit_Laser_Fire_Empire_Ship_1'],
+      [/SHIP_LASER_MEDIUM_R/i, 'Unit_Laser_Fire_Rebel_Ship_1'],
+      [/MISSILE_ION_PULSE_SF/i, 'Unit_Missile_Fire_Fighter_Ionpulse'],
+      [/MISSILE_MAGPULSE_HEAVY/i, 'Unit_Missile_Fire_Ship_Magpulse_Heavy'],
+      [/MISSILE_HEAVY/i, 'Unit_Missile_Fire_Ship_Concussion_Heavy'],
+      [/MASS_DRIVER_40MM/i, 'Unit_FLAK_Fire_Ship']
+    ],
+    speedScale: 0.55,
+    modelMetres: 2.2,
+    factions: { REBEL: 'REBELLION', EMPIRE: 'EMPIRE', UNDERWORLD: 'ZANN' },
+    // (the mod lists Vader's TIE Advanced last in his squadron: the pilot flies the first craft)
+    aces: { R5_Black_Squadron: { from: 'Black_Squadron', lead: 'TIE_Advanced' } }
+  },
   [BFC]: {
     label: 'Battlefront Commander GCW',
     marker: 'Fang_Figther_Squadron',
@@ -1927,13 +2018,18 @@ const ACE_JOIN = '__';
 function ensureAces(source) {
   const aces = SF_SOURCES[source]?.aces;
   if (!aces || !db.derive) return source;
-  for (const [name, { from, count }] of Object.entries(aces)) {
+  for (const [name, { from, count, lead }] of Object.entries(aces)) {
     if (db.type(name)) continue;
     const base = db.type(from);
     if (!base) continue;
     // (`count`: the ace flies with more craft than its squadron has, its last craft repeated)
     const units = base.list('Squadron_Units').slice();
     while (count && units.length && units.length < count) units.push(units[units.length - 1]);
+    // (`lead`: this one of the squadron's craft flies first, and the craft are the squadron's own)
+    if (lead) {
+      db.derive(name, base, { Squadron_Units: [lead, ...units.filter(u => u !== lead)].join(', ') });
+      continue;
+    }
     const craft = new Map();
     for (const u of new Set(units)) {
       const t = db.type(u);

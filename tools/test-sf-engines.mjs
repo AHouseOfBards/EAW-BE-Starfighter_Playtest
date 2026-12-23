@@ -20,6 +20,7 @@ const FOTR = '1976399102',
   EAWR = '1770851727',
   CWH = '2794270450',
   EAWR35 = '2894927178',
+  EAWR50 = '3689306867',
   BFC = '2712013423',
   AOTR = '1397421866',
   HR = '1886416517';
@@ -170,6 +171,16 @@ const known = {
     'Arc-170': [2, 'glow'],
     Skipray: [1, 'proxy']
   },
+  [EAWR50]: {
+    'X-Wing': [4, 'glow'],
+    'Y-Wing': [2, 'proxy'],
+    'A-Wing': [2, 'proxy'],
+    'B-Wing': [4, 'glow'],
+    TIE_Fighter: [4, 'glow'],
+    TIE_Defender: [5, 'glow'],
+    'Arc-170': [2, 'glow'],
+    Skipray: [1, 'proxy']
+  },
   [CWH]: {
     'X-Wing': [4, 'glow'],
     'Arc-170': [2, 'glow'],
@@ -254,6 +265,7 @@ const cards = {
   [EAWR]: {},
   [CWH]: {},
   [EAWR35]: {},
+  [EAWR50]: {},
   [BFC]: {},
   [AOTR]: {},
   [HR]: {}
