@@ -507,7 +507,7 @@ const LOOK = {
           const h = i / steps,
             w = way0(f, h * 5 + j * (TAU / 4) - t * 5, mix(b.r * 0.2, q.r * 0.95, h)),
             p = { x: b.x + f.x * D * h + w.x, y: b.y + f.y * D * h + w.y, z: b.z + f.z * D * h + w.z };
-          if (last) line(last, p, 0.18, c, 0.7 * k, 1);
+          if (last) line(last, p, Math.max(0.3, D * 0.0016), c, 0.75 * k, 1);
           last = p;
         }
       }
