@@ -1,7 +1,8 @@
 // Every part of Flight Academy (sfacademyparts.js) in the base game, in each supported mod that is installed, and by the
 // rule for a game that has no row of its own: each part's craft, target ship, drones and Heroes exist, and its lessons
 // can all be finished, one after another, to the end of the part. The lessons run on a real battle; what the pilot would
-// do for each is done to that battle by SOLVE.
+// do for each is done to that battle by SOLVE. Heroes and Villains is flown from several seeds: every run has the Heroes
+// the game's row names, with the same abilities, places and texts.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -48,7 +49,7 @@ const L = await import('../public/js/game/sfacademylessons.js');
 const { starfighterCapabilities } = await import('../public/js/game/sfdefs.js');
 const { directState } = S;
 const { addHeat } = await import('../public/js/game/sfheat.js');
-const { useHeroAbility } = await import('../public/js/game/sfheroabilities.js');
+const { useHeroAbility, heroAbilities, heroAbilityKinds } = await import('../public/js/game/sfheroabilities.js');
 const { sfAltFire } = await import('../public/js/game/sfaltfire.js');
 const { shipHasSFoils } = await import('../public/js/game/sfplayerflight.js');
 
@@ -56,6 +57,14 @@ if (GAME === 'unlisted') delete A.ACADEMY.base;
 const plan = A.academyPlan(),
   factions = [plan.side, plan.enemy];
 for (const part of P.ACADEMY_PARTS) assert(A.academyHas(part.id), `${GAME}: has ${part.label}`);
+
+// The lessons' two Heroes are the ones the game's row names, not the rule's, and each has an ability to teach.
+const heroes = [A.academyHeroKey(plan.side), A.academyVillainKey(plan.enemy)];
+if (GAME !== 'unlisted') {
+  assert(A.ACADEMY[F.sfSource()], `${GAME}: ${F.sfSource()} has a row of its own`);
+  assert.deepEqual(heroes, [plan.hero, plan.villain], `${GAME}: the row's Heroes are in the Hangar`);
+}
+for (const key of heroes) assert(db.type(key) && heroAbilityKinds(key).length, `${GAME}: ${key} has an ability`);
 
 const maps = [...archive.index.keys()].filter(n => /\\MAPS\\[^\\]*\.TED$/.test(n) && /SPACE/.test(n)),
   map = await loadMap((maps.find(n => /KUAT|CORUSCANT/.test(n)) || maps[0]).split('\\').pop());
@@ -72,9 +81,9 @@ await preloadModels([...names].filter(Boolean)).catch(() => {});
 const nothing = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => undefined });
 
 // A battle of a part, and a page flying it: only what the lessons read of one.
-function battle(part) {
+function battle(part, seed) {
   S.resetEntityIds();
-  seedSim(5);
+  seedSim(seed);
   const w = new S.World({ scene: new THREE.Scene(), fx: nothing, audio: nothing, map });
   Object.assign(w, { modelOpts: { headless: true }, artReady: () => true, fotgAI: true });
   const teams = factions.map((f, i) => w.addTeam(new S.Team(i, f)));
@@ -104,6 +113,8 @@ function battle(part) {
       ui.wingmanDirective = 'ENGAGE AT WILL';
     }
   };
+  // (a map all nebula, ion storm and rocks: none of it may be left to reach a lesson)
+  w.fields.push({ x: 0, y: 0, r: 1e6, asteroid: true, nebula: true, ion: true, radar: true, z: 0, h: 0 });
   const sf = (w.starfighterMode = new StarfighterMode(w, 'flight_academy', { academy: part.id }));
   sf.init();
   return { w, sf, ui, me, events };
@@ -159,7 +170,17 @@ const SOLVE = {
   ability2: (c, n) => n > 70 && ability(c),
   ability3: (c, n) => n > 70 && ability(c),
   villain: c => (c.ui.battlefrontTarget = c.mode.academyFoe),
-  duel: (c, n) => n > 30 && c.mode.academyFoe && c.world.kill(c.mode.academyFoe, c.lead.player),
+  // (it is left to fly at the pilot, who does not run from it, until it has used its ability)
+  duel(c, n) {
+    const foe = c.mode.academyFoe;
+    if (!foe) return;
+    if (!c.mode.academyFoeUsed) {
+      if (!foe.hyper && n % 60 === 1) Object.assign(c.lead, { x: foe.x + Math.cos(foe.heading) * 700, y: foe.y + Math.sin(foe.heading) * 700, z: foe.z });
+      return;
+    }
+    c.mode.sawFoe ||= [foe.sfHeroOn?.map(e => e.k), n];
+    if (n > c.mode.sawFoe[1] + 30) c.world.kill(foe, c.lead.player);
+  },
   catch: (c, n) => n > 30 && killDrone(c),
   fighter: (c, n) => n > 30 && killDrone(c),
   strike: (c, n) => n === 5 && shootHardpoint(c.world, c.target, c.lead),
@@ -175,9 +196,13 @@ function ability(c) {
   useHeroAbility(c.world, c.lead, d);
 }
 
-const flown = [];
-for (const part of P.ACADEMY_PARTS) {
-  const { w, sf, ui, events } = battle(part);
+const flown = [],
+  runs = [],
+  heroesPart = P.academyPart('heroes'),
+  place = u => [u.type.name, ...[u.x, u.y, u.z || 0, u.heading].map(v => +v.toFixed(3))];
+for (const [part, seed] of [...P.ACADEMY_PARTS.map(p => [p, 5]), [heroesPart, 99], [heroesPart, 0x7ffffff1]]) {
+  const { w, sf, ui, events } = battle(part, seed),
+    run = []; // (what the pilot meets in it, in order)
   const tick = n => {
     for (let i = 0; i < n; i++) if (!ui.game.paused) w.update(1 / 30);
   };
@@ -192,6 +217,7 @@ for (const part of P.ACADEMY_PARTS) {
   assert(squad && ui.direct === squad, `${GAME} ${part.id}: the pilot has launched`);
   assert.equal(!!target, !!part.ship, `${GAME} ${part.id}: its target ship`);
   if (target) assert(target.hardpoints.filter(h => h.alive && h.destroyable && h.targetable).length >= 3, `${GAME} ${part.id}: with hardpoints to shoot off`);
+  run.push(place(squad.isSquad ? squad.fighters[0] : squad), place(sf.academyParts().mySt.hangarShip));
   const lessons = new U.AcademyLessons(ui);
   const seenLessons = [],
     craft = new Set();
@@ -210,6 +236,21 @@ for (const part of P.ACADEMY_PARTS) {
       const X = lessons.lessons[at],
         title = typeof X.title === 'function' ? X.title(c) : X.title;
       seenLessons.push(X.id);
+      run.push([X.id, title, L.lessonTextFor(X, c, false)]);
+      if (X.id === 'ability1') {
+        // (flying straight on, a pilot who has only read so far has time to read this and press the key)
+        const dir = Math.cos(c.lead.heading) > 0,
+          room = (dir ? w.max.x - c.lead.x : c.lead.x - w.min.x) / Math.max(1, c.lead.speed);
+        if (process.env.SHOW) console.log(`${GAME}: ${Math.round(room)} s to the edge of the battlefield`);
+        assert(room > 40, `${GAME}: room ahead for the first lesson (${Math.round(room)} s)`);
+        assert(!c.lead.inNebula && !w.inIonStorm(c.lead), `${GAME}: no cloud in the way`);
+      }
+      if (X.id === 'heroes') run.push(heroAbilities(c.lead).map(st => [st.def.kind, st.def.label, st.def.duration, st.def.recharge]));
+      if (X.id === 'villain') {
+        run.push(place(sf.academyFoe), heroAbilities(sf.academyFoe).map(st => [st.def.kind, st.def.label]));
+        const off = Math.hypot(sf.academyFoe.x - c.lead.x, sf.academyFoe.y - c.lead.y);
+        assert(off > 1500, `${GAME}: the enemy Hero comes in clear of the pilot (${Math.round(off)})`);
+      }
       for (const pad of [false, true]) {
         const text = L.lessonTextFor(X, c, pad);
         assert(!/undefined|null|NaN|\{|UNBOUND|—/.test(title + text), `${GAME} ${part.id} ${X.id}: ${title} / ${text}`);
@@ -272,6 +313,17 @@ for (const part of P.ACADEMY_PARTS) {
   } else assert(sf.academyLeave({}) === false, `${GAME} ${part.id}: quitting leaves`);
   assert(w.winner?.id === 0, `${GAME} ${part.id}: finished (stopped at ${seenLessons.at(-1)})`);
   assert(events.some(([k]) => k === 'gameover'), `${GAME} ${part.id}: goes to its end screen`);
+  if (part.craft === 'hero') {
+    assert.equal(sf.playerState.get(0).lastShipKey, heroes[0], `${GAME}: the pilot flies ${heroes[0]}`);
+    assert(sf.sawFoe?.[0]?.includes(heroAbilityKinds(heroes[1])[0]), `${GAME}: ${heroes[1]} uses its ability in the lesson on it`);
+    for (const [i] of heroAbilityKinds(heroes[0]).entries()) assert(seenLessons.includes('ability' + (i + 1)), `${GAME}: a lesson on each of its abilities`);
+    assert(['recharge', 'villain', 'duel', 'end'].every(id => seenLessons.includes(id)), `${GAME}: and on the enemy Hero`);
+    runs.push(run);
+    if (runs.length > 1) {
+      assert.deepEqual(run, runs[0], `${GAME}: the same lessons from seed ${seed}`);
+      continue;
+    }
+  }
   flown.push(`${part.id} ${seenLessons.length} (${[...craft].join(', ')})`);
   if (part.id === 'basic') {
     const lead = squad.fighters[0];
