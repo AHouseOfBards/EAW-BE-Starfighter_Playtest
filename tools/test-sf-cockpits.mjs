@@ -37,6 +37,7 @@ const { CockpitView } = await import('../public/js/game/sfcockpitview.js');
 const { THEMES, themeNet } = await import('../public/js/game/sfcockpitthemes.js');
 const { COCKPITS, cockpitFor, namedCockpit } = await import('../public/js/game/sfcockpitvariants.js');
 const { SCOPES, SCOPE_SIZE, SOLUTION_CONE, SOLUTION_RANGE, drawScope, scopeSolution } = await import('../public/js/game/sfcockpitscopes.js');
+const { panelAt } = await import('../public/js/game/sfpanels.js');
 const { computeLeadPoint, playerLeadPoint } = await import('../public/js/game/sfdogfightai.js');
 const M = await import('../public/js/game/sfmusic.js');
 const B = await import('../public/js/game/sfbriefing.js');
@@ -192,7 +193,18 @@ if (!MOD) {
   for (const id of COCKPITS) {
     const v = new CockpitView();
     v.buildProceduralCockpit(id);
-    v.procedural.updateMatrixWorld(true);
+    v.root.updateMatrixWorld(true);
+    // the HUD's markers keep off the panels: the aim and the sky are clear, the instruments are not
+    v.root.visible = true;
+    const eye = new THREE.PerspectiveCamera(55, 21 / 9, 0.12, 1000);
+    eye.updateMatrixWorld(true);
+    for (const y of [0.1, 0.3, 0.5]) assert(!panelAt(v, eye, 0.5, y), `${id}: a marker shows at ${y} down the view`);
+    assert(panelAt(v, eye, 0.5, 0.92), `${id}: no marker shows over the panels`);
+    v.procedural.traverse(o => {
+      if (!o.userData.screen) return;
+      const p = o.getWorldPosition(new THREE.Vector3()).project(eye);
+      assert(panelAt(v, eye, (p.x + 1) / 2, (1 - p.y) / 2), `${id}: no marker shows over the targeting computer`);
+    });
     const meshes = [];
     v.procedural.traverse(o => o.isMesh && meshes.push(o));
     assert(meshes.some(m => m.userData.exterior), `${id} has a hull outside`);
