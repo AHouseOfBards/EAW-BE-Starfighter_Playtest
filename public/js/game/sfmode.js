@@ -20,6 +20,7 @@ import { fleetMethods, sfFleetSpan, DS_LAUNCH_FIGHTER_GAP, LAUNCH_FIGHTER_GAP } 
 // How far above and below the battle's middle craft may fly in Flash Action, Deep Strike and the other modes, at least.
 const SF_ZROOM = 1600;
 import { aiMethods } from './sfai.js';
+import { FLY_IN, RAID, landRaidMethods, tendBase } from './sflandraid.js';
 import { deepStrikeMethods, DS_STRIKE_EVERY, DS_STRIKE_HOLD, DS_STRIKE_TIME } from './sfdeepstrike.js';
 import { bf2Methods, BF2_TICKETS, OPENING_AFTER } from './sffleetbattle.js';
 import { academyMethods } from './sfacademy.js';
@@ -298,7 +299,7 @@ export const MODE_RULES = {
     hitScale: (m, target, from, amount, opts) => m.deepStrikeHitScale(target, from, amount, opts),
     launchPoint: (m, st) => m.stagePoint(st),
     wavePoint: (m, st) => m.wavePoint(st),
-    strikePoint: (m, st) => m.strikePoint(st),
+    strikePoint: (m, st) => (m.world.sfLand ? m.landLaunch(st, RAID.strikeFrom) : m.strikePoint(st)),
     heroMoment: (m, st) => m.deepStrikeHeroMoment(st),
     ending: (m, E, out, winSt, loseSt) => m.strikeEnding(E, out, winSt, loseSt)
   },
@@ -348,6 +349,8 @@ export class StarfighterMode {
     this.world = world;
     // (the modes' craft fly with the flight AI, which a plain RTS battle has off: sim.js World)
     world.fotgAI = true;
+    // (fought over a land map's ground: sfland.js)
+    world.sfLand = world.map?.sfLand || null;
     this.kind = sfModeKey(kind) || 'bf2_fleet_battle';
     this.options = options || {};
     // (Deep Strike on a large map is fought in the middle of it: its edges are the battle's, here and on joined pages)
@@ -403,7 +406,7 @@ export class StarfighterMode {
     // Room to fight above and below the battle's middle (a Fleet Battle works out its own from its stacked ships): the
     // leashes are never narrower than SF_ZROOM, and widen further for any ship that reaches beyond (widenZLeash).
     if (this.kind !== 'bf2_fleet_battle') {
-      this.zLeashHalf = SF_ZROOM;
+      this.zLeashHalf = w.sfLand ? w.sfLand.ceiling : SF_ZROOM;
       this.applyZLeash();
     }
 
@@ -606,7 +609,7 @@ export class StarfighterMode {
     // A pilot's jump waits out the opening, so they come in as it ends.
     const hold = Math.max(0, (this.openingUntil || 0) - OPENING_RIDE - this.world.time);
     // Spawn protection: the whole jump plus 4.5s of flight after it (firing ends it early, see sim.js).
-    const protectUntil = this.world.time + hold + HYPER.frames / LOGIC_FPS + SPAWN_PROTECT_AFTER_JUMP;
+    const protectUntil = this.world.time + hold + (this.world.sfLand ? FLY_IN : HYPER.frames / LOGIC_FPS) + SPAWN_PROTECT_AFTER_JUMP;
     // (Some squadrons stack their craft one above another: they keep their heights round their leader's.)
     const crew = sq.isSquad ? sq.fighters : [sq],
       z0 = crew[0].slot?.z || 0;
@@ -1158,6 +1161,7 @@ export class StarfighterMode {
 
   update(dt) {
     if (!this.started) return;
+    if (this.world.sfLand) tendBase(this.world);
     if (this.world.winner) return this.updateEnding(dt);
     // 10s Pre-Match Hangar Lobby countdown before battle goes live (or early launch in SP)
     if (!this.matchLive) {
@@ -1312,8 +1316,9 @@ export class StarfighterMode {
     // While a Deep Strike's key systems are the objective they are marked, and the target they are on is not.
     const systems = this.kind === 'deep_strike' && this.dsPhase === 2 ? (this.deepStrikeSides().def?.target?.sfSystems || []).filter(h => h.alive) : [];
     const mark = (u, label, color) => objectives.push({ x: u.x, y: u.y, z: u.z || 0, label, color });
-    const convoy = this.variant === 'convoy';
-    if (convoy && mySt) {
+    const convoy = this.variant === 'convoy' || this.variant === 'ground';
+    if (this.variant === 'ground' && mySt) objectives.push(...this.groundMarks(!!enSt?.target));
+    else if (convoy && mySt) {
       // The ships this phase is about, the convoy itself while they are its escorts, and where it is going.
       const foe = !!enSt?.target;
       for (const u of this.deepStrikeShips()) if (arrived(u)) mark(u, foe ? (u.sfTransport ? 'TRANSPORT' : 'ESCORT') : 'PROTECT', foe ? '#ff5a36' : '#7dff9c');
@@ -1454,4 +1459,4 @@ export class StarfighterMode {
   }
 }
 
-Object.assign(StarfighterMode.prototype, fleetMethods, aiMethods, deepStrikeMethods, bf2Methods, endingMethods, academyMethods, wreckMethods, pushMethods, corvetteMethods);
+Object.assign(StarfighterMode.prototype, fleetMethods, aiMethods, deepStrikeMethods, bf2Methods, endingMethods, academyMethods, wreckMethods, pushMethods, corvetteMethods, landRaidMethods);

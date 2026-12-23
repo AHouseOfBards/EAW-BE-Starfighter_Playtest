@@ -871,7 +871,7 @@ export const uiMethods = ({ rideFrac }) => ({
       }
     } else if (lead && lead.hyper) {
       const isCockpit = (this.flightInput?.cameraMode || 'chase') === 'cockpit';
-      this.sfWasHyper = true;
+      this.sfWasHyper = !lead.hyper.fly;
       // (through a slipspace portal: the view is out of it before the craft is at its place)
       const slipped = slipOut(lead);
       if (slipped && !this.sfSlipped && this.r.chase) this.r.chase.hyperShake = 0.48;
