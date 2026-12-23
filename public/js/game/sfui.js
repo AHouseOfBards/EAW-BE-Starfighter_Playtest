@@ -338,7 +338,7 @@ export const uiMethods = ({ rideFrac }) => ({
   onBattlefrontHit(d) {
     if (!this.ctl?.battlefront) return;
     this.battlefrontHud?.noteHit(d);
-    if (this.world?.starfighterMode && !hardcoreOn(this.world)) (this.hitSound ||= new HitSound(this.game.audio)).play(d?.kill ? 'kill' : d?.shield ? 'shield' : 'hull');
+    if (this.world?.starfighterMode && !hardcoreOn(this.world)) (this.hitSound ||= new HitSound(this.game.audio)).play(d?.kill ? 'kill' : d?.torpedo ? 'torpedo' : d?.shield ? 'shield' : 'hull');
   },
 
   onBattlefrontDamaged(d) {
