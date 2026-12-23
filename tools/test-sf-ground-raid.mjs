@@ -32,6 +32,7 @@ const { StarfighterMode, FACTION_FLEETS } = await import('../public/js/game/sfmo
 const { SF_NET_FORMAT, findRaidMaps } = await import('../public/js/game/sfmodes.js');
 const { SfNet } = await import('../public/js/game/sfnet.js');
 const { landModelOf, makeLand } = await import('../public/js/game/sfland.js');
+const { cityOf } = await import('../public/js/game/sflandcity.js');
 const { loadMap } = await import('../public/js/ted.js');
 const { landSolidOf } = await import('../public/js/game/collmesh.js');
 const { patchesOf } = await import('../public/js/game/sflandshape.js');
@@ -49,7 +50,7 @@ const { lighting, getModelData } = await import('../public/js/model.js');
 
 // (the ones this game has: the list has the mods' too)
 const MAPS = await findRaidMaps();
-assert.equal(MAPS.length, 6, 'every map of the base game');
+assert.equal(MAPS.length, 7, 'every map of the base game, a city among them');
 
 // a mod's ground picture with no smaller copies is drawn as itself, not as plain grey
 {
@@ -115,8 +116,8 @@ for (const file of MAPS) {
 }
 
 // Its ground has nothing to be seen as a fault from low over it: no drop or spike, no island too small to be one, no bed
-// just under the water but by the shore. And all that stands on it does: nothing hangs over it.
-for (const file of MAPS)
+// just under the water but by the shore. And all that stands on it does: nothing hangs over it. (A city's, below.)
+for (const file of MAPS.filter(m => !cityOf(m)))
   for (const attackerTeam of [0, 1]) {
     const { land } = await lay(file, 7, attackerTeam),
       { axisX: X, axisY: Y, nx, ny, h, shore } = land.grid;

@@ -67,6 +67,8 @@ export const LAND_MAPS = [
   '_MP_LAND_KESSEL.TED',
   '_MP_LAND_MANDALORE.TED',
   '_MP_LAND_CORELLIA.TED',
+  // a city (sflandcity.js), which every game has
+  '_LAND_PLANET_MUUNILINST_01.TED',
   // Thrawn's Revenge and Fall of the Republic
   '_MP_LAND_HOTH_ECHO_BASE.TED',
   '_MP_LAND_UKIO.TED',
@@ -79,8 +81,7 @@ export const LAND_MAPS = [
   'L FRONTLINE WINTERSCAPE.TED',
   ...Object.values(OWN_MAPS).flat()
 ];
-// The planets of those whose own files name none: campaign maps, and a mod's. (Muunilinst, a city, is not on the list
-// yet; it is flown by its whole file name, ?dsmap=_LAND_PLANET_MUUNILINST_01.TED.)
+// The planets of those whose own files name none: campaign maps, and a mod's.
 export const LAND_NAMES = {
   '_LAND_PLANET_MUUNILINST_01.TED': 'Muunilinst',
   '_MP_LAND_AIRBASE.TED': 'Reach',

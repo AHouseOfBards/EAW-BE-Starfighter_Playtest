@@ -615,12 +615,15 @@ export async function loadMap(name, opts = {}) {
   return map;
 }
 
+// What draws the picture of a map whose file has none, by its name in capitals.
+export const drawnMaps = new Map();
+
 export async function loadMapPreview(name, opts = {}) {
   if (dynamicOf(name)) return dynamic.preview(name, opts);
   const loose = await loadTextureCanvas(name.replace(/\.TED$/i, '.tga')).catch(() => null);
   if (loose) return loose;
   const buf = await loadMapPicture(name);
-  if (!buf) return null;
+  if (!buf) return (await drawnMaps.get(name.toUpperCase())?.()) || null;
   const p = decodeTGA(buf),
     cv = document.createElement('canvas');
   cv.width = p.width;
