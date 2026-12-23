@@ -27,7 +27,8 @@ export function burstAllowsFire(fg, profile, dt) {
 
 // The part of a ship a craft goes for, by its worth (Part.worth): one that has to go (an objective) first. While there is
 // none, each squadron on the same ship takes its own part (the best one no other squadron has), keeps it until it is
-// destroyed, and joins another squadron's once none is free; the craft of a squadron all go for its one.
+// destroyed, and joins another squadron's once none is free; the craft of a squadron all go for its one. Of two that took
+// the same part in the same step, the one that got it (endStep) keeps it and the other chooses again.
 function strikePoint(B, ship, squad, sf) {
   const parts = B.host.parts(ship),
     claims = sf && squad && !squad.direct;
@@ -51,8 +52,13 @@ function strikePoint(B, ship, squad, sf) {
     }
   }
   if (claims && !objective) {
-    if (squad.strikeShip === ship && squad.strikePart?.alive) best = squad.strikePart;
-    else if (free) best = free;
+    const had = squad.strikeShip === ship && squad.strikePart?.alive ? squad.strikePart : null;
+    if (had?.claimedBy === squad) squad.strikeNew = false;
+    if (had && !(free && squad.strikeNew && takenByOther(had, squad, ship))) best = had;
+    else {
+      squad.strikeNew = !!free;
+      if (free) best = free;
+    }
     squad.strikeShip = ship;
     squad.strikePart = best;
     claimPart(B, best, squad);

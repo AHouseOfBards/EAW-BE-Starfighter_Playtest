@@ -349,6 +349,8 @@ export function craftCells(B) {
 export function dragPartner(B, u, threat) {
   const team = u.team;
   if (team === undefined) return null;
+  // (only the Starfighter modes keep what a craft was doing before this step: beginStep)
+  const evading = fg => !!fg && (B.starfighter ? fg.evadeWas : fg.evadeTimer) > 0;
   const hx = Math.cos(u.heading),
     hy = Math.sin(u.heading);
   let best = null,
@@ -356,7 +358,7 @@ export function dragPartner(B, u, threat) {
   for (const sq of B.squads) {
     if (sq.dead || sq.team !== team) continue;
     for (const f of sq.fighters) {
-      if (f === u || f.dead || f.jumping || f === threat || f.fg?.evadeWas > 0) continue;
+      if (f === u || f.dead || f.jumping || f === threat || evading(f.fg)) continue;
       if (B.starfighter && f.role.role === SHIP_ROLE.BOMBER) continue; // (it would not take the shot)
       const dx = f.x - u.x,
         dy = f.y - u.y,

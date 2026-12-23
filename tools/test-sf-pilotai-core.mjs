@@ -32,6 +32,7 @@ const DIR = fileURLToPath(new URL('../public/js/game/pilotai/', import.meta.url)
 
 // --- a battle by hand
 const AI = await import('../public/js/game/pilotai/index.js');
+const { dragPartner } = await import('../public/js/game/pilotai/awareness.js');
 const DT = 1 / 30;
 const ROW = {
   reaction: 0.35,
@@ -263,6 +264,42 @@ function step(w, secs, each) {
     [...a.fighters, ...b.fighters].every(u => u.aimPart === low),
     'all go for the one that has to go'
   );
+}
+
+// two sent at it in the same moment go for a part each as well
+{
+  const w = battle();
+  const ship = Object.assign(new AI.Body({ parts: [] }), { id: 901, team: 2, x: 2500, hitRadius: 200 });
+  for (const [worth, y] of [
+    [4, 0],
+    [3, 100]
+  ])
+    ship.ref.parts.push(Object.assign(new AI.Part({ x: 2500, y, z: 0 }), { worth }));
+  w.B.ships.push(ship);
+  const both = [0, 400, 800].map(y => {
+    const q = squad(w, 1, [[0, y, 0, 0]], AI.SHIP_ROLE.BOMBER);
+    return Object.assign(q, { mode: 'combat', target: ship, order: 'attack', orderTarget: ship });
+  });
+  step(w, 0.3);
+  const [best, next] = ship.ref.parts,
+    goes = both.map(q => q.fighters[0].aimPart);
+  assert(goes.includes(best) && goes.includes(next), 'they split up');
+  assert.equal(goes[0], best, 'the first of them has the best');
+  let changed = 0;
+  step(w, 1, () => both.forEach((q, i) => (changed += q.fighters[0].aimPart !== goes[i])));
+  assert.equal(changed, 0, 'and each keeps its own');
+}
+
+// a friend already evading is not asked to take a pursuer, in the Starfighter modes or an RTS battle
+for (const starfighter of [true, false]) {
+  const w = battle();
+  w.B.starfighter = starfighter;
+  const u = squad(w, 1, [[0, 0, 0, 0]]).fighters[0],
+    mate = squad(w, 1, [[300, 0, 0, 0]]).fighters[0],
+    foe = squad(w, 2, [[-300, 0, 0, 0]]).fighters[0];
+  assert.equal(dragPartner(w.B, u, foe), mate, 'one that is free is asked');
+  mate.fg = { evadeTimer: 1.5, evadeWas: starfighter ? 1.5 : undefined };
+  assert.equal(dragPartner(w.B, u, foe), null, 'one that is not is left alone');
 }
 
 // the same battle twice is the same battle
