@@ -11,6 +11,7 @@ import { arrivalBlack } from './sflandraid.js';
 import { LandKick, kickHits } from './sflandkick.js';
 import { LandShadows, SunShadows } from './sflandshadow.js';
 import { LandDress } from './sflanddress.js';
+import { landWater } from './sflandwater.js';
 
 const DEG = Math.PI / 180;
 const CHUNK = 32; // (grid cells to a side of one piece of the ground)
@@ -295,7 +296,7 @@ export async function layLandView(renderer, world) {
   root.userData.still = false;
   const ground = groundMesh(land, material, slot);
   root.add(ground);
-  const water = await waterOf(land);
+  const water = landWater(await waterOf(land), land, () => world.units);
   if (water) root.add(water);
   const dress = new LandDress(renderer, world, land, root);
   await dress.ready();
@@ -338,6 +339,7 @@ export async function layLandView(renderer, world) {
     dress.dispose();
     black.remove();
     sunlight.dispose();
+    water?.userData.dispose?.();
     return dispose.apply(this, a);
   };
   const view = (renderer.sfLandView = {
@@ -369,12 +371,12 @@ export async function layLandView(renderer, world) {
           on = d < t.far;
         for (const o of t.meshes) o.visible = on;
       }
-      // (what the water mirrors: the sky, the ground and its props, not the battle over it)
-      water?.userData.mirror?.(r, renderer.camera, eyeOf => {
+      // (what the water mirrors: the sky, the ground and its props, and craft low over it)
+      water?.userData.mirror?.(r, renderer.camera, (eyeOf, craft = []) => {
         const all = renderer.scene.children;
         drawSky(r, renderer.bgScene, eyeOf);
         r.clearDepth();
-        renderer.scene.children = [root];
+        renderer.scene.children = [root, ...craft.map(u => u.obj).filter(o => o.parent === renderer.scene)];
         try {
           r.render(renderer.scene, eyeOf);
         } finally {

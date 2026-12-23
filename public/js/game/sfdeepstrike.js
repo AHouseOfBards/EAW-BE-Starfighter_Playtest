@@ -295,7 +295,7 @@ export const deepStrikeMethods = {
     // (a faction with no transport fields its Flagship)
     if (this.variant === 'convoy' && defSt && !db.type(this.slotFallbackName(defSt, 'convoy'))) this.variant = 'capital';
     this.tickets = dsMaxTickets(this.variant);
-    this.phaseTimer = DS_PHASE_TIME[1];
+    this.phaseTimer = this.phaseTimes()[1];
     this.eventTimer = DS_STRIKE_FIRST;
     for (const st of this.teamState.values()) {
       st.attacking = st.index === atkIdx;
@@ -411,7 +411,8 @@ export const deepStrikeMethods = {
   // The time left until the target would reach its jump point: this phase's clock and the ones still to come.
   courseTime() {
     let t = this.phaseTimer;
-    for (let p = this.dsPhase + 1; p < DS_PHASE_TIME.length; p++) t += DS_PHASE_TIME[p];
+    const times = this.phaseTimes();
+    for (let p = this.dsPhase + 1; p < times.length; p++) t += times[p];
     return t;
   },
 
@@ -1022,6 +1023,10 @@ export const deepStrikeMethods = {
     this.spendTickets(this.missCost());
   },
 
+  phaseTimes() {
+    return this.variant === 'ground' ? RAID.time : DS_PHASE_TIME;
+  },
+
   missCost() {
     return this.variant === 'ground' ? RAID.miss : DS_MISS;
   },
@@ -1033,7 +1038,7 @@ export const deepStrikeMethods = {
 
   advancePhase(atk, def) {
     this.dsPhase++;
-    this.phaseTimer = DS_PHASE_TIME[this.dsPhase];
+    this.phaseTimer = this.phaseTimes()[this.dsPhase];
     this.tickets += DS_PHASE_BONUS;
     const t = def.target;
     if (this.variant === 'convoy') this.holdConvoy(def);

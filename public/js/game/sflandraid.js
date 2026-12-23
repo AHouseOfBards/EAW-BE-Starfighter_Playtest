@@ -27,6 +27,8 @@ export const RAID = {
   tickets: 56,
   // and what a phase missed on its clock costs of them
   miss: 15,
+  // each phase's clock (seconds)
+  time: [0, 300, 300, 300],
   // Each stage's buildings: about where each stands (`at`: how far toward the defenders' edge of the battle, and to one
   // side of its middle, as shares of the way), how large it is made (`wide`: units across, never smaller than the game
   // has it), the ground made level for it, its hull, and what a whole bomber strike does to them, in buildings.

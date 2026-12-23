@@ -159,4 +159,74 @@ fn ripple(h: vec4f, n: vec3f) -> vec2f {
 `
 });
 
-families.push(sfFx, sfBolt, sfDome);
+// game/sflandwater.js: the water of a battle over a land map, what is under it and then its surface.
+const SF_WATER = `
+struct VIn { @location(0) position: vec3f, @location(1) depth: f32 }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vWorld: vec3f, @location(1) vMirror: vec4f, @location(2) vDepth: f32 }
+fn cover(at: vec3f, depth: f32) -> f32 {
+  let haze = select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, at)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
+  return clamp(D.shore.y + (1.0 - D.shore.y) * clamp(depth * D.shore.x, 0.0, 1.0), 0.0, 1.0) * haze;
+}
+fn mirrored(c: f32) -> f32 { let k = 1.0 - c; return 0.05 + 0.9 * k * k * k * k; }
+fn deep(depth: f32) -> f32 { return 1.0 - exp(-max(depth, 0.0) * D.shore.x * 0.45); }
+`;
+const sfWaterVS = at => `
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut;
+  o.vWorld = i.position; o.vDepth = i.depth; o.vMirror = ${at};
+  o.pos = glDepth(P.proj * D.modelView * vec4f(i.position, 1.0));
+  return o;
+}`;
+const sfWaterIn = () => [
+  ['position', 3, 0],
+  ['depth', 1, 1]
+];
+const sfWaterBed = simple({
+  name: 'sfWaterBed',
+  match: m => m.isShaderMaterial && m.name === 'sfWaterBed',
+  vertex: sfWaterIn,
+  params: [
+    ['tint', 'c3'],
+    ['shore', 'v2']
+  ],
+  code: () => `${SF_WATER}${sfWaterVS('vec4f(0.0)')}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let a = cover(v.vWorld, v.vDepth); let c = clamp(normalize(P.cameraPosition - v.vWorld).z, 0.0, 1.0);
+  return vec4f(mix(vec3f(1.0), D.tint * (1.0 - 0.8 * deep(v.vDepth)) * (1.0 - mirrored(c)), a), 1.0);
+}`
+});
+const sfWaterTop = simple({
+  name: 'sfWaterTop',
+  match: m => m.isShaderMaterial && m.name === 'sfWaterTop',
+  vertex: sfWaterIn,
+  textures: ['bump', 'glass'],
+  params: [
+    ['mirror', 'm4'],
+    ['sheen', 'c3'],
+    ['time', 'f'],
+    ['body', 'c3'],
+    ['bend', 'f'],
+    ['wave', 'v4'],
+    ['shore', 'v2']
+  ],
+  code: () => `${SF_WATER}${sfWaterVS('D.mirror * vec4f(i.position, 1.0)')}
+fn slide(at: vec3f, r: vec4f, aside: f32) -> vec2f {
+  return vec2f((at.x * cos(r.y) + at.y * sin(r.y)) / r.x + r.z * cos(r.w + aside) * D.time, at.y * cos(r.y) / r.x + r.z * sin(r.w + aside) * D.time);
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let to = P.cameraPosition - v.vWorld; let far = length(to); let eye = to / far;
+  let w = D.wave; let fine = vec4f(w.x * 0.21, w.y + 0.9, w.z * 2.3, w.w + 0.5);
+  let d = (textureSample(bumpT, bumpS, slide(v.vWorld, w, -0.7853982)).xy - 0.5) * 2.0 + (textureSample(bumpT, bumpS, slide(v.vWorld, w, 0.7853982)).xy - 0.5) * 2.0;
+  var f = (textureSample(bumpT, bumpS, slide(v.vWorld, fine, -1.1)).xy - 0.5) * 2.0 + (textureSample(bumpT, bumpS, slide(v.vWorld, fine, 0.8)).xy - 0.5) * 2.0;
+  f *= 1.0 / (1.0 + far * far / 810000.0);
+  let n = normalize(vec3f(d * 0.09 + f * 0.13, 1.0));
+  let F = mirrored(clamp(dot(n, eye), 0.0, 1.0));
+  let r = textureSample(glassT, glassS, clamp((v.vMirror.xy + (d + f * 0.7) * D.bend) / v.vMirror.w, vec2f(0.002), vec2f(0.998))).rgb;
+  let h = max(dot(n, normalize(eye + P.sunDir)), 0.0001);
+  let open = smoothstep(0.12, 0.45, dot(r, vec3f(0.333)));
+  let glare = P.sunColor * (pow(h, 900.0) * 2.2 + pow(h, 120.0) * 0.16) * open;
+  return vec4f((r * D.sheen * F + D.body * deep(v.vDepth) * (1.0 - F) + glare) * cover(v.vWorld, v.vDepth), 1.0);
+}`
+});
+
+families.push(sfFx, sfBolt, sfDome, sfWaterBed, sfWaterTop);

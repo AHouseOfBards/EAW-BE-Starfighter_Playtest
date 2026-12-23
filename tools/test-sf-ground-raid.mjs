@@ -37,6 +37,8 @@ const { RAID, layRaid, tendBase } = await import('../public/js/game/sflandraid.j
 const { landStep } = await import('../public/js/game/sflandhit.js');
 const { coverHit } = await import('../public/js/game/sfordnance.js');
 const { GUN, tipOf } = await import('../public/js/game/sflandguns.js');
+const { LandShadows, SunShadows } = await import('../public/js/game/sflandshadow.js');
+const { lighting } = await import('../public/js/model.js');
 
 const STEP = 1 / 30,
   SIDES = ['Rebel', 'Empire'],
@@ -87,6 +89,40 @@ for (const file of LAND_MAPS) {
     assert.ok(t >= 0, `${file}: a step goes through the ground at ${x | 0}, ${y | 0}`);
     assert.ok(Math.abs(z + (z1 - z) * t - land.surfaceAt(x + (x1 - x) * t, y + (y1 - y) * t)) < 0.1, `${file}: and stops on it`);
   }
+}
+
+// One sun throws every shadow on a map, whichever way the pilot looks: a craft and a building each throw theirs along it.
+for (const file of LAND_MAPS) {
+  const { land } = await lay(file),
+    sun = new THREE.Vector3(...land.source.environment.lights[0].dir).normalize();
+  assert.ok(sun.z > 0.15, `${file}: its sun is up`);
+  lighting.sunDir.value.copy(sun);
+  const shadows = new SunShadows(land, { children: [] }, []),
+    page = { setRenderTarget() {}, clear() {}, render() {} },
+    camera = new THREE.PerspectiveCamera(60, 1.6, 1, 20000),
+    uv = (p, out) => out.copy(p).applyMatrix4(lighting.shadowMatrix.value),
+    p = new THREE.Vector3(),
+    q = new THREE.Vector3(),
+    dots = [];
+  for (let k = 0; k < 24; k++) {
+    camera.position.set(k * 3.7, k * 1.3, land.surfaceAt(0, 0) + 80);
+    camera.lookAt(camera.position.x + Math.cos(k * 0.26) * 100, camera.position.y + Math.sin(k * 0.26) * 100, camera.position.z - 10);
+    shadows.draw({ camera }, { units: [] }, page);
+    for (const [x, y, up] of [
+      [40, 60, 300], // (a craft)
+      [-90, 30, 45] // (a building's roof)
+    ]) {
+      uv(p.set(x, y, land.surfaceAt(x, y) + up), p);
+      uv(q.set(x, y, land.surfaceAt(x, y) + up).addScaledVector(sun, -up / sun.z), q);
+      assert.ok(Math.hypot(p.x - q.x, p.y - q.y) < 1e-6 && q.z > p.z, `${file}: a shadow falls straight away from the sun`);
+    }
+    // (and the map's dots stay where they are on the ground as the view turns, so no edge crawls)
+    uv(p.set(40, 60, 100), p);
+    dots.push(p.x * shadows.size, p.y * shadows.size);
+  }
+  for (let k = 2; k < dots.length; k++) assert.ok(Math.abs(Math.sin(Math.PI * (dots[k] - dots[k % 2]))) < 0.02, `${file}: the shadows keep still as the view turns`);
+  const flat = new LandShadows(land, sun);
+  assert.ok(Math.abs(flat.dx + sun.x / sun.z) < 1e-6 && Math.abs(flat.dy + sun.y / sun.z) < 1e-6, `${file}: and so do the plain ones, with shadows turned off`);
 }
 
 // ---- a battle
