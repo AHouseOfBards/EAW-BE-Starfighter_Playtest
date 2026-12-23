@@ -776,6 +776,11 @@ For each craft, ship and station the audit lists:
 - **The jump.** Every ship and squadron arrives with the same streak of light, flash, sound and shake, in every mod. A
   mod whose ships travel another way, such as HR's slipspace portals, gets the streak too. Check that it suits the
   longest and shortest hull. A jumping ship's place is `hyper.tx/ty`, not where it is drawn.
+- **Another way in.** Ships that don't jump need a `travel(u)` on the mode (`sfarrival.js`): how long until a ship is
+  seen, until all of it is through, and until a leaving ship is gone. The start of a Fleet Battle, its ending and its
+  cutscenes take their timing from it.
+- **Cutscenes.** A Fleet Battle's opening and ending work out their shots from the ships' hull boxes (`sfshots.js`), so
+  a mod needs no shots of its own. A model far smaller than its box will look small or off to one side.
 - **Nothing in battle moves without a jump,** and arrivals must not look like a line or a synchronised group.
 - **Later squadrons** use `safestPoint()`, `launchPoint()` and `wavePoint()`. Never drop one into a fight or a hull.
 
