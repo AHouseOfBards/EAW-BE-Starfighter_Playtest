@@ -10,6 +10,7 @@ import { academyHas } from './sfacademy.js';
 import { confirmBox } from './multiplayer.js';
 import { hostMenu } from './sfhost.js';
 import { openModMenu } from './sfmodmenu.js';
+import { addStatsEntry } from './sfstatsui.js';
 import { registerPicture } from '../icons.js';
 
 const PANEL = { cls: 'front', stretch: true };
@@ -196,6 +197,7 @@ export class FrontEnd {
     dlg.on('IDC_MULTIPLAYER_INTERNET_BUTTON', () => this.starfighterSingle());
     dlg.on('IDC_MULTIPLAYER_LAN_BUTTON', () => this.starfighterMultiplayer());
     dlg.on('IDC_MAIN_OPTIONS_NETWORK', () => this.starfighterAcademy());
+    addStatsEntry(dlg);
     dlg.on('IDC_OK_MAIN', () => this.menus.pop());
   }
 

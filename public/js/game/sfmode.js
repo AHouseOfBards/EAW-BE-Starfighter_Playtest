@@ -39,6 +39,7 @@ import {
   normalizeSquadStats,
   SF_FACTIONS
 } from './sfstats.js';
+import { countPilots } from './sftally.js';
 
 export * from './sfstats.js';
 
@@ -532,6 +533,7 @@ export class StarfighterMode {
     if (this.matchLive) return;
     this.matchLive = true;
     this.preMatchTimer = 0;
+    countPilots(this);
     const R = this.rules;
     R.launch?.(this);
     // (a Fleet Battle's opening lasts until the fleets it watches are in, sffleetbattle.js bf2Launch; a part of Flight

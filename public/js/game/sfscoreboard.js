@@ -7,6 +7,7 @@ import { stageStart, toMainMenu } from './transit.js';
 import { sfNetLink } from './sfnet.js';
 import { shareDynamicMap } from './dynamicmap.js';
 import { seconds } from './sfnotices.js';
+import { battleStrip } from './sfstatsui.js';
 
 const STYLE_ID = 'sbf-eaw-scoreboard-styles';
 
@@ -607,6 +608,7 @@ export async function showStarfighterScoreboard(game, won) {
         <div class="eaw-well" style="max-height:min(48vh, calc(440 * var(--sbf-u)));overflow-y:auto;">
           ${tablesHtml}
         </div>
+        ${battleStrip(game)}
 
         <div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:calc(8 * var(--sbf-u));flex-wrap:wrap;font-size:calc(11 * var(--sbf-u));font-weight:800;color:#ffe285;letter-spacing:0.12em;text-transform:uppercase;margin-bottom:calc(8 * var(--sbf-u));text-shadow:-1px 0 #000,1px 0 #000,0 -1px #000,0 1px #000;">
