@@ -29,9 +29,9 @@ export const RAID = {
   // and `any` for the rest of that game's: each attacker wins about half
   attackers: {
     base: {
-      REBELLION: { EMPIRE: 29, ZANN: 23 },
-      EMPIRE: { REBELLION: 68, ZANN: 43 },
-      ZANN: { REBELLION: 54, EMPIRE: 34 }
+      REBELLION: { EMPIRE: 26, ZANN: 25 },
+      EMPIRE: { REBELLION: 76, ZANN: 46 },
+      ZANN: { REBELLION: 74, EMPIRE: 48 }
     },
     // Thrawn's Revenge
     1125571106: { any: 80, NEWREPUBLIC: { EMPIRE: 70 }, EMPIRE: { NEWREPUBLIC: 102 } },
