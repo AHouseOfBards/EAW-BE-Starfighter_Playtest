@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { openGame } from './megfs.mjs';
 import { installMegFetch } from './megfetch.mjs';
+import { REMAKES, hasMod, modDirs } from './sf-mods.mjs';
 
 const GAME_DIR =
   process.env.SWR_GAME ||
@@ -27,13 +28,13 @@ if (!GAME) {
   // one process per game: its data is loaded once per process
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR, HR].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
+  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR, HR, ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf weapon sounds: ok (${have.join(', ')})`);
   process.exit(0);
 }
 
-installMegFetch(openGame(GAME_DIR, GAME === 'base' ? [] : [path.join(WORKSHOP, GAME)]));
+installMegFetch(openGame(GAME_DIR, modDirs(WORKSHOP, GAME)));
 const THREE = await import('../public/vendor/three/build/three.module.js');
 const { db, loadGameData } = await import('../public/js/gamedata.js');
 await loadGameData();
@@ -48,6 +49,7 @@ const { sfOrdnanceSound, sfShipSound, sfGunSound, sfSound } = await import('../p
 const { fireSound, weaponFireSound } = await import('../public/js/game/weaponswap.js');
 const { fetchBinary } = await import('../public/js/vfs.js');
 const { SND } = await import('../public/js/game/sfflightfeel.js');
+const { isGun } = await import('../public/js/game/sfheat.js');
 const { sfIonOnly } = await import('../public/js/game/sfdefs.js');
 
 const factions = GAME === 'base' ? ['Rebel', 'Empire', 'Underworld'] : Object.keys(F.SF_SOURCES[GAME].factions);
@@ -89,7 +91,8 @@ for (const n of new Set(fleets.flatMap(f => Object.values(f.ships || {}).flat().
     if (/DUMMY|FACING/i.test(proj.name)) continue;
     assert(known(sfSound(s)), `${n}: its ${proj.name} is heard (${s || 'nothing'})`);
     if (!(await heard(s))) silent.push(`${n}: its ${proj.name} (${s})`);
-    if (!known(d.str('Fire_SFXEvent'))) assert.equal(/TORPEDO|MISSILE|ROCKET|BOMB/i.test(s), /TORPEDO|MISSILE|ROCKET|BOMB/i.test(proj.name), `${n}: its ${proj.name} sounds its kind (${s})`);
+    // (the Covenant's torpedoes are plasma, and sound like it)
+    if (!known(d.str('Fire_SFXEvent')) && !/COVN/i.test(proj.name)) assert.equal(/TORPEDO|MISSILE|ROCKET|BOMB/i.test(s), /TORPEDO|MISSILE|ROCKET|BOMB|HOWLER/i.test(proj.name), `${n}: its ${proj.name} sounds its kind (${s})`);
   }
 }
 
@@ -116,8 +119,10 @@ for (const k of keys) {
       checked.add(u.type.name);
       const guns = [u.weapon, ...(u.weapons || []), ...(u.hardpoints || []).filter(h => h.isWeapon)].filter(g => g?.proj && !/DUMMY|FACING/i.test(g.proj.name));
       for (const g of guns) {
-        const s = sfGunSound(weaponFireSound(u.type, g), g.proj);
-        if (!(await heard(s))) silent.push(`${u.type.name}: its ${g.proj.name} (${s || 'no sound'})`);
+        // (as the battle asks for it: a gun's in sfguns.js; a missile's or bomb's by the hardpoint's own sound on the host
+        // and by the craft's ordnance on a joined page or a battle thread's)
+        const asked = isGun(g.proj) ? [sfGunSound(weaponFireSound(u.type, g), g.proj)] : [sfShipSound(u.type, g), sfOrdnanceSound(u.type, g.proj, g)];
+        for (const s of asked) if (!(await heard(s))) silent.push(`${u.type.name}: its ${g.proj.name} (${s || 'no sound'})`);
       }
     }
     if (sfIonOnly(u)) {
@@ -150,6 +155,11 @@ for (const n of [...craft, ...new Set(fleets.flatMap(f => F.fleetTypes(f, { comm
 for (const p of kinds) await lands('a craft', p);
 // 5. What the pilot hears of their own craft: hits, warnings, engines, boost.
 for (const [what, n] of Object.entries(SND)) if (!(await heard([].concat(n).find(known) || [].concat(n).at(-1)))) silent.push(`${what} (${n})`);
+// (nor turned down so far that it may as well be: the Remake has the torpedoes' lock tone at a tenth)
+for (const n of [...Object.values(SND).flat(), 'GUI_TOGGLE_ROCKET_ATTACK_ON', 'GUI_Button_Press_2_SFX', 'GUI_Ability_Recharge_SFX', 'GUI_Enemy_Fleet_Alarm']) {
+  const ev = db.sfx.get(sfSound(n).trim().toUpperCase());
+  if (ev && !(ev.num('Max_Volume', 100) >= 30)) silent.push(`${n} at ${ev.num('Max_Volume', 100)}%`);
+}
 assert.deepEqual([...new Set(silent)], [], 'nothing a pilot should hear is silent');
 if (GAME === 'base' || GAME === BFC) assert(cloaks.includes('TIE_Phantom'), "the TIE Phantom's cloak shell is found");
 console.log(`  ${GAME}: ${craft.size} craft, ${ships} ships`);

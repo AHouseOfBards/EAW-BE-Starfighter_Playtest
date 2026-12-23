@@ -5,7 +5,7 @@
 import { ALT_FIRE, altFireOf } from './sfaltfire.js';
 import { padMenuOpen } from './menupad.js';
 import { activePad } from './padcursor.js';
-import { SF_FACTIONS, fleetForFaction, rosterForFaction } from './sfmode.js';
+import { fleetForFaction, rosterForFaction } from './sfmode.js';
 import { starfighterProfileForType } from './sfdefs.js';
 import { db } from '../gamedata.js';
 import { SF_SOURCES, sfSource } from './sffactions.js';
@@ -773,7 +773,7 @@ export class HangarPicker {
     // (the name from the faction table: a mod's REBEL may be the Confederacy)
     const theme = { ...factionTheme(this.factionName), accent: hangarAccent(this.factionName) },
       identity = fleetForFaction(this.factionName)?.identity;
-    theme.label = SF_FACTIONS[identity]?.label.toUpperCase() || theme.label;
+    theme.label = (fleetForFaction(this.factionName)?.label || theme.label).toUpperCase();
     // (a mod's sides have their own short name)
     theme.monogram = MONOGRAM[identity] || theme.monogram;
 

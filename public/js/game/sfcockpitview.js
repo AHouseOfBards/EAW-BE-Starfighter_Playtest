@@ -3,7 +3,7 @@
 
 import { ALT_FIRE } from './sfaltfire.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
-import { ionLeft } from './sfion.js';
+import { ionLeft, shieldsJammed } from './sfion.js';
 import { cockpitFor } from './sfcockpitvariants.js';
 import { SCOPES, SCOPE_SIZE, drawScope, scopeSolution } from './sfcockpitscopes.js';
 import { THEMES, buildTheme, paintWall } from './sfcockpitthemes.js';
@@ -630,7 +630,7 @@ export class CockpitView {
     drawFit(g, statusLine, 276, 199, 214, 12, MFD_FONT);
 
     // --- RIGHT MFD: Ship Systems ---
-    const shJammed = !!fighter?.inIon;
+    const shJammed = shieldsJammed(fighter);
     const shF = fighter && fighter.maxShield > 0 ? (shJammed ? 0 : Math.max(0, Math.min(1, (fighter.shield || 0) / fighter.maxShield))) : 0;
     const hpF = fighter && fighter.maxHealth > 0 ? Math.max(0, Math.min(1, (fighter.health || 0) / fighter.maxHealth)) : 1;
     const abF = Math.max(0, Math.min(1, state?.afterburner ?? 1));

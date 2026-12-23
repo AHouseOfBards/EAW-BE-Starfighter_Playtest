@@ -1,6 +1,7 @@
 // What the pilot reads round the reticle without looking away from the aim: the craft's own shields and hull, and where
 // the enemy on its tail is. Also the sound of the pilot's own hits.
 import { SF_PREFS } from './sfprefs.js';
+import { shieldsJammed } from './sfion.js';
 
 const TICKS = 10,
   // how long the bars stay up after a change, and how long they take to fade (ms)
@@ -27,7 +28,7 @@ function ticks(ctx, x, y, w, h, full, color, alpha) {
 
 // Shields over hull, under the reticle, while either has just changed or the hull is low. `memo` is kept by the caller.
 export function drawHealthTicks(ctx, memo, fighter, { cx, cy, scale, now }) {
-  const shields = fighter.maxShield > 0 ? (fighter.inIon ? 0 : share(fighter.shield, fighter.maxShield)) : null,
+  const shields = fighter.maxShield > 0 ? (shieldsJammed(fighter) ? 0 : share(fighter.shield, fighter.maxShield)) : null,
     hull = share(fighter.health, fighter.maxHealth);
   if (memo.id !== fighter.id) {
     memo.id = fighter.id;
