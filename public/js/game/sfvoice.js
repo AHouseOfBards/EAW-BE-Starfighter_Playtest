@@ -2,7 +2,7 @@
 // part of the simulation.
 
 import { db } from '../gamedata.js';
-import { SF_SOURCES, sfIdentity, sfSource } from './sffactions.js';
+import { SF_SOURCES, sfIdentity, sfOwn, sfSource } from './sffactions.js';
 import { weaponFireSound } from './weaponswap.js';
 
 const FOTR = '1976399102';
@@ -16,7 +16,7 @@ const VOICE_OF = {
 export function craftVoice(type, tag) {
   const own = type?.str?.(tag);
   if (own) return own;
-  const other = VOICE_OF[sfSource()]?.[String(type?.name || '').toUpperCase()];
+  const other = sfOwn(VOICE_OF)?.[String(type?.name || '').toUpperCase()];
   return (other && db.type(other)?.str(tag)) || '';
 }
 

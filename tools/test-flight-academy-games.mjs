@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { openGame } from './megfs.mjs';
+import { modDirs, hasMod, REMAKES } from './sf-mods.mjs';
 import { installMegFetch } from './megfetch.mjs';
 
 const GAME_DIR =
@@ -21,7 +22,7 @@ if (!GAME) {
   // one process per game: the game data is loaded once per process
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const ids = ['1976399102', '1125571106', '1770851727', '2712013423', '1397421866', '1886416517'].filter(id => fs.existsSync(path.join(WORKSHOP, id)));
+  const ids = ['1976399102', '1125571106', '1770851727', '2712013423', '1397421866', '1886416517', ...REMAKES].filter(id => hasMod(WORKSHOP, id));
   for (const id of ['base', 'unlisted', ...ids]) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`flight academy in every game: ok (${['base', 'unlisted', ...ids].join(', ')})`);
   process.exit(0);
@@ -29,7 +30,7 @@ if (!GAME) {
 
 const store = new Map();
 globalThis.localStorage ??= { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
-const archive = openGame(GAME_DIR, /^\d+$/.test(GAME) ? [path.join(WORKSHOP, GAME)] : []);
+const archive = openGame(GAME_DIR, /^\d+$/.test(GAME) ? modDirs(WORKSHOP, GAME) : []);
 installMegFetch(archive);
 const THREE = await import('../public/vendor/three/build/three.module.js');
 const { db, loadGameData } = await import('../public/js/gamedata.js');
