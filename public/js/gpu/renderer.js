@@ -259,7 +259,7 @@ export class GPURenderer {
 
   constructor(device, canvas = null) {
     // (?norevz: the ordinary depth range, to compare)
-    this.revZ = device.features.has('depth32float-stencil8') && !(typeof location !== 'undefined' && /[?&]norevz/.test(location.search));
+    this.revZ = !!device.features?.has('depth32float-stencil8') && !(typeof location !== 'undefined' && /[?&]norevz/.test(location.search));
     this.rev = false;
     this.depthFormat = this.revZ ? DEPTH_REV : DEPTH;
     this.domElement = canvas || document.createElement('canvas');
