@@ -386,7 +386,7 @@ export function flyStep(world, u, dt) {
   if (left > 0) return;
   if (h.slot && u.fstate) {
     u.fstate.formOff = { x: h.slot.x, y: h.slot.y, z: h.slot.z };
-    u.fstate.peel = { ...h.slot, at: world.time + h.slot.wait };
+    u.fstate.peel = { ...h.slot, at: world.time + h.slot.wait, way: h.h };
   }
   u.hyper = null;
   u.hyperEnd = world.time;
@@ -398,12 +398,33 @@ export function flyStep(world, u, dt) {
 export function peelOff(world, u) {
   const p = u.fstate?.peel;
   if (!p) return null;
+  // (a pilot who turns away is let go at once, or places ahead of them would sweep across their nose)
+  const lead = u.squad?.fighters[0];
+  if (lead && world.time < p.at && Math.cos(lead.heading - p.way) < 0.96) p.at = world.time;
   const t = world.time - p.at;
   if (t >= RAID.peel) {
     u.fstate.peel = null;
     return null;
   }
   return { place: p, keep: t < 0, ease: t < 0 ? 1 : 0.3 + (0.7 * t) / RAID.peel };
+}
+
+// Craft `u` of a pilot's squadron, heading for `g`, goes round its pilot's craft `lead` and not through it on its way from
+// a place ahead of them to one behind: aside, on the side it is on, the harder the nearer it is.
+const ROOM = 85;
+export function roomBeside(u, lead, g) {
+  const dx = u.x - lead.x,
+    dy = u.y - lead.y,
+    dz = (u.z || 0) - (lead.z || 0),
+    d = Math.hypot(dx, dy, dz);
+  if (d >= ROOM) return;
+  const c = Math.cos(lead.heading),
+    s = Math.sin(lead.heading),
+    b = dy * c - dx * s,
+    side = (Math.abs(b) > 2 ? Math.sign(b) : u.id % 2 ? 1 : -1) * (1 - d / ROOM) * 420;
+  g.x -= s * side;
+  g.y += c * side;
+  g.z += (dz < 0 ? -0.2 : 0.3) * Math.abs(side);
 }
 
 // How black the pilot's view is as their craft `lead` comes in (0 to 1): black, then up out of it.

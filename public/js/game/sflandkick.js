@@ -145,7 +145,7 @@ export class LandKick {
         q = Math.sin(u.heading),
         half = Math.max(5, Math.min(13, (u.visualRadius || 10) * 0.7));
       for (let i = 0; i < n; i++) {
-        const back = half + 4 + (v * dt * (i + Math.random())) / n,
+        const back = half * 0.5 + (v * dt * (i + Math.random())) / n,
           side = Math.random() < 0.5 ? -1 : 1,
           off = side * half * (0.3 + 1.1 * Math.random()),
           x = u.x - c * back - q * off,
@@ -154,7 +154,7 @@ export class LandKick {
           K = KINDS[G.kind],
           z = land.surfaceAt(x, y),
           out = side * K.out * (0.5 + 0.8 * Math.random()) * (0.6 + 0.6 * s),
-          on = v * 0.32;
+          on = v * 0.5;
         this.puff(G, x, y, z + 1, c * on - q * out, q * on + c * out, K.up * (0.35 + 0.9 * Math.random()) * (0.5 + 0.7 * s), 3.5 + 3.5 * s, s);
         if (far < 700 && Math.random() < K.bits * s) this.bit(G, x, y, z + 1, c * on - q * out, q * on + c * out, 10 + 16 * Math.random());
         if (G.kind === 'water' && far < 1500 && i === 0) this.foam(u.x - c * half - q * off * 0.6, u.y - q * half + c * off * 0.6, 3.5, s);
@@ -193,8 +193,8 @@ export class LandKick {
       }
       const size = p.bit ? p.size : p.size + p.grow * (1 - (1 - t) ** 3),
         // (none of it right against the view)
-        near = clamp((Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) - size - 4) / 22),
-        a = p.thick * near * (p.bit ? 1 - t * t : Math.min(1, t * 9) * (1 - t) ** 1.3);
+        near = clamp((Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) - size * 0.6 - 3) / 14),
+        a = p.thick * near * (p.bit ? 1 - t * t : Math.min(1, t * 14) * (1 - t) ** 1.3);
       if (a < 0.008) continue;
       smoke.add(p.x, p.y, p.z + (p.bit ? 0 : size * 0.35), size, r * p.shade, g * p.shade, b * p.shade, a, p.cell, p.spin + p.turn * p.age, 1, 0.92);
     }

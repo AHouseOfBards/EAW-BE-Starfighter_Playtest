@@ -5,7 +5,7 @@
 import { crash } from './sfcrash.js';
 import { floorAt } from './sffloor.js';
 import { contact, landContact, landCrash } from './sflandhit.js';
-import { peelOff } from './sflandraid.js';
+import { peelOff, roomBeside } from './sflandraid.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
 import { useAbility } from './abilities.js';
@@ -41,6 +41,7 @@ const _bfTgtQ = new THREE.Quaternion();
 const _bfFwd = new THREE.Vector3();
 const _bfTan = new THREE.Vector3();
 const _bfGo = new THREE.Vector3();
+const _room = { x: 0, y: 0, z: 0 };
 
 // The weight of a pilot's craft in the Starfighter modes, for a craft of middling mass (an X-wing). A heavier one takes
 // longer over all of it, a lighter one less (craftMass).
@@ -734,6 +735,15 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       loopAllowed = false;
       fireAt = null;
       modeTag = 'form';
+    }
+    if (world.sfLand) {
+      _room.x = gx;
+      _room.y = gy;
+      _room.z = gz;
+      roomBeside(u, lead, _room);
+      gx = _room.x;
+      gy = _room.y;
+      gz = _room.z;
     }
   }
 
