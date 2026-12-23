@@ -46,6 +46,7 @@ import { hardcoreOn } from './sfhardcore.js';
 import { SF_PREFS } from './sfprefs.js';
 import { PlayerFlightInput, playerPhysicsForShip, shipHasSFoils } from './sfplayerflight.js';
 import { cruiseShare, cruiseSpeed } from './sfcruise.js';
+import { heroThreat } from './sfheroabilities.js';
 import { HEAT, gunsLocked, heatOf } from './sfheat.js';
 import { boostTankOf, sfCraftFlight, starfighterCapabilities } from './sfdefs.js';
 import { slipRide } from './sfslip.js';
@@ -1561,6 +1562,13 @@ export class UI {
           }
         );
       }
+      // (a Hero's jamming, flares or stealth throws a lock off: sfheroabilities.js)
+      const lost = this.battlefrontTarget;
+      if (this.world?.starfighterMode && lost?.isFighter && !lost.dead && lost.player?.team !== lead.player.team && (lost.cloaked || this.world.jammed(lost))) {
+        this.battlefrontTarget = this.battlefrontTargetHp = null;
+        this.torpedoLockTimer = 0;
+        this.game.message(`LOCK LOST · ${lost.cloaked ? 'TARGET HIDDEN' : 'TARGET JAMMED'}`, 'bad');
+      }
       if (this.battlefrontTarget && this.battlefrontTarget.dead) {
         // Auto-switch to the closest visible enemy when the currently tracked target is destroyed.
         const nextTgt = this.findNearestEnemyFighter(lead);
@@ -1774,8 +1782,10 @@ export class UI {
         altCharge: this.altCharged(),
         torpAmmo: this.torpAmmo ?? 6,
         heroAbility: this.world?.starfighterMode ? this.heroAbilityShown() : null,
+        heroThreat: this.world?.starfighterMode && !lead.dead ? heroThreat(this.world, lead) : null,
         accelNorm: this.r.chase?.accelNorm || 0,
         cockpitBlend: this.r.chase?.cockpitBlend || 0,
+        cockpitView: this.r.chase?.cockpit,
         hullBlend: this.r.chase?.hullBlend || 0,
         strain: this.world?.starfighterMode ? this.r.chase?.strain || 0 : 0,
         cruise: this.world?.starfighterMode ? this.r.chase?.cruise || 0 : 0,

@@ -100,7 +100,6 @@ You can play the Starfighter modes with the base game or with one of these mods:
 | Fall of the Republic | `...\steamapps\workshop\content\32470\1976399102` |
 | Empire at War Remake 4.0 | `...\steamapps\workshop\content\32470\1770851727` |
 | Empire at War Remake 3.5 | `...\steamapps\workshop\content\32470\2894927178` |
-| Empire at War Remake 5.0 | `...\steamapps\workshop\content\32470\3689306867` |
 | Clone Wars Holdout Factions, over Remake 4.0 | `...\steamapps\workshop\content\32470\2794270450` |
 | Star Wars Battlefront Commander GCW | `...\steamapps\workshop\content\32470\2712013423` |
 | Awakening of the Rebellion | `...\steamapps\workshop\content\32470\1397421866` |
@@ -108,6 +107,7 @@ You can play the Starfighter modes with the base game or with one of these mods:
 
 ### Being worked on
 
+- *Empire at War Remake 5.0*
 - *Age of Legends*
 - *Revan's Revenge*
 - *Republic at War*

@@ -145,7 +145,7 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
     // Starfighter modes the sweet spot is the craft's speed, not its throttle: sfTurnAtSpeed.)
     const sweet = 1.2 - 0.3 * Math.min(1, Math.abs(tNorm - 0.58) / 0.42);
     const boostTurnScale = (st.boostBlend || 0) > 0.05 ? 1 - 0.18 * st.boostBlend : 1;
-    const agil = world.starfighterMode ? sfTurnAtSpeed((u.speed || 0) / Math.max(1, maxPace), minFrac) : sweet * boostTurnScale;
+    const agil = world.starfighterMode ? sfTurnAtSpeed((u.speed || 0) / Math.max(1, maxPace), minFrac) * (u.mods?.turn ?? 1) : sweet * boostTurnScale;
     const dampK = Math.min(1, dt / phys.rotDamp);
     const rollDampK = Math.min(1, dt / phys.rollDamp);
     const targetYawVel = -clamp(D.turn, -1, 1) * phys.yawRate * agil;
@@ -254,6 +254,11 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
     if (u.hyper) {
       st.oobArmed = false;
       st.oobArriveUntil = world.time + OOB_ARRIVAL;
+    } else if (st.oobArmed === undefined) {
+      // (just spawned, on the arrival line outside: its jump begins a moment later. Without this its pilot was
+      // warned of leaving the battlefield as they came in)
+      st.oobArmed = false;
+      st.oobArriveUntil = world.time + 1;
     }
     const outside = nx < world.min.x || nx > world.max.x || ny < world.min.y || ny > world.max.y;
     if (!outside) st.oobArmed = true;

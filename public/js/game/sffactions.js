@@ -1692,9 +1692,10 @@ export const SF_FACTIONS = {
           { key: 'HR_Chief_Broadsword_Squadron', kind: 'hero', name: "Master Chief's Broadsword", role: 'Hero', desc: 'John-117 in a Broadsword, with three wingmen.', bp: HERO_BP_COST, hero: true }
         ],
         crafts: {
-          Sabre_Squadron: { arch: 'multirole' },
-          Broadsword_Squadron: { arch: 'multirole' },
-          Baselard_Squadron: { arch: 'interceptor' },
+          // (a little tougher than their kind: the Covenant won 5 of 5 Fleet Battles and 9 of 12 of Flash Action)
+          Sabre_Squadron: { arch: 'multirole', tweak: { sfHull: 80, sfShield: 40 } },
+          Broadsword_Squadron: { arch: 'multirole', tweak: { sfHull: 80, sfShield: 40 } },
+          Baselard_Squadron: { arch: 'interceptor', tweak: { sfHull: 62 } },
           Shortsword_Squadron: { arch: 'bomber' },
           Longsword_Squadron: { arch: 'interceptor' },
           Late_Longsword_Squadron: { arch: 'heavyBomber' },
@@ -1866,6 +1867,8 @@ export const SF_SOURCES = {
   [EAWR50]: {
     kin: EAWR,
     label: 'Remake 5.0',
+    // soon: not on the supported list yet (README.md): the menus say so before they open (sfSoon)
+    soon: true,
     marker: 'A-Wing_Squadron_RA',
     speedScale: 0.55,
     modelMetres: 2.2,
@@ -1928,6 +1931,8 @@ export const SF_SOURCES = {
       [/COVIE_FIGHTER_PLASMA|BANSHEE/i, 'Unit_Ion_Fire'],
       // (ships' guns the mod leaves silent, each heard as its nearest kin)
       [/STREAK_MISSILE/i, 'Unit_UNSC_MISSILE'],
+      // (its craft's own missiles and the Shortsword's cluster bombs)
+      [/MK208_CLUSTER|MEDUSA|ASGM10/i, 'Unit_UNSC_MISSILE_FIGHTER'],
       [/BULLET_BREAK/i, 'Unit_UNSC_BULLET_ONAGER'],
       [/PLASMA_LANCE/i, 'Unit_COVN_PBEAM'],
       [/^PROJ_UNSC_(ASWAC|M2056|110MM|120MM)/i, 'Unit_UNSC_Machinegun_Fighter']
@@ -2052,6 +2057,11 @@ const KIN = Object.keys(SF_SOURCES).filter(k => SF_SOURCES[k].kin);
 function findSource() {
   const found = findListed();
   return KIN.find(k => k !== found && sfKin(k).includes(found) && db.type?.(SF_SOURCES[k].marker)) || found;
+}
+// The mod in play's name while it is set up but not supported yet, or null.
+export function sfSoon() {
+  const s = SF_SOURCES[sfSource()];
+  return s?.soon ? s.label : null;
 }
 function findListed() {
   const mods = contentNow()?.mods || [];
