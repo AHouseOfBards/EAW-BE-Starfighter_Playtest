@@ -975,7 +975,8 @@ the maps in `LAND_MAPS`. That list has every game's maps, and each game offers t
   shield. Nothing gets through it until both generators are gone, and any craft that touches it is destroyed.
 - **The raid's numbers** (hulls, tickets, gun damage) are in `RAID`. They are shared by every mod, but for the attackers'
   tickets: `RAID.attackers` can give each pair of factions its own, so each attacker wins about half its raids. Its keys
-  are the factions' identities (`REBELLION`, `CIS`), and `any` is for the pairs without a number.
+  are the factions' identities (`REBELLION`, `CIS`), and `any` is for the pairs without a number. Give every measured raid its own seed: a
+  seed that favours one side does so on every map. Count from the tickets a raid starts with, not the 20 it earns.
 - **Very large maps are drawn smaller.** Land is spread to twice its size, but never past `LAND.widest`, or raids take
   too long to fly and more craft hit the ground. Remake's maps are the only ones this changes.
 - **Pieces of streams and small falls are left out** when they are only a sheet of moving water (`isSheet()`,

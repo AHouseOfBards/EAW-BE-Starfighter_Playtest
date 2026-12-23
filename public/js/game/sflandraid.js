@@ -29,20 +29,20 @@ export const RAID = {
   // and `any` for the rest of that game's: each attacker wins about half
   attackers: {
     base: {
-      REBELLION: { EMPIRE: 26, ZANN: 25 },
-      EMPIRE: { REBELLION: 76, ZANN: 46 },
-      ZANN: { REBELLION: 74, EMPIRE: 48 }
+      REBELLION: { EMPIRE: 14, ZANN: 11 },
+      EMPIRE: { REBELLION: 57, ZANN: 37 },
+      ZANN: { REBELLION: 57, EMPIRE: 34 }
     },
     // Thrawn's Revenge
-    1125571106: { any: 80, NEWREPUBLIC: { EMPIRE: 70 }, EMPIRE: { NEWREPUBLIC: 102 } },
+    1125571106: { any: 61, NEWREPUBLIC: { EMPIRE: 51 }, EMPIRE: { NEWREPUBLIC: 83 } },
     // Fall of the Republic
-    1976399102: { any: 80, CIS: { REPUBLIC: 57 }, REPUBLIC: { CIS: 160 } },
+    1976399102: { any: 61, CIS: { REPUBLIC: 40 }, REPUBLIC: { CIS: 141 } },
     // Battlefront Commander GCW
-    2712013423: { any: 50, REBELLION: { EMPIRE: 62, MANDALORIANS: 46 }, EMPIRE: { REBELLION: 57, MANDALORIANS: 55 }, MANDALORIANS: { REBELLION: 26, EMPIRE: 36 } },
+    2712013423: { any: 33, REBELLION: { EMPIRE: 43, MANDALORIANS: 29 }, EMPIRE: { REBELLION: 40, MANDALORIANS: 38 }, MANDALORIANS: { REBELLION: 17, EMPIRE: 19 } },
     // Remake
-    1770851727: { any: 60, REBELLION: { EMPIRE: 88, ZANN: 43 }, EMPIRE: { REBELLION: 42, ZANN: 29 }, ZANN: { REBELLION: 47, EMPIRE: 110 } },
+    1770851727: { any: 41, REBELLION: { EMPIRE: 69, ZANN: 26 }, EMPIRE: { REBELLION: 25, ZANN: 20 }, ZANN: { REBELLION: 30, EMPIRE: 91 } },
     // Awakening of the Rebellion
-    1397421866: { any: 125, REBELLION: { EMPIRE: 120, BLACK_SUN: 220 }, EMPIRE: { REBELLION: 150, BLACK_SUN: 180 }, BLACK_SUN: { REBELLION: 160, EMPIRE: 66 } }
+    1397421866: { any: 106, REBELLION: { EMPIRE: 101, BLACK_SUN: 201 }, EMPIRE: { REBELLION: 131, BLACK_SUN: 161 }, BLACK_SUN: { REBELLION: 141, EMPIRE: 47 } }
   },
   // and what a phase missed on its clock costs of them
   miss: 15,
