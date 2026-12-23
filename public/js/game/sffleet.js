@@ -513,6 +513,9 @@ export const fleetMethods = {
     if (!u || u.isSquad) return null;
     this.evictFrom(place.evict);
     u.noGarrison = true;
+    // A mod's script that brings reinforcements with a ship does not run (Remake 3.5's Viscount calls eleven more ships):
+    // the mode decides which ships are in the battle.
+    if (/^Reinforce/i.test(t.str('Lua_Script'))) u.scripted = true;
     u.sfRole = role;
     u.sfInvincible = role === 'hangar';
     // a mod's ships at the base game's pace (sffactions.js)

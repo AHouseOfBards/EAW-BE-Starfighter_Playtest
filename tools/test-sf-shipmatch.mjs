@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { openGame } from './megfs.mjs';
+import { modDirs, hasMod, REMAKES } from './sf-mods.mjs';
 import { installMegFetch } from './megfetch.mjs';
 
 const GAME_DIR =
@@ -19,13 +20,13 @@ const GAME = process.argv[2];
 if (!GAME) {
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...['1976399102', '1125571106', '1770851727', '2712013423', '1397421866'].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
+  const have = ['base', ...['1976399102', '1125571106', '1770851727', '2712013423', '1397421866', ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf ship match: ok (${have.join(', ')})`);
   process.exit(0);
 }
 
-const archive = openGame(GAME_DIR, GAME === 'base' ? [] : [path.join(WORKSHOP, GAME)]);
+const archive = openGame(GAME_DIR, GAME === 'base' ? [] : modDirs(WORKSHOP, GAME));
 installMegFetch(archive);
 const THREE = await import('../public/vendor/three/build/three.module.js');
 const { db, loadGameData } = await import('../public/js/gamedata.js');
@@ -74,7 +75,7 @@ for (const k of ships) {
   const guns = u.hardpoints.filter(h => h.isWeapon && !isOrd(h.proj));
   if (guns.length) within(Math.max(...guns.map(h => h.range)), SG.MATCH.range[c], `${name} gun range`);
   for (const h of u.hardpoints.filter(h => h.isWeapon && isOrd(h.proj))) assert.ok(h.range <= 1050, `${name}: its missiles keep their own reach`);
-  const fit = SHIP_GUN_FIT[F.sfSource()]?.[c + ':' + name];
+  const fit = F.sfKin().map(s => SHIP_GUN_FIT[s]?.[c + ':' + name]).find(v => v !== undefined);
   if (fit) {
     assert.equal(SG.gunsVsFighter(u), fit, `${name}: its measured share`);
     fitted++;

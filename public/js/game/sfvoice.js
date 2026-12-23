@@ -2,7 +2,7 @@
 // part of the simulation.
 
 import { db } from '../gamedata.js';
-import { SF_SOURCES, sfIdentity, sfSource } from './sffactions.js';
+import { SF_SOURCES, sfIdentity, sfOwn, sfSource } from './sffactions.js';
 
 const FOTR = '1976399102';
 
@@ -15,7 +15,7 @@ const VOICE_OF = {
 export function craftVoice(type, tag) {
   const own = type?.str?.(tag);
   if (own) return own;
-  const other = VOICE_OF[sfSource()]?.[String(type?.name || '').toUpperCase()];
+  const other = sfOwn(VOICE_OF)?.[String(type?.name || '').toUpperCase()];
   return (other && db.type(other)?.str(tag)) || '';
 }
 
@@ -30,6 +30,12 @@ export function sfGunSound(name, proj = null) {
   if (own && db.sfx.get(own.trim().toUpperCase())) return own;
   const table = proj && SF_SOURCES[sfSource()]?.gunSounds;
   return (table && table.find(([re]) => re.test(proj.name))?.[1]) || own;
+}
+// A fleet ship's hardpoint guns whose sound the mod leaves out are heard by the source's gunSounds too.
+export function giveGunSounds(u) {
+  if (!SF_SOURCES[sfSource()]?.gunSounds) return;
+  for (const h of u.hardpoints || [])
+    if (h.isWeapon && h.proj && !db.sfx.has(String(h.fireSfx || '').trim().toUpperCase())) h.fireSfx = sfGunSound(h.fireSfx, h.proj) || h.fireSfx;
 }
 function gunSoundOf(name) {
   if (!name) return '';

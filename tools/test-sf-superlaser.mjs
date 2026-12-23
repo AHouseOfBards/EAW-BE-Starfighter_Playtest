@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { openGame } from './megfs.mjs';
+import { modDirs, hasMod, REMAKES } from './sf-mods.mjs';
 
 const GAME_DIR =
   process.env.SWR_GAME ||
@@ -18,14 +19,14 @@ const MOD = process.argv[2];
 if (MOD === undefined) {
   // one process per game: the game data is loaded once per process
   const { execFileSync } = await import('node:child_process');
-  const ids = ['1976399102', '1125571106', '1770851727'].filter(id => fs.existsSync(path.join(WORKSHOP, id)));
+  const ids = ['1976399102', '1125571106', '1770851727', ...REMAKES].filter(id => hasMod(WORKSHOP, id));
   const self = import.meta.filename || new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1');
   for (const id of ['base', ...ids]) execFileSync(process.execPath, [self, id], { stdio: 'inherit' });
   console.log(`sf superlaser: ok (base${ids.length ? ', ' + ids.join(', ') : ''})`);
   process.exit(0);
 }
 
-const archive = openGame(GAME_DIR, MOD === 'base' ? [] : [path.join(WORKSHOP, MOD)]);
+const archive = openGame(GAME_DIR, MOD === 'base' ? [] : modDirs(WORKSHOP, MOD));
 globalThis.fetch = async input => {
   const p = String(input);
   if (p.startsWith('api/find?q=')) {

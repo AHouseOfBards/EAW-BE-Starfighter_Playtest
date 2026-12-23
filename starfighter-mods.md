@@ -1,13 +1,14 @@
 # Starfighter modes: adding support for a mod
 
 This guide is for adding an Empire at War mod to Flash Action, Fleet Battle, Deep Strike and Flight Academy, and for
-keeping that support right when the mod or the modes change. Six mods are supported:
+keeping that support right when the mod or the modes change. These mods are supported:
 
 | Mod | Workshop ID | Short name here |
 |---|---|---|
 | Thrawn's Revenge | `1125571106` | TR |
 | Fall of the Republic | `1976399102` | FotR |
 | Empire at War Remake 4.0 | `1770851727` | Remake |
+| Clone Wars Holdout Factions, over Remake 4.0 | `2794270450` | CWH |
 | Star Wars Battlefront Commander GCW | `2712013423` | GCW |
 | Awakening of the Rebellion | `1397421866` | AotR |
 | Humanity's Retaliation (Halo) | `1886416517` | HR |
@@ -69,6 +70,7 @@ A source can also set these fields. Each is described where it is used:
 
 | Field | What it does | Section |
 |---|---|---|
+| `kin` | The supported source this one is a relative of: another version of the mod, or a submod's parent | [below](#relatives-submods-and-other-versions) |
 | `lengths` | Ship lengths in metres, for hulls several factions fly | [3](#3-set-the-scale) |
 | `aces` | Named aces made from craft the mod has | [2](#2-fill-the-slots-and-choose-the-craft) |
 | `icons` | A Hangar picture for a craft whose `Icon_Name` the mod has no file for: `{ 'MISSING.TGA': 'ITS_OWN.TGA' }` | [2](#2-fill-the-slots-and-choose-the-craft) |
@@ -135,13 +137,14 @@ Save this script outside the repo as `mod-audit.mjs`. It has two uses, both afte
 
 ```js
 // node mod-audit.mjs <repo folder> <Workshop ID, or base> [engine faction]   (set SWR_GAME and SWR_WORKSHOP first)
+// (a submod with its parent: parent+submod)
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 const [repo, id, only] = process.argv.slice(2),
   load = file => import(pathToFileURL(path.join(path.resolve(repo), file)).href);
 const { openGame } = await load('tools/megfs.mjs'),
   { installMegFetch } = await load('tools/megfetch.mjs');
-installMegFetch(openGame(process.env.SWR_GAME, id === 'base' ? [] : [path.join(process.env.SWR_WORKSHOP, id)]));
+installMegFetch(openGame(process.env.SWR_GAME, id === 'base' ? [] : id.split('+').map(i => path.join(process.env.SWR_WORKSHOP, i))));
 const { db, loadGameData } = await load('public/js/gamedata.js');
 await loadGameData();
 const F = await load('public/js/game/sffactions.js');
@@ -216,13 +219,32 @@ Remake overwrites the base game's unit files instead of adding beside them, so b
 Give such a mod its own source entry for every faction it offers. Don't promise games of base factions against the
 mod's.
 
-### Submods
+### Relatives: submods and other versions
 
 A submod turned on with its supported parent needs no work. The Starfighter modes play the parent's set-up: the
 parent's rows and roles, craft on our stat curve, and ships as the loaded files have them. Factions the submod adds
 are hidden, and the lobby names the submod (`sfSubmods()`). Give a submod its own entry only when it should field
-ships or factions of its own. A parent loaded from a plain folder, with no Workshop ID, still works but its submods
+ships or factions of its own, as CWH does. A parent loaded from a plain folder, with no Workshop ID, still works but its submods
 aren't named.
+
+Give a relative of a supported mod a source with `kin` set to that mod's ID, and write down only what differs:
+
+- **Rows.** A field a row leaves out is the kin's. `crafts` and `lengths` add to the kin's, entry by entry.
+  `rosterSwaps: { 'Kin_Key': { key: 'New_Key' } }` changes the fields given of one Hangar entry. A faction the relative
+  offers still goes in its own `factions`.
+- **Tables keyed by source** (`GUNS`, `DS_MOD`, `ACADEMY`, music, voices, Hardcore names, gun shares) fall back on the
+  kin's. Read such a table with `sfOwn(TABLE)`, never with `TABLE[sfSource()]`, or a relative silently loses its
+  parent's tuning. `sfKin()` lists the chain, and `sfIsRemake()` asks about the family.
+- **The marker** must be a type its kin doesn't have. The kin's marker may exist in the relative too: `sfSource()` then
+  takes the relative, whatever the load order and even for a Workshop ID the table doesn't know.
+- **A row's `label` and `short`** give the side the mod's own name (CWH's Republic is the Republic Hardliners).
+
+Check what a relative renamed: a slot drops a missing name without a word. The audit prints `MISSING` for squadrons, but
+only your own comparison of the two mods finds a ship.
+
+**A submod works over the version it was made for.** Its files replace the parent's by name, so over another version
+whole unit files vanish. CWH over Remake 3.5 loses 1,655 types, and Zann loses most of its craft. Load both together,
+and check that every side is still offered.
 
 ## 2. Fill the slots and choose the craft
 
@@ -689,7 +711,8 @@ each capital ship and command ship in a Fleet Battle and look for deaths from fu
 
 ### Measure the guns
 
-First give the mod a row in `GUNS`, with every class. Empty objects are enough to start. Then:
+A relative of a supported mod skips the first step: `fit` writes down only the ships its kin doesn't have, brought to
+what its kin's do. Otherwise, first give the mod a row in `GUNS`, with every class. Empty objects are enough to start. Then:
 
 ```bash
 node tools/sf-measure-guns.mjs measure <Workshop ID>   # writes sf-guns/gunhit-<ID>.json

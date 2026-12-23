@@ -88,6 +88,7 @@ You can play the Starfighter modes with the base game or with one of these mods:
 | Thrawn's Revenge | `...\steamapps\workshop\content\32470\1125571106` |
 | Fall of the Republic | `...\steamapps\workshop\content\32470\1976399102` |
 | Empire at War Remake 4.0 | `...\steamapps\workshop\content\32470\1770851727` |
+| Clone Wars Holdout Factions, over Remake 4.0 | `...\steamapps\workshop\content\32470\2794270450` |
 | Star Wars Battlefront Commander GCW | `...\steamapps\workshop\content\32470\2712013423` |
 | Awakening of the Rebellion | `...\steamapps\workshop\content\32470\1397421866` |
 | Humanity's Retaliation (UNSC and Covenant) | `...\steamapps\workshop\content\32470\1886416517` |
@@ -101,13 +102,12 @@ You can play the Starfighter modes with the base game or with one of these mods:
 - *Star Wars Alliance Rebellion*
 - *Empire at War Remake* 3.5
 - *Empire at War Remake* 5.0
-- *Empire at War Remake* 4.0 with the *Clone Wars Holdout Factions* submod
 - *Awakening of the Clone Wars*
 
 ### Add a mod
 
 Subscribe to the mod on Steam. On the start page, click **Add a mod folder**, pick the mod's folder and turn the mod
-on. Only factions with a full Starfighter roster are offered in the Starfighter menus.
+on. For Clone Wars Holdout Factions, turn on Remake 4.0 first, then the submod. Only factions with a full Starfighter roster are offered in the Starfighter menus.
 
 Firefox has no **Add a mod folder** button: it can't open a folder the way Chrome, Edge and Brave can. Use one of
 those browsers to play with a mod.

@@ -3,7 +3,7 @@ import { modeAllows, modeDelay, rechargeDelay } from './firemodes.js';
 import { sfAltFire, ALT_FIRE, altWeapon, CHARGE_TIME } from './sfaltfire.js';
 import { sfIonOnly } from './sfdefs.js';
 import { skillOf, DIFFICULTY } from './sfdifficulty.js';
-import { sfSource } from './sffactions.js';
+import { sfIsRemake } from './sffactions.js';
 import { killable } from './sfhardcore.js';
 import { gunsLocked, isGun, gunsRest, heatShot, addHeat, heatOf } from './sfheat.js';
 import { useHeroAbility, heroAbilityStep } from './sfheroabilities.js';
@@ -179,7 +179,7 @@ export const gunMethods = ({ leadOf }) => ({
             // Bombers conserve torpedoes for capital ships & structures; player's own AI wingmen only torpedo capitals (not fighters off your nose).
             const isPlayerWingman = !!(u.squad?.direct?.battlefront && !this.isPossessed(u));
             const isMissileShip = phys.ordnanceKind === 'missile';
-            const remakeTorp = this.starfighterMode && !isMissileShip && sfSource() === '1770851727';
+            const remakeTorp = this.starfighterMode && !isMissileShip && sfIsRemake();
             const fighterChance = remakeTorp ? sk.torpFighterChance * 0.35 : sk.torpFighterChance;
             // (Hardcore keeps its torpedoes and missiles for a craft they will finish)
             const saving = sk.killShot && tgt.isFighter && !killable(tgt, this.starfighterMode && isMissileShip ? MISSILE_FIGHTER_DAMAGE : sk.torpFighterDamage);

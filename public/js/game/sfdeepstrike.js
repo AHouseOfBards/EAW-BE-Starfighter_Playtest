@@ -23,7 +23,7 @@ import { db } from '../gamedata.js';
 import { diminishingFirepower, normalDamage } from './diminishing.js';
 import { simRandom } from './simrandom.js';
 import { matchStation, pilotArmor } from './sfshipguns.js';
-import { sfSource } from './sffactions.js';
+import { sfOwn } from './sffactions.js';
 import { floorAt } from './sffloor.js';
 import { sfFleetSpan } from './sffleet.js';
 import { DS_VARIANTS } from './sfmodes.js';
@@ -197,7 +197,7 @@ const DS_MOD = {
   }
 };
 function dsTune() {
-  const m = DS_MOD[sfSource()];
+  const m = sfOwn(DS_MOD);
   return m || {
     tickets: DS_TICKETS,
     stationTickets: DS_STATION_TICKETS,

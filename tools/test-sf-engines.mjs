@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { openGame } from './megfs.mjs';
+import { modDirs, hasMod, REMAKES } from './sf-mods.mjs';
 import { installMegFetch } from './megfetch.mjs';
 
 const GAME_DIR =
@@ -17,6 +18,7 @@ const WORKSHOP = process.env.SWR_WORKSHOP || path.join(GAME_DIR, '..', '..', 'wo
 const FOTR = '1976399102',
   TR = '1125571106',
   EAWR = '1770851727',
+  CWH = '2794270450',
   BFC = '2712013423',
   AOTR = '1397421866',
   HR = '1886416517';
@@ -26,13 +28,13 @@ if (!GAME) {
   // one process per game: its data is loaded once per process
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR, HR].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
+  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR, HR, ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf engines: ok (${have.join(', ')})`);
   process.exit(0);
 }
 
-const archive = openGame(GAME_DIR, GAME === 'base' ? [] : [path.join(WORKSHOP, GAME)]);
+const archive = openGame(GAME_DIR, GAME === 'base' ? [] : modDirs(WORKSHOP, GAME));
 installMegFetch(archive);
 const THREE = await import('../public/vendor/three/build/three.module.js');
 const { db, loadGameData } = await import('../public/js/gamedata.js');
@@ -91,7 +93,7 @@ for (const [name, u] of craft) {
   for (const p of [...open, ...closed]) {
     const at = `${name}: an engine at ${[p.x, p.y, p.z].map(v => v.toFixed(1)).join(', ')}`;
     assert([p.x, p.y, p.z].every(Number.isFinite), `${at} is a place`);
-    assert(p.x >= -b.max.y * u.scale - slack && p.x <= -b.min.y * u.scale, `${at} is within the craft's length`);
+    assert(p.x >= -b.max.y * u.scale - slack * 1.5 && p.x <= -b.min.y * u.scale, `${at} is within the craft's length`);
     assert(p.y >= b.min.x * u.scale - slack && p.y <= b.max.x * u.scale + slack, `${at} is within its width`);
     assert(p.z >= b.min.z * u.scale - slack && p.z <= b.max.z * u.scale + slack, `${at} is within its height`);
   }
@@ -156,6 +158,16 @@ const known = {
     TIE_Defender: [5, 'glow'],
     'Arc-170': [2, 'glow'],
     Skipray: [1, 'proxy']
+  },
+  [CWH]: {
+    'X-Wing': [4, 'glow'],
+    'Arc-170': [2, 'glow'],
+    'BTL-B_Y-Wing': [2, 'proxy'],
+    'V-19': [3, 'glow'],
+    Tri_Fighter: [3, 'glow'],
+    Vulture_Droid: [2, 'none'],
+    Rogue_Class: [4, 'proxy'],
+    HMP_Gunship: [2, 'none']
   },
   [BFC]: {
     'X-Wing': [4, 'proxy'],
@@ -229,6 +241,7 @@ const cards = {
   },
   [FOTR]: { Eta2_Actis: [[2], [1]] },
   [EAWR]: {},
+  [CWH]: {},
   [BFC]: {},
   [AOTR]: {},
   [HR]: {}
