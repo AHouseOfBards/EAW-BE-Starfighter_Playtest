@@ -29,9 +29,9 @@ export function sfGunSound(name, proj = null) {
   // (the base game's TIE Defender fires its ion cannon with a torpedo's sound)
   if (proj && /ION_CANNON/i.test(proj.name) && /TORPEDO/i.test(own) && db.sfx.get('UNIT_ION_FIRE')) own = 'Unit_Ion_Fire';
   if (own && db.sfx.get(own.trim().toUpperCase())) return own;
-  const table = proj && SF_SOURCES[sfSource()]?.gunSounds;
-  return (table && table.find(([re]) => re.test(proj.name))?.[1]) || own;
+  return sourceSound(proj) || own;
 }
+const sourceSound = proj => (proj && SF_SOURCES[sfSource()]?.gunSounds?.find(([re]) => re.test(proj.name))?.[1]) || '';
 
 // The sound of a torpedo, missile, rocket or bomb of `proj`, fired by a craft of `type` from its hardpoint `hp` if it is
 // one of its own. Never a gun's: most craft get theirs from the Starfighter modes, not their type, whose own
@@ -56,7 +56,7 @@ function gunSoundOf(name) {
 
 // The sound of a ship's hardpoint gun `hp` (its type `type`): its own, or, where it names none or one the game does not
 // have (the Remake's Assault Frigate's lasers), that of another gun of its kind: the ship's own others
-// first, then the game's that fire the same shot, then the most common for the kind. A helper that only aims stays silent.
+// first, then the game's that fire the same shot, then the most common for the kind, then its source's gunSounds. A helper that only aims stays silent.
 const KINDS = [
   [/(^|_)ION(_|$)/i, /_ION_/i],
   [/TORPEDO/i, /TORPEDO/i],
@@ -74,7 +74,7 @@ export function sfShipSound(type, hp) {
   if (heard(own) && (heard(hp.fireSfx) || THROWN.test(own) === THROWN.test(hp.proj.name))) return own;
   const key = type.name + '|' + hp.proj.name;
   let s = shipSounds.get(key);
-  if (s === undefined) shipSounds.set(key, (s = standIn(type, hp.proj.name) || own || ''));
+  if (s === undefined) shipSounds.set(key, (s = standIn(type, hp.proj.name) || sourceSound(hp.proj) || own || ''));
   return s;
 }
 function standIn(type, proj) {

@@ -6,7 +6,7 @@ import { HEAT } from './sfheat.js';
 import { displayName, seconds } from './sfnotices.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
 import { leadShown, playerLeadPoint, playerMissileLeadPoint, showsMissileLead } from './sfdogfightai.js';
-import { drawIonView } from './sfion.js';
+import { drawIonView, shieldsJammed } from './sfion.js';
 import { drawFit, drawRow, fitText } from './hudtext.js';
 import { drawTopBar, topBarKey } from './sftopbar.js';
 import { keysText } from './keybinds.js';
@@ -1689,7 +1689,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       const rad = 58 * uiScale;
       const rcx = width - padEdge - cardW * uiScale - rad - 16 * uiScale;
       const rcy = height - padEdge - rad - 6 * uiScale;
-      const shJammed = !!fighter.inIon;
+      const shJammed = shieldsJammed(fighter);
       if (this.nameType !== fighter.type) {
         this.nameType = fighter.type;
         this.nameText = displayName(fighter.type, 'STARFIGHTER');

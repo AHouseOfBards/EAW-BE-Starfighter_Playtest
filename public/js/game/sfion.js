@@ -13,6 +13,19 @@ export function ionLeft(u) {
   return left;
 }
 
+// Whether the dials show a craft's shields as knocked out by an ion storm. The battle looks at the storm only at every
+// recharge of the shields, so a craft weaving along its edge does not get them back at each step outside: they are shown
+// again once it has been out for as long as a recharge takes.
+const stormAt = new WeakMap();
+const RECHARGE = 3;
+export function shieldsJammed(u) {
+  if (!u) return false;
+  const now = u.world?.time ?? 0;
+  if (u.inIon) stormAt.set(u, now);
+  const out = now - (stormAt.get(u) ?? -Infinity);
+  return !!u.inIon || (out >= 0 && out < RECHARGE);
+}
+
 // How strong the first burst of the last hit still is (1 to 0 over its first 0.9 s).
 export function ionBurst(u) {
   const now = u?.world?.time ?? 0;
