@@ -1529,7 +1529,16 @@ export const SF_FACTIONS = {
 // rows (a mod can reuse the base game's names for other factions: Fall of the Republic's "Rebel" is the CIS);
 // `marker` is a type only that mod has: the mod is in play where the game data has it.
 export const SF_SOURCES = {
-  base: { label: 'Star Wars: Empire at War', factions: { REBEL: 'REBELLION', EMPIRE: 'EMPIRE', UNDERWORLD: 'ZANN' } },
+  base: {
+    label: 'Star Wars: Empire at War',
+    // gunLooks: a craft whose lasers the game has in the other side's colour, and the shot they are drawn as (drawnAs): the
+    // Rebels' B-wing and V-wing fire the Empire's green. What the shot does is unchanged.
+    gunLooks: {
+      'B-WING': ['Proj_Ship_Small_Laser_Cannon_Green', 'Proj_Ship_Small_Laser_Cannon_Red'],
+      'V-WING_FIGHTER_R': ['Proj_Ship_Small_Laser_Cannon_Green', 'Proj_Ship_Small_Laser_Cannon_Red']
+    },
+    factions: { REBEL: 'REBELLION', EMPIRE: 'EMPIRE', UNDERWORLD: 'ZANN' }
+  },
   // speedScale: a mod's ships fly at its RTS speeds times this, to the base game's pace (Fall of the Republic's ships are
   // about 2.2 times as fast as the base game's of their class)
   [FOTR]: { label: 'Fall of the Republic', marker: 'Hyena_Squadron_Buildable', speedScale: 0.45, modelMetres: 2, factions: { REBEL: 'CIS', EMPIRE: 'REPUBLIC', HUTT_CARTELS: 'HUTTS' } },
@@ -2024,4 +2033,60 @@ export function sfFactionsOf(list) {
 export function sfPicks(picks, list) {
   const ok = sfFactionsOf(list);
   return picks.map((f, t) => (ok.includes(f) ? f : ok.find(x => x !== picks[1 - t]) || ok[0]));
+}
+
+// The projectile shot p is drawn as: its own, but for a craft its source gives another look (gunLooks).
+export function drawnAs(p) {
+  const t = p.from?.type;
+  if (!t) return p.def;
+  // (looked up once for a craft: this is asked of every shot, every frame)
+  const as = (t._sfGunLook ??= SF_SOURCES[sfSource()]?.gunLooks?.[String(t.name).toUpperCase()] || NO_LOOK);
+  return (as !== NO_LOOK && as[0].toUpperCase() === String(p.def.name).toUpperCase() && db.type(as[1])) || p.def;
+}
+const NO_LOOK = [];
+
+// The light shot p throws: the colour its bolt shows (a mod's shot can be named for another: Fall of the Republic's blue
+// 'Green_Blue', the Remake's 'Laser_Medium_G'), or null where that cannot be told.
+export function shotLight(p) {
+  const d = drawnAs(p);
+  if (d._sfLight === undefined) d._sfLight = gunColour(d.name);
+  return d._sfLight;
+}
+
+// The colours of a side's big guns, for the battle beyond (sfbackdrop.js): read from what its own ships fire, the one most
+// of its fleet's laser guns have first. It holds in any mod (Fall of the Republic's Republic fires blue on the Empire's
+// side, its Hutts yellow) with no list to keep.
+const GUN_COLOURS = [
+  // (a shot named for two colours is the one its model shows, so the model's name is read first)
+  [/PURPLE|MAGENTA|_M\d?(_|\.|$)/i, [0.75, 0.3, 1]],
+  [/CYAN/i, [0.25, 0.9, 1]],
+  [/YELLOW|_Y\d?(_|\.|$)/i, [1, 0.8, 0.25]],
+  [/ORANGE/i, [1, 0.55, 0.2]],
+  [/BLUE|_B\d?[A-Z]?(_|\.|$)/i, [0.35, 0.55, 1]],
+  [/GREEN|_G\d?[A-Z]?(_|\.|$)|LASER_[A-Z]+G\./i, [0.25, 1, 0.3]],
+  [/RED|_R\d?[A-Z]?(_|\.|$)/i, [1, 0.25, 0.18]]
+];
+export function gunColour(projectile) {
+  const t = db.type(projectile);
+  if (!t || !/LASER|_TL_|_LC_|MASER/i.test(t.name) || /ION/i.test(t.name)) return null;
+  for (const name of [t.str('Space_Model_Name') || '', t.name]) {
+    const hit = GUN_COLOURS.find(([re]) => re.test(name));
+    if (hit) return hit[1];
+  }
+  return null;
+}
+export function fleetGunColours(name) {
+  const fleet = fleetForFaction(name),
+    votes = new Map();
+  for (const slot of ['capital', 'cruiser', 'frigate'])
+    for (const e of fleet.ships[slot] || []) {
+      const t = db.type(entryName(e));
+      if (!t) continue;
+      const guns = [...t.list('HardPoints').map(h => db.hardpoint(h)?.str('Fire_Projectile_Type')), ...t.list('Projectile_Types')];
+      for (const g of guns) {
+        const c = g && gunColour(g);
+        if (c) votes.set(c, (votes.get(c) || 0) + 1);
+      }
+    }
+  return [...votes].sort((a, b) => b[1] - a[1]).map(([c]) => c);
 }

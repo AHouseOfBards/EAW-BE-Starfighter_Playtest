@@ -159,7 +159,7 @@ export const hostMethods = {
   },
 
   shotOut(made) {
-    if (!made.def || made.point || made.wait || !made.target || made.target.spot) return false;
+    if (!made.def || made.point || made.fuse || !made.target || made.target.spot) return false;
     const name = made.def.name;
     let d = this.defIds.get(name);
     if (d === undefined) {

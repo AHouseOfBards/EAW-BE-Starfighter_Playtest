@@ -9,13 +9,6 @@ import { diag } from '../diag.js';
 // The layer of the scenery drawn as a backdrop (main.js placeScenery), and the near plane it is drawn with.
 export const BACKDROP_LAYER = 2;
 const BACKDROP_NEAR = 50;
-const sfLook = new THREE.Vector3(),
-  sfView = new THREE.Frustum(),
-  sfViewMatrix = new THREE.Matrix4(),
-  sfWide = new THREE.Frustum(),
-  sfWideMatrix = new THREE.Matrix4();
-const NO_SF_BACKDROP = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nobackdrop');
-const NO_BD_THREAD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nobdthread');
 // ?rthread: space battles are drawn on the render worker (mirror.js sends the scene, renderworker.js draws it)
 const RENDER_THREAD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('rthread') && mirrorSupported(),
   RENDER_THREAD_WAIT_MS = 10000;
@@ -46,6 +39,8 @@ function seismicTexture() {
   seismicTex.colorSpace = THREE.NoColorSpace;
   return seismicTex;
 }
+// The view angle (degrees) the cockpit is drawn at in the Starfighter modes, whatever the world's is.
+const PIT_FOV = 49;
 const WORLD_NEAR = 1.5;
 import { ParticleManager, particleReach } from '../particles.js';
 import { basisOf } from '../particlesim.js';
@@ -63,13 +58,6 @@ import { fitShadowToView } from './shadowfit.js';
 import { ShotModels, shotEffectFrame, startShotIdle } from './shotmodels.js';
 import { FAR_BOLT_STRIDE } from './sffarbolts.js';
 import { farGeometry } from './farmesh.js';
-import { BACKDROP_CRAFT, BACKDROP_OUTER, BACKDROP_SHIPS, SfBackdrop, layBackdrop, spreadBackdrop } from './sfbackdrop.js';
-import { SfBackdropLink } from './sfbackdroplink.js';
-import { SfBackdropArt, backdropKinds } from './sfbackdropart.js';
-import { SF_SOURCES, sfSource } from './sffactions.js';
-import { toneSky } from './sfscenery.js';
-import { ShotStyles } from './sfshotstyles.js';
-import { craftLook, effectScale, toneCraft } from './sfcraftlook.js';
 import { LaserBatch } from './laser.js';
 import { engineNozzlesForUnit, starfighterProfileForType } from './sfdefs.js';
 import { TractorBeams } from './tractorbeam.js';
@@ -79,11 +67,20 @@ import { unitOut, unitIn } from './sim.js';
 import { releaseRenderer } from '../rendererrelease.js';
 import { MirrorRenderer, mirrorSupported } from '../mirror.js';
 import { drawIonHull } from './sfion.js';
-import { beginHyperFx, drawHyper, endHyperFx, engineFlare } from './sfhyperfx.js';
-import { slipHides, slipOf, slipOut } from './sfslip.js';
-import { cutRemains, ownSlip } from './sfslipspace.js';
+import { beginHyperFx, endHyperFx, engineFlare } from './sfhyperfx.js';
+import { slipHides, slipOf } from './sfslip.js';
+import { cutRemains } from './sfslipspace.js';
+import { toneSky } from './sfscenery.js';
+import { ShotStyles } from './sfshotstyles.js';
+import { craftLook, effectScale, toneCraft } from './sfcraftlook.js';
 import { drawWear } from './sfdamage.js';
+import { SfFx } from './sffx.js';
+import { HurtCraft, drawDust, gunFlash, nearBolt } from './sfflightfx.js';
+import { SHIP_FLASH, THREAD_LONG, THREAD_WIDE, threadBolt } from './sfbolts.js';
+import { drawnAs, shotLight } from './sffactions.js';
 import { isFlightView } from './sfcinecams.js';
+import { rendererMethods } from './sfrender.js';
+import { mixin } from './sfmixin.js';
 
 // The glow of a mod starfighter's torpedo and missile in the Starfighter modes (shots, below): warm red, pale amber.
 const MOD_TORPEDO_GLOW = [1, 0.42, 0.3],
@@ -815,7 +812,7 @@ async function startGPU(acceptAdapter) {
   gpuEnv.programSources = programSources;
   gpuEnv.lighting = lighting;
   try {
-    const [{ GPURenderer }] = await Promise.all([import('../gpu/renderer.js'), import('../gpu/programs-space.js'), import('../gpu/programs-lens.js')]);
+    const [{ GPURenderer }] = await Promise.all([import('../gpu/renderer.js'), import('../gpu/programs-space.js'), import('../gpu/programs-lens.js'), import('../gpu/programs-sf.js')]);
     return await GPURenderer.create(null, acceptAdapter);
   } catch (e) {
     console.warn('webgpu', e);
@@ -829,7 +826,7 @@ async function startRenderThread() {
   let r = null;
   try {
     const webgpu = wantGPU();
-    r = new MirrorRenderer({ ...glOptions(), webgpu, programs: ['./gpu/programs-space.js', './gpu/programs-lens.js'] });
+    r = new MirrorRenderer({ ...glOptions(), webgpu, programs: ['./gpu/programs-space.js', './gpu/programs-lens.js', './gpu/programs-sf.js'] });
     const on = await Promise.race([r.started, new Promise(res => setTimeout(res, RENDER_THREAD_WAIT_MS, 'late'))]);
     if (on === (webgpu ? 'webgpu' : 'webgl')) {
       if (webgpu) r.gpuEnv(lighting, programSources);
@@ -924,14 +921,6 @@ export class Renderer {
     this.scriptedCamera = false;
     this.rig = new CameraRig(this.camera);
     this.sprites = new SpriteBatch(8000, glowTex());
-    // The smoke of the Fleet Battle ships' fires (sfdamage.js): it takes light away from what is behind it.
-    this.wearSmoke = new SpriteBatch(4000, glowTex());
-    this.wearSmoke.mesh.material.blendSrc = THREE.ZeroFactor;
-    this.wearSmoke.mesh.material.blendDst = THREE.OneMinusSrcColorFactor;
-    // (and leaves the picture's alpha as it was)
-    this.wearSmoke.mesh.material.blendSrcAlpha = THREE.ZeroFactor;
-    this.wearSmoke.mesh.material.blendDstAlpha = THREE.OneFactor;
-    this.wearSmoke.mesh.renderOrder = 4.6;
     this.bolts = new BoltBatch(4000, boltTex());
     this.pills = new LaserBatch(4000, false);
     this.kites = new LaserBatch(4000, true);
@@ -944,7 +933,7 @@ export class Renderer {
     this.ownSprites = new SpriteBatch(64, glowTex());
     this.ownSprites.mesh.layers.set(COCKPIT_LAYER);
     this.ownSprites.mesh.visible = false;
-    this.scene.add(this.sprites.mesh, this.wearSmoke.mesh, this.bolts.mesh, this.pills.mesh, this.kites.mesh, this.ownSprites.mesh);
+    this.scene.add(this.sprites.mesh, this.bolts.mesh, this.pills.mesh, this.kites.mesh, this.ownSprites.mesh);
     this.fxParticles = new ParticleManager(this.scene);
     this.post = new PostFX(this.renderer);
     this.fxParticles.heatScene = this.post.heatScene;
@@ -1027,24 +1016,6 @@ export class Renderer {
       if (px * px + py * py + pz * pz - t * t < r * r) return true;
     }
     return false;
-  }
-
-  // Starfighter modes: a ship's hyperspace jump is drawn by sfhyperfx.js (a lance of light, the hull drawn long as it
-  // brakes or leaps, a flash, a wake), scaled to the ship. The regular battle keeps the original arrival (the darkened
-  // hull and nothing else).
-  hyperStreak(u, sp, bolts, world, lit) {
-    // The pilot's own squadron rides the hyperspace tunnel (chaseview.js) instead: it flies in formation at full size
-    // from the first frame, with no streak, flash or stretch, while the sim moves it across the battlefield out of sight.
-    if (isOwnJump(u, world) && !slipOut(u)) {
-      if (u.obj.scale.x !== u.scale || u.obj.scale.y !== u.scale) {
-        u.obj.scale.setScalar(u.scale);
-        u.obj.updateMatrix();
-      }
-      if (u.hyperGlow) u.hyperGlow[3] = 0;
-      ownSlip(u);
-      return;
-    }
-    drawHyper(u, sp, bolts, lit, this.camera.position);
   }
 
   darken(u) {
@@ -1661,40 +1632,6 @@ export class Renderer {
     if (a) this.idlers.push(new AnimState(inst, a, { loop: true, time: Math.random() * a.duration }));
   }
 
-  // Map props' idle animations in a Starfighter battle (they are neutral scenery, and cast no shadow): a prop out of
-  // view does not step, and one in view steps at the lower rates of sceneryWait for its distance, catching up on the
-  // time it skipped. _frustum is this frame's view.
-  // A prop placed in a group of its own (main.js placeScenery) that has not moved since its matrices were last worked
-  // out is marked still (userData.still), and draw leaves its matrices as they are: a step works out its model's own
-  // (syncFromBones).
-  stepIdlers(dt, cam) {
-    const list = this.idlers;
-    for (let i = 0; i < list.length; i++) {
-      const a = list[i],
-        root = a.inst.root;
-      a.owed ??= sceneryPhase(i);
-      const g = root.parent;
-      if (g && g.parent === this.scene && g.children.length === 1 && !a.inst.billboards.length) {
-        const k = (a.placed ||= new Float64Array(11)),
-          p = g.position,
-          q = g.quaternion,
-          sc = g.scale;
-        const still =
-          k[10] === 1 && k[0] === p.x && k[1] === p.y && k[2] === p.z && k[3] === q.x && k[4] === q.y && k[5] === q.z && k[6] === q.w && k[7] === sc.x && k[8] === sc.y && k[9] === sc.z;
-        if (!still) k.set([p.x, p.y, p.z, q.x, q.y, q.z, q.w, sc.x, sc.y, sc.z, 1]);
-        g.userData.still = still;
-      }
-      _idleBox.copy(a.inst.box).applyMatrix4(root.matrixWorld).getBoundingSphere(_sphere);
-      const c = _sphere.center;
-      if (!_frustum.intersectsSphere(_sphere) || sceneryWait(c.x, c.y, c.z, _sphere.radius, true, cam.position) > a.owed + dt) {
-        a.owed += dt;
-        continue;
-      }
-      a.step(dt + a.owed);
-      a.owed = 0;
-    }
-  }
-
   deathClone(u, name, spin = false, vx = 0, vy = 0, vz = 0, boom = '', size = 0) {
     const type = (name && db.type(name)) || u.type,
       file = type.str('Space_Model_Name'),
@@ -1901,7 +1838,9 @@ export class Renderer {
     const grown = shot.vfx || 1, // (a fleet ship's shots in a Starfighter mode: sfshipscale.js)
       scale = shot.def._shotModel.scale * grown;
     const handles = [];
+    const craft = !shot.missile && shot.from?.isFighter && shot.from.world?.starfighterMode;
     for (const proxy of look.proxies) {
+      if (craft && SHIP_FLASH.test(proxy.name)) continue;
       const pose = frame => {
         const shown = shotEffectFrame(frame, shot, proxy, look, scale);
         frame.scale *= grown;
@@ -1997,6 +1936,7 @@ export class Renderer {
         this.rig.shake = Math.min(40, this.rig.shake + size * 0.05 * Math.min(1, 2500 / (Math.hypot(x - this.rig.x, y - this.rig.y) + 1)));
       return;
     }
+    if (this.sfFx?.on) return this.sfFx.blast(x, y, z || 0, size, big);
     const n = Math.min(60, 8 + Math.round(size / 6));
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2,
@@ -2113,9 +2053,11 @@ export class Renderer {
     });
   }
 
-  hit(x, y, z, size, file = '', minimumDetail = -1) {
+  // (`heavy`: how much larger a fleet ship's shot is drawn in a Starfighter battle, 1 for any other; its strike is as large)
+  hit(x, y, z, size, file = '', minimumDetail = -1, heavy = 1) {
     this.shotStyles.hit(file, x, y, z);
     if (x === undefined || gfx.particle <= minimumDetail) return;
+    if (heavy > 1 && this.sfFx?.on) return this.sfFx.strike(x, y, z || 0, heavy, false);
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
       this.fxParticles.burst(file, x, y, z);
       return;
@@ -2127,9 +2069,10 @@ export class Renderer {
     }
   }
 
-  shieldHit(x, y, z, target, file = '', minimumDetail = -1) {
+  shieldHit(x, y, z, target, file = '', minimumDetail = -1, heavy = 1) {
     this.shotStyles.hit(file, x, y, z);
     if (x === undefined || gfx.particle <= minimumDetail) return;
+    if (heavy > 1 && this.sfFx?.on) return this.sfFx.strike(x, y, z || 0, heavy, true);
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
       this.fxParticles.burst(file, x, y, z);
       return;
@@ -2164,11 +2107,6 @@ export class Renderer {
       ring.mesh.scale.setScalar(Math.max(1, ring.radius * SEISMIC_RING.reach * (1 - (1 - k) ** 3)));
       ring.mesh.material.opacity = k < 0.45 ? 1 : 1 - (k - 0.45) / 0.55;
     }
-  }
-
-  // Starts loading particle effects before their first use (a Hero's Seismic Charge and its blast).
-  warm(...files) {
-    for (const f of files) if (f) this.fxParticles.ready(f);
   }
 
   flash(x, y, z, size, color) {
@@ -2343,7 +2281,8 @@ export class Renderer {
 
     const sp = this.sprites;
     sp.begin();
-    this.wearSmoke.begin();
+    // (the Starfighter modes' fire, smoke and blasts: made with their first battle)
+    if (world?.starfighterMode) (this.sfFx ||= new SfFx(this.scene, sp)).begin();
     this.ownSprites.begin();
     const ps = this.particles,
       drag = Math.exp(-dt * 1.5);
@@ -2388,12 +2327,26 @@ export class Renderer {
     // In a Starfighter battle a shot wholly out of view is not drawn (shotShown; _frustum is set for it below).
     let cullShots = false;
     const laserGrow = 1 + Math.max(pills.mesh.material.uniforms.zScale.value, kites.mesh.material.uniforms.zScale.value);
+    // (the pilot's own bolts are longer near the gun: sfflightfx.js)
+    const flown = world?.starfighterMode && world.possessedEntityId ? world.units.find(x => x.id === world.possessedEntityId && !x.dead) : null;
+    const bolt = (p, inv, batch, L) => {
+      if (flown && p.from === flown && !p.missile) {
+        const { length, width, back } = nearBolt(p.length, p.width, p.age, p.flown, _nearBolt);
+        batch.add(p.x - p.vx * inv * back, p.y - p.vy * inv * back, p.z - p.vz * inv * back, p.vx * inv, p.vy * inv, p.vz * inv, length, width, L);
+        return;
+      }
+      batch.add(p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, p.length, p.width, L);
+    };
     const laser = (p, inv) => {
       // (a laser's width grows with its depth by up to 1 + its batch's zScale: laser.js)
       if (cullShots && !shotShown(p.x, p.y, p.z, p.length + p.width * laserGrow)) return;
-      const L = LaserBatch.lookOf(p.def);
-      (L.kite ? kites : pills).add(p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, p.length, p.width, L);
+      if (world?.starfighterMode && !p.missile) return this.sfShot(p, inv, p.from && p.from === flown);
+      const L = LaserBatch.lookOf(world?.starfighterMode ? drawnAs(p) : p.def);
+      bolt(p, inv, L.kite ? kites : pills, L);
     };
+    const hurt = world?.starfighterMode ? (this.hurtCraft ||= new HurtCraft()) : null;
+    hurt?.begin();
+    this.puff ||= this.spawnParticle.bind(this);
     const lit = world && extraFxOn() ? (this.boltFeed ||= new BoltFeed()) : null,
       hulls = (this.hullList ||= []),
       cpos = cam.position;
@@ -2444,6 +2397,7 @@ export class Renderer {
         p.fxSeen = stamp;
         if (p.hidden) continue;
         const P = p.def;
+        if (flown && p.from === flown && !p.missile) gunFlash(p, flown, p.speed > 0 ? 1 / p.speed : 0, shotLight(p) || boltTint(P, p.r, p.g, p.b), this.ownSprites, lit);
         // (a bolt that is nowhere near the view has nothing more to it once its effects are started: most of them are)
         if (SX !== null && p.fxs !== null && !p.missile) {
           const row = p.row,
@@ -2509,6 +2463,12 @@ export class Renderer {
         const own = !!(world.starfighterMode && look?.parts.length) && !p.missile && this.chase?.inCockpit && p.from && p.from.id === world.possessedEntityId;
         // (a mod's starfighter torpedo model is a dark ball its particles glow around, which would hide the glow below)
         const craftOrdnance = !!(p.missile && world?.starfighterMode && !p.hidden && p.from?.isFighter);
+        // (a mod's craft bolt too thin to be seen from another craft is drawn as the base game's is: sfbolts.js)
+        if (look && !p.missile && world.starfighterMode && p.from?.isFighter && threadBolt(P, look)) {
+          p.fxs = NO_FX;
+          if (!cullShots || shotShown(p.x, p.y, p.z, p.length)) this.sfShot(p, inv, p.from === flown, p.width * THREAD_WIDE, p.length * THREAD_LONG);
+          continue;
+        }
         if (look) {
           if (p.fxs === null) {
             startShotIdle(p, p.def, look);
@@ -2614,8 +2574,7 @@ export class Renderer {
               )
                 continue;
             }
-            const L = LaserBatch.lookOf(P);
-            (L.kite ? kites : pills).add(x, y, z, f[k + 11], f[k + 12], f[k + 13], l, w, L);
+            this.farShot(P, x, y, z, f[k + 11], f[k + 12], f[k + 13], l, w, a);
           }
         }
       }
@@ -2633,7 +2592,7 @@ export class Renderer {
           if (k >= cap) continue;
           used.set(c.hi, k + 1);
           const p = c.p,
-            t = boltTint(p.def, p.r, p.g, p.b);
+            t = (world.starfighterMode && shotLight(p)) || boltTint(p.def, p.r, p.g, p.b);
           lit.add(p.x, p.y, p.z, c.reach, t[0], t[1], t[2], SPACE_BOLT.power / Math.sqrt(zk), 1, c.prio);
           if (++n >= lit.slots) break;
         }
@@ -2733,7 +2692,7 @@ export class Renderer {
         if (u.model && u.model.billboards.length && (!world.starfighterMode || shotShown(u.x, u.y, u.z || 0, (u.visualRadius || 50) * 2 + 100)))
           updateBillboards(u.model, cam, !!world?.starfighterMode);
         if (u.shieldMesh) {
-          const on = !!u.abilities?.some(s => s.active && s.def.kind === 'DEFEND');
+          const on = !u.sfDoom && !!u.abilities?.some(s => s.active && s.def.kind === 'DEFEND'); // (a ship breaking up has no shields left to light)
           if (u.shieldMesh.visible !== on) u.shieldMesh.visible = on;
         }
         // The starfighter modes light the arrival instead of darkening it: a black hull on black space reads as nothing.
@@ -2754,12 +2713,13 @@ export class Renderer {
           // Subtle, accurate 3D pitch+roll+S-Foil-synced engine plumes & toned-down afterburner flares.
           const bk = isPlayerFighter ? this.chase?.boosting || 0 : u.fstate?.boostBlend || 0;
           const thr = Math.max(0.18, Math.min(1.4, (u.speed || 0) / Math.max(1, u.maxSpeed || 1)));
-          const c = Math.cos(u.heading),
-            s = Math.sin(u.heading),
-            pi = u.pitch || 0,
+          const V = u.view || u,
+            c = Math.cos(V.heading),
+            s = Math.sin(V.heading),
+            pi = V.pitch || 0,
             cpi = Math.cos(pi),
             spi = Math.sin(pi),
-            ro = u.roll || 0,
+            ro = V.roll || 0,
             cro = Math.cos(ro),
             sro = Math.sin(ro);
           const bx = -c * cpi,
@@ -2825,7 +2785,9 @@ export class Renderer {
             sp.add(u.x + c * lx - s * ly, u.y + s * lx + c * ly, u.z + lz, size, 0.45, 0.65, 1, 0.9);
           }
         }
-        if (u.sfWear !== undefined && shotShown(u.x, u.y, u.z || 0, (u.visualRadius || 50) * 1.5)) drawWear(u, world.starfighterMode.time, world.time, dt, sp, cam.position, this);
+        if (hurt && u.isFighter && !u.hyper && u !== flown)
+          hurt.see(u, (u.x - cpos.x) ** 2 + (u.y - cpos.y) ** 2 + ((u.z || 0) - cpos.z) ** 2);
+        if (u.sfWear !== undefined && shotShown(u.x, u.y, u.z || 0, (u.visualRadius || 50) * 1.5)) drawWear(u, world.starfighterMode.time, world.time, dt, cam.position, this);
         if (!u.smokingPoints) continue;
         for (const hp of u.hardpoints) {
           if (hp.alive || !hp.smoke) continue;
@@ -2850,6 +2812,8 @@ export class Renderer {
         }
       }
     }
+    hurt?.end(world.time, dt, sp, this.puff);
+    if (flown && !flown.hyper && this.chase?.on && !(this.chase.hyperFrac > 0.01)) drawDust(sp, cpos, flown, 1);
     if (world?.starfighterMode) endHyperFx(sp, bolts, lit, cam.position, this.scene);
     if (world?.starfighterMode) this.stepIdlers(dt, cam);
     else for (const a of this.idlers) a.step(dt);
@@ -2898,7 +2862,7 @@ export class Renderer {
     if (pulls.length || this.tractor) (this.tractor ||= new TractorBeams(this.scene)).update(dt || 0, pulls, cam);
     if (superLasers.length || this.superLasers) (this.superLasers ||= new SuperLaserBeams(this.scene)).update(superLasers, cam);
     sp.end();
-    this.wearSmoke.end();
+    if (this.sfFx) this.drawSfFx(world, dt, cpos);
     this.ownSprites.end();
     bolts.end();
     pills.end();
@@ -2934,122 +2898,6 @@ export class Renderer {
     this.texts.length = tn;
     g.globalAlpha = 1;
     diag.lap('overlay');
-  }
-
-  // While a battle loads: takes every picture of the battle beyond it, so it is all there when the battle first shows. Gives
-  // up after `most` milliseconds (the rest are then taken as the battle runs).
-  async readySfBackdrop(world, most = 45000) {
-    const until = performance.now() + most;
-    do {
-      this.updateSfBackdrop(world, 0, this.renderer);
-      if (!this.sfBackdrop || (this.sfBackdropArt.done && this.sfBackdropArt.mesh?.parent)) return;
-      await new Promise(r => setTimeout(r, 0));
-    } while (performance.now() < until && !this.sfBackdropArt.gone && this.sfBackdropArt.tiles.length);
-  }
-
-  // The battle beyond a Fleet Battle's own (sfbackdrop.js), drawn with the backdrops.
-  updateSfBackdrop(world, dt, r) {
-    const mode = world?.starfighterMode;
-    if (this.sfBackdropOf !== world) {
-      this.sfBackdropOf = world;
-      if (this.sfBackdrop) {
-        for (const b of [this.sfBackdrop.glows, this.sfBackdrop.bolts, this.sfBackdrop.smoke]) {
-          this.scene.remove(b.mesh);
-          b.mesh.geometry.dispose();
-          b.mesh.material.dispose();
-        }
-        if (this.sfBackdropArt.mesh) this.scene.remove(this.sfBackdropArt.mesh);
-        this.sfBackdropArt.dispose();
-        this.sfBackdropLink?.stop();
-        this.sfBackdrop = this.sfBackdropArt = this.sfBackdropBall = this.sfBackdropLink = null;
-        this.backdrops--;
-      }
-    }
-    if (!this.sfBackdrop) {
-      // (once the battle has its two sides)
-      if (mode?.kind !== 'bf2_fleet_battle' || NO_SF_BACKDROP || mode.options?.noBackdrop || !(mode.teamState.size > 1)) return;
-      const glows = new SpriteBatch(12000, glowTex()),
-        bolts = new BoltBatch(7000, boltTex()),
-        smoke = new SpriteBatch(10000, glowTex()),
-        sides = [...mode.teamState.values()],
-        teams = sides.map(s => s.team),
-        kinds = sides.map(s => backdropKinds(world, s));
-      // (the smoke takes light away, from the sky and the ships' pictures)
-      smoke.mesh.material.blendSrc = THREE.ZeroFactor;
-      smoke.mesh.material.blendDst = THREE.OneMinusSrcColorFactor;
-      smoke.mesh.renderOrder = 4.5;
-      for (const b of [glows, bolts, smoke]) {
-        b.mesh.layers.set(BACKDROP_LAYER);
-        this.scene.add(b.mesh);
-      }
-      // (a source with much longer ships lays it out as if they were the base game's, then grows it: spreadBackdrop)
-      const K = SF_SOURCES[sfSource()]?.backdropSpread || 1,
-        mx = (world.min.x + world.max.x) / 2,
-        my = (world.min.y + world.max.y) / 2,
-        inK = o => ({ ...o, x: mx + (o.x - mx) / K, y: my + (o.y - my) / K, ...(o.z != null ? { z: o.z / K } : {}), ...(o.r != null ? { r: o.r / K } : {}), ...(o.top != null ? { top: o.top / K } : {}) });
-      const laid = spreadBackdrop(
-        layBackdrop(world.battleSeed >>> 0, inK(world.min), inK(world.max), {
-          floors: (mode.mapFloors?.() || []).map(inK),
-          solids: (mode.mapSolids?.() || []).map(inK),
-          lengths: kinds.map(k => k.map(x => x.length / K)),
-          fame: kinds.map(k => k.map(x => x.fame)),
-          lines: !!mode.options?.lines,
-          // (half of it: half the ships and craft, so half the fire, in the same layout)
-          ...(mode.options?.halfBackdrop ? { ships: BACKDROP_SHIPS / 2, outer: BACKDROP_OUTER / 2, craft: BACKDROP_CRAFT / 2 } : {})
-        }),
-        mx,
-        my,
-        K
-      );
-      this.sfBackdropArt = new SfBackdropArt(laid, kinds, world.min, world.max, { nearLeast: SF_SOURCES[sfSource()]?.backdropNear || 0 });
-      // (how far it reaches from the middle of the map: the backdrop pass's far plane takes it all in)
-      const mid = new THREE.Vector3((world.min.x + world.max.x) / 2, (world.min.y + world.max.y) / 2, 0);
-      this.sfBackdropBall = new THREE.Sphere(mid, Math.max(0, ...laid.ships.map(q => Math.hypot(q.x - mid.x, q.y - mid.y, q.z) + q.length + (q.far || 0))));
-      // (a source whose guns are not lasers gives each side's colour: sffactions.js gunTints)
-      const own = SF_SOURCES[sfSource()]?.gunTints;
-      const tints = teams.map((t, i) => {
-        const empire = /EMPIRE|IMPERIAL|WARLORD/i.test(t?.factionName || t?.faction || '');
-        if (own) return own[empire ? 'empire' : 'other'];
-        return empire ? [0.25, 1, 0.3] : i ? [0.35, 0.55, 1] : [1, 0.25, 0.18];
-      });
-      this.sfBackdrop = new SfBackdrop(laid, glows, bolts, tints, smoke);
-      // (its glows, bolts and smoke worked out on a thread of their own: ?nobdthread keeps them on the page)
-      if (!NO_BD_THREAD) this.sfBackdropLink = new SfBackdropLink(this.sfBackdrop, laid, tints);
-      this.sfBackdropAt = world.time;
-      this.backdrops++;
-    }
-    // (between the battle's steps its time runs on with the frames, never more than a step ahead)
-    this.sfBackdropAt = Math.max(world.time - 0.1, Math.min(world.time + 1 / 30, this.sfBackdropAt + (dt || 0)));
-    const eye = this.camera.position;
-    // (getWorldDirection also brings the camera's own matrices up to date)
-    const look = this.camera.getWorldDirection(sfLook),
-      sides = sfView.setFromProjectionMatrix(sfViewMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse)).planes;
-    if (!this.sfBackdropLink?.frame(this.sfBackdropAt, this.sfBackdropAt + (dt || 0), eye, look, this.camera, sfWide, sfWideMatrix)) this.sfBackdrop.frame(this.sfBackdropAt, eye, look, sides);
-    const art = this.sfBackdropArt;
-    if (!art.done) art.step(r);
-    // (no fire before the ships it comes from)
-    for (const b of [this.sfBackdrop.glows, this.sfBackdrop.bolts, this.sfBackdrop.smoke]) b.mesh.visible = art.done;
-    if (art.mesh && !art.mesh.parent) {
-      art.mesh.layers.set(BACKDROP_LAYER);
-      this.scene.add(art.mesh);
-    }
-    art.near(this.sfBackdropAt, eye, this.scene, BACKDROP_LAYER, sides);
-    art.place(this.sfBackdropAt, eye, sides);
-  }
-
-  // Draws what is on `layer` of the scene: the objects right under it that are on that layer, with all they hold. (The rest is
-  // not even looked through: a Fleet Battle's ships have thousands of parts, and none of them is on a layer of its own.)
-  drawLayer(r, cam, layer) {
-    const scene = this.scene,
-      all = scene.children;
-    scene.children = all.filter(o => o.layers.isEnabled(layer));
-    cam.layers.set(layer);
-    try {
-      r.render(scene, cam);
-    } finally {
-      scene.children = all;
-      cam.layers.set(0);
-    }
   }
 
   draw(world, r, dt) {
@@ -3171,12 +3019,19 @@ export class Renderer {
     r.gpuLabel = 'cockpit';
     if (pitShown) {
       r.clearDepth();
+      // The cockpit keeps its size while speed and a boost widen the view of the world.
+      const fov = cam.fov;
       cam.near = pitNear;
+      if (world?.starfighterMode) cam.fov = PIT_FOV;
       cam.updateProjectionMatrix();
       const auto = this.scene.matrixWorldAutoUpdate;
       this.scene.matrixWorldAutoUpdate = false;
       this.drawLayer(r, cam, COCKPIT_LAYER);
       this.scene.matrixWorldAutoUpdate = auto;
+      if (cam.fov !== fov) {
+        cam.fov = fov;
+        cam.updateProjectionMatrix();
+      }
     }
     diag.lap('draw');
     r.gpuLabel = 'post';
@@ -3324,6 +3179,7 @@ const _v = new THREE.Vector3(),
   _mEngine = new THREE.Matrix4(),
   _w = { x: 0, y: 0, z: 0 },
   _s = { x: 0, y: 0, behind: false };
+const _nearBolt = {};
 const SPACE_BOLT = { radius: 220, missile: 150, beam: 260, power: 1.4, blastMin: 200, blastScale: 4, blastTime: 0.45, blastPower: 2.4, hull: 60, zoomAt: 1500, zoomMax: 2.5, camK: 0.02, perHull: 2, beamLag: 120 },
   _boltAt = new THREE.Vector3(),
   hullGrid = { size: 1, cells: new Map() },
@@ -3346,3 +3202,5 @@ const _sq = new THREE.Quaternion(),
   _sX = new THREE.Vector3(1, 0, 0),
   _sY = new THREE.Vector3(0, 1, 0),
   _sZ = new THREE.Vector3(0, 0, 1);
+
+mixin(Renderer, rendererMethods({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch, BoltBatch, sceneryWait, sceneryPhase, isOwnJump, _frustum, _sphere, _idleBox }));

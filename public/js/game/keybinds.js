@@ -108,13 +108,20 @@ export const ACTIONS = [
 ];
 const byId = new Map(ACTIONS.map(a => [a.id, a]));
 
+// The flight keys have a store of their own: the Browser Edition's page can share the other one, and it drops the actions
+// it does not know when it saves.
+const FLIGHT_STORE = 'swr-sf-keys';
+const isFlight = id => id.startsWith('FLIGHT_');
+
 function load() {
   try {
     const v = JSON.parse(localStorage.getItem(STORE) || '{}');
     if (!v || typeof v !== 'object') return {};
     if (v.ABILITY && !v.ABILITY_1) v.ABILITY_1 = v.ABILITY;
     delete v.ABILITY;
-    return v;
+    const flight = JSON.parse(localStorage.getItem(FLIGHT_STORE) || 'null');
+    if (!flight || typeof flight !== 'object') return v;
+    return { ...Object.fromEntries(Object.entries(v).filter(([id]) => !isFlight(id))), ...flight };
   } catch {
     return {};
   }
@@ -134,13 +141,17 @@ export function defaultBindings() {
 }
 
 export function setBindings(map) {
-  custom = {};
+  // (an action this build does not know is the other page's: kept)
+  custom = Object.fromEntries(Object.entries(custom).filter(([id]) => !byId.has(id)));
   for (const a of ACTIONS) {
     const k = map[a.id] || a.keys;
     if (k.join() !== a.keys.join()) custom[a.id] = k.slice();
   }
   try {
-    if (Object.keys(custom).length) localStorage.setItem(STORE, JSON.stringify(custom));
+    const part = flight => Object.fromEntries(Object.entries(custom).filter(([id]) => isFlight(id) === flight));
+    localStorage.setItem(FLIGHT_STORE, JSON.stringify(part(true)));
+    const shared = part(false);
+    if (Object.keys(shared).length) localStorage.setItem(STORE, JSON.stringify(shared));
     else localStorage.removeItem(STORE);
   } catch {}
   for (const fn of listeners) fn();

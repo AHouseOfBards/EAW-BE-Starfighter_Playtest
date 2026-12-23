@@ -39,6 +39,7 @@ import { World, Player, Team, modelsForType, buildListFor, isUpgradeType, resetE
 import { StarfighterMode, fleetForFaction } from './game/sfmode.js';
 import { fleetTypes, sfPicks } from './game/sffactions.js';
 import { academyPlan } from './game/sfacademy.js';
+import { showAcademyEnd } from './game/sfacademyend.js';
 import { showStarfighterScoreboard } from './game/sfscoreboard.js';
 import { sfEndLine } from './game/sfvoice.js';
 import { UnitPoses } from './game/unitposes.js';
@@ -71,6 +72,8 @@ import { BenchOverlay } from './benchoverlay.js';
 import { texturesReady, eachTextureReady, loadTexture, textureBytes, dxtSupported, releaseKeptPictures } from './dds.js';
 import { loadParticles } from './particles.js';
 import { Advisor } from './game/advisor.js';
+import { hostMenu } from './game/sfhost.js';
+import { modParams } from './game/sfmodmenu.js';
 import { FrontEnd } from './game/frontend.js';
 import { InstantBattle, placeInstantBattle, shipsOf, pickName, leftOutOfInstant } from './game/instantbattle.js';
 import { openInstantBattle } from './game/instantmenu.js';
@@ -116,6 +119,7 @@ import { orderMove } from './game/orders.js';
 import { placeSpecialWeapons, placeCampaignSpecialWeapons, specialWeaponSource } from './game/superweapon.js';
 import { placeCampaignBattle, campaignIntro, giveEntryMarkersToAttacker } from './game/campaignbattle.js';
 import { storyTypes, scriptTypes } from './game/storyart.js';
+import { preloadBudget, ensureArtState, restoreEntityTypes } from './game/artpreload.js';
 import { openRetreatDialog } from './game/tacticalautoresolve.js';
 import { tacticalSpeed } from './game/galacticspeed.js';
 import { showRetreatLine } from './game/retreat.js';
@@ -170,9 +174,9 @@ function tiltAsAuthored(u, o) {
   u.roll = _tiltE.y;
 }
 const FACTIONS = [];
-// Flight Academy's battle (its menu button and ?sfmode=academy): this game's lesson sides (sfacademy.js academyPlan),
-// the pilot against an easy AI side that never flies, no fog.
-function academySetup() {
+// Flight Academy's battle (its menu and ?sfmode=academy&part=<id>): this game's lesson sides (sfacademy.js academyPlan),
+// the pilot against an easy AI side, no fog. `part`: sfacademyparts.js.
+function academySetup(part) {
   const plan = academyPlan(),
     side = k => FACTIONS.find(f => String(f).toUpperCase() === k),
     own = side(plan.side) || FACTIONS[0];
@@ -184,7 +188,8 @@ function academySetup() {
       { human: false, team: 1, difficulty: 'easy', color: SLOT_COLORS[1], auto: false }
     ],
     spaceBattlefront: true,
-    starfighterMode: 'flight_academy'
+    starfighterMode: 'flight_academy',
+    sfOptions: { academy: part || 'basic' }
   };
 }
 const ATTRACT_AI_PLAYERS = [
@@ -410,13 +415,18 @@ class Game {
         ...cb.defender.units.map(u => u.type)
       ]) {
         const t = db.type(n);
-        if (t) modelsForType(t, factions, names, seen, null);
+        if (t) modelsForType(t, factions, names, seen, later);
       }
     if (cb)
       for (const t of await storyTypes(
         [...(cb.storyPlots || []).map(p => p.name), this.setup.tacticalStoryPlot, 'SANDBOX_STANDARD.XML'].filter(Boolean)
       ))
-        modelsForType(t, factions, names, seen, null);
+        modelsForType(t, factions, names, seen, later);
+    if (this.setup.restore)
+      for (const n of restoreEntityTypes(this.setup.restore)) {
+        const t = db.type(n);
+        if (t) modelsForType(t, factions, names, seen, later);
+      }
     if (!this.setup.attract && !this.setup.campaign && !bare)
       for (const f of factions)
         for (const k of ['Standalone_Space_Maps_Special_Weapon_A', 'Standalone_Space_Maps_Special_Weapon_B']) {
@@ -446,8 +456,8 @@ class Game {
           if (t) modelsForType(t, factions, names, seen, later);
         }
       }
-    // Only what the stations can build and the map holds is loaded before the battle. Anything else a side can
-    // field (a script spawn, a reserve, a station variant a script swaps in) loads when it first appears: a mod
+    // What the stations can build loads before the battle or when it is queued (see preloadBudget). Anything else a
+    // side can field (a script spawn, a reserve, a station variant a script swaps in) loads when it first appears: a mod
     // like Thrawn's Revenge has close to 900 such types, most of them galactic conquest units no skirmish uses.
     for (const env of map.environments || []) for (const s of (this.setup.starfighterMode ? sfSky(map, env) : env).skydomes) names.add(s.str('Space_Model_Name'));
     {
@@ -501,7 +511,13 @@ class Game {
     await this.renderer.shotModels.prepareSpace(seen);
     if (warm) await this.warmUp(names).catch(e => console.warn('warm-up', e));
     const cap = +query.get('preload');
-    const budget = cap > 0 && !this.setup.net ? cap * 1048576 : this.setup.attract ? 256 * 1048576 : Infinity;
+    const budget = preloadBudget({
+      capMB: cap,
+      net: !!this.setup.net,
+      attract: !!this.setup.attract,
+      benchmark: !!this.setup.benchmark,
+      battlefront: spaceShooter
+    });
     if (this.setup.benchmark) {
       this.benchFleets = new Map(factions.map(f => [f, benchFleet(f, this.setup.benchPads)]));
       const want = new Set();
@@ -516,6 +532,8 @@ class Game {
         }
       later.splice(0, later.length, ...later.filter(t => want.has(t)));
     }
+    // a type something else already walked has its models loaded with the rest, even if a station can also build it
+    later.splice(0, later.length, ...later.filter(t => !seen.has(t)));
     this.artState = new Map();
     for (const t of later) this.artState.set(t, 'later');
     const total = later.length;
@@ -1275,20 +1293,9 @@ class Game {
   }
 
   artFor(type) {
-    if (!this.artState) return null;
-    const st = this.artState.get(type);
-    if (st === 'here') return null;
-    if (st && st !== 'later') return st;
-    if (st === undefined) {
-      const names = modelsForType(type, this.artFactions, new Set(), new Set()),
-        ownModel = type.str('Space_Model_Name');
-      // a name another type's load has claimed may still be on its way: the type's own model has to be here
-      if ([...names].every(n => !n || this.artNames.has(n)) && (!ownModel || getModelData(ownModel))) {
-        this.artState.set(type, 'here');
-        return null;
-      }
-      this.artState.set(type, 'later');
-    }
+    const st = ensureArtState(this.artState, type, { factions: this.artFactions, modelsForType });
+    if (!st || st === 'here') return null;
+    if (st !== 'later') return st;
     this.bring(type, true);
     if (this.stepsLockstep()) (this.artHolds ||= new Set()).add(type);
     return this.artState.get(type);
@@ -1326,12 +1333,14 @@ class Game {
   }
 
   bring(type, held = false) {
-    if ((this.lock && !held) || !this.artState || this.artState.get(type) !== 'later') return;
+    if ((this.lock && !held) || !this.artState || !type) return;
+    if (ensureArtState(this.artState, type, { factions: this.artFactions, modelsForType }) !== 'later') return;
     const job = (this.artQueue || Promise.resolve())
-      .then(() => this.fetchArt([type], true))
+      // a battle can end while its art streams: endGame lets go of everything the game holds
+      .then(() => (this.ended ? null : this.fetchArt([type], true)))
       .catch(e => console.warn('art', type.name, e))
       .then(() => {
-        this.artState.set(type, 'here');
+        this.artState?.set(type, 'here');
       });
     this.artState.set(type, job);
     this.artQueue = job;
@@ -2163,12 +2172,9 @@ class Game {
       return;
     }
     const delayMs = ready ? 0 : this.world?.starfighterMode ? this.world.starfighterMode.endingMs() : 2500;
-    // (Flight Academy has no scoreboard or next-map vote: after its ending, straight back to Starfighter Command)
+    // (Flight Academy has no scoreboard: its own end screen offers the next part)
     if (this.setup?.starfighterMode === 'flight_academy') {
-      setTimeout(() => {
-        sessionStorage.setItem('swr-menu-at', 'starfighter');
-        toMainMenu();
-      }, delayMs);
+      setTimeout(() => showAcademyEnd(this), delayMs);
       return;
     }
     setTimeout(
@@ -3019,7 +3025,7 @@ async function boot() {
     o.textContent = mapTitle(m);
     sel.appendChild(o);
   }
-  const params = new URLSearchParams(location.search);
+  const params = modParams(new URLSearchParams(location.search));
   // a drop-in room's host or joiner goes by the name from the URL, else the name set in the multiplayer lobby
   const mpName = () => (params.get('name') || storedName() || 'Player').slice(0, 24);
   const pref = quickSpace.find(m => m.toUpperCase().includes((params.get('map') || 'KUAT').toUpperCase()));
@@ -3416,7 +3422,7 @@ async function boot() {
       teamFactions: params.has('sfmode') ? sfPicks([getTeam1(), getTeam2()], FACTIONS) : [getTeam1(), getTeam2()],
       players: players.map(p => ({ ...p, ...(mptest && p.human ? { peer: 0, name: 'Test' } : {}) })),
       // (?sfmode=academy starts Flight Academy as its menu button does: its own two sides, one pilot and one AI)
-      ...(params.has('sfmode') && sfModeKey(params.get('sfmode')) === 'flight_academy' ? academySetup() : {}),
+      ...(params.has('sfmode') && sfModeKey(params.get('sfmode')) === 'flight_academy' ? academySetup(params.get('part')) : {}),
       ...(params.has('spectate') ? { spectate: true } : {}),
       // ?sfhost=<room>: host the starfighter battle for pilots joining with ?sfjoin=<room>
       ...(params.has('sfmode') && params.has('sfhost') ? { sfNet: { role: 'host', room: params.get('sfhost'), name: params.get('name') || 'Host', relaunch } } : {}),
@@ -3868,12 +3874,12 @@ async function boot() {
     });
   // Flight Academy: no setup. The game's lesson sides (sfacademy.js), against an easy AI side that never flies, on
   // the first of the game's own maps (the lessons clear it of rocks and storms).
-  const academy = () => {
+  const academy = part => {
     const mapFile = maps.find(m => /CORUSCANT|KUAT|ALDERAAN|FONDOR/i.test(m)) || maps[0];
     if (!mapFile) return;
     audio.unlock();
     leaveFor('space');
-    launch({ mode: 'space', mapFile, credits: getCredits(), popCap: getPop(), ...academySetup() });
+    launch({ mode: 'space', mapFile, credits: getCredits(), popCap: getPop(), ...academySetup(part) });
   };
   const instant = cancel =>
     openInstantBattle({
@@ -3973,12 +3979,13 @@ async function boot() {
         audio.unlock();
         leaveFor(setup.mode);
         launch(setup);
-      }
+      },
+      only: hostMenu() ? 'flash_action' : null
     }).catch(e => {
       console.warn('setup screen', e);
       return false;
     });
-    if (!staged) $('lobby').classList.remove('hidden');
+    if (!staged) for (const id of hostMenu() ? ['loading', 'needData'] : ['lobby']) $(id).classList.remove('hidden');
   };
   setInPlace({
     start: setup =>
@@ -4041,7 +4048,7 @@ async function boot() {
     await launch(mpParent.mpBattles.current.setup);
     return;
   }
-  if (window.parent === window) watchForResume(() => window.game);
+  if (window.parent === window && !hostMenu()) watchForResume(() => window.game);
   if (window.parent === window && !params.has('benchmark') && !gpuFallbackReason()) warnSlowGpu();
   let pending = null;
   try {
@@ -4224,7 +4231,7 @@ async function startFrontEnd(mapFile, { lobby, instant, sandbox, multiplayer, ac
     sandbox: cancel => sandbox(cancel),
     multiplayer,
     start,
-    leave: () => leaveTo('index.html')
+    leave: to => leaveTo(to || hostMenu() || 'index.html')
   }));
   if (!(await front.open())) return false;
   hideSplash();

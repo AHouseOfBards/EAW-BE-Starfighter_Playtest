@@ -427,6 +427,13 @@ function roleLabel(entry) {
   return elite + 'STARFIGHTER';
 }
 
+// The colour the Hangar shows a side in: the base game's three their own, a mod's sides their faction's.
+export function hangarAccent(factionName) {
+  const identity = fleetForFaction(factionName)?.identity,
+    own = identity && !['REBELLION', 'EMPIRE', 'ZANN'].includes(identity) ? factionAccent(factionName) : null;
+  return own || factionTheme(factionName).accent;
+}
+
 function resolveShipMeta(entry) {
   let t = null;
   let memberType = null;
@@ -475,6 +482,9 @@ function resolveShipMeta(entry) {
 
   return { t, url, prof, speedPips, hullPips, torpPips, torpMax, alt };
 }
+
+// A roster craft's own picture ('' for none).
+export const craftPicture = entry => resolveShipMeta(entry).url;
 
 function renderFlatBar(label, pips, fillColor) {
   const pct = Math.max(0, Math.min(100, pips * 20));
@@ -761,12 +771,11 @@ export class HangarPicker {
     this._lastRenderKey = renderKey;
 
     // (the name from the faction table: a mod's REBEL may be the Confederacy)
-    const theme = { ...factionTheme(this.factionName) },
+    const theme = { ...factionTheme(this.factionName), accent: hangarAccent(this.factionName) },
       identity = fleetForFaction(this.factionName)?.identity;
     theme.label = SF_FACTIONS[identity]?.label.toUpperCase() || theme.label;
-    // (a mod's sides have their own short name and colour; the base game's three keep theirs)
+    // (a mod's sides have their own short name)
     theme.monogram = MONOGRAM[identity] || theme.monogram;
-    if (identity && !['REBELLION', 'EMPIRE', 'ZANN'].includes(identity)) theme.accent = factionAccent(this.factionName) || theme.accent;
 
     const tilesHtml = this.roster
       .map((r, i) => {

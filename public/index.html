@@ -1205,6 +1205,7 @@
               Ko-fi
             </a>
           </div>
+          <a id="toHost" class="repo hidden" href="play.html">Back to Empire at War</a>
           <a class="repo" href="https://github.com/AHouseOfBards/EAW-BE-Starfighter_Playtest" target="_blank" rel="noopener">
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path
@@ -1468,6 +1469,7 @@
     </script>
     <script type="module">
       window.swrStarted = true;
+      import { hostMenu } from './js/game/sfhost.js';
       import { startServiceWorker, packInfo, importPack, fileStream, removePack, assetsAvailable } from './js/pack.js';
       import {
         supported as modsSupported,
@@ -1502,6 +1504,10 @@
       import { desktopStrip } from './js/appupdate.js';
 
       const $ = id => document.getElementById(id);
+      if (hostMenu()) {
+        $('toHost').href = hostMenu();
+        $('toHost').classList.remove('hidden');
+      }
 
       function stars() {
         const c = $('stars'),
@@ -3083,7 +3089,7 @@
       }
       showMods();
       findLocal();
-      desktopStrip();
+      if (!hostMenu()) desktopStrip();
       if (modsSupported())
         nameMods().then(
           changed => changed && showMods(),

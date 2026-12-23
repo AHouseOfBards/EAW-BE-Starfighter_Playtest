@@ -47,6 +47,7 @@ const map = await loadMap(dynamicName('large', 7));
 const nothing = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => undefined });
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
 const ai = f => f.fstate.fotg || {};
+const pairOf = f => f.squad.sfPairs.find(p => p.includes(f));
 
 function world(difficulty = 'hard', seed = 1) {
   S.resetEntityIds();
@@ -128,7 +129,7 @@ function pilot(w, owner, key = XW) {
   lose(w, q.sfPairs[1][0]);
   step(w, 0.6);
   assert.equal(sizes(), '2', 'two left alone fly as a pair');
-  assert(q.fighters.every(f => ai(f).pair === q.sfPairs[0]));
+  assert(q.fighters.every(f => pairOf(f) === q.sfPairs[0]));
   lose(w, q.fighters[0]);
   step(w, 0.6);
   assert.equal(sizes(), '1', 'the last craft flies alone');
@@ -144,8 +145,8 @@ for (const difficulty of ['easy', 'medium', 'hard'])
     q.setOrder({ kind: 'attack', target: far });
     step(w, 0.5);
     const v = q.fighters[1],
-      mate = ai(v).pair.find(f => f !== v),
-      others = q.fighters.filter(f => !ai(v).pair.includes(f));
+      mate = pairOf(v).find(f => f !== v),
+      others = q.fighters.filter(f => !pairOf(v).includes(f));
     const a = pilot(w, P);
     let defended = false,
       answered = -1,
@@ -172,7 +173,7 @@ for (const difficulty of ['easy', 'medium', 'hard'])
     foe = squad(w, XW, P, 1, -600);
   step(w, 0.5);
   const v = q.fighters[1],
-    mate = ai(v).pair.find(f => f !== v);
+    mate = pairOf(v).find(f => f !== v);
   step(w, 2, () => pin(w, foe.fighters[0], v));
   assert.equal(mate.fstate.partner, foe.fighters[0], 'the wingman goes for an AI attacker');
   const was = ai(v).state;
@@ -330,7 +331,7 @@ for (const [difficulty, most] of [
   const { evaluateFotGFlightAI } = await import('../public/js/game/sfdogfightai.js');
   // (only the fighter AI sees the ship: the rest of the battle has no use for a bare one)
   const units = w.units;
-  const seeing = Object.assign(Object.create(w), { units: [...units, ship], _sfInAt: undefined, _sfIn: undefined });
+  const seeing = Object.assign(Object.create(w), { units: [...units, ship] });
   for (const f of q.fighters) {
     assert(inside(f));
     const ctx = { squad: q, lead: q.fighters[0], mode: 'idle', tgt: null, top: f.maxSpeed, low: f.maxSpeed * 0.4, gzBase: 0 };

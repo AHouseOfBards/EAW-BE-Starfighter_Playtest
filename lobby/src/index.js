@@ -28,16 +28,7 @@ const LIST_CACHE_SECONDS = 5;
 const HALL_BURST = 20,
   HALL_RATE = 2;
 
-// An address, for the per-address limits. An IPv6 address counts by its /64, the block one connection is given.
-const ipOf = req => {
-  const ip = req.headers.get('CF-Connecting-IP') || '';
-  if (!ip.includes(':')) return ip;
-  const [head, tail = ''] = ip.toLowerCase().split('::'),
-    a = head ? head.split(':') : [],
-    b = tail ? tail.split(':') : [],
-    groups = ip.includes('::') ? [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b] : a;
-  return groups.slice(0, 4).map(g => g.replace(/^0+(?=.)/, '')).join(':') + '::/64';
-};
+const ipOf = req => req.headers.get('CF-Connecting-IP') || '';
 const SESSION_LIFETIME = 24 * 60 * 60 * 1000;
 const CREDENTIAL_WAIT = 10000;
 async function secretHash(secret) {
@@ -327,9 +318,7 @@ function cleanMeta(meta) {
     content: cleanContent(meta.content),
     locked: !!meta.locked,
     started: !!meta.started,
-    hotjoin: !!meta.hotjoin,
-    // (a Starfighter battle's AI difficulty, for the list's AI column)
-    ai: s(meta.ai, 16)
+    hotjoin: !!meta.hotjoin
   };
 }
 
@@ -580,12 +569,8 @@ export class Lobby {
       return;
     }
     if (msg.t === 'meta') {
-      // at most one listing write every few seconds; the latest one is kept and sent when the gap is over. A listing
-      // the registry refused is not sent again until the game's details change.
-      const meta = cleanMeta(msg.meta),
-        said = JSON.stringify(meta);
-      if (this.refused && said === this.refusedMeta) return;
-      this.meta = meta;
+      // at most one listing write every few seconds; the latest one is kept and sent when the gap is over
+      this.meta = cleanMeta(msg.meta);
       const wait = (this.metaAt || 0) + META_GAP - Date.now();
       if (wait > 0) {
         this.metaTimer ||= setTimeout(() => {
@@ -598,12 +583,7 @@ export class Lobby {
       return;
     }
     if (msg.t === 'lock') {
-      // (written only when it changes)
-      const on = !!msg.on;
-      if (this.locked === undefined) this.locked = !!(await this.ctx.storage.get('locked'));
-      if (on === this.locked) return;
-      this.locked = on;
-      await this.ctx.storage.put('locked', on);
+      await this.ctx.storage.put('locked', !!msg.on);
       return;
     }
     if (msg.t === 'kick' && Number.isInteger(msg.id) && msg.id !== 0) {
@@ -636,7 +616,6 @@ export class Lobby {
     const refused = meta && res.ok === false;
     if (refused !== !!this.refused) this.send(ws, { t: 'listing', ok: !refused, why: res.why || '' });
     this.refused = refused;
-    this.refusedMeta = refused ? JSON.stringify(meta) : null;
   }
 
   async webSocketClose(ws, code) {

@@ -24,7 +24,9 @@ export function craftVoice(type, tag) {
 // A gun of `proj` with no sound of its own (none, a voice, or one the mod does not have: its craft borrow the base
 // game's Unit_Y_Wing_Fire) is heard by its source's gunSounds (sffactions.js), where it gives one.
 export function sfGunSound(name, proj = null) {
-  const own = gunSoundOf(name);
+  let own = gunSoundOf(name);
+  // (the base game's TIE Defender fires its ion cannon with a torpedo's sound)
+  if (proj && /ION_CANNON/i.test(proj.name) && /TORPEDO/i.test(own) && db.sfx.get('UNIT_ION_FIRE')) own = 'Unit_Ion_Fire';
   if (own && db.sfx.get(own.trim().toUpperCase())) return own;
   const table = proj && SF_SOURCES[sfSource()]?.gunSounds;
   return (table && table.find(([re]) => re.test(proj.name))?.[1]) || own;
@@ -45,6 +47,16 @@ const GUN_HEARD = 300;
 export function sfGunReach(name) {
   const sat = name ? db.sfx.get(String(name).trim().toUpperCase())?.num('Volume_Saturation_Distance', GUN_HEARD) : GUN_HEARD;
   return sat > 0 ? Math.max(1, GUN_HEARD / sat) : 1;
+}
+
+// How deep a ship's gun sounds for the ship's size, as a share of its sound's own pitch. Only for the sounds the base game
+// (and most mods) give every ship alike: one turbolaser is heard from a gunboat and from a Super Star Destroyer. A sound
+// a mod made for one ship or one size of gun stays as it is.
+const SHARED = /^UNIT_(TURBO|ION|UNDERWORLD_TURBO|UNDERWORLD_ION|(REBEL|EMPIRE|UNDERWORLD|PIRATE)_SHIP_LASER(_CANNON)?)_FIRE$/i;
+const FRIGATE = 120; // half the length of a ship heard as the sound was made
+export function sfGunPitch(ship, name) {
+  if (!ship || ship.isFighter || !(ship.hitA > 0) || !SHARED.test(String(name || '').trim())) return 1;
+  return Math.max(0.7, Math.min(1.12, 1 - Math.log2(ship.hitA / FRIGATE) * 0.09));
 }
 
 // A side's own lines for winning and losing, by identity, where its faction borrows another side's announcer.
