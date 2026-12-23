@@ -6,7 +6,7 @@ import { db } from '../gamedata.js';
 import { buildModel, getModelData } from '../model.js';
 import { simRandom } from './simrandom.js';
 import { sfShipScale } from './sfshipscale.js';
-import { limitShipHandling, normalizeCapitalStats, pickShip } from './sfstats.js';
+import { limitShipHandling, noReinforcements, normalizeCapitalStats, pickShip } from './sfstats.js';
 import { matchShip } from './sfshipguns.js';
 import { floorAt } from './sffloor.js';
 import { setZLeash, Z_LEASH_MAX } from './sfdogfightai.js';
@@ -513,9 +513,7 @@ export const fleetMethods = {
     if (!u || u.isSquad) return null;
     this.evictFrom(place.evict);
     u.noGarrison = true;
-    // A mod's script that brings reinforcements with a ship does not run (Remake 3.5's Viscount calls eleven more ships):
-    // the mode decides which ships are in the battle.
-    if (/^Reinforce/i.test(t.str('Lua_Script'))) u.scripted = true;
+    noReinforcements(u);
     u.sfRole = role;
     u.sfInvincible = role === 'hangar';
     // a mod's ships at the base game's pace (sffactions.js)

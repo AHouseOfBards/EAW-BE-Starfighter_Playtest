@@ -45,6 +45,12 @@ export function limitShipHandling(u) {
   u.maxSpeed = Math.min(u.maxSpeed, SHIP_SPEED_MAX * Math.min(1, (450 / length) ** 0.8));
 }
 
+// A mod's script that brings reinforcements with a ship or a station does not run (Remake 3.5's Viscount and its Golan III
+// each call a fleet of their own): the mode decides which ships are in the battle.
+export function noReinforcements(u) {
+  if (/^Reinforce/i.test(u.type.str('Lua_Script') || '')) u.scripted = true;
+}
+
 export function normalizeCapitalStats(u, role, hpScale = 1) {
   if (!u) return;
   // Normalize baseline hull/shield pools across Rebel, Empire, and Underworld so no faction's escorts/frigates steamroll another.

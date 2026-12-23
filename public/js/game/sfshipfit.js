@@ -344,5 +344,32 @@ export const SHIP_GUN_FIT = {
     "station:Skirmish_Republic_Star_Base_5": 0.4249,
     "transport:C9979_Carrier_CIS_MP": 0.4096,
     "transport:Consular_Rep_MP": 0.1456
+  },
+  "2894927178": {
+    "corvette:CR-90_Corvette_Base": 1.1702,
+    "corvette:Crusader_Gunship_Base": 1.4448,
+    "corvette:DP-20_Corvette_Base": 1.4448,
+    "corvette:Interceptor_4_Base": 8.6256,
+    "corvette:Lancer_Base": 1.2495,
+    "corvette:Vigil_Spawn_TIE_Fighter": 1.4448,
+    "flagship:MC-75_Cruiser": 0.8238,
+    "frigate:Arquitens_Empire_Base": 0.7378,
+    "frigate:CR-90_Corvette_Base": 0.301,
+    "frigate:Crusader_Gunship_Base": 0.4394,
+    "frigate:DP-20_Corvette_Base": 0.5075,
+    "frigate:Interceptor_4_Base": 2.8258,
+    "frigate:Interceptor_5_Base": 2.4669,
+    "frigate:Lancer_Base": 0.3356,
+    "frigate:Marauder_Missile_Cruiser": 2.3439,
+    "frigate:Marauder_Missile_Cruiser_U": 2.7287,
+    "frigate:Vigil_Spawn_TIE_Fighter": 0.5173,
+    "raider:DP-20_Corvette_Base": 0.7161,
+    "raider:Interceptor_4_Base": 4.1968,
+    "raider:Vigil_Spawn_TIE_Fighter": 0.7161,
+    "station:Skirmish_Empire_Starbase_Lv5": 19.6645,
+    "station:Skirmish_Rebel_Starbase_Lv5": 19.6645,
+    "station:Skirmish_Underworld_Starbase_Lv5": 19.6645,
+    "transport:Gallofree_Transport": 1.0665,
+    "transport:Transport_Action_VI": 0.1684
   }
 };

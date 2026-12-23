@@ -26,6 +26,7 @@ import { matchStation, pilotArmor } from './sfshipguns.js';
 import { sfOwn } from './sffactions.js';
 import { floorAt } from './sffloor.js';
 import { sfFleetSpan } from './sffleet.js';
+import { noReinforcements } from './sfstats.js';
 import { DS_VARIANTS } from './sfmodes.js';
 import { squadSizeFor } from './sfdefs.js';
 
@@ -787,6 +788,7 @@ export const deepStrikeMethods = {
     // No garrison of its own: the defenders are the battle order the mode sets up (its squadrons and cruisers), so a
     // mod's Starbase launches no patrol craft of its own.
     u.noGarrison = true;
+    noReinforcements(u);
     return u;
   },
 

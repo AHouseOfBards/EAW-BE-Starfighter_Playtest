@@ -85,6 +85,7 @@ const CRAFT = {
 
   // Empire at War Remake 4.0
   ROGUE_1: 'rebel_xwing',
+  ROGUE_2: 'rebel_xwing', // (leads the squadron in Remake 3.5 and 5.0)
   ROGUE_1_MP: 'rebel_xwing',
   ROGUE_2_MP: 'rebel_xwing',
   'E-WING': 'rebel_xwing',

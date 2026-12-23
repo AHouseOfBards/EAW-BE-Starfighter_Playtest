@@ -76,6 +76,7 @@ const FOTR = '1976399102'; // Fall of the Republic
 const TR = '1125571106'; // Thrawn's Revenge
 const EAWR = '1770851727'; // Empire at War Remake 4.0
 const CWH = '2794270450'; // Clone Wars Holdout Factions, a submod of Remake 4.0
+const EAWR35 = '2894927178'; // Empire at War Remake 3.5
 const BFC = '2712013423'; // Star Wars Battlefront Commander GCW
 const AOTR = '1397421866'; // Awakening of the Rebellion
 const HR = '1886416517'; // Humanity's Retaliation
@@ -174,6 +175,22 @@ export const SF_FACTIONS = {
           DC_Gallofree_Transport: 90,
           Skirmish_Rebel_Star_Base_5: 1800, // *
           Rebel_Shield_Gate_5_Death_Clone: 1800
+        }
+      },
+      // Remake 3.5: Remake 4.0's row, but its corvettes come as squadrons of three (these are the ships in them), and a few
+      // ships and the stations go by other names
+      [EAWR35]: {
+        capital: [['MC-80_Star_Cruiser', 2], ['MC-75_Cruiser', 1], ['MC-80_Wingless_Cruiser', 1], ['Nebula_Star_Destroyer', 1]],
+        escortFrigate: [['CR-90_Corvette_Base', 2], ['DP-20_Corvette_Base', 1]],
+        corvette: ['DP-20_Corvette_Base', 'CR-90_Corvette_Base', 'Marauder_Missile_Cruiser'],
+        station: ['Skirmish_Rebel_Starbase_Lv5'],
+        roles: { raider: 'DP-20_Corvette_Base', line: 'Marauder_Missile_Cruiser' },
+        lengths: {
+          'MC-75_Cruiser': 1204,
+          'CR-90_Corvette_Base': 150,
+          'DP-20_Corvette_Base': 120,
+          Gallofree_Transport_Death_Clone: 90,
+          Skirmish_Rebel_Starbase_Lv5: 2600 // a Golan III, Legends
         }
       },
       [BFC]: {
@@ -425,6 +442,22 @@ export const SF_FACTIONS = {
           DC_Imperial_ATAT_Barge: 120,
           Skirmish_Empire_Star_Base_5: 1800, // *
           Empire_Shield_Gate_5_Death_Clone: 1800
+        }
+      },
+      // (Remake 3.5: as the Rebels')
+      [EAWR35]: {
+        escortFrigate: [['Lancer_Base', 2], ['Vigil_Spawn_TIE_Fighter', 1]],
+        corvette: ['Vigil_Spawn_TIE_Fighter', 'Arquitens_Empire_Base', 'Broadside_Cruiser'],
+        station: ['Skirmish_Empire_Starbase_Lv5'],
+        roles: { raider: 'Vigil_Spawn_TIE_Fighter', line: 'Arquitens_Empire_Base' },
+        lengths: {
+          Death_Clone_Executor: 19000,
+          Death_Clone_Secutor: 2200,
+          Lancer_Base: 250,
+          Vigil_Spawn_TIE_Fighter: 255, // (the mod's name for the Vigil itself)
+          Arquitens_Empire_Base: 325,
+          Imperial_ATAT_Barge_Death_Clone: 120,
+          Skirmish_Empire_Starbase_Lv5: 2600
         }
       },
       [BFC]: {
@@ -706,6 +739,23 @@ export const SF_FACTIONS = {
           Action_Transport: 125,
           Skirmish_Underworld_Star_Base_5: 1800, // * (same Shieldgate model as Empire_Star_Base_5)
           Underworld_Shield_Gate_5_Death_Clone: 1800
+        }
+      },
+      // (Remake 3.5: as the Rebels')
+      [EAWR35]: {
+        escortFrigate: [['Crusader_Gunship_Base', 2], ['Interceptor_4_Base', 1]],
+        carrier: [['Quasar_Carrier_U', 2], ['Liberator_Carrier_U2', 1]],
+        corvette: ['Interceptor_4_Base', 'Interceptor_5_Base', 'Marauder_Missile_Cruiser_U'],
+        convoy: ['Transport_Action_VI'],
+        station: ['Skirmish_Underworld_Starbase_Lv5'],
+        roles: { raider: 'Interceptor_4_Base', line: 'Marauder_Missile_Cruiser_U' },
+        lengths: {
+          Crusader_Gunship_Base: 150,
+          Liberator_Carrier_U2: 700,
+          Interceptor_4_Base: 150,
+          Interceptor_5_Base: 130,
+          Transport_Action_VI: 125,
+          Skirmish_Underworld_Starbase_Lv5: 2600
         }
       }
     }
@@ -1738,6 +1788,19 @@ export const SF_SOURCES = {
     speedScale: 0.55,
     modelMetres: 2.2,
     factions: { REBEL: 'REBELLION', EMPIRE: 'EMPIRE', UNDERWORLD: 'ZANN', REPUBLIC: 'REPUBLIC', CIS: 'CIS' }
+  },
+  [EAWR35]: {
+    kin: EAWR,
+    label: 'Remake 3.5',
+    marker: 'Interceptor_4_Base',
+    // (its stations' guns name a sound it does not have, and its Assault Frigate's name none)
+    gunSounds: [
+      [/^PROJ_SHIP_TURBOLASER_GREEN_DUAL/i, 'Unit_Turbolaser_Fire_Empire_Ship_1'],
+      [/^PROJ_SHIP_LASER_HEAVY_R$/i, 'Unit_Laser_Fire_Rebel_Ship_1']
+    ],
+    speedScale: 0.55,
+    modelMetres: 2.2,
+    factions: { REBEL: 'REBELLION', EMPIRE: 'EMPIRE', UNDERWORLD: 'ZANN' }
   },
   [BFC]: {
     label: 'Battlefront Commander GCW',

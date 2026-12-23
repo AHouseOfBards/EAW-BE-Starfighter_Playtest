@@ -9,6 +9,7 @@ keeping that support right when the mod or the modes change. These mods are supp
 | Fall of the Republic | `1976399102` | FotR |
 | Empire at War Remake 4.0 | `1770851727` | Remake |
 | Clone Wars Holdout Factions, over Remake 4.0 | `2794270450` | CWH |
+| Empire at War Remake 3.5 | `2894927178` | Remake 3.5 |
 | Star Wars Battlefront Commander GCW | `2712013423` | GCW |
 | Awakening of the Rebellion | `1397421866` | AotR |
 | Humanity's Retaliation (Halo) | `1886416517` | HR |
@@ -72,7 +73,7 @@ A source can also set these fields. Each is described where it is used:
 |---|---|---|
 | `kin` | The supported source this one is a relative of: another version of the mod, or a submod's parent | [below](#relatives-submods-and-other-versions) |
 | `lengths` | Ship lengths in metres, for hulls several factions fly | [3](#3-set-the-scale) |
-| `aces` | Named aces made from craft the mod has | [2](#2-fill-the-slots-and-choose-the-craft) |
+| `aces` | Named aces made from craft the mod has, or a squadron with another of its craft in the lead | [2](#2-fill-the-slots-and-choose-the-craft) |
 | `icons` | A Hangar picture for a craft whose `Icon_Name` the mod has no file for: `{ 'MISSING.TGA': 'ITS_OWN.TGA' }` | [2](#2-fill-the-slots-and-choose-the-craft) |
 | `gunLooks` | A craft whose bolts are drawn as another shot's | [5](#5-check-shots-gun-sounds-and-engines) |
 | `craftBolts`, `shotTints` | A bolt for a craft gun, or a far colour for a ship's shot, whose model shows neither | [5](#5-check-shots-gun-sounds-and-engines) |
@@ -124,7 +125,10 @@ Start from each station's `Tactical_Buildable_Objects_Multiplayer`, then follow 
 - **Things to leave out.** Drop spawners, such as FotR's one-hull `Flagship_*` units, and ground `*_Team` and
   `*_Company` entries.
 - **Content missing from build lists.** Look for defined craft too. TR's Empire of the Hand needed some of these.
-- **Squadrons.** Read every `Squadron_Units` line and every distinct craft in the squadron, not only the leader.
+- **Squadrons.** Read every `Squadron_Units` line and every distinct craft in the squadron, not only the leader. The
+  pilot flies the first craft listed.
+- **Corvettes sold in squadrons.** Remake 3.5 and 5.0 build their corvettes in twos and threes. A slot needs the ship
+  itself, which is the name in `Squadron_Units`, not the squadron.
 - **Categories.** Compare hull length, role, hull, shields and guns, not `CategoryMask`. FotR's Venator is a
   `Frigate`.
 
@@ -207,9 +211,12 @@ suspect a script first.
 2. Know what is already stopped. A script can't move, hide or jump a ship the mode placed, or change whether it can be
    hurt, fire or launch fighters (`modeOwns()` in `scripts.js`). Remake's `liblayerz.lua` would otherwise move every
    capital ship to its own height layer and squash a Fleet Battle flat. Anything else a script does still happens.
-3. Look for invisible bookkeeping units, from scripts or `Destruction_Survivors`. One must not spawn or become a
+3. Know which scripts never run. A script whose name begins with `Reinforce` doesn't run for a ship or station the mode
+   places: Remake 3.5's Viscount and its Starbases each call a fleet of their own (`noReinforcements()` in
+   `sfstats.js`). A script that spawns ships under another name needs adding there.
+4. Look for invisible bookkeeping units, from scripts or `Destruction_Survivors`. One must not spawn or become a
    target. `kill()` in `sim.js` skips survivors with the `DUMMY_STARSHIP` behaviour.
-4. Check in the page. Open the mode with `?nosfthread&seed=N` and read `window.game.world` in the console. Without
+5. Check in the page. Open the mode with `?nosfthread&seed=N` and read `window.game.world` in the console. Without
    `nosfthread` the battle runs on its own thread and the page holds only a copy. Compare ship positions and heights,
    owners, speeds, and units that appear or vanish with a headless run.
 
@@ -498,7 +505,7 @@ shells, 2 plasma. `backdropSpread` sets the background battle further off for a 
 | Problem | What happens | Fix |
 |---|---|---|
 | A gun's sound is a voice line (HR's Sabre names its attack call) | It is dropped: events marked as voice, and samples in a `Voice` folder or ending `_ENG.wav` | `gunSounds` |
-| A gun names no sound, or one the mod doesn't have | A craft's gun takes the source's `gunSounds`, first match by shot name. A ship's gun stays silent. | `gunSounds: [[/SHOT/i, 'Unit_Ion_Fire']]` |
+| A gun names no sound, or one the mod doesn't have | It takes the source's `gunSounds`, first match by shot name, on a craft or a ship. With no match it stays silent. | `gunSounds: [[/SHOT/i, 'Unit_Ion_Fire']]` |
 | The event exists but its sample files don't | Silence | Check that each sample file exists in the mod or the base game. |
 | A sound fades within a few ship lengths | It is carried as far as the base game's (`sfGunReach()`) | None needed |
 
