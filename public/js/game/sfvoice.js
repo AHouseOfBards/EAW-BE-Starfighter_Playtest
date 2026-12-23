@@ -36,7 +36,9 @@ const SILENT = {
   // (emptied: its ships' shields take hits in silence, but a pilot has to hear their own)
   1770851727: [
     [/^SFX_SHIELD_ABSORB_DETONATION$/, BASE.SFX_SHIELD_ABSORB_DETONATION],
-    [/^UNIT_ION_FIRE_SUPER_HEAVY$/, 'Unit_Ion_Fire_Heavy']
+    [/^UNIT_ION_FIRE_SUPER_HEAVY$/, 'Unit_Ion_Fire_Heavy'],
+    // (turned down to a tenth for its commanders: the torpedoes' lock tone, which a pilot has to hear)
+    [/^GUI_TOGGLE_ROCKET_ATTACK_ON$/, [at('GUI_Toggle_8'), 100, 400, 3]]
   ],
   // (named without their .wav)
   [HR]: [[/^UNIT_(CRUISER|CORVETTE)_DEATH_SFX$/, 'Unit_UNSC_Frigate_Death']],

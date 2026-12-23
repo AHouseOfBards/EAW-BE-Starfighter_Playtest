@@ -150,6 +150,11 @@ for (const n of [...craft, ...new Set(fleets.flatMap(f => F.fleetTypes(f, { comm
 for (const p of kinds) await lands('a craft', p);
 // 5. What the pilot hears of their own craft: hits, warnings, engines, boost.
 for (const [what, n] of Object.entries(SND)) if (!(await heard([].concat(n).find(known) || [].concat(n).at(-1)))) silent.push(`${what} (${n})`);
+// (nor turned down so far that it may as well be: the Remake has the torpedoes' lock tone at a tenth)
+for (const n of [...Object.values(SND).flat(), 'GUI_TOGGLE_ROCKET_ATTACK_ON', 'GUI_Button_Press_2_SFX', 'GUI_Ability_Recharge_SFX', 'GUI_Enemy_Fleet_Alarm']) {
+  const ev = db.sfx.get(sfSound(n).trim().toUpperCase());
+  if (ev && !(ev.num('Max_Volume', 100) >= 30)) silent.push(`${n} at ${ev.num('Max_Volume', 100)}%`);
+}
 assert.deepEqual([...new Set(silent)], [], 'nothing a pilot should hear is silent');
 if (GAME === 'base' || GAME === BFC) assert(cloaks.includes('TIE_Phantom'), "the TIE Phantom's cloak shell is found");
 console.log(`  ${GAME}: ${craft.size} craft, ${ships} ships`);
