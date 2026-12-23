@@ -590,6 +590,9 @@ export const clientMethods = {
     const w = this.world;
     if (!(id >= 0) || w.winner) return;
     w.winner = w.teams.find(t => t.id === id) || null;
+    // (a page that came in after the win, or missed the news of it, has no gameover event coming: without one it would
+    // never open the scoreboard, nor follow the host to the next battle)
+    if (w.winner) this.overDue ??= { winner: w.winner };
   },
 
   event(ev) {
@@ -627,7 +630,10 @@ export const clientMethods = {
       } else w.fx.hit(x, y, z, 24, p.fx && p.fx.hit);
     } else if (ev[0] === 'ev') {
       const data = decodeRef(ev[2], F);
-      if (ev[1] === 'gameover' && data?.winner && !w.winner) w.winner = data.winner;
+      if (ev[1] === 'gameover') {
+        if (data?.winner && !w.winner) w.winner = data.winner;
+        return void (this.overDue ??= data || {});
+      }
       if (ev[1] === 'sfSeismic') return void (data && showSeismic(w, data));
       // (the opening waits for the next snapshot, which has the jumps of the ships it watches)
       if (ev[1] === 'sfOpening') this.openingDue = data;
@@ -945,6 +951,12 @@ export const clientMethods = {
   // Each step of the copy: its clock, where each ship is at that time, and what the pilot is doing.
   clientTick(dt) {
     if (this.held?.length) this.makeHeld();
+    // (the end of the battle, told once, from the copy's first step on: a page told while it still loads would take its
+    // battle for one that was left, and never finish loading)
+    if (this.overDue && !this.toldOver) {
+      this.toldOver = true;
+      this.world.onEvent('gameover', this.overDue);
+    }
     if (this.clock === null) return;
     const est = this.hostT + (this.now() - this.recvAt) / 1000 - this.delay;
     this.clock += dt;

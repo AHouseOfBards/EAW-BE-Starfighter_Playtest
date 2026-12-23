@@ -128,25 +128,30 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
     fx.end();
   },
 
+  // Ends the battle beyond, and its thread (whose answers would keep the whole battle in memory).
+  dropSfBackdrop() {
+    if (!this.sfBackdrop) return;
+    for (const b of [this.sfBackdrop.glows, this.sfBackdrop.bolts, this.sfBackdrop.smoke]) {
+      this.scene.remove(b.mesh);
+      b.mesh.geometry.dispose();
+      b.mesh.material.dispose();
+    }
+    this.sfBackdropBlasts?.dispose(this.scene);
+    this.sfBackdropBlasts = null;
+    if (this.sfBackdropArt.mesh) this.scene.remove(this.sfBackdropArt.mesh);
+    this.sfBackdropArt.dispose();
+    this.sfBackdropLink?.stop();
+    this.sfBackdrop = this.sfBackdropArt = this.sfBackdropBall = this.sfBackdropLink = null;
+    this.backdrops--;
+  },
+
   // The battle beyond a Fleet Battle's own (sfbackdrop.js), drawn with the backdrops.
   updateSfBackdrop(world, dt, r) {
+    if (this.disposed) return; // (a battle left while it loads)
     const mode = world?.starfighterMode;
     if (this.sfBackdropOf !== world) {
       this.sfBackdropOf = world;
-      if (this.sfBackdrop) {
-        for (const b of [this.sfBackdrop.glows, this.sfBackdrop.bolts, this.sfBackdrop.smoke]) {
-          this.scene.remove(b.mesh);
-          b.mesh.geometry.dispose();
-          b.mesh.material.dispose();
-        }
-        this.sfBackdropBlasts?.dispose(this.scene);
-        this.sfBackdropBlasts = null;
-        if (this.sfBackdropArt.mesh) this.scene.remove(this.sfBackdropArt.mesh);
-        this.sfBackdropArt.dispose();
-        this.sfBackdropLink?.stop();
-        this.sfBackdrop = this.sfBackdropArt = this.sfBackdropBall = this.sfBackdropLink = null;
-        this.backdrops--;
-      }
+      this.dropSfBackdrop();
     }
     if (!this.sfBackdrop) {
       // (once the battle has its two sides)

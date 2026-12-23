@@ -703,7 +703,7 @@ export const uiMethods = ({ rideFrac }) => ({
       // A pilot who joins as the battle ends was not sent the ending: they get one with no events in it.
       if (!this.sfEndCutscene && sf.kind === 'bf2_fleet_battle') {
         this.sfLateFor = (this.sfLateFor || 0) + dt;
-        if (this.sfLateFor > 1) this.onStarfighterEvent('sfEndCutscene', { winnerTeamId: this.world.winner.id, acts: [], duration: FLEET_ENDING });
+        if (this.sfLateFor > 1) this.onStarfighterEvent('sfEndCutscene', { winnerTeamId: this.world.winner.id, acts: [], duration: FLEET_ENDING, winText: 'THE BATTLE IS OVER', loseText: 'THE BATTLE IS OVER' });
       }
       if (this.sfEndCutscene) {
         const ec = this.sfEndCutscene;

@@ -9356,7 +9356,8 @@ export class World {
     const tgt = mode === 'combat' && s.target && !s.target.dead ? s.target : null;
     // (a pilot watching their craft go leaves the squadron to its wingmen: pilotHandoverDue)
     const D = s ? (s.handoverAt > this.time ? null : s.direct) : u.direct;
-    const gzBase = u.type.num('Layer_Z_Adjust', 0) + 35 + (u.squad && u.squad.stacked && u.slot ? u.slot.z : (u.id * 37) % 50);
+    // (a craft a map placed at a height of its own keeps it, as in the flight kernel)
+    const gzBase = u.squad?.flightHeight ?? u.type.num('Layer_Z_Adjust', 0) + 35 + (u.squad && u.squad.stacked && u.slot ? u.slot.z : (u.id * 37) % 50);
     let gx = 0,
       gy = 0,
       gz = NaN,
