@@ -1,5 +1,5 @@
-// Model memory: a shadow volume mesh that doesn't collide keeps no vertex or index arrays, and geometry with the same
-// content is held once. Builds its own ALO bytes, so it runs without the game.
+// Model memory: a shadow volume mesh keeps only its positions and triangles (the Starfighter modes read them as part of a
+// craft's hull, sfengines.js), and geometry with the same content is held once. Builds its own ALO bytes, so it runs without the game.
 import assert from 'node:assert/strict';
 import { parseALO } from '../public/js/alo.js';
 import { buildModel } from '../public/js/model.js';
@@ -41,12 +41,12 @@ const parse = (...meshes) => parseALO(Uint8Array.from(Buffer.concat(meshes)).buf
 const geometryOf = (model, i = 0) => model.meshes[i].subs[0].geometry;
 
 const shadows = parse(mesh('Shadow', 'MeshShadowVolume.fx'), mesh('Hull', 'MeshShadowVolume.fx', { collision: true }));
-const dead = geometryOf(shadows, 0),
+const shadow = geometryOf(shadows, 0),
   hull = geometryOf(shadows, 1);
 assert.equal(shadows.meshes[0].subs[0].material.shader, 'meshshadowvolume.fx');
-assert.equal(dead.vertices, null);
-assert.equal(dead.indices, null);
-assert.deepEqual([dead.nVerts, dead.nPrims, dead.indexCount, dead.stride, dead.format], [3, 1, 3, 128, 'alD3dVertNU2']);
+assert.deepEqual([...shadow.vertices.pos], [0, 0, 0, 1, 0, 0, 0, 1, 0]);
+assert.equal(shadow.vertices.nrm, null);
+assert.deepEqual([...shadow.indices], [0, 1, 2]);
 assert.deepEqual([...hull.vertices.pos], [0, 0, 0, 1, 0, 0, 0, 1, 0]);
 assert.deepEqual([...hull.indices], [0, 1, 2]);
 assert(meshHit(collisionOf(shadows), 0.2, 0.2, 1, 0, 0, -2) >= 0, 'a colliding shadow volume is still hit');
