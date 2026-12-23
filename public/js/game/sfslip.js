@@ -64,6 +64,7 @@ function plan(u, h) {
     fy = Math.sin(h.h),
     way = out ? 1 : -1;
   return {
+    model: u.model,
     T,
     ta,
     va,
@@ -87,7 +88,8 @@ function plan(u, h) {
 export function slipOf(u) {
   const h = u.hyper;
   if (!h || u.isSquad) return null;
-  if (h.slip === undefined) h.slip = u.world?.starfighterMode && slipspace() ? plan(u, h) : null;
+  // (worked out again if its model comes late: the size is the model's)
+  if (h.slip === undefined || (h.slip && h.slip.model !== u.model)) h.slip = u.world?.starfighterMode && slipspace() ? plan(u, h) : null;
   return h.slip;
 }
 
