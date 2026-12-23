@@ -756,7 +756,9 @@ for (const [kind, map, opts] of [
   const blasts = C.seismicBlasts || [];
   assert.equal(blasts.length, 1, 'and its blast, once');
   assert.ok(blasts[0].radius === 400 && Math.hypot(blasts[0].x - hold.at.x, blasts[0].y - hold.at.y) < 1, 'where it went off');
-  assert.ok(5000 - foe.health >= SF_HERO_RULES.HARMONIC_BOMB.damage - 0.5, `the ring hurt who it went through (${(5000 - foe.health).toFixed(0)})`);
+  // (weaker the further out it meets them: 100 away, less the craft's own size)
+  const ring = SF_HERO_RULES.HARMONIC_BOMB, due = ring.damage + (ring.edge - ring.damage) * Math.max(0, 100 - (foe.hitRadius || 0)) / ring.radius;
+  assert.ok(Math.abs(5000 - foe.health - due) < 1.5, `the ring hurt who it went through (${(5000 - foe.health).toFixed(1)} of ${due.toFixed(1)})`);
   // an enemy Hero has a Tractor Beam on them: their page slows and warns them, as the host has it, and lets go with it
   const { addStatus } = await import('../public/js/game/abilities.js');
   const R = SF_HERO_RULES.SF_TRACTOR;

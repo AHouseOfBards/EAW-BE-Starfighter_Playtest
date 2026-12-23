@@ -63,12 +63,7 @@ export const SF_TWEAKS = {
           show: value => (value > 0 ? `${Math.round(value * 100)}%` : 'Off'),
           get: () => SF_PREFS.hitSound,
           set: value => setSfPref('hitSound', Math.round(value * 10) / 10)
-        }
-      ]
-    },
-    {
-      title: 'Graphics',
-      settings: [
+        },
         {
           id: 'IDC_TWEAK_SF_WATER',
           label: 'Detailed water',
