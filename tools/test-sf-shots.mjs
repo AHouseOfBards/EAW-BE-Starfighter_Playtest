@@ -74,6 +74,25 @@ for (const side of [0, 1])
   }
 assert.equal(openingBeats({ units: [], time: 0 }, mode, T[0], 15), null, 'no fleet, no opening of its own');
 
+// a joined player's page: the opening stays black until the host has said where their ships are, then plans its shots
+{
+  const { FleetScene } = await import('../public/js/game/sfscene.js');
+  const w = fleets(true),
+    cam = { aspect: 1.78, fov: 42, position: { x: 0, y: 0, z: 0 } },
+    jumps = w.units.map(u => u.hyper);
+  for (const u of w.units) Object.assign(u, { hyper: null, netUnseen: true });
+  const scene = FleetScene.opening(w, cam, T[0], 15.4, []);
+  scene.tick(0.1);
+  assert(!scene.shot && scene.over(0.1).black === 1, 'black while it waits');
+  w.units.forEach((u, i) => Object.assign(u, { hyper: jumps[i], netUnseen: false }));
+  scene.tick(0.5);
+  assert(scene.shot && !scene.waits && scene.beats[0].at === 0.5, 'then the first shot');
+  assert(scene.over(1.4).black === 0 && Math.abs(scene.beats.at(-1).at + scene.beats.at(-1).dur - 15.4) < 1e-6, 'and it ends on time');
+  for (const u of w.units) u.netUnseen = true;
+  const late = FleetScene.opening(w, cam, T[0], 15.4, []);
+  late.tick(2);
+  assert(late.shot, 'it does not wait for ever');
+}
 // the ending: the same events, told differently to each side; and it copes with nothing happening at all
 {
   const w = fleets(false),

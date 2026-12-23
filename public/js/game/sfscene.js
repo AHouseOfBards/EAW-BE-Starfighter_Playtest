@@ -9,6 +9,7 @@ import { endingBeats, halfOf, hidden, lens, moveAt, openingBeats, planShot, plan
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
 const smooth = x => ((x = clamp(x)), x * x * (3 - 2 * x));
 const BARS_IN = 0.8; // seconds for the black bars to close
+const PLACED_BY = 1.5; // how long an opening waits for the host to say where our fleet is
 const FROM_BLACK = 0.7; // and for the opening to come up from black
 const FLASH = 0.35; // the opening ends on a flash this long, into the pilot's own jump
 const SHAKE = 1.1; // the most the camera is thrown (degrees), by a big ship breaking up close by
@@ -80,10 +81,15 @@ export class FleetScene {
 
   // Null when the pilot's fleet is not there to be watched.
   static opening(world, cam, team, dur, commands) {
-    const beats = openingBeats(world, world.starfighterMode, team, dur, commands);
+    const plan = left => openingBeats(world, world.starfighterMode, team, left, commands),
+      beats = plan(dur);
     if (!beats) return null;
     const scene = new FleetScene(world, cam, beats, dur);
     scene.opens = true;
+    // (a joined player's page makes the fleet before it hears where each ship is: the picture stays black until then)
+    const unplaced = () => world.units.some(u => u.netUnseen && !u.isFighter && !u.isSquad && u.player?.team === team);
+    if (unplaced()) scene.waits = t => t < PLACED_BY && unplaced();
+    scene.plan = plan;
     return scene;
   }
 
@@ -94,6 +100,13 @@ export class FleetScene {
 
   // Which beat it is, `t` seconds in. Its shot is planned as it starts; when nothing suits, the last shot goes on.
   tick(t) {
+    if (this.waits) {
+      if (this.waits(t)) return;
+      this.waits = null;
+      this.began = t;
+      const beats = this.plan(this.dur - t);
+      if (beats) this.beats = beats.map(b => ({ ...b, at: b.at + t }));
+    }
     let i = 0;
     this.beats.forEach((b, k) => t >= b.at && (i = k));
     if (i === this.i) return;
@@ -120,7 +133,7 @@ export class FleetScene {
     const b = this.beats[this.i],
       out = { bars: smooth(t / BARS_IN), black: 0, flash: 0, caption: null };
     if (!this.opens) return out;
-    out.black = 1 - smooth(t / FROM_BLACK);
+    out.black = this.waits ? 1 : 1 - smooth((t - (this.began || 0)) / FROM_BLACK);
     const jump = clamp((t - this.dur + FLASH) / FLASH) ** 2;
     if (travelOf().flash) out.flash = jump;
     else out.black = Math.max(out.black, jump);
