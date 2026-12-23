@@ -49,7 +49,7 @@ for (const f of Object.values(FACTION_FLEETS)) {
 }
 await preloadModels([...names].filter(Boolean));
 const {
-  DS_TICKETS,
+  DS_STRIKE_FROM,
   DS_PHASE_BONUS,
   DS_MISS,
   DS_RETRY_TIME,
@@ -94,7 +94,7 @@ function raid(attacker, defender, options) {
   };
   const atk = [...sf.teamState.values()].find(s => s.attacking),
     def = [...sf.teamState.values()].find(s => !s.attacking);
-  return { w, sf, p0, t0, t1, atk, def, run, events };
+  return { w, sf, p0, t0, t1, atk, def, run, events, tickets: sf.tickets }; // (`tickets`: the pool it starts with)
 }
 const kill = (w, u) => w.damage(u, u.maxHealth * 10 + 99999, { shields: false });
 
@@ -132,6 +132,21 @@ for (const fac of ['Rebel', 'Empire', 'Underworld']) {
   if (bay && gen) assert(rank(bay) > rank(gen), `${fac}: the fighter bays come first`);
 }
 
+// Bomber strikes jump in within reach of their target, wherever their squadrons do, at a real height, clear of its guns.
+for (const variant of ['capital', 'station']) {
+  const r = raid('Rebel', 'Empire', { variant });
+  for (const c of r.def.frigates) kill(r.w, c); // (the target itself: the furthest a strike is sent)
+  r.run(0.5);
+  const first = r.sf.deepStrikeShips().find(u => !u.dead) || r.def.target;
+  for (let i = 0; i < 20; i++) {
+    const p = r.sf.strikePoint(r.atk),
+      d = Math.hypot(p.x - first.x, p.y - first.y);
+    assert([p.x, p.y, p.z, p.heading].every(Number.isFinite), `${variant}: a strike's jump-in point has a place, a height and a heading`);
+    assert(d <= DS_STRIKE_FROM + 1, `${variant}: a strike jumps in within ${DS_STRIKE_FROM} of its target (${Math.round(d)})`);
+    assert(!r.sf.nearHull(p, first, 900), `${variant}: and well clear of it`);
+  }
+}
+
 // 2. The variant is rolled from the battle's seed when not set, so every lockstep client gets the same target.
 {
   const a = raid('Rebel', 'Empire'),
@@ -143,13 +158,13 @@ for (const fac of ['Rebel', 'Empire', 'Underworld']) {
 // 3. Tickets: an attacking AI craft costs one, the human pilot's own craft two; at none left the defenders win.
 {
   const r = raid('Rebel', 'Empire', { variant: 'capital' });
-  assert.equal(r.sf.tickets, DS_TICKETS);
+  assert(r.tickets > 0 && r.tickets === r.sf.getHudState(r.p0).deepStrike.maxTickets, 'the raid starts with a full pool');
   r.sf.spawnPlayerSquadron(r.p0, r.atk.fleet.roster[0].key);
   r.run(8);
   const ai = r.w.units.find(u => u.isFighter && !u.dead && u.player?.team === r.t0 && !u.player.human);
   assert(ai, 'attacking AI squadrons are out');
   kill(r.w, ai);
-  assert.equal(r.sf.tickets, DS_TICKETS - 1, 'an attacking AI fighter costs one ticket');
+  assert.equal(r.sf.tickets, r.tickets - 1, 'an attacking AI fighter costs one ticket');
   const mine = r.w.squads.find(q => q.player === r.p0 && !q.dead);
   const lead = mine.fighters.find(f => !f.dead);
   lead.sfPiloted = true;
@@ -158,7 +173,7 @@ for (const fac of ['Rebel', 'Empire', 'Underworld']) {
   const size = Math.max(mine.members?.length || mine.type?.list?.('Squadron_Units')?.length || 0, mine.fighters.length),
     owed = (r.sf.ticketDebt || 0) + DS_SQUAD_TICKETS / size;
   kill(r.w, lead);
-  assert.equal(r.sf.tickets, DS_TICKETS - 1 - Math.floor(owed + 1e-9), 'the pilot craft costs its squadron share, as an AI craft');
+  assert.equal(r.sf.tickets, r.tickets - 1 - Math.floor(owed + 1e-9), 'the pilot craft costs its squadron share, as an AI craft');
   const enemy = r.w.units.find(u => u.isFighter && !u.dead && u.player?.team === r.t1);
   if (enemy) {
     const before = r.sf.tickets;
@@ -269,7 +284,7 @@ for (const variant of ['capital', 'station']) {
   // Missed: tickets lost, the clock again, the same objective.
   r.sf.phaseTimer = 0.2;
   r.run(1);
-  assert.equal(r.sf.tickets, DS_TICKETS - DS_MISS, 'a missed phase costs tickets');
+  assert.equal(r.sf.tickets, r.tickets - DS_MISS, 'a missed phase costs tickets');
   assert.equal(r.sf.dsPhase, 1, 'and the raid goes on with it');
   assert(r.sf.phaseTimer > DS_RETRY_TIME - 2, 'on a new clock');
   assert(r.events.some(([k, d]) => k === 'sfPhaseBanner' && d.kind === 'deep_strike_missed'), 'with its banner');
@@ -277,11 +292,12 @@ for (const variant of ['capital', 'station']) {
   r.run(0.5);
   assert.equal(r.sf.dsPhase, 2, 'the cruisers gone: phase two');
   assert.equal(hud().targetFloor, 0.7, 'phase two exposes the 70% hull floor');
-  assert.equal(r.sf.tickets, DS_TICKETS - DS_MISS + DS_PHASE_BONUS, 'a phase won gives tickets');
+  assert.equal(r.sf.tickets, r.tickets - DS_MISS + DS_PHASE_BONUS, 'a phase won gives tickets');
   assert(r.sf.getHudState(r.p0).objectives.some(o => o.label === 'SYSTEM'), 'the key systems are marked');
   for (const h of t.sfSystems) r.w.destroyHardpoint(t, h, null);
   r.run(0.5);
   assert.equal(r.sf.dsPhase, 3, 'the systems gone: phase three');
+  assert(r.sf.phaseTimer > DS_PHASE_TIME[2], 'on its own, longer clock');
   assert.equal(hud().targetFloor, 0, 'phase three clears the hull floor');
   r.sf.phaseTimer = 50; // inside its alert (the last minute)
   r.run(1);
@@ -511,7 +527,8 @@ for (const fac of ['Rebel', 'Empire', 'Underworld']) {
   r.run(0.2);
   assert.equal(sf.dsPhase, 3, 'the rear transports gone: phase three');
   assert.match(hud().targetText, /^CONVOY 3\/6 LEFT$/);
-  assert.equal(sf.tickets, DS_TICKETS + 2 * DS_PHASE_BONUS);
+  assert.equal(sf.tickets, r.tickets + 2 * DS_PHASE_BONUS);
+  assert(sf.phaseTimer > DS_PHASE_TIME[3] - 2, 'on the last phase’s own clock');
   kill(w, front[0]);
   kill(w, front[1]);
   r.run(0.2);

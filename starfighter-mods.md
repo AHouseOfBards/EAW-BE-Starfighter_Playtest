@@ -299,7 +299,7 @@ Optional fields of a row, for Fleet Battle:
 | `heavy` | The ships of the heavy lanes, where they differ from `cruiser`. Each must also be in a slot. |
 | `dreadnought` | Battlecruisers and dreadnoughts, between the capitals and the command ships |
 | `dreadnoughts: [fewest, most]` | How many of them take capitals' places. The default is `[1, 1]`. |
-| `evenCraft` | 0 to 1. Flies fewer AI squadrons for a row whose squadrons are bigger than its enemy's. FotR's Confederacy has 0.5. |
+| `evenCraft` | 0 to 1. Flies fewer AI squadrons for a row whose squadrons are bigger than its enemy's: that share of the way to equal craft in a Fleet Battle, all the way in a Deep Strike. FotR's Confederacy has 0.5. |
 | `backdropFame: { ship: n }` | How often a ship shows in the background battle |
 
 - **Entries** look like `'Type'`, `['Type', 2]` (twice as likely) or `['Type', 1, 1]` (at most one a side in a Fleet
@@ -792,7 +792,7 @@ Starfighter modes run most of the strategy game's abilities. These are the speci
 | `SENSOR_JAMMING` | Protects the jammer's own team in range from locks and homing, if it has an `Effective_Radius` |
 | `LASER_DEFENSE` | Can't shoot down a craft's torpedoes or missiles fired at a ship. It can stop ships' ordnance fired at craft. |
 | Hero self-heal | At most 50% of the craft's hull over its life. Recognised by a heal that names only the craft's own type. |
-| Ship repair | Off in Deep Strike and Flight Academy for heals that leave out craft (`shipRepair`) |
+| Ship repair | Off in Deep Strike and Flight Academy for heals that leave out craft, and for a ship that mends itself (`shipRepair`) |
 | Hero combat bonuses | Help only the hero's own squadron |
 | Absorb Blaster, Redirect Blaster | Do nothing in space |
 | `REPLENISH_WINGMEN` | On. Wingmen come back while the leader lives. |
@@ -946,7 +946,9 @@ raided instead.
 
 - Neither side has a Hangar ship, and craft can't repair or re-arm.
 - The attackers' bombers come only as strikes: the first after 30 s, then every 80 s. A commander can hold one back
-  for 12 s. What is left of a strike jumps out after 68 s.
+  for 12 s. What is left of a strike jumps out after 68 s. Against a Flagship or Starbase it jumps in within 6,600
+  units of its target (`DS_STRIKE_FROM`), so a slow bomber can still use its torpedoes.
+- The first two phases have 300 s each, the last 360 s. A missed phase costs 15 tickets and gives 210 s more.
 - The target's hull can't go below a floor until the last phase, so a raid can't be won early. Losing hardpoints
   doesn't destroy it. In the last phase it is hit as one hull.
 - If the raid fails, the raiders jump out, then the convoy. If the last clock runs out, the target escapes.
@@ -975,7 +977,8 @@ value.
 
 | `DS_MOD` field | What it sets | Without a row |
 |---|---|---|
-| `tickets`, `stationTickets`, `convoyTickets` | The attackers' tickets against each target | 56, 48 for a Starbase |
+| `tickets`, `stationTickets`, `convoyTickets` | The attackers' tickets against each target | 56, 58 for a Starbase |
+| `attackers` (optional) | Any of the tickets, `intercept` or `stationGuns` (`gunsScale` against a Starbase) for one attacking faction, by its identity (`EMPIRE: { stationTickets: 68 }`). A faction or field left out uses the row's. Use `stationGuns` when one side's Starbase has far more guns than the other's: GCW's and AotR's Empire Starbases shot down over 100 craft a raid, the Rebels' under 10. | `DS_ATTACKERS` |
 | `gunsScale` | Damage of the target's and cruisers' guns to craft | 0.3 (`DS_GUNS_SCALE`) |
 | `escortGuns` | The same for a convoy's escorts | 0.2 |
 | `intercept` | How much harder defenders hit a convoy strike's bombers | 1.77 |
@@ -997,8 +1000,11 @@ Other shared values, for judging a result:
 | Craft on transports | 90% from a bomber, 60% from others |
 | Ship guns on craft, by range | Full to 900 units, down to 15% at 2,000 |
 
-**Aim for each side to win about half the raids** on each target, over 30 or more AI raids with sides swapped (the
-maintainers have a probe for this, see [section 15](#15-tests)). Small changes to transports swing a convoy. Then fly
+**Aim for each faction to win about half the raids it attacks in**, on each target: 40 to 60% over 30 or more AI raids
+a faction (the maintainers have a probe for this, see [section 15](#15-tests)). An average of 50% can hide one faction
+winning nearly all of its raids and the other none. Look for the cause before changing tickets: strikes that don't
+reach the target, bombers shot down on the way, or bigger squadrons on one side. More tickets can't win a raid that
+runs out of time. Small changes to transports swing a convoy. Then fly
 each target as attacker and defender, to a win and a loss, with a phase failed and retried.
 `?sfmode=deep&dsvariant=station&dsrole=defend` picks the target and side.
 
