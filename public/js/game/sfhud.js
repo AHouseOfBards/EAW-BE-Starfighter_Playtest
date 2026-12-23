@@ -7,6 +7,7 @@ import { displayName, seconds } from './sfnotices.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
 import { leadShown, playerLeadPoint, playerMissileLeadPoint, showsMissileLead } from './sfdogfightai.js';
 import { drawIonView } from './sfion.js';
+import { drawHeroThreat } from './sfherohud.js';
 import { drawFit, drawRow, fitText } from './hudtext.js';
 import { drawTopBar, topBarKey } from './sftopbar.js';
 import { keysText } from './keybinds.js';
@@ -648,6 +649,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
     }
     if (fighter && world?.starfighterMode && !inHyperspace)
       drawIonView(ctx, fighter, { width, height, scale: uiScale, cockpit: cockpitBlend, label: !hideHud, font: FONT_UI });
+    if (state.heroThreat && !inHyperspace) drawHeroThreat(ctx, state.heroThreat, { width, height, scale: uiScale, now: world.time, label: !hideHud, font: FONT_UI });
     if (!hideHud && camera && this.damageHits.length) {
       this.damageHits = this.damageHits.filter(h => h.until > nowDmg);
       const rIn = 48 * uiScale;
