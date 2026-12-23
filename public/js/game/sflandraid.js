@@ -49,9 +49,9 @@ export const RAID = {
   // How tough the buildings are for some sides, by game, attacker and defender, as the tickets are, or `any` of either:
   // this many times the hull, and as many strikes to destroy
   tough: {
-    base: { REBELLION: { any: 1.4, ZANN: 1.25 } },
+    base: { REBELLION: { any: 1.4, ZANN: 1.25 }, EMPIRE: { REBELLION: 0.85 } },
     1976399102: { REPUBLIC: { CIS: 0.6 }, CIS: { REPUBLIC: 0.72 } },
-    1770851727: { REBELLION: { any: 0.75 }, ZANN: { EMPIRE: 0.7 } },
+    1770851727: { REBELLION: { ZANN: 0.75, EMPIRE: 0.65 }, ZANN: { EMPIRE: 0.55 } },
     1397421866: { any: 0.75, EMPIRE: { BLACK_SUN: 0.65 }, BLACK_SUN: { any: 0.8 } }
   },
   // and what a phase missed on its clock costs of them
