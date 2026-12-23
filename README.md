@@ -20,18 +20,18 @@ own copy of the game.
 
 ## What's new in this version
 
-- **Two more mods:** Empire at War Remake 3.5, and Clone Wars Holdout Factions over Remake 4.0.
-- **Hyperspace** has a new look from outside: light comes first, then the ship, stretched by its speed, snaps to a stop.
-- **Humanity's Retaliation:** UNSC guns fire bright tracer rounds, a stream from fast guns and single rounds from heavy
-  ones. Portals have a rim of rippling cloud, so you can see them from the side. UNSC fighters are a little tougher.
-- **Sounds** that were silent in some mods can be heard: guns, hits on shields, torpedo locks and explosions.
-- **Warnings and markers** no longer cover each other or the cockpit's instruments, and your own row always stays in view
-  on the scoreboard.
-- **Join and set-up screens** are laid out right in every mod, and Escape takes you back.
-- **AI wingmen** in Fleet Battle keep to the part of the battle they are sent to.
+- **Deep Strike has a new target, a Ground Base.** You fly low over a planet: destroy the anti-aircraft guns, then the
+  shield generators, then the command center. Each faction defends with its own buildings and guns.
+- **Low flying:** on these maps AI pilots follow you down between hills and buildings. The harder ones stay closer, and
+  use the ground to get away from you.
+- **Every Hero has an ability,** each with its own look and sound, and a way for the other pilot to get out of it.
+- **Hits sound different** on shields and on hulls, and so do torpedo hits and kills.
+- **Hardcore:** five blaster hits bring down a craft's shields.
+- **Easy:** enemies hit you a little more often.
+- **Deep Strike** is more even between attackers and defenders.
 
-New in 0.3.0: two more parts and Target Practice in Flight Academy, a lower chase view, easier chases on Easy and
-Medium, new cutscenes, and redrawn shots, fires and explosions.
+New in 0.3.1: Remake 3.5 and Clone Wars Holdout Factions, a new look for hyperspace, and tracer rounds in Humanity's
+Retaliation.
 
 ## Coming next
 
