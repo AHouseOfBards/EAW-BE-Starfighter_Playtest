@@ -118,8 +118,8 @@ const OPENING_HANGARS = [0.2, 0.7],
 //   strikeVsShips    how much harder a strike's bombers hit ships (0: not this way; Deep Strike's do set shares instead)
 //   shipVsShip       ships' fire on each other (so fighters and bombers decide the battle)
 //   setPieceVsFighter a set piece's fire on fighters
-//   shipRepair       whether ships with a repair field mend each other (in Deep Strike a tender would undo a third to
-//                    two thirds of the attackers' work)
+//   shipRepair       whether ships mend each other or themselves (in Deep Strike a tender would undo a third to two
+//                    thirds of the attackers' work, and Humanity's Retaliation's UNSC Starbase all of it)
 //   spreadFire       whether set pieces keep their big guns for ships, and spread them over several
 //   blockedLooksAgain whether a ship's gun with a hull in its way looks for another target at once
 //   shipLaserSize    how big ships' laser bolts are drawn (smaller where the crossfire is dense)

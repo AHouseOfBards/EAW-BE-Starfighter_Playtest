@@ -231,10 +231,11 @@ export const worldMethods = ({ PROBE_CELL, NO_OBSTACLES, UNIT_CELL, UNIT_PAD, cl
     if (add > 0) this.showHealFeedback(u, h.ownerLook);
   },
 
-  // Where ships do not mend each other (sfmode.js MODE_RULES shipRepair): a heal that reaches others and is
-  // not for craft. Repair of craft stays.
-  sfNoRepair(h) {
-    return !!this.starfighterMode && !this.starfighterMode.rules.shipRepair && h.range > 0 && !h.cats.some(c => c === 'FIGHTER' || c === 'BOMBER');
+  // Where ships are not mended (sfmode.js MODE_RULES shipRepair): a heal of ship `u`'s that reaches others and is not for
+  // craft, or that mends itself. Repair of craft stays.
+  sfNoRepair(h, u) {
+    if (!this.starfighterMode || this.starfighterMode.rules.shipRepair) return false;
+    return h.range > 0 ? !h.cats.some(c => c === 'FIGHTER' || c === 'BOMBER') : !u.isFighter;
   },
 
   // Where a shot from (x, y, z) at a ship hit as one hull (sfNoHp) is aimed: somewhere along it (hullAim), where the shot

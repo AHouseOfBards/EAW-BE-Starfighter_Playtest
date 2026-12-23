@@ -752,7 +752,7 @@ Starfighter modes run most of the strategy game's abilities. These are the speci
 | `SENSOR_JAMMING` | Protects the jammer's own team in range from locks and homing, if it has an `Effective_Radius` |
 | `LASER_DEFENSE` | Can't shoot down a craft's torpedoes or missiles fired at a ship. It can stop ships' ordnance fired at craft. |
 | Hero self-heal | At most 50% of the craft's hull over its life. Recognised by a heal that names only the craft's own type. |
-| Ship repair | Off in Deep Strike and Flight Academy for heals that leave out craft (`shipRepair`) |
+| Ship repair | Off in Deep Strike and Flight Academy for heals that leave out craft, and for a ship that mends itself (`shipRepair`) |
 | Hero combat bonuses | Help only the hero's own squadron |
 | Absorb Blaster, Redirect Blaster | Do nothing in space |
 | `REPLENISH_WINGMEN` | On. Wingmen come back while the leader lives. |

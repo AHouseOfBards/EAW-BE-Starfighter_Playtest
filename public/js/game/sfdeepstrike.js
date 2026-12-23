@@ -189,7 +189,7 @@ const DS_MOD = {
     gunsScale: 0.25,
     escortGuns: 0.14,
     intercept: 1.6,
-    strike: { cruiser: 0.8, escort: 1.2, transport: 1.3, systems: 0.56, stationSystems: 0.62, capital: 0.39, station: 1.1 }
+    strike: { cruiser: 0.8, escort: 1.2, transport: 1.3, systems: 0.56, stationSystems: 0.62, capital: 0.46, station: 1.1 }
   },
   '2712013423': {
     tickets: 52,
@@ -197,7 +197,7 @@ const DS_MOD = {
     convoyTickets: 68,
     attackers: {
       EMPIRE: { tickets: 65 },
-      REBELLION: { tickets: 95, stationGuns: 0.065 }
+      REBELLION: { tickets: 95, intercept: 1, stationGuns: 0.065 }
     },
     gunsScale: 0.26,
     escortGuns: 0.12,
@@ -209,6 +209,7 @@ const DS_MOD = {
     stationTickets: 54,
     convoyTickets: 72,
     attackers: {
+      EMPIRE: { intercept: 1 },
       REBELLION: { stationGuns: 0.08 }
     },
     gunsScale: 0.3,
@@ -222,7 +223,7 @@ const DS_MOD = {
     stationTickets: 96,
     convoyTickets: 92,
     attackers: {
-      UNSC: { stationGuns: 0.05 }
+      UNSC: { intercept: 1, stationGuns: 0.05 }
     },
     gunsScale: 0.15,
     escortGuns: 0.1,

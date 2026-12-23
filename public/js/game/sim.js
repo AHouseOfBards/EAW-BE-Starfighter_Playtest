@@ -4868,7 +4868,7 @@ export class World {
     if (u.heals && u.player.id >= 0 && !u.construction)
       for (const h of u.heals)
         if (this.sfSelfHeal(u, h)) !this.netCopy && this.updateSelfHeal(u, dt, h);
-        else if (!this.sfNoRepair(h)) this.updateHeal(u, dt, h);
+        else if (!this.sfNoRepair(h, u)) this.updateHeal(u, dt, h);
     if (u.income && u.player.id >= 0 && !(u.income.skirmish && this.campaign)) {
       const inc = u.income;
       let v = inc.value,
