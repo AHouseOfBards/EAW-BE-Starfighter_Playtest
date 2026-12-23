@@ -73,7 +73,11 @@ A source can also set these fields. Each is described where it is used:
 | `aces` | Named aces made from craft the mod has | [2](#2-fill-the-slots-and-choose-the-craft) |
 | `icons` | A Hangar picture for a craft whose `Icon_Name` the mod has no file for: `{ 'MISSING.TGA': 'ITS_OWN.TGA' }` | [2](#2-fill-the-slots-and-choose-the-craft) |
 | `gunLooks` | A craft whose bolts are drawn as another shot's | [5](#5-check-shots-gun-sounds-and-engines) |
-| `craftBolts`, `shotTints` | A bolt for a craft gun, or a far colour for a ship's shot, whose model shows neither | [5](#5-check-shots-gun-sounds-and-engines) |
+| `shotStyles`, `hitFlashes` | How shots made of particles are drawn, and the light where they land | [5](#5-check-shots-gun-sounds-and-engines) |
+| `craftLooks`, `effectScale` | A craft's hull tone and engine colour, and lights drawn smaller | [5](#5-check-shots-gun-sounds-and-engines) |
+| `craftHitMax` | The most one hit from a ship takes from a craft | [7](#7-balance-the-ships) |
+| `slipspace` | Ships and craft arrive and leave through a portal | [9](#9-check-arrivals-collision-and-maps) |
+| `skies` | The mod's own skies, one to a map | [9](#9-check-arrivals-collision-and-maps) |
 | `weaponClasses` | How heavy a ship's shots are drawn | [5](#5-check-shots-gun-sounds-and-engines) |
 | `gunSounds` | A sound for a gun whose own is missing | [5](#5-check-shots-gun-sounds-and-engines) |
 | `gunTints`, `backdropSpread`, `backdropNear` | The background battle | [5](#5-check-shots-gun-sounds-and-engines) |
@@ -426,11 +430,10 @@ Check everything in this section on **both renderers** (WebGPU and WebGL) and fr
 
 | Shot | What is drawn | How to tell it is wrong | Where to fix it |
 |---|---|---|---|
-| Has a model | The mod's own model | It is a dot, a dark ball or a cloud that falls behind the shot | `craftBolts` for a craft's gun |
+| Has a model | The mod's own model | It is a dot, a dark ball or a cloud that falls behind the shot | `shotStyles`, below |
 | A craft's laser with a core under 0.8 units across | Ours: `threadBolt()` in `sfbolts.js` decides, from the model's narrowest core × its scale | Bolts can't be seen from another craft, or one mod's look unlike the rest | `THREAD` in `sfbolts.js`, only if every mod still looks right |
 | Has no model | Ours (`sfShot()` in `sfrender.js`): a beam, or a dart if `Projectile_Custom_Render` is 2, and an ion ball for an `ION` name | A fat bolt | Its size, see below |
-| A craft's gun whose model is only a muzzle flash | The bolt its source's `craftBolts` gives it | Nothing flies | `craftBolts: [[/NAME/i, [r, g, b]]]`, 0 to 255 |
-| A ship's shot far off | A coloured streak | It has no colour | `shotTints`, in the same form |
+| A shot its source styles | What `shotStyles` says, near and far (`sfshotstyles.js`): streak, glow, muzzle flash, trail | The mod's particles still show, or trail behind the shot | `shotStyles: [[/NAME/i, { color, len, width, glow }]]`, colours from 0 to 1, first match |
 
 - **A shot with no size** (`Projectile_Width`, `Projectile_Length`) gets 3 × 10, or 1 × 4 when it has a
   `Projectile_Custom_Render`. That is far wider than the base game's fighter bolts. It matters only where our bolt is
@@ -516,6 +519,9 @@ Engine effects move with the craft, and grow with its speed. Check at a stop, at
 Check textures, damage decals, far models and Hangar pictures. A craft with no Hangar picture needs `icons`. In
 WebGPU, `game.renderer.unsupported` in the console must be empty: see [New
 materials](#new-materials-workers-and-files).
+
+A craft lit to plain white, or hidden by its own running lights, needs `craftLooks` (by model file: `tone`, `glow`,
+`engine`) or `effectScale` (by effect name, a share of its size).
 
 ## 6. Balance the craft
 
@@ -681,8 +687,9 @@ that source, in the Starfighter modes only.
   then does no more than the ship's heaviest gun that can aim at craft (`strayCapVsFighter()`).
 - **No superlasers.** `SUPER_LASER` is off in every mode.
 
-A share evens out damage a second, not one hit. A gun that fires seldom can keep to its class's average and still
-destroy a craft in one hit. Check each ship's hardest gun as well as its average. Missiles have no share at all.
+A share evens out damage a second, not one hit. Set the source's `craftHitMax: { gun, ordnance }` for a mod with guns
+that fire seldom and hard. HR uses 24 and 40. The lightest craft has 54 hull. Check each ship's hardest gun as well as
+its average. Missiles have no share at all.
 
 **Check:** `node tools/test-sf-stray-cap.mjs <ID>` and `node tools/test-sf-superlaser.mjs <ID>`, then fly close to
 each capital ship and command ship in a Fleet Battle and look for deaths from full health.
@@ -699,8 +706,8 @@ node tools/sf-measure-guns.mjs fit                     # writes public/js/game/s
 It circles each ship with one AI fighter in Flash Action and Deep Strike. The tool's header lists its settings. Its
 `CRAFT` table names the fighter for each mod. Without an entry it uses the first multirole craft in the roster.
 
-- **It doesn't measure ships only Fleet Battle fields:** command ships, dreadnoughts, and `cruiser` ships as class
-  `flagship`. Check those by hand as above.
+- **Measure Fleet Battle's own ships too:** add `MODES=fleet_battle`. It covers command ships, dreadnoughts, and
+  cruisers as class `flagship`. With `FILL=1`, `fit` adds only the ships the table lacks.
 - **A ship that measures 0** has no gun that may fire at craft, or none that reaches. If the mod keeps nearly all its
   guns off craft, set the source's `gunsAtCraft: true` and measure again. If its guns reach less than 500, use `HUG=1
   ORBIT=150`. Some transports have no such gun, and stay harmless.
@@ -773,12 +780,13 @@ For each craft, ship and station the audit lists:
   `sffloor.js`, `mapFloors()` in `sffleetbattle.js`), and low background planets are moved down. A planet whose top is
   4,000 or more above the middle of the map (`FLOOR_TOP_MAX`) is skipped. Look for those among the mod's low-orbit
   planets (`LowOrbit_*`, Remake's `AAA_Planet_*_low_light`).
-- **The jump.** Every ship and squadron arrives with the same streak of light, flash, sound and shake, in every mod. A
-  mod whose ships travel another way, such as HR's slipspace portals, gets the streak too. Check that it suits the
-  longest and shortest hull. A jumping ship's place is `hyper.tx/ty`, not where it is drawn.
-- **Another way in.** Ships that don't jump need a `travel(u)` on the mode (`sfarrival.js`): how long until a ship is
-  seen, until all of it is through, and until a leaving ship is gone. The start of a Fleet Battle, its ending and its
-  cutscenes take their timing from it.
+- **The jump.** Every ship and squadron arrives with the same streak of light, flash, sound and shake. Check that it
+  suits the longest and shortest hull. A jumping ship's place is `hyper.tx/ty`, not where it is drawn.
+- **Slipspace portals.** A source with `slipspace` has none of that: its ships push slowly through a solid portal, bow
+  first (`sfslip.js` has the rules, `sfslipspace.js` the look), and its pilots ride another tunnel. Give each engine
+  faction `{ rim, width, deep, folds }`: the rim's colour and width, the colour inside, and how bright its folds are.
+  Only the part of a ship that is through can be seen, hit or fire. Code that waits for a ship to come in or leave must
+  ask `travelOf()` (`sfarrival.js`), since a long ship takes up to 13 seconds. **Check:** `node tools/test-sf-slipspace.mjs <ID>`.
 - **Cutscenes.** A Fleet Battle's opening and ending work out their shots from the ships' hull boxes (`sfshots.js`), so
   a mod needs no shots of its own. A model far smaller than its box will look small or off to one side.
 - **Nothing in battle moves without a jump,** and arrivals must not look like a line or a synchronised group.
@@ -824,7 +832,8 @@ and the factions differ. A missing command ship can be right: check its size bef
 
 ### Mod skies
 
-A battle is fought under the map's own sky and lights. Look at every map from inside the battle:
+`skies: [['Sky_Type', brightness]]` puts the mod's own skies on its maps, chosen by the map's name so every player sees
+the same. The map's lights stay. Without it, a battle is fought under the map's own sky and lights. Look at every map from inside the battle:
 
 - **Too bright.** Shots, far ships and the HUD must stand out. A sky made for a camera looking down can hide them.
 - **A glow or ring that turns as the craft rolls.** Suns, planet glows and black holes have flat pictures that face
@@ -1072,6 +1081,7 @@ take the ID as an argument, and run every listed, installed mod without one:
 | `test-sf-altfire.mjs`, `test-sf-ordnance.mjs`, `test-sf-crash.mjs` | |
 | `test-sf-shipmatch.mjs`, `test-sf-stray-cap.mjs`, `test-sf-superlaser.mjs` | |
 | `test-sf-hero-abilities.mjs`, `test-flight-academy-games.mjs` | |
+| `test-sf-slipspace.mjs` (only a mod with `slipspace`) | |
 
 Also add faction checks to `test-sf-factions.mjs` for reused names. A new test that reads game files should use
 `tools/megfetch.mjs`.

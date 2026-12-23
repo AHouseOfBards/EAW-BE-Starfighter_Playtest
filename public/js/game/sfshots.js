@@ -49,23 +49,23 @@ function short(f) {
 }
 
 const arriving = u => u.hyper && !u.hyper.out;
-export const hidden = u => u.hyper && (u.hyper.out ? !u.hyper.slow && u.hyper.f < BRAKED + 1 : !u.hyper.shown);
+export const hidden = u => u.hyper && (u.hyper.out ? u.hyper.f < BRAKED + 1 && !travelOf(u).slow : !u.hyper.shown);
 
 // When a ship is first seen coming out of its jump, in seconds from now (0: it is in the battle).
-export function shownIn(u, now, mode = null) {
+export function shownIn(u, now) {
   const h = u.hyper;
   if (!h || h.out || h.shown) return 0;
-  return Math.max(0, (h.holdUntil || now) - now) + Math.max(0, travelOf(mode, u).shown - h.f / FRAMES);
+  return Math.max(0, (h.holdUntil || now) - now) + Math.max(0, travelOf(u).shown - h.f / FRAMES);
 }
 
 // Where ship `u` will be `t` seconds from now: { x, y, z, h }. One coming in or leaving is taken where it glides, never on
 // the streak itself.
-export function placeIn(u, t, now, out = {}, mode = null) {
+export function placeIn(u, t, now, out = {}) {
   const H = u.hyper,
-    way = H && travelOf(mode, u);
+    way = H && travelOf(u);
   out.z = u.z || 0;
   if (way?.slow) {
-    const p = way.place?.(u, t) || (H.out ? u : { x: H.tx, y: H.ty });
+    const p = way.place(u, t);
     out.h = H.h;
     out.x = p.x;
     out.y = p.y;
@@ -103,7 +103,7 @@ function follow(shot, t) {
   let was = shot._at;
   if (!was) was = shot._at = { x: p.x, y: p.y, z: p.z || 0, h: p.h || 0, t };
   if (!u || u.dead) return was;
-  const H = u.hyper && !travelOf(shot.mode, u).slow ? u.hyper : null;
+  const H = u.hyper && !travelOf(u).slow ? u.hyper : null;
   if (H?.out && H.f < BRAKED + 1) return was;
   const dt = clamp(t - was.t, 0, 0.1);
   was.t = t;
@@ -153,7 +153,7 @@ export function moveAt(shot, t, subject = null, target = null) {
 function lastOf(shot, o) {
   const H = o.hyper,
     // (one still on the streak of its jump is taken where its glide begins)
-    streak = H && !H.out && H.f < BRAKED && !travelOf(shot.mode, o).slow,
+    streak = H && !H.out && H.f < BRAKED && !travelOf(o).slow,
     at = streak ? { x: H.tx - Math.cos(H.h) * COAST, y: H.ty - Math.sin(H.h) * COAST } : arriving(o) && !H.shown ? { x: H.tx, y: H.ty } : o,
     was = (shot._to ||= { x: at.x, y: at.y, z: o.z || 0 });
   if (!o.dead && (streak || !hidden(o))) Object.assign(was, { x: at.x, y: at.y, z: o.z || 0 });
@@ -249,14 +249,14 @@ const F = {
 export const FAMILIES = Object.keys(F);
 
 // Every candidate of `families` for subject `u`; `to` is the ship or place beyond, for those that look at one.
-export function candidates(u, mode, families, { to = null, dur = 4, curve } = {}) {
+export function candidates(u, mode, families, { to = null, dur = 4, curve, leaves = false } = {}) {
   const b = boxOf(u, mode),
     out = [];
   for (const f of families)
     for (const s of [1, -1])
       for (const c of F[f](b.B / b.A, b.H / b.A, s)) {
         if (c.mix && !to) continue;
-        out.push({ style: 'move', family: f, mode, unit: u, r: b.A, dur, ...c, side: s, to: c.mix ? to : null, curve });
+        out.push({ style: 'move', family: f, mode, unit: u, r: b.A, dur, ...c, leaves, side: s, to: c.mix ? to : null, curve });
       }
   return out;
 }
@@ -336,7 +336,7 @@ export function solids(world, dur, mode = world.starfighterMode) {
   for (const o of world.units) {
     if (o.dead || o.isFighter || o.isSquad || o.isPad || !((o.hitA || o.visualRadius || 0) > 12)) continue;
     if (o.type?.bool?.('Is_Nebula') || o.type?.bool?.('Is_Ion_Storm')) continue;
-    out.push({ u: o, b: boxOf(o, mode), in: shownIn(o, now, mode), at: STEPS.map(k => placeIn(o, k * dur, now, {}, mode)) });
+    out.push({ u: o, b: boxOf(o, mode), in: shownIn(o, now), at: STEPS.map(k => placeIn(o, k * dur, now)) });
   }
   return out;
 }
@@ -358,14 +358,18 @@ export function judge(world, shot, all, aspect = 16 / 9) {
     now = world.time,
     mode = world.starfighterMode,
     b = boxOf(u, mode),
-    from = shownIn(u, now, mode);
+    from = shownIn(u, now);
   let score = 0,
     n = 0;
-  if (!shot.ride) shot.base = placeIn(u, from + 0.4, now, {}, mode);
+  // (at a portal the camera stands still by where the ship will rest, and the ship comes through to it)
+  const way = travelOf(u),
+    gate = way.gate && (arriving(u) || u.hyper?.out || shot.leaves) ? way.gate : null;
+  if (gate && arriving(u)) shot.ride = false;
+  if (!shot.ride) shot.base = placeIn(u, gate ? (arriving(u) ? 99 : 0) : from + 0.4, now);
   for (let i = 0; i < STEPS.length; i++) {
     const t = shot.dur * STEPS[i],
-      p = placeIn(u, t, now, {}, mode),
-      to = shot.to && placeIn(shot.to, t, now, _q, mode),
+      p = placeIn(u, t, now),
+      to = shot.to && placeIn(shot.to, t, now, _q),
       cam = moveAt(shot, t, p, to),
       e = cam.eye,
       there = t >= from - 0.05,
@@ -373,6 +377,7 @@ export function judge(world, shot, all, aspect = 16 / 9) {
       see = view(e, cam.look, lens(cam.fov, aspect), aspect),
       parts = [0, 0.7, -0.7].map(f => spot(p, p.h, [f, 0, b.z0 / b.A], b.A));
     if (e[2] < floorAt(world, e[0], e[1])) return -Infinity;
+    if (gate && (e[0] - gate.x) * gate.nx + (e[1] - gate.y) * gate.ny < b.A * 0.2) return -Infinity;
     for (const o of all) {
       const at = o.at[i];
       if (outside(e[0], e[1], e[2], at, o.b) < (u.isFighter ? 60 : CLEAR + o.b.A * CLEAR_SHARE)) return -Infinity;
@@ -434,11 +439,11 @@ export function judge(world, shot, all, aspect = 16 / 9) {
 
 // The best shot those `families` give of `u` for the `dur` seconds from now, or null when none will do (`least`). `avoid`:
 // families shown lately, less liked. `rand` is any number maker: the page's own.
-export function planShot(world, u, families, { to = null, dur = 4, aspect, avoid = null, rand = Math.random, curve, least = -6 } = {}) {
+export function planShot(world, u, families, { to = null, dur = 4, aspect, avoid = null, rand = Math.random, curve, leaves = false, least = -6 } = {}) {
   const all = solids(world, dur);
   let best = null,
     top = least;
-  for (const c of candidates(u, world.starfighterMode, families, { to, dur, curve })) {
+  for (const c of candidates(u, world.starfighterMode, families, { to, dur, curve, leaves })) {
     const s = judge(world, c, all, aspect) + rand() * 0.7 - (avoid?.has(c.family) ? 0.9 : 0);
     if (s > top) {
       top = s;
@@ -580,7 +585,7 @@ export function openingBeats(world, mode, team, dur, commands = []) {
     mine = sides.find(s => s.team === team) || sides[0],
     theirs = sides.find(s => s !== mine),
     now = world.time,
-    seenIn = (u, at = now) => shownIn(u, at, mode),
+    seenIn = (u, at = now) => shownIn(u, at),
     soon = (a, b) => seenIn(a) - seenIn(b),
     own = fleetOf(world, mine?.team).sort(soon),
     foe = fleetOf(world, theirs?.team).sort(soon);
@@ -591,7 +596,7 @@ export function openingBeats(world, mode, team, dur, commands = []) {
     out = [];
   const add = (name, at, whose, plan, ship) => out.push({ name, at, whose, plan, ship });
   // (a ship that comes in slowly is watched until most of it is through)
-  const way = travelOf(mode, first),
+  const way = travelOf(first),
     t1 = way.slow ? clamp(seenIn(first) + (way.done - way.shown) * 0.8, 3.4, 8) : clamp(seenIn(first) + 3.1, 3.4, 5.4);
   add('first', 0, 'ours', o => firstOf([() => anyOf(world, first, ['headon', 'past', 'over'], o), () => planShot(world, first, ['headon', 'past', 'over'], o), () => planShot(world, first, ['rise', 'tele'], o)]));
   // (the command ships' beats, and the starfighters', are worked back from the end)
@@ -668,11 +673,11 @@ export function endingBeats(world, { won, team, acts, flown = null }) {
   add('breaking', from, o =>
     firstOf([
       ...early.map(a => () => here(a.unit) && planShot(world, a.unit, won ? ['tele', 'bow', 'rise'] : ['flank', 'rise', 'bow'], o)),
-      ...leaving.filter(a => a.at > from + 1 && a.at < 7).map(a => () => here(a.unit) && planShot(world, a.unit, won ? ['headon', 'tele'] : ['left', 'past'], o)),
+      ...leaving.filter(a => a.at > from + 1 && a.at < 7).map(a => () => here(a.unit) && planShot(world, a.unit, won ? ['headon', 'tele'] : ['left', 'past'], { ...o, leaves: true })),
       () => any(o)
     ]));
   if (won)
-    add('running', 7, o => firstOf([...leaving.filter(a => a.at > 7.6 && a.at < 10).map(a => () => here(a.unit) && planShot(world, a.unit, ['left', 'headon', 'tele'], o)), () => any(o)]));
+    add('running', 7, o => firstOf([...leaving.filter(a => a.at > 7.6 && a.at < 10).map(a => () => here(a.unit) && planShot(world, a.unit, ['left', 'headon', 'tele'], { ...o, leaves: true })), () => any(o)]));
   else
     add('enemy', 7, o =>
       firstOf([
@@ -685,7 +690,7 @@ export function endingBeats(world, { won, team, acts, flown = null }) {
   add('last', 10.2, o =>
     firstOf([
       () => !won && big && fin && here(fin.unit) && here(big.unit) && gap(fin.unit, big.unit) < 5000 && planShot(world, fin.unit, ['shoulder'], { ...o, to: big.unit, least: -1 }),
-      () => major && here(major.unit) && planShot(world, major.unit, big ? ['rise', 'tele'] : ['tele', 'left'], o),
+      () => major && here(major.unit) && planShot(world, major.unit, big ? ['rise', 'tele'] : ['tele', 'left'], { ...o, leaves: !big }),
       () => any(o)
     ]));
   // the winners' fleet over what is left; the losers' last ship leaving. (Each goes on behind the scoreboard.)
@@ -699,7 +704,7 @@ export function endingBeats(world, { won, team, acts, flown = null }) {
     add('leaving', 13.4, o => {
       const s = fleet(false);
       return firstOf([
-        () => fin && here(fin.unit) && planShot(world, fin.unit, ['left'], { ...o, dur: 5.2, curve: 'settle' }),
+        () => fin && here(fin.unit) && planShot(world, fin.unit, ['left'], { ...o, leaves: true, dur: 5.2, curve: 'settle' }),
         () => s.length && planWide(world, middle(s.slice(0, 6)), s, { ...o, dur: 8, far: 6000, close: -0.12 })
       ]);
     });

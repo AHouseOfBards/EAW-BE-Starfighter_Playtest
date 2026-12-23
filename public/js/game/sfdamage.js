@@ -9,6 +9,7 @@
 
 import { solidOf } from './collmesh.js';
 import { CELL } from './sffxcells.js';
+import { slipHides, slipOf } from './sfslip.js';
 
 const BURNING = 0.05; // the share of ships that end up burning all over
 const UNHURT = 0.25; // the share that end up all but untouched,
@@ -30,6 +31,7 @@ const SMOKE_PX = 2.5; // and one smaller than this without smoke
 // the hull faces there in the model's space, either way out. A scorch lies on the hull under it; tongues leap from it one
 // after another, each torn off as the next comes; its smoke rolls out and astern in a long plume.
 function flame(u, x, y, z, size, p, now, px, fx, e, m0, m1, m2) {
+  if (u.hyper && slipHides(u, x, y)) return; // (behind its slipspace portal)
   let nx = e[0] * m0 + e[4] * m1 + e[8] * m2,
     ny = e[1] * m0 + e[5] * m1 + e[9] * m2,
     nz = e[2] * m0 + e[6] * m1 + e[10] * m2;
@@ -259,7 +261,7 @@ function drawScars(u, time, now, dt, eye, R) {
       if (size < least) continue;
       flame(u, x, y, z, size * 1.3, p, now, size / Math.max(1e-6, far * PX), R.sfFx, e, m0, m1, m2);
       // (blasts where the fire is spreading)
-      if (dt > 0 && far < BLAST_REACH && d > reach * 0.6 && Math.random() < dt * 0.35) R.explosion(x, y, z, size * (0.8 + Math.random()));
+      if (dt > 0 && !u.hyper && far < BLAST_REACH && d > reach * 0.6 && Math.random() < dt * 0.35) R.explosion(x, y, z, size * (0.8 + Math.random()));
     }
   }
 }
@@ -268,7 +270,7 @@ function drawScars(u, time, now, dt, eye, R) {
 // flames flicker by. `eye` is the camera's place, R the renderer (its flames and smoke, sffx.js, and its blasts).
 export function drawWear(u, time, now, dt, eye, R) {
   const solid = (u.rawModel && solidOf(u.rawModel)) || u.coll;
-  if (!solid || u.hyper) return;
+  if (!solid || (u.hyper && !slipOf(u))) return;
   if (u.sfScar) drawScars(u, time, now, dt, eye, R);
   const wear = wearOf(u, time);
   if (wear <= 0) return;
@@ -302,7 +304,7 @@ export function drawWear(u, time, now, dt, eye, R) {
     flame(u, x, y, z, size * 1.25, p, now, size / Math.max(1e-6, far * PX), R.sfFx, e, W[i * 3], W[i * 3 + 1], W[i * 3 + 2]);
   }
   // Now and then a patch of a worn hull blows out, more often the more worn it is.
-  if (dt > 0 && far < BLAST_REACH && !u.sfDoom && Math.random() < (dt / BLAST_EVERY) * wear * wear) {
+  if (dt > 0 && far < BLAST_REACH && !u.sfDoom && !u.hyper && Math.random() < (dt / BLAST_EVERY) * wear * wear) {
     const i = Math.floor(Math.random() * Math.max(1, Math.min(n, lit))) * 3;
     R.explosion(e[0] * F[i] + e[4] * F[i + 1] + e[8] * F[i + 2] + e[12], e[1] * F[i] + e[5] * F[i + 1] + e[9] * F[i + 2] + e[13], e[2] * F[i] + e[6] * F[i + 1] + e[10] * F[i + 2] + e[14], base * (0.8 + Math.random()));
   }

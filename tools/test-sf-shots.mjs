@@ -103,4 +103,43 @@ assert.equal(openingBeats({ units: [], time: 0 }, mode, T[0], 15), null, 'no fle
   assert.equal(worthWatching(w, T[0]).unit, w.units[5]);
   assert.notEqual(worthWatching(w, T[0], w.units[5]).unit, w.units[5]);
 }
+
+// ships that come and go through a portal (sfslip.js): the camera stays on the battle's side of it all the time
+{
+  const { db } = await import('../public/js/gamedata.js');
+  const { SF_SOURCES } = await import('../public/js/game/sffactions.js');
+  const { travelOf } = await import('../public/js/game/sfarrival.js');
+  const source = Object.values(SF_SOURCES).find(s => s.slipspace);
+  source.aces = null;
+  db.type = name => (name === source.marker ? {} : null);
+  const clear = (shot, S, b, what) => {
+    for (let t = 0; t <= shot.dur; t += 0.25) {
+      const { eye } = moveAt(shot, t, placeIn(shot.unit, t, 0), shot.to && placeIn(shot.to, t, 0));
+      assert((eye[0] - S.x) * S.nx + (eye[1] - S.y) * S.ny > 0, `${what}, ${shot.family}: in front of the portal at ${t} s`);
+    }
+  };
+  for (let n = 0; n < 10; n++) {
+    const w = fleets(true);
+    for (const u of w.units) u.world = w;
+    const u = w.units[n],
+      way = travelOf(u);
+    assert(way.slow && !way.flash && way.done > way.shown + 1, 'a slow arrival');
+    assert(Math.hypot(way.place(u, 30).x - u.hyper.tx, way.place(u, 30).y - u.hyper.ty) < 1, 'it ends at its place');
+    for (const f of FAMILIES.filter(q => q !== 'wing' && q !== 'shoulder')) {
+      const shot = planShot(w, u, [f], { dur: 6, aspect: 1.78, rand });
+      if (shot) clear(shot, way.gate, boxOf(u), 'coming in');
+    }
+    const beats = openingBeats(w, mode, T[0], 20);
+    fills(beats, 20);
+    assert(beats[0].plan({ dur: beats[0].dur, aspect: 1.78, rand }), 'a first shot of it');
+    // leaving: the portal is where it would be if the ship left now
+    const v = Object.assign(ship(0, 0, 0), { world: w }),
+      alone = { ...w, units: [v] },
+      out = travelOf(v);
+    assert(out.leaves > 3 && !v.hyper, 'a slow departure, asked for before it starts');
+    const shot = planShot(alone, v, ['left', 'headon', 'tele'], { dur: 5, aspect: 1.78, rand, leaves: true });
+    assert(shot, 'a shot of it leaving');
+    clear(shot, out.gate, boxOf(v), 'leaving');
+  }
+}
 console.log('sf shots: ok');

@@ -183,7 +183,7 @@ export const endingMethods = {
       act(u, at, kind);
     };
     const leave = (u, at, kind) => {
-      E.cues.push({ at: Math.max(0, at - travelOf(this, u).leaves), unit: u, jump: true });
+      E.cues.push({ at: Math.max(0, at - travelOf(u).leaves), unit: u, jump: true });
       act(u, at, kind);
     };
     // The time of the k-th of `count`, from `from` to `to` seconds in, a little irregular.
@@ -216,7 +216,7 @@ export const endingMethods = {
     const flying = shuffle(squads.filter(q => !q.dead && q.fighters.some(f => !f.dead && !f.hyper?.out)));
     flying.sort((a, b) => (a.player?.human ? 1 : 0) - (b.player?.human ? 1 : 0));
     flying.forEach((q, k) => {
-      const at = when(k, flying.length, 13, 16.2) - travelOf(this, q.fighters[0]).leaves;
+      const at = when(k, flying.length, 13, 16.2) - travelOf(q.fighters[0]).leaves;
       q.fighters.forEach((f, i) => !f.dead && !f.hyper?.out && E.cues.push({ at: at + i * 0.12, unit: f, jump: true }));
     });
   },
@@ -256,7 +256,7 @@ export const endingMethods = {
       const ahead = u => u.sfFlight?.along || 0,
         up = u => u && !u.dead && !u.hyper,
         ships = [...winSt.transports.filter(up).sort((a, b) => ahead(b) - ahead(a)), ...winSt.escorts.filter(up)];
-      ships.forEach((u, k) => E.cues.push({ at: STRIKE_TIME - 1.5 - travelOf(this, u).leaves + (k / Math.max(1, ships.length - 1) - 1) * 2, unit: u, jump: true }));
+      ships.forEach((u, k) => E.cues.push({ at: STRIKE_TIME - 1.5 - travelOf(u).leaves + (k / Math.max(1, ships.length - 1) - 1) * 2, unit: u, jump: true }));
       if (ships[0]) out.shots.push({ at: squads.length ? STRIKE_TIME - 6 : 0, unit: ships[0], radius: sizeOf(ships[0]) * 2.2, side: 0.75 });
       return;
     }

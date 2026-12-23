@@ -433,7 +433,7 @@ export const bf2Methods = {
     };
     const intro = (q, at) => {
       const u = launch(q, at);
-      if (u) end = Math.max(end, at + travelOf(this, u).done);
+      if (u) end = Math.max(end, at + travelOf(u).done);
       return u;
     };
     van.forEach((l, s) => l.forEach((q, k) => intro(q, now + VAN.from + (k + (s ? between(0.3, 0.6) : 0)) * VAN.every)));

@@ -43,6 +43,7 @@ class Shake {
         was = this.was.get(u);
       this.was.set(u, now);
       if (was === undefined || now <= was || (was === 0 && now === 2)) continue;
+      if (now === 1 && travelOf(u).slow) continue; // (a portal gives no jolt)
       const near = clamp((halfOf(u) * (now === 2 ? 1.6 : 0.9)) / Math.max(1, Math.hypot(u.x - p.x, u.y - p.y, (u.z || 0) - p.z)));
       this.k = Math.max(this.k, near * (now === 2 ? 1 : 0.6));
     }
@@ -121,7 +122,7 @@ export class FleetScene {
     if (!this.opens) return out;
     out.black = 1 - smooth(t / FROM_BLACK);
     const jump = clamp((t - this.dur + FLASH) / FLASH) ** 2;
-    if (travelOf(this.world.starfighterMode).flash) out.flash = jump;
+    if (travelOf().flash) out.flash = jump;
     else out.black = Math.max(out.black, jump);
     if (!b) return out;
     const foe = b.whose === 'theirs',

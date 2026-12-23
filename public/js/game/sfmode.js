@@ -9,7 +9,7 @@ import { db } from '../gamedata.js';
 import { simRandom } from './simrandom.js';
 import { displayName, seconds } from './sfnotices.js';
 import { HYPER, LOGIC_FPS } from './sim.js';
-import { gunsVsFighter, strayCapVsFighter } from './sfshipguns.js';
+import { gunsVsFighter, shipHitLimit, strayCapVsFighter } from './sfshipguns.js';
 import { isGun } from './sfheat.js';
 // (a mod's proton rockets are torpedoes here too)
 const ORDNANCE = /TORPEDO|MISSILE|BOMB|ROCKET/i;
@@ -692,6 +692,7 @@ export class StarfighterMode {
     }
     // Each game's ships are about as dangerous to fighters as others of their class (sfshipguns.js).
     if (target.isFighter && !from.isFighter && isGun(opts.proj)) k *= gunsVsFighter(from);
+    if (target.isFighter && !from.isFighter) k *= shipHitLimit(target, opts.proj, opts.damageType, amount * k);
     return k;
   }
 
