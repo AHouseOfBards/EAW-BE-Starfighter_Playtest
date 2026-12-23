@@ -4,6 +4,7 @@
 // sheet itself, and the map's colours and waves for it, are the land game's (terrain.js buildWater). Lava, ice, and water
 // a mod draws with its own effect stay as they are.
 import * as THREE from 'three';
+import { loadTexture } from '../dds.js';
 import { lighting } from '../model.js';
 import { SF_PREFS } from './sfprefs.js';
 
@@ -24,18 +25,18 @@ const COMMON = `
     float haze = fogRange.y > 0.0 ? clamp((fogRange.y - distance(cameraPosition, vWorld)) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
     return clamp(shore.y + (1.0 - shore.y) * clamp(vDepth * shore.x, 0.0, 1.0), 0.0, 1.0) * haze;
   }
-  float mirrored(float c) { float k = 1.0 - c; return 0.05 + 0.9 * k * k * k * k; }
-  float deep() { return 1.0 - exp(-max(vDepth, 0.0) * shore.x * 0.45); }`;
+  float mirrored(float c) { float k = 1.0 - c; return 0.24 + 0.71 * k * k * k * k; }
+  float deep() { return 1.0 - exp(-max(vDepth, 0.0) * shore.x * 1.3); }`;
 // what is under it: tinted, and darker the deeper it is
 const BED = `
   uniform vec3 tint;
   ${COMMON}
   void main() {
     float a = cover(), c = clamp(normalize(cameraPosition - vWorld).z, 0.0, 1.0);
-    gl_FragColor = vec4(mix(vec3(1.0), tint * (1.0 - 0.8 * deep()) * (1.0 - mirrored(c)), a), 1.0);
+    gl_FragColor = vec4(mix(vec3(1.0), tint * (1.0 - 0.93 * deep()) * (1.0 - mirrored(c)), a), 1.0);
   }`;
 const TOP = `
-  uniform sampler2D bump, glass; uniform vec3 sheen, body, sunDir, sunColor; uniform vec4 wave; uniform float time, bend;
+  uniform sampler2D bump, glass, own; uniform vec3 sheen, body, sunDir, sunColor; uniform vec4 wave; uniform float time, bend;
   ${COMMON}
   vec2 slide(vec4 r, float aside) { return vec2((vWorld.x * cos(r.y) + vWorld.y * sin(r.y)) / r.x + r.z * cos(r.w + aside) * time, vWorld.y * cos(r.y) / r.x + r.z * sin(r.w + aside) * time); }
   void main() {
@@ -51,7 +52,7 @@ const TOP = `
     // (the sun is not on the water where a hill it mirrors stands before it)
     float open = smoothstep(0.12, 0.45, dot(r, vec3(0.333)));
     vec3 glare = sunColor * (pow(h, 900.0) * 2.2 + pow(h, 120.0) * 0.16) * open;
-    gl_FragColor = vec4((r * sheen * F + body * deep() * (1.0 - F) + glare) * cover(), 1.0);
+    gl_FragColor = vec4((r * sheen * F + body * texture2D(own, slide(vec4(wave.x * 6.0, wave.yzw), 0.0)).rgb * deep() * (1.0 - F) + glare) * cover(), 1.0);
   }`;
 
 // The scene mirrored in the water at height `level`, for a camera over it.
@@ -150,6 +151,7 @@ export function landWater(sheet, land, units) {
   if (!plain) return sheet;
   const U = plain.material.uniforms,
     tint = new THREE.Vector3(...land.source.terrain.water.tint),
+    own = land.source.terrain.water.textures[1] || 'w_water_fallback_blue',
     mirror = new Mirror(land.water),
     time = { value: 0 },
     light = lighting.ambient.value,
@@ -164,11 +166,13 @@ export function landWater(sheet, land, units) {
       TOP,
       {
         bump: U.bump,
+        // (the map's own picture of its water, for its colour)
+        own: { value: loadTexture(/\.\w+$/.test(own) ? own : own + '.tga') },
         glass: { value: mirror.target.texture },
         // (what it mirrors keeps its own colours, but for a little of the water's)
         sheen: { value: tint.clone().lerp(new THREE.Vector3(1, 1, 1), 0.65) },
         // (its own colour, deep down, as the light has it)
-        body: { value: tint.clone().multiply(lit).multiplyScalar(0.16) },
+        body: { value: tint.clone().multiply(lit).multiplyScalar(0.85) },
         sunDir: lighting.sunDir,
         sunColor: lighting.sunColor,
         wave: U.ripple,

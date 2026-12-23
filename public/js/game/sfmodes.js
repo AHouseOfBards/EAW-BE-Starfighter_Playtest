@@ -16,20 +16,21 @@ export const DS_VARIANTS = { capital: 'Flagship', station: 'Starbase', convoy: '
 // land map a raid is fought on, and nothing else on such a land map.
 export function dsTargets(map = null) {
   if (map && isRaidMap(map.file)) return ['ground'];
-  return Object.keys(DS_VARIANTS).filter(k => k !== 'ground' || (!!landMapNear(map) && raidReady()));
+  return Object.keys(DS_VARIANTS).filter(k => k !== 'ground' || (!!raidMaps?.length && raidMaps.includes(landMapNear(map))));
 }
 
 // The maps of a raid on a ground base (sfland.js): `file` is one of them; the ones this game or mod has, once looked for
-// (null until then); and whether its buildings are there to raid.
+// (null until then, none where it lacks the buildings to raid); a game or mod with none does not offer the target.
 export const isRaidMap = file => LAND_MAPS.includes(String(file || '').toUpperCase());
 let raidMaps = null;
 export const raidMapsKnown = () => raidMaps;
-export async function findRaidMaps() {
+let looking = null;
+export const findRaidMaps = () => (looking ||= lookForRaidMaps());
+async function lookForRaidMaps() {
   const found = await skirmishMaps().catch(() => null),
     have = new Set([...(found?.land || []), ...(found?.custom?.land || [])].map(m => m.toUpperCase()));
   return (raidMaps = raidReady() ? LAND_MAPS.filter(m => have.has(m)) : []);
 }
-export { raidReady };
 
 // The starfighter game modes: their keys, names and the maps they run on. Every mode key used anywhere in the game
 // is one of SF_MODES; the keys of the earlier modes are read only where saved settings and links are, through

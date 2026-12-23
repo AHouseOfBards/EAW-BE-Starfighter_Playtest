@@ -1,6 +1,7 @@
 // What a ground base's raid (sflandraid.js) is made of, in the base game and in every mod: a side's own anti-aircraft gun,
 // shield generator, command center and other buildings, the gun's shot, and the kind of thing they are in space.
 import { db } from '../gamedata.js';
+import { sfIdentity } from './sffactions.js';
 
 // By the start of the side's name: the base game's names, which most mods keep. A side that has none of its own here, by
 // its name in their Affiliation, has the others of its game that say they are its; then these; then any.
@@ -59,5 +60,8 @@ export function gunShot(faction) {
   return lasers.find(t => new RegExp(`(small|fighter|light).*${colour}|${colour}.*(small|fighter|light)`, 'i').test(t.name)) || lasers.find(t => new RegExp(colour, 'i').test(t.name)) || lasers[0] || null;
 }
 
+// Sides whose mod left the base game's buildings as they are, which would look out of place as theirs.
+const NO_BASE = ['UNSC', 'COVENANT'];
+
 // Whether this game has all a raid needs.
-export const raidReady = () => !!(stillType() && gunShot('') && baseOf('REBEL').slice(0, 3).every(Boolean));
+export const raidReady = () => !NO_BASE.includes(sfIdentity('Rebel')) && !!(stillType() && gunShot('') && baseOf('REBEL').slice(0, 3).every(Boolean));

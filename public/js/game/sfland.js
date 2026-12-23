@@ -68,18 +68,19 @@ export function landMapNear(map) {
 
 // The land map `setup`'s raid is fought over: the one its set-up has, or its own map when that is one, or the one the
 // address names (?dsmap=, any part of its name; a whole file name is taken as it is, for trying a map outside the
-// list), or the one of the place its map is at, or else any of them, by the battle's seed.
-export function landMapFor(setup, map = null) {
+// list), or the one of the place its map is at, or else any of them, by the battle's seed. `maps`: those this game has.
+export function landMapFor(setup, map = null, maps = LAND_MAPS) {
   const o = setup.sfOptions || {};
   if (o.landMap?.toUpperCase().endsWith('.TED')) return o.landMap;
   const want = (o.landMap || (typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('dsmap')) || '').toUpperCase();
   if (want.endsWith('.TED')) return want;
-  const named = want && LAND_MAPS.find(m => m.includes(want));
+  const named = want && maps.find(m => m.includes(want));
   if (named) return named;
   const own = String(setup.mapFile || '').toUpperCase();
   if (LAND_MAPS.includes(own)) return own;
   const seed = Number.isFinite(setup.seed) ? setup.seed : Math.random() * 4294967296;
-  return landMapNear(map) || LAND_MAPS[(Math.imul(seed, 2654435761) >>> 0) % LAND_MAPS.length];
+  const near = landMapNear(map);
+  return maps.includes(near) ? near : maps[(Math.imul(seed, 2654435761) >>> 0) % maps.length];
 }
 
 // Smooth noise from -1 to 1, the same everywhere for the same place.

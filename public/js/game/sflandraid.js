@@ -147,10 +147,10 @@ const LABELS = { 1: 'AA GUN', 2: 'SHIELD GENERATOR', 3: 'COMMAND CENTER' };
 
 // Lays the ground of `setup`'s raid under its battle, whose map is `map`, and chooses where the base stands. Every page of
 // the battle, and the battle's own thread, does this for itself from the same set-up and gets the same.
-export async function layRaid(map, setup) {
+export async function layRaid(map, setup, maps = undefined) {
   const o = (setup.sfOptions ||= {});
   o.variant = 'ground';
-  o.landMap = landMapFor(setup, map);
+  o.landMap = landMapFor(setup, map, maps);
   // (the battle's seed, or one of its own where it has none, which goes with the set-up to every page)
   o.landSeed ??= Number.isFinite(setup.seed) ? setup.seed >>> 0 : (Math.random() * 4294967296) >>> 0;
   setup.mapFile = o.landMap;

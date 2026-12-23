@@ -167,8 +167,8 @@ fn cover(at: vec3f, depth: f32) -> f32 {
   let haze = select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, at)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
   return clamp(D.shore.y + (1.0 - D.shore.y) * clamp(depth * D.shore.x, 0.0, 1.0), 0.0, 1.0) * haze;
 }
-fn mirrored(c: f32) -> f32 { let k = 1.0 - c; return 0.05 + 0.9 * k * k * k * k; }
-fn deep(depth: f32) -> f32 { return 1.0 - exp(-max(depth, 0.0) * D.shore.x * 0.45); }
+fn mirrored(c: f32) -> f32 { let k = 1.0 - c; return 0.24 + 0.71 * k * k * k * k; }
+fn deep(depth: f32) -> f32 { return 1.0 - exp(-max(depth, 0.0) * D.shore.x * 1.3); }
 `;
 const sfWaterVS = at => `
 @vertex fn vs(i: VIn) -> VOut {
@@ -192,14 +192,14 @@ const sfWaterBed = simple({
   code: () => `${SF_WATER}${sfWaterVS('vec4f(0.0)')}
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let a = cover(v.vWorld, v.vDepth); let c = clamp(normalize(P.cameraPosition - v.vWorld).z, 0.0, 1.0);
-  return vec4f(mix(vec3f(1.0), D.tint * (1.0 - 0.8 * deep(v.vDepth)) * (1.0 - mirrored(c)), a), 1.0);
+  return vec4f(mix(vec3f(1.0), D.tint * (1.0 - 0.93 * deep(v.vDepth)) * (1.0 - mirrored(c)), a), 1.0);
 }`
 });
 const sfWaterTop = simple({
   name: 'sfWaterTop',
   match: m => m.isShaderMaterial && m.name === 'sfWaterTop',
   vertex: sfWaterIn,
-  textures: ['bump', 'glass'],
+  textures: ['bump', 'glass', 'own'],
   params: [
     ['mirror', 'm4'],
     ['sheen', 'c3'],
@@ -225,7 +225,7 @@ fn slide(at: vec3f, r: vec4f, aside: f32) -> vec2f {
   let h = max(dot(n, normalize(eye + P.sunDir)), 0.0001);
   let open = smoothstep(0.12, 0.45, dot(r, vec3f(0.333)));
   let glare = P.sunColor * (pow(h, 900.0) * 2.2 + pow(h, 120.0) * 0.16) * open;
-  return vec4f((r * D.sheen * F + D.body * deep(v.vDepth) * (1.0 - F) + glare) * cover(v.vWorld, v.vDepth), 1.0);
+  return vec4f((r * D.sheen * F + D.body * textureSample(ownT, ownS, slide(v.vWorld, vec4f(w.x * 6.0, w.yzw), 0.0)).rgb * deep(v.vDepth) * (1.0 - F) + glare) * cover(v.vWorld, v.vDepth), 1.0);
 }`
 });
 

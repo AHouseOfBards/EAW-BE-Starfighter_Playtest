@@ -9,7 +9,7 @@
 
 import { db } from '../gamedata.js';
 import { fleetForFaction, sfIdentity } from './sffactions.js';
-import { DS_VARIANTS, dsTargets, sfModeKey } from './sfmodes.js';
+import { DS_VARIANTS, dsTargets, findRaidMaps, raidMapsKnown, sfModeKey } from './sfmodes.js';
 import { layRaid } from './sflandraid.js';
 import { academyPart } from './sfacademyparts.js';
 import { DS_ESCORTS, DS_TRANSPORTS } from './sfdeepstrike.js';
@@ -104,11 +104,12 @@ const article = s => (/^[aeiou]/i.test(s) ? 'an ' : 'a ') + s;
 // battle picks the same one, from the battle's seed. A page that joins a host's battle gets the host's.
 // `map` is the battle's map, loaded: a raid on a ground base lays its ground under it (sflandraid.js layRaid), which takes a
 // while, so what this returns is waited for.
-export function chooseVariant(setup, map = null) {
+export async function chooseVariant(setup, map = null) {
   if (sfModeKey(setup.starfighterMode) !== 'deep_strike') return;
   const o = setup.sfOptions || {};
+  const raids = raidMapsKnown() || (await findRaidMaps());
   const targets = dsTargets(map);
-  let variant = targets.length === 1 ? targets[0] : DS_VARIANTS[o.variant] ? o.variant : null;
+  let variant = targets.length === 1 ? targets[0] : DS_VARIANTS[o.variant] && (o.variant !== 'ground' || raids.length) ? o.variant : null;
   // (a page in a host's battle rolls what the host does from its seed, and leaves it to the host when there is none)
   if (!variant && setup.sfNet?.role === 'client' && !Number.isFinite(setup.seed)) return;
   if (!variant) {
@@ -120,7 +121,7 @@ export function chooseVariant(setup, map = null) {
   const defender = setup.teamFactions?.[o.attackerTeam === 1 ? 0 : 1];
   if (variant === 'ground') {
     setup.sfOptions = { ...o, variant };
-    return map ? layRaid(map, setup) : undefined;
+    return map ? layRaid(map, setup, raids) : undefined;
   }
   if (variant !== 'capital' && defender) {
     const ship = fleetForFaction(defender).ships[variant]?.[0];
