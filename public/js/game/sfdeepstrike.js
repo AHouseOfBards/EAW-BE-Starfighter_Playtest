@@ -38,11 +38,18 @@ const _at = { x: 0, y: 0, z: 0 };
 
 // Attacker tickets at the start (base game; per-mod overrides live in DS_MOD), given per phase won, and lost per miss.
 export const DS_TICKETS = 56;
-export const DS_STATION_TICKETS = 48;
+export const DS_STATION_TICKETS = 60;
+// Factions whose raids need another pool than that, by who attacks: one row a faction, one field a raid. Any raid or
+// faction left out has the numbers above.
+export const DS_ATTACKERS = {
+  REBELLION: { stationTickets: 50, convoyTickets: 40 },
+  EMPIRE: { tickets: 48, stationTickets: 68 }
+};
 export const DS_PHASE_BONUS = 10;
 export const DS_MISS = 15;
-// Each phase's clock (seconds), and the clock a missed phase starts again with.
-export const DS_PHASE_TIME = [0, 300, 300, 300];
+// Each phase's clock (seconds), and the clock a missed phase starts again with. The last is longer, so its fourth bomber
+// strike has time to arrive.
+export const DS_PHASE_TIME = [0, 300, 300, 360];
 export const DS_RETRY_TIME = 210;
 // The last phase's alert: this many seconds before its clock runs out.
 export const DS_ALERT = 60;
@@ -141,27 +148,39 @@ export const DS_ESCORT_GUNS = 0.2;
 // Starbase/Flagship strike pace around 50-50 without changing Fleet Battle, Flash Action, or RTS.
 const DS_MOD = {
   '1125571106': {
-    tickets: 50,
-    stationTickets: 74,
-    convoyTickets: 66,
+    tickets: 85,
+    stationTickets: 120,
+    convoyTickets: 130,
+    attackers: {
+      EMPIRE: { tickets: 80, stationTickets: 112 },
+      NEWREPUBLIC: { tickets: 90 }
+    },
     gunsScale: 0.28,
     escortGuns: 0.11,
     intercept: 1.5,
     strike: { cruiser: 0.78, escort: 1.25, transport: 1.25, systems: 0.66, stationSystems: 1.0, capital: 0.56, station: 0.9 }
   },
   '1976399102': {
-    tickets: 66,
-    stationTickets: 74,
-    convoyTickets: 70,
+    tickets: 85,
+    stationTickets: 110,
+    convoyTickets: 90,
+    attackers: {
+      CIS: { tickets: 68, stationTickets: 92, convoyTickets: 58 },
+      REPUBLIC: { tickets: 136, convoyTickets: 116 }
+    },
     gunsScale: 0.28,
     escortGuns: 0.11,
     intercept: 1.38,
     strike: { cruiser: 0.78, escort: 1.25, transport: 1.25, systems: 0.68, stationSystems: 0.97, capital: 0.68, station: 0.85 }
   },
   '1770851727': {
-    tickets: 34,
-    stationTickets: 70,
-    convoyTickets: 60,
+    tickets: 65,
+    stationTickets: 110,
+    convoyTickets: 80,
+    attackers: {
+      EMPIRE: { tickets: 58, stationTickets: 85, convoyTickets: 52 },
+      REBELLION: { tickets: 80, stationTickets: 150 }
+    },
     gunsScale: 0.25,
     escortGuns: 0.14,
     intercept: 1.6,
@@ -171,6 +190,10 @@ const DS_MOD = {
     tickets: 52,
     stationTickets: 74,
     convoyTickets: 68,
+    attackers: {
+      EMPIRE: { tickets: 65 },
+      REBELLION: { tickets: 95 }
+    },
     gunsScale: 0.26,
     escortGuns: 0.12,
     intercept: 1.45,
@@ -202,15 +225,18 @@ function dsTune() {
     tickets: DS_TICKETS,
     stationTickets: DS_STATION_TICKETS,
     convoyTickets: DS_TICKETS,
+    attackers: DS_ATTACKERS,
     gunsScale: DS_GUNS_SCALE,
     escortGuns: DS_ESCORT_GUNS,
     intercept: DS_INTERCEPT,
     strike: DS_STRIKE
   };
 }
-function dsMaxTickets(variant) {
-  const tune = dsTune();
-  return variant === 'station' ? tune.stationTickets : variant === 'convoy' ? tune.convoyTickets : tune.tickets;
+// The tickets side `atk` starts a raid with: its faction's own number for it, or else the raid's.
+function dsMaxTickets(variant, atk) {
+  const tune = dsTune(),
+    field = variant === 'station' ? 'stationTickets' : variant === 'convoy' ? 'convoyTickets' : 'tickets';
+  return tune.attackers?.[atk?.fleet?.identity]?.[field] ?? tune[field];
 }
 // The convoy's course bends no more than lets ships on the inside of a turn close up by this share of their spacing.
 const CONVOY_SQUEEZE = 0.4;
@@ -289,7 +315,7 @@ export const deepStrikeMethods = {
     const defSt = [...this.teamState.values()].find(s => s.index !== atkIdx);
     // (a faction with no transport fields its Flagship)
     if (this.variant === 'convoy' && defSt && !db.type(this.slotFallbackName(defSt, 'convoy'))) this.variant = 'capital';
-    this.tickets = dsMaxTickets(this.variant);
+    this.tickets = dsMaxTickets(this.variant, [...this.teamState.values()].find(s => s.index === atkIdx));
     this.phaseTimer = DS_PHASE_TIME[1];
     this.eventTimer = DS_STRIKE_FIRST;
     for (const st of this.teamState.values()) {
@@ -925,7 +951,7 @@ export const deepStrikeMethods = {
   spendTickets(n) {
     const { atk, def } = this.deepStrikeSides();
     this.tickets = Math.max(0, this.tickets - n);
-    const max = dsMaxTickets(this.variant);
+    const max = dsMaxTickets(this.variant, atk);
     if (def && this.tickets <= Math.round(max * 0.2) && !this.victoryNearFired.has('tickets')) {
       this.victoryNearFired.add('tickets');
       this.world.onEvent('sfVictoryNear', { teamId: def.team.id });
@@ -1074,7 +1100,7 @@ export const deepStrikeMethods = {
       variant: this.variant,
       attackerIdx: atk?.index ?? 0,
       tickets: this.tickets,
-      maxTickets: dsMaxTickets(this.variant),
+      maxTickets: dsMaxTickets(this.variant, this.deepStrikeSides().atk),
       targetPct: pct,
       targetFloor: t && t.sfHullFloor > DS_LAST_HULL ? t.sfHullFloor : 0,
       targetLabel: name,
