@@ -8,7 +8,7 @@ import { CELL } from '../public/js/game/sffxcells.js';
 const read = f => fs.readFileSync(new URL('../public/js/' + f, import.meta.url), 'utf8');
 const src = read('game/sffx.js'),
   from = src.indexOf('const SIDE ='),
-  to = src.indexOf('function sheet()');
+  to = src.indexOf('function paintSheet()');
 assert.ok(from > 0 && to > from, 'the sheet painter is where it is looked for');
 const { paint } = new Function('CELL', src.slice(from, to).replace(/^export /gm, '') + '; return { paint };')(CELL);
 
