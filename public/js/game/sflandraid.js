@@ -16,6 +16,7 @@ import { gunStep } from './sflandguns.js';
 import { landSolidOf } from './collmesh.js';
 import { landMapFor, landModelOf, layLand } from './sfland.js';
 import { isThing, standThings } from './sflandthings.js';
+import { footOf, wholeOf } from './sflandseat.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const live = u => !!u && !u.dead;
@@ -68,7 +69,7 @@ export const RAID = {
   about: 0.08,
   apart: 1300,
   // The shield over the command center: this many times as far across as it, at least `least`
-  dome: { room: 1.3, least: 200 },
+  dome: { room: 1.3, least: 200, most: 330 },
   // an anti-aircraft gun's reach, and the share of its usual damage a craft takes
   reach: 1500,
   guns: 0.4,
@@ -223,9 +224,11 @@ export function planBase(land, faction, side, seed) {
   for (const stage of [3, 2, 1]) {
     const S = RAID.stages[stage];
     if (types[stage]) sizeUp(types[stage], db.type(baseOf(faction)[stage - 1]), S.wide);
+    // (level for the whole of it, and for the shield's edge)
+    const r = Math.max(S.level, spread(types[stage], land) + 60, stage === 3 ? domeOf(types[3], { x: 0, y: 0 }, 0).r + 40 : 0);
     for (const [u, v] of S.at) {
-      const p = siteNear(land, side * land.halfX * u, way * land.halfY * v, S.level * 1.3, placed, rnd);
-      land.level(p.x, p.y, S.level);
+      const p = siteNear(land, side * land.halfX * u, way * land.halfY * v, r * 1.3, placed, rnd);
+      land.level(p.x, p.y, r);
       sites[stage].push(p);
       placed.push(p);
     }
@@ -235,11 +238,20 @@ export function planBase(land, faction, side, seed) {
   // the rest of the base, which is only there to be seen (and flown into), round its command center
   const around = types.around;
   land.base = around.map((type, k) => {
-    const a = face + Math.PI + (k - (around.length - 1) / 2) * 1.1 + (rnd() - 0.5) * 0.4,
-      d = land.dome.r + 230 + rnd() * 120,
-      x = at.x + Math.cos(a) * d,
-      y = at.y + Math.sin(a) * d;
-    land.level(x, y, 170);
+    // (where the ground is nearest the center's own height, which it is brought to)
+    let x = 0,
+      y = 0,
+      least = Infinity;
+    const r = Math.max(150, spread(type, land) + 60);
+    for (let n = 0; n < 12; n++) {
+      const a = face + Math.PI + (k - (around.length - 1) / 2) * 1.1 + (rnd() - 0.5) * 0.4,
+        d = land.dome.r + Math.max(230, r + 60) + rnd() * 120,
+        px = at.x + Math.cos(a) * d,
+        py = at.y + Math.sin(a) * d,
+        bad = Math.abs(land.heightAt(px, py) - land.dome.z) + 0.5 * roughness(land, px, py, r);
+      if (bad < least) (least = bad), (x = px), (y = py);
+    }
+    land.level(x, y, r, true, land.dome.z);
     return { type, x, y, z: land.heightAt(x, y), heading: face };
   });
   land.plan = { base: at, face, sites };
@@ -294,14 +306,28 @@ function sizeUp(type, land, wide) {
     scale = land.num('Scale_Factor', 1),
     is = box ? Math.max(box[3] - box[0], box[4] - box[1]) * scale : 0;
   type.props.set('scale_factor', [String(is > 0 ? scale * Math.max(1, Math.min(4, wide / is)) : scale)]);
+  // (a command center no larger than the largest shield there may be over it)
+  const { most } = RAID.dome,
+    r = wide ? 0 : domeOf(type, { x: 0, y: 0 }, 0).r;
+  if (r > most) type.props.set('scale_factor', [String((scale * most) / r)]);
+  // (numbers are read once)
+  type._num = type._raw = undefined;
+}
+
+// How far building `type` reaches over the ground from its middle.
+function spread(type, land) {
+  const shape = type && landSolidOf(getModelData(type.str('Space_Model_Name') || landModelOf(type, land.source)));
+  return shape ? footOf(shape).wide * type.num('Scale_Factor', 1) : 0;
 }
 
 // The shield over command center `type` at `at`: a ball about its foot, clear of the whole of it. `up` while any of the
 // `of` generators stand, `left` of them.
 function domeOf(type, at, z) {
-  const b = (type && landSolidOf(getModelData(type.str('Space_Model_Name')))?.box) || [-100, -100, 0, 100, 100, 60],
+  const shape = type && landSolidOf(getModelData(type.str('Space_Model_Name'))),
+    b = shape?.box || [-100, -100, 0, 100, 100, 60],
     k = type ? type.num('Scale_Factor', 1) : 1,
-    far = Math.hypot(Math.max(-b[0], b[3]), Math.max(-b[1], b[4]), Math.max(0, b[5])) * k;
+    // (one stray piece of a model is no reason for a shield twice the size)
+    far = Math.min(Math.hypot(Math.max(-b[0], b[3]), Math.max(-b[1], b[4]), Math.max(0, b[5])), shape ? wholeOf(shape) * 1.2 : Infinity) * k;
   return { x: at.x, y: at.y, z, r: Math.max(RAID.dome.least, far * RAID.dome.room), up: true, left: RAID.stages[2].at.length, of: RAID.stages[2].at.length };
 }
 
@@ -324,10 +350,14 @@ function roughness(land, x, y, r) {
 function siteNear(land, x, y, r, placed, rnd) {
   let best = null,
     least = Infinity;
-  for (let k = 0; k < 60; k++) {
+  for (let k = 0; k < 90; k++) {
     const px = x + (rnd() - 0.5) * 2 * RAID.about * land.halfX,
       py = y + (rnd() - 0.5) * 2 * RAID.about * land.halfY;
     let bad = roughness(land, px, py, r);
+    // (nor on the top of a hill, which would be cut to a stand for it)
+    let about = 0;
+    for (let a = 0; a < 8; a++) about += land.heightAt(px + Math.cos((a * Math.PI) / 4) * r * 2, py + Math.sin((a * Math.PI) / 4) * r * 2) / 8;
+    bad += 0.7 * Math.max(0, land.heightAt(px, py) - about);
     // (in a city, on a square or a wide street)
     if (land.city) bad += 3 * Math.max(0, r + 60 - land.city.room(px, py));
     for (const p of placed) bad += Math.max(0, RAID.apart - Math.hypot(p.x - px, p.y - py));

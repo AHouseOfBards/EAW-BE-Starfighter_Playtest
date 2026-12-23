@@ -31,14 +31,18 @@ const { seedSim } = await import('../public/js/game/simrandom.js');
 const { StarfighterMode, FACTION_FLEETS } = await import('../public/js/game/sfmode.js');
 const { SF_NET_FORMAT, findRaidMaps } = await import('../public/js/game/sfmodes.js');
 const { SfNet } = await import('../public/js/game/sfnet.js');
-const { landModelOf } = await import('../public/js/game/sfland.js');
+const { landModelOf, makeLand } = await import('../public/js/game/sfland.js');
+const { loadMap } = await import('../public/js/ted.js');
+const { landSolidOf } = await import('../public/js/game/collmesh.js');
+const { patchesOf } = await import('../public/js/game/sflandshape.js');
+const { fitOf, footOf } = await import('../public/js/game/sflandseat.js');
 const { landModelName } = await import('../public/js/game/land.js');
 const { RAID, layRaid, tendBase } = await import('../public/js/game/sflandraid.js');
 const { landStep } = await import('../public/js/game/sflandhit.js');
 const { coverHit } = await import('../public/js/game/sfordnance.js');
 const { GUN, tipOf } = await import('../public/js/game/sflandguns.js');
 const { LandShadows, SunShadows } = await import('../public/js/game/sflandshadow.js');
-const { lighting } = await import('../public/js/model.js');
+const { lighting, getModelData } = await import('../public/js/model.js');
 
 // (the ones this game has: the list has the mods' too)
 const MAPS = await findRaidMaps();
@@ -94,6 +98,48 @@ for (const file of MAPS) {
     assert.ok(Math.abs(z + (z1 - z) * t - land.surfaceAt(x + (x1 - x) * t, y + (y1 - y) * t)) < 0.1, `${file}: and stops on it`);
   }
 }
+
+// Its ground has nothing to be seen as a fault from low over it: no drop or spike, no island too small to be one, no bed
+// just under the water but by the shore. And all that stands on it does: nothing hangs over it.
+for (const file of MAPS)
+  for (const attackerTeam of [0, 1]) {
+    const { land } = await lay(file, 7, attackerTeam),
+      { axisX: X, axisY: Y, nx, ny, h, shore } = land.grid;
+    if (!attackerTeam) {
+      const bare = makeLand(await loadMap(file)).grid.h,
+        W = land.water;
+      let peaks = 0;
+      for (let j = 3; j < ny - 3; j++)
+        for (let i = 3; i < nx - 3; i++) {
+          const k = j * nx + i;
+          if (X[i + 1] - X[i] > 50 || Y[j + 1] - Y[j] > 50) continue;
+          assert.ok(Math.abs(bare[k + 1] - bare[k]) < 1.5 * (X[i + 1] - X[i]) && Math.abs(bare[k + nx] - bare[k]) < 1.5 * (Y[j + 1] - Y[j]), `${file}: no sheer drop at ${X[i]}, ${Y[j]}`);
+          if (W !== null && Math.abs(bare[k] - W) < 3) assert.ok(Math.abs(shore[k]) < 60, `${file}: no ground just at the water but by the shore, at ${X[i]}, ${Y[j]}`);
+          let round = -Infinity;
+          for (let a = 0; a < 16; a++) round = Math.max(round, bare[k + Math.round(3 * Math.cos((a * Math.PI) / 8)) + nx * Math.round(3 * Math.sin((a * Math.PI) / 8))]);
+          if (bare[k] - round > 45) peaks++;
+        }
+      assert.ok(peaks < 12, `${file}: ${peaks} lone spikes`);
+      if (W !== null) patchesOf(bare.map(z => z - W), X, Y, (list, area, dry) => assert.ok(area > 60000 || !dry, `${file}: an island of ${area | 0}`));
+    }
+    const base = new Set(land.base.map(b => b.x + ' ' + b.y));
+    for (const t of land.things.list) {
+      if (!t.shape || !footOf(t.shape).at.length) continue;
+      const { gap } = fitOf(land, t.shape, t.m);
+      assert.ok(gap < (base.has(t.x + ' ' + t.y) ? 2.5 : 9), `${file}: ${t.type.name} hangs ${gap.toFixed(1)} over the ground at ${t.x | 0}, ${t.y | 0}`);
+    }
+    for (const s of land.standing) {
+      const k = s.type.num('Scale_Factor', 1),
+        c = Math.cos(s.heading) * k,
+        n = Math.sin(s.heading) * k,
+        shape = landSolidOf(getModelData(s.type.str('Space_Model_Name'))),
+        // (as its model has it on a floor)
+        own = footOf(shape).at.reduce((m, z, i) => (i % 3 === 2 ? Math.max(m, z * k) : m), 0),
+        { gap, sunk } = fitOf(land, shape, [-n, c, 0, 0, -c, -n, 0, 0, 0, 0, k, 0, s.x, s.y, s.z, 1]);
+      assert.ok(gap < own + 1.5, `${file}: ${s.type.name} hangs ${gap.toFixed(1)} over the ground`);
+      assert.ok(sunk < 60, `${file}: or is ${sunk.toFixed(1)} in it`);
+    }
+  }
 
 // A city: the same towers in the same places on every page, none in another, streets a craft can fly down between them,
 // and the city goes on past every edge.
@@ -371,7 +417,10 @@ const early = await join(1);
 run([early], 6);
 assert.deepEqual(early.land.standing.map(s => !!s.unit && !s.gone), land.standing.map(s => !s.gone), 'a joined page has the base as it is');
 assert.ok(early.land.dome.up, 'and its shield');
-for (const s of early.land.standing) if (s.stage === 1 && s.unit && !s.gone) assert.equal(s.unit.sfGunAt || 0, land.standing.find(o => o.x === s.x && o.y === s.y).unit.sfGunAt || 0, 'and knows what its guns follow');
+const follows = () => early.land.standing.every(s => s.stage !== 1 || !s.unit || s.gone || (s.unit.sfGunAt || 0) === (land.standing.find(o => o.x === s.x && o.y === s.y).unit.sfGunAt || 0));
+// (word of a gun's new target is a moment on its way)
+for (let k = 0; k < 30 && !follows(); k++) run([early], STEP);
+assert.ok(follows(), 'and knows what its guns follow');
 
 // the generators go: the shield weakens, then falls, on every page
 H.kill(base.ground[2][0], null);

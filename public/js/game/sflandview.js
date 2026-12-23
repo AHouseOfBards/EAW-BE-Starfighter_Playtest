@@ -6,7 +6,7 @@ import { lighting, loadModel, setPlanetEnvironment } from '../model.js';
 import { gfx } from '../gfx.js';
 import { loadALO } from '../alo.js';
 import { buildTerrain, buildWater, drawSky, skyMaterial } from './terrain.js';
-import { SRC_CELL, landModelOf, noise } from './sfland.js';
+import { landModelOf, noise } from './sfland.js';
 import { arrivalBlack } from './sflandraid.js';
 import { LandKick, kickHits } from './sflandkick.js';
 import { LandShadows, SunShadows } from './sflandshadow.js';
@@ -121,31 +121,44 @@ function groundMesh(land, material, slot) {
   return group;
 }
 
-// The water, lava or ice, laid by the land game's builder over a coarser copy of the ground (it knows only a map's own
-// 20-unit cells, so it is laid small and spread out).
+// The water, lava or ice, made by the land game's builder over a coarser copy of the ground (it knows only a map's own
+// 20-unit cells).
 async function waterOf(land) {
   const src = land.source.terrain;
   if (land.water === null) return null;
   const n = 257,
     reach = Math.max(land.halfX, land.halfY) + 9000,
     step = (2 * reach) / (n - 1),
-    k = step / SRC_CELL,
     heights = new Float32Array(n * n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) heights[j * n + i] = land.heightAt(-reach + i * step, -reach + j * step);
   const t = { size: n, heights, water: { ...src.water, level: land.water, fade: (src.water.fade || 10) * 2 } };
   const water = await buildWater(t);
   if (!water) return null;
+  // (then over the ground's own triangles, so it meets the shore just where they do)
+  const { axisX, axisY, nx, ny, h } = land.grid,
+    quads = [];
+  for (let j = 0; j < ny - 1; j++)
+    for (let i = 0; i < nx - 1; i++) {
+      const a = j * nx + i;
+      if (Math.min(h[a], h[a + 1], h[a + nx], h[a + nx + 1]) < land.water) quads.push(a);
+    }
+  const pos = new Float32Array(quads.length * 18),
+    depth = new Float32Array(quads.length * 6);
+  quads.forEach((a, q) =>
+    [a, a + 1, a + nx + 1, a, a + nx + 1, a + nx].forEach((k, c) => {
+      const v = q * 6 + c;
+      pos[v * 3] = axisX[k % nx];
+      pos[v * 3 + 1] = axisY[(k / nx) | 0];
+      pos[v * 3 + 2] = land.water;
+      depth[v] = land.water - h[k];
+    })
+  );
   const seen = new Set();
   water.traverse(o => {
     if (!o.geometry || seen.has(o.geometry)) return;
     seen.add(o.geometry);
-    const p = o.geometry.attributes.position,
-      a = p.array;
-    for (let i = 0; i < p.count; i++) {
-      a[i * 3] = a[i * 3] * k - reach;
-      a[i * 3 + 1] = a[i * 3 + 1] * k - reach;
-    }
-    p.needsUpdate = true;
+    o.geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    o.geometry.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
     o.geometry.computeBoundingBox();
     o.geometry.computeBoundingSphere();
   });

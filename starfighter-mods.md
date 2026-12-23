@@ -956,12 +956,16 @@ raided instead.
 
 ### Ground Base
 
-This raid is fought over one of the game's land maps (`LAND_MAPS` in `sfland.js`), drawn larger. A mod gets it without
-a row of its own: `sflandbase.js` finds each faction's buildings by the names the base game gives them, or by a name of
-the same kind in the mod (`..._Anti_Aircraft_Turret`, `Power_Generator`, `..._Command_Center`) with the faction in its
-`Affiliation`. A game that lacks any of the three isn't offered the raid (`raidReady()`), nor is one that has none of
-the maps in `LAND_MAPS`. That list has every game's maps, and each game offers those it has.
+This raid is fought over one of the game's land maps (`LAND_MAPS` in `sfland.js`), drawn larger. The base belongs to the
+side that defends it. `BUILT` in `sflandbase.js` lists, for each faction's identity, the land models of its gun,
+generator, command center and side buildings, and the game's building with that model is used. A faction with no row
+gets the buildings named the way the base game names them (`..._Anti_Aircraft_Turret`, `Power_Generator`,
+`..._Command_Center`) with the faction in their `Affiliation`. A game that lacks any of the three isn't offered the raid
+(`raidReady()`), nor is one that has none of the maps in `LAND_MAPS`. That list has every game's maps, and each game
+offers those it has.
 
+- **Give each new faction a row in `BUILT`.** Several of a mod's building types often share one model, so go by the
+  model, not the type's name. Where a side has no gun of its own that turns, use the nearest thing it has.
 - **Mods with their own land maps need some added to `LAND_MAPS`.** Pick maps about 5,000 units or more from the middle
   to each edge once drawn larger, with hills to fly low over, open ground for the base, and few towers more than 240
   units tall. AI craft fly over anything lower and round the rest. Play each map you add and watch for craft that hit it.
@@ -971,7 +975,8 @@ the maps in `LAND_MAPS`. That list has every game's maps, and each game offers t
   bones on the barrel. A gun without them never fires. Watch one follow a craft that circles it, and one that flies low.
 - **The guns and generators are made larger** when the game's own are small targets (`wide` in `RAID.stages`,
   `sflandraid.js`).
-- **The shield over the command center** is as large as the building needs, and uses the textures of the mod's own base
+- **The shield over the command center** is as large as the building needs, up to `RAID.dome.most` (a larger building is
+  drawn smaller to fit), and uses the textures of the mod's own base
   shield. Nothing gets through it until both generators are gone, and any craft that touches it is destroyed.
 - **The raid's numbers** (hulls, tickets, gun damage) are in `RAID`. They are shared by every mod, but for the attackers'
   tickets: `RAID.attackers` can give each pair of factions its own, so each attacker wins about half its raids. Its keys
@@ -984,6 +989,12 @@ the maps in `LAND_MAPS`. That list has every game's maps, and each game offers t
   too long to fly and more craft hit the ground. Remake's maps are the only ones this changes.
 - **Pieces of streams and small falls are left out** when they are only a sheet of moving water (`isSheet()`,
   `sflandthings.js`): spread out, they would lie about as white ribbons.
+- **The ground is smoothed before it is used** (`sflandshape.js`): nothing is steeper than `SHAPE.steep`, thin fins and
+  small islands go, and shores get a beach and shallows. What is drawn and what craft hit are the same ground.
+- **Everything is set down on that ground** (`sflandseat.js`): low things lean with the slope, tall ones are let down
+  until nothing hangs, the ground is levelled under buildings, and what can't fit is left out.
+  `test-sf-ground-raid.mjs` has the limits. Trees and buildings in a mod's own `W_Props...` types count too.
+- **Skies with a black haze are skipped** if the map has others: it stands as a dark band under a bright sky.
 - **The land past the map's edges** is made by `sflandbeyond.js` from what the map has: its ground textures, trees, rocks
   and ruins, and lakes and rivers only if it has water. Look at a new map from high up and out over each edge.
 - **A ground battle is shown below** (`sflandfight.js`): two firefights, a few burning wrecks and a walker outside the

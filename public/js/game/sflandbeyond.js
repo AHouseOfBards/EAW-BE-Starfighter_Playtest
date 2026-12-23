@@ -95,13 +95,14 @@ export function landBeyond(map, M, sample, salt) {
   const sorted = Float32Array.from(H).sort(),
     R = clamp((sorted[Math.floor(0.95 * (many - 1))] - sorted[Math.floor(0.05 * (many - 1))]) * KZ, 180, 640),
     W = M.water,
-    trees = map.objects.filter(o => /tree|palm|maple|pine|canopy/i.test(o.type.name)).length,
+    trees = map.objects.filter(o => /(?<!s)tree|palm|maple|(?<!s)pine|canopy/i.test(o.type.name)).length,
     rocks = map.objects.filter(o => /rock|crystal|boulder/i.test(o.type.name)).length;
   // the kinds of country it can have
   const pool = ['map', 'plain', 'ridge'];
   if (W !== null && under > many * 0.01) pool.push('lake', 'river');
   else pool.push('canyon');
-  if (steep > many * 0.03) pool.push('mesa');
+  // (tablelands are of dry country: among round green hills they are boxes)
+  if (steep > many * 0.03 && /desert|volcan/i.test(map.terrainType || '')) pool.push('mesa');
   if (trees > 60) pool.push('wood');
   if (/desert|volcan/i.test(map.terrainType || '') || flats.filter(L => SANDY.test(L.name)).length > 2) pool.push('dunes');
   if (rocks > 60) pool.push('rocks');
@@ -167,7 +168,7 @@ export function landBeyond(map, M, sample, salt) {
       }
       case 'mesa': {
         const f = 0.72 * noise(x / 1500, y / 1500) + 0.28 * noise(x / 480 + 9, y / 480);
-        return Math.max(low, plain(x, y) * 0.7) + R * (0.55 * ss(0.07, 0.13, f) + 0.42 * ss(0.36, 0.42, f)) + 0.03 * R * noise(x / 260, y / 260);
+        return Math.max(low, plain(x, y) * 0.7) + R * (0.55 * ss(0.04, 0.17, f) + 0.42 * ss(0.33, 0.45, f)) + 0.03 * R * noise(x / 260, y / 260);
       }
       case 'canyon': {
         const c = Math.abs(noise(u / 1900, v / 1900) + 0.28 * noise(x / 560, y / 560));
@@ -293,7 +294,7 @@ export function landBeyond(map, M, sample, salt) {
         if (Math.abs(x - r.x) + Math.abs(y - r.y) < BEYOND.size * 1.6 && regionAt(x, y) === r) each(x, y);
       }
   };
-  return { terrain, heightAt, cellAt, vary, made: c => own[c] > 0, regionAt, range, again, regionOf, kinds: pool };
+  return { terrain, beach: shore.cell, heightAt, cellAt, vary, made: c => own[c] > 0, regionAt, range, again, regionOf, kinds: pool };
 }
 
 // What stands past the edges besides the map's own things again: `put(type, x, y, turn, size)` for each. By the kind of

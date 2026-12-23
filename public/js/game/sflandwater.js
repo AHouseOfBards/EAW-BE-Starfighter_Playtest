@@ -59,7 +59,9 @@ const TOP = `
 class Mirror {
   constructor(level) {
     this.level = level;
-    this.target = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true });
+    // (with a depth picture of its own, or WebGPU draws it with its depth turned about, which leaves out the near plane laid
+    // along the water below: the lake's bed was mirrored too, in dark bands and slivers)
+    this.target = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true, depthTexture: new THREE.DepthTexture(4, 4) });
     this.target.texture.minFilter = this.target.texture.magFilter = THREE.LinearFilter;
     this.target.texture.colorSpace = THREE.NoColorSpace;
     this.eye = new THREE.PerspectiveCamera();
@@ -99,7 +101,8 @@ class Mirror {
     _clip.multiplyScalar(2 / _clip.dot(_q));
     e[2] = _clip.x;
     e[6] = _clip.y;
-    e[10] = _clip.z + 1 - 0.003;
+    // (no lower than the water)
+    e[10] = _clip.z + 1 + 0.00002;
     e[14] = _clip.w;
     eye.projectionMatrixInverse.copy(p).invert();
     const was = renderer.getRenderTarget();
@@ -165,7 +168,8 @@ export function landWater(sheet, land, units) {
     light = lighting.ambient.value,
     sun = lighting.sunColor.value,
     lit = new THREE.Vector3(light.r + sun.r * 0.4, light.g + sun.g * 0.4, light.b + sun.b * 0.4),
-    shared = { time, mirror: { value: mirror.matrix }, shore: U.shore, fogTint: lighting.fogTint, fogRange: lighting.fogRange },
+    // (nothing at the very edge, whatever the map asks for: it would end in a line)
+    shared = { time, mirror: { value: mirror.matrix }, shore: { value: new THREE.Vector2(U.shore.value.x, 0) }, fogTint: lighting.fogTint, fogRange: lighting.fogRange },
     make = (name, fragmentShader, uniforms, blendSrc, blendDst) =>
       new THREE.ShaderMaterial({ name, vertexShader: VERT, fragmentShader, uniforms: { ...shared, ...uniforms }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc, blendDst }),
     bed = make('sfWaterBed', BED, { tint: { value: tint } }, THREE.ZeroFactor, THREE.SrcColorFactor),
