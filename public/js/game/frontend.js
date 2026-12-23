@@ -7,6 +7,9 @@ import { tutorialFinished } from './tutorialprofile.js';
 import { loadDialogs } from './dialogs.js';
 import { ACADEMY_PARTS, finishedParts } from './sfacademyparts.js';
 import { academyHas } from './sfacademy.js';
+import { confirmBox } from './multiplayer.js';
+import { hostMenu } from './sfhost.js';
+import { openModMenu } from './sfmodmenu.js';
 import { registerPicture } from '../icons.js';
 
 const PANEL = { cls: 'front', stretch: true };
@@ -136,6 +139,7 @@ export class FrontEnd {
   }
 
   async main() {
+    if (hostMenu()) return openModMenu(this);
     const column = this.starfighter ? mainColumn((await loadDialogs())?.dialogs.get('IDD_MAIN_MENU_DIALOG')) : null;
     const dlg = await this.screen(
       'IDD_MAIN_MENU_DIALOG',

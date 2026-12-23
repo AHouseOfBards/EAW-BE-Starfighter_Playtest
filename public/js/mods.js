@@ -9,7 +9,7 @@ const up = s => s.toUpperCase();
 
 function db() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open(DB, 1);
+    const r = indexedDB.open(DB); // (any version: a newer page on this site may have raised it)
     r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id', autoIncrement: true });
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);

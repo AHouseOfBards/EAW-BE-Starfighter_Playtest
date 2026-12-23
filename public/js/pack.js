@@ -2,6 +2,9 @@ import { TarIndex, storedPaths, importCheckpoint } from './archive.js';
 import { inApp } from './platform.js';
 import { reloadPage } from './leaveguard.js';
 
+// A page in a mod folder starts out under the host's worker, which does not serve this folder's game files.
+const ownWorker = () => navigator.serviceWorker.controller?.scriptURL === new URL('sw.js', location.href).href;
+
 export async function startServiceWorker({ mayReload = () => true } = {}) {
   if (!('serviceWorker' in navigator)) return false;
   if (inApp()) {
@@ -14,7 +17,7 @@ export async function startServiceWorker({ mayReload = () => true } = {}) {
   try {
     await within(navigator.serviceWorker.register('sw.js'), 4000);
     await within(navigator.serviceWorker.ready, 4000);
-    if (!navigator.serviceWorker.controller) {
+    if (!ownWorker()) {
       await within(new Promise(res => navigator.serviceWorker.addEventListener('controllerchange', res, { once: true })), 3000);
     }
     if (navigator.serviceWorker.controller && !globalThis.crossOriginIsolated && window.top === window && mayReload()) {
