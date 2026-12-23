@@ -162,6 +162,7 @@ function lastOf(shot, o) {
 
 // The pilot's own craft at the end of a battle: the camera starts where it was (`eye0`, looking along `dir0`, at speed
 // `v`), slows down, rises a little and watches the craft fly on.
+const TURN = 0.4; // the most the camera turns after it (radians)
 const CARRY = 2.0; // about how long (s) the camera takes to stop
 function releaseAt(shot, t) {
   const u = shot.unit,
@@ -181,10 +182,13 @@ function releaseAt(shot, t) {
       was[k] += way[i] * dt + ((u[k] || 0) - was[k]) * f;
     });
   }
-  const m = smooth(t / 2.2),
-    far = 400 * (1 - m) + 60,
-    ahead = [eye[0] + shot.dir0[0] * far, eye[1] + shot.dir0[1] * far, eye[2] + shot.dir0[2] * far];
-  return { eye, look: mix3(ahead, [was.x, was.y, was.z], m), fov: shot.fov0 + (30 - shot.fov0) * smooth(t / 2.6) };
+  // (it turns after the craft, but only so far: one that breaks away hard is let out of the picture)
+  const to = [was.x - eye[0], was.y - eye[1], was.z - eye[2]],
+    far = Math.hypot(...to) || 1,
+    off = Math.acos(clamp((to[0] * shot.dir0[0] + to[1] * shot.dir0[1] + to[2] * shot.dir0[2]) / far, -1, 1)),
+    m = smooth(t / 2.2) * Math.min(1, TURN / Math.max(0.01, off)),
+    way = mix3(shot.dir0, to.map(q => q / far), m);
+  return { eye, look: eye.map((q, i) => q + way[i] * 500), fov: shot.fov0 + (30 - shot.fov0) * smooth(t / 2.6) };
 }
 
 // --- The kinds of shot. Each gives camera places round a subject w half lengths wide and h high (both halves), on either
@@ -657,7 +661,7 @@ export function endingBeats(world, { won, team, acts, flown = null }) {
   const add = (name, at, plan) => out.push({ name, at, plan });
   const fleet = own => world.units.filter(u => here(u) && (u.sfSlot || u.sfSetPiece) && (u.player?.team === team) === own).sort(bySize);
   const any = o => firstOf([...fleet(won), ...fleet(!won)].slice(0, 5).map(u => () => planShot(world, u, ['tele', 'rise', 'bow'], o)));
-  const from = flown ? 2.5 : 0;
+  const from = flown ? 2.2 : 0;
   if (flown) add('flown', 0, () => ({ ...flown, style: 'release' }));
   // a ship of the losing side breaking up (none lost early: one of them leaving)
   const early = of('lost').filter(a => a.at > from + 1.2 && a.at < 7).sort((a, b) => halfOf(b.unit) - halfOf(a.unit));

@@ -153,6 +153,32 @@ const bigMap = await loadMap(dynamicName('large', 7));
   assert.equal(pieces.filter(u => u.type.name === 'Calamari_Cruiser').length, pieces.filter(u => u.type.name === 'Star_Destroyer').length, 'as many MC80s as Star Destroyers');
   const holds = pieces.map(u => u.hyper.holdUntil);
   assert(Math.max(...holds) - Math.min(...holds) > 6, `the fleets arrive over several seconds, not all at once (${(Math.max(...holds) - Math.min(...holds)).toFixed(1)} s)`);
+  // The last ships of each fleet come in round the pilots once they have control: never across a pilot's way, and never
+  // while a craft is where they will come out.
+  {
+    const late = st0.rear;
+    assert(late.length >= 5 && late.length === st1.rear.length, `as many late ships on both sides (${late.length}, ${st1.rear.length})`);
+    assert(late.every(u => u.hyper.holdUntil > sf.bf2ArrivedBy), 'they come after the opening');
+    for (let k = 0; k < 60; k++) {
+      const p = sf.bf2OpeningPoint(st0, k, k);
+      if (!p) continue;
+      const beside = u => Math.abs((p.y - u.hyper.ty) * Math.cos(u.hyper.h) - (p.x - u.hyper.tx) * Math.sin(u.hyper.h)) > (u.hitB || 200) + 500;
+      assert(late.some(u => u.hyper.h === p.heading && beside(u)), 'a pilot starts alongside a ship to come, not in its way');
+    }
+    const u = late[0],
+      H = u.hyper,
+      craft = (back, side, human) => ({ isFighter: true, x: H.tx - Math.cos(H.h) * back - Math.sin(H.h) * side, y: H.ty - Math.sin(H.h) * back + Math.cos(H.h) * side, z: u.z, heading: H.h, speed: 0, player: { id: 5, human } });
+    const clearWith = f => {
+      const all = w.units;
+      w.units = [f];
+      const ok = sf.bf2WayIn(u);
+      w.units = all;
+      return ok;
+    };
+    assert(!clearWith(craft(0, 0, true)) && !clearWith(craft(0, 0, false)), 'a ship waits while a craft is where it will come out');
+    assert(!clearWith(craft(2500, 0, true)), 'or a pilot is on its way in');
+    assert(clearWith(craft(0, (u.hitB || 200) + 400, true)), 'and comes when they are beside it');
+  }
   // No two hulls meet in three dimensions.
   for (const a of pieces) assert(sf.bf2PathClear(a.hyper.tx, a.hyper.ty, a.z, a.sfSlot.hull, a.heading, 0, 0, 0, 0, a), `${a.type.name} overlaps no other ship`);
   // Every ship has weight: none comes about faster than a ship its size should.
