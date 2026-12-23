@@ -4827,6 +4827,7 @@ export class World {
       if (this.starfighterMode && u.isFighter && this.time - u.lastHitTime < SF_SHIELD_PAUSE) u.shieldTick = 0;
       if (u.shieldTick + dt >= every) u.ionStormAt = this.ionFieldAt(u) ? this.time : -1;
       u.shieldBarDown = u.shieldDownTimer > 0 || this.inIonStorm(u);
+      if (this.starfighterMode && u.isFighter && this.inIonStorm(u) !== !!u.sfStormed) u.sfStormed = !u.sfStormed; // (sent: sfmarks.js)
       if ((u.shieldTick += dt) >= every && u.ionUntil > this.time) u.shieldTick -= every;
       else if (u.shieldTick >= every) {
         u.shieldTick -= every;

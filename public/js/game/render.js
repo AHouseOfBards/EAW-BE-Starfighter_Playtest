@@ -69,7 +69,7 @@ import { MirrorRenderer, mirrorSupported } from '../mirror.js';
 import { drawIonHull } from './sfion.js';
 import { beginHyperFx, endHyperFx, engineFlare } from './sfhyperfx.js';
 import { slipHides, slipOf } from './sfslip.js';
-import { cutRemains } from './sfslipspace.js';
+import { cutRemains, slipClouds } from './sfslipspace.js';
 import { toneSky } from './sfscenery.js';
 import { ShotStyles } from './sfshotstyles.js';
 import { craftLook, effectScale, toneCraft } from './sfcraftlook.js';
@@ -2356,7 +2356,10 @@ export class Renderer {
     const sp = this.sprites;
     sp.begin();
     // (the Starfighter modes' fire, smoke and blasts: made with their first battle)
-    if (world?.starfighterMode) (this.sfFx ||= new SfFx(this.scene, sp)).begin();
+    if (world?.starfighterMode) {
+      (this.sfFx ||= new SfFx(this.scene, sp)).begin();
+      slipClouds(this.sfFx);
+    }
     this.ownSprites.begin();
     const ps = this.particles,
       drag = Math.exp(-dt * 1.5);
