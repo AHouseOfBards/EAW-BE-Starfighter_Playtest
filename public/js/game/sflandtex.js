@@ -5,6 +5,9 @@ import { loadDDS } from '../dds.js';
 import { decodeDXT } from '../ddsdecode.js';
 import { buildMips, encodeDXT } from '../ddsmips.js';
 
+// No picture is brighter than this in all: a pure white one burns out in the sun, and its hills with it.
+const BRIGHT = 215;
+
 const breath = () => new Promise(done => setTimeout(done));
 
 // The picture at `size` across and all its smaller copies, as DXT5 blocks; null for one the ground could read by itself.
@@ -47,6 +50,11 @@ export async function fillGround(material, layers, slot) {
       all.mipmaps.forEach((m, k) => {
         if (made[k]) for (const p of places) m.data.set(made[k], p * made[k].length);
       });
+      if (name === 'map') {
+        const [r, g, b] = decodeDXT(made[made.length - 1], 4, 4, 5),
+          k = Math.min(1, BRIGHT / Math.max(r, g, b, 1));
+        for (const p of places) material.uniforms.matDiffuse.value[p]?.multiplyScalar(k);
+      }
       all.needsUpdate = true;
       await breath();
     }
