@@ -528,7 +528,7 @@ export class Instances {
         tb = c.z;
         ta = c.w;
       }
-      const fading = ta < -1.001;
+      const fading = ta < -1.001 && ta > -4; // (below that, the plane that cuts it: sfslipspace.js)
       // (how many pixels a unit of its own space is wide, at its nearest; 0: drawn in full)
       const pixels = focal && !fading ? (focal * obj.scale.x) / Math.max(1, Math.hypot(u.x - eye.x, u.y - eye.y, (u.z || 0) - eye.z) - (u.visualRadius || 50)) : 0;
       const world = obj.matrixWorld;

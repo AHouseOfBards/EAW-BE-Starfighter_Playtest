@@ -134,7 +134,7 @@ const metres = new Map();
     'unsc_longsword.alo': [1, 64.1],
     'covn_seraph_2.alo': [1, 23.9],
     'covn_banshee.alo': [1, 10.9],
-    'covn_cerastes.alo': [1, 41]
+    'covn_cerastes.alo': [1, 32] // listed 41 m; drawn smaller on purpose (sfshipscale.js)
   };
   let found = 0;
   for (const [m, [axis, want]] of Object.entries(known)) {

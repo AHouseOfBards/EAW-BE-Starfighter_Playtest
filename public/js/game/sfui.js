@@ -23,6 +23,7 @@ import { sbfLog } from './sflog.js';
 import { officerForFaction } from './sffactions.js';
 import { hardcoreOn } from './sfhardcore.js';
 import { HitSound } from './sfreticle.js';
+import { slipHides, slipOut } from './sfslip.js';
 
 // Seconds left on a battle clock that are called out; how often (ms) a tail and leaving the battle sound at most, and
 // how long a craft must sit on the pilot's tail first.
@@ -829,7 +830,11 @@ export const uiMethods = ({ rideFrac }) => ({
     } else if (lead && lead.hyper) {
       const isCockpit = (this.flightInput?.cameraMode || 'chase') === 'cockpit';
       this.sfWasHyper = true;
-      if (this.r.chase) this.r.chase.hyperFrac = rideFrac(lead.hyper);
+      // (through a slipspace portal: the view is out of it before the craft is at its place)
+      const slipped = slipOut(lead);
+      if (slipped && !this.sfSlipped && this.r.chase) this.r.chase.hyperShake = 0.48;
+      this.sfSlipped = slipped;
+      if (this.r.chase) this.r.chase.hyperFrac = rideFrac(lead.hyper, lead);
       if (isCockpit && this.r.chase) {
         // Ride hyperspace arrival RIGHT inside the 3D cockpit instead of staring at the back of the ship.
         if (this.r.cameraOverride) this.r.cameraOverride = null;
@@ -911,8 +916,9 @@ export const uiMethods = ({ rideFrac }) => ({
       if (this.r.cameraOverride) this.r.cameraOverride = null;
       if (this.sfWasHyper && lead && !lead.hyper) {
         this.sfWasHyper = false;
-        this.sfHyperExitUntil = performance.now() + 720;
-        if (this.r.chase) this.r.chase.hyperShake = 0.48;
+        // (what is left of a slipspace portal's parting goes on into the flight)
+        this.sfHyperExitUntil = performance.now() + (this.sfSlipped ? ((this.r.chase?.hyperFrac || 0) / 0.64) * 720 : 720);
+        if (this.r.chase && !this.sfSlipped) this.r.chase.hyperShake = 0.48;
         // (the chase view was entered before the jump and its blend stood still while the arrival camera drove the
         // view; it is whole again here, or it would swoop in from the battle view's place)
         if (this.r.chase?.on && this.r.chase.k < 1) {
@@ -1128,7 +1134,7 @@ export const uiMethods = ({ rideFrac }) => ({
   // piece, a nebula), not invincible or just arrived.
   canLockTarget(u, lead) {
     if (!u || u.dead || u.sfInvincible || u.sfSetPiece || !u.player || u.player.id < 0 || u.player.team === lead.player.team || !this.world.viewerSees(u)) return false;
-    if ((u.spawnProtectUntil || 0) > this.world.time) return false;
+    if ((u.spawnProtectUntil || 0) > this.world.time || slipHides(u, u.x, u.y)) return false;
     if (u.isPad && !(u.maxHealth > 0)) return false;
     return !(u.type && (u.type.bool('Is_Nebula') || u.type.bool('Is_Ion_Storm')));
   },

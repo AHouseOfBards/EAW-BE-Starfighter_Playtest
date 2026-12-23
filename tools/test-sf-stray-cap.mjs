@@ -19,7 +19,7 @@ const MOD = process.argv[2];
 if (MOD === undefined) {
   // one process per game: the game data is loaded once per process
   const { execFileSync } = await import('node:child_process');
-  const ids = ['1976399102', '1125571106', '1770851727', ...REMAKES].filter(id => hasMod(WORKSHOP, id));
+  const ids = ['1976399102', '1125571106', '1770851727', '1886416517', ...REMAKES].filter(id => hasMod(WORKSHOP, id));
   const self = import.meta.filename || new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1');
   for (const id of ['base', ...ids]) execFileSync(process.execPath, [self, id], { stdio: 'inherit' });
   console.log(`sf stray cap: ok (base${ids.length ? ', ' + ids.join(', ') : ''})`);
