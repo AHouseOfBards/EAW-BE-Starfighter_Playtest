@@ -440,8 +440,8 @@ export class Audio {
     const ev = db.sfx.get(name.trim().toUpperCase());
     if (!ev) return false;
     let samples = ev.list('Samples');
-    // (a mod can list recordings it does not have: once found missing they are passed over, or every so many plays is silent)
-    if (this.noFile.size) samples = samples.filter(s => !this.noFile.has(s.toUpperCase()));
+    // (a mod can list recordings it does not have: a Starfighter battle passes over those found missing, or every so many plays is silent)
+    if (this.standIn && this.noFile.size) samples = samples.filter(s => !this.noFile.has(s.toUpperCase()));
     if (!samples.length) return true;
     const key = ev.name,
       now = this.ctx.currentTime;

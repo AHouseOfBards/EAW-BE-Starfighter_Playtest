@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { openGame } from './megfs.mjs';
 import { installMegFetch } from './megfetch.mjs';
+import { REMAKES, hasMod, modDirs } from './sf-mods.mjs';
 
 const GAME_DIR =
   process.env.SWR_GAME ||
@@ -27,13 +28,13 @@ if (!GAME) {
   // one process per game: its data is loaded once per process
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR, HR].filter(id => fs.existsSync(path.join(WORKSHOP, id)))];
+  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR, HR, ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf weapon sounds: ok (${have.join(', ')})`);
   process.exit(0);
 }
 
-installMegFetch(openGame(GAME_DIR, GAME === 'base' ? [] : [path.join(WORKSHOP, GAME)]));
+installMegFetch(openGame(GAME_DIR, modDirs(WORKSHOP, GAME)));
 const THREE = await import('../public/vendor/three/build/three.module.js');
 const { db, loadGameData } = await import('../public/js/gamedata.js');
 await loadGameData();
@@ -89,7 +90,8 @@ for (const n of new Set(fleets.flatMap(f => Object.values(f.ships || {}).flat().
     if (/DUMMY|FACING/i.test(proj.name)) continue;
     assert(known(sfSound(s)), `${n}: its ${proj.name} is heard (${s || 'nothing'})`);
     if (!(await heard(s))) silent.push(`${n}: its ${proj.name} (${s})`);
-    if (!known(d.str('Fire_SFXEvent'))) assert.equal(/TORPEDO|MISSILE|ROCKET|BOMB/i.test(s), /TORPEDO|MISSILE|ROCKET|BOMB/i.test(proj.name), `${n}: its ${proj.name} sounds its kind (${s})`);
+    // (the Covenant's torpedoes are plasma, and sound like it)
+    if (!known(d.str('Fire_SFXEvent')) && !/COVN/i.test(proj.name)) assert.equal(/TORPEDO|MISSILE|ROCKET|BOMB/i.test(s), /TORPEDO|MISSILE|ROCKET|BOMB|HOWLER/i.test(proj.name), `${n}: its ${proj.name} sounds its kind (${s})`);
   }
 }
 

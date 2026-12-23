@@ -26,6 +26,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openGame } from './megfs.mjs';
+import { modDirs } from './sf-mods.mjs';
 import { installMegFetch } from './megfetch.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -41,14 +42,20 @@ const HEADER =
   '// out from its guns.\n';
 const [cmd, game] = process.argv.slice(2);
 
-if (cmd === 'fit') fit();
+if (cmd === 'fit') await fit();
 else if (cmd === 'measure' && game) await measure(game);
 else {
   console.log('usage: node tools/sf-measure-guns.mjs measure <base | Workshop id>  |  fit');
   process.exit(1);
 }
 
-function fit() {
+function middleOf(sorted) {
+  const n = sorted.length;
+  return n % 2 ? sorted[n >> 1] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
+}
+
+async function fit() {
+  const { sfKin } = await import('../public/js/game/sffactions.js');
   const rows = fs.existsSync(OUT) ? fs.readdirSync(OUT).filter(f => /^gunhit-.*\.json$/.test(f)).flatMap(f => JSON.parse(fs.readFileSync(path.join(OUT, f), 'utf8'))) : [];
   if (!rows.length) {
     console.log('no measurements in', OUT);
@@ -66,13 +73,19 @@ function fit() {
   }
   for (const [source, byClass] of bySource) {
     const out = {};
+    // A relative of another game (SF_SOURCES' kin) writes down only the ships its kin doesn't have, and brings them to
+    // what its kin's do here with their own shares.
+    const kin = sfKin(source).slice(1);
+    const kinShare = key => kin.map(s => table[s]?.[key]).find(v => v !== undefined);
+    const known = new Set(kin.flatMap(s => Object.keys(table[s] || {})).map(k => k.split(':')[1]));
     for (const [cls, byType] of byClass) {
       const mean = [...byType].map(([type, l]) => [type, l.reduce((a, b) => a + b, 0) / l.length]).filter(([, v]) => v > 0.2);
       if (!mean.length) continue;
       const sorted = mean.map(([, v]) => v).sort((a, b) => a - b),
-        n = sorted.length,
-        middle = n % 2 ? sorted[n >> 1] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
-      for (const [type, v] of mean) out[cls + ':' + type] = +((TARGET[cls] * Math.min(1 + spread, Math.max(1 - spread, v / middle))) / v).toFixed(4);
+        middle = middleOf(sorted),
+        kins = mean.filter(([type]) => kinShare(cls + ':' + type) !== undefined).map(([type, v]) => v * kinShare(cls + ':' + type)),
+        target = kins.length ? middleOf(kins.sort((a, b) => a - b)) : TARGET[cls];
+      for (const [type, v] of mean) if (!known.has(type)) out[cls + ':' + type] = +((target * Math.min(1 + spread, Math.max(1 - spread, v / middle))) / v).toFixed(4);
     }
     if (process.env.FILL === '1') Object.assign(out, table[source]);
     table[source] = Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
@@ -94,7 +107,7 @@ async function measure(game) {
     ['G:\\Program Files (x86)\\Steam\\steamapps\\common\\Star Wars Empire at War', 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Star Wars Empire at War', 'D:\\SteamLibrary\\steamapps\\common\\Star Wars Empire at War'].find(p => fs.existsSync(p));
   if (!gameDir) throw new Error('set SWR_GAME to the Empire at War folder');
   const workshop = process.env.SWR_WORKSHOP || path.join(gameDir, '..', '..', 'workshop', 'content', '32470');
-  const archive = openGame(gameDir, game === 'base' ? [] : [path.join(workshop, game)]);
+  const archive = openGame(gameDir, game === 'base' ? [] : modDirs(workshop, game));
   installMegFetch(archive);
   const THREE = await import('../public/vendor/three/build/three.module.js');
   const { db, loadGameData, skirmishFactions } = await import('../public/js/gamedata.js');
@@ -111,7 +124,7 @@ async function measure(game) {
   const { dynamicName } = await import('../public/js/game/dynamicmap.js');
   const source = F.sfSource();
   if ((game === 'base') !== (source === 'base') || (game !== 'base' && source !== game)) throw new Error(`${game} is not in SF_SOURCES, or its files are not in ${workshop}`);
-  if (!SG.GUNS[source]) throw new Error(`no GUNS row for ${source} in sfshipguns.js`);
+  if (!F.sfOwn(SG.GUNS, source)) throw new Error(`no GUNS row for ${source} in sfshipguns.js`);
   for (const k of Object.keys(FIT.SHIP_GUN_FIT)) delete FIT.SHIP_GUN_FIT[k];
 
   const nothing = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => undefined });
@@ -126,7 +139,7 @@ async function measure(game) {
   if (!facs.length) throw new Error('no faction this game offers in the Starfighter modes');
   const CRAFT =
     process.env.CRAFT ||
-    { base: 'Rebel_X-Wing_Squadron', 1125571106: 'X_Wing_Squadron_Buildable', 1976399102: 'ARC_170_Squadron_Buildable', 1770851727: 'X-Wing_Squadron', 2712013423: 'Rebel_X-Wing_Squadron', 1397421866: 'R_X_Wing_S' }[source] ||
+    { base: 'Rebel_X-Wing_Squadron', 1125571106: 'X_Wing_Squadron_Buildable', 1976399102: 'ARC_170_Squadron_Buildable', 1770851727: 'X-Wing_Squadron', 2794270450: 'X-Wing_Squadron', 2712013423: 'Rebel_X-Wing_Squadron', 1397421866: 'R_X_Wing_S' }[source] ||
     F.rosterForFaction(facs[0]).find(r => r.kind === 'multirole')?.key;
   {
     const names = new Set(),
