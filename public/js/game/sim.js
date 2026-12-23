@@ -1364,7 +1364,7 @@ export class Unit {
     this.sfLane = undefined;
     this.sfSlot = undefined;
     this.sfFlight = undefined;
-    this.sfWingLead = undefined;
+    this.sfHelm = undefined;
     this.sfHz = undefined;
     this.sfZ0 = undefined;
     this.sfVz = undefined;
