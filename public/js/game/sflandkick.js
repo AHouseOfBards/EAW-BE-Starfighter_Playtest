@@ -215,6 +215,8 @@ export function kickHits(renderer) {
   const { hit, explosion } = renderer;
   renderer.hit = function (x, y, z, ...rest) {
     const k = this.sfKick;
+    // (a shot on the base's shield is the shield's to show)
+    if (k && x !== undefined && k.shield?.(x, y, z || 0, 6, rest[0]) && !(rest[3] > 1)) return;
     if (k && x !== undefined && (z || 0) - k.land.surfaceAt(x, y) < 5) {
       k.burst(x, y, 9, 0.8);
       k.burn?.(x, y);
@@ -223,6 +225,7 @@ export function kickHits(renderer) {
   };
   renderer.explosion = function (x, y, z, size, ...rest) {
     const k = this.sfKick;
+    if (k && x !== undefined) k.shield?.(x, y, z || 0, 25, (size || 20) * 1.6);
     if (k && x !== undefined && (z || 0) - k.land.surfaceAt(x, y) < (size || 20) * 0.7) {
       k.burst(x, y, Math.min(60, (size || 20) * 0.7));
       k.burn?.(x, y, size || 20);

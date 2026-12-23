@@ -323,6 +323,11 @@ export async function layLandView(renderer, world) {
     kick = new LandKick(land, ['r', 'g', 'b'].map(k => Math.min(1.15, all[k] + sun[k] * 0.55)));
   await kick.ready();
   kick.burn = (x, y, size) => dress.burn(x, y, size);
+  kick.shield = (x, y, z, room, size) => {
+    if (!dress.shield?.on(x, y, z, room)) return false;
+    dress.shield.splash(x, y, z, size);
+    return true;
+  };
   kickHits(renderer);
   const black = document.createElement('div');
   black.style.cssText = 'position:fixed;inset:0;background:#000;pointer-events:none;z-index:49;opacity:0;display:none';

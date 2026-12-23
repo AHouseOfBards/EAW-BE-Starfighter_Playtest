@@ -90,4 +90,73 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1
 }`
 });
 
-families.push(sfFx, sfBolt);
+// game/sflandshield.js BaseShield: the dome over a ground base's command center.
+const sfDome = simple({
+  name: 'sfDome',
+  match: m => m.isShaderMaterial && m.name === 'sfDome',
+  vertex: () => [
+    ['position', 3, 0],
+    ['uv', 2, 1]
+  ],
+  textures: ['web', 'warp'],
+  params: [
+    ['tint', 'c3'],
+    ['look', 'v4'],
+    ['h0', 'v4'],
+    ['h1', 'v4'],
+    ['h2', 'v4'],
+    ['h3', 'v4'],
+    ['h4', 'v4'],
+    ['h5', 'v4']
+  ],
+  code: () => `
+struct VIn { @location(0) position: vec3f, @location(1) uv: vec2f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vN: vec3f, @location(1) vP: vec3f, @location(2) vF: vec2f }
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut;
+  let w = D.model * vec4f(i.position, 1.0);
+  o.vN = i.position; o.vP = w.xyz; o.vF = i.uv;
+  o.pos = glDepth(P.proj * P.view * w);
+  return o;
+}
+fn domeHash(p: f32) -> f32 { return fract(sin(p * 127.1) * 43758.5453); }
+fn unsteady(t: f32) -> f32 { let i = floor(t); return mix(domeHash(i), domeHash(i + 1.0), smoothstep(0.0, 1.0, t - i)); }
+fn bump(x: f32) -> f32 { return exp(-x * x); }
+// (a hit: rings running out from it as far as it is strong, the energy round it stirred up, and a small bright middle)
+fn ripple(h: vec4f, n: vec3f) -> vec2f {
+  if (h.w < 0.0) { return vec2f(0.0); }
+  let s = length(h.xyz); let d = distance(n, h.xyz / s); let k = 1.0 - h.w; var e = 1.0 - k * k; let w = 0.008 + 0.05 * s;
+  return vec2f((bump((d - s * e) / w) + 0.6 * bump((d - s * e * 0.62) / w)) * k + 1.2 * bump(d / (s * 0.16)) * k * k * k, bump(d / (s * 0.9)) * k);
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let t = D.look.x; let weak = D.look.z; let fall = D.look.w; let lit = D.look.y * mix(1.0, 0.5 + 0.5 * unsteady(t * 9.0), weak);
+  let n = normalize(v.vN);
+  let s = dot(n, normalize(P.cameraPosition - v.vP)); let f = 1.0 - abs(s);
+  var q = n.xy / (1.0 + n.z);
+  let band = floor(n.z * 16.0 + t * 2.0);
+  q += weak * step(0.8, domeHash(band + floor(t * 8.0) * 7.0)) * 0.05 * (domeHash(band) - 0.5);
+  let w = textureSample(warpT, warpS, q * 1.3 + vec2f(t * 0.03, -t * 0.021)).xy - 0.5;
+  let a1 = textureSample(webT, webS, q * 3.4 + w * 0.2 + vec2f(t * 0.012, t * 0.02)).r; let a2 = textureSample(webT, webS, q * 5.3 - w * 0.16 + vec2f(0.37 - t * 0.017, t * 0.009)).r;
+  let net = smoothstep(0.42, 1.0, a1) * 0.8 + smoothstep(0.45, 1.0, a2) * 0.55;
+  let up = max(n.z - v.vF.x, 0.0); let foot = 0.55 * exp(-up * 11.0) + 0.7 * exp(-up * 60.0); let rim = f * f * f;
+  let sweep = 1.15 - fract(t * 0.13) * 1.5; let wave = select(bump((n.z - sweep) / 0.02), exp((sweep - n.z) * 9.0), n.z > sweep);
+  let hit = ripple(D.h0, n) + ripple(D.h1, n) + ripple(D.h2, n) + ripple(D.h3, n) + ripple(D.h4, n) + ripple(D.h5, n);
+  var a = 0.12 + net * (0.27 + 0.34 * f + 0.3 * wave + 0.7 * hit.y) + rim * 0.6 + foot * 0.6;
+  let thin = textureSample(warpT, warpS, q * 0.33 + vec2f(t * 0.05, -t * 0.035)).g + 0.16 * sin(t * 5.0 + n.x * 4.0);
+  a *= mix(1.0, 0.22 + 0.78 * smoothstep(0.38, 0.62, thin), weak);
+  a += weak * net * 0.75 * exp(-abs(thin - 0.5) * 16.0);
+  if (v.vF.y > 0.5) {
+    let d = length(v.vN) - 1.0; var e = (0.85 * exp(-abs(d) * 45.0) + 0.3 * exp(-abs(d) * 8.0)) * lit;
+    e = mix(e, 0.9 * bump((d - fall * 1.15) / 0.07) * (1.0 - fall) + e * (1.0 - fall), step(0.0001, fall)) * (1.0 - smoothstep(1.0, 1.2, d));
+    return vec4f(mix(D.tint, vec3f(0.8, 0.94, 1.0), clamp(e * 0.8, 0.0, 1.0)) * e, e * 0.8);
+  }
+  let burn = fall * 1.55 - 0.5 * (1.0 - n.z) - 0.9 * a1 * a1 - 0.08; let edge = select(0.0, 1.6 * exp(-abs(burn) * 9.0) + 1.1 * exp(-fall * 8.0), fall > 0.0);
+  a = select(a, 0.0, fall > 0.0 && burn > 0.0) + edge * (0.35 + net * 0.6);
+  a = clamp(a * lit * select(1.0, 0.5, s < 0.0) + hit.x * 0.75, 0.0, 0.94);
+  let c = mix(D.tint, vec3f(0.82, 0.95, 1.0), clamp(net * (0.2 + 0.35 * f) + rim * f * 0.55 + foot * 0.45 + hit.x + edge * 0.7, 0.0, 1.0));
+  return vec4f(c * a, a);
+}
+`
+});
+
+families.push(sfFx, sfBolt, sfDome);

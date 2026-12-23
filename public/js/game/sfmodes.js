@@ -2,6 +2,7 @@
 import { mapPlaySize, skirmishMaps } from '../ted.js';
 import { db } from '../gamedata.js';
 import { LAND_MAPS, landMapNear } from './sfland.js';
+import { raidReady } from './sflandbase.js';
 
 // The layout of what a Starfighter battle's pages send each other (sfnet.js): the shot rows (shotOut and shot), the
 // controls (spacebattlehooks.js encodeDirectState), the snapshot records (writeUnit) and the roster rows. Any change to
@@ -28,7 +29,7 @@ export async function findRaidMaps() {
     have = new Set([...(found?.land || []), ...(found?.custom?.land || [])].map(m => m.toUpperCase()));
   return (raidMaps = raidReady() ? LAND_MAPS.filter(m => have.has(m)) : []);
 }
-export const raidReady = () => !!(db.type('Empire_Defense_Satellite_Laser') && db.type('Rebel_Anti_Aircraft_Turret') && db.type('Power_Generator_R') && db.type('Rebel_Command_Center'));
+export { raidReady };
 
 // The starfighter game modes: their keys, names and the maps they run on. Every mode key used anywhere in the game
 // is one of SF_MODES; the keys of the earlier modes are read only where saved settings and links are, through

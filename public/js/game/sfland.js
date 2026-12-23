@@ -282,6 +282,7 @@ export function makeLand(map, opts = {}) {
   const land = {};
   let top = null,
     ground = null;
+  let covered = null;
   const levelled = () => {
     top = new Float32Array(fnx * fny);
     for (let j = 0; j < fny; j++) for (let i = 0; i < fnx; i++) top[j * fnx + i] = surfaceAt(-outX + i * FC, -outY + j * FC);
@@ -296,6 +297,14 @@ export function makeLand(map, opts = {}) {
     ground = pool(pool(top, 1, fnx, fny, fnx), fnx, fny, fnx, 1);
     // (and the trees and low buildings, which it flies over: the tall ones it steers round)
     for (const o of land.things?.low || []) for (let dx = -o.wide; dx <= o.wide; dx += FC / 2) for (let dy = -o.wide; dy <= o.wide; dy += FC / 2) raise(o.x + dx, o.y + dy, o.top);
+    const D = land.dome;
+    if (D) {
+      // (while a base's shield is up they keep over it, and round it)
+      const under = Float32Array.from(top);
+      for (let dx = -D.r - FC; dx <= D.r + FC; dx += FC / 2) for (let dy = -D.r - FC; dy <= D.r + FC; dy += FC / 2) if (Math.hypot(dx, dy) <= D.r + FC) raise(D.x + dx, D.y + dy, D.z + D.r);
+      covered = pool(pool(top, 1, fnx, fny, fnx), fnx, fny, fnx, 1);
+      top = under;
+    }
     top = pool(pool(top, 1, fnx, fny, fnx), fnx, fny, fnx, 1);
   };
   // Levels the ground within `r` of (x, y) for a building, easing back to what it was over as far again. After the last
@@ -327,7 +336,7 @@ export function makeLand(map, opts = {}) {
     return (T[i] * (1 - fx) + T[i + 1] * fx) * (1 - fy) + (T[i + fnx] * (1 - fx) + T[i + fnx + 1] * fx) * fy;
   };
   const known = (x, y) => Math.abs(x) < outX - 200 && Math.abs(y) < outY - 200;
-  const floorAt = (x, y) => (known(x, y) ? pooled(top, x, y) : surfaceAt(x, y) + O.look) + O.clear;
+  const floorAt = (x, y) => (known(x, y) ? pooled(land.dome?.up ? covered : top, x, y) : surfaceAt(x, y) + O.look) + O.clear;
   // Whether the ground may be within `room` of (x, y, z).
   const PIECE = 150;
   const nearGround = (x, y, z, room) => room > PIECE || !known(x, y) || z - room < pooled(ground, x, y);
@@ -432,6 +441,33 @@ export function makeLand(map, opts = {}) {
     return t;
   };
 
+  // The same for a base's shield (sflandraid.js domeOf) while it is up: its ball, met from either side.
+  const domeHit = (ax, ay, az, bx, by, bz, o = null) => {
+    const D = land.dome;
+    if (!D?.up) return -1;
+    const x = ax - D.x,
+      y = ay - D.y,
+      z = az - D.z,
+      dx = bx - ax,
+      dy = by - ay,
+      dz = bz - az,
+      a = dx * dx + dy * dy + dz * dz,
+      b = x * dx + y * dy + z * dz,
+      c = x * x + y * y + z * z - D.r * D.r,
+      d = b * b - a * c;
+    if (d < 0 || a < 1e-12) return -1;
+    const t = (-b - (c > 0 ? 1 : -1) * Math.sqrt(d)) / a;
+    if (t < 0 || t > 1) return -1;
+    if (o) {
+      const k = (c > 0 ? 1 : -1) / D.r;
+      o.x = (x + dx * t) * k;
+      o.y = (y + dy * t) * k;
+      o.z = (z + dz * t) * k;
+    }
+    return t;
+  };
+  const nearDome = (x, y, z, room) => !!land.dome?.up && Math.abs(Math.hypot(x - land.dome.x, y - land.dome.y, z - land.dome.z) - land.dome.r) < room;
+
   levelled();
   let lo = Infinity,
     hi = -Infinity;
@@ -457,11 +493,12 @@ export function makeLand(map, opts = {}) {
     floorAt,
     hit,
     hitGround,
+    domeHit,
     level,
     levelled,
     pads,
     // whether the ground, or anything on it, may be within `room` of (x, y, z)
-    near: (x, y, z, room) => nearGround(x, y, z, room) || !!land.things?.near(x, y, z, room),
+    near: (x, y, z, room) => nearGround(x, y, z, room) || !!land.things?.near(x, y, z, room) || nearDome(x, y, z, room),
     surfaceAt,
     objects: map.objects,
     grid: { axisX: X.axis, axisY: Y.axis, nx, ny, h, cellAt }

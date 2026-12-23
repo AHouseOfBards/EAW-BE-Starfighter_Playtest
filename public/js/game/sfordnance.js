@@ -258,6 +258,14 @@ const _coverN = { x: 0, y: 0, z: 1 };
 export function coverHit(world, x0, y0, z0, x1, y1, z1, outNormal = null) {
   // (a land map's ground first)
   let best = world.sfLand ? world.sfLand.hit(x0, y0, z0, x1, y1, z1, outNormal) : -1;
+  // (and its base's shield)
+  if (world.sfLand?.dome?.up) {
+    const t = world.sfLand.domeHit(x0, y0, z0, x1, y1, z1, outNormal && _coverN);
+    if (t >= 0 && (best < 0 || t < best)) {
+      best = t;
+      if (outNormal) Object.assign(outNormal, _coverN);
+    }
+  }
   const N = outNormal ? _coverN : null;
   const dx = x1 - x0,
     dy = y1 - y0,

@@ -78,10 +78,18 @@ function turned(shape, k, heading, pitch, roll) {
 // The first thing met from a to b: the ground, what stands on it, or one of the raid's buildings.
 function solidHit(world, near, ax, ay, az, bx, by, bz, o) {
   let best = world.sfLand.hit(ax, ay, az, bx, by, bz, o);
+  _dome = false;
+  const s = world.sfLand.domeHit(ax, ay, az, bx, by, bz, _m);
+  if (s >= 0 && (best < 0 || s < best)) {
+    best = s;
+    _dome = true;
+    Object.assign(o, _m);
+  }
   for (const u of near) {
     const t = world.meshStepNormal(u, ax, ay, az, bx, by, bz, _m);
     if (t >= 0 && (best < 0 || t < best)) {
       best = t;
+      _dome = false;
       Object.assign(o, _m);
     }
   }
@@ -89,10 +97,11 @@ function solidHit(world, near, ax, ay, az, bx, by, bz, o) {
 }
 
 const NONE = [];
-export const contact = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 1, into: 0 };
+let _dome = false; // whether solidHit's was the base's shield
+export const contact = { dome: false, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 1, into: 0 };
 // Craft `u` moves from (x0, y0, z0) to (x1, y1, z1) this step and is then turned as given. Whether it meets anything
 // solid on the way: `contact` then has where it is left, just off the surface and carried on along it, the way that
-// faces, and how squarely it flew into it (0 to 1).
+// faces, how squarely it flew into it (0 to 1), and whether it was a base's shield (`dome`).
 export function landContact(world, u, x0, y0, z0, x1, y1, z1, heading, pitch, roll) {
   const land = world.sfLand,
     shape = hullPoints(u),
@@ -110,6 +119,7 @@ export function landContact(world, u, x0, y0, z0, x1, y1, z1, heading, pitch, ro
     gz = (z1 - z0) / (step || 1);
   let met = false;
   contact.into = 0;
+  contact.dome = false;
   const meet = () => {
     const into = Math.max(0, -(gx * _n.x + gy * _n.y + gz * _n.z));
     if (!met || into > contact.into) {
@@ -121,7 +131,8 @@ export function landContact(world, u, x0, y0, z0, x1, y1, z1, heading, pitch, ro
     met = true;
   };
   for (let round = 0; round < 3; round++) {
-    let first = 2,
+    let onDome = false,
+      first = 2,
       fx = 0,
       fy = 0,
       fz = 1;
@@ -135,9 +146,11 @@ export function landContact(world, u, x0, y0, z0, x1, y1, z1, heading, pitch, ro
         fx = _n.x;
         fy = _n.y;
         fz = _n.z;
+        onDome = _dome;
       }
     }
     if (first > 1) break;
+    if (onDome) contact.dome = true;
     _n.x = fx;
     _n.y = fy;
     _n.z = fz;
@@ -166,6 +179,12 @@ export function landContact(world, u, x0, y0, z0, x1, y1, z1, heading, pitch, ro
         Object.assign(_n, _m);
       }
     }
+    const s = land.domeHit(x1, y1, z1, x1 + px, y1 + py, z1 + pz, _m);
+    if (s >= 0 && (t < 0 || s < t)) {
+      t = s;
+      contact.dome = true;
+      Object.assign(_n, _m);
+    }
     if (t < 0) continue;
     const deep = (1 - t) * Math.max(0, -(px * _n.x + py * _n.y + pz * _n.z)) + 0.1;
     meet();
@@ -188,6 +207,11 @@ export function landContact(world, u, x0, y0, z0, x1, y1, z1, heading, pitch, ro
 
 // Craft `u` has flown into the land at `speed` (into the surface, not along it).
 export function landCrash(world, u, speed) {
+  // (a base's shield destroys whatever flies into it, however it meets it)
+  if (contact.dome) {
+    if (u.fstate) u.fstate.crashSafeUntil = 0;
+    return crash(world, u, deadlySpeed(u) * 2);
+  }
   const top = (u.maxSpeed || 0) * sfCraftFlight(u.type).pace,
     deadly = Math.max(1, top * world.sfLand.opts.deadly);
   return crash(world, u, (speed * deadlySpeed(u)) / deadly);

@@ -15,6 +15,7 @@ import { Decals } from './landdecals.js';
 import { Wildlife, isAmbient } from './landlife.js';
 import { lightningState, stepLightning } from './weatherlightning.js';
 import { tendBase } from './sflandraid.js';
+import { BaseShield, shieldLook } from './sflandshield.js';
 
 const DEG = Math.PI / 180;
 // Props' own smoke and steam run within `on` of the view and stop past `off`, the `most` nearest of them; those that move
@@ -75,6 +76,7 @@ export class LandDress {
 
   async ready() {
     const { land } = this;
+    if (land.dome) this.shieldLook = await shieldLook(land.standing[0]?.faction);
     this.tables = await loadLandTables().catch(() => null);
     const s = this.tables?.scenarios.get(String(this.env?.weather || '').toUpperCase());
     if (s?.phases.length) {
@@ -173,9 +175,16 @@ export class LandDress {
     }
   }
 
-  // How each of them looks now.
-  tend() {
+  // How each of them looks now, and the shield.
+  tend(dt) {
+    const was = this.land.dome?.up;
     tendBase(this.world);
+    if (this.land.dome) {
+      this.shield ||= new BaseShield(this.land, this.root, this.shieldLook);
+      this.shield.frame(dt);
+      if (was && !this.land.dome.up && this.told) this.shieldGone();
+      this.told = true;
+    }
     for (const w of this.wrecks) {
       const { s } = w,
         // (a gun has no such models: it is gone, but for its smoke)
@@ -207,6 +216,16 @@ export class LandDress {
     }
   }
 
+  // The shield's fall: heard across the battle, and told by the pilot's officer.
+  shieldGone() {
+    const D = this.land.dome,
+      ours = this.land.standing[0]?.faction === this.world.viewer?.team?.factionName,
+      who = globalThis.game?.ui?.announcer?.();
+    this.renderer.explosion(D.x, D.y, D.z + D.r * 0.6, 160, true);
+    this.world.audio?.play?.('Unit_Star_Destroyer_Death_SFX');
+    if (who) this.world.audio?.play?.(`${who}_${ours ? '' : 'ENEMY_'}BASE_SHIELD_OFFLINE`);
+  }
+
   // Something of `size` across burns the ground at (x, y); a shot, when it has none.
   burn(x, y, size = 0) {
     if (this.land.water !== null && this.land.heightAt(x, y) < this.land.water) return;
@@ -232,7 +251,7 @@ export class LandDress {
     }
     this.marksOf.time = world.time;
     this.marks.update();
-    this.tend();
+    this.tend(dt);
     const near2 = (o, d) => (o.x - eye.x) ** 2 + (o.y - eye.y) ** 2 < d * d;
     for (const o of this.moving) if ((o.holder.visible = near2(o, NEAR.move))) o.anim.step(dt);
     if (dt > 0) {
