@@ -75,6 +75,8 @@ export const SHIP_MARKS = {
   sfVz: [HERE],
   sfYaw: [HERE],
   sfHitBy: [HERE, 'the human players who have hit it, and when'],
+  sfSkill: [HERE, "the AI skill a Flight Academy practice drone flies at, whatever its side's (sfdifficulty.js)"],
+  sfDrone: [HERE, 'a Flight Academy practice drone: it takes no targets, so it only evades (sfpilotadapter.js)'],
   // Each page's own: not sent.
   sfPiloted: [HERE, "a craft a person has flown (its loss is a pilot's death)"],
   sfAlt: [HERE, "its alternate fire: 'linked', 'ion', or null for torpedoes or missiles, worked out when first asked (sfaltfire.js)"],

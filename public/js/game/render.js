@@ -71,6 +71,7 @@ import { beginHyperFx, endHyperFx, engineFlare } from './sfhyperfx.js';
 import { drawWear } from './sfdamage.js';
 import { SfFx } from './sffx.js';
 import { HurtCraft, drawDust, gunFlash, nearBolt } from './sfflightfx.js';
+import { SHIP_FLASH, THREAD_LONG, THREAD_WIDE, threadBolt } from './sfbolts.js';
 import { drawnAs, shotLight } from './sffactions.js';
 import { isFlightView } from './sfcinecams.js';
 import { rendererMethods } from './sfrender.js';
@@ -1829,7 +1830,9 @@ export class Renderer {
     const grown = shot.vfx || 1, // (a fleet ship's shots in a Starfighter mode: sfshipscale.js)
       scale = shot.def._shotModel.scale * grown;
     const handles = [];
+    const craft = !shot.missile && shot.from?.isFighter && shot.from.world?.starfighterMode;
     for (const proxy of look.proxies) {
+      if (craft && SHIP_FLASH.test(proxy.name)) continue;
       const pose = frame => {
         const shown = shotEffectFrame(frame, shot, proxy, look, scale);
         frame.scale *= grown;
@@ -2041,8 +2044,10 @@ export class Renderer {
     });
   }
 
-  hit(x, y, z, size, file = '', minimumDetail = -1) {
+  // (`heavy`: how much larger a fleet ship's shot is drawn in a Starfighter battle, 1 for any other; its strike is as large)
+  hit(x, y, z, size, file = '', minimumDetail = -1, heavy = 1) {
     if (x === undefined || gfx.particle <= minimumDetail) return;
+    if (heavy > 1 && this.sfFx?.on) return this.sfFx.strike(x, y, z || 0, heavy, false);
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
       this.fxParticles.burst(file, x, y, z);
       return;
@@ -2054,8 +2059,9 @@ export class Renderer {
     }
   }
 
-  shieldHit(x, y, z, target, file = '', minimumDetail = -1) {
+  shieldHit(x, y, z, target, file = '', minimumDetail = -1, heavy = 1) {
     if (x === undefined || gfx.particle <= minimumDetail) return;
+    if (heavy > 1 && this.sfFx?.on) return this.sfFx.strike(x, y, z || 0, heavy, true);
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
       this.fxParticles.burst(file, x, y, z);
       return;
@@ -2323,6 +2329,7 @@ export class Renderer {
     const laser = (p, inv) => {
       // (a laser's width grows with its depth by up to 1 + its batch's zScale: laser.js)
       if (cullShots && !shotShown(p.x, p.y, p.z, p.length + p.width * laserGrow)) return;
+      if (world?.starfighterMode && !p.missile) return this.sfShot(p, inv, p.from && p.from === flown);
       const L = LaserBatch.lookOf(world?.starfighterMode ? drawnAs(p) : p.def);
       bolt(p, inv, L.kite ? kites : pills, L);
     };
@@ -2439,6 +2446,12 @@ export class Renderer {
         const own = !!(world.starfighterMode && look?.parts.length) && !p.missile && this.chase?.inCockpit && p.from && p.from.id === world.possessedEntityId;
         // (a mod's starfighter torpedo model is a dark ball its particles glow around, which would hide the glow below)
         const craftOrdnance = !!(p.missile && world?.starfighterMode && !p.hidden && p.from?.isFighter);
+        // (a mod's craft bolt too thin to be seen from another craft is drawn as the base game's is: sfbolts.js)
+        if (look && !p.missile && world.starfighterMode && p.from?.isFighter && threadBolt(P, look)) {
+          p.fxs = NO_FX;
+          if (!cullShots || shotShown(p.x, p.y, p.z, p.length)) this.sfShot(p, inv, p.from === flown, p.width * THREAD_WIDE, p.length * THREAD_LONG);
+          continue;
+        }
         if (look) {
           if (p.fxs === null) {
             startShotIdle(p, p.def, look);
@@ -2545,7 +2558,11 @@ export class Renderer {
               )
                 continue;
             }
-            const L = tint || LaserBatch.lookOf(P);
+            if (!tint) {
+              this.farShot(P, x, y, z, f[k + 11], f[k + 12], f[k + 13], l, w, a);
+              continue;
+            }
+            const L = tint;
             (L.kite ? kites : pills).add(x, y, z, f[k + 11], f[k + 12], f[k + 13], l, w, L);
           }
         }

@@ -4,6 +4,7 @@
 //
 // The sheet's red is how hot (or how lit) a point of the shape is, its green how thick it is there.
 import * as THREE from 'three';
+import { ShipBolts } from './sfbolts.js';
 import { CELL } from './sffxcells.js';
 
 const SIDE = 192, // a cell's side, in texture pixels
@@ -127,9 +128,9 @@ const VERT = `attribute vec4 fxAt; attribute vec4 fxTint; attribute vec4 fxShape
 const FRAG = `uniform sampler2D map; varying vec2 vUv; varying vec4 vTint; varying float vSolid;
   void main() {
     vec4 t = texture2D(map, vUv);
-    float a = clamp(t.g * vTint.a, 0.0, 1.0), hot = clamp((0.88 - vSolid) * 20.0, 0.0, 1.0) * t.r * t.r * t.r;
+    float a = clamp(t.g * vTint.a, 0.0, 1.0), hot = clamp((0.88 - vSolid) * 20.0, 0.0, 1.0) * step(0.0, vSolid) * t.r * t.r * t.r;
     vec3 c = vTint.rgb * (0.3 + 0.9 * t.r) + vec3(1.0, 0.72, 0.36) * hot;
-    gl_FragColor = vec4(c * a, a * vSolid); }`;
+    gl_FragColor = vec4(c * a, a * max(0.0, vSolid)); }`;
 
 const ATTRS = ['fxAt', 'fxTint', 'fxShape', 'fxAxis'];
 export class FxBatch {
@@ -169,7 +170,7 @@ export class FxBatch {
     this.count = 0;
   }
   // Shape `cell` at (x, y, z), `size` its half width, `tall` times as long as wide, turned `spin`. `solid` 0 only adds
-  // light, 1 hides what is behind it (from 0.88 up it has no white heat of its own). (ax, ay, az): with `how` 1 its long side lies along that way, with 2 it lies flat on
+  // light, 1 hides what is behind it (from 0.88 up it has no white heat of its own; below 0 it only adds light, and has none either). (ax, ay, az): with `how` 1 its long side lies along that way, with 2 it lies flat on
   // a surface that faces that way.
   add(x, y, z, size, r, g, b, a, cell, spin = 0, tall = 1, solid = 0, how = 0, ax = 0, ay = 0, az = 0) {
     if (this.count >= this.max) return;
@@ -206,7 +207,9 @@ export class FxBatch {
 
 const TAU = Math.PI * 2,
   PX = 0.00075, // a pixel, about this many units per unit of distance
-  BLASTS = 40; // the most blasts drawn at once
+  BLASTS = 40, // the most blasts drawn at once
+  STRIKES = 160; // and the most strikes
+const STRIKE = { hull: 13, shield: 10 }; // how large a strike is (units, for a shot drawn at the game's own size)
 const mix = (a, b, k) => a + (b - a) * k;
 
 // The smoke and the fire of the frame, and the blasts under way.
@@ -218,8 +221,10 @@ export class SfFx {
     // (smoke under fire: a flame shows through the smoke of the one before it)
     this.smoke = new FxBatch(5000, map, 4.6);
     this.fire = new FxBatch(6000, map, 5.1);
-    scene.add(this.smoke.mesh, this.fire.mesh);
+    this.bolts = new ShipBolts(4000);
+    scene.add(this.smoke.mesh, this.fire.mesh, this.bolts.mesh);
     this.blasts = [];
+    this.strikes = [];
   }
   begin() {
     this.on = true;
@@ -228,6 +233,7 @@ export class SfFx {
   clear() {
     this.smoke.begin();
     this.fire.begin();
+    this.bolts.begin();
   }
   // A blast `size` across at (x, y, z): a flash, a ball of fire that swells fast, slows and cools to smoke, sparks, and
   // for a `big` one plates thrown clear and a thin front running out ahead.
@@ -245,6 +251,67 @@ export class SfFx {
       if (px > 1) this.drawBlast(b, px);
     }
     this.blasts.length = n;
+    n = 0;
+    for (const b of this.strikes) {
+      b.age += dt;
+      if (b.age >= b.life) continue;
+      this.strikes[n++] = b;
+      const px = b.size / Math.max(1, Math.hypot(b.x - eye.x, b.y - eye.y, b.z - eye.z) * PX);
+      if (px > 1) this.drawStrike(b, px, eye);
+    }
+    this.strikes.length = n;
+  }
+  // A big ship's shot landing at (x, y, z), `heavy` times the game's own size: on the hull a flash, a burst of fire and
+  // sparks; on the shield a flat blue splash that spreads over it.
+  strike(x, y, z, heavy, shield) {
+    if (this.strikes.length >= STRIKES) this.strikes.shift();
+    this.strikes.push({ x, y, z, shield, size: heavy * (shield ? STRIKE.shield : STRIKE.hull), age: 0, seed: (Math.random() * 1e6) | 0, life: shield ? 0.45 : 0.9 });
+  }
+  drawStrike(b, px, eye) {
+    // (a little toward the eye, or the hull it lies on would hide half of it)
+    const { size, seed, age, life } = b,
+      near = (size * 0.8) / Math.max(size, Math.hypot(eye.x - b.x, eye.y - b.y, eye.z - b.z)),
+      x = b.x + (eye.x - b.x) * near,
+      y = b.y + (eye.y - b.y) * near,
+      z = b.z + (eye.z - b.z) * near,
+      { fire, smoke } = this,
+      t = age / life,
+      spin = grain(1, 1, seed) * TAU;
+    if (b.shield) {
+      const out = 1 - (1 - t) ** 3;
+      if (age < 0.1) fire.add(x, y, z, size * 0.5, 0.8, 0.95, 1.2, 1 - age / 0.1, CELL.ball + (seed & 3), spin);
+      fire.add(x, y, z, size * (0.4 + 0.8 * out), 0.22, 0.5, 1, 0.65 * (1 - t) ** 1.5, CELL.ball + ((seed + 1) & 3), spin, 1, -1);
+      if (px > 5) fire.add(x, y, z, size * (0.4 + 1.1 * out), 0.2, 0.5, 1, 0.45 * (1 - t), CELL.ring, spin, 1, -1);
+      return;
+    }
+    if (age < 0.09) fire.add(x, y, z, size * 0.9, 1.5, 1.25, 0.9, 1 - age / 0.09, CELL.ball + (seed & 3), spin);
+    const puffs = px > 8 ? 5 : 2;
+    for (let i = 0; i < puffs; i++) {
+      const a = grain(i, 2, seed) * TAU,
+        u = grain(i, 3, seed) * 2 - 1,
+        w = Math.sqrt(1 - u * u),
+        far = size * (0.15 + 0.6 * grain(i, 4, seed)) * (1 - Math.exp(-age * 7)),
+        s = size * (0.3 + 0.25 * grain(i, 5, seed)) * (0.6 + 0.7 * t),
+        burn = (1 - step(0.15, 0.55, t)) * Math.min(1, age * 25),
+        px1 = x + Math.cos(a) * w * far,
+        py1 = y + Math.sin(a) * w * far,
+        pz1 = z + u * far;
+      const thick = 0.7 * step(0.1, 0.35, t) * (1 - step(0.4, 1, t));
+      if (thick > 0.01 && px > 4) smoke.add(px1, py1, pz1, s * 1.3, 0.3, 0.25, 0.21, thick, CELL.smoke + (i & 3), spin + i, 1, 0.9);
+      if (burn > 0.01) fire.add(px1, py1, pz1, s, 0.95, mix(0.5, 0.2, t * 1.6), mix(0.17, 0.04, t * 1.6), burn, CELL.ball + ((i + seed) & 3), spin + i * 2, 1, 0.8);
+    }
+    if (px < 8) return;
+    for (let i = 0; i < 7; i++) {
+      const q = age / (life * (0.4 + 0.5 * grain(i, 6, seed)));
+      if (q >= 1) continue;
+      const a = grain(i, 7, seed) * TAU,
+        u = grain(i, 8, seed) * 2 - 1,
+        w = Math.sqrt(1 - u * u),
+        dx = Math.cos(a) * w,
+        dy = Math.sin(a) * w,
+        far = size * (0.8 + 1.6 * grain(i, 9, seed)) * (1 - Math.exp(-age * 5));
+      fire.add(x + dx * far, y + dy * far, z + u * far, size * 0.03, 1, 0.6, 0.25, 1.4 * (1 - q), CELL.spark, 0, 2 + 5 * (1 - q), 0, 1, dx, dy, u);
+    }
   }
   drawBlast(b, px) {
     const { x, y, z, size, seed, age, life, big } = b,
@@ -252,7 +319,10 @@ export class SfFx {
       t = age / life,
       swell = 1 - Math.exp(-age * 4.5),
       near = px > 14,
-      puffs = near ? (big ? 14 : 9) : 4;
+      // (a great blast is many small balls of fire, not a few stretched ones)
+      great = near && size > 220,
+      fine = great ? 0.62 : 1,
+      puffs = great ? 32 : near ? (big ? 14 : 9) : 4;
     // the flash
     if (age < 0.16) {
       const k = 1 - age / 0.16;
@@ -263,13 +333,13 @@ export class SfFx {
       const a = grain(i, 1, seed) * TAU,
         u = grain(i, 2, seed) * 2 - 1,
         w = Math.sqrt(1 - u * u),
-        far = size * (0.25 + 0.85 * grain(i, 3, seed)) * swell,
+        far = size * (0.25 + (great ? 1 : 0.85) * grain(i, 3, seed)) * swell,
         px1 = x + Math.cos(a) * w * far,
         py1 = y + Math.sin(a) * w * far,
         pz1 = z + u * far,
         // (each folds over at its own pace, and some burn out sooner)
         q = Math.min(1, t * (0.8 + 0.9 * grain(i, 4, seed))),
-        s = size * (0.3 + 0.3 * grain(i, 5, seed)) * (0.45 + 0.75 * swell + 0.35 * t),
+        s = size * fine * (0.3 + 0.3 * grain(i, 5, seed)) * (0.45 + 0.75 * swell + 0.35 * t),
         spin = grain(i, 6, seed) * TAU + (grain(i, 7, seed) - 0.5) * 1.2 * age,
         burn = (1 - step(0.18, 0.62, q)) * Math.min(1, age * 14);
       // smoke: comes up as the fire dies, brown at first, then grey
@@ -306,5 +376,6 @@ export class SfFx {
   end() {
     this.smoke.end();
     this.fire.end();
+    this.bolts.end();
   }
 }

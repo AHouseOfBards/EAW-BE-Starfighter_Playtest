@@ -163,7 +163,7 @@ class Bridge {
     c.pilotable = !!st;
     c.flown = w.isPossessed ? w.isPossessed(u) : !!(w.possessedEntityId && u.id === w.possessedEntityId);
     c.cloaked = !!u.cloaked;
-    c.withdrawing = !!u.retreatFlight;
+    c.withdrawing = !!(u.retreatFlight || u.sfDrone); // (a practice drone takes no targets either: sfacademy.js)
     c.maxSpeed = u.maxSpeed;
     c.turnRate = u.turnRate;
     c.health = (u.health ?? u.hp ?? 0) + (u.shield || 0);

@@ -49,6 +49,16 @@ export function sfGunReach(name) {
   return sat > 0 ? Math.max(1, GUN_HEARD / sat) : 1;
 }
 
+// How deep a ship's gun sounds for the ship's size, as a share of its sound's own pitch. Only for the sounds the base game
+// (and most mods) give every ship alike: one turbolaser is heard from a gunboat and from a Super Star Destroyer. A sound
+// a mod made for one ship or one size of gun stays as it is.
+const SHARED = /^UNIT_(TURBO|ION|UNDERWORLD_TURBO|UNDERWORLD_ION|(REBEL|EMPIRE|UNDERWORLD|PIRATE)_SHIP_LASER(_CANNON)?)_FIRE$/i;
+const FRIGATE = 120; // half the length of a ship heard as the sound was made
+export function sfGunPitch(ship, name) {
+  if (!ship || ship.isFighter || !(ship.hitA > 0) || !SHARED.test(String(name || '').trim())) return 1;
+  return Math.max(0.7, Math.min(1.12, 1 - Math.log2(ship.hitA / FRIGATE) * 0.09));
+}
+
 // A side's own lines for winning and losing, by identity, where its faction borrows another side's announcer.
 const OWN_END = {
   CIS: ['CIS_Battle_Victory', 'CIS_Battle_Lost'],
