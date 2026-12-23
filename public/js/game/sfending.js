@@ -208,7 +208,8 @@ export const endingMethods = {
     };
     if (gone.length) leave(cmd(gone[gone.length - 1]) ? gone.pop() : clear(), 15.8, 'final');
     if (onTime && gone.length > 1) leave(clear(), 12.4, 'late');
-    if (gone.length) leave(clear(), 9.2, 'runner');
+    // (one that goes slowly through a portal is watched until it is gone)
+    if (gone.length) leave(clear(), travelOf().slow ? 10.3 : 9.2, 'runner');
     gone.forEach((u, k) => leave(u, when(k, gone.length, 5, 12), 'gone'));
     // Their starfighters jump out a squadron at a time, the pilots' own last.
     const squads = this.world.squads.filter(q => !q.dead && q.player?.team === loseSt.team);

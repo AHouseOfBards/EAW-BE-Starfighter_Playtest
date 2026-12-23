@@ -686,7 +686,7 @@ export function endingBeats(world, { won, team, acts, flown = null }) {
       () => any(o)
     ]));
   if (won)
-    add('running', 7, o => firstOf([...leaving.filter(a => a.at > 7.6 && a.at < 10).map(a => () => here(a.unit) && planShot(world, a.unit, ['left', 'headon', 'tele'], { ...o, leaves: true })), () => any(o)]));
+    add('running', 7, o => firstOf([...leaving.filter(a => a.at > 7.6 && a.at < 10.5).map(a => () => here(a.unit) && planShot(world, a.unit, ['left', 'headon', 'tele'], { ...o, leaves: true })), () => any(o)]));
   else
     add('enemy', 7, o =>
       firstOf([
