@@ -128,7 +128,7 @@ function placesOf(land, busy, army) {
       add('paving', 0, px, py, 90 * q, 60);
       if (army.length && u(90 + q) < 0.72) {
         const n = u(94 + q),
-          wide = Math.max(30, 0.9 * army[Math.floor(n * army.length)].long),
+          wide = Math.max(30, 1.15 * army[Math.floor(n * army.length)].long),
           m = Math.min(2 + Math.floor(u(98 + q) * 2), 1 + Math.floor(100 / wide)),
           face = 90 * Math.floor(u(102 + q) * 4),
           c = Math.cos((face * Math.PI) / 180),
