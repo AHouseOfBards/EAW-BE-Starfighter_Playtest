@@ -186,22 +186,22 @@ export class SunShadows {
     this.still = [];
     this.units = new Map(); // by geometry: the parts of craft and buildings
     this.parts = new WeakMap(); // each unit's meshes that throw a shadow
-    const add = (mesh, ball) => {
-      mesh.matrixAutoUpdate = false;
-      mesh.frustumCulled = false;
-      mesh.visible = false;
-      this.scene.add(mesh);
-      this.still.push({ mesh, ball });
-    };
-    for (const m of ground.children) {
-      // (the hills well past the battle's edge throw none: they are where the shadow map ends, which would cut theirs off
-      // in a dark blot with straight sides)
-      const { center: c, radius } = m.geometry.boundingSphere;
-      if (Math.max(Math.abs(c.x) - land.halfX, Math.abs(c.y) - land.halfY) - Math.min(radius, 900) * 0.7 > 700) continue;
-      add(new THREE.Mesh(m.geometry, this.depth), m.geometry.boundingSphere);
-    }
+    for (const m of ground.children) this.add(new THREE.Mesh(m.geometry, this.depth), m.geometry.boundingSphere);
+    this.stand(tiles);
+  }
+
+  add(mesh, ball) {
+    mesh.matrixAutoUpdate = false;
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    this.scene.add(mesh);
+    this.still.push({ mesh, ball });
+  }
+
+  // `tiles` of what stands on the ground throw one too, all but those lower than `low`.
+  stand(tiles, low = LOW) {
     for (const t of tiles) {
-      if (t.tall < LOW) continue;
+      if (t.tall < low) continue;
       for (const o of t.meshes) {
         const m = o.material;
         // (grass would lay thin dark streaks across the ground it stands in)
@@ -210,7 +210,7 @@ export class SunShadows {
         // (leaves keep their holes: only a solid one has a plain twin)
         const im = new THREE.InstancedMesh(o.geometry, depthMaterial(m) || m, o.count);
         im.instanceMatrix = o.instanceMatrix;
-        add(im, o.boundingSphere);
+        this.add(im, o.boundingSphere);
       }
     }
   }

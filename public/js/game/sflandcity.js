@@ -69,7 +69,7 @@ export const isWild = T => /rock|bush|cover|pine|tree|grass|_mnt_/i.test(T.name)
 
 const unit = (a, b) => (noise(a * 1.37 + 5.13, b * 1.91 - 3.71) + 1) / 2;
 // (one of a kind for whole numbers, evenly spread from 0 to 1)
-const pick = (a, b, k = 0) => {
+export const pick = (a, b, k = 0) => {
   let h = Math.imul(Math.round(a), 374761393) ^ Math.imul(Math.round(b), 668265263) ^ Math.imul(k + 11, 1442695041);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   h = Math.imul(h ^ (h >>> 16), 2246822519);
@@ -468,7 +468,7 @@ export function buildingsOf(land, modelOf) {
     const kind = odds < 1.25 * T - 0.12 ? 'tower' : odds < 1.5 * T + 0.3 ? 'middle' : 'low';
     if (kind === 'low') {
       if (!far && u(14) < 0.14 && least > 110) {
-        const z = put(STEP, x, y, g, w, d, 16, turn, tint, far);
+        const z = put(STEP, x, y, g, w, d, 12, turn, tint, far);
         tower(DOMES[u(5) < 0.6 ? 0 : 1], x, y, z - 1, least * (u(5) < 0.6 ? 0.56 : 0.4), least * 0.94, turn, tint, far);
         return;
       }
@@ -492,12 +492,12 @@ export function buildingsOf(land, modelOf) {
         if (!far || h > 160) fill(far ? 0 : (k + 1 + Math.floor(u(9) * 2)) % 3, x, y, z - 1, w * in_, d * in_, h - low + 20, turn + 1, tint, far);
         return;
       }
-      const z = u(7) < 0.35 ? put(STEP, x, y, g, w, d, 18, turn, tint, far) : fill(kindOf(x0, y0, x1, y1, u(8)), x, y, g, w, d, 28 + 34 * u(10), turn, tint, far),
+      const z = u(7) < 0.35 ? put(STEP, x, y, g, w, d, 12, turn, tint, far) : fill(kindOf(x0, y0, x1, y1, u(8)), x, y, g, w, d, 28 + 34 * u(10), turn, tint, far),
         file = MIDDLE[Math.floor(u(9) * MIDDLE.length)];
       tower(file, x, y, z - 1, h, least * 0.88, turn, tint, far);
       return;
     }
-    const z = !far && u(5) < 0.25 ? put(STEP, x, y, g, w, d, 20, turn, tint, far) : fill(far ? 0 : kindOf(x0, y0, x1, y1, u(10)), x, y, g, w, d, 36 + 52 * u(6), turn, tint, far),
+    const z = !far && u(5) < 0.25 ? put(STEP, x, y, g, w, d, 12, turn, tint, far) : fill(far ? 0 : kindOf(x0, y0, x1, y1, u(10)), x, y, g, w, d, 36 + 52 * u(6), turn, tint, far),
       h = 150 + 330 * T ** 1.4 * (0.62 + 0.6 * u(7)) + 40 * u(8),
       q = Math.floor(u(9) * TOWERS.length),
       wide = wideAt(TOWERS[q], h, least * 0.92),
@@ -557,7 +557,7 @@ export function buildingsOf(land, modelOf) {
         d = y1 - y0 - 2 * E,
         s = Math.min(w, d);
       if (pick(i, j, 2) < 0.045 && (far || open(x0, y0, x1, y1)) && !(land.standing || []).some(q => Math.hypot(q.x - x, q.y - y) < 1100)) {
-        const z = put(STEP, x, y, land.heightAt(x, y) - 2, w, d, 22, 0, [1, 1, 1], far);
+        const z = put(STEP, x, y, land.heightAt(x, y) - 2, w, d, 12, 0, [1, 1, 1], far);
         if (T < 0.3 && pick(i, j, 3) < 0.6) tower(DOMES[0], x, y, z - 1, s * 0.6, s * 0.94, Math.floor(pick(i, j, 4) * 4), null, far);
         else tower(GREAT[pick(i, j, 3) < 0.5 ? 0 : 1], x, y, z - 1, s * (1 + 0.35 * T), s * 0.94, Math.floor(pick(i, j, 4) * 4), null, far);
         continue;

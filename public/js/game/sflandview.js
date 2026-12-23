@@ -13,6 +13,7 @@ import { LandShadows, SunShadows } from './sflandshadow.js';
 import { LandDress } from './sflanddress.js';
 import { isTower } from './sflandcity.js';
 import { LandFight } from './sflandfight.js';
+import { dressStreets } from './sflandstreets.js';
 import { landWater } from './sflandwater.js';
 import { bloomsOf, cardsOf, grassOf, groundUnder, snowOf, tuftsOf } from './sflandtufts.js';
 import { fillGround } from './sflandtex.js';
@@ -295,7 +296,7 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
   for (const o of things) {
     // (one that moves is drawn by itself: sflanddress.js)
     if (o.moves) continue;
-    if (!models.has(o.file)) models.set(o.file, await loadModel(o.file).catch(() => null));
+    if (!models.has(o.file)) models.set(o.file, await loadModel(o.file, o.colour ? { teamColor: o.colour } : undefined).catch(() => null));
     const inst = models.get(o.file);
     if (!inst) continue;
     // (nothing flowers in the snow; none of these is solid)
@@ -462,11 +463,20 @@ export async function layLandView(renderer, world) {
       fight.draw(fx, dt, eye);
     };
   }
-  const drawn = kick.draw;
-  kick.draw = function (w, fx, dt, eye) {
-    drawn.call(this, w, fx, dt, eye);
-    dress.burning(fx, eye);
-  };
+  // (a city's streets, clear of that)
+  const holds = land.standing?.[0]?.faction,
+    streets = land.city ? await dressStreets(land, (fight?.scenes || []).map(s => ({ ...s, r: s.kind === 'fight' ? 190 : 110 })), fight?.sides?.find(s => s.faction === holds)?.low) : null,
+    street = streets && (await propsOf(land, streets.list));
+  if (street) {
+    root.add(street);
+    for (const t of street.userData.tiles) t.far = t.type.far;
+    for (const t of streets.under) root.add(...t.meshes);
+    sunlight.stand(street.userData.tiles, 3);
+    if (fight) {
+      fight.fires.push(...streets.fires);
+      fight.burns = [...(fight.burns || []), ...streets.fires.map(f => [f.x, f.y, 40])];
+    }
+  }
   const black = document.createElement('div');
   black.style.cssText = 'position:fixed;inset:0;background:#000;pointer-events:none;z-index:49;opacity:0;display:none';
   document.body.append(black);
@@ -490,6 +500,7 @@ export async function layLandView(renderer, world) {
     kick,
     fight,
     dress,
+    street,
     counts: props.userData.counts,
     frame(dt, r) {
       for (const f of ticks) f(dt);
@@ -506,7 +517,7 @@ export async function layLandView(renderer, world) {
       material.uniforms.detail.value = 1;
       if (renderer.chase) renderer.chase.overLand = true;
       const eye = renderer.camera.position;
-      for (const t of [...props.userData.tiles, ...(plain?.userData.tiles || []), ...(skyline?.userData.tiles || [])]) {
+      for (const t of [...props.userData.tiles, ...(plain?.userData.tiles || []), ...(street?.userData.tiles || []), ...(streets?.under || []), ...(skyline?.userData.tiles || [])]) {
         const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7,
           on = d < t.far && d >= (t.near ?? -Infinity);
         for (const o of t.meshes) {

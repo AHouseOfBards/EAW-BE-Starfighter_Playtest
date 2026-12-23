@@ -170,7 +170,7 @@ function placesOf(land, modelOf) {
 
 // A model's place as a matrix (column by column, as three.js has them) and its inverse: turned a quarter, rolled,
 // pitched and headed as the map says, at its size.
-function placed(o) {
+export function placed(o) {
   const [rx, ry, rz] = o.rot.map(a => a * DEG),
     a = Math.cos(rx),
     b = Math.sin(rx),
