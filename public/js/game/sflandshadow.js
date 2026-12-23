@@ -193,7 +193,13 @@ export class SunShadows {
       this.scene.add(mesh);
       this.still.push({ mesh, ball });
     };
-    for (const m of ground.children) add(new THREE.Mesh(m.geometry, this.depth), m.geometry.boundingSphere);
+    for (const m of ground.children) {
+      // (the hills well past the battle's edge throw none: they are where the shadow map ends, which would cut theirs off
+      // in a dark blot with straight sides)
+      const { center: c, radius } = m.geometry.boundingSphere;
+      if (Math.max(Math.abs(c.x) - land.halfX, Math.abs(c.y) - land.halfY) - Math.min(radius, 900) * 0.7 > 700) continue;
+      add(new THREE.Mesh(m.geometry, this.depth), m.geometry.boundingSphere);
+    }
     for (const t of tiles) {
       if (t.tall < LOW) continue;
       for (const o of t.meshes) {
