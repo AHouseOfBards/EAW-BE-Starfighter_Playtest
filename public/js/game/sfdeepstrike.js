@@ -221,17 +221,17 @@ const DS_MOD = {
   },
   // Humanity's Retaliation: its Starbases and Covenant convoy (warships, not freighters) carry many guns
   '1886416517': {
-    tickets: 27,
-    stationTickets: 33,
+    tickets: 35,
+    stationTickets: 36,
     convoyTickets: 80,
     attackers: {
-      COVENANT: { tickets: 22, convoyTickets: 56 },
-      UNSC: { stationTickets: 19, convoyTickets: 111, intercept: 1, stationGuns: 0.05 }
+      COVENANT: { stationTickets: 57, convoyTickets: 56, flagshipGuns: 0.28 },
+      UNSC: { convoyTickets: 111, intercept: 1, stationGuns: 0.085, strike: { station: 0.33 } }
     },
     gunsScale: 0.15,
     escortGuns: 0.1,
     intercept: 1.2,
-    strike: { cruiser: 0.9, escort: 1.5, transport: 1.6, systems: 0.9, stationSystems: 1.6, capital: 0.9, station: 0.6 }
+    strike: { cruiser: 0.9, escort: 1.5, transport: 1.6, systems: 0.9, stationSystems: 1.6, capital: 0.36, station: 0.44 }
   }
 };
 function dsTune() {
