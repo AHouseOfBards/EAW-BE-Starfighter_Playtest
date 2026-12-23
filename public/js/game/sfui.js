@@ -862,7 +862,8 @@ export const uiMethods = ({ rideFrac }) => ({
         }
         c.scene?.end();
         this.sfCutscene = null;
-        this.r.cameraOverride = null;
+        // (the pilot's own jump takes the view on the next frame: the battle must not be seen from above for one frame)
+        if (!lead?.hyper) this.r.cameraOverride = null;
       }
     } else if (lead && lead.hyper) {
       const isCockpit = (this.flightInput?.cameraMode || 'chase') === 'cockpit';

@@ -242,8 +242,8 @@ const F = {
   ],
   // Beside a starfighter, near enough to see the pilot's craft: ahead of it looking back, or behind it looking on.
   wing: (w, h, s) => [
-    { ride: true, a: [4.6, s * 3.6, 0.9], b: [2.6, s * 4.6, 1.3], la: [0, 0, 0], lb: [-0.4, 0, 0], fov: [40, 38], craft: true },
-    { ride: true, a: [-6.5, s * 3.2, 1.9], b: [-4.6, s * 3.8, 1.5], la: [2.5, 0, 0], lb: [3, 0, 0], fov: [46, 44], craft: true }
+    { ride: true, a: [3.5, s * 2.7, 0.7], b: [2.0, s * 3.5, 1.0], la: [0, 0, 0], lb: [-0.4, 0, 0], fov: [40, 38], craft: true },
+    { ride: true, a: [-5.0, s * 2.5, 1.5], b: [-3.6, s * 3.0, 1.2], la: [2.5, 0, 0], lb: [3, 0, 0], fov: [46, 44], craft: true }
   ]
 };
 export const FAMILIES = Object.keys(F);
@@ -401,7 +401,7 @@ export function judge(world, shot, all, aspect = 16 / 9, sun = null) {
         big = o.b.A / Math.max(1, D);
       // (a hull nearer than the subject, large in the picture, takes the eye from it; the battle beyond it is good)
       if (inView && D < d0 && big > 0.12 && o.u !== shot.to) score -= 0.8 + big;
-      else if (inView && D > d0 && big > 0.03) score += shot.craft ? 0.1 + big * 0.6 : 0.04;
+      else if (inView && D > d0 && big > 0.03) score += !shot.craft ? 0.04 : big > 0.3 ? -0.5 : 0.1 + big * 0.6; // (nor may a hull behind a starfighter fill the picture)
     }
     if (!there) continue;
     // the subject's size and place in the picture
