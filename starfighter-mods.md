@@ -551,6 +551,10 @@ these:
 - an ion-only craft (`sfIonOnly()`) against a bare hull. It fires a laser as its main gun and ion as alternate fire;
 - a hero gunship flown by the AI: its guns must be able to aim.
 
+On Easy and Medium, an enemy chased by a person stays ahead at the pilot's own pace in long slow turns (`chaseGap` and the
+other `chase` values in `sfdifficulty.js`). A mod needs nothing set up. **Check:** you can catch and hit each enemy craft
+from the slowest Hangar craft.
+
 ### Torpedoes and missiles
 
 - **The profile decides what a craft carries**, not the mod's hardpoints. FotR's Tri-fighter has a launcher and

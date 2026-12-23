@@ -131,7 +131,11 @@ assert(target.health >= target.maxHealth * 0.5 - 1e-6, "the target ship's hull s
 const drone = sf.academySpawnDrone();
 assert(drone && drone.isFighter && drone.holdFire, 'the drone is a fighter that holds its fire');
 assert.equal(w.units.filter(u => !u.dead && u.isFighter && u.player?.team === t1).length, 1, 'and it is alone');
-step(30 * 5);
+// (mended as it flies: chased, it stays in front of the pilot, and the pilot and its wingmen can shoot it down in this time)
+for (let i = 0; i < 30 * 5; i++) {
+  drone.health = drone.maxHealth;
+  step(1);
+}
 assert(!drone.dead && Math.hypot(drone.x - target.x, drone.y - target.y) < 4000, 'it stays round the target ship');
 w.kill?.(drone) ?? (drone.dead = true);
 drone.dead = true;
