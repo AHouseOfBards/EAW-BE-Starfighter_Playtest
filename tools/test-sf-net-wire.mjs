@@ -110,7 +110,7 @@ console.warn = (...a) => warned.push(a.join(' '));
       'sfFlownIn'
     ],
     setup: ['sfNetPlayers', 'sfOptions'],
-    render: ['sfBackdropOf', 'sfBackdrop', 'sfBackdropArt', 'sfBackdropBall', 'sfBackdropLink', 'sfBackdropAt', 'sfScarFires', 'sfFx', 'sfLandView', 'sfKick']
+    render: ['sfBackdropOf', 'sfBackdrop', 'sfBackdropArt', 'sfBackdropBall', 'sfBackdropLink', 'sfBackdropAt', 'sfBackdropBlasts', 'sfScarFires', 'sfFx', 'sfLandView', 'sfKick']
   };
   const known = new Set([...Object.keys(SHIP_MARKS), ...Object.values(elsewhere).flat()]),
     set = new Map(),

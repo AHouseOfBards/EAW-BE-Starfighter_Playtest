@@ -87,7 +87,10 @@ export function paint(c, x, y, out = [0, 0]) {
   return out;
 }
 
-function sheet() {
+let sheetMade = null;
+// (one picture for every batch)
+const sheet = () => (sheetMade ||= paintSheet());
+function paintSheet() {
   const data = new Uint8Array(SHEET * SHEET * 4),
     p = [0, 0];
   for (let c = 0; c < 16; c++)
@@ -211,6 +214,37 @@ const TAU = Math.PI * 2,
   STRIKES = 160; // and the most strikes
 const STRIKE = { hull: 13, shield: 10 }; // how large a strike is (units, for a shot drawn at the game's own size)
 const mix = (a, b, k) => a + (b - a) * k;
+
+// The fire and smoke of the explosions in the battle beyond (sfbackdrop.js `booms`), which is drawn on a layer of its own.
+export class FarBlasts {
+  constructor(scene, layer) {
+    const map = sheet();
+    this.smoke = new FxBatch(1200, map, 4.6);
+    this.fire = new FxBatch(1200, map, 5.1);
+    this.meshes = [this.smoke.mesh, this.fire.mesh];
+    for (const m of this.meshes) {
+      m.layers.set(layer);
+      scene.add(m);
+    }
+  }
+  draw(booms, eye) {
+    this.smoke.begin();
+    this.fire.begin();
+    for (const b of booms) {
+      const px = b.size / Math.max(1, Math.hypot(b.x - eye.x, b.y - eye.y, b.z - eye.z) * PX);
+      if (px > 0.7) SfFx.prototype.drawBlast.call(this, b, px);
+    }
+    this.smoke.end();
+    this.fire.end();
+  }
+  dispose(scene) {
+    for (const m of this.meshes) {
+      scene.remove(m);
+      m.geometry.dispose();
+      m.material.dispose();
+    }
+  }
+}
 
 // The smoke and the fire of the frame, and the blasts under way.
 export class SfFx {
