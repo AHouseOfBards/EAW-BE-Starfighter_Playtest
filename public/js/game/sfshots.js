@@ -400,7 +400,7 @@ export function judge(world, shot, all, aspect = 16 / 9, sun = null) {
       const inView = _v.d > 0 && Math.abs(_v.x) < 1.05 && Math.abs(_v.y) < 1.05,
         big = o.b.A / Math.max(1, D);
       // (a hull nearer than the subject, large in the picture, takes the eye from it; the battle beyond it is good)
-      if (inView && D < d0 && big > 0.12 && o.u !== shot.to) score -= 0.8 + big;
+      if (inView && D < d0 && big > 0.12 && o.u !== shot.to) score -= (0.8 + big) * (Math.abs(_v.x) < 0.45 && Math.abs(_v.y) < 0.6 ? 2 : 1);
       else if (inView && D > d0 && big > 0.03) score += !shot.craft ? 0.04 : big > 0.3 ? -0.5 : 0.1 + big * 0.6; // (nor may a hull behind a starfighter fill the picture)
     }
     if (!there) continue;
