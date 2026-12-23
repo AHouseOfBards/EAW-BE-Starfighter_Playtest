@@ -48,6 +48,10 @@ export function followPilot(game) {
     seed = (game.setup?.seed ?? 0) >>> 0,
     B = {
       game,
+      // (a game that has been left has none of these any more)
+      world: game.world,
+      mode,
+      human: game.human,
       practice,
       done: false,
       facts: {
@@ -71,16 +75,16 @@ export function followPilot(game) {
   globalThis.addEventListener?.('pagehide', B.hide);
 }
 
-const tallyNow = B => (B.practice ? B.game.world.starfighterMode?.academyScore : heard.get(B.game) || tallyOf(B.game.world.starfighterMode, B.game.human));
+const tallyNow = B => (B.practice ? B.mode.academyScore : heard.get(B.game) || tallyOf(B.mode, B.human));
 
 // The battle as it stands: counted if it is over or the pilot is no longer in it, else kept.
 function look(B) {
   if (!B || B.done) return;
   const { game } = B,
     T = tallyNow(B),
-    won = game.world.winner;
+    won = B.world.winner;
   if (T?.end !== undefined || won) {
-    B.facts.result = (T?.end ?? won.id) === game.human.team.id ? 'win' : 'loss';
+    B.facts.result = (T?.end ?? won.id) === B.human.team.id ? 'win' : 'loss';
     B.wonAt ??= Date.now();
     if (T?.end !== undefined || B.practice || Date.now() - B.wonAt >= LAST_WAIT) return finish(B);
   }
@@ -100,7 +104,7 @@ const worth = (B, T) => {
 function nameCraft(B, T) {
   for (const k of Object.keys(T?.craft || {})) {
     if (B.facts.names[k]) continue;
-    const at = rosterForFaction(B.game.human.team.factionName || B.game.human.team.faction).find(r => r.key.toUpperCase() === k.toUpperCase());
+    const at = rosterForFaction(B.human.team.factionName || B.human.team.faction).find(r => r.key.toUpperCase() === k.toUpperCase());
     B.facts.names[k] = at?.name || titled(displayName(db.type(k), k));
   }
 }
@@ -118,6 +122,7 @@ const count = (data, { practice, facts, tally }) => (practice ? addPractice : ad
 function finish(B) {
   if (B.done) return;
   B.done = true;
+  if (last === B) last = null;
   clearInterval(B.timer);
   globalThis.removeEventListener?.('pagehide', B.hide);
   const T = tallyNow(B);

@@ -428,7 +428,7 @@ const only = () => sumStats(readStats());
 }
 {
   // they leave: what was counted stays, as a battle left
-  const { page, host } = joined(({ net }) => (net.stop(), (globalThis.game = null), {}));
+  const { page, host } = joined(({ net, page }) => (net.stop(), (page.world = page.human = null), (globalThis.game = null), {}));
   settle();
   const s = only();
   assert.deepEqual([s.battles, s.won, s.lost, s.left], [1, 0, 0, 1]);

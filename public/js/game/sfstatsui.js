@@ -366,7 +366,7 @@ export function battleStrip(game) {
   return `<div class="eaw-well" data-sf-flown="1" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:calc(4 * var(--sbf-u)) calc(14 * var(--sbf-u));padding:calc(6 * var(--sbf-u)) calc(12 * var(--sbf-u));font-size:calc(12 * var(--sbf-u));flex:none;">
     ${cells.map(([name, v]) => `<span style="color:#cbbf9a;white-space:nowrap;">${name} <b style="color:#fff1c4;font-size:calc(14 * var(--sbf-u));margin-left:calc(3 * var(--sbf-u));">${v}</b></span>`).join('')}
     ${added.record.length ? `<span style="color:#9ef5aa;font-weight:800;white-space:nowrap;">${RECORD[added.record[0]]}</span>` : ''}
-    <span style="flex-basis:100%;font-size:calc(11 * var(--sbf-u));color:#a99e7f;">K in the table is every fighter and bomber your squadron shot down. Your kills here are the ones you made yourself, ships included.</span>
+    <span style="flex-basis:100%;font-size:calc(11 * var(--sbf-u));color:#a99e7f;">K in the table: craft your squadron shot down. Your kills: only your own, ships included.</span>
   </div>`;
 }
 
