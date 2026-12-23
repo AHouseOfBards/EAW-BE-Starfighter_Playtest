@@ -192,10 +192,11 @@ const bigMap = await loadMap(dynamicName('large', 7));
       w.units = [big, rv];
       for (let i = 0; i < secs * 30 && rv.x < F.x - 600; i++) {
         w.time += 1 / 30;
+        sf.time += 1 / 30; // (the corvette looks about by the mode's own clock)
         sf.flyShip(rv, 1 / 30);
         off = Math.max(off, Math.hypot(rv.y - big.y, rv.z - z0));
-        const dx = Math.abs((rv.x - big.x) * Math.cos(big.heading) + (rv.y - big.y) * Math.sin(big.heading)),
-          dy = Math.abs((rv.y - big.y) * Math.cos(big.heading) - (rv.x - big.x) * Math.sin(big.heading)),
+        const dx = Math.abs((rv.x - big.x) * Math.cos(big.heading) + (rv.y - big.y) * Math.sin(big.heading) - (big.hitF || 0)),
+          dy = Math.abs((rv.y - big.y) * Math.cos(big.heading) - (rv.x - big.x) * Math.sin(big.heading) - (big.hitL || 0)),
           dv = Math.abs(rv.z + hr.z0 - big.z - hb.z0);
         assert(dx > big.hitA || dy > big.hitB || dv > hb.h, 'a corvette never flies into a capital ship');
       }
@@ -203,11 +204,13 @@ const bigMap = await loadMap(dynamicName('large', 7));
       return { off, there: rv.x > big.x + big.hitA };
     };
     const time = w.time,
+      modeTime = sf.time,
       level = path(0, 120);
     assert(level.there, 'a corvette gets past a ship in its way');
     const below = path(-(hb.h + hr.h + 600), 60);
     assert(below.there && below.off < 5, `a ship far above is not in the way (off its line by ${below.off.toFixed(1)})`);
     w.time = time;
+    sf.time = modeTime;
     rv.sfFlight = null;
     rv.sfHelm = undefined;
   }
