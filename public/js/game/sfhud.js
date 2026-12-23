@@ -77,7 +77,8 @@ function clearOfPanel(overPanel, cx, cy, x, y, room) {
 
 // A marker off the screen or behind (sf.objectives `edge`): an arrow at the screen's edge, toward where to turn, with
 // its name and distance beside it.
-function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel) {
+// `drawn`: the marks already at the edge this frame, which this one keeps clear of.
+function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn) {
   _v.set(obj.x, obj.y, obj.z || 0).applyMatrix4(camera.matrixWorldInverse);
   let dx = _v.x,
     dy = -_v.y;
@@ -90,9 +91,15 @@ function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel) {
     hw = w / 2 - m,
     hh = (h - top) / 2 - m,
     t = Math.min(Math.abs(dx) > 1e-6 ? hw / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-6 ? hh / Math.abs(dy) : Infinity),
-    [x, y] = clearOfPanel(overPanel, w / 2, h / 2, cx + dx * t, cy + dy * t, 46 * u),
+    [ex, ey] = clearOfPanel(overPanel, w / 2, h / 2, cx + dx * t, cy + dy * t, 46 * u),
     a = Math.atan2(dy, dx),
-    s = 15 * u;
+    s = 15 * u,
+    // (along the edge it is at: down a side, or across the top or bottom)
+    [ax, ay, step] = Math.abs(ex - cx) > hw - 2 ? [0, ey > cy ? -1 : 1, 36 * u] : [ex > cx ? -1 : 1, 0, 120 * u];
+  let x = ex,
+    y = ey;
+  while (drawn.some(m => Math.abs(m[0] - x) < 118 * u && Math.abs(m[1] - y) < 34 * u)) (x += ax * step), (y += ay * step);
+  drawn.push([x, y]);
   ctx.save();
   ctx.fillStyle = ctx.strokeStyle = obj.color || '#ffd87a';
   ctx.shadowColor = 'rgba(0,0,0,.8)';
@@ -1200,12 +1207,13 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         if (!inHyperspace && camera && sf.objectives?.length) {
           ctx.font = `bold ${Math.round(9 * uiScale)}px ${FONT_MONO}`;
           ctx.textAlign = 'center';
+          const atEdge = [];
           for (const obj of sf.objectives) {
             const p = projectPoint(camera, obj.x, obj.y, obj.z || 0, width, height);
             const d = Math.round(Math.hypot(obj.x - fighter.x, obj.y - fighter.y, (obj.z || 0) - (fighter.z || 0)));
             const top = bar.bottom + 24 * uiScale;
             if (!p || p.x < 24 || p.x > width - 24 || p.y < top || p.y > height - 24 || overPanel?.(p.x, p.y)) {
-              if (obj.edge) drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, overPanel);
+              if (obj.edge) drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, overPanel, atEdge);
               continue;
             }
             ctx.strokeStyle = obj.color || '#ffd87a';
@@ -1216,7 +1224,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             }
             ctx.lineWidth = 1.4;
             ctx.strokeRect(p.x - 6 * uiScale, p.y - 6 * uiScale, 12 * uiScale, 12 * uiScale);
-            ctx.fillText(`${obj.label} ${d}m`, p.x, p.y - 10 * uiScale);
+            // (above a craft that is near, not across it)
+            ctx.fillText(`${obj.label} ${d}m`, p.x, p.y - Math.min(60, 10 + 7000 / Math.max(d, 1)) * uiScale);
           }
         }
 
