@@ -114,6 +114,49 @@ for (const file of MAPS) {
   }
 }
 
+// Its ground has nothing to be seen as a fault from low over it: no drop or spike, no island too small to be one, no bed
+// just under the water but by the shore. And all that stands on it does: nothing hangs over it.
+for (const file of MAPS)
+  for (const attackerTeam of [0, 1]) {
+    const { land } = await lay(file, 7, attackerTeam),
+      { axisX: X, axisY: Y, nx, ny, h, shore } = land.grid;
+    if (!attackerTeam) {
+      const bare = makeLand(await loadMap(file)).grid.h,
+        W = land.water;
+      let peaks = 0;
+      for (let j = 3; j < ny - 3; j++)
+        for (let i = 3; i < nx - 3; i++) {
+          const k = j * nx + i;
+          if (X[i + 1] - X[i] > 50 || Y[j + 1] - Y[j] > 50) continue;
+          assert.ok(Math.abs(bare[k + 1] - bare[k]) < 1.5 * (X[i + 1] - X[i]) && Math.abs(bare[k + nx] - bare[k]) < 1.5 * (Y[j + 1] - Y[j]), `${file}: no sheer drop at ${X[i]}, ${Y[j]}`);
+          if (W !== null && Math.abs(bare[k] - W) < 3) assert.ok(Math.abs(shore[k]) < 60, `${file}: no ground just at the water but by the shore, at ${X[i]}, ${Y[j]}`);
+          let round = -Infinity;
+          for (let a = 0; a < 16; a++) round = Math.max(round, bare[k + Math.round(3 * Math.cos((a * Math.PI) / 8)) + nx * Math.round(3 * Math.sin((a * Math.PI) / 8))]);
+          if (bare[k] - round > 45) peaks++;
+        }
+      assert.ok(peaks < 12, `${file}: ${peaks} lone spikes`);
+      if (W !== null) assert.match(land.source.terrain.layers[land.source.terrain.layerIndex[land.beyond.beach]].texture, /riverbed|rivrock|mud/i, `${file}: its shores are pebbles or mud`);
+      if (W !== null) patchesOf(bare.map(z => z - W), X, Y, (list, area, dry) => assert.ok(area > 60000 || !dry, `${file}: an island of ${area | 0}`));
+    }
+    const base = new Set(land.base.map(b => b.x + ' ' + b.y));
+    for (const t of land.things.list) {
+      if (!t.shape || !footOf(t.shape).at.length) continue;
+      const { gap } = fitOf(land, t.shape, t.m);
+      assert.ok(gap < (base.has(t.x + ' ' + t.y) ? 2.5 : 1), `${file}: ${t.type.name} hangs ${gap.toFixed(1)} over the ground at ${t.x | 0}, ${t.y | 0}`);
+    }
+    for (const s of land.standing) {
+      const k = s.type.num('Scale_Factor', 1),
+        c = Math.cos(s.heading) * k,
+        n = Math.sin(s.heading) * k,
+        shape = landSolidOf(getModelData(s.type.str('Space_Model_Name'))),
+        // (as its model has it on a floor)
+        own = footOf(shape).at.reduce((m, z, i) => (i % 3 === 2 ? Math.max(m, z * k) : m), 0),
+        { gap, sunk } = fitOf(land, shape, [-n, c, 0, 0, -c, -n, 0, 0, 0, 0, k, 0, s.x, s.y, s.z, 1]);
+      assert.ok(gap < own + 1.5, `${file}: ${s.type.name} hangs ${gap.toFixed(1)} over the ground`);
+      assert.ok(sunk < 60, `${file}: or is ${sunk.toFixed(1)} in it`);
+    }
+  }
+
 // A city: the same buildings in the same places on every page, its blocks built up, none hanging in the air or in a street,
 // and avenues a craft can fly down between them, some lined by tall ones; the city goes on past every edge.
 {

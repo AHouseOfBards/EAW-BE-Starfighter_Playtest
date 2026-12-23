@@ -303,7 +303,7 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
     if (snow(o.x, o.y) && (await flowers(inst))) continue;
     const key = `${o.file}|${Math.floor(o.x / TILE)}|${Math.floor(o.y / TILE)}`;
     let t = tiles.get(key);
-    if (!t) tiles.set(key, (t = { inst, type: o.type, tower: isTower(o.type), wide: TILE, at: [], tint: [], x: (Math.floor(o.x / TILE) + 0.5) * TILE, y: (Math.floor(o.y / TILE) + 0.5) * TILE, tall: 0, scale: 0 }));
+    if (!t) tiles.set(key, (t = { inst, type: o.type, tower: isTower(o.type), tree: /(?<!s)tree|palm|maple|(?<!s)pine|canopy/i.test(o.type.name + o.file), wide: TILE, at: [], tint: [], x: (Math.floor(o.x / TILE) + 0.5) * TILE, y: (Math.floor(o.y / TILE) + 0.5) * TILE, tall: 0, scale: 0 }));
     t.scale = Math.max(t.scale, o.size ? o.size[2] : o.scale);
     t.at.push(new THREE.Matrix4().fromArray(o.m));
     t.tint.push(...(o.tint ? [...o.tint, -1] : [0, 0, 0, 0]));
@@ -331,19 +331,24 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
     t.meshes = [];
     t.inst.root.traverse(o => {
       if (!o.isMesh || Array.isArray(o.material) || o.visible === false || /COLLISION|SHADOW|STEALTH/i.test(o.name || o.parent?.name || '')) return;
+      // (nor the flash at the guns of what is parked in a city)
+      if (/^Street/.test(t.type.name) && /BLAST|MUZZLE/i.test(`${o.name} ${o.parent?.name}`)) return;
       // (from far off, not its lamps and signs)
       const whole = !plain || /^Great/.test(t.type.name);
       if (!whole && (o.geometry.index?.count || 0) < 240 && t.inst.meshByName?.size > 1) return;
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      const tuft = tufts.get(o.geometry)?.geo,
+        from = tuft || o.geometry,
+        g = new THREE.BufferGeometry();
       // (the model materials read a tint for each piece: none, but for a city's)
-      const g = new THREE.BufferGeometry();
-      for (const k in o.geometry.attributes) g.setAttribute(k, o.geometry.attributes[k]);
-      g.setIndex(whole ? o.geometry.index : simpler(o.geometry));
+      for (const k in from.attributes) g.setAttribute(k, from.attributes[k]);
+      g.setIndex(whole ? from.index : simpler(from));
       if (!g.index?.count && !whole) return;
-      if (whole) for (const p of o.geometry.groups) g.addGroup(p.start, p.count, p.materialIndex);
-      g.boundingBox = o.geometry.boundingBox;
+      if (whole && !tuft) for (const p of o.geometry.groups) g.addGroup(p.start, p.count, p.materialIndex);
+      g.boundingBox = from.boundingBox;
       g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(t.tint), 4));
-      const im = new THREE.InstancedMesh(g, o.material, t.at.length);
+      if (tuft?.attributes.leaf) g.setAttribute('ground', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => under(w.elements[12], w.elements[13]))), 4));
+      const im = new THREE.InstancedMesh(g, tuft ? tufts.get(o.geometry).material : o.material, t.at.length);
       t.tall = Math.max(t.tall, (o.geometry.boundingBox.max.z - o.geometry.boundingBox.min.z) * t.scale);
       t.at.forEach((w, i) => im.setMatrixAt(i, m.multiplyMatrices(w, o.matrixWorld)));
       im.computeBoundingSphere();
@@ -463,6 +468,11 @@ export async function layLandView(renderer, world) {
       fight.draw(fx, dt, eye);
     };
   }
+  const drawn = kick.draw;
+  kick.draw = function (w, fx, dt, eye) {
+    drawn.call(this, w, fx, dt, eye);
+    dress.burning(fx, eye);
+  };
   // (a city's streets, clear of that)
   const holds = land.standing?.[0]?.faction,
     streets = land.city ? await dressStreets(land, (fight?.scenes || []).map(s => ({ ...s, r: s.kind === 'fight' ? 190 : 110 })), fight?.sides?.find(s => s.faction === holds)?.low) : null,

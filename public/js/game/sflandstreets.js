@@ -1,5 +1,5 @@
-// What stands in the streets of a city (sflandcity.js) in a raid on the ground: lamps, speeders parked along the walls,
-// goods, road blocks, statues, landing pads, and a few wrecks that burn. Only to be seen: the battle knows nothing of it,
+// What stands in the streets and squares of a city (sflandcity.js) in a raid on the ground: lamps, speeders parked along the
+// walls, goods, road blocks, statues, trees in their beds, depots, landing pads, and a few wrecks that burn. Only to be seen: the battle knows nothing of it,
 // so all of it is low, thin, or close by a wall. The same on every page. The models are the game's own, by their files.
 import * as THREE from 'three';
 import { loadModel } from '../model.js';
@@ -14,9 +14,35 @@ const KINDS = {
   parked: { files: ['NV_Sandspeeder.alo', 'NV_SwampSpeeder.alo'], long: 17, far: 1100, tint: true },
   truck: { files: ['RV_GallofreeHTT26.alo'], long: 30, far: 1400 },
   goods: { files: crates, long: 9, far: 700 },
-  block: { files: ['W_UrbanHalfWall_B.ALO'], long: 34, far: 1500 },
+  // (a side's own field walls: `barrier` is the Empire's and its like, `rampart` the Rebels')
+  barrier: { files: ['EB_BASEWALL-MID.ALO'], long: 30, far: 1700 },
+  rampart: { files: ['RB_BASEWALL-MID.ALO'], long: 30, far: 1700 },
   statue: { files: ['W_UrbanObiStatue.ALO', 'W_UrbanPalpStatue.ALO', 'W_UrbanOddStatue.ALO'], up: 44, far: 3000 },
-  paving: { files: ['W_UrbanSquare_D.ALO'], size: [120, 120, 1], far: 3000 },
+  paving: { files: ['W_UrbanSquare_D.ALO', 'W_UrbanSquare_B.ALO', 'W_UrbanSquare_C.ALO'], size: [120, 120, 1], far: 3400, shade: 0.74 },
+  // (the floor of a square, laid in a pattern of its own)
+  tiles: { files: ['W_UrbanSquare_B.ALO'], size: [120, 120, 1], far: 3400, shade: 0.62 },
+  slabs: { files: ['W_UrbanSquare_C.ALO'], size: [120, 120, 1], far: 3400, shade: 0.68 },
+  plates: { files: ['W_UrbanSquare_D.ALO'], size: [120, 120, 1], far: 3400, shade: 0.7 },
+  // (what is in a bed: the same slab, green)
+  turf: { files: ['W_UrbanBlock_A.ALO'], size: [100, 100, 1], far: 2600, shade: [0.4, 0.52, 0.24] },
+  // (beds for trees and hedges, a plinth, and what they hold)
+  bed: { files: ['W_UrbanBlock_A.ALO'], size: [96, 34, 4], far: 2600, shade: 0.86 },
+  lawn: { files: ['W_UrbanBlock_A.ALO'], size: [100, 100, 3], far: 2600, shade: 0.8 },
+  hedge: { files: ['W_UrbanBlock_A.ALO'], size: [84, 11, 4], far: 1800, shade: 0.86 },
+  plinth: { files: ['W_UrbanBlock_A.ALO'], size: [36, 36, 7], far: 3000 },
+  cypress: { files: ['W_Bush_Cypress.ALO'], up: 34, far: 2200, sway: 0.3, shade: [0.62, 0.62, 0.5] },
+  tree: { files: ['W_Tree_Ever_00_HI.ALO'], up: 38, far: 2200, sway: 0.25 },
+  bush: { files: ['W_Bush_Temp00.ALO', 'W_LeafBush00.ALO'], long: 15, far: 1300, sway: 0.3, shade: [0.75, 0.75, 0.6] },
+  grass: { files: ['W_GrndCvr_A.ALO'], size: [92, 92, 4], far: 900 },
+  hall: { files: ['W_UrbanTrainTunnel.ALO'], long: 66, far: 3000 },
+  vault: { files: ['W_UrbanTrainTunnel2.ALO'], long: 78, far: 3000 },
+  container: { files: ['W_UrbanBlock_A.ALO'], size: [25, 11, 10], far: 1900, tint: 0.78 },
+  tank: { files: ['W_FUEL_CELL_1.ALO', 'W_FUEL_CELL_2.ALO'], long: 46, far: 2200 },
+  pipe: { files: ['W_FUEL_PIPE01.ALO'], long: 62, far: 1600 },
+  generator: { files: ['W_GENERIC_GENERATOR.ALO'], up: 46, far: 2800 },
+  engine: { files: ['W_PROP_GENERATOR.ALO'], long: 42, far: 2200 },
+  box: { files: ['W_PROP_PWRBOX.ALO', 'W_PROP_ELECBOX.ALO'], long: 9, far: 900 },
+  bunker: { files: ['NB_BUNKER.ALO'], long: 62, far: 2800 },
   pad: { files: ['W_UrbanBlock_A.ALO'], size: [62, 62, 3.5], far: 3000 },
   landed: { files: ['UV_TyLander_Landing.alo', 'EV_LambdaShuttle_Landing.alo'], long: 40, far: 2000 },
   wreck: { files: ['RV_Snowspeeder_dmg.ALO'], long: 13, far: 1100 }
@@ -31,21 +57,49 @@ const IN = { lamp: 13, parked: 19, goods: 15, statue: 22 },
 const UNDER = 0.72,
   ROUND = 1.5;
 
+// What the raid's squares are, by the stage of the target in each: how many walls guard it in each quarter; what is along
+// each edge (`yard`); the floor, and where it is laid; what is beside the ways in from each edge; and what is in each quarter.
+const SQUARES = {
+  1: [
+    { walls: [3, 0, 2, 0], edges: [2, 0, 2, 1], floor: ['slabs', 'side'], beside: ['bed', 'tubs', 'bed', 'tubs'], quarters: ['alley', 'statue', 'army', 'alley'] },
+    { walls: [3, 3, 0, 2], edges: [0, 3, 0, 0], floor: ['plates', 'side'], beside: ['goods', 'goods', 'speeders', 'goods'], quarters: ['depot', 'army', 'depot', 'landing'] },
+    { walls: [0, 3, 0, 3], edges: [4, 3, 0, 3], floor: ['tiles', 'all'], beside: ['speeders', 'bed', 'goods', 'tubs'], quarters: ['halls', 'grove', 'stores', 'halls'] },
+    { walls: [2, 2, 2, 2], edges: [1, 4, 0, 1], floor: ['slabs', 'all'], beside: ['tubs', 'bed', 'bed', 'speeders'], quarters: ['grove', 'bunker', 'grove', 'army'] }
+  ],
+  2: [
+    { walls: [3, 2, 3, 2], edges: [0, 1, 0, 3], floor: ['tiles', 'all'], beside: ['goods', 'tubs', 'speeders', 'bed'], quarters: ['tanks', 'army', 'power', 'landing'] },
+    { walls: [2, 0, 3, 3], edges: [2, 0, 4, 0], floor: ['tiles', 'side'], beside: ['tubs', 'goods', 'bed', 'goods'], quarters: ['power', 'depot', 'bunker', 'tanks'] }
+  ],
+  3: [{ walls: [4, 4, 4, 4], edges: [0, 0, 0, 0], floor: ['plates', 'all'], beside: [], quarters: ['army', 'bunker', 'army', 'landing'] }]
+};
+
 // (no side's colour)
 const PLAIN = new THREE.Color(0.5, 0.36, 0.27);
 
-// Where each stands: `{ kind, n, x, y, turn, up }`, `n` which of its models, `turn` in degrees, `up` how far over the
-// ground. `army`: the kinds of vehicle the side that holds the city has.
-function placesOf(land, busy, army) {
+// (what lies flat, or grows out of a bed, and has no dark patch under it)
+const FLAT = /^(paving|tiles|slabs|plates|turf|grass|bush|tree|container)$/;
+
+// Where each stands: `{ kind, n, x, y, turn, up, k }`, `n` which of its models, `turn` in degrees, `up` how far over the
+// ground, `k` how many times its usual size. `wall`: the kind of field wall of the side that holds the city. `army`: the kinds of vehicle the side that holds the city has.
+function placesOf(land, busy, army, wall) {
   const P = land.city,
     out = [],
-    most = land.halfX + PAST;
+    most = land.halfX + PAST,
+    // (the kerbs by the water, which nothing may stand on)
+    kerbs = land.things.list.filter(t => /HalfWall/i.test(t.type.name)).map(t => [t.x, t.y, ...t.m.slice(0, 2).map(v => v / Math.hypot(t.m[0], t.m[1]))]);
+  const byKerb = (x, y, room) =>
+    kerbs.some(([a, b, c, d]) => {
+      const l = Math.max(-100, Math.min(100, (x - a) * c + (y - b) * d));
+      return Math.hypot(a + c * l - x, b + d * l - y) < room + 12;
+    });
   const clear = (x, y, z, r) =>
     [[1, 0], [0, 1], [0.7, 0.7], [0.7, -0.7]].every(([a, b]) => land.things.hit(x - a * r, y - b * r, z, x + a * r, y + b * r, z) < 0 && land.things.hit(x + a * r, y + b * r, z, x - a * r, y - b * r, z) < 0);
   const free = (x, y, room) =>
     P.kindAt(x, y) === 'street' &&
     [0, 1, 2, 3].every(k => Math.abs(land.heightAt(x + (k < 2 ? (k ? 1 : -1) * room : 0), y + (k > 1 ? (k > 2 ? 1 : -1) * room : 0)) - land.heightAt(x, y)) < 1) &&
     clear(x, y, land.heightAt(x, y) + 5, room) &&
+    !(land.base || []).some(b => Math.hypot(b.x - x, b.y - y) < 95 + room) &&
+    !byKerb(x, y, room) &&
     !busy.some(b => Math.hypot(b.x - x, b.y - y) < (b.r || 60) + room);
   const add = (kind, u, x, y, turn, room, up = 0) => {
     if (Math.max(Math.abs(x), Math.abs(y)) > most || !free(x, y, room)) return false;
@@ -88,57 +142,253 @@ function placesOf(land, busy, army) {
     for (let k = 0; k < n; k++) {
       const d = (k - (n - 1) / 2) * 40,
         e = k % 2 ? 26 : 0;
-      add('block', 0, up ? x + d : x + e, up ? y + e : y + d, (up ? 90 : 0) + (u(k) - 0.5) * 12, 14);
+      add(wall, 0, up ? x + d : x + e, up ? y + e : y + d, (up ? 90 : 0) + (u(k) - 0.5) * 12, 14);
     }
   };
-  // What a square has about its target: walls in short arcs round it, open towards the streets that lead to it; lamps along
-  // the edges; and in each quarter a paved patch with vehicles of the side that holds it, or goods.
-  const yard = (i, j, u) => {
+  // What a square has about its target: field walls in short arcs round it, open towards the streets that lead to it; lamps
+  // along the edges; and in each quarter something of its own. What that is goes by what the square is for (`plan`), and no
+  // two of a raid's are the same. Nothing tall stands on the ways in, along its middle lines.
+  const yard = (i, j, u, plan) => {
     const x0 = P.across[i][1],
       x1 = P.across[i + 1][0],
       y0 = P.along[j][1],
       y1 = P.along[j + 1][0],
       x = (x0 + x1) / 2,
       y = (y0 + y1) / 2,
+      hx = (x1 - x0) / 2,
+      hy = (y1 - y0) / 2,
       s = land.standing.find(q => Math.hypot(q.x - x, q.y - y) < 60),
-      R = s?.stage === 3 ? 190 : 118;
+      main = s?.stage === 3,
+      // (the command center's are outside its shield, but for what guards its foot)
+      R = main ? 185 : 122;
+    // `m` walls to an arc, on the middle of each quarter
     for (let q = 0; q < 4; q++) {
-      const a = (q + 0.5) * (Math.PI / 2);
-      for (let k = -1; k < 2; k++) {
-        const b = a + (k * 39) / R;
-        if (u(50 + q * 3 + k) > 0.12) add('block', 0, x + Math.cos(b) * R, y + Math.sin(b) * R, (b * 180) / Math.PI + (u(70 + q * 3 + k) - 0.5) * 8, 12);
+      const a = (q + 0.5) * (Math.PI / 2),
+        m = plan.walls[q];
+      for (let k = 0; k < m; k++) {
+        const b = a + ((k - (m - 1) / 2) * 31) / R;
+        add(wall, 0, x + Math.cos(b) * R, y + Math.sin(b) * R, (b * 180) / Math.PI, 12);
       }
     }
-    for (const [ax, ay, bx, by] of [
+    // The floor: the square is four tiles by four, the quarters' at the corners.
+    const n4 = 4,
+      T = [(2 * hx) / n4, (2 * hy) / n4],
+      k4 = Math.min(...T) / 120;
+    for (let a = 0; a < n4; a++)
+      for (let b = 0; b < n4; b++) {
+        const outer = a % 3 === 0 ? 1 : 0,
+          edge = outer + (b % 3 === 0 ? 1 : 0);
+        if (edge === 2) continue;
+        // (`side`: only between the quarters)
+        const [kind, how] = plan.floor;
+        if (how === 'side' && !edge) continue;
+        const cx = x0 + (a + 0.5) * T[0],
+          cy = y0 + (b + 0.5) * T[1];
+        if (!byKerb(cx, cy, 62)) out.push({ kind, n: 0, x: cx, y: cy, turn: 0, k: k4 });
+        // Something low beside the ways in.
+        if (edge !== 1 || main) continue;
+        const m = plan.beside[outer ? (a ? 1 : 3) : b ? 2 : 0],
+          v = c => u(800 + (a * 4 + b) * 20 + c);
+        if (m) BESIDE[m]?.(cx, cy, outer, v);
+      }
+    // The edges: lamps, and between them what `edges` says for each side: 1 hedges, 2 rows of cypresses, 3 speeders, 4 trees
+    // in tubs.
+    [
       [x0, y0, x1, y0],
       [x1, y0, x1, y1],
       [x1, y1, x0, y1],
       [x0, y1, x0, y0]
-    ]) {
-      const n = Math.round(Math.hypot(bx - ax, by - ay) / 130);
-      for (let k = 0; k < n; k++) add('lamp', 0, ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n, 0, 2);
-    }
+    ].forEach(([ax, ay, bx, by], side) => {
+      const l = Math.hypot(bx - ax, by - ay),
+        cx = (bx - ax) / l,
+        cy = (by - ay) / l,
+        n = Math.round(l / 130),
+        turn = cx ? 90 : 0,
+        e = plan.edges[side];
+      for (let k = 0; k < n; k++) {
+        const at = (l * k) / n;
+        add('lamp', 0, ax + cx * at, ay + cy * at, 0, 2);
+        // (not across the ways in)
+        const mid = at + l / n / 2,
+          hxy = [ax + cx * mid, ay + cy * mid];
+        if (!e || Math.abs(mid - l / 2) < 40) continue;
+        const each = (m, step, f) => {
+          for (let c = 0; c < m; c++) f((c - (m - 1) / 2) * step, u(400 + side * 40 + k * 7 + c));
+        };
+        if (e === 3)
+          each(4, 25, (d, w) => {
+            if (w > 0.3) add('parked', w, hxy[0] + cx * d, hxy[1] + cy * d, turn + 90, 9);
+          });
+        else if (e === 4)
+          each(3, 34, (d, w) => {
+            const at = [hxy[0] + cx * d, hxy[1] + cy * d];
+            if (!add('plinth', 0, ...at, 0, 9)) return;
+            out[out.length - 1].k = 0.42;
+            grow('cypress', w, ...at, KINDS.plinth.size[2] * 0.42, 0.7);
+          });
+        else if (add('hedge', 0, ...hxy, turn, 40)) {
+          on('turf', 0, ...hxy, turn, KINDS.hedge.size[2] - 0.6, 1, [0.78, 0.07]);
+          each(6, 13.5, (d, w) => grow(e > 1 ? 'cypress' : 'bush', w, hxy[0] + cx * d, hxy[1] + cy * d, KINDS.hedge.size[2], e > 1 ? 0.55 + 0.1 * w : 0.75));
+        }
+      }
+    });
     for (let q = 0; q < 4; q++) {
       const sx = q & 1 ? 1 : -1,
         sy = q & 2 ? 1 : -1,
-        px = x + sx * ((x1 - x0) / 2 - 78),
-        py = y + sy * ((y1 - y0) / 2 - 78);
-      if ((x1 - x0) / 2 - 78 < 100 || (y1 - y0) / 2 - 78 < 100 || q === Math.floor(u(1) * 4)) continue;
-      if (Math.hypot(px - x, py - y) < R + 66) continue;
-      add('paving', 0, px, py, 90 * q, 60);
-      if (army.length && u(90 + q) < 0.72) {
-        const n = u(94 + q),
-          wide = Math.max(30, 1.15 * army[Math.floor(n * army.length)].long),
-          m = Math.min(2 + Math.floor(u(98 + q) * 2), 1 + Math.floor(100 / wide)),
-          face = 90 * Math.floor(u(102 + q) * 4),
-          c = Math.cos((face * Math.PI) / 180),
-          e = Math.sin((face * Math.PI) / 180);
-        for (let k = 0; k < m; k++) {
-          const d = (k - (m - 1) / 2) * wide;
-          add('army', n, px - e * d, py + c * d, face, 15, 1);
+        // (out in the corners, clear of the shield, by the command center)
+        px = x + sx * (main ? hx + 8 : 1.5 * T[0]),
+        py = y + sy * (main ? hy + 8 : 1.5 * T[1]),
+        // (each its own numbers, and its own way round)
+        v = k => u(500 + q * 60 + k);
+      LAID[plan.quarters[q]]?.(px, py, sx, sy, v);
+    }
+  };
+  // What is beside the ways in, on both sides of each: `up`: the way runs along y.
+  const BESIDE = {
+    bed(x, y, up, v) {
+      if (!add('bed', 0, x, y, up ? 90 : 0, 40)) return;
+      on('turf', 0, x, y, up ? 90 : 0, KINDS.bed.size[2] - 0.6, 1, [0.86, 0.25]);
+      for (let k = 0; k < 9; k++) {
+        const d = (k - 4) * 9.5,
+          e = (v(k) - 0.5) * 16;
+        grow('bush', v(20 + k), x + (up ? d : e), y + (up ? e : d), KINDS.bed.size[2]);
+      }
+    },
+    tubs(x, y, up, v) {
+      for (const a of [-1, 1])
+        for (const b of [-1, 1]) {
+          const at = [x + a * 34, y + b * 34];
+          if (!add('plinth', 0, ...at, 0, 9)) continue;
+          out[out.length - 1].k = 0.42;
+          grow('cypress', v(5 + a + 2 * b), ...at, KINDS.plinth.size[2] * 0.42, 0.75);
         }
-        stack(px + sx * 40, py - sy * 46, 3, k => u(110 + q * 9 + k));
-      } else for (const d of [-24, 26]) stack(px + d, py + d * 0.6 * sy, 4 + Math.floor(3 * u(106 + q)), k => u(150 + q * 9 + d + k));
+    },
+    goods(x, y, up, v) {
+      stack(x + (v(1) - 0.5) * 40, y + (v(2) - 0.5) * 40, 4 + Math.floor(3 * v(3)), k => v(4 + k));
+      if (v(0) < 0.6) add('truck', v(3), x + (up ? 0 : 36), y + (up ? 36 : 0), up ? 90 : 0, 17);
+    },
+    speeders(x, y, up, v) {
+      for (let k = 0; k < 4; k++) if (v(k) > 0.25) add('parked', v(6 + k), x + (up ? (k - 1.5) * 26 : 0), y + (up ? 0 : (k - 1.5) * 26), up ? 0 : 90, 9);
+    }
+  };
+  // What grows, on a bed `up` high, `k` times its usual size: no two quite the same.
+  const grow = (kind, u, x, y, up, k = 1) =>
+    out.push({ kind, n: Math.floor(u * 97), x: x + (u - 0.5) * 2, y: y + (((u * 7) % 1) - 0.5) * 2, turn: 360 * ((u * 13) % 1), up: up - 0.6, k: k * (1 + KINDS[kind].sway * (((u * 31) % 1) - 0.5)) });
+  // ...and what else stands on something: `room` clear of nothing, for what is under it is.
+  const on = (kind, u, x, y, turn, up, k = 1, wide) => out.push({ kind, n: Math.floor(u * (KINDS[kind].files.length - 1e-6)), x, y, turn, up, k, wide });
+  // The kinds of quarter, about (x, y), towards the corner (sx, sy) of the square; `v` gives numbers from 0 to 1.
+  const LAID = {
+    // two long beds of cypresses, with a way between
+    alley(x, y, sx, sy, v) {
+      const along = v(0) < 0.5;
+      for (const e of [-1, 1]) {
+        const cx = x + (along ? 0 : e * 32),
+          cy = y + (along ? e * 32 : 0);
+        if (!add('bed', 0, cx, cy, along ? 90 : 0, 46)) continue;
+        on('turf', 0, cx, cy, along ? 90 : 0, KINDS.bed.size[2] - 0.6, 1, [0.86, 0.25]);
+        for (let k = 0; k < 5; k++) {
+          const d = (k - 2) * 19;
+          grow('cypress', v(3 + k + e * 2), cx + (along ? d : 0), cy + (along ? 0 : d), KINDS.bed.size[2]);
+          if (k < 4) grow('bush', v(13 + k + e * 2), cx + (along ? d + 9.5 : (k % 2 ? 9 : -9)), cy + (along ? (k % 2 ? 9 : -9) : d + 9.5), KINDS.bed.size[2]);
+        }
+      }
+    },
+    // a lawn with a few trees
+    grove(x, y, sx, sy, v) {
+      if (!add('lawn', 0, x, y, 0, 52)) return;
+      on('turf', 0, x, y, 0, KINDS.lawn.size[2] - 0.6, 1, [0.9, 0.9]);
+      on('grass', 0, x, y, 0, KINDS.lawn.size[2] - 0.3);
+      for (let k = 0; k < 5; k++) {
+        const a = k * 1.2566 + 3 * v(0),
+          r = k ? 32 : 6;
+        grow(k % 5 === 3 ? 'cypress' : 'tree', v(3 + k), x + Math.cos(a) * r, y + Math.sin(a) * r, KINDS.lawn.size[2]);
+      }
+      for (let k = 0; k < 6; k++) grow('bush', v(20 + k), x + (v(30 + k) - 0.5) * 78, y + (v(40 + k) - 0.5) * 78, KINDS.lawn.size[2]);
+    },
+    // a statue on a plinth, a cypress at each corner of its paving
+    statue(x, y, sx, sy, v) {
+      if (!add('paving', 0.4, x, y, 0, 58)) return;
+      on('plinth', 0, x, y, 0, 0.6);
+      on('statue', v(0), x, y, sx > 0 ? 180 : 0, 0.6 + KINDS.plinth.size[2], 0.9);
+      for (const a of [-1, 1])
+        for (const b of [-1, 1]) {
+          on('plinth', 0, x + a * 43, y + b * 43, 0, 0.4, 0.42);
+          grow('cypress', v(5 + a + 2 * b), x + a * 43, y + b * 43, 3.2, 0.8);
+        }
+    },
+    // the glazed halls over the way down to the trains
+    halls(x, y, sx, sy, v) {
+      if (!add('paving', 0.8, x, y, 0, 58)) return;
+      const along = v(0) < 0.5 ? 90 : 0;
+      on('hall', 0, x + (along ? 0 : sx * 22), y + (along ? sy * 22 : 0), along, 0.6);
+      on('vault', 0, x - (along ? 0 : sx * 24), y - (along ? sy * 24 : 0), along, 0.6);
+    },
+    // containers in rows, some two high, and what brings them
+    depot(x, y, sx, sy, v) {
+      if (!add('paving', 0.1, x, y, 90, 58)) return;
+      for (let a = 0; a < 5; a++)
+        for (let b = 0; b < 4; b++) {
+          // (long sides together, up to three high)
+          const high = Math.floor(3.6 * v(3 + a * 4 + b) ** 1.3);
+          for (let c = 0; c < high; c++) on('container', 0, x + sx * (a * 16 - 34) + v(20 + a + b + c) - 0.5, y + (b - 1.5) * 28, 0, 0.6 + c * (KINDS.container.size[2] + 0.5), 1 - 0.04 * (c % 2));
+        }
+      if (add('truck', 0, x - sx * 78, y, 0, 17)) stack(x - sx * 72, y + 34, 3, k => v(40 + k));
+    },
+    // fuel for the generators, by pipe
+    tanks(x, y, sx, sy, v) {
+      if (!add('paving', 0.1, x, y, 0, 58)) return;
+      on('tank', v(0), x + sx * 24, y - 26, 0, 0.6);
+      on('tank', v(1), x + sx * 24, y + 28, 0, 0.6);
+      on('pipe', 0, x - sx * 16, y, 0, 0.6);
+      for (let k = 0; k < 4; k++) on('box', v(4 + k), x - sx * 42, y + (k - 1.5) * 20, 0, 0.6);
+    },
+    // two generators and an engine
+    power(x, y, sx, sy, v) {
+      if (!add('paving', 0.4, x, y, 90, 58)) return;
+      for (const e of [-1, 1]) {
+        on('plinth', 0, x + sx * 22, y + e * 30, 0, 0.6);
+        on('generator', 0, x + sx * 22, y + e * 30, 90 * e, KINDS.plinth.size[2]);
+      }
+      on('engine', 0, x - sx * 26, y, 0, 0.6);
+      for (let k = 0; k < 3; k++) on('box', v(4 + k), x - sx * 28, y + (k ? 1 : -1) * (34 + 8 * k), 90 * k, 0.6);
+    },
+    // vehicles of the side that holds the city, drawn up in a row, and their supplies
+    army(x, y, sx, sy, v) {
+      if (!add('paving', 0.1, x, y, 0, 58)) return;
+      if (!army.length) return LAID.stores(x, y, sx, sy, v);
+      const n = v(0),
+        wide = Math.max(30, 1.15 * army[Math.floor(n * army.length)].long),
+        m = Math.min(2 + Math.floor(v(1) * 2), 1 + Math.floor(100 / wide)),
+        face = 90 * Math.floor(v(2) * 4),
+        c = Math.cos((face * Math.PI) / 180),
+        e = Math.sin((face * Math.PI) / 180);
+      for (let k = 0; k < m; k++) {
+        const d = (k - (m - 1) / 2) * wide;
+        add('army', n, x - e * d, y + c * d, face, 15, 1);
+      }
+      stack(x + sx * 44, y - sy * 46, 4, k => v(10 + k));
+    },
+    // a bunker, walled in on two sides
+    bunker(x, y, sx, sy, v) {
+      if (!add('bunker', 0, x, y, sx > 0 ? 180 : 0, 36)) return;
+      for (let k = -1; k < 2; k++) {
+        add(wall, 0, x - sx * 58, y + k * 31, sx > 0 ? 180 : 0, 12);
+        if (k) add(wall, 0, x + k * 17, y - sy * 58, sy > 0 ? 270 : 90, 12);
+      }
+      stack(x + sx * 48, y + sy * 44, 3, k => v(10 + k));
+    },
+    // supplies under way, heaped in the open
+    stores(x, y, sx, sy, v) {
+      add('paving', 0.4, x, y, 90, 58);
+      for (const d of [-24, 26]) stack(x + d, y + d * 0.6 * sy, 5 + Math.floor(3 * v(1)), k => v(10 + d + 24 + k));
+      for (let k = 0; k < 3; k++) on('container', 0, x + sx * 33, y - sy * (12 + k * 17), 90, 0.6);
+    },
+    // a pad with a craft on it
+    landing(x, y, sx, sy, v) {
+      if (!add('pad', 0, x, y, 0, 48)) return;
+      out.push({ kind: 'landed', n: Math.floor(v(3) * 2), x, y, turn: 90 * Math.floor(v(7) * 4) });
+      for (let q = 0; q < 4; q++) add('goods', v(20 + q), x - sx * 50, y - 18 + q * 12, 90 * q + 8 * v(40 + q), 4);
+      for (const a of [-1, 1]) for (const b of [-1, 1]) add('lamp', 0, x + a * 38, y + b * 38, 0, 2);
     }
   };
   for (const [L, M, up] of [
@@ -163,27 +413,25 @@ function placesOf(land, busy, army) {
         if (v < 0.1) across(up ? mid : from + 30, up ? from + 30 : mid, b - a, up, k => u(1)(80 + k));
       }
     }
-  // The squares: statues at the corners across from them, and a pad with a craft on it in one or two of its own.
+  // The squares: statues at the corners across from them, and what each is for.
+  const found = [];
   for (let i = 1; i + 1 < P.across.length; i++)
     for (let j = 1; j + 1 < P.along.length; j++) {
       if (!P.isSquare(i, j)) continue;
-      const x = [P.across[i][0], P.across[i + 1][1]],
-        y = [P.along[j][0], P.along[j + 1][1]],
-        u = k => pick(i, j, 300 + k),
-        which = u(0);
-      for (const a of [0, 1]) for (const b of [0, 1]) add('statue', which, x[a] + (a ? -IN.statue : IN.statue), y[b] + (b ? -IN.statue : IN.statue), a ? 180 : 0, 9);
-      yard(i, j, u);
-      const first = Math.floor(u(1) * 4);
-      for (let k = 0, n = 0; k < 4 && n < 1 + (u(2) < 0.4 ? 1 : 0); k++) {
-        const c = (first + k) % 4,
-          px = c & 1 ? P.across[i + 1][0] - 62 : P.across[i][1] + 62,
-          py = c & 2 ? P.along[j + 1][0] - 50 : P.along[j][1] + 50;
-        if (!add('pad', 0, px, py, 0, 48)) continue;
-        n++;
-        out.push({ kind: 'landed', n: Math.floor(u(3 + k) * 2), x: px, y: py, turn: 90 * Math.floor(u(7 + k) * 4) });
-        for (let q = 0; q < 4; q++) add('goods', u(20 + q + k * 4), px + (c & 1 ? -58 : 58), py - 18 + q * 12, 90 * q + 8 * u(40 + q), 4);
-      }
+      const x = (P.across[i][1] + P.across[i + 1][0]) / 2,
+        y = (P.along[j][1] + P.along[j + 1][0]) / 2;
+      found.push({ i, j, stage: land.standing.find(q => Math.hypot(q.x - x, q.y - y) < 60)?.stage || 1 });
     }
+  const nth = { 1: Math.floor(pick(land.seed || 0, 1, 700) * 4), 2: Math.floor(pick(land.seed || 0, 2, 700) * 2), 3: 0 };
+  for (const { i, j, stage } of found) {
+    const x = [P.across[i][0], P.across[i + 1][1]],
+      y = [P.along[j][0], P.along[j + 1][1]],
+      u = k => pick(i, j, 300 + k),
+      which = u(0),
+      of = SQUARES[stage] || SQUARES[1];
+    for (const a of [0, 1]) for (const b of [0, 1]) add('statue', which, x[a] + (a ? -IN.statue : IN.statue), y[b] + (b ? -IN.statue : IN.statue), a ? 180 : 0, 9);
+    yard(i, j, u, of[nth[stage]++ % of.length]);
+  }
   // The wrecks, in the wide streets about the raid's targets.
   for (let k = 0, n = 0; k < 300 && n < WRECKS; k++) {
     const s = land.standing[k % land.standing.length],
@@ -201,6 +449,7 @@ function placesOf(land, busy, army) {
 // battle's scenes are (sflandfight.js), which it keeps clear of; `army`: its kinds of vehicle of the side that holds the
 // city, `{ file, colour, k, long }`. `under`: the dark patches on the ground, a mesh for each tile of the map.
 export async function dressStreets(land, busy = [], army = []) {
+  const wall = /^(rebel|republic|new_?rep|.*alliance)/i.test(land.standing?.[0]?.faction || '') ? 'rampart' : 'barrier';
   const sizes = new Map();
   const load = async file => {
     if (sizes.has(file)) return;
@@ -223,14 +472,16 @@ export async function dressStreets(land, busy = [], army = []) {
   const list = [],
     fires = [],
     under = [];
-  for (const o of placesOf(land, busy, army)) {
+  for (const o of placesOf(land, busy, army, wall)) {
     if (o.kind === 'army') {
-      const r = army[o.n],
+      const r = army[o.n];
+      await load(r.file);
+      const b = sizes.get(r.file),
         z = land.heightAt(o.x, o.y) + o.up,
         t = { type: { name: 'Street_army', far: 2600 }, file: r.file, x: o.x, y: o.y, z, rot: [0, 0, o.turn], scale: r.k, colour: r.colour };
       t.m = placed(t).m;
       list.push(t);
-      under.push([o.x, o.y, z, o.turn, r.long * 0.62, r.long]);
+      if (b) under.push([o.x, o.y, z - o.up + 0.6, o.turn, (b.max.y - b.min.y) * r.k * 0.8, (b.max.x - b.min.x) * r.k * 0.8]);
       continue;
     }
 
@@ -239,19 +490,23 @@ export async function dressStreets(land, busy = [], army = []) {
     if (!files.length || (o.kind === 'pad' && !have.landed.length)) continue;
     const file = files[o.n % files.length],
       b = sizes.get(file),
-      size = K.size && [0, 1, 2].map(k => K.size[k] / (b.max.getComponent(k) - b.min.getComponent(k))),
-      scale = size ? size[2] : K.up ? K.up / (b.max.z - b.min.z) : K.long / Math.max(b.max.x - b.min.x, b.max.y - b.min.y),
+      size = K.size && [0, 1, 2].map(a => ((a < 2 && o.wide ? o.wide[a] : (o.k || 1)) * K.size[a]) / (b.max.getComponent(a) - b.min.getComponent(a))),
+      k = o.k || 1,
+      scale = size ? size[2] : (k * (K.up ? K.up / (b.max.z - b.min.z) : K.long / Math.max(b.max.x - b.min.x, b.max.y - b.min.y))),
       z = land.heightAt(o.x, o.y) - b.min.z * scale + (o.up || 0) + (o.kind === 'landed' ? KINDS.pad.size[2] : o.kind === 'wreck' ? -1.2 : K.size ? -0.4 : 0),
       t = { type: { name: 'Street_' + o.kind, far: K.far }, file, x: o.x, y: o.y, z, rot: [0, 0, o.turn], scale, size, colour: PLAIN };
     if (K.tint) {
-      const l = 0.6 + 0.6 * pick(o.x, o.y, 500),
-        w = pick(o.x, o.y, 501) - 0.5;
-      t.tint = [l * (1 + 0.5 * w), l, l * (1 - 0.5 * w)];
+      const l = K.tint * (0.6 + 0.6 * pick(o.x, o.y, 500)),
+        w = pick(o.x, o.y + (o.up || 0), 501) - 0.5;
+      // (goods in plain colours, for there is much of them)
+      const c = o.kind === 'container' ? 0.24 : 0.5;
+      t.tint = [l * (1 + c * w), l, l * (1 - c * w)];
     }
+    if (K.shade) t.tint = K.shade.length ? K.shade : [K.shade, K.shade * 0.98, K.shade * 0.94];
     t.m = placed(t).m;
     list.push(t);
     // (what stands on a quarter turn already: placed)
-    if (o.kind !== 'paving') under.push([o.x, o.y, z + b.min.z * scale, o.turn, (b.max.y - b.min.y) * (size ? size[1] : scale), (b.max.x - b.min.x) * (size ? size[0] : scale)]);
+    if (!FLAT.test(o.kind)) under.push([o.x, o.y, z + b.min.z * scale, o.turn, (b.max.y - b.min.y) * (size ? size[1] : scale), (b.max.x - b.min.x) * (size ? size[0] : scale)]);
     if (o.kind === 'wreck') fires.push({ x: o.x, y: o.y, z: land.heightAt(o.x, o.y) + 3, heading: 0.7, size: 5 + 2 * pick(o.x, o.y, 502), p: pick(o.x, o.y, 503) });
   }
   return { list, fires, under: patches(under) };

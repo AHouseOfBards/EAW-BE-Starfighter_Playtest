@@ -186,7 +186,13 @@ export class SunShadows {
     this.still = [];
     this.units = new Map(); // by geometry: the parts of craft and buildings
     this.parts = new WeakMap(); // each unit's meshes that throw a shadow
-    for (const m of ground.children) this.add(new THREE.Mesh(m.geometry, this.depth), m.geometry.boundingSphere);
+    for (const m of ground.children) {
+      // (the hills well past the battle's edge throw none: they are where the shadow map ends, which would cut theirs off
+      // in a dark blot with straight sides)
+      const { center: c, radius } = m.geometry.boundingSphere;
+      if (Math.max(Math.abs(c.x) - land.halfX, Math.abs(c.y) - land.halfY) - Math.min(radius, 900) * 0.7 > 700) continue;
+      this.add(new THREE.Mesh(m.geometry, this.depth), m.geometry.boundingSphere);
+    }
     this.stand(tiles);
   }
 

@@ -396,6 +396,10 @@ function siteNear(land, x, y, r, placed, rnd) {
     const px = x + (rnd() - 0.5) * 2 * RAID.about * land.halfX,
       py = y + (rnd() - 0.5) * 2 * RAID.about * land.halfY;
     let bad = roughness(land, px, py, r);
+    // (nor on the top of a hill, which would be cut to a stand for it)
+    let about = 0;
+    for (let a = 0; a < 8; a++) about += land.heightAt(px + Math.cos((a * Math.PI) / 4) * r * 2, py + Math.sin((a * Math.PI) / 4) * r * 2) / 8;
+    bad += 0.7 * Math.max(0, land.heightAt(px, py) - about);
     for (const p of placed) bad += Math.max(0, RAID.apart - Math.hypot(p.x - px, p.y - py));
     if (bad < least) {
       least = bad;

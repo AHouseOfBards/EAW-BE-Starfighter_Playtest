@@ -5,6 +5,7 @@
 import { meshHitNormal, landSolidOf } from './collmesh.js';
 import { SRC_CELL, landModelOf, noise } from './sfland.js';
 import { sowBeyond } from './sflandbeyond.js';
+import { fitOf, floorUnder, footOf, lean, lieOf } from './sflandseat.js';
 import { buildingsOf, isLine, isTower, isWild } from './sflandcity.js';
 
 const DEG = Math.PI / 180;
@@ -118,8 +119,8 @@ function placesOf(land, modelOf) {
       // (nor in the water, but for what the map has growing at its edge)
       if (land.water !== null && z < land.water + (!own ? 4 : TREE.test(name) ? 1 : grows ? -4 : -Infinity)) continue;
       // (nothing lies on a cliff's face)
-      if (fill && steep(land, p.x, p.y) > most) continue;
-      out.push({ type: T, name, x: p.x, y: p.y, z: z + lift, rot: o.rot, scale, long: piece ? land.opts.ground : 1, grows, far });
+      if (fill && steep(land, p.x, p.y) > (land.opts.groves && !own ? GROVE : most)) continue;
+      out.push({ type: T, name, x: p.x, y: p.y, z: z + lift, rot: o.rot, scale, long: piece ? land.opts.ground : 1, grows, far, lift, own, map: own ? o.pos : null, loose: true });
       if (!fill) continue;
       for (let k = 0; k < MORE; k++) {
         // (the same ones every time, by where the map has it)
