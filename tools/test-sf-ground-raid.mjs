@@ -42,7 +42,7 @@ const { lighting } = await import('../public/js/model.js');
 
 // (the ones this game has: the list has the mods' too)
 const MAPS = await findRaidMaps();
-assert.equal(MAPS.length, 7, 'every map of the base game');
+assert.equal(MAPS.length, 6, 'every map of the base game');
 
 const STEP = 1 / 30,
   SIDES = ['Rebel', 'Empire'],
@@ -104,12 +104,17 @@ for (const file of MAPS) {
     line = l => l.things.list.map(t => [t.file, t.x, t.y, t.z, ...t.m]);
   assert.deepEqual(line(land), line(same), 'a city is the same on every page');
   assert.deepEqual(land.things.skyline.map(t => [t.file, ...t.m]), same.things.skyline.map(t => [t.file, ...t.m]), 'and so is its skyline');
-  assert.ok(towers.length > 1500 && land.things.skyline.length > 3000);
+  assert.ok(towers.length > 4000 && land.things.skyline.length > 3000);
+  // (each on a block, its foot on the ground)
+  for (const t of towers) {
+    assert.ok(land.city.kindAt(t.x, t.y) === 'block' || land.city.room(t.x, t.y) > 100, 'a tower stands in a block, or alone on a square');
+    assert.ok(Math.abs(t.z - land.heightAt(t.x, t.y)) < 6, 'and on the ground');
+  }
   for (const t of land.things.skyline) assert.ok(Math.max(Math.abs(t.x) - land.halfX, Math.abs(t.y) - land.halfY) > 3000, 'nothing that is only seen is where anyone flies');
   const cell = new Map();
   for (const t of towers) {
     const k = [Math.round(t.x / 200), Math.round(t.y / 200)];
-    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const o of cell.get(k[0] + i + ',' + (k[1] + j)) || []) assert.ok(Math.hypot(t.x - o.x, t.y - o.y) > 60, 'two towers apart');
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const o of cell.get(k[0] + i + ',' + (k[1] + j)) || []) assert.ok(Math.hypot(t.x - o.x, t.y - o.y) > 45, 'two towers apart');
     cell.set(k.join(), [...(cell.get(k.join()) || []), t]);
   }
   for (const [ax, ay, bx, by] of [

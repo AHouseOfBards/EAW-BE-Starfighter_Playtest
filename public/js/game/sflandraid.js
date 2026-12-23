@@ -25,6 +25,14 @@ const FRAMES = 150,
 // The raid's numbers.
 export const RAID = {
   tickets: 56,
+  // for some sides another number, by game (sffactions.js sfSource), attacker and defender: each attacker wins about half
+  attackers: {
+    base: {
+      Rebel: { Empire: 26, Underworld: 42 },
+      Empire: { Rebel: 68, Underworld: 48 },
+      Underworld: { Rebel: 66, Empire: 52 }
+    }
+  },
   // and what a phase missed on its clock costs of them
   miss: 15,
   // each phase's clock (seconds)
@@ -173,6 +181,7 @@ export async function layRaid(map, setup, maps = undefined) {
 // Where the base of the side `side` of the middle (-1 or 1) stands: land.plan, with its ground made level, and what only
 // stands about it (land.base).
 export function planBase(land, faction, side, seed) {
+  land.seed = seed >>> 0;
   let s = seed >>> 0;
   const rnd = () => {
     s = (s + 0x6d2b79f5) >>> 0;
@@ -294,6 +303,8 @@ function siteNear(land, x, y, r, placed, rnd) {
     const px = x + (rnd() - 0.5) * 2 * RAID.about * land.halfX,
       py = y + (rnd() - 0.5) * 2 * RAID.about * land.halfY;
     let bad = roughness(land, px, py, r);
+    // (in a city, on a square or a wide street)
+    if (land.city) bad += 3 * Math.max(0, r + 60 - land.city.room(px, py));
     for (const p of placed) bad += Math.max(0, RAID.apart - Math.hypot(p.x - px, p.y - py));
     if (bad < least) {
       least = bad;

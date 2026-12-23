@@ -4,14 +4,16 @@
 // three.js here.
 import { meshHitNormal, landSolidOf } from './collmesh.js';
 import { SRC_CELL, landModelOf, noise } from './sfland.js';
-import { isLine, isTower, towersOf } from './sflandcity.js';
+import { isLine, isTower, isWild, onWalls, towersOf } from './sflandcity.js';
 
 const DEG = Math.PI / 180;
 const PLANT = /tree|bush|fern|palm|maple|pine|cattail|weed|grass|grnd|groundcover|bamboo|canopy|shroom|tulip|plant|vine/i,
   ROCK = /rock|crystal|boulder/i,
   SOFT = /grass|grnd|groundcover|weed|fern|cattail|tulip|bush|vine/i;
 // How far past the battle's edge there are any.
-const PAST = 3200;
+const PAST = 3200,
+  TREES = 8000;
+const TREE = /tree|palm|maple|pine|canopy/i;
 // More of the plants and small rocks, as the ground is spread out: how many more of each, and how far round it.
 const MORE = 3,
   MORE_AT = [90, 330];
@@ -22,6 +24,10 @@ const LOW = 240,
   LOW_CITY = 320;
 const CELL = 240;
 
+// How steep the ground is at (x, y): how much it rises over as far.
+function steep(land, x, y) {
+  return Math.hypot(land.heightAt(x + 24, y) - land.heightAt(x - 24, y), land.heightAt(x, y + 24) - land.heightAt(x, y - 24)) / 48;
+}
 const cleared = (land, x, y) => land.pads.some(p => (x - p.x) ** 2 + (y - p.y) ** 2 < (p.r + 30) ** 2);
 
 // Which of the map's objects stand about as scenery.
@@ -35,11 +41,10 @@ function placesOf(land, modelOf) {
   const out = [],
     city = land.opts.city,
     t = land.source.terrain,
-    n = t.size,
-    side = (n - 1) * SRC_CELL;
+    n = t.size;
   for (const o of land.objects) {
     const T = o.type;
-    if (!isThing(T) || (city && isTower(T))) continue;
+    if (!isThing(T) || (city && (isTower(T) || isWild(T)))) continue;
     const ix = Math.max(0, Math.min(n - 1, Math.round(o.pos[0] / SRC_CELL))),
       iy = Math.max(0, Math.min(n - 1, Math.round(o.pos[1] / SRC_CELL))),
       // (as deep in or as high over the ground as the map has it)
@@ -48,31 +53,48 @@ function placesOf(land, modelOf) {
       grows = PLANT.test(name) || ROCK.test(name),
       fill = PLANT.test(name) || (ROCK.test(name) && !/big|huge|arch|spire/i.test(name)),
       scale = T.num('Scale_Factor', 1) * (o.scale || 1);
-    // the map's own, and its mirror image past each edge, as far as the ground there is the map's own
-    for (const mx of [0, -1, 1])
-      for (const my of [0, -1, 1]) {
-        if ((mx || my) && !grows && !city) continue;
-        const p = land.place(mx < 0 ? -o.pos[0] : mx ? 2 * side - o.pos[0] : o.pos[0], my < 0 ? -o.pos[1] : my ? 2 * side - o.pos[1] : o.pos[1]);
-        if (Math.max(Math.abs(p.x) - land.halfX, Math.abs(p.y) - land.halfY) > PAST) continue;
-        if (cleared(land, p.x, p.y)) continue;
-        const z = land.heightAt(p.x, p.y);
-        if ((mx || my) && land.water !== null && z < land.water + 4) continue;
-        // (a city's lines of walls keep to its streets past the edge)
-        const rot = city && !grows && (mx || my) ? [o.rot[0], o.rot[1], (my ? -1 : 1) * (mx ? 180 - o.rot[2] : o.rot[2])] : o.rot;
-        out.push({ type: T, name, x: p.x, y: p.y, z: z + lift, rot, scale, long: city && isLine(T) ? land.opts.ground : 1, grows });
-        if (!fill) continue;
-        for (let k = 0; k < MORE; k++) {
-          // (the same ones every time, by where the map has it)
-          const a = Math.PI * noise(p.x * 0.37 + k * 7.7, p.y * 0.37) * 2 + k * 2.1,
-            r = MORE_AT[0] + (MORE_AT[1] - MORE_AT[0]) * Math.abs(noise(p.y * 0.41, p.x * 0.41 + k * 5.3)),
-            x = p.x + Math.cos(a) * r,
-            y = p.y + Math.sin(a) * r,
-            g = land.heightAt(x, y);
-          if (cleared(land, x, y) || (land.water !== null && g < land.water + 4)) continue;
-          if (Math.abs(g - z) > r * 0.8) continue;
-          out.push({ type: T, name, x, y, z: g + lift, rot: [o.rot[0], o.rot[1], o.rot[2] + a * 57], scale });
+    // the map's own, and past its edges wherever the ground there is this part of it again (tall trees as far as they show)
+    const at = [land.place(o.pos[0], o.pos[1])];
+    if (grows && !city) land.again(o.pos[0], o.pos[1], TREE.test(name) ? TREES : PAST, (x, y) => at.push({ x, y }));
+    for (const p of at) {
+      const own = p === at[0],
+        far = Math.max(Math.abs(p.x) - land.halfX, Math.abs(p.y) - land.halfY) > PAST;
+      if (own && far) continue;
+      if (cleared(land, p.x, p.y)) continue;
+      const z = land.heightAt(p.x, p.y);
+      if (city) {
+        // (only what stands in the map's own streets, clear of the grid's)
+        const r = isLine(T) ? 34 : 0;
+        let gone = land.city.taken(p.x, p.y) && !/wall/i.test(T.name),
+          beside = !r;
+        // (a wall along a canal stands a little way from it)
+        for (let a = 0; a < 8 && r && !beside; a++) beside = land.city.kindAt(p.x + Math.cos((a * Math.PI) / 4) * 95, p.y + Math.sin((a * Math.PI) / 4) * 95) === 'water';
+        for (let a = 0; a < 8 && r && !gone; a++) {
+          const x = p.x + Math.cos((a * Math.PI) / 4) * r,
+            y = p.y + Math.sin((a * Math.PI) / 4) * r;
+          const kind = land.city.kindAt(x, y);
+          gone = land.city.taken(x, y) && (kind === 'street' || /facade/i.test(T.name));
+          beside ||= kind !== 'street';
         }
+        if (gone || !beside || (grows && Math.abs(land.heightAt(p.x + 30, p.y) - land.heightAt(p.x - 30, p.y)) + Math.abs(land.heightAt(p.x, p.y + 30) - land.heightAt(p.x, p.y - 30)) > 4)) continue;
       }
+      if (!own && land.water !== null && z < land.water + 4) continue;
+      // (nothing lies on a cliff's face)
+      if (fill && !city && steep(land, p.x, p.y) > (own ? 1 : 0.75)) continue;
+      out.push({ type: T, name, x: p.x, y: p.y, z: z + lift, rot: o.rot, scale, long: city && isLine(T) ? land.opts.ground : 1, grows, far });
+      if (!fill) continue;
+      for (let k = 0; k < MORE; k++) {
+        // (the same ones every time, by where the map has it)
+        const a = Math.PI * noise(p.x * 0.37 + k * 7.7, p.y * 0.37) * 2 + k * 2.1,
+          r = MORE_AT[0] + (MORE_AT[1] - MORE_AT[0]) * Math.abs(noise(p.y * 0.41, p.x * 0.41 + k * 5.3)),
+          x = p.x + Math.cos(a) * r,
+          y = p.y + Math.sin(a) * r,
+          g = land.heightAt(x, y);
+        if (cleared(land, x, y) || (land.water !== null && g < land.water + 4)) continue;
+        if (Math.abs(g - z) > r * 0.8 || steep(land, x, y) > 0.7) continue;
+        out.push({ type: T, name, x, y, z: g + lift, rot: [o.rot[0], o.rot[1], o.rot[2] + a * 57], scale, far });
+      }
+    }
   }
   if (city) {
     const near = new Map(),
@@ -92,7 +114,12 @@ function placesOf(land, modelOf) {
       for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if ((near.get(key(x + i * 100, y + j * 100)) || []).some(o => Math.hypot(o.x - x, o.y - y) < r + o.room)) return false;
       return true;
     };
-    for (const o of towersOf(land, free)) out.push({ ...o, name: o.type.name });
+    const wideOf = T => {
+      const b = landSolidOf(modelOf(landModelOf(T, land.source)))?.box;
+      return b ? Math.max(b[3] - b[0], b[4] - b[1]) : 50;
+    };
+    for (const o of towersOf(land, free, wideOf)) out.push({ ...o, name: o.type.name });
+    out.push(...onWalls(out));
   }
   // (the raid's base: sflandraid.js)
   for (const b of land.base || []) out.push({ type: b.type, name: b.type.name, x: b.x, y: b.y, z: b.z, rot: [0, 0, b.heading / DEG], scale: b.type.num('Scale_Factor', 1) });

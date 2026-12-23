@@ -11,6 +11,8 @@ import { arrivalBlack } from './sflandraid.js';
 import { LandKick, kickHits } from './sflandkick.js';
 import { LandShadows, SunShadows } from './sflandshadow.js';
 import { LandDress } from './sflanddress.js';
+import { isTower } from './sflandcity.js';
+import { LandFight } from './sflandfight.js';
 import { landWater } from './sflandwater.js';
 
 const DEG = Math.PI / 180;
@@ -23,6 +25,11 @@ const SEEN = [
   [40, 5200],
   [1e9, 12000]
 ];
+
+// The least a map's light from all round is.
+const DIM = 0.4;
+// How far off a city's towers are drawn whole.
+const PLAIN = 3400;
 
 // The ground's own material and which slot of it each texture layer has, from the land game's builder: given a patch of
 // two cells that names every layer the map uses.
@@ -149,6 +156,9 @@ function light(env) {
   setPlanetEnvironment(env);
   const [sun, f1, f2] = env.lights,
     n = v => new THREE.Vector3(...v).normalize();
+  // (what is turned from the sun is still seen: a pilot flies right by it)
+  const dim = Math.max(...env.ambient, 0.01),
+    ambient = env.ambient.map(c => Math.max(c, DIM * (0.75 + (0.25 * c) / dim)));
   lighting.sunDir.value.copy(n(sun.dir));
   lighting.sunColor.value.setRGB(...sun.color.map(c => c * 1.6));
   lighting.sunSpecular.value.setRGB(...(sun.specular || [1, 1, 1]).map(c => c * 2 * (sun.intensity ?? 0.5)));
@@ -156,8 +166,8 @@ function light(env) {
   lighting.fillColor.value.setRGB(...f1.color.map((c, i) => (c + f2.color[i]) * 0.8));
   lighting.fillColor2.value.setRGB(0, 0, 0);
   lighting.fillWrap.value = 0;
-  lighting.ambient.value.setRGB(...env.ambient.map(c => Math.max(c, 0.25)));
-  lighting.mapLights.value = { lights: env.lights.map(l => ({ direction: n(l.dir).toArray(), color: [...l.color], specular: [...(l.specular || [1, 1, 1])] })), ambient: [...env.ambient] };
+  lighting.ambient.value.setRGB(...ambient);
+  lighting.mapLights.value = { lights: env.lights.map(l => ({ direction: n(l.dir).toArray(), color: [...l.color], specular: [...(l.specular || [1, 1, 1])] })), ambient: [...ambient] };
   // (a space map leaves its own shadows' colour behind)
   lighting.shadowTint.value.setRGB(-1, -1, -1);
   lighting.fogTint.value.setRGB(...(env.fog?.color || [0.75, 0.8, 0.85]));
@@ -243,7 +253,7 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
     if (!inst) continue;
     const key = `${o.file}|${Math.floor(o.x / TILE)}|${Math.floor(o.y / TILE)}`;
     let t = tiles.get(key);
-    if (!t) tiles.set(key, (t = { inst, wide: TILE, at: [], x: (Math.floor(o.x / TILE) + 0.5) * TILE, y: (Math.floor(o.y / TILE) + 0.5) * TILE, tall: 0, scale: 0 }));
+    if (!t) tiles.set(key, (t = { inst, tower: isTower(o.type), wide: TILE, at: [], x: (Math.floor(o.x / TILE) + 0.5) * TILE, y: (Math.floor(o.y / TILE) + 0.5) * TILE, tall: 0, scale: 0 }));
     t.scale = Math.max(t.scale, o.scale);
     t.at.push(new THREE.Matrix4().fromArray(o.m));
   }
@@ -330,8 +340,16 @@ export async function layLandView(renderer, world) {
   await dress.ready();
   const props = await propsOf(land);
   root.add(props);
-  // (a city goes on past where anyone can fly)
-  const skyline = land.things.skyline.length ? await propsOf(land, land.things.skyline, 5000, 17000) : null;
+  // (a city's towers, thousands of them, are plainer from a way off)
+  const plain = land.city ? await propsOf(land, land.things.list.filter(o => isTower(o.type)), 1600, 12000) : null;
+  if (plain) {
+    root.add(plain);
+    for (const t of plain.userData.tiles) t.near = PLAIN;
+    for (const t of props.userData.tiles) if (t.tower) t.far = PLAIN;
+  }
+  // (a city, and forests, go on past where anyone can fly)
+  const far = land.things.skyline,
+    skyline = !far.length ? null : land.city ? await propsOf(land, far, 5000, 17000) : await propsOf(land, far, 2400);
   if (skyline) root.add(skyline);
   await skyOf(renderer, land.source, ticks);
   land.picture = pictureOf(land);
@@ -361,6 +379,18 @@ export async function layLandView(renderer, world) {
     return true;
   };
   kickHits(renderer);
+  // the ground battle about the base, only to be seen (`?nofight` leaves it out)
+  const fight = globalThis.location && new URLSearchParams(location.search).has('nofight') ? null : new LandFight(renderer, world, land, root, kick);
+  if (fight) {
+    await fight.ready(land.seed || 0).catch(e => console.warn('land fight:', e));
+    // (they throw shadows as the rest does)
+    sunlight.more.push(...fight.crews, ...(fight.still || []));
+    const { draw } = kick;
+    kick.draw = function (w, fx, dt, eye) {
+      draw.call(this, w, fx, dt, eye);
+      fight.draw(fx, dt, eye);
+    };
+  }
   const black = document.createElement('div');
   black.style.cssText = 'position:fixed;inset:0;background:#000;pointer-events:none;z-index:49;opacity:0;display:none';
   document.body.append(black);
@@ -382,6 +412,7 @@ export async function layLandView(renderer, world) {
     shadows,
     sunlight,
     kick,
+    fight,
     dress,
     counts: props.userData.counts,
     frame(dt, r) {
@@ -394,13 +425,14 @@ export async function layLandView(renderer, world) {
       black.style.display = k > 0 ? '' : 'none';
       black.style.opacity = k;
       dress.frame(dt, r);
+      fight?.frame(dt);
       lighting.fogRange.value.set(HAZE[0] * (1 - dress.weather.fog), HAZE[1]);
       material.uniforms.detail.value = 1;
       if (renderer.chase) renderer.chase.overLand = true;
       const eye = renderer.camera.position;
-      for (const t of [...props.userData.tiles, ...(skyline?.userData.tiles || [])]) {
+      for (const t of [...props.userData.tiles, ...(plain?.userData.tiles || []), ...(skyline?.userData.tiles || [])]) {
         const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7,
-          on = d < t.far;
+          on = d < t.far && d >= (t.near ?? -Infinity);
         for (const o of t.meshes) o.visible = on;
       }
       // (what the water mirrors: the sky, the ground and its props, and craft low over it)

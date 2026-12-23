@@ -209,8 +209,9 @@ function dsTune() {
     strike: DS_STRIKE
   };
 }
-function dsMaxTickets(variant) {
-  if (variant === 'ground') return RAID.tickets;
+// The tickets side `atk` starts a raid on side `def` with.
+function dsMaxTickets(variant, atk, def) {
+  if (variant === 'ground') return RAID.attackers[sfSource()]?.[atk?.fleet?.identity]?.[def?.fleet?.identity] ?? RAID.tickets;
   const tune = dsTune();
   return variant === 'station' ? tune.stationTickets : variant === 'convoy' ? tune.convoyTickets : tune.tickets;
 }
@@ -294,7 +295,7 @@ export const deepStrikeMethods = {
     const defSt = [...this.teamState.values()].find(s => s.index !== atkIdx);
     // (a faction with no transport fields its Flagship)
     if (this.variant === 'convoy' && defSt && !db.type(this.slotFallbackName(defSt, 'convoy'))) this.variant = 'capital';
-    this.tickets = dsMaxTickets(this.variant);
+    this.tickets = dsMaxTickets(this.variant, [...this.teamState.values()].find(s => s.index === atkIdx), defSt);
     this.phaseTimer = this.phaseTimes()[1];
     this.eventTimer = DS_STRIKE_FIRST;
     for (const st of this.teamState.values()) {
@@ -938,7 +939,7 @@ export const deepStrikeMethods = {
   spendTickets(n) {
     const { atk, def } = this.deepStrikeSides();
     this.tickets = Math.max(0, this.tickets - n);
-    const max = dsMaxTickets(this.variant);
+    const max = dsMaxTickets(this.variant, atk, def);
     if (def && this.tickets <= Math.round(max * 0.2) && !this.victoryNearFired.has('tickets')) {
       this.victoryNearFired.add('tickets');
       this.world.onEvent('sfVictoryNear', { teamId: def.team.id });
@@ -1097,7 +1098,7 @@ export const deepStrikeMethods = {
       variant: this.variant,
       attackerIdx: atk?.index ?? 0,
       tickets: this.tickets,
-      maxTickets: dsMaxTickets(this.variant),
+      maxTickets: dsMaxTickets(this.variant, this.deepStrikeSides().atk, this.deepStrikeSides().def),
       targetPct: pct,
       targetFloor: t && t.sfHullFloor > DS_LAST_HULL ? t.sfHullFloor : 0,
       targetLabel: name,

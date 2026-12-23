@@ -31,6 +31,7 @@ async function lookForRaidMaps() {
     have = new Set([...(found?.land || []), ...(found?.custom?.land || [])].map(m => m.toUpperCase()));
   // (a campaign's map is in no list of the game's)
   for (const [m, name] of Object.entries(LAND_NAMES)) {
+    if (!LAND_MAPS.includes(m)) continue;
     const head = await loadMapHeader(m);
     if (head?.kind !== 1) continue;
     const textId = 'SF_LAND_' + name.toUpperCase();

@@ -9,7 +9,7 @@
 //   its heights grow LAND.height times, the same, so hills keep their shape;
 //   what stands on it (sflandthings.js) keeps its own size, at its spread-out place.
 
-import { cityOf } from './sflandcity.js';
+import { cityOf, cityPlan } from './sflandcity.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const ease = t => t * t * (3 - 2 * t);
@@ -57,8 +57,6 @@ export const LAND_MAPS = [
   '_MP_LAND_KESSEL.TED',
   '_MP_LAND_MANDALORE.TED',
   '_MP_LAND_CORELLIA.TED',
-  // (a city: sflandcity.js)
-  '_LAND_PLANET_MUUNILINST_01.TED',
   // Thrawn's Revenge and Fall of the Republic
   '_MP_LAND_HOTH_ECHO_BASE.TED',
   '_MP_LAND_UKIO.TED',
@@ -66,7 +64,8 @@ export const LAND_MAPS = [
   '_MP_LAND_TR_MOORJA.TED',
   '_MP_LAND_WISTRIL.TED'
 ];
-// The names of those whose own files have none: they are campaign maps.
+// The names of those whose own files have none: they are campaign maps. (Muunilinst, a city, is not on the list yet; it
+// is flown by its whole file name, ?dsmap=_LAND_PLANET_MUUNILINST_01.TED.)
 export const LAND_NAMES = { '_LAND_PLANET_MUUNILINST_01.TED': 'Muunilinst' };
 
 // Whether `setup` is a ground raid.
@@ -132,6 +131,7 @@ export function makeLand(map, opts = {}) {
   // heights are kept from the map's middling ground, so the battle lies about height 0 as one in space does
   const sorted = Float32Array.from(H).sort(),
     base = sorted[sorted.length >> 1];
+  const city = O.city ? cityPlan(map, O, cx, cy) : null;
   const last = n - 1.001,
     period = 2 * (n - 1);
   // (a place past an edge is the one as far inside it)
@@ -139,7 +139,7 @@ export function makeLand(map, opts = {}) {
     v = ((v % period) + period) % period;
     return clamp(v > n - 1 ? period - v : v, 0, last);
   };
-  const sample = (gx, gy) => {
+  const sample = (gx, gy, H = t.heights) => {
     gx = mir(gx);
     gy = mir(gy);
     const ix = gx | 0,
@@ -177,10 +177,11 @@ export function makeLand(map, opts = {}) {
   const mixOf = (x, y, far) => ease(clamp((far + 350 * noise(x / 700, y / 700)) / O.blend, 0, 1));
   const kindOf = (x, y) => ease(clamp(noise(x / 5200 + 9.3, y / 5200 - 4.1) * 2.2 + 0.5, 0, 1));
   const raw = (x, y) => {
+    if (city) return (city.heightAt(x, y, (heights, gx, gy) => sample(gx, gy, heights)) - base) * KZ;
     let p = from(x, y, 0),
       h = sample(p.gx, p.gy);
     const far = past(x, y);
-    if (far > 0 && !O.city) {
+    if (far > 0) {
       const m = mixOf(x, y, far);
       if (m > 0) {
         const k = kindOf(x, y);
@@ -192,7 +193,7 @@ export function makeLand(map, opts = {}) {
       }
     }
     let z = (h - base) * KZ;
-    if (far > O.hillsFrom && !O.city) {
+    if (far > O.hillsFrom) {
       const up = ease(clamp((far - O.hillsFrom) / (O.hillsTo - O.hillsFrom), 0, 1)),
         // (ridges: noise folded about its middle, at three sizes)
         r = (1 - Math.abs(noise(x / 7000, y / 7000))) * 0.6 + (1 - Math.abs(noise(x / 2600 + 31, y / 2600))) * 0.28 + (1 - Math.abs(noise(x / 1100, y / 1100 + 57))) * 0.12;
@@ -202,11 +203,35 @@ export function makeLand(map, opts = {}) {
   };
   // the texture layer and baked shade of the ground at (x, y): the map's own at the nearest of its corners
   const cellAt = (x, y) => {
+    if (city) return city.cellAt(x, y);
     const far = past(x, y);
     let at = 0;
-    if (far > 0 && !O.city && mixOf(x, y, far) > 0.5) at = kindOf(x, y) < 0.5 ? 1 : 2;
+    if (far > 0 && mixOf(x, y, far) > 0.5) at = kindOf(x, y) < 0.5 ? 1 : 2;
     const p = from(x, y, at);
     return Math.round(mir(p.gy)) * n + Math.round(mir(p.gx));
+  };
+
+  // Where past the map's edges a thing at (px, py) on the map stands again: `each(x, y)` for every place within `reach` of
+  // the battle whose ground is that part of the map, its mirror image or one of the parts laid at other angles.
+  const again = (px, py, reach, each) => {
+    const ox = px / SRC_CELL,
+      oy = py / SRC_CELL;
+    for (const at of [0, 1, 2]) {
+      const c = Math.cos(TURN[at]),
+        s = Math.sin(TURN[at]);
+      for (let a = -3; a <= 3; a++)
+        for (let b = -3; b <= 3; b++)
+          for (const mx of [1, -1])
+            for (const my of [1, -1]) {
+              const gx = mx * ox + a * period - n * 0.37 * at,
+                gy = my * oy + b * period - n * 0.61 * at,
+                x = ((gx * c + gy * s) * SRC_CELL - cx) * K,
+                y = ((gy * c - gx * s) * SRC_CELL - cy) * K;
+              if (Math.max(Math.abs(x) - halfX, Math.abs(y) - halfY) > reach) continue;
+              const far = past(x, y);
+              if (far > 0 && (mixOf(x, y, far) > 0.5 ? (kindOf(x, y) < 0.5 ? 1 : 2) : 0) === at) each(x, y);
+            }
+    }
   };
 
   // The grid's lines on each axis: even over the battle and its margin, then further and further apart.
@@ -493,7 +518,8 @@ export function makeLand(map, opts = {}) {
   Object.assign(land, {
     map: map.file || '',
     opts: O,
-    source: map,
+    source: city ? { ...map, terrain: city.terrain } : map,
+    city,
     halfX,
     halfY,
     lo,
@@ -514,6 +540,7 @@ export function makeLand(map, opts = {}) {
     // whether the ground, or anything on it, may be within `room` of (x, y, z)
     near: (x, y, z, room) => nearGround(x, y, z, room) || !!land.things?.near(x, y, z, room) || nearDome(x, y, z, room),
     surfaceAt,
+    again,
     objects: map.objects,
     grid: { axisX: X.axis, axisY: Y.axis, nx, ny, h, cellAt }
   });
