@@ -1,7 +1,7 @@
 import { battleEra, spaceLoadout } from './battleera.js';
 import { revealApplies } from './fogreveal.js';
 import { ScanAhead, scanRange } from './scanjobs.js';
-import { hardcoreOn, hardcoreHull } from './sfhardcore.js';
+import { hardcoreOn, hardcoreHull, hardcoreShield } from './sfhardcore.js';
 const SEARCH = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
 // A starfighter battle's copy on a joined page (sfnet.js) leaves out the work of the step whose results it never uses
 // (see where LIGHT_COPY is read). ?nolightcopy does it all; ?lightcheck does it all and counts every result of it that
@@ -60,6 +60,7 @@ import { collisionOf, extentBoxOf, meshHit, solidOf } from './collmesh.js';
 import {
   CAT,
   categoryOf,
+  isIonShot,
   aimsOff,
   intercept,
   inaccuracy as offAim,
@@ -3984,7 +3985,8 @@ export class World {
     } else if (shields && target.shield > 0 && target.maxShield > 0) {
       const k = (this.starfighterMode && pilotArmor(target, from, proj, damageType, true)) ?? db.damageMod(damageType, target.shieldArmor),
         d = amount * k,
-        took = Math.min(d, target.shield);
+        hit = proj && this.starfighterMode && hardcoreOn(this) ? hardcoreShield(target, from, categoryOf(proj) === CAT.LASER && !isIonShot(proj), d) : d,
+        took = Math.min(hit, target.shield);
       target.shield -= took;
       if (target.shield <= 0) {
         target.shield = 0;
@@ -4016,7 +4018,7 @@ export class World {
       target.energy.value > 0 &&
       !sfStrike &&
       proj.bool('Projectile_Does_Energy_Damage') &&
-      !(this.starfighterMode && this.sfFighter(target) && !proj.bool('Projectile_Disables_Engines_When_Power_Drained') && !/(^|_)ION/i.test(proj.name))
+      !(this.starfighterMode && this.sfFighter(target) && !isIonShot(proj))
     ) {
       const k = db.damageMod(damageType, target.shieldArmor) || 1,
         d = amount * k,
