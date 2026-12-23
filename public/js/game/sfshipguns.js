@@ -7,7 +7,6 @@ import { isGun } from './sfheat.js';
 import { isBomberType } from './sfstats.js';
 import { fleetForFaction, sfKin, sfOwn, sfSource, SF_SOURCES } from './sffactions.js';
 import { SHIP_GUN_FIT } from './sfshipfit.js';
-import { giveGunSounds } from './sfvoice.js';
 
 export const SPREAD = 0.25;
 // How far one ship's guns can be brought up or down to reach it.
@@ -257,7 +256,6 @@ export function pilotArmor(target, from, proj, damageType, shield) {
 // Brings a newly spawned fleet ship's shield recharge, hardpoint health and gun range to its class's (MATCH).
 export function matchShip(u, deepStrike = false) {
   freeGunsAtCraft(u);
-  giveGunSounds(u);
   const c = shipClass(u);
   if (!c || c === 'transport' || c === 'station') return;
   const t = tables();
@@ -296,7 +294,6 @@ function freeGunsAtCraft(u) {
 // Deep Strike's Starbase, as STATION has it.
 export function matchStation(u) {
   freeGunsAtCraft(u);
-  giveGunSounds(u);
   u.health = u.maxHealth = STATION.hull;
   if (u.maxShield > 0 || STATION.shield) {
     u.shield = u.maxShield = STATION.shield;

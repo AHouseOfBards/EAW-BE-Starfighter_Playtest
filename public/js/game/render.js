@@ -2682,6 +2682,7 @@ export class Renderer {
           const on = !u.sfDoom && !!u.abilities?.some(s => s.active && s.def.kind === 'DEFEND'); // (a ship breaking up has no shields left to light)
           if (u.shieldMesh.visible !== on) u.shieldMesh.visible = on;
         }
+        if (u.cloakMesh && u.cloakMesh.visible !== !!u.cloaked) u.cloakMesh.visible = !!u.cloaked;
         // The starfighter modes light the arrival instead of darkening it: a black hull on black space reads as nothing.
         if (u.hyper) {
           if (world.starfighterMode) this.hyperStreak(u, sp, bolts, world, lit);

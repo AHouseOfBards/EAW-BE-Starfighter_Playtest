@@ -215,7 +215,8 @@ for (const difficulty of ['easy', 'medium', 'hard'])
   assert(held.hard < 2.5, `a Hard pilot changes it quickly (${held.hard.toFixed(1)} s)`);
 }
 
-// --- a bomber never runs from an interceptor, and a craft that runs does not fly straight
+// --- a bomber never runs from an interceptor, and a craft that runs (from a pilot, on Easy and Medium: in slow turns) does
+// not fly straight
 for (const difficulty of ['easy', 'medium', 'hard']) {
   let bends = 0,
     runs = 0;
@@ -233,7 +234,7 @@ for (const difficulty of ['easy', 'medium', 'hard']) {
     let before = null;
     step(other.w, 30, () => {
       pin(other.w, b, u, 450);
-      if (ai(u).state === 'evade' && ai(u).evadeMode === 'run') {
+      if (ai(u).state === 'evade' && /^(run|slow_turns)$/.test(ai(u).evadeMode)) {
         if (before === null) runs++;
         else bends += Math.abs(Math.atan2(Math.sin(u.heading - before), Math.cos(u.heading - before)));
         before = u.heading;

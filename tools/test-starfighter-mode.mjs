@@ -169,45 +169,50 @@ const bigMap = await loadMap(dynamicName('large', 7));
         assert(Math.abs(u.z - sf.bf2CourseZ(l, (u.x - l.startX) * l.dx + (u.y - l.startY) * l.dy)) < 60, `${u.type.name} keeps its lane's height`);
       }
   assert(st0.roamers.length + st1.roamers.length >= 2, 'roaming corvettes are out');
-  // 3D flight: a corvette whose course runs into a capital ship at its own height climbs or dives past it instead of
-  // steering around; one far below it is not in the way at all.
+  // 3D flight: a corvette whose course runs into a capital ship at its own height gets past it without touching it; one
+  // far below it is not in the way at all. (tools/test-sf-corvettes.mjs has the rest of how they fly.)
   {
     const big = st1.capitals.find(u => !u.dead && !u.hyper);
     const rv = st0.roamers.find(e => !e.dead && !e.hyper) || st0.roamers[0];
     rv.hyper = null;
     const hb = sf.hullHeight(big),
       hr = sf.hullHeight(rv);
+    const units = w.units;
     const path = (dz, secs) => {
       rv.x = big.x - 2500;
       rv.y = big.y;
       rv.z = big.z + hb.z0 - hr.z0 + dz;
       rv.heading = 0;
-      rv.speed = 0;
-      rv.sfYaw = 0;
-      rv.sfVz = 0;
-      rv.sfFlight = { x: big.x + 2500, y: big.y, z: rv.z, speed: 95, until: 1e9 };
-      big.sfFlight.speed = 0;
-      big.maxSpeed = 0;
+      rv.speed = rv.pitch = rv.roll = 0;
+      rv.sfHelm = undefined;
+      const F = (rv.sfFlight = { x: big.x + 2500, y: big.y, z: rv.z, speed: 95, until: 1e9 });
+      big.speed = 0;
       const z0 = rv.z;
-      let maxSide = 0,
-        maxDz = 0;
-      for (let i = 0; i < secs * 30; i++) {
-        sf.obstaclesAt = w.time;
-        sf.obstacleList = [big];
+      let off = 0;
+      w.units = [big, rv];
+      for (let i = 0; i < secs * 30 && rv.x < F.x - 600; i++) {
+        w.time += 1 / 30;
+        sf.time += 1 / 30; // (the corvette looks about by the mode's own clock)
         sf.flyShip(rv, 1 / 30);
-        maxSide = Math.max(maxSide, Math.abs(rv.y - big.y));
-        maxDz = Math.max(maxDz, Math.abs(rv.z - z0));
+        off = Math.max(off, Math.hypot(rv.y - big.y, rv.z - z0));
+        const dx = Math.abs((rv.x - big.x) * Math.cos(big.heading) + (rv.y - big.y) * Math.sin(big.heading) - (big.hitF || 0)),
+          dy = Math.abs((rv.y - big.y) * Math.cos(big.heading) - (rv.x - big.x) * Math.sin(big.heading) - (big.hitL || 0)),
+          dv = Math.abs(rv.z + hr.z0 - big.z - hb.z0);
+        assert(dx > big.hitA || dy > big.hitB || dv > hb.h, 'a corvette never flies into a capital ship');
       }
-      return { maxSide, maxDz };
+      w.units = units;
+      return { off, there: rv.x > big.x + big.hitA };
     };
-    const level = path(0, 40);
-    assert(level.maxDz > hb.h, `a ship in the way at its own height is passed over or under (climbed ${Math.round(level.maxDz)})`);
-    assert(level.maxSide < 5, 'without steering around it');
-    const below = path(-(hb.h + hr.h + 600), 40);
-    assert(below.maxDz < 1 && below.maxSide < 5, 'a ship far below is not in the way');
-    sf.obstaclesAt = -1;
-    sf.obstacleList = null;
+    const time = w.time,
+      modeTime = sf.time,
+      level = path(0, 120);
+    assert(level.there, 'a corvette gets past a ship in its way');
+    const below = path(-(hb.h + hr.h + 600), 60);
+    assert(below.there && below.off < 5, `a ship far above is not in the way (off its line by ${below.off.toFixed(1)})`);
+    w.time = time;
+    sf.time = modeTime;
     rv.sfFlight = null;
+    rv.sfHelm = undefined;
   }
   const aiSq = w.squads.filter(q => !q.dead && !q.player.human);
   assert(aiSq.length >= 12, `the sky fills with AI squadrons (${aiSq.length})`);

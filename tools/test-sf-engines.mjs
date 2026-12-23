@@ -49,6 +49,7 @@ const { seedSim } = await import('../public/js/game/simrandom.js');
 const { StarfighterMode } = await import('../public/js/game/sfmode.js');
 const F = await import('../public/js/game/sffactions.js');
 const { engineNozzlesForUnit } = await import('../public/js/game/sfdefs.js');
+const { solidOf } = await import('../public/js/game/collmesh.js');
 const { craftEngines } = await import('../public/js/game/sfengines.js');
 
 assert.equal(F.sfSource(), GAME, 'the game is the one asked for');
@@ -103,6 +104,29 @@ for (const [name, u] of craft) {
   const middle = open.reduce((t, p) => t + p.y, 0) / open.length;
   const tol = GAME === BFC && name === 'B-Wing' ? size * 0.25 : size * 0.03;
   assert(Math.abs(middle) < tol, `${name}: its engines balance about its middle (${middle.toFixed(2)})`);
+}
+
+// 1b. None floats beside its craft: each is on the hull, or within a few hundredths of its length of it.
+const tri = new THREE.Triangle(),
+  spot = new THREE.Vector3(),
+  close = new THREE.Vector3();
+for (const [name, u] of craft) {
+  const T = solidOf(u.rawModel)?.T;
+  if (!T) continue;
+  const s = u.scale,
+    size = (u.model.box.max.y - u.model.box.min.y) * s;
+  for (const p of engineNozzlesForUnit(u, 1, hasEffect)) {
+    // (a model's own frame: x to its left, y astern)
+    spot.set(p.y / s, -p.x / s, p.z / s);
+    let gap = Infinity;
+    for (let i = 0; i < T.length; i += 9) {
+      tri.a.fromArray(T, i);
+      tri.b.fromArray(T, i + 3);
+      tri.c.fromArray(T, i + 6);
+      gap = Math.min(gap, tri.closestPointToPoint(spot, close).distanceTo(spot));
+    }
+    assert(gap * s < size * 0.12, `${name}: an engine ${(gap * s).toFixed(1)} off its hull (${[p.x, p.y, p.z].map(v => v.toFixed(1)).join(', ')})`);
+  }
 }
 
 // 2. How many engines some craft have, and what in the model says so ('none': its list or its class does).
@@ -172,13 +196,13 @@ const known = {
     Skipray: [1, 'proxy']
   },
   [EAWR50]: {
-    'X-Wing': [4, 'glow'],
+    'X-Wing': [4, 'proxy'],
     'Y-Wing': [2, 'proxy'],
     'A-Wing': [2, 'proxy'],
     'B-Wing': [4, 'glow'],
-    TIE_Fighter: [4, 'glow'],
-    TIE_Defender: [5, 'glow'],
-    'Arc-170': [2, 'glow'],
+    TIE_Fighter: [2, 'proxy'],
+    TIE_Defender: [6, 'proxy'],
+    'Arc-170': [2, 'proxy'],
     Skipray: [1, 'proxy']
   },
   [CWH]: {

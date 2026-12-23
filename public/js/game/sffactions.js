@@ -66,7 +66,9 @@ const CALLSIGNS = {
 
 // The faction rows. `officer` is the base game announcer whose lines (RHD, EHD or UHD) a Starfighter battle plays
 // for a faction whose own game gives it none (the mods leave theirs out). `roles` names the ship a mode's older roles take where a slot lists more than one: `raider`
-// (Flash Action's raiders) and `line` (Fleet Battle's smallest battle-line ship), both from the corvettes. `heavy`
+// (Flash Action's raiders) and `line` (Fleet Battle's smallest battle-line ship), both from the corvettes; and where a
+// mod's numbers go against what a corvette is, the ones that `roam` a Fleet Battle or `hold` a course in it (sffleet.js
+// corvetteJobs works out the rest from their speed and turn rate). `heavy`
 // lists the ships of a Fleet Battle's heavy lanes where they differ from `cruiser`, all of them from the row's slots.
 // A mod's row also gives `crafts` (each craft's archetype in sfdefs.js: the vanilla+ profile it flies with and
 // its squadron size, in place of the mod's own stats and twelve-craft squadrons) and `lengths` (each ship's length in
@@ -402,7 +404,7 @@ export const SF_FACTIONS = {
         corvette: ['Vigil_Corvette', 'Arquitens_E', 'Broadside_Cruiser'],
         convoy: ['Imperial_ATAT_Barge'],
         station: ['Skirmish_Empire_Star_Base_5'],
-        roles: { raider: 'Vigil_Corvette', line: 'Arquitens_E' },
+        roles: { raider: 'Vigil_Corvette', line: 'Arquitens_E', hold: ['Arquitens_E'] },
         aiFighters: ['TIE_Fighter_Squadron', 'TIE_Interceptor_Squadron', 'TIE_Hunter_Squadron', 'XG1_Starwing_Squadron'],
         aiBombers: ['TIE_Bomber_Squadron', 'TIE_Scimitar_Squadron'],
         roster: [
@@ -464,7 +466,7 @@ export const SF_FACTIONS = {
         escortFrigate: [['Lancer_Base', 2], ['Vigil_Spawn_TIE_Fighter', 1]],
         corvette: ['Vigil_Spawn_TIE_Fighter', 'Arquitens_Empire_Base', 'Broadside_Cruiser'],
         station: ['Skirmish_Empire_Starbase_Lv5'],
-        roles: { raider: 'Vigil_Spawn_TIE_Fighter', line: 'Arquitens_Empire_Base' },
+        roles: { raider: 'Vigil_Spawn_TIE_Fighter', line: 'Arquitens_Empire_Base', hold: ['Arquitens_Empire_Base'] },
         lengths: {
           Death_Clone_Executor: 19000,
           Death_Clone_Secutor: 2200,
@@ -481,7 +483,7 @@ export const SF_FACTIONS = {
         frigate: [['Vindicator_Cruiser', 2], ['Gladiator_Star_Destroyer', 2], ['Acclamator_E', 1]],
         escortFrigate: [['Lancer_Corvette_Unit', 2], ['Vigil_Corvette_Unit', 1]],
         corvette: ['Vigil_Corvette_Unit', 'Arquitens_E', 'Broadside_Cruiser'],
-        roles: { raider: 'Vigil_Corvette_Unit', line: 'Arquitens_E' },
+        roles: { raider: 'Vigil_Corvette_Unit', line: 'Arquitens_E', hold: ['Arquitens_E', 'Broadside_Cruiser', 'Lancer_Corvette_Unit'] },
         rosterSwaps: { Black_Squadron: { key: 'R5_Black_Squadron' } }, // (the source's aces: Vader leads it)
         crafts: { R5_Black_Squadron: { arch: 'heroAce', as: 'interceptor', tweak: { canTorp: false, torpMax: 0 } } },
         lengths: {
@@ -585,7 +587,7 @@ export const SF_FACTIONS = {
         corvette: ['E_Raider_Corvette', 'E_Imperial_Escort_Frigate', 'E_Beta_Cruiser'],
         convoy: ['T_Imperial_Action_Transport'],
         station: ['Empire_Star_Base_3'],
-        roles: { raider: 'E_Raider_Corvette', line: 'E_Beta_Cruiser' },
+        roles: { raider: 'E_Raider_Corvette', line: 'E_Beta_Cruiser', roam: ['E_Raider_Corvette'], hold: ['E_Imperial_Escort_Frigate'] },
         aiFighters: ['E_TIE_Fighter_S', 'E_TIE_Interceptor_S', 'E_TIE_Hunter_S'],
         aiBombers: ['E_TIE_Bomber_S', 'E_TIE_Defender_S', 'E_XG1_Star_Wing_S'],
         roster: [
@@ -1210,7 +1212,7 @@ export const SF_FACTIONS = {
         corvette: ['Skirmish_Warrior_Gunship', 'Skirmish_CR90', 'Skirmish_Corona', 'Skirmish_Marauder_NR'],
         convoy: ['Skirmish_DP20'],
         station: ['Rebel_Star_Base_5'],
-        roles: { raider: 'Skirmish_Warrior_Gunship', line: 'Skirmish_Marauder_NR' },
+        roles: { raider: 'Skirmish_Warrior_Gunship', line: 'Skirmish_Marauder_NR', hold: ['Skirmish_Marauder_NR'] },
         aiFighters: ['X_Wing_Squadron_Buildable', 'A_Wing_Squadron_Buildable', 'Z95_Squadron_Buildable'],
         aiBombers: ['Y_Wing_Squadron_Buildable', 'B_Wing_Squadron_Buildable'],
         roster: [
@@ -1255,7 +1257,7 @@ export const SF_FACTIONS = {
         corvette: ['Skirmish_IPV1', 'Skirmish_Raider_II_Corvette', 'Skirmish_Charger_C70', 'Skirmish_Adz_Patrol_Destroyer'],
         convoy: ['Skirmish_Galleon'],
         station: ['Empire_Star_Base_5'],
-        roles: { raider: 'Skirmish_IPV1', line: 'Skirmish_Adz_Patrol_Destroyer' },
+        roles: { raider: 'Skirmish_IPV1', line: 'Skirmish_Adz_Patrol_Destroyer', hold: ['Skirmish_Adz_Patrol_Destroyer'] },
         aiFighters: ['TIE_Fighter_Squadron_Buildable', 'TIE_Interceptor_Squadron_Buildable', 'TIE_Sentinel_Squadron_Buildable'],
         aiBombers: ['TIE_Bomber_Squadron_Buildable', 'Scimitar_Squadron_Buildable'],
         roster: [
@@ -1342,7 +1344,7 @@ export const SF_FACTIONS = {
         corvette: ['Skirmish_Raider_I_Corvette', 'Skirmish_Corellian_Buccaneer', 'Skirmish_Marauder_Picket_Cruiser'],
         convoy: ['Skirmish_Imperial_Cargo_Ship'],
         station: ['Empire_Star_Base_5'],
-        roles: { raider: 'Skirmish_Raider_I_Corvette', line: 'Skirmish_Marauder_Picket_Cruiser' },
+        roles: { raider: 'Skirmish_Raider_I_Corvette', line: 'Skirmish_Marauder_Picket_Cruiser', hold: ['Skirmish_Marauder_Picket_Cruiser'] },
         aiFighters: ['TIE_Fighter_Squadron_Buildable', 'TIE_Interceptor_Squadron_Buildable', 'TIE_gt_Squadron_Buildable'],
         aiBombers: ['TIE_Bomber_Squadron_Buildable', 'Starwing_Squadron_Buildable'],
         roster: [
@@ -1849,7 +1851,6 @@ export const SF_SOURCES = {
     kin: EAWR,
     label: 'Remake 4.0 with Clone Wars Holdout Factions',
     marker: 'LOSS_Fighter_Squadron_CIS_MP',
-    gunSounds: [[/^PROJ_SHIP_LASER_HEAVY_B$/i, 'Unit_Laser_Fire_Rebel_Ship_1']], // (the Republic Dreadnaught's guns name none)
     speedScale: 0.55,
     modelMetres: 2.2,
     factions: { REBEL: 'REBELLION', EMPIRE: 'EMPIRE', UNDERWORLD: 'ZANN', REPUBLIC: 'REPUBLIC', CIS: 'CIS' }
@@ -1858,11 +1859,6 @@ export const SF_SOURCES = {
     kin: EAWR,
     label: 'Remake 3.5',
     marker: 'Interceptor_4_Base',
-    // (its stations' guns name a sound it does not have, and its Assault Frigate's name none)
-    gunSounds: [
-      [/^PROJ_SHIP_TURBOLASER_GREEN_DUAL/i, 'Unit_Turbolaser_Fire_Empire_Ship_1'],
-      [/^PROJ_SHIP_LASER_HEAVY_R$/i, 'Unit_Laser_Fire_Rebel_Ship_1']
-    ],
     speedScale: 0.55,
     modelMetres: 2.2,
     factions: { REBEL: 'REBELLION', EMPIRE: 'EMPIRE', UNDERWORLD: 'ZANN' }
@@ -1871,22 +1867,6 @@ export const SF_SOURCES = {
     kin: EAWR,
     label: 'Remake 5.0',
     marker: 'A-Wing_Squadron_RA',
-    // (its stations and Home One name no sound for most of their guns, and a few more ships for one of theirs)
-    gunSounds: [
-      [/TURBOLASER_HEAVY_GREEN/i, 'Unit_Turbolaser_Fire_Empire_Ship_2'],
-      [/TURBOLASER_HEAVY_YELLOW/i, 'Unit_Turbolaser_Fire_Underworld_Ship_2'],
-      [/TURBOLASER_MEDIUM_RED/i, 'Unit_Turbolaser_Fire_Rebel_Ship_1'],
-      [/SHIP_LASER_HEAVY_G2/i, 'Unit_Laser_Fire_Empire_Ship_1'],
-      [/SHIP_LASER_HEAVY_R2/i, 'Unit_Laser_Fire_Rebel_Ship_1'],
-      [/ION_CANNON_HEAVY/i, 'Unit_Ion_Fire_Heavy'],
-      [/ION_CANNON_MEDIUM/i, 'Unit_Ion_Fire'],
-      [/SHIP_LASER_MEDIUM_G/i, 'Unit_Laser_Fire_Empire_Ship_1'],
-      [/SHIP_LASER_MEDIUM_R/i, 'Unit_Laser_Fire_Rebel_Ship_1'],
-      [/MISSILE_ION_PULSE_SF/i, 'Unit_Missile_Fire_Fighter_Ionpulse'],
-      [/MISSILE_MAGPULSE_HEAVY/i, 'Unit_Missile_Fire_Ship_Magpulse_Heavy'],
-      [/MISSILE_HEAVY/i, 'Unit_Missile_Fire_Ship_Concussion_Heavy'],
-      [/MASS_DRIVER_40MM/i, 'Unit_FLAK_Fire_Ship']
-    ],
     speedScale: 0.55,
     modelMetres: 2.2,
     factions: { REBEL: 'REBELLION', EMPIRE: 'EMPIRE', UNDERWORLD: 'ZANN' },
@@ -2101,6 +2081,7 @@ function fleetOf(row, identity, source) {
   if (row.backdropFame) fleet.backdropFame = row.backdropFame;
   fleet.raider = row.roles?.raider || first('corvette');
   fleet.cruiser = row.roles?.line || entryName(ships.corvette[ships.corvette.length - 1]) || null;
+  fleet.corvettes = { roam: row.roles?.roam || [], hold: row.roles?.hold || [] };
   fleet.aiFighters = row.aiFighters || [];
   // (a strike flies the free bombers: a bomber the Hangar sells for Battle Points comes only when a pilot buys it)
   const free = (row.aiBombers || []).filter(k => !((row.roster || []).find(r => r.key === k)?.bp > 0));

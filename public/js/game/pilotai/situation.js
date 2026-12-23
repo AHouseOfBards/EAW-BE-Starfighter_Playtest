@@ -180,7 +180,7 @@ export class Shot {
 //                 cruising. If not, the squadrons follow an RTS player's orders and the AI only flies them
 //   squads        every live squadron (`listed`: false when the host does not know them all, and only names targets)
 //   ships, rocks  the large ones, in a fixed order (hitRadius 55 or more, and every station)
-//   pilots        where the people flying are
+//   pilots        where the people flying are, and the `craft` each flies now (null: none)
 //   solids        whether there is scenery host.solidAhead knows
 //   boostRegen    how fast an afterburner refills
 // and `host`, what it asks for only when it needs it:
@@ -365,6 +365,14 @@ export function pilotOf(B, u) {
     weaveOff: 0,
     extendFrom: null,
     extendTurn: 0,
+    // ... the pilot chasing it (awareness.js chasedBy), and the slow turns it leads them through (defence.js slowTurns), ...
+    chaser: null,
+    chaserSeen: -99,
+    curve: 0,
+    curveTo: 0,
+    curveUp: 0,
+    curveUpTo: 0,
+    curveAt: 0,
     // ... its pair and its wingman's attacker, and its target, leash and travel.
     pair: null,
     pairNo: 0,
