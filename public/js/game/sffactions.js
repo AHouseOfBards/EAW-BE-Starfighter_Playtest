@@ -1667,7 +1667,7 @@ export const SF_SOURCES = {
     // craftLooks: a craft's hull tone and engine color, by model file (sfcraftlook.js). The Sabre's pale plates are lit
     // to plain white by these maps: Reach's is dark gunmetal.
     craftLooks: [
-      [/UNSC_SABRE/i, { tone: 0.16, glow: 0, engine: [1, 0.6, 0.28] }],
+      [/UNSC_SABRE/i, { tone: 0.16, fill: 0.3, glow: 0, engine: [1, 0.6, 0.28] }],
       [/UNSC_(SHORTSWORD|LONGSWORD)/i, { tone: 0.55, glow: 0.3, engine: [1, 0.6, 0.28] }],
       [/^UNSC/i, { engine: [1, 0.6, 0.28] }],
       [/^COVN/i, { engine: [0.5, 0.42, 1] }]
