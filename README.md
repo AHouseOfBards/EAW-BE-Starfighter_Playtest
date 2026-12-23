@@ -159,10 +159,12 @@ At the end of a part, go on to the next one, fly it again or leave.
   down the enemy's starfighters and its corvettes to run its side out of tickets, or hold more tickets when time runs
   out. The advanced options set the fleet size, no command ships or no dreadnoughts, fleets in battle lines, and how
   much of the background battle there is. Large maps only.
-- **Deep Strike.** Attack or defend one target: a lone flagship, a starbase or a convoy of six transports. The attackers
-  have limited tickets to break through its cruisers or escorts and destroy it before it escapes or help arrives.
+- **Deep Strike.** Attack or defend one target: a lone flagship, a starbase, a convoy of six transports or a base on a
+  planet. The attackers have limited tickets to break through its cruisers or escorts and destroy it before it escapes or help arrives.
   Bomber strikes do most of the damage, so protect your side's and intercept the enemy's. In a convoy raid, one
-  transport that escapes wins it for the defenders. Up to 5 squadrons a side.
+  transport that escapes wins it for the defenders. A ground base raid is flown low over a land map: destroy the
+  anti-aircraft guns, then the generators of the shield over the command center, then the command center. Flying into
+  the shield destroys your craft. Up to 5 squadrons a side.
 
 ### Controls
 
