@@ -5,6 +5,7 @@ import { db, particleFile } from '../gamedata.js';
 import { CHAT_MAX } from './netgame.js';
 import { encodeDirectState } from './spacebattlehooks.js';
 import { Player, HYPER, LOGIC_FPS, directState, projectileEffects } from './sim.js';
+import { slipRate } from './sfslip.js';
 import { guideOrdnance } from './sfordnance.js';
 import { crash } from './sfcrash.js';
 import { showSeismic } from './sfheroabilities.js';
@@ -793,8 +794,9 @@ export const clientMethods = {
     // (the copy is drawn this.delay behind the host: an arrival that far less along, a departure that far less gone,
     // held or not, so a jump never steps back when its hold ends)
     const out = !!(s.fl & 2),
-      f = Math.max(0, Math.min(HYPER.frames - 1e-3, s.hf + this.delay * LOGIC_FPS * (out ? 1 : -1))),
-      h = u.hyper;
+      h = u.hyper,
+      // (a slipspace passage runs slower, by the size of the ship: sfslip.js)
+      f = Math.max(0, Math.min(HYPER.frames - 1e-3, s.hf + this.delay * LOGIC_FPS * (h ? slipRate(u) : 1) * (out ? 1 : -1)));
     if (!h || !!h.out !== out) {
       // one the copy has flown to its end already is not flown again from a late snapshot
       if (out ? u.netLeft : u.netArrived) return;

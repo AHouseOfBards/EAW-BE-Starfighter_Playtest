@@ -18,7 +18,7 @@
 // Methods of StarfighterMode (mixed in by sfmode.js); `this` is the mode.
 
 import { simRandom } from './simrandom.js';
-import { HYPER, LOGIC_FPS } from './sim.js';
+import { jumpSeconds } from './sfslip.js';
 import { buildModel, getModelData } from '../model.js';
 import { sfMapHidden, sfBackdropDrop } from './sfscenery.js';
 import { solidOf } from './collmesh.js';
@@ -410,7 +410,7 @@ export const bf2Methods = {
       const u = q && this.bf2LaneShip(q.st, q.lane, q.slot, q.dist);
       if (u?.hyper) {
         u.hyper.holdUntil = at;
-        end = Math.max(end, at + HYPER.frames / LOGIC_FPS);
+        end = Math.max(end, at + jumpSeconds(u));
       }
     };
     for (let i = 0; i < pairs; i++) for (const ships of order) launch(ships[i], this.world.time + i * every + simRandom() * 0.4);
