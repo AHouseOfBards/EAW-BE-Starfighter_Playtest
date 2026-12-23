@@ -8074,7 +8074,12 @@ export class World {
     });
     this.projectileImpact(p, hit, armor, hx, hy, hz);
     if (p.from && !wasDead && this.isPossessed(p.from))
-      this.pilotNote(p.from, 'sbfHit', { kill: !!hit.dead, shield: shdBefore > 0 && (hit.shield || 0) < shdBefore, name: hit.type?.name || '' });
+      this.pilotNote(p.from, 'sbfHit', {
+        kill: !!hit.dead,
+        shield: shdBefore > 0 && (hit.shield || 0) < shdBefore,
+        torpedo: !!(p.homing || p.track) || /TORPEDO|MISSILE|ROCKET|BOMB/i.test(p.def?.name || ''),
+        name: hit.type?.name || ''
+      });
     // Audible impact, directional damage alert, & low-health warning when the possessed player takes damage.
     if (!wasDead && this.isPossessed(hit)) {
       const shieldHit = shdBefore > 0 && (hit.shield || 0) < shdBefore;
