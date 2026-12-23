@@ -4749,6 +4749,7 @@ export class World {
       // A jump out (startHyperOut): the arrival played backwards, the ship gathering speed along its heading until it
       // streaks away, then gone from the battle without being destroyed.
       h.f -= dt * LOGIC_FPS * slipRate(u);
+      if (!h.heard && h.f <= HYPER.show + 12 && !slipOf(u)) this.hyperSound(u); // (a Starfighter mode's: sfworld.js)
       if (h.f <= HYPER.show) {
         this.leaveMap(u);
         return;
@@ -4785,8 +4786,8 @@ export class World {
       h.shown = true;
       u.obj.scale.setScalar(u.scale);
       u.obj.updateMatrix();
-      // (The pilot's own is played as they leave the tunnel: sfflightfeel.js.)
-      if ((!u.isFighter || u.squad.fighters[0] === u) && !(this.starfighterMode && u.id === this.possessedEntityId) && this.audible(h.tx, h.ty, u.player))
+      if (this.starfighterMode) this.hyperSound(u);
+      else if ((!u.isFighter || u.squad.fighters[0] === u) && this.audible(h.tx, h.ty, u.player))
         this.audio.playAt(
           u.player,
           u.player.faction

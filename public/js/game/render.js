@@ -102,6 +102,12 @@ const ownEngineGlow = u =>
   (u._ownEngineGlow ??= !!u.rawModel.meshes?.some(
     m => !m.hidden && !m.collision && /engine|thrust|exhaust/i.test(m.name) && m.subs.some(s => /additive/i.test(s.material?.shader || ''))
   ));
+// Whether a jumping ship's own effects (its engines' glow) are drawn at f: in the Starfighter modes from when it shows, on
+// the hull (hyperOff, sfhyperfx.js); the regular battle's come on when the jump is over.
+const effectsInJump = (u, f) => {
+  if (slipOf(u)) return u.hyper.shown && !slipHides(u, f.x, f.y);
+  return !!u.world?.starfighterMode && (u.hyper.shown || isOwnJump(u, u.world));
+};
 // A Fleet Battle wreck's lights go out: its model's glowing meshes (additive ones named for engines, hangars or lights) are
 // hidden, where it has them, once (sfwrecks.js). Its engine glows are not drawn either.
 const WRECK_LIGHTS = /LIGHT|GLOW|ENGINE|THRUST|EXHAUST|HANGAR|LAMP|BEACON/i;
@@ -1944,6 +1950,11 @@ export class Renderer {
           lz = l.x * sp + rz * cp;
         f.x = u.x + c * lx - s * ly;
         f.y = u.y + s * lx + c * ly;
+        // (a jumping ship is drawn away from where it is: sfhyperfx.js)
+        if (u.hyperOff) {
+          f.x += c * u.hyperOff;
+          f.y += s * u.hyperOff;
+        }
         f.z = u.z + lz;
         f.rot = V.heading + Math.PI / 2;
         f.roll = ro;
@@ -1958,7 +1969,7 @@ export class Renderer {
         f.vz = u.speed * sp;
         return (
           u.obj.visible &&
-          (!u.hyper || (slipOf(u) && u.hyper.shown && !slipHides(u, f.x, f.y))) &&
+          (!u.hyper || effectsInJump(u, f)) &&
           !(px.engine && u.id === u.world?.possessedEntityId) &&
           (!px.engine || u.engineAlive()) &&
           (!px.turbo || u.turboOn()) &&

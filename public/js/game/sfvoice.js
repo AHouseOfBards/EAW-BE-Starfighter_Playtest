@@ -120,6 +120,13 @@ export function sfGunPitch(ship, name) {
   return Math.max(0.7, Math.min(1.12, 1 - Math.log2(ship.hitA / FRIGATE) * 0.09));
 }
 
+// How a ship's jump in or out of hyperspace sounds, by its length: a fighter's as the game has it, a Star Destroyer's a
+// quarter deeper and heard three times as far.
+export function hyperVoice(ship) {
+  const k = Math.max(1, (ship.hitA || 0) / 11);
+  return { pitch: k ** -0.06, reach: Math.min(6, k ** 0.25) };
+}
+
 // A side's own lines for winning and losing, by identity, where its faction borrows another side's announcer.
 const OWN_END = {
   CIS: ['CIS_Battle_Victory', 'CIS_Battle_Lost'],
