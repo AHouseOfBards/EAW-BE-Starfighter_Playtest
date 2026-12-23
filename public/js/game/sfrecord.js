@@ -17,19 +17,24 @@ export const KEY = 'sbf.pilotStats',
 
 // The kinds of kill, and what a pilot's craft can be lost to.
 export const KILL_KINDS = ['fighter', 'bomber', 'hero', 'corvette', 'frigate', 'transport', 'capital'];
-export const LOSS_KINDS = ['craft', 'ship', 'crash', 'out', 'other'];
+export const DEATH_KINDS = ['craft', 'ship', 'crash', 'out', 'other'];
 export const DIFFICULTIES = ['easy', 'medium', 'hard', 'hardcore'];
 const RESULTS = { win: 'won', loss: 'lost', none: 'left' };
-// a craft's numbers: seconds flown, kills, losses, blaster shots and hits, torpedoes and missiles fired and hit, and
+// a craft's numbers: seconds flown, kills, deaths, blaster shots and hits, torpedoes and missiles fired and hit, and
 // damage to ships
-export const CRAFT_FIELDS = ['time', 'kills', 'losses', 'shots', 'hits', 'fired', 'struck', 'damage'];
-const SUMS = ['battles', 'won', 'lost', 'left', 'wing', 'people', 'assists', 'hardpoints', 'intercepts', 'score'];
-const BESTS = ['bestKills', 'bestStreak', 'bestScore'];
+export const CRAFT_FIELDS = ['time', 'kills', 'deaths', 'shots', 'hits', 'fired', 'struck', 'damage'];
+const EXTRAS = ['people', 'assists', 'hardpoints', 'intercepts']; // (a tally's own, over the whole battle)
+const SUMS = ['battles', 'won', 'lost', 'left', ...EXTRAS];
+const BESTS = ['bestKills', 'bestStreak'];
 const LOG_MOST = 20,
   IDS_MOST = 60;
 
 const num = v => (typeof v === 'number' && v > 0 && v < 1e15 ? v : 0);
-const word = v => String(v ?? '').replace(/[^\w.-]/g, '').slice(0, 80);
+// (a name every object has, such as constructor, is no key)
+const word = v => {
+  const w = String(v ?? '').replace(/[^\w.-]/g, '').slice(0, 80);
+  return w in {} ? '' : w;
+};
 const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const counts = (v, kinds) => Object.fromEntries(kinds.map(k => [k, num(v?.[k])]));
 const craftIn = v => {
@@ -47,7 +52,7 @@ export function rowFacts(key) {
   const [mode, difficulty, game, side, link] = key.split('|');
   return { mode, difficulty, game, side, mp: link === 'mp' };
 }
-const rowIn = v => ({ ...counts(v, SUMS), ...counts(v, BESTS), kills: counts(v?.kills, KILL_KINDS), losses: counts(v?.losses, LOSS_KINDS), craft: craftIn(v?.craft) });
+const rowIn = v => ({ ...counts(v, SUMS), ...counts(v, BESTS), kills: counts(v?.kills, KILL_KINDS), deaths: counts(v?.deaths, DEATH_KINDS), craft: craftIn(v?.craft) });
 
 // Any save, from this version or an earlier one, as this version has it: a field it does not have is 0, and what is not
 // a number is dropped. (An earlier version whose fields meant something else gets a step here that turns it into the
@@ -63,7 +68,7 @@ export function statsIn(v) {
   for (const list of ['names', 'games']) if (isMap(v[list])) for (const [k, n] of Object.entries(v[list])) if (typeof n === 'string') out[list][k.slice(0, 160)] = n.slice(0, 60);
   const P = v.practice;
   if (isMap(P)) out.practice = { ...counts(P, Object.keys(out.practice)), kills: counts(P.kills, DIFFICULTIES) };
-  if (Array.isArray(v.log)) out.log = v.log.filter(b => isMap(b) && typeof b.row === 'string' && RESULTS[b.result]).slice(0, LOG_MOST).map(b => ({ row: b.row.slice(0, 200), result: b.result, at: num(b.at), kills: num(b.kills), losses: num(b.losses), time: num(b.time), craft: word(b.craft), battle: num(b.battle) }));
+  if (Array.isArray(v.log)) out.log = v.log.filter(b => isMap(b) && typeof b.row === 'string' && RESULTS[b.result]).slice(0, LOG_MOST).map(b => ({ row: b.row.slice(0, 200), result: b.result, at: num(b.at), kills: num(b.kills), deaths: num(b.deaths), time: num(b.time), craft: word(b.craft), battle: num(b.battle) }));
   if (Array.isArray(v.ids)) out.ids = v.ids.filter(x => typeof x === 'string').slice(-IDS_MOST);
   return out;
 }
@@ -191,22 +196,22 @@ export function addBattle(data, facts, tally) {
   if (again) r.left = Math.max(0, r.left - 1);
   else r.battles++;
   r[RESULTS[result]]++;
-  add(r, T, SUMS.slice(4));
+  add(r, T, EXTRAS);
   add(r.kills, T.kills, KILL_KINDS);
-  add(r.losses, T.losses, LOSS_KINDS);
+  add(r.deaths, T.deaths, DEATH_KINDS);
   for (const [k, c] of Object.entries(T.craft)) {
     add((r.craft[k] ||= counts(null, CRAFT_FIELDS)), c, CRAFT_FIELDS);
     if (facts.names?.[k]) data.names[game + '|' + k] = String(facts.names[k]).slice(0, 60);
   }
   if (facts.gameName) data.games[game] = String(facts.gameName).slice(0, 60);
   const sum = totals(T),
-    now = { bestKills: sum.kills, bestStreak: T.streak, bestScore: T.score },
+    now = { bestKills: sum.kills, bestStreak: T.streak },
     // (a record is against the pilot's own at that difficulty in that mode, whatever the game, side or company)
     best = sumStats(data, { mode: facts.mode, difficulty: rowFacts(key).difficulty }),
     record = BESTS.filter(f => now[f] > best[f] && best.battles > 1);
   for (const f of BESTS) r[f] = Math.max(r[f], now[f]);
   if (again) data.log.shift();
-  data.log.unshift({ row: key, result, at: facts.at || 0, kills: sum.kills + (again ? was.kills : 0), losses: sum.losses + (again ? was.losses : 0), time: sum.time + (again ? was.time : 0), craft: sum.favourite, battle: facts.battle || 0 });
+  data.log.unshift({ row: key, result, at: facts.at || 0, kills: sum.kills + (again ? was.kills : 0), deaths: sum.deaths + (again ? was.deaths : 0), time: sum.time + (again ? was.time : 0), craft: sum.favourite, battle: facts.battle || 0 });
   data.log.length = Math.min(data.log.length, LOG_MOST);
   data.ids.push(facts.id);
   data.ids = data.ids.slice(-IDS_MOST);
@@ -237,12 +242,23 @@ export function addPractice(data, facts, T) {
   return { record };
 }
 
-// A tally as it is counted: it may come from another computer (the host's), so nothing in it is taken as it is.
+// A tally as it is counted. It may come from another computer (the host's), so nothing in it is taken as it is: only the
+// fields there are, in whole numbers, none more than a long battle could give (a pilot's sums are for good, and one
+// broken number would spoil them), and no more hits than shots.
+const MOST = { time: 86400, shots: 1e6, hits: 1e6, damage: 1e8 },
+  MOST_OTHER = 1e4;
+const whole = (v, kinds) => Object.fromEntries(kinds.map(k => [k, Math.min(MOST[k] ?? MOST_OTHER, Math.round(num(v?.[k])))]));
 export function tallyIn(v) {
-  return { ...counts(v, SUMS.slice(4)), streak: num(v?.streak), kills: counts(v?.kills, KILL_KINDS), losses: counts(v?.losses, LOSS_KINDS), craft: craftIn(v?.craft) };
+  const craft = {};
+  for (const [k, c] of Object.entries(craftIn(v?.craft))) {
+    const C = (craft[k] = whole(c, CRAFT_FIELDS));
+    C.hits = Math.min(C.hits, C.shots);
+    C.struck = Math.min(C.struck, C.fired);
+  }
+  return { ...whole(v, EXTRAS), ...whole(v, ['streak']), kills: whole(v?.kills, KILL_KINDS), deaths: whole(v?.deaths, DEATH_KINDS), craft };
 }
 
-// The sums over a tally's or a row's craft, kinds of kill and losses, and what they come to.
+// The sums over a tally's or a row's craft, kinds of kill and deaths, and what they come to.
 export function totals(r) {
   const out = { ...counts(null, CRAFT_FIELDS), favourite: '' };
   let most = -1;
@@ -251,23 +267,23 @@ export function totals(r) {
     if (c.time > most) ((most = c.time), (out.favourite = k));
   }
   for (const k of KILL_KINDS) out.kills += r.kills[k];
-  for (const k of LOSS_KINDS) out.losses += r.losses[k];
+  for (const k of DEATH_KINDS) out.deaths += r.deaths[k];
   return out;
 }
 
 // --- reading them
 
 // The sum of every row that fits `want` ({ mode, difficulty, game, side, mp }: any left out fits all). `byKind` and
-// `byLoss` are its kills by kind and its losses by cause; `craft` its craft, each under game|key.
+// `byDeath` are its kills by kind and its deaths by cause; `craft` its craft, each under game|key.
 export function sumStats(data, want = {}) {
-  const out = { ...counts(null, SUMS), ...counts(null, BESTS), ...counts(null, CRAFT_FIELDS), byKind: counts(null, KILL_KINDS), byLoss: counts(null, LOSS_KINDS), craft: {} };
+  const out = { ...counts(null, SUMS), ...counts(null, BESTS), ...counts(null, CRAFT_FIELDS), byKind: counts(null, KILL_KINDS), byDeath: counts(null, DEATH_KINDS), craft: {} };
   for (const [key, r] of Object.entries(data.rows)) {
     const f = rowFacts(key);
     if (Object.keys(want).some(k => want[k] !== undefined && want[k] !== null && want[k] !== '' && want[k] !== f[k])) continue;
     add(out, r, SUMS);
     for (const b of BESTS) out[b] = Math.max(out[b], r[b]);
     add(out.byKind, r.kills, KILL_KINDS);
-    add(out.byLoss, r.losses, LOSS_KINDS);
+    add(out.byDeath, r.deaths, DEATH_KINDS);
     add(out, totals(r), CRAFT_FIELDS);
     for (const [k, c] of Object.entries(r.craft)) add((out.craft[f.game + '|' + k] ||= counts(null, CRAFT_FIELDS)), c, CRAFT_FIELDS);
   }

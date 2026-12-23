@@ -12,14 +12,15 @@ import { DIFFICULTIES, KILL_KINDS, damagedNote, readStats, resetStats, rowFacts,
 
 const LEVEL = Object.fromEntries(ACADEMY_DRONES.map(d => [d.skill, d])); // (each difficulty's name and colour)
 const KIND_NAMES = { fighter: 'Fighters', bomber: 'Bombers', hero: 'Heroes', corvette: 'Corvettes', frigate: 'Frigates and cruisers', transport: 'Transports', capital: 'Capital ships' };
-const LOSS_NAMES = { craft: 'Enemy craft', ship: 'Ship weapons', crash: 'Crashes', out: 'Leaving the battlefield', other: 'Other' };
+const DEATH_NAMES = { craft: 'Enemy craft', ship: 'Ship weapons', crash: 'Crashes', out: 'Leaving the battlefield', other: 'Other' };
 const MODES = ['flash_action', 'bf2_fleet_battle', 'deep_strike'];
 const RESULT = { win: ['Won', '#8fe3a6'], loss: ['Lost', '#ff9b84'], none: ['Left', '#b8b09c'] };
 
 // --- numbers as text
 const n0 = v => Math.round(v).toLocaleString('en-US');
 const share = (a, b) => (b > 0 ? `${Math.round((100 * a) / b)}%` : '–');
-const ratio = (a, b) => (b > 0 ? (a / b).toFixed(1) : a > 0 ? n0(a) : '–');
+// (kills per death; with no deaths, the kills)
+const kd = (a, b) => (b > 0 ? (a / b).toFixed(2) : n0(a));
 const best = v => (v > 0 ? n0(v) : '–');
 export function flightTime(s) {
   const m = Math.floor(s / 60);
@@ -111,29 +112,28 @@ function battlesPage(data, view) {
     const D = sumStats(data, { ...base, difficulty: k });
     return {
       faint: (view.difficulty && view.difficulty !== k) || !D.battles,
-      cells: [level(k), n0(D.battles), share(D.won, D.won + D.lost), n0(D.kills), ratio(D.kills, D.losses), share(D.hits, D.shots), best(D.bestKills), best(D.bestStreak), best(D.bestScore)]
+      cells: [level(k), n0(D.battles), share(D.won, D.won + D.lost), n0(D.left), n0(D.kills), kd(D.kills, D.deaths), share(D.hits, D.shots), best(D.bestKills), best(D.bestStreak)]
     };
   });
   const fav = Object.entries(S.craft).sort((a, b) => b[1].time - a[1].time)[0],
     pic = fav && pictureOf(data, fav[0]);
   return `<div class="tiles">
-      ${tile('Battles', n0(S.battles), S.left ? `${n0(S.left)} left early` : '')}
-      ${tile('Won', share(S.won, ended), ended ? `${n0(S.won)} won, ${n0(S.lost)} lost` : '')}
+      ${tile('Battles', n0(S.battles), `${n0(S.won)} won, ${n0(S.lost)} lost`)}
+      ${tile('Won', share(S.won, ended), `${n0(S.left)} left early`)}
       ${tile('Kills', n0(S.kills), `${n0(S.assists)} assists`)}
-      ${tile('Kills per loss', ratio(S.kills, S.losses), `${n0(S.losses)} craft lost`)}
+      ${tile('K/D', kd(S.kills, S.deaths), `${n0(S.deaths)} death${S.deaths === 1 ? '' : 's'}`)}
       ${tile('Accuracy', share(S.hits, S.shots), `${n0(S.hits)} hits`)}
       ${tile('Flight time', flightTime(S.time))}
     </div>
-    <div class="well even">${table(['Difficulty', 'Battles', 'Won', 'Kills', 'Kills per loss', 'Accuracy', 'Most kills', 'Best streak', 'Best score'], levels)}</div>
+    <div class="well even">${table(['Difficulty', 'Battles', 'Won', 'Left early', 'Kills', 'K/D', 'Accuracy', 'Most kills', 'Best streak'], levels)}</div>
     <div class="cols">
       <div class="well"><h3>Kills</h3>${list(KILL_KINDS.map(k => [KIND_NAMES[k], n0(S.byKind[k])]))}</div>
-      <div class="well"><h3>Craft lost to</h3>${list(Object.keys(LOSS_NAMES).filter(k => k !== 'other' || S.byLoss.other).map(k => [LOSS_NAMES[k], n0(S.byLoss[k])]))}</div>
+      <div class="well"><h3>Killed by</h3>${list(Object.keys(DEATH_NAMES).filter(k => k !== 'other' || S.byDeath.other).map(k => [DEATH_NAMES[k], n0(S.byDeath[k])]))}</div>
       <div class="well"><h3>Favorite craft</h3>
         ${fav ? `<div class="craft">${pic ? `<img src="${pic}" alt="">` : ''}<div><div style="font-size:calc(15 * var(--u));font-weight:800;color:#fff1c4">${esc(craftName(data, fav[0]))}</div><div class="dim">${flightTime(fav[1].time)}<br>${n0(fav[1].kills)} kills</div></div></div>` : ''}
         ${list([
           ['Damage to ships', n0(S.damage)],
           ['Hardpoints destroyed', n0(S.hardpoints)],
-          ['Kills by your wingmen', n0(S.wing)],
           ...(S.people ? [['Players shot down', n0(S.people)]] : [])
         ])}</div>
     </div>`;
@@ -149,11 +149,11 @@ function craftPage(data, view) {
     .sort((a, b) => b[1].battles - a[1].battles);
   const named = id => esc(craftName(data, id)) + (!view.game && Object.keys(data.games).length > 1 ? ` <span class="dim">${esc(data.games[id.split('|')[0]] || '')}</span>` : '');
   return `<div class="well">${table(
-    ['Craft', 'Flight time', 'Kills', 'Lost', 'Kills per loss', 'Accuracy', 'Damage to ships'],
-    craft.map(([id, c]) => ({ cells: [named(id), flightTime(c.time), n0(c.kills), n0(c.losses), ratio(c.kills, c.losses), share(c.hits, c.shots), n0(c.damage)] }))
+    ['Craft', 'Flight time', 'Kills', 'Deaths', 'K/D', 'Accuracy', 'Damage to ships'],
+    craft.map(([id, c]) => ({ cells: [named(id), flightTime(c.time), n0(c.kills), n0(c.deaths), kd(c.kills, c.deaths), share(c.hits, c.shots), n0(c.damage)] }))
   )}</div><div class="well">${table(
-    ['Side', 'Battles', 'Won', 'Kills', 'Kills per loss'],
-    sides.map(([k, s]) => ({ cells: [esc(sideName(k)), n0(s.battles), share(s.won, s.won + s.lost), n0(s.kills), ratio(s.kills, s.losses)] }))
+    ['Side', 'Battles', 'Won', 'Left early', 'Kills', 'K/D'],
+    sides.map(([k, s]) => ({ cells: [esc(sideName(k)), n0(s.battles), share(s.won, s.won + s.lost), n0(s.left), n0(s.kills), kd(s.kills, s.deaths)] }))
   )}</div>`;
 }
 
@@ -161,7 +161,7 @@ function logPage(data, view) {
   const rows = data.log.map(b => ({ b, f: rowFacts(b.row) })).filter(({ f }) => (!view.difficulty || f.difficulty === view.difficulty) && (view.mp === null || f.mp === view.mp) && (!view.game || f.game === view.game));
   if (!rows.length) return empty(NOTHING);
   return `<div class="well">${table(
-    ['Date', 'Mode', 'Difficulty', 'Craft', 'Result', 'Kills', 'Lost', 'Flight time'],
+    ['Date', 'Mode', 'Difficulty', 'Craft', 'Result', 'Kills', 'Deaths', 'Flight time'],
     rows.map(({ b, f }) => ({
       cells: [
         b.at ? new Date(b.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '',
@@ -170,7 +170,7 @@ function logPage(data, view) {
         esc(craftName(data, f.game + '|' + b.craft)),
         `<span style="color:${RESULT[b.result][1]}">${RESULT[b.result][0]}</span>`,
         n0(b.kills),
-        n0(b.losses),
+        n0(b.deaths),
         flightTime(b.time)
       ]
     })),
@@ -354,10 +354,10 @@ export function battleStrip(game) {
   const { added, tally, facts } = F,
     s = added.sum,
     on = LEVEL[facts.difficulty]?.name || '',
-    RECORD = { bestKills: `Your most kills on ${on}`, bestStreak: `Your best streak on ${on}`, bestScore: `Your best score on ${on}` },
+    RECORD = { bestKills: `Your most kills on ${on}`, bestStreak: `Your best streak on ${on}` },
     cells = [
       ['Your kills', n0(s.kills)],
-      ['Wingmen', n0(tally.wing)],
+      ['K/D', kd(s.kills, s.deaths)],
       ['Best streak', n0(tally.streak)],
       ['Accuracy', share(s.hits, s.shots)],
       ['Damage to ships', n0(s.damage)],
@@ -366,6 +366,7 @@ export function battleStrip(game) {
   return `<div class="eaw-well" data-sf-flown="1" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:calc(4 * var(--sbf-u)) calc(14 * var(--sbf-u));padding:calc(6 * var(--sbf-u)) calc(12 * var(--sbf-u));font-size:calc(12 * var(--sbf-u));flex:none;">
     ${cells.map(([name, v]) => `<span style="color:#cbbf9a;white-space:nowrap;">${name} <b style="color:#fff1c4;font-size:calc(14 * var(--sbf-u));margin-left:calc(3 * var(--sbf-u));">${v}</b></span>`).join('')}
     ${added.record.length ? `<span style="color:#9ef5aa;font-weight:800;white-space:nowrap;">${RECORD[added.record[0]]}</span>` : ''}
+    <span style="flex-basis:100%;font-size:calc(11 * var(--sbf-u));color:#a99e7f;">K in the table is every fighter and bomber your squadron shot down. Your kills here are the ones you made yourself, ships included.</span>
   </div>`;
 }
 

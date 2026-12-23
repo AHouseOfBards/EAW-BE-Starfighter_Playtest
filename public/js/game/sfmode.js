@@ -90,7 +90,7 @@ const TIME_LEAD_SHOWN = 60;
 // How long the dogfight after a stalled attack lasts (seconds).
 export const FA_STALL_DOGFIGHT = 45;
 // A pilot who hit something in the last this many seconds before it died gets an assist, worth this many BP.
-const ASSIST_WINDOW = 10;
+export const ASSIST_WINDOW = 10;
 const ASSIST_BP = 30;
 // A pilot's third kill inside this many seconds is a streak.
 const STREAK_WINDOW = 25;

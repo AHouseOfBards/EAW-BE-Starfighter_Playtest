@@ -102,6 +102,7 @@ Use one word for each thing, everywhere.
 | OFFENSE / DEFENSE | assault phase, push | The two sides' roles in Flash Action |
 | BP | credits, points | Battle Points: write them in full once in the Hangar, then use `BP` |
 | LEFT | remaining | Time and counts |
+| K/D | kills per loss, kill ratio | A pilot's kills for each death, in Pilot Stats: `2.40`. With no deaths it is the kills. Say `deaths`, not craft lost. |
 | Elite, Hero | ace, special | The two kinds of craft that cost BP |
 | LINKED SHOT, `LINK` on the HUD | volley, burst, alt fire | The alternate fire of a craft with no torpedoes, missiles or ion cannons: all its guns at once. In a description, "a linked shot". |
 | ION SHOT, `ION` on the HUD | ion blast, ion burst | The alternate fire of a craft with ion cannons and no torpedoes or missiles. In a description, "an ion shot". |

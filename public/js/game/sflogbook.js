@@ -26,8 +26,12 @@ const titled = s => String(s).toLowerCase().replace(/(^|[\s(/-])([a-z])/g, (_, a
 // A tally from the host or the battle thread (sfnetclient.js notes): the whole of it each time, so the last one is all
 // that counts.
 export function hearTally(game, T) {
-  heard.set(game, T);
-  if (T && T.end !== undefined) look(books.get(game));
+  // (a host may send anything: only its numbers, for craft this game has, and a win by a team in this battle)
+  const t = tallyIn(T);
+  for (const k of Object.keys(t.craft)) if (!db.type(k)) delete t.craft[k];
+  if (game.world?.teams?.some(m => m.id === T?.end)) t.end = T.end;
+  heard.set(game, t);
+  if (t.end !== undefined) look(books.get(game));
 }
 
 // The page's pilot has launched (sfui.js): from here the battle is followed.
@@ -89,7 +93,7 @@ const worth = (B, T) => {
   if (B.practice) return T.shots > 0;
   const t = tallyIn(T),
     sum = totals(t);
-  return sum.time >= 5 || sum.kills + sum.losses > 0;
+  return sum.time >= 5 || sum.kills + sum.deaths > 0;
 };
 
 // The names the craft and the game are shown by, saved with them: another game's are not loaded when they are read.
