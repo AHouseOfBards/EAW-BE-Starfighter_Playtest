@@ -151,8 +151,12 @@ export function moveAt(shot, t, subject = null, target = null) {
 
 // Where the other ship of a shot is, or was when it was last there.
 function lastOf(shot, o) {
-  const was = (shot._to ||= { x: o.x, y: o.y, z: o.z || 0 });
-  if (!o.dead && !hidden(o)) Object.assign(was, { x: o.x, y: o.y, z: o.z || 0 });
+  const H = o.hyper,
+    // (one still on the streak of its jump is taken where its glide begins)
+    streak = H && !H.out && H.f < BRAKED && !travelOf(shot.mode, o).slow,
+    at = streak ? { x: H.tx - Math.cos(H.h) * COAST, y: H.ty - Math.sin(H.h) * COAST } : arriving(o) && !H.shown ? { x: H.tx, y: H.ty } : o,
+    was = (shot._to ||= { x: at.x, y: at.y, z: o.z || 0 });
+  if (!o.dead && (streak || !hidden(o))) Object.assign(was, { x: at.x, y: at.y, z: o.z || 0 });
   return was;
 }
 
@@ -412,6 +416,8 @@ export function judge(world, shot, all, aspect = 16 / 9) {
       // (a shot past it at another ship: it takes up a third of the picture at most, and does not cover the other)
       score -= Math.max(0, ((cX - cx) * (cY - cy)) / 4 - 0.3) * 5;
       if (to && hides(e, [to.x, to.y, to.z], p, b)) score -= 2.5;
+      // (and the other is large enough to be what the shot is about)
+      if (to) score -= Math.max(0, 0.18 - halfOf(shot.to) / (Math.hypot(e[0] - to.x, e[1] - to.y, e[2] - to.z) * Math.tan((lens(cam.fov, aspect) * DEG) / 2) * aspect)) * 9;
       continue;
     }
     const size = Math.max((cX - cx) / 2, (cY - cy) / 2),
@@ -606,8 +612,10 @@ export function openingBeats(world, mode, team, dur, commands = []) {
   if (t2 !== null)
     add('enemy', t2, 'theirs', o => {
       const A = own.filter(here),
-        B = foe.filter(here).sort(bySize);
+        B = foe.filter(here).sort(bySize),
+        alone = B.slice(0, 3).map(u => () => anyOf(world, u, ['bow', 'tele', 'headon'], o));
       return firstOf([
+        ...((o.rand || Math.random)() < 0.5 ? alone : []),
         ...facing(A, B.slice(0, 6)).slice(0, 4).map(q => () => planShot(world, q.u, ['shoulder'], { ...o, to: q.o, least: -1.2 })),
         ...B.slice(0, 3).map(u => () => planShot(world, u, ['bow', 'tele'], o))
       ]);
@@ -622,6 +630,7 @@ export function openingBeats(world, mode, team, dur, commands = []) {
     add('command', at, ours ? 'ours' : 'theirs', o =>
       firstOf([
         ...(ours ? [] : facing(own.filter(here), [{ ...rest(b.u), hitA: b.u.hitA, is: b.u }]).slice(0, 3).map(q => () => planShot(world, q.u, ['shoulder'], { ...o, to: q.o.is, least: -1.2 }))),
+        () => anyOf(world, b.u, ours ? ['over', 'headon', 'past'] : ['headon', 'tele', 'past'], o),
         () => planShot(world, b.u, ours ? ['over', 'headon'] : ['headon', 'tele', 'past'], o),
         () => planShot(world, b.u, ['past', 'rise', 'tele'], o)
       ]), b.u);
