@@ -353,7 +353,8 @@ function inItsWay(o, p, e, t0, t1) {
 }
 
 // How good a candidate is for the `dur` seconds from now (higher is better; -Infinity: it cannot be used).
-export function judge(world, shot, all, aspect = 16 / 9) {
+// `sun` is the way to the light: a ship seen from its dark side is hard to make out.
+export function judge(world, shot, all, aspect = 16 / 9, sun = null) {
   const u = shot.unit,
     now = world.time,
     mode = world.starfighterMode,
@@ -413,6 +414,7 @@ export function judge(world, shot, all, aspect = 16 / 9) {
           y1 = Math.max(y1, _v.y);
         }
     n++;
+    if (sun) score -= Math.max(0, 0.15 - ((e[0] - p.x) * sun[0] + (e[1] - p.y) * sun[1] + (e[2] - p.z) * sun[2]) / (d0 || 1)) * 1.1;
     if (ahead < 3) {
       score -= 4;
       continue;
@@ -439,12 +441,12 @@ export function judge(world, shot, all, aspect = 16 / 9) {
 
 // The best shot those `families` give of `u` for the `dur` seconds from now, or null when none will do (`least`). `avoid`:
 // families shown lately, less liked. `rand` is any number maker: the page's own.
-export function planShot(world, u, families, { to = null, dur = 4, aspect, avoid = null, rand = Math.random, curve, leaves = false, least = -6 } = {}) {
+export function planShot(world, u, families, { to = null, dur = 4, aspect, avoid = null, rand = Math.random, curve, leaves = false, sun = null, least = -6 } = {}) {
   const all = solids(world, dur);
   let best = null,
     top = least;
   for (const c of candidates(u, world.starfighterMode, families, { to, dur, curve, leaves })) {
-    const s = judge(world, c, all, aspect) + rand() * 0.7 - (avoid?.has(c.family) ? 0.9 : 0);
+    const s = judge(world, c, all, aspect, sun) + rand() * 0.7 - (avoid?.has(c.family) ? 0.9 : 0);
     if (s > top) {
       top = s;
       best = c;

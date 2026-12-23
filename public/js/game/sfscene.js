@@ -2,6 +2,7 @@
 // starts, places the camera, and says what the HUD draws over it (sfhud.js). Also the view of the battle behind the
 // Hangar between two flights.
 
+import { lighting } from '../model.js';
 import { travelOf } from './sfarrival.js';
 import { displayName } from './sfnotices.js';
 import { endingBeats, halfOf, hidden, lens, moveAt, openingBeats, planShot, planWide, worthWatching } from './sfshots.js';
@@ -113,7 +114,7 @@ export class FleetScene {
     this.i = i;
     const b = this.beats[i],
       left = Math.max(1, b.at + b.dur - t),
-      opts = { dur: left, aspect: this.cam.aspect, avoid: new Set(lately) };
+      opts = { dur: left, aspect: this.cam.aspect, avoid: new Set(lately), sun: lighting.sunDir.value.toArray() };
     let shot = b.plan(opts);
     if (!shot && !this.shot) shot = planWide(this.world, { x: 0, y: 0, z: 0 }, this.world.units.filter(u => u.hitA > 0 && !u.isFighter), { ...opts, far: 6000 });
     if (!shot) return;
@@ -185,7 +186,7 @@ export class BattleWatch {
     if (!this.shot || t >= this.until || (this.lostAt && t > this.lostAt + 2.5)) {
       const w = t >= (this.next || 0) && worthWatching(this.world, this.team, this.unit),
         dur = WATCH[0] + Math.random() * (WATCH[1] - WATCH[0]),
-        shot = w && planShot(this.world, w.unit, w.families, { to: w.to, dur, aspect: this.cam.aspect, avoid: new Set(lately) });
+        shot = w && planShot(this.world, w.unit, w.families, { to: w.to, dur, aspect: this.cam.aspect, avoid: new Set(lately), sun: lighting.sunDir.value.toArray() });
       if (shot) {
         showed(shot);
         Object.assign(this, { shot, unit: w.unit, from: t, until: t + dur, lostAt: 0 });

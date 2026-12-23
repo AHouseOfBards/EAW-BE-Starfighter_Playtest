@@ -49,6 +49,17 @@ for (let n = 0; n < 12; n++) {
   }
 }
 
+// it is seen from its lit side
+{
+  const u = ship(0, 0, 0, 0, { heading: 0 }),
+    w = { units: [u], time: 0, starfighterMode: mode };
+  for (const side of [1, -1])
+    for (let n = 0; n < 5; n++) {
+      const shot = planShot(w, u, ['bow', 'flank', 'rise'], { dur: 4, aspect: 1.78, rand, sun: [0, side, 0] });
+      assert(moveAt(shot, 2, placeIn(u, 2, 0)).eye[1] * side > 0, 'on the side the light comes from');
+    }
+}
+
 const fills = (beats, dur) => {
   assert.equal(beats[0].at, 0, 'starts at once');
   for (let i = 1; i < beats.length; i++) assert(Math.abs(beats[i - 1].at + beats[i - 1].dur - beats[i].at) < 1e-6, 'one beat after another');
