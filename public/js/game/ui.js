@@ -346,6 +346,8 @@ export class UI {
     if (this.r) this.r.cameraOverride = null;
     this.battlefrontHud?.destroy?.();
     this.battlefrontHud = null;
+    this.flightFeel?.stop();
+    this.flightFeel = null;
     // (nothing of this battle's screen carries into the next: its cutscene look, a held scoreboard, a hidden HUD)
     setAdditiveOverlayBias(false);
     if (typeof document !== 'undefined') document.body.classList.remove('sbf-flight', 'sbf-hud-hidden', 'sbf-cinematic');

@@ -13,6 +13,7 @@
 import { db } from '../gamedata.js';
 import { sfIdentity, sfSource } from './sffactions.js';
 import { activeLoadScreen } from './loadscreen.js';
+import { sfSound } from './sfvoice.js';
 
 const FOTR = '1976399102',
   TR = '1125571106',
@@ -215,6 +216,7 @@ export class SfMusic {
     this.mine = themesOf(game.human?.factionName || game.human?.team?.factionName);
     // music under voices and at the end as a Starfighter battle has it (audio.js)
     audio.sfMix = true;
+    audio.standIn = sfSound;
     // (the theme starts once the loading screen is gone: update)
   }
 
