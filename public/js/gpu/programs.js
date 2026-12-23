@@ -1,6 +1,6 @@
 import * as THREE from '../../vendor/three/build/three.module.js';
 import { env } from './env.js';
-import { MAX_TEXTURES, MAX_REGISTERS } from '../d3d9/limits.js';
+import { MAX_TEXTURES } from '../d3d9/limits.js';
 
 export const PASS_WGSL = `
 struct Pass {
@@ -218,7 +218,8 @@ struct VOut {
 fn bayer2(a0: vec2f) -> f32 { let a = floor(a0); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
 fn bayer4(a: vec2f) -> f32 { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
 fn tinted(c: vec3f, t: vec4f) -> vec3f { return select(mix(c, t.rgb, t.a), c, t.a < 0.0); }
-fn objectTint(t: vec4f) -> vec4f { return select(vec4f(1.0), vec4f(t.rgb, t.a + 2.0), t.a < 0.0); }
+fn objectTint(t: vec4f) -> vec4f { return select(vec4f(1.0), vec4f(t.rgb, t.a + 2.0), t.a < 0.0 && t.a > -4.0); }
+fn cutAway(t: vec4f, at: vec3f) -> bool { return t.a < -4.0 && dot(at.xy, t.xy) < t.z; }
 fn haze(at: vec3f) -> f32 { return select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, at)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0); }
 `);
   if (depth) {
@@ -274,6 +275,7 @@ fn rock(p: vec3f) -> f32 {
 @fragment fn fs(v: VOut, @builtin(front_facing) facing: bool) -> @location(0) vec4f {
   let front = ${turned ? '!facing' : 'facing'};
   let fc = v.pos.xy;
+  if (cutAway(D.tint, v.vWorldPos) || cutAway(v.vTint, v.vWorldPos)) { discard; }
   var base = textureSample(mapT, mapS, v.vUv);
   ${on('REFLECT') && on('UNLIT') ? 'let skyR = skyAt(reflect(normalize(v.vWorldPos - P.cameraPosition), normalize(v.vNormal) * select(-1.0, 1.0, front)));' : ''}
   ${on('REFLECT') && on('UNLIT') ? 'base = vec4f(skyR, 1.0);' : ''}
@@ -502,15 +504,19 @@ const d3d9Effect = {
   ],
   textures: m => Array.from({ length: MAX_TEXTURES }, (_, slot) => m.uniforms['sw_tex' + slot]?.value || null),
   block: {
-    size: 2 * MAX_REGISTERS * 16 + 16 + 3 * 16,
+    // (the vertex registers, the pixel registers, then the light scale and three light directions)
+    size: m => (m.uniforms.sw_vc.value.length / 4 + m.uniforms.sw_pc.value.length / 4 + 4) * 16,
     fill(m, f32) {
-      f32.set(m.uniforms.sw_vc.value, 0);
-      f32.set(m.uniforms.sw_pc.value, MAX_REGISTERS * 4);
+      const vc = m.uniforms.sw_vc.value,
+        pc = m.uniforms.sw_pc.value,
+        lights = vc.length + pc.length;
+      f32.set(vc, 0);
+      f32.set(pc, vc.length);
       const scale = m.uniforms.lightScale?.value;
-      f32.set(scale ? [scale.x, scale.y, scale.z, scale.w] : [1, 1, 1, 1], MAX_REGISTERS * 8);
+      f32.set(scale ? [scale.x, scale.y, scale.z, scale.w] : [1, 1, 1, 1], lights);
       ['sunDir', 'fillDir', 'fillDir2'].forEach((key, i) => {
         const d = m.uniforms[key]?.value;
-        if (d) f32.set([d.x, d.y, d.z, 0], MAX_REGISTERS * 8 + 4 + i * 4);
+        if (d) f32.set([d.x, d.y, d.z, 0], lights + 4 + i * 4);
       });
     }
   },

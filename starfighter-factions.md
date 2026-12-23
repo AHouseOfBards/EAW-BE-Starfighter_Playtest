@@ -19,6 +19,8 @@ So the Galactic Empire plays the same way in the base game and in Thrawn's Reven
 - **A slot can hold a few ships,** with weights and caps. A roll uses the battle's own random numbers, so every player's
   page agrees. Most slots list one to four ships, with about two thirds of the weight on the best-known one, so the fleet
   looks like that faction's.
+- **Corvettes roam or hold a course.** Fleet Battle works out which from each ship's speed and turning, and a row can name
+  the ones that go the other way. `starfighter-mods.md` has the rule.
 - **A faction is offered only when it is whole:** every slot filled, and enough different craft to choose from. Any other
   faction is hidden in the Starfighter menus.
 
@@ -70,6 +72,7 @@ balanced within itself.
 | Rebel Alliance, base game | `escortFrigate` | CR90 |
 | Rebel Alliance, base game | `carrier` | Nebulon-B |
 | Galactic Empire, base game | `carrier` | Acclamator, which carries fighters |
+| Mandalorians, Battlefront Commander GCW | `carrier` | Sabaoth frigate |
 | Hutt Cartels, Fall of the Republic | Second Hero | A gunship. The mod has one fighter Hero. |
 | Empire of the Hand, Thrawn's Revenge | Craft | Craft the mod defines and leaves out of its build list |
 | UNSC and Covenant, Humanity's Retaliation | Heroes and some second craft | Named aces: stronger copies of the mod's own craft |

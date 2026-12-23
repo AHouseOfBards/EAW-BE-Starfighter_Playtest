@@ -68,6 +68,11 @@ import { releaseRenderer } from '../rendererrelease.js';
 import { MirrorRenderer, mirrorSupported } from '../mirror.js';
 import { drawIonHull } from './sfion.js';
 import { beginHyperFx, endHyperFx, engineFlare } from './sfhyperfx.js';
+import { slipHides, slipOf } from './sfslip.js';
+import { cutRemains } from './sfslipspace.js';
+import { toneSky } from './sfscenery.js';
+import { ShotStyles } from './sfshotstyles.js';
+import { craftLook, effectScale, toneCraft } from './sfcraftlook.js';
 import { drawWear } from './sfdamage.js';
 import { SfFx } from './sffx.js';
 import { HurtCraft, drawDust, gunFlash, nearBolt } from './sfflightfx.js';
@@ -920,6 +925,7 @@ export class Renderer {
     this.pills = new LaserBatch(4000, false);
     this.kites = new LaserBatch(4000, true);
     this.shotModels = new ShotModels(this.scene);
+    this.shotStyles = new ShotStyles();
     this.shotFx = [];
     this.shotStamp = 0;
     // The pilot's own engine plumes on the hull camera: drawn with the own craft, after the world (draw), so its hull
@@ -1183,7 +1189,7 @@ export class Renderer {
   // inside the shadow camera's square; ships farther away cast nothing that can be seen.
   // Squadron fighters cast no shadow: they are small, many and move every step.
   castsShadowInView(unit) {
-    if (!unit.casters || !this.shadowsOn || unit.squad) return false;
+    if (!unit.casters || !this.shadowsOn || unit.squad || (unit.hyper && slipOf(unit))) return false;
     const f = this.flyShadow;
     if (f) {
       // (in flight: its distance from the shadow's middle across the sunlight, as the shadow camera sees it)
@@ -1409,6 +1415,7 @@ export class Renderer {
         // (cloning copies the textures; the copy draws the loaded ones)
         for (const [name, uniform] of Object.entries(src.uniforms)) if (uniform.value?.isTexture) o.material.uniforms[name].value = uniform.value;
         if (src.uniforms.time) o.material.uniforms.time = src.uniforms.time;
+        if (env.skyTone?.sky === t) toneSky(o.material, env.skyTone.tone);
         o.material.depthTest = false;
         o.material.depthWrite = false;
         o.frustumCulled = false;
@@ -1445,8 +1452,8 @@ export class Renderer {
       const nx = Math.max(8, Math.round(w / cell)),
         ny = Math.max(8, Math.round(h / cell));
       const state = new Float32Array(nx * ny).fill(1);
-      const bytes = new Uint8Array(nx * ny * 4);
-      const texture = new THREE.DataTexture(bytes, nx, ny, THREE.RGBAFormat);
+      const bytes = new Uint8Array(nx * ny);
+      const texture = new THREE.DataTexture(bytes, nx, ny, THREE.RedFormat);
       texture.magFilter = texture.minFilter = THREE.LinearFilter;
       texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
       texture.colorSpace = THREE.NoColorSpace;
@@ -1506,13 +1513,7 @@ export class Renderer {
       mesh.position.set((world.min.x + world.max.x) / 2, (world.min.y + world.max.y) / 2, c.num('SpaceFOWHeight', -80));
       mesh.renderOrder = -100;
       this.scene.add(mesh);
-      const canvas = document.createElement('canvas');
-      canvas.width = nx;
-      canvas.height = ny;
       f = this.fog = {
-        canvas,
-        ctx: canvas.getContext('2d'),
-        image: new ImageData(nx, ny),
         texture,
         mesh,
         material,
@@ -1522,6 +1523,11 @@ export class Renderer {
         ny,
         cell,
         timer: 0,
+        uploaded: false,
+        eyeDedup: new Map(),
+        eyeX: [],
+        eyeY: [],
+        eyeR: [],
         regrow: Math.max(0.1, c.num('SpaceFOWRegrowTime', 6))
       };
       fetchBinary('Data/Art/Textures/W_SPACE_FOW_GRID.DDS').then(buf => {
@@ -1547,6 +1553,10 @@ export class Renderer {
       sy = ny / (world.max.y - world.min.y);
     const team = world.viewer.team;
     const clear = (x, y, r) => {
+      if (!Number.isFinite(r)) {
+        if (r > 0) state.fill(0);
+        return;
+      }
       const cx = (x - world.min.x) * sx,
         cy = (y - world.min.y) * sy,
         cr = r * sx;
@@ -1560,27 +1570,86 @@ export class Renderer {
       for (let j = y0; j <= y1; j++) {
         const dy = j + 0.5 - cy,
           dy2 = dy * dy,
-          row = j * nx;
-        for (let i = x0; i <= x1; i++) {
-          const dx = i + 0.5 - cx,
-            dd = dx * dx + dy2;
-          if (dd >= out2) continue;
-          const k = row + i;
-          if (dd <= in2) {
-            state[k] = 0;
+          remOut = out2 - dy2;
+        if (remOut <= 0) continue;
+        const hwOut = Math.sqrt(remOut);
+        let ox0 = Math.max(x0, Math.floor(cx - 0.5 - hwOut)),
+          ox1 = Math.min(x1, Math.ceil(cx - 0.5 + hwOut));
+        while (ox0 <= ox1 && (ox0 + 0.5 - cx) ** 2 + dy2 >= out2) ox0++;
+        while (ox1 >= ox0 && (ox1 + 0.5 - cx) ** 2 + dy2 >= out2) ox1--;
+        if (ox0 > ox1) continue;
+        const row = j * nx;
+        const remIn = in2 - dy2;
+        if (remIn >= 0) {
+          const hwIn = Math.sqrt(remIn);
+          let ix0 = Math.max(ox0, Math.ceil(cx - 0.5 - hwIn)),
+            ix1 = Math.min(ox1, Math.floor(cx - 0.5 + hwIn));
+          while (ix0 <= ix1 && (ix0 + 0.5 - cx) ** 2 + dy2 > in2) ix0++;
+          while (ix1 >= ix0 && (ix1 + 0.5 - cx) ** 2 + dy2 > in2) ix1--;
+          if (ix0 <= ix1) {
+            for (let i = ix0; i <= ix1; i++) state[row + i] = 0;
+            for (let i = ox0; i < ix0; i++) {
+              const dx = i + 0.5 - cx,
+                d = Math.sqrt(dx * dx + dy2) - cr;
+              if (d >= 1) continue;
+              const v = d <= -1 ? 0 : (d + 1) * 0.5,
+                k = row + i;
+              if (v < state[k]) state[k] = v;
+            }
+            for (let i = ix1 + 1; i <= ox1; i++) {
+              const dx = i + 0.5 - cx,
+                d = Math.sqrt(dx * dx + dy2) - cr;
+              if (d >= 1) continue;
+              const v = d <= -1 ? 0 : (d + 1) * 0.5,
+                k = row + i;
+              if (v < state[k]) state[k] = v;
+            }
             continue;
           }
-          const d = Math.sqrt(dd) - cr;
+        }
+        for (let i = ox0; i <= ox1; i++) {
+          const dx = i + 0.5 - cx,
+            d = Math.sqrt(dx * dx + dy2) - cr;
           if (d >= 1) continue;
-          const v = d <= -1 ? 0 : (d + 1) * 0.5;
+          const v = d <= -1 ? 0 : (d + 1) * 0.5,
+            k = row + i;
           if (v < state[k]) state[k] = v;
         }
       }
     };
-    for (const u of world.units) if (!u.dead && u.player.team === team) clear(u.x, u.y, u.revealRange);
-    for (const r of world.reveals) if (revealApplies(r, world.viewer.id, team.id)) clear(r.x, r.y, r.r);
-    const bytes = f.bytes,
-      img = f.image.data;
+    const dedup = f.eyeDedup,
+      ex = f.eyeX,
+      ey = f.eyeY,
+      er = f.eyeR,
+      stride = nx * 2 + 1;
+    dedup.clear();
+    let eyeCount = 0;
+    const addEye = (x, y, r) => {
+      if (!(r >= 0)) return;
+      const bx = Math.round((x - world.min.x) * sx * 2),
+        by = Math.round((y - world.min.y) * sy * 2);
+      if (!(bx >= 0 && bx <= nx * 2 && by >= 0 && by <= ny * 2)) {
+        clear(x, y, r);
+        return;
+      }
+      const key = by * stride + bx,
+        idx = dedup.get(key);
+      if (idx === undefined) {
+        dedup.set(key, eyeCount);
+        ex[eyeCount] = x;
+        ey[eyeCount] = y;
+        er[eyeCount] = r;
+        eyeCount++;
+      } else if (r > er[idx]) {
+        ex[idx] = x;
+        ey[idx] = y;
+        er[idx] = r;
+      }
+    };
+    for (const u of world.units) if (!u.dead && u.player.team === team) addEye(u.x, u.y, u.revealRange);
+    for (const r of world.reveals) if (revealApplies(r, world.viewer.id, team.id)) addEye(r.x, r.y, r.r);
+    for (let i = 0; i < eyeCount; i++) clear(ex[i], ey[i], er[i]);
+    const bytes = f.bytes;
     let barred = null;
     if (placing) {
       barred = f.barred && f.barred.length === state.length ? f.barred.fill(0) : (f.barred = new Uint8Array(state.length));
@@ -1605,19 +1674,18 @@ export class Renderer {
         }
       }
     }
-    for (let j = 0; j < ny; j++)
-      for (let i = 0; i < nx; i++) {
-        const v = barred && barred[j * nx + i] && state[j * nx + i] < 0.75 ? 255 : Math.round(state[j * nx + i] * 255),
-          o = (j * nx + i) * 4;
-        bytes[o] = bytes[o + 1] = bytes[o + 2] = bytes[o + 3] = v;
-        const q = ((ny - 1 - j) * nx + i) * 4;
-        img[q] = 2;
-        img[q + 1] = 5;
-        img[q + 2] = 10;
-        img[q + 3] = Math.round(v * 0.72);
+    let dirty = !f.uploaded;
+    for (let k = 0; k < bytes.length; k++) {
+      const v = barred && barred[k] && state[k] < 0.75 ? 255 : Math.round(state[k] * 255);
+      if (bytes[k] !== v) {
+        bytes[k] = v;
+        dirty = true;
       }
-    f.texture.needsUpdate = true;
-    f.ctx.putImageData(f.image, 0, 0);
+    }
+    if (dirty) {
+      f.texture.needsUpdate = true;
+      f.uploaded = true;
+    }
   }
 
   addIdle(inst, modelFile) {
@@ -1652,6 +1720,7 @@ export class Renderer {
     holder.scale.setScalar(type === u.type ? u.scale : type.num('Scale_Factor', u.scale) * (u.type ? u.scale / (u.type.num('Scale_Factor', 1) || 1) : 1));
     holder.add(inst.root);
     for (const [name, mesh] of inst.meshByName) if (/BLAST/.test(name)) mesh.visible = true;
+    if (u.hyper) cutRemains(u, holder);
     this.scene.add(holder);
     const proxies = inst.proxies.filter(p => !/engine/i.test(p.name)).map(p => ({ name: p.name, bone: p.bone, on: false }));
     const state = anim ? new AnimState(inst, anim, {}) : null;
@@ -1848,7 +1917,8 @@ export class Renderer {
   attachProxy(u, px) {
     const state = this.fxParticles.state(px.name);
     if (state !== 'ready') return state === 'missing';
-    const l = px.local;
+    const l = px.local,
+      shown = u.world?.starfighterMode ? effectScale(px.name) : 1;
     const sys = this.fxParticles.spawn(
       px.name,
       f => {
@@ -1880,13 +1950,13 @@ export class Renderer {
         // An effect on the model's bones is as large as the model (Scale_Factor); a craft's engine effects are sized by
         // its speed in the Starfighter modes.
         const spdK = px.engine && u.isFighter && u.world?.starfighterMode ? 0.4 + 0.65 * Math.min(1.3, (u.speed || 0) / Math.max(1, u.maxSpeed || 1)) : 1;
-        f.scale = (u.scale || 1) * spdK * (1 + 0.4 * boostK);
+        f.scale = (u.scale || 1) * spdK * (1 + 0.4 * boostK) * shown;
         f.vx = c * u.speed * cp;
         f.vy = s * u.speed * cp;
         f.vz = u.speed * sp;
         return (
           u.obj.visible &&
-          !u.hyper &&
+          (!u.hyper || (slipOf(u) && u.hyper.shown && !slipHides(u, f.x, f.y))) &&
           !(px.engine && u.id === u.world?.possessedEntityId) &&
           (!px.engine || u.engineAlive()) &&
           (!px.turbo || u.turboOn()) &&
@@ -2046,6 +2116,7 @@ export class Renderer {
 
   // (`heavy`: how much larger a fleet ship's shot is drawn in a Starfighter battle, 1 for any other; its strike is as large)
   hit(x, y, z, size, file = '', minimumDetail = -1, heavy = 1) {
+    this.shotStyles.hit(file, x, y, z);
     if (x === undefined || gfx.particle <= minimumDetail) return;
     if (heavy > 1 && this.sfFx?.on) return this.sfFx.strike(x, y, z || 0, heavy, false);
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
@@ -2060,6 +2131,7 @@ export class Renderer {
   }
 
   shieldHit(x, y, z, target, file = '', minimumDetail = -1, heavy = 1) {
+    this.shotStyles.hit(file, x, y, z);
     if (x === undefined || gfx.particle <= minimumDetail) return;
     if (heavy > 1 && this.sfFx?.on) return this.sfFx.strike(x, y, z || 0, heavy, true);
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
@@ -2378,6 +2450,7 @@ export class Renderer {
     } else this.blasts = null;
     if (world) {
       const stamp = ++this.shotStamp;
+      this.shotStyles.begin(world, dt, cpos, this.chase?.inCockpit ? world.possessedEntityId : -1);
       if ((cullShots = !!world.starfighterMode)) _frustum.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
       const SX = cullShots ? world.shotStore() : null,
         sides = _frustum.planes;
@@ -2438,6 +2511,11 @@ export class Renderer {
             cand.push(c);
           }
         }
+        // (a mod's shots that its source describes: sfshotstyles.js)
+        if (P._sfStyle && world.starfighterMode) {
+          this.shotStyles.draw(p, sp, bolts, stamp);
+          continue;
+        }
         if (!(P._cr ??= P.num('Projectile_Custom_Render', 0)) && !(P._sm ??= P.str('Space_Model_Name'))) continue;
         const inv = p.speed > 0 ? 1 / p.speed : 0;
         const look = this.shotModels.lookOf(p.def);
@@ -2457,9 +2535,6 @@ export class Renderer {
             startShotIdle(p, p.def, look);
             p.fxs = look.proxies.length && !own ? this.startShotFx(p, look) : NO_FX;
           }
-          // (a mod craft gun's model may be only a muzzle flash: its source gives it a bolt to fly as, sffactions.js)
-          if (P._sfBolt && world?.starfighterMode && !p.missile && !p.hidden && (!cullShots || shotShown(p.x, p.y, p.z, p.length + p.width * laserGrow)))
-            bolt(p, inv, kites, P._sfBolt);
           if (look.parts.length && !(craftOrdnance && /TORP/i.test(P.name)) && (!cullShots || shotShown(p.x, p.y, p.z, look.reach * p.def._shotModel.scale * (p.vfx || 1))))
             this.shotModels.add(
               this.shotModels.partsAt(look, p),
@@ -2525,9 +2600,11 @@ export class Renderer {
             y = f[k + 1] + f[k + 4] * a,
             z = f[k + 2] + f[k + 5] * a,
             look = sm.lookOf(P);
-          // (a mod's shot model may be particles only, with no core to draw thin: its source's tint flies instead)
-          const tint = look && !look.core.length ? P._sfBolt || P._sfTint : null;
-          if (look && !tint) {
+          if (P._sfStyle) {
+            this.shotStyles.streak(P._sfStyle, x, y, z, f[k + 11], f[k + 12], f[k + 13], a * Math.hypot(f[k + 3], f[k + 4], f[k + 5]), sp, bolts);
+            continue;
+          }
+          if (look) {
             if (!look.core.length) continue;
             const sc = P._shotModel.scale * f[k + 10];
             if (cullShots) {
@@ -2558,12 +2635,7 @@ export class Renderer {
               )
                 continue;
             }
-            if (!tint) {
-              this.farShot(P, x, y, z, f[k + 11], f[k + 12], f[k + 13], l, w, a);
-              continue;
-            }
-            const L = tint;
-            (L.kite ? kites : pills).add(x, y, z, f[k + 11], f[k + 12], f[k + 13], l, w, L);
+            this.farShot(P, x, y, z, f[k + 11], f[k + 12], f[k + 13], l, w, a);
           }
         }
       }
@@ -2586,6 +2658,7 @@ export class Renderer {
           if (++n >= lit.slots) break;
         }
       }
+      this.shotStyles.end(sp, bolts, stamp);
       const fx = this.shotFx;
       let fn = 0;
       for (let i = 0; i < fx.length; i++) {
@@ -2644,6 +2717,7 @@ export class Renderer {
               px.on = true;
               u.pendingProxies.push(px);
             }
+        if (world.starfighterMode) toneCraft(u);
         if (u.pendingProxies.length) u.pendingProxies = u.pendingProxies.filter(px => !this.attachProxy(u, px));
         // Only an animated unit asks whether it is in view; most units in a big battle are fighters that never do.
         if ((u.buildAnim && u.construction) || u.anim) {
@@ -2682,6 +2756,7 @@ export class Renderer {
           const on = !u.sfDoom && !!u.abilities?.some(s => s.active && s.def.kind === 'DEFEND'); // (a ship breaking up has no shields left to light)
           if (u.shieldMesh.visible !== on) u.shieldMesh.visible = on;
         }
+        if (u.cloakMesh && u.cloakMesh.visible !== !!u.cloaked) u.cloakMesh.visible = !!u.cloaked;
         // The starfighter modes light the arrival instead of darkening it: a black hull on black space reads as nothing.
         if (u.hyper) {
           if (world.starfighterMode) this.hyperStreak(u, sp, bolts, world, lit);
@@ -2691,7 +2766,7 @@ export class Renderer {
         if (u.engineMeshes.length) {
           // (a ship jumping out in the starfighter modes burns its engines up to the leap: sfhyperfx.js engineFlare)
           const on =
-            !u.sfWreck && (!u.hyper || (world.starfighterMode && (u.hyper.out || isOwnJump(u, world)))) && (u.retreatFlight || u.hyper?.out || u.speed > u.maxSpeed * 0.08) && u.engineAlive();
+            !u.sfWreck && (!u.hyper || (world.starfighterMode && (u.hyper.out || slipOf(u) || isOwnJump(u, world)))) && (u.retreatFlight || u.hyper?.out || u.speed > u.maxSpeed * 0.08) && u.engineAlive();
           for (const m of u.engineMeshes) if (m.visible !== on) m.visible = on;
         }
         const isPlayerFighter = u.id === world.possessedEntityId;
@@ -2717,7 +2792,7 @@ export class Renderer {
           u._engFoilBlend = u._engFoilBlend === undefined ? targetFoil : u._engFoilBlend + (targetFoil - u._engFoilBlend) * Math.min(1, dt * 2.2);
           const nozzles = engineNozzlesForUnit(u, u._engFoilBlend, n => this.fxParticles.state(n) !== 'missing'),
             ps = isPlayerFighter ? this.ownSprites : sp;
-          const [er, eg, eb] = starfighterProfileForType(u.type).engColor;
+          const [er, eg, eb] = craftLook(u.type)?.engine || starfighterProfileForType(u.type).engColor;
           const sizeK = Math.max(0.8, Math.min(2.4, u.craftSize || (u.scale || 0.7) / 0.7));
           for (const l of nozzles) {
             // Same roll as the model (UnitPoses / syncObj: heading, then pitch, then roll about the long axis).
@@ -2744,7 +2819,7 @@ export class Renderer {
         // nor on one out of view)
         if (
           u.isMobile &&
-          (!u.hyper || flare > 0) &&
+          (!u.hyper || flare > 0 || (world.starfighterMode && u.hyper.shown && slipOf(u))) &&
           u.engineGlows.length &&
           !u.sfWreck &&
           !(u.isFighter && world.possessedEntityId && u.id === world.possessedEntityId) &&
@@ -2768,6 +2843,7 @@ export class Renderer {
               rz = l.z * cro - l.y * sro,
               lx = pit ? l.x * cpi - rz * spi : l.x,
               lz = pit ? l.x * spi + rz * cpi : rz;
+            if (u.hyper && slipHides(u, u.x + c * lx - s * ly, u.y + s * lx + c * ly)) continue;
             sp.add(u.x + c * lx - s * ly, u.y + s * lx + c * ly, u.z + lz, size, 0.45, 0.65, 1, 0.9);
           }
         }
@@ -2800,7 +2876,7 @@ export class Renderer {
     }
     hurt?.end(world.time, dt, sp, this.puff);
     if (flown && !flown.hyper && this.chase?.on && !(this.chase.hyperFrac > 0.01)) drawDust(sp, cpos, flown, 1);
-    if (world?.starfighterMode) endHyperFx(sp, bolts, lit, cam.position);
+    if (world?.starfighterMode) endHyperFx(sp, bolts, lit, cam.position, this.scene);
     if (world?.starfighterMode) this.stepIdlers(dt, cam);
     else for (const a of this.idlers) a.step(dt);
     for (const inst of this.sceneryBillboards) updateBillboards(inst, cam, !!world?.starfighterMode);
