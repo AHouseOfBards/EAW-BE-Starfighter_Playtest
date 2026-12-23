@@ -80,7 +80,7 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
     }
   },
 
-  // Starts loading particle effects before their first use (a Hero's Seismic Charge and its blast).
+  // Starts loading particle effects before their first use.
   warm(...files) {
     for (const f of files) if (f) this.fxParticles.ready(f);
   },
