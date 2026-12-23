@@ -39,17 +39,20 @@ const _at = { x: 0, y: 0, z: 0 };
 // Attacker tickets at the start (base game; per-mod overrides live in DS_MOD), given per phase won, and lost per miss.
 export const DS_TICKETS = 56;
 export const DS_STATION_TICKETS = 60;
-// Factions whose raids need another pool than that, by who attacks: one row a faction, one field a raid. Any raid or
-// faction left out has the numbers above.
+// Factions whose raids need other numbers than the shared ones, by who attacks: one row a faction, one field a number
+// (a raid's tickets, or `intercept`). Any field or faction left out has the shared number.
 export const DS_ATTACKERS = {
   REBELLION: { stationTickets: 50, convoyTickets: 40 },
-  EMPIRE: { tickets: 48, stationTickets: 68 }
+  // (its bombers fly with no shields: at DS_INTERCEPT, near half were lost on the way in. A person's takes 1 as well.)
+  EMPIRE: { tickets: 48, stationTickets: 68, intercept: 1 }
 };
 export const DS_PHASE_BONUS = 10;
 export const DS_MISS = 15;
-// Each phase's clock (seconds), and the clock a missed phase starts again with. The last is longer, so its fourth bomber
-// strike has time to arrive.
-export const DS_PHASE_TIME = [0, 300, 300, 360];
+// Each phase's clock (seconds), and the clock a missed phase starts again with. A convoy's last phase is longer: its
+// three transports take a strike each, so it needs time for one more to arrive.
+export const DS_PHASE_TIME = [0, 300, 300, 300];
+export const DS_CONVOY_LAST = 360;
+const dsPhaseTime = (variant, phase) => (variant === 'convoy' && phase === 3 ? DS_CONVOY_LAST : DS_PHASE_TIME[phase]);
 export const DS_RETRY_TIME = 210;
 // The last phase's alert: this many seconds before its clock runs out.
 export const DS_ALERT = 60;
@@ -110,6 +113,9 @@ const DS_STRIKE_FIRST = 30;
 export const DS_STRIKE_TIME = 68;
 // The longest a commander may hold a strike for an opening, whatever its difficulty: the one before it is always over.
 export const DS_STRIKE_HOLD = 12;
+// A Flagship's or a Starbase's strike jumps in no further than this from what it is sent at. From further off, a slow
+// bomber came into range only as DS_STRIKE_TIME ran out, and left with its torpedoes unused.
+export const DS_STRIKE_FROM = 6600;
 // The raiders have no ship of their own: they jump in this far inside their edge of the battle, whatever their faction,
 // and for a Starbase this far to one side of it.
 const DS_LAUNCH_IN = 1440;
@@ -232,12 +238,13 @@ function dsTune() {
     strike: DS_STRIKE
   };
 }
-// The tickets side `atk` starts a raid with: its faction's own number for it, or else the raid's.
-function dsMaxTickets(variant, atk) {
-  const tune = dsTune(),
-    field = variant === 'station' ? 'stationTickets' : variant === 'convoy' ? 'convoyTickets' : 'tickets';
+// A number of the raid's tuning for the side that attacks: its faction's own (`attackers`), or else the shared one.
+function dsFor(atk, field) {
+  const tune = dsTune();
   return tune.attackers?.[atk?.fleet?.identity]?.[field] ?? tune[field];
 }
+// The tickets side `atk` starts a raid with.
+const dsMaxTickets = (variant, atk) => dsFor(atk, variant === 'station' ? 'stationTickets' : variant === 'convoy' ? 'convoyTickets' : 'tickets');
 // The convoy's course bends no more than lets ships on the inside of a turn close up by this share of their spacing.
 const CONVOY_SQUEEZE = 0.4;
 // Transports' and their escorts' hull and shields, as shares of their usual pools.
@@ -316,7 +323,7 @@ export const deepStrikeMethods = {
     // (a faction with no transport fields its Flagship)
     if (this.variant === 'convoy' && defSt && !db.type(this.slotFallbackName(defSt, 'convoy'))) this.variant = 'capital';
     this.tickets = dsMaxTickets(this.variant, [...this.teamState.values()].find(s => s.index === atkIdx));
-    this.phaseTimer = DS_PHASE_TIME[1];
+    this.phaseTimer = dsPhaseTime(this.variant, 1);
     this.eventTimer = DS_STRIKE_FIRST;
     for (const st of this.teamState.values()) {
       st.attacking = st.index === atkIdx;
@@ -428,7 +435,7 @@ export const deepStrikeMethods = {
   // The time left until the target would reach its jump point: this phase's clock and the ones still to come.
   courseTime() {
     let t = this.phaseTimer;
-    for (let p = this.dsPhase + 1; p < DS_PHASE_TIME.length; p++) t += DS_PHASE_TIME[p];
+    for (let p = this.dsPhase + 1; p < DS_PHASE_TIME.length; p++) t += dsPhaseTime(this.variant, p);
     return t;
   },
 
@@ -826,13 +833,26 @@ export const deepStrikeMethods = {
     return { atk, def };
   },
 
+  // Where a side's bomber strike jumps in: with its squadrons, but within DS_STRIKE_FROM of its first target (on the line
+  // from there to where it would have been, at the same height).
+  strikePoint(st) {
+    const p = this.wavePoint(st),
+      t = this.deepStrikeShips().find(live) || this.deepStrikeSides().def?.target;
+    // (a raid over land places its own arrivals)
+    if (!t || this.world.sfLand) return p;
+    const d = Math.hypot(p.x - t.x, p.y - t.y);
+    if (!(d > DS_STRIKE_FROM)) return p;
+    const k = DS_STRIKE_FROM / d;
+    return { ...p, ...this.clearPoint(t.x + (p.x - t.x) * k, t.y + (p.y - t.y) * k, Math.atan2(t.y - p.y, t.x - p.x)) };
+  },
+
   // How hard a hit on `target` lands (sim.js damage): the objective takes a strike's torpedoes by strikeHit. The target
   // and its cruisers take any other fighter's hits at DS_PILOT_SCALE (a transport, at its own shares), and their own
   // guns hit fighters at DS_GUNS_SCALE. Fighters hit each other as usual, but a convoy strike's bombers at DS_INTERCEPT.
   deepStrikeHitScale(target, from, amount = 0, opts = null) {
     const tune = dsTune();
-    if (target.isFighter && from.isFighter) return this.variant === 'convoy' && target.sfLoad !== undefined ? tune.intercept : 1;
-    const def = this.deepStrikeSides().def;
+    const { atk, def } = this.deepStrikeSides();
+    if (target.isFighter && from.isFighter) return this.variant === 'convoy' && target.sfLoad !== undefined ? dsFor(atk, 'intercept') : 1;
     if (target.isFighter && from.sfCruiser && this.variant === 'convoy') return tune.escortGuns * dsFlakFalloff(from, target);
     if (target.isFighter) return (def && (from === def.target || from.sfCruiser || from.sfTransport) ? tune.gunsScale : 1) * dsFlakFalloff(from, target);
     if (!def || !(target === def.target || target.sfCruiser || target.sfTransport)) return 1;
@@ -1042,7 +1062,7 @@ export const deepStrikeMethods = {
 
   advancePhase(atk, def) {
     this.dsPhase++;
-    this.phaseTimer = DS_PHASE_TIME[this.dsPhase];
+    this.phaseTimer = dsPhaseTime(this.variant, this.dsPhase);
     this.tickets += DS_PHASE_BONUS;
     const t = def.target;
     if (this.variant === 'convoy') this.holdConvoy(def);

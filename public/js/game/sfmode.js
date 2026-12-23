@@ -298,6 +298,7 @@ export const MODE_RULES = {
     hitScale: (m, target, from, amount, opts) => m.deepStrikeHitScale(target, from, amount, opts),
     launchPoint: (m, st) => m.stagePoint(st),
     wavePoint: (m, st) => m.wavePoint(st),
+    strikePoint: (m, st) => m.strikePoint(st),
     heroMoment: (m, st) => m.deepStrikeHeroMoment(st),
     ending: (m, E, out, winSt, loseSt) => m.strikeEnding(E, out, winSt, loseSt)
   },
@@ -943,13 +944,14 @@ export class StarfighterMode {
     return [st.hangarShip, st.flagship].find(u => u && !u.dead) || st.stageAnchor;
   }
 
-  // How many AI squadrons side `st` flies with `humans` pilots of its own: one for each seat they leave, except that in
-  // Fleet Battle a side whose faction row asks for it (`evenCraft`, sffactions.js) and whose AI squadrons are bigger
-  // than the other's flies fewer of them, that share of the way to as many craft as the other (squadron sizes stay as
-  // each game has them).
+  // How many AI squadrons side `st` flies with `humans` pilots of its own: one for each seat they leave, except that a
+  // side whose faction row asks for it (`evenCraft`, sffactions.js) and whose AI squadrons are bigger than the other's
+  // flies fewer of them: that share of the way to as many craft as the other in a Fleet Battle, all the way in a Deep
+  // Strike (squadron sizes stay as each game has them).
   aiSquadsWanted(st, humans) {
     const want = Math.max(0, sfSquadsPerSide(this.kind, this.options) - humans);
-    if (this.kind !== 'bf2_fleet_battle' || !(st.fleet?.evenCraft > 0)) return want;
+    const even = this.kind === 'deep_strike' ? +(st.fleet?.evenCraft > 0) : this.kind === 'bf2_fleet_battle' ? st.fleet?.evenCraft : 0;
+    if (!(even > 0)) return want;
     if (st.evenShare === undefined) {
       const size = side => {
         const list = side?.fleet?.aiFighters || [];
@@ -965,7 +967,7 @@ export class StarfighterMode {
       };
       const mine = size(st),
         theirs = size(this.otherTeam(st));
-      st.evenShare = mine > theirs ? 1 - st.fleet.evenCraft * (1 - theirs / mine) : 1;
+      st.evenShare = mine > theirs ? 1 - even * (1 - theirs / mine) : 1;
     }
     return Math.round(want * st.evenShare);
   }
