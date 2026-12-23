@@ -440,20 +440,24 @@ export const bf2Methods = {
       if (u) end = Math.max(end, at + travelOf(u).done);
       return u;
     };
-    van.forEach((l, s) => l.forEach((q, k) => intro(q, now + VAN.from + (k + (s ? between(0.3, 0.6) : 0)) * VAN.every)));
+    // The sides take turns at coming in first (and at being made first), so neither has a head start.
+    const first = simRandom() < 0.5 ? 0 : 1,
+      turns = k => ((k + first) % 2 ? [1, 0] : [0, 1]);
+    for (let k = 0; k < VAN.ships; k++) turns(k).forEach((s, i) => van[s]?.[k] && intro(van[s][k], now + VAN.from + (k + (i ? between(0.3, 0.6) : 0)) * VAN.every));
     const from = VAN.from + VAN.ships * VAN.every,
       by = MAIN_BY[commands.length ? 1 : 0],
       count = Math.max(...main.map(l => l.length), 1);
     let last = [];
     for (let k = 0; k < count; k++)
-      for (const [s, l] of main.entries()) {
-        if (!l.length) continue;
+      for (const [i0, s] of turns(k).entries()) {
+        const l = main[s];
+        if (!l?.length) continue;
         const room = q => Math.min(Infinity, ...last.map(p => Math.hypot(p.x - q.x, p.y - q.y)));
         let i = Math.floor(simRandom() * l.length);
         if (room(l[i]) < MAIN_APART) for (let j = 0; j < l.length; j++) if (room(l[j]) > room(l[i])) i = j;
         const [q] = l.splice(i, 1);
         last = [...last, q].slice(-3);
-        intro(q, now + from + (by - from) * Math.min(1, (k + between(0, 0.35) + s * 0.5) / count) ** 0.8);
+        intro(q, now + from + (by - from) * Math.min(1, (k + between(0, 0.35) + i0 * 0.5) / count) ** 0.8);
       }
     this.bf2CommandIds = commands.map((q, k) => {
       const u = intro(q, now + by + 1 + k * OPENING_COMMAND);
@@ -462,15 +466,15 @@ export const bf2Methods = {
     // (when the last of them is out of its jump: the opening lasts until a little after, sfmode.js)
     this.bf2ArrivedBy = end;
     const live = end + OPENING_AFTER;
-    rear.forEach((l, s) => {
-      let at = live + REAR_FROM + s * 0.5;
-      sides[s].rear = [];
-      for (const q of l) {
-        const u = launch(q, at);
+    const at = rear.map((l, s) => live + REAR_FROM + (s === first ? 0 : 0.5));
+    for (const st of sides) st.rear = [];
+    for (let k = 0; k < Math.max(...rear.map(l => l.length)); k++)
+      for (const s of turns(k)) {
+        if (!rear[s]?.[k]) continue;
+        const u = launch(rear[s][k], at[s]);
         if (u) sides[s].rear.push(u);
-        at += between(...REAR_EVERY);
+        at[s] += between(...REAR_EVERY);
       }
-    });
     for (const st of sides) {
       // The side's roaming corvettes, each on its own somewhere in the 3D cube (never in pairs: user 2026-12-09), picked
       // from its nimble corvettes (sffleet.js corvetteJobs).
