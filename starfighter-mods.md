@@ -176,15 +176,15 @@ Every slot in `SF_SLOTS` needs a ship, except `command` when the row has `noComm
 - **Roles.** `roles.raider` picks Flash Action's raiders, and `roles.line` picks Fleet Battle's smallest line ship. If
   they are left out, the first and last corvette are used. The offer check doesn't check either, so make sure both
   exist.
-- **Corvettes in Fleet Battle.** Fleet Battle's roaming corvettes and focus-fire corvettes are not rolled from
-  `corvette` alone. `corvetteSplit()` in `sffleet.js` pools every ship in `corvette` and `escortFrigate` whose
-  `CategoryMask` includes `Corvette`, and ranks them by `Max_Speed` times `Max_Rate_Of_Turn`, compared only within that
-  faction's own pool. The nimblest half roams, plus any ships that tie with the last of that half. A ship in those slots
-  that isn't a corvette, such as a frigate escort, stays in the slot you gave it. Corvettes come one at a time, never
-  in pairs. So check the mod's speed and turn values, not just which slot you put a corvette in. If a heavy ship
-  (Hammerhead, Tartan) ends up roaming while a light one (CR90, Raider) holds back, the mod's own data says it is the
-  nimbler ship. Call `corvetteSplit()` on each faction's fleet to see the result. Flash Action
-  and Deep Strike still use the slots as written.
+- **Corvettes in Fleet Battle.** Each corvette has one job there. A roaming corvette flies about the battle and makes the
+  focus-fire runs; a holding one flies a course with the fleet. `corvetteJobs()` in `sffleet.js` decides from the ship,
+  never by chance. It takes every ship in `corvette`, and each one in `escortFrigate` whose `CategoryMask` includes
+  `Corvette`, and ranks them by `Max_Speed` times `Max_Rate_Of_Turn` within that faction. A ship with at least 85% of
+  the best score roams, and the others hold. If they are all that nimble, the row's `line` ship holds.
+  Then check the result against what each ship is. Blockade runners and raiders (CR90, Raider) roam. Escorts, missile
+  ships and slow patrol ships (Tartan, Hammerhead, Marauder) hold. Where the mod's numbers say otherwise, name the ship
+  in the row's `roles`: `roam: [...]` or `hold: [...]`. If a faction has no roaming type, its nimblest corvette stands
+  in. Run `tools/test-sf-corvettes.mjs`. Flash Action and Deep Strike still use the slots as written.
 - **Faction names.** `label` is the normal name. Add `short` when the HUD needs a shorter one, such as `Separatists`.
 
 ### The Hangar
@@ -1075,6 +1075,10 @@ normal units.
   another's announcer its own victory and defeat lines (CIS and Republic), and `sfEndLine()` drops any recording named
   for the other result (Fall of the Republic's `Republic_Battle_Lost` holds two victories). Craft voices a mod casts
   on purpose, such as Thrawn's Revenge's Kath Scarlet speaking as Mara Jade, are kept.
+- **Weapon sounds.** A torpedo or missile never takes its craft's `SFXEvent_Fire`, which is its guns': `sfOrdnanceSound()`
+  uses the hardpoint's sound, then the projectile's, then `Unit_Torpedo_Fire` or `Unit_Missile_Fire`. A ship's gun that
+  names no sound, or one the mod doesn't have, takes another gun's of its kind (`sfShipSound()`). Helper guns that only
+  aim (`Proj_Facing_Dummy`) stay silent. `tools/test-sf-weapon-sounds.mjs` checks every craft and ship.
 - **Music** starts when the loading screen goes, keeps to the Hangar's themes until the opening, fades each new piece
   in, dips under voice lines and fades out at the end of the page's battle (`audio.sfMix`). A Hero's theme plays on
   that Hero's first arrival on a side, after the opening's piece.

@@ -9,7 +9,7 @@ import { gunsLocked, isGun, gunsRest, heatShot, addHeat, heatOf } from './sfheat
 import { useHeroAbility, heroAbilityStep } from './sfheroabilities.js';
 import { MISSILE_FIGHTER_DAMAGE, TORPEDO_MIN_RANGE, gunSpeed } from './sfordnance.js';
 import { playerPhysicsForShip } from './sfplayerflight.js';
-import { sfGunSound, sfGunReach } from './sfvoice.js';
+import { sfGunSound, sfGunReach, sfOrdnanceSound } from './sfvoice.js';
 import { simRandom } from './simrandom.js';
 import { fireSound, weaponFireSound } from './weaponswap.js';
 import { wrapAngle } from './fighterflight.js';
@@ -155,8 +155,7 @@ export const gunMethods = ({ leadOf }) => ({
             st.torpCd = phys.torpReload || 7.0;
             D.fireTorp = false;
             D.torpDumbfire = false;
-            const sfx = sfGunSound(fireSound(u.type, torpProj), torpProj) || 'Unit_Torpedo_Fire';
-            if (sfx && this.viewerSees(u)) this.audio.play(sfx, x, y, undefined, u.z);
+            if (this.viewerSees(u)) this.audio.play(sfOrdnanceSound(u.type, torpProj, matchedHp), x, y, undefined, u.z);
             this.pilotNote(u, 'sbfTorp', { ammo: st.torpAmmo, reload: st.torpCd });
           }
         }
@@ -217,6 +216,9 @@ export const gunMethods = ({ leadOf }) => ({
                   const diffCd = sk.torpCooldownScale;
                   const conserveMult = isBomber && tgt.isFighter ? 2.5 : 1.0;
                   st.aiTorpCd = baseReload * diffCd * conserveMult + simRandom() * 3.0;
+                  // (heard as a joined player hears it: sfnetclient.js)
+                  const sfx = this.starfighterMode && this.viewerSees(u) ? sfOrdnanceSound(u.type, torpProj, matchedHp) : '';
+                  if (sfx) this.audio.play(sfx, tx, ty, undefined, { z: tz, reach: sfGunReach(sfx) });
                 }
               }
             } else {
@@ -444,6 +446,7 @@ export const gunMethods = ({ leadOf }) => ({
     });
     w.proj = mainLaser || hp.proj;
     w.damageType = mainLaser ? 'Damage_Fighter' : hp.damageType || hp.proj.str('Damage_Type');
+    w.fireSfx = mainLaser ? this.sfMainLaserSound(u) || hp.fireSfx : hp.fireSfx;
     if (!this.sfFireFighter(u, w, target, true)) return;
     u.sfGunCd = this.sfAiGunWait(u);
   },
@@ -463,6 +466,11 @@ export const gunMethods = ({ leadOf }) => ({
     if (u.sfLaserProj !== undefined) return u.sfLaserProj;
     const listed = u.type.list('Projectile_Types').map(n => db.type(n)).find(p => p && isGun(p) && !/ION/i.test(p.name));
     return (u.sfLaserProj = listed || db.type('Proj_Ship_Small_Laser_Cannon_Green') || db.type('Proj_Ship_Small_Laser_Cannon') || null);
+  },
+
+  // Its sound: the type's own (the TIE Defender's a TIE's), not its ion cannon's hardpoint's, a torpedo's in the base game.
+  sfMainLaserSound(u) {
+    return sfGunSound(fireSound(u.type, this.sfMainLaser(u)), this.sfMainLaser(u));
   },
 
   firePlayerHardpointLasers(u, dt, fireAt, st) {
@@ -495,7 +503,7 @@ export const gunMethods = ({ leadOf }) => ({
       damageType: mainLaser ? 'Damage_Fighter' : laserHp.damageType || laserHp.proj.str('Damage_Type'),
       damage: laserHp.projDamage,
       inaccuracy: laserHp.inaccuracy,
-      fireSfx: laserHp.fireSfx,
+      fireSfx: mainLaser ? this.sfMainLaserSound(u) || laserHp.fireSfx : laserHp.fireSfx,
       muzzles: this.starfighterMode ? linkedMuzzles(muzzles) : muzzles.length ? muzzles : [{ x: 10, y: 2.2, z: 0 }, { x: 10, y: -2.2, z: 0 }],
       fixed: -1,
       muzzleIndex: st.hpMuzzleIdx || 0,
