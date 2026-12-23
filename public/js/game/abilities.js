@@ -398,7 +398,7 @@ export function validTarget(def, target) {
 // superlaser (the Sovereign, the Eclipse, the Darksaber and the like) destroys whatever it hits.
 export const SF_OFF_ABILITIES = new Set(['LUCKY_SHOT', 'TRACTOR_BEAM', 'LEECH_SHIELDS', 'SUPER_LASER']);
 // A Critical Strike is a LUCKY_SHOT that does work in them, as hard as SF_CRIT_TORPEDOES proton torpedoes.
-const SF_CRIT_TORPEDOES = 2;
+export const SF_CRIT_TORPEDOES = 2;
 const sfCritical = def => def.kind === 'LUCKY_SHOT' && /_Critical_Strike$/i.test(def.node?.val?.('GUI_Activated_Ability_Name')?.trim() || '');
 // (a Hero's Lucky Shot is one too: sfheroabilities.js)
 function sfOff(world, def) {

@@ -15,6 +15,8 @@ import { SCRIPTS_LOST_WARNING } from './tacticalsave.js';
 import { STRATEGIC_FRAMES, STRATEGIC_DEFAULT, TACTICAL_DEFAULT, strategicIndexOf, strategicMultiplier, saveStrategicIndex, tacticalIndex, saveTacticalIndex } from './galacticspeed.js';
 import { inApp } from '../platform.js';
 import { SF_TWEAKS } from './sftweaks.js';
+import { hostMenu } from './sfhost.js';
+import { KEY_ACTIONS, KEY_PAGE, keyDefaults, modTweaks } from './sfmodmenu.js';
 import '../bugreportui.js';
 import { loadContent, contentDifferences } from '../content.js';
 import { readReplayFile, startReplay, REPLAY_EXT } from './replay.js';
@@ -24,10 +26,8 @@ import { hardwareMouse, setHardwareMouse } from '../softcursor.js';
 import { EXTRA_FX_NAME, EXTRA_FX_TIP, extraFxOn, setExtraFx } from './extrafx.js';
 import { windowSizes, pickWindowSize } from '../windowsize.js';
 import {
-  ACTIONS,
   MAX_KEYS,
   bindings,
-  defaultBindings,
   setBindings,
   modifierOf,
   comboFrom,
@@ -408,10 +408,11 @@ export class Menus {
     const rehost = g.setup.net?.rehost;
     dlg.enable('IDC_LOAD_GAME', !g.setup.net || !!rehost);
     if (rehost) dlg.setText('IDC_LOAD_GAME', 'Back to Game Setup');
+    if (hostMenu()) for (const id of ['IDC_SAVE_GAME', 'IDC_LOAD_GAME']) dlg.show(id, false);
     dlg.on('IDC_SAVE_GAME', () => this.save());
     dlg.on('IDC_LOAD_GAME', () => (rehost ? this.confirm('Bring every player back to the game setup?', () => rehost()) : this.load()));
     dlg.on('IDC_INGAME_OPTIONS', () => this.options());
-    dlg.on('IDC_GAME_OPTIONS_QUIT', () => this.confirm(T('TEXT_QUIT_SURE', 'Quit Current Game?'), () => toMainMenu()));
+    dlg.on('IDC_GAME_OPTIONS_QUIT', () => this.confirm(T('TEXT_QUIT_SURE', 'Quit Current Game?'), () => g.world?.starfighterMode?.academyLeave(this) || toMainMenu()));
     dlg.on('IDC_GAME_OPTIONS_RESUME', () => this.pop());
     // One extra button in the gap above Quit, made from Resume: the battle report once a battle is over, and auto
     // resolve during a Battlefront battle that offers it.
@@ -639,7 +640,7 @@ export class Menus {
     });
   }
 
-  async keyboard(page = 0, work = bindings(), swap = false) {
+  async keyboard(page = KEY_PAGE, work = bindings(), swap = false) {
     const PAGES = [
       'IDD_KEYBOARD_OPTIONS_DIALOG',
       'IDD_KEYBOARD_OPTIONS_DIALOG_2',
@@ -660,7 +661,7 @@ export class Menus {
     ];
     // (pages 5 and 6 are our own: other game controls, and flying a starfighter)
     const own = page >= 5,
-      rows = ACTIONS.filter(a => a.page === page);
+      rows = KEY_ACTIONS.filter(a => a.page === page);
     const editOf = a => a.edit || 'IDC_EDIT_SWR_' + a.id;
     const placed = rows.filter(a => a.extra);
     const grid = keyboardGrid((await loadDialogs())?.dialogs.get(PAGES[page]));
@@ -710,6 +711,7 @@ export class Menus {
     if (!dlg) return;
     dlg.setText(TABS[5], 'Other');
     dlg.setText(TABS[6], 'Flight');
+    if (hostMenu()) for (const tab of TABS) dlg.show(tab, false);
     for (const a of rows) if (a.extra) dlg.setText('IDC_STATIC_SWR_' + a.id, a.label);
     const fit = inp => {
       inp.style.fontSize = '';
@@ -763,7 +765,7 @@ export class Menus {
         if (!r.add && work[a.id].length === 1 && sameCombo(work[a.id][0], k)) return;
         // (on foot, flying and the rest are never in use at once: a key clashes only within its own group)
         const own = id => (id.startsWith('SHOOTER_') ? 1 : id.startsWith('FLIGHT_') ? 2 : 0);
-        const from = ACTIONS.find(o => o !== a && own(o.id) === own(a.id) && work[o.id].some(x => sameCombo(x, k)));
+        const from = KEY_ACTIONS.find(o => o !== a && own(o.id) === own(a.id) && work[o.id].some(x => sameCombo(x, k)));
         if (!from) {
           set(a, k, null, r.add);
           return;
@@ -798,7 +800,7 @@ export class Menus {
       this.pop();
     });
     dlg.on('IDC_RESTORE_DEFAULTS', () => {
-      Object.assign(work, defaultBindings());
+      Object.assign(work, keyDefaults());
       show();
     });
   }
@@ -1070,7 +1072,7 @@ export class Menus {
   }
 
   async tweaks() {
-    const pages = TWEAK_PAGES.map(tweakPage);
+    const pages = modTweaks(TWEAK_PAGES).map(tweakPage);
     const extra = [{ kind: 'GROUPBOX', id: 'IDC_TWEAK_PANEL', x: 245, y: 45, w: 495, h: 348 }];
     // (every page's button fits beside the panel, however many there are)
     const pitch = Math.min(30, (339 - 31 * pages.filter(page => page.section).length) / pages.length);
