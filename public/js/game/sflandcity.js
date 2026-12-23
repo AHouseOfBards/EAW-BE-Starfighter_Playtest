@@ -51,6 +51,8 @@ export const cityOf = file => {
 const TOWER = /Civ_Structure|Skyscraper|Tower_Block/i;
 // Walls and fronts that make one long line on the map: they are drawn out as far as the ground is.
 const LINE = /wall|facade|railing|girder/i;
+// How far under the streets a front's foot is, where it is the wall of a pool.
+const BURIED = -200;
 // How far past the battle its buildings are solid, and how far out there are any.
 const SOLID = 3200,
   SEEN = 15000;
@@ -310,8 +312,9 @@ export function cityPlan(map, O, cx, cy) {
     site,
     room,
     solid: Math.max(X(side), -X(0), O.half + SOLID),
-    // whether what the map had there has gone, for a street or a block
-    taken: (x, y) => ownAt(x, y) === 2,
+    // whether what the map had there has gone, for a street or a block; the fronts of its
+    // pools' walls too, for the banks there would half bury them
+    taken: (x, y, name, z) => ownAt(x, y) === 2 || (/facade/i.test(name) && z - base < BURIED),
     centres: O.centres
   };
 }

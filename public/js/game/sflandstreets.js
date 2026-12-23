@@ -128,12 +128,13 @@ function placesOf(land, busy, army) {
       add('paving', 0, px, py, 90 * q, 60);
       if (army.length && u(90 + q) < 0.72) {
         const n = u(94 + q),
-          m = 2 + Math.floor(u(98 + q) * 2),
+          wide = Math.max(30, 0.9 * army[Math.floor(n * army.length)].long),
+          m = Math.min(2 + Math.floor(u(98 + q) * 2), 1 + Math.floor(100 / wide)),
           face = 90 * Math.floor(u(102 + q) * 4),
           c = Math.cos((face * Math.PI) / 180),
           e = Math.sin((face * Math.PI) / 180);
         for (let k = 0; k < m; k++) {
-          const d = (k - (m - 1) / 2) * 36;
+          const d = (k - (m - 1) / 2) * wide;
           add('army', n, px - e * d, py + c * d, face, 15, 1);
         }
         stack(px + sx * 40, py - sy * 46, 3, k => u(110 + q * 9 + k));
