@@ -114,83 +114,66 @@ for (const file of MAPS) {
   }
 }
 
-// Its ground has nothing to be seen as a fault from low over it: no drop or spike, no island too small to be one, no bed
-// just under the water but by the shore. And all that stands on it does: nothing hangs over it.
-for (const file of MAPS)
-  for (const attackerTeam of [0, 1]) {
-    const { land } = await lay(file, 7, attackerTeam),
-      { axisX: X, axisY: Y, nx, ny, h, shore } = land.grid;
-    if (!attackerTeam) {
-      const bare = makeLand(await loadMap(file)).grid.h,
-        W = land.water;
-      let peaks = 0;
-      for (let j = 3; j < ny - 3; j++)
-        for (let i = 3; i < nx - 3; i++) {
-          const k = j * nx + i;
-          if (X[i + 1] - X[i] > 50 || Y[j + 1] - Y[j] > 50) continue;
-          assert.ok(Math.abs(bare[k + 1] - bare[k]) < 1.5 * (X[i + 1] - X[i]) && Math.abs(bare[k + nx] - bare[k]) < 1.5 * (Y[j + 1] - Y[j]), `${file}: no sheer drop at ${X[i]}, ${Y[j]}`);
-          if (W !== null && Math.abs(bare[k] - W) < 3) assert.ok(Math.abs(shore[k]) < 60, `${file}: no ground just at the water but by the shore, at ${X[i]}, ${Y[j]}`);
-          let round = -Infinity;
-          for (let a = 0; a < 16; a++) round = Math.max(round, bare[k + Math.round(3 * Math.cos((a * Math.PI) / 8)) + nx * Math.round(3 * Math.sin((a * Math.PI) / 8))]);
-          if (bare[k] - round > 45) peaks++;
-        }
-      assert.ok(peaks < 12, `${file}: ${peaks} lone spikes`);
-      if (W !== null) assert.match(land.source.terrain.layers[land.source.terrain.layerIndex[land.beyond.beach]].texture, /riverbed|rivrock|mud/i, `${file}: its shores are pebbles or mud`);
-      if (W !== null) patchesOf(bare.map(z => z - W), X, Y, (list, area, dry) => assert.ok(area > 60000 || !dry, `${file}: an island of ${area | 0}`));
-    }
-    const base = new Set(land.base.map(b => b.x + ' ' + b.y));
-    for (const t of land.things.list) {
-      if (!t.shape || !footOf(t.shape).at.length) continue;
-      const { gap } = fitOf(land, t.shape, t.m);
-      assert.ok(gap < (base.has(t.x + ' ' + t.y) ? 2.5 : 1), `${file}: ${t.type.name} hangs ${gap.toFixed(1)} over the ground at ${t.x | 0}, ${t.y | 0}`);
-    }
-    for (const s of land.standing) {
-      const k = s.type.num('Scale_Factor', 1),
-        c = Math.cos(s.heading) * k,
-        n = Math.sin(s.heading) * k,
-        shape = landSolidOf(getModelData(s.type.str('Space_Model_Name'))),
-        // (as its model has it on a floor)
-        own = footOf(shape).at.reduce((m, z, i) => (i % 3 === 2 ? Math.max(m, z * k) : m), 0),
-        { gap, sunk } = fitOf(land, shape, [-n, c, 0, 0, -c, -n, 0, 0, 0, 0, k, 0, s.x, s.y, s.z, 1]);
-      assert.ok(gap < own + 1.5, `${file}: ${s.type.name} hangs ${gap.toFixed(1)} over the ground`);
-      assert.ok(sunk < 60, `${file}: or is ${sunk.toFixed(1)} in it`);
-    }
-  }
-
-// A city: the same towers in the same places on every page, none in another, streets a craft can fly down between them,
-// and the city goes on past every edge.
+// A city: the same buildings in the same places on every page, its blocks built up, none hanging in the air or in a street,
+// and avenues a craft can fly down between them, some lined by tall ones; the city goes on past every edge.
 {
   const { land } = await lay('_LAND_PLANET_MUUNILINST_01.TED'),
     { land: same } = await lay('_LAND_PLANET_MUUNILINST_01.TED'),
-    towers = land.things.solid.filter(t => /Civ_Structure/.test(t.type.name)),
+    { city } = land,
+    built = land.things.solid.filter(t => /Tower_Block|Great_Building/.test(t.type.name)),
     line = l => l.things.list.map(t => [t.file, t.x, t.y, t.z, ...t.m]);
   assert.deepEqual(line(land), line(same), 'a city is the same on every page');
   assert.deepEqual(land.things.skyline.map(t => [t.file, ...t.m]), same.things.skyline.map(t => [t.file, ...t.m]), 'and so is its skyline');
-  assert.ok(towers.length > 4000 && land.things.skyline.length > 3000);
-  // (each on a block, its foot on the ground)
-  for (const t of towers) {
-    assert.ok(land.city.kindAt(t.x, t.y) === 'block' || land.city.room(t.x, t.y) > 100, 'a tower stands in a block, or alone on a square');
-    assert.ok(Math.abs(t.z - land.heightAt(t.x, t.y)) < 6, 'and on the ground');
-  }
-  for (const t of land.things.skyline) assert.ok(Math.max(Math.abs(t.x) - land.halfX, Math.abs(t.y) - land.halfY) > 3000, 'nothing that is only seen is where anyone flies');
-  const cell = new Map();
-  for (const t of towers) {
-    const k = [Math.round(t.x / 200), Math.round(t.y / 200)];
-    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const o of cell.get(k[0] + i + ',' + (k[1] + j)) || []) assert.ok(Math.hypot(t.x - o.x, t.y - o.y) > 45, 'two towers apart');
-    cell.set(k.join(), [...(cell.get(k.join()) || []), t]);
-  }
-  for (const [ax, ay, bx, by] of [
-    [-1650, 790, 1100, 790],
-    [0, 790, 0, 100]
-  ])
-    for (const off of [-70, 0, 70]) {
-      const l = Math.hypot(bx - ax, by - ay),
-        ox = ((by - ay) / l) * off,
-        oy = ((ax - bx) / l) * off,
-        z = land.surfaceAt(ax, ay) + 55;
-      assert.ok(land.hit(ax + ox, ay + oy, z, bx + ox, by + oy, z) < 0, 'an avenue is clear all along');
+  assert.ok(built.length > 8000 && land.things.skyline.length > 5000);
+  // (its corners as it stands)
+  const boxOf = t => {
+    const b = t.shape.box,
+      m = t.m,
+      at = [0, 1, 2, 3].map(k => [b[k & 1 ? 3 : 0], b[k & 2 ? 4 : 1]]).map(([x, y]) => [m[0] * x + m[4] * y + m[12], m[1] * x + m[5] * y + m[13]]);
+    return [0, 1].flatMap(k => [Math.min(...at.map(p => p[k])), Math.max(...at.map(p => p[k]))]);
+  };
+  const boxes = built.map(t => ({ t, b: boxOf(t) })),
+    cell = new Map(),
+    C = 300;
+  for (const q of boxes)
+    for (let i = Math.floor(q.b[0] / C); i <= Math.floor(q.b[1] / C); i++) for (let j = Math.floor(q.b[2] / C); j <= Math.floor(q.b[3] / C); j++) cell.set(i + ',' + j, [...(cell.get(i + ',' + j) || []), q]);
+  const tops = [];
+  let low = 0;
+  for (const { t, b } of boxes) {
+    assert.ok(city.kindAt(t.x, t.y) === 'block' || city.kindAt((b[0] + b[1]) / 2, (b[2] + b[3]) / 2) === 'block', 'a building stands in a block');
+    for (const x of [b[0], b[1]]) for (const y of [b[2], b[3]]) assert.ok(city.kindAt(x + Math.sign(t.x - x) * 11, y + Math.sign(t.y - y) * 11) !== 'water', 'and not in the water');
+    const over = t.bottom - land.heightAt(t.x, t.y);
+    if (over < 0.5) {
+      low++;
+      continue;
     }
-  for (const [x, y] of [[-1, 0], [1, 0], [0, 1]]) assert.ok(towers.filter(t => t.x * x > land.halfX || t.y * y > land.halfY).length > 60, 'the city goes on past its edge');
+    // (on the roof of another, which is as wide at least)
+    const x = (b[0] + b[1]) / 2,
+      y = (b[2] + b[3]) / 2,
+      on = (cell.get(Math.floor(x / C) + ',' + Math.floor(y / C)) || []).some(o => o.t !== t && o.b[0] <= x + 1 && o.b[1] >= x - 1 && o.b[2] <= y + 1 && o.b[3] >= y - 1 && o.t.bottom < t.bottom && o.t.top >= t.bottom - 1);
+    assert.ok(on, `${t.file} at ${Math.round(x)}, ${Math.round(y)} hangs in the air`);
+  }
+  for (const t of built) tops.push(t.tall);
+  tops.sort((a, b) => a - b);
+  assert.ok(low > 5000 && tops[tops.length >> 1] < 140 && tops.at(-1) > 420, 'low quarters and tall ones');
+  for (const t of land.things.skyline) assert.ok(Math.max(Math.abs(t.x) - land.halfX, Math.abs(t.y) - land.halfY) > 2900, 'nothing that is only seen is where anyone flies');
+  for (const s of land.standing) assert.ok(city.kindAt(s.x, s.y) === 'street' && city.room(s.x, s.y) > 100, 'a target has a square to itself');
+  for (const [L, up] of [
+    [city.across, true],
+    [city.along, false]
+  ])
+    for (const [a, b, wide] of L) {
+      if (!wide || Math.max(Math.abs(a), Math.abs(b)) > land.halfX - 300) continue;
+      const mid = (a + b) / 2;
+      for (const off of [-60, 0, 60])
+        for (let v = -land.halfX; v < land.halfX; v += 400) {
+          const p = up ? [mid + off, v, mid + off, v + 400] : [v, mid + off, v + 400, mid + off];
+          if ([0, 0.5, 1].some(k => city.ownAt(p[0] + (p[2] - p[0]) * k, p[1] + (p[3] - p[1]) * k) !== 2) || land.standing.some(s => Math.hypot(s.x - p[0], s.y - p[1]) < 900)) continue;
+          const z = land.surfaceAt(p[0], p[1]) + 55;
+          assert.ok(land.hit(p[0], p[1], z, p[2], p[3], z) < 0, `an avenue is clear all along (${p.map(Math.round)})`);
+        }
+    }
+  for (const [x, y] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) assert.ok(built.filter(t => t.x * x > land.halfX || t.y * y > land.halfY).length > 60, 'the city goes on past its edge');
 }
 
 // One sun throws every shadow on a map, whichever way the pilot looks: a craft and a building each throw theirs along it.

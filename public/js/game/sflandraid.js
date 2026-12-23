@@ -15,6 +15,7 @@ import { baseOf, gunShot, ownBase, stillType } from './sflandbase.js';
 import { gunStep } from './sflandguns.js';
 import { landSolidOf } from './collmesh.js';
 import { landMapFor, landModelOf, layLand } from './sfland.js';
+import { cityModels } from './sflandcity.js';
 import { isThing, standThings } from './sflandthings.js';
 import { floorUnder, footOf, wholeOf } from './sflandseat.js';
 
@@ -206,7 +207,7 @@ export async function layRaid(map, setup, maps = undefined) {
   const defender = o.attackerTeam === 1 ? 0 : 1,
     faction = setup.teamFactions?.[defender] || '';
   return layLand(map, o.landMap, loadMap, src => startEnvironment(src, { net: true, seed: o.landSeed }), async land => {
-    await preloadModels([...baseModels([faction], land.source), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source))]);
+    await preloadModels([...baseModels([faction], land.source), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source)), ...cityModels(land)]);
     planBase(land, faction, defender === 0 ? -1 : 1, o.landSeed);
     standThings(land, getModelData);
   });
@@ -387,18 +388,14 @@ function roughness(land, x, y, r) {
 
 // The most level, dry place about (x, y) for a building needing `r` of it, well away from those already `placed`.
 function siteNear(land, x, y, r, placed, rnd) {
+  // (a city has a square for each)
+  if (land.city) return land.city.site(x + (rnd() - 0.5) * 900, y + (rnd() - 0.5) * 900, r, placed, RAID.apart, land.halfX);
   let best = null,
     least = Infinity;
   for (let k = 0; k < 90; k++) {
     const px = x + (rnd() - 0.5) * 2 * RAID.about * land.halfX,
       py = y + (rnd() - 0.5) * 2 * RAID.about * land.halfY;
     let bad = roughness(land, px, py, r);
-    // (nor on the top of a hill, which would be cut to a stand for it)
-    let about = 0;
-    for (let a = 0; a < 8; a++) about += land.heightAt(px + Math.cos((a * Math.PI) / 4) * r * 2, py + Math.sin((a * Math.PI) / 4) * r * 2) / 8;
-    bad += 0.7 * Math.max(0, land.heightAt(px, py) - about);
-    // (in a city, on a square or a wide street)
-    if (land.city) bad += 3 * Math.max(0, r + 60 - land.city.room(px, py));
     for (const p of placed) bad += Math.max(0, RAID.apart - Math.hypot(p.x - px, p.y - py));
     if (bad < least) {
       least = bad;

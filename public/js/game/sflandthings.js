@@ -5,8 +5,7 @@
 import { meshHitNormal, landSolidOf } from './collmesh.js';
 import { SRC_CELL, landModelOf, noise } from './sfland.js';
 import { sowBeyond } from './sflandbeyond.js';
-import { fitOf, floorUnder, footOf, lean, lieOf } from './sflandseat.js';
-import { isLine, isTower, isWild, onWalls, towersOf } from './sflandcity.js';
+import { buildingsOf, isLine, isTower, isWild } from './sflandcity.js';
 
 const DEG = Math.PI / 180;
 // (a street light is no tree, nor a spine a pine)
@@ -25,9 +24,9 @@ const MORE = 3,
 const MOST = 13000;
 // A thing is solid unless it is a soft plant or reaches no higher than this over the ground (units).
 const LEAST = 9;
-// Those no taller than this AI craft fly over (walls and city blocks, too long to go round, are), the others round.
-const LOW = 240,
-  LOW_CITY = 320;
+// Those no taller than this AI craft fly over (walls are, too long to go round), the others round; in a city, whose towers
+// stand too close to steer between, over all of them.
+const LOW = 240;
 const CELL = 240;
 
 // How steep the ground is at (x, y): how much it rises over as far.
@@ -111,26 +110,16 @@ function placesOf(land, modelOf) {
             if (g > land.water - 3 && !cleared(land, x, y)) [p.x, p.y, z] = [x, y, g];
           }
       if (city) {
-        // (only what stands in the map's own streets, clear of the grid's)
-        const r = isLine(T) ? 34 : 0;
-        let gone = land.city.taken(p.x, p.y) && !/wall/i.test(T.name),
-          beside = !r;
-        // (a wall along a canal stands a little way from it)
-        for (let a = 0; a < 8 && r && !beside; a++) beside = land.city.kindAt(p.x + Math.cos((a * Math.PI) / 4) * 95, p.y + Math.sin((a * Math.PI) / 4) * 95) === 'water';
-        for (let a = 0; a < 8 && r && !gone; a++) {
-          const x = p.x + Math.cos((a * Math.PI) / 4) * r,
-            y = p.y + Math.sin((a * Math.PI) / 4) * r;
-          const kind = land.city.kindAt(x, y);
-          gone = land.city.taken(x, y) && (kind === 'street' || /facade/i.test(T.name));
-          beside ||= kind !== 'street';
-        }
-        if (gone || !beside || (grows && Math.abs(land.heightAt(p.x + 30, p.y) - land.heightAt(p.x - 30, p.y)) + Math.abs(land.heightAt(p.x, p.y + 30) - land.heightAt(p.x, p.y - 30)) > 4)) continue;
+        // (only what stands where the city is as its map has it, but for loose stones on a slope)
+        if (land.city.taken(p.x, p.y) || (grows && Math.abs(land.heightAt(p.x + 30, p.y) - land.heightAt(p.x - 30, p.y)) + Math.abs(land.heightAt(p.x, p.y + 30) - land.heightAt(p.x, p.y - 30)) > 4)) continue;
+        out.push(land.city.standing(o, { type: T, name, x: p.x, y: p.y, rot: o.rot, scale }, isLine(T)));
+        continue;
       }
       // (nor in the water, but for what the map has growing at its edge)
       if (land.water !== null && z < land.water + (!own ? 4 : TREE.test(name) ? 1 : grows ? -4 : -Infinity)) continue;
       // (nothing lies on a cliff's face)
-      if (fill && !city && steep(land, p.x, p.y) > (land.opts.groves && !own ? GROVE : most)) continue;
-      out.push({ type: T, name, x: p.x, y: p.y, z: z + lift, rot: o.rot, scale, long: piece || (city && isLine(T)) ? land.opts.ground : 1, grows, far, lift, own, map: own ? o.pos : null, loose: !city });
+      if (fill && steep(land, p.x, p.y) > most) continue;
+      out.push({ type: T, name, x: p.x, y: p.y, z: z + lift, rot: o.rot, scale, long: piece ? land.opts.ground : 1, grows, far });
       if (!fill) continue;
       for (let k = 0; k < MORE; k++) {
         // (the same ones every time, by where the map has it)
@@ -172,31 +161,7 @@ function placesOf(land, modelOf) {
       out.push({ type: T, name, x, y, z: z - (house ? 3 : 0), rot: [o.rot[0], o.rot[1], turn], scale: T.num('Scale_Factor', 1) * (o.scale || 1) * size, loose: true, far: Math.max(Math.abs(x) - land.halfX, Math.abs(y) - land.halfY) > PAST });
     });
   }
-  if (city) {
-    const near = new Map(),
-      key = (x, y) => Math.floor(x / 100) * 65536 + Math.floor(y / 100);
-    // (each with how much room it takes: lines of walls are kept clear of by the lie of the ground)
-    const big = [];
-    for (const o of out) {
-      if (o.grows) continue;
-      const b = landSolidOf(modelOf(landModelOf(o.type, land.source)))?.box;
-      o.room = o.long > 1 || !b ? 10 : (Math.max(b[3] - b[0], b[4] - b[1]) / 2) * o.scale;
-      if (o.room > 90) big.push(o);
-      else near.set(key(o.x, o.y), [...(near.get(key(o.x, o.y)) || []), o]);
-    }
-    const free = (x, y, r) => {
-      if (land.pads.some(p => Math.hypot(x - p.x, y - p.y) < p.r + r + 30)) return false;
-      if (big.some(o => Math.hypot(o.x - x, o.y - y) < r + o.room + 60)) return false;
-      for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if ((near.get(key(x + i * 100, y + j * 100)) || []).some(o => Math.hypot(o.x - x, o.y - y) < r + o.room)) return false;
-      return true;
-    };
-    const wideOf = T => {
-      const b = landSolidOf(modelOf(landModelOf(T, land.source)))?.box;
-      return b ? Math.max(b[3] - b[0], b[4] - b[1]) : 50;
-    };
-    for (const o of towersOf(land, free, wideOf)) out.push({ ...o, name: o.type.name });
-    out.push(...onWalls(out));
-  }
+  if (city) for (const o of buildingsOf(land, modelOf)) out.push({ ...o, name: o.type.name });
   // (the raid's base: sflandraid.js)
   for (const b of land.base || []) out.push({ type: b.type, name: b.type.name, x: b.x, y: b.y, z: b.z, rot: [0, 0, b.heading / DEG], scale: b.type.num('Scale_Factor', 1) });
   // (nothing grows through a floor)
@@ -219,8 +184,8 @@ function placed(o) {
     Z = [a * d * e + b * f, a * d * f - b * e, a * c],
     A = o.lean ? lean([Y, X.map(v => -v), Z], ...o.lean) : [Y, X.map(v => -v), Z],
     s = o.scale,
-    // (`long`: a wall drawn out along itself)
-    S = [s, s, s],
+    // (`long`: a wall drawn out along itself; `size`: a building drawn out to fill its plot)
+    S = o.size ? [...o.size] : [s, s, s],
     p = [o.x, o.y, o.z],
     m = new Float64Array(16),
     inv = new Float64Array(16);
@@ -327,7 +292,7 @@ export function standThings(land, modelOf) {
     if (o.loose && !o.far && !seat(land, o, shape)) return;
     const { m, inv } = placed(o);
     if (o.far) {
-      skyline.push({ type: o.type, file, x: o.x, y: o.y, scale: o.scale, m });
+      skyline.push({ type: o.type, file, x: o.x, y: o.y, scale: o.scale, size: o.size, tint: o.tint, m });
       return;
     }
     const b = shape?.box || [-1, -1, -1, 1, 1, 1];
@@ -345,7 +310,7 @@ export function standThings(land, modelOf) {
       low = Math.min(low, h);
     }
     const g = land.heightAt(o.x, o.y),
-      t = { type: o.type, file, x: o.x, y: o.y, z: o.z, scale: o.scale, m, inv, shape, wide, top, bottom: low, tall: top - g, seen: 0 };
+      t = { type: o.type, file, x: o.x, y: o.y, z: o.z, scale: o.scale, size: o.size, tint: o.tint, m, inv, shape, wide, top, bottom: low, tall: top - g, seen: 0 };
     if (!wreck) list.push(t);
     if (!shape || (!wreck && (SOFT.test(o.name) || t.tall < LEAST))) return;
     solid.push(t);
@@ -469,7 +434,7 @@ export function standThings(land, modelOf) {
       }
     return false;
   };
-  land.things = { list, solid, hit, near, put, skyline, low: solid.filter(t => t.tall <= (land.opts.city ? LOW_CITY : LOW)) };
+  land.things = { list, solid, hit, near, put, skyline, low: solid.filter(t => land.opts.city || t.tall <= LOW) };
   land.levelled();
   return land.things;
 }
