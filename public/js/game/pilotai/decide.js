@@ -79,7 +79,7 @@ function decide(B, u, fg, dt, T) {
     clearArrivals(B, u, o, T.top);
     avoidScenery(B, u, fg, o);
     // (above a planet or moon below the battle, where it is going and where it is)
-    if (Number.isFinite(o.gz)) o.gz = Math.max(o.gz, B.host.floorAt(o.gx, o.gy), B.host.floorAt(u.x, u.y), B.host.floorAhead(u, o.gx, o.gy));
+    if (Number.isFinite(o.gz)) o.gz = Math.max(o.gz, B.host.floorAt(o.gx, o.gy), B.host.floorAt(u.x, u.y), B.host.floorAhead?.(u, o.gx, o.gy) ?? -Infinity);
   }
   const foe = foeOf(fg);
   return governSpeed(B, u, fg, skillFor(B, u, foe), o, T.top, dt, foe);

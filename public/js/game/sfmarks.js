@@ -10,6 +10,7 @@ export const SHIP_MARKS = {
   sfCruiser: [SENT, "one of the cruisers screening a Deep Strike target, or one of a convoy's escorts"],
   sfTransport: [SENT, "one of a Deep Strike convoy's transports"],
   sfRear: [SENT, 'a transport at the back of its convoy (open to attack a phase before the others)'],
+  sfGround: [SENT, "a building of a ground raid's base, by the stage of the raid it is the target of (sflandraid.js)"],
   sfRoamer: [SENT, 'a Fleet Battle corvette that roams the battle, not a lane ship'],
   sfReinforcement: [SENT, "a warship that jumps in for the defenders' win in a Starbase Deep Strike's ending"],
   sfSetPiece: [SENT, 'a Fleet Battle lane ship: weapons fire cannot destroy it, only a scene or the ending'],
