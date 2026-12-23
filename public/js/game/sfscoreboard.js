@@ -410,11 +410,11 @@ export function hideLiveScoreboard() {
 }
 
 
-// A Deep Strike target for the next battle: any of them but the one just fought over.
 // What a ballot card is called: its mode, and a Deep Strike's target.
 export const cardLabel = c => (SF_MODES[c.mode]?.title || 'STARFIGHTER') + (c.mode === 'deep_strike' && DS_VARIANTS[c.variant] ? ` · ${DS_VARIANTS[c.variant].toUpperCase()}` : '');
 
-async function pickNextBallot(currentMap, currentMode, currentVariant = null) {
+// The cards to vote on for the next battle. In Deep Strike each has its own target, the one just fought last of all.
+export async function pickNextBallot(currentMap, currentMode, currentVariant = null) {
   let list = [];
   try {
     const found = await skirmishMaps();
