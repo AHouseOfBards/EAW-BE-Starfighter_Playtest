@@ -37,7 +37,7 @@ export const COPY_RUNS = new Set([
   'updateFighter', 'flight', 'pursuit', 'matchSpeed', 'sideCruise', 'sideError', 'marketOf', 'sfFighter',
   'sfSelfHeal', 'sfNoRepair', 'updateHeal', 'showHealFeedback', 'ionFieldAt', 'inField', 'fieldsNear', 'inIonStorm', 'updateFields', 'randomHardpoint',
   'sfFireWeapons', 'sfFireFighter', 'fireFighterSingle', 'firePlayerHardpointLasers',
-  'fireAiHardpointLasers', 'sfFighterHardpoints', 'updatePlayerAutoTurret', 'sfMainLaser', 'sfAiGunWait', 'fixedScatter', 'canShoot', 'inCone', 'inConeFrom', 'hpInCone',
+  'fireAiHardpointLasers', 'sfFighterHardpoints', 'updatePlayerAutoTurret', 'sfMainLaser', 'sfMainLaserSound', 'sfAiGunWait', 'fixedScatter', 'canShoot', 'inCone', 'inConeFrom', 'hpInCone',
   'arcOf', 'inArc', 'restricted', 'fireConeOf', 'hullAimAt', 'pickHardpoint', 'nearestHardpoint', 'nearestOf',
   'launchPoint', 'launch', 'firedOn', 'sfPulseDone', 'spendShot', 'beam',
   // shots in flight, what they strike, and how that looks and sounds (damage is put back, hookClient)
