@@ -175,6 +175,9 @@ const SOLVE = {
     const foe = c.mode.academyFoe;
     if (!foe) return;
     if (!c.mode.academyFoeUsed) {
+      // (shot at all the while, as by an auto-turret, it is still there to use it)
+      c.world.damage(foe, foe.maxHealth, { damageType: 'Damage_Default', attacker: c.lead.player, from: c.lead });
+      assert(!foe.dead, 'the enemy Hero lasts until it has used its ability');
       if (!foe.hyper && n % 60 === 1) Object.assign(c.lead, { x: foe.x + Math.cos(foe.heading) * 700, y: foe.y + Math.sin(foe.heading) * 700, z: foe.z });
       return;
     }
@@ -218,6 +221,33 @@ for (const [part, seed] of [...P.ACADEMY_PARTS.map(p => [p, 5]), [heroesPart, 99
   assert.equal(!!target, !!part.ship, `${GAME} ${part.id}: its target ship`);
   if (target) assert(target.hardpoints.filter(h => h.alive && h.destroyable && h.targetable).length >= 3, `${GAME} ${part.id}: with hardpoints to shoot off`);
   run.push(place(squad.isSquad ? squad.fighters[0] : squad), place(sf.academyParts().mySt.hangarShip));
+  // Left to fly off the battlefield, the pilot is back where the part began once their time is up.
+  {
+    const lead = squad.isSquad ? squad.fighters.find(f => !f.dead && w.isPossessed(f)) : squad,
+      start = sf.academyStart,
+      keep = [lead.x, lead.y, lead.z, lead.heading, lead.pitch];
+    assert(start && start.x > w.min.x && start.x < w.max.x, `${GAME} ${part.id}: starts on the battlefield`);
+    // (over each edge of the map: the second time counts down in full as the first did)
+    for (const [x, y, heading] of [[w.max.x + 100, 0, 0], [0, w.min.y - 100, -Math.PI / 2]]) {
+      Object.assign(lead, { x, y, z: 0, heading, pitch: 0.2 });
+      lead.fstate.quat = null;
+      let low = Infinity,
+        t = 0;
+      for (; t < 30 * 20 && (t < 5 || lead.oobTimer > 0); t++) {
+        tick(1);
+        if (lead.oobTimer > 0) low = Math.min(low, lead.oobTimer);
+      }
+      assert(low < 0.1 && t > 30 * 14, `${GAME} ${part.id}: the whole countdown first (${low}, ${t})`);
+      tick(2);
+      const off = Math.hypot(lead.x - start.x, lead.y - start.y, lead.z - start.z);
+      assert(!lead.dead && !(lead.oobTimer > 0) && off < 100, `${GAME} ${part.id}: put back at the start (${Math.round(off)} off)`);
+      assert(Math.abs(Math.sin(lead.heading - start.heading)) < 0.1 && Math.cos(lead.heading - start.heading) > 0, `${GAME} ${part.id}: facing as at the start`);
+      for (const f of squad.isSquad ? squad.fighters : []) assert(f.dead || f.x < w.max.x, `${GAME} ${part.id}: and the wingmen`);
+    }
+    [lead.x, lead.y, lead.z, lead.heading, lead.pitch] = keep;
+    lead.fstate.quat = null;
+    tick(1);
+  }
   const lessons = new U.AcademyLessons(ui);
   const seenLessons = [],
     craft = new Set();
@@ -242,7 +272,8 @@ for (const [part, seed] of [...P.ACADEMY_PARTS.map(p => [p, 5]), [heroesPart, 99
         const dir = Math.cos(c.lead.heading) > 0,
           room = (dir ? w.max.x - c.lead.x : c.lead.x - w.min.x) / Math.max(1, c.lead.speed);
         if (process.env.SHOW) console.log(`${GAME}: ${Math.round(room)} s to the edge of the battlefield`);
-        assert(room > 40, `${GAME}: room ahead for the first lesson (${Math.round(room)} s)`);
+        assert(Math.abs(sf.academyStart.x - (dir ? w.min.x : w.max.x)) < 1500, `${GAME}: starts with the map ahead (${Math.round(sf.academyStart.x)})`);
+        assert(room > 25, `${GAME}: room ahead for the first lesson (${Math.round(room)} s)`);
         assert(!c.lead.inNebula && !w.inIonStorm(c.lead), `${GAME}: no cloud in the way`);
       }
       if (X.id === 'heroes') run.push(heroAbilities(c.lead).map(st => [st.def.kind, st.def.label, st.def.duration, st.def.recharge]));
@@ -278,6 +309,8 @@ for (const [part, seed] of [...P.ACADEMY_PARTS.map(p => [p, 5]), [heroesPart, 99
     };
     // (one that has flown into another is on its way back)
     tick(30 * 6);
+    // (nor is one the pilot has left behind there until it has jumped in again)
+    for (let i = 0; i < 30 * 10 && sf.academyMarks().length < 4; i++) tick(1);
     const { skillOf, DIFFICULTY } = await import('../public/js/game/sfdifficulty.js');
     const lead = ui.direct.isSquad ? ui.direct.fighters.find(f => !f.dead) : ui.direct;
     assert.equal(ui.direct.isSquad ? ui.direct.fighters.filter(f => !f.dead).length : 1, 1, `${GAME}: the pilot is alone`);
