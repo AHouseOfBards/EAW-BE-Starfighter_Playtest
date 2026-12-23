@@ -76,11 +76,11 @@ const JUMP_PATH = 3300; // how far a ship is seen streaking along its course as 
 const REAR_ROOM = 220,
   REAR_LOOK = [0, 0.8, 1.7, 3.2],
   REAR_GLIDE = 760; // (it slides this far to its place once it has braked)
-const VAN = { ships: 4, from: 0.4, every: 0.95 }; // a side's largest ships open the battle, each with a moment to itself:
-// how many, when the first jump starts and the seconds between them (sfcinema.js watches the first come in)
+const VAN = { ships: 4, from: 0.4, every: 0.95 }; // a side's largest ships come first: how many, when the first jump
+// starts and the seconds between them (sfshots.js watches the first)
 const MAIN_BY = [9.4, 10.2]; // then the rest of the fleet, the last by now (s; the second with command ships to come)
 const MAIN_APART = 4500; // two that come one after the other come out at least this far apart, where the fleets allow
-const REAR_SHARE = 0.36; // with no command ships, this share of a side's fleet comes once the pilots are flying,
+const REAR_SHARE = 0.36; // with no command ships, this share of a side's fleet comes when the pilots have control,
 const REAR_FROM = 2, // the first this long after the opening (as the pilots come out of their own jumps),
   REAR_EVERY = [0.9, 1.7]; // and each this long after the one before (s, the least and most)
 // A Fleet Battle's opening runs on this long after the last ship it watches is out of its jump (sfmode.js).
@@ -397,10 +397,10 @@ export const bf2Methods = {
     if (this.bf2Launched) return;
     this.bf2Launched = true;
     const sides = [...this.teamState.values()];
-    // Every ship comes on its own, both sides at the same pace, so neither is ever ahead. First a side's largest, each
-    // with a moment to itself; then the rest of its fleet, closer and closer together and never two near each other in a
-    // row; and last the command ships, one side's then the other's, so the opening can watch both (sfshots.js). With no
-    // command ships, the end of each fleet comes in round its pilots as they start to fly (bf2OpeningPoint).
+    // Ships arrive one at a time, both sides at the same rate. A side's largest come first, then the rest of its fleet at
+    // gaps that get shorter, and two in a row are never close together. The command ships come last, one side's and then
+    // the other's, so the opening can watch both (sfshots.js). With no command ships, the end of each fleet comes in round
+    // its pilots when they have control (bf2OpeningPoint).
     const now = this.world.time,
       commands = [],
       van = [],

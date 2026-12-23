@@ -244,18 +244,19 @@ export const endingMethods = {
     for (const q of mine) for (const f of [...q.fighters]) if (!f.dead && f.hyper && !f.hyper.shown) this.world.leaveMap(f);
     const squads = mine.filter(q => !q.dead && q.fighters.some(f => !f.dead && !f.hyper?.out));
     squads.forEach((sq, k) => {
-      const at = 1.5 + (k / Math.max(1, squads.length)) * 5.5;
+      // (a craft gathers way before it is gone: each squadron sets out early enough to be seen going)
+      const at = 0.2 + (k / Math.max(1, squads.length)) * 4;
       sq.fighters.forEach((f, i) => {
         if (!f.dead && !f.hyper?.out) E.cues.push({ at: at + i * 0.12, unit: f, jump: true });
       });
       if (k === 0 || k === Math.floor(squads.length / 2))
-        out.shots.push({ at: k === 0 ? 0 : Math.max(2.5, at - 1.2), unit: sq.fighters.find(f => !f.dead && !f.hyper?.out), radius: 45, side: k === 0 ? 0.8 : -0.75, follow: true });
+        out.shots.push({ at: k === 0 ? 0 : Math.max(4.2, at + 1.8), unit: sq.fighters.find(f => !f.dead && !f.hyper?.out), radius: 45, side: k === 0 ? 0.8 : -0.75, follow: true });
     });
     if (convoy) {
       const ahead = u => u.sfFlight?.along || 0,
         up = u => u && !u.dead && !u.hyper,
         ships = [...winSt.transports.filter(up).sort((a, b) => ahead(b) - ahead(a)), ...winSt.escorts.filter(up)];
-      ships.forEach((u, k) => E.cues.push({ at: STRIKE_TIME - 5 + (k / Math.max(1, ships.length - 1)) * 2, unit: u, jump: true }));
+      ships.forEach((u, k) => E.cues.push({ at: STRIKE_TIME - 1.5 - travelOf(this, u).leaves + (k / Math.max(1, ships.length - 1) - 1) * 2, unit: u, jump: true }));
       if (ships[0]) out.shots.push({ at: squads.length ? STRIKE_TIME - 6 : 0, unit: ships[0], radius: sizeOf(ships[0]) * 2.2, side: 0.75 });
       return;
     }
@@ -276,11 +277,12 @@ export const endingMethods = {
     out.loseText = convoy ? 'THE CONVOY ESCAPED' : 'THE FLAGSHIP ESCAPED';
     E.duration = ESCAPE_TIME;
     const all = convoy ? [...main, ...guards] : [...guards, ...main];
-    const step = Math.min(1.3, 5.5 / Math.max(1, all.length - 1));
-    all.forEach((u, k) => E.cues.push({ at: 2.4 + k * step, unit: u, jump: true }));
+    const step = Math.min(1.3, 5.5 / Math.max(1, all.length - 1)),
+      from = 0.4; // (they gather way before they are gone, and the last must go before the scene ends)
+    all.forEach((u, k) => E.cues.push({ at: from + k * step, unit: u, jump: true }));
     const last = main[main.length - 1];
     out.shots.push({ at: 0, unit: main[0], radius: sizeOf(main[0]) * (convoy ? 2.2 : 1), side: 0.7 });
-    if (last !== main[0]) out.shots.push({ at: Math.max(3.2, 2.4 + (main.length - 1) * step - 1.6), unit: last, radius: sizeOf(last) * 2.2, side: -0.7 });
+    if (last !== main[0]) out.shots.push({ at: Math.max(4.6, from + (main.length - 1) * step + 1), unit: last, radius: sizeOf(last) * 2.2, side: -0.7 });
     return true;
   },
 

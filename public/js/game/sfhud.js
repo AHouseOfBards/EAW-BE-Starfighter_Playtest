@@ -552,7 +552,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.textAlign = 'center';
         ctx.globalAlpha = sc.caption.a;
         ctx.fillStyle = sc.caption.foe ? '#ff9a8a' : '#9fdcff';
-        drawFit(ctx, sc.caption.text, cx, height - barH * 0.42, width * 0.9, 13 * uiScale, FONT_UI);
+        drawFit(ctx, sc.caption.text, cx, height - barH * 0.42, width * 0.9, 16 * uiScale, FONT_UI);
       }
       ctx.globalAlpha = sc?.title ?? 1;
       if (state.sfBanner?.title && ctx.globalAlpha > 0) {
@@ -572,7 +572,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.restore();
       return;
     }
-    // The flash an opening ends on dies away over the pilot's own jump.
+    // The flash at the end of an opening fades over the pilot's own jump.
     if (this.jumpFlash) {
       const a = this.jumpFlash.k * (1 - (performance.now() - this.jumpFlash.at) / 450);
       if (a > 0) {

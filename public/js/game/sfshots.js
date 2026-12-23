@@ -1,11 +1,10 @@
-// The Fleet Battle cutscenes: what each one shows a pilot, by their side and by whether they won (openingBeats,
-// endingBeats), the shots each beat may be told with (the families below), and the choice between them (planShot).
+// The shots of the Fleet Battle cutscenes. openingBeats and endingBeats list what a pilot is shown, by side and result.
+// Each beat picks a ship and some kinds of shot (F, below) when it starts, and planShot chooses between them.
 //
-// A beat names its subject when it starts. planShot then tries every place its families offer, moves the ships on to
-// where they will be over the shot, and keeps the best: never inside or right by a hull, a ship between the camera and its
-// subject counted against it, and the subject a good size in the picture. So a shot works with any fleet, in any mod, and
-// two battles seldom show the same one. All of it is this page's camera only: nothing here changes the battle, and each
-// pilot of a multiplayer battle has their own cutscene.
+// planShot tries every camera place those kinds offer, works out where the ships will be during the shot, and keeps the
+// best one. A place inside or next to a hull is never used. A ship in front of the subject counts against a place, and so
+// does a subject too small to see. This only moves the page's own camera, so each player of a multiplayer battle has
+// their own shots, and the battle is not changed.
 //
 // A shot made here is { style: 'move', unit or at0, ride, r, a, b, la, lb, to, mix, fov, curve, dur }: the camera goes from
 // `a` to `b`, places in the subject's own frame ([forward, to its left, up], in lengths of `r`, half its hull), riding with
@@ -34,9 +33,8 @@ const smooth = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const mix3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 export const halfOf = u => Math.max(u?.isFighter ? 5 : 14, u?.hitA || u?.visualRadius || 90);
 
-// How far along a move is, `x` (0 to 1) through its time: already going when the picture cuts to it and still going when
-// it cuts away, a little quicker in the middle. `settle` starts quick and slows, as a camera let go. Past the end each goes
-// on at the pace it had.
+// How far along a move is, `x` (0 to 1) through its time: it moves from the first frame to the last, a little
+// faster in the middle. `settle` starts fast and slows down. Past the end each goes on at its last speed.
 export function along(x, curve) {
   if (curve === 'settle') return x < 1 ? 1 - 0.85 * (1 - x) ** 2.2 - 0.15 * (1 - x) : 1 + (x - 1) * 0.15;
   return x < 1 ? 0.6 * x + 0.4 * smooth(x) : 1 + (x - 1) * 0.6;
@@ -158,24 +156,35 @@ function lastOf(shot, o) {
   return was;
 }
 
-// The pilot's own craft let go at the end of a battle: the camera carries on from where it was (`eye0`, looking along
-// `dir0`, at speed `v`), slows, rises a little and watches the craft fly on.
-const CARRY = 2.0; // about how long (s) it takes the camera to lose its way
+// The pilot's own craft at the end of a battle: the camera starts where it was (`eye0`, looking along `dir0`, at speed
+// `v`), slows down, rises a little and watches the craft fly on.
+const CARRY = 2.0; // about how long (s) the camera takes to stop
 function releaseAt(shot, t) {
   const u = shot.unit,
     was = (shot._at ||= { x: u.x, y: u.y, z: u.z || 0 }),
     k = CARRY * (1 - Math.exp(-t / CARRY)),
     up = 26 * smooth(t / 3) + 5 * t,
     eye = [shot.eye0[0] + shot.v[0] * k, shot.eye0[1] + shot.v[1] * k, shot.eye0[2] + shot.v[2] * k + up];
-  if (!u.dead && !hidden(u)) Object.assign(was, { x: u.x, y: u.y, z: u.z || 0 });
-  const m = smooth(t / 1.3),
+  // (its turns are followed late, or a craft that turns hard near the camera swings the view round)
+  const dt = clamp(t - (shot._t || 0), 0, 0.1),
+    f = 1 - Math.exp(-dt / 0.5);
+  shot._t = t;
+  if (!u.dead && !hidden(u) && dt > 0) {
+    const go = [Math.cos(u.heading || 0) * Math.cos(u.pitch || 0), Math.sin(u.heading || 0) * Math.cos(u.pitch || 0), Math.sin(u.pitch || 0)],
+      way = (shot._v ||= [...shot.v]);
+    ['x', 'y', 'z'].forEach((k, i) => {
+      way[i] += (go[i] * (u.speed || 0) - way[i]) * f;
+      was[k] += way[i] * dt + ((u[k] || 0) - was[k]) * f;
+    });
+  }
+  const m = smooth(t / 2.2),
     far = 400 * (1 - m) + 60,
     ahead = [eye[0] + shot.dir0[0] * far, eye[1] + shot.dir0[1] * far, eye[2] + shot.dir0[2] * far];
-  return { eye, look: mix3(ahead, [was.x, was.y, was.z], m), fov: shot.fov0 + (36 - shot.fov0) * smooth(t / 2.6) };
+  return { eye, look: mix3(ahead, [was.x, was.y, was.z], m), fov: shot.fov0 + (30 - shot.fov0) * smooth(t / 2.6) };
 }
 
-// --- The families: ways of telling a beat. Each gives places for the camera about a subject w half lengths wide and h high
-// (both halves), on either side of it (s).
+// --- The kinds of shot. Each gives camera places round a subject w half lengths wide and h high (both halves), on either
+// side of it (s).
 const F = {
   // It comes out of its jump straight at the camera, and glides past it.
   headon: (w, h, s) => [
@@ -187,27 +196,27 @@ const F = {
     { a: [-2.0, s * (w + 0.4), h + 0.15], b: [-1.8, s * (w + 0.55), h + 0.35], la: [0.6, 0, 0], lb: [0.3, 0, 0], fov: [48, 42] },
     { a: [-1.5, s * (w + 0.35), -h - 0.2], b: [-1.6, s * (w + 0.6), -h - 0.05], la: [0.7, 0, 0], lb: [0.3, 0, 0], fov: [52, 44] }
   ],
-  // It comes in over the camera, its keel filling the sky, and slides away.
+  // From under where it comes out.
   over: (w, h, s) => [
     { a: [0.35, s * w * 0.6, -h - 0.4], b: [0.15, s * w * 0.8, -h - 0.5], la: [0.9, 0, -0.1], lb: [0.9, 0, 0.05], fov: [58, 50] },
     { a: [1.2, s * w * 0.5, -h - 0.5], b: [1.0, s * w * 0.9, -h - 0.55], la: [0.2, 0, 0], lb: [0.4, 0, 0], fov: [55, 46] }
   ],
-  // Off its bow as it bears down.
+  // Off its bow.
   bow: (w, h, s) => [
     { ride: true, a: [1.9, s * (w + 0.55), -0.12], b: [1.5, s * (w + 0.75), 0.02], la: [0.2, 0, 0], lb: [0.1, 0, 0], fov: [34, 31] },
     { ride: true, a: [2.6, s * (w + 0.3), 0.3], b: [2.1, s * (w + 0.55), 0.18], la: [0.1, 0, 0], lb: [0.1, 0, 0], fov: [30, 27] }
   ],
-  // Along its flank, close, the hull going by.
+  // Close along its side.
   flank: (w, h, s) => [
     { ride: true, a: [-1.0, s * (w + 0.4), h * 0.5 + 0.05], b: [0.45, s * (w + 0.55), h * 0.5 + 0.12], la: [0.25, 0, 0], lb: [0.95, 0, 0], fov: [48, 42] },
     { ride: true, a: [0.9, s * (w + 0.45), h + 0.1], b: [-0.5, s * (w + 0.6), h + 0.16], la: [0.1, 0, 0], lb: [-0.45, 0, 0], fov: [48, 42] }
   ],
-  // Rising from beside it until all of it lies below, and what is beyond it.
+  // Rising from beside it until all of it is in view.
   rise: (w, h, s) => [
     { ride: true, a: [-1.0, s * (w + 0.5), -0.1], b: [-1.7, s * (w + 1.0), 0.75], la: [0.2, 0, 0], lb: [0.15, 0, 0], fov: [44, 40] },
     { ride: true, a: [0.9, s * (w + 0.7), -0.15], b: [1.3, s * (w + 1.5), 0.7], la: [0, 0, 0], lb: [0, 0, 0], fov: [42, 40] }
   ],
-  // From far off through a long lens, the battle behind it drawn close.
+  // From far off through a long lens, which makes the battle behind it look near.
   tele: (w, h, s) => [
     { ride: true, a: [3.6, s * 5.6, 0.5], b: [2.6, s * 6.0, 0.7], la: [0, 0, 0], lb: [0, 0, 0], fov: [19, 18] },
     { ride: true, a: [-3.2, s * 5.4, 0.9], b: [-4.0, s * 5.0, 0.7], la: [0, 0, 0], lb: [0, 0, 0], fov: [19, 18] },
@@ -218,7 +227,7 @@ const F = {
     { ride: true, a: [-1.5, s * (w + 0.12), h + 0.4], b: [-1.2, s * (w + 0.3), h + 0.36], la: [1, 0, 0], lb: [1, 0, 0], mix: [0.75, 0.9], fov: [38, 34], cut: true },
     { ride: true, a: [-0.4, s * (w + 0.75), h + 0.3], b: [-0.2, s * (w + 0.6), h + 0.34], la: [1, 0, 0], lb: [1, 0, 0], mix: [0.75, 0.9], fov: [38, 34], cut: true }
   ],
-  // Beside a ship about to leave: it gathers way, leaps, and the camera is left there.
+  // Beside a ship about to leave. The camera stays where it is.
   left: (w, h, s) => [
     { a: [-1.35, s * (w + 0.45), h + 0.2], b: [-1.1, s * (w + 0.8), h + 0.45], la: [0.6, 0, 0], lb: [1.2, 0, 0], fov: [46, 44] },
     { a: [-0.7, s * (w + 0.7), 0], b: [-0.5, s * (w + 1.1), h + 0.15], la: [0.5, 0, 0], lb: [1.4, 0, 0], fov: [48, 46] }
@@ -401,7 +410,7 @@ export function judge(world, shot, all, aspect = 16 / 9) {
       cy = clamp(y0, -1, 1),
       cY = clamp(y1, -1, 1),
       size = Math.max((cX - cx) / 2, (cY - cy) / 2),
-      want = shot.craft ? 0.16 : 0.5;
+      want = shot.craft ? 0.24 : 0.5;
     score -= Math.max(0, want - size) * 4 + Math.max(0, Math.hypot((cx + cX) / 2, (cy + cY) / 2) - 0.35) * 2;
     if (ahead === 8 && x1 - x0 < 2.2) score += 0.3; // (all of it in the picture)
   }
@@ -505,7 +514,7 @@ function facing(ours, theirs) {
   return out.sort((a, b) => b.s - a.s);
 }
 
-// A starfighter of `team` flying near a ship, as level and straight as there is; one just out of its jump best of all.
+// A starfighter of `team` flying near a ship, as level and straight as there is; one just out of its jump is preferred.
 function craftOf(world, team) {
   let best = null,
     top = -Infinity;
@@ -540,10 +549,10 @@ function timed(beats, end) {
   return beats;
 }
 
-// The opening, for the pilots of `team`, `dur` seconds from now (sfmode.js beginLiveBattle). Beats: our first ship out; our
-// fleet building up; the enemy; the command ships as they come, ours from beneath and theirs over one of our own hulls;
-// our starfighters going in. `commands` is the command ships' ids: a joined page does not have a ship's class. Each { name, at, dur, plan(opts), whose } (`whose`: 'ours' or 'theirs'; `ship`: a command ship,
-// to be named). Null when our fleet is not there to be seen.
+// The opening for the pilots of `team`, `dur` seconds from now (sfmode.js beginLiveBattle): our first ship, more of our
+// fleet, the enemy, each command ship as it comes, and our starfighters. Each beat is { name, at, dur, plan(opts), whose,
+// ship }: `whose` is 'ours' or 'theirs', and `ship` a command ship to be named. `commands` is the command ships' ids,
+// because a copy of the battle on a page does not have a ship's class. Null when our fleet is not on this page.
 export function openingBeats(world, mode, team, dur, commands = []) {
   const sides = [...mode.teamState.values()],
     mine = sides.find(s => s.team === team) || sides[0],
@@ -573,10 +582,14 @@ export function openingBeats(world, mode, team, dur, commands = []) {
     const due = line.filter(u => u !== first && !u.dead && seenIn(u, world.time) > 0 && seenIn(u, world.time) < o.dur - 0.4),
       list = due.length > 1 ? due : line.filter(here);
     if (!list.length) return null;
+    // the biggest about to come in, close, with the others beyond it
+    const next = due.filter(u => seenIn(u, world.time) > 0.25 && seenIn(u, world.time) < 1.7).sort(bySize).slice(0, 3);
+    const one = firstOf(next.map(u => () => planShot(world, u, ['past', 'headon', 'rise'], { ...o, least: -1 })));
+    if (one) return one;
     // the ships coming in nearest to one another
     const near = list.map(u => list.filter(q => gap(rest(q), rest(u)) < 5500)).sort((a, b) => b.length - a.length)[0].slice(0, 5),
       at = middle(near);
-    return planWide(world, at, near, { ...o, far: clamp(Math.max(...near.map(u => gap(rest(u), at) + halfOf(u))) * 2, 2600, 8000), fov: [36, 32], close: 0.06 });
+    return planWide(world, at, near, { ...o, far: clamp(Math.max(...near.map(u => gap(rest(u), at) + halfOf(u))) * 1.5, 2200, 6000), fov: [36, 32], close: 0.06 });
   });
   if (t2 !== null)
     add('enemy', t2, 'theirs', o => {
@@ -587,7 +600,7 @@ export function openingBeats(world, mode, team, dur, commands = []) {
         ...B.slice(0, 3).map(u => () => planShot(world, u, ['bow', 'tele'], o))
       ]);
     });
-  // (with no command ships there is time for one more: a big ship of ours, close, its guns opening)
+  // (with no command ships there is time for one more: one of our big ships, close)
   if (cmdAt === null && t2 !== null && last - t2 > 5.6)
     add('line', t2 + (last - t2) * 0.52, 'ours', o => firstOf(own.filter(here).sort(bySize).slice(0, 4).map(u => () => planShot(world, u, ['flank', 'bow', 'rise'], o))));
   beats.forEach((b, i) => {
@@ -612,10 +625,8 @@ export function openingBeats(world, mode, team, dur, commands = []) {
 // at, kind }: a ship breaking up at `at` ('lost', and the last and biggest 'last'), or leaping away at `at` ('gone'; 'runner'
 // is the one the winners watch go, 'final' the last to leave). `flown` is the pilot's craft and camera as the battle ended
 // (a release shot), or null.
-//   won   their craft flying on; an enemy ship breaking up; another getting away; the biggest one lost; their own fleet
-//         and the field it holds
-//   lost  their craft flying on; one of their ships breaking up; the enemy coming on; the biggest one lost, from the last
-//         of theirs still there; and that one leaving, the camera left behind
+//   won   their craft, an enemy ship breaking up, one jumping out, the biggest one lost, their own fleet
+//   lost  their craft, one of their ships breaking up, an enemy ship, their biggest lost, their last ship jumping out
 export function endingBeats(world, { won, team, acts, flown = null }) {
   const of = kind => acts.filter(a => a.kind === kind),
     big = of('last')[0],
@@ -625,7 +636,7 @@ export function endingBeats(world, { won, team, acts, flown = null }) {
   const add = (name, at, plan) => out.push({ name, at, plan });
   const fleet = own => world.units.filter(u => here(u) && (u.sfSlot || u.sfSetPiece) && (u.player?.team === team) === own).sort(bySize);
   const any = o => firstOf([...fleet(won), ...fleet(!won)].slice(0, 5).map(u => () => planShot(world, u, ['tele', 'rise', 'bow'], o)));
-  const from = flown ? 2.8 : 0;
+  const from = flown ? 2.5 : 0;
   if (flown) add('flown', 0, () => ({ ...flown, style: 'release' }));
   // a ship of the losing side breaking up (none lost early: one of them leaving)
   const early = of('lost').filter(a => a.at > from + 1.2 && a.at < 7).sort((a, b) => halfOf(b.unit) - halfOf(a.unit));
@@ -648,7 +659,7 @@ export function endingBeats(world, { won, team, acts, flown = null }) {
   const major = big || of('late')[0] || (won ? fin : null);
   add('last', 10.2, o =>
     firstOf([
-      () => !won && big && fin && here(fin.unit) && here(big.unit) && gap(fin.unit, big.unit) < 9000 && planShot(world, fin.unit, ['shoulder'], { ...o, to: big.unit, least: -1 }),
+      () => !won && big && fin && here(fin.unit) && here(big.unit) && gap(fin.unit, big.unit) < 5000 && planShot(world, fin.unit, ['shoulder'], { ...o, to: big.unit, least: -1 }),
       () => major && here(major.unit) && planShot(world, major.unit, big ? ['rise', 'tele'] : ['tele', 'left'], o),
       () => any(o)
     ]));

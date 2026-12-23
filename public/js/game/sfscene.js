@@ -145,7 +145,7 @@ export class FleetScene {
   }
 }
 
-// The start of the pilot's last shot: the camera where it was, going the way their craft goes. From the cockpit it starts
+// The start of the shot of the pilot's own craft: the camera's place and the craft's speed. From the cockpit it starts
 // behind the craft.
 function flownOn(cam, u, inCockpit) {
   const e = cam.matrixWorld.elements,
@@ -158,7 +158,7 @@ function flownOn(cam, u, inCockpit) {
   return { unit: u, eye0: eye, dir0: inCockpit ? [Math.cos(h), Math.sin(h), 0] : dir, v: [Math.cos(h) * Math.cos(p) * v, Math.sin(h) * Math.cos(p) * v, Math.sin(p) * v], fov0: cam.fov };
 }
 
-// The battle behind the Hangar: one ship after another, whichever has the most going on.
+// The battle behind the Hangar: one ship after another (sfshots.js worthWatching).
 export class BattleWatch {
   constructor(world, cam, team) {
     Object.assign(this, { world, cam, team, fov: cam.fov, shot: null, unit: null, until: 0, from: 0 });

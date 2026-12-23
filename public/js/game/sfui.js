@@ -661,7 +661,7 @@ export const uiMethods = ({ rideFrac }) => ({
     this.playCall(['Reinforcements_Selection_SFXEvent'], ['*_Choose_Reinforcements']);
   },
 
-  // Takes the battle behind the Hangar away again, and gives the camera its lens back.
+  // Stops the view of the battle behind the Hangar and gives the camera its lens back.
   endWatch() {
     this.sfWatch?.end();
     this.sfWatch = null;
@@ -697,7 +697,7 @@ export const uiMethods = ({ rideFrac }) => ({
       this.hangarPicker?.hide();
       this.sfDeathCam = null;
       this.endWatch();
-      // A pilot who joins as the battle ends has no word of how it went: the cameras show them the field.
+      // A pilot who joins as the battle ends was not sent the ending: they get one with no events in it.
       if (!this.sfEndCutscene && sf.kind === 'bf2_fleet_battle') {
         this.sfLateFor = (this.sfLateFor || 0) + dt;
         if (this.sfLateFor > 1) this.onStarfighterEvent('sfEndCutscene', { winnerTeamId: this.world.winner.id, acts: [], duration: FLEET_ENDING });
@@ -917,7 +917,7 @@ export const uiMethods = ({ rideFrac }) => ({
       const home = mySt?.flagship && !mySt.flagship.dead ? mySt.flagship : mySt?.stageAnchor || { x: 0, y: 0, heading: 0 };
       const watch = sf.kind === 'bf2_fleet_battle' && sf.matchLive && this.sfFlownIn === this.world ? (this.sfWatch ||= new BattleWatch(this.world, this.r.camera, this.player?.team)) : null;
       this.r.cameraOverride = () => {
-        // (a Fleet Battle has no Flagship to look at: the battle itself, one ship after another)
+        // (a Fleet Battle has no Flagship to look at, so it shows its ships in turn)
         if (watch?.frame(this.world.time)) return;
         const cam = this.r.camera;
         const ang = (home.heading || 0) + Math.PI * 0.78 + Math.sin(performance.now() * 0.00015) * 0.18;
