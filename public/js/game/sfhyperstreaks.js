@@ -31,6 +31,7 @@ function restOf(model, i, made) {
   return (made[i] = r);
 }
 
+const NOT_PAINT = /additive|alpha|shadow|shield|heat|collision/i;
 const NOT_HULL = /(^|[\s_-])(SHADOW|LIGHTS?|BLAST|SHIELD|STEALTH|GLOW)($|[\s_-\d])|COLLISION|_ALT[1-9]/i;
 
 // Places spread evenly over a model's hull, in an order where the first few already cover all of it.
@@ -40,13 +41,14 @@ function placesOf(model) {
     made = [];
   let area = 0;
   for (const mesh of model.meshes || []) {
-    if (mesh.hidden || mesh.collision || NOT_HULL.test(mesh.name || '')) continue;
+    // (its `collision` mark is on many a hull that is drawn, as well as on what only stops shots)
+    if (mesh.hidden || NOT_HULL.test(mesh.name || '')) continue;
     const bone = restOf(model, mesh.bone, made);
     for (const sub of mesh.subs || []) {
       const g = sub.geometry,
         I = g?.indices,
         P = g?.vertices?.pos;
-      if (!I || !P || /additive|alpha/i.test(sub.material?.shader || '')) continue;
+      if (!I || !P || NOT_PAINT.test(sub.material?.shader || '')) continue;
       const m = /RSkin|B4I4/.test(g.format || '') ? null : bone;
       // (a very fine model: every so many of its triangles is plenty)
       const step = 3 * Math.max(1, Math.floor(I.length / 3 / 4000));
