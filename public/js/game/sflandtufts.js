@@ -177,7 +177,8 @@ const FRAG = `
     float a = t.a * smoothstep(0.0, 0.25, vUp);
     if (a < 0.2) discard;
     float far = distance(cameraPosition, vWorld);
-    vec3 own = t.rgb * bright * dot(vGround.rgb, vec3(0.299, 0.587, 0.114));
+    // (no brighter on snow: flowers there glowed)
+    vec3 own = t.rgb * bright * min(dot(vGround.rgb, vec3(0.299, 0.587, 0.114)), 0.42);
     vec3 c = mix(vGround.rgb, own, (0.3 + 0.55 * vUp) * (1.0 - 0.6 * smoothstep(700.0, 3200.0, far))) * (0.78 + 0.34 * vUp);
     vec3 light = ambient + fillColor * max(fillDir.z, 0.0) + fillColor2 * max(fillDir2.z, 0.0) + sunColor * max(sunDir.z, 0.0);
     c *= light * sunlit(vWorld) * vGround.a;
