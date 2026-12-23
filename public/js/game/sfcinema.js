@@ -185,6 +185,15 @@ export function followUp(world, shot, left) {
   return { at: 0, unit: near[0], other: near[1], radius: sizeOf(near[0]), side: -(shot.side || 0.65), style: near[1] ? 'track' : 'flyby', dur: left, insert: true };
 }
 
+// Starts `shot` at `now` rather than at its own time, and lets it run until it would have ended. False when its subject
+// is not there to be seen.
+export function startNow(shot, now) {
+  if (!shot || shot.at < now || !seen(shot.unit)) return false;
+  shot.dur += shot.at - now;
+  shot.at = now;
+  return true;
+}
+
 // Fills out a cutscene's shots: each gets a style (one not used just before, so no two cuts in a row look alike) and a
 // length; a long shot of one subject is cut in two, the second half from another angle; and where a shot is long
 // enough, a starfighter fight nearby is cut in before it ends, with the subject behind (`track` or `pair`).

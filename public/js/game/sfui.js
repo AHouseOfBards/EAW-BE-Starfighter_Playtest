@@ -16,7 +16,7 @@ import { FlightFeel } from './sfflightfeel.js';
 import { playerZLeash } from './sfflight.js';
 import { floorAt } from './sffloor.js';
 import { BattlefrontHUD } from './sfhud.js';
-import { actionNear, directShots, followUp, frameShot, openingShots, seen } from './sfcinema.js';
+import { actionNear, directShots, followUp, frameShot, openingShots, seen, startNow } from './sfcinema.js';
 import { BattleWatch, FleetScene } from './sfscene.js';
 import { FLEET_ENDING } from './sfshots.js';
 import { HangarPicker } from './sfhangar.js';
@@ -715,17 +715,21 @@ export const uiMethods = ({ rideFrac }) => ({
         let shot = shots[0],
           i = 0;
         shots.forEach((q, k) => ec.elapsed >= q.at && ((shot = q), (i = k)));
-        if (shot && shot.unit && !shot.insert && !seen(shot.unit)) {
-          // Its subject is gone: after its jump flash, or its blast, a fight nearby for the rest of the shot.
+        if (shot && shot.unit && !seen(shot.unit)) {
+          // Its subject is gone: after its jump flash, or its blast (a starfighter's is short), a fight nearby for the
+          // rest of the shot.
           shot.goneAt ??= ec.elapsed;
           const end = i + 1 < shots.length ? shots[i + 1].at : ec.cutsceneDur,
-            look = ec.elapsed - shot.goneAt > (shot.unit.dead ? 3.2 : 1.2) && end - ec.elapsed > 1.5 && !(ec.elapsed < shot.lookAt),
+            over = ec.elapsed - shot.goneAt > (shot.unit.dead && !shot.unit.isFighter ? 3.2 : 1.2),
+            look = !shot.insert && over && end - ec.elapsed > 1.5 && !(ec.elapsed < shot.lookAt),
             next = look && followUp(this.world, shot, end - ec.elapsed);
           if (look && !next) shot.lookAt = ec.elapsed + 0.25; // (a scan of the field, four times a second at most)
           if (next) {
             next.at = ec.elapsed;
             shots.splice(i + 1, 0, next);
             shot = next;
+          } else if (over && startNow(shots[i + 1], ec.elapsed)) {
+            shot = shots[i + 1]; // (nothing near: the next shot, rather than empty space)
           } else if (ec.elapsed - shot.goneAt > 3.2) shot.insert = true; // (nothing to cut to: it holds, and stops looking)
         }
         if (shot) {
