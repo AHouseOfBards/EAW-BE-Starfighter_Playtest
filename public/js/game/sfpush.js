@@ -678,10 +678,13 @@ export const pushMethods = {
           tz = (v.z || 0) + vh.z0 + (P.lift || 0) - (u.z || 0) - me.z0,
           left = Math.hypot(tx, ty, tz),
           pace = clamp(left / Math.max(0.5, P.contactAt - this.time), top * 0.4, top),
-          turn = 0.12 * dt;
+          S = (F.steer ||= { yaw: 0, lift: 0 }), // (its turn and its climb, built up and eased off)
+          swing = (rate, off) => rate + clamp(clamp(off, -0.12, 0.12) - rate, -0.15 * dt, 0.15 * dt);
         u.speed = clamp(pace, (u.speed || 0) - top * 0.3 * dt, (u.speed || 0) + top * 0.3 * dt);
-        u.heading = wrap(u.heading + clamp(wrap(Math.atan2(ty, tx) - u.heading), -turn, turn));
-        u.pitch = clamp((u.pitch || 0) + clamp(Math.atan2(tz, Math.hypot(tx, ty)) - (u.pitch || 0), -turn, turn), -1.2, 1.2);
+        S.yaw = swing(S.yaw, wrap(Math.atan2(ty, tx) - u.heading));
+        S.lift = swing(S.lift, Math.atan2(tz, Math.hypot(tx, ty)) - (u.pitch || 0));
+        u.heading = wrap(u.heading + S.yaw * dt);
+        u.pitch = clamp((u.pitch || 0) + S.lift * dt, -1.2, 1.2);
         u.roll = (u.roll || 0) * (1 - ease(2));
         const flat = Math.cos(u.pitch) * u.speed;
         u.x += Math.cos(u.heading) * flat * dt;
