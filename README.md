@@ -5,21 +5,32 @@
 Fly starfighters in the space battles of *Star Wars: Empire at War*, alone or online. It runs in your browser on your
 own copy of the game.
 
-## What's new in this playtest
+## What's in this playtest
 
 - Three Starfighter modes, Flash Action, Fleet Battle and Deep Strike, alone or online, in the base game and six mods
   (see [Mod support](#mod-support)).
-- New mod: *Humanity's Retaliation*. Fly the UNSC's Sabres, Broadswords and Longswords or the Covenant's Banshees and
-  Seraphs, each from a cockpit of its own, with the mod's named aces as heroes.
-- Flight Academy, a solo tutorial in three parts, with Target Practice to follow.
-- Starfighter AI that flies like a real pilot and scales with the difficulty you pick. The hardest, Hardcore, also has
-  craft that go down in a few hits, deadly crashes and a minimal HUD.
+- Flight Academy, a solo tutorial in three parts, and Target Practice against drones.
+- AI pilots on four difficulties. On Hardcore, craft go down in a few hits, crashes are deadlier and the HUD is
+  minimal.
 - Chase and cockpit views, plus eight cinematic cameras, such as an orbit and a fly-by.
-- A second lead marker, a violet diamond, for craft with missiles. Lead markers show once a target is nearly in reach.
-- Charged shots: hold the linked or ion shot to charge it, let go to fire. Missiles now follow a craft dead ahead.
-- Enemy squadrons fly as wingman pairs, and your wingmen cover you.
-- Fleet Battle can be played without dreadnoughts, with two more capital ships a side in place of each.
+- Charged shots for craft without torpedoes or missiles: hold to charge, let go to fire.
+- A second lead marker, a violet diamond, for craft with missiles. A missile follows a craft that is dead ahead.
+- Fleet Battles in which ships burn, break apart and leave wrecks.
 - A Windows app (see [Desktop app](#desktop-app)).
+
+## What's new in this version
+
+- **Flight Academy** has two new parts, Heroes and Villains and Fighter Types, and Target Practice.
+- **The chase view** keeps your craft low in the picture, so the middle is clear to aim, and your craft banks harder in
+  a turn.
+- **Your shields and hull** show under the reticle when they change. A mark by the reticle shows which side an enemy
+  behind you is on.
+- **Easy and Medium** are better for chases: an enemy you follow flies long, slow turns you can stay with.
+- **Cutscenes** are redone. In the Fleet Battle opening the two sides arrive in turn.
+- **Corvettes in Fleet Battle** steer round ships and turn smoothly.
+- **Shots, impacts, fires and explosions** look new, and larger ships' guns sound deeper.
+- **Humanity's Retaliation** has slipspace portals, the mod's own skies and new weapon effects. Ships there no longer
+  destroy a healthy craft with one hit.
 
 ## Coming next
 
@@ -44,7 +55,7 @@ New mods have their own list under [Mod support](#mod-support).
 
 - New Mode: Last Stand · one squadron against endless waves.
 - More scripted events in Fleet Battle.
-- Ships take visible damage as the battle goes on.
+- ~~Ships take visible damage as the battle goes on.~~
 - Spectator mode and replays.
 - Host Configurable Ships used in battles.
 
@@ -88,26 +99,26 @@ You can play the Starfighter modes with the base game or with one of these mods:
 | Thrawn's Revenge | `...\steamapps\workshop\content\32470\1125571106` |
 | Fall of the Republic | `...\steamapps\workshop\content\32470\1976399102` |
 | Empire at War Remake 4.0 | `...\steamapps\workshop\content\32470\1770851727` |
+| Empire at War Remake 3.5 | `...\steamapps\workshop\content\32470\2894927178` |
+| Clone Wars Holdout Factions, over Remake 4.0 | `...\steamapps\workshop\content\32470\2794270450` |
 | Star Wars Battlefront Commander GCW | `...\steamapps\workshop\content\32470\2712013423` |
 | Awakening of the Rebellion | `...\steamapps\workshop\content\32470\1397421866` |
 | Humanity's Retaliation (UNSC and Covenant) | `...\steamapps\workshop\content\32470\1886416517` |
 
 ### Being worked on
 
+- *Empire at War Remake 5.0*
 - *Age of Legends*
 - *Revan's Revenge*
 - *Republic at War*
 - *Phoenix Rising*
 - *Star Wars Alliance Rebellion*
-- *Empire at War Remake* 3.5
-- *Empire at War Remake* 5.0
-- *Empire at War Remake* 4.0 with the *Clone Wars Holdout Factions* submod
 - *Awakening of the Clone Wars*
 
 ### Add a mod
 
 Subscribe to the mod on Steam. On the start page, click **Add a mod folder**, pick the mod's folder and turn the mod
-on. Only factions with a full Starfighter roster are offered in the Starfighter menus.
+on. For Clone Wars Holdout Factions, turn on Remake 4.0 first, then the submod. Only factions with a full Starfighter roster are offered in the Starfighter menus.
 
 Firefox has no **Add a mod folder** button: it can't open a folder the way Chrome, Edge and Brave can. Use one of
 those browsers to play with a mod.
@@ -130,8 +141,8 @@ Four parts, in any order. Finished ones get a tick in the menu.
 - **Basic Training:** learn the controls one at a time, then use them against a target ship and a drone fighter.
 - **Heroes and Villains:** fly a Hero, then shoot down an enemy Hero.
 - **Fighter Types:** fly an interceptor, a multirole fighter and a bomber against the targets they are best at.
-- **Target Practice:** shoot at four drones that fly like Easy, Medium, Hard and Hardcore pilots. Your kills and
-  accuracy are counted until you quit.
+- **Target Practice:** pick any craft and shoot at four drones that fly like Easy, Medium, Hard and Hardcore pilots. They
+  don't shoot back. Your kills and accuracy are counted until you quit.
 
 At the end of a part, go on to the next one, fly it again or leave.
 
@@ -184,7 +195,8 @@ At the end of a part, go on to the next one, fly it again or leave.
 
 Controller buttons are named as on an Xbox controller.
 
-You can change the flying keys in the keyboard options, on the **Flight Controls** page.
+You can change the flying keys in the keyboard options, on the **Flight Controls** page. Mouse and controller sensitivity,
+the minimap and the hit sound are in **Options**, **Tweaks**, **Starfighter Command**.
 
 ## Join a battle (multiplayer)
 
@@ -196,10 +208,13 @@ You can change the flying keys in the keyboard options, on the **Flight Controls
 4. Up to 16 pilots can fly in one battle (up to 8 a side in Flash Action and Fleet Battle, or 5 a side in Deep Strike).
    Have the same mod, and the same load order, turned on as the host.
 
+After an update, reload the page before you host or join. Everyone in a battle needs the same version.
+
 You can't watch a Starfighter battle as a spectator without flying in it.
 
 ## Known issues
 
+- In *Humanity's Retaliation*, the Sabre can look pale from behind on maps with a strong sun.
 - Firefox can't add a mod folder (see [Add a mod](#add-a-mod)). The base game works in every browser listed above.
 
 ## Report a problem

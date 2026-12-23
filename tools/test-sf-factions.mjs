@@ -86,7 +86,7 @@ for (const [src, s] of Object.entries(F.SF_SOURCES)) {
   if (src === 'base') continue;
   assert(s.marker, `${src}: a marker type`);
   for (const id of Object.values(s.factions)) {
-    const row = F.SF_FACTIONS[id]?.sources?.[src];
+    const row = F.SF_FACTIONS[id] && F.kinRow(F.SF_FACTIONS[id], src);
     assert(row, `${src}: ${id} has a row`);
     assert.equal(F.SF_FACTIONS[id].callsigns?.length, 16, `${src} ${id}: 16 callsigns`);
     for (const slot of [...F.SF_SLOTS, ...F.SF_EXTRA_SLOTS]) {
