@@ -1,0 +1,304 @@
+// A Deep Strike on a ground base (public/js/game/sflandraid.js), without a page: the ground and what stands on it are
+// solid everywhere and the same for everyone, craft come in from outside and are their pilot's soon after they cross the
+// edge, the base's guns shoot along their barrels, and its shield keeps everything out until its generators are gone. Last,
+// two joined pages: one there from early on, and one that comes in after the shield has fallen.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { openGame } from './megfs.mjs';
+
+const GAME_DIR =
+  process.env.SWR_GAME ||
+  ['G:\\Program Files (x86)\\Steam\\steamapps\\common\\Star Wars Empire at War', '../Star Wars Empire at War'].find(p => fs.existsSync(p));
+assert(GAME_DIR && fs.existsSync(GAME_DIR), 'EaW game install found (set SWR_GAME)');
+const archive = openGame(GAME_DIR, []);
+globalThis.fetch = async input => {
+  const p = String(input);
+  if (p.startsWith('api/find?q=')) {
+    const re = new RegExp(decodeURIComponent(p.slice(11)), 'i');
+    return new Response(JSON.stringify([...archive.index.keys()].filter(n => re.test(n))));
+  }
+  const key = archive.resolve(decodeURIComponent(p.replace(/^asset\//, '').split('?')[0])),
+    data = key && archive.read(key);
+  return new Response(data ? new Uint8Array(data) : null, { status: data ? 200 : 404 });
+};
+
+const THREE = await import('../public/vendor/three/build/three.module.js');
+const { db, loadGameData } = await import('../public/js/gamedata.js');
+await loadGameData();
+const { preloadModels } = await import('../public/js/model.js');
+const S = await import('../public/js/game/sim.js');
+const { seedSim } = await import('../public/js/game/simrandom.js');
+const { StarfighterMode, FACTION_FLEETS } = await import('../public/js/game/sfmode.js');
+const { SF_NET_FORMAT } = await import('../public/js/game/sfmodes.js');
+const { SfNet } = await import('../public/js/game/sfnet.js');
+const { LAND_MAPS, landModelOf } = await import('../public/js/game/sfland.js');
+const { landModelName } = await import('../public/js/game/land.js');
+const { RAID, layRaid, tendBase } = await import('../public/js/game/sflandraid.js');
+const { landStep } = await import('../public/js/game/sflandhit.js');
+const { coverHit } = await import('../public/js/game/sfordnance.js');
+const { GUN, tipOf } = await import('../public/js/game/sflandguns.js');
+
+const STEP = 1 / 30,
+  SIDES = ['Rebel', 'Empire'],
+  nothing = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => undefined });
+let s0 = 5;
+const rnd = () => (s0 = (s0 * 16807) % 2147483647) / 2147483647;
+
+// The land's own way of naming a model (which a battle's thread cannot load land.js for) is land.js's.
+for (const terrainType of ['TEMPERATE', 'SNOW', 'DESERT', 'URBAN', 'VOLCANIC', 'SWAMP', 'FOREST', ''])
+  for (const t of db.types.values()) if (t.has?.('Land_Model_Name')) assert.equal(landModelOf(t, { terrainType }), landModelName(t, { terrainType }), t.name);
+
+async function lay(file, seed = 7, attackerTeam = 0) {
+  const map = { objects: [], playMin: [-1, -1], playMax: [1, 1], file: 'x' },
+    setup = { starfighterMode: 'deep_strike', teamFactions: SIDES, seed, sfOptions: { attackerTeam, variant: 'ground', landMap: file } };
+  await layRaid(map, setup);
+  return { map, setup, land: map.sfLand };
+}
+
+// Every map: the same base for everyone, its targets well apart, clear of its shield and of the edges, and the ground solid.
+for (const file of LAND_MAPS) {
+  const { land } = await lay(file),
+    { land: same } = await lay(file),
+    at = l => l.standing.map(s => [s.stage, s.x, s.y, s.z]);
+  assert.deepEqual(at(land), at(same), `${file}: every page puts the base in the same place`);
+  for (let q = 0; q < 300; q++) {
+    const x = (rnd() * 2 - 1) * land.halfX,
+      y = (rnd() * 2 - 1) * land.halfY;
+    assert.equal(land.heightAt(x, y), same.heightAt(x, y), `${file}: on the same ground`);
+  }
+  const D = land.dome;
+  land.standing.forEach((a, i) => {
+    for (const b of land.standing.slice(0, i)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > RAID.apart * 0.8, `${file}: its targets are apart`);
+    assert.ok(Math.min(land.halfX - Math.abs(a.x), land.halfY - Math.abs(a.y)) > 900, `${file}: and off the edges`);
+    if (a.stage < 3) assert.ok(Math.hypot(a.x - D.x, a.y - D.y) > D.r + 300, `${file}: and outside the shield`);
+  });
+  for (const b of land.base) assert.ok(Math.hypot(b.x - D.x, b.y - D.y) > D.r, `${file}: nor does another building stand in it`);
+  // a step through the ground is stopped where it meets it, however short or long
+  for (let q = 0; q < 4000; q++) {
+    const x = (rnd() * 2 - 1) * (land.halfX + 4000),
+      y = (rnd() * 2 - 1) * (land.halfY + 4000),
+      a = rnd() * 7,
+      d = rnd() * 60,
+      x1 = x + Math.cos(a) * d,
+      y1 = y + Math.sin(a) * d,
+      z = land.surfaceAt(x, y) + 0.01 + rnd() * 10,
+      z1 = land.surfaceAt(x1, y1) - 0.01 - rnd() * 10,
+      t = land.hitGround(x, y, z, x1, y1, z1);
+    assert.ok(t >= 0, `${file}: a step goes through the ground at ${x | 0}, ${y | 0}`);
+    assert.ok(Math.abs(z + (z1 - z) * t - land.surfaceAt(x + (x1 - x) * t, y + (y1 - y) * t)) < 0.1, `${file}: and stops on it`);
+  }
+}
+
+// ---- a battle
+
+const names = new Set(),
+  seen = new Set();
+for (const k of ['REBEL', 'EMPIRE']) {
+  const f = FACTION_FLEETS[k];
+  for (const key of [...f.aiFighters, ...f.aiBombers, ...f.roster.map(r => r.key)]) if (db.type(key)) S.modelsForType(db.type(key), null, names, seen);
+}
+await preloadModels([...names].filter(Boolean));
+
+function world(map, options, human = -1) {
+  const w = new S.World({ scene: new THREE.Scene(), fx: nothing, audio: nothing, map });
+  Object.assign(w, { modelOpts: { headless: true }, artReady: () => true, fotgAI: true, onEvent() {} });
+  SIDES.forEach((f, i) => w.addPlayer(new S.Player(i, w.addTeam(new S.Team(i, f)), { human: i === human, credits: 0, color: new THREE.Color(1), name: 'P' + i })));
+  w.starfighterMode = new StarfighterMode(w, 'deep_strike', { ...options });
+  return w;
+}
+const start = (map, options, human) => {
+  S.resetEntityIds();
+  seedSim(11);
+  const w = world(map, options, human);
+  w.starfighterMode.init();
+  w.starfighterMode.beginLiveBattle();
+  return w;
+};
+
+const { map, setup, land } = await lay('_MP_LAND_DANTOOINE.TED'),
+  H = start(map, setup.sfOptions),
+  mode = H.starfighterMode,
+  D = land.dome,
+  base = [...mode.teamState.values()].find(s => s.ground),
+  centre = base.ground[3][0];
+assert.equal(mode.variant, 'ground');
+
+// Craft come in from outside the edge, and are let go soon after they cross it, clear of everything.
+{
+  const all = new Map(),
+    inside = u => Math.abs(u.x) <= land.halfX && Math.abs(u.y) <= land.halfY;
+  while (H.time < 60) {
+    H.update(STEP);
+    for (const u of H.units) {
+      if (!u.isFighter || u.dead) continue;
+      if (!all.has(u)) all.set(u, { out: !inside(u) && !!u.hyper });
+      const a = all.get(u);
+      if (a.edge === undefined && inside(u)) a.edge = H.time;
+      if (a.free === undefined && !u.hyper) {
+        a.free = H.time;
+        assert.ok(u.z > land.surfaceAt(u.x, u.y) + 15, 'they are let go above the ground');
+        assert.ok(Math.hypot(u.x - D.x, u.y - D.y, u.z - D.z) > D.r + 200, 'and nowhere near the shield');
+      }
+    }
+  }
+  const done = [...all.values()].filter(a => a.free !== undefined);
+  assert.ok(done.length >= 20, `craft came in (${done.length})`);
+  assert.ok(done.every(a => a.out), 'every one from outside the battle');
+  assert.ok(done.every(a => a.free - a.edge >= 0 && a.free - a.edge < 2.6), 'and was its pilot\'s within a moment of crossing its edge');
+}
+
+// The guns: every shot leaves a barrel's tip the way the barrel points, at a craft the gun can see.
+{
+  const { launch } = H,
+    tip = { x: 0, y: 0, z: 0 };
+  let shots = 0;
+  H.launch = function (proj, u, t, hp, x, y, z, ...rest) {
+    const n = H.projectiles.length,
+      ok = launch.call(this, proj, u, t, hp, x, y, z, ...rest),
+      G = u.gunPose;
+    if (u.sfGround !== 1 || H.projectiles.length === n) return ok;
+    shots++;
+    const p = H.projectiles.at(-1),
+      yaw = u.heading + G.yaw,
+      along = (p.vx * Math.cos(yaw) * Math.cos(G.pitch) + p.vy * Math.sin(yaw) * Math.cos(G.pitch) + p.vz * Math.sin(G.pitch)) / Math.hypot(p.vx, p.vy, p.vz);
+    assert.ok(along > Math.cos(GUN.cross + 0.01), 'a gun shoots along its barrels');
+    assert.ok(G.parts.tips.some((_, k) => (tipOf(u, G, G.yaw, G.pitch, k, tip), Math.hypot(tip.x - x, tip.y - y, tip.z - z) < 0.01)), 'from their tips');
+    assert.ok(land.hit(x, y, z, t.x, t.y, t.z) < 0 || H.time - G.seen <= GUN.lost, 'and not through a hill');
+    return ok;
+  };
+  while (H.time < 130 && shots < 60) H.update(STEP);
+  H.launch = launch;
+  assert.ok(shots >= 20, `the guns fired (${shots})`);
+}
+
+// The shield: nothing hurts the command center, shots stop at it, and any craft that flies into it is lost.
+const craft = () => H.units.find(u => u.isFighter && !u.dead && !u.hyper && !u.sfEventBomber);
+function flyAt(from, to) {
+  const u = craft(),
+    l = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]),
+    v = 160;
+  Object.assign(u, { x: from[0], y: from[1], z: from[2], speed: v, heading: Math.atan2(to[1] - from[1], to[0] - from[0]), pitch: Math.asin((to[2] - from[2]) / l), roll: 0, spawnProtectUntil: 0, health: u.maxHealth, shield: u.maxShield });
+  for (let k = 0; k * v * STEP < l && !u.dead; k++) {
+    u.l1x = u.x;
+    u.l1y = u.y;
+    u.l1z = u.z;
+    u.x += ((to[0] - from[0]) / l) * v * STEP;
+    u.y += ((to[1] - from[1]) / l) * v * STEP;
+    u.z += ((to[2] - from[2]) / l) * v * STEP;
+    landStep(H, u);
+  }
+  return u;
+}
+const hurt = () => {
+  const was = centre.health,
+    from = craft();
+  H.damage(centre, 500, { from, damageType: 'Damage_Default' });
+  H.damage(centre, 500, { from: null, damageType: 'Damage_Default' });
+  return was - centre.health;
+};
+const top = D.z + D.r;
+assert.ok(D.up && D.left === 2);
+assert.equal(hurt(), 0, 'nothing hurts the command center under its shield');
+for (let q = 0; q < 500; q++) {
+  const a = rnd() * 7,
+    e = 0.05 + rnd() * 1.4,
+    way = [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)],
+    p = k => way.map((v, i) => [D.x, D.y, D.z][i] + v * D.r * k),
+    t = coverHit(H, ...p(1.02), ...p(0.98));
+  assert.ok(t >= 0, 'a shot stops at the shield');
+}
+assert.ok(flyAt([D.x - 500, D.y, D.z + 150], [D.x + 500, D.y, D.z + 150]).dead, 'a craft that flies into it is lost');
+assert.ok(flyAt([D.x, D.y, top + 300], [D.x, D.y, top - 60]).dead, 'from above too');
+assert.ok(flyAt([D.x + 20, D.y + D.r * 0.8, D.z + 100], [D.x + 600, D.y + D.r * 0.8 + 400, D.z + 200]).dead, 'and from inside, on its way out');
+{
+  // (one inside it is not lost for being there)
+  const u = craft();
+  Object.assign(u, { x: D.x, y: D.y, z: D.z + D.r * 0.75, l1x: D.x, l1y: D.y, l1z: D.z + D.r * 0.75, heading: 0, pitch: 0, roll: 0, speed: 0 });
+  landStep(H, u);
+  assert.ok(!u.dead, 'one inside it is not lost for being there');
+  u.x = land.halfX - 900;
+  u.z = land.floorAt(u.x, u.y) + 300;
+}
+
+// ---- joined pages, over a link with nothing lost
+
+class Link {
+  constructor(id) {
+    this.queue = [];
+    this.id = id;
+  }
+  session(role) {
+    const link = this,
+      on = { message: [], bytes: [], join: [], leave: [], closed: [] };
+    return (this[role] = {
+      id: role === 'host' ? 0 : this.id,
+      on: (ev, fn) => (on[ev].push(fn), () => {}),
+      emit: (ev, ...a) => on[ev].forEach(f => f(...a)),
+      send: (peer, msg) => link.queue.push([role, JSON.stringify(msg)]),
+      sendFast: (peer, msg) => link.queue.push([role, JSON.stringify(msg)]),
+      sendBytes: (peer, bytes) => link.queue.push([role, bytes.slice().buffer]),
+      admit() {},
+      kick() {},
+      askPassword() {},
+      linkMode: () => 'direct'
+    });
+  }
+  pump() {
+    for (const [role, m] of this.queue.splice(0)) {
+      const to = role === 'host' ? this.client : this.host,
+        from = role === 'host' ? 0 : this.id;
+      if (typeof m === 'string') to.emit('message', from, JSON.parse(m));
+      else to.emit('bytes', from, m);
+    }
+  }
+}
+async function join(id) {
+  const link = new Link(id),
+    host = new SfNet({ world: H, setup: { starfighterMode: 'deep_strike', players: [], sfOptions: setup.sfOptions }, message() {} }, { role: 'host', session: link.session('host'), now: () => H.time * 1000 });
+  host.start();
+  const { map: own } = await lay('_MP_LAND_DANTOOINE.TED'),
+    C = world(own, setup.sfOptions),
+    net = new SfNet({ world: C, setup: { starfighterMode: 'deep_strike', sfOptions: setup.sfOptions }, ui: {}, renderer: { camera: { position: { x: 0, y: 0, z: 600 } } }, message() {} }, { role: 'client', session: link.session('client'), now: () => H.time * 1000 });
+  host.peerOf(id, 'Joiner');
+  link.client.send(0, { k: 'hello', name: 'Joiner', fmt: SF_NET_FORMAT });
+  link.client.send(0, { k: 'sf-side', team: 0 });
+  link.pump();
+  net.start();
+  link.pump();
+  return { C, net, host, link, land: own.sfLand };
+}
+const run = (pages, secs) => {
+  for (let k = 0; k < secs / STEP; k++) {
+    H.update(STEP);
+    for (const p of pages) {
+      p.link.pump();
+      p.link.pump();
+      p.C.update(STEP);
+      // (which the page's view of the land does as it draws: sflanddress.js)
+      tendBase(p.C);
+    }
+  }
+};
+const early = await join(1);
+run([early], 6);
+assert.deepEqual(early.land.standing.map(s => !!s.unit && !s.gone), land.standing.map(s => !s.gone), 'a joined page has the base as it is');
+assert.ok(early.land.dome.up, 'and its shield');
+for (const s of early.land.standing) if (s.stage === 1 && s.unit && !s.gone) assert.equal(s.unit.sfGunAt || 0, land.standing.find(o => o.x === s.x && o.y === s.y).unit.sfGunAt || 0, 'and knows what its guns follow');
+
+// the generators go: the shield weakens, then falls, on every page
+H.kill(base.ground[2][0], null);
+run([early], 1);
+assert.ok(D.up && D.left === 1 && early.land.dome.up && early.land.dome.left === 1, 'one generator gone weakens it, on every page');
+assert.equal(hurt(), 0, 'and it still covers the command center');
+H.kill(base.ground[2][1], null);
+run([early], 1);
+assert.ok(!D.up && !early.land.dome.up, 'the last one gone brings it down, on every page');
+const late = await join(2);
+run([early, late], 3);
+assert.ok(!late.land.dome.up, 'a page that joins after that has no shield either');
+centre.sfHullFloor = 0;
+assert.ok(hurt() > 0, 'and the command center can be hurt');
+assert.ok(!flyAt([D.x - 320, D.y, top - 25], [D.x + 320, D.y, top - 25]).dead, 'and craft fly through where it was');
+
+console.log(`ground raid ok: ${LAND_MAPS.length} maps, their ground, targets and edges; arrivals, guns, shield, and two joined pages`);
+process.exit(0);
