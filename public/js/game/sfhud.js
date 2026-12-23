@@ -673,7 +673,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
     }
     if (fighter && world?.starfighterMode && !inHyperspace)
       drawIonView(ctx, fighter, { width, height, scale: uiScale, cockpit: cockpitBlend, label: !hideHud, font: FONT_UI });
-    if (state.heroThreat && !inHyperspace) drawHeroThreat(ctx, state.heroThreat, { width, height, scale: uiScale, now: world.time, label: !hideHud, font: FONT_UI });
+    if (state.heroThreat && !inHyperspace) drawHeroThreat(ctx, state.heroThreat, { width, height, scale: uiScale, now: world.time, label: !hideHud, high: !!state.incomingMissile && (!!state.zEdge || (state.oobTimer || 0) > 0), font: FONT_UI });
     if (!hideHud && camera && this.damageHits.length) {
       this.damageHits = this.damageHits.filter(h => h.until > nowDmg);
       const rIn = 48 * uiScale;

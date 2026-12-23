@@ -19,7 +19,7 @@ const noise = n => {
   return v - Math.floor(v);
 };
 
-export function drawHeroThreat(ctx, t, { width, height, scale = 1, now = 0, label = true, font = 'sans-serif' }) {
+export function drawHeroThreat(ctx, t, { width, height, scale = 1, now = 0, label = true, high = false, font = 'sans-serif' }) {
   const text = heroWarning(t);
   if (!text) return;
   const cx = width / 2,
@@ -50,7 +50,7 @@ export function drawHeroThreat(ctx, t, { width, height, scale = 1, now = 0, labe
     const w = Math.max(ctx.measureText(text[0]).width, ctx.measureText(text[1]).width) + 34 * scale,
       h = 40 * scale,
       x = cx - w / 2,
-      y = cy - 172 * scale; // (over an incoming missile's warning)
+      y = Math.max(46 * scale, cy - (high ? 212 : 172) * scale); // (over an incoming missile's warning, and the battlefield edge's)
     ctx.fillStyle = 'rgba(10, 12, 18, 0.72)';
     ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = `rgba(${rgb}, ${pulse.toFixed(3)})`;
