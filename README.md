@@ -7,7 +7,7 @@ own copy of the game.
 
 ## What's in this playtest
 
-- Three Starfighter modes, Flash Action, Fleet Battle and Deep Strike, alone or online, in the base game and six mods
+- Three Starfighter modes, Flash Action, Fleet Battle and Deep Strike, alone or online, in the base game and eight mods
   (see [Mod support](#mod-support)).
 - Flight Academy, a solo tutorial in three parts, and Target Practice against drones.
 - AI pilots on four difficulties. On Hardcore, craft go down in a few hits, crashes are deadlier and the HUD is
@@ -20,17 +20,18 @@ own copy of the game.
 
 ## What's new in this version
 
-- **Flight Academy** has two new parts, Heroes and Villains and Fighter Types, and Target Practice.
-- **The chase view** keeps your craft low in the picture, so the middle is clear to aim, and your craft banks harder in
-  a turn.
-- **Your shields and hull** show under the reticle when they change. A mark by the reticle shows which side an enemy
-  behind you is on.
-- **Easy and Medium** are better for chases: an enemy you follow flies long, slow turns you can stay with.
-- **Cutscenes** are redone. In the Fleet Battle opening the two sides arrive in turn.
-- **Corvettes in Fleet Battle** steer round ships and turn smoothly.
-- **Shots, impacts, fires and explosions** look new, and larger ships' guns sound deeper.
-- **Humanity's Retaliation** has slipspace portals, the mod's own skies and new weapon effects. Ships there no longer
-  destroy a healthy craft with one hit.
+- **Two more mods:** Empire at War Remake 3.5, and Clone Wars Holdout Factions over Remake 4.0.
+- **Hyperspace** has a new look from outside: light comes first, then the ship, stretched by its speed, snaps to a stop.
+- **Humanity's Retaliation:** UNSC guns fire bright tracer rounds, a stream from fast guns and single rounds from heavy
+  ones. Portals have a rim of rippling cloud, so you can see them from the side. UNSC fighters are a little tougher.
+- **Sounds** that were silent in some mods can be heard: guns, hits on shields, torpedo locks and explosions.
+- **Warnings and markers** no longer cover each other or the cockpit's instruments, and your own row always stays in view
+  on the scoreboard.
+- **Join and set-up screens** are laid out right in every mod, and Escape takes you back.
+- **AI wingmen** in Fleet Battle keep to the part of the battle they are sent to.
+
+New in 0.3.0: two more parts and Target Practice in Flight Academy, a lower chase view, easier chases on Easy and
+Medium, new cutscenes, and redrawn shots, fires and explosions.
 
 ## Coming next
 
@@ -118,7 +119,8 @@ You can play the Starfighter modes with the base game or with one of these mods:
 ### Add a mod
 
 Subscribe to the mod on Steam. On the start page, click **Add a mod folder**, pick the mod's folder and turn the mod
-on. For Clone Wars Holdout Factions, turn on Remake 4.0 first, then the submod. Only factions with a full Starfighter roster are offered in the Starfighter menus.
+on. For Clone Wars Holdout Factions, turn on Remake 4.0 first, then the submod. Only factions with a full Starfighter
+roster are offered in the Starfighter menus.
 
 Firefox has no **Add a mod folder** button: it can't open a folder the way Chrome, Edge and Brave can. Use one of
 those browsers to play with a mod.
