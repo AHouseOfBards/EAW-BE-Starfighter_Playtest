@@ -53,6 +53,12 @@ const TOWER = /Civ_Structure|Skyscraper|Tower_Block/i;
 const LINE = /wall|facade|railing|girder/i;
 // How far under the streets a front's foot is, where it is the wall of a pool.
 const BURIED = -200;
+// The kerbs round its pools: half their length, and how far past one the bank starts (the map's units); how much higher one
+// stands than its map has it, to show over the paving (the battle's).
+const KERB = /HalfWall_B$/i,
+  KERB_HALF = 66,
+  KERB_ROOM = 17,
+  KERB_UP = 6;
 // How far past the battle its buildings are solid, and how far out there are any.
 const SOLID = 3200,
   SEEN = 15000;
@@ -191,28 +197,56 @@ export function cityPlan(map, O, cx, cy) {
       else if (own[k] === 1 && heights[k] < O.level && heights[k] >= O.lots[0])
         for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (own[Math.max(0, Math.min(n - 1, j + a)) * n + Math.max(0, Math.min(n - 1, i + b))] === 2) heights[k] = O.level;
     }
-  // The round pools' banks, sheer and ragged on the map's own grid, slope down evenly from their edges instead (the canal's
-  // are straight).
+  // The round pools' banks, sheer and ragged on the map's own grid, slope down evenly instead, from just past the kerb that
+  // runs round each: the ground is level under a kerb, or its foot would show (the canal's banks are straight).
   const steepness = 1.5,
-    wide = Math.ceil(O.level / steepness / SRC_CELL),
+    wide = Math.ceil(O.level / steepness / SRC_CELL) + 1,
+    cell = (x, y) => Math.max(0, Math.min(n - 1, Math.round(y / SRC_CELL))) * n + Math.max(0, Math.min(n - 1, Math.round(x / SRC_CELL))),
+    kerbs = map.objects
+      .filter(o => KERB.test(o.type.name) && o.pos[1] > O.quays[1])
+      .map(o => {
+        // (a model's length lies along the map's y at no turn: sflandthings.js placed)
+        const a = (o.rot[2] * Math.PI) / 180;
+        return [o.pos[0], o.pos[1], -Math.sin(a), Math.cos(a)];
+      }),
+    was = heights.slice(),
     slopes = [];
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) {
-      const y = j * SRC_CELL;
-      if (y < O.quays[1] || heights[j * n + i] >= O.level) continue;
-      let d = Infinity;
+      const y = j * SRC_CELL,
+        x = i * SRC_CELL;
+      if (y < O.quays[1] || was[j * n + i] >= O.level) continue;
+      let d = Infinity,
+        top = O.level;
+      for (const [px, py, a, b] of kerbs) {
+        const l = Math.max(-KERB_HALF, Math.min(KERB_HALF, (x - px) * a + (y - py) * b)),
+          e = Math.hypot(px + a * l - x, py + b * l - y);
+        if (e >= d) continue;
+        d = e;
+        // (as high as the ground it stands by)
+        top = O.level;
+        for (let u = -2; u <= 2; u++) for (let v = -2; v <= 2; v++) top = Math.max(top, was[cell(px + a * l + u * SRC_CELL, py + b * l + v * SRC_CELL)]);
+      }
+      d = Math.max(0, d - KERB_ROOM);
+      // (where there is none, from the edge itself)
+      let e = Infinity;
       for (let a = -wide; a <= wide; a++)
         for (let b = -wide; b <= wide; b++) {
           const k = (j + a) * n + i + b;
-          if (j + a >= 0 && j + a < n && i + b >= 0 && i + b < n && heights[k] >= O.level - 2 && a * a + b * b < d) d = a * a + b * b;
+          if (j + a >= 0 && j + a < n && i + b >= 0 && i + b < n && was[k] >= O.level - 2 && a * a + b * b < e) e = a * a + b * b;
         }
-      const up = O.level - (Math.sqrt(d) - 0.5) * SRC_CELL * steepness;
-      if (up > heights[j * n + i]) slopes.push([j * n + i, up]);
+      e = (Math.sqrt(e) - 0.5) * SRC_CELL;
+      if (d > e + 3 * SRC_CELL) {
+        d = e;
+        top = O.level;
+      }
+      const up = top - d * steepness;
+      if (up > was[j * n + i]) slopes.push([j * n + i, Math.min(top, up), d]);
     }
-  for (const [k, up] of slopes) heights[k] = Math.min(O.level, up);
-  for (let r = 0; r < 5; r++) {
-    const was = slopes.map(([k]) => [0, -1, 1, -n, n, -n - 1, n + 1, 1 - n, n - 1].reduce((s, d) => s + heights[k + d], 0) / 9);
-    slopes.forEach(([k], q) => (heights[k] = was[q]));
+  for (const [k, up] of slopes) heights[k] = up;
+  for (let r = 0; r < 3; r++) {
+    const old = slopes.map(([k]) => [0, -1, 1, -n, n, -n - 1, n + 1, 1 - n, n - 1].reduce((s, d) => s + heights[k + d], 0) / 9);
+    slopes.forEach(([k, , d], q) => d > 0 && (heights[k] = old[q]));
   }
   // Its height at (x, y), on the map's scale.
   const heightAt = (x, y, sample) => {
@@ -292,7 +326,7 @@ export function cityPlan(map, O, cx, cy) {
     base = sorted[sorted.length >> 1];
   const standing = (o, to, line) => {
     const place = O.places.find(([x, y, r]) => Math.hypot(o.pos[0] - x, o.pos[1] - y) < r);
-    if (!place) return { ...to, z: o.pos[2] - base - (line ? 5 : 0), long: line ? K : 1 };
+    if (!place) return { ...to, z: o.pos[2] - base - (line ? 5 : 0) + (KERB.test(o.type.name) && o.pos[1] > O.quays[1] ? KERB_UP : 0), long: line ? K : 1 };
     return { ...to, z: o.pos[2] - base, size: [K * to.scale, K * to.scale, to.scale], scale: to.scale * K };
   };
   return {
