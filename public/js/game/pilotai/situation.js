@@ -122,6 +122,7 @@ export class Squad {
     this.seekUntilWas = undefined;
     this.strikeShip = null;
     this.strikePart = null;
+    this.strikeNew = false; // it has just chosen its part, and may yet find another squadron got it
     this.strikeShipWas = null;
     this.strikePartWas = null;
     this.thinkAt = NaN;
