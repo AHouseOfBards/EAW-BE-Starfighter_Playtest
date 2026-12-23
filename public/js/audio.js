@@ -830,6 +830,7 @@ export class Audio {
       const from = this.musicDuck ?? 1;
       for (let i = 1; i <= 5; i++)
         setTimeout(() => {
+          if (!this.sfMix) return; // (the battle was left meanwhile: the next music is at its own level)
           this.musicDuck = from + ((target - from) * i) / 5;
           if (this.music) this.music.volume = this.musicLevel();
         }, i * 60);

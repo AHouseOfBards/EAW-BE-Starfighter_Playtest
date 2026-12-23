@@ -89,7 +89,7 @@ export function slipOf(u) {
   const h = u.hyper;
   if (!h || u.isSquad || u.world?.sfLand) return null;
   // (worked out again if its model comes late: the size is the model's)
-  if (h.slip === undefined || (h.slip && h.slip.model !== u.model)) h.slip = u.world?.starfighterMode && slipspace() ? plan(u, h) : null;
+  if (h.slip === undefined || (h.slip && h.slip.model !== u.model)) h.slip = (u.world?.starfighterMode || u.world?.sfModeAside) && slipspace() ? plan(u, h) : null;
   return h.slip;
 }
 

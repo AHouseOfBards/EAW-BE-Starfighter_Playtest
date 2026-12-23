@@ -3420,12 +3420,12 @@ async function boot() {
         ? { sfOptions: { ...(params.has('fbsquads') ? { squads: +params.get('fbsquads') } : {}), ...(params.has('fbmore') ? { moreShips: true } : {}), ...(params.has('fblines') ? { lines: true } : {}) } }
         : {}),
       teamFactions: params.has('sfmode') ? sfPicks([getTeam1(), getTeam2()], FACTIONS) : [getTeam1(), getTeam2()],
-      players: players.map(p => ({ ...p, ...(mptest && p.human ? { peer: 0, name: 'Test' } : {}) })),
+      players: players.map(p => ({ ...p, ...(mptest && p.human ? { peer: 0, name: 'Test' } : params.has('sfmode') && params.has('sfhost') && p.human ? { peer: 0 } : {}) })),
       // (?sfmode=academy starts Flight Academy as its menu button does: its own two sides, one pilot and one AI)
       ...(params.has('sfmode') && sfModeKey(params.get('sfmode')) === 'flight_academy' ? academySetup(params.get('part')) : {}),
       ...(params.has('spectate') ? { spectate: true } : {}),
       // ?sfhost=<room>: host the starfighter battle for pilots joining with ?sfjoin=<room>
-      ...(params.has('sfmode') && params.has('sfhost') ? { sfNet: { role: 'host', room: params.get('sfhost'), name: params.get('name') || 'Host', relaunch } } : {}),
+      ...(params.has('sfmode') && params.has('sfhost') ? { sfNet: { role: 'host', me: 0, room: params.get('sfhost'), name: params.get('name') || 'Host', relaunch } } : {}),
       // a test host for space Battlefront multiplayer; others join with play.html?mpjoin=ROOM
       ...(params.has('mphost') && params.has('spaceshooter') ? { shooterNet: { role: 'host', room: params.get('mphost'), name: mpName() }, spaceShooter: true } : {})
     })
