@@ -1,6 +1,6 @@
 // Where a craft steers, once it has decided: eased from one decision to the next, clear of hulls, scenery, arriving ships
 // and its neighbours, and how fast it asks to go.
-import { clamp, detUnitRand, wrapAngle } from './geometry.js';
+import { between, clamp, detUnitRand, wrapAngle } from './geometry.js';
 import { HULL_MARGIN, OBS_CELL, SEP_CELL, bigShipObstacles, craftCells } from './awareness.js';
 
 // Boost: AI craft fly at their ship's top speed at most, faster only on a boost like the player's (visible trail).
@@ -358,6 +358,18 @@ function keepApart(B, u, dir) {
 
 const HUMAN_SHOT_MEMORY = 1; // seconds after a hit that it counts as under fire
 
+// Chased by a pilot (fg.chaser), the speed that keeps it its difficulty's chaseGap in front of them: theirs at that gap,
+// slower while they are further back, faster as they come up on it. It looks CHASE_AHEAD seconds on, so it speeds up before
+// a fast pilot is past it. It goes over its own top speed only as anyone may, by cruising (so not when it has just been hit),
+// and slowest at chaseSlow of the slower craft's top speed: it flies on, whatever the pilot does.
+const CHASE_GAIN = 0.45, // speed for each unit of the gap that is wrong
+  CHASE_AHEAD = 0.8;
+
+function chaseSpeed(u, by, skill, top) {
+  const gap = between(u, by) - CHASE_AHEAD * (by.speed - u.speed);
+  return Math.max(by.speed + (skill.chaseGap - gap) * CHASE_GAIN, Math.min(top, by.maxSpeed * by.pace) * skill.chaseSlow);
+}
+
 // Speed and boost: no craft flies faster than its ship's top speed except on a boost, which lasts BOOST_TIME, needs
 // BOOST_COOLDOWN to come back (both scaled by its class's afterburner, as a pilot's are), and shows as the glow. A craft
 // that wants more than top speed (closing on a target, escaping, surging out of a break) boosts if it is ready, as often as
@@ -385,8 +397,9 @@ export function governSpeed(B, u, fg, skill, dir, top, dt, foe = null) {
   if (dir) dir.want = Math.min(dir.want, top * (boosting && !B.starfighter ? BOOST_SPEED : 1));
   // On a long flight it cruises as a pilot does.
   if (dir && B.starfighter) {
-    const load = Math.min(1, Math.abs(wrapAngle(Math.atan2(dir.gy - u.y, dir.gx - u.x) - u.heading)) / 1.15),
-      cruising = B.host.cruise(u, dt, top, dir.cruise, load, boosting, !!dir.fireAt);
+    const chase = fg.chaser ? chaseSpeed(u, fg.chaser, skill, top) : 0,
+      load = Math.min(1, Math.abs(wrapAngle(Math.atan2(dir.gy - u.y, dir.gx - u.x) - u.heading)) / 1.15),
+      cruising = B.host.cruise(u, dt, top, dir.cruise || chase > top, load, boosting, !!dir.fireAt);
     u.cruising = cruising > 0;
     // (a leader a little slower than it could, so the craft forming up on it can catch up)
     if (cruising) dir.want = Math.max(dir.want, dir.follow ? Math.min(cruising, asked) : cruising * 0.94);
@@ -400,6 +413,9 @@ export function governSpeed(B, u, fg, skill, dir, top, dt, foe = null) {
     if (skill.vsHuman && !(fg.evadeTimer > 0 && fg.evadeMode === 'missile')) {
       dir.want = Math.min(dir.want, top * (B.time - u.hitAt > HUMAN_SHOT_MEMORY ? skill.humanPace : skill.humanPaceHit));
       if (foe && skill.humanPilotPace && foe.maxSpeed > 0) dir.want = Math.min(dir.want, foe.maxSpeed * foe.pace * skill.humanPilotPace);
+      // (a brake turn slows as it means to)
+      if (fg.chaser && !(fg.evadeTimer > 0 && fg.evadeMode === 'brake_trap'))
+        dir.want += (Math.min(chase, Math.max(top, cruising)) - dir.want) * skill.chaseMatch;
     }
   }
   return dir;

@@ -66,7 +66,9 @@ const CALLSIGNS = {
 
 // The faction rows. `officer` is the base game announcer whose lines (RHD, EHD or UHD) a Starfighter battle plays
 // for a faction whose own game gives it none (the mods leave theirs out). `roles` names the ship a mode's older roles take where a slot lists more than one: `raider`
-// (Flash Action's raiders) and `line` (Fleet Battle's smallest battle-line ship), both from the corvettes. `heavy`
+// (Flash Action's raiders) and `line` (Fleet Battle's smallest battle-line ship), both from the corvettes; and where a
+// mod's numbers go against what a corvette is, the ones that `roam` a Fleet Battle or `hold` a course in it (sffleet.js
+// corvetteJobs works out the rest from their speed and turn rate). `heavy`
 // lists the ships of a Fleet Battle's heavy lanes where they differ from `cruiser`, all of them from the row's slots.
 // A mod's row also gives `crafts` (each craft's archetype in sfdefs.js: the vanilla+ profile it flies with and
 // its squadron size, in place of the mod's own stats and twelve-craft squadrons) and `lengths` (each ship's length in
@@ -369,7 +371,7 @@ export const SF_FACTIONS = {
         corvette: ['Vigil_Corvette', 'Arquitens_E', 'Broadside_Cruiser'],
         convoy: ['Imperial_ATAT_Barge'],
         station: ['Skirmish_Empire_Star_Base_5'],
-        roles: { raider: 'Vigil_Corvette', line: 'Arquitens_E' },
+        roles: { raider: 'Vigil_Corvette', line: 'Arquitens_E', hold: ['Arquitens_E'] },
         aiFighters: ['TIE_Fighter_Squadron', 'TIE_Interceptor_Squadron', 'TIE_Hunter_Squadron', 'XG1_Starwing_Squadron'],
         aiBombers: ['TIE_Bomber_Squadron', 'TIE_Scimitar_Squadron'],
         roster: [
@@ -518,7 +520,7 @@ export const SF_FACTIONS = {
         corvette: ['E_Raider_Corvette', 'E_Imperial_Escort_Frigate', 'E_Beta_Cruiser'],
         convoy: ['T_Imperial_Action_Transport'],
         station: ['Empire_Star_Base_3'],
-        roles: { raider: 'E_Raider_Corvette', line: 'E_Beta_Cruiser' },
+        roles: { raider: 'E_Raider_Corvette', line: 'E_Beta_Cruiser', roam: ['E_Raider_Corvette'], hold: ['E_Imperial_Escort_Frigate'] },
         aiFighters: ['E_TIE_Fighter_S', 'E_TIE_Interceptor_S', 'E_TIE_Hunter_S'],
         aiBombers: ['E_TIE_Bomber_S', 'E_TIE_Defender_S', 'E_XG1_Star_Wing_S'],
         roster: [
@@ -952,7 +954,7 @@ export const SF_FACTIONS = {
         corvette: ['Skirmish_Warrior_Gunship', 'Skirmish_CR90', 'Skirmish_Corona', 'Skirmish_Marauder_NR'],
         convoy: ['Skirmish_DP20'],
         station: ['Rebel_Star_Base_5'],
-        roles: { raider: 'Skirmish_Warrior_Gunship', line: 'Skirmish_Marauder_NR' },
+        roles: { raider: 'Skirmish_Warrior_Gunship', line: 'Skirmish_Marauder_NR', hold: ['Skirmish_Marauder_NR'] },
         aiFighters: ['X_Wing_Squadron_Buildable', 'A_Wing_Squadron_Buildable', 'Z95_Squadron_Buildable'],
         aiBombers: ['Y_Wing_Squadron_Buildable', 'B_Wing_Squadron_Buildable'],
         roster: [
@@ -997,7 +999,7 @@ export const SF_FACTIONS = {
         corvette: ['Skirmish_IPV1', 'Skirmish_Raider_II_Corvette', 'Skirmish_Charger_C70', 'Skirmish_Adz_Patrol_Destroyer'],
         convoy: ['Skirmish_Galleon'],
         station: ['Empire_Star_Base_5'],
-        roles: { raider: 'Skirmish_IPV1', line: 'Skirmish_Adz_Patrol_Destroyer' },
+        roles: { raider: 'Skirmish_IPV1', line: 'Skirmish_Adz_Patrol_Destroyer', hold: ['Skirmish_Adz_Patrol_Destroyer'] },
         aiFighters: ['TIE_Fighter_Squadron_Buildable', 'TIE_Interceptor_Squadron_Buildable', 'TIE_Sentinel_Squadron_Buildable'],
         aiBombers: ['TIE_Bomber_Squadron_Buildable', 'Scimitar_Squadron_Buildable'],
         roster: [
@@ -1084,7 +1086,7 @@ export const SF_FACTIONS = {
         corvette: ['Skirmish_Raider_I_Corvette', 'Skirmish_Corellian_Buccaneer', 'Skirmish_Marauder_Picket_Cruiser'],
         convoy: ['Skirmish_Imperial_Cargo_Ship'],
         station: ['Empire_Star_Base_5'],
-        roles: { raider: 'Skirmish_Raider_I_Corvette', line: 'Skirmish_Marauder_Picket_Cruiser' },
+        roles: { raider: 'Skirmish_Raider_I_Corvette', line: 'Skirmish_Marauder_Picket_Cruiser', hold: ['Skirmish_Marauder_Picket_Cruiser'] },
         aiFighters: ['TIE_Fighter_Squadron_Buildable', 'TIE_Interceptor_Squadron_Buildable', 'TIE_gt_Squadron_Buildable'],
         aiBombers: ['TIE_Bomber_Squadron_Buildable', 'Starwing_Squadron_Buildable'],
         roster: [
@@ -1819,6 +1821,7 @@ function fleetOf(row, identity, source) {
   if (row.backdropFame) fleet.backdropFame = row.backdropFame;
   fleet.raider = row.roles?.raider || first('corvette');
   fleet.cruiser = row.roles?.line || entryName(ships.corvette[ships.corvette.length - 1]) || null;
+  fleet.corvettes = { roam: row.roles?.roam || [], hold: row.roles?.hold || [] };
   fleet.aiFighters = row.aiFighters || [];
   // (a strike flies the free bombers: a bomber the Hangar sells for Battle Points comes only when a pilot buys it)
   const free = (row.aiBombers || []).filter(k => !((row.roster || []).find(r => r.key === k)?.bp > 0));

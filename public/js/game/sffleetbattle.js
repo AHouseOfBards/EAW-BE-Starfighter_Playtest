@@ -107,6 +107,10 @@ const HULL_FLOOR = 0.15; // weapons fire never takes a set-piece hull below this
 const MAX_CORVETTES = 2; // live focus-fire corvettes per side
 const ROAMERS = 2; // corvettes and gunboats per side that dart about the battle
 const ROAMER_EVERY = 30; // seconds before a lost roamer is replaced
+const ROAMER_TRIES = 90; // places looked at for one to jump in,
+const ROAMER_AHEAD = 700; // each with this much clear space ahead of it
+const RUN_PICKS = 6; // how many runs a roamer chooses its next from
+const EDGE_RUN = 900; // and how far inside the edge of the map they lie
 // The longest a lane runs (units), centred on the map: on a huge or massive map the battle stays one battle.
 const MAX_LANE = 12000;
 const FIELD = 20000; // the widest and longest the fleets' part of the map can be
@@ -469,7 +473,7 @@ export const bf2Methods = {
     });
     for (const st of sides) {
       // The side's roaming corvettes, each on its own somewhere in the 3D cube (never in pairs: user 2026-12-09), picked
-      // from its nimble corvettes (sffleet.js corvetteSplit).
+      // from its nimble corvettes (sffleet.js corvetteJobs).
       for (let i = 0; i < ROAMERS; i++) this.bf2Roamer(st, this.pickFor(st, 'corvette'));
     }
   },
@@ -542,11 +546,11 @@ export const bf2Methods = {
   },
 
   // The ship a class is in a fleet: a pick from the class's slot (sffactions.js), made once for each lane. Every class
-  // is in every fleet, so the two sides always match. The battle line's smallest class is the row's `line` corvette.
+  // is in every fleet, so the two sides always match. The battle line's smallest class is a corvette that holds its course (sffleet.js lineCorvette).
   // (a side's capped ships count against what it already fields: bf2FleetLanes keeps the count)
   bf2ClassType(st, cls) {
     const f = st.fleet;
-    if (cls === 'cruiser') return f.cruiser || f.convoy;
+    if (cls === 'cruiser') return this.lineCorvette(f) || f.convoy;
     if (cls === 'iconic') return f.iconic;
     const taken = this.bf2Taken?.get(st) || null;
     const type = this.pickFor(st, { flagship: 'capital', dreadnought: 'dreadnought', heavy: f.ships.heavy ? 'heavy' : 'cruiser', frigate: 'frigate' }[cls], taken);
@@ -955,9 +959,9 @@ export const bf2Methods = {
     return true;
   },
 
-  // A corvette or gunboat that darts through the battle (see bf2Roam), guaranteed clear of all other ships in 3D.
-  // Optional `wingLead` spawns this roamer in a coordinated 2-ship slashing element beside its lead.
-  bf2Roamer(st, type = this.pickFor(st, 'corvette'), focus = false, at = null, wingLead = null) {
+  // A corvette that roams the battle (bf2Roam), jumping in where its place, the course it streaks down and the space it
+  // comes out into are clear of every ship, rock and planet. Null where there is no such place now.
+  bf2Roamer(st, type = this.pickFor(st, 'corvette'), focus = false, at = null) {
     const lanes = [...this.teamState.values()].flatMap(s => s.lanes || []);
     const w = this.world;
     const cx = (w.min.x + w.max.x) / 2,
@@ -965,47 +969,36 @@ export const bf2Methods = {
     const spread = lanes.length ? Math.max(...lanes.map(l => Math.abs(l.x - cx) + l.half)) : 2000;
     const hull = this.bf2Hull(type) || { hx: 140, hy: 70, hz: 50, z0: 0 };
     const zSpan = Math.max(BF2_Z_RANGE, (this.bf2Clearance || BF2_Z_RANGE + UNDER_CLEARANCE) - UNDER_CLEARANCE);
-    const heading = wingLead && !wingLead.dead ? wingLead.heading : simRandom() * Math.PI * 2;
-    const roamerClear = (rx, ry, rz) => {
-      if (!this.bf2SpotClear(rx, ry, rz, hull, 220, 140, heading)) return false;
-      const near = this.blocksAlong(rx - Math.cos(heading) * JUMP_PATH, ry - Math.sin(heading) * JUMP_PATH, rx, ry, hull.hx + 100);
-      if (near.some(b => Math.abs(rz + hull.z0 - b.z) < b.h + hull.hz + BLOCK_Z)) return false;
-      if (rz + hull.z0 - hull.hz < this.floorAlong(rx - Math.cos(heading) * JUMP_PATH, ry - Math.sin(heading) * JUMP_PATH, rx, ry, hull.hx + 100) + BLOCK_Z) return false;
-      // Keep independent roamers well separated so multiple corvettes/cruisers never spawn bunched together.
-      for (const s of this.teamState.values()) {
+    // (`back`: how much of the course behind it must be clear; less of it once many places have been tried)
+    const clear = (x, y, z, heading, back) => {
+      if (!this.bf2PathClear(x, y, z, hull, heading, back, ROAMER_AHEAD, 160, 120)) return false;
+      const bx = x - Math.cos(heading) * JUMP_PATH,
+        by = y - Math.sin(heading) * JUMP_PATH;
+      if (this.blocksAlong(bx, by, x, y, hull.hx + 100).some(b => Math.abs(z + hull.z0 - b.z) < b.h + hull.hz + BLOCK_Z)) return false;
+      if (z + hull.z0 - hull.hz < this.floorAlong(bx, by, x, y, hull.hx + 100) + BLOCK_Z) return false;
+      // Roaming corvettes come in well apart, never as a pair or a bunch.
+      for (const s of this.teamState.values())
         for (const o of [...(s.roamers || []), ...(s.escorts || [])]) {
-          if (!o || o.dead || o === wingLead) continue;
-          const ox = o.hyper ? o.hyper.tx : o.x,
-            oy = o.hyper ? o.hyper.ty : o.y,
-            oz = o.z || 0;
-          if (Math.hypot(rx - ox, ry - oy, rz - oz) < 1100) return false;
+          if (!o || o.dead) continue;
+          if (Math.hypot(x - (o.hyper ? o.hyper.tx : o.x), y - (o.hyper ? o.hyper.ty : o.y), z - (o.z || 0)) < 1100) return false;
         }
-      }
       return true;
     };
-    let p, z;
-    if (wingLead && !wingLead.dead) {
-      const lx = wingLead.hyper ? wingLead.hyper.tx : wingLead.x;
-      const ly = wingLead.hyper ? wingLead.hyper.ty : wingLead.y;
-      const side = simRandom() < 0.5 ? 1 : -1;
-      const rx = -Math.sin(heading) * side,
-        ry = Math.cos(heading) * side;
-      p = { x: lx + rx * 320 - Math.cos(heading) * 140, y: ly + ry * 320 - Math.sin(heading) * 140 };
-      z = clamp((wingLead.z || 0) + (simRandom() < 0.5 ? 95 : -95), -zSpan, zSpan);
-    } else {
-      p = at || { x: cx + (simRandom() - 0.5) * 2 * spread, y: cy + (simRandom() - 0.5) * Math.min(MAX_LANE, w.max.y - w.min.y) * 0.8 };
-      z = (simRandom() - 0.5) * 2 * zSpan;
-      for (let tries = 0; tries < 60; tries++) {
-        if (roamerClear(p.x, p.y, z)) break;
-        p = { x: cx + (simRandom() - 0.5) * 2 * spread, y: cy + (simRandom() - 0.5) * Math.min(MAX_LANE, w.max.y - w.min.y) * 0.8 };
-        z = (simRandom() - 0.5) * 2 * zSpan;
-      }
+    let p = null;
+    for (let tries = 0; tries < ROAMER_TRIES && !p; tries++) {
+      const q = {
+        x: at && !tries ? at.x : cx + (simRandom() - 0.5) * 2 * spread,
+        y: at && !tries ? at.y : cy + (simRandom() - 0.5) * Math.min(MAX_LANE, w.max.y - w.min.y) * 0.8,
+        z: (simRandom() - 0.5) * 2 * zSpan,
+        heading: simRandom() * Math.PI * 2
+      };
+      if (clear(q.x, q.y, q.z, q.heading, tries < ROAMER_TRIES * 0.6 ? JUMP_PATH : 400)) p = q;
     }
-    const e = this.spawnCapital(st.owner, type, p.x, p.y, heading, focus ? 0.9 : 1.0, 'escort', true, { exact: true });
+    if (!p) return null;
+    const e = this.spawnCapital(st.owner, type, p.x, p.y, p.heading, focus ? 0.9 : 1.0, 'escort', true, { exact: true });
     if (!e) return null;
-    e.z = z;
+    e.z = p.z;
     e.sfRoamer = true;
-    if (wingLead && !wingLead.dead) e.sfWingLead = wingLead;
     e.setOrder({ kind: 'idle' });
     e.sfFlight = null;
     this.bf2Roam(st, e);
@@ -1015,44 +1008,38 @@ export const bf2Methods = {
     return e;
   },
 
-  // A roaming corvette's next run: alongside an enemy lane ship, past its flank and above or below it.
-  // Wingmen follow their lead's run in a coordinated 2-ship slashing element.
+  // A roaming corvette's next run: past an enemy lane ship, off its flank and above or below it. Of a few picked at random
+  // it takes the one that asks least of it: near ahead, neither close by nor right across the battle, and no steeper than
+  // it can climb or dive.
   bf2Roam(st, e) {
     const enemy = this.otherTeam(st);
-    const marks = (enemy?.lanes || []).flatMap(l => l.ships).filter(u => u && !u.dead && !u.hyper);
+    const marks = (enemy?.lanes || []).flatMap(l => l.ships).filter(u => u && !u.dead && !u.hyper && !this.bf2Going(u));
     const w = this.world;
     const speed = Math.max((e.maxSpeed || 40) * 0.96, 38);
-    if (e.sfWingLead && !e.sfWingLead.dead && !e.sfWingLead.hyper && e.sfWingLead.sfFlight) {
-      const lf = e.sfWingLead.sfFlight;
-      const side = e.id % 2 === 0 ? 1 : -1;
-      const ang = Math.atan2(lf.y - e.sfWingLead.y, lf.x - e.sfWingLead.x);
-      e.sfFlight = {
-        x: lf.x - Math.sin(ang) * 280 * side,
-        y: lf.y + Math.cos(ang) * 280 * side,
-        z: lf.z + 85 * side,
-        speed: lf.speed || speed,
-        until: lf.until || this.time + 24
-      };
-      return;
-    }
     if (!marks.length) {
       e.sfFlight = { x: (w.min.x + w.max.x) / 2, y: (w.min.y + w.max.y) / 2, z: 0, speed, until: this.time + 20 };
       return;
     }
-    const m = marks[Math.floor(simRandom() * marks.length)];
-    const side = simRandom() < 0.5 ? -1 : 1;
-    const hz = this.hullHeight(m);
-    // Off the mark's own flank, whatever its heading, and at any height the battle reaches.
-    const flank = side * ((m.hitB || 300) + between(350, 1000)),
-      along = (simRandom() - 0.5) * 2 * (m.hitA || 500),
-      zMax = Math.max(BF2_Z_RANGE + 300, (this.bf2Clearance || 0) - UNDER_CLEARANCE);
-    e.sfFlight = {
-      x: m.x - Math.sin(m.heading) * flank + Math.cos(m.heading) * along,
-      y: m.y + Math.cos(m.heading) * flank + Math.sin(m.heading) * along,
-      z: clamp((m.z || 0) + (simRandom() < 0.5 ? -1 : 1) * (hz.h + between(150, 600)), -zMax, zMax),
-      speed,
-      until: this.time + 22 + simRandom() * 10
-    };
+    const zMax = Math.max(BF2_Z_RANGE + 300, (this.bf2Clearance || 0) - UNDER_CLEARANCE);
+    let best = null;
+    for (let i = 0; i < RUN_PICKS; i++) {
+      const m = marks[Math.floor(simRandom() * marks.length)];
+      const side = simRandom() < 0.5 ? -1 : 1;
+      const hz = this.hullHeight(m);
+      // Off the mark's own flank, whatever its heading, and at any height the battle reaches.
+      const flank = side * ((m.hitB || 300) + between(350, 1000)),
+        along = (simRandom() - 0.5) * 2 * (m.hitA || 500),
+        x = clamp(m.x - Math.sin(m.heading) * flank + Math.cos(m.heading) * along, w.min.x + EDGE_RUN, w.max.x - EDGE_RUN),
+        y = clamp(m.y + Math.cos(m.heading) * flank + Math.sin(m.heading) * along, w.min.y + EDGE_RUN, w.max.y - EDGE_RUN),
+        z = clamp((m.z || 0) + (simRandom() < 0.5 ? -1 : 1) * (hz.h + between(150, 600)), -zMax, zMax);
+      const far = Math.hypot(x - e.x, y - e.y),
+        steep = Math.abs(z - (e.z || 0)) / Math.max(1, far),
+        turn = Math.abs(wrap(Math.atan2(y - e.y, x - e.x) - e.heading)),
+        cost = turn + (far < 1500 ? (1500 - far) / 500 : Math.max(0, far - 4000) / 3000) + Math.max(0, steep - 0.45) * 4;
+      if (!best || cost < best.cost) best = { x, y, z, far, cost };
+    }
+    // (a new run once it is there or past it, sfcorvette.js, or after about twice the time that takes)
+    e.sfFlight = { x: best.x, y: best.y, z: best.z, speed, until: this.time + 15 + (2 * best.far) / speed };
   },
 
   // `n` 3D sector points spread over the whole battle cube: along each axis the points fall one to each equal slice of
@@ -1104,15 +1091,14 @@ export const bf2Methods = {
     return (this.obstacleList = this.world.units.filter(o => !o.dead && !o.hyper && !o.isFighter && !o.isSquad && o.hitA > 0));
   },
 
-  // Flies a Fleet Battle ship (sim.js calls this instead of its own movement for a ship with `sfFlight`): turn toward
-  // the goal, climb or dive to its height, and get past other ships in three dimensions. A ship in the way only counts
-  // if its hull shares this ship's height; then this ship climbs over or dives under it rather than steering around.
-  // Lane ships fly straight: their lanes never meet.
+  // Flies a Fleet Battle ship (sim.js calls this instead of its own movement for a ship with `sfFlight`). Lane ships fly
+  // straight: their lanes never meet. Roaming corvettes steer round everything in three dimensions (sfcorvette.js).
   flyShip(u, dt) {
     const F = u.sfFlight;
     if (!F || u.hyper) return;
     if (F.push) return this.flyPush(u, dt); // a corvette push (sfpush.js)
     if (F.course) return this.flyCourse(u, dt); // Deep Strike's moving target
+    if (!F.lane && !u.sfDoom) return this.flyCorvette(u, dt);
     // A command ship stays where it is until it breaks up (a jump out is flown by sim.js).
     if (F.still && !u.sfDoom) {
       u.speed = 0;
@@ -1132,57 +1118,7 @@ export const bf2Methods = {
     const me = this.hullHeight(u);
     const uz = (u.z || 0) + me.z0;
     if (F.lane) wantZ = this.overWrecks(u, wantZ, me, uz);
-    if (!F.lane) {
-      const ch = Math.cos(u.heading),
-        sh = Math.sin(u.heading);
-      const look = Math.max(500, u.speed * 7),
-        myA = u.hitA || 100,
-        myB = u.hitB || 50;
-      // (its keel above a planet or moon below the battle, where it is and ahead: sffloor.js)
-      const floor = Math.max(floorAt(this.world, u.x, u.y), floorAt(this.world, u.x + ch * look, u.y + sh * look));
-      if (floor > -Infinity) wantZ = Math.max(wantZ, floor + me.h - me.z0);
-      let nearest = Infinity;
-      let hitAvoidZ = null;
-      for (const o of this.flightObstacles()) {
-        if (o === u) continue;
-        const rx = o.x - u.x,
-          ry = o.y - u.y;
-        const reach = Math.max(o.hitA || 100, o.hitB || 50);
-        const along = rx * ch + ry * sh;
-        if (along < -reach - myA || along > look + reach + myA) continue;
-        if (Math.abs(-rx * sh + ry * ch) > myB + reach + 120) continue;
-        const oh = this.hullHeight(o),
-          oz = (o.z || 0) + oh.z0,
-          gap = me.h + oh.h + 160;
-        if (Math.abs(oz - uz) >= gap) continue; // well over or under it: it is not in the way
-        if (along >= nearest) continue;
-        nearest = along;
-        // Over or under, whichever is nearer (or keep previous avoidance direction so we never oscillate across the boundary).
-        const up =
-          F.avoidUp && this.time < (F.avoidUntil || 0)
-            ? F.avoidUp
-            : uz === oz
-              ? wantZ >= uz
-                ? 1
-                : -1
-              : uz > oz
-                ? 1
-                : -1;
-        hitAvoidZ = oz - me.z0 + up * (gap + 90);
-        F.avoidUp = up;
-        if (along < reach + myA) want = Math.min(want, top * 0.45);
-      }
-      if (hitAvoidZ !== null) {
-        F.avoidZ = hitAvoidZ;
-        F.avoidUntil = this.time + 2.4;
-      }
-      if (F.avoidZ !== undefined && this.time < (F.avoidUntil || 0)) {
-        wantZ = F.avoidZ;
-      } else {
-        F.avoidZ = undefined;
-        F.avoidUp = 0;
-      }
-    } else if (d < 1 || u.sfDoom) {
+    if (d < 1 || u.sfDoom) {
       want = 0;
     } else {
       // Dynamic broadside duels: when passing an opposing capital within 1850u, slow to ~30% for 16-22s to trade heavy broadsides.
@@ -1208,7 +1144,6 @@ export const bf2Methods = {
         want *= clamp(((lane.endX - u.x) * lane.dx + (lane.endY - u.y) * lane.dy - (u.hitA || 0)) / 500, 0, 1);
       }
     }
-    if (!F.lane && d < 400) want *= Math.max(0.35, d / 400);
     const diff = wrap(wantH - u.heading);
     // A turn builds up and eases off: a ship has weight, and never snaps to a new heading.
     const rate = u.turnRate || 0.1;
@@ -1225,23 +1160,11 @@ export const bf2Methods = {
     u.sfVz = (u.sfVz || 0) + (wantVz - (u.sfVz || 0)) * Math.min(1, dt * 3.2);
     const dz = u.sfVz * dt;
     u.z = (u.z || 0) + dz;
-    // Bank smoothly into turns (roamers) or hold natural 3D battle trim + duel list (lane capitals).
-    const bankTarget = u.sfDoom
-      ? u.sfDoom.roll
-      : F.lane
-      ? (F.trimRoll || 0) + (this.time < (F.duelUntil || 0) ? F.duelBank || 0 : 0)
-      : Math.abs(diff) > 0.04
-        ? clamp((-turn / Math.max(1e-4, rate * dt)) * 0.22, -0.24, 0.24)
-        : 0;
-    u.roll = (u.roll || 0) + (bankTarget - (u.roll || 0)) * Math.min(1, dt * (F.lane ? 0.35 : 3.0));
-    const targetPitch = u.sfDoom
-      ? -0.11
-      : F.lane
-      ? F.trimPitch || 0
-      : u.speed > 1
-        ? clamp(Math.atan2(u.sfVz, u.speed), -0.58, 0.58)
-        : 0;
-    u.pitch = (u.pitch || 0) + (targetPitch - (u.pitch || 0)) * Math.min(1, dt * (F.lane ? 0.35 : 3.0));
+    // It holds its own trim, with a list in a duel.
+    const bankTarget = u.sfDoom ? u.sfDoom.roll : (F.trimRoll || 0) + (this.time < (F.duelUntil || 0) ? F.duelBank || 0 : 0);
+    u.roll = (u.roll || 0) + (bankTarget - (u.roll || 0)) * Math.min(1, dt * 0.35);
+    const targetPitch = u.sfDoom ? -0.11 : F.trimPitch || 0;
+    u.pitch = (u.pitch || 0) + (targetPitch - (u.pitch || 0)) * Math.min(1, dt * 0.35);
     if (u.speed > 0.01) {
       u.x += Math.cos(u.heading) * u.speed * dt;
       u.y += Math.sin(u.heading) * u.speed * dt;
@@ -1295,7 +1218,7 @@ export const bf2Methods = {
       for (const e of [...st.roamers, ...st.escorts.filter(e => e && !e.dead && e.sfRoamer)]) {
         if (e.hyper) continue;
         const F = e.sfFlight;
-        if (!F || this.time > F.until || Math.hypot(F.x - e.x, F.y - e.y) < 350) this.bf2Roam(st, e);
+        if (!F || this.time > F.until) this.bf2Roam(st, e);
       }
       if (st.roamers.length < ROAMERS && (st.roamerTimer -= 2) <= 0) {
         st.roamerTimer = ROAMER_EVERY;

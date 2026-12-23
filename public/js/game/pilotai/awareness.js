@@ -468,6 +468,31 @@ export function tailOf(B, u, range) {
   return best;
 }
 
+// The person's craft chasing this one, if any: behind it within CHASE_RANGE, with its nose near enough on it. One that
+// loses it for a moment, in a turn, is still chasing it. Only for a pilot whose difficulty flies to a chase (chaseGap).
+const CHASE_RANGE = 1200,
+  CHASE_CONE = 0.5,
+  CHASE_MEMORY = 0.8;
+
+export function chasedBy(B, u, fg) {
+  if (!B.starfighter || !(u.skillVsHuman?.chaseGap > 0)) return null;
+  let best = null,
+    bd = CHASE_RANGE;
+  for (const { craft: e } of B.pilots) {
+    if (!e || e.team === u.team || !fightable(u, e)) continue;
+    const d = between(u, e);
+    if (d >= bd || aheadOf(u, e) > -0.1 || !inCone(e, u.x, u.y, u.z, CHASE_CONE, CHASE_CONE, Infinity) || !B.host.sees(u, e)) continue;
+    bd = d;
+    best = e;
+  }
+  if (best) {
+    fg.chaserSeen = B.time;
+    return best;
+  }
+  const was = fg.chaser;
+  return was && fightable(u, was) && B.time - fg.chaserSeen < CHASE_MEMORY && aheadOf(u, was) < 0.3 ? was : null;
+}
+
 // The enemy craft, if any, that last hit this one within `secs`.
 export function shooterOf(B, u, secs) {
   if (B.time - u.hitAt > secs) return null;

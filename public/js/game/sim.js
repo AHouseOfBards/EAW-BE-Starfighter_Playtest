@@ -20,7 +20,7 @@ import { FighterDecisions } from './fighterdecisions.js';
 import { startFlight, playFlight, predictFlight } from './spaceflight.js';
 import { evaluateFotGFlightAI, beginDecisions, endDecisions, formationOffset, Z_LEASH_MIN, Z_LEASH_MAX, setZLeash, shipRoleProfile } from './sfdogfightai.js';
 import { squadSizeFor, sfCraftFlight, sfRoleBall, SF_ACCEL } from './sfdefs.js';
-import { craftVoice, sfGunPitch, sfGunReach, sfGunSound } from './sfvoice.js';
+import { craftVoice, sfGunPitch, sfGunReach, sfGunSound, sfShipSound } from './sfvoice.js';
 import { stepBattlefrontFlight, setPlayerZLeash } from './sfflight.js';
 import { wrapAngle as wrapAngleShared } from './fighterflight.js';
 import { hardpointModes, hardpointDelays, modeAllows, modeDelay, rechargeDelay } from './firemodes.js';
@@ -1140,6 +1140,7 @@ export class Unit {
     this.fxReach = 0;
     this.hasEngineFx = undefined;
     this.shieldMesh = undefined;
+    this.cloakMesh = undefined;
     this.shieldFlash = undefined;
     this.shieldAt = undefined;
     this.selectScale = undefined;
@@ -1374,7 +1375,7 @@ export class Unit {
     this.sfLane = undefined;
     this.sfSlot = undefined;
     this.sfFlight = undefined;
-    this.sfWingLead = undefined;
+    this.sfHelm = undefined;
     this.sfHz = undefined;
     this.sfZ0 = undefined;
     this.sfVz = undefined;
@@ -1400,6 +1401,7 @@ export class Unit {
     this.pendingProxies = [];
     this.hasEngineFx = false;
     this.shieldMesh = null;
+    this.cloakMesh = undefined;
     this.shieldFlash = 0;
     this.shieldAt = { x: 0, y: 0, z: 0 };
     if (this.model) this.sortModelMeshes();
@@ -1629,6 +1631,10 @@ export class Unit {
         for (const m of mesh.children) {
           m.renderOrder = 4;
         }
+      } else if (name === 'STEALTH' && this.world.starfighterMode) {
+        // (a craft's cloak, a glowing shell round its hull: there only while it is cloaked, render.js)
+        mesh.visible = false;
+        this.cloakMesh = mesh;
       }
     }
   }
@@ -6967,7 +6973,7 @@ export class World {
     if (hardpoint.appearanceDelay) options.delayedHardpoint = hardpoint;
     if (!this.launch(hardpoint.proj, unit, target, targetPart, x, y, z, hardpoint.damageType, hardpoint.inaccuracy, options)) return false;
     if (!hardpoint.appearanceDelay && this.audible(x, y, unit.player)) {
-      const sound = weaponFireSound(unit.type, hardpoint);
+      const sound = (this.starfighterMode ? sfShipSound : weaponFireSound)(unit.type, hardpoint);
       this.audio.playFrom(unit, sound, x, y, this.starfighterMode ? { z: unit.z, pitch: sfGunPitch(unit, sound) } : unit.z);
     }
     return true;
@@ -7264,7 +7270,7 @@ export class World {
       const { x, y } = projectile;
       const unit = hardpoint.unit;
       this.showProjectile(projectile);
-      if (this.audible(x, y, unit.player)) this.audio.playFrom(unit, weaponFireSound(unit.type, hardpoint), x, y);
+      if (this.audible(x, y, unit.player)) this.audio.playFrom(unit, (this.starfighterMode ? sfShipSound : weaponFireSound)(unit.type, hardpoint), x, y);
     }
     this.pendingShots.length = remaining;
   }
