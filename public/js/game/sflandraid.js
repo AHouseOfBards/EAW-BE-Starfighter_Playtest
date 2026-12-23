@@ -10,6 +10,7 @@ import { simRandom } from './simrandom.js';
 import { getModelData } from '../model.js';
 import { preloadModels } from '../model.js';
 import { loadMap, skirmishMaps, startEnvironment } from '../ted.js';
+import { sfOwn } from './sffactions.js';
 import { baseOf, gunShot, stillType } from './sflandbase.js';
 import { gunStep } from './sflandguns.js';
 import { landSolidOf } from './collmesh.js';
@@ -29,20 +30,27 @@ export const RAID = {
   // and `any` for the rest of that game's: each attacker wins about half
   attackers: {
     base: {
-      REBELLION: { EMPIRE: 14, ZANN: 11 },
+      REBELLION: { EMPIRE: 35, ZANN: 35 },
       EMPIRE: { REBELLION: 57, ZANN: 37 },
       ZANN: { REBELLION: 57, EMPIRE: 34 }
     },
     // Thrawn's Revenge
     1125571106: { any: 61, NEWREPUBLIC: { EMPIRE: 51 }, EMPIRE: { NEWREPUBLIC: 83 } },
     // Fall of the Republic
-    1976399102: { any: 61, CIS: { REPUBLIC: 40 }, REPUBLIC: { CIS: 141 } },
+    1976399102: { any: 61, CIS: { REPUBLIC: 81 }, REPUBLIC: { CIS: 38 } },
     // Battlefront Commander GCW
     2712013423: { any: 33, REBELLION: { EMPIRE: 43, MANDALORIANS: 29 }, EMPIRE: { REBELLION: 40, MANDALORIANS: 38 }, MANDALORIANS: { REBELLION: 17, EMPIRE: 19 } },
     // Remake
     1770851727: { any: 41, REBELLION: { EMPIRE: 69, ZANN: 26 }, EMPIRE: { REBELLION: 25, ZANN: 20 }, ZANN: { REBELLION: 30, EMPIRE: 91 } },
     // Awakening of the Rebellion
-    1397421866: { any: 106, REBELLION: { EMPIRE: 101, BLACK_SUN: 201 }, EMPIRE: { REBELLION: 131, BLACK_SUN: 161 }, BLACK_SUN: { REBELLION: 141, EMPIRE: 47 } }
+    1397421866: { any: 50, REBELLION: { EMPIRE: 48, BLACK_SUN: 80 }, EMPIRE: { REBELLION: 57, BLACK_SUN: 64 }, BLACK_SUN: { REBELLION: 35, EMPIRE: 27 } }
+  },
+  // How tough the buildings are for some sides, by game, attacker and defender, as the tickets are, or `any` of either:
+  // this many times the hull, and as many strikes to destroy
+  tough: {
+    base: { REBELLION: { any: 1.55 } },
+    1976399102: { REPUBLIC: { CIS: 0.6 } },
+    1397421866: { any: 0.75, EMPIRE: { BLACK_SUN: 0.65 }, BLACK_SUN: { any: 0.8 } }
   },
   // and what a phase missed on its clock costs of them
   miss: 15,
@@ -83,6 +91,12 @@ export const RAID = {
   // and how long it lasts (seconds): over by the time the next one comes
   strikeTime: 78
 };
+// The number `table` (RAID.attackers, RAID.tough) has for side `atk` on side `def` in the game being played, or null.
+export function raidFor(table, atk, def) {
+  const own = sfOwn(table);
+  const ours = own?.[atk?.fleet?.identity];
+  return ours?.[def?.fleet?.identity] ?? ours?.any ?? own?.any ?? null;
+}
 // The whole of it, at least (flyInstead); it ends at the frame a jump does (`hyper.f`).
 export const FLY_IN = RAID.outside + RAID.inside;
 
@@ -331,7 +345,8 @@ export const landRaidMethods = {
   setupGround(st) {
     const land = this.world.sfLand,
       B = baseTypes(st.team.factionName || '', land.source),
-      { base: at, face, sites } = land.plan;
+      { base: at, face, sites } = land.plan,
+      tough = raidFor(RAID.tough, this.otherTeam(st), st) ?? 1;
     st.base = at;
     st.ground = { 1: [], 2: [], 3: [] };
     for (const stage of [3, 2, 1])
@@ -345,7 +360,7 @@ export const landRaidMethods = {
         u.sfNoHp = true;
         u.hpDies = false;
         u.maxSpeed = u.turnRate = 0;
-        u.maxHealth = u.health = RAID.stages[stage].hull;
+        u.maxHealth = u.health = RAID.stages[stage].hull * tough;
         u.maxShield = u.shield = 0;
         // (solid as it is drawn)
         u._shape = landSolidOf(getModelData(B[stage].str('Space_Model_Name')));

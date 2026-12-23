@@ -977,6 +977,9 @@ the maps in `LAND_MAPS`. That list has every game's maps, and each game offers t
   tickets: `RAID.attackers` can give each pair of factions its own, so each attacker wins about half its raids. Its keys
   are the factions' identities (`REBELLION`, `CIS`), and `any` is for the pairs without a number. Give every measured raid its own seed: a
   seed that favours one side does so on every map. Count from the tickets a raid starts with, not the 20 it earns.
+- **If an attacker's fair number of tickets is far from the others', change its buildings.** `RAID.tough` makes them
+  tougher or weaker for a pair of factions. Raids get much longer with it: at 1.8 the base game's Rebels rarely win. A
+  raid should start with more tickets than a missed stage costs (15), and most should end within about 12 minutes.
 - **Very large maps are drawn smaller.** Land is spread to twice its size, but never past `LAND.widest`, or raids take
   too long to fly and more craft hit the ground. Remake's maps are the only ones this changes.
 - **Pieces of streams and small falls are left out** when they are only a sheet of moving water (`isSheet()`,

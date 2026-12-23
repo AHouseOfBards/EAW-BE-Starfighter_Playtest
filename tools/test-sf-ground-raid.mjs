@@ -199,6 +199,7 @@ const { map, setup, land } = await lay('_MP_LAND_DANTOOINE.TED'),
   centre = base.ground[3][0];
 assert.equal(mode.variant, 'ground');
 assert.equal(mode.tickets, RAID.attackers.base.REBELLION.EMPIRE, 'the attackers have the tickets set for these two sides');
+assert.equal(centre.maxHealth, RAID.stages[3].hull * RAID.tough.base.REBELLION.any, 'the base is as tough as it is set to be for them');
 assert.equal(mode.phaseTimer, RAID.time[1], 'and the first stage its own clock');
 {
   // (a strike comes in nearer than its squadrons do, and still from the ground raid's own places)
