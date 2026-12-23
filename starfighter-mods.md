@@ -789,8 +789,10 @@ For each craft, ship and station the audit lists:
 - **Slipspace portals.** A source with `slipspace` has none of that: its ships push slowly through a solid portal, bow
   first (`sfslip.js` has the rules, `sfslipspace.js` the look), and its pilots ride another tunnel. Give each engine
   faction `{ rim, width, deep, folds }`: the rim's colour and width, the colour inside, and how bright its folds are.
-  Only the part of a ship that is through can be seen, hit or fire. Code that waits for a jump to end must use
-  `jumpSeconds(ship)`, since a long ship takes up to 13 seconds. **Check:** `node tools/test-sf-slipspace.mjs <ID>`.
+  Only the part of a ship that is through can be seen, hit or fire. Code that waits for a ship to come in or leave must
+  ask `travelOf()` (`sfarrival.js`), since a long ship takes up to 13 seconds. **Check:** `node tools/test-sf-slipspace.mjs <ID>`.
+- **Cutscenes.** A Fleet Battle's opening and ending work out their shots from the ships' hull boxes (`sfshots.js`), so
+  a mod needs no shots of its own. A model far smaller than its box will look small or off to one side.
 - **Nothing in battle moves without a jump,** and arrivals must not look like a line or a synchronised group.
 - **Later squadrons** use `safestPoint()`, `launchPoint()` and `wavePoint()`. Never drop one into a fight or a hull.
 

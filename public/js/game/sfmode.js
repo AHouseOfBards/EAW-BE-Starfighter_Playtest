@@ -21,7 +21,7 @@ import { fleetMethods, sfFleetSpan, DS_LAUNCH_FIGHTER_GAP, LAUNCH_FIGHTER_GAP } 
 const SF_ZROOM = 1600;
 import { aiMethods } from './sfai.js';
 import { deepStrikeMethods, DS_STRIKE_EVERY, DS_STRIKE_HOLD, DS_STRIKE_TIME } from './sfdeepstrike.js';
-import { bf2Methods, BF2_TICKETS } from './sffleetbattle.js';
+import { bf2Methods, BF2_TICKETS, OPENING_AFTER } from './sffleetbattle.js';
 import { academyMethods } from './sfacademy.js';
 import { endingMethods } from './sfending.js';
 import { wreckMethods } from './sfwrecks.js';
@@ -101,12 +101,11 @@ const DAMAGE_MORALE = { flagship: 70, frigate: 45, escort: 25 };
 // starts OPENING_RIDE before its end: they ride the tunnel in as the cameras let go.
 const OPENING_HANGARS = [0.2, 0.7],
   OPENING_RIDE = 2.5;
-// A Fleet Battle's opening runs on this long after the last command ship is out of its jump.
-const OPENING_AFTER = 3;
 
 // What each mode does differently. Everything the modes share reads these through `this.rules`; what only one mode has
 // is in that mode's own methods, called from its hooks here. A hook takes the mode (StarfighterMode) first.
-//   opening          seconds of opening cutscene; openingWave is how many AI squadrons each side opens with
+//   opening          seconds of opening cutscene; openingWave is how many AI squadrons each side opens with, and
+//                    openingWaveAt how far into it they start to jump in (s; from its start unless given)
 //   phase, phaseTime the phase a battle starts in, and its clock (seconds; 0 for none)
 //   matchTime        the battle's clock (seconds; 0 for none), and timeWinner who wins when it runs out
 //   waveEvery        seconds between checks for AI squadrons to replace, and waveMost how many come in at once;
@@ -179,6 +178,7 @@ export const MODE_RULES = {
   bf2_fleet_battle: {
     opening: 9,
     openingWave: () => 8,
+    openingWaveAt: 3.2, // (its first big ships come out into empty space)
     phase: 'assault',
     phaseTime: 0,
     matchTime: BF2_MATCH_TIME,
@@ -534,7 +534,7 @@ export class StarfighterMode {
     this.preMatchTimer = 0;
     const R = this.rules;
     R.launch?.(this);
-    // (a Fleet Battle's opening lasts until its command ships are in, sffleetbattle.js bf2Launch; a part of Flight
+    // (a Fleet Battle's opening lasts until the fleets it watches are in, sffleetbattle.js bf2Launch; a part of Flight
     // Academy with no target ship has none)
     const open = this.world.sfNoOpening || (this.academyPart && !this.academyPart.ship) ? 0 : Math.max(R.opening, this.bf2ArrivedBy ? this.bf2ArrivedBy - this.world.time + OPENING_AFTER : 0);
     this.openingUntil = this.world.time + open;
@@ -547,7 +547,7 @@ export class StarfighterMode {
       // All opening squadrons jump in via hyperspace so the battle feels like both forces arriving. A Flash Action side
       // opens with every AI seat filled, so its dogfight is a full one from the start.
       const humans = [...this.playerState.values()].filter(x => x.player.human && x.player.team === st.team).length;
-      this.spawnAiWave(st, false, R.openingWave(this.aiSquadsWanted(st, humans)));
+      this.spawnAiWave(st, false, R.openingWave(this.aiSquadsWanted(st, humans)), null, open > 0 ? R.openingWaveAt || 0 : 0);
     }
     for (const ps of this.playerState.values()) {
       if (!ps.player.human || ps.player.left || (ps.squad && !ps.squad.dead)) continue;
@@ -560,7 +560,7 @@ export class StarfighterMode {
       if (key) this.spawnPlayerSquadron(ps.player, key);
     }
     R.launched?.(this);
-    if (open > 0) this.world.onEvent('sfOpening', { duration: open, kind: this.kind, variant: this.variant || null });
+    if (open > 0) this.world.onEvent('sfOpening', { duration: open, kind: this.kind, variant: this.variant || null, commandIds: this.bf2CommandIds || [] });
   }
 
   // Called by lockstep command `sfSpawn` (or directly in SP) when a human player picks a squadron from the Hangar Picker.
