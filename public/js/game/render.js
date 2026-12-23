@@ -845,7 +845,8 @@ const sceneryPhase = i => ((i * 0.618034) % 1) * SCENERY_ANIM_STEP;
 // A scripted shot can show a ship through fog without granting sight to any player.
 export function spaceModelVisible(unit, viewer, scriptedCamera, fullSight = false) {
   if (unit.scriptHidden || unit.ridden) return false;
-  if (!viewer) return true;
+  // (a ground raid's buildings stand on ground that is always in view: sflandraid.js)
+  if (!viewer || unit.sfGround) return true;
   if (scriptedCamera) return !unit.cloaked || unit.player.team === viewer.team;
   return (fullSight && !unit.cloaked) || !!(unit.seenBy & viewer.bit);
 }
@@ -2741,7 +2742,7 @@ export class Renderer {
         }
         const isPlayerFighter = u.id === world.possessedEntityId;
         const isBoostingWingman = !isPlayerFighter && u.isFighter && (u.fstate?.boostBlend || 0) > 0.05;
-        if (u.isMobile && !u.hyper && (isPlayerFighter || isBoostingWingman) && u.obj?.visible && u.engineAlive()) {
+        if (u.isMobile && (!u.hyper || u.hyper.fly) && (isPlayerFighter || isBoostingWingman) && u.obj?.visible && u.engineAlive()) {
           // Subtle, accurate 3D pitch+roll+S-Foil-synced engine plumes & toned-down afterburner flares.
           const bk = isPlayerFighter ? this.chase?.boosting || 0 : u.fstate?.boostBlend || 0;
           const thr = Math.max(0.18, Math.min(1.4, (u.speed || 0) / Math.max(1, u.maxSpeed || 1)));
@@ -3203,6 +3204,7 @@ export class Renderer {
 
 // Whether a craft belongs to the squadron the viewer is flying.
 const isOwnJump = (u, world) => {
+  if (u.hyper?.fly) return true;
   const pid = world.possessedEntityId;
   return pid != null && (u.id === pid || !!u.squad?.fighters.some(f => f.id === pid));
 };

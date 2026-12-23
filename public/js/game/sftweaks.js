@@ -67,6 +67,22 @@ export const SF_TWEAKS = {
       ]
     },
     {
+      title: 'Graphics',
+      settings: [
+        {
+          id: 'IDC_TWEAK_SF_WATER',
+          label: 'Detailed water',
+          tip: "In a Deep Strike on a ground base, the water's reflections are drawn at full size every frame and show craft flying low. Turn it off if battles over water run slowly.",
+          min: 0,
+          max: 1,
+          step: 1,
+          show: value => (value ? 'On' : 'Off'),
+          get: () => SF_PREFS.water,
+          set: value => setSfPref('water', value)
+        }
+      ]
+    },
+    {
       title: 'Space battles',
       settings: [{ id: 'IDC_TWEAK_SPACE_BATTLEFRONT', input: 'optSpaceBattlefront', label: 'Squadron piloting' }]
     }

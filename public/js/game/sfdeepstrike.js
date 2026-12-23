@@ -29,6 +29,7 @@ import { sfFleetSpan } from './sffleet.js';
 import { noReinforcements } from './sfstats.js';
 import { DS_VARIANTS } from './sfmodes.js';
 import { squadSizeFor } from './sfdefs.js';
+import { GROUND_STAGES, GROUND_TARGET, RAID } from './sflandraid.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const live = u => !!u && !u.dead;
@@ -255,7 +256,14 @@ function dsFor(atk, field) {
 // The fields that can set a faction's own `gunsScale`, by raid (a convoy has none).
 const DS_GUNS_FIELD = { capital: 'flagshipGuns', station: 'stationGuns' };
 // The tickets side `atk` starts a raid with.
-const dsMaxTickets = (variant, atk) => dsFor(atk, variant === 'station' ? 'stationTickets' : variant === 'convoy' ? 'convoyTickets' : 'tickets');
+function dsMaxTickets(variant, atk, def) {
+  // (a raid on a base has its own, by both sides)
+  if (variant === 'ground') {
+    const own = sfOwn(RAID.attackers);
+    return own?.[atk?.fleet?.identity]?.[def?.fleet?.identity] ?? own?.any ?? RAID.tickets;
+  }
+  return dsFor(atk, variant === 'station' ? 'stationTickets' : variant === 'convoy' ? 'convoyTickets' : 'tickets');
+}
 // The convoy's course bends no more than lets ships on the inside of a turn close up by this share of their spacing.
 const CONVOY_SQUEEZE = 0.4;
 // Transports' and their escorts' hull and shields, as shares of their usual pools.
@@ -270,6 +278,8 @@ export const DS_TRANSPORT_PILOT = 0.6;
 // What each side is told as each stage of the raid starts (`title`, `sub`), and what it has to do, on the bar at the top
 // (`goal`).
 const STAGES = {
+  // (a raid over a land map: sflandraid.js)
+  ground: GROUND_STAGES,
   capital: {
     1: {
       atk: { title: 'RAID THE ENEMY FLAGSHIP', sub: 'DESTROY ITS CRUISERS', goal: 'DESTROY THE CRUISERS' },
@@ -316,6 +326,7 @@ const STAGES = {
 const NO_STAGE = { atk: { title: '', sub: '', goal: '' }, def: { title: '', sub: '', goal: '' } };
 // The target's name on the HUD, and the last minute's warning.
 const TARGETS = {
+  ground: GROUND_TARGET,
   capital: { name: 'FLAGSHIP', alert: 'THE FLAGSHIP IS ABOUT TO JUMP' },
   station: { name: 'STARBASE', alert: 'ENEMY REINFORCEMENTS ARE CLOSE', defAlert: 'OUR REINFORCEMENTS ARE CLOSE' },
   convoy: { name: 'CONVOY', alert: 'THE CONVOY IS ABOUT TO JUMP' }
@@ -328,13 +339,13 @@ export const deepStrikeMethods = {
     this.attackerTeamIdx = atkIdx;
     this.phase = 'deep_strike';
     // Lockstep: every client rolls the same variant from the shared simulation seed.
-    const variants = Object.keys(DS_VARIANTS);
-    this.variant = variants.includes(opts.variant) ? opts.variant : variants[Math.min(variants.length - 1, Math.floor(simRandom() * variants.length))];
+    const variants = Object.keys(DS_VARIANTS).filter(k => k !== 'ground');
+    this.variant = this.world.sfLand ? 'ground' : variants.includes(opts.variant) ? opts.variant : variants[Math.min(variants.length - 1, Math.floor(simRandom() * variants.length))];
     const defSt = [...this.teamState.values()].find(s => s.index !== atkIdx);
     // (a faction with no transport fields its Flagship)
     if (this.variant === 'convoy' && defSt && !db.type(this.slotFallbackName(defSt, 'convoy'))) this.variant = 'capital';
-    this.tickets = dsMaxTickets(this.variant, [...this.teamState.values()].find(s => s.index === atkIdx));
-    this.phaseTimer = DS_PHASE_TIME[1];
+    this.tickets = dsMaxTickets(this.variant, [...this.teamState.values()].find(s => s.index === atkIdx), defSt);
+    this.phaseTimer = this.phaseTimes()[1];
     this.eventTimer = DS_STRIKE_FIRST;
     for (const st of this.teamState.values()) {
       st.attacking = st.index === atkIdx;
@@ -346,6 +357,10 @@ export const deepStrikeMethods = {
       }
       if (this.variant === 'convoy') {
         this.setupConvoy(st);
+        continue;
+      }
+      if (this.variant === 'ground') {
+        this.setupGround(st);
         continue;
       }
       const pickedStation = this.variant === 'station' ? this.pickFor(st, 'station') : null;
@@ -446,7 +461,8 @@ export const deepStrikeMethods = {
   // The time left until the target would reach its jump point: this phase's clock and the ones still to come.
   courseTime() {
     let t = this.phaseTimer;
-    for (let p = this.dsPhase + 1; p < DS_PHASE_TIME.length; p++) t += DS_PHASE_TIME[p];
+    const times = this.phaseTimes();
+    for (let p = this.dsPhase + 1; p < times.length; p++) t += times[p];
     return t;
   },
 
@@ -610,6 +626,7 @@ export const deepStrikeMethods = {
   deepStrikeShips() {
     const def = this.deepStrikeSides().def;
     if (!def) return [];
+    if (this.variant === 'ground') return this.groundShips(def);
     const convoy = this.variant === 'convoy';
     if (this.dsPhase === 1) return (convoy ? def.escorts : def.frigates).filter(c => live(c) && c.sfCruiser);
     if (convoy) return (def.transports || []).filter(u => live(u) && (this.dsPhase === 3 || u.sfRear));
@@ -865,12 +882,13 @@ export const deepStrikeMethods = {
     const tune = dsTune();
     const { atk, def } = this.deepStrikeSides();
     if (target.isFighter && from.isFighter) return this.variant === 'convoy' && target.sfLoad !== undefined ? dsFor(atk, 'intercept') : 1;
+    if (target.isFighter && from.sfGround) return RAID.guns;
     if (target.isFighter && from.sfCruiser && this.variant === 'convoy') return tune.escortGuns * dsFlakFalloff(from, target);
     if (target.isFighter) {
       const guns = dsFor(atk, DS_GUNS_FIELD[this.variant]) ?? tune.gunsScale;
       return (def && (from === def.target || from.sfCruiser || from.sfTransport) ? guns : 1) * dsFlakFalloff(from, target);
     }
-    if (!def || !(target === def.target || target.sfCruiser || target.sfTransport)) return 1;
+    if (!def || !(target === def.target || target.sfCruiser || target.sfTransport || target.sfGround)) return 1;
     // (told by its load, which stays with it: its shots may still be in flight once it has left the strike)
     if (from.sfLoad !== undefined) return this.strikeHit(target, from, amount, opts) || DS_STRIKE_GUNS;
     // A human pilot flying a bomber counts toward the strike on direct torpedo/bomb hits just as an AI strike bomber does.
@@ -879,6 +897,7 @@ export const deepStrikeMethods = {
       const k = this.strikeHit(target, from, amount, opts, humanLoad);
       if (k > 0) return k;
     }
+    if (target.sfGround) return RAID.pilots;
     if (!target.sfTransport) return DS_PILOT_SCALE;
     return this.fliesBomber(from) ? DS_TRANSPORT_BOMBER : DS_TRANSPORT_PILOT;
   },
@@ -907,7 +926,7 @@ export const deepStrikeMethods = {
   strikeHit(target, from, amount, opts, fixedLoad = 0) {
     if ((!(from.sfLoad > 0) && !(fixedLoad > 0)) || !(amount > 0) || !/TORP|MISSILE|ROCKET|BOMB/i.test(opts?.proj?.name || '') || !this.deepStrikeShips().includes(target)) return 0;
     const w = this.world,
-      systems = this.dsPhase === 2 && !target.sfTransport;
+      systems = this.dsPhase === 2 && !target.sfTransport && !target.sfGround;
     if (systems && !opts.hp?.route?.sfObjective) {
       const open = target.sfSystems.filter(h => h.alive && h.route === h);
       if (!open.length) return 0;
@@ -919,7 +938,7 @@ export const deepStrikeMethods = {
     if (part && !part.alive) return 0;
     const strike = { ...dsTune().strike, ...dsTune().attackers?.[this.deepStrikeSides().atk?.fleet?.identity]?.strike };
     let pool = part ? target.hardpoints.reduce((n, h) => n + (h.destroyable ? h.maxHealth : 0), 0) : target.maxHealth,
-      share = target.sfTransport ? strike.transport : target.sfCruiser ? (this.variant === 'convoy' ? strike.escort : strike.cruiser) : strike[this.variant];
+      share = target.sfGround ? RAID.stages[target.sfGround].strike : target.sfTransport ? strike.transport : target.sfCruiser ? (this.variant === 'convoy' ? strike.escort : strike.cruiser) : strike[this.variant];
     if (systems) {
       pool = target.sfSystems.reduce((n, h) => n + h.maxHealth, 0);
       share = this.variant === 'station' && strike.stationSystems ? strike.stationSystems : strike.systems;
@@ -987,7 +1006,7 @@ export const deepStrikeMethods = {
   spendTickets(n) {
     const { atk, def } = this.deepStrikeSides();
     this.tickets = Math.max(0, this.tickets - n);
-    const max = dsMaxTickets(this.variant, atk);
+    const max = dsMaxTickets(this.variant, atk, def);
     if (def && this.tickets <= Math.round(max * 0.2) && !this.victoryNearFired.has('tickets')) {
       this.victoryNearFired.add('tickets');
       this.world.onEvent('sfVictoryNear', { teamId: def.team.id });
@@ -1002,6 +1021,7 @@ export const deepStrikeMethods = {
       t = def?.target;
     const of = all => ({ lost: all.filter(c => !live(c)).length, total: all.length });
     if (!t) return null;
+    if (this.variant === 'ground') return this.dsPhase < 3 ? of(def.ground[this.dsPhase]) : null;
     if (this.dsPhase === 1) return of((this.dsCruisers ||= (this.variant === 'convoy' ? def.escorts : def.frigates).filter(c => c?.sfCruiser)));
     if (this.variant === 'convoy') {
       const all = def.transports || [];
@@ -1053,7 +1073,7 @@ export const deepStrikeMethods = {
     if (this.phaseTimer > 0) return;
     if (this.dsPhase === 3) {
       // Out of time on the last phase: the Flagship or the convoy jumps away, or the Starbase's reinforcements arrive.
-      if (this.variant !== 'station') this.endReason = 'escaped';
+      if (this.variant !== 'station' && this.variant !== 'ground') this.endReason = 'escaped';
       this.declareVictory(def);
       return;
     }
@@ -1064,11 +1084,19 @@ export const deepStrikeMethods = {
       kind: 'deep_strike_missed',
       attackerTeamId: atk.team.id,
       atkTitle: 'OUT OF TIME',
-      atkSubtitle: `LOST ${DS_MISS} TICKETS · ${this.stageText().atk.goal}`,
+      atkSubtitle: `LOST ${this.missCost()} TICKETS · ${this.stageText().atk.goal}`,
       defTitle: 'THE ATTACKERS RAN OUT OF TIME',
-      defSubtitle: `THEY LOST ${DS_MISS} TICKETS · ${this.stageText().def.goal}`
+      defSubtitle: `THEY LOST ${this.missCost()} TICKETS · ${this.stageText().def.goal}`
     });
-    this.spendTickets(DS_MISS);
+    this.spendTickets(this.missCost());
+  },
+
+  phaseTimes() {
+    return this.variant === 'ground' ? RAID.time : DS_PHASE_TIME;
+  },
+
+  missCost() {
+    return this.variant === 'ground' ? RAID.miss : DS_MISS;
   },
 
   // The words for this stage of the raid (or another), for each side.
@@ -1078,10 +1106,11 @@ export const deepStrikeMethods = {
 
   advancePhase(atk, def) {
     this.dsPhase++;
-    this.phaseTimer = DS_PHASE_TIME[this.dsPhase];
+    this.phaseTimer = this.phaseTimes()[this.dsPhase];
     this.tickets += DS_PHASE_BONUS;
     const t = def.target;
     if (this.variant === 'convoy') this.holdConvoy(def);
+    else if (this.variant === 'ground') this.holdGround(def);
     else if (t) {
       t.sfHullFloor = this.dsPhase >= 3 ? DS_LAST_HULL : DS_FLOOR[this.dsPhase];
       // In the last phase every hit is on its hull, wherever it lands.
@@ -1136,7 +1165,7 @@ export const deepStrikeMethods = {
       variant: this.variant,
       attackerIdx: atk?.index ?? 0,
       tickets: this.tickets,
-      maxTickets: dsMaxTickets(this.variant, this.deepStrikeSides().atk),
+      maxTickets: dsMaxTickets(this.variant, this.deepStrikeSides().atk, this.deepStrikeSides().def),
       targetPct: pct,
       targetFloor: t && t.sfHullFloor > DS_LAST_HULL ? t.sfHullFloor : 0,
       targetLabel: name,
