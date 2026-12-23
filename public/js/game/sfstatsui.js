@@ -8,13 +8,13 @@ import { SF_MODES } from './sfmodes.js';
 import { craftPicture } from './sfhangar.js';
 import { esc } from './sfscoreboard.js';
 import { battleFlown, settle } from './sflogbook.js';
-import { DIFFICULTIES, KILL_KINDS, damagedNote, readStats, resetStats, rowFacts, statsFile, statsFromFile, statsState, sumStats, writeStats } from './sfrecord.js';
+import { DEATH_KINDS, DIFFICULTIES, KILL_KINDS, damagedNote, readStats, resetStats, rowFacts, statsFile, statsFromFile, statsState, sumStats, writeStats } from './sfrecord.js';
 
 const LEVEL = Object.fromEntries(ACADEMY_DRONES.map(d => [d.skill, d])); // (each difficulty's name and colour)
-const KIND_NAMES = { fighter: 'Fighters', bomber: 'Bombers', hero: 'Heroes', corvette: 'Corvettes', frigate: 'Frigates and cruisers', transport: 'Transports', capital: 'Capital ships' };
-const DEATH_NAMES = { craft: 'Enemy craft', ship: 'Ship weapons', crash: 'Crashes', out: 'Leaving the battlefield', other: 'Other' };
+const KIND_NAMES = { fighter: 'Fighters', bomber: 'Bombers', hero: 'Heroes', corvette: 'Corvettes', frigate: 'Frigates and cruisers', transport: 'Transports', capital: 'Capital ships', ground: 'Base buildings' };
+const DEATH_NAMES = { craft: 'Enemy craft', ship: 'Ship weapons', gun: 'AA guns', crash: 'Crashes', out: 'Leaving the battlefield', other: 'Other' };
 const MODES = ['flash_action', 'bf2_fleet_battle', 'deep_strike'];
-const RESULT = { win: ['Won', '#8fe3a6'], loss: ['Lost', '#ff9b84'], none: ['Left', '#b8b09c'] };
+const RESULT = { win: ['Won', '#8fe3a6'], loss: ['Lost', '#ff9b84'], none: ['Left early', '#b8b09c'] };
 
 // --- numbers as text
 const n0 = v => Math.round(v).toLocaleString('en-US');
@@ -68,7 +68,7 @@ border-radius:2px;padding:calc(6 * var(--u)) calc(11 * var(--u));cursor:pointer;
 #sf-pilot-stats th.l,#sf-pilot-stats td.l{text-align:left}
 #sf-pilot-stats .even table{table-layout:fixed}
 #sf-pilot-stats tr.faint td{opacity:.42}
-#sf-pilot-stats .cols td{padding-left:0;padding-right:0}
+#sf-pilot-stats .cols td{padding:calc(4.2 * var(--u)) 0}
 #sf-pilot-stats .pip{display:inline-block;width:calc(8 * var(--u));height:calc(8 * var(--u));margin-right:calc(8 * var(--u));border-radius:50%}
 #sf-pilot-stats .craft{display:flex;gap:calc(12 * var(--u));align-items:center;margin-bottom:calc(10 * var(--u))}
 #sf-pilot-stats .craft img{width:calc(74 * var(--u));height:calc(74 * var(--u));object-fit:contain;border:1px solid #5a4b1c;background:#12110b}
@@ -90,7 +90,9 @@ const list = rows => table(null, rows.map(cells => ({ cells })));
 const tile = (name, v, more = '') => `<div class="well tile"><span>${name}</span><b>${v}</b><small>${more || '&nbsp;'}</small></div>`;
 const level = k => `<span class="pip" style="background:${LEVEL[k].color}"></span>${LEVEL[k].name}`;
 const empty = text => `<div class="well dim" style="padding:calc(28 * var(--u));text-align:center">${text}</div>`;
-const NOTHING = 'No battles here yet. A battle is added when it ends or you leave it.';
+const NOTHING = 'No battles here yet.';
+// (a ground base's rows only for a pilot who has flown against one)
+const counted = (kinds, by, rare) => list(kinds.filter(k => by[k] || !rare.includes(k)).map(k => [KIND_NAMES[k] || DEATH_NAMES[k], n0(by[k])]));
 
 // A craft's picture, when the game it is from is the one loaded and one of the sides has it.
 function pictureOf(data, id) {
@@ -122,16 +124,16 @@ function battlesPage(data, view) {
       ${tile('Won', share(S.won, ended), `${n0(S.left)} left early`)}
       ${tile('Kills', n0(S.kills), `${n0(S.assists)} assists`)}
       ${tile('K/D', kd(S.kills, S.deaths), `${n0(S.deaths)} death${S.deaths === 1 ? '' : 's'}`)}
-      ${tile('Accuracy', share(S.hits, S.shots), `${n0(S.hits)} hits`)}
+      ${tile('Accuracy', share(S.hits, S.shots), 'blasters only')}
       ${tile('Flight time', flightTime(S.time))}
     </div>
     <div class="well even">${table(['Difficulty', 'Battles', 'Won', 'Left early', 'Kills', 'K/D', 'Accuracy', 'Most kills', 'Best streak'], levels)}</div>
     <div class="cols">
-      <div class="well"><h3>Kills</h3>${list(KILL_KINDS.map(k => [KIND_NAMES[k], n0(S.byKind[k])]))}</div>
-      <div class="well"><h3>Killed by</h3>${list(Object.keys(DEATH_NAMES).filter(k => k !== 'other' || S.byDeath.other).map(k => [DEATH_NAMES[k], n0(S.byDeath[k])]))}</div>
-      <div class="well"><h3>Favorite craft</h3>
+      <div class="well"><h3>Kills</h3>${counted(KILL_KINDS, S.byKind, ['ground'])}</div>
+      <div class="well"><h3>Killed by</h3>${counted(DEATH_KINDS, S.byDeath, ['gun', 'other'])}</div>
+      <div class="well"><h3>Most flown craft</h3>
         ${fav ? `<div class="craft">${pic ? `<img src="${pic}" alt="">` : ''}<div><div style="font-size:calc(15 * var(--u));font-weight:800;color:#fff1c4">${esc(craftName(data, fav[0]))}</div><div class="dim">${flightTime(fav[1].time)}<br>${n0(fav[1].kills)} kills</div></div></div>` : ''}
-        ${list([
+        <h3>${S.people ? 'Ships and players' : 'Ships'}</h3>${list([
           ['Damage to ships', n0(S.damage)],
           ['Hardpoints destroyed', n0(S.hardpoints)],
           ...(S.people ? [['Players shot down', n0(S.people)]] : [])
@@ -151,7 +153,7 @@ function craftPage(data, view) {
   return `<div class="well">${table(
     ['Craft', 'Flight time', 'Kills', 'Deaths', 'K/D', 'Accuracy', 'Damage to ships'],
     craft.map(([id, c]) => ({ cells: [named(id), flightTime(c.time), n0(c.kills), n0(c.deaths), kd(c.kills, c.deaths), share(c.hits, c.shots), n0(c.damage)] }))
-  )}</div><div class="well">${table(
+  )}<div class="dim" style="padding:calc(6 * var(--u)) calc(8 * var(--u)) 0">Kills by a craft's auto-turret are yours too. Accuracy counts only the blasters you aim.</div></div><div class="well">${table(
     ['Side', 'Battles', 'Won', 'Left early', 'Kills', 'K/D'],
     sides.map(([k, s]) => ({ cells: [esc(sideName(k)), n0(s.battles), share(s.won, s.won + s.lost), n0(s.left), n0(s.kills), kd(s.kills, s.deaths)] }))
   )}</div>`;
@@ -180,25 +182,25 @@ function logPage(data, view) {
 
 function practicePage(data) {
   const P = data.practice;
-  if (!P.runs) return empty('No Target Practice yet. It is in Flight Academy, and each run is added when you leave it.');
+  if (!P.runs) return empty('No runs yet. Target Practice is in Flight Academy.');
   const all = DIFFICULTIES.reduce((n, k) => n + P.kills[k], 0);
   return `<div class="tiles">
       ${tile('Runs', n0(P.runs))}
       ${tile('Kills', n0(all))}
-      ${tile('Accuracy', share(P.hits, P.shots), `${n0(P.hits)} hits`)}
+      ${tile('Accuracy', share(P.hits, P.shots))}
       ${tile('Time on target', share(P.onTarget, P.time), flightTime(P.onTarget))}
       ${tile('Most kills', best(P.bestKills), 'in one run')}
       ${tile('Best accuracy', P.bestAccuracy ? share(P.bestAccuracy, 1) : '–', 'in one run')}
     </div>
-    <div class="well">${table(['Drone', 'Kills', 'Share of your kills'], DIFFICULTIES.map(k => ({ cells: [level(k), n0(P.kills[k]), share(P.kills[k], all)] })))}</div>`;
+    <div class="well">${table(['Drone', 'Kills', 'Share of kills'], DIFFICULTIES.map(k => ({ cells: [level(k), n0(P.kills[k]), share(P.kills[k], all)] })))}</div>`;
 }
 
 const NOTES = {
-  blocked: 'This browser does not let the game save, so these stats last until you close or reload the page.',
-  full: 'This browser has no room left to save. Your latest battles are lost when you close or reload the page, unless you use Save to File.',
-  newer: 'Your stats were saved by a later version of the game. This version leaves them as they are and adds no battles to them.',
-  damaged: 'Your saved stats could not be read, so the save before them is in use. Your latest battles may be missing.',
-  ok: 'Kept in this browser only. A private window deletes them when it closes.'
+  blocked: 'This browser does not let the game save. Your stats last until you close or reload the page.',
+  full: 'This browser has no room left to save. Use Save to File, or you lose your latest battles when you close the page.',
+  newer: 'Your stats are from a later version of the game. This version cannot show them or add battles.',
+  damaged: 'Your saved stats were damaged, so an earlier save is in use. Your latest battles may be missing.',
+  ok: 'Saved in this browser only. Use Save to File to keep a copy.'
 };
 
 let up = null;
@@ -269,9 +271,9 @@ export function showPilotStats(onClose = null) {
     const got = file.size < 8e6 ? statsFromFile(await file.text().catch(() => '')) : null;
     picker.value = '';
     if (up !== el) return;
-    if (!got) return ask('This file has no Pilot Stats that this version can read.');
+    if (!got) return ask('This file is not a Pilot Stats save, or it is from a later version of the game.');
     const n = sumStats(got).battles;
-    ask(`Replace your stats with the ones in this file? They cover ${n0(n)} battle${n === 1 ? '' : 's'}.`, 'Replace', () => {
+    ask(`Replace your stats with the ones in this file (${n0(n)} battle${n === 1 ? '' : 's'})?`, 'Replace', () => {
       writeStats(got);
       fresh();
     });
@@ -295,7 +297,7 @@ export function showPilotStats(onClose = null) {
     },
     load: () => picker.click(),
     reset: () =>
-      ask('Delete all your Pilot Stats from this browser? You cannot undo this.', 'Delete', () => {
+      ask('Reset all your Pilot Stats? You cannot undo this.', 'Reset', () => {
         resetStats();
         fresh();
       }),
@@ -360,7 +362,7 @@ export function battleStrip(game) {
   const { added, tally, facts } = F,
     s = added.sum,
     on = LEVEL[facts.difficulty]?.name || '',
-    RECORD = { bestKills: `Your most kills on ${on}`, bestStreak: `Your best streak on ${on}` },
+    RECORD = { bestKills: `Most kills yet on ${on}`, bestStreak: `Best streak yet on ${on}` },
     cells = [
       ['Your kills', n0(s.kills)],
       ['K/D', kd(s.kills, s.deaths)],
@@ -372,7 +374,7 @@ export function battleStrip(game) {
   return `<div class="eaw-well" data-sf-flown="1" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:calc(4 * var(--sbf-u)) calc(14 * var(--sbf-u));padding:calc(6 * var(--sbf-u)) calc(12 * var(--sbf-u));font-size:calc(12 * var(--sbf-u));flex:none;">
     ${cells.map(([name, v]) => `<span style="color:#cbbf9a;white-space:nowrap;">${name} <b style="color:#fff1c4;font-size:calc(14 * var(--sbf-u));margin-left:calc(3 * var(--sbf-u));">${v}</b></span>`).join('')}
     ${added.record.length ? `<span style="color:#9ef5aa;font-weight:800;white-space:nowrap;">${RECORD[added.record[0]]}</span>` : ''}
-    <span style="flex-basis:100%;font-size:calc(11 * var(--sbf-u));color:#a99e7f;">K in the table: craft your squadron shot down. Your kills: only your own, ships included.</span>
+    <span style="flex-basis:100%;font-size:calc(11 * var(--sbf-u));color:#a99e7f;">K is every craft your squadron shot down. Your kills are only your own, ships and buildings included.</span>
   </div>`;
 }
 
@@ -382,5 +384,5 @@ export function practiceStrip(game) {
   if (!F?.practice) return '';
   const P = readStats().practice,
     shown = (name, key, v) => `${name} <b style="color:${F.added.record.includes(key) ? '#9ef5aa' : '#fff1c4'}">${v}</b>`;
-  return `<div style="text-align:center;font-size:calc(12 * var(--sbf-u));color:#cbbf9a;">${shown('Your most kills in one run:', 'bestKills', n0(P.bestKills))}${P.bestAccuracy ? ' · ' + shown('Your best accuracy:', 'bestAccuracy', share(P.bestAccuracy, 1)) : ''}</div>`;
+  return `<div style="text-align:center;font-size:calc(12 * var(--sbf-u));color:#cbbf9a;">${shown('Most kills in a run:', 'bestKills', n0(P.bestKills))}${P.bestAccuracy ? ' · ' + shown('Best accuracy:', 'bestAccuracy', share(P.bestAccuracy, 1)) : ''}</div>`;
 }

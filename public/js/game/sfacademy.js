@@ -407,18 +407,37 @@ export const academyMethods = {
   },
 
   // Target Practice's tally: kills by skill, the pilot's blaster shots and those that hit, and how long they were on
-  // target (s).
+  // target (s). An auto-turret's shots and hits are not in it: it aims itself.
   academyCount() {
     const w = this.world,
       T = (this.academyScore = { kills: Object.fromEntries(ACADEMY_DRONES.map(d => [d.skill, 0])), shots: 0, hits: 0, onTarget: 0, time: 0 }),
-      { fireFighterSingle, damage } = w;
+      { fireFighterSingle, damage, updatePlayerAutoTurret, addShot, shotStruck } = w,
+      turrets = new WeakSet();
+    let turret = false,
+      struck = null; // the shot that lands now
+    w.updatePlayerAutoTurret = function (...a) {
+      turret = true;
+      updatePlayerAutoTurret.apply(this, a);
+      turret = false;
+    };
+    w.addShot = function (made) {
+      const shot = addShot.call(this, made);
+      if (turret) turrets.add(shot);
+      return shot;
+    };
+    w.shotStruck = function (p, ...rest) {
+      struck = p;
+      const out = shotStruck.call(this, p, ...rest);
+      struck = null;
+      return out;
+    };
     w.fireFighterSingle = function (u, gun, ...rest) {
       const fired = fireFighterSingle.call(this, u, gun, ...rest);
       if (fired && isGun(gun.proj) && this.isPossessed(u)) T.shots++;
       return fired;
     };
     w.damage = function (u, amount, o, ...rest) {
-      if (u?.sfDrone && !u.dead && o?.proj && isGun(o.proj) && o.from && this.isPossessed(o.from)) T.hits++;
+      if (u?.sfDrone && !u.dead && o?.proj && isGun(o.proj) && o.from && this.isPossessed(o.from) && !turrets.has(struck)) T.hits++;
       return damage.call(this, u, amount, o, ...rest);
     };
   },

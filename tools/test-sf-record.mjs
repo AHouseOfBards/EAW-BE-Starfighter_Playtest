@@ -86,7 +86,7 @@ const facts = (id, more = {}) => ({ id, mode: 'flash_action', difficulty: 'easy'
   const objects = Object.getOwnPropertyNames(Object.prototype).length;
   R.addBattle(d, facts('a'), bad);
   const r = d.rows['flash_action|easy|base|EMPIRE|solo'];
-  assert.deepEqual(r.kills, { fighter: 0, bomber: 0, hero: 0, corvette: 10000, frigate: 2, transport: 0, capital: 0 });
+  assert.deepEqual(r.kills, { fighter: 0, bomber: 0, hero: 0, corvette: 10000, frigate: 2, transport: 0, capital: 0, ground: 0 });
   assert.deepEqual([r.bestStreak, r.people, r.assists, r.deaths.craft], [0, 0, 0, 0]);
   assert.deepEqual(r.craft.bXb, { time: 4, kills: 0, deaths: 0, shots: 10, hits: 10, fired: 0, struck: 0, damage: 0 });
   assert.ok(Object.keys(r.craft).length <= 80 && !Object.hasOwn(r.craft, 'constructor'));

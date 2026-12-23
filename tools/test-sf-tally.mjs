@@ -1,6 +1,6 @@
 // Pilot Stats counted in real battles (public/js/game/sftally.js, sflogbook.js): a seeded battle against a count kept
 // here from what the pilot's page is told; only what the pilot does while they are in control (not a wingman's kill, an
-// AI pilot's in their craft, or an auto-turret's); the same battle with the tally and without; and a joined pilot, who
+// AI pilot's in their craft), their auto-turret's kills but not its aim; the same battle with the tally and without; and a joined pilot, who
 // gets their own from the host and keeps it when they leave, lose the link or the battle ends.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -47,7 +47,7 @@ const { dynamicName } = await import('../public/js/game/dynamicmap.js');
 const { SfNet } = await import('../public/js/game/sfnet.js');
 const { SF_NET_FORMAT } = await import('../public/js/game/sfmodes.js');
 const { rosterForFaction } = await import('../public/js/game/sfstats.js');
-const { TALLIES, tallyOf, turretOf } = await import('../public/js/game/sftally.js');
+const { TALLIES, killKind, tallyOf, turretOf } = await import('../public/js/game/sftally.js');
 const { followPilot, battleFlown, hearTally, settle } = await import('../public/js/game/sflogbook.js');
 const { KEY_OPEN, KILL_KINDS, readStats, resetStats, sumStats, tallyIn, totals } = await import('../public/js/game/sfrecord.js');
 
@@ -89,8 +89,9 @@ const pickOf = (w, me, n = 0) => rosterForFaction(me.team.factionName).filter(r 
 const flying = w => (w.possessedByPlayer.get(0) ? w.units.find(u => u.id === w.possessedByPlayer.get(0) && !u.dead) : null);
 
 // One battle with the host's own pilot in it: an enemy craft is held in front of them, whom they shoot at, two seconds
-// of every three. `each(w, step)` looks on.
-function battle(kind, map, seconds, each = () => {}) {
+// of every three. `each(w, step)` looks on. (Ships' route searches are limited by a count, not by the clock: a busy
+// computer would give another battle.)
+async function battle(kind, map, seconds, each = () => {}) {
   S.resetEntityIds();
   seedSim(7);
   const w = world(map, kind, true),
@@ -101,6 +102,7 @@ function battle(kind, map, seconds, each = () => {}) {
     if (k === 'sfPlayerSpawned' && d?.player === me && d.squad) takeControl(w, me, d.squad, ui);
   };
   const looks = each.start?.(w, me);
+  await w.paths.deterministic();
   mode.beginLiveBattle();
   let mark = null;
   for (let k = 0; k < seconds * 30 && !w.winner; k++) {
@@ -159,7 +161,7 @@ const maps = [...archive.index.keys()].filter(n => /\\MAPS\\[^\\]*\.TED$/.test(n
       had = lead || null;
     };
   };
-  const { mode, me } = battle('flash_action', small, 150, look),
+  const { mode, me } = await battle('flash_action', small, 150, look),
     T = tallyOf(mode, me),
     t = totals(tallyIn(T)),
     board = mode.playerState.get(me.id);
@@ -177,7 +179,7 @@ const maps = [...archive.index.keys()].filter(n => /\\MAPS\\[^\\]*\.TED$/.test(n
 
 // --- only while the pilot is in control
 {
-  const { w, me, ui, mode } = battle('flash_action', small, 20),
+  const { w, me, ui, mode } = await battle('flash_action', small, 20),
     kills = () => sum(tallyOf(mode, me).kills),
     board = () => mode.playerState.get(me.id).kills;
   for (let k = 0; k < 600 && !(flying(w) && !flying(w).hyper); k++) {
@@ -244,17 +246,36 @@ const maps = [...archive.index.keys()].filter(n => /\\MAPS\\[^\\]*\.TED$/.test(n
   assert.deepEqual(adds(() => shoot(fire, () => w.setPossessed(me, lead.id))), [0, 1], "an AI pilot's does not, though it lands in control");
   assert.deepEqual(totals(tallyIn(tallyOf(mode, me))).shots, now.shots);
 
-  // the auto-turret, counted apart
+  // the auto-turret: its kills are the pilot's, its shots and hits no part of their accuracy
   const turret = mark => {
     for (const u of w.units) if (u !== mark && u.player.team !== me.team) u.cloaked = true;
     w.updatePlayerAutoTurret(lead, 0, { autoTurretCd: 0 }, { id: 'falcon', hasAutoTurret: true });
     for (const u of w.units) u.cloaked = false;
   };
-  assert.deepEqual(adds(() => shoot(turret)), [0, 1], "an auto-turret's kill is not the pilot's");
+  const aim = () => (({ shots, hits, fired, struck }) => [shots, hits, fired, struck])(totals(tallyIn(tallyOf(mode, me)))),
+    aimed = aim();
+  assert.deepEqual(adds(() => shoot(turret)), [1, 1], "an auto-turret's kill is the pilot's");
+  assert.deepEqual(aim(), aimed, 'and its shot is not in their accuracy');
   assert.deepEqual([turretOf(mode, me).kills, turretOf(mode, me).hits], [1, 1]);
-  TALLIES.turret = true;
-  assert.deepEqual(adds(() => shoot(turret)), [1, 1], 'unless it is switched on');
+  assert.deepEqual(adds(() => shoot(turret, () => w.setPossessed(me, 0))), [1, 1], 'whenever it lands');
+  w.setPossessed(me, lead.id);
+  assert.deepEqual(adds(() => (w.setPossessed(me, 0), shoot(turret), w.setPossessed(me, lead.id))), [0, 1], 'but not one fired while the AI has the craft');
   TALLIES.turret = false;
+  assert.deepEqual(adds(() => shoot(turret)), [0, 1], 'nor any with it switched off');
+  TALLIES.turret = true;
+
+  // a ground base's building is its own kind, no ship and no damage to ships
+  const sum0 = tallyOf(mode, me),
+    hut = w.units.find(u => !u.isFighter && !u.dead && u.player.team !== me.team);
+  if (hut) {
+    hut.sfGround = 1;
+    assert.equal(killKind(hut), 'ground');
+    hut.spawnProtectUntil = 0;
+    hut.sfInvincible = false;
+    w.damage(hut, 5, { from: lead, attacker: me, damageType: 'Damage_Default', shields: false });
+    assert.equal(totals(tallyIn(tallyOf(mode, me))).damage, totals(tallyIn(sum0)).damage);
+    hut.sfGround = 0;
+  }
 
   // an assist is the pilot's own hit
   const ally = w.units.find(u => u.isFighter && !u.dead && u.player.team === me.team && !u.player.human),
@@ -288,16 +309,16 @@ const maps = [...archive.index.keys()].filter(n => /\\MAPS\\[^\\]*\.TED$/.test(n
 
 // --- the battle is the same with the tally and without
 for (const [kind, map, seconds] of [['flash_action', small, 60], ['deep_strike', small, 45], ['bf2_fleet_battle', large, 30]]) {
-  const run = on => {
+  const run = async on => {
     TALLIES.on = on;
     const marks = [],
-      r = battle(kind, map, seconds, (w, k) => k % 150 === 0 && marks.push(JSON.stringify(w.units.map(u => [u.id, u.x, u.y, u.health])))),
+      r = await battle(kind, map, seconds, (w, k) => k % 150 === 0 && marks.push(JSON.stringify(w.units.map(u => [u.id, u.x, u.y, u.health])))),
       T = tallyOf(r.mode, r.me);
     TALLIES.on = true;
     return { T, marks, end: picture(r.w) };
   };
-  const a = run(true),
-    b = run(false);
+  const a = await run(true),
+    b = await run(false);
   assert.ok(totals(tallyIn(a.T)).shots > 20, `${kind}: with the tally, it counts`);
   assert.equal(b.T, null, `${kind}: without, it does not`);
   for (let i = 0; i < a.marks.length; i++) assert.ok(a.marks[i] === b.marks[i], `${kind}: the same battle ${i * 5} s in`);

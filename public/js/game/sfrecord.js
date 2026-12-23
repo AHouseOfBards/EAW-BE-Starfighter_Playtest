@@ -15,9 +15,10 @@ export const KEY = 'sbf.pilotStats',
   KEY_BAD = KEY + '.damaged',
   KEY_OPEN = KEY + '.open.';
 
-// The kinds of kill, and what a pilot's craft can be lost to.
-export const KILL_KINDS = ['fighter', 'bomber', 'hero', 'corvette', 'frigate', 'transport', 'capital'];
-export const DEATH_KINDS = ['craft', 'ship', 'crash', 'out', 'other'];
+// The kinds of kill (`ground`: a ground base's guns and buildings), and what a pilot's craft can be lost to (`gun`: a
+// ground base's guns).
+export const KILL_KINDS = ['fighter', 'bomber', 'hero', 'corvette', 'frigate', 'transport', 'capital', 'ground'];
+export const DEATH_KINDS = ['craft', 'ship', 'gun', 'crash', 'out', 'other'];
 export const DIFFICULTIES = ['easy', 'medium', 'hard', 'hardcore'];
 const RESULTS = { win: 'won', loss: 'lost', none: 'left' };
 // a craft's numbers: seconds flown, kills, deaths, blaster shots and hits, torpedoes and missiles fired and hit, and

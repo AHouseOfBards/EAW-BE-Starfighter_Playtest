@@ -226,6 +226,32 @@ for (const id of ids) {
   step(0.1);
   assert(mode.academyDrones.every(s => s.unit && Math.abs(s.unit.x - me.x) < 1200), 'a drone left behind comes in again near the pilot');
   assert.deepEqual([academyAccuracy({ shots: 0, hits: 0 }), academyAccuracy({ shots: 8, hits: 2 })], [0, 25]);
+
+  // the auto-turret aims itself: its shots and hits are no part of the pilot's accuracy
+  const gun = { name: 'Proj_Ship_Small_Laser_Cannon_Red', str: () => '', num: () => 0, bool: () => false },
+    pilot = { player: {} },
+    drone = { sfDrone: true },
+    air = [];
+  const field = {
+    isPossessed: u => u === pilot,
+    addShot: made => (air.push(made), made),
+    fireFighterSingle(u, g) {
+      return this.addShot({ from: u, proj: g.proj });
+    },
+    updatePlayerAutoTurret(u) {
+      this.addShot({ from: u, proj: gun });
+    },
+    shotStruck(p) {
+      this.damage(drone, 5, { from: p.from, proj: p.proj });
+    },
+    damage() {}
+  };
+  const count = { ...academyMethods, world: field };
+  count.academyCount();
+  field.fireFighterSingle(pilot, { proj: gun });
+  field.updatePlayerAutoTurret(pilot);
+  for (const p of air) field.shotStruck(p);
+  assert.deepEqual([air.length, count.academyScore.shots, count.academyScore.hits], [2, 1, 1]);
 }
 console.log('flight academy parts: ok');
 process.exit(0);

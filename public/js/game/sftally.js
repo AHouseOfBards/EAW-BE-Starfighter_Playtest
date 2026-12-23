@@ -4,9 +4,10 @@
 // page, keeps it.
 //
 // Only what the person does while they are in control counts: their own craft possessed and steered by them. So not their
-// wingmen, not an AI pilot who has their craft (between two craft, or before and after they fly it), and not the
-// auto-turret some craft have, which picks its own targets (TALLIES.turret). A shot, missile or torpedo they fired in
-// control counts whenever it lands. The scoreboard's K is something else: every craft their whole squadron shot down.
+// wingmen, and not an AI pilot who has their craft (between two craft, or before and after they fly it). What the craft's
+// auto-turret does meanwhile is the pilot's too, but its shots and hits stay out of their accuracy: it aims itself. A
+// shot, missile or torpedo fired in control counts whenever it lands. The scoreboard's K is something else: every craft
+// their whole squadron shot down.
 //
 // A tally (it goes over the wire as it is):
 //   kills       by kind (sfrecord.js KILL_KINDS); people: how many of them were craft flown by another person
@@ -21,9 +22,9 @@ import { boostClassOf } from './sfdefs.js';
 import { ASSIST_WINDOW } from './sfmode.js';
 import { CRAFT_FIELDS, KILL_KINDS, DEATH_KINDS } from './sfrecord.js';
 
-// on: off only in tests, to show a battle is the same without it. turret: whether what a craft's auto-turret does counts
-// as its pilot's; it is counted apart either way (turretOf).
-export const TALLIES = { on: true, turret: false };
+// on: off only in tests, to show a battle is the same without it. turret: whether the kills, assists and damage of a
+// craft's auto-turret count as its pilot's; they are counted apart too (turretOf).
+export const TALLIES = { on: true, turret: true };
 const EVERY = 2; // seconds of battle between two tallies sent to a pilot
 
 const OWN = 1,
@@ -42,6 +43,7 @@ export function killKind(u) {
     const c = boostClassOf(u.squad?.type?._sfKind === 'hero' ? u.squad.type : u.type);
     return c === 'hero' || c === 'bomber' ? c : 'fighter';
   }
+  if (u.sfGround) return 'ground';
   if (u.sfTransport) return 'transport';
   if (u.sfRole === 'capital' || u.sfRole === 'flagship' || u.sfRole === 'station') return 'capital';
   if (u.sfRole === 'frigate' || u.sfCruiser) return 'frigate';
@@ -86,7 +88,7 @@ export function countPilots(mode) {
     if (made.from?.player?.human && !this.winner && inControl(made.from)) {
       const by = turret ? TURRET : OWN;
       shots.set(shot, by);
-      if (ours(by)) craftOf(made.from)[isGun(made.def) ? 'shots' : 'fired']++;
+      if (by === OWN) craftOf(made.from)[isGun(made.def) ? 'shots' : 'fired']++;
     }
     return shot;
   };
@@ -106,7 +108,7 @@ export function countPilots(mode) {
       const hit = this._hitters[k];
       if (hit && !hit.dead && hit.player.id >= 0 && hit.player.team !== p.team) {
         if (by === TURRET) of(p.from.player).turret.hits++;
-        if (ours(by)) craftOf(p.from)[isGun(p.def) ? 'hits' : 'struck']++;
+        else craftOf(p.from)[isGun(p.def) ? 'hits' : 'struck']++;
       }
     }
     return landing(p, () => shotStruck.call(this, p, k, x0, y0, z0));
@@ -122,7 +124,7 @@ export function countPilots(mode) {
     if (!m) hits.set(u, (m = new Map()));
     const own = ours(by) ? this.time : (m.get(from.player.id)?.own ?? -Infinity);
     m.set(from.player.id, { by, own });
-    if (u.isFighter || !by) return damage.call(this, u, amount, o);
+    if (u.isFighter || u.sfGround || !by) return damage.call(this, u, amount, o); // (`damage` is to ships)
     // (a hit on a hardpoint is taken by the hardpoint, not the hull)
     const hp = o.hp && !u.sfNoHp ? o.hp.route || o.hp : null,
       left = () => Math.max(0, u.health) + Math.max(0, u.shield || 0) + (hp ? Math.max(0, hp.health || 0) : 0),
@@ -156,7 +158,7 @@ export function countPilots(mode) {
     const by = u.hitFrom,
       // (sfcrash.js crash sets this just before the craft is lost)
       crashed = u.fstate?.crashSafeUntil === w.time + CRASH.safe;
-    of(u.player).T.deaths[crashed ? 'crash' : by ? (by.isFighter ? 'craft' : 'ship') : outside(u) ? 'out' : 'other']++;
+    of(u.player).T.deaths[crashed ? 'crash' : by ? (by.isFighter ? 'craft' : by.sfGround ? 'gun' : 'ship') : outside(u) ? 'out' : 'other']++;
     craftOf(u).deaths++;
   };
   const outside = u => u.x <= w.min.x || u.x >= w.max.x || u.y <= w.min.y || u.y >= w.max.y;
