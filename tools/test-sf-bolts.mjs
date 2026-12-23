@@ -30,3 +30,15 @@ assert.ok(!b.mesh.visible, 'nothing to draw, nothing drawn');
 const gpu = fs.readFileSync(new URL('../public/js/gpu/programs-sf.js', import.meta.url), 'utf8');
 assert.ok(gpu.includes(`'${b.mesh.material.name}'`), 'the bolts have a WebGPU twin');
 console.log('sf bolts ok');
+
+// a mod's fighter laser too thin to see is drawn with ours; a wider one, and anything but a laser, keeps its model
+{
+  const { SHIP_FLASH, threadBolt } = await import('../public/js/game/sfbolts.js');
+  const look = half => ({ core: [{ half: 60 }, { half }] }),
+    type = (name, scale) => ({ name, _shotModel: { scale } });
+  assert.equal(threadBolt(type('Proj_Ship_Fighter_Laser_Cannon_Red', 0.015), look(14)), true);
+  assert.equal(threadBolt(type('Proj_Ship_Laser_Light_R', 1), look(0.9)), false);
+  assert.equal(threadBolt(type('Proj_Ship_Ion_Cannon_Fighter', 0.015), look(14)), false);
+  assert.equal(threadBolt(type('Proj_Ship_Laser_Flash_Only', 1), { core: [] }), false, 'a model that is only a flash');
+  assert.ok(SHIP_FLASH.test('P_GROUNDFLASH_RED') && SHIP_FLASH.test('P_TURBOFLASH_ION') && !SHIP_FLASH.test('p_laser_light_r'));
+}

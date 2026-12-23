@@ -94,16 +94,16 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
 
   // Shot p with no model of its own (sfbolts.js); `inv` is one over its speed. The pilot's own (`own`) are as long as
   // sfflightfx.js has them, near the gun and past it.
-  sfShot(p, inv, own) {
+  sfShot(p, inv, own, width = p.width, length = p.length) {
     const dx = p.vx * inv,
       dy = p.vy * inv,
       dz = p.vz * inv,
-      half = p.length / 2;
+      half = length / 2;
     if (own) {
-      const near = nearBolt(p.length, p.width, p.age, p.flown, _near);
+      const near = nearBolt(length, width, p.age, p.flown, _near);
       _shape[0] = near.width;
       _shape[1] = near.length;
-    } else boltShape(p.width, p.length, isDart(p.def), p.speed, p.flown, _shape);
+    } else boltShape(width, length, isDart(p.def), p.speed, p.flown, _shape);
     this.sfFx.bolts.add(p.x + dx * half, p.y + dy * half, p.z + dz * half, dx, dy, dz, _shape[0], _shape[1], isIon(p.def) ? ION : shotLight(p) || boltTint(p.def, p.r, p.g, p.b), isIon(p.def) ? p.age * 3 : null);
   },
   // The same for a shot sent only to be seen (sffarbolts.js), `age` seconds from its gun.

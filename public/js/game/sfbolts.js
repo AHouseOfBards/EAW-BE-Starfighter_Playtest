@@ -8,6 +8,18 @@ import * as THREE from 'three';
 const DART = { wide: 0.4, long: 6 }, // a turbolaser or ion cannon
   BEAM = { wide: 0.95, long: 12 }; // a laser cannon
 const STREAK = 0.035; // and as much longer as it flies in this time (s)
+// A shot model's bright core less than this many units from its middle to its edge is a thread that no pilot can see: Thrawn's Revenge
+// and Fall of the Republic draw their fighters' lasers 0.3 wide, where other mods' are 1.4 and more.
+const THREAD = 0.4;
+export function threadBolt(type, look) {
+  return (type._sfThread ??= look.core.length > 0 && /LASER/i.test(type.name) && Math.min(...look.core.map(p => p.half)) * type._shotModel.scale < THREAD);
+}
+// (such a shot has no size in its data, and the engine's own for one is far wider than the base game's fighter bolts)
+export const THREAD_WIDE = 0.25,
+  THREAD_LONG = 0.45;
+// The muzzle flashes those two mods give a fighter's gun as well as a turbolaser: light over many lengths of a fighter.
+export const SHIP_FLASH = /_(GROUND|TURBO)FLASH/i;
+
 export const ION = [0.2, 0.5, 1];
 
 // How shot `W` wide and `L` long is drawn: [half width, length], `flown` units from its gun at `speed` (its tail never
