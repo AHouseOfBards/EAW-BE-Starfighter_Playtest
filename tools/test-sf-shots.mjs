@@ -161,7 +161,18 @@ assert.equal(openingBeats({ units: [], time: 0 }, mode, T[0], 15), null, 'no fle
     }
     const beats = openingBeats(w, mode, T[0], 20);
     fills(beats, 20);
-    assert(beats[0].plan({ dur: beats[0].dur, aspect: 1.78, rand }), 'a first shot of it');
+    const first = beats[0].plan({ dur: beats[0].dur, aspect: 1.78, rand });
+    assert(first, 'a first shot of it');
+    // (a slow ship moves a long way in its shot: the camera must not whip round as it goes by)
+    let was = null;
+    for (let t = 0; t <= first.dur; t += 0.25) {
+      const { eye, look } = moveAt(first, t, placeIn(first.unit, t, 0)),
+        d = look.map((q, k) => q - eye[k]),
+        l = Math.hypot(...d),
+        dir = d.map(q => q / l);
+      if (was) assert(Math.acos(Math.min(1, dir[0] * was[0] + dir[1] * was[1] + dir[2] * was[2])) / 0.25 < 0.9, `${first.family}: a steady view at ${t} s`);
+      was = dir;
+    }
     // leaving: the portal is where it would be if the ship left now
     const v = Object.assign(ship(0, 0, 0), { world: w }),
       alone = { ...w, units: [v] },

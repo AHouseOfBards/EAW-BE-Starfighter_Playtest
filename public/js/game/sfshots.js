@@ -325,6 +325,7 @@ function hides(e, q, p, b) {
 }
 
 const STEPS = [0, 0.3, 0.65, 1];
+const SWING = 0.26; // the fastest the camera may turn without losing favour (radians a second)
 const _q = {},
   _v = {};
 
@@ -361,11 +362,12 @@ export function judge(world, shot, all, aspect = 16 / 9, sun = null) {
     b = boxOf(u, mode),
     from = shownIn(u, now);
   let score = 0,
-    n = 0;
+    n = 0,
+    was = null;
   // (at a portal the camera stands still by where the ship will rest, and the ship comes through to it)
   const way = travelOf(u),
     gate = way.gate && (arriving(u) || u.hyper?.out || shot.leaves) ? way.gate : null;
-  if (gate && arriving(u)) shot.ride = false;
+  if (gate && arriving(u) && !shot.craft) shot.ride = false;
   if (!shot.ride) shot.base = placeIn(u, gate ? (arriving(u) ? 99 : 0) : from + 0.4, now);
   for (let i = 0; i < STEPS.length; i++) {
     const t = shot.dur * STEPS[i],
@@ -378,6 +380,11 @@ export function judge(world, shot, all, aspect = 16 / 9, sun = null) {
       see = view(e, cam.look, lens(cam.fov, aspect), aspect),
       parts = [0, 0.7, -0.7].map(f => spot(p, p.h, [f, 0, b.z0 / b.A], b.A));
     if (e[2] < floorAt(world, e[0], e[1])) return -Infinity;
+    // (a view that swings round fast, as when a ship goes by close overhead, is hard to follow)
+    const aim = cam.look.map((q, k) => q - e[k]),
+      far = Math.hypot(...aim) || 1;
+    if (was) score -= Math.max(0, Math.acos(clamp((aim[0] * was[0] + aim[1] * was[1] + aim[2] * was[2]) / far, -1, 1)) / ((STEPS[i] - STEPS[i - 1]) * shot.dur) - SWING) * 10;
+    was = aim.map(q => q / far);
     if (gate && (e[0] - gate.x) * gate.nx + (e[1] - gate.y) * gate.ny < b.A * 0.2) return -Infinity;
     for (const o of all) {
       const at = o.at[i];
