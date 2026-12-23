@@ -49,6 +49,7 @@ const { sfOrdnanceSound, sfShipSound, sfGunSound, sfSound } = await import('../p
 const { fireSound, weaponFireSound } = await import('../public/js/game/weaponswap.js');
 const { fetchBinary } = await import('../public/js/vfs.js');
 const { SND } = await import('../public/js/game/sfflightfeel.js');
+const { isGun } = await import('../public/js/game/sfheat.js');
 const { sfIonOnly } = await import('../public/js/game/sfdefs.js');
 
 const factions = GAME === 'base' ? ['Rebel', 'Empire', 'Underworld'] : Object.keys(F.SF_SOURCES[GAME].factions);
@@ -118,8 +119,10 @@ for (const k of keys) {
       checked.add(u.type.name);
       const guns = [u.weapon, ...(u.weapons || []), ...(u.hardpoints || []).filter(h => h.isWeapon)].filter(g => g?.proj && !/DUMMY|FACING/i.test(g.proj.name));
       for (const g of guns) {
-        const s = sfGunSound(weaponFireSound(u.type, g), g.proj);
-        if (!(await heard(s))) silent.push(`${u.type.name}: its ${g.proj.name} (${s || 'no sound'})`);
+        // (as the battle asks for it: a gun's in sfguns.js; a missile's or bomb's by the hardpoint's own sound on the host
+        // and by the craft's ordnance on a joined page or a battle thread's)
+        const asked = isGun(g.proj) ? [sfGunSound(weaponFireSound(u.type, g), g.proj)] : [sfShipSound(u.type, g), sfOrdnanceSound(u.type, g.proj, g)];
+        for (const s of asked) if (!(await heard(s))) silent.push(`${u.type.name}: its ${g.proj.name} (${s || 'no sound'})`);
       }
     }
     if (sfIonOnly(u)) {

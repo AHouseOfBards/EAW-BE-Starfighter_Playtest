@@ -284,6 +284,8 @@ const bigMap = await loadMap(dynamicName('large', 7));
   ps0.squad.direct.battlefront = true;
   ps0.squad.direct.throttle = 1;
   w.setPossessed(p0, lead.id);
+  lead.x = lead.y = 0; // (it has come in)
+  w.update(1 / 30);
   lead.x = w.max.x + 150;
   lead.y = 0;
   lead.heading = 0;

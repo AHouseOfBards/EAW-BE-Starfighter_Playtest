@@ -1928,6 +1928,8 @@ export const SF_SOURCES = {
       [/COVIE_FIGHTER_PLASMA|BANSHEE/i, 'Unit_Ion_Fire'],
       // (ships' guns the mod leaves silent, each heard as its nearest kin)
       [/STREAK_MISSILE/i, 'Unit_UNSC_MISSILE'],
+      // (its craft's own missiles and the Shortsword's cluster bombs)
+      [/MK208_CLUSTER|MEDUSA|ASGM10/i, 'Unit_UNSC_MISSILE_FIGHTER'],
       [/BULLET_BREAK/i, 'Unit_UNSC_BULLET_ONAGER'],
       [/PLASMA_LANCE/i, 'Unit_COVN_PBEAM'],
       [/^PROJ_UNSC_(ASWAC|M2056|110MM|120MM)/i, 'Unit_UNSC_Machinegun_Fighter']
