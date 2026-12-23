@@ -230,7 +230,8 @@ function placeHull(u, J, off, k) {
   o.scale.set(u.scale, u.scale * k, u.scale);
   o.position.set(u.x + J.fx * off, u.y + J.fy * off, u.z || 0);
   o.updateMatrix();
-  u.hyperOff = off !== 0;
+  // (render.js moves the effects on it, its engines' glow, as far)
+  u.hyperOff = off;
 }
 
 // The hull's own light, as the instance tint: a pale blue it is drawn toward, `a` of the way.

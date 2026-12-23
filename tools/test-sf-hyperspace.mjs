@@ -9,7 +9,7 @@ globalThis.removeEventListener ||= () => {};
 const { World, HYPER } = await import('../public/js/game/sim.js');
 const F = await import('../public/js/game/sfhyperfx.js');
 const { hyperVoice } = await import('../public/js/game/sfvoice.js');
-const { clientMethods } = await import('../public/js/game/sfnetclient.js');
+const { clientMethods, COPY_RUNS } = await import('../public/js/game/sfnetclient.js');
 
 const DT = 1 / 30,
   LENGTHS = [22, 60, 250, 1180, 2688, 9000, 31920],
@@ -180,6 +180,7 @@ for (const length of LENGTHS) {
 }
 
 // --- a joined page: the host's jump, told of at any point of it, is drawn and heard the same
+for (const k of ['updateHyper', 'hyperSound', 'leaveMap', 'audible']) assert.ok(COPY_RUNS.has(k), `${k} runs on a joined page`);
 for (const out of [false, true])
   for (const joined of [0, 20, 36, 42, 60, 100]) {
     const H = makeWorld(),
