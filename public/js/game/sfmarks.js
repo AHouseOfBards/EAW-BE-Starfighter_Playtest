@@ -24,6 +24,7 @@ export const SHIP_MARKS = {
   sfIonOnly: [SENT, "a craft's only guns are ion cannons, worked out when first asked (sfdefs.js)"],
   sfIonAt: [SENT, 'when ion fire last caught a craft, and until when it cannot be ioned again (sfIonSafe)'],
   sfIonSafe: [SENT],
+  sfStormed: [SENT, "an ion storm has a craft's shields knocked out: they take no hits, and the dials show none (its shield keeps its value)"],
   sfSelfHealed: [SENT, 'how much hull a Hero has healed on itself (at most half its hull)'],
   sfHeroOn: [SENT, "a Hero's abilities that are on, or were just let go: each its kind, look, when it began and ends, whom it is on and where it was let go (sfheroabilities.js, drawn by sfherofx.js)"],
   sfFlier: [SENT, "the name of the person flying it (its teammates' HUDs show it above the craft)"],

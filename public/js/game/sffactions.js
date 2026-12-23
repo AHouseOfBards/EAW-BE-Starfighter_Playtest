@@ -1926,6 +1926,12 @@ export const SF_SOURCES = {
     // and the Sabre its attack call): sfvoice.js sfGunSound, first match by projectile name
     gunSounds: [
       [/COVIE_FIGHTER_PLASMA|BANSHEE/i, 'Unit_Ion_Fire'],
+      // (ships' guns the mod leaves silent, each heard as its nearest kin)
+      [/STREAK_MISSILE/i, 'Unit_UNSC_MISSILE'],
+      // (its craft's own missiles and the Shortsword's cluster bombs)
+      [/MK208_CLUSTER|MEDUSA|ASGM10/i, 'Unit_UNSC_MISSILE_FIGHTER'],
+      [/BULLET_BREAK/i, 'Unit_UNSC_BULLET_ONAGER'],
+      [/PLASMA_LANCE/i, 'Unit_COVN_PBEAM'],
       [/^PROJ_UNSC_(ASWAC|M2056|110MM|120MM)/i, 'Unit_UNSC_Machinegun_Fighter']
     ],
     // skies: the mod's own nebulae, one to a map (sfscenery.js sfSky): most of its maps have plain dark stars.
@@ -1953,7 +1959,7 @@ export const SF_SOURCES = {
     // craftLooks: a craft's hull tone and engine color, by model file (sfcraftlook.js). The Sabre's pale plates are lit
     // to plain white by these maps: Reach's is dark gunmetal.
     craftLooks: [
-      [/UNSC_SABRE/i, { tone: 0.16, glow: 0, engine: [1, 0.6, 0.28] }],
+      [/UNSC_SABRE/i, { tone: 0.16, fill: 0.3, glow: 0, engine: [1, 0.6, 0.28] }],
       [/UNSC_(SHORTSWORD|LONGSWORD)/i, { tone: 0.55, glow: 0.3, engine: [1, 0.6, 0.28] }],
       [/^UNSC/i, { engine: [1, 0.6, 0.28] }],
       [/^COVN/i, { engine: [0.5, 0.42, 1] }]
@@ -1962,7 +1968,11 @@ export const SF_SOURCES = {
     // effects that fall behind a shot as fast as these modes fly it. The UNSC fires tracers, white-gold MAC shells that
     // light their whole path, and missiles on long pale trails; the Covenant fires violet plasma.
     shotStyles: [
-      [/^PROJ_UNSC_(ASWAC|M2056|110MM|120MM)/i, { color: [1, 0.55, 0.16], len: 46, width: 1.5, glow: 5, muzzle: { size: 9, secs: 0.06, color: [1, 0.6, 0.2] } }],
+      // The bullets: a white-hot thread in orange. The battle counts one shot for a burst of a fast gun, so those show
+      // several rounds to a shot (only seen). First the craft's own guns.
+      [/^PROJ_UNSC_M2056/i, { color: [1, 0.52, 0.14], tracer: { wide: 0.8, long: 26, rounds: 2, apart: 62, stray: 1.2 }, muzzle: { size: 7, secs: 0.05, color: [1, 0.6, 0.2] } }],
+      [/^PROJ_UNSC_ASWAC/i, { color: [1, 0.55, 0.16], tracer: { wide: 0.9, long: 20, rounds: 2, apart: 38, stray: 1.4 }, muzzle: { size: 8, secs: 0.05, color: [1, 0.6, 0.2] } }],
+      [/^PROJ_UNSC_(110MM|120MM)/i, { color: [1, 0.6, 0.2], tracer: { wide: 1.3, long: 34 }, muzzle: { size: 12, secs: 0.07, color: [1, 0.6, 0.2] } }],
       [/COVIE_FIGHTER_PLASMA/i, { color: [0.45, 0.3, 1], len: 46, width: 2.6, glow: 5 }],
       [/FUEL_?ROD/i, { color: [0.3, 1, 0.35], len: 0, width: 0, glow: 26, core: 9, trail: { secs: 0.7, width: 2.2, color: [0.2, 0.9, 0.3] } }],
       [/PLASMA_LANCE/i, { color: [0.75, 0.5, 1], len: 460, width: 26, glow: 46, core: 20, muzzle: { size: 110, secs: 0.12, color: [0.6, 0.35, 1] } }],
@@ -1975,9 +1985,12 @@ export const SF_SOURCES = {
       [/SHIVA|BIDENT/i, { color: [1, 0.8, 0.55], len: 0, width: 0, glow: 46, core: 18, trail: { secs: 2.6, width: 12, color: [0.72, 0.68, 0.85] } }],
       [/ARCHER_MISSILE|MEDUSA|ASGM/i, { color: [1, 0.75, 0.45], len: 0, width: 0, glow: 18, core: 7, trail: { secs: 1.3, width: 2.4, color: [0.7, 0.66, 0.85] } }],
       [/ARCHER|HOWLER|ARES|STREAK/i, { color: [1, 0.75, 0.45], len: 0, width: 0, glow: 26, core: 10, trail: { secs: 2.2, width: 7.5, color: [0.72, 0.66, 0.82] }, muzzle: { size: 50, secs: 0.2, color: [1, 0.7, 0.4] } }],
-      [/ONAGER|CASTOR|COIL|BULLET_BREAK/i, { color: [1, 0.8, 0.5], len: 360, width: 8, glow: 22, muzzle: { size: 50, secs: 0.1, color: [1, 0.72, 0.35] } }],
-      [/SPITFIRE|SENTRY/i, { color: [1, 0.66, 0.28], len: 170, width: 9.5, glow: 22, muzzle: { size: 60, secs: 0.12, color: [1, 0.62, 0.24] } }],
-      [/^PROJ_UNSC_/i, { color: [1, 0.5, 0.14], len: 130, width: 5.5, glow: 11, muzzle: { size: 26, secs: 0.06, color: [1, 0.6, 0.2] } }],
+      // (ships' guns: coilguns' slugs, naval guns' heavy single rounds, then the autocannons' and point defence's streams)
+      [/ONAGER|CASTOR|COIL|BULLET_BREAK/i, { color: [1, 0.74, 0.4], tracer: { wide: 7, long: 520 }, muzzle: { size: 50, secs: 0.1, color: [1, 0.72, 0.35] } }],
+      [/SPITFIRE|SENTRY/i, { color: [1, 0.6, 0.22], tracer: { wide: 7, long: 240 }, muzzle: { size: 60, secs: 0.12, color: [1, 0.62, 0.24] } }],
+      [/BULLET_DECK|M910/i, { color: [1, 0.55, 0.17], tracer: { wide: 3.8, long: 74, rounds: 5, apart: 150, stray: 5 }, muzzle: { size: 30, secs: 0.05, color: [1, 0.6, 0.2] } }],
+      [/GUARDHOUSE/i, { color: [1, 0.58, 0.2], tracer: { wide: 4.2, long: 78, rounds: 3, apart: 160, stray: 5 }, muzzle: { size: 32, secs: 0.05, color: [1, 0.6, 0.2] } }],
+      [/^PROJ_UNSC_/i, { color: [1, 0.5, 0.14], tracer: { wide: 3.2, long: 36, rounds: 3, apart: 78, stray: 4 }, muzzle: { size: 22, secs: 0.05, color: [1, 0.6, 0.2] } }],
       // (what these modes give a craft that has no missile of its own: each side's as its own are)
       [
         /PROTON_TORPEDO_LIGHT|CONCUSSION_MISSILE/i,
@@ -1995,7 +2008,7 @@ export const SF_SOURCES = {
       [/COVIE_PLASMA/i, { size: 80, secs: 0.3, color: [0.5, 0.35, 1] }],
       [/DAMAGE_SPACE_COVIE/i, { size: 60, secs: 0.16, color: [0.65, 0.4, 1] }],
       [/EXPLOSION_MISSILE|EXPLOSION_LAND/i, { size: 80, secs: 0.3, color: [1, 0.62, 0.25] }],
-      [/UNSC_BULLET|SMALL_DAMAGE/i, { size: 26, secs: 0.12, color: [1, 0.65, 0.3] }]
+      [/UNSC_BULLET|SMALL_DAMAGE/i, { size: 12, secs: 0.16, color: [1, 0.62, 0.26], sparks: 24 }]
     ],
     speedScale: 0.4,
     modelMetres: 2,
