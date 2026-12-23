@@ -42,12 +42,14 @@ const _at = { x: 0, y: 0, z: 0 };
 export const DS_TICKETS = 56;
 export const DS_STATION_TICKETS = 58;
 // Factions whose raids need other numbers than the shared ones, by who attacks: one row a faction, one field a number
-// (a raid's tickets, `intercept`, or `stationGuns`: gunsScale against a Starbase, for a faction whose enemy's has far more
-// guns than its own). Any field or faction left out has the shared number.
+// (a raid's tickets, `intercept`, or `stationGuns` and `flagshipGuns`: gunsScale against a Starbase and a Flagship, for a
+// faction whose enemy's has far more guns than its own, or far fewer; and `strike`, any of the strike's shares, for one
+// whose bombers mostly get shot down on the way). Any field or faction left out has the shared number.
 export const DS_ATTACKERS = {
-  REBELLION: { tickets: 28, stationTickets: 50, convoyTickets: 42 },
+  // (an Empire Flagship's guns shot down less than one craft a raid at DS_GUNS_SCALE)
+  REBELLION: { tickets: 30, stationTickets: 55, convoyTickets: 42, flagshipGuns: 0.9 },
   // (its bombers fly with no shields: at DS_INTERCEPT, near half were lost on the way in. A person's takes 1 as well.)
-  EMPIRE: { tickets: 44, stationTickets: 64, convoyTickets: 74, intercept: 1 }
+  EMPIRE: { tickets: 34, stationTickets: 70, convoyTickets: 68, intercept: 1 }
 };
 export const DS_PHASE_BONUS = 10;
 export const DS_MISS = 15;
@@ -156,11 +158,10 @@ export const DS_ESCORT_GUNS = 0.2;
 const DS_MOD = {
   '1125571106': {
     tickets: 74,
-    stationTickets: 82,
+    stationTickets: 78,
     convoyTickets: 135,
     attackers: {
-      EMPIRE: { stationTickets: 58 },
-      NEWREPUBLIC: { stationTickets: 105 }
+      NEWREPUBLIC: { tickets: 70 }
     },
     gunsScale: 0.28,
     escortGuns: 0.11,
@@ -170,10 +171,10 @@ const DS_MOD = {
   '1976399102': {
     tickets: 100,
     stationTickets: 86,
-    convoyTickets: 102,
+    convoyTickets: 104,
     attackers: {
-      CIS: { tickets: 118 },
-      REPUBLIC: { tickets: 80 }
+      CIS: { tickets: 112, stationTickets: 72 },
+      REPUBLIC: { tickets: 70, stationTickets: 97 }
     },
     gunsScale: 0.28,
     escortGuns: 0.11,
@@ -185,8 +186,8 @@ const DS_MOD = {
     stationTickets: 68,
     convoyTickets: 56,
     attackers: {
-      EMPIRE: { tickets: 46, stationTickets: 50 },
-      REBELLION: { tickets: 88, stationTickets: 86, intercept: 1 }
+      EMPIRE: { tickets: 40, stationTickets: 49, convoyTickets: 50 },
+      REBELLION: { tickets: 88, stationTickets: 83, convoyTickets: 100, intercept: 1, strike: { systems: 0.78, capital: 0.64 } }
     },
     gunsScale: 0.25,
     escortGuns: 0.14,
@@ -198,8 +199,8 @@ const DS_MOD = {
     stationTickets: 53,
     convoyTickets: 44,
     attackers: {
-      EMPIRE: { tickets: 47, convoyTickets: 30 },
-      REBELLION: { tickets: 60, convoyTickets: 58, intercept: 1, stationGuns: 0.065 }
+      EMPIRE: { tickets: 55, stationTickets: 43, convoyTickets: 30 },
+      REBELLION: { tickets: 57, stationTickets: 80, convoyTickets: 62, intercept: 1, stationGuns: 0.065 }
     },
     gunsScale: 0.26,
     escortGuns: 0.12,
@@ -207,12 +208,12 @@ const DS_MOD = {
     strike: { cruiser: 0.78, escort: 1.35, transport: 1.4, systems: 0.65, stationSystems: 1.15, capital: 0.62, station: 1.35 }
   },
   '1397421866': {
-    tickets: 108,
+    tickets: 88,
     stationTickets: 90,
     convoyTickets: 98,
     attackers: {
-      EMPIRE: { tickets: 90, convoyTickets: 118, intercept: 1 },
-      REBELLION: { tickets: 125, convoyTickets: 80, stationGuns: 0.08 }
+      EMPIRE: { tickets: 94, stationTickets: 80, convoyTickets: 118, intercept: 1 },
+      REBELLION: { tickets: 80, convoyTickets: 80, stationGuns: 0.08 }
     },
     gunsScale: 0.3,
     escortGuns: 0.12,
@@ -221,12 +222,12 @@ const DS_MOD = {
   },
   // Humanity's Retaliation: its Starbases and Covenant convoy (warships, not freighters) carry many guns
   '1886416517': {
-    tickets: 33,
-    stationTickets: 32,
+    tickets: 27,
+    stationTickets: 33,
     convoyTickets: 80,
     attackers: {
-      COVENANT: { convoyTickets: 51 },
-      UNSC: { convoyTickets: 112, intercept: 1, stationGuns: 0.05 }
+      COVENANT: { tickets: 22, convoyTickets: 56 },
+      UNSC: { stationTickets: 19, convoyTickets: 111, intercept: 1, stationGuns: 0.05 }
     },
     gunsScale: 0.15,
     escortGuns: 0.1,
@@ -252,6 +253,8 @@ function dsFor(atk, field) {
   const tune = dsTune();
   return tune.attackers?.[atk?.fleet?.identity]?.[field] ?? tune[field];
 }
+// The fields that can set a faction's own `gunsScale`, by raid (a convoy has none).
+const DS_GUNS_FIELD = { capital: 'flagshipGuns', station: 'stationGuns' };
 // The tickets side `atk` starts a raid with.
 function dsMaxTickets(variant, atk, def) {
   // (a raid on a base has its own, by both sides)
@@ -882,7 +885,7 @@ export const deepStrikeMethods = {
     if (target.isFighter && from.sfGround) return RAID.guns;
     if (target.isFighter && from.sfCruiser && this.variant === 'convoy') return tune.escortGuns * dsFlakFalloff(from, target);
     if (target.isFighter) {
-      const guns = (this.variant === 'station' && dsFor(atk, 'stationGuns')) || tune.gunsScale;
+      const guns = dsFor(atk, DS_GUNS_FIELD[this.variant]) ?? tune.gunsScale;
       return (def && (from === def.target || from.sfCruiser || from.sfTransport) ? guns : 1) * dsFlakFalloff(from, target);
     }
     if (!def || !(target === def.target || target.sfCruiser || target.sfTransport || target.sfGround)) return 1;
@@ -933,7 +936,7 @@ export const deepStrikeMethods = {
     const hp = opts.hp && opts.hp.unit === target && !target.sfNoHp ? opts.hp.route : null,
       part = hp?.destroyable ? hp : null;
     if (part && !part.alive) return 0;
-    const strike = dsTune().strike;
+    const strike = { ...dsTune().strike, ...dsTune().attackers?.[this.deepStrikeSides().atk?.fleet?.identity]?.strike };
     let pool = part ? target.hardpoints.reduce((n, h) => n + (h.destroyable ? h.maxHealth : 0), 0) : target.maxHealth,
       share = target.sfGround ? RAID.stages[target.sfGround].strike : target.sfTransport ? strike.transport : target.sfCruiser ? (this.variant === 'convoy' ? strike.escort : strike.cruiser) : strike[this.variant];
     if (systems) {
