@@ -837,7 +837,7 @@ export class StarfighterMode {
       if (atkPlayer) this.awardBP(atkPlayer, 250, 'TRANSPORT DESTROYED');
       this.noteKill(u, atkPlayer, 0);
     } else if (u.sfRole === 'frigate') {
-      if (atkPlayer) this.awardBP(atkPlayer, 250, 'FRIGATE DESTROYED');
+      if (atkPlayer) this.awardBP(atkPlayer, 250, u.sfCruiser ? 'CRUISER DESTROYED' : 'FRIGATE DESTROYED');
       this.noteKill(u, atkPlayer, 0);
       this.shiftMorale(atkSt.index, 18);
       this.checkFleetBattleTierAdvance(vicSt, atkSt);

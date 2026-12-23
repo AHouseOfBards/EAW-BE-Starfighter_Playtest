@@ -168,7 +168,7 @@ export const DIFFICULTY = {
     missileMinGap: 5.5,
     playerMissileTaken: 1, // (player protection is Easy's alone: 2026-11-30)
     playerHullTaken: 1,
-    playerRegen: 1.2,
+    playerRegen: 1,
     commandEvery: 4,
     reinforce: 1,
     huntStrays: 0.5,

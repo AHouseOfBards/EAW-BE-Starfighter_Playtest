@@ -47,9 +47,9 @@ export const DS_STATION_TICKETS = 58;
 // whose bombers mostly get shot down on the way). Any field or faction left out has the shared number.
 export const DS_ATTACKERS = {
   // (an Empire Flagship's guns shot down less than one craft a raid at DS_GUNS_SCALE)
-  REBELLION: { tickets: 30, stationTickets: 50, convoyTickets: 42, flagshipGuns: 0.9 },
+  REBELLION: { tickets: 30, stationTickets: 45, convoyTickets: 42, flagshipGuns: 0.9 },
   // (its bombers fly with no shields: at DS_INTERCEPT, near half were lost on the way in. A person's takes 1 as well.)
-  EMPIRE: { tickets: 34, stationTickets: 59, convoyTickets: 68, intercept: 1 }
+  EMPIRE: { tickets: 34, stationTickets: 53, convoyTickets: 68, intercept: 1 }
 };
 export const DS_PHASE_BONUS = 10;
 export const DS_MISS = 15;
@@ -159,10 +159,10 @@ const DS_MOD = {
   '1125571106': {
     tickets: 74,
     stationTickets: 78,
-    convoyTickets: 125,
+    convoyTickets: 112,
     attackers: {
       NEWREPUBLIC: { tickets: 70 },
-      EMPIRE: { stationTickets: 84 }
+      EMPIRE: { stationTickets: 76 }
     },
     gunsScale: 0.28,
     escortGuns: 0.11,
@@ -174,8 +174,8 @@ const DS_MOD = {
     stationTickets: 86,
     convoyTickets: 104,
     attackers: {
-      CIS: { tickets: 95, stationTickets: 82 },
-      REPUBLIC: { tickets: 70, stationTickets: 88, convoyTickets: 100 }
+      CIS: { tickets: 95, stationTickets: 74 },
+      REPUBLIC: { tickets: 70, stationTickets: 79, convoyTickets: 100 }
     },
     gunsScale: 0.28,
     escortGuns: 0.11,
@@ -188,7 +188,7 @@ const DS_MOD = {
     convoyTickets: 56,
     attackers: {
       EMPIRE: { tickets: 34, stationTickets: 47, convoyTickets: 50 },
-      REBELLION: { tickets: 72, stationTickets: 83, convoyTickets: 100, intercept: 1, strike: { systems: 0.78, capital: 0.64 } }
+      REBELLION: { tickets: 65, stationTickets: 83, convoyTickets: 100, intercept: 1, strike: { systems: 0.78, capital: 0.64 } }
     },
     gunsScale: 0.25,
     escortGuns: 0.14,
@@ -200,7 +200,7 @@ const DS_MOD = {
     stationTickets: 53,
     convoyTickets: 44,
     attackers: {
-      EMPIRE: { tickets: 50, stationTickets: 43, convoyTickets: 30 },
+      EMPIRE: { tickets: 45, stationTickets: 43, convoyTickets: 30 },
       REBELLION: { tickets: 57, stationTickets: 80, convoyTickets: 68, intercept: 1, stationGuns: 0.065 }
     },
     gunsScale: 0.26,
@@ -227,7 +227,7 @@ const DS_MOD = {
     stationTickets: 36,
     convoyTickets: 80,
     attackers: {
-      COVENANT: { stationTickets: 57, convoyTickets: 56, flagshipGuns: 0.28 },
+      COVENANT: { stationTickets: 52, convoyTickets: 56, flagshipGuns: 0.28 },
       UNSC: { convoyTickets: 111, intercept: 1, stationGuns: 0.085, strike: { station: 0.33 } }
     },
     gunsScale: 0.15,
