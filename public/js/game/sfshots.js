@@ -404,12 +404,17 @@ export function judge(world, shot, all, aspect = 16 / 9) {
       score -= 4;
       continue;
     }
-    if (shot.cut) continue; // (a shot past it at another ship: only part of it is in the picture)
     const cx = clamp(x0, -1, 1),
       cX = clamp(x1, -1, 1),
       cy = clamp(y0, -1, 1),
-      cY = clamp(y1, -1, 1),
-      size = Math.max((cX - cx) / 2, (cY - cy) / 2),
+      cY = clamp(y1, -1, 1);
+    if (shot.cut) {
+      // (a shot past it at another ship: it takes up a third of the picture at most, and does not cover the other)
+      score -= Math.max(0, ((cX - cx) * (cY - cy)) / 4 - 0.3) * 5;
+      if (to && hides(e, [to.x, to.y, to.z], p, b)) score -= 2.5;
+      continue;
+    }
+    const size = Math.max((cX - cx) / 2, (cY - cy) / 2),
       want = shot.craft ? 0.24 : 0.5;
     score -= Math.max(0, want - size) * 4 + Math.max(0, Math.hypot((cx + cX) / 2, (cy + cY) / 2) - 0.35) * 2;
     if (ahead === 8 && x1 - x0 < 2.2) score += 0.3; // (all of it in the picture)
@@ -542,6 +547,13 @@ function firstOf(tries) {
   return null;
 }
 
+// A shot of one of these kinds, tried in any order, those shown lately last: whichever is first to give a good one.
+function anyOf(world, u, kinds, o) {
+  const rand = o.rand || Math.random,
+    order = kinds.map(k => ({ k, n: rand() + (o.avoid?.has(k) ? 1 : 0) })).sort((a, b) => a.n - b.n);
+  return firstOf(order.map(q => () => planShot(world, u, [q.k], { ...o, least: -0.8 })));
+}
+
 // Each beat's length, from its start to the next one's (the last to `end`).
 function timed(beats, end) {
   beats.sort((a, b) => a.at - b.at);
@@ -571,7 +583,7 @@ export function openingBeats(world, mode, team, dur, commands = []) {
   // (a ship that comes in slowly is watched until most of it is through)
   const way = travelOf(mode, first),
     t1 = way.slow ? clamp(seenIn(first) + (way.done - way.shown) * 0.8, 3.4, 8) : clamp(seenIn(first) + 3.1, 3.4, 5.4);
-  add('first', 0, 'ours', o => firstOf([() => planShot(world, first, ['headon', 'past', 'over'], o), () => planShot(world, first, ['rise', 'tele'], o)]));
+  add('first', 0, 'ours', o => firstOf([() => anyOf(world, first, ['headon', 'past', 'over'], o), () => planShot(world, first, ['headon', 'past', 'over'], o), () => planShot(world, first, ['rise', 'tele'], o)]));
   // (the command ships' beats, and the starfighters', are worked back from the end)
   const last = Math.max(t1 + 2.6, dur - 2.8),
     beats = [own.find(isCommand), foe.find(isCommand)].filter(Boolean).map(u => ({ u, in: seenIn(u) })).sort((a, b) => a.in - b.in),
@@ -584,7 +596,7 @@ export function openingBeats(world, mode, team, dur, commands = []) {
     if (!list.length) return null;
     // the biggest about to come in, close, with the others beyond it
     const next = due.filter(u => seenIn(u, world.time) > 0.25 && seenIn(u, world.time) < 1.7).sort(bySize).slice(0, 3);
-    const one = firstOf(next.map(u => () => planShot(world, u, ['past', 'headon', 'rise'], { ...o, least: -1 })));
+    const one = firstOf(next.map(u => () => anyOf(world, u, ['past', 'headon', 'rise', 'tele'], o)));
     if (one) return one;
     // the ships coming in nearest to one another
     const near = list.map(u => list.filter(q => gap(rest(q), rest(u)) < 5500)).sort((a, b) => b.length - a.length)[0].slice(0, 5),
