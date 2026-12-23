@@ -41,10 +41,11 @@ const _at = { x: 0, y: 0, z: 0 };
 export const DS_TICKETS = 56;
 export const DS_STATION_TICKETS = 58;
 // Factions whose raids need other numbers than the shared ones, by who attacks: one row a faction, one field a number
-// (a raid's tickets, `intercept`, or `stationGuns`: gunsScale against a Starbase, for a faction whose enemy's has far more
-// guns than its own). Any field or faction left out has the shared number.
+// (a raid's tickets, `intercept`, or `stationGuns` and `flagshipGuns`: gunsScale against a Starbase and a Flagship, for a
+// faction whose enemy's has far more guns than its own, or far fewer). Any field or faction left out has the shared number.
 export const DS_ATTACKERS = {
-  REBELLION: { tickets: 28, stationTickets: 50, convoyTickets: 42 },
+  // (an Empire Flagship's guns shot down less than one craft a raid at DS_GUNS_SCALE)
+  REBELLION: { tickets: 30, stationTickets: 50, convoyTickets: 42, flagshipGuns: 0.9 },
   // (its bombers fly with no shields: at DS_INTERCEPT, near half were lost on the way in. A person's takes 1 as well.)
   EMPIRE: { tickets: 44, stationTickets: 64, convoyTickets: 74, intercept: 1 }
 };
@@ -251,6 +252,8 @@ function dsFor(atk, field) {
   const tune = dsTune();
   return tune.attackers?.[atk?.fleet?.identity]?.[field] ?? tune[field];
 }
+// The fields that can set a faction's own `gunsScale`, by raid (a convoy has none).
+const DS_GUNS_FIELD = { capital: 'flagshipGuns', station: 'stationGuns' };
 // The tickets side `atk` starts a raid with.
 const dsMaxTickets = (variant, atk) => dsFor(atk, variant === 'station' ? 'stationTickets' : variant === 'convoy' ? 'convoyTickets' : 'tickets');
 // The convoy's course bends no more than lets ships on the inside of a turn close up by this share of their spacing.
@@ -864,7 +867,7 @@ export const deepStrikeMethods = {
     if (target.isFighter && from.isFighter) return this.variant === 'convoy' && target.sfLoad !== undefined ? dsFor(atk, 'intercept') : 1;
     if (target.isFighter && from.sfCruiser && this.variant === 'convoy') return tune.escortGuns * dsFlakFalloff(from, target);
     if (target.isFighter) {
-      const guns = (this.variant === 'station' && dsFor(atk, 'stationGuns')) || tune.gunsScale;
+      const guns = dsFor(atk, DS_GUNS_FIELD[this.variant]) ?? tune.gunsScale;
       return (def && (from === def.target || from.sfCruiser || from.sfTransport) ? guns : 1) * dsFlakFalloff(from, target);
     }
     if (!def || !(target === def.target || target.sfCruiser || target.sfTransport)) return 1;
