@@ -17,13 +17,12 @@ const DEG = Math.PI / 180;
 const CHUNK = 32; // (grid cells to a side of one piece of the ground)
 // How far off the ground starts to fade into the haze, and is all haze (units).
 const HAZE = [2500, 19000];
-// Props are drawn in tiles this wide, out to a distance by how tall they are.
-const TILE = 1600,
-  SEEN = [
-    [12, 2200],
-    [40, 5200],
-    [1e9, 12000]
-  ];
+// Props are drawn out to a distance by how tall they are.
+const SEEN = [
+  [12, 2200],
+  [40, 5200],
+  [1e9, 12000]
+];
 
 // The ground's own material and which slot of it each texture layer has, from the land game's builder: given a patch of
 // two cells that names every layer the map uses.
@@ -203,21 +202,49 @@ async function skyOf(renderer, map, ticks) {
   }
 }
 
-// All that stands on the ground (sflandthings.js). Each kind's pieces in one tile of the map are drawn as one.
-async function propsOf(land) {
+// The triangles of geometry `g` that are left when all its corners in one of `n` steps along each side of its box are one
+// corner: a building's shape, with a fraction of its triangles, for far off.
+function simpler(g, n = [4, 4, 9]) {
+  const p = g.attributes.position,
+    b = g.boundingBox,
+    lo = b.min.toArray(),
+    size = b.max.clone().sub(b.min).toArray().map(v => v || 1),
+    first = new Map(),
+    seen = new Set(),
+    out = [];
+  const at = i => {
+    const k = [p.getX(i), p.getY(i), p.getZ(i)].reduce((s, v, a) => s * 32 + Math.round(((v - lo[a]) / size[a]) * n[a]), 0);
+    if (!first.has(k)) first.set(k, i);
+    return first.get(k);
+  };
+  for (let i = 0, m = g.index?.count ?? p.count; i < m; i += 3) {
+    const t = [0, 1, 2].map(k => at(g.index ? g.index.getX(i + k) : i + k)),
+      key = [...t].sort((x, y) => x - y).join();
+    if (t[0] === t[1] || t[1] === t[2] || t[0] === t[2] || seen.has(key)) continue;
+    seen.add(key);
+    out.push(...t);
+  }
+  return new THREE.BufferAttribute(new Uint16Array(out), 1);
+}
+
+// All that stands on the ground (sflandthings.js), or `things` of it. Each kind's pieces in one tile of the map, `TILE`
+// wide, are drawn as one, as far as `reach` or else by how tall they are.
+async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) {
+  const plain = reach > 0;
   const group = new THREE.Group(),
     tiles = new Map(),
     m = new THREE.Matrix4(),
     models = new Map();
-  for (const o of land.things.list) {
+  for (const o of things) {
     // (one that moves is drawn by itself: sflanddress.js)
     if (o.moves) continue;
     if (!models.has(o.file)) models.set(o.file, await loadModel(o.file).catch(() => null));
     const inst = models.get(o.file);
     if (!inst) continue;
-    const key = `${o.file}|${o.scale}|${Math.floor(o.x / TILE)}|${Math.floor(o.y / TILE)}`;
+    const key = `${o.file}|${Math.floor(o.x / TILE)}|${Math.floor(o.y / TILE)}`;
     let t = tiles.get(key);
-    if (!t) tiles.set(key, (t = { inst, at: [], x: (Math.floor(o.x / TILE) + 0.5) * TILE, y: (Math.floor(o.y / TILE) + 0.5) * TILE, tall: 0, scale: o.scale }));
+    if (!t) tiles.set(key, (t = { inst, wide: TILE, at: [], x: (Math.floor(o.x / TILE) + 0.5) * TILE, y: (Math.floor(o.y / TILE) + 0.5) * TILE, tall: 0, scale: 0 }));
+    t.scale = Math.max(t.scale, o.scale);
     t.at.push(new THREE.Matrix4().fromArray(o.m));
   }
   let count = 0,
@@ -232,8 +259,9 @@ async function propsOf(land) {
       // (the model materials read a tint for each piece: none)
       const g = new THREE.BufferGeometry();
       for (const k in o.geometry.attributes) g.setAttribute(k, o.geometry.attributes[k]);
-      g.setIndex(o.geometry.index);
-      for (const p of o.geometry.groups) g.addGroup(p.start, p.count, p.materialIndex);
+      g.setIndex(plain ? simpler(o.geometry) : o.geometry.index);
+      if (!g.index?.count && plain) return;
+      if (!plain) for (const p of o.geometry.groups) g.addGroup(p.start, p.count, p.materialIndex);
       g.boundingBox = o.geometry.boundingBox;
       g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(t.at.length * 4), 4));
       const im = new THREE.InstancedMesh(g, o.material, t.at.length);
@@ -245,9 +273,9 @@ async function propsOf(land) {
       group.add(im);
       t.meshes.push(im);
       count++;
-      tris += ((o.geometry.index?.count || o.geometry.attributes.position.count) / 3) * t.at.length;
+      tris += ((g.index?.count || o.geometry.attributes.position.count) / 3) * t.at.length;
     });
-    t.far = SEEN.find(([tall]) => t.tall < tall)[1];
+    t.far = reach || SEEN.find(([tall]) => t.tall < tall)[1];
     list.push(t);
   }
   group.userData.tiles = list;
@@ -302,6 +330,9 @@ export async function layLandView(renderer, world) {
   await dress.ready();
   const props = await propsOf(land);
   root.add(props);
+  // (a city goes on past where anyone can fly)
+  const skyline = land.things.skyline.length ? await propsOf(land, land.things.skyline, 5000, 17000) : null;
+  if (skyline) root.add(skyline);
   await skyOf(renderer, land.source, ticks);
   land.picture = pictureOf(land);
   const shadows = new LandShadows(land, lighting.sunDir.value);
@@ -346,6 +377,7 @@ export async function layLandView(renderer, world) {
     world,
     root,
     props,
+    skyline,
     water,
     shadows,
     sunlight,
@@ -366,8 +398,8 @@ export async function layLandView(renderer, world) {
       material.uniforms.detail.value = 1;
       if (renderer.chase) renderer.chase.overLand = true;
       const eye = renderer.camera.position;
-      for (const t of props.userData.tiles) {
-        const d = Math.hypot(t.x - eye.x, t.y - eye.y) - TILE * 0.7,
+      for (const t of [...props.userData.tiles, ...(skyline?.userData.tiles || [])]) {
+        const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7,
           on = d < t.far;
         for (const o of t.meshes) o.visible = on;
       }

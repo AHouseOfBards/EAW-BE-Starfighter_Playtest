@@ -9,6 +9,8 @@
 //   its heights grow LAND.height times, the same, so hills keep their shape;
 //   what stands on it (sflandthings.js) keeps its own size, at its spread-out place.
 
+import { cityOf } from './sflandcity.js';
+
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const ease = t => t * t * (3 - 2 * t);
 export const SRC_CELL = 20; // (a land map's own grid: terrain.js CELL)
@@ -54,8 +56,18 @@ export const LAND_MAPS = [
   '_MP_LAND_ENDOR.TED',
   '_MP_LAND_KESSEL.TED',
   '_MP_LAND_MANDALORE.TED',
-  '_MP_LAND_CORELLIA.TED'
+  '_MP_LAND_CORELLIA.TED',
+  // (a city: sflandcity.js)
+  '_LAND_PLANET_MUUNILINST_01.TED',
+  // Thrawn's Revenge and Fall of the Republic
+  '_MP_LAND_HOTH_ECHO_BASE.TED',
+  '_MP_LAND_UKIO.TED',
+  '_MP_LAND_ALDHANI.TED',
+  '_MP_LAND_TR_MOORJA.TED',
+  '_MP_LAND_WISTRIL.TED'
 ];
+// The names of those whose own files have none: they are campaign maps.
+export const LAND_NAMES = { '_LAND_PLANET_MUUNILINST_01.TED': 'Muunilinst' };
 
 // Whether `setup` is a ground raid.
 export const wantsLand = setup => setup?.starfighterMode === 'deep_strike' && setup.sfOptions?.variant === 'ground';
@@ -114,8 +126,9 @@ export function makeLand(map, opts = {}) {
     d = map.playMax[1] - map.playMin[1],
     cx = (map.playMin[0] + map.playMax[0]) / 2,
     cy = (map.playMin[1] + map.playMax[1]) / 2,
-    halfX = (w * K) / 2,
-    halfY = (d * K) / 2;
+    // (a small city's battle goes on into the city past its edge)
+    halfX = Math.max(O.half || 0, (w * K) / 2),
+    halfY = Math.max(O.half || 0, (d * K) / 2);
   // heights are kept from the map's middling ground, so the battle lies about height 0 as one in space does
   const sorted = Float32Array.from(H).sort(),
     base = sorted[sorted.length >> 1];
@@ -167,7 +180,7 @@ export function makeLand(map, opts = {}) {
     let p = from(x, y, 0),
       h = sample(p.gx, p.gy);
     const far = past(x, y);
-    if (far > 0) {
+    if (far > 0 && !O.city) {
       const m = mixOf(x, y, far);
       if (m > 0) {
         const k = kindOf(x, y);
@@ -179,7 +192,7 @@ export function makeLand(map, opts = {}) {
       }
     }
     let z = (h - base) * KZ;
-    if (far > O.hillsFrom) {
+    if (far > O.hillsFrom && !O.city) {
       const up = ease(clamp((far - O.hillsFrom) / (O.hillsTo - O.hillsFrom), 0, 1)),
         // (ridges: noise folded about its middle, at three sizes)
         r = (1 - Math.abs(noise(x / 7000, y / 7000))) * 0.6 + (1 - Math.abs(noise(x / 2600 + 31, y / 2600))) * 0.28 + (1 - Math.abs(noise(x / 1100, y / 1100 + 57))) * 0.12;
@@ -191,7 +204,7 @@ export function makeLand(map, opts = {}) {
   const cellAt = (x, y) => {
     const far = past(x, y);
     let at = 0;
-    if (far > 0 && mixOf(x, y, far) > 0.5) at = kindOf(x, y) < 0.5 ? 1 : 2;
+    if (far > 0 && !O.city && mixOf(x, y, far) > 0.5) at = kindOf(x, y) < 0.5 ? 1 : 2;
     const p = from(x, y, at);
     return Math.round(mir(p.gy)) * n + Math.round(mir(p.gx));
   };
@@ -512,6 +525,11 @@ export function makeLand(map, opts = {}) {
 export async function layLand(map, file, load, startEnvironment, ready = null) {
   const src = map.terrain && map.file === file ? { ...map } : await load(file);
   startEnvironment(src);
+  const name = LAND_NAMES[file.toUpperCase()];
+  if (name) {
+    src.planet = name;
+    src.textId = 'SF_LAND_' + name.toUpperCase();
+  }
   // (its time of day is any of its own, as in the land game; `?dssky=noon` asks for one by name)
   const sky = globalThis.location && new URLSearchParams(location.search).get('dssky'),
     k = sky ? (src.environments || []).findIndex(e => e.name?.toUpperCase().includes(sky.toUpperCase())) : -1;
@@ -519,7 +537,7 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
     src.environment = src.environments[k];
     src.activeEnvironment = k;
   }
-  const land = (map.sfLand = makeLand(src));
+  const land = (map.sfLand = makeLand(src, cityOf(file) || {}));
   map.objects = [];
   map.terrain = null;
   map.planet = src.planet;

@@ -2,6 +2,7 @@
 // the timed Bomber Strike events, and the orders that spread AI squadrons across the battle.
 // Methods of StarfighterMode (mixed in by sfmode.js); `this` is the mode.
 
+import { RAID } from './sflandraid.js';
 import { db } from '../gamedata.js';
 import { simRandom } from './simrandom.js';
 import { skillOf } from './sfdifficulty.js';
@@ -107,7 +108,7 @@ export const aiMethods = {
       }
       // (a Fleet Battle squadron has its sector before it comes, and comes in at that height)
       const sector = this.kind === 'bf2_fleet_battle' && !bomber ? this.freeSector(st, this.fleetSectors().length) : undefined;
-      const at = this.rules.wavePoint(this, st, near, sector === undefined ? null : this.sectorPoints[sector].z);
+      const at = this.rules.wavePoint(this, st, near, sector === undefined ? null : this.sectorPoints[sector].z, bomber);
       const sq = this.world.spawn(t, pilot, at.x, at.y, at.heading);
       if (!sq) continue;
       normalizeSquadStats(sq, !!heroEntry);
@@ -160,7 +161,7 @@ export const aiMethods = {
       kind: 'bomber_raid',
       attackerTeamId: atkSt.team.id,
       units,
-      expiresAt: this.time + this.rules.strikeTime
+      expiresAt: this.time + (this.world.sfLand ? RAID.strikeTime : this.rules.strikeTime)
     };
     // Both commanders answer it at once (see directAiWaves).
     for (const st of this.teamState.values()) st.cmdNext = 0;

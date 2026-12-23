@@ -29,9 +29,9 @@ const { preloadModels } = await import('../public/js/model.js');
 const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
 const { StarfighterMode, FACTION_FLEETS } = await import('../public/js/game/sfmode.js');
-const { SF_NET_FORMAT } = await import('../public/js/game/sfmodes.js');
+const { SF_NET_FORMAT, findRaidMaps } = await import('../public/js/game/sfmodes.js');
 const { SfNet } = await import('../public/js/game/sfnet.js');
-const { LAND_MAPS, landModelOf } = await import('../public/js/game/sfland.js');
+const { landModelOf } = await import('../public/js/game/sfland.js');
 const { landModelName } = await import('../public/js/game/land.js');
 const { RAID, layRaid, tendBase } = await import('../public/js/game/sflandraid.js');
 const { landStep } = await import('../public/js/game/sflandhit.js');
@@ -39,6 +39,10 @@ const { coverHit } = await import('../public/js/game/sfordnance.js');
 const { GUN, tipOf } = await import('../public/js/game/sflandguns.js');
 const { LandShadows, SunShadows } = await import('../public/js/game/sflandshadow.js');
 const { lighting } = await import('../public/js/model.js');
+
+// (the ones this game has: the list has the mods' too)
+const MAPS = await findRaidMaps();
+assert.equal(MAPS.length, 7, 'every map of the base game');
 
 const STEP = 1 / 30,
   SIDES = ['Rebel', 'Empire'],
@@ -58,7 +62,7 @@ async function lay(file, seed = 7, attackerTeam = 0) {
 }
 
 // Every map: the same base for everyone, its targets well apart, clear of its shield and of the edges, and the ground solid.
-for (const file of LAND_MAPS) {
+for (const file of MAPS) {
   const { land } = await lay(file),
     { land: same } = await lay(file),
     at = l => l.standing.map(s => [s.stage, s.x, s.y, s.z]);
@@ -91,8 +95,39 @@ for (const file of LAND_MAPS) {
   }
 }
 
+// A city: the same towers in the same places on every page, none in another, streets a craft can fly down between them,
+// and the city goes on past every edge.
+{
+  const { land } = await lay('_LAND_PLANET_MUUNILINST_01.TED'),
+    { land: same } = await lay('_LAND_PLANET_MUUNILINST_01.TED'),
+    towers = land.things.solid.filter(t => /Civ_Structure/.test(t.type.name)),
+    line = l => l.things.list.map(t => [t.file, t.x, t.y, t.z, ...t.m]);
+  assert.deepEqual(line(land), line(same), 'a city is the same on every page');
+  assert.deepEqual(land.things.skyline.map(t => [t.file, ...t.m]), same.things.skyline.map(t => [t.file, ...t.m]), 'and so is its skyline');
+  assert.ok(towers.length > 1500 && land.things.skyline.length > 3000);
+  for (const t of land.things.skyline) assert.ok(Math.max(Math.abs(t.x) - land.halfX, Math.abs(t.y) - land.halfY) > 3000, 'nothing that is only seen is where anyone flies');
+  const cell = new Map();
+  for (const t of towers) {
+    const k = [Math.round(t.x / 200), Math.round(t.y / 200)];
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const o of cell.get(k[0] + i + ',' + (k[1] + j)) || []) assert.ok(Math.hypot(t.x - o.x, t.y - o.y) > 60, 'two towers apart');
+    cell.set(k.join(), [...(cell.get(k.join()) || []), t]);
+  }
+  for (const [ax, ay, bx, by] of [
+    [-1650, 790, 1100, 790],
+    [0, 790, 0, 100]
+  ])
+    for (const off of [-70, 0, 70]) {
+      const l = Math.hypot(bx - ax, by - ay),
+        ox = ((by - ay) / l) * off,
+        oy = ((ax - bx) / l) * off,
+        z = land.surfaceAt(ax, ay) + 55;
+      assert.ok(land.hit(ax + ox, ay + oy, z, bx + ox, by + oy, z) < 0, 'an avenue is clear all along');
+    }
+  for (const [x, y] of [[-1, 0], [1, 0], [0, 1]]) assert.ok(towers.filter(t => t.x * x > land.halfX || t.y * y > land.halfY).length > 60, 'the city goes on past its edge');
+}
+
 // One sun throws every shadow on a map, whichever way the pilot looks: a craft and a building each throw theirs along it.
-for (const file of LAND_MAPS) {
+for (const file of MAPS) {
   const { land } = await lay(file),
     sun = new THREE.Vector3(...land.source.environment.lights[0].dir).normalize();
   assert.ok(sun.z > 0.15, `${file}: its sun is up`);
@@ -336,5 +371,5 @@ centre.sfHullFloor = 0;
 assert.ok(hurt() > 0, 'and the command center can be hurt');
 assert.ok(!flyAt([D.x - 320, D.y, top - 25], [D.x + 320, D.y, top - 25]).dead, 'and craft fly through where it was');
 
-console.log(`ground raid ok: ${LAND_MAPS.length} maps, their ground, targets and edges; arrivals, guns, shield, and two joined pages`);
+console.log(`ground raid ok: ${MAPS.length} maps, their ground, targets and edges; arrivals, guns, shield, and two joined pages`);
 process.exit(0);

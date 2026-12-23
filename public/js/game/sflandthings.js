@@ -4,6 +4,7 @@
 // three.js here.
 import { meshHitNormal, landSolidOf } from './collmesh.js';
 import { SRC_CELL, landModelOf, noise } from './sfland.js';
+import { isLine, isTower, towersOf } from './sflandcity.js';
 
 const DEG = Math.PI / 180;
 const PLANT = /tree|bush|fern|palm|maple|pine|cattail|weed|grass|grnd|groundcover|bamboo|canopy|shroom|tulip|plant|vine/i,
@@ -17,7 +18,8 @@ const MORE = 3,
 // A thing is solid unless it is a soft plant or reaches no higher than this over the ground (units).
 const LEAST = 9;
 // Those no taller than this AI craft fly over (walls and city blocks, too long to go round, are), the others round.
-const LOW = 240;
+const LOW = 240,
+  LOW_CITY = 320;
 const CELL = 240;
 
 const cleared = (land, x, y) => land.pads.some(p => (x - p.x) ** 2 + (y - p.y) ** 2 < (p.r + 30) ** 2);
@@ -29,14 +31,15 @@ export function isThing(T) {
 }
 
 // Where they stand once the ground is spread out: { type, x, y, z, rot, scale }.
-function placesOf(land) {
+function placesOf(land, modelOf) {
   const out = [],
+    city = land.opts.city,
     t = land.source.terrain,
     n = t.size,
     side = (n - 1) * SRC_CELL;
   for (const o of land.objects) {
     const T = o.type;
-    if (!isThing(T)) continue;
+    if (!isThing(T) || (city && isTower(T))) continue;
     const ix = Math.max(0, Math.min(n - 1, Math.round(o.pos[0] / SRC_CELL))),
       iy = Math.max(0, Math.min(n - 1, Math.round(o.pos[1] / SRC_CELL))),
       // (as deep in or as high over the ground as the map has it)
@@ -48,13 +51,15 @@ function placesOf(land) {
     // the map's own, and its mirror image past each edge, as far as the ground there is the map's own
     for (const mx of [0, -1, 1])
       for (const my of [0, -1, 1]) {
-        if ((mx || my) && !grows) continue;
+        if ((mx || my) && !grows && !city) continue;
         const p = land.place(mx < 0 ? -o.pos[0] : mx ? 2 * side - o.pos[0] : o.pos[0], my < 0 ? -o.pos[1] : my ? 2 * side - o.pos[1] : o.pos[1]);
         if (Math.max(Math.abs(p.x) - land.halfX, Math.abs(p.y) - land.halfY) > PAST) continue;
         if (cleared(land, p.x, p.y)) continue;
         const z = land.heightAt(p.x, p.y);
         if ((mx || my) && land.water !== null && z < land.water + 4) continue;
-        out.push({ type: T, name, x: p.x, y: p.y, z: z + lift, rot: o.rot, scale });
+        // (a city's lines of walls keep to its streets past the edge)
+        const rot = city && !grows && (mx || my) ? [o.rot[0], o.rot[1], (my ? -1 : 1) * (mx ? 180 - o.rot[2] : o.rot[2])] : o.rot;
+        out.push({ type: T, name, x: p.x, y: p.y, z: z + lift, rot, scale, long: city && isLine(T) ? land.opts.ground : 1, grows });
         if (!fill) continue;
         for (let k = 0; k < MORE; k++) {
           // (the same ones every time, by where the map has it)
@@ -68,6 +73,26 @@ function placesOf(land) {
           out.push({ type: T, name, x, y, z: g + lift, rot: [o.rot[0], o.rot[1], o.rot[2] + a * 57], scale });
         }
       }
+  }
+  if (city) {
+    const near = new Map(),
+      key = (x, y) => Math.floor(x / 100) * 65536 + Math.floor(y / 100);
+    // (each with how much room it takes: lines of walls are kept clear of by the lie of the ground)
+    const big = [];
+    for (const o of out) {
+      if (o.grows) continue;
+      const b = landSolidOf(modelOf(landModelOf(o.type, land.source)))?.box;
+      o.room = o.long > 1 || !b ? 10 : (Math.max(b[3] - b[0], b[4] - b[1]) / 2) * o.scale;
+      if (o.room > 90) big.push(o);
+      else near.set(key(o.x, o.y), [...(near.get(key(o.x, o.y)) || []), o]);
+    }
+    const free = (x, y, r) => {
+      if (land.pads.some(p => Math.hypot(x - p.x, y - p.y) < p.r + r + 30)) return false;
+      if (big.some(o => Math.hypot(o.x - x, o.y - y) < r + o.room + 60)) return false;
+      for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if ((near.get(key(x + i * 100, y + j * 100)) || []).some(o => Math.hypot(o.x - x, o.y - y) < r + o.room)) return false;
+      return true;
+    };
+    for (const o of towersOf(land, free)) out.push({ ...o, name: o.type.name });
   }
   // (the raid's base: sflandraid.js)
   for (const b of land.base || []) out.push({ type: b.type, name: b.type.name, x: b.x, y: b.y, z: b.z, rot: [0, 0, b.heading / DEG], scale: b.type.num('Scale_Factor', 1) });
@@ -90,17 +115,20 @@ function placed(o) {
     Z = [a * d * e + b * f, a * d * f - b * e, a * c],
     A = [Y, X.map(v => -v), Z],
     s = o.scale,
+    // (`long`: a wall drawn out along itself)
+    S = [s, s, s],
     p = [o.x, o.y, o.z],
     m = new Float64Array(16),
     inv = new Float64Array(16);
+  if (o.long > 1 && o.axis >= 0) S[o.axis] *= o.long;
   for (let k = 0; k < 3; k++)
     for (let r = 0; r < 3; r++) {
-      m[k * 4 + r] = A[k][r] * s;
-      inv[r * 4 + k] = A[k][r] / s;
+      m[k * 4 + r] = A[k][r] * S[k];
+      inv[r * 4 + k] = A[k][r] / S[k];
     }
   for (let r = 0; r < 3; r++) {
     m[12 + r] = p[r];
-    inv[12 + r] = -(A[r][0] * p[0] + A[r][1] * p[1] + A[r][2] * p[2]) / s;
+    inv[12 + r] = -(A[r][0] * p[0] + A[r][1] * p[1] + A[r][2] * p[2]) / S[r];
   }
   m[15] = inv[15] = 1;
   return { m, inv };
@@ -111,6 +139,7 @@ function placed(o) {
 export function standThings(land, modelOf) {
   const list = [],
     solid = [],
+    skyline = [],
     cells = new Map();
   // (`shape` for something in another state than new: a building's wreck, which is drawn by sflanddress.js)
   const put = (o, shape = null) => {
@@ -119,8 +148,16 @@ export function standThings(land, modelOf) {
     if (!data) return;
     const wreck = !!shape;
     shape ||= landSolidOf(data);
-    const { m, inv } = placed(o),
-      b = shape?.box || [-1, -1, -1, 1, 1, 1];
+    if (o.long > 1 && shape) {
+      const s = [0, 1].map(k => shape.box[k + 3] - shape.box[k]);
+      o.axis = s[0] > s[1] * 1.5 ? 0 : s[1] > s[0] * 1.5 ? 1 : -1;
+    }
+    const { m, inv } = placed(o);
+    if (o.far) {
+      skyline.push({ type: o.type, file, x: o.x, y: o.y, scale: o.scale, m });
+      return;
+    }
+    const b = shape?.box || [-1, -1, -1, 1, 1, 1];
     // how far it reaches from its place, across, down and up, by the corners of its box
     let wide = 0,
       top = -Infinity,
@@ -148,7 +185,7 @@ export function standThings(land, modelOf) {
         c.top = Math.max(c.top, top);
       }
   };
-  for (const o of placesOf(land)) put(o);
+  for (const o of placesOf(land, modelOf)) put(o);
 
   let turn = 0;
   const n = { x: 0, y: 0, z: 1 };
@@ -226,7 +263,7 @@ export function standThings(land, modelOf) {
       }
     return false;
   };
-  land.things = { list, solid, hit, near, put, low: solid.filter(t => t.tall <= LOW) };
+  land.things = { list, solid, hit, near, put, skyline, low: solid.filter(t => t.tall <= (land.opts.city ? LOW_CITY : LOW)) };
   land.levelled();
   return land.things;
 }

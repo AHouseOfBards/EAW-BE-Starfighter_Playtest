@@ -20,7 +20,7 @@ import { fleetMethods, sfFleetSpan, DS_LAUNCH_FIGHTER_GAP, LAUNCH_FIGHTER_GAP } 
 // How far above and below the battle's middle craft may fly in Flash Action, Deep Strike and the other modes, at least.
 const SF_ZROOM = 1600;
 import { aiMethods } from './sfai.js';
-import { FLY_IN, landRaidMethods, tendBase } from './sflandraid.js';
+import { FLY_IN, RAID, landRaidMethods, tendBase } from './sflandraid.js';
 import { deepStrikeMethods, DS_STRIKE_EVERY, DS_STRIKE_HOLD, DS_STRIKE_TIME } from './sfdeepstrike.js';
 import { bf2Methods, BF2_TICKETS, OPENING_AFTER } from './sffleetbattle.js';
 import { academyMethods } from './sfacademy.js';
@@ -298,7 +298,7 @@ export const MODE_RULES = {
     afterKill: (m, u, vicSt) => m.deepStrikeKill(u, vicSt),
     hitScale: (m, target, from, amount, opts) => m.deepStrikeHitScale(target, from, amount, opts),
     launchPoint: (m, st) => m.stagePoint(st),
-    wavePoint: (m, st) => m.wavePoint(st),
+    wavePoint: (m, st, near, height, bomber) => (bomber && m.world.sfLand ? m.landLaunch(st, RAID.strikeFrom) : m.wavePoint(st)),
     heroMoment: (m, st) => m.deepStrikeHeroMoment(st),
     ending: (m, E, out, winSt, loseSt) => m.strikeEnding(E, out, winSt, loseSt)
   },

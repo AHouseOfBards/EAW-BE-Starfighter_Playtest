@@ -1,7 +1,7 @@
 // The Starfighter modes as the menus know them: their keys and names, the maps they fit, and how many squadrons a side.
-import { mapPlaySize, skirmishMaps } from '../ted.js';
+import { listMap, loadMapHeader, mapPlaySize, skirmishMaps } from '../ted.js';
 import { db } from '../gamedata.js';
-import { LAND_MAPS, landMapNear } from './sfland.js';
+import { LAND_MAPS, LAND_NAMES, landMapNear } from './sfland.js';
 import { raidReady } from './sflandbase.js';
 
 // The layout of what a Starfighter battle's pages send each other (sfnet.js): the shot rows (shotOut and shot), the
@@ -29,6 +29,15 @@ export const findRaidMaps = () => (looking ||= lookForRaidMaps());
 async function lookForRaidMaps() {
   const found = await skirmishMaps().catch(() => null),
     have = new Set([...(found?.land || []), ...(found?.custom?.land || [])].map(m => m.toUpperCase()));
+  // (a campaign's map is in no list of the game's)
+  for (const [m, name] of Object.entries(LAND_NAMES)) {
+    const head = await loadMapHeader(m);
+    if (head?.kind !== 1) continue;
+    const textId = 'SF_LAND_' + name.toUpperCase();
+    db.text.set(textId, name);
+    listMap(m, { ...head, planet: name, textId, players: 8 });
+    have.add(m);
+  }
   return (raidMaps = raidReady() ? LAND_MAPS.filter(m => have.has(m)) : []);
 }
 

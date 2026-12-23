@@ -9,7 +9,7 @@ import { db } from '../gamedata.js';
 import { simRandom } from './simrandom.js';
 import { getModelData } from '../model.js';
 import { preloadModels } from '../model.js';
-import { loadMap, startEnvironment } from '../ted.js';
+import { loadMap, skirmishMaps, startEnvironment } from '../ted.js';
 import { baseOf, gunShot, stillType } from './sflandbase.js';
 import { gunStep } from './sflandguns.js';
 import { landSolidOf } from './collmesh.js';
@@ -57,7 +57,12 @@ export const RAID = {
   next: 0.7,
   peel: 2.5,
   // how far along the edge from there they come in, at most (a share of it)
-  along: 0.3
+  along: 0.3,
+  // a bomber strike comes in over the nearest edge that is about this far from its target: from its own side's, by the
+  // later stages, its time was up before all its torpedoes were away
+  strikeFrom: 4400,
+  // and how long it lasts (seconds): over by the time the next one comes
+  strikeTime: 78
 };
 // The whole of it, at least (flyInstead); it ends at the frame a jump does (`hyper.f`).
 export const FLY_IN = RAID.outside + RAID.inside;
@@ -154,6 +159,8 @@ export async function layRaid(map, setup, maps = undefined) {
   // (the battle's seed, or one of its own where it has none, which goes with the set-up to every page)
   o.landSeed ??= Number.isFinite(setup.seed) ? setup.seed >>> 0 : (Math.random() * 4294967296) >>> 0;
   setup.mapFile = o.landMap;
+  // (where a mod's custom maps are, which a battle's own thread has not looked for yet)
+  if (!o.landMap.startsWith('_')) await skirmishMaps().catch(() => null);
   const defender = o.attackerTeam === 1 ? 0 : 1,
     faction = setup.teamFactions?.[defender] || '';
   return layLand(map, o.landMap, loadMap, src => startEnvironment(src, { net: true, seed: o.landSeed }), async land => {
@@ -383,7 +390,8 @@ export const landRaidMethods = {
   },
 
   // Where a squadron crosses its side's edge, heading for the base, clear of the hills and all else in front of it.
-  landLaunch(st) {
+  // (`from`: over one of the edges beside that, this far from the building, when its own edge is further)
+  landLaunch(st, from = 0) {
     const w = this.world,
       land = w.sfLand,
       side = st.index === 0 ? -1 : 1,
@@ -391,8 +399,14 @@ export const landRaidMethods = {
       base = this.deepStrikeSides().def?.base || { x: 0, y: 0 };
     return this.safestPoint(st, k => {
       // (toward one of this stage's buildings)
-      const to = now.length ? now[Math.floor(simRandom() * now.length)] : base,
-        x = side * land.halfX,
+      const to = now.length ? now[Math.floor(simRandom() * now.length)] : base;
+      if (from && Math.abs(side * land.halfX - to.x) > from) {
+        const y = ((Math.abs(to.y) > 400 ? to.y : simRandom() - 0.5) < 0 ? -1 : 1) * land.halfY,
+          x = to.x + side * Math.sqrt(Math.max(0, from * from - (y - to.y) ** 2)) + (simRandom() * 2 - 1) * 500,
+          heading = Math.atan2(to.y - y, to.x - x);
+        return { x, y, z: this.clearHeight(x, y, heading), heading };
+      }
+      const x = side * land.halfX,
         y = clamp(to.y * 0.6 + (simRandom() * 2 - 1) * land.halfY * (RAID.along + k * 0.03), 400 - land.halfY, land.halfY - 400),
         heading = Math.atan2(to.y - y, to.x - x);
       return { x, y, z: this.clearHeight(x, y, heading), heading };
@@ -422,7 +436,6 @@ export const landRaidMethods = {
       c = Math.cos(heading),
       s = Math.sin(heading),
       land = this.world.sfLand,
-      side = tx < 0 ? -1 : 1,
       fly = Math.min(...crew.map(f => Math.max(90, (f.maxSpeed || 150) * RAID.pace)));
     // (over the edge at its place in the squadron, and on from there)
     let ahead = -Infinity;
@@ -438,11 +451,12 @@ export const landRaidMethods = {
         // (they keep these places a little after the pilot takes over, then leave one after another: peelOff)
         h.slot = { x: fwd, y: out, z: 2 + pair * 3, wait: RAID.keep + (k - 1) * RAID.next };
       }
-      // how far inside the edge that is
-      ahead = Math.max(ahead, (land.halfX - Math.abs(h.tx)) * (Math.sign(h.tx) === side ? 1 : 0));
+      // how far back along its way the edge is
+      const out = (at, half, v) => (Math.abs(v) < 0.05 ? Infinity : Math.max(0, (half + at * Math.sign(v)) / Math.abs(v)));
+      ahead = Math.max(ahead, Math.min(4000, out(h.tx, land.halfX, c), out(h.ty, land.halfY, s)));
     });
     // (so that the foremost of them starts outside it too)
-    const more = Math.max(0, (ahead + 15) / Math.max(0.3, Math.abs(c)) / fly - RAID.outside),
+    const more = Math.max(0, (ahead + 20) / fly - RAID.outside),
       ride = RAID.outside + more + RAID.inside;
     for (const u of crew) {
       const h = u.hyper;
