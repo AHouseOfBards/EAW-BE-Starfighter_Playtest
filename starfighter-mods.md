@@ -1121,7 +1121,8 @@ The tests run without the mod's scripts, so also fly each part in the browser:
 ### Hardcore
 
 Hardcore works in every mod. About four blaster hits on a bare hull destroy a fighter, and five a bomber (`HARDCORE`
-in `sfhardcore.js`). `boostClassOf()` decides which is a bomber. Fly one battle with each faction and count.
+in `sfhardcore.js`). `boostClassOf()` decides which is a bomber. Any craft's shields are down after five (`shieldHits`; at
+0 they take the damage they do on any difficulty). Fly one battle with each faction and count.
 
 ### Music and voices
 

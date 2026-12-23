@@ -56,19 +56,14 @@ export const SF_TWEAKS = {
         {
           id: 'IDC_TWEAK_SF_HIT_SOUND',
           label: 'Hit sound',
-          tip: 'A soft tick when your guns hit an enemy and a low thump when one is destroyed, in the Starfighter modes. Hardcore has neither.',
+          tip: 'What you hear when you hit an enemy in the Starfighter modes: a light tick on shields, a knock on the hull, a heavier one for a torpedo or missile, and a thump when one is destroyed. Hardcore has none.',
           min: 0,
           max: 1,
           step: 0.1,
           show: value => (value > 0 ? `${Math.round(value * 100)}%` : 'Off'),
           get: () => SF_PREFS.hitSound,
           set: value => setSfPref('hitSound', Math.round(value * 10) / 10)
-        }
-      ]
-    },
-    {
-      title: 'Graphics',
-      settings: [
+        },
         {
           id: 'IDC_TWEAK_SF_WATER',
           label: 'Detailed water',
