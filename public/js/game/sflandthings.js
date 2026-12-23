@@ -38,6 +38,10 @@ export function isThing(T) {
   return !/spawn|reflection|lightbeam|sound|skydome|cin_/i.test(T.name);
 }
 
+// A piece of a brook or a small fall, nothing but a sheet of moving water: the ground is spread out under them and leaves
+// them lying about apart.
+const isSheet = data => !!data?.meshes?.length && data.meshes.every(m => m.subs?.length && m.subs.every(s => /scroll/i.test(s.material?.shader || '')));
+
 // Those of the map's things that are pieces of something longer, end to end with others of their kind (tubes, pipes, walls):
 // drawn out with the ground, or there would be gaps between them.
 function jointed(land, modelOf) {
@@ -62,9 +66,11 @@ function placesOf(land, modelOf) {
     t = land.source.terrain,
     n = t.size,
     joined = city ? new Set() : jointed(land, modelOf);
+  const sheets = new Set(land.objects.map(o => o.type).filter(T => T && isThing(T) && isSheet(modelOf(landModelOf(T, land.source)))));
   for (const o of land.objects) {
     const T = o.type;
-    if (!isThing(T) || (city && (isTower(T) || isWild(T)))) continue;
+    // (and their spray with them)
+    if (!isThing(T) || (city && (isTower(T) || isWild(T))) || sheets.has(T) || (sheets.size && /waterfall/i.test(T.name))) continue;
     const ix = Math.max(0, Math.min(n - 1, Math.round(o.pos[0] / SRC_CELL))),
       iy = Math.max(0, Math.min(n - 1, Math.round(o.pos[1] / SRC_CELL))),
       // (as deep in or as high over the ground as the map has it)

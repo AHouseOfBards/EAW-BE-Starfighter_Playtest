@@ -37,18 +37,23 @@ export const FIGHT = {
 };
 
 // The vehicles a side of `faction` fields on the ground, by its game's own data: those its companies are made of, that
-// are no heroes and carry a gun. (The same list on every page.)
-export function vehiclesOf(faction) {
+// are no heroes and carry a gun. (The same list on every page.) `wide`: those whose guns are parts of their own or whose
+// shots are models too, as most mods have them.
+export function vehiclesOf(faction, wide = false) {
   const F = String(faction || '').toUpperCase(),
     names = new Set();
   for (const t of db.types.values()) if (t.tag === 'GroundCompany' && t.list('Affiliation').some(a => a.toUpperCase() === F)) for (const n of t.list('Company_Units')) names.add(n.toUpperCase());
   return [...names]
     .map(n => db.type(n))
-    .filter(t => t && t.tag === 'GroundVehicle' && t.has('Land_Model_Name') && !t.bool('Is_Named_Hero') && !t.list('CategoryMask').some(c => /^(air|landhero|infantry)$/i.test(c.trim())) && gunOf(t))
+    .filter(t => t && t.tag === 'GroundVehicle' && t.has('Land_Model_Name') && !t.bool('Is_Named_Hero') && !/dummy/i.test(t.name) && !t.list('CategoryMask').some(c => (wide ? /^(air.*|landhero|infantry|structure|speeder)$/i : /^(air|landhero|infantry)$/i).test(c.trim())) && gunOf(t, wide))
     .sort((a, b) => (a.name < b.name ? -1 : 1));
 }
-const gunOf = t => {
+const gunOf = (t, wide) => {
   const own = t.list('Projectile_Types').map(n => db.type(n));
+  if (wide) {
+    for (const n of t.list('HardPoints')) own.push(db.type(db.hardpoint(n)?.str('Fire_Projectile_Type')));
+    return own.find(p => p && /laser|blaster|cannon|slug|rifle|mass_?driver/i.test(p.name) && !/missile|torpedo|rocket|grenade|flak|dummy|artillery|beam|carbonite|ion_/i.test(p.name)) || null;
+  }
   // (a blade, a claw or a rocket is no tracer)
   return own.find(p => p && p.num('Projectile_Custom_Render', 0) > 0 && !/missile|torpedo|rocket|grenade|flak/i.test(p.name)) || null;
 };
@@ -113,8 +118,13 @@ export class LandFight {
       const faction = team.factionName,
         colour = this.world.players.find(p => p.team === team)?.color || null,
         low = [],
-        tall = [];
-      for (const type of vehiclesOf(faction)) {
+        tall = [],
+        plain = vehiclesOf(faction),
+        // (a mod may have dozens: a few of them, by the seed)
+        kinds = plain.length > 2 ? plain : vehiclesOf(faction, true).map(type => ({ type, at: rnd() })).sort((a, b) => a.at - b.at).map(e => e.type);
+      let looked = 0;
+      for (const type of kinds) {
+        if (kinds !== plain && (looked++ > 11 || (low.length > 2 && tall.length))) break;
         const inst = await loadModel(type.str('Land_Model_Name'), { teamColor: colour }).catch(() => null);
         if (!inst) continue;
         inst.root.updateMatrixWorld(true);
@@ -124,7 +134,7 @@ export class LandFight {
         const k = type.num('Scale_Factor', 1) * FIGHT.size,
           up = box.max.z * k,
           long = Math.max(box.max.x - box.min.x, box.max.y - box.min.y) * k,
-          row = { type, colour, k, up, long, gun: gunOf(type), file: type.str('Land_Model_Name') };
+          row = { type, colour, k, up, long, gun: gunOf(type, kinds !== plain), file: type.str('Land_Model_Name') };
         // (a droid on two legs has nothing to hold it up but its animations)
         if (up <= FIGHT.low && up < long * 0.62 && long >= 9 && long <= 52) low.push(row);
         else if (up >= FIGHT.walker[0] && up <= FIGHT.walker[1] && /WALK/i.test(type.str('Behavior') + type.str('LandBehavior'))) tall.push(row);

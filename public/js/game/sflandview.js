@@ -189,7 +189,8 @@ async function skyOf(renderer, map, ticks) {
     const [ax, az] = env.skyAngles?.[type.name.toUpperCase()] || [0, 0];
     inst.root.quaternion.setFromEuler(new THREE.Euler(ax * DEG, 0, az * DEG, 'ZYX')).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2));
     const data = await loadALO(file).catch(() => null),
-      domes = new Map((data?.meshes || []).filter(m => /skydome/i.test(m.subs[0]?.material.shader || '')).map(m => [m.name.toUpperCase(), m.subs[0].material.params]));
+      // (some mods' are drawn as a starfield, which the land's haze would hide)
+      domes = new Map((data?.meshes || []).filter(m => /skydome|starfield/i.test(m.subs[0]?.material.shader || '')).map(m => [m.name.toUpperCase(), m.subs[0].material.params]));
     for (const [name, node] of inst.meshByName)
       node.traverse(o => {
         if (!o.isMesh) return;

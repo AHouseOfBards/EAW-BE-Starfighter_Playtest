@@ -28,6 +28,8 @@ export function landModelOf(type, map) {
 
 export const LAND = {
   ground: 2,
+  // (less for a map this makes larger than so many units across: a mod may have some of twice the usual size)
+  widest: 11200,
   height: 2,
   cell: 40, // the ground's grid, over the battle and `margin` past it on every side (units)
   margin: 3400,
@@ -120,7 +122,10 @@ export function makeLand(map, opts = {}) {
   const O = { ...LAND, ...opts },
     t = map.terrain,
     n = t.size,
-    K = O.ground,
+    less = O.city ? 1 : Math.min(1, O.widest / (O.ground * Math.max(map.playMax[0] - map.playMin[0], map.playMax[1] - map.playMin[1])));
+  O.ground *= less;
+  O.height *= less;
+  const K = O.ground,
     KZ = O.height,
     H = t.heights;
   // the battle: the map's play area, spread out
