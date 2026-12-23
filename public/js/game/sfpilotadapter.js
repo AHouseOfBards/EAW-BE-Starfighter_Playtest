@@ -524,6 +524,94 @@ class Bridge {
     return land ? floorAhead(land, c.x, c.y, c.z, gx, gy, Math.max(500, (c.ref.speed || 0) * 3)) : -Infinity;
   }
 
+  // Over a land map: whether craft c is lower than AI craft keep to by themselves.
+  isLow(c) {
+    const land = this.world.sfLand;
+    return !!land && c.z < land.floorAt(c.x, c.y);
+  }
+
+  // Whether nothing stands within `room` of the straight way from `at` along (x, y, z), a unit way, for `far`.
+  open(at, x, y, z, far, room) {
+    const land = this.world.sfLand,
+      h = Math.hypot(x, y) || 1,
+      sx = (-y / h) * room * 0.7,
+      sy = (x / h) * room * 0.7;
+    for (let k = 0; k < 3; k++) {
+      const a = k === 2 ? -1 : k,
+        fx = at.x + sx * a,
+        fy = at.y + sy * a;
+      if (land.hit(fx, fy, at.z, fx + x * far, fy + y * far, at.z - (a ? 0 : room) + z * far) >= 0) return false;
+    }
+    return true;
+  }
+
+  // Whether c can go where `o` has it go, however low that is: the way there and the way its nose points must be open.
+  clearLow(c, o) {
+    if (!this.world.sfLand) return false;
+    const room = c.skill.lowClear,
+      v = Math.max(120, c.ref.speed || 0),
+      dx = o.gx - c.x,
+      dy = o.gy - c.y,
+      dz = o.gz - c.z,
+      d = Math.hypot(dx, dy, dz) || 1,
+      p = c.ref.pitch || 0,
+      cp = Math.cos(p);
+    return this.open(c, dx / d, dy / d, dz / d, Math.min(d, v * 1.8), room) && this.open(c, Math.cos(c.heading) * cp, Math.sin(c.heading) * cp, Math.sin(p), v * 1.1, room);
+  }
+
+  // Turns `o` toward cover from `by`, if any is near: a way on, then a turn behind something that hides c from whoever
+  // follows it there. False: there is none.
+  takeCover(c, by, fg, o) {
+    const land = this.world.sfLand,
+      now = this.world.time;
+    if (!land) return false;
+    const room = c.skill.lowClear,
+      sharp = c.skill.cover, // (how steeply it dives for it, and how hard it takes the corner)
+      v = Math.max(120, c.ref.speed || 0),
+      low = (x, y, from, far) => Math.max(land.surfaceAt(x, y) + room * 1.3, from - far * (0.35 + 0.5 * sharp)),
+      to = fg.coverTo;
+    if (to && Math.hypot(to.x - c.x, to.y - c.y) < v * 0.5) fg.coverTo = to.then;
+    if (!(fg.coverLook > now) && !(fg.coverTo && !fg.coverTo.then)) {
+      fg.coverLook = now + 0.4;
+      fg.coverTo = null;
+      const leg = v * 1.05,
+        A = { x: 0, y: 0, z: 0, then: null };
+      let best = 0;
+      for (let k = -3; k <= 3; k++) {
+        const h = c.heading + k * 0.34;
+        A.x = c.x + Math.cos(h) * leg;
+        A.y = c.y + Math.sin(h) * leg;
+        A.z = low(A.x, A.y, c.z, leg);
+        if (Math.abs(A.x) > land.halfX || Math.abs(A.y) > land.halfY) continue;
+        const d = Math.hypot(leg, A.z - c.z);
+        if (!this.open(c, (A.x - c.x) / d, (A.y - c.y) / d, (A.z - c.z) / d, d, room)) continue;
+        for (let t = -2; t <= 2; t++) {
+          if (!t) continue;
+          const q = h + Math.sign(t) * (Math.abs(t) === 1 ? 0.8 : 1.35),
+            x = A.x + Math.cos(q) * leg,
+            y = A.y + Math.sin(q) * leg,
+            z = low(x, y, A.z, leg);
+          if (Math.abs(x) > land.halfX || Math.abs(y) > land.halfY) continue;
+          // (hidden from where the pursuer will be, about here, and better from where it is too)
+          if (land.hit(c.x, c.y, c.z, x, y, z) < 0) continue;
+          const mark = 1 + (land.hit(by.x, by.y, by.z, x, y, z) >= 0 ? 0.4 : 0) + Math.min(1, (land.floorAt(x, y) - z) / 400) * 0.4 + (Math.abs(t) - 1) * 0.2;
+          if (mark <= best) continue;
+          const e = Math.hypot(leg, z - A.z);
+          if (!this.open(A, (x - A.x) / e, (y - A.y) / e, (z - A.z) / e, e, room)) continue;
+          best = mark;
+          fg.coverTo = { x: A.x, y: A.y, z: A.z, then: { x, y, z, then: null } };
+        }
+      }
+    }
+    const at = fg.coverTo;
+    if (!at) return false;
+    o.gx = at.x;
+    o.gy = at.y;
+    o.gz = at.z;
+    o.turnFactor = Math.max(o.turnFactor || 0, (c.skill.evadeTurnCap ?? 0.72) * (0.6 + 0.4 * sharp));
+    return true;
+  }
+
   cruiseSpeed(c, top) {
     return cruiseSpeed(c.ref, top);
   }

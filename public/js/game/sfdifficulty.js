@@ -39,6 +39,8 @@ export const DIFFICULTY = {
     missileEvadeTurn: 0.72,
     clearSixRange: 450,
     // Thinking (the starfighter modes)
+    lowClear: 70, // units it keeps from all that is round it when it flies low over a land map, after a target or away from a pursuer
+    cover: 0.2, // 0..1: how often it thinks of cover there when it is chased
     judgement: 0.2, // 0..1: how far its choice of defence follows the two craft (speed, turning, role, damage), not habit
     adaptTime: 4.5, // seconds a defence may go on failing (still tailed, still hit, the range not opening) before it tries another
     mateReaction: 1.3, // seconds after its wingman comes under attack before it turns on the attacker
@@ -120,6 +122,8 @@ export const DIFFICULTY = {
     missileEvadeChance: 0.62,
     missileEvadeTurn: 1.15,
     clearSixRange: 760,
+    lowClear: 45,
+    cover: 0.5,
     judgement: 0.6,
     adaptTime: 2.2,
     mateReaction: 0.9,
@@ -195,6 +199,8 @@ export const DIFFICULTY = {
     missileEvadeChance: 0.94,
     missileEvadeTurn: 1.48,
     clearSixRange: 1050,
+    lowClear: 28,
+    cover: 0.9,
     judgement: 1,
     adaptTime: 1.1,
     mateReaction: 0.4,
@@ -256,7 +262,9 @@ DIFFICULTY.hardcore = {
   missileReactDist: 1000,
   missileEvadeChance: 1,
   missileEvadeTurn: 1.6,
-  commandEvery: 1.5
+  commandEvery: 1.5,
+  lowClear: 24,
+  cover: 1
 };
 
 const ORDER = { easy: 0, medium: 1, hard: 2, hardcore: 3 };
