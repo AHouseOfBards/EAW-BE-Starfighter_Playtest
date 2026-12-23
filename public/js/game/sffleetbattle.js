@@ -18,7 +18,6 @@
 // Methods of StarfighterMode (mixed in by sfmode.js); `this` is the mode.
 
 import { simRandom } from './simrandom.js';
-import { HYPER, LOGIC_FPS } from './sim.js';
 import { buildModel, getModelData } from '../model.js';
 import { sfMapHidden, sfBackdropDrop } from './sfscenery.js';
 import { solidOf } from './collmesh.js';
@@ -29,6 +28,7 @@ import { setPlayerZLeash } from './sfflight.js';
 import { DS_SQUAD_TICKETS } from './sfdeepstrike.js';
 import { sfSquadsPerSide } from './sfmodes.js';
 import { rollWear } from './sfdamage.js';
+import { travelOf } from './sfarrival.js';
 
 export const BF2_TICKETS = 250; // a side's tickets for every BF2_TICKET_SQUADS squadrons it fields
 const BF2_TICKET_SQUADS = 16;
@@ -71,9 +71,21 @@ const COURSE_ROOM = 1.1;
 const TILT_ROOM = 0.12;
 const EDGE = 150; // lanes stop this far inside the map
 const JUMP_PATH = 3300; // how far a ship is seen streaking along its course as it jumps in or out (HYPER in sim.js)
-const OPENING_EVERY = 0.8; // seconds between the pairs of ships (one of each side) that open the battle, at most
-const OPENING_FLEET = 8; // the fleets' other ships are all in within this many seconds
-const OPENING_COMMAND = 2.6; // then each side's command ship, this far apart (the first side's first)
+// The room a ship that comes in round the pilots leaves a craft beside its way and over or under it, and how far ahead (s)
+// their flight is looked at: a pilot's all along the way in, an AI craft's where the ship comes to rest.
+const REAR_ROOM = 220,
+  REAR_LOOK = [0, 0.8, 1.7, 3.2],
+  REAR_GLIDE = 760; // (it slides this far to its place once it has braked)
+const VAN = { ships: 4, from: 0.4, every: 0.95 }; // a side's largest ships open the battle, each with a moment to itself:
+// how many, when the first jump starts and the seconds between them (sfcinema.js watches the first come in)
+const MAIN_BY = [9.4, 10.2]; // then the rest of the fleet, the last by now (s; the second with command ships to come)
+const MAIN_APART = 4500; // two that come one after the other come out at least this far apart, where the fleets allow
+const REAR_SHARE = 0.36; // with no command ships, this share of a side's fleet comes once the pilots are flying,
+const REAR_FROM = 2, // the first this long after the opening (as the pilots come out of their own jumps),
+  REAR_EVERY = [0.9, 1.7]; // and each this long after the one before (s, the least and most)
+// A Fleet Battle's opening runs on this long after the last ship it watches is out of its jump (sfmode.js).
+export const OPENING_AFTER = 1;
+const OPENING_COMMAND = 2.6; // each side's command ship comes last of its fleet, this far apart (the first side's first)
 const ARRIVE_EVERY = 4; // the least time between two ships jumping in
 const DEPART_EVERY = 8; // the least time between two ships jumping out
 const FIRST_RELIEF = 75; // no ship is relieved in the battle's first seconds,
@@ -385,39 +397,142 @@ export const bf2Methods = {
     if (this.bf2Launched) return;
     this.bf2Launched = true;
     const sides = [...this.teamState.values()];
-    // The fleets arrive ship by ship over the opening seconds, biggest first, one of each side together: neither side is
-    // ever ahead, and pilots come out of their own jump to see the rest of the fleets arriving. The command ships come
-    // last, one side's then the other's, each on its own so the opening can watch both (sfcinema.js openingShots).
-    const order = [],
-      commands = [];
+    // Every ship comes on its own, both sides at the same pace, so neither is ever ahead. First a side's largest, each
+    // with a moment to itself; then the rest of its fleet, closer and closer together and never two near each other in a
+    // row; and last the command ships, one side's then the other's, so the opening can watch both (sfshots.js). With no
+    // command ships, the end of each fleet comes in round its pilots as they start to fly (bf2OpeningPoint).
+    const now = this.world.time,
+      commands = [],
+      van = [],
+      main = [],
+      rear = [];
     for (const st of sides) {
       // In the first part of its course, so every ship has most of it ahead.
-      const ships = st.lanes.map(lane => ({ st, lane, slot: lane.slots[0], dist: lane.slots[0].hull.hx + lane.travel * 0.4 * simRandom() }));
-      // (a command ship comes in last of its side, whatever its size)
-      const cmd = q => (q.slot.cls === 'command' ? 1 : 0);
-      ships.sort((a, b) => cmd(a) - cmd(b) || b.slot.hull.hx - a.slot.hull.hx || a.lane.seq - b.lane.seq || a.dist - b.dist);
+      const ships = st.lanes.map(lane => {
+        const dist = lane.slots[0].hull.hx + lane.travel * 0.4 * simRandom();
+        return { st, lane, slot: lane.slots[0], dist, x: lane.startX + lane.dx * dist, y: lane.startY + lane.dy * dist };
+      });
+      ships.sort((a, b) => b.slot.hull.hx - a.slot.hull.hx || a.lane.seq - b.lane.seq || a.dist - b.dist);
+      const cmd = q => q.slot.cls === 'command',
+        line = ships.filter(q => !cmd(q));
       commands.push(...ships.filter(cmd));
-      order.push(ships.filter(q => !cmd(q)));
+      van.push(line.splice(0, VAN.ships));
+      // (its next largest leads the ships that come round the pilots; the rest of them are any of the others)
+      const late = [];
+      const n = ships.some(cmd) ? 0 : Math.round((line.length + VAN.ships) * REAR_SHARE);
+      while (late.length < n && line.length) late.push(...line.splice(late.length ? Math.floor(simRandom() * line.length) : 0, 1));
+      rear.push(late);
+      main.push(line);
     }
-    const pairs = Math.max(0, ...order.map(l => l.length)),
-      every = Math.min(OPENING_EVERY, OPENING_FLEET / Math.max(1, pairs));
-    let end = this.world.time;
+    let end = now;
     const launch = (q, at) => {
-      const u = q && this.bf2LaneShip(q.st, q.lane, q.slot, q.dist);
-      if (u?.hyper) {
-        u.hyper.holdUntil = at;
-        end = Math.max(end, at + HYPER.frames / LOGIC_FPS);
-      }
+      const u = this.bf2LaneShip(q.st, q.lane, q.slot, q.dist);
+      if (!u?.hyper) return null;
+      u.hyper.holdUntil = at;
+      return u;
     };
-    for (let i = 0; i < pairs; i++) for (const ships of order) launch(ships[i], this.world.time + i * every + simRandom() * 0.4);
-    commands.forEach((q, k) => launch(q, this.world.time + pairs * every + 1 + k * OPENING_COMMAND));
+    const intro = (q, at) => {
+      const u = launch(q, at);
+      if (u) end = Math.max(end, at + travelOf(this, u).done);
+      return u;
+    };
+    van.forEach((l, s) => l.forEach((q, k) => intro(q, now + VAN.from + (k + (s ? between(0.3, 0.6) : 0)) * VAN.every)));
+    const from = VAN.from + VAN.ships * VAN.every,
+      by = MAIN_BY[commands.length ? 1 : 0],
+      count = Math.max(...main.map(l => l.length), 1);
+    let last = [];
+    for (let k = 0; k < count; k++)
+      for (const [s, l] of main.entries()) {
+        if (!l.length) continue;
+        const room = q => Math.min(Infinity, ...last.map(p => Math.hypot(p.x - q.x, p.y - q.y)));
+        let i = Math.floor(simRandom() * l.length);
+        if (room(l[i]) < MAIN_APART) for (let j = 0; j < l.length; j++) if (room(l[j]) > room(l[i])) i = j;
+        const [q] = l.splice(i, 1);
+        last = [...last, q].slice(-3);
+        intro(q, now + from + (by - from) * Math.min(1, (k + between(0, 0.35) + s * 0.5) / count) ** 0.8);
+      }
+    this.bf2CommandIds = commands.map((q, k) => {
+      const u = intro(q, now + by + 1 + k * OPENING_COMMAND);
+      return u ? u.id : -1;
+    });
     // (when the last of them is out of its jump: the opening lasts until a little after, sfmode.js)
     this.bf2ArrivedBy = end;
+    const live = end + OPENING_AFTER;
+    rear.forEach((l, s) => {
+      let at = live + REAR_FROM + s * 0.5;
+      sides[s].rear = [];
+      for (const q of l) {
+        const u = launch(q, at);
+        if (u) sides[s].rear.push(u);
+        at += between(...REAR_EVERY);
+      }
+    });
     for (const st of sides) {
       // The side's roaming corvettes, each on its own somewhere in the 3D cube (never in pairs: user 2026-12-09), picked
       // from its nimble corvettes (sffleet.js corvetteSplit).
       for (let i = 0; i < ROAMERS; i++) this.bf2Roamer(st, this.pickFor(st, 'corvette'));
     }
+  },
+
+  // Where pilot `k` of a side comes in with the battle: beside the way one of its own ships is about to come, a little
+  // behind where that will come out and turned the way it goes, so it drops in ahead of them as they start to fly; with none
+  // to come, by the largest it has nearby. Another of its ships for each pilot. `k` counts the tries too.
+  bf2OpeningPoint(st, pilot, k) {
+    const all = (st.rear?.length ? st.rear : st.lanes.flatMap(l => l.ships)).filter(u => u && !u.dead),
+      u = all[(pilot + Math.floor(k / 4)) % Math.max(1, all.length)];
+    if (!u) return null;
+    // (alongside its way and never across it, so a pilot who flies straight on is always clear of it)
+    const x = u.hyper ? u.hyper.tx : u.x,
+      y = u.hyper ? u.hyper.ty : u.y,
+      a = u.hitA || 400,
+      side = simRandom() < 0.5 ? 1 : -1,
+      off = (u.hitB || 200) + between(550, 900),
+      back = a + between(500, 1100),
+      c = Math.cos(u.heading),
+      s = Math.sin(u.heading),
+      w = this.world,
+      p = { x: x - c * back - s * side * off, y: y - s * back + c * side * off },
+      hull = { hx: 60, hy: 60, hz: 40, z0: 0 },
+      z = (u.z || 0) + between(-250, 350),
+      heading = u.heading;
+    if (p.x < w.min.x + 400 || p.x > w.max.x - 400 || p.y < w.min.y + 400 || p.y > w.max.y - 400) return null;
+    return this.bf2PathClear(p.x, p.y, z, hull, heading, 0, 2500, 120, 100) ? { ...p, z, heading } : null;
+  },
+
+  // The ships still to come in round the pilots: one whose turn has come waits while a craft is in its way.
+  bf2RearGuard() {
+    const now = this.world.time;
+    for (const st of this.teamState.values()) {
+      if (!st.rear?.length) continue;
+      st.rear = st.rear.filter(u => !u.dead && u.hyper && !u.hyper.out && u.hyper.f <= 0);
+      for (const u of st.rear) if (u.hyper.holdUntil < now + 0.1 && !this.bf2WayIn(u)) u.hyper.holdUntil = now + 0.4;
+    }
+  },
+
+  // Whether no craft is, or is about to be, where ship `u` will come in.
+  bf2WayIn(u) {
+    const H = u.hyper,
+      c = Math.cos(H.h),
+      s = Math.sin(H.h),
+      a = (u.hitA || 400) + REAR_ROOM,
+      b = (u.hitB || 200) + REAR_ROOM,
+      h = this.hullHeight(u);
+    for (const f of this.world.units) {
+      if (!f.isFighter || f.dead || f.hyper?.out) continue;
+      const x = (f.hyper ? f.hyper.tx : f.x) - H.tx,
+        y = (f.hyper ? f.hyper.ty : f.y) - H.ty,
+        z = (f.z || 0) - (u.z || 0) - h.z0,
+        v = f.speed || 0,
+        flat = v * Math.cos(f.pitch || 0),
+        back = f.player?.human ? JUMP_PATH : REAR_GLIDE;
+      for (const t of REAR_LOOK) {
+        const dx = x + Math.cos(f.heading) * flat * t,
+          dy = y + Math.sin(f.heading) * flat * t,
+          along = dx * c + dy * s;
+        if (along < a && along > -a - back && Math.abs(dy * c - dx * s) < b && Math.abs(z + Math.sin(f.pitch || 0) * v * t) < h.h + REAR_ROOM) return false;
+      }
+    }
+    return true;
   },
 
   // The hull of a lane ship type: half length (along its lane), half width, half height and the height of its middle.
@@ -1476,6 +1591,7 @@ export const bf2Methods = {
   },
 
   updateBf2(dt) {
+    this.bf2RearGuard();
     this.bf2Rotate();
     this.updateStory(dt);
     this.updateDepartures();

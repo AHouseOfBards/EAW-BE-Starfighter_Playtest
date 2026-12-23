@@ -260,7 +260,11 @@ export const fleetMethods = {
       spanZ = Math.max(800, (this.bf2Clearance || 1200) - 350);
     // Each squadron starts from a height of its own, so they come in at every level.
     const level = ++st.waveZSeq % 5;
+    // (a pilot who comes in with the battle: by one of their own ships, where there is a place)
+    const first = pilot && this.openingUntil > w.time ? (st.openingPilots = (st.openingPilots || 0) + 1) - 1 : -1;
     return this.safestPoint(st, k => {
+      const by = first >= 0 && k < LAUNCH_TRIES / 2 ? this.bf2OpeningPoint(st, first, k) : null;
+      if (by) return by;
       if (near) {
         const a = Math.atan2(cy - near.y, cx - near.x) + (simRandom() - 0.5) * (1.6 + k * 0.15),
           d = (near.hitA || 500) + 2600;

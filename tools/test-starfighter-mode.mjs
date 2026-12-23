@@ -160,7 +160,9 @@ const bigMap = await loadMap(dynamicName('large', 7));
     assert((u.turnRate * 180) / Math.PI < 12 && u.maxSpeed <= 62, `${u.type.name} turns at ${((u.turnRate * 180) / Math.PI).toFixed(1)} degrees/s`);
   // Lane ships fly straight down their lanes, at their lane's height, in three dimensions.
   for (let i = 0; i < 30 * 30; i++) w.update(1 / 30);
-  assert(pieces.every(u => !u.dead && !u.hyper), 'the whole fleet is on station, and nothing leaves in the opening half minute');
+  // (with no command ships, the end of each fleet comes in once the pilots are flying: some may still be on their way)
+  assert(pieces.every(u => !u.dead && !u.hyper?.out), 'nothing leaves in the opening half minute');
+  assert(pieces.filter(u => !u.hyper).length > pieces.length * 0.7, 'most of the fleet is on station by then');
   for (const st of [st0, st1])
     for (const l of st.lanes)
       for (const u of l.ships.filter(u => !u.dead && !u.hyper)) {

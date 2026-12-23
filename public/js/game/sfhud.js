@@ -531,18 +531,38 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
 
     // Cinematic Phase Transition Cutscene: all flight UI off, clean widescreen letterbox + title only.
     if (state.cutsceneOnly) {
-      const barH = Math.round(height * 0.11);
+      const barH = Math.round(height * 0.11),
+        sc = state.scene,
+        inBy = Math.round(barH * (sc ? sc.bars : 1));
       ctx.save();
+      // (a Fleet Battle's scenes come up from black and end on the flash of the pilot's jump: sfscene.js)
+      if (sc?.black > 0) {
+        ctx.fillStyle = `rgba(0, 0, 0, ${sc.black.toFixed(3)})`;
+        ctx.fillRect(0, 0, width, height);
+      }
+      if (sc?.flash > 0) {
+        ctx.fillStyle = `rgba(206, 228, 255, ${sc.flash.toFixed(3)})`;
+        ctx.fillRect(0, 0, width, height);
+        this.jumpFlash = { at: performance.now(), k: sc.flash };
+      } else this.jumpFlash = null;
       ctx.fillStyle = '#000000';
-      ctx.fillRect(0, 0, width, barH);
-      ctx.fillRect(0, height - barH, width, barH);
-      if (state.sfBanner) {
+      ctx.fillRect(0, 0, width, inBy);
+      ctx.fillRect(0, height - inBy, width, inBy);
+      if (sc?.caption?.a > 0) {
+        ctx.textAlign = 'center';
+        ctx.globalAlpha = sc.caption.a;
+        ctx.fillStyle = sc.caption.foe ? '#ff9a8a' : '#9fdcff';
+        drawFit(ctx, sc.caption.text, cx, height - barH * 0.42, width * 0.9, 13 * uiScale, FONT_UI);
+      }
+      ctx.globalAlpha = sc?.title ?? 1;
+      if (state.sfBanner?.title && ctx.globalAlpha > 0) {
         ctx.textAlign = 'center';
         ctx.fillStyle = '#ffd87a';
         drawFit(ctx, state.sfBanner.title, cx, height - barH * 0.55, width * 0.9, 20 * uiScale, FONT_UI);
         ctx.fillStyle = '#cdeeff';
         drawFit(ctx, state.sfBanner.subtitle, cx, height - barH * 0.24, width * 0.9, 11.5 * uiScale, FONT_MONO);
       }
+      ctx.globalAlpha = 1;
       if (state.skipHint) {
         ctx.textAlign = 'right';
         ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
@@ -551,6 +571,14 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       }
       ctx.restore();
       return;
+    }
+    // The flash an opening ends on dies away over the pilot's own jump.
+    if (this.jumpFlash) {
+      const a = this.jumpFlash.k * (1 - (performance.now() - this.jumpFlash.at) / 450);
+      if (a > 0) {
+        ctx.fillStyle = `rgba(206, 228, 255, ${a.toFixed(3)})`;
+        ctx.fillRect(0, 0, width, height);
+      } else this.jumpFlash = null;
     }
 
     // 0. Sleek peripheral boost ignition & acceleration lens rim (cool-blue glow + subtle chromatic speed-edge shimmer)
