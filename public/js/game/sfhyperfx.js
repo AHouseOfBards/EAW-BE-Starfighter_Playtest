@@ -47,7 +47,7 @@ const CRAFT = 22;
 export function jumpOf(length) {
   const len = Math.max(6, length),
     k = len / CRAFT,
-    way = Math.min(120000, len * 60 * k ** -0.25);
+    way = Math.min(200000, len * 60 * k ** -0.25);
   return { len, way, extra: Math.max(0, way - SEEN), brake: 10 * k ** 0.15, life: 0.7 * k ** 0.2 };
 }
 
@@ -310,7 +310,7 @@ export function endHyperFx(sp, bolts, lit, cam, scene = null) {
     for (let j = 0; j < n; j++) {
       const q = j * 6,
         ly = P.at[q + 1] * P.scale;
-      streaks.add(b.x - J.fy * ly, b.y + J.fx * ly, b.z + P.at[q + 2] * P.scale, wx, wy, 0, J.W * 0.012, 0.3, 0.6, 1, a * (0.5 + 0.5 * ((j * 0.618) % 1)), 0, 0.7);
+      streaks.add(b.x - J.fy * ly, b.y + J.fx * ly, b.z + P.at[q + 2] * P.scale, wx, wy, 0, J.W * 0.012, 0.3, 0.6, 1, a * (0.5 + 0.5 * ((j * 0.618) % 1)), 0, 0.7, 0.0009);
     }
   }
   streaks.end();
