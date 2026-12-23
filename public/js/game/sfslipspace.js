@@ -159,28 +159,32 @@ export function endSlip(sp, bolts, lit, scene) {
       r = q.r * (e * e * (3 - 2 * e)) ** 0.7;
     B.add(q, r);
     trim(q, r, sp, bolts, lit);
-    if (clouds) ring(q, r);
+    // (as a whole fleet arrives at once, some of the batch is kept for the battle's own smoke)
+    if (clouds && clouds.count < CLOUDS) ring(q, r);
   }
   B.end();
 }
 
+const CLOUDS = 3500;
 // The cloud that boils round the rim, a little before and behind the plane: it gives the portal a thickness, so it can be
 // seen from the side. It keeps to the rim, clear of the swirl.
 function ring(q, r) {
   const [cr, cg, cb] = q.look.rim,
-    n = q.small ? 20 : 44,
+    n = q.small ? 34 : 44,
+    // (a craft's has fewer, so they are larger)
+    fat = q.small ? 1.3 : 1,
     a = Math.min(1, q.open * 1.5);
   for (let i = 0; i < n; i++) {
     const own = hash(i * 1.37 + q.seed),
       boil = Math.sin(clock * (0.9 + 0.8 * own) + i * 2.4),
       swell = Math.sin(clock * (1.3 + own) + i * 1.1),
       turn = ((i + 0.6 * own) / n) * Math.PI * 2 - clock * 0.16,
-      size = r * (0.11 + 0.06 * own) * (1 + 0.25 * swell),
+      size = r * fat * (0.11 + 0.06 * own) * (1 + 0.25 * swell),
       d = r * (1.015 + 0.035 * boil),
       out = r * (i % 2 ? 0.13 : -0.13) * (0.55 + 0.45 * Math.sin(clock * 0.7 + i * 0.9)) + (i % 2 ? 1 : -1) * r * 0.02,
       s = Math.cos(turn) * d,
       lit = 0.55 + 0.35 * own + 0.2 * swell;
-    clouds.add(q.x - q.fy * s + q.fx * out, q.y + q.fx * s + q.fy * out, q.z + Math.sin(turn) * d, size, cr * lit, cg * lit, cb * lit, 0.6 * a, i % 4, own * 6 + clock * (own - 0.5) * 0.8, 1, 0.3);
+    clouds.add(q.x - q.fy * s + q.fx * out, q.y + q.fx * s + q.fy * out, q.z + Math.sin(turn) * d, size, cr * lit, cg * lit, cb * lit, (q.small ? 0.8 : 0.6) * a, i % 4, own * 6 + clock * (own - 0.5) * 0.8, 1, 0.3);
   }
 }
 
