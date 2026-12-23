@@ -1866,6 +1866,8 @@ export const SF_SOURCES = {
   [EAWR50]: {
     kin: EAWR,
     label: 'Remake 5.0',
+    // soon: not on the supported list yet (README.md): the menus say so before they open (sfSoon)
+    soon: true,
     marker: 'A-Wing_Squadron_RA',
     speedScale: 0.55,
     modelMetres: 2.2,
@@ -2054,6 +2056,11 @@ const KIN = Object.keys(SF_SOURCES).filter(k => SF_SOURCES[k].kin);
 function findSource() {
   const found = findListed();
   return KIN.find(k => k !== found && sfKin(k).includes(found) && db.type?.(SF_SOURCES[k].marker)) || found;
+}
+// The mod in play's name while it is set up but not supported yet, or null.
+export function sfSoon() {
+  const s = SF_SOURCES[sfSource()];
+  return s?.soon ? s.label : null;
 }
 function findListed() {
   const mods = contentNow()?.mods || [];

@@ -10,10 +10,12 @@ keeping that support right when the mod or the modes change. These mods are supp
 | Empire at War Remake 4.0 | `1770851727` | Remake |
 | Clone Wars Holdout Factions, over Remake 4.0 | `2794270450` | CWH |
 | Empire at War Remake 3.5 | `2894927178` | Remake 3.5 |
-| Empire at War Remake 5.0 | `3689306867` | Remake 5.0 |
 | Star Wars Battlefront Commander GCW | `2712013423` | GCW |
 | Awakening of the Rebellion | `1397421866` | AotR |
 | Humanity's Retaliation (Halo) | `1886416517` | HR |
+
+Remake 5.0 (`3689306867`) is set up and tested here but not supported yet: its source has `soon: true`, so the menus
+say so before they open.
 
 Start with the [checklist](#checklist). Each step names the section that explains it. Two other files matter:
 
