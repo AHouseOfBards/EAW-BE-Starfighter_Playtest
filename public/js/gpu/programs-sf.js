@@ -312,7 +312,7 @@ fn sunlit(wp: vec3f) -> f32 {
   let a = t.a * smoothstep(0.0, 0.25, v.vUp);
   if (a < 0.2) { discard; }
   let far = distance(P.cameraPosition, v.vWorld);
-  let own = t.rgb * D.bright * min(dot(v.vGround.rgb, vec3f(0.299, 0.587, 0.114)), 0.42);
+  let own = t.rgb * D.bright * min(dot(v.vGround.rgb, vec3f(0.299, 0.587, 0.114)), 0.62);
   var c = mix(v.vGround.rgb, own, (0.3 + 0.55 * v.vUp) * (1.0 - 0.6 * smoothstep(700.0, 3200.0, far))) * (0.78 + 0.34 * v.vUp);
   let light = P.ambient + P.fillColor * max(P.fillDir.z, 0.0) + P.fillColor2 * max(P.fillDir2.z, 0.0) + P.sunColor * max(P.sunDir.z, 0.0);
   c *= light * sunlit(v.vWorld) * v.vGround.a;
