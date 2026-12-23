@@ -367,6 +367,8 @@ export class FlightFeel {
       list.length = k;
     }
     // (low over a planet, the wind off its ground or the spray off its water: sflandkick.js)
+    // (and its weather: sflanddress.js)
+    if (world.sfLand?.weatherLoop) list.push({ id: 'weather', event: world.sfLand.weatherLoop, x: ear.x, y: ear.y, z: ear.z });
     const low = world.sfLand?.under;
     if (low?.k > 0.03) list.push({ id: 'ground', event: LAND_WIND[low.kind] || LAND_WIND.dust, x: ear.x, y: ear.y, z: ear.z, volume: 0.75 * low.k });
     const pace = clamp((lead.speed || 0) / Math.max(1, lead.maxSpeed || 1), 0, 1.4),

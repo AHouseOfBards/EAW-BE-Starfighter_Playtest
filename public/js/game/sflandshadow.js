@@ -173,8 +173,10 @@ const _c = new THREE.Vector3(),
   _s = new THREE.Vector3();
 
 export class SunShadows {
-  // `ground` is the ground's pieces, `tiles` the things standing on it (sflandview.js propsOf).
-  constructor(land, ground, tiles) {
+  // `ground` is the ground's pieces, `tiles` the things standing on it (sflandview.js propsOf), `more` what else throws
+  // one when it is shown: { obj, x, y, z, visualRadius }.
+  constructor(land, ground, tiles, more = []) {
+    this.more = more;
     this.land = land;
     this.scene = new THREE.Scene();
     this.scene.matrixWorldAutoUpdate = false;
@@ -203,6 +205,14 @@ export class SunShadows {
         add(im, o.boundingSphere);
       }
     }
+  }
+
+  dispose() {
+    this.target?.depthTexture.dispose();
+    this.target?.dispose();
+    this.target = null;
+    if (this.none) lighting.shadowMap.value = this.none;
+    lighting.shadowOn.value = 0;
   }
 
   partsOf(u) {
@@ -307,7 +317,8 @@ export class SunShadows {
     for (const b of this.units.values()) b.n = 0;
     // (the stamp the instance pass gives this frame: render.js updateShadows)
     const next = (renderer.instances?.stamp ?? 0) + 1;
-    for (const u of world.units) {
+    const both = [world.units, this.more];
+    for (const list of both) for (const u of list) {
       if (u.dead || !u.obj || u.obj.visible === false || (u.hyper && !u.hyper.shown) || !reaches(u.x, u.y, u.z || 0, (u.visualRadius || 30) + 20)) continue;
       // (each placed for this frame here: the instance pass, which would, runs after this one)
       u.obj.updateWorldMatrix(true, true);

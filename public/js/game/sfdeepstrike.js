@@ -228,7 +228,7 @@ export const DS_TRANSPORT_PILOT = 0.6;
 // What each side is told as each stage of the raid starts (`title`, `sub`), and what it has to do, on the bar at the top
 // (`goal`).
 const STAGES = {
-  // (a raid over a land map, an experiment: sflandraid.js)
+  // (a raid over a land map: sflandraid.js)
   ground: GROUND_STAGES,
   capital: {
     1: {

@@ -20,7 +20,7 @@ import { fleetMethods, sfFleetSpan, DS_LAUNCH_FIGHTER_GAP, LAUNCH_FIGHTER_GAP } 
 // How far above and below the battle's middle craft may fly in Flash Action, Deep Strike and the other modes, at least.
 const SF_ZROOM = 1600;
 import { aiMethods } from './sfai.js';
-import { FLY_IN, landRaidMethods } from './sflandraid.js';
+import { FLY_IN, landRaidMethods, tendBase } from './sflandraid.js';
 import { deepStrikeMethods, DS_STRIKE_EVERY, DS_STRIKE_HOLD, DS_STRIKE_TIME } from './sfdeepstrike.js';
 import { bf2Methods, BF2_TICKETS } from './sffleetbattle.js';
 import { academyMethods } from './sfacademy.js';
@@ -1158,6 +1158,7 @@ export class StarfighterMode {
 
   update(dt) {
     if (!this.started) return;
+    if (this.world.sfLand) tendBase(this.world);
     if (this.world.winner) return this.updateEnding(dt);
     // 10s Pre-Match Hangar Lobby countdown before battle goes live (or early launch in SP)
     if (!this.matchLive) {

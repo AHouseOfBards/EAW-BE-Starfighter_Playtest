@@ -1,5 +1,5 @@
-// The ground raid (Deep Strike's `ground` variant, an experiment reached only by ?dsvariant=ground): starfighters attack a
-// base on a planet, over a land map's ground (sfland.js). Its anti-aircraft guns go first, then its shield generators,
+// Deep Strike's Ground Base target (its `ground` variant): starfighters attack a base on a planet, over a land map's
+// ground (sfland.js). Its anti-aircraft guns go first, then its shield generators,
 // then its command centre. Phases, tickets, clocks and bomber strikes are Deep Strike's (sfdeepstrike.js), which asks
 // here for what differs.
 //
@@ -11,7 +11,7 @@ import { getModelData } from '../model.js';
 import { preloadModels } from '../model.js';
 import { loadMap, startEnvironment } from '../ted.js';
 import { landSolidOf } from './collmesh.js';
-import { landMapFor, layLand } from './sfland.js';
+import { landMapFor, landModelOf, layLand } from './sfland.js';
 import { isThing, standThings } from './sflandthings.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -66,21 +66,29 @@ const GUN = { EMPIRE: 'Proj_Ship_Small_Laser_Cannon_Green', REBEL: 'Proj_Ship_Sm
 
 // A land building as something a starfighter battle can have: one of the base game's defence satellites, with the
 // building's model and none of its guns but an anti-aircraft gun's.
-function buildingType(name, stage, faction) {
+function buildingType(name, stage, faction, map) {
   const land = db.type(name),
     sat = db.type('Empire_Defense_Satellite_Laser');
   if (!land || !sat) return null;
+  const model = landModelOf(land, map),
+    own = model === land.str('Land_Model_Name') ? '' : '_' + map.terrainType;
   const gun = db.type(GUN[Object.keys(GUN).find(k => faction.toUpperCase().startsWith(k))] || GUN.REBEL) || db.type('Proj_Ship_Large_Laser_Cannon_Red');
-  return db.derive(`SF_Ground_${name}`, sat, {
-    Space_Model_Name: land.str('Land_Model_Name'),
+  return db.derive(`SF_Ground_${name}_${faction}${own}`, sat, {
+    Space_Model_Name: model,
     Scale_Factor: land.num('Scale_Factor', 1),
     Text_ID: land.str('Text_ID'),
     Affiliation: faction,
     Shield_Points: 0,
     Space_FOW_Reveal_Range: 2200,
-    Death_Explosions: stage === 1 ? 'Large_Explosion_Space' : 'Huge_Explosion_Space',
+    Death_Explosions: land.str('Death_Explosions') || 'Huge_Explosion_Land',
     ...(stage === 1
       ? {
+          // (its guns turn to what they shoot at, as the land game's do)
+          Turret_Bone_Name: land.str('Turret_Bone_Name'),
+          Barrel_Bone_Name: land.str('Barrel_Bone_Name'),
+          Turret_Rotate_Speed: land.str('Turret_Rotate_Speed') || 10,
+          Turret_Rotate_Extent_Degrees: 360,
+          Turret_Elevate_Extent_Degrees: 180,
           Projectile_Types: gun.name,
           Projectile_Fire_Pulse_Count: 6,
           Projectile_Fire_Pulse_Delay_Seconds: 0.1,
@@ -97,21 +105,21 @@ function buildingType(name, stage, faction) {
 }
 
 // The types a raid's base is made of, for the side `faction`, and their models' names (loaded before the battle).
-export function baseTypes(faction) {
+export function baseTypes(faction, map) {
   const [gun, generator, centre, around] = baseOf(faction);
   return {
-    1: buildingType(gun, 1, faction),
-    2: buildingType(generator, 2, faction),
-    3: buildingType(centre, 3, faction),
+    1: buildingType(gun, 1, faction, map),
+    2: buildingType(generator, 2, faction, map),
+    3: buildingType(centre, 3, faction, map),
     around: around.map(n => db.type(n)).filter(Boolean)
   };
 }
-export function baseModels(factions) {
+export function baseModels(factions, map) {
   const names = new Set();
   for (const f of factions) {
-    const B = baseTypes(f);
+    const B = baseTypes(f, map);
     for (const k of [1, 2, 3]) if (B[k]) names.add(B[k].str('Space_Model_Name'));
-    for (const t of B.around) names.add(t.str('Land_Model_Name'));
+    for (const t of B.around) names.add(landModelOf(t, map));
   }
   return [...names].filter(Boolean);
 }
@@ -147,7 +155,7 @@ export async function layRaid(map, setup) {
   const defender = o.attackerTeam === 1 ? 0 : 1,
     faction = setup.teamFactions?.[defender] || '';
   return layLand(map, o.landMap, loadMap, src => startEnvironment(src, { net: true, seed: o.landSeed }), async land => {
-    await preloadModels([...baseModels([faction]), ...land.objects.filter(x => isThing(x.type)).map(x => x.type.str('Land_Model_Name'))]);
+    await preloadModels([...baseModels([faction], land.source), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source))]);
     planBase(land, faction, defender === 0 ? -1 : 1, o.landSeed);
     standThings(land, getModelData);
   });
@@ -179,13 +187,50 @@ export function planBase(land, faction, side, seed) {
     }
   }
   // the rest of the base, which is only there to be seen (and flown into)
-  const around = baseTypes(faction).around;
+  const types = baseTypes(faction, land.source),
+    around = types.around;
   land.base = around.map((type, k) => {
     const p = siteNear(land, at, face + Math.PI + (k - (around.length - 1) / 2) * 1.1, [430, 600], false, rnd);
     land.level(p.x, p.y, 170);
     return { type, x: p.x, y: p.y, z: land.heightAt(p.x, p.y), heading: face };
   });
   land.plan = { base: at, face, sites };
+  // (each building to destroy, on every page: its place, its state (`alt`, one of its models: 0 new, 3 a wreck) and
+  // whether it is gone: tendBase)
+  land.standing = [1, 2, 3].flatMap(stage =>
+    types[stage] ? sites[stage].map(p => ({ stage, faction, type: types[stage], land: db.type(baseOf(faction)[stage - 1]), x: p.x, y: p.y, z: land.heightAt(p.x, p.y), heading: face, unit: null, alt: 0, gone: false, missed: 0 })) : []
+  );
+}
+
+// Keeps up with the raid's buildings in `world`, on the battle's own thread and on every page of it: each looks as
+// damaged as it is, and is solid as it looks, and a destroyed one's wreck stays.
+export function tendBase(world) {
+  const land = world.sfLand;
+  if (!land?.standing) return;
+  for (const s of land.standing) {
+    if (s.gone) continue;
+    if (!s.unit) {
+      s.unit = world.units.find(u => u.sfGround === s.stage && !u.dead && Math.abs(u.x - s.x) + Math.abs(u.y - s.y) < 20) || null;
+      if (s.unit) (land.raid ||= []).includes(s.unit) || land.raid.push(s.unit);
+      // (a page that joins late never sees one that went before)
+      else if (world.units.some(u => u.isFighter) && ++s.missed > 90) s.gone = true;
+    }
+    const u = s.unit,
+      model = getModelData(s.type.str('Space_Model_Name'));
+    if (u?.dead) s.gone = true;
+    const at = s.land.list('Land_Damage_Thresholds').map(Number),
+      to = s.land.list('Land_Damage_Alternates').map(Number),
+      left = s.gone ? 0 : u ? u.health / u.maxHealth : 1;
+    let k = 0;
+    while (k + 1 < at.length && left <= at[k + 1]) k++;
+    const alt = to[k] || 0,
+      made = alt && model?.meshes.some(m => new RegExp('_ALT' + alt + '(?!\\d)', 'i').test(m.name)),
+      shows = made ? alt : 0;
+    if (u && !s.gone && (u._shape === undefined || s.alt !== shows)) u._shape = landSolidOf(model, shows);
+    s.alt = shows;
+    // (a gun has no wreck of its own to leave)
+    if (s.gone && made) land.things?.put({ type: s.land, name: s.land.name, x: s.x, y: s.y, z: s.z, rot: [0, 0, (s.heading * 180) / Math.PI], scale: s.type.num('Scale_Factor', 1) }, landSolidOf(model, shows));
+  }
 }
 
 // The flattest, driest place for the base in its part of the map.
@@ -242,7 +287,7 @@ export const landRaidMethods = {
 
   setupGround(st) {
     const land = this.world.sfLand,
-      B = baseTypes(st.team.factionName || ''),
+      B = baseTypes(st.team.factionName || '', land.source),
       side = st.index === 0 ? -1 : 1,
       { base: at, face, sites } = land.plan;
     st.base = at;

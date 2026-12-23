@@ -2,14 +2,15 @@
 // sky, light and haze, and the map's trees, rocks and other props. The ground is drawn with the land game's own
 // material, whose textures go by place in the world, so they repeat at their own size however far the ground is spread.
 import * as THREE from 'three';
-import { lighting, loadModel } from '../model.js';
+import { lighting, loadModel, setPlanetEnvironment } from '../model.js';
 import { gfx } from '../gfx.js';
 import { loadALO } from '../alo.js';
 import { buildTerrain, buildWater, drawSky, skyMaterial } from './terrain.js';
-import { SRC_CELL, noise } from './sfland.js';
+import { SRC_CELL, landModelOf, noise } from './sfland.js';
 import { arrivalBlack } from './sflandraid.js';
 import { LandKick, kickHits } from './sflandkick.js';
 import { LandShadows, SunShadows } from './sflandshadow.js';
+import { LandDress } from './sflanddress.js';
 
 const DEG = Math.PI / 180;
 const CHUNK = 32; // (grid cells to a side of one piece of the ground)
@@ -145,6 +146,7 @@ async function waterOf(land) {
 // The map's light as the land game has it (landgame.js applyEnvironment), and its fog's colour as haze.
 function light(env) {
   if (!env) return;
+  setPlanetEnvironment(env);
   const [sun, f1, f2] = env.lights,
     n = v => new THREE.Vector3(...v).normalize();
   lighting.sunDir.value.copy(n(sun.dir));
@@ -162,9 +164,10 @@ function light(env) {
   lighting.fogRange.value.set(...HAZE);
 }
 
-async function skyOf(renderer, env, ticks) {
+async function skyOf(renderer, map, ticks) {
+  const env = map.environment;
   for (const type of env?.landSkies || []) {
-    const file = type.str('Land_Model_Name'),
+    const file = landModelOf(type, map),
       inst = await loadModel(file).catch(() => null);
     if (!inst) continue;
     inst.root.scale.setScalar(type.num('Scale_Factor', 1));
@@ -206,6 +209,8 @@ async function propsOf(land) {
     m = new THREE.Matrix4(),
     models = new Map();
   for (const o of land.things.list) {
+    // (one that moves is drawn by itself: sflanddress.js)
+    if (o.moves) continue;
     if (!models.has(o.file)) models.set(o.file, await loadModel(o.file).catch(() => null));
     const inst = models.get(o.file);
     if (!inst) continue;
@@ -292,14 +297,16 @@ export async function layLandView(renderer, world) {
   root.add(ground);
   const water = await waterOf(land);
   if (water) root.add(water);
+  const dress = new LandDress(renderer, world, land, root);
+  await dress.ready();
   const props = await propsOf(land);
   root.add(props);
-  await skyOf(renderer, env, ticks);
+  await skyOf(renderer, land.source, ticks);
   land.picture = pictureOf(land);
   const shadows = new LandShadows(land, lighting.sunDir.value);
   root.add(shadows.root);
   // (the battle's own shadow map is for ships in space, far too coarse for a craft over the ground: this one is instead)
-  const sunlight = new SunShadows(land, ground, props.userData.tiles),
+  const sunlight = new SunShadows(land, ground, props.userData.tiles, [...dress.wrecks, ...dress.moving.map(o => ({ ...o, obj: o.holder, z: 0, visualRadius: 60 }))]),
     usual = renderer.updateShadows;
   renderer.updateShadows = function (w, r = this.renderer) {
     if (w === world) sunlight.draw(this, w, r);
@@ -315,11 +322,19 @@ export async function layLandView(renderer, world) {
     all = lighting.ambient.value,
     kick = new LandKick(land, ['r', 'g', 'b'].map(k => Math.min(1.15, all[k] + sun[k] * 0.55)));
   await kick.ready();
+  kick.burn = (x, y, size) => dress.burn(x, y, size);
   kickHits(renderer);
   const black = document.createElement('div');
   black.style.cssText = 'position:fixed;inset:0;background:#000;pointer-events:none;z-index:49;opacity:0;display:none';
   document.body.append(black);
   renderer.scene.add(root);
+  const { dispose } = renderer;
+  renderer.dispose = function (...a) {
+    dress.dispose();
+    black.remove();
+    sunlight.dispose();
+    return dispose.apply(this, a);
+  };
   const view = (renderer.sfLandView = {
     world,
     root,
@@ -328,6 +343,7 @@ export async function layLandView(renderer, world) {
     shadows,
     sunlight,
     kick,
+    dress,
     counts: props.userData.counts,
     frame(dt, r) {
       for (const f of ticks) f(dt);
@@ -338,6 +354,8 @@ export async function layLandView(renderer, world) {
         k = world.winner ? 0 : arrivalBlack(lead, world.time);
       black.style.display = k > 0 ? '' : 'none';
       black.style.opacity = k;
+      dress.frame(dt, r);
+      lighting.fogRange.value.set(HAZE[0] * (1 - dress.weather.fog), HAZE[1]);
       material.uniforms.detail.value = 1;
       if (renderer.chase) renderer.chase.overLand = true;
       const eye = renderer.camera.position;

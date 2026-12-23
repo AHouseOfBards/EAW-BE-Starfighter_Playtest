@@ -1,5 +1,5 @@
-// The ground of a Starfighter battle fought over a land map (Deep Strike's ground raid, an experiment reached only by
-// ?dsvariant=ground): the map's heightfield, scaled up and carried on past its edges, as numbers. What is drawn
+// The ground of a Starfighter battle fought over a land map (Deep Strike's Ground Base target): the
+// map's heightfield, scaled up and carried on past its edges, as numbers. What is drawn
 // (sflandview.js) and what craft and shots hit are the same grid, so nothing is ever flown into that is not seen. No
 // three.js and no page here, so a battle thread or a headless run can make the same ground from the same map.
 //
@@ -12,6 +12,16 @@
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const ease = t => t * t * (3 - 2 * t);
 export const SRC_CELL = 20; // (a land map's own grid: terrain.js CELL)
+
+// The model `type` has on land map `map`: a mod's own for its kind of terrain, or its usual one. (As land.js
+// landModelName, which a battle thread cannot load; test-sf-ground-raid.mjs holds the two together.)
+export function landModelOf(type, map) {
+  const usual = type.str('Land_Model_Name');
+  if (!usual || !map?.terrainType || !type.raw?.('Land_Terrain_Model_Mapping')) return usual;
+  const L = type.list('Land_Terrain_Model_Mapping');
+  for (let i = 0; i + 1 < L.length; i += 2) if (L[i].toUpperCase() === map.terrainType.toUpperCase()) return L[i + 1];
+  return usual;
+}
 
 export const LAND = {
   ground: 2,

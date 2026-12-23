@@ -3,7 +3,7 @@
 // battle and the view (sflandview.js) use this one list, so what is drawn is what is solid, by its own model. Nothing of
 // three.js here.
 import { meshHitNormal, landSolidOf } from './collmesh.js';
-import { SRC_CELL, noise } from './sfland.js';
+import { SRC_CELL, landModelOf, noise } from './sfland.js';
 
 const DEG = Math.PI / 180;
 const PLANT = /tree|bush|fern|palm|maple|pine|cattail|weed|grass|grnd|groundcover|bamboo|canopy|shroom|tulip|plant|vine/i,
@@ -41,7 +41,7 @@ function placesOf(land) {
       iy = Math.max(0, Math.min(n - 1, Math.round(o.pos[1] / SRC_CELL))),
       // (as deep in or as high over the ground as the map has it)
       lift = Math.max(-40, Math.min(40, o.pos[2] - t.heights[iy * n + ix])),
-      name = T.name + ' ' + T.str('Land_Model_Name'),
+      name = T.name + ' ' + landModelOf(T, land.source),
       grows = PLANT.test(name) || ROCK.test(name),
       fill = PLANT.test(name) || (ROCK.test(name) && !/big|huge|arch|spire/i.test(name)),
       scale = T.num('Scale_Factor', 1) * (o.scale || 1);
@@ -112,12 +112,14 @@ export function standThings(land, modelOf) {
   const list = [],
     solid = [],
     cells = new Map();
-  for (const o of placesOf(land)) {
-    const file = o.type.str('Land_Model_Name'),
+  // (`shape` for something in another state than new: a building's wreck, which is drawn by sflanddress.js)
+  const put = (o, shape = null) => {
+    const file = landModelOf(o.type, land.source),
       data = modelOf(file);
-    if (!data) continue;
-    const shape = landSolidOf(data),
-      { m, inv } = placed(o),
+    if (!data) return;
+    const wreck = !!shape;
+    shape ||= landSolidOf(data);
+    const { m, inv } = placed(o),
       b = shape?.box || [-1, -1, -1, 1, 1, 1];
     // how far it reaches from its place, across, down and up, by the corners of its box
     let wide = 0,
@@ -134,8 +136,8 @@ export function standThings(land, modelOf) {
     }
     const g = land.heightAt(o.x, o.y),
       t = { type: o.type, file, x: o.x, y: o.y, z: o.z, scale: o.scale, m, inv, shape, wide, top, bottom: low, tall: top - g, seen: 0 };
-    list.push(t);
-    if (!shape || SOFT.test(o.name) || t.tall < LEAST) continue;
+    if (!wreck) list.push(t);
+    if (!shape || (!wreck && (SOFT.test(o.name) || t.tall < LEAST))) return;
     solid.push(t);
     for (let ix = Math.floor((o.x - wide) / CELL); ix <= Math.floor((o.x + wide) / CELL); ix++)
       for (let iy = Math.floor((o.y - wide) / CELL); iy <= Math.floor((o.y + wide) / CELL); iy++) {
@@ -145,7 +147,8 @@ export function standThings(land, modelOf) {
         c.list.push(t);
         c.top = Math.max(c.top, top);
       }
-  }
+  };
+  for (const o of placesOf(land)) put(o);
 
   let turn = 0;
   const n = { x: 0, y: 0, z: 1 };
@@ -223,7 +226,7 @@ export function standThings(land, modelOf) {
       }
     return false;
   };
-  land.things = { list, solid, hit, near, low: solid.filter(t => t.tall <= LOW) };
+  land.things = { list, solid, hit, near, put, low: solid.filter(t => t.tall <= LOW) };
   land.levelled();
   return land.things;
 }
