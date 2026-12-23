@@ -25,6 +25,7 @@ const BASE = {
   UNIT_TORPEDO_FIRE: [['GUN_Proton_1.wav'], 75, 300, 3],
   UNIT_MISSILE_FIRE: [['GUN_Missile_1.wav', 'GUN_Missile_3.wav'], 75, 300, 3],
   UNIT_TURBO_FIRE: [['GUN_Turbo_1.wav', 'GUN_Turbo_2.wav'], 75, 300, 3],
+  UNIT_ANTI_AIR_EXPLOSION_SFX: [['EXP_Anti_Air_2.wav'], 80, 750, 3],
   UNIT_HARDPOINT_SHIELDS_DEATH: [['EXP_HP_SHIELDS_1.wav'], 100, 1000, 2],
   UNIT_HARDPOINT_BAY_DEATH: [['EXP_HP_BAY_1.wav'], 100, 1000, 2],
   UNIT_HARDPOINT_ENGINES_DEATH: [['EXP_HP_ENGINES_1.wav'], 100, 1000, 2]
@@ -38,10 +39,17 @@ const SILENT = {
     [/^SFX_SHIELD_ABSORB_DETONATION$/, BASE.SFX_SHIELD_ABSORB_DETONATION],
     [/^UNIT_ION_FIRE_SUPER_HEAVY$/, 'Unit_Ion_Fire_Heavy'],
     // (turned down to a tenth for its commanders: the torpedoes' lock tone, which a pilot has to hear)
-    [/^GUI_TOGGLE_ROCKET_ATTACK_ON$/, [at('GUI_Toggle_8'), 100, 400, 3]]
+    [/^GUI_TOGGLE_ROCKET_ATTACK_ON$/, [at('GUI_Toggle_8'), 100, 400, 3]],
+    // (hardpoints' ends its version 5.0 names and does not have)
+    [/^CORVETTE_SPACE_EXPLOSION_/, 'Unit_Corvette_Death_SFX'],
+    [/^HARDPOINT_SPACE_EXPLOSION_/, 'Unit_Hardpoint_Turbo_Laser_Death']
   ],
   // (named without their .wav)
-  [HR]: [[/^UNIT_(CRUISER|CORVETTE)_DEATH_SFX$/, 'Unit_UNSC_Frigate_Death']],
+  [HR]: [
+    [/^UNIT_(CRUISER|CORVETTE)_DEATH_SFX$/, 'Unit_UNSC_Frigate_Death'],
+    // (its Seraph's fuel rod cannon)
+    [/^SFX_GRENADE_DETONATION$/, 'SFX_Fuel_Rod_Death']
+  ],
   // (its X-wing's guns, its TIEs' deaths, its turbolasers' hits: a whole set of sounds it names and does not have)
   2712013423: [
     [/^TIE_SPACE_EXPLOSION/, [at('EXP_TIE_Fighter_1', 'EXP_TIE_Fighter_2', 'EXP_Tie_Fighter_3'), 80, 750, 3]],
