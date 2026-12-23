@@ -206,7 +206,7 @@ export const endingMethods = {
       for (let i = gone.length - 1; i >= 0; i--) if (this.jumpClear(gone[i], gone[i].heading || 0)) return gone.splice(i, 1)[0];
       return gone.pop();
     };
-    if (gone.length) leave(cmd(gone[gone.length - 1]) ? gone.pop() : clear(), 15.8, 'final');
+    if (gone.length) leave(cmd(gone[gone.length - 1]) ? gone.pop() : clear(), travelOf().slow ? 17.6 : 15.8, 'final');
     if (onTime && gone.length > 1) leave(clear(), 12.4, 'late');
     // (one that goes slowly through a portal is watched until it is gone)
     if (gone.length) leave(clear(), travelOf().slow ? 10.3 : 9.2, 'runner');
