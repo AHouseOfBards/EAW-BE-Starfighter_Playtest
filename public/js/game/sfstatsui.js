@@ -329,7 +329,7 @@ export function showPilotStats(onClose = null) {
   addEventListener('keydown', onKey, true);
   draw();
   document.body.append(el);
-  registerPadDialog({ id: 'SF_PILOT_STATS', veil: el, ctls: new Map([['IDC_BACK_BUTTON', $('[data-do="back"]')]]), api: { padScope: () => true } });
+  registerPadDialog({ id: 'SF_PILOT_STATS', veil: el, start: $('[data-page="all"]'), ctls: new Map([['IDC_BACK_BUTTON', $('[data-do="back"]')]]), api: { padScope: () => true } });
   focusOn($('[data-page="all"]'));
 }
 
@@ -343,7 +343,13 @@ export function addStatsEntry(dlg) {
     if (el.dataset.id && el.dataset.id !== 'IDC_MENU_PETRO_LOGO' && top(el) < top(back)) el.style.top = top(el) - step + 'px';
   if (!dlg.clone('IDC_OK_MAIN', 'IDC_SF_PILOT_STATS', null, top(back) - step)) return;
   dlg.setText('IDC_SF_PILOT_STATS', 'Pilot Stats');
-  dlg.on('IDC_SF_PILOT_STATS', () => showPilotStats());
+  dlg.on('IDC_SF_PILOT_STATS', () => {
+    // (the menu is hidden meanwhile: Escape would close it too, frontend.js onKey)
+    const { style } = dlg.veil,
+      was = style.display;
+    style.display = 'none';
+    showPilotStats(() => (style.display = was));
+  });
 }
 
 // The battle just flown, one row on its scoreboard: what the table above it does not say. '' when this page's pilot has
