@@ -208,7 +208,7 @@ export function drawHyper(u, sp, bolts, lit, cam) {
     z = u.z || 0,
     fx = Math.cos(h.h),
     fy = Math.sin(h.h);
-  if (slipspace()) return drawSlip(u, k, sp, bolts, lit, (part, anchor) => stretchHull(u, fx, fy, k.L, part, anchor), a => glowHull(u, a));
+  if (slipspace()) return drawSlip(u, k, sp, bolts, lit, cam, (part, anchor) => stretchHull(u, fx, fy, k.L, part, anchor), a => glowHull(u, a));
   if (h.out) return drawDeparture(u, h, k, t, z, fx, fy, sp, bolts, lit, cam);
   if (!h.shown) {
     glowHull(u, 0);
@@ -309,7 +309,7 @@ function drawDeparture(u, h, k, t, z, fx, fy, sp, bolts, lit, cam) {
 const _k = { w: 0, L: 0, W: 0 };
 // Once a frame, after the ships: the light pieces.
 export function endHyperFx(sp, bolts, lit, cam) {
-  endSlip(sp, bolts, lit);
+  endSlip(sp, bolts, lit, cam);
   for (let i = 0; i < used; i++) {
     const b = bits[i],
       e = b.age / b.life;

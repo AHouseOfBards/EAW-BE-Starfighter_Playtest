@@ -42,12 +42,12 @@ export function beginSlip(w, dt) {
   clock += dt;
   for (let i = closing.length - 1; i >= 0; i--) if ((closing[i].age += dt) > 0.7) closing.splice(i, 1);
 }
-export function endSlip(sp, bolts, lit) {
-  for (const c of closing) draw(c, (1 - c.age / 0.7) ** 1.5, 1 + 0.6 * Math.max(0, 1 - c.age * 5), sp, bolts, lit);
+export function endSlip(sp, bolts, lit, cam) {
+  for (const c of closing) draw(c, (1 - c.age / 0.7) ** 1.5, 1 + 0.6 * Math.max(0, 1 - c.age * 5), sp, bolts, lit, cam);
 }
 
 // One ship's jump, once a frame. `stretch(k, anchor)` draws the hull at k of its length, the bow (1) or stern (-1) held.
-export function drawSlip(u, k, sp, bolts, lit, stretch, glow) {
+export function drawSlip(u, k, sp, bolts, lit, cam, stretch, glow) {
   const h = u.hyper,
     R = ruptureOf(h, k),
     fx = Math.cos(h.h),
@@ -78,15 +78,17 @@ export function drawSlip(u, k, sp, bolts, lit, stretch, glow) {
     open = clamp01((h.f - 18) / 14) * (1 - clamp01((h.f - R.clear - 6) / 28));
     power = 1 + 0.6 * Math.max(0, 1 - Math.abs(h.f - HYPER.show - 3) / 8);
   }
-  if (open > 0.01) draw(at, open, power, sp, bolts, lit);
+  if (open > 0.01) draw(at, open, power, sp, bolts, lit, cam);
 }
 
 // The rupture: a disc of light across the ship's way, `open` of its width, with a ragged rim that boils and throws arcs.
-function draw(q, open, power, sp, bolts, lit) {
+function draw(q, open, power, sp, bolts, lit, cam) {
   const [cr, cg, cb] = slipspace(),
     small = q.w < 0.25,
     r = q.r * Math.sqrt(open) * (small ? 1.6 : 1),
-    a = Math.min(1, open * 1.4) * power;
+    // (fainter close by: a command ship's fills the view)
+    near = Math.min(1, Math.max(0.25, Math.hypot(q.x - cam.x, q.y - cam.y, q.z - cam.z) / (r * 4))),
+    a = Math.min(1, open * 1.4) * power * near;
   const put = (d, turn, size, R, G, B, A) => {
     const s = Math.cos(turn) * d;
     sp.add(q.x - q.fy * s, q.y + q.fx * s, q.z + Math.sin(turn) * d, size, R, G, B, A);
