@@ -10,9 +10,8 @@
 // evades, holds formation, protects its ships and fights back.
 //
 // Hardcore (the Starfighter battle modes only, with the rules of sfhardcore.js for every pilot) is Hard with sharper
-// teamwork, ordnance and aim: it reacts and covers its wingman sooner, always works in pairs and drags chasers across
-// its friends' guns, dodges missiles every time, shoots a little straighter, and keeps its torpedoes and missiles for
-// a craft they will finish.
+// teamwork, defence and aim: it reacts and covers its wingman sooner, always works in pairs and drags chasers across
+// its friends' guns, dodges missiles every time, and shoots a little straighter.
 //
 // The same table drives each side's commander in the starfighter modes (sfai.js): how often it rethinks
 // its squadrons' orders, whether it reinforces fights its pilots are losing and hunts enemy pilots who stray from
@@ -89,7 +88,6 @@ export const DIFFICULTY = {
     torpCooldownScale: 2.6,
     missileMaxActive: 1, // missiles at once against a human pilot
     heatCare: 1, // how hot it lets its guns get before it rests them (1: until they overheat; sfheat.js)
-    killShot: false, // fires a torpedo or missile at a craft only when it would finish it (bare hull, low enough)
     missileMinGap: 9.0,
     // How hard human pilots are hit, and how fast their shields come back out of combat
     playerMissileTaken: 0.55,
@@ -167,7 +165,6 @@ export const DIFFICULTY = {
     torpCooldownScale: 1.65,
     missileMaxActive: 1,
     heatCare: 0.9,
-    killShot: false,
     missileMinGap: 5.5,
     playerMissileTaken: 1, // (player protection is Easy's alone: 2026-11-30)
     playerHullTaken: 1,
@@ -233,7 +230,6 @@ export const DIFFICULTY = {
     torpCooldownScale: 1.15,
     missileMaxActive: 2,
     heatCare: 0.8,
-    killShot: false,
     missileMinGap: 3.2,
     playerMissileTaken: 1,
     playerHullTaken: 1,
@@ -260,7 +256,6 @@ DIFFICULTY.hardcore = {
   missileReactDist: 1000,
   missileEvadeChance: 1,
   missileEvadeTurn: 1.6,
-  killShot: true,
   commandEvery: 1.5
 };
 

@@ -4,7 +4,6 @@ import { sfAltFire, ALT_FIRE, altWeapon, CHARGE_TIME } from './sfaltfire.js';
 import { sfIonOnly } from './sfdefs.js';
 import { skillOf, DIFFICULTY } from './sfdifficulty.js';
 import { sfSource } from './sffactions.js';
-import { killable } from './sfhardcore.js';
 import { gunsLocked, isGun, gunsRest, heatShot, addHeat, heatOf } from './sfheat.js';
 import { useHeroAbility, heroAbilityStep } from './sfheroabilities.js';
 import { MISSILE_FIGHTER_DAMAGE, TORPEDO_MIN_RANGE, gunSpeed } from './sfordnance.js';
@@ -181,11 +180,7 @@ export const gunMethods = ({ leadOf }) => ({
             const isMissileShip = phys.ordnanceKind === 'missile';
             const remakeTorp = this.starfighterMode && !isMissileShip && sfSource() === '1770851727';
             const fighterChance = remakeTorp ? sk.torpFighterChance * 0.35 : sk.torpFighterChance;
-            // (Hardcore keeps its torpedoes and missiles for a craft they will finish)
-            const saving = sk.killShot && tgt.isFighter && !killable(tgt, this.starfighterMode && isMissileShip ? MISSILE_FIGHTER_DAMAGE : sk.torpFighterDamage);
-            const canFireAtFighter = saving
-              ? false
-              : !tgt.isFighter
+            const canFireAtFighter = !tgt.isFighter
               ? true
               : isPlayerWingman
                 ? false
