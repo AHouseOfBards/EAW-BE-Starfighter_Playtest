@@ -188,8 +188,8 @@ export const gunMethods = ({ leadOf }) => ({
                   : fighterChance >= 1 || (fighterChance > 0 && simRandom() < fighterChance);
             const near = this.starfighterMode && tgt.isFighter && !isMissileShip ? TORPEDO_MIN_RANGE : 220;
             // (a Deep Strike strike against a hull so big that its bombers turn away from it before its middle is in range:
-            // they fire from that much further out)
-            const past = u.sfLoad !== undefined && !tgt.isFighter ? Math.max(0, Math.max(tgt.hitRadius || 0, tgt.hitA || 0, tgt.hitB || 0) + 525 - 1650) : 0,
+            // they fire from that much further out, as far as its hull box's corners)
+            const past = u.sfLoad !== undefined && !tgt.isFighter ? Math.max(0, Math.max(tgt.hitRadius || 0, Math.hypot(tgt.hitA || 0, tgt.hitB || 0)) + 525 - 1650) : 0,
               far = 1650 + past;
             if (canFireAtFighter && d > near && d < far && this.inCone(u, tgt.x, tgt.y, tgt.z || 0, 0.26, 0.26, far * far)) {
               const matchedHp = torpHp && (isMissileShip ? /MISSILE/i.test(torpHp.proj.name) : /TORPEDO/i.test(torpHp.proj.name)) ? torpHp : null;
