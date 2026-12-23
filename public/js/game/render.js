@@ -1889,7 +1889,7 @@ export class Renderer {
     const craft = !shot.missile && shot.from?.isFighter && shot.from.world?.starfighterMode;
     // (a Hero's Lucky Shot has a flare made for the RTS's view: beside a pilot it would fill the screen)
     const lucky = shot.from?.isFighter && shot.from.world?.starfighterMode && /LUCKY/i.test(shot.def.name),
-      eye = this.camera.position;
+      eye = lucky && this.camera.position;
     for (const proxy of look.proxies) {
       if (craft && SHIP_FLASH.test(proxy.name)) continue;
       const pose = frame => {
