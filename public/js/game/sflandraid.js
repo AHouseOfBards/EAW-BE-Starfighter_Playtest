@@ -31,8 +31,8 @@ export const RAID = {
   // and `any` for the rest of that game's: each attacker wins about half
   attackers: {
     base: {
-      REBELLION: { EMPIRE: 37, ZANN: 37 },
-      EMPIRE: { REBELLION: 59, ZANN: 32 },
+      REBELLION: { EMPIRE: 43, ZANN: 46 },
+      EMPIRE: { REBELLION: 55, ZANN: 32 },
       ZANN: { REBELLION: 60, EMPIRE: 32 }
     },
     // Thrawn's Revenge
@@ -42,7 +42,7 @@ export const RAID = {
     // Battlefront Commander GCW
     2712013423: { any: 48, REBELLION: { EMPIRE: 45, MANDALORIANS: 64 }, EMPIRE: { REBELLION: 50, MANDALORIANS: 69 }, MANDALORIANS: { REBELLION: 24, EMPIRE: 27 } },
     // Remake
-    1770851727: { any: 31, REBELLION: { EMPIRE: 27, ZANN: 26 }, EMPIRE: { REBELLION: 26, ZANN: 31 }, ZANN: { REBELLION: 32, EMPIRE: 46 } },
+    1770851727: { any: 31, REBELLION: { EMPIRE: 27, ZANN: 26 }, EMPIRE: { REBELLION: 21, ZANN: 26 }, ZANN: { REBELLION: 32, EMPIRE: 46 } },
     // Awakening of the Rebellion
     1397421866: { any: 55, REBELLION: { EMPIRE: 68, BLACK_SUN: 58 }, EMPIRE: { REBELLION: 68, BLACK_SUN: 74 }, BLACK_SUN: { REBELLION: 33, EMPIRE: 37 } }
   },
