@@ -14,6 +14,7 @@ import { isGun } from './sfheat.js';
 // (a mod's proton rockets are torpedoes here too)
 const ORDNANCE = /TORPEDO|MISSILE|BOMB|ROCKET/i;
 import { squadSizeFor, starfighterProfileForType } from './sfdefs.js';
+import { spreadSquad } from './sfsquadlayout.js';
 import { fleetMethods, sfFleetSpan, DS_LAUNCH_FIGHTER_GAP, LAUNCH_FIGHTER_GAP } from './sffleet.js';
 
 // How far above and below the battle's middle craft may fly in Flash Action, Deep Strike and the other modes, at least.
@@ -328,17 +329,14 @@ export const MODE_RULES = {
     creeps: false,
     shipMarkers: false,
     // (no AI squadron is ever due, and the pilot launches as soon as the battle starts)
-    state: () => ({ fighterWaveTimer: Infinity, preMatchTimer: 0.5, academySide: 0, academyDrone: null, academyWingsFree: false }),
+    state: () => ({ fighterWaveTimer: Infinity, preMatchTimer: 0.5, academySide: 0, academyDrone: null, academyFoe: null, academyWingsFree: false }),
     side: () => ({}),
     setup: m => m.setupFlightAcademy(),
     step: m => m.academyStep(),
     launchPoint: (m, st) => m.stagePoint(st),
     wavePoint: (m, st) => m.stagePoint(st),
     heroMoment: () => false,
-    ending: (m, E, out) => {
-      out.winText = 'TRAINING COMPLETE';
-      out.loseText = 'TRAINING COMPLETE';
-    }
+    ending: (m, E, out) => m.academyEnding(E, out)
   }
 };
 
@@ -535,8 +533,9 @@ export class StarfighterMode {
     this.preMatchTimer = 0;
     const R = this.rules;
     R.launch?.(this);
-    // (a Fleet Battle's opening lasts until the fleets it watches are in, sffleetbattle.js bf2Launch)
-    const open = this.world.sfNoOpening ? 0 : Math.max(R.opening, this.bf2ArrivedBy ? this.bf2ArrivedBy - this.world.time + OPENING_AFTER : 0);
+    // (a Fleet Battle's opening lasts until the fleets it watches are in, sffleetbattle.js bf2Launch; a part of Flight
+    // Academy with no target ship has none)
+    const open = this.world.sfNoOpening || (this.academyPart && !this.academyPart.ship) ? 0 : Math.max(R.opening, this.bf2ArrivedBy ? this.bf2ArrivedBy - this.world.time + OPENING_AFTER : 0);
     this.openingUntil = this.world.time + open;
     // Flash Action's Hangar ships have waited in hyperspace through the Hangar (sffleet.js): now they come in.
     for (const st of this.teamState.values()) {
@@ -600,6 +599,7 @@ export class StarfighterMode {
     const sq = this.world.spawn(t, player, at.x, at.y, at.heading);
     if (!sq) return { ok: false, why: 'Launch failed' };
     normalizeSquadStats(sq, !!entry.hero);
+    spreadSquad(sq);
 
     // A pilot's jump waits out the opening, so they come in as it ends.
     const hold = Math.max(0, (this.openingUntil || 0) - OPENING_RIDE - this.world.time);
@@ -1347,14 +1347,8 @@ export class StarfighterMode {
       if (!systems.length) objectives.push({ x: mySt.target.x, y: mySt.target.y, z: mySt.target.z || 0, label: 'PROTECT', color: '#7dff9c' });
       for (const f of mySt.frigates) if (arrived(f) && f.sfCruiser) objectives.push({ x: f.x, y: f.y, z: f.z || 0, label: 'PROTECT', color: '#7dff9c' });
     }
-    // Flight Academy: the target ship the lessons are flown at, marked so it can be found from anywhere.
-    if (this.kind === 'flight_academy') {
-      const t = this.academyParts?.().target;
-      if (arrived(t)) objectives.push({ x: t.x, y: t.y, z: t.z || 0, label: 'TARGET SHIP', color: '#ffd87a', big: true, edge: true });
-      // and the drone, once it has arrived, so a new pilot can find a single fighter
-      const d = this.academyDrone;
-      if (arrived(d)) objectives.push({ x: d.x, y: d.y, z: d.z || 0, label: 'DRONE', color: '#ff9a3c', edge: true });
-    }
+    // Flight Academy: what the lessons are flown at, marked so it can be found from anywhere (sfacademy.js).
+    if (this.kind === 'flight_academy') objectives.push(...this.academyMarks());
     for (const h of systems) {
       const mine = h.unit === mySt?.target;
       mark(h.worldPos({ x: 0, y: 0, z: 0 }), mine ? 'PROTECT SYSTEM' : 'SYSTEM', mine ? '#7dff9c' : '#ffb03c');
@@ -1386,7 +1380,7 @@ export class StarfighterMode {
       phase: this.phase,
       phaseTimer: this.phaseTimer,
       matchTimeLeft: this.rules.matchTime ? Math.max(0, this.rules.matchTime - this.time) : null,
-      nextStep: this.kind === 'flash_action' ? this.flashNextStep(mySt, enSt) : null,
+      nextStep: this.kind === 'flash_action' ? this.flashNextStep(mySt, enSt) : this.kind === 'flight_academy' ? this.academyTally() : null,
       timeLead: this.kind === 'flash_action' && this.rules.matchTime && this.rules.matchTime - this.time <= TIME_LEAD_SHOWN && !this.world.winner ? this.flashTimeLeadText(mySt) : null,
       morale: this.morale,
       attackerTeamIdx: this.attackerTeamIdx,

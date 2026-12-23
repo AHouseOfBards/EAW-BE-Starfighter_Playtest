@@ -9,6 +9,7 @@ import { snapshotGalaxy } from './galaxy.js';
 import { trySaveBattleScripts, scriptFlags, applyScriptFlags } from './tacticalsave.js';
 import { SpecialWeapon } from './superweapon.js';
 import { isPlainObject } from './plainobject.js';
+import { OWN_STORE } from './sfhost.js';
 
 export const SAVE_VERSION = 2;
 export const MODES = ['space', 'land', 'galactic'];
@@ -784,7 +785,7 @@ export function restoreView(game, save, refs) {
   if (sel.length) game.ui.select(sel, false);
 }
 
-const OWN = expansion() ? '' : '-eaw';
+const OWN = (expansion() ? '' : '-eaw') + OWN_STORE;
 const LS = 'swr-save' + OWN + ':';
 let root = null,
   syncWorks = null;

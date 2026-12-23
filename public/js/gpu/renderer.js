@@ -297,6 +297,7 @@ export class GPURenderer {
 
   init(device) {
     this.device = device;
+    this.textureBatch = null;
     this.compileBatch = null;
     this.context.configure({
       device,
@@ -358,7 +359,9 @@ export class GPURenderer {
       const chip = [adapter?.vendor, adapter?.architecture, adapter?.description].filter(Boolean).join(' ') || 'unknown';
       const scene = this.sceneName || (typeof window === 'undefined' ? 'render worker' : 'game');
       const detail = `${scene}, frame ${this.frameNo}, ${chip}, ${this.pending.size} pending pipelines, ${this.pslots.used} draw slots`;
-      this.restore(`${detail}: ${info.message || info.reason}`);
+      const batch = this.textureBatch;
+      const progress = batch ? `, texture uploads ${batch.completed}/${batch.total} complete` : '';
+      this.restore(`${detail}${progress}: ${info.message || info.reason}`);
     });
   }
 
@@ -511,6 +514,31 @@ export class GPURenderer {
   getContext() {
     return null;
   }
+  // Bound the staging memory used by a whole map of textures. Keep each texture
+  // together and wait for its batch to finish before sending the next one.
+  async uploadTextureBatches(textures) {
+    const device = this.device;
+    const batch = (this.textureBatch = { completed: 0, total: textures.length });
+    const byteLimit = 16 * 1024 * 1024;
+    let bytes = 0;
+    for (let i = 0; i < textures.length; i++) {
+      const texture = textures[i];
+      // Uploading can release the pictures immediately.
+      const size = texture.mipmaps?.length
+        ? texture.mipmaps.reduce((sum, level) => sum + (level.data?.byteLength || 0), 0)
+        : texture.image?.data?.byteLength || 0;
+      if (bytes && (bytes + size > byteLimit || i - batch.completed >= 64)) {
+        await device.queue.onSubmittedWorkDone();
+        batch.completed = i;
+        bytes = 0;
+      }
+      if (this.lost || this.disposed || device !== this.device) return;
+      if (this.sent(texture)) bytes += size;
+    }
+    if (bytes) await device.queue.onSubmittedWorkDone();
+    batch.completed = textures.length;
+  }
+
   initTexture(t) {
     this.sent(t);
   }

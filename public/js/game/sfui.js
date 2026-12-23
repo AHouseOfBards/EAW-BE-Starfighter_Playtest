@@ -530,7 +530,7 @@ export const uiMethods = ({ rideFrac }) => ({
         playing: false,
         scene,
         // (Deep Strike's orders come as its own banner, and a Fleet Battle's scene has its own captions)
-        title: ds || scene ? '' : d.kind === 'bf2_fleet_battle' ? 'FLEET BATTLE' : 'FLASH ACTION',
+        title: ds || scene ? '' : mode.academyPart ? mode.academyPart.label.toUpperCase() : d.kind === 'bf2_fleet_battle' ? 'FLEET BATTLE' : 'FLASH ACTION',
         subtitle: ds || scene || !mine || !theirs ? '' : `${mode.sideName(mine).toUpperCase()} · ${mode.sideName(theirs).toUpperCase()}`,
         shots: scene ? [] : openingShots(this.world, mode, this.player?.team, dur)
       };

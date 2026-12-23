@@ -3490,6 +3490,11 @@ export class World {
   }
 
   raiseOnPad(builder, type, p) {
+    if (this.bring) {
+      this.bring(type);
+      const built = db.type(type.str('Tactical_Buildable_Constructed'));
+      if (built) this.bring(built);
+    }
     const uc = this.spawn(type, p, builder.x, builder.y, builder.heading);
     uc.padOf = builder;
     builder.padChild = uc;
@@ -9619,9 +9624,9 @@ export class World {
   // then fires in unit order from where it ended up.
   moveFighters(dt) {
     const from = performance.now();
-    if (this.starfighterMode) beginDecisions(this);
+    if (this.starfighterMode || this.fotgAI !== false) beginDecisions(this);
     this.fighterDecisions.run(dt);
-    if (this.starfighterMode) endDecisions(this);
+    if (this.starfighterMode || this.fotgAI !== false) endDecisions(this);
     const moveFrom = performance.now();
     this.stepTimes.decide += moveFrom - from;
     for (const u of this.units) if (u.isFighter && !u.dead && !u.hyper && u.l1x !== undefined) shiftHistory(u);
