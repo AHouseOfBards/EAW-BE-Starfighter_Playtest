@@ -48,11 +48,9 @@ export const DS_ATTACKERS = {
 };
 export const DS_PHASE_BONUS = 10;
 export const DS_MISS = 15;
-// Each phase's clock (seconds), and the clock a missed phase starts again with. A convoy's last phase is longer: its
-// three transports take a strike each, so it needs time for one more to arrive.
-export const DS_PHASE_TIME = [0, 300, 300, 300];
-export const DS_CONVOY_LAST = 360;
-const dsPhaseTime = (variant, phase) => (variant === 'convoy' && phase === 3 ? DS_CONVOY_LAST : DS_PHASE_TIME[phase]);
+// Each phase's clock (seconds), and the clock a missed phase starts again with. The last is longer: it takes three or
+// four strikes (one for each transport of a convoy), and at 300 s many raids ran out of it with the target nearly gone.
+export const DS_PHASE_TIME = [0, 300, 300, 360];
 export const DS_RETRY_TIME = 210;
 // The last phase's alert: this many seconds before its clock runs out.
 export const DS_ALERT = 60;
@@ -185,7 +183,7 @@ const DS_MOD = {
     convoyTickets: 80,
     attackers: {
       EMPIRE: { tickets: 58, stationTickets: 85, convoyTickets: 52 },
-      REBELLION: { tickets: 80, stationTickets: 150 }
+      REBELLION: { tickets: 80, stationTickets: 150, intercept: 1 }
     },
     gunsScale: 0.25,
     escortGuns: 0.14,
@@ -323,7 +321,7 @@ export const deepStrikeMethods = {
     // (a faction with no transport fields its Flagship)
     if (this.variant === 'convoy' && defSt && !db.type(this.slotFallbackName(defSt, 'convoy'))) this.variant = 'capital';
     this.tickets = dsMaxTickets(this.variant, [...this.teamState.values()].find(s => s.index === atkIdx));
-    this.phaseTimer = dsPhaseTime(this.variant, 1);
+    this.phaseTimer = DS_PHASE_TIME[1];
     this.eventTimer = DS_STRIKE_FIRST;
     for (const st of this.teamState.values()) {
       st.attacking = st.index === atkIdx;
@@ -435,7 +433,7 @@ export const deepStrikeMethods = {
   // The time left until the target would reach its jump point: this phase's clock and the ones still to come.
   courseTime() {
     let t = this.phaseTimer;
-    for (let p = this.dsPhase + 1; p < DS_PHASE_TIME.length; p++) t += dsPhaseTime(this.variant, p);
+    for (let p = this.dsPhase + 1; p < DS_PHASE_TIME.length; p++) t += DS_PHASE_TIME[p];
     return t;
   },
 
@@ -1062,7 +1060,7 @@ export const deepStrikeMethods = {
 
   advancePhase(atk, def) {
     this.dsPhase++;
-    this.phaseTimer = dsPhaseTime(this.variant, this.dsPhase);
+    this.phaseTimer = DS_PHASE_TIME[this.dsPhase];
     this.tickets += DS_PHASE_BONUS;
     const t = def.target;
     if (this.variant === 'convoy') this.holdConvoy(def);

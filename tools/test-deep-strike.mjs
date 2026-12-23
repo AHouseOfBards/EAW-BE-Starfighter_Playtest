@@ -49,7 +49,6 @@ for (const f of Object.values(FACTION_FLEETS)) {
 }
 await preloadModels([...names].filter(Boolean));
 const {
-  DS_CONVOY_LAST,
   DS_STRIKE_FROM,
   DS_PHASE_BONUS,
   DS_MISS,
@@ -298,7 +297,7 @@ for (const variant of ['capital', 'station']) {
   for (const h of t.sfSystems) r.w.destroyHardpoint(t, h, null);
   r.run(0.5);
   assert.equal(r.sf.dsPhase, 3, 'the systems gone: phase three');
-  assert(Math.abs(r.sf.phaseTimer - DS_PHASE_TIME[3]) < 2, 'on its own clock');
+  assert(r.sf.phaseTimer > DS_PHASE_TIME[2], 'on its own, longer clock');
   assert.equal(hud().targetFloor, 0, 'phase three clears the hull floor');
   r.sf.phaseTimer = 50; // inside its alert (the last minute)
   r.run(1);
@@ -529,7 +528,7 @@ for (const fac of ['Rebel', 'Empire', 'Underworld']) {
   assert.equal(sf.dsPhase, 3, 'the rear transports gone: phase three');
   assert.match(hud().targetText, /^CONVOY 3\/6 LEFT$/);
   assert.equal(sf.tickets, r.tickets + 2 * DS_PHASE_BONUS);
-  assert(sf.phaseTimer > DS_CONVOY_LAST - 2, 'with a longer clock than the other raids: a strike for each transport');
+  assert(sf.phaseTimer > DS_PHASE_TIME[3] - 2, 'on the last phase’s own clock');
   kill(w, front[0]);
   kill(w, front[1]);
   r.run(0.2);

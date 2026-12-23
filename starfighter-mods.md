@@ -893,7 +893,7 @@ raided instead.
 - The attackers' bombers come only as strikes: the first after 30 s, then every 80 s. A commander can hold one back
   for 12 s. What is left of a strike jumps out after 68 s. Against a Flagship or Starbase it jumps in within 6,600
   units of its target (`DS_STRIKE_FROM`), so a slow bomber can still use its torpedoes.
-- Each phase has 300 s, and a convoy's last one 360 s. A missed phase costs 15 tickets and gives 210 s more.
+- The first two phases have 300 s each, the last 360 s. A missed phase costs 15 tickets and gives 210 s more.
 - The target's hull can't go below a floor until the last phase, so a raid can't be won early. Losing hardpoints
   doesn't destroy it. In the last phase it is hit as one hull.
 - If the raid fails, the raiders jump out, then the convoy. If the last clock runs out, the target escapes.
