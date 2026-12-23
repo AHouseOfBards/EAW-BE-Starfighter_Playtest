@@ -8,6 +8,7 @@ import { skillOf } from './sfdifficulty.js';
 import { localOdds, pairBusy } from './sfdogfightai.js';
 import { DS_STRIKE_HITS } from './sfdeepstrike.js';
 import { sfSquadsPerSide } from './sfmodes.js';
+import { spreadSquad } from './sfsquadlayout.js';
 import { ELITE_BP_COST, normalizeSquadStats, strikeWeight } from './sfstats.js';
 
 // How long a commander keeps a squadron on a reinforce or hunt order before it may send it elsewhere.
@@ -109,6 +110,7 @@ export const aiMethods = {
       const sq = this.world.spawn(t, pilot, at.x, at.y, at.heading);
       if (!sq) continue;
       normalizeSquadStats(sq, !!heroEntry);
+      spreadSquad(sq);
       for (const f of sq.isSquad ? sq.fighters : [sq]) f.z = at.z + (simRandom() - 0.5) * 40;
       // all squadrons jump in via EaW's native hyperspace jump-in.
       this.jumpIn(sq);

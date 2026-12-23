@@ -338,7 +338,8 @@ An entry in `crafts` can also have:
   one console warning. No warning doesn't prove it matched the right one.
 - **Trimming keeps the first craft listed and never adds any**, except that a named hero pilot (`Is_Named_Hero`)
   listed after the wingmen is kept and put first. Check which craft remain in mixed or escort squadrons. TR's TIEs are
-  stacked by height (`Squad.stacked`): code that flattens a squadron makes them overlap.
+  stacked by height (`Squad.stacked`). A squadron whose craft would overlap launches in our own pairs instead
+  (`spreadSquad()` in `sfsquadlayout.js`).
 
 ### Heroes
 

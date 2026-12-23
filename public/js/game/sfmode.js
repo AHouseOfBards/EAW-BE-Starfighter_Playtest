@@ -14,6 +14,7 @@ import { isGun } from './sfheat.js';
 // (a mod's proton rockets are torpedoes here too)
 const ORDNANCE = /TORPEDO|MISSILE|BOMB|ROCKET/i;
 import { squadSizeFor, starfighterProfileForType } from './sfdefs.js';
+import { spreadSquad } from './sfsquadlayout.js';
 import { fleetMethods, sfFleetSpan, DS_LAUNCH_FIGHTER_GAP, LAUNCH_FIGHTER_GAP } from './sffleet.js';
 
 // How far above and below the battle's middle craft may fly in Flash Action, Deep Strike and the other modes, at least.
@@ -598,6 +599,7 @@ export class StarfighterMode {
     const sq = this.world.spawn(t, player, at.x, at.y, at.heading);
     if (!sq) return { ok: false, why: 'Launch failed' };
     normalizeSquadStats(sq, !!entry.hero);
+    spreadSquad(sq);
 
     // A pilot's jump waits out the opening, so they come in as it ends.
     const hold = Math.max(0, (this.openingUntil || 0) - OPENING_RIDE - this.world.time);
