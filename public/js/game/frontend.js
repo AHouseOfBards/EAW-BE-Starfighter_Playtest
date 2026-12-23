@@ -196,9 +196,9 @@ export class FrontEnd {
     dlg.enable('IDC_MAIN_OPTIONS_NETWORK', true);
     // (a mod that is not supported yet says so first, once a visit)
     const ask = open => async () => {
-      const mod = !this.sfAgreed && sfSoon();
+      const mod = !this.askedSoon && sfSoon();
       if (mod && !(await confirmBox(`${mod} is not supported yet. Play anyway?`))) return;
-      this.sfAgreed = true;
+      this.askedSoon = true;
       open();
     };
     dlg.on('IDC_MULTIPLAYER_INTERNET_BUTTON', ask(() => this.starfighterSingle()));
