@@ -25,13 +25,22 @@ const FRAMES = 150,
 // The raid's numbers.
 export const RAID = {
   tickets: 56,
-  // for some sides another number, by game (sffactions.js sfSource), attacker and defender: each attacker wins about half
+  // for some sides another number, by game (sffactions.js sfSource), then attacker and defender (their `identity` there),
+  // and `any` for the rest of that game's: each attacker wins about half
   attackers: {
     base: {
-      Rebel: { Empire: 26, Underworld: 42 },
-      Empire: { Rebel: 68, Underworld: 48 },
-      Underworld: { Rebel: 66, Empire: 52 }
-    }
+      REBELLION: { EMPIRE: 28, ZANN: 26 },
+      EMPIRE: { REBELLION: 80, ZANN: 50 },
+      ZANN: { REBELLION: 64, EMPIRE: 30 }
+    },
+    // Thrawn's Revenge
+    1125571106: { any: 80, NEWREPUBLIC: { EMPIRE: 70 }, EMPIRE: { NEWREPUBLIC: 102 } },
+    // Fall of the Republic
+    1976399102: { any: 80, CIS: { REPUBLIC: 57 }, REPUBLIC: { CIS: 160 } },
+    // Battlefront Commander GCW
+    2712013423: { any: 64 },
+    // Awakening of the Rebellion
+    1397421866: { any: 125 }
   },
   // and what a phase missed on its clock costs of them
   miss: 15,

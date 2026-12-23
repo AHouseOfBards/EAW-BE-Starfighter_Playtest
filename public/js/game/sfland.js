@@ -61,7 +61,11 @@ export const LAND_MAPS = [
   '_MP_LAND_UKIO.TED',
   '_MP_LAND_ALDHANI.TED',
   '_MP_LAND_TR_MOORJA.TED',
-  '_MP_LAND_WISTRIL.TED'
+  '_MP_LAND_WISTRIL.TED',
+  // Empire at War Remake, whose own versions of the first six are empty
+  'L FRONTLINE AUTUMN FIELDS.TED',
+  'L FRONTLINE MOS ALAMOS.TED',
+  'L FRONTLINE WINTERSCAPE.TED'
 ];
 // The names of those whose own files have none: they are campaign maps. (Muunilinst, a city, is not on the list yet; it
 // is flown by its whole file name, ?dsmap=_LAND_PLANET_MUUNILINST_01.TED.)

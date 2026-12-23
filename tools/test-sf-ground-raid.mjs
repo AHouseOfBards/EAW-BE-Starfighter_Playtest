@@ -198,6 +198,7 @@ const { map, setup, land } = await lay('_MP_LAND_DANTOOINE.TED'),
   base = [...mode.teamState.values()].find(s => s.ground),
   centre = base.ground[3][0];
 assert.equal(mode.variant, 'ground');
+assert.equal(mode.tickets, RAID.attackers.base.REBELLION.EMPIRE, 'the attackers have the tickets set for these two sides');
 
 // Craft come in from outside the edge, and are let go soon after they cross it, clear of everything.
 {

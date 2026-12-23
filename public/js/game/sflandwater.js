@@ -157,7 +157,9 @@ export function landWater(sheet, land, units) {
   if (!plain) return sheet;
   const U = plain.material.uniforms,
     tint = new THREE.Vector3(...land.source.terrain.water.tint),
-    own = land.source.terrain.water.textures[1] || 'w_water_fallback_blue',
+    // (many maps name the picture of the waves there, whose colours are slopes and no colour of water)
+    named = land.source.terrain.water.textures[1],
+    own = named && !/bump/i.test(named) ? named : 'w_water_fallback_blue',
     mirror = new Mirror(land.water),
     time = { value: 0 },
     light = lighting.ambient.value,

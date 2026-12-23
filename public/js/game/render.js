@@ -867,7 +867,8 @@ const sceneryPhase = i => ((i * 0.618034) % 1) * SCENERY_ANIM_STEP;
 // A scripted shot can show a ship through fog without granting sight to any player.
 export function spaceModelVisible(unit, viewer, scriptedCamera, fullSight = false) {
   if (unit.scriptHidden || unit.ridden) return false;
-  if (!viewer) return true;
+  // (a ground raid's buildings stand on ground that is always in view: sflandraid.js)
+  if (!viewer || unit.sfGround) return true;
   if (scriptedCamera) return !unit.cloaked || unit.player.team === viewer.team;
   return (fullSight && !unit.cloaked) || !!(unit.seenBy & viewer.bit);
 }

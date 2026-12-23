@@ -190,7 +190,12 @@ export class LandDress {
         // (a gun has no such models: it is gone, but for its smoke)
         own = !!w.inst.alts?.[s.alt] && s.alt > 0;
       w.holder.visible = own;
-      if (s.unit?.model) s.unit.model.root.visible = !own;
+      if (s.unit?.model) {
+        s.unit.model.root.visible = !own;
+        // (the scaffold a building goes up in is part of its model, and some mods' has nothing of its own to hide it)
+        w.scaffold ||= [...(s.unit.model.meshByName || [])].filter(([name]) => /GIRDER/i.test(name)).map(e => e[1]);
+        for (const m of w.scaffold) m.visible = false;
+      }
       if (s.unit && !s.unit.ownFx) {
         // (their fire and smoke come from here, by how damaged they are)
         s.unit.ownFx = true;
