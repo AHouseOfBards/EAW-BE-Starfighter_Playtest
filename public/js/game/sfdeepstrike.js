@@ -40,7 +40,8 @@ const _at = { x: 0, y: 0, z: 0 };
 export const DS_TICKETS = 56;
 export const DS_STATION_TICKETS = 60;
 // Factions whose raids need other numbers than the shared ones, by who attacks: one row a faction, one field a number
-// (a raid's tickets, or `intercept`). Any field or faction left out has the shared number.
+// (a raid's tickets, `intercept`, or `stationGuns`: gunsScale against a Starbase, for a faction whose enemy's has far more
+// guns than its own). Any field or faction left out has the shared number.
 export const DS_ATTACKERS = {
   REBELLION: { stationTickets: 50, convoyTickets: 40 },
   // (its bombers fly with no shields: at DS_INTERCEPT, near half were lost on the way in. A person's takes 1 as well.)
@@ -196,7 +197,7 @@ const DS_MOD = {
     convoyTickets: 68,
     attackers: {
       EMPIRE: { tickets: 65 },
-      REBELLION: { tickets: 95 }
+      REBELLION: { tickets: 95, stationGuns: 0.065 }
     },
     gunsScale: 0.26,
     escortGuns: 0.12,
@@ -207,6 +208,9 @@ const DS_MOD = {
     tickets: 50,
     stationTickets: 54,
     convoyTickets: 72,
+    attackers: {
+      REBELLION: { stationGuns: 0.08 }
+    },
     gunsScale: 0.3,
     escortGuns: 0.12,
     intercept: 1.25,
@@ -217,6 +221,9 @@ const DS_MOD = {
     tickets: 80,
     stationTickets: 96,
     convoyTickets: 92,
+    attackers: {
+      UNSC: { stationGuns: 0.05 }
+    },
     gunsScale: 0.15,
     escortGuns: 0.1,
     intercept: 1.2,
@@ -852,7 +859,10 @@ export const deepStrikeMethods = {
     const { atk, def } = this.deepStrikeSides();
     if (target.isFighter && from.isFighter) return this.variant === 'convoy' && target.sfLoad !== undefined ? dsFor(atk, 'intercept') : 1;
     if (target.isFighter && from.sfCruiser && this.variant === 'convoy') return tune.escortGuns * dsFlakFalloff(from, target);
-    if (target.isFighter) return (def && (from === def.target || from.sfCruiser || from.sfTransport) ? tune.gunsScale : 1) * dsFlakFalloff(from, target);
+    if (target.isFighter) {
+      const guns = (this.variant === 'station' && dsFor(atk, 'stationGuns')) || tune.gunsScale;
+      return (def && (from === def.target || from.sfCruiser || from.sfTransport) ? guns : 1) * dsFlakFalloff(from, target);
+    }
     if (!def || !(target === def.target || target.sfCruiser || target.sfTransport)) return 1;
     // (told by its load, which stays with it: its shots may still be in flight once it has left the strike)
     if (from.sfLoad !== undefined) return this.strikeHit(target, from, amount, opts) || DS_STRIKE_GUNS;
@@ -921,6 +931,7 @@ export const deepStrikeMethods = {
       from.sfLoad -= Math.max(want / (share * pool), load * 0.05);
       if (from.sfLoad < from.sfLoadHit * 0.02) from.sfLoad = 0;
     }
+    opts.sfStrike = true; // (sim.js applyDamage: none of it goes to the ship's power)
     return want / does;
   },
 

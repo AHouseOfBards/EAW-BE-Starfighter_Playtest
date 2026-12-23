@@ -3905,7 +3905,8 @@ export class World {
       quiet = false,
       from = null,
       proj = null,
-      script = false
+      script = false,
+      sfStrike = false
     } = {}
   ) {
     // A script's Take_Damage is plain damage, and the engine lets plain damage through Make_Invulnerable.
@@ -4005,11 +4006,13 @@ export class World {
       amount = (d - took) / k;
     }
     // (in a Starfighter mode only an ion shot drains a starfighter's power: Humanity's Retaliation's Covenant plasma
-    // cannons also do energy damage, and a craft's power would soak it up before its hull)
+    // cannons also do energy damage, and a craft's power would soak it up before its hull. The same for a Deep Strike
+    // strike's torpedo, `sfStrike`: a ship's power would soak up the whole strike.)
     if (
       proj &&
       target.energy &&
       target.energy.value > 0 &&
+      !sfStrike &&
       proj.bool('Projectile_Does_Energy_Damage') &&
       !(this.starfighterMode && this.sfFighter(target) && !proj.bool('Projectile_Disables_Engines_When_Power_Drained') && !/(^|_)ION/i.test(proj.name))
     ) {

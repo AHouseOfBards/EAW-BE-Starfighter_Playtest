@@ -923,7 +923,7 @@ value.
 | `DS_MOD` field | What it sets | Without a row |
 |---|---|---|
 | `tickets`, `stationTickets`, `convoyTickets` | The attackers' tickets against each target | 56, 48 for a Starbase |
-| `attackers` (optional) | Any of the tickets, or `intercept`, for one attacking faction, by its identity (`EMPIRE: { stationTickets: 68 }`). A faction or field left out uses the row's. | `DS_ATTACKERS` |
+| `attackers` (optional) | Any of the tickets, `intercept` or `stationGuns` (`gunsScale` against a Starbase) for one attacking faction, by its identity (`EMPIRE: { stationTickets: 68 }`). A faction or field left out uses the row's. Use `stationGuns` when one side's Starbase has far more guns than the other's: GCW's and AotR's Empire Starbases shot down over 100 craft a raid, the Rebels' under 10. | `DS_ATTACKERS` |
 | `gunsScale` | Damage of the target's and cruisers' guns to craft | 0.3 (`DS_GUNS_SCALE`) |
 | `escortGuns` | The same for a convoy's escorts | 0.2 |
 | `intercept` | How much harder defenders hit a convoy strike's bombers | 1.77 |
