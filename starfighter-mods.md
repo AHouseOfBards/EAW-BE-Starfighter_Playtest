@@ -593,7 +593,8 @@ from the slowest Hangar craft.
   carries nothing, because the base interceptor carries nothing. Give ordnance with an archetype, a `tweak` or
   `missiles: n`. A profile with `canTorp` and `torpMax` 0 carries six. An ion-only craft carries none.
 - **The shot comes from the mod** where a hardpoint fires one of the right kind, by its name (`TORPEDO` or `MISSILE`),
-  and otherwise from the base game.
+  and otherwise from the base game. A mod that replaces the base game's units may not have its stock shots (Remake
+  doesn't). Name one of the mod's own in `stockOrdnance()` in `sfordnance.js`, or those craft never fire.
 - **Torpedoes and bombs go through shields. Missiles and rockets don't.** `craftShields()` in `sfordnance.js` decides
   by the shot's name, for every craft's shot. Ships' ordnance keeps the mod's setting.
 - **Missiles need no lock.** One flies straight and tracks only what is within 6 degrees of dead ahead (`TRACK`). A
