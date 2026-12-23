@@ -404,6 +404,13 @@ export function makeLand(map, opts = {}) {
     }
     top = pool(pool(top, 1, fnx, fny, fnx), fnx, fny, fnx, 1);
   };
+  // Craft are to keep over `t` too (sflandthings.js), which has come to stand here since: a destroyed building's wreck.
+  const keepOver = t => {
+    const r = t.wide + (spread + 1) * FC;
+    for (let j = Math.max(0, Math.ceil((t.y - r + outY) / FC)); j <= Math.min(fny - 1, (t.y + r + outY) / FC); j++)
+      for (let i = Math.max(0, Math.ceil((t.x - r + outX) / FC)); i <= Math.min(fnx - 1, (t.x + r + outX) / FC); i++)
+        for (const T of [top, covered]) if (T) T[j * fnx + i] = Math.max(T[j * fnx + i], t.top);
+  };
   // Levels the ground within `r` of (x, y) for a building, easing back to what it was over as far again; what was made
   // level before stays so. After the last of them, `levelled` works out again how low craft may fly. `kept`: and nothing
   // else is to stand there. `to`: to this height.
@@ -645,6 +652,7 @@ export function makeLand(map, opts = {}) {
     floor,
     // whether a floor was laid there, where nothing grows
     paved: (x, y) => !city && laid.size > 0 && !beyond.made(cellAt(x, y)) && paintAt(x, y) === beyond.floors.floor,
+    keepOver,
     pads,
     // whether the ground, or anything on it, may be within `room` of (x, y, z)
     near: (x, y, z, room) => nearGround(x, y, z, room) || !!land.things?.near(x, y, z, room) || nearDome(x, y, z, room),

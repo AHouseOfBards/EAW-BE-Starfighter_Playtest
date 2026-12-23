@@ -2,7 +2,8 @@
 // walls, goods, road blocks, statues, trees in their beds, depots, landing pads, and a few wrecks that burn. Only to be seen: the battle knows nothing of it,
 // so all of it is low, thin, or close by a wall. The same on every page. The models are the game's own, by their files.
 import * as THREE from 'three';
-import { loadModel } from '../model.js';
+import { getModelData, loadModel } from '../model.js';
+import { landSolidOf } from './collmesh.js';
 import { placed } from './sflandthings.js';
 import { pick } from './sflandcity.js';
 
@@ -94,8 +95,21 @@ function placesOf(land, busy, army, wall) {
     });
   const clear = (x, y, z, r) =>
     [[1, 0], [0, 1], [0.7, 0.7], [0.7, -0.7]].every(([a, b]) => land.things.hit(x - a * r, y - b * r, z, x + a * r, y + b * r, z) < 0 && land.things.hit(x + a * r, y + b * r, z, x - a * r, y - b * r, z) < 0);
+  // (the raid's own buildings, as far as each reaches: some games' are wide, with walls of their own)
+  const targets = land.standing.flatMap(s => {
+    const b = landSolidOf(getModelData(s.type.str('Space_Model_Name')))?.box,
+      k = s.type.num('Scale_Factor', 1);
+    return b ? [{ x: s.x, y: s.y, c: Math.cos(s.heading), n: Math.sin(s.heading), b: b.map(v => v * k) }] : [];
+  });
+  const onTarget = (x, y, room) =>
+    targets.some(({ x: a, y: d, c, n, b }) => {
+      const p = -n * (x - a) + c * (y - d),
+        q = -c * (x - a) - n * (y - d);
+      return p > b[0] - room && p < b[3] + room && q > b[1] - room && q < b[4] + room;
+    });
   const free = (x, y, room) =>
     P.kindAt(x, y) === 'street' &&
+    !onTarget(x, y, room) &&
     [0, 1, 2, 3].every(k => Math.abs(land.heightAt(x + (k < 2 ? (k ? 1 : -1) * room : 0), y + (k > 1 ? (k > 2 ? 1 : -1) * room : 0)) - land.heightAt(x, y)) < 1) &&
     clear(x, y, land.heightAt(x, y) + 5, room) &&
     !(land.base || []).some(b => Math.hypot(b.x - x, b.y - y) < 95 + room) &&

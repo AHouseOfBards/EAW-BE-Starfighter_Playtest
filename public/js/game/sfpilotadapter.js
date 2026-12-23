@@ -540,7 +540,43 @@ class Bridge {
       const a = k === 2 ? -1 : k,
         fx = at.x + sx * a,
         fy = at.y + sy * a;
-      if (land.hit(fx, fy, at.z, fx + x * far, fy + y * far, at.z - (a ? 0 : room) + z * far) >= 0) return false;
+      if (this.inWay(land, fx, fy, at.z, fx + x * far, fy + y * far, at.z - (a ? 0 : room) + z * far)) return false;
+    }
+    return true;
+  }
+
+  // Whether anything solid is on the way from a to b: the ground, what stands on it, a base's shield or its buildings.
+  inWay(land, ax, ay, az, bx, by, bz) {
+    if (land.hit(ax, ay, az, bx, by, bz) >= 0 || land.domeHit(ax, ay, az, bx, by, bz) >= 0) return true;
+    for (const b of land.raid || NO_PARTS) {
+      const reach = Math.hypot(bx - ax, by - ay) + Math.max(b.hitRadius || 0, b.hitA || 0, b.hitB || 0);
+      if (!b.dead && Math.hypot(b.x - ax, b.y - ay) < reach && this.world.meshStepNormal(b, ax, ay, az, bx, by, bz, _landN) >= 0) return true;
+    }
+    return false;
+  }
+
+  // Whether c can turn from the way it flies to the way (x, y, z), a unit way: what is beside both is what it swings into.
+  openTurn(c, x, y, z, v, room) {
+    const to = Math.atan2(y, x),
+      up = Math.max(-0.9, Math.min(0.9, Math.asin(z))),
+      left = h => Math.atan2(Math.sin(to - h), Math.cos(to - h)),
+      T = 0.45;
+    let h = c.heading,
+      p = c.ref.pitch || 0;
+    if (Math.abs(left(h)) < 0.35) return true;
+    const at = { x: c.x, y: c.y, z: c.z };
+    for (let k = 0; k < 4; k++) {
+      const turn = 0.36 * c.yaw * T;
+      h += Math.max(-turn, Math.min(turn, left(h)));
+      p += Math.max(-T, Math.min(T, up - p));
+      const cp = Math.cos(p),
+        dx = Math.cos(h) * cp,
+        dy = Math.sin(h) * cp,
+        dz = Math.sin(p);
+      if (!this.open(at, dx, dy, dz, v * T, room)) return false;
+      at.x += dx * v * T;
+      at.y += dy * v * T;
+      at.z += dz * v * T;
     }
     return true;
   }
@@ -556,7 +592,7 @@ class Bridge {
       d = Math.hypot(dx, dy, dz) || 1,
       p = c.ref.pitch || 0,
       cp = Math.cos(p);
-    return this.open(c, dx / d, dy / d, dz / d, Math.min(d, v * 1.8), room) && this.open(c, Math.cos(c.heading) * cp, Math.sin(c.heading) * cp, Math.sin(p), v * 1.1, room);
+    return this.open(c, dx / d, dy / d, dz / d, Math.min(d, v * 1.8), room) && this.open(c, Math.cos(c.heading) * cp, Math.sin(c.heading) * cp, Math.sin(p), v * 1.1, room) && this.openTurn(c, dx / d, dy / d, dz / d, v, room);
   }
 
   // Turns `o` toward cover from `by`, if any is near: a way on, then a turn behind something that hides c from whoever

@@ -257,9 +257,9 @@ function dsFor(atk, field) {
 // The fields that can set a faction's own `gunsScale`, by raid (a convoy has none).
 const DS_GUNS_FIELD = { capital: 'flagshipGuns', station: 'stationGuns' };
 // The tickets side `atk` starts a raid with.
-function dsMaxTickets(variant, atk, def) {
+function dsMaxTickets(variant, atk, def, land) {
   // (a raid on a base has its own, by both sides)
-  if (variant === 'ground') return raidFor(RAID.attackers, atk, def) ?? RAID.tickets;
+  if (variant === 'ground') return raidFor('attackers', atk, def, land) ?? RAID.tickets;
   return dsFor(atk, variant === 'station' ? 'stationTickets' : variant === 'convoy' ? 'convoyTickets' : 'tickets');
 }
 // The convoy's course bends no more than lets ships on the inside of a turn close up by this share of their spacing.
@@ -342,7 +342,7 @@ export const deepStrikeMethods = {
     const defSt = [...this.teamState.values()].find(s => s.index !== atkIdx);
     // (a faction with no transport fields its Flagship)
     if (this.variant === 'convoy' && defSt && !db.type(this.slotFallbackName(defSt, 'convoy'))) this.variant = 'capital';
-    this.tickets = dsMaxTickets(this.variant, [...this.teamState.values()].find(s => s.index === atkIdx), defSt);
+    this.tickets = dsMaxTickets(this.variant, [...this.teamState.values()].find(s => s.index === atkIdx), defSt, this.world.sfLand);
     this.phaseTimer = this.phaseTimes()[1];
     this.eventTimer = DS_STRIKE_FIRST;
     for (const st of this.teamState.values()) {
@@ -936,7 +936,7 @@ export const deepStrikeMethods = {
     if (part && !part.alive) return 0;
     const strike = { ...dsTune().strike, ...dsTune().attackers?.[this.deepStrikeSides().atk?.fleet?.identity]?.strike };
     let pool = part ? target.hardpoints.reduce((n, h) => n + (h.destroyable ? h.maxHealth : 0), 0) : target.maxHealth,
-      share = target.sfGround ? RAID.stages[target.sfGround].strike / (raidFor(RAID.tough, this.deepStrikeSides().atk, this.deepStrikeSides().def) ?? 1) : target.sfTransport ? strike.transport : target.sfCruiser ? (this.variant === 'convoy' ? strike.escort : strike.cruiser) : strike[this.variant];
+      share = target.sfGround ? RAID.stages[target.sfGround].strike / (raidFor('tough', this.deepStrikeSides().atk, this.deepStrikeSides().def, this.world.sfLand) ?? 1) : target.sfTransport ? strike.transport : target.sfCruiser ? (this.variant === 'convoy' ? strike.escort : strike.cruiser) : strike[this.variant];
     if (systems) {
       pool = target.sfSystems.reduce((n, h) => n + h.maxHealth, 0);
       share = this.variant === 'station' && strike.stationSystems ? strike.stationSystems : strike.systems;
@@ -1004,7 +1004,7 @@ export const deepStrikeMethods = {
   spendTickets(n) {
     const { atk, def } = this.deepStrikeSides();
     this.tickets = Math.max(0, this.tickets - n);
-    const max = dsMaxTickets(this.variant, atk, def);
+    const max = dsMaxTickets(this.variant, atk, def, this.world.sfLand);
     if (def && this.tickets <= Math.round(max * 0.2) && !this.victoryNearFired.has('tickets')) {
       this.victoryNearFired.add('tickets');
       this.world.onEvent('sfVictoryNear', { teamId: def.team.id });
@@ -1163,7 +1163,7 @@ export const deepStrikeMethods = {
       variant: this.variant,
       attackerIdx: atk?.index ?? 0,
       tickets: this.tickets,
-      maxTickets: dsMaxTickets(this.variant, this.deepStrikeSides().atk, this.deepStrikeSides().def),
+      maxTickets: dsMaxTickets(this.variant, this.deepStrikeSides().atk, this.deepStrikeSides().def, this.world.sfLand),
       targetPct: pct,
       targetFloor: t && t.sfHullFloor > DS_LAST_HULL ? t.sfHullFloor : 0,
       targetLabel: name,

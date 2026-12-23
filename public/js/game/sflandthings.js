@@ -315,6 +315,7 @@ export function standThings(land, modelOf) {
     if (!wreck) list.push(t);
     if (!shape || (!wreck && (SOFT.test(o.name) || t.tall < LEAST))) return;
     solid.push(t);
+    if (wreck && (land.opts.city || t.tall <= LOW)) land.keepOver(t);
     for (let ix = Math.floor((o.x - wide) / CELL); ix <= Math.floor((o.x + wide) / CELL); ix++)
       for (let iy = Math.floor((o.y - wide) / CELL); iy <= Math.floor((o.y + wide) / CELL); iy++) {
         const key = ix * 65536 + iy;

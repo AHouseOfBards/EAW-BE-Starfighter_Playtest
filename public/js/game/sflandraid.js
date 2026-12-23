@@ -56,6 +56,8 @@ export const RAID = {
     1770851727: { REBELLION: { EMPIRE: 0.65, ZANN: 1.1 }, EMPIRE: { ZANN: 1.3 }, ZANN: { EMPIRE: 0.55 } },
     1397421866: { any: 0.75, EMPIRE: { BLACK_SUN: 0.65 }, BLACK_SUN: { any: 1.1 } }
   },
+  // The same for a raid on a city (sflandcity.js), where they are other than on open ground
+  city: { attackers: {}, tough: {} },
   // and what a phase missed on its clock costs of them
   miss: 15,
   // each phase's clock (seconds)
@@ -98,11 +100,15 @@ export const RAID = {
   // and how long it lasts (seconds): over by the time the next one comes
   strikeTime: 78
 };
-// The number `table` (RAID.attackers, RAID.tough) has for side `atk` on side `def` in the game being played, or null.
-export function raidFor(table, atk, def) {
-  const own = sfOwn(table);
-  const ours = own?.[atk?.fleet?.identity];
-  return ours?.[def?.fleet?.identity] ?? ours?.any ?? own?.any ?? null;
+// The number `what` (RAID's `attackers` or `tough`) has for side `atk` on side `def` over `land` in the game being
+// played, or null.
+export function raidFor(what, atk, def, land) {
+  const of = table => {
+    const own = sfOwn(table),
+      ours = own?.[atk?.fleet?.identity];
+    return ours?.[def?.fleet?.identity] ?? ours?.any ?? own?.any ?? null;
+  };
+  return (land?.city ? of(RAID.city[what]) : null) ?? of(RAID[what]);
 }
 // The share of an anti-aircraft gun's damage a craft takes, in the game being played.
 export const flakShare = () => RAID.guns * (sfOwn(RAID.flak) ?? 1);
@@ -416,7 +422,7 @@ export const landRaidMethods = {
     const land = this.world.sfLand,
       B = baseTypes(st.team.factionName || '', land.source),
       { base: at, face, sites } = land.plan,
-      tough = raidFor(RAID.tough, this.otherTeam(st), st) ?? 1;
+      tough = raidFor('tough', this.otherTeam(st), st, land) ?? 1;
     st.base = at;
     st.ground = { 1: [], 2: [], 3: [] };
     for (const stage of [3, 2, 1])
