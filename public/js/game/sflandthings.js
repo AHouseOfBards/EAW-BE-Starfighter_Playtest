@@ -38,23 +38,45 @@ export function isThing(T) {
   return !/spawn|reflection|lightbeam|sound|skydome|cin_/i.test(T.name);
 }
 
+// Those of the map's things that are pieces of something longer, end to end with others of their kind (tubes, pipes, walls):
+// drawn out with the ground, or there would be gaps between them.
+function jointed(land, modelOf) {
+  const kinds = new Map(),
+    out = new Set();
+  for (const o of land.objects) if (isThing(o.type) && !PLANT.test(o.type.name) && !ROCK.test(o.type.name) && !/water/i.test(o.type.name)) kinds.set(o.type, [...(kinds.get(o.type) || []), o]);
+  for (const [T, all] of kinds) {
+    const b = all.length > 1 && landSolidOf(modelOf(landModelOf(T, land.source)))?.box;
+    if (!b) continue;
+    const s = [0, 1].map(k => (b[k + 3] - b[k]) * T.num('Scale_Factor', 1)),
+      long = Math.max(...s);
+    if (long < 24 || long < 2.2 * Math.min(...s)) continue;
+    for (const o of all) if (all.some(q => Math.abs(Math.hypot(q.pos[0] - o.pos[0], q.pos[1] - o.pos[1], q.pos[2] - o.pos[2]) - long) < long * 0.25)) out.add(o);
+  }
+  return out;
+}
+
 // Where they stand once the ground is spread out: { type, x, y, z, rot, scale }.
 function placesOf(land, modelOf) {
   const out = [],
     city = land.opts.city,
     t = land.source.terrain,
-    n = t.size;
+    n = t.size,
+    joined = city ? new Set() : jointed(land, modelOf);
   for (const o of land.objects) {
     const T = o.type;
     if (!isThing(T) || (city && (isTower(T) || isWild(T)))) continue;
     const ix = Math.max(0, Math.min(n - 1, Math.round(o.pos[0] / SRC_CELL))),
       iy = Math.max(0, Math.min(n - 1, Math.round(o.pos[1] / SRC_CELL))),
       // (as deep in or as high over the ground as the map has it)
-      lift = Math.max(-40, Math.min(40, o.pos[2] - t.heights[iy * n + ix])),
+      up = o.pos[2] - t.heights[iy * n + ix],
+      piece = joined.has(o),
+      lift = Math.max(-40, Math.min(40, up)),
       name = T.name + ' ' + landModelOf(T, land.source),
       grows = PLANT.test(name) || ROCK.test(name),
       fill = PLANT.test(name) || (ROCK.test(name) && !/big|huge|arch|spire/i.test(name)),
       scale = T.num('Scale_Factor', 1) * (o.scale || 1);
+    // (what the map has on top of other things, or strung between cliffs, would hang in the air, now they stand apart)
+    if (!city && !grows && up > 45) continue;
     // the map's own, and past its edges wherever the ground there is this part of it again (tall trees as far as they show)
     const at = [land.place(o.pos[0], o.pos[1])];
     if (grows && !city) land.again(o.pos[0], o.pos[1], TREE.test(name) ? TREES : PAST, (x, y) => at.push({ x, y }));
@@ -84,7 +106,7 @@ function placesOf(land, modelOf) {
       if (!own && land.water !== null && z < land.water + 4) continue;
       // (nothing lies on a cliff's face)
       if (fill && !city && steep(land, p.x, p.y) > most) continue;
-      out.push({ type: T, name, x: p.x, y: p.y, z: z + lift, rot: o.rot, scale, long: city && isLine(T) ? land.opts.ground : 1, grows, far });
+      out.push({ type: T, name, x: p.x, y: p.y, z: z + lift, rot: o.rot, scale, long: piece || (city && isLine(T)) ? land.opts.ground : 1, grows, far });
       if (!fill) continue;
       for (let k = 0; k < MORE; k++) {
         // (the same ones every time, by where the map has it)

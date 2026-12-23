@@ -212,7 +212,7 @@ function dsTune() {
 }
 // The tickets side `atk` starts a raid on side `def` with.
 function dsMaxTickets(variant, atk, def) {
-  if (variant === 'ground') return RAID.attackers[sfSource()]?.[atk?.fleet?.identity]?.[def?.fleet?.identity] ?? RAID.tickets;
+  if (variant === 'ground') return sfOwn(RAID.attackers)?.[atk?.fleet?.identity]?.[def?.fleet?.identity] ?? RAID.tickets;
   const tune = dsTune();
   return variant === 'station' ? tune.stationTickets : variant === 'convoy' ? tune.convoyTickets : tune.tickets;
 }
