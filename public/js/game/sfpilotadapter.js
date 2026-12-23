@@ -253,17 +253,19 @@ class Bridge {
   fillPilots() {
     const w = this.world,
       B = this.B;
+    for (const at of B.pilots) at.craft = null;
     if (!B.starfighter || !w.possessedByPlayer?.size) return;
     for (const [player, id] of w.possessedByPlayer) {
       const u = id && w.units.find(x => x.id === id);
       if (!u || u.dead) continue;
       let at = this.pilotPlaces.get(player);
       if (!at) {
-        this.pilotPlaces.set(player, (at = { x: 0, y: 0 }));
+        this.pilotPlaces.set(player, (at = { x: 0, y: 0, craft: null }));
         B.pilots.push(at);
       }
       at.x = u.x;
       at.y = u.y;
+      at.craft = this.body(u);
     }
   }
 

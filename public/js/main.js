@@ -131,7 +131,7 @@ import { installCampaignStoryView, addStoryGoal, mergeStoryGoals } from './game/
 import { stepTacticalSpeech, releaseTacticalSpeech } from './game/tacticalspeech.js';
 import { disposeObjectivePanel } from './game/objectivepanel.js';
 import { isSuperweaponTarget, isTacticalSuperweapon, loadSuperLaserAnimations, superweaponClipNames } from './game/tacticalsuperweapon.js';
-import { sfMapHidden, sfBackdropDrop } from './game/sfscenery.js';
+import { sfMapHidden, sfBackdropDrop, sfSky } from './game/sfscenery.js';
 import { TacticalSuperweaponHUD } from './game/tacticalsuperweaponhud.js';
 import { TacticalPauseShell } from './game/pauseshell.js';
 import { tacticalAnnouncement } from './game/tacticalvictory.js';
@@ -459,7 +459,7 @@ class Game {
     // What the stations can build loads before the battle or when it is queued (see preloadBudget). Anything else a
     // side can field (a script spawn, a reserve, a station variant a script swaps in) loads when it first appears: a mod
     // like Thrawn's Revenge has close to 900 such types, most of them galactic conquest units no skirmish uses.
-    for (const env of map.environments || []) for (const s of env.skydomes) names.add(s.str('Space_Model_Name'));
+    for (const env of map.environments || []) for (const s of (this.setup.starfighterMode ? sfSky(map, env) : env).skydomes) names.add(s.str('Space_Model_Name'));
     {
       const b = db.constants.str('WaypointFlagModelName').trim();
       if (b) names.add(b);
@@ -503,7 +503,7 @@ class Game {
           ' | ' +
           (v ? 'v' + v[1] : 'no version');
     }
-    this.renderer.setEnvironment(map.environment);
+    this.renderer.setEnvironment(this.setup.starfighterMode ? sfSky(map) : map.environment);
     progress('Preparing effects and shaders', 1);
     const warmFrom = performance.now();
     const query = new URLSearchParams(location.search),
@@ -2297,7 +2297,7 @@ class Game {
     const i = Math.max(0, Math.min(envs.length - 1, n | 0));
     this.map.environment = envs[i];
     this.map.activeEnvironment = i;
-    this.renderer.setEnvironment(envs[i]);
+    this.renderer.setEnvironment(this.setup.starfighterMode ? sfSky(this.map, envs[i]) : envs[i]);
   }
   setSpeed(s) {
     if (this.lock) {

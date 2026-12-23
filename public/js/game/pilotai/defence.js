@@ -31,7 +31,10 @@ const SHAKE_LEAD = 0.45,
 const BOMBER_MISSILE_REACH = 1.35,
   BOMBER_MISSILE_CHANCE = 0.25;
 
-const PLANS = ['jink', 'turn', 'brake_trap', 'spiral', 'drag', 'run'];
+// Seconds a craft turns to fight between two getaways in slow turns.
+const SLOW_TURNS_REST = 3;
+
+const PLANS = ['jink', 'turn', 'brake_trap', 'spiral', 'drag', 'run', 'slow_turns'];
 
 // Tracks damage spikes & combat commitment so squadrons don't randomly disengage mid-dogfight.
 export function feelDamage(B, u, fg, T, dt) {
@@ -282,7 +285,12 @@ function choosePlan(B, u, fg, six, profile, skill, dist, mate) {
         if (!mate) continue;
         s = 0.95 + j * (speed < 1 ? 0.5 : 0.15) + (bomber ? 0.3 : 0);
         break;
-      default: // run: only with a craft that is clearly faster
+      case 'slow_turns': // away from a pilot in long shallow turns they can follow
+        if (!six.flown || !(skill.chaseTurn > 0)) continue;
+        s = skill.chaseTurns;
+        break;
+      default: // run: only with a craft that is clearly faster (from a pilot, in slow turns where its difficulty has them)
+        if (six.flown && skill.chaseTurn > 0) continue;
         if (!(fg.fleeCd <= B.time) || !runsFrom(B, u, fg, six, profile)) continue;
         s = 1.8;
     }
@@ -366,6 +374,10 @@ function startDefence(B, u, fg, six, profile, skill, gzBase) {
       fg.fleeCd = now + FLEE_COOLDOWN;
       fg.weaveAt = 0;
       break;
+    case 'slow_turns':
+      fg.evadeTimer = skill.chaseTime * (0.75 + 0.5 * rand(80));
+      fg.curveAt = 0;
+      break;
   }
   // A bomber calls a friend nearby onto its pursuer whatever it does itself.
   if (bomber && six && fg.evadeMode !== 'drag' && detUnitRand(u, Math.floor(now / 3), 36) < skill.teamwork) {
@@ -391,7 +403,9 @@ function reviewDefence(B, u, fg, profile, skill, dt, gzBase, fightsBack) {
     flown = now - fg.planAt,
     hit = now - u.hitAt < 0.7 && u.hitBy === th,
     tailed = ahead < 0 && inCone(th, u.x, u.y, u.z, 0.4, 0.4, 1000 * 1000),
-    failing = hit || (fg.evadeMode === 'run' ? tailed && flown > 0.8 && d < fg.planGap + 30 * (flown - 0.8) : tailed);
+    slow = fg.evadeMode === 'slow_turns',
+    // (chased in slow turns, it is where it means to be until it is hit)
+    failing = hit || (!slow && (fg.evadeMode === 'run' ? tailed && flown > 0.8 && d < fg.planGap + 30 * (flown - 0.8) : tailed));
   fg.planFail = failing ? fg.planFail + dt * (hit ? 1.6 : 1) : Math.max(0, fg.planFail - dt * 0.5);
   fg.planClear = tailed || hit ? 0 : fg.planClear + dt;
   if (skill.judgement >= 0.5 && flown > 0.6 && fg.evadeMode !== 'run' && ((ahead > 0.5 && d < 1200) || fg.planClear > 1.1)) {
@@ -400,9 +414,18 @@ function reviewDefence(B, u, fg, profile, skill, dt, gzBase, fightsBack) {
     if (fightsBack && d < KEEP_RANGE) takeTarget(B, u, fg, th);
     return;
   }
+  // (its turns have lost the pilot)
+  if (slow && fg.planClear > 2.5) fg.evadeTimer = 0;
   if (fg.planFail >= skill.adaptTime && flown >= Math.min(1, skill.adaptTime)) startDefence(B, u, fg, th, profile, skill, gzBase);
   else if (fg.evadeTimer <= dt) {
-    if (tailed) fg.evadeCooldown = Math.min(fg.evadeCooldown, skill.adaptTime * 0.5);
+    // (it does not turn across the path of a pilot rushing up on it at cruising speed; from any other it turns to fight for
+    // a while before it runs again)
+    if (slow && tailed && th.cruising) {
+      fg.evadeTimer = 2;
+      return;
+    }
+    if (slow) fg.evadeCooldown = SLOW_TURNS_REST;
+    else if (tailed) fg.evadeCooldown = Math.min(fg.evadeCooldown, skill.adaptTime * 0.5);
     if (fightsBack && d < KEEP_RANGE) takeTarget(B, u, fg, th);
   }
 }
@@ -420,6 +443,44 @@ function weaveCourse(B, u, fg, base, skill, dt) {
     fg.evadeZ = clamp(u.z + up * (90 + 260 * detUnitRand(u, now, 64)) * skill.runWeave, B.zMin, B.zMax);
   }
   return wrapAngle(base + fg.weaveOff);
+}
+
+// Away from a pilot on its tail in long, steady, shallow turns, climbing or diving through some of them: a chase that is
+// never a straight line, with a shot that stays easy. Every chaseTurnEvery seconds or so it rolls smoothly into another,
+// mostly the other way, some of them nearly straight. Near the end of its leash or of the map it turns back in.
+const CURVE_EASE = 1.1, // how quickly it goes from one turn to the next (a share of the way, a second)
+  CURVE_AIM = 0.5, // how far off its nose it steers in its hardest slow turn (its bank follows from it)
+  CURVE_CLIMB = 0.32, // how steeply it climbs or dives at most (radians)
+  CURVE_LOOK = 4, // how many seconds ahead of the end of its leash or of the map it turns back...
+  CURVE_HOME = 1.7; // ...and how much harder it turns then
+
+function slowTurns(B, u, fg, T, skill, dt) {
+  const now = B.time,
+    leash = T.leash;
+  fg.curveAt -= dt;
+  if (fg.curveAt <= 0) {
+    const from = fg.curveTo || fg.evadeDir,
+      side = detUnitRand(u, now, 81) < 0.8 ? -Math.sign(from) : Math.sign(from);
+    fg.curveTo = side * (0.35 + 0.65 * detUnitRand(u, now, 82));
+    fg.curveUpTo = 2 * detUnitRand(u, now, 83) - 1;
+    fg.curveAt = skill.chaseTurnEvery * (0.7 + 0.6 * detUnitRand(u, now, 84));
+  }
+  const cx = leash ? leash.x : (B.minX + B.maxX) / 2,
+    cy = leash ? leash.y : (B.minY + B.maxY) / 2,
+    // (where it will be before a slow turn has brought it round)
+    x = u.x + Math.cos(u.heading) * u.speed * CURVE_LOOK,
+    y = u.y + Math.sin(u.heading) * u.speed * CURVE_LOOK,
+    out = leash
+      ? Math.hypot(x - cx, y - cy) > leash.r * 0.8
+      : x < B.minX || x > B.maxX || y < B.minY || y > B.maxY;
+  const home = out ? wrapAngle(Math.atan2(cy - u.y, cx - u.x) - u.heading) : 0;
+  if (Math.abs(home) > 0.6) fg.curveTo = Math.sign(Math.abs(home) > 2.6 && fg.curveTo ? fg.curveTo : home) * CURVE_HOME;
+  else fg.curveTo = clamp(fg.curveTo, -1, 1);
+  if (u.z > B.zMax - 140) fg.curveUpTo = -Math.abs(fg.curveUpTo);
+  else if (u.z < B.zMin + 140) fg.curveUpTo = Math.abs(fg.curveUpTo);
+  const k = Math.min(1, dt * CURVE_EASE);
+  fg.curve += (fg.curveTo - fg.curve) * k;
+  fg.curveUp += (fg.curveUpTo - fg.curveUp) * k;
 }
 
 // EVADE: Difficulty-scaled multi-phase defensive combat maneuvers:
@@ -518,6 +579,16 @@ export function flyEvade(B, u, fg, T, dt) {
         ay = u.y + Math.sin(fg.evadeHeading) * 1500;
       if (ax < B.minX || ax > B.maxX || ay < B.minY || ay > B.maxY) fg.evadeHeading = wrapAngle(fg.evadeHeading + fg.evadeDir * 1.1);
     }
+  } else if (fg.evadeMode === 'slow_turns' && fg.evadeThreat) {
+    slowTurns(B, u, fg, T, skill, dt);
+    fg.evadeHeading = wrapAngle(u.heading + clamp(fg.curve, -1, 1) * CURVE_AIM);
+    // (chaseTurn is a share of what the pilot's own craft can turn; the host counts turnFactor against the role's hardest
+    // turn, and has already scaled this craft's turning by turnScale)
+    turnCap =
+      clamp((Math.abs(fg.curve) * skill.chaseTurn * fg.evadeThreat.yaw) / Math.max(0.1, u.yaw * (fg.turnScale || 1)), 0.1, 1) *
+      clamp(profile.turnMaxRad / Math.max(0.1, u.turnRate || 1.5), 0.1, 0.74);
+    fg.evadeZ = clamp(u.z + Math.sin(fg.curveUp * CURVE_CLIMB) * Math.max(460, u.speed * 2.1), B.zMin, B.zMax);
+    want = top;
   } else if (fg.evadeMode === 'turn' && fg.evadeThreat) {
     // Round to face the pursuer, always the same way, climbing or diving out of its plane.
     const th = fg.evadeThreat,
@@ -567,7 +638,7 @@ export function flyEvade(B, u, fg, T, dt) {
     fightable(u, fg.evadeThreat)
       ? fg.evadeThreat
       : null;
-  return settle(
+  const o = settle(
     B,
     u,
     fg,
@@ -576,6 +647,10 @@ export function flyEvade(B, u, fg, T, dt) {
     skill.jinkInterval > 0 ? 7.0 : 4.2,
     true
   );
+  // (steered round a ship, it turns as hard as it needs)
+  if (fg.evadeMode === 'slow_turns' && Math.abs(wrapAngle(Math.atan2(o.gy - u.y, o.gx - u.x) - u.heading)) > CURVE_AIM + 0.25)
+    o.turnFactor = Math.max(o.turnFactor, 0.9);
+  return o;
 }
 
 // Whether this craft should fall back: badly hurt and outnumbered, with no friendly ship near, and no other pair of its

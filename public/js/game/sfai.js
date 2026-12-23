@@ -65,7 +65,8 @@ export const aiMethods = {
   // `near`: a Fleet Battle wave jumps in a few thousand units from this ship, facing it, instead of anywhere.
   // Bombers come only as a strike, an event: they fly for the side's commander, so they take no AI pilot's seat, and
   // what they do earns no pilot Battle Points or score.
-  spawnAiWave(st, bomber = false, count = 1, near = null) {
+  // `hold`: seconds the wave waits in hyperspace first.
+  spawnAiWave(st, bomber = false, count = 1, near = null, hold = 0) {
     const pool = bomber ? st.fleet.aiBombers : st.fleet.aiFighters;
     const valid = pool.map(n => db.type(n)).filter(Boolean);
     if (!valid.length || !st.owner) return [];
@@ -113,7 +114,7 @@ export const aiMethods = {
       spreadSquad(sq);
       for (const f of sq.isSquad ? sq.fighters : [sq]) f.z = at.z + (simRandom() - 0.5) * 40;
       // all squadrons jump in via EaW's native hyperspace jump-in.
-      this.jumpIn(sq);
+      this.jumpIn(sq, { hold });
       if (heroEntry) {
         st.heroActives.push(sq);
         this.world.onEvent('sfPhaseBanner', {

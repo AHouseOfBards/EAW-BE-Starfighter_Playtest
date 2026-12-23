@@ -1047,6 +1047,8 @@ function finishPixel(compiled, wgsl) {
     worldPos = wgsl ? 'v.worldPos' : 'sw_in_worldPos',
     fragCoord = wgsl ? 'v.pos.xy' : 'gl_FragCoord.xy';
   const output = compiled.pixel.fixed ? 'current' : compiled.pixel.program.major === 1 ? 'r0' : 'oC0';
+  // (the plane that cuts a hull coming through a slipspace portal: sfslipspace.js)
+  lines.push(wgsl ? 'if (cutAway(D.tint, v.worldPos) || cutAway(v.tint, v.worldPos)) { discard; }' : 'if (cutAway(tint, sw_in_worldPos) || cutAway(sw_in_tint, sw_in_worldPos)) discard;');
   lines.push(`${wgsl ? 'var' : 'vec4'} sw_color = clamp(${output}, ${vec4}(0.0), ${vec4}(1.0));`);
   if (compiled.alphaTest && compiled.alphaTest !== 8) {
     const operators = ['', 'false', '<', '==', '<=', '>', '!=', '>=', 'true'];
@@ -1127,7 +1129,8 @@ fn sw_cube(atlas: texture_2d<f32>, s: sampler, r: vec3f, level: f32) -> vec4f {
 `;
 
 const SHARED_GLSL = `
-vec4 objectTint(vec4 t) { return t.a < 0.0 ? vec4(t.rgb, t.a + 2.0) : vec4(1.0); }
+vec4 objectTint(vec4 t) { return t.a < 0.0 && t.a > -4.0 ? vec4(t.rgb, t.a + 2.0) : vec4(1.0); }
+bool cutAway(vec4 t, vec3 at) { return t.a < -4.0 && dot(at.xy, t.xy) < t.z; }
 vec4 sw_fow(vec4 seen) { return vec4(vec3(mix(0.3, 1.0, seen.r)), 1.0); }
 vec4 sw_target(vec4 c, vec3 turn) { float edge = turn.z > 0.5 ? c.w : 1.0; return vec4(turn.x > 0.5 ? edge - c.x : c.x, turn.y > 0.5 ? edge - c.y : c.y, c.zw); }
 `;
@@ -1185,7 +1188,7 @@ const relativeFunction = (name, array, count, wgsl, palette) => {
       : `  if (n >= ${palette.first} && n < ${palette.first + palette.count}) return sw_palette(n - ${palette.first});\n`
     : '';
   return wgsl
-    ? `fn ${name}(n: i32) -> vec4f {\n${paletteLine}  if (n < 0 || n >= ${MAX_REGISTERS}) { return vec4f(0.0); }\n  return ${array}[n];\n}\n`
+    ? `fn ${name}(n: i32) -> vec4f {\n${paletteLine}  if (n < 0 || n >= ${count}) { return vec4f(0.0); }\n  return ${array}[n];\n}\n`
     : `vec4 ${name}(int n) {\n${paletteLine}  if (n < 0 || n >= ${count}) return vec4(0.0);\n  return ${array}[n];\n}\n`;
 };
 
@@ -1330,7 +1333,8 @@ fn sw_inverse(m: mat4x4f) -> mat4x4f {
 }
 `;
 const SUPPORT_WGSL = `
-fn objectTint(t: vec4f) -> vec4f { return select(vec4f(1.0), vec4f(t.rgb, t.a + 2.0), t.a < 0.0); }
+fn objectTint(t: vec4f) -> vec4f { return select(vec4f(1.0), vec4f(t.rgb, t.a + 2.0), t.a < 0.0 && t.a > -4.0); }
+fn cutAway(t: vec4f, at: vec3f) -> bool { return t.a < -4.0 && dot(at.xy, t.xy) < t.z; }
 fn sw_fow(seen: vec4f) -> vec4f { return vec4f(vec3f(mix(0.3, 1.0, seen.r)), 1.0); }
 fn sw_target(c: vec4f, turn: vec3f) -> vec4f { let edge = select(1.0, c.w, turn.z > 0.5); return vec4f(select(c.x, edge - c.x, turn.x > 0.5), select(c.y, edge - c.y, turn.y > 0.5), c.zw); }
 fn tinted(c: vec3f, t: vec4f) -> vec3f { return select(mix(c, t.rgb, t.a), c, t.a < 0.0); }
@@ -1372,6 +1376,8 @@ function buildWgsl(compiled, instanced, vertexColor) {
   const vs = compiled.wgslTranslation.vertex,
     ps = compiled.wgslTranslation.pixel;
   const palette = compiled.vertex.palette;
+  // The block's arrays hold just the registers the shaders read: the same counts as the material's sw_vc and sw_pc.
+  const { vertexCount, pixelCount } = compiled.glsl;
   const handed = handedOn(compiled).length;
   const read = D3D9_VARYINGS.filter(name => ps.varyingsRead.has(name));
   let location = 0;
@@ -1391,15 +1397,15 @@ function buildWgsl(compiled, instanced, vertexColor) {
   return `diagnostic(off, derivative_uniformity);
 ${PASS_WGSL}
 ${MODEL_DRAW_WGSL}
-struct Block { vc: array<vec4f, ${MAX_REGISTERS}>, pc: array<vec4f, ${MAX_REGISTERS}>, lightScale: vec4f, lightDir: array<vec4f, 3> }
+struct Block { vc: array<vec4f, ${vertexCount}>, pc: array<vec4f, ${pixelCount}>, lightScale: vec4f, lightDir: array<vec4f, 3> }
 @group(1) @binding(${MAX_TEXTURES * 2}) var<uniform> B: Block;
 ${textures}
 ${HELPERS.wgsl}
 ${INVERSE_WGSL}
 ${SUPPORT_WGSL}
 ${palette ? paletteWgsl(palette, instanced) : ''}
-${vs.translation.relativeConstants ? relativeFunction('sw_vcr', 'B.vc', MAX_REGISTERS, true, palette) : ''}
-${ps.translation.relativeConstants ? relativeFunction('sw_pcr', 'B.pc', MAX_REGISTERS, true, null) : ''}
+${vs.translation.relativeConstants ? relativeFunction('sw_vcr', 'B.vc', vertexCount, true, palette) : ''}
+${ps.translation.relativeConstants ? relativeFunction('sw_pcr', 'B.pc', pixelCount, true, null) : ''}
 struct VIn {
   @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f,
   @location(3) tangent: vec3f, @location(4) binormal: vec3f,

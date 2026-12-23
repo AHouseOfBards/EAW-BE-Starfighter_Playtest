@@ -48,9 +48,11 @@ import { PlayerFlightInput, playerPhysicsForShip, shipHasSFoils } from './sfplay
 import { cruiseShare, cruiseSpeed } from './sfcruise.js';
 import { HEAT, gunsLocked, heatOf } from './sfheat.js';
 import { boostTankOf, sfCraftFlight, starfighterCapabilities } from './sfdefs.js';
+import { slipRide } from './sfslip.js';
 // How far into the hyperspace tunnel the view is (chaseview.js hyperFrac) for a craft in its jump `h`: the full tunnel
 // from the start of an arrival, blooming to white over its last frames before the drop out. (A jump out: full.)
-const rideFrac = h => h.fly ? 0 : 0.72 + Math.min(1, ((h.out ? h.f : HYPER.frames - h.f) || 0) / 38) * 0.28;
+// (one through a slipspace portal has its own timing)
+const rideFrac = (h, u) => h.fly ? 0 : slipRide(u) ?? 0.72 + Math.min(1, ((h.out ? h.f : HYPER.frames - h.f) || 0) / 38) * 0.28;
 import { BattlefrontHUD } from './sfhud.js';
 import { sbfLog, sbfWarn, sbfThrottle } from './sflog.js';
 import { TrackCam, TRACK_LOOK } from './trackcam.js';
@@ -1743,7 +1745,7 @@ export class UI {
       }
       const sfHud = this.world.starfighterMode ? this.world.starfighterMode.getHudState(this.player) : null;
       const curHyperFrac = lead?.hyper
-        ? rideFrac(lead.hyper)
+        ? rideFrac(lead.hyper, lead)
         : this.sfHyperExitUntil && this.sfHyperExitUntil > nowMs
           ? ((this.sfHyperExitUntil - nowMs) / 720) * 0.64
           : 0;

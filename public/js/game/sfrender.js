@@ -10,6 +10,8 @@ import { nearBolt } from './sfflightfx.js';
 import { FarBlasts } from './sffx.js';
 import { drawHyper } from './sfhyperfx.js';
 import { layLandView } from './sflandview.js';
+import { slipOut } from './sfslip.js';
+import { ownSlip } from './sfslipspace.js';
 
 const sfLook = new THREE.Vector3(),
   sfView = new THREE.Frustum(),
@@ -34,12 +36,13 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
     // The pilot's own squadron rides the hyperspace tunnel (chaseview.js) instead: it flies in formation at full size
     // from the first frame, with no streak, flash or stretch, while the sim moves it across the battlefield out of sight.
     if (u.hyper.fly) return;
-    if (isOwnJump(u, world)) {
+    if (isOwnJump(u, world) && !slipOut(u)) {
       if (u.obj.scale.x !== u.scale || u.obj.scale.y !== u.scale) {
         u.obj.scale.setScalar(u.scale);
         u.obj.updateMatrix();
       }
       if (u.hyperGlow) u.hyperGlow[3] = 0;
+      ownSlip(u);
       return;
     }
     drawHyper(u, sp, bolts, lit, this.camera.position);

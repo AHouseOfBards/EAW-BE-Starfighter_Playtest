@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CockpitView } from './sfcockpitview.js';
 import { isFlightView } from './sfcinecams.js';
+import { slipTunnel } from './sfslipspace.js';
 
 // The cinematic cameras (sfcinecams.js) are placed in the craft's own size (ChaseView.fit), so each frames every craft
 // alike.
@@ -812,6 +813,7 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
       const rearCap = new THREE.Mesh(capGeo.clone().scale(1, 1, -1), capMat);
       rearCap.frustumCulled = false;
       group.add(cylMesh, capMesh, rearMesh, rearCap);
+      slipTunnel([mat, rearMat], capMat); // (a source whose ships jump another way: sfslipspace.js)
       group.userData = { mat, capMat, rearMat };
       this.hyperTunnel = group;
       scene.add(group);

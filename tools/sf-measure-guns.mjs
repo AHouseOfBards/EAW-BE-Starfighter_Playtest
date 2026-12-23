@@ -13,6 +13,9 @@
 // fit: each ship's damage a second at a share of 1 (dmg / k), averaged over its rows, is brought to its class's
 // target (TARGET) and kept within SPREAD of the class's middle ship. Games with no rows in OUT keep their entries.
 //
+// MODES: which of the three to measure (comma separated); fleet_battle, asked for by name, adds the ships Fleet Battle
+// fields that Flash Action does not (command ships, dreadnoughts, a cruiser as a capital ship, a raider as an escort).
+// FILL=1, for fit: only ships the table lacks are written; those it has keep their shares.
 // ORBIT: how far out from the hull the fighter circles (default 500); a game whose guns against craft all reach less
 // than that (Humanity's Retaliation's Covenant) is measured closer in. HUG=1: the fighter follows an ellipse ORBIT out
 // from the hull's length and beam, not a circle round its longest side. SWR_GAME: the game folder (else the usual Steam ones). SWR_WORKSHOP: the Workshop content folder (else the one beside
@@ -71,6 +74,7 @@ function fit() {
         middle = n % 2 ? sorted[n >> 1] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
       for (const [type, v] of mean) out[cls + ':' + type] = +((TARGET[cls] * Math.min(1 + spread, Math.max(1 - spread, v / middle))) / v).toFixed(4);
     }
+    if (process.env.FILL === '1') Object.assign(out, table[source]);
     table[source] = Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
     console.log(source, Object.keys(out).length, 'ships');
   }
@@ -156,16 +160,33 @@ async function measure(game) {
     ['escortFrigate', 'frigate', 0.75, 'screen'],
     ['corvette', 'frigate', 0.75, 'screen']
   ];
+  // Fleet Battle's: slot, the role it gives such a ship.
+  const FLEET = [
+    ['command', 'capital'],
+    ['dreadnought', 'capital'],
+    ['capital', 'capital'],
+    ['cruiser', 'capital'],
+    ['escortFrigate', 'escort'],
+    ['corvette', 'escort'],
+    ['raider', 'escort']
+  ];
   // The defending side's ships in a fresh battle of `what` (mode or mode:variant), as [place, unit].
   function make(def, what) {
     const atk = facs.find(f => f !== def) || def;
     const w = newWorld([atk, def]);
     const [mode, variant] = what.split(':');
-    const sf = (w.starfighterMode = new StarfighterMode(w, mode, variant ? { variant, attackerTeam: 0 } : {}));
+    const fleet = mode === 'fleet_battle';
+    const sf = (w.starfighterMode = new StarfighterMode(w, fleet ? 'flash_action' : mode, variant ? { variant, attackerTeam: 0 } : {}));
     sf.init();
     const st = [...sf.teamState.values()].find(s => s.index === 1),
       out = [];
-    if (mode === 'flash_action') {
+    if (fleet) {
+      for (const [slot, role] of FLEET)
+        for (const name of new Set(slot === 'raider' ? [st.fleet.raider] : (st.fleet.ships[slot] || []).map(entry))) {
+          const u = db.type(name) && sf.spawnCapital(st.owner, name, 0, 0, 0, 1, role, false, { exact: true });
+          if (u) out.push([role, u]);
+        }
+    } else if (mode === 'flash_action') {
       for (const [slot, role, k, place = slot] of FLASH)
         for (const name of new Set(slot === 'raider' ? [st.fleet.raider] : (st.fleet.ships[slot] || []).map(entry))) {
           const u = db.type(name) && sf.spawnCapital(st.owner, name, 0, 0, 0, k, role, false, { exact: true });

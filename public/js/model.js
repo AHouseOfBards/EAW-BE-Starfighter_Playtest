@@ -271,9 +271,11 @@ ${SKYDOME_GLSL}
 #endif
 varying vec4 vTint;
 vec3 tinted(vec3 c, vec4 t) { return t.a < 0.0 ? c : mix(c, t.rgb, t.a); }
-vec4 objectTint(vec4 t) { return t.a < 0.0 ? vec4(t.rgb, t.a + 2.0) : vec4(1.0); }
+vec4 objectTint(vec4 t) { return t.a < 0.0 && t.a > -4.0 ? vec4(t.rgb, t.a + 2.0) : vec4(1.0); }
 varying vec2 vUv;
 varying vec3 vNormal, vTangent, vBinormal, vWorldPos;
+// (a hull coming through a slipspace portal: a tint below -4 is the plane that cuts it, sfslipspace.js)
+bool cutAway(vec4 t) { return t.a < -4.0 && dot(vWorldPos.xy, t.xy) < t.z; }
 #ifdef USE_VCOLOR
 varying vec4 vColor;
 #endif
@@ -301,6 +303,7 @@ float rock(vec3 p) {
 }
 #endif
 void main() {
+  if (cutAway(tint) || cutAway(vTint)) discard;
   vec4 base = texture2D(map, vUv);
   vec3 albedo = base.rgb;
 #ifdef COLORIZE
@@ -1153,11 +1156,14 @@ function makeGeometry(model, g) {
   if (!alike) geometryByContent.set(shape, (alike = []));
   for (const c of alike)
     if (sameVertices(c.verts, verts) && sameBytes(c.idx, idx)) {
+      // the copy's arrays go too: nothing writes to them once the geometry is built, so it can read the first one's
+      g.vertices = c.verts;
+      g.indices = c.indices;
       perModel.set(g, c.geo);
       return c.geo;
     }
   geo = buildGeometry(model, g);
-  alike.push({ verts, idx, geo });
+  alike.push({ verts, indices: g.indices, idx, geo });
   perModel.set(g, geo);
   return geo;
 }
@@ -1607,7 +1613,7 @@ export function buildModel(model, { teamColor = null, showHidden = false, alt = 
   shareRestPose(model, inst.bones, sharedRest);
 
   const chainOf = name => (/_LOD\d$/i.test(name) ? name.replace(/_LOD\d?/gi, '').toUpperCase() : null);
-  const tris = mesh => mesh.subs.reduce((n, sub) => n + (sub.geometry.indices ? sub.geometry.indices.length : 0), 0);
+  const tris = mesh => mesh.subs.reduce((n, sub) => n + (sub.geometry.indexCount ?? sub.geometry.indices?.length ?? 0), 0);
   const lodBest = new Map();
   for (const mesh of model.meshes) {
     const chain = chainOf(mesh.name);

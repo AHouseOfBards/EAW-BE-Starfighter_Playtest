@@ -19,6 +19,7 @@
 // nothing to fight fly on behind the first craft that is also travelling, never behind one that is fighting.
 import { SHIP_ROLE } from './roles.js';
 import { pilotOf } from './situation.js';
+import { chasedBy } from './awareness.js';
 import { avoidScenery, clearArrivals, governSpeed } from './steering.js';
 import {
   breakFromSix,
@@ -89,8 +90,9 @@ function decide(B, u, fg, dt, T) {
 // follow.
 const skillFor = (B, u, foe) => (foe && !foe.dead && B.starfighter && foe.flown ? u.skillVsHuman : u.skill);
 
-// The craft a craft is dealing with right now: whoever it is evading, the one it just passed, or its target.
-const foeOf = fg => (fg.evadeTimer > 0 ? fg.evadeThreat : fg.extendTimer > 0 ? fg.extendFrom : fg.foe);
+// The craft a craft is dealing with right now: the pilot chasing it (Easy and Medium), whoever it is evading, the one it
+// just passed, or its target.
+const foeOf = fg => (fg.chaser ? fg.chaser : fg.evadeTimer > 0 ? fg.evadeThreat : fg.extendTimer > 0 ? fg.extendFrom : fg.foe);
 
 // A craft's decision, in stages: what it has taken and what is coming at it (feelDamage, dodgeMissiles, shakeMissiles,
 // watchSix, defendSelf), then the first of these that applies: an evasion or a break under way, falling back, its target,
@@ -127,6 +129,8 @@ function readTask(B, u, fg, dt, T) {
   const sf = (T.sf = B.starfighter),
     squad = T.squad,
     P = u.sector;
+  // (bombers on their way to a ship fly their run as they always do)
+  fg.chaser = u.role.role === SHIP_ROLE.BOMBER && squad && !squad.direct && shipOrder(squad) ? null : chasedBy(B, u, fg);
   // (a wingman pair with its own sector goes after its own enemy, not its squadron's)
   if (P) T.tgt = P.foe && !P.foe.dead ? P.foe : null;
   T.leash = sf ? leashOf(u, fg, squad) : null;
