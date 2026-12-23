@@ -62,7 +62,7 @@ const offOnCopy = [];
 
 const nothing = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => undefined });
 const STEP = 1 / 30;
-const { MODE_EVERY } = await import('../public/js/game/sfnetwire.js');
+const { MODE_EVERY, MODE_SHARES } = await import('../public/js/game/sfnetwire.js');
 const LATENCY = 0.06; // one way, in seconds of battle time
 
 // A fake relay: messages go as JSON text and land LATENCY later; `fast` ones may be dropped (SF_DROP, a share) and
@@ -428,8 +428,8 @@ for (const [kind, map, opts] of [
   assert.equal(teams, sfSquadsPerSide(kind), `${kind}: a side has one pilot seat a squadron`);
   // the copy's HUD reads as the host's
   for (const k of ['phase', 'attackerTeamIdx', 'maxTickets']) assert.deepEqual(r.ch[k], r.hh[k], `${kind}: HUD ${k}`);
-  // (its tickets are news that comes every MODE_EVERY, and later still over a bad connection: the host had them then)
-  const late = MODE_EVERY + LATENCY + JITTER + 3 * STEP,
+  // (its tickets come with its side, one side or pilot in MODE_SHARES every MODE_EVERY, and later still over a bad connection: the host had them then)
+  const late = MODE_SHARES * MODE_EVERY + LATENCY + JITTER + 3 * STEP,
     recent = r.ticketLog.filter(([at]) => at >= r.ticketLog.at(-1)[0] - late).map(([, n]) => n);
   assert.ok(recent.includes(r.ch.team0.tickets), `${kind}: the page's tickets (${r.ch.team0.tickets}) are the host's in the last ${late.toFixed(2)} s (${[...new Set(recent)]})`);
   assert.ok(Math.abs(r.ch.objectives.length - r.hh.objectives.length) <= 1, `${kind}: objective markers match (${r.ch.objectives.length} vs ${r.hh.objectives.length})`);
