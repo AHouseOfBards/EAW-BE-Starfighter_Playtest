@@ -64,6 +64,10 @@ one starfighter. A *profile* is the set of flight, gun and hull numbers a craft 
 | Deep Strike balance | `DS_MOD` in `sfdeepstrike.js` | Must |
 | Ground Base's buildings, by faction identity | `BUILT` in `sflandbase.js` | Must, unless the raid is off for the mod |
 | Ground Base's maps, if the mod has land maps of its own | `LAND_MAPS` in `sfland.js`, `LAND_NAMES` there for a map with no name, `CITIES` in `sflandcity.js` for a city | If it lacks the maps listed |
+| Ground Base's buildings, where the mod has them under names or sizes of its own | `OWN` in `sflandbase.js`, instead of `BUILT` | If the base game's rules don't find them |
+| Ground Base's maps, where the base game's don't suit the mod | `OWN_MAPS` in `sfland.js` | If its places aren't in Star Wars |
+| Light and sky for a land map with none | `AIR` in `sfland.js` | If the ground or sky is black |
+| Rocks, plants and wrecks for a bare land map | `SOWN` in `sflandsown.js` | If the map is empty |
 | Ground Base's balance | `RAID.attackers`, `RAID.tough` and `RAID.flak` in `sflandraid.js` | Must, unless the raid is off for the mod |
 | Each Hero's abilities | The mod's list in `sfherokits.js` | Must |
 | A cockpit for every craft | `CRAFT` in `sfcockpitvariants.js` | Must |
@@ -976,11 +980,36 @@ offers those it has.
   to each edge once drawn larger, with hills to fly low over, open ground for the base, and few towers more than 240
   units tall. AI craft fly over anything lower and round the rest. Play each map you add and watch for craft that hit it.
 
-- **Check every faction as the defender.** Look at which gun, generator and command center it has.
-- **Turn the raid off for a mod that has nothing fitting.** Add its identities to `NO_BASE` in `sflandbase.js`. A mod
-  that keeps the base game's buildings passes `raidReady()` whatever it is about: Halo's UNSC would have had a Rebel
-  base.
-- **A campaign map has no name of its own.** Without a row in `LAND_NAMES`, players see its file name.
+- **Check every faction as the defender.** Look at which gun, generator and command center it has. A mod that keeps the
+  base game's buildings passes `raidReady()` whatever it is about: Halo's UNSC would have had a Rebel base.
+- **Give a mod's own buildings a row in `OWN`** when they have names of their own, need another size, or aren't buildings
+  in the mod at all (HR's guns are vehicles, its Covenant generator a turret's base). The row names the types for each
+  part, and `made` lists the ones to make from what the mod has. Never use another game's or mod's files. The other
+  fields:
+
+  | `OWN` field | What it does |
+  |---|---|
+  | `wide` | The least width of a stage's buildings, instead of the raid's. 0 keeps the size you gave them. |
+  | `sink` | How deep a stage's buildings stand in the ground, to hide a floor that comes with the model |
+  | `gun`, `shot` | What the gun's type lacks (its barrel's bone, its sound) and what it fires |
+  | `fields` | The vehicles that fight round the base, each with its shot |
+  | `skins` | Another of the mod's pictures for a vehicle whose own is broken from close up. Black gaps in it are filled when the raid loads (`sflandskin.js`). |
+  | `shield` | The dome's color, red, green and blue from 0 to 1. The default is blue. |
+  | `falls` | Its buildings have no wrecks, so a destroyed one lies tilted, sunk and burnt |
+  | `power` | `false` if the attackers' ordinary guns drain power before hull (`Projectile_Does_Energy_Damage`), as Halo's plasma does. With power, such guns do nothing to a building for minutes |
+  | `floor` | What its buildings stand on where that isn't poured concrete (see below) |
+
+- **Use the mod's own maps when the base game's don't fit its story.** `OWN_MAPS` replaces the whole list for that mod,
+  and other games are never offered those maps. Leave out second copies of a map and test maps.
+- **Look at the light first on a mod's own land maps.** They are made to be seen from above, and some have no sky, no sun
+  or a black haze. A row in `AIR` gives one of the game's skies, where the sun is, and the colours of light and haze.
+  Turn the sun to where the sky's picture has it. `ground` there can make a flat map hillier.
+- **Fill an empty map** with a row in `SOWN`: what stands on which of the map's grounds, how many, and how steep it may
+  be. It can also leave out things that don't belong.
+- **Every map needs a proper name.** Check the picker, the vote cards, the loading screen and the briefing. A map
+  without a name of its own, or with a bad one, gets a row in `LAND_NAMES`: its planet's name. A planet the map already
+  has in the game's data is kept.
+- **Only offer maps that suit the mod.** Look at each one, and check its ground against the planet it is on.
 - **The gun must move.** Its type needs a `Turret_Bone_Name` and `Barrel_Bone_Name` its model really has, with the muzzle
   bones on the barrel. A gun without them never fires. Watch one follow a craft that circles it, and one that flies low.
 - **The guns and generators are made larger** when the game's own are small targets (`wide` in `RAID.stages`,
@@ -1007,9 +1036,29 @@ offers those it has.
   `sflandthings.js`): spread out, they would lie about as white ribbons.
 - **The ground is smoothed before it is used** (`sflandshape.js`): nothing is steeper than `SHAPE.steep`, thin fins and
   small islands go, and shores get a beach and shallows. What is drawn and what craft hit are the same ground.
-- **Everything is set down on that ground** (`sflandseat.js`): low things lean with the slope, tall ones are let down
-  until nothing hangs, the ground is levelled under buildings, and what can't fit is left out.
-  `test-sf-ground-raid.mjs` has the limits. Trees and buildings in a mod's own `W_Props...` types count too.
+- **The foot of everything on a land map must match the ground under it.** This holds for every map, game and mod: no
+  corner in the air, no door or base buried, and no model's own floor ending in a hard edge. `sflandseat.js` does the
+  shape: low things lean with the slope, tall ones are let down until nothing hangs, the ground is levelled under
+  buildings with a gentle bank round them, and what can't fit is left out.
+- **The ground under a building must look built on.** Everything put in the base goes in `land.footings`, and
+  `sflandfloor.js` draws what it stands on:
+  - A generator, command center or barracks stands on a raised floor of concrete slabs that follows its outline
+    (`sflandslab.js`). It is solid: buildings and crates stand on top of it, and craft and shots meet it
+    (`land.groundAt()`, `land.surfaceAt()`).
+  - The ground round it is darker and barer where feet and tracks go. It takes its color from the map's own ground there.
+  - Every wall and wheel gets a soft dark line where it meets the ground, stronger in corners and under overhangs. The
+    buildings, walls and wrecks that come with the map get one too.
+  - On ground that is already concrete there are no slabs, only the shade. A city has its own squares.
+  - `layStores()` in `sflandraid.js` puts the game's own sandbags and crates round guns and by the floors. A side they
+    don't suit names what it has instead in `parked` (`OWN` in `sflandbase.js`), as the Covenant has its Ghosts.
+  - A model with a floor of its own also needs `sink`.
+  - Concrete doesn't suit every side. A side's `floor` in `OWN` gives it smooth curved plates of one metal instead:
+    `color`, and `light` for a line of light round the edge. `none` lists the stages (1 to 3) whose building has a wide
+    foot of its own and stands on the bare ground. The Covenant's row uses all three.
+- **Look at each building's foot from low over the ground**, with the sun from the side. With the sun behind you, every
+  shadow falls behind its building and you can't judge how it stands.
+- **Run `tools/test-sf-land-seat.mjs <Workshop ID>` for a mod's maps.** It measures every building, gun, wall, tree and
+  rock on every map, with each side defending. Trees and buildings in a mod's own `W_Props...` types count too.
 - **Skies with a black haze are skipped** if the map has others: it stands as a dark band under a bright sky.
 - **The land past the map's edges** is made by `sflandbeyond.js` from what the map has: its ground textures, trees, rocks
   and ruins, and lakes and rivers only if it has water. Look at a new map from high up and out over each edge.

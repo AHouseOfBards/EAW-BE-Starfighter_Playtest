@@ -90,7 +90,9 @@ export function loadMapHeader(name) {
 }
 const listed = new Map();
 // A map the game's own lists leave out, under a name of its own.
-export const listMap = (name, header) => listed.set(name.toUpperCase(), header);
+// (what is given here stays when the lists are read again)
+const given = new Map();
+export const listMap = (name, header) => given.set(name.toUpperCase(), header);
 let dynamic = null;
 export const registerDynamicMaps = api => {
   dynamic = api;
@@ -178,7 +180,7 @@ async function readPlaySize(path) {
   return null;
 }
 
-export const mapHeader = name => listed.get(String(name).toUpperCase()) || dynamicOf(name)?.header(name) || null;
+export const mapHeader = name => given.get(String(name).toUpperCase()) || listed.get(String(name).toUpperCase()) || dynamicOf(name)?.header(name) || null;
 export const controlMap = name => !!mapHeader(name)?.tag.includes('CONTROL');
 export function mapTitle(name) {
   if (dynamicOf(name)) return dynamic.title(name);
