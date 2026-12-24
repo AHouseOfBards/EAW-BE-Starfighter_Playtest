@@ -744,12 +744,12 @@ const LOOK = {
       for (let j = 0; j < 6; j++) {
         const P = [];
         for (let i = 0; i <= 14; i++) {
-          const h = (i / 14) * reach;
+          const h = (i / 14) * reach * 1.12;
           P.push(on(h, j * (TAU / 6) + t * 0.8 + h * 1.5, mix(b.r * 0.1, wide * 0.72, h)));
         }
-        G.light.band(P, h => mix(b.r * 0.12, wide * 0.42, h * reach), h => dim * 0.5 * (0.45 + 0.55 * h) * (reach < 1 ? clamp((1 - h) * 2.5) : 1), c, BAND.plasma, -t * 1.6, 9);
+        G.light.band(P, h => mix(b.r * 0.12, wide * 0.42, h * reach), h => dim * 0.5 * (0.45 + 0.55 * h) * clamp((1 - h) * 3.2), c, BAND.plasma, -t * 1.6, 9);
       }
-      G.light.band([nose, on(reach * 0.33, 0, 0), on(reach * 0.66, 0, 0), on(reach, 0, 0)], h => mix(b.r * 0.12, wide * 0.5, h), h => dim * 0.4 * (reach < 1 ? 1 - h : 1), c, BAND.plasma, -t * 2.4, 12);
+      G.light.band([0, 1, 2, 3, 4, 5, 6].map(i => on((i / 6) * reach * 1.1, 0, 0)), h => mix(b.r * 0.12, wide * 0.5, h), h => dim * 0.4 * clamp((1 - h) * 3), c, BAND.plasma, -t * 2.4, 12);
       // waves that run back along it, drawing the craft in
       for (let i = 0; i < 6; i++) {
         const h = 1 - ((t * 0.9 + i / 6) % 1);
