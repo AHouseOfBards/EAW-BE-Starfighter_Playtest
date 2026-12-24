@@ -747,3 +747,132 @@ export function banshee(k) {
     });
   });
 }
+
+// ---------------------------------------------------------------- the Seraph
+
+// A teardrop with no window in it: what the pilot sees is brought in from outside and hung in a great lit arch. He stands,
+// or kneels, before it as he would in a temple. A globe of the battle turns over its lens at his right hand.
+export function seraph(k) {
+  const s = materials({ shell: 0x35406e, frame: 0x5a6aa8, tub: 0x1c2342, trim: 0x8aa0e0, hull: 0x8f97b4, mark: 0x4a5480, floor: 0x2c3458, leather: 0x1f2440, roll: 0x141930, face: '#0d1226', ink: '#b6ccff', gloss: 0.2, gun: 0x4a5274, steel: 0x9aa8d4, lit: { on: 0x8fa8ff, good: 0x70f0e0, cool: 0x50b8ff, bad: 0xff4f6a }, glyphs: true }),
+    plain = { ...s, glyphs: false },
+    blue = 0x5f8cff,
+    skinM = paint(0x27305a, 0.34),
+    rim = bare(0x8494cc, 0.18),
+    gold = bare(0xa68a52, 0.24),
+    m = (e, p) => [e * p[0], p[1], p[2]],
+    n = 32;
+  const R = shell(k, [[-1.06, 0.72, 0.47, -0.42, 2.2], [-0.8, 0.8, 0.56, -0.62, 2.2], [-0.35, 0.86, 0.66, -0.86, 2.3], [0.15, 0.82, 0.66, -0.86, 2.3], [0.55, 0.62, 0.52, -0.7, 2.2]], skinM, { n });
+  // the arch: three hoops, the middle one a tube of light, and the sockets that hang the picture in it
+  const hoopOf = (f, z, up = 0.02) => R[0].map(([x, y]) => [x * f, up + (y - up) * f, z]),
+    round = l => [...l, l[0]];
+  limb(k, round(hoopOf(1.0, -1.05)), Array(n + 1).fill(0.026), rim, { flat: 1.2, seg: 10, steps: 1, close: false, to: [0, 0, 0.4] });
+  limb(k, round(hoopOf(1.045, -0.94)), Array(n + 1).fill(0.024), s.frame, { flat: 1.3, seg: 10, steps: 1, close: false, to: [0, 0, 0.4] });
+  strip(k, hoopOf(1.028, -0.993).slice(0, n / 2).reverse(), 0.014, blue, { level: 1.5 });
+  for (let i = 0; i < n / 2; i += 1) if (i % 3 === 1) {
+    const [x, y] = hoopOf(0.985, 0)[i];
+    k.at(x, y, -1.02, 0, 0, Math.atan2(y - 0.02, x), () => {
+      k.lathe([[0, -0.03], [0.02, -0.024], [0.026, 0], [0.018, 0.022], [0, 0.026]], gold, { seg: 14, sharp: 0.2 });
+      k.at(-0.022, 0, 0.0, 0, -HALF, 0, () => k.lamp(0.012, 0.012, 0.004, 0x9fd0ff, 'panel', { round: true, level: 1.2 }));
+    });
+  }
+  // the keystone: its order's sign, over the middle of the arch
+  k.at(0, 0.485, -0.985, 0.35, 0, 0, () => {
+    limb(k, [[-0.13, 0.02, 0], [-0.07, -0.012, 0.012], [0, -0.03, 0.018], [0.07, -0.012, 0.012], [0.13, 0.02, 0]], [0.012, 0.024, 0.034, 0.024, 0.012], gold, { seg: 12, flat: 0.7, to: [0, 0, 9] });
+    k.at(0, -0.03, 0.043, () => k.lamp(0.02, 0.02, 0.006, blue, 'shield', { round: true, level: 1.6 }));
+  });
+  k.both(e => {
+    const g = (j, q) => R[j][e > 0 ? q : (n / 2 - 1 - q + n) % n];
+    // buttresses, from the arch over and round to the wall behind
+    for (const [q, r] of [[1, 0.036], [4, 0.03]]) limb(k, [1, 2, 3, 4].map(j => g(j, q)).map(p => [p[0] * 0.985, p[1] * 0.985, p[2]]), [r * 0.8, r * 1.2, r, r * 0.6], s.frame, { seg: 11, flat: 0.9 });
+    // the wall between them: leaves of polished shell, each lapped over the next and leaning back, as feathers lie on a wing
+    const on = (t, q, f) => { const j = Math.min(3, Math.floor(t)), p = lerp(g(j, (q + n) % n), g(j + 1, (q + n) % n), t - j); return [p[0] * f, p[1] * f, p[2]]; };
+    for (let i = 0; i < 9; i++) {
+      const t = 0.62 + i * 0.36,
+        w = 0.085 - 0.012 * (i % 2);
+      limb(k, [on(t + 0.5, -4, 0.99), on(t + 0.3, -2, 0.985), on(t + 0.12, -1, 0.98), on(t, 0, 0.985)], [w * 0.5, w, w * 0.92, 0.012], i % 2 ? s.shell : s.frame, { seg: 12, steps: 4, flat: 0.2 });
+      limb(k, [on(t + 0.02, 1, 0.985), on(t + 0.12, 2, 0.98), on(t + 0.3, 3, 0.985)], [0.012, w * 0.75, 0.02], i % 2 ? s.frame : s.shell, { seg: 12, steps: 4, flat: 0.2 });
+    }
+    // and a seam of light where the leaves are rooted
+    const seam = [0.5, 1, 1.5, 2, 2.5, 3, 3.6].map(t => { const [a, b] = [on(t, 0, 0.965), on(t, 1, 0.965)]; return lerp(a, b, 0.5); });
+    strip(k, e > 0 ? seam : seam.reverse(), 0.007, blue, { level: 1.1 });
+    // ---- the lecterns: a stem that flares to a tray, one for the engines, one for the battle's globe
+    k.at(e * 0.56, -0.34, -0.24, () => {
+      k.at(0, -0.26, 0, () => k.lathe([[0.13, -0.24], [0.11, -0.2], [0.05, -0.1], [0.045, 0.04], [0.09, 0.15], [0.165, 0.2], [0.172, 0.215], [0.16, 0.225], [0, 0.222]], s.frame, { seg: 30, sharp: 0.25 }));
+      for (let i = 0; i < 6; i++) k.at(Math.cos(i * 1.047) * 0.158, -0.03, Math.sin(i * 1.047) * 0.158, -HALF, 0, 0, () => k.lamp(0.014, 0.014, 0.004, i % 2 ? blue : 0x70f0e0, ['panel', 'power', 'comms'][i % 3], { round: true, level: 0.9, body: rim }));
+    });
+  });
+  // over his head long ones run back from the keystone, a thread of light between them
+  for (const i of [-2, -1, 0, 1, 2]) limb(k, [[i * 0.08, 0.5, -0.86], [i * 0.115, 0.6, -0.45], [i * 0.125, 0.635, 0.05], [i * 0.08, 0.52, 0.48]].map(p => [p[0], p[1] - Math.abs(i) * 0.014, p[2]]), [0.018, 0.052, 0.058, 0.02], i % 2 ? s.frame : s.shell, { seg: 12, flat: 0.24, to: [0, -0.4, 0] });
+  // the globe: rings of light round a small bright craft, over a lens
+  k.at(0.56, -0.355, -0.24, () => {
+    k.lathe([[0.09, -0.002], [0.084, 0.012], [0.06, 0.02], [0, 0.026]], rim, { seg: 26, sharp: 0.2 });
+    k.at(0, 0.024, 0, -HALF, 0, 0, () => k.lamp(0.07, 0.07, 0.004, blue, 'power', { round: true, level: 1.5 }));
+    k.mover('stick', [0.56, -0.24, -0.24], () => k.at(0, 0.115, 0, () => {
+      const wire = { of: 0 };
+      void wire;
+      for (const [a, b, r] of [[0, 0, 0.085], [HALF, 0, 0.085], [HALF, 1.05, 0.085], [HALF, 2.1, 0.085]]) k.at(0, 0, 0, 0, b, 0, () => k.at(0, 0, 0, a, 0, 0, () => {
+        const c = Array.from({ length: 21 }, (_, i) => [Math.cos((i / 20) * Math.PI * 2) * r, Math.sin((i / 20) * Math.PI * 2) * r]);
+        for (let i = 0; i < 20; i++) {
+          const [p, q] = [c[i], c[i + 1]];
+          k.at((p[0] + q[0]) / 2, 0, (p[1] + q[1]) / 2, 0, -Math.atan2(q[1] - p[1], q[0] - p[0]), 0, () => k.lamp(0.0275, 0.0016, 0.0012, 0x7fc4ff, 'panel', { level: 0.9 }));
+        }
+      }));
+      k.at(0, 0, 0, () => k.ball(0.011, gold, { seg: 14 }));
+      for (const [x, y, z, h] of [[0.04, 0.02, -0.03, 0xff4f6a], [-0.03, 0.03, 0.04, 0xff4f6a], [0.02, -0.035, 0.03, 0x70f0e0], [-0.045, -0.01, -0.025, 0x70f0e0]]) k.at(x, y, z, () => k.lamp(0.007, 0.007, 0.004, h, 'panel', { round: true, level: 1.4 }));
+    }));
+  });
+  // on the left one: a stone to push along its groove for the engines, and what they are doing written round it
+  k.at(-0.56, -0.338, -0.24, 0, 0.5, 0, () => {
+    k.at(0, 0, 0, -HALF, 0, 0, () => board(k, s, 0.2, 0.2, [[1, [[1, 'lever', '', 'throttle', ['', ''], () => {
+      k.lathe([[0.02, -0.012], [0.03, 0], [0.024, 0.016], [0, 0.022]], gold, { seg: 22, sharp: 0.2 });
+      k.at(0, 0.02, 0, -HALF, 0, 0, () => k.lamp(0.016, 0.016, 0.004, 0x70f0e0, 'boost', { round: true, level: 1.4 }));
+    }, { long: 0.05, wide: 0.034 }], [1, 'readout', '', 'cool', 6]]]], { screws: false, dots: 18, rim: gold }));
+  });
+  // ---- the altar the screens stand on: one swell of shell on a foot, its top edge gold
+  const sill = [[0.62, -0.165, -1.03], [0.76, -0.14, -0.5], [0.82, -0.14, 0.1]];
+  deck(k, s, sill, { line: [[0, -0.072], [0.08, -0.0745], [0.17, -0.079], [0.24, -0.082], [0.3, -0.096]], thick: 0.045, tall: 0.014, m: s.shell, roll: gold, r: 0.0065 });
+  dashFace(k, s, { w: 0.32, y: -0.085, low: -0.33, row: [[3, 'studs', [['A', 'good', 'power'], ['B', 'cool', 'alt'], ['C', 'on', 'panel']]], [2, 'readout', '', 'cool', 9], [3, 'studs', [['D', 'good', 'comms'], ['E', 'cool', 'panel'], ['F', 'bad', 'fire']]]], rowY: -0.274, rowW: 0.4 });
+  limb(k, [[0, -0.4, -0.64], [0, -0.55, -0.68], [0, -0.7, -0.66], [0, -0.86, -0.6]], [0.1, 0.11, 0.13, 0.24], s.frame, { seg: 18, flat: 0.6 });
+  screens(k, s, [[-0.163, -0.1625, -0.538, 0.13, 0], [0, -0.1625, -0.547, 0, 1], [0.163, -0.1625, -0.538, -0.13, 2]], { bolts: false, m: s.dark });
+  casting(k, s, [[-0.1, -0.272], [0, -0.278], [0.1, -0.272], [0.2, -0.256], [0.28, -0.232], [0.318, -0.195], [0.322, -0.15], [0.3, -0.108], [0.262, -0.0865], [-0.262, -0.0865], [-0.3, -0.108], [-0.322, -0.15], [-0.318, -0.195], [-0.28, -0.232], [-0.2, -0.256]], { m: s.shell, deep: 0.05 });
+  caution(k, plain, [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']], { split: 0.03, step: 0.053, y: -0.0835, z: -0.4855, w: 0.049, m: s.dark });
+  sight(k, s, { round: true, x: 0.295, m: s.frame, trim: gold });
+  // tablets, standing by the altar on a horn each
+  k.both(e => {
+    limb(k, [[0.4, -0.31, -0.6], [0.42, -0.26, -0.52], [0.385, -0.2, -0.49]].map(p => m(e, p)), [0.03, 0.02, 0.026], gold, { seg: 10 });
+    k.at(e * 0.374, -0.17, -0.465, -0.12, -e * 0.66, 0, () => {
+      const o = rounded([[-0.075, -0.1, 0], [0.075, -0.1, 0], [0.088, 0.06, 0], [0, 0.112, 0], [-0.088, 0.06, 0]], 0.03, 4).map(p => [p[0], p[1]]);
+      k.at(0, 0, -0.004, () => k.prism(o, 0.022, s.frame, 0.006));
+      k.at(0, -0.012, 0, () => board(k, s, 0.125, 0.14, e < 0 ? [
+        [3.4, [[1, 'bars', [['shield', 'cool', 'S'], ['hullLeft', 'good', 'H'], ['thrust', 'on', 'D'], ['heatNow', 'bad', 'G']]]]],
+        [2, [[1, 'signs', [['A', 'cool', 'shield'], ['B', 'bad', 'shieldLow'], ['C', 'cool', 'ion']], 3]]]
+      ] : [
+        [2.2, [[1, 'arms', '', { cols: 6, round: true, color: 'good' }]]],
+        [2.2, [[1, 'readout', '', 'cool', 12]]],
+        [1.8, [[1, 'signs', [['A', 'bad', 'hull'], ['B', 'bad', 'fire'], ['C', 'good', 'power']], 3]]]
+      ], { screws: false, dots: 28, rim: gold }));
+      k.at(0, 0.082, 0.004, () => k.lamp(0.014, 0.014, 0.004, blue, 'power', { round: true, level: 1.2 }));
+    });
+  });
+  // ---- where he kneels: a dais with a rest for the shins and one for the breast, and a rail of hide behind
+  k.at(0, -0.85, -0.05, () => k.lathe([[0.42, -0.02], [0.4, 0.03], [0.36, 0.05], [0, 0.055]], s.frame, { seg: 36, sharp: 0.3 }));
+  k.both(e => k.at(e * 0.13, -0.74, 0.0, 0.1, 0, 0, () => k.pad(0.15, 0.09, 0.42, s.leather, 0.7)));
+  k.at(0, -0.42, 0.33, 0.15, 0, 0, () => k.pad(0.44, 0.2, 0.09, s.leather, 0.7));
+  limb(k, [[0, -0.82, 0.34], [0, -0.62, 0.42], [0, -0.44, 0.4]], [0.05, 0.035, 0.05], s.frame, { seg: 12 });
+  // ---- behind: the door, leaves that part from the middle
+  k.at(0, -0.06, 0.53, 0, Math.PI, 0, () => {
+    for (const e of [1, -1]) k.at(0, 0, 0, () => k.prism((e > 0 ? l => l : l => l.map(([x, y]) => [-x, y]).reverse())([[0.012, -0.42], [0.2, -0.36], [0.31, -0.18], [0.33, 0.06], [0.25, 0.28], [0.12, 0.4], [0.012, 0.43]]), 0.03, s.frame, 0.008));
+    strip(k, [[-0.0, -0.4, 0.004], [0.004, -0.4, 0.004]], 0.004, blue, { level: 0.4 });
+    k.at(0, 0.02, 0.012, () => k.lamp(0.008, 0.7, 0.004, blue, 'panel', { level: 1.1, body: s.dark }));
+    k.at(0, 0.06, 0.018, HALF, 0, 0, () => k.lathe([[0.06, -0.01], [0.062, 0.006], [0.045, 0.018], [0, 0.022]], gold, { seg: 26, sharp: 0.2 }));
+  });
+  // ---- outside: the drop's own brow and flanks, silver, falling away to the front
+  k.outer(() => {
+    const f = Array.from({ length: 13 }, (_, i) => { const a = (i / 12) * Math.PI; return [Math.cos(a) * 0.86, -0.32, -0.5 - Math.sin(a) * 0.72]; }),
+      o = f.map(([x, , z], i) => { const a = (i / 12) * Math.PI; return [Math.cos(a) * 1.9, -0.85, -0.5 - Math.sin(a) * 3.4]; }),
+      u = o.map(([x, , z]) => [x * 1.02, -1.2, z * 1.02]);
+    skin(k, f, o, s.hull, [0, -3, 0], { cell: 0.25 });
+    skin(k, o, u, s.mark, [0, -1, -1], { cell: 0.3 });
+    k.both(e => limb(k, [[1.5, -0.85, 0.8], [1.95, -0.95, -0.8], [1.6, -1.05, -2.8]].map(p => m(e, p)), [0.16, 0.2, 0.05], s.mark, { seg: 12 }));
+  });
+}
