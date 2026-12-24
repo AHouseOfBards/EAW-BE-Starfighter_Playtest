@@ -696,6 +696,7 @@ same rate. A mod whose sides lose two to one is out of balance, even when every 
 | Losses, by side and craft type | Spread over the types | One type takes most of them. |
 | Difficulty | Damage taken rises from Easy to Hard | AI damage passes a player's in the same craft. |
 | Deaths | Each has a hit or a crash behind it | Some have no cause. |
+| Squadrons lost and kills, per squadron-second | Close within a side | One type loses twice as many. If its numbers are right, look at whom it meets: shields give back about 40% of what they take, so a craft that meets only shielded craft kills few. |
 
 ## 7. Balance the ships
 
@@ -1379,8 +1380,11 @@ missing in solo battles too, and `?nosfthread` hides the mistake.
 
 Play a full mod match in two browser windows through the normal menus. Watch the host's console for warnings. Check
 launches, deaths, hero wingmen, abilities, strikes, objectives, the result and the next match on both pages, joining
-late, and the host leaving. Far and large ships must move smoothly. `test-sf-net.mjs` uses base-game battles, so it
-doesn't prove a mod's fields arrive.
+late, and the host leaving. Far and large ships must move smoothly.
+
+First run `node tools/test-sf-net.mjs <ID>`: a host and a joined page in one process, in the three battle modes, between
+the mod's own factions. Without the ID it uses base-game battles, which prove nothing about a mod. It fails when a ship is on
+one side only, so it finds what the mod's data makes on its own, such as the survivors a lost craft leaves.
 
 ## 14. Check the mod in each build
 

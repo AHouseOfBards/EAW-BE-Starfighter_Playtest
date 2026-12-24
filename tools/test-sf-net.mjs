@@ -3,17 +3,21 @@
 // every ship the host has (by the host's ids), follows them, loses them when the host does, shows the mode's state as
 // the host's HUD does, and a pilot who takes a seat and flies is where they fly on the host. Also the traffic a page
 // costs the host. (What is sent, and how it is read, is checked on stubs in test-sf-net-wire.)
+// With a mod's Workshop ID (and SWR_WORKSHOP), only those three battles, between that mod's factions: the ones named
+// after the ID, two at a time, or else its first ones. The page joins the second of each two.
 import { HEAT, gunsLocked } from '../public/js/game/sfheat.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { openGame } from './megfs.mjs';
+import { modDirs } from './sf-mods.mjs';
 
 const GAME_DIR =
   process.env.SWR_GAME ||
   ['G:\\Program Files (x86)\\Steam\\steamapps\\common\\Star Wars Empire at War', '../Star Wars Empire at War'].find(p => fs.existsSync(p));
 assert(GAME_DIR && fs.existsSync(GAME_DIR), 'EaW game install found (set SWR_GAME)');
 
-const archive = openGame(GAME_DIR, []);
+const MOD = process.argv[2];
+const archive = openGame(GAME_DIR, MOD ? modDirs(process.env.SWR_WORKSHOP, MOD) : []);
 globalThis.fetch = async input => {
   const p = String(input);
   if (p.startsWith('api/find?q=')) {
@@ -411,10 +415,17 @@ const mapsList = [...archive.index.keys()].filter(n => /\\MAPS\\[^\\]*\.TED$/.te
 const small = await loadMap(mapsList.find(n => /_SPACE_PLANET_/.test(n) && /KUAT/.test(n)).split('\\').pop());
 const large = await loadMap(dynamicName('large', 7));
 
+// (a side at a time through the mod's factions, so three battles show up to six of them)
+let sides = process.argv.slice(3);
+if (MOD && !sides.length) {
+  const { SF_SOURCES, sfSource } = await import('../public/js/game/sffactions.js');
+  sides = Object.keys(SF_SOURCES[sfSource()].factions);
+}
+const pair = i => (MOD ? { fa: sides[(2 * i) % sides.length], fb: sides[(2 * i + 1) % sides.length] } : {});
 for (const [kind, map, opts] of [
-  ['flash_action', small, {}],
-  ['bf2_fleet_battle', large, {}],
-  ['deep_strike', small, {}]
+  ['flash_action', small, pair(0)],
+  ['bf2_fleet_battle', large, pair(1)],
+  ['deep_strike', small, pair(2)]
 ]) {
   const r = await run(kind, map, opts);
   assert.ok(r.missing.length <= 2, `${kind}: the copy has every ship the host has (missing ${r.missing.slice(0, 8)})`);
@@ -458,6 +469,11 @@ for (const [kind, map, opts] of [
   assert.ok(r.homing.worst < 60, `${kind}: where the host has them (worst ${r.homing.worst.toFixed(0)})`);
   assert.ok(r.kbs < 400, `${kind}: a page costs the host under 400 KB/s (${r.kbs.toFixed(0)})`);
 }
+if (MOD) {
+  console.log(`sf net, ${MOD}: ok (${sides.join(', ')})`);
+  process.exit(0);
+}
+
 // --- a pilot's guns are tested against where they saw each fighter
 {
   S.resetEntityIds();
