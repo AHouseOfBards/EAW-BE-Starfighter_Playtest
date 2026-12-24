@@ -134,10 +134,10 @@ export function chiss(k, own = null) {
   if (own) k.outer(() => own.outside(k, s));
   else k.outer(() => {
     const ring = (r, y, z) => [r * 1.18, y, z];
-    const f = [[-0.6, -0.17, -0.3], [-0.5, -0.19, -1.0], [0.5, -0.19, -1.0], [0.6, -0.17, -0.3]],
-      o = [ring(-0.95, -0.55, -0.1), ring(-0.55, -0.62, -1.18), ring(0.55, -0.62, -1.18), ring(0.95, -0.55, -0.1)];
+    const f = [[-0.77, -0.16, -0.3], [-0.53, -0.19, -1.01], [0.53, -0.19, -1.01], [0.77, -0.16, -0.3]],
+      o = [ring(-0.95, -0.75, -0.1), ring(-0.55, -0.95, -1.24), ring(0.55, -0.95, -1.24), ring(0.95, -0.75, -0.1)];
     skin(k, f, o, s.hull, [0, -1, 0], { cell: 0.2 });
-    skin(k, o, o.map(([x, , z]) => [x * 0.5, -1.05, z * 0.6]), s.mark, [0, 0, 0], { cell: 0.3 });
+    skin(k, o, o.map(([x, , z]) => [x * 0.5, -1.35, z * 0.7]), s.mark, [0, 0, 0], { cell: 0.3 });
     k.both(e => {
       for (const q of [1, -1]) {
         const w = q > 0 ? 1 : 1.08;
@@ -612,7 +612,7 @@ export function gunboat(k) {
 // IRDA, T-wing, H-wing: built by firms, by the thousand, for whoever signs. One sheet of glass bent from ear to ear, shells
 // moulded so a wet cloth cleans them, a counter on each thing that is charged for by the hour, and a slot for the licence.
 export function corporate(k, own = null) {
-  const s = materials({ shell: 0xa9aca8, frame: 0xbfc1bc, tub: 0x5d6468, trim: 0xc8641e, hull: 0xa85a3c, mark: 0xd8d4c8, floor: 0x565c60, leather: 0x2f4a4e, roll: 0x2a2f32, web: 0xc8641e, face: '#1d2a2e', ink: '#cfe6e2', gloss: 0.36, lit: { on: 0xffb040, good: 0x46e0c0, cool: 0x5ad0e8 } }),
+  const s = materials({ shell: 0xa9aca8, frame: 0xbfc1bc, tub: 0x5d6468, trim: 0xc8641e, hull: 0xa85a3c, mark: 0xd8d4c8, floor: 0x565c60, leather: 0x2f4a4e, roll: 0x2a2f32, web: 0xc8641e, face: '#1d2a2e', ink: '#cfe6e2', gloss: 0.36, lit: { on: 0xffb040, good: 0x46e0c0, cool: 0x5ad0e8 }, ...own?.tint }),
     white = paint(0xc6c8c2, 0.3),
     dark = paint(0x33393d, 0.42),
     teal = 0x35d8c0,
@@ -761,9 +761,9 @@ export function corporate(k, own = null) {
   if (own) k.outer(() => own.outside(k, s));
   else k.outer(() => {
     const g = whole(low).map(([x, y, z]) => [x * 1.02, y - 0.035, z * 1.02]),
-      h = g.map(([x, , z]) => [x * 1.12, -0.62, z * 1.1]);
+      h = g.map(([x, , z]) => [x * 1.12, -0.95, z * 1.1]);
     skin(k, g, h, s.hull, [0, -0.4, 0], { cell: 0.2 });
-    skin(k, h, h.map(([x, , z]) => [x * 0.6, -1.15, z * 0.65]), s.tub, [0, -0.6, 0], { cell: 0.3 });
+    skin(k, h, h.map(([x, , z]) => [x * 0.6, -1.35, z * 0.65]), s.tub, [0, -0.6, 0], { cell: 0.3 });
     k.both(e => {
       skin(k, [end, c, [0.7, -0.05, 1.8]].map(([x, y, z]) => [e * x * 1.02, y - 0.035, z]), [end, c, [0.7, -0.05, 1.8]].map(([x, , z]) => [e * x * 1.2, -0.62, z]), s.hull, [0, -0.4, 0], { cell: 0.2 });
       slab(k, [[e * 0.75, 0.2], [e * 3.3, 0.6], [e * 3.3, 1.8], [e * 0.75, 2.2]], -0.42, 0.13, s.hull);
