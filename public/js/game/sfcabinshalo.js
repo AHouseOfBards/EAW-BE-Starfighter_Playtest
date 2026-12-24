@@ -98,8 +98,8 @@ export function broadsword(k) {
   // ---- the coaming: a deck of black cloth, lower than the sill, the screens standing on it
   const deck = [[-0.6, -0.15, -0.62], [-0.3, -0.155, -0.93], [0.3, -0.155, -0.93], [0.6, -0.15, -0.62]];
   wall(k, [[-0.42, -0.235, -0.53], [0.42, -0.235, -0.53], deck[2], deck[1]], U.roll, [0, 1, 0]);
-  k.both(e => wall(k, [[e * 0.42, -0.235, -0.53], [e * 0.62, -0.17, -0.42], [e * 0.6, -0.15, -0.62], [e * 0.3, -0.155, -0.93]], U.roll, [0, 1, 0]));
-  k.beam([[-0.62, -0.185, -0.4], [-0.42, -0.248, -0.515], [0.42, -0.248, -0.515], [0.62, -0.185, -0.4]], 0.05, 0.026, U.roll, { to: [0, 2, 0], r: 0.01 });
+  k.both(e => wall(k, [[e * 0.42, -0.235, -0.53], [e * 0.66, -0.17, -0.42], [e * 0.64, -0.15, -0.62], [e * 0.3, -0.155, -0.93]], U.roll, [0, 1, 0]));
+  k.beam([[-0.655, -0.185, -0.41], [-0.42, -0.248, -0.515], [0.42, -0.248, -0.515], [0.655, -0.185, -0.41]], 0.05, 0.026, U.roll, { to: [0, 2, 0], r: 0.01 });
   // (and the skin under the front of the sill, down to the deck)
   for (let i = 0; i < M; i++) wall(k, [F[i], F[i + 1], [F[i + 1][0], -0.36, F[i + 1][2]], [F[i][0], -0.36, F[i][2]]], U.tub, [0, -0.2, -0.4]);
   // the rack the three stand in, bolted to the deck
@@ -187,7 +187,8 @@ export function broadsword(k) {
     const S = side(e);
     const low = S.map(p => [p[0] * 0.965, -0.33, p[2]]);
     for (let i = 0; i < 3; i++) wall(k, [S[i], S[i + 1], low[i + 1], low[i]], U.tub, [0, -0.2, 0]);
-    wall(k, [[e * 0.6, -0.13, -0.64], [e * 0.62, -0.13, -0.4], [e * 0.6, -0.34, -0.4], [e * 0.4, -0.34, -0.56]], U.tub);
+    // (and forward of the consoles: it leaves the side's own skin without a step)
+    wall(k, [[e * 0.6, -0.1, -0.665], [e * 0.664, -0.1, -0.38], [e * 0.642, -0.34, -0.38], [e * 0.4, -0.34, -0.56]], U.tub);
     // the hull's frames, an arm rest on its tray between two of them, and the looms aft to the reactor
     for (const [z, x] of [[-0.23, 0.655], [0.0, 0.652], [0.24, 0.62]]) k.beam([[e * x, -0.1, z], [e * x * 0.965, -0.325, z]], 0.032, 0.022, U.frame, { to: [0, -0.2, z], r: 0.005 });
     for (const [z, l] of [[-0.115, 0.19], [0.12, 0.2]])
@@ -952,10 +953,8 @@ export function heavy(k) {
   });
   // a plate of shell with a turned edge, bellied like a carapace; `w` by `h`, thick `d`
   const plate2 = (w, h, d, mm) => {
-    const r = [[1, -1.2], [1, 0], [0.97, 0.55], [0.86, 0.85], [0.6, 1]].map(([f, z]) => rounded([[-w / 2, -h / 2, 0], [w / 2, -h / 2, 0], [w * 0.42, h / 2, 0], [-w * 0.42, h / 2, 0]], Math.min(w, h) * 0.3, 3).map(([x, y]) => [x * f, y * f, z * d]));
-    loft(k, r, mm);
-    const t = r[4];
-    for (let i = 1; i < t.length - 1; i++) wall(k, [t[0], t[i], t[i + 1], t[i + 1]], mm, [0, 0, 9]);
+    const r = [[1, -1.2], [1, 0], [0.97, 0.55], [0.86, 0.85], [0.6, 1.02], [0.3, 1.1], [0.001, 1.12]].map(([f, z]) => rounded([[-w / 2, -h / 2, 0], [w / 2, -h / 2, 0], [w * 0.42, h / 2, 0], [-w * 0.42, h / 2, 0]], Math.min(w, h) * 0.3, 3).map(([x, y]) => [x * f, y * f, z * d]));
+    loft(k, r, mm, { face: true });
   };
   k.both(e => {
     const p = (...l) => l.map(q => m(e, q));

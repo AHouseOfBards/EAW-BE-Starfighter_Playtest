@@ -396,6 +396,11 @@ void main() {
   vec3 aN = abs(N); vec2 q, qx, qy;
   if (aN.y > aN.x && aN.y > aN.z) { q = vP.xz; qx = px.xz; qy = py.xz; } else if (aN.x > aN.z) { q = vP.zy; qx = px.zy; qy = py.zy; } else { q = vP.xy; qx = px.xy; qy = py.xy; }
   vec4 w = textureGrad(wear, q * 1.7 + 0.37, qx * 1.7, qy * 1.7); vec4 w2 = textureGrad(wear, q * 0.61, qx * 0.61, qy * 0.61);
+  // (where a round thing turns from one of those planes to the next they fade into each other, or it shows as patches)
+  float m1 = max(aN.x, max(aN.y, aN.z)), m3 = min(aN.x, min(aN.y, aN.z)), m2 = aN.x + aN.y + aN.z - m1 - m3, over = smoothstep(0.72, 1.0, m2 / m1) * 0.5;
+  if (over > 0.0) { vec2 o, ox, oy;
+    if (aN.y == m2) { o = vP.xz; ox = px.xz; oy = py.xz; } else if (aN.x == m2) { o = vP.zy; ox = px.zy; oy = py.zy; } else { o = vP.xy; ox = px.xy; oy = py.xy; }
+    w = mix(w, textureGrad(wear, o * 1.7 + 0.37, ox * 1.7, oy * 1.7), over); w2 = mix(w2, textureGrad(wear, o * 0.61, ox * 0.61, oy * 0.61), over); }
   float ao = vTint.a;
   if (kind < 0.5) { float chip = smoothstep(0.0, 0.07, edge * (vPart.x < -0.5 ? 0.3 : 0.5) + w.r * 0.62 + w2.b * 0.38 - 0.95 + cabin[11].w) * step(met, 0.5); base = mix(base, cabin[11].rgb * (0.7 + 0.6 * w.b), chip); met = mix(met, 0.9, chip); rough = mix(rough, 0.38, chip); }
   else if (kind < 1.5) { base *= 1.0 + edge * 0.5 * smoothstep(0.35, 0.65, w.r); rough -= edge * 0.12; }

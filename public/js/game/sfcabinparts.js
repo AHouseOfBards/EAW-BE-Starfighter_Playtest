@@ -146,7 +146,8 @@ export function hoop(k, x, y, z, r, n, w, h, s, { turn = 0, to = null } = {}) {
 }
 
 // A smooth skin over `rings` of points (each the same number, in order round it), facing out, or in with `inside`.
-export function loft(k, rings, s, { closed = true, inside = false, skip = null, edge = 0 } = {}) {
+export function loft(k, rings, s, { closed = true, inside = false, skip = null, edge = 0, face = false } = {}) {
+  // (`face`: it is seen from in front, along z: its picture is laid on from there, so that it does not pinch in the middle)
   const n = rings[0].length,
     mid = rings.map(r => r.reduce((a, p) => a.map((v, q) => v + p[q] / n), [0, 0, 0])),
     sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
@@ -179,7 +180,7 @@ export function loft(k, rings, s, { closed = true, inside = false, skip = null, 
       const q = (i + 1) % n,
         P = [rings[j][i], rings[j][q], rings[j + 1][q], rings[j + 1][i]],
         M = [nor[j][i], nor[j][q], nor[j + 1][q], nor[j + 1][i]],
-        uv = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([a, b]) => [o[0] + a * turn, V[b]]),
+        uv = face ? P.map(p => [o[0] + p[0] * ACROSS, o[1] + p[1] * ACROSS]) : [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([a, b]) => [o[0] + a * turn, V[b]]),
         dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
       if (dot(cross(sub(P[2], P[0]), sub(P[3], P[1])), M[0]) < 0) P.reverse(), M.reverse(), uv.reverse();
       // (one with a corner pushed in is cut the other way, or half of it would face backwards)
