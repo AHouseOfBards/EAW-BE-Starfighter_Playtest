@@ -280,9 +280,14 @@ const isBuilt = o => o.loose && o.own && !o.grows && !(o.long > 1) && !PLANT.tes
 const CROWN = /canopy/i;
 const isWhole = o => TREE.test(o.name) && !CROWN.test(o.name) && !/cluster/i.test(o.name);
 // Makes crown `o` a tree of the kind of `tree`, if its trunk goes through none of `built` and is not beside another's
-// (`stems`: those about it).
+// (`stems`: those about it), nor the wood there thick enough.
 function wholeAt(land, o, { type, name, scale }, built, stems) {
-  if (built.some(b => Math.hypot(b.x - o.x, b.y - o.y) < b.r) || stems.some(q => q !== o && !q.gone && isWhole(q) && Math.hypot(q.x - o.x, q.y - o.y) < 22)) return;
+  if (built.some(b => Math.hypot(b.x - o.x, b.y - o.y) < b.r)) return;
+  let n = 0;
+  for (const q of stems) {
+    const d = q === o || q.gone ? 1e9 : Math.hypot(q.x - o.x, q.y - o.y);
+    if (d < 22 || (d < (CROWN.test(q.name) ? 200 : 150) && ++n > 2)) return;
+  }
   Object.assign(o, { type, name, scale, rot: [0, 0, o.rot[2]], gone: false, z: land.heightAt(o.x, o.y), map: null });
 }
 function crownsIn(land, all, built, far = false) {
