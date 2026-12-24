@@ -347,3 +347,126 @@ export function broadsword(k) {
     });
   });
 }
+
+// ---------------------------------------------------------------- the UNSC Sabre
+
+// YSS-1000: a craft that is not on any list, half trainer, half interceptor. Two in line under one long glass, the frame
+// opening outward as it rises. Everything still has its test number on it, a recorder watches the pilot's hands, and the
+// pins pulled before the launch hang where he can count them.
+export function sabre(k) {
+  const s = materials({ shell: 0x4c5340, frame: 0x565d4a, tub: 0x2c3127, trim: 0xb8601a, hull: 0x62675c, mark: 0x3a3f36, floor: 0x474c42, leather: 0x2c2f27, roll: 0x181a16, web: 0x6b6a4c, face: '#1f241d', ink: '#c9d4b8', lit: { on: 0xffa838, good: 0x6cff8e, cool: 0x7fe8c0 } }),
+    white = paint(0xb8bab0, 0.6),
+    ribbon = soft(0xa82418, 0.8),
+    at = {
+      a: [0.4, -0.15, -1.14],
+      T: [0.43, 0.4, -0.66],
+      b: [0.6, -0.115, -0.44],
+      u: [0.45, 0.47, -0.2],
+      c: [0.61, -0.05, 0.49],
+      v: [0.44, 0.48, 0.49],
+      f: [0.12, 0.485, -0.6],
+      g: [0.12, 0.56, -0.18],
+      h: [0.12, 0.56, 0.49]
+    },
+    sill = [at.a, at.b, at.c];
+  cage(k, s, at, {
+    bars: [
+      [['a', 'T'], 0.034, 0.05, { bolts: 0.09 }],
+      [['T', 'f', '-f', '-T'], 0.034, 0.05, { bolts: 0.09 }],
+      [['b', 'u'], 0.036, 0.05, { bolts: 0.09 }],
+      [['u', 'g'], 0.036, 0.05, { bolts: 0.09 }],
+      [['T', 'u', 'v'], 0.03, 0.044, { bolts: 0.1 }],
+      [['f', 'g', 'h'], 0.028, 0.05, { bolts: 0.1, gasket: false }],
+      [['a', 'b', 'c'], 0.05, 0.05, { gasket: false, bolts: 0.11 }],
+      [['-a', 'a'], 0.03, 0.03, { bolts: 0 }]
+    ],
+    panes: [['-a', 'a', 'T', 'f', '-f', '-T'], ['a', 'b', 'u', 'T'], ['b', 'c', 'v', 'u'], ['T', 'u', 'g', 'f'], ['u', 'v', 'h', 'g']],
+    skins: [[['-f', 'f', 'g', '-g'], s.shell], [['-g', 'g', 'h', '-h'], s.shell], [['-c', 'c', 'v', '-v'], s.tub], [['-v', 'v', 'h', '-h'], s.tub]]
+  });
+  onePilot(k, s, {
+    sill,
+    // three flat boxes side by side in a tray: each slides out on its own runners when the next trial wants another
+    lip: { line: [[0, -0.076], [0.258, -0.076], [0.268, -0.0865]], thick: 0.034, tall: 0.007, roll: s.gun, r: 0.002 },
+    plate: { line: [[-0.262, -0.24], [0.262, -0.24], [0.29, -0.24], [0.29, -0.0865], [-0.29, -0.0865], [-0.29, -0.24]].filter((_, i) => i !== 1), m: s.shell, deep: 0.045, r: 0.002 },
+    warn: { y: -0.0835, z: -0.4865, w: 0.046, step: 0.0495, m: s.trim, list: [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']] },
+    face: { rowY: -0.263, row: [[4, 'toggles', [['BATT', 1], ['PUMP', 1], ['RCS', 1], ['LTS', 0]]], [2, 'guards', '', ['ARM']], [2, 'studs', [['GUN', 'on', 'panel'], ['ION', 'cool', 'alt']]], [3, 'toggles', [['IFF', 0], ['TX', 0], ['REC', 1]]]] },
+    left: [
+      [3.4, [[1, 'bars', [['shield', 'good', 'SHD'], ['hullLeft', 'good', 'HULL'], ['thrust', 'good', 'DRV'], ['heatNow', 'bad', 'GUN']]]]],
+      [2.4, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]
+    ],
+    right: [
+      [2.6, [[1, 'arms', 'MEDUSA', { cols: 6, color: 'good' }]]],
+      [2.6, [[1, 'readout', 'TEST 4', 'good', 8]]],
+      [1.6, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
+    ],
+    cheeks: { x: 0.352, w: 0.15, h: 0.168, cut: [[-0.083, -0.092], [0.083, -0.092], [0.083, 0.07], [0.061, 0.092], [-0.083, 0.092]] },
+    look: { x: -0.29, m: s.gun, trim: s.trim, arm: [[-0.255, -0.035, -0.575], [-0.35, -0.08, -0.65], [-0.43, -0.125, -0.8]], armR: 0.0095 },
+    floor: { lean: 0.025, lip: s.gun },
+    rib: { zs: [-0.62, -0.3, 0.02, 0.34], w: 0.028 },
+    onLeft: [
+      [-0.45, 0.19, [[2, [[1, 'text', 'BOOSTER', 0.7]]], [5, [[1, 'guards', '', ['LIGHT', 'DROP']], [1, 'signs', [['GONE', 'good', 'panel'], ['ON', 'on', 'open']], 1]]]]],
+      [-0.2, 0.26, [[1, [[1.2, 'lever', 'THRUST', 'throttle', ['MAX', 'CUT'], KNOBS.twin(s), { long: 0.1, wide: 0.056 }], [1, 'knob', 'RCS', 9]]]]],
+      [0.08, 0.2, [[2.2, [[1, 'speaker', 'ANCHOR'], [1, 'knob', 'NET']]], [1.8, [[1, 'signs', [['SILENT', 'on', 'panel'], ['TALK', 'good', 'comms']]]]]]],
+      [0.32, 0.21, [[1, [[1, 'breakers', 'BUS A   BUS B', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']]]]]]
+    ],
+    onRight: [
+      [-0.45, 0.19, [[1, [[1, 'guards', 'MEDUSA', ['SEEK', 'DUMP']], [1, 'knob', 'RIPPLE', 4]]]]],
+      [-0.2, 0.26, [[1.5, [[1, 'text', 'RECORDER', 0.75]]], [2.5, [[1, 'signs', [['RUNNING', 'bad', 'panel']], 1], [1, 'dials', '', [['TAPE', 0.35]]]]], [2.4, [[1, 'card', 'FLIGHT 4', '#d8d4c4']]]]],
+      [0.08, 0.2, [[2, [[1, 'socket', 'SUIT  VOICE', 2]]], [2, [[1, 'toggles', [['O2', 1], ['SUIT', 1], ['DEFOG', 0]]]]]]],
+      [0.32, 0.21, [[1, [[1, 'vent', '']]]], { dots: 12 }]
+    ],
+    skirts: [['AVIONICS', 'AIR', 'BATTERY'], ['RECORDER', 'AIR', 'SURVIVAL']],
+    sit: { wide: 0.43, ribs: 5, head: 0.015 }
+  });
+  k.both(e => {
+    armRest(k, s, e * 0.603, -0.17, 0.17, 0.4);
+    loom(k, s, [[e * 0.41, -0.26, -0.98], [e * 0.55, -0.28, -0.6], [e * 0.612, -0.285, -0.2], [e * 0.615, -0.28, 0.46]], [[0.007, s.trim], [0.007, s.rubber], [0.007, white]], [0.18, 0.42, 0.66, 0.9]);
+    latch(k, s, e * 0.59, -0.05, 0.3);
+    // what each panel is called in the test plan, on tape
+    onWall(k, s, sill, e, -0.12, 0.085, 0.13, 0.034, [[1, [[1, 'text', e < 0 ? 'ITEM 31' : 'ITEM 32', 1.3]]]], { lean: 0.025, body: 0.006, dots: 22 });
+  });
+  // the pins, seven of them, each with its ribbon, on their board: all here, or he does not go
+  onWall(k, s, sill, 1, -0.42, 0.11, 0.24, 0.05, [[1, [[1, 'text', 'PINS  7', 1.4], [3, 'blank']]]], { lean: 0.025, dots: 24 });
+  for (let i = 0; i < 7; i++) {
+    const z = -0.475 + i * 0.024,
+      p = along(sill, z);
+    k.at(p[0] - 0.034, p[1] - 0.112, z, () => {
+      k.torus(0.0085, 0.0016, s.steel, { seg: 12, tube: 6 });
+      k.at(0.008, 0, 0, 0, 0, HALF, () => k.cyl(0.0025, 0.0025, 0.03, s.steel, 8));
+      k.strap([[0, -0.009, 0], [-0.003, -0.04, 0.002 * (i % 3)], [0.0, -0.075, 0.004 * ((i % 2) - 0.5)]], 0.015, ribbon, [-1, 0, 0], 0.0012);
+    });
+  }
+  // the recorder's eye, on the left rib, looking down at his hands
+  k.at(-0.49, 0.1, -0.415, 0.55, -2.35, 0, () => {
+    k.box(0.045, 0.04, 0.07, s.shell, 0.006);
+    k.at(0, 0, 0.042, HALF, 0, 0, () => k.lathe([[0.017, -0.012], [0.017, 0.008], [0.013, 0.012], [0.011, 0.003], [0, 0.001]], s.gun, { seg: 20, sharp: 0.7 }));
+    k.at(0.014, 0.022, 0.022, -HALF, 0, 0, () => k.lamp(0.006, 0.006, 0.003, s.lit.bad, 'panel', { round: true, level: 1.4 }));
+  });
+  k.tube([[-0.5, 0.095, -0.38], [-0.54, 0.05, -0.36], [-0.555, 0.0, -0.36], [-0.585, -0.09, -0.36]], 0.005, s.rubber);
+  // the spine overhead: the hatch bolts' fuse, the boost's own warning, and a lamp on a lead
+  k.at(0, 0.532, -0.33, HALF - 0.17, 0, 0, () => board(k, s, 0.19, 0.24, [[1.3, [[1, 'text', 'CANOPY', 1.1]]], [3, [[1, 'guards', '', ['BLOW']], [1, 'guards', '', ['REAR']]]], [2, [[1, 'signs', [['SEALED', 'good', 'panel']], 1]]], [2, [[1, 'studs', [['CREW 2', 'good', 'comms'], ['LAMP', 'on', 'panel']]]]]], { dots: 20, body: 0.022 }));
+  k.at(0, 0.548, 0.12, HALF, 0, 0, () => board(k, s, 0.19, 0.3, [[2, [[1, 'breakers', 'LAUNCH', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']]]], [2, [[1, 'vent', '']]]], { dots: 14, body: 0.018 }));
+  // behind: a coaming with the second crewman's screen glowing over it, and his handrail
+  k.at(0, 0.02, 0.46, () => k.box(1.14, 0.06, 0.06, s.shell, 0.01));
+  k.at(0, 0.18, 0.476, 0, Math.PI, 0, () => {
+    k.at(0, 0, 0.002, () => k.box(0.7, 0.24, 0.02, s.shell, 0.008));
+    k.at(-0.18, 0, 0.016, () => board(k, s, 0.26, 0.17, [[3, [[1, 'readout', 'CREW 2', 'good', 5]]], [1.4, [[1, 'signs', [['STATION SET', 'good', 'panel']], 1]]]], { dots: 14, body: 0.008 }));
+    k.at(0.17, 0, 0.016, () => board(k, s, 0.26, 0.17, [[1.2, [[1, 'text', 'NOT FOR ISSUE', 1.4]]], [2, [[1, 'socket', 'GROUND POWER', 2]]]], { dots: 14, body: 0.008 }));
+    k.at(0, 0.145, 0.02, () => k.grab(0.5, 0.034, 0.008, s.trim, s.gun));
+  });
+  bottle(k, s, 0.48, -0.25, 0.41, white, { r: 0.04, h: 0.22 });
+  mask(k, s, [-0.31, -0.305, 0.08], -0.57, 0.32);
+  // ---- outside: a long dark beak, a body that swells on both sides behind it, engines far out on the wings
+  k.outer(() => {
+    nose(k, [[-6.4, 0.12, -1.0, -1.25, 0.4], [-5, 0.36, -0.66, -1.35, 0.4], [-3, 0.6, -0.4, -1.5, 0.4], [-1.18, 0.74, -0.19, -1.6, 0.5]], s.hull, (i, j) => (j === 0 ? s.mark : s.hull));
+    const f = [[0.42, -0.19, -1.18], [0.63, -0.16, -0.44], [0.64, -0.1, 1.4]],
+      o = [[0.74, -0.7, -1.18], [1.3, -0.62, -0.44], [2.0, -0.5, 2.4]];
+    k.both(e => {
+      const m = l => l.map(([x, y, z]) => [e * x, y, z]);
+      skin(k, m(f), m(o), s.hull, [0, -3, 0], { cell: 0.24 });
+      slab(k, [[e * 1.2, -0.2], [e * 7.6, 3.4], [e * 7.8, 5], [e * 1.6, 4.6]], -0.72, 0.18, s.hull);
+      pod(k, e * 7.4, -0.95, 1.6, [[0.4, 0.3], [0.62, 0.05], [0.68, 0], [0.74, 0.08], [0.78, 2.4], [0.6, 4.6]], s.gun, 16);
+      pod(k, e * 1.15, -0.92, -3.4, [[0.02, 0], [0.055, 0.02], [0.055, 2], [0.11, 2.1], [0.12, 4]], s.gun, 12);
+    });
+  });
+}
