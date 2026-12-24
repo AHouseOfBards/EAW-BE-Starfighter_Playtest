@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { boltLights, lighting, programSources } from '../model.js';
 import { loadTextureCanvas } from '../dds.js';
-import { footprint, SLAB, slabUnder, THICK } from './sflandslab.js';
+import { cornerOf, footprint, onFloor, ROUND, SLAB, slabUnder, THICK } from './sflandslab.js';
 
 const DEEP = 8, // how far a floor's sides go down (units), from its top
   REACH = 26, // how far from a gun's foot the ground is darker
@@ -78,8 +78,12 @@ function shadeOf(f) {
   return out;
 }
 
-// The floor's mesh in the building's own axes, and the outline it ended up with (for its picture's edge).
-function slabMesh(s, rnd, uv) {
+// A round corner, from one of its edges to the other: how far along each from the corner.
+const ARC = Array.from({ length: 9 }, (_, i) => (i / 8) * (Math.PI / 2)).map(t => [ROUND * (1 - Math.sin(t)), ROUND * (1 - Math.cos(t))]);
+
+// The floor's mesh in the building's own axes, and the outline it ended up with (for its picture's edge). `plates`: a smooth
+// one with round corners and no chips; its edge's lines go into `rim`, [[x, y], [x, y]] each.
+function slabMesh(s, rnd, uv, plates = false, rim = null) {
   const pos = [],
     nor = [],
     tex = [],
@@ -89,6 +93,14 @@ function slabMesh(s, rnd, uv) {
     nor.push(...n);
     tex.push(...(lip ? uv(null, ...lip) : uv(x, y)));
     return pos.length / 3 - 1;
+  };
+  const side = (a, b) => {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
+      n = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l, 0],
+      at = p => (Math.abs(n[0]) > 0.7 ? p[1] - s.oy : p[0] - s.ox),
+      q = [add(a[0], a[1], THICK, n, [at(a), 0]), add(b[0], b[1], THICK, n, [at(b), 0]), add(b[0], b[1], THICK - DEEP, n, [at(b), DEEP]), add(a[0], a[1], THICK - DEEP, n, [at(a), DEEP])];
+    idx.push(q[0], q[3], q[2], q[0], q[2], q[1]);
+    if (rim) rim.push([a, b]);
   };
   for (let j = 0; j < s.ny; j++)
     for (let i = 0; i < s.nx; i++) {
@@ -116,7 +128,14 @@ function slabMesh(s, rnd, uv) {
           dx = (b[0] - a[0]) / SLAB,
           dy = (b[1] - a[1]) / SLAB,
           // (a corner of the floor is broken off now and then)
-          cut = open[k] && before && rnd() < 0.5 ? 1.5 + 2.5 * rnd() : 0;
+          cut = plates ? 0 : open[k] && before && rnd() < 0.5 ? 1.5 + 2.5 * rnd() : 0;
+        if (plates) {
+          const q = C[(k + 3) % 4];
+          // (round the corner from the edge before to this one)
+          if (open[k] && before) for (const [e, d] of ARC) ring.push([a[0] + ((q[0] - a[0]) / SLAB) * e + dx * d, a[1] + ((q[1] - a[1]) / SLAB) * e + dy * d, true]);
+          else ring.push([a[0], a[1], open[k]]);
+          continue;
+        }
         if (cut) {
           const q = C[(k + 3) % 4],
             ex = (q[0] - a[0]) / SLAB,
@@ -140,15 +159,23 @@ function slabMesh(s, rnd, uv) {
       for (let k = 0; k < ring.length; k++) idx.push(mid, first + k, first + ((k + 1) % ring.length));
       for (let k = 0; k < ring.length; k++) {
         if (!ring[k][2]) continue;
-        const a = ring[k],
-          b = ring[(k + 1) % ring.length],
-          l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
-          n = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l, 0],
-          at = p => (Math.abs(n[0]) > 0.7 ? p[1] - s.oy : p[0] - s.ox),
-          q = [add(a[0], a[1], THICK, n, [at(a), 0]), add(b[0], b[1], THICK, n, [at(b), 0]), add(b[0], b[1], THICK - DEEP, n, [at(b), DEEP]), add(a[0], a[1], THICK - DEEP, n, [at(a), DEEP])];
-        idx.push(q[0], q[3], q[2], q[0], q[2], q[1]);
+        side(ring[k], ring[(k + 1) % ring.length]);
       }
     }
+  // (and round again where two arms of it meet)
+  for (let j = 0; j < (plates ? s.ny : 0); j++)
+    for (let i = 0; i < s.nx; i++)
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        if (cornerOf(s, i, j, a, b) >= 0) continue;
+        const x = s.ox + (i + (a > 0 ? 1 : 0)) * SLAB,
+          y = s.oy + (j + (b > 0 ? 1 : 0)) * SLAB,
+          ring = ARC.map(([e, d]) => [x - a * e, y - b * d]);
+        if (a * b < 0) ring.reverse();
+        const mid = add(x, y, THICK, [0, 0, 1]),
+          first = pos.length / 3;
+        for (const p of ring) add(p[0], p[1], THICK, [0, 0, 1]);
+        for (let k = 0; k + 1 < ring.length; k++) idx.push(mid, first + k, first + k + 1), side(ring[k], ring[k + 1]);
+      }
   const g = new THREE.BufferGeometry(),
     n = pos.length / 3,
     f32 = (a, k) => new THREE.BufferAttribute(new Float32Array(a), k);
@@ -289,8 +316,26 @@ function lit(map, normalMap) {
   return m;
 }
 
-// A floor for footprint `f` in the colours `stone` and `soil`: { mesh, x0, y0, w, h, per, mask } (the last its outline).
-function floorOf({ f, S: s }, stone, soil, seed) {
+// The metal of a floor of `plates` at (x, y) from its middle: rings about the building, cut into long curved plates, each a
+// little lighter or darker than the next. In `out`: how light, how far from its seam (units), and which way its sheen is.
+function plateAt(x, y, seed, out) {
+  const r = Math.hypot(x, y) + 9 * Math.sin(3 * Math.atan2(y, x) + seed),
+    ring = Math.floor(r / 46),
+    n = Math.max(3, Math.round(ring * 1.5) + 2),
+    turn = (Math.atan2(y, x) / (2 * Math.PI) + 1 + ((ring * 0.37 + seed * 0.013) % 1)) * n,
+    part = Math.floor(turn) % n,
+    t = r / 46 - ring,
+    u = turn - Math.floor(turn),
+    id = TABLE[(ring * 131 + part * 17 + (seed & 1023)) & 65535];
+  out.seam = Math.min(t * 46, (1 - t) * 46, (Math.min(u, 1 - u) * 2 * Math.PI * Math.max(8, r)) / n);
+  out.k = 1 + 0.11 * id + 0.1 * (t - 0.5);
+  out.blue = 0.5 + 0.5 * id;
+  return out;
+}
+
+// A floor for footprint `f` in the colours `stone` and `soil`. `look`: a side's own (sflandbase.js OWN's `floor`), smooth
+// plates of its colour and not poured concrete; the lines of its edge then go into `rim`.
+function floorOf({ f, S: s }, stone, soil, seed, look = null, rim = null) {
   const rnd = randoms(seed),
     wide = s.nx * SLAB,
     long = s.ny * SLAB,
@@ -298,8 +343,8 @@ function floorOf({ f, S: s }, stone, soil, seed) {
     W = Math.ceil(wide * per),
     H = Math.ceil(long * per),
     tall = H + LIP,
-    geo = slabMesh(s, rnd, (x, y, d) => (x === null ? [((y * per) / W) % 1, (H + PAD + ((LIP - PAD - 1) * d) / DEEP) / tall] : [((x - s.ox) * per) / W, ((y - s.oy) * per) / tall])),
-    marks = marksOf(f, W, H, per, s.ox, s.oy, rnd),
+    geo = slabMesh(s, rnd, (x, y, d) => (x === null ? [((y * per) / W) % 1, (H + PAD + ((LIP - PAD - 1) * d) / DEEP) / tall] : [((x - s.ox) * per) / W, ((y - s.oy) * per) / tall]), !!look, rim),
+    marks = look ? null : marksOf(f, W, H, per, s.ox, s.oy, rnd),
     shade = shadeOf(f),
     data = new Uint8Array(W * tall * 4),
     high = new Float32Array(W * H),
@@ -348,7 +393,32 @@ function floorOf({ f, S: s }, stone, soil, seed) {
     pour.id = (i + 1) * 4096 + j * 4 + (w > SLAB ? 1 : 0) + (h > SLAB ? 2 : 0);
     return pour;
   };
-  for (let y = 0; y < H; y++)
+  // (`inner`: 0.5 at the floor's edge, 1 well inside; `line`: half as wide as a seam, never less than a dot)
+  const plate = {},
+    line = Math.max(0.5, 1.1 / per),
+    inner = look ? spread(shapeOf(s, 0), wide, long, 6) : null,
+    shadeAt = (X, Y) => {
+      const fx = Math.floor((X + s.ox - f.x0) * f.per),
+        fy = Math.floor((Y + s.oy - f.y0) * f.per);
+      return fx >= 0 && fy >= 0 && fx < f.w && fy < f.h ? shade[fy * f.w + fx] : 0;
+    };
+  for (let y = 0; y < (look ? H : 0); y++)
+    for (let x = 0; x < W; x++) {
+      const p = y * W + x,
+        X = x / per,
+        Y = y / per,
+        P = plateAt(X - wide / 2, Y - long / 2, seed, plate),
+        blot = rough(X / 60 + 9, Y / 60),
+        k = P.k * (1 + 0.07 * blot + 0.02 * rough(X * 1.7, Y * 1.7)) * (1 - 0.42 * clamp(1.5 - P.seam / line, 0, 1)),
+        // (a little of the ground blown in over its edge)
+        d = clamp(0.8 + 0.5 * rough(X / 13, Y / 13 + 5) - 1.3 * inner[Math.floor(Y) * wide + Math.floor(X)], 0, 1) * 0.5,
+        dark = shadeAt(X, Y),
+        q = p * 4;
+      for (let c = 0; c < 3; c++) data[q + c] = clamp((look.color[c] * k * (1 + (c === 2 ? 0.12 : c ? 0.02 : -0.08) * (P.blue - 0.5)) * (1 - d) + soil[c] * d) * (1 - dark) * 255, 0, 255);
+      data[q + 3] = 255;
+      high[p] = -0.4 * clamp(1.5 - P.seam / line, 0, 1);
+    }
+  for (let y = 0; y < (look ? 0 : H); y++)
     for (let x = 0; x < W; x++) {
       const p = y * W + x,
         X = x / per,
@@ -372,9 +442,7 @@ function floorOf({ f, S: s }, stone, soil, seed) {
       k *= lines * (1 - (1 - marks[p]) * (0.75 + 0.5 * mottle) * (T.fresh ? 0.4 : 1));
       // soil trodden and blown in over its edge, and into the joints there
       const dust = clamp((9 + 9 * rough(X / 13, Y / 13 + 5) + 3 * grit - edge) / 9, 0, 1) * 0.72 + (joint < gap + 0.5 ? 0.25 : 0) + clamp(blot * 1.4 + mottle * 0.5 - 0.55, 0, 0.35);
-      const fx = Math.floor((X + s.ox - f.x0) * f.per),
-        fy = Math.floor((Y + s.oy - f.y0) * f.per),
-        dark = fx >= 0 && fy >= 0 && fx < f.w && fy < f.h ? shade[fy * f.w + fx] : 0,
+      const dark = shadeAt(X, Y),
         q = p * 4,
         d = Math.min(0.85, dust);
       for (let c = 0; c < 3; c++) data[q + c] = clamp((stone[c] * k * (1 + T.warm * (1 - c)) * (1 - d) + soil[c] * (0.92 + 0.16 * mottle + 0.1 * grain) * d) * (1 - dark) * 255, 0, 255);
@@ -389,7 +457,7 @@ function floorOf({ f, S: s }, stone, soil, seed) {
         run = rough(x / per / 2.4 + 3, d * 0.35),
         k = (d < 0.35 ? 1.02 : 0.8 - 0.05 * d) * (1 + 0.16 * run + 0.1 * rough(x / per, d * 2)) * (Math.abs(d - 1.5) < 0.16 ? 0.8 : 1),
         e = clamp((d - 1.2 + 0.9 * run) / 2.6, 0, 0.8);
-      for (let c = 0; c < 3; c++) data[q + c] = clamp((stone[c] * k * (1 - e) + soil[c] * 0.6 * e) * 255, 0, 255);
+      for (let c = 0; c < 3; c++) data[q + c] = clamp((look ? look.color[c] * (d < 0.35 ? 1.3 : 0.72) * (1 - 0.4 * e) + soil[c] * 0.24 * e : stone[c] * k * (1 - e) + soil[c] * 0.6 * e) * 255, 0, 255);
       data[q + 3] = 255;
     }
   const bump = new Uint8Array(W * tall * 4);
@@ -404,7 +472,7 @@ function floorOf({ f, S: s }, stone, soil, seed) {
       bump[q] = 128 + (127 * dx) / l;
       bump[q + 1] = 128 + (127 * dy) / l;
       bump[q + 2] = 128 + 127 / l;
-      bump[q + 3] = 38;
+      bump[q + 3] = look ? 120 : 38; // (its gloss)
     }
   return new THREE.Mesh(geo, lit(pictureFrom(data, W, tall), pictureFrom(bump, W, tall)));
 }
@@ -552,6 +620,11 @@ function cablesOf(land, seed) {
     nor.push(...g.attributes.normal.array);
     for (const i of g.index.array) idx.push(i + n);
   }
+  return meshOf(pos, nor, idx, [34, 33, 32, 255], [128, 128, 255, 70]);
+}
+
+// A mesh in the world's own places, of one colour and gloss all over.
+function meshOf(pos, nor, idx, color, bump) {
   const g = new THREE.BufferGeometry(),
     n = pos.length / 3,
     one = (v, k) => new THREE.BufferAttribute(new Float32Array(n * k).map((_, i) => v[i % k]), k);
@@ -562,15 +635,42 @@ function cablesOf(land, seed) {
   g.setAttribute('binormal', one([0, 1, 0], 3));
   g.setIndex(idx);
   g.computeBoundingSphere();
-  const m = new THREE.Mesh(g, lit(pictureFrom(new Uint8Array([34, 33, 32, 255]), 1, 1), pictureFrom(new Uint8Array([128, 128, 255, 70]), 1, 1)));
+  const m = new THREE.Mesh(g, lit(pictureFrom(new Uint8Array(color), 1, 1), pictureFrom(new Uint8Array(bump), 1, 1)));
   m.matrixAutoUpdate = false;
   return m;
+}
+
+// The light along the edges of floors that have one (`lines`: [ax, ay, bx, by, z, color] in the world, z the floor's top).
+function rimsOf(lines) {
+  const pos = [],
+    nor = [],
+    idx = [];
+  for (const [ax, ay, bx, by, z] of lines) {
+    const l = Math.hypot(bx - ax, by - ay) || 1,
+      nx = (by - ay) / l,
+      ny = -(bx - ax) / l,
+      n = pos.length / 3;
+    for (const [x, y, h] of [[ax, ay, 1.3], [bx, by, 1.3], [bx, by, 1.7], [ax, ay, 1.7]]) pos.push(x + nx * 0.12, y + ny * 0.12, z - h), nor.push(nx, ny, 0);
+    idx.push(n, n + 2, n + 1, n, n + 3, n + 2);
+  }
+  const m = meshOf(pos, nor, idx, [...lines[0][5].map(v => v * 255), 255], [128, 128, 255, 0]);
+  m.material.uniforms.emissive.value.setScalar(0.3);
+  return m;
+}
+
+// The floor of slabs `S` seen from above, a dot a unit and `room` units to spare all round: 1 where it is.
+function shapeOf(S, room) {
+  const w = S.nx * SLAB + 2 * room,
+    F = new Float32Array(w * (S.ny * SLAB + 2 * room));
+  for (let j = 0; j < S.ny * SLAB; j++) for (let i = 0; i < S.nx * SLAB; i++) if (onFloor(S, S.ox + i + 0.5, S.oy + j + 0.5)) F[(j + room) * w + i + room] = 1;
+  return F;
 }
 
 // Everything of it for `land`, to go in its scene.
 export async function layFloors(land) {
   const root = new THREE.Group(),
-    sheets = [];
+    sheets = [],
+    rims = [];
   const t = land.source.terrain,
     B = land.beyond,
     layer = cell => t.layers[t.layerIndex[cell]],
@@ -609,22 +709,24 @@ export async function layFloors(land) {
     if (o.slab) {
       const { f, S } = o.slab,
         seed = 1000 + n * 7919,
-        mesh = floorOf(o.slab, stone, earth, seed);
+        rim = [],
+        mesh = floorOf(o.slab, stone, earth, seed, o.look, rim);
       mesh.matrixAutoUpdate = false;
       mesh.matrix.set(c, -s, 0, m[12], s, c, 0, m[13], 0, 0, 1, z, 0, 0, 0, 1);
       mesh.userData.floor = true;
       root.add(mesh);
+      const out = p => [m[12] + p[0] * c - p[1] * s, m[13] + p[0] * s + p[1] * c];
+      if (o.look?.light) for (const [a, b] of rim) rims.push([...out(a), ...out(b), z + THICK, o.look.light]);
       // (the ground by its edge is darker, right against it)
       const w = S.nx * SLAB + 2 * WALK,
         h = S.ny * SLAB + 2 * WALK,
-        F = new Float32Array(w * h);
-      for (let j = 0; j < S.ny * SLAB; j++) for (let i = 0; i < S.nx * SLAB; i++) if (S.is(Math.floor(i / SLAB), Math.floor(j / SLAB))) F[(j + WALK) * w + i + WALK] = 1;
+        F = shapeOf(S, WALK);
       const near = spread(F, w, h, 2.6),
         far = spread(F, w, h, 9),
         // (none of either under the floor itself: from far off the depths of the two are one, and it would be drawn over it)
         under = i => F[i] && near[i] > 0.8,
         D = near.map((v, i) => (under(i) ? 0 : 1 - (1 - 0.72 * v) * (1 - 0.34 * far[i]))),
-        tracks = marksOf(f, w, h, 1, S.ox - WALK, S.oy - WALK, randoms(seed), true);
+        tracks = o.look ? null : marksOf(f, w, h, 1, S.ox - WALK, S.oy - WALK, randoms(seed), true);
       sheets.push(shadeSheet(land, shadePicture(D, w, h, troddenBy(F, w, h, 26, tracks, n).map((v, i) => (under(i) ? 0 : v)), tint), m[12], m[13], c, s, S.ox - WALK, S.oy - WALK, w, h, 0.4));
       continue;
     }
@@ -633,6 +735,7 @@ export async function layFloors(land) {
   }
   const cables = cablesOf(land, land.seed || 1);
   if (cables) root.add(cables);
+  if (rims.length) root.add(rimsOf(rims));
   root.add(sheetOf(sheets, 'SfLandShade'));
   root.name = 'SfLandFloors';
   return root;

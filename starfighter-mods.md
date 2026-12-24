@@ -996,6 +996,7 @@ offers those it has.
   | `skins` | Another of the mod's pictures for a vehicle whose own is broken from close up. Black gaps in it are filled when the raid loads (`sflandskin.js`). |
   | `shield` | The dome's color, red, green and blue from 0 to 1. The default is blue. |
   | `falls` | Its buildings have no wrecks, so a destroyed one lies tilted, sunk and burnt |
+  | `floor` | What its buildings stand on where that isn't poured concrete (see below) |
 
 - **Use the mod's own maps when the base game's don't fit its story.** `OWN_MAPS` replaces the whole list for that mod,
   and other games are never offered those maps. Leave out second copies of a map and test maps.
@@ -1050,6 +1051,9 @@ offers those it has.
   - `layStores()` in `sflandraid.js` puts the game's own sandbags and crates round guns and by the floors. A side they
     don't suit names what it has instead in `parked` (`OWN` in `sflandbase.js`), as the Covenant has its Ghosts.
   - A model with a floor of its own also needs `sink`.
+  - Concrete doesn't suit every side. A side's `floor` in `OWN` gives it smooth curved plates of one metal instead:
+    `color`, and `light` for a line of light round the edge. `none` lists the stages (1 to 3) whose building has a wide
+    foot of its own and stands on the bare ground. The Covenant's row uses all three.
 - **Look at each building's foot from low over the ground**, with the sun from the side. With the sun behind you, every
   shadow falls behind its building and you can't judge how it stands.
 - **Run `tools/test-sf-land-seat.mjs <Workshop ID>` for a mod's maps.** It measures every building, gun, wall, tree and

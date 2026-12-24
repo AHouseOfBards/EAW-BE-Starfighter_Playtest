@@ -43,8 +43,10 @@ const REBELS = [
 // of their own, so a destroyed one lies broken and burnt where it stood (sflandraid.js tendBase, sflanddress.js): by stage,
 // how far it leans (degrees) and how much of its height is under the ground, where not as the others. `sink`:
 // how deep a stage's stand in the ground, where they bring a floor of their own that would end in a hard edge. `shield`: its colour,
-// where not its shield generator's. `parked`: what stands
-// in rows about the base instead of sandbags and crates. `skins`: pictures its vehicles wear instead of their own in a raid (sflandskin.js).
+// where not its shield generator's. `floor`: what its buildings stand on where not on poured concrete: smooth curved plates
+// of the metal `color`, with a line of `light` round their edge; `none`: stages whose buildings have a foot of their own and
+// stand on the bare ground (sflandfloor.js). `parked`: what stands in rows about the base instead of sandbags and crates.
+// `skins`: pictures its vehicles wear instead of their own in a raid (sflandskin.js).
 const OWN = {
   // Humanity's Retaliation. The UNSC's guns are its anti-aircraft Scorpions with four autocannons, its command center the
   // air command with the control tower. Its own shield generator is still the Rebels', white and red: this is the game's
@@ -83,6 +85,7 @@ const OWN = {
     parked: ['SF_COVN_Ghost'],
     wide: { 2: 0 },
     shield: [0.66, 0.36, 1],
+    floor: { color: [0.25, 0.215, 0.32], light: [0.34, 0.2, 0.8], none: [2] },
     gun: { SFXEvent_Fire: 'Unit_COVN_AA_TYRANT_38' },
     shot: 'SF_COVN_AA_Plasma',
     fields: { SPMAT_Walker: 'Proj_Covie_Fighter_Plasma_Cannon', COVN_AA_WRAITH: 'Proj_Covie_Fighter_Plasma_Cannon', AT_AA_Walker: 'Proj_Covie_Plasma_Beam_Platform' },

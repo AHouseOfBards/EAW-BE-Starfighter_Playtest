@@ -360,6 +360,7 @@ export function planBase(land, faction, side, seed) {
   land.plan = { base: at, face, sites };
   // (none stands on bare grass or a clean slope: a floor of slabs under each building, sflandfloor.js, on worn ground)
   land.footings = [];
+  const look = ownBase(faction)?.floor;
   const under = (type, x, y, kind, stage = 0) => {
     const shape = type && landSolidOf(getModelData(type.str('Space_Model_Name') || landModelOf(type, land.source))),
       k = type?.num('Scale_Factor', 1),
@@ -371,7 +372,8 @@ export function planBase(land, faction, side, seed) {
     if (!foot) return;
     const o = { ...foot, shape, m, kind, stage, sunk: stage ? sunk(faction, stage) : 0 };
     // (none on a street, or on concrete the map has already)
-    if (kind === 'floor' && !land.beyond?.made(land.grid.cellAt(x, y))) o.slab = slabUnder(o);
+    if (look?.color) o.look = look;
+    if (kind === 'floor' && !look?.none?.includes(stage) && !land.beyond?.made(land.grid.cellAt(x, y))) o.slab = slabUnder(o);
     land.footings.push(o);
   };
   for (const stage of [1, 2, 3]) for (const p of sites[stage]) under(types[stage], p.x, p.y, stage === 1 ? 'worn' : 'floor', stage);

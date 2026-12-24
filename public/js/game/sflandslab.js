@@ -4,6 +4,7 @@
 export const SLAB = 26; // a floor's outline goes by squares of this side (units; an X-wing is 18 long)
 export const THICK = 3; // how high it stands over the ground
 export const LOW = 7; // what is no higher than this over the ground is a building's foot
+export const ROUND = 24; // the corners of a floor of plates
 const ROOM = 15; // how far past the building's foot there is floor at least
 
 // The foot of `shape` (collmesh.js) at `scale` seen from above: `low`, the parts of it at the ground and what they shut in,
@@ -165,13 +166,40 @@ function slabsOf(f) {
   return { nx, ny, ox, oy, is };
 }
 
-// The floor under `o` (land.footings), whose model stands at `o.m`: { f, S }, its foot and its slabs. It goes under all of
+// The floor's shape round its corners, where they are round (`S.round`, their radius; no more than a slab), at the corner
+// of slab (i, j) toward (a, b), each -1 or 1: 1 one that sticks out and is rounded off, -1 one between two arms of it that is
+// filled in (the slab itself is then not there), 0 neither.
+export function cornerOf(S, i, j, a, b) {
+  const p = S.is(i + a, j),
+    q = S.is(i, j + b);
+  return S.is(i, j) ? (p || q ? 0 : 1) : p && q && S.is(i + a, j + b) ? -1 : 0;
+}
+
+// Whether there is floor at (x, y) from its building.
+export function onFloor(S, x, y) {
+  const i = Math.floor((x - S.ox) / SLAB),
+    j = Math.floor((y - S.oy) / SLAB),
+    is = S.is(i, j),
+    R = S.round;
+  if (!R) return is;
+  for (const a of [-1, 1])
+    for (const b of [-1, 1]) {
+      const k = cornerOf(S, i, j, a, b);
+      if (!k) continue;
+      const u = R - Math.abs(x - S.ox - (i + (a > 0 ? 1 : 0)) * SLAB),
+        v = R - Math.abs(y - S.oy - (j + (b > 0 ? 1 : 0)) * SLAB);
+      if (u > 0 && v > 0 && u * u + v * v > R * R) return k < 0;
+    }
+  return is;
+}
+
+// The floor under `o` (land.footings), whose model stands at `o.m`: { f, S }, its foot and its slabs, or plates (`o.look`). It goes under all of
 // a floor the model has itself, or that one is let into the ground (`sunk`).
 export function slabUnder(o) {
   const { m, shape } = o,
     scale = Math.hypot(m[0], m[1]),
     f = footprint(shape, scale, Math.max(shape.box[2] * scale, o.sunk || 0), 40, 1, !o.sunk);
-  return f && { f, S: slabsOf(f), c: m[0] / scale, s: m[1] / scale };
+  return f && { f, S: { ...slabsOf(f), round: o.look ? ROUND : 0 }, c: m[0] / scale, s: m[1] / scale };
 }
 
 // How high floors stand over the ground at a place: a function of (x, y) for the floors of `footings`, with the most it may
@@ -187,7 +215,7 @@ export function decksOf(footings) {
     for (const d of all) {
       const dx = x - d.x,
         dy = y - d.y;
-      if (dx * dx + dy * dy < d.r2 && d.S.is(Math.floor((dx * d.c + dy * d.s - d.S.ox) / SLAB), Math.floor((dy * d.c - dx * d.s - d.S.oy) / SLAB))) return THICK;
+      if (dx * dx + dy * dy < d.r2 && onFloor(d.S, dx * d.c + dy * d.s, dy * d.c - dx * d.s)) return THICK;
     }
     return 0;
   };
