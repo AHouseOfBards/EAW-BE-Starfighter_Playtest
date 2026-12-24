@@ -2041,7 +2041,7 @@ export const SF_SOURCES = {
   [RAW]: {
     label: 'Republic at War',
     marker: 'Umbaran_Fighter_Squadron',
-    speedScale: 0.5,
+    speedScale: 0.95, // (its ships fly at the base game's own speeds)
     modelMetres: 2,
     // gunSounds: the Umbaran's guns and the Arquitens' missiles name no sound the mod has
     gunSounds: [

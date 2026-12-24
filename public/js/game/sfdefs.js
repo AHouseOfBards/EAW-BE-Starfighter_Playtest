@@ -942,12 +942,18 @@ const MODEL_NOZZLES = {
   ev_tiebomber: [[-3.72, 2.95, 0]],
   rev_z95_headhunter: [[-9.1, 2.92, -0.19]],
   // Empire at War Remake 4.0 (a model whose glow meshes are mostly running lights)
-  empire_tie_avenger: [[-5.0, 0.8, 0]]
+  empire_tie_avenger: [[-5.0, 0.8, 0]],
+  // Republic at War: the tri-fighter's three thrusters (its model names one, amidships), and the back of the Umbaran
+  // starfighter's pod (its glow meshes are lights all over it)
+  sev_tridroid: [[-2.9, 0, 0.5], [-2.9, 0.8, -0.9]],
+  nv_umbaran_fighter: [[-3.7, 0.5, 13.1]]
 };
 
 // Models in MODEL_NOZZLES whose glow meshes should be overridden instead of used as fallback (the Remake TIE Avenger's
 // glow is mostly running lights).
-const OVERRIDE_NOZZLES = new Set(['empire_tie_avenger']);
+const OVERRIDE_NOZZLES = new Set(['empire_tie_avenger', 'sev_tridroid', 'nv_umbaran_fighter']);
+// (listed for one side; one on the middle line is a single engine)
+const bothSides = list => list.flatMap(([x, y, z]) => (y ? [{ x, y, z }, { x, y: -y, z }] : [{ x, y, z }]));
 
 // A TIE's twin engines, close together in the middle of its back. A TIE whose model says nothing of its engines has these
 // when the pattern of the class it flies as is another craft's: a hero flying as an X-wing would have four of them round
@@ -968,7 +974,7 @@ export function engineNozzlesForUnit(unit, foilBlend = 1, hasEffect = null) {
   const type = unit?.type;
   const mdlName = type?.str?.('Space_Model_Name');
   const stem = mdlName?.toLowerCase().replace(/\.alo$/, '');
-  if (OVERRIDE_NOZZLES.has(stem)) return MODEL_NOZZLES[stem].flatMap(([x, y, z]) => [{ x, y, z }, { x, y: -y, z }]);
+  if (OVERRIDE_NOZZLES.has(stem)) return bothSides(MODEL_NOZZLES[stem]);
   const e = craftEngines(unit?.rawModel || (mdlName ? getModelData(mdlName) : null));
   for (const { open: rest, closed, source } of e?.sets || []) {
     const t = closed ? Math.max(0, Math.min(1, foilBlend)) : 1,
@@ -982,7 +988,7 @@ export function engineNozzlesForUnit(unit, foilBlend = 1, hasEffect = null) {
     if (out.length) return out;
   }
   const listed = MODEL_NOZZLES[mdlName?.toLowerCase().replace(/\.alo$/, '')];
-  if (listed) return listed.flatMap(([x, y, z]) => [{ x, y, z }, { x, y: -y, z }]);
+  if (listed) return bothSides(listed);
   const prof = starfighterProfileForType(type);
   const k = unit?.craftSize || sc / 0.7;
   const pattern = /(^|_)tie/i.test(stem || '') && prof.fallbackNozzles.some(n => Math.abs(n.y) > 1.2) ? TIE_NOZZLES : prof.fallbackNozzles;

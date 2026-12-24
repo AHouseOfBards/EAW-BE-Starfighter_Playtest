@@ -106,6 +106,8 @@ for (const [src, s] of Object.entries(F.SF_SOURCES)) {
 assert.equal(F.sfIdentity('Empire', '1976399102'), 'REPUBLIC', "Fall of the Republic's Empire is the Republic");
 assert.equal(F.sfIdentity('Rebel', '1976399102'), 'CIS', "and its Rebels the Confederacy");
 assert.equal(F.sfIdentity('Hutt_Cartels', '1976399102'), 'HUTTS');
+assert.equal(F.sfIdentity('Empire', '1129810972'), 'REPUBLIC', "Republic at War's Empire is the Republic");
+assert.equal(F.sfIdentity('Rebel', '1129810972'), 'CIS', 'and its Rebels the Confederacy');
 // what the menus offer: factions with a whole fleet (or all, where none has one), a pick that is not offered swapped for
 // one that is and is not the other side's; the picks themselves are left alone, and asking marks no types
 {
