@@ -1195,6 +1195,16 @@ export const uiMethods = ({ rideFrac }) => ({
     if (this.attackers.length > ATTACKERS_KEPT) this.attackers.length = ATTACKERS_KEPT;
   },
 
+  targetAttacker(lead) {
+    this.noteAttacker(lead);
+    const picked = this.attackers.find(u => this.canLockTarget(u, lead));
+    if (!picked) return;
+    this.battlefrontTarget = picked;
+    this.battlefrontTargetHp = this.pickHardpointNearAim(lead, picked);
+    this.torpedoLockTimer = 0;
+    sbfLog('Targeting', `locked attacker ${picked.type?.name || picked.id}`);
+  },
+
   // Cycle Targets: each press takes the next of the nearest enemy, the nearest enemy starfighter, the nearest objective
   // and the nearest hardpoint, passing over one that is what an earlier press of the round took, then starts again. A
   // target picked any other way starts a new round.

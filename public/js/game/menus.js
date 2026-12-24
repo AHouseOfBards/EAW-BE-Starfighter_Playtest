@@ -17,6 +17,7 @@ import { inApp } from '../platform.js';
 import { SF_TWEAKS } from './sftweaks.js';
 import { hostMenu } from './sfhost.js';
 import { KEY_ACTIONS, KEY_PAGE, FLIGHT_PAGE, keyDefaults, modTweaks } from './sfmodmenu.js';
+import { openPadPage } from './sfpadpage.js';
 import '../bugreportui.js';
 import { loadContent, contentDifferences } from '../content.js';
 import { readReplayFile, startReplay, REPLAY_EXT } from './replay.js';
@@ -802,6 +803,12 @@ export class Menus {
           listen();
         }
       });
+    }
+    // (the controller's buttons are a page of their own, opened from between Back and Defaults)
+    const [back, reset] = ['IDC_OK', 'IDC_RESTORE_DEFAULTS'].map(id => dlg.def.controls.find(c => c.id === id));
+    if (page === FLIGHT_PAGE && back && reset && dlg.clone(reset.id, 'IDC_SF_CONTROLLER', Math.round((back.x + back.w + reset.x - reset.w) / 2))) {
+      dlg.setText('IDC_SF_CONTROLLER', 'Controller');
+      dlg.on('IDC_SF_CONTROLLER', () => openPadPage(this, { grid, fit }));
     }
     show();
     dlg.radios(TABS, TABS[page], id => this.keyboard(TABS.indexOf(id), work, true));

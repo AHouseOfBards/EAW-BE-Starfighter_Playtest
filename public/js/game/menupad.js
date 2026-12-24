@@ -236,7 +236,8 @@ function press(d, scope, ids) {
 function activate(d, scope) {
   const list = items(d, scope);
   if (!focused || !list.includes(focused)) return focus(start(d, list));
-  if (focused.tagName === 'INPUT' && !/checkbox|radio|button/.test(focused.type)) return focused.focus();
+  // (a key's box on the keyboard pages is pressed, not typed in)
+  if (focused.tagName === 'INPUT' && !focused.readOnly && !/checkbox|radio|button/.test(focused.type)) return focused.focus();
   if (focused.tagName === 'SELECT') return choose(focused, 1, true);
   const combo = focused.classList.contains('dlg-combo') ? focused : null,
     option = focused.classList.contains('dlg-opt');

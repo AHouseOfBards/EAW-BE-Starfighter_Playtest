@@ -11,6 +11,7 @@ import { drawHeroThreat } from './sfherohud.js';
 import { drawFit, drawRow, fitText } from './hudtext.js';
 import { drawTopBar, topBarKey } from './sftopbar.js';
 import { keysText } from './keybinds.js';
+import { PAD_ACTIONS, PAD_MODIFIER, padName, padStickName, padSticks } from './sfpadbinds.js';
 import { TURN_AT_SPEED } from './sfdefs.js';
 import { CINE_SHOTS } from './sfcinecams.js';
 import { HARDCORE } from './sfhardcore.js';
@@ -19,6 +20,60 @@ import { drawHealthTicks, drawTailMark } from './sfreticle.js';
 import { reachOf } from './sflandraid.js';
 import { AT_SLACK, shownAt } from './unitposes.js';
 import { panelAt } from './sfpanels.js';
+
+// The key or, for a pilot on a controller, the button of a control: the key where no button has it.
+const keyFor = (id, pad, state) => (pad && padName(id, state.sfMode)) || keysText(id);
+
+// The controller's two columns of the controls card, from the buttons in use (sfpadbinds.js).
+function padControls(state) {
+  const own = !!state.sfMode,
+    row = (id, name) => {
+      const a = PAD_ACTIONS.find(x => x.id === id),
+        key = padName(id, own);
+      return key ? [[key + (a.hold ? ' (Hold)' : ''), name || a.short || a.label]] : [];
+    };
+  const alt = !own ? 'Torpedo / Missile' : state.altFire === 'ion' ? 'Ion Shot (hold, let go)' : state.altFire ? 'Linked Shot (hold, let go)' : state.ordnanceKind === 'missile' ? 'Fire Missile' : 'Fire Torpedo';
+  const sticks = padSticks(own),
+    does = side => [sticks.aim === side ? 'Pitch' : 'Throttle', sticks.yaw === side ? 'Yaw' : 'Roll'].join(' & ');
+  const cameras = padName(['PAD_CINEMA_PREV', 'PAD_CINEMA_NEXT'], own);
+  return {
+    flight: [
+      ['Right Stick', does('RIGHT')],
+      ['Left Stick', does('LEFT')],
+      ...row('FIRE'),
+      ...row('ALT_FIRE', alt),
+      ...row('FLIGHT_BOOST'),
+      ...row('FLIGHT_THROTTLE_PRESET'),
+      ...row('FLIGHT_LEVEL'),
+      ...(own ? [] : [[padName('FLIGHT_LEVEL', own) + ' (Hold)', 'Return to RTS']]),
+      ...row('FLIGHT_SFOILS'),
+      ...row('FLIGHT_TARGET'),
+      ...row('FLIGHT_NEAREST'),
+      ...row('FLIGHT_TARGET_ATTACKER'),
+      ...row('FLIGHT_TARGET_CYCLE'),
+      ...row('FLIGHT_HARDPOINT'),
+      ...(state.heroAbility?.length ? row('FLIGHT_HERO_ABILITY') : []),
+      ...row('FLIGHT_CAMERA'),
+      ...row('FLIGHT_LOOK_BEHIND')
+    ],
+    view: [
+      ...row(PAD_MODIFIER),
+      [`${padName(PAD_MODIFIER, own)} + ${padStickName('aim', own)}`, '360° Free Look'],
+      ...(cameras ? [[cameras, own ? 'Cinematic Cameras' : 'Hop Squadron']] : []),
+      ...row('FLIGHT_INVERT'),
+      ...row('FLIGHT_HUD'),
+      ...row('FLIGHT_WING_ATTACK'),
+      ...row('FLIGHT_WING_COVER'),
+      ...row('FLIGHT_WING_FORM'),
+      ...row('FLIGHT_WING_FORMATION'),
+      ...row('FLIGHT_WING_SPACING'),
+      ...row('FLIGHT_CONTROLS'),
+      ...row('PAUSE'),
+      ...row('PAD_SCORES'),
+      ...row('PAD_MENU')
+    ]
+  };
+}
 
 const _v = new THREE.Vector3();
 const _proj = new THREE.Vector3();
@@ -1151,7 +1206,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       const heroAb = state.heroAbility;
       if (heroAb?.length && !inHyperspace) {
         ctx.save();
-        const key = flightInput?.usingGamepad ? 'LB+RB' : keysText('FLIGHT_HERO_ABILITY');
+        const key = keyFor('FLIGHT_HERO_ABILITY', flightInput?.usingGamepad, state);
         const parts = heroAb.map(([, label, on, wait, , block]) =>
           on > 0
             ? { t: `${label} · ON ${seconds(on)}`, c: '#8ef0ff' }
@@ -1507,7 +1562,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           ? target.hardpoints.filter(h => h.alive && h.targetable && h.destroyable)
           : [];
         if (subHps.length > 0) {
-          const key = flightInput?.usingGamepad ? 'A' : keysText('FLIGHT_HARDPOINT');
+          const key = keyFor('FLIGHT_HARDPOINT', flightInput?.usingGamepad, state);
           const subHint = targetHp && targetHp.alive
             ? `SUB: ${String(targetHp.kind || targetHp.def?.name || 'SUBSYSTEM').replace(/_/g, ' ').toUpperCase().slice(0, 16)}  [${key}]`
             : `[${key}] TARGET HARDPOINT (${subHps.length})`;
@@ -1750,7 +1805,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       look.foils = state.hasSFoils !== false ? (flightInput.sFoils ? 'open' : 'cruise') : state.hasAutoTurret ? 'turret' : '';
       look.name = this.nameText;
       look.wing = `WING: ${wingmanOrder || 'ENGAGE AT WILL'} · ${wingmanFormation || 'DAGGERS'} (${wingmanSpacing || 'REGULAR'})`;
-      look.hint = flightInput.padConnected ? '[VIEW] Controls' : `[${keysText('FLIGHT_CONTROLS')}] Controls`;
+      look.hint = `[${keyFor('FLIGHT_CONTROLS', flightInput.padConnected, state).toUpperCase()}] Controls`;
       look.exit = state.sfMode ? '' : flightInput.padConnected ? 'CONTROLLER' : '[V] EXIT';
       look.jammed = shJammed;
       look.bare = bare;
@@ -1952,10 +2007,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.stroke();
 
       // The header: two pills set in from the right by their own widths, and the title in what is left.
-      const closeTag = `[${keysText('FLIGHT_CONTROLS')}] / VIEW  CLOSE`;
+      const closeTag = `[${[keysText('FLIGHT_CONTROLS'), padName('FLIGHT_CONTROLS', state.sfMode)].filter(Boolean).join(' / ').toUpperCase()}]  CLOSE`;
       ctx.font = `bold 10px ${FONT_MONO}`;
       const closeX = mw - 24 - (ctx.measureText(closeTag).width + 14);
-      const pitchKeys = `[${keysText('FLIGHT_INVERT').toUpperCase()} / LB+X]`,
+      const pitchKeys = `[${[keysText('FLIGHT_INVERT'), padName('FLIGHT_INVERT', state.sfMode)].filter(Boolean).join(' / ').toUpperCase()}]`,
         pitchTag = flightInput?.invertPitch ? `PITCH: FLIGHT (INVERTED)  ${pitchKeys}` : `PITCH: STANDARD  ${pitchKeys}`;
       ctx.font = `bold 9.5px ${FONT_MONO}`;
       const pitchX = closeX - 10 - (ctx.measureText(pitchTag).width + 14);
@@ -1980,6 +2035,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.lineTo(mw - 20, 44);
       ctx.stroke();
 
+      const padRows = padControls(state);
       const sections = [
         {
           title: 'KB+M · FLIGHT & VIEW',
@@ -2026,46 +2082,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             state.sfMode ? ['Esc', 'Menu'] : ['V / Esc', 'Return to RTS']
           ]
         },
-        {
-          title: 'CONTROLLER · FLIGHT & COMBAT',
-          x: 580,
-          rows: [
-            ['Right Stick', 'Pitch & Yaw'],
-            ['Left Stick', 'Throttle & Roll'],
-            ['L3 (Hold)', 'Afterburner'],
-            ['RT', 'Fire Blasters'],
-            ['RB', !state.sfMode ? 'Torpedo / Missile' : state.altFire === 'ion' ? 'Ion Shot (hold, let go)' : state.altFire ? 'Linked Shot (hold, let go)' : state.ordnanceKind === 'missile' ? 'Fire Missile' : 'Fire Torpedo'],
-            ['LT', 'Target Ahead'],
-            ['A', 'Cycle Hardpoint'],
-            ['X', 'Toggle S-Foils'],
-            ['Y', 'Camera View'],
-            ['R3 (Hold)', 'Look Behind'],
-            ['B (Tap)', 'Auto-Level'],
-            ...(state.sfMode ? [] : [['B (Hold)', 'Return to RTS']]),
-            ['View / Menu', 'Controls / Pause']
-          ]
-        },
-        {
-          title: 'CONTROLLER · LB & WINGMEN',
-          x: 858,
-          rows: [
-            ['LB (Hold)', 'Modifier'],
-            ['LB + R-Stick', '360° Free Look'],
-            ['LB + LT', 'Target Nearest Enemy'],
-            ['LB + A', 'Speed Preset'],
-            ...(state.heroAbility?.length ? [['LB + RB', 'Hero Ability']] : []),
-            ['LB + X', 'Invert Pitch'],
-            ['LB + Y', 'Toggle HUD'],
-            ['LB + Menu', 'Options Menu'],
-            ['LB + View (Hold)', 'Scoreboard'],
-            ['D-Pad Up', 'Wing: Attack'],
-            ['D-Pad Down', 'Wing: Cover Me'],
-            ['D-Pad Left', 'Wing: Form Up'],
-            ['D-Pad Right', 'Cycle Formation'],
-            ['LB + D-Pad U/D', 'Cycle Spacing'],
-            state.sfMode ? ['LB + D-Pad L/R', 'Cinematic Cameras'] : ['LB + D-Pad L/R', 'Hop Squadron']
-          ]
-        }
+        { title: 'CONTROLLER · FLIGHT & COMBAT', x: 580, rows: padRows.flight },
+        { title: 'CONTROLLER · VIEW & WINGMEN', x: 858, rows: padRows.view }
       ];
 
       // Each row: a key cap `capW` wide, then what it does, in a column `colW` wide.
