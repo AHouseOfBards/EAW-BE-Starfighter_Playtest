@@ -256,12 +256,11 @@ export function meanOf(name) {
   return means.get(name);
 }
 
-// How much of a picture is broad leaf, not blades: the share of it that has nothing but plant round it.
-async function broadOf(name) {
+// How much of a picture is upright blades, 0 to 1: fibres drawn along those lay as rungs across leaves, stems and flowers.
+async function bladesOf(name) {
   const cv = await loadTextureCanvas(name).catch(() => null);
   if (!cv) return 0;
-  const N = 64,
-    R = 2,
+  const N = 128,
     small = document.createElement('canvas');
   small.width = small.height = N;
   const g = small.getContext('2d', { willReadFrequently: true });
@@ -269,15 +268,19 @@ async function broadOf(name) {
   g.drawImage(cv, 0, 0, N, N);
   const d = g.getImageData(0, 0, N, N).data,
     on = (x, y) => x >= 0 && y >= 0 && x < N && y < N && d[(y * N + x) * 4 + 3] > 120;
+  // (how far it goes on down and across, on the whole)
   let all = 0,
-    inside = 0;
+    down = 0,
+    across = 0;
   for (let y = 0; y < N; y++)
     for (let x = 0; x < N; x++)
       if (on(x, y)) {
         all++;
-        if (on(x - R, y) && on(x + R, y) && on(x, y - R) && on(x, y + R)) inside++;
+        if (!on(x, y - 1)) down++;
+        if (!on(x - 1, y)) across++;
       }
-  return all ? inside / all : 0;
+  const k = all ? (across / Math.max(1, down) - 2) / 1.5 : 0;
+  return Math.max(0, Math.min(1, k));
 }
 
 // Whether a picture is of a plant in flower: heads of another colour over green, or bright red ones all over. Twigs, dry
@@ -399,7 +402,7 @@ export const GRASS_CUT = 0.35;
 // What `cardsOf` cards are drawn with, their picture being `name`, `map` the uniform that has it.
 export async function grassOf(name, map) {
   const c = (await meanOf(name)) || [0.4, 0.4, 0.3],
-    broad = await broadOf(name),
+    blades = await bladesOf(name),
     // (a larger picture has its own)
     dds = await loadDDS(name).catch(() => null),
     size = Math.max(0, ...((dds && forWork(dds)?.mips) || []).slice(0, 1).map(m => m.width)),
@@ -411,7 +414,7 @@ export async function grassOf(name, map) {
     uniforms: {
       map,
       ...SWAY,
-      fibre: { value: size > 256 ? 0 : Math.max(0, 1 - 2.5 * Math.max(0, broad - 0.1)) },
+      fibre: { value: size > 256 ? 0 : blades },
       bright: { value: 1 / Math.max(0.05, c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114) },
       ...{ sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, shadowTexel }
     },

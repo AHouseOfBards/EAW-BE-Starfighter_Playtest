@@ -1066,6 +1066,140 @@ function drawn(px, w, h, cut, reach = 5) {
     }
 }
 
+// Whether a small picture is of leaves too small to be told apart, and not of any drawn one by one, whose edges and veins run
+// on for some way: ferns and palms keep their own.
+function foliage(px, w, h, cut) {
+  const L = new Float32Array(w * h),
+    need = cut * 255;
+  for (let i = 0; i < w * h; i++) L[i] = px[i * 4 + 3] > need ? 0.3 * px[i * 4] + 0.59 * px[i * 4 + 1] + 0.11 * px[i * 4 + 2] : 0;
+  let one = 0,
+    all = 0;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      if (!(px[(y * w + x) * 4 + 3] > need)) continue;
+      let xx = 0,
+        yy = 0,
+        xy = 0;
+      for (let q = Math.max(1, y - 3); q <= Math.min(h - 2, y + 3); q++)
+        for (let p = Math.max(1, x - 3); p <= Math.min(w - 2, x + 3); p++) {
+          const i = q * w + p,
+            a = L[i + 1] - L[i - 1],
+            b = L[i + w] - L[i - w];
+          xx += a * a;
+          yy += b * b;
+          xy += a * b;
+        }
+      one += Math.hypot(xx - yy, 2 * xy);
+      all += xx + yy;
+    }
+  return all > 0 && one / all < 0.355;
+}
+
+// The specks of a picture, that hang in the air beside a plant, taken out: each of under `least` dots.
+function swept(px, w, h, cut, least) {
+  const seen = new Uint8Array(w * h),
+    need = cut * 255;
+  for (let i = 0; i < w * h; i++) {
+    if (seen[i] || px[i * 4 + 3] < need) continue;
+    const at = [i];
+    seen[i] = 1;
+    for (let k = 0; k < at.length; k++) {
+      const x = at[k] % w;
+      for (let dy = -1; dy < 2; dy++)
+        for (let dx = -1; dx < 2; dx++) {
+          const q = at[k] + dy * w + dx;
+          if (x + dx < 0 || x + dx >= w || q < 0 || q >= w * h || seen[q] || px[q * 4 + 3] < need) continue;
+          seen[q] = 1;
+          at.push(q);
+        }
+    }
+    if (at.length < least) for (const p of at) px[p * 4 + 3] = 0;
+  }
+}
+
+// A small picture of foliage, `px` `k` times as wide as its own `src` (`w` by `h`), drawn anew as little pointed leaves in its
+// colours, each there where the picture has leaf: enlarged alone its outline was round knobs and notches.
+function leaved(px, src, w, h, k, cut, boxes) {
+  const W = w * k,
+    H = h * k,
+    soft = new Float32Array(w * h),
+    // (how much leaf there is round about a dot of it)
+    at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : soft[y * w + x]),
+    much = (X, Y) => {
+      const x = X / k - 0.5,
+        y = Y / k - 0.5,
+        i = Math.floor(x),
+        j = Math.floor(y),
+        u = x - i,
+        v = y - j;
+      return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+    };
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      let sum = 0,
+        n = 0;
+      for (let q = -1; q < 2; q++)
+        for (let p = -1; p < 2; p++) {
+          const g = (p ? 1 : 2) * (q ? 1 : 2);
+          n += g;
+          if (x + p >= 0 && x + p < w && y + q >= 0 && y + q < h) sum += g * Math.min(1, src[((y + q) * w + x + p) * 4 + 3] / 255 / Math.max(0.05, cut * 1.6));
+        }
+      soft[y * w + x] = sum / n;
+    }
+  const was = px.slice(),
+    bark = (x, y) => boxes.some(b => x >= b[0] * k && x < b[2] * k && y >= b[1] * k && y < b[3] * k);
+  // (what is left of the enlarged picture is its thick of it, darker, for the leaves to lie on)
+  for (let y = 0, i = 0; y < H; y++)
+    for (let x = 0; x < W; x++, i += 4) {
+      if (bark(x, y)) continue;
+      const deep = ss(0.72, 0.95, much(x, y));
+      px[i + 3] = 255 * deep;
+      for (let c = 0; c < 3; c++) px[i + c] = was[i + c] * 0.8;
+    }
+  let s = 9176;
+  const rnd = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296,
+    step = k * 1.25,
+    nx = Math.ceil(W / step),
+    ny = Math.ceil(H / step);
+  // (in turns, so none lies over all its neighbours)
+  for (let turn = 0; turn < 9; turn++)
+    for (let j = Math.floor(turn / 3); j < ny; j += 3)
+      for (let i = turn % 3; i < nx; i += 3) {
+        const X = (i + rnd()) * step,
+          Y = (j + rnd()) * step,
+          here = much(X, Y),
+          r = rnd(),
+          t = rnd();
+        if (here < 0.36 + 0.24 * r || bark(X, Y)) continue;
+        // (it points outward, or any way in the thick of it)
+        const gx = much(X - k, Y) - much(X + k, Y),
+          gy = much(X, Y - k) - much(X, Y + k),
+          out = Math.hypot(gx, gy),
+          turnBy = (rnd() - 0.5) * (out > 0.12 ? 1.5 : 6.283),
+          a = (out > 0.02 ? Math.atan2(gy, gx) : -1.57) + turnBy,
+          c = Math.cos(a),
+          d = Math.sin(a),
+          long = k * (1.5 + 0.9 * t),
+          wide = long * (0.3 + 0.1 * r),
+          R = Math.ceil(long),
+          o = (Math.min(H - 1, Math.max(0, Math.round(Y))) * W + Math.min(W - 1, Math.max(0, Math.round(X)))) * 4,
+          light = 0.84 + 0.36 * rnd();
+        for (let y = Math.max(0, Math.floor(Y - R)); y <= Math.min(H - 1, Y + R); y++)
+          for (let x = Math.max(0, Math.floor(X - R)); x <= Math.min(W - 1, X + R); x++) {
+            const along = ((x - X) * c + (y - Y) * d) / long,
+              side = ((y - Y) * c - (x - X) * d) / wide,
+              // (widest behind its middle, and a point ahead)
+              room = along < -0.35 ? 1 - ((along + 0.35) / 0.65) ** 2 : 1 - ((along + 0.35) / 1.35) ** 1.4;
+            if (!(along > -1 && along < 1 && Math.abs(side) < room) || bark(x, y)) continue;
+            const q = (y * W + x) * 4,
+              rim = Math.abs(side) / Math.max(0.01, room),
+              tone = light * (1 - 0.22 * rim * rim + (Math.abs(side) < 0.16 ? 0.1 : 0));
+            for (let e = 0; e < 3; e++) px[q + e] = clamp((was[o + e] * 0.6 + was[q + e] * 0.4) * tone, 0, 255);
+            px[q + 3] = 255;
+          }
+      }
+}
+
 // A plant's cut-out picture, enlarged where it is small, its colour carried past its edges, and with smaller copies that
 // each keep as much of the plant as it has (or it thins out and flickers from a way off). `cut`: the alpha it is cut at, 0
 // for a picture that is not cut out (bark), which is only enlarged.
@@ -1086,6 +1220,9 @@ export function leafOf({ mips, kind, cut, most, grass }) {
     // (a large picture has leaves of many dots each)
     if (Math.max(w, h) <= 256) calm(px, w, h, boxes, clamp(128 / Math.max(w, h), 0, 1));
   }
+  const own = cut && !grass && Math.max(w, h) <= 128 && foliage(px, w, h, cut) ? px : null,
+    tall = h;
+  if (own) swept(px, w, h, cut, 12);
   if (grass && Math.max(w, h) * 2 > most) gathered(px, w, h, cut);
   // (at most four times as wide: past that there is nothing in it to draw finer)
   for (let k = 0; k < 2 && Math.max(w, h) * 2 <= most; k++) {
@@ -1101,6 +1238,7 @@ export function leafOf({ mips, kind, cut, most, grass }) {
     if (firm > 1) for (let i = 3; i < px.length; i += 4) px[i] = clamp((px[i] / 255 - cut) * firm + cut, 0, 1) * 255;
   }
   const larger = w / small;
+  if (own && larger > 1) leaved(px, own, small, tall, larger, cut, boxes);
   if (larger > 1) for (const b of boxes) grain(px, w, b.map((v, i) => (i < 4 ? v * larger : v)), larger);
   const whole = cut ? passing(alphasOf(px), 1, cut) : 0,
     out = [];
