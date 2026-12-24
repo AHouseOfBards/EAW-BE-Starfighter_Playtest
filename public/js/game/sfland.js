@@ -683,6 +683,8 @@ const AIR = {
   'MP_LAND_TSAVO_HIGHWAY.TED': { sky: 'Day_Blue_Sky', sun: [40, 36], light: [0.72, 0.62, 0.47], fill: [0.16, 0.19, 0.23], ambient: [0.1, 0.1, 0.12], haze: [0.78, 0.8, 0.8], ground: { height: 3.4, rolls: { high: 210, but: /asphalt/i } } },
   'GC_FAR_ISLE_LAND.TED': { sky: 'Day_Clear_Sky', sun: [130, 44], light: [0.72, 0.68, 0.57], fill: [0.15, 0.2, 0.24], ambient: [0.1, 0.11, 0.13], haze: [0.72, 0.83, 0.9] }
 };
+// Maps whose own weather is not drawn: every time of day of theirs has rain, from a blue sky with white clouds.
+const DRY = new Set(['_LAND_TEMPERATE_12.TED']);
 // (and some of their ground is painted black, or has no picture at all, or a black shade laid over it)
 function lit(terrain) {
   const { layers, shade, layerIndex } = terrain,
@@ -740,6 +742,8 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
         break;
       }
   }
+  // (rain without end out of a bright sky)
+  if (DRY.has(file.toUpperCase()) && src.environment) src.environment.weather = '';
   const air = AIR[file.toUpperCase()];
   if (air && src.environment) {
     src.terrain = lit(src.terrain);

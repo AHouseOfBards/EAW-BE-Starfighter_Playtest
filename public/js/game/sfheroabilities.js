@@ -300,6 +300,8 @@ function boundDef({ k, label, look }, own) {
   // (fire rate, speed and damage are SF_HERO_RULES' alone: the game's own would stack on them, or do nothing in these modes)
   for (const m of ['WEAPON_DELAY_MULTIPLIER', 'FIRE_RATE_MULTIPLIER', 'CAUSE_DAMAGE_MULTIPLIER']) mods.delete(m);
   if (rule.gunRate) mods.set('SF_GUN_RATE', rule.gunRate);
+  // (where the Hero's game gives it none of its own)
+  if (k === 'INVULNERABILITY' && !own) mods.set('TAKE_DAMAGE_MULTIPLIER', 0);
   if (rule.speed && k === 'TURBO') mods.set('SPEED_MULTIPLIER', rule.speed);
   if (rule.turn && k === 'SF_EVADE') mods.set('SF_TURN', rule.turn);
   const time = def.duration > 0 ? def.duration : (k === 'CORRUPT_SYSTEMS' && def.spec?.num('Duration_In_Seconds', 0)) || rule.dur || 0;
