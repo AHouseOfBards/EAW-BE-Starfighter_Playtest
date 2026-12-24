@@ -1,9 +1,9 @@
 // The floors a raid's buildings stand on, as shapes: raised slabs of concrete that follow each building's own foot. Worked
 // out from the models, so every page has the same (what stands on one, and what flies into it, goes by them:
 // land.deckAt); sflandfloor.js draws them.
-export const SLAB = 26, // a floor's outline goes by squares of this side (units; an X-wing is 18 long)
-  THICK = 3, // how high it stands over the ground
-  LOW = 7; // what is no higher than this over the ground is a building's foot
+export const SLAB = 26; // a floor's outline goes by squares of this side (units; an X-wing is 18 long)
+export const THICK = 3; // how high it stands over the ground
+export const LOW = 7; // what is no higher than this over the ground is a building's foot
 const ROOM = 15; // how far past the building's foot there is floor at least
 
 // The foot of `shape` (collmesh.js) at `scale` seen from above: `low`, the parts of it at the ground and what they shut in,
