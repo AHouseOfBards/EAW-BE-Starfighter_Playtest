@@ -515,7 +515,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1
   if (v.vK.x > 0.5) {
     let x = v.vP.x; let u = v.vP.y * 2.0 - 1.0; let h = v.vK.y * 60.0;
     let m = 0.24 * sin(5.0 * x + h + 2.1 * sin(3.1 * u + h * 1.7)) + 0.2 * sin(7.3 * u + h * 2.3 + 1.7 * sin(4.7 * x + h * 0.6));
-    let f = clamp(1.0 - x * x - u * u + m, 0.0, 1.0) * min(1.0, 2.5 * (1.0 - x * x)) * min(1.0, 2.5 * (1.0 - u * u)); let b = v.vA * f * f * (3.0 - 2.0 * f);
+    let f = clamp(1.0 - 1.5 * (x * x + u * u) + m, 0.0, 1.0); let b = v.vA * f * f * (3.0 - 2.0 * f);
     return vec4f(D.haze * (1.0 - 0.3 * D.way.w * fract(v.vK.y * 53.0)) * b, b);
   }
   let R = D.way.w; let h = v.vK.y * 70.0;

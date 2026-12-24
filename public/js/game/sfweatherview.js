@@ -20,9 +20,9 @@ import { landWind, weatherLevel, weatherNews, weatherTime } from './sfweather.js
 //           shows, how `rough` its streaks are (bent, broken and of many shades: 1, or none), its colour beside the air's (added), how long a shutter smears it (s), how much it flutters, how much
 //           of itself it hides behind it, and the share of them that are wide soft veils, with their width and strength
 const LOOKS = {
-  rain: { haze: [200, 5600], gusts: 0.12, air: [0.5, 0.56, 0.62], own: 0.7, sun: 0.34, shade: 0.9, wet: 1.5, round: 0.9, sky: [0.62, 0.5], fall: { down: 95, wind: 30, wide: 0.035, count: 3400, show: 0.5, pale: 0.3, smear: 0.034, flutter: 0, solid: 0.55, veils: 0.02, veil: [34, 0.1] } },
-  snow: { haze: [250, 5200], gusts: 0.3, air: [0.76, 0.8, 0.86], own: 0.75, sun: 0.62, shade: 0.9, round: 0.68, sky: [0.88, 0.25], fall: { down: 17, wind: 30, wide: 0.12, count: 3000, show: 0.92, pale: 0.35, smear: 0.016, flutter: 0.9, solid: 0.95, veils: 0.03, veil: [34, 0.16] } },
-  sand: { haze: [300, 5600], gusts: 0.36, air: [0.8, 0.65, 0.46], own: 0.8, sun: 0.42, shade: 0.85, round: 0.62, sky: [0.9, 0.35], fall: { down: 3, wind: 130, wide: 0.13, count: 7500, show: 0.95, pale: 0.1, smear: 0.016, flutter: 0.3, rough: 1, solid: 0.95, veils: 0.05, veil: [34, 0.5] } }
+  rain: { haze: [200, 5600], gusts: 0.12, air: [0.5, 0.56, 0.62], own: 0.7, sun: 0.34, shade: 0.9, wet: 1.5, round: 0.9, sky: [0.62, 0.5], fall: { down: 95, wind: 30, wide: 0.035, count: 3400, show: 0.5, pale: 0.3, smear: 0.034, flutter: 0, solid: 0.55, veils: 0.02, veil: [40, 0.1] } },
+  snow: { haze: [250, 5200], gusts: 0.3, air: [0.76, 0.8, 0.86], own: 0.75, sun: 0.62, shade: 0.9, round: 0.68, sky: [0.88, 0.25], fall: { down: 17, wind: 30, wide: 0.12, count: 3000, show: 0.92, pale: 0.35, smear: 0.016, flutter: 0.9, solid: 0.95, veils: 0.03, veil: [40, 0.16] } },
+  sand: { haze: [300, 5600], gusts: 0.36, air: [0.8, 0.65, 0.46], own: 0.8, sun: 0.42, shade: 0.85, round: 0.62, sky: [0.9, 0.35], fall: { down: 3, wind: 130, wide: 0.13, count: 7500, show: 0.95, pale: 0.1, smear: 0.016, flutter: 0.3, rough: 1, solid: 0.95, veils: 0.05, veil: [40, 0.5] } }
 };
 // The mist craft leave behind (spray): from what speed on, all of it at which, how far from the view, on how many craft at
 // most, how many puffs each and how thick.
@@ -150,10 +150,10 @@ const FALL_FRAG = `
   varying vec3 vP; varying float vA; varying vec2 vK;
   void main() {
     if (vK.x > 0.5) {
-      // (a veil: a ragged drift of the haze itself)
+      // (a veil: a ragged drift of the haze itself, gone before the edge of the square it is drawn on)
       float x = vP.x, u = vP.y * 2.0 - 1.0, h = vK.y * 60.0;
       float m = 0.24 * sin(5.0 * x + h + 2.1 * sin(3.1 * u + h * 1.7)) + 0.2 * sin(7.3 * u + h * 2.3 + 1.7 * sin(4.7 * x + h * 0.6));
-      float f = clamp(1.0 - x * x - u * u + m, 0.0, 1.0) * min(1.0, 2.5 * (1.0 - x * x)) * min(1.0, 2.5 * (1.0 - u * u)), b = vA * f * f * (3.0 - 2.0 * f);
+      float f = clamp(1.0 - 1.5 * (x * x + u * u) + m, 0.0, 1.0), b = vA * f * f * (3.0 - 2.0 * f);
       gl_FragColor = vec4(haze * (1.0 - 0.3 * way.w * fract(vK.y * 53.0)) * b, b);
       return;
     }
