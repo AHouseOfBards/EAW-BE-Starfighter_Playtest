@@ -809,7 +809,8 @@ export function eject(k, x = 0.115, y = -0.585, z = -0.125, m = paint(0xc79a1e, 
 export function casting(k, s, outline, { m = s.shell, z = -0.52, deep = 0.05, holes = true, r = 0.0035 } = {}) {
   const hole = (x0, x1) => [[x0, -0.2225], [x1, -0.2225], [x1, -0.0965], [x0, -0.0965]];
   k.at(0, 0, z, () => {
-    k.prism(outline, deep, m, r, { holes: holes ? [hole(-0.2415, -0.0915), hole(-0.0815, 0.0815), hole(0.0915, 0.2415)] : [] });
+    // (the bars between the screens are a centimetre wide: with their edges rounded any more, two holes would meet)
+    k.prism(outline, deep, m, Math.min(r, 0.004), { holes: holes ? [hole(-0.2415, -0.0915), hole(-0.0815, 0.0815), hole(0.0915, 0.2415)] : [] });
     outline.forEach(([x, y], i) => {
       const [a, b] = outline[(i + 1) % outline.length];
       if (Math.hypot(a - x, b - y) > 0.06) k.at((x + a) / 2 * 0.965, (y + b) / 2 + (y + b > -0.3 ? -0.009 : 0.011), 0.0005, () => k.bolt(0.0042, s.steel));

@@ -22,7 +22,7 @@ const hash = (x, y, z) => {
 // The hollow the pilot is in. `rows`, front to back: [z, half its width, top, bottom]. `eyes` are the windows grown in its
 // sides, on both: { t: which row it is at (2.5 is between two), a: how high round (radians), rt, ra: half its size }. Returns
 // `on(t, a, in)`, a place on the wall.
-function hollow(k, rows, wallM, rimM, { lump = 0.02, size = 6, eyes = [], n = 80, per = 10 } = {}) {
+function hollow(k, rows, wallM, rimM, { lump = 0.02, size = 6, eyes = [], n = 80, per = 10, veinM = null } = {}) {
   const last = rows.length - 1,
     cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t),
     row = t => {
@@ -66,6 +66,25 @@ function hollow(k, rows, wallM, rimM, { lump = 0.02, size = 6, eyes = [], n = 80
   loft(k, R, wallM, { inside: true, skip: seen });
   for (let j = 0; j < N; j++) for (let i = 0; i < n; i++) if (seen(j, i)) k.pane(R[j][i], R[j][(i + 1) % n], R[j + 1][(i + 1) % n], R[j + 1][i]);
   k.pane(...R[0]);
+  // the skin of a window is alive too: veins come in from its edge and thin out before they are in the pilot's way
+  const c0 = R[0].reduce((a, p) => a.map((v, q) => v + p[q] / n), [0, 0, 0]),
+    vein = (p, c, len, r, seed) => {
+      const at = f => p.map((v, q) => v + (c[q] - v) * f + (q < 2 ? 0.022 * hash(seed, q + f * 3, 5) * Math.sin(f * 9) : 0));
+      limb(k, [0, 0.35, 0.7, 1].map(f => at(f * len)), [r, r * 0.6, r * 0.4, r * 0.15], veinM || rimM, { seg: 6, steps: 3, to: [0, 0, 0] });
+      const f = at(len * 0.45);
+      limb(k, [f, f.map((v, q) => v + (c[q] - v) * len * 0.35 + (q < 2 ? 0.05 * hash(seed, q, 11) : 0))], [r * 0.5, r * 0.12], veinM || rimM, { seg: 6, steps: 3, to: [0, 0, 0] });
+    };
+  for (let i = 0; i < 11; i++) {
+    const p = R[0][Math.floor(((-0.02 + (i / 10) * 1.04) / 2) * n + n) % n];
+    vein([p[0], p[1], p[2] + 0.004], c0, 0.26 + 0.12 * Math.abs(hash(i, 2, 9)), 0.0075, i);
+  }
+  for (const e of eyes) k.both(q => {
+    const c = m(q, on(e.t, e.a, 0));
+    for (let i = 0; i < 5; i++) {
+      const b = i * 1.26 + 0.5 * e.t;
+      vein(m(q, on(e.t + Math.cos(b) * e.rt, e.a + Math.sin(b) * e.ra, 0.01)), c, 0.5 + 0.35 * Math.abs(hash(i, 4, e.a * 9)), 0.007, i + 20);
+    }
+  });
   const back = R[N],
     mid = [0, 1, 2].map(q => back.reduce((a, p) => a + p[q] / n, 0));
   for (let i = 0; i < n; i++) wall(k, [back[i], back[(i + 1) % n], mid, mid], wallM, [mid[0], mid[1], mid[2] - 1]);
@@ -81,12 +100,12 @@ function hollow(k, rows, wallM, rimM, { lump = 0.02, size = 6, eyes = [], n = 80
 }
 
 // The shelf the ship's sight lies in: three pits in one swell of flesh, its brow, and what hangs down under it.
-function brood(k, s, { top, sag, front, lipR = 0.013 }) {
+function brood(k, s, { top, sag, front, lipR = 0.0115 }) {
   const X = Array.from({ length: 25 }, (_, i) => -0.72 + i * 0.06),
-    high = x => -0.0765 - 0.02 * (x / 0.3) ** 2 * (Math.abs(x) < 0.3 ? 1 : 0) - (Math.abs(x) < 0.3 ? 0 : 0.02 - Math.min(0.03, (Math.abs(x) - 0.3) * 0.09)) - 0.004 * Math.abs(lumps([x * 14, 3, 1])),
+    high = x => -0.0755 - 0.012 * (x / 0.3) ** 2 * (Math.abs(x) < 0.3 ? 1 : 0) - (Math.abs(x) < 0.3 ? 0 : 0.012 - Math.min(0.022, (Math.abs(x) - 0.3) * 0.09)) - 0.004 * Math.abs(lumps([x * 14, 3, 1])),
     row = f => X.map(x => { const u = x * (1 - f * (1 - front.w / 0.72)); return [u, high(x) + (front.y - high(x)) * f + 0.012 * lumps([x * 9, f * 5, 7]) * Math.sin(f * Math.PI), -0.5 + (front.z + 0.5) * f + 0.03 * (x / 0.72) ** 2 * (1 - f)]; });
   loft(k, [0, 0.12, 0.3, 0.55, 0.8, 1].map(row), top, { closed: false });
-  limb(k, X.filter((_, i) => i % 2 === 0).map(x => [x, high(x) - 0.011, -0.503 + 0.03 * (x / 0.72) ** 2]), X.filter((_, i) => i % 2 === 0).map(x => lipR * (0.8 + 0.35 * Math.abs(lumps([x * 11, 1, 2])))), sag, { seg: 10, steps: 4, flat: 0.8, to: [0, 3, 0] });
+  limb(k, X.filter((_, i) => i % 2 === 0).map(x => [x, high(x) - 0.006, -0.503 + 0.03 * (x / 0.72) ** 2]), X.filter((_, i) => i % 2 === 0).map(x => lipR * (0.8 + 0.35 * Math.abs(lumps([x * 11, 1, 2])))), sag, { seg: 10, steps: 4, flat: 0.8, to: [0, 3, 0] });
   // round the pits: the plate they are let into, uneven all the way about
   const N = 46,
     line = Array.from({ length: N }, (_, i) => {
@@ -95,11 +114,11 @@ function brood(k, s, { top, sag, front, lipR = 0.013 }) {
         d = Math.sin(a);
       return [0.315 * Math.sign(c) * Math.abs(c) ** 0.42 * (1 + 0.02 * lumps([c * 4, d * 4, 5])), Math.max(-0.262, Math.min(-0.0845, -0.171 + 0.0905 * Math.sign(d) * Math.abs(d) ** 0.36 * (d < 0 ? 1 + 0.12 * lumps([c * 5, 2, 8]) : 1)))];
     });
-  k.at(0, 0, -0.52, () => k.prism(line, 0.05, top, 0.006, { holes: [[-0.2415, -0.0915], [-0.0815, 0.0815], [0.0915, 0.2415]].map(([a, b]) => [[a, -0.2225], [b, -0.2225], [b, -0.0965], [a, -0.0965]]) }));
+  k.at(0, 0, -0.52, () => k.prism(line, 0.05, top, 0.004, { holes: [[-0.2415, -0.0915], [-0.0815, 0.0815], [0.0915, 0.2415]].map(([a, b]) => [[a, -0.2225], [b, -0.2225], [b, -0.0965], [a, -0.0965]]) }));
   screens(k, s, [[-0.163, -0.1625, -0.538, 0.13, 0], [0, -0.1625, -0.547, 0, 1], [0.163, -0.1625, -0.538, -0.13, 2]], { bolts: false, m: s.dark, deep: 0.02 });
   for (const [a, b] of [[-0.2415, -0.0915], [-0.0815, 0.0815], [0.0915, 0.2415]]) {
-    const q = [[a, -0.2225], [(a + b) / 2, -0.2255], [b, -0.2225], [b + 0.002, -0.16], [b, -0.0965], [(a + b) / 2, -0.0935], [a, -0.0965], [a - 0.002, -0.16], [a, -0.2225]].map(([x, y]) => [x, y, -0.4955]);
-    limb(k, q, [0.006, 0.0045, 0.006, 0.0045, 0.0055, 0.0035, 0.0055, 0.0045, 0.006], sag, { seg: 8, steps: 4, close: false, flat: 0.8, to: [0, 0, 9] });
+    const q = [[a, -0.2225], [(a + b) / 2, -0.2255], [b, -0.2225], [b + 0.002, -0.16], [b, -0.0965], [(a + b) / 2, -0.0935], [a, -0.0965], [a - 0.002, -0.16], [a, -0.2225]].map(([x, y]) => [x + Math.sign(x - (a + b) / 2) * 0.004, y + (y > -0.16 ? 0.003 : -0.003), -0.512]);
+    limb(k, q, [0.005, 0.004, 0.0045, 0.0038, 0.0045, 0.0032, 0.0045, 0.0038, 0.005], sag, { seg: 8, steps: 4, close: false, flat: 0.8, to: [0, 0, 9] });
   }
   // what is under it: a dark throat, and cords that hang into it
   wall(k, [[-0.6, -0.12, -0.6], [0.6, -0.12, -0.6], [0.5, -0.8, -0.72], [-0.5, -0.8, -0.72]], s.tub, [0, 0, 9]);
