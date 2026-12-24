@@ -2007,15 +2007,18 @@ export const SF_SOURCES = {
         }
       ]
     ],
-    // hitFlashes: the light where such a shot lands, by the mod's own hit effect, which plays with it
+    // hitFlashes: the light where such a shot lands, by the model file of the mod's own hit effect (not the
+    // effect's name: a hit knows only the file), which plays with it. `sound`: where the mod gives such a hit none.
+    // `burst`: a torpedo's, far more than a flash (sffx.js burst): its size, secs and the color it cools to
     hitFlashes: [
-      [/EXPLOSION_MAC/i, { size: 300, secs: 0.6, color: [1, 0.7, 0.3] }],
-      [/NUKE|EM_EXPLODE/i, { size: 700, secs: 0.9, color: [0.8, 0.85, 1] }],
-      [/COVIE_TORPEDO/i, { size: 190, secs: 0.55, color: [0.7, 0.35, 1] }],
-      [/COVIE_PLASMA/i, { size: 80, secs: 0.3, color: [0.5, 0.35, 1] }],
-      [/DAMAGE_SPACE_COVIE/i, { size: 60, secs: 0.16, color: [0.65, 0.4, 1] }],
-      [/EXPLOSION_MISSILE|EXPLOSION_LAND/i, { size: 80, secs: 0.3, color: [1, 0.62, 0.25] }],
-      [/UNSC_BULLET|SMALL_DAMAGE/i, { size: 12, secs: 0.16, color: [1, 0.62, 0.26], sparks: 24 }]
+      [/DAMAGE_MAC/i, { size: 300, secs: 0.6, color: [1, 0.7, 0.3] }],
+      [/NUKE|BIDENT/i, { size: 700, secs: 0.9, color: [0.8, 0.85, 1] }],
+      [/PLASMAPROJECTILETORPEDO/i, { color: [0.78, 0.42, 1], sound: 'SFX_Plasma_Beam_Death', burst: { size: 130, secs: 1.3, cool: [0.3, 0.06, 0.62] } }],
+      [/COVN_PLASMA_CANNON/i, { size: 80, secs: 0.3, color: [0.5, 0.35, 1] }],
+      [/DAMAGE_SMALL_COVIE/i, { size: 60, secs: 0.16, color: [0.65, 0.4, 1] }],
+      [/MISSILE_DEATH/i, { size: 130, secs: 0.45, color: [1, 0.62, 0.25], sparks: 110 }],
+      [/EXPLOSION_SMALL01/i, { size: 100, secs: 0.35, color: [1, 0.62, 0.25], sparks: 70, sound: 'SFX_UNSC_MISSILE_Detonation' }],
+      [/UNSC_BULLET/i, { size: 12, secs: 0.16, color: [1, 0.62, 0.26], sparks: 24 }]
     ],
     speedScale: 0.4,
     modelMetres: 2,

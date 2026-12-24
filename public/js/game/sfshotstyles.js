@@ -12,6 +12,7 @@
 // shots one by one (each stands for a burst) shows `rounds` of them to a shot, `apart` units behind each other and up to
 // `stray` off its line. Those are only seen: the one in front is the shot.
 // A style's `EMPIRE` (or another side's name) takes its place for that side's shots.
+import { meshHitNormal, solidOf } from './collmesh.js';
 import { SF_SOURCES, sfSource } from './sffactions.js';
 
 const TRAIL_POINTS = 22;
@@ -25,6 +26,11 @@ const BURSTS = 900,
   LEAST_WIDE = 0.0026,
   LEAST_LONG = 0.013;
 const SPARKS = 5;
+// the least time (s) between two sounds of the same kind of hit
+const SOUND_GAP = 0.15;
+// a hit's shot is looked for within this of it, and its hull this far either way along the shot's path
+const SHOT_NEAR = 120,
+  HULL_LOOK = 70;
 // further from the camera than this a trail is drawn from every other of its points
 const TRAIL_FAR = 5000;
 // each piece of a trail reaches this much past its ends, over the next piece's faded tip
@@ -174,7 +180,57 @@ export class ShotStyles {
   hit(file, x, y, z) {
     if (!this.hits || !file) return;
     const look = this.hits.find(([re]) => re.test(file))?.[1];
-    if (look) this.flash(x, y, z, look);
+    if (!look) return;
+    if (look.sound && !(this.clock - look.heard >= 0 && this.clock - look.heard < SOUND_GAP)) {
+      look.heard = this.clock;
+      this.world?.audio?.play?.(look.sound, x, y, undefined, z);
+    }
+    if (look.burst && this.threads?.fx) this.threads.fx.burst(x, y, z || 0, look, this.hullAt(x, y, z || 0));
+    else this.flash(x, y, z, look);
+  }
+
+  // The ship whose hull a shot struck at (x, y, z): the unit, the place on its solid mesh and the way the hull faces
+  // there, against the shot, both in the model's own space. The shot is the one whose trail ends nearest: a hit does
+  // not say. Null where there is none, or no hull on its way there.
+  hullAt(x, y, z) {
+    let shot = null,
+      least = SHOT_NEAR;
+    for (const t of this.trails) {
+      const far = Math.hypot(t.x - x, t.y - y, t.z - z);
+      if (far < least && t.p.speed > 0) [least, shot] = [far, t.p];
+    }
+    if (!shot) return null;
+    const vx = (shot.vx / shot.speed) * HULL_LOOK,
+      vy = (shot.vy / shot.speed) * HULL_LOOK,
+      vz = (shot.vz / shot.speed) * HULL_LOOK;
+    let best = 2,
+      out = null;
+    for (const u of this.world?.units || []) {
+      if (u.dead || u.isFighter || u.isSquad || !u.obj || !u.rawModel) continue;
+      const reach = Math.max(u.hitRadius || 0, u.hitA || 0, u.hitB || 0) + HULL_LOOK;
+      if (Math.abs(u.x - x) > reach || Math.abs(u.y - y) > reach) continue;
+      const mesh = solidOf(u.rawModel),
+        e = u.obj.matrix?.elements;
+      if (!mesh || !e) continue;
+      // (into the model's space: its matrix is a turn and one scale)
+      const k = 1 / (e[0] * e[0] + e[1] * e[1] + e[2] * e[2] || 1),
+        ox = x - vx - e[12],
+        oy = y - vy - e[13],
+        oz = z - vz - e[14],
+        own = (i, a, b, c) => (e[i] * a + e[i + 1] * b + e[i + 2] * c) * k,
+        px = own(0, ox, oy, oz),
+        py = own(4, ox, oy, oz),
+        pz = own(8, ox, oy, oz),
+        dx = own(0, vx, vy, vz) * 2,
+        dy = own(4, vx, vy, vz) * 2,
+        dz = own(8, vx, vy, vz) * 2,
+        n = { x: 0, y: 0, z: 0 },
+        t = meshHitNormal(mesh, px, py, pz, dx, dy, dz, n);
+      if (t < 0 || t >= best) continue;
+      best = t;
+      out = { u, at: [px + dx * t, py + dy * t, pz + dz * t], n: [n.x, n.y, n.z] };
+    }
+    return out;
   }
 
   // Ends a frame: the trails and flashes. `stamp` marks the shots drawn this frame: a trail whose shot is not among them
