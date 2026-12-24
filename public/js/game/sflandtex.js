@@ -1,5 +1,5 @@
-// The ground's pictures that a mod keeps at one size only, with no smaller copies. The land game's ground (terrain.js)
-// draws those as plain grey, as its pictures are 512 across and it only looks for that size: here they are made.
+// The ground's pictures that the land game's ground (terrain.js) draws as plain grey: ones a mod keeps at one size only,
+// as it looks for a copy 512 across, and ones packed as DXT3, which it does not read. Here they are made.
 import * as THREE from 'three';
 import { loadDDS } from '../dds.js';
 import { decodeDXT } from '../ddsdecode.js';
@@ -13,18 +13,21 @@ const breath = () => new Promise(done => setTimeout(done));
 // The picture at `size` across and all its smaller copies, as DXT5 blocks; null for one the ground could read by itself.
 export function smaller(dds, size) {
   if (!dds?.compressed || dds.width !== dds.height || dds.width & (dds.width - 1)) return null;
-  const kind = dds.format === THREE.RGBA_S3TC_DXT1_Format ? 1 : dds.format === THREE.RGBA_S3TC_DXT5_Format ? 5 : 0,
-    last = dds.mipmaps[dds.mipmaps.length - 1];
-  if (!kind || !last || last.width <= size) return null;
+  const kind = { [THREE.RGBA_S3TC_DXT1_Format]: 1, [THREE.RGBA_S3TC_DXT3_Format]: 3, [THREE.RGBA_S3TC_DXT5_Format]: 5 }[dds.format],
+    big = dds.mipmaps.filter(m => m.width >= size),
+    last = big[big.length - 1] || dds.mipmaps[0];
+  if (!kind || !last || (kind !== 3 && last.width <= size)) return null;
+  // (a picture under `size` is repeated, dot by dot)
   const w = last.width,
-    k = w / size,
+    apart = w / size,
+    k = Math.max(1, apart),
     from = decodeDXT(last.data, w, w, kind),
     to = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++)
       for (let c = 0; c < 4; c++) {
         let sum = 0;
-        for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) sum += from[((y * k + j) * w + x * k + i) * 4 + c];
+        for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) sum += from[((Math.floor(y * apart) + j) * w + Math.floor(x * apart) + i) * 4 + c];
         to[(y * size + x) * 4 + c] = Math.round(sum / (k * k));
       }
   const top = encodeDXT(to, size, size, 5);

@@ -63,6 +63,17 @@ assert.equal(MAPS.length, 7, 'every map of the base game, a city among them');
   made.forEach((d, k) => assert.equal(d.length, Math.max(1, (512 >> k) >> 2) ** 2 * 16));
   for (const k of [0, 9]) decodeDXT(made[k], Math.max(4, 512 >> k), Math.max(4, 512 >> k), 5).slice(0, 3).forEach((v, c) => assert.ok(Math.abs(v - rgba[c]) < 9, 'in its own colour'));
   assert.equal(smaller({ ...one, mipmaps: [one.mipmaps[0], { data: new Uint8Array(0), width: 512, height: 512 }] }, 512), null, 'one that has them is left alone');
+  // DXT3, which the ground does not read, with its smaller copies or without, and under the ground's size
+  const three = w => {
+    const d = encodeDXT(rgba.subarray(0, w * w * 4), w, w, 5);
+    for (let i = 0; i < d.length; i += 16) d.fill(255, i, i + 8);
+    return { data: d, width: w, height: w };
+  };
+  for (const sizes of [[1024, 512, 256], [1024], [512, 256], [256, 128]]) {
+    const got = smaller({ ...one, format: THREE.RGBA_S3TC_DXT3_Format, width: sizes[0], height: sizes[0], mipmaps: sizes.map(three) }, 512);
+    assert.equal(got?.length, 10, `DXT3 at ${sizes}`);
+    decodeDXT(got[0], 512, 512, 5).slice(0, 3).forEach((v, c) => assert.ok(Math.abs(v - rgba[c]) < 9, 'in its own colour'));
+  }
 }
 
 const STEP = 1 / 30,
@@ -112,7 +123,11 @@ for (const file of MAPS) {
       z1 = land.surfaceAt(x1, y1) - 0.01 - rnd() * 10,
       t = land.hitGround(x, y, z, x1, y1, z1);
     assert.ok(t >= 0, `${file}: a step goes through the ground at ${x | 0}, ${y | 0}`);
-    assert.ok(Math.abs(z + (z1 - z) * t - land.surfaceAt(x + (x1 - x) * t, y + (y1 - y) * t)) < 0.1, `${file}: and stops on it`);
+    // (at the side of a floor, anywhere up it)
+    const X = x + (x1 - x) * t,
+      Y = y + (y1 - y) * t,
+      side = Math.max(...[-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => Math.abs(land.deckAt(X + i * 0.2, Y + j * 0.2) - land.deckAt(X, Y)))));
+    assert.ok(Math.abs(z + (z1 - z) * t - land.surfaceAt(X, Y)) < 0.1 + side, `${file}: and stops on it`);
   }
 }
 
@@ -158,7 +173,7 @@ for (const file of MAPS.filter(m => !cityOf(m)))
     const base = new Set(land.base.map(b => b.x + ' ' + b.y));
     for (const t of land.things.list) {
       if (!t.shape || !footOf(t.shape).at.length) continue;
-      const { gap } = fitOf(land, t.shape, t.m);
+      const { gap } = fitOf(land, t.shape, t.m, land.water !== null && t.wide < 150 ? land.water - 2 : -Infinity);
       assert.ok(gap < (base.has(t.x + ' ' + t.y) ? 2.5 : 1), `${file}: ${t.type.name} hangs ${gap.toFixed(1)} over the ground at ${t.x | 0}, ${t.y | 0}`);
     }
     seated(land, file);
@@ -227,6 +242,7 @@ for (const file of MAPS.filter(m => !cityOf(m)))
   // (what is along the foot of the houses has a wall close behind it, and reaches no further into the street than a lamp)
   const fronts = placesOf(land, [], [], 'barrier').filter(o => /^(shop|arcade|doorway|sign|canopy)$/.test(o.kind));
   assert.ok(fronts.length > 2000, 'the houses have doors and windows on the street');
+  assert.equal(land.footings.length + land.stores.length, 0, 'no slab, sandbag or crate of open ground on its streets');
   for (const o of fronts) {
     const z = land.heightAt(o.x, o.y) + o.up + 1.5,
       met = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => land.things.hit(o.x + a * 16, o.y + b * 16, z, o.x - a * 16, o.y - b * 16, z) >= 0);

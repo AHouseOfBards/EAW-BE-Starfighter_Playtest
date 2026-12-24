@@ -36,15 +36,24 @@ function onLand(land) {
   const n = { x: 0, y: 0, z: 1 };
   return function (i, x, y, w, h, angle) {
     land.normalAt(x, y, n);
-    const z = land.heightAt(x, y);
+    const bare = land.heightAt(x, y),
+      deck = land.deckAt(x, y),
+      z = bare + deck;
     // (it is flat, the ground is not: laid over the highest of what it covers, and smaller where that would show)
     let k = 1,
       up = 0;
     for (; ; k *= 0.7) {
       up = 0;
       const r = (Math.max(w, h) * k) / 4;
-      for (let gx = -2; gx < 3; gx++) for (let gy = -2; gy < 3; gy++) up = Math.max(up, land.heightAt(x + gx * r, y + gy * r) - z + (n.x * gx * r + n.y * gy * r) / n.z);
+      for (let gx = -2; gx < 3; gx++) for (let gy = -2; gy < 3; gy++) up = Math.max(up, land.heightAt(x + gx * r, y + gy * r) - bare + (n.x * gx * r + n.y * gy * r) / n.z);
       if (up < 2.2 || k < 0.3) break;
+    }
+    // (on one of the base's floors it stays, or nearly, within its edge)
+    for (; deck && k > 0.5; k *= 0.85) {
+      const r = Math.max(w, h) * k * 0.35;
+      let out = false;
+      for (let a = 0; a < 6.2; a += 0.785) out ||= !land.deckAt(x + r * Math.cos(a), y + r * Math.sin(a));
+      if (!out) break;
     }
     this.up.set(n.x, n.y, n.z);
     this.q.setFromUnitVectors(this.Z, this.up).multiply(this.qz.setFromAxisAngle(this.Z, angle));
@@ -322,7 +331,7 @@ export class LandDress {
       for (const c of this.life.list) {
         const on = near2(c, NEAR.move);
         c.holder.visible = on;
-        if (on) c.holder.position.z = this.land.heightAt(c.x, c.y) + c.lift;
+        if (on) c.holder.position.z = this.land.groundAt(c.x, c.y) + c.lift;
       }
     }
     if (now > (this.look || 0)) {

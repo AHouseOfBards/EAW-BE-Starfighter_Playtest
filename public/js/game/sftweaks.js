@@ -40,7 +40,7 @@ export const SF_TWEAKS = {
       ]
     },
     {
-      title: 'In flight',
+      title: 'In battle',
       settings: [
         {
           id: 'IDC_TWEAK_SF_MINIMAP',
@@ -85,12 +85,10 @@ export const SF_TWEAKS = {
           show: value => (value ? 'On' : 'Off'),
           get: () => SF_PREFS.water,
           set: value => setSfPref('water', value)
-        }
+        },
+        // (the page is full with this one: test-land-sky.mjs measures it)
+        { id: 'IDC_TWEAK_SPACE_BATTLEFRONT', input: 'optSpaceBattlefront', label: 'Squadron piloting in regular space battles' }
       ]
-    },
-    {
-      title: 'Space battles',
-      settings: [{ id: 'IDC_TWEAK_SPACE_BATTLEFRONT', input: 'optSpaceBattlefront', label: 'Squadron piloting' }]
     }
   ]
 };
