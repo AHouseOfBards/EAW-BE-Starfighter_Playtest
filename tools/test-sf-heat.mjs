@@ -2,6 +2,7 @@
 // to 6 seconds (hero craft a little longer), short bursts do not, letting go in time is quicker than overheating, and
 // torpedoes make no heat. A linked pair heats them no faster than one gun, and a rested AI pilot never overheats them.
 import assert from 'node:assert/strict';
+import { linkedMuzzles } from '../public/js/game/sfguns.js';
 import { HEAT, gunHeat, gunsLocked, gunsRest, heatOf, heatShot, lockGuns } from '../public/js/game/sfheat.js';
 
 const STEP = 1 / 30,
@@ -89,4 +90,14 @@ assert.ok(gunHeat(craft('X-Wing'), ION).hold < gunHeat(craft('X-Wing'), LASER).h
   assert.equal(heatShot(w, ship, LASER), false);
 }
 console.log(report.join('\n'));
+// a linked pair is one gun of each side, corner to corner, in whatever order the model lists its four
+{
+  const at = (y, z) => ({ x: 9, y, z }),
+    row = [at(4.9, 1.9), at(4.9, -1.9), at(-4.9, -1.9), at(-4.9, 1.9)];
+  for (const ms of [row, [row[0], row[1], row[3], row[2]], [row[0], row[2], row[1], row[3]]]) {
+    const [a, b, c, d] = linkedMuzzles(ms);
+    assert.ok(a.y * b.y < 0 && c.y * d.y < 0 && a.z * b.z < 0 && c.z * d.z < 0);
+    assert.equal(new Set([a, b, c, d]).size, 4);
+  }
+}
 console.log('sf heat: ok');

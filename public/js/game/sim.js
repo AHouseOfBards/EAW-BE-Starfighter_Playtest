@@ -3266,8 +3266,10 @@ export class World {
 
   // The arrival vulnerability (see elevatedVulnerability): a DEFENSE modifier in stacking category 0 for the
   // configured time from the moment the unit is brought in. A player holding a Battlefield_Modifier_Ability with
-  // Disable_Reinforcement_Vulnerability (FoC Enhanced Deployment) is spared.
+  // Disable_Reinforcement_Vulnerability (FoC Enhanced Deployment) is spared. The Starfighter modes have none: there the
+  // mode brings the ships in, and one torpedo at an arriving frigate would destroy it.
   elevateVulnerability(e) {
+    if (this.starfighterMode) return;
     const { duration, factor } = elevatedVulnerability(false);
     if (!(duration > 0) || !factor || this.reinforcementVulnerabilityOff(e.player)) return;
     const until = this.time + duration;

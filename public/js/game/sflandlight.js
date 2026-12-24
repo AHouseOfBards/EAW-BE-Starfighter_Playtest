@@ -5,6 +5,7 @@
 // about its foot is a little darker, as less of the sky is seen from there.
 import * as THREE from 'three';
 import { lighting } from '../model.js';
+import { isMade } from './sflandthings.js';
 
 const lum = c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
 // `c` as light of brightness 1, `much` of it in its own colour. (a nearly black one has no colour to speak of)
@@ -71,7 +72,8 @@ export function footShade(land) {
       dim(t.x, t.y, 1, 1, 1, 0, Math.min(9, 3 + t.tall * 0.05), 0.45);
       dim(t.x, t.y, 0, 0, 1, 0, Math.max(8, Math.min(70, t.wide * 0.55)), 0.2);
     } else if (LOW.test(name)) dim(t.x, t.y, 0, 0, 1, 0, Math.max(6, Math.min(26, t.wide * 0.6)), 0.14);
-    else if (b && t.tall > 2) {
+    // (what is made has a picture of its own shade: sflandfloor.js)
+    else if (b && t.tall > 2 && !isMade(t)) {
       const m = t.m,
         l = Math.hypot(m[0], m[1]) || 1,
         w = Math.hypot(m[4], m[5]) || 1,

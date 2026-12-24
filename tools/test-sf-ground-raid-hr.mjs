@@ -88,15 +88,19 @@ for (const file of MAPS)
       assert.ok(Math.hypot(b.x - D.x, b.y - D.y) > D.r + 60, `${where}: no other building stands in the shield`);
       if (land.water !== null) assert.ok(land.heightAt(b.x, b.y) > land.water + 2, `${where}: nor in water`);
     }
+    // sandbags and crates stand round what is built, not in it
+    const stores = new Set(land.stores.map(o => o.x + ' ' + o.y));
+    assert.ok(stores.size > 3, `${where}: stores about the base`);
+    for (const o of land.stores) for (const f of land.footings) assert.ok(Math.abs((o.x - f.x) * f.c + (o.y - f.y) * f.s) > f.hu || Math.abs((o.y - f.y) * f.c - (o.x - f.x) * f.s) > f.hv, `${where}: ${o.type.name} stands in what is built`);
     const parts = new Set(land.base.map(b => b.x + ' ' + b.y));
     for (const t of land.things.list) {
       if (!t.shape || !footOf(t.shape).at.length) continue;
-      const { gap } = fitOf(land, t.shape, t.m);
+      const { gap } = fitOf(land, t.shape, t.m, land.water !== null && t.wide < 150 ? land.water - 2 : -Infinity);
       // (as its model has it on a floor: a Pelican's nose is over its gear)
       const own = parts.has(t.x + ' ' + t.y) ? footOf(t.shape).at.reduce((m, z, i) => (i % 3 === 2 ? Math.max(m, z * t.scale) : m), 0) : 0;
       assert.ok(gap < (own ? own + 1 : 1), `${where}: ${t.type.name} hangs ${gap.toFixed(1)} over the ground at ${t.x | 0}, ${t.y | 0}`);
       // (nothing grows into a building)
-      if (!parts.has(t.x + ' ' + t.y)) for (const s of land.standing) assert.ok(Math.hypot(t.x - s.x, t.y - s.y) > RAID.stages[s.stage].level, `${where}: ${t.type.name} stands in ${s.type.name}`);
+      if (!parts.has(t.x + ' ' + t.y) && !stores.has(t.x + ' ' + t.y)) for (const s of land.standing) assert.ok(Math.hypot(t.x - s.x, t.y - s.y) > RAID.stages[s.stage].level, `${where}: ${t.type.name} stands in ${s.type.name}`);
     }
     for (const s of land.standing) {
       const k = s.type.num('Scale_Factor', 1),
@@ -157,6 +161,10 @@ for (const sides of [['Rebel', 'Empire'], ['Empire', 'Rebel']]) {
     const before = land.things.solid.length;
     for (const u of [...st.ground[stage]]) {
       u.invulnerable = false;
+      // (plasma does energy damage as well: it goes to the hull, not to some power of the building's)
+      const hull = u.health;
+      w.applyDamage(u, 10, { damageType: 'Damage_Default', proj: db.type('Proj_Covie_Fighter_Plasma_Cannon') });
+      assert.ok(u.health < hull, `plasma hurts ${u.type.name}`);
       w.kill(u, null);
     }
     tendBase(w);

@@ -11,6 +11,8 @@ import { arrivalBlack } from './sflandraid.js';
 import { LandKick, kickHits } from './sflandkick.js';
 import { LandShadows, SunShadows } from './sflandshadow.js';
 import { LandDress } from './sflanddress.js';
+import { layFloors, shadeThings } from './sflandfloor.js';
+import { isMade } from './sflandthings.js';
 import { isTower } from './sflandcity.js';
 import { LandFight } from './sflandfight.js';
 import { landWater } from './sflandwater.js';
@@ -512,6 +514,7 @@ export async function layLandView(renderer, world) {
   if (water?.userData.mirror) look.soak(land.water);
   const dress = new LandDress(renderer, world, land, root);
   await dress.ready();
+  root.add(await layFloors(land), shadeThings(land, land.city ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y)));
   const showy = await inFlower(land.things.list),
     props = await propsOf(land, leaves, under);
   root.add(props);

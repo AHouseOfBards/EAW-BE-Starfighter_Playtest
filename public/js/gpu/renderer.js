@@ -545,6 +545,29 @@ export class GPURenderer {
   initTexture(t) {
     this.sent(t);
   }
+  // Rows `from` to `to` of a plain picture (a DataTexture of bytes): a large one can go to the card over several frames.
+  // Its last rows finish it.
+  initRows(t, from, to) {
+    const e = this.textureEntry(t);
+    if (e.version === t.version) return;
+    this.upload(t, e, '2d', [from, to]);
+    if (to >= t.image.height) e.version = t.version;
+  }
+  // The same for a mesh: its vertices `from` to `to`, and with the last of them its indices. It must not be drawn before.
+  initVertices(mesh, from, to) {
+    const m = mesh.material,
+      S = this.stateOf(m);
+    if (!S.fam) return;
+    const pipe = this.pipeline(S, m, false, m.side, mesh.matrixWorld.determinant() < 0, this.targetOf(null)),
+      count = mesh.geometry.attributes.position.count;
+    this.part = [from, Math.min(to, count)];
+    try {
+      this.geometryOf(pipe, mesh.geometry);
+    } finally {
+      this.part = null;
+    }
+    if (to >= count && mesh.geometry.index) this.indexBuffer(mesh.geometry.index, mesh.geometry);
+  }
   compile(scene, camera) {
     const T = this.targetOf(null);
     this.rev = this.revZ && camera?.isPerspectiveCamera === true;
@@ -623,6 +646,8 @@ export class GPURenderer {
 
   trackGeoOwner(mapName, key, geo, recordField) {
     if (!key || !geo) return;
+    // (on record already, as at every draw but its first: a list many share is long to walk. dropGeometry forgets both)
+    if (this.geoKeys?.get(geo)?.[recordField].has(key)) return;
     const owners = (this[mapName] ||= new WeakMap());
     let set = owners.get(key);
     if (!set) owners.set(key, (set = new Set()));
@@ -1958,10 +1983,12 @@ export class GPURenderer {
         rows = Math.max(1, count);
       // A geometry rewritten every frame (the draped selection rings and highlight marks) marks the vertices it
       // changed with update ranges: only those rows are interleaved and sent again, not the whole buffer.
-      const span = g && g.data && g.data.length === rows * stride ? changedRows(names, attrs, g, count) : null,
-        lo = span ? span[0] : 0,
-        hi = span ? span[1] : count,
-        data = span ? g.data : new Float32Array(rows * stride);
+      // (`part`: sent some rows at a time, by initVertices)
+      const part = this.part,
+        span = !part && g && g.data && g.data.length === rows * stride ? changedRows(names, attrs, g, count) : null,
+        lo = part ? part[0] : span ? span[0] : 0,
+        hi = part ? part[1] : span ? span[1] : count,
+        data = span || (part && g?.data) ? g.data : new Float32Array(rows * stride);
       let at = 0;
       for (let ni = 0; ni < names.length; ni++) {
         const [n, k] = names[ni],
@@ -1989,7 +2016,8 @@ export class GPURenderer {
         else if (k === 4) for (let i = lo; i < hi; i++) data[i * stride + at + 3] = 1;
         at += k;
       }
-      if (span) {
+      if (part && !g) byKey.set(lay, (g = { buffer: this.device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST }), data }));
+      if (span || part) {
         if (hi > lo) this.device.queue.writeBuffer(g.buffer, lo * stride * 4, data, lo * stride, (hi - lo) * stride);
       } else if (g && g.buffer.size >= data.byteLength) this.device.queue.writeBuffer(g.buffer, 0, data);
       else {
@@ -1998,6 +2026,7 @@ export class GPURenderer {
         this.device.queue.writeBuffer(g.buffer, 0, data);
         byKey.set(lay, g);
       }
+      if (part && hi < count) return g.buffer;
       g.sig = sig;
       // the interleaved copy is kept only for geometry that is rewritten, so static models hold no second copy
       g.data = names.some(([n]) => attrs[n] && attrs[n].usage === THREE.DynamicDrawUsage) ? data : null;
@@ -2156,12 +2185,7 @@ export class GPURenderer {
     if (e && e.rt) return e;
     if (t.isRenderTargetTexture)
       return { view: kind === 'unfilterable-float' ? this.empty['unfilterable-float'] : this.empty[dim], gen: 0, id: 0, levels: 1 };
-    if (!e) {
-      e = { id: attrId(t), gen: 0, version: 0, view: null, tex: null, levels: 1, w: 0, h: 0, fmt: '' };
-      this.textures.set(t, e);
-      if (typeof t.addEventListener === 'function')
-        t.addEventListener('dispose', (this.onTextureDispose ||= ev => this.dropTexture(ev.target)));
-    }
+    if (!e) e = this.textureEntry(t);
     if (t.version > 0 && e.version !== t.version) {
       try {
         this.upload(t, e, dim);
@@ -2175,7 +2199,19 @@ export class GPURenderer {
     return e;
   }
 
-  upload(t, e, dim) {
+  textureEntry(t) {
+    let e = this.textures.get(t);
+    if (!e) {
+      e = { id: attrId(t), gen: 0, version: 0, view: null, tex: null, levels: 1, w: 0, h: 0, fmt: '' };
+      this.textures.set(t, e);
+      if (typeof t.addEventListener === 'function')
+        t.addEventListener('dispose', (this.onTextureDispose ||= ev => this.dropTexture(ev.target)));
+    }
+    return e;
+  }
+
+  // `part`: only these rows of it (initRows)
+  upload(t, e, dim, part = null) {
     const d = this.device,
       q = d.queue;
     const FMT = {
@@ -2301,7 +2337,12 @@ export class GPURenderer {
       // gen is unique over every texture allocation so cached pass bind groups never alias a destroyed view
       e.gen = this.texGen = (this.texGen || 0) + 1;
     }
-    for (const x of writes)
+    if (part) {
+      const x = writes[0],
+        [from, to] = [part[0], Math.min(part[1], x.rows)];
+      q.writeTexture({ texture: e.tex, origin: [0, from] }, x.data.subarray(from * x.bytesPerRow, to * x.bytesPerRow), { bytesPerRow: x.bytesPerRow, rowsPerImage: to - from }, [x.size[0], to - from]);
+      if (to < x.rows) return;
+    } else for (const x of writes)
       q.writeTexture({ texture: e.tex, mipLevel: x.level }, x.data, { bytesPerRow: x.bytesPerRow, rowsPerImage: x.rows }, x.size);
     if (external)
       q.copyExternalImageToTexture({ source: external, flipY: t.flipY }, { texture: e.tex, premultipliedAlpha: t.premultiplyAlpha }, [
