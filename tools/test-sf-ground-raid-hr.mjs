@@ -76,7 +76,7 @@ for (const file of MAPS)
       const { gap } = fitOf(land, t.shape, t.m);
       // (as its model has it on a floor: a Pelican's nose is over its gear)
       const own = parts.has(t.x + ' ' + t.y) ? footOf(t.shape).at.reduce((m, z, i) => (i % 3 === 2 ? Math.max(m, z * t.scale) : m), 0) : 0;
-      assert.ok(gap < (own ? own + 2.5 : 9), `${where}: ${t.type.name} hangs ${gap.toFixed(1)} over the ground at ${t.x | 0}, ${t.y | 0}`);
+      assert.ok(gap < (own ? own + 1 : 1), `${where}: ${t.type.name} hangs ${gap.toFixed(1)} over the ground at ${t.x | 0}, ${t.y | 0}`);
       // (nothing grows into a building)
       if (!parts.has(t.x + ' ' + t.y)) for (const s of land.standing) assert.ok(Math.hypot(t.x - s.x, t.y - s.y) > RAID.stages[s.stage].level, `${where}: ${t.type.name} stands in ${s.type.name}`);
     }
