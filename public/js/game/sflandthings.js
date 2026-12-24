@@ -278,12 +278,12 @@ const isBuilt = o => o.loose && o.own && !o.grows && !(o.long > 1) && !PLANT.tes
 // The tops of trees with no trunks, which a map has among whole ones: they lie on the ground where those do not stand all
 // round them.
 const CROWN = /canopy/i;
-function crownsIn(all) {
+function crownsIn(all, far = false) {
   if (!all.some(o => CROWN.test(o.name))) return all;
   const SIDE = 160,
     at = new Map(),
     key = (x, y) => Math.floor(x / SIDE) * 65536 + Math.floor(y / SIDE),
-    crowns = all.filter(o => !o.far && CROWN.test(o.name));
+    crowns = all.filter(o => !!o.far === far && CROWN.test(o.name));
   for (const o of all) if (TREE.test(o.name)) at.set(key(o.x, o.y), [...(at.get(key(o.x, o.y)) || []), o]);
   // (the outermost go, and then those which that left outermost, for as far as one reaches)
   for (let n = 0; n < 2; n++) {
@@ -301,7 +301,9 @@ function crownsIn(all) {
     });
     for (const o of gone) o.gone = true;
   }
-  return all.filter(o => !o.gone);
+  // (then those far off: near by, where they are solid, none goes for want of one of them)
+  all = all.filter(o => !o.gone);
+  return far ? all : crownsIn(all, true);
 }
 
 // Stands everything on `land`, whose raid's base is chosen: land.things. `modelOf` gives a model file's data (model.js
@@ -324,7 +326,8 @@ export function standThings(land, modelOf) {
     const wreck = !!shape;
     shape ||= landSolidOf(data);
     axisOf(o, shape);
-    if (o.loose && !o.far && !seat(land, o, shape)) return;
+    // (one far off that the slope buries on one side stays, or the skyline would be bare: not one that is half in the ground)
+    if (o.loose && !seat(land, o, shape) && !(o.far && land.heightAt(o.x, o.y) - o.z < 0.5 * footOf(shape).tall * o.scale)) return;
     const { m, inv } = placed(o);
     if (o.far) {
       skyline.push({ type: o.type, file, x: o.x, y: o.y, scale: o.scale, m });
