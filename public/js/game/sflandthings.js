@@ -380,6 +380,10 @@ export function standThings(land, modelOf) {
       }
   };
   let all = land.opts.city ? placesOf(land, modelOf) : crownsIn(placesOf(land, modelOf));
+  if (land.opts.sparse) {
+    let n = 0;
+    all = all.filter(o => !CROWN.test(o.name) || n++ % 2);
+  }
   // (no more plants than a page can draw: of those the map has not itself, an even share)
   const added = o => o.loose && !o.own && !o.far,
     many = all.filter(added).length,

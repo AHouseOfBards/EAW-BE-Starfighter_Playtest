@@ -666,10 +666,11 @@ const BLACK = 0.14;
 
 // Humanity's Retaliation's land maps have no sky, only a black one, and next to no light of a sun: its land battles are
 // seen from above. Each has here one of the game's own skies, where its sun is (degrees round and up), and its colours. `ground`: how its
-// ground is made, where not as the others' (LAND; a canyon with low walls and a flat floor gives nothing to fly by).
+// ground is made, where not as the others' (LAND; a canyon with low walls and a flat floor gives nothing to fly by). `woods`:
+// trees that stand in for some of its own (its treetops, thousands of them, have so many leaves that they took most of a frame).
 const AIR = {
   // (its own weather is rain without end)
-  '_MP_LAND_AIRBASE.TED': { sky: 'Day_Storm_Sky', sun: [205, 38], light: [0.42, 0.43, 0.42], fill: [0.17, 0.2, 0.22], ambient: [0.13, 0.15, 0.17], haze: [0.6, 0.66, 0.7] },
+  '_MP_LAND_AIRBASE.TED': { sky: 'Day_Storm_Sky', sun: [205, 38], light: [0.42, 0.43, 0.42], fill: [0.17, 0.2, 0.22], ambient: [0.13, 0.15, 0.17], haze: [0.6, 0.66, 0.7], woods: { PROP_ENDOR_TREE_CANOPY_B: 'Prop_Endor_Tree_Canopy_A' } },
   'MP_LAND_TSAVO_HIGHWAY.TED': { sky: 'Day_Blue_Sky', sun: [40, 36], light: [0.72, 0.62, 0.47], fill: [0.16, 0.19, 0.23], ambient: [0.1, 0.1, 0.12], haze: [0.78, 0.8, 0.8], ground: { height: 3.4, rolls: { high: 210, but: /asphalt/i } } },
   'GC_FAR_ISLE_LAND.TED': { sky: 'Day_Blue_Sky', sun: [130, 44], light: [0.72, 0.68, 0.57], fill: [0.15, 0.2, 0.24], ambient: [0.1, 0.11, 0.13], haze: [0.72, 0.83, 0.9] }
 };
@@ -736,9 +737,10 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
     src.environment = airOf(src.environment, air);
     if (src.environments?.length) src.environments = src.environments.map((e, i) => (i === (src.activeEnvironment || 0) ? src.environment : e));
   }
+  if (air?.woods) src.objects = src.objects.map(o => ({ ...o, type: db.type(air.woods[o.type?.name.toUpperCase()]) || o.type }));
   sow(src, file);
-  // (`groves`: its trees and bushes are whole groves in one piece, which hang over a slope and reach into what stands by them)
-  const land = (map.sfLand = makeLand(src, cityOf(file) || (air ? { groves: true, ...air.ground } : {})));
+  // (`sparse`: half of its treetops, which lie over each other, are left out. `groves`: its trees and bushes are whole groves in one piece, which hang over a slope and reach into what stands by them)
+  const land = (map.sfLand = makeLand(src, cityOf(file) || (air ? { groves: true, sparse: !!air.woods, ...air.ground } : {})));
   map.objects = [];
   map.terrain = null;
   map.planet = src.planet;
