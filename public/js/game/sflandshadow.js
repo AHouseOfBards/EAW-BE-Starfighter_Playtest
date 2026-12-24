@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { depthMaterial, lighting } from '../model.js';
 import { gfx, shadowSize } from '../gfx.js';
+import { blocksOf } from './sflandcrowd.js';
 
 const FADE = 420, // how high above the ground a craft's shadow is gone (units)
   FAR = 2600, // how far from the view shadows are drawn
@@ -236,44 +237,49 @@ export class SunShadows {
     const from = o.geometry,
       kinds = this.crowds;
     let c = kinds.get(from.attributes.position);
-    if (!c) kinds.set(from.attributes.position, (c = { from, material, m: [], balls: [], mesh: null }));
-    if (!Array.isArray(c.m)) c.m = [...c.m];
+    if (!c) kinds.set(from.attributes.position, (c = { from, material, m: [], ball: [], tint: null, mesh: null }));
+    if (!Array.isArray(c.m)) [c.m, c.ball] = [[...c.m], [...c.ball]];
     if (!from.boundingSphere) from.computeBoundingSphere();
     for (let i = 0; i < o.count; i++) {
       o.getMatrixAt(i, _m);
       _ball.copy(from.boundingSphere).applyMatrix4(_m);
       c.m.push(..._m.elements);
-      c.balls.push(_ball.center.x, _ball.center.y, _ball.center.z, _ball.radius);
+      c.ball.push(_ball.center.x, _ball.center.y, _ball.center.z, _ball.radius);
     }
-    this.crowdAt = null;
+    this.blocks = null;
   }
 
   // Those of each kind that could throw a shadow into the map, gathered anew as its middle has moved on by `STEP`.
   crowd(reaches, half) {
-    if (!this.crowds.size || (this.crowdAt?.distanceTo(_c) < STEP && this.crowdHalf === half)) return;
+    if (!this.crowds.size || (this.blocks && this.crowdAt.distanceTo(_c) < STEP && this.crowdHalf === half)) return;
     (this.crowdAt ||= new THREE.Vector3()).copy(_c);
     this.crowdHalf = half;
-    for (const c of this.crowds.values()) {
-      const n = c.balls.length / 4;
-      if (c.mesh?.instanceMatrix.count !== n) {
-        if (c.mesh) this.scene.remove(c.mesh);
-        const g = new THREE.BufferGeometry();
+    if (!this.blocks) {
+      this.blocks = blocksOf([...this.crowds.values()], 400);
+      for (const c of this.crowds.values()) {
+        const n = c.ball.length / 4,
+          g = new THREE.BufferGeometry();
         for (const k in c.from.attributes) if (!c.from.attributes[k].isInstancedBufferAttribute) g.setAttribute(k, c.from.attributes[k]);
         g.setIndex(c.from.index);
-        for (const q of c.from.groups) g.addGroup(q.start, q.count, q.materialIndex);
         g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
+        if (c.mesh) this.scene.remove(c.mesh);
         c.mesh = new THREE.InstancedMesh(g, c.material, n);
         c.mesh.matrixAutoUpdate = c.mesh.frustumCulled = false;
-        c.m = Float32Array.from(c.m);
         this.scene.add(c.mesh);
       }
-      const { array } = c.mesh.instanceMatrix,
-        b = c.balls;
-      let k = 0;
-      for (let i = 0; i < n; i++) if (reaches(b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3] + STEP)) array.set(c.m.subarray(i * 16, i * 16 + 16), k++ * 16);
-      c.mesh.count = k;
-      c.mesh.visible = k > 0;
-      c.mesh.instanceMatrix.needsUpdate = true;
+    }
+    for (const b of this.blocks) b.on = reaches(b.x, b.y, b.z, b.r + STEP);
+    for (const { mesh, m, parts } of this.crowds.values()) {
+      const to = mesh.instanceMatrix.array;
+      let n = 0;
+      for (let i = 0; i < parts.length; i += 3) {
+        if (!this.blocks[parts[i]].on) continue;
+        to.set(m.subarray(parts[i + 1] * 16, (parts[i + 1] + parts[i + 2]) * 16), n * 16);
+        n += parts[i + 2];
+      }
+      mesh.count = n;
+      mesh.visible = n > 0;
+      mesh.instanceMatrix.needsUpdate = true;
     }
   }
 

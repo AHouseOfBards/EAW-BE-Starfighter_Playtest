@@ -9,13 +9,65 @@ const STEP = 60,
   TURN = Math.cos((2.5 * Math.PI) / 180),
   WIDER = 14;
 // Those closer than this are drawn first: they hide most of the rest.
-const CLOSE = 700;
+const CLOSE = 900;
+// They are looked at by blocks of the map this wide, not one by one: there are seventy thousand.
+const BLOCK = 800;
 
 const _m = new THREE.Matrix4(),
   _pv = new THREE.Matrix4(),
   _ball = new THREE.Sphere(),
   _look = new THREE.Vector3(),
   _frustum = new THREE.Frustum();
+
+// Puts the pieces of each of `kinds` ({ m: their matrices, ball: the sphere round each, tint }) in order by the block they
+// are in, as k.parts: block, first and how many, one after the other. Gives the blocks, each with the sphere round it.
+export function blocksOf(kinds, wide = BLOCK) {
+  const blocks = [],
+    at = new Map();
+  for (const k of kinds) {
+    const { ball } = k,
+      n = ball.length / 4,
+      of = new Int32Array(n),
+      order = Array.from({ length: n }, (_, i) => i);
+    for (let i = 0; i < n; i++) {
+      const x = Math.floor(ball[i * 4] / wide),
+        y = Math.floor(ball[i * 4 + 1] / wide),
+        key = x * 65536 + y;
+      let b = at.get(key);
+      if (b === undefined) {
+        at.set(key, (b = blocks.length));
+        blocks.push({ x: (x + 0.5) * wide, y: (y + 0.5) * wide, z: 0, r: 0, lo: Infinity, hi: -Infinity, out: 0, on: false, d: 0 });
+      }
+      const o = blocks[b],
+        r = ball[i * 4 + 3];
+      o.lo = Math.min(o.lo, ball[i * 4 + 2] - r);
+      o.hi = Math.max(o.hi, ball[i * 4 + 2] + r);
+      o.out = Math.max(o.out, Math.hypot(ball[i * 4] - o.x, ball[i * 4 + 1] - o.y) + r);
+      of[i] = b;
+    }
+    order.sort((a, b) => of[a] - of[b]);
+    const m = new Float32Array(n * 16),
+      balls = new Float32Array(n * 4),
+      tint = k.tint && new Float32Array(n * 4),
+      parts = [];
+    order.forEach((i, j) => {
+      for (let q = 0; q < 16; q++) m[j * 16 + q] = k.m[i * 16 + q];
+      for (let q = 0; q < 4; q++) balls[j * 4 + q] = ball[i * 4 + q];
+      if (tint) for (let q = 0; q < 4; q++) tint[j * 4 + q] = k.tint[i * 4 + q];
+      if (parts.length && parts.at(-3) === of[i]) parts[parts.length - 1]++;
+      else parts.push(of[i], j, 1);
+    });
+    k.m = m;
+    k.ball = balls;
+    k.tint = tint;
+    k.parts = Int32Array.from(parts);
+  }
+  for (const b of blocks) {
+    b.z = (b.lo + b.hi) / 2;
+    b.r = Math.hypot(b.out, (b.hi - b.lo) / 2);
+  }
+  return blocks;
+}
 
 export class CityCrowd {
   // `groups`: propsOf's, whose plain solid pieces are taken over from them.
@@ -33,8 +85,8 @@ export class CityCrowd {
           const m = o.material,
             from = o.geometry;
           if (o.userData.tuft || o.userData.leaves || m.transparent || Object.values(from.attributes).some(a => a.isInstancedBufferAttribute && a !== from.attributes.instanceTint)) return true;
-          // (a tile was drawn a little further than its middle's reach)
-          const far = t.tower || t.near !== undefined ? t.far : t.far + t.wide * 0.35,
+          // (a tile, and now a block, is drawn a little further than its middle's reach)
+          const far = t.tower || t.near !== undefined ? t.far : t.far + BLOCK * 0.7,
             key = [group.id, t.near ?? '', far, m.id].join('|'),
             by = kinds.get(from.attributes.position) || kinds.set(from.attributes.position, new Map()).get(from.attributes.position);
           let k = by.get(key);
@@ -51,15 +103,13 @@ export class CityCrowd {
           return false;
         });
     this.kinds = [...kinds.values()].flatMap(by => [...by.values()]);
+    this.blocks = blocksOf(this.kinds);
     for (const k of this.kinds) {
       const n = k.ball.length / 4,
         g = new THREE.BufferGeometry();
       for (const a in k.from.attributes) g.setAttribute(a, k.from.attributes[a]);
       g.setIndex(k.from.index);
       g.setAttribute('instanceTint', (k.tints = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4)));
-      k.m = Float32Array.from(k.m);
-      k.tint = Float32Array.from(k.tint);
-      k.ball = Float32Array.from(k.ball);
       k.mesh = new THREE.InstancedMesh(g, k.material, n);
       k.mesh.frustumCulled = k.mesh.matrixAutoUpdate = k.mesh.visible = false;
       this.root.add(k.mesh);
@@ -92,24 +142,26 @@ export class CityCrowd {
         for (const { normal: n, constant: c } of sides) if (n.x * x + n.y * y + n.z * z + c < -r) return false;
         return true;
       };
+    for (const b of this.blocks) {
+      b.d = Math.hypot(b.x - at.x, b.y - at.y);
+      b.on = sees(b.x, b.y, b.z, b.r + STEP) || (level !== null && sees(b.x, b.y, 2 * level - b.z, b.r + STEP));
+    }
     for (const k of this.kinds) {
-      const { ball, m, tint } = k,
+      const { parts, m, tint, near, far } = k,
         to = k.mesh.instanceMatrix.array,
         tints = k.tints.array;
       let n = 0;
       for (const close of [true, false])
-        for (let i = 0; i < ball.length; i += 4) {
-          const x = ball[i],
-            y = ball[i + 1],
-            z = ball[i + 2],
-            r = ball[i + 3] + STEP,
-            d = Math.hypot(x - at.x, y - at.y);
-          if (d < CLOSE !== close || d < k.near || d >= k.far) continue;
-          if (!sees(x, y, z, r) && (level === null || !sees(x, y, 2 * level - z, r))) continue;
-          for (let q = 0, a = i * 4, b = n * 16; q < 16; q++) to[b + q] = m[a + q];
-          for (let q = 0; q < 4; q++) tints[n * 4 + q] = tint[i + q];
-          n++;
+        for (let i = 0; i < parts.length; i += 3) {
+          const b = this.blocks[parts[i]];
+          if (!b.on || b.d < CLOSE !== close || b.d < near || b.d >= far) continue;
+          const from = parts[i + 1],
+            many = parts[i + 2];
+          to.set(m.subarray(from * 16, (from + many) * 16), n * 16);
+          tints.set(tint.subarray(from * 4, (from + many) * 4), n * 4);
+          n += many;
         }
+      if (!n && !k.mesh.visible) continue;
       k.mesh.count = n;
       k.mesh.visible = n > 0;
       k.mesh.instanceMatrix.needsUpdate = k.tints.needsUpdate = true;
