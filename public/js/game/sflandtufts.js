@@ -285,8 +285,7 @@ async function bladesOf(name) {
 
 // How far above a low plant's own foot what is drawn of it begins, in its middle and all round (its model's units): cards that
 // cross, cut out on a slant, left a gap under a bush one could look through. `parts`: its meshes, `name` their picture.
-// `roots`: it stands on roots of its own, some of whose ends were in the air: how far those are.
-export async function hangOf(parts, name, roots = false) {
+export async function hangOf(parts, name) {
   const cv = await loadTextureCanvas(name).catch(() => null);
   if (!cv || !parts.length) return 0;
   const N = 128,
@@ -314,7 +313,7 @@ export async function hangOf(parts, name, roots = false) {
             w = 1 - u - v,
             x = turn(uv.getX(k[0]) * w + uv.getX(k[1]) * u + uv.getX(k[2]) * v),
             y = turn(uv.getY(k[0]) * w + uv.getY(k[1]) * u + uv.getY(k[2]) * v);
-          if (!roots && d[(y * N + x) * 4 + 3] < 90) continue;
+          if (d[(y * N + x) * 4 + 3] < 90) continue;
           q.set(0, 0, 0).addScaledVector(p[0], w).addScaledVector(p[1], u).addScaledVector(p[2], v);
           dots.push(q.x, q.y, q.z);
           box.expandByPoint(q);
@@ -332,15 +331,15 @@ export async function hangOf(parts, name, roots = false) {
     const x = dots[i] - cx,
       y = dots[i + 1] - cy,
       r = Math.hypot(x, y) / wide;
-    if (r < 0.14 && !roots) low[0] = Math.min(low[0], dots[i + 2]);
-    else if (r < 0.7 || roots) {
+    if (r < 0.14) low[0] = Math.min(low[0], dots[i + 2]);
+    else if (r < 0.7) {
       const k = 1 + (Math.floor((Math.atan2(y, x) / (2 * Math.PI) + 1) * 8) % 8);
       low[k] = Math.min(low[k], dots[i + 2]);
     }
   }
   const round = low.slice(1).filter(Number.isFinite).sort((a, b) => a - b),
     foot = Math.max(Number.isFinite(low[0]) ? low[0] : 0, round[Math.floor(round.length * 0.75)] || 0);
-  return Math.max(0, Math.min((roots ? 0.07 : 0.3) * tall, foot));
+  return Math.max(0, Math.min(0.3 * tall, foot));
 }
 
 // Whether a picture is of a plant in flower: heads of another colour over green, or bright red ones all over. Twigs, dry

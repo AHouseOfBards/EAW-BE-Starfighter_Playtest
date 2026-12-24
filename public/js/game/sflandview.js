@@ -286,7 +286,7 @@ const LOW = /fern|bush|weed|cattail/i,
 // All that stands on the ground (sflandthings.js), or `things` of it. Each kind's pieces in one tile of the map, `TILE`
 // wide, are drawn as one, as far as `reach` or else by how tall they are. `more`: they are what sflandunder.js added, stones
 // too, and throw no shadow.
-async function propsOf(land, leaves, under, things = land.things.list, TILE = 1600, reach = 0, more = false) {
+export async function propsOf(land, leaves, under, things = land.things.list, TILE = 1600, reach = 0, more = false) {
   const plain = reach > 0;
   const group = new THREE.Group(),
     tiles = new Map(),
@@ -331,7 +331,9 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
       inst.root.updateMatrixWorld(true);
       const name = inst.model.meshes.flatMap(m => m.subs).map(s => s.material?.params?.BaseTexture).find(Boolean),
         parts = partsOf(inst);
-      hangs.set(o.file, name && (low || !parts.some(q => q.material.transparent)) ? await hangOf(parts, name, !low) : 0);
+      // (one that stands on roots of its own is let in as far as they are thin: it stood on their tips)
+      const own = parts.filter(q => !q.material.transparent).map(q => new THREE.Box3().setFromObject(q));
+      hangs.set(o.file, low ? (name ? await hangOf(parts, name) : 0) : own.length ? Math.min(6, 0.045 * (Math.max(...own.map(b => b.max.z)) - Math.min(...own.map(b => b.min.z)))) : 0);
     }
     // (low plants, which are not solid, of all sizes)
     // (and a little in the ground: bushes stood on the tips of their lowest leaves)
