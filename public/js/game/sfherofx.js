@@ -1040,7 +1040,7 @@ const LOOK = {
             at = Math.floor(n1(n, 6) * A.length),
             on = n1(n, 5) > 0.2 && t > at * R.every + 0.5 ? clamp(1 - q * 3.2) ** 1.6 + 0.8 * clamp(1 - Math.abs(q - 0.38) * 7) : 0,
             a = A[at],
-            z = A[at + 1] || a;
+            z = A[at - 1] || a;
           return { n, at, on, p: a && along({ x: mix(a[0], z[0], n1(n, 7)), y: mix(a[1], z[1], n1(n, 7)), z: mix(a[2], z[2], n1(n, 7)) }, way(n, 8), R.size * 0.4) };
         });
       // (when they go off together they share the light: from far off the whole cloud would turn white)
@@ -1052,8 +1052,8 @@ const LOOK = {
           k = age < 0 ? 0 : clamp(0.55 + age / 0.25) * clamp((R.hang + 0.5 - age) / 1.4),
           fresh = clamp(1 - age / 0.7) ** 1.5;
         if (k <= 0 || !ahead({ x: q[0], y: q[1], z: q[2] }, R.size * 2.5)) return;
-        // (each puff and spark along the way to the next, so that it is one cloud)
-        const nx = A[i + 1] || q,
+        // (each puff and spark along the way back to the one before, so that it is one cloud, full at both its ends)
+        const nx = A[i - 1] || q,
           on = h => ({ x: mix(q[0], nx[0], h), y: mix(q[1], nx[1], h), z: mix(q[2], nx[2], h) }),
           // (thin round whoever is in it: they see out)
           away = off(on(0)),
@@ -1070,7 +1070,7 @@ const LOOK = {
             turn = G.now * 0.16 * (0.5 + n1(j, i)) * (j % 2 ? 1 : -1),
             rim = heart ? 0 : (j - 5) / 14,
             out = R.size * (heart ? 0.34 : 0.6 + 0.52 * rim) * (0.55 + 0.45 * ease(age / 0.6)),
-            m = along(on(n1(j, i + 20) * 1.1 - 0.2), { x: w.x * cos(turn) - w.y * sin(turn), y: w.x * sin(turn) + w.y * cos(turn), z: w.z * 0.9 }, out),
+            m = along(on(n1(j, i + 20) ** 1.7 * 1.1 - 0.25), { x: w.x * cos(turn) - w.y * sin(turn), y: w.x * sin(turn) + w.y * cos(turn), z: w.z * 0.9 }, out),
             lit = 0.8 * bolts.reduce((v, f) => (f.on ? v + f.on * exp(-((m.x - f.p.x) ** 2 + (m.y - f.p.y) ** 2 + (m.z - f.p.z) ** 2) / (R.size * 0.7) ** 2) : v), 0),
             h = heart ? 0 : clamp(0.42 + 0.62 * ((m.z - q[2]) / out)) ** 1.6, // (how far up it is)
             face = ((m.x - q[0]) * eye.x + (m.y - q[1]) * eye.y + (m.z - q[2]) * eye.z) / out,
