@@ -112,7 +112,7 @@ function placesOf(land, modelOf) {
           }
       if (city) {
         // (only what stands where the city is as its map has it, but for loose stones on a slope)
-        if (land.city.taken(p.x, p.y, name, o.pos[2]) || (grows && Math.abs(land.heightAt(p.x + 30, p.y) - land.heightAt(p.x - 30, p.y)) + Math.abs(land.heightAt(p.x, p.y + 30) - land.heightAt(p.x, p.y - 30)) > 4)) continue;
+        if (land.city.taken(p.x, p.y, name, o.pos[2], o.rot[2]) || (grows && Math.abs(land.heightAt(p.x + 30, p.y) - land.heightAt(p.x - 30, p.y)) + Math.abs(land.heightAt(p.x, p.y + 30) - land.heightAt(p.x, p.y - 30)) > 4)) continue;
         out.push(land.city.standing(o, { type: T, name, x: p.x, y: p.y, rot: o.rot, scale }, isLine(T)));
         continue;
       }

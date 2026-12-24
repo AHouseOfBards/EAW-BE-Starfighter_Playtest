@@ -347,8 +347,15 @@ export function cityPlan(map, O, cx, cy) {
     room,
     solid: Math.max(X(side), -X(0), O.half + SOLID),
     // whether what the map had there has gone, for a street or a block; the fronts of its
-    // pools' walls too, for the banks there would half bury them
-    taken: (x, y, name, z) => ownAt(x, y) === 2 || (/facade/i.test(name) && z - base < BURIED),
+    // pools' walls too, for the banks there would half bury them, and the walls that ran on from a pool's kerb aslant
+    // along a road of the map's that is no more, which would end in the middle of a street
+    taken: (x, y, name, z, turn) => {
+      if (ownAt(x, y) === 2 || (/facade/i.test(name) && z - base < BURIED)) return true;
+      if (!KERB.test(name.split(' ')[0]) || y / K + cy < O.quays[1] || Math.abs(Math.sin((turn * Math.PI) / 90)) < 0.5) return false;
+      const a = (turn * Math.PI) / 180,
+        [u, v] = [-Math.sin(a) * KERB_HALF * K, Math.cos(a) * KERB_HALF * K];
+      return ownAt(x + u, y + v) === 2 || ownAt(x - u, y - v) === 2;
+    },
     centres: O.centres
   };
 }

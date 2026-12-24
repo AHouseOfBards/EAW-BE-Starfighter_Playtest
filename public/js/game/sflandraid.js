@@ -57,7 +57,7 @@ export const RAID = {
     1397421866: { any: 0.75, EMPIRE: { BLACK_SUN: 0.65 }, BLACK_SUN: { any: 1.1 } }
   },
   // The same for a raid on a city (sflandcity.js), where they are other than on open ground
-  city: { attackers: {}, tough: {} },
+  city: { attackers: {}, tough: { 1770851727: { REBELLION: { ZANN: 1.3 }, EMPIRE: { ZANN: 1.55 } } } },
   // and what a phase missed on its clock costs of them
   miss: 15,
   // each phase's clock (seconds)

@@ -375,12 +375,16 @@ function placesOf(land, busy, army, wall) {
         m = Math.min(2 + Math.floor(v(1) * 2), 1 + Math.floor(100 / wide)),
         face = 90 * Math.floor(v(2) * 4),
         c = Math.cos((face * Math.PI) / 180),
-        e = Math.sin((face * Math.PI) / 180);
+        e = Math.sin((face * Math.PI) / 180),
+        [px, py] = [x + sx * 44, y - sy * 46];
+      let near = Infinity;
       for (let k = 0; k < m; k++) {
         const d = (k - (m - 1) / 2) * wide;
         add('army', n, x - e * d, y + c * d, face, 15, 1);
+        near = Math.min(near, Math.hypot(x - e * d - px, y + c * d - py));
       }
-      stack(x + sx * 44, y - sy * 46, 4, k => v(10 + k));
+      // (a wide wing would stand in them)
+      if (near > wide / 2 + 14) stack(px, py, 4, k => v(10 + k));
     },
     // a bunker, walled in on two sides
     bunker(x, y, sx, sy, v) {

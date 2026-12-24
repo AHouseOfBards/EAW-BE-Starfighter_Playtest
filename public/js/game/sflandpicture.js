@@ -1,5 +1,5 @@
-// The picture of a city a raid is fought over (sflandcity.js), for the cards and lists of maps: its map is a campaign's,
-// whose file has none. Drawn from its plan as it lies in the battle, seen from straight above.
+// The picture of a city a raid is fought over (sflandcity.js), for the cards and lists of maps: the game's own is of the
+// campaign's map, whose streets are not the ones flown down here. Drawn from its plan as it lies in the battle, seen from straight above.
 import { loadMap } from '../ted.js';
 import { cityOf, cityPlan, pick } from './sflandcity.js';
 
