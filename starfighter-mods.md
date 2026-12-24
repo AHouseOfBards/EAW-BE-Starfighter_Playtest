@@ -599,6 +599,10 @@ These things still come from the mod, so compare them with the base craft of the
 - **The fire cone** (`Turret_Rotate_Extent_Degrees`, `Turret_Elevate_Extent_Degrees`), capped at 45° for craft whose
   guns are hardpoints. An AI craft fires only when its target's lead is in the cone. FotR's craft had 9° and fired
   half as often as base craft.
+  A weapon with one muzzle fires one bolt where others fire a pair. `tweak: { twinGun: true }` gives it the pair.
+- **Shield recovery** (`sfShieldRegen`). An interceptor that recovers quickly wins against craft without shields, even
+  when hull and shields add up to the same. Measure how much of the damage it takes it heals (`STAT=1`). The base
+  game's A-wing has 0.8, but the shared `awing` profile has 4.
 - **The turn rate**, which the AI's turning is scaled against.
 - **How the AI flies it.** `shipRoleProfile()` in `sfpilotadapter.js` picks interceptor, fighter or bomber from the
   type's name and category. FotR's Vulture flies as a fighter, though it stands in for the TIE Fighter, an
@@ -1011,6 +1015,8 @@ offers those it has.
   buildings stand on, `not` leaves out a time of day with a white or black sky, and `glow` lets glowing plants light the
   ground about them. `calm` stops a map's own rain or snow that never ends, and `ground.apart` keeps tall plants that
   far from the base, so the targets can be seen from low down. Even an empty row keeps plants further from the base.
+  `ground.tile` groups a crowded map's plants in larger squares, which means fewer draw calls. Compare the map's page work
+  and draw calls with Endor's under the same load.
 - **Fill an empty map** with a row in `SOWN`: what stands on which of the map's grounds, how many, and how steep it may
   be. Its `leave` also takes out things that don't belong, such as a bridge in two crossed pieces or a black grass that
   looks like holes in the ground.
