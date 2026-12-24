@@ -16,9 +16,10 @@ for (const [, name, vert, frag] of shaders) {
   const twin = twins.slice(at, twins.indexOf('\n});', at));
   assert(new RegExp(`families\\.push\\([^)]*\\b${name}\\b`).test(twins), `${name}'s twin is in the list of families`);
   const src = text(vert) + text(frag),
-    given = new Set([...src.matchAll(/(?:attribute|uniform) (\w+) (\w+);/g)].filter(m => m[1] !== 'sampler2D').map(m => m[2]));
-  for (const n of given) assert(twin.includes(`'${n}'`), `${name}: the twin reads ${n}`);
-  for (const [, n] of twin.matchAll(/\['(\w+)', /g)) assert(n === 'position' || n === 'normal' || given.has(n), `${name}: the shader reads ${n}`);
+    given = new Set([...src.matchAll(/(?:attribute|uniform) (\w+) ([\w, ]+);/g)].filter(m => m[1] !== 'sampler2D').flatMap(m => m[2].split(', ')));
+  // (or it is one of the scene's own lights, which every twin has)
+  for (const n of given) assert(twin.includes(`'${n}'`) || twin.includes(`P.${n}`), `${name}: the twin reads ${n}`);
+  for (const [, n] of twin.matchAll(/\['(\w+)', /g)) assert(n === 'position' || n === 'normal' || given.has(n) || src.includes(`sampler2D ${n};`), `${name}: the shader reads ${n}`);
   // (the kinds each draws are told apart at the same numbers)
   const steps = s => [...new Set([...s.matchAll(/\b[ms] < (\d\.5)\b/g)].map(m => m[1]))].sort().join(' ');
   assert.equal(steps(twin), steps(src), `${name}: the same kinds in both`);

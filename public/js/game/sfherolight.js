@@ -5,7 +5,7 @@
 //
 // (each shader has a WebGPU twin in gpu/programs-sf.js, under the same name: change both together)
 import * as THREE from 'three';
-import { boltLights } from '../model.js';
+import { boltLights, lighting } from '../model.js';
 import { extraFxOn } from './extrafx.js';
 
 // ---- the noise: red soft clouds, green thin veins, blue fine grain; each from 0 to 1, and it repeats
@@ -262,8 +262,8 @@ const FRONT_FRAG = `uniform sampler2D grain; varying vec2 vP; varying vec4 vTint
       float x = r / 0.86, off1 = x * (1.0 + 0.016 * (a1.r - 0.5)) - 1.0, k = clamp(t, 0.0, 1.0), gone = (t - 0.62) * 1.35;
       float rim = (off1 > 0.0 ? bump(off1 / (0.4 * w)) : exp(off1 / w)) * (0.12 + 1.15 * a1.g * a1.r * 2.0) * clamp(1.0 - (t - 1.0) / 0.25, 0.0, 1.0), ray = a1.g * a1.g * 1.1 + pow(a2.b, 3.0) * 1.3;
       float heart = exp(-x * x * 7.0) * (1.0 - k) * (1.0 - k), open = smoothstep(gone - 0.4, gone + 0.12, x) * (1.0 - smoothstep(-0.004, 0.004, off1));
-      a = (0.09 + 0.62 * ray) * (0.2 + 0.8 * exp((x - 1.0) * 2.6) + 1.6 * heart) * open;
-      c = mix(vTint.rgb, hot, clamp(0.35 * ray + heart, 0.0, 1.0)) * a + hot * rim * 1.15 + hot * heart * 0.55;
+      a = (0.07 + 0.66 * ray) * (0.07 + 1.05 * exp((x - 1.0) * 5.5) + 1.7 * heart) * open;
+      c = mix(vTint.rgb, hot, clamp(0.35 * ray + heart, 0.0, 1.0)) * a + mix(hot, vec3(1.0), 0.65) * rim * 1.9 + hot * heart * 0.55;
     } else if (m < 2.5) {
       float q = min(abs(vP.x), abs(vP.y)) / max(r, 1e-3), arc = smoothstep(0.30, 0.46, q), at = r - 0.74;
       a = (bump(at / 0.022) + 0.28 * exp(-abs(at) * 14.0)) * arc + bump((r - 0.52) / 0.02) * 0.35 * step(0.5, fract((atan(vP.y, vP.x) / 6.2831853 + t * 0.12) * 24.0)) + w * exp(-r * r * 6.0) * 0.4;
@@ -276,7 +276,8 @@ const FRONT_FRAG = `uniform sampler2D grain; varying vec2 vP; varying vec4 vTint
     }
     gl_FragColor = vec4(c * vTint.a, 0.0); }`;
 
-// ---- chunks of stone: each a ball cut flat on 13 sides (its own way for each `seed`), with axes of its own. `heat` is how
+// ---- chunks of stone: each a ball cut flat on 13 sides (its own way for each `seed`), with axes of its own, in the map's
+// own light and with the picture of the rock it came off (`stoneOf`; `own` 0: plain stone of its own colour). `heat` is how
 // hot its first side still is, where it was cut; rockLamp is the way to a light and how strong that is.
 const ROCK_FACE = `vec4 face(vec3 p, float seed) {
     vec4 b = vec4(0.0, 0.0, 1.0, 0.0);
@@ -293,14 +294,17 @@ const ROCK_VERT = `attribute vec4 rockX; attribute vec4 rockY; attribute vec4 ro
     vP = p; vX = rockX.xyz / dot(rockX.xyz, rockX.xyz); vY = rockY.xyz / dot(rockY.xyz, rockY.xyz); vZ = rockZ.xyz / dot(rockZ.xyz, rockZ.xyz);
     vTint = rockTint; vLook = rockLook; vLamp = rockLamp; vW = cameraPosition - at;
     gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0); }`;
-const ROCK_FRAG = `uniform sampler2D grain; varying vec3 vP; varying vec3 vX; varying vec3 vY; varying vec3 vZ; varying vec4 vTint; varying vec4 vLook; varying vec4 vLamp; varying vec3 vW;
+const ROCK_FRAG = `uniform sampler2D grain; uniform sampler2D stone; uniform vec3 sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient;
+  varying vec3 vP; varying vec3 vX; varying vec3 vY; varying vec3 vZ; varying vec4 vTint; varying vec4 vLook; varying vec4 vLamp; varying vec3 vW;
   ${ROCK_FACE}
+  float lit(float x) { return max(0.0, 0.25 + 0.5 * x + 0.3125 * (1.5 * x * x - 0.5)); }
   void main() {
     vec4 b = face(normalize(vP), vLook.x); vec3 w = abs(b.xyz);
-    vec4 g = texture2D(grain, (w.z > max(w.x, w.y) ? vP.xy : w.x > w.y ? vP.yz : vP.xz) * 0.4 + vLook.x * 0.37); vec3 n = normalize(vX * b.x + vY * b.y + vZ * b.z);
+    vec2 uv = (w.z > max(w.x, w.y) ? vP.xy : w.x > w.y ? vP.yz : vP.xz) * 0.4 + vLook.x * 0.37;
+    vec4 g = texture2D(grain, uv); vec3 own = texture2D(stone, uv).rgb, n = normalize(vX * b.x + vY * b.y + vZ * b.z);
     if (dot(n, vW) < 0.0) discard;
     n = normalize(n + (g.rgb - 0.5) * 0.45);
-    vec3 c = vTint.rgb * (vec3(0.42, 0.46, 0.52) + 0.2 * n.z + vec3(1.0, 0.92, 0.82) * max(0.0, dot(n, vec3(0.41, -0.31, 0.86)))) * (0.5 + 0.8 * g.r) * (0.75 + 0.5 * g.b);
+    vec3 c = (vLook.z > 0.5 ? own : vTint.rgb * (0.5 + 0.8 * g.r)) * (ambient + 0.08 + sunColor * lit(dot(n, sunDir)) + fillColor * lit(dot(n, fillDir)) + fillColor2 * lit(dot(n, fillDir2)));
     c += vec3(0.25, 0.55, 1.0) * max(0.0, dot(n, vLamp.xyz)) * vLamp.w * (0.4 + 0.6 * g.r);
     c += mix(vec3(1.0, 0.4, 0.1), vec3(0.75, 0.9, 1.0), vLook.y) * step(0.9, b.z) * vLook.y * (0.6 + 0.9 * g.g);
     gl_FragColor = vec4(c * vTint.a, vTint.a); }`;
@@ -312,7 +316,7 @@ const material = (name, uniforms = {}) => new THREE.ShaderMaterial({ name, unifo
 
 // One batch: `shape` drawn once for each entry, with its numbers in `names`, four each.
 class Batch {
-  constructor(name, shape, names, max, order) {
+  constructor(name, shape, names, max, order, uniforms) {
     this.max = max;
     this.count = 0;
     const geo = new THREE.InstancedBufferGeometry();
@@ -325,7 +329,7 @@ class Batch {
       return a;
     });
     geo.instanceCount = 0;
-    this.mesh = new THREE.Mesh(geo, material(name));
+    this.mesh = new THREE.Mesh(geo, material(name, uniforms));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = order;
     this.mesh.visible = false;
@@ -371,7 +375,8 @@ export class HeroLight {
     this.bands = new Batch('sfHeroBand', quad(-1, 0), ['bandA', 'bandB', 'bendA', 'bendB', 'bandTint', 'bandLook'], 5000, 5.3);
     this.balls = new Batch('sfHeroBall', new THREE.SphereGeometry(1, 40, 24).rotateZ(-Math.PI / 2), ['ballX', 'ballY', 'ballZ', 'ballTint', 'ballLook', 'ballHit'], 220, 5.2);
     this.fronts = new Batch('sfHeroFront', quad(-1, -1), ['frontAt', 'frontWay', 'frontTint', 'frontLook'], 400, 5.15);
-    this.rocks = new Batch('sfHeroRock', new THREE.SphereGeometry(1, 14, 9), ['rockX', 'rockY', 'rockZ', 'rockTint', 'rockLook', 'rockLamp'], 640, 5.05);
+    const { sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient } = lighting;
+    this.rocks = new Batch('sfHeroRock', new THREE.SphereGeometry(1, 14, 9), ['rockX', 'rockY', 'rockZ', 'rockTint', 'rockLook', 'rockLamp'], 640, 5.05, { stone: { value: grain() }, sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient });
     this.batches = [this.bands, this.balls, this.fronts, this.rocks];
     this.skins = [];
     this.skinN = 0;
@@ -437,8 +442,15 @@ export class HeroLight {
     if (a > 0.004) this.balls.put([X.x, X.y, X.z, p.x, Y.x, Y.y, Y.z, p.y, Z.x, Z.y, Z.z, p.z, c[0], c[1], c[2], a, mode, t, rise, fade, hit[0], hit[1], hit[2], hit[3]]);
   }
   // A chunk of stone about p, with the axes X, Y, Z; `lamp` is [way to a light x, y, z, how strong].
-  rock(p, X, Y, Z, c, a, seed, heat, lamp = NO_HIT) {
-    if (a > 0.01) this.rocks.put([X.x, X.y, X.z, p.x, Y.x, Y.y, Y.z, p.y, Z.x, Z.y, Z.z, p.z, c[0], c[1], c[2], a, seed, heat, 0, 0, lamp[0], lamp[1], lamp[2], lamp[3]]);
+  rock(p, X, Y, Z, c, a, seed, heat, lamp = NO_HIT, own = 0) {
+    if (a > 0.01) this.rocks.put([X.x, X.y, X.z, p.x, Y.x, Y.y, Y.z, p.y, Z.x, Z.y, Z.z, p.z, c[0], c[1], c[2], a, seed, heat, own, 0, lamp[0], lamp[1], lamp[2], lamp[3]]);
+  }
+  // Takes the picture of the rock `obj` for the chunks; whether it has one.
+  stoneOf(obj) {
+    let map = null;
+    obj?.traverse(o => (map ||= o.isMesh && !o.material?.transparent && o.material?.uniforms?.map?.value?.isTexture ? o.material.uniforms.map.value : null));
+    if (map) this.rocks.mesh.material.uniforms.stone.value = map;
+    return !!map;
   }
   // A flat front of radius r about p, square to n (null: to the eye).
   front(p, r, n, c, a, mode, t = 0, wide = 0.1, seed = 0, spin = 0) {

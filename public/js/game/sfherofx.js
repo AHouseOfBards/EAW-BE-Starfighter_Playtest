@@ -408,10 +408,10 @@ const LOOK = {
         shell(b, 1.05 + 0.7 * (1 - going), c, own(b, 1.2, 0.45) * Math.sin(going * Math.PI) ** 0.7, camo ? BALL.hex : BALL.shield, t * 2);
         const pop = left < 0 ? clamp((-left - 0.35) / 0.35) : clamp(1 - Math.abs(t - 0.72) / 0.2);
         if (pop > 0) flare(b.at(left < 0 ? b.L * 0.6 : -b.L * 0.9, 0, 0), b.r * own(b, 3.5, 2), c, own(b, 0.9, 0.18) * pop * (1 - pop) * 4, 0.9);
-        G.light.skin(s.u, c, 1.7 * k, SKIN.cloak, t * 1.6, { rim: 1.3, x, wide: 0.075, keep: left < 0 ? 1 : -1, scale: camo ? 2.2 : 1.4 });
+        G.light.skin(s.u, c, own(b, 1.7, 0.75) * k, SKIN.cloak, t * 1.6, { rim: 1.3, x, wide: 0.075, keep: left < 0 ? 1 : -1, scale: camo ? 2.2 : 1.4 });
         const p = b.at(clamp(x, -1, 1) * b.half, 0, 0);
         G.light.front(p, Math.max(b.W, b.H) * 1.25, b.f, c, own(b, 0.55, 0.35) * k, FRONT.disc, t, 0.1, s.seed % 1);
-        heroLamp(p, b.r * 4, c, 1.1 * k);
+        heroLamp(p, b.r * 4, c, own(b, 1.1, 0.45) * k);
         // (the light it bends streams back off the front)
         for (let i = 0; i < 16; i++) {
           const a = n1(s.seed, i) * TAU,
@@ -450,7 +450,7 @@ const LOOK = {
       if (left < 0.42 && !s.hushed) {
         s.hushed = true;
         const e = G.eye;
-        if (Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z) < 1500) heroHush(G.world.audio, 0.42);
+        if (Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z) < 1500) heroHush(G.world.audio, 0.42 + SILENT);
         G.world.audio.drainMusicNear?.(p.x, p.y, p.z, SF_HERO_RULES.HARMONIC_BOMB.radius * 4);
       }
       // a small dark canister that tumbles, with a pale blue light on it: easy to miss. In its last moment that light turns
@@ -830,7 +830,7 @@ const LOOK = {
       const wave = t < 0.6 ? -1 : ((t - 0.6) * 0.9) % 1;
       shell(b, size, c, own(b, over ? 0.95 : 1.15, 0.5) * k, mode, t, rise, fade);
       if (wave >= 0 && left > 0) shell(b, size * 1.01, c, own(b, 0.9, 0.35) * (1 - wave) * k, mode, t, Math.max(0.02, wave * 0.98), 0.45);
-      G.light.skin(s.u, c, own(b, over ? 0.75 : 0.9, over ? 0.35 : 0.3) * k * (1 - fade), SKIN.energy, t * (over ? 1.2 : 2), { rim: 2.4, x: rise < 1 ? 1.2 - 2.4 * rise : wave < 0 ? -2 : 1.2 - 2.4 * wave, wide: rise < 1 ? 0.12 : 0.05, keep: rise < 1 ? 1 : 0, fade: fade * 0.7, scale: over ? 1.8 : 1 });
+      G.light.skin(s.u, c, own(b, over ? 0.75 : 0.9, over ? 0.18 : 0.3) * k * (1 - fade), SKIN.energy, t * (over ? 1.2 : 2), { rim: 2.4, x: rise < 1 ? 1.2 - 2.4 * rise : wave < 0 ? -2 : 1.2 - 2.4 * wave, wide: rise < 1 ? 0.12 : 0.05, keep: rise < 1 ? 1 : 0, fade: fade * 0.7, scale: over ? 1.8 : 1 });
       if (t < 0.6) {
         const q = t / 0.6;
         shell(b, 1.1 + 1.7 * ease(q), c, own(b, 0.9, 0.4) * (1 - q), mode, t, 1, q);
@@ -1125,7 +1125,8 @@ function flares(s, t, left, b) {
 // from above. Every rock it goes through is cut along it and throws off stone and dust, and a craft it reaches has the line
 // of its front run over its hull. Its plane leans the way the craft that dropped it was rolled, a little: what it hurts is
 // a ball about it, so that takes nothing from what the plane tells.
-const LEAN = 0.2, // (the most it leans, 0.2 being about 11 degrees)
+const SILENT = 0.13, // (the flash itself makes no sound: that comes as the sheet leaves it, this much later)
+  LEAN = 0.2, // (the most it leans, 0.2 being about 11 degrees)
   STONE = [0.36, 0.29, 0.24];
 function seismic(q) {
   const t = G.now - q.at,
@@ -1134,6 +1135,13 @@ function seismic(q) {
     pale = [0.62, 0.84, 1],
     p = { x: q.x, y: q.y, z: q.z || 0 };
   if (!q.told) startSeismic(q, t, p);
+  if (!q.heard && t >= SILENT) {
+    q.heard = true;
+    if (t < 1) {
+      heroSound(G.world.audio, 'chargeCrack', q);
+      G.world.audio.play?.((q.proj && db.type(q.proj)?.str('Projectile_SFXEvent_Detonate')) || '', q.x, q.y, undefined, q.z);
+    }
+  }
   const n = q.n,
     k = t / spread,
     r = Math.min(q.radius, q.wave * t),
@@ -1152,7 +1160,7 @@ function seismic(q) {
   // the sheet, its slim rim, and the line that both are from the side
   const fade = k < 1 ? 1 : clamp(1 - (k - 1) / 0.75);
   if (fade > 0 && r > 1) {
-    G.light.front(p, r / 0.86, n, c, fade * mix(1.25, 0.95, clamp(k)) * dim, FRONT.seismic, k, clamp(1.6 / r, 0.0022, 0.2), q.seed * 0.13);
+    G.light.front(p, r / 0.86, n, c, fade * mix(1.25, 0.95, clamp(k)) * dim, FRONT.seismic, k, clamp(clamp(Math.abs(far - r) * 0.03, 0.2, 1.6) / r, 0.0008, 0.2), q.seed * 0.13);
     const rim = k < 1 ? 1 : clamp(1 - (k - 1) / 0.22),
       side = clamp(1 - tall / 0.16) ** 1.5;
     if (rim > 0) {
@@ -1183,7 +1191,7 @@ function seismic(q) {
         h = clamp(k * (0.75 + 0.25 * n1(i, 4)) + 0.02),
         d = unit(q.e.x * Math.cos(a) + q.g.x * Math.sin(a), q.e.y * Math.cos(a) + q.g.y * Math.sin(a), q.e.z * Math.cos(a) + q.g.z * Math.sin(a)),
         l = Math.min(r * 0.4, (26 + 40 * n1(i, 5)) * (1.3 - 0.8 * clamp(k)));
-      if (r > 8) spark(along(p, d, r * h * 0.985 - l), d, l, 0.7, pale, 0.42 * fade * fade * (1 - 0.6 * clamp(k)) * dim);
+      if (r > 8 && k < 0.6) spark(along(p, d, r * h * 0.985 - l), d, l, 0.7, pale, 0.42 * (1 - k / 0.6) * dim);
     }
   }
   // what it cuts
@@ -1205,11 +1213,7 @@ function seismic(q) {
 function startSeismic(q, t, p) {
   q.told = true;
   q.seed = (Math.abs(q.x * 0.37 + q.y * 0.73) % 97) | 0;
-  const a = G.world.audio,
-    type = q.proj ? db.type(q.proj) : null;
   if (t < 1) {
-    heroSound(a, 'chargeCrack', q);
-    a.play?.(type?.str('Projectile_SFXEvent_Detonate') || '', q.x, q.y, undefined, q.z);
     const d = off(q);
     if (d < 1200) G.r.chase?.addShake?.(0.7 * (1 - d / 1200));
   }
@@ -1238,6 +1242,7 @@ function startSeismic(q, t, p) {
     .filter(o => o.r > 3 && o.d - o.r < q.radius && Math.abs(o.h) < o.r * 0.95)
     .sort((a, b) => a.d - a.r * 3 - (b.d - b.r * 3))
     .slice(0, 26);
+  q.own = q.fields.some(u => G.light.stoneOf(u.obj)) ? 1 : 0;
   q.each = q.stones.length > 14 ? 20 : 28;
 }
 // One rock that the sheet went through `e` seconds ago: stone that breaks off along the cut and drifts apart, tumbling, lit
@@ -1285,7 +1290,7 @@ function cutStone(q, o, e, t, pale) {
         const y = spun(x);
         return { x: y.x * l, y: y.y * l, z: y.z * l };
       };
-    G.light.rock(z, axis(q.e, size * (0.8 + 0.6 * n1(s, 6))), axis(q.g, size * over * -(0.7 + 0.5 * n1(s, 7))), axis(n, size * -over), STONE, end * clamp(e / 0.05), s % 31, 0.8 * Math.exp(-e * 2.4), [-n.x * over, -n.y * over, -n.z * over, 0.9 * lit]);
+    G.light.rock(z, axis(q.e, size * (0.8 + 0.6 * n1(s, 6))), axis(q.g, size * over * -(0.7 + 0.5 * n1(s, 7))), axis(n, size * -over), STONE, end * clamp(e / 0.05), s % 31, 0.8 * Math.exp(-e * 2.4), [-n.x * over, -n.y * over, -n.z * over, 0.9 * lit], q.own);
     if (i % 3 === 0) {
       // (dust along the cut, a flat bank of it that thickens, then thins)
       const g = at + o.r * 0.55 * ease(e / 2.2) * (0.4 + n1(s, 9)),

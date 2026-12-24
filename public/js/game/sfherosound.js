@@ -31,7 +31,7 @@ const MAKE = {
     const a = tone(r), b = tone(r), n = lowOf(noise(3), r);
     return t => env(t, 0.002, 0.05) * n(900) * 2 + env(t, 0.03, 0.5) * 0.5 * (a(210 - 90 * t) + 0.6 * b(316 - 130 * t)) * (0.7 + 0.3 * Math.sin(t * 60));
   }],
-  chargeCrack: [4.4, 1.9, 1700, r => {
+  chargeCrack: [4.4, 1.5, 1700, r => {
     const n = noise(7), l = lowOf(noise(9), r), sub = tone(r), low = tone(r),
       // a struck string of steel: its overtones a little sharp of true, the high ones first to go, and two bells above it
       O = Array.from({ length: 15 }, (_, i) => [(i + 1) * (1 + 0.0011 * (i + 1) ** 2), tone(r), 0.6 / (i + 1) ** 0.42, 1.7 / (1 + 0.17 * i)]).concat([[6.27, tone(r), 0.2, 1.3], [9.41, tone(r), 0.13, 1]]);
@@ -224,8 +224,11 @@ export function heroHush(audio, secs) {
   g.setTargetAtTime(full * 0.06, now, 0.03);
   g.setTargetAtTime(full, now + secs, 0.008);
   // (left at just what the options have it at)
-  setTimeout(() => {
+  const done = () => {
+    if (ctx.state === 'closed') return;
+    if (ctx.currentTime < now + secs + 0.2) return void setTimeout(done, 100);
     g.cancelScheduledValues(ctx.currentTime);
     g.value = audio.masterVolume ?? full;
-  }, secs * 1000 + 250);
+  };
+  setTimeout(done, secs * 1000 + 250);
 }

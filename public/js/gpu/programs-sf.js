@@ -544,8 +544,8 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec2f, @location(1
     let x = r / 0.86; let off1 = x * (1.0 + 0.016 * (a1.r - 0.5)) - 1.0; let k = clamp(t, 0.0, 1.0); let gone = (t - 0.62) * 1.35;
     let rim = select(exp(min(off1, 0.0) / w), heroBump(off1 / (0.4 * w)), off1 > 0.0) * (0.12 + 1.15 * a1.g * a1.r * 2.0) * clamp(1.0 - (t - 1.0) / 0.25, 0.0, 1.0); let ray = a1.g * a1.g * 1.1 + a2.b * a2.b * a2.b * 1.3;
     let heart = exp(-x * x * 7.0) * (1.0 - k) * (1.0 - k); let open = smoothstep(gone - 0.4, gone + 0.12, x) * (1.0 - smoothstep(-0.004, 0.004, off1));
-    a = (0.09 + 0.62 * ray) * (0.2 + 0.8 * exp((x - 1.0) * 2.6) + 1.6 * heart) * open;
-    c = mix(v.vTint.rgb, hot, clamp(0.35 * ray + heart, 0.0, 1.0)) * a + hot * rim * 1.15 + hot * heart * 0.55;
+    a = (0.07 + 0.66 * ray) * (0.07 + 1.05 * exp((x - 1.0) * 5.5) + 1.7 * heart) * open;
+    c = mix(v.vTint.rgb, hot, clamp(0.35 * ray + heart, 0.0, 1.0)) * a + mix(hot, vec3f(1.0), 0.65) * rim * 1.9 + hot * heart * 0.55;
   } else if (m < 2.5) {
     let q = min(abs(v.vP.x), abs(v.vP.y)) / max(r, 1e-3); let arc = smoothstep(0.30, 0.46, q); let at = r - 0.74;
     a = (heroBump(at / 0.022) + 0.28 * exp(-abs(at) * 14.0)) * arc + heroBump((r - 0.52) / 0.02) * 0.35 * step(0.5, fract((atan2(v.vP.y, v.vP.x) / 6.2831853 + t * 0.12) * 24.0)) + w * exp(-r * r * 6.0) * 0.4;
@@ -563,7 +563,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec2f, @location(1
 const sfHeroRock = simple({
   name: 'sfHeroRock',
   match: m => m.isShaderMaterial && m.name === 'sfHeroRock',
-  textures: ['grain'],
+  textures: ['grain', 'stone'],
   vertex: () => [['position', 3, 0]],
   perInstance: fours(['rockX', 'rockY', 'rockZ', 'rockTint', 'rockLook', 'rockLamp']),
   code: () => `
@@ -578,6 +578,7 @@ fn face(p: vec3f, seed: f32) -> vec4f {
   }
   return b;
 }
+fn lit(x: f32) -> f32 { return max(0.0, 0.25 + 0.5 * x + 0.3125 * (1.5 * x * x - 0.5)); }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
   let p = i.position / face(normalize(i.position), i.look.x).w; let at = vec3f(i.X.w, i.Y.w, i.Z.w) + i.X.xyz * p.x + i.Y.xyz * p.y + i.Z.xyz * p.z;
@@ -588,10 +589,11 @@ fn face(p: vec3f, seed: f32) -> vec4f {
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let b = face(normalize(v.vP), v.vLook.x); let w = abs(b.xyz);
-  let g = textureSample(grainT, grainS, select(select(v.vP.xz, v.vP.yz, w.x > w.y), v.vP.xy, w.z > max(w.x, w.y)) * 0.4 + v.vLook.x * 0.37); var n = normalize(v.vX * b.x + v.vY * b.y + v.vZ * b.z);
+  let uv = select(select(v.vP.xz, v.vP.yz, w.x > w.y), v.vP.xy, w.z > max(w.x, w.y)) * 0.4 + v.vLook.x * 0.37;
+  let g = textureSample(grainT, grainS, uv); let own = textureSample(stoneT, stoneS, uv).rgb; var n = normalize(v.vX * b.x + v.vY * b.y + v.vZ * b.z);
   if (dot(n, v.vW) < 0.0) { discard; }
   n = normalize(n + (g.rgb - 0.5) * 0.45);
-  var c = v.vTint.rgb * (vec3f(0.42, 0.46, 0.52) + 0.2 * n.z + vec3f(1.0, 0.92, 0.82) * max(0.0, dot(n, vec3f(0.41, -0.31, 0.86)))) * (0.5 + 0.8 * g.r) * (0.75 + 0.5 * g.b);
+  var c = select(v.vTint.rgb * (0.5 + 0.8 * g.r), own, v.vLook.z > 0.5) * (P.ambient + 0.08 + P.sunColor * lit(dot(n, P.sunDir)) + P.fillColor * lit(dot(n, P.fillDir)) + P.fillColor2 * lit(dot(n, P.fillDir2)));
   c += vec3f(0.25, 0.55, 1.0) * max(0.0, dot(n, v.vLamp.xyz)) * v.vLamp.w * (0.4 + 0.6 * g.r);
   c += mix(vec3f(1.0, 0.4, 0.1), vec3f(0.75, 0.9, 1.0), v.vLook.y) * step(0.9, b.z) * v.vLook.y * (0.6 + 0.9 * g.g);
   return vec4f(c * v.vTint.a, v.vTint.a);
