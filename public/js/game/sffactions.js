@@ -113,7 +113,10 @@ export const SF_FACTIONS = {
           { key: 'B-Wing_Squadron', kind: 'bomber', name: 'B-Wing', role: 'Heavy Bomber', desc: 'Heavy armor, heavy blasters and 18 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
           { key: 'Red_Squadron', kind: 'hero', name: 'Red Squadron', role: 'Hero', desc: 'Six-ship X-Wing squadron with 8 proton torpedoes.', bp: HERO_BP_COST, hero: true },
           { key: 'Millennium_Falcon', kind: 'hero', name: 'Millennium Falcon', role: 'Hero', desc: 'Fast YT-1300 freighter with auto-turret and 10 missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
-        ]
+        ],
+        // (its shields come back slowly here: at the usual rate its A-wings outlast every TIE and the Rebels win each
+        // Fleet Battle, with none they lose each)
+        crafts: { A_Wing_Squadron: { arch: 'shieldedInterceptor', tweak: { sfShieldRegen: 0.8 } } }
       },
       [EAWR]: {
         command: ['Viscount_Star_Defender'],
