@@ -20,7 +20,7 @@ const MEANT = {
   2712013423: BASE, // Battlefront Commander: GCW
   1397421866: BASE, // Awakening of the Rebellion
   1886416517: [], // Humanity's Retaliation: no base of its own yet
-  1129810972: [...BASE, ...['UMBARA', 'CHRISTOPHSIS', 'RHEN_VAR', 'BOZ_PITY', 'ROTHANA'].map(n => `_LAND_PLANET_${n}_02.TED`)] // Republic at War
+  1129810972: [...BASE, ...['UMBARA', 'CHRISTOPHSIS', 'RHEN_VAR', 'BOZ_PITY'].map(n => `_LAND_PLANET_${n}_02.TED`)] // Republic at War
 };
 
 const GAME_DIR =

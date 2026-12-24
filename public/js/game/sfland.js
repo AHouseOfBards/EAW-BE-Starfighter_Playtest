@@ -52,15 +52,14 @@ export const LAND = {
 
 // Maps only one mod's raids are fought on, beside those of the list below that it has (by sffactions.js source): other
 // mods can hold a file of the same name, which nobody has looked at (GCW has three of these).
-// Republic at War's: a glowing forest, a crystal city, snow and ruins, wooded hills and a shipyard's flat ground in the
-// snow. (Teth is left out: its hillsides are laid with a grid, and its dam bends.)
+// Republic at War's: a glowing forest, a crystal city, snow and ruins, and wooded hills. (Left out: Teth, whose hillsides
+// are laid with a grid and whose dam bends, and Rothana, whose towers stand right where the base goes.)
 export const MORE_MAPS = {
   1129810972: [
     '_LAND_PLANET_UMBARA_02.TED',
     '_LAND_PLANET_CHRISTOPHSIS_02.TED',
     '_LAND_PLANET_RHEN_VAR_02.TED',
-    '_LAND_PLANET_BOZ_PITY_02.TED',
-    '_LAND_PLANET_ROTHANA_02.TED'
+    '_LAND_PLANET_BOZ_PITY_02.TED'
   ]
 };
 
@@ -92,8 +91,7 @@ export const LAND_NAMES = {
   '_LAND_PLANET_UMBARA_02.TED': 'Umbara',
   '_LAND_PLANET_CHRISTOPHSIS_02.TED': 'Christophsis',
   '_LAND_PLANET_RHEN_VAR_02.TED': 'Rhen Var',
-  '_LAND_PLANET_BOZ_PITY_02.TED': 'Boz Pity',
-  '_LAND_PLANET_ROTHANA_02.TED': 'Rothana'
+  '_LAND_PLANET_BOZ_PITY_02.TED': 'Boz Pity'
 };
 
 // Whether `setup` is a ground raid.
