@@ -1165,7 +1165,7 @@ export function falcon(k) {
   k.at(1.18, -0.195, -0.535, -0.1, -0.3, 0, () => board(k, s, 0.24, 0.17, [[2, [[1, 'speaker', 'INTERCOM']]], [2, [[1, 'studs', [['UPPER GUN', 'good', 'comms'], ['LOWER GUN', 'good', 'comms'], ['HOLD', 'on', 'panel']]]]]], { body: 0.03, dots: 16 }));
   // a panel whose cover is lost, with its leads hanging out, clipped to a spare block
   k.at(1.38, -0.2, -0.52, 0, -0.35, 0, () => k.box(0.12, 0.14, 0.02, s.dark, 0.004));
-  [[1.34, s.trim], [1.36, s.web], [1.39, s.rubber], [1.42, bare(0x9a6a3c, 0.4)]].forEach(([x, m], i) => k.tube([[x, -0.15, -0.51], [x - 0.03, -0.22, -0.44 - i * 0.01], [x - 0.015, -0.268, -0.45], [x + 0.03, -0.25, -0.52]], 0.0045, m));
+  [[1.34, s.trim], [1.36, s.web], [1.39, s.rubber], [1.42, bare(0x9a6a3c, 0.4)]].forEach(([x, m], i) => k.tube([[x, -0.15, -0.525], [x, -0.158, -0.49], [x, -0.18, -0.462 - i * 0.004], [x, -0.21, -0.452 - i * 0.004], [x, -0.24, -0.462 - i * 0.004], [x, -0.262, -0.49], [x, -0.27, -0.525]], 0.0045, m));
 
   // ---- consoles: one along the pilot's left, one between the seats
   wall(k, [[-0.265, -0.325, -0.56], [-0.265, -0.325, 0.4], [-0.9, -0.325, 0.4], [-0.9, -0.325, -0.56]], s.shell, [0, 9, 0]);
