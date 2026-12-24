@@ -58,6 +58,15 @@ export const OWN_MAPS = {
   1886416517: ['_MP_LAND_AIRBASE.TED', 'MP_LAND_TSAVO_HIGHWAY.TED', 'GC_FAR_ISLE_LAND.TED']
 };
 
+// Maps only one mod's raids are fought on, beside those of the list below that it has (by sffactions.js source): other
+// mods can hold a file of the same name, which nobody has looked at.
+export const MORE_MAPS = {
+  // Age of Legends
+  1463042552: [
+    '_LAND_TEMPERATE_12.TED'
+  ]
+};
+
 // The land maps a ground raid is fought on: big enough at LAND.ground times their size, with ground worth flying low
 // over and room for a base (the full list, with reasons, is in the private notes).
 export const LAND_MAPS = [
@@ -77,7 +86,8 @@ export const LAND_MAPS = [
   'L FRONTLINE AUTUMN FIELDS.TED',
   'L FRONTLINE MOS ALAMOS.TED',
   'L FRONTLINE WINTERSCAPE.TED',
-  ...Object.values(OWN_MAPS).flat()
+  ...Object.values(OWN_MAPS).flat(),
+  ...Object.values(MORE_MAPS).flat()
 ];
 // The planets of those whose own files name none: campaign maps, and a mod's. (Muunilinst, a city, is not on the list
 // yet; it is flown by its whole file name, ?dsmap=_LAND_PLANET_MUUNILINST_01.TED.)
@@ -86,6 +96,7 @@ export const LAND_NAMES = {
   '_MP_LAND_AIRBASE.TED': 'Reach',
   'MP_LAND_TSAVO_HIGHWAY.TED': 'Earth',
   'GC_FAR_ISLE_LAND.TED': 'Far Isle',
+  '_LAND_TEMPERATE_12.TED': 'Saffalore',
   // (a planet its mod has no other word of)
   '_MP_LAND_ALDHANI.TED': 'Aldhani',
   // (named in their files, but not in the mod's text; on planets of their own)
