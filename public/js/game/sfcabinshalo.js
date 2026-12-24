@@ -33,7 +33,7 @@ const U_PANEL = '#262b31',
 
 export function broadsword(k) {
   // ---- the bubble: an oval sill, the hoop, and the tail frame it closes on
-  const hoopAt = a => [Math.cos(a) * 0.62, -0.115 + Math.sin(a) * 0.5, -0.63 + Math.sin(a) * 0.13],
+  const hoopAt = a => [Math.cos(a) * 0.62, -0.115 + Math.sin(a) * 0.415, -0.63 - Math.sin(a) * 0.23], // (leans ahead, so it stands over the view as it does in the craft)
     tailAt = a => [Math.cos(a) * 0.6, -0.03 + Math.sin(a) * 0.52, 0.42 - Math.sin(a) * 0.06],
     M = 16,
     arc = f => Array.from({ length: M + 1 }, (_, i) => f((i / M) * Math.PI));
@@ -42,7 +42,7 @@ export function broadsword(k) {
   // the front of the sill, from the right foot of the hoop round to the left
   const F = arc(a => [Math.cos(a) * 0.62, -0.115 - Math.sin(a) * 0.03, -0.63 - Math.sin(a) * 0.36]);
   const side = e => [[e * 0.62, -0.115, -0.63], [e * 0.665, -0.09, -0.3], [e * 0.66, -0.06, 0.05], [e * 0.6, -0.03, 0.42]];
-  k.beam(H, 0.022, 0.034, U.frame, { to: [0, -0.1, -0.5], r: 0.006 });
+  k.beam(H, 0.026, 0.034, U.frame, { to: [0, -0.1, -0.5], r: 0.006 });
   k.beam(H, 0.009, 0.005, U.dark, { to: [0, -0.1, -0.5], r: 0.0015, off: 0.0185 });
   k.beam(B, 0.07, 0.05, U.shell, { to: [0, 0, 0.4], r: 0.01 });
   k.beam(B, 0.03, 0.014, U.rubber, { to: [0, 0, 0.4], r: 0.004, off: 0.03 });
@@ -73,11 +73,11 @@ export function broadsword(k) {
 
   // ---- the two boxes on the hoop: warnings to the left, missiles to the right, each on a clamp
   k.both(e => {
-    const a = e > 0 ? 0.8 : Math.PI - 0.8,
+    const a = e > 0 ? 0.92 : Math.PI - 0.92,
       p = hoopAt(a);
-    k.at(p[0] - e * 0.045, p[1] - 0.052, p[2] + 0.03, 0.36, -e * 0.62, 0, () => {
+    k.at(p[0] + e * 0.012, p[1] + 0.05, p[2] + 0.02, 0.36, -e * 0.45, -e * 0.2, () => {
       k.box(0.12, 0.05, 0.045, U.shell, 0.008);
-      k.at(e * 0.036, 0.032, -0.012, 0, 0, e * 0.6, () => k.box(0.03, 0.05, 0.03, U.gun, 0.004));
+      k.at(-e * 0.012, -0.034, -0.012, 0, 0, 0, () => k.box(0.034, 0.034, 0.03, U.gun, 0.004));
       k.both(q => k.at(q * 0.0545, 0, 0.023, () => k.bolt(0.0032, U.steel)));
       k.at(0, 0, 0.0232, () => {
         k.box(0.098, 0.04, 0.004, U.dark, 0.0015);
