@@ -529,7 +529,7 @@ export function buildingsOf(land, modelOf) {
       if (far || least < 70) return;
       // (what is on its roof)
       const [rw, rd] = roofOf(k, w, d, turn);
-      if (u(7) < 0.4) put(ROOF[u(8) < 0.6 ? 0 : 1], x, y, z - 2, rw * 0.86, rd * 0.86, 16, turn, tint, far);
+      if (u(7) < 0.4) put(ROOF[u(8) < 0.6 ? 0 : 1], x, y, z - 2, rw * 0.76, rd * 0.76, 16, turn, tint, far);
       else if (u(7) < 0.8) fill((k + 1 + Math.floor(u(8) * 4)) % 5, x + (u(9) - 0.5) * rw * 0.3, y + (u(10) - 0.5) * rd * 0.3, z - 1, rw * (0.35 + 0.3 * u(11)), rd * (0.35 + 0.3 * u(12)), 16 + 34 * u(13), turn, tint, far);
       return;
     }
@@ -541,7 +541,7 @@ export function buildingsOf(land, modelOf) {
           low = Math.min(k > 2 ? 90 : 190, h * (0.45 + 0.4 * u(7))),
           z = fill(k, x, y, g, w, d, low, turn, tint, far),
           [rw, rd] = roofOf(k, w, d, turn),
-          in_ = 0.55 + 0.25 * u(10);
+          in_ = 0.52 + 0.24 * u(10);
         if (!far || h > 160) fill(far ? 0 : (k + 1 + Math.floor(u(9) * 2)) % 3, x, y, z - 1, rw * in_, rd * in_, h - low + 20, turn + 1, tint, far);
         return;
       }
