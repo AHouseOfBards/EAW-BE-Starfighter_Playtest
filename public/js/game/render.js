@@ -397,8 +397,10 @@ export class CameraRig {
   }
 }
 
-// An engine effect's ring sprites (sffactions' sources: HR's OotF_UNSC_Engine_Blue_Ring), left out where it is carried.
-const ENGINE_RING = /RING/i;
+// Left out of an engine effect where it is carried (by `texture|emitter name`): its ring sprites (sffactions' sources:
+// HR's OotF_UNSC_Engine_Blue_Ring), and the one flash HR's engines give as they start, sprites of 3,000 to 6,000 times
+// the ship's scale made for a camera far above: near a pilot each ship that came into view turned the screen white.
+const ENGINE_DROP = /RING[^|]*\||\|(slip flash|lense flare)$/i;
 const RING_GRID = 8,
   RING_GRID_BIG = 32,
   RING_BIG = 80;
@@ -1968,7 +1970,7 @@ export class Renderer {
         points: u.proxyPoints(px),
         basis: u.proxyBasis(px),
         local: !!u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)),
-        drop: u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)) ? ENGINE_RING : null
+        drop: u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)) ? ENGINE_DROP : null
       }
     );
     px.engine = /engine/i.test(px.name) || (!!u.world?.starfighterMode && /^pe_/i.test(px.name));
