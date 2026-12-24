@@ -79,9 +79,27 @@ export function footShade(land) {
   const map = new THREE.DataTexture(dots, FINE, FINE, THREE.RedFormat);
   map.minFilter = THREE.LinearMipmapLinearFilter;
   map.magFilter = THREE.LinearFilter;
-  map.generateMipmaps = true;
+  // (its smaller copies made here: WebGPU makes them for pictures of four channels only, and left black ones, which had all the
+  // ground black from some way off)
+  map.mipmaps = smallerOf(dots, FINE);
+  map.generateMipmaps = false;
+  map.unpackAlignment = 1;
   map.needsUpdate = true;
   return { map, at: new THREE.Vector4(1 / (2 * reach), 0.5, 0, 0) };
+}
+
+// `dots`, `n` to a side, and all its smaller copies, each half the last.
+export function smallerOf(dots, n) {
+  const out = [{ data: dots, width: n, height: n }];
+  while (n > 1) {
+    const from = out[out.length - 1].data,
+      m = n >> 1,
+      to = new Uint8Array(m * m);
+    for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) to[y * m + x] = (from[2 * y * n + 2 * x] + from[2 * y * n + 2 * x + 1] + from[(2 * y + 1) * n + 2 * x] + from[(2 * y + 1) * n + 2 * x + 1] + 2) >> 2;
+    out.push({ data: to, width: m, height: m });
+    n = m;
+  }
+  return out;
 }
 
 // How open to the sky each place of a grid of heights `h` (`nx` by `ny`, `wide` between them) is by the lie of the land: 1
