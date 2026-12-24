@@ -195,6 +195,31 @@ const BALL_FRAG = `uniform sampler2D grain; varying vec3 vN; varying vec3 vP; va
 // 7 a field on the skin round the hull (field() below), lamp.x further off. lamp.y is what kind: 0 a shield, 1 one of hexagons, 2 light that
 // runs along it, 3 torn static, 4 a bow wave; lamp.z how far back from its nose it is up, lamp.w how much has burnt away.
 export const SKIN = { energy: 0, heat: 1, faults: 2, cloak: 3, static: 4, held: 5, cut: 6, field: 7 };
+// Twelve steps over a hull's skin (its points and which way each faces) from one of its points, bending as an arc does. The
+// points stand a little nearer to the hull than the skin.
+function walk(P, N, half, seed) {
+  const rnd = k => (Math.abs(Math.sin(seed * 78.233 + k * 12.9898 + 4.1) * 43758.5453) % 1),
+    step = half * (0.09 + 0.07 * rnd(1)),
+    out = [],
+    d = [rnd(2) - 0.5, rnd(3) - 0.5, rnd(4) - 0.5];
+  let i = Math.floor(rnd(5) * (P.length / 3)) * 3;
+  for (let k = 0; k < 12; k++) {
+    out.push([0, 1, 2].map(j => P[i + j] - N[i + j] * half * 0.055));
+    const l = Math.hypot(...d) || 1,
+      to = [0, 1, 2].map(j => P[i + j] + (d[j] / l + (rnd(9 + k * 3 + j) - 0.5) * 1.1) * step);
+    let best = i,
+      least = Infinity;
+    for (let q = 0; q < P.length; q += 3) {
+      if (q === i) continue;
+      const e = (P[q] - to[0]) ** 2 + (P[q + 1] - to[1]) ** 2 + (P[q + 2] - to[2]) ** 2;
+      if (e < least) ((least = e), (best = q));
+    }
+    // (it goes on the way it went, along the hull)
+    for (let j = 0; j < 3; j++) d[j] = (d[j] / l) * 0.5 + (P[best + j] - P[i + j]) / step;
+    i = best;
+  }
+  return out;
+}
 const SKIN_VERT = `uniform mat4 frame; uniform vec4 look; uniform vec4 lamp; varying vec3 vN; varying vec3 vC; varying vec3 vO; varying vec3 vW;
   void main() {
     vec3 q = position; if (look.x > 6.5) q += normal * lamp.x / length(modelMatrix[0].xyz);
@@ -417,6 +442,7 @@ export class HeroLight {
     this.skinN = 0;
     this.bent = new Map(); // (part -> its bent copy)
     this.shapes = new Map(); // (kind of craft and its wings -> the skin round it)
+    this.ways = new WeakMap(); // (the ways of its arcs, for each skin)
     this.worn = new Map(); // (craft -> which it has)
     this.asked = new Map(); // (craft -> the frame ahead() last looked at it)
     this.stood = new Map(); // (craft -> the frame its model was last put in place)
@@ -597,6 +623,22 @@ export class HeroLight {
     U.lamp.value.set(puff, kind, rise, fade);
     m.matrixWorld.copy(u.obj.matrixWorld);
     return true;
+  }
+  // A way along the hull of u for an arc to take, one of a few kept for each craft's skin (by `seed`): points close on it, one
+  // step apart. Null while there is no skin to go by.
+  arcOn(u, seed) {
+    const g = this.worn.get(u.id)?.g;
+    if (!g || !u.obj) return null;
+    let kept = this.ways.get(g);
+    if (!kept) {
+      g.computeBoundingBox();
+      const { min, max } = g.boundingBox;
+      this.ways.set(g, (kept = { half: Math.max(max.x - min.x, max.y - min.y, max.z - min.z) / 2.17, all: [] }));
+    }
+    const i = seed % 24,
+      way = (kept.all[i] ||= walk(g.attributes.position.array, g.attributes.normal.array, kept.half, i)),
+      m = u.obj.matrixWorld.elements;
+    return way.map(p => ({ x: m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], y: m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], z: m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14] }));
   }
   // Its hull's parts put where the craft is now, once a frame however many lights it wears.
   place(u, L) {

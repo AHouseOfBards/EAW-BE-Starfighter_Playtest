@@ -140,17 +140,16 @@ function arc(a, b, seed, w, c, alpha, far, n = 9) {
 // An arc that hugs the hull of craft b.
 function hullArc(b, seed, w, c, alpha, out = 0.9) {
   if (b.inside) return; // (from in there it would be a bent ribbon across the view)
-  const a0 = n1(seed, 1) * TAU,
-    x0 = n1(seed, 2) * 1.7 - 0.85,
-    a1 = a0 + (n1(seed, 3) - 0.5) * 1.3,
-    x1 = clamp(x0 + (n1(seed, 4) - 0.5) * 1.1, -1, 1),
-    P = [];
-  for (let i = 0; i <= 11; i++) {
-    const k = i / 11,
-      a = mix(a0, a1, k) + (n1(seed + 7, i) - 0.5) * 0.24,
-      x = mix(x0, x1, k) + (n1(seed + 8, i) - 0.5) * 0.09,
-      q = out * (0.78 + 0.2 * n1(seed + 9, i)) * Math.sqrt(1 - 0.6 * x * x);
-    P.push(b.at(x * b.L, cos(a) * b.W * q, sin(a) * Math.max(b.H, b.W * 0.3) * q));
+  // (it lies on the hull itself, whatever its shape: over a box round a craft of long wings most of it would hang in the air)
+  const P = G.light.arcOn(b.u, seed);
+  if (!P) return;
+  // (never twice the same)
+  for (let i = 1; i < P.length; i++) {
+    const d = way(seed + 7, i),
+      e = b.r * 0.035 * out;
+    P[i].x += d.x * e;
+    P[i].y += d.y * e;
+    P[i].z += d.z * e;
   }
   G.light.band(P, k => w * own(b, 1, 0.6) * (1 - 0.6 * k), k => own(b, 1, 0.7) * alpha * Math.min(1, k * 5, (1 - k) * 5) * clear(P[0], b.r * 0.4), c, BAND.arc, G.now);
 }
