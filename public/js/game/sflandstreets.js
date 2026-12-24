@@ -438,8 +438,7 @@ export function placesOf(land, busy, army, wall) {
         if (Math.abs(d - 22) > (x1 - x0) / 2 - 20) return;
         on('rail', 0, mx + sx * d, ey + sy * 8, 90, 0, 1, [0.7, 1]);
         add('lamp', 0, mx + sx * (d + 29), ey + sy * 9, 90, 2);
-        if (k === (q === 1 || q === 2 ? 1 : 0)) for (const e of [-13, 13]) on('container', 0, mx + sx * (d + e), ey + sy * 18, 0, 0);
-        else stack(mx + sx * d, ey + sy * 21, 4, c => v(400 + q * 40 + k * 20 + c));
+        stack(mx + sx * (d + (k ? 4 : -4)), ey + sy * 21, 3 + 2 * ((k + q) % 2), c => v(400 + q * 40 + k * 20 + c));
       });
       // power boxes against its long sides
       for (let k = 0; k < 3; k++) on('box', v(300 + q * 8 + k), ex + sx * 7, my + sy * (56 + k * 11), 90, 0);
@@ -663,7 +662,13 @@ export function placesOf(land, busy, army, wall) {
     if (P.room(x, y) < 30 || out.some(o => Math.hypot(o.x - x, o.y - y) < (o.kind === 'wreck' ? 700 : 24)) || !add('wreck', 0, x, y, 360 * pick(k, 3, 400), 12)) continue;
     n++;
   }
-  return out;
+  // (no goods in a flower bed: some beds are laid after them)
+  const beds = out.filter(o => /^(bed|lawn|hedge|plinth)$/.test(o.kind)).map(o => {
+    const [l, w] = KINDS[o.kind].size.map(v => (v * (o.k || 1)) / 2 + 5),
+      along = Math.abs(o.turn) % 180 === 90;
+    return [o.x, o.y, along ? l : w, along ? w : l];
+  });
+  return out.filter(o => o.kind !== 'goods' || !beds.some(([x, y, a, b]) => Math.abs(o.x - x) < a && Math.abs(o.y - y) < b));
 }
 
 // All of it, for the view to draw: `{ list, fires }`, `list` as propsOf (sflandview.js) wants it. `busy`: where the ground
@@ -734,7 +739,9 @@ export async function dressStreets(land, busy = [], army = []) {
       // (a wall's is darkest where it meets the ground; a tree's in its bed is hardly there)
       if (o.kind.startsWith(wall)) feet.push(stripOf(o.x, o.y, land.heightAt(o.x, o.y), ...at.slice(3), 9, 1));
       else if (o.kind === 'cypress') feet.push(stripOf(o.x, o.y, land.heightAt(o.x, o.y) + o.up + 0.6, ...at.slice(3), 6, 0.45));
-      else under.push(at);
+      // (what is square and low is darkest along its edges, or it looks to hang over the floor)
+      else if (/^(bed|lawn|hedge|plinth|pad|rail)$/.test(o.kind)) feet.push(stripOf(o.x, o.y, land.heightAt(o.x, o.y), ...at.slice(3), 7, 0.9));
+      else under.push([o.x, o.y, Math.max(at[2], land.heightAt(o.x, o.y) + (o.up || 0)) + 0.4, ...at.slice(3)]);
     }
     if (o.kind === 'wreck') fires.push({ x: o.x, y: o.y, z: land.heightAt(o.x, o.y) + 3, heading: 0.7, size: 5 + 2 * pick(o.x, o.y, 502), p: pick(o.x, o.y, 503) });
   }
@@ -907,7 +914,7 @@ function patches(rows, feet = [], TILE = 1600) {
     for (const f of t.feet) {
       const o = pos.length / 3;
       for (let i = 0; i < f.k.length; i++) {
-        pos.push(f.pos[i * 3], f.pos[i * 3 + 1], f.pos[i * 3 + 2] + 0.7);
+        pos.push(f.pos[i * 3], f.pos[i * 3 + 1], f.pos[i * 3 + 2] + 1.1);
         uv.push(0.5 + 0.5 * (h + (1 - 0.88 * f.k[i]) * (1 - h)), 0.5);
       }
       for (const i of f.idx) idx.push(o + i);
