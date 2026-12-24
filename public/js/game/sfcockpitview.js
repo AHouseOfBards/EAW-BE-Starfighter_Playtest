@@ -13,7 +13,7 @@ import { boltLights, lighting } from '../model.js';
 import { CABINS, cabinFor } from './sfcockpitcabins.js';
 import { geometryOf } from './sfcockpitkit.js';
 import { cabinOf, expectCabins, forgetCabins, surfaces } from './sfcockpitlink.js';
-import { LAMPS, ROWS, cabinLight, lightCabin, pitMaterials, sheetTexture, windowMask } from './sfcockpitlook.js';
+import { LAMPS, ROWS, cabinLight, lightCabin, pitMaterials, sheetTexture, sunShut, windowMask } from './sfcockpitlook.js';
 import { HEAT } from './sfheat.js';
 
 // --- Clean Watertight Procedural Cockpit Geometry & Baked Lighting Helpers ---
@@ -1094,7 +1094,12 @@ export class CockpitView {
       s.userData.screen = true;
       this.procedural.add(s);
     }
-    this.cabin = { def, light: light.value, moving, screens, panels: made.panels, is: {} };
+    this.cabin = { def, light: light.value, moving, screens, panels: made.panels, windows: made.mask, is: {} };
+  }
+
+  // Whether the sun is behind the cabin's walls, for the pilot: then it has no flare on the view (render.js).
+  hidesSun() {
+    return !!this.cabin && this.root.visible && sunShut(this.cabin.windows, this.cabin.light);
   }
 
   // The cabin's light, lamps and moving parts, each frame. Lamps ease up and down as filaments do.

@@ -186,9 +186,10 @@ export function broadsword(k) {
   k.both(e => {
     const S = side(e);
     const low = S.map(p => [p[0] * 0.965, -0.33, p[2]]);
-    for (let i = 0; i < 3; i++) wall(k, [S[i], S[i + 1], low[i + 1], low[i]], U.tub, [0, -0.2, 0]);
-    // (and forward of the consoles: it leaves the side's own skin without a step)
-    wall(k, [[e * 0.6, -0.1, -0.665], [e * 0.664, -0.1, -0.38], [e * 0.642, -0.34, -0.38], [e * 0.4, -0.34, -0.56]], U.tub);
+    for (let i = 1; i < 3; i++) wall(k, [S[i], S[i + 1], low[i + 1], low[i]], U.tub, [0, -0.2, 0]);
+    // (and forward of the consoles it draws in to the feet, from the side's own edge; a welt closes it to the coaming)
+    wall(k, [[e * 0.61, -0.1, -0.65], S[1], low[1], [e * 0.4, -0.33, -0.56]], U.tub);
+    k.tube([[e * 0.632, -0.172, -0.375], [e * 0.617, -0.168, -0.411], [e * 0.594, -0.16, -0.495], [e * 0.5625, -0.151, -0.63], [e * 0.55, -0.15, -0.68]], 0.0085, U.rubber);
     // the hull's frames, an arm rest on its tray between two of them, and the looms aft to the reactor
     for (const [z, x] of [[-0.23, 0.655], [0.0, 0.652], [0.24, 0.62]]) k.beam([[e * x, -0.1, z], [e * x * 0.965, -0.325, z]], 0.032, 0.022, U.frame, { to: [0, -0.2, z], r: 0.005 });
     for (const [z, l] of [[-0.115, 0.19], [0.12, 0.2]])

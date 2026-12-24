@@ -138,7 +138,7 @@ function tieRoots(k, T, { cells = true, open = true, sides = [1, -1] } = {}) {
       k.lathe([[0.335, -0.12], [0.335, 0.018], [0.323, 0.03], [0.255, 0.03], [0.243, 0.018], [0.243, -0.01]], T.frame, { seg: 36 });
       k.cyl(0.245, 0.245, 0.012, T.tub, 36);
       for (let i = 0; i < 16; i++) k.at(Math.cos((i + 0.5) * HALF / 4) * 0.289, 0.03, Math.sin((i + 0.5) * HALF / 4) * 0.289, -HALF, 0, 0, () => k.bolt(0.0085, T.steel));
-      for (let i = 0; i < 4; i++) k.at(0, 0.008, 0, 0, i * HALF + HALF / 2, 0, () => k.at(0.17, 0, 0, () => k.box(0.12, 0.022, 0.03, T.frame, 0.005)));
+      for (let i = 0; i < 4; i++) k.at(0, 0.008, 0, 0, i * HALF + HALF / 2, 0, () => k.at(0.182, 0, 0, () => k.box(0.146, 0.022, 0.03, T.frame, 0.005)));
     });
     k.at(e * 0.857, 0.06, -0.04, 0, -e * HALF, 0, () => {
       k.box(0.2, 0.2, 0.03, T.shell, 0.012);

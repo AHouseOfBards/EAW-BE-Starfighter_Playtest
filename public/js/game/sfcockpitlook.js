@@ -355,6 +355,24 @@ export function windowMask(data) {
   return t;
 }
 
+// Whether the cabin's walls stand between the pilot's eye and the sun (`rows`: its light, which lightCabin has set):
+// outTo and round2 of the shader below, for one line of sight.
+export function sunShut(data, rows) {
+  const d = rows[0],
+    y = -rows[2].w,
+    z = -rows[3].w,
+    b = y * d.y + z * d.z,
+    o = Math.hypot(y, z),
+    r = Math.max(rows[1].w, o * 1.15),
+    far = Math.sqrt(Math.max(b * b - o * o + r * r, 0)) - b,
+    X = d.x * far,
+    Y = y + d.y * far,
+    Z = z + d.z * far,
+    at = Math.floor((Math.atan2(X, -Z) / (2 * Math.PI) + 0.5) * MASK_W) % MASK_W,
+    up = Math.min(MASK_H - 1, Math.max(0, Math.floor((Math.asin(Math.max(-1, Math.min(1, Y / Math.hypot(X, Y, Z)))) / Math.PI + 0.5) * MASK_H)));
+  return data[(up * MASK_W + at) * 4] < 128;
+}
+
 // ---------------------------------------------------------------- the material
 
 const VERT = `attribute vec4 tint; attribute vec4 look; attribute vec2 part;
