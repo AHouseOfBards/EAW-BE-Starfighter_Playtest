@@ -1,6 +1,6 @@
 // The Empire's cabins (sfcockpitcabins.js has the table).
 
-import { board, breakers, cards, cheek, gauge, HALF, hoop, keys, KNOBS, lerp, lever, pane, pedals, pod, screens, seat, shelf, sight, slots, wall } from './sfcabinparts.js';
+import { board, breakers, cards, casting, caution, cheek, gauge, HALF, hoop, keys, KNOBS, lerp, lever, pane, pedals, pod, screens, seat, shelf, sight, slots, wall } from './sfcabinparts.js';
 import { bare, paint, plate, soft } from './sfcockpitkit.js';
 
 // ---------------------------------------------------------------- what every TIE has
@@ -246,15 +246,9 @@ function tieAft(k, T, o = {}) {
 }
 
 // A desk under the window: a casting of the outline `casting`, the screens sunk in it, a row of switches, a panel on each side.
-function tieDesk(k, T, { casting, holes = true, row, left, right, cheeks = {}, bays = [[-0.1665, -0.1625, -0.536, 0.04, 0], [0, -0.1625, -0.538, 0, 1], [0.1665, -0.1625, -0.536, -0.04, 2]], lip = -0.0755, cloth = T.dark, rowY = -0.256 }) {
-  const hole = (x0, x1) => [[x0, -0.2225], [x1, -0.2225], [x1, -0.0965], [x0, -0.0965]];
-  k.at(0, 0, -0.52, () => {
-    k.prism(casting, 0.05, T.shell, 0.0035, { holes: holes ? [hole(-0.2415, -0.0915), hole(-0.0815, 0.0815), hole(0.0915, 0.2415)] : [] });
-    casting.forEach(([x, y], i) => {
-      const [a, b] = casting[(i + 1) % casting.length];
-      if (Math.hypot(a - x, b - y) > 0.06) k.at((x + a) / 2 * 0.965, (y + b) / 2 + (y + b > -0.3 ? -0.009 : 0.011), 0.0005, () => k.bolt(0.0042, T.steel));
-    });
-  });
+function tieDesk(k, T, { casting: plate, holes = true, warn = {}, row, left, right, cheeks = {}, bays = [[-0.1665, -0.1625, -0.536, 0.04, 0], [0, -0.1625, -0.538, 0, 1], [0.1665, -0.1625, -0.536, -0.04, 2]], lip = -0.0755, cloth = T.dark, rowY = -0.256 }) {
+  casting(k, T, plate, { holes });
+  if (warn) caution(k, T, warn.list, { y: -0.0855, z: -0.5145, ...warn });
   screens(k, { ...T, shell: T.dark }, bays, { t: 0.004, deep: 0.012, bolts: false });
   wall(k, [[-0.255, lip, -0.523], [0.255, lip, -0.523], [0.52, -0.15, -0.93], [-0.52, -0.15, -0.93]], cloth, [0, 1, 0]);
   k.both(e => wall(k, [[e * 0.255, lip, -0.523], [e * 0.34, -0.12, -0.523], [e * 0.6, -0.3, -0.9], [e * 0.52, -0.15, -0.93]], cloth, [e * 3, 1, 0]));
@@ -298,6 +292,7 @@ export function tieFighter(k) {
     for (const [x, y] of [[-0.272, -0.15], [0.272, -0.15], [-0.247, -0.087], [0.247, -0.087], [-0.0865, -0.087], [0.0865, -0.087], [-0.272, -0.282], [0.272, -0.282]]) k.at(x, y, 0.0005, () => k.bolt(0.0042, T.steel));
   });
   screens(k, { ...T, shell: T.dark }, [[-0.1665, -0.1625, -0.536, 0.04, 0], [0, -0.1625, -0.538, 0, 1], [0.1665, -0.1625, -0.536, -0.04, 2]], { t: 0.004, deep: 0.012, bolts: false });
+  caution(k, T, undefined, { y: -0.086, z: -0.5145 });
   wall(k, [[-0.255, lip - 0.005, -0.523], [0.255, lip - 0.005, -0.523], [0.52, -0.15, -0.93], [-0.52, -0.15, -0.93]], T.dark, [0, 1, 0]);
   k.both(e => wall(k, [[e * 0.255, lip - 0.005, -0.523], [e * 0.3, -0.14, -0.523], [e * 0.6, -0.3, -0.9], [e * 0.52, -0.15, -0.93]], T.dark, [e * 3, 1, 0]));
   // a rail along its brow, with the craft's number
@@ -454,7 +449,7 @@ export function tieInterceptor(k) {
     // (blades of plate, each with one thing on it)
     left: [[3, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['POWER', 'on', 'power']]]]], [5, [[2, 'bars', [['hullLeft', 'bad', 'HULL'], ['thrust', 'on', 'DRV'], ['speed', 'on', 'SPD']]], [2, 'dials', '', [['HEAT', 0.7]]]]]],
     right: [[3, [[1, 'arms', 'MISSILES', { cols: 6, color: 'bad' }]]], [3, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [2.6, [[1, 'keys', '', ['w.wrw.w', 'ww.ww.r']]]]],
-    cheeks: { x: 0.35, y: -0.185, z: -0.462, w: 0.145, h: 0.155, turn: 0.72 }
+    cheeks: { x: 0.345, y: -0.177, z: -0.462, w: 0.145, h: 0.145, turn: 0.72 }
   });
   sight(k, T, { x: 0.286, round: true, m: T.shell, trim: T.dark, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });
   tiePipes(k, T);
@@ -522,7 +517,7 @@ export function tieBomber(k) {
     // the rack: a lamp for each warhead that can be dropped, and what the pod says of itself
     left: [[4, [[1, 'arms', 'RACK', { cols: 3 }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['POWER', 'on', 'power'], ['ION', 'cool', 'ion']]]]], [2.2, [[1, 'readout', '', 'on', 5]]]],
     right: [[4, [[2, 'bars', [['hullLeft', 'bad', 'HULL'], ['thrust', 'on', 'DRV'], ['heatNow', 'on', 'GUN']]], [2, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['HEAT', 'on', 'heat']], 1]]], [2.4, [[1, 'keys', 'FUSE', ['wwwaww', 'wwwwwr']]]]],
-    cheeks: { x: 0.372, y: -0.192, z: -0.478, w: 0.165, h: 0.18, turn: 0.6 }
+    cheeks: { x: 0.36, y: -0.178, z: -0.478, w: 0.15, h: 0.16, turn: 0.6 }
   });
   sight(k, T, { x: 0.292, round: true, m: T.shell, trim: yellow, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });
   tiePipes(k, T);
@@ -621,7 +616,8 @@ export function tieDefender(k) {
     row: [[3, 'studs', [['LASER', 'on', 'panel'], ['ION', 'on', 'panel'], ['LINK', 'on', 'target']]], [3, 'signs', [['SHIELD LOW', 'bad', 'shieldLow'], ['OVERDRIVE', 'on', 'boost']]], [4, 'toggles', [['WING 1', 1], ['WING 2', 1], ['WING 3', 1], ['TRACTOR', 0]]]],
     left: [[4, [[3, 'bars', [['shield', 'cool', 'SHLD'], ['hullLeft', 'good', 'HULL'], ['thrust', 'on', 'DRV'], ['speed', 'on', 'SPD']]]]], [2.6, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['POWER', 'on', 'power']]]]]],
     right: [[3, [[1, 'arms', 'WARHEADS', { cols: 6 }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'bad', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [2, [[1, 'keys', '', ['wwbwwa', 'wbwwwr']]]]],
-    cheeks: { x: 0.386, y: -0.182, z: -0.452, w: 0.165, h: 0.155, turn: 0.82 }
+    cheeks: { x: 0.375, y: -0.17, z: -0.46, w: 0.15, h: 0.135, turn: 0.82 },
+    warn: { y: -0.0815, z: -0.4815 }
   });
   sight(k, T, { x: 0.292, round: true, m: T.shell, trim: T.frame, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });
   tiePipes(k, T);
@@ -714,7 +710,7 @@ export function tieAdvanced(k) {
     row: [[2, 'studs', [['GUNS', 'bad', 'panel'], ['LINK', 'bad', 'target']]], [3, 'signs', [['SHIELD LOW', 'bad', 'shieldLow'], ['OVERDRIVE', 'bad', 'boost']]], [2, 'studs', [['SEAL', 'bad', 'power'], ['HAIL', 'bad', 'comms']]]],
     left: [[4, [[3, 'bars', [['shield', 'cool', 'SHLD'], ['hullLeft', 'bad', 'HULL'], ['thrust', 'bad', 'DRV']]]]], [2, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['POWER', 'bad', 'power']]]]]],
     right: [[3, [[1, 'arms', '', { cols: 3, color: 'bad' }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'bad', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]]],
-    cheeks: { x: 0.4, y: -0.192, z: -0.462, w: 0.15, h: 0.13, turn: 0.75 }
+    cheeks: { x: 0.385, y: -0.166, z: -0.462, w: 0.145, h: 0.12, turn: 0.75 }
   });
   sight(k, T, { x: 0.286, round: true, m: T.shell, trim: T.red, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });
   tieRoots(k, T, { cells: false, open: false });
@@ -817,7 +813,7 @@ export function tiePhantom(k) {
     row: [[3, 'signs', [['SHIELD LOW', 'bad', 'shieldLow'], ['OVERDRIVE', 'on', 'boost']]], [2, 'studs', [['HUSH', 'on', 'panel'], ['COLD', 'on', 'panel']]], [2, 'toggles', [['TRACK', 1], ['LAMPS', 0]]]],
     left: [[4, [[3, 'bars', [['shield', 'cool', 'SHLD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'on', 'DRV'], ['speed', 'on', 'SPD']]]]], [2.6, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['POWER', 'on', 'power']]]]]],
     right: [[3, [[1, 'arms', '', { cols: 6 }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'bad', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [2, [[1, 'keys', '', ['wggwwr']]]]],
-    cheeks: { x: 0.378, y: -0.19, z: -0.462, w: 0.155, h: 0.15, turn: 0.72 }
+    cheeks: { x: 0.368, y: -0.172, z: -0.462, w: 0.145, h: 0.135, turn: 0.72 }
   });
   sight(k, T, { x: 0.286, round: true, m: T.shell, trim: T.frame, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });
   tieFloor(k, T);

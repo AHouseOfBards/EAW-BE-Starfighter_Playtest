@@ -116,15 +116,15 @@ export function seat(k, s, { y = -0.6, back = 0.36, wide = 0.42, head = 0.02, ri
 }
 
 // The live screens, each in its own deep bezel: `bays` [x, y, z, turned, which].
-export function screens(k, s, bays, { t = 0.0055, deep = 0.026, bolts = true } = {}) {
+export function screens(k, s, bays, { t = 0.0055, deep = 0.026, bolts = true, m = s.shell } = {}) {
   for (const [x, y, z, ry, bay] of bays)
     k.at(x, y, z, -0.11, ry, 0, () => {
       k.screen(bay);
       const w = bay === 1 ? 0.1545 : 0.1438,
         h = 0.1178;
       for (const e of [-1, 1]) {
-        k.at(e * (w / 2 + t / 2 - 0.001), 0, 0.004, () => k.box(t, h + t * 2, deep, s.shell, 0.0022));
-        k.at(0, e * (h / 2 + t / 2 - 0.001), 0.004, () => k.box(w, t, deep, s.shell, 0.0022));
+        k.at(e * (w / 2 + t / 2 - 0.001), 0, 0.004, () => k.box(t, h + t * 2, deep, m, 0.0022));
+        k.at(0, e * (h / 2 + t / 2 - 0.001), 0.004, () => k.box(w, t, deep, m, 0.0022));
         if (bolts) for (const q of [-1, 1]) k.at(e * (w / 2 + 0.0018), q * (h / 2 + 0.0018), 0.004 + deep / 2, () => k.bolt(0.0026, s.steel));
       }
     });
@@ -223,6 +223,7 @@ export function slots(p, x, y, w, rows, seed, color = '#ff2f1c') {
 // and `face` (its panels), `ink` (their print), `keys` (a letter each). `lit`: the colors of its lamps, by what they mean:
 // `on` (all is well with a weapon), `bad`, `good`, `cool` (shields and power). `glyphs`: its panels are marked with signs
 // that are not words, for a maker whose pilots do not read ours.
+const LIT = { on: 0xffa62e, bad: 0xff3a22, good: 0x66e07c, cool: 0x46b6ff };
 export function materials(c) {
   const m = {
     shell: paint(c.shell, c.gloss ?? 0.52),
@@ -242,7 +243,7 @@ export function materials(c) {
     face: c.face ?? '#30343a',
     ink: c.ink ?? INK,
     keys: { w: '#e4e0d2', r: '#d23a26', g: '#3fae58', a: '#e09a2c', b: '#5fa8d8', ...c.keys },
-    lit: { on: 0xffa62e, bad: 0xff3a22, good: 0x66e07c, cool: 0x46b6ff, ...c.lit },
+    lit: { ...LIT, ...c.lit },
     glyphs: !!c.glyphs
   };
   return Object.assign(m, { plate: m.gun, bolt: m.steel, shaft: m.gun, grip: m.rubber, head: m.dark, trigger: m.trim, tread: m.floor });
@@ -651,6 +652,30 @@ export function sight(k, s, { x = -0.286, y = -0.03, z = -0.5, round = false, m 
 export function eject(k, x = 0.115, y = -0.585, z = -0.125, m = paint(0xc79a1e, 0.5)) {
   k.both(e => k.at(e * x, y, z, () => k.tube([[-0.028, 0, 0], [-0.03, 0.045, -0.012], [0, 0.062, -0.018], [0.03, 0.045, -0.012], [0.028, 0, 0]], 0.0065, m)));
 }
+// The plate the three screens are set in, `outline` round them ([x, y]; no closer than 9 mm to a screen), a bolt on each
+// long side.
+export function casting(k, s, outline, { m = s.shell, z = -0.52, deep = 0.05, holes = true, r = 0.0035 } = {}) {
+  const hole = (x0, x1) => [[x0, -0.2225], [x1, -0.2225], [x1, -0.0965], [x0, -0.0965]];
+  k.at(0, 0, z, () => {
+    k.prism(outline, deep, m, r, { holes: holes ? [hole(-0.2415, -0.0915), hole(-0.0815, 0.0815), hole(0.0915, 0.2415)] : [] });
+    outline.forEach(([x, y], i) => {
+      const [a, b] = outline[(i + 1) % outline.length];
+      if (Math.hypot(a - x, b - y) > 0.06) k.at((x + a) / 2 * 0.965, (y + b) / 2 + (y + b > -0.3 ? -0.009 : 0.011), 0.0005, () => k.bolt(0.0042, s.steel));
+    });
+  });
+}
+// The warnings that must be seen without looking down, in a strip on the front of the hood, over the screens, in view from
+// every seat: a lock, a missile coming, guns too hot. `list` as a board's signs; `split`: half of them to each side; `step`
+// from one to the next.
+export const WARNINGS = [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat']];
+export function caution(k, s, list = WARNINGS, { x = 0, y = -0.0825, z = -0.486, w = 0.044, h = 0.0125, split = 0, step = w + 0.003, m = s.dark } = {}) {
+  const n = list.length,
+    at = i => (split ? (i < n / 2 ? -split - (n / 2 - i - 0.5) * step : split + (i - n / 2 + 0.5) * step) : x + (i - (n - 1) / 2) * step);
+  list.forEach(([label, color, name], i) => k.at(at(i), y, z, -0.1, 0, 0, () => {
+    k.box(w + 0.004, h + 0.004, 0.012, m, 0.002);
+    k.at(0, 0, 0.0065, () => k.sign(s.glyphs ? '' : label, w, h, (s.lit || LIT)[color] ?? color, name, { size: 0.68 }));
+  }));
+}
 // The wall behind the seat, `half` wide from the floor up to `y`, and what may be hung on it.
 export function bulkhead(k, s, { half = 0.56, y = -0.01, fy = -0.83, z = 0.485, m = s.tub } = {}) {
   wall(k, [[-half, y, z], [half, y, z], [half, fy, z], [-half, fy, z]], m);
@@ -705,11 +730,23 @@ export function cage(k, s, at, { bars = [], panes = [], skins = [], to = [0, 0.0
     wall(k, q.length === 3 ? [...q, q[2]] : q, m, to, o);
   }
 }
-// The deck over the dash, out to the sill on both sides and on to the foot of the windscreen, and its padded lip.
-export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.roll, thick = 0.032, dip = 0.022, bulge = 0.013 } = {}) {
+// The deck over the dash, out to the sill on both sides and on to the foot of the windscreen, and its padded lip. `line`:
+// the lip's own shape, [x, y] from the middle to the right end (the other half is its mirror); without one it is level.
+export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.roll, thick = 0.032, tall = 0.015, dip = 0.022, bulge = 0.013, line = null, r = 0.005 } = {}) {
   const f = sill[0],
     a = along(sill, z)[0] - 0.012,
     lip = z + 0.025;
+  if (line) {
+    const [ex, ey] = line[line.length - 1],
+      half = [...line.slice(line[0][0] ? 0 : 1).map(([u, v]) => [-u, v]).reverse(), ...line];
+    k.beam(half.map(([u, v]) => [u, v, lip - bulge * (1 - Math.abs(u) / ex)]), thick, tall, roll, { to: [0, 2, lip], r });
+    const far = ([u]) => [(u / ex) * f[0], f[1] - dip, f[2]];
+    for (let i = 0; i < half.length - 1; i++) wall(k, [[half[i][0], half[i][1], z], [half[i + 1][0], half[i + 1][1], z], far(half[i + 1]), far(half[i])], m, [0, 1, 0]);
+    k.both(e => {
+      wall(k, [[e * ex, ey, z], [e * (a + 0.03), along(sill, z)[1], z], [e * f[0], f[1], f[2]], [e * f[0], f[1] - dip, f[2]]], s.tub, [0, 0.1, 0]);
+    });
+    return;
+  }
   k.beam([[-a, y - 0.007, z], [-a * 0.58, y - 0.002, lip - bulge], [a * 0.58, y - 0.002, lip - bulge], [a, y - 0.007, z]], thick, 0.015, roll, { to: [0, 2, lip], r: 0.005 });
   wall(k, [[-a, y, z], [a, y, z], [f[0], f[1] - dip, f[2]], [-f[0], f[1] - dip, f[2]]], m, [0, 1, 0]);
   // (what is left between the lip and the sill)
@@ -728,8 +765,12 @@ export function onWall(k, s, sill, side, z, drop, w, h, rows, { lean = 0.02, dot
   k.at(side * ((a[0] + b[0]) / 2 - 0.012 + lean * 0.3 - Math.max(0, m[0] - (a[0] + b[0]) / 2) * 0.4), m[1] - drop, z, 0, -side * (HALF - Math.atan2(b[0] - a[0], w)), 0, () => k.at(0, 0, 0, -Math.atan2(lean, 0.2), 0, -side * Math.atan2(b[1] - a[1], w), () => board(k, s, w, h, rows, { dots, body })));
 }
 // A panel each side of the screens, turned to the pilot.
-export function cheek(k, s, x, y, z, w, h, rows, { turn = 0.62, tip = -0.12, body = 0.028, dots = 27 } = {}) {
-  k.at(x, y, z, tip, -Math.sign(x) * turn, 0, () => board(k, s, w, h, rows, { dots, body }));
+// `cut`: the outline of its housing, [x, y] about its middle, x to the outside.
+export function cheek(k, s, x, y, z, w, h, rows, { turn = 0.62, tip = -0.12, body = 0.028, dots = 27, cut = null, m = s.shell } = {}) {
+  const e = Math.sign(x),
+    line = cut && (e > 0 ? cut : cut.map(([u, v]) => [-u, v]).reverse()),
+    shape = line && (d => k.at(0, 0, d / 2, () => k.prism(line, d, m, 0.004)));
+  k.at(x, y, z, tip, -e * turn, 0, () => board(k, s, w, h, rows, { dots, body, shape }));
 }
 // A hose from a socket up the wall to a mask on its hook.
 export function mask(k, s, from, x, z, { m = s.rubber } = {}) {
@@ -753,11 +794,13 @@ export function latch(k, s, x, y, z, { m = s.trim } = {}) {
   });
 }
 // What a cabin for one mostly has, each part as the craft's own list says (null: it has none).
-export function onePilot(k, s, { sill, lip = {}, face = {}, bays = [[-0.163, -0.1625, -0.538, 0.13, 0], [0, -0.1625, -0.547, 0, 1], [0.163, -0.1625, -0.538, -0.13, 2]], bezel = {}, left, right, cheeks = {}, look = {}, floor = {}, rib = {}, shelves = {}, onLeft = [], onRight = [], fly = {}, feet = [0.105, -0.7, -0.93], sit = {}, back = {}, pull = true, skirts = null }) {
+export function onePilot(k, s, { sill, plate = null, warn = {}, lip = {}, face = {}, bays = [[-0.163, -0.1625, -0.538, 0.13, 0], [0, -0.1625, -0.547, 0, 1], [0.163, -0.1625, -0.538, -0.13, 2]], bezel = {}, left, right, cheeks = {}, look = {}, floor = {}, rib = {}, shelves = {}, onLeft = [], onRight = [], fly = {}, feet = [0.105, -0.7, -0.93], sit = {}, back = {}, pull = true, skirts = null }) {
   deck(k, s, sill, lip);
   dashFace(k, s, face);
   screens(k, s, bays, bezel);
-  const c = { x: 0.332, y: -0.178, z: -0.475, w: 0.15, h: 0.165, ...cheeks };
+  if (plate) casting(k, s, plate.line, plate);
+  if (warn) caution(k, s, warn.list, warn);
+  const c = { x: 0.332, y: -0.172, z: -0.475, w: 0.15, h: 0.165, ...cheeks };
   if (left) cheek(k, s, -c.x, c.y, c.z, c.w, c.h, left, c);
   if (right) cheek(k, s, c.x, c.y, c.z, c.w, c.h, right, c);
   if (look) sight(k, s, look);
@@ -781,6 +824,21 @@ export function holed(k, s, w, h, n, m = s.shell, d = 0.006) {
   k.prism([[-w / 2 + c, -h / 2], [w / 2 - c, -h / 2], [w / 2, -h / 2 + c], [w / 2, h / 2 - c], [w / 2 - c, h / 2], [-w / 2 + c, h / 2], [-w / 2, h / 2 - c], [-w / 2, -h / 2 + c]], d, m, 0.002, { holes: Array.from({ length: n }, (_, i) => hole(i)), back: true });
   for (let i = 0; i < n; i++) k.at(-w / 2 + ((i + 0.5) * w) / n, 0, 0.001, HALF, 0, 0, () => k.torus(r, 0.0022, m, { seg: 20, tube: 6 }));
 }
+// Padding buttoned over a wall: `quad` its corners in order from the lower left as the pilot sees it, `nx` by `ny` cushions,
+// a stud where four meet. `m` the cloth, `stud` null for none; `make(k, w, h)`: something else than a cushion in each place.
+export function quilt(k, s, quad, nx, ny, { m = s.leather, d = 0.022, gap = 0.004, puff = 0.55, stud = s.steel, out = 0.004, make = null } = {}) {
+  k.on(quad, (kit, W, H) => {
+    const w = W / nx,
+      h = H / ny;
+    for (let i = 0; i < nx; i++)
+      for (let j = 0; j < ny; j++) {
+        k.at(-W / 2 + (i + 0.5) * w, -H / 2 + (j + 0.5) * h, out, () => (make ? make(k, w - gap, h - gap, i, j) : k.pad(w - gap, h - gap, d, m, puff, 5)));
+        if (stud && i && j) k.at(-W / 2 + i * w, -H / 2 + j * h, out + d * 0.3, HALF, 0, 0, () => k.lathe([[0.0075, 0], [0.0065, 0.003], [0, 0.0045]], stud, { seg: 10 }));
+      }
+  });
+}
+// The same corners for the left side as for the right one, still in order as the pilot sees them.
+export const flip = (e, quad) => (e > 0 ? quad : [quad[1], quad[0], quad[3], quad[2]].map(([x, y, z]) => [-x, y, z]));
 // The plates on a console's side that are unscrewed to get at what is in it: `names` of what is behind each.
 export function skirt(k, s, x, names, { cy = -0.325, fy = -0.83, zf = -0.58, zb = 0.49 } = {}) {
   const e = Math.sign(x),

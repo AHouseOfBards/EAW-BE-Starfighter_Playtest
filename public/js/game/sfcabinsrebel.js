@@ -1,6 +1,6 @@
 // The Rebel craft's cabins (sfcockpitcabins.js has the table).
 
-import { along, armRest, board, bottle, breakers, bulkhead, cage, cards, cheek, dashFace, deck, eject, framed, gauge, grip, guarded, HALF, holed, INK, keys, KNOBS, latch, lerp, lever, loom, mask, materials, nose, onePilot, onWall, pane, pedals, pod, ribs, screens, seat, shelf, sight, skin, skirt, slab, stick, tub, wall } from './sfcabinparts.js';
+import { along, armRest, board, bottle, breakers, bulkhead, cage, cards, casting, caution, cheek, dashFace, deck, eject, framed, gauge, grip, guarded, HALF, holed, INK, keys, KNOBS, latch, lerp, lever, loom, mask, materials, nose, onePilot, onWall, pane, pedals, pod, quilt, ribs, screens, seat, shelf, sight, skin, skirt, slab, stick, tub, wall } from './sfcabinparts.js';
 import { bare, paint, plate, soft } from './sfcockpitkit.js';
 
 // ---------------------------------------------------------------- the X-wing
@@ -100,6 +100,7 @@ export function xwing(k) {
   // the face behind the screens
   wall(k, [[-0.27, -0.09, -0.565], [0.27, -0.09, -0.565], [0.27, -0.3, -0.545], [-0.27, -0.3, -0.545]], X.dark);
   screens(k, X, [[-0.163, -0.1625, -0.538, 0.13, 0], [0, -0.1625, -0.547, 0, 1], [0.163, -0.1625, -0.538, -0.13, 2]]);
+  caution(k, X);
   // under them, the row the pilot's fingers find without looking
   k.at(0, -0.2505, -0.525, -0.42, 0, 0, () => {
     k.panel(0.5, 0.046, p => {
@@ -480,18 +481,22 @@ export function ywing(k) {
   k.at(0, 0.332, -0.035, HALF + 0.25, 0, 0, () => board(k, s, 0.36, 0.06, [[1, [[2, 'signs', [['ION TURRET', 'cool', 'power']], 1], [3, 'toggles', [['FIXED', 1], ['TRACK', 0], ['STOW', 0]]], [2, 'guards', '', ['EJECT']]]]], { body: 0.02 }));
   loom(k, s, [[0.215, 0.32, 0.49], [0.215, 0.325, 0.2], [0.218, 0.318, 0]], [[0.009, s.rubber, true], [0.005, s.trim], [0.005, copper]], [0.25, 0.75], { down: [-1, 0, 0] });
   // ---- the dash
-  deck(k, s, sill);
+  // a box folded from bare plate, its corners cut and its rivets showing: the padding went to save the weight
+  deck(k, s, sill, { line: [[0, -0.077], [0.25, -0.077], [0.268, -0.093]], roll: s.gun, thick: 0.05, tall: 0.007, r: 0.0015 });
+  k.bolts([-0.25, -0.0725, -0.4925], [0.25, -0.0725, -0.4925], 17, 0.0032, s.steel, [0, 9, -0.49]);
   dashFace(k, s, { row: [[4, 'toggles', [['PWR', 1], ['NAV', 1], ['COMM', 1], ['IFF', 0]]], [3, 'toggles', [['ENG L', 1], ['ENG R', 1], ['VANES', 1]]], [3, 'guards', '', ['ION', 'BOMBS']], [2, 'toggles', [['LTS', 0], ['HTR', 1]]]] });
-  screens(k, s, [[-0.163, -0.1625, -0.538, 0.13, 0], [0, -0.1625, -0.547, 0, 1], [0.163, -0.1625, -0.538, -0.13, 2]]);
-  cheek(k, s, -0.332, -0.178, -0.475, 0.15, 0.165, [
+  screens(k, s, [[-0.163, -0.1625, -0.538, 0.13, 0], [0, -0.1625, -0.547, 0, 1], [0.163, -0.1625, -0.538, -0.13, 2]], { m: s.gun });
+  casting(k, s, [[-0.272, -0.231], [0.272, -0.231], [0.272, -0.0815], [-0.272, -0.0815]], { m: s.gun });
+  caution(k, s, undefined, { x: 0.163, z: -0.475, y: -0.0815 });
+  cheek(k, s, -0.332, -0.172, -0.475, 0.15, 0.165, [
     [5, [[3, 'signs', [['SHIELD', 'cool', 'shield'], ['POWER', 'good', 'power'], ['LOW', 'bad', 'shieldLow'], ['ION', 'cool', 'ion']]], [2, 'bars', [['shield', 'cool', 'SHD'], ['thrust', 'on', 'THR']]]]],
     [4, [[3, 'dials', 'ENGINE HEAT', [['L', 0.5], ['R', 0.62]]], [2, 'knob', 'FORE - AFT']]]
-  ]);
-  cheek(k, s, 0.332, -0.178, -0.475, 0.15, 0.165, [
+  ], { cut: [[-0.083, -0.0905], [0.093, -0.0905], [0.093, 0.0905], [0.05, 0.0905], [0.04, 0.099], [-0.04, 0.099], [-0.05, 0.0905], [-0.083, 0.0905]], m: s.gun });
+  cheek(k, s, 0.332, -0.172, -0.475, 0.15, 0.165, [
     [4, [[1, 'arms', 'PROTON TORPEDOES', { round: true, cols: 6 }]]],
     [3, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]],
     [4, [[2, 'keys', 'BOMB SIGHT', ['wwra', 'w.wg', 'ww.w']], [1, 'knob', 'FUZE']]]
-  ]);
+  ], { cut: [[-0.083, -0.0905], [0.093, -0.0905], [0.093, 0.0905], [0.05, 0.0905], [0.04, 0.099], [-0.04, 0.099], [-0.05, 0.0905], [-0.083, 0.0905]], m: s.gun });
   sight(k, s, { x: 0.29, trim: s.trim, arm: [[0.25, -0.03, -0.575], [0.405, -0.075, -0.54], [0.425, -0.1, -0.44]], armR: 0.011 });
   // a lead someone has taped to the sight's arm, down into the dash
   k.tube([[0.26, -0.045, -0.57], [0.33, -0.075, -0.55], [0.4, -0.09, -0.53], [0.41, -0.15, -0.5], [0.4, -0.23, -0.5]], 0.005, copper);
@@ -620,6 +625,11 @@ export function awing(k) {
   });
   onePilot(k, s, {
     sill,
+    // one shell laid by hand over the screens, an arch from sill to sill, and the side panels in rounded pods of the same
+    lip: { line: [[0, -0.0745], [0.1, -0.0755], [0.19, -0.079], [0.25, -0.0855], [0.268, -0.091]], roll: s.shell, thick: 0.05, tall: 0.011, m: s.roll },
+    plate: { line: [[-0.262, -0.231], [0.262, -0.231], [0.27, -0.2], [0.268, -0.13], [0.262, -0.1], [0.252, -0.084], [0.15, -0.0795], [-0.15, -0.0795], [-0.252, -0.084], [-0.262, -0.1], [-0.268, -0.13], [-0.27, -0.2]] },
+    warn: { z: -0.475 },
+    cheeks: { cut: [[-0.083, -0.065], [-0.06, -0.09], [0.05, -0.09], [0.08, -0.075], [0.094, -0.04], [0.094, 0.04], [0.08, 0.075], [0.05, 0.09], [-0.06, 0.09], [-0.083, 0.065]] },
     face: { row: [[3, 'toggles', [['PWR', 1], ['PUMP', 1], ['IGN', 1]]], [3, 'studs', [['JAM', 'on', 'panel'], ['BOOST', 'bad', 'boost']]], [2, 'guards', '', ['MISSILE']], [3, 'toggles', [['NAV', 1], ['COMM', 1], ['LTS', 0]]]] },
     left: [[5, [[3, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]], [2, 'bars', [['shield', 'cool', 'SHD'], ['speed', 'good', 'SPD']]]]], [5, [[1, 'dials', 'ENGINE PRESSURE', [['L', 0.66], ['R', 0.68]], { ink: '#ffffff' }]]]],
     right: [[3, [[1, 'arms', 'CONCUSSION MISSILES', { cols: 6 }]]], [3, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [4, [[1, 'dials', '', [['GUN °', 0.35]]], [1, 'knob', 'SWIVEL']]]],
@@ -746,8 +756,17 @@ export function bwing(k) {
   k.at(0, Y + R - 0.05, 0.002, HALF, 0, 0, () => k.prism([[-0.012, -0.012], [0.012, -0.012], [0, 0.012]], 0.004, s.trim, 0.001, { back: true }));
   // overhead: level drive and pod release
   k.at(0, 0.435, 0.21, HALF - 0.05, 0, 0, () => board(k, s, 0.34, 0.13, [[3, [[2, 'signs', [['LEVEL DRIVE', 'good', 'power']], 1], [2, 'toggles', [['AUTO', 1], ['LOCK', 0]]]]], [4, [[2, 'dials', '', [['DRIVE A', 0.5], ['DRIVE B', 0.52]]], [2, 'guards', 'POD RELEASE', ['1', '2']]]]], { body: 0.03, dots: 18 }));
+  for (const x of [-0.163, 0, 0.163]) k.at(x, 0, x ? -0.499 : -0.507, 0, -x * 0.8, 0, () => {
+    k.beam([[-0.074, -0.1, 0], [-0.074, -0.083, 0], [-0.064, -0.0745, 0], [0.064, -0.0745, 0], [0.074, -0.083, 0], [0.074, -0.1, 0]], 0.055, 0.005, s.shell, { to: [0, -0.12, 0], r: 0.0015 });
+    k.beam([[-0.066, -0.0725, 0.028], [0.066, -0.0725, 0.028]], 0.006, 0.006, s.rubber, { to: [0, 1, 0.028], r: 0.002 });
+  });
   onePilot(k, s, {
     sill,
+    // each screen its own visor, as each can be pulled and changed by itself; the side panels in plates with cut corners
+    lip: { line: [[0, -0.0835], [0.3, -0.0835], [0.42, -0.1]], m: s.roll, roll: s.gun, thick: 0.02, tall: 0.006 },
+    bezel: { m: s.frame, t: 0.008 },
+    warn: { step: 0.163, y: -0.0805, z: -0.474, h: 0.0115 },
+    cheeks: { x: 0.345, cut: [[-0.083, -0.05], [-0.045, -0.092], [0.045, -0.092], [0.092, -0.045], [0.092, 0.045], [0.045, 0.092], [-0.045, 0.092], [-0.083, 0.05]], m: s.hull },
     face: { row: [[4, 'toggles', [['PWR', 1], ['NAV', 1], ['COMM', 1], ['IFF', 1]]], [4, 'studs', [['LASER', 'good', 'panel'], ['ION', 'cool', 'alt'], ['TORP', 'on', 'arm1']]], [3, 'toggles', [['LEVEL', 1], ['HTR', 0], ['LTS', 0]]]] },
     left: [[5, [[3, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION HIT', 'cool', 'ion']]], [2, 'bars', [['shield', 'cool', 'SHD'], ['thrust', 'on', 'THR']]]]], [4, [[2, 'keys', 'DEFLECTORS', ['bbw', 'w.b', 'bww']], [2, 'knob', 'FORE - AFT']]]],
     right: [[4, [[1, 'arms', 'PROTON TORPEDOES', { cols: 3 }]]], [3, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [3, [[1, 'keys', 'FIRE LINK', ['wwbwrw', 'wb.wwg']]]]],
@@ -863,8 +882,14 @@ export function vwing(k) {
   k.at(0, 0.398, 0.12, HALF, 0, 0, () => board(k, s, 0.115, 0.4, [[2, [[1, 'signs', [['EJECT ARMED', 'bad', 'panel']], 1]]], [3, [[1, 'toggles', [['VISOR', 1], ['DOME', 0]]]]], [3, [[1, 'text', 'ALPHA-3', 1.1]]], [3, [[1, 'guards', '', ['BLOW']]]], [2, [[1, 'hazard']]]], { dots: 18, body: 0.016 }));
   k.at(0, 0.385, 0.36, () => k.at(0, 0, 0, HALF, 0, 0, () => k.torus(0.022, 0.006, s.steel, { seg: 20 })));
   k.both(e => k.at(e * 0.062, 0.386, 0.12, 0, HALF, 0, () => k.at(0, 0, 0, HALF, 0, 0, () => k.grab(0.3, 0.03, 0.005, s.steel, s.gun))));
+  k.beam([[-0.235, -0.0645, -0.4965], [0.235, -0.0645, -0.4965]], 0.006, 0.003, s.trim, { to: [0, 1, -0.4965], r: 0.0005 });
   onePilot(k, s, {
     sill,
+    // a bar of stamped plate, white where it can be, stepped down at each end, and a red edge that says how far a hand may go
+    lip: { line: [[0, -0.0755], [0.235, -0.0755], [0.264, -0.095]], roll: s.hull, thick: 0.03, tall: 0.02, r: 0.002, m: s.roll },
+    plate: { line: [[-0.2505, -0.231], [0.2505, -0.231], [0.283, -0.2], [0.283, -0.108], [0.258, -0.0865], [-0.258, -0.0865], [-0.283, -0.108], [-0.283, -0.2]], m: s.hull },
+    warn: { y: -0.082, z: -0.487 },
+    cheeks: { x: 0.345, cut: [[-0.083, -0.05], [-0.05, -0.0925], [0.083, -0.0925], [0.1, -0.075], [0.1, 0.06], [0.07, 0.0925], [-0.083, 0.0925]], m: s.trim },
     face: { row: [[4, 'toggles', [['1', 1], ['2', 1], ['3', 1], ['4', 0]]], [3, 'signs', [['WINGS OPEN', 'good', 'open']], 1], [2, 'guards', '', ['MASTER']], [4, 'toggles', [['5', 1], ['6', 0], ['7', 1], ['8', 1]]]] },
     left: [[4, [[3, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]], [2, 'bars', [['shield', 'cool', 'SHD'], ['thrust', 'on', 'THR']]]]], [3, [[1, 'keys', 'SYSTEMS 1 - 12', ['wwrwwg', 'wwwwag']]]], [1.4, [[1, 'text', 'UNIT 40117', 0.8]]]],
     right: [[4, [[1, 'arms', 'MISSILES', { cols: 3 }]]], [3.4, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [3, [[1, 'readout', 'FLIGHT DROID', 'cool', 4, 'droid']]]],
@@ -958,8 +983,18 @@ export function z95(k) {
   for (const x of [-0.14, 0.14]) k.at(x, 0.327, 0.2, -0.03, 0, 0, () => k.pad(0.24, 0.026, 0.42, s.leather, 0.3));
   k.both(e => k.strap([[e * 0.24, 0.31, 0.01], [e * 0.08, 0.292, 0.1], [-e * 0.1, 0.292, 0.3], [-e * 0.25, 0.31, 0.43]], 0.022, s.web, [0, -1, 0]));
   k.at(0, 0.3, 0.2, HALF, 0, 0, () => k.panel(0.13, 0.17, p => p.face('#c9bf98', { rough: 0.8 }).marks(1, 14, 0.7, 12, '#5a5038', { seed: 5 }).marks(1, 12.4, 0.7, 9, '#5a5038', { seed: 8 }).line([[2, 2], [5, 7], [9, 6], [11, 10]], 0.18, { color: '#8a3a22', high: 0 }).round(5, 7, 0.5, { color: '#8a3a22', high: 0 }), s.web, { dots: 14 }));
+  // (the stitches)
+  for (let i = -26; i <= 26; i++) {
+    const x = i * 0.0145;
+    k.at(x, -0.0705 - 0.0075 * (1 - Math.cos((Math.abs(x) - 0.2) * 15)) / 2, -0.4945, 0, 0.5, 0, () => k.box(0.006, 0.0012, 0.0014, s.web, 0.0004));
+  }
   onePilot(k, s, {
     sill,
+    // two humps under one stitched skin, a round sight on each, as such things were made when it was new
+    lip: { line: [[0, -0.0865], [0.07, -0.085], [0.14, -0.0805], [0.2, -0.079], [0.26, -0.0805], [0.33, -0.089], [0.42, -0.108]], roll: s.leather, thick: 0.05, tall: 0.016, r: 0.007, m: s.roll },
+    plate: { line: [[-0.29, -0.231], [0.29, -0.231], [0.29, -0.1], [0.26, -0.084], [-0.26, -0.084], [-0.29, -0.1]], m: s.tub },
+    warn: { split: 0.128, y: -0.0835, z: -0.474,  list: [['MISSILE', 'bad', 'warn'], ['LOCK', 'bad', 'lock'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']] },
+    cheeks: { cut: [[-0.083, -0.09], [0.083, -0.09], [0.09, -0.08], [0.09, 0.07], [0.075, 0.092], [0.045, 0.1], [-0.045, 0.1], [-0.075, 0.092], [-0.083, 0.07]] },
     face: { row: [[2, 'guards', '', ['BATT']], [3, 'toggles', [['MAG', 1], ['PUMP', 1], ['IGN', 1]]], [4, 'dials', '', [['V', 0.6], ['A', 0.45], ['OIL', 0.7]]], [3, 'toggles', [['NAV', 1], ['COM', 1], ['LTS', 0]]], [2, 'guards', '', ['ARM']]] },
     left: [[4, [[3, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]], [2, 'bars', [['shield', 'cool', 'SHD'], ['thrust', 'on', 'THR']]]]], [6, [[1, 'dials', 'ENGINES', [['1-2', 0.55], ['3-4', 0.62]], { ink: '#f0e8c8', lit: 0.5 }]]]],
     right: [[3, [[1, 'arms', 'CONCUSSION MISSILES', { round: true, cols: 6 }]]], [3, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [5, [[1, 'dials', '', [['HOURS', 0.9], ['FUEL', 0.5]], { ink: '#f0e8c8', lit: 0.5 }]]]],
@@ -1097,12 +1132,18 @@ export function falcon(k) {
   wall(k, [[L - 0.1, -0.36, -1.15], [R + 0.1, -0.36, -1.15], [R + 0.1, -0.84, -1.15], [L - 0.1, -0.84, -1.15]], s.dark, [0, -0.6, 0]);
   wall(k, [[-0.9, -0.83, 0.96], [1.75, -0.83, 0.96], [1.75, -0.83, -1.16], [-0.9, -0.83, -1.16]], s.floor, [0, 0, 0]);
   screens(k, s, [[-0.163, -0.1625, -0.538, 0.13, 0], [0, -0.1625, -0.547, 0, 1], [0.163, -0.1625, -0.538, -0.13, 2]]);
+  // (the plate round them was cut from something else, and the middle one's visor is a drawer's front)
+  casting(k, s, [[-0.26, -0.231], [0.278, -0.231], [0.278, -0.15], [0.262, -0.0845], [-0.262, -0.0845], [-0.274, -0.12]], { m: s.shell });
+  k.beam([[-0.086, -0.0815, -0.503], [0.086, -0.0815, -0.503]], 0.05, 0.004, s.trim, { to: [0, 1, -0.5], r: 0.001 });
+  caution(k, s, undefined, { x: -0.163 });
+  // a rail along the lip, for whoever is standing
+  k.at(0.86, -0.0675, -0.487, 0, 0, 0, () => k.at(0, 0, 0, 0.5, 0, 0, () => k.grab(0.34, 0.03, 0.007, s.steel, s.gun)));
   k.at(0, -0.2505, -0.525, -0.42, 0, 0, () => board(k, s, 0.5, 0.046, [[1, [[4, 'toggles', [['PWR', 1], ['NAV', 1], ['COMM', 1], ['IFF', 0]]], [3, 'guards', '', ['QUADS', 'MISSILES']], [4, 'toggles', [['SHLD', 1], ['HTR', 1], ['LTS', 0], ['RAMP', 0]]]]]], { pad: 0.2 }));
-  cheek(k, s, -0.336, -0.178, -0.475, 0.155, 0.165, [
+  cheek(k, s, -0.336, -0.172, -0.475, 0.155, 0.165, [
     [4, [[3, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]], [2, 'bars', [['shield', 'cool', 'SHD'], ['thrust', 'on', 'THR']]]]],
     [4, [[2, 'keys', 'DEFLECTORS', ['wwr', 'w.w', 'bww']], [2, 'knob', 'ANGLE']]]
   ]);
-  cheek(k, s, 0.336, -0.178, -0.475, 0.155, 0.165, [
+  cheek(k, s, 0.336, -0.172, -0.475, 0.155, 0.165, [
     [3, [[1, 'arms', 'MISSILES', { cols: 6 }]]],
     [3, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]],
     [4, [[1, 'keys', 'QUAD GUNS', ['wwrwww', 'w.wwgw', 'wrw.ww']]]]
