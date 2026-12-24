@@ -590,9 +590,12 @@ export function placesOf(land, busy, army, wall, paves) {
       along = Math.abs(o.turn) % 180 === 90;
     return [o.x, o.y, along ? l : w, along ? w : l, o];
   });
+  const lamps = out.filter(o => o.kind === 'lamp');
   return out.filter(o => {
-    const more = { goods: 0, parked: 6, truck: 10 }[o.kind];
-    return more === undefined || !beds.some(([x, y, a, b, q]) => q !== o && (more === 0 || !KINDS[q.kind].long) && Math.abs(o.x - x) < a + more && Math.abs(o.y - y) < b + more);
+    // (nor a speeder against a lamp)
+    if (o.kind === 'parked' && lamps.some(q => Math.hypot(o.x - q.x, o.y - q.y) < 12.5)) return false;
+    const more = { goods: 4, parked: 6, truck: 10 }[o.kind];
+    return more === undefined || !beds.some(([x, y, a, b, q]) => q !== o && (o.kind === 'goods' || !KINDS[q.kind].long) && Math.abs(o.x - x) < a + more && Math.abs(o.y - y) < b + more);
   });
 }
 

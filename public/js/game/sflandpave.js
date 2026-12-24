@@ -382,10 +382,13 @@ function facesOf() {
   return { wall, roof };
 }
 // `inst`: a model as loaded (its shapes are shared with other battles, so it gets its own).
-export function calmWalls(inst) {
-  if (inst.calm || !inst.model.meshes.some(m => m.subs.some(s => /^W_UrbWall_A\./i.test(s.material?.params?.BaseTexture || '')))) return;
+// `low`: one of the walls along the canal, stretched as much: all slabs.
+export function calmWalls(inst, low = false) {
+  if (inst.calm || (!low && !inst.model.meshes.some(m => m.subs.some(s => /^W_UrbWall_A\./i.test(s.material?.params?.BaseTexture || ''))))) return;
   inst.calm = true;
   const meshes = [];
+  // (its own lights went with its own windows)
+  if (!low) inst.root.traverse(o => o.isMesh && o.material.userData?.additive && (o.visible = false));
   inst.root.traverse(o => o.isMesh && !Array.isArray(o.material) && !o.material.transparent && !/COLLISION|SHADOW/i.test(o.name || o.parent?.name || '') && meshes.push(o));
   faces ||= facesOf();
   for (const o of meshes) {
@@ -404,7 +407,7 @@ export function calmWalls(inst) {
         g.normal.push(N[v], N[v + 1], N[v + 2]);
         g.tangent.push(...a);
         g.binormal.push(...b);
-        g.uv.push(1 / LONG, 1 / (flat ? LONG : HIGH));
+        g.uv.push(1 / LONG, 1 / (flat || low ? LONG : HIGH));
       }
     }
     put.forEach((g, k) => {
@@ -414,7 +417,7 @@ export function calmWalls(inst) {
       geo.setIndex([...Array(count).keys()]);
       const mesh = k ? o.clone(false) : o;
       mesh.geometry = geo;
-      mesh.material = k ? faces.roof : faces.wall;
+      mesh.material = k || low ? faces.roof : faces.wall;
       if (k) o.parent.add(mesh);
     });
   }

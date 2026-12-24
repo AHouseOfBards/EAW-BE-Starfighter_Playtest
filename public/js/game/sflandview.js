@@ -39,6 +39,8 @@ const DIM = 0.56;
 const CLOUDS = 7;
 // How far off a city's towers are drawn whole.
 const PLAIN = 3400;
+// The low walls along its canal.
+const QUAY = /HalfWall/i;
 
 // The ground's own material and which slot of it each texture layer has, from the land game's builder: given a patch of
 // two cells that names every layer the map uses.
@@ -306,7 +308,7 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
     if (!models.has(o.file)) models.set(o.file, await loadModel(o.file, o.colour ? { teamColor: o.colour } : undefined).catch(() => null));
     const inst = models.get(o.file);
     if (!inst) continue;
-    if (land.city && isTower(o.type)) calmWalls(inst);
+    if (land.city && (isTower(o.type) || QUAY.test(o.file))) calmWalls(inst, QUAY.test(o.file));
     // (nothing flowers in the snow; none of these is solid)
     if (snow(o.x, o.y) && (await flowers(inst))) continue;
     const key = `${o.file}|${Math.floor(o.x / TILE)}|${Math.floor(o.y / TILE)}`;
