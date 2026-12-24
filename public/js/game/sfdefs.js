@@ -944,7 +944,7 @@ const MODEL_NOZZLES = {
   // Empire at War Remake 4.0 (a model whose glow meshes are mostly running lights)
   empire_tie_avenger: [[-5.0, 0.8, 0]],
   // Age of Legends: the lit slit under its one wing (a fourth number: that place alone, with none across from it)
-  mv_pursuer: [[-11.4, 11.4, -1.1, 1]]
+  mv_pursuer: [[-11.4, 11.4, -0.5, 1]]
 };
 
 // Models in MODEL_NOZZLES whose glow meshes should be overridden instead of used as fallback (the Remake TIE Avenger's
@@ -990,7 +990,12 @@ export function engineNozzlesForUnit(unit, foilBlend = 1, hasEffect = null) {
   }
   const listed = MODEL_NOZZLES[mdlName?.toLowerCase().replace(/\.alo$/, '')];
   if (listed) return listed.flatMap(bothSides);
-  if (nameless) return nameless;
+  if (nameless)
+    return nameless.map(p => {
+      // (AoL's Y-wing has its places deep inside its pods: such a one is set back to the end of the hull there)
+      const back = e.hull ? rearOf(e.hull, p.y / sc, p.z / sc) * sc : p.x;
+      return p.x - back > e.hull?.size * sc * 0.15 ? { ...p, x: back } : p;
+    });
   const prof = starfighterProfileForType(type);
   const k = unit?.craftSize || sc / 0.7;
   const pattern = /(^|_)tie/i.test(stem || '') && prof.fallbackNozzles.some(n => Math.abs(n.y) > 1.2) ? TIE_NOZZLES : prof.fallbackNozzles;
