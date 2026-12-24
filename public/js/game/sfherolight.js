@@ -1,0 +1,532 @@
+// What the Hero abilities' looks are drawn with (sfherofx.js says which, where and when): bands of light, balls of energy
+// about a craft, a skin of light on its own hull, and flat fronts and flares. Each is one batch and one shader, with its
+// shapes made of one sheet of noise painted at load (no picture files), so that nothing has a hard edge or a flat fill.
+// The light an effect throws on the hulls near it goes to the engine's own point lights (heroLamp).
+//
+// (each shader has a WebGPU twin in gpu/programs-sf.js, under the same name: change both together)
+import * as THREE from 'three';
+import { boltLights } from '../model.js';
+import { extraFxOn } from './extrafx.js';
+
+// ---- the noise: red soft clouds, green thin veins, blue fine grain; each from 0 to 1, and it repeats
+const SIDE = 256;
+let grainMade = null;
+function grain() {
+  if (grainMade) return grainMade;
+  const hash = (x, y, s) => {
+    let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1440662683)) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+  // (`n` cells across, the last joined to the first)
+  const layer = (n, s) => (x, y) => {
+    const X = (x / SIDE) * n,
+      Y = (y / SIDE) * n,
+      i = Math.floor(X),
+      j = Math.floor(Y),
+      u = X - i,
+      v = Y - j,
+      a = u * u * (3 - 2 * u),
+      b = v * v * (3 - 2 * v),
+      i1 = (i + 1) % n,
+      j1 = (j + 1) % n;
+    return (hash(i, j, s) * (1 - a) + hash(i1, j, s) * a) * (1 - b) + (hash(i, j1, s) * (1 - a) + hash(i1, j1, s) * a) * b;
+  };
+  const soft = [4, 8, 16, 32, 64].map((n, k) => layer(n, 11 + k)),
+    vein = [5, 10, 20, 40].map((n, k) => layer(n, 31 + k)),
+    fine = [64, 128].map((n, k) => layer(n, 51 + k)),
+    F = [0, 1, 2].map(() => new Float32Array(SIDE * SIDE));
+  for (let y = 0, o = 0; y < SIDE; y++)
+    for (let x = 0; x < SIDE; x++, o++) {
+      let k = 0.5;
+      for (const f of soft) ((F[0][o] += f(x, y) * k), (k *= 0.5));
+      k = 0.55;
+      for (const f of vein) ((F[1][o] += (1 - Math.abs(2 * f(x, y) - 1)) ** 2 * k), (k *= 0.5));
+      F[2][o] = fine[0](x, y) * 0.5 + fine[1](x, y) * 0.5;
+    }
+  const data = new Uint8Array(SIDE * SIDE * 4);
+  F.forEach((f, c) => {
+    let lo = Infinity,
+      hi = -Infinity;
+    for (const v of f) ((lo = Math.min(lo, v)), (hi = Math.max(hi, v)));
+    for (let o = 0; o < f.length; o++) data[o * 4 + c] = ((f[o] - lo) / (hi - lo)) * 255;
+  });
+  for (let o = 3; o < data.length; o += 4) data[o] = 255;
+  const t = new THREE.DataTexture(data, SIDE, SIDE, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return (grainMade = t);
+}
+
+const LIGHT = {
+  transparent: true,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+  blending: THREE.CustomBlending,
+  blendSrc: THREE.OneFactor,
+  blendDst: THREE.OneMinusSrcAlphaFactor,
+  // (the picture's own alpha is left as it was)
+  blendSrcAlpha: THREE.ZeroFactor,
+  blendDstAlpha: THREE.OneFactor
+};
+
+// ---- bands of light. Each piece runs from one point to the next with the way it is bent at both, so that a row of them
+// is one smooth band, turned to the eye. `style`: 0 plasma, streaming along it; 1 an electric arc; 2 vapour that tears as
+// it thins; 3 packets of data; 4 smoke, which hides what is behind it; 5 a spark, thin at both ends.
+export const BAND = { plasma: 0, arc: 1, vapour: 2, data: 3, smoke: 4, spark: 5 };
+const BAND_VERT = `attribute vec4 bandA; attribute vec4 bandB; attribute vec4 bendA; attribute vec4 bendB; attribute vec4 bandTint; attribute vec4 bandLook;
+  varying vec4 vP; varying vec4 vTint; varying vec2 vLook;
+  void main() {
+    float y = position.y;
+    vec3 p = (viewMatrix * vec4(mix(bandA.xyz, bandB.xyz, y), 1.0)).xyz, w = (viewMatrix * vec4(mix(bendA.xyz, bendB.xyz, y), 0.0)).xyz;
+    float far = length(p), wide = mix(bandA.w, bandB.w, y), s = max(wide, far * 0.0008);
+    vec3 side = cross(w, p / max(far, 1e-3));
+    float l = length(side);
+    side = l > 1e-4 ? side / l : vec3(1.0, 0.0, 0.0);
+    // (it is gone before it comes too near the eye, where it would be a bar across the picture)
+    float near = smoothstep(1.5, 9.0, far / (1.0 + wide));
+    vP = vec4(position.x, mix(bendA.w, bendB.w, y), y, far);
+    vTint = vec4(bandTint.rgb, mix(bandTint.a, bandLook.x, y) * near * mix(0.35, 1.0, wide / s)); vLook = vec2(bandLook.y, bandLook.z);
+    gl_Position = projectionMatrix * vec4(p + side * position.x * s, 1.0); }`;
+const BAND_FRAG = `uniform sampler2D grain; varying vec4 vP; varying vec4 vTint; varying vec2 vLook;
+  float hash(float p) { return fract(sin(p * 12.9898) * 43758.5453); }
+  void main() {
+    float x = vP.x, u = vP.y, t = vLook.y, s = vLook.x, g = max(0.0, 1.0 - x * x), A = vTint.a;
+    float slow = s > 1.5 ? 0.12 : 1.0;
+    vec4 n1 = texture2D(grain, vec2(u * 0.09 - t * 1.1 * slow, x * 0.16 + 0.3)), n2 = texture2D(grain, vec2(u * 0.21 - t * 1.9 * slow, x * 0.27 + 0.71));
+    vec3 hot = mix(vTint.rgb, vec3(1.0), 0.72), c; float a = 0.0, hide = 0.0;
+    if (s < 0.5) {
+      a = g * g * (0.18 + 0.75 * n1.r + 0.75 * n2.g * n2.g);
+      c = (vTint.rgb * a + hot * exp(-x * x * 26.0) * g * (0.35 + 0.75 * n1.r)) * A;
+    } else if (s < 1.5) {
+      c = (hot * exp(-x * x * 90.0) * 1.5 + vTint.rgb * exp(-x * x * 9.0) * g * 0.5) * A;
+    } else if (s < 2.5) {
+      a = g * smoothstep(1.0 - A, 1.75 - A, n1.r * 0.75 + n2.r * 0.45 + g * 0.35) * min(1.0, A * 1.6);
+      c = vTint.rgb * a * (0.75 + 0.6 * n2.g);
+    } else if (s < 3.5) {
+      float row = floor((x + 1.0) * 2.5), run = u * (1.1 + 0.5 * hash(row)) - t * (7.0 + 5.0 * hash(row + 7.0)), bit = step(0.52, hash(floor(run) + row * 17.0));
+      float cell = bit * (1.0 - smoothstep(0.36, 0.5, abs(fract(run) - 0.5))) * (1.0 - smoothstep(0.3, 0.5, abs(fract((x + 1.0) * 2.5) - 0.5)));
+      c = (vTint.rgb * (cell * g * 1.1 + g * g * 0.22) + hot * cell * g * 0.35) * A;
+    } else if (s < 4.5) {
+      a = g * smoothstep(0.15, 0.85, n1.r * 0.7 + n2.r * 0.35 + g * 0.45 - (1.0 - A) * 0.55) * min(1.0, A * 1.5);
+      c = vTint.rgb * (0.55 + 0.7 * n2.r) * a; hide = a * 0.92;
+    } else {
+      float e = 4.0 * vP.z * (1.0 - vP.z);
+      c = (vTint.rgb * g * g + hot * exp(-x * x * 16.0) * g) * e * A;
+    }
+    gl_FragColor = vec4(c, hide); }`;
+
+// ---- balls of energy: a ball with axes of its own about a craft. Clear in the middle, bright where it is seen edge on.
+// `mode`: 0 a shield; 1 a shot glancing off one (only round `hit`); 2 a wave of static; 3 a solid ball, lit; 4 a shield of
+// hexagons; 5 a bow wave (its front only). `rise` 0 to 1: how far back from its nose it is drawn; `fade` 0 to 1: how much
+// of it has burnt away.
+export const BALL = { shield: 0, splash: 1, static: 2, solid: 3, hex: 4, bow: 5 };
+const BALL_VERT = `attribute vec4 ballX; attribute vec4 ballY; attribute vec4 ballZ; attribute vec4 ballTint; attribute vec4 ballLook; attribute vec4 ballHit;
+  varying vec3 vN; varying vec3 vP; varying vec4 vTint; varying vec4 vLook; varying vec4 vHit; varying vec3 vW;
+  void main() {
+    vec3 p = position, at = vec3(ballX.w, ballY.w, ballZ.w) + ballX.xyz * p.x + ballY.xyz * p.y + ballZ.xyz * p.z;
+    vP = p; vW = cameraPosition - at; vTint = ballTint; vLook = ballLook; vHit = ballHit;
+    vN = ballX.xyz * p.x / dot(ballX.xyz, ballX.xyz) + ballY.xyz * p.y / dot(ballY.xyz, ballY.xyz) + ballZ.xyz * p.z / dot(ballZ.xyz, ballZ.xyz);
+    gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0); }`;
+const BALL_FRAG = `uniform sampler2D grain; varying vec3 vN; varying vec3 vP; varying vec4 vTint; varying vec4 vLook; varying vec4 vHit; varying vec3 vW;
+  float hash(float p) { return fract(sin(p * 12.9898) * 43758.5453); }
+  float bump(float x) { return exp(-x * x); }
+  vec2 hexes(vec2 p) {
+    vec2 r = vec2(1.0, 1.7320508), h = r * 0.5, a = mod(p, r) - h, b = mod(p - h, r) - h, g = dot(a, a) < dot(b, b) ? a : b, q = abs(g), id = p - g;
+    return vec2(0.5 - max(dot(q, h), q.x), hash(floor(id.x * 2.0 + 0.5) * 1.7 + floor(id.y * 2.0 + 0.5) * 9.1)); }
+  void main() {
+    vec3 p = normalize(vP), n = normalize(vN); float s = dot(n, normalize(vW)), f = 1.0 - abs(s), m = vLook.x, t = vLook.y, A = vTint.a;
+    vec2 q = p.yz / (1.0 + abs(p.x)); float slot = floor(t * 17.0);
+    bool noisy = m > 1.5 && m < 2.5, bow = m > 4.5;
+    vec2 q1 = noisy ? q * 1.1 + hash(slot) * 3.0 : bow ? vec2(p.x * 0.25 + t * 1.7, atan(p.z, abs(p.y)) * 0.6) : q * 0.62 + vec2(p.x * 0.3 - t * 0.16, t * 0.05);
+    vec2 q2 = noisy ? q * vec2(4.0, 13.0) + hash(slot + 9.0) * 5.0 : bow ? vec2(p.x * 0.5 + t * 2.9, atan(p.z, abs(p.y)) * 1.1) : q * 1.15 + vec2(p.x * 0.55 + t * 0.11, 0.4 - t * 0.09);
+    vec4 a1 = texture2D(grain, q1), a2 = texture2D(grain, q2);
+    vec3 hot = mix(vTint.rgb, vec3(1.0), 0.65), c = vec3(0.0); float a = 0.0, hide = 0.0, rim = f * f * 1.25;
+    if (m < 0.5 || (m > 3.5 && m < 4.5)) {
+      float x = p.x + (a1.r - 0.5) * 0.25, front = 1.25 - 2.5 * vLook.z, on = smoothstep(front - 0.02, front + 0.06, x), edge = vLook.z < 1.0 ? exp(-abs(x - front) * 11.0) : 0.0;
+      float veins = pow(a1.g, 3.0) * 0.7 + pow(a2.g, 4.0) * 0.6, lit;
+      if (m < 0.5) lit = rim * (0.22 + 1.1 * a1.r * a1.r + 0.45 * a2.r) + veins * (0.08 + 1.1 * f * f) + edge * (0.35 + veins);
+      else {
+        vec2 h = hexes(q * 7.0); float line = 1.0 - smoothstep(0.0, 0.07, h.x), beat = 0.5 + 0.5 * sin(t * 5.0 + h.y * 40.0);
+        lit = rim * 0.75 + (line * 0.55 + beat * beat * 0.2) * (0.05 + f * f * 0.7) + edge * (0.35 + line);
+      }
+      float burn = a1.r * 0.7 + a2.r * 0.3 - vLook.w * 1.1;
+      a = lit * on * smoothstep(-0.02, 0.12, burn) + (vLook.w > 0.0 ? 0.7 * exp(-abs(burn) * 22.0) * (0.15 + f) : 0.0);
+      c = mix(vTint.rgb, hot, clamp(a * 0.7 + edge * 0.5, 0.0, 1.0)) * a;
+    } else if (m < 1.5) {
+      float d = distance(p, vHit.xyz), k = vHit.w, e = 1.0 - (1.0 - k) * (1.0 - k), r = 0.95 * e, w = 0.05 + 0.1 * e;
+      float ring = bump((d - r) / w) + 0.55 * bump((d - r * 0.55) / w), web = exp(-d * d * 3.2) * (0.15 + pow(a2.g, 2.0) * 1.6);
+      vec2 h = hexes(q * 7.0); if (vLook.z > 0.5) web = exp(-d * d * 3.2) * (1.0 - smoothstep(0.0, 0.09, h.x) + 0.35 * h.y);
+      a = (ring * (0.4 + 0.9 * a1.r) * 0.8 + web * 0.9 + bump(d / 0.16) * (1.0 - k) * 1.4) * (1.0 - k) * (1.0 - k);
+      c = mix(vTint.rgb, hot, clamp(a, 0.0, 1.0)) * a;
+    } else if (m < 2.5) {
+      float bandAt = floor((p.x * 0.7 + p.z) * 13.0 + hash(slot) * 5.0), torn = step(0.42, hash(bandAt + slot * 3.1));
+      a = (f * f * 2.0 + 0.05) * smoothstep(0.3, 0.75, a1.r) * (0.35 + 1.1 * smoothstep(0.35, 0.85, a2.b)) * (0.3 + 0.7 * torn);
+      c = mix(vTint.rgb, hot, 0.25 * a2.b) * a;
+    } else if (m < 3.5) {
+      float lit = 0.18 + 0.75 * max(0.0, dot(n, normalize(vec3(0.4, -0.3, 0.85)))) + 0.5 * rim, eye = smoothstep(0.86, 0.95, dot(p, vHit.xyz)) * vHit.w;
+      c = vTint.rgb * lit * (0.75 + 0.4 * a2.r) + vec3(1.0, 0.16, 0.08) * eye * 1.4; hide = 1.0; if (s < 0.0) discard;
+    } else {
+      float x = max(0.0, p.x); a = x * x * (f * f * 0.9 + 0.12) * (0.2 + 1.5 * pow(a1.g, 2.0) * a2.r + 0.5 * a2.g * a2.g);
+      c = mix(vTint.rgb, hot, clamp(a, 0.0, 1.0)) * a;
+    }
+    // (its far side shows through, fainter)
+    // (and it thins to nothing at its outline: no drawn line round it)
+    float melt = m > 2.5 && m < 3.5 ? 1.0 : smoothstep(0.0, 0.5, abs(s));
+    gl_FragColor = vec4(c * A * melt * (s < 0.0 ? 0.45 : 1.0), hide * A); }`;
+
+// ---- a skin of light on a craft's own hull: its model drawn once more, only adding light. `mode`: 0 energy running over
+// it; 1 metal heated round the points `lamp` (mirrored left and right, up and down); 2 faults, that creep along it in surges while its panels cut out; 3 a cloak; 4
+// static; 5 held, with waves running to its nose. `sweep` is a front that crosses it: { x, wide, keep }, with `keep` 1 it
+// is lit ahead of it only, -1 behind it only, 0 all over.
+export const SKIN = { energy: 0, heat: 1, faults: 2, cloak: 3, static: 4, held: 5 };
+const SKIN_VERT = `uniform mat4 frame; varying vec3 vN; varying vec3 vC; varying vec3 vO; varying vec3 vW;
+  void main() {
+    vO = mat3(frame) * normal; vec4 w = modelMatrix * vec4(position, 1.0); vW = cameraPosition - w.xyz; vN = mat3(modelMatrix) * normal;
+    vC = (frame * vec4(position, 1.0)).xyz;
+    vec4 v = viewMatrix * w; v.xyz *= 0.9985; gl_Position = projectionMatrix * v; }`;
+const SKIN_FRAG = `uniform sampler2D grain; uniform vec3 tint; uniform float power; uniform vec4 look; uniform vec4 sweep; uniform vec4 lamp;
+  varying vec3 vN; varying vec3 vC; varying vec3 vO; varying vec3 vW;
+  float hash(float p) { return fract(sin(p * 12.9898) * 43758.5453); }
+  void main() {
+    float m = look.x, t = look.y, f = 1.0 - abs(dot(normalize(vN), normalize(vW))), rim = pow(clamp(f, 0.0, 1.0), look.w);
+    vec3 w = abs(vO), c = vC; vec2 p = w.y > max(w.x, w.z) ? c.xz : w.z > w.x ? c.xy : c.yz;
+    float slot = floor(t * 19.0); bool noisy = m > 3.5 && m < 4.5;
+    vec4 a1 = texture2D(grain, p * 0.42 * sweep.w + (noisy ? vec2(hash(slot), hash(slot + 3.0)) : vec2(t * 0.21, t * 0.04)));
+    vec4 a2 = texture2D(grain, p * (noisy ? 2.3 : 0.83) * sweep.w + (noisy ? vec2(hash(slot + 5.0), hash(slot + 7.0)) : vec2(t * 0.37, 0.4 - t * 0.09)));
+    float d = c.x + (a1.r - 0.5) * 0.3 - sweep.x, on = sweep.z > 0.5 ? smoothstep(-0.04, 0.04, d) : sweep.z < -0.5 ? 1.0 - smoothstep(-0.04, 0.04, d) : 1.0, edge = exp(-abs(d) / max(sweep.y, 0.001));
+    float a; vec3 hot = mix(tint, vec3(1.0), 0.6);
+    if (m < 0.5) {
+      a = (rim * 1.1 + (pow(a1.g, 3.0) + 0.8 * pow(a2.g, 4.0)) * (0.25 + 0.6 * f)) * on * smoothstep(look.z - 0.02, look.z + 0.14, a1.r * 0.7 + a2.r * 0.3 + 0.02) + edge * (0.5 + a2.g);
+    } else if (m < 1.5) {
+      vec3 q = vec3(c.x, abs(c.y), abs(c.z)) - lamp.xyz; q.x *= q.x < 0.0 ? 0.45 : 1.0;
+      float h = max(0.0, 1.0 - length(q) / lamp.w); h = h * h * (0.7 + 0.6 * a1.r) * power;
+      gl_FragColor = vec4(tint * h * 1.5 + hot * h * h * 1.1 + vec3(1.0, 0.9, 0.75) * h * h * h * h, 0.0); return;
+    } else if (m < 2.5) {
+      float surge = fract(a1.r * 1.7 - t * 0.85), crawl = exp(-surge * 4.5) + 0.12, cut = 0.35 + 0.65 * step(0.35, fract(a2.r * 2.3 + hash(slot)));
+      a = (pow(a1.g, 5.0) * 3.2 + pow(a2.g, 7.0) * 2.6) * crawl * cut + rim * (0.25 + 0.5 * crawl) * cut + edge * (0.3 + a2.g);
+    } else if (m < 3.5) {
+      a = (rim * (0.25 + 1.5 * a1.r * a2.r) + pow(a2.g, 5.0) * 0.25) * on + edge * (0.35 + 0.9 * a2.g);
+    } else if (m < 4.5) {
+      a = smoothstep(0.45, 0.8, a1.r) * (step(0.6, a2.b) * (0.25 + 0.9 * f) + a2.g * a2.g * 0.4) + rim * 0.25;
+    } else {
+      float wave = 0.5 + 0.5 * sin(c.x * 11.0 - t * 17.0 + a1.r * 3.0);
+      a = rim * 0.85 + wave * wave * wave * wave * (0.12 + 0.55 * a2.r);
+    }
+    a *= power; gl_FragColor = vec4(mix(tint, hot, clamp(a * 0.6, 0.0, 1.0)) * a, 0.0); }`;
+
+// ---- flat fronts and flares: `mode` 0 a shock front; 1 a Seismic Charge's; 2 a mark closing on a target; 3 a flare, all
+// round; 4 a disc of exhaust. One with no way of its own (`n` null) faces the eye.
+export const FRONT = { shock: 0, seismic: 1, mark: 2, flare: 3, disc: 4 };
+const FRONT_VERT = `attribute vec4 frontAt; attribute vec4 frontWay; attribute vec4 frontTint; attribute vec4 frontLook;
+  varying vec2 vP; varying vec4 vTint; varying vec4 vLook;
+  void main() {
+    vP = position.xy; vTint = frontTint; vLook = frontLook;
+    float c = cos(frontWay.w), s = sin(frontWay.w); vec2 q = vec2(position.x * c - position.y * s, position.x * s + position.y * c) * frontAt.w; vec4 v;
+    if (dot(frontWay.xyz, frontWay.xyz) < 0.1) v = viewMatrix * vec4(frontAt.xyz, 1.0) + vec4(q, 0.0, 0.0);
+    else {
+      vec3 n = frontWay.xyz, e = normalize(abs(n.z) > 0.98 ? vec3(1.0, 0.0, 0.0) : vec3(-n.y, n.x, 0.0)), f = cross(n, e);
+      v = viewMatrix * vec4(frontAt.xyz + e * q.x + f * q.y, 1.0);
+    }
+    gl_Position = projectionMatrix * v; }`;
+const FRONT_FRAG = `uniform sampler2D grain; varying vec2 vP; varying vec4 vTint; varying vec4 vLook;
+  float bump(float x) { return exp(-x * x); }
+  void main() {
+    float r = length(vP), m = vLook.x, t = vLook.y, w = vLook.z; vec2 e = vP / max(r, 1e-3);
+    vec4 a1 = texture2D(grain, e * 0.45 + vec2(vLook.w, r * 0.22 - t * 0.35)), a2 = texture2D(grain, e * 1.3 + vec2(r * 0.1 - t * 0.12, vLook.w));
+    vec3 hot = mix(vTint.rgb, vec3(1.0), 0.7), c; float d = r - 0.86, a;
+    if (m < 0.5) {
+      a = (d > 0.0 ? bump(d / (0.35 * w)) : exp(d / w)) * (0.12 + 1.1 * a1.r * a1.r + 0.6 * a2.g * a2.g);
+      c = mix(vTint.rgb, hot, clamp(a * 0.6, 0.0, 1.0)) * a * step(r, 1.0) * (1.0 - smoothstep(0.93, 1.0, r));
+    } else if (m < 1.5) {
+      float in1 = min(d, 0.0); a = d > 0.0 ? bump(d / (0.25 * w)) : exp(in1 / w);
+      float sheet = exp(in1 * 4.5) * step(d, 0.0) * (0.05 + 0.5 * a2.g * a2.g * a1.r + 0.16 * a2.r * a2.r) * smoothstep(0.02, 0.4, r);
+      c = hot * a * 1.25 + vTint.rgb * (exp(-abs(d) / (w * 4.0)) * 0.5 + sheet);
+    } else if (m < 2.5) {
+      float q = min(abs(vP.x), abs(vP.y)) / max(r, 1e-3), arc = smoothstep(0.30, 0.46, q), at = r - 0.74;
+      a = (bump(at / 0.022) + 0.28 * exp(-abs(at) * 14.0)) * arc + bump((r - 0.52) / 0.02) * 0.35 * step(0.5, fract((atan(vP.y, vP.x) / 6.2831853 + t * 0.12) * 24.0)) + w * exp(-r * r * 6.0) * 0.4;
+      c = mix(vTint.rgb, hot, clamp(a * 0.5 + w * 0.4, 0.0, 1.0)) * a * (1.0 - smoothstep(0.85, 1.0, r));
+    } else if (m < 3.5) {
+      float out1 = max(0.0, 1.0 - r), rays = pow(a2.g, 3.0) * exp(-r * 5.0) * 0.9, bar = exp(-abs(vP.y) * 55.0) * pow(max(0.0, 1.0 - abs(vP.x)), 3.0) * w;
+      c = hot * (exp(-r * r * 60.0) * 1.3 + bar * 0.5) + vTint.rgb * (exp(-r * r * 9.0) * 0.45 + rays + bar * 0.35) * out1 * (0.9 + 0.2 * a1.r);
+    } else {
+      a = max(0.0, 1.0 - r * r); a = a * a * (0.25 + 0.6 * a1.r) + bump((r - 0.6) / 0.16) * 0.35 * a1.r; c = mix(vTint.rgb, hot, 0.3) * a;
+    }
+    gl_FragColor = vec4(c * vTint.a, 0.0); }`;
+
+// (for tools/test-sf-hero-looks.mjs)
+export const HERO_SHADERS = { sfHeroBand: [BAND_VERT, BAND_FRAG], sfHeroBall: [BALL_VERT, BALL_FRAG], sfHeroSkin: [SKIN_VERT, SKIN_FRAG], sfHeroFront: [FRONT_VERT, FRONT_FRAG] };
+
+const material = (name, uniforms = {}) => new THREE.ShaderMaterial({ name, uniforms: { grain: { value: grain() }, ...uniforms }, vertexShader: HERO_SHADERS[name][0], fragmentShader: HERO_SHADERS[name][1], ...LIGHT });
+
+// One batch: `shape` drawn once for each entry, with its numbers in `names`, four each.
+class Batch {
+  constructor(name, shape, names, max, order) {
+    this.max = max;
+    this.count = 0;
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.setAttribute('position', shape.attributes.position);
+    geo.setIndex(shape.index);
+    this.arrays = names.map(() => new Float32Array(max * 4));
+    this.attrs = names.map((n, k) => {
+      const a = new THREE.InstancedBufferAttribute(this.arrays[k], 4).setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute(n, a);
+      return a;
+    });
+    geo.instanceCount = 0;
+    this.mesh = new THREE.Mesh(geo, material(name));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = order;
+    this.mesh.visible = false;
+  }
+  // (`v`: all the entry's numbers, in the order of the batch's names)
+  put(v) {
+    if (this.count >= this.max) return;
+    const i = this.count++ * 4;
+    for (let k = 0, o = 0; k < this.arrays.length; k++, o += 4) {
+      const A = this.arrays[k];
+      A[i] = v[o];
+      A[i + 1] = v[o + 1];
+      A[i + 2] = v[o + 2];
+      A[i + 3] = v[o + 3];
+    }
+  }
+  end() {
+    this.mesh.geometry.instanceCount = this.count;
+    this.mesh.visible = this.count > 0;
+    if (!this.count) return;
+    for (const a of this.attrs) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, this.count * 4);
+      a.needsUpdate = true;
+    }
+  }
+}
+
+const quad = (x0, y0) => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([x0, y0, 0, 1, y0, 0, 1, 1, 0, x0, 1, 0]), 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  return g;
+};
+const NO_HIT = [0, 0, 0, 0],
+  FACES = { x: 0, y: 0, z: 0 },
+  MOST_SKINS = 160, // the most hull parts lit at once
+  SKIN_FAR = 1800; // and how far off a craft still has its skin
+
+export class HeroLight {
+  constructor(scene) {
+    this.scene = scene || null;
+    this.bands = new Batch('sfHeroBand', quad(-1, 0), ['bandA', 'bandB', 'bendA', 'bendB', 'bandTint', 'bandLook'], 5000, 5.3);
+    this.balls = new Batch('sfHeroBall', new THREE.SphereGeometry(1, 40, 24).rotateZ(-Math.PI / 2), ['ballX', 'ballY', 'ballZ', 'ballTint', 'ballLook', 'ballHit'], 220, 5.2);
+    this.fronts = new Batch('sfHeroFront', quad(-1, -1), ['frontAt', 'frontWay', 'frontTint', 'frontLook'], 400, 5.15);
+    this.batches = [this.bands, this.balls, this.fronts];
+    this.skins = [];
+    this.skinN = 0;
+    this.bent = new Map(); // (part -> its bent copy)
+    this.frame = 0;
+    for (const b of this.batches) scene?.add(b.mesh);
+  }
+  begin(eye) {
+    this.eye = eye;
+    this.frame++;
+    for (const b of this.batches) b.count = 0;
+    this.skinN = 0;
+  }
+  end() {
+    for (const b of this.batches) b.end();
+    for (let i = 0; i < this.skins.length; i++) this.skins[i].visible = i < this.skinN;
+    for (const [o, e] of this.bent)
+      if (this.frame - e.used > 300) {
+        e.g.setIndex(null); // (its craft's own)
+        e.g.dispose();
+        this.bent.delete(o);
+      }
+  }
+  // (nothing of it on show: another mode, or no ability on)
+  clear() {
+    this.begin(this.eye);
+    this.end();
+  }
+
+  // A band through `P` ({ x, y, z }): `wide(k)` and `alpha(k)` for k from 0 at the first point to 1 at the last; `t` moves
+  // what streams along it, one length of its pattern being `grainAt` units.
+  band(P, wide, alpha, c, style, t = 0, grainAt = 1) {
+    const n = P.length;
+    if (n < 2) return;
+    let u = 0,
+      T0 = null,
+      w0 = wide(0),
+      a0 = alpha(0);
+    for (let i = 1; i < n; i++) {
+      const p = P[i - 1],
+        q = P[i],
+        r = P[Math.min(n - 1, i + 1)],
+        o = P[Math.max(0, i - 2)];
+      T0 ||= unit(q.x - o.x, q.y - o.y, q.z - o.z);
+      const T1 = unit(r.x - p.x, r.y - p.y, r.z - p.z),
+        k = i / (n - 1),
+        w1 = wide(k),
+        a1 = alpha(k),
+        u1 = u + Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) / grainAt;
+      if (a0 > 0.004 || a1 > 0.004) this.bands.put([p.x, p.y, p.z, w0, q.x, q.y, q.z, w1, T0.x, T0.y, T0.z, u, T1.x, T1.y, T1.z, u1, c[0], c[1], c[2], a0, a1, style, t, 0]);
+      u = u1;
+      T0 = T1;
+      w0 = w1;
+      a0 = a1;
+    }
+  }
+  // A spark `half` long each way about p, along d.
+  spark(p, d, half, w, c, a) {
+    if (a > 0.004) this.bands.put([p.x - d.x * half, p.y - d.y * half, p.z - d.z * half, w, p.x + d.x * half, p.y + d.y * half, p.z + d.z * half, w, d.x, d.y, d.z, 0, d.x, d.y, d.z, 1, c[0], c[1], c[2], a, a, BAND.spark, 0, 0]);
+  }
+  // A ball about p with the axes X, Y, Z (as long as it is wide each way).
+  ball(p, X, Y, Z, c, a, mode, t, rise = 1, fade = 0, hit = NO_HIT) {
+    if (a > 0.004) this.balls.put([X.x, X.y, X.z, p.x, Y.x, Y.y, Y.z, p.y, Z.x, Z.y, Z.z, p.z, c[0], c[1], c[2], a, mode, t, rise, fade, hit[0], hit[1], hit[2], hit[3]]);
+  }
+  // A flat front of radius r about p, square to n (null: to the eye).
+  front(p, r, n, c, a, mode, t = 0, wide = 0.1, seed = 0, spin = 0) {
+    const w = n || FACES;
+    if (a > 0.004) this.fronts.put([p.x, p.y, p.z, r, w.x, w.y, w.z, spin, c[0], c[1], c[2], a, mode, t, wide, seed]);
+  }
+
+  // Light on the hull of u itself, part by part as its model stands now.
+  skin(u, c, power, mode, t, { rim = 2.5, fade = 0, x = 0, wide = 0.001, keep = 0, scale = 1, lamp = null } = {}) {
+    if (!(power > 0.01) || !u.obj || !this.scene) return;
+    if (Math.hypot(this.eye.x - u.x, this.eye.y - u.y, this.eye.z - (u.z || 0)) > SKIN_FAR) return;
+    const L = hullParts(u);
+    if (!L) return;
+    u.obj.updateWorldMatrix(true, true);
+    for (const o of L.parts) {
+      if (!shown(o, u.obj)) continue;
+      if (this.skinN >= MOST_SKINS) return;
+      const m = (this.skins[this.skinN] ||= this.newSkin());
+      this.skinN++;
+      m.geometry = L.bent.has(o) ? this.posed(o, L.bent.get(o)) : o.geometry;
+      const U = m.material.uniforms;
+      _inv.copy(u.obj.matrixWorld).invert();
+      U.frame.value.multiplyMatrices(L.frame, _inv.multiply(o.matrixWorld));
+      U.tint.value.setRGB(c[0], c[1], c[2]);
+      U.power.value = power;
+      U.look.value.set(mode, t, fade, rim);
+      U.sweep.value.set(x, wide, keep, scale);
+      if (lamp) U.lamp.value.set(lamp[0], lamp[1], lamp[2], lamp[3]);
+      m.matrixWorld.copy(o.matrixWorld);
+    }
+  }
+  // The points of a part that bones move, as they stand now (a copy of its own, kept while it is on show).
+  posed(o, skin) {
+    let e = this.bent.get(o);
+    if (!e) {
+      const g = new THREE.BufferGeometry(),
+        n = o.geometry.attributes.position.count;
+      for (const k of ['position', 'normal']) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
+      g.setIndex(o.geometry.index);
+      this.bent.set(o, (e = { g, was: null, used: 0 }));
+    }
+    e.used = this.frame;
+    const mats = skin.mats || REST; // (none until its bones first move)
+    if (e.was?.length === mats.length && e.was.every((v, i) => v === mats[i])) return e.g;
+    e.was = Float32Array.from(mats);
+    const { position, normal } = e.g.attributes,
+      A = o.geometry.attributes;
+    if (mats === REST) {
+      position.array.set(A.position.array);
+      normal.array.set(A.normal.array);
+    } else bend(A, mats, position.array, normal.array);
+    position.needsUpdate = normal.needsUpdate = true;
+    return e.g;
+  }
+  newSkin() {
+    const m = new THREE.Mesh(undefined, material('sfHeroSkin', { frame: { value: new THREE.Matrix4() }, tint: { value: new THREE.Color() }, power: { value: 1 }, look: { value: new THREE.Vector4() }, sweep: { value: new THREE.Vector4() }, lamp: { value: new THREE.Vector4(0, 0, 0, 1) } }));
+    m.frustumCulled = false;
+    m.renderOrder = 5;
+    m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false;
+    this.scene.add(m);
+    return m;
+  }
+  dispose() {
+    for (const m of [...this.batches.map(b => b.mesh), ...this.skins]) {
+      this.scene?.remove(m);
+      m.material.dispose();
+    }
+    for (const b of this.batches) b.mesh.geometry.dispose(); // (a skin's is its craft's)
+    for (const e of this.bent.values()) e.g.dispose();
+    this.bent.clear();
+  }
+}
+
+const REST = [];
+const _inv = new THREE.Matrix4();
+const unit = (x, y, z) => {
+  const l = Math.hypot(x, y, z) || 1;
+  return { x: x / l, y: y / l, z: z / l };
+};
+function shown(o, root) {
+  // (the root itself is out of sight for one whose craft is hidden: its own light still shows where it was)
+  for (let n = o; n && n !== root; n = n.parent) if (!n.visible) return false;
+  return true;
+}
+// The parts of a craft's model that are hull, not its lights; `bent` has those that bones move. `frame` turns a place in the
+// craft's own space into x ahead, y to its left and z up, from -1 to 1 over its length.
+const parts = new WeakMap();
+function hullParts(u) {
+  if (!u.model?.box) return null;
+  let L = parts.get(u.model);
+  if (L) return L;
+  const list = [],
+    skins = new Map((u.model.skins || []).map(k => [k.mesh, k])),
+    bent = new Map();
+  u.obj.traverse(o => {
+    const m = o.material,
+      A = o.geometry?.attributes;
+    if (!o.isMesh || o.isInstancedMesh || !m || Array.isArray(m) || !A?.position || !A.normal) return;
+    if (m.transparent || m.userData.additive || o.parent?.isMesh) return;
+    if (A.skinIndex) {
+      if (!skins.has(o) || !A.position.array?.length) return;
+      bent.set(o, skins.get(o));
+    }
+    list.push(o);
+  });
+  const b = u.model.box,
+    half = Math.max(1e-3, (b.max.x - b.min.x) / 2, (b.max.y - b.min.y) / 2);
+  // (a model faces its own -y, with its left at +x)
+  L = { parts: list, bent, frame: new THREE.Matrix4().set(0, -1 / half, 0, 0, 1 / half, 0, 0, 0, 0, 0, 1 / half, 0, 0, 0, 0, 1) };
+  if (list.length) parts.set(u.model, L);
+  return L;
+}
+// Bends the points of `A` as the bones of `mats` stand, into `pos` and `nrm`.
+function bend(A, mats, pos, nrm) {
+  const P = A.position.array,
+    N = A.normal.array,
+    I = A.skinIndex.array,
+    K = A.skinWeight.array,
+    n = A.position.count;
+  pos.fill(0);
+  nrm.fill(0);
+  for (let v = 0; v < n; v++) {
+    const i = v * 3;
+    for (let k = 0; k < 4; k++) {
+      const w = K[v * 4 + k];
+      if (!w) continue;
+      const o = I[v * 4 + k] * 16;
+      for (let c = 0; c < 3; c++) {
+        pos[i + c] += (mats[o + c] * P[i] + mats[o + 4 + c] * P[i + 1] + mats[o + 8 + c] * P[i + 2] + mats[o + 12 + c]) * w;
+        nrm[i + c] += (mats[o + c] * N[i] + mats[o + 4 + c] * N[i + 1] + mats[o + 8 + c] * N[i + 2]) * w;
+      }
+    }
+  }
+}
+
+// A light at p that falls on every hull within `reach`, as a shot's does (extrafx.js). The nearest shots' come first.
+export function heroLamp(p, reach, c, power) {
+  const N = boltLights.boltN,
+    A = boltLights.boltAt.value;
+  if (!(power > 0.02) || N.value >= A.length || !extraFxOn()) return;
+  A[N.value].set(p.x, p.y, p.z, reach);
+  boltLights.boltTint.value[N.value].set(c[0], c[1], c[2], power);
+  N.value++;
+}
