@@ -1028,6 +1028,9 @@ const LOOK = {
             z = A[at + 1] || a;
           return { n, at, on, p: a && along({ x: mix(a[0], z[0], n1(n, 7)), y: mix(a[1], z[1], n1(n, 7)), z: mix(a[2], z[2], n1(n, 7)) }, way(n, 8), R.size * 0.4) };
         });
+      // (when they go off together they share the light: from far off the whole cloud would turn white)
+      const all = Math.max(1, bolts.reduce((v, f) => v + f.on, 0));
+      for (const f of bolts) f.on /= all;
       A.forEach((q, i) => {
         const age = t - i * R.every,
           k = clamp(age / 0.7) * clamp((R.hang - age) / 1.8);
@@ -1048,7 +1051,7 @@ const LOOK = {
             rim = heart ? 0 : (j - 7) / 18,
             out = R.size * (heart ? 0.32 : 0.55 + 0.47 * rim) * ease(age / 1.1),
             m = along(on(n1(j, i + 20)), { x: w.x * Math.cos(turn) - w.y * Math.sin(turn), y: w.x * Math.sin(turn) + w.y * Math.cos(turn), z: w.z * 0.9 }, out),
-            lit = bolts.reduce((v, f) => (f.on ? v + f.on * Math.exp(-((m.x - f.p.x) ** 2 + (m.y - f.p.y) ** 2 + (m.z - f.p.z) ** 2) / (R.size * 0.7) ** 2) : v), 0),
+            lit = 0.8 * bolts.reduce((v, f) => (f.on ? v + f.on * Math.exp(-((m.x - f.p.x) ** 2 + (m.y - f.p.y) ** 2 + (m.z - f.p.z) ** 2) / (R.size * 0.7) ** 2) : v), 0),
             h = heart ? 0 : clamp(0.42 + 0.62 * ((m.z - q[2]) / out)) ** 1.6, // (how far up it is)
             back = clamp(0.75 + (((m.x - q[0]) * eye.x + (m.y - q[1]) * eye.y + (m.z - q[2]) * eye.z) / out) * 0.9, 0.12, 1),
             v = (heart ? 0.04 : 0.085 + 0.6 * h * (0.6 + 0.6 * n1(j, i + 9))) + (heart ? 1.2 : 2.6) * lit;
@@ -1069,7 +1072,7 @@ const LOOK = {
         for (const f of bolts) {
           if (f.at !== i || f.on < 0.05) continue;
           const e = along(on(n1(f.n, 9)), way(f.n, 10), R.size * 0.8);
-          glow(f.p, R.size * 0.75, [0.66, 0.42, 1], 0.5 * f.on * k * thin(f.p));
+          glow(f.p, R.size * 0.75, [0.66, 0.42, 1], 0.5 * f.on * k * near * thin(f.p));
           arc(f.p, e, f.n * 5 + Math.floor(G.now * 24), 0.6, [0.84, 0.68, 1], 1.4 * f.on * k * thin(f.p), R.size * 0.3);
           arc(f.p, along(f.p, way(f.n, 11), R.size * 0.7), f.n * 7 + Math.floor(G.now * 24), 0.4, [0.84, 0.68, 1], 0.9 * f.on * k * thin(f.p), R.size * 0.22);
           heroLamp(f.p, R.size * 3, [0.7, 0.45, 1], 2.2 * f.on * k);
