@@ -23,6 +23,7 @@ export const SHIP_MARKS = {
   sfNoHp: [SENT, 'its hull takes every hit: its hardpoints are not there to be shot'],
   sfInvincible: [SENT, 'nothing hurts it'],
   sfSystems: [SENT, "a Deep Strike target's key systems: its shield generators and engines, or a Starbase's fighter bays and shield generators"],
+  sfFullFire: [HERE, "a craft that takes other craft's hits in full however fast they follow (`fullFire` in its game's source, sffactions.js)"],
   sfIonOnly: [SENT, "a craft's only guns are ion cannons, worked out when first asked (sfdefs.js)"],
   sfIonAt: [SENT, 'when ion fire last caught a craft, and until when it cannot be ioned again (sfIonSafe)'],
   sfIonSafe: [SENT],
