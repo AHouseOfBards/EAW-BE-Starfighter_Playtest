@@ -469,7 +469,7 @@ fn streaks(at: vec2f, lanes: f32, gone: f32, most: f32, kind: f32) -> vec4f {
   var crust = 0.0; var col = above;
   if (kind < 1.5) {
     let ice = noiseAt(p * 3.1).g * 0.55 + noiseAt(p * 7.7).r * 0.45;
-    crust = smoothstep(1.12 - 0.72 * rim, 1.5 - 0.62 * rim, ice + 0.35 + 0.2 * cloud.r) * 0.62 + 0.05 * much;
+    crust = smoothstep(1.06 - 0.74 * rim, 1.4 - 0.62 * rim, ice + 0.35 + 0.25 * cloud.r) * 0.72 + 0.06 * much;
     col = mix(above, vec3f(max(above.g, 0.5)), 0.35) * (0.94 + 0.2 * (ice - 0.5));
   } else {
     crust = (0.05 + 0.34 * rim) * (0.35 + 1.1 * cloud.g) + 0.16 * smoothstep(0.55, 0.85, blown) * much + 0.13 * smoothstep(0.62, 0.8, fine) * much;
