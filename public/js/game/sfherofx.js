@@ -160,13 +160,16 @@ function shell(b, size, c, a, mode, t, rise = 1, fade = 0, hit = undefined) {
 // `puff` how much further off it stands than 1. From the cockpit it is a soft ball far enough out to see past.
 const FIELD = { shield: 0, hex: 1, run: 2, static: 3, bow: 4 },
   AS_BALL = [BALL.shield, BALL.hex, BALL.swirl, BALL.static, BALL.bow];
-function field(u, b, c, a, kind, t, rise = 1, fade = 0, puff = 1) {
-  if (b.inside || !G.light.field(u, c, a, kind, t, (puff - 1) * 0.2 * b.r, rise, fade)) return void shell(b, 1.2, c, a * (b.inside ? 2.4 : 0.8), AS_BALL[kind], t, rise, fade);
-  G.light.field(u, c, a * 0.45, kind, t + 7, ((puff - 1) * 0.2 + 0.09) * b.r, rise, fade);
+function field(u, b, c, a, kind, t, rise = 1, fade = 0, puff = 1, edges = 0) {
+  if (b.inside || !G.light.field(u, c, a, kind, t, (puff - 1) * 0.2 * b.r, rise, fade, edges)) return void shell(b, 1.2, c, a * (b.inside ? 2.4 : 0.8), AS_BALL[kind], t, rise, fade);
+  G.light.field(u, c, a * 0.45, kind, t + 7, ((puff - 1) * 0.2 + 0.09) * b.r, rise, fade, edges);
 }
+// How much of an effect's first burst of light is left on the hull `t` seconds in: after half a second its markings are clear again.
+const burst = t => clamp(1.6 - t * 2.6);
 const round = (p, r, c, a, mode, t, rise = 1, fade = 0, hit = undefined) => G.light.ball(p, { x: r, y: 0, z: 0 }, { x: 0, y: r, z: 0 }, { x: 0, y: 0, z: r }, c, a, mode, t, rise, fade, hit);
-// The light of an effect on this page's own craft is kept low: its pilot has to see past it.
-const own = (b, full, less) => (b.mine ? less : full);
+// The light of an effect on this page's own craft is kept low (`less`): its pilot has to see past it. On anyone else's it is little
+// more from close by, where all of it would hide the craft, and grows toward `full` with distance, to be known from far off.
+const own = (b, full, less) => (b.mine ? less : mix(less, full, (b.apart ??= 0.15 + 0.5 * clamp((off(b) - 100) / 450))));
 
 // Every shot that comes to a craft with a shield up glances off it: a ripple there, sparks thrown off, and its light on the
 // hull. `hex`: the ripple shows hexagons.
@@ -193,12 +196,12 @@ function glances(s, b, size, c, sound, hex = 0) {
       if (q > 4) s.hits.delete(id);
       continue;
     }
-    const [X, Y, Z] = shell(b, size, c, own(b, 1.5, 0.6) * share, BALL.splash, G.now, hex, 0, [...h.h, q]),
+    const [X, Y, Z] = shell(b, size, c, own(b, 1.5, 0.42) * share, BALL.splash, G.now, hex, 0, [...h.h, q]),
       o = b.turn(h.h[0] * X, h.h[1] * Y, h.h[2] * Z),
       at = { x: b.mid.x + o.x, y: b.mid.y + o.y, z: b.mid.z + o.z },
       d = b.turn(...h.h);
-    if (q < 0.3) flare(at, b.r * own(b, 0.9, 0.6), c, own(b, 0.9, 0.2) * share * (1 - q / 0.3), 0.6);
-    heroLamp(at, b.r * 5, c, own(b, 1.6, 0.3) * share * (1 - q) ** 2);
+    if (q < 0.3) flare(at, b.r * own(b, 0.9, 0.6), c, own(b, 0.9, 0.12) * share * (1 - q / 0.3), 0.6);
+    heroLamp(at, b.r * 5, c, own(b, 1.6, 0.1) * share * (1 - q) ** 2);
     for (let i = 0; i < 7; i++) {
       const w = way(id, i),
         v = unit(d.x * 0.7 + w.x, d.y * 0.7 + w.y, d.z * 0.7 + w.z);
@@ -272,9 +275,9 @@ const LOOK = {
       }
       pass(b, t, GOLD);
       // gold runs over the hull from the nose back, and lies on it like metal still soft
-      G.light.skin(s.u, GOLD, own(b, 0.7, 0.5) * k * pulse * (1 - fade), SKIN.energy, t, { rim: 2.2, x: 1.2 - 2.6 * rise, wide: rise < 1 ? 0.09 : 0.001, keep: rise < 1 ? 1 : 0, scale: 1.3, fade: fade * 0.8 });
-      field(s.u, b, GOLD, own(b, 1.3, 0.75) * k, FIELD.run, t, rise, fade);
-      heroLamp(b.at(0, 0, b.r * 1.5), b.r * 5, GOLD, 0.5 * k * (1 - fade));
+      G.light.skin(s.u, GOLD, own(b, mix(0.4, 0.7, burst(t)), mix(0.13, 0.34, burst(t))) * k * pulse * (1 - fade), SKIN.energy, t, { rim: 2.2, x: 1.2 - 2.6 * rise, wide: rise < 1 ? 0.09 : 0.001, keep: rise < 1 ? 1 : 0, scale: 1.3, fade: fade * 0.8 });
+      field(s.u, b, GOLD, own(b, 1.6, mix(2.1, 0.8, burst(t))) * k, FIELD.run, t, rise, fade, 1, own(b, 0.4, 0.93) * (1 - burst(t)));
+      heroLamp(b.at(0, 0, b.r * 1.5), b.r * 5, GOLD, own(b, 0.5, mix(0.08, 0.25, burst(t))) * k * (1 - fade));
       if (!b.inside) glow(b, b.r * 3.4, GOLD, own(b, 0.12, 0.03) * k * (1 - fade));
       if (left > 0) glances(s, b, 1.15, GOLD, 'ping');
     }
@@ -521,7 +524,9 @@ const LOOK = {
       if (s.flare || /flare/i.test(s.def?.label || '')) return flares(s, t, left, b);
       const reach = clamp(s.def?.node.num('Effective_Radius', 0) || 0, 70, 320),
         k = (left < 0 ? clamp(1 + left / 0.6) : 1) * clamp(t / 0.25),
-        c = s.e.l === 'covenant' ? [0.62, 0.36, 1] : [0.42, 0.95, 0.72];
+        c = s.e.l === 'covenant' ? [0.62, 0.36, 1] : [0.42, 0.95, 0.72],
+        // (stronger from far off, so that an enemy knows it for what it is)
+        far = clamp((off(b) - 120) / 400);
       pass(b, t, c);
       // waves of torn static roll out from it to where it reaches, and thin as they go
       for (let i = 0; i < 2; i++) {
@@ -529,16 +534,16 @@ const LOOK = {
         if (at < i / 2 + 0.02) continue;
         const q = at % 1,
           r = mix(b.r * 1.3, reach, q ** 0.8);
-        round(b, r, c, own(b, 1.5, 0.5) * k * (1 - q) ** 0.8 * clamp(q * 7), BALL.static, G.now + i * 7);
+        round(b, r, c, own(b, 2.1 + 2 * far, 0.5) * k * (1 - q) ** 0.8 * clamp(q * 7), BALL.static, G.now + i * 7);
       }
       // (and the edge of what it covers, always faintly there)
-      round(b, reach, c, own(b, 0.6, 0.3) * k * (0.8 + 0.2 * Math.sin(t * 6)), BALL.static, G.now * 0.5);
+      round(b, reach, c, own(b, 0.9 + 1.6 * far, 0.3) * k * (0.8 + 0.2 * Math.sin(t * 6)), BALL.static, G.now * 0.5);
       if (t < 0.5) {
         flare(b, b.r * 5, c, own(b, 0.8, 0.16) * (1 - t / 0.5), 0.6);
         G.light.front(b, b.r * (1 + 5 * ease(t / 0.5)), null, c, own(b, 0.6, 0.25) * (1 - t / 0.5), FRONT.shock, t, 0.3);
       }
       // the field close round its hull, and small arcs that jump along it
-      field(s.u, b, c, own(b, 1.5, 0.8) * k, FIELD.static, G.now, 1, 0, 1.2);
+      field(s.u, b, c, own(b, 2.8 + 1.5 * far, 0.8) * k, FIELD.static, G.now, 1, 0, own(b, 1.35, 1.2), own(b, 0.35, 0));
       G.light.skin(s.u, c, own(b, 0.95, 0.7) * k, SKIN.static, G.now, { rim: 2 });
       const slot = Math.floor(G.now * 14);
       for (let i = 0; i < 4; i++) {
@@ -546,7 +551,7 @@ const LOOK = {
         if (n1(j, i + 40) > 0.4) hullArc(b, j * 7 + i, b.r * 0.045, c, 0.85 * k);
       }
       heroLamp(b, b.r * 5, c, (0.35 + 0.35 * n1(slot, 9)) * k);
-      if (!b.inside) glow(b, Math.max(b.r * 3.2, off(b) * 0.012), c, own(b, 0.24, 0.04) * k * (0.7 + 0.3 * n1(slot)));
+      if (!b.inside) glow(b, Math.max(b.r * 3.2, off(b) * 0.045), c, own(b, 0.24 + 0.55 * far, 0.04) * k * (0.7 + 0.3 * n1(slot)));
     }
   },
 
@@ -864,9 +869,9 @@ const LOOK = {
       // it comes up from the nose back; then a wave of new power runs along it, again and again, as it refills
       pass(b, t, c);
       const wave = t < 0.6 ? -1 : ((t - 0.6) * 0.9) % 1;
-      field(s.u, b, c, own(b, 1.35, 0.6) * k, mode, t, rise, fade, size);
-      if (wave >= 0 && left > 0) field(s.u, b, c, own(b, 0.9, 0.35) * (1 - wave) * k, mode, t, Math.max(0.02, wave * 0.98), 0.45, size * 1.3);
-      G.light.skin(s.u, c, own(b, over ? 0.75 : 0.9, over ? 0.18 : 0.3) * k * (1 - fade), SKIN.energy, t * (over ? 1.2 : 2), { rim: 2.4, x: rise < 1 ? 1.2 - 2.4 * rise : wave < 0 ? -2 : 1.2 - 2.4 * wave, wide: rise < 1 ? 0.12 : 0.05, keep: rise < 1 ? 1 : 0, fade: fade * 0.7, scale: over ? 1.8 : 1 });
+      field(s.u, b, c, own(b, 1.5, over ? 0.6 : mix(1.7, 0.7, burst(t))) * k, mode, t, rise, fade, size, over ? 0 : own(b, 0.3, 0.93) * (1 - burst(t)));
+      if (wave >= 0 && left > 0) field(s.u, b, c, own(b, 0.9, 0.35) * (1 - wave) * k, mode, t, Math.max(0.02, wave * 0.98), 0.45, size * 1.3, over ? 0 : own(b, 0.3, 0.9));
+      G.light.skin(s.u, c, own(b, over ? 0.75 : 0.7, over ? 0.18 : mix(0.06, 0.3, burst(t))) * k * (1 - fade), SKIN.energy, t * (over ? 1.2 : 2), { rim: 2.4, x: rise < 1 ? 1.2 - 2.4 * rise : wave < 0 ? -2 : 1.2 - 2.4 * wave, wide: rise < 1 ? 0.12 : 0.05, keep: rise < 1 ? 1 : 0, fade: fade * 0.7, scale: over ? 1.8 : 1 });
       if (t < 0.6) {
         const q = t / 0.6;
         field(s.u, b, c, own(b, 1.2, 0.5) * (1 - q), mode, t, 1, q, 1 + 1.1 * ease(q));
@@ -876,7 +881,7 @@ const LOOK = {
         const j = Math.floor(G.now * 9 + i * 0.5);
         if (!over && left > 0 && n1(j, i + 3) > 0.55) hullArc(b, j * 3 + i, b.r * 0.04, c, 0.7 * k);
       }
-      heroLamp(b.at(0, 0, b.r * 1.4), b.r * 5, c, own(b, 0.6, 0.2) * k * (1 - fade));
+      heroLamp(b.at(0, 0, b.r * 1.4), b.r * 5, c, own(b, 0.6, over ? 0.2 : 0.06) * k * (1 - fade));
       if (!b.inside) glow(b, b.r * 3.2, c, own(b, 0.13, 0.035) * k * (1 - fade));
       if (left > 0) glances(s, b, size * 0.92, c, null, over ? 1 : 0);
     }
@@ -1040,7 +1045,10 @@ const LOOK = {
           on = h => ({ x: mix(q[0], nx[0], h), y: mix(q[1], nx[1], h), z: mix(q[2], nx[2], h) }),
           // (thin round whoever is in it: they see out)
           thin = p => clamp((off(p) - R.size * 0.7) / (R.size * 1.8), 0.05, 1),
-          near = clamp(1.4 - off(q) / 1500),
+          away = off(on(0)),
+          near = clamp(1.4 - away / 1500),
+          // (from far off its outline stands out more: an enemy has to see it in time to keep clear)
+          far = clamp((away - 300) / 500),
           eye = unit(G.eye.x - q[0], G.eye.y - q[1], G.eye.z - q[2]);
         for (let j = 0; j < 26; j++) {
           // a heart near black, and billows folding over it, pale on top and dark beneath, torn thin out to where it still
@@ -1049,13 +1057,13 @@ const LOOK = {
             heart = j < 7,
             turn = G.now * 0.16 * (0.5 + n1(j, i)) * (j % 2 ? 1 : -1),
             rim = heart ? 0 : (j - 7) / 18,
-            out = R.size * (heart ? 0.32 : 0.55 + 0.47 * rim) * ease(age / 1.1),
+            out = R.size * (heart ? 0.34 : 0.6 + 0.52 * rim) * ease(age / 1.1),
             m = along(on(n1(j, i + 20)), { x: w.x * Math.cos(turn) - w.y * Math.sin(turn), y: w.x * Math.sin(turn) + w.y * Math.cos(turn), z: w.z * 0.9 }, out),
             lit = 0.8 * bolts.reduce((v, f) => (f.on ? v + f.on * Math.exp(-((m.x - f.p.x) ** 2 + (m.y - f.p.y) ** 2 + (m.z - f.p.z) ** 2) / (R.size * 0.7) ** 2) : v), 0),
             h = heart ? 0 : clamp(0.42 + 0.62 * ((m.z - q[2]) / out)) ** 1.6, // (how far up it is)
             back = clamp(0.75 + (((m.x - q[0]) * eye.x + (m.y - q[1]) * eye.y + (m.z - q[2]) * eye.z) / out) * 0.9, 0.12, 1),
-            v = (heart ? 0.04 : 0.085 + 0.6 * h * (0.6 + 0.6 * n1(j, i + 9))) + (heart ? 1.2 : 2.6) * lit;
-          G.smoke.add(m.x, m.y, m.z, R.size * (heart ? 0.62 : 0.3 + 0.3 * n1(i, j + 4)) * (0.5 + 0.5 * ease(age / 0.9)), (0.42 + 0.2 * lit) * v, (0.2 + 0.25 * lit) * v, (0.68 + 0.2 * lit) * v, (heart ? 0.85 : mix(0.75, 0.3, rim) * back) * k * thin(m), CELL.smoke + ((i + j) & 3), n1(i, j) * TAU + age * 0.17 * (j % 2 ? 1 : -1), 1, 0.86);
+            v = (heart ? 0.04 : 0.085 + 0.6 * h * (0.6 + 0.6 * n1(j, i + 9))) + (heart ? 0 : (0.13 + 0.33 * rim) * far) + (heart ? 1.2 : 2.6 + 0.8 * far) * lit;
+          G.smoke.add(m.x, m.y, m.z, R.size * (heart ? 0.62 : 0.3 + 0.3 * n1(i, j + 4)) * (0.5 + 0.5 * ease(age / 0.9)), (0.42 + 0.2 * lit + 0.08 * far) * v, (0.2 + 0.25 * lit) * v, (0.68 + 0.2 * lit + 0.3 * far) * v, (heart ? 0.85 : mix(0.75, mix(0.3, 0.62, far), rim) * back) * k * thin(m), CELL.smoke + ((i + j) & 3), n1(i, j) * TAU + age * 0.17 * (j % 2 ? 1 : -1), 1, 0.93);
         }
         // light within it, and wisps that wind through it
         const mid = on(0.5);
@@ -1073,8 +1081,8 @@ const LOOK = {
           if (f.at !== i || f.on < 0.05) continue;
           const e = along(on(n1(f.n, 9)), way(f.n, 10), R.size * 0.8);
           glow(f.p, R.size * 0.75, [0.66, 0.42, 1], 0.5 * f.on * k * near * thin(f.p));
-          arc(f.p, e, f.n * 5 + Math.floor(G.now * 24), 0.6, [0.84, 0.68, 1], 1.4 * f.on * k * thin(f.p), R.size * 0.3);
-          arc(f.p, along(f.p, way(f.n, 11), R.size * 0.7), f.n * 7 + Math.floor(G.now * 24), 0.4, [0.84, 0.68, 1], 0.9 * f.on * k * thin(f.p), R.size * 0.22);
+          arc(f.p, e, f.n * 5 + Math.floor(G.now * 24), Math.max(0.6, off(f.p) * 0.0022), [0.84, 0.68, 1], 1.4 * f.on * k * thin(f.p), R.size * 0.3);
+          arc(f.p, along(f.p, way(f.n, 11), R.size * 0.7), f.n * 7 + Math.floor(G.now * 24), Math.max(0.4, off(f.p) * 0.0016), [0.84, 0.68, 1], 0.9 * f.on * k * thin(f.p), R.size * 0.22);
           heroLamp(f.p, R.size * 3, [0.7, 0.45, 1], 2.2 * f.on * k);
         }
         // the grains that do the harm, glittering all through it
@@ -1085,7 +1093,7 @@ const LOOK = {
             m = on(n1(j, 15)),
             p = { x: m.x + (w.x * Math.cos(g) - w.y * Math.sin(g)) * r, y: m.y + (w.x * Math.sin(g) + w.y * Math.cos(g)) * r, z: m.z + w.z * r * 0.8 },
             shine = Math.max(0, Math.sin(G.now * (2.5 + 5 * n1(j, 16)) + j * 3)) ** 5;
-          if (shine > 0.06) glow(p, 1 + 1.2 * shine, [0.86, 0.62, 1], 0.8 * shine * k * near * thin(p)); // (far off they would run together to one light)
+          if (shine > 0.06) glow(p, 1 + 1.2 * shine, [0.86, 0.62, 1], 0.45 * shine * k * near * thin(p)); // (far off they would run together to one light)
         }
       });
       // and what they do to a craft that flies in

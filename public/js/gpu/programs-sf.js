@@ -497,6 +497,7 @@ fn turnOf(m: mat4x4f, n: vec3f) -> vec3f { return (m * vec4f(n, 0.0)).xyz; }
     else { lit1 = pow(max(0.0, dot(normalize(v.vO), vec3f(1.0, 0.0, 0.0))), 2.0) * (0.3 + 1.4 * a2.r * run); }
     let burn1 = a1.r * 0.7 + a2.r * 0.3 - lamp.w * 1.1;
     a = (lit1 * smoothstep(front - 0.03, front + 0.08, x1) * smoothstep(-0.02, 0.12, burn1) + seam * (0.4 + a2.g)) * smoothstep(0.02, 0.75, s) * power;
+    a *= mix(1.0, smoothstep(0.08, 0.62, f), look.z);
     a = 0.62 * (1.0 - exp(-1.2 * a)) * select(1.0, 0.2, dot(v.vN, v.vW) < 0.0);
     return vec4f(mix(tint, hot, clamp(a * 0.5 + seam * 0.4, 0.0, 1.0)) * a, 0.0);
   }

@@ -228,6 +228,8 @@ const SKIN_FRAG = `uniform sampler2D grain; uniform vec3 tint; uniform float pow
       float burn1 = a1.r * 0.7 + a2.r * 0.3 - lamp.w * 1.1;
       a = (lit1 * smoothstep(front - 0.03, front + 0.08, x1) * smoothstep(-0.02, 0.12, burn1) + seam * (0.4 + a2.g)) * smoothstep(0.02, 0.75, s) * power;
       // (its far side is hardly seen, and it never fills up to white)
+      // (look.z: how far it keeps to the hull's edges, so that the hull's own markings are seen through it)
+      a *= mix(1.0, smoothstep(0.08, 0.62, f), look.z);
       a = 0.62 * (1.0 - exp(-1.2 * a)) * (dot(vN, vW) < 0.0 ? 0.2 : 1.0);
       gl_FragColor = vec4(mix(tint, hot, clamp(a * 0.5 + seam * 0.4, 0.0, 1.0)) * a, 0.0); return;
     }
@@ -525,8 +527,8 @@ export class HeroLight {
     }
   }
   // A field close round the hull of u (sfheroshape.js), `puff` further off than it lies; `kind`, `rise` and `fade`: SKIN.field.
-  // False where its model's points are not at hand.
-  field(u, c, power, kind, t, puff = 0, rise = 1, fade = 0) {
+  // `edges` (0 to 1): how far it keeps to the hull's edges. False where its model's points are not at hand.
+  field(u, c, power, kind, t, puff = 0, rise = 1, fade = 0, edges = 0) {
     if (!(power > 0.01)) return true;
     if (!u.obj || !this.scene) return false;
     if (Math.hypot(this.eye.x - u.x, this.eye.y - u.y, this.eye.z - (u.z || 0)) > SKIN_FAR || this.skinN >= MOST_SKINS) return true;
@@ -542,7 +544,7 @@ export class HeroLight {
     U.frame.value.copy(L.frame);
     U.tint.value.setRGB(c[0], c[1], c[2]);
     U.power.value = power;
-    U.look.value.set(SKIN.field, t, 0, 2);
+    U.look.value.set(SKIN.field, t, edges, 2);
     U.sweep.value.set(0, 0.001, 0, 1);
     U.lamp.value.set(puff, kind, rise, fade);
     m.matrixWorld.copy(u.obj.matrixWorld);
