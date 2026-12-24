@@ -2480,16 +2480,17 @@ export class Renderer {
             cand.push(c);
           }
         }
+        // (a craft's shot a source gives another look, whether that is a beam or a model: sffactions.js gunLooks)
+        const D = world.starfighterMode ? drawnAs(p) : P;
         // (a mod's shots that its source describes: sfshotstyles.js)
-        if (P._sfStyle && world.starfighterMode) {
+        if (D._sfStyle && world.starfighterMode) {
+          p.style ||= this.shotStyles.styleOf(D, p.from);
           this.shotStyles.draw(p, sp, bolts, stamp);
           continue;
         }
         if (!(P._cr ??= P.num('Projectile_Custom_Render', 0)) && !(P._sm ??= P.str('Space_Model_Name'))) continue;
         const inv = p.speed > 0 ? 1 / p.speed : 0;
-        // (a craft's shot a source gives another look, whether that is a beam or a model: sffactions.js gunLooks)
-        const D = world.starfighterMode ? drawnAs(p) : P,
-          look = this.shotModels.lookOf(D);
+        const look = this.shotModels.lookOf(D);
         // (a mod's bolt can carry a flash that starts at the gun, and a wide glow, which from its own cockpit would fill
         // the view: the pilot's bolts fly without the flash there, and without the glow until they are clear of it)
         const own = !!(world.starfighterMode && look?.parts.length) && !p.missile && this.chase?.inCockpit && p.from && p.from.id === world.possessedEntityId;
