@@ -346,7 +346,7 @@ const KINDS = {
   // clocks: [label, where the hand stands]
   dials(p, s, x, y, w, h, set, label, list, o = {}) {
     const t = label ? 0.75 : 0,
-      r = Math.min(w / list.length / 2 - 0.15, (h - t) / 2 - 0.1);
+      r = Math.min(w / list.length / 2 - 0.15, (h - t) / 2 - 0.1, 3) / 1.14;
     if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.45);
     list.forEach(([name, at], i) => p.dial(x + ((i + 0.5) * w) / list.length, y + (h - t) / 2, r, { at, label: s.glyphs ? '' : name, ink: o.ink || '#e6e3da', lit: o.lit || 0 }));
   },

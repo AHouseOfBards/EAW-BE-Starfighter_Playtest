@@ -997,7 +997,7 @@ class Pen {
     const a = k => Math.PI * (1.25 - 1.5 * k),
       p = (k, q) => [x + Math.cos(a(k)) * r * q, y + Math.sin(a(k)) * r * q];
     for (let i = 0; i <= 10; i++) this.line([p(i / 10, i % 5 ? 0.82 : 0.7), p(i / 10, 0.92)], r * 0.05, { color: i / 10 >= red ? '#d8412e' : ink, high: -0.4, rough: 0.3, lit });
-    if (label) this.text(label, x, y - r * 0.5, r * 0.3, ink, { lit });
+    if (label) this.text(label, x, y - r * 0.52, Math.min(0.55, r * 0.3), ink, { lit });
     this.line([p(at, -0.15), p(at, 0.78)], r * 0.07, { color: '#f0702a', high: -0.2, rough: 0.4, lit: 0.6 });
     return this.round(x, y, r * 0.13, { color: '#2a2b2d', high: 0.1, rough: 0.5 });
   }
