@@ -4317,8 +4317,9 @@ export class World {
     if (projectile) this.detonate(projectile, u.player, u.x, u.y, rangedTargetHeight(u));
     for (const pick of survivorPicks(u.type)) {
       // (the Starfighter modes have no credits: a mod's invisible bookkeeping ship, as Remake's death-penalty dummies, would
-      // only be a target nobody can see)
-      if (this.starfighterMode && pick.behaviors().has('DUMMY_STARSHIP')) continue;
+      // only be a target nobody can see; and a craft's, as Age of Legends' ejector seats, would drift about by the hundred
+      // and be shot at)
+      if (this.starfighterMode && (u.isFighter || pick.behaviors().has('DUMMY_STARSHIP'))) continue;
       const a = simRandom() * Math.PI * 2,
         d = (u.hitRadius > 0 ? u.hitRadius : 20) + 20;
       this.spawn(pick, u.player, u.x + Math.cos(a) * d, u.y + Math.sin(a) * d, u.heading || 0);
