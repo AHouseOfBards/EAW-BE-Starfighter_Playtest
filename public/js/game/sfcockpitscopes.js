@@ -1043,8 +1043,104 @@ export const SCOPES = {
       text(g, range(sol), 0, C - 5, 16);
     }
 
+  },
+  // The Mandalorians': a visor's T, its arms closing on the target as the nose comes on
+  gen_mandalorian: {
+    col: '#ffb03c',
+    target: '#fff0d0',
+    hot: '#ff4a30',
+    draw(g, sol, st) {
+      const near = sol ? sol.near : 0,
+        gap = 30 - near * 16;
+      if (sol?.on) g.strokeStyle = st.hot;
+      for (const s of [-1, 1]) {
+        line(g, [s * gap, -14], [s * 104, -30], [s * 104, 6], [s * gap, 14], [s * gap, 14 + 60 + near * 20]);
+        line(g, [s * 74, -13], [s * 74, 0]);
+      }
+      ring(g, 4);
+      if (!sol) return;
+      plot(g, st, sol, (x, y) => (poly(g, 4, 14, 0, x, y), g.fillRect(x - 2, y - 2, 4, 4)));
+      text(g, range(sol), C - 10, C - 12, 17, 'right');
+    }
+  },
+  // The Yuuzhan Vong's: no screen, but an eye grown for the pilot to look through. Its iris closes on the prey as the
+  // range does, and the lashes round it stand up when the shot is good
+  vong_skipper: {
+    col: '#ff8a3a',
+    target: '#ffe9c0',
+    hot: '#ff4a2a',
+    moves: true,
+    draw: vongEye(18, 0.5)
+  },
+  vong_chamber: {
+    col: '#ff5a4a',
+    target: '#ffd8c0',
+    hot: '#ffa23a',
+    moves: true,
+    draw: vongEye(26, 0.8)
+  },
+  // The Sekotan ship's: petals about the aim, which fold in as the range closes
+  sekotan: {
+    col: '#8dffb0',
+    target: '#eaffdc',
+    hot: '#ffe07a',
+    moves: true,
+    draw(g, sol, st, time = 0) {
+      const near = sol ? sol.near : 0,
+        open = 78 - near * 36;
+      if (sol?.on) g.strokeStyle = st.hot;
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI) / 3 + time * 0.12,
+          c = Math.cos(a),
+          s = Math.sin(a),
+          at = (r, w) => [c * r - s * w, s * r + c * w];
+        g.beginPath();
+        g.moveTo(...at(open - 26, 0));
+        g.quadraticCurveTo(...at(open, 17), ...at(open + 30, 0));
+        g.quadraticCurveTo(...at(open, -17), ...at(open - 26, 0));
+        g.stroke();
+      }
+      ring(g, 4);
+      if (!sol) return;
+      plot(g, st, sol, (x, y) => (ring(g, 12, 0, Math.PI * 2, x, y), ring(g, 5, 0, Math.PI * 2, x, y)));
+      text(g, range(sol), 0, C - 5, 16);
+    }
   }
 };
+
+// An eye: `lashes` round it, its iris in folds that breathe at `pace`.
+function vongEye(lashes, pace) {
+  return (g, sol, st, time = 0) => {
+    const near = sol ? sol.near : 0,
+      iris = 66 - near * 34 + Math.sin(time * pace * 2) * 2.5;
+    // the lids: a long almond
+    g.beginPath();
+    g.moveTo(-112, 0);
+    g.quadraticCurveTo(0, -150, 112, 0);
+    g.quadraticCurveTo(0, 150, -112, 0);
+    g.stroke();
+    if (sol?.on) g.strokeStyle = st.hot;
+    for (let k = 0; k < lashes; k++) {
+      const a = (k / lashes) * Math.PI * 2 + Math.sin(time * pace + k) * 0.05,
+        r = iris + (sol?.on ? 20 : 9 + 3 * Math.sin(k * 2.4));
+      g.globalAlpha = 0.65;
+      line(g, [Math.cos(a) * iris, Math.sin(a) * iris], [Math.cos(a + 0.08) * r, Math.sin(a + 0.08) * r]);
+    }
+    g.globalAlpha = 1;
+    ring(g, iris);
+    ring(g, 5);
+    if (!sol) return;
+    // (the prey: a slit, as such an eye's own pupil is)
+    plot(g, st, sol, (x, y) => {
+      g.beginPath();
+      g.moveTo(x, y - 17);
+      g.quadraticCurveTo(x + 11, y, x, y + 17);
+      g.quadraticCurveTo(x - 11, y, x, y - 17);
+      g.stroke();
+    });
+    text(g, range(sol), 0, C - 5, 16);
+  };
+}
 
 // The torpedoes' own light, the same on every screen and apart from the guns' mark: an amber frame in range, filling as
 // they lock on, and a solid red one once they have. Its words say the same, for anyone who cannot tell the colours apart.

@@ -91,6 +91,10 @@ for (const [name, u] of craft) {
     slack = size * 0.06;
   const open = engineNozzlesForUnit(u, 1, hasEffect),
     closed = engineNozzlesForUnit(u, 0, hasEffect);
+  if (u.type._sfNoFlames) {
+    assert.equal(open.length + closed.length, 0, `${name}: nothing burns behind it`);
+    continue;
+  }
   const maxEng = GAME === AOTR && name === 'Millennium_Falcon' ? 12 : 7;
   assert(open.length >= 1 && open.length <= maxEng, `${name} has ${open.length} engines`);
   assert.equal(closed.length, open.length, `${name}: as many engines with its S-foils closed`);
@@ -258,7 +262,8 @@ const known = {
     TIE_Fighter: [2, 'proxy'],
     TIE_Defender: [2, 'proxy'],
     Alpha_Star_Wing: [2, 'proxy'],
-    Millennium_Falcon_30_ABY: [5, 'glow']
+    Millennium_Falcon_30_ABY: [5, 'glow'],
+    Vong_Coralskipper: [0, 'none'] // (dovin basals)
   }
 }[GAME];
 for (const [name, want] of Object.entries(known)) {

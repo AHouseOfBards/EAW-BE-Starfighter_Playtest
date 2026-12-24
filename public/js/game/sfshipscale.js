@@ -161,6 +161,21 @@ const CRAFT_SIZE_M = {
   ir_tie_sa: [11, 'x'],
   ir_tie_d: [9.6, 'x'],
   empire_tie_interceptor_181: [9.2, 'y'],
+  ev_tie_agresor: [7.8, 'y'], // *
+  krsiss: [9.5, 'y'], // *
+  eoth_scarsiss: [9.5, 'y'], // *
+  eoth_syca: [10, 'y'], // *
+  ev_missile_gunboat: [15, 'y'], // *
+  mv_cabur: [13.6, 'y'], // *
+  davaab: [8.8, 'y'],
+  uv_hutt_caza_pes: [16, 'y'], // *
+  mv_kyr_galaar: [15, 'y'],
+  mv_pursuer: [30.1, 'y'],
+  vng_coralskipper: [13, 'y'],
+  'vv_yorik-et': [13, 'y'], // * (the Sekotan fighter)
+  vv_slayer_ship: [15, 'y'], // * (over 13 m)
+  vv_yorik_grutta: [24, 'y'], // *
+  vv_throat_slasher: [30, 'w'], // *
   // Humanity's Retaliation (Halo), lengths from Halopedia
   unsc_sabre: [24.6, 'y'],
   unsc_broad: [20.2, 'y'],

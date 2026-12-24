@@ -100,7 +100,13 @@ const KITS = {
     SABER_SQUADRON: [{ k: 'LUCKY_SHOT', label: 'Shadow Bomb' }], // (the Jedi pilots' torpedo, thrown with the Force)
     MILLENNIUM_FALCON_30_ABY: ['SENSOR_JAMMING'],
     TURR_PHENNIR_181ST_INTERCEPTOR_SQUADRON: [EVADE],
-    AOL_SHADOW_DROID_SQUADRON: [FOCUS]
+    AOL_SHADOW_DROID_SQUADRON: [FOCUS],
+    CHARAT_KRAAL_SQUADRON: [{ k: 'SF_TRACTOR', label: 'Dovin Basal Grip' }], // (a dovin basal can hold a craft, and did tear shields off)
+    AOL_SHIMRRA_SLAYERS_SQUADRON: [{ k: 'INVULNERABILITY', label: 'Dovin Basal Voids' }], // (small black holes that swallow shots)
+    FORCE_SPIKE_FEL_SQUADRON: [FOCUS],
+    SOONTIR_FEL_GRAY_SQUADRON: [EVADE],
+    AOL_SLAVE_I: ['HARMONIC_BOMB'],
+    AOL_MIRTA_GEV_SQUADRON: [{ k: 'INVULNERABILITY', label: 'Beskar Hull' }]
   },
   // Humanity's Retaliation (Halo)
   1886416517: {

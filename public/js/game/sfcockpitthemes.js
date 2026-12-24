@@ -317,6 +317,92 @@ export const THEMES = {
     rings: [[-1.0, 0.52, 0.4, 0.06], [-0.6, 0.66, 0.54, 0.02], [-0.16, 0.72, 0.6, 0], [0.24, 0.7, 0.6, 0], [0.5, 0.56, 0.52, 0], [0.64, 0.32, 0.32, 0]],
     glass: (i, up) => i === 0 && ((up > 0.16 && up < 0.42) || (up > 0.55 && up < 0.8)),
     frames: [0.02, 0.02]
+  },
+  // The Mandalorians' own fighters (Age of Legends): a helmet to sit in. Plates of beskar in clan colors, a heavy brow
+  // over the glass, and few screens
+  gen_mandalorian: {
+    wall: ['#4c5154', '#212527', '#7f888c'],
+    trim: ['#a33b26', '#4d180e', '#da6b4c'],
+    frame: ['#6b7276', '#2c3134', '#a2abaf'],
+    dash: ['#26292b', '#0f1112', '#43494c'],
+    seat: '#4a3526',
+    console: ['#160f0a', '#33200f'],
+    lights: ['#ffb03c', '#ff4a30', '#fff0d0'],
+    led: ['#ffb03c', '#ff4a30'],
+    glow: [0.62, 0.38, 0.14],
+    texture: 'armour',
+    sides: 10,
+    turn: Math.PI / 10,
+    square: 2.4,
+    rake: 0.24,
+    rings: [[-1.02, 0.42, 0.42, 0.08], [-0.62, 0.56, 0.54, 0.03], [-0.2, 0.62, 0.6, 0.01], [0.2, 0.61, 0.59, 0], [0.5, 0.52, 0.52, 0], [0.64, 0.33, 0.34, 0]],
+    glass: (i, up) => i < 2 && up > -0.05 && up < 0.9,
+    frames: [0.03, 0.034]
+  },
+  // The Yuuzhan Vong's (Age of Legends): their ships are grown, not built. No instruments, screens or metal: the pilot
+  // sees through a cognition hood that hangs from the roof, steers with a hand in a glove of flesh, and speaks to the
+  // others through villips. They look out through mica, a mineral grown clear and a little amber, between ribs of bone.
+  //
+  // The coralskipper: a hollow in yorik coral just wide enough for its pilot
+  vong_skipper: {
+    wall: ['#4d3b35', '#211613', '#86695a'],
+    trim: ['#b79f7c', '#5e4a33', '#e6d4ae'],
+    frame: ['#8e7a60', '#3a2e22', '#c4b08c'],
+    dash: ['#3a2422', '#170c0c', '#6b413b'],
+    seat: '#3b201e',
+    console: ['#1d0a08', '#45160e'],
+    lights: ['#ff8a3a', '#d8452a', '#ffe0a8'],
+    led: ['#ff8a3a', '#7fd0a0'],
+    glow: [0.62, 0.28, 0.12],
+    texture: 'coral',
+    sides: 11,
+    turn: Math.PI / 11 + 0.14,
+    square: 1.9,
+    rake: 0.2,
+    rings: [[-1.02, 0.38, 0.36, 0.09], [-0.66, 0.53, 0.5, 0.04], [-0.24, 0.6, 0.57, 0.01], [0.16, 0.57, 0.58, 0], [0.48, 0.47, 0.5, 0], [0.64, 0.27, 0.3, 0]],
+    glass: (i, up) => (i === 0 && up > -0.12) || (i === 1 && up > 0.05),
+    frames: [0.026, 0.03]
+  },
+  // Their larger craft (Yorik-grutta, slasher): a deep chamber with two rows of eyes grown through the coral
+  vong_chamber: {
+    wall: ['#3f3a44', '#17141b', '#746a78'],
+    trim: ['#a89a86', '#4f4537', '#dccfb4'],
+    frame: ['#7c6f66', '#2d2623', '#b5a494'],
+    dash: ['#33202a', '#120a0f', '#603a4a'],
+    seat: '#331a22',
+    console: ['#1a0810', '#3e1024'],
+    lights: ['#ff5a4a', '#ffa23a', '#ffd8c0'],
+    led: ['#ff5a4a', '#8ac8d8'],
+    glow: [0.58, 0.18, 0.16],
+    texture: 'coral',
+    sides: 13,
+    turn: Math.PI / 13 - 0.1,
+    square: 2,
+    rake: 0.12,
+    rings: [[-1.0, 0.52, 0.4, 0.07], [-0.62, 0.66, 0.54, 0.02], [-0.18, 0.72, 0.62, 0], [0.24, 0.7, 0.6, 0], [0.5, 0.56, 0.52, 0], [0.66, 0.32, 0.34, 0]],
+    glass: (i, up) => i < 2 && up > 0.04 && up < 0.86,
+    frames: [0.034, 0.036]
+  },
+  // The Sekotan biofighter: grown on Zonama Sekot, a living ship too, but of a green world: smooth ribs like stems,
+  // leaf-veined walls and a clear bubble
+  sekotan: {
+    wall: ['#3c5540', '#16231a', '#6f9670'],
+    trim: ['#a8b878', '#4a5a2c', '#dcecb0'],
+    frame: ['#5f7a4c', '#24331c', '#9cbc80'],
+    dash: ['#25382c', '#0d1711', '#456350'],
+    seat: '#23382c',
+    console: ['#081a12', '#113a26'],
+    lights: ['#8dffb0', '#ffe07a', '#e6ffe0'],
+    led: ['#8dffb0', '#ffe07a'],
+    glow: [0.26, 0.62, 0.36],
+    texture: 'leaf',
+    sides: 12,
+    turn: Math.PI / 12,
+    square: 2,
+    rake: 0.24,
+    rings: [[-1.04, 0.42, 0.42, 0.09], [-0.64, 0.56, 0.54, 0.04], [-0.2, 0.62, 0.6, 0.01], [0.2, 0.6, 0.59, 0], [0.5, 0.5, 0.5, 0], [0.64, 0.3, 0.3, 0]],
+    glass: (i, up) => (i < 2 && up > 0) || (i === 2 && up > 0.5),
+    frames: [0.018, 0.02]
   }
 };
 
@@ -879,6 +965,135 @@ const INSIDE = {
   }
 };
 
+INSIDE.gen_mandalorian = (K, T, { pts }) => {
+  floor(K);
+  consoles(K, BY_HAND);
+  sideStick(K);
+  throttle(K);
+  // the brow, thick as a helmet's, across the top of the windshield, and its two cheeks
+  K.beam([1, 2, 3, 4].map(j => wallAt(T, pts, -0.66, j, 0.93)), 0.036, 0.04, false, K.trim);
+  both(side => {
+    K.beam([mirror(wallAt(T, pts, -0.66, 1, 0.93), side), mirror(wallAt(T, pts, -0.7, 0, 0.94), side), mirror(wallAt(T, pts, -0.72, 9, 0.94), side)], 0.03, 0.034, false, K.trim);
+    // plates of beskar bolted along the sill, one over the next
+    for (let k = 0; k < 4; k++) {
+      box(K, 0.022, 0.12, 0.2, k % 2 ? K.wall : K.frame, [side * (0.555 - k * 0.002), -0.13, -0.42 + k * 0.19], [0.05, side * 0.06, side * 0.16]);
+      for (const y of [-0.17, -0.09]) cyl(K, 0.007, 0.007, 0.012, K.dash, [side * (0.54 - k * 0.002), y, -0.36 + k * 0.19], [0, 0, Math.PI / 2], 8);
+    }
+    // a rack behind the seat: a blade in its sheath one side, spare cells the other
+    if (side > 0) {
+      box(K, 0.05, 0.4, 0.024, K.seat, [0.33, 0.1, 0.5], [0, -0.3, 0.12]);
+      cyl(K, 0.014, 0.016, 0.1, K.trim, [0.302, 0.335, 0.497], [0, 0, 0.12], 10);
+    } else for (let k = 0; k < 4; k++) cyl(K, 0.026, 0.026, 0.14, k % 2 ? K.trim : K.dash, [-0.26 - k * 0.058, 0.08, 0.5], [0, 0.3, 0], 12);
+  });
+  // warning lamps in the middle of the brow
+  for (const x of [-0.05, 0, 0.05]) box(K, 0.026, 0.012, 0.012, x ? K.ledL : K.ledR, [x, 0.462, -0.62], [0.3, 0, 0]);
+  nose(K, [0.36, 0.08, 0.18, 1.5, 8]);
+};
+
+// What the Yuuzhan Vong grow: no floor plates, pedals or stick.
+// Flesh underfoot, in low folds.
+function folds(K) {
+  for (let k = 0; k < 7; k++) {
+    const g = new THREE.SphereGeometry(1, 14, 8);
+    g.scale(0.4, 0.045, 0.13);
+    K.add(g, K.dash, LIT, [(k % 2 ? 0.03 : -0.03), -0.47, -0.5 + k * 0.15], [0, (k % 3) * 0.12 - 0.12, 0]);
+  }
+}
+// A bank of flesh and coral down each side, swelling and thinning, with lights that live in it.
+function banks(K, lights = 6) {
+  both(side => {
+    for (let k = 0; k < 6; k++) {
+      const g = new THREE.SphereGeometry(1, 14, 10),
+        fat = 0.105 + 0.02 * Math.sin(k * 2.3 + side);
+      g.scale(fat, fat * 0.95, 0.115);
+      K.add(g, k % 2 ? K.wall : K.dash, LIT, [side * 0.49, -0.35 + 0.012 * Math.cos(k * 1.7), -0.62 + k * 0.17]);
+    }
+    for (let k = 0; k < lights; k++) ball(K, 0.008 + 0.004 * (k % 3), k % 3 === 1 ? K.ledR : K.ledL, [side * (0.435 + 0.02 * (k % 2)), -0.27 - 0.018 * (k % 3), -0.56 + k * 0.13]);
+  });
+}
+// A villip on its stalk: the round leathery creature they speak through, a face half risen on it.
+function villip(K, [x, y, z], r = 0.05) {
+  K.beam([[x * 1.12, y - r * 3, z + 0.03], [x * 1.05, y - r * 1.9, z + 0.015], [x, y - r * 0.8, z]], r * 0.26, r * 0.26, false, K.trim);
+  const g = new THREE.SphereGeometry(r, 18, 14);
+  g.scale(1, 1.08, 0.94);
+  K.add(g, K.dash, LIT, [x, y, z]);
+  const brow = new THREE.SphereGeometry(r * 0.62, 14, 10);
+  brow.scale(0.8, 1, 0.7);
+  K.add(brow, K.wall, LIT, [x * 0.98, y + r * 0.05, z + r * 0.6]);
+  hoop(K, r * 0.66, r * 0.09, K.trim, [x, y, z + r * 0.62]);
+  for (const s of [-1, 1]) ball(K, r * 0.1, K.ledL, [x + s * r * 0.24, y + r * 0.2, z + r * 1.06]);
+}
+// The cognition hood, over the pilot's head and out of their sight line, its tendrils reaching down the roof.
+function hood(K, T, pts) {
+  const g = new THREE.SphereGeometry(0.2, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.45);
+  g.scale(1, 0.6, 1.1);
+  K.add(g, K.dash, LIT, [0, 0.4, 0.2]);
+  hoop(K, 0.17, 0.016, K.trim, [0, 0.42, 0.2], [Math.PI / 2, 0, 0]);
+  const top = Math.round(T.sides / 4);
+  for (const j of [top - 1, top, top + 1]) {
+    const a = wallAt(T, pts, 0.1, j, 0.9),
+      b = wallAt(T, pts, -0.2, j, 0.94),
+      c = wallAt(T, pts, -0.6, j, 0.95);
+    K.beam([[a[0] * 0.5, 0.45, 0.14], a, b, c], 0.011, 0.011, false, K.trim);
+  }
+}
+// The glove of flesh each hand rests in.
+function gloves(K) {
+  both(side => {
+    const g = new THREE.SphereGeometry(1, 16, 12);
+    g.scale(0.05, 0.036, 0.075);
+    K.add(g, K.seat, LIT, [side * 0.45, -0.235, -0.16], [0.2, 0, side * 0.3]);
+    hoop(K, 0.036, 0.009, K.trim, [side * 0.45, -0.222, -0.09], [0.25, 0, 0]);
+    for (let k = 0; k < 4; k++) K.beam([[side * (0.425 + k * 0.016), -0.232, -0.21], [side * (0.423 + k * 0.017), -0.236, -0.25], [side * (0.42 + k * 0.018), -0.262, -0.28]], 0.0055, 0.0055, false, K.trim);
+  });
+}
+
+INSIDE.vong_skipper = (K, T, { pts }) => {
+  folds(K);
+  banks(K);
+  gloves(K);
+  hood(K, T, pts);
+  // two villips where a human ship has its panel, one set higher than the other
+  villip(K, [-0.3, -0.2, -0.66], 0.052);
+  villip(K, [0.27, -0.235, -0.7], 0.042);
+  // knuckles of bone where the ribs meet the coral
+  for (const j of [0, 1, 4, 5]) ball(K, 0.03, K.trim, wallAt(T, pts, -0.64, j, 0.96));
+  // what the ship feels runs along the ribs as light
+  for (const j of [6, 7, 9, 10]) light(K, pts.slice(1, 5).map(r => r[j]), K.ledL, 0.94, 0.0028);
+  nose(K, [0.3, 0.1, 0.26, 1.0, 9]);
+};
+INSIDE.vong_chamber = (K, T, { pts }) => {
+  folds(K);
+  banks(K, 7);
+  gloves(K);
+  hood(K, T, pts);
+  villip(K, [-0.36, -0.17, -0.66], 0.058);
+  villip(K, [0.36, -0.17, -0.66], 0.058);
+  villip(K, [0.12, -0.27, -0.74], 0.036);
+  // ribs across the roof, thick in the middle
+  for (const z of [-0.36, 0.0]) K.beam([1, 2, 3, 4, 5].map(j => wallAt(T, pts, z, j, 0.95)), 0.028, 0.034, false, K.frame);
+  for (const j of [7, 8, 11, 12]) light(K, pts.slice(1, 5).map(r => r[j]), K.ledL, 0.94, 0.003);
+  nose(K, [0.44, 0.2, 0.3, 1.5, 11]);
+};
+INSIDE.sekotan = (K, T, { pts }) => {
+  folds(K);
+  banks(K, 5);
+  gloves(K);
+  // buds that open toward the pilot, in place of screens
+  both(side => {
+    K.beam([[side * 0.36, -0.36, -0.72], [side * 0.34, -0.27, -0.69], [side * 0.29, -0.22, -0.64]], 0.011, 0.011, false, K.trim);
+    for (let k = 0; k < 5; k++) {
+      const a = (k * Math.PI * 2) / 5,
+        g = new THREE.SphereGeometry(1, 10, 8);
+      g.scale(0.016, 0.034, 0.007);
+      K.add(g, K.trim, LIT, [side * 0.285 + Math.sin(a) * 0.034, -0.205 + Math.cos(a) * 0.034, -0.63], [0.25, 0, -a]);
+    }
+    ball(K, 0.018, K.ledL, [side * 0.285, -0.205, -0.622]);
+  });
+  for (const j of [6, 7, 10, 11]) light(K, pts.slice(1, 5).map(r => r[j]), K.ledL, 0.95, 0.0026);
+  nose(K, [0.34, 0.08, 0.2, 1.3, 12]);
+};
+
 // A droid's socket has no floor to stand on: a grille under its body instead.
 function floorless(K) {
   for (let k = 0; k < 7; k++) box(K, 0.8, 0.018, 0.05, K.dash, [0, -0.47, -0.46 + k * 0.14], [0.3, 0, 0]);
@@ -1125,6 +1340,85 @@ export function paintWall(g, kind, W, H, [base, dark, hi], accent) {
       }
     }
     g.globalAlpha = 1;
+  } else if (kind === 'coral') {
+    // yorik coral: rough lumps and pores of every size, a vein of the ship's own light here and there. (Every mark
+    // that crosses an edge is drawn on the other side too, so the tiles meet.)
+    const wrap = (x, y, r, fn) => {
+      for (const dx of [-W, 0, W]) for (const dy of [-H, 0, H]) if (x + dx > -r && x + dx < W + r && y + dy > -r && y + dy < H + r) fn(x + dx, y + dy);
+    };
+    for (let i = 0; i < 90; i++) {
+      const x = (i * 0.618034 * W) % W,
+        y = (i * 0.7548777 * H) % H,
+        r = 12 + ((i * 29) % 34);
+      wrap(x, y, r, (px, py) => {
+        const p = g.createRadialGradient(px - r * 0.3, py - r * 0.35, r * 0.08, px, py, r);
+        p.addColorStop(0, 'rgba(255,235,205,0.2)');
+        p.addColorStop(0.55, 'rgba(0,0,0,0.02)');
+        p.addColorStop(0.9, 'rgba(0,0,0,0.32)');
+        p.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = p;
+        g.beginPath();
+        g.arc(px, py, r, 0, Math.PI * 2);
+        g.fill();
+      });
+    }
+    for (let i = 0; i < 70; i++) {
+      const x = (i * 0.5698403 * W + 31) % W,
+        y = (i * 0.8191725 * H + 17) % H,
+        r = 1.5 + ((i * 13) % 6);
+      wrap(x, y, r + 2, (px, py) => {
+        g.fillStyle = dark;
+        g.globalAlpha = 0.85;
+        g.beginPath();
+        g.ellipse(px, py, r, r * 0.8, i, 0, Math.PI * 2);
+        g.fill();
+        g.strokeStyle = hi;
+        g.globalAlpha = 0.3;
+        g.lineWidth = 1.2;
+        g.beginPath();
+        g.arc(px, py + 0.8, r, 0.2, Math.PI - 0.2);
+        g.stroke();
+      });
+    }
+    g.strokeStyle = accent;
+    g.lineWidth = 2;
+    for (const [i, y0] of [0.21, 0.68].entries()) {
+      g.globalAlpha = 0.32;
+      g.beginPath();
+      for (let k = 0; k <= 40; k++) {
+        const u = k / 40;
+        g.lineTo(u * W, (y0 + 0.05 * Math.sin(u * Math.PI * 2 + i * 2) + 0.018 * Math.sin(u * Math.PI * 8 + i)) * H);
+      }
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    return; // (nothing here was built: no hatches, rivets or lamps)
+  } else if (kind === 'leaf') {
+    // a leaf's veins: ribs up the tile, finer ones leaning off each side of them
+    const vein = (x0, y0, x1, y1, bend, w) => {
+      for (const [c, o, a] of [['rgba(0,0,0,0.5)', 1.4, 0.7], [hi, 0, 0.55]]) {
+        g.strokeStyle = c;
+        g.globalAlpha = a;
+        g.lineWidth = w;
+        g.beginPath();
+        g.moveTo(x0 * W, y0 * H + o);
+        g.quadraticCurveTo(((x0 + x1) / 2) * W, ((y0 + y1) / 2 + bend) * H + o, x1 * W, y1 * H + o);
+        g.stroke();
+      }
+    };
+    for (const x of [0.25, 0.75]) {
+      vein(x, 0, x, 1, 0, 4);
+      for (let k = 0; k < 8; k++) for (const s of [-1, 1]) vein(x, (k + 0.5) / 8, x + s * 0.25, (k + 0.18) / 8, 0.03, 1.8);
+    }
+    g.fillStyle = accent;
+    for (let k = 0; k < 8; k++) {
+      g.globalAlpha = 0.45;
+      g.beginPath();
+      g.arc((k % 2 ? 0.75 : 0.25) * W, ((k + 0.5) / 8) * H, 3, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    return;
   }
   wallDetail(g, kind, W, H, dark, hi, accent);
 }

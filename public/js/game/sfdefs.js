@@ -966,6 +966,7 @@ const TIE_NOZZLES = [
 export function engineNozzlesForUnit(unit, foilBlend = 1, hasEffect = null) {
   const sc = unit?.scale || 0.7;
   const type = unit?.type;
+  if (type?._sfNoFlames) return []; // (nothing burns behind it: sffactions.js markCraft)
   const mdlName = type?.str?.('Space_Model_Name');
   const stem = mdlName?.toLowerCase().replace(/\.alo$/, '');
   if (OVERRIDE_NOZZLES.has(stem)) return MODEL_NOZZLES[stem].flatMap(([x, y, z]) => [{ x, y, z }, { x, y: -y, z }]);

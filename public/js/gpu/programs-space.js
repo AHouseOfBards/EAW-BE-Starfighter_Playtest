@@ -361,9 +361,10 @@ const slipTunnel = simple({
   name: 'slipTunnel',
   params: [
     ['uTime', 'f'],
-    ['uHyper', 'f']
+    ['uHyper', 'f'],
+    ['uEmber', 'f']
   ],
-  match: m => m.isShaderMaterial && only(m, 'uTime', 'uHyper') && m.fragmentShader.startsWith('// Slipspace tunnel\n'),
+  match: m => m.isShaderMaterial && only(m, 'uTime', 'uHyper', 'uEmber') && m.fragmentShader.startsWith('// Slipspace tunnel\n'),
   vertex: () => [
     ['position', 3, 0],
     ['uv', 2, 1]
@@ -400,6 +401,7 @@ fn band(x: f32, z: f32, t: f32) -> f32 {
   let wisp = smoothstep(0.55, 0.95, tunNoiseP(vec2f(u * 9.0, z * 3.0 - t * 1.3), 9.0));
   var col = vec3f(0.004, 0.01, 0.028) + bands * vec3f(0.16, 0.5, 0.74) * (0.3 + 0.8 * ahead);
   col += vec3f(0.15, 0.1, 0.36) * wisp * (0.4 + 0.5 * ahead) + vec3f(0.14, 0.46, 0.66) * pow(max(z, 0.0001), 9.0);
+  col = mix(col, vec3f(1.0, 0.27, 0.12) * dot(col, vec3f(0.2, 0.5, 0.35)), D.uEmber);
   let alpha = smoothstep(0.0, 0.08, z);
   if (alpha < 0.01) { discard; }
   return vec4f(col, alpha);
@@ -410,9 +412,10 @@ const slipTunnelCap = simple({
   name: 'slipTunnelCap',
   params: [
     ['uTime', 'f'],
-    ['uHyper', 'f']
+    ['uHyper', 'f'],
+    ['uEmber', 'f']
   ],
-  match: m => m.isShaderMaterial && only(m, 'uTime', 'uHyper') && m.fragmentShader.startsWith("// Slipspace tunnel's end"),
+  match: m => m.isShaderMaterial && only(m, 'uTime', 'uHyper', 'uEmber') && m.fragmentShader.startsWith("// Slipspace tunnel's end"),
   vertex: () => [['position', 3, 0]],
   code: () => `
 struct VIn { @location(0) position: vec3f }
@@ -460,6 +463,7 @@ fn tunNoiseP(p: vec2f, per: f32) -> f32 {
     if (in1 < 0.0) { discard; }
     col += vec3f(0.3, 0.78, 1.0) * exp(-in1 * 2.2) * smoothstep(0.0, 0.1, exitT);
   }
+  col = mix(col, vec3f(1.0, 0.27, 0.12) * dot(col, vec3f(0.2, 0.5, 0.35)), D.uEmber);
   return vec4f(col, 1.0);
 }`
 });

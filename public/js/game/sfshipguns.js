@@ -5,7 +5,7 @@
 import { db } from '../gamedata.js';
 import { isGun } from './sfheat.js';
 import { isBomberType } from './sfstats.js';
-import { fleetForFaction, sfKin, sfOwn, sfSource, SF_SOURCES } from './sffactions.js';
+import { fleetForFaction, sfKin, sfLiving, sfOwn, sfSource, SF_SOURCES } from './sffactions.js';
 import { SHIP_GUN_FIT } from './sfshipfit.js';
 
 export const SPREAD = 0.25;
@@ -75,7 +75,7 @@ export const GUNS = {
     frigate: { damage: 0.3, scatter: 0.45 },
     corvette: { damage: 0.8, scatter: 0.4 },
     raider: { damage: 0.8, scatter: 0.5 },
-    station: { scatter: 0.35 },
+    station: { scatter: 0.2 },
     transport: {}
   },
   1886416517: {
@@ -316,7 +316,11 @@ function freeGunsAtCraft(u) {
 export function matchStation(u) {
   freeGunsAtCraft(u);
   u.health = u.maxHealth = STATION.hull;
-  if (u.maxShield > 0 || STATION.shield) {
+  if (sfLiving(u)) {
+    // (a living one has all of it in its hull, and what a shield would win back)
+    u.health = u.maxHealth = STATION.hull + STATION.shield * 2;
+    u.shield = u.maxShield = 0;
+  } else if (u.maxShield > 0 || STATION.shield) {
     u.shield = u.maxShield = STATION.shield;
     u.shieldRate = STATION.recharge;
   }

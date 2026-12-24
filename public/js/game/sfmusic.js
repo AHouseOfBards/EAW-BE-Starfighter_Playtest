@@ -103,19 +103,25 @@ export const SF_THEMES = {
     [TR]: {
       start: ['Boscovich_Thrawn_Theme.MP3', 'Boscovich_Beyond_the_Stars.MP3', 'Fan_Dark_Side_Themes_Reimagined_by_Daniel_Ciurlizza.MP3'],
       win: ['Boscovich_Thrawn_Theme.MP3']
-    }
+    },
+    [AOL]: { start: ['IMP_TIEF_Main_Concourse.mp3', 'IMP_TIEF_Bridge.mp3', 'RSII_Imp_Hangar.mp3'], win: ['IMP_Tactical_Victory_2.mp3'] }
   },
   MANDALORIANS: {
     base: {
       start: ['UND_Zann_Consortium_Theme.MP3', 'UND_Tybers_Plan.MP3', 'UND_Corruption_Has_Begun.MP3'],
       win: ['UND_Zann_Consortium_Theme_Edit.MP3', 'UND_Zann_Consortium_Theme.MP3']
-    }
+    },
+    [AOL]: { start: ['rageoftheshadowwarriorsultimate.mp3', 'GratuaCuun.mp3', 'KartaTor.mp3', 'RC_Mando1.mp3'], win: ['MandosWin.mp3'] }
   },
   BLACK_SUN: {
     base: {
       start: ['UND_Zann_Consortium_Theme.MP3', 'UND_Tybers_Plan.MP3', 'UND_Corruption_Has_Begun.MP3'],
       win: ['UND_Zann_Consortium_Theme_Edit.MP3', 'UND_Zann_Consortium_Theme.MP3']
     }
+  },
+  // (the mod gives them the Empire's music)
+  VONG: {
+    [AOL]: { start: ['Volcanic_Battle_1.mp3', 'IMP_DP_BGM_1.mp3', 'IMP_DP_BGM_2.mp3'], win: ['IMP_Tactical_Victory_2.mp3'] }
   },
   // Humanity's Retaliation: the Halo 3 music it carries
   UNSC: {
@@ -152,8 +158,9 @@ export const SF_OPENING = {
   // (the last of each are the Clone Wars Holdout Factions')
   CIS: ['TPM_Droid_Invasion_Intro.MP3', 'CW_Space_Battle_1.MP3', 'CW_Space_Battle_3.MP3', 'Space_Combat_CIS_P_1.MP3', 'Space_Combat_CIS_P_2.MP3'],
   REPUBLIC: ['Battle_of_Coruscant.MP3', 'CW_Space_Battle_2.MP3', 'CW_BattleOfQuell.MP3', 'Space_Combat_Republic_P_1.MP3', 'AOTC_Ambush_On_Coruscant.MP3'],
-  MANDALORIANS: UNDERWORLD_ATTACK,
+  MANDALORIANS: [...UNDERWORLD_ATTACK, 'RC_Mando2.mp3', 'RC_Mando3.mp3'],
   BLACK_SUN: UNDERWORLD_ATTACK,
+  VONG: ['Volcanic_Battle_1.mp3', 'IMP_Space_Battle_7.mp3'],
   UNSC: ['halo3battlemusicinfiltrate.mp3', 'halo3battlemusicjourney.mp3'],
   COVENANT: ['halo3battlemusicintrusion.mp3', 'halo3battlemusickillademon.mp3']
 };
@@ -167,6 +174,7 @@ export const SF_HERO_THEMES = {
   WEDGE_ANTILLES_ROGUE_XWING_MP: ['Rogue_Squadron_Main_Theme.MP3'],
   // the bounty hunters' own, where a mod has it (the base game does not)
   SLAVE_I: ['BH_Main_Theme.MP3'],
+  AOL_SLAVE_I: ['BH_Main_Theme.MP3'],
   KATH_SCARLET: ['BH_Main_Theme.MP3']
 };
 

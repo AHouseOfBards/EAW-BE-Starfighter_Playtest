@@ -86,7 +86,7 @@ export function stillType() {
 export function gunShot(faction) {
   const F = String(faction || '').toUpperCase(),
     lasers = [...db.types.values()].filter(t => /laser/i.test(t.name) && t.num('Max_Speed', 0) > 0 && /laser/i.test(t.str('Projectile_Category')));
-  for (const colour of [sfIdentity(faction) === 'REPUBLIC' ? 'Blue' : null, F.startsWith('EMPIRE') ? 'Green' : 'Red']) {
+  for (const colour of [sfIdentity(faction) === 'REPUBLIC' ? 'Blue' : null, F.startsWith('EMPIRE') || sfIdentity(faction) === 'EMPIRE' ? 'Green' : 'Red']) {
     const own =
       colour &&
       (db.type(`Proj_Ship_Small_Laser_Cannon_${colour}`) ||
