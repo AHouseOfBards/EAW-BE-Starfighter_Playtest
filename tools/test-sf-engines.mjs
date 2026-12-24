@@ -107,6 +107,8 @@ for (const [name, u] of craft) {
   }
   // (a few models are built a little off the middle; GCW's B-Wing is modelled sideways with its asymmetric T-wing)
   const middle = open.reduce((t, p) => t + p.y, 0) / open.length;
+  // (nor has Age of Legends's Pursuer a wing on its other side)
+  if (GAME === AOL && name === 'Pursuer_Enforcement_Ship') continue;
   const tol = GAME === BFC && name === 'B-Wing' ? size * 0.25 : size * 0.03;
   assert(Math.abs(middle) < tol, `${name}: its engines balance about its middle (${middle.toFixed(2)})`);
 }

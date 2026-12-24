@@ -942,12 +942,14 @@ const MODEL_NOZZLES = {
   ev_tiebomber: [[-3.72, 2.95, 0]],
   rev_z95_headhunter: [[-9.1, 2.92, -0.19]],
   // Empire at War Remake 4.0 (a model whose glow meshes are mostly running lights)
-  empire_tie_avenger: [[-5.0, 0.8, 0]]
+  empire_tie_avenger: [[-5.0, 0.8, 0]],
+  // Age of Legends: the lit slit under its one wing (a fourth number: that place alone, with none across from it)
+  mv_pursuer: [[-11.4, 11.4, -1.1, 1]]
 };
 
 // Models in MODEL_NOZZLES whose glow meshes should be overridden instead of used as fallback (the Remake TIE Avenger's
 // glow is mostly running lights).
-const OVERRIDE_NOZZLES = new Set(['empire_tie_avenger']);
+const OVERRIDE_NOZZLES = new Set(['empire_tie_avenger', 'mv_pursuer']);
 
 // A TIE's twin engines, close together in the middle of its back. A TIE whose model says nothing of its engines has these
 // when the pattern of the class it flies as is another craft's: a hero flying as an X-wing would have four of them round
@@ -957,33 +959,38 @@ const TIE_NOZZLES = [
   { x: -3, y: -0.5, z: 0 }
 ];
 
+const bothSides = ([x, y, z, alone]) => (alone ? [{ x, y, z }] : [{ x, y, z }, { x, y: -y, z }]);
+
 // A craft's engine nozzles in its own frame at its scale (x forward, y left, z up): where its model puts its engines
 // (sfengines.js), blended between the S-foils-open and closed sets by `foilBlend` (1 open); glow-mesh engines instead
-// follow the model's current pose (livePoints), as its glow does. `hasEffect(name)` says
-// whether a particle effect a model names exists; points from one that does not are left out. A model with no
-// engines of its own takes the ones listed for it (MODEL_NOZZLES), else its class's pattern (fallbackNozzles, sized to
-// the craft), set on the back of its hull.
+// follow the model's current pose (livePoints), as its glow does. `hasEffect(name)` says whether a particle effect a model
+// names exists; a point from one that does not is left out, unless the model has no other. A model with no engines of its
+// own takes the ones listed for it (MODEL_NOZZLES), else its class's pattern (fallbackNozzles, sized to the craft), set on
+// the back of its hull.
 export function engineNozzlesForUnit(unit, foilBlend = 1, hasEffect = null) {
   const sc = unit?.scale || 0.7;
   const type = unit?.type;
   if (type?._sfNoFlames) return []; // (nothing burns behind it: sffactions.js markCraft)
   const mdlName = type?.str?.('Space_Model_Name');
   const stem = mdlName?.toLowerCase().replace(/\.alo$/, '');
-  if (OVERRIDE_NOZZLES.has(stem)) return MODEL_NOZZLES[stem].flatMap(([x, y, z]) => [{ x, y, z }, { x, y: -y, z }]);
+  if (OVERRIDE_NOZZLES.has(stem)) return MODEL_NOZZLES[stem].flatMap(bothSides);
   const e = craftEngines(unit?.rawModel || (mdlName ? getModelData(mdlName) : null));
+  let nameless = null; // (engines the model places, whose effects the game does not have)
   for (const { open: rest, closed, source } of e?.sets || []) {
     const t = closed ? Math.max(0, Math.min(1, foilBlend)) : 1,
       open = source === 'glow' ? livePoints(rest, unit?.model) : rest,
-      out = [];
+      out = [],
+      off = [];
     open.forEach((o, i) => {
-      if (o.effect && hasEffect && !hasEffect(o.effect)) return;
       const c = closed ? closed[i] : o;
-      out.push({ x: (c.x + (o.x - c.x) * t) * sc, y: (c.y + (o.y - c.y) * t) * sc, z: (c.z + (o.z - c.z) * t) * sc });
+      (o.effect && hasEffect && !hasEffect(o.effect) ? off : out).push({ x: (c.x + (o.x - c.x) * t) * sc, y: (c.y + (o.y - c.y) * t) * sc, z: (c.z + (o.z - c.z) * t) * sc });
     });
     if (out.length) return out;
+    if (off.length) nameless ||= off;
   }
   const listed = MODEL_NOZZLES[mdlName?.toLowerCase().replace(/\.alo$/, '')];
-  if (listed) return listed.flatMap(([x, y, z]) => [{ x, y, z }, { x, y: -y, z }]);
+  if (listed) return listed.flatMap(bothSides);
+  if (nameless) return nameless;
   const prof = starfighterProfileForType(type);
   const k = unit?.craftSize || sc / 0.7;
   const pattern = /(^|_)tie/i.test(stem || '') && prof.fallbackNozzles.some(n => Math.abs(n.y) > 1.2) ? TIE_NOZZLES : prof.fallbackNozzles;

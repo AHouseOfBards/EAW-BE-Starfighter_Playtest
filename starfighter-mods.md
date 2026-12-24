@@ -88,6 +88,8 @@ A source can also set these fields. Each is described where it is used:
 | `lengths` | Ship lengths in metres, for hulls several factions fly | [3](#3-set-the-scale) |
 | `aces` | Named aces made from craft the mod has, or a squadron with another of its craft in the lead | [2](#2-fill-the-slots-and-choose-the-craft) |
 | `icons` | A Hangar picture for a craft whose `Icon_Name` the mod has no file for: `{ 'MISSING.TGA': 'ITS_OWN.TGA' }` | [2](#2-fill-the-slots-and-choose-the-craft) |
+| `iconLight` | How many times brighter a Hangar picture is shown, for one too dark to make out: `{ 'NAME.TGA': 5 }` | [12](#12-finish-what-pilots-see-and-hear) |
+| `craftNames` | The HUD's name for a craft, by type name, where the mod's own isn't the one in the Hangar or doesn't fit | [12](#12-finish-what-pilots-see-and-hear) |
 | `gunLooks` | A craft whose bolts are drawn as another shot's | [5](#5-check-shots-gun-sounds-and-engines) |
 | `shotStyles`, `hitFlashes` | How shots made of particles are drawn, and the light where they land | [5](#5-check-shots-gun-sounds-and-engines) |
 | `craftLooks`, `effectScale` | A craft's hull tone and engine colour, and lights drawn smaller | [5](#5-check-shots-gun-sounds-and-engines) |
@@ -507,7 +509,10 @@ Check everything in this section on **both renderers** (WebGPU and WebGL) and fr
   is drawn. A shot drawn in a thin laser's place is made narrower and shorter for this (`THREAD_WIDE`, `THREAD_LONG`).
 - **Ship-sized muzzle flashes.** FotR and TR put a turbolaser's flash on fighters' guns. Effects named `_GROUNDFLASH`
   or `_TURBOFLASH` (`SHIP_FLASH` in `sfbolts.js`) aren't drawn on craft. If a craft's gun lights up several lengths of
-  it, look for another name of that kind in the shot's model.
+  it, look for another name of that kind in the shot's model. AoL gives light yellow guns a heavy turbolaser's whole
+  model, a star wider than the craft from behind: give such a shot a `shotStyles` entry.
+- **Specks.** A thin bolt seen from right behind is only a dot. Compare each side's craft firing in the chase view, and
+  give a side whose shots all but vanish a style with a longer `len`.
 - **In the pilot's own cockpit** a flash at the gun isn't drawn at all (`made()` in `render.js`), and a wide glow
   starts only once the bolt is clear.
 - **Fighters fire from `MUZZLEA_*` bones** when their guns aren't hardpoints and the model has them (`modelMuzzles()`
@@ -569,15 +574,15 @@ ship keeps its pitch.
 2. The corners of a hidden mesh named for an engine.
 3. Visible glow meshes that face backwards and aren't a large part of the craft.
 
-If nothing is left, `engineNozzlesForUnit()` in `sfdefs.js` uses the model's entry in `MODEL_NOZZLES`, then its
-profile's usual pattern. Add the model to `OVERRIDE_NOZZLES` as well when it has engine points and they are wrong.
+If nothing is left, `engineNozzlesForUnit()` in `sfdefs.js` uses the model's entry in `MODEL_NOZZLES`, then the places of
+engine effects the model names but the mod has no file for, then its profile's usual pattern. Add the model to `OVERRIDE_NOZZLES` as well when it has engine points and they are wrong.
 
 - **Wrong if** a plume floats beside the hull, comes from a running light, is missing on one side, or stays put when
   the S-foils move. The profile's usual pattern is the most common cause: an X-wing's four engines on another shape.
   `test-sf-engines.mjs` fails an engine point more than 12% of the craft's length off its hull. A TIE whose model says
   nothing of its engines gets two in the middle of its back.
 - **Fix** with a `MODEL_NOZZLES` entry: `[x, y, z]` in the craft's own frame (x forward, y left, z up), one for each
-  pair.
+  pair. A fourth number, `1`, is for an engine with none across from it.
 - **A craft modelled on its side**, such as GCW's B-wing, has its engines off the middle. That is right.
 - **Ships and craft that light their own engines.** A visible, additive mesh named for an engine is a model's own
   glow, so the modes' own isn't added to it (`ownEngineGlow()` in `render.js`). If an engine is lit twice, or not at all,
@@ -589,7 +594,8 @@ Engine effects move with the craft, and grow with its speed. Check at a stop, at
 
 ### Pictures and materials
 
-Check textures, damage decals, far models and Hangar pictures. A craft with no Hangar picture needs `icons`. In
+Check textures, damage decals, far models and Hangar pictures. A craft with no Hangar picture needs `icons`.
+One that is almost black needs `iconLight`. Its name in the HUD must be the one in the Hangar (`craftNames`). In
 WebGPU, `game.renderer.unsupported` in the console must be empty: see [New
 materials](#new-materials-workers-and-files).
 

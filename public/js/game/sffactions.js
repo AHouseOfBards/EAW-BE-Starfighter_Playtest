@@ -2246,8 +2246,8 @@ export const SF_SOURCES = {
     ],
     // (its Hangar picture is as dark)
     iconLight: { 'SHADOW_DROID.TGA': 5 },
-    // (the mod's text calls these by their Yuuzhan Vong names alone; in the Hangar and the HUD they are one craft)
-    craftNames: { VONG_CORALSKIPPER: 'Coralskipper', VONG_CORALSKIPPER_SCOUT: 'Scout Coralskipper', VONG_SLASHER: 'Throat Slasher' },
+    // (the mod's own text has these by their Yuuzhan Vong names alone, or too long for the HUD; named as in the Hangar)
+    craftNames: { VONG_CORALSKIPPER: 'Coralskipper', VONG_CORALSKIPPER_SCOUT: 'Scout Coralskipper', VONG_SLASHER: 'Throat Slasher', PURSUER_ENFORCEMENT_SHIP: 'Pursuer' },
     // (a Chiss hull is all one team color: bright red, or blue, from end to end)
     ownPaint: true,
     // (all of it would count as a siege gun's by its name)
@@ -2258,6 +2258,13 @@ export const SF_SOURCES = {
       [/^PROJ_PLASMA_MEDIUM/i, { color: [1, 0.36, 0.08], len: 46, width: 9, glow: 26, core: 10, muzzle: { size: 34, secs: 0.12, color: [1, 0.42, 0.12] } }],
       [/^PROJ_PLASMA_HEAVY/i, { color: [1, 0.33, 0.07], len: 78, width: 16, glow: 44, core: 17, muzzle: { size: 60, secs: 0.16, color: [1, 0.4, 0.1] } }],
       [/^PROJ_PLASMA_SSD|MIID_ROIK_II_SPECIAL/i, { color: [1, 0.32, 0.06], len: 110, width: 24, glow: 66, core: 26, trail: { secs: 0.7, width: 14, color: [0.9, 0.18, 0.04], wave: 10 }, muzzle: { size: 110, secs: 0.22, color: [1, 0.38, 0.1] } }],
+      // (a Chiss maser: the mod's blue bolt is a speck from behind, beside every other side's)
+      [/^PROJ_SHIP_MASER_CANNON/i, { color: [0.18, 0.5, 1], len: 26, width: 1.1, glow: 2.9, core: 1, muzzle: { size: 3, secs: 0.05, color: [0.45, 0.75, 1] } }],
+      // (the mod gives its yellow and orange craft guns a heavy turbolaser's model: from behind, a star wider than the craft)
+      [/^PROJ_SHIP_SMALL_LASER_CANNON_YELLOW/i, { color: [1, 0.8, 0.22], len: 26, width: 1.1, glow: 2.9, core: 1, muzzle: { size: 3, secs: 0.05, color: [1, 0.85, 0.4] } }],
+      [/^PROJ_SHIP_SMALL_LASER_CANNON_ORANGE/i, { color: [1, 0.5, 0.1], len: 26, width: 1.1, glow: 2.9, core: 1, muzzle: { size: 3, secs: 0.05, color: [1, 0.6, 0.25] } }],
+      [/^PROJ_SHIP_TURBOLASER_YELLOW_LIGHT/i, { color: [1, 0.8, 0.22], len: 40, width: 1.9, glow: 5, core: 1.8, muzzle: { size: 5, secs: 0.06, color: [1, 0.85, 0.4] } }],
+      [/^PROJ_SHIP_TURBOLASER_ORANGE_LIGHT/i, { color: [1, 0.5, 0.1], len: 40, width: 1.9, glow: 5, core: 1.8, muzzle: { size: 5, secs: 0.06, color: [1, 0.6, 0.25] } }],
       [/^PROJ_SHIP_MAGMA_MISSILE/i, { color: [1, 0.45, 0.12], len: 0, width: 0, glow: 19, core: 8, trail: { secs: 1.1, width: 2.6, color: [0.85, 0.2, 0.05], wave: 3 } }],
       [/^PROJ_SHIP_MAGMA_ROCKET|^PROJ_SPORE_ROCKET/i, { color: [1, 0.4, 0.1], len: 0, width: 0, glow: 27, core: 11, trail: { secs: 1.6, width: 4.2, color: [0.8, 0.18, 0.05], wave: 5 } }]
     ],
@@ -2510,7 +2517,7 @@ export const sfLiving = u => !!SF_SOURCES[sfSource()]?.living?.includes(String(u
 
 // The shot a craft's auto-turret fires where its side has no ion guns (`turretShot` in its source).
 // The name the HUD gives a craft whose own text would not be known for the one in the Hangar (craftNames in its source).
-export const sfCraftName = type => SF_SOURCES[sfSource()]?.craftNames?.[String(type?.name || '').toUpperCase()] || '';
+export const sfCraftName = type => SF_SOURCES[sfSource()]?.craftNames?.[String(type?.name || '').toUpperCase().replace(/_SQUADRON$/, '')] || '';
 // Whether this game's ships and craft wear the colors it gives each type (No_Colorization_Color), as in its campaign, and
 // not their side's red or blue (ownPaint in its source)
 export const sfOwnPaint = () => !!SF_SOURCES[sfSource()]?.ownPaint;
