@@ -49,6 +49,7 @@ export class Kit {
     this.outside = new Shape();
     this.glass = new Shape();
     this.paneAt = []; // where each pane starts in it
+    this.blown = 0.766; // panes nearer to one plane than this (the cosine between them) are one piece of glass
     this.moving = []; // { name, shape, pivot }
     this.out = this.inside;
     this.hull = 0;
@@ -736,7 +737,7 @@ export class Kit {
 
   // ---- finishing
   // Glass blown in one piece has no edge where two of its panes meet: they share what the light falls on, and the wiped marks
-  // run on over the joint. (Panes at more than 40 degrees are two pieces, with a bar between them.)
+  // run on over the joint. (Panes at more than 40 degrees are two pieces, with a bar between them, unless the cabin says otherwise: `blown`.)
   smoothGlass() {
     const { pos, nor, uv, count } = this.glass,
       from = [...this.paneAt, count],
@@ -758,7 +759,7 @@ export class Kit {
     }
     const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     face.forEach((n, f) => {
-      const next = names[f].map(key => [...at.get(key)].filter(g => dot(face[g], n) > 0.766)),
+      const next = names[f].map(key => [...at.get(key)].filter(g => dot(face[g], n) > this.blown)),
         joined = next.some(l => l.length > 1);
       next.forEach((l, i) => {
         const v = from[f] + i,
