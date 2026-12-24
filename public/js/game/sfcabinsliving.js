@@ -255,7 +255,7 @@ const vong = (more = {}) => ({
   },
   more(k, { on, flesh, cord, rib, hide }) {
     // the hood that thinks with him, drawn up over his head for now, its cords gone into the roof
-    for (let i = 0; i < 7; i++) {
+    for (const i of [0, 1, 2, 4, 5, 6]) {
       const x = -0.18 + i * 0.06;
       limb(k, [on(2.5 + 0.25 * hash(i, 1, 1), HALF - x * 1.6, 0.02), [x * 0.95, 0.5, 0.1 + 0.03 * hash(i, 2, 1)], [x * 0.75, 0.43, 0.2]], [0.022, 0.012, 0.018], i % 2 ? cord : hide, { seg: 9 });
     }
