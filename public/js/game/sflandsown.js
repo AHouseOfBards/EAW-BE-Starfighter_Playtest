@@ -30,7 +30,8 @@ const SOWN = {
   // (gas collectors, of Bespin, hang over its shore)
   '_MP_LAND_AIRBASE.TED': { leave: /GasCollector/i },
   // Republic at War: its fallen bridge, in two crossed pieces, hangs over ground that is drawn larger here
-  '_LAND_PLANET_RHEN_VAR_02.TED': { leave: /RV_PROP_Bridge/i },
+  // (its green country's yellow grass on the snow, too, and asteroids for pebbles, which show as black dots)
+  '_LAND_PLANET_RHEN_VAR_02.TED': { leave: /RV_PROP_Bridge|Swamp_Grass|Temperate_Weeds|Rock_Asteroid/i },
   // (one of its grasses is pure black, and lies about the base like holes in the ground)
   '_LAND_PLANET_UMBARA_02.TED': { leave: /GroundCover_C/i }
 };
