@@ -7,6 +7,7 @@
 import { droid, republic, royal, separatist } from './sfcabinsclone.js';
 import { banshee, broadsword, heavy, longsword, sabre, seraph } from './sfcabinshalo.js';
 import { tieAdvanced, tieBomber, tieDefender, tieFighter, tieInterceptor, tiePhantom } from './sfcabinsimperial.js';
+import { vongSkipper } from './sfcabinsliving.js';
 import { cutlass, fang, gauntlet, ginivex, hWing, janah, morningStar, ntb, scyk, torrent, tWing, vigilance } from './sfcabinsown.js';
 import { awing, bwing, falcon, vwing, xwing, ywing, z95 } from './sfcabinsrebel.js';
 import { chiss, corporate, gunboat, hutt, veteran } from './sfcabinsrim.js';
@@ -514,7 +515,8 @@ const grown = (seed, build, metal, dim, far, line) => ({
   build
 });
 Object.assign(CABINS, {
-  gen_mandalorian: { ...clans, build: fang }
+  gen_mandalorian: { ...clans, build: fang },
+  vong_skipper: grown(271, vongSkipper, [0.72, 0.56, 0.42], [0.12, 0.05, 0.02], 0.85, '#c88a5a')
 });
 const OWN = [
   [/^FANG_FIGHTER$/i, 'zann_starviper', 'fang'],
