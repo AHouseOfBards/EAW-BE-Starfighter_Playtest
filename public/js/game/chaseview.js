@@ -146,7 +146,7 @@ export class ChaseView {
       this.pitch = 0.18;
     }
     this.setPivot(x, y, z);
-    this.cockpitBlend = this.mode === 'cockpit' ? 1 : 0;
+    this.cockpitBlend = this.mode === 'cockpit' && !this.cockpit?.making ? 1 : 0;
     this.last = performance.now();
     this.transferT = 1;
     this.on = true;
@@ -208,7 +208,11 @@ export class ChaseView {
     (this.rtsPos ||= new THREE.Vector3()).copy(cam.position);
     const dtReal = real || 1 / 60;
     // Smooth 0.28s 1st-person <-> 3rd-person camera blend
-    const wantCockpit = this.on && this.mode === 'cockpit' && !this.lookBehind ? 1 : 0;
+    // A cockpit still being made is never flown without: the chase view stands in, then goes over to it as it always does.
+    const inside = this.on && this.mode === 'cockpit',
+      ready = !inside || this.cockpitReady(this.flightPose?.shipType);
+    if (!ready) this.cockpitBlend = 0;
+    const wantCockpit = inside && ready && !this.lookBehind ? 1 : 0;
     const stepCp = dtReal / 0.28;
     if (this.cockpitBlend < wantCockpit) this.cockpitBlend = Math.min(1, this.cockpitBlend + stepCp);
     else if (this.cockpitBlend > wantCockpit) this.cockpitBlend = Math.max(0, this.cockpitBlend - stepCp);

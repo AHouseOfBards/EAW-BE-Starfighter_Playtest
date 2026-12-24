@@ -1,0 +1,37 @@
+// Puts a cabin together (sfcockpitcabins.js) as plain numbers, ready for the graphics card. It takes a second or so, so the
+// page has a worker do it (sfcockpitworker.js) while the pilot is still in the Hangar; without workers it is done here.
+
+import { CABINS } from './sfcockpitcabins.js';
+import { Kit, SHEET_H, SHEET_W, packShape } from './sfcockpitkit.js';
+import { surfacePixels, windowPixels } from './sfcockpitlook.js';
+
+// { inside, outside, glass, moving, panels, screens, scopes, sheet, mask }, and the buffers in it that can be handed over.
+export function makeCabin(id) {
+  const def = CABINS[id],
+    k = new Kit(def.seed);
+  def.build(k);
+  k.shade();
+  const sheet = k.sheet.finish(),
+    shapes = [k.inside, k.outside, k.glass, ...k.moving.map(m => m.shape)];
+  // (the sheet is cut off where its panels end)
+  if (sheet) for (const s of shapes) for (let i = 0; i < s.count; i++) if (s.look[i * 4] === 4) s.uv[i * 2 + 1] = 1 - ((1 - s.uv[i * 2 + 1]) * SHEET_H) / sheet.h;
+  const [inside, outside, glass, ...rest] = shapes.map(packShape),
+    made = {
+      id,
+      inside,
+      outside,
+      glass,
+      moving: k.moving.map(({ name, pivot, hull }, i) => ({ name, pivot, hull, shape: rest[i] })),
+      panels: k.panels(),
+      screens: k.screens.map(s => ({ ...s, m: s.m.toArray() })),
+      scopes: k.scopes.map(s => ({ ...s, m: s.m.toArray() })),
+      sheet: sheet && { ...sheet, w: SHEET_W },
+      mask: windowPixels(k.windows, def.mid)
+    };
+  const give = [made.panels.buffer, made.mask.buffer];
+  for (const s of [inside, outside, glass, ...rest]) for (const a of Object.values(s)) give.push(a.buffer);
+  if (sheet) give.push(sheet.map.buffer, sheet.relief.buffer);
+  return { made, give };
+}
+
+export { surfacePixels };
