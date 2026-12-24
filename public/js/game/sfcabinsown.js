@@ -466,6 +466,21 @@ export const umbaran = k => {
 
 // ---------------------------------------------------------------- hulls of Republic at War's craft
 
+// The NTB as that mod has it: the pilot at the very tip of a wide wedge, white and red, its engines out behind.
+export const ntbWedge = k =>
+  republic(k, {
+    outside(k, s) {
+      const red = paint(0x8c2f26, 0.5);
+      nose(k, [[-2.3, 0.3, -0.62, -0.95, 0.3], [-1.9, 0.6, -0.42, -1.2, 0.45], [-1.2, 0.72, -0.2, -1.3, 0.62]], s.hull, (i, j) => (i === 0 ? red : s.hull));
+      k.both(e => {
+        const a = [[0.52, -0.2, -1.2], [0.64, -0.15, -0.3], [0.64, -0.12, 2.4]].map(p => m(e, p)),
+          b = [[0.95, -0.5, -1.2], [1.25, -0.5, -0.3], [1.75, -0.5, 2.4]].map(p => m(e, p));
+        skin(k, a, b, red, [0, -3, 0], { cell: 0.24 });
+        skin(k, b, b.map(([x, , z]) => [x * 0.97, -0.95, z]), s.hull, [0, -0.7, 0], { cell: 0.3 });
+        pod(k, e * 3.8, -0.75, 7.4, [[0.3, 0.2], [1.0, 0.02], [1.1, 0], [1.15, 0.2], [1.15, 5]], red, 24);
+      });
+    }
+  });
 // ---------------------------------------------------------------- the clans' fighters
 
 // Fang and Gauntlet: made by smiths, not by a yard. Plate hammered to an edge and left bare, a clan's paint rubbed on by
