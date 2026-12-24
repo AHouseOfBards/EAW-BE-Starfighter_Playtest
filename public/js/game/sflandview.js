@@ -11,7 +11,7 @@ import { arrivalBlack } from './sflandraid.js';
 import { LandKick, kickHits } from './sflandkick.js';
 import { LandShadows, SunShadows } from './sflandshadow.js';
 import { LandDress } from './sflanddress.js';
-import { layFloors, shadeThings } from './sflandfloor.js';
+import { layFloors, lit, shadeThings } from './sflandfloor.js';
 import { isMade } from './sflandthings.js';
 import { isTower } from './sflandcity.js';
 import { CityCrowd } from './sflandcrowd.js';
@@ -258,6 +258,23 @@ function farLeaves(material) {
   return thinned.get(material);
 }
 
+// A plant whose leaves only fade out hides nothing behind it: a city's shade on the ground, and the bed beyond, showed
+// through its trees. Here what is less than this much there is left out, and the rest is solid, in the sun and the shade.
+const HALF = 0.35,
+  PLANT = /bush|tree|leaf|fern|plant|grass|flower/i;
+function solidLeaves(material) {
+  const map = material.uniforms?.map?.value;
+  if (material.depthWrite || !map) return material;
+  const m = lit(map, null);
+  m.defines = { ALPHA: 1 };
+  m.uniforms.alphaRef.value = HALF;
+  m.uniforms.specular.value.setScalar(0);
+  Object.assign(m, { side: THREE.DoubleSide, transparent: true, blending: THREE.NoBlending });
+  // (its depth alone would be its whole cards')
+  m.userData.depthOk = false;
+  return m;
+}
+
 // The triangles of geometry `g` that are left when all its corners in one of `n` steps along each side of its box are one
 // corner: a building's shape, with a fraction of its triangles, for far off.
 function simpler(g, n = [4, 4, 9]) {
@@ -321,7 +338,7 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
   // the grass and bushes in them, as they are for eyes that go past (sflandtufts.js)
   const under = plain ? null : await groundUnder(land);
   if (!plain)
-    for (const inst of models.values()) {
+    for (const [file, inst] of models) {
       const meshes = [];
       inst?.root.traverse(o => o.isMesh && !Array.isArray(o.material) && o.material.transparent && !o.material.userData.additive && meshes.push(o));
       for (const o of meshes) {
@@ -331,7 +348,7 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
           name = inst.model.meshes.flatMap(m => m.subs).map(s => s.material?.params?.BaseTexture).find(Boolean),
           geo = picture && name && cardsOf(o.geometry);
         if (!tufts.has(o.geometry)) tufts.set(o.geometry, new Map());
-        tufts.get(o.geometry).set(pictureIn(o), geo ? { geo, material: await grassOf(name, picture) } : { geo: tuftsOf(o.geometry), material: o.material });
+        tufts.get(o.geometry).set(pictureIn(o), geo ? { geo, material: await grassOf(name, picture) } : { geo: tuftsOf(o.geometry), material: land.city && PLANT.test(file) ? solidLeaves(o.material) : o.material });
       }
     }
   let count = 0,
@@ -359,7 +376,7 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
       g.boundingBox = from.boundingBox;
       g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(t.tint), 4));
       if (tuft?.attributes.leaf) g.setAttribute('ground', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => under(w.elements[12], w.elements[13]))), 4));
-      const im = new THREE.InstancedMesh(g, tuft ? tuftOf(o).material : o.material, t.at.length);
+      const im = new THREE.InstancedMesh(g, tuftOf(o)?.material || o.material, t.at.length);
       t.tall = Math.max(t.tall, (o.geometry.boundingBox.max.z - o.geometry.boundingBox.min.z) * t.scale);
       t.at.forEach((w, i) => im.setMatrixAt(i, m.multiplyMatrices(w, o.matrixWorld)));
       im.computeBoundingSphere();

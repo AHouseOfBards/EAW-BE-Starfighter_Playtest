@@ -816,7 +816,8 @@ export function paveStreets(land, paves, boxes, road = [0.3, 0.3, 0.29]) {
         near.set(k, [...(near.get(k) || []), o]);
       }
   }
-  const taken = (x, y) => (near.get(Math.floor(x / Q) * 65536 + Math.floor(y / Q)) || []).some(([, , , a, b, c, d]) => x > a && x < b && y > c && y < d);
+  // (`h`: how high it has to be there)
+  const taken = (x, y, h) => (near.get(Math.floor(x / Q) * 65536 + Math.floor(y / Q)) || []).some(([, , high, a, b, c, d]) => high >= h && x > a && x < b && y > c && y < d);
   for (const [t, g, high, x0, x1, y0, y1] of plots) {
     const low = high < 20;
     const u = k => pick(t.x, t.y, 920 + k),
@@ -833,8 +834,8 @@ export function paveStreets(land, paves, boxes, road = [0.3, 0.3, 0.29]) {
       [x0, y1, x0, y0, -1, 0]
     ]) {
       const l = Math.hypot(bx - ax, by - ay);
-      // (only where there is a street or a gap before it, not the next house)
-      if ([0.1, 0.3, 0.5, 0.7, 0.9].every(q => taken(ax + (bx - ax) * q + nx * 7, ay + (by - ay) * q + ny * 7))) continue;
+      // (only where there is a street, a gap or something lower before it, not the next house)
+      if ([0.1, 0.3, 0.5, 0.7, 0.9].every(q => taken(ax + (bx - ax) * q + nx * 7, ay + (by - ay) * q + ny * 7, low ? 0 : H))) continue;
       const tx = (bx - ax) / l,
         ty = (by - ay) / l,
         at = (p, o) => [ax + tx * p + nx * o, ay + ty * p + ny * o],
@@ -850,6 +851,8 @@ export function paveStreets(land, paves, boxes, road = [0.3, 0.3, 0.29]) {
         lift = Math.abs(tx) > 0.5 ? 0 : 0.06,
         deep = low ? 8 : 15;
       wall(-o2, l + o2, o2, z + th + lift, th, 'cap', u0, 0, 0.3);
+      // (behind it, or from below one looks past the wall's top at the sky)
+      wall(-out, l + out, out, z + th, th + 0.1, 'cap', u0, 0.75, 0.95);
       face([...at(-o2, -deep), z + th + lift], [tx, ty, 0], [nx, ny, 0], l + 2 * o2, deep + o2, 'walk', u0, 0, (deep + o2) / ROWS.walk.units);
       if (low) continue;
       // (a post at each end: a window may be cut there)

@@ -649,7 +649,8 @@ export async function dressStreets(land, busy = [], army = []) {
     if (K.made) {
       const [l, w, h] = K.size.map((v, i) => v * (i < 2 && o.wide ? o.wide[i] : o.k || 1));
       boxes.push([o.kind, o.x, o.y, g + (o.up || 0), o.turn, l, w, h]);
-      if (o.kind !== 'paving') feet.push(stripOf(o.x, o.y, g + (o.up || 0), o.turn, w, l, 7, 0.9));
+      // (close to the ground, or it would darken the foot itself and a tub would seem to hang)
+      if (o.kind !== 'paving') feet.push(stripOf(o.x, o.y, g + (o.up || 0) - 0.7, o.turn, w, l, 7, 0.9));
       continue;
     }
     if (!files.length) continue;
@@ -675,10 +676,10 @@ export async function dressStreets(land, busy = [], army = []) {
     if (!FLAT.test(o.kind) || (o.kind === 'container' && (o.up || 0) < 2)) {
       const at = [o.x, o.y, z + b.min.z * scale, o.turn, (b.max.y - b.min.y) * (size ? size[1] : scale), (b.max.x - b.min.x) * (size ? size[0] : scale)];
       // (a wall's is darkest where it meets the ground; a tree's in its bed is hardly there)
-      if (o.kind.startsWith(wall)) feet.push(stripOf(o.x, o.y, g, ...at.slice(3), 9, 1));
+      if (o.kind.startsWith(wall)) feet.push(stripOf(o.x, o.y, g - 0.7, ...at.slice(3), 9, 1));
       else if (o.kind === 'cypress') feet.push(stripOf(o.x, o.y, g + o.up + 0.6, ...at.slice(3), 6, 0.45));
       // (what is square and low is darkest along its edges, or it looks to hang over the floor)
-      else if (/^(goods|container)$/.test(o.kind)) feet.push(stripOf(o.x, o.y, g + (o.up || 0), ...at.slice(3), 4, 0.95));
+      else if (/^(goods|container)$/.test(o.kind)) feet.push(stripOf(o.x, o.y, g + (o.up || 0) - 0.7, ...at.slice(3), 4, 0.95));
       // (low by a lamp's narrow foot, or its edge would cut across that)
       else under.push([o.x, o.y, Math.max(at[2], g + (o.up || 0)) + (o.kind === 'lamp' ? -0.4 : 0.4), ...at.slice(3)]);
     }
