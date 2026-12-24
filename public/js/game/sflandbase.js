@@ -46,6 +46,59 @@ const REBELS = [
       ['REPUBLIC_BARRACKS', 'REPUBLIC_HEAVY_FACTORY', 'REPUBLIC_LIGHT_FACTORY', 'REB_CLONE_BARRACKS', 'REB_HEAVY_FACTORY', 'REB_LIGHT_FACTORY']
     ]
   };
+// Sides whose base is made of what their mod has, by type and not by model: `parts` as above, by name. `made`: types it
+// has not, each from one it has with other properties (a building at another size, or a thing it has only the model of).
+// `wide`: how far across a stage's buildings are at least, where not as the raid has it (RAID.stages). `gun`: what its gun
+// has that its own type does not say. `shot`: what it fires. `fields`: the ground vehicles that fight about it
+// (sflandfight.js), each with its shot, where its companies have the base game's too. `falls`: its buildings have no wrecks
+// of their own, so a destroyed one lies broken and burnt where it stood (sflandraid.js tendBase, sflanddress.js). `sink`:
+// how deep a stage's stand in the ground, where they bring a floor of their own that would end in a hard edge. `shield`: its colour,
+// where not its shield generator's. `skins`: pictures its vehicles wear instead of their own in a raid (sflandskin.js).
+const OWN = {
+  // Humanity's Retaliation. The UNSC's guns are its anti-aircraft Scorpions with four autocannons, its command center the
+  // air command with the control tower. Its own shield generator is still the Rebels', white and red: this is the game's
+  // plain reactor.
+  UNSC: {
+    parts: ['UNSC_SCORPION_SUNDEVIL', 'SF_UNSC_Reactor', 'SF_UNSC_Command', ['SF_UNSC_Barracks', 'SF_UNSC_Foundry', 'SF_UNSC_Mammoth', 'UNSC_PELICAN']],
+    made: {
+      SF_UNSC_Reactor: ['Power_Generator_R', { Land_Model_Name: 'W_GENERIC_GENERATOR.ALO', Scale_Factor: 2, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }],
+      SF_UNSC_Command: ['UNSC_LIGHT_AIR_COMMAND', { Scale_Factor: 3.6 }],
+      SF_UNSC_Barracks: ['UNSC_TACTICAL_BARRACKS', { Scale_Factor: 0.8 }],
+      SF_UNSC_Foundry: ['UNSC_HEAVY_VEHICLE_FOUNDRY', { Scale_Factor: 0.9 }],
+      SF_UNSC_Mammoth: ['UNSC_MAMMOTH', { Scale_Factor: 3 }]
+    },
+    wide: { 2: 0 },
+    sink: { 3: 1.6 },
+    gun: { Barrel_Bone_Name: 'Barrel_01', SFXEvent_Fire: 'Unit_UNSC_M40_SUNDEVIL' },
+    shot: 'Proj_UNSC_M910_RAMPART',
+    fields: { UNSC_SCORPION_TANK: 'Proj_UNSC_GAUSS', UNSC_SCORPION_GRIZZLY: 'Proj_UNSC_GAUSS', UNSC_Warthog: 'Proj_UNSC_GAUSS', UNSC_COBRA: 'Proj_UNSC_GAUSS', AT_ST_Walker: 'Proj_UNSC_GAUSS' },
+    falls: true
+  },
+  // The Covenant's command center is a grounded corvette: the mod's own model for each of its citadels and temples. The
+  // mod has no shield generator for it: this is its plasma tower, made the size of a building.
+  COVENANT: {
+    parts: ['COVN_AA_WRAITH', 'SF_COVN_Pylon', 'SF_COVN_Citadel', ['SF_COVN_Scarab', 'SF_COVN_Hall', 'SF_COVN_Foundry', 'SF_COVN_Works']],
+    made: {
+      SF_COVN_AA_Plasma: ['Proj_Covie_Fighter_Plasma_Cannon', {}],
+      SF_COVN_Pylon: ['Power_Generator_E', { Land_Model_Name: 'COVN_HEAVYPLASMATURRETBASE.ALO', Scale_Factor: 22, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }],
+      SF_COVN_Citadel: ['COVN_CAPITAL', { Scale_Factor: 2.4, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }],
+      SF_COVN_Scarab: ['AT_AA_Walker', { Scale_Factor: 6 }],
+      SF_COVN_Hall: ['COVN_ADVANCED_HALL', { Scale_Factor: 1.7 }],
+      SF_COVN_Foundry: ['COVN_LIGHT_VEHICLE_FOUNDRY', { Scale_Factor: 1.4 }],
+      SF_COVN_Works: ['COVN_HEAVY_VEHICLE_FOUNDRY', { Scale_Factor: 1.2 }]
+    },
+    wide: { 2: 0 },
+    shield: [0.66, 0.36, 1],
+    gun: { SFXEvent_Fire: 'Unit_COVN_AA_TYRANT_38' },
+    shot: 'SF_COVN_AA_Plasma',
+    fields: { SPMAT_Walker: 'Proj_Covie_Fighter_Plasma_Cannon', COVN_AA_WRAITH: 'Proj_Covie_Fighter_Plasma_Cannon', AT_AA_Walker: 'Proj_Covie_Plasma_Beam_Platform' },
+    // (its anti-aircraft Wraith is red, the rest of its army purple; and both have parts with no picture at all, black)
+    skins: { COVN_AA_WRAITH: 'EV_SPMAT', EV_SPMAT: 'EV_SPMAT' },
+    falls: true
+  }
+};
+export const ownBase = faction => OWN[sfIdentity(faction)] || null;
+
 const LIKE = [/^(?!UC_)\w+_Anti_?Air(craft)?_Turret(_[A-Z])?$/i, /^Power_Generator(_[A-Z])?$/i, /^(?!UC_)\w*(Command_Center(_[A-Z])?|Ground_Palace)$/i],
   PARTS = 3;
 
@@ -61,6 +114,13 @@ export function baseOf(faction) {
   const F = String(faction || '').toUpperCase(),
     key = F + '|' + (sfIdentity(faction) || '');
   if (found.has(key)) return found.get(key);
+  const own = ownBase(faction);
+  if (own) {
+    for (const [name, [from, props]] of Object.entries(own.made)) if (db.type(from)) db.derive(name, db.type(from), props);
+    const base = own.parts.map(n => (Array.isArray(n) ? n.filter(k => stands(db.type(k))) : stands(db.type(n)) ? n : undefined));
+    if (base.slice(0, PARTS).every(Boolean)) found.set(key, base);
+    return base;
+  }
   const all = [...db.types.values()].filter(isBuilding),
     parts = BUILT[sfIdentity(faction)] || (F.startsWith('EMPIRE') ? EMPIRE : F.startsWith('UNDERWORLD') ? UNDERWORLD : REBELS),
     // the one with that model that is most this side's own
@@ -95,6 +155,8 @@ export function stillType() {
 // Its anti-aircraft gun's shot: a small laser bolt, green for the Empire's and those like it, blue for the Republic's where
 // its game has one, else red.
 export function gunShot(faction) {
+  const mine = db.type(ownBase(faction)?.shot || '');
+  if (mine) return mine;
   const F = String(faction || '').toUpperCase(),
     lasers = [...db.types.values()].filter(t => /laser/i.test(t.name) && t.num('Max_Speed', 0) > 0 && /laser/i.test(t.str('Projectile_Category')));
   for (const colour of [sfIdentity(faction) === 'REPUBLIC' ? 'Blue' : null, F.startsWith('EMPIRE') ? 'Green' : 'Red']) {
@@ -108,8 +170,5 @@ export function gunShot(faction) {
   return lasers[0] || null;
 }
 
-// Sides whose mod left the base game's buildings as they are, which would look out of place as theirs.
-const NO_BASE = ['UNSC', 'COVENANT'];
-
 // Whether this game has all a raid needs.
-export const raidReady = () => !NO_BASE.includes(sfIdentity('Rebel')) && !!(stillType() && gunShot('') && baseOf('REBEL').slice(0, 3).every(Boolean));
+export const raidReady = () => !!(stillType() && gunShot('') && baseOf('REBEL').slice(0, 3).every(Boolean));

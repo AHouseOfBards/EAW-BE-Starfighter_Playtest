@@ -9,8 +9,10 @@
 //   its heights grow LAND.height times, the same, so hills keep their shape;
 //   what stands on it (sflandthings.js) keeps its own size, at its spread-out place.
 
+import { db } from '../gamedata.js';
 import { cityOf, cityPlan } from './sflandcity.js';
 import { BEYOND, landBeyond } from './sflandbeyond.js';
+import { sow } from './sflandsown.js';
 import { shapeGround } from './sflandshape.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -63,6 +65,12 @@ export const MORE_MAPS = {
   ]
 };
 
+// Mods whose raids are fought on maps of their own only (by sffactions.js source): Humanity's Retaliation has the base
+// game's too, and none of those are places in Halo.
+export const OWN_MAPS = {
+  1886416517: ['_MP_LAND_AIRBASE.TED', 'MP_LAND_TSAVO_HIGHWAY.TED', 'GC_FAR_ISLE_LAND.TED']
+};
+
 // The land maps a ground raid is fought on: big enough at LAND.ground times their size, with ground worth flying low
 // over and room for a base (the full list, with reasons, is in the private notes).
 export const LAND_MAPS = [
@@ -82,17 +90,31 @@ export const LAND_MAPS = [
   'L FRONTLINE AUTUMN FIELDS.TED',
   'L FRONTLINE MOS ALAMOS.TED',
   'L FRONTLINE WINTERSCAPE.TED',
-  ...Object.values(MORE_MAPS).flat()
+  ...Object.values(MORE_MAPS).flat(),
+  ...Object.values(OWN_MAPS).flat()
 ];
-// The names of those whose own files have none: they are campaign maps. (Muunilinst, a city, is not on the list yet; it
-// is flown by its whole file name, ?dsmap=_LAND_PLANET_MUUNILINST_01.TED.)
+// The planets of those whose own files name none: campaign maps, and a mod's. (Muunilinst, a city, is not on the list
+// yet; it is flown by its whole file name, ?dsmap=_LAND_PLANET_MUUNILINST_01.TED.)
 export const LAND_NAMES = {
   '_LAND_PLANET_MUUNILINST_01.TED': 'Muunilinst',
   '_LAND_PLANET_UMBARA_02.TED': 'Umbara',
   '_LAND_PLANET_CHRISTOPHSIS_02.TED': 'Christophsis',
   '_LAND_PLANET_RHEN_VAR_02.TED': 'Rhen Var',
-  '_LAND_PLANET_BOZ_PITY_02.TED': 'Boz Pity'
+  '_LAND_PLANET_BOZ_PITY_02.TED': 'Boz Pity',
+  '_MP_LAND_AIRBASE.TED': 'Reach',
+  'MP_LAND_TSAVO_HIGHWAY.TED': 'Earth',
+  'GC_FAR_ISLE_LAND.TED': 'Far Isle',
+  // (a planet its mod has no other word of)
+  '_MP_LAND_ALDHANI.TED': 'Aldhani',
+  // (named in their files, but not in the mod's text; on planets of their own)
+  'L FRONTLINE AUTUMN FIELDS.TED': 'Autumn Fields',
+  'L FRONTLINE MOS ALAMOS.TED': 'Mos Alamos',
+  'L FRONTLINE WINTERSCAPE.TED': 'Winterscape'
 };
+// (its type's name, and its text's; a map that has a planet of the game's keeps it)
+const planetOf = name => name.replace(/ /g, '_');
+export const landPlanet = (name, planet) => (db.type(planetOf(name)) || !db.type(planet) ? planetOf(name) : planet);
+export const landTextOf = name => 'SF_LAND_' + planetOf(name).toUpperCase();
 
 // Whether `setup` is a ground raid.
 export const wantsLand = setup => setup?.starfighterMode === 'deep_strike' && setup.sfOptions?.variant === 'ground';
@@ -100,7 +122,7 @@ export const wantsLand = setup => setup?.starfighterMode === 'deep_strike' && se
 // The land map of the place battle map `map` is at, if there is one a raid is fought on.
 export function landMapNear(map) {
   const place = String(map?.planet || '').toUpperCase();
-  return (place && LAND_MAPS.find(m => m === '_MP_LAND_' + place + '.TED')) || null;
+  return (place && LAND_MAPS.find(m => m === '_MP_LAND_' + place + '.TED' || (LAND_NAMES[m] && planetOf(LAND_NAMES[m]).toUpperCase() === place))) || null;
 }
 
 // The land map `setup`'s raid is fought over: the one its set-up has, or its own map when that is one, or the one the
@@ -114,7 +136,7 @@ export function landMapFor(setup, map = null, maps = LAND_MAPS) {
   const named = want && maps.find(m => m.includes(want));
   if (named) return named;
   const own = String(setup.mapFile || '').toUpperCase();
-  if (LAND_MAPS.includes(own)) return own;
+  if (maps.includes(own)) return own;
   const seed = Number.isFinite(setup.seed) ? setup.seed : Math.random() * 4294967296;
   const near = landMapNear(map);
   return maps.includes(near) ? near : maps[(Math.imul(seed, 2654435761) >>> 0) % maps.length];
@@ -211,9 +233,31 @@ export function makeLand(map, opts = {}) {
     salt = [...String(map.file || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7) / 10,
     beyond = city ? null : landBeyond(map, { n, K, KZ, base, halfX, halfY, water: wetAt, height: (x, y) => (sample((x / K + cx) / SRC_CELL, (y / K + cy) / SRC_CELL) - base) * KZ, cell: (gx, gy) => Math.round(mir(gy)) * n + Math.round(mir(gx)) }, sample, salt),
     mixOf = (x, y, far) => ease(clamp((far + 330 * noise(x / 700, y / 700) * clamp(far / 330, 0, 1)) / BEYOND.blend, 0, 1));
+  // Low hills over a map that is flat but for its edges (`rolls`: { high, but: the grounds that stay as they are }).
+  let still = null;
+  const rolling = (x, y) => {
+    if (!still) {
+      // (how much of the ground about each cell is one of those)
+      still = Float32Array.from(t.layerIndex, k => (O.rolls.but.test(t.layers[k]?.texture || '') ? 1 : 0));
+      for (const step of [1, n, 1, n]) {
+        const from = still.slice(),
+          R = 7;
+        for (let k = 0; k < n * n; k++) {
+          const at = step === 1 ? k % n : (k / n) | 0;
+          let s = 0;
+          for (let d = -R; d <= R; d++) s += from[k + (clamp(at + d, 0, n - 1) - at) * step];
+          still[k] = s / (2 * R + 1);
+        }
+      }
+    }
+    const free = 1 - Math.min(1, sample((x / K + cx) / SRC_CELL, (y / K + cy) / SRC_CELL, still) * 1.6),
+      r = 1 - Math.abs(noise(x / 1500 + 0.3 * noise(x / 700, y / 700 + 5), y / 1100 + 23));
+    return free * O.rolls.high * (0.62 * ease(clamp((r - 0.45) / 0.55, 0, 1)) + 0.38 * Math.max(0, noise(x / 620 + 9, y / 620)) + 0.05 * noise(x / 170, y / 170));
+  };
   const raw = (x, y) => {
     if (city) return (city.heightAt(x, y, (heights, gx, gy) => sample(gx, gy, heights)) - base) * KZ;
     let z = (sample((x / K + cx) / SRC_CELL, (y / K + cy) / SRC_CELL) - base) * KZ;
+    if (O.rolls) z += rolling(x, y);
     const far = past(x, y);
     if (far > 0) {
       const m = mixOf(x, y, far);
@@ -412,6 +456,38 @@ export function makeLand(map, opts = {}) {
     flats.push({ x, y, r, z });
     if (kept) pads.push({ x, y, r });
   };
+  // Lays a floor under something built: `kind` of ground ('floor' or 'worn': sflandbeyond.js) out to about `out` past its
+  // foot, a box `hu` and `hv` half as long and wide which stands at (x, y) and looks towards `heading`; its edge is ragged.
+  const laid = new Map(),
+    LAID = 400;
+  const RIM = 55;
+  const floor = (x, y, heading, hu, hv, kind, out = 48) => {
+    if (city) return;
+    const p = { x, y, c: Math.cos(heading), s: Math.sin(heading), hu, hv, out, cell: beyond.floors[kind], rim: beyond.floors.worn },
+      r = Math.hypot(hu, hv) + out * 1.6 + RIM * 1.6;
+    for (let i = Math.floor((x - r) / LAID); i <= Math.floor((x + r) / LAID); i++)
+      for (let j = Math.floor((y - r) / LAID); j <= Math.floor((y + r) / LAID); j++) {
+        const key = i * 65536 + j;
+        if (!laid.has(key)) laid.set(key, []);
+        laid.get(key).push(p);
+      }
+  };
+  // (what is concrete or a street already is a floor)
+  const paintAt = (x, y) => {
+    const own = cellAt(x, y);
+    if (beyond?.made(own)) return own;
+    let to = own;
+    for (const p of laid.get(Math.floor(x / LAID) * 65536 + Math.floor(y / LAID)) || []) {
+      const dx = x - p.x,
+        dy = y - p.y,
+        d = Math.hypot(Math.max(0, Math.abs(dx * p.c + dy * p.s) - p.hu), Math.max(0, Math.abs(dy * p.c - dx * p.s) - p.hv));
+      const uneven = 1.05 + 0.38 * noise(x / 95 + 13, y / 95) + 0.24 * noise(x / 37, y / 37 + 6);
+      if (d <= p.out * uneven) return p.cell;
+      // (the ground about a floor is trodden bare)
+      if (d <= p.out * uneven + RIM * (1 + 0.6 * noise(x / 60, y / 60 + 21))) to = p.rim;
+    }
+    return to;
+  };
   const pooled = (T, x, y) => {
     const gx = clamp((x + outX) / FC, 0, fnx - 1.001),
       gy = clamp((y + outY) / FC, 0, fny - 1.001),
@@ -584,6 +660,9 @@ export function makeLand(map, opts = {}) {
     domeHit,
     level,
     levelled,
+    floor,
+    // whether a floor was laid there, where nothing grows
+    paved: (x, y) => !city && laid.size > 0 && !beyond.made(cellAt(x, y)) && paintAt(x, y) === beyond.floors.floor,
     pads,
     // whether the ground, or anything on it, may be within `room` of (x, y, z)
     near: (x, y, z, room) => nearGround(x, y, z, room) || !!land.things?.near(x, y, z, room) || nearDome(x, y, z, room),
@@ -592,13 +671,48 @@ export function makeLand(map, opts = {}) {
     beyond,
     isBeyond,
     objects: map.objects,
-    grid: { axisX: X.axis, axisY: Y.axis, nx, ny, h, shore, cellAt }
+    grid: { axisX: X.axis, axisY: Y.axis, nx, ny, h, shore, cellAt: city ? cellAt : paintAt }
   });
   return land;
 }
 
 // A haze darker than this is black.
 const BLACK = 0.14;
+
+// Humanity's Retaliation's land maps have no sky, only a black one, and next to no light of a sun: its land battles are
+// seen from above. Each has here one of the game's own skies, where its sun is (degrees round and up), and its colours. `ground`: how its
+// ground is made, where not as the others' (LAND; a canyon with low walls and a flat floor gives nothing to fly by).
+const AIR = {
+  // (its own weather is rain without end)
+  '_MP_LAND_AIRBASE.TED': { sky: 'Day_Storm_Sky', sun: [205, 38], light: [0.42, 0.43, 0.42], fill: [0.17, 0.2, 0.22], ambient: [0.13, 0.15, 0.17], haze: [0.6, 0.66, 0.7] },
+  'MP_LAND_TSAVO_HIGHWAY.TED': { sky: 'Day_Blue_Sky', sun: [40, 36], light: [0.72, 0.62, 0.47], fill: [0.16, 0.19, 0.23], ambient: [0.1, 0.1, 0.12], haze: [0.78, 0.8, 0.8], ground: { height: 3.4, rolls: { high: 210, but: /asphalt/i } } },
+  'GC_FAR_ISLE_LAND.TED': { sky: 'Day_Clear_Sky', sun: [130, 44], light: [0.72, 0.68, 0.57], fill: [0.15, 0.2, 0.24], ambient: [0.1, 0.11, 0.13], haze: [0.72, 0.83, 0.9] }
+};
+// (and some of their ground is painted black, or has no picture at all, or a black shade laid over it)
+function lit(terrain) {
+  const { layers, shade, layerIndex } = terrain,
+    plain = layers[0];
+  return {
+    ...terrain,
+    layers: layers.map((l, k) => (!l.texture ? (!layerIndex.includes(k) ? l : { ...l, texture: plain.texture, bump: plain.bump, tile: plain.tile, diffuse: [0.75, 0.75, 0.75] }) : Math.max(...l.diffuse) < 0.05 ? { ...l, diffuse: [0.75, 0.75, 0.75] } : l)),
+    shade: shade.map(s => Math.max(s, 150))
+  };
+}
+function airOf(env, { sky, sun, light, fill, ambient, haze }) {
+  const type = db.type(sky);
+  if (!type || env.landSkies?.length) return env;
+  const [a, b] = sun.map(d => (d * Math.PI) / 180),
+    way = (yaw, up) => [Math.cos(up) * Math.cos(yaw), Math.cos(up) * Math.sin(yaw), Math.sin(up)];
+  return {
+    ...env,
+    landSkies: [type],
+    // (its picture of the sun is ahead of it, level)
+    skyAngles: { ...env.skyAngles, [type.name.toUpperCase()]: [sun[1], sun[0] - 90] },
+    lights: env.lights.map((l, k) => ({ ...l, color: k ? fill : light, intensity: k ? 0.5 : 0.7, dir: k ? way(a + (k === 1 ? 2 : 4), -0.2) : way(a, b) })),
+    ambient,
+    fog: { ...env.fog, on: true, color: haze }
+  };
+}
 
 // Lays the ground of land map `file` under the battle whose map is `map` (which may be that land map itself), and which
 // keeps nothing of its own: the battle is fought over the ground, in the land map's light and at its place.
@@ -607,8 +721,9 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
   startEnvironment(src);
   const name = LAND_NAMES[file.toUpperCase()];
   if (name) {
-    src.planet = name;
-    src.textId = 'SF_LAND_' + name.toUpperCase();
+    src.planet = landPlanet(name, src.planet);
+    src.textId = landTextOf(name);
+    db.text.set(src.textId, name);
   }
   // (its time of day is any of its own, as in the land game; `?dssky=noon` asks for one by name)
   const sky = globalThis.location && new URLSearchParams(location.search).get('dssky'),
@@ -630,7 +745,15 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
         break;
       }
   }
-  const land = (map.sfLand = makeLand(src, cityOf(file) || {}));
+  const air = AIR[file.toUpperCase()];
+  if (air && src.environment) {
+    src.terrain = lit(src.terrain);
+    src.environment = airOf(src.environment, air);
+    if (src.environments?.length) src.environments = src.environments.map((e, i) => (i === (src.activeEnvironment || 0) ? src.environment : e));
+  }
+  sow(src, file);
+  // (`groves`: its trees and bushes are whole groves in one piece, which hang over a slope and reach into what stands by them)
+  const land = (map.sfLand = makeLand(src, cityOf(file) || (air ? { groves: true, ...air.ground } : {})));
   map.objects = [];
   map.terrain = null;
   map.planet = src.planet;

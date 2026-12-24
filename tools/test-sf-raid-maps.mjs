@@ -19,7 +19,7 @@ const MEANT = {
   2794270450: REMAKE, // Clone Wars Holdout Factions
   2712013423: BASE, // Battlefront Commander: GCW
   1397421866: BASE, // Awakening of the Rebellion
-  1886416517: [], // Humanity's Retaliation: no base of its own yet
+  1886416517: ['_MP_LAND_AIRBASE.TED', 'MP_LAND_TSAVO_HIGHWAY.TED', 'GC_FAR_ISLE_LAND.TED'], // Humanity's Retaliation: its own only
   1129810972: [...BASE, ...['UMBARA', 'CHRISTOPHSIS', 'RHEN_VAR', 'BOZ_PITY'].map(n => `_LAND_PLANET_${n}_02.TED`)] // Republic at War
 };
 

@@ -142,7 +142,7 @@ for (const file of MAPS)
     for (const t of land.things.list) {
       if (!t.shape || !footOf(t.shape).at.length) continue;
       const { gap } = fitOf(land, t.shape, t.m);
-      assert.ok(gap < (base.has(t.x + ' ' + t.y) ? 2.5 : 9), `${file}: ${t.type.name} hangs ${gap.toFixed(1)} over the ground at ${t.x | 0}, ${t.y | 0}`);
+      assert.ok(gap < (base.has(t.x + ' ' + t.y) ? 2.5 : 1), `${file}: ${t.type.name} hangs ${gap.toFixed(1)} over the ground at ${t.x | 0}, ${t.y | 0}`);
     }
     for (const s of land.standing) {
       const k = s.type.num('Scale_Factor', 1),
