@@ -279,15 +279,18 @@ const isBuilt = o => o.loose && o.own && !o.grows && !(o.long > 1) && !PLANT.tes
 // round them.
 const CROWN = /canopy/i;
 const isWhole = o => TREE.test(o.name) && !CROWN.test(o.name) && !/cluster/i.test(o.name);
-// Makes crown `o` a tree of the kind of `tree`, if its trunk goes through none of `built` and is not beside another's
-// (`stems`: those about it), nor the wood there thick enough.
-function wholeAt(land, o, { type, name, scale }, built, stems) {
-  if (built.some(b => Math.hypot(b.x - o.x, b.y - o.y) < b.r)) return;
+// Makes crown `o` a tree of the kind of one that grows about it (`whole`: all those of the map), if its trunk goes through
+// none of `built` and is not beside another's (`stems`: those about it), nor the wood there thick enough: a crown that stays
+// fills its place, and in a wood of nothing but crowns they are the trees.
+function wholeAt(land, o, i, whole, built, stems) {
+  const like = whole.filter(q => Math.hypot(q.x - o.x, q.y - o.y) < 640);
+  if (!like.length || built.some(b => Math.hypot(b.x - o.x, b.y - o.y) < b.r)) return;
   let n = 0;
   for (const q of stems) {
     const d = q === o || q.gone ? 1e9 : Math.hypot(q.x - o.x, q.y - o.y);
-    if (d < 22 || (d < (CROWN.test(q.name) ? 200 : 150) && ++n > 2)) return;
+    if (d < (CROWN.test(q.name) ? 150 : 22) || (d < 150 && ++n > 2)) return;
   }
+  const { type, name, scale } = like[(i * 7) % like.length];
   Object.assign(o, { type, name, scale, rot: [0, 0, o.rot[2]], gone: false, z: land.heightAt(o.x, o.y), map: null });
 }
 function crownsIn(land, all, built, far = false) {
@@ -315,7 +318,7 @@ function crownsIn(land, all, built, far = false) {
   }
   // (a whole tree stands where each was, or the woods would thin out: solid near by, as the crown was)
   const whole = all.filter(o => !!o.far === far && !o.gone && isWhole(o));
-  if (whole.length) crowns.forEach((o, i) => o.gone && wholeAt(land, o, whole[(i * 7) % whole.length], built, [-1, 0, 1].flatMap(a => [-1, 0, 1].flatMap(b => at.get(key(o.x + a * SIDE, o.y + b * SIDE)) || []))));
+  crowns.forEach((o, i) => o.gone && wholeAt(land, o, i, whole, built, [-1, 0, 1].flatMap(a => [-1, 0, 1].flatMap(b => at.get(key(o.x + a * SIDE, o.y + b * SIDE)) || []))));
   // (then those far off: near by, where they are solid, none goes for want of one of them)
   all = all.filter(o => !o.gone);
   return far ? all : crownsIn(land, all, built, true);
