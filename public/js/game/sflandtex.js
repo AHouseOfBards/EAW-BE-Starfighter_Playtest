@@ -22,6 +22,8 @@ const SLOTS = 64;
 // How wide each of DETAILS lies (units; the twin has these numbers of its own).
 export const WIDE = [46, 27, 21, 44];
 
+const clamp = THREE.MathUtils.clamp;
+
 // ---- workers
 
 const crew = { list: null, waiting: new Map(), id: 0, busy: [], broken: false };
@@ -46,7 +48,7 @@ export function work(what, job) {
   if (crew.broken || typeof Worker === 'undefined') return alone(what, job);
   try {
     if (!crew.list) {
-      const many = Math.max(1, Math.min(6, (globalThis.navigator?.hardwareConcurrency || 4) - 3));
+      const many = Math.max(2, Math.min(6, (globalThis.navigator?.hardwareConcurrency || 4) - 2));
       crew.list = Array.from({ length: many }, () => {
         const w = new Worker(new URL('./sflandtexwork.js', import.meta.url), { type: 'module' });
         w.jobs = 0;
@@ -181,8 +183,8 @@ const FRAG = `
     b = b * 2.0 - 1.0;
     int kind = int(matSpecular[i].w);
     float r = 1.0 / (length(U) * WIDE[kind]), dots = min(dot(gx, gx), dot(gy, gy)) * r * r * ${(PICTURE.detail ** 2).toFixed(1)};
-    if (detail > 0.5 && dots < 48.0) {
-      vec4 f = (fineOf(kind, at * r, gx * r, gy * r) * 2.0 - 1.0) * (1.0 - smoothstep(6.0, 48.0, dots));
+    if (detail > 0.5 && dots < 32.0) {
+      vec4 f = (fineOf(kind, at * r, gx * r, gy * r) * 2.0 - 1.0) * (1.0 - smoothstep(4.0, 32.0, dots));
       // (and finer again for ground right under the craft)
       if (dots < 0.4) f += (fineOf(kind, at.yx * r * 4.3, gx.yx * r * 4.3, gy.yx * r * 4.3).grba * 2.0 - 1.0) * (0.8 - 2.0 * dots);
       f *= fract(matSpecular[i].w) * (0.3 + 0.7 * vShade.z);
@@ -229,7 +231,7 @@ const FRAG = `
   }`;
 
 // A set of pictures of one size, one over the other, from the workers' blocks; null for one that has none.
-function stackOf(made, size, flat) {
+function stackOf(made, size, flat, sharp) {
   const levels = Math.log2(size) + 1,
     mips = [];
   for (let k = 0; k < levels; k++) {
@@ -246,7 +248,7 @@ function stackOf(made, size, flat) {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = 8;
+  tex.anisotropy = sharp;
   tex.colorSpace = THREE.NoColorSpace;
   tex.needsUpdate = true;
   return tex;
@@ -272,8 +274,8 @@ export function sizeFor(files, { least, most }) {
   return Math.max(256, (files.length > 24 ? Math.min(size, 1024) : size) >> (gfx.texMip | 0));
 }
 
-// The material of the ground of terrain `t`: { material, slot (which of its places each layer has), tick, ready (once its
-// pictures are in), free }.
+// The material of the ground of terrain `t`: { material, plain (the same, for the water's mirror), slot (which of its
+// places each layer has), tick, ready (once its pictures are in), free }.
 export function landGround(t) {
   const used = [...new Set(t.layerIndex)].filter(i => t.layers[i]?.texture).sort((a, b) => a - b).slice(0, SLOTS),
     slot = new Map(used.map((i, k) => [i, k])),
@@ -324,11 +326,14 @@ export function landGround(t) {
       ...{ sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, shadowTexel }
     }
   });
+  // (as the water mirrors it: without the fine detail, which costs as much there and is not seen in ripples)
+  const plain = material.clone();
+  plain.uniforms = { ...material.uniforms, detail: { value: 0 } };
   lighting.cloudMap.value = clouds;
   lighting.cloudAt.value.copy(cloudAt);
   const mine = [],
     U = material.uniforms;
-  const pictures = async (list, range, flat, field) => {
+  const pictures = async (list, range, flat, field, sharp) => {
     const files = await Promise.all(list.map(n => (n ? loadDDS(n) : null))),
       size = sizeFor(files, range),
       made = await Promise.all(
@@ -337,16 +342,17 @@ export function landGround(t) {
           return job?.mips.length ? work('picture', { ...job, size }) : null;
         })
       );
-    mine.push((U[field].value = stackOf(made, size, blockOf(flat))));
+    mine.push((U[field].value = stackOf(made, size, blockOf(flat), sharp)));
     return { files, made };
   };
   const ready = Promise.all([
-    pictures(names[0], PICTURE, [128, 128, 128, 0], 'map').then(({ files, made }) => {
+    pictures(names[0], PICTURE, [128, 128, 128, 0], 'map', 8).then(({ files, made }) => {
       used.forEach((i, k) => {
         const p = planeU[k].w,
           look = lookOf(t.layers[i], made[p]?.mean);
         matDiffuse[k].w = look.broken ? 1 : 0;
-        matSpecular[k].w = look.detail + Math.min(0.99, look.much);
+        // (a picture that is fine enough itself needs less put to it)
+        matSpecular[k].w = look.detail + Math.min(0.99, look.much * (512 / clamp(files[p]?.width || 0, 512, 2048)) ** 0.5);
         const mips = files[p]?.mipmaps;
         if (made[p] && files[p].compressed && mips[mips.length - 1].width > 512) {
           const s = Math.min(1, BRIGHT / Math.max(...made[p].mean, 1));
@@ -354,7 +360,7 @@ export function landGround(t) {
         }
       });
     }),
-    pictures(names[1], { least: 512, most: PICTURE.bump }, [128, 128, 255, 255], 'bump'),
+    pictures(names[1], { least: 512, most: PICTURE.bump }, [128, 128, 255, 255], 'bump', 2),
     ...DETAILS.map(async (name, k) => {
       const made = await fineOf(name);
       if (!made) return;
@@ -363,7 +369,7 @@ export function landGround(t) {
       tex.minFilter = THREE.LinearMipmapLinearFilter;
       tex.magFilter = THREE.LinearFilter;
       tex.generateMipmaps = true;
-      tex.anisotropy = 4;
+      tex.anisotropy = 2;
       tex.needsUpdate = true;
       mine.push((U['fine' + 'ABCD'[k]].value = tex));
     })
@@ -371,6 +377,7 @@ export function landGround(t) {
   const drift = C.drift || [0, 0, 0];
   return {
     material,
+    plain,
     slot,
     ready,
     tick(dt) {
@@ -383,6 +390,7 @@ export function landGround(t) {
     free() {
       for (const x of mine) x.dispose();
       material.dispose();
+      plain.dispose();
     }
   };
 }

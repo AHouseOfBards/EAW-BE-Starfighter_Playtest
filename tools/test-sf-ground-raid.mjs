@@ -40,7 +40,7 @@ const { landModelName } = await import('../public/js/game/land.js');
 const { RAID, layRaid, tendBase } = await import('../public/js/game/sflandraid.js');
 const { landStep } = await import('../public/js/game/sflandhit.js');
 const { coverHit } = await import('../public/js/game/sfordnance.js');
-const { pictureOf } = await import('../public/js/game/sflandtexwork.js');
+const { pictureOf, leafOf, detailOf, DETAILS } = await import('../public/js/game/sflandtexwork.js');
 const { encodeDXT } = await import('../public/js/ddsmips.js');
 const { decodeDXT } = await import('../public/js/ddsdecode.js');
 const { GUN, tipOf } = await import('../public/js/game/sflandguns.js');
@@ -64,6 +64,34 @@ assert.equal(MAPS.length, 6, 'every map of the base game');
     for (const k of [0, n]) decodeDXT(made[k], Math.max(4, size >> k), Math.max(4, size >> k), 5).slice(0, 3).forEach((v, c) => assert.ok(Math.abs(v - rgba[c]) < 9, 'in its own colour'));
     mean.forEach((v, c) => assert.ok(Math.abs(v - rgba[c]) < 9));
   }
+}
+
+// a plant keeps as much of itself in every smaller copy as it has near by, and no edge has the colour hidden beside it
+{
+  const w = 64,
+    rgba = new Uint8Array(w * w * 4);
+  for (let i = 0; i < w * w; i++) rgba.set((i % w) % 6 < 2 && ((i / w) | 0) % 5 < 3 ? [30, 120, 20, 255] : [255, 255, 255, 0], i * 4);
+  const { mips } = leafOf({ mips: [{ data: rgba, width: w, height: w }], kind: 0, cut: 0.5, most: 1024 }),
+    seen = mips.slice(0, 5).map(m => {
+      const px = decodeDXT(m.data, m.width, m.height, 5);
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        assert.ok(px[i] < 60, 'no white beside a leaf');
+        if (px[i + 3] > 127) n++;
+      }
+      return n / (px.length / 4);
+    });
+  assert.equal(mips[0].width, 256, 'a small one is enlarged');
+  for (const n of seen) assert.ok(Math.abs(n - seen[0]) < 0.12, 'as much of it in each: ' + seen);
+}
+
+// the ground's fine detail neither lightens nor darkens it, and is the same for every player
+for (const name of DETAILS) {
+  const { data } = detailOf({ name, n: 64 }),
+    sum = [0, 0, 0, 0];
+  data.forEach((v, i) => (sum[i & 3] += v));
+  sum.forEach(v => assert.ok(Math.abs(v / 4096 - 128) < 3, name));
+  assert.deepEqual(detailOf({ name, n: 64 }).data, data);
 }
 
 const STEP = 1 / 30,

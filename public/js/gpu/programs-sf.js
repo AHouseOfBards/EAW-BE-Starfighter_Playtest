@@ -309,7 +309,7 @@ fn sunlit(wp: vec3f) -> f32 {
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let t = textureSample(mapT, mapS, v.vUv);
-  let a = clamp((t.a - 0.35) / max(fwidth(t.a) * 1.4, 0.05) + 0.5, 0.0, 1.0) * smoothstep(0.0, 0.25, v.vUp);
+  let a = t.a * smoothstep(0.0, 0.25, v.vUp);
   if (a < 0.2) { discard; }
   let far = distance(P.cameraPosition, v.vWorld);
   let own = t.rgb * D.bright * min(dot(v.vGround.rgb, vec3f(0.299, 0.587, 0.114)), 0.62);
@@ -430,8 +430,8 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   b = b * 2.0 - 1.0;
   let kind = clamp(i32(G.matSpecular[i].w), 0, 3);
   let r = 1.0 / (length(U) * WIDE[kind]); let dots = min(dot(gx, gx), dot(gy, gy)) * r * r * 262144.0;
-  if (G.detail > 0.5 && dots < 48.0) {
-    var f = (fineOf(kind, at * r, gx * r, gy * r) * 2.0 - 1.0) * (1.0 - smoothstep(6.0, 48.0, dots));
+  if (G.detail > 0.5 && dots < 32.0) {
+    var f = (fineOf(kind, at * r, gx * r, gy * r) * 2.0 - 1.0) * (1.0 - smoothstep(4.0, 32.0, dots));
     if (dots < 0.4) { f += (fineOf(kind, at.yx * r * 4.3, gx.yx * r * 4.3, gy.yx * r * 4.3).grba * 2.0 - 1.0) * (0.8 - 2.0 * dots); }
     f *= fract(G.matSpecular[i].w) * (0.3 + 0.7 * thick);
     t = vec4f(t.rgb * (1.0 + f.b * 0.5), t.a); b = vec3f(b.xy + f.rg * 0.6, b.z);

@@ -47,7 +47,8 @@ export class Leaves {
     tex.wrapT = map.wrapT;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
-    tex.anisotropy = 8;
+    // (more is not seen on something this ragged, and cost as much as all the rest here)
+    tex.anisotropy = 2;
     tex.colorSpace = THREE.NoColorSpace;
     tex.needsUpdate = true;
     this.made.push(tex);

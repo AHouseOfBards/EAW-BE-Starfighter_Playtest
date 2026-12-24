@@ -523,11 +523,13 @@ export async function layLandView(renderer, world) {
         eyeOf.position.z = z;
         eyeOf.updateMatrixWorld();
         r.clearDepth();
+        for (const m of ground.children) m.material = look.plain;
         renderer.scene.children = [root, ...craft.map(u => u.obj).filter(o => o.parent === renderer.scene)];
         try {
           r.render(renderer.scene, eyeOf);
         } finally {
           renderer.scene.children = all;
+          for (const m of ground.children) m.material = material;
         }
       });
     }

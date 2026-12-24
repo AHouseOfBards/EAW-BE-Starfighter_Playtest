@@ -2,7 +2,6 @@
 // ones, making the smaller copies a file lacks, and the ground's fine detail, which is made here from numbers. Nothing of
 // three.js or the page: a worker of its own runs it, or the page itself where there are none.
 import { decodeDXT } from '../ddsdecode.js';
-import { encodeDXT } from '../ddsmips.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v),
   ss = (a, b, v) => {
@@ -43,14 +42,19 @@ export function doubled(src, w, h, wrap = true, pull = 1.5) {
     out = new Float32Array(W * H * 4);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
-      const p = [-2, -1, 0, 1, 2].map(k => (y * w + at(x + k, w)) * 4),
+      const p = y * w,
+        p0 = (p + at(x - 2, w)) * 4,
+        p1 = (p + at(x - 1, w)) * 4,
+        p2 = (p + x) * 4,
+        p3 = (p + at(x + 1, w)) * 4,
+        p4 = (p + at(x + 2, w)) * 4,
         o = (y * W + x * 2) * 4;
       for (let c = 0; c < 4; c++) {
-        const l = src[p[1] + c],
-          m = src[p[2] + c],
-          r = src[p[3] + c];
-        wide[o + c] = D * src[p[0] + c] + C * l + B * m + A * r;
-        wide[o + 4 + c] = A * l + B * m + C * r + D * src[p[4] + c];
+        const l = src[p1 + c],
+          m = src[p2 + c],
+          r = src[p3 + c];
+        wide[o + c] = D * src[p0 + c] + C * l + B * m + A * r;
+        wide[o + 4 + c] = A * l + B * m + C * r + D * src[p4 + c];
       }
     }
   const row = W * 4;
@@ -64,31 +68,47 @@ export function doubled(src, w, h, wrap = true, pull = 1.5) {
       out[o + row] = A * l + B * c + C * r + D * wide[e + i];
     }
   }
-  const done = new Uint8ClampedArray(W * H * 4);
+  const done = new Uint8Array(W * H * 4);
   for (let y = 0; y < h; y++) {
     const u = at(y - 1, h) * w * 4,
       d = at(y + 1, h) * w * 4,
       m = y * w * 4;
     for (let x = 0; x < w; x++) {
-      const l = at(x - 1, w) * 4,
-        r = at(x + 1, w) * 4,
+      const l = m + at(x - 1, w) * 4,
+        r = m + at(x + 1, w) * 4,
         s = x * 4,
         o = (y * 2 * W + x * 2) * 4;
       for (let c = 0; c < 4; c++) {
         const v = src[m + s + c],
           n1 = src[u + s + c],
           n2 = src[d + s + c],
-          n3 = src[m + l + c],
-          n4 = src[m + r + c],
-          lo = Math.min(v, n1, n2, n3, n4),
-          hi = Math.max(v, n1, n2, n3, n4),
+          n3 = src[l + c],
+          n4 = src[r + c],
           q = o + c,
-          off = (v - (out[q] + out[q + 4] + out[q + row] + out[q + row + 4]) / 4) * pull;
-        for (const k of [q, q + 4, q + row, q + row + 4]) done[k] = clamp(out[k] + off, lo, hi);
+          q2 = q + row,
+          off = (v - (out[q] + out[q + 4] + out[q2] + out[q2 + 4]) / 4) * pull + 0.5;
+        let lo = v,
+          hi = v;
+        if (n1 < lo) lo = n1;
+        else if (n1 > hi) hi = n1;
+        if (n2 < lo) lo = n2;
+        else if (n2 > hi) hi = n2;
+        if (n3 < lo) lo = n3;
+        else if (n3 > hi) hi = n3;
+        if (n4 < lo) lo = n4;
+        else if (n4 > hi) hi = n4;
+        let e = out[q] + off;
+        done[q] = e < lo ? lo : e > hi ? hi : e;
+        e = out[q + 4] + off;
+        done[q + 4] = e < lo ? lo : e > hi ? hi : e;
+        e = out[q2] + off;
+        done[q2] = e < lo ? lo : e > hi ? hi : e;
+        e = out[q2 + 4] + off;
+        done[q2 + 4] = e < lo ? lo : e > hi ? hi : e;
       }
     }
   }
-  return new Uint8Array(done.buffer);
+  return done;
 }
 
 // `src` at any size, for one that is not a power of two across.
@@ -104,6 +124,128 @@ function stretched(src, w, h, W, H) {
         fy = v - j,
         p = (a, b) => (((b + h) % h) * w + ((a + w) % w)) * 4;
       for (let c = 0; c < 4; c++) out[(y * W + x) * 4 + c] = (src[p(i, j) + c] * (1 - fx) + src[p(i + 1, j) + c] * fx) * (1 - fy) + (src[p(i, j + 1) + c] * (1 - fx) + src[p(i + 1, j + 1) + c] * fx) * fy;
+    }
+  return out;
+}
+
+// `rgba` as DXT5 blocks. The page has one for all kinds (ddsmips.js); this one is many times as quick, which counts when a
+// battle waits for a hundred pictures. Each block's colours lie on the line that runs through most of them.
+export function blocksOf(rgba, W, H) {
+  const bw = Math.max(1, (W + 3) >> 2),
+    bh = Math.max(1, (H + 3) >> 2),
+    out = new Uint8Array(bw * bh * 16),
+    R = new Float32Array(16),
+    G = new Float32Array(16),
+    Q = new Float32Array(16),
+    A = new Uint8Array(16);
+  let p = 0;
+  for (let by = 0; by < bh; by++)
+    for (let bx = 0; bx < bw; bx++, p += 16) {
+      let mr = 0,
+        mg = 0,
+        mb = 0,
+        lo = 255,
+        hi = 0;
+      for (let i = 0; i < 16; i++) {
+        const x = Math.min(W - 1, bx * 4 + (i & 3)),
+          o = (Math.min(H - 1, by * 4 + (i >> 2)) * W + x) * 4,
+          a = rgba[o + 3];
+        mr += R[i] = rgba[o];
+        mg += G[i] = rgba[o + 1];
+        mb += Q[i] = rgba[o + 2];
+        A[i] = a;
+        if (a < lo) lo = a;
+        if (a > hi) hi = a;
+      }
+      out[p] = hi;
+      out[p + 1] = lo;
+      if (hi > lo) {
+        const step = 7 / (hi - lo);
+        for (let half = 0; half < 2; half++) {
+          let bits = 0;
+          for (let i = 0; i < 8; i++) {
+            const k = ((A[half * 8 + i] - lo) * step + 0.5) | 0;
+            bits |= (k === 7 ? 0 : k === 0 ? 1 : 8 - k) << (3 * i);
+          }
+          out[p + 2 + half * 3] = bits;
+          out[p + 3 + half * 3] = bits >> 8;
+          out[p + 4 + half * 3] = bits >> 16;
+        }
+      }
+      mr /= 16;
+      mg /= 16;
+      mb /= 16;
+      let xx = 0,
+        xy = 0,
+        xz = 0,
+        yy = 0,
+        yz = 0,
+        zz = 0;
+      for (let i = 0; i < 16; i++) {
+        const r = (R[i] -= mr),
+          g = (G[i] -= mg),
+          b = (Q[i] -= mb);
+        xx += r * r;
+        xy += r * g;
+        xz += r * b;
+        yy += g * g;
+        yz += g * b;
+        zz += b * b;
+      }
+      let vr = 1,
+        vg = 1,
+        vb = 1;
+      for (let k = 0; k < 4; k++) {
+        const r = xx * vr + xy * vg + xz * vb,
+          g = xy * vr + yy * vg + yz * vb,
+          b = xz * vr + yz * vg + zz * vb,
+          m = Math.max(Math.abs(r), Math.abs(g), Math.abs(b));
+        if (m < 1e-6) break;
+        vr = r / m;
+        vg = g / m;
+        vb = b / m;
+      }
+      const l = 1 / Math.sqrt(vr * vr + vg * vg + vb * vb);
+      vr *= l;
+      vg *= l;
+      vb *= l;
+      let s0 = 1e9,
+        s1 = -1e9;
+      for (let i = 0; i < 16; i++) {
+        const t = R[i] * vr + G[i] * vg + Q[i] * vb;
+        if (t < s0) s0 = t;
+        if (t > s1) s1 = t;
+      }
+      const pack = t => (Math.round((clamp(mr + vr * t, 0, 255) * 31) / 255) << 11) | (Math.round((clamp(mg + vg * t, 0, 255) * 63) / 255) << 5) | Math.round((clamp(mb + vb * t, 0, 255) * 31) / 255);
+      let a = pack(s1),
+        b = pack(s0);
+      if (a < b) [a, b] = [b, a];
+      out[p + 8] = a;
+      out[p + 9] = a >> 8;
+      out[p + 10] = b;
+      out[p + 11] = b >> 8;
+      if (a === b) continue;
+      const r0 = ((a >> 11) * 255) / 31,
+        g0 = (((a >> 5) & 63) * 255) / 63,
+        b0 = ((a & 31) * 255) / 31;
+      let dr = ((b >> 11) * 255) / 31 - r0,
+        dg = (((b >> 5) & 63) * 255) / 63 - g0,
+        db = ((b & 31) * 255) / 31 - b0;
+      const f = 3 / (dr * dr + dg * dg + db * db);
+      dr *= f;
+      dg *= f;
+      db *= f;
+      const from = (mr - r0) * dr + (mg - g0) * dg + (mb - b0) * db + 0.5;
+      let bits = 0;
+      for (let i = 0; i < 16; i++) {
+        const t = R[i] * dr + G[i] * dg + Q[i] * db + from;
+        // (first end, second end, then the two between)
+        bits |= (t < 1 ? 0 : t < 2 ? 2 : t < 3 ? 3 : 1) << (2 * i);
+      }
+      out[p + 12] = bits;
+      out[p + 13] = bits >> 8;
+      out[p + 14] = bits >> 16;
+      out[p + 15] = bits >> 24;
     }
   return out;
 }
@@ -153,7 +295,7 @@ export function pictureOf({ mips, kind, size }) {
     for (; W < size; W *= 2) rgba = doubled(rgba, W, W);
   }
   for (; rgba; w >>= 1) {
-    out.push(encodeDXT(rgba, w, w, 5));
+    out.push(blocksOf(rgba, w, w));
     if (w === 1) break;
     rgba = halved(rgba, w, w);
   }
@@ -164,19 +306,37 @@ export function pictureOf({ mips, kind, size }) {
 
 // Smooth noise that repeats every `n` cells, -1 to 1.
 function noiseOf(seed) {
-  const T = new Float32Array(65536);
+  const T = new Float32Array(65536),
+    grids = [];
   let s = seed;
   for (let i = 0; i < T.length; i++) {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
     T[i] = s / 2147483648 - 1;
   }
   const at = (x, y, n, m = n) => T[((((y % m) + m) % m) * 251 + (((x % n) + n) % n) * 7 + n * 13) & 65535];
+  // (the corners of all its cells, with one row and column more, so that the last cell needs no looking round)
+  const gridOf = n => {
+    let G = grids[n];
+    if (!G) {
+      G = grids[n] = new Float32Array((n + 1) * (n + 1));
+      for (let y = 0; y <= n; y++) for (let x = 0; x <= n; x++) G[y * (n + 1) + x] = at(x, y, n);
+    }
+    return G;
+  };
   const f = (x, y, n) => {
-    const i = Math.floor(x),
-      j = Math.floor(y),
-      u = ss(0, 1, x - i),
-      v = ss(0, 1, y - j);
-    return (at(i, j, n) * (1 - u) + at(i + 1, j, n) * u) * (1 - v) + (at(i, j + 1, n) * (1 - u) + at(i + 1, j + 1, n) * u) * v;
+    const G = gridOf(n);
+    x -= Math.floor(x / n) * n;
+    y -= Math.floor(y / n) * n;
+    const i = x | 0,
+      j = y | 0,
+      p = j * (n + 1) + i;
+    let u = x - i,
+      v = y - j;
+    u *= u * (3 - 2 * u);
+    v *= v * (3 - 2 * v);
+    const a = G[p] + (G[p + 1] - G[p]) * u,
+      b = G[p + n + 1] + (G[p + n + 2] - G[p + n + 1]) * u;
+    return a + (b - a) * v;
   };
   // (its layers, each twice as fine as the last)
   f.many = (x, y, n, times, keep = 0.5) => {
@@ -189,44 +349,65 @@ function noiseOf(seed) {
     }
     return v / all;
   };
-  f.at = at;
+  // (a point somewhere in each of `n` by `m` cells: the way to it, and which it is)
+  f.cells = (n, m = n) => {
+    const C = new Float32Array(n * m * 3);
+    for (let y = 0, o = 0; y < m; y++)
+      for (let x = 0; x < n; x++) {
+        C[o++] = 0.5 + 0.42 * at(x, y, n, m);
+        C[o++] = 0.5 + 0.42 * at(x + 57, y + 31, n, m);
+        C[o++] = at(x + 91, y + 17, n, m);
+      }
+    return C;
+  };
   return f;
 }
-// How far (x, y) of 0 to 1 is from the nearest and second nearest of points strewn one to each of `n` by `m` cells,
-// which it is, and the way to it.
-function stones(noise, x, y, n, m = n) {
+// How far (x, y) of 0 to 1 is from the nearest and second nearest of the points `C` (noise.cells of `n` by `m`),
+// which it is, and the way to it: into `S`, to be read before the next.
+const S = new Float32Array(5);
+function stones(C, n, m, x, y) {
   x *= n;
   y *= m;
   const i = Math.floor(x),
     j = Math.floor(y);
-  let a = 9,
-    b = 9,
+  let a = 81,
+    b = 81,
     id = 0,
     ox = 0,
     oy = 0;
-  for (let q = -1; q <= 1; q++)
+  for (let q = -1; q <= 1; q++) {
+    const row = ((j + q + m) % m) * n;
     for (let p = -1; p <= 1; p++) {
-      const h = noise.at(i + p, j + q, n, m),
-        g = noise.at(i + p + 57, j + q + 31, n, m),
-        dx = i + p + 0.5 + h * 0.42 - x,
-        dy = j + q + 0.5 + g * 0.42 - y,
-        d = Math.sqrt(dx * dx + dy * dy);
+      const c = (row + ((i + p + n) % n)) * 3,
+        dx = i + p + C[c] - x,
+        dy = j + q + C[c + 1] - y,
+        d = dx * dx + dy * dy;
       if (d < a) {
         b = a;
         a = d;
         ox = dx;
         oy = dy;
-        id = noise.at(i + p + 91, j + q + 17, n, m);
+        id = C[c + 2];
       } else if (d < b) b = d;
     }
-  return [a, b, id, ox, oy];
+  }
+  S[0] = Math.sqrt(a);
+  S[1] = Math.sqrt(b);
+  S[2] = id;
+  S[3] = ox;
+  S[4] = oy;
 }
 
 // The kinds of ground there is detail for: each gives `n` by `n` heights and how light each dot is.
 const MAKES = {
   // broken stone: flat faces tilted all ways, large and small, some with a crack beside them, and grit on them
   rock(n, H, L) {
-    const N = noiseOf(11);
+    const N = noiseOf(11),
+      sizes = [
+        [N.cells(6, 12), 6, 1],
+        [N.cells(15, 30), 15, 0.5],
+        [N.cells(38, 76), 38, 0.24]
+      ];
     for (let y = 0, o = 0; y < n; y++)
       for (let x = 0; x < n; x++, o++) {
         const u = x / n,
@@ -236,16 +417,15 @@ const MAKES = {
           grit = N.many(u, v, 60, 3, 0.7);
         let h = 0.16 * grit + 0.5 * N.many(wx, wy, 5, 3),
           l = 0.3 * grit;
-        for (const [m, much] of [
-          [6, 1],
-          [15, 0.5],
-          [38, 0.24]
-        ]) {
+        for (const [C, m, much] of sizes) {
           // (longer one way than the other, as stone breaks)
-          const [a, b, id, dx, dy] = stones(N, wx, wy, m, m * 2),
+          stones(C, m, m * 2, wx, wy);
+          const id = S[2],
+            dx = S[3],
+            dy = S[4],
             tx = Math.sin(id * 40),
             ty = Math.cos(id * 57),
-            split = id > 0.25 ? 1 - ss(0, 0.1, b - a) : 0;
+            split = id > 0.25 ? 1 - ss(0, 0.1, S[1] - S[0]) : 0;
           h += much * (0.9 * (tx * dx + ty * dy) + 0.35 * id - 0.5 * split);
           l += much * (0.3 * id + 0.35 * (ty * dy + tx * dx) - 0.55 * split);
         }
@@ -256,20 +436,25 @@ const MAKES = {
   },
   // sand, earth and gravel: grains, with small stones here and there that lie in them
   grain(n, H, L) {
-    const N = noiseOf(23);
+    const N = noiseOf(23),
+      sizes = [
+        [N.cells(22), 22, 0.62, 0.8],
+        [N.cells(53), 53, 0.42, 0.42]
+      ];
     for (let y = 0, o = 0; y < n; y++)
       for (let x = 0; x < n; x++, o++) {
         const u = x / n,
           v = y / n,
           soft = N.many(u, v, 5, 4),
-          fine = N.many(u, v, 80, 2, 0.8);
+          fine = N.many(u, v, 80, 2, 0.8),
+          sx = u + 0.012 * N(u * 40, v * 40, 40),
+          sy = v + 0.012 * N(u * 40 + 9, v * 40, 40);
         let h = 0.9 * soft + 0.3 * fine,
           l = 0.3 * soft + 0.36 * fine;
-        for (const [m, few, tall] of [
-          [22, 0.62, 0.8],
-          [53, 0.42, 0.42]
-        ]) {
-          const [a, , id] = stones(N, u + 0.012 * N(u * 40, v * 40, 40), v + 0.012 * N(u * 40 + 9, v * 40, 40), m),
+        for (const [C, m, few, tall] of sizes) {
+          stones(C, m, m, sx, sy);
+          const a = S[0],
+            id = S[2],
             r = 0.1 + 0.34 * ((id - few) / (1 - few)) ** 2;
           if (id < few || a > r * 1.5) continue;
           const up = Math.sqrt(Math.max(0, 1 - (a / r) ** 2));
@@ -443,11 +628,21 @@ export function spread(px, w, h, least = 96) {
   return px;
 }
 
+// How many dots of a picture have each alpha.
+function alphasOf(px) {
+  const n = new Uint32Array(256);
+  for (let i = 3; i < px.length; i += 4) n[px[i]]++;
+  return n;
+}
 // How much of a picture passes `cut` (0 to 1) once its alpha is `k` times what it is.
-function passing(px, k, cut) {
-  let n = 0;
-  for (let i = 3; i < px.length; i += 4) if (px[i] * k > cut * 255) n++;
-  return n / (px.length / 4);
+function passing(alphas, k, cut) {
+  let n = 0,
+    all = 0;
+  for (let a = 0; a < 256; a++) {
+    all += alphas[a];
+    if (a * k > cut * 255) n += alphas[a];
+  }
+  return n / all;
 }
 
 // A plant's cut-out picture, enlarged where it is small, its colour carried past its edges, and with smaller copies that
@@ -456,31 +651,38 @@ function passing(px, k, cut) {
 export function leafOf({ mips, kind, cut, most }) {
   let { width: w, height: h } = mips[0],
     px = rgbaOf(mips[0], kind).slice();
-  if (cut) spread(px, w, h);
+  // (some are painted half clear all over, as thin dry grass is: those stay so, or fields of it turn solid)
+  let firm = 0;
+  if (cut) {
+    spread(px, w, h);
+    const alphas = alphasOf(px);
+    firm = 1 + 0.9 * ss(0.2, 0.5, passing(alphas, 1, 0.8) / (passing(alphas, 1, 0.3) || 1));
+  }
   // (at most four times as wide: past that there is nothing in it to draw finer)
   for (let k = 0; k < 2 && Math.max(w, h) * 2 <= most; k++) {
     px = doubled(px, w, h, false, cut ? 0 : 1);
     w *= 2;
     h *= 2;
     // (its outline drawn finer, not just wider: half clear dots go one way or the other)
-    if (cut) for (let i = 3; i < px.length; i += 4) px[i] = clamp((px[i] / 255 - cut) * 1.9 + cut, 0, 1) * 255;
+    if (firm > 1) for (let i = 3; i < px.length; i += 4) px[i] = clamp((px[i] / 255 - cut) * firm + cut, 0, 1) * 255;
   }
-  const whole = cut ? passing(px, 1, cut) : 0,
+  const whole = cut ? passing(alphasOf(px), 1, cut) : 0,
     out = [];
   for (;;) {
     let level = px;
     if (out.length && whole > 0.01 && whole < 0.99) {
+      const alphas = alphasOf(px);
       let lo = 0.5,
         hi = 6;
       for (let i = 0; i < 9; i++) {
         const k = (lo + hi) / 2;
-        if (passing(px, k, cut) < whole) lo = k;
+        if (passing(alphas, k, cut) < whole) lo = k;
         else hi = k;
       }
       level = px.slice();
       for (let i = 3; i < level.length; i += 4) level[i] = Math.min(255, level[i] * hi);
     }
-    out.push({ data: encodeDXT(level, w, h, 5), width: w, height: h });
+    out.push({ data: blocksOf(level, w, h), width: w, height: h });
     if (w === 1 && h === 1) break;
     // (colours count for as much as they are seen)
     px = halved(px, w, h);
