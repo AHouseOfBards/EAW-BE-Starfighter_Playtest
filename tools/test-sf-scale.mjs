@@ -16,6 +16,7 @@ const GAME_DIR =
 assert(GAME_DIR && fs.existsSync(GAME_DIR), 'EaW game install found');
 const WORKSHOP = process.env.SWR_WORKSHOP || path.join(GAME_DIR, '..', '..', 'workshop', 'content', '32470');
 const FOTR = '1976399102',
+  RAW = '1129810972',
   TR = '1125571106',
   EAWR = '1770851727',
   BFC = '2712013423',
@@ -27,7 +28,7 @@ if (!GAME) {
   // one process per game: its data is loaded once per process
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR, HR, ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
+  const have = ['base', ...[FOTR, RAW, TR, EAWR, BFC, AOTR, HR, ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf scale: ok (${have.join(', ')})`);
   process.exit(0);
@@ -113,6 +114,11 @@ const metres = new Map();
     'nv_virago.alo': [2, 21],
     'arc-170_starfighter.alo': [1, 12.71],
     'rv_eta2.alo': [1, 5.47],
+    'rev_arc170.alo': [1, 12.71],
+    'rev_eta2_anakin.alo': [1, 5.47],
+    'rev_vwing.alo': [1, 7.9],
+    'rev_btlb_ywing.alo': [1, 23.4],
+    'sev_vulture.alo': [1, 6.96],
     'v-wing_starfighter.alo': [1, 7.9],
     'nv_vwing.alo': [1, 7.9],
     'btl-b_y-wing.alo': [1, 23.4],
@@ -163,7 +169,7 @@ for (const f of fleets) {
   const line = Math.max(...f.ships.capital.map(e => area(entry(e))));
   for (const e of f.ships.command) assert(area(entry(e)) > line * 2.5, `${entry(e)} dwarfs the ${f.identity} battle line (${(area(entry(e)) / line).toFixed(1)} times)`);
 }
-if (GAME !== FOTR && GAME !== HR) {
+if (GAME !== FOTR && GAME !== RAW && GAME !== HR) {
   const exec = ruler.hullOf(GAME === 'base' || GAME === BFC ? 'Executor_Super_Star_Destroyer' : GAME === AOTR ? 'E_Executor_Star_Destroyer' : 'Executor_Star_Dreadnought').hx * 2,
     isd = ruler.hullOf(GAME === TR ? 'Skirmish_Imperial_I_Star_Destroyer' : GAME === BFC ? 'Star_Destroyer_I' : GAME === AOTR ? 'E_Imperial_Star_Destroyer_1' : 'Star_Destroyer').hx * 2,
     xwing = (metres.get('rv_xwing.alo') || metres.get('rebel_x_wing.alo') || metres.get('rv_x_wing.alo'))[1] * UNITS_PER_METRE;

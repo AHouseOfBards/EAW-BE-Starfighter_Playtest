@@ -16,6 +16,7 @@ const GAME_DIR =
 assert(GAME_DIR && fs.existsSync(GAME_DIR), 'EaW game install found');
 const WORKSHOP = process.env.SWR_WORKSHOP || path.join(GAME_DIR, '..', '..', 'workshop', 'content', '32470');
 const FOTR = '1976399102',
+  RAW = '1129810972',
   TR = '1125571106',
   EAWR = '1770851727',
   CWH = '2794270450',
@@ -30,7 +31,7 @@ if (!GAME) {
   // one process per game: its data is loaded once per process
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR, HR, ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
+  const have = ['base', ...[FOTR, RAW, TR, EAWR, BFC, AOTR, HR, ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf engines: ok (${have.join(', ')})`);
   process.exit(0);
@@ -160,6 +161,7 @@ const known = {
     StarViper: [2, 'none'],
     StarViper_II_Escort: [2, 'none']
   },
+  [RAW]: {},
   [FOTR]: {
     Eta2_Actis: [2, 'proxy'],
     Torrent: [2, 'none'],
@@ -286,6 +288,7 @@ const cards = {
     Scarssis: [[2], [1]]
   },
   [FOTR]: { Eta2_Actis: [[2], [1]] },
+  [RAW]: {},
   [EAWR]: {},
   [CWH]: {},
   [EAWR35]: {},

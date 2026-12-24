@@ -41,6 +41,15 @@ export const GUNS = {
     station: {},
     transport: {}
   },
+  1129810972: {
+    flagship: {},
+    cruiser: {},
+    frigate: {},
+    corvette: {},
+    raider: {},
+    station: {},
+    transport: {}
+  },
   1770851727: {
     flagship: { damage: 0.5 },
     cruiser: { damage: 0.5 },

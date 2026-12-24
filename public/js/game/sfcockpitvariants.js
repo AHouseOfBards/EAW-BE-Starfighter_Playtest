@@ -111,6 +111,29 @@ const CRAFT = {
   VENTRESS_FANBLADE_MP: 'gen_separatist',
   XANADU_BLOOD_CW_MP: 'gen_separatist', // a Rogue-class too
 
+  // Republic at War
+  ARC_170: 'gen_republic',
+  V19_FIGHTER: 'gen_republic',
+  NTB630: 'gen_republic',
+  RAZOR_ONE: 'gen_republic',
+  RAZOR_TWO: 'gen_republic',
+  RAZOR_THREE: 'gen_republic',
+  RAZOR_FOUR: 'gen_republic',
+  RAZOR_FIVE: 'gen_republic',
+  RAZOR_SIX: 'gen_republic',
+  CLONE_Z95_FIGHTER: 'rebel_z95',
+  BTLB_YWING: 'rebel_ywing',
+  REPUBLIC_VWING_FIGHTER: 'rebel_vwing',
+  ANAKIN_JEDI_ETA2: 'tie_interceptor', // (the Actis has the TIE's eight-sided window)
+  VULTURE_DROID_FIGHTER: 'gen_droid',
+  TRI_DROID_FIGHTER: 'gen_droid',
+  HYENA_BOMBER: 'gen_droid',
+  CIS_BOMBER: 'gen_droid',
+  UMBARAN_FIGHTER: 'gen_separatist',
+  P38_FIGHTER: 'gen_separatist',
+  SABAOTH_BOMBER: 'gen_separatist',
+  FANBLADE_FIGHTER: 'gen_separatist',
+
   // Imperial remnants
   PREYBIRD: 'gen_veteran',
   MISSILE_BOAT: 'gen_gunboat',
