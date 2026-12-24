@@ -2065,8 +2065,10 @@ export const SF_SOURCES = {
       ['Star_Backdrop_RaW_Blue_Ripple_1', 0.5, 'Star_Backdrop_Blue_Steel', 'Raw2_Stars_Dense_Bright_Non_Low_Orbit']
     ],
     // effectScale: its craft blow up in fireballs 250 to 290 units wide, four times the base game's, which fill the picture
-    // of a pilot near one
+    // of a pilot near one. Its torpedoes burst in a white ball three times a craft's width for over two seconds, where the
+    // base game's give a short spark: smaller, and (the third number) for as many seconds
     effectScale: [
+      [/P_TORP_EXPLOSION/i, 0.4, 0.25],
       [/EXPLOSION_SMALL00/i, 0.17],
       [/EXPLOSION_EMPIRE_SMALL00/i, 0.28],
       [/EXPLOSION_(EMPIRE_)?MED00/i, 0.24]

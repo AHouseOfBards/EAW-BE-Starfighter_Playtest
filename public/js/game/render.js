@@ -50,7 +50,7 @@ import { slipHides, slipOf } from './sfslip.js';
 import { cutRemains, slipClouds } from './sfslipspace.js';
 import { toneSky } from './sfscenery.js';
 import { ShotStyles } from './sfshotstyles.js';
-import { craftLook, effectScale, toneCraft } from './sfcraftlook.js';
+import { craftLook, effectScale, effectSecs, toneCraft } from './sfcraftlook.js';
 import { drawWear } from './sfdamage.js';
 import { SfFx } from './sffx.js';
 import { HurtCraft, drawDust, gunFlash, nearBolt } from './sfflightfx.js';
@@ -2116,7 +2116,9 @@ export class Renderer {
     if (x === undefined || gfx.particle <= minimumDetail) return;
     if (heavy > 1 && this.sfFx?.on) return this.sfFx.strike(x, y, z || 0, heavy, false);
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
-      this.fxParticles.burst(file, x, y, z);
+      // (in the Starfighter modes as large and as long as its source says: a mod's strike may be far too much beside a pilot)
+      if (this.sfFx?.on) this.fxParticles.burst(file, x, y, z, effectScale(file), effectSecs(file));
+      else this.fxParticles.burst(file, x, y, z);
       return;
     }
     this.spawnParticle(x, y, z, 0, 0, 0, size, size * 2, 0.18, 1, 0.75, 0.35, 1);
@@ -2131,7 +2133,9 @@ export class Renderer {
     if (x === undefined || gfx.particle <= minimumDetail) return;
     if (heavy > 1 && this.sfFx?.on) return this.sfFx.strike(x, y, z || 0, heavy, true);
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
-      this.fxParticles.burst(file, x, y, z);
+      // (in the Starfighter modes as large and as long as its source says: a mod's strike may be far too much beside a pilot)
+      if (this.sfFx?.on) this.fxParticles.burst(file, x, y, z, effectScale(file), effectSecs(file));
+      else this.fxParticles.burst(file, x, y, z);
       return;
     }
     this.spawnParticle(x, y, z + 4, 0, 0, 0, 10, 40, 0.2, 0.35, 0.6, 1, target.shieldMesh ? 0.5 : 0.9);

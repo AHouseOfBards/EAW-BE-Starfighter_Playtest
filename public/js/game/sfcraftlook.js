@@ -12,6 +12,11 @@ export function effectScale(name) {
   return source()?.effectScale?.find(([re]) => re.test(name))?.[1] ?? 1;
 }
 
+// For how long a strike's effect gives out new sprites (seconds; undefined: as it does).
+export function effectSecs(name) {
+  return source()?.effectScale?.find(([re]) => re.test(name))?.[2];
+}
+
 export function craftLook(type) {
   if (type._sfLook === undefined) type._sfLook = source()?.craftLooks?.find(([re]) => re.test(model(type)))?.[1] || null;
   return type._sfLook;
