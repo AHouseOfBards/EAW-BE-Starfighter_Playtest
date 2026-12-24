@@ -250,6 +250,16 @@ export function shipHitLimit(target, proj, damageType, amount) {
     top = isGun(proj) && !/MISSILE|ROCKET/i.test(proj.str('Projectile_Category')) ? most.gun : most.ordnance;
   return lands > top ? top / lands : 1;
 }
+// The most one hit of a strike does to a living ship. Any other ship's hardpoints take a strike's torpedoes, and what a
+// torpedo has over the hardpoint's health is lost, about half of it. A living ship has none to be shot away, so every
+// torpedo would do all its damage to the hull: a Yuuzhan Vong frigate died to one volley of five, where another side's
+// took twelve. So a hit does no more to it than to a middling hardpoint. (Fleet Battle hits every ship as one hull.)
+const LIVING_HIT = 330;
+export function livingHitLimit(target, from, proj, damageType, amount) {
+  if (!proj || target.hpDriven || target.sfNoHp || !sfLiving(target)) return 1;
+  const lands = amount * (pilotArmor(target, from, proj, damageType, false) ?? db.damageMod(damageType, target.armor));
+  return lands > LIVING_HIT ? LIVING_HIT / lands : 1;
+}
 export function scatterVsFighter(u) {
   const c = shipClass(u);
   return (c && sfOwn(GUNS, tables().source)?.[c]?.scatter) ?? 1;
