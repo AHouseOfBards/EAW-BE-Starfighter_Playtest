@@ -336,7 +336,7 @@ export function planBase(land, faction, side, seed) {
   land.base = around.map((type, k) => {
     // (where the ground is nearest the center's own height, which it is brought to; or further out, at its own height:
     // on one brought up a long way it would stand on a knob)
-    const r = Math.max(150, spread(type, land) + 60),
+    const r = Math.max(150, spread(type, land, true) + 60),
       middle = placed[0].r;
     let x = 0,
       y = 0,
@@ -456,11 +456,11 @@ const sunk = (faction, stage) => ownBase(faction)?.sink?.[stage] || 0;
 // How high a stage's building at (x, y) stands: on its floor, or let into the ground to hide the one its model has.
 const standAt = (land, x, y, faction, stage) => (sunk(faction, stage) ? land.heightAt(x, y) - sunk(faction, stage) : land.groundAt(x, y));
 
-// How far building `type` reaches over the ground from its middle.
-function spread(type, land) {
+// How far building `type` reaches over the ground from its middle: its foot, or with `whole` nearly all of it.
+function spread(type, land, whole = false) {
   const shape = type && landSolidOf(getModelData(type.str('Space_Model_Name') || landModelOf(type, land.source)));
-  // (of the whole of it: a walker's legs stand closer than its knees)
-  return shape ? Math.max(footOf(shape).wide, Math.min(wholeOf(shape), footOf(shape).wide * 1.4)) * type.num('Scale_Factor', 1) : 0;
+  // (a walker's legs stand closer than its knees)
+  return shape ? Math.max(footOf(shape).wide, whole ? Math.min(wholeOf(shape), footOf(shape).wide * 1.4) : 0) * type.num('Scale_Factor', 1) : 0;
 }
 
 // The shield over command center `type` at `at`: a ball about its foot, clear of the whole of it. `up` while any of the
@@ -535,6 +535,9 @@ export const landRaidMethods = {
         u.maxSpeed = u.turnRate = 0;
         u.maxHealth = u.health = RAID.stages[stage].hull * tough;
         u.maxShield = u.shield = 0;
+        // (nor any power, unless its gun runs on it: Halo's plasma drains a target's power before its hull, and so did nothing
+        // to these for minutes)
+        if (![u, ...(u.hardpoints || [])].some(h => h.weapon?.energy > 0)) u.energy = null;
         // (solid as it is drawn)
         u._shape = landSolidOf(getModelData(B[stage].str('Space_Model_Name')));
         u.syncObj?.();

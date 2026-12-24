@@ -161,6 +161,10 @@ for (const sides of [['Rebel', 'Empire'], ['Empire', 'Rebel']]) {
     const before = land.things.solid.length;
     for (const u of [...st.ground[stage]]) {
       u.invulnerable = false;
+      // (plasma does energy damage as well: it goes to the hull, not to some power of the building's)
+      const hull = u.health;
+      w.applyDamage(u, 10, { damageType: 'Damage_Default', proj: db.type('Proj_Covie_Fighter_Plasma_Cannon') });
+      assert.ok(u.health < hull, `plasma hurts ${u.type.name}`);
       w.kill(u, null);
     }
     tendBase(w);
