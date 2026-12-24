@@ -227,3 +227,32 @@ export const janah = k =>
       skin(k, o, o.map(([x, y, z]) => [x * 1.05, y - 0.1, z * 1.05]), paint(0x4a3a72, 0.45), [0, -2, 0], { cell: 0.3 });
     }
   });
+
+// ---------------------------------------------------------------- Ginivex
+
+// A solar sailer's fighter: the pilot hangs in a ball at the root of the fan, its front half one curve of glass.
+export const ginivex = k =>
+  separatist(k, {
+    frame(k, s) {
+      const bone = paint(0x978a6c, 0.6);
+      const sill = bubble(k, [{ x: 0.5, y: -0.15, z: -0.92, top: 0.38, lean: 0.3, p: 2 }, { x: 0.63, y: -0.1, z: -0.36, top: 0.6, lean: 0.12, p: 2 }, { x: 0.6, y: -0.05, z: 0.49, top: 0.5, p: 2 }], s.frame, { n: 6, foot: { y: -0.17, z: -1.18 }, r: 0.016, sill: 0.028, arches: [[1, 0.036, bone, 1.5]], solid: 1, skin: s.tub });
+      // the fan's ribs, where they come through the shell to the shaft that turns them
+      k.both(e => {
+        for (const [a, w] of [[0.32, 0.024], [0.72, 0.028], [1.14, 0.028]]) limb(k, [[-0.24, 1], [0.12, 0.985], [0.46, 0.93]].map(([z, q]) => m(e, [0.6 * Math.cos(a) * q, -0.06 + 0.62 * Math.sin(a) * q, z])), [w, w * 1.25, w * 1.6], bone, { flat: 1.1, to: [0, 0, 0], rough: 0.04 });
+        for (const a of [0.52, 0.93]) {
+          const l = [-0.2, 0.05, 0.4].map((z, i) => m(e, [0.6 * Math.cos(a) * [0.98, 0.98, 0.93][i], -0.06 + 0.62 * Math.sin(a) * [0.98, 0.98, 0.93][i], z]));
+          strip(k, e > 0 ? l : l.reverse(), 0.007, 0x8cf04c, { level: 0.9 });
+        }
+      });
+      k.at(0, 0.53, 0.06, HALF, 0, 0, () => k.lathe([[0.1, -0.03], [0.11, 0], [0.085, 0.022], [0.05, 0.03], [0, 0.034]], bone, { seg: 24, sharp: 0.35 }));
+      return sill;
+    },
+    outside(k, s) {
+      const f = [[-0.64, -0.16, 0.6], [-0.66, -0.15, -0.36], [-0.52, -0.2, -0.98], [-0.3, -0.21, -1.18], [0.3, -0.21, -1.18], [0.52, -0.2, -0.98], [0.66, -0.15, -0.36], [0.64, -0.16, 0.6]],
+        o = f.map(([x, , z]) => [x * 1.02, -0.62, z * 0.96]);
+      skin(k, f, o, s.hull, [0, -0.6, 0], { cell: 0.2 });
+      skin(k, o, o.map(([x, , z]) => [x * 0.55, -1.0, z * 0.5]), s.hull, [0, -0.4, 0], { cell: 0.2 });
+      k.both(e => limb(k, [[0.62, -0.5, -0.5], [1.0, -0.7, -1.2], [1.12, -0.86, -2.1]].map(p => m(e, p)), [0.15, 0.1, 0.02], s.hull, { seg: 12 }));
+      pod(k, 0, -0.98, -2.9, [[0.02, 0], [0.06, 0.02], [0.06, 1.2], [0.13, 1.3], [0.15, 2.4]], s.gun, 14);
+    }
+  });
