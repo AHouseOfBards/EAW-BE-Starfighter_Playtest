@@ -694,6 +694,7 @@ function reachAt(X, Y, bare, plates) {
 // a low bank of it, high here and gone there, drawn as the ground itself is (`ground`: its material, and each texture's
 // slot: sflandview.js groundMesh), so that no line shows where one ends. `dim`: how light what lies about it is, a dot a unit
 // with `room` to spare round the floor. `bareAt`: how much of it lies open at a place. What it adds goes on to `to`.
+// Returns how much of the ground at a place in the floor's axes it covers.
 function bankOf(land, S, x, y, c, s, dim, room, slot, bareAt, to, plates = false) {
   const { axisX, axisY, nx, ny, cellAt } = land.grid,
     t = land.source.terrain,
@@ -702,6 +703,7 @@ function bankOf(land, S, x, y, c, s, dim, room, slot, bareAt, to, plates = false
     h = Math.ceil((S.ny * SLAB + 2 * BANK) / FINE),
     row = w + 1,
     high = new Float32Array(row * (h + 1)),
+    rise = new Float32Array(row * (h + 1)), // (over the ground there)
     base = land.heightAt(x, y),
     at = [],
     lines = [];
@@ -733,7 +735,9 @@ function bankOf(land, S, x, y, c, s, dim, room, slot, bareAt, to, plates = false
       // (down to under the ground at its outer end, and under the floor at its inner one)
       high[j * row + i] = on ? overAt(d, much, bare, plates) : topAt(much, bare, plates) * k * k * (3 - 2 * k) - 0.5 * (1 - k);
       // (it lies on the floor's own level by the floor, which is flat where the ground may not be, and on the ground further out)
-      at.push([X, Y, u, v, on, on ? base : ground + (base - ground) * k * k * (3 - 2 * k)]);
+      const z = on ? base : ground + (base - ground) * k * k * (3 - 2 * k);
+      rise[j * row + i] = z + high[j * row + i] - ground;
+      at.push([X, Y, u, v, on, z]);
     }
   const gx = X => clamp(find(axisX, nx, X), 0, nx - 2),
     gy = Y => clamp(find(axisY, ny, Y), 0, ny - 2),
@@ -741,6 +745,16 @@ function bankOf(land, S, x, y, c, s, dim, room, slot, bareAt, to, plates = false
       const X = axisX[i],
         Y = axisY[j];
       return cellAt(X + 26 * noise(X / 90, Y / 90), Y + 26 * noise(X / 90 + 40, Y / 90));
+    };
+  // (how the ground slopes at a point of its own grid, as it is lit: sflandview.js)
+  const slopes = new Map(),
+    slopeAt = (i, j) => {
+      const key = j * nx + i;
+      if (!slopes.has(key)) {
+        const [i0, i1, j0, j1] = [Math.max(0, i - 1), Math.min(nx - 1, i + 1), Math.max(0, j - 1), Math.min(ny - 1, j + 1)];
+        slopes.set(key, [-(land.heightAt(axisX[i1], axisY[j]) - land.heightAt(axisX[i0], axisY[j])) / (axisX[i1] - axisX[i0]), -(land.heightAt(axisX[i], axisY[j1]) - land.heightAt(axisX[i], axisY[j0])) / (axisY[j1] - axisY[j0])]);
+      }
+      return slopes.get(key);
     };
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
@@ -755,6 +769,7 @@ function bankOf(land, S, x, y, c, s, dim, room, slot, bareAt, to, plates = false
         any = cells.find(k => slot.has(t.layerIndex[k])),
         L = cells.map(k => slot.get(t.layerIndex[slot.has(t.layerIndex[k]) ? k : any]) ?? 0),
         shades = cells.map(k => Math.min(1, t.shade[k] / 254)),
+        lie = [slopeAt(a, b), slopeAt(a + 1, b), slopeAt(a, b + 1), slopeAt(a + 1, b + 1)],
         n = to.pos.length / 3;
       for (const k of q) {
         const [px, py, u, v, , z] = at[k],
@@ -762,18 +777,31 @@ function bankOf(land, S, x, y, c, s, dim, room, slot, bareAt, to, plates = false
           fy = clamp((py - axisY[b]) / (axisY[b + 1] - axisY[b]), 0, 1),
           i0 = k % row,
           j0 = (k / row) | 0,
-          du = (high[j0 * row + Math.max(0, i0 - 1)] - high[j0 * row + Math.min(w, i0 + 1)]) / (2 * FINE),
-          dv = (high[Math.max(0, j0 - 1) * row + i0] - high[Math.min(h, j0 + 1) * row + i0]) / (2 * FINE),
-          l = Math.hypot(du, dv, 1),
+          // (it slopes as the ground does and, but for its thin outer end, as it rises over that: lit so, its end shows no line)
+          full = clamp(rise[k] / 1.6, 0, 1) / (2 * FINE),
+          du = (rise[j0 * row + Math.max(0, i0 - 1)] - rise[j0 * row + Math.min(w, i0 + 1)]) * full,
+          dv = (rise[Math.max(0, j0 - 1) * row + i0] - rise[Math.min(h, j0 + 1) * row + i0]) * full,
+          [tx, ty] = [0, 1].map(o => (lie[0][o] * (1 - fx) + lie[1][o] * fx) * (1 - fy) + (lie[2][o] * (1 - fx) + lie[3][o] * fx) * fy + (o ? s * du + c * dv : c * du - s * dv)),
+          l = Math.hypot(tx, ty, 1),
           m = Math.floor(v - S.oy + room) * (S.nx * SLAB + 2 * room) + Math.floor(u - S.ox + room);
         to.pos.push(px, py, z + high[k]);
-        to.nor.push((c * du - s * dv) / l, (s * du + c * dv) / l, 1 / l);
+        to.nor.push(tx / l, ty / l, 1 / l);
         to.lay.push(...L);
         to.cor.push(fx, fy);
         to.shd.push(((shades[0] * (1 - fx) + shades[1] * fx) * (1 - fy) + (shades[2] * (1 - fx) + shades[3] * fx) * fy) * (dim[m] ?? 1));
       }
       to.idx.push(n, n + 1, n + 3, n, n + 3, n + 2);
     }
+  return (u, v) => {
+    const a = (u - S.ox + BANK) / FINE,
+      b = (v - S.oy + BANK) / FINE,
+      i = Math.floor(a),
+      j = Math.floor(b);
+    if (i < 0 || j < 0 || i >= w || j >= h) return 0;
+    const q = j * row + i,
+      up = (rise[q] * (1 - a + i) + rise[q + 1] * (a - i)) * (1 - b + j) + (rise[q + row] * (1 - a + i) + rise[q + row + 1] * (a - i)) * (b - j);
+    return clamp(up / 0.2 + 0.5, 0, 1);
+  };
 }
 // Which step of `axis` (its first `n` numbers, rising) `v` is in.
 function find(axis, n, v) {
@@ -890,8 +918,13 @@ export async function layFloors(land, ground = null) {
         D = near.map((v, i) => (under(i) ? 0 : 1 - (1 - (0.72 - 0.42 * bare[i]) * v) * (1 - (0.34 - 0.14 * bare[i]) * far[i]))),
         tracks = o.look || made ? null : marksOf(f, w, h, 1, S.ox - WALK, S.oy - WALK, randoms(seed), true);
       const trod = made ? null : troddenBy(F, w, h, 26, tracks, n);
-      if (bank) bankOf(land, S, m[12], m[13], c, s, D.map((v, i) => (1 - v) * (1 - (trod?.[i] || 0) * (1 - (tint[0] + tint[1] + tint[2]) / 3))), WALK, ground.slot, bareAt, banks, !!o.look);
-      sheets.push(shadeSheet(land, shadePicture(D, w, h, trod?.map((v, i) => (under(i) ? 0 : v)), tint), m[12], m[13], c, s, S.ox - WALK, S.oy - WALK, w, h, 0.4));
+      const over = bank && bankOf(land, S, m[12], m[13], c, s, D.map(v => 1 - v), WALK, ground.slot, bareAt, banks, !!o.look);
+      // (what lies on the ground has its own share of that: drawn over it as well, a dark line would run round its outer end)
+      // (nor has anyone trodden it since it blew there)
+      const lies = over && D.map((_, i) => over(S.ox - WALK + (i % w) + 0.5, S.oy - WALK + ((i / w) | 0) + 0.5)),
+        about = lies && spread(lies, w, h, 10),
+        clear = D.map((v, i) => (under(i) ? 0 : lies ? 1 - lies[i] : 1));
+      sheets.push(shadeSheet(land, shadePicture(D.map((v, i) => v * clear[i]), w, h, trod?.map((v, i) => v * clear[i] * (about ? clamp(1 - 2.4 * about[i], 0, 1) : 1)), tint), m[12], m[13], c, s, S.ox - WALK, S.oy - WALK, w, h, 0.4));
       continue;
     }
     const f = footprint(shape, scale, Math.max(shape.box[2] * scale, o.sunk || 0), made ? REACH + 8 : 46, 1);
