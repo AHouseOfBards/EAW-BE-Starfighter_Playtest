@@ -7,7 +7,7 @@
 import { droid, republic, royal, separatist } from './sfcabinsclone.js';
 import { banshee, broadsword, heavy, longsword, sabre, seraph } from './sfcabinshalo.js';
 import { tieAdvanced, tieBomber, tieDefender, tieFighter, tieInterceptor, tiePhantom } from './sfcabinsimperial.js';
-import { hWing, morningStar, ntb, torrent, tWing,  } from './sfcabinsown.js';
+import { cutlass, hWing, morningStar, ntb, torrent, tWing,  } from './sfcabinsown.js';
 import { awing, bwing, falcon, vwing, xwing, ywing, z95 } from './sfcabinsrebel.js';
 import { chiss, corporate, gunboat, hutt, veteran } from './sfcabinsrim.js';
 import { houndstooth, ig2000, pirate, skipray, slave1, starviper } from './sfcabinsunderworld.js';
@@ -479,7 +479,8 @@ Object.assign(CABINS, {
   ntb: like('gen_republic', ntb, { seed: 630 }),
   morning_star: like('gen_veteran', morningStar, { seed: 77 }),
   t_wing: like('gen_corporate', tWing, { seed: 105 }),
-  h_wing: like('gen_corporate', hWing, { seed: 160 })
+  h_wing: like('gen_corporate', hWing, { seed: 160 }),
+  cutlass: { ...like('gen_corporate', cutlass, { seed: 9 }), of: 'rebel_ywing' }
 });
 // Craft of mods that are not in the base game's list of cockpits: their mod names the cockpit (sfcockpitvariants.js).
 const grown = (seed, build, metal, dim, far, line) => ({
@@ -502,7 +503,8 @@ const OWN = [
   [/^NTB_630$/i, 'gen_republic', 'ntb'],
   [/^MORNINGSTAR_/i, 'gen_veteran', 'morning_star'],
   [/^([RU]_)?T_WING$/i, 'gen_corporate', 't_wing'],
-  [/^H_WING$/i, 'gen_corporate', 'h_wing']
+  [/^H_WING$/i, 'gen_corporate', 'h_wing'],
+  [/^CUTLASS$/i, 'rebel_ywing', 'cutlass']
 ];
 export function cabinFor(shipType, id) {
   const s = String(shipType || '');

@@ -144,3 +144,35 @@ export const hWing = k =>
       slab(k, [[-1.0, 0.4], [-1.9, 1.2], [-1.9, 4], [-1.0, 4]], -0.72, 0.4, s.hull);
     }
   });
+
+// The Cutlass: the same yards again, with money this time. A long drop of dark glass, sharp at the front, on a hull like a
+// tongue: two prongs run out ahead of the pilot with the guns' cooling slots between them.
+export const cutlass = k =>
+  corporate(k, {
+    frame(k, s) {
+      const grey = paint(0x9a979e, 0.36);
+      const sill = bubble(k, [{ x: 0.42, y: -0.145, z: -0.98, top: 0.35, lean: 0.36, p: 2 }, { x: 0.68, y: -0.105, z: -0.22, top: 0.56, lean: 0.12, p: 2.1 }, { x: 0.66, y: -0.06, z: 0.49, top: 0.52, p: 2.2 }], grey, { foot: { y: -0.165, z: -1.32 }, r: 0.02, arches: [[0, 0.011], [1, 0.024], [2, 0.032]], spine: [1, 2, 0.02], skin: s.tub });
+      k.both(e => {
+        // a lip along the foot of the glass, as deep as a hand, where the pilot's arm lies in a long flight
+        limb(k, [[0.655, -0.09, -0.16], [0.655, -0.076, 0.1], [0.638, -0.052, 0.46]].map(p => m(e, p)), [0.02, 0.028, 0.026], s.leather, { flat: 0.7, seg: 12, to: [0, 1, 0] });
+        latch(k, s, e * 0.665, -0.13, -0.32);
+      });
+      return sill;
+    },
+    outside(k, s) {
+      const pale = paint(0x8f8c95, 0.45),
+        drab = paint(0x5c5f58, 0.6),
+        f = [[0.24, -0.21, -1.34], [0.4, -0.19, -1.02], [0.64, -0.14, -0.22], [0.62, -0.1, 1.4]],
+        o = [[0.42, -0.34, -1.9], [0.7, -0.46, -1.2], [1.05, -0.5, -0.2], [1.1, -0.45, 1.6]];
+      // the deck between the prongs falls away; the slots are for the heat of the guns under it
+      skin(k, [[-0.24, -0.21, -1.34], [0.24, -0.21, -1.34]], [[-0.42, -0.62, -3.0], [0.42, -0.62, -3.0]], pale, [0, -4, 0], { cell: 0.2 });
+      for (const x of [-0.18, -0.06, 0.06, 0.18]) k.at(x, -0.35, -1.9, 0.25, 0, 0, () => k.box(0.05, 0.02, 0.26, s.gun, 0.008));
+      k.both(e => {
+        skin(k, f.map(p => m(e, p)), o.map(p => m(e, p)), pale, [0, -3, 0], { cell: 0.22 });
+        k.beam([[0.44, -0.36, -1.8], [0.5, -0.6, -3.2], [0.52, -0.95, -5.4]].map(p => m(e, p)), 0.24, 0.2, pale, { to: [0, 9, 0], r: 0.04 });
+        // flanks like a folded wing, drab under the dust
+        skin(k, o.map(p => m(e, p)), [[1.5, -1.3, -2.2], [2.3, -1.4, -1.2], [2.0, -1.2, 0.2], [1.5, -1.1, 1.8]].map(p => m(e, p)), drab, [0, -4, 0], { cell: 0.3 });
+        pod(k, e * 2.8, -0.55, -2.4, [[0.03, 0], [0.06, 0.02], [0.06, 1.6], [0.11, 1.7], [0.12, 3.2]], s.gun, 14);
+      });
+    }
+  });
