@@ -225,6 +225,10 @@ export function strip(k, path, h, hex, { name = 'panel', level = 1.2, body = nul
   }
 }
 
+// A limb that closes on itself, round the places of `pts`: its two ends lie in each other.
+export function ring(k, pts, r, m, o = {}) {
+  limb(k, [pts[pts.length - 1], ...pts, pts[0], pts[1]], [r * 0.3, ...pts.map(() => r), r, r * 0.3], m, { ...o, close: false });
+}
 // An outline with its corners rounded off, `r` from each corner, `n` steps round it.
 export function rounded(pts, r, n = 4) {
   const out = [];
@@ -449,9 +453,17 @@ function inView(e, w, h) {
   if (e[14] > -0.2 || e[10] < 0.4 || Math.abs(mid[0]) > VIEW * 2.4 || crown[1] < -VIEW || crown[1] > 0.3) return { low: 0, side: 0, top: 0 };
   return { low: low > h * 0.7 ? 0 : low * 100, side: side > w * 0.95 ? w * 80 : side * 100, top: Math.min(top, h * 0.92) * 100 };
 }
+// What stands under the minimap in a cabin whose list has nothing for there: what is set once before the flight.
+const SPARE = [
+  [[4, [[3, 'keys', 'COMM CODE', ['wwww', 'wwwr', 'wwwg']], [2, 'knob', 'VOLUME']]], [2.6, [[1, 'toggles', [['RADIO', 1], ['GUARD', 0], ['RELAY', 1], ['TEST', 0]]]]]],
+  [[4, [[1, 'knob', 'PANEL LIGHT'], [1, 'knob', 'FLOOD LIGHT']]], [2.6, [[1, 'breakers', '', ['1', '2', '3', '4', '5', '6']]]]],
+  [[4, [[1, 'dials', 'CABIN AIR', [['PSI', 0.62], ['O2', 0.7]]], [1, 'knob', 'AIR FLOW']]], [2.6, [[1, 'toggles', [['HEAT', 1], ['FAN', 1], ['DUMP', 0]]]]]],
+  [[4, [[2, 'knob', 'FUEL FROM'], [3, 'dials', 'TANKS', [['1', 0.72], ['2', 0.68]]]]], [2.6, [[1, 'toggles', [['PUMP 1', 1], ['PUMP 2', 1], ['CROSS', 0]]]]]],
+  [[4, [[2, 'knob', 'COURSE SET'], [3, 'keys', 'NAV CODE', ['wwwwr', 'wwwwg', 'wwwww']]]], [2.6, [[1, 'card', 'CHART']]]]
+];
 // A panel's rows laid out again so that nothing he must read lies under the minimap: his lights along the top, the bars down
 // the side by the screens, and in the corner under it what he only sets.
-function clear(rows, w, h, low, side, top) {
+function clear(rows, w, h, low, side, top, seed) {
   const cells = rows.flatMap(([share, l]) => l.map(c => ({ share, c }))),
     of = (...kinds) => cells.filter(({ c }) => kinds.includes(c[1])).map(({ c }) => c),
     signs = of('signs', 'studs'),
@@ -461,16 +473,16 @@ function clear(rows, w, h, low, side, top) {
   if (!signs.length && !bars.length && !arms.length) return rows;
   const W = w * 100,
     H = h * 100,
-    corner = [1, 'rows', rest.length ? rest.map(({ share, c }) => [share, [c]]) : [[1, [[1, 'vent', '']]]]],
+    corner = [1, 'rows', rest.length ? rest.map(({ share, c }) => [share, [c]]) : SPARE[seed % SPARE.length]],
     column = [...bars.map(c => [bars.length > 1 ? c[2].length : 2, [c]]), ...arms.map(c => [2, [[1, 'arms', c[2], { ...c[3], cols: 2 }]]])],
     lights = signs.flatMap(c => c[2]),
     one = [];
-  // (all of it is under the minimap but its top: there go the lights, and the bars with them)
+  // (all of it is under the minimap but its top: there go the lights and the arms. What the bars say, the screen beside it says too)
   if (side > W * 0.7) {
     const strip = [];
-    if (lights.length) strip.push([lights.length > 4 ? 2 : 1.1, [[1, signs[0][1], lights, lights.length > 4 ? Math.ceil(lights.length / 2) : lights.length]]]);
-    if (bars.length || arms.length) strip.push([2.2, [...bars.map(c => [c[2].length, ...c.slice(1)]), ...arms.map(c => [2.4, ...c.slice(1)])]]);
-    return [[H - top, [[1, 'rows', strip]]], [top - low, [corner]]];
+    if (lights.length) strip.push([lights.length, signs[0][1], lights, lights.length]);
+    for (const c of arms) strip.push([2, 'text', c[2]], [4, 'arms', '', { ...c[3], cols: 6 }]);
+    return [...(strip.length ? [[H - top, strip]] : []), [top - low, [corner]]];
   }
   if (lights.length) one.push([H - top, [[1, signs[0][1], lights, lights.length > 4 ? Math.ceil(lights.length / 2) : lights.length]]]);
   one.push([(lights.length ? top : H) - low, column.length ? [[Math.max(side, 1), ...corner.slice(1)], [W - side, 'rows', column]] : [corner]]);
@@ -482,12 +494,18 @@ function clear(rows, w, h, low, side, top) {
 // Printing goes on the sheet, and what is raised or moves is set on it. What he must read keeps clear of the view's lower edge
 // and of the minimap by itself.
 export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, body = 0, shape = null, screws = true } = {}) {
-  const see = inView(k.m.elements, w, h),
-    low = Math.max(pad, see.low);
+  let see = inView(k.m.elements, w, h);
+  // (over the minimap there is room for one row of lights: a panel that sits too low for it is set higher)
+  const short = see.side > w * 70 && rows.some(r => r[1].some(c => c[1] === 'signs' || c[1] === 'arms')) ? 1.7 - (h * 100 - see.top) : 0;
+  if (short > 0) {
+    k.m.elements[13] += short / 100;
+    see = inView(k.m.elements, w, h);
+  }
+  const low = Math.max(pad, see.low);
   // (what the strip over the screens says is not said again on a panel ahead)
   const told = k.said && k.m.elements[14] < -0.2 ? unsaid(rows, k.said) : rows;
   if (told.length) rows = told;
-  if (see.side > w * 25) rows = clear(rows, w, h, low, see.side, see.top);
+  if (see.side > w * 25) rows = clear(rows, w, h, low, see.side, see.top, k.seed);
   if (body) k.at(0, 0, -body / 2 - 0.002, () => (shape ? shape(body) : k.box(w + 0.016, h + 0.016, body, s.shell, Math.min(0.007, body / 4))));
   const W = w * 100,
     H = h * 100,
@@ -556,11 +574,12 @@ const KINDS = {
     cols = Math.min(cols, list.length);
     const n = Math.ceil(list.length / cols),
       cw = w / cols,
-      ch = Math.min(h / n, 1.9);
+      ch = Math.min(h / n, 1.9),
+      tall = Math.max(ch - 0.6, Math.min(ch - 0.1, 0.85));
     list.forEach(([label, color, name], i) => {
       const a = x + ((i % cols) + 0.5) * cw,
         b = y + h - (Math.floor(i / cols) + 0.5) * (h / n);
-      set(a, b, k => k.sign(s.glyphs ? '' : label, Math.min(cw - 0.7, 3.6) / 100, (ch - 0.6) / 100, s.lit[color] ?? color, name, { size: Math.min(0.66, (ch - 0.6) * 0.55) }));
+      set(a, b, k => k.sign(s.glyphs ? '' : label, Math.min(cw - 0.7, 3.6) / 100, tall / 100, s.lit[color] ?? color, name, { size: Math.min(0.66, tall * 0.55) }));
       if (s.glyphs) say(s, p, label, a, b - ch / 2, 0.3);
     });
   },
@@ -861,8 +880,17 @@ export function brow(k, s, { half = 0.43, lip = -0.0715, z = -0.505, back = 0.02
   k.beam([[-half, lip - 0.013, z - back], [-half * 0.58, lip - 0.008, z - 0.012], [half * 0.58, lip - 0.008, z - 0.012], [half, lip - 0.013, z - back]], thick, 0.015, m, { to: [0, 2, z], r: 0.005 });
   if (far) wall(k, [[-half, lip - 0.006, z - back], [half, lip - 0.006, z - back], [far[0], far[1], far[2]], [-far[0], far[1], far[2]]], deck, [0, 1, 0]);
 }
+// How high a row of switches `h` tall may stand at most (not over `y`), so that the view's lower edge cuts none of them: he sees
+// them when he looks down.
+export function under(y, z, tilt, h) {
+  const c = Math.cos(tilt),
+    s = Math.sin(tilt);
+  for (const [u, v] of [[h / 2 + 0.003, 0.004], [0.02, 0.027]]) y = Math.min(y, (z + s * u + c * v) * (VIEW + 0.004) - (c * u - s * v));
+  return y;
+}
 // The face of the dash behind three screens, and the row of switches under them.
 export function dashFace(k, s, { w = 0.27, y = -0.09, z = -0.565, low = -0.3, row = null, rowW = 0.5, rowY = -0.2555 } = {}) {
+  rowY = under(rowY, -0.499, -0.42, 0.046);
   wall(k, [[-w, y, z], [w, y, z], [w, low, z + 0.02], [-w, low, z + 0.02]], s.dark);
   // (the row under them stands forward, as low as the view from the seat ends: he looks down to it)
   if (row) k.at(0, rowY, -0.499, -0.42, 0, 0, () => board(k, s, rowW, 0.046, [[1, row]], { pad: 0.2, dots: 32, body: 0.02 }));

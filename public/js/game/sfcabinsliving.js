@@ -92,7 +92,7 @@ function hollow(k, rows, wallM, rimM, { lump = 0.02, size = 6, eyes = [], n = 80
   for (const e of eyes) k.both(q => {
     // (one more place at each end than goes round, so that the two ends lie in each other)
     const path = Array.from({ length: 22 }, (_, i) => { const b = ((i - 1) / 18) * TURN; return m(q, on(e.t + Math.cos(b) * e.rt * 1.02, e.a + Math.sin(b) * e.ra * 1.02, 0.02)); }),
-      r = path.map((_, i) => (e.r || 0.03) * (0.85 + 0.42 * Math.abs(Math.sin(((i + 17) % 18) * 1.7 + e.t))) * (i && i < 21 ? 1 : 0.6));
+      r = path.map((_, i) => (e.r || 0.03) * (0.85 + 0.42 * Math.abs(Math.sin(((i + 17) % 18) * 1.7 + e.t))) * ([0.3, 0.8][Math.min(i, 21 - i)] || 1));
     limb(k, path, r, rimM, { seg: 10, steps: 4, flat: 0.9, close: false, rough: e.rough || 0, to: [0, 0, 0] });
   });
   on.looks = looks;

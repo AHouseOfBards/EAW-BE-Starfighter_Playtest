@@ -54,6 +54,7 @@ export class Kit {
     this.m = new THREE.Matrix4();
     this.stack = [];
     this.windows = [];
+    this.seed = seed;
     this.rnd = random(seed);
     this.sheet = new Sheet();
     this.scopes = [];
@@ -585,13 +586,13 @@ export class Kit {
     this.scopes.push({ size, round, pair, m: this.m.clone() });
   }
   // A lit legend: letters on a pane that lights as the lamp `name` does, and is dull while it is out.
-  sign(text, w, h, hex, name, { ink = '#a9a598', size = 0, level = 4 } = {}) {
+  sign(text, w, h, hex, name, { ink = '#d3cfc2', size = 0, level = 4 } = {}) {
     // (its pane is dark glass that only shines from behind; the letters are cut in it, and shine faintly whatever it does: pale on the dark
     // pane while it is out, dark on the bright one while it is lit)
     const css = '#' + [16, 8, 0].map(q => Math.round(((hex >> q) & 255) * 0.47).toString(16).padStart(2, '0')).join(''),
       R = this.sheet.region(w * 100, h * 100, p => {
         p.rect(0, 0, p.w, p.h, { color: css, high: 0, rough: 0.3, lit: 0.9 });
-        if (text) p.text(text, p.w / 2, p.h / 2, Math.min(size || p.h * 0.5, (p.w - 0.25) / (text.length * 1.02)), ink, { lit: 0.08 });
+        if (text) p.text(text, p.w / 2, p.h / 2, Math.min(size || p.h * 0.5, (p.w - 0.25) / (text.length * 1.02)), ink, { lit: 0.1 });
       });
     this.box(w + 0.005, h + 0.005, 0.005, DARK, 0.0015, { no: '-z' });
     this.card(R, w, h, { z: 0.0032, part: LAMP[name], level });
@@ -864,6 +865,7 @@ class Sheet {
   }
   // (`dots`: how fine, for a centimetre. What is only seen by looking back needs less.)
   region(w, h, draw, dots = DOTS) {
+    if (!(w > 0 && h > 0)) throw new Error('a panel of no size');
     const pw = Math.ceil(w * dots),
       ph = Math.ceil(h * dots),
       n = Math.ceil((pw + 4) / 8);

@@ -232,6 +232,17 @@ export function faultsOf(id) {
         }
       }
   }
+  // (the switches under the screens too: whole, or out of sight)
+  for (const p of k.parts) {
+    if (!/^(toggle|knob|grab)$/.test(p.kind) || p.to <= p.from) continue;
+    let lo = 9,
+      hi = -9;
+    for (const i of p.shape.idx.slice(p.from, p.to)) {
+      const v = p.shape.pos.slice(i * 3, i * 3 + 3);
+      if (v[2] < -0.42 && Math.abs(v[0]) < 0.3) (lo = Math.min(lo, v[1] / -v[2])), (hi = Math.max(hi, v[1] / -v[2]));
+    }
+    if (lo < -HALF && hi > -HALF + 0.002) put(cut, { at: p.at, text: `a ${p.kind}` });
+  }
   // (each warning is said once in the view ahead)
   const said = new Map();
   for (const l of k.legends) {

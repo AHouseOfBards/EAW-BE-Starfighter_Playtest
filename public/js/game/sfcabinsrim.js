@@ -215,13 +215,13 @@ export function veteran(k, own = null) {
     lip: { line: [[0, -0.0735], [0.2, -0.0735], [0.246, -0.077], [0.268, -0.0885]], thick: 0.046, tall: 0.02, m: s.roll, roll: canvas, r: 0.009 },
     plate: { line: [[-0.255, -0.238], [0.255, -0.238], [0.281, -0.228], [0.293, -0.203], [0.293, -0.12], [0.281, -0.0955], [0.255, -0.0865], [-0.255, -0.0865], [-0.281, -0.0955], [-0.293, -0.12], [-0.293, -0.203], [-0.281, -0.228]], m: patch, deep: 0.06 },
     warn: { y: -0.0832, z: -0.4825, w: 0.048, step: 0.054, list: [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']] },
-    face: { row: [[4, 'toggles', [['MAIN', 1], ['PUMP', 1], ['VENT', 0], ['LTS', 1]]], [3, 'guards', '', ['MISSILE', 'ION']], [3, 'studs', [['GUNS', 'on', 'panel'], ['ION', 'cool', 'alt'], ['TAIL', 'good', 'panel']]]] },
+    face: { row: [[4, 'toggles', [['MAIN', 1], ['PUMP', 1], ['VENT', 0], ['LTS', 1]]], [3, 'guards', '', ['ARM', 'ION']], [3, 'studs', [['GUNS', 'on', 'panel'], ['ION', 'cool', 'alt'], ['TAIL', 'good', 'panel']]]] },
     left: [
       [3.2, [[1, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'good', 'DRV']]], [1.1, 'dials', '', [['CORE', 0.62]]]]],
       [2.4, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]
     ],
     right: [
-      [2.4, [[1, 'arms', 'MISSILES', { cols: 6 }]]],
+      [2.4, [[1, 'arms', 'ORDNANCE', { cols: 6 }]]],
       [2.6, [[1, 'dials', '', [['L', 0.7], ['R', 0.66]]]]],
       [1.6, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
     ],
@@ -237,7 +237,7 @@ export function veteran(k, own = null) {
       [0.33, 0.2, [[1, [[1, 'breakers', 'PULL TO SAVE CELL', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']]]]]]
     ],
     onRight: [
-      [-0.43, 0.2, [[1, [[1, 'guards', 'MISSILES', ['ARM', 'SAFE']], [1, 'knob', 'RANGE', 6]]]]],
+      [-0.43, 0.2, [[1, [[1, 'guards', 'ORDNANCE', ['ARM', 'SAFE']], [1, 'knob', 'RANGE', 6]]]]],
       [-0.18, 0.25, [[2.6, [[1, 'readout', 'NAV', 'good', 5]]], [2.4, [[1, 'keys', '', ['www', 'wwa']], [1, 'card', 'CHART', '#7d5a2a']]]]],
       [0.09, 0.2, [[2, [[1, 'socket', 'SUIT  VOICE', 2]]], [2, [[1, 'toggles', [['O2', 1], ['HEAT', 1], ['DRY', 0]]]]]]],
       [0.33, 0.2, [[1, [[1, 'vent', '']]]], { dots: 12 }]
@@ -541,7 +541,7 @@ export function gunboat(k) {
     lip: { line: [[0, -0.0805], [0.084, -0.0805], [0.09, -0.071], [0.252, -0.071], [0.266, -0.083]], thick: 0.044, tall: 0.018, m: s.shell, roll: slabs, r: 0.003 },
     plate: { line: [[-0.268, -0.246], [0.268, -0.246], [0.304, -0.21], [0.304, -0.0865], [-0.304, -0.0865], [-0.304, -0.21]], m: s.shell, deep: 0.08, r: 0.004 },
     warn: { split: 0.091, step: 0.053, y: -0.081, z: -0.4745, w: 0.049, h: 0.0135, list: [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']] },
-    face: { rowY: -0.268, rowW: 0.52, row: [[4, 'toggles', [['MAIN', 1], ['PUMP', 1], ['TRIM', 0], ['LTS', 1]]], [3, 'guards', '', ['MISSILE', 'TORP']], [3, 'studs', [['LASER', 'on', 'panel'], ['ION', 'cool', 'alt'], ['BEAM', 'on', 'panel']]]] },
+    face: { rowY: -0.268, rowW: 0.52, row: [[4, 'toggles', [['MAIN', 1], ['PUMP', 1], ['TRIM', 0], ['LTS', 1]]], [3, 'guards', '', ['SAFE', 'ARM']], [3, 'studs', [['LASER', 'on', 'panel'], ['ION', 'cool', 'alt'], ['BEAM', 'on', 'panel']]]] },
     bezel: { m: raw, t: 0.006 },
     left: [
       [3.4, [[1, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'good', 'DRV'], ['heatNow', 'bad', 'GUN']]]]],
@@ -694,7 +694,7 @@ export function corporate(k, own = null) {
     // one moulding, its lower edge a smile, no fastening to be seen
     plate: { line: [[-0.13, -0.254], [0, -0.258], [0.13, -0.254], [0.22, -0.242], [0.27, -0.228], [0.296, -0.2], [0.3, -0.165], [0.294, -0.125], [0.275, -0.1], [0.24, -0.0865], [-0.24, -0.0865], [-0.275, -0.1], [-0.294, -0.125], [-0.3, -0.165], [-0.296, -0.2], [-0.27, -0.228], [-0.22, -0.242]], m: white, deep: 0.05, r: 0.0035 },
     warn: { y: -0.083, z: -0.4825, w: 0.056, step: 0.061, m: dark, list: [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']] },
-    face: { rowY: -0.266, rowW: 0.4, row: [[2, 'studs', [['START', 'good', 'power'], ['LIGHTS', 'on', 'panel']]], [2, 'studs', [['MISSILE', 'on', 'panel'], ['ION', 'cool', 'alt']]], [2, 'studs', [['HAIL', 'good', 'comms'], ['HELP', 'bad', 'fire']]]] },
+    face: { rowY: -0.266, rowW: 0.4, row: [[2, 'studs', [['START', 'good', 'power'], ['LIGHTS', 'on', 'panel']]], [2, 'studs', [['SEEKER', 'on', 'panel'], ['ION', 'cool', 'alt']]], [2, 'studs', [['HAIL', 'good', 'comms'], ['HELP', 'bad', 'fire']]]] },
     bezel: { m: dark, bolts: false },
     left: null,
     right: null,
@@ -709,7 +709,7 @@ export function corporate(k, own = null) {
     ],
     onRight: [
       [-0.38, 0.22, [[2.2, [[1, 'card', 'LICENCE', '#c8641e']]], [2, [[1, 'signs', [['VALID', 'good', 'panel']], 1]]]]],
-      [-0.09, 0.28, [[2.6, [[1, 'guards', 'MISSILES', ['ARM', 'DROP']]]], [2.4, [[1, 'readout', 'ROUTE', 'good', 6]]]]],
+      [-0.09, 0.28, [[2.6, [[1, 'guards', 'ORDNANCE', ['ARM', 'DROP']]]], [2.4, [[1, 'readout', 'ROUTE', 'good', 6]]]]],
       [0.25, 0.32, [[2, [[1, 'socket', 'AIR  VOICE', 2]]], [2, [[1, 'toggles', [['AIR', 1], ['HEAT', 0]]]]], [2, [[1, 'vent', '']]]]]
     ],
     fly: { make: () => {
@@ -730,7 +730,7 @@ export function corporate(k, own = null) {
         [3.4, [[1, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'good', 'HULL'], ['thrust', 'on', 'DRV']]]]],
         [2.2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]
       ] : [
-        [2.6, [[1, 'arms', 'MISSILES', { cols: 3 }]]],
+        [2.6, [[1, 'arms', 'ORDNANCE', { cols: 3 }]]],
         [2, [[1, 'readout', '', 'good', 12]]],
         [1.7, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
       ], { screws: false, rim: dark });

@@ -595,14 +595,14 @@ const clanCabin = (k, outside, tint = {}) => {
     // the breastplate the screens are let into: cut square at the top, drawn down to a slot
     plate: { line: [[-0.09, -0.262], [0.09, -0.262], [0.12, -0.244], [0.262, -0.236], [0.318, -0.18], [0.3, -0.0935], [0.255, -0.0855], [-0.255, -0.0855], [-0.3, -0.0935], [-0.318, -0.18], [-0.262, -0.236], [-0.12, -0.244]], m: s.shell, deep: 0.05 },
     warn: { split: 0.06, step: 0.051, y: -0.083, z: -0.4865, w: 0.047, m: dark, list: [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']] },
-    face: { rowY: -0.284, rowW: 0.4, row: [[3, 'toggles', [['DRIVE', 1], ['PUMP', 1], ['LAMP', 0]]], [2, 'guards', '', ['TORPEDO']], [3, 'studs', [['GUNS', 'on', 'panel'], ['ION', 'cool', 'alt'], ['CLAN', 'good', 'comms']]]] },
+    face: { rowY: -0.284, rowW: 0.4, row: [[3, 'toggles', [['DRIVE', 1], ['PUMP', 1], ['LAMP', 0]]], [2, 'guards', '', ['ARM']], [3, 'studs', [['GUNS', 'on', 'panel'], ['ION', 'cool', 'alt'], ['CLAN', 'good', 'comms']]]] },
     bezel: { m: dark },
     left: [
       [3.4, [[1, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'good', 'DRV'], ['heatNow', 'bad', 'GUN']]]]],
       [2.4, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]
     ],
     right: [
-      [2.6, [[1, 'arms', 'TORPEDOES', { cols: 3 }]]],
+      [2.6, [[1, 'arms', 'ORDNANCE', { cols: 3 }]]],
       [2.4, [[1, 'dials', '', [['WING L', 0.5], ['WING R', 0.5]]]]],
       [1.6, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
     ],
@@ -616,7 +616,7 @@ const clanCabin = (k, outside, tint = {}) => {
       [0.05, 0.22, [[1, [[1, 'speaker', 'CLAN'], [1, 'knob', 'CH']]], [1, [[1, 'breakers', '', ['1', '2', '3', '4', '5', '6', '7', '8']]]]]]
     ],
     onRight: [
-      [-0.455, 0.16, [[1, [[1, 'guards', 'TORPEDO', ['ARM', 'DROP']]]]]],
+      [-0.455, 0.16, [[1, [[1, 'guards', 'ORDNANCE', ['ARM', 'DROP']]]]]],
       [-0.23, 0.26, [[1, [[1.2, 'lever', 'WINGS', 'foils', ['FIGHT', 'LAND'], KNOBS.bar(s), { long: 0.09, wide: 0.05 }], [1, 'signs', [['SET', 'good', 'open'], ['FOLD', 'on', 'shut']], 1]]]]],
       [0.05, 0.22, [[1, [[1, 'socket', 'AIR  VOICE', 2]]], [1, [[1, 'toggles', [['O2', 1], ['HEAT', 1], ['SEAL', 1]]]]]]]
     ],

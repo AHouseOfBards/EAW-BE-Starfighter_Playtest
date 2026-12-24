@@ -413,17 +413,18 @@ fn ggx(nh: f32, a: f32) -> f32 { let a2 = a * a; let d = nh * nh * (a2 - 1.0) + 
   let hull = v.vPart.x < -0.5; let nv = clamp(dot(N, V), 0.02, 1.0); let F0 = mix(vec3f(0.04), base, met); let a = rough * rough;
   let L = cabin[0].xyz; let nl = max(dot(N, L), 0.0); var lit = 1.0; if (!hull && nl > 0.0) { lit = openAt(vP, L, 0.0); } let sun = cabin[1].rgb * (lit * nl * cabin[0].w * mix(0.35, 1.0, ao));
   var open = 1.0; if (!hull) { open = openAt(vP, N, 5.5); }; var amb = skyAt(N) * (0.12 + 0.88 * open) * ao;
-  let R = reflect(-V, N); var env = skyAt(R) * select(openAt(vP, R, 1.0 + rough * 6.0), 1.0, hull) + skyAt(-R) * 0.06;
+  let R = reflect(-V, N); var env = skyAt(R) * select(openAt(vP, R, 1.0 + rough * 6.0 + 2.0 * (1.0 - met)), 1.0, hull) + skyAt(-R) * 0.06;
   for (var i = 0; i < 2; i++) { let g = cabin[5 + i]; var to = g.xyz - vP; let s2 = dot(to, to); to *= inverseSqrt(s2 + 1e-5); let c = cabin[7 + i].rgb / (1.0 + s2 * g.w) * select(1.0, 0.0, hull);
     amb += c * (0.35 + 0.65 * max(dot(N, to), 0.0)) * ao; env += c * 1.6 * pow(max(dot(R, to), 0.0), mix(40.0, 3.0, rough)); }
   if (cabin[10].w > 0.0) { let f = cabin[9].xyz; let hit = select(openAt(vP, f, 2.0), 1.0, hull); amb += cabin[10].rgb * (hit * max(dot(N, f), 0.0) + 0.12 * open) * ao; }
   let H = normalize(L + V); let nh = max(dot(N, H), 0.0); let vh = max(dot(V, H), 0.0); let F = F0 + (1.0 - F0) * pow(1.0 - vh, 5.0);
   let k = a * 0.5; let vis = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));
-  let Fe = F0 + (max(vec3f(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0);
+  var Fe = F0 + (max(vec3f(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0);
+  Fe *= mix((1.0 - 0.8 * rough) * mix(vec3f(1.0), base / (max(base.r, max(base.g, base.b)) + 0.01), 0.75), vec3f(1.0), met);
   var col = base * (1.0 - met) * (sun + amb) + sun * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) + env * Fe * mix(0.5, 1.0, ao);
   var level = cabin[4].w; if (v.vPart.x > 0.5) { let n = i32(v.vPart.x + 0.5) - 1; level = cabin[12 + n / 4][n % 4]; }
   if (kind > 3.5 && edge > 0.0) { level = step(edge, level); }
-  col += glow * select(emit * level * v.vPart.y, emit * 7.0, emit > 0.02 && emit < 0.12);
+  if (emit > 0.02 && emit < 0.12) { if (v.vPart.x > 0.5) { glow *= 1.0 - min(level, 1.0); col *= 1.0 - 0.95 * min(level, 1.0); } col += glow * emit * 7.0; } else { col += glow * emit * level * v.vPart.y; }
   return vec4f(seen(col, v.pos.xy), 1.0);
 }`
 });

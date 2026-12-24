@@ -1,6 +1,6 @@
 // The Empire's cabins (sfcockpitcabins.js has the table).
 
-import { board, breakers, cards, casting, caution, cheek, gauge, HALF, hoop, keys, KNOBS, lerp, lever, pane, pedals, pod, screens, seat, shelf, sight, slots, wall } from './sfcabinparts.js';
+import { board, breakers, cards, casting, caution, cheek, gauge, HALF, hoop, keys, KNOBS, lerp, lever, pane, pedals, pod, screens, seat, shelf, sight, slots, under, wall } from './sfcabinparts.js';
 import { bare, paint, plate, soft } from './sfcockpitkit.js';
 
 // ---------------------------------------------------------------- what every TIE has
@@ -253,8 +253,10 @@ function tieDesk(k, T, { casting: plate, holes = true, warn = {}, row, left, rig
   if (warn) caution(k, T, warn.list, { y: -0.0855, z: -0.5145, ...warn });
   screens(k, { ...T, shell: T.dark }, bays, { t: 0.004, deep: 0.012, out: -0.0035, bolts: false });
   wall(k, [[-0.255, lip, -0.523], [0.255, lip, -0.523], [0.52, -0.15, -0.93], [-0.52, -0.15, -0.93]], cloth, [0, 1, 0]);
-  k.both(e => wall(k, [[e * 0.255, lip, -0.523], [e * 0.34, -0.12, -0.523], [e * 0.6, -0.3, -0.9], [e * 0.52, -0.15, -0.93]], cloth, [e * 3, 1, 0]));
-  k.at(0, rowY, -0.5185, () => board(k, T, 0.44, 0.042, [[1, row]], { pad: 0.2, dots: 30 }));
+  k.both(e => wall(k, [[e * 0.255, lip - 0.004, -0.55], [e * 0.36, -0.122, -0.55], [e * 0.6, -0.3, -0.9], [e * 0.52, -0.15, -0.93]], cloth, [e * 3, 1, 0]));
+  // (and what closes the desk's shoulders to the panels at its sides)
+  k.both(e => k.at(0, 0, -0.546, () => k.prism([[0.24, -0.36], [0.4, -0.36], [0.4, -0.13], [0.27, -0.0785], [0.24, -0.0785]].map(([x, y]) => [e * x, y]), 0.03, T.shell, 0.003)));
+  k.at(0, under(rowY, -0.5185, 0, 0.042), -0.5185, () => board(k, T, 0.44, 0.042, [[1, row]], { pad: 0.2, dots: 30 }));
   const c = { x: 0.352, y: -0.182, z: -0.47, w: 0.15, h: 0.16, ...cheeks };
   cheek(k, T, -c.x, c.y, c.z, c.w, c.h, left, c);
   cheek(k, T, c.x, c.y, c.z, c.w, c.h, right, c);
@@ -296,9 +298,11 @@ export function tieFighter(k) {
   screens(k, { ...T, shell: T.dark }, [[-0.1665, -0.1625, -0.536, 0.04, 0], [0, -0.1625, -0.538, 0, 1], [0.1665, -0.1625, -0.536, -0.04, 2]], { t: 0.004, deep: 0.012, out: -0.0035, bolts: false });
   caution(k, T, undefined, { y: -0.086, z: -0.5145 });
   wall(k, [[-0.255, lip - 0.005, -0.523], [0.255, lip - 0.005, -0.523], [0.52, -0.15, -0.93], [-0.52, -0.15, -0.93]], T.dark, [0, 1, 0]);
-  k.both(e => wall(k, [[e * 0.255, lip - 0.005, -0.523], [e * 0.34, -0.12, -0.523], [e * 0.6, -0.3, -0.9], [e * 0.52, -0.15, -0.93]], T.dark, [e * 3, 1, 0]));
+  k.both(e => wall(k, [[e * 0.255, lip - 0.008, -0.55], [e * 0.36, -0.122, -0.55], [e * 0.6, -0.3, -0.9], [e * 0.52, -0.15, -0.93]], T.dark, [e * 3, 1, 0]));
+  // (and what closes the desk's shoulders to the panels at its sides)
+  k.both(e => k.at(0, 0, -0.546, () => k.prism([[0.24, -0.36], [0.4, -0.36], [0.4, -0.13], [0.27, -0.0785], [0.24, -0.0785]].map(([x, y]) => [e * x, y]), 0.03, T.shell, 0.003)));
   // a rail along its brow, with the craft's number
-  k.at(0, -0.252, -0.5185, () => {
+  k.at(0, under(-0.252, -0.5185, 0, 0.042), -0.5185, () => {
     k.panel(0.5, 0.042, p => {
       p.face(T.face).corners(0.4, 0.17);
       ['ION L', 'ION R', 'SOLAR', 'LASER', 'TRACK', 'COMMS'].forEach((n, i) => p.text(n, 6.6 + i * 6.05 + (i > 2 ? 6.6 : 0), 0.75, 0.42, T.ink));
@@ -416,7 +420,7 @@ export function tieInterceptor(k) {
     row: [[3, 'signs', [['OVERLOAD', 'bad', 'boost']], 1], [4, 'toggles', [['DRIVE L', 1], ['DRIVE R', 1], ['SOLAR', 1], ['TRACK', 1]]], [3, 'studs', [['UPPER', 'on', 'panel'], ['LOWER', 'on', 'panel']]], [2, 'guards', '', ['LINK']]],
     // (blades of plate, each with one thing on it)
     left: [[3, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['POWER', 'on', 'power']]]]], [5, [[2, 'bars', [['hullLeft', 'bad', 'HULL'], ['thrust', 'on', 'DRV'], ['speed', 'on', 'SPD']]], [2, 'dials', '', [['HEAT', 0.7]]]]]],
-    right: [[3, [[1, 'arms', 'MISSILES', { cols: 6, color: 'bad' }]]], [3, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [2.6, [[1, 'keys', '', ['w.wrw.w', 'ww.ww.r']]]]],
+    right: [[3, [[1, 'arms', 'ORDNANCE', { cols: 6, color: 'bad' }]]], [3, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [2.6, [[1, 'keys', '', ['w.wrw.w', 'ww.ww.r']]]]],
     cheeks: { x: 0.345, y: -0.177, z: -0.462, w: 0.145, h: 0.145, turn: 0.72 }
   });
   sight(k, T, { x: 0.286, round: true, m: T.shell, trim: T.dark, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });

@@ -5,7 +5,7 @@
 // with something to go to close by is bent to it, into a collar; a post gets the block it stands in; and the bare edge of a
 // sheet with more of the cabin behind it is rolled.
 
-import * as THREE from 'three';
+import * as THREE from '../../vendor/three/build/three.module.js';
 import { limb } from './sfcabinparts.js';
 import { bare } from './sfcockpitkit.js';
 
@@ -196,13 +196,9 @@ function roll(k, s) {
         const p = at(j + 0.5);
         return Math.abs(Math.atan2(p[0], -p[2])) < 2.6 && s.near(p, TOUCH, ok) < 0 && s.before(p, 0.0006, -1) < 0 && s.before(sum(p, out, 0.006).map(v => v * 40), 0.0006, -1) >= 0;
       });
-      for (let j = 0; j < n; j++) {
-        if (!open[j]) continue;
-        let q = j;
-        while (q < n && open[q]) q++;
-        if (((q - j) * l) / n > 0.025) k.beam([at(Math.max(0, j - 0.5)), at(Math.min(n, q + 0.5))], 0.007, 0.007, madeOf(k.inside, v0), { to: mid, r: 0.002 });
-        j = q;
-      }
+      // (the whole of the edge, so that the bead stops where the sheet does)
+      const free = open.reduce((m, o) => (o ? [m[0] + 1, Math.max(m[1], m[0] + 1)] : [0, m[1]]), [0, 0])[1];
+      if ((free * l) / n > 0.025) k.beam([a, b], 0.007, 0.007, madeOf(k.inside, v0), { to: mid, r: 0.002 });
     });
   }
 }

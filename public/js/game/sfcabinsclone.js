@@ -80,7 +80,7 @@ export function republic(k, own = null) {
       [0.27, 0.23, [[1, [[1, 'breakers', 'BUS A   BUS B', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']]]]]]
     ],
     onRight: [
-      [-0.47, 0.19, [[1, [[1, 'guards', 'TORPEDO', ['ARM', 'DROP']], [1, 'knob', 'SPREAD', 5]]]]],
+      [-0.47, 0.19, [[1, [[1, 'guards', 'ORDNANCE', ['ARM', 'DROP']], [1, 'knob', 'SPREAD', 5]]]]],
       [-0.23, 0.25, [[3, [[1, 'readout', 'FLIGHT DROID', 'cool', 6, 'droid']]], [2, [[1, 'card', 'ORDERS', '#7a221f'], [1, 'studs', [['CALL', 'cool', 'droid']]]]]]],
       [0.03, 0.22, [[2.2, [[1, 'socket', 'SUIT  AIR  VOICE', 3]]], [2, [[1, 'toggles', [['O2', 1], ['HEAT', 1], ['DRY', 0]]]]]]],
       [0.28, 0.23, [[1, [[1, 'vent', '']]]], { dots: 12 }]
@@ -510,7 +510,7 @@ export function royal(k) {
     lip: { line: [[0, -0.0715], [0.05, -0.0735], [0.085, -0.0785], [0.12, -0.0745], [0.17, -0.0725], [0.22, -0.0765], [0.264, -0.089]], thick: 0.036, tall: 0.013, m: s.roll, roll: hide, r: 0.0055 },
     plate: { line: [[-0.21, -0.2365], [0.21, -0.2365], [0.262, -0.231], [0.291, -0.205], [0.3, -0.16], [0.291, -0.115], [0.262, -0.0905], [0.21, -0.0865], [-0.21, -0.0865], [-0.262, -0.0905], [-0.291, -0.115], [-0.3, -0.16], [-0.291, -0.205], [-0.262, -0.231]], m: wood, deep: 0.04 },
     warn: { y: -0.0835, z: -0.4885, w: 0.045, step: 0.05, m: gold, list: [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']] },
-    face: { row: [[3, 'studs', [['MAIN', 'good', 'power'], ['LAMPS', 'on', 'panel'], ['PUMP', 'good', 'panel']]], [2, 'guards', '', ['TORPEDO']], [3, 'studs', [['ION', 'cool', 'alt'], ['GUIDE', 'on', 'panel'], ['BEACON', 'cool', 'comms']]]] },
+    face: { row: [[3, 'studs', [['MAIN', 'good', 'power'], ['LAMPS', 'on', 'panel'], ['PUMP', 'good', 'panel']]], [2, 'guards', '', ['ARM']], [3, 'studs', [['ION', 'cool', 'alt'], ['GUIDE', 'on', 'panel'], ['BEACON', 'cool', 'comms']]]] },
     bezel: { m: gold, bolts: false },
     left: null,
     right: null,
@@ -547,7 +547,7 @@ export function royal(k) {
       [3.4, [[1, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'good', 'DRV']]]]],
       [2.2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]
     ] : [
-      [3, [[1, 'arms', 'TORPEDOES', { cols: 3, round: true }]]],
+      [3, [[1, 'arms', 'ORDNANCE', { cols: 3, round: true }]]],
       [2, [[1, 'dials', '', [['GUN', 0.5], ['CORE', 0.75]]]]],
       [1.4, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
     ], { screws: false, rim: gold, dots: 28 });
