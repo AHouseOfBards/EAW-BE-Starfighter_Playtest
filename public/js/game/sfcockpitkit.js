@@ -497,13 +497,26 @@ export class Kit {
   }
 
   // Padding: a block w by h by d with every side swelling, for seats, rests and rolls.
-  pad(w, h, d, s, puff = 0.35, N = 7) {
+  pad(w, h, d, s, puff = 0.35, N = 9) {
     const F = [[0, 1, 2, 1], [0, 1, 2, -1], [1, 2, 0, 1], [1, 2, 0, -1], [2, 0, 1, 1], [2, 0, 1, -1]],
       size = [w / 2, h / 2, d / 2],
       pw = 2 + (1 - puff) * 6;
     for (const [a, b, c, sg] of F) {
       const first = this.out.count,
-        o = [this.rnd(), this.rnd()];
+        o = [this.rnd(), this.rnd()],
+        // (how far along the skin each row is, so that its picture is not drawn out where the pad rounds off)
+        along = [a, b].map(e => {
+          const at = [0];
+          let was = null;
+          for (let i = 0; i <= N; i++) {
+            const t = (i / N) * 2 - 1,
+              l = (Math.abs(t) ** pw + 1) ** (1 / pw),
+              now = [(t / l) * size[e], size[c] / l];
+            if (was) at.push(at[i - 1] + Math.hypot(now[0] - was[0], now[1] - was[1]));
+            was = now;
+          }
+          return at.map(x => x - at[N] / 2);
+        });
       for (let j = 0; j <= N; j++)
         for (let i = 0; i <= N; i++) {
           const u = (i / N) * 2 - 1,
@@ -515,7 +528,7 @@ export class Kit {
           const l = (Math.abs(p[0]) ** pw + Math.abs(p[1]) ** pw + Math.abs(p[2]) ** pw) ** (1 / pw),
             q = p.map(x => x / l),
             n = q.map((x, k) => (Math.sign(x) * Math.abs(x) ** (pw - 1)) / size[k]);
-          this.v(q[0] * size[0], q[1] * size[1], q[2] * size[2], ...n, o[0] + q[a] * size[a] * ACROSS, o[1] + q[b] * size[b] * ACROSS, s, 0.25);
+          this.v(q[0] * size[0], q[1] * size[1], q[2] * size[2], ...n, o[0] + along[0][i] * ACROSS, o[1] + along[1][j] * sg * ACROSS, s, 0.25);
         }
       for (let j = 0; j < N; j++)
         for (let i = 0; i < N; i++) {
@@ -1104,7 +1117,7 @@ class Pen {
     const a = k => Math.PI * (1.25 - 1.5 * k),
       p = (k, q) => [x + Math.cos(a(k)) * r * q, y + Math.sin(a(k)) * r * q];
     for (let i = 0; i <= 10; i++) this.line([p(i / 10, i % 5 ? 0.82 : 0.7), p(i / 10, 0.92)], r * 0.05, { color: i / 10 >= red ? '#d8412e' : ink, high: -0.4, rough: 0.3, lit });
-    if (label) this.text(label, x, y - r * 0.47, Math.min(0.55, r * 0.3, (r * 1.18) / label.length), ink, { lit }); // (between the ends of the scale)
+    if (label) this.text(label, x, y - r * 0.47, Math.min(0.55, r * 0.3, (r * 1.02) / label.length), ink, { lit }); // (between the ends of the scale)
     this.line([p(at, -0.15), p(at, 0.78)], r * 0.07, { color: '#f0702a', high: -0.2, rough: 0.4, lit: 0.6 });
     return this.round(x, y, r * 0.13, { color: '#2a2b2d', high: 0.1, rough: 0.5 });
   }

@@ -398,7 +398,11 @@ fn ggx(nh: f32, a: f32) -> f32 { let a2 = a * a; let d = nh * nh * (a2 - 1.0) + 
   }
   let aN = abs(N); var q: vec2f; var qx: vec2f; var qy: vec2f;
   if (aN.y > aN.x && aN.y > aN.z) { q = vP.xz; qx = px.xz; qy = py.xz; } else if (aN.x > aN.z) { q = vP.zy; qx = px.zy; qy = py.zy; } else { q = vP.xy; qx = px.xy; qy = py.xy; }
-  let w = textureSampleGrad(wearT, wearS, q * 1.7 + 0.37, qx * 1.7, qy * 1.7); let w2 = textureSampleGrad(wearT, wearS, q * 0.61, qx * 0.61, qy * 0.61);
+  var w = textureSampleGrad(wearT, wearS, q * 1.7 + 0.37, qx * 1.7, qy * 1.7); var w2 = textureSampleGrad(wearT, wearS, q * 0.61, qx * 0.61, qy * 0.61);
+  let m1 = max(aN.x, max(aN.y, aN.z)); let m2 = max(min(aN.x, aN.y), min(max(aN.x, aN.y), aN.z)); let over = smoothstep(0.72, 1.0, m2 / m1) * 0.5;
+  if (over > 0.0) { var o: vec2f; var ox: vec2f; var oy: vec2f;
+    if (aN.y == m2) { o = vP.xz; ox = px.xz; oy = py.xz; } else if (aN.x == m2) { o = vP.zy; ox = px.zy; oy = py.zy; } else { o = vP.xy; ox = px.xy; oy = py.xy; }
+    w = mix(w, textureSampleGrad(wearT, wearS, o * 1.7 + 0.37, ox * 1.7, oy * 1.7), over); w2 = mix(w2, textureSampleGrad(wearT, wearS, o * 0.61, ox * 0.61, oy * 0.61), over); }
   let ao = v.vTint.a;
   if (kind < 0.5) { let chip = smoothstep(0.0, 0.07, edge * select(0.5, 0.3, v.vPart.x < -0.5) + w.r * 0.62 + w2.b * 0.38 - 0.95 + cabin[11].w) * step(met, 0.5); base = mix(base, cabin[11].rgb * (0.7 + 0.6 * w.b), chip); met = mix(met, 0.9, chip); rough = mix(rough, 0.38, chip); }
   else if (kind < 1.5) { base *= 1.0 + edge * 0.5 * smoothstep(0.35, 0.65, w.r); rough -= edge * 0.12; }
