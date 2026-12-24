@@ -49,6 +49,8 @@ const CLOUDS = 7;
 const PLAIN = 3400;
 // The near plane of a camera over the land (units), as in a craft's chase view.
 const CLOSE = 1.5;
+// How far off things are still seen in water.
+const MIRRORED = 3400;
 
 function groundMesh(land, material, slot, under) {
   const t = land.source.terrain,
@@ -680,6 +682,9 @@ export async function layLandView(renderer, world) {
           full = plants.map(o => o.geometry.drawRange.count);
         for (const o of plants) o.geometry.setDrawRange(0, o.userData.first);
         small.visible = false;
+        // (nor what is far off: a few dots of a ripple)
+        const far = [...props.userData.tiles, ...(skyline?.userData.tiles || [])].filter(t => Math.hypot(t.x - eyeOf.position.x, t.y - eyeOf.position.y) > MIRRORED + t.wide).flatMap(t => t.meshes.filter(o => o.visible));
+        for (const o of far) o.visible = false;
         renderer.scene.children = [root, ...craft.map(u => u.obj).filter(o => o.parent === renderer.scene)];
         try {
           r.render(renderer.scene, eyeOf);
@@ -688,6 +693,7 @@ export async function layLandView(renderer, world) {
           for (const m of ground.children) m.material = material;
           plants.forEach((o, i) => o.geometry.setDrawRange(0, full[i]));
           small.visible = true;
+          for (const o of far) o.visible = true;
         }
       });
     }
