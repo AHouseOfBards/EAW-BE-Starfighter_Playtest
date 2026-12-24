@@ -313,7 +313,7 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
     if (!kinds.has(o.file)) heavy.set(o.file, partsOf(inst).reduce((n, q) => n + (q.geometry.index?.count || 0) / 3, 0) > HEAVY);
     if (!kinds.has(o.file)) kinds.set(o.file, { plant: more || PLANT.test(o.type.name + o.file), stone: more && !PLANT.test(o.type.name + o.file), tree: /(?<!s)tree|palm|maple|(?<!s)pine|canopy|bamboo/i.test(o.type.name + o.file) });
     if (!(await isDrawn(o, () => flowers(inst), snow))) continue;
-    const wide = heavy.get(o.file) && !reach ? TILE / 3 : TILE,
+    const wide = heavy.get(o.file) && !reach ? TILE / 2 : TILE,
       ix = Math.floor(o.x / wide),
       iy = Math.floor(o.y / wide),
       key = `${o.file}|${ix}|${iy}`;
