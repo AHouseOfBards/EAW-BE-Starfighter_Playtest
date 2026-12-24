@@ -85,12 +85,14 @@ export class CityCrowd {
           const m = o.material,
             from = o.geometry;
           if (o.userData.tuft || o.userData.leaves || m.transparent || Object.values(from.attributes).some(a => a.isInstancedBufferAttribute && a !== from.attributes.instanceTint)) return true;
-          // (a tile, and now a block, is drawn a little further than its middle's reach)
-          const far = t.tower || t.near !== undefined ? t.far : t.far + BLOCK * 0.7,
-            key = [group.id, t.near ?? '', far, m.id].join('|'),
+          // (a tile was drawn when any of it was near enough: as far as that, all of them)
+          const more = t.wide * 0.7,
+            near = t.near === undefined ? 0 : t.near + more,
+            far = t.far + more,
+            key = [group.id, near, far, m.id].join('|'),
             by = kinds.get(from.attributes.position) || kinds.set(from.attributes.position, new Map()).get(from.attributes.position);
           let k = by.get(key);
-          if (!k) by.set(key, (k = { from, material: m, near: t.near ?? 0, far, m: [], tint: [], ball: [] }));
+          if (!k) by.set(key, (k = { from, material: m, near, far, m: [], tint: [], ball: [] }));
           if (!from.boundingSphere) from.computeBoundingSphere();
           for (let i = 0; i < o.count; i++) {
             o.getMatrixAt(i, _m);
