@@ -376,6 +376,94 @@ export function vigilance(k) {
   });
 }
 
+// ---------------------------------------------------------------- the Umbarans' fighter
+
+// Made by people of a sunless world, who see more by a glow than others do by a lamp: the pilot hangs in a ball of glass at
+// the tip of a great arch, in the dark, with both hands on globes that light where they are held. Nothing here is lettered
+// brightly, nothing has a corner that could be felt for: rings, lenses and one long seam of light.
+export const umbaran = k => {
+  const s = materials({ shell: 0x39404a, frame: 0x59636b, tub: 0x1c2229, trim: 0x2f8f86, hull: 0x70716c, mark: 0xa07a20, floor: 0x22282e, leather: 0x20262c, roll: 0x14181c, web: 0x3e4a4c, face: '#0e1418', ink: '#a8e8d0', gloss: 0.3, lit: { on: 0xa8f070, good: 0x6af0c0, cool: 0x58c8ff, bad: 0xff4a50 }, glyphs: true }),
+    plain = { ...s, glyphs: false },
+    rim = bare(0x7d8890, 0.26),
+    teal = 0x58e8d0;
+  // the ball: two thin hoops hold it ahead, a broad collar where it goes into the arch behind
+  const sill = bubble(k, [{ x: 0.52, y: -0.15, z: -0.86, top: 0.46, lean: 0.24, p: 2 }, { x: 0.66, y: -0.1, z: -0.3, top: 0.62, lean: 0.14, p: 2 }, { x: 0.63, y: -0.05, z: 0.49, top: 0.56, p: 2 }], rim, { n: 7, foot: { y: -0.17, z: -1.14 }, r: 0.012, sill: 0.02, arches: [[0, 0.009], [1, 0.02], [2, 0.036]], solid: 1, skin: s.shell });
+  const on = (a, z, q = 0.97) => { const w = 0.66 - Math.max(0, z + 0.3) * 0.038, h = 0.7 - Math.max(0, z + 0.3) * 0.13; return [w * Math.cos(a) * q, -0.08 + h * Math.sin(a) * q, z + 0.14 * Math.sin(a) * Math.max(0, 1 - (z + 0.3) / 0.79)]; };
+  k.both(e => {
+    // the arch's ribs come forward over the pilot's head and end in points, a seam of light between two of them
+    for (const [a, w] of [[0.3, 0.02], [0.72, 0.026], [1.14, 0.026]]) limb(k, [[-0.22, 0.97], [0.02, 0.955], [0.24, 0.94], [0.47, 0.925]].map(([z, q]) => m(e, on(a, z, q))), [0.004, w * 0.9, w * 1.2, w * 1.5], s.frame, { flat: 0.9, seg: 10, to: [0, 0, 0.1] });
+    for (const a of [0.51, 0.93]) {
+      const l = [-0.12, 0.08, 0.26, 0.44].map(z => m(e, on(a, z, 0.93)));
+      strip(k, e > 0 ? l : l.reverse(), 0.006, teal, { level: 1.1, body: s.dark });
+    }
+    // lenses in the wall: what the pilot looks into when the glass goes dark
+    for (const [a, z, r] of [[0.3, 0.12, 0.034], [0.3, 0.3, 0.026]]) {
+      const p = m(e, on(a - 0.14, z, 0.95));
+      k.at(...p, 0, -e * HALF, 0, () => k.at(0, 0, 0, HALF - 0.2, 0, 0, () => {
+        k.lathe([[r * 1.35, -0.01], [r * 1.3, 0.008], [r * 1.05, 0.014], [r, 0.008], [0, 0.004]], rim, { seg: 24, sharp: 0.3 });
+      }));
+      k.at(p[0] - e * 0.012, p[1], p[2], 0, -e * HALF, 0, () => k.lamp(r * 1.5, r * 1.5, 0.004, z > 0.2 ? 0x58c8ff : teal, z > 0.2 ? 'comms' : 'power', { round: true, level: 0.8 }));
+    }
+    latch(k, s, e * 0.6, -0.055, 0.16);
+  });
+  // a globe for each hand, held in a claw
+  const globe = (r, name) => {
+    k.ball(r, paint(0x1d5a52, 0.1), { seg: 24 });
+    for (let i = 0; i < 3; i++) k.at(0, 0, 0, 0, (i / 3) * Math.PI * 2, 0, () => limb(k, [[r * 0.5, -r * 1.25, 0], [r * 1.12, -r * 0.5, 0], [r * 1.12, r * 0.25, 0], [r * 0.92, r * 0.62, 0]], [0.008, 0.007, 0.006, 0.002], rim, { seg: 8, steps: 4 }));
+    k.at(0, r * 1.0, 0, -HALF, 0, 0, () => k.lamp(r * 0.7, r * 0.7, 0.003, teal, name, { round: true, level: 1.5 }));
+  };
+  onePilot(k, s, {
+    sill,
+    lip: { line: [[0, -0.074], [0.12, -0.0745], [0.22, -0.078], [0.265, -0.0905]], thick: 0.026, tall: 0.01, m: s.roll, roll: rim, r: 0.0028 },
+    // one lens-shaped plate, thin at its ends
+    plate: { line: rounded([[0, -0.262, 0], [0.24, -0.246, 0], [0.345, -0.165, 0], [0.262, -0.0855, 0], [0, -0.0845, 0], [-0.262, -0.0855, 0], [-0.345, -0.165, 0], [-0.24, -0.246, 0]], 0.03, 4).map(p => [p[0], p[1]]), m: s.shell, deep: 0.05 },
+    warn: null,
+    face: { rowW: 0.3, row: [[3, 'studs', [['', 'good', 'power'], ['', 'on', 'panel'], ['', 'cool', 'alt']]], [3, 'studs', [['', 'cool', 'comms'], ['', 'on', 'droid'], ['', 'bad', 'hull']]]] },
+    bezel: { m: rim, bolts: false },
+    left: [
+      [3.6, [[1, 'bars', [['shield', 'cool', ''], ['hullLeft', 'good', ''], ['thrust', 'on', ''], ['heatNow', 'bad', '']]]]],
+      [1.6, [[1, 'signs', [['', 'cool', 'shield'], ['', 'bad', 'shieldLow'], ['', 'cool', 'ion']], 3]]]
+    ],
+    right: [
+      [2.6, [[1, 'arms', '', { cols: 3 }]]],
+      [2, [[1, 'readout', '', 'good', 3]]],
+      [1.4, [[1, 'signs', [['', 'bad', 'hull'], ['', 'bad', 'fire']], 2]]]
+    ],
+    cheeks: { x: 0.366, w: 0.158, h: 0.172, m: s.shell, cut: rounded([[-0.08, -0.09, 0], [0.08, -0.09, 0], [0.08, 0.09, 0], [-0.08, 0.09, 0]], 0.05, 6).map(p => [p[0], p[1]]) },
+    look: { x: 0.292, m: s.gun, trim: rim, arm: [[0.255, -0.035, -0.575], [0.34, -0.08, -0.64], [0.44, -0.13, -0.8]], armR: 0.008, round: true },
+    floor: { lean: 0.02, top: s.shell, lip: rim },
+    rib: null,
+    fly: { tall: 0.4, make: () => globe(0.038, 'fire') },
+    onLeft: [
+      [-0.3, 0.3, [[1, [[1.2, 'lever', '', 'throttle', ['', ''], () => globe(0.026, 'boost'), { long: 0.1, wide: 0.05 }], [1, 'signs', [['', 'on', 'boost'], ['', 'good', 'panel']], 1]]]]],
+      [0.05, 0.24, [[1, [[1, 'readout', '', 'good', 4]]]]]
+    ],
+    onRight: [
+      [-0.3, 0.3, [[1.6, [[1, 'readout', '', 'cool', 5]]], [1, [[1, 'studs', [['', 'on', 'panel'], ['', 'good', 'comms'], ['', 'cool', 'alt'], ['', 'on', 'droid']]]]]]],
+      [0.05, 0.24, [[1, [[1, 'dials', '', [['', 0.6], ['', 0.5]]]]]]]
+    ],
+    skirts: null,
+    sit: { wide: 0.42, ribs: 5, head: 0.02 }
+  });
+  caution(k, plain, [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']], { y: -0.0825, z: -0.486, w: 0.046, step: 0.05, m: s.dark });
+  k.both(e => {
+    armRest(k, s, e * 0.615, -0.28, 0.12, 0.32);
+    // leaves of dark metal down the wall under the sill, each over the last
+    for (let i = 0; i < 6; i++) limb(k, [[0.638 - i * 0.004, -0.12, -0.26 + i * 0.13], [0.648 - i * 0.004, -0.2, -0.22 + i * 0.13], [0.64 - i * 0.004, -0.29, -0.15 + i * 0.13]].map(p => m(e, p)), [0.028, 0.044, 0.02], i % 2 ? s.shell : s.frame, { flat: 0.25, seg: 10, to: [0, -0.15, i * 0.13 - 0.2] });
+    loom(k, s, [[e * 0.42, -0.27, -0.74], [e * 0.54, -0.285, -0.5], [e * 0.6, -0.285, -0.3]], [[0.008, s.rubber], [0.006, s.trim]], [0.35, 0.7]);
+  });
+  k.outer(() => {
+    // the shoe the ball stands in and the gun slung under it; the arch comes down behind on both sides, bent like a wishbone
+    const f = [[-0.7, -0.17, 0.6], [-0.72, -0.16, -0.3], [-0.55, -0.2, -0.93], [-0.3, -0.21, -1.16], [0.3, -0.21, -1.16], [0.55, -0.2, -0.93], [0.72, -0.16, -0.3], [0.7, -0.17, 0.6]];
+    skin(k, f, f.map(([x, , z]) => [x * 0.95, -1.0, z * 1.04]), s.hull, [0, -0.5, 0], { cell: 0.2 });
+    pod(k, 0, -1.16, -2.9, [[0.02, 0], [0.07, 0.02], [0.07, 1.2], [0.15, 1.3], [0.17, 2.6]], s.gun, 16);
+    k.both(e => {
+      limb(k, [[0.4, -0.6, 0.9], [1.6, -2.4, 2.4], [3.4, -5.2, 3.8], [5.2, -6.4, 4.2], [6.6, -5.2, 4.4], [7.0, -3.0, 4.2], [6.2, -0.4, 4.6]].map(p => m(e, p)), [0.5, 0.75, 0.8, 0.55, 0.6, 0.62, 0.1], s.hull, { flat: 0.3, seg: 14, to: [e * 3.6, -2.6, 4] });
+      limb(k, [[6.98, -3.9, 3.7], [7.1, -3.0, 3.6], [6.95, -2.1, 3.7]].map(p => m(e, p)), [0.1, 0.36, 0.1], s.mark, { flat: 0.4, seg: 10, to: [e * 3.6, -3, 4] });
+    });
+  });
+};
+
 // ---------------------------------------------------------------- hulls of Republic at War's craft
 
 // ---------------------------------------------------------------- the clans' fighters
