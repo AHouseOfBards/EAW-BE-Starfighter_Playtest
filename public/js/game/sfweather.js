@@ -80,6 +80,8 @@ export async function layWeather(land, map, o) {
     // (`?dsweather=rain` asks for one, as `?dsmap=` does for a map: sfland.js)
     kind = pickWeather(weatherWish((o.dsWeather ??= url?.get('dsweather') || '')), weatherKinds(src.terrainType, all, tables?.scenarios), o.landSeed);
   o.weatherNow = kind;
+  // (one way all battle: landWind)
+  land.windTo = (((o.landSeed >>> 0) * 0.618034) % 1) * Math.PI * 2;
   // (some storms have lightning: only to be seen)
   land.weather = kind ? { kind, ...WEATHER[kind], thunder: kind === 'rain' && (o.landSeed >>> 4) % 2 ? 0.5 : 0 } : null;
   const asked = url?.has('dssky'),
@@ -107,6 +109,18 @@ export const gunReach = (world, r) => (world.sfLand?.weather ? r * world.sfLand.
 export function weatherHides(world, a, b, slack = 1) {
   const W = world.sfLand?.weather;
   return !!W && !!b.isFighter && (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + ((a.z || 0) - (b.z || 0)) ** 2 > (W.sight * slack) ** 2;
+}
+
+// The wind over the land at `time` (world.time), the same on every page and only to be seen: `x`, `y` the way it blows
+// (length 1, never another in one battle), `speed` how fast now (units a second) and `gust` how much of a gust is going
+// through (0 to 1). A clear day has a light breeze.
+const WIND = { rain: 30, snow: 30, sand: 95, clear: 9 };
+export function landWind(land, time) {
+  const to = land.windTo || 0,
+    s = Math.sin(time * 0.42) + 0.6 * Math.sin(time * 1.03 + 1) + 0.35 * Math.sin(time * 1.9 + 2),
+    k = Math.min(1, Math.max(0, (s + 0.5) / 1.9)),
+    gust = k * k * (3 - 2 * k);
+  return { x: Math.cos(to), y: Math.sin(to), speed: WIND[land.weather?.kind || 'clear'] * (0.8 + 0.6 * gust), gust };
 }
 
 // How hard it comes down at `time` (0 to 1): it swells and eases, the same on every page. Only to be seen and heard.

@@ -98,5 +98,55 @@ for (const [kind, W] of Object.entries(WEATHER)) {
   assert.equal(weatherHides(world, me, far, 1.1), false, 'a target already had is kept a little longer');
   assert.equal(weatherHides(world, me, craft(1e5, { isFighter: false })), false, 'a building is never hidden');
 }
+// Over the ground everything falls the one way all battle, however the craft flies: from outside its streaks lie within a
+// few degrees of that way, and even to the pilot they never lie up the world.
+const { airOf, streakWay } = await import('../public/js/game/sfweatherview.js');
+const { GlassDrops } = await import('../public/js/game/sfglassdrops.js');
+const { landWind } = await import('../public/js/game/sfweather.js');
+const between = (a, b) => (Math.acos(Math.min(1, a.reduce((n, v, i) => n + v * b[i], 0) / Math.hypot(...a) / Math.hypot(...b))) * 180) / Math.PI;
+for (const kind of Object.keys(WEATHER)) {
+  const land = { weather: { kind }, windTo: 2.1 },
+    air = airOf(kind, land.windTo);
+  for (let t = 0; t < 40; t += 0.1) {
+    // (a turn, a climb, a dive, a boost)
+    const heading = t < 12 ? t * 0.6 : 7.2,
+      pitch = t > 12 && t < 20 ? 0.9 : t > 20 && t < 28 ? -0.9 : 0,
+      speed = t > 28 ? 440 : 60 + 5 * t,
+      going = [Math.cos(heading) * Math.cos(pitch) * speed, Math.sin(heading) * Math.cos(pitch) * speed, speed],
+      out = streakWay(air, going, 0.03, false),
+      pit = streakWay(air, going, 0.03, true);
+    assert(between(out, air) < 6, `${kind}: ${between(out, air).toFixed(1)} degrees off its way at ${t.toFixed(1)} s`);
+    assert(pit[2] < 0, `${kind} never lies up the world`);
+    const w = landWind(land, t);
+    assert(between([w.x, w.y, 0], [air[0], air[1], 0]) < 0.01, 'a gust does not turn the wind');
+  }
+  assert(Math.hypot(...streakWay(air, [430, 0, 430], 0.02, false)) > 1.5 * Math.hypot(...streakWay(air, [50, 0, 50], 0.02, false)), 'faster, longer');
+
+  // on the glass: slow, a drop runs down (aside when the craft is banked); the faster, the quicker outward
+  const run = (speed, up) => {
+    const D = new GlassDrops(kind),
+      at = { speed, much: 1, up, wind: [0, 0, 1], turn: [0, 0], from: [0, 0, -1], drops: 1, spread: 1 };
+    for (let i = 0; i < 900; i++) D.step(1 / 60, at);
+    let n = 0, v = 0, down = 0, out = 0;
+    const jump = [...D.place];
+    D.step(1 / 60, at);
+    for (let i = 0; i < D.n; i++) {
+      if (!D.r[i] || D.age[i] < 0.05) continue;
+      const V = D.vel.subarray(i * 3, i * 3 + 3), P = D.place.subarray(i * 4, i * 4 + 3), q = Math.hypot(P[0], P[1]) || 1;
+      assert(Math.abs(Math.hypot(...P) - 1) < 1e-3 && V.every(Number.isFinite), 'it stays on the glass');
+      assert(Math.hypot(P[0] - jump[i * 4], P[1] - jump[i * 4 + 1]) < 0.1, 'and never jumps');
+      n++;
+      v += Math.hypot(...V);
+      down -= V[0] * up[0] + V[1] * up[1];
+      out += (V[0] * P[0] + V[1] * P[1]) / q;
+    }
+    assert(n > 40, `${kind} at ${speed}: ${n} on the glass`);
+    return { v: v / n, down: down / n, out: out / n };
+  };
+  const slow = run(45, [0, 1, 0]), banked = run(45, [0.87, 0.5, 0]), cruise = run(118, [0, 1, 0]), full = run(179, [0, 1, 0]), boost = run(430, [0, 1, 0]);
+  assert(slow.down > 0 && banked.down > 0, `${kind}: slow, it runs down the world`);
+  assert(cruise.v > slow.v && full.v > cruise.v * 1.5 && boost.v > full.v * 1.5, `${kind}: ${[slow, cruise, full, boost].map(o => o.v.toFixed(3))}`);
+  assert(boost.out > full.out && full.out > 0.5 * full.v, `${kind}: blown outward ${full.out.toFixed(3)} of ${full.v.toFixed(3)}`);
+}
 console.log(`sf weather: ok (${MOD || 'base'}: ${maps.length} land maps, ${JSON.stringify(seen)})`);
 process.exit(0);

@@ -127,6 +127,8 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
     const kick = this.sfLandView && this.sfLandView.world === world ? this.sfLandView.kick : null;
     if (this.sfKick !== undefined) this.sfKick = kick;
     if (kick) kick.draw(world, fx, dt || 0, eye);
+    // (and what the weather leaves behind the craft near the view: sfweatherview.js)
+    if (kick) this.sfLandView.dress?.weather?.spray(fx.smoke, eye);
     if (!world?.starfighterMode) {
       fx.on = false;
       fx.blasts.length = fx.strikes.length = 0;

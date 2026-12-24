@@ -4,33 +4,40 @@
 import * as THREE from 'three';
 import { lighting } from '../model.js';
 import { gfx } from '../gfx.js';
-import { weatherLevel, weatherNews } from './sfweather.js';
+import { CELL } from './sffxcells.js';
+import { GlassDrops } from './sfglassdrops.js';
+import { landWind, weatherLevel, weatherNews } from './sfweather.js';
 
 // Each kind:
 //   haze    where it starts and where nothing shows through it any more (units); `gusts` how much nearer that comes as
 //           a gust goes through (the share of it), with more in the air then and faster
 //   air     its own colour, and how much of that the haze takes (the rest is the map's own haze)
 //   sun     the share of the sun that comes through; `round` that of the light from all round
+//   wet     how much more a hull shines of the light it has, wet all over
 //   sky     how bright the cloud overhead is beside the haze, and how much its shapes show
 //   fall    what comes past: how fast it falls and is blown (units a second), half its width, how many, how much it
 //           shows, its colour beside the air's (added), how long a shutter smears it (s), how much it flutters, how much
 //           of itself it hides behind it, and the share of them that are wide soft veils, with their width and strength
 const LOOKS = {
-  rain: { haze: [200, 5600], gusts: 0.12, air: [0.5, 0.56, 0.62], own: 0.7, sun: 0.38, round: 0.92, sky: [0.62, 0.5], fall: { down: 95, wind: 22, wide: 0.035, count: 3400, show: 0.5, pale: 0.3, smear: 0.034, flutter: 0, solid: 0.55, veils: 0.012, veil: [26, 0.05] } },
+  rain: { haze: [200, 5600], gusts: 0.12, air: [0.5, 0.56, 0.62], own: 0.7, sun: 0.34, wet: 1.5, round: 0.9, sky: [0.62, 0.5], fall: { down: 95, wind: 30, wide: 0.035, count: 3400, show: 0.5, pale: 0.3, smear: 0.034, flutter: 0, solid: 0.55, veils: 0.012, veil: [26, 0.05] } },
   snow: { haze: [250, 5200], gusts: 0.3, air: [0.76, 0.8, 0.86], own: 0.75, sun: 0.62, round: 0.68, sky: [0.88, 0.25], fall: { down: 17, wind: 30, wide: 0.12, count: 3000, show: 0.92, pale: 0.35, smear: 0.016, flutter: 0.9, solid: 0.95, veils: 0.02, veil: [26, 0.1] } },
   sand: { haze: [300, 5600], gusts: 0.36, air: [0.8, 0.65, 0.46], own: 0.8, sun: 0.42, round: 0.62, sky: [0.9, 0.35], fall: { down: 3, wind: 95, wide: 0.055, count: 3600, show: 0.75, pale: 0.3, smear: 0.034, flutter: 0.3, solid: 0.9, veils: 0.045, veil: [22, 0.24] } }
 };
+// The mist craft leave behind (spray): from what speed on, all of it at which, how far from the view, on how many craft at
+// most, how many puffs each and how thick.
+const SPRAY = { slow: 110, fast: 340, far: 420, most: 4, n: 18, thick: 0.34, own: Array.from({ length: 18 }, (_, i) => (i * 0.618034 + 0.31) % 1) };
 const KIND = { rain: 0, snow: 1, sand: 2 };
 
 // What each cockpit looks out through, where it is not a plain canopy (sfcockpitvariants.js COCKPITS):
 //   from   where on it the air meets the glass and runs outward from (right, up, back): below the nose of a canopy, about
 //          the middle of a round window that faces ahead
 //   drops  how large the drops on it are
+//   spread how far from ahead there is glass to see them on (radians)
 //   screen a picture of the outside in place of a window: the weather breaks it up, and nothing wets it
-const CANOPY = { from: [0, -0.62, -1], drops: 1 };
-const WINDOW = { from: [0, -0.16, -1], drops: 1 };
-const LENS = { from: [0, 0, -1], drops: 1.9 };
-const SCREEN = { from: [0, 0, -1], drops: 1, screen: true };
+const CANOPY = { from: [0, -0.62, -1], drops: 1, spread: 1.02 };
+const WINDOW = { from: [0, -0.16, -1], drops: 0.95, spread: 0.76 };
+const LENS = { from: [0, 0, -1], drops: 1.8, spread: 1 };
+const SCREEN = { from: [0, 0, -1], drops: 1, spread: 1, screen: true };
 export const GLASS = {
   tie_standard: WINDOW,
   tie_interceptor: WINDOW,
@@ -47,6 +54,25 @@ export const GLASS = {
   halo_cov_heavy: SCREEN
 };
 export const glassOf = variant => GLASS[variant] || CANOPY;
+
+// How what falls goes over the ground (units a second; up is up) with the wind blowing toward `wind` (radians): the same
+// all battle.
+export function airOf(kind, wind) {
+  const F = LOOKS[kind].fall;
+  return [Math.cos(wind) * F.wind, Math.sin(wind) * F.wind, -F.down];
+}
+// The way one streak of it lies, and how long, for a craft going `going` (over the ground x and y, and its speed). From
+// outside it lies as it falls, whatever the craft does; a pilot looking out ahead sees it come at them, the more the
+// faster. It never lies up the world, and only what is level of the craft's way counts.
+const BEND = { inside: 1.8, outside: 0.08 };
+export function streakWay(air, going, smear, inside) {
+  const all = Math.hypot(...air),
+    level = Math.hypot(going[0], going[1]),
+    bend = level > 1 ? ((inside ? BEND.inside : BEND.outside) * all * Math.min(1, level / 260)) / level : 0,
+    way = [air[0] - going[0] * bend, air[1] - going[1] * bend, air[2]],
+    long = Math.min(15, (all + going[2]) * smear) / Math.hypot(...way);
+  return way.map(v => v * long);
+}
 
 // --- the map's light under it
 
@@ -65,7 +91,7 @@ export function weatherEnv(env, W) {
     ...env,
     fog: { ...env.fog, color: air },
     ambient: under(env.ambient, L.round),
-    lights: env.lights.map((l, i) => ({ ...l, color: under(l.color, i ? L.round : L.sun), specular: (l.specular || [1, 1, 1]).map(c => c * (i ? 1 : L.sun * 0.5)) }))
+    lights: env.lights.map((l, i) => ({ ...l, color: under(l.color, i ? L.round : L.sun), specular: (l.specular || [1, 1, 1]).map(c => c * (i ? 1 : L.wet || L.sun * 0.5)) }))
   };
 }
 
@@ -80,8 +106,8 @@ const SKY_FRAG = `
   void main() {
     vec3 d = normalize(vD);
     float up = max(d.z, 0.0);
-    vec2 q = d.xy / (up + 0.28);
-    float a = texture2D(noise, q * 0.21 + vec2(look.x * 0.0021, look.x * 0.0008)).r, b = texture2D(noise, q * 0.57 + vec2(-look.x * 0.003, look.x * 0.0017)).g;
+    vec2 q = d.xy / (up + 0.28), go = vec2(cos(look.w), sin(look.w)) * look.x;
+    float a = texture2D(noise, q * 0.21 - go * 0.0023).r, b = texture2D(noise, q * 0.57 - go * 0.0041).g;
     float n = (a * 0.65 + b * 0.35 - 0.5) * 2.0;
     vec3 c = above * (1.0 + n * look.y) + above * look.z * (0.5 + smoothstep(0.0, 0.7, n) * 2.0);
     gl_FragColor = vec4(mix(air, c, smoothstep(0.05, 0.5, up)), 1.0);
@@ -100,8 +126,8 @@ const FALL_VERT = `
     float veil = step(1.0, seed.w), k = fract(seed.w), box = fall.w * (k > 0.5 ? 2.0 : 1.0);
     vec3 at = (fract(seed.xyz + fall.xyz / box) - 0.5) * box;
     at += look.y * vec3(sin(look.x * 1.7 + k * 90.0), sin(look.x * 1.3 + k * 170.0), 0.6 * sin(look.x * 2.1 + k * 240.0)) * (1.0 - veil);
-    float far = length(at), wide = mix(min(size.x * (0.6 + 0.8 * fract(k * 37.0)), far * (0.003 + 0.016 * look.y * look.y)), size.y, veil);
-    float show = mix(look.z, look.w, veil) * (1.0 - smoothstep(0.36, 0.5, far / box)) * smoothstep(mix(2.5, size.y * 0.8, veil), mix(7.0, size.y * 2.0, veil), far);
+    float far = length(at), wide = mix(min(size.x * (0.6 + 0.8 * fract(k * 37.0)), far * (0.002 + 0.0105 * look.y * look.y)), size.y, veil);
+    float show = mix(look.z, look.w, veil) * (1.0 - smoothstep(0.36, 0.5, far / box)) * smoothstep(mix(4.0, size.y * 0.8, veil), mix(13.0, size.y * 2.0, veil), far);
     vec3 A = (viewMatrix * vec4(at, 0.0)).xyz, w = (viewMatrix * vec4(way.xyz, 0.0)).xyz * (1.0 + veil), B = A + w;
     vec3 eye = normalize(mix(A, B, 0.5)), side = cross(w, eye);
     float sl = length(side);
@@ -132,87 +158,100 @@ const GLASS_VERT = `
   void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const GLASS_FRAG = `
   uniform vec4 look, run, flow, up; uniform vec3 above, below;
-  uniform sampler2D beads, noise;
+  uniform sampler2D noise;
   varying vec3 vD;
   vec4 noiseAt(vec2 p) { return textureLod(noise, p, 0.0); }
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-  // One lot of streaks in lanes that run outward from the flow's middle. Gives which way the water's face leans (aside,
-  // outward), how much is there, and how much of that is its head.
-  vec4 streaks(vec2 at, float lanes, float gone, float most, float kind) {
-    vec2 p = vec2(at.x * lanes, at.y * lanes - gone);
-    float g = at.y * lanes;
-    float lane = floor(p.x), n = hash(vec2(mod(lane, lanes), lanes)), y = p.y * 0.42 - gone * n * 0.5 + n * 19.0, cell = floor(y), h = hash(vec2(mod(lane, lanes) + 7.0, cell));
-    if (h > most) return vec4(0.0);
-    float f = y - cell, k = fract(h * 57.0), head = 0.8 + 0.14 * k, x = fract(p.x) - 0.5 - 0.2 * sin(g * 1.3 + n * 40.0) - 0.12 * sin(g * 3.1 + n * 9.0);
-    float r = mix(0.07, 0.27, k * k) * (kind > 0.5 ? 0.8 : 1.0);
-    vec2 q = vec2(x, (f - head) / 0.42) / r;
-    float d = length(q), drop = 1.0 - smoothstep(0.72, 1.0, d);
-    float t = clamp(f / head, 0.0, 1.0), w = r * (0.18 + 0.62 * t * t), beady = 0.75 + 0.25 * sin(g * 9.0 + h * 30.0);
-    float tail = (1.0 - smoothstep(0.55, 1.0, abs(x) / (w * beady))) * step(f, head) * t * (0.35 + 0.65 * t);
-    vec2 lean = drop > 0.01 ? q : vec2(x / w, 0.0);
-    return vec4(lean, max(drop, tail * 0.75), drop);
-  }
   void main() {
     vec3 d = normalize(vD), O = flow.xyz;
     float time = look.x, kind = look.y, much = look.z, fast = clamp(look.w, 0.0, 1.0), aim = smoothstep(0.9, 0.985, -d.z);
     vec3 e1 = normalize(cross(vec3(0.0, 1.0, 0.0), O)), e2 = cross(O, e1);
     vec2 q = vec2(dot(d, e1), dot(d, e2));
     float l = max(length(q), 1e-4), c = dot(d, O), out1 = log(l / (1.0 + c + 1e-3)) * 0.1591549;
-    vec2 at = vec2(atan(q.y, q.x) * 0.1591549 + 0.5, out1), ray = q / l;
-    vec3 tr = (e1 * ray.x + e2 * ray.y) * c - O * l, ta = e2 * ray.x - e1 * ray.y;
-    vec2 p = d.xy / (1.0 - min(d.z, 0.9)) / run.w;
-    float near = smoothstep(0.05, 0.22, l);
+    vec2 at = vec2(atan(q.y, q.x) * 0.1591549 + 0.5, out1), p = d.xy / (1.0 - min(d.z, 0.9)) / run.w;
     if (flow.w > 0.5) {
       // a screen: its picture breaks up
       float line = floor(p.y * 260.0), g = hash(floor(p * 300.0) + floor(time * 24.0) * 3.7), band = step(0.93, hash(vec2(floor(p.y * 22.0 + time * 3.0), floor(time * 9.0))));
       float bad = smoothstep(0.45, 0.8, noiseAt(p * 0.5 + vec2(time * 0.13, time * 0.31)).r + 0.12 * sin(time * 1.7));
-      float a = much * (0.06 + 0.2 * bad + 0.2 * band) * (1.0 - 0.6 * aim) * (0.4 + 0.6 * step(0.5, fract(line * 0.5)));
+      float a = much * (0.65 + 0.7 * fast) * (0.06 + 0.2 * bad + 0.2 * band) * (1.0 - 0.6 * aim) * (0.4 + 0.6 * step(0.5, fract(line * 0.5)));
       vec3 s = mix(below, above, g) * 1.25;
       a *= 0.35 + g;
       gl_FragColor = vec4(s * a, a);
       return;
     }
-    vec4 b1 = texture2D(beads, p * 3.3), b2 = texture2D(beads, p * 7.1 + 0.37), cloud = noiseAt(p * 1.4);
-    if (kind < 0.5) {
-      // rain: beads that sit until the wind takes them, and runs of water
-      float t1 = fract(time * (0.09 + 0.24 * fast) + b1.a), t2 = fract(time * (0.13 + 0.3 * fast) + b2.a);
-      float k1 = b1.b * smoothstep(0.0, 0.06, t1) * (1.0 - smoothstep(0.45, 0.8, t1)), k2 = b2.b * smoothstep(0.0, 0.05, t2) * (1.0 - smoothstep(0.4, 0.75, t2)) * 0.8;
-      // (in patches: a pane is never wet all over alike)
-      k1 *= smoothstep(0.42, 0.62, noiseAt(p * 0.8 + 0.3).a);
-      k2 *= smoothstep(0.3, 0.62, cloud.b);
-      vec4 s1 = streaks(at, 48.0 / floor(run.w + 0.5), run.x, (0.25 + 0.4 * fast) * much, 0.0), s2 = streaks(at + 0.013, 86.0 / floor(run.w + 0.5), run.y, (0.24 + 0.46 * fast) * much, 0.0);
-      vec3 lean = vec3((b1.xy - 0.5) * 2.0 * k1 + (b2.xy - 0.5) * 2.0 * k2, 0.0);
-      float cover = max(k1, k2);
-      if (s1.z * near > cover) { cover = s1.z * near; lean = ta * s1.x + tr * s1.y; }
-      if (s2.z * near * 0.8 > cover) { cover = s2.z * near * 0.8; lean = ta * s2.x + tr * s2.y; }
-      float rise = dot(lean, up.xyz), edge = clamp(length(lean), 0.0, 1.0);
-      // (a drop shows the world upside down, dark at its rim, with a glint)
-      vec3 col = mix(above * 1.18, below, smoothstep(-0.55, 0.65, rise)) * (1.0 - 0.45 * edge * edge);
-      float glint = smoothstep(0.35, 0.55, rise) * (1.0 - smoothstep(0.62, 0.8, edge)) * cover;
-      col += (above * 0.8 + 0.25) * glint * 0.7 + up.w * 0.6;
-      float wet = 0.10 * much * (0.45 + cloud.g) * (1.0 - 0.75 * aim), a = max(cover * (0.5 + 0.28 * edge) * (1.0 - 0.86 * aim), wet);
-      col = mix(mix(above, below, 0.35), col, clamp(cover * 3.0, 0.0, 1.0));
-      gl_FragColor = vec4(col * a, a);
-      return;
-    }
-    // the rest: flecks that strike and smear away, and what stays on the glass, thicker away from the middle of it
-    float rim = 1.0 - smoothstep(0.35, 0.93, -d.z), slow = kind > 1.5 ? 1.0 : 0.0;
-    vec4 s1 = streaks(at, 44.0, run.x, (0.12 + 0.3 * fast) * much * (1.0 - slow), 1.0), s2 = streaks(at + 0.031, 80.0, run.y, (0.16 + 0.34 * fast) * much, 1.0);
-    float t2 = fract(time * (0.2 + 0.4 * fast) + b2.a), fleck = b2.b * smoothstep(0.0, 0.03, t2) * (1.0 - smoothstep(0.15, 0.5, t2)) * (1.0 - slow);
-    float blown = noiseAt(vec2(at.x * 9.0, at.y * 1.1 - run.z * 0.05)).b, fine = noiseAt(vec2(at.x * 26.0, at.y * 3.0 - run.z * 0.16)).r;
-    float smear = max(max(s1.z * (0.45 + 0.4 * s1.w), s2.z * (0.35 + 0.4 * s2.w)) * near, fleck * 0.85);
-    float crust;
+    vec4 cloud = noiseAt(p * 1.4);
+    // (what streams along it at speed: outward, in ragged threads)
+    float blown = noiseAt(vec2(at.x * 9.0, at.y * 1.1 - run.z * 0.05)).b, fine = noiseAt(vec2(at.x * 26.0, at.y * 3.0 - run.z * 0.16)).r, moving = smoothstep(0.15, 0.7, fast);
     vec3 col;
-    if (kind < 1.5) {
-      float ice = noiseAt(p * 3.1).g * 0.55 + noiseAt(p * 7.7).r * 0.45;
-      crust = smoothstep(1.06 - 0.74 * rim, 1.4 - 0.62 * rim, ice + 0.35 + 0.25 * cloud.r) * 0.72 + 0.06 * much;
-      col = mix(above, vec3(max(above.g, 0.5)), 0.35) * (0.94 + 0.2 * (ice - 0.5));
+    float a;
+    if (kind < 0.5) {
+      // rain: the film of water under the drops, thinner and in threads as the air takes it
+      a = much * mix(0.10 * (0.45 + cloud.g), 0.05 + 0.13 * smoothstep(0.5, 0.85, fine), moving) * (1.0 - 0.75 * aim);
+      col = mix(above, below, 0.35);
+    } else if (kind < 1.5) {
+      // snow: frost that creeps in from the frame when slow, and loose snow that streams off when fast
+      float rim = 1.0 - smoothstep(0.42, 0.88, -d.z), ice = noiseAt(p * 3.1).g * 0.55 + noiseAt(p * 7.7).r * 0.45;
+      a = smoothstep(1.08 - 0.84 * rim + 0.3 * moving, 1.42 - 0.72 * rim + 0.3 * moving, ice + 0.35 + 0.25 * cloud.r) * 0.72 + 0.06 * much * (1.0 - moving);
+      a = max(a, 0.3 * smoothstep(0.58, 0.85, fine) * moving * much) * (1.0 - 0.8 * aim);
+      col = mix(mix(above, below, 0.4), mix(above, vec3(1.0), 0.4), smoothstep(0.35, 0.62, ice));
     } else {
-      crust = (0.05 + 0.34 * rim) * (0.35 + 1.1 * cloud.g) + 0.16 * smoothstep(0.55, 0.85, blown) * much + 0.13 * smoothstep(0.62, 0.8, fine) * much;
-      col = mix(above, below, 0.45) * (0.92 + 0.25 * (fine - 0.5));
+      // sand: dust that settles when slow, and is blown off in thin trails when fast
+      float rim = 1.0 - smoothstep(0.35, 0.93, -d.z);
+      a = (0.06 + 0.5 * rim) * (0.25 + 1.3 * cloud.g) * (1.0 - 0.5 * moving) + (0.18 * smoothstep(0.55, 0.85, blown) + 0.17 * smoothstep(0.6, 0.8, fine)) * moving * much;
+      a *= 1.0 - (0.7 + 0.2 * moving) * aim;
+      col = mix(above, below, 0.8) * (0.86 + 0.25 * (fine - 0.5) * moving);
     }
-    float a = clamp(max(smear * (1.0 - 0.8 * aim), crust * (1.0 - 0.8 * aim)), 0.0, 0.9);
-    col = mix(col, above * 1.06, smear) + up.w * 0.3;
+    col += up.w * 0.3;
+    gl_FragColor = vec4(col * a, a);
+  }`;
+
+// One drop, flake or grain of what is on the glass (sfglassdrops.js). `place` is where it is from the eye and its half
+// width there; `trail` the way it leaves behind it and a number of its own. look: the kind, and how plain they are.
+const DROP_VERT = `
+  attribute vec4 place; attribute vec4 trail;
+  uniform vec4 look; uniform vec4 up;
+  varying vec3 vQ; varying vec3 vS; varying vec3 vT; varying vec2 vO;
+  void main() {
+    vec3 d = place.xyz, down = -(up.xyz - d * dot(up.xyz, d));
+    float r = max(place.w, 1e-5), l = length(trail.xyz), n = l / r;
+    // (its axis: the way it runs, or down where it sits)
+    vec3 ax = -trail.xyz / r + down * 0.4 + vec3(0.0, -0.001, 0.0); ax = normalize(ax - d * dot(ax, d));
+    vec3 s = cross(d, ax);
+    float e = 1.0 + min(1.1, n * 0.1), y = mix(-1.25 * e - n, 1.25 * e, position.y), x = position.x * 1.25;
+    vQ = vec3(x, y, n); vS = s; vT = ax; vO = vec2(trail.w, smoothstep(0.9, 0.985, -d.z));
+    gl_Position = place.w > 0.0 ? projectionMatrix * modelViewMatrix * vec4((d + (s * x + ax * y) * r) * 1.33, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+  }`;
+const DROP_FRAG = `
+  uniform vec4 look; uniform vec4 up; uniform vec3 above; uniform vec3 below;
+  varying vec3 vQ; varying vec3 vS; varying vec3 vT; varying vec2 vO;
+  void main() {
+    float n = vQ.z, e = 1.0 + min(1.1, n * 0.1), th = atan(vQ.y, vQ.x);
+    // (no two the same shape, and the faster the plainer)
+    float bent = (0.1 * sin(2.0 * th + vO.x * 6.3) + 0.07 * sin(3.0 * th + vO.x * 17.0)) / e;
+    vec2 q = vec2(vQ.x, vQ.y / e) * (1.0 + bent);
+    float d = length(q), head = 1.0 - smoothstep(0.7, 1.0, d);
+    float t = clamp(-vQ.y / (n + 0.001), 0.0, 1.0), w = 0.78 * (1.0 - t) * (0.85 + 0.15 * sin(vQ.y * 2.2 + vO.x * 30.0)) + 0.02;
+    float tail = (1.0 - smoothstep(0.5, 1.0, abs(vQ.x) / w)) * step(vQ.y, 0.0) * (1.0 - t) * smoothstep(0.4, 1.6, n);
+    vec3 lean = head > 0.01 ? vS * q.x + vT * q.y : vS * (vQ.x / w);
+    vec3 col;
+    float a;
+    if (look.x < 0.5) {
+      // (a drop shows the world upside down, dark at its rim, with a glint)
+      float cover = max(head, tail * 0.88), rise = dot(lean, up.xyz), edge = clamp(length(lean), 0.0, 1.0);
+      col = mix(above * 1.18, below, smoothstep(-0.55, 0.65, rise)) * (1.0 - 0.45 * edge * edge);
+      col += (above * 0.8 + 0.25) * smoothstep(0.35, 0.55, rise) * (1.0 - smoothstep(0.62, 0.8, edge)) * head * 0.7;
+      a = cover * (0.62 + 0.26 * edge);
+    } else if (look.x < 1.5) {
+      // (a flake: thick in the middle, ragged and wet at its rim)
+      a = max((1.0 - smoothstep(0.6, 1.0, d)) * 0.8, tail * 0.5);
+      col = mix(mix(above, vec3(1.0), 0.45), mix(above, below, 0.55), smoothstep(0.35, 0.95, max(d, 1.0 - head)));
+    } else {
+      a = max(head * 0.85, tail * 0.7);
+      col = mix(above, below, 0.85) * (0.62 + 0.4 * vO.x);
+    }
+    a *= look.y * (1.0 - 0.8 * vO.y);
+    if (a < 0.004) discard;
+    col += up.w * 0.5;
     gl_FragColor = vec4(col * a, a);
   }`;
 
@@ -276,58 +315,14 @@ function cloudy(S = 256) {
   return texture(S, out);
 }
 
-// Beads of water: which way each point of one leans (r, g), how much of it is there (b), and a number of each bead's own
-// (a), which also covers the space about it.
-function beady(S = 512) {
-  const out = new Uint8Array(S * S * 4).map((_, i) => (i % 4 < 2 ? 128 : 0)),
-    near = new Float32Array(S * S).fill(1e9),
-    rnd = roll(5),
-    list = [];
-  for (let n = 0; n < 6000 && list.length < 300; n++) {
-    const r = 1.8 + 14 * rnd() ** 4,
-      x = rnd() * S,
-      y = rnd() * S;
-    const gap = (a, b) => Math.min(Math.abs(a - b), S - Math.abs(a - b));
-    if (list.some(o => Math.hypot(gap(o.x, x), gap(o.y, y)) < (o.r + r) * 1.25)) continue;
-    list.push({ x, y, r, own: Math.floor(rnd() * 255), a: rnd() * 6.28, b: rnd() * 6.28, f: 0.84 + rnd() * 0.32 });
-  }
-  for (const o of list) {
-    const R = Math.ceil(o.r * 1.6);
-    for (let j = -R; j <= R; j++)
-      for (let i = -R; i <= R; i++) {
-        const x = ((Math.round(o.x) + i) % S + S) % S,
-          y = ((Math.round(o.y) + j) % S + S) % S,
-          k = y * S + x,
-          t = Math.atan2(j, i),
-          r = o.r * (1 + 0.09 * Math.sin(2 * t + o.a) + 0.06 * Math.sin(3 * t + o.b)),
-          u = i / (r * o.f),
-          v = j / (r / o.f),
-          d = Math.hypot(u, v);
-        if (d >= near[k]) continue;
-        near[k] = d;
-        out[k * 4 + 3] = o.own;
-        const e = Math.min(1, d);
-        out[k * 4] = 127.5 + 127.5 * (d > 0 ? u / d : 0) * e;
-        out[k * 4 + 1] = 127.5 + 127.5 * (d > 0 ? v / d : 0) * e;
-        out[k * 4 + 2] = 255 * Math.max(0, Math.min(1, ((1 - d) * r) / 1.6));
-      }
-  }
-  return texture(S, out);
-}
 let made = null;
-const textures = () => (made ||= { noise: cloudy(), beads: beady() });
+const textures = () => (made ||= { noise: cloudy() });
 
 const _q = new THREE.Quaternion(),
   _v = new THREE.Vector3(),
-  _to = new THREE.Vector3();
+  _to = new THREE.Vector3(),
+  _white = new THREE.Color(1, 1, 1);
 const wrap = (v, m) => v - Math.floor(v / m) * m;
-
-// Gusts come and go, 0 to 1, the same on every page.
-function gustAt(time) {
-  const s = Math.sin(time * 0.42) + 0.6 * Math.sin(time * 1.03 + 1) + 0.35 * Math.sin(time * 1.9 + 2),
-    k = Math.min(1, Math.max(0, (s + 0.5) / 1.9));
-  return k * k * (3 - 2 * k);
-}
 
 export class LandWeather {
   // `root` takes what falls; the sky goes behind everything, and the glass in the cockpit.
@@ -337,12 +332,21 @@ export class LandWeather {
     this.kind = land.weather.kind;
     this.look = LOOKS[this.kind];
     this.haze = [...this.look.haze];
+    this.land = land;
+    this.wind = land.windTo || 0;
+    this.air = airOf(this.kind, this.wind);
+    this.drops = new GlassDrops(this.kind);
     this.time = 0;
-    this.run = [0, 0, 0];
+    this.near = [];
+    // (a mist is paler than the air it is in)
+    this.mist = new THREE.Color().copy(lighting.fogTint.value).lerp(_white, 0.35);
+    this.run = 0;
+    this.turn = [0, 0];
+    this.unseen = 9;
     this.gone = new THREE.Vector3();
     this.last = null;
     this.flash = 0;
-    const { noise, beads } = textures(),
+    const { noise } = textures(),
       F = this.look.fall,
       air = lighting.fogTint.value,
       above = new THREE.Color().copy(air).multiplyScalar(this.look.sky[0]);
@@ -356,7 +360,7 @@ export class LandWeather {
         side: THREE.DoubleSide,
         depthTest: false,
         depthWrite: false,
-        uniforms: { air: { value: air }, above: { value: above }, look: { value: new THREE.Vector4(0, this.look.sky[1], 0, 0) }, noise: { value: noise } }
+        uniforms: { air: { value: air }, above: { value: above }, look: { value: new THREE.Vector4(0, this.look.sky[1], 0, this.wind) }, noise: { value: noise } }
       })
     );
     this.sky.frustumCulled = false;
@@ -411,13 +415,33 @@ export class LandWeather {
           up: { value: new THREE.Vector4(0, 1, 0, 0) },
           above: { value: new THREE.Color().copy(air).multiplyScalar(this.kind === 'rain' ? 1.05 : 1) },
           below: { value: new THREE.Color(...air.toArray().map((c, i) => c * (this.kind === 'sand' ? 0.78 : 0.36) * [1, 1.02, 0.98][i])) },
-          beads: { value: beads },
           noise: { value: noise }
         }
       })
     );
     this.glass.frustumCulled = false;
     this.glass.renderOrder = 5;
+    const on = new THREE.InstancedBufferGeometry(),
+      many = a => new THREE.InstancedBufferAttribute(a, 4).setUsage(THREE.DynamicDrawUsage);
+    on.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3));
+    on.setIndex([0, 1, 2, 0, 2, 3]);
+    on.setAttribute('place', many(this.drops.place));
+    on.setAttribute('trail', many(this.drops.trail));
+    on.instanceCount = this.drops.n;
+    const G = this.glass.material.uniforms;
+    this.beads = new THREE.Mesh(
+      on,
+      new THREE.ShaderMaterial({
+        name: 'sfDrop',
+        vertexShader: DROP_VERT,
+        fragmentShader: DROP_FRAG,
+        side: THREE.DoubleSide,
+        ...over,
+        uniforms: { look: { value: new THREE.Vector4(KIND[this.kind], 1, 0, 0) }, up: G.up, above: G.above, below: G.below }
+      })
+    );
+    this.beads.frustumCulled = false;
+    this.beads.renderOrder = 5.1;
   }
 
   // `flash`: the lightning there is now (sflanddress.js).
@@ -428,7 +452,7 @@ export class LandWeather {
       chase = renderer.chase,
       F = this.look.fall,
       level = weatherLevel(world.time),
-      gust = gustAt(world.time);
+      gust = landWind(this.land, world.time).gust;
     this.time += dt;
     this.haze[1] = this.look.haze[1] * (1 - this.look.gusts * gust);
     this.flash += (flash - this.flash) * Math.min(1, dt * 30);
@@ -442,21 +466,24 @@ export class LandWeather {
     this.last.copy(eye);
     const cut = _v.length() > 60,
       U = this.fall.material.uniforms,
-      box = U.fall.value.w * 2,
-      blow = F.wind * (0.8 + 0.6 * gust);
+      box = U.fall.value.w * 2;
     if (cut) _v.set(0, 0, 0);
-    _to.set(blow, blow * 0.35, -F.down);
-    this.gone.addScaledVector(_to, dt).sub(_v);
+    // (it falls and is blown the same way all battle: a gust only brings more of it)
+    this.gone.addScaledVector(_to.set(...this.air), dt).sub(_v);
     this.gone.set(wrap(this.gone.x, box), wrap(this.gone.y, box), wrap(this.gone.z, box));
     U.fall.value.set(this.gone.x, this.gone.y, this.gone.z, box / 2);
-    if (dt > 0 && !cut) {
-      _to.addScaledVector(_v, -1 / dt).multiplyScalar(F.smear);
-      const l = _to.length();
-      if (l > 16) _to.multiplyScalar(16 / l);
-      this.smear ||= _to.clone();
-      this.smear.lerp(_to, Math.min(1, dt * 12));
-      U.way.value.set(this.smear.x, this.smear.y, this.smear.z, 0);
-    }
+    // the way its streaks lie: by the craft's own way through the air, never by how the view swings or shakes
+    const pose = chase?.on ? chase.flightPose : null,
+      inside = !!pose && chase.mode === 'cockpit',
+      v = pose ? pose.speed || 0 : 0,
+      cp = pose ? Math.cos(pose.pitch) : 0,
+      ease = cut || !this.going || inside !== this.inside ? 1 : 1 - Math.exp(-dt * 2.2);
+    this.going ||= [0, 0, 0];
+    this.inside = inside;
+    this.going[0] += (v * cp * (pose ? Math.cos(pose.heading) : 0) - this.going[0]) * ease;
+    this.going[1] += (v * cp * (pose ? Math.sin(pose.heading) : 0) - this.going[1]) * ease;
+    this.going[2] += (v - this.going[2]) * ease;
+    U.way.value.set(...streakWay(this.air, this.going, F.smear, inside), 0);
     U.look.value.x = this.time;
     U.look.value.z = Math.min(1, F.show * level * (0.75 + 0.5 * gust));
     U.look.value.w = F.veil[1] * level * (0.35 + 1.3 * gust);
@@ -464,28 +491,95 @@ export class LandWeather {
     this.tell();
   }
 
+  // What runs off the wings and nose of a craft at speed: a thin mist of rain, or snow or sand it has gone through. Only
+  // the few nearest the view have any (their places come from the battle as it is shown).
+  spray(smoke, eye) {
+    const { world, near } = this,
+      S = SPRAY;
+    near.length = 0;
+    for (const u of world.units) {
+      if (!u.isFighter || u.dead || !((u.speed || 0) > S.slow) || (u.hyper && !u.hyper.shown)) continue;
+      const d = (u.x - eye.x) ** 2 + (u.y - eye.y) ** 2 + ((u.z || 0) - eye.z) ** 2;
+      // (none round a pilot looking out of it)
+      if (d < S.far * S.far && d > 64) near.push({ u, d });
+    }
+    if (near.length > S.most) near.sort((a, b) => a.d - b.d).length = S.most;
+    const c = this.mist,
+      pale = this.kind === 'sand' ? 0.8 : 1;
+    for (const { u, d } of near) {
+      const cp = Math.cos(u.pitch || 0),
+        sp = Math.sin(u.pitch || 0),
+        ch = Math.cos(u.heading),
+        sh = Math.sin(u.heading),
+        cr = Math.cos(u.roll || 0),
+        sr = Math.sin(u.roll || 0),
+        half = Math.max(4, Math.min(14, u.visualRadius || 10)),
+        fast = Math.min(1, (u.speed - S.slow) / (S.fast - S.slow)),
+        long = half * (0.9 + 2.2 * fast),
+        a = pale * S.thick * fast * (1 - Math.sqrt(d) / S.far);
+      if (a < 0.01) continue;
+      for (let i = 0; i < S.n; i++) {
+        const own = S.own[i],
+          t = (this.time * (1.6 + 2 * fast) * (0.8 + 0.4 * own) + i / S.n + own * 7) % 1,
+          // (one in four comes off the nose, the rest off the wings)
+          nose = i % 4 === 0,
+          side = nose ? (own - 0.5) * 0.3 * half : (i & 1 ? 1 : -1) * half * (0.35 + 0.45 * own),
+          on = (nose ? 0.5 : -0.1) * half - t * long,
+          up = 0.05 * half + (nose ? 0.1 * half * (1 + t) : 0),
+          // right is (sh, -ch, 0) with no roll
+          x = ch * cp * on + (sh * cr - ch * sp * sr) * side - ch * sp * up,
+          y = sh * cp * on + (-ch * cr - sh * sp * sr) * side - sh * sp * up,
+          z = sp * on + cp * sr * side + cp * up;
+        smoke.add(u.x + x, u.y + y, (u.z || 0) + z, half * (0.1 + 0.34 * t), c.r, c.g, c.b, a * Math.min(1, t * 6) * (1 - t) ** 1.4, CELL.smoke + (i & 3), own * 6.3 + t * 1.5, 1, 0.92);
+      }
+    }
+  }
+
   onGlass(dt, level, chase) {
     const pit = chase?.cockpit,
       G = this.glass;
     if (!pit) return;
     if (G.parent !== pit.interior) {
-      pit.interior.add(G);
-      G.updateMatrixWorld(true);
+      pit.interior.add(G, this.beads);
+      pit.interior.updateMatrixWorld(true);
     }
-    if (!pit.root.visible) return;
+    const D = this.drops;
+    if (!pit.root.visible || chase.mode !== 'cockpit') {
+      // (whoever looks out next finds it as wet as it should be)
+      this.unseen += dt;
+      if (this.unseen > 1.5) D.fresh = true;
+      return;
+    }
+    if (D.fresh) D.r.fill(0);
+    this.unseen = 0;
     const suit = glassOf(pit.builtVariant),
       U = G.material.uniforms,
-      pace = Math.min(1.4, Math.max(0, chase.speedNorm || 0) + 0.4 * (chase.boosting || 0));
-    // (the runs go on from where they were as the speed changes)
-    this.run[0] = wrap(this.run[0] + dt * (0.5 + 5.5 * pace), 4096);
-    this.run[1] = wrap(this.run[1] + dt * (0.7 + 8 * pace), 4096);
-    this.run[2] = wrap(this.run[2] + dt * (1.2 + 5 * pace), 1000);
-    U.look.value.set(wrap(this.time, 1000), KIND[this.kind], level, pace);
-    U.run.value.set(this.run[0], this.run[1], this.run[2], suit.drops);
-    _v.set(...suit.from).normalize();
-    U.flow.value.set(_v.x, _v.y, _v.z, suit.screen ? 1 : 0);
-    _v.set(0, 0, 1).applyQuaternion(_q.copy(pit.root.quaternion).invert());
-    U.up.value.set(_v.x, _v.y, _v.z, this.flash);
+      now = pit.root.quaternion,
+      back = _q.copy(now).invert();
+    // how the craft turns (right and up, radians a second), smoothed
+    if (dt > 0) {
+      this.was ||= now.clone();
+      this.was.invert().multiply(now);
+      const w = this.was,
+        k = (w.w < 0 ? -2 : 2) / dt,
+        ease = Math.min(1, dt * 6),
+        most = q => Math.max(-2.5, Math.min(2.5, q * k));
+      this.turn[0] += (-most(w.y) - this.turn[0]) * ease;
+      this.turn[1] += (most(w.x) - this.turn[1]) * ease;
+      this.was.copy(now);
+    }
+    const up = _v.set(0, 0, 1).applyQuaternion(back).toArray(),
+      wind = _v.set(this.air[0], this.air[1], 0).normalize().applyQuaternion(back).toArray(),
+      from = _v.set(...suit.from).normalize().toArray();
+    D.step(dt, { speed: chase.flightPose?.speed || 0, much: level, up, wind, turn: this.turn, from, drops: suit.drops, spread: suit.spread });
+    this.run = wrap(this.run + dt * 6 * D.pace ** 1.5, 1000);
+    U.look.value.set(wrap(this.time, 1000), KIND[this.kind], level, D.pace);
+    U.run.value.set(0, 0, this.run, suit.drops);
+    U.flow.value.set(...from, suit.screen ? 1 : 0);
+    U.up.value.set(...up, this.flash);
+    this.beads.visible = !suit.screen;
+    const { place, trail } = this.beads.geometry.attributes;
+    place.needsUpdate = trail.needsUpdate = true;
   }
 
   // One plate as the pilot first has the craft: what the weather is, and what it does.
@@ -499,7 +593,7 @@ export class LandWeather {
   }
 
   dispose() {
-    for (const m of [this.sky, this.fall, this.glass]) {
+    for (const m of [this.sky, this.fall, this.glass, this.beads]) {
       m.parent?.remove(m);
       m.geometry.dispose();
       m.material.dispose();
