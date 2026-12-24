@@ -1115,6 +1115,8 @@ mod's bases and maps have to be flown.
   gun, so theirs is a Dreadship. It is matched to the other sides' Starbases by hull, guns and size.
 - **Living ships.** The mod may mark every part of a ship as impossible to destroy, as AoL does for the Yuuzhan Vong.
   Name the side in `living`: up to four of its weapon and coralskipper organs then become its key systems.
+  Its ships also get 1.6 times the hull (`LIVING_HULL` in `sfstats.js`), because other ships' shields hold and recover
+  that much. Check in the game that its Flash Action ships last as long as the other side's.
 - **A system with no mesh of its own** still takes hits that land within 150 units of it (`DS_NEAR_SYSTEM`).
 
 ### Balance
@@ -1173,6 +1175,8 @@ each target as attacker and defender, to a win and a loss, with a phase failed a
 - **Take real screenshots**, then fly, aim, boost, jump and look around. The hull must not block the view. The scope
   must work with the HUD off and match the HUD's lead ring. On a craft with missiles, the violet missile marker must
   show too.
+- **The aim in the chase view.** A tall hull, such as Slave I flying upright, can cover the reticle and its own shots.
+  Raise the camera for that model in `CHASE_LIFT` in `sfchase.js`. Look at each craft from behind while it fires.
 - **All ten views.** C switches chase and cockpit. Holding N with 1 to 3 gives chase, cockpit and hull, and with 4 to
   9 and 0 the cinematic cameras (`cinePose()` in `sfchase.js`). They are placed from the craft's model box, so an odd
   model can put one inside the hull. The craft must be whole and in view, in flight and turning, on a wide screen too.
