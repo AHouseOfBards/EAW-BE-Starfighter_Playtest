@@ -600,10 +600,20 @@ const BLACK = 0.14;
 // seen from above. Each has here one of the game's own skies, where its sun is (degrees round and up), and its colours.
 const AIR = {
   // (its own weather is rain without end)
-  '_MP_LAND_AIRBASE.TED': { sky: 'Day_Murk_Sky', sun: [205, 38], light: [0.42, 0.43, 0.42], fill: [0.17, 0.2, 0.22], ambient: [0.13, 0.15, 0.17], haze: [0.6, 0.66, 0.7] },
+  '_MP_LAND_AIRBASE.TED': { sky: 'Day_Storm_Sky', sun: [205, 38], light: [0.42, 0.43, 0.42], fill: [0.17, 0.2, 0.22], ambient: [0.13, 0.15, 0.17], haze: [0.6, 0.66, 0.7] },
   'MP_LAND_TSAVO_HIGHWAY.TED': { sky: 'Day_Blue_Sky', sun: [40, 36], light: [0.72, 0.62, 0.47], fill: [0.16, 0.19, 0.23], ambient: [0.1, 0.1, 0.12], haze: [0.78, 0.8, 0.8] },
   'GC_FAR_ISLE_LAND.TED': { sky: 'Day_Clear_Sky', sun: [130, 44], light: [0.72, 0.68, 0.57], fill: [0.15, 0.2, 0.24], ambient: [0.1, 0.11, 0.13], haze: [0.72, 0.83, 0.9] }
 };
+// (and some of their ground is painted black, or has no picture at all, or a black shade laid over it)
+function lit(terrain) {
+  const { layers, shade, layerIndex } = terrain,
+    plain = layers[0];
+  return {
+    ...terrain,
+    layers: layers.map((l, k) => (!l.texture ? (!layerIndex.includes(k) ? l : { ...l, texture: plain.texture, bump: plain.bump, tile: plain.tile, diffuse: [0.75, 0.75, 0.75] }) : Math.max(...l.diffuse) < 0.05 ? { ...l, diffuse: [0.75, 0.75, 0.75] } : l)),
+    shade: shade.map(s => Math.max(s, 150))
+  };
+}
 function airOf(env, { sky, sun, light, fill, ambient, haze }) {
   const type = db.type(sky);
   if (!type || env.landSkies?.length) return env;
@@ -652,8 +662,7 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
   }
   const air = AIR[file.toUpperCase()];
   if (air && src.environment) {
-    // (and some of their kinds of ground are painted black)
-    if (src.terrain?.layers) src.terrain = { ...src.terrain, layers: src.terrain.layers.map(l => (l.texture && Math.max(...l.diffuse) < 0.05 ? { ...l, diffuse: [0.75, 0.75, 0.75] } : l)) };
+    src.terrain = lit(src.terrain);
     src.environment = airOf(src.environment, air);
     if (src.environments?.length) src.environments = src.environments.map((e, i) => (i === (src.activeEnvironment || 0) ? src.environment : e));
   }

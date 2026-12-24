@@ -150,9 +150,6 @@ function buildingType(name, stage, faction, map) {
   });
 }
 
-// How far into the ground side `faction`'s buildings of `stage` stand.
-const sunkOf = (faction, stage) => ownBase(faction)?.sunk?.[stage] || 0;
-
 // How far a base's building reaches from its middle, for its marker.
 export const reachOf = u => Math.max(u.hitA || 30, u.hitB || 30, u.hitC || 30) * 1.1;
 
@@ -277,7 +274,7 @@ export function planBase(land, faction, side, seed) {
   // (each building to destroy, on every page: its place, its state (`alt`, one of its models: 0 new, 3 a wreck) and
   // whether it is gone: tendBase)
   land.standing = [1, 2, 3].flatMap(stage =>
-    types[stage] ? sites[stage].map(p => ({ stage, faction, type: types[stage], land: db.type(baseOf(faction)[stage - 1]), x: p.x, y: p.y, z: land.heightAt(p.x, p.y) - sunkOf(faction, stage), heading: face, unit: null, alt: 0, gone: false, missed: 0 })) : []
+    types[stage] ? sites[stage].map(p => ({ stage, faction, type: types[stage], land: db.type(baseOf(faction)[stage - 1]), x: p.x, y: p.y, z: land.heightAt(p.x, p.y), heading: face, unit: null, alt: 0, gone: false, missed: 0 })) : []
   );
 }
 
@@ -334,6 +331,8 @@ function sizeUp(type, land, wide) {
     // (a slim tower goes by its height)
     is = box ? Math.max(box[3] - box[0], box[4] - box[1], box[5]) * scale : 0;
   type.props.set('scale_factor', [String(is > 0 ? scale * Math.max(1, Math.min(4, wide / is)) : scale)]);
+  // (numbers are read once: in a second raid on this page it would still have its last one's size)
+  type._num = type._raw = undefined;
   // (a command center no larger than the largest shield there may be over it)
   const { most } = RAID.dome,
     r = wide ? 0 : domeOf(type, { x: 0, y: 0 }, 0).r;
@@ -411,7 +410,7 @@ export const landRaidMethods = {
       for (const p of sites[stage]) {
         const u = B[stage] && this.world.spawn(B[stage], st.owner, p.x, p.y, face);
         if (!u || u.isSquad) continue;
-        u.z = land.heightAt(p.x, p.y) - sunkOf(st.team.factionName, stage);
+        u.z = land.heightAt(p.x, p.y);
         u.noGarrison = true;
         u.sfRole = 'ground';
         u.sfGround = stage;

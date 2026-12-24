@@ -37,17 +37,16 @@ const REBELS = [
   };
 // Sides whose base is made of what their mod has, by type and not by model: `parts` as above, by name. `made`: types it
 // has not, each from one it has with other properties (a building at another size, or a thing it has only the model of).
-// `wide`: how far across a stage's buildings are at least, where not as the raid has it (RAID.stages). `sunk`:
-// how far into the ground they stand. `gun`: what its gun
-// has that its own type does not say, its shot, and the sound of that. `fields`: the ground vehicles that fight about it (sflandfight.js), each with its shot, where
-// its companies have the base game's too. `falls`: its buildings have no wrecks of their own,
-// so a destroyed one sinks and burns where it stood (sflanddress.js).
+// `wide`: how far across a stage's buildings are at least, where not as the raid has it (RAID.stages). `gun`: what its gun
+// has that its own type does not say. `shot`: what it fires. `fields`: the ground vehicles that fight about it
+// (sflandfight.js), each with its shot, where its companies have the base game's too. `falls`: its buildings have no wrecks
+// of their own, so a destroyed one lies broken and burnt where it stood (sflandraid.js tendBase, sflanddress.js).
 const OWN = {
   // Humanity's Retaliation. The UNSC's guns are its anti-aircraft Scorpions with four autocannons, its command center the
   // air command with the control tower. Its own shield generator is still the Rebels', white and red: this is the game's
   // plain reactor.
   UNSC: {
-    parts: ['UNSC_SCORPION_SUNDEVIL', 'SF_UNSC_Reactor', 'SF_UNSC_Command', ['SF_UNSC_Barracks', 'SF_UNSC_Foundry', 'SF_UNSC_Mammoth']],
+    parts: ['UNSC_SCORPION_SUNDEVIL', 'SF_UNSC_Reactor', 'SF_UNSC_Command', ['SF_UNSC_Barracks', 'SF_UNSC_Foundry', 'SF_UNSC_Mammoth', 'UNSC_PELICAN']],
     made: {
       SF_UNSC_Reactor: ['Power_Generator_R', { Land_Model_Name: 'W_GENERIC_GENERATOR.ALO', Scale_Factor: 2, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }],
       SF_UNSC_Command: ['UNSC_LIGHT_AIR_COMMAND', { Scale_Factor: 3.6 }],
@@ -64,18 +63,19 @@ const OWN = {
   // The Covenant's command center is a grounded corvette: the mod's own model for each of its citadels and temples. The
   // mod has no shield generator for it: this is its plasma tower, made the size of a building.
   COVENANT: {
-    parts: ['COVN_AA_WRAITH', 'SF_COVN_Pylon', 'SF_COVN_Citadel', ['SF_COVN_Scarab', 'SF_COVN_Hall', 'SF_COVN_Foundry']],
+    parts: ['COVN_AA_WRAITH', 'SF_COVN_Pylon', 'SF_COVN_Citadel', ['SF_COVN_Scarab', 'SF_COVN_Hall', 'SF_COVN_Foundry', 'SF_COVN_Works']],
     made: {
+      SF_COVN_AA_Plasma: ['Proj_Covie_Fighter_Plasma_Cannon', {}],
       SF_COVN_Pylon: ['Power_Generator_E', { Land_Model_Name: 'COVN_HEAVYPLASMATURRETBASE.ALO', Scale_Factor: 22, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }],
       SF_COVN_Citadel: ['COVN_CAPITAL', { Scale_Factor: 2.4, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }],
       SF_COVN_Scarab: ['AT_AA_Walker', { Scale_Factor: 6 }],
       SF_COVN_Hall: ['COVN_ADVANCED_HALL', { Scale_Factor: 1.7 }],
-      SF_COVN_Foundry: ['COVN_LIGHT_VEHICLE_FOUNDRY', { Scale_Factor: 1.4 }]
+      SF_COVN_Foundry: ['COVN_LIGHT_VEHICLE_FOUNDRY', { Scale_Factor: 1.4 }],
+      SF_COVN_Works: ['COVN_HEAVY_VEHICLE_FOUNDRY', { Scale_Factor: 1.2 }]
     },
     wide: { 2: 0 },
-    sunk: { 3: 20 },
     gun: { SFXEvent_Fire: 'Unit_COVN_AA_TYRANT_38' },
-    shot: 'Proj_Covie_Plasma_Beam_Platform',
+    shot: 'SF_COVN_AA_Plasma',
     fields: { SPMAT_Walker: 'Proj_Covie_Fighter_Plasma_Cannon', COVN_AA_WRAITH: 'Proj_Covie_Fighter_Plasma_Cannon', AT_AA_Walker: 'Proj_Covie_Plasma_Beam_Platform' },
     falls: true
   }
