@@ -415,6 +415,8 @@ export class HeroLight {
     this.bent = new Map(); // (part -> its bent copy)
     this.shapes = new Map(); // (kind of craft and its wings -> the skin round it)
     this.worn = new Map(); // (craft -> which it has)
+    this.asked = new Map(); // (craft -> the frame ahead() last looked at it)
+    this.jobs = []; // (skins being made)
     this.frame = 0;
     for (const b of this.batches) scene?.add(b.mesh);
   }
@@ -425,6 +427,7 @@ export class HeroLight {
     this.skinN = 0;
   }
   end() {
+    this.shaping();
     for (const b of this.batches) b.end();
     for (let i = 0; i < this.skins.length; i++) this.skins[i].visible = i < this.skinN;
     for (const [o, e] of this.bent)
@@ -546,7 +549,25 @@ export class HeroLight {
     return true;
   }
   // The skin round its hull as its parts stand now, one for each kind of craft and way its wings are set. One whose wings are
-  // moving keeps the one it has until they rest.
+  // moving keeps the one it has until they rest. A new one is made over a few frames, and is undefined until then: `ahead` has it
+  // ready before a Hero needs it.
+  ahead(u) {
+    const had = this.asked.get(u.id);
+    if (this.frame - (had ?? -99) < 40 || !u.obj || Math.hypot(this.eye.x - u.x, this.eye.y - u.y, this.eye.z - (u.z || 0)) > SKIN_FAR) return;
+    this.asked.set(u.id, this.frame);
+    const L = hullParts(u);
+    if (L) (u.obj.updateWorldMatrix(true, true), this.shapeOf(u, L));
+  }
+  shaping() {
+    const till = performance.now() + 1.5;
+    while (this.jobs.length && performance.now() < till) {
+      const j = this.jobs[0],
+        r = j.work.next();
+      if (!r.done) continue;
+      this.shapes.set(j.key, r.value);
+      this.jobs.shift();
+    }
+  }
   shapeOf(u, L) {
     const had = this.worn.get(u.id),
       set = L.parts.map(o => (shown(o, u.obj) ? Array.from(L.bent.get(o)?.mats || REST, v => Math.round(v * 4)).join() + '/' + o.rotation.toArray().slice(0, 3).map(v => Math.round(v * 6)).join() : '-')).join('|');
@@ -554,11 +575,12 @@ export class HeroLight {
     const key = `${u.type?.name}|${set}`;
     let g = this.shapes.get(key);
     if (g === undefined) {
+      if (this.jobs.some(j => j.key === key)) return had?.g;
       const v = new THREE.Vector3(),
         to = new THREE.Matrix4();
       _inv.copy(u.obj.matrixWorld).invert();
       const home = _inv.clone();
-      g = wrap(add => {
+      const work = wrap(add => {
         for (const o of L.parts) {
           if (!shown(o, u.obj)) continue;
           const geo = L.bent.has(o) ? this.posed(o, L.bent.get(o)) : o.geometry,
@@ -580,7 +602,10 @@ export class HeroLight {
           }
         }
       });
-      this.shapes.set(key, g);
+      // (the first step reads the points, as they stand now)
+      const first = work.next();
+      if (!first.done) return (this.jobs.push({ key, work }), had?.g);
+      this.shapes.set(key, (g = first.value));
     }
     this.worn.set(u.id, { set, g });
     return g;
@@ -627,6 +652,8 @@ export class HeroLight {
     for (const g of this.shapes.values()) g?.dispose();
     this.shapes.clear();
     this.worn.clear();
+    this.asked.clear();
+    this.jobs.length = 0;
   }
 }
 

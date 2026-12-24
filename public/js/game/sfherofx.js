@@ -629,7 +629,7 @@ const LOOK = {
       }
       if (left > -0.4) {
         const q = -left / 0.4;
-        G.light.front(nose, b.r * (0.4 + 2.6 * ease(q)), b.f, pale, own(b, 1.1, 0.6) * (1 - q) ** 1.4, FRONT.shock, t, 0.2);
+        G.light.front(nose, b.r * (0.4 + own(b, 2.6, 1.1) * ease(q)), b.f, pale, own(b, 1.1, 0.28) * (1 - q) ** 1.4, FRONT.shock, t, 0.2);
         flare(nose, b.r * 3 * (1 - q * 0.5), pale, own(b, 1, 0.45) * (1 - q) ** 2, 1);
         heroLamp(nose, b.r * 7, pale, 2 * (1 - q));
       }
@@ -768,8 +768,8 @@ const LOOK = {
         const first = p => all.includes(p.from) && !s.fires.has(p.from) && !p.missile && (p.age || 0) < 0.15 && left > -0.6 && s.fires.add(p.from);
         for (const q of follow(s, 0.4, first, true)) {
           const [P, age] = trail(q, 0.4);
-          G.light.band(P, k => 1.2 + 1.4 * age(k), k => 0.95 * (1 - age(k)) ** 1.5, c, BAND.plasma, G.now * 4, 9);
-          G.light.band(P, k => 0.55 * (1 - age(k)) + 0.1, k => 1.2 * (1 - age(k)) ** 2, [1, 0.85, 0.6], BAND.plasma, G.now * 4, 9);
+          G.light.band(P, k => 1.2 + 1.4 * age(k), k => 0.95 * (1 - age(k)) ** 1.5 * clamp(k * 3), c, BAND.plasma, G.now * 4, 9);
+          G.light.band(P, k => 0.55 * (1 - age(k)) + 0.1, k => 1.2 * (1 - age(k)) ** 2 * clamp(k * 3), [1, 0.85, 0.6], BAND.plasma, G.now * 4, 9);
           if (q.end === undefined) {
             flare(q.at, Math.max(6, off(q.at) * 0.009), c, 1, 0.5);
             heroLamp(q.at, 70, c, 1.1);
@@ -792,7 +792,7 @@ const LOOK = {
             const w = body(m),
               n = w.at(w.L * 1.05, 0, 0);
             flare(n, w.r * 3 * (1 - h * 0.6), c, own(w, 1.1, 0.5) * (1 - h) ** 2, 1);
-            G.light.front(n, w.r * (0.4 + 1.8 * ease(h)), w.f, c, own(w, 1, 0.6) * (1 - h) ** 1.5, FRONT.shock, G.now, 0.25);
+            G.light.front(n, w.r * (0.4 + own(w, 1.8, 0.8) * ease(h)), w.f, c, own(w, 1, 0.22) * (1 - h) ** 1.5, FRONT.shock, G.now, 0.25);
             heroLamp(n, w.r * 6, c, 1.8 * (1 - h));
           }
       }
@@ -1358,6 +1358,9 @@ function clock(world) {
   return (CLOCK.now = Math.max(CLOCK.now, at + Math.min(1 / 30, Math.max(0, real - CLOCK.real))));
 }
 
+// (those with a field round the hull)
+const WORN = new Set(['INVULNERABILITY', 'STEALTH', 'SENSOR_JAMMING', 'SF_SHIELD']);
+
 // Every Hero ability on show, each frame (render.js, before the glows are sent).
 export function drawHeroFx(r, world, eye) {
   if (!world?.starfighterMode || !r.sfFx) return r.sfHeroLight?.clear();
@@ -1373,6 +1376,7 @@ export function drawHeroFx(r, world, eye) {
   G.glow = r.sprites;
   L.begin(eye);
   for (const u of world.units) {
+    if (u.isFighter && !u.dead && u.abilities?.some(st => WORN.has(st.def.kind))) L.ahead(u);
     const list = u.sfHeroOn;
     if (!list?.length || u.dead) continue;
     for (const e of list) {

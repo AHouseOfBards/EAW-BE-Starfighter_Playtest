@@ -4,22 +4,26 @@
 // and the surface found where that is `OFF`.
 import * as THREE from 'three';
 
-const CELLS = 46, // along its longest side
+const CELLS = 42, // along its longest side
   OFF = 0.085, // how far off the hull it lies, and how far beyond that the grid reaches, in half lengths
-  REACH = 0.2;
+  REACH = 0.17;
 
-// `tris(add)` calls add(ax, ay, az, bx, by, bz, cx, cy, cz) for each triangle. Null for none.
-export function wrap(tris) {
+// `tris(add)` calls add(ax, ay, az, bx, by, bz, cx, cy, cz) for each triangle. It stops now and then, so that it can be done over
+// a few frames, and returns the geometry (null for none).
+export function* wrap(tris) {
   const lo = [Infinity, Infinity, Infinity],
     hi = [-Infinity, -Infinity, -Infinity],
     all = [];
   tris((...t) => {
+    let sum = 0;
+    for (let i = 0; i < 9; i++) sum += t[i];
+    if (!Number.isFinite(sum)) return;
     for (let i = 0; i < 9; i++) {
-      if (!Number.isFinite(t[i])) return;
-      lo[i % 3] = Math.min(lo[i % 3], t[i]);
-      hi[i % 3] = Math.max(hi[i % 3], t[i]);
+      const k = i % 3;
+      if (t[i] < lo[k]) lo[k] = t[i];
+      if (t[i] > hi[k]) hi[k] = t[i];
+      all.push(t[i]);
     }
-    all.push(t);
   });
   const half = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2;
   if (!all.length || !(half > 0)) return null;
@@ -30,37 +34,64 @@ export function wrap(tris) {
     at = (x, y, z) => x + X * (y + Y * z),
     most = (half * REACH) / s;
   // the cells the hull goes through, each with the place in it that was met first
-  const met = new Map();
-  for (const t of all) {
-    const e = Math.max(Math.hypot(t[3] - t[0], t[4] - t[1], t[5] - t[2]), Math.hypot(t[6] - t[0], t[7] - t[1], t[8] - t[2]), Math.hypot(t[6] - t[3], t[7] - t[4], t[8] - t[5])),
-      m = Math.min(60, Math.max(1, Math.ceil(e / (s * 0.8))));
-    for (let i = 0; i <= m; i++)
-      for (let j = 0; j <= m - i; j++) {
-        const a = i / m,
-          b = j / m,
-          c = 1 - a - b,
-          p = [0, 1, 2].map(k => (t[k] * c + t[k + 3] * a + t[k + 6] * b - o[k]) / s),
-          id = at(Math.round(p[0]), Math.round(p[1]), Math.round(p[2]));
-        if (!met.has(id)) met.set(id, p);
+  yield;
+  const T = new Float32Array(all.length),
+    ink = new Uint8Array(X * Y * Z),
+    met = [];
+  for (let i = 0; i < T.length; i++) T[i] = (all[i] - o[i % 3]) / s;
+  for (let i = 0; i < T.length; i += 9) {
+    if (i % 4500 === 4491) yield;
+    const ax = T[i],
+      ay = T[i + 1],
+      az = T[i + 2],
+      ux = T[i + 3] - ax,
+      uy = T[i + 4] - ay,
+      uz = T[i + 5] - az,
+      vx = T[i + 6] - ax,
+      vy = T[i + 7] - ay,
+      vz = T[i + 8] - az,
+      e = Math.sqrt(Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz, (ux - vx) ** 2 + (uy - vy) ** 2 + (uz - vz) ** 2)),
+      m = Math.min(60, Math.max(1, Math.ceil(e / 0.8)));
+    for (let j = 0; j <= m; j++)
+      for (let k = 0; k <= m - j; k++) {
+        const x = ax + (ux * j + vx * k) / m,
+          y = ay + (uy * j + vy * k) / m,
+          z = az + (uz * j + vz * k) / m,
+          id = at(Math.round(x), Math.round(y), Math.round(z));
+        if (ink[id]) continue;
+        ink[id] = 1;
+        met.push(x, y, z);
       }
   }
-  let D = new Float32Array(X * Y * Z).fill(most);
+  let D = new Float32Array(X * Y * Z).fill(most * most);
   const w = Math.ceil(most);
-  for (const p of met.values()) {
-    const [cx, cy, cz] = p.map(Math.round);
+  for (let i = 0; i < met.length; i += 3) {
+    if (i % 900 === 897) yield;
+    const px = met[i],
+      py = met[i + 1],
+      pz = met[i + 2],
+      cx = Math.round(px),
+      cy = Math.round(py),
+      cz = Math.round(pz),
+      x0 = Math.max(0, cx - w),
+      x1 = Math.min(X - 1, cx + w);
     for (let z = Math.max(0, cz - w); z <= Math.min(Z - 1, cz + w); z++)
-      for (let y = Math.max(0, cy - w); y <= Math.min(Y - 1, cy + w); y++)
-        for (let x = Math.max(0, cx - w); x <= Math.min(X - 1, cx + w); x++) {
-          const d = Math.hypot(x - p[0], y - p[1], z - p[2]),
-            i = at(x, y, z);
-          if (d < D[i]) D[i] = d;
+      for (let y = Math.max(0, cy - w); y <= Math.min(Y - 1, cy + w); y++) {
+        const f = (y - py) * (y - py) + (z - pz) * (z - pz);
+        if (f >= most * most) continue;
+        for (let x = x0, n = at(x0, y, z); x <= x1; x++, n++) {
+          const d = (x - px) * (x - px) + f;
+          if (d < D[n]) D[n] = d;
         }
+      }
   }
+  for (let i = 0; i < D.length; i++) D[i] = Math.sqrt(D[i]);
   for (let pass = 0; pass < 2; pass++)
     for (const step of [1, X, X * Y]) {
-      const E = D.slice();
+      const E = new Float32Array(D);
       for (let i = step; i < D.length - step; i++) E[i] = (D[i - step] + 2 * D[i] + D[i + step]) / 4;
       D = E;
+      yield;
     }
   // the surface: one point in each cell it crosses, at the middle of its crossings, and a face across each edge it cuts
   const off = (half * OFF) / s,
@@ -68,9 +99,13 @@ export function wrap(tris) {
     P = [],
     N = [],
     I = [];
-  for (let z = 0; z < Z - 1; z++)
+  for (let z = 0; z < Z - 1; z++) {
+    if (z % 8 === 7) yield;
     for (let y = 0; y < Y - 1; y++)
       for (let x = 0; x < X - 1; x++) {
+        const i0 = at(x, y, z),
+          in0 = D[i0] < off;
+        if (D[i0 + 1] < off === in0 && D[i0 + X] < off === in0 && D[i0 + X + 1] < off === in0 && D[i0 + X * Y] < off === in0 && D[i0 + X * Y + 1] < off === in0 && D[i0 + X * Y + X] < off === in0 && D[i0 + X * Y + X + 1] < off === in0) continue;
         let c = 0,
           px = 0,
           py = 0,
@@ -102,6 +137,8 @@ export function wrap(tris) {
         const l = Math.hypot(...g) || 1;
         N.push(g[0] / l, g[1] / l, g[2] / l);
       }
+  }
+  yield;
   const face = (a, b, c, d) => {
     if (a >= 0 && b >= 0 && c >= 0 && d >= 0) I.push(a, b, c, a, c, d);
   };
