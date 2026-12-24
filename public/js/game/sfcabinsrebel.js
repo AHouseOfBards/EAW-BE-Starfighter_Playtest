@@ -695,26 +695,30 @@ export function bwing(k) {
     ring = (a, z, r = R) => [Math.sin(a) * r, Y + Math.cos(a) * r, z];
   const at = {
       a: [0.33, -0.15, -1.12],
+      p: [0.385, -0.144, -0.96],
       m: [0.47, -0.135, -0.72],
       b: ring(1.45, 0.02),
       c: [0.62, -0.06, 0.49],
       t: ring(0.47, 0.04),
+      q: ring(0.68, 0.037),
       v: ring(0.98, 0.03),
       T: ring(0, 0.04),
       u: [0.31, 0.4, 0.49],
       w: [0.56, 0.16, 0.49],
       U: [0, 0.47, 0.49]
     },
-    sill = [at.a, at.m, at.b, at.c];
+    sill = [at.a, at.p, at.m, at.b, at.c];
   cage(k, s, at, {
     bars: [
-      [['a', 't'], 0.026, 0.036],
+      // (between the panes the pod's own plating runs down to the nose, a broad strip each side)
+      [['a', 't'], 0.02, 0.036],
+      [['p', 'q'], 0.016, 0.03, { bolts: 0.09 }],
       [['m', 'v'], 0.022, 0.032],
       [['-a', 'a'], 0.03, 0.034, { bolts: 0 }],
-      [['a', 'm', 'b', 'c'], 0.05, 0.04, { gasket: false, bolts: 0.12 }]
+      [['a', 'p', 'm', 'b', 'c'], 0.05, 0.04, { gasket: false, bolts: 0.12 }]
     ],
-    panes: [['-a', 'a', 't', '-t'], ['a', 'm', 'v', 't'], ['m', 'b', 'v']],
-    skins: [[['T', 't', 'u', 'U'], s.shell], [['t', 'v', 'w', 'u'], s.shell], [['v', 'b', 'c', 'w'], s.shell], [['-t', 'T', 't'], s.shell], [['-c', 'c', 'w', '-w'], s.tub], [['-w', 'w', 'u', '-u'], s.tub], [['-u', 'u', 'U'], s.tub]]
+    panes: [['-a', 'a', 't', '-t'], ['p', 'm', 'v', 'q'], ['m', 'b', 'v']],
+    skins: [[['a', 'p', 'q', 't'], s.shell], [['T', 't', 'u', 'U'], s.shell], [['t', 'v', 'w', 'u'], s.shell], [['v', 'b', 'c', 'w'], s.shell], [['-t', 'T', 't'], s.shell], [['-c', 'c', 'w', '-w'], s.tub], [['-w', 'w', 'u', '-u'], s.tub], [['-u', 'u', 'U'], s.tub]]
   });
   // ---- the great ring: its race, the rollers it runs on, and the marked band that turns with the craft
   const race = Array.from({ length: 48 }, (_, i) => ring((i / 48) * Math.PI * 2, 0.045, R - 0.018));
