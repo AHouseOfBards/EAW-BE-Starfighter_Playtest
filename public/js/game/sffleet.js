@@ -14,6 +14,8 @@ import { setPlayerZLeash } from './sfflight.js';
 
 // Clear space kept between two fleet ships' hulls.
 const HULL_GAP = 140;
+// How far apart the bows of the two Flagships are as they come in for Flash Action's last fight.
+const LAST_FIGHT_GAP = 1500;
 // The longest a squadron or a ship waits its turn to jump in (see jumpIn), in seconds.
 const JUMP_QUEUE = 9;
 const JUMP_QUEUE_SHIP = 2;
@@ -704,7 +706,9 @@ export const fleetMethods = {
     if (hs) st.stageAnchor = this.clearPoint(hs.x + dir * ((hs.hitA || 150) + 480), hs.y, st.anchor.heading);
   },
 
-  warpInDefenseTier(defSt, tier) {
+  // (`lastX`: Flash Action's last fight, with where along the battle its Flagship comes in. There is no cutscene: every
+  // pilot keeps flying)
+  warpInDefenseTier(defSt, tier, lastX = null) {
     defSt.tier = tier;
     defSt.frigates = defSt.frigates.filter(f => f && !f.dead);
     defSt.escorts = defSt.escorts.filter(e => e && !e.dead);
@@ -737,7 +741,7 @@ export const fleetMethods = {
       focusX = defSt.midAnchor.x - dir * 120;
       subtitle = `${defFac} HEAVY FRIGATES`;
     } else if (tier === 3) {
-      defSt.flagship = this.spawnCapital(defSt.owner, this.pickFor(defSt, 'capital'), defSt.anchor.x, defSt.anchor.y, defSt.anchor.heading, 1.0, 'flagship', true);
+      defSt.flagship = this.spawnCapital(defSt.owner, this.pickFor(defSt, 'capital'), lastX ?? defSt.anchor.x, defSt.anchor.y, defSt.anchor.heading, 1.0, 'flagship', true);
       defSt.flagEscortRespawns = 0;
       // Its escorts screen its bow.
       const fl = defSt.flagship;
@@ -755,6 +759,7 @@ export const fleetMethods = {
       them = 'IT';
     }
 
+    if (lastX !== null) return;
     const dur = tier >= 3 ? 7.5 : 6.5;
     this.protectPilots(dur);
     this.cutsceneTimer = dur;
@@ -764,6 +769,17 @@ export const fleetMethods = {
       title, subtitle: `${subtitle} · DEFEND ${them}`, foeTitle, foeSubtitle: `${subtitle} · DESTROY ${them}`
     };
     this.world.onEvent('sfCutscene', this.cutsceneInfo);
+  },
+
+  // Where a side's Flagship comes in for the last fight: its bow LAST_FIGHT_GAP from the other's, in the middle of the
+  // map, or before the other Flagship if that one is here already.
+  lastFightX(st) {
+    const w = this.world,
+      hx = this.fleetLanes(st).flag.hx,
+      dir = st.index === 0 ? 1 : -1,
+      other = this.otherTeam(st).flagship,
+      x = other && !other.dead ? (other.hyper?.tx ?? other.x) - dir * (this.hullBox(other).hx + LAST_FIGHT_GAP + hx) : (w.min.x + w.max.x) / 2 - dir * (LAST_FIGHT_GAP / 2 + hx);
+    return Math.max(w.min.x + hx + 120, Math.min(w.max.x - hx - 120, x));
   },
 
   // Fighters, pilots' and the AI's alike, fly and fight on through a cutscene. A pilot's squadron cannot be hurt while
@@ -779,6 +795,7 @@ export const fleetMethods = {
     const cx = (this.world.min.x + this.world.max.x) * 0.5;
     const halfSpan = sfFleetSpan(this.world);
     const frigateStop = Math.max(520, halfSpan * 0.36); // Frigates stop ~36% short of center
+    const last = this.phase === 'last_fight';
     const flagshipStop = Math.max(920, halfSpan * 0.62); // Flagships stay deep in home territory (~62% from center)
     for (const st of this.teamState.values()) {
       const sign = st.index === 0 ? -1 : 1;
@@ -791,7 +808,8 @@ export const fleetMethods = {
         if (this.kind === 'deep_strike' && u.sfCruiser && u.sfFlight && this.variant === 'capital') this.cruiserFacing(u, this.coursePoint(u.sfFlight.along).heading);
         if (!home || u.sfFlight) continue;
         const heavy = u.sfRole === 'flagship' || u.sfRole === 'capital';
-        const rankStop = heavy ? flagshipStop : frigateStop;
+        // (in Flash Action's last fight the Flagships close to a broadside's range)
+        const rankStop = !heavy ? frigateStop : last ? Math.max(620, this.hullBox(u).hx + 300) : flagshipStop;
         // Frigates & Flagships glacially creep toward their forward stop line once battle is live (never crowding center.).
         if (!this.rules.creeps) {
           // (Deep Strike) A Starbase's cruisers hold their station.
@@ -799,7 +817,7 @@ export const fleetMethods = {
           const stopX = cx + sign * Math.max(220, rankStop);
           const distToStop = (stopX - home.x) * dir;
           if (distToStop > 12) {
-            const step = Math.min(distToStop, 8); // ~4 u/s (called every 2.0s)
+            const step = Math.min(distToStop, last && heavy ? 44 : 8); // ~4 u/s (called every 2.0s), and a Flagship in the last fight 22
             // Split cleanly around any large central obstacle on the frigate's flank (+Y / -Y) while still stopping at stopX.
             // Map obstacles only: ships push each other differently each step, which walked whole lines sideways. Ships
             // were already spaced apart when they came in.

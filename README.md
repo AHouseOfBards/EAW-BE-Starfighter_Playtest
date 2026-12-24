@@ -150,7 +150,8 @@ At the end of a part, go on to the next one, fly it again or leave.
 
 - **Flash Action.** Win the opening dogfight to attack first, then destroy the enemy frigates and their flagship. Kills
   and damage raise your side's morale, and enough morale takes the offense from the other side. Up to 10 squadrons a
-  side, for up to 20 minutes.
+  side. After 12 minutes both flagships come in, each weaker for every frigate its side has lost, and the first one
+  destroyed loses the battle.
 - **Fleet Battle.** Dogfight in the middle of two full-size fleets, led by each faction's best-known capital ships,
   with a background battle going on far beyond the map. By default 30 ships and 64 squadrons a side; up to 60 ships and
   96 squadrons a side, with up to 2,200 more ships and 4,200 more starfighters fighting in the background battle. Shoot
