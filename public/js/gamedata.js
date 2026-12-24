@@ -381,6 +381,7 @@ export const db = {
     if (this.types.has(key)) return this.types.get(key);
     const t = new ObjType(base.tag, name);
     t.parent = base;
+    t.made = true; // (not game data: left out of what players' games are compared by, dataFingerprint)
     for (const [k, v] of Object.entries(props)) t.props.set(k.toLowerCase(), [String(v)]);
     this.types.set(key, t);
     this.typesByCrc.set(crc32(key), t);
