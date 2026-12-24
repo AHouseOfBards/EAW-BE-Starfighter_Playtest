@@ -13,6 +13,7 @@ keeping that support right when the mod or the modes change. These mods are supp
 | Star Wars Battlefront Commander GCW | `2712013423` | GCW |
 | Awakening of the Rebellion | `1397421866` | AotR |
 | Humanity's Retaliation (Halo) | `1886416517` | HR |
+| Age of Legends | `1463042552` | AoL |
 
 Remake 5.0 (`3689306867`) is set up and tested here but not supported yet: its source has `soon: true`, so the menus
 say so before they open.
@@ -92,6 +93,9 @@ A source can also set these fields. Each is described where it is used:
 | `gunSounds` | A sound for a gun whose own is missing | [5](#5-check-shots-gun-sounds-and-engines) |
 | `gunTints`, `backdropSpread`, `backdropNear` | The background battle | [5](#5-check-shots-gun-sounds-and-engines) |
 | `gunsAtCraft` | Lets ship guns the mod keeps off craft fire at them | [7](#7-balance-the-ships) |
+| `living` | Engine factions whose ships are living things: no shields, and organs as key systems | [11](#cruisers-and-key-systems) |
+| `turretShot` | The shot a side's auto-turrets fire, for a side with no ion guns | [6](#6-balance-the-craft) |
+| `noFlames` | Models that fly without engine flames, as a pattern | [5](#engines) |
 
 ### The marker
 
@@ -341,6 +345,10 @@ entry, even one that isn't in the Hangar. A strike flies only bombers that cost 
 **Write each `desc` from the craft as it flies**, not from its name or the mod's text. Check shields, guns, ion
 cannons, ordnance and its count, alternate fire and auto-turret. Check the alternate fire against the table in
 [section 6](#alternate-fire). A `bomber` archetype has shields and a dorsal auto-turret whatever the mod's craft has.
+The turret fires ion bolts. For a side that has no ion guns, name another shot in the source's `turretShot`.
+
+**A craft whose shot doesn't exist is unarmed.** AoL's Slave I names a projectile the mod left out. The audit prints
+`NO TYPE`. An ace made with `set` can carry another: `{ from: 'Slave_I', set: { Projectile_Types: '...' } }`.
 
 ### Archetypes
 
@@ -767,6 +775,8 @@ node tools/sf-measure-guns.mjs fit                     # writes public/js/game/s
 It circles each ship with one AI fighter in Flash Action and Deep Strike. The tool's header lists its settings. Its
 `CRAFT` table names the fighter for each mod. Without an entry it uses the first multirole craft in the roster.
 
+- **Spell the modes as the tool does:** `flash_action`, `fleet_battle`, `deep_strike:station,deep_strike:convoy`. A plain
+  `deep_strike` measures its first variant only.
 - **Measure Fleet Battle's own ships too:** add `MODES=fleet_battle`. It covers command ships, dreadnoughts, and
   cruisers as class `flagship`. With `FILL=1`, `fit` adds only the ships the table lacks.
 - **A ship that measures 0** has no gun that may fire at craft, or none that reaches. If the mod keeps nearly all its
@@ -863,6 +873,8 @@ For each craft, ship and station the audit lists:
 - **Slipspace portals.** A source with `slipspace` has none of that: its ships push slowly through a solid portal, bow
   first (`sfslip.js` has the rules, `sfslipspace.js` the look), and its pilots ride another tunnel. Give each engine
   faction `{ rim, width, deep, folds }`: the rim's colour and width, the colour inside, and how bright its folds are.
+  With `ember: 1` the rim burns like coals and the tunnel is dark flesh, not light. `other: null` leaves the factions
+  that aren't named with the ordinary jump, for a mod where only one side has portals.
   Only the part of a ship that is through can be seen, hit or fire. Code that waits for a ship to come in or leave must
   ask `travelOf()` (`sfarrival.js`), since a long ship takes up to 13 seconds. **Check:** `node tools/test-sf-slipspace.mjs <ID>`.
 - **Cutscenes.** A Fleet Battle's opening and ending work out their shots from the ships' hull boxes (`sfshots.js`), so
@@ -1034,6 +1046,10 @@ mod's bases and maps have to be flown.
   put it at the ship's centre. Check that bombers hit each one and that it can be destroyed.
 - **Stations differ.** TR's Empire of the Hand station has no generator or fighter bay. Weapon systems will do. If
   there are none, choose another station. Don't invent a hidden hardpoint.
+- **A side with no armed station** can defend a large ship at rest instead. AoL's Yuuzhan Vong have no station with a
+  gun, so theirs is a Dreadship. It is matched to the other sides' Starbases by hull, guns and size.
+- **Living ships.** The mod may mark every part of a ship as impossible to destroy, as AoL does for the Yuuzhan Vong.
+  Name the side in `living`: up to four of its weapon and coralskipper organs then become its key systems.
 - **A system with no mesh of its own** still takes hits that land within 150 units of it (`DS_NEAR_SYSTEM`).
 
 ### Balance
@@ -1087,6 +1103,8 @@ each target as attacker and defender, to a win and a loss, with a phase failed a
   archetype and side. The test checks only each squadron's lead craft.
 - **A new cockpit style** needs its ID in `COCKPITS`, its design in `sfcockpitthemes.js` and a screen in `SCOPES` in
   `sfcockpitscopes.js`. Check which target wireframe `modelFor()` picks.
+- **A cockpit that grew** has `grown` in its theme, with the texture its ribs and rims are made of. Ribs are then round
+  and uneven, and the panel's lamps are nodules. Without it a living ship's cockpit still has a metal dashboard.
 - **Take real screenshots**, then fly, aim, boost, jump and look around. The hull must not block the view. The scope
   must work with the HUD off and match the HUD's lead ring. On a craft with missiles, the violet missile marker must
   show too.

@@ -1723,11 +1723,11 @@ export const SF_FACTIONS = {
           Keldabe_MK_I_Mandalorians: 1480, // *
           Keldabe_MK_III_Mandalorians: 1200, // *
           Kandosii_Mandalorians: 1360,
-          Kyramud_Mandalorians: 752,
+          Kyramud_Mandalorians: 352, // (it stands on end: 752 tall)
           Lictor_Mandalorians: 764,
           Beskad_Type_1_Mandalorians: 560, // *
           Beskad_Type_2_Mandalorians: 575, // *
-          Jehavey_Mandalorians: 188,
+          Jehavey_Mandalorians: 134, // (188 tall)
           Crusader_Gunship_Mandalorians: 170, // *
           Xiytiar_Mandalorians: 176, // *
           MANDALORIANS_Consortia_One_OS: 700 // *
@@ -2201,13 +2201,25 @@ export const SF_SOURCES = {
     // living: sides whose ships are living things (sfLiving below): no shields even on a Starbase, and organs that Deep
     // Strike lets be shot though the mod lets nothing but the hull be hurt
     living: ['VONG'],
+    turretShot: { VONG: 'Proj_Plasma_Light', EOTH: 'Proj_Ship_Maser_Cannon' }, // (sfTurretShot)
+    // bases: the models a side's Ground Base is built of, where it has its own (sflandbase.js): the anti-aircraft gun,
+    // the generator, the command center and what stands about it
+    bases: {
+      VONG: [['ASTEROIDMOLTEN2'], ['VV_SHRIP_SHPA'], ['NB_GUNGA_BUILDING'], ['NB_NIGHTSIS_HUT', 'NB_NOGHRI_HUT', 'VB_GRUTCHIN_POD']],
+      EOTH: [['EB_AATURRET'], ['RB_SHIELD-GENERATOR'], ['HANDOFTHRAWN'], ['CHI_BRACKS', 'CHI_LVF', 'EOTH_HEAVYVEHICLE']],
+      MANDALORIANS: [['EB_AATURRET'], ['UB_GRAVCONTROLGEN'], ['UB_PALACE'], ['NB_MANDALORIAN_BARRACKS', 'UB_BARRACKS', 'UB_HEAVYFACTORY']]
+    },
     // (they come and go through a well of darkness their dovin basals open, with a rim like an ember; the others jump)
     slipspace: { VONG: { rim: [0.78, 0.2, 0.08], width: 0.07, deep: [0.016, 0.004, 0.014], folds: 0.3, ember: 1 }, other: null },
     // (no flames: dovin basals pull a ship along)
     noFlames: /^(VNG_|VV_)/i,
+    // (the Lictor's small model is drawn at ten times its size, and its engine lights with it: a sun round each ship)
+    effectScale: [[/^PE_LICTOR/i, 0.1]],
+    // (all of it would count as a siege gun's by its name)
+    weaponClasses: [[/PROJ_PLASMA_LIGHT/i, 0.7], [/PROJ_PLASMA_(MEDIUM|HEAVY)/i, 1.3]],
     // The yaret-kors' molten plasma: slow-looking gouts, red at the edge and near white within, that leave embers
     shotStyles: [
-      [/^PROJ_PLASMA_LIGHT/i, { color: [1, 0.36, 0.08], len: 26, width: 3.4, glow: 9, core: 3.4, muzzle: { size: 9, secs: 0.08, color: [1, 0.45, 0.15] } }],
+      [/^PROJ_PLASMA_LIGHT/i, { color: [1, 0.36, 0.08], len: 24, width: 2.6, glow: 5.5, core: 2.2, muzzle: { size: 4.5, secs: 0.06, color: [1, 0.45, 0.15] } }],
       [/^PROJ_PLASMA_MEDIUM/i, { color: [1, 0.36, 0.08], len: 46, width: 9, glow: 26, core: 10, muzzle: { size: 34, secs: 0.12, color: [1, 0.42, 0.12] } }],
       [/^PROJ_PLASMA_HEAVY/i, { color: [1, 0.33, 0.07], len: 78, width: 16, glow: 44, core: 17, muzzle: { size: 60, secs: 0.16, color: [1, 0.4, 0.1] } }],
       [/^PROJ_PLASMA_SSD|MIID_ROIK_II_SPECIAL/i, { color: [1, 0.32, 0.06], len: 110, width: 24, glow: 66, core: 26, trail: { secs: 0.7, width: 14, color: [0.9, 0.18, 0.04], wave: 10 }, muzzle: { size: 110, secs: 0.22, color: [1, 0.38, 0.1] } }],
@@ -2460,6 +2472,9 @@ export function sfSubmods() {
 
 // Whether ship `u` is a living one (`living` in its source): of a side without shields or machines.
 export const sfLiving = u => !!SF_SOURCES[sfSource()]?.living?.includes(String(u?.player?.factionName || '').toUpperCase());
+
+// The shot a craft's auto-turret fires where its side has no ion guns (`turretShot` in its source).
+export const sfTurretShot = u => db.type(SF_SOURCES[sfSource()]?.turretShot?.[String(u?.player?.factionName || '').toUpperCase()] || '');
 
 // The row of an engine faction name in a source: by the source's own map, then as the base game names them.
 export function sfIdentity(factionName, source = sfSource()) {

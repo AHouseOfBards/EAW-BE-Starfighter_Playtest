@@ -1,7 +1,7 @@
 // What a ground base's raid (sflandraid.js) is made of, in the base game and in every mod: a side's own anti-aircraft gun,
 // shield generator, command center and other buildings, the gun's shot, and the kind of thing they are in space.
 import { db } from '../gamedata.js';
-import { sfIdentity } from './sffactions.js';
+import { SF_SOURCES, sfIdentity, sfSource } from './sffactions.js';
 
 // The land models each side's base is built of, best first: its gun, its shield generator, its command center, and what
 // stands about that. By its fleet's name (sffactions.js). They are looked for in the game being played, among what it has
@@ -51,7 +51,7 @@ export function baseOf(faction) {
     key = F + '|' + (sfIdentity(faction) || '');
   if (found.has(key)) return found.get(key);
   const all = [...db.types.values()].filter(isBuilding),
-    parts = BUILT[sfIdentity(faction)] || (F.startsWith('EMPIRE') ? EMPIRE : F.startsWith('UNDERWORLD') ? UNDERWORLD : REBELS),
+    parts = SF_SOURCES[sfSource()]?.bases?.[F] || BUILT[sfIdentity(faction)] || (F.startsWith('EMPIRE') ? EMPIRE : F.startsWith('UNDERWORLD') ? UNDERWORLD : REBELS),
     // the one with that model that is most this side's own
     built = file => {
       const like = all.filter(t => fileOf(t) === file),
@@ -84,6 +84,8 @@ export function stillType() {
 // Its anti-aircraft gun's shot: a small laser bolt, green for the Empire's and those like it, blue for the Republic's where
 // its game has one, else red.
 export function gunShot(faction) {
+  const own = db.type(SF_SOURCES[sfSource()]?.turretShot?.[String(faction || '').toUpperCase()] || '');
+  if (own) return own;
   const F = String(faction || '').toUpperCase(),
     lasers = [...db.types.values()].filter(t => /laser/i.test(t.name) && t.num('Max_Speed', 0) > 0 && /laser/i.test(t.str('Projectile_Category')));
   for (const colour of [sfIdentity(faction) === 'REPUBLIC' ? 'Blue' : null, F.startsWith('EMPIRE') || sfIdentity(faction) === 'EMPIRE' ? 'Green' : 'Red']) {

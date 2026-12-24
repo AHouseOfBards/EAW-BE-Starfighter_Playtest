@@ -355,6 +355,7 @@ export const THEMES = {
     led: ['#ff8a3a', '#7fd0a0'],
     glow: [0.62, 0.28, 0.12],
     texture: 'coral',
+    grown: 'bone',
     sides: 11,
     turn: Math.PI / 11 + 0.14,
     square: 1.9,
@@ -375,6 +376,7 @@ export const THEMES = {
     led: ['#ff5a4a', '#8ac8d8'],
     glow: [0.58, 0.18, 0.16],
     texture: 'coral',
+    grown: 'bone',
     sides: 13,
     turn: Math.PI / 13 - 0.1,
     square: 2,
@@ -396,6 +398,7 @@ export const THEMES = {
     led: ['#8dffb0', '#ffe07a'],
     glow: [0.26, 0.62, 0.36],
     texture: 'leaf',
+    grown: 'leaf',
     sides: 12,
     turn: Math.PI / 12,
     square: 2,
@@ -498,7 +501,7 @@ function buildWall(T, K) {
       // (facing in)
       const face = [pts[i][j], pts[i + 1][j], pts[i + 1][k], pts[i][k]];
       wall.quad(...face);
-      if (T.texture !== 'inlay') plates.plate(...face);
+      if (T.texture !== 'inlay' && !T.grown) plates.plate(...face);
     }
   // the back, closed
   const end = T.rings[last],
@@ -971,9 +974,10 @@ INSIDE.gen_mandalorian = (K, T, { pts }) => {
   sideStick(K);
   throttle(K);
   // the brow, thick as a helmet's, across the top of the windshield, and its two cheeks
-  K.beam([1, 2, 3, 4].map(j => wallAt(T, pts, -0.66, j, 0.93)), 0.036, 0.04, false, K.trim);
+  const at = j => pts[1][j].map((v, k) => (k < 2 ? v * 0.985 : v + 0.012));
+  K.beam([1, 2, 3, 4].map(at), 0.036, 0.042, false, K.trim);
   both(side => {
-    K.beam([mirror(wallAt(T, pts, -0.66, 1, 0.93), side), mirror(wallAt(T, pts, -0.7, 0, 0.94), side), mirror(wallAt(T, pts, -0.72, 9, 0.94), side)], 0.03, 0.034, false, K.trim);
+    K.beam([1, 0, 9, 8].map(j => mirror(at(j), side)), 0.028, 0.036, false, K.trim);
     // plates of beskar bolted along the sill, one over the next
     for (let k = 0; k < 4; k++) {
       box(K, 0.022, 0.12, 0.2, k % 2 ? K.wall : K.frame, [side * (0.555 - k * 0.002), -0.13, -0.42 + k * 0.19], [0.05, side * 0.06, side * 0.16]);
@@ -986,7 +990,8 @@ INSIDE.gen_mandalorian = (K, T, { pts }) => {
     } else for (let k = 0; k < 4; k++) cyl(K, 0.026, 0.026, 0.14, k % 2 ? K.trim : K.dash, [-0.26 - k * 0.058, 0.08, 0.5], [0, 0.3, 0], 12);
   });
   // warning lamps in the middle of the brow
-  for (const x of [-0.05, 0, 0.05]) box(K, 0.026, 0.012, 0.012, x ? K.ledL : K.ledR, [x, 0.462, -0.62], [0.3, 0, 0]);
+  const top = (at(2)[1] + at(3)[1]) / 2 - 0.045;
+  for (const x of [-0.05, 0, 0.05]) box(K, 0.026, 0.012, 0.012, x ? K.ledL : K.ledR, [x, top, at(2)[2] + 0.03], [0.3, 0, 0]);
   nose(K, [0.36, 0.08, 0.18, 1.5, 8]);
 };
 
@@ -1393,6 +1398,38 @@ export function paintWall(g, kind, W, H, [base, dark, hi], accent) {
     }
     g.globalAlpha = 1;
     return; // (nothing here was built: no hatches, rivets or lamps)
+  } else if (kind === 'bone') {
+    // what their ribs are: pale, mottled, with fine cracks (tiles as the coral does)
+    for (let i = 0; i < 60; i++) {
+      const x = (i * 0.618034 * W) % W,
+        y = (i * 0.7548777 * H) % H,
+        r = 16 + ((i * 37) % 44);
+      for (const dx of [-W, 0, W])
+        for (const dy of [-H, 0, H]) {
+          const p = g.createRadialGradient(x + dx, y + dy, 1, x + dx, y + dy, r);
+          p.addColorStop(0, i % 3 ? 'rgba(0,0,0,0.16)' : 'rgba(255,240,210,0.16)');
+          p.addColorStop(1, 'rgba(0,0,0,0)');
+          g.fillStyle = p;
+          g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
+        }
+    }
+    g.strokeStyle = dark;
+    g.lineWidth = 1.2;
+    for (let i = 0; i < 26; i++) {
+      let x = (i * 0.5698403) % 1,
+        y = (i * 0.8191725) % 1;
+      g.globalAlpha = 0.35;
+      g.beginPath();
+      g.moveTo(x * W, y * H);
+      for (let k = 0; k < 5; k++) {
+        x += 0.016 * Math.sin(i * 3.1 + k * 2.3);
+        y += 0.02;
+        g.lineTo(x * W, y * H);
+      }
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    return;
   } else if (kind === 'leaf') {
     // a leaf's veins: ribs up the tile, finer ones leaning off each side of them
     const vein = (x0, y0, x1, y1, bend, w) => {
