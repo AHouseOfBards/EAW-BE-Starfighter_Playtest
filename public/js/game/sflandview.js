@@ -303,7 +303,7 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
     if (snow(o.x, o.y) && (await flowers(inst))) continue;
     const key = `${o.file}|${Math.floor(o.x / TILE)}|${Math.floor(o.y / TILE)}`;
     let t = tiles.get(key);
-    if (!t) tiles.set(key, (t = { inst, tower: isTower(o.type), tree: /(?<!s)tree|palm|maple|(?<!s)pine|canopy/i.test(o.type.name + o.file), wide: TILE, at: [], x: (Math.floor(o.x / TILE) + 0.5) * TILE, y: (Math.floor(o.y / TILE) + 0.5) * TILE, tall: 0, scale: 0 }));
+    if (!t) tiles.set(key, (t = { file: o.file, inst, tower: isTower(o.type), tree: /(?<!s)tree|palm|maple|(?<!s)pine|canopy/i.test(o.type.name + o.file), wide: TILE, at: [], x: (Math.floor(o.x / TILE) + 0.5) * TILE, y: (Math.floor(o.y / TILE) + 0.5) * TILE, tall: 0, scale: 0 }));
     t.scale = Math.max(t.scale, o.scale);
     t.at.push(new THREE.Matrix4().fromArray(o.m));
   }
@@ -330,6 +330,8 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
     t.meshes = [];
     t.inst.root.traverse(o => {
       if (!o.isMesh || Array.isArray(o.material) || o.visible === false || /COLLISION|SHADOW|STEALTH/i.test(o.name || o.parent?.name || '')) return;
+      // (`unlit`: lamps whose beam of light looks solid by day)
+      if (o.material.userData.additive && land.opts.unlit?.test(t.file)) return;
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
       const tuft = tufts.get(o.geometry)?.geo,
         from = tuft || o.geometry,

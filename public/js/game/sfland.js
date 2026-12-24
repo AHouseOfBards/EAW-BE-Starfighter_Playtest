@@ -692,8 +692,8 @@ const AIR = {
   // plants light the ground about them (sflandglow.js).
   '_LAND_PLANET_UMBARA_02.TED': { light: [0.42, 0.44, 0.66], fill: [0.13, 0.1, 0.18], ambient: [0.09, 0.09, 0.17], haze: [0.36, 0.34, 0.53], glow: 0.28, ground: { apart: 330, tile: 3200, sunk: /tentacle/i } },
   // (its ground is one glaring turquoise, and brown mud no part of its city: `mute`, how much of its ground's colour goes,
-  // `floor`, what lies under what is built)
-  '_LAND_PLANET_CHRISTOPHSIS_02.TED': { mute: 0.45, ground: { floor: /christoph.*(tile|road)/i } },
+  // `floor`, what lies under what is built, `paler`: its paving, near black in this light)
+  '_LAND_PLANET_CHRISTOPHSIS_02.TED': { mute: 0.45, paler: [/christoph.*tile/i, 1.7], ground: { floor: /christoph.*(tile|road)/i, unlit: /streetlight/i } },
   // (`not`: a time of day left out. In its clear snow the whole sky is white, and craft are lost against it. `calm`: its
   // snow never stops falling, in long streaks out of a bright sky)
   '_LAND_PLANET_RHEN_VAR_02.TED': { not: /Day_Snow/i, calm: true },
@@ -701,7 +701,8 @@ const AIR = {
   '_LAND_PLANET_BOZ_PITY_02.TED': { not: /Night/i, ground: { tile: 3200 } }
 };
 // (and some of their ground is painted black, or has no picture at all, or a black shade laid over it)
-function lit(terrain, mute = 0) {
+function lit(terrain, mute = 0, paler = null) {
+  if (paler) terrain = { ...terrain, layers: terrain.layers.map(l => (l.diffuse && paler[0].test(l.texture || '') ? { ...l, diffuse: l.diffuse.map(c => Math.min(1, c * paler[1])) } : l)) };
   if (mute) {
     const pale = d => d.map(c => c + (0.8 * (0.35 * d[0] + 0.45 * d[1] + 0.2 * d[2]) - c) * mute);
     terrain = { ...terrain, layers: terrain.layers.map(l => (l.diffuse ? { ...l, diffuse: pale(l.diffuse) } : l)) };
@@ -782,7 +783,7 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
       }
   }
   if (air && src.environment) {
-    src.terrain = lit(src.terrain, air.mute);
+    src.terrain = lit(src.terrain, air.mute, air.paler);
     src.environment = airOf(src.environment, air);
     if (src.environments?.length) src.environments = src.environments.map((e, i) => (i === (src.activeEnvironment || 0) ? src.environment : e));
   }
