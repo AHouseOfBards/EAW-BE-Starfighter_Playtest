@@ -114,7 +114,7 @@ export function weatherHides(world, a, b, slack = 1) {
 // The wind over the land at `time` (world.time), the same on every page and only to be seen: `x`, `y` the way it blows
 // (length 1, never another in one battle), `speed` how fast now (units a second) and `gust` how much of a gust is going
 // through (0 to 1). A clear day has a light breeze.
-const WIND = { rain: 30, snow: 30, sand: 95, clear: 9 };
+const WIND = { rain: 30, snow: 30, sand: 130, clear: 9 };
 export function landWind(land, time) {
   const to = land.windTo || 0,
     s = Math.sin(time * 0.42) + 0.6 * Math.sin(time * 1.03 + 1) + 0.35 * Math.sin(time * 1.9 + 2),

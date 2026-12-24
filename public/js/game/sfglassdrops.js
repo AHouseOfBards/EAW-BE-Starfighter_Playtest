@@ -7,10 +7,11 @@
 //   size   the smallest a new one is, and how much larger the largest    limit  the largest one gets, stopped and at speed
 //   grow   how fast one that sits grows    hold  the pull it takes to move one    weight  how fast a large one runs down
 //   wind   how fast the air takes them at full speed, and how late it sets in    tail  how long a way each leaves behind (s)
+//   blow   how fast the wind itself carries them over a slow craft's glass    stay  how long one lasts (seconds, for grains)
 const KINDS = {
   rain: { most: 560, few: 0.95, size: [0.0042, 0.0125], limit: [0.027, 0.0115], grow: 0.0017, hold: 0.08, weight: 0.3, wind: [2, 2.1], tail: 0.24, joins: true },
   snow: { most: 460, few: 0.6, size: [0.0055, 0.0105], limit: [0.018, 0.01], grow: 0.0003, hold: 0.07, weight: 0.16, wind: [2.4, 2.4], tail: 0.07 },
-  sand: { most: 520, few: 0.9, size: [0.0016, 0.0032], limit: [0.006, 0.005], grow: 0, hold: 0.02, weight: 0.9, wind: [2.8, 1.8], tail: 0.08 }
+  sand: { most: 900, few: 0.8, size: [0.0011, 0.0016], limit: [0.004, 0.003], grow: 0, hold: 0, weight: 0.12, wind: [2.8, 1.8], tail: 0.022, blow: 1, stay: 0.7 }
 };
 const clamp = v => (v < 0 ? 0 : v > 1 ? 1 : v),
   mix = (a, b, k) => a + (b - a) * k;
@@ -119,6 +120,13 @@ export class GlassDrops {
       ax = (ax / al) * w - (ux - up * x) * fall;
       ay = (ay / al) * w - (uy - up * y) * fall;
       az = (az / al) * w - (uz - up * z) * fall;
+      if (K.blow) {
+        const b = K.blow * (0.5 + 0.9 * own[i]) * (1 - pace),
+          o = x * s.wind[0] + y * s.wind[1] + z * s.wind[2];
+        ax += (s.wind[0] - o * x) * b;
+        ay += (s.wind[1] - o * y) * b;
+        az += (s.wind[2] - o * z) * b;
+      }
       // (a turn throws them outward: what is on the glass goes on the way it went)
       const tx = -s.turn[0] * (0.12 + 0.35 * pace),
         ty = -s.turn[1] * (0.12 + 0.35 * pace),
@@ -151,7 +159,7 @@ export class GlassDrops {
         r[i] *= 0.985;
       }
       // (one too many, or gone from the glass; a grain that is still is soon gone among the dust)
-      if (i >= alive || (!K.joins && age[i] > 5 + 5 * own[i] && v < 0.03)) r[i] -= 0.006 * big * dt;
+      if (i >= alive || (K.stay ? age[i] > K.stay * (1 + own[i]) : !K.joins && age[i] > 5 + 5 * own[i] && v < 0.03)) r[i] -= 0.006 * big * dt;
       if (-z < edge || r[i] < 0.0006) {
         r[i] = place[p + 3] = 0;
         wait[i] = this.rnd() * 0.3;

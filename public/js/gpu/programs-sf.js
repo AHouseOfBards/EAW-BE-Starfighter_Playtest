@@ -363,35 +363,44 @@ const sfFall = simple({
     ['way', 'v4'],
     ['size', 'v4'],
     ['look', 'v4'],
-    ['tint', 'c3']
+    ['tint', 'c3'],
+    ['haze', 'c3']
   ],
   code: () => `
 struct VIn { @location(0) position: vec3f, @location(1) seed: vec4f }
-struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1) vA: f32 }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1) vA: f32, @location(2) vK: vec2f }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
-  let veil = step(1.0, i.seed.w); let k = fract(i.seed.w); let box = D.fall.w * select(1.0, 2.0, k > 0.5);
+  let veil = step(1.0, i.seed.w); let k = fract(i.seed.w); let box = D.fall.w * mix(select(1.0, 2.0, k > 0.5), 4.0, veil);
   var at = (fract(i.seed.xyz + D.fall.xyz / box) - 0.5) * box;
   let t = D.look.x;
   at += D.look.y * vec3f(sin(t * 1.7 + k * 90.0), sin(t * 1.3 + k * 170.0), 0.6 * sin(t * 2.1 + k * 240.0)) * (1.0 - veil);
   let far = length(at); let wide = mix(min(D.size.x * (0.6 + 0.8 * fract(k * 37.0)), far * (0.002 + 0.0105 * D.look.y * D.look.y)), D.size.y, veil);
-  let show = mix(D.look.z, D.look.w, veil) * (1.0 - smoothstep(0.36, 0.5, far / box)) * smoothstep(mix(4.0, D.size.y * 0.8, veil), mix(13.0, D.size.y * 2.0, veil), far);
+  let show = mix(D.look.z, D.look.w, veil) * (1.0 - smoothstep(0.36, 0.5, far / box)) * smoothstep(mix(4.0, D.size.y * 1.5, veil), mix(13.0, D.size.y * 3.6, veil), far);
   let A = (P.view * vec4f(at, 0.0)).xyz; let w = (P.view * vec4f(D.way.xyz, 0.0)).xyz * (1.0 + veil); let B = A + w;
   let eye = normalize(mix(A, B, 0.5)); var side = cross(w, eye); let sl = length(side);
   side = select(vec3f(1.0, 0.0, 0.0), side / max(sl, 1e-6), sl > 1e-4);
   var up = cross(eye, side); if (dot(up, w) < 0.0) { up = -up; }
   let s = max(wide, -A.z * D.size.z);
-  o.vP = vec3f(i.position.x, i.position.y, abs(dot(w, up)) / s);
+  o.vP = vec3f(i.position.x, i.position.y, abs(dot(w, up)) / s); o.vK = vec2f(veil, k);
   o.vA = show * min(1.0, wide / s) * select(0.0, 1.0, A.z < -1.6 && B.z < -1.6);
   let p = mix(A - up * s, B + up * s, i.position.y) + side * i.position.x * s;
   o.pos = select(vec4f(2.0, 2.0, 2.0, 1.0), glDepth(P.proj * vec4f(p, 1.0)), o.vA > 0.002);
   return o;
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
-  let n = v.vP.z + 2.0; let y = v.vP.y * n; let soft = max(1.0, n * 0.3);
-  let ends = clamp(y / soft, 0.0, 1.0) * clamp((n - y) / soft, 0.0, 1.0); let q = 1.0 - v.vP.x * v.vP.x;
-  let a = v.vA * q * q * ends * (2.0 - ends);
-  return vec4f(D.tint * a, a * D.size.w);
+  if (v.vK.x > 0.5) {
+    let x = v.vP.x; let u = v.vP.y * 2.0 - 1.0; let h = v.vK.y * 60.0;
+    let m = 0.24 * sin(5.0 * x + h + 2.1 * sin(3.1 * u + h * 1.7)) + 0.2 * sin(7.3 * u + h * 2.3 + 1.7 * sin(4.7 * x + h * 0.6));
+    let f = clamp(1.0 - x * x - u * u + m, 0.0, 1.0) * min(1.0, 2.5 * (1.0 - x * x)) * min(1.0, 2.5 * (1.0 - u * u)); let b = v.vA * f * f * (3.0 - 2.0 * f);
+    return vec4f(D.haze * (1.0 - 0.3 * D.way.w * fract(v.vK.y * 53.0)) * b, b);
+  }
+  let R = D.way.w; let h = v.vK.y * 70.0;
+  let n = v.vP.z + 2.0; let y = v.vP.y * n; let soft = max(1.0, n * mix(0.3, 0.45, R));
+  let ends = clamp(y / soft, 0.0, 1.0) * clamp((n - y) / soft, 0.0, 1.0); let x = (v.vP.x - 0.45 * R * sin(v.vP.y * 4.5 + h)) / (1.0 - 0.5 * R); let q = max(0.0, 1.0 - x * x);
+  let broken = 1.0 - 0.85 * R * smoothstep(-0.3, 0.6, sin(v.vP.y * (5.0 + 7.0 * fract(v.vK.y * 11.0)) + h * 1.9)) * min(1.0, n * 0.08);
+  let a = v.vA * q * q * ends * (2.0 - ends) * broken;
+  return vec4f(D.tint * (1.0 - 0.6 * R * fract(v.vK.y * 53.0)) * a, a * D.size.w);
 }`
 });
 
@@ -430,8 +439,9 @@ fn noiseAt(p: vec2f) -> vec4f { return textureSampleLevel(noiseT, noiseS, p, 0.0
     return vec4f(mix(below, above, g) * 1.25 * a, a);
   }
   let cloud = noiseAt(p * 1.4);
-  let blown = noiseAt(vec2f(at.x * 9.0, at.y * 1.1 - D.run.z * 0.05)).b; let fine = noiseAt(vec2f(at.x * 26.0, at.y * 3.0 - D.run.z * 0.16)).r; let moving = smoothstep(0.15, 0.7, fast);
-  let rim = 1.0 - smoothstep(0.35, 0.93, -d.z);
+  let bend = step(1.5, kind) * (noiseAt(p * 0.7).g - 0.5) * 0.7;
+  let blown = noiseAt(vec2f(at.x * 9.0 + bend * 0.5, at.y * 1.1 - D.run.z * 0.05)).b; let fine = noiseAt(vec2f(at.x * 26.0 + bend, at.y * 3.0 - D.run.z * 0.16)).r; let moving = smoothstep(0.15, 0.7, fast);
+  let rim = 1.0 - smoothstep(0.5, 0.95, -d.z);
   var col = above; var a = 0.0;
   if (kind < 0.5) {
     a = much * mix(0.10 * (0.45 + cloud.g), 0.05 + 0.13 * smoothstep(0.5, 0.85, fine), moving) * (1.0 - 0.75 * aim);
@@ -442,9 +452,9 @@ fn noiseAt(p: vec2f) -> vec4f { return textureSampleLevel(noiseT, noiseS, p, 0.0
     a = max(a, 0.3 * smoothstep(0.58, 0.85, fine) * moving * much) * (1.0 - 0.8 * aim);
     col = mix(mix(above, below, 0.4), mix(above, vec3f(1.0), 0.4), smoothstep(0.35, 0.62, ice));
   } else {
-    a = (0.06 + 0.5 * rim) * (0.25 + 1.3 * cloud.g) * (1.0 - 0.5 * moving) + (0.18 * smoothstep(0.55, 0.85, blown) + 0.17 * smoothstep(0.6, 0.8, fine)) * moving * much;
+    a = min(0.72, (0.07 + 0.95 * rim) * (0.15 + 1.5 * cloud.g)) * (1.0 - 0.65 * moving) + (0.3 * smoothstep(0.5, 0.8, blown) + 0.6 * smoothstep(0.55, 0.78, fine) * smoothstep(0.35, 0.65, noiseAt(p * 2.3 + D.run.z * 0.01).g)) * moving * much;
     a *= 1.0 - (0.7 + 0.2 * moving) * aim;
-    col = mix(above, below, 0.8) * (0.86 + 0.25 * (fine - 0.5) * moving);
+    col = below * (0.8 + 0.3 * (fine - 0.5) * moving);
   }
   col += D.up.w * 0.3;
   return vec4f(col * a, a);
@@ -496,7 +506,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vQ: vec3f, @location(1
     a = cover * (0.62 + 0.26 * edge);
   } else if (D.look.x < 1.5) {
     a = max((1.0 - smoothstep(0.6, 1.0, d)) * 0.8, tail * 0.5);
-    col = mix(mix(D.above, vec3f(1.0), 0.45), mix(D.above, D.below, 0.55), smoothstep(0.35, 0.95, max(d, 1.0 - head)));
+    col = mix(mix(D.above, vec3f(1.0), 0.45), mix(D.above, D.below, 0.26), smoothstep(0.35, 0.95, max(d, 1.0 - head)));
   } else {
     a = max(head * 0.85, tail * 0.7);
     col = mix(D.above, D.below, 0.85) * (0.62 + 0.4 * v.vO.x);

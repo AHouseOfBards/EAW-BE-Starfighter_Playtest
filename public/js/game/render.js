@@ -990,6 +990,7 @@ export class Renderer {
 
   sunBlocked(world, cam) {
     if (!world) return false;
+    if (world.sfLand?.weather) return true; // (a Ground Base raid under storm cloud)
     const o = cam.position,
       d = _sunDir.copy(_sun).sub(o).normalize();
     for (const u of world.units) {
