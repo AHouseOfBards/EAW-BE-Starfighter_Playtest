@@ -618,7 +618,8 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
     var U = G.planeU[i].xyz; var V = G.planeV[i].xyz;
     let size = length(U); let top = smoothstep(0.5, 0.64, abs(dot(n, cross(U, V))) / (size * size));
     if (way == 0) { share *= top; if (top >= 1.0) { q += 2; } }
-    else { share *= (1.0 - top) * select(1.0 - side, side, way == 1); U = select(vec3f(size, 0.0, 0.0), vec3f(0.0, size, 0.0), way == 1); V = vec3f(0.0, 0.0, -size); }
+    else { share *= (1.0 - top) * select(1.0 - side, side, way == 1); U = select(vec3f(size, 0.0, 0.0), vec3f(0.0, size, 0.0), way == 1); V = vec3f(0.0, 0.0, -size);
+      if (abs(n.z) > 0.8) { U = vec3f(size, 0.0, 0.0); V = vec3f(0.0, -size, 0.0); } }
     if (share > 0.0) { lay(i, U, V, share); }
   }
   let loud = max(tint.r, max(tint.g, tint.b)); let much = (loud - min(tint.r, min(tint.g, tint.b))) / max(loud, 0.001);

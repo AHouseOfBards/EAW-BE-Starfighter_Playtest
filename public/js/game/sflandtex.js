@@ -229,7 +229,9 @@ const FRAG = `
       // how near the ground faces the way the picture was laid from: the less, the longer it is drawn out
       float size = length(U), top = smoothstep(0.5, 0.64, abs(dot(n, cross(U, V))) / (size * size));
       if (way == 0) { share *= top; if (top >= 1.0) q += 2; }
-      else { share *= (1.0 - top) * (way == 1 ? turned : 1.0 - turned); U = way == 1 ? vec3(0.0, size, 0.0) : vec3(size, 0.0, 0.0); V = vec3(0.0, 0.0, -size); }
+      else { share *= (1.0 - top) * (way == 1 ? turned : 1.0 - turned); U = way == 1 ? vec3(0.0, size, 0.0) : vec3(size, 0.0, 0.0); V = vec3(0.0, 0.0, -size);
+        // (a picture laid for walls, on level ground: from above, as there is nothing to lay it on from the side, and no light came of that)
+        if (abs(n.z) > 0.8) { U = vec3(size, 0.0, 0.0); V = vec3(0.0, -size, 0.0); } }
       if (share > 0.0) lay(i, U, V, share);
     }
     // (some pictures are one loud colour, which filled the screen from this near)
