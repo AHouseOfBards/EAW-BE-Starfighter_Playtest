@@ -1034,7 +1034,9 @@ offers those it has.
   has in the game's data is kept.
 - **Only offer maps that suit the mod.** Look at each one, and check its ground against the planet it is on.
 - **The gun must move.** Its type needs a `Turret_Bone_Name` and `Barrel_Bone_Name` its model really has, with the muzzle
-  bones on the barrel. A gun without them never fires. Watch one follow a craft that circles it, and one that flies low.
+  bones on the barrel. A gun without them never fires, and `test-sf-land-seat.mjs` fails for it. Watch one follow a
+  craft that circles it, and one that flies low. A living gun with no turret gets `gun: { SF_Mouth: 'Yes' }` and spits
+  from its top (AoL's Vong).
 - **The guns and generators are made larger** when the game's own are small targets (`wide` in `RAID.stages`,
   `sflandraid.js`).
 - **The shield over the command center** is as large as the building needs, up to `RAID.dome.most` (a larger building is

@@ -38,7 +38,7 @@ const REBELS = [
 // Sides whose base is made of what their mod has, by type and not by model: `parts` as above, by name. `made`: types it
 // has not, each from one it has with other properties (a building at another size, or a thing it has only the model of).
 // `wide`: how far across a stage's buildings are at least, where not as the raid has it (RAID.stages). `gun`: what its gun
-// has that its own type does not say. `shot`: what it fires. `fields`: the ground vehicles that fight about it
+// has that its own type does not say (`SF_Mouth`: it is a living thing, with no turret to turn, and spits from its top). `shot`: what it fires. `fields`: the ground vehicles that fight about it
 // (sflandfight.js), each with its shot, where its companies have the base game's too. `falls`: its buildings have no wrecks
 // of their own, so a destroyed one lies broken and burnt where it stood (sflandraid.js tendBase, sflanddress.js). `sink`:
 // how deep a stage's stand in the ground, where they bring a floor of their own that would end in a hard edge. `shield`: its colour,

@@ -27,7 +27,8 @@ const { getModelData } = await import('../public/js/model.js');
 const { findRaidMaps } = await import('../public/js/game/sfmodes.js');
 const { landSolidOf } = await import('../public/js/game/collmesh.js');
 const { fitOf, footOf } = await import('../public/js/game/sflandseat.js');
-const { layRaid } = await import('../public/js/game/sflandraid.js');
+const { baseTypes, layRaid } = await import('../public/js/game/sflandraid.js');
+const { partsOf } = await import('../public/js/game/sflandguns.js');
 const { SF_SOURCES, sfSource } = await import('../public/js/game/sffactions.js');
 // each of its sides defends once
 const sidesHere = Object.keys(SF_SOURCES[sfSource()]?.factions || {}),
@@ -57,7 +58,9 @@ for (const file of maps)
     const land = map.sfLand,
       base = new Set(land.base.map(b => b.x + ' ' + b.y)),
       name = `${file}, ${sides[1]} defending`,
+      gun = baseTypes(sides[1], map.sfLand.source)[1],
       most = {};
+    assert.ok(partsOf(gun), `${name}: its gun ${gun.name} has no turret to fire from`);
     for (const t of land.things.list) {
       if (!t.shape || !footOf(t.shape).at.length) continue;
       const { gap, sunk } = fitOf(land, t.shape, t.m),
