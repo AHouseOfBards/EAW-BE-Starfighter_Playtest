@@ -289,3 +289,90 @@ export const vongChamber = k =>
       });
     }
   }));
+
+// ---------------------------------------------------------------- the ship from Zonama Sekot
+
+// Grown too, but from a seed that chose its pilot: smooth stems for ribs, leaves for walls, buds that open when it is glad of
+// him. Nothing in it is dead, and nothing has a tooth.
+export const sekotan = k => {
+  const leaf = paint(0x5d8a50, 0.34);
+  living(k, {
+    flesh: 0x4d6b48,
+    hide: 0x33503c,
+    cord: 0x7d9a58,
+    vein: 0x2f4a34,
+    rib: 0xa9bd84,
+    deep: 0x16261c,
+    pit: '#0b1810',
+    ink: '#d6f0c0',
+    wet: 0.3,
+    wallM: paint(0x3f5e46, 0.42),
+    boneM: paint(0x8aa468, 0.34),
+    lit: { on: 0xffe07a, good: 0x8dffb0, cool: 0x8fe8ff, bad: 0xff6a5a },
+    lump: 0.012,
+    size: 4,
+    rough: 0,
+    rows: [[-1.04, 0.5, 0.45, -0.42], [-0.76, 0.64, 0.56, -0.56], [-0.36, 0.72, 0.63, -0.72], [0.08, 0.69, 0.6, -0.8], [0.48, 0.5, 0.42, -0.6]],
+    eyes: [{ t: 1.15, a: 0.44, rt: 0.8, ra: 0.33, r: 0.019 }, { t: 1.3, a: 1.08, rt: 0.76, ra: 0.2, r: 0.017 }],
+    ribs: [[0.02, 0.022], [2.3, 0.03], [3.1, 0.032]],
+    spine: 0.026,
+    wall(k, { on, rib, last }) {
+      // leaves on the wall, each folded along its vein, growing back from the stem in front of it
+      k.both(e => {
+        for (let i = 0; i < 11; i++) {
+          const low = i < 6,
+            t = low ? 1.5 + i * 0.38 : 2.38 + (i - 6) * 0.3,
+            a = low ? -0.34 + 0.06 * (i % 2) : 0.42 + 0.02 * i,
+            l = 0.62,
+            rise = low ? 0.3 : 0.52,
+            path = [0, 0.33, 0.66, 1].map(q => m(e, on(Math.min(last - 0.05, t + q * l * 0.6), a + Math.sin(q * 1.4) * rise, 0.035 + 0.03 * Math.sin(q * Math.PI)))),
+            w = low ? 0.075 : 0.07;
+          limb(k, path, [0.012, w, w * 0.85, 0.004], i % 2 ? leaf : paint(0x4c7548, 0.36), { seg: 12, steps: 5, flat: 0.13 });
+          limb(k, path.map(p => p.map((v, u) => (u < 2 ? v * 0.985 : v))), [0.007, 0.005, 0.004, 0.002], rib, { seg: 7, steps: 5 });
+        }
+        // and the veins that feed them, that fork as they climb
+        for (const [t, a] of [[2.42, -0.2], [2.78, -0.25], [3.22, -0.2], [3.55, -0.25]]) for (const f of [-0.17, 0.02, 0.2]) {
+          const q = [0, 0.3, 0.62, 1].map(u => [Math.min(last - 0.08, t + f * u * u * 1.6), a + u * (1.45 - Math.abs(f))]);
+          if (q.some(p => on.looks(...p, 1.15))) continue;
+          limb(k, q.map(([u, b], i) => m(e, on(u, b, i === 3 ? -0.004 : 0.006))), [0.009, 0.0065, 0.0045, 0.002], f > 0.1 ? rib : leaf, { seg: 7, steps: 5 });
+        }
+        // buds along the stems, a light in each
+        for (let i = 0; i < 9; i++) {
+          const p = m(e, on(2.3 + 0.03 * hash(i, 1, 1), -0.35 + i * 0.2, 0.075));
+          k.at(...p, 0, -e * HALF, 0, () => k.at(0, 0, 0, HALF, 0, 0, () => k.lathe([[0.004, -0.012], [0.013, 0], [0.014, 0.008], [0.009, 0.013]], leaf, { seg: 10, sharp: 0.2 })));
+          k.at(p[0] - e * 0.008, p[1], p[2], 0, -e * HALF, 0, () => k.lamp(0.014, 0.014, 0.004, i % 3 ? 0x8dffb0 : 0xffe07a, ['panel', 'power', 'comms'][i % 3], { round: true, level: 0.9 }));
+        }
+      });
+    },
+    lids(k, { cord }) {
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * TURN + 0.2,
+          q = (r, d) => [Math.cos(a + d) * r, Math.sin(a + d) * r];
+        limb(k, [[...q(0.054, 0), 0.004], [...q(0.068, 0.12), 0.01], [...q(0.08, 0.2), 0.002]], [0.006, 0.0135, 0.002], i % 2 ? leaf : cord, { seg: 9, steps: 4, flat: 0.25, to: [0, 0, 9] });
+      }
+    },
+    more(k, { on, cord, flesh }) {
+      // tendrils let down from the roof, that touch his hair and know him
+      for (let i = 0; i < 6; i++) {
+        const x = -0.15 + i * 0.06;
+        limb(k, [on(2.7 + 0.2 * hash(i, 1, 1), HALF - x * 1.6, 0.03), [x + 0.02 * hash(i, 3, 1), 0.48, 0.14], [x * 0.9, 0.39 + 0.03 * hash(i, 2, 2), 0.18], [x * 0.9 + 0.025, 0.37 + 0.03 * hash(i, 2, 2), 0.2]], [0.012, 0.007, 0.006, 0.003], cord, { seg: 8 });
+      }
+      // the seed it was grown from, kept in a cup of moss by his left hand
+      k.at(-0.55, -0.225, -0.02, () => {
+        k.lathe([[0.03, -0.03], [0.062, -0.016], [0.066, 0.004], [0.052, 0.006], [0.02, -0.006], [0, -0.008]], flesh, { seg: 20, sharp: 0.15 });
+        k.at(0, 0.02, 0, 0.3, 0, 0.2, () => k.lathe([[0, -0.034], [0.022, -0.022], [0.028, 0], [0.02, 0.022], [0, 0.036]], paint(0x8a6a3a, 0.28), { seg: 16, sharp: 0.1 }));
+        for (let i = 0; i < 5; i++) k.at(Math.cos(i * 1.26) * 0.05, 0.007, Math.sin(i * 1.26) * 0.05, -HALF, 0, 0, () => k.lamp(0.01, 0.01, 0.003, 0x8dffb0, 'droid', { round: true, level: 1 }));
+      });
+      // and a gourd of water on its own stem by the other
+      k.at(0.57, -0.2, 0.04, 0, 0, -0.1, () => k.lathe([[0, -0.07], [0.034, -0.062], [0.047, -0.03], [0.034, 0.008], [0.016, 0.03], [0.014, 0.046], [0.018, 0.052], [0, 0.054]], paint(0x9a8a4c, 0.3), { seg: 20, sharp: 0.15 }));
+      limb(k, [[0.62, -0.28, -0.04], [0.57, -0.255, -0.03], [0.52, -0.24, 0.04], [0.57, -0.235, 0.1], [0.63, -0.25, 0.08]], [0.012, 0.01, 0.009, 0.008, 0.004], cord, { seg: 8 });
+    },
+    outside(k) {
+      const plum = paint(0x5a4666, 0.36);
+      limb(k, [[0, -1.9, 2], [0, -1.75, 0.1], [0, -1.45, -1.05], [0, -0.99, -1.8], [0, -1.1, -2.7], [0, -1.25, -3.3]], [1.2, 1.1, 0.92, 0.7, 0.4, 0.06], plum, { seg: 20, steps: 5, flat: 0.72, to: [0, 9, 0] });
+      k.both(e => {
+        for (const [r, y] of [[0.42, -0.8], [0.3, -1.25]]) limb(k, [[1.3, y, 1], [1.5, y + 0.08, -0.4], [1.5, y - 0.05, -1.7], [0.95, y - 0.25, -2.8]].map(p => m(e, p)), [r, r * 0.8, r * 0.6, 0.03], y > -1 ? leaf : plum, { seg: 14, flat: 0.45, to: [0, 9, 0] });
+      });
+    }
+  });
+};
