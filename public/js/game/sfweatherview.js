@@ -264,7 +264,9 @@ const DROP_FRAG = `
   varying vec3 vQ; varying vec3 vS; varying vec3 vT; varying vec4 vO; varying vec3 vP;
   // (a drop shows what is behind it small and upside down, with the sun and any shot near by a bright point in it)
   vec3 through(vec3 lean, float glint) {
-    vec3 N = cross(vS, vT); N *= sign(dot(N, vP)); vec3 e = normalize(normalize(vP) * 0.7 + N * 0.5 - lean * 1.15);
+    vec3 N = cross(vS, vT); N *= sign(dot(N, vP)); vec3 U = up.xyz - N * dot(up.xyz, N); float lu = length(U);
+    // (seen at a slant a drop bends it more: on a pane that leans back the ground is still along its upper side)
+    vec3 e = normalize(normalize(vP) * 0.7 + N * 0.5 - lean * 1.15 - up.xyz * (1.3 * (1.0 - lu) * dot(lean, U) / max(lu, 0.15)));
     float rise = clamp(dot(e, up.xyz), -1.0, 1.0);
     vec2 uv = vec2(atan(dot(e, cross(up.xyz, ahead.xyz)), dot(e, ahead.xyz)) * 0.1591549 + 0.5, asin(rise) * 0.3183099 + 0.5);
     float s = max(dot(e, sun.xyz), 0.0), b = max(dot(e, shot.xyz), 0.0), q = s * s; q *= q; q *= q;

@@ -632,7 +632,8 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vQ: vec3f, @location(1
   return o;
 }
 fn through(v: VOut, lean: vec3f, glint: f32) -> vec3f {
-  var N = cross(v.vS, v.vT); N *= sign(dot(N, v.vP)); let e = normalize(normalize(v.vP) * 0.7 + N * 0.5 - lean * 1.15);
+  var N = cross(v.vS, v.vT); N *= sign(dot(N, v.vP)); let U = D.up.xyz - N * dot(D.up.xyz, N); let lu = length(U);
+  let e = normalize(normalize(v.vP) * 0.7 + N * 0.5 - lean * 1.15 - D.up.xyz * (1.3 * (1.0 - lu) * dot(lean, U) / max(lu, 0.15)));
   let rise = clamp(dot(e, D.up.xyz), -1.0, 1.0);
   let uv = vec2f(atan2(dot(e, cross(D.up.xyz, D.ahead.xyz)), dot(e, D.ahead.xyz)) * 0.1591549 + 0.5, asin(rise) * 0.3183099 + 0.5);
   let s = max(dot(e, D.sun.xyz), 0.0); let b = max(dot(e, D.shot.xyz), 0.0); var q = s * s; q *= q; q *= q;
