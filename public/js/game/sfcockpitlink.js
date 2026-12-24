@@ -5,12 +5,15 @@ import { SURFACES, haveSurface, surfaceSize, takeSurface } from './sfcockpitlook
 
 let worker,
   stop = 0;
-const waiting = new Map(); // cabin id -> its callbacks
+// One cabin is made at a time (`busy`). Of those asked for meanwhile only the last is made next (`wanted`): a pilot going
+// through the Hangar's craft wants the one they stop at.
+let busy = null, // each: { id, fns: what to call with it }
+  wanted = null;
 let whenSurfaced = [];
 
-// The cabins made last, newest at the end, so a craft flown again has its cockpit at once. Each is some 40 MB (its two
-// pictures and its shapes, which the one on screen uses too): no more than KEEP are held.
-const KEEP = 3,
+// The cabins made last, newest at the end: the one on screen and one more, so a craft gone back to has its cockpit at once.
+// Each is some 40 MB (its two pictures and its shapes).
+const KEEP = 2,
   kept = new Map();
 function keep(id, made) {
   kept.delete(id);
@@ -21,11 +24,21 @@ function keep(id, made) {
 // What a pilot may well want next, made when the worker has nothing else to do.
 let likely = [];
 function next() {
-  if (waiting.size || !worker || !SURFACES.every(haveSurface)) return;
-  const id = likely.shift();
-  if (!id) return;
-  if (kept.has(id)) return next();
-  cabinOf(id, () => {});
+  if (busy || !worker || !SURFACES.every(haveSurface)) return;
+  let id = null;
+  if (!wanted) while (likely.length && (!id || kept.has(id))) id = likely.shift();
+  busy = wanted || (id && !kept.has(id) ? { id, fns: [] } : null);
+  wanted = null;
+  if (!busy) return;
+  clearTimeout(stop);
+  worker.postMessage({ cabin: busy.id });
+}
+// The battle is over: what was kept for it goes.
+export function forgetCabins() {
+  kept.clear();
+  likely = [];
+  wanted = null;
+  if (busy) busy.late = true;
 }
 
 function thread() {
@@ -50,8 +63,9 @@ function failed(why) {
   worker = null;
   for (const n of SURFACES) if (!haveSurface(n)) takeSurface(n, surfacePixels(n, surfaceSize(n)));
   surfaced();
-  for (const [id, fns] of [...waiting]) {
-    waiting.delete(id);
+  const jobs = [busy, wanted].filter(j => j?.fns.length);
+  busy = wanted = null;
+  for (const { id, fns } of jobs) {
     const made = keep(id, makeCabin(id).made);
     fns.forEach(f => f(made));
   }
@@ -64,15 +78,15 @@ function took(d) {
     if (SURFACES.every(haveSurface)) surfaced();
     return;
   }
-  const fns = waiting.get(d.cabin) || [];
-  waiting.delete(d.cabin);
-  keep(d.cabin, d.made);
+  const { fns, late } = busy;
+  busy = null;
+  if (!late) keep(d.cabin, d.made);
   fns.forEach(f => f(d.made));
   next();
   // (it holds two large canvases: let go once it has had nothing to do for a while)
   clearTimeout(stop);
   stop = setTimeout(() => {
-    if (waiting.size || !SURFACES.every(haveSurface)) return;
+    if (busy || !SURFACES.every(haveSurface)) return;
     worker?.terminate();
     worker = undefined;
   }, 20000);
@@ -103,17 +117,16 @@ export function cabinOf(id, done) {
   if (kept.has(id)) return done(keep(id, kept.get(id)));
   const w = thread();
   if (!w) return done(keep(id, makeCabin(id).made));
-  clearTimeout(stop);
-  const fns = waiting.get(id);
-  if (fns) return fns.push(done);
-  waiting.set(id, [done]);
-  w.postMessage({ cabin: id });
+  const job = [busy, wanted].find(j => j?.id === id);
+  if (job) (job.late = false), job.fns.push(done);
+  else wanted = { id, fns: [done] };
+  surfaces(next);
 }
 
 // The cabins `ids` are likely to be asked for, the likeliest first. Only where a worker makes them: the page has better
 // to do than guess.
 export function expectCabins(ids) {
-  likely = ids.filter(id => !kept.has(id) && !waiting.has(id)).slice(0, KEEP);
+  likely = ids.filter(id => !kept.has(id) && busy?.id !== id).slice(0, KEEP);
   if (!likely.length || !thread()) return;
   surfaces(next);
 }

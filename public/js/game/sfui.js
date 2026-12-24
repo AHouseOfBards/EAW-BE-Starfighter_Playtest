@@ -808,14 +808,18 @@ export const uiMethods = ({ rideFrac }) => ({
     }
     if (this.hangarPicker?.visible) {
       this.hangarPicker.update(hud);
-      // (the craft a pilot points at: its cabin is begun there and then)
-      const at = this.hangarPicker.roster?.[this.hangarPicker.selectedIdx]?.key;
-      if (at && at !== this.sfPointedAt) CockpitView.expect([craftOf((this.sfPointedAt = at))].filter(Boolean));
+      // (the craft a pilot has picked out: its cabin is begun once they have stayed on it a moment, not for each one they
+      // go past; a craft launched sooner than that is asked for as it is taken)
+      const at = this.hangarPicker.roster?.[this.hangarPicker.selectedIdx]?.key,
+        now = performance.now();
+      if (at !== this.sfPickedOut) (this.sfPickedOut = at), (this.sfPickedAt = now);
+      const settled = now - this.sfPickedAt > 150;
+      if (settled && at && at !== this.sfPointedAt) CockpitView.expect([craftOf((this.sfPointedAt = at))].filter(Boolean));
       // The picked craft's cockpit and the flight view's speed streaks are made in the Hangar, for the craft picked:
       // made as the pilot takes the craft, they cost the frame the battle goes live (togglePossession) about 80 ms more.
       if (!sf.matchLive && (hud?.preMatchTimer ?? 0) > 0.05 && hud.preMatchTimer < SF_COCKPIT_WARM_AT) {
         const craft = craftOf(hud.queuedShip || this.hangarPicker.roster?.[this.hangarPicker.selectedIdx]?.key);
-        if (craft && craft !== this.sfCockpitWarm) {
+        if ((settled || hud.queuedShip) && craft && craft !== this.sfCockpitWarm) {
           this.sfCockpitWarm = craft;
           const C = (this.r.chase ||= new ChaseView(this.r.dom));
           C.prewarmCockpit(craft);
@@ -842,7 +846,7 @@ export const uiMethods = ({ rideFrac }) => ({
       } else if (sf.matchLive && !this.direct) {
         // (between craft, the next one's cockpit: a worker makes it, so the battle behind the Hangar goes on)
         const craft = craftOf(this.hangarPicker.roster?.[this.hangarPicker.selectedIdx]?.key);
-        if (craft && craft !== this.sfCockpitWarm) {
+        if (settled && craft && craft !== this.sfCockpitWarm) {
           this.sfCockpitWarm = craft;
           this.r.chase?.prewarmCockpit(craft);
         }

@@ -12,7 +12,7 @@ import { drawFit, drawRow } from './hudtext.js';
 import { boltLights, lighting } from '../model.js';
 import { CABINS, cabinFor } from './sfcockpitcabins.js';
 import { geometryOf } from './sfcockpitkit.js';
-import { cabinOf, expectCabins, surfaces } from './sfcockpitlink.js';
+import { cabinOf, expectCabins, forgetCabins, surfaces } from './sfcockpitlink.js';
 import { LAMPS, ROWS, cabinLight, lightCabin, pitMaterials, sheetTexture, windowMask } from './sfcockpitlook.js';
 import { HEAT } from './sfheat.js';
 
@@ -377,6 +377,7 @@ export class CockpitView {
   }
 
   destroy() {
+    forgetCabins();
     this.making = null;
     this.disposeGroup(this.procedural);
     if (this.mfdMesh) {
