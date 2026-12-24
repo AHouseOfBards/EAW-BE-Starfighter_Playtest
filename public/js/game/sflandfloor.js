@@ -599,7 +599,8 @@ export async function layFloors(land) {
     const r = Math.max(o.hu, o.hv) + 45,
       about = (await Promise.all([0, 1, 2, 3, 4, 5, 6, 7].map(k => colourAt(o.x + r * Math.cos(k * 0.785), o.y + r * Math.sin(k * 0.785))))).filter(Boolean),
       ground = about.length ? [0, 1, 2].map(k => about.reduce((a, q) => a + q[k], 0) / about.length) : dirt,
-      green = clamp((ground[1] / Math.max(0.02, ground[0], ground[2]) - 1) * 6, 0, 1),
+      // (as green as the least green of it: what makes earth of grass makes earth purple)
+      green = clamp((Math.min(...(about.length ? about : [ground]).map(q => q[1] / Math.max(0.02, q[0], q[2]))) - 1) * 6, 0, 1),
       bright = (ground[0] + ground[1] + ground[2]) / Math.max(0.05, dirt[0] + dirt[1] + dirt[2]),
       worn = ground.map((v, k) => 0.74 * (v + (dirt[k] * bright - v) * (0.15 + 0.7 * green))),
       tint = worn.map((v, k) => clamp(v / Math.max(0.02, ground[k]), 0.42, 1)),

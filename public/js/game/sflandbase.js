@@ -40,7 +40,8 @@ const REBELS = [
 // `wide`: how far across a stage's buildings are at least, where not as the raid has it (RAID.stages). `gun`: what its gun
 // has that its own type does not say. `shot`: what it fires. `fields`: the ground vehicles that fight about it
 // (sflandfight.js), each with its shot, where its companies have the base game's too. `falls`: its buildings have no wrecks
-// of their own, so a destroyed one lies broken and burnt where it stood (sflandraid.js tendBase, sflanddress.js). `sink`:
+// of their own, so a destroyed one lies broken and burnt where it stood (sflandraid.js tendBase, sflanddress.js): by stage,
+// how far it leans (degrees) and how much of its height is under the ground, where not as the others. `sink`:
 // how deep a stage's stand in the ground, where they bring a floor of their own that would end in a hard edge. `shield`: its colour,
 // where not its shield generator's. `parked`: what stands
 // in rows about the base instead of sandbags and crates. `skins`: pictures its vehicles wear instead of their own in a raid (sflandskin.js).
@@ -62,7 +63,7 @@ const OWN = {
     gun: { Barrel_Bone_Name: 'Barrel_01', SFXEvent_Fire: 'Unit_UNSC_M40_SUNDEVIL' },
     shot: 'Proj_UNSC_M910_RAMPART',
     fields: { UNSC_SCORPION_TANK: 'Proj_UNSC_GAUSS', UNSC_SCORPION_GRIZZLY: 'Proj_UNSC_GAUSS', UNSC_Warthog: 'Proj_UNSC_GAUSS', UNSC_COBRA: 'Proj_UNSC_GAUSS', AT_ST_Walker: 'Proj_UNSC_GAUSS' },
-    falls: true
+    falls: {}
   },
   // The Covenant's command center is a grounded corvette: the mod's own model for each of its citadels and temples. The
   // mod has no shield generator for it: this is its plasma tower, made the size of a building.
@@ -87,7 +88,7 @@ const OWN = {
     fields: { SPMAT_Walker: 'Proj_Covie_Fighter_Plasma_Cannon', COVN_AA_WRAITH: 'Proj_Covie_Fighter_Plasma_Cannon', AT_AA_Walker: 'Proj_Covie_Plasma_Beam_Platform' },
     // (its anti-aircraft Wraith is red, the rest of its army purple; and both have parts with no picture at all, black)
     skins: { COVN_AA_WRAITH: 'EV_SPMAT', EV_SPMAT: 'EV_SPMAT' },
-    falls: true
+    falls: { 2: [16, 0.08] }
   }
 };
 export const ownBase = faction => OWN[sfIdentity(faction)] || null;

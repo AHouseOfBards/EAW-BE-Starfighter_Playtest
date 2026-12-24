@@ -70,21 +70,25 @@ export function wholeOf(shape) {
 }
 
 // How `shape`, placed by matrix `m` (column by column), meets `land`: the most any of its foot is over the ground
-// (`gap`), and the most the ground is over any of it (`sunk`).
-export function fitOf(land, shape, m) {
+// (`gap`), and the most the ground is over any of it (`sunk`). Ground lower than `least` counts as that high (`wet`: there is
+// some).
+export function fitOf(land, shape, m, least = -Infinity) {
   const { at } = footOf(shape),
     under = land.groundAt || land.heightAt;
   let gap = -Infinity,
-    sunk = -Infinity;
+    sunk = -Infinity,
+    wet = false;
   for (let i = 0; i < at.length; i += 3) {
     const x = at[i],
       y = at[i + 1],
       z = at[i + 2],
-      d = m[2] * x + m[6] * y + m[10] * z + m[14] - under(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13]);
+      g = under(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13]),
+      d = m[2] * x + m[6] * y + m[10] * z + m[14] - Math.max(g, least);
+    if (g < least) wet = true;
     if (d > gap) gap = d;
     if (-d > sunk) sunk = -d;
   }
-  return { gap, sunk };
+  return { gap, sunk, wet };
 }
 
 // `shape` as seen from above: the middles of the squares it covers, of 128 across the longer side of it, [x, y, z, ...] (z: the

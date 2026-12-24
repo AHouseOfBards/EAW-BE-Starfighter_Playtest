@@ -56,7 +56,7 @@ for (const file of maps)
       most = {};
     for (const t of land.things.list) {
       if (!t.shape || !footOf(t.shape).at.length) continue;
-      const { gap, sunk } = fitOf(land, t.shape, t.m),
+      const { gap, sunk } = fitOf(land, t.shape, t.m, land.water !== null && !TREE.test(t.type.name) && !PLANT.test(t.type.name) && !ROCK.test(t.type.name) && t.wide < 150 ? land.water - 2 : -Infinity),
         { flat, tall } = footOf(t.shape),
         uneven = gap + sunk - flat * t.scale,
         at = `${name}: ${t.type.name} at ${t.x | 0}, ${t.y | 0}`;

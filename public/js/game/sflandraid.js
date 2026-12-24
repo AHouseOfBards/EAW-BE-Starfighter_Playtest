@@ -47,7 +47,7 @@ export const RAID = {
     // Awakening of the Rebellion
     1397421866: { any: 55, REBELLION: { EMPIRE: 68, BLACK_SUN: 58 }, EMPIRE: { REBELLION: 68, BLACK_SUN: 74 }, BLACK_SUN: { REBELLION: 33, EMPIRE: 37 } },
     // Humanity's Retaliation
-    1886416517: { UNSC: { COVENANT: 51 }, COVENANT: { UNSC: 66 } }
+    1886416517: { UNSC: { COVENANT: 48 }, COVENANT: { UNSC: 78 } }
   },
   // How tough the buildings are for some sides, by game, attacker and defender, as the tickets are, or `any` of either:
   // this many times the hull, and as many strikes to destroy
@@ -418,8 +418,9 @@ export function tendBase(world) {
     if (s.gone && !made && s.stage > 1 && ownBase(s.faction)?.falls && land.things) {
       const shape = landSolidOf(model),
         k = s.type.num('Scale_Factor', 1),
-        way = s.x + s.y > 0 ? 1 : -1;
-      land.things.put({ type: s.land, name: s.land.name, x: s.x, y: s.y, z: s.z - (shape?.box?.[5] || 0) * k * 0.16, rot: [4 * way, 5 * way, (s.heading * 180) / Math.PI + 3], scale: k }, shape);
+        way = s.x + s.y > 0 ? 1 : -1,
+        [tilt, deep] = ownBase(s.faction).falls[s.stage] || [6, 0.16];
+      land.things.put({ type: s.land, name: s.land.name, x: s.x, y: s.y, z: s.z - (shape?.box?.[5] || 0) * k * deep, rot: [tilt * 0.6 * way, tilt * 0.8 * way, (s.heading * 180) / Math.PI + 3], scale: k }, shape);
       s.wreck = land.things.solid.at(-1).m;
     }
     if (s.gone && made) land.things?.put({ type: s.land, name: s.land.name, x: s.x, y: s.y, z: s.z, rot: [0, 0, (s.heading * 180) / Math.PI], scale: s.type.num('Scale_Factor', 1) }, landSolidOf(model, shows));

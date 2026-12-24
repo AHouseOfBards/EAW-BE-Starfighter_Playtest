@@ -5,7 +5,7 @@
 import { meshHitNormal, landSolidOf } from './collmesh.js';
 import { SRC_CELL, landModelOf, noise } from './sfland.js';
 import { sowBeyond } from './sflandbeyond.js';
-import { crowdedBy, fitOf, footOf, lean, lieOf } from './sflandseat.js';
+import { crowdedBy, fitOf, footBox, footOf, lean, lieOf } from './sflandseat.js';
 import { isLine, isTower, isWild, onWalls, towersOf } from './sflandcity.js';
 
 const DEG = Math.PI / 180;
@@ -251,15 +251,25 @@ function seat(land, o, shape) {
   // (low things, and pieces of a pipe or a wall, lie along the ground; trees, houses and what the map has in its water
   // stand up)
   const wet = o.own && !grows && !(o.long > 1) && land.water !== null && land.heightAt(o.x, o.y) < land.water - 8;
-  if (wide > 3 && !wet && !TREE.test(o.name) && (grows ? tall < 1.6 * wide : o.long > 1 || tall < 9 || (tall < 60 && tall < 0.25 * wide))) {
-    const [p, q] = lieOf(land, shape, placed(o).m),
-      l = Math.hypot(p, q),
+  // (nor does a pier or a quay lie along the bank into the water: it stands level, down to the water)
+  const shore = o.own && !grows && !wet && wide < 150 && land.water !== null && fitOf(land, shape, placed(o).m, land.water).wet;
+  if (wide > 3 && !wet && !shore && !TREE.test(o.name) && (grows ? tall < 1.6 * wide : o.long > 1 || tall < 9 || (tall < 60 && tall < 0.25 * wide))) {
+    let [p, q] = lieOf(land, shape, placed(o).m);
+    const { c, s, hu, hv } = footBox(shape, placed(o).m) || {};
+    // (a wall leans along its length only)
+    if (!grows && Math.max(hu, hv) > 2.5 * Math.min(hu, hv)) {
+      const [x, y] = hu > hv ? [c, s] : [-s, c],
+        k = p * x + q * y;
+      p = k * x;
+      q = k * y;
+    }
+    const l = Math.hypot(p, q),
       // (what is built, no more than a road goes up)
       most = grows ? 0.75 : 0.3,
       k = l > most ? most / l : 1;
     if (l > 0.01) o.lean = [p * k, q * k];
   }
-  const { gap, sunk } = fitOf(land, shape, placed(o).m),
+  const { gap, sunk } = fitOf(land, shape, placed(o).m, shore ? land.water - 2 : -Infinity),
     drop = Math.max(0, gap - HANG);
   o.z -= drop;
   // (how uneven the ground under it is, which is no more than its kind bears, or than its own place on the map was)
