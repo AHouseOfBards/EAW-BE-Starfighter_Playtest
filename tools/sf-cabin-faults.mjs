@@ -170,7 +170,7 @@ export function faultsOf(id) {
   const def = CABINS[id],
     k = new Watched(def.seed);
   def.build(k);
-  seat(k);
+  if (!def.look?.grown) seat(k);
   const bad = [],
     say = (rule, what, at) => bad.push({ rule, what, at }),
     inner = k.parts.filter(p => p.to > p.from && p.shape !== k.outside && p.shape !== k.glass),

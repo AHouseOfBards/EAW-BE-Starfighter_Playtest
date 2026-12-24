@@ -996,7 +996,8 @@ export class CockpitView {
       cabinOf(variant + '@' + load, made => {
         if (this.making !== variant || this.builtCabin !== variant || this.builtLoad !== load) return;
         this.takeCabin(variant, made);
-      })
+      }),
+      CABINS[variant].look?.surfaces
     );
   }
   // Puts a cabin that is made on the card, some 2 MB of it a frame: its pictures and shapes are 30 to 45 MB, which at once
@@ -1022,7 +1023,7 @@ export class CockpitView {
       }
     steps.push(() => {
       this.buildCabin(CABINS[variant], made, pics);
-      if (card?.initVertices) for (const o of this.procedural.children) if (o.material.name === 'sfPit' || o.material.name === 'sfPitGlass') each(o.geometry.attributes.position.count, 28000, (a, b) => card.initVertices(o, a, b));
+      if (card?.initVertices) for (const o of this.procedural.children) if (o.material.name.startsWith('sfPit')) each(o.geometry.attributes.position.count, 28000, (a, b) => card.initVertices(o, a, b));
     });
     const go = () => {
       if (dropped()) return Object.values(pics).forEach(t => t?.dispose());
@@ -1047,7 +1048,7 @@ export class CockpitView {
   // What stands still, what is outside, each moving part, and the glass.
   buildCabin(def, made, pics) {
     const light = cabinLight(),
-      mats = pitMaterials({ light, ...pics });
+      mats = pitMaterials({ light, look: def.look, ...pics });
     const add = (shape, mat, order = 10) => {
       const m = new THREE.Mesh(geometryOf(shape), mat);
       m.renderOrder = order;
@@ -1157,6 +1158,8 @@ export class CockpitView {
     c.light[2].w = c.def.mid[1];
     c.light[3].w = c.def.mid[2];
     c.light[4].w = power * 0.55;
+    // (the light of a living ship's organs, or of the lines in a Covenant one: its own color)
+    if (c.def.lines) for (let i = 0; i < 3; i++) c.light[7 + i].w = c.def.lines[i] * power;
     // the controls go with the pilot's hands and feet
     const lim = (v, m = 1) => Math.max(-m, Math.min(m, v)),
       x = ease('stickX', lim(pitch), 12),

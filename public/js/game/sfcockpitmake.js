@@ -4,7 +4,10 @@
 import { CABINS } from './sfcockpitcabins.js';
 import { seat } from './sfcabinfit.js';
 import { Kit, SHEET_H, SHEET_W, packShape } from './sfcockpitkit.js';
-import { surfacePixels, windowPixels } from './sfcockpitlook.js';
+import { GROWN_SURFACES } from './sfcockpitgrown.js';
+import { moreSurfaces, surfacePixels, windowPixels } from './sfcockpitlook.js';
+
+moreSurfaces(GROWN_SURFACES);
 
 // { inside, outside, glass, moving, panels, screens, scopes, sheet, mask }, and the buffers in it that can be handed over.
 // `load`: what the craft carries, missile, torpedo or none (its racks are marked with it).
@@ -13,9 +16,11 @@ export function makeCabin(id, load = '') {
     k = new Kit(def.seed);
   k.load = load;
   def.build(k);
-  seat(k);
+  // (one that was grown has nothing in it that was set there by itself)
+  if (!def.look?.grown) seat(k);
   k.smoothGlass();
   k.shade();
+  k.light?.();
   const sheet = k.sheet.finish(),
     shapes = [k.inside, k.outside, k.glass, ...k.moving.map(m => m.shape)];
   // (the sheet is cut off where its panels end)
