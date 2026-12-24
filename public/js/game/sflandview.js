@@ -258,11 +258,11 @@ function halved(g) {
   return new THREE.BufferAttribute(new Uint32Array(out), 1);
 }
 
-// The parts of model `inst` that are drawn.
+// The parts of model `inst` that are drawn (not the scaffold a building goes up in, which some mods leave in the ground).
 function partsOf(inst) {
   const out = [];
   inst.root.traverse(o => {
-    if (o.isMesh && !Array.isArray(o.material) && o.visible !== false && !/COLLISION|SHADOW|STEALTH/i.test(o.name || o.parent?.name || '')) out.push(o);
+    if (o.isMesh && !Array.isArray(o.material) && o.visible !== false && !/COLLISION|SHADOW|STEALTH|GIRDER/i.test(o.name || o.parent?.name || '')) out.push(o);
   });
   return out;
 }
