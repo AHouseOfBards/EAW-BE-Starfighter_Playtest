@@ -121,9 +121,9 @@ export function normalizeFighterStats(u, lead = null) {
   u.shield = u.maxShield;
   u.shieldRate = (p.sfShieldRegen || 0) * k;
   if (p.sfEffSpeed > 0) u.maxSpeed = (REF_PACE * (p.sfEffSpeed / REF_EFF)) / (own.speedScale || 1);
-  // (`craftGunRange` in its source: the least its craft's guns reach)
+  // (`craftGunRange` in its source: how far its craft's guns reach)
   const reach = SF_SOURCES[sfSource()]?.craftGunRange;
-  if (reach) for (const h of u.hardpoints || []) if (h.isWeapon && h.proj && isGun(h.proj) && h.range < reach) h.range = reach;
+  if (reach) for (const h of u.hardpoints || []) if (h.isWeapon && h.proj && isGun(h.proj)) h.range = reach;
   // Remake fighter normalization (4.0 and its relatives):
   // 1. Remake XML splits fighters into Armor_Fighter_Light/Medium/Heavy where Heavy takes only 40% damage from
   //    light lasers (giving XG1_Starwing 2.5x effective laser EHP vs base game's uniform Armor_Fighter).
