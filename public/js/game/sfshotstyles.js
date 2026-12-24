@@ -30,6 +30,14 @@ const TRAIL_FAR = 5000;
 // each piece of a trail reaches this much past its ends, over the next piece's faded tip
 const LAP = 0.16;
 
+// The style of a small missile of a salvo that has its own smoke drawn (sfherofx.js): `k` the size, and no trail.
+const SMALL = new Map();
+function smaller(s, k) {
+  let m = SMALL.get(s);
+  if (!m) SMALL.set(s, (m = { ...s, len: s.len * k, width: s.width * k, glow: s.glow * k, core: s.core * k, trail: null, wake: null, muzzle: null }));
+  return m;
+}
+
 export class ShotStyles {
   constructor() {
     this.clock = 0;
@@ -61,7 +69,7 @@ export class ShotStyles {
 
   // A shot in flight.
   draw(p, sp, bolts, stamp) {
-    const s = p.style || (p.style = this.styleOf(p.def, p.from));
+    const s = p.style || (p.style = p.missile && p.vfx < 0.2 ? smaller(this.styleOf(p.def, p.from), p.vfx) : this.styleOf(p.def, p.from));
     if (p.styled === undefined) {
       p.styled = null;
       const inside = p.from && p.from.id === this.cockpit;

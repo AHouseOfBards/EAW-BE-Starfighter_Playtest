@@ -221,7 +221,7 @@ const SKIN_FRAG = `uniform sampler2D grain; uniform vec3 tint; uniform float pow
       float kind = lamp.y, s = abs(dot(normalize(vN), normalize(vW))), front = 1.25 - 2.5 * lamp.z, x1 = c.x + (a1.r - 0.5) * 0.3, lit1, run = 0.5 + 0.5 * sin(c.x * 9.0 - t * 6.0 + a1.r * 5.0);
       float bank = 0.35 + 1.3 * smoothstep(0.3, 0.75, a1.r * 0.65 + a2.r * 0.35), seam = lamp.z < 1.0 ? exp(-abs(x1 - front) * 12.0) : 0.0;
       if (kind < 0.5) lit1 = (0.16 + 0.5 * f + 0.9 * pow(a2.g, 3.0)) * bank;
-      else if (kind < 1.5) { vec2 h = hexes(vec2(c.x, atan(c.y, c.z) * 0.32) * 11.0); lit1 = 0.12 + 0.35 * f + (1.0 - smoothstep(0.0, 0.08, h.x)) * 0.8 * bank + 0.25 * smoothstep(0.7, 1.0, sin(t * 3.0 + h.y * 40.0)); }
+      else if (kind < 1.5) { vec2 h = hexes(vec2(c.x, c.z) * 11.0), h2 = hexes(c.xy * vec2(6.0, 11.0)); h = mix(h, h2, smoothstep(0.55, 0.7, w.z / length(w))); lit1 = 0.12 + 0.35 * f + (1.0 - smoothstep(0.0, 0.08, h.x)) * 0.8 * bank + 0.25 * smoothstep(0.7, 1.0, sin(t * 3.0 + h.y * 40.0)); }
       else if (kind < 2.5) lit1 = (0.1 + 0.4 * f + 1.5 * run * run * run * a2.r) * bank;
       else if (kind < 3.5) lit1 = smoothstep(0.36, 0.7, a1.r) * (0.14 + 1.5 * pow(0.5 + 0.5 * sin(a2.r * 24.0 + a1.r * 9.0 + hash(slot) * 6.3), 5.0)) * (0.45 + 0.55 * hash(slot + 11.0));
       else lit1 = pow(max(0.0, dot(normalize(vO), vec3(1.0, 0.0, 0.0))), 2.0) * (0.3 + 1.4 * a2.r * run);

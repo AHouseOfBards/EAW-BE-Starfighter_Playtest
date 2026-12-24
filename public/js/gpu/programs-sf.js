@@ -491,7 +491,7 @@ fn turnOf(m: mat4x4f, n: vec3f) -> vec3f { return (m * vec4f(n, 0.0)).xyz; }
     let kind = lamp.y; let s = abs(dot(normalize(v.vN), normalize(v.vW))); let front = 1.25 - 2.5 * lamp.z; let x1 = c.x + (a1.r - 0.5) * 0.3; var lit1 = 0.0; let run = 0.5 + 0.5 * sin(c.x * 9.0 - t * 6.0 + a1.r * 5.0);
     let bank = 0.35 + 1.3 * smoothstep(0.3, 0.75, a1.r * 0.65 + a2.r * 0.35); let seam = select(0.0, exp(-abs(x1 - front) * 12.0), lamp.z < 1.0);
     if (kind < 0.5) { lit1 = (0.16 + 0.5 * f + 0.9 * pow(a2.g, 3.0)) * bank; }
-    else if (kind < 1.5) { let h = heroHex(vec2f(c.x, atan2(c.y, c.z) * 0.32) * 11.0); lit1 = 0.12 + 0.35 * f + (1.0 - smoothstep(0.0, 0.08, h.x)) * 0.8 * bank + 0.25 * smoothstep(0.7, 1.0, sin(t * 3.0 + h.y * 40.0)); }
+    else if (kind < 1.5) { let h = mix(heroHex(vec2f(c.x, c.z) * 11.0), heroHex(c.xy * vec2f(6.0, 11.0)), smoothstep(0.55, 0.7, w.z / length(w))); lit1 = 0.12 + 0.35 * f + (1.0 - smoothstep(0.0, 0.08, h.x)) * 0.8 * bank + 0.25 * smoothstep(0.7, 1.0, sin(t * 3.0 + h.y * 40.0)); }
     else if (kind < 2.5) { lit1 = (0.1 + 0.4 * f + 1.5 * run * run * run * a2.r) * bank; }
     else if (kind < 3.5) { lit1 = smoothstep(0.36, 0.7, a1.r) * (0.14 + 1.5 * pow(0.5 + 0.5 * sin(a2.r * 24.0 + a1.r * 9.0 + heroHash(slot) * 6.3), 5.0)) * (0.45 + 0.55 * heroHash(slot + 11.0)); }
     else { lit1 = pow(max(0.0, dot(normalize(v.vO), vec3f(1.0, 0.0, 0.0))), 2.0) * (0.3 + 1.4 * a2.r * run); }
