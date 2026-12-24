@@ -48,6 +48,7 @@ import { seedSim, simSeed } from './game/simrandom.js';
 import { startUnitNames } from './game/unitnames.js';
 import { Lockstep, TURN, CHAT_MAX, chatText, loadBeacon, waitText } from './game/netgame.js';
 import { SfNet } from './game/sfnet.js';
+import { HostRings } from './game/hostrings.js';
 import { SfCopyLink, wantsCopyWorker } from './game/sfcopylink.js';
 import { SfBattleLink, wantsThread, spareBattleThread, dropSpareBattleThread } from './game/sfbattlelink.js';
 import { warmSolids } from './game/collmesh.js';
@@ -913,7 +914,10 @@ class Game {
       if (wantsCopyWorker(this.sfNet)) new SfCopyLink(this.sfNet);
       this.sfNet.start();
       // The host's page runs the battle for everyone: it keeps stepping while its tab is hidden (see missedFrame).
-      if (cfg.role === 'host') this.missTicker = ticker(TICK * 1000, () => this.missedFrame());
+      if (cfg.role === 'host') {
+        this.hostRings = new HostRings(() => this.missedFrame());
+        this.missTicker = ticker(TICK * 1000, () => this.hostRings.ring());
+      }
     }
     if (this.sfThread) {
       progress('Preparing the battle', 1);
@@ -2708,11 +2712,15 @@ class Game {
     }
     const now = performance.now();
     if (!document.hidden && now - this.last < 3 * TICK * 1000) return;
+    if (this.hostRings && !this.hostRings.due(now, document.hidden)) return;
     const real = Math.max(0, Math.min(0.1, (now - this.last) / 1000));
     this.last = now;
     if (this.mirror) this.mirror.frame(real);
     else if (this.lock) this.lockFrame(real);
-    else if (this.sfNet) this.sfHostSteps(real);
+    else if (this.sfNet) {
+      this.sfHostSteps(real);
+      this.hostRings?.worked(performance.now());
+    }
   }
 
   // A hosted starfighter battle while the host's tab is hidden: the battle's steps only (each one sends its news to
@@ -2936,6 +2944,7 @@ class Game {
     this.renderer.render(this.world, this.paused ? 0 : real * this.speed, g => this.spaceShooter?.overlay(g) || this.ui.drawOverlay(g));
     if (this.world.starfighterMode && !this.paused) (this.craftStock ||= new CraftStock(this.world, this.renderer)).frame(now, performance.now() - now);
     if (starfighter) steady.worked(performance.now() - now);
+    this.hostRings?.worked(performance.now());
     diag.end();
   }
 }

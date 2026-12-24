@@ -512,6 +512,7 @@ export const clientMethods = {
       const u = w.spawn(type, F.player(pid) || w.neutral, x, y, h);
       if (!u) return;
       u.z = z;
+      u.syncObj?.(); // (a raid's building never moves again: its model would stay at the height it was made at)
       normalizeFighterStats(u);
       this.unseen(u);
       this.bind(id, u);

@@ -17,7 +17,7 @@ import { landSolidOf } from './collmesh.js';
 import { landMapFor, landModelOf, layLand } from './sfland.js';
 import { isThing, standThings } from './sflandthings.js';
 import { footBox, footOf, wholeOf } from './sflandseat.js';
-import { decksOf, slabUnder } from './sflandslab.js';
+import { decksOf, SLAB, slabUnder } from './sflandslab.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const live = u => !!u && !u.dead;
@@ -244,20 +244,32 @@ function layStores(land, rnd, faction) {
     boxes = sized(crates, 4, parked ? 80 : 26),
     room = parked ? 44 : 4,
     any = list => list[Math.floor(rnd() * list.length)],
-    out = [],
-    // (a heap, or with `along` a row that way)
+    out = [];
+  let f = null;
+  const
+    // Whether what stands at `o` is half on a floor and half off it.
+    half = o => {
+      const on = land.deckAt(o.x, o.y);
+      for (let k = 0; k < 12; k++) if (land.deckAt(o.x + Math.cos(k * 0.5236) * o.r, o.y + Math.sin(k * 0.5236) * o.r) !== on) return true;
+      return false;
+    },
+    // (a heap, or with `along` a row that way; it is moved off the floor of `f` when any of it would stand half on it)
     heap = (x, y, n, from = null, along = null) => {
+      const first = out.length;
       let a = along ?? rnd() * 6.28;
       const turn = parked ? rnd() * 360 : 0;
       if (parked) along = a;
       for (let i = 0, d = 0; i < n && boxes.length; i++) {
         const b = any(boxes);
-        out.push({ type: b.type, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, turn: parked ? turn : rnd() * 360, from: i || parked ? null : from, drop: parked ? 5 : 0 });
+        out.push({ type: b.type, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, turn: parked ? turn : rnd() * 360, from: i || parked ? null : from, drop: parked ? 5 : 0, r: b.wide / 2 + 3 });
         a += along === null ? 1.7 + rnd() : Math.PI;
         d = parked ? b.wide * 1.3 * Math.ceil((i + 1) / 2) : along === null || i < 2 ? b.wide * 0.75 + 7 : d + 14;
       }
+      const all = out.slice(first),
+        away = Math.atan2(y - f.y, x - f.x);
+      for (let k = 0; k < 20 && all.some(half); k++) for (const o of all) (o.x += 8 * Math.cos(away)), (o.y += 8 * Math.sin(away));
     };
-  for (const f of land.footings) {
+  for (f of land.footings) {
     const r = Math.max(f.hu, f.hv);
     if (f.kind === 'floor') {
       // (by its corners, where the floor still reaches)
@@ -276,7 +288,8 @@ function layStores(land, rnd, faction) {
       continue;
     }
     const start = rnd() * 6.28,
-      round = 1.16 * r + 24,
+      // (clear of its floor, if it has one)
+      round = Math.max(1.16 * r + 24, f.slab ? Math.hypot(f.slab.S.nx, f.slab.S.ny) * SLAB * 0.4 + 16 : 0),
       way = (a, d = round) => [f.x + Math.cos(a) * d, f.y + Math.sin(a) * d];
     if (walls.length && f.stage === 1) {
       // (three parts of a ring, with a way in)
@@ -285,7 +298,7 @@ function layStores(land, rnd, faction) {
       for (let i = 0; i < n; i++) {
         const a = start + (i * 4.6) / n,
           [x, y] = way(a);
-        out.push({ type: any(walls.filter(q => Math.abs(q.wide - w.wide) < 4)).type, x, y, turn: (a * 180) / Math.PI + (w.across ? 90 : 0), from: null });
+        out.push({ type: any(walls.filter(q => Math.abs(q.wide - w.wide) < 4)).type, x, y, turn: (a * 180) / Math.PI + (w.across ? 90 : 0), from: null, r: w.wide / 2 + 2 });
       }
       const [x, y] = way(start - 0.75, round + 14);
       heap(x, y, 3, [f.x, f.y]);
@@ -296,7 +309,7 @@ function layStores(land, rnd, faction) {
   }
   // (none in a building or a gun, its own or the next)
   const free = o => land.footings.every(f => Math.abs((o.x - f.x) * f.c + (o.y - f.y) * f.s) > f.hu + 2 || Math.abs((o.y - f.y) * f.c - (o.x - f.x) * f.s) > f.hv + 2);
-  land.stores = out.filter(free);
+  land.stores = out.filter(o => free(o) && !half(o));
 }
 
 // Where the base of the side `side` of the middle (-1 or 1) stands: land.plan, with its ground made level, and what only
@@ -375,7 +388,7 @@ export function planBase(land, faction, side, seed) {
     const o = { ...foot, shape, m, kind, stage, sunk: stage ? sunk(faction, stage) : 0 };
     // (none on a street, or on concrete the map has already)
     if (look?.color) o.look = look;
-    if (kind === 'floor' && !look?.none?.includes(stage) && !land.beyond?.made(land.grid.cellAt(x, y))) o.slab = slabUnder(o);
+    if (look?.all || (kind === 'floor' && !look?.none?.includes(stage) && !land.beyond?.made(land.grid.cellAt(x, y)))) o.slab = slabUnder(o);
     land.footings.push(o);
   };
   for (const stage of [1, 2, 3]) for (const p of sites[stage]) under(types[stage], p.x, p.y, stage === 1 ? 'worn' : 'floor', stage);
