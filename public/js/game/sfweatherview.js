@@ -20,9 +20,9 @@ import { landWind, weatherLevel, weatherNews } from './sfweather.js';
 //           shows, how `rough` its streaks are (bent, broken and of many shades: 1, or none), its colour beside the air's (added), how long a shutter smears it (s), how much it flutters, how much
 //           of itself it hides behind it, and the share of them that are wide soft veils, with their width and strength
 const LOOKS = {
-  rain: { haze: [200, 5600], gusts: 0.12, air: [0.5, 0.56, 0.62], own: 0.7, sun: 0.34, shade: 0.85, wet: 1.5, round: 0.9, sky: [0.62, 0.5], fall: { down: 95, wind: 30, wide: 0.035, count: 3400, show: 0.5, pale: 0.3, smear: 0.034, flutter: 0, solid: 0.55, veils: 0.02, veil: [34, 0.1] } },
-  snow: { haze: [250, 5200], gusts: 0.3, air: [0.76, 0.8, 0.86], own: 0.75, sun: 0.62, shade: 0.86, round: 0.68, sky: [0.88, 0.25], fall: { down: 17, wind: 30, wide: 0.12, count: 3000, show: 0.92, pale: 0.35, smear: 0.016, flutter: 0.9, solid: 0.95, veils: 0.03, veil: [34, 0.16] } },
-  sand: { haze: [300, 5600], gusts: 0.36, air: [0.8, 0.65, 0.46], own: 0.8, sun: 0.42, shade: 0.82, round: 0.62, sky: [0.9, 0.35], fall: { down: 3, wind: 130, wide: 0.13, count: 7500, show: 0.95, pale: 0.1, smear: 0.016, flutter: 0.3, rough: 1, solid: 0.95, veils: 0.05, veil: [34, 0.5] } }
+  rain: { haze: [200, 5600], gusts: 0.12, air: [0.5, 0.56, 0.62], own: 0.7, sun: 0.34, shade: 0.9, wet: 1.5, round: 0.9, sky: [0.62, 0.5], fall: { down: 95, wind: 30, wide: 0.035, count: 3400, show: 0.5, pale: 0.3, smear: 0.034, flutter: 0, solid: 0.55, veils: 0.02, veil: [34, 0.1] } },
+  snow: { haze: [250, 5200], gusts: 0.3, air: [0.76, 0.8, 0.86], own: 0.75, sun: 0.62, shade: 0.9, round: 0.68, sky: [0.88, 0.25], fall: { down: 17, wind: 30, wide: 0.12, count: 3000, show: 0.92, pale: 0.35, smear: 0.016, flutter: 0.9, solid: 0.95, veils: 0.03, veil: [34, 0.16] } },
+  sand: { haze: [300, 5600], gusts: 0.36, air: [0.8, 0.65, 0.46], own: 0.8, sun: 0.42, shade: 0.85, round: 0.62, sky: [0.9, 0.35], fall: { down: 3, wind: 130, wide: 0.13, count: 7500, show: 0.95, pale: 0.1, smear: 0.016, flutter: 0.3, rough: 1, solid: 0.95, veils: 0.05, veil: [34, 0.5] } }
 };
 // The mist craft leave behind (spray): from what speed on, all of it at which, how far from the view, on how many craft at
 // most, how many puffs each and how thick.
@@ -205,11 +205,14 @@ const GLASS_FRAG = `
       a = max(a, 0.3 * smoothstep(0.58, 0.85, fine) * moving * much) * (1.0 - 0.8 * aim);
       col = mix(mix(above, below, 0.4), mix(above, vec3(1.0), 0.4), smoothstep(0.35, 0.62, ice));
     } else {
-      // sand: dust that settles when slow, and is blown off in thin trails when fast
+      // sand: dust that settles when slow, is blown off in thin trails when faster, and at a boost goes by in short, soft
+      // sheets (long trails there look like hair on the glass)
       float rim = 1.0 - smoothstep(0.5, 0.95, -d.z);
       a = min(0.72, (0.07 + 0.95 * rim) * (0.15 + 1.5 * cloud.g)) * (1.0 - 0.65 * moving) + (0.3 * smoothstep(0.5, 0.8, blown) + 0.6 * smoothstep(0.55, 0.78, fine) * smoothstep(0.35, 0.65, noiseAt(p * 2.3 + run.z * 0.01).g)) * moving * much;
+      float rush = smoothstep(0.5, 0.75, fast), sheet = noiseAt(vec2(at.x * 9.0 + bend * 0.5, at.y * 6.0 - run.z * 0.3)).g * 0.6 + noiseAt(vec2(at.x * 17.0 + bend, at.y * 11.0 - run.z * 0.62)).b * 0.4;
+      a = mix(a, (0.1 * rim + 0.2 * smoothstep(0.42, 0.72, sheet) * (0.45 + 0.55 * rim)) * much, rush);
       a *= 1.0 - (0.7 + 0.2 * moving) * aim;
-      col = below * (0.8 + 0.3 * (fine - 0.5) * moving);
+      col = mix(below * (0.8 + 0.3 * (fine - 0.5) * moving), mix(above, below, 0.6), rush);
     }
     col += up.w * 0.3;
     gl_FragColor = vec4(col * a, a);
@@ -344,6 +347,7 @@ export class LandWeather {
     this.haze = [...this.look.haze];
     // (under cloud the shadows are faint)
     lighting.shadowTint.value.setScalar(this.look.shade);
+    land.shade = this.look.shade;
     this.land = land;
     this.wind = land.windTo || 0;
     this.air = airOf(this.kind, this.wind);
@@ -607,6 +611,7 @@ export class LandWeather {
 
   dispose() {
     lighting.shadowTint.value.setScalar(-1);
+    this.land.shade = 0;
     for (const m of [this.sky, this.fall, this.glass, this.beads]) {
       m.parent?.remove(m);
       m.geometry.dispose();

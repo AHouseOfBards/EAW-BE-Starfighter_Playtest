@@ -305,7 +305,7 @@ fn sunlit(wp: vec3f) -> f32 {
   let p = (P.shadowMatrix * vec4f(wp + vec3f(0.0, 0.0, 3.0), 1.0)).xyz;
   if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) { return 1.0; }
   let e = min(p.xy, 1.0 - p.xy);
-  return mix(1.0, mix(0.5, 1.0, textureSampleCompareLevel(shadowMap, shadowS, p.xy, p.z - 0.0015)), smoothstep(0.0, 0.05, min(e.x, e.y)));
+  return mix(1.0, mix(0.5 * P.shadowOn, 1.0, textureSampleCompareLevel(shadowMap, shadowS, p.xy, p.z - 0.0015)), smoothstep(0.0, 0.05, min(e.x, e.y)));
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let t = textureSample(mapT, mapS, v.vUv);
@@ -453,8 +453,10 @@ fn noiseAt(p: vec2f) -> vec4f { return textureSampleLevel(noiseT, noiseS, p, 0.0
     col = mix(mix(above, below, 0.4), mix(above, vec3f(1.0), 0.4), smoothstep(0.35, 0.62, ice));
   } else {
     a = min(0.72, (0.07 + 0.95 * rim) * (0.15 + 1.5 * cloud.g)) * (1.0 - 0.65 * moving) + (0.3 * smoothstep(0.5, 0.8, blown) + 0.6 * smoothstep(0.55, 0.78, fine) * smoothstep(0.35, 0.65, noiseAt(p * 2.3 + D.run.z * 0.01).g)) * moving * much;
+    let rush = smoothstep(0.5, 0.75, fast); let sheet = noiseAt(vec2f(at.x * 9.0 + bend * 0.5, at.y * 6.0 - D.run.z * 0.3)).g * 0.6 + noiseAt(vec2f(at.x * 17.0 + bend, at.y * 11.0 - D.run.z * 0.62)).b * 0.4;
+    a = mix(a, (0.1 * rim + 0.2 * smoothstep(0.42, 0.72, sheet) * (0.45 + 0.55 * rim)) * much, rush);
     a *= 1.0 - (0.7 + 0.2 * moving) * aim;
-    col = below * (0.8 + 0.3 * (fine - 0.5) * moving);
+    col = mix(below * (0.8 + 0.3 * (fine - 0.5) * moving), mix(above, below, 0.6), rush);
   }
   col += D.up.w * 0.3;
   return vec4f(col * a, a);
@@ -518,4 +520,17 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vQ: vec3f, @location(1
 }`
 });
 
+// game/sflanddress.js: the land game's marks on the ground, which there have no haze: ours go with the air before them.
+for (const name of ['decals', 'coloredDecals']) {
+  const f = families.find(f => f.name === name);
+  families.unshift({
+    ...f,
+    name: name + 'Hazed',
+    match: m => !!m.userData?.sfHazed && f.match(m),
+    key: (m, instanced) => f.key(m, instanced) + '|hazed',
+    code: (m, instanced) =>
+      f.code(m, instanced).replace('o.vLook = i.look;', `o.vLook = i.look; let hz = select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, (D.model * im0Of(i) * vec4f(i.position, 1.0)).xyz)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0); o.vLook.x *= hz * hz;`)
+        .replace('@vertex fn vs', 'fn im0Of(i: VIn) -> mat4x4f { return mat4x4f(i.im0, i.im1, i.im2, i.im3); }\n@vertex fn vs')
+  });
+}
 families.push(sfFx, sfBolt, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfOvercast, sfFall, sfGlass, sfDrop);

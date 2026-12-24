@@ -129,7 +129,7 @@ export class LandShadows {
       if (!k || k.n >= k.most) continue;
       const near = 1 - Math.max(0, up) / FADE,
         far = Math.hypot(x - eye.x, y - eye.y) / FAR,
-        dark = DARK * near ** 1.5 * (1 - far * far),
+        dark = DARK * (L.shade ? 2 - 2 * L.shade : 1) * near ** 1.5 * (1 - far * far),
         pos = k.mesh.geometry.attributes.position.array,
         col = k.mesh.geometry.attributes.color.array,
         // (its edge spreads as it climbs)
@@ -356,7 +356,9 @@ export class SunShadows {
     r.setRenderTarget(null);
     lighting.shadowMatrix.value.copy(this.bias).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
     lighting.shadowMap.value = this.target.depthTexture;
-    lighting.shadowTexel.value = 1 / size;
-    lighting.shadowOn.value = 1;
+    // (weather lets less sun through: fainter, with wider edges. On the ground a shadow is half of `shadowOn`.)
+    const shade = this.land.shade || 0;
+    lighting.shadowTexel.value = (shade ? 2 : 1) / size;
+    lighting.shadowOn.value = shade ? shade * 2 : 1;
   }
 }

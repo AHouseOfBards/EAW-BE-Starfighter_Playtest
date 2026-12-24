@@ -28,6 +28,15 @@ const DecalBatch = Object.getPrototypeOf(Decals);
 const _m = new THREE.Matrix4(),
   _p = new THREE.Vector3();
 
+// The land game's marks have no haze of their own: ours fade as the air between thickens (its twin: gpu/programs-sf.js).
+function hazed(m) {
+  m.userData.sfHazed = true;
+  m.uniforms.fogRange = lighting.fogRange;
+  m.vertexShader = m.vertexShader
+    .replace('void main() {', 'uniform vec2 fogRange;\n  void main() {')
+    .replace('vLook = look;', 'vLook = look; float hz = fogRange.y > 0.0 ? clamp((fogRange.y - distance(cameraPosition, (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz)) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0; vLook.x *= hz * hz;');
+}
+
 // The land game's marks, on this ground instead of a map's own grid.
 function onLand(land) {
   const n = { x: 0, y: 0, z: 1 };
@@ -76,6 +85,7 @@ export class LandDress {
     this.marks.seat = onLand(land);
     this.marks.colors = new DecalBatch(at, this.root, true);
     this.marks.colors.seat = this.marks.seat;
+    for (const b of [this.marks, this.marks.colors]) hazed(b.mesh.material);
     this.marksOf = at;
     await this.props();
     await this.animals();
@@ -91,7 +101,8 @@ export class LandDress {
         const inst = await loadModel(o.file).catch(() => null),
           idle = inst && o.type.behaviors && /\bIDLE\b/i.test(o.type.str('Behavior') + ' ' + o.type.str('LandBehavior')) ? await Promise.resolve(loadALA(animName(o.file, 'IDLE'))).catch(() => null) : null;
         inst?.root.updateMatrixWorld(true);
-        const fx = (inst?.proxies || []).filter(p => !p.hidden && !/engine/i.test(p.name) && !/_ALT[1-9]/i.test(p.name) && !/_ALT[1-9]/i.test(p.bone.name));
+        // (a girder's dust and sparks are for a building going up: those here are long finished)
+        const fx = (inst?.proxies || []).filter(p => !p.hidden && !/engine|girder/i.test(p.name) && !/_ALT[1-9]/i.test(p.name) && !/_ALT[1-9]/i.test(p.bone.name));
         for (const p of fx) this.fx.state(p.name);
         kinds.set(o.file, (k = { idle, fx }));
       }
