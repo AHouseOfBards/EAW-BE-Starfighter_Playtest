@@ -448,7 +448,11 @@ export function tieInterceptor(k) {
         k.at(0, 0.1, 0, () => k.cyl(0.03, 0.036, 0.04, T.steel, 16));
         k.at(-e * 0.088, 0.0, 0, 0, -e * HALF, 0, () => k.lamp(0.012, 0.09, 0.004, T.lamp, 'boost', { level: 1.4, body: T.dark }));
       });
-      k.tube([[e * 0.73, -0.215, z], [e * 0.76, -0.13, z], [e * 0.88, -0.09, z * 0.6]], 0.012, T.rubber, { ribs: 90 });
+      // (each up into a gland on the pylon's flange)
+      const a = z < 0 ? -2.2 : -0.94,
+        at = [e * 0.842, 0.06 + Math.sin(a) * 0.289, -0.04 + Math.cos(a) * 0.289];
+      k.tube([[e * 0.73, -0.215, z], [e * 0.745, -0.17, z], [e * 0.79, at[1], z + (at[2] - z) * 0.8], [at[0] + e * 0.004, at[1], at[2]]], 0.012, T.rubber, { ribs: 90 });
+      k.at(...at, 0, 0, HALF, () => k.cyl(0.02, 0.023, 0.026, T.steel, 6));
     }
     k.at(e * 0.45, -0.44, -0.1, () => {
       k.box(0.19, 0.05, 0.46, T.shell, 0.008);
@@ -480,30 +484,32 @@ export function tieInterceptor(k) {
 
 // TIE/sa: a bombardier's room. The ball is the right-hand of two hulls, so the left wall has no wing behind it but the hatch
 // to the ordnance pod; the rack's state, the bay doors and the release handle are what the hands lie on.
-export function tieBomber(k) {
+// `own`: another hull's cabin in this one's place, with its `window(k, T)` and what lies outside, and no pod beside it.
+export function tieBomber(k, own = null) {
   const amber = 0xffa42c,
     T = works({ shell: paint(0x474a45, 0.56), frame: paint(0x62655c, 0.54), tub: paint(0x363932, 0.6), red: paint(0xa8741a, 0.5), lamp: amber, slot: '#ffa038', ink: '#c9c6b4', face: '#23241f' });
   const yellow = paint(0xb98a1a, 0.5);
   tieBall(k, T);
   // (a slow craft has thicker bars in its window, set square to the horizon, and a rail to hold on to at each side of it)
-  tieWindow(k, T, { hub: 0.5, turn: HALF / 4, spoke: 0.021, bar: T.shell });
+  if (own) own.window(k, T);
+  else tieWindow(k, T, { hub: 0.5, turn: HALF / 4, spoke: 0.021, bar: T.shell });
   k.both(e => k.at(e * 0.735, 0.04, -0.86, 0, -e * 0.7, HALF, () => k.grab(0.3, 0.05, 0.0105, yellow, T.gun)));
   tieDesk(k, T, {
     casting: [[-0.27, -0.31], [0.27, -0.31], [0.3, -0.27], [0.3, -0.105], [0.272, -0.0755], [-0.272, -0.0755], [-0.3, -0.105], [-0.3, -0.27]],
     row: [[3, 'toggles', [['BAY 1', 1], ['BAY 2', 1], ['HEAT', 1]]], [3, 'signs', [['BAY OPEN', 'on', 'open'], ['BAY SHUT', 'on', 'shut']]], [3, 'toggles', [['LEVEL', 1], ['TRACK', 1], ['LAMP', 1]]], [2, 'guards', '', ['ALL']]],
     // the rack: a lamp for each warhead that can be dropped, and what the pod says of itself
     left: [[4, [[1, 'arms', 'RACK', { cols: 3 }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['POWER', 'on', 'power'], ['ION', 'cool', 'ion']]]]], [2.2, [[1, 'readout', '', 'on', 5]]]],
-    right: [[4, [[2, 'bars', [['hullLeft', 'bad', 'HULL'], ['thrust', 'on', 'DRV'], ['heatNow', 'on', 'GUN']]], [1.8, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['HEAT', 'on', 'heat']], 1]]], [2.4, [[1, 'keys', 'FUSE', ['wwwaww', 'wwwwwr']]]]],
+    right: [[4, [[0.55, 'blank'], [2, 'bars', [['hullLeft', 'bad', 'HULL'], ['thrust', 'on', 'DRV'], ['heatNow', 'on', 'GUN']]], [1.8, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['HEAT', 'on', 'heat']], 1]]], [2.4, [[1, 'keys', 'FUSE', ['wwwaww', 'wwwwwr']]]]],
     cheeks: { x: 0.36, y: -0.178, z: -0.478, w: 0.15, h: 0.16, turn: 0.6 }
   });
   sight(k, T, { x: 0.292, round: true, m: T.shell, trim: yellow, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });
   tiePipes(k, T);
-  tieRoots(k, T, { cells: false, sides: [1] });
+  tieRoots(k, T, own ? { cells: false, open: false } : { cells: false, sides: [1] });
   tieHatch(k, T);
   tieFloor(k, T);
   tieYoke(k, T);
   // the left wall: the round door to the ordnance pod, its hand wheel, its dogs, and a gauge of what is on the other side
-  k.at(-0.9, 0.06, -0.04, 0, HALF, 0, () => {
+  if (!own) k.at(-0.9, 0.06, -0.04, 0, HALF, 0, () => {
     k.at(0, 0, 0, HALF, 0, 0, () => {
       k.lathe([[0.36, -0.01], [0.36, 0.03], [0.345, 0.044], [0.3, 0.044], [0.29, 0.03], [0.29, -0.01]], T.frame, { seg: 40 });
       k.lathe([[0.288, -0.01], [0.288, 0.006], [0.26, 0.018], [0.12, 0.03], [0, 0.03]], T.shell, { seg: 40 });
@@ -526,7 +532,7 @@ export function tieBomber(k) {
   ]);
   shelf(k, T, 0.45, 0.18, -0.415, [
     [-0.24, 0.24, [[1, [[2, 'text', 'BAY DOORS', 0.8]]], [5, [[1, 'blank']]]]],
-    [0.03, 0.24, [[3, [[1, 'dials', 'POD', [['TEMP', 0.45], ['PRESS', 0.7]]]]], [2.4, [[1, 'speaker', 'COMMS'], [1, 'signs', [['FLIGHT', 'on', 'comms']], 1]]]]]
+    [0.03, 0.24, [[3, [[1, 'dials', own ? 'BAY' : 'POD', [['TEMP', 0.45], ['PRESS', 0.7]]]]], [2.4, [[1, 'speaker', 'COMMS'], [1, 'signs', [['FLIGHT', 'on', 'comms']], 1]]]]]
   ]);
   for (const [x, up] of [[0.415, -0.5], [0.485, -0.5]])
     k.at(x, -0.4, -0.225, () => {
@@ -548,8 +554,8 @@ export function tieBomber(k) {
     k.at(0, 0, 0.0255, () => k.panel(0.06, 0.06, p => p.face(T.face).hazard(0.3, 0.3, 5.4, 1.1).hazard(0.3, 4.6, 5.4, 1.1), T.gun));
     k.at(0, 0, 0.027, () => k.grab(0.05, 0.036, 0.0075, yellow, T.gun));
   });
-  k.at(-0.875, -0.255, -0.045, () => k.box(0.05, 0.06, 0.06, T.gun, 0.006)); // (it goes through the door's rim to the rack)
-  k.tube([[-0.215, -0.395, -0.51], [-0.215, -0.5, -0.53], [-0.3, -0.6, -0.5], [-0.52, -0.62, -0.3], [-0.74, -0.5, -0.1], [-0.87, -0.36, -0.05], [-0.885, -0.27, -0.045]], 0.009, T.steel);
+  if (!own) k.at(-0.875, -0.255, -0.045, () => k.box(0.05, 0.06, 0.06, T.gun, 0.006)); // (it goes through the door's rim to the rack)
+  k.tube([[-0.215, -0.395, -0.51], [-0.215, -0.5, -0.53], ...(own ? [[-0.215, -0.66, -0.5], [-0.215, -0.9, -0.42]] : [[-0.3, -0.6, -0.5], [-0.52, -0.62, -0.3], [-0.74, -0.5, -0.1], [-0.87, -0.36, -0.05], [-0.885, -0.27, -0.045]])], 0.009, T.steel);
   // a cradle of spare fuses on the right, under the wing's root: twelve, each in its clip
   k.at(0.8, -0.36, 0.05, 0.0, -HALF + 0.1, 0, () => {
     k.at(0, 0, -0.0, () => k.box(0.34, 0.16, 0.03, T.tub, 0.006));
@@ -560,6 +566,7 @@ export function tieBomber(k) {
     });
   });
   tieAft(k, T, { ribs: 3, wide: 0.46 });
+  if (own) return own.rest?.(k, T);
   // ---- outside: the wings bent in over the hulls: the right one near, the left one beyond the pod, and the pod's own back
   k.outer(() => {
     tieBlade(k, T, [[3.1, 1.3, -4.1], [3.1, 1.3, 4.1], [1.75, 3.0, 3.3], [1.75, 3.0, -3.3]]);
@@ -567,6 +574,43 @@ export function tieBomber(k) {
     pod(k, -3.7, -0.05, -2.2, [[0, 0], [0.55, 0], [1.15, 0.8], [1.25, 1.4], [1.25, 6], [0.9, 7]], T.hull, 18);
   });
 }
+
+// The Scimitar: one long hull with the bay in its belly, its wings far behind the pilot. The nose is a blunt cone of glass:
+// eight flat panes that run in to a small one dead ahead. Each side wall has what the crew of a bomb bay reads.
+export const scimitar = k =>
+  tieBomber(k, {
+    window(k, T) {
+      const cy = 0.04,
+        [R, r, Z, tip] = [0.68, 0.27, -0.93, -1.3],
+        on = (i, q, z) => [Math.cos(((i + 0.5) / 8) * Math.PI * 2) * q, cy + Math.sin(((i + 0.5) / 8) * Math.PI * 2) * q, z],
+        ring = (q, z) => Array.from({ length: 8 }, (_, i) => on(i, q, z));
+      hoop(k, 0, cy, Z + 0.01, R + 0.03, 48, 0.05, 0.06, T.frame);
+      hoop(k, 0, cy, Z + 0.043, R + 0.014, 48, 0.018, 0.016, T.gun);
+      for (let i = 0; i < 24; i++) k.at(Math.cos(((i + 0.5) / 12) * Math.PI) * (R + 0.04), cy + Math.sin(((i + 0.5) / 12) * Math.PI) * (R + 0.04), Z + 0.0355, () => k.bolt(0.0065, T.steel));
+      for (let i = 0; i < 8; i++) {
+        k.beam([lerp(on(i, r, tip), on(i, R, Z), 0.012), on(i, R + 0.008, Z)], 0.026, 0.022, T.shell, { to: [0, cy, 0], r: 0.004 });
+        k.at(...on(i, R - 0.012, Z + 0.004), 0, 0, ((i + 0.5) / 4) * Math.PI, () => k.box(0.04, 0.05, 0.034, T.frame, 0.005));
+        k.at(...on(i, r, tip + 0.0145), () => k.bolt(0.006, T.steel));
+        pane(k, on(i, r, tip - 0.008), on(i + 1, r, tip - 0.008), on(i + 1, R + 0.02, Z - 0.014), on(i, R + 0.02, Z - 0.014));
+      }
+      k.beam(ring(r, tip), 0.03, 0.028, T.shell, { closed: true, to: [0, cy, 0], r: 0.004 });
+      pane(k, ...ring(r, tip - 0.008));
+    },
+    rest(k, T) {
+      k.both(e => k.at(e * 0.905, 0.09, -0.04, 0, -e * HALF, 0, () => {
+        k.at(0, 0, -0.035, () => k.box(0.46, 0.3, 0.07, T.tub, 0.008));
+        board(k, T, 0.42, 0.26, e > 0 ? [
+          [1.2, [[1, 'text', 'BOMB BAY', 1]]],
+          [4, [[1, 'dials', '', [['HOIST', 0.3], ['LATCH', 0.7], ['TEMP', 0.45]]]]],
+          [2, [[1, 'toggles', [['HEAT', 1], ['LAMP', 1], ['VENT', 0], ['PUMP', 1]]]]]
+        ] : [
+          [1.2, [[1, 'text', 'WING FEED', 1]]],
+          [4, [[1, 'dials', '', [['VOLTS L', 0.6], ['VOLTS R', 0.62]]], [1, 'readout', '', 'on', 5]]],
+          [2.4, [[1, 'breakers', '', ['W1', 'W2', 'W3', 'W4', 'E1', 'E2', 'GUN', 'TRK']]]]
+        ], { dots: 22 });
+      }));
+    }
+  });
 
 // ---------------------------------------------------------------- the TIE Defender
 
@@ -672,22 +716,22 @@ export function tieAdvanced(k) {
     wall(k, [near[i], near[j], far[j], far[i]], T.tub, [0, cy, -0.85]);
     wall(k, [near[i], near[j], ball[(i * 2 + 2) % 16], ball[(i * 2 + 1) % 16]], T.shell, [0, cy, 0]);
     wall(k, [near[j], ball[(i * 2 + 3) % 16], ball[(i * 2 + 2) % 16], lerp(near[j], near[i], 0.02)], T.shell, [0, cy, 0]);
-    k.beam([lerp(near[i], [0, cy, -0.78], 0.012), lerp(far[i], [0, cy, -1.02], 0.012)], 0.05, 0.03, T.frame, { to: [0, cy, -0.9], r: 0.006 });
+    k.beam([lerp(near[i], [0, cy, -0.78], 0.012), lerp(near[i], far[i], 1.02)], 0.034, 0.03, T.frame, { to: [0, cy, -0.9], r: 0.006 });
     // (a spoke to each corner, broad at the foot, and a small hub: this one is aimed, not looked out of)
     const hub = lerp([0, cy, -1.02], far[i], 0.44);
-    k.beam([hub, lerp(hub, far[i], 0.55), far[i]], 0.02, 0.024, T.frame, { to: [0, cy, 0], r: 0.004 });
-    k.at(...hub, 0, 0, 0, () => k.at(0, 0, 0.012, () => k.bolt(0.007, T.steel)));
+    k.beam([lerp(hub, far[i], 0.014), lerp(hub, far[i], 0.55), far[i]], 0.018, 0.02, T.frame, { to: [0, cy, 0], r: 0.004 });
+    k.at(...hub, 0, 0, 0, () => k.at(0, 0, 0.014, () => k.bolt(0.007, T.steel)));
     k.beam([lerp(m, lerp(near[i], near[j], 0.08), 1), lerp(near[i], near[j], 0.92)], 0.012, 0.012, T.gun, { to: [0, cy, 0], r: 0.003 });
   }
   k.beam(oct(0.8, -0.78), 0.05, 0.04, T.frame, { closed: true, to: [0, cy, 0], r: 0.008 });
   k.beam(oct(0.755, -1.02), 0.036, 0.04, T.frame, { closed: true, to: [0, cy, 0], r: 0.007 });
-  k.beam(oct(0.755 * 0.44, -1.02), 0.02, 0.024, T.frame, { closed: true, to: [0, cy, 0], r: 0.004 });
+  k.beam(oct(0.755 * 0.44, -1.02), 0.022, 0.028, T.frame, { closed: true, to: [0, cy, 0], r: 0.004 });
   pane(k, ...oct(0.755, -1.03));
   tieDesk(k, T, {
     casting: [[-0.21, -0.32], [0.21, -0.32], [0.355, -0.2], [0.355, -0.13], [0.285, -0.0755], [-0.285, -0.0755], [-0.355, -0.13], [-0.355, -0.2]],
     row: [[2, 'studs', [['GUNS', 'bad', 'panel'], ['LINK', 'bad', 'target']]], [3, 'signs', [['SHIELD LOW', 'bad', 'shieldLow'], ['OVERDRIVE', 'bad', 'boost']]], [2, 'studs', [['SEAL', 'bad', 'power'], ['HAIL', 'bad', 'comms']]]],
     left: [[4, [[3, 'bars', [['shield', 'cool', 'SHLD'], ['hullLeft', 'bad', 'HULL'], ['thrust', 'bad', 'DRV']]]]], [2, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['POWER', 'bad', 'power']]]]]],
-    right: [[3, [[1, 'arms', '', { cols: 3, color: 'bad' }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'bad', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]]],
+    right: [[3.6, [[1, 'arms', 'ORDNANCE', { cols: 3, color: 'bad' }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'bad', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]]],
     cheeks: { x: 0.38, y: -0.166, z: -0.462, w: 0.15, h: 0.135, turn: 0.78 }
   });
   sight(k, T, { x: 0.286, round: true, m: T.shell, trim: T.red, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });
@@ -760,7 +804,7 @@ export function tiePhantom(k) {
   const violet = 0x9a7cff,
     T = works({ shell: paint(0x2b2d3c, 0.4), frame: paint(0x44475a, 0.38), tub: paint(0x20222d, 0.5), dark: paint(0x121319, 0.4), red: paint(0x4a3a86, 0.36), steel: bare(0x9a9cab, 0.28), lamp: violet, slot: '#a68cff', ink: '#c6c6dc', face: '#171822', card: '#4a3a86', keys: { r: '#ff4a5a', w: '#d8d6f0', g: '#8f7cff', b: '#6aa4ff', a: '#c48cff' }, hull: paint(0x2a2748, 0.5), cell: paint(0x191538, 0.32) });
   const copper = bare(0xa8683a, 0.3);
-  tieBall(k, T, [], CONE);
+  tieBall(k, T, [], CONE, [-0.955, 0.722, 0.04]);
   // the window: one clear round pane ahead, and glass over it with three bars, run up under the hull's own plates. From the
   // horizon down it is shut: six plates of armour, lapped, with the bow's coil behind them
   const cy = 0.02,
@@ -783,6 +827,11 @@ export function tiePhantom(k) {
   }
   // (the hull's edge over the glass)
   k.beam(Array.from({ length: 21 }, (_, i) => on((i / 20) * Math.PI, R + 0.025, Z + 0.01)), 0.045, 0.05, T.shell, { to: [0, cy, 0], r: 0.008 });
+  // (where it comes down on the armour, a block holds both)
+  k.both(e => k.at(e * (R + 0.02), cy - 0.004, Z + 0.022, () => {
+    k.box(0.085, 0.09, 0.07, T.frame, 0.007);
+    for (const y of [-0.028, 0.028]) k.at(0, y, 0.0352, () => k.bolt(0.0065, T.steel));
+  }));
   const upper = Array.from({ length: 17 }, (_, i) => on((i / 16) * Math.PI, R + 0.03, Z - 0.012));
   pane(k, ...upper);
   pane(k, ...Array.from({ length: 13 }, (_, i) => on(Math.PI + (i / 12) * Math.PI, r, Z - 0.012)));
@@ -790,7 +839,8 @@ export function tiePhantom(k) {
     casting: [[-0.17, -0.33], [0.17, -0.33], [0.32, -0.245], [0.345, -0.16], [0.262, -0.0755], [-0.262, -0.0755], [-0.345, -0.16], [-0.32, -0.245]],
     row: [[3, 'signs', [['SHIELD LOW', 'bad', 'shieldLow'], ['OVERDRIVE', 'on', 'boost']]], [2, 'studs', [['HUSH', 'on', 'panel'], ['COLD', 'on', 'panel']]], [2, 'toggles', [['TRACK', 1], ['LAMPS', 0]]]],
     left: [[4, [[3, 'bars', [['shield', 'cool', 'SHLD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'on', 'DRV'], ['speed', 'on', 'SPD']]]]], [2.6, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['POWER', 'on', 'power']]]]]],
-    right: [[3, [[1, 'arms', '', { cols: 6 }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'bad', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [2, [[1, 'keys', '', ['wggwwr']]]]],
+    right: [[3, [[1, 'arms', 'ORDNANCE', { cols: 6 }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'bad', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [2, [[1, 'keys', '', ['wggwwr']]]]],
+    cloth: T.shell,
     cheeks: { x: 0.368, y: -0.172, z: -0.462, w: 0.145, h: 0.135, turn: 0.72 }
   });
   sight(k, T, { x: 0.286, round: true, m: T.shell, trim: T.frame, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });
@@ -817,7 +867,13 @@ export function tiePhantom(k) {
   });
   // bus bars from coil to coil, along both sides
   k.both(e => {
-    for (const [a, m] of [[0.02, T.gun], [0.1, copper]]) k.beam(COILS.map(([z, r, y]) => [e * Math.cos(a) * (r - 0.012), y + Math.sin(a) * (r - 0.012), z]), 0.03, 0.01, m, { to: [0, 0, 0], r: 0.003 });
+    for (const [a, m] of [[0.02, T.gun], [0.1, copper]]) {
+      // (laid over the windings and screwed down on each)
+      const on = ([z, r, y], o = 0.024) => [e * Math.cos(a) * (r - o), y + Math.sin(a) * (r - o), z],
+        [p, q] = [on(COILS[0]), on(COILS[3])];
+      k.beam([[p[0], p[1], p[2] - 0.022], ...COILS.map(c => on(c)), [q[0], q[1], q[2] + 0.022]], 0.03, 0.01, m, { to: [0, 0, 0], r: 0.003 });
+      for (const c of COILS) k.at(...on(c, 0.03), 0, -e * HALF, 0, () => k.bolt(0.006, T.steel));
+    }
     k.at(e * 0.45, -0.44, -0.1, () => {
       k.box(0.19, 0.05, 0.52, T.shell, 0.01);
       k.at(0, -0.14, 0, () => k.box(0.15, 0.24, 0.46, T.tub, 0.006));

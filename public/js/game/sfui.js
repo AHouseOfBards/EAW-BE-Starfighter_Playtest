@@ -62,6 +62,12 @@ const craftOf = key => {
   const t = db.type(key || '');
   return t && (t.has('Squadron_Units') ? t.list('Squadron_Units')[0] : t.name);
 };
+// (what a craft's own cockpit says it carries: craft that share a cabin differ)
+CockpitView.loadOf = name => {
+  const t = db.type(name || ''),
+    c = t && starfighterCapabilities(t);
+  return !c ? '' : c.canTorp ? c.ordnanceKind : 'none';
+};
 
 export const uiMethods = ({ rideFrac }) => ({
   togglePossession(forceEntity = null) {

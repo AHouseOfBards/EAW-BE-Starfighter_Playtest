@@ -1235,7 +1235,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.font = `bold ${Math.round(10 * uiScale)}px ${FONT_MONO}`;
         const bw = ctx.measureText(spTxt).width + 22 * uiScale;
         ctx.fillStyle = 'rgba(8, 28, 44, 0.82)';
-        const [px, py] = plateAt(bw, 120);
+        const [px, py] = plateAt(bw, 70);
         ctx.fillRect(px, py, bw, 20 * uiScale);
         ctx.strokeStyle = 'rgba(92, 242, 255, 0.75)';
         ctx.lineWidth = 1.1;
@@ -1263,7 +1263,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const text = `[${key}] ` + parts.map(p => p.t).join('   ');
         ctx.font = `bold ${Math.round(10 * uiScale)}px ${FONT_MONO}`;
         const bw = ctx.measureText(text).width + 22 * uiScale,
-          [px, by] = plateAt(bw, 172); // (under the ion warning: sfion.js)
+          [px, by] = plateAt(bw, 96); // (under the ion warning, sfion.js, and clear of the cockpit's own warnings)
         const ready = parts.some(p => p.c === '#ffd86b'),
           on = parts.some(p => p.c === '#8ef0ff');
         ctx.fillStyle = 'rgba(8, 22, 34, 0.8)';
@@ -1292,7 +1292,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.font = `bold ${Math.round(10.5 * uiScale)}px ${FONT_MONO}`;
         const bw = ctx.measureText(label).width + 24 * uiScale;
         ctx.fillStyle = 'rgba(8, 36, 52, 0.84)';
-        const [px, py] = plateAt(bw, 92);
+        const [px, py] = plateAt(bw, 70);
         ctx.fillRect(px, py, bw, 22 * uiScale);
         ctx.strokeStyle = 'rgba(92, 242, 255, 0.75)';
         ctx.lineWidth = 1.2;

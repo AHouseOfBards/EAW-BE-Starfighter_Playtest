@@ -397,10 +397,12 @@ export class CockpitView {
   prewarm(shipType = '') {
     this.buildProceduralCockpit(shipType);
   }
+  // What a craft of this type name carries: missile, torpedo or none ('': not known). Set by sfui.js, which has the game's data.
+  static loadOf = () => '';
   // The craft a pilot may well pick (type names, the likeliest first): their cabins are made ahead, away from the page.
   static expect(shipTypes) {
-    const ids = shipTypes.map(s => cabinFor(s, CockpitView.variantForShip(s)));
-    expectCabins([...new Set(ids)].filter(id => CABINS[id]));
+    const ids = shipTypes.map(s => [cabinFor(s, CockpitView.variantForShip(s)), CockpitView.loadOf(s)]);
+    expectCabins([...new Set(ids.filter(([id]) => CABINS[id]).map(l => l.join('@')))]);
   }
 
   initMfdScreens() {
@@ -988,11 +990,11 @@ export class CockpitView {
 
   // A cabin made from the kit (sfcockpitcabins.js), which a worker puts together: the cockpit is not shown until it is
   // here (`making`). What was asked for last is what is kept.
-  orderCabin(variant) {
+  orderCabin(variant, load) {
     this.making = variant;
     surfaces(() =>
-      cabinOf(variant, made => {
-        if (this.making !== variant || this.builtCabin !== variant) return;
+      cabinOf(variant + '@' + load, made => {
+        if (this.making !== variant || this.builtCabin !== variant || this.builtLoad !== load) return;
         this.takeCabin(variant, made);
       })
     );
@@ -1180,13 +1182,15 @@ export class CockpitView {
 
   buildProceduralCockpit(shipType = '') {
     const variant = CockpitView.variantForShip(shipType),
-      cabin = cabinFor(shipType, variant); // (some craft that share a cockpit have a canopy of their own round it)
-    if (this.built && this.builtVariant === variant && this.builtCabin === cabin) return;
+      cabin = cabinFor(shipType, variant), // (some craft that share a cockpit have a canopy of their own round it)
+      load = CockpitView.loadOf(shipType); // (and craft that share both, other marks on the racks)
+    if (this.built && this.builtVariant === variant && this.builtCabin === cabin && this.builtLoad === load) return;
     if (this.built) this.disposeGroup(this.procedural);
     this.scopes = []; // (their textures went with the group)
     this.built = true;
     this.builtVariant = variant;
     this.builtCabin = cabin;
+    this.builtLoad = load;
     // (the screens' mesh is placed by the cabin: made again for each)
     if (this.mfdMesh) {
       this.interior.remove(this.mfdMesh);
@@ -1197,7 +1201,7 @@ export class CockpitView {
     }
     this.cabin = null;
     this.making = null;
-    if (CABINS[cabin]) return this.orderCabin(cabin);
+    if (CABINS[cabin]) return this.orderCabin(cabin, load);
 
     const isImperial = variant.startsWith('tie_');
     const isTieBall = isImperial && variant !== 'tie_phantom';

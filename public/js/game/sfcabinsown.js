@@ -247,6 +247,45 @@ export const kWing = k =>
     }
   });
 
+// The Pursuer, a police ship of Mandal's yards: a tall slab of a hull, and low on its right bow a six-sided pod no wider than
+// the pilot's two arms, open at the mouth. The hull's side stands over the pilot's left shoulder, the guns under its bow.
+export const pursuer = k =>
+  corporate(k, {
+    tint: { trim: 0x4d6a4c, web: 0x6d6a4a, leather: 0x2c2a24, shell: 0x5f6d5c, frame: 0x7d8a76, hull: 0xb4b59c, mark: 0xb4b59c, tub: 0x3f4740 },
+    frame(k, s) {
+      const at = { a: [0.46, -0.145, -1.15], b: [0.7, -0.115, -0.25], c: [0.7, -0.08, 0.49], T: [0.27, 0.43, -1.08], U: [0.42, 0.52, -0.25], V: [0.42, 0.52, 0.49] };
+      cage(k, s, at, {
+        bars: [
+          [['a', 'b', 'c'], 0.05, 0.05, { gasket: false, bolts: 0.12 }],
+          [['-a', 'a'], 0.034, 0.036, { bolts: 0 }],
+          [['T', 'U', 'V'], 0.044, 0.05, { bolts: 0.11 }],
+          [['a', 'T'], 0.044, 0.054, { bolts: 0.1 }],
+          [['b', 'U'], 0.05, 0.054, { bolts: 0.1 }],
+          [['c', 'V'], 0.05, 0.05, { gasket: false, bolts: 0.1 }],
+          [['-T', 'T'], 0.05, 0.056, { bolts: 0.09 }],
+          [['-U', 'U'], 0.05, 0.05, { gasket: false, bolts: 0.1 }]
+        ],
+        panes: [['-a', 'a', 'T', '-T'], ['a', 'b', 'U', 'T']],
+        skins: [[['b', 'c', 'V', 'U'], s.shell], [['-T', 'T', 'U', '-U'], s.shell], [['-U', 'U', 'V', '-V'], s.shell], [['-c', 'c', 'V', '-V'], s.shell]]
+      });
+      k.both(e => {
+        const f = (z, t) => lerp([0.7, -0.1, z], [0.42, 0.52, z], t);
+        k.on(flip(e, [f(-0.05, 0.3), f(0.4, 0.3), f(0.4, 0.72), f(-0.05, 0.72)]), (kit, W, H) => k.at(0, 0, 0.012, () => board(k, s, W, H, e > 0 ? [[1.2, [[1, 'text', 'BOARDING', 0.9]]], [2.4, [[1, 'toggles', [['CLAMP', 0], ['TUBE', 0], ['HAIL', 1]]]]]] : [[1.2, [[1, 'text', 'HOLD', 0.9]]], [2.4, [[1, 'dials', '', [['AIR', 0.8], ['HEAT', 0.5]]]]]], { body: 0.02, dots: 22 })));
+      });
+      for (const x of [-0.19, 0.19]) k.at(x, 0.502, 0.12, () => k.pad(0.3, 0.024, 0.5, s.leather, 0.3));
+      return [at.a, at.b, at.c];
+    },
+    outside(k, s) {
+      // the hull: its flat side and bottom start over the pod and go back; ahead of the pilot its bow slopes up and away
+      wall(k, [[0.02, 0.6, -1.3], [-3.4, 0.6, -1.3], [-3.4, 0.6, 6], [0.02, 0.6, 6]], s.hull, [0, -9, 0], { cell: 0.3 });
+      wall(k, [[0.02, 0.6, -1.3], [0.02, 3.9, 1.4], [0.02, 3.9, 6], [0.02, 0.6, 6]], s.hull, [9, 0, 0], { cell: 0.3 });
+      wall(k, [[0.02, 0.6, -1.3], [-3.4, 0.6, -1.3], [-3.4, 3.9, 1.4], [0.02, 3.9, 1.4]], s.hull, [0, 0, -9], { cell: 0.3 });
+      // the gun mount under it, and its barrels
+      k.at(-2.8, 0.06, 0, () => k.box(1.15, 1.08, 3.2, s.hull, 0.03));
+      for (const [x, y, l] of [[-2.45, 0.2, 3.4], [-2.7, 0.0, 4.4], [-3.0, 0.1, 4.0], [-3.3, -0.05, 4.8]]) pod(k, x, y, -1.4 - l, [[0.07, 0], [0.08, 0.05], [0.08, l]], s.gun, 8);
+    }
+  });
+
 // The Cutlass: the same yards again, with money this time. A long drop of dark glass, sharp at the front, on a hull like a
 // tongue: two prongs run out ahead of the pilot with the guns' cooling slots between them.
 export const cutlass = k =>

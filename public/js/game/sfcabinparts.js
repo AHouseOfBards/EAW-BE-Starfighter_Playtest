@@ -505,12 +505,12 @@ const SPARE = [
 ];
 // A panel's rows laid out again so that nothing he must read lies under the minimap: his lights along the top, the bars down
 // the side by the screens, and in the corner under it what he only sets.
-function clear(rows, w, h, low, side, top, wide, seed, pad = 0.35) {
+function clear(s, rows, w, h, low, side, top, wide, seed, pad = 0.35) {
   const cells = rows.flatMap(([share, l]) => l.map(c => ({ share, c }))),
     of = (...kinds) => cells.filter(({ c }) => kinds.includes(c[1])).map(({ c }) => c),
     signs = of('signs', 'studs'),
     bars = of('bars'),
-    arms = of('arms'),
+    arms = s.load === 'none' ? [] : of('arms'),
     rest = cells.filter(({ c }) => !['signs', 'studs', 'bars', 'arms', 'blank'].includes(c[1]));
   if (!signs.length && !bars.length && !arms.length) return rows;
   const W = w * 100,
@@ -525,7 +525,7 @@ function clear(rows, w, h, low, side, top, wide, seed, pad = 0.35) {
   if (side > W * 0.7) {
     const strip = [];
     if (lights.length) strip.push([lights.length * (arms.length ? 1.7 : 1), signs[0][1], lights, lights.length]);
-    for (const c of arms) strip.push([1.7, 'text', c[2]], [4, 'arms', '', { ...c[3], cols: 6 }]);
+    for (const c of arms) strip.push([1.9, 'text', racked(s, c[2]), 0.46], [4, 'arms', '', { ...c[3], cols: 6 }]);
     return [...(strip.length ? [[H - top, strip]] : []), [top - low, beside(W)]];
   }
   if (lights.length) one.push([H - top, [[1, signs[0][1], lights, lights.length > 4 ? Math.ceil(lights.length / 2) : lights.length]]]);
@@ -538,9 +538,10 @@ function clear(rows, w, h, low, side, top, wide, seed, pad = 0.35) {
 // Printing goes on the sheet, and what is raised or moves is set on it. What he must read keeps clear of the view's lower edge
 // and of the minimap by itself.
 export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, body = 0, shape = null, screws = true } = {}) {
+  s.load = k.load;
   let see = inView(k.m.elements, w, h);
   // (over the minimap there is room for one row of lights: a panel that sits too low for it is set higher)
-  const short = see.side > w * 70 && rows.some(r => r[1].some(c => c[1] === 'signs' || c[1] === 'arms')) ? 2 - (h * 100 - see.top) : 0;
+  const short = see.side > w * 25 && rows.some(r => r[1].some(c => c[1] === 'signs' || c[1] === 'arms')) ? 2 - (h * 100 - see.top) : 0;
   if (short > 0) {
     k.m.elements[13] += short / 100;
     see = inView(k.m.elements, w, h);
@@ -549,7 +550,7 @@ export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, bo
   // (what the strip over the screens says is not said again on a panel ahead)
   const told = k.said && k.m.elements[14] < -0.2 ? unsaid(rows, k.said) : rows;
   if (told.length) rows = told;
-  if (see.side > w * 25) rows = clear(rows, w, h, low, see.side, see.top, see.wide, k.seed, pad);
+  if (see.side > w * 25) rows = clear(s, rows, w, h, low, see.side, see.top, see.wide, k.seed, pad);
   if (body) k.at(0, 0, -body / 2 - 0.002, () => (shape ? shape(body) : k.box(w + 0.016, h + 0.016, body, s.shell, Math.min(0.007, body / 4))));
   const W = w * 100,
     H = h * 100,
@@ -594,6 +595,11 @@ export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, bo
   }, rim, { dots });
   for (const [x, y, fn] of put) k.at((x - W / 2) / 100, (y - H / 2) / 100, 0.004, () => fn(k));
 }
+// What a craft's racks are called: by what this craft carries (`load`: missile or torpedo), since craft share a cabin.
+const racked = (s, label) => {
+  const m = s.load === 'missile';
+  return !s.load || s.load === 'none' ? label : label === 'ORDNANCE' ? (m ? 'MISSILES' : 'TORPEDOES') : label === 'PROTON' && m ? 'CONCUSSION' : m ? label.replace('PROTON TORPEDOES', 'CONCUSSION MISSILES') : label.replace('CONCUSSION MISSILES', 'PROTON TORPEDOES');
+};
 // In each: `p` the pen, `s` the materials, x y w h the cell in centimetres, `set` places a part on it.
 const KINDS = {
   blank() {},
@@ -630,8 +636,17 @@ const KINDS = {
       if (s.glyphs) say(s, p, label, a, b + up - tall / 2 - 0.5, 0.24);
     });
   },
-  // a lamp for each missile or torpedo aboard
+  // a lamp for each missile or torpedo aboard; a craft that carries none has a plate over the place
   arms(p, s, x, y, w, h, set, label, { cols = 3, round = false, color = 'on' } = {}) {
+    if (s.load === 'none') {
+      const a = Math.min(w - 0.6, 9),
+        b = Math.min(h - 0.2, 2.6);
+      p.rect(x + (w - a) / 2, y + (h - b) / 2, a, b, { high: 0.3, r: 0.12 });
+      for (const e of [0.35, a - 0.35]) p.screw(x + (w - a) / 2 + e, y + h / 2, 0.16);
+      if (!s.glyphs) say(s, p, 'NO RACK FITTED', x + w / 2, y + h / 2, Math.min(0.42, a / 13));
+      return;
+    }
+    label = racked(s, label);
     const rows = 6 / cols,
       t = label ? 0.9 : 0;
     if (label) say(s, p, label, x + w / 2, y + h - 0.4, 0.5);

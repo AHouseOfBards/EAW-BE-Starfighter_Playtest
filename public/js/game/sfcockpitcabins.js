@@ -6,9 +6,9 @@
 
 import { droid, republic, royal, separatist } from './sfcabinsclone.js';
 import { banshee, broadsword, heavy, longsword, sabre, seraph } from './sfcabinshalo.js';
-import { tieAdvanced, tieBomber, tieDefender, tieFighter, tieInterceptor, tiePhantom } from './sfcabinsimperial.js';
+import { scimitar, tieAdvanced, tieBomber, tieDefender, tieFighter, tieInterceptor, tiePhantom } from './sfcabinsimperial.js';
 import { sekotan, vongChamber, vongSkipper } from './sfcabinsliving.js';
-import { actis, clanFighter, cutlass, fang, gauntlet, ginivex, hexBomber, hWing, janah, kWing, morningStar, ntb, ntbWedge, porax, scyk, torrent, tWing, umbaran, vigilance } from './sfcabinsown.js';
+import { actis, clanFighter, cutlass, fang, gauntlet, ginivex, hexBomber, hWing, janah, kWing, pursuer, morningStar, ntb, ntbWedge, porax, scyk, torrent, tWing, umbaran, vigilance } from './sfcabinsown.js';
 import { awing, bwing, ewing, falcon, vwing, xwing, ywing, z95 } from './sfcabinsrebel.js';
 import { chiss, corporate, gunboat, hutt, veteran } from './sfcabinsrim.js';
 import { houndstooth, ig2000, pirate, skipray, slave1, starviper } from './sfcabinsunderworld.js';
@@ -483,6 +483,8 @@ Object.assign(CABINS, {
   h_wing: like('gen_corporate', hWing, { seed: 160 }),
   cutlass: { ...like('gen_corporate', cutlass, { seed: 9 }), of: 'rebel_ywing' },
   k_wing: { ...like('gen_corporate', kWing, { seed: 47 }), of: 'rebel_ywing' },
+  pursuer: { ...like('gen_corporate', pursuer, { seed: 23 }), of: 'slave1', mfd: CABINS.slave1.mfd },
+  scimitar: like('tie_bomber', scimitar, { seed: 97 }),
   janah: like('gen_chiss', janah, { seed: 141 }),
   ginivex: like('gen_separatist', ginivex, { seed: 58 }),
   umbaran: like('gen_separatist', umbaran, {
@@ -547,6 +549,8 @@ const OWN = [
   [/^H_WING$/i, 'gen_corporate', 'h_wing'],
   [/^CUTLASS$/i, 'rebel_ywing', 'cutlass'],
   [/^(R_)?K[-_]?WING$/i, 'rebel_ywing', 'k_wing'],
+  [/^PURSUER/i, 'slave1', 'pursuer'],
+  [/SCIMITAR/i, 'tie_bomber', 'scimitar'],
   [/^JANAH/i, 'gen_chiss', 'janah'],
   [/^NTB630$/i, 'gen_republic', 'ntb_wedge'],
   [/^UMBARAN_FIGHTER$/i, 'gen_separatist', 'umbaran'],

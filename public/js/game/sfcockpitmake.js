@@ -7,9 +7,11 @@ import { Kit, SHEET_H, SHEET_W, packShape } from './sfcockpitkit.js';
 import { surfacePixels, windowPixels } from './sfcockpitlook.js';
 
 // { inside, outside, glass, moving, panels, screens, scopes, sheet, mask }, and the buffers in it that can be handed over.
-export function makeCabin(id) {
+// `load`: what the craft carries, missile, torpedo or none (its racks are marked with it).
+export function makeCabin(id, load = '') {
   const def = CABINS[id],
     k = new Kit(def.seed);
+  k.load = load;
   def.build(k);
   seat(k);
   k.smoothGlass();

@@ -67,7 +67,7 @@ function failed(why) {
   const jobs = [busy, wanted].filter(j => j?.fns.length);
   busy = wanted = null;
   for (const { id, fns } of jobs) {
-    const made = keep(id, makeCabin(id).made);
+    const made = keep(id, makeCabin(...id.split('@')).made);
     fns.forEach(f => f(made));
   }
 }
@@ -113,11 +113,11 @@ export function surfaces(done) {
   for (const n of SURFACES) w.postMessage({ surface: n, n: surfaceSize(n, gfx.texMip | 0) });
 }
 
-// The cabin `id`, as makeCabin gives it: `done(made)`, at once where there is no worker.
+// The cabin `id` (`id@load`, see makeCabin), as makeCabin gives it: `done(made)`, at once where there is no worker.
 export function cabinOf(id, done) {
   if (kept.has(id)) return done(keep(id, kept.get(id)));
   const w = thread();
-  if (!w) return done(keep(id, makeCabin(id).made));
+  if (!w) return done(keep(id, makeCabin(...id.split('@')).made));
   const job = [busy, wanted].find(j => j?.id === id);
   if (job) (job.late = false), job.fns.push(done);
   else wanted = { id, fns: [done] };
