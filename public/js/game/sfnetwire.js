@@ -402,7 +402,7 @@ export const SENT = {
     'dsCruisers', 'dsEndReveal', 'dsMissed', 'dsPhase', 'dsReveal', 'endReason', 'ending', 'eventTimer', 'fighterWaveTimer',
     'flakTimer', 'jumpPoint', 'kind', 'lossDue', 'lossPlan', 'lossSide', 'matchLive', 'morale', 'nextArrive', 'nextDepart',
     'nextJumpAt', 'obstaclesAt', 'offenseRound', 'openingUntil', 'phase', 'phaseTimer', 'playerState',
-    'preMatchTimer', 'preMatchWait', 'relief', 'scenesLost', 'started', 'storyAt', 'storySeq', 'strikeDueAt',
+    'preMatchTimer', 'preMatchWait', 'relief', 'scenesLost', 'started', 'storyAt', 'storySeq', 'strikeDueAt', 'strikeLate',
     'teamState', 'teams', 'ticketDebt', 'tickets', 'time', 'variant', 'victoryNearFired', 'zLeashHalf'
   ]),
   side: new Set([
