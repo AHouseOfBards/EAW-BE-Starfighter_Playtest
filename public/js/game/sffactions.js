@@ -706,7 +706,7 @@ export const SF_FACTIONS = {
         convoy: ['Star_Galleon_GALACTIC_EMPIRE'],
         station: ['GALACTIC_EMPIRE_Golan_Three_OS'],
         roles: { raider: 'IPV1_GALACTIC_EMPIRE', line: 'Carrack_GALACTIC_EMPIRE' },
-        aiFighters: ['TIE_Fighter_Squadron_GALACTIC_EMPIRE', 'TIE_Interceptor_Squadron_GALACTIC_EMPIRE', 'TIE_Defender_Squadron_GALACTIC_EMPIRE', 'Alpha_Star_Wing_Squadron_GALACTIC_EMPIRE'],
+        aiFighters: ['TIE_Fighter_Squadron_GALACTIC_EMPIRE', 'TIE_Interceptor_Squadron_GALACTIC_EMPIRE', 'TIE_Defender_Squadron_GALACTIC_EMPIRE'], // (the base game's three: a Star Wing beside them only loses to shielded sides)
         aiBombers: ['TIE_Bomber_Squadron_GALACTIC_EMPIRE', 'Scimitar_Squadron_GALACTIC_EMPIRE'],
         roster: [
           { key: 'TIE_Fighter_Squadron_GALACTIC_EMPIRE', kind: 'multirole', name: 'TIE Fighter', role: 'Fighter', desc: 'Seven-ship wing: fast, light and numerous.', bp: 0 },

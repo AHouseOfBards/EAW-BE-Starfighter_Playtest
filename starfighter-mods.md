@@ -698,6 +698,10 @@ same rate. A mod whose sides lose two to one is out of balance, even when every 
 | Deaths | Each has a hit or a crash behind it | Some have no cause. |
 | Squadrons lost and kills, per squadron-second | Close within a side | One type loses twice as many. If its numbers are right, look at whom it meets: shields give back about 40% of what they take, so a craft that meets only shielded craft kills few. |
 
+Compare the two sides' `aiFighters` as wholes too, not only craft by craft. A side can lose Fleet Battle with every craft
+on the curve, because its list holds one that meets the wrong opponents. For a side like one of the base game's, start
+from that side's three, and leave the other craft to players.
+
 ## 7. Balance the ships
 
 ### One scale by role and class
