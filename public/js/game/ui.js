@@ -1702,6 +1702,7 @@ export class UI {
           }
         }
       }
+      if (this.world.starfighterMode && this.world.projectiles) this.flightCues(lead, nowMs);
       // An enemy craft settling on the pilot's tail, and the pilot leaving the battle, heard with the HUD off too.
       const audio = this.game.audio;
       if (this.world.starfighterMode && audio?.play && !this.world.winner) {

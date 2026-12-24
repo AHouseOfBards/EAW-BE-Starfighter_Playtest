@@ -2391,6 +2391,14 @@ export function sfFactionsOf(list) {
   return ok.length ? ok : list;
 }
 
+// What a side is called when it is picked: as in the battle (fleetForFaction), or by the game's own name for it where two
+// of the sides offered would be called the same.
+export function sfSideLabel(faction, list, own) {
+  const label = f => fleetForFaction(f)?.label,
+    name = list.includes(faction) && label(faction);
+  return name && !sfFactionsOf(list).some(f => f !== faction && label(f) === name) ? name : own;
+}
+
 // Each side's faction in a Starfighter battle: the one picked, or where it is not offered one that is (and not the
 // other side's, if it can be helped). The picks are left as they are, for the other modes.
 export function sfPicks(picks, list) {

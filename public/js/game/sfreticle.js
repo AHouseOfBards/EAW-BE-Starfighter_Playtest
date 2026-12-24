@@ -125,7 +125,6 @@ export class HitSound {
     this.audio = audio;
     this.last = -Infinity;
     this.run = 1;
-    this.noise = null;
   }
 
   play(kind, now = performance.now()) {
@@ -137,44 +136,49 @@ export class HitSound {
     this.run = tick && now - this.last < RUN_GAP ? Math.max(RUN_LOW, this.run * RUN_STEP) : 1;
     this.last = now;
     const pitch = tick ? 1 + DRIFT * (Math.random() * 2 - 1) : 1;
-    for (const layer of cue) this.layer(ac, layer, vol * this.run, pitch);
+    for (const layer of cue) playLayer(ac, layer, vol * this.run, pitch, this.audio.master || ac.destination);
     return true;
-  }
-
-  layer(ac, [wave, from, to, wait, long, loud], vol, pitch) {
-    const t = ac.currentTime + wait,
-      gain = ac.createGain();
-    let src, tone;
-    if (wave === 'noise') {
-      src = ac.createBufferSource();
-      src.buffer = this.noise ||= hiss(ac);
-      const band = ac.createBiquadFilter();
-      band.type = 'bandpass';
-      band.Q.value = 1.2;
-      tone = band.frequency;
-      src.connect(band);
-      band.connect(gain);
-    } else {
-      src = ac.createOscillator();
-      src.type = wave;
-      tone = src.frequency;
-      src.connect(gain);
-    }
-    tone.setValueAtTime(from * pitch, t);
-    tone.exponentialRampToValueAtTime(to * pitch, t + long);
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(loud * vol, t + 0.003);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + long);
-    gain.connect(this.audio.master || ac.destination);
-    src.start(t);
-    src.stop(t + long + 0.01);
   }
 }
 
+// One layer of a cue (as in HIT_CUES), into `out`.
+export function playLayer(ac, [wave, from, to, wait, long, loud, rise = 0.003], vol, pitch, out) {
+  const t = ac.currentTime + wait,
+    gain = ac.createGain();
+  let src, tone;
+  if (wave === 'noise') {
+    src = ac.createBufferSource();
+    src.buffer = hiss(ac);
+    const band = ac.createBiquadFilter();
+    band.type = 'bandpass';
+    band.Q.value = 1.2;
+    tone = band.frequency;
+    src.connect(band);
+    band.connect(gain);
+  } else {
+    src = ac.createOscillator();
+    src.type = wave;
+    tone = src.frequency;
+    src.connect(gain);
+  }
+  tone.setValueAtTime(from * pitch, t);
+  tone.exponentialRampToValueAtTime(to * pitch, t + long);
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.linearRampToValueAtTime(loud * vol, t + rise);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + long);
+  gain.connect(out);
+  src.start(t);
+  src.stop(t + long + 0.01);
+}
+
+// (long enough for the longest layer, and the same one every time)
+const hisses = new WeakMap();
 function hiss(ac) {
-  const n = Math.ceil(ac.sampleRate * 0.12),
+  if (hisses.has(ac)) return hisses.get(ac);
+  const n = Math.ceil(ac.sampleRate * 0.35),
     buf = ac.createBuffer(1, n, ac.sampleRate),
     d = buf.getChannelData(0);
   for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  hisses.set(ac, buf);
   return buf;
 }
