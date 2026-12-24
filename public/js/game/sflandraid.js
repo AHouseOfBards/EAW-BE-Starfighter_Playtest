@@ -63,8 +63,8 @@ export const RAID = {
   // The same for a raid on a city (sflandcity.js), where they are other than on open ground
   city: {
     attackers: {
-      base: { REBELLION: { EMPIRE: 38, ZANN: 29 }, EMPIRE: { REBELLION: 28, ZANN: 17 }, ZANN: { REBELLION: 37, EMPIRE: 26 } },
-      1125571106: { NEWREPUBLIC: { EMPIRE: 52 }, EMPIRE: { NEWREPUBLIC: 38 } },
+      base: { REBELLION: { EMPIRE: 38, ZANN: 29 }, EMPIRE: { REBELLION: 28, ZANN: 17 }, ZANN: { REBELLION: 37, EMPIRE: 33 } },
+      1125571106: { NEWREPUBLIC: { EMPIRE: 52 }, EMPIRE: { NEWREPUBLIC: 42 } },
       1976399102: { CIS: { REPUBLIC: 42 }, REPUBLIC: { CIS: 26 } },
       2712013423: { REBELLION: { EMPIRE: 42, MANDALORIANS: 51 }, EMPIRE: { REBELLION: 34, MANDALORIANS: 53 }, MANDALORIANS: { REBELLION: 19, EMPIRE: 27 } },
       1770851727: { REBELLION: { EMPIRE: 26, ZANN: 18 }, EMPIRE: { REBELLION: 19, ZANN: 18 }, ZANN: { REBELLION: 24, EMPIRE: 29 } },
