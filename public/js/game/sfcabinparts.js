@@ -485,12 +485,14 @@ function inView(e, w, h) {
     };
   const low = first(h, v => at(0, v)[1] > -VIEW + 0.007 && at(w, v)[1] > -VIEW + 0.007),
     side = first(w, u => at(u, low)[0] > -VIEW * (16 / 9) + M + 0.004),
+    // (and on one of 21:9, where it lies further out)
+    wide = first(w, u => at(u, low)[0] > -VIEW * (43 / 18) + M + 0.004),
     top = first(h, v => at(side, v)[1] > -VIEW + M + 0.004 && at(0, v)[1] > -VIEW + M + 0.004);
   const mid = at(w / 2, h / 2),
     crown = at(w / 2, h);
   // (one that is not ahead of him, or all but out of sight, stays as it was)
-  if (e[14] > -0.2 || e[10] < 0.4 || Math.abs(mid[0]) > VIEW * 2.4 || crown[1] < -VIEW || crown[1] > 0.3) return { low: 0, side: 0, top: 0 };
-  return { low: low > h * 0.7 ? 0 : low * 100, side: side > w * 0.95 ? w * 80 : side * 100, top: Math.min(top, h * 0.92) * 100 };
+  if (e[14] > -0.2 || e[10] < 0.4 || Math.abs(mid[0]) > VIEW * 2.4 || crown[1] < -VIEW || crown[1] > 0.3) return { low: 0, side: 0, top: 0, wide: 0 };
+  return { low: low > h * 0.7 ? 0 : low * 100, side: side > w * 0.95 ? w * 80 : side * 100, top: Math.min(top, h * 0.92) * 100, wide: wide > w * 0.62 ? 0 : wide * 100 };
 }
 // What stands under the minimap in a cabin whose list has nothing for there: what is set once before the flight.
 const SPARE = [
@@ -502,7 +504,7 @@ const SPARE = [
 ];
 // A panel's rows laid out again so that nothing he must read lies under the minimap: his lights along the top, the bars down
 // the side by the screens, and in the corner under it what he only sets.
-function clear(rows, w, h, low, side, top, seed) {
+function clear(rows, w, h, low, side, top, wide, seed) {
   const cells = rows.flatMap(([share, l]) => l.map(c => ({ share, c }))),
     of = (...kinds) => cells.filter(({ c }) => kinds.includes(c[1])).map(({ c }) => c),
     signs = of('signs', 'studs'),
@@ -515,16 +517,18 @@ function clear(rows, w, h, low, side, top, seed) {
     corner = [1, 'rows', rest.length ? rest.map(({ share, c }) => [share, [c]]) : SPARE[seed % SPARE.length]],
     column = [...bars.map(c => [bars.length > 1 ? c[2].length : 2, [c]]), ...arms.map(c => [2, [[1, 'arms', c[2], { ...c[3], cols: 2 }]]])],
     lights = signs.flatMap(c => c[2]),
+    // (none of that half under it either)
+    beside = all => (wide > 0.5 ? [[wide, 'blank'], [all - wide, ...corner.slice(1)]] : [[all, ...corner.slice(1)]]),
     one = [];
   // (all of it is under the minimap but its top: there go the lights and the arms. What the bars say, the screen beside it says too)
   if (side > W * 0.7) {
     const strip = [];
     if (lights.length) strip.push([lights.length, signs[0][1], lights, lights.length]);
     for (const c of arms) strip.push([2, 'text', c[2]], [4, 'arms', '', { ...c[3], cols: 6 }]);
-    return [...(strip.length ? [[H - top, strip]] : []), [top - low, [corner]]];
+    return [...(strip.length ? [[H - top, strip]] : []), [top - low, beside(W)]];
   }
   if (lights.length) one.push([H - top, [[1, signs[0][1], lights, lights.length > 4 ? Math.ceil(lights.length / 2) : lights.length]]]);
-  one.push([(lights.length ? top : H) - low, column.length ? [[Math.max(side, 1), ...corner.slice(1)], [W - side, 'rows', column]] : [corner]]);
+  one.push([(lights.length ? top : H) - low, column.length ? [...(side - wide > W * 0.25 ? beside(side) : [[Math.max(side, 1), ...corner.slice(1)]]), [W - side, 'rows', column]] : beside(W)]);
   return one;
 }
 
@@ -544,7 +548,7 @@ export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, bo
   // (what the strip over the screens says is not said again on a panel ahead)
   const told = k.said && k.m.elements[14] < -0.2 ? unsaid(rows, k.said) : rows;
   if (told.length) rows = told;
-  if (see.side > w * 25) rows = clear(rows, w, h, low, see.side, see.top, k.seed);
+  if (see.side > w * 25) rows = clear(rows, w, h, low, see.side, see.top, see.wide, k.seed);
   if (body) k.at(0, 0, -body / 2 - 0.002, () => (shape ? shape(body) : k.box(w + 0.016, h + 0.016, body, s.shell, Math.min(0.007, body / 4))));
   const W = w * 100,
     H = h * 100,
@@ -562,7 +566,7 @@ export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, bo
       if (j) p.seam([[pad, top], [W - pad, top]], 0.05);
       cells.forEach((c, i) => {
         const cw = (c[0] / all) * (W - pad * 2);
-        if (i) p.seam([[x, top - 0.25], [x, top - rh + 0.25]], 0.05);
+        if (i && cells[i - 1][1] !== 'blank') p.seam([[x, top - 0.25], [x, top - rh + 0.25]], 0.05);
         if (c[1] === 'rows') part(c[2], x, top - rh, cw, rh);
         else KINDS[c[1]](p, s, x + 0.2, top - rh + 0.18, cw - 0.4, rh - 0.36, (px, py, fn) => put.push([px, py, fn]), ...c.slice(2));
         x += cw;
