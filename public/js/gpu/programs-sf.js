@@ -400,7 +400,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
   let up = normalize(vec3f(-d * steep * 1.2, 1.0 - 0.4 * steep));
   o.vWorld = at + (vec3f(-d.y, d.x, 0.0) * i.leaf.x + up * i.leaf.y) * size;
   o.vWorld += swayed(at.xy, i.leaf.y * size, i.leaf.z * 0.7 + at.x * 0.37, 4.0, 1.0);
-  o.vUp = clamp(i.leaf.y / 10.0, 0.0, 1.0); o.vUv = i.uv; o.vGround = i.ground;
+  o.vUp = clamp(i.leaf.y / 10.0, 0.0, 1.0); o.vUv = i.uv; o.vGround = vec4f(i.ground.rgb * (0.8 + 0.34 * fract(i.leaf.z * 43.7 + at.x * 0.31)), i.ground.a);
   o.pos = glDepth(P.proj * P.view * vec4f(o.vWorld, 1.0));
   return o;
 }
@@ -418,7 +418,7 @@ fn sunlit(wp: vec3f) -> f32 {
   let far = distance(P.cameraPosition, v.vWorld);
   var own = t.rgb * D.bright * min(dot(v.vGround.rgb, vec3f(0.299, 0.587, 0.114)), 0.62);
   own /= max(1.0, max(own.r, max(own.g, own.b)) / 0.52);
-  var c = mix(v.vGround.rgb, own, (0.3 + 0.55 * v.vUp) * (1.0 - 0.7 * smoothstep(400.0, 2400.0, far))) * (0.78 + mix(0.34, 0.2, smoothstep(400.0, 2400.0, far)) * v.vUp);
+  var c = mix(v.vGround.rgb, own, (0.3 + 0.55 * v.vUp) * (1.0 - 0.7 * smoothstep(400.0, 2400.0, far))) * mix(0.52 + 0.6 * v.vUp, 0.76 + 0.2 * v.vUp, smoothstep(300.0, 2000.0, far));
   let open = sunlit(v.vWorld) * 2.0 - 1.0;
   c *= ((P.ambient + P.fillColor * max(P.fillDir.z, 0.0)) * mix(0.8, 1.0, open) + P.sunColor * max(P.sunDir.z, 0.0) * open) * v.vGround.a;
   let haze = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);

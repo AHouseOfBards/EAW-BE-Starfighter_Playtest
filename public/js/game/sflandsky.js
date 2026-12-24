@@ -214,7 +214,9 @@ function hazeOf(rim, root, made) {
   const own = lighting.fogTint.value,
     sun = lighting.sunDir.value,
     c = new THREE.Color(...['r', 'g', 'b'].map(k => middle(rim.map(q => q[k])))),
-    share = clamp(0.55 + (lum(c.r, c.g, c.b) - lum(own.r, own.g, own.b)) * 1.5, 0.45, 0.85);
+    // (by night the map's own fog has nearly all its colour: the sky's picture is hardly more than black)
+    day = THREE.MathUtils.smoothstep(lum(c.r, c.g, c.b), 0.04, 0.2),
+    share = clamp(0.55 + (lum(c.r, c.g, c.b) - lum(own.r, own.g, own.b)) * 1.5, 0.45, 0.85) * (0.15 + 0.85 * day);
   let x = 0,
     y = 0;
   for (const q of rim) {
@@ -227,7 +229,7 @@ function hazeOf(rim, root, made) {
   // (what is far off is paler than the sky over it, and bluer)
   if (made) {
     const l = lum(own.r, own.g, own.b);
-    own.lerp(new THREE.Color(l * 0.98, l, l * 1.06), 0.35);
+    own.lerp(new THREE.Color(l * 0.98, l, l * 1.06), 0.35 * day);
   }
   if (!made) return;
   const hot = rim.sort((a, b) => b.r - b.b - a.r + a.b).slice(0, Math.max(1, rim.length >> 3)),

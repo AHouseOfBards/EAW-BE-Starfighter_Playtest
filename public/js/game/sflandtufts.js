@@ -105,7 +105,9 @@ export function cardsOf(geo) {
   if (oneWay(geo) < 0.9) return null;
   const P = geo.attributes.position.array,
     U = geo.attributes.uv?.array,
-    leaves = leavesOf(geo);
+    leaves = leavesOf(geo),
+    B = geo.boundingBox,
+    half = [0, 1].map(i => Math.max(1, (B.max.getComponent(i) - B.min.getComponent(i)) / 2));
   if (!U || leaves.some(l => l.length !== 4)) return null;
   const at = [],
     leaf = [],
@@ -119,14 +121,17 @@ export function cardsOf(geo) {
       x = (P[b * 3] - P[a * 3]) * way,
       y = (P[b * 3 + 1] - P[a * 3 + 1]) * way,
       long = Math.hypot(x, y) || 1,
-      twist = Math.sin((k + 1) * TURN) * 0.7;
+      twist = Math.sin((k + 1) * TURN) * 0.7,
+      // (a clump is lower toward its edges, which are else a box's, and no two cards are as tall)
+      out = Math.hypot(...half.map((h, i) => (mid[i] - (B.max.getComponent(i) + B.min.getComponent(i)) / 2) / h)),
+      size = (1 - 0.55 * Math.min(1, Math.max(0, (out - 0.45) / 0.6))) * (0.82 + 0.26 * Math.abs(Math.sin((k + 1) * 12.9898)));
     for (const i of [a, b, c, d]) {
       const dx = P[i * 3] - mid[0],
         dy = P[i * 3 + 1] - mid[1],
         dz = P[i * 3 + 2] - mid[2],
         along = (dx * x + dy * y) / long;
       at.push(...mid);
-      leaf.push(along, i === a || i === b ? 0 : Math.hypot(dz, dx - (along * x) / long, dy - (along * y) / long), twist);
+      leaf.push(along * size, i === a || i === b ? 0 : Math.hypot(dz, dx - (along * x) / long, dy - (along * y) / long) * size, twist);
       uv.push(U[i * 2], U[i * 2 + 1]);
     }
     // (its corners in turn: foot, foot, and over each the head on its side)
@@ -162,7 +167,9 @@ const VERT = `
     vec3 up = normalize(vec3(-d * steep * 1.2, 1.0 - 0.4 * steep));
     vWorld = at + (vec3(-d.y, d.x, 0.0) * leaf.x + up * leaf.y) * size;
     vWorld += swayed(at.xy, leaf.y * size, leaf.z * 0.7 + at.x * 0.37, 4.0, 1.0);
-    vUp = clamp(leaf.y / 10.0, 0.0, 1.0); vUv = uv; vGround = ground;
+    vUp = clamp(leaf.y / 10.0, 0.0, 1.0); vUv = uv;
+    // (no two cards of one light)
+    vGround = vec4(ground.rgb * (0.8 + 0.34 * fract(leaf.z * 43.7 + at.x * 0.31)), ground.a);
     gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
   }`;
 const FRAG = `
@@ -186,7 +193,7 @@ const FRAG = `
     vec3 own = t.rgb * bright * min(dot(vGround.rgb, vec3(0.299, 0.587, 0.114)), 0.62);
     // (white petals no brighter than the rest of the day)
     own /= max(1.0, max(own.r, max(own.g, own.b)) / 0.52);
-    vec3 c = mix(vGround.rgb, own, (0.3 + 0.55 * vUp) * (1.0 - 0.7 * smoothstep(400.0, 2400.0, far))) * (0.78 + mix(0.34, 0.2, smoothstep(400.0, 2400.0, far)) * vUp);
+    vec3 c = mix(vGround.rgb, own, (0.3 + 0.55 * vUp) * (1.0 - 0.7 * smoothstep(400.0, 2400.0, far))) * mix(0.52 + 0.6 * vUp, 0.76 + 0.2 * vUp, smoothstep(300.0, 2000.0, far));
     float open = sunlit(vWorld) * 2.0 - 1.0;
     c *= ((ambient + fillColor * max(fillDir.z, 0.0)) * mix(0.8, 1.0, open) + sunColor * max(sunDir.z, 0.0) * open) * vGround.a;
     float haze = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
@@ -306,9 +313,16 @@ export async function groundUnder(land) {
         return (c || [0.4, 0.38, 0.32]).map((v, k) => v * (L?.diffuse?.[k] ?? 1));
       })
     );
+  // (of the kinds of ground round about, as those run into each other: grass of one square's colour lay in grey patches on
+  // green)
   const at = (x, y) => {
-    const c = land.grid.cellAt(x, y);
-    return [...colour[t.layerIndex[c]], Math.min(1, t.shade[c] / 254)];
+    const out = [0, 0, 0, Math.min(1, t.shade[land.grid.cellAt(x, y)] / 254)];
+    for (let a = 0; a < 9; a++) {
+      const r = a ? 75 : 0,
+        c = colour[t.layerIndex[land.grid.cellAt(x + r * Math.cos(a * 0.785), y + r * Math.sin(a * 0.785))]];
+      for (let k = 0; k < 3; k++) out[k] += c[k] / 9;
+    }
+    return out;
   };
   // (all of it in one colour)
   at.mean = [0, 1, 2].map(k => t.layerIndex.reduce((s, i) => s + (colour[i]?.[k] ?? 0.4), 0) / Math.max(1, t.layerIndex.length));
