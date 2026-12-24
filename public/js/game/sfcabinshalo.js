@@ -645,3 +645,105 @@ export function longsword(k) {
     });
   });
 }
+
+// ---------------------------------------------------------------- the Banshee
+
+// One rider, lying down, shut in a shell like a beetle's wing case. No seat, no floor, no stick: a cradle takes his chest,
+// two grips stand under the shell's edge where his hands fall, and everything he has to know is in the curve ahead of his eyes.
+export function banshee(k) {
+  const s = materials({ shell: 0x4a2f78, frame: 0x6a4aa0, tub: 0x2a1c46, trim: 0x8f6ad0, hull: 0x5b3f94, mark: 0x35235c, leather: 0x231a38, roll: 0x1a1230, face: '#150e26', ink: '#cdb6ff', gloss: 0.2, gun: 0x4d4668, steel: 0x9f94c8, lit: { on: 0xc98aff, good: 0x7affd8, cool: 0x58c8ff, bad: 0xff4a78 }, glyphs: true }),
+    plain = { ...s, glyphs: false },
+    violet = 0xb070ff,
+    skinM = paint(0x3d2866, 0.34),
+    rim = bare(0x7a62b4, 0.2),
+    m = (e, p) => [e * p[0], p[1], p[2]],
+    n = 28;
+  const R = shell(k, [[-1.02, 0.52, 0.43, -0.4, 2.7], [-0.78, 0.62, 0.52, -0.5, 2.5], [-0.42, 0.7, 0.58, -0.58, 2.4], [0.02, 0.72, 0.58, -0.62, 2.4], [0.4, 0.6, 0.48, -0.55, 2.3]], skinM, { n, glass: (j, i) => j < 2 && ((i >= 1 && i <= 3) || (i >= n / 2 - 4 && i <= n / 2 - 2)) });
+  // the mouth of the shell: a thick lip, and light laid in the groove behind it
+  limb(k, [...R[0], R[0][0]], Array(n + 1).fill(0.022), rim, { flat: 1.5, seg: 10, steps: 1, close: false, to: [0, 0, 0.4] });
+  const lit = R[0].slice(0, n / 2).map(([x, y]) => [x * 0.985, 0.015 + (y - 0.015) * 0.985, -0.985]);
+  strip(k, lit.slice().reverse(), 0.007, violet, { level: 1.2 });
+  k.both(e => {
+    const g = (j, q) => R[j][e > 0 ? q : n / 2 - 1 - q];
+    // the ribs of the wing case: they run back from the mouth and meet behind his head
+    limb(k, [g(0, 0), g(1, 0), g(2, 0), g(3, 0), g(4, 0)].map(p => [p[0] * 0.985, p[1], p[2]]), [0.03, 0.034, 0.038, 0.036, 0.02], s.frame, { flat: 0.9, seg: 10 });
+    limb(k, [g(0, 4), g(1, 4), g(2, 4), g(3, 4), g(4, 4)].map(p => [p[0] * 0.985, p[1] * 0.985, p[2]]), [0.018, 0.022, 0.028, 0.028, 0.016], s.frame, { flat: 0.9, seg: 10 });
+    limb(k, [g(1, 1), lerp(g(1, 2), g(1, 3), 0.5), g(1, 4)].map(p => [p[0] * 0.99, p[1] * 0.99, p[2]]), [0.014, 0.0095, 0.014], rim, { flat: 1.4, seg: 10 });
+    // veins of light under the skin, from the core behind him to the mouth
+    for (const q of [6, 8]) strip(k, (e > 0 ? [0, 1, 2, 3] : [3, 2, 1, 0]).map(j => g(j, q === 6 ? 5 : 6)).map(p => [p[0] * 0.988, p[1] * 0.985, p[2]]), 0.005, violet, { level: 0.8 });
+    // plates let into the wall, long ones, each lapped over the one behind it as a beetle's are, a light under each lip
+    const on = (t, q, f) => { const j = Math.min(3, Math.floor(t)), p = lerp(R[j][e > 0 ? (q + n) % n : (n / 2 - 1 - q + n) % n], R[j + 1][e > 0 ? (q + n) % n : (n / 2 - 1 - q + n) % n], t - j); return [p[0] * f, p[1] * f, p[2]]; };
+    [[-1, 0.075, 0], [-2, 0.085, 0.3], [-3, 0.09, 0.1], [2, 0.05, 1.9]].forEach(([q, w, d], c) => {
+      for (let i = 2; i >= 0; i--) {
+        const t = 0.35 + d + i * 0.95;
+        if (t > 3.2) continue;
+        limb(k, [on(t, q, 0.955), on(t + 0.3, q, 0.965), on(t + 0.75, q, 0.98), on(Math.min(3.9, t + 1.2), q, 0.995)], [0.02, w, w * 0.95, w * 0.5], (i + c) % 2 ? s.shell : s.frame, { seg: 13, steps: 5, flat: 0.26 });
+        if (c < 3) {
+          const [a, b] = [on(t + 0.16, q, 0.925), on(t + 0.42, q, 0.925)];
+          strip(k, e > 0 ? [a, b] : [b, a], 0.0065, c === 1 ? 0x58c8ff : violet, { name: ['power', 'shield', 'panel'][c], level: 1 });
+        }
+      }
+    });
+    // ---- a grip each side on its stalk; they work with his wrists
+    limb(k, [[0.62, -0.42, -0.5], [0.52, -0.45, -0.42], [0.42, -0.43, -0.38], [0.355, -0.385, -0.37]].map(p => m(e, p)), [0.07, 0.045, 0.034, 0.03], s.frame, { seg: 12 });
+  });
+  // the wing case's two halves meet over his back, plate behind plate
+  for (const i of [-1, 0, 1]) for (const [a, b, u] of [[-0.62, -0.1, 0.545], [-0.18, 0.36, 0.55]]) limb(k, [[i * 0.17, u - Math.abs(i) * 0.02, a], [i * 0.18, u + 0.014 - Math.abs(i) * 0.02, lerp([a], [b], 0.4)[0]], [i * 0.165, u - 0.02 - Math.abs(i) * 0.015, b]], [0.02, 0.082, 0.03], (i + (a < -0.5)) % 2 ? s.shell : s.frame, { seg: 13, flat: 0.22, to: [0, -0.5, 0] });
+  const hand = e => {
+    k.at(e * 0.345, -0.365, -0.37, 0, 0, e * 0.35, () => {
+      limb(k, [[0, -0.02, 0], [0, 0.03, -0.004], [0, 0.085, 0.004], [0, 0.125, 0.022]], [0.02, 0.0235, 0.0215, 0.014], s.leather, { seg: 14, flat: 1.25 });
+      for (let i = 0; i < 4; i++) k.at(0, 0.012 + i * 0.02, 0, HALF, 0, 0, () => k.at(0, 0, 0, HALF, 0, 0, () => k.torus(0.0245, 0.0026, rim, { seg: 18, tube: 6 })));
+      k.at(0, 0.118, 0.034, -0.7, 0, 0, () => k.lamp(0.013, 0.013, 0.004, e > 0 ? s.lit.bad : 0x7affd8, e > 0 ? 'panel' : 'boost', { round: true, level: 1.1, body: rim }));
+      // the guard over the knuckles
+      limb(k, [[0, -0.03, -0.012], [0, 0.0, -0.055], [0, 0.07, -0.066], [0, 0.13, -0.03]], [0.013, 0.015, 0.014, 0.01], s.shell, { seg: 10, flat: 0.5, to: [0, 0.05, 0] });
+    });
+  };
+  k.mover('stick', [0.38, -0.45, -0.37], () => hand(1));
+  k.mover('throttle', [-0.38, -0.45, -0.37], () => hand(-1));
+  // ---- the cradle: chin, breast and arms, hide over a shaped frame, and the clasp at the small of his back
+  k.at(0, -0.33, -0.08, 0.16, 0, 0, () => {
+    k.pad(0.34, 0.1, 0.42, s.leather, 0.7);
+    k.both(e => k.at(e * 0.2, 0.03, -0.02, 0, 0, e * 0.6, () => k.pad(0.12, 0.09, 0.4, s.leather, 0.7)));
+    k.at(0, 0.035, -0.235, 0.5, 0, 0, () => k.pad(0.18, 0.07, 0.1, s.leather, 0.8));
+    k.at(0, -0.07, 0, () => k.box(0.44, 0.05, 0.46, s.frame, 0.018));
+    k.at(0, 0.052, 0.05, () => k.box(0.03, 0.012, 0.3, rim, 0.004));
+  });
+  for (const e of [1, -1]) limb(k, [[0.12, -0.42, -0.02], [0.3, -0.5, 0], [0.52, -0.46, 0.02], [0.66, -0.34, 0.02]].map(p => m(e, p)), [0.04, 0.036, 0.04, 0.06], s.frame, { seg: 12 });
+  // ---- the brow of light: the three screens hang in one crescent, its horns turned up to the mouth of the shell
+  const sill = [[0.46, -0.155, -0.98], [0.62, -0.13, -0.5], [0.7, -0.12, 0.1]];
+  deck(k, s, sill, { line: [[0, -0.079], [0.1, -0.0775], [0.2, -0.0725], [0.27, -0.0745]], thick: 0.05, tall: 0.016, m: s.shell, roll: rim, r: 0.0078 });
+  dashFace(k, s, { w: 0.33, y: -0.08, low: -0.33, row: [[3, 'studs', [['A', 'good', 'power'], ['B', 'cool', 'alt'], ['C', 'on', 'panel']]], [2, 'readout', '', 'on', 7], [3, 'studs', [['D', 'good', 'comms'], ['E', 'on', 'panel'], ['F', 'bad', 'fire']]]], rowY: -0.271, rowW: 0.38 });
+  screens(k, s, [[-0.163, -0.1625, -0.538, 0.13, 0], [0, -0.1625, -0.547, 0, 1], [0.163, -0.1625, -0.538, -0.13, 2]], { bolts: false, m: s.dark });
+  casting(k, s, [[-0.06, -0.272], [0.06, -0.272], [0.18, -0.252], [0.27, -0.232], [0.33, -0.18], [0.35, -0.105], [0.335, -0.07], [0.3, -0.092], [0.255, -0.0865], [-0.255, -0.0865], [-0.3, -0.092], [-0.335, -0.07], [-0.35, -0.105], [-0.33, -0.18], [-0.27, -0.232], [-0.18, -0.252]], { m: s.shell, deep: 0.05 });
+  caution(k, plain, [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']], { y: -0.0835, z: -0.4855, w: 0.05, step: 0.054, m: s.dark });
+  sight(k, s, { round: true, x: -0.292, m: s.frame, trim: rim });
+  // what would be panels elsewhere are two petals at the crescent's ends
+  k.both(e => k.at(e * 0.376, -0.176, -0.462, -0.12, -e * 0.66, 0, () => {
+    k.at(0, 0, -0.016, HALF, 0, 0, () => k.lathe([[0.108, -0.03], [0.112, 0], [0.105, 0.014], [0.092, 0.017], [0.086, 0.01], [0.084, -0.004]], s.frame, { seg: 34, sharp: 0.4 }));
+    board(k, s, 0.12, 0.125, e < 0 ? [
+      [3.4, [[1, 'bars', [['shield', 'cool', 'S'], ['hullLeft', 'good', 'H'], ['thrust', 'on', 'D'], ['heatNow', 'bad', 'G']]]]],
+      [2, [[1, 'signs', [['A', 'cool', 'shield'], ['B', 'bad', 'shieldLow'], ['C', 'cool', 'ion']], 3]]]
+    ] : [
+      [3, [[1, 'arms', '', { cols: 3, round: true, color: 'good' }]]],
+      [2, [[1, 'signs', [['A', 'bad', 'hull'], ['B', 'bad', 'fire'], ['C', 'good', 'power']], 3]]]
+    ], { screws: false, dots: 28, rim: s.dark });
+  }));
+  // ---- behind: where the shell's two halves close, and the core that lifts it
+  k.at(0, 0.0, 0.395, () => {
+    k.at(0, 0, 0, -HALF, 0, 0, () => k.lathe([[0.17, -0.02], [0.165, 0.012], [0.13, 0.03], [0.1, 0.022], [0.09, 0.0]], s.frame, { seg: 32, sharp: 0.4 }));
+    k.at(0, 0, 0.0, 0, Math.PI, 0, () => k.lamp(0.17, 0.17, 0.01, violet, 'power', { round: true, level: 0.7 }));
+    for (let i = 0; i < 6; i++) limb(k, [[Math.cos(i * 1.047 + 0.52) * 0.15, Math.sin(i * 1.047 + 0.52) * 0.15, -0.01], [Math.cos(i * 1.047 + 0.52) * 0.3, Math.sin(i * 1.047 + 0.52) * 0.26, -0.015], [Math.cos(i * 1.047 + 0.52) * 0.5, Math.sin(i * 1.047 + 0.52) * 0.42, -0.05]], [0.026, 0.018, 0.024], s.frame, { seg: 9 });
+  });
+  // ---- outside: the beak below, a gun each side of it, and the wings, swept down to their pods
+  k.outer(() => {
+    const f = [[-0.56, -0.24, -0.5], [-0.42, -0.24, -1.05], [0.42, -0.24, -1.05], [0.56, -0.24, -0.5]],
+      o = [[-0.75, -0.6, -0.5], [-0.5, -0.56, -1.9], [0.5, -0.56, -1.9], [0.75, -0.6, -0.5]];
+    skin(k, f, o, s.hull, [0, -2, 0], { cell: 0.2 });
+    k.both(e => {
+      limb(k, [[0.42, -0.75, -0.9], [0.46, -0.78, -2.2], [0.44, -0.86, -3.6]].map(p => m(e, p)), [0.14, 0.12, 0.05], s.hull, { seg: 12 });
+      pod(k, e * 0.44, -0.84, -4.2, [[0.02, 0], [0.04, 0.02], [0.05, 0.6], [0.05, 1.4]], s.gun, 12);
+      limb(k, [[1.2, -0.3, 0.2], [1.9, -0.1, 0.0], [3.2, -0.35, -0.5], [4.3, -0.95, -1.3]].map(p => m(e, p)), [0.4, 0.32, 0.24, 0.12], s.hull, { seg: 12, flat: 0.3, to: [0, 9, 0] });
+      limb(k, [[4.2, -0.9, -0.2], [4.35, -1.0, -1.3], [4.3, -1.05, -2.4]].map(p => m(e, p)), [0.1, 0.17, 0.05], s.mark, { seg: 12 });
+    });
+  });
+}
