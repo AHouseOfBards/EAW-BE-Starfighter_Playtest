@@ -142,7 +142,7 @@ export function undergrowth(land, share = 1, { flowers = new Set(), snow = () =>
     // (no part of its foot over the ground; one that would have to go in deep for that is left out)
     if (foot?.at.length) {
       const down = fitOf(land, o.shape, m).gap + 0.2;
-      if (down > Math.max(1.5, 0.3 * foot.tall * s)) return;
+      if (down > Math.max(1.5, (foot.apart ? 0.5 : 0.3) * foot.tall * s)) return;
       if (down > 0) m[14] -= down;
     }
     out.push({ type: o.type, file: o.file, x, y, z: m[14], scale: s, m, more: true });

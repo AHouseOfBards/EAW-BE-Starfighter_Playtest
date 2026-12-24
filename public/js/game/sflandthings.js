@@ -5,7 +5,7 @@
 import { meshHitNormal, landSolidOf } from './collmesh.js';
 import { SRC_CELL, landModelOf, noise } from './sfland.js';
 import { sowBeyond } from './sflandbeyond.js';
-import { crowdedBy, fitOf, footBox, footOf, lean, lieOf } from './sflandseat.js';
+import { crowdedBy, fitOf, footBox, footOf, layStones, lean, lieOf } from './sflandseat.js';
 import { isLine, isTower, isWild, onWalls, towersOf } from './sflandcity.js';
 
 const DEG = Math.PI / 180;
@@ -245,6 +245,7 @@ const HANG = 0.8;
 // Sets `o`, a thing of the map's whose shape is `shape`, to the ground: false where nothing would make it fit.
 function seat(land, o, shape) {
   if (!shape || !footOf(shape).at.length) return true;
+  if (ROCK.test(o.name) && !PLANT.test(o.name) && !/crystal/i.test(o.name)) layStones(shape);
   const tall = footOf(shape).tall * o.scale,
     wide = footOf(shape).wide * o.scale * (o.long || 1),
     grows = PLANT.test(o.name) || ROCK.test(o.name);
