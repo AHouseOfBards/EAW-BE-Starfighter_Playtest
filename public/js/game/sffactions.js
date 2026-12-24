@@ -1141,10 +1141,12 @@ export const SF_FACTIONS = {
           { key: 'Slave_I', kind: 'hero', name: 'Slave I', role: 'Hero', desc: "Jango Fett's armored gunship with seismic charges and 12 concussion missiles.", bp: HERO_FREIGHTER_BP_COST, hero: true }
         ],
         crafts: {
-          Vulture_Droid_Squadron: { arch: 'light' },
+          // (the droids hit a little harder than the usual 3.9 and 3.75: this Republic's V-19 and Z-95 are drawn smaller than
+          // Fall of the Republic's, so fewer shots land on them)
+          Vulture_Droid_Squadron: { arch: 'light', tweak: { laserDmg: 4.35 } },
           // (its one gun fires two bolts at a time, as every other craft's linked guns do: sfguns.js)
           Umbaran_Fighter_Squadron: { arch: 'multirole', missiles: 6, tweak: { twinGun: /^MUZZLEB_/ } },
-          Tri_Droid_Squadron: { arch: 'interceptor' },
+          Tri_Droid_Squadron: { arch: 'interceptor', tweak: { laserDmg: 4.2 } },
           P38_Squadron: { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0, sfHull: 56, sfShield: 42, sfShieldRegen: 4, laserDmg: 4.24 } },
           Hyena_Bomber_Squadron: { arch: 'bomber', profile: 'tiebomber', size: 4 },
           CIS_Bomber_Squadron: { arch: 'bomber', profile: 'tiebomber', size: 4 },
