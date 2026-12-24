@@ -18,6 +18,9 @@ const KINDS = {
   // (a side's own field walls: `barrier` is the Empire's and its like, `rampart` the Rebels')
   barrier: { files: ['EB_BASEWALL-MID.ALO'], long: 30, far: 1700 },
   rampart: { files: ['RB_BASEWALL-MID.ALO'], long: 30, far: 1700 },
+  // (what closes a line of them at each end, where a piece is open: a short one, facing out)
+  barrierEnd: { files: ['EB_BASEWALL-MID.ALO'], size: [18, 8, 16.5], far: 1700 },
+  rampartEnd: { files: ['RB_BASEWALL-MID.ALO'], size: [18, 8, 16.5], far: 1700 },
   statue: { files: ['W_UrbanObiStatue.ALO', 'W_UrbanPalpStatue.ALO', 'W_UrbanOddStatue.ALO'], up: 44, far: 3000 },
   paving: { files: ['W_UrbanSquare_D.ALO', 'W_UrbanSquare_B.ALO', 'W_UrbanSquare_C.ALO'], size: [120, 120, 1], far: 3400, shade: 0.74 },
   // (the floor of a square, laid in a pattern of its own)
@@ -120,6 +123,19 @@ function placesOf(land, busy, army, wall) {
     out.push({ kind, n: Math.floor(u * (KINDS[kind]?.files || army).length), x, y, turn, up });
     return true;
   };
+  // A line of field wall, its pieces at `at` ([x, y, turn] each), closed at both its ends.
+  const walled = (at, room) => {
+    const up = at.filter(([x, y, turn]) => add(wall, 0, x, y, turn, room));
+    if (up.length < at.length || !at.length) return;
+    [
+      [at[0], at.length > 1 ? at[1] : null, -1],
+      [at.at(-1), at.length > 1 ? at.at(-2) : null, 1]
+    ].forEach(([[x, y, turn], next, side]) => {
+      const a = (turn * Math.PI) / 180,
+        s = next ? Math.sign((x - next[0]) * -Math.sin(a) + (y - next[1]) * Math.cos(a)) : side;
+      out.push({ kind: wall + 'End', n: 0, x: x - Math.sin(a) * s * 17.5, y: y + Math.cos(a) * s * 17.5, turn: turn + 90 * s });
+    });
+  };
   // `m` pieces of goods about (x, y), some alone and some close together.
   const stack = (x, y, m, u) => {
     for (let k = 0; k < m; k++) {
@@ -156,7 +172,7 @@ function placesOf(land, busy, army, wall) {
     for (let k = 0; k < n; k++) {
       const d = (k - (n - 1) / 2) * 40,
         e = k % 2 ? 26 : 0;
-      add(wall, 0, up ? x + d : x + e, up ? y + e : y + d, (up ? 90 : 0) + (u(k) - 0.5) * 12, 14);
+      walled([[up ? x + d : x + e, up ? y + e : y + d, (up ? 90 : 0) + (u(k) - 0.5) * 12]], 14);
     }
   };
   // What a square has about its target: field walls in short arcs round it, open towards the streets that lead to it; lamps
@@ -186,7 +202,7 @@ function placesOf(land, busy, army, wall) {
         if (!onTarget(at[0], at[1], 26) && free(at[0], at[1], 12)) arc.push(at);
       }
       // (what a building's own walls leave of it is no wall)
-      if (arc.length === m) for (const [px, py, b] of arc) add(wall, 0, px, py, (b * 180) / Math.PI, 12);
+      if (arc.length === m) walled(arc.map(([px, py, b]) => [px, py, (b * 180) / Math.PI]), 12);
     }
     // The floor: the square is four tiles by four, the quarters' at the corners.
     const n4 = 4,
@@ -230,7 +246,8 @@ function placesOf(land, busy, army, wall) {
         const mid = at + l / n / 2,
           hxy = [ax + cx * mid, ay + cy * mid];
         if (!e || Math.abs(mid - l / 2) < 40) continue;
-        // (nor where the shield comes down)
+        // (nor where the shield comes down, nor by what stands in its corners)
+        if (main && Math.min(mid, l - mid) < 90) continue;
         if (main && Math.hypot(hxy[0] - x, hxy[1] - y) < land.dome.r + 46) continue;
         const each = (m, step, f) => {
           for (let c = 0; c < m; c++) f((c - (m - 1) / 2) * step, u(400 + side * 40 + k * 7 + c));
@@ -395,10 +412,8 @@ function placesOf(land, busy, army, wall) {
     // a bunker, walled in on two sides
     bunker(x, y, sx, sy, v) {
       if (!add('bunker', 0, x, y, sx > 0 ? 180 : 0, 36)) return;
-      for (let k = -1; k < 2; k++) {
-        add(wall, 0, x - sx * 58, y + k * 31, sx > 0 ? 180 : 0, 12);
-        if (k) add(wall, 0, x + k * 17, y - sy * 58, sy > 0 ? 270 : 90, 12);
-      }
+      walled([-31, 0, 31].map(d => [x - sx * 58, y + d, sx > 0 ? 180 : 0]), 12);
+      walled([-16, 16].map(d => [x + d, y - sy * 58, sy > 0 ? 270 : 90]), 12);
       stack(x + sx * 48, y + sy * 44, 3, k => v(10 + k));
     },
     // supplies under way, heaped in the open
@@ -495,6 +510,7 @@ export async function dressStreets(land, busy = [], army = []) {
   }
   const list = [],
     fires = [],
+    feet = [],
     under = [];
   for (const o of placesOf(land, busy, army, wall)) {
     if (o.kind === 'army') {
@@ -517,7 +533,7 @@ export async function dressStreets(land, busy = [], army = []) {
       size = K.size && [0, 1, 2].map(a => ((a < 2 && o.wide ? o.wide[a] : (o.k || 1)) * K.size[a]) / (b.max.getComponent(a) - b.min.getComponent(a))),
       k = o.k || 1,
       scale = size ? size[2] : (k * (K.up ? K.up / (b.max.z - b.min.z) : K.long / Math.max(b.max.x - b.min.x, b.max.y - b.min.y))),
-      z = land.heightAt(o.x, o.y) - b.min.z * scale + (o.up || 0) + (o.kind === 'landed' ? KINDS.pad.size[2] : o.kind === 'wreck' ? -1.2 : K.size ? -0.4 : 0),
+      z = land.heightAt(o.x, o.y) - b.min.z * scale + (o.up || 0) + (o.kind === 'landed' ? KINDS.pad.size[2] : o.kind === 'wreck' || o.kind.startsWith(wall) ? -1.2 : K.size ? -0.4 : 0),
       t = { type: { name: 'Street_' + o.kind, far: K.far }, file, x: o.x, y: o.y, z, rot: [0, 0, o.turn], scale, size, colour: PLAIN };
     if (K.tint) {
       const l = K.tint * (0.6 + 0.6 * pick(o.x, o.y, 500)),
@@ -530,18 +546,40 @@ export async function dressStreets(land, busy = [], army = []) {
     t.m = placed(t).m;
     list.push(t);
     // (what stands on a quarter turn already: placed)
-    // (a field wall is long and thin: its patch comes out from under it on both sides)
-    const out = o.kind === wall ? 12 : 0;
-    if (!FLAT.test(o.kind)) under.push([o.x, o.y, z + b.min.z * scale, o.turn, (b.max.y - b.min.y) * (size ? size[1] : scale) + out, (b.max.x - b.min.x) * (size ? size[0] : scale) + out]);
+    if (!FLAT.test(o.kind)) {
+      const at = [o.x, o.y, z + b.min.z * scale, o.turn, (b.max.y - b.min.y) * (size ? size[1] : scale), (b.max.x - b.min.x) * (size ? size[0] : scale)];
+      // (a wall's is darkest where it meets the ground; a tree's in its bed is hardly there)
+      if (o.kind.startsWith(wall)) feet.push(stripOf(o.x, o.y, land.heightAt(o.x, o.y), ...at.slice(3), 9, 1));
+      else if (o.kind === 'cypress') feet.push(stripOf(o.x, o.y, land.heightAt(o.x, o.y) + o.up + 0.6, ...at.slice(3), 6, 0.45));
+      else under.push(at);
+    }
     if (o.kind === 'wreck') fires.push({ x: o.x, y: o.y, z: land.heightAt(o.x, o.y) + 3, heading: 0.7, size: 5 + 2 * pick(o.x, o.y, 502), p: pick(o.x, o.y, 503) });
   }
-  return { list, fires, under: patches(under, feetOf(land)) };
+  return { list, fires, under: patches(under, [...feet, ...feetOf(land)]) };
 }
 
 // The same about the feet of what is built, the raid's buildings and the city's: the sun's shadows start a little way off
 // from what throws them, and a building looked to hang over the street. Pieces of ground, `{ x, y, pos, k, idx }`: `k` how
 // dark each point is, from 0 to 1.
 const FOOT = { cell: 5, wide: 17, up: 7, city: 16 };
+// (four lines by four, dark inside: the strips along the sides and the corners, each corner's fold running outward)
+const RIM = [0, 1, 2].flatMap(j => [0, 1, 2].flatMap(i => {
+  const a = j * 4 + i;
+  return i === 1 && j === 1 ? [] : i === j ? [a, a + 1, a + 5, a, a + 5, a + 4] : [a, a + 1, a + 4, a + 1, a + 5, a + 4];
+}));
+// The piece about something square, `along` by `across`, that is `turn` degrees round: `dark` at its foot, none `wide` off.
+function stripOf(x, y, z, turn, along, across, wide, dark) {
+  const c = Math.cos((turn * Math.PI) / 180),
+    s = Math.sin((turn * Math.PI) / 180),
+    piece = { x, y, pos: [], k: [], idx: [...RIM, 5, 6, 10, 5, 10, 9] };
+  for (let j = 0; j < 4; j++)
+    for (let i = 0; i < 4; i++) {
+      const [p, q] = [[i, along], [j, across]].map(([n, l]) => [-l / 2 - wide, -l / 2, l / 2, l / 2 + wide][n]);
+      piece.pos.push(x + c * p - s * q, y + s * p + c * q, z);
+      piece.k.push(i % 3 && j % 3 ? dark : 0);
+    }
+  return piece;
+}
 function feetOf(land) {
   const out = [],
     { cell: C, wide: W } = FOOT;
@@ -620,14 +658,11 @@ function feetOf(land) {
       },
       x = span(0),
       y = span(1),
-      piece = { x: t.x, y: t.y, pos: [], k: [], idx: [] };
+      piece = { x: t.x, y: t.y, pos: [], k: [], idx: RIM };
     for (let j = 0; j < 4; j++)
       for (let i = 0; i < 4; i++) {
         piece.pos.push(x[i], y[j], land.heightAt(x[i], y[j]));
         piece.k.push(i % 3 && j % 3 ? 1 : 0);
-        const a = j * 4 + i;
-        // (each corner's fold runs outward)
-        if (i < 3 && j < 3 && !(i === 1 && j === 1)) piece.idx.push(...(i === j ? [a, a + 1, a + 5, a, a + 5, a + 4] : [a, a + 1, a + 4, a + 1, a + 5, a + 4]));
       }
     out.push(piece);
   }
