@@ -924,7 +924,9 @@ export const SF_FACTIONS = {
         crafts: {
           Arc_170_Squadron: { arch: 'multirole' },
           Clone_Z95_Squadron: { arch: 'multirole', profile: 'z95' },
-          V19_Squadron: { arch: 'interceptor', profile: 'awing', tweak: { canTorp: false, torpMax: 0 } },
+          // (its shields come back slowly, as the base game's A-wing's do: at the usual rate it heals most of what it takes, and
+          // droids, which have none, lose two craft for each)
+          V19_Squadron: { arch: 'interceptor', profile: 'awing', tweak: { sfShieldRegen: 0.8, canTorp: false, torpMax: 0 } },
           Republic_VWing_Squadron: { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0, sfHull: 56, sfShield: 42, sfShieldRegen: 4, laserDmg: 4.24 } },
           BTLB_YWing_Squadron: { arch: 'bomber' },
           NTB_630_Squadron: { arch: 'heavyBomber' },
@@ -1137,7 +1139,8 @@ export const SF_FACTIONS = {
         ],
         crafts: {
           Vulture_Droid_Squadron: { arch: 'light' },
-          Umbaran_Fighter_Squadron: { arch: 'multirole', missiles: 6 },
+          // (its one gun fires two bolts at a time, as every other craft's linked guns do: sfguns.js)
+          Umbaran_Fighter_Squadron: { arch: 'multirole', missiles: 6, tweak: { twinGun: true } },
           Tri_Droid_Squadron: { arch: 'interceptor' },
           P38_Squadron: { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0, sfHull: 56, sfShield: 42, sfShieldRegen: 4, laserDmg: 4.24 } },
           Hyena_Bomber_Squadron: { arch: 'bomber', profile: 'tiebomber', size: 4 },

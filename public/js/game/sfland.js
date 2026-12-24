@@ -690,15 +690,16 @@ const AIR = {
   // Republic at War's have skies of their own, which stay, as does where their sun is. Umbara is dark, but a pilot must
   // tell what is near from what is far, and its spikes stand well off the base (`apart`). `glow`: how bright its glowing
   // plants light the ground about them (sflandglow.js).
-  '_LAND_PLANET_UMBARA_02.TED': { light: [0.42, 0.44, 0.66], fill: [0.13, 0.1, 0.18], ambient: [0.09, 0.09, 0.17], haze: [0.36, 0.34, 0.53], glow: 0.28, ground: { apart: 330 } },
+  '_LAND_PLANET_UMBARA_02.TED': { light: [0.42, 0.44, 0.66], fill: [0.13, 0.1, 0.18], ambient: [0.09, 0.09, 0.17], haze: [0.36, 0.34, 0.53], glow: 0.28, ground: { apart: 330, tile: 3200 } },
   // (its ground is one glaring turquoise, and brown mud no part of its city: `mute`, how much of its ground's colour goes,
   // `floor`, what lies under what is built)
   '_LAND_PLANET_CHRISTOPHSIS_02.TED': { mute: 0.45, ground: { floor: /christoph.*(tile|road)/i } },
   // (`not`: a time of day left out. In its clear snow the whole sky is white, and craft are lost against it. `calm`: its
-  // snow never stops falling, in long streaks out of a bright sky)
-  '_LAND_PLANET_RHEN_VAR_02.TED': { not: /Day_Snow/i, calm: true },
+  // snow never stops falling, in long streaks out of a bright sky. Its shadows are
+  // almost black, on snow)
+  '_LAND_PLANET_RHEN_VAR_02.TED': { not: /Day_Snow/i, calm: true, fill: [0.24, 0.31, 0.4], ambient: [0.25, 0.3, 0.38] },
   // (its night is one dark green)
-  '_LAND_PLANET_BOZ_PITY_02.TED': { not: /Night/i }
+  '_LAND_PLANET_BOZ_PITY_02.TED': { not: /Night/i, ground: { tile: 3200 } }
 };
 // (and some of their ground is painted black, or has no picture at all, or a black shade laid over it)
 function lit(terrain, mute = 0) {

@@ -518,6 +518,11 @@ export const gunMethods = ({ leadOf }) => ({
   },
 
   sfFireFighter(u, w, target, first) {
+    // (`twinGun` in a craft's row, sffactions.js: a craft with one gun point, whose guns would do half what its profile says)
+    if (this.starfighterMode && !w.twin) {
+      w.twin = true;
+      if (w.muzzles.length === 1 && playerPhysicsForShip(u.type).twinGun) w.muzzles = linkedMuzzles(w.muzzles);
+    }
     const isHardAiDual = this.fotgAI !== false && !this.isPossessed(u) && skillOf(this, u).dualFire;
     if ((this.isPossessed(u) || isHardAiDual) && w.muzzles.length >= 2 && first) {
       if (this.isPossessed(u) && (u.spawnProtectUntil || 0) > this.time) u.spawnProtectUntil = 0;

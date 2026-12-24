@@ -417,7 +417,8 @@ export async function layLandView(renderer, world) {
   if (water) root.add(water);
   const dress = new LandDress(renderer, world, land, root);
   await dress.ready();
-  const props = await propsOf(land);
+  // (`tile`: a map with many kinds of things, a few of each about, draws them in larger pieces)
+  const props = await propsOf(land, land.things.list, land.opts.tile || 1600);
   root.add(props);
   const glow = props.userData.lights?.length ? landGlow(land, props.userData.lights, land.opts.glow) : null;
   if (glow) root.add(glow);
