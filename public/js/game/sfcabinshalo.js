@@ -759,7 +759,9 @@ export function banshee(k) {
   k.both(e => k.at(e * 0.376, -0.176, -0.462, -0.12, -e * 0.66, 0, () => {
     k.at(0, 0, -0.016, HALF, 0, 0, () => k.lathe([[0.108, -0.03], [0.112, 0], [0.105, 0.014], [0.092, 0.017], [0.086, 0.01], [0.084, -0.004]], s.frame, { seg: 34, sharp: 0.4 }));
     k.at(0, 0, -0.016, HALF, 0, 0, () => k.lathe([[0.0855, -0.004], [0.066, -0.014], [0, -0.0145]], s.dark, { seg: 34, sharp: 0.2 }));
-    board(k, s, 0.12, 0.125, e < 0 ? [
+    // (small enough that its corners lie inside the petal's mouth from where the pilot sits)
+    k.at(0, 0, -0.0055, () => k.prism([[-0.057, -0.036], [-0.036, -0.06], [0.036, -0.06], [0.057, -0.036], [0.057, 0.036], [0.036, 0.06], [-0.036, 0.06], [-0.057, 0.036]].map(([x, y]) => [x * 1.17, y * 1.17]), 0.012, s.frame, 0.003));
+    board(k, s, 0.1, 0.106, e < 0 ? [
       [3.4, [[1, 'bars', [['shield', 'cool', 'S'], ['hullLeft', 'good', 'H'], ['thrust', 'on', 'D'], ['heatNow', 'bad', 'G']]]]],
       [2, [[1, 'signs', [['A', 'cool', 'shield'], ['B', 'bad', 'shieldLow'], ['C', 'cool', 'ion']], 3]]]
     ] : [

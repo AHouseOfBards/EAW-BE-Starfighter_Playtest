@@ -504,7 +504,7 @@ const SPARE = [
 ];
 // A panel's rows laid out again so that nothing he must read lies under the minimap: his lights along the top, the bars down
 // the side by the screens, and in the corner under it what he only sets.
-function clear(rows, w, h, low, side, top, wide, seed) {
+function clear(rows, w, h, low, side, top, wide, seed, pad = 0.35) {
   const cells = rows.flatMap(([share, l]) => l.map(c => ({ share, c }))),
     of = (...kinds) => cells.filter(({ c }) => kinds.includes(c[1])).map(({ c }) => c),
     signs = of('signs', 'studs'),
@@ -513,7 +513,7 @@ function clear(rows, w, h, low, side, top, wide, seed) {
     rest = cells.filter(({ c }) => !['signs', 'studs', 'bars', 'arms', 'blank'].includes(c[1]));
   if (!signs.length && !bars.length && !arms.length) return rows;
   const W = w * 100,
-    H = h * 100,
+    H = h * 100 - pad, // (from the edge its rows start at)
     corner = [1, 'rows', rest.length ? rest.map(({ share, c }) => [share, [c]]) : SPARE[seed % SPARE.length]],
     column = [...bars.map(c => [bars.length > 1 ? c[2].length : 2, [c]]), ...arms.map(c => [2, [[1, 'arms', c[2], { ...c[3], cols: 2 }]]])],
     lights = signs.flatMap(c => c[2]),
@@ -539,7 +539,7 @@ function clear(rows, w, h, low, side, top, wide, seed) {
 export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, body = 0, shape = null, screws = true } = {}) {
   let see = inView(k.m.elements, w, h);
   // (over the minimap there is room for one row of lights: a panel that sits too low for it is set higher)
-  const short = see.side > w * 70 && rows.some(r => r[1].some(c => c[1] === 'signs' || c[1] === 'arms')) ? 1.7 - (h * 100 - see.top) : 0;
+  const short = see.side > w * 70 && rows.some(r => r[1].some(c => c[1] === 'signs' || c[1] === 'arms')) ? 2 - (h * 100 - see.top) : 0;
   if (short > 0) {
     k.m.elements[13] += short / 100;
     see = inView(k.m.elements, w, h);
@@ -548,7 +548,7 @@ export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, bo
   // (what the strip over the screens says is not said again on a panel ahead)
   const told = k.said && k.m.elements[14] < -0.2 ? unsaid(rows, k.said) : rows;
   if (told.length) rows = told;
-  if (see.side > w * 25) rows = clear(rows, w, h, low, see.side, see.top, see.wide, k.seed);
+  if (see.side > w * 25) rows = clear(rows, w, h, low, see.side, see.top, see.wide, k.seed, pad);
   if (body) k.at(0, 0, -body / 2 - 0.002, () => (shape ? shape(body) : k.box(w + 0.016, h + 0.016, body, s.shell, Math.min(0.007, body / 4))));
   const W = w * 100,
     H = h * 100,
