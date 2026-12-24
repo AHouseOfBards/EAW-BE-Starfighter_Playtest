@@ -67,6 +67,7 @@ one starfighter. A *profile* is the set of flight, gun and hull numbers a craft 
 | Ground Base's maps, if the mod has land maps of its own | `LAND_MAPS` in `sfland.js`, `LAND_NAMES` there for a map with no name, `CITIES` in `sflandcity.js` for a city | If it lacks the maps listed |
 | Ground Base's buildings, where the mod has them under names or sizes of its own | `OWN` in `sflandbase.js`, instead of `BUILT` | If the base game's rules don't find them |
 | Ground Base's maps, where the base game's don't suit the mod | `OWN_MAPS` in `sfland.js` | If its places aren't in Star Wars |
+| More maps for Ground Base, from the mod's own planets | `MORE_MAPS` in `sfland.js`, and a planet's name in `LAND_NAMES` | Should, if the mod has good ones |
 | Light and sky for a land map with none | `AIR` in `sfland.js` | If the ground or sky is black |
 | Rocks, plants and wrecks for a bare land map | `SOWN` in `sflandsown.js` | If the map is empty |
 | Ground Base's balance | `RAID.attackers`, `RAID.tough` and `RAID.flak` in `sflandraid.js` | Must, unless the raid is off for the mod |
@@ -97,7 +98,7 @@ A source can also set these fields. Each is described where it is used:
 | `gunSounds` | A sound for a gun whose own is missing | [5](#5-check-shots-gun-sounds-and-engines) |
 | `gunTints`, `backdropSpread`, `backdropNear` | The background battle | [5](#5-check-shots-gun-sounds-and-engines) |
 | `gunsAtCraft` | Lets ship guns the mod keeps off craft fire at them | [7](#7-balance-the-ships) |
-| `bases` | The models a side's Ground Base is built of, by engine faction, where the mod has buildings of its own for it | [11](#ground-base) |
+| `bases` | The models a side's Ground Base is built of, by engine faction, where the mod has buildings of its own for it. A fifth entry holds any of the `OWN` fields (`{ grown: true, shield: [...] }`). | [11](#ground-base) |
 | `craftGunRange` | The least a craft's guns reach, for AI pilots, where one side's are shorter | [6](#6-balance-the-craft) |
 | `living` | Engine factions whose ships are living things: no shields, and organs as key systems | [11](#cruisers-and-key-systems) |
 | `ownPaint` | `true`: ships and craft wear the color the mod gives each type (`No_Colorization_Color`), as in its campaign, and not their side's red or blue. For mods whose hulls are all team color. | [12](#12-finish-what-pilots-see-and-hear) |
@@ -346,7 +347,9 @@ Each row needs eight roster entries:
 The offer check counts only `kind`. Check the tier, cost, `elite` and `hero` yourself. If there are too many craft,
 choose by what is iconic, then different, then right for the era.
 
-AI squadrons come from `aiFighters` and `aiBombers`. Pick different jobs, and give every squadron in them a `crafts`
+AI squadrons come from `aiFighters` and `aiBombers`. Compare the lists of all sides: every one needs about the same
+hull and shields in total. AoL's Empire first flew two unshielded TIEs against three shielded New Republic craft and
+lost two of every three. Give the TIE Defender the `tiedefender` profile, as in the base game. Pick different jobs, and give every squadron in them a `crafts`
 entry, even one that isn't in the Hangar. A strike flies only bombers that cost no Battle Points, if the row has one.
 
 **Write each `desc` from the craft as it flies**, not from its name or the mod's text. Check shields, guns, ion
@@ -1011,9 +1014,16 @@ offers those it has.
   | `skins` | Another of the mod's pictures for a vehicle whose own is broken from close up. Black gaps in it are filled when the raid loads (`sflandskin.js`). |
   | `shield` | The dome's color, red, green and blue from 0 to 1. The default is blue. |
   | `falls` | Its buildings have no wrecks, so a destroyed one lies tilted, sunk and burnt |
+  | `grown` | The base is alive: its buildings stand on bare ground, with no slabs, crates or cables |
 
 - **Use the mod's own maps when the base game's don't fit its story.** `OWN_MAPS` replaces the whole list for that mod,
-  and other games are never offered those maps. Leave out second copies of a map and test maps.
+  and `MORE_MAPS` adds to it. Either way other games are never offered those maps, even if they have a file of that
+  name. Leave out second copies of a map and test maps.
+- **Fly over each map before you offer it.** Look from high up and from 60 units over the ground. AoL has over 100 land maps
+  and offers four. Reasons to turn one down: flat ground, a haze that hides the base, floors in a glaring color, and a
+  lava lake whose picture shows as a grid from far off.
+- **A map with rain under a bright sky** goes in `DRY` in `sfland.js`, which takes the map's own rain away. The modes'
+  weather is a system of its own, and two rains would fall at once.
 - **Look at the light first on a mod's own land maps.** They are made to be seen from above, and some have no sky, no sun
   or a black haze. A row in `AIR` gives one of the game's skies, where the sun is, and the colours of light and haze.
   Turn the sun to where the sky's picture has it. `ground` there can make a flat map hillier.
