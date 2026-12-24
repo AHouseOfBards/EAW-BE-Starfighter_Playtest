@@ -121,7 +121,11 @@ for (const file of MAPS) {
       z1 = land.surfaceAt(x1, y1) - 0.01 - rnd() * 10,
       t = land.hitGround(x, y, z, x1, y1, z1);
     assert.ok(t >= 0, `${file}: a step goes through the ground at ${x | 0}, ${y | 0}`);
-    assert.ok(Math.abs(z + (z1 - z) * t - land.surfaceAt(x + (x1 - x) * t, y + (y1 - y) * t)) < 0.1, `${file}: and stops on it`);
+    // (at the side of a floor, anywhere up it)
+    const X = x + (x1 - x) * t,
+      Y = y + (y1 - y) * t,
+      side = Math.max(...[-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => Math.abs(land.deckAt(X + i * 0.2, Y + j * 0.2) - land.deckAt(X, Y)))));
+    assert.ok(Math.abs(z + (z1 - z) * t - land.surfaceAt(X, Y)) < 0.1 + side, `${file}: and stops on it`);
   }
 }
 
@@ -152,8 +156,8 @@ for (const file of MAPS)
     const base = new Set(land.base.map(b => b.x + ' ' + b.y));
     for (const t of land.things.list) {
       if (!t.shape || !footOf(t.shape).at.length) continue;
-      const { gap } = fitOf(land, t.shape, t.m);
-      assert.ok(gap < (base.has(t.x + ' ' + t.y) ? 2.5 : 9), `${file}: ${t.type.name} hangs ${gap.toFixed(1)} over the ground at ${t.x | 0}, ${t.y | 0}`);
+      const { gap } = fitOf(land, t.shape, t.m, land.water !== null && t.wide < 150 ? land.water - 2 : -Infinity);
+      assert.ok(gap < (base.has(t.x + ' ' + t.y) ? 2.5 : 1), `${file}: ${t.type.name} hangs ${gap.toFixed(1)} over the ground at ${t.x | 0}, ${t.y | 0}`);
     }
     for (const s of land.standing) {
       const k = s.type.num('Scale_Factor', 1),

@@ -64,6 +64,10 @@ one starfighter. A *profile* is the set of flight, gun and hull numbers a craft 
 | Deep Strike balance | `DS_MOD` in `sfdeepstrike.js` | Must |
 | Ground Base's buildings, by faction identity | `BUILT` in `sflandbase.js` | Must, unless the raid is off for the mod |
 | Ground Base's maps, if the mod has land maps of its own | `LAND_MAPS` in `sfland.js`, `LAND_NAMES` there for a map with no name, `CITIES` in `sflandcity.js` for a city | If it lacks the maps listed |
+| Ground Base's buildings, where the mod has them under names or sizes of its own | `OWN` in `sflandbase.js`, instead of `BUILT` | If the base game's rules don't find them |
+| Ground Base's maps, where the base game's don't suit the mod | `OWN_MAPS` in `sfland.js` | If its places aren't in Star Wars |
+| Light and sky for a land map with none | `AIR` in `sfland.js` | If the ground or sky is black |
+| Rocks, plants and wrecks for a bare land map | `SOWN` in `sflandsown.js` | If the map is empty |
 | Ground Base's balance | `RAID.attackers`, `RAID.tough` and `RAID.flak` in `sflandraid.js` | Must, unless the raid is off for the mod |
 | Each Hero's abilities | The mod's list in `sfherokits.js` | Must |
 | A cockpit for every craft | `CRAFT` in `sfcockpitvariants.js` | Must |
@@ -977,11 +981,36 @@ offers those it has.
   to each edge once drawn larger, with hills to fly low over, open ground for the base, and few towers more than 240
   units tall. AI craft fly over anything lower and round the rest. Play each map you add and watch for craft that hit it.
 
-- **Check every faction as the defender.** Look at which gun, generator and command center it has.
-- **Turn the raid off for a mod that has nothing fitting.** Add its identities to `NO_BASE` in `sflandbase.js`. A mod
-  that keeps the base game's buildings passes `raidReady()` whatever it is about: Halo's UNSC would have had a Rebel
-  base.
-- **A campaign map has no name of its own.** Without a row in `LAND_NAMES`, players see its file name.
+- **Check every faction as the defender.** Look at which gun, generator and command center it has. A mod that keeps the
+  base game's buildings passes `raidReady()` whatever it is about: Halo's UNSC would have had a Rebel base.
+- **Give a mod's own buildings a row in `OWN`** when they have names of their own, need another size, or aren't buildings
+  in the mod at all (HR's guns are vehicles, its Covenant generator a turret's base). The row names the types for each
+  part, and `made` lists the ones to make from what the mod has. Never use another game's or mod's files. The other
+  fields:
+
+  | `OWN` field | What it does |
+  |---|---|
+  | `wide` | The least width of a stage's buildings, instead of the raid's. 0 keeps the size you gave them. |
+  | `sink` | How deep a stage's buildings stand in the ground, to hide a floor that comes with the model |
+  | `gun`, `shot` | What the gun's type lacks (its barrel's bone, its sound) and what it fires |
+  | `fields` | The vehicles that fight round the base, each with its shot |
+  | `skins` | Another of the mod's pictures for a vehicle whose own is broken from close up. Black gaps in it are filled when the raid loads (`sflandskin.js`). |
+  | `shield` | The dome's color, red, green and blue from 0 to 1. The default is blue. |
+  | `falls` | Its buildings have no wrecks, so a destroyed one lies tilted, sunk and burnt |
+  | `power` | `false` if the attackers' ordinary guns drain power before hull (`Projectile_Does_Energy_Damage`), as Halo's plasma does. With power, such guns do nothing to a building for minutes |
+  | `floor` | What its buildings stand on where that isn't poured concrete (see below) |
+
+- **Use the mod's own maps when the base game's don't fit its story.** `OWN_MAPS` replaces the whole list for that mod,
+  and other games are never offered those maps. Leave out second copies of a map and test maps.
+- **Look at the light first on a mod's own land maps.** They are made to be seen from above, and some have no sky, no sun
+  or a black haze. A row in `AIR` gives one of the game's skies, where the sun is, and the colours of light and haze.
+  Turn the sun to where the sky's picture has it. `ground` there can make a flat map hillier.
+- **Fill an empty map** with a row in `SOWN`: what stands on which of the map's grounds, how many, and how steep it may
+  be. It can also leave out things that don't belong.
+- **Every map needs a proper name.** Check the picker, the vote cards, the loading screen and the briefing. A map
+  without a name of its own, or with a bad one, gets a row in `LAND_NAMES`: its planet's name. A planet the map already
+  has in the game's data is kept.
+- **Only offer maps that suit the mod.** Look at each one, and check its ground against the planet it is on.
 - **The gun must move.** Its type needs a `Turret_Bone_Name` and `Barrel_Bone_Name` its model really has, with the muzzle
   bones on the barrel. A gun without them never fires. Watch one follow a craft that circles it, and one that flies low.
 - **The guns and generators are made larger** when the game's own are small targets (`wide` in `RAID.stages`,
@@ -1008,9 +1037,35 @@ offers those it has.
   `sflandthings.js`): spread out, they would lie about as white ribbons.
 - **The ground is smoothed before it is used** (`sflandshape.js`): nothing is steeper than `SHAPE.steep`, thin fins and
   small islands go, and shores get a beach and shallows. What is drawn and what craft hit are the same ground.
-- **Everything is set down on that ground** (`sflandseat.js`): low things lean with the slope, tall ones are let down
-  until nothing hangs, the ground is levelled under buildings, and what can't fit is left out.
-  `test-sf-ground-raid.mjs` has the limits. Trees and buildings in a mod's own `W_Props...` types count too.
+- **The foot of everything on a land map must match the ground under it.** This holds for every map, game and mod: no
+  corner in the air, no door or base buried, and no model's own floor ending in a hard edge. `sflandseat.js` does the
+  shape: low things lean with the slope, tall ones are let down until nothing hangs, the ground is levelled under
+  buildings with a gentle bank round them, and what can't fit is left out.
+- **The ground under a building must look built on.** Everything put in the base goes in `land.footings`, and
+  `sflandfloor.js` draws what it stands on:
+  - A generator, command center or barracks stands on a raised floor of concrete slabs that follows its outline
+    (`sflandslab.js`). It is solid: buildings and crates stand on top of it, and craft and shots meet it
+    (`land.groundAt()`, `land.surfaceAt()`).
+  - The map's own ground is drifted against its edges, over them in places and never on concrete the map has
+    (`bankOf()`). It is drawn with the ground's own material, so sand lies on a floor in a desert and grass on one in a
+    meadow. A floor of metal plates has it against its side only.
+  - The ground round it is darker and barer where feet go. It takes its color from the map's own ground there.
+  - Every wall and wheel gets a soft dark line where it meets the ground, stronger in corners and under overhangs. The
+    buildings, walls and wrecks that come with the map get one too.
+  - On ground that is already concrete there are no slabs, only the shade. A city has its own squares.
+  - `layStores()` in `sflandraid.js` puts the game's own sandbags and crates round guns and by the floors, each
+    wholly on a floor or wholly off it. A side they don't suit names what it has instead in `parked` (`OWN` in
+    `sflandbase.js`), as the Covenant has its Ghosts.
+  - A model with a floor of its own also needs `sink`.
+  - Concrete doesn't suit every side. A side's `floor` in `OWN` gives it smooth curved plates of one metal instead:
+    `color`, and `light` for a line of light round the edge. `none` lists the stages (1 to 3) whose building has a wide
+    foot of its own and stands on the bare ground. `all` lays a floor under the side's guns and vehicles too, and on
+    concrete the map has. Both of Humanity's Retaliation's sides use it, as a gun or a walker with thin feet looks
+    unplaced on the bare ground.
+- **Look at each building's foot from low over the ground**, with the sun from the side. With the sun behind you, every
+  shadow falls behind its building and you can't judge how it stands.
+- **Run `tools/test-sf-land-seat.mjs <Workshop ID>` for a mod's maps.** It measures every building, gun, wall, tree and
+  rock on every map, with each side defending. Trees and buildings in a mod's own `W_Props...` types count too.
 - **Skies with a black haze are skipped** if the map has others: it stands as a dark band under a bright sky.
 - **The land past the map's edges** is made by `sflandbeyond.js` from what the map has: its ground textures, trees, rocks
   and ruins, and lakes and rivers only if it has water. Look at a new map from high up and out over each edge.
@@ -1088,12 +1143,79 @@ each target as attacker and defender, to a win and a loss, with a phase failed a
   archetype and side. The test checks only each squadron's lead craft.
 - **A new cockpit style** needs its ID in `COCKPITS`, its design in `sfcockpitthemes.js` and a screen in `SCOPES` in
   `sfcockpitscopes.js`. Check which target wireframe `modelFor()` picks.
+- **A new cockpit is best built from the kit** (next heading). A style is quicker, and plainer.
 - **Take real screenshots**, then fly, aim, boost, jump and look around. The hull must not block the view. The scope
   must work with the HUD off and match the HUD's lead ring. On a craft with missiles, the violet missile marker must
   show too.
 - **All ten views.** C switches chase and cockpit. Holding N with 1 to 3 gives chase, cockpit and hull, and with 4 to
   9 and 0 the cinematic cameras (`cinePose()` in `sfchase.js`). They are placed from the craft's model box, so an odd
   model can put one inside the hull. The craft must be whole and in view, in flight and turning, on a wide screen too.
+
+### Build a cockpit from the kit
+
+A cabin is a function and a row in `CABINS` in `sfcockpitcabins.js`, under the cockpit's ID. It replaces the older cockpit
+of that ID. The functions are in one file for each group:
+
+| File | Cabins |
+|---|---|
+| `sfcabinsrebel.js`, `sfcabinsimperial.js`, `sfcabinsunderworld.js` | The base game's three sides |
+| `sfcabinsclone.js` | Republic, Separatist, droid and Naboo craft |
+| `sfcabinsrim.js` | Chiss, Hutt and corporate craft, gunboats, old freighters |
+| `sfcabinshalo.js` | UNSC and Covenant craft |
+| `sfcabinsown.js` | Craft that share a cockpit's instruments but have a canopy of their own (`OWN` in `sfcockpitcabins.js` names them). One may give only `out`, what is seen of the craft outside, and keep the shared window |
+| `sfcabinsliving.js` | Grown ships: the coral craft and the Sekotan ship |
+| `sfcabinparts.js` | What they share: dashboards, seats, sticks, windows, panels |
+| `sfcockpitkit.js`, `sfcockpitlook.js` | The single parts, the materials and the light |
+
+1. **Say what it is in two lines:** who made it, for whom, how old it is, and what the pilot sees ahead. You should be
+   able to tell the craft from the view ahead alone. Look at films, games and books for this, and copy no picture or
+   model from them.
+2. **Place it round the pilot's eye**, which is at 0, 0, 0. Right is x, up is y, behind is z, all in metres. Nothing
+   ahead may stand higher than about 0.14 below the eye for each metre away.
+3. **Make the windows first** with `k.pane()`. The sun comes in through them, so their shape makes the shadows. Then the
+   frames (`beam`, `hoop`), the walls (`wall`, `loft`), and the parts: `screens`, `seat`, `stick`, `pedals`, `lever`.
+4. **Paint each panel** with `k.panel(w, h, p => ...)`. The pen `p` works in centimetres from the panel's lower left. All
+   the panels share one sheet. If it runs out of room, give the panels that are far off or behind the pilot fewer
+   `dots`.
+5. **Every part has a use.** Say it with a short label or by its place. For a light that follows the craft, use
+   `k.sign()` or `k.lamp()` with a name from `LAMPS` (shields, ion hit, missiles left, a missile coming, and so on).
+   `k.mover()` makes a part that moves: `stick`, `throttle`, `pedalL`, `pedalR`, `foils`, `foilA` and `foilB` go with the
+   pilot's controls.
+6. **What is outside the glass** goes in `k.outer()`. It must stay out of the cabin.
+7. **Set the row:** `mid` and `far` (the middle of the cabin and how far its windows are, for the shadows), `bare` and
+   `worn` (the metal under the paint, and how much shows), `glow` (the light of its screens) and `mfd` (their colors).
+
+`sfcabinparts.js` has most of what a cabin needs. Give each its own shapes, or two cabins look like one craft:
+
+| For | Use |
+|---|---|
+| The paints and lamps of one cabin | `materials()` |
+| A whole cabin for one pilot, to change from there | `onePilot()` |
+| The dashboard: its top, its face, the plate round the screens | `deck()`, `dashFace()`, `casting()`, `screens()` |
+| LOCK, MISSILE and HEAT where the pilot always sees them | `caution()` |
+| A panel of switches, bars, dials or signs | `board()`, on a console with `shelf()`, on the wall with `onWall()`, by the dashboard with `cheek()` |
+| Windows: straight frames, a cage of them, round corners | `framed()`, `cage()`, `port()` |
+| One piece of blown glass, with or without hoops | `bubble()` |
+| A cabin with no corners | `shell()`, with `limb()` for ribs, horns and stalks and `strip()` for lines of light |
+| Padding, plates with holes, bundles of cable, weld seams | `quilt()`, `holed()`, `loom()`, `weld()` |
+
+- `casting()` needs 9 mm or more between its outline and each screen's corner. Less than that covers the screen.
+- `caution()` must stand high enough not to cover the screens' titles.
+- What `cheek()` shows at the bottom is cut off on some screens. Repeat it on a screen or in `caution()`.
+- The Starfighter minimap covers the lower left corner of the view. Put nothing there that the pilot needs.
+
+**Set the cabin in its craft.** Lay it over the craft's model at the model's length, with the pilot's eye where the canopy
+is. The windows should be where the model has them, and the cabin should not stand out of the hull. A craft that shares a
+cockpit but has another canopy needs its own frame.
+
+The three live screens and the targeting computer must be there and at their usual size: `k.screen(0)` to `k.screen(2)` and
+`k.scopeScreen()`. All that stands still becomes one draw, so more parts cost the processor nothing. A worker builds the
+cabin while the pilot is in the Hangar, and it goes to the graphics card about 2 MB a frame. What a cabin costs the card is
+the part of the view it covers, not how many parts it has.
+
+`node tools/test-sf-cockpits.mjs` checks every cabin for gaps in the walls, for hull inside the cabin, and that the view
+ahead is clear. It can't tell you that a part floats or that a label is too long. Look at it ahead, left, right, down and
+up, in space and over land.
 
 ### Names and text
 

@@ -258,6 +258,29 @@ function makeFakeDevice() {
   assert.equal(gpu.geos.get(srcA.attributes.position), undefined, 'Case A: key removed from geos map');
   assert.equal(gpu.instBufs.get(srcA.index), undefined, 'Case A: index removed from instBufs map');
 
+  // Case C: a shape many share is looked up in their list at its first draw only; drawn again once disposed, it is an owner again.
+  const base = makePoolGeo(srcA);
+  const many = Array.from({ length: 200 }, () => makePoolGeo(base));
+  for (const g of many) gpu.geometryOf(pipe, g);
+  const list = gpu.keyOwners.get(base.attributes.position);
+  assert.equal(list.size, 200);
+  const walk = list[Symbol.iterator];
+  let walks = 0;
+  list[Symbol.iterator] = function () {
+    walks++;
+    return walk.call(this);
+  };
+  for (const g of many) gpu.geometryOf(pipe, g);
+  assert.equal(walks, 0, 'Case C: no walk of the list for a shape on record');
+  delete list[Symbol.iterator];
+  const manyVB = gpu.geometryOf(pipe, many[0]);
+  many[0].dispose();
+  assert.equal(list.size, 199);
+  assert.equal(gpu.geometryOf(pipe, many[0]), manyVB);
+  assert.equal(list.size, 200, 'Case C: drawn after its dispose, on record again');
+  for (const g of many) g.dispose();
+  assert.equal(manyVB.destroyed, true, 'Case C: freed with the last of them');
+
   gpu.dispose();
 }
 
