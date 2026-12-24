@@ -1,12 +1,13 @@
 // Clay for the cabins that were grown and not built (sfcabinsliving.js). A shape is not put together from parts here: every
 // rib, cord and ledge is added to one lump, runs into what it touches, and the whole is given one skin. The lump is a
 // function: how far a place is from its surface, below zero inside it. `skin` finds where that is zero, on a net of cells
-// that is fine where the pilot looks and coarse behind him, all of them seen under about the same angle.
+// that is fine where the pilot looks and coarse behind him and under him, where he cannot look, all of them seen under about the same angle.
 //
 // What a corner of the skin carries (the shader is sfcockpitgrown.js): kind GROWN, how much of it is bone and how much
 // flesh (the rest is coral or bark), how much light goes through it, its color. The light it gets is added by `lightGrown`.
 
-import { smooth } from './sfcabinparts.js';
+import { limb, smooth } from './sfcabinparts.js';
+import { LAMP, SHEET } from './sfcockpitlook.js';
 
 export const GROWN = 5, // (what a skin is of, next to sfcockpitlook.js PAINT and the others)
   SINEW = 6;
@@ -74,8 +75,10 @@ export function craters(x, y, z, share = 0.5) {
 
 const rgb = hex => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map(v => (v / 255) ** 2.2);
 // What a part of it is made of. `clear`: how much light goes through it, and how much it glows with its own.
-export const matter = (hex, { bone = 0, flesh = 0, rough = 0.6, clear = 0 } = {}) => [...rgb(hex), bone, flesh, rough, clear];
-const KEEP = 7;
+// `coarse`: how much of the grain stands out on it (a rope takes less the thinner it is).
+export const matter = (hex, { bone = 0, flesh = 0, rough = 0.6, clear = 0, coarse = 1 } = {}) => [...rgb(hex), bone, flesh, rough, clear, coarse];
+const KEEP = 8,
+  FAR = new Float64Array(4096);
 
 export class Clay {
   // `grain(x, y, z, m)`: how far its surface stands out at a place made of `m`; `most`: never more than this.
@@ -106,10 +109,13 @@ export class Clay {
         a = Math.max(0.0005, ra);
       seg.push([ax, ay, az, a, ...d, Math.max(0.0005, rb) - a, 1 / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] || 1e-9)]);
     }
+    const thin = [].concat(rad).reduce((a, r) => a + r, 0) / [].concat(rad).length;
+    if (m) m = [...m.slice(0, 7), m[7] * Math.min(1, thin * 20)];
     const lo = [0, 1, 2].map(q => Math.min(...S.map(p => p[q] - p[3]))),
       hi = [0, 1, 2].map(q => Math.max(...S.map(p => p[q] + p[3]))),
       at = lo.map((v, q) => (v + hi[q]) / 2);
-    return this.add({ seg, m, k, cut, at, r: Math.hypot(...lo.map((v, q) => (hi[q] - v) / 2)) });
+    // (nine numbers to a piece, one after the other)
+    return this.add({ seg: Float64Array.from(seg.flat()), m, k, cut, at, r: Math.hypot(...lo.map((v, q) => (hi[q] - v) / 2)) });
   }
   // An egg at `p`, `r` half its size, turned.
   egg(p, r, m, { k = 0.02, cut = false, rx = 0, ry = 0, rz = 0 } = {}) {
@@ -147,16 +153,18 @@ export class Clay {
       let e;
       if (p.seg) {
         e = 9;
-        for (const s of p.seg) {
-          const a = x - s[0],
-            b = y - s[1],
-            c = z - s[2];
-          let t = (a * s[4] + b * s[5] + c * s[6]) * s[8];
+        const s = p.seg,
+          n = s.length;
+        for (let i = 0; i < n; i += 9) {
+          const a = x - s[i],
+            b = y - s[i + 1],
+            c = z - s[i + 2];
+          let t = (a * s[i + 4] + b * s[i + 5] + c * s[i + 6]) * s[i + 8];
           t = t < 0 ? 0 : t > 1 ? 1 : t;
-          const u = a - s[4] * t,
-            v = b - s[5] * t,
-            w = c - s[6] * t,
-            f = Math.sqrt(u * u + v * v + w * w) - s[3] - s[7] * t;
+          const u = a - s[i + 4] * t,
+            v = b - s[i + 5] * t,
+            w = c - s[i + 6] * t,
+            f = Math.sqrt(u * u + v * v + w * w) - s[i + 3] - s[i + 7] * t;
           if (f < e) e = f;
         }
       } else e = p.far(x, y, z);
@@ -182,7 +190,10 @@ export class Clay {
       reach = 2.1 * R;
     let d = 9;
     for (const p of list) {
-      const ball = Math.hypot(x - p.at[0], y - p.at[1], z - p.at[2]) - p.r;
+      const bx = x - p.at[0],
+        by = y - p.at[1],
+        bz = z - p.at[2],
+        ball = Math.sqrt(bx * bx + by * by + bz * bz) - p.r;
       if (p.cut) {
         if (ball > reach + p.k) continue;
         const e = p.seg ? -9 : p.far(x, y, z);
@@ -198,17 +209,27 @@ export class Clay {
         continue;
       }
       let e = 9;
-      const l = p.seg.map(s => {
-        const a = x - s[0],
-          b = y - s[1],
-          c = z - s[2],
-          t = Math.max(0, Math.min(1, (a * s[4] + b * s[5] + c * s[6]) * s[8])),
-          f = Math.hypot(a - s[4] * t, b - s[5] * t, c - s[6] * t) - s[3] - s[7] * t;
-        e = Math.min(e, f);
-        return f;
-      });
+      const s = p.seg,
+        n = s.length;
+      for (let i = 0; i < n; i += 9) {
+        const a = x - s[i],
+          b = y - s[i + 1],
+          c = z - s[i + 2];
+        let t = (a * s[i + 4] + b * s[i + 5] + c * s[i + 6]) * s[i + 8];
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const u = a - s[i + 4] * t,
+          v = b - s[i + 5] * t,
+          w = c - s[i + 6] * t,
+          f = Math.sqrt(u * u + v * v + w * w) - s[i + 3] - s[i + 7] * t;
+        FAR[i / 9] = f;
+        if (f < e) e = f;
+      }
       if (e > d + reach + p.k) continue;
-      out.push({ ...p, seg: p.seg.filter((_, i) => l[i] < e + reach) });
+      let m = 0;
+      for (let i = 0; i < n; i += 9) if (FAR[i / 9] < e + reach) m += 9;
+      const seg = m === n ? s : new Float64Array(m);
+      if (m < n) for (let i = (m = 0); i < n; i += 9) if (FAR[i / 9] < e + reach) for (let j = 0; j < 9; j++) seg[m++] = s[i + j];
+      out.push({ seg, m: p.m, k: p.k, cut: p.cut, at: p.at, r: p.r });
       d = Math.min(d, e);
     }
     return out;
@@ -252,7 +273,7 @@ function places(a, runs) {
   let w = runs[0][1];
   for (const [to, step] of runs) {
     for (let at = a; at < to - step * 0.4; at = out[out.length - 1]) {
-      w += Math.max(-w * 0.12, Math.min(w * 0.12, step - w));
+      w += Math.max(-w * 0.3, Math.min(w * (step > 3.5 ? 0.6 : 0.12), step - w));
       out.push(Math.min(to, at + w));
     }
     a = out[out.length - 1];
@@ -262,7 +283,7 @@ function places(a, runs) {
 const D = Math.PI / 180;
 // The net round the pilot's eye: across from straight behind, up from straight below (degrees), and out (each step that share
 // of how far off it is).
-export const around = ({ across = [-180, [-112, 3.4], [-50, 1.4], [50, 0.84], [112, 1.4], [180, 3.4]], up = [-89.95, [-89, 0.3], [-62, 2.8], [-38, 1.4], [4, 0.84], [30, 1.35], [87, 3], [89.95, 0.3]], from = 0.2, to = 1.5, out = 0.016, wrap = true } = {}) => ({
+export const around = ({ across = [-180, [-150, 9], [-108, 3.2], [-50, 1.4], [50, 0.8], [108, 1.4], [150, 3.2], [180, 9]], up = [-89.95, [-89, 0.3], [-64, 9], [-38, 1.4], [4, 0.8], [40, 1.2], [87, 3], [89.95, 0.3]], from = 0.2, to = 1.5, out = 0.016, wrap = true } = {}) => ({
   wrap,
   A: places(across[0], across.slice(1)),
   B: places(up[0], up.slice(1)),
@@ -305,11 +326,20 @@ function mesh(k, clay, { A, B, C, at, wrap }, back) {
     return [...m, R];
   };
   const h = BLOCK / 2;
+  // (what can matter in each room of four by four by four blocks, so that a block need not ask everything)
+  const rooms = new Map(),
+    room = (i, j, l) => {
+      const w = BLOCK * 4,
+        [a, b, c] = [i - (i % w), j - (j % w), l - (l % w)],
+        key = (c * 4096 + b) * 4096 + a;
+      if (!rooms.has(key)) rooms.set(key, clay.near(...mid(a, Math.min(na, a + w), b, Math.min(nb, b + w), c, Math.min(nc, c + w))));
+      return rooms.get(key);
+    };
   for (let l = 0; l < nc; l += BLOCK)
     for (let j = 0; j < nb; j += BLOCK)
       for (let i = 0; i < na; i += BLOCK) {
         const [x, y, z, R] = mid(i, Math.min(na, i + BLOCK), j, Math.min(nb, j + BLOCK), l, Math.min(nc, l + BLOCK)),
-          L = clay.near(x, y, z, R);
+          L = clay.near(x, y, z, R, room(i, j, l));
         if (!L.length || Math.abs(clay.far(L, x, y, z, M)) > R * 1.6 + clay.most) continue;
         // (and again in eight, so that little is worked out that is far from it)
         for (let c = l; c < Math.min(nc, l + BLOCK); c += h)
@@ -319,7 +349,7 @@ function mesh(k, clay, { A, B, C, at, wrap }, back) {
                 b1 = Math.min(nb, b + h),
                 c1 = Math.min(nc, c + h),
                 [u, v, w, r] = mid(a, a1, b, b1, c, c1);
-              if (Math.abs(clay.far(L, u, v, w, M)) > r * 1.6 + clay.most) continue;
+              if (Math.abs(clay.far(L, u, v, w, M)) > r * 1.3 + clay.most) continue;
               const l1 = clay.near(u, v, w, r, L);
               for (let t = c; t <= c1; t++)
                 for (let s = b; s <= b1; s++)
@@ -335,8 +365,7 @@ function mesh(k, clay, { A, B, C, at, wrap }, back) {
             }
       }
   const own = k.out,
-    first = own.count,
-    e = 0.0016;
+    first = own.count;
   for (const [a, a1, b, b1, c, c1, L] of cells)
     for (let t = c; t < c1; t++)
       for (let s = b; s < b1; s++)
@@ -346,6 +375,9 @@ function mesh(k, clay, { A, B, C, at, wrap }, back) {
             v = 0,
             w = 0,
             m = 0;
+          for (let i = 0; i < 8; i++) if (F[g + (i & 1) + ((i >> 1) & 1) * sb + (i >> 2) * sc] < 0) m++;
+          if (!m || m === 8) continue;
+          m = 0;
           // (where the surface goes through the cell's edges, and the middle of that)
           const cross = (p, r, x, y, z, ax) => {
             const f = F[p],
@@ -366,21 +398,34 @@ function mesh(k, clay, { A, B, C, at, wrap }, back) {
           if (!m) continue;
           at(A[q] + ((A[q + 1] - A[q]) * u) / m, B[s] + ((B[s + 1] - B[s]) * v) / m, C[t] + ((C[t + 1] - C[t]) * w) / m, o);
           const [x, y, z] = o;
-          // (what turns well away from him needs no more than a place)
-          if (!back && wrap !== undefined) {
-            let up = 0;
-            for (let i = 0; i < 4; i++) { const p = g + (i & 1) + (i >> 1) * sb; up += F[p + sc] - F[p]; }
-            if (up / 4 > 0.85 * (C[t + 1] - C[t])) {
-              const l = Math.hypot(x, y, z);
-              V[g] = k.v(x, y, z, x / l, y / l, z / l, 0, 0, { c: [0.03, 0.02, 0.02], of: GROWN, metal: 0, rough: 0.7 }, 0, 0, 0);
-              continue;
-            }
-          }
           const f = clay.far(L, x, y, z, M),
-            n = [clay.far(L, x + e, y, z, T) - f, clay.far(L, x, y + e, z, T) - f, clay.far(L, x, y, z + e, T) - f],
-            l = Math.hypot(...n) || 1;
+            n = [0, 0, 0];
+          // (which way it faces, from what the net's corners about it say: along each of the net's three ways)
+          at(A[q], B[s], C[t], T);
+          for (let i = 0; i < 3; i++) {
+            const st = i === 0 ? 1 : i === 1 ? sb : sc,
+              s1 = i === 0 ? sb : 1,
+              s2 = i === 2 ? sb : sc;
+            let up = 0;
+            for (let j = 0; j < 4; j++) {
+              const p = g + (j & 1) * s1 + (j >> 1) * s2,
+                // (nearer to where the surface goes through, it counts for more)
+                a1 = (i === 0 ? v : u) / m,
+                a2 = (i === 2 ? v : w) / m;
+              up += (F[p + st] - F[p]) * (j & 1 ? a1 : 1 - a1) * (j >> 1 ? a2 : 1 - a2);
+            }
+            at(A[q + (i === 0)], B[s + (i === 1)], C[t + (i === 2)], o);
+            const e0 = o[0] - T[0],
+              e1 = o[1] - T[1],
+              e2 = o[2] - T[2],
+              ll = up / (e0 * e0 + e1 * e1 + e2 * e2 || 1e-12);
+            n[0] += e0 * ll;
+            n[1] += e1 * ll;
+            n[2] += e2 * ll;
+          }
+          const l = Math.hypot(...n) || 1;
           // (on to the surface itself: the middle of a cell lies a little off a round one)
-          const go = (Math.max(-0.004, Math.min(0.004, (f * e) / l)) * 0.9) / l;
+          const go = (Math.max(-0.004, Math.min(0.004, f / l)) * 0.9) / l;
           V[g] = k.v(x - n[0] * go, y - n[1] * go, z - n[2] * go, ...n, 0, M[6], { c: [M[0], M[1], M[2]], of: GROWN, metal: M[3], rough: M[5] }, M[4], 0, 0);
         }
   // the faces: one across each of the net's edges that goes through the surface
@@ -467,4 +512,48 @@ export function unseen(s) {
     s[f] = a;
   }
   s.idx = keep.map(i => to[i]);
+}
+
+// ---------------------------------------------------------------- what is finer than the net
+
+// A fine cord or lip laid on the lump, of what the lump is made of.
+export function cord(k, path, rad, m, o = {}) {
+  const s = k.out,
+    from = s.count,
+    ends = k.ends.length,
+    sinew = o.sinew;
+  limb(k, path, rad, { of: sinew ? SINEW : GROWN, c: m.slice(0, 3), metal: sinew ? 0.3 : m[3], rough: m[5] }, { seg: 10, steps: 5, ...o });
+  // (a ring has no ends)
+  if (o.close === false) k.ends.length = ends;
+  for (let v = from; v < s.count; v++) {
+    s.look[v * 4 + 3] = sinew ? m[6] : m[4];
+    if (!sinew) (s.uv[v * 2] = 0.3), (s.uv[v * 2 + 1] = m[6]);
+    s.part[v * 2 + 1] = 0;
+  }
+}
+// A ring's `n` places, and the few more a line needs to come round smoothly.
+export const loop = (n, fn) => Array.from({ length: n + 3 }, (_, i) => fn((((i - 1) % n) + n) % n, i));
+
+// Something that glows: a drop of light under skin, `w` by `h`, that shines as the lamp `name` does. `edge`: one of a row
+// that lights up to there.
+export function drop(k, w, h, hex, name, { level = 1.6, edge = 0, high = 0.5, seg = 20 } = {}) {
+  const s = { of: SHEET, c: rgb(hex).map(v => v + 0.02), metal: 0, rough: 0.3 },
+    [u, v] = k.sheet.white,
+    first = k.out.count,
+    d = Math.min(w, h) * high,
+    R = 5;
+  for (let j = 0; j <= R; j++)
+    for (let i = 0; i <= seg; i++) {
+      const a = (i / seg) * (Math.PI * 2),
+        b = (j / R) * Math.PI * 0.5,
+        r = Math.cos(b),
+        n = [(Math.cos(a) * r) / w, (Math.sin(a) * r) / h, Math.sin(b) / d / 2];
+      k.v((Math.cos(a) * r * w) / 2, (Math.sin(a) * r * h) / 2, Math.sin(b) * d, ...n, u, v, s, edge, LAMP[name], level);
+    }
+  for (let j = 0; j < R; j++)
+    for (let i = 0; i < seg; i++) {
+      const q = first + j * (seg + 1) + i;
+      k.tri(q, q + 1, q + seg + 2);
+      k.tri(q, q + seg + 2, q + seg + 1);
+    }
 }

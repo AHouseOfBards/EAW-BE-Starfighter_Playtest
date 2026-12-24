@@ -124,6 +124,107 @@ export const GROWN_SURFACES = {
         R[i] += 0.4 + 0.18 * (1 - f);
       }
     return made(h, R, n, 0.2);
+  },
+  // Metal folded and drawn out many times: bands that wander, hardly to be felt
+  alloy(n) {
+    const r = random(131),
+      [h, a, b, w, R] = sheets(n, 5);
+    for (const [c, g] of [[3, 1], [7, 0.5], [15, 0.22]]) noise(a, n, c, g, r);
+    for (const [c, g] of [[5, 1], [11, 0.5]]) noise(b, n, c, g, r);
+    noise(w, n, 140, 0.4, r, 3);
+    noise(R, n, 6, 0.1, r);
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        const i = y * n + x,
+          u = (x + Math.round(b[i] * n * 0.05) + n) % n,
+          v = (y + Math.round(a[i] * n * 0.05) + n) % n,
+          f = Math.sin(a[v * n + u] * 26 + b[i] * 3);
+        h[i] = f * 0.55 + 0.25 * a[i] + w[i] * 0.12;
+        R[i] += 0.5 + 0.07 * f + 0.06 * w[i];
+      }
+    return made(h, R, n, 0.05);
+  },
+  // Plates laid one over the edge of the next, a line engraved inside the rim of each
+  chased(n) {
+    const r = random(149),
+      [h, w, R] = sheets(n, 3);
+    noise(w, n, 60, 0.35, r, 4);
+    noise(R, n, 9, 0.08, r);
+    const rows = [];
+    for (let y = 0; y < 1; ) {
+      let t = 0.05 + 0.1 * r();
+      if (1 - y - t < 0.06) t = 1 - y;
+      const c = [];
+      for (let x = 0; x < 1; ) {
+        let l = 0.16 + 0.34 * r();
+        if (1 - x - l < 0.16) l = 1 - x;
+        c.push([x, x + l, r()]);
+        x += l;
+      }
+      rows.push([y, y + t, c, r()]);
+      y += t;
+    }
+    for (let y = 0; y < n; y++) {
+      const v = y / n,
+        [y0, y1, c, o] = rows.find(q => v < q[1]);
+      for (let x = 0; x < n; x++) {
+        const i = y * n + x,
+          u = (x / n + o) % 1,
+          [x0, x1, own] = c.find(q => u < q[1]),
+          // (how far in from its rim, its corners round)
+          q = 0.018,
+          dx = Math.max(0, q - Math.min(u - x0, x1 - u)),
+          dy = Math.max(0, q - Math.min(v - y0, y1 - v)),
+          d = Math.max(0, q - Math.hypot(dx, dy)),
+          lip = smoothstep(0, 0.0045, d),
+          line = 1 - smoothstep(0.0007, 0.0024, Math.abs(d - 0.0105));
+        h[i] = 7 * lip + (own > 0.35 ? -2.4 * line : 0) + ((u - x0) / (x1 - x0)) * 1.6 + w[i] * 0.3 + own * 0.8;
+        R[i] += 0.42 + 0.16 * (own - 0.5) + 0.3 * (1 - lip) + 0.12 * line + 0.1 * w[i];
+      }
+    }
+    return made(h, R, n, 0.16);
+  },
+  // Padding pressed into small hexagons
+  hexes(n) {
+    const r = random(157),
+      [h, w, R] = sheets(n, 3),
+      a = 26,
+      b = 30; // (rows and columns that repeat: near enough to even sides)
+    noise(w, n, 110, 0.5, r);
+    noise(R, n, 9, 0.1, r);
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        const i = y * n + x,
+          u = (x / n) * a,
+          v = (y / n) * b;
+        let d1 = 9,
+          d2 = 9;
+        for (let q = Math.floor(v) - 1; q < v + 2; q++)
+          for (let p = Math.floor(u) - 1; p < u + 2; p++) {
+            const e = Math.hypot(p + (q & 1 ? 0.5 : 0) - u, (q - v) * 0.866);
+            if (e < d1) (d2 = d1), (d1 = e);
+            else if (e < d2) d2 = e;
+          }
+        const f = smoothstep(0.02, 0.26, d2 - d1);
+        h[i] = 3.4 * f + 0.5 * (1 - d1) + w[i] * 0.35;
+        R[i] += 0.5 + 0.14 * (1 - f) + 0.08 * w[i];
+      }
+    return made(h, R, n, 0.2);
+  },
+  // Ribbed rubber (its ribs lie across the picture's height)
+  ribs(n) {
+    const r = random(163),
+      [h, w, R] = sheets(n, 3);
+    noise(w, n, 80, 0.4, r);
+    noise(R, n, 9, 0.08, r);
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        const i = y * n + x,
+          f = Math.sqrt(Math.abs(Math.sin((y / n) * Math.PI * 24)));
+        h[i] = 4 * f + w[i] * 0.4;
+        R[i] += 0.5 + 0.1 * (1 - f);
+      }
+    return made(h, R, n, 0.2);
   }
 };
 
@@ -132,7 +233,7 @@ export const GROWN_SURFACES = {
 // As sfcockpitlook.js, but: paint, metal, soft and tread are coral, bone, flesh and sinew; a corner of the skin has bone, how rough and flesh in `look`
 // and in `uv` how much of the windows it sees and how much light goes through it (sinew: those two in place of bone and flesh);
 // `part.y` is the light of the organs near by, whose color is in cabin[7].w, [8].w and [9].w.
-const FRAG = `precision highp float;
+const frag = own => `precision highp float;
 uniform sampler2D paint; uniform sampler2D metal; uniform sampler2D soft; uniform sampler2D tread; uniform sampler2D wear; uniform sampler2D sheet; uniform sampler2D relief;
 varying vec3 vP; varying vec3 vN; varying vec2 vUv; varying vec4 vTint; varying vec4 vLook; varying vec2 vPart;
 ${LIGHT}
@@ -161,20 +262,7 @@ void main() {
     vec2 e = d.xy * 2.0 - 1.0; vec3 p2 = cross(PY, N), p1 = cross(N, PX), T = p2 * ux.x + p1 * uy.x, B = p2 * ux.y + p1 * uy.y; float inv = max(dot(T, T), dot(B, B)); if (inv > 0.0) b = (T * e.x + B * e.y) * 1.2 / sqrt(inv);
     ao *= 0.35 + 0.65 * h;
   } else {
-    float bone = vLook.y, flesh = vLook.w; win = vUv.x; clear = vUv.y; near = vPart.y;
-    vec3 b1 = vec3(0.0); vec2 c = three(paint, 3.1, vec3(0.0), 1.0, b1); if (hull) c = mix(c, three(paint, 0.5, vec3(0.2), 1.0, b1), 0.5); float big = three(paint, 0.83, vec3(0.4), 0.55, b1).y;
-    float h = clamp(c.y * 0.72 + big * 0.4 - 0.04, 0.0, 1.0);
-    float wb = smoothstep(0.3, 0.7, bone + (0.5 - h) * 0.7 * step(0.02, bone)), wf = smoothstep(0.3, 0.7, flesh + (0.5 - h) * 0.7 * step(0.02, flesh));
-    // coral: black in its pores, its own color between, rubbed pale where it stands out
-    float rub = smoothstep(0.62, 0.95, h + (stain.y - 0.5) * 0.7), wet = smoothstep(0.52, 0.7, stain.y) * smoothstep(0.75, 0.45, h);
-    vec3 col = base * mix(0.12, 1.15, smoothstep(0.12, 0.72, h)) * mix(vec3(1.1, 0.94, 0.86), vec3(0.88, 0.96, 1.12), smoothstep(0.4, 0.6, stain.y)) * (0.6 + 0.8 * stain.x); col = mix(col, vec3(dot(col, vec3(0.4))) * vec3(2.1, 1.9, 1.7) + 0.012, rub * 0.55);
-    float rg = rough + (c.x - 0.5) * 0.7 - rub * 0.12 - wet * 0.36, dark = 0.25 + 0.75 * smoothstep(0.05, 0.6, h); b = b1;
-    if (wb > 0.004) { vec3 b2 = vec3(0.0); vec2 d = three(metal, 4.0, vec3(0.13), 0.9, b2);
-      col = mix(col, base * mix(vec3(0.3, 0.2, 0.13), vec3(1.15), smoothstep(0.1, 0.75, d.y)) * mix(vec3(0.72, 0.6, 0.48), vec3(1.05), smoothstep(0.35, 0.65, stain.y)), wb); rg = mix(rg, rough + (d.x - 0.5) * 0.6, wb); dark = mix(dark, 0.45 + 0.55 * d.y, wb); b = mix(b, b2, wb); h = mix(h, d.y, wb); }
-    if (wf > 0.004) { vec3 b2 = vec3(0.0); vec2 d = three(soft, 4.6, vec3(0.57), 0.8, b2), d2 = three(soft, 13.0, vec3(0.2), 0.35, b2); float f = d.y * 0.75 + d2.y * 0.25;
-      col = mix(col, base * mix(vec3(0.5, 0.36, 0.36), vec3(1.15, 1.08, 1.05), smoothstep(0.1, 0.8, f)) * (0.65 + 0.7 * stain.y), wf); rg = mix(rg, rough + (d.x - 0.45) * 0.9, wf); dark = mix(dark, 0.35 + 0.65 * f, wf); b = mix(b, b2, wf); h = mix(h, f, wf); meat = wf; }
-    base = col; rough = rg; ao *= dark; clear *= smoothstep(0.05, 0.75, h);
-  }
+${own}  }
   N = normalize(N + b); rough = clamp(rough, 0.14, 1.0); float nv = clamp(dot(N, V), 0.02, 1.0), a = rough * rough; vec3 F0 = mix(vec3(0.04), base, met), own = vec3(cabin[7].w, cabin[8].w, cabin[9].w);
   if (hull) win = 1.0;
   vec3 L = cabin[0].xyz; float nd = dot(N, L), nl = max(nd, 0.0), through = max(clear, meat * 0.12), lit = 1.0; if (!hull && (nl > 0.0 || through > 0.01)) lit = openAt(vP, L, 0.0);
@@ -189,7 +277,7 @@ void main() {
   float k = a * 0.5, vis = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)); vec3 Fe = (F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0)) * (1.0 - 0.7 * rough);
   vec3 col = base * (1.0 - met) * (sunD + amb) + sun * nl * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) * ao + (env + own * near * 0.5) * Fe * ao;
   // (thin skin: lit from behind by the sky, and by what glows in it)
-  if (kind > 4.5) col += (own * cabin[${ROWS}].x * (0.5 + 0.5 * nv) + skyAt(-N) * win * 0.35) * clear * clear * (0.25 + 2.2 * base / (max(base.r, max(base.g, base.b)) + 0.02));
+  if (kind > 4.5) col += (own * cabin[${ROWS}].x * (0.5 + 0.5 * nv) * step(0.95, kind > 5.5 ? 0.0 : vUv.y) + skyAt(-N) * win * 0.16) * clear * clear * (0.25 + 2.2 * base / (max(base.r, max(base.g, base.b)) + 0.02));
   int n = int(vPart.x + 0.5) - 1; float level = cabin[4].w, edge = vLook.w; bool one = kind < 4.5 && vPart.x > 0.5; if (one) level = cabin[${ROWS} + n / 4][n % 4];
   if (kind < 4.5 && edge > 0.0) level = step(edge, level);
   if (lamp > 0.5) col = col * 0.3 + glow * (0.035 + min(level * vPart.y, 3.0) * 0.8);
@@ -197,12 +285,43 @@ void main() {
   else if (emit > 0.02 && emit < 0.12) col += glow * emit * 7.0; else if (kind < 4.5) col += glow * emit * level * vPart.y;
   gl_FragColor = vec4(seen(col, gl_FragCoord.xy), 1.0);
 }`;
-export const GROWN_LOOK = { grown: true, name: 'sfPitGrown', vertexShader: PIT_VERT, fragmentShader: FRAG, surfaces: ['coral', 'bone', 'flesh', 'sinew'] };
+// Coral, and the bone and flesh that come out of it.
+const CORAL = `    float bone = vLook.y, flesh = vLook.w; win = vUv.x; clear = vUv.y; near = vPart.y;
+    vec3 b1 = vec3(0.0); vec2 c = three(paint, 3.1, vec3(0.0), 1.0, b1); if (hull) c = mix(c, three(paint, 0.5, vec3(0.2), 1.0, b1), 0.5); float big = three(paint, 0.83, vec3(0.4), 1.0, b1).y;
+    float h = clamp(c.y * 0.6 + big * 0.56 - 0.07, 0.0, 1.0);
+    float wb = smoothstep(0.3, 0.7, bone + (0.5 - h) * 0.7 * step(0.02, bone)), wf = smoothstep(0.3, 0.7, flesh + (0.5 - h) * 0.7 * step(0.02, flesh));
+    // coral: black in its pores, its own color between, rubbed pale where it stands out
+    float rub = smoothstep(0.62, 0.95, h + (stain.y - 0.5) * 0.7), wet = smoothstep(0.52, 0.7, stain.y) * (1.0 - smoothstep(0.45, 0.75, h));
+    vec3 col = base * mix(0.12, 1.15, smoothstep(0.12, 0.72, h)) * mix(vec3(1.1, 0.94, 0.86), vec3(0.88, 0.96, 1.12), smoothstep(0.4, 0.6, stain.y)) * (0.6 + 0.8 * stain.x); col = mix(col, vec3(dot(col, vec3(0.4))) * vec3(2.1, 1.9, 1.7) + 0.012, rub * 0.55);
+    float rg = rough + (c.x - 0.5) * 0.7 - rub * 0.12 - wet * 0.36, dark = 0.25 + 0.75 * smoothstep(0.05, 0.6, h); b = b1;
+    if (wb > 0.004) { vec3 b2 = vec3(0.0); vec2 d = three(metal, 4.0, vec3(0.13), 0.9, b2);
+      col = mix(col, base * mix(vec3(0.3, 0.2, 0.13), vec3(1.15), smoothstep(0.1, 0.75, d.y)) * mix(vec3(0.72, 0.6, 0.48), vec3(1.05), smoothstep(0.35, 0.65, stain.y)), wb); rg = mix(rg, rough + (d.x - 0.5) * 0.6, wb); dark = mix(dark, 0.45 + 0.55 * d.y, wb); b = mix(b, b2, wb); h = mix(h, d.y, wb); }
+    if (wf > 0.004) { vec3 b2 = vec3(0.0); vec2 d = three(soft, 4.6, vec3(0.57), 0.8, b2), d2 = three(soft, 13.0, vec3(0.2), 0.35, b2); float f = d.y * 0.75 + d2.y * 0.25;
+      col = mix(col, base * mix(vec3(0.5, 0.36, 0.36), vec3(1.15, 1.08, 1.05), smoothstep(0.1, 0.8, f)) * (0.65 + 0.7 * stain.y), wf); rg = mix(rg, rough + (d.x - 0.45) * 0.9, wf); dark = mix(dark, 0.35 + 0.65 * f, wf); b = mix(b, b2, wf); h = mix(h, f, wf); meat = wf; }
+    base = col; rough = rg; ao *= dark; clear *= smoothstep(0.05, 0.75, h);
+`;
+export const GROWN_LOOK = { grown: true, name: 'sfPitGrown', vertexShader: PIT_VERT, fragmentShader: frag(CORAL), surfaces: ['coral', 'bone', 'flesh', 'sinew'] };
+
+// The Covenant's: metal near to black, chased and polished in places, with a damask of oil colors that only its highlights show,
+// and padding of small hexagons. A corner has how polished it is and how much of it is padding in `look`, how much of it is
+// chased in `uv`.
+const ALLOY = `    float polish = vLook.y, pad = vLook.w, chased = vUv.y; win = vUv.x; near = vPart.y; clear = 0.0;
+    vec3 b1 = vec3(0.0); vec2 c = three(paint, hull ? 0.6 : 1.7, vec3(0.1), 0.6, b1); met = 0.86;
+    float scuff = smoothstep(0.5, 0.72, stain.y * 0.55 + stain.x * 0.5) * (1.0 - 0.6 * polish), dark = 1.0;
+    vec3 col = base * (0.55 + 0.9 * c.y) * (0.8 + 0.4 * stain.y); col += vec3(0.03, 0.03, 0.036) * scuff;
+    float rg = mix(rough, 0.17, polish) + (c.x - 0.5) * 0.5 * (1.0 - 0.6 * polish) + scuff * 0.16; b = b1 * (1.0 - 0.75 * polish);
+    float wc = smoothstep(0.3, 0.7, chased), wp = smoothstep(0.35, 0.65, pad);
+    if (wc > 0.004) { vec3 b2 = vec3(0.0); vec2 d = three(metal, 2.3, vec3(0.43), 1.1, b2); col *= mix(1.0, 0.28 + 1.0 * d.y, wc); rg += (d.x - 0.5) * 0.8 * wc; dark = mix(1.0, 0.3 + 0.7 * smoothstep(0.05, 0.45, d.y), wc); b += b2 * wc; }
+    if (wp > 0.004) { vec3 b2 = vec3(0.0); vec2 d = three(soft, 6.5, vec3(0.0), 0.9, b2); col = mix(col, vec3(0.03, 0.029, 0.034) * (0.35 + 1.1 * d.y) * (0.7 + 0.6 * stain.x), wp); met = mix(met, 0.0, wp); rg = mix(rg, 0.62 + (d.x - 0.5) * 0.5 - 0.14 * scuff, wp); dark = mix(dark, 0.4 + 0.6 * d.y, wp); b = mix(b, b2, wp); }
+    float film = c.y * 1.1 + stain.y * 1.5 + 0.9 * max(dot(normalize(N + b), V), 0.0); vec3 oil = 0.5 + 0.5 * cos(6.2832 * (film + vec3(0.0, 0.36, 0.7)));
+    base = col * mix(vec3(1.0), 0.45 + 1.15 * oil, 0.6 * met); rough = rg; ao *= dark;
+`;
+export const COVENANT_LOOK = { grown: true, name: 'sfPitCov', vertexShader: PIT_VERT, fragmentShader: frag(ALLOY), surfaces: ['alloy', 'chased', 'hexes', 'ribs'] };
 
 // ---------------------------------------------------------------- the light that stays where it is
 
 // For every corner of the cabin's own skins: how much of the windows it sees, and how much it gets from `lamps`, [x, y, z,
-// how strong]. Both are looked up in a map of the room, two centimetres to a cell, in which light goes in 60 directions.
+// how strong]. Both are looked up in a map of the room, two centimetres to a cell, in which light goes in 44 directions.
 export function lightGrown(k, lamps = []) {
   const N = 76,
     c = 0.03,
@@ -222,8 +341,8 @@ export function lightGrown(k, lamps = []) {
         if (x >= 0 && y >= 0 && z >= 0 && x < N && y < N && z < N) solid[(z * N + y) * N + x] = 1;
       }
   }
-  const dirs = Array.from({ length: 60 }, (_, i) => {
-      const y = 1 - (2 * i + 1) / 60,
+  const dirs = Array.from({ length: 44 }, (_, i) => {
+      const y = 1 - (2 * i + 1) / 44,
         a = i * 2.39996,
         r = Math.sqrt(1 - y * y);
       return [Math.cos(a) * r, y, Math.sin(a) * r];
@@ -235,17 +354,14 @@ export function lightGrown(k, lamps = []) {
       let e = known.get(key);
       if (e) return e;
       e = [0, 0, 0, 0];
-      const x = (i + 0.5) * c - half,
-        y = (j + 0.5) * c - half,
-        z = (l + 0.5) * c - half;
       for (const d of dirs)
         for (let q = 1.6; ; q += 1) {
-          const u = at(x + d[0] * c * q),
-            v = at(y + d[1] * c * q),
-            w = at(z + d[2] * c * q);
+          const u = Math.floor(i + 0.5 + d[0] * q),
+            v = Math.floor(j + 0.5 + d[1] * q),
+            w = Math.floor(l + 0.5 + d[2] * q);
           if (u < 0 || v < 0 || w < 0 || u >= N || v >= N || w >= N) {
-            e[0] += 1 / 60;
-            for (let r = 0; r < 3; r++) e[r + 1] += d[r] / 60;
+            e[0] += 1 / 44;
+            for (let r = 0; r < 3; r++) e[r + 1] += d[r] / 44;
             break;
           }
           if (solid[(w * N + v) * N + u]) break;
