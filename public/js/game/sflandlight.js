@@ -103,21 +103,36 @@ export function smallerOf(dots, n) {
 }
 
 // How open to the sky each place of a grid of heights `h` (`nx` by `ny`, `wide` between them) is by the lie of the land: 1
-// on a rise or a plain, less at the foot of a slope.
-export function hollows(h, nx, ny, wide) {
-  const out = new Float32Array(nx * ny).fill(1);
+// on a rise or a plain, less at the foot of a slope. `light(i, j)`: how light the ground is there, 0 to 1: snow and pale sand
+// throw most of what they get back into their hollows, which looked dirty when they were as dark as those of earth.
+export function hollows(h, nx, ny, wide, light = () => 0) {
+  const dark = new Float32Array(nx * ny),
+    soft = new Float32Array(nx * ny);
   for (let y = 0; y < ny; y++)
     for (let x = 0; x < nx; x++) {
-      let dark = 0;
+      let sum = 0;
       for (const r of [2, 6]) {
         const l = Math.max(0, x - r),
           q = Math.min(nx - 1, x + r),
           u = Math.max(0, y - r) * nx,
           d = Math.min(ny - 1, y + r) * nx,
-          mean = (h[y * nx + l] + h[y * nx + q] + h[u + x] + h[d + x] + h[u + l] + h[u + q] + h[d + l] + h[d + q]) / 8;
-        dark += Math.max(0, Math.min(0.3, ((mean - h[y * nx + x]) / (r * wide)) * 0.8));
+          mean = (h[y * nx + l] + h[y * nx + q] + h[u + x] + h[d + x] + h[u + l] + h[u + q] + h[d + l] + h[d + q]) / 8,
+          deep = Math.max(0, ((mean - h[y * nx + x]) / (r * wide)) * 0.8);
+        // (it comes on slowly, and nears its most without a line where that is reached)
+        sum += 0.3 * (1 - Math.exp(-(deep * deep) / (0.3 * deep + 0.012)));
       }
-      out[y * nx + x] = 1 - dark;
+      const pale = Math.max(0, Math.min(1, (light(x, y) - 0.3) / 0.35));
+      dark[y * nx + x] = sum * (1 - 0.7 * pale * pale * (3 - 2 * pale));
     }
-  return out;
+  // (no edges where the ground changes, either)
+  for (const [from, to, step, n, m] of [
+    [dark, soft, 1, nx, ny],
+    [soft, dark, nx, ny, nx]
+  ])
+    for (let b = 0; b < m; b++)
+      for (let a = 0; a < n; a++) {
+        const at = k => from[(step === 1 ? b * nx : b) + Math.max(0, Math.min(n - 1, k)) * step];
+        to[(step === 1 ? b * nx : b) + a * step] = (at(a - 2) + 2 * at(a - 1) + 3 * at(a) + 2 * at(a + 1) + at(a + 2)) / 9;
+      }
+  return dark.map(v => 1 - v);
 }

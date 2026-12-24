@@ -324,6 +324,14 @@ function crownsIn(land, all, built, far = false) {
   return far ? all : crownsIn(land, all, built, true);
 }
 
+// Whether sflandview.js draws `o` of land.things or what grows between them, `flowers()` telling whether it is in flower and
+// `snow(x, y)` where snow lies: nothing flowers in the snow. All that is solid is drawn, whatever it is: craft flew into
+// plants that were not to be seen. (one that moves is drawn by itself: sflanddress.js)
+export async function isDrawn(o, flowers, snow) {
+  if (o.moves) return false;
+  return o.solid || !snow(o.x, o.y) || !(await flowers());
+}
+
 // Stands everything on `land`, whose raid's base is chosen: land.things. `modelOf` gives a model file's data (model.js
 // getModelData), loaded before.
 export function standThings(land, modelOf) {
@@ -370,6 +378,7 @@ export function standThings(land, modelOf) {
     if (!wreck) list.push(t);
     if (!shape || (!wreck && (SOFT.test(o.name) || t.tall < LEAST))) return;
     solid.push(t);
+    t.solid = true;
     for (let ix = Math.floor((o.x - wide) / CELL); ix <= Math.floor((o.x + wide) / CELL); ix++)
       for (let iy = Math.floor((o.y - wide) / CELL); iy <= Math.floor((o.y + wide) / CELL); iy++) {
         const key = ix * 65536 + iy;

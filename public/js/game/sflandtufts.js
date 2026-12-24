@@ -4,9 +4,11 @@
 // under it is and of its brightness, and grows out of it with no line at its foot. Bushes, whose leaves are bent sheets,
 // have each of those turned a way of its own and drawn from both sides (`tuftsOf`).
 import * as THREE from 'three';
-import { loadTextureCanvas } from '../dds.js';
+import { loadDDS, loadTextureCanvas } from '../dds.js';
+import { decodeDXT } from '../ddsdecode.js';
 import { lighting } from '../model.js';
 import { SWAY, SWAY_GLSL } from './sflandplant.js';
+import { forWork } from './sflandtex.js';
 
 // How much one way a plant's cards may face before they are turned (a share: 1 is all the same way).
 const ONE_WAY = 0.5,
@@ -189,7 +191,9 @@ const FRAG = `
     float a = t.a;
     // (close by, where one dot of these small pictures is many of the screen: split into blades, with fibres along them)
     float far = distance(cameraPosition, vWorld), close = 1.0 - smoothstep(60.0, 260.0, far);
-    float q = vUv.x * 210.0 + sin(vUv.y * 17.0) * 2.0, line = mix(fract(sin(floor(q) * 12.9898) * 43758.5453), fract(sin((floor(q) + 1.0) * 12.9898) * 43758.5453), smoothstep(0.0, 1.0, fract(q)));
+    // (but no petal has any)
+    float petal = max(smoothstep(0.95, 1.1, t.b / max(t.g, 0.01)), smoothstep(1.02, 1.15, t.r / max(t.g, 0.01)) * (1.0 - smoothstep(0.3, 0.5, t.b / max(t.r, 0.01))));
+    float q = vUv.x * 210.0 + sin(vUv.y * 17.0) * 2.0, line = mix(mix(fract(sin(floor(q) * 12.9898) * 43758.5453), fract(sin((floor(q) + 1.0) * 12.9898) * 43758.5453), smoothstep(0.0, 1.0, fract(q))), 0.6, petal);
     if (a + (line - 0.55) * 0.42 * close * (1.0 - smoothstep(0.7, 1.0, a)) < 0.35 || vUp < 0.16 * line) discard;
     // (no brighter on snow, 0.9 and up: flowers there glowed)
     vec3 own = t.rgb * bright * min(dot(vGround.rgb, vec3(0.299, 0.587, 0.114)), 0.4);
@@ -202,9 +206,31 @@ const FRAG = `
     gl_FragColor = vec4(mix(fogTint, c, haze), 1.0);
   }`;
 
+// The mean colour of a ground picture (0 to 1 each), or null. (all of it counts: its alpha is how it shines, and where that
+// is next to nothing a canvas gives black, and all the grass there was black)
+const grounds = new Map();
+function groundOf(name) {
+  if (!grounds.has(name))
+    grounds.set(
+      name,
+      loadDDS(name)
+        .then(dds => {
+          const job = forWork(dds),
+            m = job?.mips.reduce((a, b) => (Math.min(b.width, b.height) >= 8 ? b : a));
+          if (!m) return null;
+          const d = job.kind ? decodeDXT(m.data, m.width, m.height, job.kind) : m.data,
+            sum = [0, 0, 0];
+          for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) sum[k] += d[i + k];
+          return sum.map(v => v / (d.length / 4) / 255);
+        })
+        .catch(() => null)
+    );
+  return grounds.get(name);
+}
+
 // The mean colour of a picture (0 to 1 each) where it can be seen, or null.
 const means = new Map();
-function meanOf(name) {
+export function meanOf(name) {
   if (!means.has(name))
     means.set(
       name,
@@ -311,7 +337,7 @@ export async function groundUnder(land) {
   const t = land.source.terrain,
     colour = await Promise.all(
       t.layers.map(async (L, i) => {
-        const c = L?.texture && t.layerIndex.includes(i) ? await meanOf(L.texture) : null;
+        const c = L?.texture && t.layerIndex.includes(i) ? (await groundOf(L.texture)) || (await meanOf(L.texture)) : null;
         return (c || [0.4, 0.38, 0.32]).map((v, k) => v * (L?.diffuse?.[k] ?? 1));
       })
     );
@@ -326,6 +352,9 @@ export async function groundUnder(land) {
     }
     return out;
   };
+  // How light the ground's own colour is there.
+  const light = colour.map(c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]);
+  at.light = (x, y) => light[t.layerIndex[land.grid.cellAt(x, y)]] ?? 0.4;
   // (all of it in one colour)
   at.mean = [0, 1, 2].map(k => t.layerIndex.reduce((s, i) => s + (colour[i]?.[k] ?? 0.4), 0) / Math.max(1, t.layerIndex.length));
   return at;

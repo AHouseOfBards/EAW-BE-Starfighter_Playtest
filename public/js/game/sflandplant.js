@@ -417,9 +417,9 @@ export async function plantOf(meshes, tree) {
 // ---- how it is drawn (gpu/programs-sf.js has its twin for WebGPU: change both together)
 
 const VERT = `
-  attribute vec4 leaf; attribute vec2 own; attribute float seen;
+  attribute vec4 leaf; attribute vec4 own; attribute float seen;
   uniform vec4 look;
-  varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec4 vLeaf; varying vec3 vOwn;
+  varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec4 vLeaf; varying vec4 vOwn;
   ${SWAY_GLSL}
   void main() {
     vec3 at = (instanceMatrix * vec4(position, 1.0)).xyz, foot = instanceMatrix[3].xyz;
@@ -432,14 +432,14 @@ const VERT = `
     at.z += leaf.x * leaf.w * (0.25 + 0.75 * wind.z) * min(size, 2.0) * 0.55 * sin(wind.w * (2.3 + turn) + phase * 6.283);
     vUv = uv; vWorld = at; vLeaf = leaf;
     // (leaf by leaf, each at its own distance)
-    vLeaf.z = leaf.z < 1.5 ? 0.0 : smoothstep(0.78 * turn, 0.78 * turn + 0.22, clamp((distance(cameraPosition, foot) - ${THIN[0]}.0) / ${THIN[1] - THIN[0]}.0, 0.0, 1.0)); vNormal = normalize(mat3(instanceMatrix) * normal); vOwn = vec3(own, h);
+    vLeaf.z = leaf.z < 1.5 ? 0.0 : smoothstep(0.78 * turn, 0.78 * turn + 0.22, clamp((distance(cameraPosition, foot) - ${THIN[0]}.0) / ${THIN[1] - THIN[0]}.0, 0.0, 1.0)); vNormal = normalize(mat3(instanceMatrix) * normal); vOwn = vec4(own.yzw, h);
     gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
   }`;
 const FRAG = `
   uniform sampler2D map; uniform vec4 look; uniform vec3 diffuse, emissive, hazeSun;
   uniform vec3 sunDir, sunColor, fillColor, ambient, fogTint; uniform vec2 fogRange;
   uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn;
-  varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec4 vLeaf; varying vec3 vOwn;
+  varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec4 vLeaf; varying vec4 vOwn;
   float sunlit(vec3 wp) {
     if (shadowOn < 0.5) return 1.0;
     vec3 p = (shadowMatrix * vec4(wp, 1.0)).xyz;
@@ -463,11 +463,14 @@ const FRAG = `
     // (a leaf keeps its own colour under a coloured sky)
     soft = mix(soft, vec3(dot(soft, vec3(0.3, 0.59, 0.11))) * 1.12, 0.45 * vLeaf.w);
     float sun = mix(max(s, 0.0), max(0.0, (s + 0.4) / 1.4), vLeaf.w), through = pow(max(dot(v, sunDir), 0.0), 5.0) * vLeaf.w * 0.7;
-    vec3 c = t.rgb * mix(vec3(1.0), look.w * (0.92 + 0.16 * vOwn.y) * vec3(0.96 + 0.08 * vOwn.x, 1.0, 0.95 + 0.06 * vOwn.x), vLeaf.w);
-    c *= emissive * 2.0 + diffuse * (soft * vLeaf.y * (1.0 - 0.45 * (1.0 - vLeaf.w) * exp(-vOwn.z * 0.25)) + sunColor * (0.09 * vLeaf.w + open * (sun * mix(1.0, vLeaf.y, 0.6) + through * vec3(1.0, 1.1, 0.55))));
-    // (under a grey sky leaves are not as green as in the sun's light: they glowed in the rain)
-    float top = max(fogTint.r, max(fogTint.g, fogTint.b)), grey = 1.0 - smoothstep(0.1, 0.35, 1.0 - min(fogTint.r, min(fogTint.g, fogTint.b)) / max(top, 0.01));
+    vec3 c = t.rgb * mix(vec3(1.0), look.w * vOwn.rgb, vLeaf.w);
+    c *= emissive * 2.0 + diffuse * (soft * vLeaf.y * (1.0 - 0.45 * (1.0 - vLeaf.w) * exp(-vOwn.w * 0.25)) + sunColor * (0.09 * vLeaf.w + open * (sun * mix(1.0, vLeaf.y, 0.6) + through * vec3(1.0, 1.1, 0.55))));
+    // (where the sun is not warm the sky is grey, and leaves are not as green under it: they glowed in the rain)
+    float grey = 1.0 - smoothstep(0.02, 0.1, 1.0 - sunColor.b / max(sunColor.r, 0.01));
     c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), 0.36 * grey * vLeaf.w);
+    // (nor ever one loud green)
+    float top = max(c.r, max(c.g, c.b)), much = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);
+    if (much > 0.44) c = mix(c, mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, (0.44 + (much - 0.44) * 0.4) / much), vLeaf.w);
     vec2 to = vWorld.xy - cameraPosition.xy;
     float side = clamp(dot(to, sunDir.xy) / max(length(to) * length(sunDir.xy), 0.0001), 0.0, 1.0);
     float clear = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;

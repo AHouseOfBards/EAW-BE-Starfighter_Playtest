@@ -264,6 +264,41 @@ function dxt5Of(src) {
 const rgbaOf = (m, kind) => (kind ? decodeDXT(m.data, m.width, m.height, kind) : m.data);
 const isPower = n => (n & (n - 1)) === 0;
 
+// The few dots of `rgba` whose colour is far from that of all the rest, brought nearer to it, and no lighter than the light
+// ones of those: blades of grass in a neon green or cyan, sharpened for eyes far above, were blotches as large as a craft's
+// wing close by.
+export function calmed(rgba) {
+  const n = rgba.length / 4,
+    out = new Uint8Array(rgba),
+    // (how light, and its three channels less that)
+    of = (i, v) => {
+      v[0] = 0.3 * rgba[i] + 0.59 * rgba[i + 1] + 0.11 * rgba[i + 2];
+      for (let c = 0; c < 3; c++) v[c + 1] = rgba[i + c] - v[0];
+      return v;
+    },
+    v = [0, 0, 0, 0],
+    mean = [0, 0, 0, 0];
+  let hue = 0,
+    light = 0;
+  for (let i = 0; i < rgba.length; i += 4) of(i, v).forEach((x, c) => (mean[c] += x / n));
+  for (let i = 0; i < rgba.length; i += 4) {
+    of(i, v);
+    light += (v[0] - mean[0]) ** 2 / n;
+    for (let c = 1; c < 4; c++) hue += (v[c] - mean[c]) ** 2 / n;
+  }
+  const most = Math.max(8, 1.1 * Math.sqrt(hue)),
+    bright = mean[0] + 1.1 * Math.sqrt(light);
+  for (let i = 0; i < rgba.length; i += 4) {
+    of(i, v);
+    const d = Math.hypot(v[1] - mean[1], v[2] - mean[2], v[3] - mean[3]),
+      far = Math.min(1, Math.max(0, d / most - 1) * 2);
+    if (!far) continue;
+    const l = v[0] - Math.max(0, v[0] - bright) * far;
+    for (let c = 0; c < 3; c++) out[i + c] = clamp(Math.round(l + mean[c + 1] + ((v[c + 1] - mean[c + 1]) * most) / d), 0, 255);
+  }
+  return out;
+}
+
 // A ground picture and all its smaller copies as DXT5 blocks, `size` across, and its mean colour. `mips` are the file's
 // own, `kind` how they are packed (1, 3 or 5 for DXT; 0 is plain RGBA). The file's own blocks are kept where they fit.
 export function pictureOf({ mips, kind, size }) {
@@ -283,7 +318,7 @@ export function pictureOf({ mips, kind, size }) {
     } else rgba = null;
   } else {
     const from = [...mips].reverse().find(m => m.width >= size && m.height >= size) || mips[0];
-    rgba = rgbaOf(from, kind);
+    rgba = calmed(rgbaOf(from, kind));
     let W = from.width,
       H = from.height;
     if (W !== H || !isPower(W)) {

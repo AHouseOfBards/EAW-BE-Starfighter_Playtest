@@ -237,15 +237,20 @@ const FRAG = `
     if (much > 0.4) tint = mix(vec3(dot(tint, vec3(0.3, 0.59, 0.11))), tint, (0.4 + (much - 0.4) * 0.38) / much);
     // (dark and wet along the water)
     float damp = 1.0 - smoothstep(1.0, 7.0, vWorld.z - wet + vShade.w * 5.0); tint *= 1.0 - 0.42 * damp; gloss += 0.16 * damp;
-    // (light from above and back up from below, as models have it: sflandlight.js. A shadow keeps most of that, and only the sun out)
+    // (light from above and back up from below, as models have it: sflandlight.js. A shadow keeps most of that, and only the sun out. A
+    // slope turned from the sun is in shadow whatever the shadow map says of it: that drew round dark patches on them)
     float up = dot(n, fillDir), open = sunlit(vWorld) * 2.0 - 1.0;
-    vec3 soft = (ambient + fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open) * texture(foot, vWorld.xy * footAt.x + footAt.y).r;
+    vec3 soft = (ambient + fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open * smoothstep(-0.02, 0.22, dot(n, sunDir))) * texture(foot, vWorld.xy * footAt.x + footAt.y).r;
     float shine = clamp(dot(bent, normalize((cameraPosition - vWorld) / far + sunDir)), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
     vec3 c = tint * (sunColor * clamp(dot(bent, sunDir), 0.0, 1.0) * open + soft) + gloss * shine * 0.5 * open * sunColor;
     c *= texture(clouds, (vWorld.xy + cloudAt.xy) / cloudAt.z).rgb;
     float clear = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
     float side = clamp(dot(vWorld.xy - cameraPosition.xy, sunDir.xy) / max(length(vWorld.xy - cameraPosition.xy) * length(sunDir.xy), 0.0001), 0.0, 1.0);
-    outColor = vec4(mix(fogTint + hazeSun * side * side * side, c * vShade.x, clear), 1.0);
+    // (what the sun does not reach has the sky's colour)
+    c *= vShade.x * mix(fillColor / max(dot(fillColor, vec3(0.3, 0.59, 0.11)), 0.01), vec3(1.0), 0.35 + 0.65 * vShade.x);
+    // (snow in the sun is brighter than a screen can be: it was one white sheet with nothing on it)
+    vec3 over = max(c - 0.72, 0.0); c = min(c, 0.72) + 0.28 * over / (over + 0.35);
+    outColor = vec4(mix(fogTint + hazeSun * side * side * side, c, clear), 1.0);
   }`;
 
 // A set of pictures of one size, one over the other, from the workers' blocks; null for one that has none.

@@ -320,7 +320,7 @@ const sfPlant = swaying({
   ],
   perInstance: [
     ['instanceMatrix', 16, 8],
-    ['own', 2, 4],
+    ['own', 4, 4],
     ['seen', 1, 5]
   ],
   params: [
@@ -330,8 +330,8 @@ const sfPlant = swaying({
     ['hazeSun', 'c3']
   ],
   code: () => `
-struct VIn { @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) leaf: vec4f, @location(4) own: vec2f, @location(5) seen: f32, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
-struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vLeaf: vec4f, @location(4) vOwn: vec3f }
+struct VIn { @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) leaf: vec4f, @location(4) own: vec4f, @location(5) seen: f32, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vLeaf: vec4f, @location(4) vOwn: vec4f }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
   let im = mat4x4f(i.im0, i.im1, i.im2, i.im3); let foot = i.im3.xyz;
@@ -340,7 +340,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
   let size = length(i.im0.xyz); let h = max(0.0, at.z - foot.z); let turn = fract(i.leaf.z); let phase = turn + i.own.x;
   at += swayed(mix(foot.xy, at.xy, D.look.z), h, i.own.x, D.look.y, D.look.z * (0.2 + 0.8 * i.leaf.x * i.leaf.w));
   at.z += i.leaf.x * i.leaf.w * (0.25 + 0.75 * S.wind.z) * min(size, 2.0) * 0.55 * sin(S.wind.w * (2.3 + turn) + phase * 6.283);
-  o.vUv = i.uv; o.vWorld = at; o.vLeaf = vec4f(i.leaf.xy, select(smoothstep(0.78 * turn, 0.78 * turn + 0.22, clamp((distance(P.cameraPosition, foot) - 800.0) / 1300.0, 0.0, 1.0)), 0.0, i.leaf.z < 1.5), i.leaf.w); o.vNormal = normalize((im * vec4f(i.normal, 0.0)).xyz); o.vOwn = vec3f(i.own, h);
+  o.vUv = i.uv; o.vWorld = at; o.vLeaf = vec4f(i.leaf.xy, select(smoothstep(0.78 * turn, 0.78 * turn + 0.22, clamp((distance(P.cameraPosition, foot) - 800.0) / 1300.0, 0.0, 1.0)), 0.0, i.leaf.z < 1.5), i.leaf.w); o.vNormal = normalize((im * vec4f(i.normal, 0.0)).xyz); o.vOwn = vec4f(i.own.yzw, h);
   o.pos = glDepth(P.proj * P.view * vec4f(at, 1.0));
   return o;
 }
@@ -362,10 +362,12 @@ fn sunlit(wp: vec3f) -> f32 {
   var soft = (P.ambient + P.fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.82, 1.0, open);
   soft = mix(soft, vec3f(dot(soft, vec3f(0.3, 0.59, 0.11))) * 1.12, 0.45 * i.vLeaf.w);
   let sun = mix(max(s, 0.0), max(0.0, (s + 0.4) / 1.4), i.vLeaf.w); let through = pow(max(dot(v, P.sunDir), 0.0), 5.0) * i.vLeaf.w * 0.7;
-  var c = t.rgb * mix(vec3f(1.0), D.look.w * (0.92 + 0.16 * i.vOwn.y) * vec3f(0.96 + 0.08 * i.vOwn.x, 1.0, 0.95 + 0.06 * i.vOwn.x), i.vLeaf.w);
-  c *= D.emissive * 2.0 + D.diffuse * (soft * i.vLeaf.y * (1.0 - 0.45 * (1.0 - i.vLeaf.w) * exp(-i.vOwn.z * 0.25)) + P.sunColor * (0.09 * i.vLeaf.w + open * (sun * mix(1.0, i.vLeaf.y, 0.6) + through * vec3f(1.0, 1.1, 0.55))));
-  let grey = 1.0 - smoothstep(0.1, 0.35, 1.0 - min(P.fogTint.r, min(P.fogTint.g, P.fogTint.b)) / max(max(P.fogTint.r, max(P.fogTint.g, P.fogTint.b)), 0.01));
+  var c = t.rgb * mix(vec3f(1.0), D.look.w * i.vOwn.rgb, i.vLeaf.w);
+  c *= D.emissive * 2.0 + D.diffuse * (soft * i.vLeaf.y * (1.0 - 0.45 * (1.0 - i.vLeaf.w) * exp(-i.vOwn.w * 0.25)) + P.sunColor * (0.09 * i.vLeaf.w + open * (sun * mix(1.0, i.vLeaf.y, 0.6) + through * vec3f(1.0, 1.1, 0.55))));
+  let grey = 1.0 - smoothstep(0.02, 0.1, 1.0 - P.sunColor.b / max(P.sunColor.r, 0.01));
   c = mix(c, vec3f(dot(c, vec3f(0.3, 0.59, 0.11))), 0.36 * grey * i.vLeaf.w);
+  let top = max(c.r, max(c.g, c.b)); let much = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);
+  if (much > 0.44) { c = mix(c, mix(vec3f(dot(c, vec3f(0.3, 0.59, 0.11))), c, (0.44 + (much - 0.44) * 0.4) / much), i.vLeaf.w); }
   let clear = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
   let to = i.vWorld.xy - P.cameraPosition.xy; let side = clamp(dot(to, P.sunDir.xy) / max(length(to) * length(P.sunDir.xy), 0.0001), 0.0, 1.0);
   return vec4f(mix(P.fogTint + D.hazeSun * side * side * side, c, clear), 1.0);
@@ -418,7 +420,8 @@ fn sunlit(wp: vec3f) -> f32 {
   let a = t.a;
   let far = distance(P.cameraPosition, v.vWorld); let close = 1.0 - smoothstep(60.0, 260.0, far);
   let q = v.vUv.x * 210.0 + sin(v.vUv.y * 17.0) * 2.0;
-  let line = mix(fract(sin(floor(q) * 12.9898) * 43758.5453), fract(sin((floor(q) + 1.0) * 12.9898) * 43758.5453), smoothstep(0.0, 1.0, fract(q)));
+  let petal = max(smoothstep(0.95, 1.1, t.b / max(t.g, 0.01)), smoothstep(1.02, 1.15, t.r / max(t.g, 0.01)) * (1.0 - smoothstep(0.3, 0.5, t.b / max(t.r, 0.01))));
+  let line = mix(mix(fract(sin(floor(q) * 12.9898) * 43758.5453), fract(sin((floor(q) + 1.0) * 12.9898) * 43758.5453), smoothstep(0.0, 1.0, fract(q))), 0.6, petal);
   if (a + (line - 0.55) * 0.42 * close * (1.0 - smoothstep(0.7, 1.0, a)) < 0.35 || v.vUp < 0.16 * line) { discard; }
   var own = t.rgb * D.bright * min(dot(v.vGround.rgb, vec3f(0.299, 0.587, 0.114)), 0.4);
   own /= max(1.0, max(own.r, max(own.g, own.b)) / 0.62);
@@ -600,12 +603,14 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   if (much > 0.4) { tint = mix(vec3f(dot(tint, vec3f(0.3, 0.59, 0.11))), tint, (0.4 + (much - 0.4) * 0.38) / much); }
   let damp = 1.0 - smoothstep(1.0, 7.0, vWorld.z - G.wet + slow * 5.0); tint *= 1.0 - 0.42 * damp; gloss += 0.16 * damp;
   let up = dot(n, P.fillDir); let open = sunlit(vWorld) * 2.0 - 1.0;
-  let soft = (P.ambient + P.fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open) * stood;
+  let soft = (P.ambient + P.fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open * smoothstep(-0.02, 0.22, dot(n, P.sunDir))) * stood;
   var shine = clamp(dot(bent, normalize((P.cameraPosition - vWorld) / far + P.sunDir)), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
   var c = tint * (P.sunColor * clamp(dot(bent, P.sunDir), 0.0, 1.0) * open + soft) + gloss * shine * 0.5 * open * P.sunColor;
   c *= cl;
   let clear = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
-  return vec4f(mix(hazeAt(vWorld, G.hazeSun), c * v.vShade.x, clear), 1.0);
+  c *= v.vShade.x * mix(P.fillColor / max(dot(P.fillColor, vec3f(0.3, 0.59, 0.11)), 0.01), vec3f(1.0), 0.35 + 0.65 * v.vShade.x);
+  let over = max(c - 0.72, vec3f(0.0)); c = min(c, vec3f(0.72)) + 0.28 * over / (over + 0.35);
+  return vec4f(mix(hazeAt(vWorld, G.hazeSun), c, clear), 1.0);
 }`
 };
 

@@ -14,9 +14,9 @@ import { LandDress } from './sflanddress.js';
 import { isTower } from './sflandcity.js';
 import { LandFight } from './sflandfight.js';
 import { landWater } from './sflandwater.js';
-import { GRASS_CUT, bloomsOf, cardsOf, grassOf, groundUnder, snowOf, tuftsOf } from './sflandtufts.js';
-import { PLANT } from './sflandthings.js';
-import { bloomAt, undergrowth } from './sflandunder.js';
+import { GRASS_CUT, bloomsOf, cardsOf, grassOf, groundUnder, meanOf, snowOf, tuftsOf } from './sflandtufts.js';
+import { PLANT, isDrawn } from './sflandthings.js';
+import { undergrowth } from './sflandunder.js';
 import { landGround } from './sflandtex.js';
 import { HEAVY, Sway, THIN, plantOf } from './sflandplant.js';
 import { landSky } from './sflandsky.js';
@@ -46,11 +46,11 @@ const CLOUDS = 7;
 // How far off a city's towers are drawn whole.
 const PLAIN = 3400;
 
-function groundMesh(land, material, slot) {
+function groundMesh(land, material, slot, under) {
   const t = land.source.terrain,
     { axisX, axisY, nx, ny, h, cellAt } = land.grid,
     group = new THREE.Group();
-  const open = hollows(h, nx, ny, axisX[(nx >> 1) + 1] - axisX[nx >> 1]),
+  const open = hollows(h, nx, ny, axisX[(nx >> 1) + 1] - axisX[nx >> 1], (i, j) => under.light(axisX[i], axisY[j])),
     cell = new Int32Array(nx * ny),
     // (which part of its picture each place has, how thick its fine detail lies, and the
     // slow change of light over the land: sflandtex.js)
@@ -274,10 +274,12 @@ async function inFlower(things) {
   return out;
 }
 
+const LOW = /fern|bush|weed|cattail/i,
+  _grown = new THREE.Vector3();
 // All that stands on the ground (sflandthings.js), or `things` of it. Each kind's pieces in one tile of the map, `TILE`
 // wide, are drawn as one, as far as `reach` or else by how tall they are. `more`: they are what sflandunder.js added, stones
 // too, and throw no shadow.
-async function propsOf(land, leaves, under, things = land.things.list, TILE = 1600, reach = 0, more = false, showy = null) {
+async function propsOf(land, leaves, under, things = land.things.list, TILE = 1600, reach = 0, more = false) {
   const plain = reach > 0;
   const group = new THREE.Group(),
     tiles = new Map(),
@@ -285,6 +287,7 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
     models = new Map(),
     kinds = new Map(),
     heavy = new Map(),
+    leafy = new Map(), // (the mean colour of a low plant's picture)
     halves = new Map(), // (of those, for their shadows)
     // (by shape and picture: the game's flowers and its grass are often the same cards)
     tufts = new Map(),
@@ -298,8 +301,6 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
       return (await Promise.all(drawn.map(d => bloomsOf(d.params?.BaseTexture)))).some(Boolean);
     };
   for (const o of things) {
-    // (one that moves is drawn by itself: sflanddress.js)
-    if (o.moves) continue;
     if (!models.has(o.file)) models.set(o.file, await loadModel(o.file).catch(() => null));
     const inst = models.get(o.file);
     if (!inst) continue;
@@ -307,10 +308,7 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
     // are in sight)
     if (!kinds.has(o.file)) heavy.set(o.file, partsOf(inst).reduce((n, q) => n + (q.geometry.index?.count || 0) / 3, 0) > HEAVY);
     if (!kinds.has(o.file)) kinds.set(o.file, { plant: more || PLANT.test(o.type.name + o.file), stone: more && !PLANT.test(o.type.name + o.file), tree: /(?<!s)tree|palm|maple|(?<!s)pine|canopy|bamboo/i.test(o.type.name + o.file) });
-    // (nothing flowers in the snow; none of these is solid)
-    if (snow(o.x, o.y) && (await flowers(inst))) continue;
-    // (`showy`, the kinds in flower: those the map has not itself are kept to patches)
-    if (!o.own && showy?.has(o.file) && bloomAt(o.x, o.y) < 0) continue;
+    if (!(await isDrawn(o, () => flowers(inst), snow))) continue;
     const wide = heavy.get(o.file) && !reach ? TILE / 3 : TILE,
       ix = Math.floor(o.x / wide),
       iy = Math.floor(o.y / wide),
@@ -318,7 +316,10 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
     let t = tiles.get(key);
     if (!t) tiles.set(key, (t = { inst, file: o.file, tower: isTower(o.type), ...kinds.get(o.file), wide, at: [], x: (ix + 0.5) * wide, y: (iy + 0.5) * wide, tall: 0, scale: 0 }));
     t.scale = Math.max(t.scale, o.scale);
-    t.at.push(new THREE.Matrix4().fromArray(o.m));
+    const at = new THREE.Matrix4().fromArray(o.m);
+    // (low plants, which are not solid, of all sizes)
+    if (!more && LOW.test(o.type.name + o.file) && !o.solid) at.scale(_grown.setScalar(1 + 0.3 * noise(o.x * 0.37 + 5, o.y * 0.37)));
+    t.at.push(at);
   }
   // the grass and bushes in them, as they are for eyes that go past (sflandtufts.js)
   const plants = new Map();
@@ -340,6 +341,8 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
       inst.root.updateMatrixWorld(true);
       const parts = partsOf(inst).filter(o => o.material.uniforms?.map?.value?.isTexture && !o.material.userData.additive);
       if (parts.length && parts.length === partsOf(inst).length) plants.set(file, await plantOf(parts, kind.tree));
+      const picture = !kind.tree && plants.has(file) && inst.model.meshes.flatMap(m => m.subs).map(s => s.material?.params?.BaseTexture).find(Boolean);
+      if (picture) leafy.set(file, await meanOf(picture));
     }
   let count = 0,
     tris = 0;
@@ -353,7 +356,7 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
     const seen = new THREE.InstancedBufferAttribute(new Float32Array(t.at.length), 1);
     if (plant) {
       t.shade = [];
-      const own = new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => [0.5 + 0.5 * noise(w.elements[12] * 0.31, w.elements[13] * 0.31), 0.5 + 0.5 * noise(w.elements[13] * 0.27 + 9, w.elements[12] * 0.27)])), 2);
+      const own = new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => shadeOf(w.elements[12], w.elements[13], !t.tree && !t.stone && leafy.get(t.file), under))), 4);
       for (const { geo, material, cut, gain, own: first } of plant) {
         const g = new THREE.BufferGeometry();
         for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
@@ -421,6 +424,25 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
   return group;
 }
 
+// What sets one plant at (x, y) apart from the next: [0 to 1, its colour (r, g, b, a share of its picture's)]. `mean`: a low
+// plant's own mean colour, which is brought near to that of the ground it grows on: ferns in a bright green lay like
+// plastic on dirt.
+function shadeOf(x, y, mean, under) {
+  const a = 0.5 + 0.5 * noise(x * 0.31, y * 0.31),
+    b = 0.5 + 0.5 * noise(y * 0.27 + 9, x * 0.27),
+    own = [0.96 + 0.08 * a, 1, 0.95 + 0.06 * a].map(v => v * (0.92 + 0.16 * b));
+  if (!mean) return [a, ...own];
+  const lum = c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2],
+    g = under(x, y),
+    ground = g.slice(0, 3).map(v => v * g[3]),
+    l = Math.max(0.02, lum(mean)),
+    // (no stronger in colour than this, and about as light as the ground)
+    pale = Math.min(1, 0.46 / Math.max(0.01, (Math.max(...mean) - Math.min(...mean)) / Math.max(...mean, 0.01))),
+    light = Math.min(1.1, Math.max(0.7 * lum(ground), Math.min(lum(ground), l)) / l),
+    k = 0.7 + 0.35 * b;
+  return [a, ...mean.map((v, i) => Math.max(0.1, Math.min(2.5, (((l + (v - l) * pale) * light * 0.7 + ground[i] * 0.3) * k * (i ? 1 : 0.9 + 0.3 * a)) / Math.max(0.03, v))))];
+}
+
 // Puts the plants of tile `t` in order, the nearest to (x, y) first: in a dense wood each dot was worked out many times over.
 function nearestFirst(t, x, y) {
   const at = t.lists[0].array,
@@ -483,7 +505,7 @@ export async function layLandView(renderer, world) {
   const root = new THREE.Group();
   root.name = 'SfLand';
   root.userData.still = false;
-  const ground = groundMesh(land, material, slot);
+  const ground = groundMesh(land, material, slot, under);
   root.add(ground);
   const water = landWater(await waterOf(land), land, () => world.units);
   if (water) root.add(water);
@@ -491,7 +513,7 @@ export async function layLandView(renderer, world) {
   const dress = new LandDress(renderer, world, land, root);
   await dress.ready();
   const showy = await inFlower(land.things.list),
-    props = await propsOf(land, leaves, under, land.things.list, 1600, 0, false, showy);
+    props = await propsOf(land, leaves, under);
   root.add(props);
   const small = await propsOf(land, leaves, under, undergrowth(land, [0.3, 0.6][gfx.shader | 0] ?? 1, { flowers: showy, snow: snowOf(land) }), 1600, 0, true);
   root.add(small);

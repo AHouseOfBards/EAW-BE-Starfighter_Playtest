@@ -13,6 +13,9 @@ const TREE = /(?<!s)tree|palm|maple|(?<!s)pine|canopy|bamboo/i,
   HUGE = /big|huge|arch|spire|cliff|wall/i,
   // (nothing grows on these)
   BARE = /snow|frost|(^|_)ice|glac|rock|cliff|rck|lava|crystal/i,
+  // (nor ferns and bushes on these, only grass)
+  DRY = /dirt|sand|gravel|mud|path|dust|ash/i,
+  BUSH = /fern|bush/i,
   PAVED = /concrete|urban|metal|street|panel|_floor|brick|tile(?!rock)|road|deck|runway/i;
 // How far apart places for one are tried, how far past the battle's edge, and how many there may be of each.
 const STEP = 46,
@@ -144,6 +147,8 @@ export function undergrowth(land, share = 1, { flowers = new Set(), snow = () =>
     }
     out.push({ type: o.type, file: o.file, x, y, z: m[14], scale: s, m, more: true });
   };
+  // (but in a desert everything grows on sand)
+  const lush = t.layers.some(l => /gra?ss|moss|grnd|leaf|leaves|forest|jungle/i.test(l?.texture || ''));
   const many = { soft: 0, young: 0, stone: 0, wood: 0 },
     want = [],
     hx = land.halfX + PAST,
@@ -166,7 +171,7 @@ export function undergrowth(land, share = 1, { flowers = new Set(), snow = () =>
         q = dice(i, j, 2) - (land.water !== null && z < land.water + 16 ? 0.35 : 0);
       if (green && up < 0.6 && own && q < 0.2 + 0.75 * patch + Math.min(0.3, w * 0.05)) {
         const o = oneOf(own, x, y, dice(i, j, 34), dice(i, j, 4));
-        if (o) want.push(['soft', dice(i, j, 3), o, x, y]);
+        if (o && !(BUSH.test(o.type.name + o.file) && lush && DRY.test(t.layers[li]?.texture || ''))) want.push(['soft', dice(i, j, 3), o, x, y]);
       }
       if (green && up < 0.6 && w > 2 && trees.length && dice(i, j, 5) < Math.min(0.24, w * 0.02)) want.push(['young', dice(i, j, 6), trees[Math.floor(dice(i, j, 7) * trees.length)], x + 11, y - 9]);
       if (wood.length && w > 2 && up < 0.35 && dice(i, j, 8) < 0.03) want.push(['wood', dice(i, j, 9), wood[Math.floor(dice(i, j, 10) * wood.length)], x - 13, y + 8]);
