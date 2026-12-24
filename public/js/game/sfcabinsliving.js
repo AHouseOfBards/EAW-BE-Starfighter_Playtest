@@ -263,3 +263,29 @@ const vong = (more = {}) => ({
   ...more
 });
 export const vongSkipper = k => living(k, vong());
+
+// The larger ones: a chamber in the dark of the hull, two rows of eyes down each side of it.
+export const vongChamber = k =>
+  living(k, vong({
+    flesh: 0x54303e,
+    hide: 0x3a1c2a,
+    cord: 0x76384a,
+    vein: 0x3a2434,
+    deep: 0x190d14,
+    wallM: paint(0x4a4250, 0.74),
+    boneM: paint(0x96867c, 0.52),
+    lit: { on: 0xff7a4a, good: 0x8ad0d8, cool: 0xffc49a, bad: 0xff3428 },
+    lump: 0.06,
+    size: 5.5,
+    rows: [[-1.02, 0.56, 0.44, -0.42], [-0.76, 0.74, 0.56, -0.56], [-0.34, 0.88, 0.66, -0.74], [0.14, 0.88, 0.68, -0.84], [0.66, 0.62, 0.5, -0.66]],
+    eyes: [{ t: 0.78, a: 0.42, rt: 0.42, ra: 0.27, r: 0.026, rough: 0.12 }, { t: 1.62, a: 0.38, rt: 0.36, ra: 0.23, r: 0.027, rough: 0.12 }, { t: 2.36, a: 0.35, rt: 0.27, ra: 0.18, r: 0.026, rough: 0.12 }, { t: 0.95, a: 1.0, rt: 0.42, ra: 0.18, r: 0.023, rough: 0.12 }, { t: 1.76, a: 0.98, rt: 0.32, ra: 0.17, r: 0.024, rough: 0.12 }],
+    ribs: [[0.02, 0.034], [2.02, 0.036], [2.8, 0.056], [3.5, 0.06]],
+    outside(k, { rib }) {
+      const red = paint(0x7a3a30, 0.7);
+      limb(k, [[0, -2.3, 3], [0, -2.05, 0.2], [0, -1.6, -1.1], [0, -1.12, -2.1], [0, -1.35, -4.4], [0, -1.7, -6]], [1.7, 1.45, 1.05, 0.84, 0.5, 0.1], red, { seg: 18, steps: 5, flat: 0.72, rough: 0.1, to: [0, 9, 0] });
+      k.both(e => {
+        limb(k, [[1.5, -1.3, 1], [2.6, -0.9, -0.4], [3.4, -1.3, -2.6], [2.7, -1.9, -4.8]].map(p => m(e, p)), [0.4, 0.34, 0.26, 0.05], rib, { seg: 12, rough: 0.12 });
+        limb(k, [[1.5, -1.5, 0], [1.7, -1.5, -2], [1.3, -1.9, -4]].map(p => m(e, p)), [0.4, 0.3, 0.06], red, { seg: 12, rough: 0.12 });
+      });
+    }
+  }));
