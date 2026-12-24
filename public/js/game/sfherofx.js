@@ -538,8 +538,13 @@ const LOOK = {
         far = clamp((off(b) - 120) / 400);
       pass(b, t, c);
       // waves of torn static roll out from it to where it reaches, and thin as they go
-      const q = (t * 0.95) % 1;
-      round(b, mix(b.r * 1.3, reach, q ** 0.8), c, own(b, 2.5 + 2.4 * far, 0.6) * k * (1 - q) ** 0.7 * clamp(q * 7), BALL.static, G.now);
+      for (let i = 0; i < 2; i++) {
+        const at = t * 0.62 + i / 2;
+        if (at < i / 2 + 0.02) continue;
+        const q = at % 1,
+          r = mix(b.r * 1.3, reach, q ** 0.8);
+        round(b, r, c, own(b, 2.1 + 2 * far, 0.5) * k * (1 - q) ** 0.8 * clamp(q * 7), BALL.static, G.now + i * 7);
+      }
       // (and the edge of what it covers, always faintly there)
       round(b, reach, c, own(b, 0.9 + 1.6 * far, 0.3) * k * (0.8 + 0.2 * sin(t * 6)), BALL.static, G.now * 0.5);
       if (t < 0.5) {
@@ -589,10 +594,11 @@ const LOOK = {
       if (head < 1) return void flare(S[16], q.r * 1.2, c, 1, 0.5);
       // light creeps over its hull in surges and cuts out, a scan runs along it, and what it breaks sparks and smokes
       const on = clamp((t - 0.35) / 0.2) * k,
-        mine = own(q, 1, 0.7);
-      G.light.skin(v, c, 1.2 * on * mine * (n1(slot, 77) > 0.2 ? 1 : 0.25), SKIN.faults, G.now, { rim: 2, scale: 1.6, x: 1.2 - ((t * 0.9) % 1) * 2.4, wide: 0.03 });
-      if (first > 0) field(v, q, c, 1.2 * first * on * mine, FIELD.static, G.now, 1, 0, 1.4);
-      for (let i = 0; i < 5; i++) if (n1(slot, i) > 0.4) hullArc(q, slot * 5 + i, q.r * 0.05, c, 1.1 * on * mine, 0.95);
+        mine = own(q, 1.25, q.mine ? 0.7 : 1);
+      G.light.skin(v, c, 1.4 * on * mine * (n1(slot, 77) > 0.2 ? 1 : 0.4), SKIN.faults, G.now, { rim: 2, scale: 1.6, x: 1.2 - ((t * 0.9) % 1) * 2.4, wide: 0.03 });
+      // (and torn green static clings to it as long as it is held, so that there is never a doubt which craft has it)
+      field(v, q, c, (0.75 + 0.6 * first) * on * mine * (0.75 + 0.25 * n1(slot, 78)), FIELD.static, G.now, 1, 0, 1.15 + 0.25 * first, 0.5 * (1 - first), 1);
+      for (let i = 0; i < 5; i++) if (n1(slot, i) > 0.4) hullArc(q, slot * 5 + i, q.r * 0.07, c, 1.5 * on * mine, 1.05);
       const at = Math.floor(G.now * 2.6),
         h = (G.now * 2.6) % 1,
         p = q.at((n1(at, 1) - 0.5) * q.L * 1.3, (n1(at, 2) - 0.5) * q.W, (n1(at, 3) - 0.3) * q.H);
@@ -1071,7 +1077,7 @@ const LOOK = {
             back = clamp(0.75 + face * 0.9, 0.12, 1),
             // (its outline glows, whatever is behind it, and so does the gas just let go: whoever is near has to see it)
             edge = heart ? 0 : (1 - Math.min(1, Math.abs(face))) ** 1.5 * (0.25 + 0.75 * rim) * (0.7 + 0.6 * n1(j, i + 17)),
-            v = (heart ? 0.04 : 0.085 + 0.6 * h * (0.6 + 0.6 * n1(j, i + 9))) + (heart ? 0.3 * fresh : 0.16 + 0.1 * far + 0.85 * edge + 0.6 * fresh) + (heart ? 1.2 : 2.6 + 0.8 * far) * lit;
+            v = (heart ? 0.04 : 0.085 + 0.6 * h * (0.6 + 0.6 * n1(j, i + 9))) + (heart ? 0.3 * fresh : 0.24 + 0.1 * far + 1.05 * edge + 0.6 * fresh) + (heart ? 1.2 : 2.6 + 0.8 * far) * lit;
           G.smoke.add(m.x, m.y, m.z, R.size * (heart ? 0.54 : 0.35 + 0.31 * n1(i, j + 4)) * (0.5 + 0.5 * ease(age / 0.9)), (0.46 + 0.2 * lit) * v, (0.2 + 0.25 * lit + 0.1 * edge) * v, (0.9 + 0.2 * lit) * v, (heart ? 0.6 : mix(0.75, mix(0.42, 0.62, far), rim) * Math.max(back, 0.7 * edge)) * k * thin(m), CELL.smoke + ((i + j) & 3), n1(i, j) * TAU + age * 0.17 * (j % 2 ? 1 : -1), 1, 0.93);
         }
         // light within it, and wisps that wind through it
