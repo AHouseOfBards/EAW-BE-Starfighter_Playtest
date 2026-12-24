@@ -407,7 +407,10 @@ const sfTuft = swaying({
     ['seen', 1, 4],
     ['slope', 2, 5]
   ],
-  params: [['bright', 'f']],
+  params: [
+    ['bright', 'f'],
+    ['fibre', 'f']
+  ],
   code: () => `
 struct VIn { @location(0) position: vec3f, @location(1) leaf: vec3f, @location(2) uv: vec2f, @location(3) ground: vec4f, @location(4) seen: f32, @location(5) slope: vec2f, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
 struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vWorld: vec3f, @location(2) vUp: f32, @location(3) vGround: vec4f }
@@ -436,7 +439,7 @@ fn sunlit(wp: vec3f) -> f32 {
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let t = textureSample(mapT, mapS, v.vUv);
   let a = t.a + select(0.0, 0.15 * (1.0 - smoothstep(0.0, 0.3, v.vUp)), t.a > 0.2);
-  let far = distance(P.cameraPosition, v.vWorld); let close = 1.0 - smoothstep(60.0, 260.0, far);
+  let far = distance(P.cameraPosition, v.vWorld); let close = D.fibre * (1.0 - smoothstep(60.0, 260.0, far));
   let q = v.vUv.x * 210.0 + sin(v.vUv.y * 17.0) * 2.0;
   let petal = max(smoothstep(0.95, 1.1, t.b / max(t.g, 0.01)), smoothstep(1.02, 1.15, t.r / max(t.g, 0.01)) * (1.0 - smoothstep(0.3, 0.5, t.b / max(t.r, 0.01))));
   let line = mix(mix(fract(sin(floor(q) * 12.9898) * 43758.5453), fract(sin((floor(q) + 1.0) * 12.9898) * 43758.5453), smoothstep(0.0, 1.0, fract(q))), 0.6, petal);

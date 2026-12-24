@@ -325,7 +325,11 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
     t.scale = Math.max(t.scale, o.scale);
     const at = new THREE.Matrix4().fromArray(o.m);
     // (low plants, which are not solid, of all sizes)
-    if (!more && LOW.test(o.type.name + o.file) && !o.solid) at.scale(_grown.setScalar(1 + 0.3 * noise(o.x * 0.37 + 5, o.y * 0.37)));
+    // (and a little in the ground: bushes stood on the tips of their lowest leaves)
+    if (!more && LOW.test(o.type.name + o.file) && !o.solid) {
+      at.scale(_grown.setScalar(1 + 0.3 * noise(o.x * 0.37 + 5, o.y * 0.37)));
+      at.elements[14] -= 0.9;
+    }
     t.at.push(at);
   }
   // the grass and bushes in them, as they are for eyes that go past (sflandtufts.js)

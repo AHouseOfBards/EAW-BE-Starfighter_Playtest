@@ -178,7 +178,7 @@ const VERT = `
     gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
   }`;
 const FRAG = `
-  uniform sampler2D map; uniform float bright;
+  uniform sampler2D map; uniform float bright, fibre;
   uniform vec3 sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint; uniform vec2 fogRange;
   uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn, shadowTexel;
   varying vec2 vUv; varying vec3 vWorld; varying float vUp; varying vec4 vGround;
@@ -195,7 +195,7 @@ const FRAG = `
     // (every blade whole down to the ground: it fades to nothing at the foot of many a picture)
     if (a > 0.2) a += 0.15 * (1.0 - smoothstep(0.0, 0.3, vUp));
     // (close by, where one dot of these small pictures is many of the screen: fibres along the blades)
-    float far = distance(cameraPosition, vWorld), close = 1.0 - smoothstep(60.0, 260.0, far);
+    float far = distance(cameraPosition, vWorld), close = fibre * (1.0 - smoothstep(60.0, 260.0, far));
     // (but no petal has any)
     float petal = max(smoothstep(0.95, 1.1, t.b / max(t.g, 0.01)), smoothstep(1.02, 1.15, t.r / max(t.g, 0.01)) * (1.0 - smoothstep(0.3, 0.5, t.b / max(t.r, 0.01))));
     float q = vUv.x * 210.0 + sin(vUv.y * 17.0) * 2.0, line = mix(mix(fract(sin(floor(q) * 12.9898) * 43758.5453), fract(sin((floor(q) + 1.0) * 12.9898) * 43758.5453), smoothstep(0.0, 1.0, fract(q))), 0.6, petal);
@@ -254,6 +254,30 @@ export function meanOf(name) {
         .catch(() => null)
     );
   return means.get(name);
+}
+
+// How much of a picture is broad leaf, not blades: the share of it that has nothing but plant round it.
+async function broadOf(name) {
+  const cv = await loadTextureCanvas(name).catch(() => null);
+  if (!cv) return 0;
+  const N = 64,
+    R = 2,
+    small = document.createElement('canvas');
+  small.width = small.height = N;
+  const g = small.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(cv, 0, 0, N, N);
+  const d = g.getImageData(0, 0, N, N).data,
+    on = (x, y) => x >= 0 && y >= 0 && x < N && y < N && d[(y * N + x) * 4 + 3] > 120;
+  let all = 0,
+    inside = 0;
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++)
+      if (on(x, y)) {
+        all++;
+        if (on(x - R, y) && on(x + R, y) && on(x, y - R) && on(x, y + R)) inside++;
+      }
+  return all ? inside / all : 0;
 }
 
 // Whether a picture is of a plant in flower: heads of another colour over green, or bright red ones all over. Twigs, dry
@@ -375,6 +399,10 @@ export const GRASS_CUT = 0.35;
 // What `cardsOf` cards are drawn with, their picture being `name`, `map` the uniform that has it.
 export async function grassOf(name, map) {
   const c = (await meanOf(name)) || [0.4, 0.4, 0.3],
+    broad = await broadOf(name),
+    // (a larger picture has its own)
+    dds = await loadDDS(name).catch(() => null),
+    size = Math.max(0, ...((dds && forWork(dds)?.mips) || []).slice(0, 1).map(m => m.width)),
     { sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, shadowTexel } = lighting;
   return new THREE.ShaderMaterial({
     name: 'sfTuft',
@@ -383,6 +411,7 @@ export async function grassOf(name, map) {
     uniforms: {
       map,
       ...SWAY,
+      fibre: { value: size > 256 ? 0 : Math.max(0, 1 - 2.5 * Math.max(0, broad - 0.1)) },
       bright: { value: 1 / Math.max(0.05, c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114) },
       ...{ sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, shadowTexel }
     },
