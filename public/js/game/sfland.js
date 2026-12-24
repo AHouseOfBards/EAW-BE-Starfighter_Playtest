@@ -61,8 +61,8 @@ export const OWN_MAPS = {
 // Maps only one mod's raids are fought on, beside those of the list below that it has (by sffactions.js source): other
 // mods can hold a file of the same name, which nobody has looked at.
 export const MORE_MAPS = {
-  // Age of Legends: green hills and lakes, and high wooded ones over a shore
-  1463042552: ['_LAND_TEMPERATE_12.TED', '_LAND_TEMPERATE_13.TED']
+  // Age of Legends: green hills and lakes, high wooded ones over a shore, open downs, and a desert of mesas
+  1463042552: ['_LAND_TEMPERATE_12.TED', '_LAND_TEMPERATE_13.TED', '_LAND_TEMPERATE_PLAINS_00.TED', '_LAND_DESERT_09.TED']
 };
 
 // The land maps a ground raid is fought on: big enough at LAND.ground times their size, with ground worth flying low
@@ -96,6 +96,8 @@ export const LAND_NAMES = {
   'GC_FAR_ISLE_LAND.TED': 'Far Isle',
   '_LAND_TEMPERATE_12.TED': 'Saffalore',
   '_LAND_TEMPERATE_13.TED': 'Morishim',
+  '_LAND_TEMPERATE_PLAINS_00.TED': 'C-Foroon',
+  '_LAND_DESERT_09.TED': 'Vagar Praxut',
   // (a planet its mod has no other word of)
   '_MP_LAND_ALDHANI.TED': 'Aldhani',
   // (named in their files, but not in the mod's text; on planets of their own)
