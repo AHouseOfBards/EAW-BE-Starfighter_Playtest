@@ -4,7 +4,7 @@
 // they are, with their wrecks. Drawing and sound only: every page does this for itself, and none of it is sent.
 import * as THREE from 'three';
 import { db } from '../gamedata.js';
-import { lighting, loadModel } from '../model.js';
+import { getModelData, lighting, loadModel } from '../model.js';
 import { loadALA, animName, AnimState } from '../ala.js';
 import { basisOf } from '../particlesim.js';
 import { loadParticles } from '../particles.js';
@@ -15,6 +15,9 @@ import { Decals } from './landdecals.js';
 import { Wildlife, isAmbient } from './landlife.js';
 import { lightningState, stepLightning } from './weatherlightning.js';
 import { tendBase } from './sflandraid.js';
+import { ownBase } from './sflandbase.js';
+import { landSolidOf } from './collmesh.js';
+import { smoulder } from './sflandfight.js';
 import { BaseShield, shieldLook } from './sflandshield.js';
 
 const DEG = Math.PI / 180;
@@ -115,7 +118,8 @@ export class LandDress {
         const inst = await loadModel(o.file).catch(() => null),
           idle = inst && o.type.behaviors && /\bIDLE\b/i.test(o.type.str('Behavior') + ' ' + o.type.str('LandBehavior')) ? await Promise.resolve(loadALA(animName(o.file, 'IDLE'))).catch(() => null) : null;
         inst?.root.updateMatrixWorld(true);
-        const fx = (inst?.proxies || []).filter(p => !p.hidden && !/engine/i.test(p.name) && !/_ALT[1-9]/i.test(p.name) && !/_ALT[1-9]/i.test(p.bone.name));
+        // (a vehicle that stands in a base has those of its own end, and its dust)
+        const fx = (/vehicle/i.test(o.type.tag) ? [] : inst?.proxies || []).filter(p => !p.hidden && !/engine/i.test(p.name) && !/_ALT[1-9]/i.test(p.name) && !/_ALT[1-9]/i.test(p.bone.name));
         for (const p of fx) this.fx.state(p.name);
         kinds.set(o.file, (k = { idle, fx }));
       }
@@ -198,7 +202,7 @@ export class LandDress {
     for (const w of this.wrecks) {
       const { s } = w,
         // (a gun has no such models: it is gone, but for its smoke)
-        own = !!w.inst.alts?.[s.alt] && s.alt > 0;
+        own = !!s.wreck || (!!w.inst.alts?.[s.alt] && s.alt > 0);
       w.holder.visible = own;
       if (s.unit?.model) {
         s.unit.model.root.visible = !own;
@@ -211,6 +215,12 @@ export class LandDress {
         s.unit.ownFx = true;
         if (s.unit.proxies) s.unit.proxies = s.unit.proxies.filter(p => !p.damage);
       }
+      // (buildings with no models of their damage burn by it, as ships do: sfdamage.js drawWear)
+      if (s.unit && !s.unit.dead && ownBase(s.faction)?.falls && !w.inst.alts?.[1]?.length) {
+        const worn = Math.max(0, 1 - s.unit.health / s.unit.maxHealth);
+        s.unit.sfWear = worn > 0.2 ? [worn, worn, 1] : undefined;
+      }
+      if (s.wreck && w.lies === undefined) this.lay(w);
       const at = s.gone ? 3 : s.alt;
       if (w.shown === at) continue;
       w.shown = at;
@@ -229,6 +239,41 @@ export class LandDress {
         }
       }
     }
+  }
+
+  // A building that has no wreck of its own lies as sflandraid.js has it, black from its fire.
+  lay(w) {
+    w.lies = this.world.time;
+    w.holder.matrixAutoUpdate = false;
+    w.holder.matrix.fromArray(w.s.wreck);
+    const burnt = new Map();
+    w.holder.traverse(o => {
+      const m = o.material;
+      if (!m?.uniforms?.tint || m.userData.additive) {
+        // (nor does any light of it still shine)
+        if (m) o.visible = false;
+        return;
+      }
+      if (!burnt.has(m)) {
+        const b = m.clone();
+        b.uniforms = { ...m.uniforms, tint: { value: new THREE.Vector4(0.035, 0.03, 0.028, 0.72) } };
+        b.userData = m.userData;
+        burnt.set(m, b);
+      }
+      o.material = burnt.get(m);
+    });
+    w.holder.updateMatrixWorld(true);
+    const box = landSolidOf(getModelData(w.s.type.str('Space_Model_Name')))?.box,
+      p = new THREE.Vector3();
+    w.fires = !box ? [] : [0.18, -0.24, 0.34, -0.05].map((k, i) => {
+      p.set((box[0] + box[3]) / 2 + (box[3] - box[0]) * (i % 2 ? 0.16 : -0.14), (box[1] + box[4]) / 2 + (box[4] - box[1]) * k, box[5] * 0.42).applyMatrix4(w.holder.matrixWorld);
+      return { x: p.x, y: p.y, z: p.z, heading: 0.7, size: (i ? 13 : 20) + 3 * i, p: 0.13 + i * 0.21 };
+    });
+  }
+
+  // Their fires, with the frame's others.
+  burning(fx, eye) {
+    for (const w of this.wrecks) if (w.lies !== undefined) for (const f of w.fires) smoulder(fx, f, this.world.time, eye, 210);
   }
 
   // The shield's fall: heard across the battle, and told by the pilot's officer.

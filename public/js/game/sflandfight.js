@@ -9,6 +9,7 @@ import { AnimState, animName, loadALA } from '../ala.js';
 import { crumple } from './landwreck.js';
 import { flame } from './sfdamage.js';
 import { CELL } from './sffxcells.js';
+import { ownBase } from './sflandbase.js';
 
 const DEG = Math.PI / 180;
 export const FIGHT = {
@@ -119,12 +120,13 @@ export class LandFight {
       sides = [];
     for (const team of (this.world.teams || []).filter(t => !t.mapSide && this.world.players.some(p => p.id >= 0 && p.team === t)).slice(0, 2)) {
       const faction = team.factionName,
-        colour = this.world.players.find(p => p.team === team)?.color || null,
+        colour = ownBase(faction) ? null : this.world.players.find(p => p.team === team)?.color || null,
         low = [],
         tall = [],
-        plain = vehiclesOf(faction),
+        own = ownBase(faction)?.fields,
+        plain = own ? Object.keys(own).map(n => db.type(n)).filter(Boolean) : vehiclesOf(faction),
         // (a mod may have dozens: a few of them, by the seed)
-        kinds = plain.length > 2 ? plain : vehiclesOf(faction, true).map(type => ({ type, at: rnd() })).sort((a, b) => a.at - b.at).map(e => e.type);
+        kinds = own || plain.length > 2 ? plain : vehiclesOf(faction, true).map(type => ({ type, at: rnd() })).sort((a, b) => a.at - b.at).map(e => e.type);
       let looked = 0;
       for (const type of kinds) {
         if (kinds !== plain && (looked++ > 11 || (low.length > 2 && tall.length))) break;
@@ -138,10 +140,10 @@ export class LandFight {
           up = box.max.z * k,
           foot = Math.max(0, box.min.z * k), // (what hovers, over the ground)
           long = Math.max(box.max.x - box.min.x, box.max.y - box.min.y) * k,
-          row = { type, colour, k, up, foot, long, gun: gunOf(type, kinds !== plain), file: type.str('Land_Model_Name') };
+          row = { type, colour, k, up, foot, long, gun: own ? db.type(own[type.name]) : gunOf(type, kinds !== plain), file: type.str('Land_Model_Name') };
         // (a droid on two legs has nothing to hold it up but its animations)
         if (up <= FIGHT.low && up < long * 0.62 && long >= 9 && long <= 52) low.push(row);
-        else if (up >= FIGHT.walker[0] && up <= FIGHT.walker[1] && /WALK/i.test(type.str('Behavior') + type.str('LandBehavior'))) tall.push(row);
+        else if (up >= FIGHT.walker[0] && up <= FIGHT.walker[1] * (own ? 1.7 : 1) && /WALK/i.test(type.str('Behavior') + type.str('LandBehavior'))) tall.push(row);
       }
       sides.push({ faction, low, tall });
     }
@@ -329,7 +331,6 @@ export class LandFight {
   // Their shots and fires, with the frame's others.
   draw(fx, dt, eye) {
     if (!this.sides) return;
-    const id = (this.id ||= new THREE.Matrix4().elements);
     let n = 0;
     for (const p of this.shots) {
       p.age += dt;
@@ -346,13 +347,20 @@ export class LandFight {
     for (const f of this.fires) {
       const far = Math.hypot(f.x - eye.x, f.y - eye.y, f.z - eye.z);
       if (far > FIGHT.fire) continue;
-      // (a column of smoke stands over it, bent by the wind, to be seen from a way off)
-      for (let k = 0; k < 14; k++) {
-        const a = (this.world.time * 0.07 + k / 14 + f.p) % 1,
-          bend = 70 * a * a;
-        fx.smoke.add(f.x - Math.cos(f.heading) * bend + 3 * Math.sin(k * 5 + a * 6), f.y - Math.sin(f.heading) * bend, f.z + f.size * 0.8 + 105 * a, f.size * (0.7 + 2.4 * a), 0.09, 0.085, 0.08, 0.5 * Math.min(1, a * 8) * (1 - a) ** 1.2, CELL.smoke + (k & 3), k * 2.1 + a * 1.5, 1, 0.95);
-      }
-      flame(f, f.x, f.y, f.z, f.size, f.p, this.world.time, (f.size / Math.max(1, far)) * 900, fx, id, 0, 0, 1);
+      smoulder(fx, f, this.world.time, eye);
     }
   }
+}
+
+// Fire `f` on the ground at `time`, seen from `eye`, with a column of smoke `tall` over it, bent by the wind, to be seen
+// from a way off.
+let level = null;
+export function smoulder(fx, f, time, eye, tall = 105) {
+  const far = Math.hypot(f.x - eye.x, f.y - eye.y, f.z - eye.z);
+  for (let k = 0; k < 14; k++) {
+    const a = (time * 0.07 + k / 14 + f.p) % 1,
+      bend = 70 * a * a * (tall / 105);
+    fx.smoke.add(f.x - Math.cos(f.heading) * bend + 3 * Math.sin(k * 5 + a * 6), f.y - Math.sin(f.heading) * bend, f.z + f.size * 0.8 + tall * a, f.size * (0.7 + 2.4 * a), 0.09, 0.085, 0.08, 0.5 * Math.min(1, a * 8) * (1 - a) ** 1.2, CELL.smoke + (k & 3), k * 2.1 + a * 1.5, 1, 0.95);
+  }
+  flame(f, f.x, f.y, f.z, f.size, f.p, time, (f.size / Math.max(1, far)) * 900, fx, (level ||= new THREE.Matrix4().elements), 0, 0, 1);
 }

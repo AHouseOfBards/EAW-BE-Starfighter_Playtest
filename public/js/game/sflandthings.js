@@ -34,7 +34,9 @@ const CELL = 240;
 function steep(land, x, y) {
   return Math.hypot(land.heightAt(x + 24, y) - land.heightAt(x - 24, y), land.heightAt(x, y + 24) - land.heightAt(x, y - 24)) / 48;
 }
-const cleared = (land, x, y) => land.pads.some(p => (x - p.x) ** 2 + (y - p.y) ** 2 < (p.r + 30) ** 2);
+const cleared = (land, x, y) => land.pads.some(p => (x - p.x) ** 2 + (y - p.y) ** 2 < (p.r + (land.opts.groves ? 120 : 30)) ** 2);
+// The steepest ground a whole grove past the map's own stands on.
+const GROVE = 0.24;
 
 // Which of the map's objects stand about as scenery (Thrawn's Revenge has half of its own as W_Props_Defunct).
 export function isThing(T) {
@@ -126,7 +128,7 @@ function placesOf(land, modelOf) {
       // (nor in the water, but for what the map has growing at its edge)
       if (land.water !== null && z < land.water + (!own ? 4 : TREE.test(name) ? 1 : grows ? -4 : -Infinity)) continue;
       // (nothing lies on a cliff's face)
-      if (fill && !city && steep(land, p.x, p.y) > most) continue;
+      if (fill && !city && steep(land, p.x, p.y) > (land.opts.groves && !own ? GROVE : most)) continue;
       out.push({ type: T, name, x: p.x, y: p.y, z: z + lift, rot: o.rot, scale, long: piece || (city && isLine(T)) ? land.opts.ground : 1, grows, far, lift, own, loose: !city });
       if (!fill) continue;
       for (let k = 0; k < MORE; k++) {
@@ -137,7 +139,7 @@ function placesOf(land, modelOf) {
           y = p.y + Math.sin(a) * r,
           g = land.heightAt(x, y);
         if (cleared(land, x, y) || (land.water !== null && g < land.water + 4)) continue;
-        if (Math.abs(g - z) > r * 0.8 || steep(land, x, y) > most) continue;
+        if (Math.abs(g - z) > r * 0.8 || steep(land, x, y) > (land.opts.groves ? GROVE : most)) continue;
         out.push({ type: T, name, x, y, z: g + lift, rot: [o.rot[0], o.rot[1], o.rot[2] + a * 57], scale, far, lift, loose: true });
       }
     }
@@ -165,7 +167,7 @@ function placesOf(land, modelOf) {
     }
     sowBeyond(land, classes, PAST, TREES, ({ o, T, name }, x, y, turn, size, house = false) => {
       const z = land.heightAt(x, y);
-      if ((land.water !== null && z < land.water + 4) || steep(land, x, y) > (house ? 0.4 : TREE.test(name) ? 0.8 : 0.5)) return;
+      if ((land.water !== null && z < land.water + 4) || steep(land, x, y) > (land.opts.groves ? GROVE : house ? 0.4 : TREE.test(name) ? 0.8 : 0.5)) return;
       out.push({ type: T, name, x, y, z: z - (house ? 3 : 0), rot: [o.rot[0], o.rot[1], turn], scale: T.num('Scale_Factor', 1) * (o.scale || 1) * size, loose: true, far: Math.max(Math.abs(x) - land.halfX, Math.abs(y) - land.halfY) > PAST });
     });
   }
