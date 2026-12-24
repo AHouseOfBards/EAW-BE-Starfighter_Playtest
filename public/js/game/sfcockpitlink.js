@@ -1,5 +1,6 @@
 // Where the page gets its cabins from: a worker makes them (sfcockpitworker.js), and the page itself where there is none.
 
+import { gfx } from '../gfx.js';
 import { makeCabin, surfacePixels } from './sfcockpitmake.js';
 import { SURFACES, haveSurface, surfaceSize, takeSurface } from './sfcockpitlook.js';
 
@@ -61,7 +62,7 @@ function failed(why) {
   console.warn('cockpit worker:', why, '- cockpits are made on the page');
   worker?.terminate();
   worker = null;
-  for (const n of SURFACES) if (!haveSurface(n)) takeSurface(n, surfacePixels(n, surfaceSize(n)));
+  for (const n of SURFACES) if (!haveSurface(n)) takeSurface(n, surfacePixels(n, surfaceSize(n, gfx.texMip | 0)));
   surfaced();
   const jobs = [busy, wanted].filter(j => j?.fns.length);
   busy = wanted = null;
@@ -106,10 +107,10 @@ export function surfaces(done) {
   asked = true;
   const w = thread();
   if (!w) {
-    for (const n of SURFACES) takeSurface(n, surfacePixels(n, surfaceSize(n)));
+    for (const n of SURFACES) takeSurface(n, surfacePixels(n, surfaceSize(n, gfx.texMip | 0)));
     return surfaced();
   }
-  for (const n of SURFACES) w.postMessage({ surface: n, n: surfaceSize(n) });
+  for (const n of SURFACES) w.postMessage({ surface: n, n: surfaceSize(n, gfx.texMip | 0) });
 }
 
 // The cabin `id`, as makeCabin gives it: `done(made)`, at once where there is no worker.

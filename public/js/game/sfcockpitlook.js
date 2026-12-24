@@ -273,10 +273,10 @@ function scratch(h, t, R, n, count, r, cut, bright) {
   }
 }
 
-// The surfaces, by name, made in sfcockpitlink.js's worker. 1024 dots each; half that with `LOOK.fine` off.
+// The surfaces, by name, made in sfcockpitlink.js's worker. 1024 dots each, or as many fewer as the player's
+// texture detail says (`mip`: halved so many times).
 export const SURFACES = ['paint', 'metal', 'soft', 'tread', 'wear'];
-export const LOOK = { fine: true };
-export const surfaceSize = name => (name === 'wear' ? 512 : 1024) >> (LOOK.fine ? 0 : 1);
+export const surfaceSize = (name, mip = 0) => (name === 'wear' ? 512 : 1024) >> Math.min(2, mip);
 export const surfacePixels = (name, n) => MAKE[name](n);
 const surfaces = {};
 export const haveSurface = name => !!surfaces[name];
