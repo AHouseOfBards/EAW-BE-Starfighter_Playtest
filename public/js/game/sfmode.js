@@ -383,6 +383,7 @@ export class StarfighterMode {
     // Bomber Strike events (Flash Action's side on offense, Deep Strike's attackers)
     this.eventTimer = 45;
     this.activeEvent = null; // { kind, attackerTeamId, units, expiresAt }
+    this.strikeLate = null; // { attackerTeamId, units }: a strike's bombers still fighting after its time
 
     // AI wave timers (regular AI spawns are fighters/interceptors only; bombers are special high-impact events.)
     this.fighterWaveTimer = 4;
@@ -914,8 +915,8 @@ export class StarfighterMode {
       if (this.rules.shipMarkers) out.push(...enSt.frigates, ...enSt.capitals);
       out.push(enSt.flagship && !enSt.flagship.dead ? enSt.flagship : enSt.target);
     }
-    const ev = this.activeEvent;
-    if (ev && ev.attackerTeamId !== mySt.team.id) for (const u of ev.units) out.push(...(u?.isSquad ? u.fighters : [u]));
+    for (const ev of [this.activeEvent, this.strikeLate])
+      if (ev && ev.attackerTeamId !== mySt.team.id) for (const u of ev.units) out.push(...(u?.isSquad ? u.fighters : [u]));
     return out.filter(u => u && !u.dead);
   }
 
@@ -1024,15 +1025,20 @@ export class StarfighterMode {
     return score(1) > score(0) ? 1 : 0;
   }
 
+  // Whether side `st` has a bomber strike out, in its time or past it.
+  strikeOf(st) {
+    return (this.activeEvent?.kind === 'bomber_raid' && this.activeEvent.attackerTeamId === st.team.id) || this.strikeLate?.attackerTeamId === st.team.id;
+  }
+
   // The attack has run out of time: a short dogfight, at level morale, for the next offense. The attackers' bomber
   // strike ends with their attack.
   stallOffense() {
     const atkSt = this.teams[this.attackerTeamIdx] && this.teamState.get(this.teams[this.attackerTeamIdx].id);
     if (!atkSt) return;
-    if (this.activeEvent?.kind === 'bomber_raid' && this.activeEvent.attackerTeamId === atkSt.team.id) {
+    if (this.strikeOf(atkSt)) {
       this.withdrawStrike(atkSt.aiBombers.flatMap(sq => (!sq || sq.dead ? [] : sq.isSquad ? [...sq.fighters] : [sq])));
       atkSt.aiBombers = [];
-      this.activeEvent = null;
+      this.activeEvent = this.strikeLate = null;
     }
     this.phase = 'dogfight';
     this.morale = 0;
@@ -1051,10 +1057,10 @@ export class StarfighterMode {
     const defSt = this.teams[1 - atkIdx] && this.teamState.get(this.teams[1 - atkIdx].id);
     if (!atkSt || !defSt) return;
     // The other side's bomber strike ends with its offense: its bombers jump out.
-    if (this.activeEvent?.kind === 'bomber_raid' && this.activeEvent.attackerTeamId !== atkSt.team.id) {
+    if (this.strikeOf(defSt)) {
       this.withdrawStrike(defSt.aiBombers.flatMap(sq => (!sq || sq.dead ? [] : sq.isSquad ? [...sq.fighters] : [sq])));
       defSt.aiBombers = [];
-      this.activeEvent = null;
+      this.activeEvent = this.strikeLate = null;
     }
     this.attackerTeamIdx = atkIdx;
     this.offenseRound++;
@@ -1270,7 +1276,14 @@ export class StarfighterMode {
       this.activeEvent.units = this.activeEvent.units.filter(u => u && !u.dead);
       const over = this.time >= this.activeEvent.expiresAt;
       if (over && R.strikeLeaves) this.withdrawStrike(this.activeEvent.units);
+      // (the bombers of one that is over but does not leave fight on, and keep their marks)
+      if (over && !R.strikeLeaves && this.activeEvent.units.length)
+        this.strikeLate = { attackerTeamId: this.activeEvent.attackerTeamId, units: [...(this.strikeLate?.units || []), ...this.activeEvent.units] };
       if (!this.activeEvent.units.length || over) this.activeEvent = null;
+    }
+    if (this.strikeLate) {
+      this.strikeLate.units = this.strikeLate.units.filter(u => u && !u.dead);
+      if (!this.strikeLate.units.length) this.strikeLate = null;
     }
     // Bomber strikes: Flash Action's side on offense, or Deep Strike's attackers. A Fleet Battle has corvettes instead.
     const canRunEvent = R.strikes && this.phase !== 'dogfight' && this.attackerTeamIdx >= 0;
@@ -1364,12 +1377,13 @@ export class StarfighterMode {
       mark(h.worldPos({ x: 0, y: 0, z: 0 }), mine ? 'PROTECT SYSTEM' : 'SYSTEM', mine ? '#7dff9c' : '#ffb03c');
     }
     let activeEventLabel = this.activeEvent?.label || null;
-    if (this.activeEvent) {
-      const isFriendlyStrike = this.activeEvent.attackerTeamId === mySt?.team?.id;
-      if (this.activeEvent.kind === 'bomber_raid') {
+    for (const strike of [this.strikeLate, this.activeEvent]) {
+      if (!strike) continue;
+      const isFriendlyStrike = strike.attackerTeamId === mySt?.team?.id;
+      if (strike === this.strikeLate || strike.kind === 'bomber_raid') {
         activeEventLabel = isFriendlyStrike ? 'PROTECT FRIENDLY BOMBERS' : 'INTERCEPT ENEMY BOMBERS';
       }
-      for (const u of this.activeEvent.units) {
+      for (const u of strike.units) {
         if (arrived(u))
           objectives.push({
             x: u.x,

@@ -1,4 +1,4 @@
-// Alternate fire in the Starfighter modes (right click, or RB). Every craft has one. Most carry torpedoes or missiles.
+// Alternate fire in the Starfighter modes (right click, or the controller's button for it). Every craft has one. Most carry torpedoes or missiles.
 // One that carries none fires its guns another way: a craft with ion cannons a slow ion shot (its main guns are then
 // lasers only), any other a linked shot, all its guns at once. It comes from the craft's own weapons, so a mod's craft
 // need nothing set up for them, and AI pilots use it as players do (sim.js fireAlt, aiAltFire).

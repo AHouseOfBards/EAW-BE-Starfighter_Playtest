@@ -19,6 +19,17 @@ const yes = (t, k, def) => {
   return /^(yes|true|1)$/i.test(t.str(k).trim());
 };
 
+// A side's color for its dots on the map while flying, where they are one or two pixels on dark blue: a dark one is made
+// lighter until it can be seen.
+const SEEN = 95;
+const LEAST = 0.022; // the smallest mark, as a share of the map's width: about the base game's
+export function readable(c) {
+  const light = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+  if (light >= SEEN) return c;
+  const k = (SEEN - light) / (255 - light);
+  return c.map(v => Math.round(v + (255 - v) * k));
+}
+
 export class Radar {
   constructor() {
     this.events = [];
@@ -191,9 +202,11 @@ export class Radar {
       r = Math.round(col.r * 255),
       g = Math.round(col.g * 255),
       b = Math.round(col.b * 255);
-    const l = p._radarLook;
-    if (l && l.c[0] === r && l.c[1] === g && l.c[2] === b) return l;
-    return (p._radarLook = this.tone([r, g, b]));
+    const l = p._radarLook,
+      key = (r * 65536 + g * 256 + b + 1) * (this.flown ? -1 : 1);
+    if (l && p._radarKey === key) return l;
+    p._radarKey = key;
+    return (p._radarLook = this.tone(this.flown ? readable([r, g, b]) : [r, g, b]));
   }
 
   grid(W, H, img = this.backdrop) {
@@ -489,8 +502,8 @@ export class Radar {
         let img = c.icons.get(t.icon);
         if (!img && (img = this.icon(t.icon, c.c))) c.icons.set(t.icon, img);
         if (!img) continue;
-        const hw = (t.sx * W) / 2,
-          hh = (t.sy * H) / 2;
+        const hw = (Math.max(t.sx, this.least) * W) / 2,
+          hh = (Math.max(t.sy, this.least) * H) / 2;
         const a = (t.facing ? -(u.heading - Math.PI / 2) : 0) + (t.turn ? Math.PI / 2 : 0);
         if (a) {
           g.setTransform(Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), x, y);
@@ -538,8 +551,8 @@ export class Radar {
         let img = c.icons.get(t.icon);
         if (!img && (img = this.icon(t.icon, c.c))) c.icons.set(t.icon, img);
         if (!img) continue;
-        const hw = (t.sx * W) / 2,
-          hh = (t.sy * H) / 2,
+        const hw = (Math.max(t.sx, this.least) * W) / 2,
+          hh = (Math.max(t.sy, this.least) * H) / 2,
           a = (t.facing ? -(lead.heading - Math.PI / 2) : 0) + (t.turn ? Math.PI / 2 : 0);
         if (a) {
           g.setTransform(Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), x, y);
@@ -555,6 +568,9 @@ export class Radar {
       player = ui.player,
       r = ui.r,
       S = this.settings;
+    this.flown = !!w.starfighterMode;
+    // (some mods' marks for craft are next to nothing on the small map)
+    this.least = this.flown ? LEAST : 0;
     const box = cv.getBoundingClientRect(),
       dpr = window.devicePixelRatio || 1;
     // Size the backing store from the content box (the rect includes the border), so drawing never grows the canvas.

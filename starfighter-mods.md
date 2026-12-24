@@ -62,6 +62,10 @@ one starfighter. A *profile* is the set of flight, gun and hull numbers a craft 
 | Real sizes of craft whose models aren't to scale | `CRAFT_SIZE_M` in `sfshipscale.js` | Must where wrong |
 | Ship guns against craft, by class | `GUNS` in `sfshipguns.js`, then measured shares in `sfshipfit.js` | Must |
 | Deep Strike balance | `DS_MOD` in `sfdeepstrike.js` | Must |
+| Ground Base's buildings, by faction identity | `BUILT` in `sflandbase.js` | Must, unless the raid is off for the mod |
+| Ground Base's maps, if the mod has land maps of its own | `LAND_MAPS` in `sfland.js`, `LAND_NAMES` there for a map with no name, `CITIES` in `sflandcity.js` for a city | If it lacks the maps listed |
+| Ground Base's balance | `RAID.attackers`, `RAID.tough` and `RAID.flak` in `sflandraid.js` | Must, unless the raid is off for the mod |
+| Each Hero's abilities | The mod's list in `sfherokits.js` | Must |
 | A cockpit for every craft | `CRAFT` in `sfcockpitvariants.js` | Must |
 | Music | `SF_THEMES`, `SF_OPENING` and `SF_HERO_THEMES` in `sfmusic.js` | Must for a new row |
 | Flight Academy's sides and craft | `ACADEMY` in `sfacademy.js` | Should |
@@ -825,6 +829,8 @@ The rest return after 60 s or the mod's own time, whichever is longer.
 - **Give the target a way out** by flying, and say it in `WAY_OUT` in `sfherohud.js` if the ability takes hold of one
   craft.
 - **A side's two Heroes** need different abilities.
+- **A Hero that isn't listed still gets one**, so nothing looks wrong when a name is misspelt or the mod renames a
+  squadron: it has Rapid Fire. Fly each Hero and read its ability on the HUD.
 - A script that sets off an ability doesn't run in tests.
 
 For each craft, ship and station the audit lists:
@@ -971,6 +977,10 @@ offers those it has.
   units tall. AI craft fly over anything lower and round the rest. Play each map you add and watch for craft that hit it.
 
 - **Check every faction as the defender.** Look at which gun, generator and command center it has.
+- **Turn the raid off for a mod that has nothing fitting.** Add its identities to `NO_BASE` in `sflandbase.js`. A mod
+  that keeps the base game's buildings passes `raidReady()` whatever it is about: Halo's UNSC would have had a Rebel
+  base.
+- **A campaign map has no name of its own.** Without a row in `LAND_NAMES`, players see its file name.
 - **The gun must move.** Its type needs a `Turret_Bone_Name` and `Barrel_Bone_Name` its model really has, with the muzzle
   bones on the barrel. A gun without them never fires. Watch one follow a craft that circles it, and one that flies low.
 - **The guns and generators are made larger** when the game's own are small targets (`wide` in `RAID.stages`,
@@ -988,7 +998,8 @@ offers those it has.
 - **Ground pictures without smaller copies are filled in.** Remake keeps many at 2048 only, and the land game's ground draws
   those as plain grey. `sflandtex.js` makes the copies when the map loads.
 - **An anti-aircraft gun is as dangerous in every mod.** Its shots fly at one speed (`GUN.speed`) and do the same damage,
-  whatever the mod's own bolts do. Craft are still hit more often in some mods. Set the mod's `RAID.flak` so that a
+  whatever the mod's own bolts do. Craft are still hit more often in some mods. Set the mod's `RAID.flak` (1 without one)
+  so that a
   fighter lasts 45 to 65 seconds within one gun's reach, as in the base game.
 - **Very large maps are drawn smaller.** Land is spread to twice its size, but never past `LAND.widest`, or raids take
   too long to fly and more craft hit the ground. Remake's maps are the only ones this changes.
@@ -1009,7 +1020,8 @@ offers those it has.
   `?nofight` leaves it all out.
 - **City maps** need a row in `CITIES` (`sflandcity.js`), which carries their streets on past the edge.
 
-`?sfmode=deep&dsvariant=ground&dsmap=DANTOOINE` starts one, and `test-sf-ground-raid.mjs` checks the base game's.
+`?sfmode=deep&dsvariant=ground&dsmap=DANTOOINE` starts one. `test-sf-ground-raid.mjs` checks the base game only, so a
+mod's bases and maps have to be flown.
 
 ### Cruisers and key systems
 
@@ -1094,6 +1106,21 @@ each target as attacker and defender, to a win and a loss, with a phase failed a
 - **Hardcore's name.** If the mod renames the AI difficulties, add a name in the same style to `NAMES` in
   `sfhardcore.js`. Otherwise it shows as "Hardcore AI".
 - **Follow `starfighter-hud.md`** for everything else.
+
+### Pilot Stats
+
+Pilot Stats needs no set-up, but it keeps what it is given for good:
+
+- **Battles are saved by Workshop ID, faction row and squadron type.** If you rename a row or swap a squadron for
+  another later, a pilot's old battles stay under the old name. Settle these before the mod is released.
+- **The kind of a kill comes from your rows.** A ship counts by its slot (`capital`, `frigate` and so on), and a craft
+  by its archetype and whether it is a Hero. A ship in the wrong slot is counted wrong. `killKind()` in `sftally.js`
+  has the rule.
+- **Craft are saved with the name shown when they flew.** A name with `Skirmish_` in it stays in the pilot's stats, so
+  fix names first.
+
+Fly one battle in the mod, destroy a craft, a corvette and a capital ship's gun, then open Pilot Stats from the menu and
+read the names and counts.
 
 ### Flight Academy
 
@@ -1286,19 +1313,21 @@ Do the steps in order. A step is done when its check passes.
    ordnance and crash tests pass. ([6](#6-balance-the-craft))
 10. **Check the ships.** Guns are measured. Nothing kills a capital ship or a craft in one hit. The shipmatch,
     stray-cap and superlaser tests pass. ([7](#7-balance-the-ships))
-11. **Audit the abilities,** active and passive, in every mode. ([8](#8-audit-every-ability))
+11. **Audit the abilities,** active and passive, in every mode, and list each Hero's own.
+    ([8](#8-audit-every-ability))
 12. **Check the space.** Arrivals, every giant hull, every map size, decorations and skies.
     ([9](#9-check-arrivals-collision-and-maps))
 13. **Check damage and wrecks** over a full Fleet Battle. ([10](#10-check-damage-fires-and-wrecks))
-14. **Walk through Deep Strike:** every faction × three targets, then tune `DS_MOD` until each target is close to
-    even. ([11](#11-walk-through-deep-strike))
-15. **Finish the player's view.** Cockpits, ten cameras, names, briefings, Hardcore, music and voices. Fly all four
-    parts of Flight Academy. ([12](#12-finish-what-pilots-see-and-hear))
+14. **Walk through Deep Strike:** every faction × the Flagship, Starbase and convoy, then tune `DS_MOD` until each is
+    close to even. Then Ground Base: every faction as the defender on each map the mod offers, then tune `RAID`.
+    ([11](#11-walk-through-deep-strike))
+15. **Finish the player's view.** Cockpits, ten cameras, names, briefings, Hardcore, Pilot Stats, music and
+    voices. Fly all four parts of Flight Academy. ([12](#12-finish-what-pilots-see-and-hear))
 16. **Check multiplayer** with two windows, and the rules for any code you added.
     ([13](#13-check-multiplayer-and-new-code))
 17. **Check the builds,** if you added files. ([14](#14-check-the-mod-in-each-build))
 18. **Run every test** in section 15. Look into each failure, skip and warning.
-19. **Play full matches.** Every mode as each offered faction. Between them, cover the three Deep Strike targets, both
-    attacking sides, all Hangar craft and each difficulty.
+19. **Play full matches.** Every mode as each offered faction. Between them, cover the three Deep Strike targets and Ground
+    Base, both attacking sides, all Hangar craft and each difficulty.
 20. **Update the docs.** Add the mod to `README.md`, to the table at the top of this guide, and to
     `starfighter-factions.md` with its stand-ins and estimates. Change this guide if you found a rule wrong.
