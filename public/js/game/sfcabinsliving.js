@@ -102,14 +102,14 @@ function hollow(k, rows, wallM, rimM, { lump = 0.02, size = 6, eyes = [], n = 80
 }
 
 // The shelf the ship's sight lies in: three pits in one swell of flesh, its brow, and what hangs down under it.
-function brood(k, s, on, { top, sag, front, lipR = 0.0115 }) {
-  const X = Array.from({ length: 25 }, (_, i) => -0.72 + i * 0.06),
+function brood(k, s, on, { top, sag, front, half, lipR = 0.0105 }) {
+  const X = Array.from({ length: 25 }, (_, i) => (i / 12 - 1) * half),
     high = x => -0.0755 - 0.012 * (x / 0.3) ** 2 * (Math.abs(x) < 0.3 ? 1 : 0) - (Math.abs(x) < 0.3 ? 0 : 0.012 - Math.min(0.022, (Math.abs(x) - 0.3) * 0.09)) - 0.004 * Math.abs(lumps([x * 14, 3, 1])),
     // (past the screens it draws back, to go in behind the two pods)
     back = x => Math.max(0, Math.min(0.055, (Math.abs(x) - 0.27) * 0.9)),
-    row = f => X.map(x => { const u = x * (1 - f * (1 - front.w / 0.72)); return [u, high(x) + (front.y - high(x)) * f + 0.012 * lumps([x * 9, f * 5, 7]) * Math.sin(f * Math.PI), -0.5 + (front.z + 0.5) * f + 0.03 * (x / 0.72) ** 2 * (1 - f) - back(x)]; });
+    row = f => X.map(x => { const u = x * (1 - f * (1 - front.w / half)); return [u, high(x) + (front.y - high(x)) * f + 0.012 * lumps([x * 9, f * 5, 7]) * Math.sin(f * Math.PI), -0.5 + (front.z + 0.5) * f + 0.03 * (x / half) ** 2 * (1 - f) - back(x)]; });
   loft(k, [0, 0.12, 0.3, 0.55, 0.8, 1].map(row), top, { closed: false });
-  limb(k, X.filter((_, i) => i % 2 === 0).map(x => [x, high(x) - 0.006, -0.503 + 0.03 * (x / 0.72) ** 2 - back(x)]), X.filter((_, i) => i % 2 === 0).map(x => lipR * (0.8 + 0.35 * Math.abs(lumps([x * 11, 1, 2]))) * Math.min(1, 1 - (Math.abs(x) - 0.5) * 3.2)), sag, { seg: 10, steps: 4, flat: 0.8, to: [0, 3, 0] });
+  limb(k, X.filter((_, i) => i % 2 === 0).map(x => [x, high(x) - 0.006, -0.503 + 0.03 * (x / half) ** 2 - back(x)]), X.filter((_, i) => i % 2 === 0).map(x => lipR * (0.8 + 0.35 * Math.abs(lumps([x * 11, 1, 2]))) * (1 + 12 * Math.max(0, Math.abs(x) / half - 0.78)) ), sag, { seg: 10, steps: 4, flat: 0.8, to: [0, 3, 0] });
   // round the pits: the plate they are let into, uneven all the way about
   const N = 46,
     line = Array.from({ length: N }, (_, i) => {
@@ -146,6 +146,15 @@ function organ(k, e, body, rim, dark, fill) {
   });
 }
 
+// Which way the wall looks at (t, a), as a place off `p`: its lumps lean this way and that.
+function off(on, t, a, p) {
+  const [u, v, w, x] = [on(t - 0.05, a), on(t + 0.05, a), on(t, a - 0.05), on(t, a + 0.05)],
+    b = v.map((c, i) => c - u[i]),
+    d = x.map((c, i) => c - w[i]),
+    n = [b[1] * d[2] - b[2] * d[1], b[2] * d[0] - b[0] * d[2], b[0] * d[1] - b[1] * d[0]],
+    l = Math.hypot(...n) * (n[0] * p[0] + n[1] * (p[1] + 0.05) > 0 ? -1 : 1);
+  return p.map((c, i) => c + n[i] / l);
+}
 // Where a rib that starts at `t` runs, `i` twelfths of the way round.
 const stem = (t, i) => t + 0.05 * lumps([i * 0.7, t * 3, 1]);
 // Something that stands on the wall at `p` and looks to `q`.
@@ -171,7 +180,7 @@ function living(k, o) {
   for (const [t, r] of o.ribs) arch(t, r, o.rough);
   limb(k, Array.from({ length: 9 }, (_, i) => on((i / 8) * last * 0.96 + 0.02, HALF, 0.03)), Array.from({ length: 9 }, (_, i) => o.spine * (i % 2 ? 1.2 : 0.8)), rib, { seg: 11, steps: 4, rough: o.rough });
   o.wall(k, { on, s, rib, flesh, cord, vein, last, ribs: o.ribs });
-  brood(k, s, on, { top: flesh, sag: cord, front: { w: o.rows[0][1] * 0.86, y: -0.175, z: o.rows[0][0] + 0.01 } });
+  brood(k, s, on, { top: flesh, sag: cord, half: o.rows[1][1] * 1.2, front: { w: o.rows[0][1] * 0.86, y: -0.175, z: o.rows[0][0] + 0.01 } });
   caution(k, s, [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']], { y: -0.0845, z: -0.4865, w: 0.046, h: 0.0115, step: 0.0535, m: dark });
   // ---- the eye it lends its pilot to aim with, on a stalk, lidded
   k.at(-0.292, -0.026, -0.5, -0.06, 0.48, 0, () => {
@@ -243,26 +252,26 @@ const vong = (more = {}) => ({
     // cords in the wall that carry what it feels to him
     const cords = [];
     k.both(e => {
-      for (let i = 0; i < 4; i++) limb(k, Array.from({ length: 7 }, (_, j) => { const p = on(0.7 + (j / 6) * (last - 0.8), -0.12 - i * 0.1 + 0.07 * lumps([j * 0.9, i * 3, e]), j % 6 ? 0.02 : -0.03); (e > 0 ? cords : []).push(p); return m(e, p); }), Array.from({ length: 7 }, (_, j) => (j % 6 ? (0.013 - i * 0.0015) * (1 + 0.4 * lumps([j, i, 2])) : 0.0025)), i % 2 ? cord : vein, { seg: 8, steps: 4 });
+      for (let i = 0; i < 4; i++) limb(k, Array.from({ length: 19 }, (_, j) => { const p = on(0.7 + (j / 18) * (last - 0.8), -0.12 - i * 0.1 + 0.07 * lumps([j * 0.3, i * 3, e]), j % 18 ? 0.022 : -0.03); (e > 0 ? cords : []).push(p); return m(e, p); }), Array.from({ length: 19 }, (_, j) => (j % 18 ? (0.013 - i * 0.0015) * (1 + 0.4 * lumps([j / 3, i, 2])) : 0.0025)), i % 2 ? cord : vein, { seg: 8, steps: 4 });
     });
     // polyps in the coral: little mouths, some shut, some with a light in them
     const mouths = [],
-      lines = cords.flatMap((p, i) => (i % 7 ? [cords[i - 1], [0, 1, 2].map(u => (p[u] + cords[i - 1][u]) / 2), p] : [p]));
+      lines = cords.flatMap((p, i) => (i % 19 ? [[0, 1, 2].map(u => (p[u] + cords[i - 1][u]) / 2), p] : [p]));
     for (let i = 0; i < 260; i++) {
       const t = 1.9 + 1.95 * Math.abs(hash(i, 3, 1)),
         side = i % 2 ? 1 : -1,
         a = -0.4 + 1.75 * Math.abs(hash(i, 5, 2)),
         q = side > 0 ? a : Math.PI - a,
-        p = on(t, q, 0.004),
-        c = on(t, q, 0.3),
+        p = on(t, q, 0.009),
+        c = off(on, t, q, p),
         r = 0.008 + 0.017 * Math.abs(hash(i, 7, 4)) ** 2,
         near = (u, far) => Math.hypot(...u.map((v, w) => v - p[w])) < far + r * 1.5;
       // (none grows into another, nor half under a rib, a rim or a cord)
-      if (on.looks(t, q, 1.5) || mouths.some(([u, v]) => near(u, v * 1.5)) || lines.some(u => near([side * u[0], u[1], u[2]], 0.018))) continue;
+      if (on.looks(t, q, 1.5) || mouths.some(([u, v]) => near(u, v * 1.5)) || lines.some(u => near([side * u[0], u[1], u[2]], 0.03))) continue;
       if (ribs.some(([v, w]) => near(on(stem(v, ((q + 0.75) / (Math.PI + 1.5)) * 12), q, 0.02), w * 1.25)) || (q > 1 && q < 2.1 && Math.abs(p[0]) < 0.05 + r * 1.5)) continue;
       mouths.push([p, r]);
       facing(k, p, c, () => {
-        k.at(0, 0, 0, HALF, 0, 0, () => k.lathe([[r * 1.5, -0.006], [r * 1.1, r * 0.5], [r * 0.72, r * 0.62], [r * 0.4, -r * 0.1], [0, -r * 0.3]], i % 5 ? paint(0x6d5a4c, 0.66) : cord, { seg: 16, sharp: 0.2 }));
+        k.at(0, 0, 0, HALF, 0, 0, () => k.lathe([[r * 1.55, -0.016], [r * 1.45, -0.004], [r * 1.1, r * 0.5], [r * 0.72, r * 0.62], [r * 0.4, -r * 0.1], [0, -r * 0.3]], i % 5 ? paint(0x6d5a4c, 0.66) : cord, { seg: 16, sharp: 0.2 }));
         if (i % 6 === 0 && r > 0.011) k.at(0, 0, r * 0.1, () => k.lamp(r * 0.9, r * 0.9, 0.003, i % 12 ? 0xff9a3c : 0x8fe0b0, ['panel', 'comms', 'power'][i % 3], { round: true, level: 0.9 }));
       });
     }
@@ -290,7 +299,7 @@ const vong = (more = {}) => ({
     });
     // and a row of claws in the right wall that hold what he carries: a staff, asleep and stiff
     limb(k, [[0.6, -0.2, -0.3], [0.63, -0.19, -0.02], [0.62, -0.17, 0.24], [0.57, -0.15, 0.42]], [0.012, 0.0165, 0.0155, 0.02], paint(0x2e2a24, 0.3), { close: 'roll', seg: 10, rough: 0.05 });
-    for (const z of [-0.16, 0.06, 0.26]) for (const u of [1, -1]) limb(k, [[0.92, -0.185 + u * 0.05, z], [0.67, -0.185 + u * 0.05, z], [0.61, -0.185 + u * 0.045, z], [0.59, -0.18 + u * 0.012, z + 0.006]], [0.02, 0.018, 0.012, 0.004], rib, { seg: 8 });
+    for (const z of [-0.16, 0.06, 0.26]) for (const u of [1, -1]) limb(k, [[1.02, -0.185 + u * 0.05, z], [0.67, -0.185 + u * 0.05, z], [0.61, -0.185 + u * 0.045, z], [0.59, -0.18 + u * 0.012, z + 0.006]], [0.02, 0.018, 0.012, 0.004], rib, { seg: 8 });
   },
   outside(k, { rib }) {
     const coral = paint(0x5d4660, 0.78);
@@ -366,8 +375,8 @@ export const sekotan = k => {
             l = 0.62,
             rise = low ? 0.3 : 0.52,
             // (in front of a stem it grows from the stem)
-            on2 = [2.3, 3.1].some(r => r > t - 0.05 && r < t + 0.46) ? 0.036 : 0,
-            path = [0, 0.33, 0.66, 1].map(q => m(e, on(Math.min(last - 0.05, t + q * l * 0.6), a + Math.sin(q * 1.4) * rise, (q ? 0.07 + on2 + 0.025 * Math.sin(q * Math.PI) : -0.01 + on2)))),
+            on2 = [2.3, 3.1].some(r => r > t - 0.05 && r < t + 0.62) ? 0.036 : 0,
+            path = [0, 0.33, 0.66, 1].map(q => m(e, on(Math.min(last - 0.05, t + q * l * 0.6), a + Math.sin(q * 1.4) * rise, (q ? 0.07 + on2 + 0.025 * Math.sin(q * Math.PI) : [2.3, 3.1].some(r => Math.abs(r - t) < 0.1) ? 0.06 : -0.01)))),
             w = low ? 0.075 : 0.07;
           limb(k, path, [0.012, w, w * 0.85, 0.004], i % 2 ? leaf : paint(0x4c7548, 0.36), { seg: 12, steps: 5, flat: 0.13 });
           limb(k, path.map((p, i) => p.map((v, u) => (u < 2 && i ? v * 0.985 : v))), [0.007, 0.005, 0.004, 0.002], rib, { seg: 7, steps: 5 });

@@ -203,7 +203,7 @@ export function limb(k, path, rad, m, { seg = 10, steps = 6, flat = 1, rough = 0
       P.push([b.map((_, u) => cr(a[u], b[u], c[u], d[u], t)), cr(get(rad, i - 1), rad[i], rad[i + 1], get(rad, i + 2), t)]);
     }
   if (close) {
-    const cap = (p, q, r) => [[0.02, 0.75], [0.42, 0.68], [0.76, 0.48], [0.94, 0.24]].map(([w, f]) => [p.map((v, u) => v + ((v - q[u]) / (Math.hypot(...p.map((x, j) => x - q[j])) || 1)) * r * f), r * w]);
+    const cap = (p, q, r) => (flat < 0.5 ? [[0.02, 0.4], [0.6, 0.25]] : [[0.02, 0.75], [0.42, 0.68], [0.76, 0.48], [0.94, 0.24]]).map(([w, f]) => [p.map((v, u) => v + ((v - q[u]) / (Math.hypot(...p.map((x, j) => x - q[j])) || 1)) * r * f), r * w]);
     P.unshift(...cap(P[0][0], P[1][0], P[0][1]));
     P.push(...cap(P[P.length - 1][0], P[P.length - 2][0], P[P.length - 1][1]).reverse());
   }
@@ -1156,7 +1156,7 @@ export function cage(k, s, at, { bars = [], panes = [], skins = [], to = [0, 0.0
 }
 // The deck over the dash, out to the sill on both sides and on to the foot of the windscreen, and its padded lip. `line`:
 // the lip's own shape, [x, y] from the middle to the right end (the other half is its mirror); without one it is level.
-export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.roll, thick = 0.032, tall = 0.015, dip = 0.022, bulge = 0.013, line = null, rail = null, wide = 0.045, r = 0.005 } = {}) {
+export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.roll, thick = 0.032, tall = 0.015, dip = 0.022, bulge = 0.013, line = null, rail = null, wide = 0.045, socket = null, r = 0.005 } = {}) {
   const f = sill[0],
     a = along(sill, z)[0] - 0.012,
     lip = z + 0.025;
@@ -1177,7 +1177,7 @@ export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.r
     const [ex, ey] = line[line.length - 1],
       half = [...line.slice(line[0][0] ? 0 : 1).map(([u, v]) => [-u, v]).reverse(), ...line];
     // (its two ends turn down, behind the plate the screens are in)
-    const tuck = e => [[e * (ex + 0.012), ey - 0.013, lip - 0.02], [e * (ex + 0.014), ey - 0.032, lip - 0.048]];
+    const tuck = e => [[e * (ex + 0.017), ey - 0.012, lip - 0.028], [e * (ex + 0.028), ey - 0.03, lip - 0.066]];
     k.beam([...tuck(-1).reverse(), ...half.map(([u, v]) => [u, v, lip - bulge * (1 - Math.abs(u) / ex)]), ...tuck(1)], thick, tall, roll, { to: [0, 2, lip], r });
     const far = ([u]) => [(u / ex) * f[0], f[1] - dip, f[2]];
     for (let i = 0; i < half.length - 1; i++) wall(k, [[half[i][0], half[i][1], z], [half[i + 1][0], half[i + 1][1], z], far(half[i + 1]), far(half[i])], m, [0, 1, 0]);
@@ -1185,6 +1185,8 @@ export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.r
       wall(k, [[e * ex, ey, z], [e * (a + 0.008), along(sill, z)[1] - 0.004, z], [e * f[0], f[1], f[2]], [e * f[0], f[1] - dip, f[2]]], s.tub, [0, 0.1, 0]);
       // (its edge from the hood's end out to the side: a rail that runs into the wall)
       k.beam([[e * (rail ?? Math.max(ex + 0.004, 0.258)), Math.min(ey - 0.022, -0.116), z - 0.012], [e * (a + wide), along(sill, z)[1] - 0.018, z - 0.012]], 0.034, 0.03, s.tub, { to: [0, 2, z], r: 0.006 });
+      // (`socket`: how far out the wall is there, where the rail goes into a block on it)
+      if (socket) k.at(e * socket, lerp([Math.min(ey - 0.022, -0.116)], [along(sill, z)[1] - 0.018], (socket - ex) / (a + wide - ex))[0], z - 0.012, () => k.box(0.03, 0.05, 0.056, s.frame, 0.008));
     });
     return;
   }

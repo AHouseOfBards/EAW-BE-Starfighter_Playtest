@@ -699,10 +699,10 @@ export function banshee(k) {
       for (let i = 2; i >= 0; i--) {
         const t = 0.35 + d + i * 0.95;
         if (t > 3.2) continue;
-        limb(k, [on(t, q, 0.955), on(t + 0.3, q, 0.965), on(t + 0.75, q, 0.98), on(Math.min(3.9, t + 1.2), q, 0.995)], [0.02, w, w * 0.95, 0.004], (i + c) % 2 ? s.shell : s.frame, { seg: 13, steps: 5, flat: 0.26 });
+        limb(k, [on(t, q, 0.955), on(t + 0.3, q, 0.965), on(t + 0.75, q, 0.98), on(Math.min(3.9, t + 1.2), q, 0.995)], [0.013, w, w * 0.95, 0.004], (i + c) % 2 ? s.shell : s.frame, { seg: 13, steps: 5, flat: 0.26 });
         // two chased lines down its back, and the smith's beads where they end
-        for (const o of [-0.17, 0.17]) limb(k, [0.2, 0.5, 0.8].map((v, u) => on(Math.min(3.95, t + v), q + o * [0.5, 1, 0.8][u], [0.94, 0.94, 0.953][u] + (c === 3 ? 0.012 : 0))), [0.0012, 0.0024, 0.0012], rim, { seg: 6, steps: 5, close: 'roll' });
-        for (const v of [0.86, 0.93]) k.at(...on(Math.min(3.95, t + v), q, 0.95 + (c === 3 ? 0.01 : 0)), () => k.ball(0.0055 - (v - 0.86) * 0.02, rim, { seg: 10 }));
+        for (const o of [-0.17, 0.17]) limb(k, [0.2, 0.5, 0.8].map((v, u) => on(Math.min(3.95, t + v), q + o * [0.5, 1, 0.8][u], [0.934, 0.931, 0.946][u] + [0.008, 0, 0, 0.02][c])), [0.0012, 0.0024, 0.0012], rim, { seg: 6, steps: 5, close: 'roll' });
+        for (const v of [0.86, 0.93]) k.at(...on(Math.min(3.95, t + v), q, 0.95 + (c === 3 ? 0.012 : 0)), () => k.ball(0.0055 - (v - 0.86) * 0.02, rim, { seg: 10 }));
         if (c < 3) {
           const f = c === 1 ? 0.9 : 0.906,
             [a, b] = [on(t + 0.18, q, f + 0.012), on(t + 0.4, q, f)];
@@ -749,12 +749,12 @@ export function banshee(k) {
   for (const e of [1, -1]) limb(k, [[0.12, -0.42, -0.02], [0.3, -0.5, 0], [0.52, -0.46, 0.02], [0.66, -0.34, 0.02]].map(p => m(e, p)), [0.04, 0.036, 0.04, 0.06], s.frame, { seg: 12 });
   // ---- the brow of light: the three screens hang in one crescent, its horns turned up to the mouth of the shell
   const sill = [[0.46, -0.155, -0.98], [0.62, -0.13, -0.5], [0.7, -0.12, 0.1]];
-  deck(k, s, sill, { line: [[0, -0.079], [0.1, -0.0775], [0.2, -0.0725], [0.27, -0.0745]], thick: 0.05, tall: 0.016, m: s.shell, roll: rim, r: 0.0078 });
+  deck(k, s, sill, { line: [[0, -0.079], [0.1, -0.0775], [0.2, -0.0725], [0.25, -0.0755], [0.283, -0.087]], wide: 0.2, socket: 0.612, thick: 0.05, tall: 0.016, m: s.shell, roll: rim, r: 0.0078 });
   dashFace(k, s, { w: 0.33, y: -0.08, low: -0.33, row: [[3, 'studs', [['A', 'good', 'power'], ['B', 'cool', 'alt'], ['C', 'on', 'panel']]], [2, 'readout', '', 'on', 7], [3, 'studs', [['D', 'good', 'comms'], ['E', 'on', 'panel'], ['F', 'bad', 'fire']]]], rowY: -0.271, rowW: 0.38 });
   screens(k, s, [[-0.163, -0.1625, -0.538, 0.13, 0], [0, -0.1625, -0.547, 0, 1], [0.163, -0.1625, -0.538, -0.13, 2]], { bolts: false, m: s.dark });
   casting(k, s, [[-0.06, -0.272], [0.06, -0.272], [0.18, -0.252], [0.27, -0.232], [0.33, -0.18], [0.35, -0.105], [0.335, -0.07], [0.3, -0.092], [0.255, -0.0865], [-0.255, -0.0865], [-0.3, -0.092], [-0.335, -0.07], [-0.35, -0.105], [-0.33, -0.18], [-0.27, -0.232], [-0.18, -0.252]], { m: s.shell, deep: 0.05 });
   caution(k, plain, [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']], { y: -0.0835, z: -0.4855, w: 0.05, step: 0.054, m: s.dark });
-  sight(k, s, { round: true, x: -0.292, m: s.frame, trim: rim });
+  sight(k, s, { round: true, x: -0.292, m: s.frame, trim: rim, arm: [[-0.292, -0.08, -0.55], [-0.3, -0.112, -0.56]], armR: 0.012 });
   // what would be panels elsewhere are two petals at the crescent's ends
   k.both(e => k.at(e * 0.376, -0.176, -0.462, -0.12, -e * 0.66, 0, () => {
     k.at(0, 0, -0.016, HALF, 0, 0, () => k.lathe([[0.108, -0.03], [0.112, 0], [0.105, 0.014], [0.092, 0.017], [0.086, 0.01], [0.084, -0.004]], s.frame, { seg: 34, sharp: 0.4 }));
@@ -867,14 +867,14 @@ export function seraph(k) {
   });
   // ---- the altar the screens stand on: one swell of shell on a foot, its top edge gold
   const sill = [[0.62, -0.165, -1.03], [0.76, -0.14, -0.5], [0.82, -0.14, 0.1]];
-  deck(k, s, sill, { line: [[0, -0.072], [0.08, -0.0745], [0.17, -0.079], [0.24, -0.082], [0.3, -0.096]], wide: 0.12, thick: 0.045, tall: 0.014, m: s.shell, roll: gold, r: 0.0065 });
+  deck(k, s, sill, { line: [[0, -0.072], [0.08, -0.0745], [0.17, -0.079], [0.24, -0.082], [0.3, -0.096]], wide: 0.22, socket: 0.806, thick: 0.045, tall: 0.014, m: s.shell, roll: gold, r: 0.0065 });
   limb(k, [[-0.64, -0.17, -1.03], [-0.3, -0.182, -1.045], [0.3, -0.182, -1.045], [0.64, -0.17, -1.03]], [0.022, 0.026, 0.026, 0.022], s.frame, { flat: 0.8, seg: 10, to: [0, 0, 0] });
   dashFace(k, s, { w: 0.29, y: -0.085, low: -0.33, row: [[3, 'studs', [['A', 'good', 'power'], ['B', 'cool', 'alt'], ['C', 'on', 'panel']]], [2, 'readout', '', 'cool', 9], [3, 'studs', [['D', 'good', 'comms'], ['E', 'cool', 'panel'], ['F', 'bad', 'fire']]]], rowY: -0.274, rowW: 0.4 });
   limb(k, [[0, -0.4, -0.64], [0, -0.55, -0.68], [0, -0.7, -0.66], [0, -0.86, -0.6]], [0.1, 0.11, 0.13, 0.24], s.frame, { seg: 18, flat: 0.6 });
   screens(k, s, [[-0.163, -0.1625, -0.538, 0.13, 0], [0, -0.1625, -0.547, 0, 1], [0.163, -0.1625, -0.538, -0.13, 2]], { bolts: false, m: s.dark });
   casting(k, s, [[-0.1, -0.272], [0, -0.278], [0.1, -0.272], [0.2, -0.256], [0.28, -0.232], [0.318, -0.195], [0.328, -0.15], [0.326, -0.108], [0.3, -0.093], [0.262, -0.0865], [-0.262, -0.0865], [-0.3, -0.093], [-0.326, -0.108], [-0.328, -0.15], [-0.318, -0.195], [-0.28, -0.232], [-0.2, -0.256]], { m: s.shell, deep: 0.05 });
   caution(k, plain, [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']], { split: 0.03, step: 0.053, y: -0.0835, z: -0.4855, w: 0.049, m: s.dark });
-  sight(k, s, { round: true, x: 0.295, m: s.frame, trim: gold });
+  sight(k, s, { round: true, x: 0.295, m: s.frame, trim: gold, arm: [[0.295, -0.08, -0.55], [0.303, -0.112, -0.56]], armR: 0.012 });
   // tablets, standing by the altar on a horn each
   k.both(e => {
     limb(k, [[0.28, -0.19, -0.55], [0.335, -0.235, -0.535], [0.385, -0.2, -0.49]].map(p => m(e, p)), [0.026, 0.02, 0.026], gold, { seg: 10 });
@@ -923,7 +923,7 @@ export function heavy(k) {
   const s = materials({ shell: 0x4a1f4c, frame: 0x7a3a78, tub: 0x2a1330, trim: 0xb05a9c, hull: 0x4b3a78, mark: 0x2c2448, floor: 0x38223c, leather: 0x2c1a2e, roll: 0x1c0f20, face: '#1a0c1c', ink: '#ffc0ea', gloss: 0.24, gun: 0x5a4a60, steel: 0xb096b8, lit: { on: 0xff7ad0, good: 0x7affd8, cool: 0x58c8ff, bad: 0xff4a4a }, glyphs: true }),
     plain = { ...s, glyphs: false },
     hot = 0xff4fb0,
-    skinM = paint(0x35163a, 0.4),
+    skinM = paint(0x4a1650, 0.72),
     rim = bare(0x9a6a9c, 0.22),
     m = (e, p) => [e * p[0], p[1], p[2]],
     to = [0, 0.05, -0.1],
@@ -979,7 +979,7 @@ export function heavy(k) {
     // ---- the vessels: plasma for the guns, in ribbed jars whose glow says how hot they are
     for (const z of [-0.05, 0.16]) k.at(e * 0.6, -0.235, z, () => {
       k.lathe([[0.075, -0.12], [0.085, -0.1], [0.07, -0.06], [0.076, 0.03], [0.085, 0.06], [0.06, 0.085], [0.03, 0.1], [0, 0.104]], s.frame, { seg: 26, sharp: 0.25 });
-      for (let i = 0; i < 3; i++) k.at(0, [-0.054, 0.024, 0.046][i], 0, () => k.torus(0.076, 0.0055, rim, { seg: 24, tube: 7 }));
+      for (let i = 0; i < 3; i++) k.at(0, [-0.054, 0.024, 0.046][i], 0, () => k.torus(0.0765, 0.006, rim, { seg: 26, tube: 8 }));
       for (let i = 0; i < 8; i++) k.at(Math.cos(i * 0.785) * 0.073, -0.015, Math.sin(i * 0.785) * 0.073, 0, HALF - i * 0.785, 0, () => k.lamp(0.012, 0.055, 0.004, hot, 'heatNow', { level: 1.6 }));
       k.at(0, 0.1, 0, -HALF, 0, 0, () => k.lamp(0.022, 0.022, 0.004, hot, 'heat', { round: true, level: 1.2, body: rim }));
       limb(k, [[e * 0.045, 0.07, 0], [e * 0.095, 0.1, 0.0], [e * 0.16, 0.1, 0.02]], [0.016, 0.014, 0.02], rim, { seg: 9 });
@@ -990,7 +990,7 @@ export function heavy(k) {
   for (const [y, z] of [[0.625, -0.32], [0.655, 0.06]]) for (let i = -3; i <= 3; i++) k.at(i * 0.045, y, z, HALF, 0, 0, () => k.lamp(0.03, 0.008, 0.004, hot, 'panel', { level: 1.0, body: s.dark }));
   onePilot(k, s, {
     sill,
-    lip: { line: [[0, -0.083], [0.07, -0.0775], [0.16, -0.0735], [0.24, -0.077], [0.3, -0.096]], wide: 0.12, thick: 0.055, tall: 0.02, m: s.shell, roll: s.frame, r: 0.009 },
+    lip: { line: [[0, -0.083], [0.07, -0.0775], [0.16, -0.0735], [0.24, -0.077], [0.3, -0.096]], wide: 0.22, socket: 0.735, thick: 0.055, tall: 0.02, m: s.shell, roll: s.frame, r: 0.009 },
     // like the mouth of the craft: a jaw under, two tusks up beside the screens
     plate: { line: [[-0.16, -0.27], [-0.05, -0.256], [0.05, -0.256], [0.16, -0.27], [0.27, -0.248], [0.34, -0.2], [0.352, -0.13], [0.33, -0.075], [0.29, -0.0945], [0.255, -0.0865], [-0.255, -0.0865], [-0.29, -0.0945], [-0.33, -0.075], [-0.352, -0.13], [-0.34, -0.2], [-0.27, -0.248]], m: s.shell, deep: 0.06 },
     warn: null,
