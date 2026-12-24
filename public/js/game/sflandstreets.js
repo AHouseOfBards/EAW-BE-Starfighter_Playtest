@@ -6,6 +6,7 @@ import { getModelData, loadModel } from '../model.js';
 import { landSolidOf } from './collmesh.js';
 import { placed } from './sflandthings.js';
 import { pick } from './sflandcity.js';
+import { KERB, paveStreets, pavesOf } from './sflandpave.js';
 
 // Each kind's models, how long the longest side of one is (units; `up` its height instead, `size` all three), how far off
 // it is drawn, and whether it varies in colour.
@@ -21,26 +22,15 @@ const KINDS = {
   // (what closes a line of them at each end, where a piece is open: a short one, facing out)
   barrierEnd: { files: ['EB_BASEWALL-MID.ALO'], size: [18, 8, 16.5], far: 1700 },
   rampartEnd: { files: ['RB_BASEWALL-MID.ALO'], size: [18, 8, 16.5], far: 1700 },
-  // (along the foot of the houses, each let into the wall behind it: windows with a door in the middle, a lower row of them,
-  // and a doorway; and on the wall: a lit sign, and a canopy)
-  shop: { files: ['W_UrbanTrainTunnel.ALO'], size: [60, 10, 18], far: 1500 },
-  arcade: { files: ['W_UrbanTrainTunnel2.ALO'], size: [66, 10, 13], far: 1500 },
-  doorway: { files: ['W_Urban_TarisBuild_B.alo'], size: [18, 10, 30], far: 1500 },
-  sign: { files: ['W_Kamino_EdgeWall.ALO'], size: [24, 3, 4], far: 1300 },
-  canopy: { files: ['W_UrbanSquare_D.ALO'], size: [30, 11, 1.2], far: 1100 },
   statue: { files: ['W_UrbanObiStatue.ALO', 'W_UrbanPalpStatue.ALO', 'W_UrbanOddStatue.ALO'], up: 44, far: 3000 },
-  paving: { files: ['W_UrbanSquare_D.ALO', 'W_UrbanSquare_B.ALO', 'W_UrbanSquare_C.ALO'], size: [120, 120, 1], far: 3400, shade: 0.74 },
-  // (the floor of a square, laid in a pattern of its own)
-  tiles: { files: ['W_UrbanSquare_B.ALO'], size: [120, 120, 1], far: 3400, shade: 0.62 },
-  slabs: { files: ['W_UrbanSquare_C.ALO'], size: [120, 120, 1], far: 3400, shade: 0.68 },
-  plates: { files: ['W_UrbanSquare_D.ALO'], size: [120, 120, 1], far: 3400, shade: 0.7 },
-  // (what is in a bed: the same slab, green)
-  turf: { files: ['W_UrbanBlock_A.ALO'], size: [100, 100, 1], far: 2600, shade: [0.4, 0.52, 0.24] },
-  // (beds for trees and hedges, a plinth, and what they hold)
-  bed: { files: ['W_UrbanBlock_A.ALO'], size: [96, 34, 4], far: 2600, shade: 0.86 },
-  lawn: { files: ['W_UrbanBlock_A.ALO'], size: [100, 100, 3], far: 2600, shade: 0.8 },
-  hedge: { files: ['W_UrbanBlock_A.ALO'], size: [84, 11, 4], far: 1800, shade: 0.86 },
-  plinth: { files: ['W_UrbanBlock_A.ALO'], size: [36, 36, 7], far: 3000 },
+  // (what sflandpave.js builds: a paved field, beds for trees and hedges, a plinth and a landing pad)
+  paving: { made: true, size: [118, 118, 0.9] },
+  bed: { made: true, size: [96, 34, 4] },
+  lawn: { made: true, size: [100, 100, 3] },
+  hedge: { made: true, size: [84, 11, 4] },
+  plinth: { made: true, size: [36, 36, 7] },
+  tub: { made: true, size: [15, 15, 3.4] },
+  pad: { made: true, size: [62, 62, 3.5] },
   cypress: { files: ['W_Bush_Cypress.ALO'], up: 34, far: 2200, sway: 0.3, shade: [0.62, 0.62, 0.5] },
   tree: { files: ['W_Tree_Ever_00_HI.ALO'], up: 38, far: 2200, sway: 0.25 },
   bush: { files: ['W_Bush_Temp00.ALO', 'W_LeafBush00.ALO'], long: 15, far: 1300, sway: 0.3, shade: [0.75, 0.75, 0.6] },
@@ -52,59 +42,51 @@ const KINDS = {
   pipe: { files: ['W_FUEL_PIPE01.ALO'], long: 62, far: 1600 },
   // (what runs over the ground from a generator to what it feeds, a whole length at a time; and a low wall about its works)
   conduit: { files: ['W_FUEL_PIPE02.ALO'], size: [6, 100, 9], far: 1300 },
-  rail: { files: ['W_UrbanHalfWall_B.ALO'], size: [62, 6, 11], far: 1500 },
+  rail: { made: true, size: [62, 6, 9] },
   generator: { files: ['W_GENERIC_GENERATOR.ALO'], up: 46, far: 2800 },
   engine: { files: ['W_PROP_GENERATOR.ALO'], long: 42, far: 2200 },
   box: { files: ['W_PROP_PWRBOX.ALO', 'W_PROP_ELECBOX.ALO'], long: 9, far: 900 },
   bunker: { files: ['NB_BUNKER.ALO'], long: 62, far: 2800 },
-  pad: { files: ['W_UrbanBlock_A.ALO'], size: [62, 62, 3.5], far: 3000 },
   landed: { files: ['UV_TyLander_Landing.alo', 'EV_LambdaShuttle_Landing.alo'], long: 40, far: 2000 },
   wreck: { files: ['RV_Snowspeeder_dmg.ALO'], long: 13, far: 1100 }
 };
-// How much of a street's length each front takes.
-const LONG = { shop: 60, arcade: 66, door: 40, plain: 30 };
 // How far past the battle there are any, and how many wrecks burn.
 const PAST = 1400,
   WRECKS = 12;
-// What colours canopies are.
-const CLOTH = [
-  [0.62, 0.2, 0.14],
-  [0.2, 0.34, 0.5],
-  [0.62, 0.44, 0.16],
-  [0.22, 0.4, 0.3]
-];
 // How far in from a wall each stands, and how far apart lamps are.
-const IN = { lamp: 13, parked: 19, goods: 15, statue: 22 },
+const IN = { lamp: 13, parked: 26, truck: 30, goods: 4 },
   LAMPS = 140;
+// How far to each side of its middle a thing stands on the ground: all of that is on the pavement, or none is.
+const FEET = { goods: 5, parked: 8, truck: 14, army: 14, wreck: 7, barrier: 13, rampart: 13, lamp: 2, tub: 7.5 };
 // How dark the patch under a thing is, and how much wider than the thing.
-const UNDER = 0.72,
+const UNDER = 0.8,
   ROUND = 1.5;
 
-// What the raid's squares are, by the stage of the target in each: how many walls guard it in each quarter; what is along
-// each edge (`yard`); or for a generator's, whose own works fill the middle, what is in each quarter close about it; the floor, and where it is laid; what is beside the ways in from each edge; and what is in each quarter.
+// What the raid's squares are, by the stage of the target in each: whether walls guard it (and how many in each quarter of the
+// command center's ring); what is along each edge (`yard`); or for a generator's, whose own works fill the middle, what is in each quarter close about it; what is beside the ways in from each edge; and what is in each quarter.
 const SQUARES = {
   1: [
-    { walls: [3, 0, 2, 0], edges: [2, 0, 2, 1], floor: ['slabs', 'side'], beside: ['bed', 'tubs', 'bed', 'tubs'], quarters: ['alley', 'statue', 'army', 'alley'] },
-    { walls: [3, 3, 0, 2], edges: [0, 3, 0, 0], floor: ['plates', 'side'], beside: ['goods', 'goods', 'speeders', 'goods'], quarters: ['depot', 'army', 'depot', 'landing'] },
-    { walls: [0, 3, 0, 3], edges: [4, 3, 0, 3], floor: ['tiles', 'all'], beside: ['speeders', 'bed', 'goods', 'tubs'], quarters: ['halls', 'grove', 'stores', 'halls'] },
-    { walls: [2, 2, 2, 2], edges: [1, 4, 0, 1], floor: ['slabs', 'all'], beside: ['tubs', 'bed', 'bed', 'speeders'], quarters: ['grove', 'bunker', 'grove', 'army'] }
+    { walls: true, edges: [2, 0, 2, 1], beside: ['bed', 'tubs', 'bed', 'tubs'], quarters: ['alley', 'statue', 'army', 'alley'] },
+    { walls: true, edges: [0, 3, 0, 0], beside: ['goods', 'goods', 'speeders', 'goods'], quarters: ['depot', 'army', 'depot', 'landing'] },
+    { walls: true, edges: [4, 3, 0, 3], beside: ['speeders', 'bed', 'goods', 'tubs'], quarters: ['halls', 'grove', 'stores', 'halls'] },
+    { walls: true, edges: [1, 4, 0, 1], beside: ['tubs', 'bed', 'bed', 'speeders'], quarters: ['grove', 'bunker', 'grove', 'army'] }
   ],
   2: [
-    { works: ['tank', 'engine', 'crates', 'engine'], edges: [0, 1, 0, 3], floor: ['tiles', 'all'], beside: ['goods', 'tubs', 'speeders', 'bed'], quarters: ['tanks', 'army', 'power', 'landing'] },
-    { works: ['crates', 'tank', 'engine', 'tank'], edges: [2, 0, 4, 0], floor: ['tiles', 'side'], beside: ['tubs', 'goods', 'bed', 'goods'], quarters: ['power', 'depot', 'bunker', 'tanks'] }
+    { works: ['tank', 'engine', 'crates', 'engine'], edges: [0, 1, 0, 3], beside: ['goods', 'tubs', 'speeders', 'bed'], quarters: ['tanks', 'army', 'power', 'landing'] },
+    { works: ['crates', 'tank', 'engine', 'tank'], edges: [2, 0, 4, 0], beside: ['tubs', 'goods', 'bed', 'goods'], quarters: ['power', 'depot', 'bunker', 'tanks'] }
   ],
-  3: [{ walls: [4, 4, 4, 4], edges: [4, 1, 4, 1], floor: ['plates', 'all'], beside: [], quarters: ['army', 'bunker', 'army', 'landing'] }]
+  3: [{ walls: [4, 4, 4, 4], edges: [4, 1, 4, 1], beside: [], quarters: ['army', 'grove', 'army', 'grove'] }]
 };
 
 // (no side's colour)
 const PLAIN = new THREE.Color(0.5, 0.36, 0.27);
 
 // (what lies flat, or grows out of a bed, and has no dark patch under it)
-const FLAT = /^(sign|canopy|paving|tiles|slabs|plates|turf|grass|bush|tree|container)$/;
+const FLAT = /^(grass|bush|tree|container)$/;
 
 // Where each stands: `{ kind, n, x, y, turn, up, k }`, `n` which of its models, `turn` in degrees, `up` how far over the
 // ground, `k` how many times its usual size. `wall`: the kind of field wall of the side that holds the city. `army`: the kinds of vehicle the side that holds the city has.
-export function placesOf(land, busy, army, wall) {
+export function placesOf(land, busy, army, wall, paves) {
   const P = land.city,
     out = [],
     most = land.halfX + PAST,
@@ -154,12 +136,11 @@ export function placesOf(land, busy, army, wall) {
     !(land.base || []).some(b => Math.hypot(b.x - x, b.y - y) < 95 + room) &&
     !byKerb(x, y, room) &&
     !busy.some(b => Math.hypot(b.x - x, b.y - y) < (b.r || 60) + room);
-  // (the fronts of the side of a street being laid out: [x, y, half its length], which goods stand clear of)
-  let fronts = [];
   const add = (kind, u, x, y, turn, room, up = 0) => {
-    if (kind === 'goods' && fronts.some(([a, b, l]) => Math.max(Math.abs(x - a), Math.abs(y - b)) < l + 4 && Math.min(Math.abs(x - a), Math.abs(y - b)) < 13)) return false;
+    const f = FEET[kind];
+    if (f && [[-f, -f], [f, -f], [f, f], [-f, f]].some(([a, b]) => paves.at(x + a, y + b) !== paves.at(x, y))) return false;
     if (Math.max(Math.abs(x), Math.abs(y)) > most || !free(x, y, room)) return false;
-    out.push({ kind, n: Math.floor(u * (KINDS[kind]?.files || army).length), x, y, turn, up });
+    out.push({ kind, n: Math.floor(u * (KINDS[kind] ? KINDS[kind].files?.length || 1 : army.length)), x, y, turn, up });
     return true;
   };
   // A line of field wall, its pieces at `at` ([x, y, turn] each), closed at both its ends.
@@ -175,91 +156,14 @@ export function placesOf(land, busy, army, wall) {
       out.push({ kind: wall + 'End', n: 0, x: x - Math.sin(a) * s * 17.5, y: y + Math.cos(a) * s * 17.5, turn: turn + 90 * s });
     });
   };
-  // `m` pieces of goods about (x, y), some alone and some close together.
+  // `m` pieces of goods about (x, y), set down side by side in two rows.
   const stack = (x, y, m, u) => {
+    const long = Math.ceil(m / 2),
+      up = u(0) < 0.5;
     for (let k = 0; k < m; k++) {
-      const a = k * 2.4 + 6 * u(0),
-        r = k ? 8 + 5 * Math.sqrt(k) * (0.7 + 0.6 * u(20 + k)) : 0;
-      add('goods', (u(1) + k * 0.31 + 0.2 * u(30 + k)) % 1, x + Math.cos(a) * r, y + Math.sin(a) * r, 90 * Math.floor(4 * u(40 + k)) + (u(50 + k) - 0.5) * 30, 4);
-    }
-  };
-  // The foot of the houses along one side of a street, from `a` to `b`: windows, doors, signs and canopies, close against the
-  // walls wherever those are flat. `at` and `along` as in `side`.
-  const houses = (a, b, at, s, along, u) => {
-    // (how far out of the street's line the wall is at `v`, from its deepest to what stands out most, `half` to either side)
-    const wallAt = (v, half, heights) => {
-      let near = -99,
-        deep = 99;
-      for (const d of [-half, -half / 2, 0, half / 2, half]) {
-        const [x0, y0] = at(v + d, 24),
-          [x1, y1] = at(v + d, -26),
-          g = land.heightAt(x0, y0);
-        for (const z of heights) {
-          const h = land.things.hit(x0, y0, g + z, x1, y1, g + z);
-          if (h < 0) return null;
-          near = Math.max(near, 24 - 50 * h);
-          deep = Math.min(deep, 24 - 50 * h);
-        }
-      }
-      return near > 6 || near - deep > 16 ? null : [deep, near];
-    };
-    // `kind`, its middle at `v`, standing `out` before the wall and reaching back into its deepest; `long` along the street
-    const set = (kind, v, [deep, near], off, up, long, k = 1, tint = null) => {
-      const K = KINDS[kind],
-        // (its face to the street)
-        round = (along ? s < 0 : s > 0) ? 180 : 0,
-        depth = off + near - deep + 1,
-        [x, y] = at(v, near + off - depth / 2);
-      out.push({ kind, n: 0, x, y, turn: along + 90 + round, up, k, wide: [long / K.size[0], depth / K.size[1]], tint });
-      if (K.size[2] > 12 && !up) fronts.push([...at(v, 0), long / 2]);
-    };
-    const cloth = CLOTH[Math.floor(u(0) * CLOTH.length)];
-    for (let v = a + 10, k = 0, was = ''; v < b - 30 && k < 40; k++) {
-      const q = c => u(200 + k * 6 + c),
-        r = q(0);
-      let w = null,
-        tall = null,
-        c = v;
-      // (the first that finds a wall to stand against, and what was there last not again)
-      const kinds = r < 0.3 ? ['shop', 'door', 'arcade'] : r < 0.45 ? ['arcade', 'door', 'shop'] : r < 0.82 ? ['door', 'shop', 'arcade'] : ['plain'],
-        what = kinds.find(n => {
-          const half = LONG[n] / 2;
-          c = v + half;
-          if (n === was || c + half > b - 6) return false;
-          const [x, y] = at(c, 8);
-          if (P.kindAt(x, y) !== 'street' || onTarget(x, y, half) || byKerb(x, y, 30)) return false;
-          tall = wallAt(c, half - 2, [4, 14, 27]);
-          w = tall || (n !== 'door' && n !== 'plain' ? wallAt(c, half - 2, [4, 14]) : null);
-          return w;
-        });
-      was = what;
-      if (!what) {
-        v += 14;
-        continue;
-      }
-      v += LONG[what] + 6 + 26 * q(1) ** 2;
-      // (what hangs on a wall, only where that is flat)
-      const hang = (kind, mid, ...o) => {
-        const f = wallAt(mid, o[2] / 2, [o[1] + 1.5]);
-        if (f && f[1] - f[0] < 3) set(kind, mid, f, ...o);
-      };
-      if (what === 'shop' || what === 'arcade') {
-        const h = KINDS[what].size[2];
-        set(what, c, w, 4.5, 0, LONG[what]);
-        if (tall && q(2) < 0.55) hang('sign', c, 2, h + 2, 24 + 12 * q(3));
-        else for (const d of [-1, 1]) hang('canopy', c + d * LONG[what] * 0.27, 9, h - 1, LONG[what] * 0.4, 1, cloth);
-      } else if (what === 'door') {
-        const f = wallAt(c - 6, 9, [2, 14, 27]);
-        if (!f) continue;
-        set('doorway', c - 6, f, 3.5, 0, 18);
-        if (q(2) < 0.5) hang('canopy', c + 13, 8, 14, 16, 1, cloth);
-        else hang('sign', c + 13, 1.5, 15, 13);
-        if (q(3) < 0.7) on('box', q(5), ...at(c + 15, w[1] + 2), along, 0, 0.7);
-      } else {
-        hang('sign', c, 1.5, 13, 20);
-        on('box', q(3), ...at(c - 5, w[1] + 2), along, 0, 0.7);
-        if (q(4) < 0.5) on('box', q(5), ...at(c + 5, w[1] + 2), along, 0, 0.7);
-      }
+      const a = ((k % long) - (long - 1) / 2) * 11.5,
+        b = (k < long ? -0.5 : 0.5) * 11.5;
+      add('goods', (u(1) + k * 0.31 + 0.2 * u(30 + k)) % 1, x + (up ? b : a), y + (up ? a : b), 90 * Math.floor(4 * u(40 + k)) + (u(50 + k) - 0.5) * 7, 4);
     }
   };
   // One side of a piece of street: from `a` to `b` along it, its wall at `w`, the street on the side `s` (1 or -1);
@@ -269,8 +173,6 @@ export function placesOf(land, busy, army, wall) {
       along = up ? 90 : 0,
       n = Math.max(1, Math.round((b - a) / LAMPS)),
       step = (b - a) / n;
-    fronts = [];
-    if (Math.max(...at((a + b) / 2, 0).map(Math.abs)) < land.halfX + 500) houses(a, b, at, s, along, u);
     if (wide || s > 0) for (let k = 0; k < n; k++) add('lamp', 0, ...at(a + (k + 0.5 + (s > 0 ? 0 : 0.25)) * step, IN.lamp), along, 2);
     // (a row of speeders, all one way round, some places empty)
     if (u(1) < (wide ? 0.8 : 0.4)) {
@@ -281,19 +183,19 @@ export function placesOf(land, busy, army, wall) {
     // (one that unloads, its goods behind it)
     if (wide && u(8) < 0.45) {
       const v = a + 60 + (b - a - 120) * u(9);
-      if (add('truck', 0, ...at(v, IN.parked + 3), along + (u(4) < 0.5 ? 180 : 0), 17)) stack(...at(v + 34, IN.goods), 2 + Math.floor(u(7) * 2), k => u(140 + k));
+      if (add('truck', 0, ...at(v, IN.truck), along + (u(4) < 0.5 ? 180 : 0), 17)) stack(...at(v + 34, IN.goods), 2 + Math.floor(u(7) * 2), k => u(140 + k));
     }
     // (goods by a door)
-    if (u(5) < (wide ? 0.55 : 0.3)) stack(...at(a + 30 + (b - a - 90) * u(6), IN.goods + 5), 3 + Math.floor(u(7) * 4), k => u(40 + k));
+    if (u(5) < (wide ? 0.55 : 0.3)) stack(...at(a + 30 + (b - a - 90) * u(6), IN.goods), 3 + Math.floor(u(7) * 4), k => u(40 + k));
   };
-  // A road block across the end of a street `wide` across, at (x, y): pieces in two rows, with ways through.
-  const across = (x, y, wide, up, u) => {
-    const n = Math.floor((wide - 24) / 40);
-    for (let k = 0; k < n; k++) {
-      const d = (k - (n - 1) / 2) * 40,
-        e = k % 2 ? 26 : 0;
-      walled([[up ? x + d : x + e, up ? y + e : y + d, (up ? 90 : 0) + (u(k) - 0.5) * 12]], 14);
-    }
+  // A road block across the end of a street `wide` across, at (x, y): a line of field wall with a way through in its middle,
+  // and a piece before that, so nothing drives straight through.
+  const across = (x, y, wide, up) => {
+    const n = Math.floor((wide / 2 - 34) / 30),
+      line = (at, e) => walled(at.map(d => [up ? x + d : x + e, up ? y + e : y + d, up ? 90 : 0]), 12);
+    if (n < 1) return;
+    for (const s of [-1, 1]) line(Array.from({ length: n }, (_, k) => s * (38 + 30 * k)), 0);
+    line([-15, 15], 38);
   };
   // What a square has about its target: field walls in short arcs round it, open towards the streets that lead to it; lamps
   // along the edges; and in each quarter something of its own. What that is goes by what the square is for (`plan`), and no
@@ -312,8 +214,25 @@ export function placesOf(land, busy, army, wall) {
       // (the command center's are outside its shield, but for what guards its foot)
       R = main ? 185 : 122;
     if (plan.works) works(s, plan, k => u(900 + k));
-    // `m` walls to an arc, on the middle of each quarter
-    for (let q = 0; q < 4 && plan.walls; q++) {
+    // A gun's stand in a square about it, a corner in each quarter and a way through in the middle of each side.
+    for (let q = 0; q < 4 && plan.walls && !main; q++) {
+      const sx = q & 1 ? 1 : -1,
+        sy = q & 2 ? 1 : -1;
+      for (const r of [106, 122]) {
+        const from = r - 46,
+          at = [
+            [x + sx * r, y + sy * from, sx > 0 ? 0 : 180],
+            [x + sx * r, y + sy * (from + 30), sx > 0 ? 0 : 180],
+            [x + sx * (from + 30), y + sy * r, 90 * sy],
+            [x + sx * from, y + sy * r, 90 * sy]
+          ];
+        if (at.some(([a, b]) => onTarget(a, b, 20) || !free(a, b, 12))) continue;
+        walled(at, 12);
+        break;
+      }
+    }
+    // the command center's in short arcs, `m` walls to each, on the middle of each quarter
+    for (let q = 0; q < 4 && main; q++) {
       const a = (q + 0.5) * (Math.PI / 2),
         m = plan.walls[q];
       const arc = [];
@@ -334,21 +253,16 @@ export function placesOf(land, busy, army, wall) {
         } else for (let k = 0; k < 4; k++) add('parked', v(k), c[0] + (k - 1.5) * 24, c[1], 90, 9);
       }
     }
-    // The floor: the square is four tiles by four, the quarters' at the corners.
+    // The square is four fields by four, the quarters' at the corners.
     const n4 = 4,
-      T = [(2 * hx) / n4, (2 * hy) / n4],
-      k4 = Math.min(...T) / 120;
+      T = [(2 * hx) / n4, (2 * hy) / n4];
     for (let a = 0; a < n4; a++)
       for (let b = 0; b < n4; b++) {
         const outer = a % 3 === 0 ? 1 : 0,
           edge = outer + (b % 3 === 0 ? 1 : 0);
         if (edge === 2) continue;
-        // (`side`: only between the quarters)
-        const [kind, how] = plan.floor;
-        if (how === 'side' && !edge) continue;
         const cx = x0 + (a + 0.5) * T[0],
           cy = y0 + (b + 0.5) * T[1];
-        if (!byKerb(cx, cy, 62)) out.push({ kind, n: 0, x: cx, y: cy, turn: 0, k: k4 });
         // Something low beside the ways in.
         if (edge !== 1 || main) continue;
         // (a wide generator leaves no room for more on its long sides: `works`)
@@ -373,7 +287,12 @@ export function placesOf(land, busy, army, wall) {
         e = plan.edges[side];
       for (let k = 0; k < n; k++) {
         const at = (l * k) / n;
-        add('lamp', 0, ax + cx * at, ay + cy * at, 0, 2);
+        // (a statue on each of its corners)
+        if (k) add('lamp', 0, ax + cx * at, ay + cy * at, 0, 2);
+        else if (!main && add('plinth', 0, ax, ay, 0, 9)) {
+          out[out.length - 1].k = 0.45;
+          out.push({ kind: 'statue', n: Math.floor(u(1) * 97), x: ax, y: ay, turn: cx > 0 || cy < 0 ? 0 : 180, up: KINDS.plinth.size[2] * 0.45, k: 0.7 });
+        }
         // (not across the ways in)
         const mid = at + l / n / 2,
           hxy = [ax + cx * mid, ay + cy * mid];
@@ -386,17 +305,14 @@ export function placesOf(land, busy, army, wall) {
         };
         if (e === 3)
           each(4, 25, (d, w) => {
-            if (w > 0.3) add('parked', w, hxy[0] + cx * d, hxy[1] + cy * d, turn + 90, 9);
+            if (w > 0.3) add('parked', w, hxy[0] + cx * d + cy * 25, hxy[1] + cy * d - cx * 25, turn + 90, 9);
           });
         else if (e === 4)
           each(3, 34, (d, w) => {
             const at = [hxy[0] + cx * d, hxy[1] + cy * d];
-            if (!add('plinth', 0, ...at, 0, 9)) return;
-            out[out.length - 1].k = 0.42;
-            grow('cypress', w, ...at, KINDS.plinth.size[2] * 0.42, 0.7);
+            if (add('tub', 0, ...at, 0, 9)) grow('cypress', w, ...at, KINDS.tub.size[2] - 0.6, 0.7);
           });
         else if (add('hedge', 0, ...hxy, turn, 40)) {
-          on('turf', 0, ...hxy, turn, KINDS.hedge.size[2] - 0.6, 1, [0.78, 0.07]);
           each(6, 13.5, (d, w) => grow(e > 1 ? 'cypress' : 'bush', w, hxy[0] + cx * d, hxy[1] + cy * d, KINDS.hedge.size[2], e > 1 ? 0.55 + 0.1 * w : 0.75));
         }
       }
@@ -405,8 +321,8 @@ export function placesOf(land, busy, army, wall) {
       const sx = q & 1 ? 1 : -1,
         sy = q & 2 ? 1 : -1,
         // (out in the corners, clear of the shield, by the command center)
-        px = x + sx * (main ? hx + 8 : 1.5 * T[0]),
-        py = y + sy * (main ? hy + 8 : 1.5 * T[1]),
+        px = x + sx * (main ? hx - 14 : 1.5 * T[0]),
+        py = y + sy * (main ? hy - 14 : 1.5 * T[1]),
         // (each its own numbers, and its own way round)
         v = k => u(500 + q * 60 + k);
       LAID[plan.quarters[q]]?.(px, py, sx, sy, v);
@@ -474,7 +390,6 @@ export function placesOf(land, busy, army, wall) {
   const BESIDE = {
     bed(x, y, up, v) {
       if (!add('bed', 0, x, y, up ? 90 : 0, 40)) return;
-      on('turf', 0, x, y, up ? 90 : 0, KINDS.bed.size[2] - 0.6, 1, [0.86, 0.25]);
       for (let k = 0; k < 9; k++) {
         const d = (k - 4) * 9.5,
           e = (v(k) - 0.5) * 16;
@@ -485,14 +400,15 @@ export function placesOf(land, busy, army, wall) {
       for (const a of [-1, 1])
         for (const b of [-1, 1]) {
           const at = [x + a * 34, y + b * 34];
-          if (!add('plinth', 0, ...at, 0, 9)) continue;
-          out[out.length - 1].k = 0.42;
-          grow('cypress', v(5 + a + 2 * b), ...at, KINDS.plinth.size[2] * 0.42, 0.75);
+          if (add('tub', 0, ...at, 0, 9)) grow('cypress', v(5 + a + 2 * b), ...at, KINDS.tub.size[2] - 0.6, 0.75);
         }
     },
     goods(x, y, up, v) {
-      stack(x + (v(1) - 0.5) * 40, y + (v(2) - 0.5) * 40, 4 + Math.floor(3 * v(3)), k => v(4 + k));
-      if (v(0) < 0.6) add('truck', v(3), x + (up ? 0 : 36), y + (up ? 36 : 0), up ? 90 : 0, 17);
+      // (containers in a line, goods before them, and what brought them)
+      const at = (p, q) => (up ? [x + q, y + p] : [x + p, y + q]);
+      for (let k = 0; k < 4; k++) add('container', v(20 + k), ...at((k - 1.5) * 13, -22), up ? 90 : 0, 8);
+      stack(...at(-14, 8), 4 + 2 * Math.floor(2 * v(3)), k => v(4 + k));
+      if (v(0) < 0.6) add('truck', v(3), ...at(34, 14), up ? 0 : 90, 17);
     },
     speeders(x, y, up, v) {
       for (let k = 0; k < 4; k++) if (v(k) > 0.25) add('parked', v(6 + k), x + (up ? (k - 1.5) * 26 : 0), y + (up ? 0 : (k - 1.5) * 26), up ? 0 : 90, 9);
@@ -502,7 +418,7 @@ export function placesOf(land, busy, army, wall) {
   const grow = (kind, u, x, y, up, k = 1) =>
     out.push({ kind, n: Math.floor(u * 97), x: x + (u - 0.5) * 2, y: y + (((u * 7) % 1) - 0.5) * 2, turn: 360 * ((u * 13) % 1), up: up - 0.6, k: k * (1 + KINDS[kind].sway * (((u * 31) % 1) - 0.5)) });
   // ...and what else stands on something: `room` clear of nothing, for what is under it is.
-  const on = (kind, u, x, y, turn, up, k = 1, wide) => out.push({ kind, n: Math.floor(u * (KINDS[kind].files.length - 1e-6)), x, y, turn, up, k, wide });
+  const on = (kind, u, x, y, turn, up, k = 1, wide) => out.push({ kind, n: Math.floor(u * ((KINDS[kind].files?.length || 1) - 1e-6)), x, y, turn, up, k, wide });
   // The kinds of quarter, about (x, y), towards the corner (sx, sy) of the square; `v` gives numbers from 0 to 1.
   const LAID = {
     // two long beds of cypresses, with a way between
@@ -512,7 +428,6 @@ export function placesOf(land, busy, army, wall) {
         const cx = x + (along ? 0 : e * 32),
           cy = y + (along ? e * 32 : 0);
         if (!add('bed', 0, cx, cy, along ? 90 : 0, 46)) continue;
-        on('turf', 0, cx, cy, along ? 90 : 0, KINDS.bed.size[2] - 0.6, 1, [0.86, 0.25]);
         for (let k = 0; k < 5; k++) {
           const d = (k - 2) * 19;
           grow('cypress', v(3 + k + e * 2), cx + (along ? d : 0), cy + (along ? 0 : d), KINDS.bed.size[2]);
@@ -523,7 +438,6 @@ export function placesOf(land, busy, army, wall) {
     // a lawn with a few trees
     grove(x, y, sx, sy, v) {
       if (!add('lawn', 0, x, y, 0, 52)) return;
-      on('turf', 0, x, y, 0, KINDS.lawn.size[2] - 0.6, 1, [0.9, 0.9]);
       on('grass', 0, x, y, 0, KINDS.lawn.size[2] - 0.3);
       for (let k = 0; k < 5; k++) {
         const a = k * 1.2566 + 3 * v(0),
@@ -539,8 +453,8 @@ export function placesOf(land, busy, army, wall) {
       on('statue', v(0), x, y, sx > 0 ? 180 : 0, 0.6 + KINDS.plinth.size[2], 0.9);
       for (const a of [-1, 1])
         for (const b of [-1, 1]) {
-          on('plinth', 0, x + a * 43, y + b * 43, 0, 0.4, 0.42);
-          grow('cypress', v(5 + a + 2 * b), x + a * 43, y + b * 43, 3.2, 0.8);
+          on('tub', 0, x + a * 43, y + b * 43, 0, 0.4);
+          grow('cypress', v(5 + a + 2 * b), x + a * 43, y + b * 43, KINDS.tub.size[2] - 0.2, 0.8);
         }
     },
     // the glazed halls over the way down to the trains
@@ -597,7 +511,7 @@ export function placesOf(land, busy, army, wall) {
         near = Math.min(near, Math.hypot(x - e * d - px, y + c * d - py));
       }
       // (a wide wing would stand in them)
-      if (near > wide / 2 + 14) stack(px, py, 4, k => v(10 + k));
+      if (near > wide / 2 + 24) stack(px, py, 4, k => v(10 + k));
     },
     // a bunker, walled in on two sides
     bunker(x, y, sx, sy, v) {
@@ -639,7 +553,7 @@ export function placesOf(land, busy, army, wall) {
         if (!square(i)) side(from, to, b, -1, up, wide, u(1));
         const mid = (a + b) / 2,
           v = u(0)(90);
-        if (v < 0.1) across(up ? mid : from + 30, up ? from + 30 : mid, b - a, up, k => u(1)(80 + k));
+        if (v < 0.1) across(up ? mid : from + 30, up ? from + 30 : mid, b - a, up);
       }
     }
   // The squares: statues at the corners across from them, and what each is for.
@@ -653,12 +567,8 @@ export function placesOf(land, busy, army, wall) {
     }
   const nth = { 1: Math.floor(pick(land.seed || 0, 1, 700) * 4), 2: Math.floor(pick(land.seed || 0, 2, 700) * 2), 3: 0 };
   for (const { i, j, stage } of found) {
-    const x = [P.across[i][0], P.across[i + 1][1]],
-      y = [P.along[j][0], P.along[j + 1][1]],
-      u = k => pick(i, j, 300 + k),
-      which = u(0),
+    const u = k => pick(i, j, 300 + k),
       of = SQUARES[stage] || SQUARES[1];
-    for (const a of [0, 1]) for (const b of [0, 1]) add('statue', which, x[a] + (a ? -IN.statue : IN.statue), y[b] + (b ? -IN.statue : IN.statue), a ? 180 : 0, 9);
     yard(i, j, u, of[nth[stage]++ % of.length]);
   }
   // The wrecks, in the wide streets about the raid's targets.
@@ -671,13 +581,16 @@ export function placesOf(land, busy, army, wall) {
     if (P.room(x, y) < 30 || out.some(o => Math.hypot(o.x - x, o.y - y) < (o.kind === 'wreck' ? 700 : 24)) || !add('wreck', 0, x, y, 360 * pick(k, 3, 400), 12)) continue;
     n++;
   }
-  // (no goods in a flower bed or a low wall: some are laid after them)
-  const beds = out.filter(o => /^(bed|lawn|hedge|plinth|rail)$/.test(o.kind)).map(o => {
-    const [l, w] = KINDS[o.kind].size.map(v => (v * (o.k || 1)) / 2 + 5),
+  // (no goods or speeders in a flower bed or a low wall, and no goods under a speeder: some are laid after them)
+  const beds = out.filter(o => /^(bed|lawn|hedge|plinth|tub|rail|parked|truck)$/.test(o.kind)).map(o => {
+    const [l, w] = (KINDS[o.kind].size || [KINDS[o.kind].long, KINDS[o.kind].long]).map((v, i) => (v * (o.wide?.[i] || o.k || 1)) / 2 + 5),
       along = Math.abs(o.turn) % 180 === 90;
-    return [o.x, o.y, along ? l : w, along ? w : l];
+    return [o.x, o.y, along ? l : w, along ? w : l, o];
   });
-  return out.filter(o => o.kind !== 'goods' || !beds.some(([x, y, a, b]) => Math.abs(o.x - x) < a && Math.abs(o.y - y) < b));
+  return out.filter(o => {
+    const more = { goods: 0, parked: 6, truck: 10 }[o.kind];
+    return more === undefined || !beds.some(([x, y, a, b, q]) => q !== o && (more === 0 || !KINDS[q.kind].long) && Math.abs(o.x - x) < a + more && Math.abs(o.y - y) < b + more);
+  });
 }
 
 // All of it, for the view to draw: `{ list, fires }`, `list` as propsOf (sflandview.js) wants it. `busy`: where the ground
@@ -700,20 +613,23 @@ export async function dressStreets(land, busy = [], army = []) {
   };
   // (a mod may be without some of them)
   const have = {};
-  for (const [k, { files }] of Object.entries(KINDS)) {
+  for (const [k, { files = [] }] of Object.entries(KINDS)) {
     for (const f of files) await load(f);
     have[k] = files.filter(f => sizes.get(f));
   }
   const list = [],
     fires = [],
     feet = [],
-    under = [];
-  for (const o of placesOf(land, busy, army, wall)) {
+    under = [],
+    boxes = [],
+    paves = pavesOf(land);
+  for (const o of placesOf(land, busy, army, wall, paves)) {
+    const lift = paves.at(o.x, o.y);
     if (o.kind === 'army') {
       const r = army[o.n];
       await load(r.file);
       const b = sizes.get(r.file),
-        z = land.heightAt(o.x, o.y) + o.up,
+        z = land.heightAt(o.x, o.y) + lift + o.up,
         t = { type: { name: 'Street_army', far: 2600 }, file: r.file, x: o.x, y: o.y, z, rot: [0, 0, o.turn], scale: r.k, colour: r.colour };
       t.m = placed(t).m;
       list.push(t);
@@ -722,14 +638,21 @@ export async function dressStreets(land, busy = [], army = []) {
     }
 
     const K = KINDS[o.kind],
-      files = have[o.kind];
-    if (!files.length || (o.kind === 'pad' && !have.landed.length)) continue;
+      files = have[o.kind],
+      g = land.heightAt(o.x, o.y) + lift;
+    if (K.made) {
+      const [l, w, h] = K.size.map((v, i) => v * (i < 2 && o.wide ? o.wide[i] : o.k || 1));
+      boxes.push([o.kind, o.x, o.y, g + (o.up || 0), o.turn, l, w, h]);
+      if (o.kind !== 'paving') feet.push(stripOf(o.x, o.y, g + (o.up || 0), o.turn, w, l, 7, 0.9));
+      continue;
+    }
+    if (!files.length) continue;
     const file = files[o.n % files.length],
       b = sizes.get(file),
       size = K.size && [0, 1, 2].map(a => ((a < 2 && o.wide ? o.wide[a] : (o.k || 1)) * K.size[a]) / (b.max.getComponent(a) - b.min.getComponent(a))),
       k = o.k || 1,
       scale = size ? size[2] : (k * (K.up ? K.up / (b.max.z - b.min.z) : K.long / Math.max(b.max.x - b.min.x, b.max.y - b.min.y))),
-      z = land.heightAt(o.x, o.y) - b.min.z * scale + (o.up || 0) + (o.kind === 'landed' ? KINDS.pad.size[2] : o.kind === 'wreck' || o.kind.startsWith(wall) ? -1.2 : K.size ? -0.4 : 0),
+      z = g - b.min.z * scale + (o.up || 0) + (o.kind === 'landed' ? KINDS.pad.size[2] : o.kind === 'wreck' || o.kind.startsWith(wall) ? -1.2 : K.size ? -0.4 : 0),
       t = { type: { name: 'Street_' + o.kind, far: K.far }, file, x: o.x, y: o.y, z, rot: [0, 0, o.turn], scale, size, colour: PLAIN };
     if (K.tint) {
       const l = K.tint * (0.6 + 0.6 * pick(o.x, o.y, 500)),
@@ -743,18 +666,18 @@ export async function dressStreets(land, busy = [], army = []) {
     t.m = placed(t).m;
     list.push(t);
     // (what stands on a quarter turn already: placed)
-    if (!FLAT.test(o.kind)) {
+    if (!FLAT.test(o.kind) || (o.kind === 'container' && (o.up || 0) < 2)) {
       const at = [o.x, o.y, z + b.min.z * scale, o.turn, (b.max.y - b.min.y) * (size ? size[1] : scale), (b.max.x - b.min.x) * (size ? size[0] : scale)];
       // (a wall's is darkest where it meets the ground; a tree's in its bed is hardly there)
-      if (o.kind.startsWith(wall)) feet.push(stripOf(o.x, o.y, land.heightAt(o.x, o.y), ...at.slice(3), 9, 1));
-      else if (o.kind === 'cypress') feet.push(stripOf(o.x, o.y, land.heightAt(o.x, o.y) + o.up + 0.6, ...at.slice(3), 6, 0.45));
+      if (o.kind.startsWith(wall)) feet.push(stripOf(o.x, o.y, g, ...at.slice(3), 9, 1));
+      else if (o.kind === 'cypress') feet.push(stripOf(o.x, o.y, g + o.up + 0.6, ...at.slice(3), 6, 0.45));
       // (what is square and low is darkest along its edges, or it looks to hang over the floor)
-      else if (/^(bed|lawn|hedge|plinth|pad|rail)$/.test(o.kind)) feet.push(stripOf(o.x, o.y, land.heightAt(o.x, o.y), ...at.slice(3), 7, 0.9));
-      else under.push([o.x, o.y, Math.max(at[2], land.heightAt(o.x, o.y) + (o.up || 0)) + 0.4, ...at.slice(3)]);
+      else if (/^(goods|container)$/.test(o.kind)) feet.push(stripOf(o.x, o.y, g + (o.up || 0), ...at.slice(3), 4, 0.95));
+      else under.push([o.x, o.y, Math.max(at[2], g + (o.up || 0)) + 0.4, ...at.slice(3)]);
     }
-    if (o.kind === 'wreck') fires.push({ x: o.x, y: o.y, z: land.heightAt(o.x, o.y) + 3, heading: 0.7, size: 5 + 2 * pick(o.x, o.y, 502), p: pick(o.x, o.y, 503) });
+    if (o.kind === 'wreck') fires.push({ x: o.x, y: o.y, z: g + 3, heading: 0.7, size: 5 + 2 * pick(o.x, o.y, 502), p: pick(o.x, o.y, 503) });
   }
-  return { list, fires, under: patches(under, [...feet, ...feetOf(land)]) };
+  return { list, fires, under: patches(under, [...feet, ...feetOf(land)]), paved: paveStreets(land, paves, boxes) };
 }
 
 // The same about the feet of what is built, the raid's buildings and the city's: the sun's shadows start a little way off
@@ -839,7 +762,8 @@ function feetOf(land) {
   }
   const base = new Set((land.base || []).map(b => b.x + ',' + b.y));
   for (const t of land.things.list) {
-    const own = base.has(t.x + ',' + t.y);
+    // (and the map's own low walls along the water)
+    const own = base.has(t.x + ',' + t.y) || /HalfWall/i.test(t.type.name);
     if (!own && !/^(Tower_Block|Great_Building)/.test(t.type.name)) continue;
     if (Math.max(Math.abs(t.x) - land.halfX, Math.abs(t.y) - land.halfY) > PAST) continue;
     const shape = landSolidOf(getModelData(t.file));
@@ -860,7 +784,8 @@ function feetOf(land) {
       piece = { x: t.x, y: t.y, pos: [], k: [], idx: RIM };
     for (let j = 0; j < 4; j++)
       for (let i = 0; i < 4; i++) {
-        piece.pos.push(x[i], y[j], land.heightAt(x[i], y[j]));
+        // (on the pavement along its houses)
+        piece.pos.push(x[i], y[j], land.heightAt(x[i], y[j]) + KERB);
         piece.k.push(i % 3 && j % 3 ? 1 : 0);
       }
     out.push(piece);

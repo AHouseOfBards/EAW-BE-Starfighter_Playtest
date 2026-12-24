@@ -556,7 +556,7 @@ fn sunlit(wp: vec3f) -> f32 {
   var s = textureSampleCompareLevel(shadowMap, shadowS, p.xy, d);
   s += textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(-o, -o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(o, -o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(-o, o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(o, o), d);
   let e = min(p.xy, 1.0 - p.xy);
-  return mix(1.0, mix(0.5, 1.0, s / 5.0), smoothstep(0.0, 0.05, min(e.x, e.y)));
+  return mix(1.0, mix(0.5 * P.shadowOn, 1.0, s / 5.0), smoothstep(0.0, 0.05, min(e.x, e.y)));
 }
 var<private> n: vec3f;
 var<private> toEye: vec3f;

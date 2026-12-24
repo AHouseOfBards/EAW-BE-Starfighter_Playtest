@@ -426,6 +426,7 @@ export class SunShadows {
     lighting.shadowMatrix.value.copy(this.bias).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
     lighting.shadowMap.value = this.target.depthTexture;
     lighting.shadowTexel.value = 1 / size;
-    lighting.shadowOn.value = 1;
+    // (between a city's houses most of the street is in shadow, and some of the sky's light still gets there)
+    lighting.shadowOn.value = this.land.city ? 1.4 : 1;
   }
 }

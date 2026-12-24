@@ -32,7 +32,7 @@ const TABLE = new Float32Array(65536);
   const r = randoms(77);
   for (let i = 0; i < 65536; i++) TABLE[i] = r() * 2 - 1;
 }
-function rough(x, y) {
+export function rough(x, y) {
   const ix = Math.floor(x),
     iy = Math.floor(y),
     fx = x - ix,
@@ -274,7 +274,7 @@ function marksOf(f, W, H, per, ox, oy, rnd, soil = false) {
   return out;
 }
 
-function pictureFrom(data, w, h) {
+export function pictureFrom(data, w, h) {
   const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -286,7 +286,7 @@ function pictureFrom(data, w, h) {
 }
 
 // The land game's own way to light a model, with pictures made here.
-function lit(map, normalMap) {
+export function lit(map, normalMap) {
   const v = value => ({ value }),
     m = new THREE.ShaderMaterial({
       vertexShader: programSources.VERT,

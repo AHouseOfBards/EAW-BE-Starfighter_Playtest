@@ -15,6 +15,7 @@ import { layFloors, shadeThings } from './sflandfloor.js';
 import { isMade } from './sflandthings.js';
 import { isTower } from './sflandcity.js';
 import { CityCrowd } from './sflandcrowd.js';
+import { calmWalls } from './sflandpave.js';
 import { LandFight } from './sflandfight.js';
 import { dressStreets } from './sflandstreets.js';
 import { landWater } from './sflandwater.js';
@@ -305,6 +306,7 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
     if (!models.has(o.file)) models.set(o.file, await loadModel(o.file, o.colour ? { teamColor: o.colour } : undefined).catch(() => null));
     const inst = models.get(o.file);
     if (!inst) continue;
+    if (land.city && isTower(o.type)) calmWalls(inst);
     // (nothing flowers in the snow; none of these is solid)
     if (snow(o.x, o.y) && (await flowers(inst))) continue;
     const key = `${o.file}|${Math.floor(o.x / TILE)}|${Math.floor(o.y / TILE)}`;
@@ -488,7 +490,7 @@ export async function layLandView(renderer, world) {
   if (street) {
     root.add(street);
     for (const t of street.userData.tiles) t.far = t.type.far;
-    for (const t of streets.under) root.add(...t.meshes);
+    for (const t of [...streets.under, ...streets.paved]) root.add(...t.meshes);
     sunlight.stand(street.userData.tiles, 3);
     if (fight) {
       fight.fires.push(...streets.fires);
@@ -538,7 +540,7 @@ export async function layLandView(renderer, world) {
       material.uniforms.detail.value = 1;
       if (renderer.chase) renderer.chase.overLand = true;
       const eye = renderer.camera.position;
-      for (const t of [...props.userData.tiles, ...(plain?.userData.tiles || []), ...(street?.userData.tiles || []), ...(streets?.under || []), ...(skyline?.userData.tiles || [])]) {
+      for (const t of [...props.userData.tiles, ...(plain?.userData.tiles || []), ...(street?.userData.tiles || []), ...(streets?.under || []), ...(streets?.paved || []), ...(skyline?.userData.tiles || [])]) {
         const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7,
           on = d < t.far && d >= (t.near ?? -Infinity);
         for (const o of t.meshes) {
