@@ -392,7 +392,7 @@ export function vongSkipper(k) {
     k.at(...at, 0, Math.atan2(n[0], n[2]), 0, () => k.at(0, 0, -0.0012, -Math.asin(n[1]), 0, 0, fn));
   };
   const gills = (x, y, w, name, hex, turn) => {
-    for (let i = 0; i < 8; i++) inPod(-1, x + Math.sin(turn) * i * -0.0052, y + i * 0.0052, () => drop(k, w, 0.0044, hex, name, { edge: (i + 0.5) / 8, level: 2, seg: 12 }));
+    for (let i = 0; i < 8; i++) inPod(-1, x + Math.sin(turn) * i * -0.0052, y + i * 0.0052, () => k.at(0, 0, 0.0026, () => drop(k, w, 0.0044, hex, name, { edge: (i + 0.5) / 8, level: 2, seg: 12 })));
   };
   [['shield', LIT.cool], ['hullLeft', LIT.good], ['thrust', LIT.on], ['heatNow', LIT.bad]].forEach(([n, h], i) => gills(0.002 + i * 0.0155, 0.001 - i * 0.002, 0.0125, n, h, 0.06 - i * 0.05));
   [['shield', LIT.cool, 0.013], ['shieldLow', LIT.bad, 0.015], ['ion', LIT.cool, 0.012]].forEach(([n, h, w], i) => inPod(-1, -0.045 + i * 0.006, 0.041 - i * 0.019 + 0 * Math.sin(i * 2), () => (drop(k, w, w * 0.9, h, n), lid(w, w * 0.9))));

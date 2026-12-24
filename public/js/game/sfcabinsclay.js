@@ -425,7 +425,12 @@ function mesh(k, clay, { A, B, C, at, wrap }, back) {
           }
           const l = Math.hypot(...n) || 1;
           // (on to the surface itself: the middle of a cell lies a little off a round one)
-          const go = (Math.max(-0.004, Math.min(0.004, f / l)) * 0.9) / l;
+          // (as far as half a cell; where that is a long way, it looks again)
+          const wide = 0.5 * Math.hypot(x, y, z) * D * Math.max(A[q + 1] - A[q], B[s + 1] - B[s]),
+            most = wrap === undefined ? 0.004 : Math.min(0.014, wide),
+            to = (d, r) => (Math.max(-most, Math.min(most, d / l)) * r) / l;
+          let go = to(f, 0.95);
+          if (Math.abs(f / l) > 0.0025) go += to(clay.far(L, x - n[0] * go, y - n[1] * go, z - n[2] * go, T), 0.8);
           V[g] = k.v(x - n[0] * go, y - n[1] * go, z - n[2] * go, ...n, 0, M[6], { c: [M[0], M[1], M[2]], of: GROWN, metal: M[3], rough: M[5] }, M[4], 0, 0);
         }
   // the faces: one across each of the net's edges that goes through the surface
@@ -498,8 +503,16 @@ export function unseen(s) {
       return false;
     };
   for (let t = 0; t < n; t++) each(t, 0, (i, d) => { if (d < at[i]) at[i] = d; });
+  // (what shows only through a gap narrower than a dot of this picture must stay: the farthest of nine counts)
+  const past = new Float32Array(W * H);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      let m = 0;
+      for (let j = Math.max(0, y - 1); j <= Math.min(H - 1, y + 1); j++) for (let i = -1; i < 2; i++) m = Math.max(m, at[j * W + ((x + i + W) % W)]);
+      past[y * W + x] = m;
+    }
   const keep = [];
-  for (let t = 0; t < n; t++) if (each(t, 1.2, (i, d) => d < at[i] + 0.012)) keep.push(s.idx[t * 3], s.idx[t * 3 + 1], s.idx[t * 3 + 2]);
+  for (let t = 0; t < n; t++) if (each(t, 0.7, (i, d) => d < past[i] + 0.004)) keep.push(s.idx[t * 3], s.idx[t * 3 + 1], s.idx[t * 3 + 2]);
   // (and the corners that nothing uses any more)
   const to = new Int32Array(s.count).fill(-1),
     old = { pos: 3, nor: 3, uv: 2, tint: 4, look: 4, part: 2 };

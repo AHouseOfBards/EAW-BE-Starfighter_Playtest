@@ -1,6 +1,6 @@
 // The republic cabins (sfcockpitcabins.js has the table).
 
-import { along, armRest, board, bottle, cage, caution, flip, framed, HALF, KNOBS, latch, lerp, limb, loom, mask, materials, nose, onePilot, onWall, pane, pod, quilt, shelf, skin, slab, strip } from './sfcabinparts.js';
+import { along, armRest, board, bottle, cage, caution, flip, framed, HALF, KNOBS, latch, lerp, limb, loom, mask, materials, nose, onePilot, onWall, pane, pod, quilt, shelf, skin, slab, smooth, strip } from './sfcabinparts.js';
 import { bare, paint } from './sfcockpitkit.js';
 
 // ---------------------------------------------------------------- the Republic's heavy fighter
@@ -181,7 +181,7 @@ export function separatist(k, own = null) {
       // the light that runs in the lip's groove: it is how the hive marks an edge
       strip(k, (e > 0 ? l => l : l => l.reverse())(p([0.484, -0.13, -1.03], [0.555, -0.106, -0.62], [0.592, -0.082, -0.29])), 0.007, 0x8cf04c, { level: 1.1 });
       // cells in the wall behind the glass, the deep ones closed with amber, a grub's lamp in one
-      quilt(k, s, flip(e, [[0.579, -0.028, -0.11], [0.573, -0.012, 0.25], [0.316, 0.47, 0.25], [0.335, 0.435, 0.0]]), 4, 6, { stud: null, out: 0.004, make: (q, w, h, i, j) => {
+      quilt(k, s, flip(e, [[0.579, -0.028, -0.075], [0.573, -0.012, 0.25], [0.316, 0.47, 0.25], [0.335, 0.435, 0.04]]), 4, 6, { stud: null, out: 0.004, make: (q, w, h, i, j) => {
         const r = Math.min(w, h) * 0.52;
         q.at((j % 2 ? 0.25 : -0.25) * w, 0, 0, HALF, 0, 0, () => q.lathe([[r * 1.04, -0.004], [r, 0.009], [r * 0.8, 0.007], [r * 0.7, -0.006]], s.frame, { seg: 6, sharp: 0.9 }));
         if ((i * 3 + j) % 5 === 1) q.at((j % 2 ? 0.25 : -0.25) * w, 0, -0.002, () => q.ball(r * 0.62, amber, { seg: 12 }));
@@ -241,9 +241,17 @@ export function separatist(k, own = null) {
       ], { screws: false, body: 0.02, dots: 26 }));
     });
     // sinew: what a hive runs its power in, tied down with the same stuff
-    loom(k, s, [[0.44, -0.25, -0.86], [0.57, -0.27, -0.5], [0.625, -0.265, -0.08], [0.63, -0.26, 0.46]].map(p => m(e, p)), [[0.011, amber], [0.007, s.rubber, true], [0.009, amber]], [], {});
-    for (const z of [-0.5, -0.3, -0.05, 0.12, 0.42]) k.at(e * (along(sill, z)[0] - 0.005), -0.265, z, 0, 0, 0, () => k.at(0, 0, 0, 0, 0, 0, () => k.torus(0.036, 0.007, bone, { seg: 14, tube: 6 })));
-    armRest(k, s, e * 0.6, -0.165, 0.16, 0.36);
+    const run = [[0.44, -0.25, -0.86], [0.57, -0.27, -0.5], [0.625, -0.265, -0.08], [0.63, -0.26, 0.46]].map(p => m(e, p)),
+      bent = smooth(run, 24);
+    loom(k, s, run, [[0.011, amber], [0.007, s.rubber, true], [0.009, amber]], [], {});
+    // (each tie is drawn tight about all three)
+    for (const z of [-0.5, -0.3, -0.05, 0.12, 0.42]) {
+      const [x, y] = bent.reduce((a, p) => (Math.abs(p[2] - z) < Math.abs(a[2] - z) ? p : a));
+      const ends = k.ends.length;
+      k.at(x, y, z, () => limb(k, Array.from({ length: 15 }, (_, i) => { const a = (i / 12) * Math.PI * 2, up = Math.sin(a); return [Math.cos(a) * (0.0135 + 0.001 * up), up * 0.0125 + (up > 0.01 ? 0.0201 : up < -0.01 ? -0.0193 : 0), 0.002 * Math.cos(a * 2)]; }), Array(15).fill(0.0042), bone, { seg: 7, steps: 3, close: false, to: [0, 0, 9] }));
+      k.ends.length = ends; // (a ring has none)
+    }
+    armRest(k, s, e * 0.6, -0.165, 0.09, 0.31);
     // cells under the glass, too: shallow ones, a hand's width each
     for (let i = 0; i < 7; i++) for (let j = 0; j < 2; j++) {
       const z = -0.86 + i * 0.094 + (j % 2) * 0.047,

@@ -501,15 +501,15 @@ const sfPitGrown = living('sfPitGrown', `    let bone = vLook.y; let flesh = vLo
     base = col; rough = rg; ao *= dark; clear *= smoothstep(0.05, 0.75, h);
 `);
 const sfPitCov = living('sfPitCov', `    let polish = vLook.y; let pad = vLook.w; let chased = vUv.y; win = vUv.x; near = vPart.y; clear = 0.0;
-    var b1 = vec3f(0.0); let c = three(paintT, paintS, select(1.7, 0.6, hull), vec3f(0.1), 0.6, &b1); met = 0.86;
+    var b1 = vec3f(0.0); let c = three(paintT, paintS, select(1.7, 0.6, hull), vec3f(0.1), 0.6, &b1); met = 0.74;
     let scuff = smoothstep(0.5, 0.72, stain.y * 0.55 + stain.x * 0.5) * (1.0 - 0.6 * polish); var dark = 1.0;
-    var col = base * (0.55 + 0.9 * c.y) * (0.8 + 0.4 * stain.y); col += vec3f(0.03, 0.03, 0.036) * scuff;
+    var col = base * (0.8 + 0.4 * c.y) * (0.7 + 0.6 * stain.y); col += vec3f(0.03, 0.03, 0.036) * scuff;
     var rg = mix(rough, 0.17, polish) + (c.x - 0.5) * 0.5 * (1.0 - 0.6 * polish) + scuff * 0.16; b = b1 * (1.0 - 0.75 * polish);
     let wc = smoothstep(0.3, 0.7, chased); let wp = smoothstep(0.35, 0.65, pad);
     if (wc > 0.004) { var b2 = vec3f(0.0); let d = three(metalT, metalS, 2.3, vec3f(0.43), 1.1, &b2); col *= mix(1.0, 0.28 + 1.0 * d.y, wc); rg += (d.x - 0.5) * 0.8 * wc; dark = mix(1.0, 0.3 + 0.7 * smoothstep(0.05, 0.45, d.y), wc); b += b2 * wc; }
-    if (wp > 0.004) { var b2 = vec3f(0.0); let d = three(softT, softS, 6.5, vec3f(0.0), 0.9, &b2); col = mix(col, vec3f(0.03, 0.029, 0.034) * (0.35 + 1.1 * d.y) * (0.7 + 0.6 * stain.x), wp); met = mix(met, 0.0, wp); rg = mix(rg, 0.62 + (d.x - 0.5) * 0.5 - 0.14 * scuff, wp); dark = mix(dark, 0.4 + 0.6 * d.y, wp); b = mix(b, b2, wp); }
-    let film = c.y * 1.1 + stain.y * 1.5 + 0.9 * max(dot(normalize(N + b), V), 0.0); let oil = 0.5 + 0.5 * cos(6.2832 * (film + vec3f(0.0, 0.36, 0.7)));
-    base = col * mix(vec3f(1.0), 0.45 + 1.15 * oil, 0.6 * met); rough = rg; ao *= dark;
+    if (wp > 0.004) { var b2 = vec3f(0.0); let d = three(softT, softS, 6.5, vec3f(0.0), 0.9, &b2); col = mix(col, vec3f(0.019, 0.0185, 0.022) * (0.35 + 1.1 * d.y) * (0.7 + 0.6 * stain.x), wp); met = mix(met, 0.0, wp); rg = mix(rg, 0.62 + (d.x - 0.5) * 0.5 - 0.14 * scuff, wp); dark = mix(dark, 0.4 + 0.6 * d.y, wp); b = mix(b, b2, wp); }
+    let film = c.y * 0.28 + stain.y * 0.9 + 0.9 * max(dot(normalize(N + b), V), 0.0); let oil = 0.5 + 0.5 * cos(6.2832 * (film + vec3f(0.0, 0.36, 0.7)));
+    base = col * mix(vec3f(1.0), 0.45 + 1.15 * oil, 0.42 * met); rough = rg; ao *= dark;
 `);
 const sfPitGlass = pit({
   name: 'sfPitGlass',

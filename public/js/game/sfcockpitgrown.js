@@ -144,42 +144,37 @@ export const GROWN_SURFACES = {
       }
     return made(h, R, n, 0.05);
   },
-  // Plates laid one over the edge of the next, a line engraved inside the rim of each
+  // Long bands drawn the whole length of a plate, a fine line beside each, and here and there a slot let into one
   chased(n) {
     const r = random(149),
       [h, w, R] = sheets(n, 3);
     noise(w, n, 60, 0.35, r, 4);
     noise(R, n, 9, 0.08, r);
-    const rows = [];
+    const rows = [],
+      slots = [];
     for (let y = 0; y < 1; ) {
-      let t = 0.05 + 0.1 * r();
-      if (1 - y - t < 0.06) t = 1 - y;
-      const c = [];
-      for (let x = 0; x < 1; ) {
-        let l = 0.16 + 0.34 * r();
-        if (1 - x - l < 0.16) l = 1 - x;
-        c.push([x, x + l, r()]);
-        x += l;
-      }
-      rows.push([y, y + t, c, r()]);
+      let t = [0.035, 0.05, 0.09, 0.16][Math.floor(r() * 4)];
+      if (1 - y - t < 0.05) t = 1 - y;
+      rows.push([y, y + t, r()]);
+      if (t > 0.08 && r() < 0.75) slots.push([r(), y + t / 2, 0.05 + 0.12 * r(), 0.007 + 0.006 * r()]);
       y += t;
     }
     for (let y = 0; y < n; y++) {
       const v = y / n,
-        [y0, y1, c, o] = rows.find(q => v < q[1]);
+        [y0, y1, own] = rows.find(q => v < q[1]),
+        d = Math.min(v - y0, y1 - v),
+        lip = smoothstep(0, 0.005, d),
+        line = own > 0.3 ? 1 - smoothstep(0.0006, 0.002, Math.abs(v - y0 - 0.011)) : 0;
       for (let x = 0; x < n; x++) {
-        const i = y * n + x,
-          u = (x / n + o) % 1,
-          [x0, x1, own] = c.find(q => u < q[1]),
-          // (how far in from its rim, its corners round)
-          q = 0.018,
-          dx = Math.max(0, q - Math.min(u - x0, x1 - u)),
-          dy = Math.max(0, q - Math.min(v - y0, y1 - v)),
-          d = Math.max(0, q - Math.hypot(dx, dy)),
-          lip = smoothstep(0, 0.0045, d),
-          line = 1 - smoothstep(0.0007, 0.0024, Math.abs(d - 0.0105));
-        h[i] = 7 * lip + (own > 0.35 ? -2.4 * line : 0) + ((u - x0) / (x1 - x0)) * 1.6 + w[i] * 0.3 + own * 0.8;
-        R[i] += 0.42 + 0.16 * (own - 0.5) + 0.3 * (1 - lip) + 0.12 * line + 0.1 * w[i];
+        const i = y * n + x;
+        let slot = 0;
+        for (const [sx, sy, sl, sr] of slots) {
+          const u = Math.abs(((x / n - sx + 1.5) % 1) - 0.5),
+            e = Math.hypot(Math.max(0, u - sl), v - sy) - sr;
+          slot = Math.max(slot, 1 - smoothstep(-0.0035, 0.0005, e));
+        }
+        h[i] = 5.5 * lip - 2.2 * line - 4.5 * slot + ((v - y0) / (y1 - y0)) * 1.4 + w[i] * 0.3 + own * 0.7;
+        R[i] += 0.42 + 0.14 * (own - 0.5) + 0.3 * (1 - lip) + 0.12 * line + 0.15 * slot + 0.1 * w[i];
       }
     }
     return made(h, R, n, 0.16);
@@ -306,15 +301,15 @@ export const GROWN_LOOK = { grown: true, name: 'sfPitGrown', vertexShader: PIT_V
 // and padding of small hexagons. A corner has how polished it is and how much of it is padding in `look`, how much of it is
 // chased in `uv`.
 const ALLOY = `    float polish = vLook.y, pad = vLook.w, chased = vUv.y; win = vUv.x; near = vPart.y; clear = 0.0;
-    vec3 b1 = vec3(0.0); vec2 c = three(paint, hull ? 0.6 : 1.7, vec3(0.1), 0.6, b1); met = 0.86;
+    vec3 b1 = vec3(0.0); vec2 c = three(paint, hull ? 0.6 : 1.7, vec3(0.1), 0.6, b1); met = 0.74;
     float scuff = smoothstep(0.5, 0.72, stain.y * 0.55 + stain.x * 0.5) * (1.0 - 0.6 * polish), dark = 1.0;
-    vec3 col = base * (0.55 + 0.9 * c.y) * (0.8 + 0.4 * stain.y); col += vec3(0.03, 0.03, 0.036) * scuff;
+    vec3 col = base * (0.8 + 0.4 * c.y) * (0.7 + 0.6 * stain.y); col += vec3(0.03, 0.03, 0.036) * scuff;
     float rg = mix(rough, 0.17, polish) + (c.x - 0.5) * 0.5 * (1.0 - 0.6 * polish) + scuff * 0.16; b = b1 * (1.0 - 0.75 * polish);
     float wc = smoothstep(0.3, 0.7, chased), wp = smoothstep(0.35, 0.65, pad);
     if (wc > 0.004) { vec3 b2 = vec3(0.0); vec2 d = three(metal, 2.3, vec3(0.43), 1.1, b2); col *= mix(1.0, 0.28 + 1.0 * d.y, wc); rg += (d.x - 0.5) * 0.8 * wc; dark = mix(1.0, 0.3 + 0.7 * smoothstep(0.05, 0.45, d.y), wc); b += b2 * wc; }
-    if (wp > 0.004) { vec3 b2 = vec3(0.0); vec2 d = three(soft, 6.5, vec3(0.0), 0.9, b2); col = mix(col, vec3(0.03, 0.029, 0.034) * (0.35 + 1.1 * d.y) * (0.7 + 0.6 * stain.x), wp); met = mix(met, 0.0, wp); rg = mix(rg, 0.62 + (d.x - 0.5) * 0.5 - 0.14 * scuff, wp); dark = mix(dark, 0.4 + 0.6 * d.y, wp); b = mix(b, b2, wp); }
-    float film = c.y * 1.1 + stain.y * 1.5 + 0.9 * max(dot(normalize(N + b), V), 0.0); vec3 oil = 0.5 + 0.5 * cos(6.2832 * (film + vec3(0.0, 0.36, 0.7)));
-    base = col * mix(vec3(1.0), 0.45 + 1.15 * oil, 0.6 * met); rough = rg; ao *= dark;
+    if (wp > 0.004) { vec3 b2 = vec3(0.0); vec2 d = three(soft, 6.5, vec3(0.0), 0.9, b2); col = mix(col, vec3(0.019, 0.0185, 0.022) * (0.35 + 1.1 * d.y) * (0.7 + 0.6 * stain.x), wp); met = mix(met, 0.0, wp); rg = mix(rg, 0.62 + (d.x - 0.5) * 0.5 - 0.14 * scuff, wp); dark = mix(dark, 0.4 + 0.6 * d.y, wp); b = mix(b, b2, wp); }
+    float film = c.y * 0.28 + stain.y * 0.9 + 0.9 * max(dot(normalize(N + b), V), 0.0); vec3 oil = 0.5 + 0.5 * cos(6.2832 * (film + vec3(0.0, 0.36, 0.7)));
+    base = col * mix(vec3(1.0), 0.45 + 1.15 * oil, 0.42 * met); rough = rg; ao *= dark;
 `;
 export const COVENANT_LOOK = { grown: true, name: 'sfPitCov', vertexShader: PIT_VERT, fragmentShader: frag(ALLOY), surfaces: ['alloy', 'chased', 'hexes', 'ribs'] };
 

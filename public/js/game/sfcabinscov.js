@@ -107,7 +107,7 @@ export function banshee(k) {
     glow = [],
     c = new Clay({ most: 0.004 });
   // a line of light, and what it gives the metal beside it
-  const line = (path, h = 0.004, { name = 'panel', level = 1.3, strong = 0.0011, off = 0.02 } = {}) => {
+  const line = (path, h = 0.003, { name = 'panel', level = 1.3, strong = 0.0011, off = 0.02 } = {}) => {
     strip(k, path, h, BLUE, { name, level });
     const S = smooth(path, 4);
     let far = 9;
@@ -116,7 +116,7 @@ export function banshee(k) {
       if (far < 0.07) return;
       far = 0;
       const l = Math.hypot(...p);
-      glow.push([...p.map(v => (v * (l - off)) / l), strong]);
+      glow.push([...p.map(v => (v * (l - off)) / l), strong * 2.6]);
     });
   };
   // ---- the shell: open ahead, shut behind him
@@ -145,6 +145,7 @@ export function banshee(k) {
   // its mouth: a thick lip, and a groove behind it
   const mouth = (a, out, z = -0.985) => wallAt(z, a, out);
   c.rope(Array.from({ length: 36 }, (_, i) => mouth(i * 10, 0.985)), 0.031, SHELL, { k: 0.03, closed: true, steps: 3 });
+  for (const a of [14, 40, 66, 90, 114, 140, 166]) c.rope([mouth(a, 1.0, -0.985), mouth(a, 0.88, -0.985)], 0.0065, DARK, { k: 0.006, cut: true, steps: 2 });
   c.rope(Array.from({ length: 36 }, (_, i) => mouth(i * 10, 0.972, -0.932)), 0.0105, DARK, { k: 0.008, cut: true, closed: true, steps: 3 });
   // ---- the wall: long plates, each lapped over the one behind it
   const laps = [];
@@ -213,13 +214,13 @@ export function banshee(k) {
   c.rope([[0, -0.407, -0.76], [0, -0.39, -0.6], [0, -0.376, -0.35], [0, -0.366, -0.08]], [0.008, 0.0135, 0.0145, 0.012], BRIGHT, { k: 0.003 });
   k.both(e => {
     c.rope([[0.0, -0.44, -0.9], [0.13, -0.445, -0.8], [0.215, -0.445, -0.6], [0.24, -0.445, -0.3], [0.25, -0.45, 0.1]].map(p => [p[0] * e, p[1], p[2]]), [0.016, 0.018, 0.02, 0.02, 0.02], SHELL, { k: 0.02 });
-    for (const [x, z, w, l, y] of [[0.115, -0.705, 0.036, 0.05, 0], [0.135, -0.565, 0.05, 0.064, 0], [0.143, -0.41, 0.056, 0.07, 0.003], [0.147, -0.245, 0.058, 0.074, 0.005], [0.15, -0.07, 0.06, 0.08, 0.008], [0.315, -0.62, 0.046, 0.075, 0.002], [0.325, -0.43, 0.05, 0.09, 0.004], [0.33, -0.22, 0.052, 0.095, 0.006]]) c.block([x * e, -0.455 + y, z], [w, 0.022, l], 0.02, PAD, { k: 0.003, ry: e * (x < 0.2 ? 0.12 : 0.05) });
+    for (const [x, z, w, l, y] of [[0.115, -0.705, 0.036, 0.05, 0], [0.135, -0.565, 0.05, 0.064, 0], [0.143, -0.41, 0.056, 0.07, 0.003], [0.147, -0.245, 0.058, 0.074, 0.005], [0.15, -0.07, 0.06, 0.08, 0.008], [0.315, -0.62, 0.046, 0.075, 0.002], [0.325, -0.43, 0.05, 0.09, 0.004], [0.33, -0.22, 0.052, 0.095, 0.006]]) c.block([x * e, -0.468 + y, z], [w + 0.004, 0.026, l + 0.006], 0.024, PAD, { k: 0.004, ry: e * (x < 0.2 ? 0.12 : 0.05) });
   });
   c.egg([0, -0.4, 0.16], [0.24, 0.07, 0.22], PAD, { k: 0.02 });
   // ---- last, what must stay clear: the sight's disc, and all that lies between him and each screen
   const EYE = [-0.292, -0.026, -0.5],
     [erx, ery] = [-0.06, 0.48];
-  c.rope([[-0.4, -0.16, -0.6], [-0.35, -0.1, -0.575], plus(EYE, turned([0, -0.02, -0.035], erx, ery))], [0.04, 0.026, 0.024], SHELL, { k: 0.02 });
+  c.rope([[-0.3, -0.13, -0.6], [-0.285, -0.085, -0.575], plus(EYE, turned([0, -0.02, -0.04], erx, ery))], [0.035, 0.024, 0.024], SHELL, { k: 0.02 });
   for (const [x, y, z, ry, bay] of BAYS) {
     const [X, Y, Z] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(q => turned(q, TILT, ry)),
       dot = (a, u, v, w) => a[0] * u + a[1] * v + a[2] * w,
@@ -264,6 +265,12 @@ export function banshee(k) {
     for (const [a, u] of [[47, -13.5], [63, -11.5], [80, -11], [100, -12]]) onto([Math.sin(a * D * e), Math.tan(u * D), -Math.cos(a * D)], () => stud(0.0105));
     for (const [a, u] of [[52, 28], [104, 33]]) onto([Math.sin(a * D * e), Math.tan(u * D), -Math.cos(a * D)], () => stud(0.008));
   });
+  cord(k, loop(72, i => mouth(i * 5, 0.938, -0.982)), loop(72, () => 0.0042), BRIGHT, { seg: 7, steps: 1, close: false });
+  // two chased lines down every smooth plate
+  for (const [e, z0, a0, a1, lift] of laps) for (const f of [0.3, 0.7]) {
+    const at = t => { const z = z0 + 0.03 + 0.34 * t, a = lerp(a0 + 4, a1 - 3, f) - 3 * t, [x, y] = wallAt(z, a), l = Math.hypot(x, y), up = lift * (1 - 0.8 * ((z - z0) / 0.45)) - 0.0004; return [(e * x * (l - up)) / l, (y * (l - up)) / l, z]; };
+    cord(k, [0, 0.33, 0.66, 1].map(at), [0.0008, 0.002, 0.002, 0.0008], BRIGHT, { seg: 5, steps: 4, close: 'roll' });
+  }
   // ---- the screens: each stands in the air of its hollow in a thin rim, thrown up from a slim plate under it
   for (const [x, y, z, ry, bay] of BAYS) k.at(x, y, z, TILT, ry, 0, () => {
     const w = WIDE(bay),
@@ -298,10 +305,10 @@ export function banshee(k) {
         out = Array.from({ length: n + 1 }, (_, j) => { const b = a - half + (2 * half * j) / n, r = 0.0715 + 0.0045 * Math.cos((b - a) * 1.6); return [Math.cos(b) * r, Math.sin(b) * r]; }),
         inn = Array.from({ length: n + 1 }, (_, j) => { const b = a + half - (2 * half * j) / n; return [Math.cos(b) * 0.0592, Math.sin(b) * 0.0592]; });
       metal(k, SHELL, () => k.at(0, 0, 0.007, () => k.prism([...out, ...inn], 0.022, any, 0.0022)));
-      k.at(0, 0, 0.003, () => arc(k, 0.0592, 0.0665, a + half + 0.045, a + TURN / 3 - half - 0.045, BLUE, 'panel', { level: 1.5 }));
+      k.at(0, 0, 0.003, () => arc(k, 0.0605, 0.0635, a + half + 0.045, a + TURN / 3 - half - 0.045, BLUE, 'panel', { level: 1.5 }));
       k.at(Math.cos(a) * 0.0665, Math.sin(a) * 0.0665, 0.0075, () => k.lamp(0.0042, 0.0042, 0.001, BLUE, 'panel', { round: true, level: 1.4 }));
     }
-    metal(k, SHELL, () => k.at(0, -0.066, -0.014, () => limb(k, [[0, 0, 0], [-0.012, -0.035, -0.012], [-0.03, -0.075, -0.03]], [0.016, 0.013, 0.02], any, { seg: 12 })));
+    metal(k, SHELL, () => k.at(0, -0.066, -0.014, () => limb(k, [[0, 0, 0], [0.01, -0.018, -0.026], [0.02, -0.036, -0.055]], [0.016, 0.014, 0.02], any, { seg: 12, close: 'roll' })));
   });
   glow.push([...plus(EYE, turned([0, 0, 0.03], erx, ery)), 0.0004]);
   // ---- what stands in the air over the dishes
@@ -310,16 +317,22 @@ export function banshee(k) {
     metal(k, BRIGHT, () => k.at(0, 0, 0, HALF, 0, 0, () => k.lathe([[0.0835, -0.004], [0.0855, 0.005], [0.091, 0.0085], [0.0975, 0.006], [0.1, -0.004], [0.0995, -0.018]], any, { seg: 64, sharp: 0.2 })));
     k.at(0, 0, -0.0125, () => {
       metal(k, BRIGHT, () => k.at(0, 0, 0, HALF, 0, 0, () => k.lathe([[0.03, -0.012], [0.029, -0.003], [0.024, 0], [0.018, -0.0012]], any, { seg: 32, sharp: 0.3 })));
-      drop(k, 0.036, 0.036, BLUE, 'panel', { level: 0.5, high: 0.3, seg: 24 });
+      drop(k, 0.03, 0.03, BLUE, 'panel', { level: 0.16, high: 0.3, seg: 24 });
     });
-    glow.push([...pod(e, [0, 0, 0.012]), 0.0011]);
+    glow.push([...pod(e, [0, 0, 0.03]), 0.0016]);
     k.at(0, 0, 0.006, () => {
       if (e < 0) {
-        [['shield', LIT.cool], ['hullLeft', LIT.good], ['thrust', LIT.on], ['heatNow', LIT.bad]].forEach(([n, h], i) => arc(k, 0.0685 - i * 0.0115, 0.0765 - i * 0.0115, HALF + 2.35, HALF - 2.35, h, n, { n: 12, gap: 0.05 + i * 0.012, level: 2 }));
-        [['shield', LIT.cool, -0.019], ['shieldLow', LIT.bad, 0], ['ion', LIT.cool, 0.019]].forEach(([n, h, x]) => k.at(x, -0.056 - Math.abs(x) * -0.35, 0.002, () => arc(k, 0, 0.0085, 0, TURN, h, n, { steps: 4, gap: 0, level: 1.8 })));
+        [['shield', LIT.cool], ['hullLeft', LIT.good], ['thrust', LIT.on], ['heatNow', LIT.bad]].forEach(([n, h], i) => arc(k, 0.0705 - i * 0.0095, 0.0748 - i * 0.0095, HALF + 2.35, HALF - 2.35, h, n, { n: 20, gap: 0.03 + i * 0.006, level: 1.3, steps: 2 }));
+        [['shield', LIT.cool, -0.019], ['shieldLow', LIT.bad, 0], ['ion', LIT.cool, 0.019]].forEach(([n, h, x]) => k.at(x, -0.056 - Math.abs(x) * -0.35, 0.002, () => arc(k, 0, 0.0065, 0, TURN, h, n, { steps: 4, gap: 0, level: 1.3 })));
       } else {
-        for (let i = 0; i < 6; i++) arc(k, 0.042, 0.071, HALF + 0.5236 - i * 1.0472 + 0.44, HALF + 0.5236 - i * 1.0472 - 0.44, LIT.good, 'arm' + (i + 1), { steps: 5, level: 1.6 });
-        [['hull', LIT.bad], ['fire', LIT.bad], ['power', LIT.good]].forEach(([n, h], i) => k.at(Math.cos(HALF + i * 2.094) * 0.019, Math.sin(HALF + i * 2.094) * 0.019, 0.002, () => arc(k, 0, 0.0115, HALF, HALF + TURN, h, n, { steps: 3, gap: 0, level: 1.8 })));
+        for (let i = 0; i < 6; i++) {
+          // (a shot aboard: a blade of light with a hairline before and behind it)
+          const a = HALF + 0.5236 - i * 1.0472;
+          arc(k, 0.0525, 0.0625, a + 0.4, a - 0.4, LIT.good, 'arm' + (i + 1), { steps: 6, level: 1.2 });
+          arc(k, 0.0665, 0.0678, a + 0.46, a - 0.46, LIT.good, 'arm' + (i + 1), { steps: 6, level: 1 });
+          arc(k, 0.0465, 0.0476, a + 0.3, a - 0.3, LIT.good, 'arm' + (i + 1), { steps: 4, level: 1 });
+        }
+        [['hull', LIT.bad], ['fire', LIT.bad], ['power', LIT.good]].forEach(([n, h], i) => k.at(Math.cos(HALF + i * 2.094) * 0.019, Math.sin(HALF + i * 2.094) * 0.019, 0.002, () => arc(k, 0, 0.009, HALF, HALF + TURN, h, n, { steps: 3, gap: 0, level: 1.3 })));
       }
       // (hairlines that hold it together)
       arc(k, 0.0785, 0.0792, 0, TURN, BLUE, 'panel', { steps: 48, gap: 0, level: 0.7 });
@@ -332,7 +345,7 @@ export function banshee(k) {
     metal(k, SHELL, () => limb(k, [[0.47, -0.44, -0.42], [0.42, -0.43, -0.39], [0.365, -0.4, -0.375], [0.345, -0.375, -0.37]].map(m), [0.042, 0.032, 0.026, 0.028], any, { seg: 16, close: 'roll' }));
     k.at(e * 0.335, -0.355, -0.365, -0.5, 0, e * 0.42, () => {
       const L = [0, 0.022, 0.044, 0.066, 0.088, 0.1];
-      cord(k, L.map(y => [0, y - 0.012, 0]), [0.021, 0.0235, 0.024, 0.0235, 0.022, 0.021], alloy(0x24242c, { rough: 0.6 }), { sinew: true, seg: 20, steps: 3, close: 'roll' });
+      cord(k, L.map(y => [0, y - 0.012, 0]), [0.021, 0.0235, 0.024, 0.0235, 0.022, 0.021], alloy(0x3c3c48, { rough: 0.6 }), { sinew: true, seg: 20, steps: 3, close: 'roll' });
       metal(k, BRIGHT, () => k.at(0, 0.094, 0, () => k.lathe([[0.02, -0.006], [0.0285, -0.004], [0.031, 0.002], [0.029, 0.008], [0.021, 0.0105], [0.0195, 0.008], [0.015, 0.0075], [0, 0.0085]], any, { seg: 36, sharp: 0.3 })));
       metal(k, BRIGHT, () => k.at(0, -0.018, 0, () => k.lathe([[0.022, -0.01], [0.029, -0.007], [0.03, 0], [0.026, 0.005], [0.02, 0.006]], any, { seg: 36, sharp: 0.3 })));
       k.at(0, 0.1035, 0, -HALF, 0, 0, () => k.lamp(0.012, 0.012, 0.002, e > 0 ? LIT.bad : LIT.good, e > 0 ? 'panel' : 'boost', { round: true, level: 1.2 }));
