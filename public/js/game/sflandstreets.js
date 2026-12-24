@@ -43,6 +43,9 @@ const KINDS = {
   container: { files: ['W_UrbanBlock_A.ALO'], size: [25, 11, 10], far: 1900, tint: 0.78 },
   tank: { files: ['W_FUEL_CELL_1.ALO', 'W_FUEL_CELL_2.ALO'], long: 46, far: 2200 },
   pipe: { files: ['W_FUEL_PIPE01.ALO'], long: 62, far: 1600 },
+  // (what runs over the ground from a generator to what it feeds, a whole length at a time; and a low wall about its works)
+  conduit: { files: ['W_FUEL_PIPE02.ALO'], size: [6, 100, 9], far: 1300 },
+  rail: { files: ['W_UrbanHalfWall_B.ALO'], size: [62, 6, 11], far: 1500 },
   generator: { files: ['W_GENERIC_GENERATOR.ALO'], up: 46, far: 2800 },
   engine: { files: ['W_PROP_GENERATOR.ALO'], long: 42, far: 2200 },
   box: { files: ['W_PROP_PWRBOX.ALO', 'W_PROP_ELECBOX.ALO'], long: 9, far: 900 },
@@ -62,7 +65,7 @@ const UNDER = 0.72,
   ROUND = 1.5;
 
 // What the raid's squares are, by the stage of the target in each: how many walls guard it in each quarter; what is along
-// each edge (`yard`); the floor, and where it is laid; what is beside the ways in from each edge; and what is in each quarter.
+// each edge (`yard`); or for a generator's, whose own works fill the middle, what is in each quarter close about it; the floor, and where it is laid; what is beside the ways in from each edge; and what is in each quarter.
 const SQUARES = {
   1: [
     { walls: [3, 0, 2, 0], edges: [2, 0, 2, 1], floor: ['slabs', 'side'], beside: ['bed', 'tubs', 'bed', 'tubs'], quarters: ['alley', 'statue', 'army', 'alley'] },
@@ -71,8 +74,8 @@ const SQUARES = {
     { walls: [2, 2, 2, 2], edges: [1, 4, 0, 1], floor: ['slabs', 'all'], beside: ['tubs', 'bed', 'bed', 'speeders'], quarters: ['grove', 'bunker', 'grove', 'army'] }
   ],
   2: [
-    { walls: [3, 2, 3, 2], edges: [0, 1, 0, 3], floor: ['tiles', 'all'], beside: ['goods', 'tubs', 'speeders', 'bed'], quarters: ['tanks', 'army', 'power', 'landing'] },
-    { walls: [2, 0, 3, 3], edges: [2, 0, 4, 0], floor: ['tiles', 'side'], beside: ['tubs', 'goods', 'bed', 'goods'], quarters: ['power', 'depot', 'bunker', 'tanks'] }
+    { works: ['tank', 'engine', 'crates', 'engine'], edges: [0, 1, 0, 3], floor: ['tiles', 'all'], beside: ['goods', 'tubs', 'speeders', 'bed'], quarters: ['tanks', 'army', 'power', 'landing'] },
+    { works: ['crates', 'tank', 'engine', 'tank'], edges: [2, 0, 4, 0], floor: ['tiles', 'side'], beside: ['tubs', 'goods', 'bed', 'goods'], quarters: ['power', 'depot', 'bunker', 'tanks'] }
   ],
   3: [{ walls: [4, 4, 4, 4], edges: [4, 1, 4, 1], floor: ['plates', 'all'], beside: [], quarters: ['army', 'bunker', 'army', 'landing'] }]
 };
@@ -191,8 +194,9 @@ function placesOf(land, busy, army, wall) {
       main = s?.stage === 3,
       // (the command center's are outside its shield, but for what guards its foot)
       R = main ? 185 : 122;
+    if (plan.works) works(s, plan, k => u(900 + k));
     // `m` walls to an arc, on the middle of each quarter
-    for (let q = 0; q < 4; q++) {
+    for (let q = 0; q < 4 && plan.walls; q++) {
       const a = (q + 0.5) * (Math.PI / 2),
         m = plan.walls[q];
       const arc = [];
@@ -221,6 +225,8 @@ function placesOf(land, busy, army, wall) {
         if (!byKerb(cx, cy, 62)) out.push({ kind, n: 0, x: cx, y: cy, turn: 0, k: k4 });
         // Something low beside the ways in.
         if (edge !== 1 || main) continue;
+        // (a wide generator leaves no room for more on its long sides: `works`)
+        if (plan.works && outer && targets.some(o => o.x === s?.x && o.y === s?.y && o.b[4] - o.b[1] > 200)) continue;
         const m = plan.beside[outer ? (a ? 1 : 3) : b ? 2 : 0],
           v = c => u(800 + (a * 4 + b) * 20 + c);
         if (m) BESIDE[m]?.(cx, cy, outer, v);
@@ -278,6 +284,58 @@ function placesOf(land, busy, army, wall) {
         // (each its own numbers, and its own way round)
         v = k => u(500 + q * 60 + k);
       LAID[plan.quarters[q]]?.(px, py, sx, sy, v);
+    }
+  };
+  // Conduit along the lines between `at` ([x, y] each), which turn at right angles: each length comes up out of the ground
+  // and goes down into it again, by a power box.
+  const conduits = (at, v) => {
+    for (let i = 0; i + 1 < at.length; i++) {
+      const [[ax, ay], [bx, by]] = [at[i], at[i + 1]],
+        l = Math.hypot(bx - ax, by - ay);
+      on('conduit', 0, (ax + bx) / 2, (ay + by) / 2, Math.abs(bx - ax) > 1 ? 0 : 90, 0, 1, [1, (l - 8) / 100]);
+      if (i) on('box', v(i), ax, ay, 0, 0);
+    }
+  };
+  // What is close about a generator, which fills the middle of its square: field walls before its long sides, with a way
+  // between; rails along the others; conduits from it to what stands in the corners; and power boxes at its foot.
+  const works = (s, plan, v) => {
+    const t = targets.find(o => o.x === s.x && o.y === s.y);
+    if (!t) return;
+    // (its box, as it stands)
+    const at = [0, 1, 2, 3].map(k => [t.b[k & 1 ? 3 : 0], t.b[k & 2 ? 4 : 1]]).map(([p, q]) => [s.x - t.n * p - t.c * q, s.y + t.c * p - t.n * q]),
+      [x0, x1, y0, y1] = [Math.min(...at.map(a => a[0])), Math.max(...at.map(a => a[0])), Math.min(...at.map(a => a[1])), Math.max(...at.map(a => a[1]))],
+      my = (y0 + y1) / 2,
+      mx = (x0 + x1) / 2;
+    for (let q = 0; q < 4; q++) {
+      const sx = q & 1 ? 1 : -1,
+        sy = q & 2 ? 1 : -1,
+        ex = sx > 0 ? x1 : x0,
+        ey = sy > 0 ? y1 : y0,
+        // (how much room there is out to what is in the corners)
+        room = Math.abs(s.x + sx * 150 - ex);
+      // (the half of them, crosswise: those with none have goods in their place)
+      if (q === 0 || q === 3 || room > 60) walled([79, 110].map(d => [ex + sx * 26, my + sy * d, sx > 0 ? 0 : 180]), 9);
+      else stack(ex + sx * 24, my + sy * 92, 5, k => v(20 + q * 40 + k));
+      for (const d of [58, 121]) if (Math.abs(mx + sx * (d - 31) - mx) < (x1 - x0) / 2 - 20) on('rail', 0, mx + sx * d, ey + sy * 8, 90, 0);
+      // power boxes against its long sides
+      for (let k = 0; k < 3; k++) on('box', v(300 + q * 8 + k), ex + sx * 7, my + sy * (56 + k * 11), 90, 0);
+      // from its side, between the walls, out and round to the corner, and to what it feeds there
+      const X = ex + sx * 50,
+        end = s.x + sx * 185;
+      conduits(
+        room > 60 && /^(tanks|power)$/.test(plan.quarters[q])
+          ? [[ex - sx * 4, my + sy * 48], [X, my + sy * 48], [X, s.y + sy * 150], [end, s.y + sy * 150]]
+          : [[ex - sx * 4, my + sy * 48], [X, my + sy * 48], [X, s.y + sy * (room > 60 ? 150 : 180)]],
+        k => v(360 + q * 8 + k)
+      );
+      // ...and what stands in the room by a slim one
+      if (room < 60) continue;
+      const [a, b] = [ex + sx * 84, my + sy * 94],
+        what = plan.works[q];
+      if (what === 'tank') add('tank', v(q), a, b, 90, 24);
+      else if (what === 'engine') {
+        if (add('engine', 0, a, b, 90, 22)) for (let k = 0; k < 3; k++) on('box', v(340 + q * 8 + k), a + sx * 20, b + (k - 1) * 13, 0, 0);
+      } else stack(a, b, 7, k => v(100 + q * 40 + k));
     }
   };
   // What is beside the ways in, on both sides of each: `up`: the way runs along y.
