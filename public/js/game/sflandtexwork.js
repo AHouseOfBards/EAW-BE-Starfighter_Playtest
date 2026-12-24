@@ -414,9 +414,9 @@ const MAKES = {
           v = y / n,
           wx = u + 0.05 * N.many(u, v, 4, 4, 0.6),
           wy = v + 0.05 * N.many(u + 0.5, v, 4, 4, 0.6),
-          grit = N.many(u, v, 60, 3, 0.7);
+          grit = N.many(u, v, 60, 3, 1);
         let h = 0.16 * grit + 0.5 * N.many(wx, wy, 5, 3),
-          l = 0.3 * grit;
+          l = 0.55 * grit;
         for (const [C, m, much] of sizes) {
           // (longer one way than the other, as stone breaks)
           stones(C, m, m * 2, wx, wy);
@@ -446,11 +446,11 @@ const MAKES = {
         const u = x / n,
           v = y / n,
           soft = N.many(u, v, 5, 4),
-          fine = N.many(u, v, 80, 2, 0.8),
+          fine = N.many(u, v, 80, 3, 1),
           sx = u + 0.012 * N(u * 40, v * 40, 40),
           sy = v + 0.012 * N(u * 40 + 9, v * 40, 40);
-        let h = 0.9 * soft + 0.3 * fine,
-          l = 0.3 * soft + 0.36 * fine;
+        let h = 0.9 * soft + 0.36 * fine,
+          l = 0.3 * soft + 0.95 * fine;
         for (const [C, m, few, tall] of sizes) {
           stones(C, m, m, sx, sy);
           const a = S[0],
@@ -511,9 +511,9 @@ const MAKES = {
           bent = v * 11 + 1.5 * N.many(u, v, 3, 3),
           where = ss(-0.15, 0.35, N.many(u + 0.3, v, 4, 2)),
           rib = Math.abs((bent - Math.floor(bent)) * 2 - 1),
-          fine = N.many(u, v, 100, 2, 0.8);
+          fine = N.many(u, v, 100, 2, 1);
         H[o] = 0.8 * soft + 0.5 * rib * rib * where + 0.1 * fine;
-        L[o] = 0.3 * soft + 0.16 * rib * where + 0.16 * fine;
+        L[o] = 0.3 * soft + 0.16 * rib * where + 0.26 * fine;
       }
     return 5;
   }

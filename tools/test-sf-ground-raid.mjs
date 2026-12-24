@@ -40,7 +40,7 @@ const { landModelName } = await import('../public/js/game/land.js');
 const { RAID, layRaid, tendBase } = await import('../public/js/game/sflandraid.js');
 const { landStep } = await import('../public/js/game/sflandhit.js');
 const { coverHit } = await import('../public/js/game/sfordnance.js');
-const { pictureOf, leafOf, detailOf, DETAILS } = await import('../public/js/game/sflandtexwork.js');
+const { pictureOf, leafOf, barkOf, detailOf, DETAILS } = await import('../public/js/game/sflandtexwork.js');
 const { encodeDXT } = await import('../public/js/ddsmips.js');
 const { decodeDXT } = await import('../public/js/ddsdecode.js');
 const { GUN, tipOf } = await import('../public/js/game/sflandguns.js');
@@ -83,6 +83,25 @@ assert.equal(MAPS.length, 6, 'every map of the base game');
     });
   assert.equal(mips[0].width, 256, 'a small one is enlarged');
   for (const n of seen) assert.ok(Math.abs(n - seen[0]) < 0.12, 'as much of it in each: ' + seen);
+}
+
+// bark is found in a tree's picture by itself, with the way its grain runs, and a stem a dot wide and half clear stays whole
+{
+  const w = 128,
+    rgba = new Uint8Array(w * w * 4);
+  for (let y = 0; y < w; y++)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (x < 30 && y < 80) rgba.fill(60 + 90 * ((x >> 1) & 1), i, i + 3), (rgba[i + 3] = 255);
+      else rgba.set([40, 110, 30, x === 80 ? 115 : x > 90 && x < 100 && y % 12 < 6 ? 255 : 0], i);
+    }
+  const [box, ...more] = barkOf(rgba, w, w, 0.5);
+  assert.equal(more.length, 0);
+  assert.ok(Math.abs(box[2] - 30) < 3 && Math.abs(box[3] - 80) < 3 && box[4] === 1, 'bark: ' + box);
+  const top = leafOf({ mips: [{ data: rgba, width: w, height: w }], kind: 0, cut: 0.5, most: 1024 }).mips[0],
+    px = decodeDXT(top.data, top.width, top.height, 5),
+    k = top.width / w;
+  for (let y = 4 * k; y < top.height - 4 * k; y++) assert.ok([...Array(3 * k).keys()].some(i => px[(y * top.width + 79 * k + i) * 4 + 3] > 127), 'the stem has no gap');
 }
 
 // the ground's fine detail neither lightens nor darkens it, and is the same for every player

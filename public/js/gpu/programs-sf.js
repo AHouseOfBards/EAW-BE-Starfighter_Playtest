@@ -441,7 +441,7 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   let r = 1.0 / (length(U) * WIDE[kind]); let dots = min(dot(gx, gx), dot(gy, gy)) * r * r * 262144.0;
   if (G.detail > 0.5 && dots < 32.0) {
     var f = (fineOf(kind, at * r, gx * r, gy * r) * 2.0 - 1.0) * (1.0 - smoothstep(4.0, 32.0, dots));
-    if (dots < 0.4) { f += (fineOf(kind, at.yx * r * 4.3, gx.yx * r * 4.3, gy.yx * r * 4.3).grba * 2.0 - 1.0) * (0.8 - 2.0 * dots); }
+    if (dots < 1.6) { f += (fineOf(kind, at.yx * r * 4.3, gx.yx * r * 4.3, gy.yx * r * 4.3).grba * 2.0 - 1.0) * 0.8 * (1.0 - smoothstep(0.1, 1.6, dots)); }
     f *= fract(G.matSpecular[i].w) * (0.3 + 0.7 * thick);
     t = vec4f(t.rgb * (1.0 + f.b * 0.5), t.a); b = vec3f(b.xy + f.rg * 0.6, b.z);
   }
@@ -449,33 +449,27 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   bent += (Tv * b.x + Bv * b.y + n * b.z) * w;
   tint += t.rgb * G.matDiffuse[i].rgb * w; gloss += t.a * G.matSpecular[i].rgb * w;
 }
-fn layer(slot: f32, w: f32) {
-  let i = clamp(i32(slot + 0.5), 0, ${GROUND_SLOTS - 1});
-  let U = G.planeU[i].xyz; let V = G.planeV[i].xyz;
-  let size = length(U); let top = smoothstep(0.5, 0.64, abs(dot(n, cross(U, V))) / (size * size));
-  if (top > 0.0) { lay(i, U, V, w * top); }
-  if (top < 1.0) {
-    let x = smoothstep(0.42, 0.58, abs(n.x) / max(abs(n.x) + abs(n.y), 0.0001));
-    if (x > 0.0) { lay(i, vec3f(0.0, size, 0.0), vec3f(0.0, 0.0, -size), w * (1.0 - top) * x); }
-    if (x < 1.0) { lay(i, vec3f(size, 0.0, 0.0), vec3f(0.0, 0.0, -size), w * (1.0 - top) * (1.0 - x)); }
-  }
-}
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   vWorld = v.vWorld; part = v.vShade.y; thick = v.vShade.z; slow = v.vShade.w; far = distance(P.cameraPosition, vWorld);
   n = normalize(v.vNormal); dPx = dpdx(vWorld); dPy = dpdy(vWorld);
   let cl = textureSample(cloudsT, cloudsS, (vWorld.xy + G.cloudAt.xy) / G.cloudAt.z).rgb;
   let Ly = v.vLayers;
-  if (Ly.x == Ly.y && Ly.x == Ly.z && Ly.x == Ly.w) { layer(Ly.x, 1.0); }
-  else {
-    var w = vec4f((1.0 - v.vCorner.x) * (1.0 - v.vCorner.y), v.vCorner.x * (1.0 - v.vCorner.y), (1.0 - v.vCorner.x) * v.vCorner.y, v.vCorner.x * v.vCorner.y);
-    if (Ly.y == Ly.x) { w.x += w.y; w.y = 0.0; }
-    if (Ly.z == Ly.x) { w.x += w.z; w.z = 0.0; } else if (Ly.z == Ly.y) { w.y += w.z; w.z = 0.0; }
-    if (Ly.w == Ly.x) { w.x += w.w; w.w = 0.0; } else if (Ly.w == Ly.y) { w.y += w.w; w.w = 0.0; } else if (Ly.w == Ly.z) { w.z += w.w; w.w = 0.0; }
-    w = max(w - 0.05, vec4f(0.0)); w /= w.x + w.y + w.z + w.w;
-    if (w.x > 0.0) { layer(Ly.x, w.x); }
-    if (w.y > 0.0) { layer(Ly.y, w.y); }
-    if (w.z > 0.0) { layer(Ly.z, w.z); }
-    if (w.w > 0.0) { layer(Ly.w, w.w); }
+  var w = vec4f((1.0 - v.vCorner.x) * (1.0 - v.vCorner.y), v.vCorner.x * (1.0 - v.vCorner.y), (1.0 - v.vCorner.x) * v.vCorner.y, v.vCorner.x * v.vCorner.y);
+  if (Ly.y == Ly.x) { w.x += w.y; w.y = 0.0; }
+  if (Ly.z == Ly.x) { w.x += w.z; w.z = 0.0; } else if (Ly.z == Ly.y) { w.y += w.z; w.z = 0.0; }
+  if (Ly.w == Ly.x) { w.x += w.w; w.w = 0.0; } else if (Ly.w == Ly.y) { w.y += w.w; w.w = 0.0; } else if (Ly.w == Ly.z) { w.z += w.w; w.w = 0.0; }
+  w = max(w - 0.05, vec4f(0.0)); w /= w.x + w.y + w.z + w.w;
+  let side = smoothstep(0.42, 0.58, abs(n.x) / max(abs(n.x) + abs(n.y), 0.0001));
+  let last = select(select(select(3, 6, w.y > 0.0), 9, w.z > 0.0), 12, w.w > 0.0);
+  for (var q = 0; q < last; q++) {
+    let c = q / 3; let way = q - c * 3; var share = w[c];
+    if (share <= 0.0) { continue; }
+    let i = clamp(i32(Ly[c] + 0.5), 0, ${GROUND_SLOTS - 1});
+    var U = G.planeU[i].xyz; var V = G.planeV[i].xyz;
+    let size = length(U); let top = smoothstep(0.5, 0.64, abs(dot(n, cross(U, V))) / (size * size));
+    if (way == 0) { share *= top; }
+    else { share *= (1.0 - top) * select(1.0 - side, side, way == 1); U = select(vec3f(size, 0.0, 0.0), vec3f(0.0, size, 0.0), way == 1); V = vec3f(0.0, 0.0, -size); }
+    if (share > 0.0) { lay(i, U, V, share); }
   }
   let soft = P.ambient + P.fillColor * max(dot(n, P.fillDir), 0.0) + P.fillColor2 * max(dot(n, P.fillDir2), 0.0);
   var shine = clamp(dot(bent, normalize((P.cameraPosition - vWorld) / far + P.sunDir)), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;

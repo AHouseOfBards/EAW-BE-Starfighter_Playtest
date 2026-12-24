@@ -197,7 +197,7 @@ const FRAG = `
     if (detail > 0.5 && dots < 32.0) {
       vec4 f = (fineOf(kind, at * r, gx * r, gy * r) * 2.0 - 1.0) * (1.0 - smoothstep(4.0, 32.0, dots));
       // (and finer again for ground right under the craft)
-      if (dots < 0.4) f += (fineOf(kind, at.yx * r * 4.3, gx.yx * r * 4.3, gy.yx * r * 4.3).grba * 2.0 - 1.0) * (0.8 - 2.0 * dots);
+      if (dots < 1.6) f += (fineOf(kind, at.yx * r * 4.3, gx.yx * r * 4.3, gy.yx * r * 4.3).grba * 2.0 - 1.0) * 0.8 * (1.0 - smoothstep(0.1, 1.6, dots));
       f *= fract(matSpecular[i].w) * (0.3 + 0.7 * vShade.z);
       t.rgb *= 1.0 + f.b * 0.5; b.xy += f.rg * 0.6;
     }
@@ -205,32 +205,28 @@ const FRAG = `
     bent += (T * b.x + B * b.y + n * b.z) * w;
     tint += t.rgb * matDiffuse[i].rgb * w; gloss += t.a * matSpecular[i].rgb * w;
   }
-  void layer(float slot, float w) {
-    int i = int(slot + 0.5);
-    vec3 U = planeU[i].xyz, V = planeV[i].xyz;
-    // how near the ground faces the way the picture was laid from: the less, the longer it is drawn out
-    float size = length(U), top = smoothstep(0.5, 0.64, abs(dot(n, cross(U, V))) / (size * size));
-    if (top > 0.0) lay(i, U, V, w * top);
-    if (top < 1.0) {
-      float x = smoothstep(0.42, 0.58, abs(n.x) / max(abs(n.x) + abs(n.y), 0.0001));
-      if (x > 0.0) lay(i, vec3(0.0, size, 0.0), vec3(0.0, 0.0, -size), w * (1.0 - top) * x);
-      if (x < 1.0) lay(i, vec3(size, 0.0, 0.0), vec3(0.0, 0.0, -size), w * (1.0 - top) * (1.0 - x));
-    }
-  }
   void main() {
     n = normalize(vNormal); far = distance(cameraPosition, vWorld); dPx = dFdx(vWorld); dPy = dFdy(vWorld);
     tint = gloss = bent = vec3(0.0);
-    if (vLayers.x == vLayers.y && vLayers.x == vLayers.z && vLayers.x == vLayers.w) layer(vLayers.x, 1.0);
-    else {
-      vec4 w = vec4((1.0 - vCorner.x) * (1.0 - vCorner.y), vCorner.x * (1.0 - vCorner.y), (1.0 - vCorner.x) * vCorner.y, vCorner.x * vCorner.y);
-      if (vLayers.y == vLayers.x) { w.x += w.y; w.y = 0.0; }
-      if (vLayers.z == vLayers.x) { w.x += w.z; w.z = 0.0; } else if (vLayers.z == vLayers.y) { w.y += w.z; w.z = 0.0; }
-      if (vLayers.w == vLayers.x) { w.x += w.w; w.w = 0.0; } else if (vLayers.w == vLayers.y) { w.y += w.w; w.w = 0.0; } else if (vLayers.w == vLayers.z) { w.z += w.w; w.w = 0.0; }
-      w = max(w - 0.05, 0.0); w /= w.x + w.y + w.z + w.w;
-      if (w.x > 0.0) layer(vLayers.x, w.x);
-      if (w.y > 0.0) layer(vLayers.y, w.y);
-      if (w.z > 0.0) layer(vLayers.z, w.z);
-      if (w.w > 0.0) layer(vLayers.w, w.w);
+    vec4 w = vec4((1.0 - vCorner.x) * (1.0 - vCorner.y), vCorner.x * (1.0 - vCorner.y), (1.0 - vCorner.x) * vCorner.y, vCorner.x * vCorner.y);
+    if (vLayers.y == vLayers.x) { w.x += w.y; w.y = 0.0; }
+    if (vLayers.z == vLayers.x) { w.x += w.z; w.z = 0.0; } else if (vLayers.z == vLayers.y) { w.y += w.z; w.z = 0.0; }
+    if (vLayers.w == vLayers.x) { w.x += w.w; w.w = 0.0; } else if (vLayers.w == vLayers.y) { w.y += w.w; w.w = 0.0; } else if (vLayers.w == vLayers.z) { w.z += w.w; w.w = 0.0; }
+    w = max(w - 0.05, 0.0); w /= w.x + w.y + w.z + w.w;
+    float side = smoothstep(0.42, 0.58, abs(n.x) / max(abs(n.x) + abs(n.y), 0.0001));
+    // (each layer from the way its picture was laid, and on slopes from two sides. One loop for all of it: written out, it
+    // took seconds to compile, and the ground was not there when a battle began)
+    int last = (w.w > 0.0 ? 12 : w.z > 0.0 ? 9 : w.y > 0.0 ? 6 : 3);
+    for (int q = 0; q < last; q++) {
+      int c = q / 3, way = q - c * 3; float share = w[c];
+      if (share <= 0.0) continue;
+      int i = int(vLayers[c] + 0.5);
+      vec3 U = planeU[i].xyz, V = planeV[i].xyz;
+      // how near the ground faces the way the picture was laid from: the less, the longer it is drawn out
+      float size = length(U), top = smoothstep(0.5, 0.64, abs(dot(n, cross(U, V))) / (size * size));
+      if (way == 0) share *= top;
+      else { share *= (1.0 - top) * (way == 1 ? side : 1.0 - side); U = way == 1 ? vec3(0.0, size, 0.0) : vec3(size, 0.0, 0.0); V = vec3(0.0, 0.0, -size); }
+      if (share > 0.0) lay(i, U, V, share);
     }
     vec3 soft = ambient + fillColor * max(dot(n, fillDir), 0.0) + fillColor2 * max(dot(n, fillDir2), 0.0);
     float shine = clamp(dot(bent, normalize((cameraPosition - vWorld) / far + sunDir)), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
