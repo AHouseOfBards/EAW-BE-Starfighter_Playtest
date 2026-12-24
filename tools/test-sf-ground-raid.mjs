@@ -212,8 +212,15 @@ for (const file of MAPS.filter(m => !cityOf(m)))
     // (on the roof of another, which is as wide at least)
     const x = (b[0] + b[1]) / 2,
       y = (b[2] + b[3]) / 2,
-      on = (cell.get(Math.floor(x / C) + ',' + Math.floor(y / C)) || []).some(o => o.t !== t && o.b[0] <= x + 1 && o.b[1] >= x - 1 && o.b[2] <= y + 1 && o.b[3] >= y - 1 && o.t.bottom < t.bottom && o.t.top >= t.bottom - 1);
+      on = (cell.get(Math.floor(x / C) + ',' + Math.floor(y / C)) || []).find(o => o.t !== t && o.b[0] <= x + 1 && o.b[1] >= x - 1 && o.b[2] <= y + 1 && o.b[3] >= y - 1 && o.t.bottom < t.bottom && o.t.top >= t.bottom - 1);
     assert.ok(on, `${t.file} at ${Math.round(x)}, ${Math.round(y)} hangs in the air`);
+    // (nor over the slopes of the one kind whose roof is a ridge between its two halves)
+    if (/Generic02/i.test(on.t.file)) {
+      const [wide, deep] = [on.b[1] - on.b[0], on.b[3] - on.b[2]],
+        // (turned the way it is, its half is cut along one of the two)
+        k = Math.abs(on.t.m[0]) > Math.abs(on.t.m[1]) ? 2 : 0;
+      assert.ok(b[k + 1] - b[k] < (k ? deep : wide) * 2 * 0.5, `${t.file} at ${Math.round(x)}, ${Math.round(y)} hangs over the slope of a roof`);
+    }
   }
   for (const t of built) tops.push(t.tall);
   tops.sort((a, b) => a - b);
