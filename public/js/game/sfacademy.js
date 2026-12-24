@@ -130,7 +130,7 @@ const TARGET_HEALTH = 0.25;
 const VILLAIN_HEALTH = 0.5,
   VILLAIN_AHEAD = 2200,
   VILLAIN_USES = 3,
-  VILLAIN_NEAR = 900;
+  VILLAIN_NEAR = 1050;
 // Until then weapons (a Hero's auto-turret too) cannot take its hull below this share, but for no longer than this into
 // the lesson (s): a pilot who never lets it face them still shoots it down.
 const VILLAIN_FLOOR = 0.5,
