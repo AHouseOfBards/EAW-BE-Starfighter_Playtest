@@ -50,6 +50,20 @@ export const LAND = {
   deadly: 0.6
 };
 
+// Maps only one mod's raids are fought on, beside those of the list below that it has (by sffactions.js source): other
+// mods can hold a file of the same name, which nobody has looked at (GCW has three of these).
+// Republic at War's: a glowing forest, a crystal city, snow and ruins, wooded hills and a shipyard's flat ground in the
+// snow. (Teth is left out: its hillsides are laid with a grid, and its dam bends.)
+export const MORE_MAPS = {
+  1129810972: [
+    '_LAND_PLANET_UMBARA_02.TED',
+    '_LAND_PLANET_CHRISTOPHSIS_02.TED',
+    '_LAND_PLANET_RHEN_VAR_02.TED',
+    '_LAND_PLANET_BOZ_PITY_02.TED',
+    '_LAND_PLANET_ROTHANA_02.TED'
+  ]
+};
+
 // The land maps a ground raid is fought on: big enough at LAND.ground times their size, with ground worth flying low
 // over and room for a base (the full list, with reasons, is in the private notes).
 export const LAND_MAPS = [
@@ -69,13 +83,7 @@ export const LAND_MAPS = [
   'L FRONTLINE AUTUMN FIELDS.TED',
   'L FRONTLINE MOS ALAMOS.TED',
   'L FRONTLINE WINTERSCAPE.TED',
-  // Republic at War's own, beside the base game's: a glowing forest, a crystal city, snow and ruins, wooded hills and
-  // a shipyard's flat ground in the snow. (Teth is left out: its hillsides are laid with a grid, and its dam bends.)
-  '_LAND_PLANET_UMBARA_02.TED',
-  '_LAND_PLANET_CHRISTOPHSIS_02.TED',
-  '_LAND_PLANET_RHEN_VAR_02.TED',
-  '_LAND_PLANET_BOZ_PITY_02.TED',
-  '_LAND_PLANET_ROTHANA_02.TED'
+  ...Object.values(MORE_MAPS).flat()
 ];
 // The names of those whose own files have none: they are campaign maps. (Muunilinst, a city, is not on the list yet; it
 // is flown by its whole file name, ?dsmap=_LAND_PLANET_MUUNILINST_01.TED.)
