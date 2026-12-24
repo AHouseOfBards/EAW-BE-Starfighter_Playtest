@@ -659,7 +659,7 @@ fn through(v: VOut, lean: vec3f, glint: f32) -> vec3f {
     if (D.look.x < 0.5) {
       let lean = select(v.vS * (v.vQ.x / w), v.vS * q.x + v.vT * q.y, head > 0.01);
       var edge = min(1.0, dot(lean, lean)); edge *= edge;
-      a = max(head * (0.72 + 0.16 * edge), tail * 0.42);
+      a = max(head * (0.72 + 0.16 * edge), tail * mix(0.42, 0.8, D.look.z));
       col = through(v, lean, head) * (1.0 - 0.3 * edge);
     } else if (D.look.x < 1.5) {
       a = max((1.0 - smoothstep(0.6, 1.0, d)) * 0.8, tail * 0.5);

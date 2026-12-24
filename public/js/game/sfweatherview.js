@@ -236,7 +236,7 @@ const GLASS_FRAG = `
   }`;
 
 // One drop, flake or grain of what is on the glass, or a piece of the wet way behind one (sfglassdrops.js has `place`, `trail`
-// and `lie`). It lies in its pane. look: the kind, and how plain they are. up, ahead: the world's own up and its x as the
+// and `lie`). It lies in its pane. look: the kind, how plain they are, and the craft's speed (0 to 1). up, ahead: the world's own up and its x as the
 // craft has them (up's w: a flash of lightning). sun: the way to the sun, and how much of it comes through. shot, shine: the
 // same of the shots and blasts near by, and their colour. world: all that lies about the craft (sfglassworld.js).
 const DROP_VERT = `
@@ -294,7 +294,7 @@ const DROP_FRAG = `
       if (look.x < 0.5) {
         vec3 lean = head > 0.01 ? vS * q.x + vT * q.y : vS * (vQ.x / w);
         float edge = min(1.0, dot(lean, lean)); edge *= edge;
-        a = max(head * (0.72 + 0.16 * edge), tail * 0.42);
+        a = max(head * (0.72 + 0.16 * edge), tail * mix(0.42, 0.8, look.z));
         col = through(lean, head) * (1.0 - 0.3 * edge);
       } else if (look.x < 1.5) {
         // (a flake: thick in the middle, ragged and wet at its rim)
@@ -661,6 +661,7 @@ export class LandWeather {
     this.beads.visible = !suit.screen;
     const B = this.beads.material.uniforms,
       { place, trail, lie } = this.beads.geometry.attributes;
+    B.look.value.z = D.pace;
     B.ahead.value.set(..._v.set(1, 0, 0).applyQuaternion(back).toArray(), 0);
     // (under cloud the sun is a pale patch: faint, but it is where the light comes from)
     B.sun.value.set(..._v.copy(lighting.sunDir.value).applyQuaternion(back).normalize().toArray(), 0.9 * this.look.sun);

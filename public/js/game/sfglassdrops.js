@@ -10,7 +10,7 @@
 //   blow   how fast the wind itself carries them over a slow craft's glass    stay  how long one lasts (seconds, for grains)
 //   runs   how many pieces of the wet ways behind those that run there are at most
 const KINDS = {
-  rain: { most: 1150, few: 0.75, size: [0.0009, 0.0032], limit: [0.0066, 0.003], grow: 0.0009, hold: 0.075, weight: 0.24, wind: [1.9, 2.8], tail: 0.055, joins: true, runs: 700 },
+  rain: { most: 1150, few: 0.75, size: [0.0009, 0.0032], limit: [0.0066, 0.003], grow: 0.0009, hold: 0.075, weight: 0.24, wind: [1.9, 2.8], tail: 0.07, joins: true, runs: 700 },
   snow: { most: 620, few: 0.6, size: [0.0016, 0.0034], limit: [0.006, 0.0038], grow: 0.0002, hold: 0.06, weight: 0.14, wind: [2.4, 2.2], tail: 0.03 },
   sand: { most: 1000, few: 0.8, size: [0.0008, 0.0009], limit: [0.0022, 0.0018], grow: 0, hold: 0, weight: 0.12, wind: [3, 1.15], tail: 0.018, blow: 0.75, stay: 0.7 }
 };
