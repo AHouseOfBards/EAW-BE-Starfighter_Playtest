@@ -11,6 +11,7 @@ import { confirmBox } from './multiplayer.js';
 import { sfSoon } from './sffactions.js';
 import { hostMenu } from './sfhost.js';
 import { openModMenu } from './sfmodmenu.js';
+import { addStatsEntry } from './sfstatsui.js';
 import { registerPicture } from '../icons.js';
 
 const PANEL = { cls: 'front', stretch: true };
@@ -204,6 +205,7 @@ export class FrontEnd {
     dlg.on('IDC_MULTIPLAYER_INTERNET_BUTTON', ask(() => this.starfighterSingle()));
     dlg.on('IDC_MULTIPLAYER_LAN_BUTTON', ask(() => this.starfighterMultiplayer()));
     dlg.on('IDC_MAIN_OPTIONS_NETWORK', ask(() => this.starfighterAcademy()));
+    addStatsEntry(dlg);
     dlg.on('IDC_OK_MAIN', () => this.menus.pop());
   }
 

@@ -9,6 +9,7 @@ import { packFarBolts } from './sffarbolts.js';
 import { sfPilotsPerSide, SF_NET_FORMAT } from './sfmodes.js';
 import { ASK_EVERY, FORWARD, HOLD, HOMING_ID, HYP, MOVE_FIRST, MOVE_MAX, MOVE_RATE, POSE_FRESH, REC, RELAY_SEATS, RESYNC_EVERY, STILL_AGAIN, STILL_SENDS, encodeRef, MODE_SHARES, modeFlat, packSnap, r1, r3, sentFlags, snapText, splitSnap, toB64, unitFlags, writeUnit } from './sfnetwire.js';
 import { heroAbilityView } from './sfheroabilities.js';
+import { tallyNews } from './sftally.js';
 
 // The shortest time between two chat lines from one joined page (seconds).
 const CHAT_EVERY = 0.5;
@@ -689,6 +690,9 @@ export const hostMethods = {
         P.abKey = abKey;
         P.notes.push(['ab', [this.world.time, abs.map(a => [a[0], a[1], +a[2].toFixed(2), +a[3].toFixed(2), a[4]])]]);
       }
+      // and their Pilot Stats for this battle, for their page to keep (sflogbook.js)
+      const tally = tallyNews(w.starfighterMode, P.player);
+      if (tally) P.notes.push(['st', tally]);
       const notes = P.notes.length ? { k: 'sf-n', n: P.notes.splice(0) } : null,
         snap = this.snapshotFor(P, shots, homing);
       // (through the relay, the step's messages go as one, in the order they are read)

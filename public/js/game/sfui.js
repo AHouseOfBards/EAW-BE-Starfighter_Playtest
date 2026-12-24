@@ -6,6 +6,7 @@ import { db } from '../gamedata.js';
 import { directState } from './sim.js';
 import { showLiveScoreboard, hideLiveScoreboard } from './sfscoreboard.js';
 import { AcademyLessons } from './sfacademyui.js';
+import { followPilot } from './sflogbook.js';
 import { ChaseView } from './chaseview.js';
 import { PlayerFlightInput } from './sfplayerflight.js';
 import { gunsLocked } from './sfheat.js';
@@ -466,6 +467,7 @@ export const uiMethods = ({ rideFrac }) => ({
       this.hangarPicker?.hide();
       if (this.direct) this.releaseDirect();
       this.togglePossession(d.squad);
+      followPilot(this.game);
       // (the pilot speaks as their craft drops out of hyperspace, which is heard then too: updateFlightFeel)
       const lead = d.squad.isSquad ? d.squad.fighters?.find(f => !f.dead) : d.squad;
       this.sfArrival = craftVoice(lead?.type, 'SFXEvent_Select') || craftVoice(d.squad?.type, 'SFXEvent_Select') || null;

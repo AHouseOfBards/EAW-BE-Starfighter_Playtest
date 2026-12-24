@@ -8,6 +8,7 @@ import { ACADEMY_DRONES, finishPart, nextAcademyPart } from './sfacademyparts.js
 import { clockText } from './sftopbar.js';
 import { ensureScoreboardStyles, esc } from './sfscoreboard.js';
 import { craftPicture } from './sfhangar.js';
+import { practiceStrip } from './sfstatsui.js';
 import { stageStart, toMainMenu } from './transit.js';
 
 // The battle of part `id`, from the set-up of the one just flown: the same sides and map.
@@ -79,7 +80,7 @@ export function showAcademyEnd(game) {
       <div style="font-size:calc(26 * var(--sbf-u));font-weight:900;letter-spacing:0.08em;color:#f2cf68;${EDGE}">${esc(part.label)}${part.endless ? '' : ' complete'}</div>
       <div style="font-size:calc(12 * var(--sbf-u));color:#d6c79c;letter-spacing:0.1em;margin-top:calc(5 * var(--sbf-u));${EDGE}">Flight Academy</div>
     </div>
-    ${mode.academyScore ? tallyTable(mode.academyScore) : ''}
+    ${mode.academyScore ? tallyTable(mode.academyScore) + practiceStrip(game) : ''}
     <div class="eaw-map-grid" style="grid-template-columns:repeat(${cards.length}, minmax(0, 1fr));${cards.length < 3 ? 'width:67%;margin:0 auto;' : ''}">
       ${cards
         .map((c, i) => {

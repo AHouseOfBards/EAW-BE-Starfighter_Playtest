@@ -16,6 +16,7 @@ import { sfShipGrowth } from './sfshipscale.js';
 import { BOLTS_BYTES, FarBolts } from './sffarbolts.js';
 import { preparedType } from './sfcraftstock.js';
 import { poleFlipped } from './unitposes.js';
+import { hearTally } from './sflogbook.js';
 import { ANG, BUTTON_SLOTS, HOST_QUIET, HYP, INPUT_EVERY, MATE_FAR, MATE_NEAR, REC, RELAY_INPUT_SLOWER, SNAP, SPREAD_OF, decodeRef, fromB64, lerpA, r1, r3, unpackSnap } from './sfnetwire.js';
 
 // How much of the change in the squadmates' shift (pose) is taken each step.
@@ -252,6 +253,10 @@ export const clientMethods = {
       F = this.find();
     for (const [kind, data] of list) {
       const u = this.byId.get(w.possessedEntityId);
+      if (kind === 'st') {
+        hearTally(this.game, data);
+        continue;
+      }
       if (kind === 'ammo') {
         if (u?.fstate) u.fstate.torpAmmo = data;
         if (this.game.ui) this.game.ui.torpAmmo = data;

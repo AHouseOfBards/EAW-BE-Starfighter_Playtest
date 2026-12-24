@@ -187,6 +187,9 @@ const first = list => {
   }, (some.length ? some : list)[0]);
 };
 
+// (a dialog may name another: `start`)
+const start = (d, list) => (list.includes(d.start) ? d.start : first(list));
+
 function step(d, scope, dx, dy) {
   const cur = focused && d.veil.contains(focused) ? focused : null;
   if (dx && cur?.classList.contains('dlg-slider')) return (dx > 0 ? cur._plus : cur._minus)?.click?.();
@@ -208,7 +211,7 @@ function step(d, scope, dx, dy) {
     }
   }
   const list = items(d, scope);
-  focus(cur ? padStep(list, cur, dx, dy) : first(list));
+  focus(cur ? padStep(list, cur, dx, dy) : start(d, list));
 }
 
 // A native drop-down list steps through its choices: a synthetic click does not open one.
@@ -232,7 +235,7 @@ function press(d, scope, ids) {
 
 function activate(d, scope) {
   const list = items(d, scope);
-  if (!focused || !list.includes(focused)) return focus(first(list));
+  if (!focused || !list.includes(focused)) return focus(start(d, list));
   if (focused.tagName === 'INPUT' && !/checkbox|radio|button/.test(focused.type)) return focused.focus();
   if (focused.tagName === 'SELECT') return choose(focused, 1, true);
   const combo = focused.classList.contains('dlg-combo') ? focused : null,

@@ -16,7 +16,7 @@ export async function openModMenu(front) {
   // (everything above Back moves up two steps: Back stays where the game put it, on the screen in every mod)
   const back = dlg.ctl('IDC_OK_MAIN'),
     top = el => parseFloat(el?.style.top) || 0,
-    step = top(back) - top(dlg.ctl('IDC_MAIN_OPTIONS_NETWORK'));
+    step = top(back) - top(dlg.ctl('IDC_SF_PILOT_STATS') || dlg.ctl('IDC_MAIN_OPTIONS_NETWORK'));
   for (const el of back?.parentNode.children || [])
     if (el.dataset.id && el.dataset.id !== 'IDC_MENU_PETRO_LOGO' && top(el) < top(back)) el.style.top = top(el) - step * 2 + 'px';
   const add = (up, id, label, fn) => {
