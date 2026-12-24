@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { lighting } from '../model.js';
 import { gfx } from '../gfx.js';
 import { CELL } from './sffxcells.js';
-import { GlassDrops, INSIDE, onPane, paneMap } from './sfglassdrops.js';
+import { GlassDrops, BEHIND, onPane, paneMap } from './sfglassdrops.js';
 import { landWind, weatherLevel, weatherNews, weatherTime } from './sfweather.js';
 
 // Each kind:
@@ -610,14 +610,14 @@ export class LandWeather {
     place.needsUpdate = trail.needsUpdate = true;
   }
 
-  // The weather goes on the panes of the cockpit that is flown from, just inside them.
+  // The weather goes on the panes of the cockpit that is flown from, by their directions from the seat.
   onPanes(pit) {
     this.cabin = pit.cabin;
     const pane = pit.cabin && pit.procedural.children.find(o => o.userData.glass)?.geometry;
     this.panes = pane ? paneMap(pane.attributes.position.array, pane.index.array) : null;
     if (!pane) return;
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(pane.attributes.position.array, v => v * INSIDE), 3));
+    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(pane.attributes.position.array, v => v * BEHIND), 3));
     g.setIndex(new THREE.BufferAttribute(pane.index.array.slice(), 1));
     this.glass.geometry.dispose();
     this.glass.geometry = g;

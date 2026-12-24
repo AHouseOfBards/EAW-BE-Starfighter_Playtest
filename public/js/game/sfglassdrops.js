@@ -219,7 +219,9 @@ const ACROSS = 360,
   SIDE = 75; // (nothing lands farther than this from ahead)
 const SIN = Float64Array.from({ length: ACROSS }, (_, i) => Math.sin((i - 179.5) * DEG)),
   COS = Float64Array.from({ length: ACROSS }, (_, i) => Math.cos((i - 179.5) * DEG));
-export const INSIDE = 0.995; // (what is on a pane is this much nearer than it is)
+// What is on a pane is drawn this much farther off along the line of sight. It looks the same, and a strut or a lamp that
+// stands a little outside its own glass still hides what is behind it.
+export const BEHIND = 1.3;
 export function paneMap(at, index) {
   const map = new Float32Array(ACROSS * UP),
     P = [0, 1, 2].map(() => new Float64Array(3));
@@ -289,7 +291,7 @@ export function onPane(place, map, out) {
     if (map && place[p + 3]) {
       const u = Math.min(ACROSS - 1, Math.floor(Math.atan2(x, -z) / DEG + 180)),
         v = Math.min(UP - 1, Math.floor(Math.asin(y < -1 ? -1 : y > 1 ? 1 : y) / DEG + 90));
-      far = map[v * ACROSS + u] * INSIDE;
+      far = map[v * ACROSS + u] * BEHIND;
     }
     out[p] = x * far;
     out[p + 1] = y * far;
