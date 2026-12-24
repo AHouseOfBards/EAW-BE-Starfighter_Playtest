@@ -113,7 +113,10 @@ export const SF_FACTIONS = {
           { key: 'B-Wing_Squadron', kind: 'bomber', name: 'B-Wing', role: 'Heavy Bomber', desc: 'Heavy armor, heavy blasters and 18 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
           { key: 'Red_Squadron', kind: 'hero', name: 'Red Squadron', role: 'Hero', desc: 'Six-ship X-Wing squadron with 8 proton torpedoes.', bp: HERO_BP_COST, hero: true },
           { key: 'Millennium_Falcon', kind: 'hero', name: 'Millennium Falcon', role: 'Hero', desc: 'Fast YT-1300 freighter with auto-turret and 10 missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
-        ]
+        ],
+        // (its shields come back slowly here: at the usual rate its A-wings outlast every TIE and the Rebels win each
+        // Fleet Battle, with none they lose each)
+        crafts: { A_Wing_Squadron: { arch: 'shieldedInterceptor', tweak: { sfShieldRegen: 0.8 } } }
       },
       [EAWR]: {
         command: ['Viscount_Star_Defender'],
@@ -233,7 +236,7 @@ export const SF_FACTIONS = {
           { key: 'Y-Wing_Squadron', kind: 'bomber', name: 'Y-Wing', role: 'Bomber', desc: 'Shielded bomber with an auto-turret and 12 proton torpedoes.', bp: 0 },
           { key: 'E_Wing_Squadron', kind: 'interceptor', name: 'E-Wing', role: 'Interceptor', desc: 'Fast shielded interceptor with heavy blasters and 6 concussion missiles.', bp: ELITE_BP_COST, elite: true },
           { key: 'B-Wing_Squadron', kind: 'bomber', name: 'B-Wing', role: 'Heavy Bomber', desc: 'Heavy shielded assault bomber carrying 18 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
-          { key: 'Rogue_Squadron_Space', kind: 'hero', name: 'Rogue Squadron', role: 'Hero', desc: 'Wedge Antilles and Rogue Squadron with 6 proton torpedoes.', bp: HERO_BP_COST, hero: true },
+          { key: 'Rogue_Squadron_Space', kind: 'hero', name: 'Rogue Squadron', role: 'Hero', desc: 'Wedge Antilles and Rogue Squadron with 8 proton torpedoes.', bp: HERO_BP_COST, hero: true },
           { key: 'Millennium_Falcon', kind: 'hero', name: 'Millennium Falcon', role: 'Hero', desc: 'Han and Chewie in a heavy shielded freighter with 10 concussion missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
         ],
         crafts: {
@@ -390,7 +393,7 @@ export const SF_FACTIONS = {
           { key: 'TIE_Scout_Squadron', kind: 'multirole', name: 'TIE Scout', role: 'Fighter', desc: 'Shielded recon fighter with extended sensors and 6 missiles.', bp: 0 },
           { key: 'TIE_Bomber_Squadron', kind: 'bomber', name: 'TIE Bomber', role: 'Bomber', desc: 'Four-ship bomber wing carrying 16 proton torpedoes.', bp: 0 },
           { key: 'TIE_Phantom_Squadron', kind: 'interceptor', name: 'TIE Phantom', role: 'Interceptor', desc: 'High-speed shielded ambush fighter with heavy blaster output.', bp: ELITE_BP_COST, elite: true },
-          { key: 'TIE_Defender_Squadron', kind: 'bomber', name: 'TIE Defender', role: 'Heavy Fighter', desc: 'Heavy shields, strong blasters and 10 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
+          { key: 'TIE_Defender_Squadron', kind: 'bomber', name: 'TIE Defender', role: 'Heavy Fighter', desc: 'Heavy shields, strong blasters and an ion shot.', bp: ELITE_BP_COST, elite: true },
           { key: 'Darth_Vader_TIE_Fighter_Squadron', kind: 'hero', name: "Vader's TIE Adv.", role: 'Hero', desc: 'Darth Vader and Black Squadron with 6 proton torpedoes.', bp: HERO_BP_COST, hero: true },
           { key: 'Slave_I', kind: 'hero', name: 'Slave I', role: 'Hero', desc: 'Boba Fett heavy gunship with 12 concussion missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
         ]
@@ -416,7 +419,7 @@ export const SF_FACTIONS = {
           { key: 'TIE_Avenger_Squadron', kind: 'interceptor', name: 'TIE Avenger', role: 'Interceptor', desc: 'Fast shielded interceptor with heavy blasters and 6 concussion missiles.', bp: ELITE_BP_COST, elite: true },
           { key: 'TIE_Defender_Squadron', kind: 'bomber', name: 'TIE Defender', role: 'Heavy Fighter', desc: 'Heavy shields, blasters, ion cannons and 10 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
           { key: 'Black_Squadron', kind: 'hero', name: 'Black Squadron', role: 'Hero', desc: 'Six-ship Vader squadron with heavy shields and a linked shot.', bp: HERO_BP_COST, hero: true },
-          { key: 'Boba_Fett_Slave_I', kind: 'hero', name: 'Slave I', role: 'Hero', desc: 'Boba Fett shielded gunship with ion cannons and 12 concussion missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
+          { key: 'Boba_Fett_Slave_I', kind: 'hero', name: 'Slave I', role: 'Hero', desc: 'Boba Fett shielded gunship with heavy blasters and an ion shot.', bp: HERO_FREIGHTER_BP_COST, hero: true }
         ],
         crafts: {
           TIE_Fighter_Squadron: { arch: 'light', tweak: { sfHull: 80 } },
@@ -517,8 +520,8 @@ export const SF_FACTIONS = {
           { key: 'TIE_Interceptor_Squadron', kind: 'interceptor', name: 'TIE Interceptor', role: 'Interceptor', desc: 'High speed, rapid quad blasters and a linked shot on a light hull.', bp: 0 },
           { key: 'TIE_Bomber_Squadron', kind: 'bomber', name: 'TIE Bomber', role: 'Bomber', desc: 'Shielded bomber with an auto-turret and 12 proton torpedoes.', bp: 0 },
           { key: 'TIE_Phantom_Squadron', kind: 'interceptor', name: 'TIE Phantom', role: 'Interceptor', desc: 'Fast shielded ambush interceptor with 6 concussion missiles.', bp: ELITE_BP_COST, elite: true },
-          { key: 'TIE_Defender_Squadron', kind: 'bomber', name: 'TIE Defender', role: 'Heavy Fighter', desc: 'Heavy shields, strong blasters and 10 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
-          { key: 'Darth_Vader_TIE_Fighter_Squadron', kind: 'hero', name: "Vader's TIE Adv.", role: 'Hero', desc: 'Darth Vader and Black Squadron with heavy shields and 6 proton torpedoes.', bp: HERO_BP_COST, hero: true },
+          { key: 'TIE_Defender_Squadron', kind: 'bomber', name: 'TIE Defender', role: 'Heavy Fighter', desc: 'Heavy shields, strong blasters and an ion shot.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Darth_Vader_TIE_Fighter_Squadron', kind: 'hero', name: "Vader's TIE Adv.", role: 'Hero', desc: 'Darth Vader and Black Squadron with heavy shields and 8 proton torpedoes.', bp: HERO_BP_COST, hero: true },
           { key: '181st_Squadron', kind: 'hero', name: '181st Squadron', role: 'Hero', desc: 'Elite 181st TIE Interceptor aces with rapid quad blasters.', bp: HERO_BP_COST, hero: true }
         ],
         crafts: {
@@ -597,7 +600,7 @@ export const SF_FACTIONS = {
           { key: 'E_TIE_Interceptor_S', kind: 'interceptor', name: 'TIE Interceptor', role: 'Interceptor', desc: 'Fast unshielded dogfighter with quad blasters and a linked shot.', bp: 0 },
           { key: 'E_TIE_Bomber_S', kind: 'bomber', name: 'TIE Bomber', role: 'Bomber', desc: 'Shielded bomber with 12 proton torpedoes and a dorsal auto-turret.', bp: 0 },
           { key: 'E_TIE_Avenger_S', kind: 'interceptor', name: 'TIE Avenger', role: 'Interceptor', desc: 'Shielded high-speed interceptor with 6 concussion missiles.', bp: ELITE_BP_COST, elite: true },
-          { key: 'E_TIE_Defender_S', kind: 'bomber', name: 'TIE Defender', role: 'Heavy Fighter', desc: 'Shielded tri-wing strike fighter with 8 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
+          { key: 'E_TIE_Defender_S', kind: 'bomber', name: 'TIE Defender', role: 'Heavy Fighter', desc: 'Shielded tri-wing strike fighter with 10 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
           { key: 'Darth_Vader_TIE_Fighter_Squadron', kind: 'hero', name: 'Darth Vader', role: 'Hero', desc: 'TIE Advanced x1 with 5 escorts and 8 proton torpedoes.', bp: HERO_BP_COST, hero: true },
           { key: 'Soontir_Fel_Squadron', kind: 'hero', name: '181st Fighter Wing', role: 'Hero', desc: 'Six-ship elite TIE Interceptor squadron led by Baron Fel.', bp: HERO_BP_COST, hero: true }
         ],
@@ -673,7 +676,7 @@ export const SF_FACTIONS = {
           { key: 'Preybird_Squadron_Buildable', kind: 'multirole', name: 'Preybird', role: 'Fighter', desc: 'Heavy, shielded fighter with strong blasters.', bp: 0 },
           { key: 'TIE_Bomber_Squadron_Buildable', kind: 'bomber', name: 'TIE Bomber', role: 'Bomber', desc: 'Twin-pod bomber with a heavy torpedo load.', bp: 0 },
           { key: 'TIE_Avenger_Squadron_Buildable', kind: 'interceptor', name: 'TIE Avenger', role: 'Interceptor', desc: 'Shielded, hyperdrive-equipped interceptor: the fastest TIE.', bp: ELITE_BP_COST, elite: true },
-          { key: 'Missile_Boat_Squadron_Buildable', kind: 'bomber', name: 'Missile Boat', role: 'Heavy Bomber', desc: 'Fast assault boat with a huge missile load.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Missile_Boat_Squadron_Buildable', kind: 'bomber', name: 'Missile Boat', role: 'Heavy Bomber', desc: 'Fast assault boat with a huge load of 18 torpedoes.', bp: ELITE_BP_COST, elite: true },
           { key: 'Soontir_Fel_181st_Squadron_MP', kind: 'hero', name: '181st Fighter Group', role: 'Hero', desc: 'Soontir Fel\'s 181st TIE Interceptor aces.', bp: HERO_BP_COST, hero: true },
           { key: 'Maarek_Stele_181st_Squadron_MP', kind: 'hero', name: 'Stele\'s Defenders', role: 'Hero', desc: 'Maarek Stele\'s TIE Defender aces.', bp: HERO_BP_COST, hero: true }
         ],
@@ -715,7 +718,7 @@ export const SF_FACTIONS = {
           { key: 'Z95_Headhunter_Underworld_Squadron', kind: 'multirole', name: 'Z-95 Headhunter', role: 'Fighter', desc: 'Shielded raider armed with 6 proton torpedoes.', bp: 0 },
           { key: 'Skipray_Squadron', kind: 'bomber', name: 'Skipray Blastboat', role: 'Bomber', desc: 'Armored gunboat with 12 proton torpedoes and an ion turret.', bp: 0 },
           { key: 'StarViper_Squadron', kind: 'interceptor', name: 'StarViper', role: 'Interceptor', desc: 'High agility, heavy blasters and 6 concussion missiles.', bp: ELITE_BP_COST, elite: true },
-          { key: 'Underworld_TIE_Defender_Squadron', kind: 'bomber', name: 'Stolen TIE Defender', role: 'Heavy Fighter', desc: 'Heavy shields, strong blasters and 10 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Underworld_TIE_Defender_Squadron', kind: 'bomber', name: 'Stolen TIE Defender', role: 'Heavy Fighter', desc: 'Heavy shields, strong blasters and an ion shot.', bp: ELITE_BP_COST, elite: true },
           { key: 'IG-2000', kind: 'hero', name: 'IG-2000', role: 'Hero', desc: 'IG-88 solo interceptor with heavy regenerating shields.', bp: HERO_BP_COST, hero: true },
           { key: 'Houndstooth', kind: 'hero', name: "Hound's Tooth", role: 'Hero', desc: 'Bossk armored freighter with heavy shields and 16 missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
         ]
@@ -740,8 +743,8 @@ export const SF_FACTIONS = {
           { key: 'Hullcracker_Squadron_U', kind: 'bomber', name: 'Hullcracker', role: 'Bomber', desc: 'Shielded Z-95 assault bomber with auto-turret and 12 proton torpedoes.', bp: 0 },
           { key: 'StarViper_Squadron_U', kind: 'interceptor', name: 'StarViper', role: 'Interceptor', desc: 'Agile shielded Mandalorian interceptor with heavy blasters and 6 concussion missiles.', bp: ELITE_BP_COST, elite: true },
           { key: 'Skipray_Squadron', kind: 'bomber', name: 'Skipray Blastboat', role: 'Heavy Bomber', desc: 'Heavily shielded gunship with ion cannons and 18 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
-          { key: 'Peggat_Squadron', kind: 'hero', name: 'Peggat Squadron', role: 'Hero', desc: 'Six-ship shielded Mandalorian StarViper squadron with 8 proton torpedoes.', bp: HERO_BP_COST, hero: true },
-          { key: 'Bossk_Houndstooth', kind: 'hero', name: "Hound's Tooth", role: 'Hero', desc: 'Bossk shielded freighter with ion cannons, auto-turret and 10 missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
+          { key: 'Peggat_Squadron', kind: 'hero', name: 'Peggat Squadron', role: 'Hero', desc: 'Six-ship shielded Mandalorian StarViper squadron with 4 missiles.', bp: HERO_BP_COST, hero: true },
+          { key: 'Bossk_Houndstooth', kind: 'hero', name: "Hound's Tooth", role: 'Hero', desc: 'Bossk shielded freighter with ion cannons, auto-turret and 16 missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
         ],
         crafts: {
           Rihkxyrk_Squadron: { arch: 'multirole', missiles: 6, tweak: { sfHull: 76, sfShield: 44 } },
@@ -859,7 +862,7 @@ export const SF_FACTIONS = {
           { key: 'Clone_BTLB_Y_Wing_Squadron_Buildable', kind: 'bomber', name: 'BTL-B Y-Wing', role: 'Bomber', desc: '12 proton torpedoes and a dorsal ion turret.', bp: 0 },
           { key: 'Eta2_Actis_Squadron_Buildable', kind: 'interceptor', name: 'Eta-2 Actis', role: 'Interceptor', desc: 'Jedi interceptor: the fastest, tightest-turning craft in the fleet.', bp: ELITE_BP_COST, elite: true },
           { key: 'NTB_630_Squadron_Buildable', kind: 'bomber', name: 'NTB-630', role: 'Heavy Bomber', desc: 'Naval torpedo bomber with heavy armor and 18 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
-          { key: 'Odd_Ball_ARC170_Squad_Seven_Squadron_MP', kind: 'hero', name: 'Squad Seven', role: 'Hero', desc: "Odd Ball's ARC-170 squadron with 8 proton torpedoes.", bp: HERO_BP_COST, hero: true },
+          { key: 'Odd_Ball_ARC170_Squad_Seven_Squadron_MP', kind: 'hero', name: 'Squad Seven', role: 'Hero', desc: "Odd Ball's ARC-170 squadron with 10 proton torpedoes.", bp: HERO_BP_COST, hero: true },
           { key: 'Rhys_Dallows_Bravo_Squadron_MP', kind: 'hero', name: 'Bravo Squadron', role: 'Hero', desc: "Rhys Dallows' fast, shielded N-1 squadron.", bp: HERO_BP_COST, hero: true }
         ],
         crafts: {
@@ -1123,9 +1126,9 @@ export const SF_FACTIONS = {
         aiFighters: ['MorningStar_A_Squadron_Buildable', 'Dunelizard_Interceptor_Squadron_Buildable', 'PDF_Z95_Headhunter_Squadron_Buildable'],
         aiBombers: ['MorningStar_C_Squadron_Buildable', 'Kimogila_Squadron_Buildable'],
         roster: [
-          { key: 'MorningStar_A_Squadron_Buildable', kind: 'multirole', name: 'MorningStar-A', role: 'Fighter', desc: 'Rugged cartel fighter with paired blasters and missiles.', bp: 0 },
+          { key: 'MorningStar_A_Squadron_Buildable', kind: 'multirole', name: 'MorningStar-A', role: 'Fighter', desc: 'Rugged cartel fighter with paired blasters and 6 torpedoes.', bp: 0 },
           { key: 'Dunelizard_Interceptor_Squadron_Buildable', kind: 'interceptor', name: 'Dunelizard', role: 'Interceptor', desc: 'Light, quick interceptor for chasing down bombers.', bp: 0 },
-          { key: 'PDF_Z95_Headhunter_Squadron_Buildable', kind: 'multirole', name: 'Z-95 Headhunter', role: 'Fighter', desc: 'Shielded Headhunter with 8 concussion missiles.', bp: 0 },
+          { key: 'PDF_Z95_Headhunter_Squadron_Buildable', kind: 'multirole', name: 'Z-95 Headhunter', role: 'Fighter', desc: 'Shielded Headhunter with 6 proton torpedoes.', bp: 0 },
           { key: 'MorningStar_C_Squadron_Buildable', kind: 'bomber', name: 'MorningStar-C', role: 'Bomber', desc: 'Armored cartel bomber with a proton torpedo load.', bp: 0 },
           { key: 'Scyk_Heavy_Fighter_Squadron_Buildable', kind: 'interceptor', name: 'Scyk', role: 'Interceptor', desc: 'Fast, hard-hitting M3-A interceptor.', bp: ELITE_BP_COST, elite: true },
           { key: 'Kimogila_Squadron_Buildable', kind: 'bomber', name: 'Kimogila', role: 'Heavy Fighter', desc: 'Shielded heavy fighter with strong blasters and 10 torpedoes.', bp: ELITE_BP_COST, elite: true },
@@ -1174,7 +1177,7 @@ export const SF_FACTIONS = {
         roster: [
           { key: 'Aggressor_Assault_Fighter_Squadron_Buildable', kind: 'multirole', name: 'Aggressor', role: 'Fighter', desc: 'Heavy assault fighter with strong blasters.', bp: 0 },
           { key: 'Dunelizard_Interceptor_Squadron_Buildable', kind: 'interceptor', name: 'Dunelizard', role: 'Interceptor', desc: 'Light, quick interceptor for chasing down bombers.', bp: 0 },
-          { key: 'Z95_Squadron_Buildable', kind: 'multirole', name: 'Z-95 Headhunter', role: 'Fighter', desc: 'Shielded veteran fighter with concussion missiles.', bp: 0 },
+          { key: 'Z95_Squadron_Buildable', kind: 'multirole', name: 'Z-95 Headhunter', role: 'Fighter', desc: 'Shielded veteran fighter with 6 proton torpedoes.', bp: 0 },
           { key: 'BTLS1_Y_Wing_Squadron_Buildable', kind: 'bomber', name: 'BTL-B Y-Wing', role: 'Bomber', desc: 'Proton torpedoes and a dorsal ion turret.', bp: 0 },
           { key: 'StarViper_Squadron_Buildable', kind: 'interceptor', name: 'StarViper', role: 'Interceptor', desc: 'High agility and heavy blasters.', bp: ELITE_BP_COST, elite: true },
           { key: 'Kimogila_Squadron_Buildable', kind: 'bomber', name: 'Kimogila', role: 'Heavy Fighter', desc: 'Shielded heavy fighter with strong blasters and torpedoes.', bp: ELITE_BP_COST, elite: true },
@@ -1219,7 +1222,7 @@ export const SF_FACTIONS = {
         roster: [
           { key: 'X_Wing_Squadron_Buildable', kind: 'multirole', name: 'X-Wing', role: 'Fighter', desc: 'Balanced shields, quad blasters and proton torpedoes.', bp: 0 },
           { key: 'A_Wing_Squadron_Buildable', kind: 'interceptor', name: 'A-Wing', role: 'Interceptor', desc: 'Top speed, tight turn rate and concussion missiles.', bp: 0 },
-          { key: 'Z95_Squadron_Buildable', kind: 'multirole', name: 'Z-95 Headhunter', role: 'Fighter', desc: 'Shielded veteran fighter with concussion missiles.', bp: 0 },
+          { key: 'Z95_Squadron_Buildable', kind: 'multirole', name: 'Z-95 Headhunter', role: 'Fighter', desc: 'Shielded veteran fighter with 6 proton torpedoes.', bp: 0 },
           { key: 'Y_Wing_Squadron_Buildable', kind: 'bomber', name: 'BTL-S3 Y-Wing', role: 'Bomber', desc: 'Proton torpedoes and a dorsal ion turret.', bp: 0 },
           { key: 'E_Wing_Squadron_Buildable', kind: 'interceptor', name: 'E-Wing', role: 'Interceptor', desc: 'Fast escort fighter with heavy triple blasters.', bp: ELITE_BP_COST, elite: true },
           { key: 'B_Wing_Squadron_Buildable', kind: 'bomber', name: 'B-Wing', role: 'Heavy Bomber', desc: 'Heavy armor, heavy blasters and a big torpedo load.', bp: ELITE_BP_COST, elite: true },
@@ -1264,7 +1267,7 @@ export const SF_FACTIONS = {
         roster: [
           { key: 'TIE_Fighter_Squadron_Buildable', kind: 'multirole', name: 'TIE Fighter', role: 'Fighter', desc: 'Seven-ship wing: fast, light and numerous.', bp: 0 },
           { key: 'TIE_Interceptor_Squadron_Buildable', kind: 'interceptor', name: 'TIE Interceptor', role: 'Interceptor', desc: 'High speed and rapid quad blasters on a light hull.', bp: 0 },
-          { key: 'TIE_Sentinel_Squadron_Buildable', kind: 'multirole', name: 'TIE Sentinel', role: 'Fighter', desc: 'Shielded heavy TIE with concussion missiles.', bp: 0 },
+          { key: 'TIE_Sentinel_Squadron_Buildable', kind: 'multirole', name: 'TIE Sentinel', role: 'Fighter', desc: 'Shielded heavy TIE with 6 proton torpedoes.', bp: 0 },
           { key: 'TIE_Bomber_Squadron_Buildable', kind: 'bomber', name: 'TIE Bomber', role: 'Bomber', desc: 'Twin-pod bomber with a heavy torpedo load.', bp: 0 },
           { key: 'A9_Squadron_Buildable', kind: 'interceptor', name: 'A-9 Vigilance', role: 'Interceptor', desc: 'Very fast, light interceptor.', bp: ELITE_BP_COST, elite: true },
           { key: 'Scimitar_Squadron_Buildable', kind: 'bomber', name: 'Scimitar', role: 'Heavy Bomber', desc: 'Fast assault bomber with a heavy torpedo load.', bp: ELITE_BP_COST, elite: true },
@@ -1354,7 +1357,7 @@ export const SF_FACTIONS = {
           { key: 'TIE_gt_Squadron_Buildable', kind: 'multirole', name: 'TIE/gt', role: 'Fighter', desc: 'Ground-attack TIE with concussion missiles.', bp: 0 },
           { key: 'TIE_Bomber_Squadron_Buildable', kind: 'bomber', name: 'TIE Bomber', role: 'Bomber', desc: 'Twin-pod bomber with a heavy torpedo load.', bp: 0 },
           { key: 'V38_Assault_Fighter_Buildable', kind: 'interceptor', name: 'V38', role: 'Interceptor', desc: 'Very fast, shielded assault fighter.', bp: ELITE_BP_COST, elite: true },
-          { key: 'Starwing_Squadron_Buildable', kind: 'bomber', name: 'Xg-1 Star Wing', role: 'Heavy Bomber', desc: 'Armored assault gunboat with a heavy missile load.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Starwing_Squadron_Buildable', kind: 'bomber', name: 'Xg-1 Star Wing', role: 'Heavy Bomber', desc: 'Armored assault gunboat with 18 torpedoes.', bp: ELITE_BP_COST, elite: true },
           { key: 'Whisper_Sigma_Squadron_MP', kind: 'hero', name: 'Sigma Squadron', role: 'Hero', desc: 'Whisper\'s cloaking TIE Phantom aces.', bp: HERO_BP_COST, hero: true },
           { key: 'Imperial_Ace_Squadron_MP', kind: 'hero', name: 'Imperial Aces', role: 'Hero', desc: 'TIE X7 prototype pilots.', bp: HERO_BP_COST, hero: true }
         ],
@@ -1394,10 +1397,10 @@ export const SF_FACTIONS = {
         roster: [
           { key: 'TIE_Fighter_Squadron_Buildable', kind: 'multirole', name: 'TIE Fighter', role: 'Fighter', desc: 'Seven-ship wing: fast, light and numerous.', bp: 0 },
           { key: 'TIE_Interceptor_Squadron_Buildable', kind: 'interceptor', name: 'TIE Interceptor', role: 'Interceptor', desc: 'High speed and rapid quad blasters on a light hull.', bp: 0 },
-          { key: 'Z95_Squadron_Buildable', kind: 'multirole', name: 'Z-95 Headhunter', role: 'Fighter', desc: 'Shielded veteran fighter with concussion missiles.', bp: 0 },
+          { key: 'Z95_Squadron_Buildable', kind: 'multirole', name: 'Z-95 Headhunter', role: 'Fighter', desc: 'Shielded veteran fighter with 6 proton torpedoes.', bp: 0 },
           { key: 'TIE_Bomber_Squadron_Buildable', kind: 'bomber', name: 'TIE Bomber', role: 'Bomber', desc: 'Twin-pod bomber with a heavy torpedo load.', bp: 0 },
           { key: 'TIE_Raptor_Squadron_Buildable', kind: 'interceptor', name: 'TIE Raptor', role: 'Interceptor', desc: 'Zsinj\'s fast, light interceptor.', bp: ELITE_BP_COST, elite: true },
-          { key: 'Starwing_Squadron_Buildable', kind: 'bomber', name: 'Xg-1 Star Wing', role: 'Heavy Bomber', desc: 'Armored assault gunboat with a heavy missile load.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Starwing_Squadron_Buildable', kind: 'bomber', name: 'Xg-1 Star Wing', role: 'Heavy Bomber', desc: 'Armored assault gunboat with 18 torpedoes.', bp: ELITE_BP_COST, elite: true },
           { key: 'Tetran_Cowall_False_181st_Squadron_MP', kind: 'hero', name: 'False 181st', role: 'Hero', desc: 'Tetran Cowall\'s TIE Interceptor aces.', bp: HERO_BP_COST, hero: true },
           { key: 'Jag_127th_Squadron_MP', kind: 'hero', name: '127th Squadron', role: 'Hero', desc: 'Jag\'s ARC-170 veterans.', bp: HERO_BP_COST, hero: true }
         ],
@@ -1438,7 +1441,7 @@ export const SF_FACTIONS = {
         roster: [
           { key: 'IRDA_Squadron_Buildable', kind: 'multirole', name: 'IRD', role: 'Fighter', desc: 'The Authority\'s standard Espo fighter.', bp: 0 },
           { key: 'T_Wing_Squadron_Buildable', kind: 'interceptor', name: 'T-Wing', role: 'Interceptor', desc: 'Fast interceptor with a missile launcher.', bp: 0 },
-          { key: 'Z95_Squadron_Buildable', kind: 'multirole', name: 'Z-95 Headhunter', role: 'Fighter', desc: 'Shielded veteran fighter with concussion missiles.', bp: 0 },
+          { key: 'Z95_Squadron_Buildable', kind: 'multirole', name: 'Z-95 Headhunter', role: 'Fighter', desc: 'Shielded veteran fighter with 6 proton torpedoes.', bp: 0 },
           { key: 'BTLB_Y_Wing_Squadron_Buildable', kind: 'bomber', name: 'BTL-B Y-Wing', role: 'Bomber', desc: 'Proton torpedoes and a dorsal ion turret.', bp: 0 },
           { key: 'Mankvim_Squadron_Buildable', kind: 'interceptor', name: 'Mankvim-814', role: 'Interceptor', desc: 'Shielded light interceptor built for speed.', bp: ELITE_BP_COST, elite: true },
           { key: 'H_Wing_Squadron_Buildable', kind: 'bomber', name: 'H-Wing', role: 'Heavy Bomber', desc: 'Long-range heavy bomber with a big torpedo load.', bp: ELITE_BP_COST, elite: true },
@@ -1607,7 +1610,7 @@ export const SF_FACTIONS = {
           { key: 'U_Scurrg_S', kind: 'bomber', name: 'Scurrg H-6 Bomber', role: 'Bomber', desc: 'Heavy shielded bomber with 12 proton torpedoes and an auto-turret.', bp: 0 },
           { key: 'U_StarViper_S', kind: 'interceptor', name: 'StarViper', role: 'Interceptor', desc: 'Elite MandalMotors interceptor with shields and 6 concussion missiles.', bp: ELITE_BP_COST, elite: true },
           { key: 'U_Skipray_S', kind: 'bomber', name: 'Skipray Blastboat', role: 'Heavy Bomber', desc: 'Heavily armed blastboat with 18 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
-          { key: 'Xizor_Star_Viper', kind: 'hero', name: 'Prince Xizor (Virago)', role: 'Hero', desc: 'Custom StarViper gunship with heavy blasters and 12 missiles.', bp: HERO_BP_COST, hero: true },
+          { key: 'Xizor_Star_Viper', kind: 'hero', name: 'Prince Xizor (Virago)', role: 'Hero', desc: 'Custom StarViper gunship with heavy blasters and 8 torpedoes.', bp: HERO_BP_COST, hero: true },
           { key: 'Slave_I', kind: 'hero', name: 'Slave I', role: 'Hero', desc: 'Boba Fett\'s Firespray gunship with twin blasters and 12 missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
         ],
         crafts: {
@@ -1683,12 +1686,12 @@ export const SF_FACTIONS = {
         aiFighters: ['Sabre_Squadron', 'Broadsword_Squadron', 'Baselard_Squadron'],
         aiBombers: ['Shortsword_Squadron', 'Late_Longsword_Squadron'],
         roster: [
-          { key: 'Sabre_Squadron', kind: 'multirole', name: 'Sabre', role: 'Fighter', desc: 'Shielded space superiority fighter with a missile pod.', bp: 0 },
-          { key: 'Broadsword_Squadron', kind: 'multirole', name: 'Broadsword', role: 'Fighter', desc: 'Heavy strike fighter with twin cannons and missiles.', bp: 0 },
+          { key: 'Sabre_Squadron', kind: 'multirole', name: 'Sabre', role: 'Fighter', desc: 'Shielded space superiority fighter with 6 torpedoes.', bp: 0 },
+          { key: 'Broadsword_Squadron', kind: 'multirole', name: 'Broadsword', role: 'Fighter', desc: 'Heavy strike fighter with twin cannons and 6 torpedoes.', bp: 0 },
           { key: 'Baselard_Squadron', kind: 'interceptor', name: 'Baselard', role: 'Interceptor', desc: 'Light, fast assault fighter.', bp: 0 },
           { key: 'Shortsword_Squadron', kind: 'bomber', name: 'Shortsword', role: 'Bomber', desc: 'Long-range bomber with a heavy ordnance load.', bp: 0 },
-          { key: 'Longsword_Squadron', kind: 'interceptor', name: 'C709 Longsword', role: 'Interceptor', desc: 'Big interceptor with an autocannon and missiles.', bp: ELITE_BP_COST, elite: true },
-          { key: 'Late_Longsword_Squadron', kind: 'bomber', name: 'C712 Longsword', role: 'Heavy Bomber', desc: 'Anti-ship spaceplane with coilguns and missiles.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Longsword_Squadron', kind: 'interceptor', name: 'C709 Longsword', role: 'Interceptor', desc: 'Big interceptor with an autocannon and a linked shot.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Late_Longsword_Squadron', kind: 'bomber', name: 'C712 Longsword', role: 'Heavy Bomber', desc: 'Anti-ship spaceplane with coilguns and 18 torpedoes.', bp: ELITE_BP_COST, elite: true },
           { key: 'HR_Noble_Six_Squadron', kind: 'hero', name: 'Noble Six', role: 'Hero', desc: "Noble Six's Sabre with a wing of Sabres.", bp: HERO_BP_COST, hero: true },
           { key: 'HR_Chief_Broadsword_Squadron', kind: 'hero', name: "Master Chief's Broadsword", role: 'Hero', desc: 'John-117 in a Broadsword, with three wingmen.', bp: HERO_BP_COST, hero: true }
         ],
