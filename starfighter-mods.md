@@ -603,6 +603,9 @@ These things still come from the mod, so compare them with the base craft of the
 - **Shield recovery** (`sfShieldRegen`). An interceptor that recovers quickly wins against craft without shields, even
   when hull and shields add up to the same. Measure how much of the damage it takes it heals. The base
   game's A-wing has 0.8, but the shared `awing` profile has 4.
+- **Size** (`CRAFT_SIZE_M`). A craft is hit when a shot touches a sphere round it. The sphere's radius is the craft's
+  longest side, but at least 14 units and usually at most 26. So two craft with the same numbers aren't equal when one is
+  smaller. If one side wins with matched numbers, compare the sizes with a balanced mod's first.
 - **The turn rate**, which the AI's turning is scaled against.
 - **How the AI flies it.** `shipRoleProfile()` in `sfpilotadapter.js` picks interceptor, fighter or bomber from the
   type's name and category. FotR's Vulture flies as a fighter, though it stands in for the TIE Fighter, an
