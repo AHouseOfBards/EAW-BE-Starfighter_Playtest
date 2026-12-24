@@ -1,10 +1,10 @@
 // Craft that share a cockpit's inside but not its canopy (sfcockpitcabins.js: OWN says which). Each has a `frame`, what
 // stands between the pilot and the outside, which gives back its sill, and an `outside`, what of the craft can be seen.
 
-import { board, bubble, cage, flip, HALF, latch, lerp, limb, nose, pod, rounded, skin, slab, strip, wall } from './sfcabinparts.js';
+import { along, board, bubble, cage, flip, HALF, latch, lerp, limb, nose, pod, quilt, rounded, skin, slab, strip, wall } from './sfcabinparts.js';
 import { republic, separatist } from './sfcabinsclone.js';
 import { chiss, corporate, hutt, veteran } from './sfcabinsrim.js';
-import { paint } from './sfcockpitkit.js';
+import { bare, paint, soft } from './sfcockpitkit.js';
 
 const m = (e, p) => [e * p[0], p[1], p[2]];
 
@@ -254,5 +254,37 @@ export const ginivex = k =>
       skin(k, o, o.map(([x, , z]) => [x * 0.55, -1.0, z * 0.5]), s.hull, [0, -0.4, 0], { cell: 0.2 });
       k.both(e => limb(k, [[0.62, -0.5, -0.5], [1.0, -0.7, -1.2], [1.12, -0.86, -2.1]].map(p => m(e, p)), [0.15, 0.1, 0.02], s.hull, { seg: 12 }));
       pod(k, 0, -0.98, -2.9, [[0.02, 0], [0.06, 0.02], [0.06, 1.2], [0.13, 1.3], [0.15, 2.4]], s.gun, 14);
+    }
+  });
+
+// ---------------------------------------------------------------- Scyk
+
+// The Scyk: a round bubble like a helmet's in the middle of a flat dart, bronze round its foot.
+export const scyk = k =>
+  hutt(k, {
+    frame(k, s) {
+      const bronze = bare(0x8a6432, 0.36);
+      const sill = bubble(k, [{ x: 0.47, y: -0.145, z: -0.88, top: 0.42, lean: 0.26, p: 2 }, { x: 0.66, y: -0.09, z: -0.18, top: 0.62, lean: 0.06, p: 2 }, { x: 0.64, y: -0.05, z: 0.49, top: 0.5, p: 2 }], bronze, { n: 6, foot: { y: -0.165, z: -1.16 }, r: 0.015, sill: 0.034, arches: [[0, 0.014, bronze, 1.2], [1, 0.03, bronze, 1.3]], solid: 1, skin: s.shell });
+      k.both(e => {
+        for (const z of [-0.6, 0.1]) k.at(e * (along(sill, z)[0] - 0.02), along(sill, z)[1] + 0.012, z, 0, -e * HALF, 0, () => k.lathe([[0.028, -0.008], [0.03, 0.006], [0.02, 0.014], [0, 0.018]], bare(0xb58a48, 0.24), { seg: 20, sharp: 0.3 }));
+        // hoops over the shell behind the glass, a boss where each meets the rail
+        for (const z of [0.16, 0.44]) {
+          const w = 0.655 - (z + 0.18) * 0.03,
+            h = 0.67 - (z + 0.18) * 0.18;
+          limb(k, [0, 0.3, 0.62, 0.95, 1.25, 1.52].map(a => [e * w * Math.cos(a) * 0.985, -0.055 + h * Math.sin(a) * 0.975, z]), [0.024, 0.017, 0.015, 0.015, 0.017, 0.02], bronze, { seg: 10, steps: 5, flat: 0.8 });
+        }
+        quilt(k, s, flip(e, [[0.68, -0.29, -0.1], [0.665, -0.29, 0.47], [0.632, -0.09, 0.47], [0.65, -0.12, -0.1]]), 5, 2, { gap: -0.004, m: soft(0x3a1a28, 0.7), stud: bare(0xb58a48, 0.24), d: 0.03, puff: 0.7 });
+      });
+      return sill;
+    },
+    outside(k, s) {
+      const f = [[-0.68, -0.13, 1.4], [-0.7, -0.14, -0.18], [-0.5, -0.19, -0.94], [-0.3, -0.21, -1.17], [0.3, -0.21, -1.17], [0.5, -0.19, -0.94], [0.7, -0.14, -0.18], [0.68, -0.13, 1.4]],
+        o = [[-4.6, -0.8, 1.6], [-2.4, -0.7, -0.2], [-1.0, -0.62, -1.5], [-0.4, -0.62, -1.9], [0.4, -0.62, -1.9], [1.0, -0.62, -1.5], [2.4, -0.7, -0.2], [4.6, -0.8, 1.6]];
+      skin(k, f, o, s.hull, [0, -4, 0], { cell: 0.28 });
+      k.both(e => {
+        // the two long points of the dart, one each side
+        slab(k, [[e * 1.0, -1.4], [e * 1.5, -5.4], [e * 1.7, -5.4], [e * 2.7, -0.2], [e * 2.4, 0.4]], -0.74, 0.14, s.hull);
+        slab(k, [[e * 1.5, -2.2], [e * 1.64, -3.6], [e * 1.86, -3.6], [e * 2.06, -2.2]], -0.735, 0.142, s.mark);
+      });
     }
   });
