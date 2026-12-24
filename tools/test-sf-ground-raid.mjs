@@ -41,6 +41,7 @@ const { RAID, layRaid, tendBase } = await import('../public/js/game/sflandraid.j
 const { landStep } = await import('../public/js/game/sflandhit.js');
 const { coverHit } = await import('../public/js/game/sfordnance.js');
 const { pictureOf, leafOf, barkOf, detailOf, DETAILS } = await import('../public/js/game/sflandtexwork.js');
+const { forWork } = await import('../public/js/game/sflandtex.js');
 const { encodeDXT } = await import('../public/js/ddsmips.js');
 const { decodeDXT } = await import('../public/js/ddsdecode.js');
 const { GUN, tipOf } = await import('../public/js/game/sflandguns.js');
@@ -63,6 +64,19 @@ assert.equal(MAPS.length, 6, 'every map of the base game');
     made.forEach((d, k) => assert.equal(d.length, Math.max(1, (size >> k) >> 2) ** 2 * 16));
     for (const k of [0, n]) decodeDXT(made[k], Math.max(4, size >> k), Math.max(4, size >> k), 5).slice(0, 3).forEach((v, c) => assert.ok(Math.abs(v - rgba[c]) < 9, 'in its own colour'));
     mean.forEach((v, c) => assert.ok(Math.abs(v - rgba[c]) < 9));
+  }
+  // DXT3, with its smaller copies or without, and under the size wanted
+  const three = w => {
+    const d = encodeDXT(rgba.subarray(0, w * w * 4), w, w, 5);
+    for (let i = 0; i < d.length; i += 16) d.fill(255, i, i + 8);
+    return { data: d, width: w, height: w };
+  };
+  for (const sizes of [[1024, 512, 256], [1024], [512, 256], [256, 128]]) {
+    const file = forWork({ compressed: true, format: THREE.RGBA_S3TC_DXT3_Format, width: sizes[0], height: sizes[0], mipmaps: sizes.map(three) });
+    assert.equal(file?.kind, 3, 'read as DXT3');
+    const { mips: got } = pictureOf({ ...file, size: 512 });
+    assert.equal(got.length, 10, `DXT3 at ${sizes}`);
+    decodeDXT(got[0], 512, 512, 5).slice(0, 3).forEach((v, c) => assert.ok(Math.abs(v - rgba[c]) < 9, 'in its own colour'));
   }
 }
 
