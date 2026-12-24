@@ -6,7 +6,7 @@
 
 import { broadsword } from './sfcabinshalo.js';
 import { tieFighter } from './sfcabinsimperial.js';
-import { xwing } from './sfcabinsrebel.js';
+import { xwing, ywing } from './sfcabinsrebel.js';
 
 // `bare`: the metal its paint wears down to, `worn`: how far it has (0: in service, 0.05: old, below 0: well kept). `glow`: the light its screens cast (where from, how fast it fades, its color),
 // twice. `mfd`: its screens' own colors (CockpitView.drawMfdScreens). `turn`: how far its stick and levers go.
@@ -23,6 +23,18 @@ export const CABINS = {
     ],
     foils: 0.33,
     build: xwing
+  },
+  rebel_ywing: {
+    seed: 12,
+    mid: [0, 0.05, -0.12],
+    far: 0.62,
+    bare: [0.44, 0.43, 0.4],
+    worn: 0.06,
+    glow: [
+      [[0, -0.16, -0.46, 60], [0.12, 0.08, 0.03]],
+      [[0, -0.27, -0.3, 30], [0.03, 0.028, 0.022]]
+    ],
+    build: ywing
   },
   tie_standard: {
     seed: 77,
