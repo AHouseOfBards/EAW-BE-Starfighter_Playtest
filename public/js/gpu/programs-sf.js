@@ -448,7 +448,7 @@ fn sunlit(wp: vec3f) -> f32 {
   if (v.vUp < 0.09 + 0.2 * blade) { discard; }
   var own = t.rgb * D.bright * min(dot(v.vGround.rgb, vec3f(0.299, 0.587, 0.114)), 0.4);
   own /= max(1.0, max(own.r, max(own.g, own.b)) / 0.62);
-  var c = mix(v.vGround.rgb, own, (0.3 + 0.55 * v.vUp) * (1.0 - 0.7 * smoothstep(400.0, 2400.0, far))) * mix(0.92 - 0.34 * smoothstep(0.0, 0.22, v.vUp) + 0.54 * v.vUp, 0.76 + 0.2 * v.vUp, smoothstep(300.0, 2000.0, far)) * (1.0 + close * (line * 0.5 - 0.32 + 0.25 * smoothstep(0.55, 1.0, a)));
+  var c = mix(v.vGround.rgb, own, (0.3 + 0.55 * v.vUp) * (1.0 - 0.92 * smoothstep(250.0, 1500.0, far))) * mix(0.92 - 0.34 * smoothstep(0.0, 0.22, v.vUp) + 0.54 * v.vUp, 0.76 + 0.2 * v.vUp, smoothstep(300.0, 2000.0, far)) * (1.0 + close * (line * 0.5 - 0.32 + 0.25 * smoothstep(0.55, 1.0, a)));
   let open = sunlit(v.vWorld) * 2.0 - 1.0;
   c *= ((P.ambient + P.fillColor * max(P.fillDir.z, 0.0)) * mix(0.8, 1.0, open) + P.sunColor * max(P.sunDir.z, 0.0) * open) * v.vGround.a;
   let top = max(c.r, max(c.g, c.b)); let much = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);

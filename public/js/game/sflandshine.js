@@ -11,7 +11,7 @@ import { dotsOf } from './sflandsky.js';
 // The lightest part of a picture is lit to `lit` at most; the highlight goes on to `most`, or adds `least` where there is no
 // room left.
 const LIT = 1,
-  MOST = 1.06,
+  MOST = 1.03,
   LEAST = 0.06;
 const facts = new Map(),
   first = new WeakMap(), // (a uniform: its value in the model)

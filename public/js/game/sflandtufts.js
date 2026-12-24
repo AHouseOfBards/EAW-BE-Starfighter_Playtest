@@ -207,7 +207,7 @@ const FRAG = `
     vec3 own = t.rgb * bright * min(dot(vGround.rgb, vec3(0.299, 0.587, 0.114)), 0.4);
     // (white petals no brighter than the rest of the day)
     own /= max(1.0, max(own.r, max(own.g, own.b)) / 0.62);
-    vec3 c = mix(vGround.rgb, own, (0.3 + 0.55 * vUp) * (1.0 - 0.7 * smoothstep(400.0, 2400.0, far))) * mix(0.92 - 0.34 * smoothstep(0.0, 0.22, vUp) + 0.54 * vUp, 0.76 + 0.2 * vUp, smoothstep(300.0, 2000.0, far)) * (1.0 + close * (line * 0.5 - 0.32 + 0.25 * smoothstep(0.55, 1.0, a)));
+    vec3 c = mix(vGround.rgb, own, (0.3 + 0.55 * vUp) * (1.0 - 0.92 * smoothstep(250.0, 1500.0, far))) * mix(0.92 - 0.34 * smoothstep(0.0, 0.22, vUp) + 0.54 * vUp, 0.76 + 0.2 * vUp, smoothstep(300.0, 2000.0, far)) * (1.0 + close * (line * 0.5 - 0.32 + 0.25 * smoothstep(0.55, 1.0, a)));
     float open = sunlit(vWorld) * 2.0 - 1.0;
     c *= ((ambient + fillColor * max(fillDir.z, 0.0)) * mix(0.8, 1.0, open) + sunColor * max(sunDir.z, 0.0) * open) * vGround.a;
     // (nor ever one loud green, as sflandplant.js: by night it looked lit)

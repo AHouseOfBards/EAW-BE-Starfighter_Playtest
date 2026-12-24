@@ -88,7 +88,7 @@ export function footShade(land) {
         const x = (lo[0] + hi[0]) / 2,
           y = (lo[1] + hi[1]) / 2,
           tall = (hi[2] - lo[2]) * l;
-        dim(m[12] + m[0] * x + m[4] * y, m[13] + m[1] * x + m[5] * y, ((hi[0] - lo[0]) / 2) * l * 0.85, ((hi[1] - lo[1]) / 2) * w * 0.85, m[0] / l, m[1] / l, Math.max(4, Math.min(30, 3 + tall * 0.3)), stones.length > 1 ? 0.3 : 0.42);
+        dim(m[12] + m[0] * x + m[4] * y, m[13] + m[1] * x + m[5] * y, ((hi[0] - lo[0]) / 2) * l * 0.85, ((hi[1] - lo[1]) / 2) * w * 0.85, m[0] / l, m[1] / l, Math.max(4, Math.min(30, 3 + tall * 0.3)), (stones.length > 1 ? 0.3 : 0.42) * Math.min(1, 0.35 + tall / 30));
       }
     }
   }
