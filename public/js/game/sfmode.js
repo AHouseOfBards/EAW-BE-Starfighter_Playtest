@@ -49,12 +49,13 @@ export * from './sfstats.js';
 export const FA_MATCH_TIME = 720;
 export const FA_LAST_FIGHT = 240;
 // The last fight: what a side's Flagship has lost of its hull as it comes in, for each of its frigates destroyed; how
-// often a bomber strike jumps in, one side's after the other's, and how long one lasts (seconds); and how hard the ships
-// hit each other.
+// often bomber strikes jump in, both sides' at once, and how long they last (seconds); how much of its damage a strike
+// does then (about three of them destroy a Flagship); and how hard the ships hit each other.
 export const FA_FRIGATE_TOLL = 0.1;
 const LAST_STRIKE_FIRST = 12,
-  LAST_STRIKE_EVERY = 38,
-  LAST_STRIKE_TIME = 60,
+  LAST_STRIKE_EVERY = 62,
+  LAST_STRIKE_TIME = 58,
+  LAST_STRIKE_HIT = 0.2,
   LAST_SHIP_FIRE = 0.35;
 export const BF2_MATCH_TIME = 1200; // a Fleet Battle's clock: tickets normally end it long before
 
@@ -695,8 +696,12 @@ export class StarfighterMode {
     // A strike's bombers' torpedoes and missiles hit ships harder (the Protect/Intercept objective), weighted so each
     // faction's strike lands about as hard (sfstats.js strikeWeight); their guns hit as any craft's do. A Deep
     // Strike strike's torpedoes do set shares of their objective instead (sfdeepstrike.js strikeHit).
+<<<<<<< HEAD
     if (R.strikeVsShips && !target.isFighter && from.sfEventBomber && ORDNANCE.test(opts.proj?.name || '')) k *= R.strikeVsShips * (from.sfStrikeWeight || 1);
     if (R.strikeVsShips && !target.isFighter && from.sfEventBomber) k *= livingHitLimit(target, from, opts.proj, opts.damageType, amount * k);
+=======
+    if (R.strikeVsShips && !target.isFighter && from.sfEventBomber && ORDNANCE.test(opts.proj?.name || '')) k *= R.strikeVsShips * (from.sfStrikeWeight || 1) * (this.phase === 'last_fight' ? LAST_STRIKE_HIT : 1);
+>>>>>>> work/sf-flash-clock
     // Deep Strike: the bomber strikes do the real damage to the target and its cruisers, pilots' guns much less, and
     // their guns go a little easier on fighters.
     if (R.hitScale && (!target.isFighter !== !from.isFighter || target.sfLoad !== undefined)) k *= R.hitScale(this, target, from, amount, opts);
@@ -913,15 +918,10 @@ export class StarfighterMode {
 
   // Flash Action's clock is up: whichever Flagships are not here yet come in, each short of some of its hull for the
   // frigates its side has lost, the ships close in, and the first Flagship destroyed loses the battle. Neither side has
-  // the offense now, and both get bomber strikes; the side that is behind gets the first.
+  // the offense now, and both sides' bomber strikes come at the same time.
   beginLastFight() {
-    const [a, b] = this.teams.map(t => this.teamState.get(t.id)),
-      behind = this.otherTeam(this.flashTimeLead(a, b).st);
-    for (const st of [a, b]) {
-      if (this.strikeOf(st)) this.withdrawStrike(st.aiBombers.flatMap(sq => (!sq || sq.dead ? [] : sq.isSquad ? [...sq.fighters] : [sq])));
-      st.aiBombers = [];
-    }
-    this.activeEvent = this.strikeLate = null;
+    const [a, b] = this.teams.map(t => this.teamState.get(t.id));
+    this.endStrikes();
     const comes = [a, b].filter(st => st.tier < 3),
       places = comes.map(st => this.lastFightX(st));
     for (const st of comes) {
@@ -931,7 +931,6 @@ export class StarfighterMode {
     }
     this.phase = 'last_fight';
     this.attackerTeamIdx = -1;
-    this.lastStrike = behind.index;
     this.phaseTimer = this.morale = 0;
     this.eventTimer = LAST_STRIKE_FIRST;
     this.world.onEvent('sfPhaseBanner', {
@@ -1083,6 +1082,15 @@ export class StarfighterMode {
     return score(1) > score(0) ? 1 : 0;
   }
 
+  // Both sides' bomber strikes end: what is left of them jumps out.
+  endStrikes() {
+    for (const st of this.teamState.values()) {
+      if (this.strikeOf(st)) this.withdrawStrike(st.aiBombers.flatMap(sq => (!sq || sq.dead ? [] : sq.isSquad ? [...sq.fighters] : [sq])));
+      st.aiBombers = [];
+    }
+    this.activeEvent = this.strikeLate = null;
+  }
+
   // Whether side `st` has a bomber strike out, in its time or past it.
   strikeOf(st) {
     return (this.activeEvent?.kind === 'bomber_raid' && this.activeEvent.attackerTeamId === st.team.id) || this.strikeLate?.attackerTeamId === st.team.id;
@@ -1206,13 +1214,25 @@ export class StarfighterMode {
   updateLastFight(dt) {
     this.eventTimer -= dt;
     if (this.eventTimer > 0) return;
-    // (one at a time)
-    if (this.activeEvent) return void (this.eventTimer = 1);
     this.eventTimer = LAST_STRIKE_EVERY;
-    const st = this.teamState.get(this.teams[this.lastStrike].id);
-    this.lastStrike = 1 - this.lastStrike;
-    this.triggerBomberStrikeEvent(st);
-    if (this.activeEvent) this.activeEvent.expiresAt = this.time + LAST_STRIKE_TIME;
+    this.endStrikes();
+    // (at the same moment, so neither side's Flagship is hit first: the one strike is kept as a late one is)
+    const [a, b] = this.teams.map(t => this.teamState.get(t.id));
+    this.triggerBomberStrikeEvent(a, true);
+    const first = this.activeEvent;
+    this.activeEvent = null;
+    this.triggerBomberStrikeEvent(b, true);
+    this.activeEvent ? (this.strikeLate = first) : (this.activeEvent = first);
+    if (!this.activeEvent) return;
+    this.activeEvent.expiresAt = this.time + LAST_STRIKE_TIME;
+    this.world.onEvent('sfPhaseBanner', {
+      kind: 'bomber_raid',
+      attackerTeamId: a.team.id,
+      atkTitle: 'BOMBER STRIKES ON BOTH SIDES',
+      atkSubtitle: 'PROTECT OUR BOMBERS · STOP THEIRS',
+      defTitle: 'BOMBER STRIKES ON BOTH SIDES',
+      defSubtitle: 'PROTECT OUR BOMBERS · STOP THEIRS'
+    });
   }
 
   // Puts each person's name on the craft they fly (sfFlier), for their teammates' HUDs (sfhud.js), and takes it off a
@@ -1458,6 +1478,7 @@ export class StarfighterMode {
       const isFriendlyStrike = strike.attackerTeamId === mySt?.team?.id;
       if (strike === this.strikeLate || strike.kind === 'bomber_raid') {
         activeEventLabel = isFriendlyStrike ? 'PROTECT FRIENDLY BOMBERS' : 'INTERCEPT ENEMY BOMBERS';
+        if (this.phase === 'last_fight' && this.strikeLate && this.activeEvent) activeEventLabel = 'PROTECT OUR BOMBERS · STOP THEIRS';
       }
       for (const u of strike.units) {
         if (arrived(u))
