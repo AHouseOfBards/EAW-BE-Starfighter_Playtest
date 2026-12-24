@@ -425,7 +425,7 @@ export async function layLandView(renderer, world) {
   if (water) root.add(water);
   const dress = new LandDress(renderer, world, land, root);
   await dress.ready();
-  root.add(await layFloors(land), shadeThings(land, land.city ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y)));
+  root.add(await layFloors(land, { material, slot }), shadeThings(land, land.city ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y)));
   // (`tile`: a map with many kinds of things, a few of each about, draws them in larger pieces)
   const props = await propsOf(land, land.things.list, land.opts.tile || 1600);
   root.add(props);

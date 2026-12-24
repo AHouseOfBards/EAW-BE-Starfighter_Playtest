@@ -56,7 +56,7 @@ const REBELS = [
 // how deep a stage's stand in the ground, where they bring a floor of their own that would end in a hard edge. `shield`: its colour,
 // where not its shield generator's. `floor`: what its buildings stand on where not on poured concrete: smooth curved plates
 // of the metal `color`, with a line of `light` round their edge; `none`: stages whose buildings have a foot of their own and
-// stand on the bare ground (sflandfloor.js). `parked`: what stands in rows about the base instead of sandbags and crates.
+// stand on the bare ground; `all`: its guns and vehicles have one too, and those on concrete the map has (sflandfloor.js). `parked`: what stands in rows about the base instead of sandbags and crates.
 // `power`: false where its buildings and guns have none for a hit to drain. Halo's plasma takes a target's power before its
 // hull, and would do nothing else to them for minutes; other games' ion guns drain it as they always have.
 // `skins`: pictures its vehicles wear instead of their own in a raid (sflandskin.js).
@@ -66,6 +66,7 @@ const OWN = {
   // plain reactor.
   UNSC: {
     power: false,
+    floor: { all: true },
     parts: ['UNSC_SCORPION_SUNDEVIL', 'SF_UNSC_Reactor', 'SF_UNSC_Command', ['SF_UNSC_Barracks', 'SF_UNSC_Foundry', 'SF_UNSC_Mammoth', 'UNSC_PELICAN']],
     made: {
       SF_UNSC_Reactor: ['Power_Generator_R', { Land_Model_Name: 'W_GENERIC_GENERATOR.ALO', Scale_Factor: 2, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }],
@@ -100,7 +101,7 @@ const OWN = {
     parked: ['SF_COVN_Ghost'],
     wide: { 2: 0 },
     shield: [0.66, 0.36, 1],
-    floor: { color: [0.25, 0.215, 0.32], light: [0.34, 0.2, 0.8], none: [2] },
+    floor: { color: [0.25, 0.215, 0.32], light: [0.34, 0.2, 0.8], all: true },
     gun: { SFXEvent_Fire: 'Unit_COVN_AA_TYRANT_38' },
     shot: 'SF_COVN_AA_Plasma',
     fields: { SPMAT_Walker: 'Proj_Covie_Fighter_Plasma_Cannon', COVN_AA_WRAITH: 'Proj_Covie_Fighter_Plasma_Cannon', AT_AA_Walker: 'Proj_Covie_Plasma_Beam_Platform' },
