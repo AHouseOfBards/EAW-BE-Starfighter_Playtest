@@ -526,7 +526,7 @@ for (const name of ['decals', 'coloredDecals']) {
   families.unshift({
     ...f,
     name: name + 'Hazed',
-    match: m => !!m.userData?.sfHazed && f.match(m),
+    match: m => !!m.userData?.hazed && f.match(m),
     key: (m, instanced) => f.key(m, instanced) + '|hazed',
     code: (m, instanced) =>
       f.code(m, instanced).replace('o.vLook = i.look;', `o.vLook = i.look; let hz = select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, (D.model * im0Of(i) * vec4f(i.position, 1.0)).xyz)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0); o.vLook.x *= hz * hz;`)

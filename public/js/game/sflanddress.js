@@ -30,7 +30,7 @@ const _m = new THREE.Matrix4(),
 
 // The land game's marks have no haze of their own: ours fade as the air between thickens (its twin: gpu/programs-sf.js).
 function hazed(m) {
-  m.userData.sfHazed = true;
+  m.userData.hazed = true;
   m.uniforms.fogRange = lighting.fogRange;
   m.vertexShader = m.vertexShader
     .replace('void main() {', 'uniform vec2 fogRange;\n  void main() {')
