@@ -671,8 +671,8 @@ export function placesOf(land, busy, army, wall) {
     if (P.room(x, y) < 30 || out.some(o => Math.hypot(o.x - x, o.y - y) < (o.kind === 'wreck' ? 700 : 24)) || !add('wreck', 0, x, y, 360 * pick(k, 3, 400), 12)) continue;
     n++;
   }
-  // (no goods in a flower bed: some beds are laid after them)
-  const beds = out.filter(o => /^(bed|lawn|hedge|plinth)$/.test(o.kind)).map(o => {
+  // (no goods in a flower bed or a low wall: some are laid after them)
+  const beds = out.filter(o => /^(bed|lawn|hedge|plinth|rail)$/.test(o.kind)).map(o => {
     const [l, w] = KINDS[o.kind].size.map(v => (v * (o.k || 1)) / 2 + 5),
       along = Math.abs(o.turn) % 180 === 90;
     return [o.x, o.y, along ? l : w, along ? w : l];
