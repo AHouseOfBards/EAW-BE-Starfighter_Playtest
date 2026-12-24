@@ -306,9 +306,13 @@ const LOOK = {
       const spots = [];
       for (const m of guns) if (spots.length < 2 && !spots.some(q => Math.abs(q.x - m.x) + Math.abs(Math.abs(q.y) - Math.abs(m.y)) + Math.abs(Math.abs(q.z) - Math.abs(m.z)) < b.r * 0.3)) spots.push(m);
       const beat = 0.85 + 0.15 * sin(t * 23);
-      for (const m of spots) G.light.skin(s.u, c, 1.5 * hot * beat, SKIN.heat, t, { lamp: [m.x / b.half, Math.abs(m.y) / b.half, Math.abs(m.z) / b.half, 0.62] });
+      for (const m of spots) G.light.skin(s.u, c, mix(0.7, 1.5, near) * hot * beat, SKIN.heat, t, { lamp: [m.x / b.half, Math.abs(m.y) / b.half, Math.abs(m.z) / b.half, mix(0.36, 0.62, near)] });
       // (each shot it fires flares at its gun)
       s.shot ||= new Set();
+        // (guns out on long wings heat those; close in on a small hull, the same heat would hide all of it in white)
+        out = guns.reduce((v, m) => v + len(m.y, m.z, 0), 0) / guns.length / b.half,
+        near = clamp((out - 0.12) / 0.5),
+        R = b.r * mix(0.5, 1, near),
       s.flash ||= [];
       if (left > 0)
         for (const p of G.world.projectiles)
@@ -321,9 +325,9 @@ const LOOK = {
       for (const f of s.flash) {
         const k = 1 - (G.now - f.t) / 0.1,
           p = b.at(f.m.x + b.r * 0.15, f.m.y, f.m.z);
-        flare(p, b.r * (0.5 + 0.5 * k), FIRE, own(b, 1, 0.8) * k, 0.5);
+        flare(p, R * (0.5 + 0.5 * k), FIRE, own(b, 1, 0.8) * k, 0.5);
         spark(along(p, b.f, b.r * 0.35), b.f, b.r * 0.4, 0.4, FIRE, k);
-        heroLamp(p, b.r * 5, FIRE, 1.4 * k);
+        heroLamp(p, R * 5, FIRE, mix(0.4, 1.4, near) * k);
       }
       guns.forEach((m, i) => {
         const p = b.at(m.x, m.y, m.z),
@@ -351,7 +355,7 @@ const LOOK = {
           spark(e, b.f, b.r * 0.1 * (1 - q), b.r * 0.018, [1, 0.5, 0.15], 1.2 * hot * (1 - q));
         }
       });
-      if (guns.length) heroLamp(b.at(guns[0].x, 0, b.r * 0.3), b.r * 4, [1, 0.3, 0.08], 0.7 * hot);
+      if (guns.length) heroLamp(b.at(guns[0].x, 0, b.r * 0.3), b.r * 4, [1, 0.3, 0.08], mix(0.2, 0.7, near) * hot);
       if (left < 0)
         guns.forEach((m, i) => {
           for (let k = 0; k < 4; k++) puff(b.at(m.x - b.r * (0.2 + k * 0.4), m.y, m.z + b.r * 0.08 * k), b.r * (0.06 + 0.05 * k), [0.42, 0.4, 0.38], 0.3 * hot * (1 - k / 4), i * 4 + k, 0.9);
