@@ -55,7 +55,7 @@ export const FA_FRIGATE_TOLL = 0.1;
 const LAST_STRIKE_FIRST = 12,
   LAST_STRIKE_EVERY = 62,
   LAST_STRIKE_TIME = 58,
-  LAST_STRIKE_HIT = 0.45,
+  LAST_STRIKE_HIT = 0.2,
   LAST_SHIP_FIRE = 0.35;
 export const BF2_MATCH_TIME = 1200; // a Fleet Battle's clock: tickets normally end it long before
 
