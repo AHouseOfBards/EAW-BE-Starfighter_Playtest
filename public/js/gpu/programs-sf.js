@@ -436,8 +436,9 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vN: vec3f, @location(1
     c = mix(v.vTint.rgb, hot, 0.25 * a2.b) * a;
   } else if (m < 3.5) {
     if (s < 0.0) { discard; }
-    let lit = 0.18 + 0.75 * max(0.0, dot(n, normalize(vec3f(0.4, -0.3, 0.85)))) + 0.5 * rim; let eye = smoothstep(0.86, 0.95, dot(p, v.vHit.xyz)) * v.vHit.w;
-    c = v.vTint.rgb * lit * (0.75 + 0.4 * a2.r) + vec3f(1.0, 0.16, 0.08) * eye * 1.4; hide = 1.0;
+    let lit = 0.18 + 0.75 * max(0.0, dot(n, normalize(vec3f(0.4, -0.3, 0.85)))) + 0.5 * rim; let to = dot(p, v.vHit.xyz); let eye = smoothstep(0.92, 0.96, to) * v.vHit.w;
+    let plate = 1.0 - v.vHit.w * max(0.65 * exp(-abs(p.z) * 26.0), max(0.65 * exp(-abs(abs(p.x) - 0.5) * 30.0), 0.8 * smoothstep(0.82, 0.86, to)));
+    c = v.vTint.rgb * lit * plate * (0.75 + 0.4 * a2.r) + vec3f(1.0, 0.16, 0.08) * eye * 1.4; hide = 1.0;
   } else {
     let x = max(0.0, p.x); a = x * x * (f * f * 0.9 + 0.12) * (0.2 + 1.5 * a1.g * a1.g * a2.r + 0.5 * a2.g * a2.g);
     c = mix(v.vTint.rgb, hot, clamp(a, 0.0, 1.0)) * a;

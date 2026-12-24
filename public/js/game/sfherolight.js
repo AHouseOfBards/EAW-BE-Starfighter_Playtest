@@ -175,7 +175,9 @@ const BALL_FRAG = `uniform sampler2D grain; varying vec3 vN; varying vec3 vP; va
       a = (f * f * 2.0 + 0.05) * smoothstep(0.3, 0.75, a1.r) * (0.35 + 1.1 * smoothstep(0.35, 0.85, a2.b)) * (0.3 + 0.7 * torn);
       c = mix(vTint.rgb, hot, 0.25 * a2.b) * a;
     } else if (m < 3.5) {
-      float lit = 0.18 + 0.75 * max(0.0, dot(n, normalize(vec3(0.4, -0.3, 0.85)))) + 0.5 * rim, eye = smoothstep(0.86, 0.95, dot(p, vHit.xyz)) * vHit.w;
+      float lit = 0.18 + 0.75 * max(0.0, dot(n, normalize(vec3(0.4, -0.3, 0.85)))) + 0.5 * rim, to = dot(p, vHit.xyz), eye = smoothstep(0.92, 0.96, to) * vHit.w;
+      // (a droid's: plates with seams between them, and a dark socket round its eye)
+      lit *= 1.0 - vHit.w * max(0.65 * exp(-abs(p.z) * 26.0), max(0.65 * exp(-abs(abs(p.x) - 0.5) * 30.0), 0.8 * smoothstep(0.82, 0.86, to)));
       c = vTint.rgb * lit * (0.75 + 0.4 * a2.r) + vec3(1.0, 0.16, 0.08) * eye * 1.4; hide = 1.0; if (s < 0.0) discard;
     } else {
       float x = max(0.0, p.x); a = x * x * (f * f * 0.9 + 0.12) * (0.2 + 1.5 * pow(a1.g, 2.0) * a2.r + 0.5 * a2.g * a2.g);
@@ -204,7 +206,7 @@ function walk(P, N, half, seed) {
     d = [rnd(2) - 0.5, rnd(3) - 0.5, rnd(4) - 0.5];
   let i = Math.floor(rnd(5) * (P.length / 3)) * 3;
   for (let k = 0; k < 12; k++) {
-    out.push([0, 1, 2].map(j => P[i + j] - N[i + j] * half * 0.055));
+    out.push([...[0, 1, 2].map(j => P[i + j] - N[i + j] * half * 0.055), N[i], N[i + 1], N[i + 2]]);
     const l = Math.hypot(...d) || 1,
       to = [0, 1, 2].map(j => P[i + j] + (d[j] / l + (rnd(9 + k * 3 + j) - 0.5) * 1.1) * step);
     let best = i,
@@ -629,6 +631,24 @@ export class HeroLight {
   // A way along the hull of u for an arc to take, one of a few kept for each craft's skin (by `seed`): points close on it, one
   // step apart. Null while there is no skin to go by.
   arcOn(u, seed) {
+    const way = this.wayOn(u, seed),
+      m = u.obj?.matrixWorld.elements;
+    return way && way.map(p => ({ x: m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], y: m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], z: m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14] }));
+  }
+  // The place `k` (0 to 1) along such a way: { x, y, z, n: which way the hull faces there }, or null.
+  standOn(u, seed, k) {
+    const way = this.wayOn(u, seed);
+    if (!way) return null;
+    const at = Math.min(0.9999, Math.max(0, k)) * (way.length - 1),
+      a = way[Math.floor(at)],
+      b = way[Math.floor(at) + 1],
+      p = a.map((v, i) => v + (b[i] - v) * (at % 1)),
+      m = u.obj.matrixWorld.elements,
+      turned = [0, 1, 2].map(i => m[i] * p[3] + m[i + 4] * p[4] + m[i + 8] * p[5]),
+      l = Math.hypot(...turned) || 1;
+    return { x: m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], y: m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], z: m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14], n: { x: turned[0] / l, y: turned[1] / l, z: turned[2] / l } };
+  }
+  wayOn(u, seed) {
     const g = this.worn.get(u.id)?.g;
     if (!g || !u.obj) return null;
     let kept = this.ways.get(g);
@@ -637,10 +657,8 @@ export class HeroLight {
       const { min, max } = g.boundingBox;
       this.ways.set(g, (kept = { half: Math.max(max.x - min.x, max.y - min.y, max.z - min.z) / 2.17, all: [] }));
     }
-    const i = seed % 24,
-      way = (kept.all[i] ||= walk(g.attributes.position.array, g.attributes.normal.array, kept.half, i)),
-      m = u.obj.matrixWorld.elements;
-    return way.map(p => ({ x: m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], y: m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], z: m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14] }));
+    const i = seed % 24;
+    return (kept.all[i] ||= walk(g.attributes.position.array, g.attributes.normal.array, kept.half, i));
   }
   // Its hull's parts put where the craft is now, once a frame however many lights it wears.
   place(u, L) {

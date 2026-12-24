@@ -998,31 +998,38 @@ const LOOK = {
         flare(q, q.r * 2.5, [0.5, 1, 0.5], own(q, 0.8, 0.4) * (1 - t / 0.5) ** 2, 0.4);
         for (let i = 0; i < 6; i++) puff(along(q, way(i, 3), q.r * 1.3 * ease(t / 0.5)), q.r * (0.25 + 0.3 * t), [0.4, 0.44, 0.4], 0.6 * (1 - t / 0.5), i, 0.9);
       }
-      const size = Math.max(q.r * 0.12, Math.min(q.r * 0.2, off(q) * 0.0035)); // (still there to see from a few hundred units off)
+      G.light.ahead(v);
+      const size = Math.max(q.r * 0.06, Math.min(q.r * 0.15, off(q) * 0.0028)); // (still there to see from a few hundred units off)
       for (let i = 0; i < 5; i++) {
-        // each crawls over the hull, stops, and cuts: a black ball on thin legs with a red eye, and sparks from its saw
+        // each crawls over the hull, stops, and cuts: a small round droid on thin legs with a red eye, and sparks from its saw
         const go = t * 0.5 + n1(i, 1) * 9,
           x = sin(go * 1.1 + i) * 0.62,
           a = n1(i, 2) * TAU + sin(go * 0.8 + i * 2) * 0.9,
           out = 0.32 + 0.14 * n1(i, 4) + gone * 4,
-          p = q.at(q.L * (x - gone * 3), cos(a) * q.r * out * 0.62, sin(a) * q.r * out * 0.45 + size * 0.5),
+          // (on the hull itself, whatever its shape)
+          on = G.light.standOn(v, i * 5 + 2, 0.5 + 0.5 * sin(go * 0.7 + i)),
+          n = on ? on.n : q.u1,
+          p = on ? along(along(on, n, size * 1.05 + gone * q.r * 2.5), q.f, -gone * q.L * 3) : q.at(q.L * (x - gone * 3), cos(a) * q.r * out * 0.62, sin(a) * q.r * out * 0.45 + size * 0.5),
           cut = sin(go * 3 + i) > -0.35,
           e = q.turn(cos(go * 2 + i), sin(go * 2 + i) * 0.7, 0.5),
           l = len(e.x, e.y, e.z);
-        round(p, size, [0.17, 0.18, 0.2], 1 - gone, BALL.solid, t + i, 1, 0, [e.x / l, e.y / l, e.z / l, 1]);
-        glow(along(p, { x: e.x / l, y: e.y / l, z: e.z / l }, size), Math.max(size * 1.4, off(p) * 0.004), [1, 0.1, 0.06], 0.8 * (1 - gone));
+        round(p, size, [0.95, 0.88, 0.78], 1 - gone, BALL.solid, t + i, 1, 0, [e.x / l, e.y / l, e.z / l, 1]);
+        glow(along(p, { x: e.x / l, y: e.y / l, z: e.z / l }, size), Math.max(size * 1.1, off(p) * 0.0025), [1, 0.1, 0.06], 0.7 * (1 - gone));
         for (let j = 0; j < 3; j++) {
           const g = j * 2.1 + sin(go * 14 + j) * 0.4,
-            w = q.turn(cos(g), sin(g), -0.75);
-          G.light.band([p, along(p, w, size * 1.5), along(along(p, w, size * 1.6), q.u1, -size * 0.9)], () => size * 0.13, () => 1 - gone, [0.2, 0.2, 0.22], BAND.smoke, 0, 9);
+            // (out from under it along the hull, and down to a foot on it)
+            h = q.turn(cos(g), sin(g), 0.2),
+            lean = h.x * n.x + h.y * n.y + h.z * n.z,
+            w = unit(h.x - n.x * lean + n.x * 0.35, h.y - n.y * lean + n.y * 0.35, h.z - n.z * lean + n.z * 0.35);
+          G.light.band([p, along(p, w, size * 1.5), along(along(p, w, size * 1.9), n, -size * 1.5)], () => size * 0.1, () => 1 - gone, [0.45, 0.42, 0.38], BAND.smoke, 0, 9);
         }
         if (!cut || gone) continue;
         // (a stream of sparks off the blade, that falls behind as the craft flies on)
-        const spot = along(p, q.u1, -size * 0.9),
+        const spot = along(p, n, -size * 0.9),
           slot = Math.floor(G.now * 30) + i * 7,
           flick = 0.45 + 0.55 * n1(slot);
         flare(spot, Math.max(q.r * 0.6, off(spot) * 0.013) * flick, saw, own(q, 1.1, 0.9), 0.35);
-        if (i < 2) heroLamp(along(spot, q.u1, size * 3), q.r * 2.6, saw, 1.6 * flick);
+        if (i < 2) heroLamp(along(spot, n, size * 3), q.r * 2.6, saw, 1.6 * flick);
         for (let j = 0; j < 12; j++) {
           const beat = G.now * 2.7 + j / 12 + i * 0.3,
             h = beat % 1,
