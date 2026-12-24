@@ -58,9 +58,10 @@ export class Kit {
     this.sheet = new Sheet();
     this.scopes = [];
     this.screens = [];
-    // for the last touch (sfcabinseat.js): what was placed as one, where posts and cables stop, and what is known by its place
+    // for the last touch (sfcabinfit.js): what was placed as one, where posts and cables stop, and what is known by its place
     this.units = [];
     this.ends = [];
+    this.sheets = [];
     this.set = [];
   }
 
@@ -140,6 +141,15 @@ export class Kit {
       [m, f] = [on(mid), on(from)],
       l = Math.hypot(m[0] - f[0], m[1] - f[1], m[2] - f[2]) || 1;
     this.ends.push({ kind, shape: this.out, hull: this.hull, rim: rim.map(on), mid: m, on: m.map((v, i) => (v - f[i]) / l), v0, v1: this.out.count, back });
+  }
+
+  // A flat sheet of wall by itself, with its four corners.
+  plate(a, b, c, d, s, o) {
+    const e = this.m.elements,
+      w = { shape: this.out, rim: [a, b, c, d].map(([x, y, z]) => [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]]), v0: this.out.count };
+    this.face(a, b, c, d, s, o);
+    w.v1 = this.out.count;
+    this.sheets.push(w);
   }
 
   // ---- corners and faces
@@ -576,12 +586,12 @@ export class Kit {
   }
   // A lit legend: letters on a pane that lights as the lamp `name` does, and is dull while it is out.
   sign(text, w, h, hex, name, { ink = '#a9a598', size = 0, level = 4 } = {}) {
-    // (its pane is dark glass that only shines from behind; the letters are cut in it, and never shine: pale on the dark
+    // (its pane is dark glass that only shines from behind; the letters are cut in it, and shine faintly whatever it does: pale on the dark
     // pane while it is out, dark on the bright one while it is lit)
     const css = '#' + [16, 8, 0].map(q => Math.round(((hex >> q) & 255) * 0.47).toString(16).padStart(2, '0')).join(''),
       R = this.sheet.region(w * 100, h * 100, p => {
         p.rect(0, 0, p.w, p.h, { color: css, high: 0, rough: 0.3, lit: 0.9 });
-        if (text) p.text(text, p.w / 2, p.h / 2, Math.min(size || p.h * 0.5, (p.w - 0.25) / (text.length * 1.02)), ink, { lit: 0.001 });
+        if (text) p.text(text, p.w / 2, p.h / 2, Math.min(size || p.h * 0.5, (p.w - 0.25) / (text.length * 1.02)), ink, { lit: 0.08 });
       });
     this.box(w + 0.005, h + 0.005, 0.005, DARK, 0.0015, { no: '-z' });
     this.card(R, w, h, { z: 0.0032, part: LAMP[name], level });

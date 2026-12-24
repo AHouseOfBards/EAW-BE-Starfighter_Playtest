@@ -1,11 +1,24 @@
 // The last touch on a cabin's parts (Kit, sfcockpitkit.js), before its shade: whatever was set a finger's width off the wall
 // it hangs on is pushed back to it, along the line he sees it by, so that it looks the same from the seat; and a post, cable
 // or strap that stops short of what is right behind its end is drawn out to it. What stops further off than that, or in the
-// wrong place, is a fault to mend where it is made (tools/test-sf-cabins.mjs finds it).
+// wrong place, is a fault to mend where it is made (tools/test-sf-cabins.mjs finds it). A cable that still ends in the open
+// with something to go to close by is bent to it, into a collar; a post gets the block it stands in; and the bare edge of a
+// sheet with more of the cabin behind it is rolled.
+
+import * as THREE from 'three';
+import { limb } from './sfcabinparts.js';
+import { bare } from './sfcockpitkit.js';
 
 const TOUCH = 0.003, // how near one part is to another that holds it, metres
   PUSH = 0.07, // as far as a part is pushed back
-  DRAW = 0.06; // and an end drawn out
+  DRAW = 0.06, // and an end drawn out
+  BEND = 0.11, // how near what a cable is led to has to be
+  FOOT = 0.045; // and what a post is set in
+const COLLAR = bare(0x4a4d52, 0.42);
+const sum = (a, b, t = 1) => a.map((v, i) => v + b[i] * t),
+  dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+  one = a => a.map(v => v / (Math.hypot(...a) || 1)),
+  across = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 export function seat(k) {
   const own = k.inside,
@@ -31,6 +44,17 @@ export function seat(k) {
         pts.push([P[q], P[q + 1], P[q + 2]]);
       }
       if (pts.some(p => s.near(p, TOUCH, other) >= 0)) continue;
+      // (or it is let into something: one of its edges goes through it)
+      let into = false;
+      for (let i = u.i0, by = Math.max(1, Math.floor(n / 1800)) * 3; i < u.i1 && !into; i += by)
+        for (let c = 0; c < 3 && !into; c++) {
+          const [a, b] = [own.idx[i + c] * 3, own.idx[i + ((c + 1) % 3)] * 3],
+            p = [P[a], P[a + 1], P[a + 2]],
+            d = [P[b] - p[0], P[b + 1] - p[1], P[b + 2] - p[2]],
+            l = Math.hypot(...d);
+          into = l > 1e-5 && s.along(p, d.map(v => v / l), l, other) < l;
+        }
+      if (into) continue;
       const mid = [0, 1, 2].map(q => pts.reduce((a, p) => a + p[q], 0) / pts.length),
         l = Math.hypot(...mid) || 1,
         d = mid.map(v => v / l);
@@ -46,7 +70,7 @@ export function seat(k) {
     if (moved) s = solid();
   }
   for (const e of k.ends) {
-    if (e.shape !== own) continue;
+    if (e.shape !== own || e.kind === 'roll') continue;
     const rim = e.rim.length > 4 ? e.rim.filter((_, i) => i % 2 === 0) : e.rim,
       open = rim.filter(p => s.before(p.map((v, i) => v + e.on[i] * 0.0025 + (v - e.mid[i]) * 0.02), 0.0004) < 0);
     if (!open.length) continue;
@@ -61,6 +85,109 @@ export function seat(k) {
       for (let i = 0; i < 3; i++) P[v * 3 + i] += e.on[i] * far;
     }
     for (const p of [e.mid, ...e.rim]) for (let i = 0; i < 3; i++) p[i] += e.on[i] * far;
+  }
+  const n = k.ends.length;
+  finish(k, solid());
+  roll(k, solid());
+  k.ends.length = n; // (what was added ends where it was meant to)
+}
+
+// What a corner of a shape is made of.
+const madeOf = (o, v) => ({ c: o.tint.slice(v * 4, v * 4 + 3), of: o.look[v * 4], metal: o.look[v * 4 + 1], rough: o.look[v * 4 + 2] });
+// `fn` with its place at `p`, y along `up`, x as near to `x` as that goes.
+function set(k, p, up, x, fn) {
+  const y = one(up);
+  let u = sum(x, y, -dot3(x, y));
+  if (Math.hypot(...u) < 1e-4) u = across(y, Math.abs(y[0]) < 0.8 ? [1, 0, 0] : [0, 0, 1]);
+  u = one(u);
+  const z = across(u, y),
+    was = k.m;
+  k.m = new THREE.Matrix4().makeBasis(new THREE.Vector3(...u), new THREE.Vector3(...y), new THREE.Vector3(...z)).setPosition(...p);
+  fn();
+  k.m = was;
+}
+// Ends still in the open are led to what is near them.
+function finish(k, s) {
+  const own = k.inside,
+    ends = k.ends.filter(e => e.shape === own),
+    cable = new Uint8Array(own.count);
+  for (const e of ends) if (e.kind === 'tube' || e.kind === 'strap') cable.fill(1, e.v0, e.v1);
+  for (const e of ends) {
+    // (out of his sight behind the seat, or shut)
+    if (e.kind === 'roll' || Math.abs(Math.atan2(e.mid[0], -e.mid[2])) > 2.55) continue;
+    const rim = e.rim.flatMap((p, i) => [0, 1 / 3, 2 / 3].map(t => sum(p, sum(e.rim[(i + 1) % e.rim.length], p, -1), t))),
+      open = rim.filter(p => s.before(p.map((v, i) => v + e.on[i] * 0.0025 + (v - e.mid[i]) * 0.02), 0.0004) < 0);
+    if (open.length < rim.length / 9) continue;
+    // (a limb's rounded end is as long as 0.56 of its thickness)
+    const R = e.kind === 'limb' && e.back ? e.back / 0.56 : e.rim.reduce((a, p) => a + Math.hypot(...sum(p, e.mid, -1)), 0) / e.rim.length,
+      m = madeOf(own, e.v0),
+      wire = e.kind === 'tube',
+      to = s.closest(e.mid, wire ? BEND : e.kind === 'strap' ? 0.02 : FOOT + (e.kind === 'limb' ? R : 0), t => {
+        const v = own.idx[t * 3];
+        return (v < e.v0 || v >= e.v1) && !((wire || e.kind === 'strap') && cable[v]);
+      });
+    if (!to) continue;
+    const way = sum(to.at, e.mid, -1),
+      far = Math.hypot(...way),
+      dir = far > 0.0015 ? one(way) : e.on;
+    if (wire) {
+      if (far < R * 1.6) {
+        set(k, sum(e.mid, e.on, R * 0.3), e.on, [1, 0, 0], () => k.cyl(R * 1.55, R * 1.55, Math.max(0.008, R * 1.5), COLLAR, 14));
+        if (far > 0.002) k.tube([sum(e.mid, e.on, R * 0.2), sum(to.at, dir, 0.003)], R * 1.2, COLLAR);
+      } else {
+        const bend = sum(sum(e.mid, e.on, Math.min(far * 0.5, R * 2.2)), dir, far * 0.3);
+        // (a coupling where the two lengths meet)
+        set(k, sum(e.mid, e.on, -R * 0.2), e.on, [1, 0, 0], () => k.cyl(R * 1.35, R * 1.35, R * 2.6, COLLAR, 14));
+        k.tube([sum(e.mid, e.on, -0.004), bend, sum(to.at, dir, 0.002)], R, m);
+        set(k, sum(to.at, dir, -0.003), sum(to.at, bend, -1), [1, 0, 0], () => k.cyl(R * 1.7, R * 1.7, 0.012, COLLAR, 14));
+      }
+    } else if (e.kind === 'limb') {
+      limb(k, [sum(e.mid, e.on, -R * 0.4 - e.back), sum(e.mid, sum(e.on, dir), 0.3 * far), sum(to.at, dir, 0.012 + R * 0.4)], [R * 1.08, R * 1.12, R * 1.35], m, { rough: 0.04, seg: 12 });
+    } else {
+      // (how wide it is, two ways)
+      const wide = e.rim.map(p => sum(p, e.mid, -1)).reduce((a, p) => (Math.hypot(...p) > Math.hypot(...a) ? p : a)),
+        long = Math.max(...e.rim.map((p, i) => Math.hypot(...sum(e.rim[(i + 1) % e.rim.length], p, -1)))),
+        side = e.rim.map((p, i) => sum(e.rim[(i + 1) % e.rim.length], p, -1)).find(p => Math.hypot(...p) === long) || wide,
+        x = one(side),
+        z = across(x, e.on),
+        half = q => Math.max(...e.rim.map(p => Math.abs(dot3(sum(p, e.mid, -1), q)))) * 1.14 + 0.0015,
+        lat = [x, z].map(q => dot3(way, q)),
+        [hx, hz] = [half(x), half(z)],
+        // (no further to the side than it has to go)
+        off = lat.map((l, i) => Math.sign(l) * Math.max(0, Math.abs(l) - [hx, hz][i] + 0.003)),
+        up = Math.max(0.006, dot3(way, e.on) + 0.003),
+        c = [x, z].reduce((a, q, i) => sum(a, q, off[i] / 2), sum(e.mid, e.on, (up - 0.008) / 2));
+      set(k, c, e.on, x, () => k.box(hx * 2 + Math.abs(off[0]), up + 0.008, hz * 2 + Math.abs(off[1]), m, e.kind === 'strap' ? 0.001 : 0.003));
+    }
+  }
+}
+// The edges of sheets that end in the open, with more of the cabin behind them.
+function roll(k, s) {
+  const other = (v0, v1) => t => k.inside.idx[t * 3] < v0 || k.inside.idx[t * 3] >= v1;
+  for (const { rim, v0, v1 } of k.sheets.filter(w => w.shape === k.inside)) {
+    const mid = rim.reduce((a, p) => sum(a, p, 0.25), [0, 0, 0]),
+      ok = other(v0, v1);
+    rim.forEach((a, i) => {
+      const b = rim[(i + 1) % 4],
+        l = Math.hypot(...sum(b, a, -1)),
+        n = Math.ceil(l / 0.015),
+        d = one(sum(b, a, -1)),
+        away = sum(sum(sum(a, b), mid, -2), d, -dot3(sum(sum(a, b), mid, -2), d)),
+        out = one(away),
+        at = j => sum(a, sum(b, a, -1), j / n);
+      if (l < 0.03) return;
+      const open = Array.from({ length: n }, (_, j) => {
+        const p = at(j + 0.5);
+        return Math.abs(Math.atan2(p[0], -p[2])) < 2.6 && s.near(p, TOUCH, ok) < 0 && s.before(p, 0.0006, -1) < 0 && s.before(sum(p, out, 0.006).map(v => v * 40), 0.0006, -1) >= 0;
+      });
+      for (let j = 0; j < n; j++) {
+        if (!open[j]) continue;
+        let q = j;
+        while (q < n && open[q]) q++;
+        if (((q - j) * l) / n > 0.025) k.beam([at(Math.max(0, j - 0.5)), at(Math.min(n, q + 0.5))], 0.007, 0.007, madeOf(k.inside, v0), { to: mid, r: 0.002 });
+        j = q;
+      }
+    });
   }
 }
 
@@ -168,6 +295,33 @@ export class Solid {
     this.at = best;
     return hit;
   }
+  // The nearest place no further than `far` from `p` on a part for which `ok(part)`: { at, d }, or null.
+  closest(p, far, ok) {
+    const stack = [0];
+    let f2 = far * far,
+      best = null;
+    while (stack.length) {
+      const b = this.nodes[stack.pop()];
+      let g = 0;
+      for (let q = 0; q < 3; q++) {
+        const e = p[q] < b[q] ? b[q] - p[q] : p[q] > b[q + 3] ? p[q] - b[q + 3] : 0;
+        g += e * e;
+      }
+      if (g > f2) continue;
+      if (b[8] >= 0) {
+        stack.push(b[8], b[9]);
+        continue;
+      }
+      for (let i = b[6]; i < b[7]; i++) {
+        const t = this.order[i];
+        if (!ok(this.part[t])) continue;
+        const to = [0, 0, 0],
+          d = apart(p, this.v, t * 9, to);
+        if (d < f2) (f2 = d), (best = to);
+      }
+    }
+    return best && { at: best, d: Math.sqrt(f2) };
+  }
   // The first part no further than `far` from `p` for which `ok(part)`, or -1.
   near(p, far, ok) {
     const stack = [0],
@@ -192,8 +346,8 @@ export class Solid {
     return -1;
   }
 }
-// How far `p` is from a triangle, squared.
-function apart([x, y, z], v, o) {
+// How far `p` is from a triangle, squared; `to` is given the nearest place on it.
+function apart([x, y, z], v, o, to = null) {
   const ab = [v[o + 3] - v[o], v[o + 4] - v[o + 1], v[o + 5] - v[o + 2]],
     ac = [v[o + 6] - v[o], v[o + 7] - v[o + 1], v[o + 8] - v[o + 2]],
     ap = [x - v[o], y - v[o + 1], z - v[o + 2]],
@@ -208,7 +362,11 @@ function apart([x, y, z], v, o) {
     const cl = q => Math.max(0, Math.min(1, q || 0)),
       at = (a, b) => {
         const r = [ap[0] - ab[0] * a - ac[0] * b, ap[1] - ab[1] * a - ac[1] * b, ap[2] - ab[2] * a - ac[2] * b];
-        best = Math.min(best, dot(r, r));
+        const l = dot(r, r);
+        if (l < best) {
+          best = l;
+          if (to) (to[0] = x - r[0]), (to[1] = y - r[1]), (to[2] = z - r[2]);
+        }
       };
     at(cl(d1 / aa), 0);
     at(0, cl(d2 / bb));
@@ -217,5 +375,6 @@ function apart([x, y, z], v, o) {
     return best;
   }
   const r = [ap[0] - ab[0] * s - ac[0] * t, ap[1] - ab[1] * s - ac[1] * t, ap[2] - ab[2] * s - ac[2] * t];
+  if (to) (to[0] = x - r[0]), (to[1] = y - r[1]), (to[2] = z - r[2]);
   return dot(r, r);
 }

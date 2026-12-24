@@ -423,7 +423,7 @@ fn ggx(nh: f32, a: f32) -> f32 { let a2 = a * a; let d = nh * nh * (a2 - 1.0) + 
   var col = base * (1.0 - met) * (sun + amb) + sun * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) + env * Fe * mix(0.5, 1.0, ao);
   var level = cabin[4].w; if (v.vPart.x > 0.5) { let n = i32(v.vPart.x + 0.5) - 1; level = cabin[12 + n / 4][n % 4]; }
   if (kind > 3.5 && edge > 0.0) { level = step(edge, level); }
-  col += glow * emit * (level * v.vPart.y);
+  col += glow * select(emit * level * v.vPart.y, emit * 7.0, emit > 0.02 && emit < 0.12);
   return vec4f(seen(col, v.pos.xy), 1.0);
 }`
 });

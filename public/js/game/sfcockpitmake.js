@@ -2,7 +2,7 @@
 // page has a worker do it (sfcockpitworker.js) while the pilot is still in the Hangar; without workers it is done here.
 
 import { CABINS } from './sfcockpitcabins.js';
-import { seat } from './sfcabinseat.js';
+import { seat } from './sfcabinfit.js';
 import { Kit, SHEET_H, SHEET_W, packShape } from './sfcockpitkit.js';
 import { surfacePixels, windowPixels } from './sfcockpitlook.js';
 

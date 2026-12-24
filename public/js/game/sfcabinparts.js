@@ -18,7 +18,7 @@ export function wall(k, pts, s, to = [0, -0.15, 0], o = {}) {
     });
   const f = n[0] * (to[0] - a[0]) + n[1] * (to[1] - a[1]) + n[2] * (to[2] - a[2]);
   const q = f < 0 ? [pts[0], pts[3], pts[2], pts[1]] : pts;
-  k.face(...q, s, o);
+  k.plate(...q, s, o);
 }
 // A pane the same way, seen from inside.
 export const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -119,16 +119,16 @@ export function seat(k, s, { y = -0.6, back = 0.36, wide = 0.42, head = 0.02, ri
 }
 
 // The live screens, each in its own deep bezel: `bays` [x, y, z, turned, which].
-export function screens(k, s, bays, { t = 0.0055, deep = 0.026, bolts = true, m = s.shell } = {}) {
+export function screens(k, s, bays, { t = 0.0055, deep = 0.026, out = 0.004, bolts = true, m = s.shell } = {}) {
   for (const [x, y, z, ry, bay] of bays)
     k.at(x, y, z, -0.11, ry, 0, () => {
       k.screen(bay);
       const w = bay === 1 ? 0.1545 : 0.1438,
         h = 0.1178;
       for (const e of [-1, 1]) {
-        k.at(e * (w / 2 + t / 2 - 0.001), 0, 0.004, () => k.box(t, h + t * 2, deep, m, 0.0022));
-        k.at(0, e * (h / 2 + t / 2 - 0.001), 0.004, () => k.box(w, t, deep, m, 0.0022));
-        if (bolts) for (const q of [-1, 1]) k.at(e * (w / 2 + 0.0018), q * (h / 2 + 0.0018), 0.004 + deep / 2, () => k.bolt(0.0026, s.steel));
+        k.at(e * (w / 2 + t / 2 - 0.001), 0, out, () => k.box(t, h + t * 2, deep, m, 0.0022));
+        k.at(0, e * (h / 2 + t / 2 - 0.001), out, () => k.box(w, t, deep, m, 0.0022));
+        if (bolts) for (const q of [-1, 1]) k.at(e * (w / 2 + 0.0018), q * (h / 2 + 0.0018), out + deep / 2, () => k.bolt(0.0026, s.steel));
       }
     });
 }
@@ -174,7 +174,8 @@ export function loft(k, rings, s, { closed = true, inside = false, skip = null, 
 }
 
 // Something grown or cast to look grown: a limb along `path`, as thick at each of its points as `rad` says. `flat`: how deep it
-// is for its width (its flat side to `to`); `rough`: how uneven, a share of its thickness; `close`: its ends are rounded off.
+// is for its width (its flat side to `to`); `rough`: how uneven, a share of its thickness; `close`: its ends are rounded off ('roll': and meant
+// to be seen: padding, a grip).
 export function limb(k, path, rad, m, { seg = 10, steps = 6, flat = 1, rough = 0, to = [0, 0, 0], close = true } = {}) {
   const n = path.length - 1,
     get = (l, i) => l[Math.max(0, Math.min(n, i))],
@@ -206,7 +207,7 @@ export function limb(k, path, rad, m, { seg = 10, steps = 6, flat = 1, rough = 0
   k.one(() => {
     const from = k.out.count;
     loft(k, rings, m);
-    for (const i of [0, P.length - 1]) k.end('limb', rings[i], P[i][0], P[i ? i - 1 : 1][0], from, close ? (i ? rad[n] : rad[0]) * 0.56 : 0);
+    for (const i of [0, P.length - 1]) k.end(close === 'roll' ? 'roll' : 'limb', rings[i], P[i][0], P[i ? i - 1 : 1][0], from, close ? (i ? rad[n] : rad[0]) * 0.56 : 0);
   });
 }
 
@@ -418,10 +419,70 @@ function say(s, p, text, x, y, size, ink = s.ink, o = {}) {
 
 // ---------------------------------------------------------------- a panel put together from what is on it
 
+// Of a panel `w` by `h` that he sees from the seat (metres, its middle placed by the matrix `e`): how much of its foot is
+// under the view's lower edge, and what the minimap leaves of it on a screen of 16:9: right of `side`, and above `top`. In
+// centimetres, from its lower left.
+const VIEW = Math.tan((24.5 * Math.PI) / 180), // (half the view's height: PIT_FOV, sfcockpitview.js)
+  MINIMAP = 0.215; // (its size, a share of the view's height: #minimap, sfhud.js)
+function inView(e, w, h) {
+  const at = (u, v) => {
+      const [x, y, z] = [0, 1, 2].map(i => e[i] * (u - w / 2) + e[i + 4] * (v - h / 2) + e[i + 12]);
+      return [x / -z, y / -z];
+    },
+    M = MINIMAP * 2 * VIEW,
+    first = (n, ok) => {
+      let q = 0;
+      while (q < n && !ok(q)) q += 0.001;
+      return q;
+    };
+  const low = first(h, v => at(0, v)[1] > -VIEW + 0.007 && at(w, v)[1] > -VIEW + 0.007),
+    side = first(w, u => at(u, low)[0] > -VIEW * (16 / 9) + M + 0.004),
+    top = first(h, v => at(side, v)[1] > -VIEW + M + 0.004 && at(0, v)[1] > -VIEW + M + 0.004);
+  const mid = at(w / 2, h / 2),
+    crown = at(w / 2, h);
+  // (one that is not ahead of him, or all but out of sight, stays as it was)
+  if (e[14] > -0.2 || e[10] < 0.4 || Math.abs(mid[0]) > VIEW * 2.4 || crown[1] < -VIEW || crown[1] > 0.3) return { low: 0, side: 0, top: 0 };
+  return { low: low > h * 0.7 ? 0 : low * 100, side: side > w * 0.95 ? w * 80 : side * 100, top: Math.min(top, h * 0.92) * 100 };
+}
+// A panel's rows laid out again so that nothing he must read lies under the minimap: his lights along the top, the bars down
+// the side by the screens, and in the corner under it what he only sets.
+function clear(rows, w, h, low, side, top) {
+  const cells = rows.flatMap(([share, l]) => l.map(c => ({ share, c }))),
+    of = (...kinds) => cells.filter(({ c }) => kinds.includes(c[1])).map(({ c }) => c),
+    signs = of('signs', 'studs'),
+    bars = of('bars'),
+    arms = of('arms'),
+    rest = cells.filter(({ c }) => !['signs', 'studs', 'bars', 'arms', 'blank'].includes(c[1]));
+  if (!signs.length && !bars.length && !arms.length) return rows;
+  const W = w * 100,
+    H = h * 100,
+    corner = [1, 'rows', rest.length ? rest.map(({ share, c }) => [share, [c]]) : [[1, [[1, 'vent', '']]]]],
+    column = [...bars.map(c => [bars.length > 1 ? c[2].length : 2, [c]]), ...arms.map(c => [2, [[1, 'arms', c[2], { ...c[3], cols: 2 }]]])],
+    lights = signs.flatMap(c => c[2]),
+    one = [];
+  // (all of it is under the minimap but its top: there go the lights, and the bars with them)
+  if (side > W * 0.7) {
+    const strip = [];
+    if (lights.length) strip.push([lights.length > 4 ? 2 : 1.1, [[1, signs[0][1], lights, lights.length > 4 ? Math.ceil(lights.length / 2) : lights.length]]]);
+    if (bars.length || arms.length) strip.push([2.2, [...bars.map(c => [c[2].length, ...c.slice(1)]), ...arms.map(c => [2.4, ...c.slice(1)])]]);
+    return [[H - top, [[1, 'rows', strip]]], [top - low, [corner]]];
+  }
+  if (lights.length) one.push([H - top, [[1, signs[0][1], lights, lights.length > 4 ? Math.ceil(lights.length / 2) : lights.length]]]);
+  one.push([(lights.length ? top : H) - low, column.length ? [[Math.max(side, 1), ...corner.slice(1)], [W - side, 'rows', column]] : [corner]]);
+  return one;
+}
+
 // A panel `w` by `h` metres, facing +z, laid out in rows from the top: `rows` is [[share of the height, cells], ...], each
 // cell [share of the width, kind, ...what it needs]. The kinds are below; each stands for one thing a pilot does.
-// Printing goes on the sheet, and what is raised or moves is set on it.
-export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, low = pad, body = 0, shape = null, screws = true } = {}) {
+// Printing goes on the sheet, and what is raised or moves is set on it. What he must read keeps clear of the view's lower edge
+// and of the minimap by itself.
+export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, body = 0, shape = null, screws = true } = {}) {
+  const see = inView(k.m.elements, w, h),
+    low = Math.max(pad, see.low);
+  // (what the strip over the screens says is not said again on a panel ahead)
+  const told = k.said && k.m.elements[14] < -0.2 ? unsaid(rows, k.said) : rows;
+  if (told.length) rows = told;
+  if (see.side > w * 25) rows = clear(rows, w, h, low, see.side, see.top);
   if (body) k.at(0, 0, -body / 2 - 0.002, () => (shape ? shape(body) : k.box(w + 0.016, h + 0.016, body, s.shell, Math.min(0.007, body / 4))));
   const W = w * 100,
     H = h * 100,
@@ -487,6 +548,7 @@ const KINDS = {
   },
   // legends that light: [label, color, lamp], `cols` across
   signs(p, s, x, y, w, h, set, list, cols = 2) {
+    cols = Math.min(cols, list.length);
     const n = Math.ceil(list.length / cols),
       cw = w / cols,
       ch = Math.min(h / n, 1.9);
@@ -813,6 +875,8 @@ export function dashFace(k, s, { w = 0.27, y = -0.09, z = -0.565, low = -0.3, ro
 // The targeting computer's housing, square or round, facing the pilot from `x`; `arm`: the points of what holds it.
 export function sight(k, s, { x = -0.286, y = -0.03, z = -0.5, round = false, m = s.shell, trim = s.dark, grips = false, arm = null, armR = 0.0085 } = {}) {
   const e = Math.sign(x);
+  // (all of its screen is over the padding before it)
+  if (k.lip) y = Math.max(y, (k.lip(Math.abs(x)) + 0.006) * -(z - 0.012) + 0.05);
   // (what holds it starts in the socket at its back)
   if (arm) arm = [[x + e * Math.sin(0.48) * 0.07, y - 0.004, z - Math.cos(0.48) * 0.07], ...arm.slice(1)];
   k.at(x, y, z, -0.06, -e * 0.48, 0, () => {
@@ -859,7 +923,7 @@ export function casting(k, s, outline, { m = s.shell, z = -0.52, deep = 0.05, ho
     k.prism(outline, deep, m, Math.min(r, 0.004), { holes: holes ? [hole(-0.2425, -0.0885), hole(-0.0795, 0.0795), hole(0.0885, 0.2425)] : [] });
     outline.forEach(([x, y], i) => {
       const [a, b] = outline[(i + 1) % outline.length];
-      if (Math.hypot(a - x, b - y) > 0.06) k.at((x + a) / 2 * 0.965, (y + b) / 2 + (y + b > -0.3 ? -0.009 : 0.011), 0.0005, () => k.bolt(0.0042, s.steel));
+      if (Math.hypot(a - x, b - y) > 0.06) k.at((x + a) / 2 * 0.965, (y + b) / 2 + (y + b < -0.3 ? 0.011 : Math.abs(x + a) < 0.1 ? -0.0048 : -0.009), 0.0005, () => k.bolt(Math.abs(x + a) < 0.1 && y + b > -0.3 ? 0.003 : 0.0042, s.steel));
     });
   });
 }
@@ -868,6 +932,8 @@ export function casting(k, s, outline, { m = s.shell, z = -0.52, deep = 0.05, ho
 // from one to the next.
 export const WARNINGS = [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat']];
 export function caution(k, s, list = WARNINGS, { x = 0, y = -0.0825, z = -0.486, w = 0.044, h = 0.0115, split = 0, step = w + 0.003, m = s.dark } = {}) {
+  // (and nowhere else: board)
+  k.said = [...(k.said || []), ...list.map(q => q[2])];
   const n = list.length,
     // (its place is the front of the hood: clear of the screens under it, whose tops he sees 10.6 degrees down)
     low = 0.1885 * (-z - 0.0065) - h / 2 - 0.0024,
@@ -971,6 +1037,12 @@ export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.r
   // (a second skin under it: no slit along its edges is open to the outside)
   wall(k, [[-a - 0.03, y - 0.06, z - 0.05], [a + 0.03, y - 0.06, z - 0.05], [f[0], f[1] - dip - 0.006, f[2]], [-f[0], f[1] - dip - 0.006, f[2]]], s.dark, [0, 1, 0]);
   wall(k, [[-f[0], f[1] - dip - 0.01, f[2]], [f[0], f[1] - dip - 0.01, f[2]], [f[0], f[1] + 0.002, f[2]], [-f[0], f[1] + 0.002, f[2]]], s.dark, [0, 0, 0]);
+  // (how high it stands before the targeting computer, as he sees it: sight)
+  k.lip = x => {
+    const i = line ? Math.max(1, line.findIndex(([u]) => u >= x)) : 0,
+      h = line ? lerp(line[i - 1], line[i], (x - line[i - 1][0]) / (line[i][0] - line[i - 1][0] || 1))[1] : y - 0.002;
+    return (h + tall / 2) / -(lip + thick / 2 - bulge * (line ? 1 - x / line[line.length - 1][0] : 1));
+  };
   if (line) {
     const [ex, ey] = line[line.length - 1],
       half = [...line.slice(line[0][0] ? 0 : 1).map(([u, v]) => [-u, v]).reverse(), ...line];
@@ -1007,51 +1079,7 @@ export function cheek(k, s, x, y, z, w, h, rows, { turn = 0.62, tip = -0.12, bod
   const e = Math.sign(x),
     line = cut && (e > 0 ? cut : cut.map(([u, v]) => [-u, v]).reverse()),
     shape = line && (d => k.at(0, 0, d / 2, () => k.prism(line, d, m, 0.004)));
-  k.at(x, y, z, tip, -e * turn, 0, () => {
-    const { low, side, top } = inView(k.m.elements, w, h);
-    board(k, s, w, h, e < 0 ? clear(rows, w, h, low, side, top) : rows, { dots, body, shape, low });
-  });
-}
-// Of a panel `w` by `h` that he sees from the seat (metres, its middle placed by the matrix `e`): how much of its foot is
-// under the view's lower edge, and what the minimap leaves of it on a screen of 16:9: right of `side`, and above `top`. In
-// centimetres, from its lower left.
-const VIEW = Math.tan((24.5 * Math.PI) / 180), // (half the view's height: PIT_FOV, sfcockpitview.js)
-  MINIMAP = 0.215; // (its size, a share of the view's height: #minimap, sfhud.js)
-function inView(e, w, h) {
-  const at = (u, v) => {
-      const [x, y, z] = [0, 1, 2].map(i => e[i] * (u - w / 2) + e[i + 4] * (v - h / 2) + e[i + 12]);
-      return [x / -z, y / -z];
-    },
-    M = MINIMAP * 2 * VIEW,
-    first = (n, ok) => {
-      let q = 0;
-      while (q < n && !ok(q)) q += 0.001;
-      return q;
-    };
-  const low = first(h, v => at(0, v)[1] > -VIEW + 0.007 && at(w, v)[1] > -VIEW + 0.007),
-    side = first(w, u => at(u, low)[0] > -VIEW * (16 / 9) + M + 0.004),
-    top = first(h, v => at(side, v)[1] > -VIEW + M + 0.004 && at(0, v)[1] > -VIEW + M + 0.004);
-  return { low: Math.max(0.35, low * 100), side: side * 100, top: top * 100 };
-}
-// A panel's rows laid out again so that nothing he must read lies under the minimap: his lights along the top, the bars down
-// the side by the screens, and in the corner under it what he only sets.
-function clear(rows, w, h, low, side, top) {
-  const cells = rows.flatMap(([share, l]) => l.map(c => ({ share, c }))),
-    of = (...kinds) => cells.filter(({ c }) => kinds.includes(c[1])).map(({ c }) => c),
-    signs = of('signs', 'studs'),
-    bars = of('bars'),
-    arms = of('arms'),
-    rest = cells.filter(({ c }) => !['signs', 'studs', 'bars', 'arms', 'blank'].includes(c[1]));
-  if (!signs.length && !bars.length && !arms.length) return rows;
-  const W = w * 100,
-    H = h * 100,
-    corner = [1, 'rows', rest.length ? rest.map(({ share, c }) => [share, [c]]) : [[1, [[1, 'vent', '']]]]],
-    column = [...bars.map(c => [bars.length > 1 ? c[2].length : 2, [c]]), ...arms.map(c => [2, [[1, 'arms', c[2], { ...c[3], cols: 2 }]]])],
-    lights = signs.flatMap(c => c[2]),
-    one = [];
-  if (lights.length) one.push([H - top, [[1, signs[0][1], lights, lights.length > 4 ? Math.ceil(lights.length / 2) : lights.length]]]);
-  one.push([(lights.length ? top : H) - low, column.length ? [[Math.max(side, 1), ...corner.slice(1)], [W - side, 'rows', column]] : [corner]]);
-  return one;
+  k.at(x, y, z, tip, -e * turn, 0, () => board(k, s, w, h, rows, { dots, body, shape }));
 }
 // A hose from a socket up the wall to a mask on its hook.
 export function mask(k, s, from, x, z, { m = s.rubber } = {}) {
@@ -1061,7 +1089,7 @@ export function mask(k, s, from, x, z, { m = s.rubber } = {}) {
   k.at(x - e * 0.024, from[1] + 0.085, z + 0.03, 0.2, e * 0.5, 0, () => {
     k.pad(0.07, 0.085, 0.06, s.rubber, 0.6);
     k.at(0, -0.005, -0.03, () => k.cyl(0.016, 0.02, 0.02, s.gun, 12));
-    k.at(-e * 0.03, 0.02, 0.02, () => k.strap([[0, 0, 0], [0.02, 0.05, 0.02], [0.03, 0.07, 0.05]], 0.02, s.web, [0, 0, 1]));
+    k.strap([[-0.031, 0.012, 0.0], [-0.036, 0.05, 0.026], [0, 0.072, 0.04], [0.036, 0.05, 0.026], [0.031, 0.012, 0.0]], 0.018, s.web, [0, 9, 0.2]);
   });
 }
 // The catch of the canopy on the sill: a claw on its pin, and the lever that throws it.
@@ -1074,6 +1102,11 @@ export function latch(k, s, x, y, z, { m = s.trim } = {}) {
     k.beam([[-e * 0.02, 0.012, -0.028], [-e * 0.024, 0.006, 0.02], [-e * 0.036, -0.004, 0.052]], 0.013, 0.009, m, { to: [-e * 9, 0, 0], r: 0.003 });
   });
 }
+// A panel's rows without the lights of the lamps `said`.
+export const unsaid = (rows, said) =>
+  rows
+    .map(([share, cells]) => [share, cells.map(c => (c[1] === 'signs' ? [c[0], 'signs', c[2].filter(q => !said.includes(q[2])), ...c.slice(3)] : c)).filter(c => c[1] !== 'signs' || c[2].length)])
+    .filter(r => r[1].length);
 // What a cabin for one mostly has, each part as the craft's own list says (null: it has none).
 export function onePilot(k, s, { sill, plate = null, warn = {}, lip = {}, face = {}, bays = [[-0.163, -0.1625, -0.538, 0.13, 0], [0, -0.1625, -0.547, 0, 1], [0.163, -0.1625, -0.538, -0.13, 2]], bezel = {}, left, right, cheeks = {}, look = {}, floor = {}, rib = {}, shelves = {}, onLeft = [], onRight = [], fly = {}, feet = [0.105, -0.7, -0.93], sit = {}, back = {}, pull = true, skirts = null }) {
   deck(k, s, sill, lip);

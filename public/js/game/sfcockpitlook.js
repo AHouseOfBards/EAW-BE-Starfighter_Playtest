@@ -419,7 +419,8 @@ void main() {
   vec3 Fe = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0);
   vec3 col = base * (1.0 - met) * (sun + amb) + sun * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) + env * Fe * mix(0.5, 1.0, ao);
   int n = int(vPart.x + 0.5) - 1; float level = cabin[4].w; if (vPart.x > 0.5) level = cabin[${ROWS} + n / 4][n % 4];
-  if (kind > 3.5 && edge > 0.0) level = step(edge, level); col += glow * emit * (level * vPart.y);
+  if (kind > 3.5 && edge > 0.0) level = step(edge, level); 
+  col += glow * (emit > 0.02 && emit < 0.12 ? emit * 7.0 : emit * level * vPart.y); // (the letters of a legend shine a little whatever it does)
   gl_FragColor = vec4(seen(col, gl_FragCoord.xy), 1.0);
 }`;
 

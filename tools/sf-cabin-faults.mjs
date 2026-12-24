@@ -1,7 +1,8 @@
 // What is wrong with a cabin as it is put together (public/js/game/sfcockpitcabins.js), found by looking from the pilot's
 // eye along rays, for tools/test-sf-cabins.mjs. By itself it lists the faults: node tools/sf-cabin-faults.mjs [cabin ...]
 import { Kit } from '../public/js/game/sfcockpitkit.js';
-import { Solid, seat } from '../public/js/game/sfcabinseat.js';
+import { Solid, seat } from '../public/js/game/sfcabinfit.js';
+import { LAMP } from '../public/js/game/sfcockpitlook.js';
 import { CABINS } from '../public/js/game/sfcockpitcabins.js';
 
 // The game's view (sfcockpitview.js, PIT_FOV): half its height, a metre ahead. The minimap (sfhud.js) lies in its lower left.
@@ -9,6 +10,9 @@ const HALF = Math.tan((24.5 * Math.PI) / 180),
   VH = (HALF * 2) / 100,
   MAP = { x: 22.4 * VH, y: 22 * VH },
   ASPECTS = [16 / 9, 3440 / 1440];
+// Warnings that are said in one place only.
+const NAMES = Object.fromEntries(Object.entries(LAMP).map(([n, i]) => [i, n])),
+  ONCE = new Set(['lock', 'warn', 'heat', 'gunsLocked']);
 // How far apart two parts may be and still hold each other, metres.
 const TOUCH = 0.004;
 Error.stackTraceLimit = 30;
@@ -46,7 +50,7 @@ class Watched extends Kit {
   constructor(seed) {
     super(seed);
     this.parts = []; // { shape, from, to, kind, at }
-    this.sheets = [];
+    this.walls = [];
     this.legends = []; // { text, quad, lamp }
     this.deep = 0;
   }
@@ -75,8 +79,8 @@ for (const n of KINDS)
   Watched.prototype[n] = function (...a) {
     if (n === 'face' && !this.deep && !this.hull) {
       const e = this.m.elements;
-      this.sheets.push({ id: this.parts.length, at: where(), rim: a.slice(0, 4).map(p => mul(e, ...p)) });
-      this.set.push({ shape: this.out, i: this.out.idx.length, quad: this.sheets[this.sheets.length - 1].rim });
+      this.walls.push({ id: this.parts.length, at: where(), rim: a.slice(0, 4).map(p => mul(e, ...p)) });
+      this.set.push({ shape: this.out, i: this.out.idx.length, quad: this.walls[this.walls.length - 1].rim });
     }
     let r;
     this.group(n, () => (r = Kit.prototype[n].apply(this, a)));
@@ -100,7 +104,7 @@ Watched.prototype.card = function (R, w, h, o = {}) {
     z = (o.z || 0) + 0.0002;
   for (const [text, x, y, tw, th] of R.texts || []) {
     const at = (a, b) => mul(e, ((x + a * tw) / R.w - 0.5) * w, ((y + b * th) / R.h - 0.5) * h, z);
-    this.legends.push({ text, lamp: o.part ? 'sign' : null, at: where(), quad: [at(-0.5, -0.5), at(0.5, -0.5), at(0.5, 0.5), at(-0.5, 0.5)] });
+    this.legends.push({ text, lamp: o.part ? 'sign' : null, name: NAMES[o.part], at: where(), quad: [at(-0.5, -0.5), at(0.5, -0.5), at(0.5, 0.5), at(-0.5, 0.5)] });
     this.set.push({ shape: this.out, i: this.out.idx.length, quad: this.legends[this.legends.length - 1].quad });
   }
   this.group('card', () => Kit.prototype.card.call(this, R, w, h, o));
@@ -138,7 +142,7 @@ Sheet.prototype.region = function (w, h, draw, dots) {
 // ---------------------------------------------------------------- the faults
 
 // Ends that are meant to be free, each with its reason: [cabin, where it is made, why].
-export const FREE = [];
+export const FREE = [['*', 'beam latch', 'the lever of the catch: its end is what he takes hold of']];
 
 const cm = v => (v * 100).toFixed(1),
   spot = p => `${p[0] < 0 ? 'left' : 'right'} ${cm(Math.abs(p[0]))} up ${cm(p[1])} ahead ${cm(-p[2])}`;
@@ -220,6 +224,14 @@ export function faultsOf(id) {
         }
       }
   }
+  // (each warning is said once in the view ahead)
+  const said = new Map();
+  for (const l of k.legends) {
+    if (!l.text || !ONCE.has(l.name)) continue;
+    const m = l.quad.reduce((a, p) => a.map((v, i) => v + p[i] / 4), [0, 0, 0]);
+    if (m[2] < -0.05 && Math.abs(m[0] / m[2]) < ASPECTS[1] * HALF && m[1] / -m[2] > -HALF) said.set(l.name, [...(said.get(l.name) || []), `${l.text} (${l.at})`]);
+  }
+  for (const [, l] of said) if (l.length > 1) say('twice', `said twice: ${l.join(', ')}`, l[0]);
   for (const [at, l] of hidden) say('hidden', `not seen whole: ${l.join(', ')}`, at);
   for (const [at, l] of cut) say('edge', `cut by the view's lower edge: ${l.join(', ')}`, at);
   for (const [at, l] of under) say('minimap', `under the minimap: ${l.join(', ')}`, at);
@@ -227,7 +239,8 @@ export function faultsOf(id) {
   // 5. where a post, beam, cable or strap stops, it stops in or at something
   const free = new Map();
   for (const e of k.ends) {
-    if (!inSight(e.mid)) continue;
+    // (a roll of padding or a grip, its end rounded off, is all there)
+    if (!inSight(e.mid) || e.kind === 'roll') continue;
     // a little further on he still sees nothing but air, or what lies behind it: it is not let into anything
     const rim = e.rim.flatMap((p, i) => [0, 1 / 3, 2 / 3].map(t => p.map((v, q) => v + (e.rim[(i + 1) % e.rim.length][q] - v) * t))),
       loose = rim.filter(p => seenBy.before(p.map((v, i) => v + e.on[i] * 0.0025 + (v - e.mid[i]) * 0.02), 0.0004) < 0);
@@ -239,7 +252,7 @@ export function faultsOf(id) {
 
   // 6. a sheet of wall ends at something: no bare rim longer than 4 cm
   const bare = new Map();
-  for (const { id: own, at, rim } of k.sheets) {
+  for (const { id: own, at, rim } of k.walls) {
     let long = 0,
       p0 = null;
     rim.forEach((a, i) => {
@@ -309,3 +322,5 @@ if (process.argv[1]?.endsWith('sf-cabin-faults.mjs')) {
   }
   console.log(`\n${n} faults`);
 }
+// (for looking closer)
+export { Watched, CABINS, Solid, seat };
