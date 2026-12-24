@@ -199,6 +199,7 @@ function placesOf(land, modelOf) {
   }
   // (the raid's base: sflandraid.js)
   for (const b of land.base || []) out.push({ type: b.type, name: b.type.name, x: b.x, y: b.y, z: b.z, rot: [0, 0, b.heading / DEG], scale: b.type.num('Scale_Factor', 1) });
+  for (const o of land.stores || []) out.push({ type: o.type, name: o.type.name, x: o.x, y: o.y, z: land.heightAt(o.x, o.y), rot: [0, 0, o.turn], scale: o.type.num('Scale_Factor', 1), long: 1, lift: 0, own: true, loose: true });
   // (nothing grows through a floor)
   return out.filter(o => !PLANT.test(o.name) || !land.paved(o.x, o.y));
 }
@@ -273,6 +274,11 @@ function unevenOn(land, shape, o) {
     { gap, sunk } = fitOf({ heightAt: (x, y) => H[at(y) * n + at(x)] }, shape, placed({ ...o, x: o.map[0], y: o.map[1], z: o.map[2], lean: null, long: 1 }).m);
   return Math.max(0, gap + sunk - footOf(shape).flat * o.scale);
 }
+// Whether thing `o` of land.things.list is something made, which stands on the ground.
+export const isMade = o => {
+  const name = o.type.name + ' ' + o.file;
+  return o.tall > 5 && !PLANT.test(name) && !ROCK.test(name) && !SOFT.test(name) && !/water|bridge/i.test(name);
+};
 // Whether `o` is something built, of some size, that is in one piece.
 const isBuilt = o => o.loose && o.own && !o.grows && !(o.long > 1) && !PLANT.test(o.name) && !ROCK.test(o.name);
 // The tops of trees with no trunks, which a map has among whole ones: they lie on the ground where those do not stand all

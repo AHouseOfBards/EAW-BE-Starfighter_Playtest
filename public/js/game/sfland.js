@@ -444,11 +444,10 @@ export function makeLand(map, opts = {}) {
   // foot, a box `hu` and `hv` half as long and wide which stands at (x, y) and looks towards `heading`; its edge is ragged.
   const laid = new Map(),
     LAID = 400;
-  const RIM = 55;
   const floor = (x, y, heading, hu, hv, kind, out = 48) => {
     if (city) return;
-    const p = { x, y, c: Math.cos(heading), s: Math.sin(heading), hu, hv, out, cell: beyond.floors[kind], rim: beyond.floors.worn },
-      r = Math.hypot(hu, hv) + out * 1.6 + RIM * 1.6;
+    const p = { x, y, c: Math.cos(heading), s: Math.sin(heading), hu, hv, out, cell: beyond.floors[kind] },
+      r = Math.hypot(hu, hv) + out * 1.8;
     for (let i = Math.floor((x - r) / LAID); i <= Math.floor((x + r) / LAID); i++)
       for (let j = Math.floor((y - r) / LAID); j <= Math.floor((y + r) / LAID); j++) {
         const key = i * 65536 + j;
@@ -460,17 +459,13 @@ export function makeLand(map, opts = {}) {
   const paintAt = (x, y) => {
     const own = cellAt(x, y);
     if (beyond?.made(own)) return own;
-    let to = own;
     for (const p of laid.get(Math.floor(x / LAID) * 65536 + Math.floor(y / LAID)) || []) {
       const dx = x - p.x,
         dy = y - p.y,
         d = Math.hypot(Math.max(0, Math.abs(dx * p.c + dy * p.s) - p.hu), Math.max(0, Math.abs(dy * p.c - dx * p.s) - p.hv));
-      const uneven = 1.05 + 0.38 * noise(x / 95 + 13, y / 95) + 0.24 * noise(x / 37, y / 37 + 6);
-      if (d <= p.out * uneven) return p.cell;
-      // (the ground about a floor is trodden bare)
-      if (d <= p.out * uneven + RIM * (1 + 0.6 * noise(x / 60, y / 60 + 21))) to = p.rim;
+      if (d <= p.out * (1.05 + 0.5 * noise(x / 95 + 13, y / 95) + 0.4 * noise(x / 41, y / 41 + 6))) return p.cell;
     }
-    return to;
+    return own;
   };
   const pooled = (T, x, y) => {
     const gx = clamp((x + outX) / FC, 0, fnx - 1.001),
@@ -646,7 +641,12 @@ export function makeLand(map, opts = {}) {
     levelled,
     floor,
     // whether a floor was laid there, where nothing grows
-    paved: (x, y) => !city && laid.size > 0 && !beyond.made(cellAt(x, y)) && paintAt(x, y) === beyond.floors.floor,
+    paved: (x, y) =>
+      (land.footings || []).some(o => {
+        const dx = x - o.x,
+          dy = y - o.y;
+        return o.kind === 'floor' && Math.abs(dx * o.c + dy * o.s) < o.hu + 45 && Math.abs(dy * o.c - dx * o.s) < o.hv + 45;
+      }),
     pads,
     // whether the ground, or anything on it, may be within `room` of (x, y, z)
     near: (x, y, z, room) => nearGround(x, y, z, room) || !!land.things?.near(x, y, z, room) || nearDome(x, y, z, room),
