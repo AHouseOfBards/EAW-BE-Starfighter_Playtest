@@ -210,6 +210,9 @@ const FRAG = `
     vec3 c = mix(vGround.rgb, own, (0.3 + 0.55 * vUp) * (1.0 - 0.7 * smoothstep(400.0, 2400.0, far))) * mix(0.92 - 0.34 * smoothstep(0.0, 0.22, vUp) + 0.54 * vUp, 0.76 + 0.2 * vUp, smoothstep(300.0, 2000.0, far)) * (1.0 + close * (line * 0.5 - 0.32 + 0.25 * smoothstep(0.55, 1.0, a)));
     float open = sunlit(vWorld) * 2.0 - 1.0;
     c *= ((ambient + fillColor * max(fillDir.z, 0.0)) * mix(0.8, 1.0, open) + sunColor * max(sunDir.z, 0.0) * open) * vGround.a;
+    // (nor ever one loud green, as sflandplant.js: by night it looked lit)
+    float top = max(c.r, max(c.g, c.b)), much = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);
+    if (much > 0.42) c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, (0.42 + (much - 0.42) * 0.4) / much);
     float haze = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
     gl_FragColor = vec4(mix(fogTint, c, haze), 1.0);
   }`;

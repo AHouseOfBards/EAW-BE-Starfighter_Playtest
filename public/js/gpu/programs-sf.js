@@ -451,6 +451,8 @@ fn sunlit(wp: vec3f) -> f32 {
   var c = mix(v.vGround.rgb, own, (0.3 + 0.55 * v.vUp) * (1.0 - 0.7 * smoothstep(400.0, 2400.0, far))) * mix(0.92 - 0.34 * smoothstep(0.0, 0.22, v.vUp) + 0.54 * v.vUp, 0.76 + 0.2 * v.vUp, smoothstep(300.0, 2000.0, far)) * (1.0 + close * (line * 0.5 - 0.32 + 0.25 * smoothstep(0.55, 1.0, a)));
   let open = sunlit(v.vWorld) * 2.0 - 1.0;
   c *= ((P.ambient + P.fillColor * max(P.fillDir.z, 0.0)) * mix(0.8, 1.0, open) + P.sunColor * max(P.sunDir.z, 0.0) * open) * v.vGround.a;
+  let top = max(c.r, max(c.g, c.b)); let much = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);
+  if (much > 0.42) { c = mix(vec3f(dot(c, vec3f(0.3, 0.59, 0.11))), c, (0.42 + (much - 0.42) * 0.4) / much); }
   let haze = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
   return vec4f(mix(P.fogTint, c, haze), 1.0);
 }`
@@ -684,9 +686,9 @@ fn wisps(q: vec2f, gx: vec2f, gy: vec2f) -> f32 {
     let cloud = D.bright * mix(vec3f(0.66, 0.7, 0.77), vec3f(1.0), lit) + warm * warmth * 0.14 * (1.0 - thick) * power;
     col = mix(col, cloud, smoothstep(0.42, 0.86, s) * smoothstep(0.02, 0.36, z) * 0.8);
   } else if (D.look.x < 1.5) { let star = textureSampleGrad(coverT, coverS, v.vUv * D.look.z, mx * D.look.z, my * D.look.z); col += star.rgb * star.a * D.look.w * select(1.0, (1.0 - smoothstep(0.08, 0.4, dot(col, vec3f(0.3, 0.59, 0.11)))) * smoothstep(0.04, 0.35, z), D.look.w > 0.5); }
+  col = select(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), col > vec3f(0.8));
   col = mix(col, P.fogTint + D.hazeSun * side * side * side, exp(-max(0.0, z - 0.04) * 6.5) * (1.0 - smoothstep(0.25, 0.5, z)));
   }
-  col = select(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), col > vec3f(0.8));
   col += (fract(sin(dot(v.pos.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   return vec4f(col, 1.0);
 }`

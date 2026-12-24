@@ -321,7 +321,7 @@ export function glareOf(mean, name = '') {
     sky = lumOf(soft) / Math.max(0.01, lumOf(Y)),
     // (right in the sun)
     lit = mean.map((m, c) => m * (S[c] + soft[c] + (0.56 * Y[c] * sky + 0.19 * lumOf(soft) - soft[c]) * snow)),
-    down = Math.min(1, 1.2 / Math.max(...lit, 0.01)),
+    down = Math.min(1, (1.2 - 0.22 * snow) / Math.max(...lit, 0.01)),
     // (white there, whatever colour the sun has)
     warm = lit[0] > lit[2] ? snow * 0.8 : 0;
   return { by: lit.map(v => down * (1 + (lumOf(lit) / Math.max(0.01, v) - 1) * warm)), snow };

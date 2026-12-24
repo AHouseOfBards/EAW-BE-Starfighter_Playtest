@@ -59,10 +59,11 @@ const FRAG = `
       float dark = look.w > 0.5 ? (1.0 - smoothstep(0.08, 0.4, dot(col, vec3(0.3, 0.59, 0.11)))) * smoothstep(0.04, 0.35, z) : 1.0;
       col += c.rgb * c.a * look.w * dark;
     }
+    // (nothing burns out. The haze stays as the ground has it: where it is white the far ground ended in a line under the sky)
+    col = mix(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), step(0.8, col));
     col = mix(col, fogTint + hazeSun * side * side * side, exp(-max(0.0, z - 0.04) * 6.5) * (1.0 - smoothstep(0.25, 0.5, z)));
     }
-    // (nothing burns out; and a grain too fine to see, where the colours change so slowly that they showed in steps)
-    col = mix(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), step(0.8, col));
+    // (a grain too fine to see, where the colours change so slowly that they showed in steps)
     col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
     gl_FragColor = vec4(col, 1.0);
   }`;
@@ -235,6 +236,8 @@ function hazeOf(rim, root, made) {
     const l = lum(own.r, own.g, own.b);
     own.lerp(new THREE.Color(l * 0.98, l, l * 1.06), 0.35 * day * clamp(1 - (own.r - own.b) * 3, 0, 1));
   }
+  // (white haze is no white hole in the picture)
+  own.multiplyScalar(Math.min(1, 0.93 / Math.max(own.r, own.g, own.b, 0.01)));
   if (!made) return;
   const hot = rim.sort((a, b) => b.r - b.b - a.r + a.b).slice(0, Math.max(1, rim.length >> 3)),
     S = lighting.sunColor.value,
