@@ -92,6 +92,10 @@ function body(u) {
   };
 }
 
+// What is fixed of puff `j` about point `i` of a Particle Cloud (worked out once, not each frame).
+const PUFFS = [];
+const puffOf = (i, j) => (PUFFS[i * 20 + j] ||= { w: way(i * 13 + j, 6), turn: 0.16 * (0.5 + n1(j, i)) * (j % 2 ? 1 : -1), back: n1(j, i + 20) ** 1.7 * 1.1 - 0.25, edge: n1(j, i + 17), top: n1(j, i + 9), size: n1(i, j + 4), roll: n1(i, j) * TAU });
+
 // The shapes everything here is made of.
 function glow(p, size, c, a) {
   if (a > 0.003) G.glow.add(p.x, p.y, p.z, size, c[0], c[1], c[2], a * clear(p, size * 0.8));
@@ -545,8 +549,9 @@ const LOOK = {
           r = mix(b.r * 1.3, reach, q ** 0.8);
         round(b, r, c, own(b, 2.1 + 2 * far, 0.5) * k * (1 - q) ** 0.8 * clamp(q * 7), BALL.static, G.now + i * 7);
       }
-      // (and the edge of what it covers, always faintly there)
-      round(b, reach, c, own(b, 0.9 + 1.6 * far, 0.3) * k * (0.8 + 0.2 * sin(t * 6)), BALL.static, G.now * 0.5);
+      // (and the edge of what it covers, always faintly there to whoever is outside it: from within it is a veil over the
+      // whole view, hardly to be seen and dear to draw)
+      round(b, reach, c, own(b, 0.9 + 1.6 * far, 0.3) * clamp((off(b) - reach * 0.95) / (reach * 0.3)) * k * (0.8 + 0.2 * sin(t * 6)), BALL.static, G.now * 0.5);
       if (t < 0.5) {
         flare(b, b.r * 5, c, own(b, 0.8, 0.16) * (1 - t / 0.5), 0.6);
         G.light.front(b, b.r * (1 + 5 * ease(t / 0.5)), null, c, own(b, 0.6, 0.25) * (1 - t / 0.5), FRONT.shock, t, 0.3);
@@ -1046,6 +1051,7 @@ const LOOK = {
       // (when they go off together they share the light: from far off the whole cloud would turn white)
       const all = Math.max(1, bolts.reduce((v, f) => v + f.on, 0));
       for (const f of bolts) f.on /= all;
+      const flash = bolts.some(f => f.on);
       A.forEach((q, i) => {
         const age = t - i * R.every,
           // (it is there to see from the moment it hurts until it no longer does)
@@ -1065,20 +1071,23 @@ const LOOK = {
         for (let j = 0; j < 20; j++) {
           // a heart near black, and billows folding over it, pale on top and dark beneath, torn thin out to where it still
           // hurts; the lightning shows them from within. (Those on its far side are fainter: they are not put in order.)
-          const w = way(i * 13 + j, 6),
+          const o = puffOf(i, j),
+            w = o.w,
             heart = j < 5,
-            turn = G.now * 0.16 * (0.5 + n1(j, i)) * (j % 2 ? 1 : -1),
+            turn = G.now * o.turn,
+            ct = cos(turn),
+            st = sin(turn),
             rim = heart ? 0 : (j - 5) / 14,
             out = R.size * (heart ? 0.34 : 0.6 + 0.52 * rim) * (0.55 + 0.45 * ease(age / 0.6)),
-            m = along(on(n1(j, i + 20) ** 1.7 * 1.1 - 0.25), { x: w.x * cos(turn) - w.y * sin(turn), y: w.x * sin(turn) + w.y * cos(turn), z: w.z * 0.9 }, out),
-            lit = 0.8 * bolts.reduce((v, f) => (f.on ? v + f.on * exp(-((m.x - f.p.x) ** 2 + (m.y - f.p.y) ** 2 + (m.z - f.p.z) ** 2) / (R.size * 0.7) ** 2) : v), 0),
+            m = along(on(o.back), { x: w.x * ct - w.y * st, y: w.x * st + w.y * ct, z: w.z * 0.9 }, out),
+            lit = !flash ? 0 : 0.8 * bolts.reduce((v, f) => (f.on ? v + f.on * exp(-((m.x - f.p.x) ** 2 + (m.y - f.p.y) ** 2 + (m.z - f.p.z) ** 2) / (R.size * 0.7) ** 2) : v), 0),
             h = heart ? 0 : clamp(0.42 + 0.62 * ((m.z - q[2]) / out)) ** 1.6, // (how far up it is)
             face = ((m.x - q[0]) * eye.x + (m.y - q[1]) * eye.y + (m.z - q[2]) * eye.z) / out,
             back = clamp(0.75 + face * 0.9, 0.12, 1),
             // (its outline glows, whatever is behind it, and so does the gas just let go: whoever is near has to see it)
-            edge = heart ? 0 : (1 - Math.min(1, Math.abs(face))) ** 1.5 * (0.25 + 0.75 * rim) * (0.7 + 0.6 * n1(j, i + 17)),
-            v = (heart ? 0.04 : 0.085 + 0.6 * h * (0.6 + 0.6 * n1(j, i + 9))) + (heart ? 0.3 * fresh : 0.24 + 0.1 * far + 1.05 * edge + 0.6 * fresh) + (heart ? 1.2 : 2.6 + 0.8 * far) * lit;
-          G.smoke.add(m.x, m.y, m.z, R.size * (heart ? 0.54 : 0.35 + 0.31 * n1(i, j + 4)) * (0.5 + 0.5 * ease(age / 0.9)), (0.46 + 0.2 * lit) * v, (0.2 + 0.25 * lit + 0.1 * edge) * v, (0.9 + 0.2 * lit) * v, (heart ? 0.6 : mix(0.75, mix(0.42, 0.62, far), rim) * Math.max(back, 0.7 * edge)) * k * thin(m), CELL.smoke + ((i + j) & 3), n1(i, j) * TAU + age * 0.17 * (j % 2 ? 1 : -1), 1, 0.93);
+            edge = heart ? 0 : (1 - Math.min(1, Math.abs(face))) ** 1.5 * (0.25 + 0.75 * rim) * (0.7 + 0.6 * o.edge),
+            v = (heart ? 0.04 : 0.085 + 0.6 * h * (0.6 + 0.6 * o.top)) + (heart ? 0.3 * fresh : 0.24 + 0.1 * far + 1.05 * edge + 0.6 * fresh) + (heart ? 1.2 : 2.6 + 0.8 * far) * lit;
+          G.smoke.add(m.x, m.y, m.z, R.size * (heart ? 0.54 : 0.35 + 0.31 * o.size) * (0.5 + 0.5 * ease(age / 0.9)), (0.46 + 0.2 * lit) * v, (0.2 + 0.25 * lit + 0.1 * edge) * v, (0.9 + 0.2 * lit) * v, (heart ? 0.6 : mix(0.75, mix(0.42, 0.62, far), rim) * Math.max(back, 0.7 * edge)) * k * thin(m), CELL.smoke + ((i + j) & 3), o.roll + age * 0.17 * (j % 2 ? 1 : -1), 1, 0.93);
         }
         // light within it, and wisps that wind through it
         const mid = on(0.5);
@@ -1103,13 +1112,14 @@ const LOOK = {
         }
         // the grains that do the harm, glittering all through it
         for (let j = 0; j < 14; j++) {
+          const shine = Math.max(0, sin(G.now * (2.5 + 5 * n1(j, 16)) + j * 3)) ** 5;
+          if (shine <= 0.06) continue;
           const w = way(i * 31 + j, 12),
             g = G.now * (0.3 + 0.4 * n1(j, 13)),
             r = R.size * (0.15 + 0.85 * n1(j, i + 14)),
             m = on(n1(j, 15)),
-            p = { x: m.x + (w.x * cos(g) - w.y * sin(g)) * r, y: m.y + (w.x * sin(g) + w.y * cos(g)) * r, z: m.z + w.z * r * 0.8 },
-            shine = Math.max(0, sin(G.now * (2.5 + 5 * n1(j, 16)) + j * 3)) ** 5;
-          if (shine > 0.06) glow(p, 1 + 1.2 * shine, [0.86, 0.62, 1], 0.45 * shine * k * near * thin(p)); // (far off they would run together to one light)
+            p = { x: m.x + (w.x * cos(g) - w.y * sin(g)) * r, y: m.y + (w.x * sin(g) + w.y * cos(g)) * r, z: m.z + w.z * r * 0.8 };
+          glow(p, 1 + 1.2 * shine, [0.86, 0.62, 1], 0.45 * shine * k * near * thin(p)); // (far off they would run together to one light)
         }
       });
       // and what they do to a craft that flies in
