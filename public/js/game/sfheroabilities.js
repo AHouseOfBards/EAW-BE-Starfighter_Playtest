@@ -15,6 +15,7 @@ import { stockOrdnance } from './sfordnance.js';
 import { altWeapon } from './sfaltfire.js';
 import { difficultyOf, skillOf } from './sfdifficulty.js';
 import { simRandom } from './simrandom.js';
+import { placeOnUnit } from './sim.js';
 
 // kind: { dur: the most it lasts (s), rech: the least it takes to come back (s), ... }
 //   INVULNERABILITY  (Plot Armor) no weapon damage at all; a crash still hurts (sfcrash.js takes hull directly)
@@ -66,7 +67,40 @@ const AT_ONCE = new Set(['HARMONIC_BOMB', 'LUCKY_SHOT', 'SF_FOCUS', 'SF_CLUSTER'
 // How often an AI Hero takes a chance to use an ability that it sees, at each half second it looks.
 const AI_TAKES = { easy: 0.25, medium: 0.6, hard: 1, hardcore: 1 };
 
-const place = u => [u.x, u.y, u.z || 0];
+// Where a craft lets its missiles go, on its own hull (x ahead, y to its left, z up): its game's launchers, or under its
+// wings where its game gives it none of its own.
+const TUBE = /MISSILE|TORPEDO|ROCKET/i;
+export function tubes(u) {
+  if (u.sfTubes) return u.sfTubes;
+  const out = [];
+  for (const h of u.hardpoints || [])
+    if (h.isWeapon && TUBE.test(h.proj?.name || ''))
+      for (const m of h.fireLocal || []) if (Math.hypot(m.x, m.y, m.z) > 0.8 && out.length < 4 && !out.some(e => Math.hypot(e.x - m.x, e.y - m.y, e.z - m.z) < 0.35)) out.push({ x: m.x, y: m.y, z: m.z });
+  if (!out.length) {
+    const B = u.model?.box,
+      k = u.scale || 1,
+      w = B ? Math.max(-B.min.x, B.max.x) * k : 6,
+      h = B ? -B.min.z * k : 2;
+    for (const y of [w * 0.3, -w * 0.3]) out.push({ x: 1, y, z: -Math.min(h * 0.4, w * 0.25) });
+  }
+  // (right and left in turn, so that a missile that fans out to a side leaves from that side)
+  const right = out.filter(m => m.y < -0.1),
+    left = out.filter(m => m.y >= -0.1);
+  return (u.sfTubes = right.length && left.length ? out.map((_, i) => (i % 2 ? left : right)[(i >> 1) % (i % 2 ? left : right).length]) : out);
+}
+const _tube = { x: 0, y: 0, z: 0 };
+// The place in the battle of its launcher number `i`, taken in turn.
+function tubeAt(u, i = 0) {
+  const T = tubes(u),
+    m = T[i % T.length];
+  placeOnUnit(u, m.x, m.y, m.z, _tube);
+  return [_tube.x, _tube.y, _tube.z];
+}
+// The end of its nose.
+function noseAt(u) {
+  placeOnUnit(u, u.model?.box ? -u.model.box.min.y * (u.scale || 1) : 10, 0, 0, _tube);
+  return [_tube.x, _tube.y, _tube.z];
+}
 const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
 const foes = (a, b) => b.player.id >= 0 && a.player.team !== b.player.team;
 // How squarely `o` is ahead of `u` (1 dead ahead, -1 dead astern).
@@ -124,7 +158,7 @@ const START = {
       world.delayed(R.wait + i * 0.05, f.x, f.y, f.z, () => {
         if (f.dead || t.dead || (f !== u && !fits(f))) return;
         const g = altWeapon(f, 'linked');
-        if (g) world.launch(g.proj, f, t, null, ...place(f), g.damageType, new Map(), { alt: 'linked', altShare: 1, damage: R.craft, byHit: { craft: R.craft, ship: R.ship, turret: R.ship }, range: 2100, speedMult: R.fast });
+        if (g) world.launch(g.proj, f, t, null, ...noseAt(f), g.damageType, new Map(), { alt: 'linked', altShare: 1, damage: R.craft, byHit: { craft: R.craft, ship: R.ship, turret: R.ship }, range: 2100, speedMult: R.fast });
       })
     );
   },
@@ -146,7 +180,7 @@ const START = {
         const d = apart(u, t) || 1,
           a = Math.atan2(t.y - u.y, t.x - u.x) + (i % 2 ? 1 : -1) * (0.08 + 0.05 * (i >> 1)),
           p = Math.asin(((t.z || 0) - (u.z || 0)) / d) + (i % 3 === 1 ? 0.12 : 0.03);
-        world.launch(proj, u, t, null, ...place(u), proj.str('Damage_Type'), new Map(), {
+        world.launch(proj, u, t, null, ...tubeAt(u, i), proj.str('Damage_Type'), new Map(), {
           forward: a,
           aimDir: { x: Math.cos(a) * Math.cos(p), y: Math.sin(a) * Math.cos(p), z: Math.sin(p) },
           vfx: 0.12, // (eight at once: each head's glow is smaller than one missile's)
@@ -160,7 +194,7 @@ const START = {
     const own = u.hardpoints?.find(h => h.isWeapon && h.proj && /MISSILE|TORPEDO/i.test(h.proj.name))?.proj,
       proj = stockOrdnance('missile', own),
       seen = new Set(world.projectiles);
-    if (!proj || !world.launch(proj, u, t, null, ...place(u), proj.str('Damage_Type'), new Map(), { damage: R.craft, byHit: { craft: R.craft, ship: R.craft, turret: R.craft }, salvo: true })) return void (st.cooldown = 0);
+    if (!proj || !world.launch(proj, u, t, null, ...tubeAt(u), proj.str('Damage_Type'), new Map(), { damage: R.craft, byHit: { craft: R.craft, ship: R.craft, turret: R.craft }, vfx: 0.15, salvo: true })) return void (st.cooldown = 0);
     const e = mark(world, u, st, { till: world.time + R.flight, to: [t] }),
       shot = [...world.projectiles].find(p => !seen.has(p) && p.from === u && p.missile),
       fly = () => {
@@ -251,7 +285,7 @@ function luckyShot(world, u, st, t) {
   const proj = db.type(st.def.node.val('Projectile_Types_Override')) || stockOrdnance('torpedo'),
     ship = SF_CRIT_TORPEDOES * (db.type('Proj_Ship_Proton_Torpedo')?.num('Projectile_Damage', 72) || 72),
     craft = SF_CRIT_TORPEDOES * skillOf(world, u).torpFighterDamage;
-  if (!proj || t.dead || t.cloaked || !world.launch(proj, u, t, null, ...place(u), proj.str('Damage_Type'), new Map(), { damage: ship, byHit: { craft, ship, turret: ship }, salvo: true })) st.cooldown = 0;
+  if (!proj || t.dead || t.cloaked || !world.launch(proj, u, t, null, ...tubeAt(u), proj.str('Damage_Type'), new Map(), { damage: ship, byHit: { craft, ship, turret: ship }, salvo: true })) st.cooldown = 0;
 }
 
 const NO_NODE = { num: (k, d = 0) => d, val: () => '', str: () => '', bool: () => false, all: () => [], children: [] };

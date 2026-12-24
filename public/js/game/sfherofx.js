@@ -18,7 +18,7 @@ import { CELL } from './sffxcells.js';
 import { HeroLight, heroLamp, stonesOf, BAND, BALL, SKIN, FRONT } from './sfherolight.js';
 import { enginePlaces } from './sfhyperstreaks.js';
 import { heroSound, heroBlast, heroBlastReady, heroHush, heroWarm } from './sfherosound.js';
-import { SF_HERO_RULES, heroNow } from './sfheroabilities.js';
+import { SF_HERO_RULES, heroNow, tubes } from './sfheroabilities.js';
 import { cos, exp, len, sin } from './sfquickmath.js';
 
 const TAU = Math.PI * 2,
@@ -309,6 +309,10 @@ const LOOK = {
     draw(s, t, left, b) {
       const hot = clamp(t / 0.8) * (left < 0 ? clamp(1 + left / 1.6) ** 1.5 : 1),
         guns = (s.guns ||= muzzles(s.u)),
+        // (guns out on long wings heat those; close in on a small hull, the same heat would hide all of it in white)
+        out = guns.reduce((v, m) => v + len(m.y, m.z, 0), 0) / guns.length / b.half,
+        near = clamp((out - 0.12) / 0.5),
+        R = b.r * mix(0.5, 1, near),
         c = [1, mix(0.1, 0.24, hot), 0.03];
       // power runs forward along the hull into the guns
       if (t < 0.55) G.light.skin(s.u, FIRE, own(b, 1.2, 0.5) * (1 - t / 0.7), SKIN.energy, t, { x: -1.1 + 2.3 * (t / 0.5), wide: 0.12, keep: 0, rim: 3 });
@@ -319,10 +323,6 @@ const LOOK = {
       for (const m of spots) G.light.skin(s.u, c, mix(0.7, 1.5, near) * hot * beat, SKIN.heat, t, { lamp: [m.x / b.half, Math.abs(m.y) / b.half, Math.abs(m.z) / b.half, mix(0.36, 0.62, near)] });
       // (each shot it fires flares at its gun)
       s.shot ||= new Set();
-        // (guns out on long wings heat those; close in on a small hull, the same heat would hide all of it in white)
-        out = guns.reduce((v, m) => v + len(m.y, m.z, 0), 0) / guns.length / b.half,
-        near = clamp((out - 0.12) / 0.5),
-        R = b.r * mix(0.5, 1, near),
       s.flash ||= [];
       if (left > 0)
         for (const p of G.world.projectiles)
@@ -345,7 +345,7 @@ const LOOK = {
           throb = 0.8 + 0.2 * sin(t * 26 + i * 2);
         // the barrel's end white-hot, and the air behind it shimmering red
         spark(b.at(m.x - b.r * 0.12, m.y, m.z), b.f, Math.max(b.r * 0.3, far * 0.004), b.r * 0.055, [1, 0.45, 0.12], 1.1 * hot * throb);
-        glow(p, Math.max(b.r * 0.42, far * 0.006), c, 0.5 * hot * throb);
+        glow(p, Math.max(R * 0.42, far * 0.006), c, 0.5 * hot * throb);
         const H = [];
         for (let k = 0; k <= 7; k++) {
           const q = k / 7,
@@ -936,7 +936,9 @@ const LOOK = {
         // each launch lights its belly and blows a little smoke
         const i = Math.floor(t / SF_HERO_RULES.SF_CLUSTER.gap),
           q = (t / SF_HERO_RULES.SF_CLUSTER.gap) % 1,
-          p = b.at(b.L * 0.2, (i % 2 ? 1 : -1) * b.W * 0.35, -b.H * 0.7);
+          T = tubes(s.u),
+          m = T[i % T.length],
+          p = b.at(m.x, m.y, m.z);
         flare(p, b.r * own(b, 1.5, 0.9), c, own(b, 1, 0.3) * (1 - q) ** own(b, 1, 2), 0.4);
         heroLamp(p, b.r * 6, c, 1.8 * (1 - q));
       }
