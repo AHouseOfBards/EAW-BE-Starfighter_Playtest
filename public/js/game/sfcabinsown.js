@@ -126,3 +126,21 @@ export const tWing = k =>
       });
     }
   });
+// The H-wing's pilot sits in the left of two hulls: the gunner's stands to the right, and the turret between them behind.
+export const hWing = k =>
+  corporate(k, {
+    frame: (k, s) => flatPanes(k, s, 0.46),
+    outside(k, s) {
+      const hull = (x, near) => {
+        k.at(x, 0, 0, () => {
+          if (near) nose(k, [[-4.6, 0.3, -0.95, -1.3, 0.2], [-4.0, 0.66, -0.6, -1.5, 0.45], [-1.18, 0.86, -0.2, -1.6, 0.42]], s.mark);
+          else nose(k, [[-4.6, 0.3, -0.95, -1.3, 0.2], [-4.0, 0.66, -0.6, -1.5, 0.45], [-1.18, 0.86, -0.2, -1.6, 0.7], [-0.5, 0.86, 0.36, -1.6, 0.3], [1.8, 0.86, 0.36, -1.6, 0.4]], s.mark, (i, j) => (i === 2 && j === 1 ? s.dark : s.mark));
+        });
+      };
+      hull(0, true);
+      hull(3.5, false);
+      k.both(e => skin(k, [[0.36, -0.2, -1.16], [0.71, -0.15, -0.24], [0.7, -0.1, 1.4]].map(p => m(e, p)), [[0.88, -0.7, -1.16], [1.1, -0.7, -0.24], [1.15, -0.7, 1.8]].map(p => m(e, p)), s.mark, [0, -3, 0], { cell: 0.22 }));
+      slab(k, [[1.0, -0.2], [2.7, -0.2], [2.7, 4], [1.0, 4]], -0.72, 0.4, s.hull);
+      slab(k, [[-1.0, 0.4], [-1.9, 1.2], [-1.9, 4], [-1.0, 4]], -0.72, 0.4, s.hull);
+    }
+  });
