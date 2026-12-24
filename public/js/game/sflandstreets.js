@@ -94,11 +94,23 @@ function placesOf(land, busy, army, wall) {
     most = land.halfX + PAST,
     // (the kerbs by the water, which nothing may stand on)
     kerbs = land.things.list.filter(t => /HalfWall/i.test(t.type.name)).map(t => [t.x, t.y, ...t.m.slice(0, 2).map(v => v / Math.hypot(t.m[0], t.m[1]))]);
+  // (nor on the ledges of a quay, which the map builds of facades sunk to their tops)
+  const ledges = land.things.list.filter(t => /BuildFacade/i.test(t.type.name) && t.shape?.box);
+  const onLedge = (x, y, room) =>
+    ledges.some(({ m, x: a, y: b, shape: { box } }) =>
+      [0, 1].every(k => {
+        const c = m[k * 4],
+          d = m[k * 4 + 1],
+          q = Math.hypot(c, d),
+          l = ((x - a) * c + (y - b) * d) / q;
+        return l > box[k] * q - room && l < box[k + 3] * q + room;
+      })
+    );
   const byKerb = (x, y, room) =>
     kerbs.some(([a, b, c, d]) => {
       const l = Math.max(-100, Math.min(100, (x - a) * c + (y - b) * d));
       return Math.hypot(a + c * l - x, b + d * l - y) < room + 12;
-    });
+    }) || onLedge(x, y, room);
   const clear = (x, y, z, r) =>
     [[1, 0], [0, 1], [0.7, 0.7], [0.7, -0.7]].every(([a, b]) => land.things.hit(x - a * r, y - b * r, z, x + a * r, y + b * r, z) < 0 && land.things.hit(x + a * r, y + b * r, z, x - a * r, y - b * r, z) < 0);
   // (the raid's own buildings, as far as each reaches: some games' are wide, with walls of their own)
