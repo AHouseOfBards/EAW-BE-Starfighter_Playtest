@@ -1006,6 +1006,10 @@ offers those it has.
 - **Look at the light first on a mod's own land maps.** They are made to be seen from above, and some have no sky, no sun
   or a black haze. A row in `AIR` gives one of the game's skies, where the sun is, and the colours of light and haze.
   Turn the sun to where the sky's picture has it. `ground` there can make a flat map hillier.
+  A map with a sky of its own keeps it: leave out `sky`, and give only what is wrong. `haze` a little lighter than the
+  ground gives a dark map depth, `mute` takes some of the colour out of glaring ground, `ground.floor` says what its
+  buildings stand on, `not` leaves out a time of day with a white or black sky, and `glow` lets glowing plants light the
+  ground about them. Even an empty row keeps plants further from the base.
 - **Fill an empty map** with a row in `SOWN`: what stands on which of the map's grounds, how many, and how steep it may
   be. It can also leave out things that don't belong.
 - **A campaign map isn't offered at all** without a row in `LAND_NAMES`: it is in no list of the game's.

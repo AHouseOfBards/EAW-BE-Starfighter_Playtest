@@ -39,7 +39,7 @@ const LEAST = [
   ['rock', ROCK, h => 4 + 0.65 * h],
   ['building', /./, h => Math.min(65, 4 + 0.75 * h)]
 ];
-const FLOORS = /concrete|asphalt|urban|street|metal|panel|brick|dirt|gravel|mud|sand|smth|moon|road/i;
+const FLOORS = /concrete|asphalt|urban|street|metal|panel|brick|dirt|gravel|mud|sand|smth|moon|road|tile/i;
 
 const maps = await findRaidMaps();
 if (!maps.length) {
