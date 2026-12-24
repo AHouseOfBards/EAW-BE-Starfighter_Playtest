@@ -1224,9 +1224,9 @@ export class StarfighterMode {
       kind: 'bomber_raid',
       attackerTeamId: a.team.id,
       atkTitle: 'BOMBER STRIKES ON BOTH SIDES',
-      atkSubtitle: 'PROTECT OUR BOMBERS · STOP THEIRS',
+      atkSubtitle: 'PROTECT OUR BOMBERS Â· STOP THEIRS',
       defTitle: 'BOMBER STRIKES ON BOTH SIDES',
-      defSubtitle: 'PROTECT OUR BOMBERS · STOP THEIRS'
+      defSubtitle: 'PROTECT OUR BOMBERS Â· STOP THEIRS'
     });
   }
 
@@ -1473,7 +1473,7 @@ export class StarfighterMode {
       const isFriendlyStrike = strike.attackerTeamId === mySt?.team?.id;
       if (strike === this.strikeLate || strike.kind === 'bomber_raid') {
         activeEventLabel = isFriendlyStrike ? 'PROTECT FRIENDLY BOMBERS' : 'INTERCEPT ENEMY BOMBERS';
-        if (this.phase === 'last_fight' && this.strikeLate && this.activeEvent) activeEventLabel = 'PROTECT OUR BOMBERS · STOP THEIRS';
+        if (this.phase === 'last_fight' && this.strikeLate && this.activeEvent) activeEventLabel = 'PROTECT OUR BOMBERS Â· STOP THEIRS';
       }
       for (const u of strike.units) {
         if (arrived(u))
