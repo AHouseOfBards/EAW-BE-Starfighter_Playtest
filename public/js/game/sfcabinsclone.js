@@ -93,7 +93,8 @@ export function republic(k, own = null) {
   });
   k.both(e => {
     onWall(k, s, sill, e, -0.33, 0.105, 0.2, 0.1, e < 0 ? [[1, [[1, 'text', 'CANOPY', 0.7]]], [2.4, [[1, 'guards', '', ['BLOW']], [1, 'studs', [['SEALED', 'good', 'panel']]]]]] : [[1, [[1, 'text', 'FIRE', 0.7]]], [2.4, [[1, 'guards', '', ['ENG L', 'ENG R']]]]], { lean: 0.03 });
-    armRest(k, s, e * 0.553, -0.17, 0.17, 0.42);
+    // (on the ribs, not let into them)
+    armRest(k, s, e * (alone ? 0.538 : 0.553), -0.17, 0.17, 0.42);
     // each colour is a system; each clamp the same clamp
     loom(k, s, [[e * 0.4, -0.27, -0.72], [e * 0.52, -0.285, -0.42], [e * 0.56, -0.28, -0.05], [e * 0.565, -0.27, 0.46]], [[0.0065, s.trim], [0.0065, s.rubber], [0.0065, grey]], [0.2, 0.42, 0.64, 0.88]);
   });

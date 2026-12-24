@@ -555,8 +555,13 @@ export function vigilance(k) {
       for (const x of [-0.12, 0.12]) k.at(x, 0, 0.029, () => k.box(0.022, 0.16, 0.042, s.gun, 0.004));
     });
   });
-  const hood = [[0.557, -0.075, -0.158], [0.555, 0.06, -0.152], [0.54, 0.14, -0.14], [0.47, 0.36, -0.11], [0.3, 0.53, -0.1], [0, 0.575, -0.12]];
-  limb(k, [...hood, ...hood.slice(0, 5).reverse().map(p => m(-1, p))], [0.03, 0.03, 0.031, 0.03, 0.028, 0.026, 0.028, 0.03, 0.031, 0.03, 0.03], s.dark, { flat: 0.8, seg: 12 });
+  // (its rubber, all the way round the hoop, a hair inside it)
+  const hood = Array.from({ length: 21 }, (_, i) => {
+    const a = 0.03 + (i / 20) * (Math.PI - 0.06),
+      [c, d] = [Math.cos(a), Math.sin(a) ** (2 / 2.3)];
+    return [0.557 * Math.sign(c) * Math.abs(c) ** (2 / 2.3), -0.09 + 0.684 * d, -0.158 + 0.08 * d];
+  });
+  limb(k, hood, hood.map(() => 0.029), s.dark, { flat: 0.8, seg: 12, steps: 2 });
   strip(k, [[-0.13, 0.592, 0.12], [0.13, 0.592, 0.12]], 0.02, 0xffd8c0, { level: 0.7, body: s.gun });
   onePilot(k, s, {
     sill,
@@ -593,7 +598,7 @@ export function vigilance(k) {
     sit: { wide: 0.4, ribs: 4, head: 0.02 }
   });
   k.both(e => {
-    armRest(k, s, e * 0.556, -0.17, 0.16, 0.36);
+    armRest(k, s, e * 0.536, -0.17, 0.16, 0.36);
     loom(k, s, [[e * 0.4, -0.27, -0.72], [e * 0.502, -0.285, -0.42], [e * 0.538, -0.28, 0], [e * 0.538, -0.27, 0.46]], [[0.0075, s.rubber], [0.0055, s.trim], [0.0075, raw]], [0.2, 0.45, 0.7]);
   });
   mask(k, s, [0.34, -0.305, 0.1], 0.5, 0.3);

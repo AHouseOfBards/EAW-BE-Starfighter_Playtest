@@ -237,9 +237,10 @@ export function xwing(k, own = null) {
     wide: 0.055,
     deep: 0.15,
     knob: () => {
-      k.at(0, 0.006, 0, 0, 0, HALF, () => k.cyl(0.0165, 0.0165, 0.082, X.rubber, 16, 0.004));
-      k.both(e => k.at(e * 0.044, 0.006, 0, 0, 0, HALF, () => k.cyl(0.0185, 0.0185, 0.007, X.gun, 16)));
-      k.at(0.02, 0.021, 0.006, -0.9, 0, 0, () => k.lamp(0.011, 0.009, 0.004, 0xb3201a, 'boost', { level: 2 }));
+      // (short, and a little outboard: ahead of it stands the shield board, and the hand goes past that)
+      k.at(-0.008, 0.006, 0, 0, 0, HALF, () => k.cyl(0.0165, 0.0165, 0.046, X.rubber, 16, 0.004));
+      k.both(e => k.at(e * 0.0255 - 0.008, 0.006, 0, 0, 0, HALF, () => k.cyl(0.0185, 0.0185, 0.006, X.gun, 16)));
+      k.at(0.004, 0.021, 0.006, -0.9, 0, 0, () => k.lamp(0.011, 0.009, 0.004, 0xb3201a, 'boost', { level: 2 }));
     }
   });
   // right console: S-foils, the astromech's link, air and life support, the torpedo safeties

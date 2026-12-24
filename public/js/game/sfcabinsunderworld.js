@@ -775,7 +775,7 @@ export function skipray(k) {
   k.both(e => {
     for (let i = 0; i < 6; i++) {
       const [p, q] = [lerp(at.a, at.h, 0.14 + i * 0.13), lerp(at.s, at.S, 0.14 + i * 0.13)];
-      k.beam([0.26, 0.74].map(t => lerp(p, q, t)).map(([x, y, z]) => [CX + e * x * 0.995, y, z]), 0.016, 0.016, s.frame, { to: [CX, 0.05, 0], r: 0.004 });
+      k.beam([0.26, 0.74].map(t => lerp(p, q, t)).map(([x, y, z]) => [CX + e * x * 0.985, y, z]), 0.016, 0.016, s.frame, { to: [CX, 0.05, 0], r: 0.004 });
     }
   });
   // ---- the dash, wall to wall, stepped: a low deck, and a raised block round the pilot's screens
