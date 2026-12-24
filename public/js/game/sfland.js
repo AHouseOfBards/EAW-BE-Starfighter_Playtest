@@ -61,10 +61,8 @@ export const OWN_MAPS = {
 // Maps only one mod's raids are fought on, beside those of the list below that it has (by sffactions.js source): other
 // mods can hold a file of the same name, which nobody has looked at.
 export const MORE_MAPS = {
-  // Age of Legends
-  1463042552: [
-    '_LAND_TEMPERATE_12.TED'
-  ]
+  // Age of Legends: green hills and lakes, and high wooded ones over a shore
+  1463042552: ['_LAND_TEMPERATE_12.TED', '_LAND_TEMPERATE_13.TED']
 };
 
 // The land maps a ground raid is fought on: big enough at LAND.ground times their size, with ground worth flying low
@@ -97,6 +95,7 @@ export const LAND_NAMES = {
   'MP_LAND_TSAVO_HIGHWAY.TED': 'Earth',
   'GC_FAR_ISLE_LAND.TED': 'Far Isle',
   '_LAND_TEMPERATE_12.TED': 'Saffalore',
+  '_LAND_TEMPERATE_13.TED': 'Morishim',
   // (a planet its mod has no other word of)
   '_MP_LAND_ALDHANI.TED': 'Aldhani',
   // (named in their files, but not in the mod's text; on planets of their own)
@@ -684,7 +683,7 @@ const AIR = {
   'GC_FAR_ISLE_LAND.TED': { sky: 'Day_Clear_Sky', sun: [130, 44], light: [0.72, 0.68, 0.57], fill: [0.15, 0.2, 0.24], ambient: [0.1, 0.11, 0.13], haze: [0.72, 0.83, 0.9] }
 };
 // Maps whose own weather is not drawn: every time of day of theirs has rain, from a blue sky with white clouds.
-const DRY = new Set(['_LAND_TEMPERATE_12.TED']);
+const DRY = new Set(['_LAND_TEMPERATE_12.TED', '_LAND_TEMPERATE_13.TED']);
 // (and some of their ground is painted black, or has no picture at all, or a black shade laid over it)
 function lit(terrain) {
   const { layers, shade, layerIndex } = terrain,
