@@ -824,10 +824,12 @@ export const uiMethods = ({ rideFrac }) => ({
           const C = (this.r.chase ||= new ChaseView(this.r.dom));
           C.prewarmCockpit(craft);
           C.initSpeedStreaks(this.r.scene);
+          BattlefrontHUD.rehearse();
           // (and their shaders and textures readied on the card, without drawing them: their first draw otherwise
           // costs the first flown frame 100-200 ms)
-          const gl = this.r.renderer,
-            warm = g => {
+          const gl = this.r.renderer;
+          CockpitView.send = gl?.initTexture ? t => gl.initTexture(t) : null;
+          const warm = g => {
               if (!g || !gl?.compile) return;
               const was = g.visible;
               g.visible = true;

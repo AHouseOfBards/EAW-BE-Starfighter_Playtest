@@ -993,13 +993,36 @@ export class CockpitView {
     surfaces(() =>
       cabinOf(variant, made => {
         if (this.making !== variant || this.builtCabin !== variant) return;
-        this.making = null;
-        this.buildCabin(CABINS[variant], made);
-        const fns = this.waiting || [];
-        this.waiting = null;
-        fns.forEach(f => f());
+        this.takeCabin(variant, made);
       })
     );
+  }
+  // Puts a cabin that is made on the card a piece a frame, its two large pictures each in a frame of its own: all at once
+  // they would hold a frame up. Without a renderer (`send`, sfui.js) it is taken at once.
+  takeCabin(variant, made) {
+    const { sheet } = made,
+      send = CockpitView.send,
+      pics = {
+        sheet: sheet && sheetTexture(sheet.map, sheet.w, sheet.h, 'pit sheet'),
+        relief: sheet && sheetTexture(sheet.relief, sheet.w, sheet.h, 'pit relief'),
+        mask: windowMask(made.mask)
+      },
+      steps = send ? [pics.sheet, pics.relief, pics.mask].filter(Boolean).map(t => () => send(t)) : [],
+      dropped = () => this.making !== variant || this.builtCabin !== variant;
+    const go = () => {
+      if (dropped()) return Object.values(pics).forEach(t => t?.dispose());
+      const step = steps.shift();
+      if (step) {
+        step();
+        return requestAnimationFrame(go);
+      }
+      this.buildCabin(CABINS[variant], made, pics);
+      this.making = null;
+      const fns = this.waiting || [];
+      this.waiting = null;
+      fns.forEach(f => f());
+    };
+    go();
   }
   // `fn` once the cockpit asked for is there: at once if it is.
   whenBuilt(fn) {
@@ -1008,15 +1031,9 @@ export class CockpitView {
   }
 
   // What stands still, what is outside, each moving part, and the glass.
-  buildCabin(def, made) {
+  buildCabin(def, made, pics) {
     const light = cabinLight(),
-      { sheet } = made,
-      mats = pitMaterials({
-        light,
-        sheet: sheet && sheetTexture(sheet.map, sheet.w, sheet.h, 'pit sheet'),
-        relief: sheet && sheetTexture(sheet.relief, sheet.w, sheet.h, 'pit relief'),
-        mask: windowMask(made.mask)
-      });
+      mats = pitMaterials({ light, ...pics });
     const add = (shape, mat, order = 10) => {
       const m = new THREE.Mesh(geometryOf(shape), mat);
       m.renderOrder = order;
