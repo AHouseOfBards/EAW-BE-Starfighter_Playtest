@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { boltLights, lighting } from '../model.js';
 import { extraFxOn } from './extrafx.js';
+import { wrap } from './sfheroshape.js';
 
 // ---- the noise: red soft clouds, green thin veins, blue fine grain; each from 0 to 1, and it repeats
 const SIDE = 256;
@@ -87,7 +88,8 @@ const BAND_VERT = `attribute vec4 bandA; attribute vec4 bandB; attribute vec4 be
     float l = length(side);
     side = l > 1e-4 ? side / l : vec3(1.0, 0.0, 0.0);
     // (it is gone before it comes too near the eye, where it would be a bar across the picture)
-    float near = smoothstep(1.5, 9.0, far / (1.0 + wide));
+    // (nor seen from its end, where it would fold over itself)
+    float near = smoothstep(1.5, 9.0, far / (1.0 + wide)) * smoothstep(0.03, 0.2, l);
     vP = vec4(position.x, mix(bendA.w, bendB.w, y), y, far);
     vTint = vec4(bandTint.rgb, mix(bandTint.a, bandLook.x, y) * near * mix(0.35, 1.0, wide / s)); vLook = vec2(bandLook.y, bandLook.z);
     gl_Position = projectionMatrix * vec4(p + side * position.x * s, 1.0); }`;
@@ -127,7 +129,9 @@ export const BALL = { shield: 0, splash: 1, static: 2, solid: 3, hex: 4, bow: 5,
 const BALL_VERT = `attribute vec4 ballX; attribute vec4 ballY; attribute vec4 ballZ; attribute vec4 ballTint; attribute vec4 ballLook; attribute vec4 ballHit;
   varying vec3 vN; varying vec3 vP; varying vec4 vTint; varying vec4 vLook; varying vec4 vHit; varying vec3 vW;
   void main() {
-    vec3 p = position, at = vec3(ballX.w, ballY.w, ballZ.w) + ballX.xyz * p.x + ballY.xyz * p.y + ballZ.xyz * p.z;
+    // (never quite a ball: it breathes and bends, all but a shot's splash and a solid one)
+    vec3 p = position; if (ballLook.x < 0.5 || (ballLook.x > 1.5 && (ballLook.x < 2.5 || ballLook.x > 3.5))) p *= 1.0 + 0.055 * sin(p.x * 3.1 + p.z * 2.3 + ballLook.y * 1.3) + 0.045 * sin(p.y * 4.3 - p.x * 1.9 - ballLook.y * 1.7);
+    vec3 at = vec3(ballX.w, ballY.w, ballZ.w) + ballX.xyz * p.x + ballY.xyz * p.y + ballZ.xyz * p.z;
     vP = p; vW = cameraPosition - at; vTint = ballTint; vLook = ballLook; vHit = ballHit;
     vN = ballX.xyz * p.x / dot(ballX.xyz, ballX.xyz) + ballY.xyz * p.y / dot(ballY.xyz, ballY.xyz) + ballZ.xyz * p.z / dot(ballZ.xyz, ballZ.xyz);
     gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0); }`;
@@ -177,8 +181,9 @@ const BALL_FRAG = `uniform sampler2D grain; varying vec3 vN; varying vec3 vP; va
       c = mix(vTint.rgb, hot, clamp(a, 0.0, 1.0)) * a;
     }
     // (its far side shows through, fainter)
-    // (and it thins to nothing at its outline: no drawn line round it)
-    float melt = m > 2.5 && m < 3.5 ? 1.0 : smoothstep(0.0, 0.5, abs(s));
+    // (and it thins to nothing well before its outline, and lies in drifting banks: no drawn line round it)
+    float bank = 0.5 + 0.5 * sin(p.x * 2.3 + p.y * 3.1 - t * 0.9) * sin(p.z * 2.9 - p.x * 1.7 + t * 0.7);
+    float melt = m > 2.5 && m < 3.5 ? 1.0 : m > 0.5 && m < 1.5 ? smoothstep(0.0, 0.5, abs(s)) : smoothstep(0.0, 0.85, abs(s)) * (0.55 + 1.5 * bank * bank);
     gl_FragColor = vec4(c * A * melt * (s < 0.0 ? 0.45 : 1.0), hide * A); }`;
 
 // ---- a skin of light on a craft's own hull: its model drawn once more, only adding light. `mode`: 0 energy running over
@@ -186,23 +191,46 @@ const BALL_FRAG = `uniform sampler2D grain; varying vec3 vN; varying vec3 vP; va
 // static; 5 held, with waves running to its nose;
 // 6 cut by a Seismic Charge (`cut`: { p, n, t, wave, far, keep }, in the battle's own space). `sweep` is a front that crosses it: { x, wide, keep }, with `keep` 1 it
 // is lit ahead of it only, -1 behind it only, 0 all over.
-export const SKIN = { energy: 0, heat: 1, faults: 2, cloak: 3, static: 4, held: 5, cut: 6 };
-const SKIN_VERT = `uniform mat4 frame; varying vec3 vN; varying vec3 vC; varying vec3 vO; varying vec3 vW;
+// 7 a field on the skin round the hull (field() below), lamp.x further off. lamp.y is what kind: 0 a shield, 1 one of hexagons, 2 light that
+// runs along it, 3 torn static, 4 a bow wave; lamp.z how far back from its nose it is up, lamp.w how much has burnt away.
+export const SKIN = { energy: 0, heat: 1, faults: 2, cloak: 3, static: 4, held: 5, cut: 6, field: 7 };
+const SKIN_VERT = `uniform mat4 frame; uniform vec4 look; uniform vec4 lamp; varying vec3 vN; varying vec3 vC; varying vec3 vO; varying vec3 vW;
   void main() {
-    vO = mat3(frame) * normal; vec4 w = modelMatrix * vec4(position, 1.0); vW = cameraPosition - w.xyz; vN = mat3(modelMatrix) * normal;
+    vec3 q = position; if (look.x > 6.5) q += normal * lamp.x / length(modelMatrix[0].xyz);
+    vO = mat3(frame) * normal; vec4 w = modelMatrix * vec4(q, 1.0); vW = cameraPosition - w.xyz; vN = mat3(modelMatrix) * normal;
     vC = (frame * vec4(position, 1.0)).xyz;
     vec4 v = viewMatrix * w; v.xyz *= 0.9985; gl_Position = projectionMatrix * v; }`;
 const SKIN_FRAG = `uniform sampler2D grain; uniform vec3 tint; uniform float power; uniform vec4 look; uniform vec4 sweep; uniform vec4 lamp;
   varying vec3 vN; varying vec3 vC; varying vec3 vO; varying vec3 vW;
   float hash(float p) { return fract(sin(p * 12.9898) * 43758.5453); }
+  vec2 hexes(vec2 p) {
+    vec2 r = vec2(1.0, 1.7320508), h = r * 0.5, a = mod(p, r) - h, b = mod(p - h, r) - h, g = dot(a, a) < dot(b, b) ? a : b, q = abs(g), id = p - g;
+    return vec2(0.5 - max(dot(q, h), q.x), hash(floor(id.x * 2.0 + 0.5) * 1.7 + floor(id.y * 2.0 + 0.5) * 9.1)); }
   void main() {
     float m = look.x, t = look.y, f = 1.0 - abs(dot(normalize(vN), normalize(vW))), rim = pow(clamp(f, 0.0, 1.0), look.w);
     vec3 w = abs(vO), c = vC; vec2 p = w.y > max(w.x, w.z) ? c.xz : w.z > w.x ? c.xy : c.yz;
     float slot = floor(t * 19.0); bool noisy = m > 3.5 && m < 4.5;
+    // (a field's two patterns lie on it from above and from the side, so that neither has a seam)
+    bool sheet = m > 6.5; vec2 p2 = sheet ? vec2(c.x + c.y * 0.2, c.z * 1.4 + c.y * 0.35) : p; if (sheet) p = vec2(c.x, c.y + c.z * 0.5);
     vec4 a1 = texture2D(grain, p * 0.42 * sweep.w + (noisy ? vec2(hash(slot), hash(slot + 3.0)) : vec2(t * 0.21, t * 0.04)));
-    vec4 a2 = texture2D(grain, p * (noisy ? 2.3 : 0.83) * sweep.w + (noisy ? vec2(hash(slot + 5.0), hash(slot + 7.0)) : vec2(t * 0.37, 0.4 - t * 0.09)));
+    vec4 a2 = texture2D(grain, p2 * (noisy ? 2.3 : 0.83) * sweep.w + (noisy ? vec2(hash(slot + 5.0), hash(slot + 7.0)) : vec2(t * 0.37, 0.4 - t * 0.09)));
     float d = c.x + (a1.r - 0.5) * 0.3 - sweep.x, on = sweep.z > 0.5 ? smoothstep(-0.04, 0.04, d) : sweep.z < -0.5 ? 1.0 - smoothstep(-0.04, 0.04, d) : 1.0, edge = exp(-abs(d) / max(sweep.y, 0.001));
     float a; vec3 hot = mix(tint, vec3(1.0), 0.6);
+    if (m > 6.5) {
+      // (a field that lies close round the hull: thin at its outline, so that no line is drawn there, in banks that drift)
+      float kind = lamp.y, s = abs(dot(normalize(vN), normalize(vW))), front = 1.25 - 2.5 * lamp.z, x1 = c.x + (a1.r - 0.5) * 0.3, lit1, run = 0.5 + 0.5 * sin(c.x * 9.0 - t * 6.0 + a1.r * 5.0);
+      float bank = 0.35 + 1.3 * smoothstep(0.3, 0.75, a1.r * 0.65 + a2.r * 0.35), seam = lamp.z < 1.0 ? exp(-abs(x1 - front) * 12.0) : 0.0;
+      if (kind < 0.5) lit1 = (0.16 + 0.5 * f + 0.9 * pow(a2.g, 3.0)) * bank;
+      else if (kind < 1.5) { vec2 h = hexes(vec2(c.x, atan(c.y, c.z) * 0.32) * 11.0); lit1 = 0.12 + 0.35 * f + (1.0 - smoothstep(0.0, 0.08, h.x)) * 0.8 * bank + 0.25 * smoothstep(0.7, 1.0, sin(t * 3.0 + h.y * 40.0)); }
+      else if (kind < 2.5) lit1 = (0.1 + 0.4 * f + 1.5 * run * run * run * a2.r) * bank;
+      else if (kind < 3.5) lit1 = smoothstep(0.36, 0.7, a1.r) * (0.14 + 1.5 * pow(0.5 + 0.5 * sin(a2.r * 24.0 + a1.r * 9.0 + hash(slot) * 6.3), 5.0)) * (0.45 + 0.55 * hash(slot + 11.0));
+      else lit1 = pow(max(0.0, dot(normalize(vO), vec3(1.0, 0.0, 0.0))), 2.0) * (0.3 + 1.4 * a2.r * run);
+      float burn1 = a1.r * 0.7 + a2.r * 0.3 - lamp.w * 1.1;
+      a = (lit1 * smoothstep(front - 0.03, front + 0.08, x1) * smoothstep(-0.02, 0.12, burn1) + seam * (0.4 + a2.g)) * smoothstep(0.02, 0.75, s) * power;
+      // (its far side is hardly seen, and it never fills up to white)
+      a = 0.62 * (1.0 - exp(-1.2 * a)) * (dot(vN, vW) < 0.0 ? 0.2 : 1.0);
+      gl_FragColor = vec4(mix(tint, hot, clamp(a * 0.5 + seam * 0.4, 0.0, 1.0)) * a, 0.0); return;
+    }
     if (m > 5.5) {
       // (a white line where the sheet goes through it, that cools; a line of light where the front is passing; and the sheet's light on what faces it)
       vec3 q = cameraPosition - vW - sweep.xyz, n = normalize(vN); float r = length(q), h = dot(q, lamp.xyz), age = t - r / look.z, thin = max(0.7, length(vW) * 0.0011);
@@ -385,6 +413,8 @@ export class HeroLight {
     this.skins = [];
     this.skinN = 0;
     this.bent = new Map(); // (part -> its bent copy)
+    this.shapes = new Map(); // (kind of craft and its wings -> the skin round it)
+    this.worn = new Map(); // (craft -> which it has)
     this.frame = 0;
     for (const b of this.batches) scene?.add(b.mesh);
   }
@@ -491,6 +521,70 @@ export class HeroLight {
       m.matrixWorld.copy(o.matrixWorld);
     }
   }
+  // A field close round the hull of u (sfheroshape.js), `puff` further off than it lies; `kind`, `rise` and `fade`: SKIN.field.
+  // False where its model's points are not at hand.
+  field(u, c, power, kind, t, puff = 0, rise = 1, fade = 0) {
+    if (!(power > 0.01)) return true;
+    if (!u.obj || !this.scene) return false;
+    if (Math.hypot(this.eye.x - u.x, this.eye.y - u.y, this.eye.z - (u.z || 0)) > SKIN_FAR || this.skinN >= MOST_SKINS) return true;
+    const L = hullParts(u);
+    if (!L) return false;
+    u.obj.updateWorldMatrix(true, true);
+    const g = this.shapeOf(u, L);
+    if (!g) return false;
+    const m = (this.skins[this.skinN] ||= this.newSkin()),
+      U = m.material.uniforms;
+    this.skinN++;
+    m.geometry = g;
+    U.frame.value.copy(L.frame);
+    U.tint.value.setRGB(c[0], c[1], c[2]);
+    U.power.value = power;
+    U.look.value.set(SKIN.field, t, 0, 2);
+    U.sweep.value.set(0, 0.001, 0, 1);
+    U.lamp.value.set(puff, kind, rise, fade);
+    m.matrixWorld.copy(u.obj.matrixWorld);
+    return true;
+  }
+  // The skin round its hull as its parts stand now, one for each kind of craft and way its wings are set. One whose wings are
+  // moving keeps the one it has until they rest.
+  shapeOf(u, L) {
+    const had = this.worn.get(u.id),
+      set = L.parts.map(o => (shown(o, u.obj) ? Array.from(L.bent.get(o)?.mats || REST, v => Math.round(v * 4)).join() + '/' + o.rotation.toArray().slice(0, 3).map(v => Math.round(v * 6)).join() : '-')).join('|');
+    if (had && (had.set === set || (had.next === set ? G_NOW() - had.at < 0.25 : ((had.next = set), (had.at = G_NOW()), true)))) return had.g;
+    const key = `${u.type?.name}|${set}`;
+    let g = this.shapes.get(key);
+    if (g === undefined) {
+      const v = new THREE.Vector3(),
+        to = new THREE.Matrix4();
+      _inv.copy(u.obj.matrixWorld).invert();
+      const home = _inv.clone();
+      g = wrap(add => {
+        for (const o of L.parts) {
+          if (!shown(o, u.obj)) continue;
+          const geo = L.bent.has(o) ? this.posed(o, L.bent.get(o)) : o.geometry,
+            P = geo.attributes.position.array,
+            I = geo.index?.array;
+          if (!P?.length || (geo.index && !I?.length)) continue;
+          to.multiplyMatrices(home, o.matrixWorld);
+          const n = I ? I.length : P.length / 3,
+            q = [];
+          for (let i = 0; i + 2 < n; i += 3) {
+            for (let k = 0; k < 3; k++) {
+              const j = (I ? I[i + k] : i + k) * 3;
+              v.set(P[j], P[j + 1], P[j + 2]).applyMatrix4(to);
+              q[k * 3] = v.x;
+              q[k * 3 + 1] = v.y;
+              q[k * 3 + 2] = v.z;
+            }
+            add(...q);
+          }
+        }
+      });
+      this.shapes.set(key, g);
+    }
+    this.worn.set(u.id, { set, g });
+    return g;
+  }
   // The points of a part that bones move, as they stand now (a copy of its own, kept while it is on show).
   posed(o, skin) {
     let e = this.bent.get(o);
@@ -530,10 +624,14 @@ export class HeroLight {
     for (const b of this.batches) b.mesh.geometry.dispose(); // (a skin's is its craft's)
     for (const e of this.bent.values()) e.g.dispose();
     this.bent.clear();
+    for (const g of this.shapes.values()) g?.dispose();
+    this.shapes.clear();
+    this.worn.clear();
   }
 }
 
 const REST = [];
+const G_NOW = () => performance.now() / 1000;
 const _inv = new THREE.Matrix4();
 const unit = (x, y, z) => {
   const l = Math.hypot(x, y, z) || 1;

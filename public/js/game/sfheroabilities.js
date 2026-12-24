@@ -149,7 +149,7 @@ const START = {
         world.launch(proj, u, t, null, ...place(u), proj.str('Damage_Type'), new Map(), {
           forward: a,
           aimDir: { x: Math.cos(a) * Math.cos(p), y: Math.sin(a) * Math.cos(p), z: Math.sin(p) },
-          vfx: 0.45, // (eight at once: each head's glow is smaller than one missile's)
+          vfx: 0.12, // (eight at once: each head's glow is smaller than one missile's)
           damage: R.craft,
           byHit: { craft: R.craft, ship: R.ship, turret: R.ship },
           salvo: true

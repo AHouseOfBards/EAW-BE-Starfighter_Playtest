@@ -350,7 +350,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec4f, @location(1
   var side = cross(w, p / max(far, 1e-3));
   let l = length(side);
   side = select(vec3f(1.0, 0.0, 0.0), side / max(l, 1e-6), l > 1e-4);
-  let near = smoothstep(1.5, 9.0, far / (1.0 + wide));
+  let near = smoothstep(1.5, 9.0, far / (1.0 + wide)) * smoothstep(0.03, 0.2, l);
   o.vP = vec4f(i.position.x, mix(i.TA.w, i.TB.w, y), y, far);
   o.vTint = vec4f(i.tint.rgb, mix(i.tint.a, i.look.x, y) * near * mix(0.35, 1.0, wide / s)); o.vLook = i.look.yz; o.vView = vec2f(-p.z, s);
   o.pos = glDepth(P.proj * vec4f(p + side * i.position.x * s, 1.0));
@@ -395,7 +395,8 @@ struct VIn { @location(0) position: vec3f, @location(1) X: vec4f, @location(2) Y
 struct VOut { @builtin(position) pos: vec4f, @location(0) vN: vec3f, @location(1) vP: vec3f, @location(2) vTint: vec4f, @location(3) vLook: vec4f, @location(4) vHit: vec4f, @location(5) vW: vec3f }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
-  let p = i.position; let at = vec3f(i.X.w, i.Y.w, i.Z.w) + i.X.xyz * p.x + i.Y.xyz * p.y + i.Z.xyz * p.z;
+  var p = i.position; if (i.look.x < 0.5 || (i.look.x > 1.5 && (i.look.x < 2.5 || i.look.x > 3.5))) { p *= 1.0 + 0.055 * sin(p.x * 3.1 + p.z * 2.3 + i.look.y * 1.3) + 0.045 * sin(p.y * 4.3 - p.x * 1.9 - i.look.y * 1.7); }
+  let at = vec3f(i.X.w, i.Y.w, i.Z.w) + i.X.xyz * p.x + i.Y.xyz * p.y + i.Z.xyz * p.z;
   o.vP = p; o.vW = P.cameraPosition - at; o.vTint = i.tint; o.vLook = i.look; o.vHit = i.hit;
   o.vN = i.X.xyz * p.x / dot(i.X.xyz, i.X.xyz) + i.Y.xyz * p.y / dot(i.Y.xyz, i.Y.xyz) + i.Z.xyz * p.z / dot(i.Z.xyz, i.Z.xyz);
   o.pos = glDepth(P.proj * P.view * vec4f(at, 1.0));
@@ -441,7 +442,8 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vN: vec3f, @location(1
     let x = max(0.0, p.x); a = x * x * (f * f * 0.9 + 0.12) * (0.2 + 1.5 * a1.g * a1.g * a2.r + 0.5 * a2.g * a2.g);
     c = mix(v.vTint.rgb, hot, clamp(a, 0.0, 1.0)) * a;
   }
-  let melt = select(smoothstep(0.0, 0.5, abs(s)), 1.0, m > 2.5 && m < 3.5);
+  let bank = 0.5 + 0.5 * sin(p.x * 2.3 + p.y * 3.1 - t * 0.9) * sin(p.z * 2.9 - p.x * 1.7 + t * 0.7);
+  let melt = select(select(smoothstep(0.0, 0.85, abs(s)) * (0.55 + 1.5 * bank * bank), smoothstep(0.0, 0.5, abs(s)), m > 0.5 && m < 1.5), 1.0, m > 2.5 && m < 3.5);
   return vec4f(c * A * melt * select(1.0, 0.45, s < 0.0), hide * A);
 }`
 });
@@ -467,7 +469,8 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vN: vec3f, @location(1
 fn turnOf(m: mat4x4f, n: vec3f) -> vec3f { return (m * vec4f(n, 0.0)).xyz; }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
-  o.vO = turnOf(D.frame, i.normal); let w = D.model * vec4f(i.position, 1.0); o.vW = P.cameraPosition - w.xyz; o.vN = turnOf(D.model, i.normal);
+  let q = i.position + select(vec3f(0.0), i.normal * D.lamp.x / length(D.model[0].xyz), D.look.x > 6.5);
+  o.vO = turnOf(D.frame, i.normal); let w = D.model * vec4f(q, 1.0); o.vW = P.cameraPosition - w.xyz; o.vN = turnOf(D.model, i.normal);
   o.vC = (D.frame * vec4f(i.position, 1.0)).xyz;
   let v = P.view * w; o.pos = glDepth(P.proj * vec4f(v.xyz * 0.9985, 1.0));
   return o;
@@ -475,13 +478,28 @@ fn turnOf(m: mat4x4f, n: vec3f) -> vec3f { return (m * vec4f(n, 0.0)).xyz; }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let look = D.look; let sweep = D.sweep; let lamp = D.lamp; let tint = D.tint; let power = D.power;
   let m = look.x; let t = look.y; let f = 1.0 - abs(dot(normalize(v.vN), normalize(v.vW))); let rim = pow(clamp(f, 0.0, 1.0), look.w);
-  let w = abs(v.vO); let c = v.vC; let p = select(select(c.yz, c.xy, w.z > w.x), c.xz, w.y > max(w.x, w.z));
+  let w = abs(v.vO); let c = v.vC; let sheet = m > 6.5; let p0 = select(select(c.yz, c.xy, w.z > w.x), c.xz, w.y > max(w.x, w.z));
+  let p = select(p0, vec2f(c.x, c.y + c.z * 0.5), sheet); let p2 = select(p0, vec2f(c.x + c.y * 0.2, c.z * 1.4 + c.y * 0.35), sheet);
   let slot = floor(t * 19.0); let noisy = m > 3.5 && m < 4.5;
   let a1 = textureSample(grainT, grainS, p * 0.42 * sweep.w + select(vec2f(t * 0.21, t * 0.04), vec2f(heroHash(slot), heroHash(slot + 3.0)), noisy));
-  let a2 = textureSample(grainT, grainS, p * select(0.83, 2.3, noisy) * sweep.w + select(vec2f(t * 0.37, 0.4 - t * 0.09), vec2f(heroHash(slot + 5.0), heroHash(slot + 7.0)), noisy));
+  let a2 = textureSample(grainT, grainS, p2 * select(0.83, 2.3, noisy) * sweep.w + select(vec2f(t * 0.37, 0.4 - t * 0.09), vec2f(heroHash(slot + 5.0), heroHash(slot + 7.0)), noisy));
   let d = c.x + (a1.r - 0.5) * 0.3 - sweep.x; let ahead = smoothstep(-0.04, 0.04, d); let on = select(select(1.0, 1.0 - ahead, sweep.z < -0.5), ahead, sweep.z > 0.5); let edge = exp(-abs(d) / max(sweep.y, 0.001));
   var a = 0.0; let hot = mix(tint, vec3f(1.0), 0.6);
   let q0 = P.cameraPosition - v.vW - sweep.xyz; let a3 = textureSample(grainT, grainS, q0.xy * 0.03 + q0.z * 0.02);
+  if (m > 6.5) {
+    // (a field that lies close round the hull: thin at its outline, so that no line is drawn there, in banks that drift)
+    let kind = lamp.y; let s = abs(dot(normalize(v.vN), normalize(v.vW))); let front = 1.25 - 2.5 * lamp.z; let x1 = c.x + (a1.r - 0.5) * 0.3; var lit1 = 0.0; let run = 0.5 + 0.5 * sin(c.x * 9.0 - t * 6.0 + a1.r * 5.0);
+    let bank = 0.35 + 1.3 * smoothstep(0.3, 0.75, a1.r * 0.65 + a2.r * 0.35); let seam = select(0.0, exp(-abs(x1 - front) * 12.0), lamp.z < 1.0);
+    if (kind < 0.5) { lit1 = (0.16 + 0.5 * f + 0.9 * pow(a2.g, 3.0)) * bank; }
+    else if (kind < 1.5) { let h = heroHex(vec2f(c.x, atan2(c.y, c.z) * 0.32) * 11.0); lit1 = 0.12 + 0.35 * f + (1.0 - smoothstep(0.0, 0.08, h.x)) * 0.8 * bank + 0.25 * smoothstep(0.7, 1.0, sin(t * 3.0 + h.y * 40.0)); }
+    else if (kind < 2.5) { lit1 = (0.1 + 0.4 * f + 1.5 * run * run * run * a2.r) * bank; }
+    else if (kind < 3.5) { lit1 = smoothstep(0.36, 0.7, a1.r) * (0.14 + 1.5 * pow(0.5 + 0.5 * sin(a2.r * 24.0 + a1.r * 9.0 + heroHash(slot) * 6.3), 5.0)) * (0.45 + 0.55 * heroHash(slot + 11.0)); }
+    else { lit1 = pow(max(0.0, dot(normalize(v.vO), vec3f(1.0, 0.0, 0.0))), 2.0) * (0.3 + 1.4 * a2.r * run); }
+    let burn1 = a1.r * 0.7 + a2.r * 0.3 - lamp.w * 1.1;
+    a = (lit1 * smoothstep(front - 0.03, front + 0.08, x1) * smoothstep(-0.02, 0.12, burn1) + seam * (0.4 + a2.g)) * smoothstep(0.02, 0.75, s) * power;
+    a = 0.62 * (1.0 - exp(-1.2 * a)) * select(1.0, 0.2, dot(v.vN, v.vW) < 0.0);
+    return vec4f(mix(tint, hot, clamp(a * 0.5 + seam * 0.4, 0.0, 1.0)) * a, 0.0);
+  }
   if (m > 5.5) {
     var n = normalize(v.vN); let r = length(q0); let h = dot(q0, lamp.xyz); let age = t - r / look.z; let thin = max(0.7, length(v.vW) * 0.0011);
     n *= select(1.0, -1.0, dot(n, v.vW) < 0.0);
