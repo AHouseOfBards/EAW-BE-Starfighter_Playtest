@@ -87,9 +87,9 @@ export function fitOf(land, shape, m) {
   return { gap, sunk };
 }
 
-// `shape` as seen from above: the middles of the squares it covers, of 64 across the longer side of it, [x, y, z, ...] (z: the
+// `shape` as seen from above: the middles of the squares it covers, of 128 across the longer side of it, [x, y, z, ...] (z: the
 // height of the last of it found there).
-const PLAN = 64,
+const PLAN = 128,
   plans = new WeakMap();
 function planOf(shape) {
   let plan = plans.get(shape);

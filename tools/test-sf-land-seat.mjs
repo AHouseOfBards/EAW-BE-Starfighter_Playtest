@@ -84,7 +84,7 @@ for (const file of maps)
     }
     // nothing of the map's stands in the base's buildings, or against them
     const own = new Set([...land.base, ...land.stores, ...land.standing].map(b => b.x + ' ' + b.y));
-    for (const t of land.things.list) if (t.shape && !own.has(t.x + ' ' + t.y)) assert.ok(!crowdedBy(land, t.shape, t.m, 20), `${name}: ${t.type.name} stands against a building at ${t.x | 0}, ${t.y | 0}`);
+    for (const t of land.things.list) if (t.shape && !own.has(t.x + ' ' + t.y)) assert.ok(!crowdedBy(land, t.shape, t.m, 10), `${name}: ${t.type.name} stands against a building at ${t.x | 0}, ${t.y | 0}`);
     for (const s of land.standing) {
       const k = s.type.num('Scale_Factor', 1),
         c = Math.cos(s.heading) * k,

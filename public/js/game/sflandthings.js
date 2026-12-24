@@ -322,6 +322,7 @@ export function standThings(land, modelOf) {
     const s = [0, 1].map(k => shape.box[k + 3] - shape.box[k]);
     o.axis = s[0] > s[1] * 1.5 ? 0 : s[1] > s[0] * 1.5 ? 1 : -1;
   };
+  const raids = new Set([...(land.base || []), ...(land.stores || [])].map(b => b.x + ' ' + b.y));
   // (`shape` for something in another state than new: a building's wreck, which is drawn by sflanddress.js)
   const put = (o, shape = null) => {
     const file = landModelOf(o.type, land.source),
@@ -338,6 +339,8 @@ export function standThings(land, modelOf) {
       skyline.push({ type: o.type, file, x: o.x, y: o.y, scale: o.scale, m });
       return;
     }
+    // (no rock or building of the map's reaches into one of the raid's, all of it, or stands right against it)
+    if (shape && !wreck && land.footings?.length && !raids.has(o.x + ' ' + o.y) && crowdedBy(land, shape, m, 24)) return;
     const b = shape?.box || [-1, -1, -1, 1, 1, 1];
     // how far it reaches from its place, across, down and up, by the corners of its box
     let wide = 0,
@@ -395,13 +398,6 @@ export function standThings(land, modelOf) {
     return [{ x: o.x, y: o.y, r: f.wide * o.scale * 0.85 }];
   });
   if (built.length) all = all.filter(o => o.own || o.far || !SOFT.test(o.name) || !built.some(b => Math.hypot(b.x - o.x, b.y - o.y) < b.r));
-  // (nor does a rock or a building of the map's reach into one of the raid's, all of it, or stand right against it)
-  const base = new Set([...(land.base || []), ...(land.stores || [])].map(b => b.x + ' ' + b.y)),
-    crowds = o => {
-      const shape = !o.far && !base.has(o.x + ' ' + o.y) && landSolidOf(modelOf(landModelOf(o.type, land.source)));
-      return !!shape && crowdedBy(land, shape, placed(o).m, 24);
-    };
-  if (land.footings?.length) all = all.filter(o => !crowds(o));
   for (const o of all) {
     if (o.loose && o.own && !o.grows) o.z = land.groundAt(o.x, o.y) + o.lift;
     put(o);
