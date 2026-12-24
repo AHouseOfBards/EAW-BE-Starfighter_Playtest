@@ -108,7 +108,7 @@ function brood(k, s, on, { top, sag, front, half, lipR = 0.0105 }) {
     // (past the screens it draws back, to go in behind the two pods)
     back = x => Math.max(0, Math.min(0.055, (Math.abs(x) - 0.27) * 0.9)),
     // (it falls away behind its brow: a skin that lay along his line of sight would show as a few long streaks)
-    row = f => X.map(x => { const u = x * (1 - f * (1 - front.w / half)), z = -0.5 + (front.z + 0.5) * f + 0.03 * (x / half) ** 2 * (1 - f) - back(x); return [u, Math.min(high(x) + (front.y - high(x)) * f + 0.012 * lumps([x * 9, f * 5, 7]) * Math.sin(f * Math.PI), f ? (high(x) * -z) / 0.5 - 0.012 : 9), z]; });
+    row = f => X.map(x => { const u = x * (1 - f * (1 - front.w / half)), z = -0.5 + (front.z + 0.5) * f + 0.03 * (x / half) ** 2 * (1 - f) - back(x); return [u, Math.min(high(x) + (front.y - high(x)) * f + 0.012 * lumps([x * 9, f * 5, 7]) * Math.sin(f * Math.PI), f ? (high(x) * -z) / 0.5 - 0.012 - Math.min(0.04, Math.max(0, Math.abs(x) - 0.255) * 0.8) - (f > 0.2 ? 0.03 : 0) : 9), z]; });
   loft(k, [0, 0.12, 0.3, 0.55, 0.8, 1].map(row), top, { closed: false });
   limb(k, X.filter((_, i) => i % 2 === 0).map(x => [x, high(x) - 0.006, -0.503 + 0.03 * (x / half) ** 2 - back(x)]), X.filter((_, i) => i % 2 === 0).map(x => lipR * (0.8 + 0.35 * Math.abs(lumps([x * 11, 1, 2]))) * (1 + 12 * Math.max(0, Math.abs(x) / half - 0.78) + 60 * Math.max(0, Math.abs(x) / half - 0.78) ** 2)), sag, { seg: 14, steps: 5, flat: 0.8, to: [0, 3, 0] });
   // round the pits: the plate they are let into, uneven all the way about
