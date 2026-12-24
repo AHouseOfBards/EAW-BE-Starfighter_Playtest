@@ -133,17 +133,17 @@ function arc(a, b, seed, w, c, alpha, far, n = 9) {
 function hullArc(b, seed, w, c, alpha, out = 0.9) {
   const a0 = n1(seed, 1) * TAU,
     x0 = n1(seed, 2) * 1.7 - 0.85,
-    a1 = a0 + (n1(seed, 3) - 0.5) * 2.4,
+    a1 = a0 + (n1(seed, 3) - 0.5) * 1.3,
     x1 = clamp(x0 + (n1(seed, 4) - 0.5) * 1.1, -1, 1),
     P = [];
-  for (let i = 0; i <= 7; i++) {
-    const k = i / 7,
-      a = mix(a0, a1, k) + (n1(seed + 7, i) - 0.5) * 0.5,
-      x = mix(x0, x1, k) + (n1(seed + 8, i) - 0.5) * 0.16,
-      q = out * (0.75 + 0.35 * n1(seed + 9, i)) * Math.sqrt(1 - 0.6 * x * x);
+  for (let i = 0; i <= 11; i++) {
+    const k = i / 11,
+      a = mix(a0, a1, k) + (n1(seed + 7, i) - 0.5) * 0.24,
+      x = mix(x0, x1, k) + (n1(seed + 8, i) - 0.5) * 0.09,
+      q = out * (0.78 + 0.2 * n1(seed + 9, i)) * Math.sqrt(1 - 0.6 * x * x);
     P.push(b.at(x * b.L, Math.cos(a) * b.W * q, Math.sin(a) * Math.max(b.H, b.W * 0.3) * q));
   }
-  G.light.band(P, k => w, k => alpha * Math.min(1, k * 5, (1 - k) * 5) * clear(P[0], b.r * 0.4), c, BAND.arc, G.now);
+  G.light.band(P, k => w * own(b, 1, 0.6) * (1 - 0.6 * k), k => own(b, 1, 0.7) * alpha * Math.min(1, k * 5, (1 - k) * 5) * clear(P[0], b.r * 0.4), c, BAND.arc, G.now);
 }
 // A shield about a craft, `size` times as large as its hull.
 function shell(b, size, c, a, mode, t, rise = 1, fade = 0, hit = undefined) {
@@ -189,7 +189,7 @@ function glances(s, b, size, c, sound, hex = 0) {
       o = b.turn(h.h[0] * X, h.h[1] * Y, h.h[2] * Z),
       at = { x: b.mid.x + o.x, y: b.mid.y + o.y, z: b.mid.z + o.z },
       d = b.turn(...h.h);
-    if (q < 0.3) flare(at, b.r * 0.9, c, own(b, 0.9, 0.35) * share * (1 - q / 0.3), 0.6);
+    if (q < 0.3) flare(at, b.r * own(b, 0.9, 0.6), c, own(b, 0.9, 0.2) * share * (1 - q / 0.3), 0.6);
     heroLamp(at, b.r * 5, c, own(b, 1.6, 0.3) * share * (1 - q) ** 2);
     for (let i = 0; i < 7; i++) {
       const w = way(id, i),
@@ -407,7 +407,7 @@ const LOOK = {
         // (the field that does it closes on the hull as it goes, and opens again as it comes back)
         shell(b, 1.05 + 0.7 * (1 - going), c, own(b, 1.2, 0.45) * Math.sin(going * Math.PI) ** 0.7, camo ? BALL.hex : BALL.shield, t * 2);
         const pop = left < 0 ? clamp((-left - 0.35) / 0.35) : clamp(1 - Math.abs(t - 0.72) / 0.2);
-        if (pop > 0) flare(b.at(left < 0 ? b.L * 0.6 : -b.L * 0.9, 0, 0), b.r * 3.5, c, own(b, 0.9, 0.45) * pop * (1 - pop) * 4, 0.9);
+        if (pop > 0) flare(b.at(left < 0 ? b.L * 0.6 : -b.L * 0.9, 0, 0), b.r * own(b, 3.5, 2), c, own(b, 0.9, 0.18) * pop * (1 - pop) * 4, 0.9);
         G.light.skin(s.u, c, 1.7 * k, SKIN.cloak, t * 1.6, { rim: 1.3, x, wide: 0.075, keep: left < 0 ? 1 : -1, scale: camo ? 2.2 : 1.4 });
         const p = b.at(clamp(x, -1, 1) * b.half, 0, 0);
         G.light.front(p, Math.max(b.W, b.H) * 1.25, b.f, c, own(b, 0.55, 0.35) * k, FRONT.disc, t, 0.1, s.seed % 1);
@@ -456,7 +456,7 @@ const LOOK = {
       const size = Math.max(3, off(p) * 0.0045),
         beat = 0.65 + 0.35 * Math.sin(t * (16 + 40 * near)),
         a = t * 3.1,
-        close = clamp((90 - off(p)) / 40),
+        close = clamp((45 - off(p)) / 20),
         turned = r => [{ x: Math.cos(a) * r, y: Math.sin(a) * r, z: 0 }, { x: -Math.sin(a) * r * 0.8, y: Math.cos(a) * r * 0.8, z: r * 0.6 }, { x: Math.sin(a) * r * 0.6, y: -Math.cos(a) * r * 0.6, z: r * 0.8 }];
       if (close > 0) {
         G.light.ball(p, ...turned(size * 0.4), [0.16, 0.19, 0.26], close, BALL.solid, t);
@@ -625,7 +625,15 @@ const LOOK = {
         heroLamp(nose, b.r * 7, pale, 2 * (1 - q));
       }
       for (const q of follow(s, 1.5, p => p.from === s.u && s.shots.size < 1 && (p.age || 0) < 0.6 && G.now > s.e.at + wait - 0.05 && ordnance(p, s.def), true)) {
-        const [P, age] = trail(q, 1.5);
+        // (the game's own burst of gold stars at the gun is made for the RTS's view, and hides the craft that fires: it is
+        // put out before it is first drawn, and the flash above does its work)
+        if (q.p.fxs?.length) {
+          for (const h of q.p.fxs) h.dead = true;
+          q.p.fxs = [];
+        }
+        const [P, age] = trail(q, 1.5),
+          // (its own pilot has it start ahead of the nose, not as bars across the wing)
+          ahead = k => (b.mine ? clamp((off(P[Math.round(k * (P.length - 1))]) - 55) / 110) : 1);
         if (P.length > 1) {
           // two threads wound round its way, and the light it leaves down the middle
           for (const p of P) if (p !== P[P.length - 1] || q.end !== undefined) p.n ??= s.turns = (s.turns || 0) + 1;
@@ -640,12 +648,13 @@ const LOOK = {
                 w = way0(f, p.n * 0.55 + j * Math.PI, (1.3 + 5.5 * old) * clamp(old * 14 + 0.15));
               return { x: p.x + w.x, y: p.y + w.y, z: p.z + w.z };
             });
-            G.light.band(H, k => 0.42 + 0.7 * age(k), k => 1.1 * (1 - age(k)) ** 1.5, j ? pale : gold, BAND.plasma, G.now, 4);
+            G.light.band(H, k => own(b, 0.42, 0.3) + own(b, 0.7, 0.4) * age(k), k => 1.1 * ahead(k) * (1 - age(k)) ** 1.5, j ? pale : gold, BAND.plasma, G.now, 4);
           }
-          G.light.band(P, k => 0.9 + 1.8 * age(k), k => 0.7 * (1 - age(k)) ** 2.2, pale, BAND.plasma, G.now * 2, 6);
+          G.light.band(P, k => own(b, 0.9, 0.6) + own(b, 1.8, 1) * age(k), k => 0.7 * ahead(k) * (1 - age(k)) ** 2.2, pale, BAND.plasma, G.now * 2, 6);
         }
         if (q.end === undefined) {
-          flare(q.at, Math.max(11, off(q.at) * 0.016), pale, 1.1, 0.9);
+          glow(q.at, Math.max(13, off(q.at) * 0.026), gold, 0.55);
+          flare(q.at, Math.max(12, off(q.at) * 0.024), pale, 1.25, 0.9);
           heroLamp(q.at, 90, pale, 1.6);
         } else {
           const h = (G.now - q.end) / 0.8;
