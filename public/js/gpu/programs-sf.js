@@ -321,4 +321,164 @@ fn sunlit(wp: vec3f) -> f32 {
 }`
 });
 
-families.push(sfFx, sfBolt, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft);
+// game/sfweatherview.js: the cloud over a ground base in bad weather, in place of the map's sky.
+const sfOvercast = simple({
+  name: 'sfOvercast',
+  match: m => m.isShaderMaterial && m.name === 'sfOvercast',
+  vertex: () => [['position', 3, 0]],
+  textures: ['noise'],
+  params: [
+    ['air', 'c3'],
+    ['above', 'c3'],
+    ['look', 'v4']
+  ],
+  code: () => `
+struct VIn { @location(0) position: vec3f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vD: vec3f }
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut; o.vD = i.position;
+  let p = P.proj * vec4f((P.view * vec4f(i.position, 0.0)).xyz, 1.0);
+  o.pos = vec4f(p.x, -p.y, 0.5 * p.w, p.w);
+  return o;
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let d = normalize(v.vD); let up = max(d.z, 0.0); let q = d.xy / (up + 0.28);
+  let a = textureSample(noiseT, noiseS, q * 0.21 + vec2f(D.look.x * 0.0021, D.look.x * 0.0008)).r;
+  let b = textureSample(noiseT, noiseS, q * 0.57 + vec2f(-D.look.x * 0.003, D.look.x * 0.0017)).g;
+  let n = (a * 0.65 + b * 0.35 - 0.5) * 2.0;
+  let c = D.above * (1.0 + n * D.look.y) + D.above * D.look.z * (0.5 + smoothstep(0.0, 0.7, n) * 2.0);
+  return vec4f(mix(D.air, c, smoothstep(0.0, 0.42, up)), 1.0);
+}`
+});
+
+// game/sfweatherview.js: the rain, snow, sand or ash that comes past the view.
+const sfFall = simple({
+  name: 'sfFall',
+  match: m => m.isShaderMaterial && m.name === 'sfFall',
+  vertex: () => [['position', 3, 0]],
+  perInstance: [['seed', 4, 1]],
+  params: [
+    ['fall', 'v4'],
+    ['way', 'v4'],
+    ['size', 'v4'],
+    ['look', 'v4'],
+    ['tint', 'c3']
+  ],
+  code: () => `
+struct VIn { @location(0) position: vec3f, @location(1) seed: vec4f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1) vA: f32 }
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut;
+  let veil = step(1.0, i.seed.w); let k = fract(i.seed.w); let box = D.fall.w * select(1.0, 2.0, k > 0.5);
+  var at = (fract(i.seed.xyz + D.fall.xyz / box) - 0.5) * box;
+  let t = D.look.x;
+  at += D.look.y * vec3f(sin(t * 1.7 + k * 90.0), sin(t * 1.3 + k * 170.0), 0.6 * sin(t * 2.1 + k * 240.0)) * (1.0 - veil);
+  let far = length(at); let wide = mix(D.size.x * (0.6 + 0.8 * fract(k * 37.0)), D.size.y, veil);
+  let show = mix(D.look.z, D.look.w, veil) * (1.0 - smoothstep(0.36, 0.5, far / box)) * smoothstep(mix(2.5, D.size.y * 0.8, veil), mix(7.0, D.size.y * 2.0, veil), far);
+  let A = (P.view * vec4f(at, 0.0)).xyz; let w = (P.view * vec4f(D.way.xyz, 0.0)).xyz * (1.0 + veil); let B = A + w;
+  let eye = normalize(mix(A, B, 0.5)); var side = cross(w, eye); let sl = length(side);
+  side = select(vec3f(1.0, 0.0, 0.0), side / max(sl, 1e-6), sl > 1e-4);
+  var up = cross(eye, side); if (dot(up, w) < 0.0) { up = -up; }
+  let s = max(wide, -A.z * D.size.z);
+  o.vP = vec3f(i.position.x, i.position.y, abs(dot(w, up)) / s);
+  o.vA = show * min(1.0, wide / s) * select(0.0, 1.0, A.z < -1.6 && B.z < -1.6);
+  let p = mix(A - up * s, B + up * s, i.position.y) + side * i.position.x * s;
+  o.pos = select(vec4f(2.0, 2.0, 2.0, 1.0), glDepth(P.proj * vec4f(p, 1.0)), o.vA > 0.002);
+  return o;
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let n = v.vP.z + 2.0; let y = v.vP.y * n; let soft = max(1.0, n * 0.3);
+  let ends = clamp(y / soft, 0.0, 1.0) * clamp((n - y) / soft, 0.0, 1.0); let q = 1.0 - v.vP.x * v.vP.x;
+  let a = v.vA * q * q * ends * (2.0 - ends);
+  return vec4f(D.tint * a, a * D.size.w);
+}`
+});
+
+// game/sfweatherview.js: what the weather leaves on a cockpit's glass.
+const sfGlass = simple({
+  name: 'sfGlass',
+  match: m => m.isShaderMaterial && m.name === 'sfGlass',
+  vertex: () => [['position', 3, 0]],
+  textures: ['beads', 'noise'],
+  params: [
+    ['look', 'v4'],
+    ['run', 'v4'],
+    ['flow', 'v4'],
+    ['up', 'v4'],
+    ['above', 'c3'],
+    ['below', 'c3']
+  ],
+  code: () => `
+struct VIn { @location(0) position: vec3f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vD: vec3f }
+@vertex fn vs(i: VIn) -> VOut { var o: VOut; o.vD = i.position; o.pos = glDepth(P.proj * D.modelView * vec4f(i.position, 1.0)); return o; }
+fn hash(p: vec2f) -> f32 { var q = fract(vec3f(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+fn noiseAt(p: vec2f) -> vec4f { return textureSampleLevel(noiseT, noiseS, p, 0.0); }
+fn streaks(at: vec2f, lanes: f32, gone: f32, most: f32, kind: f32) -> vec4f {
+  let p = vec2f(at.x * lanes, at.y * lanes - gone); let g = at.y * lanes;
+  let lane = floor(p.x); let n = hash(vec2f(glMod(lane, lanes), lanes)); let y = p.y * 0.42 - gone * n * 0.5 + n * 19.0;
+  let cell = floor(y); let h = hash(vec2f(glMod(lane, lanes) + 7.0, cell));
+  if (h > most) { return vec4f(0.0); }
+  let f = y - cell; let k = fract(h * 57.0); let head = 0.8 + 0.14 * k;
+  let x = fract(p.x) - 0.5 - 0.2 * sin(g * 1.3 + n * 40.0) - 0.12 * sin(g * 3.1 + n * 9.0);
+  let r = mix(0.12, 0.23, k) * select(1.0, 0.8, kind > 0.5);
+  let q = vec2f(x, (f - head) / 0.42) / r; let d = length(q); let drop = 1.0 - smoothstep(0.72, 1.0, d);
+  let t = clamp(f / head, 0.0, 1.0); let w = r * (0.18 + 0.62 * t * t); let beady = 0.75 + 0.25 * sin(g * 9.0 + h * 30.0);
+  let tail = (1.0 - smoothstep(0.55, 1.0, abs(x) / (w * beady))) * step(f, head) * t * (0.35 + 0.65 * t);
+  let lean = select(vec2f(x / w, 0.0), q, drop > 0.01);
+  return vec4f(lean, max(drop, tail * 0.75), drop);
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let d = normalize(v.vD); let O = D.flow.xyz; let above = D.above; let below = D.below;
+  let time = D.look.x; let kind = D.look.y; let much = D.look.z; let fast = clamp(D.look.w, 0.0, 1.0); let aim = smoothstep(0.962, 0.996, -d.z);
+  let e1 = normalize(cross(vec3f(0.0, 1.0, 0.0), O)); let e2 = cross(O, e1);
+  let q = vec2f(dot(d, e1), dot(d, e2));
+  let l = max(length(q), 1e-4); let c = dot(d, O); let out1 = log(l / (1.0 + c + 1e-3)) * 0.1591549;
+  let at = vec2f(atan2(q.y, q.x) * 0.1591549 + 0.5, out1); let ray = q / l;
+  let tr = (e1 * ray.x + e2 * ray.y) * c - O * l; let ta = e2 * ray.x - e1 * ray.y;
+  let p = d.xy / (1.0 - min(d.z, 0.9)) / D.run.w; let near = smoothstep(0.05, 0.22, l);
+  let b1 = textureSample(beadsT, beadsS, p * 3.3); let b2 = textureSample(beadsT, beadsS, p * 7.1 + 0.37); let cloud = noiseAt(p * 1.4);
+  if (D.flow.w > 0.5) {
+    let line = floor(p.y * 260.0); let g = hash(floor(p * 300.0) + floor(time * 24.0) * 3.7); let band = step(0.93, hash(vec2f(floor(p.y * 22.0 + time * 3.0), floor(time * 9.0))));
+    let bad = smoothstep(0.45, 0.8, noiseAt(p * 0.5 + vec2f(time * 0.13, time * 0.31)).r + 0.12 * sin(time * 1.7));
+    var a = much * (0.06 + 0.2 * bad + 0.2 * band) * (1.0 - 0.6 * aim) * (0.4 + 0.6 * step(0.5, fract(line * 0.5)));
+    a *= 0.35 + g;
+    return vec4f(mix(below, above, g) * 1.25 * a, a);
+  }
+  if (kind < 0.5) {
+    let t1 = fract(time * (0.09 + 0.16 * fast) + b1.a); let t2 = fract(time * (0.13 + 0.3 * fast) + b2.a);
+    let k1 = b1.b * smoothstep(0.0, 0.06, t1) * (1.0 - smoothstep(0.45, 0.8, t1)); let k2 = b2.b * smoothstep(0.0, 0.05, t2) * (1.0 - smoothstep(0.4, 0.75, t2)) * 0.8;
+    let s1 = streaks(at, 48.0 / floor(D.run.w + 0.5), D.run.x, (0.25 + 0.4 * fast) * much, 0.0); let s2 = streaks(at + 0.013, 86.0 / floor(D.run.w + 0.5), D.run.y, (0.24 + 0.46 * fast) * much, 0.0);
+    var lean = vec3f((b1.xy - 0.5) * 2.0 * k1 + (b2.xy - 0.5) * 2.0 * k2, 0.0);
+    var cover = max(k1, k2);
+    if (s1.z * near > cover) { cover = s1.z * near; lean = ta * s1.x + tr * s1.y; }
+    if (s2.z * near * 0.8 > cover) { cover = s2.z * near * 0.8; lean = ta * s2.x + tr * s2.y; }
+    let rise = dot(lean, D.up.xyz); let edge = clamp(length(lean), 0.0, 1.0);
+    var col = mix(above * 1.18, below, smoothstep(-0.55, 0.65, rise)) * (1.0 - 0.45 * edge * edge);
+    let glint = smoothstep(0.35, 0.55, rise) * (1.0 - smoothstep(0.62, 0.8, edge)) * cover;
+    col += (above * 0.8 + 0.25) * glint * 0.7 + D.up.w * 0.6;
+    let wet = 0.10 * much * (0.45 + cloud.g) * (1.0 - 0.75 * aim); let a = max(cover * (0.5 + 0.28 * edge) * (1.0 - 0.72 * aim), wet);
+    col = mix(mix(above, below, 0.35), col, clamp(cover * 3.0, 0.0, 1.0));
+    return vec4f(col * a, a);
+  }
+  let rim = 1.0 - smoothstep(0.35, 0.93, -d.z); let slow = select(0.0, 1.0, kind > 1.5);
+  let s1 = streaks(at, 44.0, D.run.x, (0.12 + 0.3 * fast) * much * (1.0 - slow), 1.0); let s2 = streaks(at + 0.031, 80.0, D.run.y, (0.16 + 0.34 * fast) * much, 1.0);
+  let t2 = fract(time * (0.2 + 0.4 * fast) + b2.a); let fleck = b2.b * smoothstep(0.0, 0.03, t2) * (1.0 - smoothstep(0.15, 0.5, t2)) * (1.0 - slow);
+  let blown = noiseAt(vec2f(at.x * 9.0, at.y * 1.1 - D.run.z * 0.05)).b; let fine = noiseAt(vec2f(at.x * 26.0, at.y * 3.0 - D.run.z * 0.16)).r;
+  var smear = max(max(s1.z * (0.45 + 0.4 * s1.w), s2.z * (0.35 + 0.4 * s2.w)) * near, fleck * 0.85);
+  var crust = 0.0; var col = above;
+  if (kind < 1.5) {
+    let ice = noiseAt(p * 3.1).g * 0.55 + noiseAt(p * 7.7).r * 0.45;
+    crust = smoothstep(1.12 - 0.72 * rim, 1.5 - 0.62 * rim, ice + 0.35 + 0.2 * cloud.r) * 0.62 + 0.05 * much;
+    col = mix(above, vec3f(max(above.g, 0.5)), 0.35) * (0.94 + 0.2 * (ice - 0.5));
+  } else {
+    crust = (0.05 + 0.34 * rim) * (0.35 + 1.1 * cloud.g) + 0.16 * smoothstep(0.55, 0.85, blown) * much + 0.13 * smoothstep(0.62, 0.8, fine) * much;
+    col = mix(above, below, 0.45) * (0.92 + 0.25 * (fine - 0.5));
+  }
+  let a = clamp(max(smear * (1.0 - 0.6 * aim), crust * (1.0 - 0.8 * aim)), 0.0, 0.9);
+  col = mix(col, above * 1.06, smear) + D.up.w * 0.3;
+  return vec4f(col * a, a);
+}`
+});
+
+families.push(sfFx, sfBolt, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfOvercast, sfFall, sfGlass);

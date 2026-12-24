@@ -63,6 +63,7 @@ import { grabBarArt, grabIconSize, grabHealthWidth, drawSquadronHealth, GrabIcon
 import { AT_SLACK, shownAt } from './unitposes.js';
 import { escapeStoryCutscene } from './cutsceneskip.js';
 import { uiMethods } from './sfui.js';
+import { lockRange } from './sfweather.js';
 import { mixin } from './sfmixin.js';
 // game and mod text goes into markup escaped, so a unit name can't carry HTML
 const html = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -1543,6 +1544,7 @@ export class UI {
             altCharge: this.altCharged(),
             torpedoLock: this.torpedoLockTimer || 0,
             torpInRange: !!this.torpInRange,
+            torpLockRange: this.torpLockRange,
             // (the cockpit's speed and gun heat bars, in the Starfighter modes)
             ...(this.world.starfighterMode
               ? {
@@ -1593,7 +1595,7 @@ export class UI {
       const isMissileShip = capsNow.ordnanceKind === 'missile';
       const lockedDist = lockedPos ? Math.hypot(lockedPos.x - lead.x, lockedPos.y - lead.y, (lockedPos.z || 0) - (lead.z || 0)) : Infinity;
       // EaW proton torpedoes have 2200m max flight distance -> 1850m effective lock range (Concussion Missiles are unguided dumbfire.)
-      const torpLockMaxRange = 1850 + (lockedHp ? 120 : locked?.hitRadius || 0);
+      const torpLockMaxRange = lockRange(this.world, 1850) + (lockedHp ? 120 : locked?.hitRadius || 0);
       const lockedAngPad = locked
         ? Math.min(0.7, Math.atan2(lockedHp ? 65 : Math.max(locked.hitRadius || 0, locked.visualRadius || 0) * 0.85, Math.max(20, lockedDist)))
         : 0;
@@ -1601,6 +1603,7 @@ export class UI {
       // Whether a torpedo could be locked on from here, which the cockpit's targeting computers show (sfcockpitscopes.js).
       // False without a guided torpedo left to fire.
       this.torpInRange = !!(!isMissileShip && capsNow.canTorp && locked && lockedPos && (this.torpAmmo ?? 0) > 0 && lockedDist <= torpLockMaxRange);
+      this.torpLockRange = torpLockMaxRange;
       if (
         this.torpInRange &&
         !(this.torpReloadTimer > 0) &&

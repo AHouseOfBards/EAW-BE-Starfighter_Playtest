@@ -11,6 +11,7 @@ import { db } from '../gamedata.js';
 import { fleetForFaction, sfIdentity } from './sffactions.js';
 import { DS_VARIANTS, dsTargets, findRaidMaps, raidMapsKnown, sfModeKey } from './sfmodes.js';
 import { layRaid } from './sflandraid.js';
+import { weatherLine } from './sfweather.js';
 import { academyPart } from './sfacademyparts.js';
 import { DS_ESCORTS, DS_TRANSPORTS } from './sfdeepstrike.js';
 
@@ -193,5 +194,7 @@ export function sfBriefing(setup, place = '', mapName = '', random = Math.random
   try {
     sessionStorage.setItem(at, String(pick));
   } catch {}
-  return { title, text: fillBriefing(texts[pick], setup, place) };
+  // (and the weather over a ground base: sfweather.js)
+  const sky = setup.sfOptions?.variant === 'ground' ? weatherLine(setup.sfOptions.weatherNow) : '';
+  return { title, text: fillBriefing(texts[pick], setup, place) + (sky && ' ' + sky) };
 }

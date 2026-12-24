@@ -16,6 +16,7 @@ import { LandFight } from './sflandfight.js';
 import { landWater } from './sflandwater.js';
 import { bloomsOf, cardsOf, grassOf, groundUnder, snowOf, tuftsOf } from './sflandtufts.js';
 import { fillGround } from './sflandtex.js';
+import { weatherEnv } from './sfweatherview.js';
 
 const DEG = Math.PI / 180;
 const CHUNK = 32; // (grid cells to a side of one piece of the ground)
@@ -394,7 +395,7 @@ function pictureOf(land) {
 // Puts `world`'s ground into the renderer's scene. Called as the battle loads (sfrender.js readySfBackdrop).
 export async function layLandView(renderer, world) {
   const land = world.sfLand,
-    env = land.source.environment,
+    env = weatherEnv(land.source.environment, land.weather),
     ticks = [];
   light(env);
   const { material, slot, tick } = await groundMaterial(land.source.terrain);
@@ -496,13 +497,15 @@ export async function layLandView(renderer, world) {
       black.style.opacity = k;
       dress.frame(dt, r);
       fight?.frame(dt);
-      lighting.fogRange.value.set(HAZE[0] * (1 - dress.weather.fog), HAZE[1]);
+      // (in bad weather it is thicker, and nothing is drawn that it hides whole: sfweatherview.js)
+      const [clear, hidden] = dress.weather?.haze || HAZE;
+      lighting.fogRange.value.set(clear, hidden);
       material.uniforms.detail.value = 1;
       if (renderer.chase) renderer.chase.overLand = true;
       const eye = renderer.camera.position;
       for (const t of [...props.userData.tiles, ...(plain?.userData.tiles || []), ...(skyline?.userData.tiles || [])]) {
         const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7,
-          on = d < t.far && d >= (t.near ?? -Infinity);
+          on = d < Math.min(t.far, hidden) && d >= (t.near ?? -Infinity);
         for (const o of t.meshes) {
           o.visible = on;
           if (o.userData.leaves) o.material = o.userData.leaves[d > THIN[0] ? 1 : 0];

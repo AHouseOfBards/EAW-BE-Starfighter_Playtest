@@ -7,7 +7,6 @@ import { db } from '../gamedata.js';
 import { lighting, loadModel } from '../model.js';
 import { loadALA, animName, AnimState } from '../ala.js';
 import { basisOf } from '../particlesim.js';
-import { loadParticles } from '../particles.js';
 import { renderSkyAtlas, clearSkyAtlas } from '../skyreflect.js';
 import { gfx } from '../gfx.js';
 import { loadLandTables } from './landtables.js';
@@ -16,6 +15,8 @@ import { Wildlife, isAmbient } from './landlife.js';
 import { lightningState, stepLightning } from './weatherlightning.js';
 import { tendBase } from './sflandraid.js';
 import { BaseShield, shieldLook } from './sflandshield.js';
+import { weatherLevel, weatherSound } from './sfweather.js';
+import { LandWeather } from './sfweatherview.js';
 
 const DEG = Math.PI / 180;
 // Props' own smoke and steam run within `on` of the view and stop past `off`, the `most` nearest of them; those that move
@@ -48,24 +49,6 @@ function onLand(land) {
   };
 }
 
-// What the weather `phases` of a map (WeatherScenarios.xml) are `time` seconds into the battle: the same on every page.
-// Each lasts its `seconds`, then turns into the next over its `ease` (as land.js steps them).
-export function weatherAt(phases, time) {
-  let t = time % phases.reduce((s, p) => s + p.seconds + p.ease, 0);
-  for (let i = 0; i < phases.length; i++) {
-    const a = phases[i],
-      b = phases[(i + 1) % phases.length];
-    if (t < a.seconds) return { name: a.name, level: a.strength, lightning: a.lightning || 0, fog: a.fog || 0 };
-    t -= a.seconds;
-    if (t < a.ease) {
-      const mix = k => (a[k] || 0) + ((b[k] || 0) - (a[k] || 0)) * (t / a.ease);
-      return { name: a.name, level: mix('strength'), lightning: mix('lightning'), fog: mix('fog') };
-    }
-    t -= a.ease;
-  }
-  return { name: 'clear', level: 0, lightning: 0, fog: 0 };
-}
-
 export class LandDress {
   // `root` takes what is drawn.
   constructor(renderer, world, land, root) {
@@ -74,8 +57,6 @@ export class LandDress {
     this.world = world;
     this.land = land;
     this.root = root;
-    this.env = land.source.environment;
-    this.weather = { name: 'clear', level: 0, lightning: 0, fog: 0 };
     this.sky = { left: 5, wait: 0 };
     this.flash = lightningState();
     this.moving = [];
@@ -88,12 +69,7 @@ export class LandDress {
     const { land } = this;
     if (land.dome) this.shieldLook = await shieldLook(land.standing[0]?.faction);
     this.tables = await loadLandTables().catch(() => null);
-    const s = this.tables?.scenarios.get(String(this.env?.weather || '').toUpperCase());
-    if (s?.phases.length) {
-      this.phases = s.phases;
-      this.emitter = s.emitter;
-      if (s.emitter) await Promise.resolve(loadParticles(s.emitter)).catch(() => null);
-    }
+    if (land.weather) this.weather = new LandWeather(this.renderer, this.world, land, this.root);
     // the marks
     const at = { terrain: null, tables: this.tables, time: 0 };
     this.marks = new Decals(at, this.root);
@@ -293,29 +269,16 @@ export class LandDress {
         }
       }
     }
-    if (this.phases) this.storm(dt, eye);
+    if (this.weather) this.storm(dt);
   }
 
-  storm(dt, eye) {
-    const W = (this.weather = weatherAt(this.phases, this.world.time)),
-      cam = this.renderer.camera,
+  // The weather (sfweatherview.js), with the land game's own sounds of it and its lightning.
+  storm(dt) {
+    const W = this.land.weather,
+      name = weatherSound(W.kind),
+      level = weatherLevel(this.world.time),
       audio = this.world.audio;
-    if (this.emitter && W.level > 0.01 && !this.fall)
-      this.fall = this.fx.spawn(this.emitter, f => {
-        cam.getWorldDirection(_p);
-        f.x = eye.x;
-        f.y = eye.y;
-        f.z = eye.z;
-        f.dx = _p.x;
-        f.dy = _p.y;
-        f.dz = _p.z;
-        f.energy = Math.min(1, this.weather.level);
-      });
-    else if (this.fall && (W.level <= 0.01 || this.fall.dead)) {
-      this.fall.stop();
-      this.fall = null;
-    }
-    const heard = list => (list || []).filter(e => e.weather === W.name && W.level >= e.from).sort((a, b) => b.from - a.from)[0],
+    const heard = list => (list || []).filter(e => e.weather === name && level >= e.from).sort((a, b) => b.from - a.from)[0],
       T = this.tables?.weatherAudio;
     this.land.weatherLoop = heard(T?.loops)?.event || '';
     const once = heard(T?.now);
@@ -327,7 +290,8 @@ export class LandDress {
       }
     }
     const was = !!this.flash.light,
-      light = stepLightning(this.flash, W.lightning, dt);
+      light = stepLightning(this.flash, W.thunder, dt);
+    this.weather.frame(dt, light ? light.strength : 0);
     if (light) {
       lighting.fillDir2.value.set(...light.dir);
       lighting.fillColor2.value.setRGB(light.strength, light.strength, light.strength);
@@ -337,7 +301,7 @@ export class LandDress {
   dispose() {
     clearSkyAtlas();
     this.land.weatherLoop = '';
-    this.fall?.stop();
+    this.weather?.dispose();
     for (const p of this.smoking) p.sys?.release();
     for (const w of this.wrecks) for (const p of w.fx) p.sys?.release();
     lighting.fillColor2.value.setRGB(0, 0, 0);

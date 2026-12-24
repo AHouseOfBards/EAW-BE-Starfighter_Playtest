@@ -598,7 +598,7 @@ export class CockpitView {
             : lockFrac > 0
               ? 'LOCKING...'
               : (state?.torpAmmo ?? 0) > 0
-                ? dist > 1850 + (target.hitRadius || 0)
+                ? dist > (state?.torpLockRange || 1850 + (target.hitRadius || 0))
                   ? 'OUT OF TORPEDO RANGE'
                   : 'TORPEDO STANDBY'
                 : '';
