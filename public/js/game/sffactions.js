@@ -1143,7 +1143,7 @@ export const SF_FACTIONS = {
         crafts: {
           Vulture_Droid_Squadron: { arch: 'light' },
           // (its one gun fires two bolts at a time, as every other craft's linked guns do: sfguns.js)
-          Umbaran_Fighter_Squadron: { arch: 'multirole', missiles: 6, tweak: { twinGun: true } },
+          Umbaran_Fighter_Squadron: { arch: 'multirole', missiles: 6, tweak: { twinGun: /^MUZZLEB_/ } },
           Tri_Droid_Squadron: { arch: 'interceptor' },
           P38_Squadron: { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0, sfHull: 56, sfShield: 42, sfShieldRegen: 4, laserDmg: 4.24 } },
           Hyena_Bomber_Squadron: { arch: 'bomber', profile: 'tiebomber', size: 4 },

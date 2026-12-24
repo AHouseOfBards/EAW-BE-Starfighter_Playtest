@@ -596,7 +596,7 @@ These things still come from the mod, so compare them with the base craft of the
 
 - **The number of muzzles and the damage type.** Check each damage type against each armour type. The base game's
   `Damage_AWing` does double damage to craft hulls, so it is treated as `Damage_Fighter` here.
-  A weapon with one muzzle fires one bolt where others fire a pair. `tweak: { twinGun: true }` gives it the pair.
+  A weapon with one muzzle fires one bolt where others fire a pair. `tweak: { twinGun: /^MUZZLEB_/ }` names two others of its model to fire instead.
 - **The fire cone** (`Turret_Rotate_Extent_Degrees`, `Turret_Elevate_Extent_Degrees`), capped at 45° for craft whose
   guns are hardpoints. An AI craft fires only when its target's lead is in the cone. FotR's craft had 9° and fired
   half as often as base craft.
