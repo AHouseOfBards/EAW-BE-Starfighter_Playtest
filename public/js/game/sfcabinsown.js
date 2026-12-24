@@ -481,6 +481,22 @@ export const ntbWedge = k =>
       });
     }
   });
+// The Porax-38: a blade of a wing with a long engine half way out on each side, spiked, and the pilot between them.
+export const porax = k =>
+  separatist(k, {
+    tint: { shell: 0x525a70, frame: 0x6b7389, tub: 0x292d3b, trim: 0x3f7f8a, leather: 0x2a3040, roll: 0x1c2029, web: 0x5b6478 },
+    outside(k, s) {
+      const blue = paint(0x5a5f78, 0.5);
+      nose(k, [[-2.5, 0.2, -0.86, -1.1, 0.2], [-1.9, 0.48, -0.52, -1.25, 0.4], [-1.18, 0.66, -0.21, -1.35, 0.5]], blue);
+      k.both(e => {
+        skin(k, [[0.52, -0.2, -1.18], [0.66, -0.17, -0.2], [0.66, -0.17, 2.2]].map(p => m(e, p)), [[0.8, -0.75, -1.18], [0.95, -0.75, -0.2], [0.95, -0.75, 2.2]].map(p => m(e, p)), blue, [0, -3, 0], { cell: 0.22 });
+        slab(k, [[e * 0.6, -0.9], [e * 3.7, -0.2], [e * 3.7, 4], [e * 0.6, 4.4]], -0.62, 0.16, blue);
+        pod(k, e * 4.1, -0.62, -3.9, [[0.02, -1.6], [0.2, 0], [0.42, 0.02], [0.52, 0.2], [0.55, 3], [0.4, 8]], blue, 20);
+        pod(k, e * 4.1, -1.2, -3.7, [[0.02, -1.2], [0.18, 0], [0.36, 0.02], [0.42, 0.2], [0.42, 4]], blue, 18);
+        pod(k, e * 5.7, -0.5, -1.6, [[0.02, -0.5], [0.14, 0.1], [0.2, 0.6], [0.2, 4], [0.08, 6]], blue, 14);
+      });
+    }
+  });
 // ---------------------------------------------------------------- the clans' fighters
 
 // Fang and Gauntlet: made by smiths, not by a yard. Plate hammered to an edge and left bare, a clan's paint rubbed on by
