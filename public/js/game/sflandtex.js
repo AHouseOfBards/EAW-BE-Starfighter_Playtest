@@ -141,7 +141,7 @@ const VERT = `
 const FRAG = `
   precision highp sampler2DArray;
   uniform sampler2DArray map, bump;
-  uniform sampler2D fineA, fineB, fineC, fineD, clouds;
+  uniform sampler2D fineA, fineB, fineC, fineD, clouds, foot; uniform vec4 footAt;
   uniform vec4 planeU[${SLOTS}], planeV[${SLOTS}], matDiffuse[${SLOTS}], matSpecular[${SLOTS}];
   uniform vec3 cloudAt; uniform float detail;
   uniform vec3 sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, hazeSun; uniform vec2 fogRange;
@@ -232,10 +232,12 @@ const FRAG = `
       else { share *= (1.0 - top) * (way == 1 ? turned : 1.0 - turned); U = way == 1 ? vec3(0.0, size, 0.0) : vec3(size, 0.0, 0.0); V = vec3(0.0, 0.0, -size); }
       if (share > 0.0) lay(i, U, V, share);
     }
-    vec3 soft = ambient + fillColor * max(dot(n, fillDir), 0.0) + fillColor2 * max(dot(n, fillDir2), 0.0);
+    // (light from above and back up from below, as models have it: sflandlight.js. A shadow keeps most of that, and only the sun out)
+    float up = dot(n, fillDir), open = sunlit(vWorld) * 2.0 - 1.0;
+    vec3 soft = (ambient + fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open) * texture(foot, vWorld.xy * footAt.x + footAt.y).r;
     float shine = clamp(dot(bent, normalize((cameraPosition - vWorld) / far + sunDir)), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
-    vec3 c = tint * (sunColor * clamp(dot(bent, sunDir), 0.0, 1.0) + soft) + gloss * shine * 0.5 * sunColor;
-    c *= texture(clouds, (vWorld.xy + cloudAt.xy) / cloudAt.z).rgb * sunlit(vWorld);
+    vec3 c = tint * (sunColor * clamp(dot(bent, sunDir), 0.0, 1.0) * open + soft) + gloss * shine * 0.5 * open * sunColor;
+    c *= texture(clouds, (vWorld.xy + cloudAt.xy) / cloudAt.z).rgb;
     float clear = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
     float side = clamp(dot(vWorld.xy - cameraPosition.xy, sunDir.xy) / max(length(vWorld.xy - cameraPosition.xy) * length(sunDir.xy), 0.0001), 0.0, 1.0);
     outColor = vec4(mix(fogTint + hazeSun * side * side * side, c * vShade.x, clear), 1.0);
@@ -286,7 +288,7 @@ export function sizeFor(files, { least, most }) {
 }
 
 // The material of the ground of terrain `t`: { material, plain (the same, for the water's mirror), slot (which of its
-// places each layer has), tick, ready (once its pictures are in), free }.
+// places each layer has), stand, tick, ready (once its pictures are in), free }.
 export function landGround(t) {
   const used = [...new Set(t.layerIndex)].filter(i => t.layers[i]?.texture).sort((a, b) => a - b).slice(0, SLOTS),
     slot = new Map(used.map((i, k) => [i, k])),
@@ -334,6 +336,8 @@ export function landGround(t) {
       matSpecular: { value: matSpecular },
       cloudAt: { value: cloudAt },
       detail: { value: 1 },
+      foot: { value: loadTexture('') },
+      footAt: { value: V(0, 0.5, 0, 0) },
       hazeSun,
       ...{ sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, shadowTexel }
     }
@@ -391,6 +395,11 @@ export function landGround(t) {
     material,
     plain,
     slot,
+    // (what stands on it: sflandlight.js footShade)
+    stand({ map, at }) {
+      mine.push((U.foot.value = map));
+      U.footAt.value.copy(at);
+    },
     ready,
     tick(dt) {
       cloudAt.x += drift[0] * dt;

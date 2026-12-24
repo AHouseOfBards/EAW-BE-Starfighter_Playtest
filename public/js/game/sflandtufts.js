@@ -180,8 +180,8 @@ const FRAG = `
     // (no brighter on snow, 0.9 and up: flowers there glowed)
     vec3 own = t.rgb * bright * min(dot(vGround.rgb, vec3(0.299, 0.587, 0.114)), 0.62);
     vec3 c = mix(vGround.rgb, own, (0.3 + 0.55 * vUp) * (1.0 - 0.6 * smoothstep(700.0, 3200.0, far))) * (0.78 + 0.34 * vUp);
-    vec3 light = ambient + fillColor * max(fillDir.z, 0.0) + fillColor2 * max(fillDir2.z, 0.0) + sunColor * max(sunDir.z, 0.0);
-    c *= light * sunlit(vWorld) * vGround.a;
+    float open = sunlit(vWorld) * 2.0 - 1.0;
+    c *= ((ambient + fillColor * max(fillDir.z, 0.0)) * mix(0.8, 1.0, open) + sunColor * max(sunDir.z, 0.0) * open) * vGround.a;
     float haze = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
     gl_FragColor = vec4(mix(fogTint, c, haze), a);
   }`;
@@ -278,10 +278,13 @@ export async function groundUnder(land) {
         return (c || [0.4, 0.38, 0.32]).map((v, k) => v * (L?.diffuse?.[k] ?? 1));
       })
     );
-  return (x, y) => {
+  const at = (x, y) => {
     const c = land.grid.cellAt(x, y);
     return [...colour[t.layerIndex[c]], Math.min(1, t.shade[c] / 254)];
   };
+  // (all of it in one colour)
+  at.mean = [0, 1, 2].map(k => t.layerIndex.reduce((s, i) => s + (colour[i]?.[k] ?? 0.4), 0) / Math.max(1, t.layerIndex.length));
+  return at;
 }
 
 // The alpha a card's picture is cut out at (what it has of less is hardly seen).

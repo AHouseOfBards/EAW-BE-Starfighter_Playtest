@@ -314,8 +314,8 @@ fn sunlit(wp: vec3f) -> f32 {
   let far = distance(P.cameraPosition, v.vWorld);
   let own = t.rgb * D.bright * min(dot(v.vGround.rgb, vec3f(0.299, 0.587, 0.114)), 0.62);
   var c = mix(v.vGround.rgb, own, (0.3 + 0.55 * v.vUp) * (1.0 - 0.6 * smoothstep(700.0, 3200.0, far))) * (0.78 + 0.34 * v.vUp);
-  let light = P.ambient + P.fillColor * max(P.fillDir.z, 0.0) + P.fillColor2 * max(P.fillDir2.z, 0.0) + P.sunColor * max(P.sunDir.z, 0.0);
-  c *= light * sunlit(v.vWorld) * v.vGround.a;
+  let open = sunlit(v.vWorld) * 2.0 - 1.0;
+  c *= ((P.ambient + P.fillColor * max(P.fillDir.z, 0.0)) * mix(0.8, 1.0, open) + P.sunColor * max(P.sunDir.z, 0.0) * open) * v.vGround.a;
   let haze = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
   return vec4f(mix(P.fogTint, c, haze), a);
 }`
@@ -344,11 +344,12 @@ const sfGround = {
     ...texBinding(2, 'float', '2d-array'),
     ...texBinding(4),
     ...GROUND_FINE.flatMap((_, k) => texBinding(6 + k * 2)),
-    { binding: 14, visibility: 3, buffer: { type: 'uniform' } }
+    { binding: 14, visibility: 3, buffer: { type: 'uniform' } },
+    ...texBinding(15)
   ],
-  textures: m => ['map', 'bump', 'clouds', ...GROUND_FINE].map(k => m.uniforms[k].value),
+  textures: m => ['map', 'bump', 'clouds', ...GROUND_FINE, 'foot'].map(k => m.uniforms[k].value),
   block: {
-    size: (GROUND_SLOTS * 4 + 2) * 16,
+    size: (GROUND_SLOTS * 4 + 3) * 16,
     fill(m, f) {
       const U = m.uniforms;
       GROUND_LISTS.forEach((name, q) => {
@@ -364,6 +365,7 @@ const sfGround = {
       f[o + 4] = s.r;
       f[o + 5] = s.g;
       f[o + 6] = s.b;
+      vec4(f, o + 8, U.footAt.value);
     }
   },
   params() {},
@@ -371,7 +373,7 @@ const sfGround = {
     PASS_WGSL +
     `
 struct Draw { model: mat4x4f, modelView: mat4x4f }
-struct Ground { ${GROUND_LISTS.map(n => `${n}: array<vec4f, ${GROUND_SLOTS}>`).join(', ')}, cloudAt: vec3f, detail: f32, hazeSun: vec3f }
+struct Ground { ${GROUND_LISTS.map(n => `${n}: array<vec4f, ${GROUND_SLOTS}>`).join(', ')}, cloudAt: vec3f, detail: f32, hazeSun: vec3f, footAt: vec4f }
 @group(1) @binding(0) var mapT: texture_2d_array<f32>;
 @group(1) @binding(1) var mapS: sampler;
 @group(1) @binding(2) var bumpT: texture_2d_array<f32>;
@@ -380,6 +382,8 @@ struct Ground { ${GROUND_LISTS.map(n => `${n}: array<vec4f, ${GROUND_SLOTS}>`).j
 @group(1) @binding(5) var cloudsS: sampler;
 ${GROUND_FINE.map((n, k) => `@group(1) @binding(${6 + k * 2}) var ${n}T: texture_2d<f32>;\n@group(1) @binding(${7 + k * 2}) var ${n}S: sampler;`).join('\n')}
 @group(1) @binding(14) var<uniform> G: Ground;
+@group(1) @binding(15) var footT: texture_2d<f32>;
+@group(1) @binding(16) var footS: sampler;
 @group(2) @binding(0) var<uniform> D: Draw;
 struct VIn { @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) layers: vec4f, @location(3) corner: vec2f, @location(4) shade: vec4f }
 struct VOut { @builtin(position) pos: vec4f, @location(0) vCorner: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vShade: vec4f, @location(4) @interpolate(flat) vLayers: vec4f }
@@ -463,6 +467,7 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   vWorld = v.vWorld; part = v.vShade.y; thick = v.vShade.z; slow = v.vShade.w; far = distance(P.cameraPosition, vWorld);
   n = normalize(v.vNormal); dPx = dpdx(vWorld); dPy = dpdy(vWorld);
   let cl = textureSample(cloudsT, cloudsS, (vWorld.xy + G.cloudAt.xy) / G.cloudAt.z).rgb;
+  let stood = textureSample(footT, footS, vWorld.xy * G.footAt.x + G.footAt.y).r;
   let Ly = v.vLayers;
   var w = vec4f((1.0 - v.vCorner.x) * (1.0 - v.vCorner.y), v.vCorner.x * (1.0 - v.vCorner.y), (1.0 - v.vCorner.x) * v.vCorner.y, v.vCorner.x * v.vCorner.y);
   if (Ly.y == Ly.x) { w.x += w.y; w.y = 0.0; }
@@ -481,10 +486,11 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
     else { share *= (1.0 - top) * select(1.0 - side, side, way == 1); U = select(vec3f(size, 0.0, 0.0), vec3f(0.0, size, 0.0), way == 1); V = vec3f(0.0, 0.0, -size); }
     if (share > 0.0) { lay(i, U, V, share); }
   }
-  let soft = P.ambient + P.fillColor * max(dot(n, P.fillDir), 0.0) + P.fillColor2 * max(dot(n, P.fillDir2), 0.0);
+  let up = dot(n, P.fillDir); let open = sunlit(vWorld) * 2.0 - 1.0;
+  let soft = (P.ambient + P.fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open) * stood;
   var shine = clamp(dot(bent, normalize((P.cameraPosition - vWorld) / far + P.sunDir)), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
-  var c = tint * (P.sunColor * clamp(dot(bent, P.sunDir), 0.0, 1.0) + soft) + gloss * shine * 0.5 * P.sunColor;
-  c *= cl * sunlit(vWorld);
+  var c = tint * (P.sunColor * clamp(dot(bent, P.sunDir), 0.0, 1.0) * open + soft) + gloss * shine * 0.5 * open * P.sunColor;
+  c *= cl;
   let clear = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
   return vec4f(mix(hazeAt(vWorld, G.hazeSun), c * v.vShade.x, clear), 1.0);
 }`
@@ -517,16 +523,16 @@ fn dense(q: vec2f) -> f32 {
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let d = normalize(v.vDir); let z = max(d.z, 0.0);
-  var col = textureSample(mapT, mapS, v.vUv).rgb;
+  var col = textureSample(mapT, mapS, v.vUv).rgb * select(1.0, 0.95, D.look.x < 0.5);
   let p = d.xy / (z + 0.09);
   let s = dense(p); let t = dense(p + P.sunDir.xy / max(length(P.sunDir.xy), 0.01) * 0.22);
   let star = textureSample(coverT, coverS, v.vUv * D.look.z);
   let toSun = clamp(dot(d, P.sunDir), 0.0, 1.0); let power = D.look.y; let warmth = toSun * toSun * toSun * toSun * toSun;
   let warm = P.sunColor / max(max(P.sunColor.r, max(P.sunColor.g, P.sunColor.b)), 0.01);
-  if (D.look.x < 1.5) { col += warm * power * (warmth * 0.14 + pow(toSun, 60.0) * 0.3 + smoothstep(0.99965, 0.99985, toSun) * 1.2); }
+  if (D.look.x < 1.5) { col += warm * power * (warmth * 0.1 + pow(toSun, 60.0) * 0.22 + smoothstep(0.99965, 0.99985, toSun) * 1.2); }
   if (D.look.x < 0.5) {
     let thick = smoothstep(0.55, 1.0, s); let lit = clamp(0.85 + (s - t) * 2.2 - thick * 0.5, 0.0, 1.0);
-    let cloud = D.bright * mix(vec3f(0.66, 0.7, 0.77), vec3f(1.0), lit) + warm * warmth * 0.3 * (1.0 - thick) * power;
+    let cloud = D.bright * mix(vec3f(0.66, 0.7, 0.77), vec3f(1.0), lit) + warm * warmth * 0.14 * (1.0 - thick) * power;
     col = mix(col, cloud, smoothstep(0.47, 0.68, s) * smoothstep(0.01, 0.14, z) * 0.95);
   } else if (D.look.x < 1.5) { col += star.rgb * star.a * D.look.w; }
   let side = clamp(dot(d.xy, P.sunDir.xy) / max(length(d.xy) * length(P.sunDir.xy), 0.0001), 0.0, 1.0);

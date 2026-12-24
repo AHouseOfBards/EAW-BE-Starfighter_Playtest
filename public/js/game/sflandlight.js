@@ -1,0 +1,105 @@
+// The light of a battle over a land map that does not come straight from the sun. The map's own has one even amount of it
+// and two weak lamps from the side, and what the sun did not reach was nearly black. Here it comes from the sky above, in
+// the sky's colour, and a little less of it back up from the ground, in the ground's: models and ground alike have it
+// (model.js lighting: `ambient` from below, `fillColor` more from above). And where a thing meets the ground, the ground
+// about its foot is a little darker, as less of the sky is seen from there.
+import * as THREE from 'three';
+import { lighting } from '../model.js';
+
+const lum = c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+// `c` as light of brightness 1, `much` of it in its own colour. (a nearly black one has no colour to speak of)
+const hueOf = (c, much) => {
+  const l = lum(c) + 0.06;
+  return c.map(v => 1 + ((v + 0.06) / l - 1) * much);
+};
+// How much of the light on level ground comes back from below.
+const BACK = 0.66;
+
+// Sets it. `sky`: the colour overhead (0 to 1 each), `ground`: the ground's.
+export function skyLight(sky, ground) {
+  const A = lighting.ambient.value,
+    F = lighting.fillColor.value,
+    all = lum(A.toArray()) + lum(F.toArray()) * Math.max(0.35, lighting.fillDir.value.z),
+    up = hueOf(sky, 0.5).map(v => v * all),
+    down = hueOf(ground, 0.4).map((v, i) => Math.min(up[i], v * all * BACK));
+  A.setRGB(...down);
+  // (what fillTerm gives a face that looks straight up: model.js)
+  F.setRGB(...up.map((v, i) => (v - down[i]) / 1.0625));
+  lighting.fillColor2.value.setRGB(0, 0, 0);
+  lighting.fillDir.value.set(0, 0, 1);
+  lighting.fillWrap.value = 1;
+}
+
+const FINE = 2048; // (dots to a side of the picture below)
+const TREE = /(?<!s)tree|palm|maple|(?<!s)pine|canopy|bamboo|shroom/i,
+  LOW = /grass|grnd|groundcover|weed|fern|cattail|tulip|bush|vine|flower/i;
+
+// How much of the sky's light the ground has at each place of `land`, by what stands on it: { map, at (how a place in
+// the world is one in it) }.
+export function footShade(land) {
+  const reach = Math.max(land.halfX, land.halfY) + 1600,
+    k = FINE / (2 * reach),
+    dots = new Uint8Array(FINE * FINE).fill(255);
+  // Darkens by `much` round (x, y): all of it within the box of half sides `a` and `b` turned to (c, s), less over `soft`.
+  const dim = (x, y, a, b, c, s, soft, much) => {
+    const r = Math.hypot(a, b) + soft * 2.4,
+      i0 = Math.max(0, Math.floor((x - r + reach) * k)),
+      i1 = Math.min(FINE - 1, Math.ceil((x + r + reach) * k)),
+      j0 = Math.max(0, Math.floor((y - r + reach) * k)),
+      j1 = Math.min(FINE - 1, Math.ceil((y + r + reach) * k));
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const dx = (i + 0.5) / k - reach - x,
+          dy = (j + 0.5) / k - reach - y,
+          u = Math.max(0, Math.abs(dx * c + dy * s) - a),
+          v = Math.max(0, Math.abs(dy * c - dx * s) - b),
+          q = Math.hypot(u, v) / soft;
+        if (q < 2.4) dots[j * FINE + i] *= 1 - much * Math.exp(-q * q);
+      }
+  };
+  for (const t of land.things.list) {
+    const name = t.type.name + t.file,
+      b = t.shape?.box;
+    if (t.wide > 700 || Math.abs(t.x) > reach || Math.abs(t.y) > reach) continue;
+    if (TREE.test(name)) {
+      // (the foot of its trunk, and all that is under its leaves)
+      dim(t.x, t.y, 1, 1, 1, 0, Math.min(9, 3 + t.tall * 0.05), 0.45);
+      dim(t.x, t.y, 0, 0, 1, 0, Math.max(8, Math.min(70, t.wide * 0.55)), 0.2);
+    } else if (LOW.test(name)) dim(t.x, t.y, 0, 0, 1, 0, Math.max(6, Math.min(26, t.wide * 0.6)), 0.14);
+    else if (b && t.tall > 2) {
+      const m = t.m,
+        l = Math.hypot(m[0], m[1]) || 1,
+        w = Math.hypot(m[4], m[5]) || 1,
+        x = (b[0] + b[3]) / 2,
+        y = (b[1] + b[4]) / 2;
+      // (its box is larger than its foot: a rock is round)
+      dim(m[12] + m[0] * x + m[4] * y, m[13] + m[1] * x + m[5] * y, ((b[3] - b[0]) / 2) * l * 0.8, ((b[4] - b[1]) / 2) * w * 0.8, m[0] / l, m[1] / l, Math.max(4, Math.min(30, 3 + t.tall * 0.3)), 0.42);
+    }
+  }
+  const map = new THREE.DataTexture(dots, FINE, FINE, THREE.RedFormat);
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.magFilter = THREE.LinearFilter;
+  map.generateMipmaps = true;
+  map.needsUpdate = true;
+  return { map, at: new THREE.Vector4(1 / (2 * reach), 0.5, 0, 0) };
+}
+
+// How open to the sky each place of a grid of heights `h` (`nx` by `ny`, `wide` between them) is by the lie of the land: 1
+// on a rise or a plain, less at the foot of a slope.
+export function hollows(h, nx, ny, wide) {
+  const out = new Float32Array(nx * ny).fill(1);
+  for (let y = 0; y < ny; y++)
+    for (let x = 0; x < nx; x++) {
+      let dark = 0;
+      for (const r of [2, 6]) {
+        const l = Math.max(0, x - r),
+          q = Math.min(nx - 1, x + r),
+          u = Math.max(0, y - r) * nx,
+          d = Math.min(ny - 1, y + r) * nx,
+          mean = (h[y * nx + l] + h[y * nx + q] + h[u + x] + h[d + x] + h[u + l] + h[u + q] + h[d + l] + h[d + q]) / 8;
+        dark += Math.max(0, Math.min(0.3, ((mean - h[y * nx + x]) / (r * wide)) * 0.8));
+      }
+      out[y * nx + x] = 1 - dark;
+    }
+  return out;
+}

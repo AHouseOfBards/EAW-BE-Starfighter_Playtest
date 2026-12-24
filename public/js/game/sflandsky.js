@@ -35,15 +35,15 @@ const FRAG = `
   }
   void main() {
     vec3 d = normalize(vDir); float z = max(d.z, 0.0);
-    vec3 col = texture2D(map, vUv).rgb;
+    vec3 col = texture2D(map, vUv).rgb * (look.x < 0.5 ? 0.95 : 1.0);
     float toSun = clamp(dot(d, sunDir), 0.0, 1.0), power = look.y, warmth = toSun * toSun * toSun * toSun * toSun;
     vec3 warm = sunColor / max(max(sunColor.r, max(sunColor.g, sunColor.b)), 0.01);
-    if (look.x < 1.5) col += warm * power * (warmth * 0.14 + pow(toSun, 60.0) * 0.3 + smoothstep(0.99965, 0.99985, toSun) * 1.2);
+    if (look.x < 1.5) col += warm * power * (warmth * 0.1 + pow(toSun, 60.0) * 0.22 + smoothstep(0.99965, 0.99985, toSun) * 1.2);
     if (look.x < 0.5) {
       vec2 p = d.xy / (z + 0.09);
       float s = dense(p), t = dense(p + sunDir.xy / max(length(sunDir.xy), 0.01) * 0.22), thick = smoothstep(0.55, 1.0, s);
       float lit = clamp(0.85 + (s - t) * 2.2 - thick * 0.5, 0.0, 1.0);
-      vec3 cloud = bright * mix(vec3(0.66, 0.7, 0.77), vec3(1.0), lit) + warm * warmth * 0.3 * (1.0 - thick) * power;
+      vec3 cloud = bright * mix(vec3(0.66, 0.7, 0.77), vec3(1.0), lit) + warm * warmth * 0.14 * (1.0 - thick) * power;
       col = mix(col, cloud, smoothstep(0.47, 0.68, s) * smoothstep(0.01, 0.14, z) * 0.95);
     } else if (look.x < 1.5) {
       vec4 c = texture2D(cover, vUv * look.z);
@@ -61,7 +61,7 @@ const FRAG = `
 
 const lum = (r, g, b) => 0.3 * r + 0.59 * g + 0.11 * b;
 // The picture in file `name` as { px, w, h }, 0 to 255, no larger than it need be to be measured; null if it cannot be read.
-async function dotsOf(name) {
+export async function dotsOf(name) {
   const dds = name ? await loadDDS(name).catch(() => null) : null,
     mips = (dds?.mipmaps || []).filter(m => m.data?.length);
   if (!mips.length) return null;
@@ -99,8 +99,9 @@ function cloudsOf({ px }) {
     }
   return { stars: all / n < 0.08 && at(0.9) < 0.12 && s[n - 1] > 0.5, cut, lo, more: Math.max(0.02, at(0.97) - lo), top: top.map(x => x / m) };
 }
-// The colours picture `p` has low down on dome `geo`, as it is turned by `m`: [{ r, g, b, way (which way that is) }].
-function rimOf(p, geo, m) {
+// The colours picture `p` has on dome `geo`, as it is turned by `m`, between `lo` and `hi` of up (low down, or as said):
+// [{ r, g, b, way (which way that is) }].
+function rimOf(p, geo, m, lo = -0.02, hi = 0.16) {
   const at = geo.attributes.position,
     uv = geo.attributes.uv,
     v = new THREE.Vector3(),
@@ -109,12 +110,16 @@ function rimOf(p, geo, m) {
   for (let i = 0; i < at.count; i++) {
     v.fromBufferAttribute(at, i).applyMatrix4(m);
     const up = v.z / (v.length() || 1);
-    if (up < -0.02 || up > 0.16) continue;
+    if (up < lo || up > hi) continue;
     const wrap = (x, n) => Math.min(n - 1, Math.floor((x - Math.floor(x)) * n)),
       o = (wrap(uv.getY(i), p.h) * p.w + wrap(uv.getX(i), p.w)) * 4;
     out.push({ r: p.px[o] / 255, g: p.px[o + 1] / 255, b: p.px[o + 2] / 255, way: Math.atan2(v.y, v.x) });
   }
   return out;
+}
+function overOf(p, geo, m) {
+  const all = rimOf(p, geo, m, 0.35, 1.01);
+  return all.length ? ['r', 'g', 'b'].map(k => all.reduce((s, q) => s + q[k], 0) / all.length) : null;
 }
 const middle = list => list.sort((a, b) => a - b)[list.length >> 1];
 
@@ -135,11 +140,12 @@ function puffs() {
 }
 
 // Puts the sky of `map` behind the renderer's scene and gives the haze its colour. `ticks` takes what moves in it.
-// Returns { ready (once its clouds are there), free }.
+// Returns { ready (once its clouds are there), above (its colour overhead), free }.
 export async function landSky(renderer, map, ticks) {
   const env = map.environment,
     mine = [];
-  let ready = null;
+  let ready = null,
+    above = lighting.fogTint.value.toArray();
   hazeSun.value.setRGB(0, 0, 0);
   for (const type of env?.landSkies || []) {
     const file = landModelOf(type, map),
@@ -160,6 +166,7 @@ export async function landSky(renderer, map, ticks) {
       const [dome, params] = main,
         [picture, cover] = await Promise.all([dotsOf(params.BaseTexture), params.made ? dotsOf(params.CloudTexture) : null]);
       clouds = cover && cloudsOf(cover);
+      if (picture) above = overOf(picture, dome.geometry, dome.matrixWorld) || above;
       if (picture) hazeOf(rimOf(picture, dome.geometry, dome.matrixWorld), inst.root, params.made);
     }
     const heaps = clouds && !clouds.stars;
@@ -189,7 +196,7 @@ export async function landSky(renderer, map, ticks) {
     renderer.skydomes.push(inst);
     break;
   }
-  return { ready, free: () => mine.forEach(x => x.dispose()) };
+  return { ready, above, free: () => mine.forEach(x => x.dispose()) };
 }
 
 // The haze: the sky's colour low down (`rim`) with some of the map's own fog's in it, and what is warmer toward the sun. A
@@ -237,9 +244,9 @@ function skyOf(params, clouds, heaps, ticks) {
       cover: { value: loadTexture((params.made && params.CloudTexture) || params.BaseTexture || '') },
       puffs: { value: loadTexture('') },
       look: { value: V(kind, powerOf(tint), params.CloudScale ?? 1, kind === 1 && clouds?.stars ? 0.8 : 0.35) },
-      range: { value: clouds ? V(clouds.lo, 1 / clouds.more, clouds.cut ? 1 : 0, clouds.cut ? 0 : 0.13) : V(0, 1, 0, 0) },
+      range: { value: clouds ? V(clouds.lo, 1 / clouds.more, clouds.cut ? 1 : 0, clouds.cut ? -0.09 : 0.13) : V(0, 1, 0, 0) },
       over: { value: over },
-      bright: { value: new THREE.Color(...['r', 'g', 'b'].map((k, i) => Math.min(0.95, tint[k] * 0.9 + (clouds?.top[i] || 0) * 0.3))) },
+      bright: { value: new THREE.Color(...['r', 'g', 'b'].map((k, i) => Math.min(0.9, tint[k] * 0.86 + (clouds?.top[i] || 0) * 0.3))) },
       hazeSun,
       sunDir: lighting.sunDir,
       sunColor: lighting.sunColor,

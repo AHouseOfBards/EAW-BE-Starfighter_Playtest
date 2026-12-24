@@ -167,7 +167,7 @@ export function landWater(sheet, land, units) {
     own = named && !/bump/i.test(named) ? named : 'w_water_fallback_blue',
     mirror = new Mirror(land.water),
     time = { value: 0 },
-    light = lighting.ambient.value,
+    light = lighting.ambient.value.clone().add(lighting.fillColor.value),
     sun = lighting.sunColor.value,
     lit = new THREE.Vector3(light.r + sun.r * 0.4, light.g + sun.g * 0.4, light.b + sun.b * 0.4),
     // (nothing at the very edge, whatever the map asks for: it would end in a line)

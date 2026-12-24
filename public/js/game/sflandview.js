@@ -18,6 +18,7 @@ import { GRASS_CUT, bloomsOf, cardsOf, grassOf, groundUnder, snowOf, tuftsOf } f
 import { PLANT } from './sflandthings.js';
 import { landGround } from './sflandtex.js';
 import { landSky } from './sflandsky.js';
+import { footShade, hollows, skyLight } from './sflandlight.js';
 import { Leaves } from './sflandleaf.js';
 
 const DEG = Math.PI / 180;
@@ -42,7 +43,8 @@ function groundMesh(land, material, slot) {
   const t = land.source.terrain,
     { axisX, axisY, nx, ny, h, cellAt } = land.grid,
     group = new THREE.Group();
-  const cell = new Int32Array(nx * ny),
+  const open = hollows(h, nx, ny, axisX[(nx >> 1) + 1] - axisX[nx >> 1]),
+    cell = new Int32Array(nx * ny),
     // (which part of its picture each place has, how thick its fine detail lies, and the
     // slow change of light over the land: sflandtex.js)
     part = new Float32Array(nx * ny),
@@ -102,7 +104,7 @@ function groundMesh(land, material, slot) {
             lay.set(L, o * 4);
             cor[o * 2] = c & 1;
             cor[o * 2 + 1] = c >> 1;
-            shd[o * 4] = Math.min(1, t.shade[cell[k]] / 254);
+            shd[o * 4] = Math.min(1, t.shade[cell[k]] / 254) * open[k];
             shd[o * 4 + 1] = part[k];
             shd[o * 4 + 2] = thick[k];
             shd[o * 4 + 3] = slow[k];
@@ -242,7 +244,7 @@ function simpler(g, n = [4, 4, 9]) {
 
 // All that stands on the ground (sflandthings.js), or `things` of it. Each kind's pieces in one tile of the map, `TILE`
 // wide, are drawn as one, as far as `reach` or else by how tall they are.
-async function propsOf(land, leaves, things = land.things.list, TILE = 1600, reach = 0) {
+async function propsOf(land, leaves, under, things = land.things.list, TILE = 1600, reach = 0) {
   const plain = reach > 0;
   const group = new THREE.Group(),
     tiles = new Map(),
@@ -271,7 +273,6 @@ async function propsOf(land, leaves, things = land.things.list, TILE = 1600, rea
     t.at.push(new THREE.Matrix4().fromArray(o.m));
   }
   // the grass and bushes in them, as they are for eyes that go past (sflandtufts.js)
-  const under = plain ? null : await groundUnder(land);
   if (!plain)
     for (const inst of models.values()) {
       const meshes = [];
@@ -363,12 +364,15 @@ export async function layLandView(renderer, world) {
     ticks = [];
   light(env);
   // (first: all that is lit or fades out goes by its colours)
-  const sky = await landSky(renderer, land.source, ticks);
+  const sky = await landSky(renderer, land.source, ticks),
+    under = await groundUnder(land);
+  skyLight(sky.above, under.mean);
   const t = land.source.terrain,
     look = landGround({ ...t, clouds: { ...t.clouds, tile: (t.clouds?.tile > 0 ? t.clouds.tile : 500) * CLOUDS } }),
     { material, slot } = look,
     leaves = new Leaves();
   ticks.push(look.tick);
+  look.stand(footShade(land));
   const root = new THREE.Group();
   root.name = 'SfLand';
   root.userData.still = false;
@@ -378,10 +382,10 @@ export async function layLandView(renderer, world) {
   if (water) root.add(water);
   const dress = new LandDress(renderer, world, land, root);
   await dress.ready();
-  const props = await propsOf(land, leaves);
+  const props = await propsOf(land, leaves, under);
   root.add(props);
   // (a city's towers, thousands of them, are plainer from a way off)
-  const plain = land.city ? await propsOf(land, leaves, land.things.list.filter(o => isTower(o.type)), 1600, 12000) : null;
+  const plain = land.city ? await propsOf(land, leaves, under, land.things.list.filter(o => isTower(o.type)), 1600, 12000) : null;
   if (plain) {
     root.add(plain);
     for (const t of plain.userData.tiles) t.near = PLAIN;
@@ -389,7 +393,7 @@ export async function layLandView(renderer, world) {
   }
   // (a city, and forests, go on past where anyone can fly)
   const far = land.things.skyline,
-    skyline = !far.length ? null : land.city ? await propsOf(land, leaves, far, 5000, 17000) : await propsOf(land, leaves, far, 2400);
+    skyline = !far.length ? null : land.city ? await propsOf(land, leaves, under, far, 5000, 17000) : await propsOf(land, leaves, under, far, 2400);
   if (skyline) root.add(skyline);
   land.picture = pictureOf(land);
   const shadows = new LandShadows(land, lighting.sunDir.value);
@@ -409,7 +413,7 @@ export async function layLandView(renderer, world) {
   // (what is thrown up off it, as bright as the land is lit)
   const sun = lighting.sunColor.value,
     all = lighting.ambient.value,
-    kick = new LandKick(land, ['r', 'g', 'b'].map(k => Math.min(1.15, all[k] + sun[k] * 0.55)));
+    kick = new LandKick(land, ['r', 'g', 'b'].map(k => Math.min(1.15, all[k] + lighting.fillColor.value[k] + sun[k] * 0.55)));
   await kick.ready();
   kick.burn = (x, y, size) => dress.burn(x, y, size);
   kick.shield = (x, y, z, room, size) => {
