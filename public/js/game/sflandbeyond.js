@@ -244,8 +244,11 @@ export function landBeyond(map, M, sample, salt) {
         return (sample(r.gx + dx * r.c - dy * r.s, r.gy + dx * r.s + dy * r.c) - base) * KZ;
       }
       case 'ridge': {
-        const f = 1 - Math.abs(noise(u / 1050 + 0.25 * noise(v / 800, u / 800), v / 3600));
-        return Math.max(low, plain(x, y)) + R * 1.05 * ss(0.5, 1, f) * (0.7 + 0.45 * noise(x / 620, y / 620));
+        const f = 1 - Math.hypot(noise(u / 1050 + 0.25 * noise(v / 800, u / 800), v / 3600), 0.09);
+        // (worn down between its spurs)
+        const a = 1 - Math.abs(noise(x / 370 + 0.5 * f + 13, y / 370)),
+          b = 1 - Math.abs(noise(x / 165, y / 165 + 29));
+        return Math.max(low, plain(x, y)) + R * ss(0.5, 1, f) * Math.max(0.12, 1.05 * (0.7 + 0.45 * noise(x / 620, y / 620)) - 0.26 * a * a * a - 0.08 * b * b);
       }
       case 'mesa': {
         const f = 0.72 * noise(x / 1500, y / 1500) + 0.28 * noise(x / 480 + 9, y / 480);
@@ -339,7 +342,8 @@ export function landBeyond(map, M, sample, salt) {
     // (where the hills behind a lake are of the ground at their foot, it lies one way all over them: turned another way it is
     // darker, and that far off each patch of it a square)
     const behind = W !== null && z > W + 30 ? lakeOf(x, y) : null,
-      least = behind && behind.main.id === rock.id && behind.v > -0.2 ? 0.1 : 0.6;
+      least = behind && behind.main.id === rock.id && behind.v > -0.2 ? 0.1 : 0.6 - 0.24 * ss(420, 1300, z);
+    // (less and less grows, or lies, the higher it is)
     if (Math.hypot(sx, sy) > least + 0.12 * noise(x / 110, y / 110)) {
       const way = Math.abs(sx) > Math.abs(sy) ? (sx < 0 ? 1 : 3) : sy < 0 ? 0 : 2;
       if (behind && behind.v > -0.2) return vast[way];
@@ -410,8 +414,9 @@ export function sowBeyond(land, classes, reach, treesTo, put) {
   const u = (x, y, k) => (((noise(x * 0.0131 + k * 3.7, y * 0.0137 - k * 1.9) + 1) / 2) * 7919.7) % 1;
   for (let i = -Math.ceil((halfX + treesTo) / STEP); i * STEP < halfX + treesTo; i++)
     for (let j = -Math.ceil((halfY + treesTo) / STEP); j * STEP < halfY + treesTo; j++) {
-      const x = (i + u(i * 91, j * 57, 1) - 0.5) * STEP,
-        y = (j + u(i * 53, j * 97, 2) - 0.5) * STEP;
+      // (well out of their rows)
+      const x = (i + 2.2 * (u(i * 91, j * 57, 1) - 0.5)) * STEP,
+        y = (j + 2.2 * (u(i * 53, j * 97, 2) - 0.5)) * STEP;
       if (!land.isBeyond(x, y)) continue;
       const past = Math.max(Math.abs(x) - halfX, Math.abs(y) - halfY),
         r = beyond.regionAt(x, y),
@@ -422,7 +427,8 @@ export function sowBeyond(land, classes, reach, treesTo, put) {
         size = 0.85 + 0.35 * u(i * 13, j * 19, 5),
         // (woods have clearings, and thin out)
         thick = r.kind === 'wood' ? (noise(x / 640, y / 640 + 20) > -0.22 ? 1 : 0.05) : noise(x / 520 + 60, y / 520) > 0.05 ? 1.7 : 0.35;
-      if (classes.tree.length && a < has[0] * thick) put(pick(classes.tree, u(i * 7, j * 11, 6)), x, y, turn, size);
+      // (none up on the mountains)
+      if (classes.tree.length && a < has[0] * thick * (1 - ss(650, 1100, land.heightAt(x, y) + 160 * noise(x / 300, y / 300)))) put(pick(classes.tree, u(i * 7, j * 11, 6)), x, y, turn, size);
       else if (past < reach && classes.rock.length && a > 1 - has[1] * thick) put(pick(classes.rock, u(i * 7, j * 11, 6)), x, y, turn, size);
       else if (past < reach && classes.soft.length && a > 0.45 && a < 0.45 + has[2] * thick) put(pick(classes.soft, u(i * 7, j * 11, 6)), x, y, turn, size);
     }
