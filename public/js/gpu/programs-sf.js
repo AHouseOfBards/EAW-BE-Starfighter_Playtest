@@ -347,7 +347,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vD: vec3f }
   let b = textureSample(noiseT, noiseS, q * 0.57 + vec2f(-D.look.x * 0.003, D.look.x * 0.0017)).g;
   let n = (a * 0.65 + b * 0.35 - 0.5) * 2.0;
   let c = D.above * (1.0 + n * D.look.y) + D.above * D.look.z * (0.5 + smoothstep(0.0, 0.7, n) * 2.0);
-  return vec4f(mix(D.air, c, smoothstep(0.0, 0.42, up)), 1.0);
+  return vec4f(mix(D.air, c, smoothstep(0.05, 0.5, up)), 1.0);
 }`
 });
 
@@ -373,7 +373,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1
   var at = (fract(i.seed.xyz + D.fall.xyz / box) - 0.5) * box;
   let t = D.look.x;
   at += D.look.y * vec3f(sin(t * 1.7 + k * 90.0), sin(t * 1.3 + k * 170.0), 0.6 * sin(t * 2.1 + k * 240.0)) * (1.0 - veil);
-  let far = length(at); let wide = mix(D.size.x * (0.6 + 0.8 * fract(k * 37.0)), D.size.y, veil);
+  let far = length(at); let wide = mix(min(D.size.x * (0.6 + 0.8 * fract(k * 37.0)), far * (0.003 + 0.016 * D.look.y * D.look.y)), D.size.y, veil);
   let show = mix(D.look.z, D.look.w, veil) * (1.0 - smoothstep(0.36, 0.5, far / box)) * smoothstep(mix(2.5, D.size.y * 0.8, veil), mix(7.0, D.size.y * 2.0, veil), far);
   let A = (P.view * vec4f(at, 0.0)).xyz; let w = (P.view * vec4f(D.way.xyz, 0.0)).xyz * (1.0 + veil); let B = A + w;
   let eye = normalize(mix(A, B, 0.5)); var side = cross(w, eye); let sl = length(side);
@@ -421,7 +421,7 @@ fn streaks(at: vec2f, lanes: f32, gone: f32, most: f32, kind: f32) -> vec4f {
   if (h > most) { return vec4f(0.0); }
   let f = y - cell; let k = fract(h * 57.0); let head = 0.8 + 0.14 * k;
   let x = fract(p.x) - 0.5 - 0.2 * sin(g * 1.3 + n * 40.0) - 0.12 * sin(g * 3.1 + n * 9.0);
-  let r = mix(0.12, 0.23, k) * select(1.0, 0.8, kind > 0.5);
+  let r = mix(0.07, 0.27, k * k) * select(1.0, 0.8, kind > 0.5);
   let q = vec2f(x, (f - head) / 0.42) / r; let d = length(q); let drop = 1.0 - smoothstep(0.72, 1.0, d);
   let t = clamp(f / head, 0.0, 1.0); let w = r * (0.18 + 0.62 * t * t); let beady = 0.75 + 0.25 * sin(g * 9.0 + h * 30.0);
   let tail = (1.0 - smoothstep(0.55, 1.0, abs(x) / (w * beady))) * step(f, head) * t * (0.35 + 0.65 * t);
@@ -430,7 +430,7 @@ fn streaks(at: vec2f, lanes: f32, gone: f32, most: f32, kind: f32) -> vec4f {
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let d = normalize(v.vD); let O = D.flow.xyz; let above = D.above; let below = D.below;
-  let time = D.look.x; let kind = D.look.y; let much = D.look.z; let fast = clamp(D.look.w, 0.0, 1.0); let aim = smoothstep(0.962, 0.996, -d.z);
+  let time = D.look.x; let kind = D.look.y; let much = D.look.z; let fast = clamp(D.look.w, 0.0, 1.0); let aim = smoothstep(0.9, 0.985, -d.z);
   let e1 = normalize(cross(vec3f(0.0, 1.0, 0.0), O)); let e2 = cross(O, e1);
   let q = vec2f(dot(d, e1), dot(d, e2));
   let l = max(length(q), 1e-4); let c = dot(d, O); let out1 = log(l / (1.0 + c + 1e-3)) * 0.1591549;
@@ -446,8 +446,8 @@ fn streaks(at: vec2f, lanes: f32, gone: f32, most: f32, kind: f32) -> vec4f {
     return vec4f(mix(below, above, g) * 1.25 * a, a);
   }
   if (kind < 0.5) {
-    let t1 = fract(time * (0.09 + 0.16 * fast) + b1.a); let t2 = fract(time * (0.13 + 0.3 * fast) + b2.a);
-    let k1 = b1.b * smoothstep(0.0, 0.06, t1) * (1.0 - smoothstep(0.45, 0.8, t1)); let k2 = b2.b * smoothstep(0.0, 0.05, t2) * (1.0 - smoothstep(0.4, 0.75, t2)) * 0.8;
+    let t1 = fract(time * (0.09 + 0.24 * fast) + b1.a); let t2 = fract(time * (0.13 + 0.3 * fast) + b2.a);
+    let k1 = smoothstep(0.42, 0.62, noiseAt(p * 0.8 + 0.3).a) * b1.b * smoothstep(0.0, 0.06, t1) * (1.0 - smoothstep(0.45, 0.8, t1)); let k2 = smoothstep(0.3, 0.62, cloud.b) * b2.b * smoothstep(0.0, 0.05, t2) * (1.0 - smoothstep(0.4, 0.75, t2)) * 0.8;
     let s1 = streaks(at, 48.0 / floor(D.run.w + 0.5), D.run.x, (0.25 + 0.4 * fast) * much, 0.0); let s2 = streaks(at + 0.013, 86.0 / floor(D.run.w + 0.5), D.run.y, (0.24 + 0.46 * fast) * much, 0.0);
     var lean = vec3f((b1.xy - 0.5) * 2.0 * k1 + (b2.xy - 0.5) * 2.0 * k2, 0.0);
     var cover = max(k1, k2);
@@ -457,7 +457,7 @@ fn streaks(at: vec2f, lanes: f32, gone: f32, most: f32, kind: f32) -> vec4f {
     var col = mix(above * 1.18, below, smoothstep(-0.55, 0.65, rise)) * (1.0 - 0.45 * edge * edge);
     let glint = smoothstep(0.35, 0.55, rise) * (1.0 - smoothstep(0.62, 0.8, edge)) * cover;
     col += (above * 0.8 + 0.25) * glint * 0.7 + D.up.w * 0.6;
-    let wet = 0.10 * much * (0.45 + cloud.g) * (1.0 - 0.75 * aim); let a = max(cover * (0.5 + 0.28 * edge) * (1.0 - 0.72 * aim), wet);
+    let wet = 0.10 * much * (0.45 + cloud.g) * (1.0 - 0.75 * aim); let a = max(cover * (0.5 + 0.28 * edge) * (1.0 - 0.86 * aim), wet);
     col = mix(mix(above, below, 0.35), col, clamp(cover * 3.0, 0.0, 1.0));
     return vec4f(col * a, a);
   }
@@ -475,7 +475,7 @@ fn streaks(at: vec2f, lanes: f32, gone: f32, most: f32, kind: f32) -> vec4f {
     crust = (0.05 + 0.34 * rim) * (0.35 + 1.1 * cloud.g) + 0.16 * smoothstep(0.55, 0.85, blown) * much + 0.13 * smoothstep(0.62, 0.8, fine) * much;
     col = mix(above, below, 0.45) * (0.92 + 0.25 * (fine - 0.5));
   }
-  let a = clamp(max(smear * (1.0 - 0.6 * aim), crust * (1.0 - 0.8 * aim)), 0.0, 0.9);
+  let a = clamp(max(smear * (1.0 - 0.8 * aim), crust * (1.0 - 0.8 * aim)), 0.0, 0.9);
   col = mix(col, above * 1.06, smear) + D.up.w * 0.3;
   return vec4f(col * a, a);
 }`

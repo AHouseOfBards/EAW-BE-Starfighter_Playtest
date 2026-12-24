@@ -19,6 +19,7 @@ import { drawHealthTicks, drawTailMark } from './sfreticle.js';
 import { reachOf } from './sflandraid.js';
 import { AT_SLACK, shownAt } from './unitposes.js';
 import { panelAt } from './sfpanels.js';
+import { weatherHides } from './sfweather.js';
 
 const _v = new THREE.Vector3();
 const _proj = new THREE.Vector3();
@@ -1368,7 +1369,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > maxRange2 || d2 < 25) continue;
         if (u.dead || u === fighter || u === target || u.sfInvincible || u.sfSetPiece || u.player?.id < 0 || u.player?.team === myTeam) continue;
-        if (world.viewerSees && !world.viewerSees(u)) continue;
+        if ((world.viewerSees && !world.viewerSees(u)) || weatherHides(world, fighter, u)) continue;
         const p = projectPoint(camera, u.x, u.y, u.z || 0, width, height);
         if (!p || p.x < 24 || p.x > width - 24 || p.y < 24 || p.y > height - 24 || overPanel?.(p.x, p.y)) continue;
         const dist = Math.round(Math.sqrt(d2));
@@ -1876,7 +1877,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           if (u.dead || u === fighter || u.player?.id < 0) continue;
           const isEnemy = u.player?.team !== fighter.player?.team;
           // Respect Fog of War / sensor view & local radar range (no map-wide wallhack.).
-          if (isEnemy && world.viewerSees && !world.viewerSees(u)) continue;
+          if (isEnemy && ((world.viewerSees && !world.viewerSees(u)) || weatherHides(world, fighter, u))) continue;
           const fwd = dx * ch + dy * sh;
           const right = dx * sh - dy * ch;
           const scaleR = (rad - 5) / range;

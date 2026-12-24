@@ -101,10 +101,12 @@ export async function layWeather(land, map, o) {
 export const lockRange = (world, r) => (world.sfLand?.weather ? r * world.sfLand.weather.lock : r);
 // Reach `r` of an anti-aircraft gun.
 export const gunReach = (world, r) => (world.sfLand?.weather ? r * world.sfLand.weather.guns : r);
-// Whether the weather hides craft `b` from AI pilot `a`. (A base's buildings do not move: every pilot knows where they are.)
-export function weatherHides(world, a, b) {
+// Whether the weather hides craft `b` from pilot `a`: an AI pilot does not see it, and a player has no mark of it and
+// cannot target it. (A base's buildings do not move: every pilot knows where they are.) `slack` keeps a target already
+// had a little longer.
+export function weatherHides(world, a, b, slack = 1) {
   const W = world.sfLand?.weather;
-  return !!W && !!b.isFighter && (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + ((a.z || 0) - (b.z || 0)) ** 2 > W.sight * W.sight;
+  return !!W && !!b.isFighter && (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + ((a.z || 0) - (b.z || 0)) ** 2 > (W.sight * slack) ** 2;
 }
 
 // How hard it comes down at `time` (0 to 1): it swells and eases, the same on every page. Only to be seen and heard.

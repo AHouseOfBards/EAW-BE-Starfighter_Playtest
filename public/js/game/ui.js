@@ -63,7 +63,7 @@ import { grabBarArt, grabIconSize, grabHealthWidth, drawSquadronHealth, GrabIcon
 import { AT_SLACK, shownAt } from './unitposes.js';
 import { escapeStoryCutscene } from './cutsceneskip.js';
 import { uiMethods } from './sfui.js';
-import { lockRange } from './sfweather.js';
+import { lockRange, weatherHides } from './sfweather.js';
 import { mixin } from './sfmixin.js';
 // game and mod text goes into markup escaped, so a unit name can't carry HTML
 const html = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -1566,10 +1566,10 @@ export class UI {
       }
       // (a Hero's jamming, flares or stealth throws a lock off: sfheroabilities.js)
       const lost = this.battlefrontTarget;
-      if (this.world?.starfighterMode && lost?.isFighter && !lost.dead && lost.player?.team !== lead.player.team && (lost.cloaked || this.world.jammed(lost))) {
+      if (this.world?.starfighterMode && lost?.isFighter && !lost.dead && lost.player?.team !== lead.player.team && (lost.cloaked || this.world.jammed(lost) || weatherHides(this.world, lead, lost, 1.1))) {
         this.battlefrontTarget = this.battlefrontTargetHp = null;
         this.torpedoLockTimer = 0;
-        this.game.message(`LOCK LOST · ${lost.cloaked ? 'TARGET HIDDEN' : 'TARGET JAMMED'}`, 'bad');
+        this.game.message(`LOCK LOST · ${lost.cloaked ? 'TARGET HIDDEN' : this.world.jammed(lost) ? 'TARGET JAMMED' : 'TARGET OUT OF SIGHT'}`, 'bad');
       }
       if (this.battlefrontTarget && this.battlefrontTarget.dead) {
         // Auto-switch to the closest visible enemy when the currently tracked target is destroyed.
@@ -1736,7 +1736,7 @@ export class UI {
         if (u.dead || u.player.id < 0 || u.player.team === lead.player.team) continue;
         const d2 = (u.x - lead.x) ** 2 + (u.y - lead.y) ** 2 + ((u.z || 0) - (lead.z || 0)) ** 2;
         if (u.isFighter && d2 < 520 * 520 && this.world.inCone(u, lead.x, lead.y, lead.z || 0, 0.45, 0.45, 520 * 520) && !(threatOnSix?.d2 <= d2)) threatOnSix = { x: u.x, y: u.y, z: u.z || 0, d2, d: Math.sqrt(d2) };
-        if (d2 < 2400 * 2400 && (!this.world.viewerSees || this.world.viewerSees(u))) {
+        if (d2 < 2400 * 2400 && (!this.world.viewerSees || this.world.viewerSees(u)) && !weatherHides(this.world, lead, u)) {
           const gid = u.squad ? `sq:${u.squad.id}` : `u:${u.id}`;
           if (!seenSet.has(gid)) {
             seenSet.add(gid);

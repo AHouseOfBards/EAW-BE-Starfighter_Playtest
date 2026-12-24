@@ -27,6 +27,7 @@ import { officerForFaction } from './sffactions.js';
 import { hardcoreOn } from './sfhardcore.js';
 import { HitSound } from './sfreticle.js';
 import { slipHides, slipOut } from './sfslip.js';
+import { weatherHides } from './sfweather.js';
 
 // Seconds left on a battle clock that are called out; how often (ms) a tail and leaving the battle sound at most, and
 // how long a craft must sit on the pilot's tail first.
@@ -205,7 +206,7 @@ export const uiMethods = ({ rideFrac }) => ({
       bestDist = Infinity;
     const consider = u => {
       if (!u || u.dead || u.player.id < 0 || u.player.team === this.player.team) return;
-      if (this.world.viewerSees && !this.world.viewerSees(u)) return;
+      if ((this.world.viewerSees && !this.world.viewerSees(u)) || weatherHides(this.world, lead, u)) return;
       if (!this.world.inCone(lead, u.x, u.y, u.z || 0, cone, cone, Infinity)) return;
       const d = (u.x - lead.x) ** 2 + (u.y - lead.y) ** 2 + ((u.z || 0) - (lead.z || 0)) ** 2;
       if (d < bestDist) {
@@ -1174,6 +1175,7 @@ export const uiMethods = ({ rideFrac }) => ({
   canLockTarget(u, lead) {
     if (!u || u.dead || u.sfInvincible || u.sfSetPiece || !u.player || u.player.id < 0 || u.player.team === lead.player.team || !this.world.viewerSees(u)) return false;
     if ((u.spawnProtectUntil || 0) > this.world.time || slipHides(u, u.x, u.y)) return false;
+    if (weatherHides(this.world, lead, u)) return false;
     if (u.isFighter && this.world.jammed(u)) return false; // (a Hero's jamming or flares)
     if (u.isPad && !(u.maxHealth > 0)) return false;
     return !(u.type && (u.type.bool('Is_Nebula') || u.type.bool('Is_Ion_Storm')));
@@ -1288,7 +1290,7 @@ export const uiMethods = ({ rideFrac }) => ({
     let bestOther = null,
       bestOtherD2 = Infinity;
     for (const u of this.world.units) {
-      if (u.dead || u.player.id < 0 || u.player.team === lead.player.team || !this.world.viewerSees(u)) continue;
+      if (u.dead || u.player.id < 0 || u.player.team === lead.player.team || !this.world.viewerSees(u) || weatherHides(this.world, lead, u)) continue;
       const d2 = (u.x - lead.x) ** 2 + (u.y - lead.y) ** 2 + ((u.z || 0) - (lead.z || 0)) ** 2;
       if (u.isFighter) {
         if (d2 < bestFighterD2) {

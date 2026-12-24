@@ -7,7 +7,8 @@ import { gfx } from '../gfx.js';
 import { weatherLevel, weatherNews } from './sfweather.js';
 
 // Each kind:
-//   haze    where it starts and where nothing shows through it any more (units)
+//   haze    where it starts and where nothing shows through it any more (units); `gusts` how much nearer that comes as
+//           a gust goes through (the share of it), with more in the air then and faster
 //   air     its own colour, and how much of that the haze takes (the rest is the map's own haze)
 //   sun     the share of the sun that comes through; `round` that of the light from all round
 //   sky     how bright the cloud overhead is beside the haze, and how much its shapes show
@@ -15,9 +16,9 @@ import { weatherLevel, weatherNews } from './sfweather.js';
 //           shows, its colour beside the air's (added), how long a shutter smears it (s), how much it flutters, how much
 //           of itself it hides behind it, and the share of them that are wide soft veils, with their width and strength
 const LOOKS = {
-  rain: { haze: [150, 5200], air: [0.5, 0.56, 0.62], own: 0.7, sun: 0.38, round: 0.92, sky: [0.62, 0.5], fall: { down: 95, wind: 22, wide: 0.035, count: 3400, show: 0.5, pale: 0.3, smear: 0.034, flutter: 0, solid: 0.55, veils: 0.012, veil: [26, 0.05] } },
-  snow: { haze: [100, 3700], air: [0.76, 0.8, 0.86], own: 0.75, sun: 0.42, round: 1, sky: [0.88, 0.25], fall: { down: 17, wind: 30, wide: 0.12, count: 3000, show: 0.92, pale: 0.35, smear: 0.016, flutter: 0.9, solid: 0.95, veils: 0.02, veil: [26, 0.1] } },
-  sand: { haze: [40, 3300], air: [0.72, 0.55, 0.36], own: 0.8, sun: 0.4, round: 0.95, sky: [0.92, 0.3], fall: { down: 3, wind: 95, wide: 0.05, count: 2600, show: 0.55, pale: 0.16, smear: 0.026, flutter: 0.3, solid: 0.9, veils: 0.045, veil: [24, 0.2] } }
+  rain: { haze: [200, 5600], gusts: 0.12, air: [0.5, 0.56, 0.62], own: 0.7, sun: 0.38, round: 0.92, sky: [0.62, 0.5], fall: { down: 95, wind: 22, wide: 0.035, count: 3400, show: 0.5, pale: 0.3, smear: 0.034, flutter: 0, solid: 0.55, veils: 0.012, veil: [26, 0.05] } },
+  snow: { haze: [250, 5200], gusts: 0.3, air: [0.76, 0.8, 0.86], own: 0.75, sun: 0.62, round: 0.68, sky: [0.88, 0.25], fall: { down: 17, wind: 30, wide: 0.12, count: 3000, show: 0.92, pale: 0.35, smear: 0.016, flutter: 0.9, solid: 0.95, veils: 0.02, veil: [26, 0.1] } },
+  sand: { haze: [300, 5600], gusts: 0.36, air: [0.8, 0.65, 0.46], own: 0.8, sun: 0.42, round: 0.62, sky: [0.9, 0.35], fall: { down: 3, wind: 95, wide: 0.055, count: 3600, show: 0.75, pale: 0.3, smear: 0.034, flutter: 0.3, solid: 0.9, veils: 0.045, veil: [22, 0.24] } }
 };
 const KIND = { rain: 0, snow: 1, sand: 2 };
 
@@ -83,13 +84,14 @@ const SKY_FRAG = `
     float a = texture2D(noise, q * 0.21 + vec2(look.x * 0.0021, look.x * 0.0008)).r, b = texture2D(noise, q * 0.57 + vec2(-look.x * 0.003, look.x * 0.0017)).g;
     float n = (a * 0.65 + b * 0.35 - 0.5) * 2.0;
     vec3 c = above * (1.0 + n * look.y) + above * look.z * (0.5 + smoothstep(0.0, 0.7, n) * 2.0);
-    gl_FragColor = vec4(mix(air, c, smoothstep(0.0, 0.42, up)), 1.0);
+    gl_FragColor = vec4(mix(air, c, smoothstep(0.05, 0.5, up)), 1.0);
   }`;
 
 // Drops, flakes or grains in a box that goes with the view, each let in again on the other side as it leaves: `fall.xyz`
 // is how far the air has moved past the view (units), `fall.w` the box's size. Those of the second half are in a box
 // twice as large. `way` is how far one goes past the view while a shutter is open, `size` half its width, that of a veil,
-// the least it is drawn at (a share of its distance) and how much of what is behind it hides.
+// the least it is drawn at (a share of its distance) and how much of what is behind it hides. (One close by is no bar
+// across the view: only a flake, which flutters, shows large.)
 const FALL_VERT = `
   attribute vec4 seed;
   uniform vec4 fall; uniform vec4 way; uniform vec4 size; uniform vec4 look; uniform vec3 tint;
@@ -98,7 +100,7 @@ const FALL_VERT = `
     float veil = step(1.0, seed.w), k = fract(seed.w), box = fall.w * (k > 0.5 ? 2.0 : 1.0);
     vec3 at = (fract(seed.xyz + fall.xyz / box) - 0.5) * box;
     at += look.y * vec3(sin(look.x * 1.7 + k * 90.0), sin(look.x * 1.3 + k * 170.0), 0.6 * sin(look.x * 2.1 + k * 240.0)) * (1.0 - veil);
-    float far = length(at), wide = mix(size.x * (0.6 + 0.8 * fract(k * 37.0)), size.y, veil);
+    float far = length(at), wide = mix(min(size.x * (0.6 + 0.8 * fract(k * 37.0)), far * (0.003 + 0.016 * look.y * look.y)), size.y, veil);
     float show = mix(look.z, look.w, veil) * (1.0 - smoothstep(0.36, 0.5, far / box)) * smoothstep(mix(2.5, size.y * 0.8, veil), mix(7.0, size.y * 2.0, veil), far);
     vec3 A = (viewMatrix * vec4(at, 0.0)).xyz, w = (viewMatrix * vec4(way.xyz, 0.0)).xyz * (1.0 + veil), B = A + w;
     vec3 eye = normalize(mix(A, B, 0.5)), side = cross(w, eye);
@@ -142,7 +144,7 @@ const GLASS_FRAG = `
     float lane = floor(p.x), n = hash(vec2(mod(lane, lanes), lanes)), y = p.y * 0.42 - gone * n * 0.5 + n * 19.0, cell = floor(y), h = hash(vec2(mod(lane, lanes) + 7.0, cell));
     if (h > most) return vec4(0.0);
     float f = y - cell, k = fract(h * 57.0), head = 0.8 + 0.14 * k, x = fract(p.x) - 0.5 - 0.2 * sin(g * 1.3 + n * 40.0) - 0.12 * sin(g * 3.1 + n * 9.0);
-    float r = mix(0.12, 0.23, k) * (kind > 0.5 ? 0.8 : 1.0);
+    float r = mix(0.07, 0.27, k * k) * (kind > 0.5 ? 0.8 : 1.0);
     vec2 q = vec2(x, (f - head) / 0.42) / r;
     float d = length(q), drop = 1.0 - smoothstep(0.72, 1.0, d);
     float t = clamp(f / head, 0.0, 1.0), w = r * (0.18 + 0.62 * t * t), beady = 0.75 + 0.25 * sin(g * 9.0 + h * 30.0);
@@ -152,7 +154,7 @@ const GLASS_FRAG = `
   }
   void main() {
     vec3 d = normalize(vD), O = flow.xyz;
-    float time = look.x, kind = look.y, much = look.z, fast = clamp(look.w, 0.0, 1.0), aim = smoothstep(0.962, 0.996, -d.z);
+    float time = look.x, kind = look.y, much = look.z, fast = clamp(look.w, 0.0, 1.0), aim = smoothstep(0.9, 0.985, -d.z);
     vec3 e1 = normalize(cross(vec3(0.0, 1.0, 0.0), O)), e2 = cross(O, e1);
     vec2 q = vec2(dot(d, e1), dot(d, e2));
     float l = max(length(q), 1e-4), c = dot(d, O), out1 = log(l / (1.0 + c + 1e-3)) * 0.1591549;
@@ -173,8 +175,11 @@ const GLASS_FRAG = `
     vec4 b1 = texture2D(beads, p * 3.3), b2 = texture2D(beads, p * 7.1 + 0.37), cloud = noiseAt(p * 1.4);
     if (kind < 0.5) {
       // rain: beads that sit until the wind takes them, and runs of water
-      float t1 = fract(time * (0.09 + 0.16 * fast) + b1.a), t2 = fract(time * (0.13 + 0.3 * fast) + b2.a);
+      float t1 = fract(time * (0.09 + 0.24 * fast) + b1.a), t2 = fract(time * (0.13 + 0.3 * fast) + b2.a);
       float k1 = b1.b * smoothstep(0.0, 0.06, t1) * (1.0 - smoothstep(0.45, 0.8, t1)), k2 = b2.b * smoothstep(0.0, 0.05, t2) * (1.0 - smoothstep(0.4, 0.75, t2)) * 0.8;
+      // (in patches: a pane is never wet all over alike)
+      k1 *= smoothstep(0.42, 0.62, noiseAt(p * 0.8 + 0.3).a);
+      k2 *= smoothstep(0.3, 0.62, cloud.b);
       vec4 s1 = streaks(at, 48.0 / floor(run.w + 0.5), run.x, (0.25 + 0.4 * fast) * much, 0.0), s2 = streaks(at + 0.013, 86.0 / floor(run.w + 0.5), run.y, (0.24 + 0.46 * fast) * much, 0.0);
       vec3 lean = vec3((b1.xy - 0.5) * 2.0 * k1 + (b2.xy - 0.5) * 2.0 * k2, 0.0);
       float cover = max(k1, k2);
@@ -185,7 +190,7 @@ const GLASS_FRAG = `
       vec3 col = mix(above * 1.18, below, smoothstep(-0.55, 0.65, rise)) * (1.0 - 0.45 * edge * edge);
       float glint = smoothstep(0.35, 0.55, rise) * (1.0 - smoothstep(0.62, 0.8, edge)) * cover;
       col += (above * 0.8 + 0.25) * glint * 0.7 + up.w * 0.6;
-      float wet = 0.10 * much * (0.45 + cloud.g) * (1.0 - 0.75 * aim), a = max(cover * (0.5 + 0.28 * edge) * (1.0 - 0.72 * aim), wet);
+      float wet = 0.10 * much * (0.45 + cloud.g) * (1.0 - 0.75 * aim), a = max(cover * (0.5 + 0.28 * edge) * (1.0 - 0.86 * aim), wet);
       col = mix(mix(above, below, 0.35), col, clamp(cover * 3.0, 0.0, 1.0));
       gl_FragColor = vec4(col * a, a);
       return;
@@ -206,7 +211,7 @@ const GLASS_FRAG = `
       crust = (0.05 + 0.34 * rim) * (0.35 + 1.1 * cloud.g) + 0.16 * smoothstep(0.55, 0.85, blown) * much + 0.13 * smoothstep(0.62, 0.8, fine) * much;
       col = mix(above, below, 0.45) * (0.92 + 0.25 * (fine - 0.5));
     }
-    float a = clamp(max(smear * (1.0 - 0.6 * aim), crust * (1.0 - 0.8 * aim)), 0.0, 0.9);
+    float a = clamp(max(smear * (1.0 - 0.8 * aim), crust * (1.0 - 0.8 * aim)), 0.0, 0.9);
     col = mix(col, above * 1.06, smear) + up.w * 0.3;
     gl_FragColor = vec4(col * a, a);
   }`;
@@ -279,7 +284,7 @@ function beady(S = 512) {
     rnd = roll(5),
     list = [];
   for (let n = 0; n < 6000 && list.length < 300; n++) {
-    const r = 2.6 + 11 * rnd() ** 4,
+    const r = 1.8 + 14 * rnd() ** 4,
       x = rnd() * S,
       y = rnd() * S;
     const gap = (a, b) => Math.min(Math.abs(a - b), S - Math.abs(a - b));
@@ -317,6 +322,13 @@ const _q = new THREE.Quaternion(),
   _to = new THREE.Vector3();
 const wrap = (v, m) => v - Math.floor(v / m) * m;
 
+// Gusts come and go, 0 to 1, the same on every page.
+function gustAt(time) {
+  const s = Math.sin(time * 0.42) + 0.6 * Math.sin(time * 1.03 + 1) + 0.35 * Math.sin(time * 1.9 + 2),
+    k = Math.min(1, Math.max(0, (s + 0.5) / 1.9));
+  return k * k * (3 - 2 * k);
+}
+
 export class LandWeather {
   // `root` takes what falls; the sky goes behind everything, and the glass in the cockpit.
   constructor(renderer, world, land, root) {
@@ -324,7 +336,7 @@ export class LandWeather {
     this.world = world;
     this.kind = land.weather.kind;
     this.look = LOOKS[this.kind];
-    this.haze = this.look.haze;
+    this.haze = [...this.look.haze];
     this.time = 0;
     this.run = [0, 0, 0];
     this.gone = new THREE.Vector3();
@@ -415,8 +427,10 @@ export class LandWeather {
       eye = cam.position,
       chase = renderer.chase,
       F = this.look.fall,
-      level = weatherLevel(world.time);
+      level = weatherLevel(world.time),
+      gust = gustAt(world.time);
     this.time += dt;
+    this.haze[1] = this.look.haze[1] * (1 - this.look.gusts * gust);
     this.flash += (flash - this.flash) * Math.min(1, dt * 30);
     for (const s of renderer.skydomes) s.root.visible = false;
     const sky = this.sky.material.uniforms.look.value;
@@ -429,7 +443,7 @@ export class LandWeather {
     const cut = _v.length() > 60,
       U = this.fall.material.uniforms,
       box = U.fall.value.w * 2,
-      blow = F.wind * (0.85 + 0.15 * Math.sin(this.time * 0.6));
+      blow = F.wind * (0.8 + 0.6 * gust);
     if (cut) _v.set(0, 0, 0);
     _to.set(blow, blow * 0.35, -F.down);
     this.gone.addScaledVector(_to, dt).sub(_v);
@@ -444,8 +458,8 @@ export class LandWeather {
       U.way.value.set(this.smear.x, this.smear.y, this.smear.z, 0);
     }
     U.look.value.x = this.time;
-    U.look.value.z = F.show * level;
-    U.look.value.w = F.veil[1] * level;
+    U.look.value.z = Math.min(1, F.show * level * (0.75 + 0.5 * gust));
+    U.look.value.w = F.veil[1] * level * (0.35 + 1.3 * gust);
     this.onGlass(dt, level, chase);
     this.tell();
   }
