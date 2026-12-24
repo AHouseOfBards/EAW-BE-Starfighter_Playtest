@@ -1203,7 +1203,8 @@ cockpit but has another canopy needs its own frame.
 
 The three live screens and the targeting computer must be there and at their usual size: `k.screen(0)` to `k.screen(2)` and
 `k.scopeScreen()`. All that stands still becomes one draw, so more parts cost the processor nothing. A worker builds the
-cabin while the pilot is in the Hangar.
+cabin while the pilot is in the Hangar, and it goes to the graphics card about 2 MB a frame. What a cabin costs the card is
+the part of the view it covers, not how many parts it has.
 
 `node tools/test-sf-cockpits.mjs` checks every cabin for gaps in the walls, for hull inside the cabin, and that the view
 ahead is clear. It can't tell you that a part floats or that a label is too long. Look at it ahead, left, right, down and
