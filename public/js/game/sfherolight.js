@@ -183,9 +183,10 @@ const BALL_FRAG = `uniform sampler2D grain; varying vec3 vN; varying vec3 vP; va
 
 // ---- a skin of light on a craft's own hull: its model drawn once more, only adding light. `mode`: 0 energy running over
 // it; 1 metal heated round the points `lamp` (mirrored left and right, up and down); 2 faults, that creep along it in surges while its panels cut out; 3 a cloak; 4
-// static; 5 held, with waves running to its nose. `sweep` is a front that crosses it: { x, wide, keep }, with `keep` 1 it
+// static; 5 held, with waves running to its nose;
+// 6 cut by a Seismic Charge (`cut`: { p, n, t, wave, far, keep }, in the battle's own space). `sweep` is a front that crosses it: { x, wide, keep }, with `keep` 1 it
 // is lit ahead of it only, -1 behind it only, 0 all over.
-export const SKIN = { energy: 0, heat: 1, faults: 2, cloak: 3, static: 4, held: 5 };
+export const SKIN = { energy: 0, heat: 1, faults: 2, cloak: 3, static: 4, held: 5, cut: 6 };
 const SKIN_VERT = `uniform mat4 frame; varying vec3 vN; varying vec3 vC; varying vec3 vO; varying vec3 vW;
   void main() {
     vO = mat3(frame) * normal; vec4 w = modelMatrix * vec4(position, 1.0); vW = cameraPosition - w.xyz; vN = mat3(modelMatrix) * normal;
@@ -202,6 +203,16 @@ const SKIN_FRAG = `uniform sampler2D grain; uniform vec3 tint; uniform float pow
     vec4 a2 = texture2D(grain, p * (noisy ? 2.3 : 0.83) * sweep.w + (noisy ? vec2(hash(slot + 5.0), hash(slot + 7.0)) : vec2(t * 0.37, 0.4 - t * 0.09)));
     float d = c.x + (a1.r - 0.5) * 0.3 - sweep.x, on = sweep.z > 0.5 ? smoothstep(-0.04, 0.04, d) : sweep.z < -0.5 ? 1.0 - smoothstep(-0.04, 0.04, d) : 1.0, edge = exp(-abs(d) / max(sweep.y, 0.001));
     float a; vec3 hot = mix(tint, vec3(1.0), 0.6);
+    if (m > 5.5) {
+      // (a white line where the sheet goes through it, that cools; a line of light where the front is passing; and the sheet's light on what faces it)
+      vec3 q = cameraPosition - vW - sweep.xyz, n = normalize(vN); float r = length(q), h = dot(q, lamp.xyz), age = t - r / look.z, thin = max(0.7, length(vW) * 0.0011);
+      n *= dot(n, vW) < 0.0 ? -1.0 : 1.0;
+      float in1 = step(0.0, age) * step(r, look.w), h1 = h + (texture2D(grain, q.xy * 0.03 + q.z * 0.02).r - 0.5) * 2.2, old = max(age, 0.0);
+      float scar = (exp(-abs(h1) / thin) * exp(-old * 1.1) + 0.45 * exp(-abs(h1) / (thin * 5.0)) * exp(-old * 2.2)) * in1 * lamp.w;
+      float front = exp(-abs(age) * look.z / (thin * 4.5)) * step(r, look.w + 6.0) * (0.35 + 0.65 * f) * (lamp.w > 0.9 ? exp(-abs(h) / 7.0) : 1.0), lit = max(0.0, -sign(h) * dot(n, lamp.xyz)) * exp(-abs(h) / 45.0) * exp(-old * 1.9) * in1;
+      vec3 warm = mix(vec3(1.0, 0.42, 0.12), hot, exp(-old * 1.7));
+      gl_FragColor = vec4((warm * scar * 2.0 + hot * front * 1.3 + tint * lit * 0.75) * power, 0.0); return;
+    }
     if (m < 0.5) {
       a = (rim * 1.1 + (pow(a1.g, 3.0) + 0.8 * pow(a2.g, 4.0)) * (0.25 + 0.6 * f)) * on * smoothstep(look.z - 0.02, look.z + 0.14, a1.r * 0.7 + a2.r * 0.3 + 0.02) + edge * (0.5 + a2.g);
     } else if (m < 1.5) {
@@ -221,7 +232,8 @@ const SKIN_FRAG = `uniform sampler2D grain; uniform vec3 tint; uniform float pow
     }
     a *= power; gl_FragColor = vec4(mix(tint, hot, clamp(a * 0.6, 0.0, 1.0)) * a, 0.0); }`;
 
-// ---- flat fronts and flares: `mode` 0 a shock front; 1 a Seismic Charge's; 2 a mark closing on a target; 3 a flare, all
+// ---- flat fronts and flares: `mode` 0 a shock front; 1 a Seismic Charge's sheet of light (`t` 0 to 1 as it
+// spreads, past 1 as it goes out); 2 a mark closing on a target; 3 a flare, all
 // round; 4 a disc of exhaust. One with no way of its own (`n` null) faces the eye.
 export const FRONT = { shock: 0, seismic: 1, mark: 2, flare: 3, disc: 4 };
 const FRONT_VERT = `attribute vec4 frontAt; attribute vec4 frontWay; attribute vec4 frontTint; attribute vec4 frontLook;
@@ -239,15 +251,19 @@ const FRONT_FRAG = `uniform sampler2D grain; varying vec2 vP; varying vec4 vTint
   float bump(float x) { return exp(-x * x); }
   void main() {
     float r = length(vP), m = vLook.x, t = vLook.y, w = vLook.z; vec2 e = vP / max(r, 1e-3);
-    vec4 a1 = texture2D(grain, e * 0.45 + vec2(vLook.w, r * 0.22 - t * 0.35)), a2 = texture2D(grain, e * 1.3 + vec2(r * 0.1 - t * 0.12, vLook.w));
+    bool sheet = m > 0.5 && m < 1.5;
+    vec4 a1 = texture2D(grain, sheet ? e * 1.55 + vec2(vLook.w + r * 0.05, t * 0.05) : e * 0.45 + vec2(vLook.w, r * 0.22 - t * 0.35));
+    vec4 a2 = texture2D(grain, sheet ? e * 3.7 + vec2(vLook.w, r * 0.09 - t * 0.12) : e * 1.3 + vec2(r * 0.1 - t * 0.12, vLook.w));
     vec3 hot = mix(vTint.rgb, vec3(1.0), 0.7), c; float d = r - 0.86, a;
     if (m < 0.5) {
       a = (d > 0.0 ? bump(d / (0.35 * w)) : exp(d / w)) * (0.12 + 1.1 * a1.r * a1.r + 0.6 * a2.g * a2.g);
       c = mix(vTint.rgb, hot, clamp(a * 0.6, 0.0, 1.0)) * a * step(r, 1.0) * (1.0 - smoothstep(0.93, 1.0, r));
     } else if (m < 1.5) {
-      float in1 = min(d, 0.0); a = d > 0.0 ? bump(d / (0.25 * w)) : exp(in1 / w);
-      float sheet = exp(in1 * 4.5) * step(d, 0.0) * (0.05 + 0.5 * a2.g * a2.g * a1.r + 0.16 * a2.r * a2.r) * smoothstep(0.02, 0.4, r);
-      c = hot * a * 1.25 + vTint.rgb * (exp(-abs(d) / (w * 4.0)) * 0.5 + sheet);
+      float x = r / 0.86, off1 = x * (1.0 + 0.016 * (a1.r - 0.5)) - 1.0, k = clamp(t, 0.0, 1.0), gone = (t - 0.62) * 1.35;
+      float rim = (off1 > 0.0 ? bump(off1 / (0.4 * w)) : exp(off1 / w)) * (0.12 + 1.15 * a1.g * a1.r * 2.0) * clamp(1.0 - (t - 1.0) / 0.25, 0.0, 1.0), ray = a1.g * a1.g * 1.1 + pow(a2.b, 3.0) * 1.3;
+      float heart = exp(-x * x * 7.0) * (1.0 - k) * (1.0 - k), open = smoothstep(gone - 0.4, gone + 0.12, x) * (1.0 - smoothstep(-0.004, 0.004, off1));
+      a = (0.09 + 0.62 * ray) * (0.2 + 0.8 * exp((x - 1.0) * 2.6) + 1.6 * heart) * open;
+      c = mix(vTint.rgb, hot, clamp(0.35 * ray + heart, 0.0, 1.0)) * a + hot * rim * 1.15 + hot * heart * 0.55;
     } else if (m < 2.5) {
       float q = min(abs(vP.x), abs(vP.y)) / max(r, 1e-3), arc = smoothstep(0.30, 0.46, q), at = r - 0.74;
       a = (bump(at / 0.022) + 0.28 * exp(-abs(at) * 14.0)) * arc + bump((r - 0.52) / 0.02) * 0.35 * step(0.5, fract((atan(vP.y, vP.x) / 6.2831853 + t * 0.12) * 24.0)) + w * exp(-r * r * 6.0) * 0.4;
@@ -260,8 +276,37 @@ const FRONT_FRAG = `uniform sampler2D grain; varying vec2 vP; varying vec4 vTint
     }
     gl_FragColor = vec4(c * vTint.a, 0.0); }`;
 
+// ---- chunks of stone: each a ball cut flat on 13 sides (its own way for each `seed`), with axes of its own. `heat` is how
+// hot its first side still is, where it was cut; rockLamp is the way to a light and how strong that is.
+const ROCK_FACE = `vec4 face(vec3 p, float seed) {
+    vec4 b = vec4(0.0, 0.0, 1.0, 0.0);
+    for (int i = 0; i < 13; i++) {
+      float j = float(i), z = 0.92 - j * 0.153, w = sqrt(1.0 - z * z), k = dot(p, vec3(w * cos(j * 2.4), w * sin(j * 2.4), z)) / (0.5 + 0.5 * fract(sin(j * 1.7 + seed) * 43.7));
+      if (k > b.w) b = vec4(w * cos(j * 2.4), w * sin(j * 2.4), z, k);
+    }
+    return b; }`;
+const ROCK_VERT = `attribute vec4 rockX; attribute vec4 rockY; attribute vec4 rockZ; attribute vec4 rockTint; attribute vec4 rockLook; attribute vec4 rockLamp;
+  varying vec3 vP; varying vec3 vX; varying vec3 vY; varying vec3 vZ; varying vec4 vTint; varying vec4 vLook; varying vec4 vLamp; varying vec3 vW;
+  ${ROCK_FACE}
+  void main() {
+    vec3 p = position / face(normalize(position), rockLook.x).w, at = vec3(rockX.w, rockY.w, rockZ.w) + rockX.xyz * p.x + rockY.xyz * p.y + rockZ.xyz * p.z;
+    vP = p; vX = rockX.xyz / dot(rockX.xyz, rockX.xyz); vY = rockY.xyz / dot(rockY.xyz, rockY.xyz); vZ = rockZ.xyz / dot(rockZ.xyz, rockZ.xyz);
+    vTint = rockTint; vLook = rockLook; vLamp = rockLamp; vW = cameraPosition - at;
+    gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0); }`;
+const ROCK_FRAG = `uniform sampler2D grain; varying vec3 vP; varying vec3 vX; varying vec3 vY; varying vec3 vZ; varying vec4 vTint; varying vec4 vLook; varying vec4 vLamp; varying vec3 vW;
+  ${ROCK_FACE}
+  void main() {
+    vec4 b = face(normalize(vP), vLook.x); vec3 w = abs(b.xyz);
+    vec4 g = texture2D(grain, (w.z > max(w.x, w.y) ? vP.xy : w.x > w.y ? vP.yz : vP.xz) * 0.4 + vLook.x * 0.37); vec3 n = normalize(vX * b.x + vY * b.y + vZ * b.z);
+    if (dot(n, vW) < 0.0) discard;
+    n = normalize(n + (g.rgb - 0.5) * 0.45);
+    vec3 c = vTint.rgb * (vec3(0.42, 0.46, 0.52) + 0.2 * n.z + vec3(1.0, 0.92, 0.82) * max(0.0, dot(n, vec3(0.41, -0.31, 0.86)))) * (0.5 + 0.8 * g.r) * (0.75 + 0.5 * g.b);
+    c += vec3(0.25, 0.55, 1.0) * max(0.0, dot(n, vLamp.xyz)) * vLamp.w * (0.4 + 0.6 * g.r);
+    c += mix(vec3(1.0, 0.4, 0.1), vec3(0.75, 0.9, 1.0), vLook.y) * step(0.9, b.z) * vLook.y * (0.6 + 0.9 * g.g);
+    gl_FragColor = vec4(c * vTint.a, vTint.a); }`;
+
 // (for tools/test-sf-hero-looks.mjs)
-export const HERO_SHADERS = { sfHeroBand: [BAND_VERT, BAND_FRAG], sfHeroBall: [BALL_VERT, BALL_FRAG], sfHeroSkin: [SKIN_VERT, SKIN_FRAG], sfHeroFront: [FRONT_VERT, FRONT_FRAG] };
+export const HERO_SHADERS = { sfHeroBand: [BAND_VERT, BAND_FRAG], sfHeroBall: [BALL_VERT, BALL_FRAG], sfHeroSkin: [SKIN_VERT, SKIN_FRAG], sfHeroFront: [FRONT_VERT, FRONT_FRAG], sfHeroRock: [ROCK_VERT, ROCK_FRAG] };
 
 const material = (name, uniforms = {}) => new THREE.ShaderMaterial({ name, uniforms: { grain: { value: grain() }, ...uniforms }, vertexShader: HERO_SHADERS[name][0], fragmentShader: HERO_SHADERS[name][1], ...LIGHT });
 
@@ -326,7 +371,8 @@ export class HeroLight {
     this.bands = new Batch('sfHeroBand', quad(-1, 0), ['bandA', 'bandB', 'bendA', 'bendB', 'bandTint', 'bandLook'], 5000, 5.3);
     this.balls = new Batch('sfHeroBall', new THREE.SphereGeometry(1, 40, 24).rotateZ(-Math.PI / 2), ['ballX', 'ballY', 'ballZ', 'ballTint', 'ballLook', 'ballHit'], 220, 5.2);
     this.fronts = new Batch('sfHeroFront', quad(-1, -1), ['frontAt', 'frontWay', 'frontTint', 'frontLook'], 400, 5.15);
-    this.batches = [this.bands, this.balls, this.fronts];
+    this.rocks = new Batch('sfHeroRock', new THREE.SphereGeometry(1, 14, 9), ['rockX', 'rockY', 'rockZ', 'rockTint', 'rockLook', 'rockLamp'], 640, 5.05);
+    this.batches = [this.bands, this.balls, this.fronts, this.rocks];
     this.skins = [];
     this.skinN = 0;
     this.bent = new Map(); // (part -> its bent copy)
@@ -390,6 +436,10 @@ export class HeroLight {
   ball(p, X, Y, Z, c, a, mode, t, rise = 1, fade = 0, hit = NO_HIT) {
     if (a > 0.004) this.balls.put([X.x, X.y, X.z, p.x, Y.x, Y.y, Y.z, p.y, Z.x, Z.y, Z.z, p.z, c[0], c[1], c[2], a, mode, t, rise, fade, hit[0], hit[1], hit[2], hit[3]]);
   }
+  // A chunk of stone about p, with the axes X, Y, Z; `lamp` is [way to a light x, y, z, how strong].
+  rock(p, X, Y, Z, c, a, seed, heat, lamp = NO_HIT) {
+    if (a > 0.01) this.rocks.put([X.x, X.y, X.z, p.x, Y.x, Y.y, Y.z, p.y, Z.x, Z.y, Z.z, p.z, c[0], c[1], c[2], a, seed, heat, 0, 0, lamp[0], lamp[1], lamp[2], lamp[3]]);
+  }
   // A flat front of radius r about p, square to n (null: to the eye).
   front(p, r, n, c, a, mode, t = 0, wide = 0.1, seed = 0, spin = 0) {
     const w = n || FACES;
@@ -397,7 +447,7 @@ export class HeroLight {
   }
 
   // Light on the hull of u itself, part by part as its model stands now.
-  skin(u, c, power, mode, t, { rim = 2.5, fade = 0, x = 0, wide = 0.001, keep = 0, scale = 1, lamp = null } = {}) {
+  skin(u, c, power, mode, t, { rim = 2.5, fade = 0, x = 0, wide = 0.001, keep = 0, scale = 1, lamp = null, cut = null } = {}) {
     if (!(power > 0.01) || !u.obj || !this.scene) return;
     if (Math.hypot(this.eye.x - u.x, this.eye.y - u.y, this.eye.z - (u.z || 0)) > SKIN_FAR) return;
     const L = hullParts(u);
@@ -417,6 +467,11 @@ export class HeroLight {
       U.look.value.set(mode, t, fade, rim);
       U.sweep.value.set(x, wide, keep, scale);
       if (lamp) U.lamp.value.set(lamp[0], lamp[1], lamp[2], lamp[3]);
+      if (cut) {
+        U.look.value.set(SKIN.cut, cut.t, cut.wave, cut.far);
+        U.sweep.value.set(cut.p.x, cut.p.y, cut.p.z, 1);
+        U.lamp.value.set(cut.n.x, cut.n.y, cut.n.z, cut.keep);
+      }
       m.matrixWorld.copy(o.matrixWorld);
     }
   }
@@ -472,6 +527,54 @@ function shown(o, root) {
   // (the root itself is out of sight for one whose craft is hidden: its own light still shows where it was)
   for (let n = o; n && n !== root; n = n.parent) if (!n.visible) return false;
   return true;
+}
+// The single stones of a rock field's model ({ x, y, z, r } in the battle), found as the pieces of its meshes that hang
+// together; what they are is kept with each mesh's points.
+const stones = new WeakMap();
+export function stonesOf(obj) {
+  const out = [];
+  obj.updateWorldMatrix(true, true);
+  obj.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || !o.geometry?.attributes.position?.array?.length || !shown(o, obj) || o.material?.transparent) return;
+    const e = o.matrixWorld.elements,
+      s = Math.hypot(e[0], e[1], e[2]);
+    for (const [x, y, z, r] of piecesOf(o.geometry)) out.push({ x: e[0] * x + e[4] * y + e[8] * z + e[12], y: e[1] * x + e[5] * y + e[9] * z + e[13], z: e[2] * x + e[6] * y + e[10] * z + e[14], r: r * s });
+  });
+  return out;
+}
+function piecesOf(geo) {
+  let list = stones.get(geo);
+  if (list) return list;
+  const P = geo.attributes.position.array,
+    I = geo.index?.array,
+    n = geo.attributes.position.count,
+    at = new Map(),
+    up = [],
+    root = a => {
+      while (up[a] !== a) a = up[a] = up[up[a]];
+      return a;
+    };
+  // (points in one place are one, whichever faces they belong to)
+  const id = Array.from({ length: n }, (_, i) => {
+    const k = `${Math.round(P[i * 3] * 50)},${Math.round(P[i * 3 + 1] * 50)},${Math.round(P[i * 3 + 2] * 50)}`;
+    let v = at.get(k);
+    if (v === undefined) (at.set(k, (v = up.length)), up.push(v));
+    return v;
+  });
+  for (let i = 0; i + 2 < (I ? I.length : n); i += 3) {
+    const a = root(id[I ? I[i] : i]);
+    for (const j of [i + 1, i + 2]) up[root(id[I ? I[j] : j])] = a;
+  }
+  const boxes = new Map();
+  for (let i = 0; i < n; i++) {
+    const k = root(id[i]);
+    let b = boxes.get(k);
+    if (!b) boxes.set(k, (b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]));
+    for (let c = 0; c < 3; c++) ((b[c] = Math.min(b[c], P[i * 3 + c])), (b[c + 3] = Math.max(b[c + 3], P[i * 3 + c])));
+  }
+  list = [...boxes.values()].map(b => [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2, (b[3] - b[0] + b[4] - b[1] + b[5] - b[2]) / 6]);
+  stones.set(geo, list);
+  return list;
 }
 // The parts of a craft's model that are hull, not its lights; `bent` has those that bones move. `frame` turns a place in the
 // craft's own space into x ahead, y to its left and z up, from -1 to 1 over its length.

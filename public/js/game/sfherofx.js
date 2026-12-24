@@ -7,7 +7,7 @@
 // Each kind has its own colour and its own shape, so what went off can be told at a glance:
 //   Plot Armor molten gold over the hull with streaks of it wheeling round, and a ripple where a shot glances off · Rapid Fire barrels heated red to white ·
 //   SLAM a shock front and long blue-white exhausts · Stealth a front that runs down the hull and wipes it away · Seismic
-//   Charge light drawn in, then one thin blue front · jamming torn waves of grey-green static (violet from a Covenant craft)
+//   Charge light drawn in, then a sheet of blue light as thin as a blade that cuts the rocks · jamming torn waves of grey-green static (violet from a Covenant craft)
 //   · flares white fires on trails of smoke · Corrupt Systems green faults that creep over the target, fed by a stream of data
 //   · Lucky Shot light gathered at the tube, and a torpedo on a double helix · Tractor Beam a blue cone that flows back to
 //   the Hero · Concentrate Fire an orange mark closing on the target · Evasive Maneuvers blue jets and vapour off the
@@ -16,7 +16,7 @@
 //   Cloud a violet storm cloud
 import { db } from '../gamedata.js';
 import { CELL } from './sffxcells.js';
-import { HeroLight, heroLamp, BAND, BALL, SKIN, FRONT } from './sfherolight.js';
+import { HeroLight, heroLamp, stonesOf, BAND, BALL, SKIN, FRONT } from './sfherolight.js';
 import { enginePlaces } from './sfhyperstreaks.js';
 import { heroSound, heroHush, heroWarm } from './sfherosound.js';
 import { SF_HERO_RULES, heroNow } from './sfheroabilities.js';
@@ -437,7 +437,9 @@ const LOOK = {
 
   HARMONIC_BOMB: {
     placed: true,
+    tail: 0.5, // (its blast looks here for how it lay)
     on(s) {
+      s.up = body(s.u).u1;
       say(s, 'chargeDrop');
     },
     draw(s, t, left) {
@@ -451,43 +453,23 @@ const LOOK = {
         if (Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z) < 1500) heroHush(G.world.audio, 0.42);
         G.world.audio.drainMusicNear?.(p.x, p.y, p.z, SF_HERO_RULES.HARMONIC_BOMB.radius * 4);
       }
-      // a small dark casing that tumbles, with light breaking out of it and arcs that lick about it; from any way off, a blue
-      // light that beats faster and faster
-      const size = Math.max(3, off(p) * 0.0045),
-        beat = 0.65 + 0.35 * Math.sin(t * (16 + 40 * near)),
-        a = t * 3.1,
-        close = clamp((45 - off(p)) / 20),
-        turned = r => [{ x: Math.cos(a) * r, y: Math.sin(a) * r, z: 0 }, { x: -Math.sin(a) * r * 0.8, y: Math.cos(a) * r * 0.8, z: r * 0.6 }, { x: Math.sin(a) * r * 0.6, y: -Math.cos(a) * r * 0.6, z: r * 0.8 }];
-      if (close > 0) {
-        G.light.ball(p, ...turned(size * 0.4), [0.16, 0.19, 0.26], close, BALL.solid, t);
-        G.light.ball(p, ...turned(size * 0.48), [0.3, 0.6, 1], (1.3 + near) * k * beat * close, BALL.hex, t);
-      }
-      glow(p, size * (3.4 - 1.6 * near), [0.2, 0.45, 1], 0.4 * k * beat);
-      flare(p, size * (6 - 2.6 * near), [0.3, 0.6, 1], (0.8 + 0.5 * near) * k * beat, 0.5 + near);
-      for (let i = 0; i < 3; i++) {
-        const n = Math.floor(t * 14 + i / 3) * 3 + i,
-          w = way(s.seed + n, 21),
-          g = way(s.seed + n, 22);
-        if (n1(n, 23) > 0.35) arc(along(p, w, size * 0.4), along(p, unit(w.x + g.x * 0.8, w.y + g.y * 0.8, w.z + g.z * 0.8), size * (1.3 + 0.9 * n1(n, 24))), n, size * 0.07, [0.4, 0.68, 1], 0.9 * k, size * 0.5, 6);
-      }
-      heroLamp(p, 60 + 60 * near, [0.3, 0.6, 1], 0.8 * k * beat);
+      // a small dark canister that tumbles, with a pale blue light on it: easy to miss. In its last moment that light turns
+      // to a hard blue-white point, and what light is near runs into it
+      const a = t * 3.1,
+        turned = [{ x: Math.cos(a) * 2, y: Math.sin(a) * 2, z: 0.7 }, { x: -Math.sin(a), y: Math.cos(a), z: 0 }, { x: -Math.cos(a) * 0.35, y: -Math.sin(a) * 0.35, z: 1 }],
+        c = [0.4, 0.68, 1],
+        draw1 = near ** 2;
+      if (off(p) < 500 && near < 0.6) G.light.ball(p, ...turned, [0.24, 0.27, 0.33], clamp((0.6 - near) * 4), BALL.solid, t); // (lost in its light at the end)
+      flare(along(p, turned[0], 1.2), 3.4, c, 0.85 * k * (1 - near) * (0.75 + 0.25 * Math.sin(t * 9)), 0.1);
       if (near > 0) {
-        // everything near it leans in: light runs inward on bent paths, and the dark closes round it
-        for (let i = 0; i < 26; i++) {
+        flare(p, 6 + 7 * draw1, [0.62, 0.82, 1], 0.5 + 1.1 * draw1, 0.5 * near);
+        heroLamp(p, 70, c, 0.9 * draw1);
+        for (let i = 0; i < 22; i++) {
           const w = way(s.seed + i),
-            g = way(s.seed + i, 9),
-            q = near * 1.25 + n1(i, 8) * 0.35 - 0.2;
-          if (q <= 0 || q >= 1.1) continue;
-          const P = [];
-          for (let j = 0; j <= 5; j++) {
-            const h = clamp(q - j * 0.06),
-              r = (1 - h) ** 1.4 * (38 + 60 * n1(i, 9)),
-              v = (1 - h) * h * 40;
-            P.push({ x: p.x + w.x * r + g.x * v, y: p.y + w.y * r + g.y * v, z: p.z + w.z * r + g.z * v });
-          }
-          G.light.band(P, j => 0.3 * (1 - j) + 0.05, j => clamp(q * 2) * (1 - j), [0.4, 0.68, 1], BAND.plasma, t, 6);
+            q = near * 1.7 - n1(i, 8) * 0.7,
+            r = (1 - q) ** 1.6 * (30 + 55 * n1(i, 9));
+          if (q > 0 && q < 1) spark(along(p, w, r + 1), w, 1.5 + r * 0.16, 0.12, c, 0.8 * Math.sin(q * Math.PI) * near);
         }
-        round(p, 46 * (1 - near) ** 1.3 + size, [0.2, 0.45, 1], 0.8 * Math.sin(near * Math.PI) ** 0.6, BALL.swirl, t * 3);
       }
     }
   },
@@ -648,9 +630,9 @@ const LOOK = {
                 w = way0(f, p.n * 0.55 + j * Math.PI, (1.3 + 5.5 * old) * clamp(old * 14 + 0.15));
               return { x: p.x + w.x, y: p.y + w.y, z: p.z + w.z };
             });
-            G.light.band(H, k => own(b, 0.42, 0.3) + own(b, 0.7, 0.4) * age(k), k => 1.1 * ahead(k) * (1 - age(k)) ** 1.5, j ? pale : gold, BAND.plasma, G.now, 4);
+            G.light.band(H, k => own(b, 0.62, 0.3) + own(b, 1, 0.4) * age(k), k => own(b, 1.5, 1.1) * ahead(k) * (1 - age(k)) ** 1.5, j ? pale : gold, BAND.plasma, G.now, 4);
           }
-          G.light.band(P, k => own(b, 0.9, 0.6) + own(b, 1.8, 1) * age(k), k => 0.7 * ahead(k) * (1 - age(k)) ** 2.2, pale, BAND.plasma, G.now * 2, 6);
+          G.light.band(P, k => own(b, 1.3, 0.6) + own(b, 2.2, 1) * age(k), k => own(b, 1, 0.7) * ahead(k) * (1 - age(k)) ** 2.2, pale, BAND.plasma, G.now * 2, 6);
         }
         if (q.end === undefined) {
           glow(q.at, Math.max(13, off(q.at) * 0.026), gold, 0.55);
@@ -995,8 +977,8 @@ const LOOK = {
           P = [0, 0.4, 0.8, 1.3, 2].map((q, i) => b.at(-b.L * 0.9 - b.r * 2 * q, Math.sin(t * 9 + i) * b.r * 0.12 * q, Math.cos(t * 7 + i) * b.r * 0.12 * q));
         flare(b.at(-b.L * 0.95, 0, 0), b.r * 1.6, c, own(b, 0.9, 0.18) * k, 0.3);
         G.light.band(P, q => b.r * (0.18 + 0.75 * q), q => own(b, 0.95, 0.5) * k * (1 - q), c, BAND.vapour, t * 9, b.r * 0.5);
-        G.light.skin(s.u, c, own(b, 0.9, 0.5) * k, SKIN.energy, -t * 2, { rim: 2.5 });
-        heroLamp(b.at(-b.L * 1.3, 0, 0), b.r * 5, c, own(b, 1.1, 0.4) * k);
+        G.light.skin(s.u, c, own(b, 0.9, 0.2) * k, SKIN.energy, -t * 2, { rim: 2.5 });
+        heroLamp(b.at(-b.L * 1.3, 0, 0), b.r * 5, c, own(b, 1.1, 0.1) * k);
       }
       const A = s.e.at2 || [],
         bolts = Math.floor(G.now * 3.1),
@@ -1012,19 +994,19 @@ const LOOK = {
           // (thin round whoever is in it: they see out)
           thin = p => clamp((off(p) - R.size * 0.7) / (R.size * 1.8), 0.05, 1),
           lit = i === struck ? flash : Math.abs(i - struck) === 1 ? flash * 0.4 : 0;
-        for (let j = 0; j < 11; j++) {
-          // dark violet billows, their tops caught by the light within, folding over one another
+        for (let j = 0; j < 16; j++) {
+          // dark violet billows folding over one another, near black at the heart, thin and pale out to where it still hurts
           const w = way(i * 13 + j, 6),
             turn = G.now * 0.16 * (0.5 + n1(j, i)) * (j % 2 ? 1 : -1),
-            out = R.size * (0.2 + 0.55 * n1(j, i + 3)) * ease(age / 1.5),
-            m = along(on(j / 11), { x: w.x * Math.cos(turn) - w.y * Math.sin(turn), y: w.x * Math.sin(turn) + w.y * Math.cos(turn), z: w.z * 0.75 }, out),
-            deep = n1(j, i + 9),
-            v = 0.55 + 0.5 * deep + 1.5 * lit * (1 - out / (R.size * 0.9));
-          G.smoke.add(m.x, m.y, m.z, R.size * (0.3 + 0.32 * n1(i, j + 4)) * (0.5 + 0.5 * ease(age / 1.2)), 0.4 * v, 0.19 * v, 0.66 * v, 0.62 * k * thin(m), CELL.smoke + ((i + j) & 3), n1(i, j) * TAU + age * 0.17 * (j % 2 ? 1 : -1), 1, 0.62);
+            rim = j / 15,
+            out = R.size * (0.1 + 0.62 * rim) * ease(age / 1.5),
+            m = along(on(n1(j, i + 20)), { x: w.x * Math.cos(turn) - w.y * Math.sin(turn), y: w.x * Math.sin(turn) + w.y * Math.cos(turn), z: w.z * 0.9 }, out),
+            v = mix(0.2, 0.5, rim) + 0.16 * n1(j, i + 9) + 1.5 * lit * (1 - 0.75 * rim);
+          G.smoke.add(m.x, m.y, m.z, R.size * (0.36 + 0.2 * n1(i, j + 4)) * (0.5 + 0.5 * ease(age / 1.2)), 0.42 * v, 0.2 * v, 0.68 * v, mix(0.62, 0.26, rim) * k * thin(m), CELL.smoke + ((i + j) & 3), n1(i, j) * TAU + age * 0.17 * (j % 2 ? 1 : -1), 1, 0.86);
         }
         // light within it, and wisps that wind through it
         const mid = on(0.5);
-        glow(mid, R.size * 1.35, c, (0.13 + 0.5 * lit) * k * thin(mid));
+        glow(mid, R.size * 1.2, c, (0.035 + 0.55 * lit) * k * thin(mid));
         for (let j = 0; j < 2; j++) {
           const P = [];
           for (let h = 0; h <= 12; h++) {
@@ -1033,7 +1015,7 @@ const LOOK = {
               m = on(h / 12);
             P.push({ x: m.x + Math.cos(g) * r, y: m.y + Math.sin(g) * r, z: m.z + Math.sin(g * 0.7 + j) * r * 0.6 });
           }
-          G.light.band(P, h => R.size * (0.05 + 0.13 * Math.sin(h * Math.PI)), h => 0.3 * k * Math.sin(h * Math.PI) * thin(mid), [0.5, 0.26, 0.85], BAND.vapour, G.now, 22);
+          G.light.band(P, h => R.size * (0.05 + 0.13 * Math.sin(h * Math.PI)), h => 0.2 * k * Math.sin(h * Math.PI) * thin(mid), [0.5, 0.26, 0.85], BAND.vapour, G.now, 22);
         }
         if (lit > 0.05) {
           const p = along(on(n1(bolts, 7)), way(bolts, 8), R.size * 0.45),
@@ -1138,98 +1120,179 @@ function flares(s, t, left, b) {
   }
 }
 
-// A Seismic Charge's blast: a crack of light, then one thin front going flat out over the battle at the pace its damage
-// does, throwing up stone and sparks from every rock it goes through; and the light that hangs in the middle after it.
+// A Seismic Charge's blast. A small, very bright flash with a level streak of light through it, and at once a sheet of light
+// as thin as a blade, that spreads at the pace its damage does: a line across the view from the side, a disc of fine streaks
+// from above. Every rock it goes through is cut along it and throws off stone and dust, and a craft it reaches has the line
+// of its front run over its hull. Its plane leans the way the craft that dropped it was rolled, a little: what it hurts is
+// a ball about it, so that takes nothing from what the plane tells.
+const LEAN = 0.2, // (the most it leans, 0.2 being about 11 degrees)
+  STONE = [0.36, 0.29, 0.24];
 function seismic(q) {
   const t = G.now - q.at,
     spread = q.radius / q.wave,
-    c = [0.2, 0.5, 1],
-    pale = [0.6, 0.82, 1];
-  if (!q.told) {
-    q.told = true;
-    const a = G.world.audio,
-      p = q.proj ? db.type(q.proj) : null;
-    if (t < 1) {
-      heroSound(a, 'chargeCrack', q);
-      a.play?.(p?.str('Projectile_SFXEvent_Detonate') || '', q.x, q.y, undefined, q.z);
-      const d = off(q);
-      if (d < 1200) G.r.chase?.addShake?.(0.7 * (1 - d / 1200));
-    }
-    // (the rocks in its way, once)
-    q.rocks = (G.world.sfScenery || []).concat(G.world.units.filter(u => u.type?.bool('Is_Asteroid_Field') || (u.player?.id < 0 && u.hitRadius > 0))).filter(o => o.x !== undefined && Math.hypot(o.x - q.x, o.y - q.y) < q.radius * 1.15 + (o.hitRadius || 0) && Math.abs((o.z || 0) - q.z) < (o.hitRadius || 20) * 1.3).slice(0, 24);
+    c = [0.16, 0.46, 1],
+    pale = [0.62, 0.84, 1],
+    p = { x: q.x, y: q.y, z: q.z || 0 };
+  if (!q.told) startSeismic(q, t, p);
+  const n = q.n,
+    k = t / spread,
+    r = Math.min(q.radius, q.wave * t),
+    far = off(p),
+    to = unit(G.eye.x - p.x, G.eye.y - p.y, G.eye.z - p.z),
+    tall = Math.abs(to.x * n.x + to.y * n.y + to.z * n.z), // how far above it the eye is: 0 sees it edge on
+    dim = clamp(far / 170, 0.25, 1); // (never a white screen for one right by it)
+  // the flash: over in an instant, its streak a little later
+  if (t < 0.34) {
+    const f = clamp(1 - t / 0.13),
+      s = clamp(1 - t / 0.34);
+    flare(p, 36 + 26 * f, pale, (1.5 * f + 0.5 * s * s) * dim, 1);
+    G.light.front(p, 330 * (0.6 + 0.4 * ease(t / 0.1)), null, pale, 0.9 * s * s * dim, FRONT.flare, G.now, 1.4, 0.3);
   }
-  const p = { x: q.x, y: q.y, z: q.z || 0 },
-    up = { x: 0, y: 0, z: 1 },
-    seed = (Math.abs(q.x * 0.37 + q.y * 0.73) % 97) | 0;
-  if (t < 0.2) {
-    // (over in an instant: never a white screen)
-    const k = 1 - t / 0.2;
-    flare(p, 95 * (0.5 + 0.5 * k), pale, 1.1 * k * clamp(off(p) / 160), 1);
-    for (let i = 0; i < 14; i++) {
-      const a = n1(seed, i) * TAU,
-        d = { x: Math.cos(a), y: Math.sin(a), z: (n1(i, 2) - 0.5) * 0.12 };
-      spark(along(p, d, 60 * (1 - k) + 22), d, 34, 0.7, c, 1.2 * k);
-    }
-  }
-  heroLamp(p, 320, c, 2.2 * clamp(1 - t / 0.9) ** 1.5);
-  const k = t / spread,
-    r = Math.min(q.radius * k, q.radius * 1.25),
-    fade = k < 1 ? 1 : clamp(1 - (k - 1) / 0.35);
+  heroLamp(p, 380, c, 2.6 * clamp(1 - t / 0.8) ** 1.5);
+  // the sheet, its slim rim, and the line that both are from the side
+  const fade = k < 1 ? 1 : clamp(1 - (k - 1) / 0.75);
   if (fade > 0 && r > 1) {
-    // the sheet it drags behind it, streaked where it was torn, and its edge: a thread of white that shows from the side too
-    const far = off(p),
-      near = clamp(Math.abs(far - r) / 40, 0.25, 1);
-    G.light.front(p, r / 0.86, up, c, 1.05 * fade * clamp(1.25 - k * 0.45), FRONT.seismic, t * 1.4, clamp(3.4 / r, 0.004, 0.2), seed * 0.13);
-    const n = clamp(Math.round(Math.sqrt(r) * 6), 28, 120),
-      P = [];
-    for (let i = 0; i <= n; i++) {
-      const a = (i / n) * TAU;
-      P.push({ x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r, z: p.z });
+    G.light.front(p, r / 0.86, n, c, fade * mix(1.25, 0.95, clamp(k)) * dim, FRONT.seismic, k, clamp(1.6 / r, 0.0022, 0.2), q.seed * 0.13);
+    const rim = k < 1 ? 1 : clamp(1 - (k - 1) / 0.22),
+      side = clamp(1 - tall / 0.16) ** 1.5;
+    if (rim > 0) {
+      const m = clamp(Math.round(Math.sqrt(r) * 6), 28, 120),
+        P = [];
+      for (let i = 0; i <= m; i++) {
+        const a = (i / m) * TAU;
+        P.push(along(along(p, q.e, Math.cos(a) * r), q.g, Math.sin(a) * r));
+      }
+      P[m] = P[0];
+      G.light.band(P, () => 0.5, h => rim * (0.3 + 0.5 * side) * (0.55 + 0.45 * Math.sin(h * TAU * 7 + q.seed) * Math.sin(h * TAU * 3)), pale, BAND.arc, t);
+      // (its light runs over the hulls it passes)
+      const e = unit(G.eye.x - p.x - n.x * tall * far, G.eye.y - p.y - n.y * tall * far, 0);
+      heroLamp(along(p, e, r), 120, c, 1.6 * rim);
     }
-    P[n] = P[0];
-    G.light.band(P, () => 1.5, () => 0.95 * fade, pale, BAND.plasma, t * 3, 14);
-    G.light.band(P, () => 6.5, () => 0.42 * fade * near, c, BAND.plasma, t * 2, 26);
-    // sparks of it that lag behind the edge
-    for (let i = 0; i < 40; i++) {
-      const a = n1(seed + i, 3) * TAU,
-        h = (t * 1.7 + n1(i, 4)) % 1,
-        d = { x: Math.cos(a), y: Math.sin(a), z: (n1(i, 5) - 0.5) * 0.25 };
-      if (r > 20) spark(along(p, d, r * (1 - 0.1 * h) - 3), d, 5 * (1 - h) + 1, 0.22, pale, 0.9 * fade * (1 - h));
+    if (side > 0.02) {
+      const h = Math.hypot(to.x, to.y) || 1,
+        w = { x: -to.y / h, y: to.x / h, z: 0 },
+        s = w.x * n.x + w.y * n.y,
+        d = unit(w.x - n.x * s, w.y - n.y * s, -n.z * s),
+        glowing = side * fade * dim * (1 - 0.45 * clamp(k));
+      spark(p, d, r, 0.45, pale, 1.5 * glowing);
+      spark(p, d, r * 0.8, 2.4, c, 0.4 * glowing);
     }
-    // (its light runs over the hulls it passes)
-    const e = Math.atan2(G.eye.y - p.y, G.eye.x - p.x);
-    heroLamp({ x: p.x + Math.cos(e) * r, y: p.y + Math.sin(e) * r, z: p.z }, 110, c, 1.5 * fade);
-  }
-  for (const o of q.rocks) {
-    const d = Math.hypot(o.x - q.x, o.y - q.y),
-      e = t - Math.max(0, d - (o.hitRadius || 0) * 0.6) / q.wave;
-    if (e < 0 || e > 1.6) continue;
-    const R = clamp(o.hitRadius || 14, 6, 60),
-      out = { x: (o.x - q.x) / (d || 1), y: (o.y - q.y) / (d || 1), z: 0 },
-      side = { x: -out.y, y: out.x, z: 0 },
-      m = 1 - e / 1.6;
-    // the line the front cuts through it, then stone thrown off along it
-    const cut = [-1, -0.5, 0, 0.5, 1].map(h => ({ x: o.x + side.x * R * h, y: o.y + side.y * R * h, z: p.z }));
-    G.light.band(cut, h => 0.5 + 1.1 * Math.sin(h * Math.PI), h => 1.2 * clamp(1 - e / 0.55) * Math.sin(h * Math.PI), pale, BAND.plasma, t * 3, 5);
-    for (let i = 0; i < 14; i++) {
-      const a = (n1(i, o.x) - 0.5) * 2,
-        v = R * (0.7 + 1.6 * n1(i, 5)),
-        h = (n1(i, 6) - 0.5) * 2,
-        z = { x: o.x + side.x * a * R * 0.9 + out.x * v * ease(e / 1.4), y: o.y + side.y * a * R * 0.9 + out.y * v * ease(e / 1.4), z: p.z + h * R * 0.9 * ease(e / 1.2) };
-      if (i % 2) G.smoke.add(z.x, z.y, z.z, R * 0.07 * (0.6 + n1(i, 7)), 0.34, 0.3, 0.26, m, CELL.shard, e * (3 + 6 * n1(i, 8)) + i, 1, 1);
-      else puff(z, R * (0.18 + 0.4 * ease(e)), [0.42, 0.38, 0.34], 0.4 * m, i, 0.9);
+    // streaks torn out along it, fastest at first
+    for (let i = 0; i < 26; i++) {
+      const a = n1(q.seed + i, 3) * TAU,
+        h = clamp(k * (0.75 + 0.25 * n1(i, 4)) + 0.02),
+        d = unit(q.e.x * Math.cos(a) + q.g.x * Math.sin(a), q.e.y * Math.cos(a) + q.g.y * Math.sin(a), q.e.z * Math.cos(a) + q.g.z * Math.sin(a)),
+        l = Math.min(r * 0.4, (26 + 40 * n1(i, 5)) * (1.3 - 0.8 * clamp(k)));
+      if (r > 8) spark(along(p, d, r * h * 0.985 - l), d, l, 0.7, pale, 0.42 * fade * fade * (1 - 0.6 * clamp(k)) * dim);
     }
   }
-  if (t < 1.8) {
-    // what is left where it went off: a dim star that guttered, and motes drifting from it
-    const m = 1 - t / 1.8;
-    flare(p, 22 + 16 * t, c, 0.7 * m ** 1.5, 0.6);
-    for (let i = 0; i < 18; i++) {
-      const w = way(seed + i, 40);
-      glow(along(p, w, (6 + 34 * n1(i, 41)) * ease(t / 1.4)), 0.8 + n1(i, 42), pale, 0.8 * m * (0.5 + 0.5 * Math.sin(t * 14 + i * 2)));
+  // what it cuts
+  if (t < spread + 3.2) {
+    const cut = { p, n, t, wave: q.wave, far: q.radius, keep: 1 };
+    for (const u of q.fields) if (!u.dead) G.light.skin(u, c, 1, SKIN.cut, t, { cut });
+  }
+  if (r < q.radius)
+    for (const u of G.world.units) {
+      if (u.dead || u.hyper || u.player?.id < 0) continue;
+      const d = Math.hypot(u.x - p.x, u.y - p.y, (u.z || 0) - p.z),
+        w = (u.visualRadius || u.hitRadius || 10) + 24;
+      if (Math.abs(d - r) < w && seen(u)) G.light.skin(u, pale, u.id === G.world.possessedEntityId ? 0.7 : 1.1, SKIN.cut, t, { cut: { p, n, t, wave: q.wave, far: q.radius, keep: 0.6 } });
+    }
+  for (const o of q.stones) cutStone(q, o, t - o.at, t, pale);
+  return t < spread + 6.5;
+}
+// Its first frame here: what it sounds like, how its plane lies, and the rocks in its way.
+function startSeismic(q, t, p) {
+  q.told = true;
+  q.seed = (Math.abs(q.x * 0.37 + q.y * 0.73) % 97) | 0;
+  const a = G.world.audio,
+    type = q.proj ? db.type(q.proj) : null;
+  if (t < 1) {
+    heroSound(a, 'chargeCrack', q);
+    a.play?.(type?.str('Projectile_SFXEvent_Detonate') || '', q.x, q.y, undefined, q.z);
+    const d = off(q);
+    if (d < 1200) G.r.chase?.addShake?.(0.7 * (1 - d / 1200));
+  }
+  // (the way its craft was rolled as it let go of it; for one that came in later, some way of its own)
+  let lean = null;
+  for (const s of G.world.heroShows?.values() || []) if (s.e.k === 'HARMONIC_BOMB' && Math.hypot(s.e.x - q.x, s.e.y - q.y) < 5) lean = s.up;
+  lean ||= { x: Math.cos(q.seed), y: Math.sin(q.seed), z: 1 };
+  const l = Math.max(1, Math.hypot(lean.x, lean.y) / LEAN);
+  q.n = unit(lean.x / l, lean.y / l, 1);
+  q.e = unit(q.n.z, 0, -q.n.x);
+  q.g = { x: q.n.y * q.e.z - q.n.z * q.e.y, y: q.n.z * q.e.x - q.n.x * q.e.z, z: q.n.x * q.e.y - q.n.y * q.e.x };
+  // each rock its plane goes through, and when; the nearest and largest first
+  const near = o => Math.hypot(o.x - q.x, o.y - q.y, (o.z || 0) - p.z) - (o.visualRadius || o.hitRadius || 0) < q.radius;
+  q.fields = G.world.units.filter(u => u.obj && !u.dead && (u.type?.bool('Is_Asteroid_Field') || (u.player?.id < 0 && u.hitRadius > 0)) && near(u));
+  q.stones = (G.world.sfScenery || [])
+    .filter(near)
+    .map(o => ({ x: o.x, y: o.y, z: o.z || 0, r: (o.hitRadius || 14) * 0.6 }))
+    .concat(q.fields.flatMap(u => (u.type.bool('Is_Asteroid_Field') ? stonesOf(u.obj) : [{ x: u.x, y: u.y, z: u.z || 0, r: u.hitRadius * 0.7 }])))
+    .map((o, i) => {
+      const x = o.x - p.x,
+        y = o.y - p.y,
+        z = o.z - p.z,
+        d = Math.hypot(x, y, z);
+      return { ...o, i, h: x * q.n.x + y * q.n.y + z * q.n.z, d, at: Math.max(0, d - o.r * 0.7) / q.wave, out: unit(x, y, z) };
+    })
+    .filter(o => o.r > 3 && o.d - o.r < q.radius && Math.abs(o.h) < o.r * 0.95)
+    .sort((a, b) => a.d - a.r * 3 - (b.d - b.r * 3))
+    .slice(0, 26);
+  q.each = q.stones.length > 14 ? 20 : 28;
+}
+// One rock that the sheet went through `e` seconds ago: stone that breaks off along the cut and drifts apart, tumbling, lit
+// blue while the sheet is there; and dust that hangs.
+function cutStone(q, o, e, t, pale) {
+  if (e < 0 || e > 5.5 || off(o) > 3200) return;
+  const n = q.n,
+    wide = Math.sqrt(Math.max(0, o.r * o.r - o.h * o.h)),
+    mid = along(o, n, -o.h), // (the middle of the cut)
+    end = clamp((5.5 - e) / 1.6),
+    lit = Math.exp(-Math.max(0, t - 0.5) * 1.3);
+  if (e < 0.5) {
+    // the flash of the cut itself, and sparks along it
+    const f = 1 - e / 0.5;
+    for (let i = 0; i < 9; i++) {
+      const a = n1(o.i, i) * TAU,
+        d = unit(q.e.x * Math.cos(a) + q.g.x * Math.sin(a) + o.out.x * 0.6, q.e.y * Math.cos(a) + q.g.y * Math.sin(a) + o.out.y * 0.6, (n1(i, o.i) - 0.5) * 0.5);
+      spark(along(mid, d, wide * (0.95 + 1.1 * ease(e / 0.5))), d, 2 + o.r * 0.12 * f, 0.22, pale, 1.1 * f);
     }
   }
-  return t < spread * 1.35 + 1.9;
+  for (let i = 0; i < q.each; i++) {
+    const s = o.i * 17 + i,
+      a = ((i + n1(s, 1) * 0.8) / q.each) * TAU,
+      over = i % 2 ? 1 : -1, // (above the cut or below it)
+      d = unit(q.e.x * Math.cos(a) + q.g.x * Math.sin(a), q.e.y * Math.cos(a) + q.g.y * Math.sin(a), q.e.z * Math.cos(a) + q.g.z * Math.sin(a)),
+      size = o.r * (0.05 + 0.25 * n1(s, 2) ** 3) * (1 - 0.25 * (1 - end)),
+      gone = (1 - Math.exp(-e * 1.5)) / 1.5 + e * 0.12, // (thrown hard, then drifting)
+      v = o.r * (0.25 + 1.1 * n1(s, 3) ** 2) + 3,
+      at = wide * (0.88 + 0.1 * n1(s, 4)),
+      z = {
+        x: mid.x + d.x * (at + v * gone) + o.out.x * v * 0.7 * gone + n.x * over * (size * 0.5 + v * 0.55 * gone),
+        y: mid.y + d.y * (at + v * gone) + o.out.y * v * 0.7 * gone + n.y * over * (size * 0.5 + v * 0.55 * gone),
+        z: mid.z + d.z * (at + v * gone) + o.out.z * v * 0.7 * gone + n.z * over * (size * 0.5 + v * 0.55 * gone)
+      };
+    // (its cut side faces the cut at first, then it tumbles)
+    const w = way(s, 60),
+      b = e * (0.5 + 2 * n1(s, 5)),
+      spun = x => {
+        const h = Math.cos(b),
+          j = Math.sin(b),
+          m = (w.x * x.x + w.y * x.y + w.z * x.z) * (1 - h);
+        return { x: x.x * h + (w.y * x.z - w.z * x.y) * j + w.x * m, y: x.y * h + (w.z * x.x - w.x * x.z) * j + w.y * m, z: x.z * h + (w.x * x.y - w.y * x.x) * j + w.z * m };
+      },
+      axis = (x, l) => {
+        const y = spun(x);
+        return { x: y.x * l, y: y.y * l, z: y.z * l };
+      };
+    G.light.rock(z, axis(q.e, size * (0.8 + 0.6 * n1(s, 6))), axis(q.g, size * over * -(0.7 + 0.5 * n1(s, 7))), axis(n, size * -over), STONE, end * clamp(e / 0.05), s % 31, 0.8 * Math.exp(-e * 2.4), [-n.x * over, -n.y * over, -n.z * over, 0.9 * lit]);
+    if (i % 3 === 0) {
+      // (dust along the cut, a flat bank of it that thickens, then thins)
+      const g = at + o.r * 0.55 * ease(e / 2.2) * (0.4 + n1(s, 9)),
+        y = { x: mid.x + d.x * g + o.out.x * v * 0.4 * gone, y: mid.y + d.y * g + o.out.y * v * 0.4 * gone, z: mid.z + d.z * g + o.out.z * v * 0.4 * gone + n.z * over * o.r * 0.1 * ease(e / 2) };
+      puff(y, o.r * (0.14 + 0.5 * ease(e / 2.8)), [0.4 + 0.1 * lit, 0.37 + 0.22 * lit, 0.35 + 0.5 * lit], 0.55 * end * clamp(e / 0.12) * (1 - 0.7 * clamp(e / 5)), s, 0.8);
+    }
+  }
 }
 
 // The battle's time, run on between its steps, so that what is drawn moves on every frame.

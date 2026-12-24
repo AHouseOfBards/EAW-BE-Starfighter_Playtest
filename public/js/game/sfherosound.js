@@ -25,17 +25,22 @@ const saw = p => ((p / TAU) % 1) * 2 - 1;
 
 // name: [seconds, how loud, how far it carries, (rate) => t => sample]
 const MAKE = {
-  // Seismic Charge: a hollow clunk and a falling hum, then a crack and a long bent-metal ring.
+  // Seismic Charge: a hollow clunk and a falling hum, then a crack, a hard twang of steel
+  // that bends down as it rings, and a low boom.
   chargeDrop: [1.4, 0.7, 260, r => {
     const a = tone(r), b = tone(r), n = lowOf(noise(3), r);
     return t => env(t, 0.002, 0.05) * n(900) * 2 + env(t, 0.03, 0.5) * 0.5 * (a(210 - 90 * t) + 0.6 * b(316 - 130 * t)) * (0.7 + 0.3 * Math.sin(t * 60));
   }],
-  chargeCrack: [3.2, 1.1, 900, r => {
-    const n = noise(7), l = lowOf(noise(9), r), o = [1, 1.52, 2.31, 3.78, 5.1].map(() => tone(r)), sub = tone(r);
+  chargeCrack: [4.4, 1.9, 1700, r => {
+    const n = noise(7), l = lowOf(noise(9), r), sub = tone(r), low = tone(r),
+      // a struck string of steel: its overtones a little sharp of true, the high ones first to go, and two bells above it
+      O = Array.from({ length: 15 }, (_, i) => [(i + 1) * (1 + 0.0011 * (i + 1) ** 2), tone(r), 0.6 / (i + 1) ** 0.42, 1.7 / (1 + 0.17 * i)]).concat([[6.27, tone(r), 0.2, 1.3], [9.41, tone(r), 0.13, 1]]);
     return t => {
-      let v = env(t, 0.001, 0.018) * n() * 1.4 + env(t, 0.002, 0.35) * l(240) * 3;
-      o.forEach((w, i) => (v += env(t, 0.004, 1.1 / (1 + i * 0.5)) * 0.34 * w([1, 1.52, 2.31, 3.78, 5.1][i] * (196 - 96 * Math.min(1, t * 0.55)) * (1 + 0.012 * Math.sin(t * 31 + i)))));
-      return v + env(t, 0.004, 0.7) * 0.8 * sub(62 - 20 * Math.min(1, t));
+      // (it starts hard and high, bends down at once, then sinks on as it rings)
+      const f = 74 * (1 + 1.5 * Math.exp(-t * 6.5) + 0.42 * Math.exp(-t * 1.1)) * (1 + 0.006 * Math.sin(t * 27) * Math.min(1, t * 2));
+      let v = env(t, 0.0008, 0.012) * n() * 1.6 + env(t, 0.003, 0.3) * l(200) * 2.4;
+      for (const [k, w, a, d] of O) v += a * env(t, 0.0015, d) * w(f * k);
+      return v * (0.86 + 0.14 * Math.sin(t * 39 * Math.exp(-t * 0.25))) + env(t, 0.006, 0.8) * 0.75 * sub(56 - 22 * Math.min(1, t * 0.8)) + env(t, 0.02, 1.2) * 0.25 * low(37);
     };
   }],
   tractor: [3.6, 0.6, 260, r => {
