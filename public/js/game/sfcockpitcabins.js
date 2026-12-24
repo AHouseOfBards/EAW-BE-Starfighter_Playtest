@@ -523,14 +523,14 @@ Object.assign(CABINS, {
 const OWN = [
   [/^FANG_FIGHTER$/i, 'zann_starviper', 'fang'],
   [/^GAUNTLET$|KOMRK/i, 'slave1', 'gauntlet'],
-  [/^(TORRENT|V-19)$/i, 'gen_republic', 'torrent'],
+  [/^(TORRENT|V-19|V19_FIGHTER)$/i, 'gen_republic', 'torrent'],
   [/^NTB_630$/i, 'gen_republic', 'ntb'],
   [/^MORNINGSTAR_/i, 'gen_veteran', 'morning_star'],
   [/^([RU]_)?T_WING$/i, 'gen_corporate', 't_wing'],
   [/^H_WING$/i, 'gen_corporate', 'h_wing'],
   [/^CUTLASS$/i, 'rebel_ywing', 'cutlass'],
   [/^JANAH/i, 'gen_chiss', 'janah'],
-  [/^GINIVEX/i, 'gen_separatist', 'ginivex'],
+  [/^(GINIVEX|FANBLADE_FIGHTER)/i, 'gen_separatist', 'ginivex'],
   [/^SCYK/i, 'gen_hutt', 'scyk'],
   [/^A9$/i, 'tie_interceptor', 'a9']
 ];

@@ -1,7 +1,7 @@
 // Craft that share a cockpit's inside but not its canopy (sfcockpitcabins.js: OWN says which). Each has a `frame`, what
 // stands between the pilot and the outside, which gives back its sill, and an `outside`, what of the craft can be seen.
 
-import { along, armRest, board, bottle, bubble, cage, flip, HALF, holed, KNOBS, latch, lerp, limb, loom, mask, materials, nose, onePilot, pod, quilt, rounded, skin, slab, strip, wall } from './sfcabinparts.js';
+import { along, armRest, board, bottle, bubble, cage, caution, flip, HALF, holed, KNOBS, latch, lerp, limb, loom, mask, materials, nose, onePilot, pod, quilt, rounded, skin, slab, strip, wall } from './sfcabinparts.js';
 import { republic, separatist } from './sfcabinsclone.js';
 import { chiss, corporate, hutt, veteran } from './sfcabinsrim.js';
 import { bare, paint, soft } from './sfcockpitkit.js';
@@ -13,6 +13,7 @@ const m = (e, p) => [e * p[0], p[1], p[2]];
 // The Torrent: one long drop of glass on the back of a flat wing, a hoop behind the head and no other frame.
 export const torrent = k =>
   republic(k, {
+    tint: { trim: 0xa87a18, mark: 0xa87a18, web: 0x8d8a80 },
     frame(k, s) {
       const sill = bubble(k, [{ x: 0.42, y: -0.14, z: -0.94, top: 0.34, lean: 0.34, p: 2.2 }, { x: 0.565, y: -0.09, z: -0.1, top: 0.56, lean: 0.06, p: 2.3 }, { x: 0.555, y: -0.05, z: 0.49, top: 0.5, p: 2.3 }], s.frame, { foot: { y: -0.165, z: -1.24 }, arches: [[0, 0.0105], [1, 0.02], [2, 0.03]], skin: s.tub });
       k.both(e => {
@@ -24,18 +25,21 @@ export const torrent = k =>
     },
     outside(k, s) {
       const f = [[-0.6, -0.12, 1.6], [-0.6, -0.15, -0.1], [-0.46, -0.19, -1.0], [-0.3, -0.21, -1.22], [0.3, -0.21, -1.22], [0.46, -0.19, -1.0], [0.6, -0.15, -0.1], [0.6, -0.12, 1.6]],
-        o = [[-2.3, -0.5, 2.4], [-2.0, -0.5, 0], [-1.5, -0.52, -1.5], [-0.7, -0.56, -2.5], [0.7, -0.56, -2.5], [1.5, -0.52, -1.5], [2.0, -0.5, 0], [2.3, -0.5, 2.4]];
+        o = [[-1.7, -0.5, 2.2], [-1.6, -0.5, 0], [-1.35, -0.52, -1.4], [-0.6, -0.56, -1.9], [0.6, -0.56, -1.9], [1.35, -0.52, -1.4], [1.6, -0.5, 0], [1.7, -0.5, 2.2]];
       skin(k, f, o, s.hull, [0, -3, 0], { cell: 0.22 });
       skin(k, o, o.map(([x, , z]) => [x * 0.96, -0.85, z * 0.94]), s.mark, [0, -0.6, 0], { cell: 0.3 });
       k.both(e => {
-        pod(k, e * 2.1, -0.6, -2.0, [[0.12, 0.3], [0.24, 0.02], [0.27, 0], [0.29, 0.05], [0.3, 1.8], [0.22, 3.6]], s.hull, 22);
-        pod(k, e * 1.3, -0.72, -4.6, [[0.02, 0], [0.045, 0.02], [0.045, 1.9], [0.09, 2], [0.1, 3.4]], s.gun, 12);
+        pod(k, e * 1.55, -0.55, -2.0, [[0.12, 0.3], [0.24, 0.02], [0.27, 0], [0.29, 0.05], [0.3, 1.8], [0.22, 3.6]], s.hull, 22);
+        // the wings hang from the shoulders, the guns out at their tips
+        skin(k, [[1.7, -0.62, -1.5], [1.9, -0.62, 1.6]].map(p => m(e, p)), [[5.2, -2.9, -1.1], [5.2, -2.9, 0.9]].map(p => m(e, p)), s.hull, [0, -9, 0], { cell: 0.3 });
+        pod(k, e * 5.3, -2.95, -4.0, [[0.02, 0], [0.045, 0.02], [0.045, 1.9], [0.09, 2], [0.1, 3.4]], s.gun, 12);
       });
     }
   });
 // The NTB: a round bubble behind a bomber's long square snout, an engine by each shoulder.
 export const ntb = k =>
   republic(k, {
+    tint: { trim: 0x47613c, mark: 0x47613c, leather: 0x34372c, web: 0x7d7f60 },
     frame(k, s) {
       const sill = bubble(k, [{ x: 0.46, y: -0.14, z: -0.86, top: 0.42, lean: 0.2, p: 2 }, { x: 0.565, y: -0.09, z: -0.24, top: 0.58, lean: 0.08, p: 2 }, { x: 0.555, y: -0.05, z: 0.49, top: 0.46, p: 2 }], s.frame, { foot: { y: -0.165, z: -1.12 }, arches: [[0, 0.015], [1, 0.017], [2, 0.03]], spine: [0, 2, 0.016], skin: s.tub });
       k.both(e => {
@@ -44,7 +48,7 @@ export const ntb = k =>
       return sill;
     },
     outside(k, s) {
-      nose(k, [[-6.2, 0.7, -0.75, -1.5, 0.7], [-5.8, 0.85, -0.55, -1.8, 0.7], [-1.2, 0.95, -0.24, -1.9, 0.62]], s.hull, (i, j) => (j === 1 ? s.hull : i ? s.hull : s.mark));
+      nose(k, [[-4.7, 0.5, -0.95, -1.7, 0.6], [-4.2, 0.8, -0.55, -2.0, 0.6], [-1.2, 0.95, -0.24, -2.1, 0.62]], s.hull, (i, j) => (j === 1 ? s.hull : i ? s.hull : s.mark));
       const f = [[0.48, -0.19, -1.2], [0.6, -0.15, -0.24], [0.6, -0.12, 1.6]];
       k.both(e => {
         skin(k, f.map(p => m(e, p)), [[0.95, -0.7, -1.2], [1.2, -0.7, -0.24], [1.3, -0.7, 1.8]].map(p => m(e, p)), s.hull, [0, -3, 0], { cell: 0.22 });
@@ -81,7 +85,7 @@ export const morningStar = k =>
       k.both(e => {
         skin(k, [[0.52, -0.2, -1.1], [0.68, -0.13, -0.2], [0.68, -0.1, 1.4]].map(p => m(e, p)), [[1.0, -0.8, -1.1], [1.4, -0.8, -0.2], [1.5, -0.8, 1.6]].map(p => m(e, p)), green, [0, -3, 0], { cell: 0.24 });
         // the engines, two above the shoulders and two below, a spike in the mouth of each
-        for (const [x, y] of [[1.9, 0.62], [1.6, -1.35]]) pod(k, e * x, y, -0.9, [[0.02, -0.7], [0.3, 0], [0.46, 0.02], [0.62, 0.06], [0.72, 0.9], [0.72, 3.6]], yellow, 26);
+        for (const [x, y] of [[1.9, 0.62], [1.6, -1.35]]) pod(k, e * x, y, 1.3, [[0.02, -0.7], [0.3, 0], [0.46, 0.02], [0.62, 0.06], [0.72, 0.9], [0.72, 3.6]], yellow, 26);
       });
     }
   });
@@ -116,6 +120,7 @@ const flatPanes = (k, s, roof) => {
 };
 export const tWing = k =>
   corporate(k, {
+    tint: { trim: 0x2f63a0, web: 0x2f63a0, leather: 0x26344e },
     frame: (k, s) => flatPanes(k, s, 0.4),
     outside(k, s) {
       nose(k, [[-6.2, 0.2, -1.0, -1.25, 0.1], [-3.4, 0.48, -0.55, -1.35, 0.3], [-1.18, 0.72, -0.2, -1.4, 0.42]], s.mark, (i, j) => (i === 0 && j === 1 ? s.hull : s.mark));
@@ -129,6 +134,7 @@ export const tWing = k =>
 // The H-wing's pilot sits in the left of two hulls: the gunner's stands to the right, and the turret between them behind.
 export const hWing = k =>
   corporate(k, {
+    tint: { trim: 0xc09a1c, web: 0x8d7a3a, leather: 0x4c3d29, shell: 0x92968f, frame: 0xa7aaa2 },
     frame: (k, s) => flatPanes(k, s, 0.46),
     outside(k, s) {
       const hull = (x, near) => {
@@ -149,6 +155,7 @@ export const hWing = k =>
 // tongue: two prongs run out ahead of the pilot with the guns' cooling slots between them.
 export const cutlass = k =>
   corporate(k, {
+    tint: { trim: 0xa88238, web: 0x6f5a3c, leather: 0x4d211d },
     frame(k, s) {
       const grey = paint(0x9a979e, 0.36);
       const sill = bubble(k, [{ x: 0.42, y: -0.145, z: -0.98, top: 0.35, lean: 0.36, p: 2 }, { x: 0.68, y: -0.105, z: -0.22, top: 0.56, lean: 0.12, p: 2.1 }, { x: 0.66, y: -0.06, z: 0.49, top: 0.52, p: 2.2 }], grey, { foot: { y: -0.165, z: -1.32 }, r: 0.02, arches: [[0, 0.011], [1, 0.024], [2, 0.032]], spine: [1, 2, 0.02], skin: s.tub });
@@ -162,7 +169,7 @@ export const cutlass = k =>
     outside(k, s) {
       const pale = paint(0x8f8c95, 0.45),
         drab = paint(0x5c5f58, 0.6),
-        f = [[0.24, -0.21, -1.34], [0.4, -0.19, -1.02], [0.64, -0.14, -0.22], [0.62, -0.1, 1.4]],
+        f = [[0.24, -0.21, -1.34], [0.4, -0.19, -1.02], [0.7, -0.16, -0.22], [0.69, -0.13, 1.4]],
         o = [[0.42, -0.34, -1.9], [0.7, -0.46, -1.2], [1.05, -0.5, -0.2], [1.1, -0.45, 1.6]];
       // the deck between the prongs falls away; the slots are for the heat of the guns under it
       skin(k, [[-0.24, -0.21, -1.34], [0.24, -0.21, -1.34]], [[-0.42, -0.62, -3.0], [0.42, -0.62, -3.0]], pale, [0, -4, 0], { cell: 0.2 });
@@ -249,11 +256,11 @@ export const ginivex = k =>
     },
     outside(k, s) {
       const f = [[-0.64, -0.16, 0.6], [-0.66, -0.15, -0.36], [-0.52, -0.2, -0.98], [-0.3, -0.21, -1.18], [0.3, -0.21, -1.18], [0.52, -0.2, -0.98], [0.66, -0.15, -0.36], [0.64, -0.16, 0.6]],
-        o = f.map(([x, , z]) => [x * 1.02, -0.62, z * 0.96]);
+        o = f.map(([x, , z]) => [x * 1.04, -0.98, z * 1.05]);
       skin(k, f, o, s.hull, [0, -0.6, 0], { cell: 0.2 });
-      skin(k, o, o.map(([x, , z]) => [x * 0.55, -1.0, z * 0.5]), s.hull, [0, -0.4, 0], { cell: 0.2 });
+      skin(k, o, o.map(([x, , z]) => [x * 0.55, -1.28, z * 0.6]), s.hull, [0, -0.4, 0], { cell: 0.2 });
       k.both(e => limb(k, [[0.62, -0.5, -0.5], [1.0, -0.7, -1.2], [1.12, -0.86, -2.1]].map(p => m(e, p)), [0.15, 0.1, 0.02], s.hull, { seg: 12 }));
-      pod(k, 0, -0.98, -2.9, [[0.02, 0], [0.06, 0.02], [0.06, 1.2], [0.13, 1.3], [0.15, 2.4]], s.gun, 14);
+      pod(k, 0, -1.22, -2.9, [[0.02, 0], [0.06, 0.02], [0.06, 1.2], [0.13, 1.3], [0.15, 2.4]], s.gun, 14);
     }
   });
 
@@ -291,14 +298,16 @@ export const scyk = k =>
 
 // ---------------------------------------------------------------- A-9 Vigilance
 
-// Kuat's answer to Sienar: the Empire's own instruments and drill, but a pilot who sees upward through a high bubble with a
-// rail down its middle. White enamel, black panels, red lamps; everything a plain TIE left out is still left out.
+// Kuat's answer to Sienar: the Empire's own instruments and drill, but a pilot who sees upward through a high bubble with
+// two rails over it. White enamel, black panels, red lamps; everything a plain TIE left out is still left out.
 export function vigilance(k) {
   const s = materials({ shell: 0x7f8488, frame: 0xa4a8aa, tub: 0x303439, trim: 0xa8701c, hull: 0xb9b8b2, mark: 0x8f9296, floor: 0x3d4146, leather: 0x1c1e21, roll: 0x15171a, web: 0x5e6266, face: '#1b1e22', ink: '#cfd4da', lit: { on: 0xff5a3a, good: 0x9fd8b0, cool: 0x9fd0ff, bad: 0xff2a1c } }),
     enamel = paint(0xa3a7a9, 0.36),
     raw = bare(0x8d939a, 0.36);
-  const sill = bubble(k, [{ x: 0.4, y: -0.145, z: -0.98, top: 0.36, lean: 0.4, p: 2.3 }, { x: 0.56, y: -0.09, z: -0.16, top: 0.6, lean: 0.08, p: 2.3 }, { x: 0.56, y: -0.05, z: 0.49, top: 0.62, p: 2.3 }], enamel, { foot: { y: -0.165, z: -1.24 }, r: 0.013, sill: 0.027, arches: [[0, 0.0125], [1, 0.021]], spine: [0, 1, 0.019], solid: 1, skin: s.shell });
+  const sill = bubble(k, [{ x: 0.4, y: -0.145, z: -0.98, top: 0.36, lean: 0.4, p: 2.3 }, { x: 0.56, y: -0.09, z: -0.16, top: 0.6, lean: 0.08, p: 2.3 }, { x: 0.56, y: -0.05, z: 0.49, top: 0.62, p: 2.3 }], enamel, { foot: { y: -0.165, z: -1.24 }, r: 0.013, sill: 0.027, arches: [[1, 0.021]], solid: 1, skin: s.shell });
   k.both(e => {
+    // the two rails the hood slides on, from its sill ahead up over the pilot
+    limb(k, [[0.25, -0.161, -1.183], [0.25, 0.277, -0.646], [0.25, 0.551, -0.086]].map(p => m(e, p)), [0.013, 0.0125, 0.017], enamel, { flat: 1.3, seg: 12, to: [0, 0.05, -0.1] });
     // the hood over the glass, its two hinges, and the handle a hand finds in the dark
     limb(k, [[0.05, 0.56, -0.12], [0.3, 0.53, -0.1], [0.47, 0.36, -0.11], [0.54, 0.14, -0.14]].map(p => m(e, p)), [0.02, 0.028, 0.03, 0.036], s.dark, { flat: 0.8, seg: 12 });
     k.at(e * 0.36, 0.47, 0.02, 0, 0, e * -0.7, () => k.grab(0.15, 0.036, 0.008, s.trim, s.gun));
@@ -357,23 +366,28 @@ export function vigilance(k) {
     const mm = (e, l) => l.map(p => m(e, p));
     k.both(e => {
       skin(k, mm(e, [[0.44, -0.2, -1.22], [0.6, -0.14, -0.16], [0.6, -0.1, 1.4]]), mm(e, [[0.82, -0.7, -1.22], [1.1, -0.7, -0.16], [1.1, -0.7, 1.8]]), s.hull, [0, -3, 0], { cell: 0.22 });
-      slab(k, [[e * 1.0, -0.4], [e * 2.7, 0.6], [e * 2.7, 2.6], [e * 1.0, 2.2]], -0.95, 0.2, s.hull);
-      pod(k, e * 2.7, -1.05, -5.4, [[0.05, 0.2], [0.13, 0], [0.16, 0.05], [0.16, 2.2], [0.24, 2.4], [0.28, 6.4]], s.hull, 18);
-      pod(k, e * 2.7, -1.05, -2.2, [[0.285, 0], [0.292, 0.02], [0.292, 0.22], [0.285, 0.24]], s.trim, 18);
+      // the wings go down from the shoulders to the two great engines
+      skin(k, [[1.0, -0.8, 0.3], [1.0, -0.8, 2.8]].map(p => m(e, p)), [[3.9, -3.4, 0.9], [3.9, -3.4, 3.0]].map(p => m(e, p)), s.hull, [0, -9, 0], { cell: 0.3 });
+      pod(k, e * 4.2, -3.7, -2.6, [[0.3, 0.3], [0.52, 0.02], [0.56, 0], [0.6, 0.06], [0.62, 4.6], [0.4, 6]], s.hull, 24);
+      pod(k, e * 4.2, -3.7, 1.4, [[0.625, 0], [0.632, 0.02], [0.632, 0.22], [0.625, 0.24]], s.trim, 24);
+      // and the guns in pairs under the chin
+      pod(k, e * 0.34, -1.55, -3.9, [[0.02, 0], [0.05, 0.02], [0.05, 1.4], [0.1, 1.5], [0.12, 2.8]], s.gun, 14);
     });
   });
 }
+
+// ---------------------------------------------------------------- hulls of Republic at War's craft
 
 // ---------------------------------------------------------------- the clans' fighters
 
 // Fang and Gauntlet: made by smiths, not by a yard. Plate hammered to an edge and left bare, a clan's paint rubbed on by
 // hand, and a window cut like the eyes of their helmets: broad across the brow, drawn in to a slot below. What a pilot has
 // to have in a fight on foot hangs within reach, and each craft beaten is a notch in the sill.
-const clanCabin = (k, outside) => {
-  const s = materials({ shell: 0x646b72, frame: 0x7d868e, tub: 0x33383e, trim: 0xa07a22, hull: 0x8d959c, mark: 0x5f7488, floor: 0x474c52, leather: 0x4a3426, roll: 0x1f2226, web: 0x6f5a3c, face: '#22272c', ink: '#d9d3bd', gloss: 0.42, lit: { on: 0xffb63a, good: 0x7fd6b4, cool: 0x7fc8f0, bad: 0xff4028 }, glyphs: false }),
+const clanCabin = (k, outside, tint = {}) => {
+  const s = materials({ shell: 0x646b72, frame: 0x7d868e, tub: 0x33383e, trim: 0xa07a22, hull: 0x8d959c, mark: 0x5f7488, floor: 0x474c52, leather: 0x4a3426, roll: 0x1f2226, web: 0x6f5a3c, face: '#22272c', ink: '#d9d3bd', gloss: 0.42, lit: { on: 0xffb63a, good: 0x7fd6b4, cool: 0x7fc8f0, bad: 0xff4028 }, glyphs: false, ...tint }),
     steel = bare(0x949ca3, 0.3),
     dark = bare(0x4b5157, 0.42),
-    clan = paint(0x3f5f7a, 0.6),
+    clan = paint(tint.clan ?? 0x3f5f7a, 0.6),
     hide = s.leather,
     at = {
       f: [0.24, -0.16, -1.2],
@@ -439,7 +453,7 @@ const clanCabin = (k, outside) => {
     sill,
     lip: { line: [[0, -0.0705], [0.03, -0.0735], [0.2, -0.0765], [0.262, -0.0915]], thick: 0.036, tall: 0.016, m: s.roll, roll: steel, r: 0.0035 },
     // the breastplate the screens are let into: cut square at the top, drawn down to a slot
-    plate: { line: [[-0.09, -0.262], [0.09, -0.262], [0.12, -0.244], [0.262, -0.236], [0.318, -0.18], [0.3, -0.0935], [0.255, -0.0855], [-0.255, -0.0855], [-0.3, -0.0935], [-0.318, -0.18], [-0.262, -0.236], [-0.12, -0.244]], m: s.shell, deep: 0.05, r: 0.005 },
+    plate: { line: [[-0.09, -0.262], [0.09, -0.262], [0.12, -0.244], [0.262, -0.236], [0.318, -0.18], [0.3, -0.0935], [0.255, -0.0855], [-0.255, -0.0855], [-0.3, -0.0935], [-0.318, -0.18], [-0.262, -0.236], [-0.12, -0.244]], m: s.shell, deep: 0.05 },
     warn: { split: 0.06, step: 0.051, y: -0.083, z: -0.4865, w: 0.047, m: dark, list: [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']] },
     face: { rowY: -0.284, rowW: 0.4, row: [[3, 'toggles', [['DRIVE', 1], ['PUMP', 1], ['LAMP', 0]]], [2, 'guards', '', ['TORPEDO']], [3, 'studs', [['GUNS', 'on', 'panel'], ['ION', 'cool', 'alt'], ['CLAN', 'good', 'comms']]]] },
     bezel: { m: dark },
@@ -505,14 +519,14 @@ const clanCabin = (k, outside) => {
 export const fang = k =>
   clanCabin(k, s => {
     const f = [[-0.68, -0.14, 1.4], [-0.7, -0.14, -0.28], [-0.55, -0.19, -0.98], [-0.26, -0.21, -1.25], [0.26, -0.21, -1.25], [0.55, -0.19, -0.98], [0.7, -0.14, -0.28], [0.68, -0.14, 1.4]],
-      o = [[-1.05, -0.5, 1.6], [-1.0, -0.5, -0.3], [-0.72, -0.52, -1.8], [-0.24, -0.56, -3.1], [0.24, -0.56, -3.1], [0.72, -0.52, -1.8], [1.0, -0.5, -0.3], [1.05, -0.5, 1.6]];
+      o = [[-0.92, -0.5, 1.6], [-0.9, -0.5, -0.3], [-0.68, -0.52, -1.8], [-0.24, -0.56, -2.8], [0.24, -0.56, -2.8], [0.68, -0.52, -1.8], [0.9, -0.5, -0.3], [0.92, -0.5, 1.6]];
     skin(k, f, o, s.hull, [0, -3, 0], { cell: 0.22 });
     skin(k, o, o.map(([x, , z]) => [x * 0.7, -1.0, z * 0.85]), s.hull, [0, -0.6, 0], { cell: 0.3 });
     k.both(e => {
       // the wings: two broad blades that run on past the nose
-      slab(k, [[e * 1.25, 1.8], [e * 1.25, -2.6], [e * 1.7, -5.2], [e * 2.1, -5.2], [e * 2.9, -1.0], [e * 4.4, 0.8], [e * 4.4, 1.8]], -0.52, 0.12, s.hull);
-      slab(k, [[e * 1.52, -2.4], [e * 1.72, -4.0], [e * 2.02, -4.0], [e * 2.24, -2.4]], -0.515, 0.122, s.mark);
-      pod(k, e * 1.12, -0.6, -3.7, [[0.02, 0], [0.05, 0.02], [0.05, 1.6], [0.1, 1.7], [0.11, 3.4]], s.gun, 12);
+      slab(k, [[e * 1.0, 1.8], [e * 1.0, -2.6], [e * 1.12, -4.4], [e * 1.42, -4.4], [e * 1.8, -0.9], [e * 2.7, 0.5], [e * 2.7, 1.8]], -0.52, 0.12, s.hull);
+      slab(k, [[e * 1.14, -2.2], [e * 1.2, -3.6], [e * 1.36, -3.6], [e * 1.5, -2.2]], -0.515, 0.122, s.mark);
+      pod(k, e * 1.22, -0.68, -3.4, [[0.02, 0], [0.05, 0.02], [0.05, 1.6], [0.1, 1.7], [0.11, 3.4]], s.gun, 12);
     });
   });
 export const gauntlet = k =>
@@ -525,4 +539,4 @@ export const gauntlet = k =>
       slab(k, [[e * 2.4, 6], [e * 2.4, -1.4], [e * 4.6, -7.4], [e * 8.2, -9.6], [e * 11.5, 3], [e * 11, 6]], -1.15, 0.34, s.hull);
       slab(k, [[e * 4.4, 2], [e * 5.4, -4.2], [e * 7.4, -5.6], [e * 8.6, 2]], -1.13, 0.345, s.mark);
     });
-  });
+  }, { clan: 0x7d3324, mark: 0x7d3324, trim: 0xb08a34, shell: 0x5a5551, frame: 0x7a736c, tub: 0x2f2b28, leather: 0x1f1c1b, web: 0x5a2a22 });
