@@ -657,3 +657,64 @@ export function tieDefender(k) {
     })
   );
 }
+
+// ---------------------------------------------------------------- the TIE Advanced
+
+// The commander's own: black gloss, nothing on show that is not needed, thin red lines where an edge has to be found. One
+// board is for the squadron that follows it, and the chair has a coupling no other has: it feeds the suit of who sits there.
+export function tieAdvanced(k) {
+  const red = 0xff2418,
+    T = works({ shell: paint(0x1a1b1f, 0.22), frame: paint(0x3b3e44, 0.26), tub: paint(0x202228, 0.32), dark: paint(0x08090a, 0.25), red: paint(0x6e100c, 0.28), leather: soft(0x0b0b0c, 0.3), gun: bare(0x55585e, 0.26), lamp: red, slot: '#ff2a1a', ink: '#c3c6ca', face: '#0f1012', keys: { r: '#ff2a1c', w: '#cfd3d8', g: '#cfd3d8', b: '#cfd3d8', a: '#ff6a3a' } });
+  tieBall(k, T);
+  tieWindow(k, T);
+  tieDesk(k, T, {
+    casting: [[-0.21, -0.32], [0.21, -0.32], [0.355, -0.2], [0.355, -0.13], [0.285, -0.0755], [-0.285, -0.0755], [-0.355, -0.13], [-0.355, -0.2]],
+    row: [[2, 'studs', [['GUNS', 'bad', 'panel'], ['LINK', 'bad', 'target']]], [3, 'signs', [['SHIELD LOW', 'bad', 'shieldLow'], ['OVERDRIVE', 'bad', 'boost']]], [2, 'studs', [['SEAL', 'bad', 'power'], ['HAIL', 'bad', 'comms']]]],
+    left: [[4, [[3, 'bars', [['shield', 'cool', 'SHLD'], ['hullLeft', 'bad', 'HULL'], ['thrust', 'bad', 'DRV']]]]], [2, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['POWER', 'bad', 'power']]]]]],
+    right: [[3, [[1, 'arms', '', { cols: 3, color: 'bad' }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'bad', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]]],
+    cheeks: { x: 0.4, y: -0.192, z: -0.462, w: 0.15, h: 0.13, turn: 0.75 }
+  });
+  sight(k, T, { x: 0.286, round: true, m: T.shell, trim: T.red, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });
+  tieRoots(k, T, { cells: false });
+  tieHatch(k, T);
+  tieFloor(k, T);
+  tieYoke(k, T);
+  k.both(e => {
+    // red lines: round the window's shoulder, and along each console's edge
+    for (let i = 0; i < 7; i++) {
+      const a = 0.18 + i * 0.2;
+      k.at(e * Math.cos(a) * 0.79, 0.03 + Math.sin(a) * 0.79, -0.79, 0, 0, e > 0 ? a : Math.PI - a, () => k.at(0, 0, 0, 0, -0.75, 0, () => {
+        k.box(0.03, 0.15, 0.012, T.dark, 0.003);
+        k.at(0, 0, 0.006, () => k.lamp(0.005, 0.135, 0.003, red, 'power', { level: 1.1, body: T.dark }));
+      }));
+    }
+    k.at(e * 0.45, -0.44, -0.1, () => {
+      k.box(0.2, 0.06, 0.54, T.shell, 0.02);
+      k.at(0, -0.15, 0, () => k.box(0.15, 0.25, 0.48, T.tub, 0.012));
+      k.at(-e * 0.1005, 0.008, 0, 0, -e * HALF, 0, () => k.lamp(0.47, 0.004, 0.003, red, 'power', { level: 1.1, body: T.dark }));
+    });
+    // shoulders: the hull is wide here, so the wall behind each hand is a deep bay with the drive's coolers in it
+    k.at(e * 0.8, -0.34, -0.1, 0, -e * HALF, 0, () => {
+      k.box(0.46, 0.2, 0.05, T.shell, 0.014);
+      for (let i = 0; i < 11; i++) k.at(-0.19 + i * 0.038, 0, 0.034, 0, 0.35, 0, () => k.box(0.004, 0.155, 0.03, T.frame, 0.001));
+    });
+  });
+  shelf(k, T, -0.45, 0.17, -0.408, [
+    [-0.25, 0.22, [[1, [[3, 'lever', '', 'throttle', ['', ''], KNOBS.bar(T), { long: 0.085, wide: 0.05 }], [2, 'bars', [['speed', 'bad', 'SPD']]]]]]],
+    // the squadron: who flies where, and one key to call each
+    [0.0, 0.24, [[1, [[1, 'text', 'SQUADRON', 0.7]]], [4, [[1, 'keys', '', ['.w.', 'w.w', '...', 'w.w']]]], [1.4, [[1, 'signs', [['OBEYED', 'bad', 'comms']], 1]]]]]
+  ]);
+  shelf(k, T, 0.45, 0.17, -0.408, [
+    [-0.25, 0.22, [[1, [[1, 'text', 'HYPERDRIVE', 0.62]]], [2.4, [[1, 'readout', '', 'bad', 6]]], [2.4, [[1, 'guards', '', ['JUMP']], [1, 'knob', 'RANGE']]]]],
+    [0.0, 0.24, [[1, [[1, 'text', 'SUIT', 0.7]]], [3, [[1, 'dials', '', [['BREATH', 0.62], ['POWER', 0.8]]]]], [3, [[1, 'socket', '', 1]]]]]
+  ]);
+  // the suit's coupling: a jointed arm from the wall to a plug at the chair's side
+  k.at(0.45, -0.398, 0.072, () => k.cyl(0.024, 0.021, 0.03, T.gun, 18));
+  k.tube([[0.45, -0.39, 0.072], [0.45, -0.32, 0.08], [0.41, -0.27, 0.17], [0.32, -0.27, 0.24], [0.26, -0.3, 0.26]], 0.017, T.rubber, { ribs: 80 });
+  k.at(0.25, -0.305, 0.262, 0, 0, 0.9, () => (k.cyl(0.022, 0.026, 0.05, T.gun, 18), k.at(0, 0.026, 0, () => k.torus(0.02, 0.004, T.red, { seg: 18, tube: 6 }))));
+  // over the roots: what the squadron says to each other, heard here whether it knows or not
+  tieSide(k, 1, 0.52, 0.965, () => k.at(0.02, 0, 0.012, () => board(k, T, 0.3, 0.2, [[1, [[1, 'text', 'ALL FLIGHTS', 0.7]]], [4, [[2, 'speaker', ''], [2, 'readout', '', 'bad', 13]]], [1.6, [[1, 'studs', [['A', 'bad', 'comms'], ['B', 'bad', 'panel'], ['C', 'bad', 'panel'], ['D', 'bad', 'panel']]]]]], { body: 0.03, dots: 18 })));
+  tieAft(k, T, { ribs: 2, wide: 0.52, head: 0.1 });
+  // ---- outside: the wings stand up from wide shoulders and bend in over the ball
+  k.outer(() => k.both(e => tieBlade(k, T, [[e * 3.45, 0.95, -2.9], [e * 3.45, 0.95, 4.4], [e * 2.0, 2.45, 3.4], [e * 2.0, 2.45, -1.9]])));
+}
