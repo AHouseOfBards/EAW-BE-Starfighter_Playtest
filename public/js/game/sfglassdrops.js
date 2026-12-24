@@ -10,7 +10,7 @@
 //   blow   how fast the wind itself carries them over a slow craft's glass    stay  how long one lasts (seconds, for grains)
 //   runs   how many pieces of the wet ways behind those that run there are at most
 const KINDS = {
-  rain: { most: 1150, few: 0.85, size: [0.001, 0.0034], limit: [0.0066, 0.0034], grow: 0.0009, hold: 0.075, weight: 0.24, wind: [1.35, 3], tail: 0.09, joins: true, runs: 900 },
+  rain: { most: 1150, few: 0.85, size: [0.001, 0.0034], limit: [0.0066, 0.0034], grow: 0.0009, hold: 0.075, weight: 0.24, wind: [1.35, 3], tail: 0.09, joins: true, runs: 1400 },
   snow: { most: 620, few: 0.6, size: [0.0016, 0.0034], limit: [0.006, 0.0038], grow: 0.0002, hold: 0.06, weight: 0.14, wind: [2.4, 2.2], tail: 0.03 },
   sand: { most: 1000, few: 0.8, size: [0.0008, 0.0009], limit: [0.0022, 0.0018], grow: 0, hold: 0, weight: 0.12, wind: [3, 1.15], tail: 0.018, blow: 0.75, stay: 0.7 }
 };
@@ -262,9 +262,9 @@ export class GlassDrops {
       if (r[i] > limit) r[i] += (limit - r[i]) * Math.min(1, dt * 2.5);
       if (K.runs) {
         const gone = root(x - from[q], y - from[q + 1], z - from[q + 2]);
-        if (gone > Math.max(0.007, v * 0.04)) {
-          // (a wet way, but for the least of them; with the afterburner on, behind six in ten)
-          if (v > 0.025 && rel > mix(0.35, 0.15, pace) && own[i] > 0.4 * pace * pace && gone < 0.16) this.way(i, x, y, z, r[i] * mix(0.5, 0.42, pace));
+        if (gone > Math.max(0.007, Math.min(0.1, v * mix(0.04, 0.08, pace)))) {
+          // (a wet way, but for the least of them; with the afterburner on, behind seven in ten)
+          if (v > 0.025 && rel > mix(0.35, 0.15, pace) && own[i] > 0.3 * pace * pace && gone < 0.16) this.way(i, x, y, z, r[i] * mix(0.5, 0.48, pace));
           from[q] = x;
           from[q + 1] = y;
           from[q + 2] = z;
@@ -315,7 +315,7 @@ export class GlassDrops {
   // The wet ways dry: at speed at once, slow in a few seconds (each breaks up into beads as it goes).
   dry(dt, pace) {
     const { place, lie, n, all } = this,
-      by = dt / mix(2.4, 0.32, Math.min(1, pace * 1.15) ** 0.6);
+      by = dt / mix(2.4, 0.42, Math.min(1, pace * 1.15) ** 0.6);
     for (let j = n; j < all; j++) if (place[j * 4 + 3] && (lie[j * 4 + 3] += by) >= 3) place[j * 4 + 3] = 0;
   }
   // A small bead left at a place, by a drop that is not there now.
