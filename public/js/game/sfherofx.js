@@ -130,6 +130,7 @@ function arc(a, b, seed, w, c, alpha, far, n = 9) {
 }
 // An arc that hugs the hull of craft b.
 function hullArc(b, seed, w, c, alpha, out = 0.9) {
+  if (b.inside) return; // (from in there it would be a bent ribbon across the view)
   const a0 = n1(seed, 1) * TAU,
     x0 = n1(seed, 2) * 1.7 - 0.85,
     a1 = a0 + (n1(seed, 3) - 0.5) * 1.3,
@@ -160,7 +161,7 @@ function shell(b, size, c, a, mode, t, rise = 1, fade = 0, hit = undefined) {
 const FIELD = { shield: 0, hex: 1, run: 2, static: 3, bow: 4 },
   AS_BALL = [BALL.shield, BALL.hex, BALL.swirl, BALL.static, BALL.bow];
 function field(u, b, c, a, kind, t, rise = 1, fade = 0, puff = 1) {
-  if (b.inside || !G.light.field(u, c, a, kind, t, (puff - 1) * 0.2 * b.r, rise, fade)) return void shell(b, 1.2, c, a * 0.8, AS_BALL[kind], t, rise, fade);
+  if (b.inside || !G.light.field(u, c, a, kind, t, (puff - 1) * 0.2 * b.r, rise, fade)) return void shell(b, 1.2, c, a * (b.inside ? 2.4 : 0.8), AS_BALL[kind], t, rise, fade);
   G.light.field(u, c, a * 0.45, kind, t + 7, ((puff - 1) * 0.2 + 0.09) * b.r, rise, fade);
 }
 const round = (p, r, c, a, mode, t, rise = 1, fade = 0, hit = undefined) => G.light.ball(p, { x: r, y: 0, z: 0 }, { x: 0, y: r, z: 0 }, { x: 0, y: 0, z: r }, c, a, mode, t, rise, fade, hit);
@@ -399,6 +400,15 @@ const LOOK = {
         flare(n, wide * 3.6, blue, own(b, 0.9, 0.22) * k * (0.85 + 0.15 * Math.sin(t * 60 + j)), 0.4);
         if (left > 0) for (let i = 1; i < 5; i++) G.light.front(b.at(m.x - wide * 2.6 * i, m.y, m.z), wide * (1.05 - i * 0.12), b.f, [0.7, 0.85, 1], own(b, 0.8, 0.3) * k * (1 - i / 5.5), FRONT.disc, t * 3, 0.1, j + i * 0.3);
       });
+      // (its own pilot sees none of that: light streaming back past the canopy)
+      if (b.inside && left > 0)
+        for (let i = 0; i < 22; i++) {
+          const h = t * (1.6 + 0.9 * n1(i, 3)) + n1(i, 4),
+            q = h % 1,
+            a = n1(i + Math.floor(h) * 23, 5) * TAU,
+            r = b.r * (1.5 + 1.8 * n1(i + Math.floor(h) * 23, 6));
+          spark(b.at(b.r * (13 - 15 * q), Math.cos(a) * r, Math.sin(a) * r), b.f, b.r * 1.5, b.r * 0.022, i % 3 ? blue : [0.75, 0.88, 1], 0.75 * k * Math.sin(q * Math.PI));
+        }
       // fronts it leaves behind it, each half second
       if (left > 0 && Math.floor(t / 0.5) !== s.beat) {
         s.beat = Math.floor(t / 0.5);
