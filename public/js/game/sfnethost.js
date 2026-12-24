@@ -459,9 +459,12 @@ export const hostMethods = {
     this.session.send(from, { k: 'start', late: 1, setup });
   },
 
+  // (not the stand-ins a mod's script has the battle make for a faction that is not in it, on a team of its own (scripts.js
+  // inBattle): a page that joins has no such team, and could not start)
   playerRows(full = false) {
+    const sides = this.game.setup?.teamFactions?.length || Infinity;
     return this.world.players
-      .filter(p => p.id >= 0)
+      .filter(p => p.id >= 0 && p.team.id < sides)
       .map(p => (full ? { id: p.id, team: p.team.id, name: p.name, human: !!p.human, peer: p.peer ?? null, difficulty: p.difficulty, color: '#' + p.color.getHexString() } : [p.id, p.team.id, p.name, p.human ? 1 : 0, p.left ? 1 : 0, p.peer ?? -1]));
   },
 
