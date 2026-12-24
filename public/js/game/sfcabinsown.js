@@ -1,7 +1,7 @@
 // Craft that share a cockpit's inside but not its canopy (sfcockpitcabins.js: OWN says which). Each has a `frame`, what
 // stands between the pilot and the outside, which gives back its sill, and an `outside`, what of the craft can be seen.
 
-import { bubble, latch, limb, pod, skin } from './sfcabinparts.js';
+import { bubble, HALF, latch, limb, nose, pod, skin, slab } from './sfcabinparts.js';
 import { republic, separatist } from './sfcabinsclone.js';
 import { chiss, corporate, hutt, veteran } from './sfcabinsrim.js';
 
@@ -29,6 +29,30 @@ export const torrent = k =>
       k.both(e => {
         pod(k, e * 2.1, -0.6, -2.0, [[0.12, 0.3], [0.24, 0.02], [0.27, 0], [0.29, 0.05], [0.3, 1.8], [0.22, 3.6]], s.hull, 22);
         pod(k, e * 1.3, -0.72, -4.6, [[0.02, 0], [0.045, 0.02], [0.045, 1.9], [0.09, 2], [0.1, 3.4]], s.gun, 12);
+      });
+    }
+  });
+// The NTB: a round bubble behind a bomber's long square snout, an engine by each shoulder.
+export const ntb = k =>
+  republic(k, {
+    frame(k, s) {
+      const sill = bubble(k, [{ x: 0.46, y: -0.14, z: -0.86, top: 0.42, lean: 0.2, p: 2 }, { x: 0.565, y: -0.09, z: -0.24, top: 0.58, lean: 0.08, p: 2 }, { x: 0.555, y: -0.05, z: 0.49, top: 0.46, p: 2 }], s.frame, { foot: { y: -0.165, z: -1.12 }, arches: [[0, 0.015], [1, 0.017], [2, 0.03]], spine: [0, 2, 0.016], skin: s.tub });
+      k.both(e => {
+        latch(k, s, e * 0.53, -0.045, 0.16);
+      });
+      return sill;
+    },
+    outside(k, s) {
+      nose(k, [[-6.2, 0.7, -0.75, -1.5, 0.7], [-5.8, 0.85, -0.55, -1.8, 0.7], [-1.2, 0.95, -0.24, -1.9, 0.62]], s.hull, (i, j) => (j === 1 ? s.hull : i ? s.hull : s.mark));
+      const f = [[0.48, -0.19, -1.2], [0.6, -0.15, -0.24], [0.6, -0.12, 1.6]];
+      k.both(e => {
+        skin(k, f.map(p => m(e, p)), [[0.95, -0.7, -1.2], [1.2, -0.7, -0.24], [1.3, -0.7, 1.8]].map(p => m(e, p)), s.hull, [0, -3, 0], { cell: 0.22 });
+        k.at(e * 1.95, -0.35, 0, () => {
+          pod(k, 0, 0, -1.3, [[0.4, 0.4], [0.62, 0.03], [0.66, 0], [0.7, 0.06], [0.74, 1.6], [0.62, 3.8]], s.hull, 28);
+          k.at(0, 0, -0.95, HALF, 0, 0, () => k.cyl(0.6, 0.6, 0.02, s.dark, 24));
+          k.at(0, 0, -1.2, () => k.box(1.2, 0.1, 0.08, s.gun, 0.02));
+        });
+        slab(k, [[e * 2.6, 0.2], [e * 8, 1.2], [e * 8, 2.4], [e * 2.6, 3]], -0.42, 0.14, s.hull);
       });
     }
   });
