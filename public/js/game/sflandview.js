@@ -18,7 +18,7 @@ import { GRASS_CUT, bloomsOf, cardsOf, grassOf, groundUnder, snowOf, tuftsOf } f
 import { PLANT } from './sflandthings.js';
 import { bloomAt, undergrowth } from './sflandunder.js';
 import { landGround } from './sflandtex.js';
-import { Sway, THIN, plantOf } from './sflandplant.js';
+import { HEAVY, Sway, THIN, plantOf } from './sflandplant.js';
 import { landSky } from './sflandsky.js';
 import { footShade, hollows, skyLight } from './sflandlight.js';
 import { Leaves } from './sflandleaf.js';
@@ -232,6 +232,25 @@ function simpler(g, n = [4, 4, 9]) {
   return new THREE.BufferAttribute(new Uint16Array(out), 1);
 }
 
+// The index of `g` with every other of its pieces (what hangs together by its corners) left out.
+function halved(g) {
+  const n = g.index.count,
+    up = new Uint32Array(g.attributes.position.count).map((_, i) => i),
+    of = i => {
+      while (up[i] !== i) i = up[i] = up[up[i]];
+      return i;
+    },
+    kept = new Map(),
+    out = [];
+  for (let i = 0; i < n; i += 3) for (const k of [1, 2]) up[of(g.index.getX(i + k))] = of(g.index.getX(i));
+  for (let i = 0; i < n; i += 3) {
+    const q = of(g.index.getX(i));
+    if (!kept.has(q)) kept.set(q, kept.size % 2 === 0);
+    if (kept.get(q)) out.push(g.index.getX(i), g.index.getX(i + 1), g.index.getX(i + 2));
+  }
+  return new THREE.BufferAttribute(new Uint32Array(out), 1);
+}
+
 // The parts of model `inst` that are drawn.
 function partsOf(inst) {
   const out = [];
@@ -265,6 +284,8 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
     m = new THREE.Matrix4(),
     models = new Map(),
     kinds = new Map(),
+    heavy = new Map(),
+    halves = new Map(), // (of those, for their shadows)
     // (by shape and picture: the game's flowers and its grass are often the same cards)
     tufts = new Map(),
     pictureIn = o => o.material.uniforms?.map?.value || null,
@@ -282,14 +303,20 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
     if (!models.has(o.file)) models.set(o.file, await loadModel(o.file).catch(() => null));
     const inst = models.get(o.file);
     if (!inst) continue;
+    // (a whole clump of trees in one model, hundreds of which stand in a wood: in smaller tiles, or far more were drawn than
+    // are in sight)
+    if (!kinds.has(o.file)) heavy.set(o.file, partsOf(inst).reduce((n, q) => n + (q.geometry.index?.count || 0) / 3, 0) > HEAVY);
     if (!kinds.has(o.file)) kinds.set(o.file, { plant: more || PLANT.test(o.type.name + o.file), stone: more && !PLANT.test(o.type.name + o.file), tree: /(?<!s)tree|palm|maple|(?<!s)pine|canopy|bamboo/i.test(o.type.name + o.file) });
     // (nothing flowers in the snow; none of these is solid)
     if (snow(o.x, o.y) && (await flowers(inst))) continue;
     // (`showy`, the kinds in flower: those the map has not itself are kept to patches)
     if (!o.own && showy?.has(o.file) && bloomAt(o.x, o.y) < 0) continue;
-    const key = `${o.file}|${Math.floor(o.x / TILE)}|${Math.floor(o.y / TILE)}`;
+    const wide = heavy.get(o.file) && !reach ? TILE / 3 : TILE,
+      ix = Math.floor(o.x / wide),
+      iy = Math.floor(o.y / wide),
+      key = `${o.file}|${ix}|${iy}`;
     let t = tiles.get(key);
-    if (!t) tiles.set(key, (t = { inst, file: o.file, tower: isTower(o.type), ...kinds.get(o.file), wide: TILE, at: [], x: (Math.floor(o.x / TILE) + 0.5) * TILE, y: (Math.floor(o.y / TILE) + 0.5) * TILE, tall: 0, scale: 0 }));
+    if (!t) tiles.set(key, (t = { inst, file: o.file, tower: isTower(o.type), ...kinds.get(o.file), wide, at: [], x: (ix + 0.5) * wide, y: (iy + 0.5) * wide, tall: 0, scale: 0 }));
     t.scale = Math.max(t.scale, o.scale);
     t.at.push(new THREE.Matrix4().fromArray(o.m));
   }
@@ -337,6 +364,9 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
         g.boundingBox = geo.boundingBox.clone().expandByScalar(4);
         const im = new THREE.InstancedMesh(g, leaves.look(material, cut, gain, t.stone ? null : t.tree), t.at.length);
         t.at.forEach((w, i) => im.setMatrixAt(i, w));
+        // (all its parts stand in the same places: one list of them, put in order by nearestFirst)
+        if (t.lists) im.instanceMatrix = t.lists[0];
+        else t.lists = [im.instanceMatrix, own, seen];
         im.computeBoundingSphere();
         im.matrixAutoUpdate = false;
         im.visible = false;
@@ -356,9 +386,10 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
         g = new THREE.BufferGeometry();
       // (the model materials read a tint for each piece: none)
       for (const k in from.attributes) g.setAttribute(k, from.attributes[k]);
-      g.setIndex(plain ? simpler(from) : from.index);
+      if (plant && heavy.get(t.file) && !halves.has(from)) halves.set(from, halved(from));
+      g.setIndex(plain ? simpler(from) : halves.get(from) || from.index);
       if (!g.index?.count && plain) continue;
-      if (!plain && !tuft) for (const p of o.geometry.groups) g.addGroup(p.start, p.count, p.materialIndex);
+      if (!plain && !tuft && !halves.has(from)) for (const p of o.geometry.groups) g.addGroup(p.start, p.count, p.materialIndex);
       g.boundingBox = from.boundingBox;
       g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(t.at.length * 4), 4));
       if (tuft?.attributes.leaf) g.setAttribute('seen', seen);
@@ -388,6 +419,21 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
   group.userData.tiles = list;
   group.userData.counts = { draws: count, tris: Math.round(tris) };
   return group;
+}
+
+// Puts the plants of tile `t` in order, the nearest to (x, y) first: in a dense wood each dot was worked out many times over.
+function nearestFirst(t, x, y) {
+  const at = t.lists[0].array,
+    n = at.length / 16,
+    far = new Float32Array(n).map((_, i) => (at[i * 16 + 12] - x) ** 2 + (at[i * 16 + 13] - y) ** 2),
+    order = new Uint32Array(n).map((_, i) => i).sort((a, b) => far[a] - far[b]);
+  for (const list of t.lists) {
+    const k = list.itemSize,
+      was = list.array.slice();
+    for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) list.array[i * k + c] = was[order[i] * k + c];
+    list.needsUpdate = true;
+  }
+  t.from = { x, y };
 }
 
 // The battle's ground from above for the radar: its hills lit from one side and lighter the higher they are, its water.
@@ -555,9 +601,15 @@ export async function layLandView(renderer, world) {
       lighting.fogRange.value.set(HAZE[0] * (1 - dress.weather.fog), HAZE[1]);
       if (renderer.chase) renderer.chase.overLand = true;
       const eye = renderer.camera.position;
+      let sorts = 2;
       for (const t of [...props.userData.tiles, ...small.userData.tiles, ...(plain?.userData.tiles || []), ...(skyline?.userData.tiles || [])]) {
         const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7,
           on = d < t.far && d >= (t.near ?? -Infinity);
+        // (a few tiles a frame, and only those the eye has gone some way past)
+        if (on && sorts && t.lists && t.at.length > 7 && d < 2400 && (!t.from || Math.hypot(eye.x - t.from.x, eye.y - t.from.y) > 60 + Math.max(0, d) * 0.3)) {
+          nearestFirst(t, eye.x, eye.y);
+          sorts--;
+        }
         for (const o of t.meshes) {
           o.visible = on;
           // (the nearest first, and all of them before the ground they hide: each dot is worked out once, not many times)

@@ -19,7 +19,10 @@ const TURN = 2.399963; // (the golden angle: no two near each other look the sam
 const FULL = 760,
   MORE = 3,
   THICK = 2.3;
-// From how far off the ones added are drawn less and less, and from where on not at all.
+// One of more triangles than this (a whole clump of trees in one model) has only half its leaves far off, and in the water
+// and the shadow map: hundreds of them stand in a wood.
+export const HEAVY = 1400;
+// From how far off those, and the ones added, are drawn less and less, and from where on not at all.
 export const THIN = [800, 2100];
 
 // ---- the wind, and what bends them
@@ -339,11 +342,13 @@ export async function plantOf(meshes, tree) {
   const mid = (under + over) / 2,
     half = Math.max(1, (over - under) / 2);
   // (all of its own first, so a tree far off is drawn without the rest)
-  for (let c = 0; c <= more; c++) {
-    if (c === 1) for (const o of out) o.own = o.idx.length;
-    leaves.forEach((q, j) => leafOf(q, j, c));
-  }
-  function leafOf(q, j, c) {
+  const spare = j => tris > HEAVY && j % 2 > 0;
+  leaves.forEach((q, j) => spare(j) || leafOf(q, j, 0));
+  for (const o of out) o.own = o.idx.length;
+  leaves.forEach((q, j) => spare(j) && leafOf(q, j, 0, true));
+  for (let c = 1; c <= more; c++) leaves.forEach((q, j) => leafOf(q, j, c));
+  // (`goes`: it is not there far off)
+  function leafOf(q, j, c, goes = c > 0) {
     if (c && q.free > Math.max(1.5, wide * 0.12)) return;
     const { p, l } = q,
       o = out[parts.indexOf(p)];
@@ -391,7 +396,7 @@ export async function plantOf(meshes, tree) {
         L = Math.hypot(nx, ny, nz) || 1;
       o.nrm.push(nx / L, ny / L, nz / L);
       const outer = Math.min(1, r / (wide * Math.max(0.35, 1 - 0.6 * Math.max(0, up))));
-      o.leaf.push(Math.min(1, r / q.out), Math.min(1, (0.7 + 0.3 * outer) * (0.88 + 0.12 * up) * (0.84 + 0.32 * phase)), phase + (c ? 2 : 0), 1);
+      o.leaf.push(Math.min(1, r / q.out), Math.min(1, (0.7 + 0.3 * outer) * (0.88 + 0.12 * up) * (0.84 + 0.32 * phase)), phase + (goes ? 2 : 0), 1);
     });
   }
   return out
@@ -405,7 +410,7 @@ export async function plantOf(meshes, tree) {
       geo.setAttribute('leaf', f(o.leaf, 4));
       geo.setIndex(o.pos.length / 3 > 65535 ? new THREE.BufferAttribute(new Uint32Array(o.idx), 1) : new THREE.BufferAttribute(new Uint16Array(o.idx), 1));
       geo.computeBoundingBox();
-      return { geo, material: o.p.material, cut: o.p.cut, gain: o.p.gain, own: o.own ?? o.idx.length };
+      return { geo, material: o.p.material, cut: o.p.cut, gain: o.p.gain, own: o.own };
     });
 }
 
@@ -460,6 +465,9 @@ const FRAG = `
     float sun = mix(max(s, 0.0), max(0.0, (s + 0.4) / 1.4), vLeaf.w), through = pow(max(dot(v, sunDir), 0.0), 5.0) * vLeaf.w * 0.7;
     vec3 c = t.rgb * mix(vec3(1.0), look.w * (0.92 + 0.16 * vOwn.y) * vec3(0.96 + 0.08 * vOwn.x, 1.0, 0.95 + 0.06 * vOwn.x), vLeaf.w);
     c *= emissive * 2.0 + diffuse * (soft * vLeaf.y * (1.0 - 0.45 * (1.0 - vLeaf.w) * exp(-vOwn.z * 0.25)) + sunColor * (0.09 * vLeaf.w + open * (sun * mix(1.0, vLeaf.y, 0.6) + through * vec3(1.0, 1.1, 0.55))));
+    // (under a grey sky leaves are not as green as in the sun's light: they glowed in the rain)
+    float top = max(fogTint.r, max(fogTint.g, fogTint.b)), grey = 1.0 - smoothstep(0.1, 0.35, 1.0 - min(fogTint.r, min(fogTint.g, fogTint.b)) / max(top, 0.01));
+    c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), 0.36 * grey * vLeaf.w);
     vec2 to = vWorld.xy - cameraPosition.xy;
     float side = clamp(dot(to, sunDir.xy) / max(length(to) * length(sunDir.xy), 0.0001), 0.0, 1.0);
     float clear = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;

@@ -75,7 +75,8 @@ class Mirror {
     this.matrix = new THREE.Matrix4();
   }
 
-  draw(renderer, camera, half, skyFar, draw) {
+  // `sheets`: the boxes of the water in sight. Only that part of the picture is drawn which they look into.
+  draw(renderer, camera, half, skyFar, sheets, draw) {
     const { eye, level, target } = this,
       p = eye.projectionMatrix;
     renderer.getDrawingBufferSize(_size);
@@ -113,6 +114,10 @@ class Mirror {
     // (no lower than the water)
     e[10] = _clip.z + 1 + 0.00002;
     e[14] = _clip.w;
+    const part = this.partOf(sheets, w, h);
+    crop(p, part, w, h);
+    crop(sky, part, w, h);
+    target.viewport.set(...part);
     eye.projectionMatrixInverse.copy(p).invert();
     const was = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
@@ -121,6 +126,49 @@ class Mirror {
     draw(eye);
     renderer.setRenderTarget(was);
   }
+
+  // Which dots of the mirror's `w` by `h` the water within `sheets` takes its colours from: [x, y, wide, high].
+  partOf(sheets, w, h) {
+    const e = this.matrix.elements,
+      lo = [1, 1],
+      hi = [0, 0];
+    for (const b of sheets) {
+      // (its four corners as the mirror has them, cut off where they come too near the eye)
+      const at = [
+        [b.min.x, b.min.y],
+        [b.max.x, b.min.y],
+        [b.max.x, b.max.y],
+        [b.min.x, b.max.y]
+      ].map(([x, y]) => [0, 1, 3].map(k => e[k] * x + e[k + 4] * y + e[k + 8] * this.level + e[k + 12]));
+      at.forEach((a, i) => {
+        const q = at[(i + 1) % 4],
+          ends = a[2] > 1 ? [a] : [];
+        if (a[2] > 1 !== q[2] > 1) {
+          const k = (1 - a[2]) / (q[2] - a[2]);
+          ends.push(a.map((v, c) => v + (q[c] - v) * k));
+        }
+        for (const v of ends)
+          for (let c = 0; c < 2; c++) {
+            lo[c] = Math.min(lo[c], v[c] / v[2]);
+            hi[c] = Math.max(hi[c], v[c] / v[2]);
+          }
+      });
+    }
+    // (and a little more, as its waves bend what it shows)
+    const [x0, y0] = [w, h].map((n, c) => Math.max(0, Math.floor((lo[c] - 0.08) * n))),
+      [x1, y1] = [w, h].map((n, c) => Math.min(n, Math.ceil((hi[c] + 0.08) * n)));
+    return [x0, y0, Math.max(4, x1 - x0), Math.max(4, y1 - y0)];
+  }
+}
+
+// Makes projection `p` that of its part [x, y, wide, high] of `w` by `h` dots.
+function crop(p, [x, y, wide, high], w, h) {
+  const e = p.elements,
+    cut = [
+      [w / wide, (w - 2 * x - wide) / wide],
+      [h / high, (h - 2 * y - high) / high]
+    ];
+  for (let k = 0; k < 4; k++) cut.forEach(([much, off], c) => (e[k * 4 + c] = e[k * 4 + c] * much + e[k * 4 + 3] * off));
 }
 
 const _size = new THREE.Vector2(),
@@ -131,8 +179,7 @@ const _size = new THREE.Vector2(),
   _clip = new THREE.Vector4(),
   _q = new THREE.Vector4(),
   _pv = new THREE.Matrix4(),
-  _frustum = new THREE.Frustum(),
-  _box = new THREE.Box3();
+  _frustum = new THREE.Frustum();
 
 // The water sheet cut into pieces, so what is out of sight is neither drawn nor mirrored for.
 const PIECE = 2400;
@@ -219,7 +266,8 @@ export function landWater(sheet, land, units) {
   group.userData.mirror = (renderer, camera, skyFar, draw) => {
     if (camera.matrixWorld.elements[14] <= land.water) return;
     _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    if (!group.children.some(o => _frustum.intersectsBox(_box.copy(o.geometry.boundingBox)))) {
+    const sheets = [...new Set(group.children.map(o => o.geometry.boundingBox))].filter(b => _frustum.intersectsBox(b));
+    if (!sheets.length) {
       turn = 0;
       return;
     }
@@ -228,7 +276,7 @@ export function landWater(sheet, land, units) {
     const e = camera.matrixWorld.elements,
       craft = full ? units().filter(u => u.isFighter && !u.dead && u.obj && u.z < land.water + CRAFT_HIGH && Math.hypot(u.x - e[12], u.y - e[13]) < CRAFT_FAR) : [];
     group.visible = false;
-    mirror.draw(renderer, camera, !full, skyFar, eye => draw(eye, craft));
+    mirror.draw(renderer, camera, !full, skyFar, sheets, eye => draw(eye, craft));
     group.visible = true;
   };
   group.userData.dispose = () => mirror.target.dispose();

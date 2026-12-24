@@ -364,6 +364,8 @@ fn sunlit(wp: vec3f) -> f32 {
   let sun = mix(max(s, 0.0), max(0.0, (s + 0.4) / 1.4), i.vLeaf.w); let through = pow(max(dot(v, P.sunDir), 0.0), 5.0) * i.vLeaf.w * 0.7;
   var c = t.rgb * mix(vec3f(1.0), D.look.w * (0.92 + 0.16 * i.vOwn.y) * vec3f(0.96 + 0.08 * i.vOwn.x, 1.0, 0.95 + 0.06 * i.vOwn.x), i.vLeaf.w);
   c *= D.emissive * 2.0 + D.diffuse * (soft * i.vLeaf.y * (1.0 - 0.45 * (1.0 - i.vLeaf.w) * exp(-i.vOwn.z * 0.25)) + P.sunColor * (0.09 * i.vLeaf.w + open * (sun * mix(1.0, i.vLeaf.y, 0.6) + through * vec3f(1.0, 1.1, 0.55))));
+  let grey = 1.0 - smoothstep(0.1, 0.35, 1.0 - min(P.fogTint.r, min(P.fogTint.g, P.fogTint.b)) / max(max(P.fogTint.r, max(P.fogTint.g, P.fogTint.b)), 0.01));
+  c = mix(c, vec3f(dot(c, vec3f(0.3, 0.59, 0.11))), 0.36 * grey * i.vLeaf.w);
   let clear = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
   let to = i.vWorld.xy - P.cameraPosition.xy; let side = clamp(dot(to, P.sunDir.xy) / max(length(to) * length(P.sunDir.xy), 0.0001), 0.0, 1.0);
   return vec4f(mix(P.fogTint + D.hazeSun * side * side * side, c, clear), 1.0);
