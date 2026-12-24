@@ -420,28 +420,29 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   let at = vec2f(dot(U, vWorld), dot(V, vWorld)); let gx = vec2f(dot(U, dPx), dot(V, dPx)); let gy = vec2f(dot(U, dPy), dot(V, dPy));
   let pic = i32(G.planeU[i].w + 0.5); let bum = i32(G.planeV[i].w + 0.5);
   let own = G.matDiffuse[i].w > 0.5; let broken = own && G.detail > 0.5;
-  let big = select(0.0, smoothstep(500.0, 1500.0, far) * smoothstep(0.3, 0.6, thick), broken);
-  var k = select(0.0, smoothstep(0.38, 0.62, fract(part)), broken);
+  let big = select(0.0, smoothstep(0.0, 0.14, thick - mix(1.1, 0.42, smoothstep(300.0, 1600.0, far))), broken);
+  var k = select(0.0, smoothstep(0.42, 0.58, fract(part)), broken);
   var o = select(vec2f(0.0), floor(part) * NEXT, broken);
   if (k >= 1.0) { o += NEXT; }
-  var t = vec4f(0.0); var b = vec3f(0.0);
-  if (big < 1.0) { t = textureSampleGrad(mapT, mapS, at + o, pic, gx, gy); b = textureSampleGrad(bumpT, bumpS, at + o, bum, gx, gy).xyz; }
+  var t = vec4f(0.0); var b = vec3f(0.5, 0.5, 1.0);
+  let relief = 1.0 - smoothstep(2500.0, 4000.0, far);
+  if (big < 1.0) { t = textureSampleGrad(mapT, mapS, at + o, pic, gx, gy); if (relief > 0.0) { b = textureSampleGrad(bumpT, bumpS, at + o, bum, gx, gy).xyz; } }
   if (big < 1.0 && k > 0.0 && k < 1.0) {
     let q = textureSampleGrad(mapT, mapS, at + o + NEXT, pic, gx, gy);
     k = clamp((k - 0.5) * 1.6 + 0.5 + dot(q.rgb - t.rgb, vec3f(1.2)) * 4.0 * k * (1.0 - k), 0.0, 1.0);
-    t = mix(t, q, k); b = mix(b, textureSampleGrad(bumpT, bumpS, at + o + NEXT, bum, gx, gy).xyz, k);
+    t = mix(t, q, k); if (relief > 0.0) { b = mix(b, textureSampleGrad(bumpT, bumpS, at + o + NEXT, bum, gx, gy).xyz, k); }
   }
   if (big > 0.0) {
     let l = TURN * at + 0.21; let lx = TURN * gx; let ly = TURN * gy;
-    t = mix(t, textureSampleGrad(mapT, mapS, l, pic, lx, ly), big); b = mix(b, mix(vec3f(0.5, 0.5, 1.0), textureSampleGrad(bumpT, bumpS, l, bum, lx, ly).xyz, 0.75), big);
+    t = mix(t, textureSampleGrad(mapT, mapS, l, pic, lx, ly), big); if (relief > 0.0) { b = mix(b, mix(vec3f(0.5, 0.5, 1.0), textureSampleGrad(bumpT, bumpS, l, bum, lx, ly).xyz, 0.75), big); }
   }
-  b = b * 2.0 - 1.0;
+  b = mix(vec3f(0.0, 0.0, 1.0), b * 2.0 - 1.0, relief);
   if (own) { t = vec4f(t.rgb * (1.0 + slow * vec3f(0.15, 0.13, 0.08)), t.a); }
   let kind = clamp(i32(G.matSpecular[i].w), 0, 3);
   let r = 1.0 / (length(U) * WIDE[kind]); let dots = min(dot(gx, gx), dot(gy, gy)) * r * r * 262144.0;
   if (G.detail > 0.5 && dots < 32.0) {
     var f = (fineOf(kind, at * r, gx * r, gy * r) * 2.0 - 1.0) * (1.0 - smoothstep(4.0, 32.0, dots));
-    if (dots < 1.6) { f += (fineOf(kind, at.yx * r * 4.3, gx.yx * r * 4.3, gy.yx * r * 4.3).grba * 2.0 - 1.0) * 0.8 * (1.0 - smoothstep(0.1, 1.6, dots)); }
+    if (dots < 1.2) { f += (fineOf(kind, at.yx * r * 4.3, gx.yx * r * 4.3, gy.yx * r * 4.3).grba * 2.0 - 1.0) * 0.8 * (1.0 - smoothstep(0.1, 1.2, dots)); }
     f *= fract(G.matSpecular[i].w) * (0.3 + 0.7 * thick);
     t = vec4f(t.rgb * (1.0 + f.b * 0.5), t.a); b = vec3f(b.xy + f.rg * 0.6, b.z);
   }
@@ -458,16 +459,16 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   if (Ly.y == Ly.x) { w.x += w.y; w.y = 0.0; }
   if (Ly.z == Ly.x) { w.x += w.z; w.z = 0.0; } else if (Ly.z == Ly.y) { w.y += w.z; w.z = 0.0; }
   if (Ly.w == Ly.x) { w.x += w.w; w.w = 0.0; } else if (Ly.w == Ly.y) { w.y += w.w; w.w = 0.0; } else if (Ly.w == Ly.z) { w.z += w.w; w.w = 0.0; }
-  w = max(w - 0.05, vec4f(0.0)); w /= w.x + w.y + w.z + w.w;
+  w = max(w - 0.08, vec4f(0.0)); w /= w.x + w.y + w.z + w.w;
   let side = smoothstep(0.42, 0.58, abs(n.x) / max(abs(n.x) + abs(n.y), 0.0001));
   let last = select(select(select(3, 6, w.y > 0.0), 9, w.z > 0.0), 12, w.w > 0.0);
   for (var q = 0; q < last; q++) {
     let c = q / 3; let way = q - c * 3; var share = w[c];
-    if (share <= 0.0) { continue; }
+    if (share <= 0.0) { q += 2 - way; continue; }
     let i = clamp(i32(Ly[c] + 0.5), 0, ${GROUND_SLOTS - 1});
     var U = G.planeU[i].xyz; var V = G.planeV[i].xyz;
     let size = length(U); let top = smoothstep(0.5, 0.64, abs(dot(n, cross(U, V))) / (size * size));
-    if (way == 0) { share *= top; }
+    if (way == 0) { share *= top; if (top >= 1.0) { q += 2; } }
     else { share *= (1.0 - top) * select(1.0 - side, side, way == 1); U = select(vec3f(size, 0.0, 0.0), vec3f(0.0, size, 0.0), way == 1); V = vec3f(0.0, 0.0, -size); }
     if (share > 0.0) { lay(i, U, V, share); }
   }

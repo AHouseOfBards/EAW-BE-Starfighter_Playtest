@@ -169,27 +169,29 @@ const FRAG = `
     vec2 at = vec2(dot(U, vWorld), dot(V, vWorld)), gx = vec2(dot(U, dPx), dot(V, dPx)), gy = vec2(dot(U, dPy), dot(V, dPy));
     float pic = planeU[i].w, bum = planeV[i].w;
     vec4 t; vec3 b;
+    // (relief is flat in the mean this far off: not looked up)
+    float relief = 1.0 - smoothstep(2500.0, 4000.0, far);
     bool broken = matDiffuse[i].w > 0.5;
     // (far off, in patches, the picture larger and a little turned: whole hillsides showed it in rows)
-    float big = broken && detail > 0.5 ? smoothstep(500.0, 1500.0, far) * smoothstep(0.3, 0.6, vShade.z) : 0.0;
+    float big = broken && detail > 0.5 ? smoothstep(0.0, 0.14, vShade.z - mix(1.1, 0.42, smoothstep(300.0, 1600.0, far))) : 0.0;
     // (another part of the picture from here on)
-    float part = vShade.y, k = broken && detail > 0.5 ? smoothstep(0.38, 0.62, fract(part)) : 0.0;
+    float part = vShade.y, k = broken && detail > 0.5 ? smoothstep(0.42, 0.58, fract(part)) : 0.0;
     vec2 o = broken && detail > 0.5 ? floor(part) * vec2(0.387, 0.619) : vec2(0.0);
     if (big >= 1.0) { t = vec4(0.0); b = vec3(0.0); }
     else if (k < 1.0) {
-      t = textureGrad(map, vec3(at + o, pic), gx, gy); b = textureGrad(bump, vec3(at + o, bum), gx, gy).xyz;
+      t = textureGrad(map, vec3(at + o, pic), gx, gy); b = relief > 0.0 ? textureGrad(bump, vec3(at + o, bum), gx, gy).xyz : vec3(0.5, 0.5, 1.0);
       if (k > 0.0) {
         vec4 q = textureGrad(map, vec3(at + o + vec2(0.387, 0.619), pic), gx, gy);
         // (the lighter of the two first, so stones and tufts stay whole)
         k = clamp((k - 0.5) * 1.6 + 0.5 + dot(q.rgb - t.rgb, vec3(1.2)) * 4.0 * k * (1.0 - k), 0.0, 1.0);
-        t = mix(t, q, k); b = mix(b, textureGrad(bump, vec3(at + o + vec2(0.387, 0.619), bum), gx, gy).xyz, k);
+        t = mix(t, q, k); if (relief > 0.0) b = mix(b, textureGrad(bump, vec3(at + o + vec2(0.387, 0.619), bum), gx, gy).xyz, k);
       }
-    } else { o += vec2(0.387, 0.619); t = textureGrad(map, vec3(at + o, pic), gx, gy); b = textureGrad(bump, vec3(at + o, bum), gx, gy).xyz; }
+    } else { o += vec2(0.387, 0.619); t = textureGrad(map, vec3(at + o, pic), gx, gy); b = relief > 0.0 ? textureGrad(bump, vec3(at + o, bum), gx, gy).xyz : vec3(0.5, 0.5, 1.0); }
     if (big > 0.0) {
       vec2 l = TURN * at + 0.21, lx = TURN * gx, ly = TURN * gy;
-      t = mix(t, textureGrad(map, vec3(l, pic), lx, ly), big); b = mix(b, mix(vec3(0.5, 0.5, 1.0), textureGrad(bump, vec3(l, bum), lx, ly).xyz, 0.75), big);
+      t = mix(t, textureGrad(map, vec3(l, pic), lx, ly), big); b = mix(b, relief > 0.0 ? mix(vec3(0.5, 0.5, 1.0), textureGrad(bump, vec3(l, bum), lx, ly).xyz, 0.75) : vec3(0.5, 0.5, 1.0), big);
     }
-    b = b * 2.0 - 1.0;
+    b = mix(vec3(0.0, 0.0, 1.0), b * 2.0 - 1.0, relief);
     // (and a slow change of light and colour over the land)
     if (broken) t.rgb *= 1.0 + vShade.w * vec3(0.15, 0.13, 0.08);
     int kind = int(matSpecular[i].w);
@@ -197,7 +199,7 @@ const FRAG = `
     if (detail > 0.5 && dots < 32.0) {
       vec4 f = (fineOf(kind, at * r, gx * r, gy * r) * 2.0 - 1.0) * (1.0 - smoothstep(4.0, 32.0, dots));
       // (and finer again for ground right under the craft)
-      if (dots < 1.6) f += (fineOf(kind, at.yx * r * 4.3, gx.yx * r * 4.3, gy.yx * r * 4.3).grba * 2.0 - 1.0) * 0.8 * (1.0 - smoothstep(0.1, 1.6, dots));
+      if (dots < 1.2) f += (fineOf(kind, at.yx * r * 4.3, gx.yx * r * 4.3, gy.yx * r * 4.3).grba * 2.0 - 1.0) * 0.8 * (1.0 - smoothstep(0.1, 1.2, dots));
       f *= fract(matSpecular[i].w) * (0.3 + 0.7 * vShade.z);
       t.rgb *= 1.0 + f.b * 0.5; b.xy += f.rg * 0.6;
     }
@@ -212,19 +214,19 @@ const FRAG = `
     if (vLayers.y == vLayers.x) { w.x += w.y; w.y = 0.0; }
     if (vLayers.z == vLayers.x) { w.x += w.z; w.z = 0.0; } else if (vLayers.z == vLayers.y) { w.y += w.z; w.z = 0.0; }
     if (vLayers.w == vLayers.x) { w.x += w.w; w.w = 0.0; } else if (vLayers.w == vLayers.y) { w.y += w.w; w.w = 0.0; } else if (vLayers.w == vLayers.z) { w.z += w.w; w.w = 0.0; }
-    w = max(w - 0.05, 0.0); w /= w.x + w.y + w.z + w.w;
+    w = max(w - 0.08, 0.0); w /= w.x + w.y + w.z + w.w;
     float side = smoothstep(0.42, 0.58, abs(n.x) / max(abs(n.x) + abs(n.y), 0.0001));
     // (each layer from the way its picture was laid, and on slopes from two sides. One loop for all of it: written out, it
     // took seconds to compile, and the ground was not there when a battle began)
     int last = (w.w > 0.0 ? 12 : w.z > 0.0 ? 9 : w.y > 0.0 ? 6 : 3);
     for (int q = 0; q < last; q++) {
       int c = q / 3, way = q - c * 3; float share = w[c];
-      if (share <= 0.0) continue;
+      if (share <= 0.0) { q += 2 - way; continue; }
       int i = int(vLayers[c] + 0.5);
       vec3 U = planeU[i].xyz, V = planeV[i].xyz;
       // how near the ground faces the way the picture was laid from: the less, the longer it is drawn out
       float size = length(U), top = smoothstep(0.5, 0.64, abs(dot(n, cross(U, V))) / (size * size));
-      if (way == 0) share *= top;
+      if (way == 0) { share *= top; if (top >= 1.0) q += 2; }
       else { share *= (1.0 - top) * (way == 1 ? side : 1.0 - side); U = way == 1 ? vec3(0.0, size, 0.0) : vec3(size, 0.0, 0.0); V = vec3(0.0, 0.0, -size); }
       if (share > 0.0) lay(i, U, V, share);
     }
