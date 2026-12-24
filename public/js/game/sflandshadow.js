@@ -202,7 +202,7 @@ export class SunShadows {
     }
     for (const t of tiles) {
       if (t.tall < LOW) continue;
-      for (const o of t.meshes) {
+      for (const o of t.shade || t.meshes) {
         const m = o.material;
         // (grass would lay thin dark streaks across the ground it stands in)
         if (o.userData.tuft) continue;

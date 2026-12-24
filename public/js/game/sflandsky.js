@@ -41,16 +41,16 @@ const FRAG = `
     if (look.x < 1.5) col += warm * power * (warmth * 0.1 + pow(toSun, 60.0) * 0.22 + smoothstep(0.99965, 0.99985, toSun) * 1.2);
     if (look.x < 0.5) {
       vec2 p = d.xy / (z + 0.09);
-      float s = dense(p), t = dense(p + sunDir.xy / max(length(sunDir.xy), 0.01) * 0.22), thick = smoothstep(0.55, 1.0, s);
+      float s = dense(p), t = dense(p + sunDir.xy / max(length(sunDir.xy), 0.01) * 0.22), thick = smoothstep(0.6, 1.1, s);
       float lit = clamp(0.85 + (s - t) * 2.2 - thick * 0.5, 0.0, 1.0);
       vec3 cloud = bright * mix(vec3(0.66, 0.7, 0.77), vec3(1.0), lit) + warm * warmth * 0.14 * (1.0 - thick) * power;
-      col = mix(col, cloud, smoothstep(0.47, 0.68, s) * smoothstep(0.01, 0.14, z) * 0.95);
+      col = mix(col, cloud, smoothstep(0.42, 0.86, s) * smoothstep(0.02, 0.36, z) * 0.8);
     } else if (look.x < 1.5) {
       vec4 c = texture2D(cover, vUv * look.z);
       col += c.rgb * c.a * look.w;
     }
     float side = clamp(dot(d.xy, sunDir.xy) / max(length(d.xy) * length(sunDir.xy), 0.0001), 0.0, 1.0);
-    col = mix(col, fogTint + hazeSun * side * side * side, exp(-z * 10.0) * (1.0 - smoothstep(0.25, 0.5, z)));
+    col = mix(col, fogTint + hazeSun * side * side * side, exp(-z * 7.0) * (1.0 - smoothstep(0.25, 0.5, z)));
     // (nothing burns out; and a grain too fine to see, where the colours change so slowly that they showed in steps)
     col = mix(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), step(0.8, col));
     col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
@@ -216,6 +216,11 @@ function hazeOf(rim, root, made) {
   if (made && Math.hypot(x, y) > 0.03) root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.atan2(sun.y, sun.x) - Math.atan2(y, x)));
   root.updateMatrixWorld(true);
   own.lerp(c, share);
+  // (what is far off is paler than the sky over it, and bluer)
+  if (made) {
+    const l = lum(own.r, own.g, own.b);
+    own.lerp(new THREE.Color(l * 0.98, l, l * 1.06), 0.35);
+  }
   if (!made) return;
   const hot = rim.sort((a, b) => b.r - b.b - a.r + a.b).slice(0, Math.max(1, rim.length >> 3)),
     S = lighting.sunColor.value,

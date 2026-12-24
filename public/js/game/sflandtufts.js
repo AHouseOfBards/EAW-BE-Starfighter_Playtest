@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { loadTextureCanvas } from '../dds.js';
 import { lighting } from '../model.js';
+import { SWAY, SWAY_GLSL } from './sflandplant.js';
 
 // How much one way a plant's cards may face before they are turned (a share: 1 is all the same way).
 const ONE_WAY = 0.5,
@@ -146,17 +147,21 @@ export function cardsOf(geo) {
 
 // (gpu/programs-sf.js has its twin for WebGPU: change both together)
 const VERT = `
-  attribute vec3 leaf; attribute vec4 ground;
+  attribute vec3 leaf; attribute vec4 ground; attribute float seen;
+  ${SWAY_GLSL}
   varying vec2 vUv; varying vec3 vWorld; varying float vUp; varying vec4 vGround;
   void main() {
     vec3 at = (instanceMatrix * vec4(position, 1.0)).xyz, to = cameraPosition - at;
-    float size = length(instanceMatrix[0].xyz), steep = clamp(to.z / max(length(to), 0.01), 0.0, 1.0);
+    // (far off it is let down into the ground, and gone before its tile is)
+    float k = seen > 0.0 ? 1.0 - smoothstep(0.82 * seen, seen, distance(cameraPosition.xy, at.xy)) : 1.0;
+    float size = length(instanceMatrix[0].xyz) * k, steep = clamp(to.z / max(length(to), 0.01), 0.0, 1.0);
     vec2 d = to.xy / max(length(to.xy), 0.01);
     float c = cos(leaf.z), s = sin(leaf.z);
     d = vec2(d.x * c - d.y * s, d.x * s + d.y * c);
     // (seen from above it leans away, so there is still a tuft to see)
     vec3 up = normalize(vec3(-d * steep * 1.2, 1.0 - 0.4 * steep));
     vWorld = at + (vec3(-d.y, d.x, 0.0) * leaf.x + up * leaf.y) * size;
+    vWorld += swayed(at.xy, leaf.y * size, leaf.z * 0.7 + at.x * 0.37, 4.0, 1.0);
     vUp = clamp(leaf.y / 10.0, 0.0, 1.0); vUv = uv; vGround = ground;
     gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
   }`;
@@ -175,7 +180,7 @@ const FRAG = `
   void main() {
     vec4 t = texture2D(map, vUv);
     float a = t.a * smoothstep(0.0, 0.25, vUp);
-    if (a < 0.2) discard;
+    if (a < 0.35) discard;
     float far = distance(cameraPosition, vWorld);
     // (no brighter on snow, 0.9 and up: flowers there glowed)
     vec3 own = t.rgb * bright * min(dot(vGround.rgb, vec3(0.299, 0.587, 0.114)), 0.62);
@@ -183,7 +188,7 @@ const FRAG = `
     float open = sunlit(vWorld) * 2.0 - 1.0;
     c *= ((ambient + fillColor * max(fillDir.z, 0.0)) * mix(0.8, 1.0, open) + sunColor * max(sunDir.z, 0.0) * open) * vGround.a;
     float haze = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
-    gl_FragColor = vec4(mix(fogTint, c, haze), a);
+    gl_FragColor = vec4(mix(fogTint, c, haze), 1.0);
   }`;
 
 // The mean colour of a picture (0 to 1 each) where it can be seen, or null.
@@ -300,11 +305,11 @@ export async function grassOf(name, map) {
     fragmentShader: FRAG,
     uniforms: {
       map,
+      ...SWAY,
       bright: { value: 1 / Math.max(0.05, c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114) },
       ...{ sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, shadowTexel }
     },
-    side: THREE.DoubleSide,
-    transparent: true,
-    depthWrite: true
+    // (cut out, not blended: drawn over each other from the back they cost more than all the ground)
+    side: THREE.DoubleSide
   });
 }

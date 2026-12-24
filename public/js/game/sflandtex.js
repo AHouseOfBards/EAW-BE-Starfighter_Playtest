@@ -232,6 +232,9 @@ const FRAG = `
       else { share *= (1.0 - top) * (way == 1 ? turned : 1.0 - turned); U = way == 1 ? vec3(0.0, size, 0.0) : vec3(size, 0.0, 0.0); V = vec3(0.0, 0.0, -size); }
       if (share > 0.0) lay(i, U, V, share);
     }
+    // (some pictures are one loud colour, which filled the screen from this near)
+    float loud = max(tint.r, max(tint.g, tint.b)), much = (loud - min(tint.r, min(tint.g, tint.b))) / max(loud, 0.001);
+    if (much > 0.45) tint = mix(vec3(dot(tint, vec3(0.3, 0.59, 0.11))), tint, (0.45 + (much - 0.45) * 0.45) / much);
     // (light from above and back up from below, as models have it: sflandlight.js. A shadow keeps most of that, and only the sun out)
     float up = dot(n, fillDir), open = sunlit(vWorld) * 2.0 - 1.0;
     vec3 soft = (ambient + fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open) * texture(foot, vWorld.xy * footAt.x + footAt.y).r;

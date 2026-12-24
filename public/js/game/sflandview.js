@@ -16,7 +16,9 @@ import { LandFight } from './sflandfight.js';
 import { landWater } from './sflandwater.js';
 import { GRASS_CUT, bloomsOf, cardsOf, grassOf, groundUnder, snowOf, tuftsOf } from './sflandtufts.js';
 import { PLANT } from './sflandthings.js';
+import { undergrowth } from './sflandunder.js';
 import { landGround } from './sflandtex.js';
+import { Sway, THIN, plantOf } from './sflandplant.js';
 import { landSky } from './sflandsky.js';
 import { footShade, hollows, skyLight } from './sflandlight.js';
 import { Leaves } from './sflandleaf.js';
@@ -24,7 +26,7 @@ import { Leaves } from './sflandleaf.js';
 const DEG = Math.PI / 180;
 const CHUNK = 32; // (grid cells to a side of one piece of the ground)
 // How far off the ground starts to fade into the haze, and is all haze (units).
-const HAZE = [2500, 19000];
+const HAZE = [1100, 17000];
 // Props are drawn out to a distance by how tall they are.
 const SEEN = [
   [12, 2200],
@@ -200,23 +202,6 @@ function light(env) {
   lighting.fogRange.value.set(...HAZE);
 }
 
-// A tree's leaves are cut out of their picture where it is half clear. From this far off (units) what is left of that is a
-// mean of leaf and gaps, and few of its dots would pass: trees came apart into flickering dashes. There less is cut.
-const THIN = [2500, 0.08];
-const thinned = new WeakMap();
-function farLeaves(material) {
-  const cut = material.uniforms?.alphaRef;
-  if (!(cut?.value > THIN[1])) return null;
-  if (!thinned.has(material)) {
-    const far = material.clone();
-    // (lit as the near ones are, always)
-    far.uniforms = { ...material.uniforms, alphaRef: { value: THIN[1] } };
-    far.userData = material.userData;
-    thinned.set(material, far);
-  }
-  return thinned.get(material);
-}
-
 // The triangles of geometry `g` that are left when all its corners in one of `n` steps along each side of its box are one
 // corner: a building's shape, with a fraction of its triangles, for far off.
 function simpler(g, n = [4, 4, 9]) {
@@ -242,14 +227,25 @@ function simpler(g, n = [4, 4, 9]) {
   return new THREE.BufferAttribute(new Uint16Array(out), 1);
 }
 
+// The parts of model `inst` that are drawn.
+function partsOf(inst) {
+  const out = [];
+  inst.root.traverse(o => {
+    if (o.isMesh && !Array.isArray(o.material) && o.visible !== false && !/COLLISION|SHADOW|STEALTH/i.test(o.name || o.parent?.name || '')) out.push(o);
+  });
+  return out;
+}
+
 // All that stands on the ground (sflandthings.js), or `things` of it. Each kind's pieces in one tile of the map, `TILE`
-// wide, are drawn as one, as far as `reach` or else by how tall they are.
-async function propsOf(land, leaves, under, things = land.things.list, TILE = 1600, reach = 0) {
+// wide, are drawn as one, as far as `reach` or else by how tall they are. `more`: they are what sflandunder.js added, stones
+// too, and throw no shadow.
+async function propsOf(land, leaves, under, things = land.things.list, TILE = 1600, reach = 0, more = false) {
   const plain = reach > 0;
   const group = new THREE.Group(),
     tiles = new Map(),
     m = new THREE.Matrix4(),
     models = new Map(),
+    kinds = new Map(),
     tufts = new Map(),
     snow = snowOf(land),
     // (whether a model is nothing but grass cards, with a flower's picture)
@@ -264,17 +260,19 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
     if (!models.has(o.file)) models.set(o.file, await loadModel(o.file).catch(() => null));
     const inst = models.get(o.file);
     if (!inst) continue;
+    if (!kinds.has(o.file)) kinds.set(o.file, { plant: more || PLANT.test(o.type.name + o.file), stone: more && !PLANT.test(o.type.name + o.file), tree: /(?<!s)tree|palm|maple|(?<!s)pine|canopy|bamboo/i.test(o.type.name + o.file) });
     // (nothing flowers in the snow; none of these is solid)
     if (snow(o.x, o.y) && (await flowers(inst))) continue;
     const key = `${o.file}|${Math.floor(o.x / TILE)}|${Math.floor(o.y / TILE)}`;
     let t = tiles.get(key);
-    if (!t) tiles.set(key, (t = { inst, tower: isTower(o.type), plant: PLANT.test(o.type.name + o.file), tree: /(?<!s)tree|palm|maple|(?<!s)pine|canopy/i.test(o.type.name + o.file), wide: TILE, at: [], x: (Math.floor(o.x / TILE) + 0.5) * TILE, y: (Math.floor(o.y / TILE) + 0.5) * TILE, tall: 0, scale: 0 }));
+    if (!t) tiles.set(key, (t = { inst, file: o.file, tower: isTower(o.type), ...kinds.get(o.file), wide: TILE, at: [], x: (Math.floor(o.x / TILE) + 0.5) * TILE, y: (Math.floor(o.y / TILE) + 0.5) * TILE, tall: 0, scale: 0 }));
     t.scale = Math.max(t.scale, o.scale);
     t.at.push(new THREE.Matrix4().fromArray(o.m));
   }
   // the grass and bushes in them, as they are for eyes that go past (sflandtufts.js)
+  const plants = new Map();
   if (!plain)
-    for (const inst of models.values()) {
+    for (const [file, inst] of models) {
       const meshes = [];
       inst?.root.traverse(o => o.isMesh && !Array.isArray(o.material) && o.material.transparent && !o.material.userData.additive && meshes.push(o));
       for (const o of meshes) {
@@ -285,6 +283,11 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
           geo = picture && name && cardsOf(o.geometry);
         tufts.set(o.geometry, geo ? { geo, material: await grassOf(name, leaves.picture(picture, GRASS_CUT)) } : { geo: tuftsOf(o.geometry), material: leaves.of(o.material) });
       }
+      const kind = kinds.get(file);
+      if (!inst || !kind.plant || meshes.some(o => tufts.get(o.geometry)?.geo?.attributes.leaf)) continue;
+      inst.root.updateMatrixWorld(true);
+      const parts = partsOf(inst).filter(o => o.material.uniforms?.map?.value?.isTexture && !o.material.userData.additive);
+      if (parts.length && parts.length === partsOf(inst).length) plants.set(file, await plantOf(parts, kind.tree));
     }
   let count = 0,
     tris = 0;
@@ -292,8 +295,36 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
   for (const t of tiles.values()) {
     t.inst.root.updateMatrixWorld(true);
     t.meshes = [];
-    t.inst.root.traverse(o => {
-      if (!o.isMesh || Array.isArray(o.material) || o.visible === false || /COLLISION|SHADOW|STEALTH/i.test(o.name || o.parent?.name || '')) return;
+    // (a plant as it is seen, and its model's own for its shadow)
+    const plant = plants.get(t.file);
+    // (each is gone, sunk into the ground, before its tile is: some sooner than others)
+    const seen = new THREE.InstancedBufferAttribute(new Float32Array(t.at.length), 1);
+    if (plant) {
+      t.shade = [];
+      const own = new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => [0.5 + 0.5 * noise(w.elements[12] * 0.31, w.elements[13] * 0.31), 0.5 + 0.5 * noise(w.elements[13] * 0.27 + 9, w.elements[12] * 0.27)])), 2);
+      for (const { geo, material, cut, gain, own: first } of plant) {
+        const g = new THREE.BufferGeometry();
+        for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
+        g.setIndex(geo.index);
+        g.setAttribute('own', own);
+        g.setAttribute('seen', seen);
+        // (as far as the wind may move it)
+        g.boundingBox = geo.boundingBox.clone().expandByScalar(4);
+        const im = new THREE.InstancedMesh(g, leaves.look(material, cut, gain, t.stone ? null : t.tree), t.at.length);
+        t.at.forEach((w, i) => im.setMatrixAt(i, w));
+        im.computeBoundingSphere();
+        im.matrixAutoUpdate = false;
+        im.visible = false;
+        im.userData.plant = true;
+        im.userData.first = first;
+        t.tall = Math.max(t.tall, (geo.boundingBox.max.z - geo.boundingBox.min.z) * t.scale);
+        group.add(im);
+        t.meshes.push(im);
+        count++;
+        tris += (g.index.count / 3) * t.at.length;
+      }
+    }
+    for (const o of plant && more ? [] : partsOf(t.inst)) {
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
       const tuft = tufts.get(o.geometry)?.geo,
         from = tuft || o.geometry,
@@ -301,10 +332,11 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
       // (the model materials read a tint for each piece: none)
       for (const k in from.attributes) g.setAttribute(k, from.attributes[k]);
       g.setIndex(plain ? simpler(from) : from.index);
-      if (!g.index?.count && plain) return;
+      if (!g.index?.count && plain) continue;
       if (!plain && !tuft) for (const p of o.geometry.groups) g.addGroup(p.start, p.count, p.materialIndex);
       g.boundingBox = from.boundingBox;
       g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(t.at.length * 4), 4));
+      if (tuft?.attributes.leaf) g.setAttribute('seen', seen);
       if (tuft?.attributes.leaf) g.setAttribute('ground', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => under(w.elements[12], w.elements[13]))), 4));
       const own = t.plant ? leaves.of(o.material) : o.material,
         im = new THREE.InstancedMesh(g, tuft ? tufts.get(o.geometry).material : own, t.at.length);
@@ -314,14 +346,17 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
       im.matrixAutoUpdate = false;
       im.visible = false;
       im.userData.tuft = !!tuft;
-      const far = tuft || !t.tree ? null : farLeaves(own);
-      if (far) im.userData.leaves = [own, far];
+      if (plant) {
+        t.shade.push(im);
+        continue;
+      }
       group.add(im);
       t.meshes.push(im);
       count++;
       tris += ((g.index?.count || o.geometry.attributes.position.count) / 3) * t.at.length;
-    });
+    }
     t.far = reach || SEEN.find(([tall]) => t.tall < tall)[1];
+    t.at.forEach((w, i) => (seen.array[i] = t.far * (0.7 + 0.3 * Math.abs((w.elements[12] * 0.7549 + w.elements[13] * 0.5698) % 1))));
     list.push(t);
   }
   group.userData.tiles = list;
@@ -384,6 +419,9 @@ export async function layLandView(renderer, world) {
   await dress.ready();
   const props = await propsOf(land, leaves, under);
   root.add(props);
+  const small = await propsOf(land, leaves, under, undergrowth(land, [0.3, 0.6][gfx.shader | 0] ?? 1), 1600, 0, true);
+  root.add(small);
+  const sway = new Sway(land);
   // (a city's towers, thousands of them, are plainer from a way off)
   const plain = land.city ? await propsOf(land, leaves, under, land.things.list.filter(o => isTower(o.type)), 1600, 12000) : null;
   if (plain) {
@@ -422,6 +460,12 @@ export async function layLandView(renderer, world) {
     return true;
   };
   kickHits(renderer);
+  // (a blast or a shot bends what grows about it)
+  const { burst } = kick;
+  kick.burst = function (x, y, size, strength = 1) {
+    sway.at(x, y, Math.min(1, 0.25 + size / 45) * Math.min(1, strength), 20 + size * 1.8);
+    return burst.call(this, x, y, size, strength);
+  };
   // the ground battle about the base, only to be seen (`?nofight` leaves it out)
   const fight = globalThis.location && new URLSearchParams(location.search).has('nofight') ? null : new LandFight(renderer, world, land, root, kick);
   if (fight) {
@@ -462,6 +506,7 @@ export async function layLandView(renderer, world) {
     fight,
     dress,
     counts: props.userData.counts,
+    small,
     frame(dt, r) {
       for (const f of ticks) f(dt);
       water?.userData.tick?.(dt);
@@ -471,17 +516,19 @@ export async function layLandView(renderer, world) {
         k = world.winner ? 0 : arrivalBlack(lead, world.time);
       black.style.display = k > 0 ? '' : 'none';
       black.style.opacity = k;
+      sway.frame(world, dt, renderer.camera.position);
       dress.frame(dt, r);
       fight?.frame(dt);
       lighting.fogRange.value.set(HAZE[0] * (1 - dress.weather.fog), HAZE[1]);
       if (renderer.chase) renderer.chase.overLand = true;
       const eye = renderer.camera.position;
-      for (const t of [...props.userData.tiles, ...(plain?.userData.tiles || []), ...(skyline?.userData.tiles || [])]) {
+      for (const t of [...props.userData.tiles, ...small.userData.tiles, ...(plain?.userData.tiles || []), ...(skyline?.userData.tiles || [])]) {
         const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7,
           on = d < t.far && d >= (t.near ?? -Infinity);
         for (const o of t.meshes) {
           o.visible = on;
-          if (o.userData.leaves) o.material = o.userData.leaves[d > THIN[0] ? 1 : 0];
+          // (what was added to a plant is not seen from there on: sflandplant.js)
+          if (on && o.userData.first) o.geometry.setDrawRange(0, d > THIN[1] ? o.userData.first : Infinity);
         }
       }
       // (what the water mirrors: the sky, the ground and its props, and craft low over it)
@@ -496,12 +543,19 @@ export async function layLandView(renderer, world) {
         eyeOf.updateMatrixWorld();
         r.clearDepth();
         for (const m of ground.children) m.material = look.plain;
+        // (nor what was added to its plants: hardly seen in ripples, and half the picture's cost)
+        const plants = [...props.userData.tiles, ...(skyline?.userData.tiles || [])].flatMap(t => t.meshes.filter(o => o.visible && o.userData.first)),
+          full = plants.map(o => o.geometry.drawRange.count);
+        for (const o of plants) o.geometry.setDrawRange(0, o.userData.first);
+        small.visible = false;
         renderer.scene.children = [root, ...craft.map(u => u.obj).filter(o => o.parent === renderer.scene)];
         try {
           r.render(renderer.scene, eyeOf);
         } finally {
           renderer.scene.children = all;
           for (const m of ground.children) m.material = material;
+          plants.forEach((o, i) => o.geometry.setDrawRange(0, full[i]));
+          small.visible = true;
         }
       });
     }

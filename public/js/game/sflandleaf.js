@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { loadDDS } from '../dds.js';
 import { gfx } from '../gfx.js';
 import { forWork, work } from './sflandtex.js';
+import { plantLook } from './sflandplant.js';
 
 // The largest a plant's picture is made, and the largest a file may be to be made anew.
 const LEAF = { most: 1024, widest: 2048 };
@@ -14,6 +15,7 @@ export class Leaves {
   constructor() {
     this.pictures = new Map();
     this.materials = new Map();
+    this.looks = new Map();
     this.made = [];
     this.jobs = [];
   }
@@ -73,6 +75,13 @@ export class Leaves {
     return m;
   }
 
+  // What a part of a plant (sflandplant.js plantOf) is drawn with, its model's own material being `material`.
+  look(material, cut, gain, tree) {
+    const key = material.uuid + tree;
+    if (!this.looks.has(key)) this.looks.set(key, plantLook(material, this.picture(material.uniforms.map.value, cut), cut, gain, tree));
+    return this.looks.get(key);
+  }
+
   // Once every picture is made.
   async ready() {
     await Promise.all(this.jobs);
@@ -80,6 +89,7 @@ export class Leaves {
 
   free() {
     for (const t of this.made) t.dispose();
+    for (const m of this.looks.values()) m.dispose();
     for (const [from, m] of this.materials) if (m !== from) m.dispose();
   }
 }
