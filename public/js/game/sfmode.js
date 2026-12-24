@@ -9,7 +9,7 @@ import { db } from '../gamedata.js';
 import { simRandom } from './simrandom.js';
 import { displayName, seconds } from './sfnotices.js';
 import { HYPER, LOGIC_FPS } from './sim.js';
-import { gunsVsFighter, shipHitLimit, strayCapVsFighter } from './sfshipguns.js';
+import { craftShotAtShip, gunsVsFighter, shipHitLimit, strayCapVsFighter } from './sfshipguns.js';
 import { isGun } from './sfheat.js';
 // (a mod's proton rockets are torpedoes here too)
 const ORDNANCE = /TORPEDO|MISSILE|BOMB|ROCKET/i;
@@ -681,7 +681,8 @@ export class StarfighterMode {
     const from = opts?.from;
     if (!from) return 1;
     const R = this.rules;
-    let k = 1;
+    let k = from.isFighter && !target.isFighter ? craftShotAtShip(from, opts, amount) : 1;
+    amount *= k;
     // A strike's bombers' torpedoes and missiles hit ships harder (the Protect/Intercept objective), weighted so each
     // faction's strike lands about as hard (sfstats.js strikeWeight); their guns hit as any craft's do. A Deep
     // Strike strike's torpedoes do set shares of their objective instead (sfdeepstrike.js strikeHit).

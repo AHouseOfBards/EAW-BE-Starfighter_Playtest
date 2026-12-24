@@ -86,6 +86,7 @@ A source can also set these fields. Each is described where it is used:
 | `shotStyles`, `hitFlashes` | How shots made of particles are drawn, and the light where they land | [5](#5-check-shots-gun-sounds-and-engines) |
 | `craftLooks`, `effectScale` | A craft's hull tone and engine colour, and lights drawn smaller | [5](#5-check-shots-gun-sounds-and-engines) |
 | `craftHitMax` | The most one hit from a ship takes from a craft | [7](#7-balance-the-ships) |
+| `ownTorps` | Torpedoes of the mod's craft with damage far from other games': they hit ships as the craft's profile says | [7](#7-balance-the-ships) |
 | `slipspace` | Ships and craft arrive and leave through a portal | [9](#9-check-arrivals-collision-and-maps) |
 | `skies` | The mod's own skies, one to a map | [9](#9-check-arrivals-collision-and-maps) |
 | `weaponClasses` | How heavy a ship's shots are drawn | [5](#5-check-shots-gun-sounds-and-engines) |
