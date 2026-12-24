@@ -73,25 +73,30 @@ function tieBall(k, T, slits = [1, 2, 4, 5], ring = BALL) {
     }
 }
 
-function tieWindow(k, T) {
-  // ---- the window: a heavy round frame bolted all round, a thin wheel of spokes inside it
+// The window: a heavy round frame bolted all round, a thin wheel of spokes inside it. `hub`: how far out the wheel's own
+// ring lies, of `sides`, turned by `turn`; `spoke`: how thick; `rim`: what the frame and its inner lip are made of.
+function tieWindow(k, T, { hub = 0.47, sides = 8, turn = 0, spoke = 0.013, bar = T.gun, rim = T.frame, lip = T.gun, shoes = true } = {}) {
   const cy = 0.04,
     R = 0.68,
     Z = -0.93,
-    r = R * 0.47;
-  hoop(k, 0, cy, Z + 0.01, R + 0.03, 48, 0.05, 0.06, T.frame);
-  hoop(k, 0, cy, Z + 0.043, R + 0.014, 48, 0.018, 0.016, T.gun);
+    r = R * hub;
+  hoop(k, 0, cy, Z + 0.01, R + 0.03, 48, 0.05, 0.06, rim);
+  hoop(k, 0, cy, Z + 0.043, R + 0.014, 48, 0.018, 0.016, lip);
   for (let i = 0; i < 24; i++) {
     const a = ((i + 0.5) / 24) * Math.PI * 2;
     k.at(Math.cos(a) * (R + 0.04), cy + Math.sin(a) * (R + 0.04), Z + 0.0355, () => k.bolt(0.0065, T.steel));
   }
-  hoop(k, 0, cy, Z, r, 8, 0.016, 0.018, T.gun);
+  hoop(k, 0, cy, Z, r, sides, spoke * 1.23, 0.018, bar, { turn });
+  // (how far out the hub's ring is where a spoke meets it)
+  const flat = Math.PI / sides,
+    meet = a => (r * Math.cos(flat)) / Math.cos(((((a - turn) % (2 * flat)) + 2 * flat) % (2 * flat)) - flat);
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2,
+      h = meet(a),
       d = r => [Math.cos(a) * r, cy + Math.sin(a) * r, Z];
-    k.beam([d(r + 0.002), d(R + 0.01)], 0.013, 0.018, T.gun, { to: [0, cy, 0], r: 0.0025 });
-    k.at(...d(R - 0.014), 0, 0, a, () => k.box(0.036, 0.034, 0.026, T.frame, 0.005));
-    k.at(Math.cos(a) * r, cy + Math.sin(a) * r, Z + 0.0095, () => k.bolt(0.005, T.steel));
+    k.beam([d(h + 0.002), d(R + 0.01)], spoke, 0.018, bar, { to: [0, cy, 0], r: 0.0025 });
+    if (shoes) k.at(...d(R - 0.014), 0, 0, a, () => k.box(0.036, 0.034 + spoke * 0.6, 0.026, rim, 0.005));
+    k.at(Math.cos(a) * h, cy + Math.sin(a) * h, Z + 0.0095, () => k.bolt(0.004 + spoke * 0.1, T.steel));
   }
   const glass = [];
   for (let i = 0; i < 32; i++) glass.push([Math.cos((i / 32) * Math.PI * 2) * (R + 0.01), cy + Math.sin((i / 32) * Math.PI * 2) * (R + 0.01), Z - 0.01]);
@@ -506,7 +511,9 @@ export function tieBomber(k) {
     T = works({ shell: paint(0x474a45, 0.56), frame: paint(0x62655c, 0.54), tub: paint(0x363932, 0.6), red: paint(0xa8741a, 0.5), lamp: amber, slot: '#ffa038', ink: '#c9c6b4', face: '#23241f' });
   const yellow = paint(0xb98a1a, 0.5);
   tieBall(k, T);
-  tieWindow(k, T);
+  // (a slow craft has thicker bars in its window, set square to the horizon, and a rail to hold on to at each side of it)
+  tieWindow(k, T, { hub: 0.5, turn: HALF / 4, spoke: 0.021, bar: T.shell });
+  k.both(e => k.at(e * 0.735, 0.04, -0.86, 0, -e * 0.7, HALF, () => k.grab(0.3, 0.05, 0.0105, yellow, T.gun)));
   tieDesk(k, T, {
     casting: [[-0.27, -0.31], [0.27, -0.31], [0.3, -0.27], [0.3, -0.105], [0.272, -0.0755], [-0.272, -0.0755], [-0.3, -0.105], [-0.3, -0.27]],
     row: [[3, 'toggles', [['BAY 1', 1], ['BAY 2', 1], ['HEAT', 1]]], [3, 'signs', [['BAY OPEN', 'on', 'open'], ['BAY SHUT', 'on', 'shut']]], [3, 'toggles', [['LEVEL', 1], ['TRACK', 1], ['LAMP', 1]]], [2, 'guards', '', ['ALL']]],
@@ -595,7 +602,18 @@ export function tieDefender(k) {
   const blue = 0x7cc8ff,
     T = works({ shell: paint(0x68717b, 0.38), frame: paint(0x8a949e, 0.36), tub: paint(0x434a53, 0.5), dark: paint(0x1b2027, 0.42), red: paint(0x2b5a86, 0.4), leather: soft(0x20262e, 0.45), lamp: blue, slot: '#8fd4ff', ink: '#d6dde4', face: '#20262d', card: '#2b5a86', keys: { r: '#ff4a32', w: '#e6edf4', g: '#58e090', b: '#5cb4ff', a: '#ffc050' } });
   tieBall(k, T);
-  tieWindow(k, T);
+  // (thin bright bars round a wide clear middle: this window was paid for)
+  tieWindow(k, T, { hub: 0.66, sides: 32, spoke: 0.0095, bar: T.steel, rim: T.shell, lip: T.steel, shoes: false });
+  // a hood of padding along the console's edge, and over the window a curved bar that shows the shields, fore and aft
+  k.beam([[-0.3, -0.105, -0.5], [-0.262, -0.081, -0.5], [0.262, -0.081, -0.5], [0.3, -0.105, -0.5]], 0.034, 0.02, T.leather, { to: [0, -0.4, -0.5], r: 0.007 });
+  const over = i => [Math.sin(i) * 0.62, 0.05 + Math.cos(i) * 0.62, -0.8];
+  k.beam([-0.62, -0.31, 0, 0.31, 0.62].map(over), 0.05, 0.075, T.shell, { to: [0, 0.05, 0.6], r: 0.012 });
+  for (let i = 0; i < 14; i++) {
+    const a = -0.55 + (i / 13) * 1.1,
+      p = over(a);
+    k.at(p[0] * 0.956, 0.05 + (p[1] - 0.05) * 0.956, -0.788, 0.42, 0, -a, () => k.at(0, 0, 0.026, () => k.lamp(0.034, 0.011, 0.004, blue, i % 13 ? 'shield' : 'shieldLow', { level: 1.4, body: T.dark })));
+  }
+  k.both(e => k.beam([over(e * 0.6), [e * 0.44, 0.7, -0.76]], 0.02, 0.02, T.steel, { to: [0, 0, 0] }));
   tieDesk(k, T, {
     casting: [[-0.26, -0.305], [0.26, -0.305], [0.335, -0.23], [0.34, -0.16], [0.318, -0.112], [0.262, -0.0755], [-0.262, -0.0755], [-0.318, -0.112], [-0.34, -0.16], [-0.335, -0.23]],
     row: [[3, 'studs', [['LASER', 'on', 'panel'], ['ION', 'on', 'panel'], ['LINK', 'on', 'target']]], [3, 'signs', [['SHIELD LOW', 'bad', 'shieldLow'], ['OVERDRIVE', 'on', 'boost']]], [4, 'toggles', [['WING 1', 1], ['WING 2', 1], ['WING 3', 1], ['TRACTOR', 0]]]],
@@ -666,7 +684,29 @@ export function tieAdvanced(k) {
   const red = 0xff2418,
     T = works({ shell: paint(0x1a1b1f, 0.22), frame: paint(0x3b3e44, 0.26), tub: paint(0x202228, 0.32), dark: paint(0x08090a, 0.25), red: paint(0x6e100c, 0.28), leather: soft(0x0b0b0c, 0.3), gun: bare(0x55585e, 0.26), lamp: red, slot: '#ff2a1a', ink: '#c3c6ca', face: '#0f1012', keys: { r: '#ff2a1c', w: '#cfd3d8', g: '#cfd3d8', b: '#cfd3d8', a: '#ff6a3a' } });
   tieBall(k, T);
-  tieWindow(k, T);
+  // the window: not round but eight-sided, at the end of a deep collar of eight black plates with a red line down each edge
+  const cy = 0.04,
+    oct = (r, z) => Array.from({ length: 8 }, (_, i) => [Math.cos(((i + 0.5) / 8) * Math.PI * 2) * r, cy + Math.sin(((i + 0.5) / 8) * Math.PI * 2) * r, z]),
+    near = oct(0.8, -0.78),
+    far = oct(0.755, -1.02),
+    ball = Array.from({ length: 16 }, (_, i) => [Math.cos(((i + 0.5) / 16) * Math.PI * 2) * 0.835, 0.03 + Math.sin(((i + 0.5) / 16) * Math.PI * 2) * 0.835, -0.76]);
+  for (let i = 0; i < 8; i++) {
+    const j = (i + 1) % 8,
+      m = lerp(near[i], near[j], 0.5);
+    wall(k, [near[i], near[j], far[j], far[i]], T.tub, [0, cy, -0.85]);
+    wall(k, [near[i], near[j], ball[(i * 2 + 2) % 16], ball[(i * 2 + 1) % 16]], T.shell, [0, cy, 0]);
+    wall(k, [near[j], near[j], ball[(i * 2 + 3) % 16], ball[(i * 2 + 2) % 16]], T.shell, [0, cy, 0]);
+    k.beam([lerp(near[i], [0, cy, -0.78], 0.012), lerp(far[i], [0, cy, -1.02], 0.012)], 0.05, 0.03, T.frame, { to: [0, cy, -0.9], r: 0.006 });
+    // (a spoke to each corner, broad at the foot, and a small hub: this one is aimed, not looked out of)
+    const hub = lerp([0, cy, -1.02], far[i], 0.44);
+    k.beam([hub, lerp(hub, far[i], 0.55), far[i]], 0.02, 0.024, T.frame, { to: [0, cy, 0], r: 0.004 });
+    k.at(...hub, 0, 0, 0, () => k.at(0, 0, 0.012, () => k.bolt(0.007, T.steel)));
+    k.beam([lerp(m, lerp(near[i], near[j], 0.08), 1), lerp(near[i], near[j], 0.92)], 0.012, 0.012, T.gun, { to: [0, cy, 0], r: 0.003 });
+  }
+  k.beam(oct(0.8, -0.78), 0.05, 0.04, T.frame, { closed: true, to: [0, cy, 0], r: 0.008 });
+  k.beam(oct(0.755, -1.02), 0.036, 0.04, T.frame, { closed: true, to: [0, cy, 0], r: 0.007 });
+  k.beam(oct(0.755 * 0.44, -1.02), 0.02, 0.024, T.frame, { closed: true, to: [0, cy, 0], r: 0.004 });
+  pane(k, ...oct(0.755, -1.03));
   tieDesk(k, T, {
     casting: [[-0.21, -0.32], [0.21, -0.32], [0.355, -0.2], [0.355, -0.13], [0.285, -0.0755], [-0.285, -0.0755], [-0.355, -0.13], [-0.355, -0.2]],
     row: [[2, 'studs', [['GUNS', 'bad', 'panel'], ['LINK', 'bad', 'target']]], [3, 'signs', [['SHIELD LOW', 'bad', 'shieldLow'], ['OVERDRIVE', 'bad', 'boost']]], [2, 'studs', [['SEAL', 'bad', 'power'], ['HAIL', 'bad', 'comms']]]],
@@ -680,14 +720,8 @@ export function tieAdvanced(k) {
   tieFloor(k, T);
   tieYoke(k, T);
   k.both(e => {
-    // red lines: round the window's shoulder, and along each console's edge
-    for (let i = 0; i < 7; i++) {
-      const a = 0.18 + i * 0.2;
-      k.at(e * Math.cos(a) * 0.79, 0.03 + Math.sin(a) * 0.79, -0.79, 0, 0, e > 0 ? a : Math.PI - a, () => k.at(0, 0, 0, 0, -0.75, 0, () => {
-        k.box(0.03, 0.15, 0.012, T.dark, 0.003);
-        k.at(0, 0, 0.006, () => k.lamp(0.005, 0.135, 0.003, red, 'power', { level: 1.1, body: T.dark }));
-      }));
-    }
+    // red lines: one in the middle of each plate of the window's collar, and along each console's edge
+    for (const a of [0, HALF / 2, HALF]) if (a < HALF || e > 0) k.at(e * Math.cos(a) * 0.722, cy + Math.sin(a) * 0.722, -0.9, 0, 0, e > 0 ? a : Math.PI - a, () => k.at(0, 0, 0, 0, -HALF, 0, () => k.at(0, 0, 0.001, 0, 0, HALF, () => k.lamp(0.3, 0.007, 0.004, red, 'power', { level: 1.1, body: T.dark }))));
     k.at(e * 0.45, -0.44, -0.1, () => {
       k.box(0.2, 0.06, 0.54, T.shell, 0.02);
       k.at(0, -0.15, 0, () => k.box(0.15, 0.25, 0.48, T.tub, 0.012));
@@ -729,7 +763,31 @@ export function tiePhantom(k) {
     T = works({ shell: paint(0x2b2d3c, 0.4), frame: paint(0x44475a, 0.38), tub: paint(0x20222d, 0.5), dark: paint(0x121319, 0.4), red: paint(0x4a3a86, 0.36), steel: bare(0x9a9cab, 0.28), lamp: violet, slot: '#a68cff', ink: '#c6c6dc', face: '#171822', card: '#4a3a86', keys: { r: '#ff4a5a', w: '#d8d6f0', g: '#8f7cff', b: '#6aa4ff', a: '#c48cff' }, hull: paint(0x2a2748, 0.5), cell: paint(0x191538, 0.32) });
   const copper = bare(0xa8683a, 0.3);
   tieBall(k, T, [], CONE);
-  tieWindow(k, T);
+  // the window: one clear round pane ahead, and glass over it with three bars, run up under the hull's own plates. From the
+  // horizon down it is shut: six plates of armour, lapped, with the bow's coil behind them
+  const cy = 0.02,
+    Z = -0.93,
+    R = 0.7,
+    r = 0.4,
+    on = (a, q, z = Z) => [Math.cos(a) * q, cy + Math.sin(a) * q, z];
+  hoop(k, 0, cy, Z + 0.005, r, 40, 0.034, 0.05, T.frame);
+  hoop(k, 0, cy, Z + 0.032, r - 0.006, 40, 0.01, 0.01, T.steel);
+  for (let i = 0; i < 20; i++) k.at(...on(((i + 0.5) / 20) * Math.PI * 2, r + 0.004, Z + 0.031), () => k.bolt(0.0045, T.steel));
+  for (const a of [HALF / 2, HALF, HALF * 1.5]) k.beam([on(a, r + 0.016), on(a, R + 0.02)], 0.026, 0.026, T.frame, { to: [0, cy, 0], r: 0.004 });
+  k.both(e => k.beam([[e * (r + 0.012), cy, Z + 0.004], [e * (R + 0.02), cy, Z + 0.004]], 0.05, 0.04, T.frame, { to: [0, cy, 0], r: 0.006 }));
+  for (let i = 0; i < 6; i++) {
+    const a = -(i / 6) * Math.PI,
+      b = -((i + 1) / 6) * Math.PI,
+      z = Z + (i % 2 ? 0.0 : 0.012);
+    wall(k, [on(b, r, z), on(a, r, z), on(a, R + 0.04, z), on(b, R + 0.04, z)], i % 2 ? T.shell : T.tub, [0, 0, 0]);
+    k.beam([on(a, r + 0.02, Z + 0.016), on(a, R, Z + 0.016)], 0.022, 0.014, T.gun, { to: [0, cy, 0], r: 0.003 });
+    for (const q of [0.3, 0.7]) k.at(...on(a + (b - a) * 0.15, r + (R - r) * q, z + 0.001), () => k.bolt(0.006, T.steel));
+  }
+  // (the hull's edge over the glass)
+  k.beam(Array.from({ length: 21 }, (_, i) => on((i / 20) * Math.PI, R + 0.025, Z + 0.01)), 0.045, 0.05, T.shell, { to: [0, cy, 0], r: 0.008 });
+  const upper = Array.from({ length: 17 }, (_, i) => on((i / 16) * Math.PI, R + 0.03, Z - 0.012));
+  pane(k, ...upper);
+  pane(k, ...Array.from({ length: 13 }, (_, i) => on(Math.PI + (i / 12) * Math.PI, r, Z - 0.012)));
   tieDesk(k, T, {
     casting: [[-0.17, -0.33], [0.17, -0.33], [0.32, -0.245], [0.345, -0.16], [0.262, -0.0755], [-0.262, -0.0755], [-0.345, -0.16], [-0.32, -0.245]],
     row: [[3, 'signs', [['SHIELD LOW', 'bad', 'shieldLow'], ['OVERDRIVE', 'on', 'boost']]], [2, 'studs', [['HUSH', 'on', 'panel'], ['COLD', 'on', 'panel']]], [2, 'toggles', [['TRACK', 1], ['LAMPS', 0]]]],
