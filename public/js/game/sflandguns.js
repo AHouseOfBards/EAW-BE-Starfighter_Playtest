@@ -42,6 +42,17 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)),
 // the barrels' pivots, the barrels' tips from the latter, and the way they point as the model has them. null if it has no
 // moving parts or its tips are not on them.
 const made = new Map();
+// (the way its tips say they point, unless that is well off from where they are from the barrels' pivot: some mods' point
+// down or aside)
+function along(tips, b) {
+  const d = tips[0],
+    n = tips.length,
+    x = tips.reduce((s, p) => s + p.x - b.x, 0) / n,
+    y = tips.reduce((s, p) => s + p.y - b.y, 0) / n,
+    z = tips.reduce((s, p) => s + p.z - b.z, 0) / n,
+    far = Math.hypot(x, y, z);
+  return far < 5 || (x * d.ax + y * d.ay + z * d.az) / far > 0.5 ? d : { ax: x / far, ay: y / far, az: z / far };
+}
 export function gunParts(name, turret, barrel) {
   const key = [name, turret, barrel].join('|').toUpperCase();
   if (made.has(key)) return made.get(key);
@@ -69,7 +80,7 @@ export function gunParts(name, turret, barrel) {
   if (!tips.length) return null;
   const t = at(T),
     b = at(B),
-    d = tips[0],
+    d = along(tips, b),
     yaw = Math.atan2(d.ay, d.ax),
     pitch = Math.asin(clamp(d.az, -1, 1)),
     c = Math.cos(yaw),

@@ -1,0 +1,89 @@
+// The foot of everything on the land maps Deep Strike's Ground Base is fought on matches the ground under it: no part of it
+// hangs over the ground, none is buried on one side, and the base's buildings and guns stand on a floor, level. For every
+// map of the game or mod, with each side defending. One game a run: `node tools/test-sf-land-seat.mjs [Workshop ID]`, the
+// base game without one. Skipped where the mod isn't there.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { openGame } from './megfs.mjs';
+import { installMegFetch } from './megfetch.mjs';
+import { modDirs } from './sf-mods.mjs';
+
+const GAME_DIR =
+    process.env.SWR_GAME ||
+    ['G:\\Program Files (x86)\\Steam\\steamapps\\common\\Star Wars Empire at War', '../Star Wars Empire at War'].find(p => fs.existsSync(p)),
+  id = process.argv[2] && process.argv[2] !== 'base' ? process.argv[2] : null,
+  WORKSHOP = process.env.SWR_WORKSHOP || path.join(GAME_DIR || '.', '..', '..', 'workshop', 'content', '32470');
+assert(GAME_DIR && fs.existsSync(GAME_DIR), 'EaW game install found (set SWR_GAME)');
+if (id && !fs.existsSync(path.join(WORKSHOP, id))) {
+  console.log(`skipped: no mod ${id} here`);
+  process.exit(0);
+}
+installMegFetch(openGame(GAME_DIR, id ? modDirs(WORKSHOP, id) : []));
+
+const { loadGameData } = await import('../public/js/gamedata.js');
+await loadGameData();
+const { getModelData } = await import('../public/js/model.js');
+const { findRaidMaps } = await import('../public/js/game/sfmodes.js');
+const { landSolidOf } = await import('../public/js/game/collmesh.js');
+const { fitOf, footOf } = await import('../public/js/game/sflandseat.js');
+const { layRaid } = await import('../public/js/game/sflandraid.js');
+
+const TREE = /(?<!s)tree|palm|maple|(?<!s)pine|canopy/i,
+  PLANT = /bush|fern|cattail|weed|grass|grnd|groundcover|bamboo|shroom|tulip|plant|vine/i,
+  ROCK = /rock|crystal|boulder/i;
+// how uneven the ground under a thing `tall` high may be (units)
+const LEAST = [
+  ['tree', TREE, h => 6 + 0.2 * h],
+  ['plant', PLANT, h => 4 + 0.45 * h],
+  ['rock', ROCK, h => 4 + 0.65 * h],
+  ['building', /./, h => Math.min(65, 4 + 0.75 * h)]
+];
+const FLOORS = /concrete|asphalt|urban|street|metal|panel|brick|dirt|gravel|mud|sand|smth|moon|road/i;
+
+const maps = await findRaidMaps();
+if (!maps.length) {
+  console.log('skipped: it has no raid maps');
+  process.exit(0);
+}
+for (const file of maps)
+  for (const sides of [['Rebel', 'Empire'], ['Empire', 'Rebel']]) {
+    const map = { objects: [], playMin: [-1, -1], playMax: [1, 1], file: 'x' };
+    await layRaid(map, { starfighterMode: 'deep_strike', teamFactions: sides, seed: 7, sfOptions: { attackerTeam: 0, variant: 'ground', landMap: file } });
+    const land = map.sfLand,
+      base = new Set(land.base.map(b => b.x + ' ' + b.y)),
+      name = `${file}, ${sides[1]} defending`,
+      most = {};
+    for (const t of land.things.list) {
+      if (!t.shape || !footOf(t.shape).at.length) continue;
+      const { gap, sunk } = fitOf(land, t.shape, t.m),
+        { flat, tall } = footOf(t.shape),
+        uneven = gap + sunk - flat * t.scale,
+        at = `${name}: ${t.type.name} at ${t.x | 0}, ${t.y | 0}`;
+      if (base.has(t.x + ' ' + t.y)) {
+        assert.ok(gap < flat * t.scale + 0.6 && uneven < 1, `${at} is not level on the ground (${gap.toFixed(1)} over, ${uneven.toFixed(1)} uneven)`);
+        continue;
+      }
+      assert.ok(gap < 1, `${at} hangs ${gap.toFixed(1)} over the ground`);
+      if (land.water !== null && land.heightAt(t.x, t.y) < land.water) continue;
+      const [kind, , bears] = LEAST.find(([, is]) => is.test(t.type.name + ' ' + t.file));
+      assert.ok(uneven <= bears(tall * t.scale), `${at} is ${uneven.toFixed(1)} deeper in the ground on one side than the other, ${(tall * t.scale) | 0} tall`);
+      most[kind] = Math.max(most[kind] || 0, uneven);
+    }
+    for (const s of land.standing) {
+      const k = s.type.num('Scale_Factor', 1),
+        c = Math.cos(s.heading) * k,
+        n = Math.sin(s.heading) * k,
+        shape = landSolidOf(getModelData(s.type.str('Space_Model_Name'))),
+        { gap, sunk } = fitOf(land, shape, [-n, c, 0, 0, -c, -n, 0, 0, 0, 0, k, 0, s.x, s.y, s.z, 1]),
+        flat = footOf(shape).flat * k;
+      assert.ok(gap + sunk - flat < 1, `${name}: ${s.type.name} is not level`);
+      assert.ok(gap < flat + 4.5, `${name}: ${s.type.name} hangs ${gap.toFixed(1)} over the ground`);
+      const t = land.source.terrain,
+        under = t.layers[t.layerIndex[land.grid.cellAt(s.x, s.y)]].texture;
+      assert.match(under, FLOORS, `${name}: ${s.type.name} stands on ${under}`);
+    }
+    console.log(name, '- most uneven:', Object.entries(most).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ') || 'nothing');
+  }
+console.log('ok');
+process.exit(0);

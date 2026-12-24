@@ -1,7 +1,7 @@
 // How what stands on the ground of a land map (sflandthings.js, sflandraid.js) meets it. A land map's things were put on
 // its own ground; this one is twice the size and shaped anew, so each is measured against it: by the points it stands on,
 // a low one lies along the slope, a tall one is let down until none of them hangs in the air, and ground is made level
-// for a building. Numbers only, no three.js.
+// for a building, with a floor laid under it. Numbers only, no three.js.
 
 const N = 11;
 const kept = new WeakMap();
@@ -31,8 +31,10 @@ export function footOf(shape) {
         if (!o || z < o[2]) low.set(k, [x, y, z]);
       }
   }
-  const at = [...low.values()].filter(p => p[2] <= most);
-  f = { at: Float32Array.from(at.flat()), wide: at.reduce((m, p) => Math.max(m, Math.hypot(p[0], p[1])), 0), tall: b[5], deep: at.reduce((m, p) => Math.max(m, -p[2]), 0) };
+  const at = [...low.values()].filter(p => p[2] <= most),
+    across = k => [Math.min(...at.map(p => p[k])), Math.max(...at.map(p => p[k]))];
+  // (`flat`: how far its foot is from flat itself)
+  f = { flat: at.length ? Math.max(...at.map(p => p[2])) - Math.min(...at.map(p => p[2])) : 0, box: at.length ? [across(0), across(1)] : null, at: Float32Array.from(at.flat()), wide: at.reduce((m, p) => Math.max(m, Math.hypot(p[0], p[1])), 0), tall: b[5], deep: at.reduce((m, p) => Math.max(m, -p[2]), 0) };
   kept.set(shape, f);
   return f;
 }
@@ -82,6 +84,17 @@ export function fitOf(land, shape, m) {
     if (-d > sunk) sunk = -d;
   }
   return { gap, sunk };
+}
+
+// Lays a floor (sfland.js) of `kind` under `shape` placed by `m`, out to `out` past its foot.
+export function floorUnder(land, shape, m, kind, out) {
+  const { box } = footOf(shape);
+  if (!box) return;
+  const [[x0, x1], [y0, y1]] = box,
+    k = Math.hypot(m[0], m[1]),
+    x = (x0 + x1) / 2,
+    y = (y0 + y1) / 2;
+  land.floor(m[0] * x + m[4] * y + m[12], m[1] * x + m[5] * y + m[13], Math.atan2(m[1], m[0]), ((x1 - x0) / 2) * k, ((y1 - y0) / 2) * Math.hypot(m[4], m[5]), kind, out);
 }
 
 // The way the ground lies under `shape` placed by `m`: how much it rises along x and along y.
