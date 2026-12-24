@@ -146,6 +146,7 @@ export function republic(k, own = null) {
 // like a breastbone's meet over his head; between them the walls are cells. Nothing is screwed on: what he needs sits in
 // pits in the casting, and what must be reached is on the ends of the ribs.
 export function separatist(k, own = null) {
+  if (!own) k.blown = 0.2; // (its glass is one bubble under the ribs)
   const s = materials({ shell: 0x6b5f49, frame: 0x7d7056, tub: 0x3a3428, trim: 0x8a5a24, hull: 0x7b7a74, mark: 0x4d5a3c, floor: 0x3c372c, leather: 0x40392a, roll: 0x2a251c, web: 0x6d6446, face: '#29261d', ink: '#d6e6b0', gloss: 0.62, lit: { on: 0xffa838, good: 0x8cf04c, cool: 0x7fe0b0 }, glyphs: true, ...own?.tint }),
     plain = { ...s, glyphs: false },
     bone = paint(0x978a6c, 0.6),

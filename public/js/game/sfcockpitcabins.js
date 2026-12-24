@@ -11,7 +11,7 @@ import { sekotan, vongChamber } from './sfcabinsliving.js';
 import { banshee } from './sfcabinscov.js';
 import { vongSkipper } from './sfcabinsvong.js';
 import { COVENANT_LOOK, GROWN_LOOK } from './sfcockpitgrown.js';
-import { actis, clanFighter, cutlass, fang, gauntlet, ginivex, hexBomber, hWing, janah, kWing, pursuer, morningStar, ntb, ntbWedge, porax, scyk, torrent, tWing, umbaran, vigilance } from './sfcabinsown.js';
+import { actis, besuliik, clanFighter, cutlass, davaab, fang, gauntlet, ginivex, hexBomber, hWing, janah, kimogila, kWing, missileBoat, pursuer, morningStar, ntb, ntbWedge, porax, scyk, torrent, tWing, umbaran, vigilance } from './sfcabinsown.js';
 import { awing, bwing, ewing, falcon, vwing, xwing, ywing, z95 } from './sfcabinsrebel.js';
 import { chiss, corporate, gunboat, hutt, veteran } from './sfcabinsrim.js';
 import { houndstooth, ig2000, pirate, skipray, slave1, starviper } from './sfcabinsunderworld.js';
@@ -507,6 +507,8 @@ Object.assign(CABINS, {
   porax: like('gen_separatist', porax, { seed: 38 }),
   hex_bomber: like('gen_separatist', hexBomber, { seed: 6 }),
   scyk: like('gen_hutt', scyk, { seed: 33 }),
+  kimogila: like('gen_hutt', kimogila, { seed: 12 }),
+  missile_boat: like('gen_gunboat', missileBoat, { seed: 75 }),
   fang: like('zann_starviper', fang, clans),
   gauntlet: like('slave1', gauntlet, clans),
   actis: like('tie_interceptor', actis, { seed: 22, mid: [0, 0.05, -0.12], bare: CABINS.gen_republic.bare, glow: CABINS.gen_republic.glow, mfd: CABINS.gen_republic.mfd, worn: 0.02, foils: 0 }),
@@ -541,6 +543,8 @@ const grown = (seed, build, metal, dim, far, line) => ({
 Object.assign(CABINS, {
   gen_mandalorian: { ...clans, build: clanFighter },
   vong_skipper: { ...grown(271, vongSkipper, [0.72, 0.56, 0.42], [0.12, 0.05, 0.02], 0.85, '#c88a5a'), look: GROWN_LOOK, lines: [1, 0.44, 0.12] },
+  davaab: { ...clans, seed: 41, of: 'gen_mandalorian', build: davaab },
+  besuliik: { ...clans, seed: 83, of: 'gen_mandalorian', build: besuliik },
   vong_chamber: grown(314, vongChamber, [0.68, 0.5, 0.5], [0.12, 0.035, 0.03], 1, '#c06a5a'),
   sekotan: grown(161, sekotan, [0.56, 0.72, 0.5], [0.04, 0.09, 0.05], 0.85, '#8cc878')
 });
@@ -563,6 +567,10 @@ const OWN = [
   [/^SABAOTH_BOMBER$/i, 'gen_separatist', 'hex_bomber'],
   [/^(GINIVEX|FANBLADE_FIGHTER)/i, 'gen_separatist', 'ginivex'],
   [/^SCYK/i, 'gen_hutt', 'scyk'],
+  [/KIMOGILA/i, 'gen_hutt', 'kimogila'],
+  [/^MISSILE_BOAT$/i, 'gen_gunboat', 'missile_boat'],
+  [/DAVAAB/i, 'gen_mandalorian', 'davaab'],
+  [/BES_?ULIIK/i, 'gen_mandalorian', 'besuliik'],
   [/^(R_)?E[-_]WING$/i, 'rebel_xwing', 'rebel_ewing'],
   [/ETA_?2/i, 'tie_interceptor', 'actis'],
   [/^A9$/i, 'tie_interceptor', 'a9']
