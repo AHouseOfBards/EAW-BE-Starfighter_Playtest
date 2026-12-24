@@ -71,7 +71,7 @@ const SQUARES = {
     { walls: [3, 2, 3, 2], edges: [0, 1, 0, 3], floor: ['tiles', 'all'], beside: ['goods', 'tubs', 'speeders', 'bed'], quarters: ['tanks', 'army', 'power', 'landing'] },
     { walls: [2, 0, 3, 3], edges: [2, 0, 4, 0], floor: ['tiles', 'side'], beside: ['tubs', 'goods', 'bed', 'goods'], quarters: ['power', 'depot', 'bunker', 'tanks'] }
   ],
-  3: [{ walls: [4, 4, 4, 4], edges: [0, 0, 0, 0], floor: ['plates', 'all'], beside: [], quarters: ['army', 'bunker', 'army', 'landing'] }]
+  3: [{ walls: [4, 4, 4, 4], edges: [4, 1, 4, 1], floor: ['plates', 'all'], beside: [], quarters: ['army', 'bunker', 'army', 'landing'] }]
 };
 
 // (no side's colour)
@@ -179,10 +179,14 @@ function placesOf(land, busy, army, wall) {
     for (let q = 0; q < 4; q++) {
       const a = (q + 0.5) * (Math.PI / 2),
         m = plan.walls[q];
+      const arc = [];
       for (let k = 0; k < m; k++) {
-        const b = a + ((k - (m - 1) / 2) * 31) / R;
-        add(wall, 0, x + Math.cos(b) * R, y + Math.sin(b) * R, (b * 180) / Math.PI, 12);
+        const b = a + ((k - (m - 1) / 2) * 31) / R,
+          at = [x + Math.cos(b) * R, y + Math.sin(b) * R, b];
+        if (!onTarget(at[0], at[1], 26) && free(at[0], at[1], 12)) arc.push(at);
       }
+      // (what a building's own walls leave of it is no wall)
+      if (arc.length === m) for (const [px, py, b] of arc) add(wall, 0, px, py, (b * 180) / Math.PI, 12);
     }
     // The floor: the square is four tiles by four, the quarters' at the corners.
     const n4 = 4,
@@ -226,6 +230,8 @@ function placesOf(land, busy, army, wall) {
         const mid = at + l / n / 2,
           hxy = [ax + cx * mid, ay + cy * mid];
         if (!e || Math.abs(mid - l / 2) < 40) continue;
+        // (nor where the shield comes down)
+        if (main && Math.hypot(hxy[0] - x, hxy[1] - y) < land.dome.r + 46) continue;
         const each = (m, step, f) => {
           for (let c = 0; c < m; c++) f((c - (m - 1) / 2) * step, u(400 + side * 40 + k * 7 + c));
         };
@@ -524,15 +530,113 @@ export async function dressStreets(land, busy = [], army = []) {
     t.m = placed(t).m;
     list.push(t);
     // (what stands on a quarter turn already: placed)
-    if (!FLAT.test(o.kind)) under.push([o.x, o.y, z + b.min.z * scale, o.turn, (b.max.y - b.min.y) * (size ? size[1] : scale), (b.max.x - b.min.x) * (size ? size[0] : scale)]);
+    // (a field wall is long and thin: its patch comes out from under it on both sides)
+    const out = o.kind === wall ? 12 : 0;
+    if (!FLAT.test(o.kind)) under.push([o.x, o.y, z + b.min.z * scale, o.turn, (b.max.y - b.min.y) * (size ? size[1] : scale) + out, (b.max.x - b.min.x) * (size ? size[0] : scale) + out]);
     if (o.kind === 'wreck') fires.push({ x: o.x, y: o.y, z: land.heightAt(o.x, o.y) + 3, heading: 0.7, size: 5 + 2 * pick(o.x, o.y, 502), p: pick(o.x, o.y, 503) });
   }
-  return { list, fires, under: patches(under) };
+  return { list, fires, under: patches(under, feetOf(land)) };
+}
+
+// The same about the feet of what is built, the raid's buildings and the city's: the sun's shadows start a little way off
+// from what throws them, and a building looked to hang over the street. Pieces of ground, `{ x, y, pos, k, idx }`: `k` how
+// dark each point is, from 0 to 1.
+const FOOT = { cell: 5, wide: 17, up: 7, city: 16 };
+function feetOf(land) {
+  const out = [],
+    { cell: C, wide: W } = FOOT;
+  // (what it stands on may be any shape: a map of where it comes down to the ground, and how far each point is from there)
+  const about = (shape, m) => {
+    if (!shape) return;
+    const { T } = shape,
+      g = land.heightAt(m[12], m[13]) + FOOT.up,
+      foot = new Map(),
+      cell = (i, j) => (i + 5e4) * 1e5 + j + 5e4,
+      at = i => [0, 1, 2].map(a => m[a] * T[i] + m[4 + a] * T[i + 1] + m[8 + a] * T[i + 2] + m[12 + a]),
+      off = (A, B) => Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]);
+    for (let i = 0; i < T.length; i += 9) {
+      const A = at(i),
+        B = at(i + 3),
+        D = at(i + 6);
+      if (Math.min(A[2], B[2], D[2]) > g) continue;
+      const n = Math.min(120, Math.ceil(Math.max(off(A, B), off(A, D), off(B, D)) / (C * 0.7)) || 1);
+      for (let p = 0; p <= n; p++)
+        for (let q = 0; q <= n - p; q++) {
+          const u = p / n,
+            v = q / n,
+            w = 1 - u - v;
+          if (A[2] * w + B[2] * u + D[2] * v > g) continue;
+          const x = Math.round((A[0] * w + B[0] * u + D[0] * v) / C),
+            y = Math.round((A[1] * w + B[1] * u + D[1] * v) / C);
+          foot.set(cell(x, y), [x, y]);
+        }
+    }
+    const far = new Map(),
+      R = Math.ceil(W / C);
+    for (const [x, y] of foot.values())
+      for (let a = -R; a <= R; a++)
+        for (let b = -R; b <= R; b++) {
+          const d = Math.min(1, (Math.hypot(a, b) * C) / W),
+            k = cell(x + a, y + b);
+          if (d < (far.get(k)?.[2] ?? 2)) far.set(k, [x + a, y + b, d]);
+        }
+    const piece = { x: m[12], y: m[13], pos: [], k: [], idx: [] },
+      nth = new Map();
+    for (const [f, [x, y, d]] of far) {
+      nth.set(f, piece.k.length);
+      piece.pos.push(x * C, y * C, land.heightAt(x * C, y * C));
+      piece.k.push(1 - d);
+    }
+    for (const [f, a] of nth) {
+      const [b, c, d] = [f + 1e5, f + 1e5 + 1, f + 1].map(k => nth.get(k));
+      if (b === undefined || c === undefined || d === undefined) continue;
+      if (piece.k[a] + piece.k[b] + piece.k[c] + piece.k[d]) piece.idx.push(a, b, c, a, c, d);
+    }
+    out.push(piece);
+  };
+  for (const s of land.standing) {
+    const k = s.type.num('Scale_Factor', 1),
+      c = Math.cos(s.heading) * k,
+      n = Math.sin(s.heading) * k;
+    about(landSolidOf(getModelData(s.type.str('Space_Model_Name'))), [-n, c, 0, 0, -c, -n, 0, 0, 0, 0, k, 0, s.x, s.y, s.z ?? land.heightAt(s.x, s.y), 1]);
+  }
+  const base = new Set((land.base || []).map(b => b.x + ',' + b.y));
+  for (const t of land.things.list) {
+    const own = base.has(t.x + ',' + t.y);
+    if (!own && !/^(Tower_Block|Great_Building)/.test(t.type.name)) continue;
+    if (Math.max(Math.abs(t.x) - land.halfX, Math.abs(t.y) - land.halfY) > PAST) continue;
+    const shape = landSolidOf(getModelData(t.file));
+    if (!shape) continue;
+    if (own) {
+      about(shape, t.m);
+      continue;
+    }
+    // (a plot's is square with the streets: a strip along each side of it)
+    const b = shape.box;
+    if (t.m[14] + b[2] * t.m[10] > land.heightAt(t.x, t.y) + 3) continue;
+    const span = a => {
+        const v = [0, 3].flatMap(i => [1, 4].map(j => t.m[a] * b[i] + t.m[4 + a] * b[j] + t.m[12 + a]));
+        return [Math.min(...v) - FOOT.city, Math.min(...v), Math.max(...v), Math.max(...v) + FOOT.city];
+      },
+      x = span(0),
+      y = span(1),
+      piece = { x: t.x, y: t.y, pos: [], k: [], idx: [] };
+    for (let j = 0; j < 4; j++)
+      for (let i = 0; i < 4; i++) {
+        piece.pos.push(x[i], y[j], land.heightAt(x[i], y[j]));
+        piece.k.push(i % 3 && j % 3 ? 1 : 0);
+        const a = j * 4 + i;
+        // (each corner's fold runs outward)
+        if (i < 3 && j < 3 && !(i === 1 && j === 1)) piece.idx.push(...(i === j ? [a, a + 1, a + 5, a, a + 5, a + 4] : [a, a + 1, a + 4, a + 1, a + 5, a + 4]));
+      }
+    out.push(piece);
+  }
+  return out;
 }
 
 // The patches under things, `[x, y, z, turn, along, across]` each: soft and dark, so that a thing in the shade, or too small
-// for the sun's shadows, still stands on the ground.
-function patches(rows, TILE = 1600) {
+// for the sun's shadows, still stands on the ground. `feet`: feetOf's pieces.
+function patches(rows, feet = [], TILE = 1600) {
   const S = 64,
     cv = document.createElement('canvas');
   cv.width = cv.height = S;
@@ -551,12 +655,14 @@ function patches(rows, TILE = 1600) {
     material = new THREE.MeshBasicMaterial({ map, color: new THREE.Color(UNDER, UNDER, UNDER), transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneMinusSrcColorFactor }),
     tiles = new Map();
   map.colorSpace = THREE.NoColorSpace;
-  for (const r of rows) {
-    const k = [0, 1].map(a => Math.floor(r[a] / TILE)),
+  const tileOf = (x, y) => {
+    const k = [x, y].map(v => Math.floor(v / TILE)),
       key = k.join();
-    if (!tiles.has(key)) tiles.set(key, { x: (k[0] + 0.5) * TILE, y: (k[1] + 0.5) * TILE, wide: TILE, far: 1100, rows: [] });
-    tiles.get(key).rows.push(r);
-  }
+    if (!tiles.has(key)) tiles.set(key, { x: (k[0] + 0.5) * TILE, y: (k[1] + 0.5) * TILE, wide: TILE, far: 1100, rows: [], feet: [] });
+    return tiles.get(key);
+  };
+  for (const r of rows) tileOf(r[0], r[1]).rows.push(r);
+  for (const f of feet) tileOf(f.x, f.y).feet.push(f);
   for (const t of tiles.values()) {
     const pos = [],
       uv = [],
@@ -577,6 +683,16 @@ function patches(rows, TILE = 1600) {
         uv.push((a + 1) / 2, (b + 1) / 2);
       }
       idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    }
+    // (across the picture's middle, from its dark to its edge, not as dark as under a small thing)
+    const h = 0.5 / ROUND;
+    for (const f of t.feet) {
+      const o = pos.length / 3;
+      for (let i = 0; i < f.k.length; i++) {
+        pos.push(f.pos[i * 3], f.pos[i * 3 + 1], f.pos[i * 3 + 2] + 0.7);
+        uv.push(0.5 + 0.5 * (h + (1 - 0.88 * f.k[i]) * (1 - h)), 0.5);
+      }
+      for (const i of f.idx) idx.push(o + i);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));

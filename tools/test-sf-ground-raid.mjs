@@ -115,6 +115,21 @@ for (const file of MAPS) {
   }
 }
 
+// The raid's own buildings stand as their models have it on a floor, none over the ground or deep in it.
+function seated(land, file) {
+  for (const s of land.standing) {
+    const k = s.type.num('Scale_Factor', 1),
+      c = Math.cos(s.heading) * k,
+      n = Math.sin(s.heading) * k,
+      shape = landSolidOf(getModelData(s.type.str('Space_Model_Name'))),
+      // (as its model has it on a floor)
+      own = footOf(shape).at.reduce((m, z, i) => (i % 3 === 2 ? Math.max(m, z * k) : m), 0),
+      { gap, sunk } = fitOf(land, shape, [-n, c, 0, 0, -c, -n, 0, 0, 0, 0, k, 0, s.x, s.y, s.z, 1]);
+    assert.ok(gap < own + 1.5, `${file}: ${s.type.name} hangs ${gap.toFixed(1)} over the ground`);
+    assert.ok(sunk < 60, `${file}: or is ${sunk.toFixed(1)} in it`);
+  }
+}
+
 // Its ground has nothing to be seen as a fault from low over it: no drop or spike, no island too small to be one, no bed
 // just under the water but by the shore. And all that stands on it does: nothing hangs over it. (A city's, below.)
 for (const file of MAPS.filter(m => !cityOf(m)))
@@ -145,17 +160,7 @@ for (const file of MAPS.filter(m => !cityOf(m)))
       const { gap } = fitOf(land, t.shape, t.m);
       assert.ok(gap < (base.has(t.x + ' ' + t.y) ? 2.5 : 1), `${file}: ${t.type.name} hangs ${gap.toFixed(1)} over the ground at ${t.x | 0}, ${t.y | 0}`);
     }
-    for (const s of land.standing) {
-      const k = s.type.num('Scale_Factor', 1),
-        c = Math.cos(s.heading) * k,
-        n = Math.sin(s.heading) * k,
-        shape = landSolidOf(getModelData(s.type.str('Space_Model_Name'))),
-        // (as its model has it on a floor)
-        own = footOf(shape).at.reduce((m, z, i) => (i % 3 === 2 ? Math.max(m, z * k) : m), 0),
-        { gap, sunk } = fitOf(land, shape, [-n, c, 0, 0, -c, -n, 0, 0, 0, 0, k, 0, s.x, s.y, s.z, 1]);
-      assert.ok(gap < own + 1.5, `${file}: ${s.type.name} hangs ${gap.toFixed(1)} over the ground`);
-      assert.ok(sunk < 60, `${file}: or is ${sunk.toFixed(1)} in it`);
-    }
+    seated(land, file);
   }
 
 // A city: the same buildings in the same places on every page, its blocks built up, none hanging in the air or in a street,
@@ -167,6 +172,14 @@ for (const file of MAPS.filter(m => !cityOf(m)))
     built = land.things.solid.filter(t => /Tower_Block|Great_Building/.test(t.type.name)),
     line = l => l.things.list.map(t => [t.file, t.x, t.y, t.z, ...t.m]);
   assert.deepEqual(line(land), line(same), 'a city is the same on every page');
+  for (const attackerTeam of [0, 1]) {
+    const { land } = await lay('_LAND_PLANET_MUUNILINST_01.TED', 7, attackerTeam);
+    seated(land, 'the city');
+    for (const b of land.base) {
+      const t = land.things.list.find(q => q.x === b.x && q.y === b.y);
+      assert.ok(fitOf(land, t.shape, t.m).gap < 2.5, `the city: ${b.type.name} hangs over the ground`);
+    }
+  }
   assert.deepEqual(land.things.skyline.map(t => [t.file, ...t.m]), same.things.skyline.map(t => [t.file, ...t.m]), 'and so is its skyline');
   assert.ok(built.length > 8000 && land.things.skyline.length > 5000);
   // (its corners as it stands)
