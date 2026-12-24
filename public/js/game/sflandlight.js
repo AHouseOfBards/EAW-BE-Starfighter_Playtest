@@ -5,7 +5,7 @@
 // about its foot is a little darker, as less of the sky is seen from there.
 import * as THREE from 'three';
 import { lighting } from '../model.js';
-import { isMade } from './sflandthings.js';
+import { isMade, PLANT } from './sflandthings.js';
 import { stonesOf } from './sflandseat.js';
 
 const lum = c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
@@ -39,6 +39,7 @@ export function skyLight(sky, ground) {
 
 const FINE = 2048; // (dots to a side of the picture below)
 const TREE = /(?<!s)tree|palm|maple|(?<!s)pine|canopy|bamboo|shroom/i,
+  GRASS = /grass|grnd|groundcover|tulip|flower/i,
   LOW = /grass|grnd|groundcover|weed|fern|cattail|tulip|bush|vine|flower/i;
 
 // How much of the sky's light the ground has at each place of `land`, by what stands on it: { map, at (how a place in
@@ -63,7 +64,8 @@ export function footShade(land) {
           far = Math.hypot(u, v),
           // (how far out the oval reaches that way)
           q = far > 0 && a > 0 ? Math.max(0, far - far / Math.hypot(u / a, v / b)) / soft : far / soft;
-        if (q < 2.4) dots[j * FINE + i] *= 1 - much * Math.exp(-q * q);
+        // (less where others already do: a bed of ferns was a black patch)
+        if (q < 2.4) dots[j * FINE + i] *= 1 - much * Math.exp(-q * q) * Math.min(1, Math.max(0, (dots[j * FINE + i] - 90) / 100));
       }
   };
   for (const t of land.things.list) {
@@ -72,9 +74,9 @@ export function footShade(land) {
     if (t.wide > 700 || Math.abs(t.x) > reach || Math.abs(t.y) > reach) continue;
     if (TREE.test(name)) {
       // (the foot of its trunk, and all that is under its leaves)
-      dim(t.x, t.y, 1, 1, 1, 0, Math.min(9, 3 + t.tall * 0.05), 0.45);
+      dim(t.x, t.y, 1, 1, 1, 0, Math.min(10, 6 + t.tall * 0.05), 0.55);
       dim(t.x, t.y, 0, 0, 1, 0, Math.max(8, Math.min(70, t.wide * 0.55)), 0.2);
-    } else if (LOW.test(name)) dim(t.x, t.y, 0, 0, 1, 0, Math.max(6, Math.min(26, t.wide * 0.6)), 0.14);
+    } else if (LOW.test(name) || PLANT.test(name)) dim(t.x, t.y, 0, 0, 1, 0, Math.max(6, Math.min(26, t.wide * 0.6)), GRASS.test(name) ? 0.14 : 0.3);
     // (what is made has a picture of its own shade: sflandfloor.js)
     else if (b && t.tall > 2 && !isMade(t)) {
       const m = t.m,

@@ -24,6 +24,7 @@ import { HEAVY, Sway, THIN, plantOf } from './sflandplant.js';
 import { landSky } from './sflandsky.js';
 import { footShade, hollows, skyLight } from './sflandlight.js';
 import { Leaves } from './sflandleaf.js';
+import { LandShine } from './sflandshine.js';
 
 const DEG = Math.PI / 180;
 const CHUNK = 32; // (grid cells to a side of one piece of the ground)
@@ -615,7 +616,9 @@ export async function layLandView(renderer, world) {
   const black = document.createElement('div');
   black.style.cssText = 'position:fixed;inset:0;background:#000;pointer-events:none;z-index:49;opacity:0;display:none';
   document.body.append(black);
-  await Promise.all([look.ready, leaves.ready(), sky.ready]);
+  // (what the raid's buildings change to as they are hit comes to it from there)
+  const shine = (dress.shine = new LandShine());
+  await Promise.all([look.ready, leaves.ready(), sky.ready, shine.hold(root)]);
   renderer.scene.add(root);
   const { dispose } = renderer;
   renderer.dispose = function (...a) {
@@ -625,6 +628,7 @@ export async function layLandView(renderer, world) {
     look.free();
     sky.free();
     leaves.free();
+    shine.free();
     water?.userData.dispose?.();
     return dispose.apply(this, a);
   };

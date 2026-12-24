@@ -444,6 +444,8 @@ fn sunlit(wp: vec3f) -> f32 {
   let petal = max(smoothstep(0.95, 1.1, t.b / max(t.g, 0.01)), smoothstep(1.02, 1.15, t.r / max(t.g, 0.01)) * (1.0 - smoothstep(0.3, 0.5, t.b / max(t.r, 0.01))));
   let line = mix(mix(fract(sin(floor(q) * 12.9898) * 43758.5453), fract(sin((floor(q) + 1.0) * 12.9898) * 43758.5453), smoothstep(0.0, 1.0, fract(q))), 0.6, petal);
   if (a < 0.35) { discard; }
+  let root = v.vUv.x * 70.0; let blade = mix(fract(sin(floor(root) * 78.233) * 43758.5453) * (1.0 - abs(2.0 * fract(root) - 1.0)), 0.2, smoothstep(120.0, 400.0, far));
+  if (v.vUp < 0.09 + 0.2 * blade) { discard; }
   var own = t.rgb * D.bright * min(dot(v.vGround.rgb, vec3f(0.299, 0.587, 0.114)), 0.4);
   own /= max(1.0, max(own.r, max(own.g, own.b)) / 0.62);
   var c = mix(v.vGround.rgb, own, (0.3 + 0.55 * v.vUp) * (1.0 - 0.7 * smoothstep(400.0, 2400.0, far))) * mix(0.92 - 0.34 * smoothstep(0.0, 0.22, v.vUp) + 0.54 * v.vUp, 0.76 + 0.2 * v.vUp, smoothstep(300.0, 2000.0, far)) * (1.0 + close * (line * 0.5 - 0.32 + 0.25 * smoothstep(0.55, 1.0, a)));
@@ -681,7 +683,7 @@ fn wisps(q: vec2f, gx: vec2f, gy: vec2f) -> f32 {
     let thick = smoothstep(0.6, 1.1, s); let lit = clamp(0.85 + (h - t) * 2.2 + (s - h) * 0.8 - thick * 0.5, 0.0, 1.0);
     let cloud = D.bright * mix(vec3f(0.66, 0.7, 0.77), vec3f(1.0), lit) + warm * warmth * 0.14 * (1.0 - thick) * power;
     col = mix(col, cloud, smoothstep(0.42, 0.86, s) * smoothstep(0.02, 0.36, z) * 0.8);
-  } else if (D.look.x < 1.5) { let star = textureSampleGrad(coverT, coverS, v.vUv * D.look.z, mx * D.look.z, my * D.look.z); col += star.rgb * star.a * D.look.w; }
+  } else if (D.look.x < 1.5) { let star = textureSampleGrad(coverT, coverS, v.vUv * D.look.z, mx * D.look.z, my * D.look.z); col += star.rgb * star.a * D.look.w * select(1.0, (1.0 - smoothstep(0.08, 0.4, dot(col, vec3f(0.3, 0.59, 0.11)))) * smoothstep(0.04, 0.35, z), D.look.w > 0.5); }
   col = mix(col, P.fogTint + D.hazeSun * side * side * side, exp(-max(0.0, z - 0.04) * 6.5) * (1.0 - smoothstep(0.25, 0.5, z)));
   }
   col = select(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), col > vec3f(0.8));

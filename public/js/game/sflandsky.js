@@ -55,7 +55,9 @@ const FRAG = `
       col = mix(col, cloud, smoothstep(0.42, 0.86, s) * smoothstep(0.02, 0.36, z) * 0.8);
     } else if (look.x < 1.5) {
       vec4 c = textureGrad(cover, vUv * look.z, mx * look.z, my * look.z);
-      col += c.rgb * c.a * look.w;
+      // (stars go in a sky that is light, and low down: over orange dust they were grain on the picture)
+      float dark = look.w > 0.5 ? (1.0 - smoothstep(0.08, 0.4, dot(col, vec3(0.3, 0.59, 0.11)))) * smoothstep(0.04, 0.35, z) : 1.0;
+      col += c.rgb * c.a * look.w * dark;
     }
     col = mix(col, fogTint + hazeSun * side * side * side, exp(-max(0.0, z - 0.04) * 6.5) * (1.0 - smoothstep(0.25, 0.5, z)));
     }

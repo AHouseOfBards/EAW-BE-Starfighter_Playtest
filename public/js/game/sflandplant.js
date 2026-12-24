@@ -19,6 +19,8 @@ const TURN = 2.399963; // (the golden angle: no two near each other look the sam
 const FULL = 760,
   MORE = 3,
   THICK = 2.3;
+// How far a leaf's picture is let in at its edges (a share of the whole picture).
+const EDGE = 0.008;
 // One of more triangles than this (a whole clump of trees in one model) has only half its leaves far off, and in the water
 // and the shadow map: hundreds of them stand in a wood.
 export const HEAVY = 1400;
@@ -320,13 +322,28 @@ export async function plantOf(meshes, tree) {
     more = !tris ? 0 : Math.min(boughs ? 1 : MORE, [0, 1][gfx.shader | 0] ?? MORE, tree ? thin : MORE, Math.max(0, Math.floor((FULL * trunks) / tris - 0.5)));
   const out = parts.map(p => ({ p, pos: [], nrm: [], uv: [], leaf: [], idx: [] }));
   // Puts lot `q` into the shape, `f` moving each of its corners.
-  const put = (o, p, lot, f) => {
-    const now = new Map();
+  // `leaf`: it is one, and its picture is let in a little at its edges: what lies past them in the file (the other side of
+  // it, or a strip of bark) came through there as a row of dots in the air.
+  const put = (o, p, lot, f, leaf = false) => {
+    const now = new Map(),
+      mid = [0, 0],
+      by = [1, 1];
+    if (leaf)
+      for (const a of [0, 1]) {
+        let lo = Infinity,
+          hi = -Infinity;
+        for (const i of lot) {
+          lo = Math.min(lo, p.U[i * 2 + a]);
+          hi = Math.max(hi, p.U[i * 2 + a]);
+        }
+        mid[a] = (lo + hi) / 2;
+        if (hi > lo) by[a] = 1 - Math.min(0.1, (2 * EDGE) / (hi - lo));
+      }
     for (const i of lot) {
       if (!now.has(i)) {
         now.set(i, o.pos.length / 3);
         f(i);
-        o.uv.push(p.U[i * 2], p.U[i * 2 + 1]);
+        o.uv.push(...[0, 1].map(a => mid[a] + (p.U[i * 2 + a] - mid[a]) * by[a]));
       }
       o.idx.push(now.get(i));
     }
@@ -397,7 +414,7 @@ export async function plantOf(meshes, tree) {
       const tier = tree && q.flat,
         outer = tier ? Math.min(1, r / q.out) ** 1.5 : Math.min(1, r / (wide * Math.max(0.35, 1 - 0.6 * Math.max(0, up))));
       o.leaf.push(Math.min(1, r / q.out), Math.min(1, (tier ? 0.44 + 0.66 * outer : 0.7 + 0.3 * outer) * (0.88 + 0.12 * up) * (0.84 + 0.32 * phase)), phase + (goes ? 2 : 0), 1);
-    });
+    }, true);
   }
   return out
     .filter(o => o.idx.length)

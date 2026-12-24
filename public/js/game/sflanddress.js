@@ -216,7 +216,11 @@ export class LandDress {
         own = !!s.wreck || (!!w.inst.alts?.[s.alt] && s.alt > 0);
       w.holder.visible = own;
       if (s.unit?.model) {
-        if (w.worn !== s.unit.model) (w.worn = s.unit.model), reskin(s.unit.obj, ownBase(s.faction)?.skins);
+        if (w.worn !== s.unit.model) {
+          w.worn = s.unit.model;
+          reskin(s.unit.obj, ownBase(s.faction)?.skins);
+          this.shine?.hold(s.unit.obj);
+        }
         s.unit.model.root.visible = !own;
         // (the scaffold a building goes up in is part of its model, and some mods' has nothing of its own to hide it)
         w.scaffold ||= [...(s.unit.model.meshByName || [])].filter(([name]) => /GIRDER/i.test(name)).map(e => e[1]);
