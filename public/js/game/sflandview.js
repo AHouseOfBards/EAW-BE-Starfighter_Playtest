@@ -16,7 +16,7 @@ import { isMade } from './sflandthings.js';
 import { isTower } from './sflandcity.js';
 import { LandFight } from './sflandfight.js';
 import { landWater } from './sflandwater.js';
-import { GRASS_CUT, bloomsOf, cardsOf, grassOf, groundUnder, meanOf, snowOf, tuftsOf } from './sflandtufts.js';
+import { GRASS_CUT, bloomsOf, cardsOf, grassOf, groundUnder, hangOf, meanOf, snowOf, tuftsOf } from './sflandtufts.js';
 import { PLANT, isDrawn } from './sflandthings.js';
 import { undergrowth } from './sflandunder.js';
 import { landGround } from './sflandtex.js';
@@ -296,6 +296,7 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
     heavy = new Map(),
     leafy = new Map(), // (the mean colour of a low plant's picture)
     halves = new Map(), // (of those, for their shadows)
+    hangs = new Map(), // (how far its foot is off the ground: hangOf)
     // (by shape and picture: the game's flowers and its grass are often the same cards)
     tufts = new Map(),
     pictureIn = o => o.material.uniforms?.map?.value || null,
@@ -327,8 +328,14 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
     // (low plants, which are not solid, of all sizes)
     // (and a little in the ground: bushes stood on the tips of their lowest leaves)
     if (!more && LOW.test(o.type.name + o.file) && !o.solid) {
-      at.scale(_grown.setScalar(1 + 0.3 * noise(o.x * 0.37 + 5, o.y * 0.37)));
-      at.elements[14] -= 0.9;
+      if (!hangs.has(o.file)) {
+        inst.root.updateMatrixWorld(true);
+        const name = inst.model.meshes.flatMap(m => m.subs).map(s => s.material?.params?.BaseTexture).find(Boolean);
+        hangs.set(o.file, name ? await hangOf(partsOf(inst), name) : 0);
+      }
+      const grown = 1 + 0.3 * noise(o.x * 0.37 + 5, o.y * 0.37);
+      at.scale(_grown.setScalar(grown));
+      at.elements[14] -= 0.9 + hangs.get(o.file) * o.scale * grown;
     }
     t.at.push(at);
   }

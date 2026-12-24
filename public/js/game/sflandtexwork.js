@@ -1066,8 +1066,8 @@ function drawn(px, w, h, cut, reach = 5) {
     }
 }
 
-// Whether a small picture is of leaves too small to be told apart, and not of any drawn one by one, whose edges and veins run
-// on for some way: ferns and palms keep their own.
+// How far the edges and veins in a picture run on, 0 to 1: little in one of leaves too small to be told apart, more where each is
+// drawn by itself, as in ferns and palms, which keep their own.
 function foliage(px, w, h, cut) {
   const L = new Float32Array(w * h),
     need = cut * 255;
@@ -1092,7 +1092,7 @@ function foliage(px, w, h, cut) {
       one += Math.hypot(xx - yy, 2 * xy);
       all += xx + yy;
     }
-  return all > 0 && one / all < 0.355;
+  return all > 0 ? one / all : 1;
 }
 
 // The specks of a picture, that hang in the air beside a plant, taken out: each of under `least` dots.
@@ -1119,7 +1119,8 @@ function swept(px, w, h, cut, least) {
 
 // A small picture of foliage, `px` `k` times as wide as its own `src` (`w` by `h`), drawn anew as little pointed leaves in its
 // colours, each there where the picture has leaf: enlarged alone its outline was round knobs and notches.
-function leaved(px, src, w, h, k, cut, boxes) {
+// `stems`: what is thin in it is kept as it is.
+function leaved(px, src, w, h, k, cut, boxes, stems = false) {
   const W = w * k,
     H = h * k,
     soft = new Float32Array(w * h),
@@ -1152,7 +1153,9 @@ function leaved(px, src, w, h, k, cut, boxes) {
   for (let y = 0, i = 0; y < H; y++)
     for (let x = 0; x < W; x++, i += 4) {
       if (bark(x, y)) continue;
-      const deep = ss(0.72, 0.95, much(x, y));
+      const here = much(x, y),
+        deep = ss(0.72, 0.95, here);
+      if (stems && here < 0.55) continue;
       px[i + 3] = 255 * deep;
       for (let c = 0; c < 3; c++) px[i + c] = was[i + c] * 0.8;
     }
@@ -1399,8 +1402,15 @@ export function leafOf({ mips, kind, cut, most, grass }) {
     // (whole blades have no part of them half clear)
     firm = 0;
   }
-  const own = cut && !grass && Math.max(w, h) <= 128 && foliage(px, w, h, cut) ? px : null,
+  const own = cut && !grass && Math.max(w, h) <= 128 && foliage(px, w, h, cut) < 0.355 ? px : null,
     tall = h;
+  // (heads of little leaves painted finer than that, on stems of their own: the leaves are drawn from a smaller copy)
+  let heads = null,
+    less = w;
+  if (cut && grass && !tuft && w === h && w > 256 && foliage(px, w, h, cut) < 0.34) {
+    heads = px;
+    for (; less > 256; less >>= 1) heads = halved(heads, less, less);
+  }
   if (own) swept(px, w, h, cut, 12);
   if (grass && !tuft && Math.max(w, h) * 2 > most) gathered(px, w, h, cut);
   // (at most four times as wide: past that there is nothing in it to draw finer)
@@ -1418,6 +1428,7 @@ export function leafOf({ mips, kind, cut, most, grass }) {
   }
   const larger = w / small;
   if (own && larger > 1) leaved(px, own, small, tall, larger, cut, boxes);
+  if (heads) leaved(px, heads, less, less, w / less, cut, boxes, true);
   if (larger > 1 && !tuft) for (const b of boxes) grain(px, w, b.map((v, i) => (i < 4 ? v * larger : v)), larger);
   const whole = cut ? passing(alphasOf(px), 1, cut) : 0,
     out = [];

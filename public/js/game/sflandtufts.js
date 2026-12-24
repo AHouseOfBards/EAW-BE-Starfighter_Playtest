@@ -283,6 +283,65 @@ async function bladesOf(name) {
   return Math.max(0, Math.min(1, k));
 }
 
+// How far above a low plant's own foot what is drawn of it begins, in its middle and all round (its model's units): cards that
+// cross, cut out on a slant, left a gap under a bush one could look through. `parts`: its meshes, `name` their picture.
+export async function hangOf(parts, name) {
+  const cv = await loadTextureCanvas(name).catch(() => null);
+  if (!cv || !parts.length) return 0;
+  const N = 128,
+    small = document.createElement('canvas');
+  small.width = small.height = N;
+  const g = small.getContext('2d', { willReadFrequently: true });
+  g.drawImage(cv, 0, 0, N, N);
+  const d = g.getImageData(0, 0, N, N).data,
+    dots = [],
+    p = [0, 1, 2].map(() => new THREE.Vector3()),
+    q = new THREE.Vector3(),
+    box = new THREE.Box3(),
+    turn = v => ((Math.floor(v * N) % N) + N) % N;
+  for (const o of parts) {
+    const { position: at, uv } = o.geometry.attributes,
+      ix = o.geometry.index;
+    if (!uv) continue;
+    for (let i = 0, n = ix ? ix.count : at.count; i + 2 < n; i += 3) {
+      const k = [0, 1, 2].map(c => (ix ? ix.getX(i + c) : i + c));
+      k.forEach((v, c) => p[c].fromBufferAttribute(at, v).applyMatrix4(o.matrixWorld));
+      for (let a = 0; a <= 16; a++)
+        for (let b = 0; b <= 16 - a; b++) {
+          const u = a / 16,
+            v = b / 16,
+            w = 1 - u - v,
+            x = turn(uv.getX(k[0]) * w + uv.getX(k[1]) * u + uv.getX(k[2]) * v),
+            y = turn(uv.getY(k[0]) * w + uv.getY(k[1]) * u + uv.getY(k[2]) * v);
+          if (d[(y * N + x) * 4 + 3] < 90) continue;
+          q.set(0, 0, 0).addScaledVector(p[0], w).addScaledVector(p[1], u).addScaledVector(p[2], v);
+          dots.push(q.x, q.y, q.z);
+          box.expandByPoint(q);
+        }
+    }
+  }
+  if (!dots.length) return 0;
+  const cx = (box.min.x + box.max.x) / 2,
+    cy = (box.min.y + box.max.y) / 2,
+    wide = Math.max(box.max.x - box.min.x, box.max.y - box.min.y) / 2 || 1,
+    tall = box.max.z - box.min.z,
+    // (its middle, then eight parts about it)
+    low = new Array(9).fill(Infinity);
+  for (let i = 0; i < dots.length; i += 3) {
+    const x = dots[i] - cx,
+      y = dots[i + 1] - cy,
+      r = Math.hypot(x, y) / wide;
+    if (r < 0.14) low[0] = Math.min(low[0], dots[i + 2]);
+    else if (r < 0.7) {
+      const k = 1 + (Math.floor((Math.atan2(y, x) / (2 * Math.PI) + 1) * 8) % 8);
+      low[k] = Math.min(low[k], dots[i + 2]);
+    }
+  }
+  const round = low.slice(1).filter(Number.isFinite).sort((a, b) => a - b),
+    foot = Math.max(Number.isFinite(low[0]) ? low[0] : 0, round[Math.floor(round.length * 0.75)] || 0);
+  return Math.max(0, Math.min(0.3 * tall, foot));
+}
+
 // Whether a picture is of a plant in flower: heads of another colour over green, or bright red ones all over. Twigs, dry
 // grass and reeds are of their colour from the foot up, or have little green.
 // `showy`: or with heads of any other colour than its own leaves have.
