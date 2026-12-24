@@ -773,9 +773,9 @@ export class UI {
       if (e.code === 'F6' && mySt && enSt) {
         e.preventDefault();
         if (sf.kind === 'flash_action') {
-          if (sf.phase === 'dogfight' || sf.attackerTeamIdx !== mySt.index) {
+          if (sf.phase !== 'last_fight' && (sf.phase === 'dogfight' || sf.attackerTeamIdx !== mySt.index)) {
             sf.beginOffense(mySt.index);
-          } else if (enSt.frigates.some(f => f && !f.dead)) {
+          } else if (sf.phase !== 'last_fight' && enSt.frigates.some(f => f && !f.dead)) {
             for (const f of [...enSt.frigates]) {
               if (f && !f.dead) this.world.damage(f, f.maxHealth * 10 + 99999, { from: this.player, shields: false });
             }
@@ -892,15 +892,7 @@ export class UI {
       }
       if (pressed(e, 'FLIGHT_TARGET_ATTACKER')) {
         const lead = this.direct.isSquad ? this.direct.fighters.find(f => !f.dead) : this.direct;
-        if (!lead) return;
-        this.noteAttacker(lead);
-        const picked = this.attackers.find(u => this.canLockTarget(u, lead));
-        if (picked) {
-          this.battlefrontTarget = picked;
-          this.battlefrontTargetHp = this.pickHardpointNearAim(lead, picked);
-          this.torpedoLockTimer = 0;
-          sbfLog('Targeting', `locked attacker ${picked.type?.name || picked.id}`);
-        }
+        if (lead) this.targetAttacker(lead);
         return;
       }
       if (pressed(e, 'FLIGHT_TARGET_CYCLE')) {
@@ -1380,7 +1372,7 @@ export class UI {
       const polled = fi.pollGamepad(dt, null, menuUp);
       if (menuUp) fi.padYaw = fi.padPitch = fi.padRoll = 0;
       const pad = menuUp ? null : polled;
-      // (a charged alternate fire from RB fires when RB is let go: chargeAlt)
+      // (a charged alternate fire from the controller fires when its button is let go: chargeAlt)
       if (this.altCharge?.by === 'pad' && !pad?.altHeld) this.releaseAlt();
       if (pad) {
         if (pad.exitToRts) {
@@ -1413,6 +1405,8 @@ export class UI {
             sbfLog('Targeting', `locked nearest target ${best.type?.name || best.id} (Gamepad)`);
           }
         }
+        else if (pad.targetAttacker) this.targetAttacker(lead);
+        else if (pad.targetCycle) this.cycleTarget(lead);
         if (pad.heroAbility) this.heroAbilityKey();
         if (pad.fireTorp && fi.sFoils !== false) {
           const capsT = starfighterCapabilities(lead);
@@ -1708,6 +1702,7 @@ export class UI {
           }
         }
       }
+      if (this.world.starfighterMode && this.world.projectiles) this.flightCues(lead, nowMs);
       // An enemy craft settling on the pilot's tail, and the pilot leaving the battle, heard with the HUD off too.
       const audio = this.game.audio;
       if (this.world.starfighterMode && audio?.play && !this.world.winner) {

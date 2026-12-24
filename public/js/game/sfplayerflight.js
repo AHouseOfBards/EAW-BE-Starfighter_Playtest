@@ -4,6 +4,7 @@
 import { sbfLog, sbfThrottle } from './sflog.js';
 import { activePad } from './padcursor.js';
 import { actionAllowed } from './keybinds.js';
+import { padMap, padReader, padSticks, setPadKind } from './sfpadbinds.js';
 import { BOOST_REGEN, STARFIGHTER_PROFILES, TURN_AT_SPEED, starfighterHasSFoils, starfighterProfileForType } from './sfdefs.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -61,6 +62,8 @@ const PAD_ACTIONS = {
   altHeld: 'ALT_FIRE',
   targetLock: 'FLIGHT_TARGET',
   lockNearest: 'FLIGHT_NEAREST',
+  targetAttacker: 'FLIGHT_TARGET_ATTACKER',
+  targetCycle: 'FLIGHT_TARGET_CYCLE',
   toggleCamera: 'FLIGHT_CAMERA',
   cinePrev: 'FLIGHT_CINEMA',
   cineNext: 'FLIGHT_CINEMA',
@@ -155,13 +158,8 @@ export class PlayerFlightInput {
   }
 
   // Polls the controller being played with (activePad, padcursor.js).
-  // Layout (each button's action is beside it in `actions` below; LB (4) held is the modifier):
-  // - Left Stick: Y = Throttle up/down, X = Roll; Right Stick: X = Yaw, Y = Pitch (LB held: free look)
-  // - RT (7): Fire Blasters, RB (5): Torpedo / alternate fire, LT (6): Target Ahead, L3 (10): Boost, R3 (11): Look Behind
-  // - Y (3): Camera View, X (2): S-Foils, B (1): Auto-Level (tap), A (0): Cycle Hardpoint
-  // - D-Pad Up (12): Attack My Target, Down (13): Cover Me, Left (14): Form Up, Right (15): Cycle Formation
-  // - View (8): Controls Help, Menu (9): Pause; LB + D-Pad Left/Right: hop squadron, or the cinematic cameras in the
-  //   Starfighter modes
+  // The Starfighter modes use the pilot's own buttons and stick layout, Space Battlefront the default ones
+  // (sfpadbinds.js). With the modifier held, the aim stick looks around.
   pollGamepad(dt, gamepads = null, paused = false) {
     const pads = gamepads || (typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : null);
     const pad = pads ? activePad(pads) : null;
@@ -178,82 +176,84 @@ export class PlayerFlightInput {
     if (!this.padConnected) {
       this.padConnected = true;
       this.usingGamepad = true;
-      this.padName = pad.id || 'Gamepad';
-      sbfLog('Gamepad', `connected: ${this.padName}`);
+      sbfLog('Gamepad', `connected: ${pad.id || 'Gamepad'}`);
     }
+    if (this.padName !== pad.id) setPadKind((this.padName = pad.id));
     const ax = pad.axes || [];
     const btns = pad.buttons || [];
-    const pressed = i => !!(btns[i] && (btns[i].pressed || btns[i].value > 0.35));
-    const justPressed = i => pressed(i) && !this.padPrevButtons[i];
+    const own = !!this.notch,
+      on = padReader(btns, this.padPrevButtons, padMap(own)),
+      sticks = padSticks(own);
 
     // Left stick: X = roll (left = +1, right = -1 to match A/D), Y = throttle step (up = -1 -> increase)
     // Freeze flight axes and throttle while paused so acceleration cannot be changed during pause.
     let freeLookX = 0,
       freeLookY = 0;
-    const lbHeld = pressed(4);
-    const rs = applyStickCurve(ax[2] || 0, ax[3] || 0, 0.14, 1.4);
-    if (lbHeld) {
-      freeLookX = rs.x;
-      freeLookY = rs.y;
+    const stick = (side, power) => (side === 'LEFT' ? applyStickCurve(ax[0] || 0, ax[1] || 0, 0.14, power) : applyStickCurve(ax[2] || 0, ax[3] || 0, 0.14, power));
+    const aimStick = stick(sticks.aim, 1.4),
+      looking = on.modifier;
+    if (looking) {
+      freeLookX = aimStick.x;
+      freeLookY = aimStick.y;
     }
     if (!paused) {
-      const ls = applyStickCurve(ax[0] || 0, ax[1] || 0, 0.14, 1.35);
-      this.padRoll = actionAllowed('FLIGHT_ROLL_LEFT') ? -ls.x : 0;
-      if (Math.abs(ls.y) > 0.01 && actionAllowed('FLIGHT_THROTTLE_UP')) this.stepThrottle(-ls.y * dt * 0.95);
-
-      // Right stick: X = yaw, Y = pitch, or 360 deg Free Look while holding LB (Action Modifier).
-      if (lbHeld || !actionAllowed('AIM')) {
-        this.padYaw = 0;
-        this.padPitch = 0;
-      } else {
-        this.padYaw = rs.x;
-        this.padPitch = rs.y;
-      }
+      // (while the aim stick looks around, it steers nothing)
+      const free = side => !(looking && side === sticks.aim),
+        throttle = stick(sticks.throttle, 1.35).y,
+        aim = actionAllowed('AIM');
+      this.padRoll = actionAllowed('FLIGHT_ROLL_LEFT') && free(sticks.roll) ? -stick(sticks.roll, 1.35).x : 0;
+      if (Math.abs(throttle) > 0.01 && actionAllowed('FLIGHT_THROTTLE_UP')) this.stepThrottle(-throttle * dt * 0.95);
+      this.padYaw = aim && free(sticks.yaw) ? stick(sticks.yaw, 1.4).x : 0;
+      this.padPitch = aim && !looking ? aimStick.y : 0;
     }
 
-    // Track Hold-B (0.45s) for clean Return to RTS without needing an LB combo.
-    const bNow = !lbHeld && pressed(1);
-    const bJustReleased = !lbHeld && !bNow && !!this.padPrevButtons[1];
+    // The auto-level button, tapped. In Space Battlefront, held 0.45 s (or pressed with the modifier) it leaves the craft.
+    const bNow = on.held('FLIGHT_LEVEL');
+    const bJustReleased = on.released('FLIGHT_LEVEL');
     this.bHoldTimer = bNow ? (this.bHoldTimer || 0) + dt : 0;
-    const exitToRts = (bNow && this.bHoldTimer >= 0.45 && (this.bHoldTimer - dt) < 0.45) || (lbHeld && justPressed(1));
+    const exitToRts = !own && ((bNow && this.bHoldTimer >= 0.45 && this.bHoldTimer - dt < 0.45) || (on.modifier && on.down(1) && !this.padPrevButtons[1]));
     const autoLevelTap = bJustReleased && (this.prevBHoldTimer || 0) < 0.45;
     this.prevBHoldTimer = this.bHoldTimer;
 
+    const cinePrev = on.pressed('PAD_CINEMA_PREV'),
+      cineNext = on.pressed('PAD_CINEMA_NEXT');
     const actions = {
-      firing: pressed(7), // RT = Fire Lasers
-      boost: pressed(10), // L3 = Afterburner Boost (Hold)
-      freeLook: lbHeld && (Math.abs(freeLookX) > 0.01 || Math.abs(freeLookY) > 0.01),
+      firing: on.held('FIRE', true),
+      boost: on.held('FLIGHT_BOOST', true),
+      freeLook: looking && (Math.abs(freeLookX) > 0.01 || Math.abs(freeLookY) > 0.01),
       freeLookX,
       freeLookY,
-      lookBehind: pressed(11), // R3 (Hold) = Look Behind (classic flight/racing sim)
-      exitToRts, // Hold B (0.45s) = Return to RTS
+      lookBehind: on.held('FLIGHT_LOOK_BEHIND', true),
+      exitToRts,
       autoLevel: autoLevelTap || (bNow && this.bHoldTimer < 0.45 && this.bHoldTimer > 0.08),
-      cycleThrottle: lbHeld && justPressed(0), // LB + A = Speed Preset
-      fireTorp: !lbHeld && justPressed(5), // RB = Fire Proton Torpedo
-      altHeld: !lbHeld && pressed(5), // (RB held: charging the alternate fire)
-      heroAbility: lbHeld && justPressed(5), // LB + RB = Hero Ability (Starfighter modes)
-      targetLock: !lbHeld && justPressed(6), // LT = Lock Ahead / Nearest
-      lockNearest: lbHeld && justPressed(6), // LB + LT = Target Nearest Enemy
-      toggleCamera: !lbHeld && justPressed(3), // Y = next camera view (chase, cockpit, hull)
-      toggleHud: lbHeld && justPressed(3), // LB + Y = Toggle HUD
-      toggleSFoils: !lbHeld && justPressed(2), // X = Toggle S-Foils
-      toggleInvertPitch: lbHeld && justPressed(2), // LB + X = Invert Pitch
-      cycleHardpoint: !lbHeld && justPressed(0), // A = Cycle Hardpoint / Sub-Target
-      toggleHelp: !lbHeld && justPressed(8), // View = Controls Menu
-      togglePause: !lbHeld && justPressed(9), // Menu = Pause / Unpause (single player)
-      menuHeld: !lbHeld && pressed(9), // Menu (Hold) = Live Scoreboard (multiplayer, which cannot pause)
-      openMenu: lbHeld && justPressed(9), // LB + Menu = Game Options / Quit Menu (MP & SP)
-      scoreHeld: lbHeld && pressed(8), // LB + View (Hold) = Live Scoreboard (MP & SP)
-      wingAttack: !lbHeld && justPressed(12), // D-Pad Up = Wing: Attack
-      wingCover: !lbHeld && justPressed(13), // D-Pad Down = Wing: Cover Me
-      wingForm: !lbHeld && justPressed(14), // D-Pad Left = Wing: Form Up
-      wingFormation: !lbHeld && justPressed(15), // D-Pad Right = Cycle Formation
-      wingSpacing: lbHeld && (justPressed(12) || justPressed(13)), // LB + D-Pad Up/Down = Cycle Spacing
-      hopSquadPrev: lbHeld && justPressed(14), // LB + D-Pad Left = Prev Squadron
-      hopSquadNext: lbHeld && justPressed(15), // LB + D-Pad Right = Next Squadron
+      cycleThrottle: on.pressed('FLIGHT_THROTTLE_PRESET'),
+      fireTorp: on.pressed('ALT_FIRE'),
+      altHeld: on.held('ALT_FIRE'), // (held: charging the alternate fire)
+      heroAbility: on.pressed('FLIGHT_HERO_ABILITY'),
+      targetLock: on.pressed('FLIGHT_TARGET'),
+      lockNearest: on.pressed('FLIGHT_NEAREST'),
+      targetAttacker: on.pressed('FLIGHT_TARGET_ATTACKER'),
+      targetCycle: on.pressed('FLIGHT_TARGET_CYCLE'),
+      toggleCamera: on.pressed('FLIGHT_CAMERA'),
+      toggleHud: on.pressed('FLIGHT_HUD'),
+      toggleSFoils: on.pressed('FLIGHT_SFOILS'),
+      toggleInvertPitch: on.pressed('FLIGHT_INVERT'),
+      cycleHardpoint: on.pressed('FLIGHT_HARDPOINT'),
+      toggleHelp: on.pressed('FLIGHT_CONTROLS'),
+      togglePause: on.pressed('PAUSE'), // (single player)
+      menuHeld: on.held('PAUSE'), // (the live scoreboard in multiplayer, which cannot pause)
+      openMenu: on.pressed('PAD_MENU'),
+      scoreHeld: on.held('PAD_SCORES'),
+      wingAttack: on.pressed('FLIGHT_WING_ATTACK'),
+      wingCover: on.pressed('FLIGHT_WING_COVER'),
+      wingForm: on.pressed('FLIGHT_WING_FORM'),
+      wingFormation: on.pressed('FLIGHT_WING_FORMATION'),
+      wingSpacing: on.pressed('FLIGHT_WING_SPACING'),
       // (the same buttons step through the cinematic cameras in the Starfighter modes, where there is no squadron to hop to)
-      cinePrev: lbHeld && justPressed(14), // LB + D-Pad Left = Previous Cinematic Camera
-      cineNext: lbHeld && justPressed(15) // LB + D-Pad Right = Next Cinematic Camera
+      hopSquadPrev: cinePrev,
+      hopSquadNext: cineNext,
+      cinePrev,
+      cineNext
     };
 
     // (a control Flight Academy has not taught yet does nothing: keybinds.js actionAllowed)
@@ -261,7 +261,7 @@ export class PlayerFlightInput {
     this.padPrevButtons.length = btns.length;
     let anyBtn = false;
     for (let i = 0; i < btns.length; i++) {
-      const p = pressed(i);
+      const p = on.down(i);
       this.padPrevButtons[i] = p;
       if (p) anyBtn = true;
     }

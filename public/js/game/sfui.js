@@ -26,6 +26,7 @@ import { sbfLog } from './sflog.js';
 import { officerForFaction } from './sffactions.js';
 import { hardcoreOn } from './sfhardcore.js';
 import { HitSound } from './sfreticle.js';
+import { FlightCues } from './sfcues.js';
 import { slipHides, slipLook, slipOut } from './sfslip.js';
 
 // Seconds left on a battle clock that are called out; how often (ms) a tail and leaving the battle sound at most, and
@@ -369,6 +370,15 @@ export const uiMethods = ({ rideFrac }) => ({
     return tailed;
   },
 
+  // Shots going by close, and torpedoes running out or ready again (sfcues.js).
+  flightCues(lead, nowMs) {
+    if (this.world.winner || lead.hyper || this.sfCutscene?.left > 0) return;
+    const cues = (this.cueSounds ||= new FlightCues(this.game.audio));
+    cues.passes(lead, this.world.projectiles, nowMs);
+    if (starfighterCapabilities(lead).canTorp) cues.ordnance(lead, this.torpAmmo ?? 0, this.torpReloadTimer || 0);
+    else if (this.altFire(lead)) cues.ordnance(lead, 1, lead.fstate?.altCd || 0);
+  },
+
   // 'ceiling' or 'floor' for a moment after the pilot's craft reaches the top or bottom of the battle (its altitude
   // limit, or a planet below), so the push back is understood; '' otherwise. (sfhud.js draws it.)
   zEdgeWarn(lead, nowMs) {
@@ -680,6 +690,7 @@ export const uiMethods = ({ rideFrac }) => ({
     if (sf.kind === 'flight_academy') (this.academy ||= new AcademyLessons(this)).update(dt);
     // The battle clock's last minute and last ten seconds, heard with the HUD off too.
     const left = hud?.matchTimeLeft;
+    if (left > SF_CLOCK_CALLS[0]) this.sfClockCalled = undefined; // (Flash Action's last fight has a clock of its own)
     if (left != null && !this.world.winner)
       for (const at of SF_CLOCK_CALLS)
         if (left <= at && left > 0 && (this.sfClockCalled ?? Infinity) > at) {
@@ -1193,6 +1204,16 @@ export const uiMethods = ({ rideFrac }) => ({
     if (i >= 0) this.attackers.splice(i, 1);
     this.attackers.unshift(a);
     if (this.attackers.length > ATTACKERS_KEPT) this.attackers.length = ATTACKERS_KEPT;
+  },
+
+  targetAttacker(lead) {
+    this.noteAttacker(lead);
+    const picked = this.attackers.find(u => this.canLockTarget(u, lead));
+    if (!picked) return;
+    this.battlefrontTarget = picked;
+    this.battlefrontTargetHp = this.pickHardpointNearAim(lead, picked);
+    this.torpedoLockTimer = 0;
+    sbfLog('Targeting', `locked attacker ${picked.type?.name || picked.id}`);
   },
 
   // Cycle Targets: each press takes the next of the nearest enemy, the nearest enemy starfighter, the nearest objective

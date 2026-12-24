@@ -80,7 +80,7 @@ export const FORWARD = new Set([
 // (mapSolidList and evenShare are worked out once by the host: the map's solids, and a small side's share of craft)
 // (rear, openingPilots and bf2CommandIds are the opening's: a page gets the command ships' ids with the sfOpening event)
 // (wrecks, the Fleet Battle's wrecks in order: a joined page has each wreck as a neutral ship)
-export const MODE_SKIP = new Set(['world', 'wrecks', 'wreckFallNext', 'options', 'lanes', 'hullCache', 'obstacleList', 'mapBlockList', 'mapFloorList', 'bf2Taken', 'bf2Dealt', 'story', 'pushAt', 'pushNow', 'pushMet', 'fliers', 'flierAt', 'dsCourse', 'dsLead', 'dsBack', 'lastTicketsTo', 'sectorCount', 'sectorPoints', 'rear', 'openingPilots', 'bf2CommandIds', 'mapSolidList', 'evenShare']);
+export const MODE_SKIP = new Set(['world', 'wrecks', 'wreckFallNext', 'options', 'lanes', 'hullCache', 'obstacleList', 'mapBlockList', 'mapFloorList', 'bf2Taken', 'bf2Dealt', 'story', 'pushAt', 'pushNow', 'pushMet', 'fliers', 'flierAt', 'dsCourse', 'dsLead', 'dsBack', 'lastTicketsTo', 'lastStrike', 'sectorCount', 'sectorPoints', 'rear', 'openingPilots', 'bf2CommandIds', 'mapSolidList', 'evenShare']);
 // A field bigger than this is working state of the host's, not something a page shows.
 export const BIG = 16384;
 // A still ship is sent this many times before a page is taken to have it, and every still ship again after this
@@ -402,7 +402,7 @@ export const SENT = {
     'dsCruisers', 'dsEndReveal', 'dsMissed', 'dsPhase', 'dsReveal', 'endReason', 'ending', 'eventTimer', 'fighterWaveTimer',
     'flakTimer', 'jumpPoint', 'kind', 'lossDue', 'lossPlan', 'lossSide', 'matchLive', 'morale', 'nextArrive', 'nextDepart',
     'nextJumpAt', 'obstaclesAt', 'offenseRound', 'openingUntil', 'phase', 'phaseTimer', 'playerState',
-    'preMatchTimer', 'preMatchWait', 'relief', 'scenesLost', 'started', 'storyAt', 'storySeq', 'strikeDueAt',
+    'preMatchTimer', 'preMatchWait', 'relief', 'scenesLost', 'started', 'storyAt', 'storySeq', 'strikeDueAt', 'strikeLate',
     'teamState', 'teams', 'ticketDebt', 'tickets', 'time', 'variant', 'victoryNearFired', 'zLeashHalf'
   ]),
   side: new Set([

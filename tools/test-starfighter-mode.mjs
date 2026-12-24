@@ -624,7 +624,7 @@ const bigMap = await loadMap(dynamicName('large', 7));
 // 5. Flash Action's pacing: a full opening dogfight, kills and damage that move morale (with the pilot told so), the
 // Flagship's screen coming back once at most, a Hero slot kept for the pilots, and a battle clock with a tiebreak.
 {
-  const { FA_LEAD, FA_MATCH_TIME } = await import('../public/js/game/sfmode.js');
+  const { FA_LEAD, FA_MATCH_TIME, FA_LAST_FIGHT, FA_FRIGATE_TOLL } = await import('../public/js/game/sfmode.js');
   const { sfSquadsPerSide } = await import('../public/js/game/sfmodes.js');
   const make = (seed, kind = 'flash_action', options = undefined) => {
     S.resetEntityIds();
@@ -797,6 +797,17 @@ const bigMap = await loadMap(dynamicName('large', 7));
     sf.activeEvent = { kind: 'bomber_raid', attackerTeamId: st0.team.id, units: bombers };
     sf.beginOffense(1);
     assert(bombers.length && bombers.every(b => !b.dead && b.hyper?.out), 'a strike whose side loses the offense jumps out');
+    // One that runs out of time in the attack fights on: marked still, the next strike is not held up, and it goes with the offense.
+    sf.beginOffense(0);
+    const late = sf.spawnAiWave(st0, true, 1).flatMap(q => q.fighters);
+    for (const b of late) b.hyper = null;
+    sf.activeEvent = { kind: 'bomber_raid', attackerTeamId: st0.team.id, units: late.slice(), expiresAt: sf.time };
+    sf.cutsceneTimer = 0;
+    for (let i = 0; i < 4; i++) sf.update(0.05);
+    assert(!sf.activeEvent && late.some(b => !b.dead) && late.every(b => b.dead || sf.strikeLate.units.includes(b)), 'the strike is over, its bombers are not');
+    assert(sf.getHudState(p0).objectives.some(o => o.label === 'PROTECT'), 'and they keep their marks');
+    sf.beginOffense(1);
+    assert(!sf.strikeLate && late.every(b => b.dead || b.hyper?.out), 'until their side loses the offense');
   }
   // damage to the side under attack moves morale for the attackers
   sf.beginOffense(0);
@@ -839,10 +850,33 @@ const bigMap = await loadMap(dynamicName('large', 7));
   st1.corvetteRespawnTimer = 0;
   sf.update(0.05);
   assert.equal(st1.escorts.length, 0, 'and not again');
-  // the clock: the side further into the other's fleet wins, and the loser retreats
+  // the clock: both Flagships come in for a last fight, a side's weaker for the frigates it has lost
+  const lost = sf.frigatesLost(st0),
+    had = st1.flagship.health / st1.flagship.maxHealth;
   sf.time = FA_MATCH_TIME - 0.01;
   sf.update(0.05);
-  assert.equal(w.winner, st0.team, 'on time, the side that took more tiers wins');
+  assert.equal(w.winner, null, 'the battle goes on');
+  assert.equal(sf.phase, 'last_fight');
+  assert(st0.flagship && !st0.flagship.dead && st0.tier === 3, 'the Flagship that was not here comes in');
+  assert(Math.abs(st0.flagship.health / st0.flagship.maxHealth - (1 - FA_FRIGATE_TOLL * lost)) < 0.02, `short of ${lost} frigates' worth of hull`);
+  assert(Math.abs(st1.flagship.health / st1.flagship.maxHealth - had) < 0.02, 'and the one that was here is as hurt as before');
+  assert(Math.abs(sf.getHudState(ai1).matchTimeLeft - FA_LAST_FIGHT) < 0.1, 'with a clock of its own');
+  assert.equal(sf.bomberTargetOf(st1), st1.flagship, 'and the bombers go for the Flagship');
+  sf.shiftMorale(0, 500);
+  assert.equal(sf.phase, 'last_fight', 'no side takes the offense now');
+  const strikes = [];
+  for (let i = 0; i < 1000; i++) {
+    sf.update(0.1);
+    const by = sf.activeEvent?.attackerTeamId;
+    if (by !== undefined && strikes.at(-1) !== by) strikes.push(by);
+  }
+  assert(strikes.length >= 2 && strikes[0] !== strikes[1], 'each side gets a bomber strike in turn');
+  // its end: the side whose Flagship is less hurt wins, and the loser retreats
+  st1.flagship.health = st1.flagship.maxHealth * 0.2;
+  st0.flagship.health = st0.flagship.maxHealth * 0.5;
+  sf.time = FA_MATCH_TIME + FA_LAST_FIGHT - 0.01;
+  sf.update(0.05);
+  assert.equal(w.winner, st0.team, 'on time, the side with the less hurt Flagship wins');
   assert.equal(sf.endReason, 'time');
   const end = events.find(([k]) => k === 'sfEndCutscene')[1];
   assert.equal(end.winText, 'ENEMY FLEET RETREATING', 'and the beaten fleet retreats');
