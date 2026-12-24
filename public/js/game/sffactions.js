@@ -2283,7 +2283,7 @@ export const SF_SOURCES = {
     // (its Hangar picture is as dark)
     iconLight: { 'SHADOW_DROID.TGA': 5 },
     // (the mod's own text has these by their Yuuzhan Vong names alone, or too long for the HUD; named as in the Hangar)
-    craftNames: { VONG_CORALSKIPPER: 'Coralskipper', VONG_CORALSKIPPER_SCOUT: 'Scout Coralskipper', VONG_SLASHER: 'Throat Slasher', PURSUER_ENFORCEMENT_SHIP: 'Pursuer' },
+    craftNames: { VONG_CORALSKIPPER: 'Coralskipper', VONG_CORALSKIPPER_SCOUT: 'Scout Coralskipper', VONG_SLASHER: 'Throat Slasher', PURSUER_ENFORCEMENT_SHIP: 'Pursuer', 'M12-L_KIMOGILA': 'M12-L Kimogila', AOL_SHIMRRA_SLAYERS_SQUADRON__VONG_SLAYER_SHIP: "Shimrra's Slayer", AOL_MIRTA_GEV_SQUADRON__BESULIIK: 'Mirta Gev' },
     // (a Chiss hull is all one team color: bright red, or blue, from end to end)
     ownPaint: true,
     // (all of it would count as a siege gun's by its name)
@@ -2298,6 +2298,10 @@ export const SF_SOURCES = {
       [/^PROJ_SHIP_ION_CANNON_MEDIUM/i, { color: [0.22, 0.72, 1], len: 92, width: 5.5, glow: 22, core: 8, muzzle: { size: 24, secs: 0.1, color: [0.4, 0.8, 1] } }],
       [/^PROJ_SHIP_ION_CANNON_HEAVY/i, { color: [0.22, 0.72, 1], len: 130, width: 8, glow: 32, core: 12, muzzle: { size: 36, secs: 0.12, color: [0.4, 0.8, 1] } }],
       [/^PROJ_SHIP_ION_CANNON_SUPER/i, { color: [0.22, 0.72, 1], len: 190, width: 13, glow: 50, core: 19, muzzle: { size: 60, secs: 0.14, color: [0.4, 0.8, 1] } }],
+      // (a mass driver's slug: the mod's is a ball of fire, 70 m across from the Keldabe's guns)
+      [/^PROJ_MASS_DRIVER_SMALL/i, { color: [1, 0.6, 0.26], len: 44, width: 2.6, glow: 8, core: 3.4, muzzle: { size: 14, secs: 0.12, color: [1, 0.66, 0.34] } }],
+      [/^PROJ_MASS_DRIVER_MEDIUM/i, { color: [1, 0.6, 0.26], len: 64, width: 4, glow: 12, core: 5.2, muzzle: { size: 24, secs: 0.12, color: [1, 0.66, 0.34] } }],
+      [/^PROJ_MASS_DRIVER_HEAVY/i, { color: [1, 0.6, 0.26], len: 90, width: 5.6, glow: 17, core: 7.4, muzzle: { size: 36, secs: 0.12, color: [1, 0.66, 0.34] } }],
       // (a Chiss maser: the mod's blue bolt is a speck from behind, beside every other side's)
       [/^PROJ_SHIP_MASER_CANNON/i, { color: [0.18, 0.5, 1], len: 26, width: 1.1, glow: 2.9, core: 1, muzzle: { size: 3, secs: 0.05, color: [0.45, 0.75, 1] } }],
       // (the mod gives its yellow and orange craft guns a heavy turbolaser's model: from behind, a star wider than the craft)
@@ -2779,6 +2783,9 @@ export function callsignAt(list, i) {
     flights = [...new Set(list.map(n => n.split(' ')).filter(w => w.length === 2 && MORE.includes(w[1])).map(w => w[0]))],
     more = [];
   for (const num of MORE) for (const f of flights) if (!used.has(`${f} ${num}`)) more.push(`${f} ${num}`);
+  // (then the flights named in more than one word: 'Domain Kraal Eight')
+  const long = [...new Set(list.map(n => /^(\S+ .*\S) (\S+)$/.exec(n)).filter(m => m && MORE.includes(m[2]) && !MORE.includes(m[1].split(' ').pop())).map(m => m[1]))];
+  for (const num of MORE) for (const f of long) if (!used.has(`${f} ${num}`)) more.push(`${f} ${num}`);
   const k = i - list.length;
   if (k < more.length) return more[k];
   const pre = /^([A-Z]+-)\d+$/.exec(list[0] || '')?.[1] || 'Pilot ';

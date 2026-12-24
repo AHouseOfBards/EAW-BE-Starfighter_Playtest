@@ -721,7 +721,8 @@ export const fleetMethods = {
       foeTitle = 'ENEMY REINFORCEMENTS',
       them = 'THEM';
 
-    const defFac = this.sideName(defSt).toUpperCase();
+    // (a side named as a people is told as one before a noun: "MANDALORIAN LIGHT FRIGATES")
+    const defFac = this.sideName(defSt).toUpperCase().replace(/^MANDALORIANS$/, 'MANDALORIAN');
     const lanes = this.fleetLanes(defSt);
     if (tier === 1) {
       const a = this.spawnCapital(defSt.owner, this.pickFor(defSt, 'frigate'), defSt.midAnchor.x, defSt.midAnchor.y + lanes.frigate, defSt.anchor.heading, 0.75, 'frigate', true);
