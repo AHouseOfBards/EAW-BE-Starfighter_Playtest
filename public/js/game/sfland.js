@@ -693,7 +693,8 @@ const AIR = {
   // (its ground is one glaring turquoise, and brown mud no part of its city: `mute`, how much of its ground's colour goes,
   // `floor`, what lies under what is built)
   '_LAND_PLANET_CHRISTOPHSIS_02.TED': { mute: 0.45, ground: { floor: /christoph.*(tile|road)/i } },
-  '_LAND_PLANET_RHEN_VAR_02.TED': {},
+  // (`not`: a time of day left out. In its clear snow the whole sky is white, and craft are lost against it)
+  '_LAND_PLANET_RHEN_VAR_02.TED': { not: /Day_Snow/i },
   '_LAND_PLANET_BOZ_PITY_02.TED': {}
 };
 // (and some of their ground is painted black, or has no picture at all, or a black shade laid over it)
@@ -744,6 +745,14 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
     src.textId = landTextOf(name);
     db.text.set(src.textId, name);
   }
+  const air = AIR[file.toUpperCase()];
+  if (air?.not && src.environments?.length > 1 && air.not.test(src.environment?.name || '')) {
+    const k = src.environments.findIndex(e => !air.not.test(e.name || ''));
+    if (k >= 0) {
+      src.environment = src.environments[k];
+      src.activeEnvironment = k;
+    }
+  }
   // (its time of day is any of its own, as in the land game; `?dssky=noon` asks for one by name)
   const sky = globalThis.location && new URLSearchParams(location.search).get('dssky'),
     k = sky ? (src.environments || []).findIndex(e => e.name?.toUpperCase().includes(sky.toUpperCase())) : -1;
@@ -764,7 +773,6 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
         break;
       }
   }
-  const air = AIR[file.toUpperCase()];
   if (air && src.environment) {
     src.terrain = lit(src.terrain, air.mute);
     src.environment = airOf(src.environment, air);
