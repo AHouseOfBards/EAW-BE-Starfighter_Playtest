@@ -254,3 +254,206 @@ export function separatist(k) {
     });
   });
 }
+
+// ---------------------------------------------------------------- the droid fighters
+
+// Vulture, Hyena, tri-fighter: nobody flies these, so this is the inside of a head. One lens looks ahead, a slit looks out
+// to each side; what thinks is racked in cards round it, and the ball that knows which way is up hangs where a seat would.
+export function droid(k) {
+  const s = materials({ shell: 0x50545a, frame: 0x62676e, tub: 0x2c2f34, trim: 0x2f4f86, hull: 0x6d7076, mark: 0x2f4f86, floor: 0x3a3e44, roll: 0x1b1d20, web: 0x7d8288, face: '#1d2126', ink: '#a9c6da', lit: { on: 0xff3a26, bad: 0xff3a26, good: 0x8fd6ff, cool: 0x6fd0ff }, glyphs: true }),
+    plain = { ...s, glyphs: false },
+    copper = bare(0xa8683c, 0.36),
+    brass = bare(0x9d8648, 0.38),
+    green = paint(0x23423a, 0.5),
+    blue = paint(0x233457, 0.45),
+    Z = -0.93,
+    at = {
+      p: [0.35, -0.15, Z],
+      q: [0.475, -0.03, Z],
+      r: [0.475, 0.34, Z],
+      t: [0.34, 0.475, Z],
+      A: [0.535, -0.12, -0.8],
+      B: [0.6, -0.08, -0.22],
+      C: [0.46, 0.4, -0.16],
+      D: [0.47, 0.42, -0.6],
+      c: [0.58, -0.05, 0.49],
+      v: [0.4, 0.46, 0.49]
+    },
+    sill = [[0.36, -0.15, Z], at.A, at.B, at.c],
+    to = [0, 0.05, -0.1],
+    ring = [at.p, at.q, at.r, at.t].concat([at.t, at.r, at.q, at.p].map(([x, y, z]) => [-x, y, z]));
+  cage(k, s, at, {
+    to,
+    bars: [
+      [['A', 'D', 'C', 'B'], 0.03, 0.04, { closed: true, bolts: 0.08 }],
+      [['B', 'c'], 0.04, 0.05, { gasket: false, bolts: 0.12 }],
+      [['p', 'A'], 0.03, 0.04, { gasket: false, bolts: 0 }],
+      [['-D', 'D'], 0.05, 0.05, { bolts: 0.09, gasket: false }],
+      [['-C', 'C'], 0.05, 0.05, { bolts: 0.09, gasket: false }]
+    ],
+    panes: [['A', 'B', 'C', 'D']],
+    skins: [[['p', 'q', 'A'], s.shell], [['q', 'r', 'D', 'A'], s.shell], [['r', 't', 'D'], s.shell], [['-t', 't', 'D', '-D'], s.shell], [['-D', 'D', 'C', '-C'], s.tub], [['-C', 'C', 'v', '-v'], s.tub], [['B', 'c', 'v', 'C'], s.tub], [['-c', 'c', 'v', '-v'], s.tub]]
+  });
+  k.pane(...ring);
+  // the lens: its seat, a ring that turns to focus it, and the leaves that shut it when it looks at a sun, folded away
+  const about = (f, z) => ring.map(([x, y]) => [x * f, 0.1625 + (y - 0.1625) * f, z]);
+  framed(k, s, ring, { w: 0.036, h: 0.05, closed: true, bolts: 0.07, to: [0, 0.16, 0.6] });
+  k.beam(about(1.0, Z + 0.062), 0.016, 0.02, s.steel, { closed: true, to: [0, 0.16, Z + 0.05], r: 0.004 });
+  k.beam(about(0.98, Z + 0.032), 0.014, 0.016, s.trim, { closed: true, to: [0, 0.16, Z + 0.6], r: 0.004 });
+  about(0.985, Z + 0.062).forEach((a, i, l) => {
+    const b = l[(i + 1) % l.length],
+      n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.017),
+      w = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    for (let j = 0; j < n; j++) k.at(...lerp(a, b, (j + 0.5) / n), 0, 0, w, () => k.box(0.006, 0.007, 0.018, s.gun, 0.001));
+  });
+  // the motor that turns it, on the right, its pinion in the teeth
+  k.at(0.5, 0.24, Z + 0.1, HALF, 0, 0, () => {
+    k.cyl(0.026, 0.026, 0.09, s.gun, 20);
+    k.at(0, -0.052, 0, () => k.cyl(0.016, 0.016, 0.02, brass, 14));
+    k.at(0, 0.047, 0, () => k.torus(0.02, 0.003, copper, { seg: 18, tube: 6 }));
+  });
+  // the brow: what splits the lens in two eyes from outside, a rod with a gauge head that keeps it in focus
+  k.beam([[0, 0.485, Z + 0.02], [0, 0.4, Z + 0.02]], 0.05, 0.03, s.frame, { to, r: 0.006 });
+  k.at(0, 0.392, Z + 0.024, () => k.lamp(0.022, 0.012, 0.006, 0xff3a26, 'panel', { level: 1.1, body: s.gun }));
+  // red under each slit and blue along the racks: the paths what it sees takes
+  k.both(e => {
+    const f = l => (e > 0 ? l : l.map(([x, y, z]) => [-x, y, z]).reverse());
+    strip(k, f([[0.502, -0.088, -0.755], [0.566, -0.048, -0.26]]), 0.009, 0xff2a18, { level: 1.5, body: s.dark });
+    strip(k, f([[0.448, 0.385, -0.57], [0.44, 0.367, -0.2]]), 0.006, 0xff2a18, { level: 1.1, body: s.dark });
+  });
+  onePilot(k, s, {
+    sill,
+    lip: { line: [[0, -0.0745], [0.255, -0.0745], [0.268, -0.0845]], thick: 0.022, tall: 0.008, m: s.dark, roll: s.gun, r: 0.002 },
+    // for the hive's fitters, not for it: three plates on one open frame, a foot at each corner
+    plate: { line: [[-0.262, -0.2335], [0.262, -0.2335], [0.262, -0.0865], [-0.262, -0.0865]], m: s.gun, deep: 0.02 },
+    warn: null,
+    face: { rowW: 0.44, row: [[3, 'studs', [['A', 'good', 'power'], ['B', 'cool', 'alt'], ['C', 'on', 'panel']]], [3, 'readout', '', 'cool', 4], [3, 'studs', [['D', 'good', 'comms'], ['E', 'cool', 'panel'], ['F', 'bad', 'fire']]]] },
+    bezel: { m: s.dark },
+    left: null,
+    right: null,
+    look: { x: 0.292, m: s.gun, trim: s.trim, arm: [[0.26, -0.035, -0.575], [0.36, -0.06, -0.66], [0.47, -0.02, Z + 0.09]], armR: 0.008 },
+    floor: { lean: 0.02, top: s.shell, lip: s.steel },
+    rib: { zs: [-0.62, -0.2, 0.2], m: s.shell },
+    fly: null,
+    feet: null,
+    sit: null,
+    pull: false,
+    back: { m: s.dark }
+  });
+  caution(k, plain, [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']], { y: -0.0795, z: -0.4865, w: 0.05, step: 0.056, m: s.gun });
+  k.both(e => k.both(q => k.at(e * 0.252, q * 0.066 - 0.16, -0.5085, () => k.at(0, 0, 0, HALF, 0, 0, () => k.cyl(0.0075, 0.0075, 0.012, brass, 6)))));
+  // what a cheek panel would be on another craft: two bare boards on stand-offs, their parts to be seen
+  k.both(e => k.at(e * 0.352, -0.176, -0.468, -0.12, -e * 0.62, 0, () => {
+    k.at(0, 0, -0.012, () => k.box(0.158, 0.176, 0.004, green, 0.0012));
+    k.both(q => k.both(j => k.at(q * 0.071, j * 0.08, -0.018, HALF, 0, 0, () => k.cyl(0.005, 0.005, 0.03, brass, 8))));
+    board(k, s, 0.125, 0.15, e < 0 ? [
+      [4, [[1, 'bars', [['shield', 'cool', 'S'], ['hullLeft', 'good', 'H'], ['thrust', 'good', 'D'], ['heatNow', 'bad', 'G']]]]],
+      [1.8, [[1, 'signs', [['A', 'cool', 'shield'], ['B', 'bad', 'shieldLow'], ['C', 'cool', 'ion']], 3]]]
+    ] : [
+      [3, [[1, 'arms', '', { cols: 6 }]]],
+      [2, [[1, 'readout', '', 'cool', 11]]],
+      [1.8, [[1, 'signs', [['A', 'bad', 'hull'], ['B', 'bad', 'fire'], ['C', 'cool', 'droid']], 3]]]
+    ], { body: 0.012, dots: 26 });
+    for (let i = 0; i < 9; i++) k.at(-0.066 + i * 0.0165, -0.085, -0.004, () => k.box(0.007, 0.01, 0.012, i % 4 ? s.dark : copper, 0.001));
+  }));
+  // ---- the racks: cards on edge in their slots, each with the tab it is drawn by and a light at its root
+  const rack = (x, y, z, w, h, d, n, ry, live, open = false) => k.at(x, y, z, 0, ry, 0, () => {
+    if (!open) k.at(0, h / 2 + 0.008, 0, () => k.box(w + 0.02, 0.012, d, s.frame, 0.002));
+    else for (const q of [-1, 1]) k.at(0, h / 2 - 0.006, q * d * 0.46, () => k.box(w + 0.02, 0.01, 0.007, s.steel, 0.002));
+    k.at(0, -h / 2 - 0.008, 0, () => k.box(w + 0.02, 0.012, d, s.frame, 0.002));
+    k.both(e => k.at(e * (w / 2 + 0.006), 0, 0, () => k.box(0.01, h, d, s.frame, 0.002)));
+    for (let i = 0; i < n; i++) {
+      const u = -w / 2 + ((i + 0.5) * w) / n,
+        c = [green, blue, green, s.dark][(i * 7 + n) % 4],
+        out = (i * 5 + n) % 11 === 3 ? 0.012 : 0;
+      k.at(u, 0, out, () => k.box((w / n) * 0.3, h - 0.004, d * 0.9, c, 0.001));
+      k.at(u, h * 0.36, d * 0.45 + 0.006 + out, () => k.box((w / n) * 0.62, h * 0.16, 0.01, i % 6 === 2 ? s.trim : s.steel, 0.002));
+      if (i % 2 === 0) k.at(u, -h * 0.4, d * 0.46 + out, () => k.lamp((w / n) * 0.42, 0.007, 0.004, i % 8 === 0 ? 0xff3a26 : 0x6fd0ff, live[i % live.length], { level: 1 }));
+    }
+  });
+  k.both(e => {
+    rack(e * 0.545, 0.15, 0.02, 0.3, 0.17, 0.08, 13, -e * (HALF + 0.02), ['droid', 'panel', 'comms']);
+    rack(e * 0.52, 0.15, 0.36, 0.28, 0.17, 0.08, 12, -e * (HALF + 0.1), ['panel', 'power']);
+    rack(e * 0.415, -0.268, -0.2, 0.4, 0.09, 0.17, 15, -e * HALF, ['power', 'panel', 'alt'], true);
+    // bus bars from the racks to the eye, on china feet
+    for (let i = 0; i < 3; i++) {
+      const y = -0.105 - i * 0.034;
+      k.beam([[e * 0.566, y + 0.015, 0.44], [e * 0.578, y, -0.2], [e * 0.535, y - 0.035, -0.72]], 0.02, 0.006, i === 1 ? brass : copper, { to: [0, -0.1, 0], r: 0.001 });
+    }
+    for (const z of [0.35, 0.05, -0.25, -0.5]) k.at(e * (along(sill, z)[0] - 0.012), (z < -0.2 ? -0.139 + (z + 0.2) * 0.067 : -0.139 + (z + 0.2) * 0.023), z, () => k.box(0.03, 0.12, 0.018, s.web, 0.004));
+    // the rods to its legs and guns, one a side: they work as it steers
+    k.mover(e > 0 ? 'pedalR' : 'pedalL', [e * 0.13, -0.68, 0.1], () => {
+      k.tube([[e * 0.13, -0.62, -1.08], [e * 0.13, -0.62, -0.1]], 0.012, s.steel, { straight: true });
+      k.at(e * 0.13, -0.62, -0.1, () => k.box(0.036, 0.036, 0.06, s.gun, 0.006));
+      k.at(e * 0.13, -0.62, -0.56, HALF, 0, 0, () => k.cyl(0.021, 0.021, 0.26, s.gun, 16));
+    });
+    k.at(e * 0.13, -0.64, 0.0, () => k.box(0.06, 0.08, 0.2, s.shell, 0.008));
+    k.tube([[e * 0.13, -0.6, 0.08], [e * 0.14, -0.5, 0.2], [e * 0.22, -0.32, 0.3], [e * 0.36, -0.29, 0.34]], 0.011, s.rubber, { ribs: 90 });
+    // what cools it: a pipe in and a pipe out, lagged
+    k.tube([[e * 0.3, -0.37, -0.52], [e * 0.29, -0.4, -0.2], [e * 0.29, -0.4, 0.45]], 0.014, copper, {});
+    for (const z of [-0.35, -0.05, 0.25]) k.at(e * 0.29, -0.4, z, HALF, 0, 0, () => k.cyl(0.02, 0.02, 0.022, s.gun, 12));
+  });
+  // the ball in its rings: which way is up, and how fast that is changing; the inner ring leans as it turns
+  k.at(0, -0.5, -0.33, () => {
+    k.at(0, -0.17, 0, () => k.lathe([[0.15, -0.1], [0.15, -0.05], [0.12, -0.04], [0.1, 0], [0.085, 0.004], [0, 0.004]], s.shell, { seg: 28, sharp: 0.85 }));
+    for (const q of [0, HALF]) k.at(0, 0, 0, 0, q + 0.78, 0, () => k.beam([[-0.13, -0.17, 0], [-0.142, 0, 0], [-0.1, 0.1, 0]], 0.024, 0.012, s.frame, { to: [0, 0, 0], r: 0.003 }));
+    for (const q of [2.35, 3.93]) k.at(0, 0, 0, 0, q, 0, () => k.beam([[-0.13, -0.17, 0], [-0.142, 0, 0], [-0.1, 0.1, 0]], 0.024, 0.012, s.frame, { to: [0, 0, 0], r: 0.003 }));
+    k.at(0, 0.1, 0, HALF * 0, 0, 0, () => k.at(0, 0, 0, () => k.torus(0.1, 0.007, s.steel, { seg: 32, tube: 8 })));
+  });
+  k.mover('stick', [0, -0.5, -0.33], () => k.at(0, -0.5, -0.33, () => {
+    k.ball(0.078, blue, { seg: 26 });
+    k.at(0, 0, 0, HALF, 0, 0, () => k.torus(0.1, 0.0055, brass, { seg: 30, tube: 8 }));
+    k.at(0, 0, 0, 0, 0.6, 0, () => k.torus(0.114, 0.0055, copper, { seg: 30, tube: 8 }));
+    k.at(0, 0.0, 0, HALF, 0, 0, () => k.torus(0.0785, 0.0025, s.web, { seg: 30, tube: 6 }));
+    k.at(0, 0.078, 0, -HALF, 0, 0, () => k.lamp(0.016, 0.016, 0.004, 0x6fd0ff, 'droid', { round: true, level: 1.6, body: brass }));
+  }));
+  // the valve that feeds its drives and the cam that sets its legs, each on a motor
+  const servo = m => () => {
+    k.at(0, 0.004, 0, 0, 0, HALF, () => k.cyl(0.02, 0.02, 0.05, s.gun, 18));
+    k.both(q => k.at(q * 0.027, 0.004, 0, 0, 0, HALF, () => k.cyl(0.013, 0.013, 0.008, m, 12)));
+    k.at(0, 0.026, 0, -HALF, 0, 0, () => k.lamp(0.008, 0.008, 0.004, 0x6fd0ff, 'boost', { round: true, level: 1.4 }));
+  };
+  shelf(k, s, -0.41, 0.19, -0.325, [[0.17, 0.32, [[1, [[1, 'lever', 'FEED', 'throttle', ['', ''], servo(copper), { long: 0.06 }], [1, 'lever', 'LEGS', 'foils', ['', ''], servo(brass), { long: 0.06 }]]]]]], { dots: 18 });
+  shelf(k, s, 0.41, 0.19, -0.325, [[0.17, 0.32, [[2, [[1, 'socket', 'ORDERS', 3]]], [2, [[1, 'readout', 'CELL', 'cool', 8, 'power']]]]]], { dots: 18 });
+  // overhead: what it thinks with, a drum in a cage with its own lights, and the plaits that go into it
+  k.at(0, 0.36, 0.2, HALF, 0, 0, () => {
+    k.lathe([[0, -0.17], [0.07, -0.17], [0.085, -0.155], [0.085, 0.155], [0.07, 0.17], [0, 0.17]], s.shell, { seg: 24, sharp: 0.85 });
+    for (const y of [-0.12, -0.06, 0, 0.06, 0.12]) k.at(0, y, 0, () => k.lathe([[0.086, -0.012], [0.094, -0.009], [0.094, 0.009], [0.086, 0.012]], y ? s.gun : s.trim, { seg: 24, sharp: 0.85 }));
+    k.at(0, -0.173, 0, HALF, 0, 0, () => k.lamp(0.07, 0.07, 0.006, 0xff3a26, 'panel', { round: true, level: 0.8, body: s.gun }));
+  });
+  k.both(e => {
+    loom(k, s, [[e * 0.07, 0.36, 0.06], [e * 0.16, 0.41, -0.14], [e * 0.33, 0.43, -0.4], [e * 0.42, 0.42, -0.72], [e * 0.44, 0.38, Z + 0.09]], [[0.007, s.rubber], [0.005, copper], [0.007, blue], [0.005, s.rubber]], [0.4, 0.75]);
+    loom(k, s, [[e * 0.08, 0.36, 0.28], [e * 0.24, 0.36, 0.33], [e * 0.4, 0.3, 0.35], [e * 0.5, 0.25, 0.35]], [[0.006, blue], [0.006, copper], [0.006, s.rubber]], [0.5]);
+  });
+  // fins on what runs hot: the wall under the racks, and the crown between the slits
+  k.both(e => {
+    for (let i = 0; i < 13; i++) k.at(e * 0.585, -0.255, 0.0 + i * 0.034, () => k.box(0.03, 0.09, 0.007, s.gun, 0.0015));
+    for (let i = 0; i < 9; i++) k.at(e * (0.05 + i * 0.042), 0.405, -0.38, 0, 0, 0, () => k.box(0.007, 0.03, 0.32, i % 4 === 1 ? copper : s.frame, 0.0015));
+    k.at(e * 0.488, 0.1, Z + 0.085, 0, -e * 0.43, 0, () => {
+      k.box(0.05, 0.13, 0.02, s.dark, 0.004);
+      for (let i = 0; i < 4; i++) k.at(0, -0.045 + i * 0.03, 0.012, () => k.lamp(0.026, 0.008, 0.004, i ? 0x6fd0ff : 0xff3a26, 'droid', { level: 1 }));
+    });
+  });
+  // the wall behind: the hatch a fitter comes in by, and the feed from the tank
+  k.at(0, -0.1, 0.476, 0, Math.PI, 0, () => {
+    k.prism([[-0.16, -0.24], [0.16, -0.24], [0.21, -0.18], [0.21, 0.17], [0.16, 0.23], [-0.16, 0.23], [-0.21, 0.17], [-0.21, -0.18]], 0.022, s.shell, 0.005);
+    k.at(0, 0.05, 0.006, HALF, 0, 0, () => k.torus(0.07, 0.008, s.trim, { seg: 26, tube: 8 }));
+    for (let i = 0; i < 3; i++) k.at(0, 0.05, 0.008, 0, 0, (i * Math.PI) / 3, () => k.box(0.13, 0.01, 0.008, s.steel, 0.002));
+    k.at(0, -0.12, 0.004, () => board(k, s, 0.22, 0.09, [[1, [[2, 'text', 'BAKTOID', 1.1], [1, 'studs', [['', 'good', 'panel']]]]]], { dots: 18, body: 0.008 }));
+  });
+  // ---- outside: the disc it stands on, a mark on each side, and the wings, two blades to each
+  k.outer(() => {
+    const g = [[-0.6, -0.17, 0.49], [-0.62, -0.17, -0.22], [-0.55, -0.2, -0.84], [-0.36, -0.22, -0.98], [0.36, -0.22, -0.98], [0.55, -0.2, -0.84], [0.62, -0.17, -0.22], [0.6, -0.17, 0.49]],
+      o = [[-1.7, -0.86, 0.9], [-1.65, -0.86, -0.5], [-1.2, -0.88, -1.5], [-0.5, -0.9, -1.95], [0.5, -0.9, -1.95], [1.2, -0.88, -1.5], [1.65, -0.86, -0.5], [1.7, -0.86, 0.9]];
+    skin(k, g, o, s.hull, [0, -2, 0], { cell: 0.2 });
+    skin(k, o, o.map(([x, , z]) => [x * 0.8, -1.25, z * 0.85]), s.tub, [0, -1, 0], { cell: 0.3 });
+    k.both(e => {
+      k.at(e * 0.95, -0.52, -0.95, 0.62, e * -0.6, 0, () => k.cyl(0.17, 0.17, 0.02, s.web, 26));
+      for (const y of [0, 1]) {
+        limb(k, [[1.6, -0.9, 0.3], [2.0, -0.7 - y * 0.55, -0.2], [2.12, -0.55 - y * 0.95, -1.6], [2.05, -0.7 - y * 0.7, -3.4]].map(p => [e * p[0], p[1], p[2]]), [0.16, 0.2, 0.17, 0.03], y ? s.tub : s.hull, { flat: 0.4, to: [e * 9, 0, -1], seg: 8 });
+        pod(k, e * 2.0, -0.78 - y * 0.75, -3.0, [[0.02, 0], [0.045, 0.02], [0.045, 1.2], [0.07, 1.3], [0.07, 2]], s.gun, 10);
+      }
+      skin(k, [[1.0, -0.88, 1.2], [1.0, -0.88, -1.2]].map(([x, y, z]) => [e * x, y, z]), [[2.1, -0.95, 0.8], [2.1, -0.95, -0.4]].map(([x, y, z]) => [e * x, y, z]), s.hull, [0, -6, 0], { cell: 0.3 });
+    });
+  });
+}
