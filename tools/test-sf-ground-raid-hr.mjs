@@ -24,26 +24,44 @@ await loadGameData();
 const { preloadModels, getModelData } = await import('../public/js/model.js');
 const S = await import('../public/js/game/sim.js');
 const { seedSim } = await import('../public/js/game/simrandom.js');
+const { mapTitle, skirmishMaps } = await import('../public/js/ted.js');
+const { sfBriefing } = await import('../public/js/game/sfbriefing.js');
 const { StarfighterMode, FACTION_FLEETS } = await import('../public/js/game/sfmode.js');
 const { findRaidMaps } = await import('../public/js/game/sfmodes.js');
-const { OWN_MAPS } = await import('../public/js/game/sfland.js');
+const { OWN_MAPS, LAND_MAPS, LAND_NAMES, landMapFor } = await import('../public/js/game/sfland.js');
 const { landSolidOf } = await import('../public/js/game/collmesh.js');
 const { fitOf, footOf } = await import('../public/js/game/sflandseat.js');
 const { RAID, layRaid, tendBase } = await import('../public/js/game/sflandraid.js');
 const { ownBase } = await import('../public/js/game/sflandbase.js');
 const { GUN, tipOf } = await import('../public/js/game/sflandguns.js');
 
+// (a city other games have, on the list for all, is none of its places)
+LAND_MAPS.push('_LAND_PLANET_MUUNILINST_01.TED');
 const STEP = 1 / 30,
   MAPS = await findRaidMaps(),
   nothing = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => undefined });
 assert.deepEqual([...MAPS].sort(), [...OWN_MAPS[1886416517]].sort(), 'its raids are on its own maps, and no others');
-assert.deepEqual(MAPS.map(m => db.text.get(m === '_MP_LAND_AIRBASE.TED' ? 'SF_LAND_REACH' : /TSAVO/.test(m) ? 'SF_LAND_EARTH' : 'SF_LAND_FAR_ISLE')).filter(Boolean).length, 3, 'each named after a place in Halo');
 
 async function lay(file, sides, seed = 7) {
   const map = { objects: [], playMin: [-1, -1], playMax: [1, 1], file: 'x' },
     setup = { starfighterMode: 'deep_strike', teamFactions: sides, seed, sfOptions: { attackerTeam: 0, variant: 'ground', landMap: file } };
   await layRaid(map, setup);
   return { map, setup, land: map.sfLand };
+}
+
+for (let seed = 0; seed < 40; seed++)
+  for (const mapFile of ['_LAND_PLANET_MUUNILINST_01.TED', '_MP_LAND_GEONOSIS.TED', '_MP_SPACE_CORUSCANT.TED'])
+    assert.ok(MAPS.includes(landMapFor({ seed, mapFile, sfOptions: {} }, { planet: 'Muunilinst' }, MAPS)), 'whatever its battle map is');
+// (each under its planet's name wherever it is named, also once the game's lists are read again)
+await skirmishMaps();
+for (const m of MAPS) {
+  const name = { '_MP_LAND_AIRBASE.TED': 'Reach', 'MP_LAND_TSAVO_HIGHWAY.TED': 'Earth', 'GC_FAR_ISLE_LAND.TED': 'Far Isle' }[m],
+    { map, setup } = await lay(m, ['Rebel', 'Empire']),
+    planet = db.t(db.type(map.planet)?.str('Text_ID')),
+    { title, text } = sfBriefing(setup, planet, db.t(map.textId));
+  assert.equal(LAND_NAMES[m], name);
+  assert.deepEqual([mapTitle(m), planet, db.t(map.textId)], [name, name, name], `${m}: on lists and cards, by its planet, and by its own text`);
+  assert.ok(title.endsWith('Ground Base on ' + name) && text.includes('on ' + name), `${m}: ${title}: ${text}`);
 }
 
 for (const file of MAPS)

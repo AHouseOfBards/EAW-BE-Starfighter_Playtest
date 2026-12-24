@@ -1004,7 +1004,10 @@ offers those it has.
   Turn the sun to where the sky's picture has it. `ground` there can make a flat map hillier.
 - **Fill an empty map** with a row in `SOWN`: what stands on which of the map's grounds, how many, and how steep it may
   be. It can also leave out things that don't belong.
-- **A campaign map has no name of its own.** Without a row in `LAND_NAMES`, players see its file name.
+- **Every map needs a proper name.** Check the picker, the vote cards, the loading screen and the briefing. A map
+  without a name of its own, or with a bad one, gets a row in `LAND_NAMES`: its planet's name. A planet the map already
+  has in the game's data is kept.
+- **Only offer maps that suit the mod.** Look at each one, and check its ground against the planet it is on.
 - **The gun must move.** Its type needs a `Turret_Bone_Name` and `Barrel_Bone_Name` its model really has, with the muzzle
   bones on the barrel. A gun without them never fires. Watch one follow a craft that circles it, and one that flies low.
 - **The guns and generators are made larger** when the game's own are small targets (`wide` in `RAID.stages`,

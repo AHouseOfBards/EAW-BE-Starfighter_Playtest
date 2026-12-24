@@ -199,7 +199,8 @@ function placesOf(land, modelOf) {
   }
   // (the raid's base: sflandraid.js)
   for (const b of land.base || []) out.push({ type: b.type, name: b.type.name, x: b.x, y: b.y, z: b.z, rot: [0, 0, b.heading / DEG], scale: b.type.num('Scale_Factor', 1) });
-  return out;
+  // (nothing grows through a floor)
+  return out.filter(o => !PLANT.test(o.name) || !land.paved(o.x, o.y));
 }
 
 // A model's place as a matrix (column by column, as three.js has them) and its inverse: turned a quarter, rolled,

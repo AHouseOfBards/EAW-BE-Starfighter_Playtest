@@ -85,10 +85,17 @@ export const LAND_NAMES = {
   '_LAND_PLANET_MUUNILINST_01.TED': 'Muunilinst',
   '_MP_LAND_AIRBASE.TED': 'Reach',
   'MP_LAND_TSAVO_HIGHWAY.TED': 'Earth',
-  'GC_FAR_ISLE_LAND.TED': 'Far Isle'
+  'GC_FAR_ISLE_LAND.TED': 'Far Isle',
+  // (a planet its mod has no other word of)
+  '_MP_LAND_ALDHANI.TED': 'Aldhani',
+  // (named in their files, but not in the mod's text; on planets of their own)
+  'L FRONTLINE AUTUMN FIELDS.TED': 'Autumn Fields',
+  'L FRONTLINE MOS ALAMOS.TED': 'Mos Alamos',
+  'L FRONTLINE WINTERSCAPE.TED': 'Winterscape'
 };
-// (its type's name, and its text's)
+// (its type's name, and its text's; a map that has a planet of the game's keeps it)
 const planetOf = name => name.replace(/ /g, '_');
+export const landPlanet = (name, planet) => (db.type(planetOf(name)) || !db.type(planet) ? planetOf(name) : planet);
 export const landTextOf = name => 'SF_LAND_' + planetOf(name).toUpperCase();
 
 // Whether `setup` is a ground raid.
@@ -111,7 +118,7 @@ export function landMapFor(setup, map = null, maps = LAND_MAPS) {
   const named = want && maps.find(m => m.includes(want));
   if (named) return named;
   const own = String(setup.mapFile || '').toUpperCase();
-  if (LAND_MAPS.includes(own)) return own;
+  if (maps.includes(own)) return own;
   const seed = Number.isFinite(setup.seed) ? setup.seed : Math.random() * 4294967296;
   const near = landMapNear(map);
   return maps.includes(near) ? near : maps[(Math.imul(seed, 2654435761) >>> 0) % maps.length];
@@ -636,6 +643,8 @@ export function makeLand(map, opts = {}) {
     level,
     levelled,
     floor,
+    // whether a floor was laid there, where nothing grows
+    paved: (x, y) => !city && laid.size > 0 && !beyond.made(cellAt(x, y)) && paintAt(x, y) === beyond.floors.floor,
     pads,
     // whether the ground, or anything on it, may be within `room` of (x, y, z)
     near: (x, y, z, room) => nearGround(x, y, z, room) || !!land.things?.near(x, y, z, room) || nearDome(x, y, z, room),
@@ -694,8 +703,9 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
   startEnvironment(src);
   const name = LAND_NAMES[file.toUpperCase()];
   if (name) {
-    src.planet = planetOf(name);
+    src.planet = landPlanet(name, src.planet);
     src.textId = landTextOf(name);
+    db.text.set(src.textId, name);
   }
   // (its time of day is any of its own, as in the land game; `?dssky=noon` asks for one by name)
   const sky = globalThis.location && new URLSearchParams(location.search).get('dssky'),
