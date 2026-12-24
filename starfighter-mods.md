@@ -506,7 +506,7 @@ one colour and drawn in another. It reads only names with `LASER`, `_TL_`, `_LC_
 - **Wrong if** the audit says `NO COLOUR`, or a bolt's light or its far streak differs from the bolt.
 - **Fix** the pattern in `GUN_COLOURS`, after checking the other mods' names against it.
 - **A craft in the enemy's colour.** `gunLooks: { 'CRAFT-NAME': ['its shot', 'the shot to draw'] }` changes only the
-  look.
+  look: the bolt, its light and its size. If the shot drawn in its place has a row in `shotStyles`, that style is used.
 
 The background battle fires in each side's own colour, the most common among the guns of its `capital`, `cruiser` and
 `frigate` ships (`fleetGunColours()`). If both sides have the same, the second takes its next one. For a mod whose
@@ -773,7 +773,8 @@ It circles each ship with one AI fighter in Flash Action and Deep Strike. The to
   cruisers as class `flagship`. With `FILL=1`, `fit` adds only the ships the table lacks.
 - **A ship that measures 0** has no gun that may fire at craft, or none that reaches. If the mod keeps nearly all its
   guns off craft, set the source's `gunsAtCraft: true` and measure again. If its guns reach less than 500, use `HUG=1
-  ORBIT=150`. Some transports have no such gun, and stay harmless.
+  ORBIT=150`. On a long hull the default circle is out of reach of guns that carry 500 or more (Republic at War's
+  Recusant measured 0): use `HUG=1 ORBIT=400`. Some transports have no such gun, and stay harmless.
 - **Measure again** whenever the mod, a slot or a line-up changes.
 - **A hardpoint's `inaccuracy` is a Map** of category to distance. Build a new Map to change it. `Math.max()` on the
   Map itself gives `NaN`, and no scatter at all.
@@ -982,7 +983,8 @@ offers those it has.
 - **Turn the raid off for a mod that has nothing fitting.** Add its identities to `NO_BASE` in `sflandbase.js`. A mod
   that keeps the base game's buildings passes `raidReady()` whatever it is about: Halo's UNSC would have had a Rebel
   base.
-- **A campaign map has no name of its own.** Without a row in `LAND_NAMES`, players see its file name.
+- **A campaign map has no name of its own.** It needs a row in `LAND_NAMES` as well as one in `LAND_MAPS`, or it isn't
+  offered at all.
 - **The gun must move.** Its type needs a `Turret_Bone_Name` and `Barrel_Bone_Name` its model really has, with the muzzle
   bones on the barrel. A gun without them never fires. Watch one follow a craft that circles it, and one that flies low.
 - **The guns and generators are made larger** when the game's own are small targets (`wide` in `RAID.stages`,
