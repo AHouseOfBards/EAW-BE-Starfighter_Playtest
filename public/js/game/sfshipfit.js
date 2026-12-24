@@ -454,7 +454,6 @@ export const SHIP_GUN_FIT = {
     "flagship:ISD_I_STANDARD_TIE_LOADOUT_GALACTIC_EMPIRE": 0.8714,
     "flagship:Jo_Cam_SD_EotH": 0.6199,
     "flagship:Kandosii_Mandalorians": 0.5012,
-    "flagship:Keldabe_MK_III_Mandalorians": 0.2321,
     "flagship:Keldabe_MK_I_Mandalorians": 0.7012,
     "flagship:Kyramud_Mandalorians": 0.263,
     "flagship:Lictor_Mandalorians": 0.4226,

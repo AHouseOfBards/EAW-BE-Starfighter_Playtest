@@ -337,6 +337,11 @@ Optional fields of a row, for Fleet Battle:
   class it is matched to ([section 7](#7-balance-the-ships)).
 - **`short`** is the row's shorter name for the HUD, such as `Separatists`.
 
+**Leave out a ship the mod itself has broken.** A ship whose `Behavior` and `SpaceBehavior` come out empty has no engine
+behaviour, so the game takes it for scenery and every shot and craft goes through it. It can't be hit, so its side can't
+lose. Age of Legends' Keldabe MK III is one: its parent type names itself as its own parent and passes nothing on.
+`test-sf-scale.mjs` fails on such a ship. A Flagship that a strike never lands a hit on is the sign in a battle.
+
 ### The Hangar
 
 Each row needs eight roster entries:

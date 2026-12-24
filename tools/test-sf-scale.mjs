@@ -162,6 +162,9 @@ for (const f of fleets) {
     const t = db.type(k);
     if (t.list('Squadron_Units').length || !F.SF_SLOTS.some(s => f.ships[s].some(e => entry(e) === k))) continue;
     assert(sfShipScale(null, t, { min: { y: -50 }, max: { y: 50 } }) > 0, `${f.identity}: ${k} has a real length`);
+    // (a ship with no engine behaviour counts as scenery, and shots fly through scenery: it can never be hit)
+    if (F.SF_SLOTS.some(s => s !== 'station' && f.ships[s].some(e => entry(e) === k)))
+      assert(['FIGHTER_LOCOMOTOR', 'SIMPLE_SPACE_LOCOMOTOR', 'STARSHIP_LOCOMOTOR'].some(b => t.behaviors().has(b)), `${f.identity}: ${k} can move, and so be hit`);
   }
   if (!f.command) continue;
   const line = Math.max(...f.ships.capital.map(e => area(entry(e))));

@@ -1690,7 +1690,8 @@ export const SF_FACTIONS = {
       // Age of Legends: Boba Fett's Mandalorians. (* by the model beside the Star Destroyer's)
       [AOL]: {
         command: ['Veragitor_Mandalorians'],
-        capital: [['Keldabe_MK_I_Mandalorians', 2], ['Keldabe_MK_III_Mandalorians', 1], ['Kandosii_Mandalorians', 1]],
+        // (The mod's Keldabe MK III has no behaviour at all, a slip in its own data: every shot flies through it.)
+        capital: [['Keldabe_MK_I_Mandalorians', 2], ['Kandosii_Mandalorians', 1]],
         cruiser: ['Kyramud_Mandalorians', 'Lictor_Mandalorians'],
         frigate: [['Beskad_Type_1_Mandalorians', 2], ['Beskad_Type_2_Mandalorians', 1]],
         escortFrigate: ['Jehavey_Mandalorians', 'Crusader_Gunship_Mandalorians'],
@@ -1724,7 +1725,6 @@ export const SF_FACTIONS = {
         lengths: {
           Veragitor_Mandalorians: 3140, // *
           Keldabe_MK_I_Mandalorians: 1480, // *
-          Keldabe_MK_III_Mandalorians: 1200, // *
           Kandosii_Mandalorians: 1360,
           Kyramud_Mandalorians: 352, // (it stands on end: 752 tall)
           Lictor_Mandalorians: 764,
