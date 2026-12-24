@@ -723,12 +723,6 @@ export async function layFloors(land) {
         F = shapeOf(S, WALK);
       const near = spread(F, w, h, 2.6),
         far = spread(F, w, h, 9),
-<<<<<<< HEAD
-        // (and none under the floor: from far off the depths of the two are one, and the floor would be black with it)
-        D = near.map((v, i) => (F[i] && v > 0.8 ? 0 : 1 - (1 - 0.72 * v) * (1 - 0.34 * far[i])));
-      root.add(shadeSheet(land, shadePicture(D, w, h), m[12], m[13], c, s, S.ox - REACH, S.oy - REACH, w, h, 0.4));
-    } else root.add(shadeSheet(land, shadePicture(shadeOf(f), f.w, f.h), m[12], m[13], c, s, f.x0, f.y0, f.w, f.h, 0.5));
-=======
         // (none of either under the floor itself: from far off the depths of the two are one, and it would be drawn over it)
         under = i => F[i] && near[i] > 0.8,
         D = near.map((v, i) => (under(i) ? 0 : 1 - (1 - 0.72 * v) * (1 - 0.34 * far[i]))),
@@ -738,7 +732,6 @@ export async function layFloors(land) {
     }
     const f = footprint(shape, scale, Math.max(shape.box[2] * scale, o.sunk || 0), made ? REACH + 8 : 46, 1);
     if (f) sheets.push(shadeSheet(land, shadePicture(shadeOf(f), f.w, f.h, made ? null : troddenBy(f.low, f.w, f.h, 20, null, n), tint), m[12], m[13], c, s, f.x0, f.y0, f.w, f.h, 0.5));
->>>>>>> sf-aol-fixes
   }
   const cables = cablesOf(land, land.seed || 1);
   if (cables) root.add(cables);
