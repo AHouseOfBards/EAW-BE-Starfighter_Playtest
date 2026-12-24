@@ -541,7 +541,7 @@ export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, bo
   s.load = k.load;
   let see = inView(k.m.elements, w, h);
   // (over the minimap there is room for one row of lights: a panel that sits too low for it is set higher)
-  const short = see.side > w * 25 && rows.some(r => r[1].some(c => c[1] === 'signs' || c[1] === 'arms')) ? 2 - (h * 100 - see.top) : 0;
+  const short = see.side > w * 25 && rows.some(r => r[1].some(c => c[1] === 'signs' || c[1] === 'arms')) ? 2.35 - (h * 100 - see.top) : 0;
   if (short > 0) {
     k.m.elements[13] += short / 100;
     see = inView(k.m.elements, w, h);
@@ -627,7 +627,7 @@ const KINDS = {
       cw = (w - off * 2) / cols,
       ch = Math.min(h / n, 1.9),
       // (a mark under each, clear of the lamp and of the edge)
-      tall = s.glyphs ? Math.max(ch - 0.85, 0.35) : Math.max(ch - 0.6, Math.min(ch - 0.1, 0.85)),
+      tall = s.glyphs ? Math.max(ch - 0.85, 0.35) : Math.max(ch - (n > 1 ? 0.6 : 0.42), Math.min(ch - 0.1, 0.85)),
       up = s.glyphs ? 0.17 : 0;
     list.forEach(([label, color, name], i) => {
       const a = x + off + ((i % cols) + 0.5) * cw,

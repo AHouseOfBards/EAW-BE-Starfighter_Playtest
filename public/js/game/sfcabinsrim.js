@@ -1,6 +1,6 @@
 // The chiss cabins (sfcockpitcabins.js has the table).
 
-import { along, armRest, board, bottle, cage, caution, flip, framed, grip, HALF, KNOBS, latch, lerp, limb, loft, loom, mask, materials, nose, onePilot, pane, pod, port, quilt, rounded, skin, slab, strip, wall, weld } from './sfcabinparts.js';
+import { along, armRest, board, bottle, cage, caution, flip, framed, grip, HALF, hoop, KNOBS, latch, lerp, limb, loft, loom, mask, materials, nose, onePilot, pane, pod, port, quilt, rounded, skin, slab, strip, wall, weld } from './sfcabinparts.js';
 import { bare, paint, soft } from './sfcockpitkit.js';
 
 // ---------------------------------------------------------------- the clawcraft and its kin
@@ -32,67 +32,79 @@ export function chiss(k, own = null) {
     ice = 0x58b4ff,
     glass = paint(0x1a3a5e, 0.08),
     edge = bare(0x9fb2cc, 0.2),
-    at = {
-      a: [0.5, -0.145, -0.97],
-      S: [0.63, 0.14, -0.93],
-      T: [0.33, 0.5, -0.82],
-      b: [0.72, -0.1, -0.32],
-      Q: [0.8, 0.13, -0.26],
-      R: [0.42, 0.66, -0.2],
-      c: [0.66, -0.05, 0.49],
-      U: [0.72, 0.13, 0.49],
-      V: [0.36, 0.56, 0.49]
-    },
+    at = { a: [0.5, -0.145, -0.86], b: [0.7, -0.1, -0.32], c: [0.66, -0.05, 0.47] },
     sill = own ? own.frame(k, s) : [at.a, at.b, at.c],
     m = (e, p) => [e * p[0], p[1], p[2]],
     lr = (e, l) => (e > 0 ? l : l.map(p => m(-1, p)).reverse());
   if (!own) {
-    cage(k, s, at, {
-      to: [0, 0.1, 0],
-      bolts: 0,
-      bars: [
-        [['a', 'S', 'T', '-T', '-S', '-a'], 0.034, 0.06, { gasket: false, r: 0.012 }],
-        [['T', 'R'], 0.028, 0.05, { gasket: false, r: 0.012 }],
-        [['S', 'Q'], 0.028, 0.05, { gasket: false, r: 0.012 }],
-        [['Q', 'R'], 0.04, 0.05, { gasket: false, r: 0.012 }],
-        [['a', 'b', 'c'], 0.05, 0.05, { gasket: false, r: 0.014 }],
-        [['-R', 'R'], 0.04, 0.05, { gasket: false, r: 0.012 }],
-        [['-a', 'a'], 0.03, 0.03, { gasket: false }]
-      ],
-      panes: [['-a', 'a', 'S', 'T', '-T', '-S'], ['S', 'Q', 'R', 'T'], ['-T', 'T', 'R', '-R']],
-      skins: [[['a', 'b', 'Q', 'S'], s.shell], [['b', 'c', 'U', 'Q'], s.shell], [['Q', 'U', 'V', 'R'], s.tub], [['-R', 'R', 'V', '-V'], s.tub], [['-c', 'c', 'U', '-U'], s.tub], [['-U', 'U', 'V', '-V'], s.shell]]
-    });
+    // the ball: rings [z, r, y], twelve faces round, each of them a cut stone set in steel
+    const N = 12,
+      ball = [[-0.9, 0.745, 0.03], [-0.68, 0.87, 0.015], [-0.25, 0.985, 0], [0.18, 0.985, 0], [0.49, 0.87, 0]],
+      pt = (j, i, r = 0) => [Math.cos((i * Math.PI * 2) / N) * (ball[j][1] - r), ball[j][2] + Math.sin((i * Math.PI * 2) / N) * (ball[j][1] - r), ball[j][0]],
+      seen = Array.from({ length: N }, (_, i) => i).filter(i => pt(2, i + 0.5)[1] > -0.3);
+    for (let j = 0; j < 4; j++)
+      for (const i of seen) {
+        const c = [pt(j, i), pt(j, i + 1), pt(j + 1, i + 1), pt(j + 1, i)],
+          to = [0, 0, (ball[j][0] + ball[j + 1][0]) / 2],
+          mid = c.reduce((a, p) => a.map((v, q) => v + p[q] / 4), [0, 0, 0]),
+          low = mid[1] < 0;
+        wall(k, c, j ? s.tub : s.shell, to);
+        if (!j || low) continue;
+        const flat = Math.abs(mid[0]) < 0.4,
+          up = lerp(mid, to, flat ? 0.026 : 0.045);
+        up[2] += (i + j) % 2 ? 0.03 : -0.03;
+        stone(k, s, c.map(p => lerp(lerp(mid, p, 0.86), to, 0.002)), up, (i + j) % 2 ? [s.shell, s.frame] : [s.tub, s.shell], { to, lamp: j === 2 && !flat && Math.abs(mid[1]) < 0.4 ? 'shield' : null });
+      }
+    // (the wall behind)
+    for (let i = 0; i < N; i++) wall(k, [[0, 0, 0.49], pt(4, i), pt(4, i + 1), pt(4, i + 1)], s.tub, [0, 0, 0]);
+    for (const j of [1, 2, 3]) hoop(k, 0, ball[j][2], ball[j][0], ball[j][1] - 0.008, N, 0.034, 0.03, s.frame, { to: [0, 0, ball[j][0]] });
+    for (const i of seen) k.beam(ball.map((_, j) => pt(j, i, 0.01)), 0.028, 0.026, s.frame, { to: [0, 0, -0.05], r: 0.005 });
+    // the window: a round frame, a wheel of eight thin spokes in it, and the glass
+    const [cy, R, Z, hub] = [0.03, 0.7, -0.92, 0.35],
+      dot = (a, r, z = Z) => [Math.cos(a) * r, cy + Math.sin(a) * r, z];
+    hoop(k, 0, cy, Z + 0.012, R + 0.03, 48, 0.052, 0.06, s.frame);
+    hoop(k, 0, cy, Z + 0.046, R + 0.012, 48, 0.012, 0.012, edge);
+    hoop(k, 0, cy, Z, hub, 32, 0.017, 0.02, s.shell);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      k.beam([dot(a, hub + 0.003), dot(a, R + 0.012)], 0.0145, 0.02, s.shell, { to: [0, cy, 0], r: 0.0025 });
+    }
+    pane(k, ...Array.from({ length: 32 }, (_, i) => dot((i / 32) * Math.PI * 2, R + 0.01, Z - 0.012)));
+    k.beam([m(-1, at.a), at.a], 0.03, 0.03, s.frame, { to: [0, 0.4, -0.4], r: 0.004 });
+    const L = z => (z < at.b[2] ? lerp(at.a, at.b, (z - at.a[2]) / (at.b[2] - at.a[2])) : lerp(at.b, at.c, (z - at.b[2]) / (at.c[2] - at.b[2]))),
+      out = (z, y) => {
+        const j = Math.max(1, ball.findIndex(b => b[0] >= z)),
+          r = lerp(ball[j - 1], ball[j], (z - ball[j - 1][0]) / (ball[j][0] - ball[j - 1][0]))[1];
+        return Math.sqrt(r * r - y * y) + 0.01;
+      };
     k.both(e => {
+      // the sill, and the ledge from it out to the ball
+      k.beam([at.a, at.b, at.c].map(p => m(e, p)), 0.05, 0.05, s.frame, { to: [0, 0.4, 0], r: 0.014 });
+      const zs = [-0.86, -0.68, -0.32, 0.18, 0.47];
+      zs.slice(1).forEach((q, i) => {
+        const [A, B] = [L(zs[i]), L(q)];
+        wall(k, [A, B, [out(q, B[1]), B[1], q], [out(zs[i], A[1]), A[1], zs[i]]].map(p => m(e, p)), s.shell, [0, 9, 0]);
+      });
+      wall(k, [at.a, [out(-0.86, at.a[1]), at.a[1], -0.86], [0.72, at.a[1], -0.9], [0.5, at.a[1], -0.9]].map(p => m(e, p)), s.shell, [0, 9, 0]);
       // the light in the joints
       const on = (path, h = 0.006, level = 1.2) => strip(k, lr(e, path), h, ice, { level, body: s.dark, d: 0.005 });
-      on([[0.585, 0.108, -0.87], [0.762, 0.098, -0.29]]);
-      on([[0.768, 0.1, -0.2], [0.695, 0.1, 0.45]]);
-      on([[0.505, -0.1175, -0.87], [0.689, -0.0785, -0.33], [0.634, -0.0285, 0.44]], 0.005, 0.8);
-      // facets on the walls: a stone's face for every bay, some of them dark glass over what has to be looked at
-      const cut = (A, B, C, D, i) => {
-        const mid = [0, 1, 2].map(q => (A[q] + B[q] + C[q] + D[q]) / 4),
-          up = [mid[0] - 0.042, mid[1] + (i % 2 ? 0.03 : -0.02), mid[2] + (i % 2 ? 0.03 : -0.03)];
-        stone(k, s, [A, B, C, D].map(p => m(e, p)), m(e, up), i === 1 ? [s.tub, s.shell] : [s.shell, s.frame], { lamp: i === 0 ? 'shield' : i === 3 ? 'power' : null });
-        if (i !== 1) return;
-        k.at(e * (up[0] - 0.004), up[1], up[2], 0, -e * 1.42, 0, () => k.at(0, 0, 0, () => k.lathe([[0.03, -0.012], [0.024, 0.006], [0, 0.02]].map(p => p), glass, { seg: 6, sharp: 0.95 })));
-      };
-      const L = z => (z < at.b[2] ? lerp(at.a, at.b, (z - at.a[2]) / (at.b[2] - at.a[2])) : lerp(at.b, at.c, (z - at.b[2]) / (at.c[2] - at.b[2]))),
-        H = z => (z < at.Q[2] ? lerp(at.S, at.Q, (z - at.S[2]) / (at.Q[2] - at.S[2])) : lerp(at.Q, at.U, (z - at.Q[2]) / (at.U[2] - at.Q[2])));
-      [[-0.86, -0.6], [-0.6, -0.33], [-0.18, 0.13], [0.13, 0.44]].forEach(([p, q], i) => {
-        const up = (v, d) => [v[0] - 0.012, v[1] + d, v[2]];
-        cut(up(L(p), 0.055), up(L(q), 0.055), up(H(q), -0.05), up(H(p), -0.05), i);
-      });
+      on([[0.505, -0.1175, -0.78], [0.669, -0.0785, -0.33], [0.634, -0.0285, 0.44]], 0.005, 0.8);
       // and under the sill, where a knee would be against bare plate
+      const cut = (A, B, C, D, i) => {
+        const mid = [0, 1, 2].map(q => (A[q] + B[q] + C[q] + D[q]) / 4);
+        stone(k, s, [A, B, C, D].map(p => m(e, p)), m(e, [mid[0] - 0.042, mid[1] + (i % 2 ? 0.03 : -0.02), mid[2] + (i % 2 ? 0.03 : -0.03)]), [s.shell, s.frame], { lamp: i === 0 ? 'shield' : null });
+      };
       [[-0.56, -0.33], [-0.3, 0.08], [0.09, 0.47]].forEach(([p, q], i) => cut(...[[p, -0.305], [q, -0.305], [q, -0.1], [p, -0.12]].map(([z, y]) => [L(z)[0] - 0.004, y, z]), i ? 0 : 2));
       // set in the wall by his elbow: how the crystals are filled, and what they give
       k.at(e * (L(-0.1)[0] - 0.052), -0.207, -0.1, 0, -e * HALF, 0, () => board(k, s, 0.2, 0.105, [[1.7, [[1.5, 'readout', '', 'cool', 6], [1, 'bars', [['power', 'cool', 'A'], ['thrust', 'good', 'B'], ['heatNow', 'bad', 'C']]]]], [1.15, [[1, 'signs', [['A', 'cool', 'panel'], ['B', 'good', 'comms'], ['C', 'on', 'alt'], ['D', 'bad', 'warn']], 4]]]], { screws: false, body: 0.05, dots: 28 }));
-      // the columns: what the guns and engines draw from, a crystal in a claw of steel, brighter as it fills
-      for (const [z, h] of [[0.02, 0.2], [0.16, 0.24], [0.3, 0.2]]) {
-        const x = e * (L(z)[0] + 0.0);
-        k.at(x, 0.2, z, () => {
-          for (const q of [-1, 1]) k.at(0, q * (h / 2 + 0.004), 0, () => k.lathe(q > 0 ? [[0.03, -0.012], [0.036, 0.004], [0.022, 0.026], [0, 0.03]] : [[0, -0.03], [0.022, -0.026], [0.036, -0.004], [0.03, 0.012]], edge, { seg: 6, sharp: 0.95 }));
+      // the columns on the ledge: what the guns and engines draw from, a crystal in a claw of steel, brighter as it fills
+      for (const [z, h] of [[-0.1, 0.17], [0.04, 0.21], [0.18, 0.17]]) {
+        const x = e * (L(z)[0] + 0.12),
+          y = L(z)[1] + h / 2 + 0.034;
+        k.at(x, y, z, () => {
+          for (const q of [-1, 1]) k.at(0, q * (h / 2 + 0.004), 0, () => k.lathe(q > 0 ? [[0.03, -0.012], [0.036, 0.004], [0.022, 0.026], [0, 0.03]] : [[0, -0.03], [0.046, -0.03], [0.036, -0.004], [0.03, 0.012]], edge, { seg: 6, sharp: 0.95 }));
           k.lathe([[0.02, -h / 2], [0.027, -h / 2 + 0.03], [0.027, h / 2 - 0.03], [0.02, h / 2]], glass, { seg: 6, sharp: 0.95 });
-          k.at(0, 0, 0, 0, Math.atan2(-e * Math.abs(x), -z), 0, () => k.at(0, 0.014, 0.0285, () => k.lamp(0.013, h - 0.1, 0.003, ice, 'power', { level: 1.5 })));
+          k.at(0, 0, 0, 0, Math.atan2(-e * Math.abs(x), -z), 0, () => k.at(0, 0, 0.0285, () => k.lamp(0.013, h - 0.09, 0.003, ice, 'power', { level: 1.5 })));
         });
       }
     });
@@ -151,14 +163,9 @@ export function chiss(k, own = null) {
     });
     for (let i = 0; i < 6; i++) k.at(Math.cos((i + 0.5) * (Math.PI / 3)) * 0.187, Math.sin((i + 0.5) * (Math.PI / 3)) * 0.187, 0.012, 0, 0, (i + 0.5) * (Math.PI / 3) + HALF, () => k.lamp(0.19, 0.005, 0.004, ice, 'panel', { level: 0.9, body: s.dark }));
   });
-  // ---- outside: the ball's brow, and four arms that come round it, each to its gun
+  // ---- outside: four arms that come round it, each to its gun
   if (own) k.outer(() => own.outside(k, s));
   else k.outer(() => {
-    const ring = (r, y, z) => [r * 1.18, y, z];
-    const f = [[-0.77, -0.16, -0.3], [-0.53, -0.19, -1.01], [0.53, -0.19, -1.01], [0.77, -0.16, -0.3]],
-      o = [ring(-0.95, -0.75, -0.1), ring(-0.55, -0.95, -1.24), ring(0.55, -0.95, -1.24), ring(0.95, -0.75, -0.1)];
-    skin(k, f, o, s.hull, [0, -1, 0], { cell: 0.2 });
-    skin(k, o, o.map(([x, , z]) => [x * 0.5, -1.35, z * 0.7]), s.mark, [0, 0, 0], { cell: 0.3 });
     k.both(e => {
       for (const q of [1, -1]) {
         const w = q > 0 ? 1 : 1.08;
