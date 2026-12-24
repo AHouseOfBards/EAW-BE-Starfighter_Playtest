@@ -159,20 +159,35 @@ for (const kind of Object.keys(WEATHER)) {
 }
 // What is on the glass lies on the cockpit's panes, and there is nothing where there is no pane.
 {
-  const { BEHIND, onPane, paneMap } = await import('../public/js/game/sfglassdrops.js');
-  const map = paneMap([-0.5, -0.2, -1, 0.5, -0.2, -1, 0.5, 0.6, -1, -0.5, 0.6, -1], [0, 1, 2, 0, 2, 3]),
-    way = (x, y) => [x, y, -1].map(v => v / Math.hypot(x, y, 1)),
-    seen = (m, ...at) => {
-      const out = new Float32Array(4);
-      onPane([...way(...at), 0.01], m, out);
-      return [...out];
-    };
-  for (const at of [[0, 0], [0.45, 0.5], [-0.45, -0.15], [0.3, -0.1]]) {
-    const [, , z, r] = seen(map, ...at);
-    assert(r > 0 && Math.abs(z + BEHIND) < 0.02, `on the pane at ${at}: ${z}`);
+  const { panesOf, rimPicture, RIM } = await import('../public/js/game/sfglassdrops.js');
+  // (one straight ahead a meter off, and one that leans back over the pilot's head from half as far)
+  for (const [tilt, near] of [[0, 1], [0.7, 0.5]]) {
+    const corners = tilt ? [-0.25, 0, -0.5, 0.25, 0, -0.5, 0.25, 0.25, -0.325, -0.25, 0.25, -0.325] : [-0.5, -0.2, -1, 0.5, -0.2, -1, 0.5, 0.5, -1, -0.5, 0.5, -1],
+      P = panesOf(corners, [0, 1, 2, 0, 2, 3]),
+      l = Math.hypot(1, tilt),
+      N = [0, tilt / l, -1 / l],
+      off = near / l;
+    assert(P.far.some(v => v > 0) && P.much > 0, 'there is a pane');
+    assert(rimPicture(P).length === RIM * RIM * 4 && P.rim.some(v => v > 0.9), 'and its edges are known');
+    for (const kind of Object.keys(WEATHER))
+      for (const speed of [45, 118, 179, 430]) {
+        const D = new GlassDrops(kind);
+        D.panes = P;
+        for (let i = 0; i < 400; i++) D.step(1 / 60, { speed, much: 1, up: [0, 1, 0], wind: [1, 0, 0], turn: [Math.sin(i / 20), 0], from: [0, 0, -1], drops: 1, spread: 1 });
+        let n = 0;
+        for (let i = 0; i < D.all; i++) {
+          const [x, y, z, r] = D.place.subarray(i * 4, i * 4 + 4);
+          if (!r) continue;
+          n++;
+          assert(Math.abs(x * N[0] + y * N[1] + z * N[2] - off) < 1e-3, `${kind} at ${speed}: in the pane, not ${(x * N[0] + y * N[1] + z * N[2] - off).toFixed(4)} off it`);
+          assert(Math.abs(D.lie[i * 4 + 1] - N[1]) < 1e-3 && Math.abs(D.lie[i * 4 + 2] - N[2]) < 1e-3, 'and flat in it');
+          assert(r < 0.01, `${kind} at ${speed}: ${(r * 1000).toFixed(1)} mm, larger than a drop`);
+          const edge = 0.05 * near;
+          assert(Math.abs(x) < 0.5 * near + edge && y > (tilt ? 0 : -0.2) - edge && y < (tilt ? 0.25 : 0.5) + edge, `nothing beside the pane: ${[x, y, z]}`);
+        }
+        assert(n > 20, `${kind} at ${speed}: ${n} on the pane`);
+      }
   }
-  for (const at of [[0, -0.3], [0.6, 0], [-0.6, 0.3], [0, 0.75]]) assert.equal(seen(map, ...at)[3], 0, `nothing beside the pane at ${at}`);
-  assert(Math.abs(Math.hypot(...seen(null, 0, -0.9).slice(0, 3)) - 1.33) < 1e-3, 'with no panes known it lies all round');
 
   // each cabin has the glass of its own name, and one without a line of its own that of the cockpit it is flown from
   const { GLASS, glassOf } = await import('../public/js/game/sfweatherview.js');

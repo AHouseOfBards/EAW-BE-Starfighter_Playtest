@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { lighting } from '../model.js';
 import { gfx } from '../gfx.js';
 import { CELL } from './sffxcells.js';
-import { GlassDrops, BEHIND, onPane, paneMap } from './sfglassdrops.js';
+import { GlassDrops, RIM, panesOf, rimPicture } from './sfglassdrops.js';
+import { GlassWorld } from './sfglassworld.js';
 import { landWind, weatherLevel, weatherNews, weatherTime } from './sfweather.js';
 
 // Each kind:
@@ -33,12 +34,12 @@ const KIND = { rain: 0, snow: 1, sand: 2 };
 // in sfcockpitcabins.js). Where its panes are comes from the cabin itself: nothing is on it but on them.
 //   from   where on it the air meets the glass and runs outward from (right, up, back): below the nose of a canopy, about
 //          the middle of a round window that faces ahead
-//   drops  how large the drops on it are
+//   drops  how large what is on it is beside its real size
 //   spread how far from ahead there is glass to see them on (radians)
 //   screen a picture of the outside in place of a window: the weather breaks it up, and nothing wets it
 const CANOPY = { from: [0, -0.62, -1], drops: 1, spread: 1.02 };
-const WINDOW = { from: [0, -0.16, -1], drops: 0.95, spread: 0.76 };
-const LENS = { from: [0, 0, -1], drops: 1.8, spread: 1 };
+const WINDOW = { from: [0, -0.16, -1], drops: 1, spread: 0.76 };
+const LENS = { from: [0, 0, -1], drops: 1, spread: 1 };
 const SCREEN = { from: [0, 0, -1], drops: 1, spread: 1, screen: true };
 export const GLASS = {
   tie_standard: WINDOW,
@@ -50,9 +51,9 @@ export const GLASS = {
   rebel_falcon: { ...WINDOW, spread: 1.02 },
   gen_gunboat: { ...WINDOW, spread: 0.95 },
   gen_droid: LENS,
-  vong_skipper: { ...WINDOW, drops: 1 },
-  vong_chamber: { ...WINDOW, drops: 1, spread: 0.6 },
-  sekotan: { ...WINDOW, drops: 1, spread: 0.6 },
+  vong_skipper: WINDOW,
+  vong_chamber: { ...WINDOW, spread: 0.6 },
+  sekotan: { ...WINDOW, spread: 0.6 },
   a9: CANOPY, // (flown from the TIE Interceptor's cockpit, under a canopy of its own)
   halo_banshee: SCREEN,
   halo_seraph: SCREEN,
@@ -168,12 +169,16 @@ const FALL_FRAG = `
 // with the pilot's head. look: time, kind, how much, speed (0 to 1 and over). run: how far the first and second lot of
 // streaks have run, how far dust has, and how large the drops are. flow: where the air meets the glass (its w: 1 for a
 // screen). up: the world's up (w: a flash of lightning).
+// What is on a pane is as deep as if it lay 1.3 times as far off, straight behind where it is seen: it never moves against
+// the frame, and a strut or a lamp that stands a little outside its own glass still hides what is behind it.
+const DEEP = `
+  vec4 behind(vec3 at) { vec4 v = modelViewMatrix * vec4(at, 1.0); return projectionMatrix * vec4(v.xyz * 1.3, 1.0); }`;
 const GLASS_VERT = `
-  varying vec3 vD;
-  void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+  varying vec3 vD;${DEEP}
+  void main() { vD = position; gl_Position = behind(position); }`;
 const GLASS_FRAG = `
   uniform vec4 look, run, flow, up; uniform vec3 above, below;
-  uniform sampler2D noise;
+  uniform sampler2D noise, rim;
   varying vec3 vD;
   vec4 noiseAt(vec2 p) { return textureLod(noise, p, 0.0); }
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -203,6 +208,13 @@ const GLASS_FRAG = `
       // rain: the film of water under the drops, thinner and in threads as the air takes it
       a = much * mix(0.10 * (0.45 + cloud.g), 0.05 + 0.13 * smoothstep(0.5, 0.85, fine), moving) * (1.0 - 0.75 * aim);
       col = mix(above, below, 0.35);
+      // (it gathers along the frame, on the side it is driven to: down when slow, back when fast)
+      vec2 way = vec2(atan(d.x, -d.z), asin(clamp(d.y, -1.0, 1.0)));
+      vec4 e = textureLod(rim, way / 2.6179939 + 0.5, 0.0);
+      vec3 to = mix(-up.xyz, normalize(d * c - O), smoothstep(0.1, 0.55, fast));
+      float h = max(length(d.xz), 0.2), into = dot(vec2((to.z * d.x - to.x * d.z) / h, to.y * h - d.y * dot(to.xz, d.xz) / h), e.yz * 2.0 - 1.0);
+      float bank = smoothstep(0.42, 0.95, e.x + 0.3 * (cloud.r - 0.5)) * clamp(into * 1.4, 0.0, 1.0) * much * (0.65 + 0.5 * fine);
+      col = mix(col, mix(below, above, 0.25 + 0.7 * smoothstep(0.55, 0.8, e.x)), bank); a = mix(a, 0.42, bank);
     } else if (kind < 1.5) {
       // snow: frost that creeps in from the frame when slow, and loose snow that streams off when fast
       float rim = 1.0 - smoothstep(0.42, 0.88, -d.z), ice = noiseAt(p * 3.1).g * 0.55 + noiseAt(p * 7.7).r * 0.45;
@@ -223,55 +235,78 @@ const GLASS_FRAG = `
     gl_FragColor = vec4(col * a, a);
   }`;
 
-// One drop, flake or grain of what is on the glass (sfglassdrops.js). `place` is where it is from the eye and its half
-// width there (over how far off it is: 0 is none); `trail` the way it leaves behind it and a number of its own. look: the kind, and how plain they are.
+// One drop, flake or grain of what is on the glass, or a piece of the wet way behind one (sfglassdrops.js has `place`, `trail`
+// and `lie`). It lies in its pane. look: the kind, and how plain they are. up, ahead: the world's own up and its x as the
+// craft has them (up's w: a flash of lightning). sun: the way to the sun, and how much of it comes through. shot, shine: the
+// same of the shots and blasts near by, and their colour. world: all that lies about the craft (sfglassworld.js).
 const DROP_VERT = `
-  attribute vec4 place; attribute vec4 trail;
+  attribute vec4 place; attribute vec4 trail; attribute vec4 lie;
   uniform vec4 look; uniform vec4 up;
-  varying vec3 vQ; varying vec3 vS; varying vec3 vT; varying vec2 vO;
+  varying vec3 vQ; varying vec3 vS; varying vec3 vT; varying vec4 vO; varying vec3 vP;${DEEP}
   void main() {
-    float far = max(length(place.xyz), 1e-5);
-    vec3 d = place.xyz / far, down = -(up.xyz - d * dot(up.xyz, d));
-    float r = max(place.w, 1e-5), l = length(trail.xyz), n = l / r;
+    vec3 N = lie.xyz, at = place.xyz, down = -(up.xyz - N * dot(up.xyz, N));
+    float r = max(place.w, 1e-6), l = length(trail.xyz), n = l / r, dry = lie.w - 2.0, y, x = position.x * 1.25;
     // (its axis: the way it runs, or down where it sits)
-    vec3 ax = -trail.xyz / r + down * 0.4 + vec3(0.0, -0.001, 0.0); ax = normalize(ax - d * dot(ax, d));
-    vec3 s = cross(d, ax);
-    float e = 1.0 + min(1.1, n * 0.1), y = mix(-1.25 * e - n, 1.25 * e, position.y), x = position.x * 1.25;
-    vQ = vec3(x, y, n); vS = s; vT = ax; vO = vec2(trail.w, smoothstep(0.9, 0.985, -d.z));
-    gl_Position = place.w > 0.0 ? projectionMatrix * modelViewMatrix * vec4((d + (s * x + ax * y) * r) * far, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+    vec3 ax = -trail.xyz / r + (dry < 0.0 ? down * 0.4 + vec3(0.0, -0.001, 0.0) : vec3(0.0)); ax = normalize(ax - N * dot(ax, N) + vec3(0.0, 1e-6, 0.0));
+    vec3 s = cross(N, ax);
+    if (dry < 0.0) { float e = 1.0 + min(1.1, n * 0.1); y = mix(-1.25 * e - n, 1.25 * e, position.y); }
+    else {
+      // (a wet way draws together as it dries: a bead here and there, and nothing between)
+      float bead = smoothstep(0.25, 0.8, dry + 0.3 * (trail.w - 0.5)); at += trail.xyz * (0.5 + 0.8 * bead * (trail.w - 0.5));
+      n = max(0.5 * n * (1.0 - bead), 0.001); y = (position.y * 2.0 - 1.0) * (n + 1.25 * bead); dry += 2.0;
+    }
+    vQ = vec3(x, y, n); vS = s; vT = ax; vP = at; vO = vec4(trail.w, smoothstep(0.9, 0.985, -normalize(at).z), dry, 0.0);
+    gl_Position = place.w > 0.0 ? behind(at + (s * x + ax * y) * r) : vec4(2.0, 2.0, 2.0, 1.0);
   }`;
 const DROP_FRAG = `
-  uniform vec4 look; uniform vec4 up; uniform vec3 above; uniform vec3 below;
-  varying vec3 vQ; varying vec3 vS; varying vec3 vT; varying vec2 vO;
+  uniform vec4 look, up, ahead, sun, shot; uniform vec3 above, below, shine;
+  uniform sampler2D world;
+  varying vec3 vQ; varying vec3 vS; varying vec3 vT; varying vec4 vO; varying vec3 vP;
+  // (a drop shows what is behind it small and upside down, with the sun and any shot near by a bright point in it)
+  vec3 through(vec3 lean, float glint) {
+    vec3 N = cross(vS, vT); N *= sign(dot(N, vP)); vec3 e = normalize(normalize(vP) * 0.7 + N * 0.5 - lean * 1.15);
+    float rise = clamp(dot(e, up.xyz), -1.0, 1.0);
+    vec2 uv = vec2(atan(dot(e, cross(up.xyz, ahead.xyz)), dot(e, ahead.xyz)) * 0.1591549 + 0.5, asin(rise) * 0.3183099 + 0.5);
+    float s = max(dot(e, sun.xyz), 0.0), b = max(dot(e, shot.xyz), 0.0), q = s * s; q *= q; q *= q;
+    vec3 c = textureLod(world, uv, 0.0).rgb * (1.0 + 0.28 * smoothstep(-0.05, 0.3, rise));
+    // (and a point of light on the sun's side of it, that winks as the drop goes on its way or the craft turns)
+    vec3 g = lean - 0.62 * (sun.xyz - N * dot(sun.xyz, N)); float wink = 0.5 + 0.5 * sin(dot(vP, sun.xyz + ahead.xyz) * 70.0 + vO.x * 40.0), spot = max(1.0 - 22.0 * dot(g, g), 0.0);
+    return c + glint * (vec3(sun.w) * (1.5 * spot * wink * wink + 0.25 * q * q + pow(s, 90.0)) + shine * (0.3 * pow(b, 6.0) + pow(b, 40.0))) + up.w * (0.25 + 0.5 * smoothstep(0.0, 0.5, rise));
+  }
   void main() {
-    float n = vQ.z, e = 1.0 + min(1.1, n * 0.1), th = atan(vQ.y, vQ.x);
-    // (no two the same shape, and the faster the plainer; some are two that have run together)
-    float run = look.x < 0.5 ? 1.0 + 1.5 * step(0.68, fract(vO.x * 7.3)) : 1.0;
-    float bent = max(0.0, 0.17 * run - 0.2) + run * (0.1 * sin(2.0 * th + vO.x * 6.3) + 0.07 * sin(3.0 * th + vO.x * 17.0)) / e;
-    vec2 q = vec2(vQ.x, vQ.y / e) * (1.0 + bent);
-    float d = length(q), head = 1.0 - smoothstep(0.7, 1.0, d);
-    float t = clamp(-vQ.y / (n + 0.001), 0.0, 1.0), w = 0.78 * (1.0 - t) * (0.85 + 0.15 * sin(vQ.y * 2.2 + vO.x * 30.0)) + 0.02;
-    float tail = (1.0 - smoothstep(0.5, 1.0, abs(vQ.x) / w)) * step(vQ.y, 0.0) * (1.0 - t) * smoothstep(0.4, 1.6, n);
-    vec3 lean = head > 0.01 ? vS * q.x + vT * q.y : vS * (vQ.x / w);
-    vec3 col;
-    float a;
-    if (look.x < 0.5) {
-      // (a drop shows the world upside down, dark at its rim, with a glint)
-      float cover = max(head, tail * 0.88), rise = dot(lean, up.xyz), edge = clamp(length(lean), 0.0, 1.0);
-      col = mix(above * 1.18, below, smoothstep(-0.55, 0.65, rise)) * (1.0 - 0.45 * edge * edge);
-      col += (above * 0.8 + 0.25) * smoothstep(0.35, 0.55, rise) * (1.0 - smoothstep(0.62, 0.8, edge)) * head * 0.7;
-      a = cover * (0.62 + 0.26 * edge);
-    } else if (look.x < 1.5) {
-      // (a flake: thick in the middle, ragged and wet at its rim)
-      a = max((1.0 - smoothstep(0.6, 1.0, d)) * 0.8, tail * 0.5);
-      col = mix(mix(above, vec3(1.0), 0.45), mix(above, below, 0.26), smoothstep(0.35, 0.95, max(d, 1.0 - head)));
+    float n = vQ.z, a; vec3 col;
+    if (vO.z > 1.5) {
+      float dry = vO.z - 2.0, bead = smoothstep(0.25, 0.8, dry + 0.3 * (vO.x - 0.5)), y = max(abs(vQ.y) - n, 0.0) * sign(vQ.y);
+      vec2 q = vec2(vQ.x * (1.0 + 0.25 * sin(vQ.y * 1.1 + vO.x * 40.0) * bead), y);
+      float d = length(q);
+      float size = mix(1.0, 0.35 + 0.65 * fract(vO.x * 13.7), bead); d /= size;
+      a = (1.0 - smoothstep(mix(0.2, 0.6, bead), 1.0, d)) * (1.0 - smoothstep(0.6, 1.0, dry)) * mix(0.3 * (1.0 - 0.6 * dry), 0.7 * step(fract(vO.x * 5.3), 0.45), bead);
+      col = through((vS * q.x + vT * q.y) * mix(0.6, 1.0 / size, bead), bead) * (1.0 - 0.18 * min(1.0, d * d));
     } else {
-      a = max(head * 0.85, tail * 0.7);
-      col = mix(above, below, 0.85) * (0.62 + 0.4 * vO.x);
+      float e = 1.0 + min(1.1, n * 0.1), th = atan(vQ.y, vQ.x);
+      // (no two the same shape, and the faster the plainer; some are two that have run together)
+      float run = look.x < 0.5 ? 1.0 + 1.2 * step(0.68, fract(vO.x * 7.3)) : 1.0;
+      float bent = max(0.0, 0.17 * run - 0.2) + run * (0.1 * sin(2.0 * th + vO.x * 6.3) + 0.07 * sin(3.0 * th + vO.x * 17.0)) / e;
+      vec2 q = vec2(vQ.x, vQ.y / e) * (1.0 + bent);
+      float d = length(q), head = 1.0 - smoothstep(0.76, 1.0, d);
+      float t = clamp(-vQ.y / (n + 0.001), 0.0, 1.0), w = 0.78 * (1.0 - t) * (0.85 + 0.15 * sin(vQ.y * 2.2 + vO.x * 30.0)) + 0.02;
+      float tail = (1.0 - smoothstep(0.5, 1.0, abs(vQ.x) / w)) * step(vQ.y, 0.0) * (1.0 - t) * smoothstep(0.4, 1.6, n);
+      if (look.x < 0.5) {
+        vec3 lean = head > 0.01 ? vS * q.x + vT * q.y : vS * (vQ.x / w);
+        float edge = min(1.0, dot(lean, lean)); edge *= edge;
+        a = max(head * (0.72 + 0.16 * edge), tail * 0.42);
+        col = through(lean, head) * (1.0 - 0.3 * edge);
+      } else if (look.x < 1.5) {
+        // (a flake: thick in the middle, ragged and wet at its rim)
+        a = max((1.0 - smoothstep(0.6, 1.0, d)) * 0.8, tail * 0.5);
+        col = mix(mix(above, vec3(1.0), 0.45), mix(above, below, 0.26), smoothstep(0.35, 0.95, max(d, 1.0 - head))) + up.w * 0.5;
+      } else {
+        a = max(head * 0.85, tail * 0.7);
+        col = mix(above, below, 0.85) * (0.62 + 0.4 * vO.x) + up.w * 0.5;
+      }
     }
-    a *= look.y * (1.0 - 0.8 * vO.y);
+    a *= look.y * (1.0 - 0.72 * vO.y);
     if (a < 0.004) discard;
-    col += up.w * 0.5;
     gl_FragColor = vec4(col * a, a);
   }`;
 
@@ -294,6 +329,14 @@ function texture(size, data) {
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+}
+// (how near a pane's edge is, for the glass: nothing until its cockpit is known)
+function rimMap() {
+  const t = new THREE.DataTexture(new Uint8Array(RIM * RIM * 4), RIM, RIM, THREE.RGBAFormat);
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = false;
   t.needsUpdate = true;
   return t;
 }
@@ -359,6 +402,7 @@ export class LandWeather {
     this.wind = land.windTo || 0;
     this.air = airOf(this.kind, this.wind);
     this.drops = new GlassDrops(this.kind);
+    this.about = this.kind === 'rain' ? new GlassWorld(land, this.look.sky[0]) : null;
     this.time = 0;
     this.near = [];
     // (a mist is paler than the air it is in)
@@ -439,7 +483,8 @@ export class LandWeather {
           up: { value: new THREE.Vector4(0, 1, 0, 0) },
           above: { value: new THREE.Color().copy(air).multiplyScalar(this.kind === 'rain' ? 1.05 : 1) },
           below: { value: new THREE.Color(...air.toArray().map((c, i) => c * (this.kind === 'sand' ? 0.78 : 0.36) * [1, 1.02, 0.98][i])) },
-          noise: { value: noise }
+          noise: { value: noise },
+          rim: { value: (this.rim = rimMap()) }
         }
       })
     );
@@ -449,9 +494,8 @@ export class LandWeather {
       many = a => new THREE.InstancedBufferAttribute(a, 4).setUsage(THREE.DynamicDrawUsage);
     on.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3));
     on.setIndex([0, 1, 2, 0, 2, 3]);
-    on.setAttribute('place', many(new Float32Array(this.drops.place.length)));
-    on.setAttribute('trail', many(this.drops.trail));
-    on.instanceCount = this.drops.n;
+    for (const k of ['place', 'trail', 'lie']) on.setAttribute(k, many(this.drops[k]));
+    on.instanceCount = this.drops.all;
     const G = this.glass.material.uniforms;
     this.beads = new THREE.Mesh(
       on,
@@ -461,7 +505,17 @@ export class LandWeather {
         fragmentShader: DROP_FRAG,
         side: THREE.DoubleSide,
         ...over,
-        uniforms: { look: { value: new THREE.Vector4(KIND[this.kind], 1, 0, 0) }, up: G.up, above: G.above, below: G.below }
+        uniforms: {
+          look: { value: new THREE.Vector4(KIND[this.kind], 1, 0, 0) },
+          up: G.up,
+          ahead: { value: new THREE.Vector4(1, 0, 0, 0) },
+          sun: { value: new THREE.Vector4(0, 1, 0, 0) },
+          shot: { value: new THREE.Vector4(0, 1, 0, 0) },
+          above: G.above,
+          below: G.below,
+          shine: { value: new THREE.Color(0, 0, 0) },
+          world: { value: this.about?.picture || noise }
+        }
       })
     );
     this.beads.frustumCulled = false;
@@ -576,9 +630,9 @@ export class LandWeather {
       if (this.unseen > 1.5) D.fresh = true;
       return;
     }
-    if (D.fresh) D.r.fill(0);
-    this.unseen = 0;
     if (this.cabin !== pit.cabin) this.onPanes(pit);
+    if (D.fresh) D.r.fill(0), D.place.fill(0);
+    this.unseen = 0;
     const suit = glassOf(pit.builtCabin, pit.builtVariant),
       U = G.material.uniforms,
       now = pit.root.quaternion,
@@ -605,19 +659,33 @@ export class LandWeather {
     U.flow.value.set(...from, suit.screen ? 1 : 0);
     U.up.value.set(...up, this.flash);
     this.beads.visible = !suit.screen;
-    const { place, trail } = this.beads.geometry.attributes;
-    onPane(D.place, this.panes, place.array);
-    place.needsUpdate = trail.needsUpdate = true;
+    const B = this.beads.material.uniforms,
+      { place, trail, lie } = this.beads.geometry.attributes;
+    B.ahead.value.set(..._v.set(1, 0, 0).applyQuaternion(back).toArray(), 0);
+    // (under cloud the sun is a pale patch: faint, but it is where the light comes from)
+    B.sun.value.set(..._v.copy(lighting.sunDir.value).applyQuaternion(back).normalize().toArray(), 0.9 * this.look.sun);
+    const rows = pit.cabin?.light;
+    if (rows) {
+      B.shot.value.copy(rows[9]);
+      B.shine.value.setRGB(rows[10].x, rows[10].y, rows[10].z);
+    }
+    this.about?.look(this.renderer.camera.position);
+    place.needsUpdate = trail.needsUpdate = lie.needsUpdate = true;
   }
 
   // The weather goes on the panes of the cockpit that is flown from, by their directions from the seat.
   onPanes(pit) {
     this.cabin = pit.cabin;
     const pane = pit.cabin && pit.procedural.children.find(o => o.userData.glass)?.geometry;
-    this.panes = pane ? paneMap(pane.attributes.position.array, pane.index.array) : null;
+    this.drops.panes = pane ? panesOf(pane.attributes.position.array, pane.index.array) : null;
+    this.drops.fresh = true;
+    this.drops.r.fill(0);
+    this.drops.place.fill(0);
     if (!pane) return;
+    this.rim.image.data.set(rimPicture(this.drops.panes));
+    this.rim.needsUpdate = true;
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(pane.attributes.position.array, v => v * BEHIND), 3));
+    g.setAttribute('position', new THREE.BufferAttribute(pane.attributes.position.array.slice(), 3));
     g.setIndex(new THREE.BufferAttribute(pane.index.array.slice(), 1));
     this.glass.geometry.dispose();
     this.glass.geometry = g;
@@ -641,5 +709,7 @@ export class LandWeather {
       m.geometry.dispose();
       m.material.dispose();
     }
+    this.rim.dispose();
+    this.about?.dispose();
   }
 }

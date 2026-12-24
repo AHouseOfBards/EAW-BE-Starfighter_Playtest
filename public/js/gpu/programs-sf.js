@@ -532,7 +532,7 @@ const sfGlass = simple({
   name: 'sfGlass',
   match: m => m.isShaderMaterial && m.name === 'sfGlass',
   vertex: () => [['position', 3, 0]],
-  textures: ['noise'],
+  textures: ['noise', 'rim'],
   params: [
     ['look', 'v4'],
     ['run', 'v4'],
@@ -544,7 +544,7 @@ const sfGlass = simple({
   code: () => `
 struct VIn { @location(0) position: vec3f }
 struct VOut { @builtin(position) pos: vec4f, @location(0) vD: vec3f }
-@vertex fn vs(i: VIn) -> VOut { var o: VOut; o.vD = i.position; o.pos = glDepth(P.proj * D.modelView * vec4f(i.position, 1.0)); return o; }
+@vertex fn vs(i: VIn) -> VOut { var o: VOut; o.vD = i.position; o.pos = glDepth(P.proj * vec4f((D.modelView * vec4f(i.position, 1.0)).xyz * 1.3, 1.0)); return o; }
 fn hash(p: vec2f) -> f32 { var q = fract(vec3f(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 fn noiseAt(p: vec2f) -> vec4f { return textureSampleLevel(noiseT, noiseS, p, 0.0); }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
@@ -569,6 +569,12 @@ fn noiseAt(p: vec2f) -> vec4f { return textureSampleLevel(noiseT, noiseS, p, 0.0
   if (kind < 0.5) {
     a = much * mix(0.10 * (0.45 + cloud.g), 0.05 + 0.13 * smoothstep(0.5, 0.85, fine), moving) * (1.0 - 0.75 * aim);
     col = mix(above, below, 0.35);
+    let way = vec2f(atan2(d.x, -d.z), asin(clamp(d.y, -1.0, 1.0)));
+    let e = textureSampleLevel(rimT, rimS, way / 2.6179939 + 0.5, 0.0);
+    let to = mix(-D.up.xyz, normalize(d * c - O), smoothstep(0.1, 0.55, fast));
+    let h = max(length(d.xz), 0.2); let into = dot(vec2f((to.z * d.x - to.x * d.z) / h, to.y * h - d.y * dot(to.xz, d.xz) / h), e.yz * 2.0 - 1.0);
+    let bank = smoothstep(0.42, 0.95, e.x + 0.3 * (cloud.r - 0.5)) * clamp(into * 1.4, 0.0, 1.0) * much * (0.65 + 0.5 * fine);
+    col = mix(col, mix(below, above, 0.25 + 0.7 * smoothstep(0.55, 0.8, e.x)), bank); a = mix(a, 0.42, bank);
   } else if (kind < 1.5) {
     let edge = 1.0 - smoothstep(0.42, 0.88, -d.z); let ice = noiseAt(p * 3.1).g * 0.55 + noiseAt(p * 7.7).r * 0.45;
     a = smoothstep(1.08 - 0.84 * edge + 0.3 * moving, 1.42 - 0.72 * edge + 0.3 * moving, ice + 0.35 + 0.25 * cloud.r) * 0.72 + 0.06 * much * (1.0 - moving);
@@ -593,53 +599,78 @@ const sfDrop = simple({
   vertex: () => [['position', 3, 0]],
   perInstance: [
     ['place', 4, 1],
-    ['trail', 4, 2]
+    ['trail', 4, 2],
+    ['lie', 4, 3]
   ],
+  textures: ['world'],
   params: [
     ['look', 'v4'],
     ['up', 'v4'],
+    ['ahead', 'v4'],
+    ['sun', 'v4'],
+    ['shot', 'v4'],
     ['above', 'c3'],
-    ['below', 'c3']
+    ['below', 'c3'],
+    ['shine', 'c3']
   ],
   code: () => `
-struct VIn { @location(0) position: vec3f, @location(1) place: vec4f, @location(2) trail: vec4f }
-struct VOut { @builtin(position) pos: vec4f, @location(0) vQ: vec3f, @location(1) vS: vec3f, @location(2) vT: vec3f, @location(3) vO: vec2f }
+struct VIn { @location(0) position: vec3f, @location(1) place: vec4f, @location(2) trail: vec4f, @location(3) lie: vec4f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vQ: vec3f, @location(1) vS: vec3f, @location(2) vT: vec3f, @location(3) vO: vec4f, @location(4) vP: vec3f }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
-  let far = max(length(i.place.xyz), 1e-5); let d = i.place.xyz / far; let down = -(D.up.xyz - d * dot(D.up.xyz, d));
-  let r = max(i.place.w, 1e-5); let n = length(i.trail.xyz) / r;
-  var ax = -i.trail.xyz / r + down * 0.4 + vec3f(0.0, -0.001, 0.0); ax = normalize(ax - d * dot(ax, d));
-  let s = cross(d, ax);
-  let e = 1.0 + min(1.1, n * 0.1); let y = mix(-1.25 * e - n, 1.25 * e, i.position.y); let x = i.position.x * 1.25;
-  o.vQ = vec3f(x, y, n); o.vS = s; o.vT = ax; o.vO = vec2f(i.trail.w, smoothstep(0.9, 0.985, -d.z));
-  o.pos = select(vec4f(2.0, 2.0, 2.0, 1.0), glDepth(P.proj * D.modelView * vec4f((d + (s * x + ax * y) * r) * far, 1.0)), i.place.w > 0.0);
+  let N = i.lie.xyz; var at = i.place.xyz; let down = -(D.up.xyz - N * dot(D.up.xyz, N));
+  let r = max(i.place.w, 1e-6); var n = length(i.trail.xyz) / r; var dry = i.lie.w - 2.0; let x = i.position.x * 1.25; var y = 0.0;
+  var ax = -i.trail.xyz / r + select(vec3f(0.0), down * 0.4 + vec3f(0.0, -0.001, 0.0), dry < 0.0); ax = normalize(ax - N * dot(ax, N) + vec3f(0.0, 1e-6, 0.0));
+  let s = cross(N, ax);
+  if (dry < 0.0) { let e = 1.0 + min(1.1, n * 0.1); y = mix(-1.25 * e - n, 1.25 * e, i.position.y); }
+  else {
+    let bead = smoothstep(0.25, 0.8, dry + 0.3 * (i.trail.w - 0.5)); at += i.trail.xyz * (0.5 + 0.8 * bead * (i.trail.w - 0.5));
+    n = max(0.5 * n * (1.0 - bead), 0.001); y = (i.position.y * 2.0 - 1.0) * (n + 1.25 * bead); dry += 2.0;
+  }
+  o.vQ = vec3f(x, y, n); o.vS = s; o.vT = ax; o.vP = at; o.vO = vec4f(i.trail.w, smoothstep(0.9, 0.985, -normalize(at).z), dry, 0.0);
+  o.pos = select(vec4f(2.0, 2.0, 2.0, 1.0), glDepth(P.proj * vec4f((D.modelView * vec4f(at + (s * x + ax * y) * r, 1.0)).xyz * 1.3, 1.0)), i.place.w > 0.0);
   return o;
 }
+fn through(v: VOut, lean: vec3f, glint: f32) -> vec3f {
+  var N = cross(v.vS, v.vT); N *= sign(dot(N, v.vP)); let e = normalize(normalize(v.vP) * 0.7 + N * 0.5 - lean * 1.15);
+  let rise = clamp(dot(e, D.up.xyz), -1.0, 1.0);
+  let uv = vec2f(atan2(dot(e, cross(D.up.xyz, D.ahead.xyz)), dot(e, D.ahead.xyz)) * 0.1591549 + 0.5, asin(rise) * 0.3183099 + 0.5);
+  let s = max(dot(e, D.sun.xyz), 0.0); let b = max(dot(e, D.shot.xyz), 0.0); var q = s * s; q *= q; q *= q;
+  let c = textureSampleLevel(worldT, worldS, uv, 0.0).rgb * (1.0 + 0.28 * smoothstep(-0.05, 0.3, rise));
+  let g = lean - 0.62 * (D.sun.xyz - N * dot(D.sun.xyz, N)); let wink = 0.5 + 0.5 * sin(dot(v.vP, D.sun.xyz + D.ahead.xyz) * 70.0 + v.vO.x * 40.0); let spot = max(1.0 - 22.0 * dot(g, g), 0.0);
+  return c + glint * (vec3f(D.sun.w) * (1.5 * spot * wink * wink + 0.25 * q * q + pow(s, 90.0)) + D.shine * (0.3 * pow(b, 6.0) + pow(b, 40.0))) + D.up.w * (0.25 + 0.5 * smoothstep(0.0, 0.5, rise));
+}
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
-  let n = v.vQ.z; let e = 1.0 + min(1.1, n * 0.1); let th = atan2(v.vQ.y, v.vQ.x);
-  let run = select(1.0, 1.0 + 1.5 * step(0.68, fract(v.vO.x * 7.3)), D.look.x < 0.5);
-  let bent = max(0.0, 0.17 * run - 0.2) + run * (0.1 * sin(2.0 * th + v.vO.x * 6.3) + 0.07 * sin(3.0 * th + v.vO.x * 17.0)) / e;
-  let q = vec2f(v.vQ.x, v.vQ.y / e) * (1.0 + bent);
-  let d = length(q); let head = 1.0 - smoothstep(0.7, 1.0, d);
-  let t = clamp(-v.vQ.y / (n + 0.001), 0.0, 1.0); let w = 0.78 * (1.0 - t) * (0.85 + 0.15 * sin(v.vQ.y * 2.2 + v.vO.x * 30.0)) + 0.02;
-  let tail = (1.0 - smoothstep(0.5, 1.0, abs(v.vQ.x) / w)) * step(v.vQ.y, 0.0) * (1.0 - t) * smoothstep(0.4, 1.6, n);
-  let lean = select(v.vS * (v.vQ.x / w), v.vS * q.x + v.vT * q.y, head > 0.01);
-  var col = vec3f(0.0); var a = 0.0;
-  if (D.look.x < 0.5) {
-    let cover = max(head, tail * 0.88); let rise = dot(lean, D.up.xyz); let edge = clamp(length(lean), 0.0, 1.0);
-    col = mix(D.above * 1.18, D.below, smoothstep(-0.55, 0.65, rise)) * (1.0 - 0.45 * edge * edge);
-    col += (D.above * 0.8 + 0.25) * smoothstep(0.35, 0.55, rise) * (1.0 - smoothstep(0.62, 0.8, edge)) * head * 0.7;
-    a = cover * (0.62 + 0.26 * edge);
-  } else if (D.look.x < 1.5) {
-    a = max((1.0 - smoothstep(0.6, 1.0, d)) * 0.8, tail * 0.5);
-    col = mix(mix(D.above, vec3f(1.0), 0.45), mix(D.above, D.below, 0.26), smoothstep(0.35, 0.95, max(d, 1.0 - head)));
+  let n = v.vQ.z; var a = 0.0; var col = vec3f(0.0);
+  if (v.vO.z > 1.5) {
+    let dry = v.vO.z - 2.0; let bead = smoothstep(0.25, 0.8, dry + 0.3 * (v.vO.x - 0.5)); let y = max(abs(v.vQ.y) - n, 0.0) * sign(v.vQ.y);
+    let q = vec2f(v.vQ.x * (1.0 + 0.25 * sin(v.vQ.y * 1.1 + v.vO.x * 40.0) * bead), y);
+    let size = mix(1.0, 0.35 + 0.65 * fract(v.vO.x * 13.7), bead); let d = length(q) / size;
+    a = (1.0 - smoothstep(mix(0.2, 0.6, bead), 1.0, d)) * (1.0 - smoothstep(0.6, 1.0, dry)) * mix(0.3 * (1.0 - 0.6 * dry), 0.7 * step(fract(v.vO.x * 5.3), 0.45), bead);
+    col = through(v, (v.vS * q.x + v.vT * q.y) * mix(0.6, 1.0 / size, bead), bead) * (1.0 - 0.18 * min(1.0, d * d));
   } else {
-    a = max(head * 0.85, tail * 0.7);
-    col = mix(D.above, D.below, 0.85) * (0.62 + 0.4 * v.vO.x);
+    let e = 1.0 + min(1.1, n * 0.1); let th = atan2(v.vQ.y, v.vQ.x);
+    let run = select(1.0, 1.0 + 1.2 * step(0.68, fract(v.vO.x * 7.3)), D.look.x < 0.5);
+    let bent = max(0.0, 0.17 * run - 0.2) + run * (0.1 * sin(2.0 * th + v.vO.x * 6.3) + 0.07 * sin(3.0 * th + v.vO.x * 17.0)) / e;
+    let q = vec2f(v.vQ.x, v.vQ.y / e) * (1.0 + bent);
+    let d = length(q); let head = 1.0 - smoothstep(0.76, 1.0, d);
+    let t = clamp(-v.vQ.y / (n + 0.001), 0.0, 1.0); let w = 0.78 * (1.0 - t) * (0.85 + 0.15 * sin(v.vQ.y * 2.2 + v.vO.x * 30.0)) + 0.02;
+    let tail = (1.0 - smoothstep(0.5, 1.0, abs(v.vQ.x) / w)) * step(v.vQ.y, 0.0) * (1.0 - t) * smoothstep(0.4, 1.6, n);
+    if (D.look.x < 0.5) {
+      let lean = select(v.vS * (v.vQ.x / w), v.vS * q.x + v.vT * q.y, head > 0.01);
+      var edge = min(1.0, dot(lean, lean)); edge *= edge;
+      a = max(head * (0.72 + 0.16 * edge), tail * 0.42);
+      col = through(v, lean, head) * (1.0 - 0.3 * edge);
+    } else if (D.look.x < 1.5) {
+      a = max((1.0 - smoothstep(0.6, 1.0, d)) * 0.8, tail * 0.5);
+      col = mix(mix(D.above, vec3f(1.0), 0.45), mix(D.above, D.below, 0.26), smoothstep(0.35, 0.95, max(d, 1.0 - head))) + D.up.w * 0.5;
+    } else {
+      a = max(head * 0.85, tail * 0.7);
+      col = mix(D.above, D.below, 0.85) * (0.62 + 0.4 * v.vO.x) + D.up.w * 0.5;
+    }
   }
-  a *= D.look.y * (1.0 - 0.8 * v.vO.y);
+  a *= D.look.y * (1.0 - 0.72 * v.vO.y);
   if (a < 0.004) { discard; }
-  col += D.up.w * 0.5;
   return vec4f(col * a, a);
 }`
 });
