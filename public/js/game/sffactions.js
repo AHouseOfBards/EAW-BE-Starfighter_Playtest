@@ -2201,6 +2201,8 @@ export const SF_SOURCES = {
     // living: sides whose ships are living things (sfLiving below): no shields even on a Starbase, and organs that Deep
     // Strike lets be shot though the mod lets nothing but the hull be hurt
     living: ['VONG'],
+    // (the mod's plasma reaches 500, every other craft's guns 800: AI pilots open fire at one distance)
+    craftGunRange: 800,
     turretShot: { VONG: 'Proj_Plasma_Light', EOTH: 'Proj_Ship_Maser_Cannon' }, // (sfTurretShot)
     // bases: the models a side's Ground Base is built of, where it has its own (sflandbase.js): the anti-aircraft gun,
     // the generator, the command center and what stands about it

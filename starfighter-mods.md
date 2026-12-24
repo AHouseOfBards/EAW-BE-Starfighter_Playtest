@@ -93,8 +93,10 @@ A source can also set these fields. Each is described where it is used:
 | `gunSounds` | A sound for a gun whose own is missing | [5](#5-check-shots-gun-sounds-and-engines) |
 | `gunTints`, `backdropSpread`, `backdropNear` | The background battle | [5](#5-check-shots-gun-sounds-and-engines) |
 | `gunsAtCraft` | Lets ship guns the mod keeps off craft fire at them | [7](#7-balance-the-ships) |
+| `bases` | The models a side's Ground Base is built of, by engine faction, where the mod has buildings of its own for it | [11](#ground-base) |
+| `craftGunRange` | The least a craft's guns reach, for AI pilots, where one side's are shorter | [6](#6-balance-the-craft) |
 | `living` | Engine factions whose ships are living things: no shields, and organs as key systems | [11](#cruisers-and-key-systems) |
-| `turretShot` | The shot a side's auto-turrets fire, for a side with no ion guns | [6](#6-balance-the-craft) |
+| `turretShot` | The shot a side's auto-turrets and Ground Base guns fire, for a side with no ion guns | [6](#6-balance-the-craft) |
 | `noFlames` | Models that fly without engine flames, as a pattern | [5](#engines) |
 
 ### The marker
