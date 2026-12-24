@@ -206,10 +206,87 @@ export async function layRaid(map, setup, maps = undefined) {
   const defender = o.attackerTeam === 1 ? 0 : 1,
     faction = setup.teamFactions?.[defender] || '';
   return layLand(map, o.landMap, loadMap, src => startEnvironment(src, { net: true, seed: o.landSeed }), async land => {
-    await preloadModels([...baseModels([faction], land.source), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source))]);
+    await preloadModels([...baseModels([faction], land.source), ...storesOf().flat().map(t => landModelOf(t, land.source)), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source))]);
     planBase(land, faction, defender === 0 ? -1 : 1, o.landSeed);
     standThings(land, getModelData);
   });
+}
+
+// What a base has lying about, of the props this game has: walls of sandbags, and crates and barrels.
+function storesOf() {
+  const like = (re, most) =>
+    [...db.types.values()]
+      .filter(t => isThing(t) && re.test(t.name))
+      .sort((a, b) => (a.name < b.name ? -1 : 1))
+      .slice(0, most);
+  return [like(/^Prop_SandBag_Wall_\d+(_Medium)?$/i, 12), like(/^Prop_(Crate(0[1-9]|1\d|2[0-9])(_Wooden|_Parts)?|CIS_Barrel(_Cluster)?)$/i, 14)];
+}
+// Lays them out, by `rnd`: sandbags or crates round each gun, crates at the corners of the floors. land.stores: what to
+// stand (sflandthings.js), and `from` where a cable to it comes from.
+function layStores(land, rnd) {
+  const sized = (list, lo, hi) =>
+      list.flatMap(type => {
+        const box = landSolidOf(getModelData(landModelOf(type, land.source)))?.box,
+          k = type.num('Scale_Factor', 1),
+          size = box && [0, 1, 2].map(i => (box[i + 3] - box[i]) * k),
+          wide = size && Math.max(size[0], size[1]);
+        return size && wide >= lo && wide <= hi && size[2] < 22 ? [{ type, wide, across: size[0] < size[1] }] : [];
+      }),
+    [bags, crates] = storesOf(),
+    walls = sized(bags, 14, 60),
+    boxes = sized(crates, 4, 26),
+    any = list => list[Math.floor(rnd() * list.length)],
+    out = [],
+    // (a heap, or with `along` a row that way)
+    heap = (x, y, n, from = null, along = null) => {
+      let a = along ?? rnd() * 6.28;
+      for (let i = 0, d = 0; i < n && boxes.length; i++) {
+        const b = any(boxes);
+        out.push({ type: b.type, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, turn: rnd() * 360, from: i ? null : from });
+        a += along === null ? 1.7 + rnd() : Math.PI;
+        d = along === null || i < 2 ? b.wide * 0.75 + 7 : d + 14;
+      }
+    };
+  for (const f of land.footings) {
+    const r = Math.max(f.hu, f.hv);
+    if (f.kind === 'floor') {
+      // (by its corners, where the floor still reaches)
+      for (const [u, v] of [
+        [1, 1],
+        [-1, 1],
+        [1, -1],
+        [-1, -1]
+      ]) {
+        if (rnd() < 0.3) continue;
+        const side = rnd() < 0.5,
+          du = u * (side ? f.hu + 4 : f.hu * (0.45 + 0.35 * rnd())),
+          dv = v * (side ? f.hv * (0.45 + 0.35 * rnd()) : f.hv + 4);
+        heap(f.x + f.c * du - f.s * dv, f.y + f.s * du + f.c * dv, 2 + Math.floor(rnd() * 3), null, Math.atan2(f.s, f.c) + (side ? Math.PI / 2 : 0));
+      }
+      continue;
+    }
+    const start = rnd() * 6.28,
+      round = 1.16 * r + 24,
+      way = (a, d = round) => [f.x + Math.cos(a) * d, f.y + Math.sin(a) * d];
+    if (walls.length && f.stage === 1) {
+      // (three parts of a ring, with a way in)
+      const w = any(walls),
+        n = Math.floor((4.6 * round) / (w.wide * 0.94));
+      for (let i = 0; i < n; i++) {
+        const a = start + (i * 4.6) / n,
+          [x, y] = way(a);
+        out.push({ type: any(walls.filter(q => Math.abs(q.wide - w.wide) < 4)).type, x, y, turn: (a * 180) / Math.PI + (w.across ? 90 : 0), from: null });
+      }
+      const [x, y] = way(start - 0.75, round + 14);
+      heap(x, y, 3, [f.x, f.y]);
+    } else {
+      heap(...way(start, round + 18), 3, f.stage === 1 ? [f.x, f.y] : null);
+      heap(...way(start + 2.4 + rnd()), 2);
+    }
+  }
+  // (none in a building or a gun, its own or the next)
+  const free = o => land.footings.every(f => Math.abs((o.x - f.x) * f.c + (o.y - f.y) * f.s) > f.hu + 2 || Math.abs((o.y - f.y) * f.c - (o.x - f.x) * f.s) > f.hv + 2);
+  land.stores = out.filter(free);
 }
 
 // Where the base of the side `side` of the middle (-1 or 1) stands: land.plan, with its ground made level, and what only
@@ -271,16 +348,21 @@ export function planBase(land, faction, side, seed) {
     return { type, x, y, z: land.heightAt(x, y), heading: face };
   });
   land.plan = { base: at, face, sites };
-  // (none stands on bare grass or a clean slope: a floor under each building, worn ground under a gun)
-  const under = (type, x, y, kind, out) => {
+  // (none stands on bare grass or a clean slope: a floor of slabs under each building, sflandfloor.js, on worn ground)
+  land.footings = [];
+  const under = (type, x, y, kind, stage = 0) => {
     const shape = type && landSolidOf(getModelData(type.str('Space_Model_Name') || landModelOf(type, land.source))),
       k = type?.num('Scale_Factor', 1),
       c = Math.cos(face) * k,
       s = Math.sin(face) * k;
-    if (shape) floorUnder(land, shape, [-s, c, 0, 0, -c, -s, 0, 0, 0, 0, k, 0, x, y, 0, 1], kind, out);
+    if (!shape) return;
+    const m = [-s, c, 0, 0, -c, -s, 0, 0, 0, 0, k, 0, x, y, 0, 1],
+      foot = floorUnder(land, shape, m, 'worn', kind === 'floor' ? 62 : 24);
+    if (foot) land.footings.push({ ...foot, shape, m, kind, stage, sunk: stage ? sunk(faction, stage) : 0 });
   };
-  for (const stage of [1, 2, 3]) for (const p of sites[stage]) under(types[stage], p.x, p.y, stage === 1 ? 'worn' : 'floor', stage === 1 ? 50 : 75);
-  for (const b of land.base) under(b.type, b.x, b.y, /vehicle/i.test(b.type.tag) ? 'worn' : 'floor', 60);
+  for (const stage of [1, 2, 3]) for (const p of sites[stage]) under(types[stage], p.x, p.y, stage === 1 ? 'worn' : 'floor', stage);
+  for (const b of land.base) under(b.type, b.x, b.y, /vehicle/i.test(b.type.tag) ? 'worn' : 'floor');
+  layStores(land, rnd);
   // (each building to destroy, on every page: its place, its state (`alt`, one of its models: 0 new, 3 a wreck) and
   // whether it is gone: tendBase)
   land.standing = [1, 2, 3].flatMap(stage =>

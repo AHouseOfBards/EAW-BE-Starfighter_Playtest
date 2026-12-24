@@ -1053,11 +1053,20 @@ offers those it has.
   corner in the air, no door or base buried, and no model's own floor ending in a hard edge. `sflandseat.js` does the
   shape: low things lean with the slope, tall ones are let down until nothing hangs, the ground is levelled under
   buildings with a gentle bank round them, and what can't fit is left out.
-- **The ground under a building must look built on.** `land.floor()` paints it, with a ragged edge: `floor` (concrete or
-  a street) under the base's buildings, `worn` (packed dirt, gravel, dirty snow) under guns and the map's own buildings.
-  They are the map's own ground pictures, found by the names in `FLOOR` and `WORN` in `sflandbeyond.js`. Add a mod's
-  names there if it picks a wrong one, and look at each building's foot from low over the ground. A model with a floor
-  of its own also needs `sink`.
+- **The ground under a building must look built on.** Everything put in the base goes in `land.footings`, and
+  `sflandfloor.js` draws what it stands on:
+  - A generator, command center or barracks gets a floor of concrete slabs that follows its outline, with joints, wear,
+    tracks from its doors and a dark lip where it meets the soil. A gun or vehicle gets trodden ground.
+  - Every wall and wheel gets a soft dark line where it meets the ground, stronger in corners and under overhangs.
+    The buildings, walls and wrecks that come with the map get one too.
+  - On ground that is already concrete or street, there are no slabs, only the shade.
+  - The trodden ground is one of the map's own pictures, found by the names in `WORN` in `sflandbeyond.js`. Add a mod's
+    names there if it picks a wrong one. A picture with lane marks or a pattern in it can't be used: it turns into
+    dashes in all directions.
+  - `layStores()` in `sflandraid.js` puts the game's own sandbags and crates round guns and by the floors.
+  - A model with a floor of its own also needs `sink`.
+- **Look at each building's foot from low over the ground**, with the sun from the side. With the sun behind you, every
+  shadow falls behind its building and you can't judge how it stands.
 - **Run `tools/test-sf-land-seat.mjs <Workshop ID>` for a mod's maps.** It measures every building, gun, wall, tree and
   rock on every map, with each side defending. Trees and buildings in a mod's own `W_Props...` types count too.
 - **Skies with a black haze are skipped** if the map has others: it stands as a dark band under a bright sky.

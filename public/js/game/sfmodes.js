@@ -149,12 +149,30 @@ export function sfModeArea(k, min, max) {
   return { min: { x: cx - hx, y: cy - hy }, max: { x: cx + hx, y: cy + hy } };
 }
 
+// Maps a mod keeps among its skirmish maps that are no place for a battle: its menu's background, a trailer's scene, a row
+// of ships or stations to look at, a trial left half made. No mode of ours offers them.
+const SCENES = new Set([
+  'MENUSPACECORUSCANT.TED', // the Clone Wars mods under Remake
+  // Battlefront Commander: GCW
+  'DEMO_ATTRACT_DURO_TEST1.TED',
+  'SHIPTEST.TED',
+  'STATIONTEST.TED',
+  '_SPACE_PLANET_DESOLATION_01.TED',
+  // Humanity's Retaliation
+  'DEMO_SPACE_GAS_GIANT.TED',
+  'DEMO_SCALE_TEST.TED',
+  'DEMO_SHIPYARDS.TED',
+  '_MP_SPACE_FIREFIGHT_TEST.TED'
+]);
+export const isSceneMap = file => SCENES.has(String(file || '').toUpperCase());
+
 const limited = k => !!(SF_MODES[sfModeKey(k)]?.minMap || SF_MODES[sfModeKey(k)]?.maxMap);
 
 // Whether a mode can be played on the named map (official, custom or dynamic). A map whose size cannot be read is
 // allowed.
 export async function sfModeFitsMapFile(k, mapFile) {
   if (isRaidMap(mapFile)) return sfModeKey(k) === 'deep_strike';
+  if (isSceneMap(mapFile)) return false;
   if (!limited(k)) return true;
   const s = await mapPlaySize(mapFile).catch(() => null);
   return !s || sfModeFitsMap(k, s.width, s.height);
@@ -182,9 +200,10 @@ export function sfMapFilter(onReady) {
       if (!raidMaps) findRaidMaps().then(() => onReady?.());
       return raidMaps || [];
     }
-    if (!limited(k)) return list;
-    load(list);
-    return list.filter(m => {
+    const maps = list.filter(m => !isSceneMap(m));
+    if (!limited(k)) return maps;
+    load(maps);
+    return maps.filter(m => {
       const s = sizes.get(m);
       return !s || sfModeFitsMap(k, s.width, s.height);
     });

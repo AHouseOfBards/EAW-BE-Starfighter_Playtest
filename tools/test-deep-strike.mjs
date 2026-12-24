@@ -70,7 +70,7 @@ const {
   DS_TRANSPORT_PILOT,
   DS_ESCORT_GUNS
 } = await import('../public/js/game/sfdeepstrike.js');
-const { DS_VARIANTS, sfModeFitsMap } = await import('../public/js/game/sfmodes.js');
+const { DS_VARIANTS, isSceneMap, sfMapsFor, sfModeFitsMap } = await import('../public/js/game/sfmodes.js');
 const nothing = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => undefined });
 
 function raid(attacker, defender, options) {
@@ -398,6 +398,7 @@ const strikeOn = (r, target) => {
 // 5c. Map sizes.
 assert(sfModeFitsMap('deep_strike', 9200, 9200) && sfModeFitsMap('deep_strike', 12200, 12200), 'Deep Strike runs on small and medium maps');
 assert(sfModeFitsMap('deep_strike', 16200, 16200) && !sfModeFitsMap('deep_strike', 5200, 5200), 'and on large ones (in their middle), but not on tiny ones');
+assert(isSceneMap('ShipTest.ted') && !(await sfMapsFor('flash_action', ['MENUSPACECORUSCANT.TED', '_MP_SPACE_HOTH.TED'])).includes('MENUSPACECORUSCANT.TED'), "a mod's menu and test scenes are no maps for a battle");
 
 // 6. Defending side picked: the human defends, the AI attacks; only the attackers get bomber strikes; defenders re-arm
 // at their target and always respawn at full pace.
