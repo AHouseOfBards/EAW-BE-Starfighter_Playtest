@@ -22,7 +22,7 @@ import { listSaves, getSave, deleteSave, importSaveFile, validate, packSave, unp
 import { inApp } from '../platform.js';
 import { browserMath, helloRefusal } from './mathcheck.js';
 import { battleChecks, optionBoxes, offersRandomEvents, popCapRowsLayout, popCapSliders, popCapText, localCraftScale } from './campaignsettings.js';
-import { SF_SOURCES, sfFactionsOf, sfSource, sfSubmods } from './sffactions.js';
+import { SF_SOURCES, sfFactionsOf, sfSideLabel, sfSource, sfSubmods } from './sffactions.js';
 import { hardcoreLabel } from './sfhardcore.js';
 
 // The AI difficulty a Starfighter battle's listing names (`ai`), as its AI list shows it.
@@ -814,7 +814,9 @@ export async function openMultiplayer({
       await net.connect(gameId, { host, name: myName(), gated: true });
     } catch (e) {
       busy = false;
-      say((host ? 'Could not open the game: ' : 'Could not join: ') + e.message);
+      // (a Starfighter player is told what to do, not the browser's words for it)
+      const why = sf && /^could not connect|failed to fetch|networkerror/i.test(e.message) ? 'the lobby could not be reached. Check your connection, then try again.' : e.message;
+      say((host ? 'Could not open the game: ' : 'Could not join: ') + why);
       return;
     }
     stop();
@@ -1131,6 +1133,16 @@ export async function confirmBox(question) {
   });
 }
 
+// A message with one button, in the game's own window.
+export async function tellBox(text) {
+  const dlg = await openDialog('IDD_DIALOG_BOX_QUIT_CONFIRM', SCREEN);
+  if (!dlg) return alert(text);
+  dlg.setText('IDC_CAPTION', text);
+  for (const id of ['IDC_USER_TEXT_STRING_1', 'IDC_USER_TEXT_STRING_2', 'IDC_USER_TEXT_STRING_3', 'IDC_DIALOG_BOX_BUTTON_RIGHT']) dlg.show(id, false);
+  dlg.setText('IDC_DIALOG_BOX_BUTTON_LEFT', T('TEXT_BUTTON_OK', 'OK'));
+  dlg.on('IDC_DIALOG_BOX_BUTTON_LEFT', () => dlg.close());
+}
+
 async function pickSave(type, tell) {
   const dlg = await openDialog('IDD_LOAD_GAME_DIALOG', SCREEN);
   if (!dlg) return null;
@@ -1303,7 +1315,8 @@ async function openStaging(args) {
   if (!dlg) return false;
   for (const id of K.stagingOff) dlg.enable(id, false);
   if (isSfMode(options?.type)) setTitle(dlg, `${gameTypeName(gameType(options.type))} Setup`);
-  const fLabel = f => T(db.faction(f).str('Text_ID'), f);
+  const ownLabel = f => T(db.faction(f).str('Text_ID'), f);
+  const fLabel = f => (starfighter() ? sfSideLabel(f, factions, ownLabel(f)) : ownLabel(f));
   const mapName = mapTitle;
   // The factions to choose from: the Starfighter modes offer only some.
   const offered = type => (isSfMode(type) ? sfFactionsOf(factions) : factions);
@@ -1460,8 +1473,9 @@ async function openStaging(args) {
     clearInterval(beat);
     net.close();
     dlg.close();
-    if (why) alert(why);
+    if (why && !starfighter()) alert(why);
     back();
+    if (why && starfighter()) tellBox(why);
   };
 
   const humans = () => slots.filter(s => s.kind === 'human');

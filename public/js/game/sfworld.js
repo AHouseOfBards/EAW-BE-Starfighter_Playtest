@@ -139,13 +139,16 @@ export const worldMethods = ({ PROBE_CELL, NO_OBSTACLES, UNIT_CELL, UNIT_PAD, cl
 
   // A starfighter cannot be ioned again while an ion effect lasts or for SF_ION_IMMUNE seconds after it. (One shot can
   // both drain its power and stun it: both count, as they come in the same step.)
+  // The times are the host's: a joined pilot's page has a clock of its own, `sfAhead` behind it.
   ionImmune(u) {
-    return this.time < (u.sfIonSafe || 0) && u.sfIonAt !== this.time;
+    const now = this.time + (this.sfAhead || 0);
+    return now < (u.sfIonSafe || 0) && u.sfIonAt !== now;
   },
 
   noteIon(u, until) {
-    u.sfIonAt = this.time;
-    u.sfIonSafe = Math.max(u.sfIonSafe || 0, until + SF_ION_IMMUNE);
+    const ahead = this.sfAhead || 0;
+    u.sfIonAt = this.time + ahead;
+    u.sfIonSafe = Math.max(u.sfIonSafe || 0, until + ahead + SF_ION_IMMUNE);
   },
 
   // Whether `u` is inside field `f`.
