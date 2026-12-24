@@ -2215,8 +2215,11 @@ export const SF_SOURCES = {
     slipspace: { VONG: { rim: [0.78, 0.2, 0.08], width: 0.07, deep: [0.016, 0.004, 0.014], folds: 0.3, ember: 1 }, other: null },
     // (no flames: dovin basals pull a ship along)
     noFlames: /^(VNG_|VV_)/i,
-    // (the Lictor's small model is drawn at ten times its size, and its engine lights with it: a sun round each ship)
-    effectScale: [[/^PE_LICTOR/i, 0.1]],
+    // (the Lictor's and the Chaf's small models are drawn ten and twelve times their size, and their engine lights with
+    // them: a sun round each ship)
+    effectScale: [[/^PE_LICTOR/i, 0.1], [/^PE_CHAF/i, 0.09]],
+    // (a Chiss hull is all one team color: bright red, or blue, from end to end)
+    ownPaint: true,
     // (all of it would count as a siege gun's by its name)
     weaponClasses: [[/PROJ_PLASMA_LIGHT/i, 0.7], [/PROJ_PLASMA_(MEDIUM|HEAVY)/i, 1.3]],
     // The yaret-kors' molten plasma: slow-looking gouts, red at the edge and near white within, that leave embers
@@ -2476,6 +2479,9 @@ export function sfSubmods() {
 export const sfLiving = u => !!SF_SOURCES[sfSource()]?.living?.includes(String(u?.player?.factionName || '').toUpperCase());
 
 // The shot a craft's auto-turret fires where its side has no ion guns (`turretShot` in its source).
+// Whether this game's ships and craft wear the colors it gives each type (No_Colorization_Color), as in its campaign, and
+// not their side's red or blue (ownPaint in its source)
+export const sfOwnPaint = () => !!SF_SOURCES[sfSource()]?.ownPaint;
 export const sfTurretShot = u => db.type(SF_SOURCES[sfSource()]?.turretShot?.[String(u?.player?.factionName || '').toUpperCase()] || '');
 
 // The row of an engine faction name in a source: by the source's own map, then as the base game names them.

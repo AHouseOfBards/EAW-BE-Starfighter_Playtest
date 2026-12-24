@@ -100,6 +100,7 @@ A source can also set these fields. Each is described where it is used:
 | `bases` | The models a side's Ground Base is built of, by engine faction, where the mod has buildings of its own for it | [11](#ground-base) |
 | `craftGunRange` | The least a craft's guns reach, for AI pilots, where one side's are shorter | [6](#6-balance-the-craft) |
 | `living` | Engine factions whose ships are living things: no shields, and organs as key systems | [11](#cruisers-and-key-systems) |
+| `ownPaint` | `true`: ships and craft wear the color the mod gives each type (`No_Colorization_Color`), as in its campaign, and not their side's red or blue. For mods whose hulls are all team color. | [12](#12-finish-what-pilots-see-and-hear) |
 | `turretShot` | The shot a side's auto-turrets and Ground Base guns fire, for a side with no ion guns | [6](#6-balance-the-craft) |
 | `noFlames` | Models that fly without engine flames, as a pattern | [5](#engines) |
 

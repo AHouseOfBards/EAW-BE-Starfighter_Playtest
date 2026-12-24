@@ -56,6 +56,7 @@ import { SfFx } from './sffx.js';
 import { HurtCraft, drawDust, gunFlash, nearBolt } from './sfflightfx.js';
 import { SHIP_FLASH, THREAD_LONG, THREAD_WIDE, threadBolt } from './sfbolts.js';
 import { drawnAs, shotLight } from './sffactions.js';
+import { unitTeamColor } from './teamcolor.js';
 import { isFlightView } from './sfcinecams.js';
 import { rendererMethods } from './sfrender.js';
 import { mixin } from './sfmixin.js';
@@ -1698,7 +1699,8 @@ export class Renderer {
       if (end && u.obj.visible) this.explosion(u.x, u.y, u.z, size, false, this.particleOf(end));
       return;
     }
-    const inst = buildModel(data, { teamColor: u.player && u.player.id >= 0 ? u.player.color : null });
+    const side = u.player?.id >= 0 ? u.player : null,
+      inst = buildModel(data, { teamColor: side && (u.world?.starfighterMode ? unitTeamColor(u.world.colorize !== false, u.type, side.factionName, side.color) : side.color) });
     const holder = new THREE.Group();
     u.syncObj();
     holder.position.copy(u.obj.position);

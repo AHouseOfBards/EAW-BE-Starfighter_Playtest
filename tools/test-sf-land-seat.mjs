@@ -28,6 +28,10 @@ const { findRaidMaps } = await import('../public/js/game/sfmodes.js');
 const { landSolidOf } = await import('../public/js/game/collmesh.js');
 const { fitOf, footOf } = await import('../public/js/game/sflandseat.js');
 const { layRaid } = await import('../public/js/game/sflandraid.js');
+const { SF_SOURCES, sfSource } = await import('../public/js/game/sffactions.js');
+// each of its sides defends once
+const sidesHere = Object.keys(SF_SOURCES[sfSource()]?.factions || {}),
+  pairs = (sidesHere.length > 1 ? sidesHere : ['Empire', 'Rebel']).map((side, i, all) => [all[(i + 1) % all.length], side]);
 
 const TREE = /(?<!s)tree|palm|maple|(?<!s)pine|canopy/i,
   PLANT = /bush|fern|cattail|weed|grass|grnd|groundcover|bamboo|shroom|tulip|plant|vine/i,
@@ -47,7 +51,7 @@ if (!maps.length) {
   process.exit(0);
 }
 for (const file of maps)
-  for (const sides of [['Rebel', 'Empire'], ['Empire', 'Rebel']]) {
+  for (const sides of pairs) {
     const map = { objects: [], playMin: [-1, -1], playMax: [1, 1], file: 'x' };
     await layRaid(map, { starfighterMode: 'deep_strike', teamFactions: sides, seed: 7, sfOptions: { attackerTeam: 0, variant: 'ground', landMap: file } });
     const land = map.sfLand,
