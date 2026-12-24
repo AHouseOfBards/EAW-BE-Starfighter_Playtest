@@ -1129,7 +1129,7 @@ export const SF_FACTIONS = {
         roles: { raider: 'Hammer_Class_Picket', line: 'Lupus_Missile_Frigate' },
         aiFighters: ['Vulture_Droid_Squadron', 'Tri_Droid_Squadron', 'Umbaran_Fighter_Squadron'],
         aiBombers: ['Hyena_Bomber_Squadron', 'CIS_Bomber_Squadron'],
-        evenCraft: 0.5, // (as in Fall of the Republic: its droid squadrons are bigger than the Republic's)
+        evenCraft: 0.1, // (less than Fall of the Republic's 0.5: this Republic's craft are smaller, so harder to hit)
         roster: [
           { key: 'Vulture_Droid_Squadron', kind: 'multirole', name: 'Vulture Droid', role: 'Fighter', desc: 'Seven-droid unshielded swarm with a linked shot.', bp: 0 },
           { key: 'Tri_Droid_Squadron', kind: 'interceptor', name: 'Droid Tri-Fighter', role: 'Interceptor', desc: 'Seven fast, agile droids with rapid blasters and a linked shot.', bp: 0 },

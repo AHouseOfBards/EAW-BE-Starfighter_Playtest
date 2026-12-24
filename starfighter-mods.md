@@ -1017,6 +1017,9 @@ offers those it has.
   far from the base, so the targets can be seen from low down. Even an empty row keeps plants further from the base.
   `ground.tile` groups a crowded map's plants in larger squares, which means fewer draw calls. Compare the map's page work
   and draw calls with Endor's under the same load.
+  `ground.sunk` names plants whose cut-off stem ends show: they go further into the ground. `ground.unlit` leaves out the
+  drawn light beams of the lamps it names, which look solid by day. `paler` lifts ground that is near black in the map's
+  own light: the pictures it means, and how much.
 - **Fill an empty map** with a row in `SOWN`: what stands on which of the map's grounds, how many, and how steep it may
   be. Its `leave` also takes out things that don't belong, such as a bridge in two crossed pieces or a black grass that
   looks like holes in the ground.
