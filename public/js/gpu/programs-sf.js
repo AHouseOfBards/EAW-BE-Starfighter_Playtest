@@ -622,7 +622,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vQ: vec3f, @location(1
   let r = max(i.place.w, 1e-6); var n = length(i.trail.xyz) / r; var dry = i.lie.w - 2.0; let x = i.position.x * 1.25; var y = 0.0;
   var ax = -i.trail.xyz / r + select(vec3f(0.0), down * 0.4 + vec3f(0.0, -0.001, 0.0), dry < 0.0); ax = normalize(ax - N * dot(ax, N) + vec3f(0.0, 1e-6, 0.0));
   let s = cross(N, ax);
-  if (dry < 0.0) { let e = 1.0 + min(1.1, n * 0.1); y = mix(-1.25 * e - n, 1.25 * e, i.position.y); }
+  if (dry < 0.0) { let e = 1.0 + min(2.4, n * 0.13); y = mix(-1.25 * e - n, 1.25 * e, i.position.y); }
   else {
     let bead = smoothstep(0.25, 0.8, dry + 0.3 * (i.trail.w - 0.5)); at += i.trail.xyz * (0.5 + 0.8 * bead * (i.trail.w - 0.5));
     n = max(0.5 * n * (1.0 - bead), 0.001); y = (i.position.y * 2.0 - 1.0) * (n + 1.25 * bead); dry += 2.0;
@@ -649,12 +649,12 @@ fn through(v: VOut, lean: vec3f, glint: f32) -> vec3f {
     a = (1.0 - smoothstep(mix(0.2, 0.6, bead), 1.0, d)) * (1.0 - smoothstep(0.6, 1.0, dry)) * mix(0.3 * (1.0 - 0.6 * dry), 0.7 * step(fract(v.vO.x * 5.3), 0.45), bead) * (1.0 - min(1.0, bead * 5.0) * (1.0 - bead) * smoothstep(-1.4, 0.5, abs(v.vQ.y) - n));
     col = through(v, (v.vS * q.x + v.vT * q.y) * mix(0.6, 1.0 / size, bead), bead) * (1.0 - 0.18 * min(1.0, d * d));
   } else {
-    let e = 1.0 + min(1.1, n * 0.1); let th = atan2(v.vQ.y, v.vQ.x);
+    let e = 1.0 + min(2.4, n * 0.13); let th = atan2(v.vQ.y, v.vQ.x);
     let run = select(1.0, 1.0 + 1.2 * step(0.68, fract(v.vO.x * 7.3)), D.look.x < 0.5);
     let bent = max(0.0, 0.17 * run - 0.2) + run * (0.1 * sin(2.0 * th + v.vO.x * 6.3) + 0.07 * sin(3.0 * th + v.vO.x * 17.0)) / e;
     let q = vec2f(v.vQ.x, v.vQ.y / e) * (1.0 + bent);
     let d = length(q); let head = 1.0 - smoothstep(0.76, 1.0, d);
-    let t = clamp(-v.vQ.y / (n + 0.001), 0.0, 1.0); let w = 0.78 * (1.0 - t) * (0.85 + 0.15 * sin(v.vQ.y * 2.2 + v.vO.x * 30.0)) + 0.02;
+    let t = clamp(-v.vQ.y / (n + 0.001), 0.0, 1.0); let w = 0.78 * (1.0 - t) * (0.94 + 0.06 * sin(v.vQ.y * 2.2 + v.vO.x * 30.0)) + 0.02;
     let tail = (1.0 - smoothstep(0.5, 1.0, abs(v.vQ.x) / w)) * step(v.vQ.y, 0.0) * (1.0 - t) * smoothstep(0.4, 1.6, n);
     if (D.look.x < 0.5) {
       let lean = select(v.vS * (v.vQ.x / w), v.vS * q.x + v.vT * q.y, head > 0.01);

@@ -10,10 +10,12 @@
 //   blow   how fast the wind itself carries them over a slow craft's glass    stay  how long one lasts (seconds, for grains)
 //   runs   how many pieces of the wet ways behind those that run there are at most
 const KINDS = {
-  rain: { most: 1150, few: 0.75, size: [0.0009, 0.0032], limit: [0.0066, 0.003], grow: 0.0009, hold: 0.075, weight: 0.24, wind: [1.9, 2.8], tail: 0.07, joins: true, runs: 700 },
+  rain: { most: 1150, few: 0.85, size: [0.001, 0.0034], limit: [0.0066, 0.0034], grow: 0.0009, hold: 0.075, weight: 0.24, wind: [1.35, 3], tail: 0.09, joins: true, runs: 700 },
   snow: { most: 620, few: 0.6, size: [0.0016, 0.0034], limit: [0.006, 0.0038], grow: 0.0002, hold: 0.06, weight: 0.14, wind: [2.4, 2.2], tail: 0.03 },
   sand: { most: 1000, few: 0.8, size: [0.0008, 0.0009], limit: [0.0022, 0.0018], grow: 0, hold: 0, weight: 0.12, wind: [3, 1.15], tail: 0.018, blow: 0.75, stay: 0.7 }
 };
+// (Math.hypot is many times slower, and there are a thousand drops a frame)
+const root = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
 const clamp = v => (v < 0 ? 0 : v > 1 ? 1 : v),
   mix = (a, b, k) => a + (b - a) * k;
 
@@ -69,7 +71,7 @@ export class GlassDrops {
   // The point of the glass seen from the seat toward (x, y, z), into `on`; -1 where there is none, or its cell. With no
   // panes known the glass is an arm's length off, all round.
   seat(x, y, z) {
-    const l = 1 / (Math.hypot(x, y, z) || 1),
+    const l = 1 / (root(x, y, z) || 1),
       on = this.on,
       P = this.panes;
     x *= l;
@@ -115,8 +117,8 @@ export class GlassDrops {
       if (side > most) (most = side), (at = [x, y, -c]);
     }
     // (at speed the air carries most of what would strike the middle past it)
-    if (!at || (at[2] < -0.95 && this.rnd() < pace * 0.75)) return;
-    this.put(i, ...at, (K.size[0] + K.size[1] * this.rnd() ** 3) * s.drops * (this.panes?.large || 1) * mix(1, 0.75, pace));
+    if (!at || (at[2] < -0.95 && this.rnd() < pace * 0.6)) return;
+    this.put(i, ...at, (K.size[0] + K.size[1] * this.rnd() ** 2.5) * s.drops * (this.panes?.large || 1) * mix(1, 0.8, pace));
   }
   put(i, x, y, z, r) {
     if ((this.cell[i] = this.seat(x, y, z)) < 0) return;
@@ -176,7 +178,7 @@ export class GlassDrops {
       const nx = lie[p],
         ny = lie[p + 1],
         nz = lie[p + 2],
-        far = Math.hypot(x, y, z) || 1,
+        far = root(x, y, z) || 1,
         dx = x / far,
         dy = y / far,
         dz = z / far,
@@ -185,12 +187,12 @@ export class GlassDrops {
       let ax = c * dx - ox,
         ay = c * dy - oy,
         az = c * dz - oz;
-      const out = Math.hypot(ax, ay, az) || 1;
+      const out = root(ax, ay, az) || 1;
       let k = ax * nx + ay * ny + az * nz;
       ax -= k * nx;
       ay -= k * ny;
       az -= k * nz;
-      const al = Math.hypot(ax, ay, az) || 1,
+      const al = root(ax, ay, az) || 1,
         up = ux * nx + uy * ny + uz * nz,
         rel = r[i] / full,
         // (large drops are heavy; small ones hold on, and stand less in the wind)
@@ -209,13 +211,13 @@ export class GlassDrops {
       }
       // (a turn throws them outward: what is on the glass goes on the way it went)
       const heavy = K.joins ? Math.min(1, 0.35 + rel) : 1,
-        tx = -s.turn[0] * (0.05 + 0.28 * pace) * heavy,
-        ty = -s.turn[1] * (0.05 + 0.28 * pace) * heavy,
+        tx = -s.turn[0] * (0.04 + 0.2 * pace) * heavy,
+        ty = -s.turn[1] * (0.04 + 0.2 * pace) * heavy,
         tn = tx * nx + ty * ny;
       ax += tx - tn * nx;
       ay += ty - tn * ny;
       az -= tn * nz;
-      const pull = Math.hypot(ax, ay, az) || 1e-6,
+      const pull = root(ax, ay, az) || 1e-6,
         grip = hold * (0.5 + own[i]) * (vel[q] || vel[q + 1] ? 0.6 : 1),
         // (slow, it runs in fits and starts)
         fits = K.joins ? clamp(fall / (w + 0.02)) : 0,
@@ -234,7 +236,7 @@ export class GlassDrops {
         const e = this.cell[i] * 3,
           near = panes.rim[e];
         if (near > 0.3) {
-          const h = Math.hypot(dx, dz) || 1,
+          const h = root(dx, dz, 0) || 1,
             ex = (panes.rim[e + 1] * -dz) / h - (panes.rim[e + 2] * dx * dy) / h,
             ey = panes.rim[e + 2] * h,
             ez = (panes.rim[e + 1] * dx) / h - (panes.rim[e + 2] * dz * dy) / h,
@@ -252,14 +254,14 @@ export class GlassDrops {
       x += vel[q] * dt;
       y += vel[q + 1] * dt;
       z += vel[q + 2] * dt;
-      let v = Math.hypot(vel[q], vel[q + 1], vel[q + 2]);
+      let v = root(vel[q], vel[q + 1], vel[q + 2]);
       if (v < 0.0015 && !go) v = vel[q] = vel[q + 1] = vel[q + 2] = 0;
       // (most stay small beads; a few in ten take in much of what lands round them)
       if (v < 0.4) r[i] += (1 - v * 2.5) * K.grow * (0.05 + 1.1 * own[i] ** 5 + 0.5 * rim) * s.much * big * dt * still;
       // (what the air tears off a large one, or it leaves behind it as it runs)
       if (r[i] > limit) r[i] += (limit - r[i]) * Math.min(1, dt * 2.5);
       if (K.runs) {
-        const gone = Math.hypot(x - from[q], y - from[q + 1], z - from[q + 2]);
+        const gone = root(x - from[q], y - from[q + 1], z - from[q + 2]);
         if (gone > Math.max(0.007, v * 0.04)) {
           // (a wet way, but for the least of them; with the afterburner on, behind half)
           if (v > 0.025 && rel > mix(0.35, 0.15, pace) && own[i] > 0.7 * pace * pace && gone < 0.16) this.way(i, x, y, z, r[i] * mix(0.5, 0.42, pace));
@@ -298,7 +300,7 @@ export class GlassDrops {
       trail[p + 3] = own[i];
     }
     if (K.runs) this.dry(dt, pace);
-    if (K.joins) this.join();
+    if (K.joins && turn & 1) this.join();
     this.fresh = false;
   }
 
@@ -461,7 +463,7 @@ export function panesOf(at, index) {
         facing = Math.abs(lie[i * 4] * SIN[u] * c + lie[i * 4 + 1] * SIN[v + 90] - lie[i * 4 + 2] * COS[u] * c);
       much += (far[i] * far[i] * c * DEG * DEG) / Math.max(0.3, facing);
     }
-  return { far, lie, rim, much: Math.max(0.45, Math.min(1, much / 2)), large: Math.min(1.7, Math.max(1, Math.sqrt(off / (seen || 1) / 0.5))) };
+  return { far, lie, rim, much: Math.max(0.45, Math.min(1, much / 1.6)), large: Math.min(1.7, Math.max(1, Math.sqrt(off / (seen || 1) / 0.5))) };
 }
 // `rim` as a picture for the shaders, SIDE degrees each way from ahead: how near, and which way.
 export const RIM = 2 * SIDE;

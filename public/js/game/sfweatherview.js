@@ -249,7 +249,7 @@ const DROP_VERT = `
     // (its axis: the way it runs, or down where it sits)
     vec3 ax = -trail.xyz / r + (dry < 0.0 ? down * 0.4 + vec3(0.0, -0.001, 0.0) : vec3(0.0)); ax = normalize(ax - N * dot(ax, N) + vec3(0.0, 1e-6, 0.0));
     vec3 s = cross(N, ax);
-    if (dry < 0.0) { float e = 1.0 + min(1.1, n * 0.1); y = mix(-1.25 * e - n, 1.25 * e, position.y); }
+    if (dry < 0.0) { float e = 1.0 + min(2.4, n * 0.13); y = mix(-1.25 * e - n, 1.25 * e, position.y); }
     else {
       // (a wet way draws together as it dries: a bead here and there, and nothing between)
       float bead = smoothstep(0.25, 0.8, dry + 0.3 * (trail.w - 0.5)); at += trail.xyz * (0.5 + 0.8 * bead * (trail.w - 0.5));
@@ -283,13 +283,13 @@ const DROP_FRAG = `
       a = (1.0 - smoothstep(mix(0.2, 0.6, bead), 1.0, d)) * (1.0 - smoothstep(0.6, 1.0, dry)) * mix(0.3 * (1.0 - 0.6 * dry), 0.7 * step(fract(vO.x * 5.3), 0.45), bead) * (1.0 - min(1.0, bead * 5.0) * (1.0 - bead) * smoothstep(-1.4, 0.5, abs(vQ.y) - n));
       col = through((vS * q.x + vT * q.y) * mix(0.6, 1.0 / size, bead), bead) * (1.0 - 0.18 * min(1.0, d * d));
     } else {
-      float e = 1.0 + min(1.1, n * 0.1), th = atan(vQ.y, vQ.x);
+      float e = 1.0 + min(2.4, n * 0.13), th = atan(vQ.y, vQ.x);
       // (no two the same shape, and the faster the plainer; some are two that have run together)
       float run = look.x < 0.5 ? 1.0 + 1.2 * step(0.68, fract(vO.x * 7.3)) : 1.0;
       float bent = max(0.0, 0.17 * run - 0.2) + run * (0.1 * sin(2.0 * th + vO.x * 6.3) + 0.07 * sin(3.0 * th + vO.x * 17.0)) / e;
       vec2 q = vec2(vQ.x, vQ.y / e) * (1.0 + bent);
       float d = length(q), head = 1.0 - smoothstep(0.76, 1.0, d);
-      float t = clamp(-vQ.y / (n + 0.001), 0.0, 1.0), w = 0.78 * (1.0 - t) * (0.85 + 0.15 * sin(vQ.y * 2.2 + vO.x * 30.0)) + 0.02;
+      float t = clamp(-vQ.y / (n + 0.001), 0.0, 1.0), w = 0.78 * (1.0 - t) * (0.94 + 0.06 * sin(vQ.y * 2.2 + vO.x * 30.0)) + 0.02;
       float tail = (1.0 - smoothstep(0.5, 1.0, abs(vQ.x) / w)) * step(vQ.y, 0.0) * (1.0 - t) * smoothstep(0.4, 1.6, n);
       if (look.x < 0.5) {
         vec3 lean = head > 0.01 ? vS * q.x + vT * q.y : vS * (vQ.x / w);
