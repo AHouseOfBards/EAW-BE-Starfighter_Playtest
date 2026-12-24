@@ -2210,7 +2210,22 @@ export const SF_SOURCES = {
     // bases: the models a side's Ground Base is built of, where it has its own (sflandbase.js): the anti-aircraft gun,
     // the generator, the command center and what stands about it. The Vong's grows out of the ground
     bases: {
-      VONG: [['ASTEROIDMOLTEN2'], ['VV_SHRIP_SHPA'], ['VB_GRUTCHIN_POD'], ['NB_NIGHTSIS_HUT', 'NB_NOGHRI_HUT', 'NB_VORNSKR_DEN'], { grown: true, shield: [0.8, 0.16, 0.3] }],
+      // (the mod's own barracks and nests for them are other peoples' huts: these are Vong through and through)
+      VONG: [
+        ['ASTEROIDMOLTEN2'],
+        ['VV_SHRIP_SHPA'],
+        ['VB_GRUTCHIN_POD'],
+        [],
+        {
+          parts: ['Vong_Turret', 'ShripShpaSeed', 'Yorik_Et_Base', ['SF_Vong_Pod', 'SF_Vong_Spore']],
+          made: {
+            SF_Vong_Pod: ['Yorik_Et_Base', { Land_Model_Name: 'VB_HEALING_POD.ALO', Scale_Factor: 2.4, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }],
+            SF_Vong_Spore: ['Yorik_Et_Base', { Land_Model_Name: 'VV_SPORE_SHIP.ALO', Scale_Factor: 1.7, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }]
+          },
+          grown: true,
+          shield: [0.8, 0.16, 0.3]
+        }
+      ],
       EOTH: [['EB_AATURRET'], ['RB_SHIELD-GENERATOR'], ['HANDOFTHRAWN'], ['CHI_BRACKS', 'CHI_LVF', 'EOTH_HEAVYVEHICLE']],
       MANDALORIANS: [['EB_AATURRET'], ['UB_GRAVCONTROLGEN'], ['UB_PALACE'], ['NB_MANDALORIAN_BARRACKS', 'UB_BARRACKS', 'UB_HEAVYFACTORY']]
     },
