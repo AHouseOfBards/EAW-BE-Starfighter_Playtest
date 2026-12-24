@@ -96,11 +96,11 @@ for (const file of maps)
       assert.ok(gap < flat + 4.5, `${name}: ${s.type.name} hangs ${gap.toFixed(1)} over the ground`);
       // (a city has its own squares)
       if (land.city) continue;
-      // a building's whole foot is on its floor, but for one on concrete the map has already
+      // a building's whole foot is on its floor, but for one on concrete the map has already or with a foot of its own
       const o = land.footings.find(f => f.stage === s.stage && f.m[12] === s.x && f.m[13] === s.y);
       assert.ok(o, `${name}: ${s.type.name} has a foot`);
       if (s.stage > 1 && !land.beyond.made(land.grid.cellAt(s.x, s.y))) {
-        assert.ok(o.slab, `${name}: ${s.type.name} has a floor`);
+        assert.equal(!!o.slab, !o.look?.none?.includes(s.stage), `${name}: ${s.type.name} has a floor`);
         for (const [u, v] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]]) {
           const x = o.x + 0.8 * (o.c * u * o.hu - o.s * v * o.hv),
             y = o.y + 0.8 * (o.s * u * o.hu + o.c * v * o.hv);
