@@ -56,7 +56,7 @@ const ROWS = 12; // rows of `cabin` before the lamps
 // ---------------------------------------------------------------- the surfaces
 
 // A square of smooth noise that repeats: `cells` across, from the generator `rnd`, added into `out` at `gain`.
-function noise(out, n, cells, gain, rnd, cellsY = cells) {
+export function noise(out, n, cells, gain, rnd, cellsY = cells) {
   const g = new Float32Array(cells * cellsY).map(() => rnd() * 2 - 1),
     row = new Float32Array(n * cellsY),
     X = new Int32Array(n),
@@ -276,6 +276,8 @@ function scratch(h, t, R, n, count, r, cut, bright) {
 // The surfaces, by name, made in sfcockpitlink.js's worker. 1024 dots each, or as many fewer as the player's
 // texture detail says (`mip`: halved so many times).
 export const SURFACES = ['paint', 'metal', 'soft', 'tread', 'wear'];
+// (more of them, that only some cabins need: `look` in sfcockpitcabins.js)
+export const moreSurfaces = more => Object.assign(MAKE, more);
 export const surfaceSize = (name, mip = 0) => (name === 'wear' ? 512 : 1024) >> Math.min(2, mip);
 export const surfacePixels = (name, n) => MAKE[name](n);
 const surfaces = {};
@@ -375,7 +377,7 @@ export function sunShut(data, rows) {
 
 // ---------------------------------------------------------------- the material
 
-const VERT = `attribute vec4 tint; attribute vec4 look; attribute vec2 part;
+export const PIT_VERT = `attribute vec4 tint; attribute vec4 look; attribute vec2 part;
 varying vec3 vP; varying vec3 vN; varying vec2 vUv; varying vec4 vTint; varying vec4 vLook; varying vec2 vPart;
 void main() { vP = position; vN = normal; vUv = uv; vTint = tint; vLook = look; vPart = part; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 
@@ -383,7 +385,7 @@ void main() { vP = position; vN = normal; vUv = uv; vTint = tint; vLook = look; 
 // [2] the light from above, and the height of the cabin's middle; [3] from below, and its depth; [4] which way is up, and
 // how lit the panels are; [5] and [6] the screens' glow: where, and how far it carries; [7] and [8] its colors;
 // [9] a shot's or a blast's light: which way, and [10] its color; [11] the metal under the paint, and how worn the paint is. Then the lamps.
-const LIGHT = `
+export const LIGHT = `
 uniform vec4 cabin[${ROWS + 7}]; uniform sampler2D mask;
 const float PI = 3.14159265;
 // (which window is seen from p along d: the windows stand on a ball, never inside the part that is lit)
@@ -473,17 +475,19 @@ export function cabinLight() {
   return { value: Array.from({ length: ROWS + 7 }, () => new THREE.Vector4()) };
 }
 
-export function pitMaterials({ sheet = null, relief = null, mask = null, light }) {
-  const u = name => ({ value: surfaces[name] || null });
+// `look`: another shader for what is solid, with four surfaces of its own in place of the first four (sfcockpitgrown.js).
+export function pitMaterials({ sheet = null, relief = null, mask = null, light, look = null }) {
+  const u = name => ({ value: surfaces[name] || null }),
+    [paint, metal, soft, tread] = look?.surfaces || SURFACES;
   const solid = new THREE.ShaderMaterial({
-    name: 'sfPit',
-    vertexShader: VERT,
-    fragmentShader: FRAG,
-    uniforms: { cabin: light, paint: u('paint'), metal: u('metal'), soft: u('soft'), tread: u('tread'), wear: u('wear'), sheet: { value: sheet }, relief: { value: relief }, mask: { value: mask } }
+    name: look?.name || 'sfPit',
+    vertexShader: PIT_VERT,
+    fragmentShader: look?.fragmentShader || FRAG,
+    uniforms: { cabin: light, paint: u(paint), metal: u(metal), soft: u(soft), tread: u(tread), wear: u('wear'), sheet: { value: sheet }, relief: { value: relief }, mask: { value: mask } }
   });
   const glass = new THREE.ShaderMaterial({
     name: 'sfPitGlass',
-    vertexShader: VERT,
+    vertexShader: PIT_VERT,
     fragmentShader: GLASS_FRAG,
     uniforms: { cabin: light, wear: u('wear'), mask: { value: mask } },
     transparent: true,
