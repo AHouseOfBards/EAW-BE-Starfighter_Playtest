@@ -46,12 +46,15 @@ const REBELS = [
 // where not its shield generator's. `floor`: what its buildings stand on where not on poured concrete: smooth curved plates
 // of the metal `color`, with a line of `light` round their edge; `none`: stages whose buildings have a foot of their own and
 // stand on the bare ground (sflandfloor.js). `parked`: what stands in rows about the base instead of sandbags and crates.
+// `power`: false where its buildings and guns have none for a hit to drain. Halo's plasma takes a target's power before its
+// hull, and would do nothing else to them for minutes; other games' ion guns drain it as they always have.
 // `skins`: pictures its vehicles wear instead of their own in a raid (sflandskin.js).
 const OWN = {
   // Humanity's Retaliation. The UNSC's guns are its anti-aircraft Scorpions with four autocannons, its command center the
   // air command with the control tower. Its own shield generator is still the Rebels', white and red: this is the game's
   // plain reactor.
   UNSC: {
+    power: false,
     parts: ['UNSC_SCORPION_SUNDEVIL', 'SF_UNSC_Reactor', 'SF_UNSC_Command', ['SF_UNSC_Barracks', 'SF_UNSC_Foundry', 'SF_UNSC_Mammoth', 'UNSC_PELICAN']],
     made: {
       SF_UNSC_Reactor: ['Power_Generator_R', { Land_Model_Name: 'W_GENERIC_GENERATOR.ALO', Scale_Factor: 2, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }],
@@ -70,6 +73,7 @@ const OWN = {
   // The Covenant's command center is a grounded corvette: the mod's own model for each of its citadels and temples. The
   // mod has no shield generator for it: this is its plasma tower, made the size of a building.
   COVENANT: {
+    power: false,
     parts: ['COVN_AA_WRAITH', 'SF_COVN_Pylon', 'SF_COVN_Citadel', ['SF_COVN_Scarab', 'SF_COVN_Hall', 'SF_COVN_Foundry', 'SF_COVN_Works']],
     made: {
       SF_COVN_AA_Plasma: ['Proj_Covie_Fighter_Plasma_Cannon', {}],

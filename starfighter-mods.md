@@ -996,6 +996,7 @@ offers those it has.
   | `skins` | Another of the mod's pictures for a vehicle whose own is broken from close up. Black gaps in it are filled when the raid loads (`sflandskin.js`). |
   | `shield` | The dome's color, red, green and blue from 0 to 1. The default is blue. |
   | `falls` | Its buildings have no wrecks, so a destroyed one lies tilted, sunk and burnt |
+  | `power` | `false` if the attackers' ordinary guns drain power before hull (`Projectile_Does_Energy_Damage`), as Halo's plasma does. With power, such guns do nothing to a building for minutes |
   | `floor` | What its buildings stand on where that isn't poured concrete (see below) |
 
 - **Use the mod's own maps when the base game's don't fit its story.** `OWN_MAPS` replaces the whole list for that mod,

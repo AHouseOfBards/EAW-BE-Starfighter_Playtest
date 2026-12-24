@@ -535,9 +535,7 @@ export const landRaidMethods = {
         u.maxSpeed = u.turnRate = 0;
         u.maxHealth = u.health = RAID.stages[stage].hull * tough;
         u.maxShield = u.shield = 0;
-        // (nor any power, unless its gun runs on it: Halo's plasma drains a target's power before its hull, and so did nothing
-        // to these for minutes)
-        if (![u, ...(u.hardpoints || [])].some(h => h.weapon?.energy > 0)) u.energy = null;
+        if (ownBase(st.team.factionName)?.power === false) u.energy = null;
         // (solid as it is drawn)
         u._shape = landSolidOf(getModelData(B[stage].str('Space_Model_Name')));
         u.syncObj?.();
