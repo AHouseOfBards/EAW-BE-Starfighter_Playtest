@@ -2515,12 +2515,12 @@ export function sfSubmods() {
 // Whether ship `u` is a living one (`living` in its source): of a side without shields or machines.
 export const sfLiving = u => !!SF_SOURCES[sfSource()]?.living?.includes(String(u?.player?.factionName || '').toUpperCase());
 
-// The shot a craft's auto-turret fires where its side has no ion guns (`turretShot` in its source).
 // The name the HUD gives a craft whose own text would not be known for the one in the Hangar (craftNames in its source).
 export const sfCraftName = type => SF_SOURCES[sfSource()]?.craftNames?.[String(type?.name || '').toUpperCase().replace(/_SQUADRON$/, '')] || '';
 // Whether this game's ships and craft wear the colors it gives each type (No_Colorization_Color), as in its campaign, and
 // not their side's red or blue (ownPaint in its source)
 export const sfOwnPaint = () => !!SF_SOURCES[sfSource()]?.ownPaint;
+// The shot a craft's auto-turret fires where its side has no ion guns (`turretShot` in its source).
 export const sfTurretShot = u => db.type(SF_SOURCES[sfSource()]?.turretShot?.[String(u?.player?.factionName || '').toUpperCase()] || '');
 
 // The row of an engine faction name in a source: by the source's own map, then as the base game names them.

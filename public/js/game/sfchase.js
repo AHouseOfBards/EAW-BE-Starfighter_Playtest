@@ -1,5 +1,6 @@
 // The chase and cockpit camera's Starfighter methods (ChaseView, chaseview.js): flight pose, shake, speed streaks, cinematic views and the hyperspace tunnel.
 import * as THREE from 'three';
+import { db } from '../gamedata.js';
 import { CockpitView } from './sfcockpitview.js';
 import { isFlightView } from './sfcinecams.js';
 import { slipTunnel } from './sfslipspace.js';
@@ -10,6 +11,16 @@ import { slipTunnel } from './sfslipspace.js';
 // fly-by camera waits, how far to the side and above (craft sizes), and how far past it the craft goes (or how long a
 // craft that turned away is waited for, seconds) before the camera moves on ahead again.
 const ORBIT_PACE = 0.3;
+
+// How high the chase camera sits, as a share of its distance, for a craft (by its model) whose hull would otherwise stand
+// between the pilot's eye and the reticle: Slave I flies upright.
+const CHASE_LIFT = { ev_slave1_space: 0.31, bs_slave1_space: 0.31 };
+const liftOf = new Map();
+export function chaseLift(typeName) {
+  let v = liftOf.get(typeName);
+  if (v === undefined) liftOf.set(typeName, (v = CHASE_LIFT[(db.type(typeName)?.str('Space_Model_Name') || '').toLowerCase().replace(/\.alo$/, '')] || 0));
+  return v;
+}
 
 const FLYBY = { ahead: 1.2, side: 1.2, up: 0.4, past: 7, far: 60, wait: 4 };
 

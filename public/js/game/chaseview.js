@@ -5,7 +5,7 @@ import { keysOf, keyName } from './keybinds.js';
 import { sbfLog } from './sflog.js';
 import { CockpitView } from './sfcockpitview.js';
 import { isFlightView } from './sfcinecams.js';
-import { chaseMethods } from './sfchase.js';
+import { chaseLift, chaseMethods } from './sfchase.js';
 import { mixin } from './sfmixin.js';
 
 const BLEND = 0.9;
@@ -389,7 +389,7 @@ export class ChaseView {
       const shake = isPaused ? 0 : this.boosting > 0.15 ? (this.boosting - 0.15) * 0.14 : 0;
       const shX = shake ? Math.sin(now * 0.045) * shake : 0;
       const shZ = shake ? Math.cos(now * 0.058) * shake : 0;
-      const lift = (this.centerZOffset || 0) + (weighty ? Math.max(this.height * 0.92, orbDist * FRAME.lift) : this.height * 0.92);
+      const lift = (this.centerZOffset || 0) + (weighty ? Math.max(this.height * 0.92, orbDist * FRAME.lift, orbDist * chaseLift(fp.shipType)) : this.height * 0.92);
       _eye.set(p.x - cy * cop * orbDist + shX + cu.x * lift, p.y - sy * cop * orbDist + cu.y * lift, p.z - sop * orbDist + shZ + cu.z * lift);
       if (weighty) this.slideInto(isPaused ? null : fp, dtReal, orbDist * (1 - this.behindBlend), _eye);
       // The chase camera stays outside capital ships, space stations, turrets and rocks (the map's decorations too): it

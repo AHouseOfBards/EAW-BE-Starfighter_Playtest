@@ -118,7 +118,8 @@ const tri = new THREE.Triangle(),
   spot = new THREE.Vector3(),
   close = new THREE.Vector3();
 for (const [name, u] of craft) {
-  const T = solidOf(u.rawModel)?.T;
+  const T = solidOf(u.rawModel || getModelData(u.type.str('Space_Model_Name')))?.T;
+  assert(T, `${name} has a hull`);
   if (!T) continue;
   const s = u.scale,
     size = (u.model.box.max.y - u.model.box.min.y) * s;
@@ -130,7 +131,8 @@ for (const [name, u] of craft) {
       tri.a.fromArray(T, i);
       tri.b.fromArray(T, i + 3);
       tri.c.fromArray(T, i + 6);
-      gap = Math.min(gap, tri.closestPointToPoint(spot, close).distanceTo(spot));
+      const off = tri.closestPointToPoint(spot, close).distanceTo(spot);
+      if (off < gap) gap = off; // (a triangle with no area gives NaN)
     }
     assert(gap * s < size * 0.12, `${name}: an engine ${(gap * s).toFixed(1)} off its hull (${[p.x, p.y, p.z].map(v => v.toFixed(1)).join(', ')})`);
   }

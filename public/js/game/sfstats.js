@@ -3,7 +3,7 @@
 
 import { db } from '../gamedata.js';
 import { starfighterProfileForType } from './sfdefs.js';
-import { SF_SOURCES, sfIsRemake, sfSource } from './sffactions.js';
+import { SF_SOURCES, sfIsRemake, sfLiving, sfSource } from './sffactions.js';
 import { isGun } from './sfheat.js';
 import { boundHeroAbilities } from './sfheroabilities.js';
 
@@ -51,6 +51,7 @@ export function noReinforcements(u) {
   if (/^Reinforce/i.test(u.type.str('Lua_Script') || '')) u.scripted = true;
 }
 
+const LIVING_HULL = 1.6;
 export function normalizeCapitalStats(u, role, hpScale = 1) {
   if (!u) return;
   // Normalize baseline hull/shield pools across Rebel, Empire, and Underworld so no faction's escorts/frigates steamroll another.
@@ -70,6 +71,8 @@ export function normalizeCapitalStats(u, role, hpScale = 1) {
               : u.maxHealth;
   const k = u.maxHealth > 0 ? targetHull / u.maxHealth : 1;
   u.maxHealth = Math.max(120, targetHull);
+  // (a living ship has no shields: its hull has what the others' shields hold and win back)
+  if (!(u.maxShield > 0) && sfLiving(u)) u.maxHealth = Math.round(u.maxHealth * LIVING_HULL);
   u.health = u.maxHealth;
   if (u.maxShield > 0 || role === 'convoy') {
     const targetShield =
