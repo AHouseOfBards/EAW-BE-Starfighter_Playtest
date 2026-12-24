@@ -285,3 +285,151 @@ export function veteran(k) {
     });
   });
 }
+
+// ---------------------------------------------------------------- the cartel's fighters
+
+// Dunelizard, Scyk, Kimogila: cheap plate bent round an engine, then dressed for the one who paid. The bronze is cast and
+// heavy and does nothing the plate would not; his sign is where the pilot sees it whenever they look up, and the governor
+// that keeps his engines from being worn out is under his seal.
+export function hutt(k) {
+  const s = materials({ shell: 0x5d6238, frame: 0x6a5a34, tub: 0x33331f, trim: 0x9a5a1e, hull: 0x77804a, mark: 0xa8a03a, floor: 0x4a4632, leather: 0x4a2430, roll: 0x2f1a20, web: 0x8a7440, face: '#25251a', ink: '#dcd3a0', lit: { on: 0xffa428, good: 0xa8e04a, cool: 0x7fd8b0 } }),
+    bronze = bare(0x8a6432, 0.36),
+    worn = bare(0xb58a48, 0.24),
+    plum = soft(0x3a1a28, 0.7),
+    jade = paint(0x3c7a5a, 0.2),
+    lead = bare(0x6e6e70, 0.6),
+    at = {
+      a: [0.45, -0.145, -1.06],
+      T: [0.33, 0.44, -0.62],
+      b: [0.66, -0.09, -0.12],
+      u: [0.37, 0.53, -0.02],
+      c: [0.64, -0.05, 0.49],
+      v: [0.37, 0.53, 0.49]
+    },
+    sill = [at.a, at.b, at.c],
+    to = [0, 0.05, -0.1],
+    m = (e, p) => [e * p[0], p[1], p[2]],
+    curl = (x, y, r, t0, turns, w, mm, z = 0) => limb(k, Array.from({ length: 12 }, (_, i) => {
+      const f = i / 11,
+        a = t0 + turns * f * Math.PI * 2,
+        q = r * (1 - f * 0.78);
+      return [x + Math.cos(a) * q, y + Math.sin(a) * q, z + f * w * 0.5];
+    }), Array.from({ length: 12 }, (_, i) => w * (0.55 + 0.45 * Math.sin((i / 11) * Math.PI))), mm, { seg: 7, steps: 2, flat: 0.8, to: [x, y, 9] });
+  cage(k, s, at, {
+    panes: [['-a', 'a', 'T', '-T'], ['a', 'b', 'T'], ['-T', 'T', 'u', '-u']],
+    skins: [[['b', 'c', 'v', 'u'], s.shell], [['b', 'u', 'T'], s.shell], [['-u', 'u', 'v', '-v'], s.tub], [['-c', 'c', 'v', '-v'], s.tub]]
+  });
+  k.both(e => {
+    const l = (...p) => p.map(q => m(e, q));
+    // the castings: fat at the foot, ringed like a finger, and turned over at the top into the brow
+    limb(k, l([0.47, -0.3, -1.1], at.a, [0.425, 0.06, -0.9], [0.375, 0.27, -0.745], at.T, [0.2, 0.52, -0.56], [0, 0.545, -0.55]), [0.05, 0.034, 0.022, 0.021, 0.03, 0.046, 0.055], bronze, { flat: 1.2, to });
+    limb(k, l([0.68, -0.28, -0.12], at.b, [0.52, 0.18, -0.36], at.T), [0.05, 0.036, 0.022, 0.026], bronze, { flat: 1.2, to });
+    limb(k, l(at.T, [0.36, 0.5, -0.32], at.u, at.v), [0.03, 0.024, 0.028, 0.03], bronze, { flat: 1.1, to });
+    limb(k, l([0.36, -0.16, -1.09], at.a, [0.565, -0.115, -0.58], at.b, at.c), [0.024, 0.032, 0.026, 0.036, 0.03], bronze, { flat: 1, to: [0, -0.1, 0] });
+    for (const [A, B, f, r] of [[at.a, at.T, 0.1, 0.034], [at.a, at.T, 0.17, 0.031], [at.a, at.T, 0.86, 0.034], [at.b, at.T, 0.12, 0.036], [at.b, at.T, 0.2, 0.032]]) {
+      const p = m(e, lerp(A, B, f)),
+        q = m(e, lerp(A, B, f + 0.01)),
+        d = q.map((v, i) => v - p[i]);
+      k.at(...p, 0, Math.atan2(d[0], d[2]), 0, () => k.at(0, 0, 0, -Math.asin(d[1] / Math.hypot(...d)), 0, 0, () => k.torus(r, 0.0055, worn, { seg: 20, tube: 8 })));
+    }
+    // cheap plate under it all: seams lapped and riveted, not one of them hidden
+    const row = (p, q, n, f) => k.bolts(p, q, n, 0.0048, s.steel, f);
+    k.at(e * 0.501, 0.235, 0.07, 0, 0, e * 0.43, () => k.box(0.012, 0.5, 0.06, s.frame, 0.002));
+    row([e * 0.59, 0.03, 0.052], [e * 0.4, 0.44, 0.052], 8, [-e, 0.4, 0]);
+    row([e * 0.59, 0.03, 0.088], [e * 0.4, 0.44, 0.088], 8, [-e, 0.4, 0]);
+    // cushions, buttoned with his bronze, wherever an elbow or a shoulder might land
+    quilt(k, s, flip(e, [[0.68, -0.29, -0.1], [0.665, -0.29, 0.47], [0.632, -0.09, 0.47], [0.65, -0.12, -0.1]]), 5, 2, { gap: -0.004, m: plum, stud: worn, d: 0.03, puff: 0.7 });
+    quilt(k, s, flip(e, [[0.598, 0.005, 0.13], [0.592, 0.005, 0.47], [0.4, 0.44, 0.47], [0.405, 0.44, 0.13]]), 3, 4, { gap: -0.004, m: plum, stud: worn, d: 0.028, puff: 0.7 });
+  });
+  onePilot(k, s, {
+    sill,
+    lip: { line: [[0, -0.0705], [0.09, -0.0735], [0.18, -0.0805], [0.264, -0.0895]], thick: 0.05, tall: 0.016, m: s.roll, roll: bronze, r: 0.007 },
+    // cast in one: broad at the shoulders, a belly under it
+    plate: { line: [[-0.09, -0.262], [0.09, -0.262], [0.2, -0.246], [0.275, -0.232], [0.318, -0.19], [0.318, -0.13], [0.275, -0.0895], [0.2, -0.0865], [-0.2, -0.0865], [-0.275, -0.0895], [-0.318, -0.13], [-0.318, -0.19], [-0.275, -0.232], [-0.2, -0.246]], m: bronze, deep: 0.06 },
+    warn: { split: 0.05, step: 0.052, y: -0.0823, z: -0.4785, w: 0.048, m: worn, list: [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']] },
+    face: { rowY: -0.271, rowW: 0.44, row: [[3, 'toggles', [['GO', 1], ['PUMP', 1], ['LTS', 0]]], [2, 'guards', '', ['ROCKET']], [3, 'studs', [['GUNS', 'on', 'panel'], ['ION', 'cool', 'alt'], ['HAIL', 'good', 'comms']]]] },
+    bezel: { m: worn },
+    left: [
+      [3.2, [[1, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL'], ['heatNow', 'bad', 'GUN']]]]],
+      [2.2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]
+    ],
+    right: [
+      [3, [[1, 'arms', 'ROCKETS', { cols: 3, round: true }]]],
+      [2.2, [[1, 'dials', '', [['FUEL', 0.55], ['OWED', 0.9]]]]],
+      [1.5, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
+    ],
+    cheeks: { x: 0.36, w: 0.142, h: 0.158, m: bronze, cut: [[-0.05, -0.1], [0.05, -0.1], [0.088, -0.07], [0.096, 0], [0.088, 0.07], [0.05, 0.1], [-0.05, 0.1], [-0.082, 0.07], [-0.086, 0], [-0.082, -0.07]] },
+    look: { round: true, x: -0.292, m: bronze, trim: worn },
+    floor: { lean: 0.02, top: s.shell, lip: bronze },
+    rib: { zs: [-0.62, -0.36], m: s.frame },
+    shelves: { x: 0.37, w: 0.19 },
+    onLeft: [
+      [-0.43, 0.2, [[1, [[1, 'dials', 'ENGINE', [['HOT', 0.66], ['OIL', 0.4]]]]]]],
+      [-0.18, 0.25, [[1, [[1.4, 'lever', 'SPEED', 'throttle', ['RUN', 'CRAWL'], KNOBS.ball({ ...s, trim: jade }), { long: 0.095, wide: 0.056 }], [1, 'knob', 'FEED', 6]]]]],
+      [0.09, 0.2, [[2.2, [[1, 'speaker', 'THE BOSS']]], [1.8, [[1, 'signs', [['HE CALLS', 'good', 'comms']], 1]]]]],
+      [0.33, 0.2, [[1, [[1, 'breakers', '', ['1', '2', '3', '4', '5', '6', '7', '8']]]]]]
+    ],
+    onRight: [
+      [-0.43, 0.2, [[1, [[1, 'guards', 'ROCKETS', ['ARM', 'DUMP']]]]]],
+      [-0.18, 0.25, [[2, [[1, 'text', 'GOVERNOR', 0.8]]], [5, [[1, 'blank'], [1, 'knob', 'HIS SEAL', 5]]]]],
+      [0.09, 0.2, [[2, [[1, 'socket', 'BREATH', 2]]], [2, [[1, 'toggles', [['AIR', 1], ['COOL', 1]]]]]]],
+      [0.33, 0.2, [[1, [[1, 'vent', '']]]], { dots: 12 }]
+    ],
+    sit: { wide: 0.46, ribs: 4, head: 0.02 }
+  });
+  // flares in their clips, by the hand that would light one: green for his friends, red for everybody else
+  k.both(e => {
+    for (let i = 0; i < 4; i++) k.at(e * 0.575, 0.075, -0.075 + i * 0.03, 0, 0, e * 0.43, () => {
+      k.cyl(0.0105, 0.0105, 0.12, i % 2 ? jade : s.trim, 14);
+      k.at(0, 0.064, 0, () => k.cyl(0.0085, 0.0105, 0.012, worn, 14));
+    });
+    for (const y of [0.045, 0.105]) k.at(e * (0.594 - (y - 0.045) * 0.46), y, -0.03, 0, 0, e * 0.43, () => k.box(0.012, 0.012, 0.125, s.gun, 0.002));
+  });
+  // the seal: a bronze strap over the governor's knob, wire through its hasp and a slug of lead on the wire
+  k.at(0.41, -0.298, -0.185, () => {
+    k.beam([[0, 0, 0.062], [0, 0.03, 0.045], [0, 0.034, 0], [0, 0.03, -0.045], [0, 0, -0.062]], 0.016, 0.004, worn, { to: [0, -9, 0], r: 0.001 });
+    k.tube([[0.004, 0.0, 0.066], [0.02, 0.018, 0.07], [0.03, 0.0, 0.074], [0.016, -0.002, 0.078]], 0.0016, s.steel);
+    k.at(0.022, 0.0, 0.082, () => k.lathe([[0, -0.005], [0.011, -0.004], [0.012, 0.003], [0, 0.005]], lead, { seg: 14, sharp: 0.4 }));
+  });
+  // his sign, in the brow: a ring, an eye with a slit in it, and a tail that curls both ways
+  k.at(0, 0.468, -0.585, 0.72, 0, 0, () => {
+    k.at(0, 0, 0, HALF, 0, 0, () => k.lathe([[0, 0.012], [0.056, 0.012], [0.066, 0.008], [0.07, -0.006], [0.0, -0.012]].reverse(), bronze, { seg: 30, sharp: 0.6 }));
+    k.at(0, 0, 0.012, HALF, 0, 0, () => k.torus(0.058, 0.0045, worn, { seg: 32, tube: 8 }));
+    k.at(0, 0.004, 0.012, () => k.ball(0.021, jade, { seg: 20 }));
+    k.at(0, 0.004, 0.0335, () => k.lamp(0.0045, 0.026, 0.002, s.lit.on, 'panel', { level: 1.6 }));
+    curl(0.031, -0.016, 0.022, 1.9, 0.9, 0.0055, worn, 0.014);
+    k.at(0, 0, 0, 0, 0, 0, () => curl(-0.031, -0.016, 0.022, Math.PI - 1.9, -0.9, 0.0055, worn, 0.014));
+  });
+  // the same tail, larger, cast on the housings' lower corners, where another yard would have put a bolt
+  k.both(e => k.at(e * 0.283, -0.158, -0.516, () => curl(0, 0, 0.026, e > 0 ? 2.6 : 0.5, e * 1.1, 0.0052, worn, 0.002)));
+  k.both(e => {
+    armRest(k, s, e * 0.628, -0.17, 0.0, 0.3, { m: plum });
+    loom(k, s, [[e * 0.44, -0.26, -0.9], [e * 0.56, -0.28, -0.55], [e * 0.64, -0.29, -0.2]], [[0.008, s.rubber], [0.006, s.trim], [0.006, lead]], [0.3, 0.7]);
+    latch(k, s, e * 0.625, -0.05, 0.03, { m: worn });
+  });
+  // his tag, on the chain of the key that starts it
+  k.at(0.22, -0.29, -0.492, () => {
+    for (let i = 0; i < 6; i++) k.at(0, -i * 0.0085, 0.002, 0, i % 2 ? HALF : 0, 0, () => k.torus(0.0048, 0.0011, worn, { seg: 10, tube: 5 }));
+    k.at(0, -0.066, 0.002, () => k.box(0.03, 0.034, 0.004, worn, 0.0015));
+    k.at(0, -0.064, 0.005, HALF, 0, 0, () => k.torus(0.009, 0.0016, bronze, { seg: 16, tube: 6 }));
+  });
+  bottle(k, s, 0.5, -0.24, 0.42, jade, { r: 0.045, h: 0.24 });
+  mask(k, s, [-0.315, -0.305, 0.1], -0.58, 0.3);
+  // behind: plate, his cushions again, and the panel he does not want opened
+  quilt(k, s, [[0.6, -0.03, 0.478], [-0.6, -0.03, 0.478], [-0.37, 0.48, 0.478], [0.37, 0.48, 0.478]], 7, 4, { gap: -0.004, m: plum, stud: worn, d: 0.026, puff: 0.7 });
+  // ---- outside: a long nose like a snout, green with a yellow blaze, wings that come forward of it on either side
+  k.outer(() => {
+    nose(k, [[-6.2, 0.16, -0.95, -1.2, 0.4], [-5.6, 0.4, -0.72, -1.35, 0.4], [-3.6, 0.66, -0.42, -1.5, 0.45], [-1.1, 0.84, -0.19, -1.6, 0.52]], s.hull, (i, j) => (j === 0 ? s.mark : s.hull));
+    const f = [[0.48, -0.19, -1.1], [0.68, -0.14, -0.12], [0.67, -0.1, 1.4]],
+      o = [[0.84, -0.72, -1.1], [1.12, -0.66, -0.12], [1.15, -0.6, 1.8]];
+    k.both(e => {
+      skin(k, f.map(p => m(e, p)), o.map(p => m(e, p)), s.hull, [0, -3, 0], { cell: 0.22 });
+      k.at(e * 1.0, -0.72, 0.6, 0, 0, -e * 0.42, () => {
+        slab(k, [[0, -1.4], [e * 2.7, 0.2], [e * 2.8, 1.7], [0, 2]], 0, 0.12, s.hull);
+        slab(k, [[e * 0.7, -0.98], [e * 1.5, -0.5], [e * 1.5, 1.85], [e * 0.7, 1.92]], 0.004, 0.124, s.mark);
+      });
+      pod(k, e * 3.5, -1.9, -3.4, [[0.02, 0], [0.05, 0.02], [0.05, 2.2], [0.1, 2.3], [0.11, 4.5]], s.gun, 12);
+      pod(k, e * 0.86, -0.34, -0.9, [[0.02, 0], [0.1, 0.12], [0.13, 0.4], [0.13, 1.6]], s.gun, 16);
+    });
+  });
+}
