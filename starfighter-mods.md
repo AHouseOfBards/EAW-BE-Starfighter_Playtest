@@ -1006,6 +1006,8 @@ offers those it has.
   | `skins` | Another of the mod's pictures for a vehicle whose own is broken from close up. Black gaps in it are filled when the raid loads (`sflandskin.js`). |
   | `shield` | The dome's color, red, green and blue from 0 to 1. The default is blue. |
   | `falls` | Its buildings have no wrecks, so a destroyed one lies tilted, sunk and burnt |
+  | `power` | `false` if the attackers' ordinary guns drain power before hull (`Projectile_Does_Energy_Damage`), as Halo's plasma does. With power, such guns do nothing to a building for minutes |
+  | `floor` | What its buildings stand on where that isn't poured concrete (see below) |
 
 - **Use the mod's own maps when the base game's don't fit its story.** `OWN_MAPS` replaces the whole list for that mod,
   and `MORE_MAPS` adds to it. Either way other games are never offered those maps, even if they have a file of that
@@ -1061,11 +1063,23 @@ offers those it has.
   corner in the air, no door or base buried, and no model's own floor ending in a hard edge. `sflandseat.js` does the
   shape: low things lean with the slope, tall ones are let down until nothing hangs, the ground is levelled under
   buildings with a gentle bank round them, and what can't fit is left out.
-- **The ground under a building must look built on.** `land.floor()` paints it, with a ragged edge: `floor` (concrete or
-  a street) under the base's buildings, `worn` (packed dirt, gravel, dirty snow) under guns and the map's own buildings.
-  They are the map's own ground pictures, found by the names in `FLOOR` and `WORN` in `sflandbeyond.js`. Add a mod's
-  names there if it picks a wrong one, and look at each building's foot from low over the ground. A model with a floor
-  of its own also needs `sink`.
+- **The ground under a building must look built on.** Everything put in the base goes in `land.footings`, and
+  `sflandfloor.js` draws what it stands on:
+  - A generator, command center or barracks stands on a raised floor of concrete slabs that follows its outline
+    (`sflandslab.js`). It is solid: buildings and crates stand on top of it, and craft and shots meet it
+    (`land.groundAt()`, `land.surfaceAt()`).
+  - The ground round it is darker and barer where feet and tracks go. It takes its color from the map's own ground there.
+  - Every wall and wheel gets a soft dark line where it meets the ground, stronger in corners and under overhangs. The
+    buildings, walls and wrecks that come with the map get one too.
+  - On ground that is already concrete there are no slabs, only the shade. A city has its own squares.
+  - `layStores()` in `sflandraid.js` puts the game's own sandbags and crates round guns and by the floors. A side they
+    don't suit names what it has instead in `parked` (`OWN` in `sflandbase.js`), as the Covenant has its Ghosts.
+  - A model with a floor of its own also needs `sink`.
+  - Concrete doesn't suit every side. A side's `floor` in `OWN` gives it smooth curved plates of one metal instead:
+    `color`, and `light` for a line of light round the edge. `none` lists the stages (1 to 3) whose building has a wide
+    foot of its own and stands on the bare ground. The Covenant's row uses all three.
+- **Look at each building's foot from low over the ground**, with the sun from the side. With the sun behind you, every
+  shadow falls behind its building and you can't judge how it stands.
 - **Run `tools/test-sf-land-seat.mjs <Workshop ID>` for a mod's maps.** It measures every building, gun, wall, tree and
   rock on every map, with each side defending. Run `tools/test-sf-raid-maps.mjs` too: it checks the exact list of maps
   each mod is offered. Trees and buildings in a mod's own `W_Props...` types count too.

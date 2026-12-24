@@ -111,7 +111,23 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
       _shape[0] = near.width;
       _shape[1] = near.length;
     } else boltShape(width, length, isDart(p.def), p.speed, p.flown, _shape);
-    this.sfFx.bolts.add(p.x + dx * half, p.y + dy * half, p.z + dz * half, dx, dy, dz, _shape[0], _shape[1], isIon(p.def) ? ION : shotLight(p) || boltTint(p.def, p.r, p.g, p.b), isIon(p.def) ? p.age * 3 : null);
+    const c = isIon(p.def) ? ION : shotLight(p) || boltTint(p.def, p.r, p.g, p.b);
+    this.sfFx.dims?.add(p.x + dx * half, p.y + dy * half, p.z + dz * half, dx, dy, dz, _shape[0], _shape[1], c);
+    this.sfFx.bolts.add(p.x + dx * half, p.y + dy * half, p.z + dz * half, dx, dy, dz, _shape[0], _shape[1], c, isIon(p.def) ? p.age * 3 : null);
+  },
+  // The dimming (sfbolts.js) under a shot drawn as its game's own model, `scale` times its size.
+  shadeModel(p, inv, look, scale) {
+    let half = Infinity,
+      reach = 0;
+    for (const part of look.core) {
+      half = Math.min(half, part.half);
+      reach = Math.max(reach, part.reach);
+    }
+    const dx = p.vx * inv,
+      dy = p.vy * inv,
+      dz = p.vz * inv,
+      r = reach * scale;
+    this.sfFx.dims?.add(p.x + dx * r, p.y + dy * r, p.z + dz * r, dx, dy, dz, half * scale * 1.2, r * 2, isIon(p.def) ? ION : shotLight(p) || boltTint(p.def, p.r, p.g, p.b));
   },
   // The same for a shot sent only to be seen (sffarbolts.js), `age` seconds from its gun.
   farShot(def, x, y, z, dx, dy, dz, length, width, age) {
