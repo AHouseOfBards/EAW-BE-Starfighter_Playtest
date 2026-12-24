@@ -299,9 +299,47 @@ export function calmed(rgba) {
   return out;
 }
 
+// `rgba`, `n` to a side, with its large dark and light places brought nearer to the rest: one black hollow in a rock face was
+// seen again wherever the picture begins anew, and a whole hillside of them stood in rows.
+export function evened(rgba, n, cells = 32, much = 0.72) {
+  if (n < cells * 4) return rgba;
+  const k = n / cells,
+    sum = new Float32Array(cells * cells),
+    low = new Float32Array(cells * cells),
+    out = new Uint8Array(rgba),
+    at = (x, y) => ((y + cells) % cells) * cells + ((x + cells) % cells);
+  let mean = 0;
+  for (let y = 0, i = 0; y < n; y++) for (let x = 0; x < n; x++, i += 4) sum[Math.floor(y / k) * cells + Math.floor(x / k)] += (0.3 * rgba[i] + 0.59 * rgba[i + 1] + 0.11 * rgba[i + 2]) / (k * k);
+  for (let y = 0; y < cells; y++)
+    for (let x = 0; x < cells; x++) {
+      let s = 0;
+      for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) s += sum[at(x + a, y + b)] * (a ? 1 : 2) * (b ? 1 : 2);
+      low[at(x, y)] = s / 16;
+      mean += s / 16 / (cells * cells);
+    }
+  const gain = low.map(v => Math.max(0.65, Math.min(2.2, ((mean + 6) / (v + 6)) ** much)));
+  for (let y = 0, i = 0; y < n; y++) {
+    const v = (y + 0.5) / k - 0.5,
+      b = Math.floor(v),
+      q = v - b;
+    for (let x = 0; x < n; x++, i += 4) {
+      const u = (x + 0.5) / k - 0.5,
+        a = Math.floor(u),
+        p = u - a,
+        g = (gain[at(a, b)] * (1 - p) + gain[at(a + 1, b)] * p) * (1 - q) + (gain[at(a, b + 1)] * (1 - p) + gain[at(a + 1, b + 1)] * p) * q;
+      // (and what is far darker than all about it, as those of a few dots are)
+      const l = (0.3 * rgba[i] + 0.59 * rgba[i + 1] + 0.11 * rgba[i + 2]) * g + 1,
+        up = l < 0.6 * mean ? (0.6 * mean - (0.6 * mean - l) * 0.45) / l : 1;
+      for (let c = 0; c < 3; c++) out[i + c] = Math.min(255, rgba[i + c] * g * Math.min(up, 3) + 0.5);
+    }
+  }
+  return out;
+}
+
 // A ground picture and all its smaller copies as DXT5 blocks, `size` across, and its mean colour. `mips` are the file's
-// own, `kind` how they are packed (1, 3 or 5 for DXT; 0 is plain RGBA). The file's own blocks are kept where they fit.
-export function pictureOf({ mips, kind, size }) {
+// own, `kind` how they are packed (1, 3 or 5 for DXT; 0 is plain RGBA). The file's own blocks are kept where they fit. `even`: it is of
+// ground that may be `evened`.
+export function pictureOf({ mips, kind, size, even }) {
   const out = [];
   let k = mips.findIndex(m => m.width === size && m.height === size),
     rgba = null,
@@ -327,6 +365,7 @@ export function pictureOf({ mips, kind, size }) {
       W = H = S;
     }
     for (; W > size; W >>= 1) rgba = halved(rgba, W, W);
+    if (even) rgba = evened(rgba, W);
     for (; W < size; W *= 2) rgba = doubled(rgba, W, W);
   }
   for (; rgba; w >>= 1) {

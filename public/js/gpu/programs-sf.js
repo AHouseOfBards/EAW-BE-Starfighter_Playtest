@@ -528,6 +528,7 @@ var<private> dPy: vec3f;
 var<private> tint: vec3f;
 var<private> gloss: vec3f;
 var<private> bent: vec3f;
+var<private> white: f32;
 var<private> vWorld: vec3f;
 var<private> part: f32;
 var<private> thick: f32;
@@ -574,7 +575,7 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   }
   let Tv = normalize(U - n * dot(U, n)); let Bv = normalize(V - n * dot(V, n));
   bent += (Tv * b.x + Bv * b.y + n * b.z) * w;
-  tint += t.rgb * G.matDiffuse[i].rgb * w; gloss += t.a * G.matSpecular[i].rgb * w;
+  tint += t.rgb * G.matDiffuse[i].rgb * w; gloss += t.a * G.matSpecular[i].rgb * w; white += fract(G.matDiffuse[i].w) * 2.5 * w;
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   vWorld = v.vWorld; part = v.vShade.y; thick = v.vShade.z; slow = v.vShade.w; far = distance(P.cameraPosition, vWorld);
@@ -601,15 +602,16 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   }
   let loud = max(tint.r, max(tint.g, tint.b)); let much = (loud - min(tint.r, min(tint.g, tint.b))) / max(loud, 0.001);
   if (much > 0.4) { tint = mix(vec3f(dot(tint, vec3f(0.3, 0.59, 0.11))), tint, (0.4 + (much - 0.4) * 0.38) / much); }
-  let damp = 1.0 - smoothstep(1.0, 7.0, vWorld.z - G.wet + slow * 5.0); tint *= 1.0 - 0.42 * damp; gloss += 0.16 * damp;
+  let damp = (1.0 - smoothstep(0.0, 2.0 + 26.0 * thick * thick, vWorld.z - G.wet)) * (0.25 + 0.75 * thick); tint *= 1.0 - 0.42 * damp; gloss += 0.16 * damp;
   let up = dot(n, P.fillDir); let open = sunlit(vWorld) * 2.0 - 1.0;
-  let soft = (P.ambient + P.fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open * smoothstep(-0.02, 0.22, dot(n, P.sunDir))) * stood;
+  var soft = (P.ambient + P.fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open * smoothstep(-0.02, 0.22, dot(n, P.sunDir))) * stood;
+  let even = dot(soft, vec3f(0.3, 0.59, 0.11)); soft = mix(soft, even * (vec3f(0.19) + 0.56 * P.fogTint / max(dot(P.fogTint, vec3f(0.3, 0.59, 0.11)), 0.01)), white);
   var shine = clamp(dot(bent, normalize((P.cameraPosition - vWorld) / far + P.sunDir)), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
   var c = tint * (P.sunColor * clamp(dot(bent, P.sunDir), 0.0, 1.0) * open + soft) + gloss * shine * 0.5 * open * P.sunColor;
   c *= cl;
   let clear = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
   c *= v.vShade.x * mix(P.fillColor / max(dot(P.fillColor, vec3f(0.3, 0.59, 0.11)), 0.01), vec3f(1.0), 0.35 + 0.65 * v.vShade.x);
-  let over = max(c - 0.72, vec3f(0.0)); c = min(c, vec3f(0.72)) + 0.28 * over / (over + 0.35);
+  let over = max(c - 0.85, vec3f(0.0)); c = min(c, vec3f(0.85)) + 0.15 * over / (over + 0.15);
   return vec4f(mix(hazeAt(vWorld, G.hazeSun), c, clear), 1.0);
 }`
 };

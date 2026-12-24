@@ -145,7 +145,7 @@ function gainOf(dots) {
       s += 0.3 * dots.px[i] + 0.59 * dots.px[i + 1] + 0.11 * dots.px[i + 2];
       n++;
     }
-  return n ? Math.min(1.9, Math.max(1, (0.32 * 255 * n) / Math.max(1, s))) : 1;
+  return n ? Math.min(1.35, Math.max(1, (0.22 * 255 * n) / Math.max(1, s))) : 1;
 }
 
 // The alpha a part of a plant is cut out at, 0 for one that is solid. (Every one with holes in its picture is cut out,
@@ -316,7 +316,8 @@ export async function plantOf(meshes, tree) {
     trunks = Math.max(1, Math.min(4, Math.round((Math.max(...leaves.map(q => Math.hypot(q.at[0] - mx, q.at[1] - my)), 0) / wide) * 2))),
     // (one whose crown hides what is behind it already gets fewer, or it is a solid shape)
     thin = Math.max(0, Math.floor(THICK / Math.max(0.01, thickOf(leaves)) - 0.5)),
-    more = !tris ? 0 : Math.min([0, 1][gfx.shader | 0] ?? MORE, tree ? thin : MORE, Math.max(0, Math.floor((FULL * trunks) / tris - 0.5)));
+    boughs = tree && leaves.filter(q => q.flat).length > leaves.length * 0.6,
+    more = !tris ? 0 : Math.min(boughs ? 1 : MORE, [0, 1][gfx.shader | 0] ?? MORE, tree ? thin : MORE, Math.max(0, Math.floor((FULL * trunks) / tris - 0.5)));
   const out = parts.map(p => ({ p, pos: [], nrm: [], uv: [], leaf: [], idx: [] }));
   // Puts lot `q` into the shape, `f` moving each of its corners.
   const put = (o, p, lot, f) => {
@@ -353,21 +354,18 @@ export async function plantOf(meshes, tree) {
     const { p, l } = q,
       o = out[parts.indexOf(p)];
     // the next of the same trunk's higher up: those between grow as far out as lies between
-    let gap = Infinity,
-      next = 0;
+    let gap = Infinity;
     if (tree && q.flat)
       for (const r of leaves) {
         const d = r.at[2] - q.at[2];
-        if (r.flat && d > tall * 0.03 && d < gap && Math.hypot(r.at[0] - q.at[0], r.at[1] - q.at[1]) < wide * 0.4) {
-          gap = d;
-          next = r.out;
-        }
+        if (r.flat && d > tall * 0.03 && d < gap && Math.hypot(r.at[0] - q.at[0], r.at[1] - q.at[1]) < wide * 0.4) gap = d;
       }
     const s = c / (more + 1),
       between = c && gap < tall * 0.4,
       turn = c ? c * TURN + j * 0.7 : 0,
-      size = !c ? 1 : between ? Math.max(0.35, Math.min(1, 1 + (next / q.out - 1) * s)) : 1 - 0.13 * c,
-      lift = between ? gap * s : 0,
+      size = !c ? 1 : between ? 0.93 - 0.06 * c : 1 - 0.13 * c,
+      // (close over the bough it is of: set evenly between two of them they filled a fir up to a green ball)
+      lift = between ? gap * 0.14 * c : 0,
       tip = c ? Math.sin(j * 5.1 + c * 2.3) * 0.12 : 0,
       cos = Math.cos(turn) * size,
       sin = Math.sin(turn) * size,
@@ -395,8 +393,10 @@ export async function plantOf(meshes, tree) {
         nz = 0.35 + 0.55 * up,
         L = Math.hypot(nx, ny, nz) || 1;
       o.nrm.push(nx / L, ny / L, nz / L);
-      const outer = Math.min(1, r / (wide * Math.max(0.35, 1 - 0.6 * Math.max(0, up))));
-      o.leaf.push(Math.min(1, r / q.out), Math.min(1, (0.7 + 0.3 * outer) * (0.88 + 0.12 * up) * (0.84 + 0.32 * phase)), phase + (goes ? 2 : 0), 1);
+      // (a fir's boughs are told apart by the dark between them: each is light at its tips and dark at its trunk)
+      const tier = tree && q.flat,
+        outer = tier ? Math.min(1, r / q.out) ** 1.5 : Math.min(1, r / (wide * Math.max(0.35, 1 - 0.6 * Math.max(0, up))));
+      o.leaf.push(Math.min(1, r / q.out), Math.min(1, (tier ? 0.44 + 0.66 * outer : 0.7 + 0.3 * outer) * (0.88 + 0.12 * up) * (0.84 + 0.32 * phase)), phase + (goes ? 2 : 0), 1);
     });
   }
   return out

@@ -216,7 +216,9 @@ function hazeOf(rim, root, made) {
     c = new THREE.Color(...['r', 'g', 'b'].map(k => middle(rim.map(q => q[k])))),
     // (by night the map's own fog has nearly all its colour: the sky's picture is hardly more than black)
     day = THREE.MathUtils.smoothstep(lum(c.r, c.g, c.b), 0.04, 0.2),
-    share = clamp(0.55 + (lum(c.r, c.g, c.b) - lum(own.r, own.g, own.b)) * 1.5, 0.45, 0.85) * (0.15 + 0.85 * day);
+    // (a map whose fog is blue under a sky of another colour keeps most of it: its far hills were lost in white)
+    blue = clamp((own.b - own.r) * 9, 0, 1) * clamp((own.b - own.r - c.b + c.r) * 9, 0, 1),
+    share = clamp(0.55 + (lum(c.r, c.g, c.b) - lum(own.r, own.g, own.b)) * 1.5, 0.45, 0.85) * (0.15 + 0.85 * day) * (1 - 0.9 * blue);
   let x = 0,
     y = 0;
   for (const q of rim) {
@@ -236,7 +238,7 @@ function hazeOf(rim, root, made) {
     S = lighting.sunColor.value,
     most = Math.max(S.r, S.g, S.b, 0.01),
     low = 1 - sun.z * 0.7;
-  hazeSun.value.setRGB(...['r', 'g', 'b'].map(k => (clamp(hot.reduce((v, q) => v + q[k], 0) / hot.length - own[k], -0.3, 0.3) * 0.7 + (0.08 * powerOf(own) * S[k]) / most) * low));
+  hazeSun.value.setRGB(...['r', 'g', 'b'].map(k => (clamp(hot.reduce((v, q) => v + q[k], 0) / hot.length - own[k], -0.3, 0.3) * 0.7 + (0.08 * powerOf(own) * S[k]) / most) * low * (1 - 0.9 * blue)));
 }
 // (how much the sun shows in a sky as light as that)
 const powerOf = c => clamp(lum(c.r, c.g, c.b) * 1.3, 0.06, 1);

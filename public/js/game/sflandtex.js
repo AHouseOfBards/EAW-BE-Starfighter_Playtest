@@ -159,7 +159,7 @@ const FRAG = `
   out vec4 outColor;
   const mat2 TURN = mat2(0.421, 0.089, -0.089, 0.421);
   const float WIDE[4] = float[4](${WIDE.map(v => v.toFixed(1)).join(', ')});
-  vec3 n, dPx, dPy, tint, gloss, bent; float far;
+  vec3 n, dPx, dPy, tint, gloss, bent; float far, white;
   vec4 fineOf(int kind, vec2 at, vec2 gx, vec2 gy) {
     if (kind == 0) return textureGrad(fineA, at, gx, gy);
     if (kind == 1) return textureGrad(fineB, at, gx, gy);
@@ -207,11 +207,11 @@ const FRAG = `
     }
     vec3 T = normalize(U - n * dot(U, n)), B = normalize(V - n * dot(V, n));
     bent += (T * b.x + B * b.y + n * b.z) * w;
-    tint += t.rgb * matDiffuse[i].rgb * w; gloss += t.a * matSpecular[i].rgb * w;
+    tint += t.rgb * matDiffuse[i].rgb * w; gloss += t.a * matSpecular[i].rgb * w; white += fract(matDiffuse[i].w) * 2.5 * w;
   }
   void main() {
     n = normalize(vNormal); far = distance(cameraPosition, vWorld); dPx = dFdx(vWorld); dPy = dFdy(vWorld);
-    tint = gloss = bent = vec3(0.0);
+    tint = gloss = bent = vec3(0.0); white = 0.0;
     vec4 w = vec4((1.0 - vCorner.x) * (1.0 - vCorner.y), vCorner.x * (1.0 - vCorner.y), (1.0 - vCorner.x) * vCorner.y, vCorner.x * vCorner.y);
     if (vLayers.y == vLayers.x) { w.x += w.y; w.y = 0.0; }
     if (vLayers.z == vLayers.x) { w.x += w.z; w.z = 0.0; } else if (vLayers.z == vLayers.y) { w.y += w.z; w.z = 0.0; }
@@ -235,12 +235,14 @@ const FRAG = `
     // (some pictures are one loud colour, which filled the screen from this near)
     float loud = max(tint.r, max(tint.g, tint.b)), much = (loud - min(tint.r, min(tint.g, tint.b))) / max(loud, 0.001);
     if (much > 0.4) tint = mix(vec3(dot(tint, vec3(0.3, 0.59, 0.11))), tint, (0.4 + (much - 0.4) * 0.38) / much);
-    // (dark and wet along the water)
-    float damp = 1.0 - smoothstep(1.0, 7.0, vWorld.z - wet + vShade.w * 5.0); tint *= 1.0 - 0.42 * damp; gloss += 0.16 * damp;
+    // (dark and wet along the water, here far up the shore and there hardly: a band of one height was a pool's rim)
+    float damp = (1.0 - smoothstep(0.0, 2.0 + 26.0 * vShade.z * vShade.z, vWorld.z - wet)) * (0.25 + 0.75 * vShade.z); tint *= 1.0 - 0.42 * damp; gloss += 0.16 * damp;
     // (light from above and back up from below, as models have it: sflandlight.js. A shadow keeps most of that, and only the sun out. A
     // slope turned from the sun is in shadow whatever the shadow map says of it: that drew round dark patches on them)
     float up = dot(n, fillDir), open = sunlit(vWorld) * 2.0 - 1.0;
     vec3 soft = (ambient + fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open * smoothstep(-0.02, 0.22, dot(n, sunDir))) * texture(foot, vWorld.xy * footAt.x + footAt.y).r;
+    // (in the shade snow is as blue as the sky, and dark enough beside the lit side to tell a slope by)
+    float even = dot(soft, vec3(0.3, 0.59, 0.11)); soft = mix(soft, even * (0.19 + 0.56 * fogTint / max(dot(fogTint, vec3(0.3, 0.59, 0.11)), 0.01)), white);
     float shine = clamp(dot(bent, normalize((cameraPosition - vWorld) / far + sunDir)), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
     vec3 c = tint * (sunColor * clamp(dot(bent, sunDir), 0.0, 1.0) * open + soft) + gloss * shine * 0.5 * open * sunColor;
     c *= texture(clouds, (vWorld.xy + cloudAt.xy) / cloudAt.z).rgb;
@@ -249,7 +251,7 @@ const FRAG = `
     // (what the sun does not reach has the sky's colour)
     c *= vShade.x * mix(fillColor / max(dot(fillColor, vec3(0.3, 0.59, 0.11)), 0.01), vec3(1.0), 0.35 + 0.65 * vShade.x);
     // (snow in the sun is brighter than a screen can be: it was one white sheet with nothing on it)
-    vec3 over = max(c - 0.72, 0.0); c = min(c, 0.72) + 0.28 * over / (over + 0.35);
+    vec3 over = max(c - 0.85, 0.0); c = min(c, 0.85) + 0.15 * over / (over + 0.15);
     outColor = vec4(mix(fogTint + hazeSun * side * side * side, c, clear), 1.0);
   }`;
 
@@ -297,8 +299,32 @@ export function sizeFor(files, { least, most }) {
   return Math.max(256, (files.length > 24 ? Math.min(size, 1024) : size) >> (gfx.texMip | 0));
 }
 
-// The material of the ground of terrain `t`: { material, plain (the same, for the water's mirror), slot (which of its
-// places each layer has), stand, soak, tick, ready (once its pictures are in), free }.
+const lumOf = c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2],
+  ramp = (a, b, v) => {
+    const t = clamp((v - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+
+// Snow in the sun is lighter than a screen can be: all of a ground of that mean colour (0 to 1) is taken down, or its lit
+// slopes and its shaded ones were one white. What its colour is to be multiplied by, and how far it is snow, whose shade is
+// as blue as the sky (0 to 1).
+export function glareOf(mean, name = '') {
+  const v = c => c.value.toArray(),
+    [S, F, A, Y] = [lighting.sunColor, lighting.fillColor, lighting.ambient, lighting.fogTint].map(v),
+    most = Math.max(...mean, 0.01),
+    grey = (most - Math.min(...mean)) / most,
+    l = lumOf(mean),
+    snow = Math.max(ramp(0.7, 0.8, l) * (1 - ramp(0.1, 0.2, grey)), /snow|frost|(^|_)ice/i.test(name) ? 0.8 * ramp(0.5, 0.6, l) * (1 - ramp(0.1, 0.2, grey)) : 0),
+    soft = A.map((a, c) => a + 0.9 * F[c]),
+    sky = lumOf(soft) / Math.max(0.01, lumOf(Y)),
+    // (right in the sun)
+    lit = mean.map((m, c) => m * (S[c] + soft[c] + (0.56 * Y[c] * sky + 0.19 * lumOf(soft) - soft[c]) * snow)),
+    down = Math.min(1, 1.05 / Math.max(...lit, 0.01)),
+    // (white there, whatever colour the sun has)
+    warm = lit[0] > lit[2] ? snow * 0.8 : 0;
+  return { by: lit.map(v => down * (1 + (lumOf(lit) / Math.max(0.01, v) - 1) * warm)), snow };
+}
+
 export function landGround(t) {
   const used = [...new Set(t.layerIndex)].filter(i => t.layers[i]?.texture).sort((a, b) => a - b).slice(0, SLOTS),
     slot = new Map(used.map((i, k) => [i, k])),
@@ -364,9 +390,9 @@ export function landGround(t) {
     const files = await Promise.all(list.map(n => (n ? loadDDS(n) : null))),
       size = sizeFor(files, range),
       made = await Promise.all(
-        files.map(f => {
+        files.map((f, i) => {
           const job = forWork(f);
-          return job?.mips.length ? work('picture', { ...job, size }) : null;
+          return job?.mips.length ? work('picture', { ...job, size, even: !MADE.test(list[i]) && field === 'map' }) : null;
         })
       );
     mine.push((U[field].value = stackOf(made, size, blockOf(flat), sharp)));
@@ -384,6 +410,12 @@ export function landGround(t) {
         if (made[p] && files[p].compressed && mips[mips.length - 1].width > 512) {
           const s = Math.min(1, BRIGHT / Math.max(...made[p].mean, 1));
           matDiffuse[k].set(matDiffuse[k].x * s, matDiffuse[k].y * s, matDiffuse[k].z * s, matDiffuse[k].w);
+        }
+        if (made[p]) {
+          const D = matDiffuse[k],
+            { by, snow } = glareOf([D.x, D.y, D.z].map((v, c) => (v * made[p].mean[c]) / 255), names[0][p]);
+          // (how far it is snow is what `w` has past the point)
+          D.set(D.x * by[0], D.y * by[1], D.z * by[2], D.w + 0.4 * snow);
         }
       });
     }),

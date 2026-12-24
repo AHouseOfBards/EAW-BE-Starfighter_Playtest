@@ -8,7 +8,7 @@ import { loadDDS, loadTextureCanvas } from '../dds.js';
 import { decodeDXT } from '../ddsdecode.js';
 import { lighting } from '../model.js';
 import { SWAY, SWAY_GLSL } from './sflandplant.js';
-import { forWork } from './sflandtex.js';
+import { forWork, glareOf } from './sflandtex.js';
 
 // How much one way a plant's cards may face before they are turned (a share: 1 is all the same way).
 const ONE_WAY = 0.5,
@@ -340,7 +340,13 @@ export async function groundUnder(land) {
         const c = L?.texture && t.layerIndex.includes(i) ? (await groundOf(L.texture)) || (await meanOf(L.texture)) : null;
         return (c || [0.4, 0.38, 0.32]).map((v, k) => v * (L?.diffuse?.[k] ?? 1));
       })
-    );
+    ),
+    // How light the ground's own colour is, and then as it is drawn.
+    light = colour.map(c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]);
+  colour.forEach((c, k) => {
+    const { by } = glareOf(c, t.layers[k]?.texture);
+    for (let i = 0; i < 3; i++) c[i] *= by[i];
+  });
   // (of the kinds of ground round about, as those run into each other: grass of one square's colour lay in grey patches on
   // green)
   const at = (x, y) => {
@@ -352,8 +358,6 @@ export async function groundUnder(land) {
     }
     return out;
   };
-  // How light the ground's own colour is there.
-  const light = colour.map(c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]);
   at.light = (x, y) => light[t.layerIndex[land.grid.cellAt(x, y)]] ?? 0.4;
   // (all of it in one colour)
   at.mean = [0, 1, 2].map(k => t.layerIndex.reduce((s, i) => s + (colour[i]?.[k] ?? 0.4), 0) / Math.max(1, t.layerIndex.length));

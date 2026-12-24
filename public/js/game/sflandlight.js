@@ -13,15 +13,20 @@ const hueOf = (c, much) => {
   return c.map(v => 1 + ((v + 0.06) / l - 1) * much);
 };
 // How much of the light on level ground comes back from below.
-const BACK = 0.66;
+const BACK = 0.76;
 
 // Sets it. `sky`: the colour overhead (0 to 1 each), `ground`: the ground's.
 export function skyLight(sky, ground) {
   const A = lighting.ambient.value,
     F = lighting.fillColor.value,
     all = lum(A.toArray()) + lum(F.toArray()) * Math.max(0.35, lighting.fillDir.value.z),
-    up = hueOf(sky, 0.5).map(v => v * all),
-    down = hueOf(ground, 0.4).map((v, i) => Math.min(up[i], v * all * BACK));
+    // (half of it as the map's own lamps have it: under a yellow sky all shade was brown)
+    own = hueOf(
+      A.toArray().map((v, i) => v + F.toArray()[i]),
+      0.7
+    ),
+    up = hueOf(sky, 0.5).map((v, i) => ((v + own[i]) / 2) * all),
+    down = hueOf(ground, 0.25).map((v, i) => Math.min(up[i], v * all * BACK));
   A.setRGB(...down);
   // (what fillTerm gives a face that looks straight up: model.js)
   F.setRGB(...up.map((v, i) => (v - down[i]) / 1.0625));
@@ -122,7 +127,7 @@ export function hollows(h, nx, ny, wide, light = () => 0) {
         sum += 0.3 * (1 - Math.exp(-(deep * deep) / (0.3 * deep + 0.012)));
       }
       const pale = Math.max(0, Math.min(1, (light(x, y) - 0.3) / 0.35));
-      dark[y * nx + x] = sum * (1 - 0.7 * pale * pale * (3 - 2 * pale));
+      dark[y * nx + x] = sum * (1 - 0.3 * pale * pale * (3 - 2 * pale));
     }
   // (no edges where the ground changes, either)
   for (const [from, to, step, n, m] of [
