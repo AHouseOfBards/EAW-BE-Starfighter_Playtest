@@ -81,8 +81,10 @@ const KEEP = 8,
   FAR = new Float64Array(4096);
 
 export class Clay {
+  // `sharp`: its edges are worked, and must run straight (a net's cells would leave steps in them).
   // `grain(x, y, z, m)`: how far its surface stands out at a place made of `m`; `most`: never more than this.
-  constructor({ grain = null, most = 0.02 } = {}) {
+  constructor({ grain = null, most = 0.02, sharp = false } = {}) {
+    this.sharp = sharp;
     this.list = [];
     this.grain = grain;
     this.most = most;
@@ -151,6 +153,14 @@ export class Clay {
     M.fill(0);
     for (const p of L) {
       let e;
+      // (what is too far off to change anything is not looked at)
+      if (p.r < 9) {
+        const A = x - p.at[0],
+          B = y - p.at[1],
+          C = z - p.at[2],
+          off = p.r + (p.cut ? p.k - d : p.k + d);
+        if (off <= 0 || A * A + B * B + C * C >= off * off) continue;
+      }
       if (p.seg) {
         e = 9;
         const s = p.seg,
@@ -229,7 +239,20 @@ export class Clay {
       for (let i = 0; i < n; i += 9) if (FAR[i / 9] < e + reach) m += 9;
       const seg = m === n ? s : new Float64Array(m);
       if (m < n) for (let i = (m = 0); i < n; i += 9) if (FAR[i / 9] < e + reach) for (let j = 0; j < 9; j++) seg[m++] = s[i + j];
-      out.push({ seg, m: p.m, k: p.k, cut: p.cut, at: p.at, r: p.r });
+      let { at, r } = p;
+      if (m < n) {
+        // (the ball about what is left of it)
+        const lo = [9, 9, 9],
+          hi = [-9, -9, -9];
+        for (let i = 0; i < m; i += 9) for (let q = 0; q < 3; q++) for (const v of [seg[i + q], seg[i + q] + seg[i + 4 + q]]) {
+          const w = Math.max(seg[i + 3], seg[i + 3] + seg[i + 7]);
+          lo[q] = Math.min(lo[q], v - w);
+          hi[q] = Math.max(hi[q], v + w);
+        }
+        at = lo.map((v, q) => (v + hi[q]) / 2);
+        r = Math.hypot(...lo.map((v, q) => (hi[q] - v) / 2));
+      }
+      out.push({ seg, m: p.m, k: p.k, cut: p.cut, at, r });
       d = Math.min(d, e);
     }
     return out;
@@ -283,7 +306,7 @@ function places(a, runs) {
 const D = Math.PI / 180;
 // The net round the pilot's eye: across from straight behind, up from straight below (degrees), and out (each step that share
 // of how far off it is).
-export const around = ({ across = [-180, [-150, 9], [-108, 3.2], [-50, 1.4], [50, 0.8], [108, 1.4], [150, 3.2], [180, 9]], up = [-89.95, [-89, 0.3], [-64, 9], [-38, 1.4], [4, 0.8], [40, 1.2], [87, 3], [89.95, 0.3]], from = 0.2, to = 1.5, out = 0.016, wrap = true } = {}) => ({
+export const around = ({ across = [-180, [-150, 9], [-108, 3.2], [-50, 1.4], [50, 0.8], [108, 1.4], [150, 3.2], [180, 9]], up = [-89.95, [-89, 0.3], [-64, 9], [-38, 1.4], [4, 0.8], [40, 0.95], [60, 1.05], [87, 2.4], [89.95, 0.3]], from = 0.2, to = 1.5, out = 0.016, wrap = true } = {}) => ({
   wrap,
   A: places(across[0], across.slice(1)),
   B: places(up[0], up.slice(1)),
@@ -317,7 +340,10 @@ function mesh(k, clay, { A, B, C, at, wrap }, back) {
     o = [0, 0, 0],
     M = new Float64Array(KEEP),
     T = new Float64Array(KEEP),
-    cells = [];
+    cells = [],
+    X = new Float64Array(36),
+    Q = new Float64Array(72),
+    edges = new Set();
   const mid = (i0, i1, j0, j1, l0, l1) => {
     at((A[i0] + A[i1]) / 2, (B[j0] + B[j1]) / 2, (C[l0] + C[l1]) / 2, o);
     const m = o.slice();
@@ -386,6 +412,9 @@ function mesh(k, clay, { A, B, C, at, wrap }, back) {
             u += x + (ax === 0 ? i : 0);
             v += y + (ax === 1 ? i : 0);
             w += z + (ax === 2 ? i : 0);
+            X[m * 3] = x + (ax === 0 ? i : 0);
+            X[m * 3 + 1] = y + (ax === 1 ? i : 0);
+            X[m * 3 + 2] = z + (ax === 2 ? i : 0);
             m++;
           };
           for (let i = 0; i < 4; i++) {
@@ -431,7 +460,46 @@ function mesh(k, clay, { A, B, C, at, wrap }, back) {
             to = (d, r) => (Math.max(-most, Math.min(most, d / l)) * r) / l;
           let go = to(f, 0.95);
           if (Math.abs(f / l) > 0.0025) go += to(clay.far(L, x - n[0] * go, y - n[1] * go, z - n[2] * go, T), 0.8);
-          V[g] = k.v(x - n[0] * go, y - n[1] * go, z - n[2] * go, ...n, 0, M[6], { c: [M[0], M[1], M[2]], of: GROWN, metal: M[3], rough: M[5] }, M[4], 0, 0);
+          let [px, py, pz] = [x - n[0] * go, y - n[1] * go, z - n[2] * go];
+          if (clay.sharp && l < 0.86 && Math.hypot(x, y, z) < 1.4) {
+            // An edge runs through here: the corner goes where the faces that meet in it meet.
+            const H = 0.0006;
+            let [cx, cy, cz] = [0, 0, 0];
+            for (let i = 0; i < m; i++) {
+              at(A[q] + (A[q + 1] - A[q]) * X[i * 3], B[s] + (B[s + 1] - B[s]) * X[i * 3 + 1], C[t] + (C[t + 1] - C[t]) * X[i * 3 + 2], o);
+              const e = clay.far(L, o[0], o[1], o[2], T);
+              let [nx, ny, nz] = [clay.far(L, o[0] + H, o[1], o[2], T) - e, clay.far(L, o[0], o[1] + H, o[2], T) - e, clay.far(L, o[0], o[1], o[2] + H, T) - e];
+              const w = Math.hypot(nx, ny, nz) || 1;
+              nx /= w;
+              ny /= w;
+              nz /= w;
+              const f = (e * H) / w;
+              Q.set([o[0] - nx * f, o[1] - ny * f, o[2] - nz * f, nx, ny, nz], i * 6);
+              cx += Q[i * 6] / m;
+              cy += Q[i * 6 + 1] / m;
+              cz += Q[i * 6 + 2] / m;
+            }
+            [px, py, pz] = [cx, cy, cz];
+            for (let j = 0; j < 14; j++) {
+              let [a, b, c] = [0, 0, 0];
+              for (let i = 0; i < m; i++) {
+                const p = i * 6,
+                  e = (Q[p] - px) * Q[p + 3] + (Q[p + 1] - py) * Q[p + 4] + (Q[p + 2] - pz) * Q[p + 5];
+                a += Q[p + 3] * e;
+                b += Q[p + 4] * e;
+                c += Q[p + 5] * e;
+              }
+              px += (a / m) * 1.6;
+              py += (b / m) * 1.6;
+              pz += (c / m) * 1.6;
+            }
+            // (never out of the cell by much)
+            const e = Math.hypot(px - cx, py - cy, pz - cz),
+              far = Math.min(0.02, wide * 1.6);
+            if (e > far) [px, py, pz] = [cx + ((px - cx) * far) / e, cy + ((py - cy) * far) / e, cz + ((pz - cz) * far) / e];
+            edges.add(own.count);
+          }
+          V[g] = k.v(px, py, pz, ...n, 0, M[6], { c: [M[0], M[1], M[2]], of: GROWN, metal: M[3], rough: M[5] }, M[4], 0, 0);
         }
   // the faces: one across each of the net's edges that goes through the surface
   const P = own.pos,
@@ -446,7 +514,9 @@ function mesh(k, clay, { A, B, C, at, wrap }, back) {
         v = [0, 1, 2].map(i => P[d * 3 + i] - P[b * 3 + i]),
         f = (u[1] * v[2] - u[2] * v[1]) * (N[a * 3] + N[c * 3]) + (u[2] * v[0] - u[0] * v[2]) * (N[a * 3 + 1] + N[c * 3 + 1]) + (u[0] * v[1] - u[1] * v[0]) * (N[a * 3 + 2] + N[c * 3 + 2]);
       if (f < 0) [b, d] = [d, b];
-      if (far(a, c) > far(b, d)) [a, b, c, d] = [b, c, d, a];
+      // (the fold goes along an edge that runs across it; else the short way)
+      const [e, g] = [edges.has(a) && edges.has(c), edges.has(b) && edges.has(d)];
+      if (e === g ? far(a, c) > far(b, d) : g) [a, b, c, d] = [b, c, d, a];
       k.tri(a, b, c);
       k.tri(a, c, d);
     };
@@ -512,7 +582,12 @@ export function unseen(s) {
       past[y * W + x] = m;
     }
   const keep = [];
-  for (let t = 0; t < n; t++) if (each(t, 0.7, (i, d) => d < past[i] + 0.004)) keep.push(s.idx[t * 3], s.idx[t * 3 + 1], s.idx[t * 3 + 2]);
+  // (nor does he ever look straight down or straight behind him: CockpitView turns his head so far and no further)
+  const never = t => {
+    const P = [0, 1, 2].map(i => s.idx[t * 3 + i] * 3);
+    return P.every(i => q[i + 1] < (24 / 180) * H) || P.every(i => Math.abs(q[i] / W - 0.5) > 152 / 360);
+  };
+  for (let t = 0; t < n; t++) if (!never(t) && each(t, 0.7, (i, d) => d < past[i] + 0.004)) keep.push(s.idx[t * 3], s.idx[t * 3 + 1], s.idx[t * 3 + 2]);
   // (and the corners that nothing uses any more)
   const to = new Int32Array(s.count).fill(-1),
     old = { pos: 3, nor: 3, uv: 2, tint: 4, look: 4, part: 2 };

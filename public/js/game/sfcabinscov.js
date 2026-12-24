@@ -87,8 +87,23 @@ function wallAt(z, a, out = 1) {
     r = out / (Math.abs(c / w) ** p + Math.abs(s / h) ** p) ** (1 / p);
   return [c * r, (top + low) / 2 + s * r, z];
 }
-// How far inside its wall a place is.
+// How far inside its wall a place is. (Twenty shapes ask it of the same place, one after the other: it is worked out once.)
+const LAST = [9e9, 0, 0, 0, 9e9, 0, 0];
 function deep(x, y, z) {
+  if (LAST[0] === x && LAST[1] === y && LAST[2] === z) return LAST[3];
+  LAST[0] = x;
+  LAST[1] = y;
+  LAST[2] = z;
+  return (LAST[3] = depth(x, y, z));
+}
+// Which way it lies from the middle, degrees round from the right.
+function round(x, y) {
+  if (LAST[4] === x && LAST[5] === y) return LAST[6];
+  LAST[4] = x;
+  LAST[5] = y;
+  return (LAST[6] = Math.atan2(y, x) / D);
+}
+function depth(x, y, z) {
   const [, w, top, low, p] = hullAt(z),
     v = y - (top + low) / 2,
     r = Math.sqrt(x * x + v * v),
@@ -101,11 +116,11 @@ const BAYS = [[-0.163, -0.1625, -0.538, 0.13, 0], [0, -0.1625, -0.547, 0, 1], [0
   TILT = -0.11;
 
 export function banshee(k) {
-  const { SHELL, DARK, BRIGHT, PLATE, PAD } = COVENANT(0x32314a, 0x201f2e, 0x4a4966),
+  const { SHELL, DARK, BRIGHT, PLATE, PAD } = COVENANT(0x33304a, 0x1b1a26, 0x5b5666),
     BLUE = 0x5aa8ff,
-    LIT = { on: 0xb98cff, good: 0x74ffd8, cool: 0x58c8ff, bad: 0xff4a6e },
+    LIT = { on: 0xa58cff, good: 0x86e6e8, cool: 0x5c9cff, bad: 0xff4a7c },
     glow = [],
-    c = new Clay({ most: 0.004 });
+    c = new Clay({ most: 0.004, sharp: true });
   // a line of light, and what it gives the metal beside it
   const line = (path, h = 0.003, { name = 'panel', level = 1.3, strong = 0.0011, off = 0.02 } = {}) => {
     strip(k, path, h, BLUE, { name, level });
@@ -145,7 +160,6 @@ export function banshee(k) {
   // its mouth: a thick lip, and a groove behind it
   const mouth = (a, out, z = -0.985) => wallAt(z, a, out);
   c.rope(Array.from({ length: 36 }, (_, i) => mouth(i * 10, 0.985)), 0.031, SHELL, { k: 0.03, closed: true, steps: 3 });
-  for (const a of [14, 40, 66, 90, 114, 140, 166]) c.rope([mouth(a, 1.0, -0.985), mouth(a, 0.88, -0.985)], 0.0065, DARK, { k: 0.006, cut: true, steps: 2 });
   c.rope(Array.from({ length: 36 }, (_, i) => mouth(i * 10, 0.972, -0.932)), 0.0105, DARK, { k: 0.008, cut: true, closed: true, steps: 3 });
   // ---- the wall: long plates, each lapped over the one behind it
   const laps = [];
@@ -156,11 +170,13 @@ export function banshee(k) {
         R = wallAt(zc, ac),
         r0 = Math.hypot(R[0], R[1] - 0.0);
       c.form((x, y, z) => {
-        const q = Math.atan2(y, x * e) / D,
+        // (the way round costs most: not asked where it cannot matter)
+        const b = Math.abs(z - zc) - (z1 - z0) / 2 + 0.012;
+        if (b > 0.09 || x * e < -0.05) return Math.max(b - 0.012, -x * e);
+        const q = e > 0 ? round(x, y) : 180 - ((round(x, y) + 360) % 360),
           t = (z - z0) / (z1 - z0),
           r = Math.min(r0, Math.hypot(x, y)),
           a = Math.abs(q - ac - 3 * (1 - t)) * D * r - ((a1 - a0) / 2) * D * r * (0.72 + 0.28 * Math.sin(Math.PI * Math.min(1, 0.25 + 0.9 * t))) + 0.012,
-          b = Math.abs(z - zc) - (z1 - z0) / 2 + 0.012,
           u = Math.max(a, 0),
           v = Math.max(b, 0),
           flat = Math.sqrt(u * u + v * v) + Math.min(0, Math.max(a, b)) - 0.012,
@@ -205,8 +221,8 @@ export function banshee(k) {
     pod = (e, p) => plus([e * 0.392, -0.152, -0.462], turned(p, POD[0], -e * POD[1]));
   k.both(e => {
     c.rope([[e * 0.54, -0.22, -0.66], [e * 0.47, -0.19, -0.56], pod(e, [0, 0, -0.06])], [0.1, 0.09, 0.075], SHELL, { k: 0.04 });
-    c.egg(pod(e, [0, 0, -0.045]), [0.106, 0.106, 0.052], SHELL, { k: 0.02, rx: POD[0], ry: -e * POD[1] });
-    c.egg(pod(e, [0, 0, 0.056]), [0.089, 0.089, 0.078], DARK, { k: 0.006, cut: true, rx: POD[0], ry: -e * POD[1] });
+    c.egg(pod(e, [0, 0, -0.045]), [0.112, 0.112, 0.056], SHELL, { k: 0.02, rx: POD[0], ry: -e * POD[1] });
+    c.block(pod(e, [0, 0, 0.038]), [0.09, 0.09, 0.056], 0.03, DARK, { k: 0.006, cut: true, rx: POD[0], ry: -e * POD[1] });
   });
   // ---- the cradle: a spine with a rod let into it, cells of padding each side between ribs of metal
   c.rope([[0, -0.475, -0.9], [0, -0.45, -0.7], [0, -0.43, -0.4], [0, -0.425, -0.1], [0, -0.43, 0.3]], [0.04, 0.055, 0.065, 0.075, 0.09], PAD, { k: 0.008 });
@@ -220,7 +236,7 @@ export function banshee(k) {
   // ---- last, what must stay clear: the sight's disc, and all that lies between him and each screen
   const EYE = [-0.292, -0.026, -0.5],
     [erx, ery] = [-0.06, 0.48];
-  c.rope([[-0.3, -0.13, -0.6], [-0.285, -0.085, -0.575], plus(EYE, turned([0, -0.02, -0.04], erx, ery))], [0.035, 0.024, 0.024], SHELL, { k: 0.02 });
+  c.rope([[-0.3, -0.13, -0.6], [-0.285, -0.085, -0.575], plus(EYE, turned([0, -0.02, -0.04], erx, ery))], [0.04, 0.027, 0.03], SHELL, { k: 0.02 });
   for (const [x, y, z, ry, bay] of BAYS) {
     const [X, Y, Z] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(q => turned(q, TILT, ry)),
       dot = (a, u, v, w) => a[0] * u + a[1] * v + a[2] * w,
@@ -234,7 +250,7 @@ export function banshee(k) {
       return Math.max(Math.abs(dot(X, u, v, q) / t - cx) - w, Math.abs(dot(Y, u, v, q) / t - cy) - h, (t - 1) * -d0 - 0.01) * Math.min(1, t);
     }, DARK, { k: 0.002, cut: true, at: [x * 0.8, y * 0.8, z * 0.8], r: 0.19 });
   }
-  skin(k, c, around({ out: 0.022 }));
+  skin(k, c, around({ out: 0.016 }));
 
   // ================ what is finer than the net
   const onto = (dir, fn, from = [0, 0, 0]) => {
@@ -253,8 +269,7 @@ export function banshee(k) {
     if (a0 < 20) line((e > 0 ? T : T.slice().reverse()).slice(1, 5).map(t => at(t, z0 - 0.013, 0.004)), 0.0045, { off: 0.012 });
   }
   // the light in the mouth's groove, over the keel's, and along his shoulders
-  const round = a => { const p = mouth(a, 0.984, -0.932); return p; };
-  line([152, 136, 120, 104, 90, 76, 60, 44, 28].map(round), 0.0055, { level: 1.5, strong: 0.0013 });
+  line([168, 152, 136, 120, 104, 90, 76, 60, 44, 28, 12].map(a => mouth(a, 0.975, -0.932)), 0.0055, { level: 1.5, strong: 0.0013 });
   k.both(e => {
     const g = GROOVE.map(p => [p[0] * e, p[1] - 0.008, p[2]]);
     line(e > 0 ? g.slice().reverse() : g, 0.0045, { off: 0.012, strong: 0.0009 });
@@ -308,31 +323,31 @@ export function banshee(k) {
       k.at(0, 0, 0.003, () => arc(k, 0.0605, 0.0635, a + half + 0.045, a + TURN / 3 - half - 0.045, BLUE, 'panel', { level: 1.5 }));
       k.at(Math.cos(a) * 0.0665, Math.sin(a) * 0.0665, 0.0075, () => k.lamp(0.0042, 0.0042, 0.001, BLUE, 'panel', { round: true, level: 1.4 }));
     }
-    metal(k, SHELL, () => k.at(0, -0.066, -0.014, () => limb(k, [[0, 0, 0], [0.01, -0.018, -0.026], [0.02, -0.036, -0.055]], [0.016, 0.014, 0.02], any, { seg: 12, close: 'roll' })));
   });
   glow.push([...plus(EYE, turned([0, 0, 0.03], erx, ery)), 0.0004]);
   // ---- what stands in the air over the dishes
   k.both(e => k.at(...pod(e, [0, 0, 0]), POD[0], -e * POD[1], 0, () => {
     // its rim, its lens, and the light round it
     metal(k, BRIGHT, () => k.at(0, 0, 0, HALF, 0, 0, () => k.lathe([[0.0835, -0.004], [0.0855, 0.005], [0.091, 0.0085], [0.0975, 0.006], [0.1, -0.004], [0.0995, -0.018]], any, { seg: 64, sharp: 0.2 })));
-    k.at(0, 0, -0.0125, () => {
+    metal(k, DARK, () => k.at(0, 0, 0, HALF, 0, 0, () => k.lathe([[0, -0.015], [0.05, -0.0135], [0.074, -0.0095], [0.0845, -0.002]], any, { seg: 48, sharp: 0.2 })));
+    k.at(0, 0, -0.0105, () => {
       metal(k, BRIGHT, () => k.at(0, 0, 0, HALF, 0, 0, () => k.lathe([[0.03, -0.012], [0.029, -0.003], [0.024, 0], [0.018, -0.0012]], any, { seg: 32, sharp: 0.3 })));
-      drop(k, 0.03, 0.03, BLUE, 'panel', { level: 0.16, high: 0.3, seg: 24 });
+      drop(k, 0.026, 0.026, 0x16305a, 'panel', { level: 0.3, high: 0.3, seg: 24 });
     });
     glow.push([...pod(e, [0, 0, 0.03]), 0.0016]);
     k.at(0, 0, 0.006, () => {
       if (e < 0) {
-        [['shield', LIT.cool], ['hullLeft', LIT.good], ['thrust', LIT.on], ['heatNow', LIT.bad]].forEach(([n, h], i) => arc(k, 0.0705 - i * 0.0095, 0.0748 - i * 0.0095, HALF + 2.35, HALF - 2.35, h, n, { n: 20, gap: 0.03 + i * 0.006, level: 1.3, steps: 2 }));
+        [['shield', LIT.cool], ['hullLeft', LIT.good], ['thrust', LIT.on], ['heatNow', LIT.bad]].forEach(([n, h], i) => arc(k, 0.0665 - i * 0.0085, 0.0692 - i * 0.0085, HALF + 2.35, HALF - 2.35, h, n, { n: 24, gap: 0.028 + i * 0.006, level: 0.95, steps: 2 }));
         [['shield', LIT.cool, -0.019], ['shieldLow', LIT.bad, 0], ['ion', LIT.cool, 0.019]].forEach(([n, h, x]) => k.at(x, -0.056 - Math.abs(x) * -0.35, 0.002, () => arc(k, 0, 0.0065, 0, TURN, h, n, { steps: 4, gap: 0, level: 1.3 })));
       } else {
         for (let i = 0; i < 6; i++) {
           // (a shot aboard: a blade of light with a hairline before and behind it)
           const a = HALF + 0.5236 - i * 1.0472;
-          arc(k, 0.0525, 0.0625, a + 0.4, a - 0.4, LIT.good, 'arm' + (i + 1), { steps: 6, level: 1.2 });
+          arc(k, 0.0535, 0.059, a + 0.4, a - 0.4, LIT.good, 'arm' + (i + 1), { steps: 6, level: 0.9 });
           arc(k, 0.0665, 0.0678, a + 0.46, a - 0.46, LIT.good, 'arm' + (i + 1), { steps: 6, level: 1 });
           arc(k, 0.0465, 0.0476, a + 0.3, a - 0.3, LIT.good, 'arm' + (i + 1), { steps: 4, level: 1 });
         }
-        [['hull', LIT.bad], ['fire', LIT.bad], ['power', LIT.good]].forEach(([n, h], i) => k.at(Math.cos(HALF + i * 2.094) * 0.019, Math.sin(HALF + i * 2.094) * 0.019, 0.002, () => arc(k, 0, 0.009, HALF, HALF + TURN, h, n, { steps: 3, gap: 0, level: 1.3 })));
+        [['hull', LIT.bad], ['fire', LIT.bad], ['power', LIT.good]].forEach(([n, h], i) => k.at(Math.cos(HALF + i * 2.094) * 0.019, Math.sin(HALF + i * 2.094) * 0.019, 0.002, () => arc(k, 0, 0.0072, HALF, HALF + TURN, h, n, { steps: 3, gap: 0, level: 1 })));
       }
       // (hairlines that hold it together)
       arc(k, 0.0785, 0.0792, 0, TURN, BLUE, 'panel', { steps: 48, gap: 0, level: 0.7 });

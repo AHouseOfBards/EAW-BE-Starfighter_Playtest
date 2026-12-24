@@ -282,7 +282,7 @@ export function vongSkipper(k) {
     }, MOUTH, { k: 0.003, cut: true, at: [x * 0.8, y * 0.8, z * 0.8], r: 0.19 });
   }
 
-  skin(k, c, around({ out: 0.022 }));
+  skin(k, c, around({ out: 0.015 }));
 
   // ================ what is finer than the net: lips, cords, strings
   // the lips of the screens' mouths: they lie over the corners, never over what is written
