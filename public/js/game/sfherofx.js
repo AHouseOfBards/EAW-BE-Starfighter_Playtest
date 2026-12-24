@@ -767,8 +767,8 @@ const LOOK = {
       }
       // it is held: waves pull over its hull toward the Hero
       const grip = clamp((t - 0.2) / 0.3) * k;
-      G.light.skin(v, c, own(q, 0.5, 0.4) * grip, SKIN.held, t, { rim: 2.4 });
-      heroLamp(along(q, f, -q.r * 1.6), q.r * 6, c, 0.55 * grip);
+      G.light.skin(v, c, own(q, 0.3, 0.22) * grip, SKIN.held, t, { rim: 2.4 });
+      heroLamp(along(q, f, -q.r * 1.6), q.r * 6, c, 0.28 * grip);
       flare(nose, b.r * 1.5, c, own(b, 0.95, 0.5) * k * (0.85 + 0.15 * sin(t * 31)), 0.5);
       heroLamp(nose, b.r * 4, c, 0.9 * k);
       G.light.skin(s.u, c, own(b, 0.6, 0.4) * k, SKIN.energy, t, { rim: 3, x: 1, wide: 0.35 });
