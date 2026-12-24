@@ -20,7 +20,7 @@ export const WEATHER_WISHES = [['', 'Random'], ['none', 'None'], ...Object.entri
 export const weatherWish = v => (WEATHER_WISHES.some(([k]) => k === v) ? v : '');
 export const weatherLabel = v => WEATHER_WISHES.find(([k]) => k === weatherWish(v))[1];
 // What the settings say under it.
-export const WEATHER_NOTE = 'A weather that does not suit the map is replaced by the map\'s own: snow in the cold, a sandstorm in a desert, rain elsewhere.';
+export const WEATHER_NOTE = 'A map this weather does not suit gets its own weather instead.';
 
 // The weather each kind of land has when its map's own files give it none, and what it can never have. (No map of these
 // raids is on volcanic land, the only kind with the game's falling ash: it would have no weather.)
