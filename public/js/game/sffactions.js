@@ -1152,7 +1152,7 @@ export const SF_FACTIONS = {
           P38_Squadron: { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0, sfHull: 56, sfShield: 42, sfShieldRegen: 4, laserDmg: 4.24 } },
           Hyena_Bomber_Squadron: { arch: 'bomber', profile: 'tiebomber', size: 4 },
           CIS_Bomber_Squadron: { arch: 'bomber', profile: 'tiebomber', size: 4 },
-          Sabaoth_Bomber_Squadron: { arch: 'heavyBomber' },
+          Sabaoth_Bomber_Squadron: { arch: 'heavyBomber', tweak: { twinGun: /^MUZZLEA_\d+$/ } },
           Fanblade_Fighter: { arch: 'heroGunship', profile: 'ig2000' },
           Slave_I: { arch: 'heroGunship' }
         },

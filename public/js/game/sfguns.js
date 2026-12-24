@@ -519,7 +519,7 @@ export const gunMethods = ({ leadOf }) => ({
     if (this.starfighterMode && !w.twin) {
       w.twin = true;
       const at = w.muzzles.length === 1 ? twinPoints(u) : [];
-      if (at.length > 1) w.muzzles = at;
+      w.muzzles = at.length > 1 ? at : w.muzzles.length === 4 ? linkedMuzzles(w.muzzles) : w.muzzles;
     }
     const isHardAiDual = this.fotgAI !== false && !this.isPossessed(u) && skillOf(this, u).dualFire;
     if ((this.isPossessed(u) || isHardAiDual) && w.muzzles.length >= 2 && first) {
