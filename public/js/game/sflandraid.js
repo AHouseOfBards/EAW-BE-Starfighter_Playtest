@@ -47,7 +47,7 @@ export const RAID = {
     // Awakening of the Rebellion
     1397421866: { any: 55, REBELLION: { EMPIRE: 68, BLACK_SUN: 58 }, EMPIRE: { REBELLION: 68, BLACK_SUN: 74 }, BLACK_SUN: { REBELLION: 33, EMPIRE: 37 } },
     // Humanity's Retaliation
-    1886416517: { UNSC: { COVENANT: 50 }, COVENANT: { UNSC: 72 } }
+    1886416517: { UNSC: { COVENANT: 48 }, COVENANT: { UNSC: 60 } }
   },
   // How tough the buildings are for some sides, by game, attacker and defender, as the tickets are, or `any` of either:
   // this many times the hull, and as many strikes to destroy
@@ -57,7 +57,7 @@ export const RAID = {
     2712013423: { MANDALORIANS: { REBELLION: 1.25, EMPIRE: 1.1 } },
     1770851727: { REBELLION: { EMPIRE: 0.65, ZANN: 1.1 }, EMPIRE: { ZANN: 1.3 }, ZANN: { EMPIRE: 0.55 } },
     1397421866: { any: 0.75, EMPIRE: { BLACK_SUN: 0.65 }, BLACK_SUN: { any: 1.1 } },
-    1886416517: { UNSC: { COVENANT: 0.78 }, COVENANT: { UNSC: 0.8 } }
+    1886416517: { UNSC: { COVENANT: 0.78 } }
   },
   // and what a phase missed on its clock costs of them
   miss: 15,
