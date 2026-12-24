@@ -4,7 +4,7 @@
 //
 // To make one: starfighter-mods.md, section 12.
 
-import { republic } from './sfcabinsclone.js';
+import { republic, separatist } from './sfcabinsclone.js';
 import { broadsword } from './sfcabinshalo.js';
 import { tieAdvanced, tieBomber, tieDefender, tieFighter, tieInterceptor, tiePhantom } from './sfcabinsimperial.js';
 import { awing, bwing, falcon, vwing, xwing, ywing, z95 } from './sfcabinsrebel.js';
@@ -284,6 +284,19 @@ export const CABINS = {
     ],
     mfd: { frame: '#7f8a96', bright: '#e8f2fb', head: ['rgba(112, 34, 30, 0.92)', 'rgba(42, 13, 12, 0.95)'], line: 'rgba(150, 205, 240, 0.42)', grid: 'rgba(130, 185, 220, 0.3)', scan: 'rgba(150, 205, 240, 0.03)', well: 'rgba(8, 11, 14, 0.97)' },
     build: republic
+  },
+  gen_separatist: {
+    seed: 61,
+    mid: [0, 0.1, -0.1],
+    far: 0.8,
+    bare: [0.62, 0.54, 0.36],
+    worn: -0.02,
+    glow: [
+      [[0, -0.16, -0.46, 60], [0.06, 0.085, 0.045]],
+      [[0.2, 0.35, 0.05, 1.6], [0.27, 0.29, 0.16]]
+    ],
+    mfd: { frame: '#7d7056', bright: '#e4f6bc', head: ['rgba(62, 84, 24, 0.92)', 'rgba(24, 33, 10, 0.95)'], line: 'rgba(176, 226, 110, 0.42)', grid: 'rgba(150, 196, 92, 0.3)', scan: 'rgba(176, 226, 110, 0.03)', well: 'rgba(9, 10, 6, 0.97)' },
+    build: separatist
   }
 };
 
