@@ -10,7 +10,7 @@
 //   blow   how fast the wind itself carries them over a slow craft's glass    stay  how long one lasts (seconds, for grains)
 //   runs   how many pieces of the wet ways behind those that run there are at most
 const KINDS = {
-  rain: { most: 1150, few: 0.62, size: [0.0009, 0.0032], limit: [0.0066, 0.003], grow: 0.0009, hold: 0.075, weight: 0.24, wind: [1.9, 2.8], tail: 0.055, joins: true, runs: 700 },
+  rain: { most: 1150, few: 0.75, size: [0.0009, 0.0032], limit: [0.0066, 0.003], grow: 0.0009, hold: 0.075, weight: 0.24, wind: [1.9, 2.8], tail: 0.055, joins: true, runs: 700 },
   snow: { most: 620, few: 0.6, size: [0.0016, 0.0034], limit: [0.006, 0.0038], grow: 0.0002, hold: 0.06, weight: 0.14, wind: [2.4, 2.2], tail: 0.03 },
   sand: { most: 1000, few: 0.8, size: [0.0008, 0.0009], limit: [0.0022, 0.0018], grow: 0, hold: 0, weight: 0.12, wind: [3, 1.15], tail: 0.018, blow: 0.75, stay: 0.7 }
 };
@@ -116,7 +116,7 @@ export class GlassDrops {
     }
     // (at speed the air carries most of what would strike the middle past it)
     if (!at || (at[2] < -0.95 && this.rnd() < pace * 0.75)) return;
-    this.put(i, ...at, (K.size[0] + K.size[1] * this.rnd() ** 4) * s.drops * mix(1, 0.75, pace));
+    this.put(i, ...at, (K.size[0] + K.size[1] * this.rnd() ** 3) * s.drops * (this.panes?.large || 1) * mix(1, 0.75, pace));
   }
   put(i, x, y, z, r) {
     if ((this.cell[i] = this.seat(x, y, z)) < 0) return;
@@ -136,7 +136,7 @@ export class GlassDrops {
   step(dt, s) {
     const K = this.kind,
       { place, trail, lie, vel, r, own, wait, age, from, on, n, panes } = this,
-      big = s.drops;
+      big = s.drops * (panes?.large || 1);
     dt = Math.min(dt, 0.05);
     this.time += dt;
     // (glass takes a moment to clear, or to wet again)
@@ -209,8 +209,8 @@ export class GlassDrops {
       }
       // (a turn throws them outward: what is on the glass goes on the way it went)
       const heavy = K.joins ? Math.min(1, 0.35 + rel) : 1,
-        tx = -s.turn[0] * (0.12 + 0.35 * pace) * heavy,
-        ty = -s.turn[1] * (0.12 + 0.35 * pace) * heavy,
+        tx = -s.turn[0] * (0.05 + 0.28 * pace) * heavy,
+        ty = -s.turn[1] * (0.05 + 0.28 * pace) * heavy,
         tn = tx * nx + ty * ny;
       ax += tx - tn * nx;
       ay += ty - tn * ny;
@@ -354,7 +354,8 @@ export class GlassDrops {
 
 // The panes of a cockpit, `at` and `index` their corners from the seat and their triangles. By cell: `far` how far off the
 // nearest is (0: none), `lie` the way it faces (outward) and how far off its plane is, and `rim` how near its edge is (1: at
-// it, 0: farther than SEAM degrees) and which way that lies (right and up). `much`: the share of the most drops it holds.
+// it, 0: farther than SEAM degrees) and which way that lies (right and up). `much`: the share of the most drops it holds;
+// `large`: how large they are beside their real size, so that they can still be made out on glass farther off than a canopy.
 export function panesOf(at, index) {
   const far = new Float32Array(ACROSS * UP),
     lie = new Float32Array(ACROSS * UP * 4),
@@ -447,16 +448,20 @@ export function panesOf(at, index) {
       }
   }
   // (how much glass there is within reach, beside a wide window an arm's length off)
-  let much = 0;
+  let much = 0,
+    off = 0,
+    seen = 0;
   for (let v = 30; v < 150; v++)
     for (let u = 120; u < 240; u++) {
       const i = v * ACROSS + u;
       if (!far[i]) continue;
+      off += far[i];
+      seen++;
       const c = COS[v + 90],
         facing = Math.abs(lie[i * 4] * SIN[u] * c + lie[i * 4 + 1] * SIN[v + 90] - lie[i * 4 + 2] * COS[u] * c);
       much += (far[i] * far[i] * c * DEG * DEG) / Math.max(0.3, facing);
     }
-  return { far, lie, rim, much: Math.max(0.45, Math.min(1, much / 2)) };
+  return { far, lie, rim, much: Math.max(0.45, Math.min(1, much / 2)), large: Math.min(1.7, Math.max(1, Math.sqrt(off / (seen || 1) / 0.5))) };
 }
 // `rim` as a picture for the shaders, SIDE degrees each way from ahead: how near, and which way.
 export const RIM = 2 * SIDE;

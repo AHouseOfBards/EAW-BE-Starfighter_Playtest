@@ -181,7 +181,7 @@ for (const kind of Object.keys(WEATHER)) {
           n++;
           assert(Math.abs(x * N[0] + y * N[1] + z * N[2] - off) < 1e-3, `${kind} at ${speed}: in the pane, not ${(x * N[0] + y * N[1] + z * N[2] - off).toFixed(4)} off it`);
           assert(Math.abs(D.lie[i * 4 + 1] - N[1]) < 1e-3 && Math.abs(D.lie[i * 4 + 2] - N[2]) < 1e-3, 'and flat in it');
-          assert(r < 0.01, `${kind} at ${speed}: ${(r * 1000).toFixed(1)} mm, larger than a drop`);
+          assert(r < 0.009 * P.large, `${kind} at ${speed}: ${(r * 1000).toFixed(1)} mm, larger than a drop`);
           const edge = 0.05 * near;
           assert(Math.abs(x) < 0.5 * near + edge && y > (tilt ? 0 : -0.2) - edge && y < (tilt ? 0.25 : 0.5) + edge, `nothing beside the pane: ${[x, y, z]}`);
         }
