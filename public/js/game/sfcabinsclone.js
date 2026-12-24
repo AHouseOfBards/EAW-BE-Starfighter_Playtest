@@ -8,7 +8,7 @@ import { bare, paint } from './sfcockpitkit.js';
 // ARC-170 and its kin: three soldiers in a row under one long greenhouse, the pilot in front. White enamel, maroon where a
 // hand must not go wrong, a number on every part: a crew bred for the job mends it with four tools, so nothing is hidden.
 export function republic(k, own = null) {
-  const s = materials({ shell: 0x9b9d9c, frame: 0xa9aaa6, tub: 0x4a4f55, trim: 0x7a221f, hull: 0xb4b2aa, mark: 0x7a221f, floor: 0x50555b, leather: 0x23262b, roll: 0x1b1d21, web: 0xa9a392, face: '#2a2f36', lit: { on: 0xffc24a, cool: 0x5cc8ff } }),
+  const s = materials({ shell: 0x9b9d9c, frame: 0xa9aaa6, tub: 0x4a4f55, trim: 0x7a221f, hull: 0xb4b2aa, mark: 0x7a221f, floor: 0x50555b, leather: 0x23262b, roll: 0x1b1d21, web: 0xa9a392, face: '#2a2f36', lit: { on: 0xffc24a, cool: 0x5cc8ff }, ...own?.tint }),
     grey = paint(0x646b73, 0.52),
     at = {
       a: [0.41, -0.14, -1.09],
@@ -18,8 +18,8 @@ export function republic(k, own = null) {
       c: [0.555, -0.05, 0.49],
       v: [0.25, 0.51, 0.49]
     },
-    sill = own ? own.frame(k, s) : [at.a, at.b, at.c];
-  if (!own) {
+    sill = own?.frame ? own.frame(k, s) : [at.a, at.b, at.c];
+  if (!own?.frame) {
     cage(k, s, at, {
       bars: [
         [['a', 'T'], 0.036, 0.05, { bolts: 0.09 }],
@@ -141,7 +141,7 @@ export function republic(k, own = null) {
 // like a breastbone's meet over his head; between them the walls are cells. Nothing is screwed on: what he needs sits in
 // pits in the casting, and what must be reached is on the ends of the ribs.
 export function separatist(k, own = null) {
-  const s = materials({ shell: 0x6b5f49, frame: 0x7d7056, tub: 0x3a3428, trim: 0x8a5a24, hull: 0x7b7a74, mark: 0x4d5a3c, floor: 0x3c372c, leather: 0x40392a, roll: 0x2a251c, web: 0x6d6446, face: '#29261d', ink: '#d6e6b0', gloss: 0.62, lit: { on: 0xffa838, good: 0x8cf04c, cool: 0x7fe0b0 }, glyphs: true }),
+  const s = materials({ shell: 0x6b5f49, frame: 0x7d7056, tub: 0x3a3428, trim: 0x8a5a24, hull: 0x7b7a74, mark: 0x4d5a3c, floor: 0x3c372c, leather: 0x40392a, roll: 0x2a251c, web: 0x6d6446, face: '#29261d', ink: '#d6e6b0', gloss: 0.62, lit: { on: 0xffa838, good: 0x8cf04c, cool: 0x7fe0b0 }, glyphs: true, ...own?.tint }),
     plain = { ...s, glyphs: false },
     bone = paint(0x978a6c, 0.6),
     old = paint(0x5d5340, 0.7),
@@ -154,10 +154,10 @@ export function separatist(k, own = null) {
       c: [0.6, -0.05, 0.49],
       v: [0.28, 0.54, 0.49]
     },
-    sill = own ? own.frame(k, s) : [at.a, at.b, at.c],
+    sill = own?.frame ? own.frame(k, s) : [at.a, at.b, at.c],
     to = [0, 0.05, -0.1],
     m = (e, p) => [e * p[0], p[1], p[2]];
-  if (!own) {
+  if (!own?.frame) {
     cage(k, s, at, {
       panes: [['-a', 'a', 'T', '-T'], ['a', 'b', 'u', 'T'], ['-T', 'T', 'u', '-u']],
       skins: [[['b', 'c', 'v', 'u'], s.tub], [['-u', 'u', 'v', '-v'], s.tub], [['-c', 'c', 'v', '-v'], s.tub]]
@@ -248,15 +248,15 @@ export function separatist(k, own = null) {
   // ---- outside: the long skull of a nose, and the two hulls it hangs between, their tips level with his feet
   if (own) k.outer(() => own.outside(k, s));
   else k.outer(() => {
-    const g = [[-0.6, -0.19, 0.4], [-0.62, -0.18, -0.2], [-0.52, -0.2, -1.14], [0.52, -0.2, -1.14], [0.62, -0.18, -0.2], [0.6, -0.19, 0.4]],
+    const g = [[-0.65, -0.19, 0.4], [-0.67, -0.18, -0.2], [-0.54, -0.2, -1.16], [0.54, -0.2, -1.16], [0.67, -0.18, -0.2], [0.65, -0.19, 0.4]],
       o = [[-1.0, -0.8, 0.6], [-1.02, -0.75, -0.4], [-0.72, -0.42, -2.3], [0.72, -0.42, -2.3], [1.02, -0.75, -0.4], [1.0, -0.8, 0.6]];
     skin(k, g, o, s.hull, [0, -2, 0], { cell: 0.2 });
     nose(k, [[-6.4, 0.1, -1.2, -1.5, 0.4], [-5.6, 0.42, -0.72, -1.6, 0.35], [-4, 0.7, -0.42, -1.7, 0.35], [-2.25, 0.8, -0.4, -1.8, 0.5], [-1.45, 0.9, -0.88, -1.85, 0.5], [-0.9, 1.1, -0.95, -1.9, 0.5], [0.4, 1.1, -0.95, -1.9, 0.5]], s.hull);
     limb(k, [[0, -0.46, -2.2], [0, -0.4, -3.4], [0, -0.62, -5], [0, -1.12, -6.3]], [0.05, 0.09, 0.08, 0.04], s.mark, { flat: 0.5, to: [0, 5, -4] });
     k.both(e => {
-      skin(k, [[1.0, -0.95, 0.6], [1.0, -0.9, -2.6]].map(p => m(e, p)), [[3.0, -1.1, 0.4], [2.9, -1.05, -2.2]].map(p => m(e, p)), s.hull, [0, -6, 0], { cell: 0.3 });
-      limb(k, [[3.35, -1.2, 1.4], [3.45, -1.05, -1], [3.35, -1.05, -4], [3.05, -1.35, -6.2], [2.95, -1.5, -7]].map(p => m(e, p)), [0.5, 0.62, 0.6, 0.32, 0.05], s.hull, { flat: 1.3, seg: 12, to: [0, 0, -3] });
-      for (const z of [-3.6, -2.2]) pod(k, e * 2.55, -0.78, z - 1.4, [[0.02, 0], [0.05, 0.02], [0.05, 1.3], [0.11, 1.4], [0.12, 2.4], [0.05, 2.5]], s.gun, 12);
+      skin(k, [[1.0, -0.95, 0.6], [1.0, -0.9, -2.6]].map(p => m(e, p)), [[1.6, -1.05, 0.4], [1.6, -1.0, -2.2]].map(p => m(e, p)), s.hull, [0, -6, 0], { cell: 0.3 });
+      limb(k, [[1.95, -1.1, 1.4], [2.0, -1.0, -1], [1.95, -1.0, -3], [1.8, -1.15, -4.4], [1.75, -1.25, -5]].map(p => m(e, p)), [0.32, 0.4, 0.38, 0.2, 0.04], s.hull, { flat: 1.3, seg: 12, to: [0, 0, -3] });
+      for (const z of [-3.2, -2.0]) pod(k, e * 1.42, -0.88, z - 1.4, [[0.02, 0], [0.05, 0.02], [0.05, 1.3], [0.11, 1.4], [0.12, 2.4], [0.05, 2.5]], s.gun, 12);
     });
   });
 }

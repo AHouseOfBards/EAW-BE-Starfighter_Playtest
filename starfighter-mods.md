@@ -1106,7 +1106,7 @@ of that ID. The functions are in one file for each group:
 | `sfcabinsclone.js` | Republic, Separatist, droid and Naboo craft |
 | `sfcabinsrim.js` | Chiss, Hutt and corporate craft, gunboats, old freighters |
 | `sfcabinshalo.js` | UNSC and Covenant craft |
-| `sfcabinsown.js` | Craft that share a cockpit's instruments but have a canopy of their own (`OWN` in `sfcockpitcabins.js` names them) |
+| `sfcabinsown.js` | Craft that share a cockpit's instruments but have a canopy of their own (`OWN` in `sfcockpitcabins.js` names them). One may give only `out`, what is seen of the craft outside, and keep the shared window |
 | `sfcabinsliving.js` | Grown ships: the coral craft and the Sekotan ship |
 | `sfcabinparts.js` | What they share: dashboards, seats, sticks, windows, panels |
 | `sfcockpitkit.js`, `sfcockpitlook.js` | The single parts, the materials and the light |
