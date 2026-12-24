@@ -1040,15 +1040,15 @@ offers those it has.
   buildings with a gentle bank round them, and what can't fit is left out.
 - **The ground under a building must look built on.** Everything put in the base goes in `land.footings`, and
   `sflandfloor.js` draws what it stands on:
-  - A generator, command center or barracks gets a floor of concrete slabs that follows its outline, with joints, wear,
-    tracks from its doors and a dark lip where it meets the soil. A gun or vehicle gets trodden ground.
-  - Every wall and wheel gets a soft dark line where it meets the ground, stronger in corners and under overhangs.
-    The buildings, walls and wrecks that come with the map get one too.
-  - On ground that is already concrete or street, there are no slabs, only the shade.
-  - The trodden ground is one of the map's own pictures, found by the names in `WORN` in `sflandbeyond.js`. Add a mod's
-    names there if it picks a wrong one. A picture with lane marks or a pattern in it can't be used: it turns into
-    dashes in all directions.
-  - `layStores()` in `sflandraid.js` puts the game's own sandbags and crates round guns and by the floors.
+  - A generator, command center or barracks stands on a raised floor of concrete slabs that follows its outline
+    (`sflandslab.js`). It is solid: buildings and crates stand on top of it, and craft and shots meet it
+    (`land.groundAt()`, `land.surfaceAt()`).
+  - The ground round it is darker and barer where feet and tracks go. It takes its color from the map's own ground there.
+  - Every wall and wheel gets a soft dark line where it meets the ground, stronger in corners and under overhangs. The
+    buildings, walls and wrecks that come with the map get one too.
+  - On ground that is already concrete there are no slabs, only the shade. A city has its own squares.
+  - `layStores()` in `sflandraid.js` puts the game's own sandbags and crates round guns and by the floors. A side they
+    don't suit names what it has instead in `parked` (`OWN` in `sflandbase.js`), as the Covenant has its Ghosts.
   - A model with a floor of its own also needs `sink`.
 - **Look at each building's foot from low over the ground**, with the sun from the side. With the sun behind you, every
   shadow falls behind its building and you can't judge how it stands.

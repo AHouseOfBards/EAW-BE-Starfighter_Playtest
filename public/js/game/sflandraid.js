@@ -16,7 +16,8 @@ import { gunStep } from './sflandguns.js';
 import { landSolidOf } from './collmesh.js';
 import { landMapFor, landModelOf, layLand } from './sfland.js';
 import { isThing, standThings } from './sflandthings.js';
-import { floorUnder, footOf, wholeOf } from './sflandseat.js';
+import { footBox, footOf, wholeOf } from './sflandseat.js';
+import { decksOf, slabUnder } from './sflandslab.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const live = u => !!u && !u.dead;
@@ -46,7 +47,7 @@ export const RAID = {
     // Awakening of the Rebellion
     1397421866: { any: 55, REBELLION: { EMPIRE: 68, BLACK_SUN: 58 }, EMPIRE: { REBELLION: 68, BLACK_SUN: 74 }, BLACK_SUN: { REBELLION: 33, EMPIRE: 37 } },
     // Humanity's Retaliation
-    1886416517: { UNSC: { COVENANT: 56 }, COVENANT: { UNSC: 56 } }
+    1886416517: { UNSC: { COVENANT: 46 }, COVENANT: { UNSC: 62 } }
   },
   // How tough the buildings are for some sides, by game, attacker and defender, as the tickets are, or `any` of either:
   // this many times the hull, and as many strikes to destroy
@@ -56,7 +57,7 @@ export const RAID = {
     2712013423: { MANDALORIANS: { REBELLION: 1.25, EMPIRE: 1.1 } },
     1770851727: { REBELLION: { EMPIRE: 0.65, ZANN: 1.1 }, EMPIRE: { ZANN: 1.3 }, ZANN: { EMPIRE: 0.55 } },
     1397421866: { any: 0.75, EMPIRE: { BLACK_SUN: 0.65 }, BLACK_SUN: { any: 1.1 } },
-    1886416517: { UNSC: { COVENANT: 0.6 }, COVENANT: { UNSC: 0.85 } }
+    1886416517: { UNSC: { COVENANT: 0.78 }, COVENANT: { UNSC: 0.8 } }
   },
   // and what a phase missed on its clock costs of them
   miss: 15,
@@ -209,14 +210,16 @@ export async function layRaid(map, setup, maps = undefined) {
   const defender = o.attackerTeam === 1 ? 0 : 1,
     faction = setup.teamFactions?.[defender] || '';
   return layLand(map, o.landMap, loadMap, src => startEnvironment(src, { net: true, seed: o.landSeed }), async land => {
-    await preloadModels([...baseModels([faction], land.source), ...storesOf().flat().map(t => landModelOf(t, land.source)), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source))]);
+    await preloadModels([...baseModels([faction], land.source), ...storesOf(faction).flat().map(t => landModelOf(t, land.source)), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source))]);
     planBase(land, faction, defender === 0 ? -1 : 1, o.landSeed);
     standThings(land, getModelData);
   });
 }
 
 // What a base has lying about, of the props this game has: walls of sandbags, and crates and barrels.
-function storesOf() {
+function storesOf(faction) {
+  const parked = ownBase(faction)?.parked;
+  if (parked) return [[], parked.map(n => db.type(n)).filter(Boolean)];
   const like = (re, most) =>
     [...db.types.values()]
       .filter(t => isThing(t) && re.test(t.name))
@@ -226,28 +229,32 @@ function storesOf() {
 }
 // Lays them out, by `rnd`: sandbags or crates round each gun, crates at the corners of the floors. land.stores: what to
 // stand (sflandthings.js), and `from` where a cable to it comes from.
-function layStores(land, rnd) {
+function layStores(land, rnd, faction) {
   const sized = (list, lo, hi) =>
       list.flatMap(type => {
         const box = landSolidOf(getModelData(landModelOf(type, land.source)))?.box,
           k = type.num('Scale_Factor', 1),
           size = box && [0, 1, 2].map(i => (box[i + 3] - box[i]) * k),
           wide = size && Math.max(size[0], size[1]);
-        return size && wide >= lo && wide <= hi && size[2] < 22 ? [{ type, wide, across: size[0] < size[1] }] : [];
+        return size && wide >= lo && wide <= hi && (parked || size[2] < 22) ? [{ type, wide, across: size[0] < size[1] }] : [];
       }),
-    [bags, crates] = storesOf(),
+    [bags, crates] = storesOf(faction),
+    parked = !!ownBase(faction)?.parked,
     walls = sized(bags, 14, 60),
-    boxes = sized(crates, 4, 26),
+    boxes = sized(crates, 4, parked ? 80 : 26),
+    room = parked ? 30 : 4,
     any = list => list[Math.floor(rnd() * list.length)],
     out = [],
     // (a heap, or with `along` a row that way)
     heap = (x, y, n, from = null, along = null) => {
       let a = along ?? rnd() * 6.28;
+      const turn = parked ? rnd() * 360 : 0;
+      if (parked) along = a;
       for (let i = 0, d = 0; i < n && boxes.length; i++) {
         const b = any(boxes);
-        out.push({ type: b.type, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, turn: rnd() * 360, from: i ? null : from });
+        out.push({ type: b.type, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, turn: parked ? turn : rnd() * 360, from: i || parked ? null : from, drop: parked ? 5 : 0 });
         a += along === null ? 1.7 + rnd() : Math.PI;
-        d = along === null || i < 2 ? b.wide * 0.75 + 7 : d + 14;
+        d = parked ? b.wide * 1.3 * Math.ceil((i + 1) / 2) : along === null || i < 2 ? b.wide * 0.75 + 7 : d + 14;
       }
     };
   for (const f of land.footings) {
@@ -260,11 +267,11 @@ function layStores(land, rnd) {
         [1, -1],
         [-1, -1]
       ]) {
-        if (rnd() < 0.3) continue;
+        if (rnd() < (parked ? 0.65 : 0.3)) continue;
         const side = rnd() < 0.5,
-          du = u * (side ? f.hu + 4 : f.hu * (0.45 + 0.35 * rnd())),
-          dv = v * (side ? f.hv * (0.45 + 0.35 * rnd()) : f.hv + 4);
-        heap(f.x + f.c * du - f.s * dv, f.y + f.s * du + f.c * dv, 2 + Math.floor(rnd() * 3), null, Math.atan2(f.s, f.c) + (side ? Math.PI / 2 : 0));
+          du = u * (side ? f.hu + room : f.hu * (0.45 + 0.35 * rnd())),
+          dv = v * (side ? f.hv * (0.45 + 0.35 * rnd()) : f.hv + room);
+        heap(f.x + f.c * du - f.s * dv, f.y + f.s * du + f.c * dv, 2 + Math.floor(rnd() * (parked ? 1.5 : 3)), null, Math.atan2(f.s, f.c) + (side ? Math.PI / 2 : 0));
       }
       continue;
     }
@@ -283,8 +290,8 @@ function layStores(land, rnd) {
       const [x, y] = way(start - 0.75, round + 14);
       heap(x, y, 3, [f.x, f.y]);
     } else {
-      heap(...way(start, round + 18), 3, f.stage === 1 ? [f.x, f.y] : null);
-      heap(...way(start + 2.4 + rnd()), 2);
+      if (!parked || rnd() < 0.5) heap(...way(start, round + 18), parked ? 2 : 3, f.stage === 1 ? [f.x, f.y] : null);
+      if (!parked) heap(...way(start + 2.4 + rnd()), 2);
     }
   }
   // (none in a building or a gun, its own or the next)
@@ -358,18 +365,24 @@ export function planBase(land, faction, side, seed) {
       k = type?.num('Scale_Factor', 1),
       c = Math.cos(face) * k,
       s = Math.sin(face) * k;
-    if (!shape) return;
+    if (!shape || land.city) return;
     const m = [-s, c, 0, 0, -c, -s, 0, 0, 0, 0, k, 0, x, y, 0, 1],
-      foot = floorUnder(land, shape, m, 'worn', kind === 'floor' ? 62 : 24);
-    if (foot) land.footings.push({ ...foot, shape, m, kind, stage, sunk: stage ? sunk(faction, stage) : 0 });
+      foot = footBox(shape, m);
+    if (!foot) return;
+    const o = { ...foot, shape, m, kind, stage, sunk: stage ? sunk(faction, stage) : 0 };
+    // (none on a street, or on concrete the map has already)
+    if (kind === 'floor' && !land.beyond?.made(land.grid.cellAt(x, y))) o.slab = slabUnder(o);
+    land.footings.push(o);
   };
   for (const stage of [1, 2, 3]) for (const p of sites[stage]) under(types[stage], p.x, p.y, stage === 1 ? 'worn' : 'floor', stage);
   for (const b of land.base) under(b.type, b.x, b.y, /vehicle/i.test(b.type.tag) ? 'worn' : 'floor');
-  layStores(land, rnd);
+  land.deckAt = decksOf(land.footings);
+  for (const b of land.base) b.z = land.groundAt(b.x, b.y);
+  layStores(land, rnd, faction);
   // (each building to destroy, on every page: its place, its state (`alt`, one of its models: 0 new, 3 a wreck) and
   // whether it is gone: tendBase)
   land.standing = [1, 2, 3].flatMap(stage =>
-    types[stage] ? sites[stage].map(p => ({ stage, faction, type: types[stage], land: db.type(baseOf(faction)[stage - 1]), x: p.x, y: p.y, z: land.heightAt(p.x, p.y) - sunk(faction, stage), heading: face, unit: null, alt: 0, gone: false, missed: 0 })) : []
+    types[stage] ? sites[stage].map(p => ({ stage, faction, type: types[stage], land: db.type(baseOf(faction)[stage - 1]), x: p.x, y: p.y, z: land.groundAt(p.x, p.y) - sunk(faction, stage), heading: face, unit: null, alt: 0, gone: false, missed: 0 })) : []
   );
 }
 
@@ -507,7 +520,7 @@ export const landRaidMethods = {
       for (const p of sites[stage]) {
         const u = B[stage] && this.world.spawn(B[stage], st.owner, p.x, p.y, face);
         if (!u || u.isSquad) continue;
-        u.z = land.heightAt(p.x, p.y) - sunk(st.team.factionName, stage);
+        u.z = land.groundAt(p.x, p.y) - sunk(st.team.factionName, stage);
         u.noGarrison = true;
         u.sfRole = 'ground';
         u.sfGround = stage;

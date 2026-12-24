@@ -347,12 +347,14 @@ export function makeLand(map, opts = {}) {
   };
   // The surface craft and shots meet: the ground, or the water over it.
   const wet = t.water?.mode ? (t.water.level - base) * KZ : -Infinity,
-    surfaceAt = (x, y) => Math.max(heightAt(x, y), wet);
+    bareAt = (x, y) => Math.max(heightAt(x, y), wet),
+    // (and the floors of a raid's base: land.deckAt, sflandslab.js)
+    surfaceAt = (x, y) => Math.max(heightAt(x, y) + land.deckAt(x, y), wet);
   // Which way the surface faces at (x, y).
   const normalAt = (x, y, o) => {
     const s = C * 0.5,
-      gx = (surfaceAt(x + s, y) - surfaceAt(x - s, y)) / (2 * s),
-      gy = (surfaceAt(x, y + s) - surfaceAt(x, y - s)) / (2 * s),
+      gx = (bareAt(x + s, y) - bareAt(x - s, y)) / (2 * s),
+      gy = (bareAt(x, y + s) - bareAt(x, y - s)) / (2 * s),
       l = Math.hypot(gx, gy, 1);
     o.x = -gx / l;
     o.y = -gy / l;
@@ -378,7 +380,7 @@ export function makeLand(map, opts = {}) {
       }
     return o;
   };
-  const land = {};
+  const land = { deckAt: () => 0 };
   let top = null,
     ground = null;
   let covered = null;
@@ -439,33 +441,6 @@ export function makeLand(map, opts = {}) {
     }
     flats.push({ x, y, r, z });
     if (kept) pads.push({ x, y, r });
-  };
-  // Lays a floor under something built: `kind` of ground ('floor' or 'worn': sflandbeyond.js) out to about `out` past its
-  // foot, a box `hu` and `hv` half as long and wide which stands at (x, y) and looks towards `heading`; its edge is ragged.
-  const laid = new Map(),
-    LAID = 400;
-  const floor = (x, y, heading, hu, hv, kind, out = 48) => {
-    if (city) return;
-    const p = { x, y, c: Math.cos(heading), s: Math.sin(heading), hu, hv, out, cell: beyond.floors[kind] },
-      r = Math.hypot(hu, hv) + out * 1.8;
-    for (let i = Math.floor((x - r) / LAID); i <= Math.floor((x + r) / LAID); i++)
-      for (let j = Math.floor((y - r) / LAID); j <= Math.floor((y + r) / LAID); j++) {
-        const key = i * 65536 + j;
-        if (!laid.has(key)) laid.set(key, []);
-        laid.get(key).push(p);
-      }
-  };
-  // (what is concrete or a street already is a floor)
-  const paintAt = (x, y) => {
-    const own = cellAt(x, y);
-    if (beyond?.made(own)) return own;
-    for (const p of laid.get(Math.floor(x / LAID) * 65536 + Math.floor(y / LAID)) || []) {
-      const dx = x - p.x,
-        dy = y - p.y,
-        d = Math.hypot(Math.max(0, Math.abs(dx * p.c + dy * p.s) - p.hu), Math.max(0, Math.abs(dy * p.c - dx * p.s) - p.hv));
-      if (d <= p.out * (1.05 + 0.5 * noise(x / 95 + 13, y / 95) + 0.4 * noise(x / 41, y / 41 + 6))) return p.cell;
-    }
-    return own;
   };
   const pooled = (T, x, y) => {
     const gx = clamp((x + outX) / FC, 0, fnx - 1.001),
@@ -639,8 +614,9 @@ export function makeLand(map, opts = {}) {
     domeHit,
     level,
     levelled,
-    floor,
-    // whether a floor was laid there, where nothing grows
+    // what things stand on: the ground, or a floor on it
+    groundAt: (x, y) => heightAt(x, y) + land.deckAt(x, y),
+    // whether there is a floor, or a building's own yard: nothing grows there
     paved: (x, y) =>
       (land.footings || []).some(o => {
         const dx = x - o.x,
@@ -655,7 +631,7 @@ export function makeLand(map, opts = {}) {
     beyond,
     isBeyond,
     objects: map.objects,
-    grid: { axisX: X.axis, axisY: Y.axis, nx, ny, h, shore, cellAt: city ? cellAt : paintAt }
+    grid: { axisX: X.axis, axisY: Y.axis, nx, ny, h, shore, cellAt }
   });
   return land;
 }

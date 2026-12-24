@@ -72,23 +72,23 @@ export function wholeOf(shape) {
 // How `shape`, placed by matrix `m` (column by column), meets `land`: the most any of its foot is over the ground
 // (`gap`), and the most the ground is over any of it (`sunk`).
 export function fitOf(land, shape, m) {
-  const { at } = footOf(shape);
+  const { at } = footOf(shape),
+    under = land.groundAt || land.heightAt;
   let gap = -Infinity,
     sunk = -Infinity;
   for (let i = 0; i < at.length; i += 3) {
     const x = at[i],
       y = at[i + 1],
       z = at[i + 2],
-      d = m[2] * x + m[6] * y + m[10] * z + m[14] - land.heightAt(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13]);
+      d = m[2] * x + m[6] * y + m[10] * z + m[14] - under(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13]);
     if (d > gap) gap = d;
     if (-d > sunk) sunk = -d;
   }
   return { gap, sunk };
 }
 
-// Lays a floor (sfland.js) of `kind` under `shape` placed by `m`, out to `out` past its foot: its foot's middle, the way it
-// lies (`c`, `s`) and half its length and width, or null.
-export function floorUnder(land, shape, m, kind, out) {
+// The foot of `shape` placed by `m`: its middle, the way it lies (`c`, `s`) and half its length and width, or null.
+export function footBox(shape, m) {
   const { box } = footOf(shape);
   if (!box) return null;
   const [[x0, x1], [y0, y1]] = box,
@@ -96,7 +96,6 @@ export function floorUnder(land, shape, m, kind, out) {
     x = (x0 + x1) / 2,
     y = (y0 + y1) / 2;
   const at = [m[0] * x + m[4] * y + m[12], m[1] * x + m[5] * y + m[13], Math.atan2(m[1], m[0]), ((x1 - x0) / 2) * k, ((y1 - y0) / 2) * Math.hypot(m[4], m[5])];
-  land.floor(...at, kind, out);
   return { x: at[0], y: at[1], c: m[0] / k, s: m[1] / k, hu: at[3], hv: at[4] };
 }
 

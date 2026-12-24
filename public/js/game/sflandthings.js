@@ -5,7 +5,7 @@
 import { meshHitNormal, landSolidOf } from './collmesh.js';
 import { SRC_CELL, landModelOf, noise } from './sfland.js';
 import { sowBeyond } from './sflandbeyond.js';
-import { fitOf, floorUnder, footOf, lean, lieOf } from './sflandseat.js';
+import { fitOf, footOf, lean, lieOf } from './sflandseat.js';
 import { isLine, isTower, isWild, onWalls, towersOf } from './sflandcity.js';
 
 const DEG = Math.PI / 180;
@@ -199,7 +199,7 @@ function placesOf(land, modelOf) {
   }
   // (the raid's base: sflandraid.js)
   for (const b of land.base || []) out.push({ type: b.type, name: b.type.name, x: b.x, y: b.y, z: b.z, rot: [0, 0, b.heading / DEG], scale: b.type.num('Scale_Factor', 1) });
-  for (const o of land.stores || []) out.push({ type: o.type, name: o.type.name, x: o.x, y: o.y, z: land.heightAt(o.x, o.y), rot: [0, 0, o.turn], scale: o.type.num('Scale_Factor', 1), long: 1, lift: 0, own: true, loose: true });
+  for (const o of land.stores || []) out.push({ type: o.type, name: o.type.name, x: o.x, y: o.y, z: land.groundAt(o.x, o.y), rot: [0, 0, o.turn], scale: o.type.num('Scale_Factor', 1), long: 1, lift: 0, drop: o.drop, own: true, loose: true });
   // (nothing grows through a floor)
   return out.filter(o => !PLANT.test(o.name) || !land.paved(o.x, o.y));
 }
@@ -331,6 +331,8 @@ export function standThings(land, modelOf) {
     shape ||= landSolidOf(data);
     axisOf(o, shape);
     if (o.loose && !o.far && !seat(land, o, shape)) return;
+    // (what hovers has its glow lowest, which may go into the ground)
+    if (o.drop) o.z -= o.drop;
     const { m, inv } = placed(o);
     if (o.far) {
       skyline.push({ type: o.type, file, x: o.x, y: o.y, scale: o.scale, m });
@@ -390,12 +392,11 @@ export function standThings(land, modelOf) {
       f = shape && footOf(shape);
     if (!f?.at.length || f.tall * o.scale < 14 || f.wide * o.scale < 14 || f.wide * o.scale > 330) return [];
     if (land.water !== null && land.heightAt(o.x, o.y) < land.water) return [];
-    floorUnder(land, shape, placed(o).m, 'worn', 28);
     return [{ x: o.x, y: o.y, r: f.wide * o.scale * 0.85 }];
   });
   if (built.length) all = all.filter(o => o.own || o.far || !SOFT.test(o.name) || !built.some(b => Math.hypot(b.x - o.x, b.y - o.y) < b.r));
   for (const o of all) {
-    if (o.loose && o.own && !o.grows) o.z = land.heightAt(o.x, o.y) + o.lift;
+    if (o.loose && o.own && !o.grows) o.z = land.groundAt(o.x, o.y) + o.lift;
     put(o);
   }
 

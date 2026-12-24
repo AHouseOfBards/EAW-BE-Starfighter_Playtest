@@ -42,7 +42,8 @@ const REBELS = [
 // (sflandfight.js), each with its shot, where its companies have the base game's too. `falls`: its buildings have no wrecks
 // of their own, so a destroyed one lies broken and burnt where it stood (sflandraid.js tendBase, sflanddress.js). `sink`:
 // how deep a stage's stand in the ground, where they bring a floor of their own that would end in a hard edge. `shield`: its colour,
-// where not its shield generator's. `skins`: pictures its vehicles wear instead of their own in a raid (sflandskin.js).
+// where not its shield generator's. `parked`: what stands
+// in rows about the base instead of sandbags and crates. `skins`: pictures its vehicles wear instead of their own in a raid (sflandskin.js).
 const OWN = {
   // Humanity's Retaliation. The UNSC's guns are its anti-aircraft Scorpions with four autocannons, its command center the
   // air command with the control tower. Its own shield generator is still the Rebels', white and red: this is the game's
@@ -74,8 +75,11 @@ const OWN = {
       SF_COVN_Scarab: ['AT_AA_Walker', { Scale_Factor: 6 }],
       SF_COVN_Hall: ['COVN_ADVANCED_HALL', { Scale_Factor: 1.7 }],
       SF_COVN_Foundry: ['COVN_LIGHT_VEHICLE_FOUNDRY', { Scale_Factor: 1.4 }],
-      SF_COVN_Works: ['COVN_HEAVY_VEHICLE_FOUNDRY', { Scale_Factor: 1.2 }]
+      SF_COVN_Works: ['COVN_HEAVY_VEHICLE_FOUNDRY', { Scale_Factor: 1.2 }],
+      SF_COVN_Ghost: ['Prop_Crate01', { Land_Model_Name: 'COVN_GHOST.ALO', Scale_Factor: 2 }]
     },
+    // (the mod has no crates or barrels of the Covenant's)
+    parked: ['SF_COVN_Ghost'],
     wide: { 2: 0 },
     shield: [0.66, 0.36, 1],
     gun: { SFXEvent_Fire: 'Unit_COVN_AA_TYRANT_38' },

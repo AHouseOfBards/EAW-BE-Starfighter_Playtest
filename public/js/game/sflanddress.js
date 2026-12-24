@@ -36,14 +36,14 @@ function onLand(land) {
   const n = { x: 0, y: 0, z: 1 };
   return function (i, x, y, w, h, angle) {
     land.normalAt(x, y, n);
-    const z = land.heightAt(x, y);
+    const z = land.groundAt(x, y);
     // (it is flat, the ground is not: laid over the highest of what it covers, and smaller where that would show)
     let k = 1,
       up = 0;
     for (; ; k *= 0.7) {
       up = 0;
       const r = (Math.max(w, h) * k) / 4;
-      for (let gx = -2; gx < 3; gx++) for (let gy = -2; gy < 3; gy++) up = Math.max(up, land.heightAt(x + gx * r, y + gy * r) - z + (n.x * gx * r + n.y * gy * r) / n.z);
+      for (let gx = -2; gx < 3; gx++) for (let gy = -2; gy < 3; gy++) up = Math.max(up, land.groundAt(x + gx * r, y + gy * r) - z + (n.x * gx * r + n.y * gy * r) / n.z);
       if (up < 2.2 || k < 0.3) break;
     }
     this.up.set(n.x, n.y, n.z);
@@ -322,7 +322,7 @@ export class LandDress {
       for (const c of this.life.list) {
         const on = near2(c, NEAR.move);
         c.holder.visible = on;
-        if (on) c.holder.position.z = this.land.heightAt(c.x, c.y) + c.lift;
+        if (on) c.holder.position.z = this.land.groundAt(c.x, c.y) + c.lift;
       }
     }
     if (now > (this.look || 0)) {

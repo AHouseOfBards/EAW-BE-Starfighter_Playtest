@@ -90,7 +90,7 @@ for (const file of MAPS)
     }
     // sandbags and crates stand round what is built, not in it
     const stores = new Set(land.stores.map(o => o.x + ' ' + o.y));
-    assert.ok(stores.size > 8, `${where}: stores about the base`);
+    assert.ok(stores.size > 3, `${where}: stores about the base`);
     for (const o of land.stores) for (const f of land.footings) assert.ok(Math.abs((o.x - f.x) * f.c + (o.y - f.y) * f.s) > f.hu || Math.abs((o.y - f.y) * f.c - (o.x - f.x) * f.s) > f.hv, `${where}: ${o.type.name} stands in what is built`);
     const parts = new Set(land.base.map(b => b.x + ' ' + b.y));
     for (const t of land.things.list) {
