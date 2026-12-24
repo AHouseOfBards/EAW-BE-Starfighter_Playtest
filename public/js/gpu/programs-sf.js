@@ -606,13 +606,13 @@ struct VIn { @location(0) position: vec3f, @location(1) place: vec4f, @location(
 struct VOut { @builtin(position) pos: vec4f, @location(0) vQ: vec3f, @location(1) vS: vec3f, @location(2) vT: vec3f, @location(3) vO: vec2f }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
-  let d = i.place.xyz; let down = -(D.up.xyz - d * dot(D.up.xyz, d));
+  let far = max(length(i.place.xyz), 1e-5); let d = i.place.xyz / far; let down = -(D.up.xyz - d * dot(D.up.xyz, d));
   let r = max(i.place.w, 1e-5); let n = length(i.trail.xyz) / r;
   var ax = -i.trail.xyz / r + down * 0.4 + vec3f(0.0, -0.001, 0.0); ax = normalize(ax - d * dot(ax, d));
   let s = cross(d, ax);
   let e = 1.0 + min(1.1, n * 0.1); let y = mix(-1.25 * e - n, 1.25 * e, i.position.y); let x = i.position.x * 1.25;
   o.vQ = vec3f(x, y, n); o.vS = s; o.vT = ax; o.vO = vec2f(i.trail.w, smoothstep(0.9, 0.985, -d.z));
-  o.pos = select(vec4f(2.0, 2.0, 2.0, 1.0), glDepth(P.proj * D.modelView * vec4f((d + (s * x + ax * y) * r) * 1.33, 1.0)), i.place.w > 0.0);
+  o.pos = select(vec4f(2.0, 2.0, 2.0, 1.0), glDepth(P.proj * D.modelView * vec4f((d + (s * x + ax * y) * r) * far, 1.0)), i.place.w > 0.0);
   return o;
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {

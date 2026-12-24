@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { lighting } from '../model.js';
 import { gfx } from '../gfx.js';
 import { CELL } from './sffxcells.js';
-import { GlassDrops } from './sfglassdrops.js';
+import { GlassDrops, INSIDE, onPane, paneMap } from './sfglassdrops.js';
 import { landWind, weatherLevel, weatherNews, weatherTime } from './sfweather.js';
 
 // Each kind:
@@ -29,7 +29,8 @@ const LOOKS = {
 const SPRAY = { slow: 110, fast: 340, far: 420, most: 4, n: 18, thick: 0.34, own: Array.from({ length: 18 }, (_, i) => (i * 0.618034 + 0.31) % 1) };
 const KIND = { rain: 0, snow: 1, sand: 2 };
 
-// What each cockpit looks out through, where it is not a plain canopy (sfcockpitvariants.js COCKPITS):
+// What each cockpit looks out through, where it is not a plain canopy (sfcockpitvariants.js COCKPITS, or the cabin's own name
+// in sfcockpitcabins.js). Where its panes are comes from the cabin itself: nothing is on it but on them.
 //   from   where on it the air meets the glass and runs outward from (right, up, back): below the nose of a canopy, about
 //          the middle of a round window that faces ahead
 //   drops  how large the drops on it are
@@ -46,15 +47,19 @@ export const GLASS = {
   tie_defender: WINDOW,
   tie_phantom: WINDOW,
   tie_advanced: WINDOW,
-  slave1: WINDOW,
-  rebel_falcon: WINDOW,
-  gen_gunboat: WINDOW,
+  rebel_falcon: { ...WINDOW, spread: 1.02 },
+  gen_gunboat: { ...WINDOW, spread: 0.95 },
   gen_droid: LENS,
+  vong_skipper: { ...WINDOW, drops: 1 },
+  vong_chamber: { ...WINDOW, drops: 1, spread: 0.6 },
+  sekotan: { ...WINDOW, drops: 1, spread: 0.6 },
+  a9: CANOPY, // (flown from the TIE Interceptor's cockpit, under a canopy of its own)
   halo_banshee: SCREEN,
   halo_seraph: SCREEN,
   halo_cov_heavy: SCREEN
 };
-export const glassOf = variant => GLASS[variant] || CANOPY;
+// A craft with a cabin of its own (sfcockpitcabins.js) goes by that, and any other by the cockpit it is flown from.
+export const glassOf = (cabin, cockpit) => GLASS[cabin] || GLASS[cockpit] || CANOPY;
 
 // How what falls goes over the ground (units a second; up is up) with the wind blowing toward `wind` (radians): the same
 // all battle.
@@ -219,20 +224,21 @@ const GLASS_FRAG = `
   }`;
 
 // One drop, flake or grain of what is on the glass (sfglassdrops.js). `place` is where it is from the eye and its half
-// width there; `trail` the way it leaves behind it and a number of its own. look: the kind, and how plain they are.
+// width there (over how far off it is: 0 is none); `trail` the way it leaves behind it and a number of its own. look: the kind, and how plain they are.
 const DROP_VERT = `
   attribute vec4 place; attribute vec4 trail;
   uniform vec4 look; uniform vec4 up;
   varying vec3 vQ; varying vec3 vS; varying vec3 vT; varying vec2 vO;
   void main() {
-    vec3 d = place.xyz, down = -(up.xyz - d * dot(up.xyz, d));
+    float far = max(length(place.xyz), 1e-5);
+    vec3 d = place.xyz / far, down = -(up.xyz - d * dot(up.xyz, d));
     float r = max(place.w, 1e-5), l = length(trail.xyz), n = l / r;
     // (its axis: the way it runs, or down where it sits)
     vec3 ax = -trail.xyz / r + down * 0.4 + vec3(0.0, -0.001, 0.0); ax = normalize(ax - d * dot(ax, d));
     vec3 s = cross(d, ax);
     float e = 1.0 + min(1.1, n * 0.1), y = mix(-1.25 * e - n, 1.25 * e, position.y), x = position.x * 1.25;
     vQ = vec3(x, y, n); vS = s; vT = ax; vO = vec2(trail.w, smoothstep(0.9, 0.985, -d.z));
-    gl_Position = place.w > 0.0 ? projectionMatrix * modelViewMatrix * vec4((d + (s * x + ax * y) * r) * 1.33, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+    gl_Position = place.w > 0.0 ? projectionMatrix * modelViewMatrix * vec4((d + (s * x + ax * y) * r) * far, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
   }`;
 const DROP_FRAG = `
   uniform vec4 look; uniform vec4 up; uniform vec3 above; uniform vec3 below;
@@ -424,7 +430,7 @@ export class LandWeather {
         name: 'sfGlass',
         vertexShader: GLASS_VERT,
         fragmentShader: GLASS_FRAG,
-        side: THREE.BackSide,
+        side: THREE.DoubleSide,
         ...over,
         uniforms: {
           look: { value: new THREE.Vector4(0, KIND[this.kind], 1, 0) },
@@ -443,7 +449,7 @@ export class LandWeather {
       many = a => new THREE.InstancedBufferAttribute(a, 4).setUsage(THREE.DynamicDrawUsage);
     on.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3));
     on.setIndex([0, 1, 2, 0, 2, 3]);
-    on.setAttribute('place', many(this.drops.place));
+    on.setAttribute('place', many(new Float32Array(this.drops.place.length)));
     on.setAttribute('trail', many(this.drops.trail));
     on.instanceCount = this.drops.n;
     const G = this.glass.material.uniforms;
@@ -563,7 +569,8 @@ export class LandWeather {
       pit.interior.updateMatrixWorld(true);
     }
     const D = this.drops;
-    if (!pit.root.visible || chase.mode !== 'cockpit') {
+    if (pit.making) D.fresh = true;
+    if (pit.making || !pit.root.visible || chase.mode !== 'cockpit') {
       // (whoever looks out next finds it as wet as it should be)
       this.unseen += dt;
       if (this.unseen > 1.5) D.fresh = true;
@@ -571,7 +578,8 @@ export class LandWeather {
     }
     if (D.fresh) D.r.fill(0);
     this.unseen = 0;
-    const suit = glassOf(pit.builtVariant),
+    if (this.cabin !== pit.cabin) this.onPanes(pit);
+    const suit = glassOf(pit.builtCabin, pit.builtVariant),
       U = G.material.uniforms,
       now = pit.root.quaternion,
       back = _q.copy(now).invert();
@@ -598,7 +606,21 @@ export class LandWeather {
     U.up.value.set(...up, this.flash);
     this.beads.visible = !suit.screen;
     const { place, trail } = this.beads.geometry.attributes;
+    onPane(D.place, this.panes, place.array);
     place.needsUpdate = trail.needsUpdate = true;
+  }
+
+  // The weather goes on the panes of the cockpit that is flown from, just inside them.
+  onPanes(pit) {
+    this.cabin = pit.cabin;
+    const pane = pit.cabin && pit.procedural.children.find(o => o.userData.glass)?.geometry;
+    this.panes = pane ? paneMap(pane.attributes.position.array, pane.index.array) : null;
+    if (!pane) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(pane.attributes.position.array, v => v * INSIDE), 3));
+    g.setIndex(new THREE.BufferAttribute(pane.index.array.slice(), 1));
+    this.glass.geometry.dispose();
+    this.glass.geometry = g;
   }
 
   // One plate as the pilot first has the craft: what the weather is, and what it does.

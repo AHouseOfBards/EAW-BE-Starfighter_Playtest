@@ -210,3 +210,90 @@ export class GlassDrops {
     }
   }
 }
+
+// Where a cockpit's panes are, by the way the pilot looks: how far off the nearest is, a degree a cell (0: none), across from
+// straight behind and up from straight down, as far as drops land. `at` and `index` are the panes' corners from the eye, and their triangles.
+const ACROSS = 360,
+  UP = 180,
+  DEG = Math.PI / 180,
+  SIDE = 75; // (nothing lands farther than this from ahead)
+const SIN = Float64Array.from({ length: ACROSS }, (_, i) => Math.sin((i - 179.5) * DEG)),
+  COS = Float64Array.from({ length: ACROSS }, (_, i) => Math.cos((i - 179.5) * DEG));
+export const INSIDE = 0.995; // (what is on a pane is this much nearer than it is)
+export function paneMap(at, index) {
+  const map = new Float32Array(ACROSS * UP),
+    P = [0, 1, 2].map(() => new Float64Array(3));
+  for (let t = 0; t < index.length; t += 3) {
+    let left = 1e9,
+      right = -1e9,
+      low = 1e9,
+      high = -1e9;
+    for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) P[j][k] = at[index[t + j] * 3 + k];
+    const [A, B, C] = P;
+    // (its edges bow, by the way they are seen: looked at in several places)
+    for (let j = 0; j < 3; j++)
+      for (let k = 0; k < 8; k++) {
+        const p = P[j],
+          q = P[(j + 1) % 3],
+          x = p[0] + ((q[0] - p[0]) * k) / 8,
+          y = p[1] + ((q[1] - p[1]) * k) / 8,
+          z = p[2] + ((q[2] - p[2]) * k) / 8,
+          a = Math.atan2(x, -z) / DEG,
+          b = Math.atan2(y, Math.hypot(x, z)) / DEG;
+        left = Math.min(left, a);
+        right = Math.max(right, a);
+        low = Math.min(low, b);
+        high = Math.max(high, b);
+      }
+    // (one over the head or behind goes all the way round)
+    const round = right - left > 180 || high > 70 || low < -70;
+    if (round) (left = -180), (right = 180);
+    if (high > 70) high = 90;
+    if (low < -70) low = -90;
+    const bx = B[0] - A[0],
+      by = B[1] - A[1],
+      bz = B[2] - A[2],
+      cx = C[0] - A[0],
+      cy = C[1] - A[1],
+      cz = C[2] - A[2];
+    for (let v = Math.max(90 - SIDE, Math.floor(low + 89)); v < Math.min(90 + SIDE, high + 92); v++)
+      for (let u = Math.max(180 - SIDE, Math.floor(left + 179)); u < Math.min(180 + SIDE, right + 182); u++) {
+        const x = SIN[u] * COS[v + 90],
+          y = SIN[v + 90],
+          z = -COS[u] * COS[v + 90],
+          hx = y * cz - z * cy,
+          hy = z * cx - x * cz,
+          hz = x * cy - y * cx,
+          det = bx * hx + by * hy + bz * hz;
+        if (Math.abs(det) < 1e-9) continue;
+        const s = -(A[0] * hx + A[1] * hy + A[2] * hz) / det,
+          qx = A[2] * by - A[1] * bz,
+          qy = A[0] * bz - A[2] * bx,
+          qz = A[1] * bx - A[0] * by,
+          w = (x * qx + y * qy + z * qz) / det,
+          far = (cx * qx + cy * qy + cz * qz) / det,
+          i = v * ACROSS + u;
+        if (s >= 0 && w >= 0 && s + w <= 1 && far > 0.02 && (!map[i] || far < map[i])) map[i] = far;
+      }
+  }
+  return map;
+}
+// The drops `place` (each a way from the eye and a size) as they lie on the panes of `map`, into `out`: none where there is
+// no pane. With no map they lie an arm's length off, all round.
+export function onPane(place, map, out) {
+  for (let p = 0; p < place.length; p += 4) {
+    const x = place[p],
+      y = place[p + 1],
+      z = place[p + 2];
+    let far = 1.33;
+    if (map && place[p + 3]) {
+      const u = Math.min(ACROSS - 1, Math.floor(Math.atan2(x, -z) / DEG + 180)),
+        v = Math.min(UP - 1, Math.floor(Math.asin(y < -1 ? -1 : y > 1 ? 1 : y) / DEG + 90));
+      far = map[v * ACROSS + u] * INSIDE;
+    }
+    out[p] = x * far;
+    out[p + 1] = y * far;
+    out[p + 2] = z * far;
+    out[p + 3] = far ? place[p + 3] : 0;
+  }
+}

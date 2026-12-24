@@ -157,5 +157,29 @@ for (const kind of Object.keys(WEATHER)) {
   assert(cruise.v > slow.v && full.v > cruise.v * (kind === 'sand' ? 1.2 : 1.5) && boost.v > full.v * 1.5, `${kind}: ${[slow, cruise, full, boost].map(o => o.v.toFixed(3))}`);
   assert(boost.out > full.out && full.out > 0.5 * full.v, `${kind}: blown outward ${full.out.toFixed(3)} of ${full.v.toFixed(3)}`);
 }
+// What is on the glass lies on the cockpit's panes, just inside them, and there is nothing where there is no pane.
+{
+  const { INSIDE, onPane, paneMap } = await import('../public/js/game/sfglassdrops.js');
+  const map = paneMap([-0.5, -0.2, -1, 0.5, -0.2, -1, 0.5, 0.6, -1, -0.5, 0.6, -1], [0, 1, 2, 0, 2, 3]),
+    way = (x, y) => [x, y, -1].map(v => v / Math.hypot(x, y, 1)),
+    seen = (m, ...at) => {
+      const out = new Float32Array(4);
+      onPane([...way(...at), 0.01], m, out);
+      return [...out];
+    };
+  for (const at of [[0, 0], [0.45, 0.5], [-0.45, -0.15], [0.3, -0.1]]) {
+    const [, , z, r] = seen(map, ...at);
+    assert(r > 0 && Math.abs(z + INSIDE) < 0.02, `on the pane at ${at}: ${z}`);
+  }
+  for (const at of [[0, -0.3], [0.6, 0], [-0.6, 0.3], [0, 0.75]]) assert.equal(seen(map, ...at)[3], 0, `nothing beside the pane at ${at}`);
+  assert(Math.abs(Math.hypot(...seen(null, 0, -0.9).slice(0, 3)) - 1.33) < 1e-3, 'with no panes known it lies all round');
+
+  // each cabin has the glass of its own name, and one without a line of its own that of the cockpit it is flown from
+  const { GLASS, glassOf } = await import('../public/js/game/sfweatherview.js');
+  const { CABINS } = await import('../public/js/game/sfcockpitcabins.js');
+  for (const id of Object.keys(GLASS)) assert(CABINS[id], `${id}: glass for a cockpit there is not`);
+  assert.equal(glassOf('tie_bomber', 'tie_bomber'), GLASS.tie_bomber);
+  assert.notEqual(glassOf('a9', 'tie_interceptor'), GLASS.tie_interceptor);
+}
 console.log(`sf weather: ok (${MOD || 'base'}: ${maps.length} land maps, ${JSON.stringify(seen)})`);
 process.exit(0);
