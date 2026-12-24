@@ -42,7 +42,7 @@ const REBELS = [
 // (sflandfight.js), each with its shot, where its companies have the base game's too. `falls`: its buildings have no wrecks
 // of their own, so a destroyed one lies broken and burnt where it stood (sflandraid.js tendBase, sflanddress.js). `sink`:
 // how deep a stage's stand in the ground, where they bring a floor of their own that would end in a hard edge. `shield`: its colour,
-// where not its shield generator's. `skins`: pictures its vehicles wear instead of their own in a raid (sflandskin.js).
+// where not its shield generator's. `grown`: its base is alive: it stands on the bare ground, with no slabs, crates or cables. `skins`: pictures its vehicles wear instead of their own in a raid (sflandskin.js).
 const OWN = {
   // Humanity's Retaliation. The UNSC's guns are its anti-aircraft Scorpions with four autocannons, its command center the
   // air command with the control tower. Its own shield generator is still the Rebels', white and red: this is the game's

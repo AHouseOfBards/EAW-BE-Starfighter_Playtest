@@ -350,7 +350,8 @@ export function planBase(land, faction, side, seed) {
   land.plan = { base: at, face, sites };
   // (none stands on bare grass or a clean slope: a floor of slabs under each building, sflandfloor.js, on worn ground)
   land.footings = [];
-  const under = (type, x, y, kind, stage = 0) => {
+  const grown = !!ownBase(faction)?.grown, // (a living side lays no slabs, and has no crates or cables)
+    under = (type, x, y, kind, stage = 0) => {
     const shape = type && landSolidOf(getModelData(type.str('Space_Model_Name') || landModelOf(type, land.source))),
       k = type?.num('Scale_Factor', 1),
       c = Math.cos(face) * k,
@@ -358,11 +359,13 @@ export function planBase(land, faction, side, seed) {
     if (!shape) return;
     const m = [-s, c, 0, 0, -c, -s, 0, 0, 0, 0, k, 0, x, y, 0, 1],
       foot = floorUnder(land, shape, m, 'worn', kind === 'floor' ? 62 : 24);
+    if (grown) kind = 'worn';
     if (foot) land.footings.push({ ...foot, shape, m, kind, stage, sunk: stage ? sunk(faction, stage) : 0 });
   };
   for (const stage of [1, 2, 3]) for (const p of sites[stage]) under(types[stage], p.x, p.y, stage === 1 ? 'worn' : 'floor', stage);
   for (const b of land.base) under(b.type, b.x, b.y, /vehicle/i.test(b.type.tag) ? 'worn' : 'floor');
-  layStores(land, rnd);
+  if (grown) land.stores = [];
+  else layStores(land, rnd);
   // (each building to destroy, on every page: its place, its state (`alt`, one of its models: 0 new, 3 a wreck) and
   // whether it is gone: tendBase)
   land.standing = [1, 2, 3].flatMap(stage =>

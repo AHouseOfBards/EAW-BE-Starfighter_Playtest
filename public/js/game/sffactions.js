@@ -710,17 +710,17 @@ export const SF_FACTIONS = {
           { key: 'TIE_Interceptor_Squadron_GALACTIC_EMPIRE', kind: 'interceptor', name: 'TIE Interceptor', role: 'Interceptor', desc: 'High speed and rapid quad blasters on a light hull.', bp: 0 },
           { key: 'Alpha_Star_Wing_Squadron_GALACTIC_EMPIRE', kind: 'multirole', name: 'Star Wing', role: 'Fighter', desc: 'Shielded assault gunboat with 6 concussion missiles.', bp: 0 },
           { key: 'TIE_Bomber_Squadron_GALACTIC_EMPIRE', kind: 'bomber', name: 'TIE Bomber', role: 'Bomber', desc: 'Shielded twin-pod bomber with 12 proton torpedoes and a turret.', bp: 0 },
-          { key: 'TIE_Defender_Squadron_GALACTIC_EMPIRE', kind: 'interceptor', name: 'TIE Defender', role: 'Interceptor', desc: 'Shielded TIE with quad blasters, 6 missiles and tight turns.', bp: ELITE_BP_COST, elite: true },
+          { key: 'TIE_Defender_Squadron_GALACTIC_EMPIRE', kind: 'interceptor', name: 'TIE Defender', role: 'Heavy Fighter', desc: 'Heavy shields, strong blasters and 10 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
           { key: 'Scimitar_Squadron_GALACTIC_EMPIRE', kind: 'bomber', name: 'Scimitar', role: 'Heavy Bomber', desc: 'Shielded assault bomber with heavy blasters and 18 torpedoes.', bp: ELITE_BP_COST, elite: true },
           { key: 'Turr_Phennir_181st_Interceptor_Squadron', kind: 'hero', name: '181st Fighter Group', role: 'Hero', desc: 'Turr Phennir and the 181st\'s TIE Interceptor aces.', bp: HERO_BP_COST, hero: true },
           { key: 'AOL_Shadow_Droid_Squadron', kind: 'hero', name: 'Shadow Droids', role: 'Hero', desc: 'Armored fighters flown by the preserved brains of fallen Imperial aces.', bp: HERO_BP_COST, hero: true }
         ],
         crafts: {
-          TIE_Fighter_Squadron_GALACTIC_EMPIRE: { arch: 'light' },
-          TIE_Interceptor_Squadron_GALACTIC_EMPIRE: { arch: 'interceptor' },
+          TIE_Fighter_Squadron_GALACTIC_EMPIRE: { arch: 'light', tweak: { sfHull: 80 } },
+          TIE_Interceptor_Squadron_GALACTIC_EMPIRE: { arch: 'interceptor', tweak: { sfHull: 62 } },
           Alpha_Star_Wing_Squadron_GALACTIC_EMPIRE: { arch: 'multirole', missiles: 6 },
           TIE_Bomber_Squadron_GALACTIC_EMPIRE: { arch: 'bomber' },
-          TIE_Defender_Squadron_GALACTIC_EMPIRE: { arch: 'interceptor' },
+          TIE_Defender_Squadron_GALACTIC_EMPIRE: { arch: 'interceptor', profile: 'tiedefender', size: 3 },
           Scimitar_Squadron_GALACTIC_EMPIRE: { arch: 'heavyBomber' },
           Turr_Phennir_181st_Interceptor_Squadron: { arch: 'heroAce', as: 'interceptor' },
           AOL_Shadow_Droid_Squadron: { arch: 'heroAce', as: 'heavy', size: 4 }
@@ -2205,9 +2205,9 @@ export const SF_SOURCES = {
     craftGunRange: 800,
     turretShot: { VONG: 'Proj_Plasma_Light', EOTH: 'Proj_Ship_Maser_Cannon' }, // (sfTurretShot)
     // bases: the models a side's Ground Base is built of, where it has its own (sflandbase.js): the anti-aircraft gun,
-    // the generator, the command center and what stands about it
+    // the generator, the command center and what stands about it. The Vong's grows out of the ground
     bases: {
-      VONG: [['ASTEROIDMOLTEN2'], ['VV_SHRIP_SHPA'], ['VB_GRUTCHIN_POD'], ['NB_NIGHTSIS_HUT', 'NB_NOGHRI_HUT', 'NB_VORNSKR_DEN']],
+      VONG: [['ASTEROIDMOLTEN2'], ['VV_SHRIP_SHPA'], ['VB_GRUTCHIN_POD'], ['NB_NIGHTSIS_HUT', 'NB_NOGHRI_HUT', 'NB_VORNSKR_DEN'], { grown: true, shield: [0.8, 0.16, 0.3] }],
       EOTH: [['EB_AATURRET'], ['RB_SHIELD-GENERATOR'], ['HANDOFTHRAWN'], ['CHI_BRACKS', 'CHI_LVF', 'EOTH_HEAVYVEHICLE']],
       MANDALORIANS: [['EB_AATURRET'], ['UB_GRAVCONTROLGEN'], ['UB_PALACE'], ['NB_MANDALORIAN_BARRACKS', 'UB_BARRACKS', 'UB_HEAVYFACTORY']]
     },
