@@ -342,10 +342,9 @@ export function tieFighter(k) {
   // ---- outside: the pylons and the two great panels, black cells in a frame of six spokes
   k.outer(() =>
     k.both(e => {
-      k.at(e * 1.75, 0, 0, 0, 0, HALF, () => k.cyl(0.42, 0.42, 1.2, T.hull, 8, 0.02));
-      k.at(e * 2.75, 0, 0, 0, 0, HALF, () => k.cyl(0.3, 0.3, 0.9, T.hull, 8, 0.02));
+      // (from the seat only the wings' upper halves show, through the hatch's outer slits: no more of them is made)
       const H = [[-2.42, 4.4], [-3.55, 0], [-2.42, -4.4], [2.42, -4.4], [3.55, 0], [2.42, 4.4]].map(([z, y]) => [e * 3.2, y, z]);
-      for (let i = 0; i < 6; i++) {
+      for (const i of [4, 5, 0]) {
         const a = H[i],
           b = H[(i + 1) % 6],
           m = [e * 3.2, 0, 0];
@@ -355,9 +354,6 @@ export function tieFighter(k) {
         k.beam([a, b], 0.16, 0.1, T.hull, { to: [0, 0, 0] });
         k.beam([m, a], 0.14, 0.12, T.hull, { to: [0, 0.01, 0] });
       }
-      k.at(e * 3.13, 0, 0, 0, 0, HALF, () => k.cyl(0.7, 0.7, 0.14, T.hull, 6, 0.02));
-      // the chin guns
-      k.at(e * 0.36, -0.97, -1.05, -HALF, 0, 0, () => k.lathe([[0, -0.2], [0.04, -0.2], [0.04, 0], [0.02, 0.02], [0.018, 0.2], [0, 0.2]], T.gun, { seg: 12 }));
     })
   );
 }
