@@ -1,12 +1,10 @@
 // The light that glowing plants throw on the ground about them, for the land maps that have such plants (`glow` in
 // sfland.js AIR): a soft patch laid over the ground under each clump, in the colour of its lights, added to what is there.
 import * as THREE from 'three';
-import { footOf } from './sflandseat.js';
 
 const CLUMP = 110, // plants within this square share one patch
   SIZE = 150, // how far a patch reaches from its middle
   TILE = 1600,
-  SHADE = 0.75, // how dark the ground is among the stems of a tall plant
   FAR = [1500, 3200]; // it fades between these, as the haze takes it
 
 // The colour of a model's own lights (its additive parts), or null.
@@ -19,15 +17,14 @@ export function lightOf(model) {
   return c.map(v => (v / most) ** 1.6);
 }
 
-// A round spot, bright in its middle; `dark`: a shade instead.
-function spot(dark = 0) {
+function spot() {
   const S = 64,
     px = new Uint8Array(S * S * 4);
   for (let j = 0, o = 0; j < S; j++)
     for (let i = 0; i < S; i++, o += 4) {
       const r = Math.min(1, Math.hypot(i + 0.5 - S / 2, j + 0.5 - S / 2) / (S / 2 - 1)),
         v = 255 * (1 - r) ** 2 * (1 + 2 * r);
-      px.set(dark ? [0, 0, 0, v * dark] : [v, v, v, 255], o);
+      px.set([v, v, v, 255], o);
     }
   const t = new THREE.DataTexture(px, S, S, THREE.RGBAFormat);
   t.minFilter = t.magFilter = THREE.LinearFilter;
@@ -100,48 +97,32 @@ export function landGlow(land, lights, power = 0.3) {
     c.r = SIZE * Math.min(1.35, 0.8 + 0.1 * c.n);
     c.color = c.color.map(v => (v / c.n) * k);
   }
-  const lay = (list, material, order) => {
-    const tiles = new Map();
-    for (const c of list) {
-      const key = `${Math.floor(c.x / TILE)}|${Math.floor(c.y / TILE)}`;
-      if (!tiles.has(key)) tiles.set(key, []);
-      tiles.get(key).push(c);
-    }
-    for (const [key, group] of tiles) {
-      const m = new THREE.Mesh(onGround(land, group), material());
-      m.matrixAutoUpdate = false;
-      m.renderOrder = order;
-      root.add(m);
-      const [i, j] = key.split('|').map(Number);
-      all.push({ m, x: (i + 0.5) * TILE, y: (j + 0.5) * TILE });
-    }
-  };
-  const look = { map, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 };
-  lay([...clumps.values()], () => new THREE.MeshBasicMaterial({ ...look, vertexColors: true, blending: THREE.AdditiveBlending }), 1);
-  // (and the shade between the stems of the tall ones, or they would seem to stand over the light)
-  const shade = spot(SHADE);
-  lay(
-    land.things.list.filter(t => land.opts.sunk?.test(t.type.name + t.file) && t.shape && footOf(t.shape).box).map(({ m, shape, scale }) => {
-      const { box: [[x0, x1], [y0, y1]] } = footOf(shape),
-        x = (x0 + x1) / 2,
-        y = (y0 + y1) / 2;
-      return { x: m[0] * x + m[4] * y + m[12], y: m[1] * x + m[5] * y + m[13], r: Math.hypot(x1 - x0, y1 - y0) * scale * 0.62, color: [1, 1, 1] };
-    }),
-    () => new THREE.MeshBasicMaterial({ ...look, map: shade }),
-    2
-  );
+  const tiles = new Map();
+  for (const c of clumps.values()) {
+    const key = `${Math.floor(c.x / TILE)}|${Math.floor(c.y / TILE)}`;
+    if (!tiles.has(key)) tiles.set(key, []);
+    tiles.get(key).push(c);
+  }
+  for (const [key, group] of tiles) {
+    const m = new THREE.Mesh(
+      onGround(land, group),
+      new THREE.MeshBasicMaterial({ map, vertexColors: true, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })
+    );
+    m.matrixAutoUpdate = false;
+    m.renderOrder = 1;
+    root.add(m);
+    const [i, j] = key.split('|').map(Number);
+    all.push({ m, x: (i + 0.5) * TILE, y: (j + 0.5) * TILE });
+  }
   root.userData.frame = eye => {
     for (const { m, x, y } of all) {
       const k = (Math.max(0, Math.hypot(x - eye.x, y - eye.y) - TILE * 0.35) - FAR[0]) / (FAR[1] - FAR[0]);
       m.visible = k < 1;
-      if (!m.visible) continue;
-      if (m.material.map === shade) m.material.opacity = 1 - Math.max(0, k);
-      else m.material.color.setScalar(1 - Math.max(0, k));
+      if (m.visible) m.material.color.setScalar(1 - Math.max(0, k));
     }
   };
   root.userData.dispose = () => {
     map.dispose();
-    shade.dispose();
     for (const { m } of all) {
       m.geometry.dispose();
       m.material.dispose();
