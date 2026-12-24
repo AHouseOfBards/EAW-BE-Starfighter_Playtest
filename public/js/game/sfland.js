@@ -695,9 +695,8 @@ const AIR = {
   // `floor`, what lies under what is built)
   '_LAND_PLANET_CHRISTOPHSIS_02.TED': { mute: 0.45, ground: { floor: /christoph.*(tile|road)/i } },
   // (`not`: a time of day left out. In its clear snow the whole sky is white, and craft are lost against it. `calm`: its
-  // snow never stops falling, in long streaks out of a bright sky. Its shadows are
-  // almost black, on snow)
-  '_LAND_PLANET_RHEN_VAR_02.TED': { not: /Day_Snow/i, calm: true, fill: [0.24, 0.31, 0.4], ambient: [0.25, 0.3, 0.38] },
+  // snow never stops falling, in long streaks out of a bright sky)
+  '_LAND_PLANET_RHEN_VAR_02.TED': { not: /Day_Snow/i, calm: true },
   // (its night is one dark green)
   '_LAND_PLANET_BOZ_PITY_02.TED': { not: /Night/i, ground: { tile: 3200 } }
 };

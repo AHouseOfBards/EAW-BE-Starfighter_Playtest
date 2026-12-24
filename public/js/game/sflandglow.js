@@ -4,7 +4,6 @@ import * as THREE from 'three';
 
 const CLUMP = 110, // plants within this square share one patch
   SIZE = 150, // how far a patch reaches from its middle
-  CUT = 10, // each lies over the ground in CUT by CUT pieces
   TILE = 1600,
   FAR = [1500, 3200]; // it fades between these, as the haze takes it
 
@@ -54,32 +53,48 @@ export function landGlow(land, lights, power = 0.3) {
   }
   const root = new THREE.Group(),
     map = spot(),
-    per = (CUT + 1) ** 2,
-    all = [];
+    all = [],
+    { axisX, axisY, nx, ny, h } = land.grid,
+    // the first of an axis's lines past `v`
+    past = (A, v) => {
+      let lo = 0,
+        hi = A.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (A[mid] > v) hi = mid;
+        else lo = mid + 1;
+      }
+      return lo;
+    };
   root.name = 'SfLandGlow';
   for (const [key, list] of tiles) {
-    const pos = new Float32Array(list.length * per * 3),
-      col = new Float32Array(list.length * per * 3),
-      uv = new Float32Array(list.length * per * 2),
+    const pos = [],
+      col = [],
+      uv = [],
       idx = [];
-    list.forEach((c, s) => {
+    for (const c of list) {
       // (a thicker clump is brighter, but never twice)
       const k = power * Math.min(1.6, 0.45 + 0.3 * Math.sqrt(c.n)),
-        r = SIZE * Math.min(1.35, 0.8 + 0.1 * c.n);
-      for (let j = 0, o = s * per; j <= CUT; j++)
-        for (let i = 0; i <= CUT; i++, o++) {
-          const x = c.x + (i / CUT - 0.5) * 2 * r,
-            y = c.y + (j / CUT - 0.5) * 2 * r;
-          pos.set([x, y, Math.max(land.heightAt(x, y), land.water ?? -Infinity) + 0.7], o * 3);
-          col.set(c.color.map(v => (v / c.n) * k), o * 3);
-          uv.set([i / CUT, j / CUT], o * 2);
-          if (i < CUT && j < CUT) idx.push(o, o + 1, o + CUT + 2, o, o + CUT + 2, o + CUT + 1);
+        r = SIZE * Math.min(1.35, 0.8 + 0.1 * c.n),
+        // (of the ground's own triangles, so it lies in the ground itself: over it, it would cut a red line across every stem)
+        i0 = Math.max(0, past(axisX, c.x - r) - 1),
+        i1 = Math.min(nx - 1, past(axisX, c.x + r)),
+        j0 = Math.max(0, past(axisY, c.y - r) - 1),
+        j1 = Math.min(ny - 1, past(axisY, c.y + r)),
+        wide = i1 - i0 + 1;
+      for (let j = j0; j <= j1; j++)
+        for (let i = i0; i <= i1; i++) {
+          const o = pos.length / 3;
+          pos.push(axisX[i], axisY[j], Math.max(h[j * nx + i], land.water ?? -Infinity));
+          col.push(...c.color.map(v => (v / c.n) * k));
+          uv.push(((axisX[i] - c.x) / r + 1) / 2, ((axisY[j] - c.y) / r + 1) / 2);
+          if (i < i1 && j < j1) idx.push(o, o + 1, o + wide + 1, o, o + wide + 1, o + wide);
         }
-    });
+    }
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeBoundingSphere();
     const m = new THREE.Mesh(
