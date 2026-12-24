@@ -71,7 +71,8 @@ const MODEL_DEFINES = [
   'INSTSKIN',
   'REFLECT',
   'SELF_SHADOW',
-  'SKYDOME'
+  'SKYDOME',
+  'SIZED'
 ];
 const LIGHTING_KEYS = [
   'sunDir',
@@ -195,6 +196,12 @@ struct VOut {
   ${on('SKINNED') ? 'mm = mm * skin;' : ''}
   o.vTint = arena[arenaAt(D.tintBase + i.ii, 1u)];`
       : 'o.vTint = vec4f(0.0);'
+  }
+  ${
+    on('SIZED')
+      ? `let sized = i.position * vec3f(length(mm[0].xyz), length(mm[1].xyz), length(mm[2].xyz));
+  o.vUv = vec2f(dot(sized, i.tangent) + mm[3].x + mm[3].y, dot(sized, i.binormal)) * i.uv;`
+      : ''
   }
   ${
     on('NEBULA')

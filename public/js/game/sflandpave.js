@@ -272,21 +272,152 @@ function sheet(road) {
   return lit(...out);
 }
 
-// The base game's own wall picture has bare panels in its upper half and rows of pipes in its lower one. Its models show the
-// pipes straight across their ribs, lit and dark by turns, which looked like one picture laid over another: a city's show
-// the panels. `inst`: a model as loaded (its shapes are shared with other battles, so it gets its own).
+// The base game's own wall picture is small and its models stretch it: from as near as craft fly by, a blur of streaks. A
+// city's blocks with it wear one made here instead, each as large as it is drawn: panels and courses with a few slits and
+// vents up the walls, slabs on what lies level or slopes.
+const HIGH = 80; // units up its walls before it repeats (LONG along)
+let faces = null;
+function facesOf() {
+  const make = (W, H, high, f) => {
+    const canvas = () => {
+        const c = document.createElement('canvas');
+        c.width = W;
+        c.height = H;
+        const g = c.getContext('2d', { willReadFrequently: true });
+        g.scale(W / LONG, H / high);
+        return g;
+      },
+      [G, B] = [canvas(), canvas()];
+    f((x, y, w, h, tone, up, colour = null) => {
+      const c = colour || [tone * 1.01, tone, tone * 0.975];
+      G.fillStyle = `rgb(${c.map(v => Math.round(255 * v)).join()})`;
+      const v = Math.round(128 + up * 100);
+      B.fillStyle = `rgb(${v},${v},${v})`;
+      for (const at of x + w > LONG ? [x, x - LONG] : [x]) for (const g of [G, B]) g.fillRect(at, y, w, h);
+    });
+    const im = G.getImageData(0, 0, W, H).data,
+      hi = B.getImageData(0, 0, W, H).data,
+      map = new Uint8Array(im.buffer),
+      bump = new Uint8Array(W * H * 4),
+      at = (x, y) => hi[(((y + H) % H) * W + ((x + W) % W)) * 4];
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const p = (y * W + x) * 4,
+          a = (x * 256) / W,
+          b = (y * 256) / H,
+          m = 1 + 0.05 * rough(a, b) + 0.04 * rough(a * 4, b * 2) + 0.025 * rough(a * 8, b * 8) - 0.09 * Math.max(0, rough(a * 4, b / 2 > 64 ? 128 - b / 2 : b / 2));
+        for (let c = 0; c < 3; c++) map[p + c] = Math.max(0, Math.min(255, im[p + c] * m));
+        map[p + 3] = 255;
+        const dx = (at(x - 1, y) - at(x + 1, y)) / 90 + 0.02 * rough(a * 8, b * 8 + 20),
+          dy = (at(x, y - 1) - at(x, y + 1)) / 90 + 0.02 * rough(a * 8, b * 8 + 60),
+          l = Math.hypot(dx, dy, 1);
+        bump.set([128 + (127 * dx) / l, 128 + (127 * dy) / l, 128 + 127 / l, 60], p);
+      }
+    const out = [map, bump].map(d => {
+      const t = pictureFrom(d, W, H);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      return t;
+    });
+    const m = lit(...out);
+    m.defines.SIZED = 1;
+    return m;
+  };
+  const u = (a, b) => pick(a, b, 910);
+  // One panel: a dark joint round it, and `up` how far it stands out.
+  const panel = (rect, x, y, w, h, tone, up) => {
+    rect(x, y, w, h, tone * 0.42, -0.6);
+    rect(x + 0.14, y + 0.14, w - 0.28, h - 0.28, tone, up);
+    // (an edge that catches the light, and one that does not)
+    rect(x + 0.14, y + 0.14, w - 0.28, 0.16, tone * 1.18, up);
+    rect(x + 0.14, y + h - 0.34, w - 0.28, 0.2, tone * 0.72, up);
+  };
+  const wall = make(S, S / 2, HIGH, rect => {
+    rect(0, 0, LONG, HIGH, 0.4, 0);
+    // five courses, each a band and panels of two heights
+    for (let c = 0; c < 5; c++) {
+      const y = c * 16;
+      for (let x = 0, k = 0; x < LONG; k++) {
+        const w = Math.min(LONG - x, [8, 12, 16, 20][Math.floor(4 * u(c * 31 + k, 1))]),
+          tone = 0.47 + 0.09 * u(c * 31 + k, 2),
+          kind = u(c * 31 + k, 3),
+          cut = kind < 0.45 ? 6 : 0;
+        if (cut) panel(rect, x, y + 2.2, w, cut, tone * (0.92 + 0.16 * u(k, c + 4)), 0);
+        panel(rect, x, y + 2.2 + cut, w, 13.8 - cut, tone, 0);
+        const mid = x + w / 2;
+        if (kind > 0.45 && kind < 0.68 && w > 8)
+          // (slits, a few with a light behind)
+          for (let q = 0; q < Math.floor((w - 3) / 2.6); q++) {
+            const sx = x + (w - Math.floor((w - 3) / 2.6) * 2.6) / 2 + q * 2.6 + 0.65;
+            rect(sx - 0.2, y + 5, 1.7, 6.4, tone * 0.62, 0.2);
+            const on = u(c * 97 + k * 7 + q, 5) < 0.16;
+            rect(sx, y + 5.2, 1.3, 6, 0, -0.7, on ? [0.62, 0.56, 0.42] : [0.075, 0.095, 0.11]);
+          }
+        else if (kind > 0.86) {
+          // (a vent)
+          const vw = Math.min(8, w - 3);
+          rect(mid - vw / 2 - 0.4, y + 5.6, vw + 0.8, 5.6, tone * 0.66, 0.3);
+          for (let q = 0; q < 8; q++) rect(mid - vw / 2, y + 6 + q * 0.62, vw, 0.34, 0.1, -0.6);
+        } else if (kind > 0.68 && kind < 0.78) panel(rect, x + 1.6, y + 4.6, w - 3.2, 8.6, tone * 0.86, -0.4);
+        x += w;
+      }
+      rect(0, y, LONG, 2.2, 0.2, -0.5);
+      for (let x = 0; x < LONG; x += 20) rect(x + 0.1, y + 0.2, 19.8, 1.6, 0.55 + 0.04 * u(x, c), 0.4);
+    }
+  });
+  const roof = make(S / 2, S / 2, LONG, rect => {
+    for (let j = 0; j < 16; j++)
+      for (let i = 0; i < 8; i++) {
+        const tone = 0.42 + 0.06 * u(i + 60, j);
+        panel(rect, i * 20 + (j % 2 ? 10 : 0), j * 10, 20, 10, tone, 0);
+      }
+    // (hatches and gratings)
+    for (let k = 0; k < 9; k++) {
+      const x = 4 + 20 * Math.floor(8 * u(k, 71)),
+        y = 2 + 10 * Math.floor(16 * u(k, 72));
+      rect(x, y, 7, 6, 0.24, 0.4);
+      rect(x + 0.5, y + 0.5, 6, 5, k % 2 ? 0.36 : 0.16, 0.2);
+      if (!(k % 2)) for (let q = 0; q < 6; q++) rect(x + 0.7, y + 0.8 + q * 0.75, 5.6, 0.3, 0.3, 0.3);
+    }
+  });
+  return { wall, roof };
+}
+// `inst`: a model as loaded (its shapes are shared with other battles, so it gets its own).
 export function calmWalls(inst) {
   if (inst.calm || !inst.model.meshes.some(m => m.subs.some(s => /^W_UrbWall_A\./i.test(s.material?.params?.BaseTexture || '')))) return;
   inst.calm = true;
-  inst.root.traverse(o => {
-    const uv = o.isMesh && !Array.isArray(o.material) && !o.material.transparent && o.geometry.attributes.uv;
-    if (!uv) return;
-    o.geometry = o.geometry.clone();
-    const to = o.geometry.attributes.uv;
-    let [least, most] = [Infinity, -Infinity];
-    for (let i = 0; i < uv.count; i++) [least, most] = [Math.min(least, uv.getY(i)), Math.max(most, uv.getY(i))];
-    for (let i = 0; i < uv.count; i++) to.setY(i, 0.01 + (0.48 * (uv.getY(i) - least)) / Math.max(0.01, most - least));
-  });
+  const meshes = [];
+  inst.root.traverse(o => o.isMesh && !Array.isArray(o.material) && !o.material.transparent && !/COLLISION|SHADOW/i.test(o.name || o.parent?.name || '') && meshes.push(o));
+  faces ||= facesOf();
+  for (const o of meshes) {
+    const from = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry,
+      P = from.attributes.position.array,
+      N = from.attributes.normal.array,
+      put = [0, 1].map(() => ({ position: [], normal: [], uv: [], tangent: [], binormal: [] }));
+    for (let t = 0; t < P.length; t += 9) {
+      const n = [0, 1, 2].map(k => N[t + k] + N[t + 3 + k] + N[t + 6 + k]),
+        flat = Math.abs(n[2]) > 0.5 * Math.hypot(n[0], n[1]),
+        g = put[flat ? 1 : 0],
+        // (the ways its picture runs: along, and down it)
+        [a, b] = flat ? [[1, 0, 0], [0, 1, 0]] : [Math.abs(n[0]) > Math.abs(n[1]) ? [0, 1, 0] : [1, 0, 0], [0, 0, -1]];
+      for (let v = t; v < t + 9; v += 3) {
+        g.position.push(P[v], P[v + 1], P[v + 2]);
+        g.normal.push(N[v], N[v + 1], N[v + 2]);
+        g.tangent.push(...a);
+        g.binormal.push(...b);
+        g.uv.push(1 / LONG, 1 / (flat ? LONG : HIGH));
+      }
+    }
+    put.forEach((g, k) => {
+      const geo = new THREE.BufferGeometry(),
+        count = g.position.length / 3;
+      for (const key in g) geo.setAttribute(key, new THREE.Float32BufferAttribute(g[key], key === 'uv' ? 2 : 3));
+      geo.setIndex([...Array(count).keys()]);
+      const mesh = k ? o.clone(false) : o;
+      mesh.geometry = geo;
+      mesh.material = k ? faces.roof : faces.wall;
+      if (k) o.parent.add(mesh);
+    });
+  }
 }
 
 // Where there is a pavement in `land`'s city: `{ strips, corners, squares, at }`. A strip runs along a block's edge: `x`: along
@@ -743,7 +874,6 @@ export function paveStreets(land, paves, boxes, road = [0.3, 0.3, 0.29]) {
     if (kind === 'plinth') block(x, y, z + high, turn, long, across, high, 'base', 'cap', Math.min(3, long / 6), 'walk');
     else if (kind === 'pad') block(x, y, z + high, turn, long, across, high, 'base', 'white', 1.4, 'plaza');
     else if (kind === 'paving') block(x, y, z + high, turn, long, across, high, 'side', 'kerb', STONE, 'plaza');
-    else if (kind === 'rail') block(x, y, z + high, turn, long, across, high, 'base', 'cap', across / 2 - 0.01, 'cap');
     else block(x, y, z + high, turn, long, across, high, 'base', 'cap', kind === 'hedge' || kind === 'tub' ? 1.6 : 2.6, 'turf', 0.9);
   }
   return [...tiles.values()].map(({ pos, nor, tan, bin, uv, idx, ...t }) => {
