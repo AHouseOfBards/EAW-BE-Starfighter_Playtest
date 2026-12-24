@@ -130,7 +130,7 @@ const CRAFT_SIZE_M = {
   rev_eta2_anakin: [5.47, 'y'],
   sev_vulture: [6.96, 'y'],
   sev_tridroid: [5.4, 'y'],
-  nv_umbaran_fighter: [9, 'y'], // *
+  nv_umbaran_fighter: [11, 'y'], // * (its round cabin is then 1.9 m across: room for one seated pilot, no more)
   sev_p38: [12.7, 'y'],
   sev_hyena_bomber: [12.5, 'y'],
   sev_droid_bomber: [10, 'y'], // *
