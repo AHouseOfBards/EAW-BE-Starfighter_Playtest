@@ -797,6 +797,17 @@ const bigMap = await loadMap(dynamicName('large', 7));
     sf.activeEvent = { kind: 'bomber_raid', attackerTeamId: st0.team.id, units: bombers };
     sf.beginOffense(1);
     assert(bombers.length && bombers.every(b => !b.dead && b.hyper?.out), 'a strike whose side loses the offense jumps out');
+    // One that runs out of time in the attack fights on: marked still, the next strike is not held up, and it goes with the offense.
+    sf.beginOffense(0);
+    const late = sf.spawnAiWave(st0, true, 1).flatMap(q => q.fighters);
+    for (const b of late) b.hyper = null;
+    sf.activeEvent = { kind: 'bomber_raid', attackerTeamId: st0.team.id, units: late.slice(), expiresAt: sf.time };
+    sf.cutsceneTimer = 0;
+    for (let i = 0; i < 4; i++) sf.update(0.05);
+    assert(!sf.activeEvent && late.some(b => !b.dead) && late.every(b => b.dead || sf.strikeLate.units.includes(b)), 'the strike is over, its bombers are not');
+    assert(sf.getHudState(p0).objectives.some(o => o.label === 'PROTECT'), 'and they keep their marks');
+    sf.beginOffense(1);
+    assert(!sf.strikeLate && late.every(b => b.dead || b.hyper?.out), 'until their side loses the offense');
   }
   // damage to the side under attack moves morale for the attackers
   sf.beginOffense(0);

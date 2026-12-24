@@ -1,7 +1,7 @@
 // The scoreboard after a Starfighter battle, and the vote on the next map. Styled after the game's own dialogs.
 
 import { activePad } from './padcursor.js';
-import { DS_VARIANTS, SF_MODES, dsTargets, findRaidMaps, isRaidMap, sfModeFitsMap, sfModeFog, sfModeKey } from './sfmodes.js';
+import { DS_VARIANTS, SF_MODES, dsTargets, findRaidMaps, isRaidMap, isSceneMap, sfModeFitsMap, sfModeFog, sfModeKey } from './sfmodes.js';
 import { skirmishMaps, mapPlaySize, mapTitle, loadMapPreview } from '../ted.js';
 import { stageStart, toMainMenu } from './transit.js';
 import { sfNetLink } from './sfnet.js';
@@ -419,7 +419,7 @@ export async function pickNextBallot(currentMap, currentMode, currentVariant = n
   let list = [];
   try {
     const found = await skirmishMaps();
-    list = Array.isArray(found?.space) ? found.space : [];
+    list = (Array.isArray(found?.space) ? found.space : []).filter(m => !isSceneMap(m));
   } catch {}
   const others = list.filter(m => m.toUpperCase() !== String(currentMap || '').toUpperCase());
   const pool = others.length ? [...others] : [...list];

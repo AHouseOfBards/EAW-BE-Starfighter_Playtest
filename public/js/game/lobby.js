@@ -8,7 +8,7 @@ import { leaveTo } from '../leaveguard.js';
 import { hostMenu } from './sfhost.js';
 import { SF_MODES, sfModeKey, isSfMode, sfMapFilter, sfModeFog } from './sfmodes.js';
 import { escapeLeaves, setTitle, sfAdvancedOptions, sfOptionGroups, sfOptionsIn, sfSetupOptions } from './sfoptions.js';
-import { sfFactionsOf, sfPicks } from './sffactions.js';
+import { sfFactionsOf, sfPicks, sfSideLabel } from './sffactions.js';
 import { hardcoreLabel } from './sfhardcore.js';
 import { DYNAMIC_SIZES, isDynamic, dynamicSize, resizeDynamic, liveMaps, seedBar, dockSeedBar } from './dynamicmap.js';
 
@@ -214,7 +214,8 @@ export async function openLobby({
   // The factions to choose from in this mode, and each team's: the Starfighter modes offer only some.
   const offered = () => (isSfMode(st.mode) ? sfFactionsOf(factions) : factions);
   const picks = () => (isSfMode(st.mode) ? sfPicks(st.teamFactions, factions) : st.teamFactions);
-  const fLabel = f => T(db.faction(f).str('Text_ID'), f);
+  const ownLabel = f => T(db.faction(f).str('Text_ID'), f);
+  const fLabel = f => (isSfMode(st.mode) ? sfSideLabel(f, factions, ownLabel(f)) : ownLabel(f));
   let note = null;
   const playing = s => s.kind !== 'closed' && s.team !== SPECTATOR_TEAM;
   const teamsUsed = () =>
