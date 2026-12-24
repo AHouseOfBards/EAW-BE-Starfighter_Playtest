@@ -362,14 +362,15 @@ export function cityPlan(map, O, cx, cy) {
 
 // ---- its buildings
 // The models: a flat step; what a plot is filled with, each drawn out to its size (`half`: only a front, so two stand back
-// to back; `top`: how much of its depth is roof, where that slopes); what stands on those; towers, which keep their shape; and those of which there is one to a block, here and there.
+// to back; `top`: how much of its depth is roof, where that slopes;
+// `rim`: how much of its height is only the edge about its roof); what stands on those; towers, which keep their shape; and those of which there is one to a block, here and there.
 const STEP = 'W_UrbanBlock_A.ALO',
   FILL = [
-    { file: 'W_Urban_Builds_Generic01.ALO', odds: 0.2 },
+    { file: 'W_Urban_Builds_Generic01.ALO', rim: 0.115, odds: 0.2 },
     { file: 'W_Urban_Builds_Generic02.ALO', half: true, top: 0.46, odds: 0.25 },
-    { file: 'W_Urban_Builds_Generic00.ALO', half: true, odds: 0.25 },
-    { file: 'W_UrbanWall_A.ALO', odds: 0.16 },
-    { file: 'W_UrbanWall_B.ALO', odds: 0.14 }
+    { file: 'W_Urban_Builds_Generic00.ALO', half: true, top: 0.78, rim: 0.115, odds: 0.25 },
+    { file: 'W_UrbanWall_A.ALO', rim: 0.065, odds: 0.16 },
+    { file: 'W_UrbanWall_B.ALO', rim: 0.065, odds: 0.14 }
   ],
   ROOF = ['W_UrbanSquare_D.ALO', 'W_UrbanSquare_C.ALO'],
   MIDDLE = ['W_UrbanBlock_B.ALO', 'W_Urban_Builds_Generic03.ALO', 'W_Bespin_Building02.ALO', 'W_AlderaanBuilding_E.ALO', 'W_AlderaanBuilding_A.ALO', 'W_Bespin_Building01.ALO', 'W_Urban_TarisBuild_A.alo'],
@@ -469,16 +470,20 @@ export function buildingsOf(land, modelOf) {
     return true;
   };
 
-  // Fills (x, y), `w` across and `d` along, with a building of kind `k` of FILL, `h` high; how high it reaches.
+  // Fills (x, y), `w` across and `d` along, with a building of kind `k` of FILL, `h` high; how high its roof is.
   const fill = (k, x, y, z, w, d, h, turn, tint, far) => {
     const f = FILL[k];
-    if (!f.half) return put(f.file, x, y, z, w, d, h, turn, tint, far);
+    const roof = z + h * (1 - (f.rim || 0));
+    if (!f.half) {
+      put(f.file, x, y, z, w, d, h, turn, tint, far);
+      return roof;
+    }
     // (a front faces the way it is turned)
     for (const t of [turn, turn + 2]) {
       const a = t % 2;
       put(f.file, x + (a ? 0 : (w / 4) * (t % 4 ? -1 : 1)), y + (a ? (d / 4) * (t % 4 === 3 ? -1 : 1) : 0), z, a ? w : w / 2, a ? d / 2 : d, h, t % 4, tint, far);
     }
-    return z + h;
+    return roof;
   };
   // How wide and deep the roof of one is, `w` by `d` at its foot.
   const roofOf = (k, w, d, turn) => (FILL[k].top ? (turn % 2 ? [w, d * FILL[k].top] : [w * FILL[k].top, d]) : [w, d]);
@@ -487,7 +492,7 @@ export function buildingsOf(land, modelOf) {
   let made = [];
   const kindOf = (x0, y0, x1, y1, u, flat = false) => {
     const by = new Set(made.filter(m => m.x0 < x1 + 12 && m.x1 > x0 - 12 && m.y0 < y1 + 12 && m.y1 > y0 - 12).map(m => m.k)),
-      left = FILL.map((f, k) => (by.has(k) || (flat && f.top) || !boxOf(f.file) ? 0 : f.odds)),
+      left = FILL.map((f, k) => (by.has(k) || (flat && f.top < 0.6) || !boxOf(f.file) ? 0 : f.odds)),
       all = left.reduce((s, v) => s + v, 0);
     let k = 0;
     if (all) for (u *= all; k < FILL.length - 1 && (!left[k] || u >= left[k]); k++) u -= left[k];
@@ -524,7 +529,7 @@ export function buildingsOf(land, modelOf) {
       if (far || least < 70) return;
       // (what is on its roof)
       const [rw, rd] = roofOf(k, w, d, turn);
-      if (u(7) < 0.4) put(ROOF[u(8) < 0.6 ? 0 : 1], x, y, z - 6, rw * 0.86, rd * 0.86, 16, turn, tint, far);
+      if (u(7) < 0.4) put(ROOF[u(8) < 0.6 ? 0 : 1], x, y, z - 2, rw * 0.86, rd * 0.86, 16, turn, tint, far);
       else if (u(7) < 0.8) fill((k + 1 + Math.floor(u(8) * 4)) % 5, x + (u(9) - 0.5) * rw * 0.3, y + (u(10) - 0.5) * rd * 0.3, z - 1, rw * (0.35 + 0.3 * u(11)), rd * (0.35 + 0.3 * u(12)), 16 + 34 * u(13), turn, tint, far);
       return;
     }
@@ -542,13 +547,13 @@ export function buildingsOf(land, modelOf) {
       }
       const z = u(7) < 0.35 ? put(STEP, x, y, g, w, d, 12, turn, tint, far) : fill(kindOf(x0, y0, x1, y1, u(8), true), x, y, g, w, d, 28 + 34 * u(10), turn, tint, far),
         file = MIDDLE[Math.floor(u(9) * MIDDLE.length)];
-      tower(file, x, y, z - 1, h, least * 0.88, turn, tint, far);
+      tower(file, x, y, z - 1, h, least * 0.8, turn, tint, far);
       return;
     }
     const z = !far && u(5) < 0.25 ? put(STEP, x, y, g, w, d, 12, turn, tint, far) : fill(far ? 0 : kindOf(x0, y0, x1, y1, u(10), true), x, y, g, w, d, 36 + 52 * u(6), turn, tint, far),
       h = 150 + 330 * T ** 1.4 * (0.62 + 0.6 * u(7)) + 40 * u(8),
       q = Math.floor(u(9) * TOWERS.length),
-      wide = wideAt(TOWERS[q], h, least * 0.92),
+      wide = wideAt(TOWERS[q], h, least * 0.84),
       // (slim ones stand in twos or fours)
       nx = clamp(Math.floor((w * 0.96) / (wide + 14)), 1, 2),
       ny = clamp(Math.floor((d * 0.96) / (wide + 14)), 1, 2);
@@ -558,7 +563,7 @@ export function buildingsOf(land, modelOf) {
           cx = x0 + (w * (i + 0.5)) / nx,
           cy = y0 + (d * (j + 0.5)) / ny;
         if (far && k && u(20 + k) < 0.5) continue;
-        tower(TOWERS[k ? (q + Math.floor(u(24 + k) * 3)) % TOWERS.length : q], cx, cy, z - 1, h * (k ? 0.62 + 0.4 * u(28 + k) : 1), Math.min(w / nx, d / ny) * 0.92, (turn + k) % 4, tint, far);
+        tower(TOWERS[k ? (q + Math.floor(u(24 + k) * 3)) % TOWERS.length : q], cx, cy, z - 1, h * (k ? 0.62 + 0.4 * u(28 + k) : 1), Math.min(w / nx, d / ny) * 0.84, (turn + k) % 4, tint, far);
       }
   };
   // Cuts a piece of ground into plots no longer than `most`, down to `least`, and builds on each.
