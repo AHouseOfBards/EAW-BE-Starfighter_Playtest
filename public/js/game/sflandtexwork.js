@@ -1095,6 +1095,21 @@ function foliage(px, w, h, cut) {
   return all > 0 ? one / all : 1;
 }
 
+// How much of what is seen of a picture is at its outline, 0 to 1.
+function ragged(px, w, h, cut) {
+  const need = cut * 255,
+    on = (x, y) => x >= 0 && y >= 0 && x < w && y < h && px[(y * w + x) * 4 + 3] >= need;
+  let all = 0,
+    rim = 0;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      if (!on(x, y)) continue;
+      all++;
+      if (!on(x - 1, y) || !on(x + 1, y) || !on(x, y - 1) || !on(x, y + 1)) rim++;
+    }
+  return all ? rim / all : 0;
+}
+
 // The specks of a picture, that hang in the air beside a plant, taken out: each of under `least` dots.
 function swept(px, w, h, cut, least) {
   const seen = new Uint8Array(w * h),
@@ -1117,10 +1132,36 @@ function swept(px, w, h, cut, least) {
   }
 }
 
+// The dots of a picture that lie on a bare twig: a straight line of them with nothing to either side. One more all round is
+// marked with them.
+function twigsOf(src, w, h, cut) {
+  const out = new Uint8Array(w * h),
+    need = cut * 255,
+    on = (x, y) => (x = Math.round(x)) >= 0 && (y = Math.round(y)) >= 0 && x < w && y < h && src[(y * w + x) * 4 + 3] >= need;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      if (!on(x, y)) continue;
+      for (let n = 0; n < 12; n++) {
+        const c = Math.cos((n * Math.PI) / 12),
+          d = Math.sin((n * Math.PI) / 12);
+        let run = 1,
+          bare = 0;
+        for (let way = -1; way < 2; way += 2) for (let q = 1; q < 10 && on(x + c * q * way, y + d * q * way); q++) run++;
+        if (run < 11) continue;
+        for (let q = -4; q < 5; q += 2) bare += !on(x + c * q - d * 4, y + d * q + c * 4) + !on(x + c * q + d * 4, y + d * q - c * 4);
+        if (bare < 8) continue;
+        for (let q = Math.max(0, y - 1); q <= Math.min(h - 1, y + 1); q++) for (let p = Math.max(0, x - 1); p <= Math.min(w - 1, x + 1); p++) out[q * w + p] = 1;
+        break;
+      }
+    }
+  return out;
+}
+
 // A small picture of foliage, `px` `k` times as wide as its own `src` (`w` by `h`), drawn anew as little pointed leaves in its
 // colours, each there where the picture has leaf: enlarged alone its outline was round knobs and notches.
-// `stems`: what is thin in it is kept as it is.
-function leaved(px, src, w, h, k, cut, boxes, stems = false) {
+// `stems`: what is thin in it is kept as it is. `rim`: it has leaves or needles large enough to be told apart, which stay: only
+// its outline is drawn anew, in points.
+function leaved(px, src, w, h, k, cut, boxes, stems = false, rim = false) {
   const W = w * k,
     H = h * k,
     soft = new Float32Array(w * h),
@@ -1148,20 +1189,23 @@ function leaved(px, src, w, h, k, cut, boxes, stems = false) {
       soft[y * w + x] = sum / n;
     }
   const was = px.slice(),
-    bark = (x, y) => boxes.some(b => x >= b[0] * k && x < b[2] * k && y >= b[1] * k && y < b[3] * k);
+    // (bark, and a little round it, is no place for leaves)
+    bark = (x, y) => boxes.some(b => x >= (b[0] - 3) * k && x < (b[2] + 3) * k && y >= (b[1] - 3) * k && y < (b[3] + 3) * k),
+    lines = stems ? null : twigsOf(src, w, h, cut),
+    twig = (X, Y) => lines && lines[Math.min(h - 1, Math.max(0, Math.floor(Y / k))) * w + Math.min(w - 1, Math.max(0, Math.floor(X / k)))];
   // (what is left of the enlarged picture is its thick of it, darker, for the leaves to lie on)
   for (let y = 0, i = 0; y < H; y++)
     for (let x = 0; x < W; x++, i += 4) {
-      if (bark(x, y)) continue;
+      if (bark(x, y) || twig(x, y)) continue;
       const here = much(x, y),
-        deep = ss(0.72, 0.95, here);
+        deep = rim ? ss(0.42, 0.6, here) : ss(0.72, 0.95, here);
       if (stems && here < 0.55) continue;
       px[i + 3] = 255 * deep;
-      for (let c = 0; c < 3; c++) px[i + c] = was[i + c] * 0.8;
+      if (!rim) for (let c = 0; c < 3; c++) px[i + c] = was[i + c] * 0.8;
     }
   let s = 9176;
   const rnd = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296,
-    step = k * 1.25,
+    step = k * (rim ? 0.8 : 1.25),
     nx = Math.ceil(W / step),
     ny = Math.ceil(H / step);
   // (in turns, so none lies over all its neighbours)
@@ -1173,20 +1217,22 @@ function leaved(px, src, w, h, k, cut, boxes, stems = false) {
           here = much(X, Y),
           r = rnd(),
           t = rnd();
-        if (here < 0.36 + 0.24 * r || bark(X, Y)) continue;
+        if (here < 0.36 + 0.24 * r || (rim && here > 0.85) || bark(X, Y) || twig(X, Y)) continue;
         // (it points outward, or any way in the thick of it)
         const gx = much(X - k, Y) - much(X + k, Y),
           gy = much(X, Y - k) - much(X, Y + k),
           out = Math.hypot(gx, gy),
-          turnBy = (rnd() - 0.5) * (out > 0.12 ? 1.5 : 6.283),
+          turnBy = (rnd() - 0.5) * (rim ? 1.9 : out > 0.12 ? 1.5 : 6.283),
           a = (out > 0.02 ? Math.atan2(gy, gx) : -1.57) + turnBy,
           c = Math.cos(a),
           d = Math.sin(a),
-          long = k * (1.5 + 0.9 * t),
-          wide = long * (0.3 + 0.1 * r),
+          long = k * (1.5 + (rim ? 1.3 : 0.9) * t),
+          wide = long * (rim ? 0.17 : 0.3 + 0.1 * r),
           R = Math.ceil(long),
           o = (Math.min(H - 1, Math.max(0, Math.round(Y))) * W + Math.min(W - 1, Math.max(0, Math.round(X)))) * 4,
           light = 0.84 + 0.36 * rnd();
+        // (none on wood)
+        if (rim && was[o] > was[o + 1] * 1.04) continue;
         for (let y = Math.max(0, Math.floor(Y - R)); y <= Math.min(H - 1, Y + R); y++)
           for (let x = Math.max(0, Math.floor(X - R)); x <= Math.min(W - 1, X + R); x++) {
             const along = ((x - X) * c + (y - Y) * d) / long,
@@ -1402,7 +1448,7 @@ export function leafOf({ mips, kind, cut, most, grass }) {
     // (whole blades have no part of them half clear)
     firm = 0;
   }
-  const own = cut && !grass && Math.max(w, h) <= 128 && foliage(px, w, h, cut) < 0.355 ? px : null,
+  const own = cut && !grass && Math.max(w, h) <= 256 && foliage(px, w, h, cut) < 0.355 ? px : null,
     tall = h;
   // (heads of little leaves painted finer than that, on stems of their own: the leaves are drawn from a smaller copy)
   let heads = null,
@@ -1412,6 +1458,8 @@ export function leafOf({ mips, kind, cut, most, grass }) {
     for (; less > 256; less >>= 1) heads = halved(heads, less, less);
   }
   if (own) swept(px, w, h, cut, 12);
+  // (a fir's boughs: a broad leaf of some size is well enough as it is)
+  const first = cut && !grass && !own && small === 256 && w === small ? px : null;
   if (grass && !tuft && Math.max(w, h) * 2 > most) gathered(px, w, h, cut);
   // (at most four times as wide: past that there is nothing in it to draw finer)
   for (let k = 0; !tuft && k < 2 && Math.max(w, h) * 2 <= most; k++) {
@@ -1428,6 +1476,7 @@ export function leafOf({ mips, kind, cut, most, grass }) {
   }
   const larger = w / small;
   if (own && larger > 1) leaved(px, own, small, tall, larger, cut, boxes);
+  if (first && larger > 1 && ragged(first, small, tall, cut) > 0.4 && foliage(first, small, tall, cut) < 0.45) leaved(px, first, small, tall, larger, cut, boxes, false, true);
   if (heads) leaved(px, heads, less, less, w / less, cut, boxes, true);
   if (larger > 1 && !tuft) for (const b of boxes) grain(px, w, b.map((v, i) => (i < 4 ? v * larger : v)), larger);
   const whole = cut ? passing(alphasOf(px), 1, cut) : 0,
