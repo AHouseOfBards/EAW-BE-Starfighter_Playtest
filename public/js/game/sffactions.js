@@ -2042,6 +2042,9 @@ export const SF_SOURCES = {
     label: 'Republic at War',
     marker: 'Umbaran_Fighter_Squadron',
     speedScale: 0.95, // (its ships fly at the base game's own speeds)
+    // craftHitMax: no one hit from a ship destroys a craft (as Humanity's Retaliation, below): its stations' guns are wild
+    // and hit hard
+    craftHitMax: { gun: 30, ordnance: 40 },
     modelMetres: 2,
     // gunSounds: the Umbaran's guns and the Arquitens' missiles name no sound the mod has
     gunSounds: [

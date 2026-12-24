@@ -47,7 +47,7 @@ export const GUNS = {
     frigate: {},
     corvette: {},
     raider: {},
-    station: {},
+    station: { scatter: 0.3 },
     transport: {}
   },
   1770851727: {

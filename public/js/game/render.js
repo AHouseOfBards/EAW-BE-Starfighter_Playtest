@@ -1882,9 +1882,9 @@ export class Renderer {
     };
   }
 
-  startShotFx(shot, look) {
+  startShotFx(shot, look, size = shot.def._shotModel.scale) {
     const grown = shot.vfx || 1, // (a fleet ship's shots in a Starfighter mode: sfshipscale.js)
-      scale = shot.def._shotModel.scale * grown;
+      scale = size * grown;
     const handles = [];
     const craft = !shot.missile && shot.from?.isFighter && shot.from.world?.starfighterMode;
     // (a Hero's Lucky Shot has a flare made for the RTS's view: beside a pilot it would fill the screen)
@@ -2487,27 +2487,29 @@ export class Renderer {
         }
         if (!(P._cr ??= P.num('Projectile_Custom_Render', 0)) && !(P._sm ??= P.str('Space_Model_Name'))) continue;
         const inv = p.speed > 0 ? 1 / p.speed : 0;
-        const look = this.shotModels.lookOf(p.def);
+        // (a craft's shot a source gives another look, whether that is a beam or a model: sffactions.js gunLooks)
+        const D = world.starfighterMode ? drawnAs(p) : P,
+          look = this.shotModels.lookOf(D);
         // (a mod's bolt can carry a flash that starts at the gun, and a wide glow, which from its own cockpit would fill
         // the view: the pilot's bolts fly without the flash there, and without the glow until they are clear of it)
         const own = !!(world.starfighterMode && look?.parts.length) && !p.missile && this.chase?.inCockpit && p.from && p.from.id === world.possessedEntityId;
         // (a mod's starfighter torpedo model is a dark ball its particles glow around, which would hide the glow below)
         const craftOrdnance = !!(p.missile && world?.starfighterMode && !p.hidden && p.from?.isFighter);
         // (a mod's craft bolt too thin to be seen from another craft is drawn as the base game's is: sfbolts.js)
-        if (look && !p.missile && world.starfighterMode && p.from?.isFighter && threadBolt(P, look)) {
+        if (look && !p.missile && world.starfighterMode && p.from?.isFighter && threadBolt(D, look)) {
           p.fxs = NO_FX;
           if (!cullShots || shotShown(p.x, p.y, p.z, p.length)) this.sfShot(p, inv, p.from === flown, p.width * THREAD_WIDE, p.length * THREAD_LONG);
           continue;
         }
         if (look) {
           if (p.fxs === null) {
-            startShotIdle(p, p.def, look);
-            p.fxs = look.proxies.length && !own ? this.startShotFx(p, look) : NO_FX;
+            startShotIdle(p, D, look);
+            p.fxs = look.proxies.length && !own ? this.startShotFx(p, look, D._shotModel.scale) : NO_FX;
           }
-          if (look.parts.length && !(craftOrdnance && /TORP/i.test(P.name)) && (!cullShots || shotShown(p.x, p.y, p.z, look.reach * p.def._shotModel.scale * (p.vfx || 1))))
+          if (look.parts.length && !(craftOrdnance && /TORP/i.test(P.name)) && (!cullShots || shotShown(p.x, p.y, p.z, look.reach * D._shotModel.scale * (p.vfx || 1))))
             this.shotModels.add(
               this.shotModels.partsAt(look, p),
-              p.def._shotModel.scale * (p.vfx || 1),
+              D._shotModel.scale * (p.vfx || 1),
               p.x,
               p.y,
               p.z,
