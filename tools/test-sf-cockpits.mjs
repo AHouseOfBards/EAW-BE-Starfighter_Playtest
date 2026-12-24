@@ -37,6 +37,7 @@ const { CockpitView } = await import('../public/js/game/sfcockpitview.js');
 const { THEMES, themeNet } = await import('../public/js/game/sfcockpitthemes.js');
 const { COCKPITS, cockpitFor, namedCockpit } = await import('../public/js/game/sfcockpitvariants.js');
 const { SCOPES, SCOPE_SIZE, SOLUTION_CONE, SOLUTION_RANGE, drawScope, scopeSolution } = await import('../public/js/game/sfcockpitscopes.js');
+const { CABINS } = await import('../public/js/game/sfcockpitcabins.js');
 const { panelAt } = await import('../public/js/game/sfpanels.js');
 const { computeLeadPoint, playerLeadPoint } = await import('../public/js/game/sfdogfightai.js');
 const M = await import('../public/js/game/sfmusic.js');
@@ -183,14 +184,49 @@ if (!MOD) {
   globalThis.document = { createElement: () => ({ width: 1, height: 1, getContext: (c => () => c)(pen()) }) };
   const named = CockpitView.variantForShip;
   CockpitView.variantForShip = n => n;
-  const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(), 0, 30);
+  // What the pilot, whose eye is at the origin, sees first that way. A cabin has tens of thousands of faces, so each is
+  // kept as the cone it fills in the view, and only those the look falls in are met.
+  const faces = meshes => {
+    const T = [],
+      cones = [];
+    for (const m of meshes) {
+      const at = m.geometry.attributes.position,
+        ix = m.geometry.index,
+        n = ix ? ix.count : at.count,
+        side = [].concat(m.material)[0].side;
+      for (let i = 0; i < n; i += 3) {
+        const [a, b, c] = [0, 1, 2].map(q => new THREE.Vector3().fromBufferAttribute(at, ix ? ix.getX(i + q) : i + q).applyMatrix4(m.matrixWorld)),
+          mid = a.clone().add(b).add(c).divideScalar(3),
+          l = mid.length(),
+          r = Math.max(mid.distanceTo(a), mid.distanceTo(b), mid.distanceTo(c));
+        T.push({ a, b, c, m, side });
+        cones.push(...mid.divideScalar(l || 1).toArray(), r >= l ? -2 : Math.sqrt(1 - (r / l) ** 2) - 1e-5);
+      }
+    }
+    const C = Float32Array.from(cones),
+      ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3()),
+      p = new THREE.Vector3();
+    return dir => {
+      ray.direction.copy(dir);
+      let best = null,
+        far = 30;
+      const { x, y, z } = dir;
+      for (let i = 0, j = 0; i < T.length; i++, j += 4) {
+        if (x * C[j] + y * C[j + 1] + z * C[j + 2] < C[j + 3]) continue;
+        const t = T[i];
+        const hit = t.side === THREE.BackSide ? ray.intersectTriangle(t.c, t.b, t.a, true, p) : ray.intersectTriangle(t.a, t.b, t.c, t.side !== THREE.DoubleSide, p);
+        if (hit && p.length() < far) (far = p.length()), (best = { object: t.m, point: p.clone() });
+      }
+      return best;
+    };
+  };
   const N = 6000,
     dirs = [...Array(N)].map((_, i) => {
       const y = 1 - (2 * i + 1) / N,
         a = i * 2.399963229728653;
       return new THREE.Vector3(Math.cos(a) * Math.sqrt(1 - y * y), y, Math.sin(a) * Math.sqrt(1 - y * y));
     });
-  for (const id of COCKPITS) {
+  for (const id of new Set([...COCKPITS, ...Object.keys(CABINS)])) {
     const v = new CockpitView();
     v.buildProceduralCockpit(id);
     v.root.updateMatrixWorld(true);
@@ -206,11 +242,14 @@ if (!MOD) {
       assert(panelAt(v, eye, (p.x + 1) / 2, (1 - p.y) / 2), `${id}: no marker shows over the targeting computer`);
     });
     const meshes = [];
-    v.procedural.traverse(o => o.isMesh && meshes.push(o));
+    v.procedural.traverse(o => o.isMesh && !o.userData.glass && meshes.push(o));
+    // (the cabins of the kit have their panes to tell a window by, and many more faces: fewer ways are looked in)
+    const panes = v.procedural.children.filter(o => o.userData.glass);
+    assert.equal(panes.length, CABINS[id] ? 1 : 0);
     assert(meshes.some(m => m.userData.exterior), `${id} has a hull outside`);
     const T = THEMES[id];
     const open = [];
-    if (T) {
+    if (T && !panes.length) {
       const { pts, win } = themeNet(T),
         p = q => new THREE.Vector3(...q),
         n = T.sides;
@@ -223,19 +262,23 @@ if (!MOD) {
       );
       assert(win.flat().some(Boolean), `${id} has side windows`);
     }
+    const first = faces(meshes),
+      out = faces(panes);
     const pod = id.startsWith('tie_') && id !== 'tie_phantom',
-      at = new THREE.Vector3();
-    for (const d of dirs) {
-      ray.ray.direction.copy(d);
-      const hit = ray.intersectObjects(meshes, false)[0];
+      at = new THREE.Vector3(),
+      look1 = new THREE.Ray();
+    for (const d of panes.length ? dirs.filter((_, i) => i % 4 === 0) : dirs) {
+      look1.direction.copy(d);
+      const hit = first(d);
       const say = `${id}, looking ${d.toArray().map(x => x.toFixed(2))}`;
       if (hit?.object.userData.exterior) {
         const { x, y, z } = hit.point;
         const inside = pod ? z > -0.5 && Math.hypot(x, y) < 0.72 : Math.abs(x) < 0.56 && y > -0.52 && y < 0.42 && z > -0.6 && z < 0.5;
         assert(!inside, `${say}: the hull comes into the cabin at ${[x, y, z].map(n => n.toFixed(2))}`);
-        if (pod) assert(z < -0.5, `${say}: the hull shows through the pod`);
+        if (pod && !panes.length) assert(z < -0.5, `${say}: the hull shows through the pod`);
       }
-      if (T && (!hit || hit.object.userData.exterior)) assert(open.some(t => ray.ray.intersectTriangle(...t, false, at)), `${say}: ${hit ? 'the hull shows through the wall' : 'a gap'}`);
+      if (panes.length && (!hit || hit.object.userData.exterior)) assert(out(d), `${say}: ${hit ? 'the hull shows through the wall' : 'a gap'}`);
+      if (T && !panes.length && (!hit || hit.object.userData.exterior)) assert(open.some(t => look1.intersectTriangle(...t, false, at)), `${say}: ${hit ? 'the hull shows through the wall' : 'a gap'}`);
     }
   }
   CockpitView.variantForShip = named;

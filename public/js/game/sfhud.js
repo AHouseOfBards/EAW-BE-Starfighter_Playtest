@@ -513,6 +513,45 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
     }
   }
 
+  // The browser makes a shader the first time a canvas is asked for a kind of shape, and holds the page up while it does
+  // (200-300 ms for the chase view's card fading, which a pilot first saw as they changed craft). Drawn here once instead,
+  // on a canvas nobody sees, while the battle loads.
+  static rehearse() {
+    if (BattlefrontHUD.rehearsed || typeof document === 'undefined') return;
+    BattlefrontHUD.rehearsed = true;
+    const c = document.createElement('canvas');
+    c.width = 640;
+    c.height = 320;
+    const g = c.getContext('2d'),
+      pic = document.createElement('canvas');
+    if (!g) return;
+    pic.width = pic.height = 256;
+    pic.getContext('2d').fillRect(8, 8, 200, 200);
+    const look = { cam: 'CHASE', foils: 'open', name: 'SHIP', wing: 'WING', hint: 'HINT', exit: 'EXIT' };
+    for (const a of [0.5, 1]) {
+      g.globalAlpha = a;
+      try {
+        drawCardFrame(g, look);
+        drawRadarFrame(g, 480, 160, 90, 1);
+        g.drawImage(pic, 0, 200, 90, 90); // (an icon, half seen: as it is, larger, a part of it, turned)
+        g.drawImage(pic, 100, 200);
+        g.drawImage(pic, 10, 10, 64, 64, 370.5, 200.5, 40, 40);
+        g.strokeStyle = '#fff';
+        g.beginPath();
+        g.arc(480, 160, 40, 0, 2);
+        g.stroke();
+        g.save();
+        g.translate(330, 260);
+        g.rotate(0.6);
+        g.drawImage(pic, -20, -20, 40, 40);
+        g.restore();
+      } catch (e) {
+        console.warn('hud rehearsal', e);
+      }
+    }
+    g.getImageData(0, 0, 1, 1); // (the drawing is only sent to the card when something reads it)
+  }
+
   ensureCanvas() {
     if (this.canvas || typeof document === 'undefined') return;
     this.ensureStyle();

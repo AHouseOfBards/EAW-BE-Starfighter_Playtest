@@ -1,0 +1,1021 @@
+// The parts the cabins are put together from (sfcabinsrebel.js and the files beside it), on top of the kit's shapes: seats,
+// sticks and levers, panels laid out from what is on them, the tub, cables, frames. How to use them: starfighter-mods.md,
+// section 12.
+
+import { bare, paint, plate, soft } from './sfcockpitkit.js';
+
+export const HALF = Math.PI / 2;
+
+// ---------------------------------------------------------------- parts that more than one craft has
+
+// A flat wall a b c d, its corners in order round it, facing `to`.
+export function wall(k, pts, s, to = [0, -0.15, 0], o = {}) {
+  const [a, b, c] = pts,
+    n = [0, 1, 2].map(i => {
+      const j = (i + 1) % 3,
+        l = (i + 2) % 3;
+      return (b[j] - a[j]) * (c[l] - a[l]) - (b[l] - a[l]) * (c[j] - a[j]);
+    });
+  const f = n[0] * (to[0] - a[0]) + n[1] * (to[1] - a[1]) + n[2] * (to[2] - a[2]);
+  const q = f < 0 ? [pts[0], pts[3], pts[2], pts[1]] : pts;
+  k.face(...q, s, o);
+}
+// A pane the same way, seen from inside.
+export const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+export function pane(k, ...pts) {
+  k.pane(...pts);
+}
+
+// A stick: its boot on the floor, and a grip with a trigger, a hat and a button (`make` draws the grip, at the top of the
+// shaft). It turns about its foot as the pilot steers.
+export function stick(k, at, tall, s, make, lean = -0.12) {
+  k.at(...at, () => {
+    k.at(0, 0.006, 0, () => k.box(0.15, 0.014, 0.15, s.plate, 0.003));
+    for (const x of [-0.062, 0.062]) for (const z of [-0.062, 0.062]) k.at(x, 0.013, z, -HALF, 0, 0, () => k.bolt(0.005, s.bolt));
+    // a boot of folded rubber
+    const folds = [];
+    for (let i = 0; i <= 8; i++) folds.push([0.052 - i * 0.0042 + (i % 2 ? 0.006 : -0.003), 0.012 + i * 0.011]);
+    folds.push([0.013, 0.104]);
+    k.lathe(folds, s.rubber, { seg: 20, sharp: 0.2 });
+    k.mover('stick', [0, 0.012, 0], () =>
+      k.at(0, 0, 0, lean, 0, 0, () => {
+        k.at(0, tall / 2 + 0.03, 0, () => k.cyl(0.0115, 0.0105, tall - 0.06, s.shaft, 14));
+        k.at(0, 0.115, 0, () => k.torus(0.0125, 0.003, s.bolt, { seg: 14, tube: 6 }));
+        k.at(0, tall, 0, () => make(k));
+      })
+    );
+  });
+}
+// A pistol grip: finger ridges, a head with a hat switch and two buttons, a trigger under it.
+export function grip(k, s) {
+  k.lathe([[0.014, -0.07], [0.021, -0.066], [0.022, -0.045], [0.0195, -0.036], [0.0225, -0.026], [0.0195, -0.015], [0.0225, -0.004], [0.0195, 0.008], [0.0225, 0.019], [0.021, 0.034], [0.012, 0.04]], s.grip, { seg: 16, sharp: 0.1 });
+  k.at(0, 0.052, -0.006, -0.32, 0, 0, () => {
+    k.box(0.05, 0.034, 0.054, s.head, 0.008);
+    k.at(0, 0.017, -0.006, -HALF, 0, 0, () => k.knob(0.0085, 0.01, s.rubber));
+    k.at(-0.015, 0.018, 0.013, -HALF, 0, 0, () => k.lamp(0.01, 0.01, 0.006, 0xb3201a, 'panel', { round: true, level: 0.25, body: s.shaft }));
+    k.at(0, 0, 0.027, () => k.box(0.034, 0.02, 0.003, s.shaft, 0.001));
+    k.both(e => k.at(e * 0.013, 0, 0.0288, () => k.bolt(0.0025, s.bolt)));
+  });
+  k.at(0, 0.03, -0.03, 0.35, 0, 0, () => k.box(0.012, 0.034, 0.012, s.trigger, 0.004));
+  k.at(0, -0.071, 0, () => k.cyl(0.024, 0.024, 0.006, s.shaft, 16));
+}
+// A pedal each side, in its rails, worn where boots rest.
+export function pedals(k, x, y, z, s) {
+  k.both(e =>
+    k.mover(e > 0 ? 'pedalR' : 'pedalL', [e * x, y - 0.08, z], () =>
+      k.at(e * x, y, z, -0.5, 0, 0, () => {
+        k.box(0.105, 0.15, 0.014, s.tread, 0.004);
+        k.at(0, -0.078, 0.014, () => k.box(0.105, 0.012, 0.04, s.shaft, 0.004));
+        k.both(q => k.at(q * 0.056, 0, 0.006, () => k.box(0.007, 0.15, 0.026, s.shaft, 0.002)));
+        k.at(0, 0, -0.03, HALF, 0, 0, () => k.cyl(0.011, 0.011, 0.05, s.shaft, 10));
+      })
+    )
+  );
+  k.both(e => k.at(e * x, y - 0.1, z + 0.02, () => k.box(0.03, 0.02, 0.3, s.plate, 0.003)));
+}
+// A lever in a slotted gate: `mover` names what moves it.
+export function lever(k, at, mover, s, { long = 0.1, knob = null, wide = 0.05, deep = 0.15, legend = null } = {}) {
+  k.at(...at, () => {
+    k.at(0, 0.004, 0, () => k.box(wide, 0.01, deep, s.plate, 0.003));
+    k.at(0, 0.0095, 0, () => k.box(0.012, 0.002, deep - 0.025, s.dark, 0.0004));
+    if (legend) legend(k);
+    k.mover(mover, [0, -0.03, 0], () => {
+      k.at(0, long / 2, 0, () => k.box(0.009, long, 0.016, s.shaft, 0.003));
+      k.at(0, long, 0, () => (knob ? knob(k) : k.ball(0.019, s.grip)));
+    });
+  });
+}
+// A seat with a bolstered back, a ribbed head rest and its harness hanging ready.
+export function seat(k, s, { y = -0.6, back = 0.36, wide = 0.42, head = 0.02, ribs = 5, belt = true, fit = null } = {}) {
+  // pan and its frame
+  k.at(0, y, back - 0.24, 0.06, 0, 0, () => {
+    k.at(0, -0.055, 0, () => k.box(wide + 0.04, 0.05, 0.5, s.frame, 0.01));
+    k.at(0, 0, 0.02, () => k.pad(wide - 0.08, 0.09, 0.42, s.leather, 0.3));
+    k.at(0, 0.004, -0.2, () => k.pad(wide - 0.08, 0.085, 0.1, s.leather, 0.6));
+    k.both(e => k.at(e * (wide / 2 - 0.02), 0.022, 0.03, () => k.pad(0.07, 0.11, 0.42, s.leather, 0.5)));
+  });
+  k.at(0, y + 0.3, back, -0.12, 0, 0, () => {
+    k.at(0, -0.02, 0.055, () => k.box(wide + 0.05, 0.66, 0.05, s.frame, 0.012));
+    const rib = 0.52 / ribs;
+    for (let i = 0; i < ribs; i++) k.at(0, -0.24 + rib * (i + 0.5), 0.004, () => k.pad(wide - 0.12, rib * 1.02, 0.075, s.leather, 0.5));
+    k.both(e => k.at(e * (wide / 2 - 0.035), 0, -0.01, 0, -e * 0.25, 0, () => k.pad(0.085, 0.53, 0.105, s.leather, 0.45)));
+    // head rest, on two posts
+    k.both(e => k.at(e * 0.05, 0.31, 0.045, () => k.cyl(0.008, 0.008, 0.12, s.shaft, 10)));
+    k.at(0, 0.3 + head + 0.06, 0.028, () => {
+      for (let i = 0; i < 3; i++) k.at(0, -0.045 + i * 0.045, 0, () => k.pad(0.2, 0.047, 0.07, s.leather, 0.6));
+      k.at(0, 0, 0.04, () => k.box(0.21, 0.15, 0.02, s.frame, 0.006));
+      k.both(e => k.at(e * 0.115, 0, -0.012, 0, -e * 0.5, 0, () => k.pad(0.05, 0.13, 0.075, s.leather, 0.6)));
+    });
+    if (belt)
+      k.both(e => {
+        k.strap([[e * 0.075, 0.27, 0.02], [e * 0.08, 0.2, -0.052], [e * 0.088, 0.02, -0.062], [e * 0.1, -0.16, -0.058], [e * 0.13, -0.27, -0.09]], 0.042, s.web, [0, 0, -1]);
+        k.at(e * 0.092, -0.03, -0.0665, 0, Math.PI, 0, () => k.box(0.052, 0.03, 0.006, s.bolt, 0.002));
+      });
+    fit?.(k);
+  });
+}
+
+// The live screens, each in its own deep bezel: `bays` [x, y, z, turned, which].
+export function screens(k, s, bays, { t = 0.0055, deep = 0.026, bolts = true, m = s.shell } = {}) {
+  for (const [x, y, z, ry, bay] of bays)
+    k.at(x, y, z, -0.11, ry, 0, () => {
+      k.screen(bay);
+      const w = bay === 1 ? 0.1545 : 0.1438,
+        h = 0.1178;
+      for (const e of [-1, 1]) {
+        k.at(e * (w / 2 + t / 2 - 0.001), 0, 0.004, () => k.box(t, h + t * 2, deep, m, 0.0022));
+        k.at(0, e * (h / 2 + t / 2 - 0.001), 0.004, () => k.box(w, t, deep, m, 0.0022));
+        if (bolts) for (const q of [-1, 1]) k.at(e * (w / 2 + 0.0018), q * (h / 2 + 0.0018), 0.004 + deep / 2, () => k.bolt(0.0026, s.steel));
+      }
+    });
+}
+// A closed ring of beam about a line along z.
+export function hoop(k, x, y, z, r, n, w, h, s, { turn = 0, to = null } = {}) {
+  const p = [];
+  for (let i = 0; i < n; i++) p.push([x + Math.cos((i / n) * Math.PI * 2 + turn) * r, y + Math.sin((i / n) * Math.PI * 2 + turn) * r, z]);
+  k.beam(p, w, h, s, { closed: true, to: to || [x, y, z], r: Math.min(w, h) * 0.22 });
+  return p;
+}
+
+// A smooth skin over `rings` of points (each the same number, in order round it), facing out, or in with `inside`.
+export function loft(k, rings, s, { closed = true, inside = false, skip = null, edge = 0 } = {}) {
+  const n = rings[0].length,
+    mid = rings.map(r => r.reduce((a, p) => a.map((v, q) => v + p[q] / n), [0, 0, 0])),
+    sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+    cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const nor = rings.map((r, j) =>
+    r.map((p, i) => {
+      const a = r[closed ? (i + n - 1) % n : Math.max(0, i - 1)],
+        b = r[closed ? (i + 1) % n : Math.min(n - 1, i + 1)],
+        c = rings[Math.max(0, j - 1)][i],
+        d = rings[Math.min(rings.length - 1, j + 1)][i];
+      let v = cross(sub(b, a), sub(d, c));
+      const l = Math.hypot(...v) || 1,
+        out = sub(p, mid[j]),
+        f = (v[0] * out[0] + v[1] * out[1] + v[2] * out[2] < 0) !== inside ? -1 : 1;
+      return v.map(x => (x * f) / l);
+    })
+  );
+  for (let j = 0; j < rings.length - 1; j++)
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
+      if (skip?.(j, i)) continue;
+      const q = (i + 1) % n,
+        P = [rings[j][i], rings[j][q], rings[j + 1][q], rings[j + 1][i]],
+        M = [nor[j][i], nor[j][q], nor[j + 1][q], nor[j + 1][i]],
+        dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      if (dot(cross(sub(P[2], P[0]), sub(P[3], P[1])), M[0]) < 0) P.reverse(), M.reverse();
+      // (one with a corner pushed in is cut the other way, or half of it would face backwards)
+      if (dot(cross(sub(P[1], P[0]), sub(P[2], P[0])), cross(sub(P[2], P[0]), sub(P[3], P[0]))) < 0) P.push(P.shift()), M.push(M.shift());
+      k.face(...P, s, { n: M, cell: 0.12, edge });
+    }
+}
+
+// Something grown or cast to look grown: a limb along `path`, as thick at each of its points as `rad` says. `flat`: how deep it
+// is for its width (its flat side to `to`); `rough`: how uneven, a share of its thickness; `close`: its ends are rounded off.
+export function limb(k, path, rad, m, { seg = 10, steps = 6, flat = 1, rough = 0, to = [0, 0, 0], close = true } = {}) {
+  const n = path.length - 1,
+    get = (l, i) => l[Math.max(0, Math.min(n, i))],
+    cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t),
+    P = [];
+  for (let i = 0; i < n; i++)
+    for (let q = 0; q < steps + (i === n - 1 ? 1 : 0); q++) {
+      const t = q / steps,
+        [a, b, c, d] = [-1, 0, 1, 2].map(j => get(path, i + j));
+      P.push([b.map((_, u) => cr(a[u], b[u], c[u], d[u], t)), cr(get(rad, i - 1), rad[i], rad[i + 1], get(rad, i + 2), t)]);
+    }
+  if (close) {
+    const cap = (p, q, r) => [[0.02, 0.75], [0.55, 0.45]].map(([w, f]) => [p.map((v, u) => v + ((v - q[u]) / (Math.hypot(...p.map((x, j) => x - q[j])) || 1)) * r * f), r * w]);
+    P.unshift(...cap(P[0][0], P[1][0], P[0][1]));
+    P.push(...cap(P[P.length - 1][0], P[P.length - 2][0], P[P.length - 1][1]).reverse());
+  }
+  const unit = v => v.map(x => x / (Math.hypot(...v) || 1)),
+    cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  loft(k, P.map(([p, r], i) => {
+    const t = unit(P[Math.min(P.length - 1, i + 1)][0].map((v, u) => v - P[Math.max(0, i - 1)][0][u])),
+      side = unit(cross(t, to.map((v, u) => v - p[u]))),
+      face = cross(side, t);
+    return Array.from({ length: seg }, (_, j) => {
+      const a = (j / seg) * Math.PI * 2,
+        q = r * (1 + (k.rnd() - 0.5) * rough);
+      return p.map((v, u) => v + side[u] * Math.cos(a) * q + face[u] * Math.sin(a) * q * flat);
+    });
+  }), m);
+}
+
+// A line of light along `path` (left to right, as the pilot sees it), `h` high, lit by the lamp `name`.
+export function strip(k, path, h, hex, { name = 'panel', level = 1.2, body = null, d = 0.004 } = {}) {
+  for (let i = 0; i < path.length - 1; i++) {
+    const [a, b] = [path[i], path[i + 1]],
+      up = ([x, y, z], q) => [x, y + q * h, z];
+    k.on([up(a, -0.5), up(b, -0.5), up(b, 0.5), up(a, 0.5)], (kit, W) => k.lamp(W, h, d, hex, name, { level, body }));
+  }
+}
+
+// An outline with its corners rounded off, `r` from each corner, `n` steps round it.
+export function rounded(pts, r, n = 4) {
+  const out = [];
+  pts.forEach((p, i) => {
+    const near = q => {
+        const l = Math.hypot(...q.map((v, u) => v - p[u]));
+        return lerp(p, q, Math.min(0.48, r / l));
+      },
+      a = near(pts[(i + pts.length - 1) % pts.length]),
+      b = near(pts[(i + 1) % pts.length]);
+    for (let j = 0; j <= n; j++) out.push(lerp(lerp(a, p, j / n), lerp(p, b, j / n), j / n));
+  });
+  return out;
+}
+// A window with round corners let into a wall: `quad` where the wall is open, `r` its corners; the wall is made good in them
+// with `fill`, and a thick frame, its gasket and its bolts go round.
+export function port(k, s, quad, r, { w = 0.05, h = 0.05, m = s.frame, fill = m, to = [0, 0.05, -0.1], bolts = 0.075, n = 4, glass = true, gasket = true, in: inset = 0.3 } = {}) {
+  const line = rounded(quad, r, n),
+    mid = quad[0].map((_, i) => quad.reduce((a, p) => a + p[i] / quad.length, 0)),
+    // (the frame stands a little inside the opening, over the edge of the wall)
+    ring = line.map(p => {
+      const l = Math.hypot(...p.map((v, i) => v - mid[i]));
+      return lerp(p, mid, (w * inset) / l);
+    });
+  quad.forEach((p, i) => {
+    for (let j = 0; j < n; j++) wall(k, [p, line[i * (n + 1) + j], line[i * (n + 1) + j + 1], line[i * (n + 1) + j + 1]], fill, to);
+  });
+  framed(k, s, ring, { w, h, m, to, closed: true, bolts: 0, gasket, r: 0.012 });
+  if (bolts) {
+    let left = bolts / 2;
+    ring.forEach((a, i) => {
+      const b = ring[(i + 1) % ring.length],
+        l = Math.hypot(...a.map((v, q) => v - b[q]));
+      for (; left < l; left += bolts) {
+        const p = lerp(a, b, left / l),
+          g = to.map((v, q) => v - p[q]),
+          d = Math.hypot(...g),
+          c = lerp(p, mid, -(w * 0.36) / Math.hypot(...p.map((v, q) => v - mid[q])));
+        const at = c.map((v, q) => v + (g[q] / d) * (h / 2 + 0.0002));
+        k.bolts(at, at, 1, 0.0052, s.steel, g);
+      }
+      left -= l;
+    });
+  }
+  if (glass) pane(k, ...line);
+}
+// A bead of weld along `path`: a drop for every stop of the rod.
+export function weld(k, path, m, r = 0.005) {
+  for (let q = 0; q < path.length - 1; q++) {
+    const [a, b] = [path[q], path[q + 1]],
+      n = Math.max(3, Math.round(Math.hypot(...a.map((v, i) => v - b[i])) / (r * 1.05)));
+    for (let i = 0; i <= n; i++) k.at(...lerp(a, b, i / n).map((v, j) => (j === 1 ? v + (k.rnd() - 0.5) * r * 0.35 : v)), 0, 0, 0, () => k.ball(r * (0.8 + 0.25 * k.rnd()), m, { seg: 7 }));
+  }
+}
+
+// A shell with no corner in it, closed behind: `rows` front to back, [z, half its width, its top, its bottom, how square it is
+// (2: an ellipse, more: squarer)], `n` points round. What `glass(j, i)` says is a pane instead of a wall, and the front ring
+// is one whole pane. Returns the rings, for what is laid along them.
+export function shell(k, rows, m, { n = 24, glass = null, front = true, x = 0 } = {}) {
+  const R = rows.map(([z, w, t, b, p = 2.5]) =>
+    Array.from({ length: n }, (_, i) => {
+      const a = ((i + 0.5) / n) * Math.PI * 2,
+        c = Math.cos(a),
+        s = Math.sin(a);
+      return [x + w * Math.sign(c) * Math.abs(c) ** (2 / p), (t + b) / 2 + ((t - b) / 2) * Math.sign(s) * Math.abs(s) ** (2 / p), z];
+    })
+  );
+  loft(k, R, m, { inside: true, skip: glass });
+  if (glass) for (let j = 0; j < R.length - 1; j++) for (let i = 0; i < n; i++) if (glass(j, i)) pane(k, R[j][i], R[j][(i + 1) % n], R[j + 1][(i + 1) % n], R[j + 1][i]);
+  if (front) pane(k, ...R[0]);
+  const e = R[R.length - 1],
+    c = e.reduce((a, p) => a.map((v, q) => v + p[q] / n), [0, 0, 0]);
+  for (let i = 0; i < n; i++) wall(k, [e[i], e[(i + 1) % n], c, c], m, [c[0], c[1], c[2] - 1]);
+  return R;
+}
+
+// A canopy blown in one piece. `rows`, front to back, are its cross-sections: { x, y, z } where it stands on the sill, `top` its
+// crown, `lean` how far back the crown lies, `p` how square it is. `foot` is where it meets the nose: { y, z }. `arches`:
+// [row, thickness, material] for each hoop that is there; from row `solid` on it is hull (`skin`) and no glass. Returns the sill.
+export function bubble(k, rows, m, { n = 5, foot = null, r = 0.013, sill = 0.024, arches = [], spine = null, solid = 99, skin = m, to = [0, 0.05, -0.1] } = {}) {
+  const arcs = rows.map(({ x, y, z, top, lean = 0, p = 2 }) => Array.from({ length: n + 1 }, (_, i) => {
+      const a = (i / n) * HALF;
+      return [x * Math.max(0, Math.cos(a)) ** (2 / p), y + (top - y) * Math.sin(a) ** (2 / p), z + lean * Math.sin(a) ** (2 / p)];
+    })),
+    side = (e, p) => [e * p[0], p[1], p[2]],
+    whole = l => [...l, ...l.slice(0, -1).reverse().map(p => side(-1, p))],
+    put = (j, ...q) => {
+      // (at the crown two corners are one)
+      if (j >= solid) wall(k, q, skin, to);
+      else pane(k, ...q);
+    };
+  if (foot) {
+    const f = arcs[0].map((_, i) => { const a = (i / n) * HALF; return lerp(arcs[0][0], [0, foot.y, foot.z], Math.sin(a)).map((v, u) => (u ? v : arcs[0][0][0] * Math.cos(a))); });
+    f[n][0] = 0;
+    for (const e of [1, -1]) for (let i = 0; i < n; i++) pane(k, ...(i ? [f[i], f[i + 1], arcs[0][i + 1], arcs[0][i]] : [f[1], arcs[0][1], arcs[0][0], arcs[0][0]]).map(p => side(e, p)));
+    limb(k, whole(f), Array(2 * n + 1).fill(r * 1.1), m, { flat: 1.1, seg: 10, steps: 3, to });
+  }
+  for (const e of [1, -1]) for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < n; i++) put(j, ...[arcs[j][i], arcs[j + 1][i], arcs[j + 1][i + 1], arcs[j][i + 1]].map(p => side(e, p)));
+  const back = arcs[arcs.length - 1];
+  for (const e of [1, -1]) for (let i = 0; i < n; i++) wall(k, [back[i], back[i + 1], [0, back[i + 1][1], back[0][2]], [0, back[i][1], back[0][2]]].map(p => side(e, p)), skin, to);
+  for (const [j, w = r, mm = m, flat = 1.4] of arches) limb(k, whole(arcs[j]), whole(arcs[j]).map((_, i) => w * (i === 0 || i === 2 * n ? 1.7 : i === n ? 1.15 : 1)), mm, { flat, seg: 12, to });
+  if (spine) limb(k, arcs.slice(spine[0], spine[1] + 1).map(a => a[n]), Array(spine[1] - spine[0] + 1).fill(spine[2] || r), spine[3] || m, { flat: 1.4, seg: 12, to });
+  k.both(e => limb(k, arcs.map(a => side(e, a[0])), arcs.map(() => sill), m, { flat: 1.1, seg: 12, to: [0, -0.1, 0] }));
+  return arcs.map(a => a[0]);
+}
+
+// The panels' printing: `p` is the sheet's pen, in centimetres.
+export const INK = '#cfccbf';
+// A field of square keys, `rows` by `cols`, some of them lit. `colors`: a letter each, '.' for a dark one.
+export function keys(p, x, y, size, gap, rows, colors, { lit = 0.55 } = {}) {
+  rows.forEach((r, j) =>
+    [...r].forEach((c, i) => {
+      const at = [x + i * (size + gap), y + (rows.length - 1 - j) * (size + gap)];
+      if (c === ' ') return;
+      p.key(...at, size, size, c === '.' ? '#3a3c40' : colors[c], { lit: c === '.' ? 0 : lit });
+    })
+  );
+}
+// A row of breakers: black buttons with a white collar, one of them pulled in every so many.
+export function breakers(p, x, y, n, step, labels, ink = INK) {
+  for (let i = 0; i < n; i++) {
+    const a = x + i * step;
+    p.round(a, y, 0.42, { color: '#77797c', high: 0.2, rough: 0.4, metal: 0.7 });
+    p.round(a, y, 0.3, { color: '#141415', high: 1.1, rough: 0.5 });
+    p.text(labels[i % labels.length], a, y - 0.78, 0.26, ink);
+  }
+}
+// The slot of a bar (Kit.bar goes in it), with marks beside it.
+export function gauge(p, x, y, w, h, label, ink = INK) {
+  p.rect(x - 0.12, y - 0.12, w + 0.24, h + 0.24, { color: '#08090a', high: -0.6, rough: 0.6, r: 0.08 });
+  for (let i = 0; i <= 4; i++) p.line([[x + w + 0.2, y + (i * h) / 4], [x + w + (i % 2 ? 0.35 : 0.5), y + (i * h) / 4]], 0.05, { color: ink, high: 0, rough: 0.6 });
+  if (label) p.text(label, x + w / 2, y - 0.5, 0.3, ink);
+}
+// A slot for a data card, with the card in it.
+export function cards(p, x, y, w, label, color = '#b9862a', ink = INK) {
+  p.rect(x, y, w, 0.55, { color: '#050505', high: -1.8, rough: 0.8, r: 0.06 });
+  p.rect(x + 0.2, y + 0.12, w - 0.4, 0.3, { color, high: 0.6, rough: 0.5 });
+  p.text(label, x + w / 2, y + 0.95, 0.3, ink);
+}
+
+// Lit slots in broken rows, as on the fleet's consoles.
+export function slots(p, x, y, w, rows, seed, color = '#ff2f1c') {
+  let q = seed;
+  const r = () => ((q = (q * 16807) % 2147483647) & 0xffff) / 0xffff;
+  for (let j = 0; j < rows; j++) {
+    let a = x;
+    while (a < x + w - 0.3) {
+      const l = Math.min(x + w - a, [0.4, 0.8, 1.5, 2.3][(r() * 4) | 0]),
+        on = r() > 0.35;
+      p.rect(a, y + j * 0.72, l, 0.34, { color: on ? color : '#3a1512', high: -0.4, rough: 0.3, lit: on ? 0.9 : 0, r: 0.08 });
+      a += l + 0.22;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the materials of one maker
+
+// What a craft is made of. `c` has the colors: shell (panels and housings), frame, tub, dark, floor, leather, trim, hull,
+// and `face` (its panels), `ink` (their print), `keys` (a letter each). `lit`: the colors of its lamps, by what they mean:
+// `on` (all is well with a weapon), `bad`, `good`, `cool` (shields and power). `glyphs`: its panels are marked with signs
+// that are not words, for a maker whose pilots do not read ours.
+const LIT = { on: 0xffa62e, bad: 0xff3a22, good: 0x66e07c, cool: 0x46b6ff };
+export function materials(c) {
+  const m = {
+    shell: paint(c.shell, c.gloss ?? 0.52),
+    frame: paint(c.frame, c.gloss ?? 0.5),
+    tub: paint(c.tub, 0.6),
+    dark: paint(c.dark ?? 0x17181a, 0.6),
+    trim: paint(c.trim ?? 0x7a2a20, 0.5),
+    hull: paint(c.hull ?? 0x9a9a96, 0.6),
+    mark: paint(c.mark ?? 0x74241b, 0.6),
+    steel: bare(c.steel ?? 0x9a9c9e, 0.34),
+    gun: bare(c.gun ?? 0x50545a, 0.42),
+    floor: plate(c.floor ?? 0x5c6066),
+    leather: soft(c.leather ?? 0x2a2624, 0.55),
+    roll: soft(c.roll ?? 0x17181a, 0.72),
+    rubber: soft(0x111112, 0.74),
+    web: soft(c.web ?? 0x8f866c, 0.85),
+    face: c.face ?? '#30343a',
+    ink: c.ink ?? INK,
+    keys: { w: '#e4e0d2', r: '#d23a26', g: '#3fae58', a: '#e09a2c', b: '#5fa8d8', ...c.keys },
+    lit: { ...LIT, ...c.lit },
+    glyphs: !!c.glyphs
+  };
+  return Object.assign(m, { plate: m.gun, bolt: m.steel, shaft: m.gun, grip: m.rubber, head: m.dark, trigger: m.trim, tread: m.floor });
+}
+const css = hex => '#' + hex.toString(16).padStart(6, '0');
+// A word on a panel, or as many signs as it has letters.
+function say(s, p, text, x, y, size, ink = s.ink, o = {}) {
+  if (!text) return;
+  if (!s.glyphs) return p.text(text, x, y, size, ink, { lit: 0.5, ...o }); // (lit from behind, so it reads in the dark)
+  const n = Math.max(2, Math.min(7, Math.round(text.length * 0.7)));
+  let seed = 7;
+  for (const c of text) seed = (seed * 31 + c.charCodeAt(0)) % 9973;
+  p.marks(x - n * size * 0.42, y - size / 2, size, n, ink, { seed, lit: o.lit || 0 });
+}
+
+// ---------------------------------------------------------------- a panel put together from what is on it
+
+// A panel `w` by `h` metres, facing +z, laid out in rows from the top: `rows` is [[share of the height, cells], ...], each
+// cell [share of the width, kind, ...what it needs]. The kinds are below; each stands for one thing a pilot does.
+// Printing goes on the sheet, and what is raised or moves is set on it.
+export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, body = 0, shape = null, screws = true } = {}) {
+  if (body) k.at(0, 0, -body / 2 - 0.002, () => (shape ? shape(body) : k.box(w + 0.016, h + 0.016, body, s.shell, Math.min(0.007, body / 4))));
+  const W = w * 100,
+    H = h * 100,
+    sum = rows.reduce((a, r) => a + r[0], 0),
+    put = [];
+  k.panel(w, h, p => {
+    p.face(s.face).worn(W * 0.6, H * 0.4, Math.min(W, H) * 0.25);
+    if (screws) p.corners(Math.min(0.55, W * 0.05), 0.2);
+    let top = H - pad;
+    rows.forEach((r, j) => {
+      const rh = (r[0] / sum) * (H - pad * 2),
+        cells = r[1],
+        all = cells.reduce((a, c) => a + c[0], 0);
+      let x = pad;
+      if (j) p.seam([[pad, top], [W - pad, top]], 0.05);
+      cells.forEach((c, i) => {
+        const cw = (c[0] / all) * (W - pad * 2);
+        if (i) p.seam([[x, top - 0.25], [x, top - rh + 0.25]], 0.05);
+        KINDS[c[1]](p, s, x + 0.2, top - rh + 0.18, cw - 0.4, rh - 0.36, (px, py, fn) => put.push([px, py, fn]), ...c.slice(2));
+        x += cw;
+      });
+      top -= rh;
+    });
+  }, rim, { dots });
+  for (const [x, y, fn] of put) k.at((x - W / 2) / 100, (y - H / 2) / 100, 0.004, () => fn(k));
+}
+// In each: `p` the pen, `s` the materials, x y w h the cell in centimetres, `set` places a part on it.
+const KINDS = {
+  blank() {},
+  // words: what this is, or whose
+  text(p, s, x, y, w, h, set, text, size = 0, ink = s.ink) {
+    say(s, p, text, x + w / 2, y + h / 2, size || Math.min(h * 0.6, (w / text.length) * 1.4), ink);
+  },
+  // lit bars that rise and fall: [level, color, label]
+  bars(p, s, x, y, w, h, set, list) {
+    const t = 0.55,
+      bw = Math.min(1.1, (w / list.length) * 0.42);
+    list.forEach(([name, color, label], i) => {
+      const a = x + ((i + 0.5) * w) / list.length - bw / 2,
+        bh = h - t - 0.25;
+      gauge(p, a, y + t + 0.12, bw, bh, '', s.ink);
+      say(s, p, label, a + bw / 2, y + t * 0.4, 0.4);
+      set(a + bw / 2, y + t + 0.12 + bh / 2, k => k.at(0, 0, 0.0004, () => k.bar(bw / 100, bh / 100, s.lit[color] ?? color, name, { n: Math.max(6, Math.round(bh * 1.4)) })));
+    });
+  },
+  // legends that light: [label, color, lamp], `cols` across
+  signs(p, s, x, y, w, h, set, list, cols = 2) {
+    const n = Math.ceil(list.length / cols),
+      cw = w / cols,
+      ch = Math.min(h / n, 1.9);
+    list.forEach(([label, color, name], i) => {
+      const a = x + ((i % cols) + 0.5) * cw,
+        b = y + h - (Math.floor(i / cols) + 0.5) * (h / n);
+      set(a, b, k => k.sign(s.glyphs ? '' : label, (cw - 0.7) / 100, (ch - 0.6) / 100, s.lit[color] ?? color, name, { size: Math.min(0.66, (ch - 0.6) * 0.55) }));
+      if (s.glyphs) say(s, p, label, a, b - ch / 2, 0.3);
+    });
+  },
+  // a lamp for each missile or torpedo aboard
+  arms(p, s, x, y, w, h, set, label, { cols = 3, round = false, color = 'on' } = {}) {
+    const rows = 6 / cols,
+      t = label ? 0.9 : 0;
+    if (label) say(s, p, label, x + w / 2, y + h - 0.4, 0.5);
+    for (let i = 0; i < 6; i++)
+      set(x + (((i % cols) + 0.5) * w) / cols, y + ((rows - 0.5 - Math.floor(i / cols)) * (h - t)) / rows, k => {
+        const q = Math.min(w / cols - 0.5, 3.2),
+          v = Math.min((h - t) / rows - 0.45, 1.3);
+        if (round) k.lamp(Math.min(q, v) / 100, Math.min(q, v) / 100, 0.005, s.lit[color] ?? color, 'arm' + (i + 1), { round: true, level: 1.3, body: s.dark });
+        else k.lamp(q / 100, v / 100, 0.005, s.lit[color] ?? color, 'arm' + (i + 1), { level: 1.3, body: s.dark });
+      });
+  },
+  // square keys to type with: rows of letters (see `keys`)
+  keys(p, s, x, y, w, h, set, label, rows, lit = 0.5) {
+    const t = label ? 0.75 : 0,
+      cols = rows[0].length,
+      u = Math.min((w - 0.1) / cols, (h - t) / rows.length),
+      size = u * 0.78;
+    if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.45);
+    keys(p, x + (w - u * cols) / 2 + (u - size) / 2, y + (h - t - u * rows.length) / 2 + (u - size) / 2, size, u - size, rows, s.keys, { lit });
+  },
+  // clocks: [label, where the hand stands]
+  dials(p, s, x, y, w, h, set, label, list, o = {}) {
+    const t = label ? 0.75 : 0,
+      r = Math.min(w / list.length / 2 - 0.15, (h - t) / 2 - 0.1, 3) / 1.14;
+    if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.45);
+    list.forEach(([name, at], i) => p.dial(x + ((i + 0.5) * w) / list.length, y + (h - t) / 2, r, { at, label: s.glyphs ? '' : name, ink: o.ink || '#e6e3da', lit: o.lit || 0 }));
+  },
+  // rows of breakers, pulled to cut what they feed
+  breakers(p, s, x, y, w, h, set, label, names) {
+    const t = label ? 0.7 : 0,
+      n = Math.max(2, Math.floor(w / 1.75)),
+      rows = Math.ceil(names.length / n);
+    if (label) say(s, p, label, x + w / 2, y + h - 0.3, 0.42);
+    for (let j = 0; j < rows; j++) {
+      const a = names.slice(j * n, j * n + n);
+      breakers(p, x + (w - (n - 1) * 1.75) / 2, y + h - t - ((j + 0.42) * (h - t)) / rows, a.length, 1.75, s.glyphs ? [''] : a, s.ink);
+    }
+  },
+  // switches: [label, up]
+  toggles(p, s, x, y, w, h, set, list, cols = list.length) {
+    const rows = Math.ceil(list.length / cols);
+    list.forEach(([label, up], i) => {
+      const a = x + (((i % cols) + 0.5) * w) / cols,
+        b = y + h - ((Math.floor(i / cols) + 0.4) * h) / rows;
+      say(s, p, label, a, b - Math.min(1.05, h / rows / 2), 0.36);
+      set(a, b, k => k.toggle(s.steel, up !== 0));
+    });
+  },
+  // switches under a cover: a mistake with these costs a weapon, or the craft
+  guards(p, s, x, y, w, h, set, label, names) {
+    if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.42);
+    if (h > 3.6) p.hazard(x + 0.2, y, w - 0.4, 0.5);
+    names.forEach((n, i) => {
+      const a = x + ((i + 0.5) * w) / names.length,
+        b = y + h * 0.52;
+      say(s, p, n, a, b - 1.75, 0.34);
+      set(a, b, k => guarded(k, i % 2 === 1 || names.length === 1, s));
+    });
+  },
+  // a knob with its scale
+  knob(p, s, x, y, w, h, set, label, marks = 9) {
+    const r = Math.min(w / 2, h / 2 - 0.4, 2.2),
+      a = x + w / 2,
+      b = y + h / 2 + 0.3;
+    for (let i = 0; i < marks; i++) {
+      const q = 2.5 - (i * 5) / (marks - 1);
+      p.line([[a + Math.sin(-q) * r * 0.78, b + Math.cos(q) * r * 0.78], [a + Math.sin(-q) * r * 0.98, b + Math.cos(q) * r * 0.98]], 0.07, { color: s.ink, high: 0, rough: 0.6 });
+    }
+    say(s, p, label, a, y + 0.3, 0.4);
+    set(a, b, k => k.knob((r * 0.58) / 100, 0.013, s.dark, s.web));
+  },
+  // where voices come out
+  speaker(p, s, x, y, w, h, set, label) {
+    say(s, p, label, x + w / 2, y + h - 0.32, 0.45);
+    p.vent(x + 0.2, y + 0.2, w - 0.4, h - 1.1, Math.max(4, Math.round(h * 1.1)), '#22252a');
+  },
+  // a slot for a data card
+  card(p, s, x, y, w, h, set, label, color = '#b9862a') {
+    cards(p, x + 0.3, y + h / 2 - 0.5, w - 0.6, s.glyphs ? '' : label, color, s.ink);
+  },
+  // a small readout: lines of signs, lit
+  readout(p, s, x, y, w, h, set, label, color = 'cool', seed = 3, name = null) {
+    const t = label ? 0.75 : 0;
+    if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.45);
+    const ink = css(s.lit[color] ?? color);
+    p.rect(x + 0.1, y + 0.1, w - 0.2, h - t - 0.2, { color: '#08090b', high: -0.6, rough: 0.3, r: 0.15 });
+    const n = Math.max(1, Math.floor((h - t - 0.5) / 1.05));
+    for (let i = 0; i < n; i++) p.marks(x + 0.4, y + 0.4 + i * 1.05, 0.55, Math.max(2, Math.floor(((w - 0.9) / 0.62) * (0.45 + 0.5 * (((seed * (i + 3) * 37) % 17) / 17)))), ink, { seed: seed + i * 5, lit: 0.75 });
+    if (name) set(x + w - 0.6, y + h - t - 0.55, k => k.lamp(0.006, 0.004, 0.003, s.lit[color] ?? color, name, { level: 1.4, body: s.dark }));
+  },
+  // louvres: cabin air, or heat let out of what is behind
+  vent(p, s, x, y, w, h, set, label = '') {
+    if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.45);
+    p.vent(x + 0.1, y + 0.1, w - 0.2, h - (label ? 0.95 : 0.2), Math.max(4, Math.round(h * 0.75)), '#202327');
+  },
+  // a socket a hose or a lead plugs into
+  socket(p, s, x, y, w, h, set, label, n = 1) {
+    say(s, p, label, x + w / 2, y + h - 0.32, 0.42);
+    const r = Math.min(w / n / 2 - 0.2, h / 2 - 0.55, 2);
+    for (let i = 0; i < n; i++) {
+      const a = x + ((i + 0.5) * w) / n,
+        b = y + h / 2 - 0.3;
+      p.round(a, b, r, { color: '#6d7076', high: 0.4, rough: 0.35, metal: 0.8 }).round(a, b, r * 0.66, { color: '#08090a', high: -1.3, rough: 0.8 });
+      for (let q = 0; q < 4; q++) p.round(a + Math.cos(q * HALF + 0.4) * r * 0.3, b + Math.sin(q * HALF + 0.4) * r * 0.3, r * 0.1, { color: '#b8a25a', high: -0.6, rough: 0.3, metal: 1 });
+    }
+  },
+  // round studs that light
+  studs(p, s, x, y, w, h, set, list) {
+    list.forEach(([label, color, name], i) => {
+      const a = x + ((i + 0.5) * w) / list.length,
+        r = Math.min(w / list.length - 0.5, h - 1.2, 1.5);
+      say(s, p, label, a, y + 0.25, 0.36);
+      set(a, y + h / 2 + 0.25, k => k.lamp(r / 100, r / 100, 0.006, s.lit[color] ?? color, name, { round: true, level: 1.2, body: s.gun }));
+    });
+  },
+  // a lever in its gate: 'throttle' or 'foils' (with a knob of the craft's own); `at` its scale's ends
+  lever(p, s, x, y, w, h, set, label, mover, ends, knob, o = {}) {
+    const a = x + w * (o.side ?? 0.36),
+      b = y + (h - 0.8) / 2;
+    say(s, p, label, x + w / 2, y + h - 0.35, 0.55);
+    const t = a + (o.wide || 0.05) * 50 + 0.35;
+    for (let i = 0; i <= 6; i++) p.line([[t, y + 0.8 + ((h - 2.4) * i) / 6], [t + (i % 3 ? 0.4 : 0.7), y + 0.8 + ((h - 2.4) * i) / 6]], 0.08, { color: s.ink, high: 0, rough: 0.6 });
+    say(s, p, ends[0], t + 1.75, y + h - 1.7, 0.42);
+    say(s, p, ends[1], t + 1.75, y + 0.8, 0.42);
+    set(a, b, k => k.at(0, 0, -0.001, HALF, 0, 0, () => lever(k, [0, 0, 0], mover, s, { long: o.long || 0.09, wide: o.wide || 0.05, deep: Math.min(0.17, (h - 0.9) / 100), knob: () => knob(k) })));
+  },
+  // stripes: keep off
+  hazard(p, s, x, y, w, h) {
+    p.hazard(x + 0.1, y + h / 2 - 0.35, w - 0.2, 0.7);
+  },
+  // a handle to pull the unit out by, or to hold on to
+  grab(p, s, x, y, w, h, set, upright = false) {
+    set(x + w / 2, y + h / 2, k => k.at(0, 0, 0, 0, 0, upright ? HALF : 0, () => k.grab(((upright ? h : w) - 1.6) / 100, 0.024, 0.0055, s.steel, s.gun)));
+  }
+};
+// A switch under a red cover, which has to be lifted: `down` while it has not been.
+export function guarded(k, down = true, s = null) {
+  const dark = s?.dark || GUARD.dark,
+    trim = s?.trim || GUARD.trim;
+  k.box(0.018, 0.026, 0.004, dark, 0.0012);
+  if (down) {
+    k.at(0, 0.001, 0.008, () => k.box(0.014, 0.022, 0.013, trim, 0.003));
+    k.at(0, 0.001, 0.0147, () => k.box(0.003, 0.018, 0.0016, dark, 0.0004));
+  } else {
+    k.toggle(s?.steel || GUARD.steel, true);
+    k.at(0, 0.013, 0.014, -0.25, 0, 0, () => k.box(0.014, 0.003, 0.024, trim, 0.001));
+  }
+}
+const GUARD = { dark: paint(0x1d1f22, 0.62), trim: paint(0x7a2a20, 0.5), steel: bare(0x9a9c9e, 0.36) };
+
+// The knobs a throttle or a lever can have.
+export const KNOBS = {
+  // a bar across, for a whole hand
+  bar: s => k => {
+    k.at(0, 0.006, 0, 0, 0, HALF, () => k.cyl(0.0165, 0.0165, 0.078, s.rubber, 16, 0.004));
+    k.both(e => k.at(e * 0.042, 0.006, 0, 0, 0, HALF, () => k.cyl(0.0185, 0.0185, 0.007, s.gun, 16)));
+    k.at(0.02, 0.021, 0.006, -0.9, 0, 0, () => k.lamp(0.011, 0.009, 0.004, s.lit.bad, 'boost', { level: 2 }));
+  },
+  // a block with a thumb switch
+  block: s => k => {
+    k.at(0, 0.01, 0, 0.1, 0, 0, () => k.box(0.056, 0.042, 0.062, s.dark, 0.013));
+    k.at(0.02, 0.029, 0.018, -0.6, 0, 0, () => k.knob(0.008, 0.008, s.rubber));
+    k.at(-0.01, 0.0325, 0.01, -HALF + 0.1, 0, 0, () => k.lamp(0.016, 0.008, 0.004, s.lit.cool, 'boost', { level: 1.8 }));
+  },
+  // a ball
+  ball: s => k => {
+    k.at(0, 0.004, 0, () => k.ball(0.021, s.trim, { seg: 20 }));
+    k.at(0, 0.025, 0, -HALF, 0, 0, () => k.lamp(0.01, 0.01, 0.004, s.lit.on, 'boost', { round: true, level: 1.6 }));
+  },
+  // two levers side by side, an engine each
+  twin: s => k =>
+    k.both(e => {
+      k.at(e * 0.013, 0.004, 0, 0, 0, HALF, () => k.cyl(0.017, 0.017, 0.02, e > 0 ? s.dark : s.trim, 18, 0.004));
+      k.at(e * 0.013, 0.02, 0.006, -0.9, 0, 0, () => k.lamp(0.009, 0.007, 0.003, s.lit.on, 'boost', { level: 1.8 }));
+    }),
+  // a tee, striped, for something that must not be moved by chance
+  tee: s => k => {
+    k.at(0, 0.008, 0, () => k.box(0.05, 0.028, 0.02, s.trim, 0.005));
+    k.at(0, 0.008, 0.011, () => k.box(0.036, 0.004, 0.002, s.web, 0.0008));
+  }
+};
+
+// ---------------------------------------------------------------- the tub
+
+// The side of the cabin at `z`, on the sill's line `sill` (points of the right side, front to back).
+export const along = (sill, z) => {
+  for (let i = 0; i < sill.length - 1; i++) if (z <= sill[i + 1][2] || i === sill.length - 2) return lerp(sill[i], sill[i + 1], (z - sill[i][2]) / (sill[i + 1][2] - sill[i][2]));
+};
+// Walls under the sill, the consoles' tops with a rounded lip, the floor between and the well for the feet. `lean`: how far
+// a wall moves out on its way down; `inner`: half the width between the consoles; `cy`: how low their tops are.
+export function tub(k, s, { sill, inner = 0.265, cy = -0.325, fy = -0.83, zf = -0.58, zb = 0.49, well = -1.12, foot = 0.2, lean = 0, lip = s.frame, top = s.shell, side = s.tub, wall: skin = s.tub, floor = s.floor, dash = -0.1 }) {
+  const Z = [zf, ...sill.map(p => p[2]).filter(z => z > zf + 0.02 && z < zb - 0.02), zb];
+  k.both(e => {
+    const at = z => along(sill, z),
+      low = z => [e * (at(z)[0] + lean), cy + 0.005, z];
+    for (let i = 0; i < Z.length - 1; i++) {
+      const [a, b] = [Z[i], Z[i + 1]].map(at);
+      wall(k, [[e * a[0], a[1], Z[i]], [e * b[0], b[1], Z[i + 1]], low(Z[i + 1]), low(Z[i])], skin, [0, -0.2, 0]);
+      wall(k, [[e * inner, cy, Z[i]], [e * inner, cy, Z[i + 1]], [e * (at(Z[i + 1])[0] + lean + 0.03), cy, Z[i + 1]], [e * (at(Z[i])[0] + lean + 0.03), cy, Z[i]]], top, [0, 9, 0]);
+    }
+    // the knee, from the dash round to the side
+    const f = at(zf);
+    wall(k, [[e * inner, dash, zf - 0.005], [e * f[0], f[1], zf], [e * (f[0] + lean + 0.02), cy - 0.05, zf], [e * inner, cy - 0.05, zf - 0.005]], skin, [0, -0.2, 0.4]);
+    k.beam([[e * (inner - 0.003), cy - 0.004, zf], [e * (inner - 0.003), cy - 0.004, zb]], 0.022, 0.022, lip, { to: [0, 0, 0], r: 0.007 });
+    wall(k, [[e * (inner - 0.003), cy - 0.005, zf], [e * (inner - 0.003), cy - 0.005, zb], [e * (inner - 0.022), fy, zb], [e * (inner - 0.022), fy, zf]], side, [0, -0.6, 0]);
+    wall(k, [[e * inner, cy, zf], [e * foot, cy - 0.04, well], [e * foot, fy, well], [e * (inner - 0.021), fy, zf]], s.dark, [0, -0.6, -0.7]);
+  });
+  wall(k, [[-inner, cy - 0.005, zf], [inner, cy - 0.005, zf], [foot, cy - 0.04, well], [-foot, cy - 0.04, well]], s.dark, [0, -0.6, -0.7]);
+  wall(k, [[-foot, cy - 0.04, well], [foot, cy - 0.04, well], [foot, fy, well], [-foot, fy, well]], s.dark, [0, -0.6, -0.7]);
+  wall(k, [[-inner - 0.04, fy + 0.002, zb], [inner + 0.04, fy + 0.002, zb], [inner + 0.04, fy + 0.002, zf], [-inner - 0.04, fy + 0.002, zf]], floor, [0, 0, 0]);
+  wall(k, [[-inner - 0.04, fy + 0.002, zf], [inner + 0.04, fy + 0.002, zf], [foot + 0.05, fy + 0.002, well], [-foot - 0.05, fy + 0.002, well]], floor, [0, 0, 0]);
+  // (behind the dash, so that no slit beside it is open to the outside)
+  wall(k, [[-inner - 0.02, dash - 0.006, zf - 0.006], [inner + 0.02, dash - 0.006, zf - 0.006], [inner + 0.02, cy - 0.03, zf - 0.006], [-inner - 0.02, cy - 0.03, zf - 0.006]], s.dark);
+}
+// The hull's ribs under the sill at each of `zs`.
+export function ribs(k, s, { sill, cy = -0.325, lean = 0, zs, w = 0.03, d = 0.018, m = s.frame, sides = 0 }) {
+  k.both(e => {
+    if (sides && e !== sides) return;
+    for (const z of zs) {
+      const a = along(sill, z);
+      k.beam([[e * (a[0] - 0.002), a[1] - 0.03, z], [e * (a[0] + lean - 0.002), cy, z]], w, d, m, { to: [0, -0.2, z], r: 0.004 });
+    }
+  });
+}
+// An arm rest on its tray, screwed to the wall.
+export function armRest(k, s, x, y, z, l, { h = 0.074, e = Math.sign(x), m = s.leather } = {}) {
+  k.at(x, y, z, () => {
+    k.box(0.014, h + 0.026, l, s.gun, 0.004);
+    k.at(-e * 0.019, 0.003, 0, () => k.pad(0.031, h, l - 0.026, m, 0.3));
+    for (const q of [-1, 1]) k.both(j => k.at(-e * 0.0075, j * (h / 2 + 0.006), q * (l / 2 - 0.012), 0, -e * HALF, 0, () => k.bolt(0.0038, s.steel)));
+  });
+}
+// Cables side by side along `path`, in clamps: `list` [thickness, material, ribbed], `clamps` where on the path (0 to 1).
+export function loom(k, s, path, list, clamps = [0.3, 0.7], { down = [0, -1, 0], to = [0, 0, 0] } = {}) {
+  let d = 0;
+  const tall = list.reduce((a, q) => a + q[0] * 2.3, 0);
+  for (const [r, m, ribbed] of list) {
+    const o = d + r - tall / 2;
+    k.tube(path.map(p => p.map((v, i) => v + down[i] * o)), r, m, ribbed ? { ribs: 95 } : {});
+    d += r * 2.3;
+  }
+  const n = path.length - 1;
+  for (const t of clamps) {
+    const i = Math.min(n - 1, Math.floor(t * n)),
+      p = lerp(path[i], path[i + 1], t * n - i),
+      dir = path[i + 1].map((v, q) => v - path[i][q]);
+    k.at(...p, 0, Math.atan2(-dir[0], -dir[2]), 0, () => k.box(list[0][0] * 2 + 0.012, tall + 0.014, 0.02, s.gun, 0.003));
+  }
+  void to;
+}
+// A bottle in its straps: air, or what puts out a fire.
+export function bottle(k, s, x, y, z, m, { r = 0.038, h = 0.2, lie = false } = {}) {
+  k.at(x, y, z, 0, 0, lie ? HALF : 0, () => {
+    k.cyl(r, r, h, m, 20, r * 0.33);
+    k.at(0, h / 2 + 0.01, 0, () => k.cyl(r * 0.32, r * 0.38, 0.03, s.steel, 12));
+    for (const q of [-0.28, 0.28]) k.at(0, q * h, 0, () => k.torus(r + 0.0015, 0.0035, s.gun, { seg: 22, tube: 6 }));
+  });
+}
+// A frame along `pts` with a strip of gasket down the middle of its inner face, and a bolt every so often.
+export function framed(k, s, pts, { w = 0.034, h = 0.045, m = s.frame, to = [0, 0.05, -0.1], bolts = 0.055, closed = false, gasket = true, r = 0.006 } = {}) {
+  k.beam(pts, w, h, m, { to, r, closed });
+  if (gasket) k.beam(pts, w * 0.4, 0.005, s.rubber, { to, r: 0.0018, off: h / 2 + 0.001, closed });
+  if (!bolts) return;
+  const n = closed ? pts.length : pts.length - 1;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i],
+      b = pts[(i + 1) % pts.length],
+      l = Math.hypot(...b.map((v, q) => v - a[q])),
+      c = Math.max(1, Math.round(l / bolts)),
+      off = p => {
+        const d = to.map((v, q) => v - p[q]),
+          g = Math.hypot(...d);
+        return p.map((v, q) => v + (d[q] / g) * (h / 2 + 0.0004));
+      },
+      dir = b.map((v, q) => (v - a[q]) / l);
+    for (let j = 0; j < c; j++) {
+      const p = lerp(a, b, (j + 0.5) / c),
+        face = to.map((v, q) => v - p[q]),
+        g = Math.hypot(...face),
+        f = face.map(v => v / g),
+        side = [dir[1] * f[2] - dir[2] * f[1], dir[2] * f[0] - dir[0] * f[2], dir[0] * f[1] - dir[1] * f[0]],
+        q = off(p).map((v, u) => v + side[u] * w * 0.34 * (j % 2 ? 1 : -1));
+      k.bolts(q, q, 1, 0.0038, s.steel, face);
+    }
+  }
+}
+// The brow of the dash: a padded roll over the screens, and the deck from it to the foot of the windscreen `far`
+// ([half its width, y, z]).
+export function brow(k, s, { half = 0.43, lip = -0.0715, z = -0.505, back = 0.025, far, m = s.roll, deck = s.roll, thick = 0.032 }) {
+  k.beam([[-half, lip - 0.013, z - back], [-half * 0.58, lip - 0.008, z - 0.012], [half * 0.58, lip - 0.008, z - 0.012], [half, lip - 0.013, z - back]], thick, 0.015, m, { to: [0, 2, z], r: 0.005 });
+  if (far) wall(k, [[-half, lip - 0.006, z - back], [half, lip - 0.006, z - back], [far[0], far[1], far[2]], [-far[0], far[1], far[2]]], deck, [0, 1, 0]);
+}
+// The face of the dash behind three screens, and the row of switches under them.
+export function dashFace(k, s, { w = 0.27, y = -0.09, z = -0.565, low = -0.3, row = null, rowW = 0.5, rowY = -0.2505 } = {}) {
+  wall(k, [[-w, y, z], [w, y, z], [w, low, z + 0.02], [-w, low, z + 0.02]], s.dark);
+  if (row) k.at(0, rowY, -0.525, -0.42, 0, 0, () => board(k, s, rowW, 0.046, [[1, row]], { pad: 0.2, dots: 32 }));
+  wall(k, [[-w - 0.005, rowY - 0.02, -0.515], [w + 0.005, rowY - 0.02, -0.515], [w + 0.005, low - 0.03, -0.56], [-w - 0.005, low - 0.03, -0.56]], s.tub);
+}
+// The targeting computer's housing, square or round, facing the pilot from `x`; `arm`: the points of what holds it.
+export function sight(k, s, { x = -0.286, y = -0.03, z = -0.5, round = false, m = s.shell, trim = s.dark, grips = false, arm = null, armR = 0.0085 } = {}) {
+  const e = Math.sign(x);
+  k.at(x, y, z, -0.06, -e * 0.48, 0, () => {
+    if (round) {
+      k.scopeScreen(0.098, true);
+      k.at(0, 0, -0.026, HALF, 0, 0, () => k.lathe([[0, -0.034], [0.03, -0.034], [0.05, -0.012], [0.057, -0.006], [0.057, 0.036], [0.053, 0.04], [0.049, 0.04], [0.049, 0.026]], m, { seg: 36, sharp: 0.8 }));
+      for (let i = 0; i < 8; i++) k.at(Math.cos((i + 0.5) * (HALF / 2)) * 0.053, Math.sin((i + 0.5) * (HALF / 2)) * 0.053, 0.0142, () => k.bolt(0.0024, s.steel));
+      k.at(0, 0.058, -0.01, () => k.box(0.05, 0.006, 0.044, trim, 0.002));
+    } else {
+      k.scopeScreen(0.097);
+      k.at(0, 0, -0.03, () => k.box(0.114, 0.114, 0.054, m, 0.009, { no: '+z' }));
+      for (const q of [-1, 1]) {
+        k.at(q * 0.0528, 0, 0.003, () => k.box(0.0085, 0.114, 0.02, trim, 0.0025));
+        k.at(0, q * 0.0528, 0.003, () => k.box(0.098, 0.0085, 0.02, trim, 0.0025));
+      }
+      k.at(0, 0.059, 0.008, () => k.box(0.118, 0.005, 0.042, trim, 0.0018));
+      k.both(q => k.both(j => k.at(q * 0.0528, j * 0.0528, 0.0132, () => k.bolt(0.0026, s.steel))));
+    }
+    if (grips) k.both(q => k.at(q * 0.064, 0, -0.012, 0, q * HALF, HALF, () => k.grab(0.07, 0.014, 0.0045, s.steel, s.gun)));
+    k.at(0, 0, -0.07, HALF, 0, 0, () => k.cyl(0.02, 0.016, 0.03, s.gun, 14));
+  });
+  if (arm) {
+    k.tube(arm, armR, s.steel, { straight: true });
+    for (const p of arm.slice(1, -1)) k.at(...p, () => k.ball(armR * 1.9, s.gun, { seg: 14 }));
+    const p = arm[arm.length - 1];
+    k.at(...p, () => k.box(0.034, 0.032, 0.05, s.gun, 0.005));
+  }
+}
+// Handles that fire the seat, striped, by the thighs.
+export function eject(k, x = 0.115, y = -0.585, z = -0.125, m = paint(0xc79a1e, 0.5)) {
+  k.both(e => k.at(e * x, y, z, () => k.tube([[-0.028, 0, 0], [-0.03, 0.045, -0.012], [0, 0.062, -0.018], [0.03, 0.045, -0.012], [0.028, 0, 0]], 0.0065, m)));
+}
+// The plate the three screens are set in, `outline` round them ([x, y]; no closer than 9 mm to a screen), a bolt on each
+// long side.
+export function casting(k, s, outline, { m = s.shell, z = -0.52, deep = 0.05, holes = true, r = 0.0035 } = {}) {
+  const hole = (x0, x1) => [[x0, -0.2225], [x1, -0.2225], [x1, -0.0965], [x0, -0.0965]];
+  k.at(0, 0, z, () => {
+    // (the bars between the screens are a centimetre wide: with their edges rounded any more, two holes would meet)
+    k.prism(outline, deep, m, Math.min(r, 0.004), { holes: holes ? [hole(-0.2415, -0.0915), hole(-0.0815, 0.0815), hole(0.0915, 0.2415)] : [] });
+    outline.forEach(([x, y], i) => {
+      const [a, b] = outline[(i + 1) % outline.length];
+      if (Math.hypot(a - x, b - y) > 0.06) k.at((x + a) / 2 * 0.965, (y + b) / 2 + (y + b > -0.3 ? -0.009 : 0.011), 0.0005, () => k.bolt(0.0042, s.steel));
+    });
+  });
+}
+// The warnings that must be seen without looking down, in a strip on the front of the hood, over the screens, in view from
+// every seat: a lock, a missile coming, guns too hot. `list` as a board's signs; `split`: half of them to each side; `step`
+// from one to the next.
+export const WARNINGS = [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat']];
+export function caution(k, s, list = WARNINGS, { x = 0, y = -0.0825, z = -0.486, w = 0.044, h = 0.0125, split = 0, step = w + 0.003, m = s.dark } = {}) {
+  const n = list.length,
+    at = i => (split ? (i < n / 2 ? -split - (n / 2 - i - 0.5) * step : split + (i - n / 2 + 0.5) * step) : x + (i - (n - 1) / 2) * step);
+  list.forEach(([label, color, name], i) => k.at(at(i), y, z, -0.1, 0, 0, () => {
+    k.box(w + 0.004, h + 0.004, 0.012, m, 0.002);
+    k.at(0, 0, 0.0065, () => k.sign(s.glyphs ? '' : label, w, h, (s.lit || LIT)[color] ?? color, name, { size: 0.68 }));
+  }));
+}
+// The wall behind the seat, `half` wide from the floor up to `y`, and what may be hung on it.
+export function bulkhead(k, s, { half = 0.56, y = -0.01, fy = -0.83, z = 0.485, m = s.tub } = {}) {
+  wall(k, [[-half, y, z], [half, y, z], [half, fy, z], [-half, fy, z]], m);
+}
+// Skin outside, between two lines of points, turned to face away from `from`.
+export function skin(k, a, b, m, from, o = { cell: 0.25 }) {
+  for (let i = 0; i < a.length - 1; i++) {
+    const c = [0, 1, 2].map(q => (a[i][q] + a[i + 1][q] + b[i][q] + b[i + 1][q]) / 4),
+      f = typeof from === 'function' ? from(c) : from;
+    wall(k, [a[i], a[i + 1], b[i + 1], b[i]], m, c.map((v, q) => v + (v - f[q]) * 9), o);
+  }
+}
+// A long body outside, such as a nose: `rows` [z, half width, top, bottom, how much of it is flat on top].
+export function nose(k, rows, m, pick = null) {
+  const ring = ([z, w, t, b, q = 0.55]) => [[-w * q, t, z], [w * q, t, z], [w, t - (t - b) * 0.45, z], [w * 0.7, b, z], [-w * 0.7, b, z], [-w, t - (t - b) * 0.45, z]];
+  const R = rows.map(ring);
+  for (let i = 0; i < R.length - 1; i++)
+    for (let j = 0; j < 6; j++) {
+      const q = (j + 1) % 6,
+        pts = [R[i][j], R[i][q], R[i + 1][q], R[i + 1][j]],
+        c = [0, 1, 2].map(u => pts.reduce((a, p) => a + p[u] / 4, 0)),
+        y = (rows[i][2] + rows[i][3]) / 2;
+      wall(k, pts, pick?.(i, j) || m, [c[0] * 9, (c[1] - y) * 9 + y, c[2]], { cell: 0.2 });
+    }
+}
+// A round pod, engine or barrel lying along z, its front at `z`: `pts` [radius, how far back].
+export function pod(k, x, y, z, pts, m, seg = 24) {
+  k.at(x, y, z, HALF, 0, 0, () => k.lathe(pts, m, { seg }));
+}
+// A flat plate of any outline, laid level: `plan` [x, z] in order round it.
+export function slab(k, plan, y, thick, m) {
+  const area = plan.reduce((a, p, i) => a + p[0] * plan[(i + 1) % plan.length][1] - plan[(i + 1) % plan.length][0] * p[1], 0),
+    s = (area < 0 ? plan : plan.slice().reverse()).map(p => [p[0], -p[1]]);
+  k.at(0, y + thick / 2, 0, -HALF, 0, 0, () => k.prism(s, thick, m, 0.012, { back: true }));
+}
+
+// ---------------------------------------------------------------- a canopy, and a cabin for one
+
+// A canopy from its corners: `at` { name: [x, y, z] } for the right side. A bar, a pane or a skin is a list of names; '-a'
+// is the left side's `a`. One named without the left side is made on both; one with a '-' in it, or on the middle line, once.
+//   bars: [names, wide, deep, { bolts, gasket, m, r }]   panes: names in order round it   skins: [names, material]
+export function cage(k, s, at, { bars = [], panes = [], skins = [], to = [0, 0.05, -0.1], w = 0.032, h = 0.044, bolts = 0.075 }) {
+  const P = (n, e) => (n[0] === '-' ? [-at[n.slice(1)][0], ...at[n.slice(1)].slice(1)] : [at[n][0] * e, at[n][1], at[n][2]]),
+    sides = names => (names.some(n => n[0] === '-') || names.every(n => !at[n][0]) ? [1] : [1, -1]);
+  for (const [names, W = w, H = h, o = {}] of bars) for (const e of sides(names)) framed(k, s, names.map(n => P(n, e)), { w: W, h: H, to, bolts, ...o });
+  for (const names of panes) for (const e of sides(names)) {
+    const q = names.map(n => P(n, e));
+    pane(k, ...(q.length === 3 ? [...q, q[2]] : q));
+  }
+  for (const [names, m = s.tub, o = {}] of skins) for (const e of sides(names)) {
+    const q = names.map(n => P(n, e));
+    wall(k, q.length === 3 ? [...q, q[2]] : q, m, to, o);
+  }
+}
+// The deck over the dash, out to the sill on both sides and on to the foot of the windscreen, and its padded lip. `line`:
+// the lip's own shape, [x, y] from the middle to the right end (the other half is its mirror); without one it is level.
+export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.roll, thick = 0.032, tall = 0.015, dip = 0.022, bulge = 0.013, line = null, r = 0.005 } = {}) {
+  const f = sill[0],
+    a = along(sill, z)[0] - 0.012,
+    lip = z + 0.025;
+  // (a second skin under it: no slit along its edges is open to the outside)
+  wall(k, [[-a - 0.03, y - 0.06, z - 0.01], [a + 0.03, y - 0.06, z - 0.01], [f[0], f[1] - dip - 0.006, f[2]], [-f[0], f[1] - dip - 0.006, f[2]]], s.dark, [0, 1, 0]);
+  wall(k, [[-f[0], f[1] - dip - 0.01, f[2]], [f[0], f[1] - dip - 0.01, f[2]], [f[0], f[1] + 0.002, f[2]], [-f[0], f[1] + 0.002, f[2]]], s.dark, [0, 0, 0]);
+  if (line) {
+    const [ex, ey] = line[line.length - 1],
+      half = [...line.slice(line[0][0] ? 0 : 1).map(([u, v]) => [-u, v]).reverse(), ...line];
+    k.beam(half.map(([u, v]) => [u, v, lip - bulge * (1 - Math.abs(u) / ex)]), thick, tall, roll, { to: [0, 2, lip], r });
+    const far = ([u]) => [(u / ex) * f[0], f[1] - dip, f[2]];
+    for (let i = 0; i < half.length - 1; i++) wall(k, [[half[i][0], half[i][1], z], [half[i + 1][0], half[i + 1][1], z], far(half[i + 1]), far(half[i])], m, [0, 1, 0]);
+    k.both(e => {
+      wall(k, [[e * ex, ey, z], [e * (a + 0.03), along(sill, z)[1], z], [e * f[0], f[1], f[2]], [e * f[0], f[1] - dip, f[2]]], s.tub, [0, 0.1, 0]);
+    });
+    return;
+  }
+  k.beam([[-a, y - 0.007, z], [-a * 0.58, y - 0.002, lip - bulge], [a * 0.58, y - 0.002, lip - bulge], [a, y - 0.007, z]], thick, 0.015, roll, { to: [0, 2, lip], r: 0.005 });
+  wall(k, [[-a, y, z], [a, y, z], [f[0], f[1] - dip, f[2]], [-f[0], f[1] - dip, f[2]]], m, [0, 1, 0]);
+  // (what is left between the lip and the sill)
+  k.both(e => wall(k, [[e * a, y, z], [e * (a + 0.03), along(sill, z)[1], z], [e * f[0], f[1], f[2]], [e * f[0], f[1] - dip, f[2]]], s.tub, [0, 0.1, 0]));
+}
+// Panels along the consoles' tops: `list` [z of the middle, how long, rows], `x` the middle, `w` wide, turned `tilt` to the pilot.
+export function shelf(k, s, x, w, y, list, { tilt = 0, dots = 22, body = 0.012 } = {}) {
+  const e = Math.sign(x);
+  for (const [z, l, rows, o = {}] of list) k.at(x, y + body / 2 + 0.004 + Math.abs(Math.sin(tilt)) * w * 0.5, z, 0, 0, e * tilt, () => k.at(0, 0, 0, -HALF, 0, 0, () => board(k, s, w, l, rows, { dots, body, ...o })));
+}
+// A panel on the wall under the sill, lying along it: `drop` its middle's height under the sill, `side` 1 or -1. `lean`: the tub's.
+export function onWall(k, s, sill, side, z, drop, w, h, rows, { lean = 0.02, dots = 24, body = 0.014 } = {}) {
+  const a = along(sill, z - w / 2),
+    b = along(sill, z + w / 2),
+    m = along(sill, z);
+  k.at(side * ((a[0] + b[0]) / 2 - 0.012 + lean * 0.3 - Math.max(0, m[0] - (a[0] + b[0]) / 2) * 0.4), m[1] - drop, z, 0, -side * (HALF - Math.atan2(b[0] - a[0], w)), 0, () => k.at(0, 0, 0, -Math.atan2(lean, 0.2), 0, -side * Math.atan2(b[1] - a[1], w), () => board(k, s, w, h, rows, { dots, body })));
+}
+// A panel each side of the screens, turned to the pilot.
+// `cut`: the outline of its housing, [x, y] about its middle, x to the outside.
+export function cheek(k, s, x, y, z, w, h, rows, { turn = 0.62, tip = -0.12, body = 0.028, dots = 27, cut = null, m = s.shell } = {}) {
+  const e = Math.sign(x),
+    line = cut && (e > 0 ? cut : cut.map(([u, v]) => [-u, v]).reverse()),
+    shape = line && (d => k.at(0, 0, d / 2, () => k.prism(line, d, m, 0.004)));
+  k.at(x, y, z, tip, -e * turn, 0, () => board(k, s, w, h, rows, { dots, body, shape }));
+}
+// A hose from a socket up the wall to a mask on its hook.
+export function mask(k, s, from, x, z, { m = s.rubber } = {}) {
+  const e = Math.sign(x);
+  k.tube([from, [from[0] + e * 0.005, from[1] + 0.06, from[2] + 0.01], [x, from[1] + 0.09, (from[2] + z) / 2], [x, from[1] + 0.1, z - 0.06], [x - e * 0.012, from[1] + 0.085, z]], 0.0125, m, { ribs: 115 });
+  k.at(...from, () => k.cyl(0.02, 0.017, 0.018, s.steel, 14));
+  k.at(x - e * 0.024, from[1] + 0.085, z + 0.03, 0.2, e * 0.5, 0, () => {
+    k.pad(0.07, 0.085, 0.06, s.rubber, 0.6);
+    k.at(0, -0.005, -0.03, () => k.cyl(0.016, 0.02, 0.02, s.gun, 12));
+    k.at(-e * 0.03, 0.02, 0.02, () => k.strap([[0, 0, 0], [0.02, 0.05, 0.02], [0.03, 0.07, 0.05]], 0.02, s.web, [0, 0, 1]));
+  });
+}
+// The catch of the canopy on the sill: a claw on its pin, and the lever that throws it.
+export function latch(k, s, x, y, z, { m = s.trim } = {}) {
+  const e = Math.sign(x);
+  k.at(x, y, z, () => {
+    k.box(0.02, 0.05, 0.11, s.gun, 0.004);
+    k.both(q => k.at(-e * 0.0105, -0.014, q * 0.043, 0, -e * HALF, 0, () => k.bolt(0.0045, s.steel)));
+    k.at(-e * 0.014, 0.012, -0.028, 0, 0, HALF, () => k.cyl(0.013, 0.013, 0.016, s.steel, 14));
+    k.beam([[-e * 0.02, 0.012, -0.028], [-e * 0.024, 0.006, 0.02], [-e * 0.036, -0.004, 0.052]], 0.013, 0.009, m, { to: [-e * 9, 0, 0], r: 0.003 });
+  });
+}
+// What a cabin for one mostly has, each part as the craft's own list says (null: it has none).
+export function onePilot(k, s, { sill, plate = null, warn = {}, lip = {}, face = {}, bays = [[-0.163, -0.1625, -0.538, 0.13, 0], [0, -0.1625, -0.547, 0, 1], [0.163, -0.1625, -0.538, -0.13, 2]], bezel = {}, left, right, cheeks = {}, look = {}, floor = {}, rib = {}, shelves = {}, onLeft = [], onRight = [], fly = {}, feet = [0.105, -0.7, -0.93], sit = {}, back = {}, pull = true, skirts = null }) {
+  deck(k, s, sill, lip);
+  dashFace(k, s, face);
+  screens(k, s, bays, bezel);
+  if (plate) casting(k, s, plate.line, plate);
+  if (warn) caution(k, s, warn.list, warn);
+  const c = { x: 0.332, y: -0.172, z: -0.475, w: 0.15, h: 0.165, ...cheeks };
+  if (left) cheek(k, s, -c.x, c.y, c.z, c.w, c.h, left, c);
+  if (right) cheek(k, s, c.x, c.y, c.z, c.w, c.h, right, c);
+  if (look) sight(k, s, look);
+  tub(k, s, { sill, ...floor });
+  if (rib) ribs(k, s, { sill, lean: floor.lean, cy: floor.cy, zs: [-0.45, -0.17, 0.12], ...rib });
+  const h = { x: 0.36, w: 0.17, y: floor.cy ?? -0.325, tilt: 0.05, ...shelves };
+  shelf(k, s, -h.x, h.w, h.y, onLeft, h);
+  shelf(k, s, h.x, h.w, h.y, onRight, h);
+  if (fly) stick(k, fly.at || [0, -0.825, -0.34], fly.tall || 0.43, s, fly.make || (() => grip(k, s)), fly.lean);
+  if (feet) pedals(k, ...feet, s);
+  if (sit) seat(k, s, sit);
+  if (pull) eject(k);
+  if (skirts) k.both(e => skirt(k, s, e * ((floor.inner ?? 0.265) - 0.012), skirts[e < 0 ? 0 : 1], floor));
+  if (back) bulkhead(k, s, { y: -0.04, z: 0.49, half: along(sill, 0.49)[0] + 0.06, ...back });
+}
+// A plate with a row of round holes cut to save weight, its rims rolled: `w` long by `h`, `n` holes, facing z.
+export function holed(k, s, w, h, n, m = s.shell, d = 0.006) {
+  const r = Math.min(h * 0.33, (w / n) * 0.36),
+    c = 0.006,
+    hole = i => Array.from({ length: 16 }, (_, q) => [-w / 2 + ((i + 0.5) * w) / n + Math.cos((q / 16) * Math.PI * 2) * r, Math.sin((q / 16) * Math.PI * 2) * r]);
+  k.prism([[-w / 2 + c, -h / 2], [w / 2 - c, -h / 2], [w / 2, -h / 2 + c], [w / 2, h / 2 - c], [w / 2 - c, h / 2], [-w / 2 + c, h / 2], [-w / 2, h / 2 - c], [-w / 2, -h / 2 + c]], d, m, 0.002, { holes: Array.from({ length: n }, (_, i) => hole(i)), back: true });
+  for (let i = 0; i < n; i++) k.at(-w / 2 + ((i + 0.5) * w) / n, 0, 0.001, HALF, 0, 0, () => k.torus(r, 0.0022, m, { seg: 20, tube: 6 }));
+}
+// Padding buttoned over a wall: `quad` its corners in order from the lower left as the pilot sees it, `nx` by `ny` cushions,
+// a stud where four meet. `m` the cloth, `stud` null for none; `make(k, w, h)`: something else than a cushion in each place.
+export function quilt(k, s, quad, nx, ny, { m = s.leather, d = 0.022, gap = 0.004, puff = 0.55, stud = s.steel, out = 0.004, make = null } = {}) {
+  k.on(quad, (kit, W, H) => {
+    const w = W / nx,
+      h = H / ny;
+    for (let i = 0; i < nx; i++)
+      for (let j = 0; j < ny; j++) {
+        k.at(-W / 2 + (i + 0.5) * w, -H / 2 + (j + 0.5) * h, out, () => (make ? make(k, w - gap, h - gap, i, j) : k.pad(w - gap, h - gap, d, m, puff, 5)));
+        if (stud && i && j) k.at(-W / 2 + i * w, -H / 2 + j * h, out + d * 0.3, HALF, 0, 0, () => k.lathe([[0.0075, 0], [0.0065, 0.003], [0, 0.0045]], stud, { seg: 10 }));
+      }
+  });
+}
+// The same corners for the left side as for the right one, still in order as the pilot sees them.
+export const flip = (e, quad) => (e > 0 ? quad : [quad[1], quad[0], quad[3], quad[2]].map(([x, y, z]) => [-x, y, z]));
+// The plates on a console's side that are unscrewed to get at what is in it: `names` of what is behind each.
+export function skirt(k, s, x, names, { cy = -0.325, fy = -0.83, zf = -0.58, zb = 0.49 } = {}) {
+  const e = Math.sign(x),
+    l = (zb - zf - 0.1) / names.length,
+    h = cy - fy - 0.13;
+  names.forEach((name, i) => {
+    const vent = i % 2;
+    k.at(x, (cy + fy) / 2 + 0.01, zf + 0.05 + (i + 0.5) * l, 0, -e * HALF, 0, () =>
+      k.at(0, 0, 0, -0.04, 0, 0, () => {
+        k.panel(l - 0.03, h, p => {
+          const W = p.w,
+            H = p.h;
+          p.face(css(hexOf(s.shell))).worn(W / 2, H * 0.3, 8, 10).seam([[1.2, 1.2], [W - 1.2, 1.2], [W - 1.2, H - 1.2], [1.2, H - 1.2], [1.2, 1.2]], 0.14);
+          for (const x of [2.6, W - 2.6]) for (const y of [2.6, H - 2.6]) p.round(x, y, 0.75, { color: '#8d9094', high: 0.2, rough: 0.35, metal: 1 }).line([[x - 0.5, y - 0.2], [x + 0.5, y + 0.2]], 0.18, { color: '#1a1b1c', high: -0.3 });
+          say(s, p, name, W / 2, H - 5, 1.3, s.ink, { lit: 0 });
+          if (vent) p.vent(4, 3.6, W - 8, H * 0.42, 9);
+          else p.hazard(4, 4.2, W - 8, 1);
+        }, s.gun, { dots: 9 });
+        if (!vent) k.at(0, -0.02, 0.004, () => k.grab(0.1, 0.026, 0.0055, s.steel, s.gun));
+      })
+    );
+  });
+}
+const hexOf = m => m.c.reduce((a, v) => (a << 8) | Math.round(Math.min(1, v) ** (1 / 2.2) * 215), 0);
