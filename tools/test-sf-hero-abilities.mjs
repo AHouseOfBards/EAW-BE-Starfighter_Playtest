@@ -318,5 +318,7 @@ for (const fac of factions) {
     console.log(`  ${GAME} ${fac} ${r.key}: ${list.map(st => `${st.def.kind} ${st.def.duration || 0}/${st.def.recharge}s`).join(', ') || 'no ability'}`);
   }
 }
+// (Plot Armor a kit gives to a Hero whose game has none for it: it has to stop damage too)
+assert.equal(H.boundDef({ k: 'INVULNERABILITY', label: 'Plot Armor' }, null).mods.get('TAKE_DAMAGE_MULTIPLIER'), 0, 'Plot Armor of our own stops weapon damage');
 if (!process.env.ONLY) for (const k of kitKeys(source)) if (!kitsSeen.has(k)) console.log(`  ${GAME}: ${k} is listed in sfherokits.js and not in the roster now`);
 console.log(`  ${GAME}: ${fired} Hero abilities fired and held to their rules`);
