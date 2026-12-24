@@ -218,11 +218,25 @@ export function limb(k, path, rad, m, { seg = 10, steps = 6, flat = 1, rough = 0
 
 // A line of light along `path` (left to right, as the pilot sees it), `h` high, lit by the lamp `name`.
 export function strip(k, path, h, hex, { name = 'panel', level = 1.2, body = null, d = 0.004 } = {}) {
-  for (let i = 0; i < path.length - 1; i++) {
-    const [a, b] = [path[i], path[i + 1]],
-      up = ([x, y, z], q) => [x, y + q * h, z];
-    k.on([up(a, -0.5), up(b, -0.5), up(b, 0.5), up(a, 0.5)], (kit, W) => k.lamp(W, h, d, hex, name, { level, body }));
+  if (path.length < 3) {
+    const up = ([x, y, z], q) => [x, y + q * h, z];
+    k.on([up(path[0], -0.5), up(path[1], -0.5), up(path[1], 0.5), up(path[0], 0.5)], (kit, W) => k.lamp(W, h, d, hex, name, { level, body }));
+    return;
   }
+  k.ribbon(smooth(path, 4), h, d, hex, name, level);
+}
+
+// The same line with `n` steps from each place to the next, bent through them all.
+export function smooth(path, n = 4) {
+  const get = i => path[Math.max(0, Math.min(path.length - 1, i))],
+    out = [];
+  for (let i = 0; i < path.length - 1; i++)
+    for (let q = 0; q < n; q++) {
+      const t = q / n,
+        [a, b, c, e] = [-1, 0, 1, 2].map(j => get(i + j));
+      out.push(b.map((_, u) => 0.5 * (2 * b[u] + (c[u] - a[u]) * t + (2 * a[u] - 5 * b[u] + 4 * c[u] - e[u]) * t * t + (3 * b[u] - a[u] - 3 * c[u] + e[u]) * t * t * t)));
+    }
+  return [...out, path[path.length - 1]];
 }
 
 // A limb that closes on itself, round the places of `pts`: its two ends lie in each other.
@@ -337,6 +351,13 @@ export function bubble(k, rows, m, { n = 5, foot = null, r = 0.013, sill = 0.024
       a = arcs[j].slice();
     a[0] = lerp(a[0], a[1], Math.min(0.4, (f * 0.62) / Math.hypot(...a[1].map((v, u) => v - a[0][u]))));
     limb(k, whole(a), whole(a).map((_, i) => (i === 0 || i === 2 * n ? f : w * (i === n ? 1.15 : 1))), mm, { flat, seg: 12, to });
+    // (and is held there by a collar round the sill)
+    const near = [j ? arcs[j - 1][0] : foot && lerp(arcs[0][0], [0, foot.y, foot.z], 0.3), arcs[j + 1]?.[0]].filter(Boolean),
+      o = arcs[j][0],
+      half = Math.max(w * 1.5, sill * 1.25),
+      ends = near.map(q => lerp(o, q, half / Math.hypot(...q.map((v, u) => v - o[u]))));
+    if (ends.length < 2) ends.push(o.map((v, u) => 2 * v - ends[0][u]));
+    k.both(e => limb(k, [ends[0], o, ends[1]].map(p => side(e, p)), [1, 1, 1].map(() => sill * 1.36), m, { flat: 1.12, seg: 14, steps: 3, to: [0, -0.1, 0] }));
   }
   if (spine) limb(k, arcs.slice(spine[0], spine[1] + 1).map(a => a[n]), Array(spine[1] - spine[0] + 1).fill(spine[2] || r), spine[3] || m, { flat: 1.4, seg: 12, to });
   k.both(e => limb(k, arcs.map(a => side(e, a[0])), arcs.map(() => sill), m, { flat: 1.1, seg: 12, to: [0, -0.1, 0] }));
@@ -583,12 +604,14 @@ const KINDS = {
     const n = Math.ceil(list.length / cols),
       cw = w / cols,
       ch = Math.min(h / n, 1.9),
-      tall = Math.max(ch - 0.6, Math.min(ch - 0.1, 0.85));
+      // (a mark under each, clear of the lamp and of the edge)
+      tall = s.glyphs ? Math.max(ch - 0.85, 0.35) : Math.max(ch - 0.6, Math.min(ch - 0.1, 0.85)),
+      up = s.glyphs ? 0.17 : 0;
     list.forEach(([label, color, name], i) => {
       const a = x + ((i % cols) + 0.5) * cw,
         b = y + h - (Math.floor(i / cols) + 0.5) * (h / n);
-      set(a, b, k => k.sign(s.glyphs ? '' : label, Math.min(cw - 0.7, 3.6) / 100, tall / 100, s.lit[color] ?? color, name, { size: Math.min(0.66, tall * 0.55) }));
-      if (s.glyphs) say(s, p, label, a, b - ch / 2, 0.3);
+      set(a, b + up, k => k.sign(s.glyphs ? '' : label, Math.min(cw - 0.7, 3.6) / 100, tall / 100, s.lit[color] ?? color, name, { size: Math.min(0.66, tall * 0.55) }));
+      if (s.glyphs) say(s, p, label, a, b + up - tall / 2 - 0.5, 0.24);
     });
   },
   // a lamp for each missile or torpedo aboard
@@ -1033,6 +1056,19 @@ export function corner(k, p, along, to, r, m) {
   k.on([at(-0.5, -0.5), at(0.5, -0.5), at(0.5, 0.5), at(-0.5, 0.5)], () => k.box(r, r, r, m, r * 0.2));
 }
 
+// The shoe a bar stands in where it ends on another: from the middle of that one, `p`, up the bar towards `along`, `long` far.
+function shoe(k, s, p, along, to, long, wide, deep) {
+  const unit = v => v.map(x => x / (Math.hypot(...v) || 1)),
+    cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+    y = unit(along.map((v, i) => v - p[i])),
+    x = unit(cross(y, unit(to.map((v, i) => v - p[i])))),
+    at = (a, b) => p.map((v, i) => v + (x[i] * a * wide) / 2 + y[i] * b);
+  k.on([at(-1, 0), at(1, 0), at(1, long), at(-1, long)], () => {
+    k.box(wide, long, deep, s.frame, 0.006);
+    for (const e of [-1, 1]) k.at(e * (wide / 2 - 0.009), long / 2 - 0.011, deep / 2, () => k.bolt(0.0036, s.steel));
+  });
+}
+
 // A point well in front of the middle of a flat outline, on the pilot's side of it.
 const inward = pts => {
   const c = [0, 1, 2].map(i => pts.reduce((q, p) => q + p[i], 0) / pts.length),
@@ -1074,6 +1110,22 @@ export function cage(k, s, at, { bars = [], panes = [], skins = [], to = [0, 0.0
   };
   for (const b of run) b.cut = ends(b);
   for (const { cut: pts, W, H, o, deep = 0, wide = 0 } of run) framed(k, s, pts, { w: Math.max(W, wide), h: Math.max(H, deep), to: o.square ? inward(pts) : to, bolts, ...o });
+  // each end in a shoe that takes its rubber too
+  for (const b of run) {
+    const n = b.pts.length - 1;
+    if (!b.o.closed) for (const [i, j] of [[0, 1], [n, n - 1]]) {
+      const [p, a] = [b.pts[i], b.pts[j]],
+        on = run.filter(q => q !== b && q.pts.some((v, u) => same(v, p) && (q.o.closed || (u && u < q.pts.length - 1)))).sort((u, v) => v.W - u.W)[0];
+      if (!on || b.o.shoe === false) continue;
+      const u = on.pts.findIndex(v => same(v, p)),
+        o = on.pts[(u + 1) % on.pts.length],
+        [d, f] = [a, o].map(q => q.map((v, t) => v - p[t])),
+        c = Math.abs(d.reduce((q, v, t) => q + v * f[t], 0)) / (Math.hypot(...d) * Math.hypot(...f)),
+        [W, H] = [Math.max(on.W, on.wide || 0), Math.max(on.H, on.deep || 0, b.H)],
+        off = (W * 0.3) / Math.hypot(...d);
+      shoe(k, s, lerp(p, a, -off), a, to, W * 0.3 + (W * 0.5) / Math.max(0.6, Math.sqrt(1 - c * c)) + 0.02, Math.max(b.W, b.wide || 0) + 0.016, H + 0.014);
+    }
+  }
   for (const { p, all } of corners) {
     const q = all.reduce((a, b) => (b.W * b.H > a.W * a.H ? b : a)),
       r = Math.max(...all.map(b => Math.hypot(Math.max(b.W, b.wide || 0), Math.max(b.H, b.deep || 0)))) + 0.002,
@@ -1094,7 +1146,7 @@ export function cage(k, s, at, { bars = [], panes = [], skins = [], to = [0, 0.0
 }
 // The deck over the dash, out to the sill on both sides and on to the foot of the windscreen, and its padded lip. `line`:
 // the lip's own shape, [x, y] from the middle to the right end (the other half is its mirror); without one it is level.
-export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.roll, thick = 0.032, tall = 0.015, dip = 0.022, bulge = 0.013, line = null, r = 0.005 } = {}) {
+export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.roll, thick = 0.032, tall = 0.015, dip = 0.022, bulge = 0.013, line = null, rail = null, r = 0.005 } = {}) {
   const f = sill[0],
     a = along(sill, z)[0] - 0.012,
     lip = z + 0.025;
@@ -1115,12 +1167,14 @@ export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.r
     const [ex, ey] = line[line.length - 1],
       half = [...line.slice(line[0][0] ? 0 : 1).map(([u, v]) => [-u, v]).reverse(), ...line];
     // (its two ends turn down, behind the plate the screens are in)
-    const tuck = e => [[e * (ex + 0.008), ey - 0.006, lip - 0.016], [e * (ex + 0.008), ey - 0.03, lip - 0.04]];
+    const tuck = e => [[e * (ex + 0.008), ey - 0.004, lip - 0.036], [e * (ex + 0.008), ey - 0.022, lip - 0.066]];
     k.beam([...tuck(-1).reverse(), ...half.map(([u, v]) => [u, v, lip - bulge * (1 - Math.abs(u) / ex)]), ...tuck(1)], thick, tall, roll, { to: [0, 2, lip], r });
     const far = ([u]) => [(u / ex) * f[0], f[1] - dip, f[2]];
     for (let i = 0; i < half.length - 1; i++) wall(k, [[half[i][0], half[i][1], z], [half[i + 1][0], half[i + 1][1], z], far(half[i + 1]), far(half[i])], m, [0, 1, 0]);
     k.both(e => {
       wall(k, [[e * ex, ey, z], [e * (a + 0.008), along(sill, z)[1] - 0.004, z], [e * f[0], f[1], f[2]], [e * f[0], f[1] - dip, f[2]]], s.tub, [0, 0.1, 0]);
+      // (its edge from the hood's end out to the side: a rail that runs into the wall)
+      k.beam([[e * (rail ?? Math.max(ex + 0.004, 0.258)), Math.min(ey - 0.022, -0.116), z - 0.012], [e * (a + 0.045), along(sill, z)[1] - 0.018, z - 0.012]], 0.034, 0.03, s.tub, { to: [0, 2, z], r: 0.006 });
     });
     return;
   }

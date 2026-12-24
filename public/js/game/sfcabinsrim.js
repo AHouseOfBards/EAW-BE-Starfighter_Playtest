@@ -85,7 +85,7 @@ export function chiss(k, own = null) {
       // and under the sill, where a knee would be against bare plate
       [[-0.56, -0.33], [-0.3, 0.08], [0.09, 0.47]].forEach(([p, q], i) => cut(...[[p, -0.305], [q, -0.305], [q, -0.1], [p, -0.12]].map(([z, y]) => [L(z)[0] - 0.004, y, z]), i ? 0 : 2));
       // set in the wall by his elbow: how the crystals are filled, and what they give
-      k.at(e * (L(-0.1)[0] - 0.052), -0.207, -0.1, 0, -e * HALF, 0, () => board(k, s, 0.2, 0.105, [[1.7, [[1.5, 'readout', '', 'cool', 6], [1, 'bars', [['power', 'cool', 'A'], ['thrust', 'good', 'B'], ['heatNow', 'bad', 'C']]]]], [0.8, [[1, 'signs', [['A', 'cool', 'panel'], ['B', 'good', 'comms'], ['C', 'on', 'alt'], ['D', 'bad', 'warn']], 4]]]], { screws: false, body: 0.05, dots: 28 }));
+      k.at(e * (L(-0.1)[0] - 0.052), -0.207, -0.1, 0, -e * HALF, 0, () => board(k, s, 0.2, 0.105, [[1.7, [[1.5, 'readout', '', 'cool', 6], [1, 'bars', [['power', 'cool', 'A'], ['thrust', 'good', 'B'], ['heatNow', 'bad', 'C']]]]], [1.15, [[1, 'signs', [['A', 'cool', 'panel'], ['B', 'good', 'comms'], ['C', 'on', 'alt'], ['D', 'bad', 'warn']], 4]]]], { screws: false, body: 0.05, dots: 28 }));
       // the columns: what the guns and engines draw from, a crystal in a claw of steel, brighter as it fills
       for (const [z, h] of [[0.02, 0.2], [0.16, 0.24], [0.3, 0.2]]) {
         const x = e * (L(z)[0] + 0.0);
@@ -251,7 +251,7 @@ export function veteran(k, own = null) {
     quilt(k, s, flip(e, [[0.64, 0.01, 0.07], [0.62, 0.01, 0.45], [0.505, 0.45, 0.45], [0.535, 0.45, 0.07]]), 3, 4, { m: canvas, d: 0.026 });
     k.at(e * 0.6, 0.12, 0.05, 0, 0, e * 0.24, () => k.at(0, 0, 0, 0, -e * HALF, HALF, () => k.grab(0.2, 0.038, 0.009, s.steel, s.gun)));
     armRest(k, s, e * 0.625, -0.165, 0.16, 0.34);
-    loom(k, s, [[e * 0.45, -0.26, -0.92], [e * 0.57, -0.275, -0.66], [e * 0.655, -0.29, -0.2], [e * 0.65, -0.29, 0.1]], [[0.01, brass], [0.0065, s.rubber], [0.0065, s.trim]], [0.25, 0.5, 0.75]);
+    loom(k, s, [[e * 0.45, -0.26, -0.92], [e * 0.55, -0.275, -0.66], [e * 0.632, -0.29, -0.2], [e * 0.628, -0.29, 0.1]], [[0.01, brass], [0.0065, s.rubber], [0.0065, s.trim]], [0.25, 0.5, 0.75]);
     latch(k, s, e * 0.625, -0.045, 0.24, { m: red });
   });
   // the pump: a long lever by the left knee, its cylinder and the pipe to the tank behind

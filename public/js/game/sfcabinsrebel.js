@@ -47,14 +47,14 @@ export function xwing(k, own = null) {
   };
   k.both(e => {
     frame([sd(S[0], e), sd(R[0], e)], 0.027, 0.038);
-    frame([sd(S[1], e), sd(R[0], e)], 0.03, 0.05, 0.13);
+    frame([lerp(sd(S[1], e), sd(R[0], e), 0.05), sd(R[0], e)], 0.03, 0.05, 0.1);
     frame([sd(S[2], e), sd(R[1], e)], 0.05, 0.06);
     frame([sd(R[0], e), sd(R[1], e)], 0.036);
     k.beam(S.map(p => sd(p, e)), 0.05, 0.05, X.frame, { to: [0, 0.3, 0], r: 0.008 });
     // where a post stands on the sill, its foot is bolted through a shoe
     k.at(e * (S[1][0] - 0.012), S[1][1] + 0.018, S[1][2] + 0.004, 0, 0, e * 0.36, () => {
-      k.at(0, 0.008, 0, () => k.box(0.044, 0.054, 0.072, X.shell, 0.006));
-      for (const q of [-1, 1]) k.at(-e * 0.0225, 0.014, q * 0.02, 0, -e * HALF, 0, () => k.bolt(0.0045, X.steel));
+      k.at(0, 0.008, 0, () => k.box(0.056, 0.054, 0.072, X.shell, 0.006));
+      for (const q of [-1, 1]) k.at(-e * 0.0285, 0.014, q * 0.02, 0, -e * HALF, 0, () => k.bolt(0.0045, X.steel));
     });
     // bolts up the posts and along the roof
     const on = (a, b, n, off = 0.031) => {
@@ -98,7 +98,7 @@ export function xwing(k, own = null) {
 
   // ---- the dash: a padded brow, three hooded screens, and a face of switches
   const lip = [-0.0715, -0.505];
-  k.beam([[-0.468, lip[0] - 0.018, -0.545], [-0.25, lip[0] - 0.008, lip[1] - 0.012], [0.25, lip[0] - 0.008, lip[1] - 0.012], [0.468, lip[0] - 0.018, -0.545]], 0.032, 0.015, X.roll, { to: [0, 2, -0.5], r: 0.005 });
+  k.beam([[-0.5, lip[0] - 0.02, -0.55], [-0.25, lip[0] - 0.008, lip[1] - 0.012], [0.25, lip[0] - 0.008, lip[1] - 0.012], [0.5, lip[0] - 0.02, -0.55]], 0.032, 0.015, X.roll, { to: [0, 2, -0.5], r: 0.005 });
   wall(k, [[-0.43, lip[0] - 0.006, -0.53], [0.43, lip[0] - 0.006, -0.53], [0.35, -0.162, -1.1], [-0.35, -0.162, -1.1]], X.roll, [0, 1, 0]);
   // the face behind the screens
   wall(k, [[-0.27, -0.09, -0.565], [0.27, -0.09, -0.565], [0.27, -0.32, -0.545], [-0.27, -0.32, -0.545]], X.dark);
@@ -485,8 +485,8 @@ export function ywing(k) {
   loom(k, s, [[0.215, 0.32, 0.49], [0.215, 0.325, 0.2], [0.218, 0.318, 0]], [[0.009, s.rubber, true], [0.005, s.trim], [0.005, copper]], [0.25, 0.75], { down: [-1, 0, 0] });
   // ---- the dash
   // a box folded from bare plate, its corners cut and its rivets showing: the padding went to save the weight
-  deck(k, s, sill, { line: [[0, -0.077], [0.25, -0.077], [0.268, -0.093]], roll: s.gun, thick: 0.05, tall: 0.007, r: 0.0015 });
-  k.bolts([-0.25, -0.0725, -0.4925], [0.25, -0.0725, -0.4925], 17, 0.0032, s.steel, [0, 9, -0.49]);
+  deck(k, s, sill, { line: [[0, -0.077], [0.24, -0.077], [0.256, -0.0835]], roll: s.gun, thick: 0.05, tall: 0.007, r: 0.0015 });
+  k.bolts([-0.235, -0.0725, -0.4925], [0.235, -0.0725, -0.4925], 16, 0.0032, s.steel, [0, 9, -0.49]);
   dashFace(k, s, { row: [[4, 'toggles', [['PWR', 1], ['NAV', 1], ['COMM', 1], ['IFF', 0]]], [3, 'toggles', [['ENG L', 1], ['ENG R', 1], ['VANES', 1]]], [3, 'guards', '', ['ION', 'BOMBS']], [2, 'toggles', [['LTS', 0], ['HTR', 1]]]] });
   screens(k, s, [[-0.163, -0.1625, -0.538, 0.13, 0], [0, -0.1625, -0.547, 0, 1], [0.163, -0.1625, -0.538, -0.13, 2]], { m: s.gun });
   casting(k, s, [[-0.272, -0.231], [0.272, -0.231], [0.272, -0.0815], [-0.272, -0.0815]], { m: s.gun });
@@ -629,7 +629,7 @@ export function awing(k) {
   onePilot(k, s, {
     sill,
     // one shell laid by hand over the screens, an arch from sill to sill, and the side panels in rounded pods of the same
-    lip: { line: [[0, -0.0745], [0.1, -0.0755], [0.19, -0.079], [0.25, -0.0855], [0.268, -0.091]], roll: s.shell, thick: 0.05, tall: 0.011, m: s.roll },
+    lip: { line: [[0, -0.0745], [0.1, -0.0755], [0.19, -0.079], [0.235, -0.0787], [0.25, -0.0818]], roll: s.shell, thick: 0.05, tall: 0.011, m: s.roll },
     plate: { line: [[-0.262, -0.231], [0.262, -0.231], [0.27, -0.2], [0.268, -0.13], [0.262, -0.1], [0.252, -0.084], [0.15, -0.0795], [-0.15, -0.0795], [-0.252, -0.084], [-0.262, -0.1], [-0.268, -0.13], [-0.27, -0.2]] },
     warn: { z: -0.475 },
     cheeks: { cut: [[-0.083, -0.065], [-0.06, -0.09], [0.05, -0.09], [0.08, -0.075], [0.094, -0.04], [0.094, 0.04], [0.08, 0.075], [0.05, 0.09], [-0.06, 0.09], [-0.083, 0.065]] },
@@ -644,7 +644,7 @@ export function awing(k) {
       [-0.03, 0.18, [[3, [[1, 'speaker', 'COMMS'], [1, 'knob', 'CH']]], [2, [[1, 'signs', [['SQUADRON', 'good', 'comms']], 1]]]]]
     ],
     onRight: [
-      [-0.27, 0.26, [[3, [[1, 'guards', 'SENSOR JAMMER', ['ON', 'BURST']]]], [3, [[1, 'dials', '', [['AIR', 0.7], ['TEMP', 0.4]]]]], [2, [[1, 'toggles', [['O2', 1], ['HTR', 0], ['FAN', 1]]]]]]],
+      [-0.27, 0.26, [[0.8, [[1, 'vent', '']]], [3, [[1, 'guards', 'SENSOR JAMMER', ['ON', 'BURST']]]], [3, [[1, 'dials', '', [['AIR', 0.7], ['TEMP', 0.4]]]]], [2, [[1, 'toggles', [['O2', 1], ['HTR', 0], ['FAN', 1]]]]]]],
       [-0.03, 0.18, [[1, [[1, 'breakers', 'BREAKERS', ['G1', 'G2', 'E1', 'E2', 'JAM', 'SHD', 'NAV', 'COM', 'TGT', 'AIR', 'LTS', 'MSL']]]]]]
     ],
     sit: { wide: 0.4, ribs: 7, head: 0 }

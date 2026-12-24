@@ -545,10 +545,10 @@ export class Kit {
     const s = { of: SHEET, c: rgb(hex).map(v => v + 0.02), metal: 0, rough: 0.3 },
       part = LAMP[name],
       [u, v] = this.sheet.white;
-    if (body) round ? this.at(0, 0, d * 0.2, Math.PI / 2, 0, 0, () => this.cyl(w * 0.64, w * 0.6, d * 0.9, body, 14, 0.0012)) : this.box(w + 0.004, h + 0.004, d, body, 0.0012);
+    if (body) round ? this.at(0, 0, d * 0.2, Math.PI / 2, 0, 0, () => this.cyl(w * 0.64, w * 0.6, d * 0.9, body, w > 0.018 ? 26 : 14, 0.0012)) : this.box(w + 0.004, h + 0.004, d, body, 0.0012);
     if (round) {
       const first = this.out.count,
-        n = 12;
+        n = w > 0.018 ? 24 : 12;
       for (let j = 0; j <= 3; j++)
         for (let i = 0; i <= n; i++) {
           const a = (i / n) * Math.PI * 2,
@@ -583,6 +583,23 @@ export class Kit {
     this.screens.push({ bay, size, m: this.m.clone() });
   }
   // The targeting computer's screen, or with `pair` the second one some craft have (sfcockpitscopes.js).
+  // A line of light, `h` wide, bent along `path` in one piece and turned to the pilot all the way.
+  ribbon(path, h, d, hex, name = 'panel', level = 1.2) {
+    const s = { of: SHEET, c: rgb(hex).map(v => v + 0.02), metal: 0, rough: 0.3 },
+      [u, v] = this.sheet.white,
+      first = this.out.count;
+    path.forEach((p, i) => {
+      const t = V3(...path[Math.min(path.length - 1, i + 1)]).sub(_b.set(...path[Math.max(0, i - 1)])).normalize(),
+        n = V3(...p).negate().addScaledVector(t, V3(...p).dot(t)).normalize(),
+        up = n.clone().cross(t).multiplyScalar(h / 2);
+      for (const [q, f] of [[-1, 0], [-0.7, 1], [0.7, 1], [1, 0]]) this.v(p[0] + up.x * q + n.x * d * f, p[1] + up.y * q + n.y * d * f, p[2] + up.z * q + n.z * d * f, n.x, n.y, n.z, u, v, s, 0, LAMP[name], level);
+    });
+    for (let i = 0; i < path.length - 1; i++) for (let q = 0; q < 3; q++) {
+      const a = first + i * 4 + q;
+      this.tri(a, a + 4, a + 5);
+      this.tri(a, a + 5, a + 1);
+    }
+  }
   scopeScreen(size, round = false, pair = false) {
     this.scopes.push({ size, round, pair, m: this.m.clone() });
   }
@@ -711,30 +728,33 @@ export class Kit {
     const { pos, nor, uv, count } = this.glass,
       from = [...this.paneAt, count],
       at = new Map(),
-      face = [];
+      face = [],
+      names = []; // (its corners, by where they are)
     for (let f = 0; f < from.length - 1; f++) {
       const o = from[f] * 3,
         n = nor.slice(o, o + 3),
         s = n[0] * pos[o] + n[1] * pos[o + 1] + n[2] * pos[o + 2] > 0 ? -1 : 1; // (all of them towards the pilot)
       face.push(n.map(v => v * s));
+      names.push([]);
       for (let v = from[f]; v < from[f + 1]; v++) {
         const key = [0, 1, 2].map(i => Math.round(pos[v * 3 + i] * 2000)).join();
         if (!at.has(key)) at.set(key, new Set());
         at.get(key).add(f);
-        (face[f].keys ||= []).push(key);
+        names[f].push(key);
       }
     }
     const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     face.forEach((n, f) => {
-      const next = n.keys.map(key => [...at.get(key)].filter(g => dot(face[g], n) > 0.766)),
+      const next = names[f].map(key => [...at.get(key)].filter(g => dot(face[g], n) > 0.766)),
         joined = next.some(l => l.length > 1);
       next.forEach((l, i) => {
         const v = from[f] + i,
           sum = [0, 1, 2].map(j => l.reduce((q, g) => q + face[g][j], 0)),
           d = Math.hypot(...sum) || 1,
-          [x, y, z] = pos.slice(v * 3, v * 3 + 3);
+          [x, y, z] = pos.slice(v * 3, v * 3 + 3),
+          r = Math.hypot(x, y, z); // (laid out as seen from below: no seam and no kink but straight under him)
         for (let j = 0; j < 3; j++) nor[v * 3 + j] = sum[j] / d;
-        if (joined) (uv[v * 2] = (Math.abs(x) + z) * 1.6), (uv[v * 2 + 1] = (y - z * 0.7) * 1.6);
+        if (joined) (uv[v * 2] = (x / (r + y)) * 1.3), (uv[v * 2 + 1] = (z / (r + y)) * 1.3);
       });
     });
   }

@@ -20,8 +20,6 @@ export const torrent = k =>
     frame(k, s) {
       const sill = bubble(k, [{ x: 0.42, y: -0.14, z: -0.94, top: 0.34, lean: 0.34, p: 2.2 }, { x: 0.565, y: -0.09, z: -0.1, top: 0.56, lean: 0.06, p: 2.3 }, { x: 0.555, y: -0.05, z: 0.49, top: 0.5, p: 2.3 }], s.frame, { foot: { y: -0.165, z: -1.24 }, arches: [[0, 0.0105], [1, 0.02], [2, 0.03]], skin: s.tub });
       k.both(e => {
-        // maroon where a hand must not go wrong
-        limb(k, [[0.568, -0.05, -0.098], [0.562, 0.06, -0.094]].map(p => m(e, p)), [0.031, 0.024], s.trim, { flat: 1.4, seg: 12, to: [0, 0.05, -0.1] });
         latch(k, s, e * 0.53, -0.045, 0.16);
       });
       return sill;
@@ -253,17 +251,17 @@ export const janah = k =>
       });
       k.both(e => {
         const ice = 0x58b4ff,
-          p = [[0.7, -0.05, -0.26], [0.655, -0.01, 0.44]].map(q => m(e, q)),
+          p = [[0.692, -0.05, -0.26], [0.642, -0.01, 0.42]].map(q => m(e, q)),
           q = [[0.575, 0.235, -0.1], [0.54, 0.26, 0.44]].map(q => m(e, q));
         for (const l of [p, q]) strip(k, e > 0 ? l : l.reverse(), 0.006, ice, { level: 1, body: s.dark });
         // the wall under the sill is cut like the canopy, in facets, with a cold line where two meet
-        for (const [z0, z1] of [[-0.24, -0.02], [0.0, 0.22], [0.24, 0.46]]) k.on(flip(e, [[0.7 - z0 * 0.06, -0.29, z0], [0.7 - z1 * 0.06, -0.29, z1], [0.69 - z1 * 0.06, -0.1, z1], [0.69 - z0 * 0.06, -0.12, z0]]), (kit, W, H) => {
+        for (const [z0, z1] of [[-0.24, -0.02], [0.0, 0.22], [0.24, 0.43]]) k.on(flip(e, [[0.7 - z0 * 0.06, -0.29, z0], [0.7 - z1 * 0.06, -0.29, z1], [0.69 - z1 * 0.06, -0.1, z1], [0.69 - z0 * 0.06, -0.12, z0]]), (kit, W, H) => {
           const mid = [W * 0.12, H * 0.1, 0.034],
             c = [[-W / 2, -H / 2, 0.004], [W / 2, -H / 2, 0.004], [W / 2, H / 2, 0.004], [-W / 2, H / 2, 0.004]];
           stone(k, s, c, mid, [s.tub, s.shell], { lamp: z0 === 0 ? 'power' : null, to: [0, 0, 9] });
         });
         // ahead of them, by his knee: how each bomb's charge stands
-        k.on(flip(e, [[0.655, -0.285, -0.56], [0.71, -0.285, -0.29], [0.7, -0.115, -0.29], [0.645, -0.135, -0.56]]), (kit, W, H) => k.at(0, -0.004, 0.012, () => board(k, s, W * 0.8, H * 0.72, [[1.8, [[1, 'bars', [['power', 'cool', 'A'], ['thrust', 'good', 'B'], ['heatNow', 'bad', 'C']]], [1.5, 'readout', '', 'cool', 6]]], [0.8, [[1, 'signs', [['A', 'cool', 'panel'], ['B', 'good', 'open'], ['C', 'bad', 'warn']], 3]]]], { screws: false, body: 0.02, dots: 28 })));
+        k.on(flip(e, [[0.655, -0.285, -0.56], [0.71, -0.285, -0.29], [0.7, -0.115, -0.29], [0.645, -0.135, -0.56]]), (kit, W, H) => k.at(0, -0.004, 0.012, () => board(k, s, W * 0.8, H * 0.72, [[1.8, [[1, 'bars', [['power', 'cool', 'A'], ['thrust', 'good', 'B'], ['heatNow', 'bad', 'C']]], [1.5, 'readout', '', 'cool', 6]]], [1.15, [[1, 'signs', [['A', 'cool', 'panel'], ['B', 'good', 'open'], ['C', 'bad', 'warn']], 3]]]], { screws: false, body: 0.02, dots: 28 })));
         // three cells for the bombs' charge, let into the wall behind the shoulder
         for (const z of [0.0, 0.17, 0.34]) k.on(flip(e, [[0.655 - z * 0.05, 0.0, z - 0.06], [0.647 - z * 0.05, 0.0, z + 0.08], [0.558, 0.22, z + 0.08], [0.566, 0.22, z - 0.06]]), (kit, W, H) => {
           k.at(0, 0, 0.006, () => k.prism([[-W * 0.36, -H / 2], [W * 0.36, -H / 2], [W / 2, -H * 0.3], [W / 2, H * 0.3], [W * 0.36, H / 2], [-W * 0.36, H / 2], [-W / 2, H * 0.3], [-W / 2, -H * 0.3]], 0.018, s.shell, 0.006));
@@ -295,7 +293,7 @@ export const ginivex = k =>
       k.both(e => {
         for (const [a, w] of [[0.32, 0.024], [0.72, 0.028], [1.14, 0.028]]) limb(k, [[0.01, 1], [0.5, 0.985], [0.97, 0.95]].map(([t, q]) => m(e, on(a, t, q))), [w, w * 1.25, w * 1.6], bone, { flat: 1.1, to: [0, 0, 0], rough: 0.04 });
         for (const a of [0.52, 0.93]) {
-          const l = [0.1, 0.45, 0.9].map(t => m(e, on(a, t, 0.994)));
+          const l = [0.1, 0.45, 0.9].map(t => m(e, on(a, t, a < 0.6 ? 0.994 : 0.986)));
           strip(k, e > 0 ? l : l.reverse(), 0.007, 0x8cf04c, { level: 0.9 });
         }
       });
@@ -439,10 +437,10 @@ export const umbaran = k => {
   const sill = bubble(k, [{ x: 0.52, y: -0.15, z: -0.86, top: 0.46, lean: 0.24, p: 2 }, { x: 0.66, y: -0.1, z: -0.3, top: 0.62, lean: 0.14, p: 2 }, { x: 0.63, y: -0.05, z: 0.49, top: 0.56, p: 2 }], rim, { n: 7, foot: { y: -0.17, z: -1.14 }, r: 0.012, sill: 0.02, arches: [[0, 0.009], [1, 0.02], [2, 0.036]], solid: 1, skin: s.shell });
   const on = (a, z, q = 0.97) => { const w = 0.66 - Math.max(0, z + 0.3) * 0.038, h = 0.7 - Math.max(0, z + 0.3) * 0.13; return [w * Math.cos(a) * q, -0.08 + h * Math.sin(a) * q, z + 0.14 * Math.sin(a) * Math.max(0, 1 - (z + 0.3) / 0.79)]; };
   k.both(e => {
-    // the arch's ribs come forward over the pilot's head and end in points, a seam of light between two of them
-    for (const [a, w] of [[0.3, 0.02], [0.72, 0.026], [1.14, 0.026]]) limb(k, [[-0.22, 0.97], [0.02, 0.955], [0.24, 0.94], [0.47, 0.925]].map(([z, q]) => m(e, on(a, z, q))), [0.004, w * 0.9, w * 1.2, w * 1.5], s.frame, { flat: 0.9, seg: 10, to: [0, 0, 0.1] });
+    // the arch's ribs come forward over the pilot's head and run into its front hoop, a seam of light between two of them
+    for (const [a, w] of [[0.3, 0.02], [0.72, 0.026], [1.14, 0.026]]) limb(k, [[-0.31, 0.985], [0.02, 0.965], [0.24, 0.955], [0.56, 0.94]].map(([z, q]) => m(e, on(a, z, q))), [w * 0.7, w * 0.85, w, w * 1.1], s.frame, { flat: 0.9, seg: 10, to: [0, 0, 0.1] });
     for (const a of [0.51, 0.93]) {
-      const l = [-0.12, 0.08, 0.26, 0.44].map(z => m(e, on(a, z, 0.99)));
+      const l = [-0.12, 0.08, 0.26, 0.44].map(z => m(e, on(a, z, a > 0.9 ? 0.996 : 0.99)));
       strip(k, e > 0 ? l : l.reverse(), 0.006, teal, { level: 1.1, body: s.dark });
     }
     // lenses in the wall: what the pilot looks into when the glass goes dark
@@ -498,7 +496,7 @@ export const umbaran = k => {
   k.both(e => {
     armRest(k, s, e * 0.615, -0.28, 0.12, 0.32);
     // leaves of dark metal down the wall under the sill, each over the last
-    for (let i = 0; i < 6; i++) limb(k, [[0.638 - i * 0.004, -0.12, -0.26 + i * 0.13], [0.648 - i * 0.004, -0.2, -0.22 + i * 0.13], [0.64 - i * 0.004, -0.29, -0.15 + i * 0.13]].map(p => m(e, p)), [0.028, 0.044, 0.02], i % 2 ? s.shell : s.frame, { flat: 0.25, seg: 10, to: [0, -0.15, i * 0.13 - 0.2] });
+    for (let i = 0; i < 6; i++) limb(k, [[0.638 - i * 0.004, -0.145, -0.26 + i * 0.13], [0.648 - i * 0.004, -0.2, -0.22 + i * 0.13], [0.64 - i * 0.004, -0.29, -0.15 + i * 0.13]].map(p => m(e, p)), [0.028, 0.044, 0.02], i % 2 ? s.shell : s.frame, { flat: 0.25, seg: 10, to: [0, -0.15, i * 0.13 - 0.2] });
     loom(k, s, [[e * 0.42, -0.27, -0.74], [e * 0.54, -0.285, -0.5], [e * 0.6, -0.285, -0.3]], [[0.008, s.rubber], [0.006, s.trim]], [0.35, 0.7]);
   });
   k.outer(() => {
@@ -691,7 +689,7 @@ const clanCabin = (k, outside, tint = {}) => {
   });
   k.both(e => {
     armRest(k, s, e * 0.6, -0.285, 0.12, 0.34, { m: hide });
-    loom(k, s, [[e * 0.42, -0.27, -0.72], [e * 0.58, -0.29, -0.42], [e * 0.6, -0.295, -0.26]], [[0.0085, s.rubber], [0.0065, s.trim]], [0.3, 0.7]);
+    loom(k, s, [[e * 0.42, -0.27, -0.72], [e * 0.562, -0.29, -0.42], [e * 0.58, -0.295, -0.26]], [[0.0085, s.rubber], [0.0065, s.trim]], [0.3, 0.7]);
   });
   // behind: the hatch he drops in by, its two dogs, and the sign of the house over it, beaten out of one sheet
   k.at(0, 0.12, 0.476, 0, Math.PI, 0, () => {

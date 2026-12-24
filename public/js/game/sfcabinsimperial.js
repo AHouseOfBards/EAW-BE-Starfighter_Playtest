@@ -95,7 +95,8 @@ function tieWindow(k, T, { hub = 0.47, sides = 8, turn = 0, spoke = 0.013, bar =
       h = meet(a),
       d = r => [Math.cos(a) * r, cy + Math.sin(a) * r, Z];
     k.beam([d(h + 0.002), d(R + 0.01)], spoke, 0.018, bar, { to: [0, cy, 0], r: 0.0025 });
-    if (shoes) k.at(...d(R - 0.014), 0, 0, a, () => k.box(0.036, 0.034 + spoke * 0.6, 0.026, rim, 0.005));
+    const foot = shoes ? 1 : 0.7;
+    k.at(...d(R - 0.014), 0, 0, a, () => k.box(0.036, (0.034 + spoke * 0.6) * foot, 0.026, rim, 0.005));
     k.at(Math.cos(a) * h, cy + Math.sin(a) * h, Z + 0.0095, () => k.bolt(0.004 + spoke * 0.1, T.steel));
   }
   const glass = [];
@@ -109,7 +110,7 @@ function tiePipes(k, T) {
     const round = (r, a0, a1, z, n = 9) => Array.from({ length: n }, (_, i) => [e * Math.cos(a0 + ((a1 - a0) * i) / (n - 1)) * r, 0.02 + Math.sin(a0 + ((a1 - a0) * i) / (n - 1)) * r, z]);
     k.tube(round(0.765, -0.45, 1.3, -0.83), 0.0125, T.gun, { steps: 24 });
     k.tube(round(0.795, -0.45, 1.3, -0.795), 0.009, T.red, { steps: 24 });
-    k.tube(round(0.82, -0.4, 1.1, -0.75), 0.0135, T.rubber, { ribs: 95 });
+    k.tube(round(0.806, -0.4, 1.1, -0.755), 0.0125, T.rubber, { ribs: 95 });
     for (const a of [-0.2, 0.2, 0.6, 1.0]) k.at(e * Math.cos(a) * 0.79, 0.02 + Math.sin(a) * 0.79, -0.795, 0, 0, e > 0 ? a : Math.PI - a, () => k.at(0, 0, 0, 0, 0.7 * 1, 0, () => k.box(0.088, 0.02, 0.034, T.gun, 0.004)));
     // the junction they come from, with its red telltales
     k.at(e * 0.76, -0.3, -0.53, 0.25, -e * 1.0, 0, () => {
@@ -129,13 +130,14 @@ function tiePipes(k, T) {
 function tieRoots(k, T, { cells = true, open = true, sides = [1, -1] } = {}) {
   // where a wing's pylon meets the ball: a bolted flange, the bus bars that bring its power in, and the drum they feed
   if (open) sides.forEach(e => {
-    k.at(e * 0.95, 0.06, -0.04, 0, 0, e * HALF, () => {
-      k.lathe([[0.335, -0.01], [0.335, 0.018], [0.323, 0.03], [0.255, 0.03], [0.243, 0.018], [0.243, -0.01]], T.frame, { seg: 36 });
+    // (it stands clear of the ball's flat plates on a skirt, so that no plate cuts through the ring)
+    k.at(e * 0.872, 0.06, -0.04, 0, 0, e * HALF, () => {
+      k.lathe([[0.335, -0.12], [0.335, 0.018], [0.323, 0.03], [0.255, 0.03], [0.243, 0.018], [0.243, -0.01]], T.frame, { seg: 36 });
       k.cyl(0.245, 0.245, 0.012, T.tub, 36);
       for (let i = 0; i < 16; i++) k.at(Math.cos((i + 0.5) * HALF / 4) * 0.289, 0.03, Math.sin((i + 0.5) * HALF / 4) * 0.289, -HALF, 0, 0, () => k.bolt(0.0085, T.steel));
       for (let i = 0; i < 4; i++) k.at(0, 0.008, 0, 0, i * HALF + HALF / 2, 0, () => k.at(0.17, 0, 0, () => k.box(0.12, 0.022, 0.03, T.frame, 0.005)));
     });
-    k.at(e * 0.935, 0.06, -0.04, 0, -e * HALF, 0, () => {
+    k.at(e * 0.857, 0.06, -0.04, 0, -e * HALF, 0, () => {
       k.box(0.2, 0.2, 0.03, T.shell, 0.012);
       k.at(0, 0.0, 0.0155, () =>
         k.panel(0.17, 0.17, p => {
@@ -382,8 +384,8 @@ export function tieFighter(k) {
   });
   // the suit's hoses, coupled in
   for (const [x, c] of [[0.412, T.rubber], [0.49, T.rubber]]) {
-    k.at(x, -0.402, -0.045, () => k.cyl(0.02, 0.017, 0.028, T.steel, 14));
-    k.tube([[x, -0.4, -0.045], [x + 0.005, -0.34, -0.03], [x + 0.03, -0.3, 0.06], [x + 0.02, -0.33, 0.12], [x - 0.02, -0.43, 0.085]], 0.0145, c, { ribs: 105 });
+    k.at(x, -0.402, -0.022, () => k.cyl(0.02, 0.017, 0.028, T.steel, 14));
+    k.tube([[x, -0.4, -0.022], [x + 0.005, -0.34, -0.01], [x + 0.03, -0.3, 0.07], [x + 0.02, -0.33, 0.13], [x - 0.02, -0.43, 0.095]], 0.0145, c, { ribs: 105 });
   }
   tieAft(k, T);
 
@@ -488,7 +490,7 @@ export function tieBomber(k) {
     row: [[3, 'toggles', [['BAY 1', 1], ['BAY 2', 1], ['HEAT', 1]]], [3, 'signs', [['BAY OPEN', 'on', 'open'], ['BAY SHUT', 'on', 'shut']]], [3, 'toggles', [['LEVEL', 1], ['TRACK', 1], ['LAMP', 1]]], [2, 'guards', '', ['ALL']]],
     // the rack: a lamp for each warhead that can be dropped, and what the pod says of itself
     left: [[4, [[1, 'arms', 'RACK', { cols: 3 }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['POWER', 'on', 'power'], ['ION', 'cool', 'ion']]]]], [2.2, [[1, 'readout', '', 'on', 5]]]],
-    right: [[4, [[2, 'bars', [['hullLeft', 'bad', 'HULL'], ['thrust', 'on', 'DRV'], ['heatNow', 'on', 'GUN']]], [2, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['HEAT', 'on', 'heat']], 1]]], [2.4, [[1, 'keys', 'FUSE', ['wwwaww', 'wwwwwr']]]]],
+    right: [[4, [[0.6, 'vent', ''], [2, 'bars', [['hullLeft', 'bad', 'HULL'], ['thrust', 'on', 'DRV'], ['heatNow', 'on', 'GUN']]], [1.8, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['HEAT', 'on', 'heat']], 1]]], [2.4, [[1, 'keys', 'FUSE', ['wwwaww', 'wwwwwr']]]]],
     cheeks: { x: 0.36, y: -0.178, z: -0.478, w: 0.15, h: 0.16, turn: 0.6 }
   });
   sight(k, T, { x: 0.292, round: true, m: T.shell, trim: yellow, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });
@@ -653,13 +655,14 @@ export function tieDefender(k) {
 export function tieAdvanced(k) {
   const red = 0xff2418,
     T = works({ shell: paint(0x1a1b1f, 0.22), frame: paint(0x3b3e44, 0.26), tub: paint(0x202228, 0.32), dark: paint(0x08090a, 0.25), red: paint(0x6e100c, 0.28), leather: soft(0x0b0b0c, 0.3), gun: bare(0x55585e, 0.26), lamp: red, slot: '#ff2a1a', ink: '#c3c6ca', face: '#0f1012', keys: { r: '#ff2a1c', w: '#cfd3d8', g: '#cfd3d8', b: '#cfd3d8', a: '#ff6a3a' } });
-  tieBall(k, T);
   // the window: not round but eight-sided, at the end of a deep collar of eight black plates with a red line down each edge
   const cy = 0.04,
     oct = (r, z) => Array.from({ length: 8 }, (_, i) => [Math.cos(((i + 0.5) / 8) * Math.PI * 2) * r, cy + Math.sin(((i + 0.5) / 8) * Math.PI * 2) * r, z]),
     near = oct(0.8, -0.78),
     far = oct(0.755, -1.02),
     ball = Array.from({ length: 16 }, (_, i) => [Math.cos(((i + 0.5) / 16) * Math.PI * 2) * 0.835, 0.03 + Math.sin(((i + 0.5) / 16) * Math.PI * 2) * 0.835, -0.76]);
+  // (the ball stops where the collar begins: ribs that went on would come through its plates)
+  tieBall(k, T, undefined, [[-0.76, 0.835, 0.03], ...BALL.slice(1)]);
   for (let i = 0; i < 8; i++) {
     const j = (i + 1) % 8,
       m = lerp(near[i], near[j], 0.5);

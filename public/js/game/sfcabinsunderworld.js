@@ -50,8 +50,9 @@ export function slave1(k) {
   onePilot(k, s, {
     sill,
     lip: { m: s.dark },
+    warn: { w: 0.052, step: 0.058, list: [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']] },
     face: { row: [[3, 'toggles', [['ENG 1', 1], ['ENG 2', 1], ['TURN', 0]]], [2, 'guards', '', ['CHARGE']], [3, 'studs', [['BLASTERS', 'on', 'panel'], ['BEAM', 'on', 'panel'], ['LINK', 'good', 'target']]], [2, 'guards', '', ['CAGE']]] },
-    left: [[4, [[1, 'arms', 'ORDNANCE', { cols: 6 }]]], [4, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [3, [[2, 'text', 'SEISMIC', 0.6], [3, 'keys', '', ['rrw']]]]],
+    left: [[4, [[1, 'arms', 'ORDNANCE', { cols: 6 }]]], [3, [[2, 'text', 'SEISMIC', 0.6], [3, 'keys', '', ['rrw']]]]],
     right: [[5, [[2, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'good', 'ENG']]], [2, 'signs', [['SHIELD', 'bad', 'shieldLow'], ['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion']], 1]]], [2.6, [[1, 'keys', '', ['wwrww', 'wawwg']]]]],
     look: { x: -0.29, m: s.shell, trim: red, arm: [[-0.255, -0.035, -0.575], [-0.37, -0.1, -0.6], [-0.46, -0.13, -0.62]], armR: 0.009 },
     onLeft: [
@@ -121,7 +122,9 @@ export function slave1(k) {
     k.at(-0.0135, 0.036, 0.002, 0, -HALF, 0, () => k.lamp(0.012, 0.005, 0.003, 0xff3a20, 'power', { level: 0.8, body: s.dark }));
   });
   // on the left post, a scratch for every warrant paid
-  k.at(-0.655, 0.16, -0.235, 0, 0.9, 0, () => k.at(0, 0, 0, 0, 0.2, 0, () => k.panel(0.05, 0.11, p => {
+  // (it lies along the post, with the post's own slant)
+  const post = [lerp(at.p1, at.p2, 0.3), lerp(at.p1, at.p2, 0.62)].map(([x, y, z]) => [-x + 0.031, y, z - 0.005]);
+  k.on([0, 1, 1, 0].map((q, i) => { const [x, y, z] = post[i >> 1]; return [x + q * 0.034, y, z - q * 0.036]; }), () => k.at(0, 0, 0.008, () => k.panel(0.05, 0.11, p => {
     p.face('#4a2a20', { rough: 0.6 });
     for (let i = 0; i < 14; i++) {
       const c = i % 5 === 4,
@@ -204,11 +207,8 @@ export function starviper(k) {
   });
   // (the shelf's tip, in the point of the glass)
   wall(k, [[-0.32, -0.16, -0.96], [0.32, -0.16, -0.96], [0.02, -0.151, -1.31], [-0.02, -0.151, -1.31]], s.roll, [0, 9, 0]);
-  // the blade down the fold: it thins to nothing well over the line of sight
-  k.beam([[0, 0.51, -1.1], [0, 0.4, -1.13], [0, 0.29, -1.16]], 0.05, 0.05, black, { to: [0, 0.2, 0], r: 0.004 });
+  // the bead at the foot of the fold, to steer by
   k.beam([[0, -0.1, -1.27], [0, -0.15, -1.285]], 0.012, 0.03, brass, { to: [0, 0, 0], r: 0.002 });
-  k.at(0, 0.283, -1.146, () => k.ball(0.014, brass));
-  for (let i = 0; i < 5; i++) k.at(0, 0.468 - i * 0.034, -1.088 - i * 0.008, 0.25, 0, 0, () => k.box(0.034, 0.008, 0.012, brass, 0.002));
   onePilot(k, s, {
     sill,
     // a wing of black lacquer over the screens, swept back and up at its tips, a line of brass along its edge
@@ -346,7 +346,8 @@ export function houndstooth(k) {
   k.at(-0.42, 0.485, -0.5, HALF, 0, 0, () => {
     k.box(0.2, 0.11, 0.03, s.gun, 0.01);
     k.at(0, 0, 0.018, () => k.lamp(0.16, 0.07, 0.006, 0xffb060, 'power', { level: 1.1, body: s.dark }));
-    for (let i = 0; i < 5; i++) k.at(-0.064 + i * 0.032, 0, 0.03, () => k.box(0.005, 0.1, 0.005, s.steel, 0.002));
+    for (let i = 0; i < 5; i++) k.at(-0.064 + i * 0.032, 0, 0.03, () => k.box(0.005, 0.094, 0.005, s.steel, 0.002));
+    for (const y of [-0.047, 0.047]) k.at(0, y, 0.0225, () => k.box(0.15, 0.006, 0.02, s.steel, 0.002));
   });
   onePilot(k, s, {
     sill,
@@ -427,7 +428,7 @@ export function houndstooth(k) {
   });
   // braces on the wall behind, each side of the door
   k.both(e => {
-    for (const x of [0.5, 0.72]) k.at(e * x, 0.2, 0.47, () => k.box(0.05, 0.62, 0.04, s.frame, 0.008));
+    for (const x of [0.5, 0.72]) k.at(e * x, -0.13, 0.47, () => k.box(0.05, 1.28, 0.04, s.frame, 0.008));
     k.beam([[e * 0.46, -0.06, 0.462], [e * 0.86, 0.46, 0.462]], 0.04, 0.03, s.frame, { to: [0, 0, 0], r: 0.006 });
     k.at(e * 0.86, 0.1, 0.474, 0, Math.PI, 0, () => board(k, s, 0.13, 0.3, [[2, [[1, 'vent', '']]], [1, [[1, 'studs', [['HEAT', 'on', 'power']]]]]], { dots: 14, body: 0.02 }));
   });
@@ -463,7 +464,6 @@ export function pirate(k) {
     rust = paint(0x6e3a22, 0.72),
     raw = bare(0x85857f, 0.46),
     slag = bare(0x565049, 0.5),
-    tape = soft(0x9a9c98, 0.5),
     at = {
       a: [0.44, -0.15, -1.04],
       T: [0.25, 0.47, -0.46],
@@ -492,8 +492,6 @@ export function pirate(k) {
   k.at(0.535, -0.095, -0.52, 0, 0, 0.3, () => k.box(0.07, 0.022, 0.07, raw, 0.004));
   k.at(0.333, 0.305, -0.55, 0.5, 0, 0.55, () => k.box(0.06, 0.02, 0.06, raw, 0.004));
   for (let i = 0; i < 20; i++) k.at(0.529 + Math.cos(i * 0.314) * 0.019, -0.079, -0.52 + Math.sin(i * 0.314) * 0.019, () => k.ball(0.0046, slag, { seg: 7 }));
-  // a crack in the left pane's edge, stopped with tape on the post
-  for (let i = 0; i < 4; i++) k.at(...lerp(at.a, at.T, 0.42 + i * 0.024).map((v, q) => (q ? v : -v)), 0, 0, 0, () => k.at(0.004, 0, 0.018, -0.72, 0.25, -0.3, () => k.box(0.046, 0.011, 0.028, tape, 0.003)));
   onePilot(k, s, {
     sill,
     // three pieces: a green housing round the left screen, bare plate for the middle one, a blue one lower on the right
@@ -545,7 +543,7 @@ export function pirate(k) {
         weld(k, [[l / 2, -h / 2, 0.005], [l / 2, h / 2, 0.005]], slag, 0.0045);
       });
     }
-    loom(k, s, [[e * 0.42, -0.265, -0.62], [e * 0.53, -0.29, -0.3], [e * 0.55, -0.285, 0.1], [e * 0.54, -0.28, 0.46]], [[0.0075, s.rubber], [0.006, e < 0 ? s.trim : blue], [0.005, tape]], [0.3, 0.6, 0.9]);
+    loom(k, s, [[e * 0.42, -0.265, -0.62], [e * 0.53, -0.29, -0.3], [e * 0.55, -0.285, 0.1], [e * 0.54, -0.28, 0.46]], [[0.0075, s.rubber], [0.006, e < 0 ? s.trim : blue], [0.005, raw]], [0.3, 0.6, 0.9]);
     latch(k, s, e * 0.54, -0.07, 0.24);
   });
   bottle(k, s, 0.47, -0.31, 0.38, rust, { r: 0.042, h: 0.22 });
@@ -765,8 +763,8 @@ export function skipray(k) {
   // ribs pressed in the broad plate between the windscreen and the side window
   k.both(e => {
     for (let i = 0; i < 6; i++) {
-      const p = lerp(lerp(at.a, at.h, 0.14 + i * 0.13), lerp(at.s, at.S, 0.14 + i * 0.13), 0.5);
-      k.at(CX + e * p[0] * 0.985, p[1], p[2], 0.7, e * 0.9, 0, () => k.box(0.17, 0.014, 0.02, s.frame, 0.004));
+      const [p, q] = [lerp(at.a, at.h, 0.14 + i * 0.13), lerp(at.s, at.S, 0.14 + i * 0.13)];
+      k.beam([0.26, 0.74].map(t => lerp(p, q, t)).map(([x, y, z]) => [CX + e * x * 0.995, y, z]), 0.016, 0.016, s.frame, { to: [CX, 0.05, 0], r: 0.004 });
     }
   });
   // ---- the dash, wall to wall, stepped: a low deck, and a raised block round the pilot's screens

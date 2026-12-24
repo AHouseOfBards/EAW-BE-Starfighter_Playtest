@@ -36,7 +36,7 @@ globalThis.OffscreenCanvas = class {
 
 // ---------------------------------------------------------------- how it is put together, part by part
 
-const KINDS = ['box', 'lathe', 'cyl', 'ball', 'torus', 'tube', 'beam', 'prism', 'pad', 'strap', 'card', 'panel', 'lamp', 'sign', 'bar', 'bolt', 'toggle', 'knob', 'grab', 'face'];
+const KINDS = ['box', 'lathe', 'cyl', 'ball', 'torus', 'tube', 'beam', 'prism', 'pad', 'strap', 'card', 'panel', 'lamp', 'sign', 'bar', 'bolt', 'toggle', 'knob', 'grab', 'ribbon', 'face'];
 const mul = (e, x, y, z) => [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]];
 // (the cabin's line, and which shared part made it)
 const where = () => {
@@ -122,6 +122,12 @@ Sheet.prototype.region = function (w, h, draw, dots) {
           a = o.align === 'left' ? tw / 2 : o.align === 'right' ? -tw / 2 : 0;
         if (String(s).trim()) texts.push([String(s), x + a, y, tw, size]);
         return text.call(this, s, x, y, size, color, o);
+      };
+      const { marks } = p;
+      p.marks = function (x, y, size, n, ...o) {
+        const tw = n * size * 0.7 + (n - 1) * size * (o[1]?.gap ?? 0.25);
+        texts.push([`${n} signs`, x + tw / 2, y + size / 2, tw, size]);
+        return marks.call(this, x, y, size, n, ...o);
       };
       // (dials and keys too: a row of them is there whole or not at all)
       const { dial, key } = p;
@@ -212,7 +218,7 @@ export function faultsOf(id) {
       // (nor is it cut by what is a hand's width nearer to him: one thing stands before another)
       over = pts.map(p => [still.before(p, l.lamp && !l.text ? 0.004 : 0.0009), Math.hypot(...p) - still.at]).filter(([p, d]) => p >= 0 && (gauge || d < 0.08)).map(([p]) => p),
       shut = pts.filter(p => seenBy.before(p, l.lamp && !l.text ? 0.004 : 0.0009) >= 0).length;
-    if (over.length > pts.length * (l.text && over.every(p => k.parts[p].kind === 'toggle') ? 0.6 : l.text ? 0.27 : 0.15) && (over.length < pts.length || gauge) && l.text !== 'a key' && l.lamp !== 'panel') put(hidden, { ...l, text: `${l.text || l.lamp} ${Math.round((over.length / pts.length) * 100)}% by ${[...new Set(over.map(name))].slice(0, 2).join(' and ')}` });
+    if (over.length > pts.length * (l.text && over.every(p => k.parts[p].kind === 'toggle') ? 0.6 : 0.15) && (over.length < pts.length || gauge) && l.text !== 'a key' && l.lamp !== 'panel') put(hidden, { ...l, text: `${l.text || l.lamp} ${process.argv.includes('--where') ? spot(l.quad[0]) + ' ' : ''}${Math.round((over.length / pts.length) * 100)}% by ${[...new Set(over.map(name))].slice(0, 2).join(' and ')}` });
     if (shut === pts.length || mid[2] > -0.05) continue;
     const at = l.quad.map(p => [p[0] / -p[2], p[1] / -p[2]]),
       lo = Math.min(...at.map(p => p[1])),
@@ -289,7 +295,32 @@ export function faultsOf(id) {
   }
   for (const [at, l] of bare) say('rim', `the sheet ${at} has a bare rim: ${l.join('; ')}`, at);
 
-  // 7. every part hangs on the rest
+  // 7. a cable, a rail or a line of light runs on a wall, and does not sink into it along its way
+  const sunk = new Map();
+  for (const p of inner) {
+    if (!/^(tube|ribbon|one)$/.test(p.kind) || !/tube|ribbon|loom|strip|limb/.test(p.kind + p.at)) continue;
+    const { pos, nor } = p.shape,
+      seen = new Set(p.shape.idx.slice(p.from, p.to)),
+      long = [];
+    let all = 0,
+      last = null;
+    for (const i of seen) {
+      const v = pos.slice(i * 3, i * 3 + 3),
+        l = Math.hypot(...v);
+      if (-(v[0] * nor[i * 3] + v[1] * nor[i * 3 + 1] + v[2] * nor[i * 3 + 2]) / l < 0.8 || !inSight(v)) continue;
+      all++;
+      const hit = seenBy.before(v, 0.001, p.id);
+      if (hit < 0 || !/^face$/.test(k.parts[hit].kind) || l - seenBy.at > 0.03) continue;
+      long.push(v);
+      last = hit;
+    }
+    // (an end goes into its wall: what counts is how far along it is out of sight)
+    const far = long.reduce((m, v) => Math.max(m, Math.hypot(...v.map((c, q) => c - long[0][q]))), 0);
+    if (far > 0.05 && long.length > all * (p.kind === 'one' ? 0.3 : 0.08)) sunk.set(p.at, [...(sunk.get(p.at) || []), `${cm(far)} cm from ${spot(long[0])} in ${name(last)}`]);
+  }
+  for (const [at, l] of sunk) say('sunk', `${at} sinks into the wall: ${l.join('; ')}`, at);
+
+  // 8. every part hangs on the rest
   const solid = new Solid(inner),
     first = inner.reduce((a, p) => (p.to - p.from > a.to - a.from ? p : a)),
     beside = new Map(inner.map(p => [p.id, new Set()])),

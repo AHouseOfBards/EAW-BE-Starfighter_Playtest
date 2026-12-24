@@ -411,7 +411,7 @@ void main() {
   bool hull = vPart.x < -0.5; float nv = clamp(dot(N, V), 0.02, 1.0); vec3 F0 = mix(vec3(0.04), base, met); float a = rough * rough;
   vec3 L = cabin[0].xyz; float nl = max(dot(N, L), 0.0); float lit = 1.0; if (!hull && nl > 0.0) lit = openAt(vP, L, 0.0); vec3 sun = cabin[1].rgb * (lit * nl * cabin[0].w * mix(0.35, 1.0, ao));
   float open = hull ? 1.0 : openAt(vP, N, 5.5); vec3 amb = skyAt(N) * (0.12 + 0.88 * open) * ao;
-  vec3 R = reflect(-V, N); vec3 env = skyAt(R) * (hull ? 1.0 : openAt(vP, R, 1.0 + rough * 6.0 + 2.0 * (1.0 - met))) + skyAt(-R) * 0.06;
+  vec3 R = reflect(-V, N); vec3 env = skyAt(R) * (hull ? 1.0 : openAt(vP, R, 2.0 + rough * 6.0 + 1.6 * (1.0 - met))) + skyAt(-R) * 0.06;
   for (int i = 0; i < 2; i++) { vec4 g = cabin[5 + i]; vec3 to = g.xyz - vP; float s2 = dot(to, to); to *= inversesqrt(s2 + 1e-5); vec3 c = cabin[7 + i].rgb / (1.0 + s2 * g.w) * (hull ? 0.0 : 1.0);
     amb += c * (0.35 + 0.65 * max(dot(N, to), 0.0)) * ao; env += c * 1.6 * pow(max(dot(R, to), 0.0), mix(40.0, 3.0, rough)); }
   if (cabin[10].w > 0.0) { vec3 f = cabin[9].xyz; float hit = hull ? 1.0 : openAt(vP, f, 2.0); amb += cabin[10].rgb * (hit * max(dot(N, f), 0.0) + 0.12 * open) * ao; }
@@ -419,7 +419,7 @@ void main() {
   float k = a * 0.5; float vis = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));
   vec3 Fe = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0);
   // (what paint gives back of the windows keeps something of its color, or a violet wall is grey wherever a window shines on it)
-  Fe *= mix((1.0 - 0.8 * rough) * mix(vec3(1.0), base / (max(base.r, max(base.g, base.b)) + 0.01), 0.75), vec3(1.0), met);
+  Fe *= mix((1.0 - 0.8 * rough) * mix(vec3(1.0), base / (max(base.r, max(base.g, base.b)) + 0.01), 0.9), vec3(1.0), met);
   vec3 col = base * (1.0 - met) * (sun + amb) + sun * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) + env * Fe * mix(0.5, 1.0, ao);
   int n = int(vPart.x + 0.5) - 1; float level = cabin[4].w; if (vPart.x > 0.5) level = cabin[${ROWS} + n / 4][n % 4];
   if (kind > 3.5 && edge > 0.0) level = step(edge, level); 

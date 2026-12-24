@@ -113,7 +113,7 @@ export function republic(k, own = null) {
     for (const e of [-1, 1]) k.at(e * 0.336, 0, 0.012, () => board(k, s, 0.18, 0.26, e > 0 ? [[2, [[1, 'text', 'FIRST AID', 0.8]]], [3, [[1, 'card', 'KIT', '#a83226']]], [2, [[1, 'grab']]]] : [[3, [[1, 'breakers', alone ? 'BUS C' : 'GUNNER', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']]]], [3, [[1, 'dials', '', [['AIR', 0.8], ['CELL', 0.65]]]]]], { dots: 14, body: 0.02 }));
   });
   bottle(k, s, 0.46, -0.27, 0.4, s.trim, { r: 0.042, h: 0.2 });
-  mask(k, s, [0.31, -0.315, 0.085], 0.52, 0.32);
+  mask(k, s, [0.318, -0.315, 0.105], 0.52, 0.32);
   // ---- outside: the long nose dropping away, and the two great intakes level with the pilot's shoulders
   if (own) k.outer(() => own.outside(k, s));
   else k.outer(() => {
@@ -181,7 +181,7 @@ export function separatist(k, own = null) {
       // the light that runs in the lip's groove: it is how the hive marks an edge
       strip(k, (e > 0 ? l => l : l => l.reverse())(p([0.484, -0.13, -1.03], [0.555, -0.106, -0.62], [0.592, -0.082, -0.29])), 0.007, 0x8cf04c, { level: 1.1 });
       // cells in the wall behind the glass, the deep ones closed with amber, a grub's lamp in one
-      quilt(k, s, flip(e, [[0.579, -0.028, -0.11], [0.573, -0.012, 0.25], [0.316, 0.47, 0.25], [0.318, 0.47, -0.04]]), 4, 6, { stud: null, out: 0.004, make: (q, w, h, i, j) => {
+      quilt(k, s, flip(e, [[0.579, -0.028, -0.11], [0.573, -0.012, 0.25], [0.316, 0.47, 0.25], [0.335, 0.435, 0.0]]), 4, 6, { stud: null, out: 0.004, make: (q, w, h, i, j) => {
         const r = Math.min(w, h) * 0.52;
         q.at((j % 2 ? 0.25 : -0.25) * w, 0, 0, HALF, 0, 0, () => q.lathe([[r * 1.04, -0.004], [r, 0.009], [r * 0.8, 0.007], [r * 0.7, -0.006]], s.frame, { seg: 6, sharp: 0.9 }));
         if ((i * 3 + j) % 5 === 1) q.at((j % 2 ? 0.25 : -0.25) * w, 0, -0.002, () => q.ball(r * 0.62, amber, { seg: 12 }));
@@ -217,7 +217,7 @@ export function separatist(k, own = null) {
       [0.31, 0.2, [[1, [[1, 'readout', 'STORES', 'good', 5]]]]]
     ],
     onRight: [
-      [-0.45, 0.19, [[1, [[1, 'dials', 'DARTS', [['', 0.7], ['', 0.4]]]]]]],
+      [-0.45, 0.19, [[3, [[1, 'dials', '', [['', 0.7], ['', 0.4]]]]], [2, [[1, 'text', 'DARTS', 0.7]]]]],
       [-0.21, 0.25, [[2, [[1, 'guards', '', ['CUT', 'FREE']]]], [2, [[1, 'toggles', [['', 1], ['', 0], ['', 1]]]]]]],
       [0.06, 0.2, [[2, [[1, 'socket', 'BREATH', 2]]], [2, [[1, 'card', '']]]]],
       [0.31, 0.2, [[1, [[1, 'vent', '']]]], { dots: 12 }]
@@ -231,7 +231,7 @@ export function separatist(k, own = null) {
     limb(k, [[0.6, -0.2, -0.62], [0.52, -0.23, -0.545], [0.4, -0.235, -0.535]].map(p => m(e, p)), [0.05, 0.036, 0.03], s.frame, { flat: 0.8, to: [0, 0, 0], rough: 0.05 });
     k.at(e * 0.352, -0.18, -0.472, -0.12, -e * 0.62, 0, () => {
       k.at(0, 0, -0.022, HALF, 0, 0, () => k.lathe([[0.112, -0.02], [0.112, 0.016], [0.1, 0.027], [0.0925, 0.022], [0.0925, 0.0]], s.shell, { seg: 6, sharp: 0.9 }));
-      k.at(0, 0, 0, () => board(k, s, 0.128, 0.15, e < 0 ? [
+      k.at(0, 0, 0, () => board(k, s, 0.122, 0.13, e < 0 ? [
         [4, [[1, 'bars', [['shield', 'cool', 'S'], ['hullLeft', 'on', 'H'], ['heatNow', 'bad', 'G']]]]],
         [2, [[1, 'signs', [['A', 'cool', 'shield'], ['B', 'bad', 'shieldLow'], ['C', 'cool', 'ion']], 3]]]
       ] : [
@@ -339,7 +339,7 @@ export function droid(k) {
   });
   onePilot(k, s, {
     sill,
-    lip: { line: [[0, -0.0745], [0.255, -0.0745], [0.268, -0.0845]], thick: 0.022, tall: 0.008, m: s.dark, roll: s.gun, r: 0.002 },
+    lip: { line: [[0, -0.0745], [0.255, -0.0745], [0.268, -0.0845]], rail: 0.25, thick: 0.022, tall: 0.008, m: s.dark, roll: s.gun, r: 0.002 },
     // for the hive's fitters, not for it: three plates on one open frame, a foot at each corner
     plate: { line: [[-0.262, -0.2335], [0.262, -0.2335], [0.262, -0.0865], [-0.262, -0.0865]], m: s.gun, deep: 0.02 },
     warn: null,
