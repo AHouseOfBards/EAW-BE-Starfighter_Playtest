@@ -2,30 +2,10 @@
 // for them (sfcockpitlink.js). node tools/test-sf-cabins.mjs
 import assert from 'node:assert/strict';
 
-// A canvas that takes every call and draws nothing, so the panels' own code runs; a number that is none is a mistake.
-const pen = () =>
-  new Proxy(
-    {},
-    {
-      get: (t, k) => (k in t ? t[k] : k === 'getImageData' ? undefined : k === 'measureText' ? () => ({ width: 10 }) : (...a) => {
-        for (const v of a) if (typeof v === 'number') assert(Number.isFinite(v), `not a number given to ${String(k)}`);
-        return { addColorStop() {} };
-      }),
-      set: (t, k, v) => ((t[k] = v), true)
-    }
-  );
-globalThis.OffscreenCanvas = class {
-  constructor(w, h) {
-    Object.assign(this, { width: w, height: h, pen: pen() });
-  }
-  getContext() {
-    return this.pen;
-  }
-};
-
+// (this first: it gives the panels a canvas to be drawn on)
+const { faultsOf } = await import('./sf-cabin-faults.mjs');
 const { CABINS } = await import('../public/js/game/sfcockpitcabins.js');
 const { makeCabin } = await import('../public/js/game/sfcockpitmake.js');
-const THREE = await import('../public/vendor/three/build/three.module.js');
 const { geometryOf } = await import('../public/js/game/sfcockpitkit.js');
 const { SCOPES } = await import('../public/js/game/sfcockpitscopes.js');
 
@@ -33,8 +13,6 @@ const { SCOPES } = await import('../public/js/game/sfcockpitscopes.js');
 const AWAITED = ['gen_mandalorian', 'vong_skipper', 'vong_chamber', 'sekotan'];
 const bad = [];
 const MOST = 150000; // triangles of one cabin: what the slowest card we test with still draws in under a millisecond
-const cabin = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })),
-  ray = new THREE.Raycaster();
 
 // How far off a shape is in every direction from the seat: six pictures of N by N, near first (0: nothing there).
 const N = 96,
@@ -95,20 +73,7 @@ for (const id of Object.keys(CABINS)) {
   assert(n < MOST, `${id}: ${n} triangles`);
   assert.equal(made.screens.length, 3, `${id}: its three screens`);
   assert(made.scopes.length, `${id}: no targeting computer`);
-  // the pilot sees each screen, with nothing of the cabin in front of it
-  cabin.geometry = geometryOf(made.inside);
-  for (const s of [...made.screens, ...made.scopes]) {
-    const at = new THREE.Matrix4().fromArray(s.m.elements || s.m),
-      [w, h] = s.bay === undefined ? [s.size, s.size] : [0.15, 0.126];
-    let seen = 0;
-    for (const x of [-0.3, -0.1, 0.1, 0.3]) for (const y of [-0.3, -0.1, 0.1, 0.3]) {
-      const p = new THREE.Vector3(x * w, y * h, 0).applyMatrix4(at);
-      ray.far = p.length() - 0.0012;
-      ray.ray.direction.copy(p).normalize();
-      if (!ray.intersectObject(cabin).length) seen++;
-    }
-    assert(seen > 14, `${id}: ${s.bay === undefined ? 'its targeting computer' : `screen ${s.bay}`} is covered (${seen} of 16 places show)`);
-  }
+  for (const f of faultsOf(id)) bad.push(`${id} [${f.rule}] ${f.what}`);
   // and nothing of the craft outside comes in through the floor or a wall
   if (made.outside.index.length) {
     const wall = around(made.inside),

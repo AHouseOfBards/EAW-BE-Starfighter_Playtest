@@ -114,6 +114,14 @@ export class Kit {
     this.hull = h;
   }
 
+  // What `fn` makes is one part, and `end(kind, the points round it, its middle, the point before it)` is told where each
+  // post, beam, cable or strap stops: for the test
+  // that nothing stops in mid-air (tools/test-sf-cabins.mjs), which puts its own in their place.
+  one(fn) {
+    fn(this);
+  }
+  end() {}
+
   // ---- corners and faces
   v(x, y, z, nx, ny, nz, u, w, s, edge = 0, part = 0, level = 1) {
     const o = this.out,
@@ -314,8 +322,10 @@ export class Kit {
     // its ends, closed
     for (const [i, turn] of [[0, 1], [n, 0]]) {
       const [p, x, y] = at[i],
-        t = x.clone().cross(y).multiplyScalar(turn ? -1 : 1),
+        rim = [0, 1, 2, 3, 4, 5, 6, 7].map(j => p.clone().addScaledVector(x, Math.cos((j * Math.PI) / 4) * r).addScaledVector(y, Math.sin((j * Math.PI) / 4) * flat * r).toArray());
+      const t = x.clone().cross(y).multiplyScalar(turn ? -1 : 1),
         m = this.v(p.x, p.y, p.z, t.x, t.y, t.z, 0, 0, s);
+      this.end('tube', rim, p.toArray(), at[i ? n - 1 : 1][0].toArray());
       for (let k = 0; k < seg; k++) {
         const q = [k, k + 1].map(j => {
           const a = (j / seg) * Math.PI * 2,
@@ -390,6 +400,7 @@ export class Kit {
       for (const [R, sgn] of [[rings[0], -1], [rings[n - 1], 1]]) {
         const t = R.x.clone().cross(R.y).multiplyScalar(-1),
           d = t.multiplyScalar(-sgn);
+        this.end('beam', pr.map(p => pt(R, p)), pt(R, [0, rise]), pt(sgn < 0 ? rings[1] : rings[n - 2], [0, rise]));
         const c0 = this.v(...pt(R, [0, rise]), -d.x, -d.y, -d.z, 0, 0, s),
           q = pr.map(p => this.v(...pt(R, p), -d.x, -d.y, -d.z, p[0] * ACROSS, p[1] * ACROSS, s));
         for (let k = 0; k < 8; k++) sgn < 0 ? this.tri(c0, q[k], q[(k + 1) % 8]) : this.tri(c0, q[(k + 1) % 8], q[k]);
@@ -612,6 +623,7 @@ export class Kit {
         y = x.clone().cross(t).normalize();
       rows.push([p, x, y]);
     }
+    for (const i of [0, n]) this.end('strap', [-0.5, -0.2, 0.2, 0.5].map(q => rows[i][0].clone().addScaledVector(rows[i][1], q * w).toArray()), rows[i][0].toArray(), rows[i ? n - 1 : 1][0].toArray());
     let along = 0;
     const o = this.rnd();
     for (let i = 0; i < n; i++) {

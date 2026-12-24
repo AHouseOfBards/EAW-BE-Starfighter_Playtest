@@ -190,7 +190,7 @@ export function limb(k, path, rad, m, { seg = 10, steps = 6, flat = 1, rough = 0
   }
   const unit = v => v.map(x => x / (Math.hypot(...v) || 1)),
     cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  loft(k, P.map(([p, r], i) => {
+  const rings = P.map(([p, r], i) => {
     const t = unit(P[Math.min(P.length - 1, i + 1)][0].map((v, u) => v - P[Math.max(0, i - 1)][0][u])),
       side = unit(cross(t, to.map((v, u) => v - p[u]))),
       face = cross(side, t);
@@ -199,7 +199,11 @@ export function limb(k, path, rad, m, { seg = 10, steps = 6, flat = 1, rough = 0
         q = r * (1 + (k.rnd() - 0.5) * rough);
       return p.map((v, u) => v + side[u] * Math.cos(a) * q + face[u] * Math.sin(a) * q * flat);
     });
-  }), m);
+  });
+  k.one(() => {
+    loft(k, rings, m);
+    for (const i of [0, P.length - 1]) k.end('limb', rings[i], P[i][0], P[i ? i - 1 : 1][0]);
+  });
 }
 
 // A line of light along `path` (left to right, as the pilot sees it), `h` high, lit by the lamp `name`.
@@ -732,7 +736,10 @@ export function bottle(k, s, x, y, z, m, { r = 0.038, h = 0.2, lie = false } = {
   });
 }
 // A frame along `pts` with a strip of gasket down the middle of its inner face, and a bolt every so often.
-export function framed(k, s, pts, { w = 0.034, h = 0.045, m = s.frame, to = [0, 0.05, -0.1], bolts = 0.055, closed = false, gasket = true, r = 0.006 } = {}) {
+export function framed(k, s, pts, o) {
+  k.one(() => frame(k, s, pts, o));
+}
+function frame(k, s, pts, { w = 0.034, h = 0.045, m = s.frame, to = [0, 0.05, -0.1], bolts = 0.055, closed = false, gasket = true, r = 0.006 } = {}) {
   k.beam(pts, w, h, m, { to, r, closed });
   if (gasket) k.beam(pts, w * 0.4, 0.005, s.rubber, { to, r: 0.0018, off: h / 2 + 0.001, closed });
   if (!bolts) return;
