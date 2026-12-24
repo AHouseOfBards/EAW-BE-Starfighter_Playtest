@@ -414,7 +414,7 @@ export async function layLandView(renderer, world) {
   if (water) root.add(water);
   const dress = new LandDress(renderer, world, land, root);
   await dress.ready();
-  root.add(await layFloors(land), shadeThings(land, land.city ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y)));
+  root.add(await layFloors(land, { material, slot }), shadeThings(land, land.city ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y)));
   const props = await propsOf(land);
   root.add(props);
   // (a city's towers, thousands of them, are plainer from a way off)
