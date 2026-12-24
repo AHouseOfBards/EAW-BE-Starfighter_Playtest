@@ -1200,6 +1200,173 @@ function leaved(px, src, w, h, k, cut, boxes) {
       }
 }
 
+// Whether a picture of grass is a tuft of plain blades, painted so finely that they run into each other or fall to pieces, and
+// not flowers, reeds or a plant drawn well enough: low, all of one hue, many strokes side by side at the foot with gaps between.
+function tufted(px, w, h, cut) {
+  const need = cut * 255,
+    many = new Uint16Array(h),
+    on = i => px[i * 4 + 3] >= need;
+  let top = -1,
+    foot = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) many[y] += +on(y * w + x);
+    if (many[y] <= w * 0.01) continue;
+    if (top < 0) top = y;
+    foot = y;
+  }
+  if (top < h * 0.3 || foot < h * 0.8) return false;
+  let runs = 0,
+    full = 0,
+    rows = 0;
+  for (let y = Math.floor(foot - (foot - top) * 0.4); y < foot; y++) {
+    if (!many[y]) continue;
+    let a = -1,
+      b = 0;
+    for (let x = 0; x < w; x++)
+      if (on(y * w + x)) {
+        if (a < 0) a = x;
+        b = x;
+        if (x && !on(y * w + x - 1)) runs++;
+      }
+    full += many[y] / (b - a + 1);
+    rows++;
+  }
+  if (runs < 9.5 * rows || full > 0.7 * rows) return false;
+  const sum = [0, 0, 0];
+  let two = 0,
+    n = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (!on(i)) continue;
+    const l = 0.3 * px[i * 4] + 0.59 * px[i * 4 + 1] + 0.11 * px[i * 4 + 2];
+    for (let c = 0; c < 3; c++) {
+      const v = (px[i * 4 + c] - l) / (l + 20);
+      sum[c] += v;
+      two += v * v;
+    }
+    n++;
+  }
+  return Math.sqrt(Math.max(0, two / n - sum.reduce((s, v) => s + (v / n) ** 2, 0))) < 0.24;
+}
+
+// A tuft of grass drawn anew, `k` times as wide as its own picture `src` (`w` by `h`): as many blades as fill it as the picture
+// does, no higher than it is there and in its colours, each from the tuft's root to a point of its own.
+function bladed(src, w, h, k, cut) {
+  const W = w * k,
+    H = h * k,
+    out = new Uint8Array(W * H * 4),
+    need = cut * 255,
+    on = (x, y) => src[(y * w + x) * 4 + 3] >= need,
+    tops = new Float32Array(w).fill(-1),
+    gap = Math.max(3, Math.round(w * 0.025)),
+    clumps = [];
+  let s = 5231;
+  const rnd = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+  let mean = [0, 0, 0],
+    all = 0;
+  for (let y = h - 1; y >= 0; y--)
+    for (let x = 0; x < w; x++)
+      if (on(x, y)) {
+        tops[x] = y;
+        all++;
+        for (let c = 0; c < 3; c++) mean[c] += src[(y * w + x) * 4 + c];
+      }
+  mean = mean.map(v => v / all);
+  for (let i = 0; i < W * H; i++) for (let c = 0; c < 3; c++) out[i * 4 + c] = mean[c] * 0.7;
+  for (let x = 0, from = -1, last = -1; x <= w; x++) {
+    if (x < w && tops[x] >= 0) {
+      if (from < 0) from = x;
+      last = x;
+    } else if (from >= 0 && (x === w || x - last > gap)) {
+      if (last - from > w * 0.05) clumps.push([from, last]);
+      from = -1;
+    }
+  }
+  for (const [x0, x1] of clumps) {
+    let foot = 0,
+      area = 0,
+      mid = 0,
+      top = h;
+    const list = [];
+    for (let y = 0; y < h; y++)
+      for (let x = x0; x <= x1; x++)
+        if (on(x, y)) {
+          foot = y;
+          top = Math.min(top, y);
+          area++;
+          mid += x;
+          list.push(y * w + x);
+        }
+    mid /= area;
+    const tall = foot - top,
+      half = (x1 - x0) / 2;
+    if (tall < h * 0.12) continue;
+    // (how high the picture is about each column: the mean of what is near and the highest there)
+    const high = x => {
+      let sum = 0,
+        n = 0,
+        most = 0;
+      for (let q = Math.max(x0, Math.round(x - w * 0.02)); q <= Math.min(x1, x + w * 0.02); q++) {
+        if (tops[q] < 0) continue;
+        const v = foot - tops[q];
+        sum += v;
+        n++;
+        most = Math.max(most, v);
+      }
+      return n ? (sum / n + most) / 2 : 0;
+    };
+    const thick = Math.max(2.2, w * 0.0085 * k),
+      many = Math.min(260, Math.round((area * k * k * 1.5) / (thick * 0.6 * tall * k * 0.62)));
+    for (let i = 0; i < many; i++) {
+      const p = i / many,
+        // (the back ones first, up to its height; those in front of them lower)
+        tip = clamp(x0 + rnd() * (x1 - x0), x0, x1),
+        up = high(tip) * (1 - 0.6 * p * rnd()) * (0.86 + 0.14 * rnd());
+      if (up < tall * 0.12) continue;
+      const root = mid + (tip - mid) * 0.3 + (rnd() - 0.5) * half * 0.22,
+        // (it rises first and leans over higher up)
+        bow = root + (tip - root) * (0.3 * rnd() - 0.08) + (rnd() - 0.5) * half * 0.3,
+        // (its colour is that of a dot of the picture near its middle)
+        look = f => {
+          for (let t = 0; t < 14; t++) {
+            const x = Math.round(root + (tip - root) * f + (rnd() - 0.5) * w * 0.05),
+              y = Math.round(foot - up * f + (rnd() - 0.5) * h * 0.05);
+            if (x >= 0 && y >= 0 && x < w && y < h && on(x, y)) return (y * w + x) * 4;
+          }
+          return list[Math.floor(rnd() * list.length)] * 4;
+        },
+        low = look(0.25),
+        hi = look(0.7),
+        light = 0.8 + 0.3 * p + 0.22 * rnd(),
+        wide = (thick * (0.75 + 0.5 * rnd())) / 2,
+        side = rnd() < 0.5 ? -1 : 1,
+        y1 = Math.min(H - 1, Math.round((foot + 1) * k)),
+        n = Math.max(2, Math.round(up * k));
+      for (let j = 0; j <= n; j++) {
+        const t = j / n,
+          y = y1 - j,
+          x = ((1 - t) * (1 - t) * root + 2 * t * (1 - t) * bow + t * t * tip + 0.5) * k,
+          lean = (2 * (1 - t) * (bow - root) + 2 * t * (tip - bow)) / up,
+          r = wide * Math.hypot(1, lean) * (t < 0.35 ? 0.72 + 0.8 * t : 1 - ((t - 0.35) / 0.65) ** 1.7);
+        if (y < 0) break;
+        for (let X = Math.max(0, Math.floor(x - r - 1)); X <= Math.min(W - 1, x + r + 1); X++) {
+          const d = (X + 0.5 - x) / Math.max(0.6, r),
+            a = clamp(r + 0.5 - Math.abs(X + 0.5 - x), 0, 1);
+          if (a <= 0) continue;
+          const o = (y * W + X) * 4,
+            // (lighter to its tip, folded along its middle)
+            tone = light * (0.66 + 0.46 * t) * (1 + 0.13 * side * (d > 0 ? 1 : -1));
+          for (let c = 0; c < 3; c++) {
+            const v = clamp(((src[low + c] * (1 - t) + src[hi + c] * t) * 0.6 + mean[c] * 0.4) * tone, 0, 255);
+            out[o + c] = out[o + 3] ? out[o + c] + (v - out[o + c]) * a : v;
+          }
+          out[o + 3] = Math.max(out[o + 3], a * 255);
+        }
+      }
+    }
+  }
+  return out;
+}
+
 // A plant's cut-out picture, enlarged where it is small, its colour carried past its edges, and with smaller copies that
 // each keep as much of the plant as it has (or it thins out and flickers from a way off). `cut`: the alpha it is cut at, 0
 // for a picture that is not cut out (bark), which is only enlarged.
@@ -1207,7 +1374,8 @@ export function leafOf({ mips, kind, cut, most, grass }) {
   let { width: w, height: h } = mips[0],
     px = rgbaOf(mips[0], kind).slice();
   // (some are painted half clear all over, as thin dry grass is: those stay so, or fields of it turn solid)
-  let firm = 0;
+  let firm = 0,
+    tuft = false;
   const boxes = Math.max(w, h) * 2 <= most ? barkOf(px, w, h, cut) : [],
     keep = Math.min(255, cut * 255 + 110),
     small = w;
@@ -1216,16 +1384,27 @@ export function leafOf({ mips, kind, cut, most, grass }) {
     const alphas = alphasOf(px);
     firm = 1 + 0.9 * ss(0.2, 0.5, passing(alphas, 1, 0.8) / (passing(alphas, 1, 0.3) || 1));
     if (firm > 1) twigs(px, w, h, keep);
-    if (grass) rooted(px, w, h, cut);
+    if (grass) {
+      tuft = Math.max(w, h) * 2 <= most && tufted(px, w, h, cut);
+      if (!tuft) rooted(px, w, h, cut);
+    }
     // (a large picture has leaves of many dots each)
     if (Math.max(w, h) <= 256) calm(px, w, h, boxes, clamp(128 / Math.max(w, h), 0, 1));
+  }
+  if (tuft) {
+    const k = Math.min(4, 2 ** Math.floor(Math.log2(most / Math.max(w, h))));
+    px = bladed(px, w, h, k, cut);
+    w *= k;
+    h *= k;
+    // (whole blades have no part of them half clear)
+    firm = 0;
   }
   const own = cut && !grass && Math.max(w, h) <= 128 && foliage(px, w, h, cut) ? px : null,
     tall = h;
   if (own) swept(px, w, h, cut, 12);
-  if (grass && Math.max(w, h) * 2 > most) gathered(px, w, h, cut);
+  if (grass && !tuft && Math.max(w, h) * 2 > most) gathered(px, w, h, cut);
   // (at most four times as wide: past that there is nothing in it to draw finer)
-  for (let k = 0; k < 2 && Math.max(w, h) * 2 <= most; k++) {
+  for (let k = 0; !tuft && k < 2 && Math.max(w, h) * 2 <= most; k++) {
     px = doubled(px, w, h, false, cut ? 0 : 1);
     w *= 2;
     h *= 2;
@@ -1239,7 +1418,7 @@ export function leafOf({ mips, kind, cut, most, grass }) {
   }
   const larger = w / small;
   if (own && larger > 1) leaved(px, own, small, tall, larger, cut, boxes);
-  if (larger > 1) for (const b of boxes) grain(px, w, b.map((v, i) => (i < 4 ? v * larger : v)), larger);
+  if (larger > 1 && !tuft) for (const b of boxes) grain(px, w, b.map((v, i) => (i < 4 ? v * larger : v)), larger);
   const whole = cut ? passing(alphasOf(px), 1, cut) : 0,
     out = [];
   for (;;) {
