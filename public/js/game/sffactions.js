@@ -2244,6 +2244,10 @@ export const SF_SOURCES = {
       [/^MV_PURSUER/i, { tone: 0.5 }],
       [/^UV_HUTT_CAZA_PES/i, { tone: 0.6 }] // (the Kimogila)
     ],
+    // (its Hangar picture is as dark)
+    iconLight: { 'SHADOW_DROID.TGA': 5 },
+    // (the mod's text calls these by their Yuuzhan Vong names alone; in the Hangar and the HUD they are one craft)
+    craftNames: { VONG_CORALSKIPPER: 'Coralskipper', VONG_CORALSKIPPER_SCOUT: 'Scout Coralskipper', VONG_SLASHER: 'Throat Slasher' },
     // (a Chiss hull is all one team color: bright red, or blue, from end to end)
     ownPaint: true,
     // (all of it would count as a siege gun's by its name)
@@ -2505,6 +2509,8 @@ export function sfSubmods() {
 export const sfLiving = u => !!SF_SOURCES[sfSource()]?.living?.includes(String(u?.player?.factionName || '').toUpperCase());
 
 // The shot a craft's auto-turret fires where its side has no ion guns (`turretShot` in its source).
+// The name the HUD gives a craft whose own text would not be known for the one in the Hangar (craftNames in its source).
+export const sfCraftName = type => SF_SOURCES[sfSource()]?.craftNames?.[String(type?.name || '').toUpperCase()] || '';
 // Whether this game's ships and craft wear the colors it gives each type (No_Colorization_Color), as in its campaign, and
 // not their side's red or blue (ownPaint in its source)
 export const sfOwnPaint = () => !!SF_SOURCES[sfSource()]?.ownPaint;
