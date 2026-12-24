@@ -29,6 +29,9 @@ own copy of the game.
 - **Hardcore:** five blaster hits bring down a craft's shields.
 - **Easy:** enemies hit you a little more often.
 - **Deep Strike** is more even between attackers and defenders.
+- **Flight Academy:** Heroes and Villains teaches the new abilities, with the same two Heroes each time you play it.
+- **Fixes:** your craft no longer disappears at the edge of the battlefield, Rapid Fire works for every Hero that has it,
+  and opening chat no longer freezes your view.
 
 New in 0.3.1: Remake 3.5 and Clone Wars Holdout Factions, a new look for hyperspace, and tracer rounds in Humanity's
 Retaliation.
