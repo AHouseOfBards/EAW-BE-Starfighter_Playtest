@@ -555,7 +555,7 @@ const KINDS = {
     list.forEach(([label, color, name], i) => {
       const a = x + ((i % cols) + 0.5) * cw,
         b = y + h - (Math.floor(i / cols) + 0.5) * (h / n);
-      set(a, b, k => k.sign(s.glyphs ? '' : label, (cw - 0.7) / 100, (ch - 0.6) / 100, s.lit[color] ?? color, name, { size: Math.min(0.66, (ch - 0.6) * 0.55) }));
+      set(a, b, k => k.sign(s.glyphs ? '' : label, Math.min(cw - 0.7, 3.6) / 100, (ch - 0.6) / 100, s.lit[color] ?? color, name, { size: Math.min(0.66, (ch - 0.6) * 0.55) }));
       if (s.glyphs) say(s, p, label, a, b - ch / 2, 0.3);
     });
   },

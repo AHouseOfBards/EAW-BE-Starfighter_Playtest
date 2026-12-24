@@ -10,7 +10,7 @@ import { LAMP, METAL, PAINT, SHEET, SOFT, TREAD, random, reliefOf } from './sfco
 const ACROSS = 1 / 0.3;
 // The sheet of a cabin's panels: its size in dots, and dots to a centimetre.
 export const SHEET_W = 2048,
-  SHEET_H = 2560, // (at most: it is cut off where its panels end)
+  SHEET_H = 3072, // (at most: it is cut off where its panels end)
   DOTS = 32;
 
 // A skin: which surface, its color (as light gives it back, 0 to 1), how much of a metal, how rough.

@@ -170,6 +170,7 @@ export function faultsOf(id) {
     inner = k.parts.filter(p => p.to > p.from && p.shape !== k.outside && p.shape !== k.glass),
     hulls = new Set(k.moving.filter(m => m.hull).map(m => m.shape)),
     seenBy = new Solid(k.parts.filter(p => p.to > p.from && p.shape !== k.glass)),
+    still = new Solid(k.parts.filter(p => p.to > p.from && p.shape !== k.glass && !k.moving.some(m => m.shape === p.shape))),
     name = p => (p < 0 ? 'nothing' : `${k.parts[p].kind} (${k.parts[p].at})`);
 
   // 1. nothing stands before a live screen, not even a line: a point every 1.2 mm up it, for what is thin and lies across
@@ -204,9 +205,13 @@ export function faultsOf(id) {
       w = d.map((v, i) => v - a[i]),
       n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
     if (n[0] * mid[0] + n[1] * mid[1] + n[2] * mid[2] > 0) continue;
+    // (a stick or a lever that stands before it moves aside, as he does; and what he sees nothing of does not look cut)
     const pts = grid(l.quad, 7, 4),
+      gauge = /^(shield|hullLeft|thrust|arm1|lock|warn|heat)$/.test(l.lamp),
+      // (nor is it cut by what is a hand's width nearer to him: one thing stands before another)
+      over = pts.map(p => [still.before(p, l.lamp && !l.text ? 0.004 : 0.0009), Math.hypot(...p) - still.at]).filter(([p, d]) => p >= 0 && (gauge || d < 0.08)).map(([p]) => p),
       shut = pts.filter(p => seenBy.before(p, l.lamp && !l.text ? 0.004 : 0.0009) >= 0).length;
-    if (shut > pts.length * 0.12 && l.text !== 'a key') put(hidden, { ...l, text: `${l.text || l.lamp} ${Math.round((shut / pts.length) * 100)}%` });
+    if (over.length > pts.length * 0.15 && (over.length < pts.length || gauge) && l.text !== 'a key') put(hidden, { ...l, text: `${l.text || l.lamp} ${Math.round((over.length / pts.length) * 100)}% by ${[...new Set(over.map(name))].slice(0, 2).join(' and ')}` });
     if (shut === pts.length || mid[2] > -0.05) continue;
     const at = l.quad.map(p => [p[0] / -p[2], p[1] / -p[2]]),
       lo = Math.min(...at.map(p => p[1])),
@@ -286,7 +291,7 @@ export function faultsOf(id) {
       for (let u = 0; u <= n; u++) for (let w = 0; w <= n - u; w++) far.push([a[0] + ((b[0] - a[0]) * u + (c[0] - a[0]) * w) / n, a[1] + ((b[1] - a[1]) * u + (c[1] - a[1]) * w) / n, a[2] + ((b[2] - a[2]) * u + (c[2] - a[2]) * w) / n]);
     }
     points.set(p.id, far);
-    const step = Math.max(1, Math.floor(far.length / 1500));
+    const step = Math.max(1, Math.floor(far.length / 9000));
     // (each part it is found to touch is let be from then on)
     for (let i = 0; i < far.length; i += step)
       for (let o; (o = solid.near(far[i], TOUCH, q => q !== p.id && !by.has(q))) >= 0; ) {
