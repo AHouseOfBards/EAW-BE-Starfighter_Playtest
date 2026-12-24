@@ -1,5 +1,6 @@
 // The sounds of the Hero abilities that are the Starfighter modes' own (sfheroabilities.js), made here in code: no sound
-// files. Each is worked out once, the first time it is heard, and played where it happens like the battle's others.
+// files. Each is worked out once, the first time it is heard, and played where it happens like the battle's others. Only
+// the Seismic Charge's blast is a recording, the base game's own, out of the player's game (heroBlast).
 const TAU = Math.PI * 2;
 
 // A steady hiss, the same each time.
@@ -25,23 +26,10 @@ const saw = p => ((p / TAU) % 1) * 2 - 1;
 
 // name: [seconds, how loud, how far it carries, (rate) => t => sample]
 const MAKE = {
-  // Seismic Charge: a hollow clunk and a falling hum, then a crack, a hard twang of steel
-  // that bends down as it rings, and a low boom.
+  // Seismic Charge, let go: a hollow clunk and a falling hum. (Its blast is the game's own recording: heroBlast below.)
   chargeDrop: [1.4, 0.7, 260, r => {
     const a = tone(r), b = tone(r), n = lowOf(noise(3), r);
     return t => env(t, 0.002, 0.05) * n(900) * 2 + env(t, 0.03, 0.5) * 0.5 * (a(210 - 90 * t) + 0.6 * b(316 - 130 * t)) * (0.7 + 0.3 * Math.sin(t * 60));
-  }],
-  chargeCrack: [4.4, 1.5, 1700, r => {
-    const n = noise(7), l = lowOf(noise(9), r), sub = tone(r), low = tone(r),
-      // a struck string of steel: its overtones a little sharp of true, the high ones first to go, and two bells above it
-      O = Array.from({ length: 15 }, (_, i) => [(i + 1) * (1 + 0.0011 * (i + 1) ** 2), tone(r), 0.6 / (i + 1) ** 0.42, 1.7 / (1 + 0.17 * i)]).concat([[6.27, tone(r), 0.2, 1.3], [9.41, tone(r), 0.13, 1]]);
-    return t => {
-      // (it starts hard and high, bends down at once, then sinks on as it rings)
-      const f = 74 * (1 + 1.5 * Math.exp(-t * 6.5) + 0.42 * Math.exp(-t * 1.1)) * (1 + 0.006 * Math.sin(t * 27) * Math.min(1, t * 2));
-      let v = env(t, 0.0008, 0.012) * n() * 1.6 + env(t, 0.003, 0.3) * l(200) * 2.4;
-      for (const [k, w, a, d] of O) v += a * env(t, 0.0015, d) * w(f * k);
-      return v * (0.86 + 0.14 * Math.sin(t * 39 * Math.exp(-t * 0.25))) + env(t, 0.006, 0.8) * 0.75 * sub(56 - 22 * Math.min(1, t * 0.8)) + env(t, 0.02, 1.2) * 0.25 * low(37);
-    };
   }],
   tractor: [3.6, 0.6, 260, r => {
     const a = tone(r), b = tone(r), c = tone(r);
@@ -213,22 +201,112 @@ export function heroSound(audio, name, at = null, loud = 1) {
   };
 }
 
-// The battle falls silent near a Seismic Charge, for the moment before it goes off.
+// A Seismic Charge's blast: the base game's recording of one, which every mod can reach, with a little of the deeper
+// second one under it for its weight.
+const CHARGE = ['EXP_SIZEMIC_CHARGE_1.WAV', 'EXP_SIZEMIC_CHARGE_2.WAV'],
+  BLAST = 0.72, // (how loud the first is, and the bass of the second)
+  WEIGHT = 0.3,
+  DEEP = 120, // (what counts as bass, in cycles a second)
+  CARRY = 600; // (heard in full about this near, and from there falling slowly)
+// Has both ready to play: as the charge is let go, so that the blast is on time.
+export function heroBlastReady(audio) {
+  if (audio?.ctx?.createBiquadFilter) for (const f of CHARGE) audio.buffer(f);
+}
+// Plays it at a place. Its bass is all round, the same in both ears, and carries; the rest comes from where the blast is,
+// duller the further off. It has its own way out, past the battle's volume, which heroHush holds down before it and brings
+// back under it: its first hit is whole, and the two together stay clear of full scale. Returns what to call each frame, as
+// the pilot moves and turns while it rings.
+export function heroBlast(audio, at) {
+  const ctx = audio?.ctx;
+  if (!ctx?.createBiquadFilter || !audio.master || audio.sealed || audio.menuOnly || ctx.state === 'closed') return null;
+  const z = at.z || 0,
+    gain = (v = 1) => {
+      const g = ctx.createGain();
+      g.gain.value = v;
+      return g;
+    },
+    low = f => {
+      const q = ctx.createBiquadFilter();
+      q.type = 'lowpass';
+      q.frequency.value = f;
+      return q;
+    },
+    out = gain(audio.masterVolume ?? 1),
+    bass = gain(), // (its bass, and all of it but its bass: the two add up to the recording as it is)
+    side = gain(),
+    air = low(20000),
+    where = gain(),
+    round = gain(0.22 * Math.SQRT1_2); // (so large a blast is not in one ear alone)
+  let panner = null,
+    pan = null;
+  side.connect(air).connect(where);
+  air.connect(round).connect(out);
+  out.connect(ctx.destination);
+  where.gain.value = 0.78;
+  bass.connect(out);
+  if ((panner = audio.placedPanner(CARRY, at.x, at.y, false, z) || (audio.spatial && ctx.createPanner()) || null)) {
+    audio.setPanner(panner, at.x, at.y, z);
+    if (audio.spatial) panner.panningModel = 'HRTF';
+    panner.rolloffFactor = 0; // (how loud it is with distance is set below, for the bass too)
+    if (panner.panningModel === 'HRTF') where.gain.value = 0.5; // (which plays all it is given about twice as loud)
+    where.connect(panner).connect(out);
+  } else if (ctx.createStereoPanner) where.connect((pan = ctx.createStereoPanner())).connect(out);
+  else where.connect(out);
+  const follow = first => {
+    const now = ctx.currentTime,
+      h = audio.reach(CARRY, at.x, at.y, false, z),
+      d = audio.listenerDistance(at.x, at.y, z),
+      v = BLAST * audio.sfxVolume,
+      loud = audio.ducked ? audio.ducked(v) : v,
+      to = (param, x) => (first ? (param.value = x) : param.setTargetAtTime(x, now, 0.04));
+    to(out.gain, audio.masterVolume ?? 1);
+    to(side.gain, loud * h.gain ** 0.6);
+    to(bass.gain, loud * h.gain ** 0.4 * Math.SQRT1_2); // (as loud as the rest is in each ear, straight ahead)
+    to(air.frequency, Math.min(20000, Math.max(2200, 20000 * (700 / Math.max(d, 1)) ** 0.9)));
+    if (pan) to(pan.pan, h.pan);
+  };
+  follow(true);
+  Promise.all(CHARGE.map(f => audio.buffer(f))).then(([one, two]) => {
+    if (!one || ctx.state === 'closed') return;
+    const now = ctx.currentTime + 0.004,
+      play = buf => {
+        const s = ctx.createBufferSource();
+        s.buffer = buf;
+        s.start(now);
+        return s;
+      },
+      s = play(one),
+      deep = low(DEEP),
+      less = gain(-1);
+    s.connect(side);
+    s.connect(deep).connect(bass);
+    deep.connect(less).connect(side);
+    if (two) play(two).connect(low(DEEP)).connect(gain(WEIGHT)).connect(bass);
+    s.onended = () => {
+      out.disconnect();
+      (panner || pan || where).disconnect();
+    };
+  });
+  return () => follow(false);
+}
+
+// The battle falls silent near a Seismic Charge, for the moment before it goes off, `secs`, and comes back under it.
 export function heroHush(audio, secs) {
   const g = audio?.master?.gain,
     ctx = audio?.ctx;
   if (!g || !ctx) return;
   const now = ctx.currentTime,
-    full = audio.masterVolume ?? g.value;
+    end = now + secs,
+    full = () => audio.masterVolume ?? 1;
   g.cancelScheduledValues(now);
-  g.setTargetAtTime(full * 0.06, now, 0.03);
-  g.setTargetAtTime(full, now + secs, 0.008);
+  g.setTargetAtTime(full() * 0.06, now, 0.03);
+  g.setTargetAtTime(full(), end, 0.55);
   // (left at just what the options have it at)
   const done = () => {
     if (ctx.state === 'closed') return;
-    if (ctx.currentTime < now + secs + 0.2) return void setTimeout(done, 100);
+    if (ctx.currentTime < end + 3.3) return void setTimeout(done, 100);
     g.cancelScheduledValues(ctx.currentTime);
-    g.value = audio.masterVolume ?? full;
+    g.value = full();
   };
-  setTimeout(done, secs * 1000 + 250);
+  setTimeout(done, (secs + 3.3) * 1000);
 }

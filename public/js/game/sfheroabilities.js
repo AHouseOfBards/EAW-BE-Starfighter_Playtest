@@ -96,7 +96,7 @@ const START = {
       z = u.z || 0,
       fuse = st.def.sfFuse;
     mark(world, u, st, { till: world.time + fuse, x, y, z });
-    world.delayed(fuse, x, y, z, () => seismic(world, u, x, y, z, R, st.def.blast));
+    world.delayed(fuse, x, y, z, () => seismic(world, u, x, y, z, R));
   },
   CORRUPT_SYSTEMS(world, u, st, t, R) {
     const spec = st.def.spec,
@@ -341,7 +341,7 @@ function kitDefs(key, own) {
 
 // A Seismic Charge going off: its rule's damage to every enemy in reach, the same to a craft as to a ship, as its ring
 // comes to it. One that is past `radius` before the ring is there is not hurt.
-export function seismic(world, u, x, y, z, rule, proj) {
+export function seismic(world, u, x, y, z, rule) {
   const from = world.time,
     hit = new Set(),
     go = () => {
@@ -356,7 +356,7 @@ export function seismic(world, u, x, y, z, rule, proj) {
       if (r < rule.radius) world.delayed(1 / 30, x, y, z, go);
     };
   // (told to every page that shows this battle: sfnetwire.js FORWARD, sfnetclient.js; and to this one)
-  const blast = { x, y, z, radius: rule.radius, wave: rule.wave, proj: proj?.name || '' };
+  const blast = { x, y, z, radius: rule.radius, wave: rule.wave };
   showSeismic(world, blast);
   world.onEvent?.('sfSeismic', blast);
   go();

@@ -259,10 +259,14 @@ const FRONT_FRAG = `uniform sampler2D grain; varying vec2 vP; varying vec4 vTint
       a = (d > 0.0 ? bump(d / (0.35 * w)) : exp(d / w)) * (0.12 + 1.1 * a1.r * a1.r + 0.6 * a2.g * a2.g);
       c = mix(vTint.rgb, hot, clamp(a * 0.6, 0.0, 1.0)) * a * step(r, 1.0) * (1.0 - smoothstep(0.93, 1.0, r));
     } else if (m < 1.5) {
-      float x = r / 0.86, off1 = x * (1.0 + 0.016 * (a1.r - 0.5)) - 1.0, k = clamp(t, 0.0, 1.0), gone = (t - 0.62) * 1.35;
-      float rim = (off1 > 0.0 ? bump(off1 / (0.4 * w)) : exp(off1 / w)) * (0.12 + 1.15 * a1.g * a1.r * 2.0) * clamp(1.0 - (t - 1.0) / 0.25, 0.0, 1.0), ray = a1.g * a1.g * 1.1 + pow(a2.b, 3.0) * 1.3;
-      float heart = exp(-x * x * 7.0) * (1.0 - k) * (1.0 - k), open = smoothstep(gone - 0.4, gone + 0.12, x) * (1.0 - smoothstep(-0.004, 0.004, off1));
-      a = (0.07 + 0.66 * ray) * (0.07 + 1.05 * exp((x - 1.0) * 5.5) + 1.7 * heart) * open;
+      // (late: as it goes out, from the middle, its rim parted into arcs, each streak ending at a length of its own)
+      float x = r / 0.86, off1 = x * (1.0 + 0.016 * (a1.r - 0.5)) - 1.0, k = clamp(t, 0.0, 1.0), late = smoothstep(0.8, 1.5, t), th = atan(vP.y, vP.x);
+      float arc = 0.5 + 0.22 * sin(th * 3.0 + vLook.w * 40.0) + 0.16 * sin(th * 7.0 - vLook.w * 23.0) + 0.5 * (a1.r - 0.5), part = (t - 0.86) * 2.2;
+      float rim = (off1 > 0.0 ? bump(off1 / (0.4 * w)) : exp(off1 / w)) * (0.12 + 1.15 * a1.g * a1.r * 2.0) * smoothstep(part - 0.15, part + 0.2, arc) * clamp(1.0 - (t - 1.0) / 0.4, 0.0, 1.0);
+      float ray = a1.g * a1.g * 1.1 + pow(a2.b, 3.0) * 1.3, gone = (t - 0.62) * 1.2 + 0.35 * late * (0.5 - arc), heart = exp(-x * x * 7.0) * (1.0 - k) * (1.0 - k);
+      float tip = 1.0 + 0.07 * a2.g + late * (0.5 * a2.r + 0.3 * a1.g - 0.42), soft1 = mix(0.05, 0.34, late);
+      float open = smoothstep(gone - 0.4, gone + 0.12, x) * (1.0 - smoothstep(tip - soft1, tip + 0.03, x)) * (1.0 - smoothstep(1.06, 1.16, x));
+      a = (0.07 * (1.0 - late) + 0.66 * ray) * (0.07 + 1.05 * (x < 1.0 ? exp((x - 1.0) * 5.5) : exp((1.0 - x) * 24.0)) + 1.7 * heart) * open;
       c = mix(vTint.rgb, hot, clamp(0.35 * ray + heart, 0.0, 1.0)) * a + mix(hot, vec3(1.0), 0.65) * rim * 1.9 + hot * heart * 0.55;
     } else if (m < 2.5) {
       float q = min(abs(vP.x), abs(vP.y)) / max(r, 1e-3), arc = smoothstep(0.30, 0.46, q), at = r - 0.74;

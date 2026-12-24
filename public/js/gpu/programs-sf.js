@@ -541,10 +541,13 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec2f, @location(1
     a = select(exp(min(d, 0.0) / w), heroBump(d / (0.35 * w)), d > 0.0) * (0.12 + 1.1 * a1.r * a1.r + 0.6 * a2.g * a2.g);
     c = mix(v.vTint.rgb, hot, clamp(a * 0.6, 0.0, 1.0)) * a * step(r, 1.0) * (1.0 - smoothstep(0.93, 1.0, r));
   } else if (m < 1.5) {
-    let x = r / 0.86; let off1 = x * (1.0 + 0.016 * (a1.r - 0.5)) - 1.0; let k = clamp(t, 0.0, 1.0); let gone = (t - 0.62) * 1.35;
-    let rim = select(exp(min(off1, 0.0) / w), heroBump(off1 / (0.4 * w)), off1 > 0.0) * (0.12 + 1.15 * a1.g * a1.r * 2.0) * clamp(1.0 - (t - 1.0) / 0.25, 0.0, 1.0); let ray = a1.g * a1.g * 1.1 + a2.b * a2.b * a2.b * 1.3;
-    let heart = exp(-x * x * 7.0) * (1.0 - k) * (1.0 - k); let open = smoothstep(gone - 0.4, gone + 0.12, x) * (1.0 - smoothstep(-0.004, 0.004, off1));
-    a = (0.07 + 0.66 * ray) * (0.07 + 1.05 * exp((x - 1.0) * 5.5) + 1.7 * heart) * open;
+    let x = r / 0.86; let off1 = x * (1.0 + 0.016 * (a1.r - 0.5)) - 1.0; let k = clamp(t, 0.0, 1.0); let late = smoothstep(0.8, 1.5, t); let th = atan2(v.vP.y, v.vP.x);
+    let arc = 0.5 + 0.22 * sin(th * 3.0 + v.vLook.w * 40.0) + 0.16 * sin(th * 7.0 - v.vLook.w * 23.0) + 0.5 * (a1.r - 0.5); let part = (t - 0.86) * 2.2;
+    let rim = select(exp(min(off1, 0.0) / w), heroBump(off1 / (0.4 * w)), off1 > 0.0) * (0.12 + 1.15 * a1.g * a1.r * 2.0) * smoothstep(part - 0.15, part + 0.2, arc) * clamp(1.0 - (t - 1.0) / 0.4, 0.0, 1.0);
+    let ray = a1.g * a1.g * 1.1 + a2.b * a2.b * a2.b * 1.3; let gone = (t - 0.62) * 1.2 + 0.35 * late * (0.5 - arc); let heart = exp(-x * x * 7.0) * (1.0 - k) * (1.0 - k);
+    let tip = 1.0 + 0.07 * a2.g + late * (0.5 * a2.r + 0.3 * a1.g - 0.42); let soft1 = mix(0.05, 0.34, late);
+    let open = smoothstep(gone - 0.4, gone + 0.12, x) * (1.0 - smoothstep(tip - soft1, tip + 0.03, x)) * (1.0 - smoothstep(1.06, 1.16, x));
+    a = (0.07 * (1.0 - late) + 0.66 * ray) * (0.07 + 1.05 * select(exp((1.0 - x) * 24.0), exp((x - 1.0) * 5.5), x < 1.0) + 1.7 * heart) * open;
     c = mix(v.vTint.rgb, hot, clamp(0.35 * ray + heart, 0.0, 1.0)) * a + mix(hot, vec3f(1.0), 0.65) * rim * 1.9 + hot * heart * 0.55;
   } else if (m < 2.5) {
     let q = min(abs(v.vP.x), abs(v.vP.y)) / max(r, 1e-3); let arc = smoothstep(0.30, 0.46, q); let at = r - 0.74;
