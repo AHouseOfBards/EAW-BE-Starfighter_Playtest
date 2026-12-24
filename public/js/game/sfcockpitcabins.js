@@ -7,6 +7,7 @@
 import { droid, republic, royal, separatist } from './sfcabinsclone.js';
 import { banshee, broadsword, heavy, longsword, sabre, seraph } from './sfcabinshalo.js';
 import { tieAdvanced, tieBomber, tieDefender, tieFighter, tieInterceptor, tiePhantom } from './sfcabinsimperial.js';
+import { torrent,  } from './sfcabinsown.js';
 import { awing, bwing, falcon, vwing, xwing, ywing, z95 } from './sfcabinsrebel.js';
 import { chiss, corporate, gunboat, hutt, veteran } from './sfcabinsrim.js';
 import { houndstooth, ig2000, pirate, skipray, slave1, starviper } from './sfcabinsunderworld.js';
@@ -459,7 +460,42 @@ export const CABINS = {
 
 // Craft that are flown from another's cockpit but have a canopy, a nose or wings of their own: [name, the cockpit, the cabin].
 // Such a cabin says whose cockpit it is (`of`), which its targeting computer and the weather on its glass go by.
-const OWN = [];
+const like = (of, build, more = {}) => ({ ...CABINS[of], of, build, ...more });
+const clans = {
+  seed: 66,
+  mid: [0, 0.1, -0.1],
+  far: 0.85,
+  bare: [0.62, 0.66, 0.7],
+  worn: 0.12,
+  foils: 0,
+  glow: [
+    [[0, -0.16, -0.46, 60], [0.1, 0.075, 0.04]],
+    [[0.2, 0.35, 0.05, 1.4], [0.34, 0.31, 0.27]]
+  ],
+  mfd: { frame: '#7d868e', bright: '#f2e6c4', head: ['rgba(78, 62, 26, 0.92)', 'rgba(30, 24, 10, 0.95)'], line: 'rgba(240, 206, 130, 0.42)', grid: 'rgba(240, 206, 130, 0.28)', scan: 'rgba(240, 206, 130, 0.03)', well: 'rgba(11, 10, 7, 0.97)' }
+};
+Object.assign(CABINS, {
+  torrent: like('gen_republic', torrent, { seed: 419 })
+});
+// Craft of mods that are not in the base game's list of cockpits: their mod names the cockpit (sfcockpitvariants.js).
+const grown = (seed, build, metal, dim, far, line) => ({
+  seed,
+  mid: [0, 0.08, -0.15],
+  far,
+  bare: metal,
+  worn: -0.4,
+  glow: [
+    [[0, -0.16, -0.46, 60], dim],
+    [[0.15, 0.25, -0.05, 1.2], metal.map(v => v * 0.62)]
+  ],
+  mfd: { frame: line, bright: '#fff0d8', head: ['rgba(60, 34, 24, 0.92)', 'rgba(26, 13, 9, 0.95)'], line: line + '6b', grid: line + '47', scan: line + '08', well: 'rgba(12, 7, 6, 0.97)' },
+  build
+});
+Object.assign(CABINS, {
+});
+const OWN = [
+  [/^(TORRENT|V-19)$/i, 'gen_republic', 'torrent']
+];
 export function cabinFor(shipType, id) {
   const s = String(shipType || '');
   return OWN.find(([re, of]) => of === id && re.test(s))?.[2] || id;
