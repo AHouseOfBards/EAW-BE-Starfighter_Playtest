@@ -1,7 +1,7 @@
 // Craft that share a cockpit's inside but not its canopy (sfcockpitcabins.js: OWN says which). Each has a `frame`, what
 // stands between the pilot and the outside, which gives back its sill, and an `outside`, what of the craft can be seen.
 
-import { bubble, HALF, latch, limb, nose, pod, skin, slab } from './sfcabinparts.js';
+import { board, bubble, cage, flip, HALF, latch, lerp, limb, nose, pod, rounded, skin, slab } from './sfcabinparts.js';
 import { republic, separatist } from './sfcabinsclone.js';
 import { chiss, corporate, hutt, veteran } from './sfcabinsrim.js';
 import { paint } from './sfcockpitkit.js';
@@ -82,6 +82,47 @@ export const morningStar = k =>
         skin(k, [[0.52, -0.2, -1.1], [0.68, -0.13, -0.2], [0.68, -0.1, 1.4]].map(p => m(e, p)), [[1.0, -0.8, -1.1], [1.4, -0.8, -0.2], [1.5, -0.8, 1.6]].map(p => m(e, p)), green, [0, -3, 0], { cell: 0.24 });
         // the engines, two above the shoulders and two below, a spike in the mouth of each
         for (const [x, y] of [[1.9, 0.62], [1.6, -1.35]]) pod(k, e * x, y, -0.9, [[0.02, -0.7], [0.3, 0], [0.46, 0.02], [0.62, 0.06], [0.72, 0.9], [0.72, 3.6]], yellow, 26);
+      });
+    }
+  });
+
+// ---------------------------------------------------------------- T-wing and H-wing
+
+// Flat glass in a white frame, as a yard makes it that has no oven to bend it in: a narrow pane ahead, a long one each side.
+const flatPanes = (k, s, roof) => {
+  const at = { a: [0.34, -0.165, -1.13], b: [0.68, -0.115, -0.24], c: [0.66, -0.06, 0.49], T: [0.24, roof, -0.42], u: [0.33, roof + 0.05, 0.02], w: [0.55, 0.28, 0.02], v: [0.33, roof + 0.05, 0.49], x: [0.54, 0.28, 0.49] },
+    white = paint(0xc6c8c2, 0.3);
+  cage(k, s, at, {
+    bars: [
+      [['a', 'T'], 0.034, 0.05, { m: white, bolts: 0.09 }],
+      [['-T', 'T'], 0.036, 0.05, { m: white, bolts: 0.08 }],
+      [['T', 'u', 'v'], 0.036, 0.046, { m: white, bolts: 0.1 }],
+      [['b', 'w', 'u'], 0.042, 0.05, { m: white, bolts: 0.09 }],
+      [['-u', 'u'], 0.044, 0.05, { m: white, bolts: 0.08 }],
+      [['a', 'b', 'c'], 0.05, 0.05, { m: white, gasket: false, bolts: 0.12 }],
+      [['-a', 'a'], 0.03, 0.03, { m: white, bolts: 0 }]
+    ],
+    panes: [['-a', 'a', 'T', '-T'], ['a', 'b', 'w', 'T'], ['T', 'w', 'u'], ['-T', 'T', 'u', '-u']],
+    skins: [[['b', 'c', 'x', 'w'], s.shell], [['w', 'x', 'v', 'u'], s.shell], [['-u', 'u', 'v', '-v'], s.shell], [['-c', 'c', 'x', '-x'], s.shell], [['-x', 'x', 'v', '-v'], s.shell]]
+  });
+  k.both(e => {
+    // the shell behind the shoulder: a soft step pressed in it, a lamp, and the way out
+    const f = (z, t) => lerp([0.668, -0.075, z], [0.545, 0.28, z], t);
+    k.beam(rounded([f(0.12, 0.16), f(0.42, 0.16), f(0.42, 0.9), f(0.12, 0.9)], 0.06, 5).map(p => m(e, [p[0] - 0.004, p[1], p[2]])), 0.02, 0.018, white, { closed: true, to: [0, 0.1, 0.25], r: 0.007 });
+    k.on(flip(e, [f(0.17, 0.3), f(0.37, 0.3), f(0.37, 0.8), f(0.17, 0.8)]), (kit, W, H) => k.at(0, 0, 0.012, () => board(k, s, W, H, e > 0 ? [[1.2, [[1, 'text', 'HOURS FLOWN', 0.8]]], [2, [[1, 'readout', '', 'good', 3]]]] : [[1.2, [[1, 'text', 'CANOPY', 0.9]]], [2.6, [[1, 'guards', '', ['BLOW']]]]], { dots: 20, body: 0.012, screws: false })));
+    latch(k, s, e * 0.61, -0.045, 0.06);
+  });
+  return [at.a, at.b, at.c];
+};
+export const tWing = k =>
+  corporate(k, {
+    frame: (k, s) => flatPanes(k, s, 0.4),
+    outside(k, s) {
+      nose(k, [[-6.2, 0.2, -1.0, -1.25, 0.1], [-3.4, 0.48, -0.55, -1.35, 0.3], [-1.18, 0.72, -0.2, -1.4, 0.42]], s.mark, (i, j) => (i === 0 && j === 1 ? s.hull : s.mark));
+      k.both(e => {
+        skin(k, [[0.36, -0.2, -1.16], [0.71, -0.15, -0.24], [0.7, -0.1, 1.4]].map(p => m(e, p)), [[0.74, -0.7, -1.16], [1.1, -0.7, -0.24], [1.15, -0.7, 1.8]].map(p => m(e, p)), s.mark, [0, -3, 0], { cell: 0.22 });
+        slab(k, [[e * 1.1, 1.2], [e * 3.6, 2.8], [e * 3.6, 4], [e * 1.1, 4]], -0.6, 0.14, s.mark);
+        pod(k, e * 3.8, -0.6, 1.6, [[0.2, 0.2], [0.3, 0], [0.34, 0.05], [0.36, 2.6]], s.hull, 20);
       });
     }
   });
