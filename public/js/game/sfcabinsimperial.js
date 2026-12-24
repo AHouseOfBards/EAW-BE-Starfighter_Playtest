@@ -126,9 +126,9 @@ function tiePipes(k, T) {
   });
 }
 
-function tieRoots(k, T, { cells = true, sides = [1, -1] } = {}) {
+function tieRoots(k, T, { cells = true, open = true, sides = [1, -1] } = {}) {
   // where a wing's pylon meets the ball: a bolted flange, the bus bars that bring its power in, and the drum they feed
-  sides.forEach(e => {
+  if (open) sides.forEach(e => {
     k.at(e * 0.95, 0.06, -0.04, 0, 0, e * HALF, () => {
       k.lathe([[0.335, -0.01], [0.335, 0.018], [0.323, 0.03], [0.255, 0.03], [0.243, 0.018], [0.243, -0.01]], T.frame, { seg: 36 });
       k.cyl(0.245, 0.245, 0.012, T.tub, 36);
@@ -153,6 +153,8 @@ function tieRoots(k, T, { cells = true, sides = [1, -1] } = {}) {
       k.box(0.035, 0.24, 0.036, T.gun, 0.005);
       for (const y of [-0.105, 0.105]) k.at(0, y, 0.018, () => k.bolt(0.005, T.steel));
     });
+  });
+  sides.forEach(e => {
     // the bench behind the consoles, and the cells on it that carry the craft through a shadow
     wall(k, [[e * 0.53, -0.43, -0.42], [e * 0.86, -0.43, -0.42], [e * 0.91, -0.43, 0.32], [e * 0.53, -0.43, 0.32]], T.shell, [0, 9, 0]);
     wall(k, [[e * 0.53, -0.43, -0.42], [e * 0.53, -0.7, -0.42], [e * 0.53, -0.7, 0.32], [e * 0.53, -0.43, 0.32]], T.tub, [0, -0.5, 0]);
@@ -715,10 +717,32 @@ export function tieAdvanced(k) {
     cheeks: { x: 0.4, y: -0.192, z: -0.462, w: 0.15, h: 0.13, turn: 0.75 }
   });
   sight(k, T, { x: 0.286, round: true, m: T.shell, trim: T.red, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });
-  tieRoots(k, T, { cells: false });
+  tieRoots(k, T, { cells: false, open: false });
   tieHatch(k, T);
   tieFloor(k, T);
   tieYoke(k, T);
+  // the wings' roots are shut away: a lacquered door of two leaves, eight-sided like the window, with the one line that says
+  // there is power behind it, and a smooth cover over the bars that run forward from there
+  const door = r => Array.from({ length: 8 }, (_, i) => [Math.cos(((i + 0.5) / 8) * Math.PI * 2) * r, Math.sin(((i + 0.5) / 8) * Math.PI * 2) * r]);
+  k.both(e => {
+    k.at(e * 0.955, 0.06, -0.04, 0, -e * HALF, 0, () => {
+      k.prism(door(0.37), 0.03, T.frame, 0.008);
+      k.at(0, 0, 0.026, () => {
+        for (const q of [1, -1]) {
+          const leaf = (q > 0 ? [6, 7, 0, 1] : [2, 3, 4, 5]).map(i => door(0.315)[i]);
+          k.prism([[q * 0.007, leaf[0][1]], ...leaf, [q * 0.007, leaf[3][1]]], 0.03, T.shell, 0.007);
+        }
+        k.at(0, 0, 0.004, 0, 0, HALF, () => k.lamp(0.5, 0.006, 0.004, red, 'power', { level: 1.1, body: T.dark }));
+        // hinges at the outer edges, and the turn-lock across the seam
+        for (const q of [1, -1]) for (const y of [-0.09, 0.09]) k.at(q * 0.302, y, 0.012, () => k.cyl(0.011, 0.011, 0.07, T.gun, 14));
+        k.at(0, -0.01, 0.02, HALF, 0, 0, () => k.lathe([[0, 0.022], [0.03, 0.022], [0.036, 0.016], [0.04, 0]], T.gun, { seg: 28 }));
+        k.at(0, -0.01, 0.046, 0, 0, 0.5, () => k.box(0.058, 0.011, 0.01, T.steel, 0.003));
+      });
+    });
+    const run = o => [[0.925 + o, -0.38], [0.898 + o, -0.45], [0.818 + o, -0.66], [0.778 + o, -0.76]].map(([x, z]) => [e * x, 0.06, z]);
+    k.beam(run(0), 0.3, 0.036, T.shell, { to: [0, 0.06, -0.4], r: 0.01 });
+    k.beam(run(-0.018), 0.012, 0.012, T.red, { to: [0, 0.06, -0.4], r: 0.002 });
+  });
   k.both(e => {
     // red lines: one in the middle of each plate of the window's collar, and along each console's edge
     for (const a of [0, HALF / 2, HALF]) if (a < HALF || e > 0) k.at(e * Math.cos(a) * 0.722, cy + Math.sin(a) * 0.722, -0.9, 0, 0, e > 0 ? a : Math.PI - a, () => k.at(0, 0, 0, 0, -HALF, 0, () => k.at(0, 0, 0.001, 0, 0, HALF, () => k.lamp(0.3, 0.007, 0.004, red, 'power', { level: 1.1, body: T.dark }))));
