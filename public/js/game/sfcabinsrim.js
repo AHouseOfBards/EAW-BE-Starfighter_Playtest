@@ -7,6 +7,24 @@ import { bare, paint, soft } from './sfcockpitkit.js';
 
 // Csilla's work: a ball cut like a stone. Every wall is a facet, every joint a line of cold light, and there is not a screw
 // to be seen, since asking how a thing is held is a question they expect. Power stands in columns of crystal by the arms.
+// One cut stone of a wall: four faces up to a point `up`, a fine setting of steel round it, and on every other face the
+// lines it was cut by. With a `lamp`, a cold light sits in the point.
+export function stone(k, s, corners, up, faces, { lamp = null, to = [0, 0.05, 0] } = {}) {
+  const mid = [0, 1, 2].map(q => corners.reduce((a, p) => a + p[q] / 4, 0)),
+    steel = bare(0x9fb2cc, 0.24),
+    n = [0, 1, 2].map(q => up[q] - mid[q]),
+    l = Math.hypot(...n) || 1,
+    off = (p, d) => p.map((v, q) => v + (n[q] / l) * d);
+  corners.forEach((p, i) => {
+    const q = corners[(i + 1) % 4];
+    wall(k, [p, q, up, up], faces[i % 2], to, { edge: 0.4 });
+    k.beam([p, q].map(v => off(lerp(v, up, 0.02), 0.002)), 0.006, 0.005, steel, { to: off(mid, 9), r: 0.001 });
+    if (i % 2) return;
+    for (const t of [0.22, 0.4, 0.62]) k.beam([off(lerp(p, up, t), 0.0012), off(lerp(q, up, t), 0.0012)], 0.0028, 0.0024, t === 0.4 ? steel : s.trim, { to: off(mid, 9), r: 0.0004 });
+  });
+  k.at(...up, () => k.ball(0.0055, steel, { seg: 8 }));
+  if (lamp) for (const i of [1, 3]) strip(k, [off(lerp(corners[i], up, 0.3), 0.003), off(lerp(corners[(i + 1) % 4], up, 0.3), 0.003)], 0.0035, 0x58b4ff, { name: lamp, level: 0.9, body: s.dark });
+}
 export function chiss(k, own = null) {
   const s = materials({ shell: 0x2c3a52, frame: 0x51627e, tub: 0x1b2536, trim: 0x7f93b4, hull: 0x7d8aa0, mark: 0x33415c, floor: 0x2b3444, leather: 0x1d2940, roll: 0x141b29, web: 0x5a6a86, face: '#121a28', ink: '#a8c8ea', gloss: 0.26, lit: { on: 0x9fd4ff, good: 0x7fe6e0, cool: 0x4fb0ff, bad: 0xff4a3a }, glyphs: true }),
     plain = { ...s, glyphs: false },
@@ -53,7 +71,7 @@ export function chiss(k, own = null) {
       const cut = (A, B, C, D, i) => {
         const mid = [0, 1, 2].map(q => (A[q] + B[q] + C[q] + D[q]) / 4),
           up = [mid[0] - 0.042, mid[1] + (i % 2 ? 0.03 : -0.02), mid[2] + (i % 2 ? 0.03 : -0.03)];
-        for (const [p, q] of [[A, B], [B, C], [C, D], [D, A]]) wall(k, [m(e, p), m(e, q), m(e, up), m(e, up)], i === 1 ? s.tub : s.shell, [0, 0.05, 0], { edge: 0.4 });
+        stone(k, s, [A, B, C, D].map(p => m(e, p)), m(e, up), i === 1 ? [s.tub, s.shell] : [s.shell, s.frame], { lamp: i === 0 ? 'shield' : i === 3 ? 'power' : null });
         if (i !== 1) return;
         k.at(e * (up[0] - 0.004), up[1], up[2], 0, -e * 1.42, 0, () => k.at(0, 0, 0, () => k.lathe([[0.03, -0.012], [0.024, 0.006], [0, 0.02]].map(p => p), glass, { seg: 6, sharp: 0.95 })));
       };
@@ -65,6 +83,8 @@ export function chiss(k, own = null) {
       });
       // and under the sill, where a knee would be against bare plate
       [[-0.56, -0.33], [-0.3, 0.08], [0.09, 0.47]].forEach(([p, q], i) => cut(...[[p, -0.305], [q, -0.305], [q, -0.1], [p, -0.12]].map(([z, y]) => [L(z)[0] - 0.004, y, z]), i ? 0 : 2));
+      // set in the wall by his elbow: how the crystals are filled, and what they give
+      k.at(e * (L(-0.1)[0] - 0.052), -0.207, -0.1, 0, -e * HALF, 0, () => board(k, s, 0.2, 0.105, [[1.7, [[1.5, 'readout', '', 'cool', 6], [1, 'bars', [['power', 'cool', 'A'], ['thrust', 'good', 'B'], ['heatNow', 'bad', 'C']]]]], [0.8, [[1, 'signs', [['A', 'cool', 'panel'], ['B', 'good', 'comms'], ['C', 'on', 'alt'], ['D', 'bad', 'warn']], 4]]]], { screws: false, body: 0.05, dots: 28 }));
       // the columns: what the guns and engines draw from, a crystal in a claw of steel, brighter as it fills
       for (const [z, h] of [[0.02, 0.2], [0.16, 0.24], [0.3, 0.2]]) {
         const x = e * (L(z)[0] + 0.0);

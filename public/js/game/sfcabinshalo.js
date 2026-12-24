@@ -672,18 +672,34 @@ export function banshee(k) {
     // veins of light under the skin, from the core behind him to the mouth
     for (const q of [6, 8]) strip(k, (e > 0 ? [0, 1, 2, 3] : [3, 2, 1, 0]).map(j => g(j, q === 6 ? 5 : 6)).map(p => [p[0] * 0.988, p[1] * 0.985, p[2]]), 0.005, violet, { level: 0.8 });
     // plates let into the wall, long ones, each lapped over the one behind it as a beetle's are, a light under each lip
-    const on = (t, q, f) => { const j = Math.min(3, Math.floor(t)), p = lerp(R[j][e > 0 ? (q + n) % n : (n / 2 - 1 - q + n) % n], R[j + 1][e > 0 ? (q + n) % n : (n / 2 - 1 - q + n) % n], t - j); return [p[0] * f, p[1] * f, p[2]]; };
+    const at = (t, q) => { const j = Math.min(3, Math.floor(t)), i = ((e > 0 ? q : n / 2 - 1 - q) + n) % n; return lerp(R[j][i], R[j + 1][i], t - j); },
+      on = (t, q, f) => { const i = Math.floor(q), p = lerp(at(t, i), at(t, i + 1), q - i); return [p[0] * f, p[1] * f, p[2]]; };
     [[-1, 0.075, 0], [-2, 0.085, 0.3], [-3, 0.09, 0.1], [2, 0.05, 1.9]].forEach(([q, w, d], c) => {
       for (let i = 2; i >= 0; i--) {
         const t = 0.35 + d + i * 0.95;
         if (t > 3.2) continue;
         limb(k, [on(t, q, 0.955), on(t + 0.3, q, 0.965), on(t + 0.75, q, 0.98), on(Math.min(3.9, t + 1.2), q, 0.995)], [0.02, w, w * 0.95, w * 0.5], (i + c) % 2 ? s.shell : s.frame, { seg: 13, steps: 5, flat: 0.26 });
+        // two chased lines down its back, and the smith's beads where they end
+        for (const o of [-0.17, 0.17]) limb(k, [0.2, 0.5, 0.8].map((v, u) => on(Math.min(3.95, t + v), q + o * [0.5, 1, 0.8][u], [0.931, 0.931, 0.944][u] + (c === 3 ? 0.012 : 0))), [0.0012, 0.0024, 0.0012], rim, { seg: 6, steps: 5 });
+        for (const v of [0.86, 0.93]) k.at(...on(Math.min(3.95, t + v), q, 0.95 + (c === 3 ? 0.01 : 0)), () => k.ball(0.0055 - (v - 0.86) * 0.02, rim, { seg: 10 }));
         if (c < 3) {
           const [a, b] = [on(t + 0.16, q, 0.925), on(t + 0.42, q, 0.925)];
           strip(k, e > 0 ? [a, b] : [b, a], 0.0065, c === 1 ? 0x58c8ff : violet, { name: ['power', 'shield', 'panel'][c], level: 1 });
         }
       }
     });
+    // the wall over the ribs' lower run: scales, small and close, that open to cool what is behind them, and the rider's tablet
+    for (let r = 0; r < 4; r++) for (let i = 0; i < 12; i++) {
+      const t = 1.05 + i * 0.24 + (r % 2) * 0.12,
+        q = [-0.62, -0.34, 0.42, 0.72][r];
+      if (t > 3.6 || (r > 1 && t < 2.1) || (r < 2 && t > 1.95 && t < 2.6)) continue;
+      limb(k, [on(t, q, 0.975), on(t + 0.11, q, 0.968), on(Math.min(3.95, t + 0.3), q, 0.99)], [0.006, 0.03, 0.014], (i + r) % 3 ? s.shell : s.frame, { seg: 11, steps: 4, flat: 0.3 });
+      if (r === 1 && i % 2 === 0) k.at(...on(t + 0.12, q, 0.951), 0, -e * HALF, 0, () => k.lamp(0.009, 0.009, 0.003, violet, 'panel', { round: true, level: 0.9, body: rim }));
+    }
+    k.at(...on(2.36, -0.42, 0.93), 0, -e * HALF, 0, () => k.at(0, 0, 0, 0.0, 0, 0, () => {
+      k.at(0, 0, -0.012, () => k.prism([[-0.082, -0.03], [-0.06, -0.052], [0.06, -0.052], [0.082, -0.03], [0.082, 0.03], [0.06, 0.052], [-0.06, 0.052], [-0.082, 0.03]], 0.016, s.frame, 0.004));
+      k.at(0, 0, 0.0065, () => board(k, s, 0.118, 0.08, [[2, [[1, 'readout', '', 'on', 5]]], [1, [[1, 'signs', [['A', 'good', 'comms'], ['B', 'cool', 'shield'], ['C', 'on', 'boost']], 3]]]], { screws: false, dots: 32, rim: s.dark }));
+    }));
     // ---- a grip each side on its stalk; they work with his wrists
     limb(k, [[0.62, -0.42, -0.5], [0.52, -0.45, -0.42], [0.42, -0.43, -0.38], [0.355, -0.385, -0.37]].map(p => m(e, p)), [0.07, 0.045, 0.034, 0.03], s.frame, { seg: 12 });
   });

@@ -1,9 +1,9 @@
 // Craft that share a cockpit's inside but not its canopy (sfcockpitcabins.js: OWN says which). Each has a `frame`, what
 // stands between the pilot and the outside, which gives back its sill, and an `outside`, what of the craft can be seen.
 
-import { along, armRest, board, bottle, bubble, cage, caution, flip, HALF, holed, KNOBS, latch, lerp, limb, loom, mask, materials, nose, onePilot, pod, quilt, rounded, skin, slab, strip, wall } from './sfcabinparts.js';
+import { along, armRest, board, bottle, bubble, cage, caution, flip, HALF, holed, KNOBS, latch, lerp, limb, loom, mask, materials, nose, onePilot, pod, quilt, rounded, skin, slab, strip } from './sfcabinparts.js';
 import { republic, separatist } from './sfcabinsclone.js';
-import { chiss, corporate, hutt, veteran } from './sfcabinsrim.js';
+import { chiss, corporate, hutt, stone, veteran } from './sfcabinsrim.js';
 import { bare, paint, soft } from './sfcockpitkit.js';
 
 const m = (e, p) => [e * p[0], p[1], p[2]];
@@ -216,8 +216,10 @@ export const janah = k =>
         for (const [z0, z1] of [[-0.24, -0.02], [0.0, 0.22], [0.24, 0.46]]) k.on(flip(e, [[0.7 - z0 * 0.06, -0.29, z0], [0.7 - z1 * 0.06, -0.29, z1], [0.69 - z1 * 0.06, -0.1, z1], [0.69 - z0 * 0.06, -0.12, z0]]), (kit, W, H) => {
           const mid = [W * 0.12, H * 0.1, 0.034],
             c = [[-W / 2, -H / 2, 0.004], [W / 2, -H / 2, 0.004], [W / 2, H / 2, 0.004], [-W / 2, H / 2, 0.004]];
-          c.forEach((p, i) => wall(k, [p, c[(i + 1) % 4], mid, mid], i % 2 ? s.shell : s.tub, [0, 0, 9]));
+          stone(k, s, c, mid, [s.tub, s.shell], { lamp: z0 === 0 ? 'power' : null, to: [0, 0, 9] });
         });
+        // ahead of them, by his knee: how each bomb's charge stands
+        k.on(flip(e, [[0.655, -0.285, -0.56], [0.71, -0.285, -0.29], [0.7, -0.115, -0.29], [0.645, -0.135, -0.56]]), (kit, W, H) => k.at(0, -0.004, 0.012, () => board(k, s, W * 0.8, H * 0.72, [[1.8, [[1, 'bars', [['power', 'cool', 'A'], ['thrust', 'good', 'B'], ['heatNow', 'bad', 'C']]], [1.5, 'readout', '', 'cool', 6]]], [0.8, [[1, 'signs', [['A', 'cool', 'panel'], ['B', 'good', 'open'], ['C', 'bad', 'warn']], 3]]]], { screws: false, body: 0.02, dots: 28 })));
         // three cells for the bombs' charge, let into the wall behind the shoulder
         for (const z of [0.0, 0.17, 0.34]) k.on(flip(e, [[0.655 - z * 0.05, 0.0, z - 0.06], [0.647 - z * 0.05, 0.0, z + 0.08], [0.558, 0.22, z + 0.08], [0.566, 0.22, z - 0.06]]), (kit, W, H) => {
           k.at(0, 0, 0.006, () => k.prism([[-W * 0.36, -H / 2], [W * 0.36, -H / 2], [W / 2, -H * 0.3], [W / 2, H * 0.3], [W * 0.36, H / 2], [-W * 0.36, H / 2], [-W / 2, H * 0.3], [-W / 2, -H * 0.3]], 0.018, s.shell, 0.006));
