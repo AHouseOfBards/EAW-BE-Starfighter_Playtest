@@ -351,9 +351,7 @@ choose by what is iconic, then different, then right for the era.
 
 AI squadrons come from `aiFighters` and `aiBombers`. Compare the lists of all sides: every one needs about the same
 hull and shields in total, and about the same number of craft and guns in the air. Unshielded TIEs win by numbers, seven
-to a squadron. A three-ship Elite such as the TIE Defender in the list takes that away: AoL's Empire lost for that
-reason until it had TR's mix, two TIE squadrons to one shielded one. Keep such an Elite in the Hangar only. Give the TIE
-Defender the `tiedefender` profile, as in the base game. Pick different jobs, and give every squadron in them a `crafts`
+to a squadron. Give the TIE Defender the `tiedefender` profile, as in the base game. Pick different jobs, and give every squadron in them a `crafts`
 entry, even one that isn't in the Hangar. A strike flies only bombers that cost no Battle Points, if the row has one.
 
 **Write each `desc` from the craft as it flies**, not from its name or the mod's text. Check shields, guns, ion
