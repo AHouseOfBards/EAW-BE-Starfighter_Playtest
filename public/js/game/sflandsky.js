@@ -57,7 +57,7 @@ const FRAG = `
       vec4 c = textureGrad(cover, vUv * look.z, mx * look.z, my * look.z);
       col += c.rgb * c.a * look.w;
     }
-    col = mix(col, fogTint + hazeSun * side * side * side, exp(-z * 7.0) * (1.0 - smoothstep(0.25, 0.5, z)));
+    col = mix(col, fogTint + hazeSun * side * side * side, exp(-max(0.0, z - 0.04) * 6.5) * (1.0 - smoothstep(0.25, 0.5, z)));
     }
     // (nothing burns out; and a grain too fine to see, where the colours change so slowly that they showed in steps)
     col = mix(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), step(0.8, col));

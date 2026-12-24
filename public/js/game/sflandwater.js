@@ -38,7 +38,7 @@ const BED = `
     gl_FragColor = vec4(mix(vec3(1.0), mix(vec3(1.0), tint, 0.4 + 0.6 * deep()) * (1.0 - 0.93 * deep()) * (1.0 - mirrored(c)), a), 1.0);
   }`;
 const TOP = `
-  uniform sampler2D bump, glass, own; uniform vec3 sheen, body, sunDir, sunColor; uniform vec4 wave; uniform float time, bend;
+  uniform sampler2D bump, glass, own; uniform vec3 sheen, body, sunDir, sunColor; uniform vec4 wave; uniform float time, bend; uniform vec3 ambient, fillColor;
   ${COMMON}
   vec2 slide(vec4 r, float aside) { return vec2((vWorld.x * cos(r.y) + vWorld.y * sin(r.y)) / r.x + r.z * cos(r.w + aside) * time, vWorld.y * cos(r.y) / r.x + r.z * sin(r.w + aside) * time); }
   void main() {
@@ -54,7 +54,12 @@ const TOP = `
     // (the sun is not on the water where a hill it mirrors stands before it)
     float open = smoothstep(0.12, 0.45, dot(r, vec3(0.333)));
     vec3 glare = sunColor * (pow(h, 900.0) * 2.2 + pow(h, 120.0) * 0.16) * open;
-    gl_FragColor = vec4((r * sheen * F + body * texture2D(own, slide(vec4(wave.x * 6.0, wave.yzw), 0.0)).rgb * deep() * (1.0 - F) + glare) * cover(), 1.0);
+    // (thin foam where it laps at the land, broken up, coming and going: how far out by how flat its shore is)
+    float side = vDepth / clamp(length(vec2(dFdx(vDepth), dFdy(vDepth))) / max(length(vec2(length(dFdx(vWorld)), length(dFdy(vWorld)))), 0.0001), 0.1, 0.8);
+    float lump = texture2D(bump, vWorld.xy / 130.0).x, froth = texture2D(bump, vWorld.xy / 23.0 + vec2(time * 0.011, -time * 0.008)).x + 0.5 * texture2D(bump, vWorld.yx / 9.0 - vec2(time * 0.017, time * 0.012)).y;
+    float lap = side - 4.0 - (lump - 0.5) * 22.0 - 3.0 * sin(time * 0.55 + lump * 14.0);
+    float white = smoothstep(-3.5, 0.5, lap) * (1.0 - smoothstep(0.5, 7.0, lap)) * smoothstep(0.7, 0.92, froth) * (1.0 - smoothstep(700.0, 2400.0, far));
+    gl_FragColor = vec4(((ambient + fillColor + sunColor * 0.6) * 0.4 * white + r * sheen * F + body * texture2D(own, slide(vec4(wave.x * 6.0, wave.yzw), 0.0)).rgb * deep() * (1.0 - F) + glare) * cover(), 1.0);
   }`;
 
 // The scene mirrored in the water at height `level`, for a camera over it.
@@ -192,7 +197,9 @@ export function landWater(sheet, land, units) {
         sunDir: lighting.sunDir,
         sunColor: lighting.sunColor,
         wave: U.ripple,
-        bend: { value: U.bend.value * 200 }
+        bend: { value: U.bend.value * 200 },
+        ambient: lighting.ambient,
+        fillColor: lighting.fillColor
       },
       THREE.OneFactor,
       THREE.OneFactor

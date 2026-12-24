@@ -143,7 +143,7 @@ const FRAG = `
   uniform sampler2DArray map, bump;
   uniform sampler2D fineA, fineB, fineC, fineD, clouds, foot; uniform vec4 footAt;
   uniform vec4 planeU[${SLOTS}], planeV[${SLOTS}], matDiffuse[${SLOTS}], matSpecular[${SLOTS}];
-  uniform vec3 cloudAt; uniform float detail;
+  uniform vec3 cloudAt; uniform float detail, wet;
   uniform vec3 sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, hazeSun; uniform vec2 fogRange;
   uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn, shadowTexel;
   float sunlit(vec3 wp) {
@@ -234,7 +234,9 @@ const FRAG = `
     }
     // (some pictures are one loud colour, which filled the screen from this near)
     float loud = max(tint.r, max(tint.g, tint.b)), much = (loud - min(tint.r, min(tint.g, tint.b))) / max(loud, 0.001);
-    if (much > 0.45) tint = mix(vec3(dot(tint, vec3(0.3, 0.59, 0.11))), tint, (0.45 + (much - 0.45) * 0.45) / much);
+    if (much > 0.4) tint = mix(vec3(dot(tint, vec3(0.3, 0.59, 0.11))), tint, (0.4 + (much - 0.4) * 0.38) / much);
+    // (dark and wet along the water)
+    float damp = 1.0 - smoothstep(1.0, 7.0, vWorld.z - wet + vShade.w * 5.0); tint *= 1.0 - 0.42 * damp; gloss += 0.16 * damp;
     // (light from above and back up from below, as models have it: sflandlight.js. A shadow keeps most of that, and only the sun out)
     float up = dot(n, fillDir), open = sunlit(vWorld) * 2.0 - 1.0;
     vec3 soft = (ambient + fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open) * texture(foot, vWorld.xy * footAt.x + footAt.y).r;
@@ -291,7 +293,7 @@ export function sizeFor(files, { least, most }) {
 }
 
 // The material of the ground of terrain `t`: { material, plain (the same, for the water's mirror), slot (which of its
-// places each layer has), stand, tick, ready (once its pictures are in), free }.
+// places each layer has), stand, soak, tick, ready (once its pictures are in), free }.
 export function landGround(t) {
   const used = [...new Set(t.layerIndex)].filter(i => t.layers[i]?.texture).sort((a, b) => a - b).slice(0, SLOTS),
     slot = new Map(used.map((i, k) => [i, k])),
@@ -341,6 +343,7 @@ export function landGround(t) {
       detail: { value: 1 },
       foot: { value: loadTexture('') },
       footAt: { value: V(0, 0.5, 0, 0) },
+      wet: { value: -1e6 },
       hazeSun,
       ...{ sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, shadowTexel }
     }
@@ -398,6 +401,10 @@ export function landGround(t) {
     material,
     plain,
     slot,
+    // (there is water at this height, and the ground along it is wet)
+    soak(level) {
+      material.uniforms.wet.value = level;
+    },
     // (what stands on it: sflandlight.js footShade)
     stand({ map, at }) {
       mine.push((U.foot.value = map));

@@ -225,7 +225,12 @@ fn slide(at: vec3f, r: vec4f, aside: f32) -> vec2f {
   let h = max(dot(n, normalize(eye + P.sunDir)), 0.0001);
   let open = smoothstep(0.12, 0.45, dot(r, vec3f(0.333)));
   let glare = P.sunColor * (pow(h, 900.0) * 2.2 + pow(h, 120.0) * 0.16) * open;
-  return vec4f((r * D.sheen * F + D.body * textureSample(ownT, ownS, slide(v.vWorld, vec4f(w.x * 6.0, w.yzw), 0.0)).rgb * deep(v.vDepth) * (1.0 - F) + glare) * cover(v.vWorld, v.vDepth), 1.0);
+  let slope = length(vec2f(dpdx(v.vDepth), dpdy(v.vDepth))) / max(length(vec2f(length(dpdx(v.vWorld)), length(dpdy(v.vWorld)))), 0.0001);
+  let side = v.vDepth / clamp(slope, 0.1, 0.8); let lump = textureSample(bumpT, bumpS, v.vWorld.xy / 130.0).x;
+  let froth = textureSample(bumpT, bumpS, v.vWorld.xy / 23.0 + vec2f(D.time * 0.011, -D.time * 0.008)).x + 0.5 * textureSample(bumpT, bumpS, v.vWorld.yx / 9.0 - vec2f(D.time * 0.017, D.time * 0.012)).y;
+  let lap = side - 4.0 - (lump - 0.5) * 22.0 - 3.0 * sin(D.time * 0.55 + lump * 14.0);
+  let white = smoothstep(-3.5, 0.5, lap) * (1.0 - smoothstep(0.5, 7.0, lap)) * smoothstep(0.7, 0.92, froth) * (1.0 - smoothstep(700.0, 2400.0, far));
+  return vec4f(((P.ambient + P.fillColor + P.sunColor * 0.6) * 0.4 * white + r * D.sheen * F + D.body * textureSample(ownT, ownS, slide(v.vWorld, vec4f(w.x * 6.0, w.yzw), 0.0)).rgb * deep(v.vDepth) * (1.0 - F) + glare) * cover(v.vWorld, v.vDepth), 1.0);
 }`
 });
 
@@ -335,7 +340,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
   let size = length(i.im0.xyz); let h = max(0.0, at.z - foot.z); let turn = fract(i.leaf.z); let phase = turn + i.own.x;
   at += swayed(mix(foot.xy, at.xy, D.look.z), h, i.own.x, D.look.y, D.look.z * (0.2 + 0.8 * i.leaf.x * i.leaf.w));
   at.z += i.leaf.x * i.leaf.w * (0.25 + 0.75 * S.wind.z) * min(size, 2.0) * 0.55 * sin(S.wind.w * (2.3 + turn) + phase * 6.283);
-  o.vUv = i.uv; o.vWorld = at; o.vLeaf = vec4f(i.leaf.xy, select(smoothstep(1300.0, 2300.0, distance(P.cameraPosition, foot)), 0.0, i.leaf.z < 1.5), i.leaf.w); o.vNormal = normalize((im * vec4f(i.normal, 0.0)).xyz); o.vOwn = vec3f(i.own, h);
+  o.vUv = i.uv; o.vWorld = at; o.vLeaf = vec4f(i.leaf.xy, select(smoothstep(0.78 * turn, 0.78 * turn + 0.22, clamp((distance(P.cameraPosition, foot) - 800.0) / 1300.0, 0.0, 1.0)), 0.0, i.leaf.z < 1.5), i.leaf.w); o.vNormal = normalize((im * vec4f(i.normal, 0.0)).xyz); o.vOwn = vec3f(i.own, h);
   o.pos = glDepth(P.proj * P.view * vec4f(at, 1.0));
   return o;
 }
@@ -350,13 +355,14 @@ fn sunlit(wp: vec3f) -> f32 {
   let t = textureSample(mapT, mapS, i.vUv);
   let far = distance(P.cameraPosition, i.vWorld);
   let board = i.vLeaf.w * (1.0 - smoothstep(0.07, 0.3, abs(dot(normalize(cross(dpdx(i.vWorld), dpdy(i.vWorld))), (i.vWorld - P.cameraPosition) / far)))) * (1.0 - smoothstep(350.0, 800.0, far));
-  if (t.a <= mix(mix(D.look.x, min(D.look.x, 0.08), smoothstep(1500.0, 3000.0, far)), 1.01, max(i.vLeaf.z, board))) { discard; }
+  if (t.a <= mix(D.look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(i.vLeaf.z, board))) { discard; }
   var n = normalize(i.vNormal); let v = (i.vWorld - P.cameraPosition) / far;
   if (i.vLeaf.w < 0.5 && dot(n, v) > 0.0) { n = -n; }
-  let up = n.z; let open = sunlit(i.vWorld + n * 2.0); let s = dot(n, P.sunDir);
-  let soft = (P.ambient + P.fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.82, 1.0, open);
+  let up = n.z; let open = sunlit(i.vWorld + n * 2.0 + P.sunDir * 12.0 * i.vLeaf.w); let s = dot(n, P.sunDir);
+  var soft = (P.ambient + P.fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.82, 1.0, open);
+  soft = mix(soft, vec3f(dot(soft, vec3f(0.3, 0.59, 0.11))) * 1.12, 0.45 * i.vLeaf.w);
   let sun = mix(max(s, 0.0), max(0.0, (s + 0.4) / 1.4), i.vLeaf.w); let through = pow(max(dot(v, P.sunDir), 0.0), 5.0) * i.vLeaf.w * 0.7;
-  var c = t.rgb * mix(vec3f(1.0), D.look.w * vec3f(0.88 + 0.24 * i.vOwn.x, 0.92 + 0.16 * i.vOwn.y, 0.86 + 0.2 * i.vOwn.x), i.vLeaf.w);
+  var c = t.rgb * mix(vec3f(1.0), D.look.w * (0.92 + 0.16 * i.vOwn.y) * vec3f(0.96 + 0.08 * i.vOwn.x, 1.0, 0.95 + 0.06 * i.vOwn.x), i.vLeaf.w);
   c *= D.emissive * 2.0 + D.diffuse * (soft * i.vLeaf.y * (1.0 - 0.45 * (1.0 - i.vLeaf.w) * exp(-i.vOwn.z * 0.25)) + P.sunColor * (0.09 * i.vLeaf.w + open * (sun * mix(1.0, i.vLeaf.y, 0.6) + through * vec3f(1.0, 1.1, 0.55))));
   let clear = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
   let to = i.vWorld.xy - P.cameraPosition.xy; let side = clamp(dot(to, P.sunDir.xy) / max(length(to) * length(P.sunDir.xy), 0.0001), 0.0, 1.0);
@@ -410,8 +416,9 @@ fn sunlit(wp: vec3f) -> f32 {
   let a = t.a * smoothstep(0.0, 0.25, v.vUp);
   if (a < 0.35) { discard; }
   let far = distance(P.cameraPosition, v.vWorld);
-  let own = t.rgb * D.bright * min(dot(v.vGround.rgb, vec3f(0.299, 0.587, 0.114)), 0.62);
-  var c = mix(v.vGround.rgb, own, (0.3 + 0.55 * v.vUp) * (1.0 - 0.6 * smoothstep(700.0, 3200.0, far))) * (0.78 + 0.34 * v.vUp);
+  var own = t.rgb * D.bright * min(dot(v.vGround.rgb, vec3f(0.299, 0.587, 0.114)), 0.62);
+  own /= max(1.0, max(own.r, max(own.g, own.b)) / 0.52);
+  var c = mix(v.vGround.rgb, own, (0.3 + 0.55 * v.vUp) * (1.0 - 0.7 * smoothstep(400.0, 2400.0, far))) * (0.78 + mix(0.34, 0.2, smoothstep(400.0, 2400.0, far)) * v.vUp);
   let open = sunlit(v.vWorld) * 2.0 - 1.0;
   c *= ((P.ambient + P.fillColor * max(P.fillDir.z, 0.0)) * mix(0.8, 1.0, open) + P.sunColor * max(P.sunDir.z, 0.0) * open) * v.vGround.a;
   let haze = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
@@ -463,6 +470,7 @@ const sfGround = {
       f[o + 4] = s.r;
       f[o + 5] = s.g;
       f[o + 6] = s.b;
+      f[o + 7] = U.wet.value;
       vec4(f, o + 8, U.footAt.value);
     }
   },
@@ -471,7 +479,7 @@ const sfGround = {
     PASS_WGSL +
     `
 struct Draw { model: mat4x4f, modelView: mat4x4f }
-struct Ground { ${GROUND_LISTS.map(n => `${n}: array<vec4f, ${GROUND_SLOTS}>`).join(', ')}, cloudAt: vec3f, detail: f32, hazeSun: vec3f, footAt: vec4f }
+struct Ground { ${GROUND_LISTS.map(n => `${n}: array<vec4f, ${GROUND_SLOTS}>`).join(', ')}, cloudAt: vec3f, detail: f32, hazeSun: vec3f, wet: f32, footAt: vec4f }
 @group(1) @binding(0) var mapT: texture_2d_array<f32>;
 @group(1) @binding(1) var mapS: sampler;
 @group(1) @binding(2) var bumpT: texture_2d_array<f32>;
@@ -585,7 +593,8 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
     if (share > 0.0) { lay(i, U, V, share); }
   }
   let loud = max(tint.r, max(tint.g, tint.b)); let much = (loud - min(tint.r, min(tint.g, tint.b))) / max(loud, 0.001);
-  if (much > 0.45) { tint = mix(vec3f(dot(tint, vec3f(0.3, 0.59, 0.11))), tint, (0.45 + (much - 0.45) * 0.45) / much); }
+  if (much > 0.4) { tint = mix(vec3f(dot(tint, vec3f(0.3, 0.59, 0.11))), tint, (0.4 + (much - 0.4) * 0.38) / much); }
+  let damp = 1.0 - smoothstep(1.0, 7.0, vWorld.z - G.wet + slow * 5.0); tint *= 1.0 - 0.42 * damp; gloss += 0.16 * damp;
   let up = dot(n, P.fillDir); let open = sunlit(vWorld) * 2.0 - 1.0;
   let soft = (P.ambient + P.fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open) * stood;
   var shine = clamp(dot(bent, normalize((P.cameraPosition - vWorld) / far + P.sunDir)), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
@@ -640,7 +649,7 @@ fn wisps(q: vec2f, gx: vec2f, gy: vec2f) -> f32 {
     let cloud = D.bright * mix(vec3f(0.66, 0.7, 0.77), vec3f(1.0), lit) + warm * warmth * 0.14 * (1.0 - thick) * power;
     col = mix(col, cloud, smoothstep(0.42, 0.86, s) * smoothstep(0.02, 0.36, z) * 0.8);
   } else if (D.look.x < 1.5) { let star = textureSampleGrad(coverT, coverS, v.vUv * D.look.z, mx * D.look.z, my * D.look.z); col += star.rgb * star.a * D.look.w; }
-  col = mix(col, P.fogTint + D.hazeSun * side * side * side, exp(-z * 7.0) * (1.0 - smoothstep(0.25, 0.5, z)));
+  col = mix(col, P.fogTint + D.hazeSun * side * side * side, exp(-max(0.0, z - 0.04) * 6.5) * (1.0 - smoothstep(0.25, 0.5, z)));
   }
   col = select(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), col > vec3f(0.8));
   col += (fract(sin(dot(v.pos.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;

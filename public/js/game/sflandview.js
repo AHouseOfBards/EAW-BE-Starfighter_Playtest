@@ -241,6 +241,20 @@ function partsOf(inst) {
   return out;
 }
 
+// The model files of `things` that are of a plant in flower.
+async function inFlower(things) {
+  const out = new Set(),
+    files = new Set(things.filter(o => PLANT.test(o.type.name + o.file)).map(o => o.file));
+  await Promise.all(
+    [...files].map(async file => {
+      const inst = await loadModel(file).catch(() => null),
+        drawn = inst?.model.meshes.flatMap(m => m.subs).map(s => s.material?.params?.BaseTexture) || [];
+      if ((await Promise.all(drawn.filter(Boolean).map(n => bloomsOf(n, true)))).some(Boolean)) out.add(file);
+    })
+  );
+  return out;
+}
+
 // All that stands on the ground (sflandthings.js), or `things` of it. Each kind's pieces in one tile of the map, `TILE`
 // wide, are drawn as one, as far as `reach` or else by how tall they are. `more`: they are what sflandunder.js added, stones
 // too, and throw no shadow.
@@ -251,7 +265,10 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
     m = new THREE.Matrix4(),
     models = new Map(),
     kinds = new Map(),
+    // (by shape and picture: the game's flowers and its grass are often the same cards)
     tufts = new Map(),
+    pictureIn = o => o.material.uniforms?.map?.value || null,
+    tuftOf = o => tufts.get(o.geometry)?.get(pictureIn(o)),
     snow = snowOf(land),
     // (whether a model is nothing but grass cards, with a flower's picture)
     flowers = async inst => {
@@ -281,15 +298,16 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
       const meshes = [];
       inst?.root.traverse(o => o.isMesh && !Array.isArray(o.material) && o.material.transparent && !o.material.userData.additive && meshes.push(o));
       for (const o of meshes) {
-        if (tufts.has(o.geometry)) continue;
+        if (tuftOf(o)) continue;
         if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-        const picture = o.material.uniforms?.map?.value,
+        const picture = pictureIn(o),
           name = inst.model.meshes.flatMap(m => m.subs).map(s => s.material?.params?.BaseTexture).find(Boolean),
           geo = picture && name && cardsOf(o.geometry);
-        tufts.set(o.geometry, geo ? { geo, material: await grassOf(name, leaves.picture(picture, GRASS_CUT)) } : { geo: tuftsOf(o.geometry), material: leaves.of(o.material) });
+        if (!tufts.has(o.geometry)) tufts.set(o.geometry, new Map());
+        tufts.get(o.geometry).set(picture, geo ? { geo, material: await grassOf(name, leaves.picture(picture, GRASS_CUT)) } : { geo: tuftsOf(o.geometry), material: leaves.of(o.material) });
       }
       const kind = kinds.get(file);
-      if (!inst || !kind.plant || meshes.some(o => tufts.get(o.geometry)?.geo?.attributes.leaf)) continue;
+      if (!inst || !kind.plant || meshes.some(o => tuftOf(o)?.geo?.attributes.leaf)) continue;
       inst.root.updateMatrixWorld(true);
       const parts = partsOf(inst).filter(o => o.material.uniforms?.map?.value?.isTexture && !o.material.userData.additive);
       if (parts.length && parts.length === partsOf(inst).length) plants.set(file, await plantOf(parts, kind.tree));
@@ -331,7 +349,7 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
     }
     for (const o of plant && more ? [] : partsOf(t.inst)) {
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-      const tuft = tufts.get(o.geometry)?.geo,
+      const tuft = tuftOf(o)?.geo,
         from = tuft || o.geometry,
         g = new THREE.BufferGeometry();
       // (the model materials read a tint for each piece: none)
@@ -344,7 +362,7 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
       if (tuft?.attributes.leaf) g.setAttribute('seen', seen);
       if (tuft?.attributes.leaf) g.setAttribute('ground', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => under(w.elements[12], w.elements[13]))), 4));
       const own = t.plant ? leaves.of(o.material) : o.material,
-        im = new THREE.InstancedMesh(g, tuft ? tufts.get(o.geometry).material : own, t.at.length);
+        im = new THREE.InstancedMesh(g, tuft ? tuftOf(o).material : own, t.at.length);
       t.tall = Math.max(t.tall, (o.geometry.boundingBox.max.z - o.geometry.boundingBox.min.z) * t.scale);
       t.at.forEach((w, i) => im.setMatrixAt(i, m.multiplyMatrices(w, o.matrixWorld)));
       im.computeBoundingSphere();
@@ -421,11 +439,12 @@ export async function layLandView(renderer, world) {
   root.add(ground);
   const water = landWater(await waterOf(land), land, () => world.units);
   if (water) root.add(water);
+  if (water?.userData.mirror) look.soak(land.water);
   const dress = new LandDress(renderer, world, land, root);
   await dress.ready();
   const props = await propsOf(land, leaves, under);
   root.add(props);
-  const small = await propsOf(land, leaves, under, undergrowth(land, [0.3, 0.6][gfx.shader | 0] ?? 1), 1600, 0, true);
+  const small = await propsOf(land, leaves, under, undergrowth(land, [0.3, 0.6][gfx.shader | 0] ?? 1, { flowers: await inFlower(land.things.list), snow: snowOf(land) }), 1600, 0, true);
   root.add(small);
   const sway = new Sway(land);
   // (a city's towers, thousands of them, are plainer from a way off)

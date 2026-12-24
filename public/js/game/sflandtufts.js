@@ -184,7 +184,9 @@ const FRAG = `
     float far = distance(cameraPosition, vWorld);
     // (no brighter on snow, 0.9 and up: flowers there glowed)
     vec3 own = t.rgb * bright * min(dot(vGround.rgb, vec3(0.299, 0.587, 0.114)), 0.62);
-    vec3 c = mix(vGround.rgb, own, (0.3 + 0.55 * vUp) * (1.0 - 0.6 * smoothstep(700.0, 3200.0, far))) * (0.78 + 0.34 * vUp);
+    // (white petals no brighter than the rest of the day)
+    own /= max(1.0, max(own.r, max(own.g, own.b)) / 0.52);
+    vec3 c = mix(vGround.rgb, own, (0.3 + 0.55 * vUp) * (1.0 - 0.7 * smoothstep(400.0, 2400.0, far))) * (0.78 + mix(0.34, 0.2, smoothstep(400.0, 2400.0, far)) * vUp);
     float open = sunlit(vWorld) * 2.0 - 1.0;
     c *= ((ambient + fillColor * max(fillDir.z, 0.0)) * mix(0.8, 1.0, open) + sunColor * max(sunDir.z, 0.0) * open) * vGround.a;
     float haze = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
@@ -216,11 +218,13 @@ function meanOf(name) {
 
 // Whether a picture is of a plant in flower: heads of another colour over green, or bright red ones all over. Twigs, dry
 // grass and reeds are of their colour from the foot up, or have little green.
+// `showy`: or with heads of any other colour than its own leaves have.
 const blooms = new Map();
-export function bloomsOf(name) {
-  if (!blooms.has(name))
+export function bloomsOf(name, showy = false) {
+  const key = name + (showy ? '|' : '');
+  if (!blooms.has(key))
     blooms.set(
-      name,
+      key,
       loadTextureCanvas(name)
         .then(cv => {
           const N = 64,
@@ -229,11 +233,30 @@ export function bloomsOf(name) {
           const g = small.getContext('2d', { willReadFrequently: true });
           g.imageSmoothingQuality = 'high';
           g.drawImage(cv, 0, 0, N, N);
-          return inFlower(g.getImageData(0, 0, N, N).data, N);
+          return (showy ? showyIn : inFlower)(g.getImageData(0, 0, N, N).data, N);
         })
         .catch(() => false)
     );
-  return blooms.get(name);
+  return blooms.get(key);
+}
+// (a field of a plant is seen as its brightest part: whether it has petals, more of them in its upper half than below, or
+// strong red or blue ones anywhere)
+export function showyIn(d, N) {
+  const seen = [];
+  for (let i = 0; i < N * N; i++) if (d[i * 4 + 3] > 90) seen.push(i);
+  if (!seen.length) return false;
+  let high = 0,
+    low = 0,
+    strong = 0;
+  seen.forEach((i, k) => {
+    const [r, g, b] = [d[i * 4], d[i * 4 + 1], d[i * 4 + 2]],
+      most = Math.max(r, g, b);
+    if (most < 90 || most - Math.min(r, g, b) < (b > g ? 0.14 : 0.25) * most) return;
+    if ((r > 1.9 * g && r > 105) || (b > 1.13 * g && b > 105)) strong++;
+    if (b > 1.05 * g || r > 1.4 * g || (r > 1.05 * g && r > 150 && b < 0.5 * r)) k * 2 < seen.length ? high++ : low++;
+  });
+  const half = seen.length / 2;
+  return strong > 0.07 * seen.length || (high > 0.1 * half && high > 2.5 * low);
 }
 function inFlower(d, N) {
   const seen = [];

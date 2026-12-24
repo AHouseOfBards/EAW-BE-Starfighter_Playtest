@@ -14,11 +14,13 @@ import { dotsOf } from './sflandsky.js';
 import { hazeSun } from './sflandtex.js';
 
 const TURN = 2.399963; // (the golden angle: no two near each other look the same way)
-// As many triangles as a plant is filled up to, and how many more of each card there may be.
+// As many triangles as a plant is filled up to, how many more of each card there may be, and
+// how many leaves deep a tree's crown is at most.
 const FULL = 760,
-  MORE = 3;
+  MORE = 3,
+  THICK = 2.3;
 // From how far off the ones added are drawn less and less, and from where on not at all.
-export const THIN = [1300, 2300];
+export const THIN = [800, 2100];
 
 // ---- the wind, and what bends them
 
@@ -140,7 +142,7 @@ function gainOf(dots) {
       s += 0.3 * dots.px[i] + 0.59 * dots.px[i + 1] + 0.11 * dots.px[i + 2];
       n++;
     }
-  return n ? Math.min(1.8, Math.max(1, (0.27 * 255 * n) / Math.max(1, s))) : 1;
+  return n ? Math.min(1.9, Math.max(1, (0.32 * 255 * n) / Math.max(1, s))) : 1;
 }
 
 // The alpha a part of a plant is cut out at, 0 for one that is solid. (Every one with holes in its picture is cut out,
@@ -202,9 +204,34 @@ async function piecesOf(meshes) {
         }
       return c / all;
     };
-    out.push({ P, N, U: U || new Float32Array(n * 2), cut, gain: gainOf(dots), material: o.material, lots: lotsOf(idx, n).map(lot => ({ lot, leaf: clear(lot) > 0.1 })) });
+    out.push({ P, N, U: U || new Float32Array(n * 2), cut, gain: gainOf(dots), material: o.material, lots: lotsOf(idx, n).map(lot => ({ lot, clear: clear(lot) })).map(l => ({ ...l, leaf: l.clear > 0.1 })) });
   }
   return out;
+}
+
+// How many leaves deep `leaves` are, seen from two sides, where there are any.
+function thickOf(leaves) {
+  let deep = 0,
+    size = 0;
+  for (const { p, corners } of leaves) for (const i of corners) size = Math.max(size, Math.abs(p.P[i * 3]), Math.abs(p.P[i * 3 + 1]), Math.abs(p.P[i * 3 + 2]));
+  const cell = (2.01 * size) / 40;
+  for (const side of [0, 1]) {
+    const seen = new Map();
+    for (const { p, l } of leaves)
+      for (let k = 0; k < l.lot.length; k += 3) {
+        const [a, b, c] = [0, 1, 2].map(q => [p.P[l.lot[k + q] * 3 + side], p.P[l.lot[k + q] * 3 + 2]]),
+          area = (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2) * (1 - l.clear);
+        for (let u = 0; u < 6; u++)
+          for (let v = 0; v < 6 - u; v++) {
+            const e = (u + 0.33) / 6,
+              f = (v + 0.33) / 6,
+              at = Math.floor((a[0] + (b[0] - a[0]) * e + (c[0] - a[0]) * f + size) / cell) * 64 + Math.floor((a[1] + (b[1] - a[1]) * e + (c[1] - a[1]) * f + size) / cell);
+            seen.set(at, (seen.get(at) || 0) + area / 21);
+          }
+      }
+    for (const v of seen.values()) deep += v / Math.max(1, seen.size) / (cell * cell) / 2;
+  }
+  return deep;
 }
 
 // The plant whose drawn parts are `meshes` (placed as in its model): [{ geo, material (its model's own), cut }], one for
@@ -277,13 +304,16 @@ export async function plantOf(meshes, tree) {
     q.free = tree && wood.length > 0 && Math.sqrt(best);
     q.out = Math.max(...corners.map(i => Math.hypot(p.P[i * 3] - q.at[0], p.P[i * 3 + 1] - q.at[1])), 0.01);
     const zs = corners.map(i => p.P[i * 3 + 2]);
-    q.flat = Math.max(...zs) - Math.min(...zs) < q.out * 0.7;
+    q.low = Math.max(...zs) - Math.min(...zs);
+    q.flat = q.low < q.out * 0.7;
   }
   // (the widest its crown is about each trunk: what is near that is out in the light)
   const wide = Math.max(1, ...leaves.map(q => q.out)),
     tris = leaves.reduce((s, q) => s + q.l.lot.length / 3, 0),
     trunks = Math.max(1, Math.min(4, Math.round((Math.max(...leaves.map(q => Math.hypot(q.at[0] - mx, q.at[1] - my)), 0) / wide) * 2))),
-    more = !tris ? 0 : Math.min([0, 1][gfx.shader | 0] ?? MORE, Math.max(0, Math.floor((FULL * trunks) / tris - 0.5)));
+    // (one whose crown hides what is behind it already gets fewer, or it is a solid shape)
+    thin = Math.max(0, Math.floor(THICK / Math.max(0.01, thickOf(leaves)) - 0.5)),
+    more = !tris ? 0 : Math.min([0, 1][gfx.shader | 0] ?? MORE, tree ? thin : MORE, Math.max(0, Math.floor((FULL * trunks) / tris - 0.5)));
   const out = parts.map(p => ({ p, pos: [], nrm: [], uv: [], leaf: [], idx: [] }));
   // Puts lot `q` into the shape, `f` moving each of its corners.
   const put = (o, p, lot, f) => {
@@ -336,15 +366,22 @@ export async function plantOf(meshes, tree) {
       tip = c ? Math.sin(j * 5.1 + c * 2.3) * 0.12 : 0,
       cos = Math.cos(turn) * size,
       sin = Math.sin(turn) * size,
+      // (a bush's sheets lie nearly flat, for eyes high over them: those added stand up out of it, askew, so it is a heap)
+      rise = !tree && c && q.low < q.out * 0.75 ? [0, 0.8, 1.15, 0.5][c] : 0,
+      ux = Math.cos(turn * 1.7 + 0.5),
+      uy = Math.sin(turn * 1.7 + 0.5),
       phase = (j * 0.618034 + c * 0.37) % 1;
     put(o, p, l.lot, i => {
       const dx = p.P[i * 3] - q.at[0],
         dy = p.P[i * 3 + 1] - q.at[1],
-        x = dx * cos - dy * sin,
-        y = dx * sin + dy * cos,
+        h = (p.P[i * 3 + 2] - q.at[2]) * (tree ? size : 1),
+        across = (dy * cos + dx * sin) * ux - (dx * cos - dy * sin) * uy,
+        back = across * (Math.cos(rise) - 1) - h * Math.sin(rise),
+        x = dx * cos - dy * sin - uy * back,
+        y = dx * sin + dy * cos + ux * back,
         r = Math.hypot(x, y),
         // (none lower than its foot)
-        z = Math.max(low, q.at[2] + lift + (p.P[i * 3 + 2] - q.at[2]) * (tree ? size : 1) + tip * r),
+        z = rise ? q.at[2] + h * Math.cos(rise) + (across + q.out * 0.25) * Math.sin(rise) : Math.max(low, q.at[2] + lift + h + tip * r),
         up = Math.max(-1, Math.min(1, (z - mid) / half));
       o.pos.push(q.at[0] + x, q.at[1] + y, z);
       // (round, as the whole crown is)
@@ -354,7 +391,7 @@ export async function plantOf(meshes, tree) {
         L = Math.hypot(nx, ny, nz) || 1;
       o.nrm.push(nx / L, ny / L, nz / L);
       const outer = Math.min(1, r / (wide * Math.max(0.35, 1 - 0.6 * Math.max(0, up))));
-      o.leaf.push(Math.min(1, r / q.out), Math.min(1, (0.58 + 0.42 * outer) * (0.88 + 0.12 * up)), phase + (c ? 2 : 0), 1);
+      o.leaf.push(Math.min(1, r / q.out), Math.min(1, (0.7 + 0.3 * outer) * (0.88 + 0.12 * up) * (0.84 + 0.32 * phase)), phase + (c ? 2 : 0), 1);
     });
   }
   return out
@@ -389,7 +426,8 @@ const VERT = `
     // (its leaves on their own, up and down)
     at.z += leaf.x * leaf.w * (0.25 + 0.75 * wind.z) * min(size, 2.0) * 0.55 * sin(wind.w * (2.3 + turn) + phase * 6.283);
     vUv = uv; vWorld = at; vLeaf = leaf;
-    vLeaf.z = leaf.z < 1.5 ? 0.0 : smoothstep(${THIN[0]}.0, ${THIN[1]}.0, distance(cameraPosition, foot)); vNormal = normalize(mat3(instanceMatrix) * normal); vOwn = vec3(own, h);
+    // (leaf by leaf, each at its own distance)
+    vLeaf.z = leaf.z < 1.5 ? 0.0 : smoothstep(0.78 * turn, 0.78 * turn + 0.22, clamp((distance(cameraPosition, foot) - ${THIN[0]}.0) / ${THIN[1] - THIN[0]}.0, 0.0, 1.0)); vNormal = normalize(mat3(instanceMatrix) * normal); vOwn = vec3(own, h);
     gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
   }`;
 const FRAG = `
@@ -407,16 +445,20 @@ const FRAG = `
   void main() {
     vec4 t = texture2D(map, vUv);
     float far = distance(cameraPosition, vWorld);
-    // (from far off a dot of its picture is a mean of leaf and gaps: less is cut away there)
+    // (from far off a dot of its picture is a mean of leaf and gaps: a little less is cut away there. Much less, and
+    // crowns were solid shapes: the picture's smaller copies keep as much leaf as the first, sflandtexwork.js)
     // (and one that was added goes leaf by leaf, as does one seen along its board from close by: it was a plank)
     float board = vLeaf.w * (1.0 - smoothstep(0.07, 0.3, abs(dot(normalize(cross(dFdx(vWorld), dFdy(vWorld))), (vWorld - cameraPosition) / far)))) * (1.0 - smoothstep(350.0, 800.0, far));
-    if (t.a <= mix(mix(look.x, min(look.x, 0.08), smoothstep(1500.0, 3000.0, far)), 1.01, max(vLeaf.z, board))) discard;
+    if (t.a <= mix(look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(vLeaf.z, board))) discard;
     vec3 n = normalize(vNormal), v = (vWorld - cameraPosition) / far;
     if (vLeaf.w < 0.5 && dot(n, v) > 0.0) n = -n;
-    float up = n.z, open = sunlit(vWorld + n * 2.0), s = dot(n, sunDir);
+    // (a crown's outer leaves on the sun's side are in it, whatever hangs before them)
+    float up = n.z, open = sunlit(vWorld + n * 2.0 + sunDir * 12.0 * vLeaf.w), s = dot(n, sunDir);
     vec3 soft = (ambient + fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.82, 1.0, open);
+    // (a leaf keeps its own colour under a coloured sky)
+    soft = mix(soft, vec3(dot(soft, vec3(0.3, 0.59, 0.11))) * 1.12, 0.45 * vLeaf.w);
     float sun = mix(max(s, 0.0), max(0.0, (s + 0.4) / 1.4), vLeaf.w), through = pow(max(dot(v, sunDir), 0.0), 5.0) * vLeaf.w * 0.7;
-    vec3 c = t.rgb * mix(vec3(1.0), look.w * vec3(0.88 + 0.24 * vOwn.x, 0.92 + 0.16 * vOwn.y, 0.86 + 0.2 * vOwn.x), vLeaf.w);
+    vec3 c = t.rgb * mix(vec3(1.0), look.w * (0.92 + 0.16 * vOwn.y) * vec3(0.96 + 0.08 * vOwn.x, 1.0, 0.95 + 0.06 * vOwn.x), vLeaf.w);
     c *= emissive * 2.0 + diffuse * (soft * vLeaf.y * (1.0 - 0.45 * (1.0 - vLeaf.w) * exp(-vOwn.z * 0.25)) + sunColor * (0.09 * vLeaf.w + open * (sun * mix(1.0, vLeaf.y, 0.6) + through * vec3(1.0, 1.1, 0.55))));
     vec2 to = vWorld.xy - cameraPosition.xy;
     float side = clamp(dot(to, sunDir.xy) / max(length(to) * length(sunDir.xy), 0.0001), 0.0, 1.0);
