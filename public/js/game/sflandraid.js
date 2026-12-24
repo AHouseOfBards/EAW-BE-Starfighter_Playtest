@@ -16,7 +16,7 @@ import { gunStep } from './sflandguns.js';
 import { landSolidOf } from './collmesh.js';
 import { landMapFor, landModelOf, layLand } from './sfland.js';
 import { isThing, standThings } from './sflandthings.js';
-import { footOf, wholeOf } from './sflandseat.js';
+import { floorUnder, footOf, wholeOf } from './sflandseat.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const live = u => !!u && !u.dead;
@@ -271,10 +271,20 @@ export function planBase(land, faction, side, seed) {
     return { type, x, y, z: land.heightAt(x, y), heading: face };
   });
   land.plan = { base: at, face, sites };
+  // (none stands on bare grass or a clean slope: a floor under each building, worn ground under a gun)
+  const under = (type, x, y, kind, out) => {
+    const shape = type && landSolidOf(getModelData(type.str('Space_Model_Name') || landModelOf(type, land.source))),
+      k = type?.num('Scale_Factor', 1),
+      c = Math.cos(face) * k,
+      s = Math.sin(face) * k;
+    if (shape) floorUnder(land, shape, [-s, c, 0, 0, -c, -s, 0, 0, 0, 0, k, 0, x, y, 0, 1], kind, out);
+  };
+  for (const stage of [1, 2, 3]) for (const p of sites[stage]) under(types[stage], p.x, p.y, stage === 1 ? 'worn' : 'floor', stage === 1 ? 50 : 75);
+  for (const b of land.base) under(b.type, b.x, b.y, /vehicle/i.test(b.type.tag) ? 'worn' : 'floor', 60);
   // (each building to destroy, on every page: its place, its state (`alt`, one of its models: 0 new, 3 a wreck) and
   // whether it is gone: tendBase)
   land.standing = [1, 2, 3].flatMap(stage =>
-    types[stage] ? sites[stage].map(p => ({ stage, faction, type: types[stage], land: db.type(baseOf(faction)[stage - 1]), x: p.x, y: p.y, z: land.heightAt(p.x, p.y), heading: face, unit: null, alt: 0, gone: false, missed: 0 })) : []
+    types[stage] ? sites[stage].map(p => ({ stage, faction, type: types[stage], land: db.type(baseOf(faction)[stage - 1]), x: p.x, y: p.y, z: land.heightAt(p.x, p.y) - sunk(faction, stage), heading: face, unit: null, alt: 0, gone: false, missed: 0 })) : []
   );
 }
 
@@ -340,6 +350,8 @@ function sizeUp(type, land, wide) {
   // (numbers are read once)
   type._num = type._raw = undefined;
 }
+
+const sunk = (faction, stage) => ownBase(faction)?.sink?.[stage] || 0;
 
 // How far building `type` reaches over the ground from its middle.
 function spread(type, land) {
@@ -410,7 +422,7 @@ export const landRaidMethods = {
       for (const p of sites[stage]) {
         const u = B[stage] && this.world.spawn(B[stage], st.owner, p.x, p.y, face);
         if (!u || u.isSquad) continue;
-        u.z = land.heightAt(p.x, p.y);
+        u.z = land.heightAt(p.x, p.y) - sunk(st.team.factionName, stage);
         u.noGarrison = true;
         u.sfRole = 'ground';
         u.sfGround = stage;

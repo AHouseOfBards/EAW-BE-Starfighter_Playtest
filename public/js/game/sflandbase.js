@@ -40,7 +40,9 @@ const REBELS = [
 // `wide`: how far across a stage's buildings are at least, where not as the raid has it (RAID.stages). `gun`: what its gun
 // has that its own type does not say. `shot`: what it fires. `fields`: the ground vehicles that fight about it
 // (sflandfight.js), each with its shot, where its companies have the base game's too. `falls`: its buildings have no wrecks
-// of their own, so a destroyed one lies broken and burnt where it stood (sflandraid.js tendBase, sflanddress.js).
+// of their own, so a destroyed one lies broken and burnt where it stood (sflandraid.js tendBase, sflanddress.js). `sink`:
+// how deep a stage's stand in the ground, where they bring a floor of their own that would end in a hard edge. `shield`: its colour,
+// where not its shield generator's. `skins`: pictures its vehicles wear instead of their own in a raid (sflandskin.js).
 const OWN = {
   // Humanity's Retaliation. The UNSC's guns are its anti-aircraft Scorpions with four autocannons, its command center the
   // air command with the control tower. Its own shield generator is still the Rebels', white and red: this is the game's
@@ -55,6 +57,7 @@ const OWN = {
       SF_UNSC_Mammoth: ['UNSC_MAMMOTH', { Scale_Factor: 3 }]
     },
     wide: { 2: 0 },
+    sink: { 3: 1.6 },
     gun: { Barrel_Bone_Name: 'Barrel_01', SFXEvent_Fire: 'Unit_UNSC_M40_SUNDEVIL' },
     shot: 'Proj_UNSC_M910_RAMPART',
     fields: { UNSC_SCORPION_TANK: 'Proj_UNSC_GAUSS', UNSC_SCORPION_GRIZZLY: 'Proj_UNSC_GAUSS', UNSC_Warthog: 'Proj_UNSC_GAUSS', UNSC_COBRA: 'Proj_UNSC_GAUSS', AT_ST_Walker: 'Proj_UNSC_GAUSS' },
@@ -74,9 +77,12 @@ const OWN = {
       SF_COVN_Works: ['COVN_HEAVY_VEHICLE_FOUNDRY', { Scale_Factor: 1.2 }]
     },
     wide: { 2: 0 },
+    shield: [0.66, 0.36, 1],
     gun: { SFXEvent_Fire: 'Unit_COVN_AA_TYRANT_38' },
     shot: 'SF_COVN_AA_Plasma',
     fields: { SPMAT_Walker: 'Proj_Covie_Fighter_Plasma_Cannon', COVN_AA_WRAITH: 'Proj_Covie_Fighter_Plasma_Cannon', AT_AA_Walker: 'Proj_Covie_Plasma_Beam_Platform' },
+    // (its anti-aircraft Wraith is red, the rest of its army purple; and both have parts with no picture at all, black)
+    skins: { COVN_AA_WRAITH: 'EV_SPMAT', EV_SPMAT: 'EV_SPMAT' },
     falls: true
   }
 };

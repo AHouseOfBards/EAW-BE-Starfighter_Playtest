@@ -10,6 +10,7 @@ import { crumple } from './landwreck.js';
 import { flame } from './sfdamage.js';
 import { CELL } from './sffxcells.js';
 import { ownBase } from './sflandbase.js';
+import { reskin } from './sflandskin.js';
 
 const DEG = Math.PI / 180;
 export const FIGHT = {
@@ -140,7 +141,7 @@ export class LandFight {
           up = box.max.z * k,
           foot = Math.max(0, box.min.z * k), // (what hovers, over the ground)
           long = Math.max(box.max.x - box.min.x, box.max.y - box.min.y) * k,
-          row = { type, colour, k, up, foot, long, gun: own ? db.type(own[type.name]) : gunOf(type, kinds !== plain), file: type.str('Land_Model_Name') };
+          row = { type, colour, skins: ownBase(faction)?.skins, k, up, foot, long, gun: own ? db.type(own[type.name]) : gunOf(type, kinds !== plain), file: type.str('Land_Model_Name') };
         // (a droid on two legs has nothing to hold it up but its animations)
         if (up <= FIGHT.low && up < long * 0.62 && long >= 9 && long <= 52) low.push(row);
         else if (up >= FIGHT.walker[0] && up <= FIGHT.walker[1] * (own ? 1.7 : 1) && /WALK/i.test(type.str('Behavior') + type.str('LandBehavior'))) tall.push(row);
@@ -221,6 +222,7 @@ export class LandFight {
     if (!fits(land, x, y, row.long * 0.6, 0.35) || (!tall && land.things.near(x, y, land.heightAt(x, y) + 6, row.long * 0.6))) return null;
     const inst = await loadModel(row.file, { teamColor: row.colour }).catch(() => null);
     if (!inst) return null;
+    await reskin(inst.root, row.skins);
     for (const [name, mesh] of inst.meshByName) if (/SHADOW|COLLISION|STEALTH|BLAST|MUZZLE/i.test(name)) mesh.visible = false;
     const holder = new THREE.Group();
     holder.add(inst.root);

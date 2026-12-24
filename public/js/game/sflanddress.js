@@ -17,6 +17,7 @@ import { lightningState, stepLightning } from './weatherlightning.js';
 import { tendBase } from './sflandraid.js';
 import { ownBase } from './sflandbase.js';
 import { landSolidOf } from './collmesh.js';
+import { reskin } from './sflandskin.js';
 import { smoulder } from './sflandfight.js';
 import { BaseShield, shieldLook } from './sflandshield.js';
 
@@ -168,6 +169,7 @@ export class LandDress {
       const owner = this.world.players.find(p => p.team.factionName === s.faction),
         inst = await loadModel(s.type.str('Space_Model_Name'), { teamColor: owner?.color || null, alts: true }).catch(() => null);
       if (!inst) continue;
+      await reskin(inst.root, ownBase(s.faction)?.skins);
       const holder = new THREE.Group();
       holder.add(inst.root);
       holder.position.set(s.x, s.y, s.z);
@@ -205,6 +207,7 @@ export class LandDress {
         own = !!s.wreck || (!!w.inst.alts?.[s.alt] && s.alt > 0);
       w.holder.visible = own;
       if (s.unit?.model) {
+        if (w.worn !== s.unit.model) (w.worn = s.unit.model), reskin(s.unit.obj, ownBase(s.faction)?.skins);
         s.unit.model.root.visible = !own;
         // (the scaffold a building goes up in is part of its model, and some mods' has nothing of its own to hide it)
         w.scaffold ||= [...(s.unit.model.meshByName || [])].filter(([name]) => /GIRDER/i.test(name)).map(e => e[1]);
