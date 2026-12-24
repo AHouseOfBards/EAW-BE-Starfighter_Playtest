@@ -11,6 +11,7 @@ import { db } from '../gamedata.js';
 import { fleetForFaction, sfIdentity } from './sffactions.js';
 import { DS_VARIANTS, dsTargets, findRaidMaps, raidMapsKnown, sfModeKey } from './sfmodes.js';
 import { layRaid } from './sflandraid.js';
+import { LAND_NAMES, isLandSite } from './sfland.js';
 import { academyPart } from './sfacademyparts.js';
 import { DS_ESCORTS, DS_TRANSPORTS } from './sfdeepstrike.js';
 
@@ -146,7 +147,7 @@ export function briefingKey(setup) {
   return `${mode}:${DS_VARIANTS[o.variant] ? o.variant : 'capital'}:${viewerTeam(setup) === (o.attackerTeam === 1 ? 1 : 0) ? 'attack' : 'defend'}`;
 }
 
-export function fillBriefing(text, setup, place) {
+export function fillBriefing(text, setup, place, on = 'on') {
   const mine = viewerTeam(setup),
     ids = [0, 1].map(i => sfIdentity(setup.teamFactions?.[i]));
   const own = SF_ADJECTIVES[ids[mine]] || 'our',
@@ -156,7 +157,7 @@ export function fillBriefing(text, setup, place) {
     // (both sides can be the same faction)
     enemy: ids[0] === ids[1] ? 'rival ' + theirs : theirs,
     near: place ? 'near ' + place.replace(/^The /, 'the ') : 'in deep space',
-    on: place ? 'on ' + place.replace(/^The /, 'the ') : 'on the planet below',
+    on: place ? on + ' ' + place.replace(/^The /, 'the ') : 'on the planet below',
     six: count(DS_TRANSPORTS),
     two: count(DS_ESCORTS)
   };
@@ -175,11 +176,15 @@ export function sfBriefing(setup, place = '', mapName = '', random = Math.random
   const mode = sfModeKey(setup.starfighterMode);
   if (!mode) return null;
   const variant = mode === 'deep_strike' && DS_VARIANTS[setup.sfOptions?.variant];
+  // (a raid's map with a name of our giving goes by that, whatever planet its file has)
+  const own = setup.sfOptions?.variant === 'ground' && LAND_NAMES[String(setup.sfOptions.landMap || '').toUpperCase()];
+  if (own) place = own;
+  const on = own && isLandSite(setup.sfOptions.landMap) ? 'at' : 'on';
   const where = (place || mapName).replace(/^The /, 'the ');
   // (Flight Academy's part has its own name, and one line on what it teaches)
   const part = mode === 'flight_academy' && setup.sfOptions?.academy && academyPart(setup.sfOptions.academy);
   if (part && part.id !== 'basic') return { title: `${MODE_NAMES[mode]}: ${part.label}`, text: part.about };
-  const title = MODE_NAMES[mode] + (part ? `: ${part.label}` : '') + (variant ? `: ${variant}` : '') + (where && mode !== 'flight_academy' ? ` ${setup.sfOptions?.variant === 'ground' ? 'on' : 'at'} ${where}` : '');
+  const title = MODE_NAMES[mode] + (part ? `: ${part.label}` : '') + (variant ? `: ${variant}` : '') + (where && mode !== 'flight_academy' ? ` ${setup.sfOptions?.variant === 'ground' ? on : 'at'} ${where}` : '');
   const key = briefingKey(setup),
     texts = BRIEFINGS[key],
     at = 'swr.sfbriefing.' + key;
@@ -193,5 +198,5 @@ export function sfBriefing(setup, place = '', mapName = '', random = Math.random
   try {
     sessionStorage.setItem(at, String(pick));
   } catch {}
-  return { title, text: fillBriefing(texts[pick], setup, place || (setup.sfOptions?.variant === 'ground' ? mapName : '')) };
+  return { title, text: fillBriefing(texts[pick], setup, place, on) };
 }

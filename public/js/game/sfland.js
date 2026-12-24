@@ -93,6 +93,8 @@ export const LAND_NAMES = {
   'L FRONTLINE MOS ALAMOS.TED': 'Mos Alamos',
   'L FRONTLINE WINTERSCAPE.TED': 'Winterscape'
 };
+// Those of them that are named after a place on a planet: a base is at it, not on it.
+export const isLandSite = file => /^L FRONTLINE/i.test(file);
 // (its type's name, and its text's; a map that has a planet of the game's keeps it)
 const planetOf = name => name.replace(/ /g, '_');
 export const landPlanet = (name, planet) => (db.type(planetOf(name)) || !db.type(planet) ? planetOf(name) : planet);
