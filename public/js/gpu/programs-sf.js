@@ -478,7 +478,7 @@ ${own}  }
   let H = normalize(L + V); let nh = max(dot(N, H), 0.0); let vh = max(dot(V, H), 0.0); let F = F0 + (1.0 - F0) * pow(1.0 - vh, 5.0);
   let k = a * 0.5; let vis = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)); let Fe = (F0 + (max(vec3f(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0)) * (1.0 - 0.7 * rough);
   var col = base * (1.0 - met) * (sunD + amb) + sun * nl * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) * ao + (env + own * near * 0.5) * Fe * ao;
-  if (kind > 4.5) { col += (own * cabin[12].x * (0.5 + 0.5 * nv) * select(step(0.95, vUv.y), 0.0, kind > 5.5) + skyAt(-N) * win * 0.16) * clear * clear * (0.25 + 2.2 * base / (max(base.r, max(base.g, base.b)) + 0.02)); }
+  if (kind > 4.5) { col += (own * cabin[12].x * (0.5 + 0.5 * nv) * select(smoothstep(0.8, 0.99, vUv.y), 0.0, kind > 5.5) + skyAt(-N) * win * 0.16) * clear * clear * (0.25 + 2.2 * base / (max(base.r, max(base.g, base.b)) + 0.02)); }
   let n = i32(vPart.x + 0.5) - 1; var level = cabin[4].w; let edge = vLook.w; let one = kind < 4.5 && vPart.x > 0.5; if (one) { level = cabin[12 + n / 4][n % 4]; }
   if (kind < 4.5 && edge > 0.0) { level = step(edge, level); }
   if (lamp > 0.5) { col = col * 0.3 + glow * (0.035 + min(level * vPart.y, 3.0) * 0.8); }

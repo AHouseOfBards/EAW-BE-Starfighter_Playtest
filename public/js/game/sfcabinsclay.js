@@ -81,10 +81,8 @@ const KEEP = 8,
   FAR = new Float64Array(4096);
 
 export class Clay {
-  // `sharp`: its edges are worked, and must run straight (a net's cells would leave steps in them).
   // `grain(x, y, z, m)`: how far its surface stands out at a place made of `m`; `most`: never more than this.
-  constructor({ grain = null, most = 0.02, sharp = false } = {}) {
-    this.sharp = sharp;
+  constructor({ grain = null, most = 0.02 } = {}) {
     this.list = [];
     this.grain = grain;
     this.most = most;
@@ -340,10 +338,7 @@ function mesh(k, clay, { A, B, C, at, wrap }, back) {
     o = [0, 0, 0],
     M = new Float64Array(KEEP),
     T = new Float64Array(KEEP),
-    cells = [],
-    X = new Float64Array(36),
-    Q = new Float64Array(72),
-    edges = new Set();
+    cells = [];
   const mid = (i0, i1, j0, j1, l0, l1) => {
     at((A[i0] + A[i1]) / 2, (B[j0] + B[j1]) / 2, (C[l0] + C[l1]) / 2, o);
     const m = o.slice();
@@ -412,9 +407,6 @@ function mesh(k, clay, { A, B, C, at, wrap }, back) {
             u += x + (ax === 0 ? i : 0);
             v += y + (ax === 1 ? i : 0);
             w += z + (ax === 2 ? i : 0);
-            X[m * 3] = x + (ax === 0 ? i : 0);
-            X[m * 3 + 1] = y + (ax === 1 ? i : 0);
-            X[m * 3 + 2] = z + (ax === 2 ? i : 0);
             m++;
           };
           for (let i = 0; i < 4; i++) {
@@ -460,46 +452,7 @@ function mesh(k, clay, { A, B, C, at, wrap }, back) {
             to = (d, r) => (Math.max(-most, Math.min(most, d / l)) * r) / l;
           let go = to(f, 0.95);
           if (Math.abs(f / l) > 0.0025) go += to(clay.far(L, x - n[0] * go, y - n[1] * go, z - n[2] * go, T), 0.8);
-          let [px, py, pz] = [x - n[0] * go, y - n[1] * go, z - n[2] * go];
-          if (clay.sharp && l < 0.86 && Math.hypot(x, y, z) < 1.4) {
-            // An edge runs through here: the corner goes where the faces that meet in it meet.
-            const H = 0.0006;
-            let [cx, cy, cz] = [0, 0, 0];
-            for (let i = 0; i < m; i++) {
-              at(A[q] + (A[q + 1] - A[q]) * X[i * 3], B[s] + (B[s + 1] - B[s]) * X[i * 3 + 1], C[t] + (C[t + 1] - C[t]) * X[i * 3 + 2], o);
-              const e = clay.far(L, o[0], o[1], o[2], T);
-              let [nx, ny, nz] = [clay.far(L, o[0] + H, o[1], o[2], T) - e, clay.far(L, o[0], o[1] + H, o[2], T) - e, clay.far(L, o[0], o[1], o[2] + H, T) - e];
-              const w = Math.hypot(nx, ny, nz) || 1;
-              nx /= w;
-              ny /= w;
-              nz /= w;
-              const f = (e * H) / w;
-              Q.set([o[0] - nx * f, o[1] - ny * f, o[2] - nz * f, nx, ny, nz], i * 6);
-              cx += Q[i * 6] / m;
-              cy += Q[i * 6 + 1] / m;
-              cz += Q[i * 6 + 2] / m;
-            }
-            [px, py, pz] = [cx, cy, cz];
-            for (let j = 0; j < 14; j++) {
-              let [a, b, c] = [0, 0, 0];
-              for (let i = 0; i < m; i++) {
-                const p = i * 6,
-                  e = (Q[p] - px) * Q[p + 3] + (Q[p + 1] - py) * Q[p + 4] + (Q[p + 2] - pz) * Q[p + 5];
-                a += Q[p + 3] * e;
-                b += Q[p + 4] * e;
-                c += Q[p + 5] * e;
-              }
-              px += (a / m) * 1.6;
-              py += (b / m) * 1.6;
-              pz += (c / m) * 1.6;
-            }
-            // (never out of the cell by much)
-            const e = Math.hypot(px - cx, py - cy, pz - cz),
-              far = Math.min(0.02, wide * 1.6);
-            if (e > far) [px, py, pz] = [cx + ((px - cx) * far) / e, cy + ((py - cy) * far) / e, cz + ((pz - cz) * far) / e];
-            edges.add(own.count);
-          }
-          V[g] = k.v(px, py, pz, ...n, 0, M[6], { c: [M[0], M[1], M[2]], of: GROWN, metal: M[3], rough: M[5] }, M[4], 0, 0);
+          V[g] = k.v(x - n[0] * go, y - n[1] * go, z - n[2] * go, ...n, 0, M[6], { c: [M[0], M[1], M[2]], of: GROWN, metal: M[3], rough: M[5] }, M[4], 0, 0);
         }
   // the faces: one across each of the net's edges that goes through the surface
   const P = own.pos,
@@ -509,16 +462,17 @@ function mesh(k, clay, { A, B, C, at, wrap }, back) {
     far = (a, b) => (P[a * 3] - P[b * 3]) ** 2 + (P[a * 3 + 1] - P[b * 3 + 1]) ** 2 + (P[a * 3 + 2] - P[b * 3 + 2]) ** 2,
     quad = (a, b, c, d) => {
       if (a < 0 || b < 0 || c < 0 || d < 0 || (!back && away(a) && away(b) && away(c) && away(d))) return;
-      // (its front is where its corners' normals point)
       const u = [0, 1, 2].map(i => P[c * 3 + i] - P[a * 3 + i]),
         v = [0, 1, 2].map(i => P[d * 3 + i] - P[b * 3 + i]),
-        f = (u[1] * v[2] - u[2] * v[1]) * (N[a * 3] + N[c * 3]) + (u[2] * v[0] - u[0] * v[2]) * (N[a * 3 + 1] + N[c * 3 + 1]) + (u[0] * v[1] - u[1] * v[0]) * (N[a * 3 + 2] + N[c * 3 + 2]);
-      if (f < 0) [b, d] = [d, b];
-      // (the fold goes along an edge that runs across it; else the short way)
-      const [e, g] = [edges.has(a) && edges.has(c), edges.has(b) && edges.has(d)];
-      if (e === g ? far(a, c) > far(b, d) : g) [a, b, c, d] = [b, c, d, a];
+        w = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]],
+        n = [0, 1, 2].map(i => N[a * 3 + i] + N[b * 3 + i] + N[c * 3 + i] + N[d * 3 + i]);
+      // (its front is where its corners face; in a crack they face every way, and it has two)
+      const g = w[0] * n[0] + w[1] * n[1] + w[2] * n[2];
+      if (g < 0) [b, d] = [d, b];
+      if (far(a, c) > far(b, d)) [a, b, c, d] = [b, c, d, a];
       k.tri(a, b, c);
       k.tri(a, c, d);
+      if (g * g < 2.6 * (w[0] * w[0] + w[1] * w[1] + w[2] * w[2])) k.tri(a, c, b), k.tri(a, d, c);
     };
   for (const [a, a1, b, b1, c, c1] of cells)
     for (let t = c; t < c1; t++)
@@ -603,6 +557,72 @@ export function unseen(s) {
 }
 
 // ---------------------------------------------------------------- what is finer than the net
+
+// Corners by themselves, `P` [x, y, z, what it is made of], and the faces `F` between them: each corner faces as the faces
+// about it do, the large ones counting for more, so that a flat stays flat up to its edge. `face`: which way is out, for a
+// place on it (none: towards the pilot).
+export function sheet(k, P, F, face = p => [-p[0], -p[1], -p[2]]) {
+  k.one(() => {
+    const N = P.map(() => [0, 0, 0]);
+    let out = 0;
+    for (const [a, b, c] of F) {
+      const u = [0, 1, 2].map(i => P[b][i] - P[a][i]),
+        v = [0, 1, 2].map(i => P[c][i] - P[a][i]),
+        n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]],
+        f = face(P[a]);
+      out += n[0] * f[0] + n[1] * f[1] + n[2] * f[2];
+      for (const q of [a, b, c]) for (let i = 0; i < 3; i++) N[q][i] += n[i];
+    }
+    const s = out < 0 ? -1 : 1,
+      V = P.map(([x, y, z, m], i) => k.v(x, y, z, ...N[i].map(v => v * s), 0.5, m[6], { c: [m[0], m[1], m[2]], of: GROWN, metal: m[3], rough: m[5] }, m[4], 0, 0));
+    for (const [a, b, c] of F) s > 0 ? k.tri(V[a], V[b], V[c]) : k.tri(V[a], V[c], V[b]);
+  });
+}
+// A section carried round or along: `at(i)`, for each of `n` stations, its places [x, y, z, what of]. `closed`: the last joins the first.
+export function sweep(k, n, at, { closed = true, face } = {}) {
+  const P = [],
+    F = [];
+  let w = 0;
+  for (let i = 0; i < n; i++) (w = at(i).length), P.push(...at(i));
+  for (let i = 0; i < (closed ? n : n - 1); i++) for (let j = 0; j < w - 1; j++) { const [a, b] = [i * w + j, ((i + 1) % n) * w + j]; F.push([a, b, b + 1], [a, b + 1, a + 1]); }
+  sheet(k, P, F, face);
+}
+// A plate with worked edges laid on a surface. `on(u, v, h)`: the place at u, v (metres along it) and `h` above it; `rim`: its
+// outline there; `edge`: from the outside in, [how far in, how high, what of]; `rings`: how often the rest is cut up;
+// `dome`: how much higher its middle is.
+export function tile(k, on, rim, edge, { rings = 2, dome = 0, face } = {}) {
+  const n = rim.length,
+    turn = rim.reduce((s, [x, y], i) => { const [u, v] = rim[(i + 1) % n]; return s + x * v - y * u; }, 0) > 0 ? 1 : -1,
+    side = rim.map((p, i) => { const [a, b] = [rim[(i + n - 1) % n], rim[(i + 1) % n]], d = [b[0] - a[0], b[1] - a[1]], l = Math.hypot(...d) || 1; return [(-d[1] / l) * turn, (d[0] / l) * turn]; }),
+    P = [],
+    F = [],
+    [last, high, m] = edge[edge.length - 1],
+    inner = rim.map(([x, y], i) => [x + side[i][0] * last, y + side[i][1] * last]),
+    mid = [0, 1].map(q => inner.reduce((s, p) => s + p[q], 0) / n);
+  for (const [d, h, m] of edge) rim.forEach(([x, y], i) => P.push([...on(x + side[i][0] * d, y + side[i][1] * d, h), m]));
+  for (let r = 1; r < rings; r++) { const t = r / rings; inner.forEach(p => P.push([...on(lerp(p[0], mid[0], t), lerp(p[1], mid[1], t), high + dome * (1 - (1 - t) ** 2)), m])); }
+  P.push([...on(...mid, high + dome), m]);
+  const w = edge.length + rings - 1;
+  for (let r = 0; r < w - 1; r++) for (let i = 0; i < n; i++) { const [a, b] = [r * n + i, r * n + ((i + 1) % n)]; F.push([a, b, b + n], [a, b + n, a + n]); }
+  for (let i = 0; i < n; i++) F.push([(w - 1) * n + i, (w - 1) * n + ((i + 1) % n), w * n]);
+  sheet(k, P, F, face);
+}
+const lerp = (a, b, t) => a + (b - a) * t;
+// Corners `C` in a plane, each rounded by `r`, with a place about every `step` along the straights.
+export function rounded(C, r, step = 0.06, seg = 4) {
+  const out = [];
+  C.forEach((p, i) => {
+    const [a, b] = [C[(i + C.length - 1) % C.length], C[(i + 1) % C.length]],
+      to = q => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]), t = Math.min(0.48, r / l); return [lerp(p[0], q[0], t), lerp(p[1], q[1], t)]; },
+      [s, e] = [to(a), to(b)];
+    if (out.length) { const f = out[out.length - 1], m = Math.floor(Math.hypot(s[0] - f[0], s[1] - f[1]) / step); for (let j = 1; j <= m; j++) out.push([lerp(f[0], s[0], j / (m + 1)), lerp(f[1], s[1], j / (m + 1))]); }
+    for (let j = 0; j <= seg; j++) { const t = j / seg, u = 1 - t; out.push([0, 1].map(q => u * u * s[q] + 2 * u * t * p[q] + t * t * e[q])); }
+  });
+  const [f, s] = [out[out.length - 1], out[0]],
+    m = Math.floor(Math.hypot(s[0] - f[0], s[1] - f[1]) / step);
+  for (let j = 1; j <= m; j++) out.push([lerp(f[0], s[0], j / (m + 1)), lerp(f[1], s[1], j / (m + 1))]);
+  return out;
+}
 
 // A fine cord or lip laid on the lump, of what the lump is made of.
 export function cord(k, path, rad, m, o = {}) {

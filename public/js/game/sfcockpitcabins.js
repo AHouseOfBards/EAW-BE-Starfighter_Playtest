@@ -433,7 +433,7 @@ export const CABINS = {
     ],
     mfd: { frame: '#6a4aa8', bright: '#e8d8ff', head: ['rgba(74, 34, 140, 0.92)', 'rgba(28, 13, 54, 0.95)'], line: 'rgba(190, 140, 255, 0.42)', grid: 'rgba(190, 140, 255, 0.28)', scan: 'rgba(190, 140, 255, 0.03)', well: 'rgba(9, 5, 16, 0.97)' },
     look: COVENANT_LOOK,
-    lines: [0.2, 0.5, 1],
+    lines: [0.3, 0.52, 0.95],
     build: banshee
   },
   halo_seraph: {

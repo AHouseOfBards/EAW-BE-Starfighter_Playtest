@@ -67,7 +67,7 @@ const CORAL = matter(0x2b222d, { rough: 0.6 }),
   MOUTH = matter(0x321614, { flesh: 1, rough: 0.26 }),
   SKIN = matter(0xc8742c, { flesh: 0.95, rough: 0.3, clear: 1 }),
   VILLIP = matter(0x3a2823, { flesh: 1, rough: 0.28 }),
-  WEB = matter(0x4e2420, { flesh: 1, rough: 0.24, clear: 0.9 }),
+  WEB = matter(0x4a2826, { flesh: 1, rough: 0.24, clear: 0.8 }),
   CORD = matter(0x54261a, { flesh: 1, rough: 0.36 }),
   PALE = matter(0x7d6250, { flesh: 1, rough: 0.34 });
 const LIT = { on: 0xff9a3c, good: 0x7fe6b0, cool: 0xffd28c, bad: 0xff3a22 };
@@ -282,7 +282,7 @@ export function vongSkipper(k) {
     }, MOUTH, { k: 0.003, cut: true, at: [x * 0.8, y * 0.8, z * 0.8], r: 0.19 });
   }
 
-  skin(k, c, around({ out: 0.015 }));
+  skin(k, c, around({ out: 0.016, across: [-180, [-150, 9], [-108, 3.6], [-50, 1.6], [50, 0.86], [108, 1.6], [150, 3.6], [180, 9]] }));
 
   // ================ what is finer than the net: lips, cords, strings
   // the lips of the screens' mouths: they lie over the corners, never over what is written
@@ -308,8 +308,8 @@ export function vongSkipper(k) {
     k.scopeScreen(0.098, true);
     const n = 36,
       a = i => (i / n) * TURN;
-    cord(k, loop(n, i => [Math.cos(a(i)) * 0.0535, Math.sin(a(i)) * 0.0535, 0.003]), loop(n, i => 0.0056 + 0.0008 * lumps(i, 1, 1)), PALE, { seg: 8, steps: 2, close: false, to: [0, 0, 9] });
-    for (const [r, z, w, m] of [[0.0625, 0.0, 0.0085, FLESH], [0.074, -0.01, 0.0105, HIDE]]) cord(k, loop(n, i => { const f = r * (1 + 0.035 * lumps(i * 0.8, r * 90, 2)); return [Math.cos(a(i)) * f, Math.sin(a(i)) * f, z]; }), loop(n, i => w * (0.75 + 0.55 * Math.max(0, Math.sin(a(i))) + 0.3 * lumps(i * 0.9, r * 100, 6) + (i % 2 ? 0.045 : -0.045))), m, { seg: 9, steps: 2, close: false, to: [0, 0, 9] });
+    cord(k, loop(n, i => [Math.cos(a(i)) * 0.0535, Math.sin(a(i)) * 0.0535, 0.003]), loop(n, i => 0.0056 + 0.0008 * lumps(i, 1, 1)), PALE, { seg: 9, steps: 4, close: false, to: [0, 0, 9] });
+    for (const [r, z, w, m] of [[0.0625, 0.0, 0.0085, FLESH], [0.074, -0.01, 0.0105, HIDE]]) cord(k, loop(n, i => { const f = r * (1 + 0.035 * lumps(i * 0.8, r * 90, 2)); return [Math.cos(a(i)) * f, Math.sin(a(i)) * f, z]; }), loop(n, i => w * (0.75 + 0.55 * Math.max(0, Math.sin(a(i))) + 0.3 * lumps(i * 0.9, r * 100, 6) + 0.05 * Math.sin(i * 2.1))), m, { seg: 12, steps: 4, close: false, to: [0, 0, 9] });
   });
   k.both(e => {
     const m = p => [p[0] * e, p[1], p[2]];

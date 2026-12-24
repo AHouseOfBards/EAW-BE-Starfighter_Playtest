@@ -272,7 +272,7 @@ ${own}  }
   float k = a * 0.5, vis = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)); vec3 Fe = (F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0)) * (1.0 - 0.7 * rough);
   vec3 col = base * (1.0 - met) * (sunD + amb) + sun * nl * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) * ao + (env + own * near * 0.5) * Fe * ao;
   // (thin skin: lit from behind by the sky, and by what glows in it)
-  if (kind > 4.5) col += (own * cabin[${ROWS}].x * (0.5 + 0.5 * nv) * step(0.95, kind > 5.5 ? 0.0 : vUv.y) + skyAt(-N) * win * 0.16) * clear * clear * (0.25 + 2.2 * base / (max(base.r, max(base.g, base.b)) + 0.02));
+  if (kind > 4.5) col += (own * cabin[${ROWS}].x * (0.5 + 0.5 * nv) * smoothstep(0.8, 0.99, kind > 5.5 ? 0.0 : vUv.y) + skyAt(-N) * win * 0.16) * clear * clear * (0.25 + 2.2 * base / (max(base.r, max(base.g, base.b)) + 0.02));
   int n = int(vPart.x + 0.5) - 1; float level = cabin[4].w, edge = vLook.w; bool one = kind < 4.5 && vPart.x > 0.5; if (one) level = cabin[${ROWS} + n / 4][n % 4];
   if (kind < 4.5 && edge > 0.0) level = step(edge, level);
   if (lamp > 0.5) col = col * 0.3 + glow * (0.035 + min(level * vPart.y, 3.0) * 0.8);
