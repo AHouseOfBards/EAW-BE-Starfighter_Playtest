@@ -372,7 +372,9 @@ const LOOK = {
         E = (s.engines ||= enginePlaces(s.u, b.L, b.W)),
         jets = E.list.length > 6 ? E.list.filter((_, i) => i % Math.ceil(E.list.length / 6) === 0) : E.list,
         wide = clamp(E.size * 1.1, b.r * 0.08, b.r * 0.3),
-        tail = b.at(-b.L * 0.95, 0, 0);
+        tail = b.at(-b.L * 0.95, 0, 0),
+        // (seen from the side the jets lie over one another: many together, as the Falcon's, would be one white slab)
+        share = b.mine ? 1 : Math.min(1, 2.4 / jets.length);
       // it kicks away from a front of its own exhaust
       if (t < 0.9) {
         for (let i = 0; i < 2; i++) {
@@ -412,13 +414,13 @@ const LOOK = {
         // (a wake that spreads and tears as it cools, so that they run together behind it, and a hot core that surges and
         // is soon gone)
         const surge = q => 0.7 + 0.3 * sin(age(q) * 26 - t * 34 + j * 1.7);
-        G.light.band(P, q => wide * (own(b, 1.4, 0.8) + own(b, 8, 4.2) * age(q) ** 0.7), q => own(b, 1.5, 0.26) * k * (1 - age(q)) ** 1.7 * clamp(q * 5) * tip(q), blue, BAND.vapour, t * 9, wide * 5);
-        G.light.band(P, q => wide * (own(b, 1.15, 0.75) + 0.9 * age(q)), q => own(b, 0.95, 0.32) * k * (1 - age(q)) ** 8 * surge(q) * clamp(q * 5) * tip(q), blue, BAND.plasma, t * 5, wide * 2.2);
-        G.light.band(P, q => wide * own(b, 0.6, 0.45) * (1 - age(q)), q => own(b, 1.25, 0.38) * k * (1 - age(q)) ** 10 * surge(q) * clamp(q * 5) * tip(q), [0.75, 0.88, 1], BAND.plasma, t * 7, wide * 3);
+        G.light.band(P, q => wide * (own(b, 1.4, 0.8) + own(b, 8, 4.2) * age(q) ** 0.7), q => own(b, 1.5, 0.26) * share * k * (1 - age(q)) ** 1.7 * clamp(q * 5) * tip(q), blue, BAND.vapour, t * 9, wide * 5);
+        G.light.band(P, q => wide * (own(b, 1.15, 0.75) + 0.9 * age(q)), q => own(b, 0.95, 0.32) * share * k * (1 - age(q)) ** 8 * surge(q) * clamp(q * 5) * tip(q), blue, BAND.plasma, t * 5, wide * 2.2);
+        G.light.band(P, q => wide * own(b, 0.6, 0.45) * (1 - age(q)), q => own(b, 1.25, 0.38) * share * k * (1 - age(q)) ** 10 * surge(q) * clamp(q * 5) * tip(q), [0.75, 0.88, 1], BAND.plasma, t * 7, wide * 3);
         // (with the bright knots that stand in a jet that hard)
         const n = b.at(m.x, m.y, m.z);
-        flare(n, wide * 3.6, blue, own(b, 0.9, 0.22) * k * (0.85 + 0.15 * sin(t * 60 + j)), 0.4);
-        if (left > 0) for (let i = 1; i < 5; i++) G.light.front(b.at(m.x - wide * 2.6 * i, m.y, m.z), wide * (1.05 - i * 0.12), b.f, [0.7, 0.85, 1], own(b, 0.8, 0.3) * k * (1 - i / 5.5), FRONT.disc, t * 3, 0.1, j + i * 0.3);
+        flare(n, wide * 3.6, blue, own(b, 0.9, 0.22) * share * k * (0.85 + 0.15 * sin(t * 60 + j)), 0.4);
+        if (left > 0) for (let i = 1; i < 5; i++) G.light.front(b.at(m.x - wide * 2.6 * i, m.y, m.z), wide * (1.05 - i * 0.12), b.f, [0.7, 0.85, 1], own(b, 0.8, 0.3) * share * k * (1 - i / 5.5), FRONT.disc, t * 3, 0.1, j + i * 0.3);
       });
       // (its own pilot sees none of that: light streaming back past the canopy)
       if (b.inside && left > 0)
