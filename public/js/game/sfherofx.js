@@ -225,10 +225,21 @@ function pass(b, t, c, a = 0.5) {
   if (!b.inside || q <= 0 || q >= 1) return;
   G.light.front(b.at(b.r * mix(9, 0.8, ease(q)), 0, 0), b.r * 2.4, b.f, c, a * sin(q * Math.PI), FRONT.shock, t, 0.22);
 }
-// The way a shot came, as a band with its newest point last: [points, how old each is from 0 (new) to 1].
-function trail(q, secs) {
-  const P = q.end === undefined ? [...q.pts, { ...q.at, t: G.now }] : q.pts;
-  return [P, k => clamp((G.now - P[Math.round(k * (P.length - 1))].t) / secs)];
+// The way a shot came, as a band with its newest point last: [points, how old each is from 0 (new) to 1, how much of it is
+// left there]. The craft `b` that fired it flies on after it: what hung in its way is gone once it has been there, or the
+// band would run out through its hull and on behind it.
+function trail(q, secs, b) {
+  for (const p of q.pts) {
+    if (p.gone === 1) continue;
+    const x = p.x - b.x,
+      y = p.y - b.y,
+      z = p.z - b.z,
+      ahead = x * b.f.x + y * b.f.y + z * b.f.z;
+    if (ahead < b.L * 0.6 && Math.max(0, x * x + y * y + z * z - ahead * ahead) < (b.r * 1.7) ** 2) p.gone = Math.max(p.gone || 0, clamp((b.L * 0.6 - ahead) / (b.r * 0.7)));
+  }
+  const P = q.end === undefined ? [...q.pts, { ...q.at, t: G.now }] : q.pts,
+    at = k => P[Math.round(k * (P.length - 1))];
+  return [P, k => clamp((G.now - at(k).t) / secs), k => 1 - (at(k).gone || 0)];
 }
 
 // Sounds: the pilot's own in their ears, anyone else's from where it is.
@@ -675,7 +686,7 @@ const LOOK = {
           for (const h of q.p.fxs) h.dead = true;
           q.p.fxs = [];
         }
-        const [P, age] = trail(q, 1.5),
+        const [P, age, kept] = trail(q, 1.5, b),
           // (its own pilot has it start ahead of the nose, not as bars across the wing)
           ahead = k => (b.mine ? clamp((off(P[Math.round(k * (P.length - 1))]) - 55) / 110) : 1);
         if (P.length > 1) {
@@ -692,9 +703,9 @@ const LOOK = {
                 w = way0(f, p.n * 0.55 + j * Math.PI, (1.3 + 5.5 * old) * clamp(old * 14 + 0.15));
               return { x: p.x + w.x, y: p.y + w.y, z: p.z + w.z };
             });
-            G.light.band(H, k => own(b, 0.62, 0.3) + own(b, 1, 0.4) * age(k), k => own(b, 1.5, 1.1) * ahead(k) * (1 - age(k)) ** 1.5, j ? pale : gold, BAND.plasma, G.now, 4);
+            G.light.band(H, k => own(b, 0.62, 0.3) + own(b, 1, 0.4) * age(k), k => own(b, 1.5, 1.1) * ahead(k) * kept(k) * (1 - age(k)) ** 1.5, j ? pale : gold, BAND.plasma, G.now, 4);
           }
-          G.light.band(P, k => own(b, 1.3, 0.6) + own(b, 2.2, 1) * age(k), k => own(b, 1, 0.7) * ahead(k) * (1 - age(k)) ** 2.2, pale, BAND.plasma, G.now * 2, 6);
+          G.light.band(P, k => own(b, 1.3, 0.6) + own(b, 2.2, 1) * age(k), k => own(b, 1, 0.7) * ahead(k) * kept(k) * (1 - age(k)) ** 2.2, pale, BAND.plasma, G.now * 2, 6);
         }
         if (q.end === undefined) {
           glow(q.at, Math.max(13, off(q.at) * 0.026), gold, 0.55);
@@ -802,9 +813,9 @@ const LOOK = {
         s.fires ||= new Set();
         const first = p => all.includes(p.from) && !s.fires.has(p.from) && !p.missile && (p.age || 0) < 0.15 && left > -0.6 && s.fires.add(p.from);
         for (const q of follow(s, 0.4, first, true)) {
-          const [P, age] = trail(q, 0.4);
-          G.light.band(P, k => 1.2 + 1.4 * age(k), k => 0.95 * (1 - age(k)) ** 1.5 * clamp(k * 3), c, BAND.plasma, G.now * 4, 9);
-          G.light.band(P, k => 0.55 * (1 - age(k)) + 0.1, k => 1.2 * (1 - age(k)) ** 2 * clamp(k * 3), [1, 0.85, 0.6], BAND.plasma, G.now * 4, 9);
+          const [P, age, kept] = trail(q, 0.4, body(q.p.from || s.u));
+          G.light.band(P, k => 1.2 + 1.4 * age(k), k => 0.95 * kept(k) * (1 - age(k)) ** 1.5 * clamp(k * 3), c, BAND.plasma, G.now * 4, 9);
+          G.light.band(P, k => 0.55 * (1 - age(k)) + 0.1, k => 1.2 * kept(k) * (1 - age(k)) ** 2 * clamp(k * 3), [1, 0.85, 0.6], BAND.plasma, G.now * 4, 9);
           if (q.end === undefined) {
             flare(q.at, Math.max(6, off(q.at) * 0.009), c, 1, 0.5);
             heroLamp(q.at, 70, c, 1.1);
@@ -930,7 +941,7 @@ const LOOK = {
         heroLamp(p, b.r * 6, c, 1.8 * (1 - q));
       }
       for (const q of follow(s, 1.9, p => p.from === s.u && (p.age || 0) < 0.4 && G.now < s.e.till + 0.5 && s.shots.size < SF_HERO_RULES.SF_CLUSTER.count)) {
-        const [P, age] = trail(q, 1.9);
+        const [P, age, kept] = trail(q, 1.9, b);
         // a rope of smoke, lit by its motor near the head and curling as it cools
         const curl = P.map((p, i) => {
           const old = clamp((G.now - p.t) / 1.9),
@@ -939,8 +950,8 @@ const LOOK = {
           return { x: p.x + sin(g) * e, y: p.y + cos(g * 0.8) * e, z: p.z + sin(g * 1.3) * e };
         });
         const grey = medusa ? [0.5, 0.58, 0.68] : [0.56, 0.52, 0.49];
-        G.light.band(curl, k => 0.6 + 2.9 * age(k) ** 0.8, k => own(b, 0.75, 0.55) * (1 - age(k)) ** 1.1 * clamp(age(k) * 12 + 0.15) * clamp(k * 5), grey, BAND.smoke, G.now * 0.4, 5);
-        G.light.band(P, k => 1.1 * (1 - age(k)) + 0.1, k => own(b, 1, 0.55) * clamp(1 - age(k) * 4.5) ** 1.5 * clamp(k * 4), c, BAND.plasma, G.now * 5, 4);
+        G.light.band(curl, k => 0.6 + 2.9 * age(k) ** 0.8, k => own(b, 0.75, 0.55) * kept(k) * (1 - age(k)) ** 1.1 * clamp(age(k) * 12 + 0.15) * clamp(k * 5), grey, BAND.smoke, G.now * 0.4, 5);
+        G.light.band(P, k => 1.1 * (1 - age(k)) + 0.1, k => own(b, 1, 0.55) * kept(k) * clamp(1 - age(k) * 4.5) ** 1.5 * clamp(k * 4), c, BAND.plasma, G.now * 5, 4);
         if (q.end === undefined) {
           flare(q.at, Math.max(own(b, 3.2, 1.8), off(q.at) * own(b, 0.007, 0.005)), c, own(b, 0.9, 0.3) * clamp(off(q.at) / own(b, 120, 260)), 0.3);
           if (q.i < 4) heroLamp(q.at, 45, c, 0.9);
@@ -966,9 +977,9 @@ const LOOK = {
       if (!s.e.on) {
         // the missile that brings them: a dark grey trail, and a green eye at its head
         for (const q of follow(s, 1.6, p => p.from === s.u && (p.age || 0) < 0.4 && s.shots.size < 1 && G.now < s.e.at + 0.5)) {
-          const [P, age] = trail(q, 1.6);
-          G.light.band(P, k => 0.7 + 3.2 * age(k), k => 0.8 * (1 - age(k)) ** 1.1, [0.36, 0.4, 0.36], BAND.smoke, G.now * 0.4, 5);
-          G.light.band(P, k => 0.9 * (1 - age(k)) + 0.1, k => clamp(1 - age(k) * 4) ** 1.5, [0.4, 1, 0.35], BAND.plasma, G.now * 4, 4);
+          const [P, age, kept] = trail(q, 1.6, b);
+          G.light.band(P, k => 0.7 + 3.2 * age(k), k => 0.8 * kept(k) * (1 - age(k)) ** 1.1, [0.36, 0.4, 0.36], BAND.smoke, G.now * 0.4, 5);
+          G.light.band(P, k => 0.9 * (1 - age(k)) + 0.1, k => kept(k) * clamp(1 - age(k) * 4) ** 1.5, [0.4, 1, 0.35], BAND.plasma, G.now * 4, 4);
           if (q.end === undefined) {
             flare(q.at, Math.max(4.5, off(q.at) * 0.01), [0.4, 1, 0.35], 1, 0.4);
             heroLamp(q.at, 60, [0.4, 1, 0.35], 1);
