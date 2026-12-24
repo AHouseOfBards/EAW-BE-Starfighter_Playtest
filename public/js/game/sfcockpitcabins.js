@@ -1191,7 +1191,19 @@ function broadsword(k) {
     const low = S.map(p => [p[0] * 0.965, -0.33, p[2]]);
     for (let i = 0; i < 3; i++) wall(k, [S[i], S[i + 1], low[i + 1], low[i]], U.tub, [0, -0.2, 0]);
     wall(k, [[e * 0.6, -0.13, -0.64], [e * 0.62, -0.13, -0.4], [e * 0.6, -0.34, -0.4], [e * 0.4, -0.34, -0.56]], U.tub);
-    for (const [z, l] of [[-0.12, 0.2], [0.12, 0.2]]) k.at(e * 0.625, -0.185, z, 0, 0, e * 0.06, () => k.pad(0.045, 0.13, l, U.leather, 0.4));
+    // the hull's frames, an arm rest on its tray between two of them, and the looms aft to the reactor
+    for (const [z, x] of [[-0.23, 0.655], [0.0, 0.652], [0.24, 0.62]]) k.beam([[e * x, -0.1, z], [e * x * 0.965, -0.325, z]], 0.032, 0.022, U.frame, { to: [0, -0.2, z], r: 0.005 });
+    for (const [z, l] of [[-0.115, 0.19], [0.12, 0.2]])
+      k.at(e * 0.632, -0.175, z, 0, 0, e * 0.06, () => {
+        k.box(0.016, 0.1, l, U.gun, 0.004);
+        k.at(-e * 0.02, 0.003, 0, () => k.pad(0.032, 0.076, l - 0.022, U.leather, 0.3));
+        for (const q of [-1, 1]) k.at(-e * 0.0085, -0.043, q * (l / 2 - 0.012), 0, -e * HALF, 0, () => k.bolt(0.0038, U.steel));
+      });
+    [[0.009, U.rubber, 0], [0.0065, U.ochre, 0.02], [0.0065, U.gun, 0.036]].forEach(([r, c, d]) =>
+      k.tube([[e * 0.6, -0.262 - d, -0.36], [e * 0.612, -0.262 - d, -0.23], [e * 0.618, -0.264 - d, 0], [e * 0.612, -0.262 - d, 0.24], [e * 0.565, -0.25 - d, 0.45]], r, c, c === U.rubber ? { ribs: 90 } : {})
+    );
+    k.at(e * 0.6, -0.28, -0.365, 0, 0, 0, () => k.box(0.05, 0.075, 0.04, U.gun, 0.006));
+    for (const z of [-0.12, 0.12]) k.at(e * 0.617, -0.28, z, 0, 0, e * 0.05, () => k.box(0.02, 0.066, 0.022, U.gun, 0.004));
     k.at(e * 0.616, -0.185, -0.32, 0, -e * (HALF - 0.12), 0, () =>
       k.panel(0.12, 0.1, p => {
         p.face('#39414a').corners(0.4, 0.2);
@@ -1258,7 +1270,7 @@ function broadsword(k) {
       breakers(p, 2.4, 2.8, 12, 2.02, ['L3', 'L4', 'E3', 'E4', 'TGT', 'IFF', 'LTS', 'HTR', 'FAN', 'CAM', 'JMR', 'EJC'], U_INK);
     }, U.gun, { dots: 22 })
   );
-  for (let i = 0; i < 4; i++) k.at(-0.62 + (2.7 + i * 3) / 100, -0.3278, -0.25 + 0.21 - 0.119, -HALF - 0.01, 0, 0, () => k.bar(0.01, 0.066, 0x4cc4ff, 'shield'));
+  for (let i = 0; i < 4; i++) k.at(-0.62 + (2.7 + i * 3) / 100, -0.3258, -0.25 + 0.21 - 0.119, -HALF - 0.01, 0, 0, () => k.bar(0.01, 0.066, 0x4cc4ff, 'shield'));
   for (let i = 0; i < 3; i++) k.at(-0.62 + (17 + i * 3.4) / 100, -0.3275, -0.25 + 0.21 - 0.146, -HALF, 0, 0, () => k.toggle(U.steel, i !== 1));
   lever(k, [-0.56, -0.326, -0.335], 'throttle', U_KIT, {
     long: 0.08,
@@ -1316,37 +1328,37 @@ function broadsword(k) {
     });
   });
 
-  // ---- outside: the long round nose, the shoulders with their intakes, the wings and what hangs under them
+  // ---- outside: a nose that falls away steeply, a back that climbs from the canopy's own rear frame, wide shoulders and
+  // the wings far out behind them. Its guns and missiles hang below the sill, out of the pilot's sight.
   k.outer(() => {
-    const ring = (z, w, t, b) => Array.from({ length: 21 }, (_, i) => {
+    const arch = (z, w, t, b) => Array.from({ length: 21 }, (_, i) => {
       const a = (i / 20) * Math.PI;
       return [Math.cos(a) * w, b + Math.sin(a) ** 0.8 * (t - b), z];
     });
-    loft(k, [ring(-0.9, 0.72, -0.165, -0.75), ring(-1.3, 0.69, -0.19, -0.75), ring(-1.9, 0.6, -0.255, -0.74), ring(-2.5, 0.46, -0.35, -0.72), ring(-3, 0.3, -0.45, -0.7), ring(-3.3, 0.14, -0.55, -0.68), ring(-3.4, 0.02, -0.62, -0.66)], U.hull, { closed: false });
-    // (the skin round the tub)
+    loft(k, [arch(-0.95, 0.72, -0.19, -1.3), arch(-1.5, 0.78, -0.42, -1.4), arch(-2.6, 0.78, -0.95, -1.7), arch(-3.8, 0.55, -1.55, -2), arch(-4, 0.2, -1.8, -2)], U.hull, { closed: false });
+    loft(k, [arch(0.45, 0.74, 0.55, -0.12), arch(1.1, 0.95, 0.74, -0.2), arch(2, 1.25, 1.0, -0.35), arch(3.4, 1.6, 1.45, -0.45), arch(6, 1.6, 1.5, -0.5)], U.hull, { closed: false });
+    k.at(0, 0.86, 1.55, -0.26, 0, 0, () => k.box(0.5, 0.05, 0.5, U.shell, 0.015));
     k.both(e => {
-      loft(k, [[-1.0, 0.7], [-0.62, 0.7], [-0.1, 0.735], [0.42, 0.72], [1.1, 0.7]].map(([z, w]) => [[e * (w - 0.09), -0.115 + Math.max(0, z + 0.6) * 0.07, z], [e * (w - 0.02), -0.17, z], [e * (w + 0.02), -0.4, z], [e * w, -0.75, z]]), U.hull, { closed: false });
-      k.at(e * 0.33, -0.222, -1.42, -0.09, 0, -e * 0.35, () => k.box(0.12, 0.012, 0.16, U.dark, 0.004));
-      // shoulder and intake: louvres in a square mouth
-      k.at(e * 1.02, -0.12, 0.75, 0, e * 0.08, 0, () => {
-        k.box(0.46, 0.52, 0.9, U.hull, 0.06);
-        k.at(0, -0.02, -0.452, 0, Math.PI, 0, () => {
-          k.box(0.36, 0.4, 0.02, U.dark, 0.01);
-          for (let i = 0; i < 8; i++) k.at(0, -0.165 + i * 0.047, 0.012, 0.6, 0, 0, () => k.box(0.33, 0.008, 0.04, U.gun, 0.002));
-        });
-      });
-      // wing, down and out, with a gun along its root and a pod of missiles under it
       const w = (x, y, z) => [e * x, y, z];
-      const top = [w(1.2, -0.16, 0.35), w(2.5, -0.5, 0.75), w(2.5, -0.5, 1.35), w(1.2, -0.16, 1.4)],
-        bottom = top.map(p => [p[0], p[1] - 0.07, p[2]]);
-      wall(k, top, U.hull, [e * 1.8, 9, 0], { cell: 0.25 });
-      wall(k, bottom, U.hull, [e * 1.8, -9, 0], { cell: 0.25 });
-      wall(k, [top[0], top[1], bottom[1], bottom[0]], U.hull, [e * 1.8, 0, -9], { cell: 0.25 });
-      wall(k, [top[1], top[2], bottom[2], bottom[1]], U.hull, [e * 9, 0, 1], { cell: 0.25 });
-      k.at(e * 1.36, -0.3, 0.15, -HALF, 0, 0, () => k.lathe([[0, -0.6], [0.07, -0.58], [0.075, 0.1], [0.05, 0.14], [0.03, 0.16], [0.03, 0.85], [0.04, 0.86], [0.04, 1], [0.02, 1], [0, 0.98]], U.gun, { seg: 16 }));
-      k.at(e * 1.85, -0.52, 0.75, () => {
-        k.box(0.3, 0.2, 0.75, U.shell, 0.03);
-        for (let i = 0; i < 6; i++) k.at(-0.09 + (i % 3) * 0.09, -0.04 + Math.floor(i / 3) * 0.085, -0.376, HALF, 0, 0, () => k.cyl(0.032, 0.032, 0.02, U.dark, 14));
+      const over = [
+        [w(0.62, -0.15, -1), w(0.95, -0.6, -1), w(1.1, -1.4, -1)],
+        [w(0.7, -0.14, -0.62), w(1.15, -0.55, -0.6), w(1.45, -1.3, -0.6)],
+        [w(0.72, -0.11, -0.1), w(1.3, -0.52, 0), w(1.8, -1.2, 0)],
+        [w(0.74, -0.06, 0.45), w(1.5, -0.5, 0.6), w(2.1, -1.1, 0.8)],
+        [w(1.22, -0.3, 2), w(2.2, -0.72, 2.1), w(3.4, -1.15, 2.4)],
+        [w(1.6, -0.45, 3.4), w(3, -0.85, 3.5), w(4.5, -1.25, 3.9)],
+        [w(1.6, -0.5, 6), w(3, -0.9, 6), w(4.6, -1.3, 7)]
+      ];
+      for (let i = 0; i < over.length - 1; i++) for (let j = 0; j < 2; j++) wall(k, [over[i][j], over[i + 1][j], over[i + 1][j + 1], over[i][j + 1]], U.hull, [e * 6, 9, over[i][0][2]], { cell: 0.25 });
+      // the wing: out, then its tip swept forward
+      const top = [w(4.4, -1.05, 3.9), w(7.5, -1.12, 4.2), w(9.6, -1.2, 3.4), w(9.6, -1.2, 5.1), w(6.2, -1.1, 7.9), w(4.4, -1.05, 7.9)];
+      for (const [i, j, l, m] of [[0, 1, 4, 5], [1, 2, 3, 4]]) wall(k, [top[i], top[j], top[l], top[m]], U.hull, [e * 6, 9, 5], { cell: 0.4 });
+      for (const [i, j] of [[0, 1], [1, 2], [2, 3]]) wall(k, [top[i], top[j], [top[j][0], top[j][1] - 0.22, top[j][2]], [top[i][0], top[i][1] - 0.22, top[i][2]]], U.shell, [e * (i === 2 ? 20 : 7), -1, -9], { cell: 0.4 });
+      wall(k, [w(6.3, -1.092, 4.5), w(6.7, -1.1, 4.5), w(6.7, -1.09, 7.2), w(6.3, -1.085, 7.2)].map(p => [p[0], p[1] + 0.02, p[2]]), U.ochre, [e * 6, 9, 5], { cell: 0.4 });
+      // on the shoulder: a vent for the reactor, and the lamp that marks the side
+      k.at(e * 1.75, -0.58, 1.2, -0.05, 0, -e * 0.42, () => {
+        k.box(0.42, 0.04, 0.7, U.shell, 0.012);
+        for (let i = 0; i < 7; i++) k.at(0, 0.024, -0.26 + i * 0.086, 0.5, 0, 0, () => k.box(0.34, 0.008, 0.06, U.dark, 0.002));
       });
     });
   });
