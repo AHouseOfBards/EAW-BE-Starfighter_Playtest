@@ -278,7 +278,7 @@ const isBuilt = o => o.loose && o.own && !o.grows && !(o.long > 1) && !PLANT.tes
 // The tops of trees with no trunks, which a map has among whole ones: they lie on the ground where those do not stand all
 // round them.
 const CROWN = /canopy/i;
-function crownsIn(all, far = false) {
+function crownsIn(land, all, far = false) {
   if (!all.some(o => CROWN.test(o.name))) return all;
   const SIDE = 160,
     at = new Map(),
@@ -301,9 +301,17 @@ function crownsIn(all, far = false) {
     });
     for (const o of gone) o.gone = true;
   }
+  // (far off, where nobody meets them, a whole tree stands where each was, or the woods on the skyline thin out)
+  const whole = far ? all.filter(o => o.far && TREE.test(o.name) && !CROWN.test(o.name)) : [];
+  if (whole.length)
+    crowns.forEach((o, i) => {
+      if (!o.gone) return;
+      const { type, name, scale } = whole[(i * 7) % whole.length];
+      Object.assign(o, { type, name, scale, gone: false, z: land.heightAt(o.x, o.y) });
+    });
   // (then those far off: near by, where they are solid, none goes for want of one of them)
   all = all.filter(o => !o.gone);
-  return far ? all : crownsIn(all, true);
+  return far ? all : crownsIn(land, all, true);
 }
 
 // Stands everything on `land`, whose raid's base is chosen: land.things. `modelOf` gives a model file's data (model.js
@@ -361,7 +369,7 @@ export function standThings(land, modelOf) {
         c.top = Math.max(c.top, top);
       }
   };
-  let all = land.opts.city ? placesOf(land, modelOf) : crownsIn(placesOf(land, modelOf));
+  let all = land.opts.city ? placesOf(land, modelOf) : crownsIn(land, placesOf(land, modelOf));
   // (no more plants than a page can draw: of those the map has not itself, an even share)
   const added = o => o.loose && !o.own && !o.far,
     many = all.filter(added).length,
