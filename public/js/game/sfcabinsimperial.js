@@ -1,0 +1,363 @@
+// The Empire's cabins (sfcockpitcabins.js has the table).
+
+import { breakers, cards, gauge, HALF, hoop, keys, lever, pane, pedals, screens, seat, slots, wall } from './sfcabinparts.js';
+import { bare, paint, plate, soft } from './sfcockpitkit.js';
+
+// ---------------------------------------------------------------- the TIE Fighter
+
+// TIE/ln: the inside of a ball, bare plate bolted to ribs, near black, lit by red slots and little else. All of the view is
+// one round window on eight spokes. No shields, no seat to fire, no air but the suit's: hoses instead. It is steered with
+// a yoke of two grips. It is as every other one is: numbers, no names, nothing of the pilot's own.
+const T = {
+  shell: paint(0x3b3f44, 0.52),
+  frame: paint(0x565b61, 0.5),
+  dark: paint(0x17181a, 0.55),
+  tub: paint(0x303338, 0.56),
+  steel: bare(0x8f9296, 0.32),
+  gun: bare(0x46494d, 0.4),
+  floor: plate(0x4a4d51),
+  leather: soft(0x141415, 0.42),
+  rubber: soft(0x0e0e0f, 0.7),
+  web: soft(0x3a3b3d, 0.8),
+  red: paint(0x7c1a14, 0.5),
+  hull: paint(0x74797f, 0.6),
+  cell: paint(0x15171b, 0.35)
+};
+const T_KIT = { plate: T.gun, bolt: T.steel, rubber: T.rubber, shaft: T.gun, grip: T.rubber, head: T.dark, trigger: T.red, tread: T.floor, frame: T.gun, leather: T.leather, web: T.web, dark: T.dark };
+const T_PANEL = '#1e2023',
+  T_INK = '#b9bcc0',
+  T_KEYS = { r: '#ff3a22', w: '#d9dde2', g: '#3fd07a', b: '#4aa0ff' };
+
+export function tieFighter(k) {
+  // ---- the ball: rings of flat plate, sixteen round it, on ribs. In the roof over the pilot are the hatch's four slits.
+  const N = 16,
+    ring = [[-0.93, 0.725, 0.04], [-0.7, 0.86, 0.02], [-0.28, 0.98, 0], [0.2, 0.98, 0], [0.52, 0.82, 0], [0.7, 0.56, 0]];
+  const at = (j, i) => {
+    const [z, r, y] = ring[j],
+      a = ((i + 0.5) / N) * Math.PI * 2;
+    return [Math.cos(a) * r, y + Math.sin(a) * r, z];
+  };
+  const mixed = (a, b, t) => a.map((v, q) => v + (b[q] - v) * t);
+  const window = (j, i) => j === 2 && [1, 2, 4, 5].includes(i);
+  for (let j = 0; j < ring.length - 1; j++)
+    for (let i = 0; i < N; i++) {
+      const c = [at(j, i), at(j, (i + 1) % N), at(j + 1, (i + 1) % N), at(j + 1, i)];
+      if (!window(j, i)) {
+        wall(k, c, (i + j) % 3 ? T.shell : T.tub, [0, 0, (ring[j][0] + ring[j + 1][0]) / 2]);
+        continue;
+      }
+      // a window: the plate cut to a smaller four-sided hole, with a lip round it
+      const m = c.reduce((a, p) => a.map((v, q) => v + p[q] / 4), [0, 0, 0]),
+        h = c.map(p => mixed(m, p, 0.76));
+      for (let q = 0; q < 4; q++) wall(k, [c[q], c[(q + 1) % 4], h[(q + 1) % 4], h[q]], T.shell, [0, 0, 0]);
+      k.beam(h, 0.02, 0.03, T.frame, { closed: true, to: [0, 0, 0], r: 0.004 });
+      for (const p of h.map((p, q) => mixed(p, h[(q + 1) % 4], 0.5))) k.bolts(mixed(p, m, -0.12), p, 1, 0.006, T.steel, [-m[0], -m[1], -m[2]]);
+      pane(k, ...h);
+    }
+  // ribs: round it, and along it
+  for (const j of [1, 2, 3, 4]) hoop(k, 0, ring[j][2], ring[j][0], ring[j][1] - 0.008, N, 0.03, 0.028, T.frame, { turn: Math.PI / N, to: [0, 0, ring[j][0]] });
+  for (let i = 0; i < N; i += 2) {
+    const line = [];
+    for (let j = 0; j < ring.length; j++) line.push(mixed(at(j, i), [0, 0, ring[j][0]], 0.012));
+    k.beam(line, 0.026, 0.024, T.frame, { to: [0, 0, -0.05], r: 0.005 });
+  }
+  for (const j of [1, 2, 3])
+    for (let i = 0; i < N; i++) {
+      const a = mixed(at(j, i), at(j, (i + 1) % N), 0.5);
+      k.bolts(mixed(a, [0, 0, ring[j][0]], 0.028), a, 1, 0.0055, T.steel, [-a[0], -a[1], 0]);
+    }
+
+  // ---- the window: a heavy round frame bolted all round, a thin wheel of spokes inside it
+  const cy = 0.04,
+    R = 0.68,
+    Z = -0.93,
+    r = R * 0.47;
+  hoop(k, 0, cy, Z + 0.01, R + 0.03, 48, 0.05, 0.06, T.frame);
+  hoop(k, 0, cy, Z + 0.043, R + 0.014, 48, 0.018, 0.016, T.gun);
+  for (let i = 0; i < 24; i++) {
+    const a = ((i + 0.5) / 24) * Math.PI * 2;
+    k.at(Math.cos(a) * (R + 0.04), cy + Math.sin(a) * (R + 0.04), Z + 0.0355, () => k.bolt(0.0065, T.steel));
+  }
+  hoop(k, 0, cy, Z, r, 8, 0.016, 0.018, T.gun);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2,
+      d = r => [Math.cos(a) * r, cy + Math.sin(a) * r, Z];
+    k.beam([d(r + 0.002), d(R + 0.01)], 0.013, 0.018, T.gun, { to: [0, cy, 0], r: 0.0025 });
+    k.at(...d(R - 0.014), 0, 0, a, () => k.box(0.036, 0.034, 0.026, T.frame, 0.005));
+    k.at(Math.cos(a) * r, cy + Math.sin(a) * r, Z + 0.0095, () => k.bolt(0.005, T.steel));
+  }
+  const glass = [];
+  for (let i = 0; i < 32; i++) glass.push([Math.cos((i / 32) * Math.PI * 2) * (R + 0.01), cy + Math.sin((i / 32) * Math.PI * 2) * (R + 0.01), Z - 0.01]);
+  pane(k, ...glass);
+
+  // ---- the console under it: one casting with its corners cut, the screens sunk in it
+  const lip = -0.0715;
+  k.at(0, 0, -0.52, () => {
+    const o = [[-0.29, -0.3], [0.29, -0.3], [0.3, -0.14], [0.255, lip - 0.004], [-0.255, lip - 0.004], [-0.3, -0.14]];
+    const hole = (x0, x1) => [[x0, -0.2225], [x1, -0.2225], [x1, -0.0965], [x0, -0.0965]];
+    k.prism(o, 0.05, T.shell, 0.0035, { holes: [hole(-0.2415, -0.0915), hole(-0.0815, 0.0815), hole(0.0915, 0.2415)] });
+    for (const [x, y] of [[-0.272, -0.15], [0.272, -0.15], [-0.247, -0.087], [0.247, -0.087], [-0.0865, -0.087], [0.0865, -0.087], [-0.272, -0.282], [0.272, -0.282]]) k.at(x, y, 0.0005, () => k.bolt(0.0042, T.steel));
+  });
+  screens(k, { ...T, shell: T.dark }, [[-0.1665, -0.1625, -0.536, 0.04, 0], [0, -0.1625, -0.538, 0, 1], [0.1665, -0.1625, -0.536, -0.04, 2]], { t: 0.004, deep: 0.012, bolts: false });
+  wall(k, [[-0.255, lip - 0.005, -0.523], [0.255, lip - 0.005, -0.523], [0.52, -0.15, -0.93], [-0.52, -0.15, -0.93]], T.dark, [0, 1, 0]);
+  k.both(e => wall(k, [[e * 0.255, lip - 0.005, -0.523], [e * 0.3, -0.14, -0.523], [e * 0.6, -0.3, -0.9], [e * 0.52, -0.15, -0.93]], T.dark, [e * 3, 1, 0]));
+  // a rail along its brow, with the craft's number
+  k.at(0, -0.252, -0.5185, () => {
+    k.panel(0.5, 0.042, p => {
+      p.face(T_PANEL).corners(0.4, 0.17);
+      ['ION L', 'ION R', 'SOLAR', 'LASER', 'TRACK', 'COMMS'].forEach((n, i) => p.text(n, 6.6 + i * 6.05 + (i > 2 ? 6.6 : 0), 0.75, 0.42, T_INK));
+      p.marks(23, 2.2, 0.8, 5, '#ff5a3c', { seed: 31, lit: 0.8 });
+      p.text('TIE/LN', 24.9, 1.1, 0.7, T_INK);
+      slots(p, 0.95, 1.1, 3, 4, 77);
+      slots(p, 46, 1.1, 3, 4, 93);
+    }, T.gun);
+    for (let i = 0; i < 6; i++) k.at((6.6 + i * 6.05 + (i > 2 ? 6.6 : 0) - 25) / 100, 0.006, 0.004, () => k.toggle(T.steel, true));
+  });
+
+  // ---- a wing of controls each side, bent round to the pilot
+  k.both(e =>
+    k.at(e * 0.385, -0.205, -0.485, -0.3, -e * 0.62, 0, () => {
+      const S = [[-0.095, -0.1], [0.095, -0.1], [0.095, 0.045], [0.045, 0.095], [-0.095, 0.095]].map(([x, y]) => [x * e, y]);
+      k.prism(e > 0 ? S : S.reverse(), 0.04, T.shell, 0.005);
+      for (const [x, y] of [[-0.085, 0.085], [0.04, 0.085], [0.085, 0.042], [0.085, -0.09], [-0.085, -0.09]]) k.at(x * e, y, 0.0005, () => k.bolt(0.0042, T.steel));
+      k.at(-e * 0.022, 0.026, 0.003, () =>
+        k.panel(0.118, 0.105, p => {
+          p.face(T_PANEL).corners(0.35, 0.15);
+          if (e < 0) {
+            p.text('POWER', 2.9, 9.8, 0.42, T_INK).text('HULL', 6.95, 9.8, 0.38, T_INK).text('DRIVE', 9.4, 9.8, 0.38, T_INK);
+            slots(p, 0.8, 5.2, 4.4, 5, 1234);
+            gauge(p, 6.6, 5.2, 0.7, 3.8, '', T_INK);
+            gauge(p, 8.9, 5.2, 0.7, 3.8, '', T_INK);
+            p.seam([[0.5, 4.5], [11.3, 4.5]]);
+            keys(p, 0.8, 0.7, 0.95, 0.24, ['w.', '.r', 'ww'], T_KEYS, { lit: 0.45 });
+            p.text('ALARMS', 8.2, 0.55, 0.38, T_INK);
+          } else {
+            p.text('ORDNANCE', 5.9, 9.8, 0.42, T_INK);
+            p.seam([[0.5, 5.4], [11.3, 5.4]]);
+            keys(p, 1, 0.7, 0.95, 0.24, ['ww.w', '.w.r', 'w.ww'], T_KEYS, { lit: 0.45 });
+            slots(p, 6.6, 1, 4.3, 5, 4321);
+          }
+        }, T.gun)
+      );
+      if (e < 0) {
+        k.at(0.0325, 0.0445, 0.0072, () => k.bar(0.007, 0.038, 0xff4a2a, 'hullLeft', { n: 10 }));
+        k.at(0.0555, 0.0445, 0.0072, () => k.bar(0.007, 0.038, 0xff4a2a, 'thrust', { n: 10 }));
+        k.at(0.045, -0.002, 0.006, () => k.sign('LOW', 0.032, 0.012, 0xff3a22, 'hull', { size: 0.6 }));
+        k.at(0.045, -0.018, 0.006, () => k.sign('FIRE', 0.032, 0.012, 0xff3a22, 'fire', { size: 0.6 }));
+        k.at(0.012 - 0.0, -0.002, 0.006, () => k.sign('ION', 0.026, 0.012, 0x8fd0ff, 'ion', { size: 0.6 }));
+        k.at(0.012, -0.018, 0.006, () => k.sign('PWR', 0.026, 0.012, 0xe8ecf0, 'power', { size: 0.6, level: 2.4 }));
+      } else {
+        for (let i = 0; i < 6; i++) k.at(-0.022 + (i % 3) * 0.034 - 0.034, 0.057 - Math.floor(i / 3) * 0.018, 0.0065, () => k.lamp(0.026, 0.009, 0.004, 0xff3a22, 'arm' + (i + 1), { level: 1.5, body: T.dark }));
+        k.at(0.012, 0.0165, 0.006, () => k.sign('LOCK', 0.03, 0.0105, 0xff3a22, 'lock', { size: 0.55 }));
+        k.at(-0.022, 0.0165, 0.006, () => k.sign('HEAT', 0.03, 0.0105, 0xffa030, 'heat', { size: 0.55 }));
+        k.at(-0.056, 0.0165, 0.006, () => k.sign('MISSILE', 0.03, 0.0105, 0xff2a1c, 'warn', { size: 0.55 }));
+      }
+      // under it a pad of round studs and a crank for the vent
+      k.at(-e * 0.03, -0.066, 0.002, () => {
+        for (let i = 0; i < 4; i++) k.at((i - 1.5) * 0.022, 0, 0, () => k.lamp(0.011, 0.011, 0.006, i % 2 ? 0xe8ecf0 : 0xff3a22, i === 1 ? 'target' : i === 2 ? 'comms' : 'panel', { round: true, level: 1, body: T.gun }));
+      });
+      k.at(e * 0.062, -0.062, 0, () => k.knob(0.014, 0.016, T.dark, T.web));
+      k.at(e * 0.074, 0.005, 0.001, () => k.at(0, 0, 0, 0, 0, HALF, () => k.grab(0.06, 0.022, 0.0055, T.steel, T.gun)));
+    })
+  );
+
+  // ---- the sight: a round screen on a stalk, right of the window
+  k.at(0.286, -0.03, -0.5, -0.06, -0.48, 0, () => {
+    k.scopeScreen(0.098, true);
+    k.at(0, 0, -0.026, HALF, 0, 0, () => k.lathe([[0, -0.034], [0.03, -0.034], [0.05, -0.012], [0.057, -0.006], [0.057, 0.036], [0.053, 0.04], [0.049, 0.04], [0.049, 0.026]], T.shell, { seg: 36, sharp: 0.8 }));
+    for (let i = 0; i < 8; i++) k.at(Math.cos((i + 0.5) * (HALF / 2)) * 0.053, Math.sin((i + 0.5) * (HALF / 2)) * 0.053, 0.0142, () => k.bolt(0.0024, T.steel));
+    k.at(0.0, 0.058, -0.01, () => k.box(0.05, 0.006, 0.044, T.dark, 0.002));
+    k.at(0, -0.06, -0.015, 0, 0, 0, () => k.cyl(0.014, 0.012, 0.02, T.steel, 12));
+  });
+  k.tube([[0.292, -0.09, -0.515], [0.296, -0.13, -0.525], [0.3, -0.2, -0.54]], 0.01, T.steel);
+  k.tube([[0.3, -0.05, -0.545], [0.325, -0.1, -0.57], [0.33, -0.2, -0.56]], 0.0045, T.rubber);
+
+  // ---- pipes and cables, clamped to the ribs: power from the wings, coolant round the window
+  k.both(e => {
+    const round = (r, a0, a1, z, n = 9) => Array.from({ length: n }, (_, i) => [e * Math.cos(a0 + ((a1 - a0) * i) / (n - 1)) * r, 0.02 + Math.sin(a0 + ((a1 - a0) * i) / (n - 1)) * r, z]);
+    k.tube(round(0.765, -0.45, 1.3, -0.83), 0.0125, T.gun, { steps: 24 });
+    k.tube(round(0.795, -0.45, 1.3, -0.795), 0.009, T.red, { steps: 24 });
+    k.tube(round(0.82, -0.4, 1.1, -0.75), 0.0135, T.rubber, { ribs: 95 });
+    for (const a of [-0.2, 0.2, 0.6, 1.0]) k.at(e * Math.cos(a) * 0.79, 0.02 + Math.sin(a) * 0.79, -0.795, 0, 0, e > 0 ? a : Math.PI - a, () => k.at(0, 0, 0, 0, 0.7 * 1, 0, () => k.box(0.088, 0.02, 0.034, T.gun, 0.004)));
+    // the junction they come from, with its red telltales
+    k.at(e * 0.76, -0.3, -0.53, 0.25, -e * 1.0, 0, () => {
+      k.box(0.15, 0.11, 0.07, T.tub, 0.007);
+      k.at(0, 0, 0.0355, () =>
+        k.panel(0.13, 0.09, p => {
+          p.face(T_PANEL).corners(0.35, 0.15).text(e < 0 ? 'SOLAR FEED L' : 'SOLAR FEED R', 6.5, 8, 0.5, T_INK);
+          slots(p, 1, 4.2, 6, 4, e < 0 ? 55 : 66);
+          p.dial(10, 5.4, 1.5, { at: 0.66, ink: '#e0e2e4' });
+          breakers(p, 1.6, 2.1, 6, 1.95, ['A', 'B', 'C', 'D', 'E', 'F'], T_INK);
+        }, T.gun)
+      );
+    });
+  });
+  // a panel over the window: cabin lights, the hatch
+  // where a wing's pylon meets the ball: a bolted flange, the bus bars that bring its power in, and the drum they feed
+  k.both(e => {
+    k.at(e * 0.95, 0.06, -0.04, 0, 0, e * HALF, () => {
+      k.lathe([[0.335, -0.01], [0.335, 0.018], [0.323, 0.03], [0.255, 0.03], [0.243, 0.018], [0.243, -0.01]], T.frame, { seg: 36 });
+      k.cyl(0.245, 0.245, 0.012, T.tub, 36);
+      for (let i = 0; i < 16; i++) k.at(Math.cos((i + 0.5) * HALF / 4) * 0.289, 0.03, Math.sin((i + 0.5) * HALF / 4) * 0.289, -HALF, 0, 0, () => k.bolt(0.0085, T.steel));
+      for (let i = 0; i < 4; i++) k.at(0, 0.008, 0, 0, i * HALF + HALF / 2, 0, () => k.at(0.17, 0, 0, () => k.box(0.12, 0.022, 0.03, T.frame, 0.005)));
+    });
+    k.at(e * 0.935, 0.06, -0.04, 0, -e * HALF, 0, () => {
+      k.box(0.2, 0.2, 0.03, T.shell, 0.012);
+      k.at(0, 0.0, 0.0155, () =>
+        k.panel(0.17, 0.17, p => {
+          p.face(T_PANEL).corners(0.6, 0.24).text(e < 0 ? 'PYLON L' : 'PYLON R', 8.5, 15, 0.9, T_INK).text('LIVE - DO NOT OPEN IN FLIGHT', 8.5, 1.4, 0.42, T_INK);
+          p.dial(4.8, 11, 2.2, { at: 0.62, label: 'VOLTS', ink: '#e0e2e4' }).dial(12.2, 11, 2.2, { at: 0.48, label: 'TEMP', ink: '#e0e2e4' });
+          slots(p, 1.6, 3, 13.8, 7, e < 0 ? 141 : 242);
+        }, T.gun, { dots: 22 })
+      );
+    });
+    // the bus bars forward, each in its clamps
+    [[0.14, T.red], [0.06, T.gun], [-0.02, T.red]].forEach(([y, c]) =>
+      k.beam([[e * 0.92, y, -0.36], [e * 0.893, y, -0.45], [e * 0.815, y - 0.01, -0.66], [e * 0.775, y - 0.015, -0.76]], 0.034, 0.012, c, { to: [0, y, -0.4], r: 0.003 })
+    );
+    for (const [x, z, a] of [[0.897, -0.42, 0.3], [0.822, -0.63, 0.38]]) k.at(e * x, 0.06, z, 0, -e * (HALF - a), 0, () => {
+      k.box(0.035, 0.24, 0.036, T.gun, 0.005);
+      for (const y of [-0.105, 0.105]) k.at(0, y, 0.018, () => k.bolt(0.005, T.steel));
+    });
+    // the bench behind the consoles, and the cells on it that carry the craft through a shadow
+    wall(k, [[e * 0.53, -0.43, -0.42], [e * 0.86, -0.43, -0.42], [e * 0.91, -0.43, 0.32], [e * 0.53, -0.43, 0.32]], T.shell, [0, 9, 0]);
+    wall(k, [[e * 0.53, -0.43, -0.42], [e * 0.53, -0.7, -0.42], [e * 0.53, -0.7, 0.32], [e * 0.53, -0.43, 0.32]], T.tub, [0, -0.5, 0]);
+    wall(k, [[e * 0.53, -0.43, -0.42], [e * 0.86, -0.43, -0.42], [e * 0.7, -0.72, -0.42], [e * 0.53, -0.72, -0.42]], T.tub, [0, 0, -9]);
+    for (const z of [-0.33, -0.19, 0.0, 0.14]) {
+      k.at(e * 0.72, -0.37, z, 0, 0, HALF, () => {
+        k.cyl(0.058, 0.058, 0.27, T.gun, 20, 0.012);
+        for (const y of [-0.09, 0.09]) k.at(0, y, 0, () => k.torus(0.0595, 0.005, T.frame, { seg: 22, tube: 6 }));
+      });
+      k.at(e * 0.72, -0.309, z, -HALF, 0, 0, () => k.lamp(0.05, 0.007, 0.004, 0xff3a22, 'power', { level: 1.1, body: T.dark }));
+      k.tube([[e * 0.86, -0.36, z], [e * 0.9, -0.3, z], [e * 0.935, -0.2, z * 0.7 - 0.02]], 0.009, T.rubber, { ribs: 90 });
+    }
+  });
+  // the hatch overhead: two dogs that hold it, each with its lever, and the shaft that turns both
+  k.beam([[-0.3, 0.862, -0.33], [0.3, 0.862, -0.33]], 0.05, 0.05, T.frame, { to: [0, 0, -0.33], r: 0.008 });
+  k.tube([[-0.36, 0.83, -0.375], [0.36, 0.83, -0.375]], 0.011, T.steel, { straight: true });
+  k.both(e => {
+    k.at(e * 0.2, 0.822, -0.38, 0.35, 0, 0, () => {
+      k.box(0.09, 0.06, 0.09, T.gun, 0.008);
+      for (const x of [-0.03, 0.03]) k.at(x, -0.031, 0.025, HALF, 0, 0, () => k.bolt(0.005, T.steel));
+      k.at(0, -0.03, -0.01, 0.5, 0, 0, () => {
+        k.at(0, -0.035, 0, () => k.box(0.018, 0.08, 0.012, T.steel, 0.003));
+        k.at(0, -0.08, 0, 0, 0, HALF, () => k.cyl(0.011, 0.011, 0.06, T.red, 14));
+      });
+    });
+    k.tube([[e * 0.33, 0.6, -0.76], [e * 0.36, 0.72, -0.62], [e * 0.38, 0.8, -0.45], [e * 0.38, 0.86, -0.25], [e * 0.37, 0.87, 0.1]], 0.014, T.rubber, { ribs: 90 });
+  });
+  k.at(0, 0.7, -0.66, 0.95, 0, 0, () => {
+    k.box(0.34, 0.1, 0.05, T.shell, 0.007);
+    k.at(0, 0, 0.0255, () => {
+      k.panel(0.32, 0.084, p => {
+        p.face(T_PANEL).corners(0.4, 0.17);
+        slots(p, 1, 4.4, 8, 4, 818);
+        slots(p, 23, 4.4, 8, 4, 919);
+        p.text('CABIN', 5, 1, 0.5, T_INK).text('HATCH SEAL', 16, 1, 0.5, T_INK).text('BEACON', 27, 1, 0.5, T_INK);
+        p.hazard(11, 7.1, 10, 0.6, '#a81d14', '#141416');
+      }, T.gun);
+      for (const x of [-0.13, -0.11, -0.09, 0.09, 0.11, 0.13]) k.at(x, -0.018, 0.003, () => k.toggle(T.steel, x !== 0.11));
+      k.at(0, 0.004, 0.003, () => k.grab(0.08, 0.026, 0.0055, T.red, T.gun));
+    });
+  });
+
+  // ---- floor, pedals, yoke
+  wall(k, [[-0.5, -0.7, -0.58], [0.5, -0.7, -0.58], [0.7, -0.7, -0.05], [-0.7, -0.7, -0.05]], T.floor, [0, 0, 0]);
+  wall(k, [[-0.7, -0.7, -0.05], [0.7, -0.7, -0.05], [0.6, -0.7, 0.5], [-0.6, -0.7, 0.5]], T.floor, [0, 0, 0]);
+  k.beam([[-0.5, -0.69, -0.575], [0.5, -0.69, -0.575]], 0.04, 0.03, T.frame, { to: [0, 0, -0.5] });
+  wall(k, [[-0.29, -0.29, -0.55], [0.29, -0.29, -0.55], [0.24, -0.72, -0.66], [-0.24, -0.72, -0.66]], T.tub, [0, -0.4, 0]);
+  for (const x of [-0.15, 0, 0.15]) k.beam([[x, -0.29, -0.545], [x * 0.85, -0.7, -0.65]], 0.03, 0.02, T.frame, { to: [0, -0.4, 0] });
+  k.at(0, -0.4, -0.558, 0.25, 0, 0, () => k.at(0.075, 0, 0, () => k.panel(0.1, 0.1, p => p.face(T_PANEL).vent(1, 1, 8, 8, 9).corners(0.4, 0.15), T.gun)));
+  pedals(k, 0.13, -0.56, -0.5, T_KIT);
+  k.at(0, -0.7, -0.33, () => {
+    k.at(0, 0.02, 0, () => k.box(0.16, 0.04, 0.16, T.gun, 0.008));
+    k.lathe([[0.058, 0.04], [0.05, 0.052], [0.055, 0.062], [0.045, 0.074], [0.05, 0.084], [0.038, 0.098], [0.026, 0.104]], T.rubber, { seg: 22, sharp: 0.2 });
+    k.mover('stick', [0, 0.04, 0], () => {
+      k.tube([[0, 0.05, 0], [0, 0.2, -0.012], [0, 0.31, 0.005]], 0.019, T.gun, { seg: 14 });
+      k.at(0, 0.325, 0.008, -0.35, 0, 0, () => {
+        k.box(0.12, 0.05, 0.045, T.shell, 0.009);
+        k.at(0, 0.0, 0.0235, () => k.panel(0.07, 0.03, p => (p.face(T_PANEL), slots(p, 0.6, 0.6, 5.8, 3, 303)), T.gun));
+        k.both(e => {
+          k.tube([[e * 0.055, 0, 0], [e * 0.1, 0.006, 0], [e * 0.13, 0.03, 0.004]], 0.0125, T.gun, { seg: 12 });
+          k.at(e * 0.135, 0.055, 0.006, 0, 0, -e * 0.18, () => {
+            k.lathe([[0.012, -0.055], [0.019, -0.05], [0.02, -0.03], [0.0178, -0.02], [0.0205, -0.008], [0.0178, 0.004], [0.0205, 0.016], [0.019, 0.034], [0.012, 0.04]], T.rubber, { seg: 14, sharp: 0.1 });
+            k.at(0, 0.045, 0, () => k.cyl(0.0205, 0.018, 0.014, T.dark, 14));
+            k.at(0, 0.053, 0.002, -HALF, 0, 0, () => k.lamp(0.013, 0.013, 0.006, 0xff2a18, 'panel', { round: true, level: 0.9 }));
+            k.at(0, 0.02, -0.024, 0.3, 0, 0, () => k.box(0.01, 0.028, 0.012, T.red, 0.003));
+          });
+        });
+      });
+    });
+  });
+  // side consoles, low: throttle to the left, comms to the right
+  k.both(e => {
+    k.at(e * 0.45, -0.44, -0.08, 0, 0, 0, () => {
+      k.box(0.19, 0.05, 0.42, T.shell, 0.008);
+      k.at(0, -0.14, 0, () => k.box(0.15, 0.24, 0.36, T.tub, 0.006));
+      k.at(0, 0.0255, 0, -HALF, 0, 0, () =>
+        k.panel(0.17, 0.39, p => {
+          p.face(T_PANEL).corners(0.5, 0.2).worn(8, 26, 6, 18);
+          if (e < 0) {
+            p.text('THRUST', 4.4, 22.4, 0.7, T_INK).seam([[8.4, 21.5], [8.4, 38]]).seam([[0.6, 21.2], [16.4, 21.2]]);
+            for (let i = 0; i <= 5; i++) p.line([[6.9, 24.8 + i * 2.2], [7.5, 24.8 + i * 2.2]], 0.08, { color: T_INK, high: 0, rough: 0.6 });
+            p.text('ION DRIVE', 12.6, 37, 0.55, T_INK).dial(10.8, 34, 1.5, { at: 0.6, label: 'L' }).dial(14.5, 34, 1.5, { at: 0.63, label: 'R' });
+            slots(p, 9.2, 24, 6.8, 9, 505);
+            breakers(p, 1.8, 18.9, 8, 1.9, ['L1', 'L2', 'D1', 'D2', 'TRK', 'COM', 'LTS', 'HTR'], T_INK);
+            p.vent(1.6, 2, 13.8, 13, 14, '#2e3135');
+          } else {
+            p.text('COMMS', 8.5, 37, 0.6, T_INK);
+            p.vent(1.4, 30, 6, 6, 7, '#2e3135');
+            keys(p, 8.8, 30, 1.3, 0.35, ['w.wr', 'ww.w', '.www', 'w.w.'], T_KEYS, { lit: 0.45 });
+            p.seam([[0.6, 28.6], [16.4, 28.6]]).text('SUIT AIR', 4.6, 27.4, 0.55, T_INK).text('SUIT POWER', 12.4, 27.4, 0.55, T_INK);
+            p.dial(4.6, 19, 2, { at: 0.8, red: 2, label: 'AIR' }).dial(12.4, 19, 2, { at: 0.7, label: 'VOLTS' });
+            cards(p, 2, 13, 13, 'ORDERS', '#8c1a14', T_INK);
+            slots(p, 1.4, 2, 14.2, 13, 606);
+          }
+        }, T.gun, { dots: 26 })
+      );
+    });
+  });
+  lever(k, [-0.495, -0.411, -0.185], 'throttle', T_KIT, {
+    long: 0.085,
+    wide: 0.05,
+    deep: 0.13,
+    knob: () => {
+      k.at(0, 0.004, 0, () => k.box(0.05, 0.026, 0.034, T.dark, 0.007));
+      k.at(0, 0.0175, 0, -HALF, 0, 0, () => k.lamp(0.03, 0.007, 0.003, 0xff3a22, 'boost', { level: 2 }));
+    }
+  });
+  // the suit's hoses, coupled in
+  for (const [x, c] of [[0.412, T.rubber], [0.49, T.rubber]]) {
+    k.at(x, -0.402, -0.045, () => k.cyl(0.02, 0.017, 0.028, T.steel, 14));
+    k.tube([[x, -0.4, -0.045], [x + 0.005, -0.34, -0.03], [x + 0.03, -0.3, 0.06], [x + 0.02, -0.33, 0.2], [x - 0.08, -0.42, 0.3]], 0.0145, c, { ribs: 105 });
+  }
+  seat(k, T_KIT, { y: -0.53, back: 0.36, wide: 0.44, ribs: 4, head: 0.05 });
+  // behind: a round hatch in a flat wall, and its wheel
+  k.at(0, 0, 0.6, 0, Math.PI, 0, () => {
+    k.at(0, 0, 0, () => wall(k, [[-0.76, -0.76, 0], [0.76, -0.76, 0], [0.76, 0.76, 0], [-0.76, 0.76, 0]], T.tub, [0, 0, 9]));
+    hoop(k, 0, 0.05, 0.02, 0.34, 24, 0.05, 0.04, T.frame);
+    k.at(0, 0.2, 0.03, HALF, 0, 0, () => k.torus(0.08, 0.009, T.steel, { seg: 24 }));
+  });
+
+  // ---- outside: the pylons and the two great panels, black cells in a frame of six spokes
+  k.outer(() =>
+    k.both(e => {
+      k.at(e * 1.75, 0, 0, 0, 0, HALF, () => k.cyl(0.42, 0.42, 1.2, T.hull, 8, 0.02));
+      k.at(e * 2.75, 0, 0, 0, 0, HALF, () => k.cyl(0.3, 0.3, 0.9, T.hull, 8, 0.02));
+      const H = [[-2.42, 4.4], [-3.55, 0], [-2.42, -4.4], [2.42, -4.4], [3.55, 0], [2.42, 4.4]].map(([z, y]) => [e * 3.2, y, z]);
+      for (let i = 0; i < 6; i++) {
+        const a = H[i],
+          b = H[(i + 1) % 6],
+          m = [e * 3.2, 0, 0];
+        // (each cell in strips, a hair apart, so they catch the light by turns)
+        for (let q = 0; q < 6; q++) wall(k, [mixed(m, a, 0.14 + q * 0.143), mixed(m, b, 0.14 + q * 0.143), mixed(m, b, 0.14 + (q + 0.93) * 0.143), mixed(m, a, 0.14 + (q + 0.93) * 0.143)].map(p => [p[0] + e * 0.02 * (q % 2), p[1], p[2]]), T.cell, [0, 0, 0.1], { cell: 0.4 });
+        wall(k, [m, a, b, b].map(p => [p[0] + e * 0.03, p[1], p[2]]), T.dark, [0, 0, 0.1], { cell: 1 });
+        k.beam([a, b], 0.16, 0.1, T.hull, { to: [0, 0, 0] });
+        k.beam([m, a], 0.14, 0.12, T.hull, { to: [0, 0.01, 0] });
+      }
+      k.at(e * 3.13, 0, 0, 0, 0, HALF, () => k.cyl(0.7, 0.7, 0.14, T.hull, 6, 0.02));
+      // the chin guns
+      k.at(e * 0.36, -0.97, -1.05, -HALF, 0, 0, () => k.lathe([[0, -0.2], [0.04, -0.2], [0.04, 0], [0.02, 0.02], [0.018, 0.2], [0, 0.2]], T.gun, { seg: 12 }));
+    })
+  );
+}
