@@ -27,10 +27,12 @@ const { CABINS } = await import('../public/js/game/sfcockpitcabins.js');
 const { makeCabin } = await import('../public/js/game/sfcockpitmake.js');
 const { SCOPES } = await import('../public/js/game/sfcockpitscopes.js');
 
+// Cabins whose cockpit (its colors and its targeting computer) comes with the mod that flies it.
+const AWAITED = ['gen_mandalorian', 'vong_skipper', 'vong_chamber', 'sekotan'];
 const MOST = 150000; // triangles of one cabin: what the slowest card we test with still draws in under a millisecond
 for (const id of Object.keys(CABINS)) {
   const def = CABINS[id];
-  assert(SCOPES[def.of || id], `${id}: its targeting computer has no picture`);
+  assert(SCOPES[def.of || id] || AWAITED.includes(id), `${id}: its targeting computer has no picture`);
   const { made } = makeCabin(id), // (throws when its panels do not fit on their sheet)
     shapes = [made.inside, made.outside, ...made.moving.map(m => m.shape)];
   let n = 0;
