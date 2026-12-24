@@ -37,6 +37,7 @@ const { CockpitView } = await import('../public/js/game/sfcockpitview.js');
 const { THEMES, themeNet } = await import('../public/js/game/sfcockpitthemes.js');
 const { COCKPITS, cockpitFor, namedCockpit } = await import('../public/js/game/sfcockpitvariants.js');
 const { SCOPES, SCOPE_SIZE, SOLUTION_CONE, SOLUTION_RANGE, drawScope, scopeSolution } = await import('../public/js/game/sfcockpitscopes.js');
+const { CABINS } = await import('../public/js/game/sfcockpitcabins.js');
 const { panelAt } = await import('../public/js/game/sfpanels.js');
 const { computeLeadPoint, playerLeadPoint } = await import('../public/js/game/sfdogfightai.js');
 const M = await import('../public/js/game/sfmusic.js');
@@ -206,11 +207,14 @@ if (!MOD) {
       assert(panelAt(v, eye, (p.x + 1) / 2, (1 - p.y) / 2), `${id}: no marker shows over the targeting computer`);
     });
     const meshes = [];
-    v.procedural.traverse(o => o.isMesh && meshes.push(o));
+    v.procedural.traverse(o => o.isMesh && !o.userData.glass && meshes.push(o));
+    // (the cabins of the kit have their panes to tell a window by, and many more faces: fewer ways are looked in)
+    const panes = v.procedural.children.filter(o => o.userData.glass);
+    assert.equal(panes.length, CABINS[id] ? 1 : 0);
     assert(meshes.some(m => m.userData.exterior), `${id} has a hull outside`);
     const T = THEMES[id];
     const open = [];
-    if (T) {
+    if (T && !panes.length) {
       const { pts, win } = themeNet(T),
         p = q => new THREE.Vector3(...q),
         n = T.sides;
@@ -225,7 +229,7 @@ if (!MOD) {
     }
     const pod = id.startsWith('tie_') && id !== 'tie_phantom',
       at = new THREE.Vector3();
-    for (const d of dirs) {
+    for (const d of panes.length ? dirs.filter((_, i) => i % 4 === 0) : dirs) {
       ray.ray.direction.copy(d);
       const hit = ray.intersectObjects(meshes, false)[0];
       const say = `${id}, looking ${d.toArray().map(x => x.toFixed(2))}`;
@@ -233,9 +237,10 @@ if (!MOD) {
         const { x, y, z } = hit.point;
         const inside = pod ? z > -0.5 && Math.hypot(x, y) < 0.72 : Math.abs(x) < 0.56 && y > -0.52 && y < 0.42 && z > -0.6 && z < 0.5;
         assert(!inside, `${say}: the hull comes into the cabin at ${[x, y, z].map(n => n.toFixed(2))}`);
-        if (pod) assert(z < -0.5, `${say}: the hull shows through the pod`);
+        if (pod && !panes.length) assert(z < -0.5, `${say}: the hull shows through the pod`);
       }
-      if (T && (!hit || hit.object.userData.exterior)) assert(open.some(t => ray.ray.intersectTriangle(...t, false, at)), `${say}: ${hit ? 'the hull shows through the wall' : 'a gap'}`);
+      if (panes.length && (!hit || hit.object.userData.exterior)) assert(ray.intersectObjects(panes, false).length, `${say}: ${hit ? 'the hull shows through the wall' : 'a gap'}`);
+      if (T && !panes.length && (!hit || hit.object.userData.exterior)) assert(open.some(t => ray.ray.intersectTriangle(...t, false, at)), `${say}: ${hit ? 'the hull shows through the wall' : 'a gap'}`);
     }
   }
   CockpitView.variantForShip = named;

@@ -1,0 +1,548 @@
+// What a cockpit is made of and how it is lit (the cabins: sfcockpitcabins.js, their parts: sfcockpitkit.js).
+//
+// One material draws a whole cabin, so all that stands still in it is one draw. Every vertex says which surface it is of
+// (worn paint, bare metal, leather, floor plate, or the cabin's own sheet of panels), and the light is worked out in the
+// cabin's own frame: the sun comes in through the shape of the windows, so the shadows of the struts sweep over the cabin as
+// the craft turns; the sky and the land light what faces the glass; the screens cast a glow; shots and blasts light it
+// from their side. All of the surfaces are made here, in code.
+//
+// The WebGPU twin is `sfPit` and `sfPitGlass` in gpu/programs-sf.js: change both together.
+
+import * as THREE from '../../vendor/three/build/three.module.js';
+
+// The surfaces a part can be of (Kit's skins name them).
+export const PAINT = 0,
+  METAL = 1,
+  SOFT = 2,
+  TREAD = 3,
+  SHEET = 4;
+
+// The lamps and lit legends whose light follows the craft (CockpitView.update sets them, 0 to 1). A part says which one it
+// is by its place here.
+export const LAMPS = [
+  'power', // lit while the craft has power: it falters with an ion hit
+  'panel', // the back lights of the panels
+  'shield', // how much shield is left
+  'shieldLow', // blinks: the shield is nearly gone, or down
+  'hull', // blinks: under half a hull
+  'fire', // blinks fast: under a quarter of it
+  'ion', // an ion hit has hold of the craft
+  'boost', // the afterburner is on
+  'heat', // the guns near overheating
+  'gunsLocked', // they cannot fire
+  'arm1', // a torpedo or missile left in each tube: six lamps
+  'arm2',
+  'arm3',
+  'arm4',
+  'arm5',
+  'arm6',
+  'lock', // locking on, and steady once it has
+  'warn', // an enemy is locked on to this craft or has fired a missile at it
+  'open', // S-foils in attack position
+  'shut', // S-foils closed for cruise
+  'alt', // the other way to fire is ready
+  'target', // a target is picked
+  'comms', // the wingmen have an order
+  'droid' // the astromech at work, or the flight computer: it flickers
+];
+export const LAMP = Object.fromEntries(LAMPS.map((n, i) => [n, i + 1]));
+const ROWS = 12; // rows of `cabin` before the lamps
+
+// ---------------------------------------------------------------- the surfaces
+
+// A square of smooth noise that repeats: `cells` across, from the generator `rnd`, added into `out` at `gain`.
+function noise(out, n, cells, gain, rnd, cellsY = cells) {
+  const g = new Float32Array(cells * cellsY).map(() => rnd() * 2 - 1),
+    row = new Float32Array(n * cellsY),
+    X = new Int32Array(n),
+    F = new Float32Array(n);
+  for (let x = 0; x < n; x++) {
+    const p = (x * cells) / n,
+      i = Math.floor(p),
+      f = p - i;
+    X[x] = i;
+    F[x] = f * f * (3 - 2 * f);
+  }
+  for (let y = 0; y < cellsY; y++)
+    for (let x = 0; x < n; x++) {
+      const a = g[y * cells + X[x]],
+        b = g[y * cells + ((X[x] + 1) % cells)];
+      row[y * n + x] = (a + (b - a) * F[x]) * gain;
+    }
+  for (let y = 0; y < n; y++) {
+    const p = (y * cellsY) / n,
+      i = Math.floor(p),
+      f0 = p - i,
+      f = f0 * f0 * (3 - 2 * f0),
+      a = i * n,
+      b = ((i + 1) % cellsY) * n,
+      o = y * n;
+    for (let x = 0; x < n; x++) out[o + x] += row[a + x] + (row[b + x] - row[a + x]) * f;
+  }
+}
+
+export function random(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), s | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const byte = v => (v <= 0 ? 0 : v >= 1 ? 255 : (v * 255 + 0.5) | 0);
+
+// Heights to a picture: the slope in the first two channels, then how rough it is and its tone.
+function reliefOf(h, n, m, deep, rough, tone, out = new Uint8Array(n * m * 4)) {
+  for (let y = 0; y < m; y++) {
+    const u = ((y + m - 1) % m) * n,
+      d = ((y + 1) % m) * n,
+      o = y * n;
+    for (let x = 0; x < n; x++) {
+      const i = o + x,
+        l = x ? i - 1 : i + n - 1,
+        r = x < n - 1 ? i + 1 : i - n + 1;
+      const sx = (h[l] - h[r]) * deep,
+        sy = (h[u + x] - h[d + x]) * deep,
+        k = 0.5 / Math.sqrt(1 + sx * sx + sy * sy);
+      out[i * 4] = byte(0.5 + sx * k);
+      out[i * 4 + 1] = byte(0.5 + sy * k);
+      out[i * 4 + 2] = byte(rough ? rough[i] : 0.5);
+      out[i * 4 + 3] = byte(tone ? tone[i] : 0.7);
+    }
+  }
+  return out;
+}
+
+function pixels(data, w, h, wrap = true, name = '') {
+  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  t.name = name;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.wrapS = t.wrapT = wrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.colorSpace = THREE.NoColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+// Each surface: 0.3 of a metre across (Kit), so 1024 dots stay sharp at the widest screens. `n`: the size.
+const MAKE = {
+  // Sprayed paint: the faint dimpling of a spray gun, runs of fine scratches, dust in the lows
+  paint(n) {
+    const r = random(11),
+      h = new Float32Array(n * n),
+      t = new Float32Array(n * n),
+      R = new Float32Array(n * n);
+    noise(h, n, n >> 3, 0.055, r);
+    noise(h, n, n >> 2, 0.05, r);
+    noise(t, n, 5, 0.03, r);
+    noise(t, n, 23, 0.025, r);
+    noise(t, n, 160, 0.02, r);
+    noise(R, n, 9, 0.12, r);
+    noise(R, n, 70, 0.08, r);
+    for (let i = 0; i < n * n; i++) (t[i] += 0.7), (R[i] += 0.5);
+    scratch(h, t, R, n, 90, r, 0.5, 0.04);
+    return reliefOf(h, n, n, 0.5, R, t);
+  },
+  // Metal finished on a belt: lines all one way, pits, stains
+  metal(n) {
+    const r = random(23),
+      h = new Float32Array(n * n),
+      t = new Float32Array(n * n),
+      R = new Float32Array(n * n);
+    noise(h, n, 6, 0.1, r, n >> 1);
+    noise(h, n, 14, 0.05, r, n);
+    noise(t, n, 4, 0.05, r);
+    noise(t, n, 11, 0.05, r, n >> 2);
+    noise(t, n, 60, 0.03, r);
+    noise(R, n, 7, 0.14, r);
+    noise(R, n, 40, 0.06, r, 90);
+    for (let i = 0; i < n * n; i++) (t[i] += 0.68), (R[i] += 0.48);
+    scratch(h, t, R, n, 50, r, 0.7, 0.05);
+    return reliefOf(h, n, n, 0.45, R, t);
+  },
+  // Leather and rubbered cloth: a net of small creases round soft cells
+  soft(n) {
+    const r = random(37),
+      h = new Float32Array(n * n),
+      t = new Float32Array(n * n),
+      R = new Float32Array(n * n),
+      c = 112,
+      k = n / c;
+    const px = new Float32Array(c * c),
+      py = new Float32Array(c * c);
+    for (let i = 0; i < c * c; i++) (px[i] = r()), (py[i] = r());
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        const u = x / k,
+          v = y / k,
+          i = u | 0,
+          j = v | 0;
+        let a = 9,
+          b = 9;
+        for (let q = -1; q < 2; q++)
+          for (let p = -1; p < 2; p++) {
+            const w = ((j + q + c) % c) * c + ((i + p + c) % c),
+              dx = i + p + px[w] - u,
+              dy = j + q + py[w] - v,
+              d = dx * dx + dy * dy;
+            if (d < a) (b = a), (a = d);
+            else if (d < b) b = d;
+          }
+        const e = Math.min(1, (Math.sqrt(b) - Math.sqrt(a)) * 2.6);
+        h[y * n + x] = e * (2 - e) * 1.3;
+        t[y * n + x] = 0.6 + 0.1 * e;
+        R[y * n + x] = 0.62 - 0.16 * e;
+      }
+    noise(h, n, 9, 0.9, r);
+    noise(t, n, 6, 0.05, r);
+    noise(R, n, 5, 0.12, r);
+    return reliefOf(h, n, n, 0.4, R, t);
+  },
+  // Floor plate: raised lozenges two ways, their tops rubbed bright by boots, dirt between
+  tread(n) {
+    const r = random(41),
+      h = new Float32Array(n * n),
+      t = new Float32Array(n * n),
+      R = new Float32Array(n * n),
+      c = 10,
+      k = n / c;
+    noise(t, n, 5, 0.09, r);
+    noise(t, n, 60, 0.05, r);
+    noise(h, n, n >> 3, 0.3, r);
+    noise(R, n, 8, 0.12, r);
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        const i = Math.floor(x / k),
+          j = Math.floor(y / k),
+          u = x / k - i - 0.5,
+          v = y / k - j - 0.5,
+          s = (i + j) & 1 ? 1 : -1;
+        const a = (u + v * s) * 0.707,
+          b = (v * s - u) * 0.707,
+          d = Math.hypot(a / 0.42, b / 0.11),
+          up = Math.max(0, Math.min(1, (1.12 - d) * 3));
+        const q = y * n + x;
+        h[q] += up * up * (3 - 2 * up) * 9;
+        t[q] += 0.54 + 0.22 * up;
+        R[q] += 0.66 - 0.26 * up;
+      }
+    scratch(h, t, R, n, 60, r, 0.6, 0.07);
+    return reliefOf(h, n, n, 0.4, R, t);
+  },
+  // Wear that all of them share, laid at a larger size: chips and rubbing, grime, long scuffs, and smears for the glass
+  wear(n) {
+    const r = random(53),
+      a = [0, 1, 2, 3].map(() => new Float32Array(n * n)),
+      out = new Uint8Array(n * n * 4);
+    for (const [c, g] of [[7, 0.3], [19, 0.24], [47, 0.2], [120, 0.17], [250, 0.12]]) noise(a[0], n, c, g, r);
+    for (const [c, g] of [[4, 0.3], [9, 0.26], [21, 0.2], [60, 0.1]]) noise(a[1], n, c, g, r);
+    for (const [c, d, g] of [[5, 90, 0.35], [9, 180, 0.3], [24, 240, 0.2]]) noise(a[2], n, c, g, r, d);
+    for (const [c, d, g] of [[3, 11, 0.4], [7, 30, 0.3], [31, 17, 0.14], [90, 90, 0.1]]) noise(a[3], n, c, g, r, d);
+    for (let i = 0; i < n * n; i++) for (let k = 0; k < 4; k++) out[i * 4 + k] = byte(0.5 + a[k][i] * 0.62);
+    return out;
+  }
+};
+
+// Hair scratches: `count` of them, `bright` lighter where they cut.
+function scratch(h, t, R, n, count, r, cut, bright) {
+  for (let i = 0; i < count; i++) {
+    let x = r() * n,
+      y = r() * n;
+    const a = r() * 6.283,
+      l = n * (0.03 + 0.16 * r() * r()),
+      s = 0.4 + 0.6 * r(),
+      bend = (r() - 0.5) * 0.004;
+    for (let k = 0; k < l; k++) {
+      const w = s * Math.min(1, k / 12, (l - k) / 12),
+        q = (((y | 0) + n) % n) * n + (((x | 0) + n) % n);
+      h[q] -= cut * w;
+      t[q] += bright * w;
+      R[q] -= 0.1 * w;
+      x += Math.cos(a + bend * k);
+      y += Math.sin(a + bend * k);
+    }
+  }
+}
+
+// The surfaces, by name, made in sfcockpitlink.js's worker. 1024 dots each; half that with `LOOK.fine` off.
+export const SURFACES = ['paint', 'metal', 'soft', 'tread', 'wear'];
+export const LOOK = { fine: true };
+export const surfaceSize = name => (name === 'wear' ? 512 : 1024) >> (LOOK.fine ? 0 : 1);
+export const surfacePixels = (name, n) => MAKE[name](n);
+const surfaces = {};
+export const haveSurface = name => !!surfaces[name];
+export function takeSurface(name, data) {
+  const n = Math.sqrt(data.length / 4);
+  surfaces[name] ||= pixels(data, n, n, true, 'pit ' + name);
+}
+
+// ---------------------------------------------------------------- the windows
+
+const MASK_W = 1024,
+  MASK_H = 512;
+
+// The windows as seen from the middle of the cabin, all the way round (across: from behind round by the left; up:
+// straight down to straight up). White is open. The sun's light is looked up in it.
+export function windowPixels(windows, mid) {
+  const W = MASK_W,
+    H = MASK_H,
+    m = new Float32Array(W * H);
+  // Each window is cut in small triangles, each filled in as it falls on the map.
+  const at = p => {
+    const x = p[0] - mid[0],
+      y = p[1] - mid[1],
+      z = p[2] - mid[2],
+      l = Math.hypot(x, y, z);
+    return [(Math.atan2(x, -z) / (2 * Math.PI) + 0.5) * W, (Math.asin(y / l) / Math.PI + 0.5) * H];
+  };
+  const mixed = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+  const fill = (a, b, c, deep) => {
+    const A = at(a),
+      B = at(b),
+      C = at(c);
+    // (across the seam behind the pilot, a corner is taken round to the others' side)
+    for (const p of [B, C]) {
+      if (p[0] - A[0] > W / 2) p[0] -= W;
+      if (A[0] - p[0] > W / 2) p[0] += W;
+    }
+    const x0 = Math.min(A[0], B[0], C[0]),
+      x1 = Math.max(A[0], B[0], C[0]),
+      y0 = Math.min(A[1], B[1], C[1]),
+      y1 = Math.max(A[1], B[1], C[1]);
+    if (deep < 7 && (x1 - x0 > 14 || y1 - y0 > 14)) {
+      const ab = mixed(a, b),
+        bc = mixed(b, c),
+        ca = mixed(c, a);
+      fill(a, ab, ca, deep + 1);
+      fill(ab, b, bc, deep + 1);
+      fill(ca, bc, c, deep + 1);
+      fill(ab, bc, ca, deep + 1);
+      return;
+    }
+    const s = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]);
+    if (Math.abs(s) < 1e-6) return;
+    for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(H - 1, Math.ceil(y1)); y++)
+      for (let x = Math.floor(x0); x <= Math.ceil(x1); x++) {
+        const px = x + 0.5,
+          py = y + 0.5;
+        const u = ((B[0] - A[0]) * (py - A[1]) - (B[1] - A[1]) * (px - A[0])) / s,
+          v = ((C[1] - A[1]) * (px - A[0]) - (C[0] - A[0]) * (py - A[1])) / s;
+        if (u >= -0.02 && v >= -0.02 && u + v <= 1.02) m[y * W + (((x % W) + W) % W)] = 1;
+      }
+  };
+  for (const w of windows) for (let i = 1; i < w.length - 1; i++) fill(w[0], w[i], w[i + 1], 0);
+  // (soft edges: the sun is not a point)
+  const b = new Float32Array(W * H),
+    out = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) b[y * W + x] = (m[y * W + ((x + W - 2) % W)] + 2 * m[y * W + ((x + W - 1) % W)] + 3 * m[y * W + x] + 2 * m[y * W + ((x + 1) % W)] + m[y * W + ((x + 2) % W)]) / 9;
+  const row = y => Math.max(0, Math.min(H - 1, y)) * W;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) out.fill(byte((b[row(y - 2) + x] + 2 * b[row(y - 1) + x] + 3 * b[row(y) + x] + 2 * b[row(y + 1) + x] + b[row(y + 2) + x]) / 9), (y * W + x) * 4, (y * W + x) * 4 + 4);
+  return out;
+}
+export function windowMask(data) {
+  const t = pixels(data, MASK_W, MASK_H, true, 'pit windows');
+  t.wrapT = THREE.ClampToEdgeWrapping;
+  t.anisotropy = 1;
+  return t;
+}
+
+// ---------------------------------------------------------------- the material
+
+const VERT = `attribute vec4 tint; attribute vec4 look; attribute vec2 part;
+varying vec3 vP; varying vec3 vN; varying vec2 vUv; varying vec4 vTint; varying vec4 vLook; varying vec2 vPart;
+void main() { vP = position; vN = normal; vUv = uv; vTint = tint; vLook = look; vPart = part; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+
+// cabin[0] the sun: which way (in the cabin's frame), and how strong; [1] its color, and how far the windows are;
+// [2] the light from above, and the height of the cabin's middle; [3] from below, and its depth; [4] which way is up, and
+// how lit the panels are; [5] and [6] the screens' glow: where, and how far it carries; [7] and [8] its colors;
+// [9] a shot's or a blast's light: which way, and [10] its color; [11] the metal under the paint, and how worn the paint is. Then the lamps.
+const LIGHT = `
+uniform vec4 cabin[${ROWS + 6}]; uniform sampler2D mask;
+const float PI = 3.14159265;
+vec2 round2(vec3 d) { return vec2(atan(d.x, -d.z) / (2.0 * PI) + 0.5, asin(clamp(d.y, -1.0, 1.0)) / PI + 0.5); }
+vec3 outTo(vec3 p, vec3 d) { vec3 o = p - vec3(0.0, cabin[2].w, cabin[3].w); float b = dot(o, d); float r = cabin[1].w; return normalize(o + d * (sqrt(max(b * b - dot(o, o) + r * r, 0.0)) - b)); }
+float openAt(vec3 p, vec3 d, float lod) { return textureLod(mask, round2(outTo(p, d)), lod).r; }
+vec3 skyAt(vec3 d) { return mix(cabin[3].rgb, cabin[2].rgb, 0.5 + 0.5 * dot(d, cabin[4].xyz)); }
+vec3 seen(vec3 c, vec2 at) { c = 1.0 - exp(-c * 1.25); return pow(c, vec3(1.0 / 2.2)) + (fract(52.9829189 * fract(dot(at, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; }
+`;
+
+const FRAG = `precision highp float;
+uniform sampler2D paint; uniform sampler2D metal; uniform sampler2D soft; uniform sampler2D tread; uniform sampler2D wear; uniform sampler2D sheet; uniform sampler2D relief;
+varying vec3 vP; varying vec3 vN; varying vec2 vUv; varying vec4 vTint; varying vec4 vLook; varying vec2 vPart;
+${LIGHT}
+float ggx(float nh, float a) { float a2 = a * a; float d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
+void main() {
+  vec3 N = normalize(vN); vec3 V = normalize(-vP); if (dot(N, V) < 0.0 && vPart.x < -0.5) N = -N;
+  vec2 ux = dFdx(vUv), uy = dFdy(vUv); vec3 px = dFdx(vP), py = dFdy(vP);
+  float kind = vLook.x, met = vLook.y, rough = vLook.z, edge = vLook.w, emit = 0.0; vec3 base = vTint.rgb, glow = vec3(0.0); vec4 d;
+  if (kind < 3.5) {
+    if (kind < 0.5) d = textureGrad(paint, vUv, ux, uy); else if (kind < 1.5) d = textureGrad(metal, vUv, ux, uy);
+    else if (kind < 2.5) d = textureGrad(soft, vUv, ux, uy); else d = textureGrad(tread, vUv, ux, uy);
+    base *= d.a * d.a * 2.0; rough += (d.b - 0.5) * 0.7;
+  } else {
+    vec4 c = textureGrad(sheet, vUv, ux, uy); d = textureGrad(relief, vUv, ux, uy);
+    glow = c.rgb * c.rgb * vTint.rgb; base = glow; emit = c.a; rough = d.b; met = d.a;
+  }
+  vec3 aN = abs(N); vec2 q, qx, qy;
+  if (aN.y > aN.x && aN.y > aN.z) { q = vP.xz; qx = px.xz; qy = py.xz; } else if (aN.x > aN.z) { q = vP.zy; qx = px.zy; qy = py.zy; } else { q = vP.xy; qx = px.xy; qy = py.xy; }
+  vec4 w = textureGrad(wear, q * 1.7 + 0.37, qx * 1.7, qy * 1.7); vec4 w2 = textureGrad(wear, q * 0.61, qx * 0.61, qy * 0.61);
+  float ao = vTint.a;
+  if (kind < 0.5) { float chip = smoothstep(0.0, 0.07, edge * (vPart.x < -0.5 ? 0.3 : 0.5) + w.r * 0.62 + w2.b * 0.38 - 0.95 + cabin[11].w) * step(met, 0.5); base = mix(base, cabin[11].rgb * (0.7 + 0.6 * w.b), chip); met = mix(met, 0.9, chip); rough = mix(rough, 0.38, chip); }
+  else if (kind < 1.5) { base *= 1.0 + edge * 0.5 * smoothstep(0.35, 0.65, w.r); rough -= edge * 0.12; }
+  else if (kind < 3.5) { rough -= edge * 0.15; base *= 1.0 + edge * 0.35 * w.r; }
+  // (outside, plates: each its own shade, with a dark seam and streaks behind it)
+  if (vPart.x < -0.5 && kind < 0.5) { vec2 c = q * vec2(3.1, 2.3); c.x += floor(c.y) * 0.37; vec2 i = floor(c), g = abs(fract(c) - 0.5); float o = fract(sin(dot(i, vec2(12.9, 78.2))) * 437.5); vec2 e = max(abs(qx), abs(qy)) * 3.0 + 0.006;
+    float seam = max(smoothstep(0.5 - e.x * 1.6, 0.5 - e.x * 0.6, g.x), smoothstep(0.5 - e.y * 1.6, 0.5 - e.y * 0.6, g.y)); base *= (0.8 + 0.28 * o) * (1.0 - 0.6 * seam) * (0.75 + 0.5 * w2.b); }
+  if (vPart.x > 0.5) base *= 0.38;
+  float dirt = smoothstep(0.44, 0.78, w2.g * 0.6 + w.g * 0.4 + (1.0 - ao) * 0.22) * (1.0 - emit);
+  base *= 1.0 - 0.42 * dirt; rough = clamp(rough + 0.16 * dirt + (w.b - 0.5) * 0.12, 0.09, 1.0);
+  vec2 b = d.xy * 2.0 - 1.0; vec3 p2 = cross(py, N), p1 = cross(N, px); vec3 T = p2 * ux.x + p1 * uy.x, B = p2 * ux.y + p1 * uy.y;
+  float inv = max(dot(T, T), dot(B, B)); if (inv > 0.0) { inv = 1.0 / sqrt(inv); N = normalize(N + (T * b.x + B * b.y) * inv); }
+  bool hull = vPart.x < -0.5; float nv = clamp(dot(N, V), 0.02, 1.0); vec3 F0 = mix(vec3(0.04), base, met); float a = rough * rough;
+  vec3 L = cabin[0].xyz; float nl = max(dot(N, L), 0.0); float lit = 1.0; if (!hull && nl > 0.0) lit = openAt(vP, L, 0.0); vec3 sun = cabin[1].rgb * (lit * nl * cabin[0].w * mix(0.35, 1.0, ao));
+  float open = hull ? 1.0 : openAt(vP, N, 5.5); vec3 amb = skyAt(N) * (0.12 + 0.88 * open) * ao;
+  vec3 R = reflect(-V, N); vec3 env = skyAt(R) * (hull ? 1.0 : openAt(vP, R, 1.0 + rough * 6.0)) + skyAt(-R) * 0.06;
+  for (int i = 0; i < 2; i++) { vec4 g = cabin[5 + i]; vec3 to = g.xyz - vP; float s2 = dot(to, to); to *= inversesqrt(s2 + 1e-5); vec3 c = cabin[7 + i].rgb / (1.0 + s2 * g.w) * (hull ? 0.0 : 1.0);
+    amb += c * (0.35 + 0.65 * max(dot(N, to), 0.0)) * ao; env += c * 1.6 * pow(max(dot(R, to), 0.0), mix(40.0, 3.0, rough)); }
+  if (cabin[10].w > 0.0) { vec3 f = cabin[9].xyz; float hit = hull ? 1.0 : openAt(vP, f, 2.0); amb += cabin[10].rgb * (hit * max(dot(N, f), 0.0) + 0.12 * open) * ao; }
+  vec3 H = normalize(L + V); float nh = max(dot(N, H), 0.0), vh = max(dot(V, H), 0.0); vec3 F = F0 + (1.0 - F0) * pow(1.0 - vh, 5.0);
+  float k = a * 0.5; float vis = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));
+  vec3 Fe = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0);
+  vec3 col = base * (1.0 - met) * (sun + amb) + sun * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) + env * Fe * mix(0.5, 1.0, ao);
+  int n = int(vPart.x + 0.5) - 1; float level = cabin[4].w; if (vPart.x > 0.5) level = cabin[${ROWS} + n / 4][n % 4];
+  col += glow * emit * (level * vPart.y);
+  gl_FragColor = vec4(seen(col, gl_FragCoord.xy), 1.0);
+}`;
+
+// The panes: next to nothing until the sun is behind them, when the wiped smears show, and a ghost of the lit panels low down.
+const GLASS_FRAG = `precision highp float;
+uniform sampler2D wear;
+varying vec3 vP; varying vec3 vN; varying vec2 vUv; varying vec4 vTint; varying vec4 vLook; varying vec2 vPart;
+${LIGHT}
+void main() {
+  vec3 V = normalize(-vP), N = normalize(vN); if (dot(N, V) < 0.0) N = -N;
+  vec4 w = texture(wear, vUv); vec4 w2 = texture(wear, vUv.yx * 0.43 + 0.2);
+  float smear = smoothstep(0.42, 0.8, w.a * 0.6 + w2.a * 0.4); float hair = smoothstep(0.7, 0.78, w2.b);
+  float into = max(dot(-V, cabin[0].xyz), 0.0); float s = into * into; s *= s; s *= s;
+  vec3 c = cabin[1].rgb * cabin[0].w * (smear * (0.012 + 0.16 * s) + hair * 0.05 * s + 0.012 * s);
+  float fr = 0.03 + 0.5 * pow(1.0 - max(dot(N, V), 0.0), 5.0); vec3 R = reflect(-V, N);
+  for (int i = 0; i < 2; i++) { vec4 g = cabin[5 + i]; vec3 to = g.xyz - vP; float s2 = dot(to, to); to *= inversesqrt(s2 + 1e-5); c += cabin[7 + i].rgb * fr * (0.05 + pow(max(dot(R, to), 0.0), 14.0)) / (1.0 + s2 * g.w) * (0.6 + smear); }
+  c += skyAt(N) * smear * 0.012 + cabin[10].rgb * (smear * 0.03);
+  gl_FragColor = vec4(c * vTint.rgb, 0.0);
+}`;
+
+// The light in a cabin, which all its parts share.
+export function cabinLight() {
+  return { value: Array.from({ length: ROWS + 6 }, () => new THREE.Vector4()) };
+}
+
+export function pitMaterials({ sheet = null, relief = null, mask = null, light }) {
+  const u = name => ({ value: surfaces[name] || null });
+  const solid = new THREE.ShaderMaterial({
+    name: 'sfPit',
+    vertexShader: VERT,
+    fragmentShader: FRAG,
+    uniforms: { cabin: light, paint: u('paint'), metal: u('metal'), soft: u('soft'), tread: u('tread'), wear: u('wear'), sheet: { value: sheet }, relief: { value: relief }, mask: { value: mask } }
+  });
+  const glass = new THREE.ShaderMaterial({
+    name: 'sfPitGlass',
+    vertexShader: VERT,
+    fragmentShader: GLASS_FRAG,
+    uniforms: { cabin: light, wear: u('wear'), mask: { value: mask } },
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneFactor
+  });
+  return { solid, glass };
+}
+
+export const sheetTexture = (data, w, h, name) => pixels(data, w, h, false, name);
+export { reliefOf, ROWS };
+
+// ---------------------------------------------------------------- the light, frame by frame
+
+const _q = new THREE.Quaternion(),
+  _d = new THREE.Vector3(),
+  _c = new THREE.Vector3(),
+  _up = new THREE.Vector3();
+
+// Sets a cabin's light from the battle's (`lighting`, and `bolts`: the lights of shots and blasts near by, both of
+// model.js). `q`: the craft's orientation, `eye`: where it is. `glow`: [[x, y, z, reach], [r, g, b]] twice.
+export function lightCabin(rows, lighting, bolts, q, eye, glow, gain, land, bare, worn = 0) {
+  const inv = _q.copy(q).invert(),
+    L = lighting;
+  _d.copy(L.sunDir.value).applyQuaternion(inv).normalize();
+  const sun = L.sunColor.value,
+    top = Math.max(sun.r, sun.g, sun.b, 0.05);
+  // (a sun is never so faint in here that nothing in the cabin has a lit side)
+  rows[0].set(_d.x, _d.y, _d.z, land ? 1.5 : 1.7);
+  const k = Math.max(0.75, Math.min(1.4, top)) / top;
+  rows[1].x = sun.r * k * 0.9 + 0.08;
+  rows[1].y = sun.g * k * 0.9 + 0.08;
+  rows[1].z = sun.b * k * 0.9 + 0.08;
+  const A = L.ambient.value,
+    f1 = L.fillColor.value,
+    f2 = L.fillColor2.value,
+    d1 = L.fillDir.value,
+    d2 = L.fillDir2.value;
+  // The sky's two halves: what each of the lights gives to the side facing up, and to the side facing down.
+  const side = (row, s, least, all) => {
+    const a = 0.45 + 0.4 * s * d1.z,
+      b = 0.45 + 0.4 * s * d2.z,
+      c = land ? 0.2 + 0.2 * s : 0.1;
+    let r = A.r * 0.6 + f1.r * a + f2.r * b + sun.r * c,
+      g = A.g * 0.6 + f1.g * a + f2.g * b + sun.g * c,
+      v = A.b * 0.6 + f1.b * a + f2.b * b + sun.b * c;
+    const m = (r + g + v) / 3;
+    // (the darkest nebula still gives this much, in its own color)
+    const up = Math.max(least, Math.min(all, m)) / Math.max(m, 0.02),
+      e = m < 0.02 ? least : 0;
+    row.x = r * up + e;
+    row.y = g * up + e;
+    row.z = v * up + e * 1.1;
+  };
+  side(rows[2], 1, land ? 0.7 : 0.34, land ? 1.1 : 0.6);
+  side(rows[3], -1, land ? 0.3 : 0.2, land ? 0.6 : 0.4);
+  _up.set(0, 0, 1).applyQuaternion(inv);
+  rows[4].x = _up.x;
+  rows[4].y = _up.y;
+  rows[4].z = _up.z;
+  for (let i = 0; i < 2; i++) {
+    const g = glow[i];
+    rows[5 + i].set(...g[0]);
+    rows[7 + i].set(g[1][0] * gain, g[1][1] * gain, g[1][2] * gain, 0);
+  }
+  // Shots and blasts: one light, from the middle of them all.
+  _c.set(0, 0, 0);
+  let r = 0,
+    g = 0,
+    b = 0;
+  const n = bolts?.boltN.value || 0;
+  for (let i = 0; i < n; i++) {
+    const at = bolts.boltAt.value[i],
+      t = bolts.boltTint.value[i];
+    _d.set(at.x - eye.x, at.y - eye.y, at.z - eye.z);
+    const l = _d.length(),
+      s = Math.max(0, 1 - l / (at.w * 1.6 || 1));
+    if (s <= 0) continue;
+    const p = s * s * Math.min(3, t.w);
+    _c.addScaledVector(_d, p / (l || 1));
+    r += t.x * p;
+    g += t.y * p;
+    b += t.z * p;
+  }
+  if (_c.lengthSq() > 1e-8) _c.applyQuaternion(inv).normalize();
+  else _c.set(0, 1, 0);
+  rows[9].set(_c.x, _c.y, _c.z, 0);
+  const cap = Math.min(1, 1.6 / Math.max(r, g, b, 0.01));
+  rows[10].set(r * cap, g * cap, b * cap, r + g + b > 0.004 ? 1 : 0);
+  rows[11].set(bare[0], bare[1], bare[2], worn);
+}

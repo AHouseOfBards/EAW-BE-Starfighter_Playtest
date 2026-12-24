@@ -790,9 +790,9 @@ export const uiMethods = ({ rideFrac }) => ({
           C.initSpeedStreaks(this.r.scene);
           // (and their shaders and textures readied on the card, without drawing them: their first draw otherwise
           // costs the first flown frame 100-200 ms)
-          const gl = this.r.renderer;
-          for (const g of [C.cockpit?.root, C.speedLines])
-            if (g && gl?.compile) {
+          const gl = this.r.renderer,
+            warm = g => {
+              if (!g || !gl?.compile) return;
               const was = g.visible;
               g.visible = true;
               try {
@@ -803,7 +803,17 @@ export const uiMethods = ({ rideFrac }) => ({
               } finally {
                 g.visible = was;
               }
-            }
+            };
+          warm(C.speedLines);
+          C.cockpit?.whenBuilt(() => warm(C.cockpit?.root));
+        }
+      } else if (sf.matchLive && !this.direct) {
+        // (between craft, the next one's cockpit: a worker makes it, so the battle behind the Hangar goes on)
+        const t = db.type(this.hangarPicker.roster?.[this.hangarPicker.selectedIdx]?.key || ''),
+          craft = t && (t.has('Squadron_Units') ? t.list('Squadron_Units')[0] : t.name);
+        if (craft && craft !== this.sfCockpitWarm) {
+          this.sfCockpitWarm = craft;
+          this.r.chase?.prewarmCockpit(craft);
         }
       }
     }

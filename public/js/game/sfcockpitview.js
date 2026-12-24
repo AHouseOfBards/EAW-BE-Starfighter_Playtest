@@ -9,6 +9,12 @@ import { SCOPES, SCOPE_SIZE, drawScope, scopeSolution } from './sfcockpitscopes.
 import { THEMES, buildTheme, paintWall } from './sfcockpitthemes.js';
 import { displayName } from './sfnotices.js';
 import { drawFit, drawRow } from './hudtext.js';
+import { boltLights, lighting } from '../model.js';
+import { CABINS } from './sfcockpitcabins.js';
+import { geometryOf } from './sfcockpitkit.js';
+import { cabinOf, surfaces } from './sfcockpitlink.js';
+import { LAMPS, ROWS, cabinLight, lightCabin, pitMaterials, sheetTexture, windowMask } from './sfcockpitlook.js';
+import { HEAT } from './sfheat.js';
 
 // --- Clean Watertight Procedural Cockpit Geometry & Baked Lighting Helpers ---
 
@@ -312,6 +318,21 @@ function createTaperedWingGeo(rootFwd, rootAft, tipAft, tipFwd, thick = 0.045) {
   return applyBoxProjectedUVs(geo, 1.4);
 }
 
+const _e = new THREE.Euler();
+// The live screens' picture, all three side by side.
+const MFD_W = 768,
+  MFD_H = 216;
+// The colors of the live screens' frames, where a cabin (sfcockpitcabins.js) has none of its own.
+const MFD_LOOK = {
+  frame: '#9c8236',
+  bright: '#ffe07a',
+  head: ['rgba(92, 76, 26, 0.92)', 'rgba(34, 28, 11, 0.95)'],
+  line: 'rgba(216, 186, 86, 0.4)',
+  grid: 'rgba(168, 140, 56, 0.34)',
+  scan: 'rgba(216, 186, 86, 0.032)',
+  well: 'rgba(10, 10, 7, 0.96)'
+};
+
 export class CockpitView {
   constructor() {
     this.root = new THREE.Group();
@@ -347,6 +368,8 @@ export class CockpitView {
       for (const m of mats) {
         if (m.map) m.map.dispose();
         if (m.emissiveMap) m.emissiveMap.dispose();
+        // (a cabin's own pictures; the surfaces are shared by them all)
+        for (const n of ['sheet', 'relief', 'mask']) m.uniforms?.[n]?.value?.dispose();
         m.dispose();
       }
     });
@@ -354,6 +377,7 @@ export class CockpitView {
   }
 
   destroy() {
+    this.making = null;
     this.disposeGroup(this.procedural);
     if (this.mfdMesh) {
       this.mfdMesh.geometry?.dispose();
@@ -376,16 +400,19 @@ export class CockpitView {
   initMfdScreens() {
     if (this.mfdMesh || typeof document === 'undefined' || typeof document.createElement !== 'function') return;
     const cv = document.createElement('canvas');
-    cv.width = 768;
-    cv.height = 216;
+    // (drawn finer than its own measure, so the letters stay sharp on a large screen)
+    const fine = typeof window !== 'undefined' && window.innerHeight * (window.devicePixelRatio || 1) > 1200 ? 2 : 1.5;
+    cv.width = MFD_W * fine;
+    cv.height = MFD_H * fine;
     this.mfdCanvas = cv;
     this.mfdCtx = cv.getContext('2d');
+    this.mfdCtx?.scale(fine, fine);
     const tex = new THREE.CanvasTexture(cv);
     tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
     tex.colorSpace = THREE.NoColorSpace;
     this.mfdTex = tex;
-    const geo = new THREE.PlaneGeometry(0.46, 0.126);
+    const geo = this.cabin?.screens || new THREE.PlaneGeometry(0.46, 0.126);
     const mat = new THREE.MeshBasicMaterial({
       map: tex,
       transparent: true,
@@ -394,8 +421,10 @@ export class CockpitView {
       depthTest: true
     });
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(0, -0.156, -0.545);
-    mesh.rotation.set(-0.11, 0, 0);
+    if (!this.cabin) {
+      mesh.position.set(0, -0.156, -0.545);
+      mesh.rotation.set(-0.11, 0, 0);
+    }
     mesh.renderOrder = 12;
     mesh.frustumCulled = false;
     this.mfdMesh = mesh;
@@ -421,8 +450,8 @@ export class CockpitView {
   drawMfdScreens(state) {
     const g = this.mfdCtx;
     if (!g || !this.mfdTex) return;
-    const W = this.mfdCanvas.width;
-    const H = this.mfdCanvas.height;
+    const W = MFD_W,
+      H = MFD_H;
     g.clearRect(0, 0, W, H);
 
     const drawSegs = (x, y, w, h, frac, col, n = 10) => {
@@ -448,19 +477,21 @@ export class CockpitView {
       { x: 256, w: 256, title: 'TARGETING COMP', col: '#ffe285' },
       { x: 524, w: 238, title: 'SHIP SYSTEMS', col: '#8ad8ff' }
     ];
+    // (a cabin of the kit's own colors: its makers' screens)
+    const look = this.cabin?.def.mfd || MFD_LOOK;
     for (const b of bays) {
       // Recessed obsidian CRT well
-      g.fillStyle = 'rgba(10, 10, 7, 0.96)';
+      g.fillStyle = look.well;
       g.fillRect(b.x, 4, b.w, H - 8);
       // Subtle warm amber-olive CRT scanlines
-      g.fillStyle = 'rgba(216, 186, 86, 0.032)';
+      g.fillStyle = look.scan;
       for (let sy = 8; sy < H - 8; sy += 6) g.fillRect(b.x + 2, sy, b.w - 4, 2);
       // EaW brass bevel frame (bright top/left, dark bottom/right)
-      g.strokeStyle = '#9c8236';
+      g.strokeStyle = look.frame;
       g.lineWidth = 2;
       g.strokeRect(b.x + 1, 5, b.w - 2, H - 10);
       // Highlight corner brackets
-      g.strokeStyle = '#ffe07a';
+      g.strokeStyle = look.bright;
       g.lineWidth = 2.5;
       g.beginPath();
       g.moveTo(b.x + 1, 18);
@@ -472,8 +503,8 @@ export class CockpitView {
       g.stroke();
       // Brushed olive-bronze header bar
       const hGrad = g.createLinearGradient(0, 7, 0, 31);
-      hGrad.addColorStop(0, 'rgba(92, 76, 26, 0.92)');
-      hGrad.addColorStop(1, 'rgba(34, 28, 11, 0.95)');
+      hGrad.addColorStop(0, look.head[0]);
+      hGrad.addColorStop(1, look.head[1]);
       g.fillStyle = hGrad;
       g.fillRect(b.x + 3, 7, b.w - 6, 24);
       g.fillStyle = '#000000';
@@ -498,14 +529,14 @@ export class CockpitView {
     g.arc(cx, cy, rad, -Math.PI * 0.5 - 0.45, -Math.PI * 0.5 + 0.45);
     g.closePath();
     g.fill();
-    g.strokeStyle = 'rgba(216, 186, 86, 0.4)';
+    g.strokeStyle = look.line;
     g.lineWidth = 1.6;
     for (const r of [rad, rad * 0.55]) {
       g.beginPath();
       g.arc(cx, cy, r, 0, Math.PI * 2);
       g.stroke();
     }
-    g.strokeStyle = 'rgba(168, 140, 56, 0.34)';
+    g.strokeStyle = look.grid;
     g.beginPath();
     g.moveTo(cx - rad, cy);
     g.lineTo(cx + rad, cy);
@@ -949,6 +980,159 @@ export class CockpitView {
     return tex;
   }
 
+  // A cabin made from the kit (sfcockpitcabins.js), which a worker puts together: the cockpit is not shown until it is
+  // here (`making`). What was asked for last is what is kept.
+  orderCabin(variant) {
+    this.making = variant;
+    surfaces(() =>
+      cabinOf(variant, made => {
+        if (this.making !== variant || this.builtVariant !== variant) return;
+        this.making = null;
+        this.buildCabin(CABINS[variant], made);
+        const fns = this.waiting || [];
+        this.waiting = null;
+        fns.forEach(f => f());
+      })
+    );
+  }
+  // `fn` once the cockpit asked for is there: at once if it is.
+  whenBuilt(fn) {
+    if (this.making) (this.waiting ||= []).push(fn);
+    else fn();
+  }
+
+  // What stands still, what is outside, each moving part, and the glass.
+  buildCabin(def, made) {
+    const light = cabinLight(),
+      { sheet } = made,
+      mats = pitMaterials({
+        light,
+        sheet: sheet && sheetTexture(sheet.map, sheet.w, sheet.h, 'pit sheet'),
+        relief: sheet && sheetTexture(sheet.relief, sheet.w, sheet.h, 'pit relief'),
+        mask: windowMask(made.mask)
+      });
+    const add = (shape, mat, order = 10) => {
+      const m = new THREE.Mesh(geometryOf(shape), mat);
+      m.renderOrder = order;
+      m.frustumCulled = false;
+      this.procedural.add(m);
+      return m;
+    };
+    add(made.inside, mats.solid);
+    add(made.outside, mats.solid, 10.2).userData.exterior = true;
+    const moving = made.moving.map(({ name, shape, pivot, hull }) => {
+      const mesh = add(shape, mats.solid, hull ? 10.2 : 9.9);
+      mesh.userData.exterior = hull;
+      mesh.matrixAutoUpdate = false;
+      return { name, mesh, at: new THREE.Vector3(...pivot), back: new THREE.Matrix4().makeTranslation(-pivot[0], -pivot[1], -pivot[2]) };
+    });
+    add(made.glass, mats.glass, 11).userData.glass = true;
+    // the live screens: each its own piece of the one picture
+    const quads = { pos: [], uv: [], idx: [] },
+      p = new THREE.Vector3(),
+      at = new THREE.Matrix4(),
+      crop = [[5, 245], [255, 513], [523, 763]];
+    for (const { bay, size, m } of made.screens) {
+      at.fromArray(m);
+      const [a, b] = crop[bay],
+        w = ((b - a) * 0.46 * size) / 768,
+        h = ((209 - 7) * 0.126 * size) / 216,
+        o = quads.pos.length / 3;
+      for (const [x, y] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+        p.set((x - 0.5) * w, (y - 0.5) * h, 0).applyMatrix4(at);
+        quads.pos.push(p.x, p.y, p.z);
+        quads.uv.push((a + (b - a) * x) / 768, (7 + 202 * y) / 216);
+      }
+      quads.idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    }
+    const screens = new THREE.BufferGeometry();
+    screens.setAttribute('position', new THREE.Float32BufferAttribute(quads.pos, 3));
+    screens.setAttribute('uv', new THREE.Float32BufferAttribute(quads.uv, 2));
+    screens.setIndex(quads.idx);
+    if (made.scope) {
+      const { size, round, m } = made.scope,
+        tex = this.makeScope(SCOPES[this.builtVariant] || SCOPES.rebel_xwing),
+        s = new THREE.Mesh(round ? new THREE.CircleGeometry(size / 2, 32) : new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: tex }));
+      s.applyMatrix4(at.fromArray(m));
+      s.renderOrder = 10;
+      s.frustumCulled = false;
+      s.userData.screen = true;
+      this.procedural.add(s);
+    }
+    this.cabin = { def, light: light.value, moving, screens, panels: made.panels, is: {} };
+  }
+
+  // The cabin's light, lamps and moving parts, each frame. Lamps ease up and down as filaments do.
+  updateCabin(camera, q, state, dt, yaw, pitch, roll) {
+    const c = this.cabin,
+      f = state?.fighter,
+      now = performance.now() / 1000,
+      is = c.is,
+      ease = (n, to, rate = 9) => (is[n] = is[n] === undefined ? to : is[n] + (to - is[n]) * Math.min(1, dt * rate)),
+      blink = (on, rate) => (on && (now * rate) % 1 < 0.6 ? 1 : 0);
+    const starfighter = !!f?.world?.starfighterMode || !!state?.world?.starfighterMode,
+      ion = starfighter && f ? ionLeft(f) : 0,
+      // (an ion hit takes the power: the lights stumble and come back)
+      power = ion > 0 ? 0.25 + 0.5 * Math.max(0, Math.sin(now * 23) * Math.sin(now * 7.3)) : 1,
+      share = (v, m) => (m > 0 ? Math.max(0, Math.min(1, (v || 0) / m)) : 0),
+      shield = f && f.maxShield > 0 ? share(f.shield, f.maxShield) : 0,
+      hull = f && f.maxHealth > 0 ? share(f.health, f.maxHealth) : 1,
+      ammo = state?.torpAmmo ?? 0,
+      lock = state?.ordnanceKind === 'missile' ? (ammo > 0 && !(state?.torpReload > 0.05) && state?.target ? 1 : 0) : (state?.torpedoLock || 0) / 2,
+      boost = Math.max(0, Math.min(1, this.boostNow || 0)),
+      open = state?.hasSFoils === false || state?.sFoils !== false ? 1 : 0,
+      busy = Math.sin(now * 11) + Math.sin(now * 17.3 + 1) + Math.sin(now * 4.1);
+    const to = {
+      power,
+      panel: power * 0.55,
+      shield: f?.maxShield > 0 && !shieldsJammed(f) ? shield : 0,
+      shieldLow: blink(f?.maxShield > 0 && shield < 0.25, 2),
+      hull: blink(hull < 0.5, 1.5),
+      fire: blink(hull < 0.25, 4),
+      ion: ion > 0 ? 1 : 0,
+      boost,
+      heat: state?.heat >= (state?.heatWarn ?? HEAT.warn) ? 1 : 0,
+      gunsLocked: blink(state?.gunsLocked, 3),
+      lock: lock >= 1 ? 1 : lock > 0 ? blink(true, 5) : 0,
+      warn: blink(state?.warned, 5),
+      open,
+      shut: 1 - open,
+      alt: state?.altFire && !(state.altWait > 0) ? 1 : 0,
+      target: state?.target && !state.target.dead ? 1 : 0,
+      comms: state?.wingmanMode ? 1 : 0.15,
+      droid: busy > 0.4 ? 1 : 0.35
+    };
+    for (let i = 1; i <= 6; i++) to['arm' + i] = ammo >= i ? 1 : 0;
+    LAMPS.forEach((n, i) => {
+      c.light[ROWS + (i >> 2)].setComponent(i & 3, ease(n, to[n], 18) * (n === 'power' || n === 'panel' ? 1 : power));
+    });
+    lightCabin(c.light, lighting, boltLights, q, camera.position, c.def.glow, power, !!state?.world?.sfLand, c.def.bare, c.def.worn);
+    c.light[1].w = c.def.far;
+    c.light[2].w = c.def.mid[1];
+    c.light[3].w = c.def.mid[2];
+    c.light[4].w = power * 0.55;
+    // the controls go with the pilot's hands and feet
+    const lim = (v, m = 1) => Math.max(-m, Math.min(m, v)),
+      x = ease('stickX', lim(pitch), 12),
+      z = ease('stickZ', lim(roll + yaw * 0.6), 12),
+      feet = ease('feet', lim(yaw), 8),
+      thr = ease('throttle', Math.max(0, Math.min(1, (state?.throttle ?? 0.66) + boost * 0.12)), 8),
+      foil = ease('foil', open, 1.6);
+    for (const m of c.moving) {
+      _e.set(0, 0, 0);
+      let slide = 0;
+      if (m.name === 'stick') _e.set(x * 0.2, 0, -z * 0.24);
+      else if (m.name === 'throttle') _e.x = 0.5 - thr * 1;
+      else if (m.name === 'foils') _e.x = 0.45 - foil * 0.9;
+      else if (m.name === 'pedalL') slide = feet * 0.045;
+      else if (m.name === 'pedalR') slide = -feet * 0.045;
+      else if (m.name === 'foilA') _e.z = foil * c.def.foils;
+      else if (m.name === 'foilB') _e.z = -foil * c.def.foils;
+      m.mesh.matrix.makeRotationFromEuler(_e).setPosition(m.at.x, m.at.y, m.at.z + slide).multiply(m.back);
+      m.mesh.matrixWorldNeedsUpdate = true;
+    }
+  }
+
   buildProceduralCockpit(shipType = '') {
     const variant = CockpitView.variantForShip(shipType);
     if (this.built && this.builtVariant === variant) return;
@@ -956,6 +1140,17 @@ export class CockpitView {
     this.scopes = []; // (their textures went with the group)
     this.built = true;
     this.builtVariant = variant;
+    // (the screens' mesh is placed by the cabin: made again for each)
+    if (this.mfdMesh) {
+      this.interior.remove(this.mfdMesh);
+      this.mfdMesh.geometry.dispose();
+      this.mfdMesh.material.dispose();
+      this.mfdTex.dispose();
+      this.mfdMesh = null;
+    }
+    this.cabin = null;
+    this.making = null;
+    if (CABINS[variant]) return this.orderCabin(variant);
 
     const isImperial = variant.startsWith('tie_');
     const isTieBall = isImperial && variant !== 'tie_phantom';
@@ -2154,6 +2349,10 @@ export class CockpitView {
     }
     if (active) {
       this.buildProceduralCockpit(shipType);
+      if (this.making) {
+        this.root.visible = false;
+        return;
+      }
       if (!this.mfdMesh) this.initMfdScreens();
       this.procedural.visible = true;
     }
@@ -2183,6 +2382,9 @@ export class CockpitView {
         sc.tex.needsUpdate = true;
       }
     }
+
+    this.boostNow = boostVisual;
+    if (this.cabin) this.updateCabin(camera, shipQuat || camera.quaternion, mfdState, dt, yawRate, pitchRate, rollRate);
 
     // Smooth G-force / angular inertia sway + longitudinal accel/decel punch + subtle boost rumble.
     const targetX = Math.max(-0.025, Math.min(0.025, -yawRate * 0.018));

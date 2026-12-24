@@ -37,6 +37,8 @@ export function panelAt(view, camera, x, y) {
 }
 
 function hit(view, side, up, screen = false) {
+  // (a cabin made from the kit has worked its panels out as it was built)
+  if (!screen && view.cabin) return !!view.cabin.panels[(Math.max(-90, Math.min(90, up)) + 90) * 361 + (((side + 540) % 360))];
   const key = (side * 1000 + up) * 2 + (screen ? 1 : 0);
   let is = view.panels.get(key);
   if (is === undefined) {
