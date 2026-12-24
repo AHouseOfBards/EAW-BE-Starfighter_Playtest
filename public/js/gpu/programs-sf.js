@@ -646,7 +646,7 @@ fn through(v: VOut, lean: vec3f, glint: f32) -> vec3f {
     let dry = v.vO.z - 2.0; let bead = smoothstep(0.25, 0.8, dry + 0.3 * (v.vO.x - 0.5)); let y = max(abs(v.vQ.y) - n, 0.0) * sign(v.vQ.y);
     let q = vec2f(v.vQ.x * (1.0 + 0.25 * sin(v.vQ.y * 1.1 + v.vO.x * 40.0) * bead), y);
     let size = mix(1.0, 0.35 + 0.65 * fract(v.vO.x * 13.7), bead); let d = length(q) / size;
-    a = (1.0 - smoothstep(mix(0.2, 0.6, bead), 1.0, d)) * (1.0 - smoothstep(0.6, 1.0, dry)) * mix(0.3 * (1.0 - 0.6 * dry), 0.7 * step(fract(v.vO.x * 5.3), 0.45), bead);
+    a = (1.0 - smoothstep(mix(0.2, 0.6, bead), 1.0, d)) * (1.0 - smoothstep(0.6, 1.0, dry)) * mix(0.3 * (1.0 - 0.6 * dry), 0.7 * step(fract(v.vO.x * 5.3), 0.45), bead) * (1.0 - min(1.0, bead * 5.0) * (1.0 - bead) * smoothstep(-1.4, 0.5, abs(v.vQ.y) - n));
     col = through(v, (v.vS * q.x + v.vT * q.y) * mix(0.6, 1.0 / size, bead), bead) * (1.0 - 0.18 * min(1.0, d * d));
   } else {
     let e = 1.0 + min(1.1, n * 0.1); let th = atan2(v.vQ.y, v.vQ.x);

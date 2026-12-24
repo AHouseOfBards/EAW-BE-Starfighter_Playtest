@@ -280,7 +280,7 @@ const DROP_FRAG = `
       vec2 q = vec2(vQ.x * (1.0 + 0.25 * sin(vQ.y * 1.1 + vO.x * 40.0) * bead), y);
       float d = length(q);
       float size = mix(1.0, 0.35 + 0.65 * fract(vO.x * 13.7), bead); d /= size;
-      a = (1.0 - smoothstep(mix(0.2, 0.6, bead), 1.0, d)) * (1.0 - smoothstep(0.6, 1.0, dry)) * mix(0.3 * (1.0 - 0.6 * dry), 0.7 * step(fract(vO.x * 5.3), 0.45), bead);
+      a = (1.0 - smoothstep(mix(0.2, 0.6, bead), 1.0, d)) * (1.0 - smoothstep(0.6, 1.0, dry)) * mix(0.3 * (1.0 - 0.6 * dry), 0.7 * step(fract(vO.x * 5.3), 0.45), bead) * (1.0 - min(1.0, bead * 5.0) * (1.0 - bead) * smoothstep(-1.4, 0.5, abs(vQ.y) - n));
       col = through((vS * q.x + vT * q.y) * mix(0.6, 1.0 / size, bead), bead) * (1.0 - 0.18 * min(1.0, d * d));
     } else {
       float e = 1.0 + min(1.1, n * 0.1), th = atan(vQ.y, vQ.x);
