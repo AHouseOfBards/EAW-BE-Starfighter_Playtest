@@ -350,8 +350,10 @@ The offer check counts only `kind`. Check the tier, cost, `elite` and `hero` you
 choose by what is iconic, then different, then right for the era.
 
 AI squadrons come from `aiFighters` and `aiBombers`. Compare the lists of all sides: every one needs about the same
-hull and shields in total. AoL's Empire first flew two unshielded TIEs against three shielded New Republic craft and
-lost two of every three. Give the TIE Defender the `tiedefender` profile, as in the base game. Pick different jobs, and give every squadron in them a `crafts`
+hull and shields in total, and about the same number of craft and guns in the air. Unshielded TIEs win by numbers, seven
+to a squadron. A three-ship Elite such as the TIE Defender in the list takes that away: AoL's Empire lost for that
+reason until it had TR's mix, two TIE squadrons to one shielded one. Keep such an Elite in the Hangar only. Give the TIE
+Defender the `tiedefender` profile, as in the base game. Pick different jobs, and give every squadron in them a `crafts`
 entry, even one that isn't in the Hangar. A strike flies only bombers that cost no Battle Points, if the row has one.
 
 **Write each `desc` from the craft as it flies**, not from its name or the mod's text. Check shields, guns, ion
@@ -1183,7 +1185,8 @@ each target as attacker and defender, to a win and a loss, with a phase failed a
   must work with the HUD off and match the HUD's lead ring. On a craft with missiles, the violet missile marker must
   show too.
 - **The aim in the chase view.** A tall hull, such as Slave I flying upright, can cover the reticle and its own shots.
-  Raise the camera for that model in `CHASE_LIFT` in `sfchase.js`. Look at each craft from behind while it fires.
+  Give that model an entry in `CHASE_VIEW` in `sfchase.js`: how high the camera sits, and how far back at least, so the
+  whole hull stays in the picture. Look at each craft from behind while it fires, on a 16:9 and a 21:9 screen.
 - **All ten views.** C switches chase and cockpit. Holding N with 1 to 3 gives chase, cockpit and hull, and with 4 to
   9 and 0 the cinematic cameras (`cinePose()` in `sfchase.js`). They are placed from the craft's model box, so an odd
   model can put one inside the hull. The craft must be whole and in view, in flight and turning, on a wide screen too.
