@@ -534,6 +534,22 @@ export class Kit {
     this.card(R, w, h, { z: 0.0032, part: LAMP[name], level, tint: [0.22, 0.22, 0.22] });
   }
 
+  // A bar of `n` lit pieces, w by h, filled from the bottom as far as the level `name` goes.
+  bar(w, h, hex, name, { n = 12, level = 3.4 } = {}) {
+    const css = '#' + hex.toString(16).padStart(6, '0'),
+      R = this.sheet.region(w * 100, h * 100, p => {
+        p.rect(0, 0, p.w, p.h, { color: '#0a0b0c', high: -0.5, rough: 0.5 });
+        for (let i = 0; i < n; i++) p.rect(0.04, (i * p.h) / n + 0.05, p.w - 0.08, p.h / n - 0.1, { color: css, high: -0.2, rough: 0.25, lit: 0.9 });
+      }),
+      [u0, v0, u1, v1] = R.uv;
+    for (let i = 0; i < n; i++) {
+      const a = i / n,
+        b = (i + 1) / n,
+        v = k => v0 + (v1 - v0) * k;
+      this.face([-w / 2, (a - 0.5) * h, 0], [w / 2, (a - 0.5) * h, 0], [w / 2, (b - 0.5) * h, 0], [-w / 2, (b - 0.5) * h, 0], { ...SHEETED, c: [0.26, 0.26, 0.26] }, { uv: [[u0, v(a)], [u1, v(a)], [u1, v(b)], [u0, v(b)]], part: LAMP[name], level, edge: (i + 0.5) / n });
+    }
+  }
+
   // ---- small parts
   // A bolt with a cut across it, its head facing z.
   bolt(r, s, turn = this.rnd() * 3) {

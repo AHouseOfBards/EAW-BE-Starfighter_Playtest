@@ -322,7 +322,7 @@ fn sunlit(wp: vec3f) -> f32 {
 });
 
 // game/sfcockpitlook.js: a whole cabin (sfPit), and its panes (sfPitGlass). Their light is a block of its own: `cabin`.
-const PIT_ROWS = 18;
+const PIT_ROWS = 19;
 function pit(spec) {
   const at = spec.textures.length * 2,
     f = simple({
@@ -389,7 +389,7 @@ fn ggx(nh: f32, a: f32) -> f32 { let a2 = a * a; let d = nh * nh * (a2 - 1.0) + 
   else if (kind < 3.5) { rough -= edge * 0.15; base *= 1.0 + edge * 0.35 * w.r; }
   if (v.vPart.x < -0.5 && kind < 0.5) { var c = q * vec2f(3.1, 2.3); c.x += floor(c.y) * 0.37; let i = floor(c); let g = abs(fract(c) - 0.5); let o = fract(sin(dot(i, vec2f(12.9, 78.2))) * 437.5); let e = max(abs(qx), abs(qy)) * 3.0 + 0.006;
     let seam = max(smoothstep(0.5 - e.x * 1.6, 0.5 - e.x * 0.6, g.x), smoothstep(0.5 - e.y * 1.6, 0.5 - e.y * 0.6, g.y)); base *= (0.8 + 0.28 * o) * (1.0 - 0.6 * seam) * (0.75 + 0.5 * w2.b); }
-  if (v.vPart.x > 0.5) { base *= 0.38; }
+  if (v.vPart.x > 0.5) { base *= 0.25; }
   let dirt = smoothstep(0.44, 0.78, w2.g * 0.6 + w.g * 0.4 + (1.0 - ao) * 0.22) * (1.0 - emit);
   base *= 1.0 - 0.42 * dirt; rough = clamp(rough + 0.16 * dirt + (w.b - 0.5) * 0.12, 0.09, 1.0);
   let b = d.xy * 2.0 - 1.0; let p2 = cross(py, N); let p1 = cross(N, px); let T = p2 * ux.x + p1 * uy.x; let B = p2 * ux.y + p1 * uy.y;
@@ -406,6 +406,7 @@ fn ggx(nh: f32, a: f32) -> f32 { let a2 = a * a; let d = nh * nh * (a2 - 1.0) + 
   let Fe = F0 + (max(vec3f(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0);
   var col = base * (1.0 - met) * (sun + amb) + sun * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) + env * Fe * mix(0.5, 1.0, ao);
   var level = cabin[4].w; if (v.vPart.x > 0.5) { let n = i32(v.vPart.x + 0.5) - 1; level = cabin[12 + n / 4][n % 4]; }
+  if (kind > 3.5 && edge > 0.0) { level = step(edge, level); }
   col += glow * emit * (level * v.vPart.y);
   return vec4f(seen(col, v.pos.xy), 1.0);
 }`

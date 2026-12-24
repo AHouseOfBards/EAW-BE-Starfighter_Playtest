@@ -190,11 +190,9 @@ function breakers(p, x, y, n, step, labels, ink = INK) {
     p.text(labels[i % labels.length], a, y - 0.78, 0.26, ink);
   }
 }
-// A level in a slot, with marks beside it.
-function gauge(p, x, y, w, h, color, at, label, ink = INK) {
+// The slot of a bar (Kit.bar goes in it), with marks beside it.
+function gauge(p, x, y, w, h, label, ink = INK) {
   p.rect(x - 0.12, y - 0.12, w + 0.24, h + 0.24, { color: '#08090a', high: -0.6, rough: 0.6, r: 0.08 });
-  const n = 12;
-  for (let i = 0; i < n; i++) p.rect(x, y + (i * h) / n + 0.03, w, h / n - 0.07, { color: i / n < at ? color : '#1b1c1e', high: -0.5, rough: 0.25, lit: i / n < at ? 0.7 : 0 });
   for (let i = 0; i <= 4; i++) p.line([[x + w + 0.2, y + (i * h) / 4], [x + w + (i % 2 ? 0.35 : 0.5), y + (i * h) / 4]], 0.05, { color: ink, high: 0, rough: 0.6 });
   if (label) p.text(label, x + w / 2, y - 0.5, 0.3, ink);
 }
@@ -318,14 +316,16 @@ function xwing(k) {
         p.seam([[0.6, 5.2], [14.4, 5.2]]);
         p.text('DEFLECTOR', 4.2, 4.6, 0.42);
         p.text('FORE', 1.7, 0.7, 0.36).text('EVEN', 4.2, 0.7, 0.36).text('AFT', 6.7, 0.7, 0.36);
-        gauge(p, 10.2, 5.9, 0.8, 8.4, '#46b6ff', 0.8, '');
-        gauge(p, 12.6, 5.9, 0.8, 8.4, '#f0a030', 0.62, '');
+        gauge(p, 10.2, 5.9, 0.8, 8.4, '');
+        gauge(p, 12.6, 5.9, 0.8, 8.4, '');
         p.text('AUX SYSTEMS', 4.6, 14.9, 0.42);
         breakers(p, 1.5, 13.6, 5, 1.45, ['HTR', 'FAN', 'LTS', 'SEAT', 'REC']);
         p.seam([[0.6, 12], [9.2, 12]]);
-        p.text('SHD', 10.6, 14.9, 0.42).text('PWR', 13, 14.9, 0.42);
+        p.text('SHD', 10.6, 14.9, 0.42).text('THR', 13, 14.9, 0.42);
         p.text('REACTOR', 11.8, 4.6, 0.42);
       }, X.gun);
+      k.at(0.031, 0.02, 0.0042, () => k.bar(0.008, 0.084, 0x46b6ff, 'shield'));
+      k.at(0.055, 0.02, 0.0042, () => k.bar(0.008, 0.084, 0xf0a030, 'thrust'));
       k.at(-0.033, -0.052, 0.004, () => k.knob(0.011, 0.012, X.dark, X.web));
       k.at(0.026, -0.055, 0.004, () => k.sign('SHIELD', 0.03, 0.013, 0x49b8ff, 'shield', { size: 0.62 }));
       k.at(0.026, -0.072, 0.004, () => k.sign('LOW', 0.03, 0.011, 0xff5030, 'shieldLow', { size: 0.62 }));
@@ -748,13 +748,13 @@ function tieFighter(k) {
         k.panel(0.118, 0.105, p => {
           p.face(T_PANEL).corners(0.35, 0.15);
           if (e < 0) {
-            p.text('POWER', 2.9, 9.8, 0.42, T_INK).text('DRIVE', 8.4, 9.8, 0.42, T_INK);
+            p.text('POWER', 2.9, 9.8, 0.42, T_INK).text('HULL', 6.95, 9.8, 0.38, T_INK).text('DRIVE', 9.4, 9.8, 0.38, T_INK);
             slots(p, 0.8, 5.2, 4.4, 5, 1234);
-            gauge(p, 6.6, 5.2, 0.7, 3.8, '#ff4a2a', 0.75, '', T_INK);
-            gauge(p, 8.9, 5.2, 0.7, 3.8, '#ff4a2a', 0.7, '', T_INK);
+            gauge(p, 6.6, 5.2, 0.7, 3.8, '', T_INK);
+            gauge(p, 8.9, 5.2, 0.7, 3.8, '', T_INK);
             p.seam([[0.5, 4.5], [11.3, 4.5]]);
             keys(p, 0.8, 0.7, 0.95, 0.24, ['w.', '.r', 'ww'], T_KEYS, { lit: 0.45 });
-            p.text('HULL', 8.2, 0.75, 0.4, T_INK);
+            p.text('ALARMS', 8.2, 0.55, 0.38, T_INK);
           } else {
             p.text('ORDNANCE', 5.9, 9.8, 0.42, T_INK);
             p.seam([[0.5, 5.4], [11.3, 5.4]]);
@@ -764,6 +764,8 @@ function tieFighter(k) {
         }, T.gun)
       );
       if (e < 0) {
+        k.at(0.0325, 0.0445, 0.0072, () => k.bar(0.007, 0.038, 0xff4a2a, 'hullLeft', { n: 10 }));
+        k.at(0.0555, 0.0445, 0.0072, () => k.bar(0.007, 0.038, 0xff4a2a, 'thrust', { n: 10 }));
         k.at(0.045, -0.002, 0.006, () => k.sign('LOW', 0.032, 0.012, 0xff3a22, 'hull', { size: 0.6 }));
         k.at(0.045, -0.018, 0.006, () => k.sign('FIRE', 0.032, 0.012, 0xff3a22, 'fire', { size: 0.6 }));
         k.at(0.012 - 0.0, -0.002, 0.006, () => k.sign('ION', 0.026, 0.012, 0x8fd0ff, 'ion', { size: 0.6 }));
@@ -1128,14 +1130,16 @@ function broadsword(k) {
   // between the knees: a post with the reactor's readings and the gun's round counter
   k.at(0, -0.62, -0.62, -0.5, 0, 0, () => {
     k.box(0.13, 0.36, 0.08, U.shell, 0.01);
+    // (its bars: the engines' power, the hull, the guns' heat)
+    [['thrust', 0x4cc4ff], ['hullLeft', 0x54d98a], ['heatNow', 0xffab3d]].forEach(([n, c], i) => k.at((2.5 + i * 3 - 5.6) / 100, 0.02 + 0.017, 0.0447, () => k.bar(0.01, 0.07, c, n)));
     k.at(0, 0.02, 0.0405, () =>
       k.panel(0.112, 0.28, p => {
         p.face(U_PANEL).corners(0.45, 0.2).text('M1075  35MM', 5.6, 26.4, 0.75, U_INK);
         p.rect(1, 22.6, 9.2, 2.8, { color: '#170b02', high: -0.6, rough: 0.25, r: 0.12 }).text('FEED OK', 5.6, 24, 1.2, '#ffab3d', { lit: 0.9, family: 'Consolas, monospace' });
         p.seam([[0.6, 21.6], [10.6, 21.6]]).text('REACTOR', 5.6, 20.4, 0.75, U_INK);
-        gauge(p, 2, 12.2, 1, 7, '#4cc4ff', 0.75, 'A', U_INK);
-        gauge(p, 5, 12.2, 1, 7, '#4cc4ff', 0.7, 'B', U_INK);
-        gauge(p, 8, 12.2, 1, 7, '#ffab3d', 0.5, 'T', U_INK);
+        gauge(p, 2, 12.2, 1, 7, 'PWR', U_INK);
+        gauge(p, 5, 12.2, 1, 7, 'HULL', U_INK);
+        gauge(p, 8, 12.2, 1, 7, 'GUN', U_INK);
         p.seam([[0.6, 10.6], [10.6, 10.6]]);
         cards(p, 1.6, 7.4, 8, 'MISSION DATA', '#2c7fb0', U_INK);
         breakers(p, 1.7, 5, 5, 1.95, ['1', '2', '3', '4', '5'], U_INK);
@@ -1157,7 +1161,7 @@ function broadsword(k) {
       p.text('NOZZLE', 20.4, 24.6, 0.55, U_INK);
       keys(p, 15.8, 20, 1.3, 0.4, ['wwbwb', 'bw.w.'], U_KEYS, { lit: 0.4 });
       p.text('SHIELD EMITTERS', 7, 17, 0.6, U_INK);
-      for (let i = 0; i < 4; i++) gauge(p, 2.2 + i * 3, 8.6, 1, 6.6, '#4cc4ff', 0.9 - i * 0.12, ['FWD', 'AFT', 'L', 'R'][i], U_INK);
+      for (let i = 0; i < 4; i++) gauge(p, 2.2 + i * 3, 8.6, 1, 6.6, ['FWD', 'AFT', 'L', 'R'][i], U_INK);
       p.text('LIGHTS', 20.4, 17, 0.6, U_INK);
       ['FORM', 'NAV', 'CABIN'].forEach((n, i) => p.text(n, 17 + i * 3.4, 12.2, 0.42, U_INK));
       p.seam([[0.8, 7.2], [26.2, 7.2]]);
@@ -1165,6 +1169,7 @@ function broadsword(k) {
       breakers(p, 2.4, 2.8, 12, 2.02, ['L3', 'L4', 'E3', 'E4', 'TGT', 'IFF', 'LTS', 'HTR', 'FAN', 'CAM', 'JMR', 'EJC'], U_INK);
     }, U.gun, { dots: 22 })
   );
+  for (let i = 0; i < 4; i++) k.at(-0.62 + (2.7 + i * 3) / 100, -0.3278, -0.25 + 0.21 - 0.119, -HALF - 0.01, 0, 0, () => k.bar(0.01, 0.066, 0x4cc4ff, 'shield'));
   for (let i = 0; i < 3; i++) k.at(-0.62 + (17 + i * 3.4) / 100, -0.3275, -0.25 + 0.21 - 0.146, -HALF, 0, 0, () => k.toggle(U.steel, i !== 1));
   lever(k, [-0.56, -0.326, -0.335], 'throttle', U_KIT, {
     long: 0.08,
@@ -1210,7 +1215,7 @@ function broadsword(k) {
   const back = B.map(p => [p[0], p[1], 0.44]);
   for (let i = 0; i < M; i++) {
     wall(k, [[0, -0.05, 0.47], back[i], back[i + 1], back[i + 1]], U.tub, [0, 0, 0]);
-    wall(k, [B[i], B[i + 1], back[i + 1], back[i]].map((p, q) => (q > 1 ? [p[0] * 1.03, p[1] * 1.03, p[2] + 0.01] : p)), U.tub, [0, 0, 0]);
+    wall(k, [B[i], B[i + 1], back[i + 1], back[i]].map((p, q) => (q > 1 ? [p[0] * 0.98, p[1] * 0.98, p[2] + 0.005] : p)), U.tub, [0, 0, 0]);
   }
   wall(k, [[-0.64, -0.03, 0.44], [0.64, -0.03, 0.44], [0.64, -0.84, 0.44], [-0.64, -0.84, 0.44]], U.tub, [0, 0, 0]);
   k.both(e => {

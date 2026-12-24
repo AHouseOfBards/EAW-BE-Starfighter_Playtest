@@ -1100,7 +1100,11 @@ export class CockpitView {
       alt: state?.altFire && !(state.altWait > 0) ? 1 : 0,
       target: state?.target && !state.target.dead ? 1 : 0,
       comms: state?.wingmanMode ? 1 : 0.15,
-      droid: busy > 0.4 ? 1 : 0.35
+      droid: busy > 0.4 ? 1 : 0.35,
+      thrust: Math.max(0, Math.min(1, state?.throttle ?? 0.66)),
+      hullLeft: hull,
+      heatNow: Math.max(0, Math.min(1, state?.heat || 0)),
+      speed: state?.speedTop > 0 ? Math.max(0, Math.min(1, (f?.speed || 0) / Math.max(state.speedTop, state.cruiseTop || 0))) : 0
     };
     for (let i = 1; i <= 6; i++) to['arm' + i] = ammo >= i ? 1 : 0;
     LAMPS.forEach((n, i) => {

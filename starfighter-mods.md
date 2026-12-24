@@ -1087,12 +1087,44 @@ each target as attacker and defender, to a win and a loss, with a phase failed a
   archetype and side. The test checks only each squadron's lead craft.
 - **A new cockpit style** needs its ID in `COCKPITS`, its design in `sfcockpitthemes.js` and a screen in `SCOPES` in
   `sfcockpitscopes.js`. Check which target wireframe `modelFor()` picks.
+- **A new cockpit is best built from the kit** (next heading). A style is quicker, and plainer.
 - **Take real screenshots**, then fly, aim, boost, jump and look around. The hull must not block the view. The scope
   must work with the HUD off and match the HUD's lead ring. On a craft with missiles, the violet missile marker must
   show too.
 - **All ten views.** C switches chase and cockpit. Holding N with 1 to 3 gives chase, cockpit and hull, and with 4 to
   9 and 0 the cinematic cameras (`cinePose()` in `sfchase.js`). They are placed from the craft's model box, so an odd
   model can put one inside the hull. The craft must be whole and in view, in flight and turning, on a wide screen too.
+
+### Build a cockpit from the kit
+
+A cabin is a function in `sfcockpitcabins.js` and a row in `CABINS` there, under the cockpit's ID. It replaces the older
+cockpit of that ID. `sfcockpitkit.js` has the parts and `sfcockpitlook.js` the materials and the light.
+
+1. **Say what it is in two lines:** who made it, for whom, how old it is, and what the pilot sees ahead. You should be
+   able to tell the craft from the view ahead alone. Look at films, games and books for this, and copy no picture or
+   model from them.
+2. **Place it round the pilot's eye**, which is at 0, 0, 0. Right is x, up is y, behind is z, all in metres. Nothing
+   ahead may stand higher than about 0.14 below the eye for each metre away.
+3. **Make the windows first** with `k.pane()`. The sun comes in through them, so their shape makes the shadows. Then the
+   frames (`beam`, `hoop`), the walls (`wall`, `loft`), and the parts: `screens`, `seat`, `stick`, `pedals`, `lever`.
+4. **Paint each panel** with `k.panel(w, h, p => ...)`. The pen `p` works in centimetres from the panel's lower left. All
+   the panels share one sheet. If it runs out of room, give the panels that are far off or behind the pilot fewer
+   `dots`.
+5. **Every part has a use.** Say it with a short label or by its place. For a light that follows the craft, use
+   `k.sign()` or `k.lamp()` with a name from `LAMPS` (shields, ion hit, missiles left, a missile coming, and so on).
+   `k.mover()` makes a part that moves: `stick`, `throttle`, `pedalL`, `pedalR`, `foils`, `foilA` and `foilB` go with the
+   pilot's controls.
+6. **What is outside the glass** goes in `k.outer()`. It must stay out of the cabin.
+7. **Set the row:** `mid` and `far` (the middle of the cabin and how far its windows are, for the shadows), `bare` and
+   `worn` (the metal under the paint, and how much shows), `glow` (the light of its screens) and `mfd` (their colors).
+
+The three live screens and the targeting computer must be there and at their usual size: `k.screen(0)` to `k.screen(2)` and
+`k.scopeScreen()`. All that stands still becomes one draw, so more parts cost the processor nothing. A worker builds the
+cabin while the pilot is in the Hangar.
+
+`node tools/test-sf-cockpits.mjs` checks every cabin for gaps in the walls, for hull inside the cabin, and that the view
+ahead is clear. It can't tell you that a part floats or that a label is too long. Look at it ahead, left, right, down and
+up, in space and over land.
 
 ### Names and text
 

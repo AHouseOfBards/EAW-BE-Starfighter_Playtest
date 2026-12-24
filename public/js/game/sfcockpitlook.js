@@ -43,7 +43,12 @@ export const LAMPS = [
   'alt', // the other way to fire is ready
   'target', // a target is picked
   'comms', // the wingmen have an order
-  'droid' // the astromech at work, or the flight computer: it flickers
+  'droid', // the astromech at work, or the flight computer: it flickers
+  // levels, for bars (Kit.bar)
+  'thrust',
+  'hullLeft',
+  'heatNow', // of the guns: 1 is overheated
+  'speed'
 ];
 export const LAMP = Object.fromEntries(LAMPS.map((n, i) => [n, i + 1]));
 const ROWS = 12; // rows of `cabin` before the lamps
@@ -361,7 +366,7 @@ void main() { vP = position; vN = normal; vUv = uv; vTint = tint; vLook = look; 
 // how lit the panels are; [5] and [6] the screens' glow: where, and how far it carries; [7] and [8] its colors;
 // [9] a shot's or a blast's light: which way, and [10] its color; [11] the metal under the paint, and how worn the paint is. Then the lamps.
 const LIGHT = `
-uniform vec4 cabin[${ROWS + 6}]; uniform sampler2D mask;
+uniform vec4 cabin[${ROWS + 7}]; uniform sampler2D mask;
 const float PI = 3.14159265;
 vec2 round2(vec3 d) { return vec2(atan(d.x, -d.z) / (2.0 * PI) + 0.5, asin(clamp(d.y, -1.0, 1.0)) / PI + 0.5); }
 vec3 outTo(vec3 p, vec3 d) { vec3 o = p - vec3(0.0, cabin[2].w, cabin[3].w); float b = dot(o, d); float r = cabin[1].w; return normalize(o + d * (sqrt(max(b * b - dot(o, o) + r * r, 0.0)) - b)); }
@@ -397,7 +402,7 @@ void main() {
   // (outside, plates: each its own shade, with a dark seam and streaks behind it)
   if (vPart.x < -0.5 && kind < 0.5) { vec2 c = q * vec2(3.1, 2.3); c.x += floor(c.y) * 0.37; vec2 i = floor(c), g = abs(fract(c) - 0.5); float o = fract(sin(dot(i, vec2(12.9, 78.2))) * 437.5); vec2 e = max(abs(qx), abs(qy)) * 3.0 + 0.006;
     float seam = max(smoothstep(0.5 - e.x * 1.6, 0.5 - e.x * 0.6, g.x), smoothstep(0.5 - e.y * 1.6, 0.5 - e.y * 0.6, g.y)); base *= (0.8 + 0.28 * o) * (1.0 - 0.6 * seam) * (0.75 + 0.5 * w2.b); }
-  if (vPart.x > 0.5) base *= 0.38;
+  if (vPart.x > 0.5) base *= 0.25;
   float dirt = smoothstep(0.44, 0.78, w2.g * 0.6 + w.g * 0.4 + (1.0 - ao) * 0.22) * (1.0 - emit);
   base *= 1.0 - 0.42 * dirt; rough = clamp(rough + 0.16 * dirt + (w.b - 0.5) * 0.12, 0.09, 1.0);
   vec2 b = d.xy * 2.0 - 1.0; vec3 p2 = cross(py, N), p1 = cross(N, px); vec3 T = p2 * ux.x + p1 * uy.x, B = p2 * ux.y + p1 * uy.y;
@@ -414,7 +419,7 @@ void main() {
   vec3 Fe = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0);
   vec3 col = base * (1.0 - met) * (sun + amb) + sun * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) + env * Fe * mix(0.5, 1.0, ao);
   int n = int(vPart.x + 0.5) - 1; float level = cabin[4].w; if (vPart.x > 0.5) level = cabin[${ROWS} + n / 4][n % 4];
-  col += glow * emit * (level * vPart.y);
+  if (kind > 3.5 && edge > 0.0) level = step(edge, level); col += glow * emit * (level * vPart.y);
   gl_FragColor = vec4(seen(col, gl_FragCoord.xy), 1.0);
 }`;
 
@@ -437,7 +442,7 @@ void main() {
 
 // The light in a cabin, which all its parts share.
 export function cabinLight() {
-  return { value: Array.from({ length: ROWS + 6 }, () => new THREE.Vector4()) };
+  return { value: Array.from({ length: ROWS + 7 }, () => new THREE.Vector4()) };
 }
 
 export function pitMaterials({ sheet = null, relief = null, mask = null, light }) {
