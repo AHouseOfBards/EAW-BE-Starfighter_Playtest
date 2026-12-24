@@ -57,7 +57,20 @@ export const RAID = {
     1397421866: { any: 0.75, EMPIRE: { BLACK_SUN: 0.65 }, BLACK_SUN: { any: 1.1 } }
   },
   // The same for a raid on a city (sflandcity.js), where they are other than on open ground
-  city: { attackers: {}, tough: { 1770851727: { REBELLION: { ZANN: 1.3 }, EMPIRE: { ZANN: 1.55 } } } },
+  city: {
+    attackers: {
+      base: { REBELLION: { EMPIRE: 38, ZANN: 29 }, EMPIRE: { REBELLION: 44, ZANN: 22 }, ZANN: { REBELLION: 49, EMPIRE: 40 } },
+      1125571106: { NEWREPUBLIC: { EMPIRE: 48 }, EMPIRE: { NEWREPUBLIC: 45 } },
+      1976399102: { CIS: { REPUBLIC: 38 }, REPUBLIC: { CIS: 32 } },
+      2712013423: { REBELLION: { EMPIRE: 58, MANDALORIANS: 55 }, EMPIRE: { REBELLION: 32, MANDALORIANS: 47 }, MANDALORIANS: { REBELLION: 25, EMPIRE: 26 } },
+      1770851727: { REBELLION: { EMPIRE: 26, ZANN: 18 }, EMPIRE: { REBELLION: 22, ZANN: 32 }, ZANN: { REBELLION: 24, EMPIRE: 29 } },
+      1397421866: { REBELLION: { EMPIRE: 39, BLACK_SUN: 51 }, EMPIRE: { REBELLION: 40, BLACK_SUN: 45 }, BLACK_SUN: { REBELLION: 47, EMPIRE: 35 } }
+    },
+    tough: {
+      2712013423: { MANDALORIANS: { REBELLION: 1.5 } },
+      1770851727: { REBELLION: { ZANN: 1.3 }, EMPIRE: { REBELLION: 1.35, ZANN: 1.4 } }
+    }
+  },
   // and what a phase missed on its clock costs of them
   miss: 15,
   // each phase's clock (seconds)
