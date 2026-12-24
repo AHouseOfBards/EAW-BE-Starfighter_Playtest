@@ -918,10 +918,10 @@ export class StarfighterMode {
     const [a, b] = this.teams.map(t => this.teamState.get(t.id));
     this.endStrikes();
     const comes = [a, b].filter(st => st.tier < 3),
-      places = comes.map(st => this.lastFightX(st));
+      y = this.lastFightY(comes);
     for (const st of comes) {
       const lost = this.frigatesLost(st);
-      this.warpInDefenseTier(st, 3, places[comes.indexOf(st)]);
+      this.warpInDefenseTier(st, 3, { x: this.lastFightX(st), y });
       if (st.flagship) st.flagship.health = st.flagship.maxHealth * (1 - FA_FRIGATE_TOLL * lost);
     }
     this.phase = 'last_fight';
