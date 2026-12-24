@@ -915,8 +915,8 @@ class Game {
       this.sfNet.start();
       // The host's page runs the battle for everyone: it keeps stepping while its tab is hidden (see missedFrame).
       if (cfg.role === 'host') {
-        this.hostRings = new HostRings();
-        this.missTicker = ticker(TICK * 1000, () => this.missedFrame());
+        this.hostRings = new HostRings(() => this.missedFrame());
+        this.missTicker = ticker(TICK * 1000, () => this.hostRings.ring());
       }
     }
     if (this.sfThread) {
