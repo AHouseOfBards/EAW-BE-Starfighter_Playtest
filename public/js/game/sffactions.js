@@ -922,7 +922,7 @@ export const SF_FACTIONS = {
           { key: 'Republic_VWing_Squadron', kind: 'interceptor', name: 'V-Wing', role: 'Interceptor', desc: 'Top speed, tight turn rate, shields and a linked shot.', bp: ELITE_BP_COST, elite: true },
           { key: 'NTB_630_Squadron', kind: 'bomber', name: 'NTB-630', role: 'Heavy Bomber', desc: 'Naval bomber with heavy armor, shields and 18 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
           { key: 'Anakin_Jedi_Eta2', kind: 'hero', name: 'Anakin Skywalker', role: 'Hero', desc: "Anakin's lone Eta-2, with heavy shields, fast guns and 8 proton torpedoes.", bp: HERO_BP_COST, hero: true },
-          { key: 'Razor_Squadron_Space', kind: 'hero', name: 'Razor Squadron', role: 'Hero', desc: 'Six ARC-170s with heavy blasters and 8 proton torpedoes.', bp: HERO_BP_COST, hero: true }
+          { key: 'Razor_Squadron_Space', kind: 'hero', name: 'Razor Squadron', role: 'Hero', desc: 'Six ARC-170s with heavy blasters and 10 proton torpedoes.', bp: HERO_BP_COST, hero: true }
         ],
         crafts: {
           // (its one gun hardpoint is the tail gunner's: the pilot's guns are the wingtips')
