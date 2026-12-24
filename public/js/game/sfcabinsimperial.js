@@ -496,3 +496,93 @@ export function tieInterceptor(k) {
     })
   );
 }
+
+// ---------------------------------------------------------------- the TIE Bomber
+
+// TIE/sa: a bombardier's room. The ball is the right-hand of two hulls, so the left wall has no wing behind it but the hatch
+// to the ordnance pod; the rack's state, the bay doors and the release handle are what the hands lie on.
+export function tieBomber(k) {
+  const amber = 0xffa42c,
+    T = works({ shell: paint(0x474a45, 0.56), frame: paint(0x62655c, 0.54), tub: paint(0x363932, 0.6), red: paint(0xa8741a, 0.5), lamp: amber, slot: '#ffa038', ink: '#c9c6b4', face: '#23241f' });
+  const yellow = paint(0xb98a1a, 0.5);
+  tieBall(k, T);
+  tieWindow(k, T);
+  tieDesk(k, T, {
+    casting: [[-0.27, -0.31], [0.27, -0.31], [0.3, -0.27], [0.3, -0.105], [0.272, -0.0755], [-0.272, -0.0755], [-0.3, -0.105], [-0.3, -0.27]],
+    row: [[3, 'toggles', [['BAY 1', 1], ['BAY 2', 1], ['HEAT', 1]]], [3, 'signs', [['BAY OPEN', 'on', 'open'], ['BAY SHUT', 'on', 'shut']]], [3, 'toggles', [['LEVEL', 1], ['TRACK', 1], ['LAMP', 1]]], [2, 'guards', '', ['ALL']]],
+    // the rack: a lamp for each warhead that can be dropped, and what the pod says of itself
+    left: [[4, [[1, 'arms', 'RACK', { cols: 3 }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['POWER', 'on', 'power'], ['ION', 'cool', 'ion']]]]], [2.2, [[1, 'readout', '', 'on', 5]]]],
+    right: [[4, [[2, 'bars', [['hullLeft', 'bad', 'HULL'], ['thrust', 'on', 'DRV'], ['heatNow', 'on', 'GUN']]], [2, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['HEAT', 'on', 'heat']], 1]]], [2.4, [[1, 'keys', 'FUSE', ['wwwaww', 'wwwwwr']]]]],
+    cheeks: { x: 0.372, y: -0.192, z: -0.478, w: 0.165, h: 0.18, turn: 0.6 }
+  });
+  sight(k, T, { x: 0.292, round: true, m: T.shell, trim: yellow, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });
+  tiePipes(k, T);
+  tieRoots(k, T, { cells: false, sides: [1] });
+  tieHatch(k, T);
+  tieFloor(k, T);
+  tieYoke(k, T);
+  // the left wall: the round door to the ordnance pod, its hand wheel, its dogs, and a gauge of what is on the other side
+  k.at(-0.9, 0.06, -0.04, 0, HALF, 0, () => {
+    k.at(0, 0, 0, HALF, 0, 0, () => {
+      k.lathe([[0.36, -0.01], [0.36, 0.03], [0.345, 0.044], [0.3, 0.044], [0.29, 0.03], [0.29, -0.01]], T.frame, { seg: 40 });
+      k.lathe([[0.288, -0.01], [0.288, 0.006], [0.26, 0.018], [0.12, 0.03], [0, 0.03]], T.shell, { seg: 40 });
+    });
+    for (let i = 0; i < 12; i++) {
+      const a = ((i + 0.5) / 12) * Math.PI * 2;
+      k.at(Math.cos(a) * 0.323, Math.sin(a) * 0.323, 0.045, () => k.bolt(0.009, T.steel));
+      if (i % 3 === 1) k.at(Math.cos(a) * 0.3, Math.sin(a) * 0.3, 0.052, 0, 0, a, () => (k.box(0.1, 0.04, 0.018, T.gun, 0.004), k.at(0.03, 0, 0.0095, () => k.bolt(0.007, T.steel))));
+    }
+    k.cyl(0.03, 0.03, 0.05, T.gun, 18);
+    k.at(0, 0, 0.055, HALF, 0, 0, () => k.cyl(0.026, 0.026, 0.06, T.steel, 18));
+    k.at(0, 0, 0.085, HALF, 0, 0, () => k.torus(0.13, 0.012, yellow, { seg: 34, tube: 10 }));
+    for (let i = 0; i < 3; i++) k.at(0, 0, 0.085, 0, 0, (i / 3) * Math.PI * 2 + 0.3, () => k.at(0.068, 0, 0, () => k.box(0.13, 0.016, 0.012, T.steel, 0.004)));
+    k.at(0, 0.41, 0.03, 0.2, 0, 0, () => board(k, T, 0.3, 0.075, [[1, [[3, 'text', 'ORDNANCE POD', 1.5], [2, 'signs', [['SEALED', 'good', 'power']], 1]]]], { body: 0.02, dots: 20 }));
+  });
+  // two bay-door levers and the release: long handles that cannot be mistaken in the dark
+  shelf(k, T, -0.45, 0.18, -0.415, [
+    [-0.24, 0.24, [[1, [[3, 'lever', 'DRIVE', 'throttle', ['FULL', 'IDLE'], KNOBS.block(T), { long: 0.085, wide: 0.05 }], [2, 'bars', [['speed', 'on', 'SPD']]]]]]],
+    [0.03, 0.24, [[3, [[1, 'breakers', '', ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'FZ', 'DR', 'LT', 'HT']]]], [0.8, [[1, 'hazard']]], [2, [[1, 'card', 'TARGETS', '#a8741a']]]]]
+  ]);
+  shelf(k, T, 0.45, 0.18, -0.415, [
+    [-0.24, 0.24, [[1, [[2, 'text', 'BAY DOORS', 0.8]]], [5, [[1, 'blank']]]]],
+    [0.03, 0.24, [[3, [[1, 'dials', 'POD', [['TEMP', 0.45], ['PRESS', 0.7]]]]], [2.4, [[1, 'speaker', 'COMMS'], [1, 'signs', [['FLIGHT', 'on', 'comms']], 1]]]]]
+  ]);
+  for (const [x, up] of [[0.415, -0.5], [0.485, -0.5]])
+    k.at(x, -0.4, -0.225, () => {
+      k.box(0.036, 0.022, 0.15, T.gun, 0.004);
+      k.at(0, 0.005, 0.02, up, 0, 0, () => {
+        k.at(0, 0.055, 0, () => k.box(0.012, 0.11, 0.018, T.steel, 0.003));
+        k.at(0, 0.115, 0, 0, 0, HALF, () => k.cyl(0.013, 0.013, 0.056, yellow, 16));
+      });
+    });
+  k.both(e =>
+    k.at(e * 0.45, -0.44, -0.1, () => {
+      k.box(0.2, 0.05, 0.52, T.shell, 0.008);
+      k.at(0, -0.14, 0, () => k.box(0.16, 0.24, 0.46, T.tub, 0.006));
+    })
+  );
+  // the release: a striped handle on its cable, down from the console's left corner
+  k.at(-0.215, -0.36, -0.5, () => {
+    k.box(0.07, 0.07, 0.05, T.gun, 0.006);
+    k.at(0, 0, 0.0255, () => k.panel(0.06, 0.06, p => p.face(T.face).hazard(0.3, 0.3, 5.4, 1.1).hazard(0.3, 4.6, 5.4, 1.1), T.gun));
+    k.at(0, 0, 0.027, () => k.grab(0.05, 0.036, 0.0075, yellow, T.gun));
+  });
+  k.at(-0.875, -0.255, -0.045, () => k.box(0.05, 0.06, 0.06, T.gun, 0.006)); // (it goes through the door's rim to the rack)
+  k.tube([[-0.215, -0.395, -0.51], [-0.215, -0.5, -0.53], [-0.3, -0.6, -0.5], [-0.52, -0.62, -0.3], [-0.74, -0.5, -0.1], [-0.87, -0.36, -0.05], [-0.885, -0.27, -0.045]], 0.009, T.steel);
+  // a cradle of spare fuses on the right, under the wing's root: twelve, each in its clip
+  k.at(0.8, -0.36, 0.05, 0.0, -HALF + 0.1, 0, () => {
+    k.at(0, 0, -0.0, () => k.box(0.34, 0.16, 0.03, T.tub, 0.006));
+    for (let i = 0; i < 12; i++) k.at(-0.1375 + (i % 6) * 0.055, i < 6 ? 0.04 : -0.036, 0.028, () => {
+      k.cyl(0.017, 0.017, 0.055, i === 8 ? T.dark : T.steel, 14);
+      if (i !== 8) k.at(0, 0.03, 0, () => k.cyl(0.011, 0.017, 0.008, yellow, 14));
+      k.at(0, 0, 0.0, () => k.torus(0.0178, 0.003, T.gun, { seg: 14, tube: 5 }));
+    });
+  });
+  tieAft(k, T, { ribs: 3, wide: 0.46 });
+  // ---- outside: the wings bent in over the hulls: the right one near, the left one beyond the pod, and the pod's own back
+  k.outer(() => {
+    tieBlade(k, T, [[3.1, 1.3, -4.1], [3.1, 1.3, 4.1], [1.75, 3.0, 3.3], [1.75, 3.0, -3.3]]);
+    tieBlade(k, T, [[-6.8, 1.3, -4.1], [-6.8, 1.3, 4.1], [-5.45, 3.0, 3.3], [-5.45, 3.0, -3.3]]);
+    pod(k, -3.7, -0.05, -2.2, [[0, 0], [0.55, 0], [1.15, 0.8], [1.25, 1.4], [1.25, 6], [0.9, 7]], T.hull, 18);
+  });
+}
