@@ -168,6 +168,123 @@ export function loft(k, rings, s, { closed = true, inside = false, skip = null, 
     }
 }
 
+// Something grown or cast to look grown: a limb along `path`, as thick at each of its points as `rad` says. `flat`: how deep it
+// is for its width (its flat side to `to`); `rough`: how uneven, a share of its thickness; `close`: its ends are rounded off.
+export function limb(k, path, rad, m, { seg = 10, steps = 6, flat = 1, rough = 0, to = [0, 0, 0], close = true } = {}) {
+  const n = path.length - 1,
+    get = (l, i) => l[Math.max(0, Math.min(n, i))],
+    cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t),
+    P = [];
+  for (let i = 0; i < n; i++)
+    for (let q = 0; q < steps + (i === n - 1 ? 1 : 0); q++) {
+      const t = q / steps,
+        [a, b, c, d] = [-1, 0, 1, 2].map(j => get(path, i + j));
+      P.push([b.map((_, u) => cr(a[u], b[u], c[u], d[u], t)), cr(get(rad, i - 1), rad[i], rad[i + 1], get(rad, i + 2), t)]);
+    }
+  if (close) {
+    const cap = (p, q, r) => [[0.02, 0.75], [0.55, 0.45]].map(([w, f]) => [p.map((v, u) => v + ((v - q[u]) / (Math.hypot(...p.map((x, j) => x - q[j])) || 1)) * r * f), r * w]);
+    P.unshift(...cap(P[0][0], P[1][0], P[0][1]));
+    P.push(...cap(P[P.length - 1][0], P[P.length - 2][0], P[P.length - 1][1]).reverse());
+  }
+  const unit = v => v.map(x => x / (Math.hypot(...v) || 1)),
+    cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  loft(k, P.map(([p, r], i) => {
+    const t = unit(P[Math.min(P.length - 1, i + 1)][0].map((v, u) => v - P[Math.max(0, i - 1)][0][u])),
+      side = unit(cross(t, to.map((v, u) => v - p[u]))),
+      face = cross(side, t);
+    return Array.from({ length: seg }, (_, j) => {
+      const a = (j / seg) * Math.PI * 2,
+        q = r * (1 + (k.rnd() - 0.5) * rough);
+      return p.map((v, u) => v + side[u] * Math.cos(a) * q + face[u] * Math.sin(a) * q * flat);
+    });
+  }), m);
+}
+
+// A line of light along `path` (left to right, as the pilot sees it), `h` high, lit by the lamp `name`.
+export function strip(k, path, h, hex, { name = 'panel', level = 1.2, body = null, d = 0.004 } = {}) {
+  for (let i = 0; i < path.length - 1; i++) {
+    const [a, b] = [path[i], path[i + 1]],
+      up = ([x, y, z], q) => [x, y + q * h, z];
+    k.on([up(a, -0.5), up(b, -0.5), up(b, 0.5), up(a, 0.5)], (kit, W) => k.lamp(W, h, d, hex, name, { level, body }));
+  }
+}
+
+// An outline with its corners rounded off, `r` from each corner, `n` steps round it.
+export function rounded(pts, r, n = 4) {
+  const out = [];
+  pts.forEach((p, i) => {
+    const near = q => {
+        const l = Math.hypot(...q.map((v, u) => v - p[u]));
+        return lerp(p, q, Math.min(0.48, r / l));
+      },
+      a = near(pts[(i + pts.length - 1) % pts.length]),
+      b = near(pts[(i + 1) % pts.length]);
+    for (let j = 0; j <= n; j++) out.push(lerp(lerp(a, p, j / n), lerp(p, b, j / n), j / n));
+  });
+  return out;
+}
+// A window with round corners let into a wall: `quad` where the wall is open, `r` its corners; the wall is made good in them
+// with `fill`, and a thick frame, its gasket and its bolts go round.
+export function port(k, s, quad, r, { w = 0.05, h = 0.05, m = s.frame, fill = m, to = [0, 0.05, -0.1], bolts = 0.075, n = 4, glass = true, gasket = true, in: inset = 0.3 } = {}) {
+  const line = rounded(quad, r, n),
+    mid = quad[0].map((_, i) => quad.reduce((a, p) => a + p[i] / quad.length, 0)),
+    // (the frame stands a little inside the opening, over the edge of the wall)
+    ring = line.map(p => {
+      const l = Math.hypot(...p.map((v, i) => v - mid[i]));
+      return lerp(p, mid, (w * inset) / l);
+    });
+  quad.forEach((p, i) => {
+    for (let j = 0; j < n; j++) wall(k, [p, line[i * (n + 1) + j], line[i * (n + 1) + j + 1], line[i * (n + 1) + j + 1]], fill, to);
+  });
+  framed(k, s, ring, { w, h, m, to, closed: true, bolts: 0, gasket, r: 0.012 });
+  if (bolts) {
+    let left = bolts / 2;
+    ring.forEach((a, i) => {
+      const b = ring[(i + 1) % ring.length],
+        l = Math.hypot(...a.map((v, q) => v - b[q]));
+      for (; left < l; left += bolts) {
+        const p = lerp(a, b, left / l),
+          g = to.map((v, q) => v - p[q]),
+          d = Math.hypot(...g),
+          c = lerp(p, mid, -(w * 0.36) / Math.hypot(...p.map((v, q) => v - mid[q])));
+        const at = c.map((v, q) => v + (g[q] / d) * (h / 2 + 0.0002));
+        k.bolts(at, at, 1, 0.0052, s.steel, g);
+      }
+      left -= l;
+    });
+  }
+  if (glass) pane(k, ...line);
+}
+// A bead of weld along `path`: a drop for every stop of the rod.
+export function weld(k, path, m, r = 0.005) {
+  for (let q = 0; q < path.length - 1; q++) {
+    const [a, b] = [path[q], path[q + 1]],
+      n = Math.max(3, Math.round(Math.hypot(...a.map((v, i) => v - b[i])) / (r * 1.05)));
+    for (let i = 0; i <= n; i++) k.at(...lerp(a, b, i / n).map((v, j) => (j === 1 ? v + (k.rnd() - 0.5) * r * 0.35 : v)), 0, 0, 0, () => k.ball(r * (0.8 + 0.25 * k.rnd()), m, { seg: 7 }));
+  }
+}
+
+// A shell with no corner in it, closed behind: `rows` front to back, [z, half its width, its top, its bottom, how square it is
+// (2: an ellipse, more: squarer)], `n` points round. What `glass(j, i)` says is a pane instead of a wall, and the front ring
+// is one whole pane. Returns the rings, for what is laid along them.
+export function shell(k, rows, m, { n = 24, glass = null, front = true, x = 0 } = {}) {
+  const R = rows.map(([z, w, t, b, p = 2.5]) =>
+    Array.from({ length: n }, (_, i) => {
+      const a = ((i + 0.5) / n) * Math.PI * 2,
+        c = Math.cos(a),
+        s = Math.sin(a);
+      return [x + w * Math.sign(c) * Math.abs(c) ** (2 / p), (t + b) / 2 + ((t - b) / 2) * Math.sign(s) * Math.abs(s) ** (2 / p), z];
+    })
+  );
+  loft(k, R, m, { inside: true, skip: glass });
+  if (glass) for (let j = 0; j < R.length - 1; j++) for (let i = 0; i < n; i++) if (glass(j, i)) pane(k, R[j][i], R[j][(i + 1) % n], R[j + 1][(i + 1) % n], R[j + 1][i]);
+  if (front) pane(k, ...R[0]);
+  const e = R[R.length - 1],
+    c = e.reduce((a, p) => a.map((v, q) => v + p[q] / n), [0, 0, 0]);
+  for (let i = 0; i < n; i++) wall(k, [e[i], e[(i + 1) % n], c, c], m, [c[0], c[1], c[2] - 1]);
+  return R;
+}
+
 // The panels' printing: `p` is the sheet's pen, in centimetres.
 export const INK = '#cfccbf';
 // A field of square keys, `rows` by `cols`, some of them lit. `colors`: a letter each, '.' for a dark one.

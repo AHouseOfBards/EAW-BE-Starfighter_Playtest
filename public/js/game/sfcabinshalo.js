@@ -1,6 +1,6 @@
 // The cabins of Humanity's Retaliation's craft (sfcockpitcabins.js has the table).
 
-import { breakers, cards, gauge, grip, guarded, HALF, keys, lever, loft, pane, pedals, seat, wall } from './sfcabinparts.js';
+import { along, armRest, board, bottle, breakers, cage, cards, casting, caution, cheek, dashFace, deck, flip, framed, gauge, grip, guarded, HALF, keys, KNOBS, latch, lerp, lever, limb, loft, loom, mask, materials, nose, onePilot, onWall, pane, pedals, pod, quilt, rounded, screens, seat, shelf, shell, sight, skin, slab, stick, strip, wall } from './sfcabinparts.js';
 import { bare, paint, plate, soft } from './sfcockpitkit.js';
 
 const HAZ = paint(0xc79a1e, 0.5);

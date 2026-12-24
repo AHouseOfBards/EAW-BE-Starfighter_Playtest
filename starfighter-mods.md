@@ -1097,8 +1097,17 @@ each target as attacker and defender, to a win and a loss, with a phase failed a
 
 ### Build a cockpit from the kit
 
-A cabin is a function in `sfcockpitcabins.js` and a row in `CABINS` there, under the cockpit's ID. It replaces the older
-cockpit of that ID. `sfcockpitkit.js` has the parts and `sfcockpitlook.js` the materials and the light.
+A cabin is a function and a row in `CABINS` in `sfcockpitcabins.js`, under the cockpit's ID. It replaces the older cockpit
+of that ID. The functions are in one file for each group:
+
+| File | Cabins |
+|---|---|
+| `sfcabinsrebel.js`, `sfcabinsimperial.js`, `sfcabinsunderworld.js` | The base game's three sides |
+| `sfcabinsclone.js` | Republic, Separatist, droid and Naboo craft |
+| `sfcabinsrim.js` | Chiss, Hutt and corporate craft, gunboats, old freighters |
+| `sfcabinshalo.js` | UNSC and Covenant craft |
+| `sfcabinparts.js` | What they share: dashboards, seats, sticks, windows, panels |
+| `sfcockpitkit.js`, `sfcockpitlook.js` | The single parts, the materials and the light |
 
 1. **Say what it is in two lines:** who made it, for whom, how old it is, and what the pilot sees ahead. You should be
    able to tell the craft from the view ahead alone. Look at films, games and books for this, and copy no picture or
@@ -1117,6 +1126,28 @@ cockpit of that ID. `sfcockpitkit.js` has the parts and `sfcockpitlook.js` the m
 6. **What is outside the glass** goes in `k.outer()`. It must stay out of the cabin.
 7. **Set the row:** `mid` and `far` (the middle of the cabin and how far its windows are, for the shadows), `bare` and
    `worn` (the metal under the paint, and how much shows), `glow` (the light of its screens) and `mfd` (their colors).
+
+`sfcabinparts.js` has most of what a cabin needs. Give each its own shapes, or two cabins look like one craft:
+
+| For | Use |
+|---|---|
+| The paints and lamps of one cabin | `materials()` |
+| A whole cabin for one pilot, to change from there | `onePilot()` |
+| The dashboard: its top, its face, the plate round the screens | `deck()`, `dashFace()`, `casting()`, `screens()` |
+| LOCK, MISSILE and HEAT where the pilot always sees them | `caution()` |
+| A panel of switches, bars, dials or signs | `board()`, on a console with `shelf()`, on the wall with `onWall()`, by the dashboard with `cheek()` |
+| Windows: straight frames, a cage of them, round corners | `framed()`, `cage()`, `port()` |
+| A cabin with no corners | `shell()`, with `limb()` for ribs, horns and stalks and `strip()` for lines of light |
+| Padding, plates with holes, bundles of cable, weld seams | `quilt()`, `holed()`, `loom()`, `weld()` |
+
+- `casting()` needs 9 mm or more between its outline and each screen's corner. Less than that covers the screen.
+- `caution()` must stand high enough not to cover the screens' titles.
+- What `cheek()` shows at the bottom is cut off on some screens. Repeat it on a screen or in `caution()`.
+- The Starfighter minimap covers the lower left corner of the view. Put nothing there that the pilot needs.
+
+**Set the cabin in its craft.** Lay it over the craft's model at the model's length, with the pilot's eye where the canopy
+is. The windows should be where the model has them, and the cabin should not stand out of the hull. A craft that shares a
+cockpit but has another canopy needs its own frame.
 
 The three live screens and the targeting computer must be there and at their usual size: `k.screen(0)` to `k.screen(2)` and
 `k.scopeScreen()`. All that stands still becomes one draw, so more parts cost the processor nothing. A worker builds the

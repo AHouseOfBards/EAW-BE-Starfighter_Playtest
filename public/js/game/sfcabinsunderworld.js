@@ -1,7 +1,7 @@
 // The Underworld's cabins (sfcockpitcabins.js has the table).
 
-import { board, cage, HALF, KNOBS, loom, materials, onePilot, skin } from './sfcabinparts.js';
-import { paint } from './sfcockpitkit.js';
+import { along, board, bottle, cage, casting, caution, cheek, eject, flip, grip, HALF, KNOBS, latch, lerp, loom, mask, materials, onePilot, onWall, pedals, pod, quilt, screens, seat, shelf, sight, skin, skirt, stick, wall, weld } from './sfcabinparts.js';
+import { bare, paint, soft } from './sfcockpitkit.js';
 
 // ---------------------------------------------------------------- Slave I
 
