@@ -88,15 +88,17 @@ export function landBeyond(map, M, sample, salt) {
     },
     used = new Set(t.layerIndex),
     TURN = Math.PI / 2;
-  // what is laid under what stands on it (sfland.js floor): of the best kind it has, the one there is most of
-  const ground = (kinds, turn) => {
+  // the ground a floor and trodden earth take their colours from (sflandfloor.js): of the best kind it has, the one there
+  // is most of
+  const ground = kinds => {
     for (const kind of kinds) {
       const id = t.layers.map((l, k) => (l?.texture && kind.test(l.texture) && !/rust|grass/i.test(l.texture) ? k : -1)).filter(k => k >= 0).sort((a, b) => (layers.get(b)?.n || 0) - (layers.get(a)?.n || 0) || a - b)[0];
-      if (id >= 0) return lay({ id, cell: 0 }, l => ({ turn: (l.turn || 0) + turn, diffuse: l.diffuse.map(c => Math.min(1, Math.max(c, 0.5))) }));
+      if (id >= 0) return { ...t.layers[id], diffuse: t.layers[id].diffuse.map(c => Math.min(1, Math.max(c, 0.5))) };
     }
-    return lay(flats[0], l => ({ tile: (l.tile || 215) * 0.6, diffuse: l.diffuse.map(c => c * 0.72) }));
+    const l = t.layers[flats[0].id];
+    return l && { ...l, diffuse: l.diffuse.map(c => c * 0.72) };
   };
-  const floors = { floor: ground([...FLOOR, ...WORN], 0), worn: ground([...WORN, ...FLOOR], 0.7) };
+  const floors = { floor: ground([...FLOOR, ...WORN]), worn: ground([...WORN, ...FLOOR]) };
   rock.faces = [0, 1, 2, 3].map(k => [1.45, 0.95].map((size, i) => lay(rock, l => ({ turn: k * TURN + 0.16 * i, tilt: 0.95 - 0.12 * i, tile: (l.tile || 215) * size }))));
   for (const L of flats)
     L.cells = L.cells || [
@@ -343,7 +345,9 @@ export function landBeyond(map, M, sample, salt) {
     const rag = 0.3 * noise(x / 85, y / 85 + 17);
     return (noise(x / 290 + 21, y / 290) + rag > 0 ? 1 : 0) + (noise(x / 330 - 40, y / 330 + 9) - rag > 0 ? 2 : 0);
   };
+  // (not a street or concrete: the marks on it would lie strewn in all directions)
   const vary = (c, x, y) => {
+    if (own[c]) return c;
     const k = turnAt(x, y);
     return (k && lie.get(t.layerIndex[c])?.[k]) || c;
   };

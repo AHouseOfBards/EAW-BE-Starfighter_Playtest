@@ -5,7 +5,7 @@
 import { meshHitNormal, landSolidOf } from './collmesh.js';
 import { SRC_CELL, landModelOf, noise } from './sfland.js';
 import { sowBeyond } from './sflandbeyond.js';
-import { fitOf, floorUnder, footOf, lean, lieOf } from './sflandseat.js';
+import { crowdedBy, fitOf, footBox, footOf, lean, lieOf } from './sflandseat.js';
 import { isLine, isTower, isWild, onWalls, towersOf } from './sflandcity.js';
 
 const DEG = Math.PI / 180;
@@ -199,7 +199,7 @@ function placesOf(land, modelOf) {
   }
   // (the raid's base: sflandraid.js)
   for (const b of land.base || []) out.push({ type: b.type, name: b.type.name, x: b.x, y: b.y, z: b.z, rot: [0, 0, b.heading / DEG], scale: b.type.num('Scale_Factor', 1) });
-  for (const o of land.stores || []) out.push({ type: o.type, name: o.type.name, x: o.x, y: o.y, z: land.heightAt(o.x, o.y), rot: [0, 0, o.turn], scale: o.type.num('Scale_Factor', 1), long: 1, lift: 0, own: true, loose: true });
+  for (const o of land.stores || []) out.push({ type: o.type, name: o.type.name, x: o.x, y: o.y, z: land.groundAt(o.x, o.y), rot: [0, 0, o.turn], scale: o.type.num('Scale_Factor', 1), long: 1, lift: 0, drop: o.drop, own: true, loose: true });
   // (nothing grows through a floor)
   return out.filter(o => !PLANT.test(o.name) || !land.paved(o.x, o.y));
 }
@@ -251,15 +251,25 @@ function seat(land, o, shape) {
   // (low things, and pieces of a pipe or a wall, lie along the ground; trees, houses and what the map has in its water
   // stand up)
   const wet = o.own && !grows && !(o.long > 1) && land.water !== null && land.heightAt(o.x, o.y) < land.water - 8;
-  if (wide > 3 && !wet && !TREE.test(o.name) && (grows ? tall < 1.6 * wide : o.long > 1 || tall < 9 || (tall < 60 && tall < 0.25 * wide))) {
-    const [p, q] = lieOf(land, shape, placed(o).m),
-      l = Math.hypot(p, q),
+  // (nor does a pier or a quay lie along the bank into the water: it stands level, down to the water)
+  const shore = o.own && !grows && !wet && wide < 150 && land.water !== null && fitOf(land, shape, placed(o).m, land.water).wet;
+  if (wide > 3 && !wet && !shore && !TREE.test(o.name) && (grows ? tall < 1.6 * wide : o.long > 1 || tall < 9 || (tall < 60 && tall < 0.25 * wide))) {
+    let [p, q] = lieOf(land, shape, placed(o).m);
+    const { c, s, hu, hv } = footBox(shape, placed(o).m) || {};
+    // (a wall leans along its length only)
+    if (!grows && Math.max(hu, hv) > 2.5 * Math.min(hu, hv)) {
+      const [x, y] = hu > hv ? [c, s] : [-s, c],
+        k = p * x + q * y;
+      p = k * x;
+      q = k * y;
+    }
+    const l = Math.hypot(p, q),
       // (what is built, no more than a road goes up)
       most = grows ? 0.75 : 0.3,
       k = l > most ? most / l : 1;
     if (l > 0.01) o.lean = [p * k, q * k];
   }
-  const { gap, sunk } = fitOf(land, shape, placed(o).m),
+  const { gap, sunk } = fitOf(land, shape, placed(o).m, shore ? land.water - 2 : -Infinity),
     drop = Math.max(0, gap - HANG);
   o.z -= drop;
   // (how uneven the ground under it is, which is no more than its kind bears, or than its own place on the map was)
@@ -322,6 +332,7 @@ export function standThings(land, modelOf) {
     const s = [0, 1].map(k => shape.box[k + 3] - shape.box[k]);
     o.axis = s[0] > s[1] * 1.5 ? 0 : s[1] > s[0] * 1.5 ? 1 : -1;
   };
+  const raids = new Set([...(land.base || []), ...(land.stores || [])].map(b => b.x + ' ' + b.y));
   // (`shape` for something in another state than new: a building's wreck, which is drawn by sflanddress.js)
   const put = (o, shape = null) => {
     const file = landModelOf(o.type, land.source),
@@ -331,11 +342,15 @@ export function standThings(land, modelOf) {
     shape ||= landSolidOf(data);
     axisOf(o, shape);
     if (o.loose && !o.far && !seat(land, o, shape)) return;
+    // (what hovers has its glow lowest, which may go into the ground)
+    if (o.drop) o.z -= o.drop;
     const { m, inv } = placed(o);
     if (o.far) {
       skyline.push({ type: o.type, file, x: o.x, y: o.y, scale: o.scale, m });
       return;
     }
+    // (no rock or building of the map's reaches into one of the raid's, all of it, or stands right against it)
+    if (shape && !wreck && land.footings?.length && !raids.has(o.x + ' ' + o.y) && crowdedBy(land, shape, m, 24)) return;
     const b = shape?.box || [-1, -1, -1, 1, 1, 1];
     // how far it reaches from its place, across, down and up, by the corners of its box
     let wide = 0,
@@ -365,6 +380,10 @@ export function standThings(land, modelOf) {
       }
   };
   let all = land.opts.city ? placesOf(land, modelOf) : crownsIn(placesOf(land, modelOf));
+  if (land.opts.sparse) {
+    let n = 0;
+    all = all.filter(o => !CROWN.test(o.name) || n++ % 2);
+  }
   // (no more plants than a page can draw: of those the map has not itself, an even share)
   const added = o => o.loose && !o.own && !o.far,
     many = all.filter(added).length,
@@ -390,12 +409,11 @@ export function standThings(land, modelOf) {
       f = shape && footOf(shape);
     if (!f?.at.length || f.tall * o.scale < 14 || f.wide * o.scale < 14 || f.wide * o.scale > 330) return [];
     if (land.water !== null && land.heightAt(o.x, o.y) < land.water) return [];
-    floorUnder(land, shape, placed(o).m, 'worn', 28);
     return [{ x: o.x, y: o.y, r: f.wide * o.scale * 0.85 }];
   });
   if (built.length) all = all.filter(o => o.own || o.far || !SOFT.test(o.name) || !built.some(b => Math.hypot(b.x - o.x, b.y - o.y) < b.r));
   for (const o of all) {
-    if (o.loose && o.own && !o.grows) o.z = land.heightAt(o.x, o.y) + o.lift;
+    if (o.loose && o.own && !o.grows) o.z = land.groundAt(o.x, o.y) + o.lift;
     put(o);
   }
 

@@ -7,10 +7,10 @@ import { decodeDXT } from '../ddsdecode.js';
 
 // The picture is used at this many pixels across; a patch of plain hull this wide fills its empty places; what is darker
 // than `dark` over more than `room` pixels each way is empty, and no gap or grille.
-const SIZE = 512,
-  PATCH = 48,
+const SIZE = 1024,
+  PATCH = 96,
   DARK = 26,
-  ROOM = 5,
+  ROOM = 10,
   TONE = 0.62; // (such a picture is meant for the shade of a relief it goes without here)
 
 const made = new Map();
@@ -30,8 +30,8 @@ export function filled(px, w) {
   let best = Infinity,
     bx = 0,
     by = 0;
-  for (let y = 0; y + PATCH <= w; y += 8)
-    for (let x = 0; x + PATCH <= w; x += 8) {
+  for (let y = 0; y + PATCH <= w; y += 16)
+    for (let x = 0; x + PATCH <= w; x += 16) {
       const s = within(x, y, x + PATCH, y + PATCH);
       if (s < best) [best, bx, by] = [s, x, y];
     }
@@ -48,7 +48,7 @@ export function filled(px, w) {
     for (let x = 0; x < w; x++) {
       const i = y * w + x,
         // (its edges fade into the dark: they are filled by as much as they are dark)
-        k = about(x, y, ROOM + 6) ? Math.min(1, Math.max(0, (90 - light[i]) / 60)) : 0;
+        k = about(x, y, ROOM + 12) ? Math.min(1, Math.max(0, (90 - light[i]) / 60)) : 0;
       if (!k) continue;
       const from = ((by + fold(y)) * w + bx + fold(x)) * 4;
       for (let c = 0; c < 4; c++) out[i * 4 + c] = px[i * 4 + c] * (1 - k) + px[from + c] * k;

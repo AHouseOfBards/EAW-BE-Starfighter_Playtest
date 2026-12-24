@@ -12,13 +12,23 @@ import { slipTunnel } from './sfslipspace.js';
 // craft that turned away is waited for, seconds) before the camera moves on ahead again.
 const ORBIT_PACE = 0.3;
 
-// How high the chase camera sits, as a share of its distance, for a craft (by its model) whose hull would otherwise stand
-// between the pilot's eye and the reticle: Slave I flies upright.
-const CHASE_LIFT = { ev_slave1_space: 0.31, bs_slave1_space: 0.31 };
-const liftOf = new Map();
-export function chaseLift(typeName) {
-  let v = liftOf.get(typeName);
-  if (v === undefined) liftOf.set(typeName, (v = CHASE_LIFT[(db.type(typeName)?.str('Space_Model_Name') || '').toLowerCase().replace(/\.alo$/, '')] || 0));
+// Craft (by their model) whose hull would otherwise stand between the pilot's eye and the reticle: tall ones, and Slave I,
+// which flies upright. [how high the chase camera sits over the craft, as a share of its distance; that distance at least,
+// so that the whole hull stays in the picture]
+const CHASE_VIEW = {
+  ev_slave1_space: [0.2, 130],
+  bs_slave1_space: [0.2, 130], // Awakening of the Rebellion's
+  bwing: [0.17, 102], // Thrawn's Revenge's
+  rebel_b_wing: [0.15, 102], // the Remake's
+  'morningstar-class-a_starfighter': [0.305, 140],
+  'morningstar-class-c_starfighter': [0.305, 140],
+  vv_throat_slasher: [0.2, 180]
+};
+const NO_VIEW = [0, 0],
+  viewOf = new Map();
+export function chaseView(typeName) {
+  let v = viewOf.get(typeName);
+  if (!v) viewOf.set(typeName, (v = CHASE_VIEW[(db.type(typeName)?.str('Space_Model_Name') || '').toLowerCase().replace(/\.alo$/, '')] || NO_VIEW));
   return v;
 }
 
@@ -656,13 +666,6 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
       return;
     }
 
-    // (another side's pilot rides another tunnel: sfslip.js slipLook)
-    const look = this.rideLook || null;
-    if (this.hyperTunnel && this.hyperTunnel.userData.look !== look) {
-      this.hyperTunnel.traverse(o => (o.geometry?.dispose(), o.material?.dispose()));
-      this.hyperTunnel.parent?.remove(this.hyperTunnel);
-      this.hyperTunnel = null;
-    }
     if (!this.hyperTunnel) {
       const group = new THREE.Group();
       // Drawn after every glow, bolt and sprite in the battle (those sit at 5-7) so none of them shows through the walls,
@@ -831,8 +834,8 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
       const rearCap = new THREE.Mesh(capGeo.clone().scale(1, 1, -1), capMat);
       rearCap.frustumCulled = false;
       group.add(cylMesh, capMesh, rearMesh, rearCap);
-      slipTunnel([mat, rearMat], capMat, look); // (a source whose ships jump another way: sfslipspace.js)
-      group.userData = { mat, capMat, rearMat, look };
+      slipTunnel([mat, rearMat], capMat); // (a source whose ships jump another way: sfslipspace.js)
+      group.userData = { mat, capMat, rearMat };
       this.hyperTunnel = group;
       scene.add(group);
     }
