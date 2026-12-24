@@ -5,7 +5,7 @@ import { CABINS } from './sfcockpitcabins.js';
 import { Kit, SHEET_H, SHEET_W, packShape } from './sfcockpitkit.js';
 import { surfacePixels, windowPixels } from './sfcockpitlook.js';
 
-// { inside, outside, glass, moving, panels, screens, scope, sheet, mask }, and the buffers in it that can be handed over.
+// { inside, outside, glass, moving, panels, screens, scopes, sheet, mask }, and the buffers in it that can be handed over.
 export function makeCabin(id) {
   const def = CABINS[id],
     k = new Kit(def.seed);
@@ -24,7 +24,7 @@ export function makeCabin(id) {
       moving: k.moving.map(({ name, pivot, hull }, i) => ({ name, pivot, hull, shape: rest[i] })),
       panels: k.panels(),
       screens: k.screens.map(s => ({ ...s, m: s.m.toArray() })),
-      scope: k.scope && { ...k.scope, m: k.scope.m.toArray() },
+      scopes: k.scopes.map(s => ({ ...s, m: s.m.toArray() })),
       sheet: sheet && { ...sheet, w: SHEET_W },
       mask: windowPixels(k.windows, def.mid)
     };

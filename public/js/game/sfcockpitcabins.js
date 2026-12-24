@@ -51,3 +51,11 @@ export const CABINS = {
     build: broadsword
   }
 };
+
+// Craft that are flown from another's cockpit but have a canopy, a nose or wings of their own: [name, the cockpit, the cabin].
+// Such a cabin says whose cockpit it is (`of`), which its targeting computer and the weather on its glass go by.
+const OWN = [];
+export function cabinFor(shipType, id) {
+  const s = String(shipType || '');
+  return OWN.find(([re, of]) => of === id && re.test(s))?.[2] || id;
+}

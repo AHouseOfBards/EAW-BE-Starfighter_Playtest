@@ -10,7 +10,7 @@ import { LAMP, METAL, PAINT, SHEET, SOFT, TREAD, random, reliefOf } from './sfco
 const ACROSS = 1 / 0.3;
 // The sheet of a cabin's panels: its size in dots, and dots to a centimetre.
 export const SHEET_W = 2048,
-  SHEET_H = 2048,
+  SHEET_H = 2560, // (at most: it is cut off where its panels end)
   DOTS = 32;
 
 // A skin: which surface, its color (as light gives it back, 0 to 1), how much of a metal, how rough.
@@ -56,7 +56,7 @@ export class Kit {
     this.windows = [];
     this.rnd = random(seed);
     this.sheet = new Sheet();
-    this.scope = null;
+    this.scopes = [];
     this.screens = [];
   }
 
@@ -67,6 +67,22 @@ export class Kit {
     _m.makeRotationFromEuler(_e.set(rx, ry, rz, 'YXZ')).setPosition(x, y, z);
     this.m.multiply(_m);
     fn(this);
+    this.m = this.stack.pop();
+    return this;
+  }
+  // On a wall: `quad` its corners in order from the lower left as the pilot sees it. z is out of the wall, x along its foot.
+  // `fn(kit, width, height)`.
+  on(quad, fn) {
+    const [a, b, c, d] = quad.map(p => V3(...p)),
+      x = b.clone().add(c).sub(a).sub(d),
+      y = c.clone().add(d).sub(a).sub(b),
+      w = x.length() / 2,
+      h = y.length() / 2,
+      z = x.clone().cross(y).normalize();
+    x.normalize();
+    this.stack.push(this.m.clone());
+    this.m.multiply(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z).setPosition(a.add(b).add(c).add(d).multiplyScalar(0.25)));
+    fn(this, w, h);
     this.m = this.stack.pop();
     return this;
   }
@@ -433,9 +449,8 @@ export class Kit {
   }
 
   // Padding: a block w by h by d with every side swelling, for seats, rests and rolls.
-  pad(w, h, d, s, puff = 0.35) {
-    const N = 7,
-      F = [[0, 1, 2, 1], [0, 1, 2, -1], [1, 2, 0, 1], [1, 2, 0, -1], [2, 0, 1, 1], [2, 0, 1, -1]],
+  pad(w, h, d, s, puff = 0.35, N = 7) {
+    const F = [[0, 1, 2, 1], [0, 1, 2, -1], [1, 2, 0, 1], [1, 2, 0, -1], [2, 0, 1, 1], [2, 0, 1, -1]],
       size = [w / 2, h / 2, d / 2],
       pw = 2 + (1 - puff) * 6;
     for (const [a, b, c, sg] of F) {
@@ -519,9 +534,9 @@ export class Kit {
   screen(bay, size = 1) {
     this.screens.push({ bay, size, m: this.m.clone() });
   }
-  // The targeting computer's screen.
-  scopeScreen(size, round = false) {
-    this.scope = { size, round, m: this.m.clone() };
+  // The targeting computer's screen, or with `pair` the second one some craft have (sfcockpitscopes.js).
+  scopeScreen(size, round = false, pair = false) {
+    this.scopes.push({ size, round, pair, m: this.m.clone() });
   }
   // A lit legend: letters on a pane that lights as the lamp `name` does, and is dull while it is out.
   sign(text, w, h, hex, name, { ink = '#120d08', size = 0, level = 4 } = {}) {

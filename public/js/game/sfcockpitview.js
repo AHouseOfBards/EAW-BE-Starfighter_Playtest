@@ -10,7 +10,7 @@ import { THEMES, buildTheme, paintWall } from './sfcockpitthemes.js';
 import { displayName } from './sfnotices.js';
 import { drawFit, drawRow } from './hudtext.js';
 import { boltLights, lighting } from '../model.js';
-import { CABINS } from './sfcockpitcabins.js';
+import { CABINS, cabinFor } from './sfcockpitcabins.js';
 import { geometryOf } from './sfcockpitkit.js';
 import { cabinOf, surfaces } from './sfcockpitlink.js';
 import { LAMPS, ROWS, cabinLight, lightCabin, pitMaterials, sheetTexture, windowMask } from './sfcockpitlook.js';
@@ -986,7 +986,7 @@ export class CockpitView {
     this.making = variant;
     surfaces(() =>
       cabinOf(variant, made => {
-        if (this.making !== variant || this.builtVariant !== variant) return;
+        if (this.making !== variant || this.builtCabin !== variant) return;
         this.making = null;
         this.buildCabin(CABINS[variant], made);
         const fns = this.waiting || [];
@@ -1049,9 +1049,9 @@ export class CockpitView {
     screens.setAttribute('position', new THREE.Float32BufferAttribute(quads.pos, 3));
     screens.setAttribute('uv', new THREE.Float32BufferAttribute(quads.uv, 2));
     screens.setIndex(quads.idx);
-    if (made.scope) {
-      const { size, round, m } = made.scope,
-        tex = this.makeScope(SCOPES[this.builtVariant] || SCOPES.rebel_xwing),
+    const own = SCOPES[def.of || this.builtVariant] || SCOPES.rebel_xwing;
+    for (const { size, round, pair, m } of made.scopes) {
+      const tex = this.makeScope(pair ? own.pair : own),
         s = new THREE.Mesh(round ? new THREE.CircleGeometry(size / 2, 32) : new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: tex }));
       s.applyMatrix4(at.fromArray(m));
       s.renderOrder = 10;
@@ -1130,6 +1130,7 @@ export class CockpitView {
       else if (m.name === 'foils') _e.x = 0.45 - foil * 0.9;
       else if (m.name === 'pedalL') slide = feet * 0.045;
       else if (m.name === 'pedalR') slide = -feet * 0.045;
+      else if (m.name === 'level') _e.z = -(f?.roll || 0);
       else if (m.name === 'foilA') _e.z = foil * c.def.foils;
       else if (m.name === 'foilB') _e.z = -foil * c.def.foils;
       m.mesh.matrix.makeRotationFromEuler(_e).setPosition(m.at.x, m.at.y, m.at.z + slide).multiply(m.back);
@@ -1138,12 +1139,14 @@ export class CockpitView {
   }
 
   buildProceduralCockpit(shipType = '') {
-    const variant = CockpitView.variantForShip(shipType);
-    if (this.built && this.builtVariant === variant) return;
+    const variant = CockpitView.variantForShip(shipType),
+      cabin = cabinFor(shipType, variant); // (some craft that share a cockpit have a canopy of their own round it)
+    if (this.built && this.builtVariant === variant && this.builtCabin === cabin) return;
     if (this.built) this.disposeGroup(this.procedural);
     this.scopes = []; // (their textures went with the group)
     this.built = true;
     this.builtVariant = variant;
+    this.builtCabin = cabin;
     // (the screens' mesh is placed by the cabin: made again for each)
     if (this.mfdMesh) {
       this.interior.remove(this.mfdMesh);
@@ -1154,7 +1157,7 @@ export class CockpitView {
     }
     this.cabin = null;
     this.making = null;
-    if (CABINS[variant]) return this.orderCabin(variant);
+    if (CABINS[cabin]) return this.orderCabin(cabin);
 
     const isImperial = variant.startsWith('tie_');
     const isTieBall = isImperial && variant !== 'tie_phantom';

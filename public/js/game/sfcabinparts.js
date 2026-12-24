@@ -251,7 +251,7 @@ const css = hex => '#' + hex.toString(16).padStart(6, '0');
 // A word on a panel, or as many signs as it has letters.
 function say(s, p, text, x, y, size, ink = s.ink, o = {}) {
   if (!text) return;
-  if (!s.glyphs) return p.text(text, x, y, size, ink, o);
+  if (!s.glyphs) return p.text(text, x, y, size, ink, { lit: 0.5, ...o }); // (lit from behind, so it reads in the dark)
   const n = Math.max(2, Math.min(7, Math.round(text.length * 0.7)));
   let seed = 7;
   for (const c of text) seed = (seed * 31 + c.charCodeAt(0)) % 9973;
@@ -686,3 +686,122 @@ export function slab(k, plan, y, thick, m) {
     s = (area < 0 ? plan : plan.slice().reverse()).map(p => [p[0], -p[1]]);
   k.at(0, y + thick / 2, 0, -HALF, 0, 0, () => k.prism(s, thick, m, 0.012, { back: true }));
 }
+
+// ---------------------------------------------------------------- a canopy, and a cabin for one
+
+// A canopy from its corners: `at` { name: [x, y, z] } for the right side. A bar, a pane or a skin is a list of names; '-a'
+// is the left side's `a`. One named without the left side is made on both; one with a '-' in it, or on the middle line, once.
+//   bars: [names, wide, deep, { bolts, gasket, m, r }]   panes: names in order round it   skins: [names, material]
+export function cage(k, s, at, { bars = [], panes = [], skins = [], to = [0, 0.05, -0.1], w = 0.032, h = 0.044, bolts = 0.075 }) {
+  const P = (n, e) => (n[0] === '-' ? [-at[n.slice(1)][0], ...at[n.slice(1)].slice(1)] : [at[n][0] * e, at[n][1], at[n][2]]),
+    sides = names => (names.some(n => n[0] === '-') || names.every(n => !at[n][0]) ? [1] : [1, -1]);
+  for (const [names, W = w, H = h, o = {}] of bars) for (const e of sides(names)) framed(k, s, names.map(n => P(n, e)), { w: W, h: H, to, bolts, ...o });
+  for (const names of panes) for (const e of sides(names)) {
+    const q = names.map(n => P(n, e));
+    pane(k, ...(q.length === 3 ? [...q, q[2]] : q));
+  }
+  for (const [names, m = s.tub, o = {}] of skins) for (const e of sides(names)) {
+    const q = names.map(n => P(n, e));
+    wall(k, q.length === 3 ? [...q, q[2]] : q, m, to, o);
+  }
+}
+// The deck over the dash, out to the sill on both sides and on to the foot of the windscreen, and its padded lip.
+export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.roll, thick = 0.032, dip = 0.022, bulge = 0.013 } = {}) {
+  const f = sill[0],
+    a = along(sill, z)[0] - 0.012,
+    lip = z + 0.025;
+  k.beam([[-a, y - 0.007, z], [-a * 0.58, y - 0.002, lip - bulge], [a * 0.58, y - 0.002, lip - bulge], [a, y - 0.007, z]], thick, 0.015, roll, { to: [0, 2, lip], r: 0.005 });
+  wall(k, [[-a, y, z], [a, y, z], [f[0], f[1] - dip, f[2]], [-f[0], f[1] - dip, f[2]]], m, [0, 1, 0]);
+  // (what is left between the lip and the sill)
+  k.both(e => wall(k, [[e * a, y, z], [e * (a + 0.03), along(sill, z)[1], z], [e * f[0], f[1], f[2]], [e * f[0], f[1] - dip, f[2]]], s.tub, [0, 0.1, 0]));
+}
+// Panels along the consoles' tops: `list` [z of the middle, how long, rows], `x` the middle, `w` wide, turned `tilt` to the pilot.
+export function shelf(k, s, x, w, y, list, { tilt = 0, dots = 22, body = 0.012 } = {}) {
+  const e = Math.sign(x);
+  for (const [z, l, rows, o = {}] of list) k.at(x, y + body / 2 + 0.004 + Math.abs(Math.sin(tilt)) * w * 0.5, z, 0, 0, e * tilt, () => k.at(0, 0, 0, -HALF, 0, 0, () => board(k, s, w, l, rows, { dots, body, ...o })));
+}
+// A panel on the wall under the sill, lying along it: `drop` its middle's height under the sill, `side` 1 or -1. `lean`: the tub's.
+export function onWall(k, s, sill, side, z, drop, w, h, rows, { lean = 0.02, dots = 24, body = 0.014 } = {}) {
+  const a = along(sill, z - w / 2),
+    b = along(sill, z + w / 2),
+    m = along(sill, z);
+  k.at(side * ((a[0] + b[0]) / 2 - 0.012 + lean * 0.3 - Math.max(0, m[0] - (a[0] + b[0]) / 2) * 0.4), m[1] - drop, z, 0, -side * (HALF - Math.atan2(b[0] - a[0], w)), 0, () => k.at(0, 0, 0, -Math.atan2(lean, 0.2), 0, -side * Math.atan2(b[1] - a[1], w), () => board(k, s, w, h, rows, { dots, body })));
+}
+// A panel each side of the screens, turned to the pilot.
+export function cheek(k, s, x, y, z, w, h, rows, { turn = 0.62, tip = -0.12, body = 0.028, dots = 27 } = {}) {
+  k.at(x, y, z, tip, -Math.sign(x) * turn, 0, () => board(k, s, w, h, rows, { dots, body }));
+}
+// A hose from a socket up the wall to a mask on its hook.
+export function mask(k, s, from, x, z, { m = s.rubber } = {}) {
+  const e = Math.sign(x);
+  k.tube([from, [from[0] + e * 0.005, from[1] + 0.06, from[2] + 0.01], [x, from[1] + 0.09, (from[2] + z) / 2], [x, from[1] + 0.1, z - 0.06], [x - e * 0.012, from[1] + 0.085, z]], 0.0125, m, { ribs: 115 });
+  k.at(...from, () => k.cyl(0.02, 0.017, 0.018, s.steel, 14));
+  k.at(x - e * 0.024, from[1] + 0.085, z + 0.03, 0.2, e * 0.5, 0, () => {
+    k.pad(0.07, 0.085, 0.06, s.rubber, 0.6);
+    k.at(0, -0.005, -0.03, () => k.cyl(0.016, 0.02, 0.02, s.gun, 12));
+    k.at(-e * 0.03, 0.02, 0.02, () => k.strap([[0, 0, 0], [0.02, 0.05, 0.02], [0.03, 0.07, 0.05]], 0.02, s.web, [0, 0, 1]));
+  });
+}
+// The catch of the canopy on the sill: a claw on its pin, and the lever that throws it.
+export function latch(k, s, x, y, z, { m = s.trim } = {}) {
+  const e = Math.sign(x);
+  k.at(x, y, z, () => {
+    k.box(0.02, 0.05, 0.11, s.gun, 0.004);
+    k.both(q => k.at(-e * 0.0105, -0.014, q * 0.043, 0, -e * HALF, 0, () => k.bolt(0.0045, s.steel)));
+    k.at(-e * 0.014, 0.012, -0.028, 0, 0, HALF, () => k.cyl(0.013, 0.013, 0.016, s.steel, 14));
+    k.beam([[-e * 0.02, 0.012, -0.028], [-e * 0.024, 0.006, 0.02], [-e * 0.036, -0.004, 0.052]], 0.013, 0.009, m, { to: [-e * 9, 0, 0], r: 0.003 });
+  });
+}
+// What a cabin for one mostly has, each part as the craft's own list says (null: it has none).
+export function onePilot(k, s, { sill, lip = {}, face = {}, bays = [[-0.163, -0.1625, -0.538, 0.13, 0], [0, -0.1625, -0.547, 0, 1], [0.163, -0.1625, -0.538, -0.13, 2]], bezel = {}, left, right, cheeks = {}, look = {}, floor = {}, rib = {}, shelves = {}, onLeft = [], onRight = [], fly = {}, feet = [0.105, -0.7, -0.93], sit = {}, back = {}, pull = true, skirts = null }) {
+  deck(k, s, sill, lip);
+  dashFace(k, s, face);
+  screens(k, s, bays, bezel);
+  const c = { x: 0.332, y: -0.178, z: -0.475, w: 0.15, h: 0.165, ...cheeks };
+  if (left) cheek(k, s, -c.x, c.y, c.z, c.w, c.h, left, c);
+  if (right) cheek(k, s, c.x, c.y, c.z, c.w, c.h, right, c);
+  if (look) sight(k, s, look);
+  tub(k, s, { sill, ...floor });
+  if (rib) ribs(k, s, { sill, lean: floor.lean, cy: floor.cy, zs: [-0.45, -0.17, 0.12], ...rib });
+  const h = { x: 0.36, w: 0.17, y: floor.cy ?? -0.325, tilt: 0.05, ...shelves };
+  shelf(k, s, -h.x, h.w, h.y, onLeft, h);
+  shelf(k, s, h.x, h.w, h.y, onRight, h);
+  if (fly) stick(k, fly.at || [0, -0.825, -0.34], fly.tall || 0.43, s, fly.make || (() => grip(k, s)), fly.lean);
+  if (feet) pedals(k, ...feet, s);
+  if (sit) seat(k, s, sit);
+  if (pull) eject(k);
+  if (skirts) k.both(e => skirt(k, s, e * ((floor.inner ?? 0.265) - 0.012), skirts[e < 0 ? 0 : 1], floor));
+  if (back) bulkhead(k, s, { y: -0.04, z: 0.49, half: along(sill, 0.49)[0] + 0.03, ...back });
+}
+// A plate with a row of round holes cut to save weight, its rims rolled: `w` long by `h`, `n` holes, facing z.
+export function holed(k, s, w, h, n, m = s.shell, d = 0.006) {
+  const r = Math.min(h * 0.33, (w / n) * 0.36),
+    c = 0.006,
+    hole = i => Array.from({ length: 16 }, (_, q) => [-w / 2 + ((i + 0.5) * w) / n + Math.cos((q / 16) * Math.PI * 2) * r, Math.sin((q / 16) * Math.PI * 2) * r]);
+  k.prism([[-w / 2 + c, -h / 2], [w / 2 - c, -h / 2], [w / 2, -h / 2 + c], [w / 2, h / 2 - c], [w / 2 - c, h / 2], [-w / 2 + c, h / 2], [-w / 2, h / 2 - c], [-w / 2, -h / 2 + c]], d, m, 0.002, { holes: Array.from({ length: n }, (_, i) => hole(i)), back: true });
+  for (let i = 0; i < n; i++) k.at(-w / 2 + ((i + 0.5) * w) / n, 0, 0.001, HALF, 0, 0, () => k.torus(r, 0.0022, m, { seg: 20, tube: 6 }));
+}
+// The plates on a console's side that are unscrewed to get at what is in it: `names` of what is behind each.
+export function skirt(k, s, x, names, { cy = -0.325, fy = -0.83, zf = -0.58, zb = 0.49 } = {}) {
+  const e = Math.sign(x),
+    l = (zb - zf - 0.1) / names.length,
+    h = cy - fy - 0.13;
+  names.forEach((name, i) => {
+    const vent = i % 2;
+    k.at(x, (cy + fy) / 2 + 0.01, zf + 0.05 + (i + 0.5) * l, 0, -e * HALF, 0, () =>
+      k.at(0, 0, 0, -0.04, 0, 0, () => {
+        k.panel(l - 0.03, h, p => {
+          const W = p.w,
+            H = p.h;
+          p.face(css(hexOf(s.shell))).worn(W / 2, H * 0.3, 8, 10).seam([[1.2, 1.2], [W - 1.2, 1.2], [W - 1.2, H - 1.2], [1.2, H - 1.2], [1.2, 1.2]], 0.14);
+          for (const x of [2.6, W - 2.6]) for (const y of [2.6, H - 2.6]) p.round(x, y, 0.75, { color: '#8d9094', high: 0.2, rough: 0.35, metal: 1 }).line([[x - 0.5, y - 0.2], [x + 0.5, y + 0.2]], 0.18, { color: '#1a1b1c', high: -0.3 });
+          say(s, p, name, W / 2, H - 5, 1.3, s.ink, { lit: 0 });
+          if (vent) p.vent(4, 3.6, W - 8, H * 0.42, 9);
+          else p.hazard(4, 4.2, W - 8, 1);
+        }, s.gun, { dots: 9 });
+        if (!vent) k.at(0, -0.02, 0.004, () => k.grab(0.1, 0.026, 0.0055, s.steel, s.gun));
+      })
+    );
+  });
+}
+const hexOf = m => m.c.reduce((a, v) => (a << 8) | Math.round(Math.min(1, v) ** (1 / 2.2) * 215), 0);
