@@ -15,7 +15,7 @@ import { Wildlife, isAmbient } from './landlife.js';
 import { lightningState, stepLightning } from './weatherlightning.js';
 import { tendBase } from './sflandraid.js';
 import { BaseShield, shieldLook } from './sflandshield.js';
-import { weatherLevel, weatherSound } from './sfweather.js';
+import { weatherLevel, weatherSound, weatherTime } from './sfweather.js';
 import { LandWeather } from './sfweatherview.js';
 
 const DEG = Math.PI / 180;
@@ -287,7 +287,7 @@ export class LandDress {
   storm(dt) {
     const W = this.land.weather,
       name = weatherSound(W.kind),
-      level = weatherLevel(this.world.time),
+      level = weatherLevel(weatherTime(this.world)),
       audio = this.world.audio;
     const heard = list => (list || []).filter(e => e.weather === name && level >= e.from).sort((a, b) => b.from - a.from)[0],
       T = this.tables?.weatherAudio;

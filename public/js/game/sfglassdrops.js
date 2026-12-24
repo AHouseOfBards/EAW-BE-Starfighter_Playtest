@@ -98,7 +98,7 @@ export class GlassDrops {
       if (!r[i]) {
         if (i >= alive || (!this.fresh && (wait[i] -= dt) > 0)) continue;
         this.land(i, s, pace);
-        if (this.fresh) r[i] += K.grow * 6 * own[i] * (1 - pace);
+        if (this.fresh) r[i] += K.grow * 9 * own[i] ** 4 * (1 - pace);
         continue;
       }
       age[i] += dt;
@@ -150,7 +150,8 @@ export class GlassDrops {
       y *= l;
       z *= l;
       const v = Math.hypot(vel[q], vel[q + 1], vel[q + 2]);
-      if (v < 0.5) r[i] += (1 - v * 2) * K.grow * (0.4 + 1.2 * own[i]) * s.much * big * dt;
+      // (most stay small beads; a few in ten take in much of what lands round them)
+      if (v < 0.5) r[i] += (1 - v * 2) * K.grow * (0.12 + 3.2 * own[i] ** 4) * s.much * big * dt;
       // (what the air tears off a large one, or it leaves behind it as it runs)
       if (r[i] > limit) r[i] += (limit - r[i]) * Math.min(1, dt * 2.5);
       if (K.joins && pace < 0.75 && r[i] > 0.007 * big && v > 0.05 && (this.shed[i] += v * dt) > 0.05) {

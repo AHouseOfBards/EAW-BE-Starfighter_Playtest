@@ -6,7 +6,7 @@ import { lighting } from '../model.js';
 import { gfx } from '../gfx.js';
 import { CELL } from './sffxcells.js';
 import { GlassDrops } from './sfglassdrops.js';
-import { landWind, weatherLevel, weatherNews } from './sfweather.js';
+import { landWind, weatherLevel, weatherNews, weatherTime } from './sfweather.js';
 
 // Each kind:
 //   haze    where it starts and where nothing shows through it any more (units); `gusts` how much nearer that comes as
@@ -239,8 +239,9 @@ const DROP_FRAG = `
   varying vec3 vQ; varying vec3 vS; varying vec3 vT; varying vec2 vO;
   void main() {
     float n = vQ.z, e = 1.0 + min(1.1, n * 0.1), th = atan(vQ.y, vQ.x);
-    // (no two the same shape, and the faster the plainer)
-    float bent = (0.1 * sin(2.0 * th + vO.x * 6.3) + 0.07 * sin(3.0 * th + vO.x * 17.0)) / e;
+    // (no two the same shape, and the faster the plainer; some are two that have run together)
+    float run = look.x < 0.5 ? 1.0 + 1.5 * step(0.68, fract(vO.x * 7.3)) : 1.0;
+    float bent = max(0.0, 0.17 * run - 0.2) + run * (0.1 * sin(2.0 * th + vO.x * 6.3) + 0.07 * sin(3.0 * th + vO.x * 17.0)) / e;
     vec2 q = vec2(vQ.x, vQ.y / e) * (1.0 + bent);
     float d = length(q), head = 1.0 - smoothstep(0.7, 1.0, d);
     float t = clamp(-vQ.y / (n + 0.001), 0.0, 1.0), w = 0.78 * (1.0 - t) * (0.85 + 0.15 * sin(vQ.y * 2.2 + vO.x * 30.0)) + 0.02;
@@ -468,8 +469,9 @@ export class LandWeather {
       eye = cam.position,
       chase = renderer.chase,
       F = this.look.fall,
-      level = weatherLevel(world.time),
-      gust = landWind(this.land, world.time).gust;
+      clock = weatherTime(world),
+      level = weatherLevel(clock),
+      gust = landWind(this.land, clock).gust;
     this.time += dt;
     this.haze[1] = this.look.haze[1] * (1 - this.look.gusts * gust);
     this.flash += (flash - this.flash) * Math.min(1, dt * 30);

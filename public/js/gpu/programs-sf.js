@@ -494,7 +494,8 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vQ: vec3f, @location(1
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let n = v.vQ.z; let e = 1.0 + min(1.1, n * 0.1); let th = atan2(v.vQ.y, v.vQ.x);
-  let bent = (0.1 * sin(2.0 * th + v.vO.x * 6.3) + 0.07 * sin(3.0 * th + v.vO.x * 17.0)) / e;
+  let run = select(1.0, 1.0 + 1.5 * step(0.68, fract(v.vO.x * 7.3)), D.look.x < 0.5);
+  let bent = max(0.0, 0.17 * run - 0.2) + run * (0.1 * sin(2.0 * th + v.vO.x * 6.3) + 0.07 * sin(3.0 * th + v.vO.x * 17.0)) / e;
   let q = vec2f(v.vQ.x, v.vQ.y / e) * (1.0 + bent);
   let d = length(q); let head = 1.0 - smoothstep(0.7, 1.0, d);
   let t = clamp(-v.vQ.y / (n + 0.001), 0.0, 1.0); let w = 0.78 * (1.0 - t) * (0.85 + 0.15 * sin(v.vQ.y * 2.2 + v.vO.x * 30.0)) + 0.02;

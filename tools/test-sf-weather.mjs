@@ -17,7 +17,7 @@ await loadGameData();
 const { loadMap } = await import('../public/js/ted.js');
 const { findRaidMaps } = await import('../public/js/game/sfmodes.js');
 const { sfSetupOptions } = await import('../public/js/game/sfoptions.js');
-const { gunReach, layWeather, lockRange, pickWeather, WEATHER, WEATHER_WISHES, weatherHides, weatherKinds, weatherLabel, weatherLine, weatherNews, weatherWish, CLEAR_SHARE } = await import('../public/js/game/sfweather.js');
+const { gunReach, landWind, layWeather, lockRange, pickWeather, WEATHER, WEATHER_WISHES, weatherHides, weatherKinds, weatherLabel, weatherLine, weatherNews, weatherWish, CLEAR_SHARE } = await import('../public/js/game/sfweather.js');
 
 // The seeded choice: the same for the same seed, clear about as often as it says, and every kind of a map comes up.
 {
@@ -68,6 +68,10 @@ for (const file of maps) {
         W = host.land.weather;
       assert.deepEqual(joined.land.weather, W, `${file}: a joined page`);
       assert.deepEqual(late.land.weather, W, `${file}: a late page`);
+      for (const p of [joined, late]) {
+        assert.equal(p.land.windTo, host.land.windTo, `${file}: the wind's way`);
+        for (const t of [0, 7.3, 412.9]) assert.deepEqual(landWind(p.land, t), landWind(host.land, t), `${file}: the wind and its gusts`);
+      }
       assert.equal(late.sky, host.sky);
       assert.equal(joined.sky, host.sky);
       assert.equal(host.o.weatherNow, W?.kind || '');
@@ -102,7 +106,6 @@ for (const [kind, W] of Object.entries(WEATHER)) {
 // few degrees of that way, and even to the pilot they never lie up the world.
 const { airOf, streakWay } = await import('../public/js/game/sfweatherview.js');
 const { GlassDrops } = await import('../public/js/game/sfglassdrops.js');
-const { landWind } = await import('../public/js/game/sfweather.js');
 const between = (a, b) => (Math.acos(Math.min(1, a.reduce((n, v, i) => n + v * b[i], 0) / Math.hypot(...a) / Math.hypot(...b))) * 180) / Math.PI;
 for (const kind of Object.keys(WEATHER)) {
   const land = { weather: { kind }, windTo: 2.1 },

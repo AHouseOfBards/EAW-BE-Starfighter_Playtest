@@ -111,7 +111,10 @@ export function weatherHides(world, a, b, slack = 1) {
   return !!W && !!b.isFighter && (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + ((a.z || 0) - (b.z || 0)) ** 2 > (W.sight * slack) ** 2;
 }
 
-// The wind over the land at `time` (world.time), the same on every page and only to be seen: `x`, `y` the way it blows
+// The battle's time for the weather: the host's, on every page (a joined pilot's page has a clock of its own).
+export const weatherTime = world => world.time + (world.sfAhead || 0);
+
+// The wind over the land at `time` (weatherTime), the same on every page and only to be seen: `x`, `y` the way it blows
 // (length 1, never another in one battle), `speed` how fast now (units a second) and `gust` how much of a gust is going
 // through (0 to 1). A clear day has a light breeze.
 const WIND = { rain: 30, snow: 30, sand: 130, clear: 9 };
