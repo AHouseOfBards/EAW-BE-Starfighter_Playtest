@@ -170,7 +170,11 @@ const HALF = { 512: 700, 1024: 1100, 2048: 1600, 4096: 2200 },
 const LOW = 12;
 const _c = new THREE.Vector3(),
   _look = new THREE.Vector3(),
-  _s = new THREE.Vector3();
+  _s = new THREE.Vector3(),
+  _m = new THREE.Matrix4(),
+  _ball = new THREE.Sphere();
+// How far the map's middle moves before a city's things in it are gathered again (units).
+const STEP = 100;
 
 export class SunShadows {
   // `ground` is the ground's pieces, `tiles` the things standing on it (sflandview.js propsOf), `more` what else throws
@@ -184,6 +188,7 @@ export class SunShadows {
     this.depth = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
     this.bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
     this.still = [];
+    this.crowds = new Map(); // a city's things, by shape: one draw for all of a kind that reach the map
     this.units = new Map(); // by geometry: the parts of craft and buildings
     this.parts = new WeakMap(); // each unit's meshes that throw a shadow
     for (const m of ground.children) {
@@ -214,10 +219,61 @@ export class SunShadows {
         if (o.userData.tuft) continue;
         if (m.transparent && !m.alphaTest && m.depthWrite === false) continue;
         // (leaves keep their holes: only a solid one has a plain twin)
+        if (this.land.city) {
+          this.gather(o, depthMaterial(m) || m);
+          continue;
+        }
         const im = new THREE.InstancedMesh(o.geometry, depthMaterial(m) || m, o.count);
         im.instanceMatrix = o.instanceMatrix;
         this.add(im, o.boundingSphere);
       }
+    }
+  }
+
+  // Puts the pieces of `o` with those of its kind all over the map: a city has too many kinds in too many tiles to draw
+  // them tile by tile twice a frame.
+  gather(o, material) {
+    const from = o.geometry,
+      kinds = this.crowds;
+    let c = kinds.get(from.attributes.position);
+    if (!c) kinds.set(from.attributes.position, (c = { from, material, m: [], balls: [], mesh: null }));
+    if (!Array.isArray(c.m)) c.m = [...c.m];
+    if (!from.boundingSphere) from.computeBoundingSphere();
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, _m);
+      _ball.copy(from.boundingSphere).applyMatrix4(_m);
+      c.m.push(..._m.elements);
+      c.balls.push(_ball.center.x, _ball.center.y, _ball.center.z, _ball.radius);
+    }
+    this.crowdAt = null;
+  }
+
+  // Those of each kind that could throw a shadow into the map, gathered anew as its middle has moved on by `STEP`.
+  crowd(reaches, half) {
+    if (!this.crowds.size || (this.crowdAt?.distanceTo(_c) < STEP && this.crowdHalf === half)) return;
+    (this.crowdAt ||= new THREE.Vector3()).copy(_c);
+    this.crowdHalf = half;
+    for (const c of this.crowds.values()) {
+      const n = c.balls.length / 4;
+      if (c.mesh?.instanceMatrix.count !== n) {
+        if (c.mesh) this.scene.remove(c.mesh);
+        const g = new THREE.BufferGeometry();
+        for (const k in c.from.attributes) if (!c.from.attributes[k].isInstancedBufferAttribute) g.setAttribute(k, c.from.attributes[k]);
+        g.setIndex(c.from.index);
+        for (const q of c.from.groups) g.addGroup(q.start, q.count, q.materialIndex);
+        g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
+        c.mesh = new THREE.InstancedMesh(g, c.material, n);
+        c.mesh.matrixAutoUpdate = c.mesh.frustumCulled = false;
+        c.m = Float32Array.from(c.m);
+        this.scene.add(c.mesh);
+      }
+      const { array } = c.mesh.instanceMatrix,
+        b = c.balls;
+      let k = 0;
+      for (let i = 0; i < n; i++) if (reaches(b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3] + STEP)) array.set(c.m.subarray(i * 16, i * 16 + 16), k++ * 16);
+      c.mesh.count = k;
+      c.mesh.visible = k > 0;
+      c.mesh.instanceMatrix.needsUpdate = true;
     }
   }
 
@@ -328,6 +384,7 @@ export class SunShadows {
       return Math.abs(dx * e[0] + dy * e[1] + dz * e[2]) < half + r && Math.abs(dx * e[4] + dy * e[5] + dz * e[6]) < half + r;
     };
     for (const { mesh, ball } of this.still) mesh.visible = reaches(ball.center.x, ball.center.y, ball.center.z, ball.radius);
+    this.crowd(reaches, half);
     for (const b of this.units.values()) b.n = 0;
     // (the stamp the instance pass gives this frame: render.js updateShadows)
     const next = (renderer.instances?.stamp ?? 0) + 1;

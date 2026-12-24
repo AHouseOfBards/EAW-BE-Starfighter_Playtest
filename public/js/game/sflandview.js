@@ -14,6 +14,7 @@ import { LandDress } from './sflanddress.js';
 import { layFloors, shadeThings } from './sflandfloor.js';
 import { isMade } from './sflandthings.js';
 import { isTower } from './sflandcity.js';
+import { CityCrowd } from './sflandcrowd.js';
 import { LandFight } from './sflandfight.js';
 import { dressStreets } from './sflandstreets.js';
 import { landWater } from './sflandwater.js';
@@ -490,6 +491,8 @@ export async function layLandView(renderer, world) {
       fight.burns = [...(fight.burns || []), ...streets.fires.map(f => [f.x, f.y, 40])];
     }
   }
+  const crowd = land.city ? new CityCrowd(land, [props, plain, street, skyline].filter(Boolean)) : null;
+  if (crowd) root.add(crowd.root);
   const black = document.createElement('div');
   black.style.cssText = 'position:fixed;inset:0;background:#000;pointer-events:none;z-index:49;opacity:0;display:none';
   document.body.append(black);
@@ -514,6 +517,7 @@ export async function layLandView(renderer, world) {
     fight,
     dress,
     street,
+    crowd,
     counts: props.userData.counts,
     frame(dt, r) {
       for (const f of ticks) f(dt);
@@ -538,6 +542,7 @@ export async function layLandView(renderer, world) {
           if (o.userData.leaves) o.material = o.userData.leaves[d > THIN[0] ? 1 : 0];
         }
       }
+      crowd?.frame(renderer.camera);
       // (what the water mirrors: the sky, the ground and its props, and craft low over it)
       water?.userData.mirror?.(r, renderer.camera, renderer.skyFar || 0, (eyeOf, craft = []) => {
         const all = renderer.scene.children;
