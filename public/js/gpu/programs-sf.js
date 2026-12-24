@@ -349,7 +349,8 @@ fn sunlit(wp: vec3f) -> f32 {
 @fragment fn fs(i: VOut) -> @location(0) vec4f {
   let t = textureSample(mapT, mapS, i.vUv);
   let far = distance(P.cameraPosition, i.vWorld);
-  if (t.a <= mix(mix(D.look.x, min(D.look.x, 0.08), smoothstep(1500.0, 3000.0, far)), 1.01, i.vLeaf.z)) { discard; }
+  let board = i.vLeaf.w * (1.0 - smoothstep(0.07, 0.3, abs(dot(normalize(cross(dpdx(i.vWorld), dpdy(i.vWorld))), (i.vWorld - P.cameraPosition) / far)))) * (1.0 - smoothstep(350.0, 800.0, far));
+  if (t.a <= mix(mix(D.look.x, min(D.look.x, 0.08), smoothstep(1500.0, 3000.0, far)), 1.01, max(i.vLeaf.z, board))) { discard; }
   var n = normalize(i.vNormal); let v = (i.vWorld - P.cameraPosition) / far;
   if (i.vLeaf.w < 0.5 && dot(n, v) > 0.0) { n = -n; }
   let up = n.z; let open = sunlit(i.vWorld + n * 2.0); let s = dot(n, P.sunDir);
@@ -615,27 +616,32 @@ const sfSky = simple({
 struct VIn { @location(0) position: vec3f, @location(1) uv: vec2f }
 struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vDir: vec3f }
 @vertex fn vs(i: VIn) -> VOut { var o: VOut; o.vUv = i.uv; o.vDir = (D.model * vec4f(i.position, 1.0)).xyz - P.cameraPosition; o.pos = glDepth(P.proj * D.modelView * vec4f(i.position, 1.0)); return o; }
-fn dense(q: vec2f) -> f32 {
-  let b = textureSample(coverT, coverS, q * 0.16 + D.over.xy);
+fn heaps(q: vec2f, gx: vec2f, gy: vec2f) -> f32 {
+  let b = textureSampleGrad(coverT, coverS, q * 0.16 + D.over.xy, gx * 0.16, gy * 0.16);
   let big = clamp((mix(dot(b.rgb, vec3f(0.3, 0.59, 0.11)), b.a, D.range.z) - D.range.x) * D.range.y, 0.0, 1.0);
-  return big * 0.5 + textureSample(puffsT, puffsS, q * 0.21 + D.over.xy * 1.3 + vec2f(0.3, 0.0)).r * 0.5 + (textureSample(puffsT, puffsS, q * 0.7 + D.over.xy * 4.4).g - 0.5) * 0.24 + (textureSample(puffsT, puffsS, q.yx * 1.9 + D.over.yx * 11.9).r - 0.5) * 0.1 + D.range.w;
+  return big * 0.5 + textureSampleGrad(puffsT, puffsS, q * 0.21 + D.over.xy * 1.3 + vec2f(0.3, 0.0), gx * 0.21, gy * 0.21).r * 0.5 + D.range.w;
+}
+fn wisps(q: vec2f, gx: vec2f, gy: vec2f) -> f32 {
+  return (textureSampleGrad(puffsT, puffsS, q * 0.7 + D.over.xy * 4.4, gx * 0.7, gy * 0.7).g - 0.5) * 0.24 + (textureSampleGrad(puffsT, puffsS, q.yx * 1.9 + D.over.yx * 11.9, gx.yx * 1.9, gy.yx * 1.9).r - 0.5) * 0.1;
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let d = normalize(v.vDir); let z = max(d.z, 0.0);
-  var col = textureSample(mapT, mapS, v.vUv).rgb * select(1.0, 0.95, D.look.x < 0.5);
-  let p = d.xy / (z + 0.09);
-  let s = dense(p); let t = dense(p + P.sunDir.xy / max(length(P.sunDir.xy), 0.01) * 0.22);
-  let star = textureSample(coverT, coverS, v.vUv * D.look.z);
+  let p = d.xy / (z + 0.09); let gx = dpdx(p); let gy = dpdy(p); let mx = dpdx(v.vUv); let my = dpdy(v.vUv);
+  let side = clamp(dot(d.xy, P.sunDir.xy) / max(length(d.xy) * length(P.sunDir.xy), 0.0001), 0.0, 1.0);
+  var col = P.fogTint + D.hazeSun * side * side * side;
+  if (d.z > 0.0) {
+  col = textureSampleGrad(mapT, mapS, v.vUv, mx, my).rgb * select(1.0, 0.95, D.look.x < 0.5);
   let toSun = clamp(dot(d, P.sunDir), 0.0, 1.0); let power = D.look.y; let warmth = toSun * toSun * toSun * toSun * toSun;
   let warm = P.sunColor / max(max(P.sunColor.r, max(P.sunColor.g, P.sunColor.b)), 0.01);
   if (D.look.x < 1.5) { col += warm * power * (warmth * 0.1 + pow(toSun, 60.0) * 0.22 + smoothstep(0.99965, 0.99985, toSun) * 1.2); }
   if (D.look.x < 0.5) {
-    let thick = smoothstep(0.6, 1.1, s); let lit = clamp(0.85 + (s - t) * 2.2 - thick * 0.5, 0.0, 1.0);
+    let h = heaps(p, gx, gy); let s = h + wisps(p, gx, gy); let t = heaps(p + P.sunDir.xy / max(length(P.sunDir.xy), 0.01) * 0.22, gx, gy);
+    let thick = smoothstep(0.6, 1.1, s); let lit = clamp(0.85 + (h - t) * 2.2 + (s - h) * 0.8 - thick * 0.5, 0.0, 1.0);
     let cloud = D.bright * mix(vec3f(0.66, 0.7, 0.77), vec3f(1.0), lit) + warm * warmth * 0.14 * (1.0 - thick) * power;
     col = mix(col, cloud, smoothstep(0.42, 0.86, s) * smoothstep(0.02, 0.36, z) * 0.8);
-  } else if (D.look.x < 1.5) { col += star.rgb * star.a * D.look.w; }
-  let side = clamp(dot(d.xy, P.sunDir.xy) / max(length(d.xy) * length(P.sunDir.xy), 0.0001), 0.0, 1.0);
+  } else if (D.look.x < 1.5) { let star = textureSampleGrad(coverT, coverS, v.vUv * D.look.z, mx * D.look.z, my * D.look.z); col += star.rgb * star.a * D.look.w; }
   col = mix(col, P.fogTint + D.hazeSun * side * side * side, exp(-z * 7.0) * (1.0 - smoothstep(0.25, 0.5, z)));
+  }
   col = select(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), col > vec3f(0.8));
   col += (fract(sin(dot(v.pos.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   return vec4f(col, 1.0);

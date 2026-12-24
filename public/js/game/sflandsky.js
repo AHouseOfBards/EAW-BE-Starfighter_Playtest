@@ -28,29 +28,37 @@ const VERT = `
 const FRAG = `
   uniform sampler2D map, cover, puffs; uniform vec4 look, range, over; uniform vec3 bright, fogTint, hazeSun, sunDir, sunColor;
   varying vec2 vUv; varying vec3 vDir;
-  float dense(vec2 q) {
-    vec4 b = texture2D(cover, q * 0.16 + over.xy);
+  // How thick the clouds are at q, whose steps from dot to dot are gx and gy: their heaps, and what is finer.
+  float heaps(vec2 q, vec2 gx, vec2 gy) {
+    vec4 b = textureGrad(cover, q * 0.16 + over.xy, gx * 0.16, gy * 0.16);
     float big = clamp((mix(dot(b.rgb, vec3(0.3, 0.59, 0.11)), b.a, range.z) - range.x) * range.y, 0.0, 1.0);
-    return big * 0.5 + texture2D(puffs, q * 0.21 + over.xy * 1.3 + vec2(0.3, 0.0)).r * 0.5 + (texture2D(puffs, q * 0.7 + over.xy * 4.4).g - 0.5) * 0.24 + (texture2D(puffs, q.yx * 1.9 + over.yx * 11.9).r - 0.5) * 0.1 + range.w;
+    return big * 0.5 + textureGrad(puffs, q * 0.21 + over.xy * 1.3 + vec2(0.3, 0.0), gx * 0.21, gy * 0.21).r * 0.5 + range.w;
+  }
+  float wisps(vec2 q, vec2 gx, vec2 gy) {
+    return (textureGrad(puffs, q * 0.7 + over.xy * 4.4, gx * 0.7, gy * 0.7).g - 0.5) * 0.24 + (textureGrad(puffs, q.yx * 1.9 + over.yx * 11.9, gx.yx * 1.9, gy.yx * 1.9).r - 0.5) * 0.1;
   }
   void main() {
     vec3 d = normalize(vDir); float z = max(d.z, 0.0);
-    vec3 col = texture2D(map, vUv).rgb * (look.x < 0.5 ? 0.95 : 1.0);
+    vec2 p = d.xy / (z + 0.09), gx = dFdx(p), gy = dFdy(p), mx = dFdx(vUv), my = dFdy(vUv);
+    float side = clamp(dot(d.xy, sunDir.xy) / max(length(d.xy) * length(sunDir.xy), 0.0001), 0.0, 1.0);
+    vec3 col = fogTint + hazeSun * side * side * side;
+    // (half of what is drawn is behind the ground: nothing but haze there)
+    if (d.z > 0.0) {
+    col = textureGrad(map, vUv, mx, my).rgb * (look.x < 0.5 ? 0.95 : 1.0);
     float toSun = clamp(dot(d, sunDir), 0.0, 1.0), power = look.y, warmth = toSun * toSun * toSun * toSun * toSun;
     vec3 warm = sunColor / max(max(sunColor.r, max(sunColor.g, sunColor.b)), 0.01);
     if (look.x < 1.5) col += warm * power * (warmth * 0.1 + pow(toSun, 60.0) * 0.22 + smoothstep(0.99965, 0.99985, toSun) * 1.2);
     if (look.x < 0.5) {
-      vec2 p = d.xy / (z + 0.09);
-      float s = dense(p), t = dense(p + sunDir.xy / max(length(sunDir.xy), 0.01) * 0.22), thick = smoothstep(0.6, 1.1, s);
-      float lit = clamp(0.85 + (s - t) * 2.2 - thick * 0.5, 0.0, 1.0);
+      float h = heaps(p, gx, gy), s = h + wisps(p, gx, gy), t = heaps(p + sunDir.xy / max(length(sunDir.xy), 0.01) * 0.22, gx, gy), thick = smoothstep(0.6, 1.1, s);
+      float lit = clamp(0.85 + (h - t) * 2.2 + (s - h) * 0.8 - thick * 0.5, 0.0, 1.0);
       vec3 cloud = bright * mix(vec3(0.66, 0.7, 0.77), vec3(1.0), lit) + warm * warmth * 0.14 * (1.0 - thick) * power;
       col = mix(col, cloud, smoothstep(0.42, 0.86, s) * smoothstep(0.02, 0.36, z) * 0.8);
     } else if (look.x < 1.5) {
-      vec4 c = texture2D(cover, vUv * look.z);
+      vec4 c = textureGrad(cover, vUv * look.z, mx * look.z, my * look.z);
       col += c.rgb * c.a * look.w;
     }
-    float side = clamp(dot(d.xy, sunDir.xy) / max(length(d.xy) * length(sunDir.xy), 0.0001), 0.0, 1.0);
     col = mix(col, fogTint + hazeSun * side * side * side, exp(-z * 7.0) * (1.0 - smoothstep(0.25, 0.5, z)));
+    }
     // (nothing burns out; and a grain too fine to see, where the colours change so slowly that they showed in steps)
     col = mix(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), step(0.8, col));
     col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;

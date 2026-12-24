@@ -408,8 +408,9 @@ const FRAG = `
     vec4 t = texture2D(map, vUv);
     float far = distance(cameraPosition, vWorld);
     // (from far off a dot of its picture is a mean of leaf and gaps: less is cut away there)
-    // (and one that was added goes leaf by leaf)
-    if (t.a <= mix(mix(look.x, min(look.x, 0.08), smoothstep(1500.0, 3000.0, far)), 1.01, vLeaf.z)) discard;
+    // (and one that was added goes leaf by leaf, as does one seen along its board from close by: it was a plank)
+    float board = vLeaf.w * (1.0 - smoothstep(0.07, 0.3, abs(dot(normalize(cross(dFdx(vWorld), dFdy(vWorld))), (vWorld - cameraPosition) / far)))) * (1.0 - smoothstep(350.0, 800.0, far));
+    if (t.a <= mix(mix(look.x, min(look.x, 0.08), smoothstep(1500.0, 3000.0, far)), 1.01, max(vLeaf.z, board))) discard;
     vec3 n = normalize(vNormal), v = (vWorld - cameraPosition) / far;
     if (vLeaf.w < 0.5 && dot(n, v) > 0.0) n = -n;
     float up = n.z, open = sunlit(vWorld + n * 2.0), s = dot(n, sunDir);

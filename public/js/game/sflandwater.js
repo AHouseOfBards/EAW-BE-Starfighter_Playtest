@@ -74,8 +74,10 @@ class Mirror {
     const { eye, level, target } = this,
       p = eye.projectionMatrix;
     renderer.getDrawingBufferSize(_size);
-    const w = Math.max(4, half ? _size.x >> 1 : _size.x),
-      h = Math.max(4, half ? _size.y >> 1 : _size.y);
+    // (its ripples blur what it mirrors: finer than this was not seen)
+    const share = half ? 0.5 : 0.7,
+      w = Math.max(4, Math.round(_size.x * share)),
+      h = Math.max(4, Math.round(_size.y * share));
     if (target.width !== w || target.height !== h) target.setSize(w, h);
     // the camera's place, way and up, turned over in the water
     _at.setFromMatrixPosition(camera.matrixWorld);

@@ -36,6 +36,11 @@ const SEEN = [
 
 // The least a map's light from all round is.
 const DIM = 0.56;
+// The same for what sflandunder.js added, which thins out evenly on the way there.
+const MORE_SEEN = [
+  [12, 1700],
+  [1e9, 2600]
+];
 // How much wider the shadows of clouds lie than in the land game, where they are seen from close by: they would repeat.
 const CLOUDS = 7;
 // How far off a city's towers are drawn whole.
@@ -355,8 +360,9 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
       count++;
       tris += ((g.index?.count || o.geometry.attributes.position.count) / 3) * t.at.length;
     }
-    t.far = reach || SEEN.find(([tall]) => t.tall < tall)[1];
-    t.at.forEach((w, i) => (seen.array[i] = t.far * (0.7 + 0.3 * Math.abs((w.elements[12] * 0.7549 + w.elements[13] * 0.5698) % 1))));
+    t.far = reach || (more ? MORE_SEEN : SEEN).find(([tall]) => t.tall < tall)[1];
+    const least = more ? 0.3 : 0.7;
+    t.at.forEach((w, i) => (seen.array[i] = t.far * (least + (1 - least) * Math.abs((w.elements[12] * 0.7549 + w.elements[13] * 0.5698) % 1))));
     list.push(t);
   }
   group.userData.tiles = list;
@@ -527,6 +533,8 @@ export async function layLandView(renderer, world) {
           on = d < t.far && d >= (t.near ?? -Infinity);
         for (const o of t.meshes) {
           o.visible = on;
+          // (the nearest first, and all of them before the ground they hide: each dot is worked out once, not many times)
+          o.renderOrder = -1 + d * 1e-5;
           // (what was added to a plant is not seen from there on: sflandplant.js)
           if (on && o.userData.first) o.geometry.setDrawRange(0, d > THIN[1] ? o.userData.first : Infinity);
         }
