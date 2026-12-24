@@ -54,16 +54,17 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
 });
 
 // game/sfbolts.js ShipBolts: ships' and craft's laser and ion shots.
-const sfBolt = simple({
-  name: 'sfBolt',
-  match: m => m.isShaderMaterial && m.name === 'sfBolt',
+const boltTwin = name => ({
+  name,
+  match: m => m.isShaderMaterial && m.name === name,
   vertex: () => [['position', 3, 0]],
   perInstance: [
     ['boltAt', 4, 1],
     ['boltWay', 4, 2],
     ['boltTint', 4, 3]
-  ],
-  code: () => `
+  ]
+});
+const BOLT_WGSL = `
 struct VIn { @location(0) position: vec3f, @location(1) at: vec4f, @location(2) way: vec4f, @location(3) tint: vec4f }
 struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1) vTint: vec4f, @location(2) vDim: f32 }
 @vertex fn vs(i: VIn) -> VOut {
@@ -77,7 +78,10 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1
   o.vP = vec3f(i.position.x, mix(-1.0, n + 1.0, i.position.y), n);
   o.pos = glDepth(P.proj * vec4f(mix(A + up * s, B - up * s, i.position.y) + side * i.position.x * s, 1.0));
   return o;
-}
+}`;
+const sfBolt = simple({
+  ...boltTwin('sfBolt'),
+  code: () => `${BOLT_WGSL}
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let k = clamp(v.vP.y / max(v.vP.z, 1e-3), 0.0, 1.0); let past = select(max(0.0, v.vP.y - v.vP.z), v.vP.y, v.vP.y < 0.0);
   let ion = step(1.0, v.vTint.a); let beat = 0.5 + 0.5 * sin(v.vP.y * 2.3 + v.vTint.a * 6.2832);
@@ -87,6 +91,18 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1
   let fade = 1.0 - 0.92 * smoothstep(0.4, 1.0, k);
   let c = v.vTint.rgb * (body * 1.15 + q * q * 0.2) + mix(vec3f(1.0, 0.98, 0.94), vec3f(0.5, 0.75, 1.0) * 0.8, ion) * core;
   return vec4f(c * fade * v.vDim * step(d, 1.0), 1.0);
+}`
+});
+// (and what dims the sky behind them over a land map)
+const sfBoltShade = simple({
+  ...boltTwin('sfBoltShade'),
+  code: () => `${BOLT_WGSL}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let k = clamp(v.vP.y / max(v.vP.z, 1e-3), 0.0, 1.0); let past = select(max(0.0, v.vP.y - v.vP.z), v.vP.y, v.vP.y < 0.0);
+  let d = length(vec2f(v.vP.x, past)) / mix(1.0, 0.55, k * k); let q = max(0.0, 1.0 - d * d); let near = (v.vDim - 0.35) / 0.65;
+  let a = exp(-d * d * 7.0) * q * q * (1.0 - smoothstep(0.25, 1.0, k)) * near * near * 0.92;
+  let c = v.vTint.rgb / max(max(v.vTint.r, v.vTint.g), max(v.vTint.b, 1e-3));
+  return vec4f(1.0 - a * (1.0 - c * c), 1.0);
 }`
 });
 
@@ -321,4 +337,4 @@ fn sunlit(wp: vec3f) -> f32 {
 }`
 });
 
-families.push(sfFx, sfBolt, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft);
+families.push(sfFx, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft);
