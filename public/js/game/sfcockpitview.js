@@ -12,7 +12,7 @@ import { drawFit, drawRow } from './hudtext.js';
 import { boltLights, lighting } from '../model.js';
 import { CABINS, cabinFor } from './sfcockpitcabins.js';
 import { geometryOf } from './sfcockpitkit.js';
-import { cabinOf, surfaces } from './sfcockpitlink.js';
+import { cabinOf, expectCabins, surfaces } from './sfcockpitlink.js';
 import { LAMPS, ROWS, cabinLight, lightCabin, pitMaterials, sheetTexture, windowMask } from './sfcockpitlook.js';
 import { HEAT } from './sfheat.js';
 
@@ -395,6 +395,11 @@ export class CockpitView {
 
   prewarm(shipType = '') {
     this.buildProceduralCockpit(shipType);
+  }
+  // The craft a pilot may well pick (type names, the likeliest first): their cabins are made ahead, away from the page.
+  static expect(shipTypes) {
+    const ids = shipTypes.map(s => cabinFor(s, CockpitView.variantForShip(s)));
+    expectCabins([...new Set(ids)].filter(id => CABINS[id]));
   }
 
   initMfdScreens() {

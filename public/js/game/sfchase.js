@@ -31,6 +31,12 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
     (this.cockpit ||= new CockpitView()).prewarm(shipType);
   },
 
+  // Whether the craft's cockpit is there to be looked out of (a worker makes it).
+  cockpitReady(shipType) {
+    if (shipType && shipType !== this.cockpitFor) this.prewarmCockpit((this.cockpitFor = shipType));
+    return !this.cockpit?.making;
+  },
+
   // Sizes the view to a craft. Its model is measured level and at its full size (`scale`), wherever it is drawn now: a
   // craft in its jump, or just made on a joined page, is drawn tiny and can still be at another height.
   fit(size, obj = null, scale = 0) {

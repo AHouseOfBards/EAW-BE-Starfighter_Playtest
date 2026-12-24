@@ -8,6 +8,26 @@ let worker,
 const waiting = new Map(); // cabin id -> its callbacks
 let whenSurfaced = [];
 
+// The cabins made last, newest at the end, so a craft flown again has its cockpit at once. Each is some 40 MB (its two
+// pictures and its shapes, which the one on screen uses too): no more than KEEP are held.
+const KEEP = 3,
+  kept = new Map();
+function keep(id, made) {
+  kept.delete(id);
+  kept.set(id, made);
+  while (kept.size > KEEP) kept.delete(kept.keys().next().value);
+  return made;
+}
+// What a pilot may well want next, made when the worker has nothing else to do.
+let likely = [];
+function next() {
+  if (waiting.size || !worker || !SURFACES.every(haveSurface)) return;
+  const id = likely.shift();
+  if (!id) return;
+  if (kept.has(id)) return next();
+  cabinOf(id, () => {});
+}
+
 function thread() {
   if (worker === undefined) {
     worker = null;
@@ -32,7 +52,7 @@ function failed(why) {
   surfaced();
   for (const [id, fns] of [...waiting]) {
     waiting.delete(id);
-    const { made } = makeCabin(id);
+    const made = keep(id, makeCabin(id).made);
     fns.forEach(f => f(made));
   }
 }
@@ -46,7 +66,9 @@ function took(d) {
   }
   const fns = waiting.get(d.cabin) || [];
   waiting.delete(d.cabin);
+  keep(d.cabin, d.made);
   fns.forEach(f => f(d.made));
+  next();
   // (it holds two large canvases: let go once it has had nothing to do for a while)
   clearTimeout(stop);
   stop = setTimeout(() => {
@@ -78,11 +100,20 @@ export function surfaces(done) {
 
 // The cabin `id`, as makeCabin gives it: `done(made)`, at once where there is no worker.
 export function cabinOf(id, done) {
+  if (kept.has(id)) return done(keep(id, kept.get(id)));
   const w = thread();
-  if (!w) return done(makeCabin(id).made);
+  if (!w) return done(keep(id, makeCabin(id).made));
   clearTimeout(stop);
   const fns = waiting.get(id);
   if (fns) return fns.push(done);
   waiting.set(id, [done]);
   w.postMessage({ cabin: id });
+}
+
+// The cabins `ids` are likely to be asked for, the likeliest first. Only where a worker makes them: the page has better
+// to do than guess.
+export function expectCabins(ids) {
+  likely = ids.filter(id => !kept.has(id) && !waiting.has(id)).slice(0, KEEP);
+  if (!likely.length || !thread()) return;
+  surfaces(next);
 }
