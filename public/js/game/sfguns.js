@@ -1,6 +1,6 @@
 import { db } from '../gamedata.js';
 import { modeAllows, modeDelay, rechargeDelay } from './firemodes.js';
-import { sfAltFire, ALT_FIRE, altWeapon, CHARGE_TIME } from './sfaltfire.js';
+import { sfAltFire, ALT_FIRE, altWeapon, gunPoints, twinPoints, CHARGE_TIME } from './sfaltfire.js';
 import { sfIonOnly } from './sfdefs.js';
 import { skillOf, DIFFICULTY } from './sfdifficulty.js';
 import { sfIsRemake } from './sffactions.js';
@@ -431,11 +431,7 @@ export const gunMethods = ({ leadOf }) => ({
     if (Math.abs(wrapAngle(Math.atan2(dy, dx) - u.heading)) > Math.max(hp.coneHalf, 0.4)) return;
     // (an ion-only craft fires lasers: its ion cannons are its alternate fire)
     const mainLaser = !lasers ? this.sfMainLaser(u) : null,
-      muzzles = [];
-    if (!u.sfGun)
-      for (const h of u.hardpoints)
-        if (ready(h) && (!lasers || laser(h)))
-          for (const m of h.fireLocal || []) if (!muzzles.some(e => Math.hypot(e.x - m.x, e.y - m.y, e.z - m.z) < 0.35)) muzzles.push(m);
+      muzzles = u.sfGun ? [] : gunPoints(u, u.hardpoints.filter(h => ready(h) && (!lasers || laser(h))));
     const w = (u.sfGun ||= {
       proj: hp.proj,
       range: hp.range || 600,
@@ -490,12 +486,7 @@ export const gunMethods = ({ leadOf }) => ({
     const pureLasers = laserHps.filter(h => !/ION/i.test(h.proj.name));
     const useHps = pureLasers.length >= (ionAlt ? 1 : 2) ? pureLasers : laserHps;
     const laserHp = useHps[0];
-    const muzzles = [];
-    for (const h of useHps) {
-      for (const m of h.fireLocal || []) {
-        if (!muzzles.some(e => Math.hypot(e.x - m.x, e.y - m.y, e.z - m.z) < 0.35)) muzzles.push(m);
-      }
-    }
+    const muzzles = gunPoints(u, useHps);
     const Dp = u.squad ? u.squad.direct : u.direct;
     let tgt = fireAt ? (fireAt.isSquad ? this.nearestOf(fireAt, u) : fireAt) : null;
     if (!tgt || tgt.dead) tgt = Dp?.spot;
@@ -527,8 +518,7 @@ export const gunMethods = ({ leadOf }) => ({
     // says. It names the pair of its model's other gun points that fire instead)
     if (this.starfighterMode && !w.twin) {
       w.twin = true;
-      const pair = w.muzzles.length === 1 && playerPhysicsForShip(u.type).twinGun,
-        at = pair && u.model ? u.stillModel(() => [...u.model.boneByName].filter(([name]) => pair.test(name)).map(([, bone]) => u.localOf(bone))) : [];
+      const at = w.muzzles.length === 1 ? twinPoints(u) : [];
       if (at.length > 1) w.muzzles = at;
     }
     const isHardAiDual = this.fotgAI !== false && !this.isPossessed(u) && skillOf(this, u).dualFire;

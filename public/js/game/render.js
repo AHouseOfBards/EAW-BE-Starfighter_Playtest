@@ -1986,7 +1986,8 @@ export class Renderer {
       if (list.length > 12) list.shift();
     }
     if (file && this.fxParticles.state(file) === 'ready') {
-      this.fxParticles.burst(file, x, y, z);
+      // (a craft's explosion, by its size: a mod's may be far too large for a pilot beside it)
+      this.fxParticles.burst(file, x, y, z, this.sfFx?.on && size < 60 ? effectScale(file) : 1);
       this.spawnParticle(x, y, z, 0, 0, 0, size * 1.2, size * 1.5, 0.22, 1, 0.9, 0.7, 1.1);
       if (big)
         this.rig.shake = Math.min(40, this.rig.shake + size * 0.05 * Math.min(1, 2500 / (Math.hypot(x - this.rig.x, y - this.rig.y) + 1)));

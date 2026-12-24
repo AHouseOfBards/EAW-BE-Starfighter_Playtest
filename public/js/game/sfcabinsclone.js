@@ -18,6 +18,8 @@ export function republic(k, own = null) {
       c: [0.555, -0.05, 0.49],
       v: [0.25, 0.51, 0.49]
     },
+    // (`foils: false` in `own`: a craft with no wing vanes, so no lamp, sign or lever for them)
+    vanes = own?.foils !== false,
     sill = own?.frame ? own.frame(k, s) : [at.a, at.b, at.c];
   if (!own?.frame) {
     cage(k, s, at, {
@@ -58,24 +60,24 @@ export function republic(k, own = null) {
     // two hoods with a gap between them for the middle screen: each lifts off by itself
     lip: { line: [[0, -0.0825], [0.082, -0.0825], [0.092, -0.0745], [0.258, -0.0745], [0.266, -0.081]], thick: 0.036, tall: 0.013, roll: s.rubber },
     plate: { line: [[-0.238, -0.238], [0.238, -0.238], [0.28, -0.205], [0.28, -0.12], [0.262, -0.0865], [-0.262, -0.0865], [-0.28, -0.12], [-0.28, -0.205]], m: s.shell, deep: 0.055 },
-    warn: { split: 0.093, step: 0.051, y: -0.084, z: -0.479, w: 0.047, list: [['S-FOILS', 'good', 'open'], ['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat']], m: s.trim },
+    warn: { split: 0.093, step: 0.051, y: -0.084, z: -0.479, w: 0.047, list: [vanes ? ['S-FOILS', 'good', 'open'] : ['DRIVE', 'good', 'panel'], ['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat']], m: s.trim },
     face: { row: [[3, 'toggles', [['MAIN', 1], ['PUMP', 1], ['LTS', 0]]], [2, 'guards', '', ['PROTON']], [3, 'studs', [['NOSE', 'on', 'panel'], ['TAIL', 'on', 'panel'], ['ION', 'cool', 'alt']]], [3, 'toggles', [['IFF', 1], ['NAV', 1], ['REC', 0]]]] },
     left: [
       [3.4, [[1, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'good', 'DRV'], ['heatNow', 'bad', 'GUN']]]]],
       [2.3, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]
     ],
     right: [
-      [3, [[1, 'arms', 'PROTON', { cols: 3 }]]],
+      [3, [[1, 'arms', own?.arms || 'PROTON', { cols: 3 }]]],
       [2, [[1, 'signs', [['GUNS OUT', 'bad', 'gunsLocked'], ['HULL', 'bad', 'hull']]]]],
-      [1.6, [[1, 'signs', [['OPEN', 'good', 'open'], ['SHUT', 'on', 'shut'], ['FIRE', 'bad', 'fire']], 3]]]
+      [1.6, [[1, 'signs', [...(vanes ? [['OPEN', 'good', 'open'], ['SHUT', 'on', 'shut']] : [['AIR', 'good', 'panel'], ['HEAT', 'on', 'heat']]), ['FIRE', 'bad', 'fire']], 3]]]
     ],
     cheeks: { cut: [[-0.083, -0.092], [0.083, -0.092], [0.083, 0.055], [0.05, 0.092], [-0.05, 0.092], [-0.083, 0.055]], x: 0.352, w: 0.148, h: 0.165 },
     look: { x: 0.29, trim: s.trim, m: grey, arm: [[0.25, -0.035, -0.575], [0.33, -0.085, -0.62], [0.42, -0.13, -0.66]], armR: 0.009, grips: true },
     floor: { lean: 0.03, top: grey, lip: s.trim },
     rib: { zs: [-0.5, -0.2, 0.1, 0.38], w: 0.036, m: s.frame },
     onLeft: [
-      [-0.47, 0.19, [[2, [[1, 'text', 'WING VANES', 0.62]]], [6, [[1, 'signs', [['OPEN', 'good', 'open'], ['SHUT', 'on', 'shut']], 1], [1.2, 'dials', '', [['HYD', 0.7]]]]]]],
-      [-0.24, 0.25, [[1, [[1, 'lever', 'THRUST', 'throttle', ['MAX', 'IDLE'], KNOBS.block(s), { long: 0.095 }], [1, 'lever', 'VANES', 'foils', ['OPEN', 'SHUT'], KNOBS.tee(s), { long: 0.08 }]]]]],
+      [-0.47, 0.19, [[2, [[1, 'text', vanes ? 'WING VANES' : 'DRIVE COOLANT', 0.62]]], [6, [[1, 'signs', vanes ? [['OPEN', 'good', 'open'], ['SHUT', 'on', 'shut']] : [['FLOW', 'good', 'panel'], ['HOT', 'on', 'heat']], 1], [1.2, 'dials', '', [['HYD', 0.7]]]]]]],
+      [-0.24, 0.25, [[1, [[1, 'lever', 'THRUST', 'throttle', ['MAX', 'IDLE'], KNOBS.block(s), { long: 0.095 }], vanes ? [1, 'lever', 'VANES', 'foils', ['OPEN', 'SHUT'], KNOBS.tee(s), { long: 0.08 }] : [1, 'knob', 'TRIM', 4]]]]],
       [0.02, 0.22, [[2.4, [[1, 'speaker', 'CREW'], [1, 'knob', 'VOL']]], [2.4, [[1, 'signs', [['GUNNER', 'good', 'comms'], ['TAIL', 'good', 'panel']], 1]]]]],
       [0.27, 0.23, [[1, [[1, 'breakers', 'BUS A   BUS B', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']]]]]]
     ],
@@ -89,7 +91,7 @@ export function republic(k, own = null) {
     sit: { wide: 0.43, ribs: 4, head: 0.01 }
   });
   // the number each craft is known by, on enamel, and the one who sits here
-  k.at(-0.352, -0.274, -0.462, -0.12, 0.62, 0, () => board(k, s, 0.13, 0.024, [[1, [[1, 'text', 'NO 7', 1.1], [2, 'text', 'PILOT SEAT 1 OF 3', 0.62]]]], { pad: 0.1, dots: 40, screws: false }));
+  k.at(-0.352, -0.274, -0.462, -0.12, 0.62, 0, () => board(k, s, 0.13, 0.024, [[1, [[1, 'text', 'NO 7', 1.1], [2, 'text', own?.seat || 'PILOT SEAT 1 OF 3', 0.62]]]], { pad: 0.1, dots: 40, screws: false }));
   k.both(e => {
     onWall(k, s, sill, e, -0.33, 0.105, 0.2, 0.1, e < 0 ? [[1, [[1, 'text', 'CANOPY', 0.7]]], [2.4, [[1, 'guards', '', ['BLOW']], [1, 'studs', [['SEALED', 'good', 'panel']]]]]] : [[1, [[1, 'text', 'FIRE', 0.7]]], [2.4, [[1, 'guards', '', ['ENG L', 'ENG R']]]]], { lean: 0.03 });
     armRest(k, s, e * 0.553, -0.17, 0.17, 0.42);

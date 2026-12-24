@@ -925,7 +925,8 @@ export const SF_FACTIONS = {
           { key: 'Razor_Squadron_Space', kind: 'hero', name: 'Razor Squadron', role: 'Hero', desc: 'Six ARC-170s with heavy blasters and 8 proton torpedoes.', bp: HERO_BP_COST, hero: true }
         ],
         crafts: {
-          Arc_170_Squadron: { arch: 'multirole' },
+          // (its one gun hardpoint is the tail gunner's: the pilot's guns are the wingtips')
+          Arc_170_Squadron: { arch: 'multirole', tweak: { twinGun: /^MUZZLEA_\d+$/ } },
           Clone_Z95_Squadron: { arch: 'multirole', profile: 'z95' },
           // (its shields come back slowly, as the base game's A-wing's do: at the usual rate it heals most of what it takes, and
           // droids, which have none, lose two craft for each)
@@ -934,7 +935,7 @@ export const SF_FACTIONS = {
           BTLB_YWing_Squadron: { arch: 'bomber' },
           NTB_630_Squadron: { arch: 'heavyBomber' },
           Anakin_Jedi_Eta2: { arch: 'heroGunship', profile: 'ig2000' },
-          Razor_Squadron_Space: { arch: 'heroAce', as: 'heavy' }
+          Razor_Squadron_Space: { arch: 'heroAce', as: 'heavy', tweak: { twinGun: /^MUZZLEA_\d+$/ } }
         },
         lengths: {
           Mandator_Super_Star_Destroyer: 8000, // Legends
@@ -2055,6 +2056,13 @@ export const SF_SOURCES = {
     // and hit hard
     craftHitMax: { gun: 30, ordnance: 40 },
     modelMetres: 2,
+    // effectScale: its craft blow up in fireballs 250 to 290 units wide, four times the base game's, which fill the picture
+    // of a pilot near one
+    effectScale: [
+      [/EXPLOSION_SMALL00/i, 0.27],
+      [/EXPLOSION_EMPIRE_SMALL00/i, 0.42],
+      [/EXPLOSION_(EMPIRE_)?MED00/i, 0.36]
+    ],
     // gunSounds: the Umbaran's guns and the Arquitens' missiles name no sound the mod has
     gunSounds: [
       [/SMALL_LASER/i, 'Unit_TIE_Fighter_Fire'],
@@ -2063,6 +2071,8 @@ export const SF_SOURCES = {
     // shotStyles: its craft's lasers, bolts of one size and shape in each colour. The mod's red one carries a glow made for
     // the RTS's distance, which from behind a craft is a red ball over the crosshair.
     shotStyles: [
+      // (Anakin's Eta-2 fires from close by its cockpit: a smaller light, or it hides what he aims at)
+      [/SMALL_LASER_CANNON_GREEN_X2/i, { color: [0.25, 1, 0.3], len: 30, width: 0.9, glow: 1.3 }],
       [/SMALL_LASER_CANNON_RED|LASER_SMALL_RED/i, { color: [1, 0.2, 0.12], len: 30, width: 1, glow: 2.8 }],
       [/SMALL_LASER_CANNON_BLUE|LASER_SMALL_BLUE/i, { color: [0.28, 0.5, 1], len: 30, width: 1, glow: 2.8 }],
       [/SMALL_LASER_CANNON_GREEN|LASER_SMALL_GREEN/i, { color: [0.25, 1, 0.3], len: 30, width: 1, glow: 2.8 }],

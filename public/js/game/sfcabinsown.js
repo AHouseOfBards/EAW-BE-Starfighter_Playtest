@@ -13,6 +13,10 @@ const m = (e, p) => [e * p[0], p[1], p[2]];
 // The Torrent: one long drop of glass on the back of a flat wing, a hoop behind the head and no other frame.
 export const torrent = k =>
   republic(k, {
+    foils: false,
+    seat: 'PILOT',
+    arms: 'GUN CELLS',
+
     tint: { trim: 0xa87a18, mark: 0xa87a18, web: 0x8d8a80 },
     frame(k, s) {
       const sill = bubble(k, [{ x: 0.42, y: -0.14, z: -0.94, top: 0.34, lean: 0.34, p: 2.2 }, { x: 0.565, y: -0.09, z: -0.1, top: 0.56, lean: 0.06, p: 2.3 }, { x: 0.555, y: -0.05, z: 0.49, top: 0.5, p: 2.3 }], s.frame, { foot: { y: -0.165, z: -1.24 }, arches: [[0, 0.0105], [1, 0.02], [2, 0.03]], skin: s.tub });
@@ -39,6 +43,8 @@ export const torrent = k =>
 // The NTB: a round bubble behind a bomber's long square snout, an engine by each shoulder.
 export const ntb = k =>
   republic(k, {
+    foils: false,
+
     tint: { trim: 0x47613c, mark: 0x47613c, leather: 0x34372c, web: 0x7d7f60 },
     frame(k, s) {
       const sill = bubble(k, [{ x: 0.46, y: -0.14, z: -0.86, top: 0.42, lean: 0.2, p: 2 }, { x: 0.565, y: -0.09, z: -0.24, top: 0.58, lean: 0.08, p: 2 }, { x: 0.555, y: -0.05, z: 0.49, top: 0.46, p: 2 }], s.frame, { foot: { y: -0.165, z: -1.12 }, arches: [[0, 0.015], [1, 0.017], [2, 0.03]], spine: [0, 2, 0.016], skin: s.tub });
@@ -471,6 +477,8 @@ export const umbaran = k => {
 // The NTB as that mod has it: the pilot at the very tip of a wide wedge, white and red, its engines out behind.
 export const ntbWedge = k =>
   republic(k, {
+    foils: false,
+
     outside(k, s) {
       const red = paint(0x8c2f26, 0.5);
       nose(k, [[-2.3, 0.3, -0.62, -0.95, 0.3], [-1.9, 0.6, -0.42, -1.2, 0.45], [-1.2, 0.72, -0.2, -1.3, 0.62]], s.hull, (i, j) => (i === 0 ? red : s.hull));

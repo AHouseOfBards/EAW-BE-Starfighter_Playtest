@@ -89,7 +89,7 @@ A source can also set these fields. Each is described where it is used:
 | `icons` | A Hangar picture for a craft whose `Icon_Name` the mod has no file for: `{ 'MISSING.TGA': 'ITS_OWN.TGA' }` | [2](#2-fill-the-slots-and-choose-the-craft) |
 | `gunLooks` | A craft whose bolts are drawn as another shot's | [5](#5-check-shots-gun-sounds-and-engines) |
 | `shotStyles`, `hitFlashes` | How shots made of particles are drawn, and the light where they land | [5](#5-check-shots-gun-sounds-and-engines) |
-| `craftLooks`, `effectScale` | A craft's hull tone and engine colour, and lights drawn smaller | [5](#5-check-shots-gun-sounds-and-engines) |
+| `craftLooks`, `effectScale` | A craft's hull tone and engine colour, and lights or craft explosions drawn smaller | [5](#5-check-shots-gun-sounds-and-engines) |
 | `craftHitMax` | The most one hit from a ship takes from a craft | [7](#7-balance-the-ships) |
 | `slipspace` | Ships and craft arrive and leave through a portal | [9](#9-check-arrivals-collision-and-maps) |
 | `skies` | The mod's own skies, one to a map | [9](#9-check-arrivals-collision-and-maps) |
@@ -584,7 +584,8 @@ WebGPU, `game.renderer.unsupported` in the console must be empty: see [New
 materials](#new-materials-workers-and-files).
 
 A craft lit to plain white, or hidden by its own running lights, needs `craftLooks` (by model file: `tone`, `fill`, `glow`,
-`engine`) or `effectScale` (by effect name, a share of its size).
+`engine`) or `effectScale` (by effect name, a share of its size). It also takes a craft's `Death_Explosions`
+effect: a pilot flies beside it, so it should be about 80 units across, not 300.
 
 ## 6. Balance the craft
 
@@ -599,6 +600,10 @@ These things still come from the mod, so compare them with the base craft of the
 - **The number of muzzles and the damage type.** Check each damage type against each armour type. The base game's
   `Damage_AWing` does double damage to craft hulls, so it is treated as `Damage_Fighter` here.
   A weapon with one muzzle fires one bolt where others fire a pair. `tweak: { twinGun: /^MUZZLEB_/ }` names two others of its model to fire instead.
+  It is also for a craft whose only gun hardpoint is its tail gun, which would otherwise be the pilot's gun and fire from
+  behind the cockpit (Republic at War's ARC-170).
+- **S-foils.** A mod may give its S-foil ability to a craft whose wings do not close, for the speed. `tweak: { foils: false }`
+  takes away the ability, its key and its cruise.
 - **The fire cone** (`Turret_Rotate_Extent_Degrees`, `Turret_Elevate_Extent_Degrees`), capped at 45° for craft whose
   guns are hardpoints. An AI craft fires only when its target's lead is in the cone. FotR's craft had 9° and fired
   half as often as base craft.
