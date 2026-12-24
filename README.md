@@ -42,7 +42,7 @@ New mods have their own list under [Mod support](#mod-support).
 - ~~Eight cinematic cameras.~~
 - ~~Hardcore difficulty.~~
 - ~~A lead marker for missiles.~~
-- Every controller button can be remapped.
+- ~~Every controller button can be remapped.~~
 - ~~A desktop app for the browser edition.~~
 
 **Update 2**
@@ -176,7 +176,7 @@ At the end of a part, go on to the next one, fly it again or leave.
 | Afterburner boost | Shift | L3 (hold) |
 | Level out | R | B |
 | Target ahead / target nearest enemy | T / E | LT / LB + LT |
-| Target my attacker / cycle targets | G / F | - |
+| Target my attacker / cycle targets | G / F | None at first |
 | Cycle target hardpoints | Q | A |
 | Toggle S-foils | X | X |
 | Camera view: chase, cockpit | C | Y |
@@ -197,7 +197,8 @@ At the end of a part, go on to the next one, fly it again or leave.
 
 Controller buttons are named as on an Xbox controller.
 
-You can change the flying keys in the keyboard options, on the **Flight Controls** page. Mouse and controller sensitivity,
+You can change the flying keys in the keyboard options, on the **Flight Controls** page. **Controller** on that page
+changes the controller's buttons and what each stick does. Mouse and controller sensitivity,
 the minimap and the hit sound are in **Options**, **Tweaks**, **Starfighter Command**.
 
 ## Join a battle (multiplayer)
