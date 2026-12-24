@@ -2057,11 +2057,12 @@ export const SF_SOURCES = {
     craftHitMax: { gun: 30, ordnance: 40 },
     modelMetres: 2,
     // skies: three of its older maps' nebulae are coarse pictures whose blocks and straight cut edges show from a cockpit.
-    // Each of those has one of its newer maps' in its place, the nearest in color, toned down to the old one's light (sfSky).
+    // Each of those has one of its newer maps' in its place, the nearest in color, toned down to the old one's light, over
+    // one of the mod's own star fields (sfSky).
     skies: [
-      ['Star_Backdrop_RaW2_Purple_Clouds_1', 0.6, 'Star_Backdrop_Blue'],
-      ['Star_Backdrop_RaW_Yellow_Soup_1', 0.4, 'Star_Backdrop_Green_Orange_2'],
-      ['Star_Backdrop_RaW_Blue_Ripple_1', 0.5, 'Star_Backdrop_Blue_Steel']
+      ['Star_Backdrop_RaW2_Purple_Clouds_1', 0.6, 'Star_Backdrop_Blue', 'Raw2_Stars_Bright_Non_Low_Orbit'],
+      ['Star_Backdrop_RaW_Yellow_Soup_1', 0.4, 'Star_Backdrop_Green_Orange_2', 'Raw2_Stars_Dense_Bright_Non_Low_Orbit'],
+      ['Star_Backdrop_RaW_Blue_Ripple_1', 0.5, 'Star_Backdrop_Blue_Steel', 'Raw2_Stars_Dense_Bright_Non_Low_Orbit']
     ],
     // effectScale: its craft blow up in fireballs 250 to 290 units wide, four times the base game's, which fill the picture
     // of a pilot near one

@@ -933,7 +933,8 @@ and the factions differ. A missing command ship can be right: check its size bef
 
 `skies: [['Sky_Type', brightness]]` puts the mod's own skies on its maps, chosen by the map's name so every player sees
 the same. The map's lights stay. With a third name, `['New_Sky', brightness, 'Old_Sky']`, the new sky replaces only the
-map's sky of that name. Use this when a mod has better pictures than its older maps show. Without `skies`, a battle is
+map's sky of that name. Use this when a mod has better pictures than its older maps show. A fourth name is the star field
+to put in place of the base game's plain stars, for a new sky that covers only part of the view. Without `skies`, a battle is
 fought under the map's own sky and lights. Look at every map
 from inside the battle:
 

@@ -24,18 +24,31 @@ export function sfBackdropDrop(mode, o) {
   return BACKDROP_DROP[mode] ?? BACKDROP_DROP_ELSE;
 }
 
+const PLAIN_STARS = /^Stars_(Low|Medium|High)$/i;
+
 // The sky a starfighter battle is fought under: map environment `env` with one of its source's own skies (sffactions.js
 // `skies`) in place of its first, chosen by the map's name so every player has the same. A source without any, and a
 // map that has one of them already, keep the map's. Only the picture changes: the map's lights stay.
-// A sky with a third name replaces the map's sky of that name, wherever it stands among the map's, and no other.
+// A sky with a third name replaces the map's sky of that name, wherever it stands among the map's, and no other. A fourth
+// is the star field to lay under it in place of one of the base game's three, which are all but black where the new sky
+// has no cloud; it is turned as the map's own was, so its sun stays where the light comes from.
 export function sfSky(map, env = map.environment) {
   const skies = SF_SOURCES[sfSource()]?.skies;
   if (!skies || !env?.skydomes?.length || skies.some(([n]) => env.skydomes.some(t => t.name.toUpperCase() === n.toUpperCase()))) return env;
   if (skies[0][2]) {
-    for (const [name, tone, old] of skies) {
+    for (const [name, tone, old, starField] of skies) {
       const i = env.skydomes.findIndex(t => t.name.toUpperCase() === old.toUpperCase()),
         sky = i < 0 ? null : db.type(name);
-      if (sky?.has('Space_Model_Name')) return { ...env, skydomes: env.skydomes.with(i, sky), skyTone: { sky, tone, all: true } };
+      if (!sky?.has('Space_Model_Name')) continue;
+      const skydomes = env.skydomes.with(i, sky),
+        k = skydomes.findIndex(t => PLAIN_STARS.test(t.name)),
+        stars = k < 0 || !starField ? null : db.type(starField),
+        skyAngles = { ...env.skyAngles };
+      if (stars?.has('Space_Model_Name')) {
+        skyAngles[stars.name.toUpperCase()] = skyAngles[skydomes[k].name.toUpperCase()];
+        skydomes[k] = stars;
+      }
+      return { ...env, skydomes, skyAngles, skyTone: { sky, tone, all: true } };
     }
     return env;
   }
