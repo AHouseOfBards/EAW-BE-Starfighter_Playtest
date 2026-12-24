@@ -93,7 +93,7 @@ A source can also set these fields. Each is described where it is used:
 | `craftNames` | The HUD's name for a craft, by type name, where the mod's own isn't the one in the Hangar or doesn't fit | [12](#12-finish-what-pilots-see-and-hear) |
 | `gunLooks` | A craft whose bolts are drawn as another shot's | [5](#5-check-shots-gun-sounds-and-engines) |
 | `shotStyles`, `hitFlashes` | How shots made of particles are drawn, and the light where they land | [5](#5-check-shots-gun-sounds-and-engines) |
-| `craftLooks`, `effectScale` | A craft's hull tone and engine colour, and lights drawn smaller | [5](#5-check-shots-gun-sounds-and-engines) |
+| `craftLooks`, `effectScale`, `craftBoom` | A craft's hull tone and engine colour, lights drawn smaller, and the explosion a craft goes up in | [5](#5-check-shots-gun-sounds-and-engines) |
 | `craftHitMax` | The most one hit from a ship takes from a craft | [7](#7-balance-the-ships) |
 | `slipspace` | Ships and craft arrive and leave through a portal | [9](#9-check-arrivals-collision-and-maps) |
 | `skies` | The mod's own skies, one to a map | [9](#9-check-arrivals-collision-and-maps) |
@@ -610,6 +610,10 @@ materials](#new-materials-workers-and-files).
 
 A craft lit to plain white, or hidden by its own running lights, needs `craftLooks` (by model file: `tone`, `fill`, `glow`,
 `engine`) or `effectScale` (by effect name, a share of its size).
+
+Look at a craft of each kind as it is destroyed, too. A mod may give one a corvette's explosion, or none at all; name
+another of the mod's explosions for it in `craftBoom` (by craft name). Then look at fleet ships' shots from beside a
+craft: a bolt that looks right from far above can be longer than ten craft up close, and needs a `shotStyles` entry.
 
 ## 6. Balance the craft
 

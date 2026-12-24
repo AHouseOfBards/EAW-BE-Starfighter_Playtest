@@ -4338,7 +4338,7 @@ export class World {
       size = clamp(big * 1.1, 14, 600),
       ct = this.cloneType(u.type),
       spin = ct.bool('Spin_Away_On_Death') && simRandom() <= ct.num('Spin_Away_On_Death_Chance', 0),
-      boom = particleFile(u.type.list('Death_Explosions')[0]);
+      boom = particleFile((this.starfighterMode && u.isFighter && u.type._sfBoom) || u.type.list('Death_Explosions')[0]);
     if (this.viewerSees(u)) {
       if (spin) {
         this.fx.explosion(u.x, u.y, u.z, size, false, particleFile(ct.list('Spin_Away_On_Death_Explosion')[0]));

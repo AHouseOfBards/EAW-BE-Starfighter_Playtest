@@ -2270,6 +2270,9 @@ export const SF_SOURCES = {
     // (the Lictor's and the Chaf's small models are drawn ten and twelve times their size, and their engine lights with
     // them: a sun round each ship)
     effectScale: [[/^PE_LICTOR/i, 0.1], [/^PE_CHAF/i, 0.09]],
+    // (the mod has these go up as a corvette does, a fireball twice any other craft's with plates of metal hull in it; and
+    // the Scimitar with no explosion of its own)
+    craftBoom: [[/^VONG_(CORALSKIPPER|SLAYER)|^SEKOTAN_|^CHARAT_|^STARVIPER$|^SCIMITAR_/i, 'Tiny_Explosion_Space']],
     // (a Shadow Droid's hull is painted almost black: against the sky only its eye was seen)
     craftLooks: [
       [/^EV_SHADOWDROID/i, { tone: 4, fill: 5, glow: 1 }],
@@ -2291,6 +2294,10 @@ export const SF_SOURCES = {
       [/^PROJ_PLASMA_MEDIUM/i, { color: [1, 0.36, 0.08], len: 46, width: 9, glow: 26, core: 10, muzzle: { size: 34, secs: 0.12, color: [1, 0.42, 0.12] } }],
       [/^PROJ_PLASMA_HEAVY/i, { color: [1, 0.33, 0.07], len: 78, width: 16, glow: 44, core: 17, muzzle: { size: 60, secs: 0.16, color: [1, 0.4, 0.1] } }],
       [/^PROJ_PLASMA_SSD|MIID_ROIK_II_SPECIAL/i, { color: [1, 0.32, 0.06], len: 110, width: 24, glow: 66, core: 26, trail: { secs: 0.7, width: 14, color: [0.9, 0.18, 0.04], wave: 10 }, muzzle: { size: 110, secs: 0.22, color: [1, 0.38, 0.1] } }],
+      // (a ship's ion bolt: the mod's is two crossed sheets of lightning, eight craft long and cut off square at their ends)
+      [/^PROJ_SHIP_ION_CANNON_MEDIUM/i, { color: [0.22, 0.72, 1], len: 92, width: 5.5, glow: 22, core: 8, muzzle: { size: 24, secs: 0.1, color: [0.4, 0.8, 1] } }],
+      [/^PROJ_SHIP_ION_CANNON_HEAVY/i, { color: [0.22, 0.72, 1], len: 130, width: 8, glow: 32, core: 12, muzzle: { size: 36, secs: 0.12, color: [0.4, 0.8, 1] } }],
+      [/^PROJ_SHIP_ION_CANNON_SUPER/i, { color: [0.22, 0.72, 1], len: 190, width: 13, glow: 50, core: 19, muzzle: { size: 60, secs: 0.14, color: [0.4, 0.8, 1] } }],
       // (a Chiss maser: the mod's blue bolt is a speck from behind, beside every other side's)
       [/^PROJ_SHIP_MASER_CANNON/i, { color: [0.18, 0.5, 1], len: 26, width: 1.1, glow: 2.9, core: 1, muzzle: { size: 3, secs: 0.05, color: [0.45, 0.75, 1] } }],
       // (the mod gives its yellow and orange craft guns a heavy turbolaser's model: from behind, a star wider than the craft)
@@ -2688,6 +2695,8 @@ function markShips(row, src = {}) {
     }
   if (src.craftMetres)
     for (const t of db.types.values()) if (t.tag !== 'Projectile' && !t._sfCraftMetres) t._sfCraftMetres = src.craftMetres[craftModel(t)];
+  if (src.craftBoom)
+    for (const t of db.types.values()) if (t.tag !== 'Projectile') t._sfBoom = src.craftBoom.find(([re]) => re.test(t.name))?.[1];
   if (src.shotStyles)
     for (const t of db.types.values())
       if (t.tag === 'Projectile' && !t._sfStyle) {
