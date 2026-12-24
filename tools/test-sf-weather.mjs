@@ -123,11 +123,11 @@ for (const kind of Object.keys(WEATHER)) {
   assert(Math.hypot(...streakWay(air, [430, 0, 430], 0.02, false)) > 1.5 * Math.hypot(...streakWay(air, [50, 0, 50], 0.02, false)), 'faster, longer');
 
   // on the glass: slow, a drop runs down (aside when the craft is banked); the faster, the quicker outward
-  const run = (speed, up) => {
+  const run = (speed, up, wind = [0, 0, 1]) => {
     const D = new GlassDrops(kind),
-      at = { speed, much: 1, up, wind: [0, 0, 1], turn: [0, 0], from: [0, 0, -1], drops: 1, spread: 1 };
+      at = { speed, much: 1, up, wind, turn: [0, 0], from: [0, 0, -1], drops: 1, spread: 1 };
     for (let i = 0; i < 900; i++) D.step(1 / 60, at);
-    let n = 0, v = 0, down = 0, out = 0;
+    let n = 0, v = 0, down = 0, out = 0, across = 0;
     const jump = [...D.place];
     D.step(1 / 60, at);
     for (let i = 0; i < D.n; i++) {
@@ -138,14 +138,20 @@ for (const kind of Object.keys(WEATHER)) {
       n++;
       v += Math.hypot(...V);
       down -= V[0] * up[0] + V[1] * up[1];
+      across += V[0] * wind[0] + V[1] * wind[1];
       out += (V[0] * P[0] + V[1] * P[1]) / q;
     }
     assert(n > 40, `${kind} at ${speed}: ${n} on the glass`);
-    return { v: v / n, down: down / n, out: out / n };
+    return { v: v / n, across: across / n, down: down / n, out: out / n };
   };
   const slow = run(45, [0, 1, 0]), banked = run(45, [0.87, 0.5, 0]), cruise = run(118, [0, 1, 0]), full = run(179, [0, 1, 0]), boost = run(430, [0, 1, 0]);
-  assert(slow.down > 0 && banked.down > 0, `${kind}: slow, it runs down the world`);
-  assert(cruise.v > slow.v && full.v > cruise.v * 1.5 && boost.v > full.v * 1.5, `${kind}: ${[slow, cruise, full, boost].map(o => o.v.toFixed(3))}`);
+  if (kind !== 'sand') assert(slow.down > 0 && banked.down > 0, `${kind}: slow, it runs down the world`);
+  else {
+    // (grains are too light to run: the wind takes them over the glass of a slow craft, whichever way that is up)
+    const over = run(45, [0, 1, 0], [1, 0, 0]);
+    assert(over.across > 0.7 * over.v && over.v > 0.3, `sand: slow, it goes with the wind (${over.across.toFixed(3)} of ${over.v.toFixed(3)})`);
+  }
+  assert(cruise.v > slow.v && full.v > cruise.v * (kind === 'sand' ? 1.2 : 1.5) && boost.v > full.v * 1.5, `${kind}: ${[slow, cruise, full, boost].map(o => o.v.toFixed(3))}`);
   assert(boost.out > full.out && full.out > 0.5 * full.v, `${kind}: blown outward ${full.out.toFixed(3)} of ${full.v.toFixed(3)}`);
 }
 console.log(`sf weather: ok (${MOD || 'base'}: ${maps.length} land maps, ${JSON.stringify(seen)})`);

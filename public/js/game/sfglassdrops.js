@@ -11,7 +11,7 @@
 const KINDS = {
   rain: { most: 560, few: 0.95, size: [0.0042, 0.0125], limit: [0.027, 0.0115], grow: 0.0017, hold: 0.08, weight: 0.3, wind: [2, 2.1], tail: 0.24, joins: true },
   snow: { most: 460, few: 0.6, size: [0.0055, 0.0105], limit: [0.018, 0.01], grow: 0.0003, hold: 0.07, weight: 0.16, wind: [2.4, 2.4], tail: 0.07 },
-  sand: { most: 900, few: 0.8, size: [0.0011, 0.0016], limit: [0.004, 0.003], grow: 0, hold: 0, weight: 0.12, wind: [2.8, 1.8], tail: 0.022, blow: 1, stay: 0.7 }
+  sand: { most: 900, few: 0.8, size: [0.0011, 0.0016], limit: [0.004, 0.003], grow: 0, hold: 0, weight: 0.12, wind: [3, 1.15], tail: 0.022, blow: 0.75, stay: 0.7 }
 };
 const clamp = v => (v < 0 ? 0 : v > 1 ? 1 : v),
   mix = (a, b, k) => a + (b - a) * k;
