@@ -23,6 +23,7 @@ function wall(k, pts, s, to = [0, -0.15, 0], o = {}) {
   k.face(...q, s, o);
 }
 // A pane the same way, seen from inside.
+const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 function pane(k, ...pts) {
   k.pane(...pts);
 }
@@ -231,26 +232,29 @@ const PANEL = '#33373c',
 
 function xwing(k) {
   // ---- the canopy: sill, posts and roof rails, each a thick frame with a gasket along the glass
-  const S = [[0.47, -0.105, -0.71], [0.51, -0.07, -0.05], [0.49, -0.03, 0.46]], // sill: front corner, middle, back
-    R = [[0.3, 0.37, -0.43], [0.305, 0.43, 0.02], [0.28, 0.38, 0.46]]; // roof rail
+  // The windscreen is one long raked pane, from the foot of the nose to the hoop over the pilot's head, so its two posts
+  // open out as they climb. Behind the hoop the roof is solid. A side window runs to a point in front, with one post
+  // under the hoop and a short window aft of it.
+  const S = [[0.36, -0.14, -1.1], [0.51, -0.075, -0.05], [0.49, -0.03, 0.46]], // sill: front corner, middle, back
+    R = [[0.35, 0.37, 0.05], [0.29, 0.335, 0.46]], // the hoop's top corner, and the roof's back one
+    sillX = z => S[0][0] + ((S[1][0] - S[0][0]) * (z - S[0][2])) / (S[1][2] - S[0][2]);
   const sd = (p, e) => [p[0] * e, p[1], p[2]];
   const frame = (pts, w = 0.034, h = 0.05) => {
     k.beam(pts, w, h, X.frame, { to: [0, 0.05, -0.1], r: 0.006 });
     k.beam(pts, w * 0.42, 0.006, X.gun, { to: [0, 0.05, -0.1], r: 0.002, off: h / 2 + 0.001 });
   };
   k.both(e => {
-    frame([sd(S[0], e), sd(R[0], e)], 0.032);
-    frame([sd(S[1], e), sd(R[1], e)], 0.03);
-    frame([sd(S[2], e), sd(R[2], e)], 0.05, 0.06);
-    frame(R.map(p => sd(p, e)), 0.036);
+    frame([sd(S[0], e), sd(R[0], e)], 0.027, 0.038);
+    frame([sd(S[1], e), sd(R[0], e)], 0.03);
+    frame([sd(S[2], e), sd(R[1], e)], 0.05, 0.06);
+    frame([sd(R[0], e), sd(R[1], e)], 0.036);
     k.beam(S.map(p => sd(p, e)), 0.05, 0.05, X.frame, { to: [0, 0.3, 0], r: 0.008 });
     // where a post stands on the sill, its foot is bolted through a shoe
-    for (const [i, w] of [[0, 0.05], [1, 0.06]])
-      k.at(e * (S[i][0] - 0.012), S[i][1] + 0.018, S[i][2] + 0.004, 0, 0, e * 0.42, () => {
-        k.box(0.044, 0.07, w + 0.012, X.shell, 0.006);
-        for (const q of [-1, 1]) k.at(-e * 0.0225, 0.014, q * 0.02, 0, -e * HALF, 0, () => k.bolt(0.0045, X.steel));
-      });
-    // bolts up the front post and along the rail
+    k.at(e * (S[1][0] - 0.012), S[1][1] + 0.018, S[1][2] + 0.004, 0, 0, e * 0.36, () => {
+      k.at(0, 0.008, 0, () => k.box(0.044, 0.054, 0.072, X.shell, 0.006));
+      for (const q of [-1, 1]) k.at(-e * 0.0225, 0.014, q * 0.02, 0, -e * HALF, 0, () => k.bolt(0.0045, X.steel));
+    });
+    // bolts up the posts and along the roof
     const on = (a, b, n, off = 0.031) => {
       const at = [a, b].map(p => {
           const d = [-p[0] * e, 0.05 - p[1], -0.1 - p[2]],
@@ -260,36 +264,40 @@ function xwing(k) {
         m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
       k.bolts(...at, n, 0.0042, X.steel, [-m[0] * e, 0.05 - m[1], -0.1 - m[2]]);
     };
-    on([0.45, -0.04, -0.68], [0.315, 0.33, -0.445], 5);
-    on([0.302, 0.385, -0.37], [0.304, 0.422, -0.05], 4);
-    on([0.305, 0.42, 0.08], [0.285, 0.388, 0.4], 4);
-    on([0.5, -0.02, -0.045], [0.325, 0.38, 0.01], 5, 0.03);
+    on(lerp(S[0], R[0], 0.08), lerp(S[0], R[0], 0.94), 9, 0.0235);
+    on(lerp(R[0], R[1], 0.12), lerp(R[0], R[1], 0.88), 4);
+    on(lerp(S[1], R[0], 0.2), lerp(S[1], R[0], 0.92), 5, 0.03);
     // a hand rail on the roof frame, to climb out by
-    k.at(e * 0.262, 0.4, 0.2, 0, HALF * e, 0, () => k.at(0, 0, 0, 0.9, 0, 0, () => k.grab(0.17, 0.032, 0.0065, X.steel, X.gun)));
-    pane(k, sd(S[0], e), sd(S[1], e), sd(R[1], e), sd(R[0], e));
-    pane(k, sd(S[1], e), sd(S[2], e), sd(R[2], e), sd(R[1], e));
+    k.at(e * 0.272, 0.335, 0.26, 0, HALF * e, 0, () => k.at(0, 0, 0, 0.9, 0, 0, () => k.grab(0.17, 0.032, 0.0065, X.steel, X.gun)));
+    pane(k, sd(S[0], e), sd(S[1], e), sd(R[0], e), sd(R[0], e));
+    pane(k, sd(S[1], e), sd(S[2], e), sd(R[1], e), sd(R[0], e));
   });
+  frame([sd(S[0], -1), S[0]], 0.036, 0.04);
   frame([sd(R[0], -1), R[0]], 0.034);
-  frame([sd(R[1], -1), R[1]], 0.03);
   pane(k, sd(S[0], -1), S[0], R[0], sd(R[0], -1));
-  pane(k, sd(R[0], -1), R[0], R[1], sd(R[1], -1));
-  pane(k, sd(R[1], -1), R[1], R[2], sd(R[2], -1));
+  // the roof behind the hoop, quilted, with the duct that keeps the pilot's visor clear
+  wall(k, [sd(R[0], -1), R[0], R[1], sd(R[1], -1)], X.tub, [0, 0, 0.1]);
+  for (const x of [-0.17, 0, 0.17]) k.at(x, 0.345, 0.255, -0.085, 0, 0, () => k.pad(0.155, 0.022, 0.3, X.leather, 0.3));
+  k.tube([[0.255, 0.322, 0.43], [0.255, 0.33, 0.2], [0.24, 0.322, 0.09], [0.21, 0.29, 0.03]], 0.0125, X.rubber, { ribs: 110 });
+  k.at(0.205, 0.283, 0.018, 0.75, 0, 0, () => k.cyl(0.013, 0.02, 0.024, X.gun, 14));
   // the catch that lets the canopy go, overhead, striped
-  k.at(0, 0.415, 0.028, HALF, 0, 0, () => {
+  k.at(0, 0.333, 0.05, HALF, 0, 0, () => {
     k.panel(0.15, 0.05, p => p.face('#2a2c2f').hazard(0.2, 0.2, 14.6, 0.9).hazard(0.2, 3.9, 14.6, 0.9).text('CANOPY RELEASE', 7.5, 2.5, 0.95, '#e8c24a').corners(0.5, 0.18), X.gun);
     k.at(0, -0.048, 0.01, () => k.grab(0.1, 0.03, 0.006, X.trim, X.gun));
   });
-  // a lamp to read by, on the front bar, on its bent neck
-  k.tube([[0.2, 0.365, -0.41], [0.2, 0.33, -0.385], [0.19, 0.315, -0.36]], 0.005, X.gun);
-  k.at(0.188, 0.31, -0.352, 0.7, 0, 0, () => {
-    k.lathe([[0.016, -0.02], [0.016, 0.006], [0.008, 0.018], [0, 0.018]], X.dark, { seg: 14 });
-    k.at(0, -0.018, 0, HALF, 0, 0, () => k.lamp(0.024, 0.024, 0.003, 0xffb070, 'panel', { round: true, level: 0.8 }));
+  // a lamp to read by, on the hoop, on its bent neck
+  k.at(-0.42, -0.022, 0.45, () => {
+    k.tube([[0.2, 0.365, -0.41], [0.2, 0.33, -0.385], [0.19, 0.315, -0.36]], 0.005, X.gun);
+    k.at(0.188, 0.31, -0.352, 0.7, 0, 0, () => {
+      k.lathe([[0.016, -0.02], [0.016, 0.006], [0.008, 0.018], [0, 0.018]], X.dark, { seg: 14 });
+      k.at(0, -0.018, 0, HALF, 0, 0, () => k.lamp(0.024, 0.024, 0.003, 0xffb070, 'panel', { round: true, level: 0.8 }));
+    });
   });
 
   // ---- the dash: a padded brow, three hooded screens, and a face of switches
   const lip = [-0.0715, -0.505];
   k.beam([[-0.43, lip[0] - 0.013, -0.53], [-0.25, lip[0] - 0.008, lip[1] - 0.012], [0.25, lip[0] - 0.008, lip[1] - 0.012], [0.43, lip[0] - 0.013, -0.53]], 0.032, 0.015, X.roll, { to: [0, 2, -0.5], r: 0.005 });
-  wall(k, [[-0.43, lip[0] - 0.006, -0.53], [0.43, lip[0] - 0.006, -0.53], [0.47, -0.112, -0.72], [-0.47, -0.112, -0.72]], X.roll, [0, 1, 0]);
+  wall(k, [[-0.43, lip[0] - 0.006, -0.53], [0.43, lip[0] - 0.006, -0.53], [0.35, -0.162, -1.1], [-0.35, -0.162, -1.1]], X.roll, [0, 1, 0]);
   // the face behind the screens
   wall(k, [[-0.27, -0.09, -0.565], [0.27, -0.09, -0.565], [0.27, -0.3, -0.545], [-0.27, -0.3, -0.545]], X.dark);
   screens(k, X, [[-0.163, -0.1625, -0.538, 0.13, 0], [0, -0.1625, -0.547, 0, 1], [0.163, -0.1625, -0.538, -0.13, 2]]);
@@ -318,8 +326,8 @@ function xwing(k) {
         p.text('FORE', 1.7, 0.7, 0.36).text('EVEN', 4.2, 0.7, 0.36).text('AFT', 6.7, 0.7, 0.36);
         gauge(p, 10.2, 5.9, 0.8, 8.4, '');
         gauge(p, 12.6, 5.9, 0.8, 8.4, '');
-        p.text('AUX SYSTEMS', 4.6, 14.9, 0.42);
-        breakers(p, 1.5, 13.6, 5, 1.45, ['HTR', 'FAN', 'LTS', 'SEAT', 'REC']);
+        p.text('AUX SYSTEMS', 11.8, 3.6, 0.42);
+        breakers(p, 9.7, 2.3, 4, 1.45, ['HTR', 'FAN', 'LTS', 'REC']);
         p.seam([[0.6, 12], [9.2, 12]]);
         p.text('SHD', 10.6, 14.9, 0.42).text('THR', 13, 14.9, 0.42);
         p.text('REACTOR', 11.8, 4.6, 0.42);
@@ -327,10 +335,10 @@ function xwing(k) {
       k.at(0.031, 0.02, 0.0042, () => k.bar(0.008, 0.084, 0x46b6ff, 'shield'));
       k.at(0.055, 0.02, 0.0042, () => k.bar(0.008, 0.084, 0xf0a030, 'thrust'));
       k.at(-0.033, -0.052, 0.004, () => k.knob(0.011, 0.012, X.dark, X.web));
-      k.at(0.026, -0.055, 0.004, () => k.sign('SHIELD', 0.03, 0.013, 0x49b8ff, 'shield', { size: 0.62 }));
-      k.at(0.026, -0.072, 0.004, () => k.sign('LOW', 0.03, 0.011, 0xff5030, 'shieldLow', { size: 0.62 }));
-      k.at(0.059, -0.055, 0.004, () => k.sign('POWER', 0.028, 0.013, 0x74e08a, 'power', { size: 0.62 }));
-      k.at(0.059, -0.072, 0.004, () => k.sign('ION', 0.028, 0.011, 0x8fd0ff, 'ion', { size: 0.62 }));
+      k.at(-0.001, 0.066, 0.004, () => k.sign('SHIELD', 0.03, 0.013, 0x49b8ff, 'shield', { size: 0.62 }));
+      k.at(-0.001, 0.05, 0.004, () => k.sign('LOW', 0.03, 0.011, 0xff5030, 'shieldLow', { size: 0.62 }));
+      k.at(-0.037, 0.066, 0.004, () => k.sign('POWER', 0.028, 0.013, 0x74e08a, 'power', { size: 0.62 }));
+      k.at(-0.037, 0.05, 0.004, () => k.sign('ION', 0.028, 0.011, 0x8fd0ff, 'ion', { size: 0.62 }));
     });
   });
   // right: weapons: a lamp for each torpedo aboard, the lock, and who has locked on to the craft
@@ -356,10 +364,10 @@ function xwing(k) {
   });
   // the gap between cheek and sill: the frame's knee, and the cable that feeds each panel
   k.both(e => {
-    wall(k, [[e * 0.26, -0.1, -0.58], [e * 0.47, -0.1, -0.7], [e * 0.49, -0.37, -0.62], [e * 0.255, -0.37, -0.58]], X.tub);
-    k.tube([[e * 0.385, -0.24, -0.47], [e * 0.42, -0.27, -0.46], [e * 0.455, -0.25, -0.5], [e * 0.47, -0.17, -0.56]], 0.007, X.rubber, { ribs: 90 });
-    k.tube([[e * 0.375, -0.25, -0.47], [e * 0.41, -0.285, -0.44], [e * 0.46, -0.275, -0.47], [e * 0.485, -0.18, -0.52]], 0.0045, X.trim);
-    k.at(e * 0.472, -0.165, -0.562, () => k.box(0.03, 0.03, 0.03, X.gun, 0.004));
+    wall(k, [[e * 0.26, -0.1, -0.58], [e * 0.425, -0.09, -0.66], [e * 0.485, -0.37, -0.62], [e * 0.255, -0.37, -0.58]], X.tub);
+    k.tube([[e * 0.385, -0.24, -0.47], [e * 0.42, -0.27, -0.46], [e * 0.445, -0.25, -0.5], [e * 0.432, -0.17, -0.55]], 0.007, X.rubber, { ribs: 90 });
+    k.tube([[e * 0.375, -0.25, -0.47], [e * 0.41, -0.285, -0.44], [e * 0.452, -0.275, -0.47], [e * 0.44, -0.18, -0.51]], 0.0045, X.trim);
+    k.at(e * 0.436, -0.165, -0.552, () => k.box(0.03, 0.03, 0.03, X.gun, 0.004));
   });
 
   // ---- the targeting computer, on an arm from the left sill
@@ -381,20 +389,38 @@ function xwing(k) {
   const elbow = [-0.43, -0.075, -0.53];
   k.tube([[-0.245, -0.028, -0.578], elbow], 0.0085, X.steel, { straight: true });
   k.at(...elbow, () => k.ball(0.0165, X.gun, { seg: 16 }));
-  k.tube([elbow, [-0.475, -0.085, -0.4]], 0.0105, X.gun, { straight: true });
-  k.at(-0.482, -0.088, -0.392, () => {
+  k.tube([elbow, [-0.452, -0.085, -0.4]], 0.0105, X.gun, { straight: true });
+  k.at(-0.452, -0.088, -0.392, () => {
     k.box(0.036, 0.034, 0.06, X.gun, 0.005);
     k.at(0, 0.02, 0, () => k.cyl(0.012, 0.012, 0.014, X.steel, 6));
   });
-  k.tube([[-0.25, -0.04, -0.575], [-0.32, -0.085, -0.56], [-0.42, -0.09, -0.54], [-0.47, -0.105, -0.42]], 0.0042, X.rubber);
+  k.tube([[-0.25, -0.04, -0.575], [-0.32, -0.085, -0.56], [-0.415, -0.09, -0.54], [-0.447, -0.105, -0.42]], 0.0042, X.rubber);
 
   // ---- the tub: walls, consoles, floor, and the well for the feet
   k.both(e => {
     // the wall under the sill, padded where an elbow rests
-    wall(k, [[e * 0.49, -0.1, -0.66], [e * 0.525, -0.075, -0.04], [e * 0.5, -0.3, -0.04], [e * 0.47, -0.32, -0.62]], X.tub);
-    wall(k, [[e * 0.525, -0.075, -0.04], [e * 0.505, -0.04, 0.5], [e * 0.49, -0.3, 0.5], [e * 0.5, -0.3, -0.04]], X.tub);
-    k.at(e * 0.487, -0.155, 0.1, 0, 0, e * 0.1, () => k.pad(0.04, 0.12, 0.42, X.leather, 0.35));
-    k.bolts([e * 0.497, -0.125, -0.56], [e * 0.505, -0.105, -0.17], 5, 0.005, X.steel, [-e, 0, 0.1]);
+    wall(k, [[e * 0.425, -0.09, -0.66], [e * 0.518, -0.07, -0.04], [e * 0.51, -0.32, -0.04], [e * 0.485, -0.33, -0.62]], X.tub);
+    wall(k, [[e * 0.518, -0.07, -0.04], [e * 0.505, -0.03, 0.5], [e * 0.49, -0.32, 0.5], [e * 0.51, -0.32, -0.04]], X.tub);
+    k.at(e * 0.505, -0.185, 0.13, 0, 0, e * 0.03, () => {
+      k.box(0.014, 0.1, 0.42, X.gun, 0.004);
+      k.at(-e * 0.018, 0.004, 0, () => k.pad(0.03, 0.072, 0.39, X.leather, 0.3));
+      for (const z of [-0.2, 0.2]) k.both(q => k.at(-e * 0.0075, q * 0.043, z, 0, -e * HALF, 0, () => k.bolt(0.004, X.steel)));
+    });
+    // the hull's ribs, and the loom that runs behind them to the guns
+    for (const z of [-0.45, -0.17]) k.beam([[e * (sillX(z) + 0.002), -0.115, z], [e * 0.488, -0.315, z]], 0.03, 0.018, X.frame, { to: [0, -0.2, z], r: 0.004 });
+    k.tube([[e * 0.445, -0.235, -0.6], [e * 0.462, -0.24, -0.45], [e * 0.488, -0.245, -0.17], [e * 0.495, -0.25, -0.06], [e * 0.5, -0.3, 0.02]], 0.008, X.rubber, { ribs: 90 });
+    k.tube([[e * 0.445, -0.257, -0.6], [e * 0.462, -0.262, -0.45], [e * 0.488, -0.267, -0.17], [e * 0.495, -0.272, -0.06], [e * 0.5, -0.31, 0.01]], 0.0055, X.trim);
+    for (const z of [-0.45, -0.31, -0.17]) k.at(e * (0.462 + (z + 0.45) * 0.093 - 0.006), -0.248, z, 0, 0, e * 0.05, () => k.box(0.012, 0.05, 0.02, X.gun, 0.003));
+    // the way in to the fuses, low on the console's side
+    k.at(e * 0.247, -0.55, -0.12, 0, -e * HALF, 0, () =>
+      k.panel(0.4, 0.26, p => {
+        p.face('#3a3f45').worn(20, 13, 8, 12).corners(0.9, 0.35);
+        p.text(e < 0 ? 'FUSES 1-24' : 'DROID RELAY', 10, 23, 1.2).vent(23, 4, 13, 18, 11).seam([[20.5, 1], [20.5, 25]]);
+        p.hazard(2, 2, 16, 1.1);
+        for (const y of [8, 13, 18]) p.round(4, y, 0.8, { color: '#8d9094', high: 0.2, rough: 0.35, metal: 1 }).line([[3.5, y], [4.5, y]], 0.18, { color: '#1a1b1c', high: -0.3 });
+      }, X.gun, { dots: 12 })
+    );
+    k.bolts([e * (sillX(-0.52) + 0.004), -0.135, -0.52], [e * (sillX(-0.17) + 0.007), -0.12, -0.17], 5, 0.005, X.steel, [-e, 0, 0.1]);
     // console: its top, its edge, its side
     wall(k, [[e * 0.265, -0.33, -0.56], [e * 0.265, -0.31, 0.42], [e * 0.56, -0.3, 0.42], [e * 0.54, -0.32, -0.6]], X.shell, [0, 0.4, 0]);
     k.beam([[e * 0.262, -0.332, -0.56], [e * 0.262, -0.312, 0.42]], 0.022, 0.022, X.frame, { to: [0, 0, 0], r: 0.006 });
@@ -495,7 +521,7 @@ function xwing(k) {
     k.at(0, 0.024, 0, -HALF, 0, 0, () => k.panel(0.13, 0.18, p => p.face(PANEL).vent(1.5, 2, 10, 11, 10).text('CABIN AIR', 6.5, 15.4, 0.9).corners(0.5, 0.2), X.gun, { dots: 16 }));
   });
   // tallies the pilot has painted under the left sill
-  k.at(-0.4945, -0.155, -0.3, 0, HALF - 0.05, 0, () => {
+  k.at(-(sillX(-0.31) + 0.0055), -0.17, -0.31, 0, HALF - 0.145, 0, () => {
     const R = k.sheet.region(17, 4, p => {
       p.face('#3b3f44', { rough: 0.6 });
       for (let i = 0; i < 7; i++) {
@@ -515,11 +541,11 @@ function xwing(k) {
   wall(k, [[-0.56, -0.01, 0.485], [0.56, -0.01, 0.485], [0.56, -0.83, 0.485], [-0.56, -0.83, 0.485]], X.tub);
   wall(k, [[-0.5, -0.04, 0.5], [-0.34, 0.13, 0.5], [0.34, 0.13, 0.5], [0.5, -0.04, 0.5]], X.tub);
   k.beam([[-0.49, -0.03, 0.485], [-0.33, 0.115, 0.485], [0.33, 0.115, 0.485], [0.49, -0.03, 0.485]], 0.03, 0.03, X.frame, { to: [0, 0, 0], r: 0.006 });
-  frame([sd(R[2], -1), R[2]], 0.05, 0.06);
-  pane(k, [-0.34, 0.11, 0.49], [0.34, 0.11, 0.49], [0.29, 0.37, 0.47], [-0.29, 0.37, 0.47]);
-  wall(k, [[-0.33, 0.115, 0.49], [-0.28, 0.38, 0.47], [-0.49, -0.03, 0.47], [-0.49, -0.03, 0.47]], X.tub);
-  wall(k, [[0.33, 0.115, 0.49], [0.28, 0.38, 0.47], [0.49, -0.03, 0.47], [0.49, -0.03, 0.47]], X.tub);
-  k.both(e => k.beam([[e * 0.335, 0.11, 0.488], [e * 0.285, 0.37, 0.468]], 0.03, 0.02, X.frame, { to: [0, 0.2, 0], r: 0.004 }));
+  frame([sd(R[1], -1), R[1]], 0.05, 0.06);
+  pane(k, [-0.34, 0.11, 0.49], [0.34, 0.11, 0.49], [0.29, 0.335, 0.47], [-0.29, 0.335, 0.47]);
+  wall(k, [[-0.33, 0.115, 0.49], [-0.28, 0.345, 0.47], [-0.49, -0.03, 0.47], [-0.49, -0.03, 0.47]], X.tub);
+  wall(k, [[0.33, 0.115, 0.49], [0.28, 0.345, 0.47], [0.49, -0.03, 0.47], [0.49, -0.03, 0.47]], X.tub);
+  k.both(e => k.beam([[e * 0.335, 0.11, 0.488], [e * 0.285, 0.33, 0.468]], 0.03, 0.02, X.frame, { to: [0, 0.2, 0], r: 0.004 }));
   // on the bulkhead: a fire bottle and the pilot's air
   k.at(-0.37, -0.17, 0.44, () => {
     k.cyl(0.036, 0.036, 0.19, paint(0x55170f, 0.45), 18, 0.012);
@@ -534,25 +560,29 @@ function xwing(k) {
 
   // ---- outside: the nose, the S-foils with their engines and guns, and the droid
   k.outer(() => {
-    // the nose narrows in two steps to the sensor's cap; a stripe runs down it
-    const ring = (z, w, t, b) => [[-w * 0.42, t, z], [w * 0.42, t, z], [w, t - (t - b) * 0.42, z], [w * 0.62, b, z], [-w * 0.62, b, z], [-w, t - (t - b) * 0.42, z]];
-    const rings = [ring(-0.74, 0.5, -0.135, -0.62), ring(-1.75, 0.35, -0.225, -0.62), ring(-1.79, 0.335, -0.232, -0.61), ring(-3.2, 0.17, -0.367, -0.58), ring(-3.3, 0.155, -0.379, -0.575), ring(-3.72, 0.07, -0.432, -0.55)];
+    // the nose: a long wedge, six sided, falling away to the sensor's cap six metres on; a stripe runs down it
+    const ring = (z, w, t, b, k = 0.55) => [[-w * k, t, z], [w * k, t, z], [w, t - (t - b) * 0.45, z], [w * 0.7, b, z], [-w * 0.7, b, z], [-w, t - (t - b) * 0.45, z]];
+    const rings = [ring(-1.12, 0.52, -0.165, -1.15, 0.72), ring(-3.4, 0.43, -0.345, -1.15, 0.6), ring(-3.46, 0.42, -0.353, -1.13, 0.6), ring(-5.3, 0.33, -0.505, -1.1), ring(-5.38, 0.34, -0.5, -1.12), ring(-6.9, 0.17, -0.74, -0.95), ring(-7.05, 0.1, -0.78, -0.9)];
     for (let i = 0; i < rings.length - 1; i++)
       for (let j = 0; j < 6; j++) {
         const q = (j + 1) % 6,
           mid = (rings[i][0][2] + rings[i + 1][0][2]) / 2;
         const pts = [rings[i][j], rings[i][q], rings[i + 1][q], rings[i + 1][j]];
         const c = pts.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4, a[2] + p[2] / 4], [0, 0, 0]);
-        wall(k, pts, i === 1 || i === 3 ? X.gun : i === 4 ? X.shell : X.hull, [c[0] * 9, (c[1] + 0.42) * 9 - 0.42, mid], { cell: 0.2 });
+        wall(k, pts, i === 1 || i === 3 ? X.gun : i > 4 ? X.shell : X.hull, [c[0] * 9, (c[1] + 0.7) * 9 - 0.7, mid], { cell: 0.2 });
       }
-    wall(k, [[-0.07, -0.1325, -0.76], [0.07, -0.1325, -0.76], [0.052, -0.2225, -1.74], [-0.052, -0.2225, -1.74]], X.red, [0, 9, -1], { cell: 0.2 });
-    wall(k, [[-0.05, -0.2295, -1.8], [0.05, -0.2295, -1.8], [0.03, -0.3645, -3.19], [-0.03, -0.3645, -3.19]], X.red, [0, 9, -2], { cell: 0.2 });
-    k.both(e => k.at(e * 0.1, -0.268, -2.2, -0.095, 0, 0, () => k.box(0.05, 0.008, 0.22, X.shell, 0.003)));
-    // the flanks the canopy sits in
+    const top = (z0, y0, w0, z1, y1, w1) => wall(k, [[-w0, y0, z0], [w0, y0, z0], [w1, y1, z1], [-w1, y1, z1]], X.red, [0, 9, z1], { cell: 0.2 });
+    top(-1.15, -0.1645, 0.09, -3.36, -0.339, 0.075);
+    top(-3.5, -0.353, 0.073, -5.26, -0.4985, 0.055);
+    k.both(e => k.at(e * 0.2, -0.29, -2.75, -0.079, 0, 0, () => k.box(0.07, 0.012, 0.34, X.shell, 0.004)));
+    // the flanks the canopy sits in, falling outwards to the hull's widest line
+    const over = [[0.4, -0.155, -1.12], [0.55, -0.095, -0.05], [0.54, -0.055, 0.5], [0.52, -0.05, 4.2]],
+      wide = [[0.52, -0.608, -1.12], [0.82, -0.7, -0.05], [0.88, -0.72, 0.9], [0.86, -0.72, 4.2]];
     k.both(e => {
-      wall(k, [[e * 0.57, -0.14, 0.7], [e * 0.565, -0.12, -0.74], [e * 0.6, -0.5, -0.74], [e * 0.62, -0.5, 0.7]], X.hull, [e * 9, 0, 0], { cell: 0.25 });
+      for (let i = 0; i < 3; i++) wall(k, [over[i], over[i + 1], wide[i + 1], wide[i]].map(p => sd(p, e)), X.hull, [e * 9, 3, 0], { cell: 0.25 });
     });
-    wall(k, [[-0.57, -0.09, 0.52], [0.57, -0.09, 0.52], [0.6, -0.05, 1.8], [-0.6, -0.05, 1.8]], X.hull, [0, 9, 1], { cell: 0.25 });
+    wall(k, [[-0.54, -0.055, 0.5], [0.54, -0.055, 0.5], [0.52, -0.05, 4.2], [-0.52, -0.05, 4.2]], X.hull, [0, 9, 1], { cell: 0.25 });
+    for (const z of [1.5, 2.3, 3.1]) k.both(e => k.at(e * 0.27, -0.04, z, () => k.box(0.2, 0.05, 0.6, X.shell, 0.012)));
     // the droid in its socket
     k.at(0, 0.0, 0.86, () => {
       k.cyl(0.25, 0.25, 0.14, X.plate, 28);
@@ -571,29 +601,32 @@ function xwing(k) {
     });
   });
   // Each pair of wings turns as one about the middle of the hull, as the S-foils open and shut: up on one side, down on
-  // the other. They are made level, shut, and CockpitView turns them.
+  // the other. They are made level, shut, and CockpitView turns them. All of it stands where it does on the craft: an
+  // engine at the root of each, its intake just behind the pilot, and a gun along the tip, five metres out.
   for (const [name, pair] of [['foilA', 1], ['foilB', -1]])
     k.outer(() =>
-      k.mover(name, [0, -0.3, 0], () =>
+      k.mover(name, [0, -0.8, 0], () =>
         k.both(e => {
-          const y = -0.3 + pair * e * 0.034;
-          k.at(0, y, 0, () => {
-            const w = (x, z) => [e * x, z];
+          const up = pair * e;
+          k.at(0, -0.8 + up * 0.09, 0, () => {
             // (a slab: its plan drawn flat, then laid down)
-            const plan = [w(0.6, 0.95), w(1.85, 0.72), w(1.85, 0.02), w(0.6, -0.2)];
+            const plan = [[e * 0.7, 4.1], [e * 5.1, 3.75], [e * 5.1, 1.75], [e * 0.7, 1.75]];
             const s = e > 0 ? plan.slice() : plan.slice().reverse();
-            k.at(0, 0.02, 0, -HALF, 0, 0, () => k.prism(s.map(p => [p[0], -p[1]]), 0.04, X.hull, 0.008, { back: true }));
-            k.at(e * 1.2, pair * e * 0.0225, 0.36, () => k.box(0.12, 0.006, 0.7, X.red, 0.002));
-            k.at(e * 1.55, pair * e * 0.0225, 0.36, () => k.box(0.05, 0.005, 0.62, X.shell, 0.002));
-            // engine: the intake's lip and its dark throat
-            k.at(e * 0.76, pair * e * 0.13, 0.42, HALF, 0, 0, () => {
-              k.lathe([[0.1, -0.62], [0.128, -0.6], [0.128, 0.3], [0.115, 0.34], [0.092, 0.34], [0.085, 0.24], [0.03, 0.22], [0, 0.18]].map(p => [p[0], -p[1]]).reverse(), X.hull, { seg: 24 });
-              k.at(0, -0.12, 0, () => k.torus(0.13, 0.008, X.shell, { seg: 24, tube: 6 }));
+            k.at(0, 0.07, 0, -HALF, 0, 0, () => k.prism(s.map(p => [p[0], -p[1]]), 0.14, X.hull, 0.02, { back: true }));
+            k.at(e * 3, up * 0.0725, 2.75, () => k.box(0.32, 0.012, 1.7, X.red, 0.003));
+            k.at(e * 3.9, up * 0.0725, 2.75, () => k.box(0.12, 0.01, 1.6, X.shell, 0.003));
+            for (const x of [2.1, 4.5]) k.at(e * x, up * 0.0725, 2.6, () => k.box(0.5, 0.02, 0.5, X.shell, 0.005));
+            // engine: the intake's lip and its dark throat, then the narrower can behind
+            k.at(e * 1.3, up * 0.42, 1.08, HALF, 0, 0, () => {
+              k.lathe([[0.31, 2.9], [0.33, 1.65], [0.42, 1.6], [0.47, 1.5], [0.48, 0.12], [0.46, 0.02], [0.41, 0], [0.38, 0.05], [0.37, 0.3], [0.12, 0.34], [0.09, 0.2], [0, 0.17]], X.hull, { seg: 28 });
+              k.at(0, 0.42, 0, () => k.torus(0.482, 0.012, X.shell, { seg: 28, tube: 6 }));
+              for (let i = 0; i < 9; i++) k.at(0, 0.27, 0, 0, (i * Math.PI) / 4.5, 0, () => k.at(0.24, 0, 0, () => k.box(0.24, 0.02, 0.035, X.gun, 0.003)));
             });
             // gun, bolted along the tip: breech, barrel, and the dish at its mouth
-            k.at(e * 1.88, 0, 0.1, -HALF, 0, 0, () => {
-              k.lathe([[0, -0.75], [0.04, -0.74], [0.048, -0.6], [0.048, 0.1], [0.036, 0.16], [0.034, 0.7], [0.022, 0.74], [0.02, 2.35], [0.034, 2.37], [0.034, 2.4], [0.014, 2.42], [0.012, 2.75], [0, 2.76]], X.shell, { seg: 14 });
-              k.at(0, 0.35, 0, () => k.cyl(0.041, 0.041, 0.1, X.red, 14));
+            k.at(e * 5.15, up * 0.06, 0, -HALF, 0, 0, () => {
+              k.lathe([[0, -4], [0.1, -3.98], [0.15, -3.7], [0.15, -1.9], [0.1, -1.75], [0.085, -1.7], [0.062, 0.4], [0.05, 0.46], [0.045, 2.5], [0.1, 2.54], [0.1, 2.58], [0.035, 2.64], [0.03, 4.25], [0, 4.27]], X.shell, { seg: 14 });
+              k.at(0, -1.2, 0, () => k.cyl(0.095, 0.095, 0.3, X.red, 14));
+              for (const a of [0.785, 2.356, 3.927, 5.498]) k.at(0, 2.6, 0, 0, a, 0, () => k.at(0.1, 0.05, 0, 0, 0, -0.6, () => k.box(0.16, 0.012, 0.03, X.gun, 0.003)));
             });
           });
         })
@@ -1278,7 +1311,7 @@ export const CABINS = {
       [[0, -0.16, -0.46, 60], [0.12, 0.095, 0.04]],
       [[0, -0.27, -0.3, 30], [0.03, 0.028, 0.022]]
     ],
-    foils: 0.22,
+    foils: 0.33,
     build: xwing
   },
   tie_standard: {
