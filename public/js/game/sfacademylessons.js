@@ -9,6 +9,7 @@ import { cruiseShare } from './sfcruise.js';
 import { sfAltFire } from './sfaltfire.js';
 import { heroAbilities } from './sfheroabilities.js';
 import { SF_CRIT_TORPEDOES } from './abilities.js';
+import { padName, padStickName, padSticks } from './sfpadbinds.js';
 
 // Every control a lesson can hold back. The rest (pause, the controls list, HUD on and off, inverted pitch) always work.
 export const LOCKABLE = new Set([
@@ -39,38 +40,22 @@ export const LOCKABLE = new Set([
   'FLIGHT_SQUAD_NEXT'
 ]);
 
-// The controller's names for the controls (sfplayerflight.js pollGamepad), and the mouse's.
-const PAD = {
-  AIM: 'THE RIGHT STICK',
-  FIRE: 'RT',
-  ALT_FIRE: 'RB',
-  FLIGHT_THROTTLE_UP: 'LEFT STICK UP',
-  FLIGHT_THROTTLE_DOWN: 'LEFT STICK DOWN',
-  FLIGHT_ROLL_LEFT: 'LEFT STICK LEFT',
-  FLIGHT_ROLL_RIGHT: 'LEFT STICK RIGHT',
-  FLIGHT_BOOST: 'L3',
-  FLIGHT_LEVEL: 'B',
-  FLIGHT_SFOILS: 'X',
-  FLIGHT_CAMERA: 'Y',
-  FLIGHT_CINEMA: 'LB + D-PAD LEFT OR RIGHT',
-  FLIGHT_LOOK_BEHIND: 'R3',
-  FLIGHT_TARGET: 'LT',
-  FLIGHT_NEAREST: 'LB + LT',
-  FLIGHT_HARDPOINT: 'A',
-  FLIGHT_WING_ATTACK: 'D-PAD UP',
-  FLIGHT_WING_COVER: 'D-PAD DOWN',
-  FLIGHT_WING_FORM: 'D-PAD LEFT',
-  FLIGHT_WING_FORMATION: 'D-PAD RIGHT',
-  FLIGHT_WING_SPACING: 'LB + D-PAD UP',
-  FLIGHT_HERO_ABILITY: 'LB + RB',
-  FLIGHT_CONTROLS: 'VIEW',
-  PAUSE: 'MENU'
-};
+// The controller's names for the controls (sfpadbinds.js; '' when no button has it), and the mouse's.
+function padControl(id) {
+  if (id === 'AIM') return padSticks().aim === padSticks().yaw ? `THE ${padStickName('aim')}` : 'BOTH STICKS';
+  if (id === 'FLIGHT_THROTTLE_UP' || id === 'FLIGHT_THROTTLE_DOWN') return `${padStickName('throttle')} ${id.slice(16)}`;
+  if (id === 'FLIGHT_ROLL_LEFT' || id === 'FLIGHT_ROLL_RIGHT') return `${padStickName('roll')} ${id.slice(12)}`;
+  if (id === 'THROTTLE_STICK' || id === 'ROLL_STICK') return padStickName(id === 'ROLL_STICK' ? 'roll' : 'throttle');
+  if (id === 'FLIGHT_CINEMA') return padName(['PAD_CINEMA_PREV', 'PAD_CINEMA_NEXT'], true, ' or ');
+  if (id === 'FLIGHT_WING_SPACING') return padName(id, true, ' or ');
+  return padName(id);
+}
 const MOUSE = { AIM: 'THE MOUSE', FIRE: 'LEFT MOUSE', ALT_FIRE: 'RIGHT MOUSE' };
 
 // How a control reads in a lesson: the controller's button, else the mouse, else the pilot's own keys.
 export function controlName(id, pad = false) {
-  if (pad && PAD[id]) return PAD[id];
+  const button = pad && padControl(id).toUpperCase();
+  if (button) return button;
   if (MOUSE[id]) return MOUSE[id];
   const k = keysOf(id);
   // (the first of its keys: one name is enough to press it)
@@ -78,7 +63,7 @@ export function controlName(id, pad = false) {
 }
 
 // Fills a lesson's {CONTROL} places, each name marked (KEY_OPEN, KEY_CLOSE) to be shown in bold. {=WORDS} marks
-// words that name a control as they are (the controller's sticks).
+// words that name a control as they are (a key that cannot be changed).
 export const KEY_OPEN = '',
   KEY_CLOSE = '';
 export const lessonText = (text, pad = false) =>
@@ -110,7 +95,7 @@ const SHIP_HARDPOINT = 'TARGET THE SHIP WITH {FLIGHT_TARGET} · PICK ONE WITH {F
 const hasWingmen = c => !!c.lead.squad?.fighters.some(f => f !== c.lead && !f.dead);
 
 // Whether the pilot can give every control lesson `L` needs, with the keys (or the controller) they have.
-const reachable = (id, pad) => (pad && !!PAD[id]) || !!MOUSE[id] || keysOf(id).length > 0;
+const reachable = (id, pad) => (pad && !!padControl(id)) || !!MOUSE[id] || keysOf(id).length > 0;
 export const canDo = (L, pad = false) => (L.uses || []).every(id => (Array.isArray(id) ? id.some(k => reachable(k, pad)) : reachable(id, pad)));
 
 // The lessons, in order. `unlock`: the controls it teaches (they stay unlocked). `needs`: whether this craft has what it
@@ -144,7 +129,7 @@ export const LESSONS = [
     id: 'throttle',
     title: 'CHANGE SPEED',
     text: 'HOLD {FLIGHT_THROTTLE_UP} FOR FULL THROTTLE · THEN HOLD {FLIGHT_THROTTLE_DOWN} TO DROP TO 33%',
-    padText: 'PUSH THE {=LEFT STICK} UP FOR FULL THROTTLE · THEN PULL IT DOWN TO DROP TO 33%',
+    padText: 'PUSH THE {THROTTLE_STICK} UP FOR FULL THROTTLE · THEN PULL IT DOWN TO DROP TO 33%',
     unlock: ['FLIGHT_THROTTLE_UP', 'FLIGHT_THROTTLE_DOWN'],
     uses: ['FLIGHT_THROTTLE_UP', 'FLIGHT_THROTTLE_DOWN'],
     done: (c, s) => {
@@ -156,7 +141,7 @@ export const LESSONS = [
     id: 'roll',
     title: 'ROLL',
     text: 'ROLL LEFT WITH {FLIGHT_ROLL_LEFT} AND RIGHT WITH {FLIGHT_ROLL_RIGHT} · LEVEL OUT WITH {FLIGHT_LEVEL}',
-    padText: 'ROLL LEFT AND RIGHT WITH THE {=LEFT STICK} · LEVEL OUT WITH {FLIGHT_LEVEL}',
+    padText: 'ROLL LEFT AND RIGHT WITH THE {ROLL_STICK} · LEVEL OUT WITH {FLIGHT_LEVEL}',
     unlock: ['FLIGHT_ROLL_LEFT', 'FLIGHT_ROLL_RIGHT', 'FLIGHT_LEVEL'],
     uses: ['FLIGHT_ROLL_LEFT', 'FLIGHT_ROLL_RIGHT', 'FLIGHT_LEVEL'],
     done: (c, s) => (s.left || 0) > 0.5 && (s.right || 0) > 0.5 && !!s.levelled
@@ -542,7 +527,7 @@ export const PART_LESSONS = {
       id: 'tally',
       title: 'QUIT WHEN YOU ARE DONE',
       text: 'OPEN THE MENU WITH {=ESC} AND PICK QUIT · YOUR KILLS ARE AT THE TOP',
-      padText: 'OPEN THE MENU WITH {=LB + MENU} AND PICK QUIT · YOUR KILLS ARE AT THE TOP',
+      padText: 'OPEN THE MENU WITH {PAD_MENU} AND PICK QUIT · YOUR KILLS ARE AT THE TOP',
       wait: 9
     }
   ]

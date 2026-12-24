@@ -65,6 +65,17 @@ export const SF_TWEAKS = {
           set: value => setSfPref('hitSound', Math.round(value * 10) / 10)
         },
         {
+          id: 'IDC_TWEAK_SF_PASS_SOUND',
+          label: 'Near misses',
+          tip: "What you hear when an enemy's shot goes by close to your craft in the Starfighter modes, on the side it passed.",
+          min: 0,
+          max: 1,
+          step: 0.1,
+          show: value => (value > 0 ? `${Math.round(value * 100)}%` : 'Off'),
+          get: () => SF_PREFS.passSound,
+          set: value => setSfPref('passSound', Math.round(value * 10) / 10)
+        },
+        {
           id: 'IDC_TWEAK_SF_WATER',
           label: 'Detailed water',
           tip: "In a Deep Strike on a ground base, the water's reflections are drawn at full size every frame and show craft flying low. Turn it off if battles over water run slowly.",
