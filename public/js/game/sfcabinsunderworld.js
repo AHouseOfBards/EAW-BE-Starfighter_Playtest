@@ -448,3 +448,125 @@ export function houndstooth(k) {
     });
   });
 }
+
+// ---------------------------------------------------------------- the syndicate's fighter
+
+// A raider's craft: three wrecks welded into one. The tub is from a freighter's lifeboat, the canopy from something faster,
+// and a pipe cut to length holds the right side of it up. Each panel is another craft's, in another craft's paint.
+export function pirate(k) {
+  const s = materials({ shell: 0x6d6f6a, frame: 0x5f625f, tub: 0x3a3d3b, trim: 0xa8561c, hull: 0x9aa29c, mark: 0xa8561c, floor: 0x54524c, leather: 0x3a3a30, roll: 0x1e1d1a, web: 0x86784e, face: '#2b2d2b', lit: { on: 0xffa030, cool: 0x6fd0c0 } });
+  const green = paint(0x47604a, 0.56),
+    blue = paint(0x3c5468, 0.55),
+    rust = paint(0x6e3a22, 0.72),
+    raw = bare(0x85857f, 0.46),
+    slag = bare(0x565049, 0.5),
+    tape = soft(0x9a9c98, 0.5),
+    at = {
+      a: [0.44, -0.15, -1.04],
+      T: [0.25, 0.47, -0.46],
+      b: [0.57, -0.1, -0.14],
+      c: [0.56, -0.05, 0.49],
+      u: [0.25, 0.53, 0.12],
+      v: [0.25, 0.53, 0.49]
+    },
+    sill = [at.a, at.b, at.c];
+  cage(k, s, at, {
+    to: [0, 0.05, -0.1],
+    bars: [
+      [['a', 'T'], 0.036, 0.05, { bolts: 0.1 }],
+      [['-T', 'T'], 0.04, 0.05, { m: blue, bolts: 0.08 }],
+      [['b', 'u'], 0.044, 0.044, { bolts: 0.1 }],
+      [['T', 'u', 'v'], 0.034, 0.04, { bolts: 0.1 }],
+      [['-u', 'u'], 0.04, 0.04, { bolts: 0.09 }],
+      [['a', 'b', 'c'], 0.05, 0.05, { gasket: false, bolts: 0.12 }],
+      [['-a', 'a'], 0.03, 0.03, { bolts: 0 }]
+    ],
+    panes: [['-a', 'a', 'T', '-T'], ['a', 'b', 'u', 'T'], ['-T', 'T', 'u', '-u']],
+    skins: [[['b', 'c', 'v', 'u'], s.shell], [['-u', 'u', 'v', '-v'], blue], [['-c', 'c', 'v', '-v'], s.tub]]
+  });
+  // the pipe: from the sill up to the right post, where the old frame let go; pads and weld at both ends
+  k.tube([[0.535, -0.09, -0.52], [0.335, 0.3, -0.545]], 0.0155, rust, { seg: 14 });
+  k.at(0.535, -0.095, -0.52, 0, 0, 0.3, () => k.box(0.07, 0.022, 0.07, raw, 0.004));
+  k.at(0.333, 0.305, -0.55, 0.5, 0, 0.55, () => k.box(0.06, 0.02, 0.06, raw, 0.004));
+  for (let i = 0; i < 20; i++) k.at(0.529 + Math.cos(i * 0.314) * 0.019, -0.079, -0.52 + Math.sin(i * 0.314) * 0.019, () => k.ball(0.0046, slag, { seg: 7 }));
+  // a crack in the left pane's edge, stopped with tape on the post
+  for (let i = 0; i < 4; i++) k.at(...lerp(at.a, at.T, 0.42 + i * 0.024).map((v, q) => (q ? v : -v)), 0, 0, 0, () => k.at(0.004, 0, 0.018, -0.72, 0.25, -0.3, () => k.box(0.046, 0.011, 0.028, tape, 0.003)));
+  onePilot(k, s, {
+    sill,
+    // three pieces: a green housing round the left screen, bare plate for the middle one, a blue one lower on the right
+    lip: { line: [[0, -0.0775], [0.09, -0.0775], [0.262, -0.0795]], thick: 0.03, tall: 0.011, m: s.roll, roll: s.rubber },
+    plate: { line: [[-0.265, -0.231], [0.265, -0.231], [0.285, -0.21], [0.275, -0.0865], [-0.268, -0.0835], [-0.29, -0.12]], m: raw },
+    warn: { split: 0.163, step: 0.05, y: -0.0815, z: -0.484, w: 0.047, list: [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']] },
+    face: { row: [[4, 'toggles', [['PWR', 1], ['PUMP', 1], ['IFF', 0], ['LTS', 1]]], [2, 'guards', '', ['ROCKETS']], [2, 'studs', [['GUNS', 'on', 'panel'], ['ION', 'cool', 'alt']]], [3, 'toggles', [['A', 1], ['B', 0], ['?', 1]]]] },
+    left: null,
+    right: null,
+    look: { x: -0.288, m: green, trim: s.trim, arm: [[-0.25, -0.035, -0.575], [-0.36, -0.09, -0.6], [-0.45, -0.13, -0.6]], armR: 0.01 },
+    floor: { lean: 0.02, top: green },
+    rib: null,
+    onLeft: [
+      [-0.485, 0.17, [[2, [[1, 'text', 'TRANSPONDER', 0.5]]], [4, [[1, 'knob', 'WHOSE'], [1, 'studs', [['LIE', 'on', 'panel']]]]]]],
+      [-0.26, 0.26, [[1, [[3, 'lever', 'THROTTLE', 'throttle', ['GO', 'STOP'], KNOBS.twin(s), { long: 0.095, wide: 0.06 }], [1.6, 'dials', '', [['TEMP', 0.72]]]]]]],
+      [-0.01, 0.2, [[3, [[1, 'speaker', 'COMMS'], [1, 'knob', 'CH']]], [2, [[1, 'signs', [['GANG', 'good', 'comms']], 1]]]]],
+      [0.21, 0.2, [[1, [[1, 'breakers', 'FUSES', ['1', '2', '3', '5', '6', 'G', 'G', '9', 'X', '11']]]]]]
+    ],
+    onRight: [
+      [-0.485, 0.17, [[1, [[1, 'dials', 'TWO TANKS', [['L', 0.6], ['R', 0.25]]]]]]],
+      [-0.26, 0.26, [[2, [[1, 'text', 'BOARDING', 0.62]]], [4, [[2, 'guards', '', ['CLAMP', 'CUT']], [1, 'studs', [['TOW', 'on', 'panel']]]]], [2.4, [[1, 'hazard']]]]],
+      [-0.01, 0.2, [[3, [[1, 'socket', 'SUIT', 2], [1, 'toggles', [['O2', 1], ['FAN', 1]]]]], [2, [[1, 'card', 'MARK', '#6b6e50']]]]],
+      [0.21, 0.2, [[1, [[1, 'vent', '']]]], { dots: 12 }]
+    ],
+    sit: { wide: 0.42, ribs: 3, head: 0.0 }
+  });
+  // the side panels were never a pair: a green one from a transport, bolted level; a blue one, taller, off a gunboat
+  cheek(k, { ...s, shell: green }, -0.338, -0.166, -0.475, 0.155, 0.15, [
+    [4, [[3, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]], [2, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL']]]]],
+    [3, [[1, 'keys', '', ['wrwwa', 'ww.wg']]]]
+  ], { cut: [[-0.084, -0.082], [0.084, -0.082], [0.084, 0.06], [0.06, 0.083], [-0.084, 0.083]], m: green });
+  cheek(k, { ...s, shell: blue }, 0.348, -0.18, -0.47, 0.145, 0.18, [
+    [3, [[1, 'arms', 'ROCKETS', { cols: 6, round: true }]]],
+    [3, [[1, 'dials', '', [['GUN', 0.5], ['CORE', 0.8]]]]],
+    [2.4, [[1, 'signs', [['FIRE', 'bad', 'fire'], ['HULL', 'bad', 'hull']]]]]
+  ], { cut: [[-0.079, -0.1], [0.05, -0.1], [0.079, -0.07], [0.079, 0.1], [-0.079, 0.1]], m: blue });
+  k.both(e => {
+    weld(k, [[e * 0.258, -0.235, -0.518], [e * 0.262, -0.29, -0.52]], slag);
+  });
+  k.both(e => {
+    // plates over the walls, no two alike, their seams run with a rod
+    const p = e < 0 ? [[-0.42, 0.24, 0.13, green], [-0.12, 0.27, 0.16, rust], [0.24, 0.35, 0.13, s.shell]] : [[-0.4, 0.28, 0.15, s.shell], [-0.04, 0.32, 0.13, blue], [0.3, 0.27, 0.16, green]];
+    for (const [z, l, h, m] of p) {
+      const x = e * (along(sill, z)[0] - 0.004);
+      k.at(x, -0.2, z, 0, -e * HALF, 0, () => {
+        k.box(l, h, 0.01, m, 0.002);
+        k.bolts([-l / 2 + 0.018, h / 2 - 0.016, 0.006], [l / 2 - 0.018, h / 2 - 0.016, 0.006], 4, 0.0045, s.steel, [0, 0, 1]);
+        weld(k, [[-l / 2, -h / 2, 0.005], [l / 2, -h / 2, 0.005]], slag, 0.0045);
+        weld(k, [[l / 2, -h / 2, 0.005], [l / 2, h / 2, 0.005]], slag, 0.0045);
+      });
+    }
+    loom(k, s, [[e * 0.42, -0.265, -0.62], [e * 0.53, -0.29, -0.3], [e * 0.55, -0.285, 0.1], [e * 0.54, -0.28, 0.46]], [[0.0075, s.rubber], [0.006, e < 0 ? s.trim : blue], [0.005, tape]], [0.3, 0.6, 0.9]);
+    latch(k, s, e * 0.54, -0.07, 0.24);
+  });
+  bottle(k, s, 0.47, -0.31, 0.38, rust, { r: 0.042, h: 0.22 });
+  mask(k, s, [-0.302, -0.305, 0.0], -0.52, 0.3);
+  // overhead: a strip off a third craft, its lamp on a clip
+  k.at(0, 0.515, 0.3, HALF, 0, 0, () => board(k, { ...s, shell: green }, 0.3, 0.17, [[2, [[2, 'toggles', [['LAMP', 1], ['VENT', 0], ['BEACON', 0]]], [1, 'guards', '', ['BLOW']]]], [1.4, [[1, 'text', 'NOT OURS', 0.8]]]], { body: 0.02, dots: 18 }));
+  // ---- outside: a long fat barrel ahead, plates at its shoulders, a blade of a wing each side and guns over it
+  k.outer(() => {
+    pod(k, 0, -1.32, -7.4, [[0.1, 0], [0.5, 0.12], [0.62, 0.5], [0.64, 2.6], [0.6, 2.64], [0.6, 2.9], [0.86, 3.2], [0.92, 3.5], [0.92, 5.6], [0.88, 5.7]], s.hull, 28);
+    for (const z of [-3.6, -2.6]) pod(k, 0, -1.32, z, [[0.92, 0], [0.945, 0.01], [0.945, 0.09], [0.92, 0.1]], s.gun, 28);
+    const m = [[-0.58, -0.13, -0.14], [-0.46, -0.18, -1.08], [0.46, -0.18, -1.08], [0.58, -0.13, -0.14]],
+      o = [[-1.35, -0.72, -0.1], [-1.15, -0.76, -1.9], [1.15, -0.76, -1.9], [1.35, -0.72, -0.1]];
+    skin(k, m, o, s.hull, [0, -3, 0], { cell: 0.22 });
+    skin(k, o, o.map(([x, , z]) => [x * 0.7, -2.4, z]), s.tub, [0, -1, 0], { cell: 0.5 });
+    k.both(e => {
+      k.at(e * 0.86, -0.4, -0.95, 0.0, 0, -e * 0.62, () => k.box(0.11, 0.03, 0.95, s.gun, 0.008));
+      skin(k, [[0.58, -0.13, -0.14], [0.57, -0.08, 1.4]].map(([x, y, z]) => [e * x, y, z]), [[1.35, -0.72, -0.1], [1.35, -0.66, 1.6]].map(([x, y, z]) => [e * x, y, z]), s.hull, [0, -3, 0], { cell: 0.22 });
+      // the wing: up and out from the shoulder, a stripe of orange near its root
+      k.at(e * 1.3, -0.62, 1.2, 0, 0, e * 0.55, () => {
+        k.at(e * 1.6, 0, 0, () => k.box(3.2, 0.12, 2.5, s.hull, 0.02));
+        k.at(e * 0.95, 0.063, 0, () => k.box(0.16, 0.012, 2.3, s.mark, 0.003));
+        k.at(e * 3.3, 0.05, 0.1, () => k.box(0.3, 0.2, 2.8, s.gun, 0.03));
+      });
+      for (const q of [0, 0.22]) pod(k, e * (2.35 + q), -0.12, -5.4, [[0, 0.02], [0.05, 0], [0.06, 0.03], [0.06, 2], [0.09, 2.05], [0.09, 6.5]], s.gun, 12);
+    });
+  });
+}
