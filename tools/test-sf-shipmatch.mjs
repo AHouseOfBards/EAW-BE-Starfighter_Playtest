@@ -68,6 +68,9 @@ for (const k of ships) {
   if (!u) continue;
   const c = SG.shipClass(u);
   assert.ok(c, `${name}: has a class`);
+  w.startHyperspace(u);
+  assert.equal(w.defenseOf(u), 1, `${name}: a ship coming out of hyperspace takes no more than any other`);
+  u.hyper = null;
   if (u.maxShield > 0 && SG.MATCH.recharge[c]) within(u.shieldRate, SG.MATCH.recharge[c], `${name} recharge`);
   const parts = u.hardpoints.filter(h => h.destroyable && h.maxHealth > 0);
   if (parts.length && SG.MATCH.hardpoint[c] && parts.every(h => h.maxHealth > 50))
