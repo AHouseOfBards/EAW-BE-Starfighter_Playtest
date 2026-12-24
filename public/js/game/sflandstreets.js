@@ -34,7 +34,7 @@ const KINDS = {
   cypress: { files: ['W_Bush_Cypress.ALO'], up: 34, far: 2200, sway: 0.3, shade: [0.62, 0.62, 0.5] },
   tree: { files: ['W_Tree_Ever_00_HI.ALO'], up: 38, far: 2200, sway: 0.25 },
   bush: { files: ['W_Bush_Temp00.ALO', 'W_LeafBush00.ALO'], long: 15, far: 1300, sway: 0.3, shade: [0.75, 0.75, 0.6] },
-  grass: { files: ['W_GrndCvr_A.ALO'], size: [92, 92, 4], far: 900 },
+  grass: { files: ['W_GrndCvr_A.ALO'], size: [84, 60, 4], far: 900 },
   hall: { files: ['W_UrbanTrainTunnel.ALO'], long: 66, far: 3000 },
   vault: { files: ['W_UrbanTrainTunnel2.ALO'], long: 78, far: 3000 },
   container: { files: ['W_crates08.ALO', 'W_crates16.ALO'], size: [25, 11, 10], far: 1900, tint: 1.1 },
@@ -660,7 +660,9 @@ export async function dressStreets(land, busy = [], army = []) {
       k = o.k || 1,
       scale = size ? size[2] : (k * (K.up ? K.up / (b.max.z - b.min.z) : K.long / Math.max(b.max.x - b.min.x, b.max.y - b.min.y))),
       z = g - b.min.z * scale + (o.up || 0) + (o.kind === 'landed' ? KINDS.pad.size[2] : o.kind === 'wreck' || o.kind.startsWith(wall) ? -1.2 : K.size ? -0.4 : o.kind === 'lamp' ? -1.5 : 0),
-      t = { type: { name: 'Street_' + o.kind, far: K.far }, file, x: o.x, y: o.y, z, rot: [0, 0, o.turn], scale, size, colour: PLAIN };
+      // (the grass's own origin is off its middle, and it has to stay inside its bed: narrower than that, for its cards turn to the eye)
+      mid = i => (o.kind === 'grass' ? ((b.min.getComponent(i) + b.max.getComponent(i)) / 2) * size[i] : 0),
+      t = { type: { name: 'Street_' + o.kind, far: K.far }, file, x: o.x - mid(0), y: o.y - mid(1), z, rot: [0, 0, o.turn], scale, size, colour: PLAIN };
     if (K.tint) {
       const l = K.tint * (0.6 + 0.6 * pick(o.x, o.y, 500)),
         w = pick(o.x, o.y + (o.up || 0), 501) - 0.5;

@@ -275,6 +275,10 @@ function solidLeaves(material) {
   return m;
 }
 
+// What the grass in a city's beds stands on (sflandpave.js 'turf'): not the paving that the map has there.
+// (its blades a little lighter than the turf, or they are not seen)
+const TURF = [0.2, 0.28, 0.11, 1];
+
 // The triangles of geometry `g` that are left when all its corners in one of `n` steps along each side of its box are one
 // corner: a building's shape, with a fraction of its triangles, for far off.
 function simpler(g, n = [4, 4, 9]) {
@@ -375,7 +379,7 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
       if (whole && !tuft) for (const p of o.geometry.groups) g.addGroup(p.start, p.count, p.materialIndex);
       g.boundingBox = from.boundingBox;
       g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(t.tint), 4));
-      if (tuft?.attributes.leaf) g.setAttribute('ground', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => under(w.elements[12], w.elements[13]))), 4));
+      if (tuft?.attributes.leaf) g.setAttribute('ground', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => (/^Street/.test(t.type.name) ? TURF : under(w.elements[12], w.elements[13])))), 4));
       const im = new THREE.InstancedMesh(g, tuftOf(o)?.material || o.material, t.at.length);
       t.tall = Math.max(t.tall, (o.geometry.boundingBox.max.z - o.geometry.boundingBox.min.z) * t.scale);
       t.at.forEach((w, i) => im.setMatrixAt(i, m.multiplyMatrices(w, o.matrixWorld)));
