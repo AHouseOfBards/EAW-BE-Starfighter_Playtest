@@ -7,7 +7,7 @@
 import { broadsword } from './sfcabinshalo.js';
 import { tieAdvanced, tieBomber, tieDefender, tieFighter, tieInterceptor, tiePhantom } from './sfcabinsimperial.js';
 import { awing, bwing, falcon, vwing, xwing, ywing, z95 } from './sfcabinsrebel.js';
-import { houndstooth, pirate, slave1, starviper } from './sfcabinsunderworld.js';
+import { houndstooth, ig2000, pirate, slave1, starviper } from './sfcabinsunderworld.js';
 
 // `bare`: the metal its paint wears down to, `worn`: how far it has (0: in service, 0.05: old, below 0: well kept). `glow`: the light its screens cast (where from, how fast it fades, its color),
 // twice. `mfd`: its screens' own colors (CockpitView.drawMfdScreens). `turn`: how far its stick and levers go.
@@ -244,6 +244,19 @@ export const CABINS = {
     ],
     mfd: { frame: '#6a7a5c', bright: '#e4f0cc', head: ['rgba(58, 84, 40, 0.92)', 'rgba(20, 32, 14, 0.95)'], line: 'rgba(170, 220, 130, 0.42)', grid: 'rgba(140, 186, 106, 0.3)', scan: 'rgba(170, 220, 130, 0.04)', well: 'rgba(8, 11, 6, 0.97)' },
     build: pirate
+  },
+  zann_ig2000: {
+    seed: 88,
+    mid: [0, 0.05, -0.1],
+    far: 0.8,
+    bare: [0.5, 0.52, 0.54],
+    worn: -0.14,
+    glow: [
+      [[0, -0.16, -0.46, 60], [0.08, 0.06, 0.06]],
+      [[0, 0.25, -0.2, 2], [0.26, 0.17, 0.17]]
+    ],
+    mfd: { frame: '#6d747a', bright: '#eef2f6', head: ['rgba(120, 18, 12, 0.92)', 'rgba(42, 8, 6, 0.95)'], line: 'rgba(200, 210, 220, 0.42)', grid: 'rgba(170, 180, 190, 0.3)', scan: 'rgba(200, 210, 220, 0.03)', well: 'rgba(7, 8, 9, 0.97)' },
+    build: ig2000
   }
 };
 
