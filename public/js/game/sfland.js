@@ -69,13 +69,12 @@ export const LAND_MAPS = [
   'L FRONTLINE AUTUMN FIELDS.TED',
   'L FRONTLINE MOS ALAMOS.TED',
   'L FRONTLINE WINTERSCAPE.TED',
-  // Republic at War's own, beside the base game's: a glowing forest, a crystal city, snow and ruins, wooded hills, mesas
-  // over a river, and a shipyard's flat ground in the snow
+  // Republic at War's own, beside the base game's: a glowing forest, a crystal city, snow and ruins, wooded hills and
+  // a shipyard's flat ground in the snow. (Teth is left out: its hillsides are laid with a grid, and its dam bends.)
   '_LAND_PLANET_UMBARA_02.TED',
   '_LAND_PLANET_CHRISTOPHSIS_02.TED',
   '_LAND_PLANET_RHEN_VAR_02.TED',
   '_LAND_PLANET_BOZ_PITY_02.TED',
-  '_LAND_PLANET_TETH_02.TED',
   '_LAND_PLANET_ROTHANA_02.TED'
 ];
 // The names of those whose own files have none: they are campaign maps. (Muunilinst, a city, is not on the list yet; it
@@ -86,7 +85,6 @@ export const LAND_NAMES = {
   '_LAND_PLANET_CHRISTOPHSIS_02.TED': 'Christophsis',
   '_LAND_PLANET_RHEN_VAR_02.TED': 'Rhen Var',
   '_LAND_PLANET_BOZ_PITY_02.TED': 'Boz Pity',
-  '_LAND_PLANET_TETH_02.TED': 'Teth',
   '_LAND_PLANET_ROTHANA_02.TED': 'Rothana'
 };
 
