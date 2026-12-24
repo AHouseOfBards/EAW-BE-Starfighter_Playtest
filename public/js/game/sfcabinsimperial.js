@@ -586,3 +586,74 @@ export function tieBomber(k) {
     pod(k, -3.7, -0.05, -2.2, [[0, 0], [0.55, 0], [1.15, 0.8], [1.25, 1.4], [1.25, 6], [0.9, 7]], T.hull, 18);
   });
 }
+
+// ---------------------------------------------------------------- the TIE Defender
+
+// TIE/D: the yard's best, for its best. The same ball with everything the others lack: shields with their own controls, a
+// hyperdrive, a tractor beam; a padded chair and a console that curves round it, under cold white and blue light.
+export function tieDefender(k) {
+  const blue = 0x7cc8ff,
+    T = works({ shell: paint(0x68717b, 0.38), frame: paint(0x8a949e, 0.36), tub: paint(0x434a53, 0.5), dark: paint(0x1b2027, 0.42), red: paint(0x2b5a86, 0.4), leather: soft(0x20262e, 0.45), lamp: blue, slot: '#8fd4ff', ink: '#d6dde4', face: '#20262d', card: '#2b5a86', keys: { r: '#ff4a32', w: '#e6edf4', g: '#58e090', b: '#5cb4ff', a: '#ffc050' } });
+  tieBall(k, T);
+  tieWindow(k, T);
+  tieDesk(k, T, {
+    casting: [[-0.26, -0.305], [0.26, -0.305], [0.335, -0.23], [0.34, -0.16], [0.318, -0.112], [0.262, -0.0755], [-0.262, -0.0755], [-0.318, -0.112], [-0.34, -0.16], [-0.335, -0.23]],
+    row: [[3, 'studs', [['LASER', 'on', 'panel'], ['ION', 'on', 'panel'], ['LINK', 'on', 'target']]], [3, 'signs', [['SHIELD LOW', 'bad', 'shieldLow'], ['OVERDRIVE', 'on', 'boost']]], [4, 'toggles', [['WING 1', 1], ['WING 2', 1], ['WING 3', 1], ['TRACTOR', 0]]]],
+    left: [[4, [[3, 'bars', [['shield', 'cool', 'SHLD'], ['hullLeft', 'good', 'HULL'], ['thrust', 'on', 'DRV'], ['speed', 'on', 'SPD']]]]], [2.6, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['POWER', 'on', 'power']]]]]],
+    right: [[3, [[1, 'arms', 'WARHEADS', { cols: 6 }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'bad', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [2, [[1, 'keys', '', ['wwbwwa', 'wbwwwr']]]]],
+    cheeks: { x: 0.386, y: -0.182, z: -0.452, w: 0.165, h: 0.155, turn: 0.82 }
+  });
+  sight(k, T, { x: 0.292, round: true, m: T.shell, trim: T.frame, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });
+  tiePipes(k, T);
+  // (three wings: the two at the sides are set low, the third stands behind the hatch)
+  k.both(e => k.at(0, 0, 0, 0, 0, -e * (HALF / 4), () => tieRoots(k, T, { cells: false, sides: [e] })));
+  tieHatch(k, T);
+  tieFloor(k, T);
+  tieYoke(k, T);
+  // the consoles come round the seat: shields under the left hand, the hyperdrive under the right
+  shelf(k, T, -0.44, 0.19, -0.4, [
+    [-0.26, 0.24, [[1, [[3, 'lever', 'DRIVE', 'throttle', ['FULL', 'IDLE'], KNOBS.block(T), { long: 0.085, wide: 0.05 }], [2, 'dials', '', [['OUTPUT', 0.7]]]]]]],
+    [0.0, 0.24, [[1, [[1, 'text', 'SHIELDS', 0.9]]], [5, [[1, 'blank']]], [1.6, [[1, 'signs', [['FORE', 'cool', 'shield'], ['AFT', 'cool', 'shield']]]]]]]
+  ]);
+  // (how the shield lies round the craft: a ring in four parts round its outline)
+  k.at(-0.44, -0.3915, 0.0, -HALF, 0, 0, () => {
+    for (let i = 0; i < 4; i++) k.at(0, 0.0, 0.002, 0, 0, i * HALF + HALF / 2, () => k.torus(0.05, 0.006, T.gun, { seg: 12, tube: 8, arc: [0.12, HALF - 0.12] }));
+    for (let i = 0; i < 4; i++) k.at(Math.cos(i * HALF) * 0.05, Math.sin(i * HALF) * 0.05, 0.007, 0, 0, i * HALF, () => k.lamp(0.01, 0.026, 0.005, blue, 'shield', { level: 1.6, body: T.dark }));
+    k.ball(0.014, T.frame, { cut: 0.5 });
+    for (let i = 0; i < 3; i++) k.at(0, 0, 0.004, 0, 0, (i / 3) * Math.PI * 2 + HALF, () => k.at(0.02, 0, 0, () => k.box(0.022, 0.006, 0.006, T.frame, 0.002)));
+  });
+  shelf(k, T, 0.44, 0.19, -0.4, [
+    [-0.26, 0.24, [[1, [[2, 'text', 'HYPERDRIVE', 0.72]]], [2.6, [[1, 'readout', '', 'cool', 9]]], [3, [[1, 'guards', '', ['JUMP', 'ABORT']], [1, 'knob', 'RANGE']]]]],
+    [0.0, 0.24, [[3, [[1, 'dials', 'TRACTOR BEAM', [['GRIP', 0.3], ['LOAD', 0.5]]]]], [2.4, [[1, 'speaker', 'COMMS'], [1, 'signs', [['WING', 'cool', 'comms']], 1]]]]]
+  ]);
+  k.both(e => {
+    k.at(e * 0.44, -0.435, -0.13, () => {
+      k.box(0.21, 0.06, 0.52, T.shell, 0.016);
+      k.at(0, -0.145, 0, () => k.box(0.16, 0.24, 0.46, T.tub, 0.012));
+    });
+    // a padded rest for the forearm, and a line of light along the console's foot
+    k.at(e * 0.44, -0.385, 0.235, () => (k.pad(0.12, 0.05, 0.2, T.leather, 0.6), k.at(0, -0.03, 0, () => k.box(0.1, 0.03, 0.17, T.frame, 0.006))));
+    k.at(e * 0.3345, -0.445, -0.13, 0, -e * HALF, 0, () => k.lamp(0.44, 0.006, 0.004, blue, 'power', { level: 0.9, body: T.dark }));
+    // the roll of padding round the window's upper edge
+    const pad = Array.from({ length: 9 }, (_, i) => [e * Math.sin(0.12 + i * 0.15) * 0.8, 0.05 + Math.cos(0.12 + i * 0.15) * 0.8, -0.79]);
+    k.tube(pad, 0.026, T.leather, { steps: 22, seg: 10 });
+  });
+  // over the low roots the walls are quilted, four rolls to a side, with a line of light along the top
+  k.both(e =>
+    tieSide(k, e, 0.21, 0.945, w => {
+      for (let i = 0; i < 4; i++) k.at(0, -0.12 + i * 0.09, 0.03, () => k.pad(w - 0.05, 0.094, 0.06, T.leather, 0.5));
+      k.at(0, 0.185, 0.02, () => k.box(w - 0.03, 0.018, 0.03, T.frame, 0.004));
+      k.at(0, -0.185, 0.02, () => k.box(w - 0.03, 0.018, 0.03, T.frame, 0.004));
+      k.at(0, 0.185, 0.036, () => k.lamp(0.16, 0.007, 0.004, blue, 'power', { level: 1.2, body: T.dark }));
+    })
+  );
+  tieAft(k, T, { ribs: 6, wide: 0.48, head: 0.1 });
+  // ---- outside: three pairs of blades. The top one's tips stand over the window, the side ones' at its edges
+  k.outer(() =>
+    k.both(e => {
+      tieBlade(k, T, [[e * 0.75, 2.6, -4.3], [e * 0.75, 2.5, 2.6], [e * 2.3, 3.5, 1.6], [e * 2.3, 3.5, -0.4]]);
+      tieBlade(k, T, [[e * 2.8, -0.63, -4.3], [e * 2.6, -0.7, 2.6], [e * 4.2, 0.15, 1.6], [e * 4.2, 0.15, -0.4]]);
+      for (const [x, y] of [[0.75, 2.6], [2.8, -0.63]]) pod(k, e * x, y, -4.9, [[0, 0], [0.03, 0.01], [0.03, 0.4], [0.055, 0.44], [0.055, 1]], T.gun, 10);
+    })
+  );
+}
