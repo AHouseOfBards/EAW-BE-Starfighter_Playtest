@@ -1,6 +1,6 @@
 // The Rebel craft's cabins (sfcockpitcabins.js has the table).
 
-import { along, armRest, board, bottle, breakers, bulkhead, cage, cards, cheek, dashFace, deck, eject, gauge, grip, guarded, HALF, INK, keys, KNOBS, latch, lerp, lever, loom, mask, materials, pane, pedals, pod, ribs, screens, seat, shelf, sight, skirt, stick, tub, wall } from './sfcabinparts.js';
+import { along, armRest, board, bottle, breakers, bulkhead, cage, cards, cheek, dashFace, deck, eject, gauge, grip, guarded, HALF, holed, INK, keys, KNOBS, latch, lerp, lever, loom, mask, materials, onePilot, pane, pedals, pod, ribs, screens, seat, shelf, sight, skin, skirt, stick, tub, wall } from './sfcabinparts.js';
 import { bare, paint, plate, soft } from './sfcockpitkit.js';
 
 // ---------------------------------------------------------------- the X-wing
@@ -582,5 +582,104 @@ export function ywing(k) {
     });
     wall(k, [[-0.33, -0.17, -1.155], [0.33, -0.17, -1.155], [0.36, -0.3, -1.16], [-0.36, -0.3, -1.16]], top, [0, 0.5, -9]);
     k.both(e => pod(k, e * 0.3, -0.86, -4.8, [[0.03, 0], [0.05, 0.02], [0.05, 0.9]], s.gun, 14));
+  });
+}
+
+// ---------------------------------------------------------------- the A-wing
+
+// RZ-1: a racing craft made by hand in a dozen sheds, no two alike. A bubble in thin polished bars, plates drilled to save
+// weight, a bucket of a seat in thin red pads, and only what is needed to go fast.
+export function awing(k) {
+  const s = materials({ shell: 0x878b8d, frame: 0x9b9fa1, tub: 0x4d5256, trim: 0x99281a, hull: 0xb9b6ae, mark: 0x8e2a1c, floor: 0x7d8184, leather: 0x6e1f17, roll: 0x1c1d1f, web: 0x24262a, face: '#25282c', gloss: 0.42, steel: 0xb4b7ba });
+  const at = {
+      a: [0.3, -0.15, -1.15],
+      m: [0.42, -0.13, -0.72],
+      b: [0.5, -0.09, -0.08],
+      c: [0.47, -0.05, 0.5],
+      t: [0.2, 0.4, -0.1],
+      v: [0.42, 0.2, -0.09],
+      u: [0.18, 0.38, 0.5],
+      w: [0.38, 0.18, 0.5]
+    },
+    sill = [at.a, at.m, at.b, at.c],
+    thin = { gasket: false, bolts: 0.11, m: s.steel, r: 0.005 };
+  cage(k, s, at, {
+    bars: [
+      [['a', 't'], 0.02, 0.028, thin],
+      [['m', 'v'], 0.018, 0.026, thin],
+      [['b', 'v', 't'], 0.026, 0.034, { ...thin, bolts: 0.09 }],
+      [['-t', 't'], 0.026, 0.034, thin],
+      [['v', 'w'], 0.018, 0.026, thin],
+      [['t', 'u'], 0.018, 0.026, thin],
+      [['-a', 'a'], 0.024, 0.03, { ...thin, bolts: 0 }],
+      [['c', 'w', 'u'], 0.03, 0.03, thin],
+      [['a', 'm', 'b', 'c'], 0.042, 0.036, { gasket: false, bolts: 0.1 }]
+    ],
+    panes: [['-a', 'a', 't', '-t'], ['a', 'm', 'v', 't'], ['m', 'b', 'v'], ['b', 'c', 'w', 'v'], ['v', 'w', 'u', 't'], ['-t', 't', 'u', '-u']],
+    skins: [[['-c', 'c', 'w', '-w'], s.tub], [['-w', 'w', 'u', '-u'], s.tub]]
+  });
+  onePilot(k, s, {
+    sill,
+    face: { row: [[3, 'toggles', [['PWR', 1], ['PUMP', 1], ['IGN', 1]]], [3, 'studs', [['JAM', 'on', 'panel'], ['BOOST', 'bad', 'boost']]], [2, 'guards', '', ['MISSILE']], [3, 'toggles', [['NAV', 1], ['COMM', 1], ['LTS', 0]]]] },
+    left: [[5, [[3, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]], [2, 'bars', [['shield', 'cool', 'SHD'], ['speed', 'good', 'SPD']]]]], [5, [[1, 'dials', 'ENGINE PRESSURE', [['L', 0.66], ['R', 0.68]], { ink: '#ffffff' }]]]],
+    right: [[3, [[1, 'arms', 'CONCUSSION MISSILES', { cols: 6 }]]], [3, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [4, [[1, 'dials', '', [['GUN °', 0.35]]], [1, 'knob', 'SWIVEL']]]],
+    look: { x: -0.286, m: s.dark, trim: s.steel, arm: [[-0.25, -0.03, -0.575], [-0.41, -0.08, -0.55]], armR: 0.007 },
+    floor: { lean: 0.02, inner: 0.27 },
+    rib: false,
+    onLeft: [
+      [-0.27, 0.26, [[1, [[3, 'lever', 'THROTTLE', 'throttle', ['MAX', 'IDLE'], KNOBS.bar(s), { long: 0.09, wide: 0.05, side: 0.42 }], [1.6, 'dials', '', [['FUEL', 0.6]]]]]]],
+      [-0.03, 0.18, [[3, [[1, 'speaker', 'COMMS'], [1, 'knob', 'CH']]], [2, [[1, 'signs', [['SQUADRON', 'good', 'comms']], 1]]]]]
+    ],
+    onRight: [
+      [-0.27, 0.26, [[3, [[1, 'guards', 'SENSOR JAMMER', ['ON', 'BURST']]]], [3, [[1, 'dials', '', [['AIR', 0.7], ['TEMP', 0.4]]]]], [2, [[1, 'toggles', [['O2', 1], ['HTR', 0], ['FAN', 1]]]]]]],
+      [-0.03, 0.18, [[1, [[1, 'breakers', 'BREAKERS', ['G1', 'G2', 'E1', 'E2', 'JAM', 'SHD', 'NAV', 'COM', 'TGT', 'AIR', 'LTS', 'MSL']]]]]]
+    ],
+    sit: { wide: 0.4, ribs: 7, head: 0 }
+  });
+  // drilled ribs up the walls, and the rail they are riveted to
+  k.both(e => {
+    for (const z of [-0.5, -0.29, -0.08, 0.13, 0.34]) {
+      const x = along(sill, z);
+      k.at(e * (x[0] + 0.002), (x[1] - 0.05 - 0.325) / 2, z, 0, -e * HALF, 0, () => k.at(0, 0, 0.012, 0.06, 0, HALF, () => holed(k, s, 0.185, 0.034, 5, s.shell, 0.01)));
+    }
+    k.at(e * 0.2465, -0.57, -0.06, 0, -e * HALF, 0, () => holed(k, s, 0.9, 0.17, 5, s.shell));
+    k.tube([[e * 0.247, -0.57, 0.45], [e * 0.247, -0.57, -0.55]], 0.012, s.trim);
+    k.at(e * 0.2465, -0.41, -0.06, 0, -e * HALF, 0, () => holed(k, s, 0.9, 0.08, 11, s.shell));
+    loom(k, s, [[e * 0.4, -0.165, -0.57], [e * 0.44, -0.16, -0.3], [e * 0.468, -0.15, 0], [e * 0.462, -0.13, 0.46]], [[0.0045, s.rubber], [0.0035, s.trim]], [0.2, 0.5, 0.8]);
+    armRest(k, s, e * 0.468, -0.215, 0.13, 0.26, { h: 0.045 });
+    latch(k, s, e * 0.468, -0.096, 0.14);
+    // the bar to climb out by, on the arch
+    k.tube([[e * 0.462, -0.01, -0.082], [e * 0.435, 0.0, -0.07], [e * 0.392, 0.135, -0.07], [e * 0.418, 0.155, -0.088]], 0.006, s.trim, { steps: 18 });
+    k.both(q => k.at(e * (0.443 - q * 0.02), 0.0725 + q * 0.0825, -0.084, 0, 0, e * 0.27, () => k.box(0.03, 0.022, 0.024, s.gun, 0.004)));
+  });
+  mask(k, s, [0.415, -0.305, 0.09], 0.445, 0.3);
+  // a compass of the plain kind, up on the arch, for when the rest is dark; and the builder's plate
+  k.at(0, 0.392, -0.075, 1.15, 0, 0, () => {
+    k.at(0, -0.022, 0.006, HALF, 0, 0, () => k.cyl(0.027, 0.027, 0.03, s.dark, 24));
+    k.at(0, -0.022, 0.0225, () => k.panel(0.042, 0.042, p => p.dial(2.1, 2.1, 2, { at: 0.2, red: 2, ink: '#ffffff', lit: 0.6 }), s.dark, { dots: 30 }));
+  });
+  k.at(-0.125, 0.3785, -0.096, 1.32, 0, 0, () => k.panel(0.09, 0.018, p => p.face('#b8b2a0', { rough: 0.35, metal: 0.8 }).text('RZ-1  No. 214', 4.5, 0.9, 0.75, '#26221a'), s.steel, { dots: 30 }));
+
+  // ---- outside: a wedge that falls away on every side, and a gun at each wing tip
+  k.outer(() => {
+    k.both(e => {
+      const c = [[0, -0.17, -1.16], [0.31, -0.17, -1.16], [0.43, -0.15, -0.72], [0.51, -0.11, -0.08], [0.48, -0.08, 0.6]],
+        o = [[0, -0.27, -1.3], [0.4, -0.27, -1.2], [0.56, -0.26, -0.72], [0.66, -0.25, -0.08], [0.62, -0.22, 0.9]],
+        r = [[0, -1.05, -3.5], [0.82, -1.08, -3.5], [1.45, -0.74, -1.6], [2.1, -0.66, 0.1], [2.1, -0.6, 1]];
+      const m = q => q.map(v => [e * v[0], v[1], v[2]]);
+      skin(k, m(c), m(o), s.mark, [0, -0.6, 0], { cell: 0.2 });
+      skin(k, m(o), m(r), s.hull, [0, -3, 0], { cell: 0.2 });
+      skin(k, m(r), m(r.map(([x, , z]) => [x * 0.93, -1.3, z])), s.tub, [0, -0.9, 0], { cell: 0.4 });
+      // the red that runs back from the nose, and hatches
+      k.at(e * 0.98, -0.5, -0.9, 0.08, 0, -e * 0.32, () => k.box(0.42, 0.012, 0.5, s.mark, 0.003));
+      k.at(e * 1.35, -0.47, 0.45, 0, 0, -e * 0.26, () => k.box(0.5, 0.012, 0.36, s.hull, 0.004));
+      pod(k, e * 2.24, -0.72, -0.9, [[0, 0.02], [0.03, 0], [0.034, 0.5], [0.06, 0.52], [0.07, 0.6], [0.07, 1.3], [0, 1.32]], s.gun, 14);
+      pod(k, e * 2.24, -0.72, -0.92, [[0.036, 0], [0.042, 0.02], [0.042, 0.14], [0.034, 0.16]], s.mark, 14);
+      k.at(e * 2.16, -0.72, 0.1, () => k.box(0.14, 0.09, 0.3, s.gun, 0.02));
+      // the tails, far behind
+      wall(k, [[e * 1.55, -0.2, 2.6], [e * 1.55, -0.2, 4.4], [e * 1.62, 1, 4.3], [e * 1.62, 1, 3]], s.hull, [e * 9, 0.4, 3]);
+      wall(k, [[e * 1.53, -0.2, 2.6], [e * 1.53, -0.2, 4.4], [e * 1.6, 1, 4.3], [e * 1.6, 1, 3]], s.hull, [-e * 9, 0.4, 3]);
+      pod(k, e * 1.5, -0.65, 1.1, [[0, -0.02], [0.44, 0], [0.47, 0.1], [0.47, 2.6]], s.hull);
+    });
   });
 }
