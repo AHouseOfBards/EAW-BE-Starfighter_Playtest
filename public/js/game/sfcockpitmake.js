@@ -2,6 +2,7 @@
 // page has a worker do it (sfcockpitworker.js) while the pilot is still in the Hangar; without workers it is done here.
 
 import { CABINS } from './sfcockpitcabins.js';
+import { seat } from './sfcabinseat.js';
 import { Kit, SHEET_H, SHEET_W, packShape } from './sfcockpitkit.js';
 import { surfacePixels, windowPixels } from './sfcockpitlook.js';
 
@@ -10,6 +11,7 @@ export function makeCabin(id) {
   const def = CABINS[id],
     k = new Kit(def.seed);
   def.build(k);
+  seat(k);
   k.shade();
   const sheet = k.sheet.finish(),
     shapes = [k.inside, k.outside, k.glass, ...k.moving.map(m => m.shape)];

@@ -58,6 +58,10 @@ export class Kit {
     this.sheet = new Sheet();
     this.scopes = [];
     this.screens = [];
+    // for the last touch (sfcabinseat.js): what was placed as one, where posts and cables stop, and what is known by its place
+    this.units = [];
+    this.ends = [];
+    this.set = [];
   }
 
   // Everything `fn` makes is placed at x, y, z, turned rx, ry, rz.
@@ -66,7 +70,7 @@ export class Kit {
     this.stack.push(this.m.clone());
     _m.makeRotationFromEuler(_e.set(rx, ry, rz, 'YXZ')).setPosition(x, y, z);
     this.m.multiply(_m);
-    fn(this);
+    this.unit(fn);
     this.m = this.stack.pop();
     return this;
   }
@@ -82,9 +86,19 @@ export class Kit {
     x.normalize();
     this.stack.push(this.m.clone());
     this.m.multiply(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z).setPosition(a.add(b).add(c).add(d).multiplyScalar(0.25)));
-    fn(this, w, h);
+    this.unit(k => fn(k, w, h));
     this.m = this.stack.pop();
     return this;
+  }
+  // What was placed together. (One with a screen, a window or a moving part in it stays where it was put.)
+  unit(fn) {
+    const o = this.out,
+      n = () => this.screens.length + this.scopes.length + this.moving.length + this.windows.length,
+      had = n(),
+      u = { shape: o, v0: o.count, i0: o.idx.length };
+    fn(this);
+    Object.assign(u, { v1: o.count, i1: o.idx.length, fixed: n() !== had || this.hull > 0 });
+    this.units.push(u);
   }
   // Both sides: `fn(side)` with side 1 to the right, -1 to the left.
   both(fn) {
@@ -114,13 +128,19 @@ export class Kit {
     this.hull = h;
   }
 
-  // What `fn` makes is one part, and `end(kind, the points round it, its middle, the point before it)` is told where each
-  // post, beam, cable or strap stops: for the test
-  // that nothing stops in mid-air (tools/test-sf-cabins.mjs), which puts its own in their place.
+  // What `fn` makes is one part (tools/sf-cabin-faults.mjs asks).
   one(fn) {
-    fn(this);
+    this.unit(fn);
   }
-  end() {}
+  // Where a post, beam, cable or strap stops: the points round its end, its middle, the point before it, the first of its
+  // corners, and how long its rounded end is.
+  end(kind, rim, mid, from, v0, back = 0) {
+    const e = this.m.elements,
+      on = ([x, y, z]) => [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]],
+      [m, f] = [on(mid), on(from)],
+      l = Math.hypot(m[0] - f[0], m[1] - f[1], m[2] - f[2]) || 1;
+    this.ends.push({ kind, shape: this.out, hull: this.hull, rim: rim.map(on), mid: m, on: m.map((v, i) => (v - f[i]) / l), v0, v1: this.out.count, back });
+  }
 
   // ---- corners and faces
   v(x, y, z, nx, ny, nz, u, w, s, edge = 0, part = 0, level = 1) {
@@ -320,12 +340,13 @@ export class Kit {
         this.tri(q, q + seg + 2, q + seg + 1);
       }
     // its ends, closed
+    const ends = [];
     for (const [i, turn] of [[0, 1], [n, 0]]) {
       const [p, x, y] = at[i],
         rim = [0, 1, 2, 3, 4, 5, 6, 7].map(j => p.clone().addScaledVector(x, Math.cos((j * Math.PI) / 4) * r).addScaledVector(y, Math.sin((j * Math.PI) / 4) * flat * r).toArray());
       const t = x.clone().cross(y).multiplyScalar(turn ? -1 : 1),
         m = this.v(p.x, p.y, p.z, t.x, t.y, t.z, 0, 0, s);
-      this.end('tube', rim, p.toArray(), at[i ? n - 1 : 1][0].toArray());
+      ends.push(['tube', rim, p.toArray(), at[i ? n - 1 : 1][0].toArray(), first]);
       for (let k = 0; k < seg; k++) {
         const q = [k, k + 1].map(j => {
           const a = (j / seg) * Math.PI * 2,
@@ -336,6 +357,7 @@ export class Kit {
         turn ? this.tri(m, q[1], q[0]) : this.tri(m, q[0], q[1]);
       }
     }
+    for (const e of ends) this.end(...e);
   }
 
   // A beam along `pts` with corners mitred: `w` across, `h` deep (deep points at `to`, the middle of the cabin), its long edges cut.
@@ -376,7 +398,9 @@ export class Kit {
       return q.addScaledVector(R.bend, along * (R.k - 1)).add(R.p).toArray();
     };
     const nm = (R, x, y) => V3(0, 0, 0).addScaledVector(R.x, x).addScaledVector(R.y, y).toArray();
-    const off = [this.rnd(), this.rnd()];
+    const off = [this.rnd(), this.rnd()],
+      from = this.out.count,
+      ends = [];
     let along = 0;
     for (let i = 0; i < (closed ? n : n - 1); i++) {
       const A = rings[i],
@@ -400,11 +424,12 @@ export class Kit {
       for (const [R, sgn] of [[rings[0], -1], [rings[n - 1], 1]]) {
         const t = R.x.clone().cross(R.y).multiplyScalar(-1),
           d = t.multiplyScalar(-sgn);
-        this.end('beam', pr.map(p => pt(R, p)), pt(R, [0, rise]), pt(sgn < 0 ? rings[1] : rings[n - 2], [0, rise]));
+        ends.push(['beam', pr.map(p => pt(R, p)), pt(R, [0, rise]), pt(sgn < 0 ? rings[1] : rings[n - 2], [0, rise]), from]);
         const c0 = this.v(...pt(R, [0, rise]), -d.x, -d.y, -d.z, 0, 0, s),
           q = pr.map(p => this.v(...pt(R, p), -d.x, -d.y, -d.z, p[0] * ACROSS, p[1] * ACROSS, s));
         for (let k = 0; k < 8; k++) sgn < 0 ? this.tri(c0, q[k], q[(k + 1) % 8]) : this.tri(c0, q[(k + 1) % 8], q[k]);
       }
+    for (const e of ends) this.end(...e);
   }
 
   // A flat shape cut from plate: `pts` [x, y] running to the left, `d` thick, its front at z 0 and its rim cut. `holes`:
@@ -550,14 +575,16 @@ export class Kit {
     this.scopes.push({ size, round, pair, m: this.m.clone() });
   }
   // A lit legend: letters on a pane that lights as the lamp `name` does, and is dull while it is out.
-  sign(text, w, h, hex, name, { ink = '#120d08', size = 0, level = 4 } = {}) {
-    const css = '#' + hex.toString(16).padStart(6, '0'),
+  sign(text, w, h, hex, name, { ink = '#a9a598', size = 0, level = 4 } = {}) {
+    // (its pane is dark glass that only shines from behind; the letters are cut in it, and never shine: pale on the dark
+    // pane while it is out, dark on the bright one while it is lit)
+    const css = '#' + [16, 8, 0].map(q => Math.round(((hex >> q) & 255) * 0.47).toString(16).padStart(2, '0')).join(''),
       R = this.sheet.region(w * 100, h * 100, p => {
         p.rect(0, 0, p.w, p.h, { color: css, high: 0, rough: 0.3, lit: 0.9 });
-        if (text) p.text(text, p.w / 2, p.h / 2, Math.min(size || p.h * 0.5, (p.w - 0.25) / (text.length * 1.02)), ink);
+        if (text) p.text(text, p.w / 2, p.h / 2, Math.min(size || p.h * 0.5, (p.w - 0.25) / (text.length * 1.02)), ink, { lit: 0.001 });
       });
     this.box(w + 0.005, h + 0.005, 0.005, DARK, 0.0015, { no: '-z' });
-    this.card(R, w, h, { z: 0.0032, part: LAMP[name], level, tint: [0.22, 0.22, 0.22] });
+    this.card(R, w, h, { z: 0.0032, part: LAMP[name], level });
   }
 
   // A bar of `n` lit pieces, w by h, filled from the bottom as far as the level `name` goes.
@@ -623,7 +650,7 @@ export class Kit {
         y = x.clone().cross(t).normalize();
       rows.push([p, x, y]);
     }
-    for (const i of [0, n]) this.end('strap', [-0.5, -0.2, 0.2, 0.5].map(q => rows[i][0].clone().addScaledVector(rows[i][1], q * w).toArray()), rows[i][0].toArray(), rows[i ? n - 1 : 1][0].toArray());
+    const from = this.out.count;
     let along = 0;
     const o = this.rnd();
     for (let i = 0; i < n; i++) {
@@ -644,6 +671,7 @@ export class Kit {
       }
       along += l;
     }
+    for (const i of [0, n]) this.end('strap', [-0.5, -0.2, 0.2, 0.5].map(q => rows[i][0].clone().addScaledVector(rows[i][1], q * w).toArray()), rows[i][0].toArray(), rows[i ? n - 1 : 1][0].toArray(), from);
   }
 
   // ---- windows

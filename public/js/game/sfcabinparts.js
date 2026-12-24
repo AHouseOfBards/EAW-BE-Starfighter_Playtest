@@ -68,10 +68,13 @@ export function pedals(k, x, y, z, s) {
         k.at(0, -0.078, 0.014, () => k.box(0.105, 0.012, 0.04, s.shaft, 0.004));
         k.both(q => k.at(q * 0.056, 0, 0.006, () => k.box(0.007, 0.15, 0.026, s.shaft, 0.002)));
         k.at(0, 0, -0.03, HALF, 0, 0, () => k.cyl(0.011, 0.011, 0.05, s.shaft, 10));
+        // (its foot, down on the rail)
+        k.at(0, -0.082, -0.004, 0.5, 0, 0, () => k.box(0.026, 0.07, 0.022, s.shaft, 0.003));
       })
     )
   );
-  k.both(e => k.at(e * x, y - 0.1, z + 0.02, () => k.box(0.03, 0.02, 0.3, s.plate, 0.003)));
+  // (the rails stand on the floor)
+  k.both(e => k.at(e * x, y - 0.112, z + 0.02, () => k.box(0.03, 0.044, 0.3, s.plate, 0.003)));
 }
 // A lever in a slotted gate: `mover` names what moves it.
 export function lever(k, at, mover, s, { long = 0.1, knob = null, wide = 0.05, deep = 0.15, legend = null } = {}) {
@@ -201,8 +204,9 @@ export function limb(k, path, rad, m, { seg = 10, steps = 6, flat = 1, rough = 0
     });
   });
   k.one(() => {
+    const from = k.out.count;
     loft(k, rings, m);
-    for (const i of [0, P.length - 1]) k.end('limb', rings[i], P[i][0], P[i ? i - 1 : 1][0]);
+    for (const i of [0, P.length - 1]) k.end('limb', rings[i], P[i][0], P[i ? i - 1 : 1][0], from, close ? (i ? rad[n] : rad[0]) * 0.56 : 0);
   });
 }
 
@@ -417,7 +421,7 @@ function say(s, p, text, x, y, size, ink = s.ink, o = {}) {
 // A panel `w` by `h` metres, facing +z, laid out in rows from the top: `rows` is [[share of the height, cells], ...], each
 // cell [share of the width, kind, ...what it needs]. The kinds are below; each stands for one thing a pilot does.
 // Printing goes on the sheet, and what is raised or moves is set on it.
-export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, body = 0, shape = null, screws = true } = {}) {
+export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, low = pad, body = 0, shape = null, screws = true } = {}) {
   if (body) k.at(0, 0, -body / 2 - 0.002, () => (shape ? shape(body) : k.box(w + 0.016, h + 0.016, body, s.shell, Math.min(0.007, body / 4))));
   const W = w * 100,
     H = h * 100,
@@ -428,7 +432,7 @@ export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, bo
     if (screws) p.corners(Math.min(0.55, W * 0.05), 0.2);
     let top = H - pad;
     rows.forEach((r, j) => {
-      const rh = (r[0] / sum) * (H - pad * 2),
+      const rh = (r[0] / sum) * (H - pad - low),
         cells = r[1],
         all = cells.reduce((a, c) => a + c[0], 0);
       let x = pad;
@@ -436,11 +440,29 @@ export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, bo
       cells.forEach((c, i) => {
         const cw = (c[0] / all) * (W - pad * 2);
         if (i) p.seam([[x, top - 0.25], [x, top - rh + 0.25]], 0.05);
-        KINDS[c[1]](p, s, x + 0.2, top - rh + 0.18, cw - 0.4, rh - 0.36, (px, py, fn) => put.push([px, py, fn]), ...c.slice(2));
+        if (c[1] === 'rows') part(c[2], x, top - rh, cw, rh);
+        else KINDS[c[1]](p, s, x + 0.2, top - rh + 0.18, cw - 0.4, rh - 0.36, (px, py, fn) => put.push([px, py, fn]), ...c.slice(2));
         x += cw;
       });
       top -= rh;
     });
+    // (a cell with rows of its own)
+    function part(list, x0, y0, w0, h0) {
+      const all = list.reduce((a, r) => a + r[0], 0);
+      let y = y0 + h0;
+      list.forEach(([share, cells], j) => {
+        const rh = (share / all) * h0,
+          sum = cells.reduce((a, c) => a + c[0], 0);
+        let x = x0;
+        if (j) p.seam([[x0 + 0.2, y], [x0 + w0 - 0.2, y]], 0.05);
+        for (const c of cells) {
+          const cw = (c[0] / sum) * w0;
+          KINDS[c[1]](p, s, x + 0.2, y - rh + 0.18, cw - 0.4, rh - 0.36, (px, py, fn) => put.push([px, py, fn]), ...c.slice(2));
+          x += cw;
+        }
+        y -= rh;
+      });
+    }
   }, rim, { dots });
   for (const [x, y, fn] of put) k.at((x - W / 2) / 100, (y - H / 2) / 100, 0.004, () => fn(k));
 }
@@ -454,12 +476,12 @@ const KINDS = {
   // lit bars that rise and fall: [level, color, label]
   bars(p, s, x, y, w, h, set, list) {
     const t = 0.55,
-      bw = Math.min(1.1, (w / list.length) * 0.42);
+      bw = Math.min(1.1, (w / list.length) * 0.48);
     list.forEach(([name, color, label], i) => {
       const a = x + ((i + 0.5) * w) / list.length - bw / 2,
         bh = h - t - 0.25;
       gauge(p, a, y + t + 0.12, bw, bh, '', s.ink);
-      say(s, p, label, a + bw / 2, y + t * 0.4, 0.4);
+      say(s, p, label, a + bw / 2, y + t * 0.4, Math.min(0.4, (w / list.length) / (label.length * 0.72)));
       set(a + bw / 2, y + t + 0.12 + bh / 2, k => k.at(0, 0, 0.0004, () => k.bar(bw / 100, bh / 100, s.lit[color] ?? color, name, { n: Math.max(6, Math.round(bh * 1.4)) })));
     });
   },
@@ -671,7 +693,7 @@ export function tub(k, s, { sill, inner = 0.265, cy = -0.325, fy = -0.83, zf = -
   const Z = [zf, ...sill.map(p => p[2]).filter(z => z > zf + 0.02 && z < zb - 0.02), zb];
   k.both(e => {
     const at = z => along(sill, z),
-      low = z => [e * (at(z)[0] + lean), cy + 0.005, z];
+      low = z => [e * (at(z)[0] + lean), cy - 0.004, z];
     for (let i = 0; i < Z.length - 1; i++) {
       const [a, b] = [Z[i], Z[i + 1]].map(at);
       wall(k, [[e * a[0], a[1], Z[i]], [e * b[0], b[1], Z[i + 1]], low(Z[i + 1]), low(Z[i])], skin, [0, -0.2, 0]);
@@ -697,7 +719,7 @@ export function ribs(k, s, { sill, cy = -0.325, lean = 0, zs, w = 0.03, d = 0.01
     if (sides && e !== sides) return;
     for (const z of zs) {
       const a = along(sill, z);
-      k.beam([[e * (a[0] - 0.002), a[1] - 0.03, z], [e * (a[0] + lean - 0.002), cy, z]], w, d, m, { to: [0, -0.2, z], r: 0.004 });
+      k.beam([[e * (a[0] - 0.002), a[1] - 0.004, z], [e * (a[0] + lean - 0.002), cy, z]], w, d, m, { to: [0, -0.2, z], r: 0.004 });
     }
   });
 }
@@ -773,14 +795,26 @@ export function brow(k, s, { half = 0.43, lip = -0.0715, z = -0.505, back = 0.02
   if (far) wall(k, [[-half, lip - 0.006, z - back], [half, lip - 0.006, z - back], [far[0], far[1], far[2]], [-far[0], far[1], far[2]]], deck, [0, 1, 0]);
 }
 // The face of the dash behind three screens, and the row of switches under them.
-export function dashFace(k, s, { w = 0.27, y = -0.09, z = -0.565, low = -0.3, row = null, rowW = 0.5, rowY = -0.2505 } = {}) {
+export function dashFace(k, s, { w = 0.27, y = -0.09, z = -0.565, low = -0.3, row = null, rowW = 0.5, rowY = -0.2555 } = {}) {
   wall(k, [[-w, y, z], [w, y, z], [w, low, z + 0.02], [-w, low, z + 0.02]], s.dark);
-  if (row) k.at(0, rowY, -0.525, -0.42, 0, 0, () => board(k, s, rowW, 0.046, [[1, row]], { pad: 0.2, dots: 32 }));
-  wall(k, [[-w - 0.005, rowY - 0.02, -0.515], [w + 0.005, rowY - 0.02, -0.515], [w + 0.005, low - 0.03, -0.56], [-w - 0.005, low - 0.03, -0.56]], s.tub);
+  // (the row under them stands forward, as low as the view from the seat ends: he looks down to it)
+  if (row) k.at(0, rowY, -0.499, -0.42, 0, 0, () => board(k, s, rowW, 0.046, [[1, row]], { pad: 0.2, dots: 32, body: 0.02 }));
+  const W = w + 0.005,
+    A = [W, rowY - 0.02, -0.502],
+    B = [W, low - 0.03, -0.56],
+    back = ([x, , r], y) => [x, y, Math.min(r, z) - 0.02],
+    m = ([x, ...r]) => [-x, ...r];
+  // (a shelf with a front, two ends and an underside)
+  wall(k, [m(A), A, B, m(B)], s.tub);
+  wall(k, [m(A), A, back(A, A[1]), m(back(A, A[1]))], s.tub, [0, 9, 0]);
+  wall(k, [m(B), B, back(B, B[1]), m(back(B, B[1]))], s.dark, [0, -9, 0]);
+  k.both(e => wall(k, [A, B, back(B, B[1]), back(A, A[1])].map(p => (e > 0 ? p : m(p))), s.tub, [e * 9, -0.3, -0.5]));
 }
 // The targeting computer's housing, square or round, facing the pilot from `x`; `arm`: the points of what holds it.
 export function sight(k, s, { x = -0.286, y = -0.03, z = -0.5, round = false, m = s.shell, trim = s.dark, grips = false, arm = null, armR = 0.0085 } = {}) {
   const e = Math.sign(x);
+  // (what holds it starts in the socket at its back)
+  if (arm) arm = [[x + e * Math.sin(0.48) * 0.07, y - 0.004, z - Math.cos(0.48) * 0.07], ...arm.slice(1)];
   k.at(x, y, z, -0.06, -e * 0.48, 0, () => {
     if (round) {
       k.scopeScreen(0.098, true);
@@ -797,7 +831,7 @@ export function sight(k, s, { x = -0.286, y = -0.03, z = -0.5, round = false, m 
       k.at(0, 0.059, 0.008, () => k.box(0.118, 0.005, 0.042, trim, 0.0018));
       k.both(q => k.both(j => k.at(q * 0.0528, j * 0.0528, 0.0132, () => k.bolt(0.0026, s.steel))));
     }
-    if (grips) k.both(q => k.at(q * 0.064, 0, -0.012, 0, q * HALF, HALF, () => k.grab(0.07, 0.014, 0.0045, s.steel, s.gun)));
+    if (grips) k.both(q => k.at(q * 0.0575, 0, -0.012, 0, q * HALF, HALF, () => k.grab(0.07, 0.014, 0.0045, s.steel, s.gun)));
     k.at(0, 0, -0.07, HALF, 0, 0, () => k.cyl(0.02, 0.016, 0.03, s.gun, 14));
   });
   if (arm) {
@@ -807,9 +841,14 @@ export function sight(k, s, { x = -0.286, y = -0.03, z = -0.5, round = false, m 
     k.at(...p, () => k.box(0.034, 0.032, 0.05, s.gun, 0.005));
   }
 }
+const EJECT = paint(0x2a2b2d, 0.55);
 // Handles that fire the seat, striped, by the thighs.
 export function eject(k, x = 0.115, y = -0.585, z = -0.125, m = paint(0xc79a1e, 0.5)) {
-  k.both(e => k.at(e * x, y, z, () => k.tube([[-0.028, 0, 0], [-0.03, 0.045, -0.012], [0, 0.062, -0.018], [0.03, 0.045, -0.012], [0.028, 0, 0]], 0.0065, m)));
+  k.both(e => k.at(e * x, y, z, () => {
+    k.tube([[-0.028, 0, 0], [-0.03, 0.045, -0.012], [0, 0.062, -0.018], [0.03, 0.045, -0.012], [0.028, 0, 0]], 0.0065, m);
+    // (their box, on the front of the seat's frame)
+    k.at(0, -0.043, 0.004, () => k.box(0.078, 0.094, 0.024, EJECT, 0.003));
+  }));
 }
 // The plate the three screens are set in, `outline` round them ([x, y]; no closer than 9 mm to a screen), a bolt on each
 // long side.
@@ -817,7 +856,7 @@ export function casting(k, s, outline, { m = s.shell, z = -0.52, deep = 0.05, ho
   const hole = (x0, x1) => [[x0, -0.2225], [x1, -0.2225], [x1, -0.0965], [x0, -0.0965]];
   k.at(0, 0, z, () => {
     // (the bars between the screens are a centimetre wide: with their edges rounded any more, two holes would meet)
-    k.prism(outline, deep, m, Math.min(r, 0.004), { holes: holes ? [hole(-0.2415, -0.0915), hole(-0.0815, 0.0815), hole(0.0915, 0.2415)] : [] });
+    k.prism(outline, deep, m, Math.min(r, 0.004), { holes: holes ? [hole(-0.2425, -0.0885), hole(-0.0795, 0.0795), hole(0.0885, 0.2425)] : [] });
     outline.forEach(([x, y], i) => {
       const [a, b] = outline[(i + 1) % outline.length];
       if (Math.hypot(a - x, b - y) > 0.06) k.at((x + a) / 2 * 0.965, (y + b) / 2 + (y + b > -0.3 ? -0.009 : 0.011), 0.0005, () => k.bolt(0.0042, s.steel));
@@ -828,11 +867,13 @@ export function casting(k, s, outline, { m = s.shell, z = -0.52, deep = 0.05, ho
 // every seat: a lock, a missile coming, guns too hot. `list` as a board's signs; `split`: half of them to each side; `step`
 // from one to the next.
 export const WARNINGS = [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat']];
-export function caution(k, s, list = WARNINGS, { x = 0, y = -0.0825, z = -0.486, w = 0.044, h = 0.0125, split = 0, step = w + 0.003, m = s.dark } = {}) {
+export function caution(k, s, list = WARNINGS, { x = 0, y = -0.0825, z = -0.486, w = 0.044, h = 0.0115, split = 0, step = w + 0.003, m = s.dark } = {}) {
   const n = list.length,
+    // (its place is the front of the hood: clear of the screens under it, whose tops he sees 10.6 degrees down)
+    low = 0.1885 * (-z - 0.0065) - h / 2 - 0.0024,
     at = i => (split ? (i < n / 2 ? -split - (n / 2 - i - 0.5) * step : split + (i - n / 2 + 0.5) * step) : x + (i - (n - 1) / 2) * step);
-  list.forEach(([label, color, name], i) => k.at(at(i), y, z, -0.1, 0, 0, () => {
-    k.box(w + 0.004, h + 0.004, 0.012, m, 0.002);
+  list.forEach(([label, color, name], i) => k.at(at(i), Math.max(y, -low), z, -0.1, 0, 0, () => {
+    k.at(0, 0, -0.012, () => k.box(w + 0.004, h + 0.004, 0.036, m, 0.002));
     k.at(0, 0, 0.0065, () => k.sign(s.glyphs ? '' : label, w, h, (s.lit || LIT)[color] ?? color, name, { size: 0.68 }));
   }));
 }
@@ -874,13 +915,44 @@ export function slab(k, plan, y, thick, m) {
 
 // ---------------------------------------------------------------- a canopy, and a cabin for one
 
+// The cast corner that bars end in at `p`: a block `r` across, square to the one that goes to `along` and to `to`.
+export function corner(k, p, along, to, r, m) {
+  const unit = v => v.map(x => x / (Math.hypot(...v) || 1)),
+    cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+    z = unit(to.map((v, i) => v - p[i])),
+    y = unit(cross(z, unit(along.map((v, i) => v - p[i])))),
+    x = cross(y, z),
+    at = (a, b) => p.map((v, i) => v + (x[i] * a + y[i] * b) * r);
+  k.on([at(-0.5, -0.5), at(0.5, -0.5), at(0.5, 0.5), at(-0.5, 0.5)], () => k.box(r, r, r, m, r * 0.2));
+}
+
 // A canopy from its corners: `at` { name: [x, y, z] } for the right side. A bar, a pane or a skin is a list of names; '-a'
 // is the left side's `a`. One named without the left side is made on both; one with a '-' in it, or on the middle line, once.
 //   bars: [names, wide, deep, { bolts, gasket, m, r }]   panes: names in order round it   skins: [names, material]
 export function cage(k, s, at, { bars = [], panes = [], skins = [], to = [0, 0.05, -0.1], w = 0.032, h = 0.044, bolts = 0.075 }) {
   const P = (n, e) => (n[0] === '-' ? [-at[n.slice(1)][0], ...at[n.slice(1)].slice(1)] : [at[n][0] * e, at[n][1], at[n][2]]),
     sides = names => (names.some(n => n[0] === '-') || names.every(n => !at[n][0]) ? [1] : [1, -1]);
-  for (const [names, W = w, H = h, o = {}] of bars) for (const e of sides(names)) framed(k, s, names.map(n => P(n, e)), { w: W, h: H, to, bolts, ...o });
+  // A bar that others end on is a little deeper than they are, so that they are let into it. Where bars only end, and none
+  // goes through, a cast corner holds them.
+  const run = bars.flatMap(([names, W = w, H = h, o = {}]) => sides(names).map(e => ({ pts: names.map(n => P(n, e)), W, H, o }))),
+    same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 1e-6,
+    corners = [];
+  for (const b of run) {
+    if (b.o.closed) continue;
+    for (const p of [b.pts[0], b.pts[b.pts.length - 1]]) {
+      const by = run.filter(q => q !== b && q.pts.some((v, i) => same(v, p) && (q.o.closed || (i && i < q.pts.length - 1))));
+      for (const q of by) q.deep = Math.max(q.deep || 0, b.H + 0.01), (q.wide = Math.max(q.wide || 0, b.W * 1.1));
+      if (!by.length && !corners.some(c => same(c.p, p))) corners.push({ p, all: run.filter(q => q.pts.some(v => same(v, p))) });
+    }
+  }
+  for (const { pts, W, H, o, deep = 0, wide = 0 } of run) framed(k, s, pts, { w: Math.max(W, wide), h: Math.max(H, deep), to, bolts, ...o });
+  for (const { p, all } of corners) {
+    const q = all.reduce((a, b) => (b.W * b.H > a.W * a.H ? b : a)),
+      r = Math.max(...all.map(b => Math.hypot(Math.max(b.W, b.wide || 0), Math.max(b.H, b.deep || 0)))) + 0.002,
+      i = q.pts.findIndex(v => same(v, p)),
+      o = q.pts[i ? i - 1 : i + 1];
+    corner(k, p, o, to, r, q.o.m || s.frame);
+  }
   for (const names of panes) for (const e of sides(names)) {
     const q = names.map(n => P(n, e));
     pane(k, ...(q.length === 3 ? [...q, q[2]] : q));
@@ -897,12 +969,14 @@ export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.r
     a = along(sill, z)[0] - 0.012,
     lip = z + 0.025;
   // (a second skin under it: no slit along its edges is open to the outside)
-  wall(k, [[-a - 0.03, y - 0.06, z - 0.01], [a + 0.03, y - 0.06, z - 0.01], [f[0], f[1] - dip - 0.006, f[2]], [-f[0], f[1] - dip - 0.006, f[2]]], s.dark, [0, 1, 0]);
+  wall(k, [[-a - 0.03, y - 0.06, z - 0.05], [a + 0.03, y - 0.06, z - 0.05], [f[0], f[1] - dip - 0.006, f[2]], [-f[0], f[1] - dip - 0.006, f[2]]], s.dark, [0, 1, 0]);
   wall(k, [[-f[0], f[1] - dip - 0.01, f[2]], [f[0], f[1] - dip - 0.01, f[2]], [f[0], f[1] + 0.002, f[2]], [-f[0], f[1] + 0.002, f[2]]], s.dark, [0, 0, 0]);
   if (line) {
     const [ex, ey] = line[line.length - 1],
       half = [...line.slice(line[0][0] ? 0 : 1).map(([u, v]) => [-u, v]).reverse(), ...line];
-    k.beam(half.map(([u, v]) => [u, v, lip - bulge * (1 - Math.abs(u) / ex)]), thick, tall, roll, { to: [0, 2, lip], r });
+    // (its two ends turn down, behind the plate the screens are in)
+    const tuck = e => [[e * (ex + 0.008), ey - 0.006, lip - 0.016], [e * (ex + 0.008), ey - 0.03, lip - 0.04]];
+    k.beam([...tuck(-1).reverse(), ...half.map(([u, v]) => [u, v, lip - bulge * (1 - Math.abs(u) / ex)]), ...tuck(1)], thick, tall, roll, { to: [0, 2, lip], r });
     const far = ([u]) => [(u / ex) * f[0], f[1] - dip, f[2]];
     for (let i = 0; i < half.length - 1; i++) wall(k, [[half[i][0], half[i][1], z], [half[i + 1][0], half[i + 1][1], z], far(half[i + 1]), far(half[i])], m, [0, 1, 0]);
     k.both(e => {
@@ -933,7 +1007,51 @@ export function cheek(k, s, x, y, z, w, h, rows, { turn = 0.62, tip = -0.12, bod
   const e = Math.sign(x),
     line = cut && (e > 0 ? cut : cut.map(([u, v]) => [-u, v]).reverse()),
     shape = line && (d => k.at(0, 0, d / 2, () => k.prism(line, d, m, 0.004)));
-  k.at(x, y, z, tip, -e * turn, 0, () => board(k, s, w, h, rows, { dots, body, shape }));
+  k.at(x, y, z, tip, -e * turn, 0, () => {
+    const { low, side, top } = inView(k.m.elements, w, h);
+    board(k, s, w, h, e < 0 ? clear(rows, w, h, low, side, top) : rows, { dots, body, shape, low });
+  });
+}
+// Of a panel `w` by `h` that he sees from the seat (metres, its middle placed by the matrix `e`): how much of its foot is
+// under the view's lower edge, and what the minimap leaves of it on a screen of 16:9: right of `side`, and above `top`. In
+// centimetres, from its lower left.
+const VIEW = Math.tan((24.5 * Math.PI) / 180), // (half the view's height: PIT_FOV, sfcockpitview.js)
+  MINIMAP = 0.215; // (its size, a share of the view's height: #minimap, sfhud.js)
+function inView(e, w, h) {
+  const at = (u, v) => {
+      const [x, y, z] = [0, 1, 2].map(i => e[i] * (u - w / 2) + e[i + 4] * (v - h / 2) + e[i + 12]);
+      return [x / -z, y / -z];
+    },
+    M = MINIMAP * 2 * VIEW,
+    first = (n, ok) => {
+      let q = 0;
+      while (q < n && !ok(q)) q += 0.001;
+      return q;
+    };
+  const low = first(h, v => at(0, v)[1] > -VIEW + 0.007 && at(w, v)[1] > -VIEW + 0.007),
+    side = first(w, u => at(u, low)[0] > -VIEW * (16 / 9) + M + 0.004),
+    top = first(h, v => at(side, v)[1] > -VIEW + M + 0.004 && at(0, v)[1] > -VIEW + M + 0.004);
+  return { low: Math.max(0.35, low * 100), side: side * 100, top: top * 100 };
+}
+// A panel's rows laid out again so that nothing he must read lies under the minimap: his lights along the top, the bars down
+// the side by the screens, and in the corner under it what he only sets.
+function clear(rows, w, h, low, side, top) {
+  const cells = rows.flatMap(([share, l]) => l.map(c => ({ share, c }))),
+    of = (...kinds) => cells.filter(({ c }) => kinds.includes(c[1])).map(({ c }) => c),
+    signs = of('signs', 'studs'),
+    bars = of('bars'),
+    arms = of('arms'),
+    rest = cells.filter(({ c }) => !['signs', 'studs', 'bars', 'arms', 'blank'].includes(c[1]));
+  if (!signs.length && !bars.length && !arms.length) return rows;
+  const W = w * 100,
+    H = h * 100,
+    corner = [1, 'rows', rest.length ? rest.map(({ share, c }) => [share, [c]]) : [[1, [[1, 'vent', '']]]]],
+    column = [...bars.map(c => [bars.length > 1 ? c[2].length : 2, [c]]), ...arms.map(c => [2, [[1, 'arms', c[2], { ...c[3], cols: 2 }]]])],
+    lights = signs.flatMap(c => c[2]),
+    one = [];
+  if (lights.length) one.push([H - top, [[1, signs[0][1], lights, lights.length > 4 ? Math.ceil(lights.length / 2) : lights.length]]]);
+  one.push([(lights.length ? top : H) - low, column.length ? [[Math.max(side, 1), ...corner.slice(1)], [W - side, 'rows', column]] : [corner]]);
+  return one;
 }
 // A hose from a socket up the wall to a mask on its hook.
 export function mask(k, s, from, x, z, { m = s.rubber } = {}) {
@@ -950,7 +1068,7 @@ export function mask(k, s, from, x, z, { m = s.rubber } = {}) {
 export function latch(k, s, x, y, z, { m = s.trim } = {}) {
   const e = Math.sign(x);
   k.at(x, y, z, () => {
-    k.box(0.02, 0.05, 0.11, s.gun, 0.004);
+    k.at(e * 0.012, 0, 0, () => k.box(0.044, 0.05, 0.11, s.gun, 0.004));
     k.both(q => k.at(-e * 0.0105, -0.014, q * 0.043, 0, -e * HALF, 0, () => k.bolt(0.0045, s.steel)));
     k.at(-e * 0.014, 0.012, -0.028, 0, 0, HALF, () => k.cyl(0.013, 0.013, 0.016, s.steel, 14));
     k.beam([[-e * 0.02, 0.012, -0.028], [-e * 0.024, 0.006, 0.02], [-e * 0.036, -0.004, 0.052]], 0.013, 0.009, m, { to: [-e * 9, 0, 0], r: 0.003 });
