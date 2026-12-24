@@ -230,4 +230,18 @@ assert.notEqual(C.contentHash('1', '2x'), C.contentHash('12', 'x'), 'the pair is
   assert.equal((await host.list())[0].content, null, 'a listing without content is accepted as unknown');
 }
 
+{
+  // types a Starfighter battle made earlier on the same page are no part of the data games are compared by
+  const { db, ObjType } = await import('../public/js/gamedata.js');
+  const { dataFingerprint } = await import('../public/js/game/multiplayer.js');
+  const base = new ObjType('SpaceUnit', 'Test_Base');
+  base.props.set('scale_factor', ['1']);
+  db.addType(base);
+  const before = dataFingerprint();
+  db.derive('Test_Made_In_Battle', base, { Scale_Factor: 2 });
+  assert.equal(dataFingerprint(), before, 'a type made in a battle leaves the data the same');
+  base.props.set('scale_factor', ['3']);
+  assert.notEqual(dataFingerprint(), before, 'and a changed one does not');
+}
+
 console.log('lobby mod hash ok');
