@@ -4,6 +4,7 @@
 import { bubble, HALF, latch, limb, nose, pod, skin, slab } from './sfcabinparts.js';
 import { republic, separatist } from './sfcabinsclone.js';
 import { chiss, corporate, hutt, veteran } from './sfcabinsrim.js';
+import { paint } from './sfcockpitkit.js';
 
 const m = (e, p) => [e * p[0], p[1], p[2]];
 
@@ -53,6 +54,34 @@ export const ntb = k =>
           k.at(0, 0, -1.2, () => k.box(1.2, 0.1, 0.08, s.gun, 0.02));
         });
         slab(k, [[e * 2.6, 0.2], [e * 8, 1.2], [e * 8, 2.4], [e * 2.6, 3]], -0.42, 0.14, s.hull);
+      });
+    }
+  });
+
+// ---------------------------------------------------------------- MorningStar
+
+// A cowl like a diver's helmet: one great window wrapped round its front with nothing across it, and a thick hull after that.
+export const morningStar = k =>
+  veteran(k, {
+    frame(k, s) {
+      const yellow = paint(0x8a7c30, 0.55);
+      const sill = bubble(k, [{ x: 0.5, y: -0.15, z: -0.9, top: 0.42, lean: 0.42, p: 3.2 }, { x: 0.65, y: -0.08, z: -0.2, top: 0.56, lean: 0.06, p: 3.2 }, { x: 0.64, y: -0.04, z: 0.49, top: 0.54, p: 3.2 }], s.frame, { foot: { y: -0.17, z: -1.16 }, r: 0.02, sill: 0.03, arches: [[1, 0.042, yellow, 1.7]], solid: 1, skin: s.shell });
+      // bolts all round the arch: the glass is changed from outside, by two people and a hoist
+      for (let i = 1; i < 14; i++) {
+        const a = (i / 14) * Math.PI,
+          at = [0.59 * Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.625, -0.06 + 0.555 * Math.sin(a) ** 0.625, -0.158 + 0.06 * Math.sin(a)];
+        k.at(...at, HALF, 0, 0, () => k.cyl(0.0075, 0.0075, 0.008, s.steel, 6));
+      }
+      return sill;
+    },
+    outside(k, s) {
+      const green = paint(0x5f7f3c, 0.55),
+        yellow = paint(0xa8983a, 0.5);
+      nose(k, [[-2.9, 0.06, -0.95, -1.1, 0.03], [-2.3, 0.4, -0.55, -1.3, 0.28], [-1.12, 0.8, -0.2, -1.6, 0.5]], green, i => (i ? green : s.gun));
+      k.both(e => {
+        skin(k, [[0.52, -0.2, -1.1], [0.68, -0.13, -0.2], [0.68, -0.1, 1.4]].map(p => m(e, p)), [[1.0, -0.8, -1.1], [1.4, -0.8, -0.2], [1.5, -0.8, 1.6]].map(p => m(e, p)), green, [0, -3, 0], { cell: 0.24 });
+        // the engines, two above the shoulders and two below, a spike in the mouth of each
+        for (const [x, y] of [[1.9, 0.62], [1.6, -1.35]]) pod(k, e * x, y, -0.9, [[0.02, -0.7], [0.3, 0], [0.46, 0.02], [0.62, 0.06], [0.72, 0.9], [0.72, 3.6]], yellow, 26);
       });
     }
   });

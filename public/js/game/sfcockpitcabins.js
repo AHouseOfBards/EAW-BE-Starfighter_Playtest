@@ -7,7 +7,7 @@
 import { droid, republic, royal, separatist } from './sfcabinsclone.js';
 import { banshee, broadsword, heavy, longsword, sabre, seraph } from './sfcabinshalo.js';
 import { tieAdvanced, tieBomber, tieDefender, tieFighter, tieInterceptor, tiePhantom } from './sfcabinsimperial.js';
-import { ntb, torrent,  } from './sfcabinsown.js';
+import { morningStar, ntb, torrent,  } from './sfcabinsown.js';
 import { awing, bwing, falcon, vwing, xwing, ywing, z95 } from './sfcabinsrebel.js';
 import { chiss, corporate, gunboat, hutt, veteran } from './sfcabinsrim.js';
 import { houndstooth, ig2000, pirate, skipray, slave1, starviper } from './sfcabinsunderworld.js';
@@ -476,7 +476,8 @@ const clans = {
 };
 Object.assign(CABINS, {
   torrent: like('gen_republic', torrent, { seed: 419 }),
-  ntb: like('gen_republic', ntb, { seed: 630 })
+  ntb: like('gen_republic', ntb, { seed: 630 }),
+  morning_star: like('gen_veteran', morningStar, { seed: 77 })
 });
 // Craft of mods that are not in the base game's list of cockpits: their mod names the cockpit (sfcockpitvariants.js).
 const grown = (seed, build, metal, dim, far, line) => ({
@@ -496,7 +497,8 @@ Object.assign(CABINS, {
 });
 const OWN = [
   [/^(TORRENT|V-19)$/i, 'gen_republic', 'torrent'],
-  [/^NTB_630$/i, 'gen_republic', 'ntb']
+  [/^NTB_630$/i, 'gen_republic', 'ntb'],
+  [/^MORNINGSTAR_/i, 'gen_veteran', 'morning_star']
 ];
 export function cabinFor(shipType, id) {
   const s = String(shipType || '');
