@@ -177,7 +177,7 @@ function living(k, o) {
   const on = hollow(k, o.rows, stone, rib, { lump: o.lump, size: o.size, eyes: o.eyes });
   // ribs, grown and not cut: from the floor up the wall and over, no two the same thickness
   const last = o.rows.length - 1,
-    arch = (t, r, rough) => limb(k, Array.from({ length: 13 }, (_, i) => on(stem(t, i), -0.75 + (i / 12) * (Math.PI + 1.5), 0.025)), Array.from({ length: 13 }, (_, i) => r * (0.8 + 0.45 * Math.abs(lumps([i * 1.3, t * 7, 4])))), rib, { seg: 11, steps: 4, flat: 1, rough });
+    arch = (t, r, rough) => limb(k, Array.from({ length: 13 }, (_, i) => on(stem(t, i), -0.75 + (i / 12) * (Math.PI + 1.5), i % 12 ? 0.025 : -0.03)), Array.from({ length: 13 }, (_, i) => (i % 12 ? r : r * 0.3) * (0.8 + 0.45 * Math.abs(lumps([i * 1.3, t * 7, 4])))), rib, { seg: 11, steps: 4, flat: 1, rough });
   for (const [t, r] of o.ribs) arch(t, r, o.rough);
   limb(k, Array.from({ length: 9 }, (_, i) => on((i / 8) * last * 0.96 + 0.02, HALF, 0.03)), Array.from({ length: 9 }, (_, i) => o.spine * (i % 2 ? 1.2 : 0.8)), rib, { seg: 11, steps: 4, rough: o.rough });
   o.wall(k, { on, s, rib, flesh, cord, vein, last, ribs: o.ribs });
