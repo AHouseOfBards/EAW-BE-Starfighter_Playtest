@@ -17,6 +17,7 @@ import { BOLTS_BYTES, FarBolts } from './sffarbolts.js';
 import { preparedType } from './sfcraftstock.js';
 import { poleFlipped } from './unitposes.js';
 import { hearTally } from './sflogbook.js';
+import { openSystems } from './sfsystems.js';
 import { ANG, BUTTON_SLOTS, HOST_QUIET, HYP, INPUT_EVERY, MATE_FAR, MATE_NEAR, REC, RELAY_INPUT_SLOWER, SNAP, SPREAD_OF, decodeRef, fromB64, lerpA, r1, r3, unpackSnap } from './sfnetwire.js';
 
 // How much of the change in the squadmates' shift (pose) is taken each step.
@@ -691,6 +692,7 @@ export const clientMethods = {
       const u = this.byId.get(id);
       if (!u) continue;
       for (const k of Object.keys(f)) u[k] = decodeRef(f[k], F);
+      if (f.sfSystems) openSystems(u, u.sfSystems || []);
     }
   },
 

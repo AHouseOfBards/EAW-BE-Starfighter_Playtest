@@ -41,6 +41,7 @@ import {
   SF_FACTIONS
 } from './sfstats.js';
 import { countPilots } from './sftally.js';
+import { systemLost } from './sfsystems.js';
 
 export * from './sfstats.js';
 
@@ -737,6 +738,7 @@ export class StarfighterMode {
   }
 
   onHardpointDestroyed(hp, attacker) {
+    systemLost(hp);
     if (!this.started || this.world.winner || !hp?.unit || !attacker) return;
     const victimTeam = hp.unit.player?.team;
     const atkPlayer = attacker.player || (attacker.team ? attacker : null);
