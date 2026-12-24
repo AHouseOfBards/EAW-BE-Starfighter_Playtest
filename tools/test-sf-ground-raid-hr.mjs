@@ -95,7 +95,7 @@ for (const file of MAPS)
     const parts = new Set(land.base.map(b => b.x + ' ' + b.y));
     for (const t of land.things.list) {
       if (!t.shape || !footOf(t.shape).at.length) continue;
-      const { gap } = fitOf(land, t.shape, t.m);
+      const { gap } = fitOf(land, t.shape, t.m, land.water !== null && t.wide < 150 ? land.water - 2 : -Infinity);
       // (as its model has it on a floor: a Pelican's nose is over its gear)
       const own = parts.has(t.x + ' ' + t.y) ? footOf(t.shape).at.reduce((m, z, i) => (i % 3 === 2 ? Math.max(m, z * t.scale) : m), 0) : 0;
       assert.ok(gap < (own ? own + 1 : 1), `${where}: ${t.type.name} hangs ${gap.toFixed(1)} over the ground at ${t.x | 0}, ${t.y | 0}`);

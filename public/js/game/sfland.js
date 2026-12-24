@@ -671,7 +671,7 @@ const AIR = {
   // (its own weather is rain without end)
   '_MP_LAND_AIRBASE.TED': { sky: 'Day_Storm_Sky', sun: [205, 38], light: [0.42, 0.43, 0.42], fill: [0.17, 0.2, 0.22], ambient: [0.13, 0.15, 0.17], haze: [0.6, 0.66, 0.7] },
   'MP_LAND_TSAVO_HIGHWAY.TED': { sky: 'Day_Blue_Sky', sun: [40, 36], light: [0.72, 0.62, 0.47], fill: [0.16, 0.19, 0.23], ambient: [0.1, 0.1, 0.12], haze: [0.78, 0.8, 0.8], ground: { height: 3.4, rolls: { high: 210, but: /asphalt/i } } },
-  'GC_FAR_ISLE_LAND.TED': { sky: 'Day_Clear_Sky', sun: [130, 44], light: [0.72, 0.68, 0.57], fill: [0.15, 0.2, 0.24], ambient: [0.1, 0.11, 0.13], haze: [0.72, 0.83, 0.9] }
+  'GC_FAR_ISLE_LAND.TED': { sky: 'Day_Blue_Sky', sun: [130, 44], light: [0.72, 0.68, 0.57], fill: [0.15, 0.2, 0.24], ambient: [0.1, 0.11, 0.13], haze: [0.72, 0.83, 0.9] }
 };
 // (and some of their ground is painted black, or has no picture at all, or a black shade laid over it)
 function lit(terrain) {
@@ -691,8 +691,8 @@ function airOf(env, { sky, sun, light, fill, ambient, haze }) {
   return {
     ...env,
     landSkies: [type],
-    // (its picture of the sun is ahead of it, level)
-    skyAngles: { ...env.skyAngles, [type.name.toUpperCase()]: [sun[1], sun[0] - 90] },
+    // (its picture of the sun is ahead of it; it stands upright, or what is under its horizon would show as pillars in the sky)
+    skyAngles: { ...env.skyAngles, [type.name.toUpperCase()]: [0, sun[0] - 90] },
     lights: env.lights.map((l, k) => ({ ...l, color: k ? fill : light, intensity: k ? 0.5 : 0.7, dir: k ? way(a + (k === 1 ? 2 : 4), -0.2) : way(a, b) })),
     ambient,
     fog: { ...env.fog, on: true, color: haze }
