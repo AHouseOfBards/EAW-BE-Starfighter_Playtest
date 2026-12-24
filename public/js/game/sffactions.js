@@ -1144,7 +1144,7 @@ export const SF_FACTIONS = {
           // (the droids hit a little harder than the usual 3.9 and 3.75: this Republic's V-19 and Z-95 are drawn smaller than
           // Fall of the Republic's, so fewer shots land on them. No shields to grow back, so the hull such craft have in
           // other mods too, over the usual 72 and 54.)
-          Vulture_Droid_Squadron: { arch: 'light', tweak: { sfHull: 80, laserDmg: 4.35 } },
+          Vulture_Droid_Squadron: { arch: 'light', tweak: { sfHull: 80, laserDmg: 4.35, foils: false } },
           // (its one gun fires two bolts at a time, as every other craft's linked guns do: sfguns.js)
           Umbaran_Fighter_Squadron: { arch: 'multirole', missiles: 6, tweak: { twinGun: /^MUZZLEB_/ } },
           Tri_Droid_Squadron: { arch: 'interceptor', tweak: { sfHull: 62, laserDmg: 4.2 } },

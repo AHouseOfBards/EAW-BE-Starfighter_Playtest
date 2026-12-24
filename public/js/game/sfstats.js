@@ -105,10 +105,16 @@ const REF_PACE = 144 * 1.25,
   REF_EFF = 5.6,
   HERO_WINGMAN_SHARE = 0.35,
   EAWR_GUN_RANGE_MIN = 1000;
+const isFoilLock = st => st.def.kind === 'SPOILER_LOCK';
 export function normalizeFighterStats(u, lead = null) {
   if (!u?.isFighter) return;
   boundHeroAbilities(u);
   const own = starfighterProfileForType(u.type);
+  // (`foils: false` in a craft's row: its game gives it the S-foil ability, but it has no S-foils to close)
+  if (own?.foils === false && u.abilities?.some(isFoilLock)) {
+    u.abilities = u.abilities.filter(st => !isFoilLock(st));
+    u.tickedAbilities = u.passives?.length ? u.abilities.concat(u.passives) : u.abilities;
+  }
   const p = lead ? starfighterProfileForType(lead.type) : own;
   if (!(p?.sfHull > 0)) return;
   const k = lead && lead !== u ? HERO_WINGMAN_SHARE : 1;
