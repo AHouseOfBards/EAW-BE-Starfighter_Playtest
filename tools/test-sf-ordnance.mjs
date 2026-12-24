@@ -38,11 +38,26 @@ const { seedSim } = await import('../public/js/game/simrandom.js');
 const { StarfighterMode } = await import('../public/js/game/sfmode.js');
 const F = await import('../public/js/game/sffactions.js');
 const O = await import('../public/js/game/sfordnance.js');
+const { starfighterProfileForType } = await import('../public/js/game/sfdefs.js');
+const { altFireOf } = await import('../public/js/game/sfaltfire.js');
 
 const DT = 1 / 30,
   RAD = Math.PI / 180;
 const factions = { base: ['Rebel', 'Empire'] }[GAME] || Object.keys(F.SF_SOURCES[GAME].factions).slice(0, 2);
 const fleets = factions.map(F.fleetForFaction);
+// 0. What the Hangar says a craft carries is what it counts beside it: missiles, torpedoes, how many, or an alternate shot.
+for (const f of GAME === 'base' ? ['Rebel', 'Empire', 'Underworld'] : Object.keys(F.SF_SOURCES[GAME].factions))
+  for (const r of F.fleetForFaction(f).roster) {
+    const t = db.type(r.key),
+      m = db.type(t.list('Squadron_Units')[0]) || t,
+      prof = starfighterProfileForType(m),
+      alt = altFireOf(m),
+      kind = alt ? null : prof.ordnanceKind === 'missile' ? 'missile' : 'torpedo',
+      said = r.desc.match(/(\d+) [a-z ]*?(?:missile|torpedo)/i);
+    for (const k of ['missile', 'torpedo']) assert(k === kind || !new RegExp(k, 'i').test(r.desc), `${GAME} ${f} ${r.key} carries ${alt ? `none (${alt} shot)` : `${prof.torpMax} (${kind})`}: "${r.desc}"`);
+    assert(alt !== 'linked' || !/ion (?:shot|cannon)/i.test(r.desc), `${GAME} ${f} ${r.key} has no ion shot: "${r.desc}"`);
+    assert(!said || +said[1] === (prof.torpMax || 6), `${GAME} ${f} ${r.key} carries ${prof.torpMax}: "${r.desc}"`);
+  }
 const rock = db.type('Asteroid Huge') ? 'Asteroid Huge' : [...db.types.values()].find(t => /ASTEROID.*HUGE/i.test(t.name) && t.behaviors().has('SPACE_OBSTACLE') && !t.bool('Is_Asteroid_Field'))?.name;
 assert(rock, 'a rock to hide behind');
 const corvettes = [...new Set(fleets.flatMap(f => f.ships.corvette.map(e => (Array.isArray(e) ? e[0] : e))))];

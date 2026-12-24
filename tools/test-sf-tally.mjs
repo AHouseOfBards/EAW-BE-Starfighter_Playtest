@@ -425,7 +425,7 @@ function joined(how) {
   assert.ok(host.kills > 0 && host.shots > 50, `the host counts for them (${host.kills} kills, ${host.shots} shots)`);
   assert.equal(tallyOf(C.starfighterMode, page.human), null, 'their page counts nothing itself');
   assert.equal(tallyOf(hm, H.players[0]), null, 'and the host who never flew has none');
-  return { ...how({ H, hm, C, link, hostNet, net, page, step, seat }), host, page };
+  return { host, page, ...how({ H, hm, C, link, hostNet, net, page, step, seat }) };
 }
 const only = () => sumStats(readStats());
 {
@@ -437,7 +437,8 @@ const only = () => sumStats(readStats());
     hm.declareVictory(hm.teamState.get(seat.team.id));
     for (let k = 0; k < 15; k++) step();
     assert.equal(page.world.winner?.id, seat.team.id);
-    return {};
+    // (shots in the air when it was won have landed since)
+    return { host: totals(tallyIn(tallyOf(hm, seat))) };
   });
   const F = battleFlown(page),
     s = only();

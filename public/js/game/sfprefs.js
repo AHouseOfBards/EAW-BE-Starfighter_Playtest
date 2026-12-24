@@ -22,3 +22,18 @@ export function setSfPref(name, v) {
   } catch {}
   return SF_PREFS[name];
 }
+
+// The craft last flown for a side, by its key in the Hangar: likely the next one too, so its cockpit is made first.
+const FLOWN = 'sbf.lastFlown.';
+export function lastFlown(side) {
+  try {
+    return localStorage.getItem(FLOWN + side);
+  } catch {
+    return null;
+  }
+}
+export function setLastFlown(side, key) {
+  try {
+    localStorage.setItem(FLOWN + side, key);
+  } catch {}
+}

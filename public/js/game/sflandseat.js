@@ -1,7 +1,7 @@
 // How what stands on the ground of a land map (sflandthings.js, sflandraid.js) meets it. A land map's things were put on
 // its own ground; this one is twice the size and shaped anew, so each is measured against it: by the points it stands on,
 // a low one lies along the slope, a tall one is let down until none of them hangs in the air, and ground is made level
-// for a building. Numbers only, no three.js.
+// for a building, with a floor laid under it. Numbers only, no three.js.
 
 const N = 11;
 const kept = new WeakMap();
@@ -31,8 +31,10 @@ export function footOf(shape) {
         if (!o || z < o[2]) low.set(k, [x, y, z]);
       }
   }
-  const at = [...low.values()].filter(p => p[2] <= most);
-  f = { at: Float32Array.from(at.flat()), wide: at.reduce((m, p) => Math.max(m, Math.hypot(p[0], p[1])), 0), tall: b[5], deep: at.reduce((m, p) => Math.max(m, -p[2]), 0) };
+  const at = [...low.values()].filter(p => p[2] <= most),
+    across = k => [Math.min(...at.map(p => p[k])), Math.max(...at.map(p => p[k]))];
+  // (`flat`: how far its foot is from flat itself)
+  f = { flat: at.length ? Math.max(...at.map(p => p[2])) - Math.min(...at.map(p => p[2])) : 0, box: at.length ? [across(0), across(1)] : null, at: Float32Array.from(at.flat()), wide: at.reduce((m, p) => Math.max(m, Math.hypot(p[0], p[1])), 0), tall: b[5], deep: at.reduce((m, p) => Math.max(m, -p[2]), 0) };
   kept.set(shape, f);
   return f;
 }
@@ -68,20 +70,94 @@ export function wholeOf(shape) {
 }
 
 // How `shape`, placed by matrix `m` (column by column), meets `land`: the most any of its foot is over the ground
-// (`gap`), and the most the ground is over any of it (`sunk`).
-export function fitOf(land, shape, m) {
-  const { at } = footOf(shape);
+// (`gap`), and the most the ground is over any of it (`sunk`). Ground lower than `least` counts as that high (`wet`: there is
+// some).
+export function fitOf(land, shape, m, least = -Infinity) {
+  const { at } = footOf(shape),
+    under = land.groundAt || land.heightAt;
   let gap = -Infinity,
-    sunk = -Infinity;
+    sunk = -Infinity,
+    wet = false;
   for (let i = 0; i < at.length; i += 3) {
     const x = at[i],
       y = at[i + 1],
       z = at[i + 2],
-      d = m[2] * x + m[6] * y + m[10] * z + m[14] - land.heightAt(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13]);
+      g = under(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13]),
+      d = m[2] * x + m[6] * y + m[10] * z + m[14] - Math.max(g, least);
+    if (g < least) wet = true;
     if (d > gap) gap = d;
     if (-d > sunk) sunk = -d;
   }
-  return { gap, sunk };
+  return { gap, sunk, wet };
+}
+
+// `shape` as seen from above: the middles of the squares it covers, of 128 across the longer side of it, [x, y, z, ...] (z: the
+// height of the last of it found there).
+const PLAN = 128,
+  plans = new WeakMap();
+function planOf(shape) {
+  let plan = plans.get(shape);
+  if (plan) return plan;
+  const { T, box: b } = shape,
+    d = Math.max(b[3] - b[0], b[4] - b[1], 1e-3) / PLAN,
+    cells = new Map();
+  for (let i = 0; i < T.length; i += 9) {
+    const [x, y, z, X, Y, Z, U, V, W] = T.subarray(i, i + 9),
+      n = Math.min(PLAN, Math.ceil(Math.max(Math.hypot(X - x, Y - y), Math.hypot(U - x, V - y), Math.hypot(U - X, V - Y)) / d) || 1);
+    for (let u = 0; u <= n; u++)
+      for (let v = 0; v <= n - u; v++) {
+        const s = u / n,
+          t = v / n;
+        cells.set(Math.floor((x + (X - x) * s + (U - x) * t - b[0]) / d) * (PLAN + 2) + Math.floor((y + (Y - y) * s + (V - y) * t - b[1]) / d), z + (Z - z) * s + (W - z) * t);
+      }
+  }
+  plan = new Float32Array(cells.size * 3);
+  let k = 0;
+  for (const [c, z] of cells) {
+    plan[k++] = b[0] + (Math.floor(c / (PLAN + 2)) + 0.5) * d;
+    plan[k++] = b[1] + ((c % (PLAN + 2)) + 0.5) * d;
+    plan[k++] = z;
+  }
+  plans.set(shape, plan);
+  return plan;
+}
+
+const reachOf = b => Math.hypot(Math.max(-b[0], b[3]), Math.max(-b[1], b[4]));
+
+// Whether any of `shape`, placed by `m`, is within `room` of a building of the raid's (land.footings): of the whole of it, legs,
+// roof and all, seen from above.
+export function crowdedBy(land, shape, m, room) {
+  const far = Math.hypot(reachOf(shape.box), Math.max(-shape.box[2], shape.box[5]) * 0.3) * Math.max(Math.hypot(m[0], m[1], m[2]), Math.hypot(m[4], m[5], m[6]));
+  for (const { m: q, shape: s } of land.footings) {
+    const k = Math.hypot(q[0], q[1]),
+      dx = m[12] - q[12],
+      dy = m[13] - q[13];
+    if (Math.hypot(dx, dy) > far + reachOf(s.box) * k + room) continue;
+    const c = q[0] / k,
+      n = q[1] / k,
+      [x0, y0, , x1, y1] = s.box,
+      P = planOf(shape);
+    for (let i = 0; i < P.length; i += 3) {
+      const X = m[0] * P[i] + m[4] * P[i + 1] + m[8] * P[i + 2] + dx,
+        Y = m[1] * P[i] + m[5] * P[i + 1] + m[9] * P[i + 2] + dy,
+        u = X * c + Y * n,
+        v = Y * c - X * n;
+      if (u > x0 * k - room && u < x1 * k + room && v > y0 * k - room && v < y1 * k + room) return true;
+    }
+  }
+  return false;
+}
+
+// The foot of `shape` placed by `m`: its middle, the way it lies (`c`, `s`) and half its length and width, or null.
+export function footBox(shape, m) {
+  const { box } = footOf(shape);
+  if (!box) return null;
+  const [[x0, x1], [y0, y1]] = box,
+    k = Math.hypot(m[0], m[1]),
+    x = (x0 + x1) / 2,
+    y = (y0 + y1) / 2;
+  const at = [m[0] * x + m[4] * y + m[12], m[1] * x + m[5] * y + m[13], Math.atan2(m[1], m[0]), ((x1 - x0) / 2) * k, ((y1 - y0) / 2) * Math.hypot(m[4], m[5])];
+  return { x: at[0], y: at[1], c: m[0] / k, s: m[1] / k, hu: at[3], hv: at[4] };
 }
 
 // The way the ground lies under `shape` placed by `m`: how much it rises along x and along y.
