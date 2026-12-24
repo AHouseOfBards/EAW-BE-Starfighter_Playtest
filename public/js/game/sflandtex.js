@@ -129,8 +129,8 @@ function planesOf(L) {
 // ---- the material (gpu/programs-sf.js has its twin for WebGPU: change both together)
 
 const VERT = `
-  in vec4 layers; in vec2 corner; in vec3 shade;
-  out vec2 vCorner; out vec3 vNormal; out vec3 vWorld; out vec3 vShade; flat out vec4 vLayers;
+  in vec4 layers; in vec2 corner; in vec4 shade;
+  out vec2 vCorner; out vec3 vNormal; out vec3 vWorld; out vec4 vShade; flat out vec4 vLayers;
   void main() {
     vCorner = corner; vLayers = layers; vShade = shade;
     vNormal = normal; vWorld = position;
@@ -153,10 +153,11 @@ const FRAG = `
     vec2 e = min(p.xy, 1.0 - p.xy);
     return mix(1.0, mix(0.5, 1.0, s / 5.0), smoothstep(0.0, 0.05, min(e.x, e.y)));
   }
-  in vec2 vCorner; in vec3 vNormal; in vec3 vWorld; in vec3 vShade; flat in vec4 vLayers;
+  in vec2 vCorner; in vec3 vNormal; in vec3 vWorld; in vec4 vShade; flat in vec4 vLayers;
   out vec4 outColor;
+  const mat2 TURN = mat2(0.421, 0.089, -0.089, 0.421);
   const float WIDE[4] = float[4](${WIDE.map(v => v.toFixed(1)).join(', ')});
-  vec3 n, dPx, dPy, tint, gloss, bent;
+  vec3 n, dPx, dPy, tint, gloss, bent; float far;
   vec4 fineOf(int kind, vec2 at, vec2 gx, vec2 gy) {
     if (kind == 0) return textureGrad(fineA, at, gx, gy);
     if (kind == 1) return textureGrad(fineB, at, gx, gy);
@@ -168,10 +169,14 @@ const FRAG = `
     vec2 at = vec2(dot(U, vWorld), dot(V, vWorld)), gx = vec2(dot(U, dPx), dot(V, dPx)), gy = vec2(dot(U, dPy), dot(V, dPy));
     float pic = planeU[i].w, bum = planeV[i].w;
     vec4 t; vec3 b;
+    bool broken = matDiffuse[i].w > 0.5;
+    // (far off, in patches, the picture larger and a little turned: whole hillsides showed it in rows)
+    float big = broken && detail > 0.5 ? smoothstep(500.0, 1500.0, far) * smoothstep(0.3, 0.6, vShade.z) : 0.0;
     // (another part of the picture from here on)
-    float part = vShade.y, k = matDiffuse[i].w * detail > 0.5 ? smoothstep(0.38, 0.62, fract(part)) : 0.0;
-    vec2 o = matDiffuse[i].w * detail > 0.5 ? floor(part) * vec2(0.387, 0.619) : vec2(0.0);
-    if (k < 1.0) {
+    float part = vShade.y, k = broken && detail > 0.5 ? smoothstep(0.38, 0.62, fract(part)) : 0.0;
+    vec2 o = broken && detail > 0.5 ? floor(part) * vec2(0.387, 0.619) : vec2(0.0);
+    if (big >= 1.0) { t = vec4(0.0); b = vec3(0.0); }
+    else if (k < 1.0) {
       t = textureGrad(map, vec3(at + o, pic), gx, gy); b = textureGrad(bump, vec3(at + o, bum), gx, gy).xyz;
       if (k > 0.0) {
         vec4 q = textureGrad(map, vec3(at + o + vec2(0.387, 0.619), pic), gx, gy);
@@ -180,7 +185,13 @@ const FRAG = `
         t = mix(t, q, k); b = mix(b, textureGrad(bump, vec3(at + o + vec2(0.387, 0.619), bum), gx, gy).xyz, k);
       }
     } else { o += vec2(0.387, 0.619); t = textureGrad(map, vec3(at + o, pic), gx, gy); b = textureGrad(bump, vec3(at + o, bum), gx, gy).xyz; }
+    if (big > 0.0) {
+      vec2 l = TURN * at + 0.21, lx = TURN * gx, ly = TURN * gy;
+      t = mix(t, textureGrad(map, vec3(l, pic), lx, ly), big); b = mix(b, mix(vec3(0.5, 0.5, 1.0), textureGrad(bump, vec3(l, bum), lx, ly).xyz, 0.75), big);
+    }
     b = b * 2.0 - 1.0;
+    // (and a slow change of light and colour over the land)
+    if (broken) t.rgb *= 1.0 + vShade.w * vec3(0.15, 0.13, 0.08);
     int kind = int(matSpecular[i].w);
     float r = 1.0 / (length(U) * WIDE[kind]), dots = min(dot(gx, gx), dot(gy, gy)) * r * r * ${(PICTURE.detail ** 2).toFixed(1)};
     if (detail > 0.5 && dots < 32.0) {
@@ -207,7 +218,7 @@ const FRAG = `
     }
   }
   void main() {
-    n = normalize(vNormal); dPx = dFdx(vWorld); dPy = dFdy(vWorld);
+    n = normalize(vNormal); far = distance(cameraPosition, vWorld); dPx = dFdx(vWorld); dPy = dFdy(vWorld);
     tint = gloss = bent = vec3(0.0);
     if (vLayers.x == vLayers.y && vLayers.x == vLayers.z && vLayers.x == vLayers.w) layer(vLayers.x, 1.0);
     else {
@@ -222,7 +233,6 @@ const FRAG = `
       if (w.w > 0.0) layer(vLayers.w, w.w);
     }
     vec3 soft = ambient + fillColor * max(dot(n, fillDir), 0.0) + fillColor2 * max(dot(n, fillDir2), 0.0);
-    float far = distance(cameraPosition, vWorld);
     float shine = clamp(dot(bent, normalize((cameraPosition - vWorld) / far + sunDir)), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
     vec3 c = tint * (sunColor * clamp(dot(bent, sunDir), 0.0, 1.0) + soft) + gloss * shine * 0.5 * sunColor;
     c *= texture(clouds, (vWorld.xy + cloudAt.xy) / cloudAt.z).rgb * sunlit(vWorld);

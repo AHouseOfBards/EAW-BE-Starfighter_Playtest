@@ -335,7 +335,7 @@ const sfGround = {
       ['normal', 3, 1],
       ['layers', 4, 2],
       ['corner', 2, 3],
-      ['shade', 3, 4]
+      ['shade', 4, 4]
     ],
     instance: []
   }),
@@ -377,8 +377,8 @@ struct Ground { ${GROUND_LISTS.map(n => `${n}: array<vec4f, ${GROUND_SLOTS}>`).j
 ${GROUND_FINE.map((n, k) => `@group(1) @binding(${6 + k * 2}) var ${n}T: texture_2d<f32>;\n@group(1) @binding(${7 + k * 2}) var ${n}S: sampler;`).join('\n')}
 @group(1) @binding(14) var<uniform> G: Ground;
 @group(2) @binding(0) var<uniform> D: Draw;
-struct VIn { @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) layers: vec4f, @location(3) corner: vec2f, @location(4) shade: vec3f }
-struct VOut { @builtin(position) pos: vec4f, @location(0) vCorner: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vShade: vec3f, @location(4) @interpolate(flat) vLayers: vec4f }
+struct VIn { @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) layers: vec4f, @location(3) corner: vec2f, @location(4) shade: vec4f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vCorner: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vShade: vec4f, @location(4) @interpolate(flat) vLayers: vec4f }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
   o.vCorner = i.corner; o.vLayers = i.layers; o.vShade = i.shade;
@@ -405,6 +405,9 @@ var<private> bent: vec3f;
 var<private> vWorld: vec3f;
 var<private> part: f32;
 var<private> thick: f32;
+var<private> slow: f32;
+var<private> far: f32;
+const TURN = mat2x2f(0.421, 0.089, -0.089, 0.421);
 const WIDE = array<f32, 4>(46.0, 27.0, 21.0, 44.0);
 const NEXT = vec2f(0.387, 0.619);
 fn fineOf(kind: i32, at: vec2f, gx: vec2f, gy: vec2f) -> vec4f {
@@ -416,18 +419,24 @@ fn fineOf(kind: i32, at: vec2f, gx: vec2f, gy: vec2f) -> vec4f {
 fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   let at = vec2f(dot(U, vWorld), dot(V, vWorld)); let gx = vec2f(dot(U, dPx), dot(V, dPx)); let gy = vec2f(dot(U, dPy), dot(V, dPy));
   let pic = i32(G.planeU[i].w + 0.5); let bum = i32(G.planeV[i].w + 0.5);
-  let broken = G.matDiffuse[i].w * G.detail > 0.5;
+  let own = G.matDiffuse[i].w > 0.5; let broken = own && G.detail > 0.5;
+  let big = select(0.0, smoothstep(500.0, 1500.0, far) * smoothstep(0.3, 0.6, thick), broken);
   var k = select(0.0, smoothstep(0.38, 0.62, fract(part)), broken);
   var o = select(vec2f(0.0), floor(part) * NEXT, broken);
   if (k >= 1.0) { o += NEXT; }
-  var t = textureSampleGrad(mapT, mapS, at + o, pic, gx, gy);
-  var b = textureSampleGrad(bumpT, bumpS, at + o, bum, gx, gy).xyz;
-  if (k > 0.0 && k < 1.0) {
+  var t = vec4f(0.0); var b = vec3f(0.0);
+  if (big < 1.0) { t = textureSampleGrad(mapT, mapS, at + o, pic, gx, gy); b = textureSampleGrad(bumpT, bumpS, at + o, bum, gx, gy).xyz; }
+  if (big < 1.0 && k > 0.0 && k < 1.0) {
     let q = textureSampleGrad(mapT, mapS, at + o + NEXT, pic, gx, gy);
     k = clamp((k - 0.5) * 1.6 + 0.5 + dot(q.rgb - t.rgb, vec3f(1.2)) * 4.0 * k * (1.0 - k), 0.0, 1.0);
     t = mix(t, q, k); b = mix(b, textureSampleGrad(bumpT, bumpS, at + o + NEXT, bum, gx, gy).xyz, k);
   }
+  if (big > 0.0) {
+    let l = TURN * at + 0.21; let lx = TURN * gx; let ly = TURN * gy;
+    t = mix(t, textureSampleGrad(mapT, mapS, l, pic, lx, ly), big); b = mix(b, mix(vec3f(0.5, 0.5, 1.0), textureSampleGrad(bumpT, bumpS, l, bum, lx, ly).xyz, 0.75), big);
+  }
   b = b * 2.0 - 1.0;
+  if (own) { t = vec4f(t.rgb * (1.0 + slow * vec3f(0.15, 0.13, 0.08)), t.a); }
   let kind = clamp(i32(G.matSpecular[i].w), 0, 3);
   let r = 1.0 / (length(U) * WIDE[kind]); let dots = min(dot(gx, gx), dot(gy, gy)) * r * r * 262144.0;
   if (G.detail > 0.5 && dots < 32.0) {
@@ -452,7 +461,7 @@ fn layer(slot: f32, w: f32) {
   }
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
-  vWorld = v.vWorld; part = v.vShade.y; thick = v.vShade.z;
+  vWorld = v.vWorld; part = v.vShade.y; thick = v.vShade.z; slow = v.vShade.w; far = distance(P.cameraPosition, vWorld);
   n = normalize(v.vNormal); dPx = dpdx(vWorld); dPy = dpdy(vWorld);
   let cl = textureSample(cloudsT, cloudsS, (vWorld.xy + G.cloudAt.xy) / G.cloudAt.z).rgb;
   let Ly = v.vLayers;
@@ -469,7 +478,6 @@ fn layer(slot: f32, w: f32) {
     if (w.w > 0.0) { layer(Ly.w, w.w); }
   }
   let soft = P.ambient + P.fillColor * max(dot(n, P.fillDir), 0.0) + P.fillColor2 * max(dot(n, P.fillDir2), 0.0);
-  let far = distance(P.cameraPosition, vWorld);
   var shine = clamp(dot(bent, normalize((P.cameraPosition - vWorld) / far + P.sunDir)), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
   var c = tint * (P.sunColor * clamp(dot(bent, P.sunDir), 0.0, 1.0) + soft) + gloss * shine * 0.5 * P.sunColor;
   c *= cl * sunlit(vWorld);

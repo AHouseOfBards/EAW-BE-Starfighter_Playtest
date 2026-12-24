@@ -42,9 +42,11 @@ function groundMesh(land, material, slot) {
     { axisX, axisY, nx, ny, h, cellAt } = land.grid,
     group = new THREE.Group();
   const cell = new Int32Array(nx * ny),
-    // (which part of its picture each place has, and how thick its fine detail lies: sflandtex.js)
+    // (which part of its picture each place has, how thick its fine detail lies, and the
+    // slow change of light over the land: sflandtex.js)
     part = new Float32Array(nx * ny),
     thick = new Float32Array(nx * ny),
+    slow = new Float32Array(nx * ny),
     nor = new Float32Array(nx * ny * 3);
   for (let j = 0; j < ny; j++)
     for (let i = 0; i < nx; i++) {
@@ -64,6 +66,7 @@ function groundMesh(land, material, slot) {
         y = axisY[j];
       part[k] = 1.7 * noise(x / 760 + 11, y / 760) + 0.5 * noise(x / 230, y / 230 + 5);
       thick[k] = Math.max(0, Math.min(1, 0.5 + 0.7 * noise(x / 210 + 21, y / 210) + 0.45 * noise(x / 83, y / 83 + 9)));
+      slow[k] = Math.max(-1, Math.min(1, 1.1 * noise(x / 1900 + 3, y / 1900) + 0.6 * noise(x / 640, y / 640 + 7)));
       cell[k] = cellAt(x + 26 * noise(x / 90, y / 90), y + 26 * noise(x / 90 + 40, y / 90));
     }
   const has = c => slot.has(t.layerIndex[c]);
@@ -76,7 +79,7 @@ function groundMesh(land, material, slot) {
         nrm = new Float32Array(quads * 12),
         lay = new Float32Array(quads * 16),
         cor = new Float32Array(quads * 8),
-        shd = new Float32Array(quads * 12),
+        shd = new Float32Array(quads * 16),
         idx = new Uint16Array(quads * 6);
       let v = 0,
         q = 0;
@@ -98,9 +101,10 @@ function groundMesh(land, material, slot) {
             lay.set(L, o * 4);
             cor[o * 2] = c & 1;
             cor[o * 2 + 1] = c >> 1;
-            shd[o * 3] = Math.min(1, t.shade[cell[k]] / 254);
-            shd[o * 3 + 1] = part[k];
-            shd[o * 3 + 2] = thick[k];
+            shd[o * 4] = Math.min(1, t.shade[cell[k]] / 254);
+            shd[o * 4 + 1] = part[k];
+            shd[o * 4 + 2] = thick[k];
+            shd[o * 4 + 3] = slow[k];
           }
           // (the two triangles sfland.js heightAt reads)
           idx.set([v, v + 1, v + 3, v, v + 3, v + 2], q);
@@ -112,7 +116,7 @@ function groundMesh(land, material, slot) {
       g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
       g.setAttribute('layers', new THREE.BufferAttribute(lay, 4));
       g.setAttribute('corner', new THREE.BufferAttribute(cor, 2));
-      g.setAttribute('shade', new THREE.BufferAttribute(shd, 3));
+      g.setAttribute('shade', new THREE.BufferAttribute(shd, 4));
       g.setIndex(new THREE.BufferAttribute(idx, 1));
       g.computeBoundingSphere();
       const m = new THREE.Mesh(g, material);

@@ -628,6 +628,151 @@ export function spread(px, w, h, least = 96) {
   return px;
 }
 
+// Thin twigs and stems are a dot or less wide, half clear, and fall away where a picture is cut, which leaves their leaves
+// in the air: a dot less dense than `keep` (0 to 255) but denser than those to either side of it, some way across, is part
+// of one and gets that much. (In a picture over 512 wide they are more than a dot.)
+function twigs(px, w, h, keep) {
+  const was = new Uint8Array(w * h),
+    ways = [1, w, w + 1, w - 1];
+  if (Math.max(w, h) > 512) return;
+  for (let i = 0; i < w * h; i++) was[i] = px[i * 4 + 3];
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x,
+        a = was[i];
+      if (a < 45 || a >= keep) continue;
+      for (const d of ways)
+        if (a > was[i - d] + 14 && a > was[i + d] + 14) {
+          px[i * 4 + 3] = keep;
+          break;
+        }
+    }
+}
+
+// Where a plant's picture has bark, or anything that fills a whole box of it: [x0, y0, x1, y1, along], `along` which way
+// its grain runs (1 down, -1 across, 0 neither). Bark lies in the same picture as the leaves, as a strip of its own.
+export function barkOf(px, w, h, cut) {
+  const R = Math.max(2, Math.round(Math.max(w, h) / 64)),
+    full = new Uint8Array(w * h),
+    out = [],
+    // (how many dots in a row end here that are not cut out, and then how many such rows)
+    run = new Uint16Array(w * h),
+    down = new Uint16Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      run[i] = !cut || px[i * 4 + 3] > 225 ? (x ? run[i - 1] : 0) + 1 : 0;
+      down[i] = run[i] > 2 * R ? (y ? down[i - w] : 0) + 1 : 0;
+      if (down[i] > 2 * R) full[i - R * w - R] = 1;
+    }
+  const line = [];
+  for (let s = 0; s < w * h; s++) {
+    if (full[s] !== 1) continue;
+    let x0 = w,
+      x1 = 0,
+      y0 = h,
+      y1 = 0,
+      n = 0;
+    line.push(s);
+    full[s] = 2;
+    while (line.length) {
+      const i = line.pop(),
+        x = i % w,
+        y = (i / w) | 0;
+      n++;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      // (none lies on the picture's own edge)
+      for (const j of [i - 1, i + 1, i - w, i + w])
+        if (full[j] === 1) {
+          full[j] = 2;
+          line.push(j);
+        }
+    }
+    if (n < 0.8 * (x1 - x0 + 1) * (y1 - y0 + 1) || (x1 - x0 + 1 + 2 * R) * (y1 - y0 + 1 + 2 * R) < 0.015 * w * h) continue;
+    let gx = 0,
+      gy = 0;
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) {
+        const i = (y * w + x) * 4 + 1;
+        gx += (px[i + 4] - px[i - 4]) ** 2;
+        gy += (px[i + w * 4] - px[i - w * 4]) ** 2;
+      }
+    // (rings about a stem, as bamboo has, are no grain)
+    const box = [x0 - R, y0 - R, x1 + R + 1, y1 + R + 1],
+      tall = (box[3] - box[1]) / (box[2] - box[0]);
+    out.push([...box, gx > 1.35 * gy ? +(tall > 0.4) : gy > 1.35 * gx ? -(tall < 2.5) : 0]);
+  }
+  return out;
+}
+
+// Draws the bark in a box of an enlarged picture anew: its dots, now squares side by side, are drawn out along the grain
+// into ridges and cracks, with finer ones among them. `k`: how many times it was enlarged.
+let fibre = null;
+function grain(px, w, [x0, y0, x1, y1, along], k) {
+  fibre ||= noiseOf(71);
+  const down = along > 0,
+    n = down ? y1 - y0 : x1 - x0,
+    m = down ? x1 - x0 : y1 - y0,
+    R = Math.round(2.2 * k),
+    from = px.slice(),
+    much = along ? 0.72 : 0.25,
+    sum = [0, 0, 0];
+  for (let q = 0; q < m; q++) {
+    const at = i => (down ? (y0 + i) * w + x0 + q : (y0 + q) * w + x0 + i) * 4;
+    let many = 0;
+    sum.fill(0);
+    const add = (i, s) => {
+      if (i < 0 || i >= n) return;
+      const o = at(i);
+      for (let c = 0; c < 3; c++) sum[c] += s * from[o + c];
+      many += s;
+    };
+    for (let i = 0; i < R; i++) add(i, 1);
+    for (let i = 0; i < n; i++) {
+      add(i + R, 1);
+      add(i - R - 1, -1);
+      const o = at(i),
+        // (cracks wander, and are some ten times as long as wide)
+        u = q / (2.6 * k) + 0.8 * fibre(i / (9 * k), q / (16 * k), 64),
+        v = i / (22 * k),
+        f = along ? 0.62 * fibre(u * 4, v * 4, 256) + 0.38 * fibre(u * 9 + 7, v * 11, 256) : 0.5 * fibre(q / k, i / k, 256) + 0.5 * fibre(q / k / 0.45, i / k / 0.45, 256),
+        // (a crack is darker than a ridge is light)
+        light = 1 + (f < 0 ? 0.5 : 0.24) * f * (along ? 1 : 0.5);
+      for (let c = 0; c < 3; c++) px[o + c] = clamp((from[o + c] * (1 - much) + (sum[c] / many) * much) * light, 0, 255);
+    }
+  }
+}
+
+// Leaves and needles were painted a dot each, light on dark: up close that is speckle, and from afar it flickers. Each dot
+// goes part of the way to the mean of those about it that are seen; bark (`boxes`) is left as it is.
+function calm(px, w, h, boxes, much) {
+  const was = px.slice();
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (was[i + 3] < 40 || boxes.some(b => x >= b[0] && x < b[2] && y >= b[1] && y < b[3])) continue;
+      let r = 0,
+        g = 0,
+        b = 0,
+        n = 0;
+      for (let q = Math.max(0, y - 1); q <= Math.min(h - 1, y + 1); q++)
+        for (let p = Math.max(0, x - 1); p <= Math.min(w - 1, x + 1); p++) {
+          const j = (q * w + p) * 4;
+          if (was[j + 3] < 40) continue;
+          r += was[j];
+          g += was[j + 1];
+          b += was[j + 2];
+          n++;
+        }
+      px[i] += (r / n - px[i]) * much;
+      px[i + 1] += (g / n - px[i + 1]) * much;
+      px[i + 2] += (b / n - px[i + 2]) * much;
+    }
+}
+
 // How many dots of a picture have each alpha.
 function alphasOf(px) {
   const n = new Uint32Array(256);
@@ -653,10 +798,16 @@ export function leafOf({ mips, kind, cut, most }) {
     px = rgbaOf(mips[0], kind).slice();
   // (some are painted half clear all over, as thin dry grass is: those stay so, or fields of it turn solid)
   let firm = 0;
+  const boxes = Math.max(w, h) * 2 <= most ? barkOf(px, w, h, cut) : [],
+    keep = Math.min(255, cut * 255 + 110),
+    small = w;
   if (cut) {
     spread(px, w, h);
     const alphas = alphasOf(px);
     firm = 1 + 0.9 * ss(0.2, 0.5, passing(alphas, 1, 0.8) / (passing(alphas, 1, 0.3) || 1));
+    if (firm > 1) twigs(px, w, h, keep);
+    // (a large picture has leaves of many dots each)
+    if (Math.max(w, h) <= 256) calm(px, w, h, boxes, clamp(128 / Math.max(w, h), 0, 1));
   }
   // (at most four times as wide: past that there is nothing in it to draw finer)
   for (let k = 0; k < 2 && Math.max(w, h) * 2 <= most; k++) {
@@ -666,21 +817,24 @@ export function leafOf({ mips, kind, cut, most }) {
     // (its outline drawn finer, not just wider: half clear dots go one way or the other)
     if (firm > 1) for (let i = 3; i < px.length; i += 4) px[i] = clamp((px[i] / 255 - cut) * firm + cut, 0, 1) * 255;
   }
+  const larger = w / small;
+  if (larger > 1) for (const b of boxes) grain(px, w, b.map((v, i) => (i < 4 ? v * larger : v)), larger);
   const whole = cut ? passing(alphasOf(px), 1, cut) : 0,
     out = [];
   for (;;) {
     let level = px;
     if (out.length && whole > 0.01 && whole < 0.99) {
-      const alphas = alphasOf(px);
-      let lo = 0.5,
+      level = px.slice();
+      if (firm > 1) twigs(level, w, h, keep);
+      const alphas = alphasOf(level);
+      let lo = 1,
         hi = 6;
       for (let i = 0; i < 9; i++) {
         const k = (lo + hi) / 2;
         if (passing(alphas, k, cut) < whole) lo = k;
         else hi = k;
       }
-      level = px.slice();
-      for (let i = 3; i < level.length; i += 4) level[i] = Math.min(255, level[i] * hi);
+      for (let i = 3; i < level.length; i += 4) level[i] = Math.min(255, level[i] * (lo > 1 ? hi : 1));
     }
     out.push({ data: blocksOf(level, w, h), width: w, height: h });
     if (w === 1 && h === 1) break;
