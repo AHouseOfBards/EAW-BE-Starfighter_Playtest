@@ -8,7 +8,7 @@ import { droid, republic, royal, separatist } from './sfcabinsclone.js';
 import { broadsword } from './sfcabinshalo.js';
 import { tieAdvanced, tieBomber, tieDefender, tieFighter, tieInterceptor, tiePhantom } from './sfcabinsimperial.js';
 import { awing, bwing, falcon, vwing, xwing, ywing, z95 } from './sfcabinsrebel.js';
-import { chiss, gunboat, hutt, veteran } from './sfcabinsrim.js';
+import { chiss, corporate, gunboat, hutt, veteran } from './sfcabinsrim.js';
 import { houndstooth, ig2000, pirate, skipray, slave1, starviper } from './sfcabinsunderworld.js';
 
 // `bare`: the metal its paint wears down to, `worn`: how far it has (0: in service, 0.05: old, below 0: well kept). `glow`: the light its screens cast (where from, how fast it fades, its color),
@@ -376,6 +376,19 @@ export const CABINS = {
     ],
     mfd: { frame: '#79818c', bright: '#f0f4fa', head: ['rgba(110, 26, 22, 0.92)', 'rgba(42, 10, 9, 0.95)'], line: 'rgba(180, 196, 214, 0.42)', grid: 'rgba(180, 196, 214, 0.28)', scan: 'rgba(180, 196, 214, 0.03)', well: 'rgba(7, 8, 10, 0.97)' },
     build: gunboat
+  },
+  gen_corporate: {
+    seed: 12,
+    mid: [0, 0.1, -0.1],
+    far: 0.85,
+    bare: [0.6, 0.6, 0.6],
+    worn: -0.1,
+    glow: [
+      [[0, -0.16, -0.46, 60], [0.05, 0.1, 0.1]],
+      [[0, 0.32, 0.1, 1.9], [0.12, 0.13, 0.13]]
+    ],
+    mfd: { frame: '#6f8886', bright: '#e2fbf6', head: ['rgba(18, 84, 80, 0.92)', 'rgba(7, 32, 31, 0.95)'], line: 'rgba(90, 214, 200, 0.42)', grid: 'rgba(90, 214, 200, 0.28)', scan: 'rgba(90, 214, 200, 0.03)', well: 'rgba(5, 11, 12, 0.97)' },
+    build: corporate
   }
 };
 
