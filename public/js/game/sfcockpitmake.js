@@ -12,6 +12,7 @@ export function makeCabin(id) {
     k = new Kit(def.seed);
   def.build(k);
   seat(k);
+  k.smoothGlass();
   k.shade();
   const sheet = k.sheet.finish(),
     shapes = [k.inside, k.outside, k.glass, ...k.moving.map(m => m.shape)];

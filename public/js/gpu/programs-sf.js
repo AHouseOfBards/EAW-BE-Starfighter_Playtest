@@ -364,7 +364,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1
 }
 const PI = 3.14159265;
 fn round2(d: vec3f) -> vec2f { return vec2f(atan2(d.x, -d.z) / (2.0 * PI) + 0.5, asin(clamp(d.y, -1.0, 1.0)) / PI + 0.5); }
-fn outTo(p: vec3f, d: vec3f) -> vec3f { let o = p - vec3f(0.0, cabin[2].w, cabin[3].w); let b = dot(o, d); let r = cabin[1].w; return normalize(o + d * (sqrt(max(b * b - dot(o, o) + r * r, 0.0)) - b)); }
+fn outTo(p: vec3f, d: vec3f) -> vec3f { let o = p - vec3f(0.0, cabin[2].w, cabin[3].w); let b = dot(o, d); let r = max(cabin[1].w, length(o) * 1.15); return normalize(o + d * (sqrt(max(b * b - dot(o, o) + r * r, 0.0)) - b)); }
 fn openAt(p: vec3f, d: vec3f, lod: f32) -> f32 { return textureSampleLevel(maskT, maskS, round2(outTo(p, d)), lod).r; }
 fn skyAt(d: vec3f) -> vec3f { return mix(cabin[3].rgb, cabin[2].rgb, 0.5 + 0.5 * dot(d, cabin[4].xyz)); }
 fn seen(c0: vec3f, at: vec2f) -> vec3f { let c = 1.0 - exp(-c0 * 1.25); return pow(c, vec3f(1.0 / 2.2)) + (fract(52.9829189 * fract(dot(at, vec2f(0.06711056, 0.00583715)))) - 0.5) / 255.0; }
@@ -424,7 +424,7 @@ fn ggx(nh: f32, a: f32) -> f32 { let a2 = a * a; let d = nh * nh * (a2 - 1.0) + 
   var col = base * (1.0 - met) * (sun + amb) + sun * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) + env * Fe * mix(0.5, 1.0, ao);
   var level = cabin[4].w; if (v.vPart.x > 0.5) { let n = i32(v.vPart.x + 0.5) - 1; level = cabin[12 + n / 4][n % 4]; }
   if (kind > 3.5 && edge > 0.0) { level = step(edge, level); }
-  if (emit > 0.02 && emit < 0.12) { if (v.vPart.x > 0.5) { glow *= 1.0 - min(level, 1.0); col *= 1.0 - 0.95 * min(level, 1.0); } col += glow * emit * 7.0; } else { col += glow * emit * level * v.vPart.y; }
+  if (emit > 0.02 && emit < 0.12) { if (v.vPart.x > 0.5) { let lit = smoothstep(0.12, 0.4, level); glow *= 1.0 - lit; col *= 1.0 - 0.96 * lit; } col += glow * emit * 7.0; } else { col += glow * emit * level * v.vPart.y; }
   return vec4f(seen(col, v.pos.xy), 1.0);
 }`
 });

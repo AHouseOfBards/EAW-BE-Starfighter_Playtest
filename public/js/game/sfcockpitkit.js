@@ -48,6 +48,7 @@ export class Kit {
     this.inside = new Shape();
     this.outside = new Shape();
     this.glass = new Shape();
+    this.paneAt = []; // where each pane starts in it
     this.moving = []; // { name, shape, pivot }
     this.out = this.inside;
     this.hull = 0;
@@ -636,7 +637,7 @@ export class Kit {
   // A lever switch in its collar, thrown up or down, facing z.
   toggle(s, up = true, long = 0.016) {
     this.at(0, 0, 0.002, Math.PI / 2, 0, 0, () => this.lathe([[0.0062, -0.002], [0.0062, 0.0012], [0.0048, 0.0026], [0.003, 0.0026]], s, { seg: 10 }));
-    this.at(0, 0, 0.003, up ? Math.PI / 2 - 0.45 : Math.PI / 2 + 0.45, 0, 0, () => this.lathe([[0.0017, 0], [0.0026, long * 0.75], [0.003, long * 0.9], [0.0018, long], [0, long]], s, { seg: 8, sharp: 0 }));
+    this.at(0, 0, 0.003, up ? Math.PI / 2 - 0.45 : Math.PI / 2 + 0.3, 0, 0, () => this.lathe([[0.0017, 0], [0.0026, long * 0.75], [0.003, long * 0.9], [0.0018, long], [0, long]], s, { seg: 8, sharp: 0 }));
   }
   // A knob to turn, facing z, with a mark on its rim.
   knob(r, h, s, mark = null) {
@@ -700,9 +701,43 @@ export class Kit {
     for (const p of pts) this.v(...p, n.x, n.y, n.z, u(p)[0] * 1.6, u(p)[1] * 1.6, s);
     for (let i = 1; i < pts.length - 1; i++) this.tri(first, first + i, first + i + 1);
     this.out = was;
+    this.paneAt.push(first);
   }
 
   // ---- finishing
+  // Glass blown in one piece has no edge where two of its panes meet: they share what the light falls on, and the wiped marks
+  // run on over the joint. (Panes at more than 40 degrees are two pieces, with a bar between them.)
+  smoothGlass() {
+    const { pos, nor, uv, count } = this.glass,
+      from = [...this.paneAt, count],
+      at = new Map(),
+      face = [];
+    for (let f = 0; f < from.length - 1; f++) {
+      const o = from[f] * 3,
+        n = nor.slice(o, o + 3),
+        s = n[0] * pos[o] + n[1] * pos[o + 1] + n[2] * pos[o + 2] > 0 ? -1 : 1; // (all of them towards the pilot)
+      face.push(n.map(v => v * s));
+      for (let v = from[f]; v < from[f + 1]; v++) {
+        const key = [0, 1, 2].map(i => Math.round(pos[v * 3 + i] * 2000)).join();
+        if (!at.has(key)) at.set(key, new Set());
+        at.get(key).add(f);
+        (face[f].keys ||= []).push(key);
+      }
+    }
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    face.forEach((n, f) => {
+      const next = n.keys.map(key => [...at.get(key)].filter(g => dot(face[g], n) > 0.766)),
+        joined = next.some(l => l.length > 1);
+      next.forEach((l, i) => {
+        const v = from[f] + i,
+          sum = [0, 1, 2].map(j => l.reduce((q, g) => q + face[g][j], 0)),
+          d = Math.hypot(...sum) || 1,
+          [x, y, z] = pos.slice(v * 3, v * 3 + 3);
+        for (let j = 0; j < 3; j++) nor[v * 3 + j] = sum[j] / d;
+        if (joined) (uv[v * 2] = (Math.abs(x) + z) * 1.6), (uv[v * 2 + 1] = (y - z * 0.7) * 1.6);
+      });
+    });
+  }
   // Which way the pilot sees a part of the cabin, a degree at a time (sfpanels.js): across from -180, up from -90.
   panels() {
     const out = new Uint8Array(361 * 181),

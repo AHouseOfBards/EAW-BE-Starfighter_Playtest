@@ -18,6 +18,9 @@ export function republic(k, own = null) {
       c: [0.555, -0.05, 0.49],
       v: [0.25, 0.51, 0.49]
     },
+    // (`foils: false` in `own`: a craft with no wing vanes, so no lamp, sign or lever for them. `alone`: with no crew)
+    vanes = own?.foils !== false,
+    alone = own?.alone,
     sill = own?.frame ? own.frame(k, s) : [at.a, at.b, at.c];
   if (!own?.frame) {
     cage(k, s, at, {
@@ -58,25 +61,25 @@ export function republic(k, own = null) {
     // two hoods with a gap between them for the middle screen: each lifts off by itself
     lip: { line: [[0, -0.0825], [0.082, -0.0825], [0.092, -0.0745], [0.258, -0.0745], [0.266, -0.081]], thick: 0.036, tall: 0.013, roll: s.rubber },
     plate: { line: [[-0.238, -0.238], [0.238, -0.238], [0.28, -0.205], [0.28, -0.12], [0.262, -0.0865], [-0.262, -0.0865], [-0.28, -0.12], [-0.28, -0.205]], m: s.shell, deep: 0.055 },
-    warn: { split: 0.093, step: 0.051, y: -0.084, z: -0.479, w: 0.047, list: [['S-FOILS', 'good', 'open'], ['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat']], m: s.trim },
-    face: { row: [[3, 'toggles', [['MAIN', 1], ['PUMP', 1], ['LTS', 0]]], [2, 'guards', '', ['PROTON']], [3, 'studs', [['NOSE', 'on', 'panel'], ['TAIL', 'on', 'panel'], ['ION', 'cool', 'alt']]], [3, 'toggles', [['IFF', 1], ['NAV', 1], ['REC', 0]]]] },
+    warn: { split: 0.093, step: 0.051, y: -0.084, z: -0.479, w: 0.047, list: [vanes ? ['S-FOILS', 'good', 'open'] : ['DRIVE', 'good', 'panel'], ['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat']], m: s.trim },
+    face: { row: [[3, 'toggles', [['MAIN', 1], ['PUMP', 1], ['LTS', 0]]], [2, 'guards', '', ['PROTON']], [3, 'studs', [[alone ? 'GUN L' : 'NOSE', 'on', 'panel'], [alone ? 'GUN R' : 'TAIL', 'on', 'panel'], ['ION', 'cool', 'alt']]], [3, 'toggles', [['IFF', 1], ['NAV', 1], ['REC', 0]]]] },
     left: [
       [3.4, [[1, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'good', 'DRV'], ['heatNow', 'bad', 'GUN']]]]],
       [2.3, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]
     ],
     right: [
-      [3, [[1, 'arms', 'PROTON', { cols: 3 }]]],
+      [3, [[1, 'arms', own?.arms || 'PROTON', { cols: 3 }]]],
       [2, [[1, 'signs', [['GUNS OUT', 'bad', 'gunsLocked'], ['HULL', 'bad', 'hull']]]]],
-      [1.6, [[1, 'signs', [['OPEN', 'good', 'open'], ['SHUT', 'on', 'shut'], ['FIRE', 'bad', 'fire']], 3]]]
+      [1.6, [[1, 'signs', [...(vanes ? [['OPEN', 'good', 'open'], ['SHUT', 'on', 'shut']] : [['AIR', 'good', 'panel'], ['HEAT', 'on', 'heat']]), ['FIRE', 'bad', 'fire']], 3]]]
     ],
     cheeks: { cut: [[-0.083, -0.092], [0.083, -0.092], [0.083, 0.055], [0.05, 0.092], [-0.05, 0.092], [-0.083, 0.055]], x: 0.352, w: 0.148, h: 0.165 },
     look: { x: 0.29, trim: s.trim, m: grey, arm: [[0.25, -0.035, -0.575], [0.33, -0.085, -0.62], [0.42, -0.13, -0.66]], armR: 0.009, grips: true },
     floor: { lean: 0.03, top: grey, lip: s.trim },
     rib: { zs: [-0.5, -0.2, 0.1, 0.38], w: 0.036, m: s.frame },
     onLeft: [
-      [-0.47, 0.19, [[2, [[1, 'text', 'WING VANES', 0.62]]], [6, [[1, 'signs', [['OPEN', 'good', 'open'], ['SHUT', 'on', 'shut']], 1], [1.2, 'dials', '', [['HYD', 0.7]]]]]]],
-      [-0.24, 0.25, [[1, [[1, 'lever', 'THRUST', 'throttle', ['MAX', 'IDLE'], KNOBS.block(s), { long: 0.095 }], [1, 'lever', 'VANES', 'foils', ['OPEN', 'SHUT'], KNOBS.tee(s), { long: 0.08 }]]]]],
-      [0.02, 0.22, [[2.4, [[1, 'speaker', 'CREW'], [1, 'knob', 'VOL']]], [2.4, [[1, 'signs', [['GUNNER', 'good', 'comms'], ['TAIL', 'good', 'panel']], 1]]]]],
+      [-0.47, 0.19, [[2, [[1, 'text', vanes ? 'WING VANES' : 'DRIVE COOLANT', 0.62]]], [6, [[1, 'signs', vanes ? [['OPEN', 'good', 'open'], ['SHUT', 'on', 'shut']] : [['FLOW', 'good', 'panel'], ['HOT', 'on', 'heat']], 1], [1.2, 'dials', '', [['HYD', 0.7]]]]]]],
+      [-0.24, 0.25, [[1, [[1, 'lever', 'THRUST', 'throttle', ['MAX', 'IDLE'], KNOBS.block(s), { long: 0.095 }], vanes ? [1, 'lever', 'VANES', 'foils', ['OPEN', 'SHUT'], KNOBS.tee(s), { long: 0.08 }] : [1, 'knob', 'TRIM', 4]]]]],
+      [0.02, 0.22, [[2.4, [[1, 'speaker', alone ? 'VOICE' : 'CREW'], [1, 'knob', 'VOL']]], [2.4, [[1, 'signs', [[alone ? 'WING' : 'GUNNER', 'good', 'comms'], [alone ? 'BASE' : 'TAIL', 'good', 'panel']], 1]]]]],
       [0.27, 0.23, [[1, [[1, 'breakers', 'BUS A   BUS B', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']]]]]]
     ],
     onRight: [
@@ -94,19 +97,23 @@ export function republic(k, own = null) {
     // each colour is a system; each clamp the same clamp
     loom(k, s, [[e * 0.4, -0.27, -0.72], [e * 0.52, -0.285, -0.42], [e * 0.56, -0.28, -0.05], [e * 0.565, -0.27, 0.46]], [[0.0065, s.trim], [0.0065, s.rubber], [0.0065, grey]], [0.2, 0.42, 0.64, 0.88]);
   });
-  // behind the seat: the hatch through to the gunner, dogged shut, with a pane in it, and what each side of it holds
+  // behind the seat: the hatch through to the gunner, dogged shut, with a pane in it, and what each side of it holds. A pilot
+  // who flies alone has the way in to the drive there instead, screwed shut, with a slot to feel the heat at
   k.at(0, 0.13, 0.475, 0, Math.PI, 0, () => {
     k.at(0, 0, -0.006, () => k.box(1.12, 0.36, 0.02, s.tub, 0.004));
     k.prism([[-0.19, -0.15], [0.19, -0.15], [0.23, -0.1], [0.23, 0.12], [0.18, 0.17], [-0.18, 0.17], [-0.23, 0.12], [-0.23, -0.1]], 0.024, s.shell, 0.006);
-    k.at(0, 0.02, 0.008, HALF, 0, 0, () => k.lathe([[0.056, 0.02], [0.074, 0.02], [0.082, 0.012], [0.082, -0.006], [0.056, -0.006], [0.056, 0.02]].reverse(), s.trim, { seg: 28, sharp: 0.85 }));
-    for (let i = 0; i < 8; i++) k.at(Math.cos((i * Math.PI) / 4) * 0.069, 0.02 + Math.sin((i * Math.PI) / 4) * 0.069, 0.03, () => k.bolt(0.0045, s.steel));
-    k.at(0, 0.02, 0.004, () => k.lamp(0.1, 0.1, 0.003, 0x5c8fb0, 'panel', { round: true, level: 0.22, body: s.dark }));
+    if (alone) k.at(0, 0.03, 0.024, () => board(k, s, 0.34, 0.2, [[1, [[1, 'text', 'DRIVE ACCESS', 0.9]]], [3, [[1, 'vent', '']]]], { dots: 14, body: 0.01 }));
+    else {
+      k.at(0, 0.02, 0.008, HALF, 0, 0, () => k.lathe([[0.056, 0.02], [0.074, 0.02], [0.082, 0.012], [0.082, -0.006], [0.056, -0.006], [0.056, 0.02]].reverse(), s.trim, { seg: 28, sharp: 0.85 }));
+      for (let i = 0; i < 8; i++) k.at(Math.cos((i * Math.PI) / 4) * 0.069, 0.02 + Math.sin((i * Math.PI) / 4) * 0.069, 0.03, () => k.bolt(0.0045, s.steel));
+      k.at(0, 0.02, 0.004, () => k.lamp(0.1, 0.1, 0.003, 0x5c8fb0, 'panel', { round: true, level: 0.22, body: s.dark }));
+    }
     for (const x of [-0.19, 0.19]) for (const y of [-0.08, 0.1]) k.at(x, y, 0.02, 0, 0, x > 0 ? 0.5 : -0.5, () => k.box(0.018, 0.06, 0.016, s.steel, 0.004));
     k.at(0, -0.12, 0.014, () => k.grab(0.16, 0.03, 0.007, s.trim, s.gun));
-    for (const e of [-1, 1]) k.at(e * 0.39, 0, 0.012, () => board(k, s, 0.2, 0.26, e > 0 ? [[2, [[1, 'text', 'FIRST AID', 0.8]]], [3, [[1, 'card', 'KIT', '#a83226']]], [2, [[1, 'grab']]]] : [[3, [[1, 'breakers', 'GUNNER', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']]]], [3, [[1, 'dials', '', [['AIR', 0.8], ['CELL', 0.65]]]]]], { dots: 14, body: 0.02 }));
+    for (const e of [-1, 1]) k.at(e * 0.336, 0, 0.012, () => board(k, s, 0.18, 0.26, e > 0 ? [[2, [[1, 'text', 'FIRST AID', 0.8]]], [3, [[1, 'card', 'KIT', '#a83226']]], [2, [[1, 'grab']]]] : [[3, [[1, 'breakers', alone ? 'BUS C' : 'GUNNER', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']]]], [3, [[1, 'dials', '', [['AIR', 0.8], ['CELL', 0.65]]]]]], { dots: 14, body: 0.02 }));
   });
   bottle(k, s, 0.46, -0.27, 0.4, s.trim, { r: 0.042, h: 0.2 });
-  mask(k, s, [0.31, -0.305, 0.07], 0.52, 0.32);
+  mask(k, s, [0.31, -0.315, 0.085], 0.52, 0.32);
   // ---- outside: the long nose dropping away, and the two great intakes level with the pilot's shoulders
   if (own) k.outer(() => own.outside(k, s));
   else k.outer(() => {
@@ -162,10 +169,12 @@ export function separatist(k, own = null) {
     });
     k.both(e => {
       const p = (...l) => l.map(q => m(e, q));
+      // (they lie on the edges of the glass, a finger's bow in them: more, and its seam would show beside them)
+      const bow = (a, b, t) => lerp(a, b, t).map((v, i) => (i ? v : v + 0.007));
       // the breast ribs: thick where they leave the sill, thin over the glass, swelling again where they join the spine
-      limb(k, p([0.54, -0.3, -1.12], at.a, [0.445, 0.13, -0.86], [0.36, 0.33, -0.665], at.T, [0.13, 0.56, -0.5], [0, 0.585, -0.47]), [0.05, 0.034, 0.02, 0.0185, 0.024, 0.032, 0.036], bone, { flat: 1.25, to, rough: 0.05 });
-      limb(k, p([0.63, -0.3, -0.22], at.b, [0.565, 0.12, -0.17], [0.44, 0.36, -0.09], at.u, [0.14, 0.61, 0], [0, 0.63, 0.01]), [0.055, 0.038, 0.024, 0.022, 0.028, 0.036, 0.04], bone, { flat: 1.2, to, rough: 0.05 });
-      limb(k, p([0.62, -0.3, 0.3], [0.605, -0.05, 0.31], [0.505, 0.13, 0.31], [0.375, 0.37, 0.31], [0.27, 0.525, 0.31], [0.13, 0.55, 0.31], [0, 0.555, 0.31]), [0.06, 0.044, 0.034, 0.032, 0.036, 0.04, 0.044], bone, { flat: 1.1, to, rough: 0.05 });
+      limb(k, p([0.54, -0.3, -1.12], at.a, bow(at.a, at.T, 0.42), bow(at.a, at.T, 0.76), at.T, [0.13, 0.56, -0.5], [0, 0.585, -0.47]), [0.05, 0.034, 0.02, 0.0185, 0.024, 0.032, 0.036], bone, { flat: 1.25, to, rough: 0.05 });
+      limb(k, p([0.622, -0.35, -0.22], at.b, bow(at.b, at.u, 0.38), bow(at.b, at.u, 0.74), at.u, [0.14, 0.61, 0], [0, 0.63, 0.01]), [0.055, 0.038, 0.024, 0.022, 0.028, 0.036, 0.04], bone, { flat: 1.2, to, rough: 0.05 });
+      limb(k, p([0.612, -0.35, 0.3], [0.605, -0.05, 0.31], [0.505, 0.13, 0.31], [0.375, 0.37, 0.31], [0.27, 0.525, 0.31], [0.13, 0.55, 0.31], [0, 0.555, 0.31]), [0.06, 0.044, 0.034, 0.032, 0.036, 0.04, 0.044], bone, { flat: 1.1, to, rough: 0.05 });
       // the lip of the cast along the glass, a knuckle at each rib
       limb(k, p([0.4, -0.155, -1.12], at.a, [0.565, -0.125, -0.65], at.b, [0.615, -0.075, 0.14], at.c), [0.02, 0.03, 0.022, 0.034, 0.024, 0.034], s.frame, { flat: 0.9, to, rough: 0.04 });
       for (const [q, r] of [[at.a, 0.045], [at.b, 0.05], [[0.61, -0.05, 0.31], 0.052], [at.T, 0.032], [at.u, 0.036]]) k.at(...m(e, q), () => k.ball(r, bone, { seg: 16 }));
@@ -314,11 +323,14 @@ export function droid(k) {
   k.at(0.5, 0.24, Z + 0.1, HALF, 0, 0, () => {
     k.cyl(0.026, 0.026, 0.09, s.gun, 20);
     k.at(0, -0.052, 0, () => k.cyl(0.016, 0.016, 0.02, brass, 14));
-    k.at(0, 0.047, 0, () => k.torus(0.02, 0.003, copper, { seg: 18, tube: 6 }));
+    k.lathe([[0.026, 0.043], [0.022, 0.052], [0.01, 0.056], [0, 0.057]], s.gun, { seg: 20 });
+    k.at(0, 0.03, 0, () => k.torus(0.0265, 0.003, copper, { seg: 18, tube: 6 }));
+    // (its foot, bolted to the wall)
+    k.at(0.012, 0.004, 0, 0, 0, 0, () => k.box(0.05, 0.05, 0.03, s.steel, 0.004));
   });
   // the brow: what splits the lens in two eyes from outside, a rod with a gauge head that keeps it in focus
-  k.beam([[0, 0.485, Z + 0.02], [0, 0.4, Z + 0.02]], 0.05, 0.03, s.frame, { to, r: 0.006 });
-  k.at(0, 0.392, Z + 0.024, () => k.lamp(0.022, 0.012, 0.006, 0xff3a26, 'panel', { level: 1.1, body: s.gun }));
+  k.beam([[0, 0.49, Z + 0.02], [0, 0.44, Z + 0.02]], 0.05, 0.03, s.frame, { to, r: 0.006 });
+  k.at(0, 0.433, Z + 0.024, () => k.lamp(0.022, 0.012, 0.006, 0xff3a26, 'panel', { level: 1.1, body: s.gun }));
   // red under each slit and blue along the racks: the paths what it sees takes
   k.both(e => {
     const f = l => (e > 0 ? l : l.map(([x, y, z]) => [-x, y, z]).reverse());
@@ -384,7 +396,7 @@ export function droid(k) {
     // bus bars from the racks to the eye, on china feet
     for (let i = 0; i < 3; i++) {
       const y = -0.105 - i * 0.034;
-      k.beam([[e * 0.566, y + 0.015, 0.44], [e * 0.578, y, -0.2], [e * 0.535, y - 0.035, -0.72]], 0.02, 0.006, i === 1 ? brass : copper, { to: [0, -0.1, 0], r: 0.001 });
+      k.beam([[e * 0.566, y + 0.015, 0.492], [e * 0.578, y, -0.2], [e * 0.535, y - 0.035, -0.72]], 0.02, 0.006, i === 1 ? brass : copper, { to: [0, -0.1, 0], r: 0.001 });
     }
     for (const z of [0.35, 0.05, -0.25, -0.5]) k.at(e * (along(sill, z)[0] - 0.012), (z < -0.2 ? -0.139 + (z + 0.2) * 0.067 : -0.139 + (z + 0.2) * 0.023), z, () => k.box(0.03, 0.12, 0.018, s.web, 0.004));
     // the rods to its legs and guns, one a side: they work as it steers
@@ -502,7 +514,7 @@ export function royal(k) {
     limb(k, sill.map(p => m(e, [p[0] - 0.012, p[1] - 0.042, p[2]])), [0.016, 0.02, 0.02], wood, { flat: 1.3, seg: 12, to: [0, -0.1, 0] });
     limb(k, sill.map(p => m(e, [p[0] - 0.013, p[1] - 0.068, p[2]])), [0.0032, 0.0032, 0.0032], gold, { flat: 1, seg: 8 });
     // the clasps the canopy closes in
-    for (const z of [-0.5, 0.22]) k.at(e * (along(sill, z)[0] - 0.02), along(sill, z)[1] + 0.004, z, 0, -e * HALF, 0, () => k.lathe([[0.024, -0.008], [0.026, 0.004], [0.02, 0.011], [0.008, 0.013], [0, 0.016]].map(p => p), gold, { seg: 20, sharp: 0.3 }));
+    for (const z of [0.22]) k.at(e * (along(sill, z)[0] - 0.02), along(sill, z)[1] + 0.004, z, 0, -e * HALF, 0, () => k.lathe([[0.024, -0.008], [0.026, 0.004], [0.02, 0.011], [0.008, 0.013], [0, 0.016]].map(p => p), gold, { seg: 20, sharp: 0.3 }));
   });
   onePilot(k, s, {
     sill,
@@ -514,7 +526,7 @@ export function royal(k) {
     bezel: { m: gold, bolts: false },
     left: null,
     right: null,
-    look: { round: true, x: 0.288, m: gold, trim: wood, arm: [[0.288, -0.08, -0.518], [0.292, -0.11, -0.535]], armR: 0.01 },
+    look: { round: true, x: 0.288, m: gold, trim: wood, arm: [[0.288, -0.08, -0.518], [0.284, -0.098, -0.562]], armR: 0.01 },
     floor: { lean: 0.03, top: wood, lip: gold, side: hide },
     rib: null,
     onLeft: [
@@ -540,7 +552,7 @@ export function royal(k) {
   });
   // a clock case each side, on a turned foot: what is written on is behind its own glass and ring
   k.both(e => k.at(e * 0.354, -0.178, -0.472, -0.12, -e * 0.62, 0, () => {
-    const ring = (rx, ry, n = 20) => Array.from({ length: n }, (_, i) => [Math.cos(((i + 0.5) / n) * Math.PI * 2) * rx, Math.sin(((i + 0.5) / n) * Math.PI * 2) * ry]);
+    const ring = (rx, ry, n = 40) => Array.from({ length: n }, (_, i) => [Math.cos(((i + 0.5) / n) * Math.PI * 2) * rx, Math.sin(((i + 0.5) / n) * Math.PI * 2) * ry]);
     k.at(0, 0, -0.004, () => k.prism(ring(0.094, 0.103), 0.036, wood, 0.007));
     k.beam(ring(0.087, 0.096).map(([x, y]) => [x, y, 0.001]), 0.007, 0.009, gold, { closed: true, to: [0, 0, 0], r: 0.003 });
     board(k, s, 0.118, 0.13, e < 0 ? [
@@ -560,14 +572,19 @@ export function royal(k) {
     armRest(k, s, e * 0.557, -0.176, 0.18, 0.4, { m: s.web });
     // the lamp a chart is read by, on its stalk
     if (e > 0) {
-      k.tube([[0.545, -0.1, -0.33], [0.535, 0.0, -0.35], [0.49, 0.055, -0.4], [0.44, 0.05, -0.44]], 0.0045, gold);
-      k.at(0.436, 0.046, -0.443, 0.9, 0.7, 0, () => k.lathe([[0.006, 0.02], [0.012, 0.014], [0.02, -0.006], [0.021, -0.012], [0.018, -0.008], [0.01, 0.01]], gold, { seg: 18, sharp: 0.3 }));
+      k.tube([[0.558, -0.08, 0.05], [0.55, 0.0, 0.03], [0.51, 0.055, 0.0], [0.46, 0.05, -0.03]], 0.0045, gold);
+      k.at(0.456, 0.046, -0.033, 0.9, 0.7, 0, () => k.lathe([[0.006, 0.02], [0.012, 0.014], [0.02, -0.006], [0.021, -0.012], [0.018, -0.008], [0.01, 0.01]], gold, { seg: 18, sharp: 0.3 }));
     }
   });
   quilt(k, s, [[0.5, -0.3, 0.482], [-0.5, -0.3, 0.482], [-0.5, -0.03, 0.482], [0.5, -0.03, 0.482]], 17, 1, { m: hide, stud: null, d: 0.02, gap: 0 });
   // behind the head: a shelf of hide, the hand wheel that lets the canopy go, and the droid's back through the glass
   k.at(0, -0.006, 0.455, () => k.pad(1.08, 0.075, 0.075, hide, 0.5));
-  k.at(0.34, 0.064, 0.45, 0, 0, 0, () => k.at(0, 0, 0, 0, 0, HALF, () => k.torus(0.034, 0.005, gold, { seg: 24, tube: 8 })));
+  k.at(0.34, 0.064, 0.45, 0, 0, 0, () => {
+    k.at(0, 0, 0, HALF, 0, 0, () => k.torus(0.034, 0.005, gold, { seg: 32, tube: 8 }));
+    for (let i = 0; i < 3; i++) k.at(0, 0, 0, 0, 0, (i * Math.PI) / 3, () => k.box(0.064, 0.0055, 0.004, gold, 0.001));
+    k.at(0, 0, 0.012, HALF, 0, 0, () => k.cyl(0.009, 0.011, 0.034, chrome, 16));
+    k.at(0, -0.03, 0.026, () => k.box(0.022, 0.075, 0.012, chrome, 0.003));
+  });
   bottle(k, s, -0.45, -0.28, 0.42, white, { r: 0.036, h: 0.17 });
   mask(k, s, [0.305, -0.305, 0.13], 0.52, 0.35);
   // ---- outside: the bright fore body, wide as a ray, an engine at each side on its wing, long tails behind

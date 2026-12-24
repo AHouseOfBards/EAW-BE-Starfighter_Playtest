@@ -368,8 +368,9 @@ void main() { vP = position; vN = normal; vUv = uv; vTint = tint; vLook = look; 
 const LIGHT = `
 uniform vec4 cabin[${ROWS + 7}]; uniform sampler2D mask;
 const float PI = 3.14159265;
+// (which window is seen from p along d: the windows stand on a ball, never inside the part that is lit)
 vec2 round2(vec3 d) { return vec2(atan(d.x, -d.z) / (2.0 * PI) + 0.5, asin(clamp(d.y, -1.0, 1.0)) / PI + 0.5); }
-vec3 outTo(vec3 p, vec3 d) { vec3 o = p - vec3(0.0, cabin[2].w, cabin[3].w); float b = dot(o, d); float r = cabin[1].w; return normalize(o + d * (sqrt(max(b * b - dot(o, o) + r * r, 0.0)) - b)); }
+vec3 outTo(vec3 p, vec3 d) { vec3 o = p - vec3(0.0, cabin[2].w, cabin[3].w); float b = dot(o, d); float r = max(cabin[1].w, length(o) * 1.15); return normalize(o + d * (sqrt(max(b * b - dot(o, o) + r * r, 0.0)) - b)); }
 float openAt(vec3 p, vec3 d, float lod) { return textureLod(mask, round2(outTo(p, d)), lod).r; }
 vec3 skyAt(vec3 d) { return mix(cabin[3].rgb, cabin[2].rgb, 0.5 + 0.5 * dot(d, cabin[4].xyz)); }
 vec3 seen(vec3 c, vec2 at) { c = 1.0 - exp(-c * 1.25); return pow(c, vec3(1.0 / 2.2)) + (fract(52.9829189 * fract(dot(at, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; }
@@ -422,7 +423,7 @@ void main() {
   vec3 col = base * (1.0 - met) * (sun + amb) + sun * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) + env * Fe * mix(0.5, 1.0, ao);
   int n = int(vPart.x + 0.5) - 1; float level = cabin[4].w; if (vPart.x > 0.5) level = cabin[${ROWS} + n / 4][n % 4];
   if (kind > 3.5 && edge > 0.0) level = step(edge, level); 
-  if (emit > 0.02 && emit < 0.12) { if (vPart.x > 0.5) { glow *= 1.0 - min(level, 1.0); col *= 1.0 - 0.95 * min(level, 1.0); } col += glow * emit * 7.0; } else col += glow * emit * level * vPart.y; // (a sign's letters: pale while it is out, dark while it is lit)
+  if (emit > 0.02 && emit < 0.12) { if (vPart.x > 0.5) { float lit = smoothstep(0.12, 0.4, level); glow *= 1.0 - lit; col *= 1.0 - 0.96 * lit; } col += glow * emit * 7.0; } else col += glow * emit * level * vPart.y; // (a sign's letters: pale while it is out, dark while it is lit)
   gl_FragColor = vec4(seen(col, gl_FragCoord.xy), 1.0);
 }`;
 

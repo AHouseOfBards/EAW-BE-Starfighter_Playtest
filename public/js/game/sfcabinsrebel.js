@@ -30,7 +30,8 @@ const X_BOARD = { ...X, face: '#33373c', ink: '#d8d2c0', keys: { w: '#e8e2cc', r
 const PANEL = '#33373c',
   KEYS = { w: '#e8e2cc', r: '#d23a26', g: '#3fae58', a: '#e09a2c', b: '#5fa8d8' };
 
-export function xwing(k) {
+// `own`: another craft with this canopy, whose guns and wings do not move: `outside(k)` is what of it can be seen.
+export function xwing(k, own = null) {
   // ---- the canopy: sill, posts and roof rails, each a thick frame with a gasket along the glass
   // The windscreen is one long raked pane, from the foot of the nose to the hoop over the pilot's head, so its two posts
   // open out as they climb. Behind the hoop the roof is solid. A side window runs to a point in front, with one post
@@ -107,7 +108,7 @@ export function xwing(k) {
   k.at(0, under(-0.2505, -0.525, -0.42, 0.046), -0.525, -0.42, 0, 0, () => {
     k.panel(0.5, 0.046, p => {
       p.face(PANEL).worn(12, 2, 3).worn(38, 2, 3).corners(0.5, 0.2);
-      const names = ['PWR', 'NAV', 'IFF', 'COMM', 'ENG 1', 'ENG 2', 'ENG 3', 'ENG 4', 'LASER', 'S-FOIL', 'TORP', 'SHLD'];
+      const names = ['PWR', 'NAV', 'IFF', 'COMM', 'ENG 1', 'ENG 2', 'ENG 3', 'ENG 4', 'LASER', own ? 'LINK' : 'S-FOIL', 'TORP', 'SHLD'];
       names.forEach((n, i) => p.text(n, 3.2 + i * 3.95, 0.75, 0.42, INK));
       for (const i of [3, 7]) p.line([[3.2 + i * 3.95 + 1.97, 0.5], [3.2 + i * 3.95 + 1.97, 4.1]], 0.06, { color: INK, high: 0, rough: 0.6 });
     }, X.gun);
@@ -223,7 +224,7 @@ export function xwing(k) {
       cards(p, 9.2, 11, 7.4, 'FLIGHT PLAN');
       p.text('CIRCUIT BREAKERS', 9.5, 8.9, 0.5);
       breakers(p, 2.2, 7.1, 9, 1.85, ['L1', 'L2', 'E1', 'E2', 'SHD', 'NAV', 'COM', 'DRD', 'AIR']);
-      breakers(p, 2.2, 4.4, 9, 1.85, ['L3', 'L4', 'E3', 'E4', 'TGT', 'IFF', 'LTS', 'S-F', 'EJC']);
+      breakers(p, 2.2, 4.4, 9, 1.85, ['L3', 'L4', 'E3', 'E4', 'TGT', 'IFF', 'LTS', own ? 'G 3' : 'S-F', 'EJC']);
       p.text('PULL TO CUT', 9.5, 1.9, 0.36);
     }, X.gun, { dots: 27 })
   );
@@ -243,7 +244,12 @@ export function xwing(k) {
   k.at(0.375, -0.318, -0.31, -HALF - 0.02, 0, 0, () =>
     k.panel(0.19, 0.4, p => {
       p.face(PANEL).worn(9, 24, 6, 26).corners(0.6, 0.24);
-      p.text('S-FOILS', 13.4, 21.5, 0.7);
+      p.text(own ? 'GUNS' : 'S-FOILS', 13.4, 21.5, 0.7);
+      if (own) {
+        // three guns, each with its charge and a switch of its own
+        ['LEFT', 'TOP', 'RIGHT'].forEach((t, i) => p.dial(10.4 + i * 3.1, 33.6, 1.3, { at: 0.62 + i * 0.05 }).text(t, 10.4 + i * 3.1, 24.1, 0.5));
+        p.text('CHARGE', 13.5, 37.2, 0.55).text('ON', 10.4, 30.2, 0.42).seam([[9, 31.2], [18, 31.2]]);
+      }
       p.seam([[8.2, 20.6], [8.2, 39]]).seam([[0.8, 20.4], [18.2, 20.4]]).seam([[0.8, 9.6], [18.2, 9.6]]);
       p.text('ASTROMECH', 4.4, 38.2, 0.55);
       p.rect(0.9, 30.6, 6.8, 6.4, { color: '#0a0b0c', high: -0.7, rough: 0.35, r: 0.2 });
@@ -260,17 +266,20 @@ export function xwing(k) {
   );
   for (let i = 0; i < 3; i++) k.at(0.28 + (3.6 + i * 5.7) / 100, -0.3135, -0.31 + 0.2 - 0.054, -HALF, 0, 0, () => guarded(k, i === 2));
   k.at(0.28 + 0.044, -0.313, -0.31 + 0.2 - 0.295, -HALF, 0, 0, () => k.at(0, 0, 0.003, () => k.lamp(0.052, 0.007, 0.004, 0x8fd8ff, 'droid', { level: 1.2, body: X.dark })));
-  lever(k, [0.423, -0.312, -0.41], 'foils', X_KIT, {
-    long: 0.1,
-    wide: 0.045,
-    deep: 0.14,
-    knob: () => {
-      k.at(0, 0.008, 0, () => k.box(0.05, 0.03, 0.02, X.trim, 0.005));
-      k.at(0, 0.008, 0.0105, () => k.sign('S-F', 0.03, 0.014, 0xd8d2c0, 'panel', { size: 0.8, level: 0.3 }));
-    }
-  });
-  k.at(0.337 + 0.03, -0.311, -0.45, -HALF, 0, 0, () => k.sign('OPEN', 0.026, 0.012, 0x66e07c, 'open', { size: 0.62 }));
-  k.at(0.337 + 0.03, -0.311, -0.375, -HALF, 0, 0, () => k.sign('SHUT', 0.026, 0.012, 0xffb040, 'shut', { size: 0.62 }));
+  if (own) for (let i = 0; i < 3; i++) k.at(0.28 + (10.4 + i * 3.1) / 100, -0.3135, -0.31 + 0.2 - 0.272, -HALF, 0, 0, () => k.toggle(X.steel, true));
+  else {
+    lever(k, [0.423, -0.312, -0.41], 'foils', X_KIT, {
+      long: 0.1,
+      wide: 0.045,
+      deep: 0.14,
+      knob: () => {
+        k.at(0, 0.008, 0, () => k.box(0.05, 0.03, 0.02, X.trim, 0.005));
+        k.at(0, 0.008, 0.0105, () => k.sign('S-F', 0.03, 0.014, 0xd8d2c0, 'panel', { size: 0.8, level: 0.3 }));
+      }
+    });
+    k.at(0.337 + 0.03, -0.311, -0.45, -HALF, 0, 0, () => k.sign('OPEN', 0.026, 0.012, 0x66e07c, 'open', { size: 0.62 }));
+    k.at(0.337 + 0.03, -0.311, -0.375, -HALF, 0, 0, () => k.sign('SHUT', 0.026, 0.012, 0xffb040, 'shut', { size: 0.62 }));
+  }
   // the mask's hose, plugged in to the console, hung ready on the wall
   k.tube([[0.428, -0.305, -0.258], [0.43, -0.25, -0.25], [0.455, -0.2, -0.16], [0.462, -0.18, 0.0], [0.45, -0.22, 0.16], [0.4, -0.26, 0.27]], 0.0135, X.rubber, { ribs: 115 });
   k.at(0.428, -0.303, -0.258, () => k.cyl(0.021, 0.018, 0.018, X.steel, 14));
@@ -364,6 +373,7 @@ export function xwing(k) {
       });
     });
   });
+  if (own) return k.outer(() => own.outside(k, X));
   // Each pair of wings turns as one about the middle of the hull, as the S-foils open and shut: up on one side, down on
   // the other. They are made level, shut, and CockpitView turns them. All of it stands where it does on the craft: an
   // engine at the root of each, its intake just behind the pilot, and a gun along the tip, five metres out.
@@ -397,6 +407,35 @@ export function xwing(k) {
       , true)
     );
 }
+
+// The E-wing: the same yards' long nose and raked glass, a droid behind the pilot too, but a wing each side that does not
+// move, an engine slung under it, a gun at each tip and a third along the spine, over the pilot's head.
+export const ewing = k =>
+  xwing(k, {
+    outside(k, X) {
+      const gun = (x, y, z, long) =>
+        k.at(x, y, z, -HALF, 0, 0, () => k.lathe([[0, -2.4], [0.09, -2.36], [0.11, -2.1], [0.11, -0.7], [0.07, -0.6], [0.045, long * 0.5], [0.03, long * 0.52], [0.028, long - 0.12], [0.045, long - 0.1], [0.045, long], [0, long]], X.gun, { seg: 14 }));
+      // the spine's gun, in its cradle on the roof
+      gun(0, 0.53, 0.35, 0.95);
+      for (const z of [0.42, 1.5]) k.at(0, 0.44, z, () => k.box(0.12, 0.16, 0.2, X.shell, 0.02));
+      k.both(e => {
+        const plan = [[e * 0.8, 3.6], [e * 0.8, 0.7], [e * 1.55, 1.15], [e * 3.0, 1.75], [e * 3.0, 2.8], [e * 1.6, 3.6]];
+        // (the wing droops a hand to the metre)
+        k.at(0, -0.42, 0, 0, 0, e * -0.14, () => {
+          slab(k, plan, 0, 0.16, X.hull);
+          slab(k, [[e * 1.95, 1.4], [e * 2.35, 1.55], [e * 2.35, 3.15], [e * 1.95, 3.35]], 0.004, 0.166, X.red);
+          for (const x of [1.2, 2.7]) k.at(e * x, 0.085, 2.3, () => k.box(0.26, 0.02, 0.5, X.shell, 0.005));
+        });
+        // engine: the intake's lip, its dark throat, the narrower can behind
+        k.at(e * 1.95, -0.95, 0.15, HALF, 0, 0, () => {
+          k.lathe([[0.2, 3.3], [0.26, 3.2], [0.27, 1.5], [0.3, 1.45], [0.33, 1.3], [0.34, 0.12], [0.32, 0.02], [0.28, 0], [0.26, 0.05], [0.25, 0.3], [0.08, 0.34], [0, 0.2]], X.hull, { seg: 26 });
+          k.at(0, 0.45, 0, () => k.torus(0.342, 0.012, X.red, { seg: 26, tube: 6 }));
+        });
+        gun(e * 3.08, -0.88, 0.9, 1.5);
+      });
+    }
+  });
+
 const HAZ = paint(0xc79a1e, 0.5),
   DROID = paint(0x274a86, 0.45);
 

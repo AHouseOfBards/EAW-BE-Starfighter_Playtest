@@ -324,12 +324,20 @@ export function bubble(k, rows, m, { n = 5, foot = null, r = 0.013, sill = 0.024
     const f = arcs[0].map((_, i) => { const a = (i / n) * HALF; return lerp(arcs[0][0], [0, foot.y, foot.z], Math.sin(a)).map((v, u) => (u ? v : arcs[0][0][0] * Math.cos(a))); });
     f[n][0] = 0;
     for (const e of [1, -1]) for (let i = 0; i < n; i++) pane(k, ...(i ? [f[i], f[i + 1], arcs[0][i + 1], arcs[0][i]] : [f[1], arcs[0][1], arcs[0][0], arcs[0][0]]).map(p => side(e, p)));
-    limb(k, whole(f), Array(2 * n + 1).fill(r * 1.1), m, { flat: 1.1, seg: 10, steps: 3, to });
+    // (as thick as the sill where it leaves it)
+    limb(k, whole(f), whole(f).map((_, i) => { const q = Math.min(i, 2 * n - i); return q > 1 ? r * 1.1 : q ? r * 1.1 + (sill - r) * 0.35 : sill; }), m, { flat: 1.1, seg: 10, steps: 3, to });
   }
   for (const e of [1, -1]) for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < n; i++) put(j, ...[arcs[j][i], arcs[j + 1][i], arcs[j + 1][i + 1], arcs[j][i + 1]].map(p => side(e, p)));
-  const back = arcs[arcs.length - 1];
+  // (its back a hair behind the tub's, which it meets: in one plane they would flicker)
+  const back = arcs[arcs.length - 1].map(p => [p[0], p[1], p[2] + 0.005]);
   for (const e of [1, -1]) for (let i = 0; i < n; i++) wall(k, [back[i], back[i + 1], [0, back[i + 1][1], back[0][2]], [0, back[i][1], back[0][2]]].map(p => side(e, p)), skin, to);
-  for (const [j, w = r, mm = m, flat = 1.4] of arches) limb(k, whole(arcs[j]), whole(arcs[j]).map((_, i) => w * (i === 0 || i === 2 * n ? 1.7 : i === n ? 1.15 : 1)), mm, { flat, seg: 12, to });
+  for (const [j, w = r, mm = m, flat = 1.4] of arches) {
+    // (each foot stands on the sill's middle, a little wider than the hoop: it must not come out under it)
+    const f = Math.max(w * 1.1, Math.min(w * 1.7, (sill * 1.3) / flat)),
+      a = arcs[j].slice();
+    a[0] = lerp(a[0], a[1], Math.min(0.4, (f * 0.62) / Math.hypot(...a[1].map((v, u) => v - a[0][u]))));
+    limb(k, whole(a), whole(a).map((_, i) => (i === 0 || i === 2 * n ? f : w * (i === n ? 1.15 : 1))), mm, { flat, seg: 12, to });
+  }
   if (spine) limb(k, arcs.slice(spine[0], spine[1] + 1).map(a => a[n]), Array(spine[1] - spine[0] + 1).fill(spine[2] || r), spine[3] || m, { flat: 1.4, seg: 12, to });
   k.both(e => limb(k, arcs.map(a => side(e, a[0])), arcs.map(() => sill), m, { flat: 1.1, seg: 12, to: [0, -0.1, 0] }));
   return arcs.map(a => a[0]);
@@ -629,7 +637,7 @@ const KINDS = {
     list.forEach(([label, up], i) => {
       const a = x + (((i % cols) + 0.5) * w) / cols,
         b = y + h - ((Math.floor(i / cols) + 0.4) * h) / rows;
-      say(s, p, label, a, b - Math.min(1.05, h / rows / 2), 0.36);
+      say(s, p, label, a, b - Math.min(1.32, Math.max(h / rows / 2, (h / rows) * 0.6 - 0.24)), 0.36);
       set(a, b, k => k.toggle(s.steel, up !== 0));
     });
   },
@@ -1025,9 +1033,17 @@ export function corner(k, p, along, to, r, m) {
   k.on([at(-0.5, -0.5), at(0.5, -0.5), at(0.5, 0.5), at(-0.5, 0.5)], () => k.box(r, r, r, m, r * 0.2));
 }
 
+// A point well in front of the middle of a flat outline, on the pilot's side of it.
+const inward = pts => {
+  const c = [0, 1, 2].map(i => pts.reduce((q, p) => q + p[i], 0) / pts.length),
+    [u, v] = [1, 2].map(i => pts[i].map((q, j) => q - pts[0][j])),
+    n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]],
+    f = (n[0] * c[0] + n[1] * c[1] + n[2] * c[2] > 0 ? -9 : 9) / Math.hypot(...n);
+  return c.map((q, i) => q + n[i] * f);
+};
 // A canopy from its corners: `at` { name: [x, y, z] } for the right side. A bar, a pane or a skin is a list of names; '-a'
 // is the left side's `a`. One named without the left side is made on both; one with a '-' in it, or on the middle line, once.
-//   bars: [names, wide, deep, { bolts, gasket, m, r }]   panes: names in order round it   skins: [names, material]
+//   bars: [names, wide, deep, { bolts, gasket, m, r, square }] (square: its sides stand straight up from its pane)   panes: names in order round it   skins: [names, material]
 export function cage(k, s, at, { bars = [], panes = [], skins = [], to = [0, 0.05, -0.1], w = 0.032, h = 0.044, bolts = 0.075 }) {
   const P = (n, e) => (n[0] === '-' ? [-at[n.slice(1)][0], ...at[n.slice(1)].slice(1)] : [at[n][0] * e, at[n][1], at[n][2]]),
     sides = names => (names.some(n => n[0] === '-') || names.every(n => !at[n][0]) ? [1] : [1, -1]);
@@ -1044,7 +1060,20 @@ export function cage(k, s, at, { bars = [], panes = [], skins = [], to = [0, 0.0
       if (!by.length && !corners.some(c => same(c.p, p))) corners.push({ p, all: run.filter(q => q.pts.some(v => same(v, p))) });
     }
   }
-  for (const { pts, W, H, o, deep = 0, wide = 0 } of run) framed(k, s, pts, { w: Math.max(W, wide), h: Math.max(H, deep), to, bolts, ...o });
+  // (a bar stops inside the one it ends on: one that went on to its middle would come out past its face)
+  const ends = b => {
+    if (b.o.closed) return b.pts;
+    const n = b.pts.length - 1,
+      l = b.pts.slice();
+    for (const [i, j] of [[0, 1], [n, n - 1]]) {
+      const on = run.filter(q => q !== b && q.pts.some((v, u) => same(v, b.pts[i]) && (q.o.closed || (u && u < q.pts.length - 1)))),
+        d = Math.hypot(...b.pts[i].map((v, u) => v - b.pts[j][u]));
+      if (on.length) l[i] = lerp(b.pts[i], b.pts[j], Math.min(0.2, (Math.min(...on.map(q => Math.max(q.W, q.wide || 0))) * 0.34) / d));
+    }
+    return l;
+  };
+  for (const b of run) b.cut = ends(b);
+  for (const { cut: pts, W, H, o, deep = 0, wide = 0 } of run) framed(k, s, pts, { w: Math.max(W, wide), h: Math.max(H, deep), to: o.square ? inward(pts) : to, bolts, ...o });
   for (const { p, all } of corners) {
     const q = all.reduce((a, b) => (b.W * b.H > a.W * a.H ? b : a)),
       r = Math.max(...all.map(b => Math.hypot(Math.max(b.W, b.wide || 0), Math.max(b.H, b.deep || 0)))) + 0.002,
@@ -1057,7 +1086,9 @@ export function cage(k, s, at, { bars = [], panes = [], skins = [], to = [0, 0.0
     pane(k, ...(q.length === 3 ? [...q, q[2]] : q));
   }
   for (const [names, m = s.tub, o = {}] of skins) for (const e of sides(names)) {
-    const q = names.map(n => P(n, e));
+    let q = names.map(n => P(n, e));
+    // (the back wall stands a hair behind the tub's: in one plane the two would flicker)
+    if (q.every(p => p[2] === q[0][2] && p[2] > 0.4)) q = q.map(([x, y, z]) => [x, y, z + 0.005]);
     wall(k, q.length === 3 ? [...q, q[2]] : q, m, to, o);
   }
 }
@@ -1089,14 +1120,14 @@ export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.r
     const far = ([u]) => [(u / ex) * f[0], f[1] - dip, f[2]];
     for (let i = 0; i < half.length - 1; i++) wall(k, [[half[i][0], half[i][1], z], [half[i + 1][0], half[i + 1][1], z], far(half[i + 1]), far(half[i])], m, [0, 1, 0]);
     k.both(e => {
-      wall(k, [[e * ex, ey, z], [e * (a + 0.03), along(sill, z)[1], z], [e * f[0], f[1], f[2]], [e * f[0], f[1] - dip, f[2]]], s.tub, [0, 0.1, 0]);
+      wall(k, [[e * ex, ey, z], [e * (a + 0.008), along(sill, z)[1] - 0.004, z], [e * f[0], f[1], f[2]], [e * f[0], f[1] - dip, f[2]]], s.tub, [0, 0.1, 0]);
     });
     return;
   }
   k.beam([[-a, y - 0.007, z], [-a * 0.58, y - 0.002, lip - bulge], [a * 0.58, y - 0.002, lip - bulge], [a, y - 0.007, z]], thick, 0.015, roll, { to: [0, 2, lip], r: 0.005 });
   wall(k, [[-a, y, z], [a, y, z], [f[0], f[1] - dip, f[2]], [-f[0], f[1] - dip, f[2]]], m, [0, 1, 0]);
   // (what is left between the lip and the sill)
-  k.both(e => wall(k, [[e * a, y, z], [e * (a + 0.03), along(sill, z)[1], z], [e * f[0], f[1], f[2]], [e * f[0], f[1] - dip, f[2]]], s.tub, [0, 0.1, 0]));
+  k.both(e => wall(k, [[e * a, y, z], [e * (a + 0.008), along(sill, z)[1] - 0.004, z], [e * f[0], f[1], f[2]], [e * f[0], f[1] - dip, f[2]]], s.tub, [0, 0.1, 0]));
 }
 // Panels along the consoles' tops: `list` [z of the middle, how long, rows], `x` the middle, `w` wide, turned `tilt` to the pilot.
 export function shelf(k, s, x, w, y, list, { tilt = 0, dots = 22, body = 0.012 } = {}) {

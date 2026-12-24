@@ -1,6 +1,6 @@
 // The chiss cabins (sfcockpitcabins.js has the table).
 
-import { armRest, board, bottle, cage, caution, flip, framed, grip, HALF, KNOBS, latch, lerp, limb, loft, loom, mask, materials, nose, onePilot, pane, pod, port, quilt, rounded, skin, slab, strip, wall, weld } from './sfcabinparts.js';
+import { along, armRest, board, bottle, cage, caution, flip, framed, grip, HALF, KNOBS, latch, lerp, limb, loft, loom, mask, materials, nose, onePilot, pane, pod, port, quilt, rounded, skin, slab, strip, wall, weld } from './sfcabinparts.js';
 import { bare, paint, soft } from './sfcockpitkit.js';
 
 // ---------------------------------------------------------------- the clawcraft and its kin
@@ -114,7 +114,7 @@ export function chiss(k, own = null) {
       [2, [[1, 'signs', [['A', 'bad', 'hull'], ['B', 'bad', 'fire'], ['C', 'good', 'power']], 3]]]
     ],
     cheeks: { x: 0.362, w: 0.142, h: 0.155, cut: [[-0.082, -0.06], [-0.05, -0.094], [0.055, -0.094], [0.098, -0.03], [0.06, 0.094], [-0.05, 0.094], [-0.082, 0.06]] },
-    look: { round: true, x: 0.292, m: s.frame, trim: s.trim, arm: [[0.292, -0.08, -0.518], [0.296, -0.11, -0.535]], armR: 0.011 },
+    look: { round: true, x: 0.292, m: s.frame, trim: s.trim, arm: [[0.292, -0.08, -0.518], [0.286, -0.098, -0.566]], armR: 0.011 },
     floor: { lean: 0.01, top: s.shell, lip: s.trim },
     rib: null,
     shelves: { x: 0.37, w: 0.19 },
@@ -163,7 +163,7 @@ export function chiss(k, own = null) {
       for (const q of [1, -1]) {
         const w = q > 0 ? 1 : 1.08;
         limb(k, [[0.95, q * 0.75, 0.9], [1.75, q * 1.5 * w, 1.0], [2.35, q * 2.1 * w, 0.0], [2.45, q * 2.2 * w, -1.8], [2.3, q * 2.05 * w, -3.6]].map(p => m(e, p)), [0.16, 0.24, 0.27, 0.17, 0.05], s.hull, { seg: 6, flat: 0.45, to: [0, 0, -1] });
-        pod(k, e * 2.27, q * 2.03 * w, -4.9, [[0.02, 0], [0.05, 0.02], [0.05, 1.1], [0.09, 1.2], [0.09, 1.9]], s.gun, 6);
+        pod(k, e * 2.27, q * 2.03 * w, -4.2, [[0.02, 0], [0.05, 0.02], [0.05, 0.6], [0.09, 0.7], [0.09, 1.3]], s.gun, 6);
       }
     });
   });
@@ -228,7 +228,7 @@ export function veteran(k, own = null) {
     cheeks: { x: 0.354, w: 0.148, h: 0.162, cut: [[-0.06, -0.092], [0.06, -0.092], [0.079, -0.085], [0.086, -0.066], [0.086, 0.066], [0.079, 0.085], [0.06, 0.092], [-0.06, 0.092], [-0.079, 0.085], [-0.086, 0.066], [-0.086, -0.066], [-0.079, -0.085]] },
     look: { x: -0.294, m: s.shell, trim: canvas, arm: [[-0.255, -0.035, -0.575], [-0.36, -0.07, -0.63], [-0.5, -0.1, -0.72]], armR: 0.012, grips: true },
     floor: { lean: 0.02, top: s.shell },
-    rib: { zs: [-0.88, -0.02, 0.32], w: 0.045, d: 0.026 },
+    rib: { zs: [-0.62, -0.02, 0.32], w: 0.045, d: 0.026 },
     shelves: { x: 0.375, w: 0.19 },
     onLeft: [
       [-0.43, 0.2, [[2, [[1, 'text', 'CABIN PRESSURE', 0.66]]], [5, [[1, 'dials', '', [['NOW', 0.72], ['LOSS', 0.12]]]]]]],
@@ -292,7 +292,7 @@ export function veteran(k, own = null) {
   });
   bottle(k, s, 0.52, -0.2, 0.42, brass, { r: 0.046, h: 0.26 });
   bottle(k, s, -0.52, -0.2, 0.42, red, { r: 0.04, h: 0.24 });
-  mask(k, s, [0.32, -0.305, 0.16], 0.57, 0.32);
+  mask(k, s, [0.32, -0.315, 0.185], 0.57, 0.32);
   // his mug, in the ring he made for it out of a hose clip
   k.at(-0.545, -0.286, 0.27, () => {
     k.lathe([[0.0, -0.03], [0.026, -0.03], [0.028, 0.026], [0.031, 0.03], [0.0265, 0.028], [0.024, -0.024], [0, -0.025]], brass, { seg: 20, sharp: 0.6 });
@@ -352,8 +352,9 @@ export function hutt(k, own = null) {
     k.both(e => {
       const l = (...p) => p.map(q => m(e, q));
       // the castings: fat at the foot, ringed like a finger, and turned over at the top into the brow
-      limb(k, l([0.47, -0.3, -1.1], at.a, [0.425, 0.06, -0.9], [0.375, 0.27, -0.745], at.T, [0.2, 0.52, -0.56], [0, 0.545, -0.55]), [0.05, 0.034, 0.022, 0.021, 0.03, 0.046, 0.055], bronze, { flat: 1.2, to });
-      limb(k, l([0.68, -0.28, -0.12], at.b, [0.52, 0.18, -0.36], at.T), [0.05, 0.036, 0.022, 0.026], bronze, { flat: 1.2, to });
+      limb(k, l([0.47, -0.3, -1.1], at.a, [0.425, 0.06, -0.9], [0.375, 0.27, -0.745], at.T), [0.05, 0.034, 0.022, 0.021, 0.03], bronze, { flat: 1.2, to });
+      if (e > 0) limb(k, [[-0.375, 0.27, -0.745], m(-1, at.T), [-0.2, 0.52, -0.56], [0, 0.545, -0.55], [0.2, 0.52, -0.56], at.T, [0.375, 0.27, -0.745]], [0.021, 0.03, 0.046, 0.055, 0.046, 0.03, 0.021], bronze, { flat: 1.2, to });
+      limb(k, l([0.665, -0.345, -0.12], at.b, [0.497, 0.18, -0.373], at.T), [0.05, 0.036, 0.022, 0.026], bronze, { flat: 1.2, to });
       limb(k, l(at.T, [0.36, 0.5, -0.32], at.u, at.v), [0.03, 0.024, 0.028, 0.03], bronze, { flat: 1.1, to });
       if (e > 0) limb(k, [m(-1, at.u), [-0.18, 0.545, -0.02], [0.18, 0.545, -0.02], at.u], [0.028, 0.024, 0.024, 0.028], bronze, { flat: 1.1, to });
       limb(k, l([0.36, -0.16, -1.09], at.a, [0.565, -0.115, -0.58], at.b, at.c), [0.024, 0.032, 0.026, 0.036, 0.03], bronze, { flat: 1, to: [0, -0.1, 0] });
@@ -436,7 +437,7 @@ export function hutt(k, own = null) {
   k.both(e => k.at(e * 0.283, -0.158, -0.516, () => curl(0, 0, 0.026, e > 0 ? 2.6 : 0.5, e * 1.1, 0.0052, worn, 0.002)));
   k.both(e => {
     armRest(k, s, e * 0.628, -0.17, 0.0, 0.3, { m: plum });
-    loom(k, s, [[e * 0.44, -0.26, -0.9], [e * 0.56, -0.28, -0.55], [e * 0.64, -0.29, -0.2]], [[0.008, s.rubber], [0.006, s.trim], [0.006, lead]], [0.3, 0.7]);
+    loom(k, s, [[e * 0.44, -0.26, -0.9], [e * 0.56, -0.28, -0.55], [e * 0.655, -0.295, -0.11]], [[0.008, s.rubber], [0.006, s.trim], [0.006, lead]], [0.3, 0.7]);
     latch(k, s, e * 0.625, -0.05, 0.03, { m: worn });
   });
   // his tag, on the chain of the key that starts it
@@ -502,7 +503,7 @@ export function gunboat(k) {
       [['T', 'H'], 0.05, 0.08, { bolts: 0.1, r: 0.01 }],
       [['-H', 'H'], 0.06, 0.08, { bolts: 0.1, r: 0.01 }],
       [['a', 'b', 'c'], 0.07, 0.07, { gasket: false, bolts: 0.14, r: 0.01 }],
-      [['p', 'q', 'r', 't'], 0.032, 0.1, { closed: true, bolts: 0, r: 0.008 }],
+      [['p', 'q', 'r', 't'], 0.032, 0.1, { closed: true, square: true, bolts: 0, r: 0.008 }],
       [['T', 'B', 'C'], 0.06, 0.07, { gasket: false, bolts: 0.13, r: 0.01 }],
       [['b', 'B'], 0.07, 0.07, { gasket: false, bolts: 0.12, r: 0.01 }]
     ],
@@ -525,13 +526,18 @@ export function gunboat(k) {
     armour(e, [[0.712, -0.31, -0.3], [0.712, -0.31, 0.08], [0.703, -0.105, 0.08], [0.703, -0.12, -0.3]], 0.03, slabs);
     armour(e, [[0.712, -0.31, 0.095], [0.712, -0.31, 0.47], [0.703, -0.09, 0.47], [0.703, -0.105, 0.095]], 0.022, s.shell);
     // the shutter of the slit: a slab on a screw, wound down when it gets bad
-    const mid = lerp(P(0.2, 0.86), P(0.92, 0.86), 0.5);
     k.on(flip(e, [P(0.24, 0.745), P(0.9, 0.745), P(0.9, 0.95), P(0.24, 0.95)]), (kit, w, h) => {
       k.at(0, 0, 0.045, () => k.box(w, h, 0.03, s.trim, 0.006));
-      for (const x of [-0.56, 0.56]) k.at(x * w, -0.09, 0.05, () => k.cyl(0.007, 0.007, 0.32, raw, 10));
       k.at(0, 0, 0.062, () => k.grab(0.12, 0.03, 0.007, raw, s.gun));
     });
-    void mid;
+    // the two screws it runs down on, one each side of the glass, a nut at both ends
+    k.on(flip(e, [P(0.13, 0.27), P(0.985, 0.27), P(0.985, 0.95), P(0.13, 0.95)]), (kit, w, h) => {
+      for (const x of [-0.5, 0.5]) {
+        k.at(x * w, 0, 0.058, () => k.cyl(0.007, 0.007, h, raw, 10));
+        for (const y of [-0.5, 0.5]) k.at(x * w, y * h, 0.034, () => k.box(0.034, 0.03, 0.062, s.gun, 0.004));
+      }
+      k.at(0, 0.36 * h, 0.05, () => k.box(w, 0.022, 0.014, raw, 0.003));
+    });
     // steps let into the side, for boots
     for (const y of [-0.5, -0.66]) k.at(e * 0.262, y, 0.2, 0, -e * HALF, 0, () => k.grab(0.16, 0.03, 0.008, s.trim, s.gun));
   });
@@ -755,7 +761,7 @@ export function corporate(k, own = null) {
   });
   // pressed into the side under the sill: three ribs to stiffen it, and a pocket for what he brought with him
   k.both(e => {
-    for (let i = 0; i < 3; i++) limb(k, [[0.6, -0.175 - i * 0.038, -0.62 + i * 0.02], [0.665, -0.17 - i * 0.038, -0.4], [0.692, -0.165 - i * 0.038, -0.2]].map(p => m(e, p)), [0.006, 0.0085, 0.006], white, { seg: 8, to: [0, -0.2, 0] });
+    for (let i = 0; i < 3; i++) limb(k, [[-0.53, 0.012], [-0.49, -0.008], [-0.35, -0.012], [-0.2, -0.008], [-0.16, 0.012]].map(([z, d]) => [e * (along(sill, z)[0] + d), -0.172 - i * 0.038, z]), [0.006, 0.0075, 0.0085, 0.0075, 0.006], white, { seg: 8, steps: 4, to: [0, -0.2, 0] });
     k.at(e * 0.672, -0.21, 0.3, 0, -e * HALF, 0, () => {
       k.prism(rounded([[-0.13, -0.075, 0], [0.13, -0.075, 0], [0.13, 0.05, 0], [-0.13, 0.05, 0]], 0.03, 5).map(p => [p[0], p[1]]), 0.03, dark, 0.006);
       if (e > 0) k.at(0.02, 0.052, -0.012, 0.0, 0, 0.05, () => k.box(0.15, 0.05, 0.006, s.trim, 0.001));

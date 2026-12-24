@@ -13,6 +13,9 @@ const m = (e, p) => [e * p[0], p[1], p[2]];
 // The Torrent: one long drop of glass on the back of a flat wing, a hoop behind the head and no other frame.
 export const torrent = k =>
   republic(k, {
+    foils: false,
+    alone: true,
+    arms: 'ORDNANCE',
     tint: { trim: 0xa87a18, mark: 0xa87a18, web: 0x8d8a80 },
     frame(k, s) {
       const sill = bubble(k, [{ x: 0.42, y: -0.14, z: -0.94, top: 0.34, lean: 0.34, p: 2.2 }, { x: 0.565, y: -0.09, z: -0.1, top: 0.56, lean: 0.06, p: 2.3 }, { x: 0.555, y: -0.05, z: 0.49, top: 0.5, p: 2.3 }], s.frame, { foot: { y: -0.165, z: -1.24 }, arches: [[0, 0.0105], [1, 0.02], [2, 0.03]], skin: s.tub });
@@ -39,6 +42,7 @@ export const torrent = k =>
 // The NTB: a round bubble behind a bomber's long square snout, an engine by each shoulder.
 export const ntb = k =>
   republic(k, {
+    foils: false,
     tint: { trim: 0x47613c, mark: 0x47613c, leather: 0x34372c, web: 0x7d7f60 },
     frame(k, s) {
       const sill = bubble(k, [{ x: 0.46, y: -0.14, z: -0.86, top: 0.42, lean: 0.2, p: 2 }, { x: 0.565, y: -0.09, z: -0.24, top: 0.58, lean: 0.08, p: 2 }, { x: 0.555, y: -0.05, z: 0.49, top: 0.46, p: 2 }], s.frame, { foot: { y: -0.165, z: -1.12 }, arches: [[0, 0.015], [1, 0.017], [2, 0.03]], spine: [0, 2, 0.016], skin: s.tub });
@@ -58,6 +62,45 @@ export const ntb = k =>
           k.at(0, 0, -1.2, () => k.box(1.2, 0.1, 0.08, s.gun, 0.02));
         });
         slab(k, [[e * 2.6, 0.2], [e * 8, 1.2], [e * 8, 2.4], [e * 2.6, 3]], -0.42, 0.14, s.hull);
+      });
+    }
+  });
+
+// The Eta-2: a bubble hardly wider than its pilot, held by two slim bars that run from its brow to its crown, on a hull that
+// splits ahead into two prongs, a long cannon along the inside of each. The droid rides in the left wing.
+export const actis = k =>
+  republic(k, {
+    alone: true,
+    arms: 'ORDNANCE',
+    tint: { shell: 0x85888a, frame: 0x8f9294, trim: 0x6e2a24, mark: 0x6e2a24, hull: 0xa3a19b, leather: 0x3a2d24, web: 0x8d8371 },
+    frame(k, s) {
+      const sill = bubble(k, [{ x: 0.38, y: -0.145, z: -0.9, top: 0.3, lean: 0.36, p: 2.2 }, { x: 0.55, y: -0.09, z: -0.2, top: 0.52, lean: 0.12, p: 2.3 }, { x: 0.55, y: -0.05, z: 0.49, top: 0.5, p: 2.3 }], s.frame, { foot: { y: -0.165, z: -1.16 }, arches: [[2, 0.036]], skin: s.tub });
+      k.both(e => {
+        limb(k, [[0.225, -0.158, -1.105], [0.225, 0.225, -0.6], [0.24, 0.475, -0.12], [0.24, 0.47, 0.48]].map(p => m(e, p)), [0.013, 0.0125, 0.014, 0.018], s.frame, { flat: 1.4, seg: 12, to: [0, 0.05, -0.1] });
+        latch(k, s, e * 0.53, -0.045, 0.16);
+      });
+      return sill;
+    },
+    outside(k, s) {
+      const top = [[0.42, -0.2, -1.05], [0.58, -0.15, -0.2], [0.58, -0.11, 1.0]],
+        low = [[0.62, -0.62, -1.25], [0.95, -0.62, -0.2], [0.95, -0.62, 1.3]];
+      // the brow falls to the round window ahead of the pilot's feet
+      skin(k, [[-0.42, -0.2, -1.05], [-0.2, -0.21, -1.2], [0.2, -0.21, -1.2], [0.42, -0.2, -1.05]], [[-0.4, -0.75, -1.3], [-0.2, -0.75, -1.42], [0.2, -0.75, -1.42], [0.4, -0.75, -1.3]], s.hull, [0, 0, 0], { cell: 0.2 });
+      k.both(e => {
+        skin(k, top.map(p => m(e, p)), low.map(p => m(e, p)), s.hull, [0, -3, 0], { cell: 0.22 });
+        // prong and wing in one, seen from above
+        slab(k, [[e * 0.62, 1.4], [e * 0.44, -1.0], [e * 0.4, -3.3], [e * 0.7, -3.6], [e * 1.12, -2.1], [e * 1.15, -1.5], [e * 2.15, -0.85], [e * 2.15, 0.6], [e * 1.0, 1.6]], -0.7, 0.16, s.hull);
+        slab(k, [[e * 0.5, -1.7], [e * 0.48, -2.9], [e * 0.66, -3.1], [e * 0.8, -2.2]], -0.695, 0.165, s.mark);
+        // the long cannon inside each prong
+        pod(k, e * 0.3, -0.72, -3.7, [[0.02, 0], [0.05, 0.02], [0.05, 0.9], [0.075, 0.95], [0.075, 1.9], [0.11, 2], [0.11, 3]], s.gun, 14);
+        // the plate at the wing's tip, which opens
+        k.at(e * 2.2, -0.6, -0.1, 0, 0, e * 0.24, () => k.on([[0, -0.75, 0.5], [0, -0.75, -0.35], [0, 0.85, -0.05], [0, 0.85, 0.5]], (kit, W, H) => k.box(W, H, 0.05, s.gun, 0.01)));
+      });
+      // the droid, sunk to its brow in the left wing
+      k.at(-0.92, -0.62, -1.15, () => {
+        k.lathe([[0.24, -0.05], [0.24, 0.04], [0.222, 0.06], [0.215, 0.12], [0.17, 0.2], [0.09, 0.255], [0, 0.265]], s.steel, { seg: 26, sharp: -1 });
+        k.at(0, 0.07, 0, () => k.torus(0.222, 0.008, s.mark, { seg: 26, tube: 6 }));
+        k.at(0, 0.13, -0.19, () => k.box(0.09, 0.07, 0.05, s.dark, 0.008));
       });
     }
   });
@@ -247,10 +290,12 @@ export const ginivex = k =>
       const bone = paint(0x978a6c, 0.6);
       const sill = bubble(k, [{ x: 0.5, y: -0.15, z: -0.92, top: 0.38, lean: 0.3, p: 2 }, { x: 0.63, y: -0.1, z: -0.36, top: 0.6, lean: 0.12, p: 2 }, { x: 0.6, y: -0.05, z: 0.49, top: 0.5, p: 2 }], s.frame, { n: 6, foot: { y: -0.17, z: -1.18 }, r: 0.016, sill: 0.028, arches: [[1, 0.036, bone, 1.5]], solid: 1, skin: s.tub });
       // the fan's ribs, where they come through the shell to the shaft that turns them
+      // (`t` from the front arch to the back wall, `q` how far out: each rib starts inside the arch)
+      const on = (a, t, q) => [lerp([0.63, 0], [0.6, 0], t)[0] * Math.cos(a) * q, lerp([-0.1, 0], [-0.05, 0], t)[0] + (0.7 - 0.15 * t) * Math.sin(a) * q, -0.36 + 0.12 * Math.sin(a) + t * (0.85 - 0.12 * Math.sin(a))];
       k.both(e => {
-        for (const [a, w] of [[0.32, 0.024], [0.72, 0.028], [1.14, 0.028]]) limb(k, [[-0.24, 1], [0.12, 0.985], [0.46, 0.93]].map(([z, q]) => m(e, [0.6 * Math.cos(a) * q, -0.06 + 0.62 * Math.sin(a) * q, z])), [w, w * 1.25, w * 1.6], bone, { flat: 1.1, to: [0, 0, 0], rough: 0.04 });
+        for (const [a, w] of [[0.32, 0.024], [0.72, 0.028], [1.14, 0.028]]) limb(k, [[0.01, 1], [0.5, 0.985], [0.97, 0.95]].map(([t, q]) => m(e, on(a, t, q))), [w, w * 1.25, w * 1.6], bone, { flat: 1.1, to: [0, 0, 0], rough: 0.04 });
         for (const a of [0.52, 0.93]) {
-          const l = [-0.2, 0.05, 0.4].map((z, i) => m(e, [0.6 * Math.cos(a) * [1.01, 1.012, 0.965][i], -0.06 + 0.62 * Math.sin(a) * [1.01, 1.012, 0.965][i], z]));
+          const l = [0.1, 0.45, 0.9].map(t => m(e, on(a, t, 0.994)));
           strip(k, e > 0 ? l : l.reverse(), 0.007, 0x8cf04c, { level: 0.9 });
         }
       });
@@ -312,7 +357,6 @@ export function vigilance(k) {
     // the two rails the hood slides on, from its sill ahead up over the pilot
     limb(k, [[0.25, -0.161, -1.183], [0.25, 0.277, -0.646], [0.25, 0.551, -0.086]].map(p => m(e, p)), [0.013, 0.0125, 0.017], enamel, { flat: 1.3, seg: 12, to: [0, 0.05, -0.1] });
     // the hood over the glass, its two hinges, and the handle a hand finds in the dark
-    limb(k, [[0.05, 0.56, -0.12], [0.3, 0.53, -0.1], [0.47, 0.36, -0.11], [0.54, 0.14, -0.14]].map(p => m(e, p)), [0.02, 0.028, 0.03, 0.036], s.dark, { flat: 0.8, seg: 12 });
     k.at(e * 0.36, 0.47, 0.02, 0, 0, e * -0.7, () => k.grab(0.15, 0.036, 0.008, s.trim, s.gun));
     latch(k, s, e * 0.53, -0.045, 0.14);
     // plates screwed over the shell behind the shoulder: the flask for the mask, and the wires to the wing
@@ -322,6 +366,8 @@ export function vigilance(k) {
       for (const x of [-0.12, 0.12]) k.at(x, 0, 0.029, () => k.box(0.022, 0.16, 0.042, s.gun, 0.004));
     });
   });
+  const hood = [[0.54, 0.14, -0.14], [0.47, 0.36, -0.11], [0.3, 0.53, -0.1], [0, 0.575, -0.12]];
+  limb(k, [...hood, ...hood.slice(0, 3).reverse().map(p => m(-1, p))], [0.034, 0.03, 0.028, 0.026, 0.028, 0.03, 0.034], s.dark, { flat: 0.8, seg: 12 });
   strip(k, [[-0.13, 0.592, 0.12], [0.13, 0.592, 0.12]], 0.02, 0xffd8c0, { level: 0.7, body: s.gun });
   onePilot(k, s, {
     sill,
@@ -472,6 +518,7 @@ export const umbaran = k => {
 // The NTB as that mod has it: the pilot at the very tip of a wide wedge, white and red, its engines out behind.
 export const ntbWedge = k =>
   republic(k, {
+    foils: false,
     outside(k, s) {
       const red = paint(0x8c2f26, 0.5);
       nose(k, [[-2.3, 0.3, -0.62, -0.95, 0.3], [-1.9, 0.6, -0.42, -1.2, 0.45], [-1.2, 0.72, -0.2, -1.3, 0.62]], s.hull, (i, j) => (i === 0 ? red : s.hull));
@@ -539,7 +586,7 @@ const clanCabin = (k, outside, tint = {}) => {
       b: [0.66, -0.09, -0.28],
       Q: [0.6, 0.3, -0.12],
       R: [0.24, 0.54, -0.16],
-      c: [0.63, -0.05, 0.49],
+      c: [0.63, -0.05, 0.5],
       U: [0.56, 0.32, 0.49],
       V: [0.24, 0.56, 0.49]
     },
@@ -584,10 +631,9 @@ const clanCabin = (k, outside, tint = {}) => {
     plateOn(e, [[0.24, 0.34, -0.66], [0.53, 0.232, -0.6], [0.572, 0.27, -0.2], [0.27, 0.465, -0.23]], e > 0 ? s.shell : clan);
     latch(k, s, e * 0.585, -0.045, 0.3, { m: s.trim });
     // cloth-bound grips on the posts: it is flown hard, and he is not always strapped in
-    k.at(...m(e, lerp(at.b, at.Q, 0.52).map((v, i) => (i ? v : v - 0.034))), 0, 0, e * 0.15, () => {
-      k.at(-e * 0.03, 0, 0.0, 0, 0, HALF, () => k.at(0, 0, 0, HALF, 0, 0, () => k.at(0, 0, 0, 0, 0, HALF, () => k.cyl(0.013, 0.013, 0.15, hide, 14))));
-      for (const y of [-0.085, 0.085]) k.at(-e * 0.012, y, 0, () => k.box(0.05, 0.02, 0.026, dark, 0.004));
-    });
+    const post = (t, off) => m(e, lerp(at.b, at.Q, t).map((v, i) => v + off * [-0.94, 0, 0.34][i]));
+    k.tube([post(0.3, 0.02), post(0.32, 0.055), post(0.38, 0.068), post(0.68, 0.068), post(0.74, 0.055), post(0.76, 0.02)], 0.008, dark, { seg: 10 });
+    limb(k, [0.38, 0.53, 0.68].map(t => post(t, 0.068)), [0.0125, 0.0145, 0.0125], hide, { seg: 14, close: 'roll' });
   });
   onePilot(k, s, {
     sill,

@@ -8,8 +8,8 @@ import { droid, republic, royal, separatist } from './sfcabinsclone.js';
 import { banshee, broadsword, heavy, longsword, sabre, seraph } from './sfcabinshalo.js';
 import { tieAdvanced, tieBomber, tieDefender, tieFighter, tieInterceptor, tiePhantom } from './sfcabinsimperial.js';
 import { sekotan, vongChamber, vongSkipper } from './sfcabinsliving.js';
-import { clanFighter, cutlass, fang, gauntlet, ginivex, hexBomber, hWing, janah, morningStar, ntb, ntbWedge, porax, scyk, torrent, tWing, umbaran, vigilance } from './sfcabinsown.js';
-import { awing, bwing, falcon, vwing, xwing, ywing, z95 } from './sfcabinsrebel.js';
+import { actis, clanFighter, cutlass, fang, gauntlet, ginivex, hexBomber, hWing, janah, morningStar, ntb, ntbWedge, porax, scyk, torrent, tWing, umbaran, vigilance } from './sfcabinsown.js';
+import { awing, bwing, ewing, falcon, vwing, xwing, ywing, z95 } from './sfcabinsrebel.js';
 import { chiss, corporate, gunboat, hutt, veteran } from './sfcabinsrim.js';
 import { houndstooth, ig2000, pirate, skipray, slave1, starviper } from './sfcabinsunderworld.js';
 
@@ -501,6 +501,8 @@ Object.assign(CABINS, {
   scyk: like('gen_hutt', scyk, { seed: 33 }),
   fang: like('zann_starviper', fang, clans),
   gauntlet: like('slave1', gauntlet, clans),
+  actis: like('tie_interceptor', actis, { seed: 22, mid: [0, 0.05, -0.12], bare: CABINS.gen_republic.bare, glow: CABINS.gen_republic.glow, mfd: CABINS.gen_republic.mfd, worn: 0.02, foils: 0 }),
+  rebel_ewing: like('rebel_xwing', ewing, { seed: 11, foils: 0 }),
   a9: like('tie_interceptor', vigilance, {
     seed: 9,
     mid: [0, 0.1, -0.1],
@@ -550,6 +552,8 @@ const OWN = [
   [/^SABAOTH_BOMBER$/i, 'gen_separatist', 'hex_bomber'],
   [/^(GINIVEX|FANBLADE_FIGHTER)/i, 'gen_separatist', 'ginivex'],
   [/^SCYK/i, 'gen_hutt', 'scyk'],
+  [/^(R_)?E[-_]WING$/i, 'rebel_xwing', 'rebel_ewing'],
+  [/ETA_?2/i, 'tie_interceptor', 'actis'],
   [/^A9$/i, 'tie_interceptor', 'a9']
 ];
 export function cabinFor(shipType, id) {
