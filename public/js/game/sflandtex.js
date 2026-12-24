@@ -1,62 +1,388 @@
-// The ground's pictures that a mod keeps at one size only, with no smaller copies. The land game's ground (terrain.js)
-// draws those as plain grey, as its pictures are 512 across and it only looks for that size: here they are made.
+// What the ground of a battle over a land map is drawn with. The land game's own material (terrain.js) is for a camera
+// high over it: pictures of 512 dots over some 200 units, laid from straight above. Flown over low they were blurred, ran
+// down every steep slope and showed how they repeat. This one is made for that, from the same pictures:
+//   each picture is kept as large as its file has it, up to PICTURE.most, and a small one is enlarged (sflandtexwork.js);
+//   on slopes a picture is laid from the side;
+//   it does not repeat in rows: every so far another part of it goes on, blended in;
+//   fine detail of the ground's own kind (rock, earth, grass, snow), made from numbers, is seen close by and fades with
+//   its size on the screen, so there is no line where it ends.
+// Nothing here is set for any one map: a mod's own maps and pictures go the same way.
 import * as THREE from 'three';
-import { loadDDS } from '../dds.js';
-import { decodeDXT } from '../ddsdecode.js';
-import { buildMips, encodeDXT } from '../ddsmips.js';
+import { loadDDS, loadTexture } from '../dds.js';
+import { gfx } from '../gfx.js';
+import { lighting } from '../model.js';
+import { WORK, DETAILS } from './sflandtexwork.js';
 
+// The size of every picture in the ground: as the largest of its files, within these. Bumps show less: at most half.
+export const PICTURE = { least: 1024, most: 2048, bump: 1024, detail: 512 };
 // No picture is brighter than this in all: a pure white one burns out in the sun, and its hills with it.
 const BRIGHT = 215;
+// (as many layers as the land game's ground can have: terrain.js)
+const SLOTS = 64;
+// How wide each of DETAILS lies (units; the twin has these numbers of its own).
+export const WIDE = [46, 27, 21, 44];
 
-const breath = () => new Promise(done => setTimeout(done));
+// ---- workers
 
-// The picture at `size` across and all its smaller copies, as DXT5 blocks; null for one the ground could read by itself.
-export function smaller(dds, size) {
-  if (!dds?.compressed || dds.width !== dds.height || dds.width & (dds.width - 1)) return null;
-  const kind = dds.format === THREE.RGBA_S3TC_DXT1_Format ? 1 : dds.format === THREE.RGBA_S3TC_DXT5_Format ? 5 : 0,
-    last = dds.mipmaps[dds.mipmaps.length - 1];
-  if (!kind || !last || last.width <= size) return null;
-  const w = last.width,
-    k = w / size,
-    from = decodeDXT(last.data, w, w, kind),
-    to = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++)
-      for (let c = 0; c < 4; c++) {
-        let sum = 0;
-        for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) sum += from[((y * k + j) * w + x * k + i) * 4 + c];
-        to[(y * size + x) * 4 + c] = Math.round(sum / (k * k));
-      }
-  const top = encodeDXT(to, size, size, 5);
-  return [top, ...buildMips(top, size, size, 5).map(m => m.data)];
+const crew = { list: null, waiting: new Map(), id: 0, busy: [], broken: false };
+function fail() {
+  crew.broken = true;
+  for (const w of crew.list || []) w.terminate();
+  crew.list = null;
+  for (const { what, job, done } of crew.waiting.values()) done(alone(what, job));
+  crew.waiting.clear();
+}
+async function alone(what, job) {
+  await new Promise(r => setTimeout(r));
+  try {
+    return WORK[what](job);
+  } catch (e) {
+    console.warn('land picture:', e.message);
+    return null;
+  }
+}
+// Has `what` of sflandtexwork.js done with `job`; null if it cannot be. The workers go once nothing is left to do.
+export function work(what, job) {
+  if (crew.broken || typeof Worker === 'undefined') return alone(what, job);
+  try {
+    if (!crew.list) {
+      const many = Math.max(1, Math.min(6, (globalThis.navigator?.hardwareConcurrency || 4) - 3));
+      crew.list = Array.from({ length: many }, () => {
+        const w = new Worker(new URL('./sflandtexwork.js', import.meta.url), { type: 'module' });
+        w.jobs = 0;
+        w.onerror = fail;
+        w.onmessage = ({ data }) => {
+          const q = crew.waiting.get(data.id);
+          crew.waiting.delete(data.id);
+          w.jobs--;
+          if (data.error) console.warn('land picture:', data.error);
+          q?.done(data.made || null);
+          if (!crew.waiting.size) {
+            for (const x of crew.list || []) x.terminate();
+            crew.list = null;
+          }
+        };
+        return w;
+      });
+    }
+  } catch {
+    fail();
+    return alone(what, job);
+  }
+  return new Promise(done => {
+    const id = ++crew.id,
+      w = crew.list.reduce((a, b) => (b.jobs < a.jobs ? b : a));
+    crew.waiting.set(id, { what, job, done });
+    w.jobs++;
+    w.postMessage({ id, what, job });
+  });
 }
 
-// Puts them in the ground's material, `slot` saying where in it each of `layers` lies.
-export async function fillGround(material, layers, slot) {
-  for (const [name, field] of [
-    ['map', 'texture'],
-    ['bump', 'bump']
-  ]) {
-    const all = material?.uniforms?.[name]?.value;
-    if (!all?.mipmaps?.length) continue;
-    const at = new Map();
-    for (const [layer, place] of slot) {
-      const file = layers[layer]?.[field];
-      if (file) at.set(file, [...(at.get(file) || []), place]);
-    }
-    for (const [file, places] of at) {
-      const made = smaller(await loadDDS(file), all.mipmaps[0].width);
-      if (!made) continue;
-      all.mipmaps.forEach((m, k) => {
-        if (made[k]) for (const p of places) m.data.set(made[k], p * made[k].length);
-      });
-      if (name === 'map') {
-        const [r, g, b] = decodeDXT(made[made.length - 1], 4, 4, 5),
-          k = Math.min(1, BRIGHT / Math.max(r, g, b, 1));
-        for (const p of places) material.uniforms.matDiffuse.value[p]?.multiplyScalar(k);
+// A file's picture as the workers take it, or null for one of a kind that cannot be read here. Its own copies of the
+// blocks: a piece of a file would take the whole file with it.
+export function forWork(dds) {
+  const kind = !dds?.compressed ? 0 : { [THREE.RGBA_S3TC_DXT1_Format]: 1, [THREE.RGBA_S3TC_DXT3_Format]: 3, [THREE.RGBA_S3TC_DXT5_Format]: 5 }[dds.format];
+  if (!dds?.mipmaps?.length || kind === undefined) return null;
+  return { kind, mips: dds.mipmaps.filter(m => m.data?.length).map(m => ({ width: m.width, height: m.height, data: new Uint8Array(m.data) })) };
+}
+
+// ---- what the ground is of
+
+const MADE = /concrete|urban|metal|street|panel|_floor|brick|tile(?!rock)|road|deck|runway/i,
+  SNOW = /snow|frost|(^|_)ice/i,
+  GRASS = /grass|moss|flowr|flower|wheat|jungle|lawn|meadow|field/i,
+  ROCK = /rock|cliff|rck|mnt|mount|crtr|crater|tower|lava|volc|stone|geonosis/i,
+  LOOSE = /sand|dirt|mud|gravel|moon|desert|dust|earth|soil|riverbed|ash|salt|beach/i,
+  GREEN = /grnd|ground|forest|temp/i;
+
+// Which of DETAILS goes with a ground picture, how much of it is seen, and whether the picture
+// may be broken up (a road or a floor may not). `mean`: its mean colour.
+export function lookOf(layer, mean = [128, 128, 128]) {
+  const name = layer?.texture || '',
+    at = k => DETAILS.indexOf(k),
+    [r, g, b] = mean,
+    green = g > r * 1.02 && g > b * 1.15;
+  if (MADE.test(name)) return { detail: at('grain'), much: 0.25, broken: false };
+  if (SNOW.test(name)) return { detail: at('snow'), much: 0.42, broken: true };
+  if (GRASS.test(name)) return { detail: at('grass'), much: 0.62, broken: true };
+  if (ROCK.test(name)) return { detail: at('rock'), much: 0.55, broken: true };
+  if (LOOSE.test(name)) return { detail: at('grain'), much: /mud|smth|smooth/i.test(name) ? 0.4 : 0.62, broken: true };
+  if (GREEN.test(name) ? green || r < 1.5 * b : green) return { detail: at('grass'), much: 0.6, broken: true };
+  return { detail: at(layer?.kind === 5 ? 'rock' : 'grain'), much: 0.55, broken: true };
+}
+
+// The two ways a layer's picture runs over the ground, as the land game lays it (terrain.js texturePlanes).
+function planesOf(L) {
+  const k = 1 / (L.tile > 0 ? L.tile : 215),
+    s = Math.sin(L.tilt || 0),
+    c = Math.cos(L.tilt || 0),
+    S = Math.sin(L.turn || 0),
+    C = Math.cos(L.turn || 0);
+  return [
+    [k * C, -k * S, 0],
+    [k * c * S, k * c * C, -k * s]
+  ];
+}
+
+// ---- the material (gpu/programs-sf.js has its twin for WebGPU: change both together)
+
+const VERT = `
+  in vec4 layers; in vec2 corner; in vec3 shade;
+  out vec2 vCorner; out vec3 vNormal; out vec3 vWorld; out vec3 vShade; flat out vec4 vLayers;
+  void main() {
+    vCorner = corner; vLayers = layers; vShade = shade;
+    vNormal = normal; vWorld = position;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }`;
+const FRAG = `
+  precision highp sampler2DArray;
+  uniform sampler2DArray map, bump;
+  uniform sampler2D fineA, fineB, fineC, fineD, clouds;
+  uniform vec4 planeU[${SLOTS}], planeV[${SLOTS}], matDiffuse[${SLOTS}], matSpecular[${SLOTS}];
+  uniform vec3 cloudAt; uniform float detail;
+  uniform vec3 sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint; uniform vec2 fogRange;
+  uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn, shadowTexel;
+  float sunlit(vec3 wp) {
+    if (shadowOn < 0.5) return 1.0;
+    vec3 p = (shadowMatrix * vec4(wp + vec3(0.0, 0.0, 1.5), 1.0)).xyz;
+    if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
+    float d = p.z - 0.0015, o = shadowTexel * 1.3, s = texture(shadowMap, vec3(p.xy, d));
+    s += texture(shadowMap, vec3(p.xy + vec2(-o, -o), d)) + texture(shadowMap, vec3(p.xy + vec2(o, -o), d)) + texture(shadowMap, vec3(p.xy + vec2(-o, o), d)) + texture(shadowMap, vec3(p.xy + vec2(o, o), d));
+    vec2 e = min(p.xy, 1.0 - p.xy);
+    return mix(1.0, mix(0.5, 1.0, s / 5.0), smoothstep(0.0, 0.05, min(e.x, e.y)));
+  }
+  in vec2 vCorner; in vec3 vNormal; in vec3 vWorld; in vec3 vShade; flat in vec4 vLayers;
+  out vec4 outColor;
+  const float WIDE[4] = float[4](${WIDE.map(v => v.toFixed(1)).join(', ')});
+  vec3 n, dPx, dPy, tint, gloss, bent;
+  vec4 fineOf(int kind, vec2 at, vec2 gx, vec2 gy) {
+    if (kind == 0) return textureGrad(fineA, at, gx, gy);
+    if (kind == 1) return textureGrad(fineB, at, gx, gy);
+    if (kind == 2) return textureGrad(fineC, at, gx, gy);
+    return textureGrad(fineD, at, gx, gy);
+  }
+  // Layer i's picture laid along U and V, for a share w of what is seen.
+  void lay(int i, vec3 U, vec3 V, float w) {
+    vec2 at = vec2(dot(U, vWorld), dot(V, vWorld)), gx = vec2(dot(U, dPx), dot(V, dPx)), gy = vec2(dot(U, dPy), dot(V, dPy));
+    float pic = planeU[i].w, bum = planeV[i].w;
+    vec4 t; vec3 b;
+    // (another part of the picture from here on)
+    float part = vShade.y, k = matDiffuse[i].w * detail > 0.5 ? smoothstep(0.38, 0.62, fract(part)) : 0.0;
+    vec2 o = matDiffuse[i].w * detail > 0.5 ? floor(part) * vec2(0.387, 0.619) : vec2(0.0);
+    if (k < 1.0) {
+      t = textureGrad(map, vec3(at + o, pic), gx, gy); b = textureGrad(bump, vec3(at + o, bum), gx, gy).xyz;
+      if (k > 0.0) {
+        vec4 q = textureGrad(map, vec3(at + o + vec2(0.387, 0.619), pic), gx, gy);
+        // (the lighter of the two first, so stones and tufts stay whole)
+        k = clamp((k - 0.5) * 1.6 + 0.5 + dot(q.rgb - t.rgb, vec3(1.2)) * 4.0 * k * (1.0 - k), 0.0, 1.0);
+        t = mix(t, q, k); b = mix(b, textureGrad(bump, vec3(at + o + vec2(0.387, 0.619), bum), gx, gy).xyz, k);
       }
-      all.needsUpdate = true;
-      await breath();
+    } else { o += vec2(0.387, 0.619); t = textureGrad(map, vec3(at + o, pic), gx, gy); b = textureGrad(bump, vec3(at + o, bum), gx, gy).xyz; }
+    b = b * 2.0 - 1.0;
+    int kind = int(matSpecular[i].w);
+    float r = 1.0 / (length(U) * WIDE[kind]), dots = min(dot(gx, gx), dot(gy, gy)) * r * r * ${(PICTURE.detail ** 2).toFixed(1)};
+    if (detail > 0.5 && dots < 48.0) {
+      vec4 f = (fineOf(kind, at * r, gx * r, gy * r) * 2.0 - 1.0) * (1.0 - smoothstep(6.0, 48.0, dots));
+      // (and finer again for ground right under the craft)
+      if (dots < 0.4) f += (fineOf(kind, at.yx * r * 4.3, gx.yx * r * 4.3, gy.yx * r * 4.3).grba * 2.0 - 1.0) * (0.8 - 2.0 * dots);
+      f *= fract(matSpecular[i].w) * (0.3 + 0.7 * vShade.z);
+      t.rgb *= 1.0 + f.b * 0.5; b.xy += f.rg * 0.6;
+    }
+    vec3 T = normalize(U - n * dot(U, n)), B = normalize(V - n * dot(V, n));
+    bent += (T * b.x + B * b.y + n * b.z) * w;
+    tint += t.rgb * matDiffuse[i].rgb * w; gloss += t.a * matSpecular[i].rgb * w;
+  }
+  void layer(float slot, float w) {
+    int i = int(slot + 0.5);
+    vec3 U = planeU[i].xyz, V = planeV[i].xyz;
+    // how near the ground faces the way the picture was laid from: the less, the longer it is drawn out
+    float size = length(U), top = smoothstep(0.5, 0.64, abs(dot(n, cross(U, V))) / (size * size));
+    if (top > 0.0) lay(i, U, V, w * top);
+    if (top < 1.0) {
+      float x = smoothstep(0.42, 0.58, abs(n.x) / max(abs(n.x) + abs(n.y), 0.0001));
+      if (x > 0.0) lay(i, vec3(0.0, size, 0.0), vec3(0.0, 0.0, -size), w * (1.0 - top) * x);
+      if (x < 1.0) lay(i, vec3(size, 0.0, 0.0), vec3(0.0, 0.0, -size), w * (1.0 - top) * (1.0 - x));
     }
   }
+  void main() {
+    n = normalize(vNormal); dPx = dFdx(vWorld); dPy = dFdy(vWorld);
+    tint = gloss = bent = vec3(0.0);
+    if (vLayers.x == vLayers.y && vLayers.x == vLayers.z && vLayers.x == vLayers.w) layer(vLayers.x, 1.0);
+    else {
+      vec4 w = vec4((1.0 - vCorner.x) * (1.0 - vCorner.y), vCorner.x * (1.0 - vCorner.y), (1.0 - vCorner.x) * vCorner.y, vCorner.x * vCorner.y);
+      if (vLayers.y == vLayers.x) { w.x += w.y; w.y = 0.0; }
+      if (vLayers.z == vLayers.x) { w.x += w.z; w.z = 0.0; } else if (vLayers.z == vLayers.y) { w.y += w.z; w.z = 0.0; }
+      if (vLayers.w == vLayers.x) { w.x += w.w; w.w = 0.0; } else if (vLayers.w == vLayers.y) { w.y += w.w; w.w = 0.0; } else if (vLayers.w == vLayers.z) { w.z += w.w; w.w = 0.0; }
+      w = max(w - 0.05, 0.0); w /= w.x + w.y + w.z + w.w;
+      if (w.x > 0.0) layer(vLayers.x, w.x);
+      if (w.y > 0.0) layer(vLayers.y, w.y);
+      if (w.z > 0.0) layer(vLayers.z, w.z);
+      if (w.w > 0.0) layer(vLayers.w, w.w);
+    }
+    vec3 soft = ambient + fillColor * max(dot(n, fillDir), 0.0) + fillColor2 * max(dot(n, fillDir2), 0.0);
+    float far = distance(cameraPosition, vWorld);
+    float shine = clamp(dot(bent, normalize((cameraPosition - vWorld) / far + sunDir)), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
+    vec3 c = tint * (sunColor * clamp(dot(bent, sunDir), 0.0, 1.0) + soft) + gloss * shine * 0.5 * sunColor;
+    c *= texture(clouds, (vWorld.xy + cloudAt.xy) / cloudAt.z).rgb * sunlit(vWorld);
+    float clear = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
+    outColor = vec4(mix(fogTint, c * vShade.x, clear), 1.0);
+  }`;
+
+// A set of pictures of one size, one over the other, from the workers' blocks; null for one that has none.
+function stackOf(made, size, flat) {
+  const levels = Math.log2(size) + 1,
+    mips = [];
+  for (let k = 0; k < levels; k++) {
+    const w = size >> k,
+      each = Math.max(1, w >> 2) ** 2 * 16,
+      data = new Uint8Array(each * made.length);
+    made.forEach((m, i) => {
+      if (m) data.set(m.mips[k], i * each);
+      else for (let o = i * each; o < (i + 1) * each; o += 16) data.set(flat, o);
+    });
+    mips.push({ data, width: w, height: w });
+  }
+  const tex = new THREE.CompressedArrayTexture(mips, size, size, made.length, THREE.RGBA_S3TC_DXT5_Format);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 8;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+// (one block of DXT5 all of one colour)
+function blockOf([r, g, b, a]) {
+  const c = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
+  return [a, a, 0, 0, 0, 0, 0, 0, c & 255, c >> 8, c & 255, c >> 8, 0, 0, 0, 0];
+}
+
+const fine = new Map();
+// The detail of one kind, made once.
+function fineOf(name) {
+  if (!fine.has(name)) fine.set(name, work('detail', { name, n: PICTURE.detail }));
+  return fine.get(name);
+}
+
+// The size a set of pictures is kept at: as its largest, less by the player's own setting for textures, and none too large
+// for so many of them.
+export function sizeFor(files, { least, most }) {
+  const widest = Math.max(0, ...files.map(f => f?.width || 0)),
+    size = 2 ** Math.floor(Math.log2(Math.max(least, Math.min(most, widest || least))));
+  return Math.max(256, (files.length > 24 ? Math.min(size, 1024) : size) >> (gfx.texMip | 0));
+}
+
+// The material of the ground of terrain `t`: { material, slot (which of its places each layer has), tick, ready (once its
+// pictures are in), free }.
+export function landGround(t) {
+  const used = [...new Set(t.layerIndex)].filter(i => t.layers[i]?.texture).sort((a, b) => a - b).slice(0, SLOTS),
+    slot = new Map(used.map((i, k) => [i, k])),
+    // (many layers have the same picture, only turned or larger)
+    names = [[], []],
+    placeOf = (list, name) => {
+      const key = name.toUpperCase();
+      let i = list.findIndex(n => n.toUpperCase() === key);
+      if (i < 0) i = list.push(name) - 1;
+      return i;
+    };
+  const V = (...v) => new THREE.Vector4(...v),
+    planeU = [],
+    planeV = [],
+    matDiffuse = [],
+    matSpecular = [];
+  for (let k = 0; k < SLOTS; k++) {
+    const L = t.layers[used[k]] || {},
+      [a, b] = planesOf(L);
+    planeU.push(V(...a, L.texture ? placeOf(names[0], L.texture) : 0));
+    planeV.push(V(...b, L.texture ? placeOf(names[1], L.bump || '') : 0));
+    matDiffuse.push(V(...(L.diffuse || [1, 1, 1]), 0));
+    matSpecular.push(V(...(L.specular || [1, 1, 1]), 0));
+  }
+  const C = t.clouds || {},
+    cloudAt = new THREE.Vector3(0, 0, C.tile > 0 ? C.tile : 500),
+    clouds = loadTexture(C.texture || ''),
+    { sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, shadowTexel } = lighting;
+  const material = new THREE.ShaderMaterial({
+    name: 'sfGround',
+    glslVersion: THREE.GLSL3,
+    vertexShader: VERT,
+    fragmentShader: FRAG,
+    uniforms: {
+      map: { value: null },
+      bump: { value: null },
+      fineA: { value: null },
+      fineB: { value: null },
+      fineC: { value: null },
+      fineD: { value: null },
+      clouds: { value: clouds },
+      planeU: { value: planeU },
+      planeV: { value: planeV },
+      matDiffuse: { value: matDiffuse },
+      matSpecular: { value: matSpecular },
+      cloudAt: { value: cloudAt },
+      detail: { value: 1 },
+      ...{ sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, shadowTexel }
+    }
+  });
+  lighting.cloudMap.value = clouds;
+  lighting.cloudAt.value.copy(cloudAt);
+  const mine = [],
+    U = material.uniforms;
+  const pictures = async (list, range, flat, field) => {
+    const files = await Promise.all(list.map(n => (n ? loadDDS(n) : null))),
+      size = sizeFor(files, range),
+      made = await Promise.all(
+        files.map(f => {
+          const job = forWork(f);
+          return job?.mips.length ? work('picture', { ...job, size }) : null;
+        })
+      );
+    mine.push((U[field].value = stackOf(made, size, blockOf(flat))));
+    return { files, made };
+  };
+  const ready = Promise.all([
+    pictures(names[0], PICTURE, [128, 128, 128, 0], 'map').then(({ files, made }) => {
+      used.forEach((i, k) => {
+        const p = planeU[k].w,
+          look = lookOf(t.layers[i], made[p]?.mean);
+        matDiffuse[k].w = look.broken ? 1 : 0;
+        matSpecular[k].w = look.detail + Math.min(0.99, look.much);
+        const mips = files[p]?.mipmaps;
+        if (made[p] && files[p].compressed && mips[mips.length - 1].width > 512) {
+          const s = Math.min(1, BRIGHT / Math.max(...made[p].mean, 1));
+          matDiffuse[k].set(matDiffuse[k].x * s, matDiffuse[k].y * s, matDiffuse[k].z * s, matDiffuse[k].w);
+        }
+      });
+    }),
+    pictures(names[1], { least: 512, most: PICTURE.bump }, [128, 128, 255, 255], 'bump'),
+    ...DETAILS.map(async (name, k) => {
+      const made = await fineOf(name);
+      if (!made) return;
+      const tex = new THREE.DataTexture(made.data, PICTURE.detail, PICTURE.detail, THREE.RGBAFormat);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.generateMipmaps = true;
+      tex.anisotropy = 4;
+      tex.needsUpdate = true;
+      mine.push((U['fine' + 'ABCD'[k]].value = tex));
+    })
+  ]);
+  const drift = C.drift || [0, 0, 0];
+  return {
+    material,
+    slot,
+    ready,
+    tick(dt) {
+      cloudAt.x += drift[0] * dt;
+      cloudAt.y += drift[1] * dt;
+      lighting.cloudAt.value.copy(cloudAt);
+      // (the plainest ground for the lowest shader setting: neither detail nor broken up)
+      U.detail.value = (gfx.shader | 0) > 0 ? 1 : 0;
+    },
+    free() {
+      for (const x of mine) x.dispose();
+      material.dispose();
+    }
+  };
 }

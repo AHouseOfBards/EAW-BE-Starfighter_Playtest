@@ -1,11 +1,11 @@
 // What a Starfighter battle over a land map looks like (sfland.js has the ground itself): the ground's mesh, its water,
-// sky, light and haze, and the map's trees, rocks and other props. The ground is drawn with the land game's own
-// material, whose textures go by place in the world, so they repeat at their own size however far the ground is spread.
+// sky, light and haze, and the map's trees, rocks and other props. The ground is drawn with a
+// material of its own (sflandtex.js), whose textures go by place in the world, as the land game's do.
 import * as THREE from 'three';
 import { lighting, loadModel, setPlanetEnvironment } from '../model.js';
 import { gfx } from '../gfx.js';
 import { loadALO } from '../alo.js';
-import { buildTerrain, buildWater, drawSky, skyMaterial } from './terrain.js';
+import { buildWater, drawSky, skyMaterial } from './terrain.js';
 import { landModelOf, noise } from './sfland.js';
 import { arrivalBlack } from './sflandraid.js';
 import { LandKick, kickHits } from './sflandkick.js';
@@ -14,8 +14,10 @@ import { LandDress } from './sflanddress.js';
 import { isTower } from './sflandcity.js';
 import { LandFight } from './sflandfight.js';
 import { landWater } from './sflandwater.js';
-import { bloomsOf, cardsOf, grassOf, groundUnder, snowOf, tuftsOf } from './sflandtufts.js';
-import { fillGround } from './sflandtex.js';
+import { GRASS_CUT, bloomsOf, cardsOf, grassOf, groundUnder, snowOf, tuftsOf } from './sflandtufts.js';
+import { PLANT } from './sflandthings.js';
+import { landGround } from './sflandtex.js';
+import { Leaves } from './sflandleaf.js';
 
 const DEG = Math.PI / 180;
 const CHUNK = 32; // (grid cells to a side of one piece of the ground)
@@ -35,22 +37,14 @@ const CLOUDS = 7;
 // How far off a city's towers are drawn whole.
 const PLAIN = 3400;
 
-// The ground's own material and which slot of it each texture layer has, from the land game's builder: given a patch of
-// two cells that names every layer the map uses.
-async function groundMaterial(t) {
-  const patch = { size: 3, heights: new Float32Array(9), layerIndex: new Uint8Array(9).fill(t.layerIndex[0]), shade: new Uint8Array(9).fill(254), layers: t.layers, clouds: { ...t.clouds, tile: (t.clouds?.tile > 0 ? t.clouds.tile : 500) * CLOUDS }, extraLayers: [...new Set(t.layerIndex)] };
-  const mesh = await buildTerrain(patch);
-  let material = mesh.material;
-  if (!material) mesh.traverse(o => o.name === 'GroundApron' && (material = o.material));
-  await fillGround(material, t.layers, patch.paint.slot);
-  return { material, slot: patch.paint.slot, tick: mesh.userData.tick };
-}
-
 function groundMesh(land, material, slot) {
   const t = land.source.terrain,
     { axisX, axisY, nx, ny, h, cellAt } = land.grid,
     group = new THREE.Group();
   const cell = new Int32Array(nx * ny),
+    // (which part of its picture each place has, and how thick its fine detail lies: sflandtex.js)
+    part = new Float32Array(nx * ny),
+    thick = new Float32Array(nx * ny),
     nor = new Float32Array(nx * ny * 3);
   for (let j = 0; j < ny; j++)
     for (let i = 0; i < nx; i++) {
@@ -68,6 +62,8 @@ function groundMesh(land, material, slot) {
       // (the borders between textures wander a little, or they would run along the grid)
       const x = axisX[i],
         y = axisY[j];
+      part[k] = 1.7 * noise(x / 760 + 11, y / 760) + 0.5 * noise(x / 230, y / 230 + 5);
+      thick[k] = Math.max(0, Math.min(1, 0.5 + 0.7 * noise(x / 210 + 21, y / 210) + 0.45 * noise(x / 83, y / 83 + 9)));
       cell[k] = cellAt(x + 26 * noise(x / 90, y / 90), y + 26 * noise(x / 90 + 40, y / 90));
     }
   const has = c => slot.has(t.layerIndex[c]);
@@ -80,7 +76,7 @@ function groundMesh(land, material, slot) {
         nrm = new Float32Array(quads * 12),
         lay = new Float32Array(quads * 16),
         cor = new Float32Array(quads * 8),
-        shd = new Float32Array(quads * 4),
+        shd = new Float32Array(quads * 12),
         idx = new Uint16Array(quads * 6);
       let v = 0,
         q = 0;
@@ -102,7 +98,9 @@ function groundMesh(land, material, slot) {
             lay.set(L, o * 4);
             cor[o * 2] = c & 1;
             cor[o * 2 + 1] = c >> 1;
-            shd[o] = Math.min(1, t.shade[cell[k]] / 254);
+            shd[o * 3] = Math.min(1, t.shade[cell[k]] / 254);
+            shd[o * 3 + 1] = part[k];
+            shd[o * 3 + 2] = thick[k];
           }
           // (the two triangles sfland.js heightAt reads)
           idx.set([v, v + 1, v + 3, v, v + 3, v + 2], q);
@@ -114,7 +112,7 @@ function groundMesh(land, material, slot) {
       g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
       g.setAttribute('layers', new THREE.BufferAttribute(lay, 4));
       g.setAttribute('corner', new THREE.BufferAttribute(cor, 2));
-      g.setAttribute('shade', new THREE.BufferAttribute(shd, 1));
+      g.setAttribute('shade', new THREE.BufferAttribute(shd, 3));
       g.setIndex(new THREE.BufferAttribute(idx, 1));
       g.computeBoundingSphere();
       const m = new THREE.Mesh(g, material);
@@ -278,7 +276,7 @@ function simpler(g, n = [4, 4, 9]) {
 
 // All that stands on the ground (sflandthings.js), or `things` of it. Each kind's pieces in one tile of the map, `TILE`
 // wide, are drawn as one, as far as `reach` or else by how tall they are.
-async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) {
+async function propsOf(land, leaves, things = land.things.list, TILE = 1600, reach = 0) {
   const plain = reach > 0;
   const group = new THREE.Group(),
     tiles = new Map(),
@@ -302,7 +300,7 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
     if (snow(o.x, o.y) && (await flowers(inst))) continue;
     const key = `${o.file}|${Math.floor(o.x / TILE)}|${Math.floor(o.y / TILE)}`;
     let t = tiles.get(key);
-    if (!t) tiles.set(key, (t = { inst, tower: isTower(o.type), tree: /(?<!s)tree|palm|maple|(?<!s)pine|canopy/i.test(o.type.name + o.file), wide: TILE, at: [], x: (Math.floor(o.x / TILE) + 0.5) * TILE, y: (Math.floor(o.y / TILE) + 0.5) * TILE, tall: 0, scale: 0 }));
+    if (!t) tiles.set(key, (t = { inst, tower: isTower(o.type), plant: PLANT.test(o.type.name + o.file), tree: /(?<!s)tree|palm|maple|(?<!s)pine|canopy/i.test(o.type.name + o.file), wide: TILE, at: [], x: (Math.floor(o.x / TILE) + 0.5) * TILE, y: (Math.floor(o.y / TILE) + 0.5) * TILE, tall: 0, scale: 0 }));
     t.scale = Math.max(t.scale, o.scale);
     t.at.push(new THREE.Matrix4().fromArray(o.m));
   }
@@ -318,7 +316,7 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
         const picture = o.material.uniforms?.map?.value,
           name = inst.model.meshes.flatMap(m => m.subs).map(s => s.material?.params?.BaseTexture).find(Boolean),
           geo = picture && name && cardsOf(o.geometry);
-        tufts.set(o.geometry, geo ? { geo, material: await grassOf(name, picture) } : { geo: tuftsOf(o.geometry), material: o.material });
+        tufts.set(o.geometry, geo ? { geo, material: await grassOf(name, leaves.picture(picture, GRASS_CUT)) } : { geo: tuftsOf(o.geometry), material: leaves.of(o.material) });
       }
     }
   let count = 0,
@@ -341,15 +339,16 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
       g.boundingBox = from.boundingBox;
       g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(t.at.length * 4), 4));
       if (tuft?.attributes.leaf) g.setAttribute('ground', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => under(w.elements[12], w.elements[13]))), 4));
-      const im = new THREE.InstancedMesh(g, tuft ? tufts.get(o.geometry).material : o.material, t.at.length);
+      const own = t.plant ? leaves.of(o.material) : o.material,
+        im = new THREE.InstancedMesh(g, tuft ? tufts.get(o.geometry).material : own, t.at.length);
       t.tall = Math.max(t.tall, (o.geometry.boundingBox.max.z - o.geometry.boundingBox.min.z) * t.scale);
       t.at.forEach((w, i) => im.setMatrixAt(i, m.multiplyMatrices(w, o.matrixWorld)));
       im.computeBoundingSphere();
       im.matrixAutoUpdate = false;
       im.visible = false;
       im.userData.tuft = !!tuft;
-      const far = tuft || !t.tree ? null : farLeaves(o.material);
-      if (far) im.userData.leaves = [o.material, far];
+      const far = tuft || !t.tree ? null : farLeaves(own);
+      if (far) im.userData.leaves = [own, far];
       group.add(im);
       t.meshes.push(im);
       count++;
@@ -397,8 +396,11 @@ export async function layLandView(renderer, world) {
     env = land.source.environment,
     ticks = [];
   light(env);
-  const { material, slot, tick } = await groundMaterial(land.source.terrain);
-  if (tick) ticks.push(tick);
+  const t = land.source.terrain,
+    look = landGround({ ...t, clouds: { ...t.clouds, tile: (t.clouds?.tile > 0 ? t.clouds.tile : 500) * CLOUDS } }),
+    { material, slot } = look,
+    leaves = new Leaves();
+  ticks.push(look.tick);
   const root = new THREE.Group();
   root.name = 'SfLand';
   root.userData.still = false;
@@ -408,10 +410,10 @@ export async function layLandView(renderer, world) {
   if (water) root.add(water);
   const dress = new LandDress(renderer, world, land, root);
   await dress.ready();
-  const props = await propsOf(land);
+  const props = await propsOf(land, leaves);
   root.add(props);
   // (a city's towers, thousands of them, are plainer from a way off)
-  const plain = land.city ? await propsOf(land, land.things.list.filter(o => isTower(o.type)), 1600, 12000) : null;
+  const plain = land.city ? await propsOf(land, leaves, land.things.list.filter(o => isTower(o.type)), 1600, 12000) : null;
   if (plain) {
     root.add(plain);
     for (const t of plain.userData.tiles) t.near = PLAIN;
@@ -419,7 +421,7 @@ export async function layLandView(renderer, world) {
   }
   // (a city, and forests, go on past where anyone can fly)
   const far = land.things.skyline,
-    skyline = !far.length ? null : land.city ? await propsOf(land, far, 5000, 17000) : await propsOf(land, far, 2400);
+    skyline = !far.length ? null : land.city ? await propsOf(land, leaves, far, 5000, 17000) : await propsOf(land, leaves, far, 2400);
   if (skyline) root.add(skyline);
   await skyOf(renderer, land.source, ticks);
   land.picture = pictureOf(land);
@@ -464,12 +466,15 @@ export async function layLandView(renderer, world) {
   const black = document.createElement('div');
   black.style.cssText = 'position:fixed;inset:0;background:#000;pointer-events:none;z-index:49;opacity:0;display:none';
   document.body.append(black);
+  await Promise.all([look.ready, leaves.ready()]);
   renderer.scene.add(root);
   const { dispose } = renderer;
   renderer.dispose = function (...a) {
     dress.dispose();
     black.remove();
     sunlight.dispose();
+    look.free();
+    leaves.free();
     water?.userData.dispose?.();
     return dispose.apply(this, a);
   };
@@ -497,7 +502,6 @@ export async function layLandView(renderer, world) {
       dress.frame(dt, r);
       fight?.frame(dt);
       lighting.fogRange.value.set(HAZE[0] * (1 - dress.weather.fog), HAZE[1]);
-      material.uniforms.detail.value = 1;
       if (renderer.chase) renderer.chase.overLand = true;
       const eye = renderer.camera.position;
       for (const t of [...props.userData.tiles, ...(plain?.userData.tiles || []), ...(skyline?.userData.tiles || [])]) {

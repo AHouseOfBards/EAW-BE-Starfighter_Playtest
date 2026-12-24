@@ -40,7 +40,7 @@ const { landModelName } = await import('../public/js/game/land.js');
 const { RAID, layRaid, tendBase } = await import('../public/js/game/sflandraid.js');
 const { landStep } = await import('../public/js/game/sflandhit.js');
 const { coverHit } = await import('../public/js/game/sfordnance.js');
-const { smaller } = await import('../public/js/game/sflandtex.js');
+const { pictureOf } = await import('../public/js/game/sflandtexwork.js');
 const { encodeDXT } = await import('../public/js/ddsmips.js');
 const { decodeDXT } = await import('../public/js/ddsdecode.js');
 const { GUN, tipOf } = await import('../public/js/game/sflandguns.js');
@@ -51,16 +51,19 @@ const { lighting, getModelData } = await import('../public/js/model.js');
 const MAPS = await findRaidMaps();
 assert.equal(MAPS.length, 6, 'every map of the base game');
 
-// a mod's ground picture with no smaller copies is drawn as itself, not as plain grey
+// a mod's ground picture with no smaller copies is drawn as itself, not as plain grey, whatever size it is wanted at
 {
   const w = 1024,
     rgba = new Uint8Array(w * w * 4).map((_, i) => [200, 160, 40, 255][i & 3]),
-    one = { compressed: true, format: THREE.RGBA_S3TC_DXT1_Format, width: w, height: w, mipmaps: [{ data: encodeDXT(rgba, w, w, 1), width: w, height: w }] },
-    made = smaller(one, 512);
-  assert.equal(made.length, 10, 'a copy of every size from 512 down');
-  made.forEach((d, k) => assert.equal(d.length, Math.max(1, (512 >> k) >> 2) ** 2 * 16));
-  for (const k of [0, 9]) decodeDXT(made[k], Math.max(4, 512 >> k), Math.max(4, 512 >> k), 5).slice(0, 3).forEach((v, c) => assert.ok(Math.abs(v - rgba[c]) < 9, 'in its own colour'));
-  assert.equal(smaller({ ...one, mipmaps: [one.mipmaps[0], { data: new Uint8Array(0), width: 512, height: 512 }] }, 512), null, 'one that has them is left alone');
+    mips = [{ data: encodeDXT(rgba, w, w, 1), width: w, height: w }];
+  for (const size of [512, 1024, 2048]) {
+    const { mips: made, mean } = pictureOf({ mips, kind: 1, size }),
+      n = Math.log2(size);
+    assert.equal(made.length, n + 1, 'a copy of every size from the largest down');
+    made.forEach((d, k) => assert.equal(d.length, Math.max(1, (size >> k) >> 2) ** 2 * 16));
+    for (const k of [0, n]) decodeDXT(made[k], Math.max(4, size >> k), Math.max(4, size >> k), 5).slice(0, 3).forEach((v, c) => assert.ok(Math.abs(v - rgba[c]) < 9, 'in its own colour'));
+    mean.forEach((v, c) => assert.ok(Math.abs(v - rgba[c]) < 9));
+  }
 }
 
 const STEP = 1 / 30,

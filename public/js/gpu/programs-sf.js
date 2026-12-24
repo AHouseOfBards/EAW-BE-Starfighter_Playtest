@@ -1,6 +1,6 @@
 // The Starfighter modes' own shaders for WebGPU, kept apart from the engine's. Each is the twin of a ShaderMaterial of
 // ours: change both together.
-import { families, simple } from './programs.js';
+import { PASS_WGSL, families, num, simple, texBinding, vec4 } from './programs.js';
 
 // game/sffx.js FxBatch: flames, smoke, scorches, sparks and wreckage, cut from one sheet of shapes.
 const sfFx = simple({
@@ -309,7 +309,7 @@ fn sunlit(wp: vec3f) -> f32 {
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let t = textureSample(mapT, mapS, v.vUv);
-  let a = t.a * smoothstep(0.0, 0.25, v.vUp);
+  let a = clamp((t.a - 0.35) / max(fwidth(t.a) * 1.4, 0.05) + 0.5, 0.0, 1.0) * smoothstep(0.0, 0.25, v.vUp);
   if (a < 0.2) { discard; }
   let far = distance(P.cameraPosition, v.vWorld);
   let own = t.rgb * D.bright * min(dot(v.vGround.rgb, vec3f(0.299, 0.587, 0.114)), 0.62);
@@ -321,4 +321,161 @@ fn sunlit(wp: vec3f) -> f32 {
 }`
 });
 
-families.push(sfFx, sfBolt, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft);
+// game/sflandtex.js: the ground of a battle over a land map.
+const GROUND_SLOTS = 64,
+  GROUND_LISTS = ['planeU', 'planeV', 'matDiffuse', 'matSpecular'],
+  GROUND_FINE = ['fineA', 'fineB', 'fineC', 'fineD'];
+const sfGround = {
+  name: 'sfGround',
+  match: m => m.isShaderMaterial && m.name === 'sfGround',
+  key: () => 'sfGround',
+  attributes: () => ({
+    vertex: [
+      ['position', 3, 0],
+      ['normal', 3, 1],
+      ['layers', 4, 2],
+      ['corner', 2, 3],
+      ['shade', 3, 4]
+    ],
+    instance: []
+  }),
+  layout: [
+    ...texBinding(0, 'float', '2d-array'),
+    ...texBinding(2, 'float', '2d-array'),
+    ...texBinding(4),
+    ...GROUND_FINE.flatMap((_, k) => texBinding(6 + k * 2)),
+    { binding: 14, visibility: 3, buffer: { type: 'uniform' } }
+  ],
+  textures: m => ['map', 'bump', 'clouds', ...GROUND_FINE].map(k => m.uniforms[k].value),
+  block: {
+    size: (GROUND_SLOTS * 4 + 1) * 16,
+    fill(m, f) {
+      const U = m.uniforms;
+      GROUND_LISTS.forEach((name, q) => {
+        for (let k = 0; k < GROUND_SLOTS; k++) vec4(f, (q * GROUND_SLOTS + k) * 4, U[name].value[k]);
+      });
+      const c = U.cloudAt.value,
+        o = GROUND_SLOTS * 16;
+      f[o] = c.x;
+      f[o + 1] = c.y;
+      f[o + 2] = c.z;
+      f[o + 3] = num(U.detail);
+    }
+  },
+  params() {},
+  code: () =>
+    PASS_WGSL +
+    `
+struct Draw { model: mat4x4f, modelView: mat4x4f }
+struct Ground { ${GROUND_LISTS.map(n => `${n}: array<vec4f, ${GROUND_SLOTS}>`).join(', ')}, cloudAt: vec3f, detail: f32 }
+@group(1) @binding(0) var mapT: texture_2d_array<f32>;
+@group(1) @binding(1) var mapS: sampler;
+@group(1) @binding(2) var bumpT: texture_2d_array<f32>;
+@group(1) @binding(3) var bumpS: sampler;
+@group(1) @binding(4) var cloudsT: texture_2d<f32>;
+@group(1) @binding(5) var cloudsS: sampler;
+${GROUND_FINE.map((n, k) => `@group(1) @binding(${6 + k * 2}) var ${n}T: texture_2d<f32>;\n@group(1) @binding(${7 + k * 2}) var ${n}S: sampler;`).join('\n')}
+@group(1) @binding(14) var<uniform> G: Ground;
+@group(2) @binding(0) var<uniform> D: Draw;
+struct VIn { @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) layers: vec4f, @location(3) corner: vec2f, @location(4) shade: vec3f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vCorner: vec2f, @location(1) vNormal: vec3f, @location(2) vWorld: vec3f, @location(3) vShade: vec3f, @location(4) @interpolate(flat) vLayers: vec4f }
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut;
+  o.vCorner = i.corner; o.vLayers = i.layers; o.vShade = i.shade;
+  o.vNormal = i.normal; o.vWorld = i.position;
+  o.pos = glDepth(P.proj * D.modelView * vec4f(i.position, 1.0));
+  return o;
+}
+fn sunlit(wp: vec3f) -> f32 {
+  if (P.shadowOn < 0.5) { return 1.0; }
+  let p = (P.shadowMatrix * vec4f(wp + vec3f(0.0, 0.0, 1.5), 1.0)).xyz;
+  if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) { return 1.0; }
+  let d = p.z - 0.0015; let o = P.shadowTexel * 1.3;
+  var s = textureSampleCompareLevel(shadowMap, shadowS, p.xy, d);
+  s += textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(-o, -o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(o, -o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(-o, o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(o, o), d);
+  let e = min(p.xy, 1.0 - p.xy);
+  return mix(1.0, mix(0.5, 1.0, s / 5.0), smoothstep(0.0, 0.05, min(e.x, e.y)));
+}
+var<private> n: vec3f;
+var<private> dPx: vec3f;
+var<private> dPy: vec3f;
+var<private> tint: vec3f;
+var<private> gloss: vec3f;
+var<private> bent: vec3f;
+var<private> vWorld: vec3f;
+var<private> part: f32;
+var<private> thick: f32;
+const WIDE = array<f32, 4>(46.0, 27.0, 21.0, 44.0);
+const NEXT = vec2f(0.387, 0.619);
+fn fineOf(kind: i32, at: vec2f, gx: vec2f, gy: vec2f) -> vec4f {
+  if (kind == 0) { return textureSampleGrad(fineAT, fineAS, at, gx, gy); }
+  if (kind == 1) { return textureSampleGrad(fineBT, fineBS, at, gx, gy); }
+  if (kind == 2) { return textureSampleGrad(fineCT, fineCS, at, gx, gy); }
+  return textureSampleGrad(fineDT, fineDS, at, gx, gy);
+}
+fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
+  let at = vec2f(dot(U, vWorld), dot(V, vWorld)); let gx = vec2f(dot(U, dPx), dot(V, dPx)); let gy = vec2f(dot(U, dPy), dot(V, dPy));
+  let pic = i32(G.planeU[i].w + 0.5); let bum = i32(G.planeV[i].w + 0.5);
+  let broken = G.matDiffuse[i].w * G.detail > 0.5;
+  var k = select(0.0, smoothstep(0.38, 0.62, fract(part)), broken);
+  var o = select(vec2f(0.0), floor(part) * NEXT, broken);
+  if (k >= 1.0) { o += NEXT; }
+  var t = textureSampleGrad(mapT, mapS, at + o, pic, gx, gy);
+  var b = textureSampleGrad(bumpT, bumpS, at + o, bum, gx, gy).xyz;
+  if (k > 0.0 && k < 1.0) {
+    let q = textureSampleGrad(mapT, mapS, at + o + NEXT, pic, gx, gy);
+    k = clamp((k - 0.5) * 1.6 + 0.5 + dot(q.rgb - t.rgb, vec3f(1.2)) * 4.0 * k * (1.0 - k), 0.0, 1.0);
+    t = mix(t, q, k); b = mix(b, textureSampleGrad(bumpT, bumpS, at + o + NEXT, bum, gx, gy).xyz, k);
+  }
+  b = b * 2.0 - 1.0;
+  let kind = clamp(i32(G.matSpecular[i].w), 0, 3);
+  let r = 1.0 / (length(U) * WIDE[kind]); let dots = min(dot(gx, gx), dot(gy, gy)) * r * r * 262144.0;
+  if (G.detail > 0.5 && dots < 48.0) {
+    var f = (fineOf(kind, at * r, gx * r, gy * r) * 2.0 - 1.0) * (1.0 - smoothstep(6.0, 48.0, dots));
+    if (dots < 0.4) { f += (fineOf(kind, at.yx * r * 4.3, gx.yx * r * 4.3, gy.yx * r * 4.3).grba * 2.0 - 1.0) * (0.8 - 2.0 * dots); }
+    f *= fract(G.matSpecular[i].w) * (0.3 + 0.7 * thick);
+    t = vec4f(t.rgb * (1.0 + f.b * 0.5), t.a); b = vec3f(b.xy + f.rg * 0.6, b.z);
+  }
+  let Tv = normalize(U - n * dot(U, n)); let Bv = normalize(V - n * dot(V, n));
+  bent += (Tv * b.x + Bv * b.y + n * b.z) * w;
+  tint += t.rgb * G.matDiffuse[i].rgb * w; gloss += t.a * G.matSpecular[i].rgb * w;
+}
+fn layer(slot: f32, w: f32) {
+  let i = clamp(i32(slot + 0.5), 0, ${GROUND_SLOTS - 1});
+  let U = G.planeU[i].xyz; let V = G.planeV[i].xyz;
+  let size = length(U); let top = smoothstep(0.5, 0.64, abs(dot(n, cross(U, V))) / (size * size));
+  if (top > 0.0) { lay(i, U, V, w * top); }
+  if (top < 1.0) {
+    let x = smoothstep(0.42, 0.58, abs(n.x) / max(abs(n.x) + abs(n.y), 0.0001));
+    if (x > 0.0) { lay(i, vec3f(0.0, size, 0.0), vec3f(0.0, 0.0, -size), w * (1.0 - top) * x); }
+    if (x < 1.0) { lay(i, vec3f(size, 0.0, 0.0), vec3f(0.0, 0.0, -size), w * (1.0 - top) * (1.0 - x)); }
+  }
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  vWorld = v.vWorld; part = v.vShade.y; thick = v.vShade.z;
+  n = normalize(v.vNormal); dPx = dpdx(vWorld); dPy = dpdy(vWorld);
+  let cl = textureSample(cloudsT, cloudsS, (vWorld.xy + G.cloudAt.xy) / G.cloudAt.z).rgb;
+  let Ly = v.vLayers;
+  if (Ly.x == Ly.y && Ly.x == Ly.z && Ly.x == Ly.w) { layer(Ly.x, 1.0); }
+  else {
+    var w = vec4f((1.0 - v.vCorner.x) * (1.0 - v.vCorner.y), v.vCorner.x * (1.0 - v.vCorner.y), (1.0 - v.vCorner.x) * v.vCorner.y, v.vCorner.x * v.vCorner.y);
+    if (Ly.y == Ly.x) { w.x += w.y; w.y = 0.0; }
+    if (Ly.z == Ly.x) { w.x += w.z; w.z = 0.0; } else if (Ly.z == Ly.y) { w.y += w.z; w.z = 0.0; }
+    if (Ly.w == Ly.x) { w.x += w.w; w.w = 0.0; } else if (Ly.w == Ly.y) { w.y += w.w; w.w = 0.0; } else if (Ly.w == Ly.z) { w.z += w.w; w.w = 0.0; }
+    w = max(w - 0.05, vec4f(0.0)); w /= w.x + w.y + w.z + w.w;
+    if (w.x > 0.0) { layer(Ly.x, w.x); }
+    if (w.y > 0.0) { layer(Ly.y, w.y); }
+    if (w.z > 0.0) { layer(Ly.z, w.z); }
+    if (w.w > 0.0) { layer(Ly.w, w.w); }
+  }
+  let soft = P.ambient + P.fillColor * max(dot(n, P.fillDir), 0.0) + P.fillColor2 * max(dot(n, P.fillDir2), 0.0);
+  let far = distance(P.cameraPosition, vWorld);
+  var shine = clamp(dot(bent, normalize((P.cameraPosition - vWorld) / far + P.sunDir)), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
+  var c = tint * (P.sunColor * clamp(dot(bent, P.sunDir), 0.0, 1.0) + soft) + gloss * shine * 0.5 * P.sunColor;
+  c *= cl * sunlit(vWorld);
+  let clear = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
+  return vec4f(mix(P.fogTint, c * v.vShade.x, clear), 1.0);
+}`
+};
+
+families.push(sfGround, sfFx, sfBolt, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft);

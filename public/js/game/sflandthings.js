@@ -10,7 +10,7 @@ import { isLine, isTower, isWild, onWalls, towersOf } from './sflandcity.js';
 
 const DEG = Math.PI / 180;
 // (a street light is no tree, nor a spine a pine)
-const PLANT = /(?<!s)tree|bush|fern|palm|maple|(?<!s)pine|cattail|weed|grass|grnd|groundcover|bamboo|canopy|shroom|tulip|plant|vine/i,
+export const PLANT = /(?<!s)tree|bush|fern|palm|maple|(?<!s)pine|cattail|weed|grass|grnd|groundcover|bamboo|canopy|shroom|tulip|plant|vine/i,
   ROCK = /rock|crystal|boulder/i,
   SOFT = /grass|grnd|groundcover|weed|fern|cattail|tulip|bush|vine/i;
 // How far past the battle's edge there are any.

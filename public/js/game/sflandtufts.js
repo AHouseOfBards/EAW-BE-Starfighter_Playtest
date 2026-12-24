@@ -174,7 +174,8 @@ const FRAG = `
   }
   void main() {
     vec4 t = texture2D(map, vUv);
-    float a = t.a * smoothstep(0.0, 0.25, vUp);
+    // (its edge a dot of the screen wide, however near it is)
+    float a = clamp((t.a - 0.35) / max(fwidth(t.a) * 1.4, 0.05) + 0.5, 0.0, 1.0) * smoothstep(0.0, 0.25, vUp);
     if (a < 0.2) discard;
     float far = distance(cameraPosition, vWorld);
     // (no brighter on snow, 0.9 and up: flowers there glowed)
@@ -284,7 +285,10 @@ export async function groundUnder(land) {
   };
 }
 
-// What `cardsOf` cards are drawn with, their picture being `name` (`map` once loaded).
+// The alpha a card's picture is cut out at (0.35 in the shaders).
+export const GRASS_CUT = 0.35;
+
+// What `cardsOf` cards are drawn with, their picture being `name`, `map` the uniform that has it.
 export async function grassOf(name, map) {
   const c = (await meanOf(name)) || [0.4, 0.4, 0.3],
     { sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, shadowTexel } = lighting;
@@ -293,7 +297,7 @@ export async function grassOf(name, map) {
     vertexShader: VERT,
     fragmentShader: FRAG,
     uniforms: {
-      map: { value: map },
+      map,
       bright: { value: 1 / Math.max(0.05, c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114) },
       ...{ sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, shadowTexel }
     },
