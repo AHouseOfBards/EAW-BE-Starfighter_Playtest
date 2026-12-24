@@ -416,7 +416,7 @@ export const ewing = k =>
   xwing(k, {
     outside(k, X) {
       const gun = (x, y, z, long) =>
-        k.at(x, y, z, -HALF, 0, 0, () => k.lathe([[0, -2.4], [0.09, -2.36], [0.11, -2.1], [0.11, -0.7], [0.07, -0.6], [0.045, long * 0.5], [0.03, long * 0.52], [0.028, long - 0.12], [0.045, long - 0.1], [0.045, long], [0, long]], X.gun, { seg: 14 }));
+        k.at(x, y, z, -HALF, 0, 0, () => k.lathe([[0, -2.4], [0.09, -2.36], [0.11, -2.1], [0.11, -0.7], [0.07, -0.6], [0.045, long * 0.5], [0.03, long * 0.52], [0.028, long - 0.12], [0.045, long - 0.1], [0.045, long], [0.026, long], [0.024, long - 0.14], [0, long - 0.14]], X.gun, { seg: 14 }));
       // the spine's gun, in its cradle on the roof
       gun(0, 0.53, 0.35, 0.95);
       for (const z of [0.42, 1.5]) k.at(0, 0.44, z, () => k.box(0.12, 0.16, 0.2, X.shell, 0.02));

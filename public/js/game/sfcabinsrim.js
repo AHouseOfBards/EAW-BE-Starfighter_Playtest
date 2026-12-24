@@ -67,7 +67,7 @@ export function chiss(k, own = null) {
     hoop(k, 0, cy, Z, hub, 32, 0.017, 0.02, s.shell);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      k.beam([dot(a, hub + 0.003), dot(a, R + 0.012)], 0.0145, 0.02, s.shell, { to: [0, cy, 0], r: 0.0025 });
+      k.beam([dot(a, hub + 0.003), dot(a, R + 0.03)], 0.0145, 0.02, s.shell, { to: [0, cy, 0], r: 0.0025 });
     }
     pane(k, ...Array.from({ length: 32 }, (_, i) => dot((i / 32) * Math.PI * 2, R + 0.01, Z - 0.012)));
     k.beam([m(-1, at.a), at.a], 0.03, 0.03, s.frame, { to: [0, 0.4, -0.4], r: 0.004 });
@@ -102,7 +102,7 @@ export function chiss(k, own = null) {
         const x = e * (L(z)[0] + 0.12),
           y = L(z)[1] + h / 2 + 0.034;
         k.at(x, y, z, () => {
-          for (const q of [-1, 1]) k.at(0, q * (h / 2 + 0.004), 0, () => k.lathe(q > 0 ? [[0.03, -0.012], [0.036, 0.004], [0.022, 0.026], [0, 0.03]] : [[0, -0.03], [0.046, -0.03], [0.036, -0.004], [0.03, 0.012]], edge, { seg: 6, sharp: 0.95 }));
+          for (const q of [-1, 1]) k.at(0, q * (h / 2 + 0.004), 0, () => k.lathe(q > 0 ? [[0, -0.012], [0.03, -0.012], [0.036, 0.004], [0.022, 0.026], [0, 0.03]] : [[0, -0.03], [0.046, -0.03], [0.036, -0.004], [0.03, 0.012], [0, 0.012]], edge, { seg: 6, sharp: 0.95 }));
           k.lathe([[0.02, -h / 2], [0.027, -h / 2 + 0.03], [0.027, h / 2 - 0.03], [0.02, h / 2]], glass, { seg: 6, sharp: 0.95 });
           k.at(0, 0, 0, 0, Math.atan2(-e * Math.abs(x), -z), 0, () => k.at(0, 0, 0.0285, () => k.lamp(0.013, h - 0.09, 0.003, ice, 'power', { level: 1.5 })));
         });
@@ -708,7 +708,7 @@ export function corporate(k, own = null) {
     // one moulding, its lower edge a smile, no fastening to be seen
     plate: { line: [[-0.13, -0.254], [0, -0.258], [0.13, -0.254], [0.22, -0.242], [0.27, -0.228], [0.296, -0.2], [0.3, -0.165], [0.294, -0.125], [0.275, -0.1], [0.24, -0.0865], [-0.24, -0.0865], [-0.275, -0.1], [-0.294, -0.125], [-0.3, -0.165], [-0.296, -0.2], [-0.27, -0.228], [-0.22, -0.242]], m: white, deep: 0.05, r: 0.0035 },
     warn: { y: -0.083, z: -0.4825, w: 0.056, step: 0.061, m: dark, list: [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']] },
-    face: { rowY: -0.266, rowW: 0.4, row: [[2, 'studs', [['START', 'good', 'power'], ['LIGHTS', 'on', 'panel']]], [2, 'studs', [['SEEKER', 'on', 'panel'], ['ION', 'cool', 'alt']]], [2, 'studs', [['HAIL', 'good', 'comms'], ['HELP', 'bad', 'fire']]]] },
+    face: { rowY: -0.266, rowW: 0.4, row: [[2, 'studs', [['START', 'good', 'power'], ['LIGHTS', 'on', 'panel']]], [2, 'studs', [['SEEKER', 'on', 'panel'], ['ION', 'cool', 'alt']]], [2, 'studs', [['HAIL', 'good', 'comms'], [own ? 'RESCUE' : 'HELP', 'bad', 'fire']]]] },
     bezel: { m: dark, bolts: false },
     left: null,
     right: null,
@@ -717,12 +717,12 @@ export function corporate(k, own = null) {
     rib: null,
     shelves: { x: 0.375, w: 0.19 },
     onLeft: [
-      [-0.38, 0.22, [[1, [[1, 'lever', 'THRUST', 'throttle', ['MAX', 'MIN'], KNOBS.block({ ...s, dark: white }), { long: 0.07, wide: 0.05 }], [1, 'signs', [['ECO', 'good', 'panel'], ['BOOST', 'on', 'boost']], 1]]]]],
+      [-0.38, 0.22, [[1, [[1, 'lever', 'THRUST', 'throttle', ['MAX', 'MIN'], KNOBS.block({ ...s, dark: white }), { long: 0.07, wide: 0.05 }], [1, 'signs', [[own ? 'CRUISE' : 'ECO', 'good', 'panel'], ['BOOST', 'on', 'boost']], 1]]]]],
       [-0.09, 0.28, [[2, [[1, 'text', 'CHARGED', 0.8]]], [3, [[1, 'readout', 'BURN', 'on', 4]]], [3, [[1, 'readout', 'SHOTS', 'on', 9]]]]],
       [0.25, 0.32, [[2, [[1, 'speaker', 'DISPATCH']]], [2, [[1, 'signs', [['LINE OPEN', 'good', 'comms']], 1]]], [2, [[1, 'breakers', '', ['1', '2', '3', '4', '5']]]]]]
     ],
     onRight: [
-      [-0.38, 0.22, [[2.2, [[1, 'card', 'LICENCE', '#c8641e']]], [2, [[1, 'signs', [['VALID', 'good', 'panel']], 1]]]]],
+      [-0.38, 0.22, [[2.2, [[1, 'card', own ? 'ORDERS' : 'LICENCE', '#c8641e']]], [2, [[1, 'signs', [[own ? 'SEALED' : 'VALID', 'good', 'panel']], 1]]]]],
       [-0.09, 0.28, [[2.6, [[1, 'guards', 'ORDNANCE', ['ARM', 'DROP']]]], [2.4, [[1, 'readout', 'ROUTE', 'good', 6]]]]],
       [0.25, 0.32, [[2, [[1, 'socket', 'AIR  VOICE', 2]]], [2, [[1, 'toggles', [['AIR', 1], ['HEAT', 0]]]]], [2, [[1, 'vent', '']]]]]
     ],

@@ -86,20 +86,20 @@ export function slave1(k) {
     k.tube([[e * 0.59, 0.06, 0.207], [e * 0.5617, -0.07, 0.2242]], 0.0085, s.steel);
     k.tube([[e * 0.567, -0.05, 0.221], [e * 0.514, -0.25, 0.253]], 0.0145, s.gun);
     k.tube([[e * 0.6, 0.09, 0.25], [e * 0.61, -0.02, 0.29], [e * 0.562, -0.135, 0.262], [e * 0.541, -0.15, 0.237]], 0.006, s.rubber, { ribs: 120 });
-    loom(k, s, [[e * 0.52, -0.16, -0.75], [e * 0.655, -0.15, -0.45], [e * 0.655, -0.14, 0], [e * 0.625, -0.12, 0.46]], [[0.006, s.rubber], [0.0045, s.trim], [0.0045, s.rubber]], [0.25, 0.55, 0.85]);
+    loom(k, s, [[e * 0.665, -0.152, -0.6], [e * 0.636, -0.15, -0.5], [e * 0.636, -0.14, 0], [e * 0.612, -0.12, 0.46]], [[0.006, s.rubber], [0.0045, s.trim], [0.0045, s.rubber]], [0.18, 0.75, 0.93]);
   });
   // the left wall: charges, each in its cup with a strap over all of them
-  k.at(-0.628, -0.212, -0.17, 0, 0.02, 0, () => {
+  k.at(-0.605, -0.212, -0.17, 0, 0.005, 0, () => {
     k.box(0.05, 0.03, 0.4, s.gun, 0.006);
-    k.at(-0.02, 0.05, 0, () => k.box(0.012, 0.13, 0.4, s.shell, 0.004));
+    k.at(-0.02, 0.0375, 0, () => k.box(0.012, 0.105, 0.42, s.shell, 0.004));
     for (let i = 0; i < 4; i++) k.at(0.006, 0.05, -0.147 + i * 0.098, () => {
       k.lathe([[0, -0.037], [0.022, -0.03], [0.034, -0.014], [0.0372, -0.004], [0.0372, 0.004], [0.034, 0.014], [0.022, 0.03], [0, 0.037]], i === 3 ? red : s.steel, { seg: 24 });
       k.torus(0.0372, 0.003, s.gun, { seg: 24, tube: 6 });
       k.at(0, 0.038, 0, () => k.cyl(0.008, 0.01, 0.008, red, 12));
       k.at(0, -0.032, 0, () => k.cyl(0.028, 0.032, 0.014, s.gun, 20));
     });
-    k.beam([[0.047, 0.056, -0.205], [0.049, 0.056, 0], [0.047, 0.056, 0.205]], 0.018, 0.003, s.web, { to: [1, 0.056, 0], r: 0.001 });
-    for (const z of [-0.2, 0.2]) k.at(0.024, 0.056, z, () => k.box(0.05, 0.026, 0.006, s.gun, 0.002));
+    k.beam([[0.049, 0.056, -0.204], [0.05, 0.056, 0], [0.049, 0.056, 0.204]], 0.018, 0.003, s.web, { to: [1, 0.056, 0], r: 0.001 });
+    for (const z of [-0.2, 0.2]) k.at(0.016, 0.056, z, () => k.box(0.066, 0.026, 0.008, s.gun, 0.002));
   });
   // the right wall: a carbine in its clips, and binders on a hook behind it
   k.at(0.624, -0.165, -0.2, 0, 0, 0, () => {
@@ -224,7 +224,7 @@ export function starviper(k) {
     rib: null,
     shelves: { x: 0.375, w: 0.19 },
     onLeft: [
-      [-0.463, 0.142, [[2, [[1, 'text', 'WINGS', 0.7]]], [5, [[1, 'toggles', [['UPPER', 1], ['LOWER', 1], ['TRIM', 0]]]]]]],
+      [-0.463, 0.142, [[2, [[1, 'text', 'TRIM', 0.6]]], [5, [[1, 'toggles', [['UPPER', 1], ['LOWER', 1], ['NOSE', 0]]]]]]],
       [-0.26, 0.26, [[1, [[3, 'lever', 'THROTTLE', 'throttle', ['FULL', 'IDLE'], KNOBS.ball(s), { long: 0.09, wide: 0.05 }], [1.6, 'dials', '', [['TEMP', 0.5]]]]]]],
       [-0.01, 0.2, [[3, [[1, 'speaker', 'COURT'], [1, 'knob', 'CH']]], [2, [[1, 'signs', [['ESCORT', 'good', 'comms']], 1]]]]],
       [0.21, 0.2, [[1, [[1, 'breakers', 'BREAKERS', ['W1', 'W2', 'W3', 'W4', 'GUN', 'SHD', 'NAV', 'AIR', 'LTS', 'COM']]]]]]
@@ -259,8 +259,8 @@ export function starviper(k) {
     const q = p => [e * (p[0] - 0.006), p[1], p[2]];
     for (let i = 0; i < 9; i++) k.beam([q(lerp(at.b, at.c, (i + 0.5) / 9)), q(lerp(at.s3, at.d, (i + 0.5) / 9))].map(p => [p[0], p[1] + 0.012, p[2]]), 0.05, 0.026, s.leather, { to: [0, 0.2, 0.2], r: 0.012 });
     for (const [a, b] of [[at.b, at.s3], [at.s3, at.d]]) k.beam([q(a), q(b)], 0.012, 0.03, brass, { to: [0, 0.2, 0.2], r: 0.002 });
-    k.beam([[e * 0.25, 0.587, -0.5], [e * 0.57, 0.35, -0.11]], 0.03, 0.022, black, { to: [0, 0, -0.2], r: 0.004 });
-    k.beam([[e * 0.248, 0.575, -0.5], [e * 0.565, 0.338, -0.115]], 0.006, 0.006, brass, { to: [0, 0, -0.2], r: 0.001 });
+    k.beam([[e * 0.244, 0.598, -0.505], [e * 0.57, 0.35, -0.11]], 0.03, 0.022, black, { to: [0, 0, -0.2], r: 0.004 });
+    k.beam([[e * 0.254, 0.577, -0.496], [e * 0.565, 0.338, -0.115]], 0.006, 0.006, brass, { to: [0, 0, -0.2], r: 0.001 });
     k.beam([[e * 0.22, 0.595, 0.1], [e * 0.58, 0.42, 0.42]], 0.03, 0.022, black, { to: [0, 0, 0], r: 0.004 });
     // a rest for the arm outboard of the panels, on a brass foot, and a drawer's front under it
     k.at(e * 0.565, -0.296, 0.06, () => {
@@ -342,7 +342,7 @@ export function houndstooth(k) {
     skins: [[['e', 'c', 'C', 'E'], s.shell], [['-A', 'A', 'B', '-B'], s.tub], [['-B', 'B', 'E', '-E'], s.tub], [['-E', 'E', 'C', '-C'], s.tub], [['-c', 'c', 'C', '-C'], s.tub]]
   });
   // ribs under the roof, deep as a hold's, and a lamp in a guard between two of them
-  for (const z of [-0.72, -0.3, 0.2]) k.beam([[-0.86, 0.485, z], [0, 0.5, z], [0.86, 0.485, z]], 0.06, 0.05, s.frame, { to: [0, 0, z], r: 0.008 });
+  for (const [z, x] of [[-0.72, 0.71], [-0.3, 0.88], [0.2, 0.92]]) k.beam([[-x, 0.483, z], [0, 0.5, z], [x, 0.483, z]], 0.06, 0.05, s.frame, { to: [0, 0, z], r: 0.008 });
   k.at(-0.42, 0.485, -0.5, HALF, 0, 0, () => {
     k.box(0.2, 0.11, 0.03, s.gun, 0.01);
     k.at(0, 0, 0.018, () => k.lamp(0.16, 0.07, 0.006, 0xffb060, 'power', { level: 1.1, body: s.dark }));
@@ -352,10 +352,10 @@ export function houndstooth(k) {
   onePilot(k, s, {
     sill,
     // one slab of old plate with its corners torched off, and three hoods of rolled hide laced on
-    lip: { line: [[0, -0.077], [0.24, -0.077], [0.272, -0.088]], roll: hide, thick: 0.06, tall: 0.014, r: 0.006 },
+    lip: { line: [[0, -0.077], [0.215, -0.077], [0.246, -0.0815]], socket: 0.885, roll: hide, thick: 0.06, tall: 0.014, r: 0.006 },
     plate: { line: [[-0.268, -0.24], [0.268, -0.24], [0.305, -0.205], [0.305, -0.105], [0.268, -0.083], [-0.268, -0.083], [-0.305, -0.105], [-0.305, -0.205]], m: s.frame, deep: 0.06 },
     warn: { x: 0.163, y: -0.0815, z: -0.469 },
-    cheeks: { x: 0.36, w: 0.16, h: 0.165, cut: [[-0.09, -0.095], [0.06, -0.095], [0.1, -0.055], [0.1, 0.07], [0.075, 0.095], [-0.09, 0.095]], m: s.frame, body: 0.045 },
+    cheeks: { x: 0.374, w: 0.16, h: 0.165, cut: [[-0.09, -0.095], [0.06, -0.095], [0.1, -0.055], [0.1, 0.07], [0.075, 0.095], [-0.09, 0.095]], m: s.frame, body: 0.045 },
     face: { row: [[3, 'toggles', [['ENG 1', 1], ['ENG 2', 1], ['ENG 3', 1]]], [2, 'guards', '', ['ARM']], [3, 'studs', [['QUAD', 'on', 'panel'], ['TURRET', 'on', 'panel'], ['ION', 'cool', 'alt']]], [2, 'guards', '', ['CAGES']]] },
     left: [[4, [[3, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]], [2, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL']]]]], [3.6, [[1, 'dials', '', [['ENG', 0.6], ['HEAT', 0.45]]]]]],
     right: [[4, [[1, 'arms', 'ORDNANCE', { cols: 3 }]]], [3, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['HULL', 'bad', 'hull'], ['HEAT', 'on', 'heat'], ['FIRE', 'bad', 'fire']]]]]],
@@ -393,7 +393,7 @@ export function houndstooth(k) {
     k.both(e => k.at(e * 0.038, 0.0105, 0, () => k.box(0.018, 0.002, 0.19, s.dark, 0.0008)));
     k.mover('throttle', [0, -0.06, 0], () => k.both(e => {
       k.tube([[e * 0.038, -0.04, 0], [e * 0.038, 0.122, 0.004]], 0.0095, old, { seg: 12 });
-      k.at(e * 0.038, 0.125, 0.004, 0, 0, HALF, () => k.lathe([[0.012, -0.036], [0.026, -0.033], [0.022, -0.01], [0.025, 0.01], [0.022, 0.02], [0.026, 0.033], [0.012, 0.036]], e > 0 ? hide : s.leather, { seg: 16, sharp: 0.2 }));
+      k.at(e * 0.038, 0.125, 0.004, 0, 0, HALF, () => k.lathe([[0, -0.034], [0.012, -0.036], [0.026, -0.033], [0.022, -0.01], [0.025, 0.01], [0.022, 0.02], [0.026, 0.033], [0.012, 0.036], [0, 0.034]], e > 0 ? hide : s.leather, { seg: 16, sharp: 0.2 }));
     }));
     for (let i = 0; i < 6; i++) k.at(-0.075, 0.0115, -0.085 + i * 0.034, () => k.box(0.012, 0.002, 0.004, s.trim, 0.0006));
   });
@@ -404,8 +404,8 @@ export function houndstooth(k) {
     for (const z of [-0.2, 0.24]) k.at(e * 0.918, -0.025, z, () => k.box(0.08, 0.05, 0.05, s.frame, 0.008));
     // outboard of the panels: plate with a lashed crate on one side and shells for the quad gun on the other
     k.at(e * 0.72, -0.312, 0.16, () => k.box(0.26, 0.02, 0.5, s.gun, 0.005));
-    onWall(k, s, sill, e, -0.29, 0.15, 0.3, 0.12, e < 0 ? [[2, [[2, 'readout', 'TRAIL', 'on', 5], [2, 'keys', '', ['wwrw', 'wawg']]]], [1, [[1, 'text', 'QUARRY', 0.8]]]] : [[2, [[1, 'signs', [['CELL 1', 'good', 'power'], ['CELL 2', 'good', 'power'], ['CELL 3', 'bad', 'panel'], ['CELL 4', 'good', 'power']]]]], [2, [[2, 'dials', '', [['O2', 0.6]]], [2, 'guards', '', ['FLOOD']]]]], { dots: 18, lean: 0.03 });
-    loom(k, s, [[e * 0.8, -0.15, -0.86], [e * 0.885, -0.155, -0.5], [e * 0.925, -0.145, 0], [e * 0.935, -0.135, 0.46]], [[0.011, s.rubber], [0.008, s.trim], [0.008, s.rubber]], [0.2, 0.5, 0.85]);
+    onWall(k, s, sill, e, -0.27, 0.165, 0.29, 0.12, e < 0 ? [[2, [[2, 'readout', 'TRAIL', 'on', 5], [2, 'keys', '', ['wwrw', 'wawg']]]], [1, [[1, 'text', 'QUARRY', 0.8]]]] : [[2, [[1, 'signs', [['CELL 1', 'good', 'power'], ['CELL 2', 'good', 'power'], ['CELL 3', 'bad', 'panel'], ['CELL 4', 'good', 'power']]]]], [2, [[2, 'dials', '', [['O2', 0.6]]], [2, 'guards', '', ['FLOOD']]]]], { dots: 18, lean: 0.03 });
+    loom(k, s, [[e * 1.02, -0.27, -0.04], [e * 0.9, -0.245, -0.02], [e * 0.885, -0.235, 0.2], [e * 0.88, -0.225, 0.47]], [[0.011, s.rubber], [0.008, s.trim], [0.008, s.rubber]], [0.32, 0.66, 0.92]);
   });
   // hide with the scales still on it over the metal by his shoulders, and between the ribs overhead a lattice to hang things from
   k.both(e => quilt(k, s, flip(e, [[0.965, -0.02, 0.09], [0.965, -0.01, 0.46], [0.905, 0.5, 0.46], [0.89, 0.47, 0.09]]), 6, 7, { stud: null, out: 0.012, make: (q, w, h, i, j) => k.at((j % 2 ? 0.25 : -0.25) * w, 0, 0, -0.35, 0, 0, () => k.pad(w * 1.12, h * 1.35, 0.018, (i + j) % 3 ? hide : s.leather, 0.8, 4)) }));
@@ -488,9 +488,9 @@ export function pirate(k) {
     skins: [[['b', 'c', 'v', 'u'], s.shell], [['-u', 'u', 'v', '-v'], blue], [['-c', 'c', 'v', '-v'], s.tub]]
   });
   // the pipe: from the sill up to the right post, where the old frame let go; pads and weld at both ends
-  k.tube([[0.535, -0.09, -0.52], [0.335, 0.3, -0.545]], 0.0155, rust, { seg: 14 });
+  k.tube([[0.535, -0.09, -0.52], [0.33, 0.29, -0.62]], 0.0155, rust, { seg: 14 });
   k.at(0.535, -0.095, -0.52, 0, 0, 0.3, () => k.box(0.07, 0.022, 0.07, raw, 0.004));
-  k.at(0.333, 0.305, -0.55, 0.5, 0, 0.55, () => k.box(0.06, 0.02, 0.06, raw, 0.004));
+  k.at(0.322, 0.3, -0.624, 0, 0, 0.36, () => k.box(0.022, 0.07, 0.06, raw, 0.004));
   for (let i = 0; i < 20; i++) k.at(0.529 + Math.cos(i * 0.314) * 0.019, -0.079, -0.52 + Math.sin(i * 0.314) * 0.019, () => k.ball(0.0046, slag, { seg: 7 }));
   onePilot(k, s, {
     sill,
@@ -511,7 +511,7 @@ export function pirate(k) {
       [0.21, 0.2, [[1, [[1, 'breakers', 'FUSES', ['1', '2', '3', '5', '6', 'G', 'G', '9', 'X', '11']]]]]]
     ],
     onRight: [
-      [-0.463, 0.142, [[1, [[1, 'text', 'TWO TANKS', 0.5]]], [2.6, [[1, 'dials', '', [['L', 0.6], ['R', 0.25]]]]]]],
+      [-0.463, 0.142, [[1, [[1, 'text', 'TANKS', 0.5]]], [2.6, [[1, 'dials', '', [['L', 0.6], ['R', 0.25]]]]]]],
       [-0.26, 0.26, [[2, [[1, 'text', 'BOARDING', 0.62]]], [4, [[2, 'guards', '', ['CLAMP', 'CUT']], [1, 'studs', [['TOW', 'on', 'panel']]]]], [2.4, [[1, 'hazard']]]]],
       [-0.01, 0.2, [[3, [[1, 'socket', 'SUIT', 2], [1, 'toggles', [['O2', 1], ['FAN', 1]]]]], [2, [[1, 'card', 'MARK', '#6b6e50']]]]],
       [0.21, 0.2, [[1, [[1, 'vent', '']]]], { dots: 12 }]
@@ -598,15 +598,15 @@ export function ig2000(k) {
     bars: [
       [['a', 'h', 'p', 'q'], 0.06, 0.07, { bolts: 0, r: 0.003 }],
       [['-q', 'q'], 0.09, 0.07, { bolts: 0, r: 0.003 }],
+      [['-p', 'p'], 0.05, 0.05, { bolts: 0, r: 0.003 }],
       [['-a', 'a'], 0.04, 0.04, { bolts: 0, r: 0.002 }],
       [['a', 'b', 'c'], 0.05, 0.05, { gasket: false, bolts: 0, r: 0.002 }]
     ],
     panes: [['-a', 'a', 'h', 'p', 'q', '-q', '-p', '-h']],
     skins: [[['a', 'b', 'h']], [['b', 'w', 'h'], s.shell], [['h', 'w', 'p'], s.shell], [['b', 'c', 'w'], s.shell], [['w', 'c', 'd', 'p'], s.shell], [['p', 'd', 't', 'q'], s.shell], [['-q', 'q', 't', '-t'], s.tub], [['-c', 'c', 'd', '-d'], s.tub], [['-d', 'd', 't', '-t'], s.tub]]
   });
-  // the strip down the middle of the window: a conductor, cut off where it would stand in the line of fire
-  k.beam([[0, 0.61, -0.05], [0, 0.44, -0.4], [0, 0.36, -0.54]], 0.05, 0.03, s.frame, { to: [0, 0, 0], r: 0.002 });
-  k.at(0, 0.35, -0.535, 0.6, 0, 0, () => k.lamp(0.03, 0.01, 0.006, red, 'power', { level: 1.6, body: s.dark }));
+  // the strip down the middle of the roof's panes, from the hood to the bar across them: a conductor
+  k.beam([[0, 0.61, -0.03], [0, 0.442, -0.355]], 0.05, 0.03, s.frame, { to: [0, 0, 0], r: 0.002 });
   // red light in slots down both posts: how the craft tells the hangar that someone is home
   k.both(e => {
     k.at(0, 0, 0, () => {
@@ -622,7 +622,7 @@ export function ig2000(k) {
   onePilot(k, s, {
     sill,
     // a slab with square shoulders and slots milled through it; nothing on it is there for a hand
-    lip: { line: [[0, -0.079], [0.262, -0.079]], thick: 0.022, tall: 0.006, r: 0.001, roll: s.frame, m: s.dark },
+    lip: { line: [[0, -0.079], [0.262, -0.079]], socket: 0.668, thick: 0.022, tall: 0.006, r: 0.001, roll: s.frame, m: s.dark },
     plate: { line: [[-0.262, -0.24], [0.262, -0.24], [0.262, -0.225], [0.312, -0.225], [0.312, -0.105], [0.262, -0.105], [0.262, -0.0835], [-0.262, -0.0835], [-0.262, -0.105], [-0.312, -0.105], [-0.312, -0.225], [-0.262, -0.225]], m: s.shell, r: 0.0015 },
     warn: { step: 0.163, w: 0.07, h: 0.0105, y: -0.0815, z: -0.4995 },
     cheeks: { x: 0.35, turn: 0.7, w: 0.14, h: 0.15, cut: [[-0.078, -0.083], [0.078, -0.083], [0.078, 0.083], [-0.078, 0.083]] },
@@ -660,7 +660,7 @@ export function ig2000(k) {
     // bus bars down the wall on their insulators, a guard of slats over the live ends
     [0, 1, 2].forEach(i => {
       const y = -0.165 - i * 0.042;
-      k.beam([[e * 0.655, y, -0.52], [e * 0.692, y, -0.3], [e * 0.694, y, 0.42]], 0.006, 0.026, copper, { to: [0, y, 0], r: 0.001 });
+      k.beam([[e * 0.735, y, -0.49], [e * 0.692, y, -0.455], [e * 0.694, y, 0.47]], 0.006, 0.026, copper, { to: [0, y, 0], r: 0.001 });
       for (const z of [-0.36, -0.08, 0.2]) k.at(e * 0.706, y, z, 0, 0, HALF, () => k.lathe([[0.012, -0.012], [0.016, -0.006], [0.011, 0], [0.016, 0.006], [0.012, 0.012]], s.dark, { seg: 14 }));
     });
     for (let i = 0; i < 9; i++) k.at(e * 0.676, -0.207, 0.24 + i * 0.022, () => k.box(0.008, 0.14, 0.007, s.shell, 0.0015));
@@ -774,8 +774,8 @@ export function skipray(k) {
     L = X(-1.12),
     R = X(1.12);
   wall(k, [[L, y - 0.012, z], [R, y - 0.012, z], [X(0.94), -0.163, -1.49], [X(-0.94), -0.163, -1.49]], s.roll, [0, 1, 0]);
-  k.beam([[L, y - 0.0105, z + 0.012], [R, y - 0.0105, z + 0.012]], 0.03, 0.014, s.rubber, { to: [CX, 2, z], r: 0.004 });
-  k.beam([[-0.36, -0.092, z + 0.02], [-0.262, -0.0765, z + 0.026], [0.262, -0.0765, z + 0.026], [0.36, -0.092, z + 0.02]], 0.05, 0.01, s.trim, { to: [0, 2, z], r: 0.002 });
+  k.beam([[L - 0.06, y - 0.0105, z + 0.012], [R + 0.06, y - 0.0105, z + 0.012]], 0.03, 0.014, s.rubber, { to: [CX, 2, z], r: 0.004 });
+  k.beam([[-0.286, -0.112, z - 0.02], [-0.27, -0.083, z + 0.016], [-0.246, -0.0765, z + 0.026], [0.246, -0.0765, z + 0.026], [0.27, -0.083, z + 0.016], [0.286, -0.112, z - 0.02]], 0.05, 0.01, s.trim, { to: [0, 2, z], r: 0.002 });
   for (let i = 0; i < 6; i++) k.at(X(-0.75 + i * 0.3), -0.128, -0.98, -0.094, 0, 0, () => k.box(0.02, 0.014, 0.8, s.dark, 0.004));
   wall(k, [[L - 0.1, -0.09, -0.566], [R + 0.1, -0.09, -0.566], [R + 0.1, -0.35, -0.545], [L - 0.1, -0.35, -0.545]], s.tub, [0, 0, 1]);
   wall(k, [[L - 0.1, -0.34, -0.545], [R + 0.1, -0.34, -0.545], [R + 0.1, -0.37, -1.15], [L - 0.1, -0.37, -1.15]], s.dark, [0, -9, 0]);
@@ -878,7 +878,7 @@ export function skipray(k) {
   k.at(CX, 0, 0, () => {
     k.both(e => {
       quilt(k, s, flip(e, [[1.165, -0.03, 0.1], [1.165, -0.02, 0.72], [0.735, 0.61, 0.72], [0.8, 0.52, 0.24]]), 4, 4, { m: cloth, stud: s.gun });
-      quilt(k, s, flip(e, [[1.115, -0.36, -0.7], [1.165, -0.36, -0.34], [1.145, -0.14, -0.34], [1.09, -0.16, -0.7]]), 3, 2, { m: cloth, stud: s.gun });
+      quilt(k, s, flip(e, [[1.14, -0.36, -0.51], [1.165, -0.36, -0.34], [1.145, -0.14, -0.34], [1.122, -0.14, -0.51]]), 2, 2, { m: cloth, stud: s.gun });
       quilt(k, s, flip(e, [[1.175, -0.36, -0.25], [1.18, -0.36, 0.15], [1.165, -0.1, 0.15], [1.155, -0.12, -0.25]]), 4, 2, { m: cloth, stud: s.gun });
       quilt(k, s, flip(e, [[1.18, -0.36, 0.25], [1.18, -0.36, 0.56], [1.165, -0.09, 0.56], [1.165, -0.09, 0.25]]), 3, 2, { m: cloth, stud: s.gun });
       k.at(e * 0.56, 0.64, 0.14, HALF, 0, 0, () => quilt(k, s, [[-0.13, -0.33, 0], [0.13, -0.33, 0], [0.13, 0.4, 0], [-0.13, 0.4, 0]], 2, 5, { m: cloth, stud: s.gun }));

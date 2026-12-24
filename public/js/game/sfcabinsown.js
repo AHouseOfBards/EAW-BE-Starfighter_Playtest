@@ -90,9 +90,14 @@ export const actis = k =>
         slab(k, [[e * 0.62, 1.4], [e * 0.44, -1.0], [e * 0.4, -3.3], [e * 0.7, -3.6], [e * 1.12, -2.1], [e * 1.15, -1.5], [e * 2.15, -0.85], [e * 2.15, 0.6], [e * 1.0, 1.6]], -0.7, 0.16, s.hull);
         slab(k, [[e * 0.5, -1.7], [e * 0.48, -2.9], [e * 0.66, -3.1], [e * 0.8, -2.2]], -0.695, 0.165, s.mark);
         // the long cannon inside each prong
-        pod(k, e * 0.3, -0.72, -3.7, [[0.02, 0], [0.05, 0.02], [0.05, 0.9], [0.075, 0.95], [0.075, 1.9], [0.11, 2], [0.11, 3]], s.gun, 14);
-        // the plate at the wing's tip, which opens
-        k.at(e * 2.2, -0.6, -0.1, 0, 0, e * 0.24, () => k.on([[0, -0.75, 0.5], [0, -0.75, -0.35], [0, 0.85, -0.05], [0, 0.85, 0.5]], (kit, W, H) => k.box(W, H, 0.05, s.gun, 0.01)));
+        pod(k, e * 0.3, -0.72, -3.7, [[0.02, 0], [0.05, 0.02], [0.05, 0.9], [0.075, 0.95], [0.075, 1.9], [0.11, 2], [0.11, 2.3], [0, 2.32]], s.gun, 14);
+        // the plate at the wing's tip, which opens: a radiator, ribbed on both faces inside its rim
+        k.at(e * 2.2, -0.6, -0.1, 0, 0, e * 0.24, () => k.on([[0, -0.75, 0.5], [0, -0.75, -0.35], [0, 0.85, -0.05], [0, 0.85, 0.5]], (kit, W, H) => {
+          k.box(W, H, 0.04, s.gun, 0.01);
+          for (const q of [-1, 1]) k.at(0, q * (H / 2 - 0.05), 0, () => k.box(W, 0.1, 0.09, s.hull, 0.012));
+          for (const q of [-1, 1]) k.at(q * (W / 2 - 0.04), 0, 0, () => k.box(0.08, H - 0.2, 0.09, s.hull, 0.012));
+          for (let i = 0; i < 9; i++) k.at(0, -H / 2 + 0.1 + ((i + 0.5) * (H - 0.2)) / 9, 0, () => k.box(W - 0.16, 0.03, 0.07, s.steel, 0.006));
+        }));
       });
       // the droid, sunk to its brow in the left wing
       k.at(-0.92, -0.62, -1.15, () => {
@@ -298,7 +303,7 @@ export const cutlass = k =>
       k.both(e => {
         // a lip along the foot of the glass, as deep as a hand, where the pilot's arm lies in a long flight
         limb(k, [[0.655, -0.09, -0.16], [0.655, -0.076, 0.1], [0.638, -0.052, 0.46]].map(p => m(e, p)), [0.02, 0.028, 0.026], s.leather, { flat: 0.7, seg: 12, to: [0, 1, 0] });
-        latch(k, s, e * 0.665, -0.13, -0.32);
+        latch(k, s, e * 0.638, -0.168, -0.32);
       });
       return sill;
     },
@@ -449,7 +454,7 @@ export function vigilance(k) {
     // the two rails the hood slides on, from its sill ahead up over the pilot
     limb(k, [[0.25, -0.161, -1.183], [0.25, 0.277, -0.646], [0.25, 0.551, -0.086]].map(p => m(e, p)), [0.013, 0.0125, 0.017], enamel, { flat: 1.3, seg: 12, to: [0, 0.05, -0.1] });
     // the hood over the glass, its two hinges, and the handle a hand finds in the dark
-    k.at(e * 0.35, 0.462, -0.148, 0, 0, e * -0.7, () => k.grab(0.15, 0.036, 0.008, s.trim, s.gun));
+    k.at(e * 0.371, 0.429, -0.103, 0, 0, e * -0.73, () => k.at(0, 0, 0, HALF, 0, 0, () => k.grab(0.15, 0.036, 0.008, s.trim, s.gun)));
     latch(k, s, e * 0.53, -0.045, 0.14);
     // plates screwed over the shell behind the shoulder: the flask for the mask, and the wires to the wing
     k.on(flip(e, [[0.518, 0.04, 0.02], [0.518, 0.05, 0.42], [0.432, 0.36, 0.42], [0.43, 0.36, 0.02]]), (kit, W, H) => {
@@ -458,8 +463,8 @@ export function vigilance(k) {
       for (const x of [-0.12, 0.12]) k.at(x, 0, 0.029, () => k.box(0.022, 0.16, 0.042, s.gun, 0.004));
     });
   });
-  const hood = [[0.54, 0.14, -0.14], [0.47, 0.36, -0.11], [0.3, 0.53, -0.1], [0, 0.575, -0.12]];
-  limb(k, [...hood, ...hood.slice(0, 3).reverse().map(p => m(-1, p))], [0.034, 0.03, 0.028, 0.026, 0.028, 0.03, 0.034], s.dark, { flat: 0.8, seg: 12 });
+  const hood = [[0.557, -0.075, -0.158], [0.555, 0.06, -0.152], [0.54, 0.14, -0.14], [0.47, 0.36, -0.11], [0.3, 0.53, -0.1], [0, 0.575, -0.12]];
+  limb(k, [...hood, ...hood.slice(0, 5).reverse().map(p => m(-1, p))], [0.03, 0.03, 0.031, 0.03, 0.028, 0.026, 0.028, 0.03, 0.031, 0.03, 0.03], s.dark, { flat: 0.8, seg: 12 });
   strip(k, [[-0.13, 0.592, 0.12], [0.13, 0.592, 0.12]], 0.02, 0xffd8c0, { level: 0.7, body: s.gun });
   onePilot(k, s, {
     sill,
@@ -497,7 +502,7 @@ export function vigilance(k) {
   });
   k.both(e => {
     armRest(k, s, e * 0.556, -0.17, 0.16, 0.36);
-    loom(k, s, [[e * 0.4, -0.27, -0.72], [e * 0.52, -0.285, -0.42], [e * 0.565, -0.28, 0], [e * 0.565, -0.27, 0.46]], [[0.0075, s.rubber], [0.0055, s.trim], [0.0075, raw]], [0.2, 0.45, 0.7]);
+    loom(k, s, [[e * 0.4, -0.27, -0.72], [e * 0.502, -0.285, -0.42], [e * 0.538, -0.28, 0], [e * 0.538, -0.27, 0.46]], [[0.0075, s.rubber], [0.0055, s.trim], [0.0075, raw]], [0.2, 0.45, 0.7]);
   });
   mask(k, s, [0.34, -0.305, 0.1], 0.5, 0.3);
   bottle(k, s, -0.5, -0.19, 0.4, paint(0x8f1d16, 0.5), { r: 0.036, h: 0.2 });

@@ -10,7 +10,7 @@ import { followPilot } from './sflogbook.js';
 import { ChaseView } from './chaseview.js';
 import { PlayerFlightInput } from './sfplayerflight.js';
 import { gunsLocked } from './sfheat.js';
-import { CHARGE_TIME, sfAltFire } from './sfaltfire.js';
+import { CHARGE_TIME, altFireOf, sfAltFire } from './sfaltfire.js';
 import { starfighterCapabilities } from './sfdefs.js';
 import { heroAbilityView, heroAbilityBlock } from './sfheroabilities.js';
 import { FlightFeel } from './sfflightfeel.js';
@@ -66,7 +66,7 @@ const craftOf = key => {
 CockpitView.loadOf = name => {
   const t = db.type(name || ''),
     c = t && starfighterCapabilities(t);
-  return !c ? '' : c.canTorp ? c.ordnanceKind : 'none';
+  return !c ? '' : c.canTorp && !altFireOf(t) ? c.ordnanceKind : 'none';
 };
 
 export const uiMethods = ({ rideFrac }) => ({
