@@ -68,6 +68,16 @@ export const GUNS = {
     station: {},
     transport: {}
   },
+  // (Age of Legends's guns spread 70 to 80 wide at a craft, twice the other games': few would ever hit one)
+  1463042552: {
+    flagship: { damage: 0.3, scatter: 0.45 },
+    cruiser: { damage: 0.3, scatter: 0.45 },
+    frigate: { damage: 0.3, scatter: 0.45 },
+    corvette: { damage: 0.8, scatter: 0.4 },
+    raider: { damage: 0.8, scatter: 0.5 },
+    station: { scatter: 0.35 },
+    transport: {}
+  },
   1886416517: {
     flagship: {},
     cruiser: {},

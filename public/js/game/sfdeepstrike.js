@@ -221,6 +221,17 @@ const DS_MOD = {
     intercept: 1.25,
     strike: { cruiser: 0.8, escort: 1.4, transport: 1.4, systems: 0.8, stationSystems: 0.9, capital: 0.66, station: 0.52 }
   },
+  // Age of Legends
+  '1463042552': {
+    tickets: 74,
+    stationTickets: 78,
+    convoyTickets: 100,
+    attackers: {},
+    gunsScale: 0.28,
+    escortGuns: 0.11,
+    intercept: 1.4,
+    strike: { cruiser: 0.78, escort: 1.25, transport: 1.25, systems: 0.66, stationSystems: 1.0, capital: 0.56, station: 0.9 }
+  },
   // Humanity's Retaliation: its Starbases and Covenant convoy (warships, not freighters) carry many guns
   '1886416517': {
     tickets: 35,

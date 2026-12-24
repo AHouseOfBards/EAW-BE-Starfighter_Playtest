@@ -187,7 +187,12 @@ const CRAFT = {
   XIZOR_VIRAGO: 'zann_starviper',
   XIZOR_STAR_VIPER: 'zann_starviper',
   U_SKIPRAY: 'zann_skipray',
-  U_RIHKXYRK: 'zann_pirate'
+  U_RIHKXYRK: 'zann_pirate',
+
+  // Age of Legends
+  YWINGBTLS3BOMBER_YELLOW: 'rebel_ywing',
+  'K-WING': 'rebel_ywing',
+  TURR_PHENNIR_181ST: 'tie_interceptor'
 };
 
 const word = w => new RegExp(`(^|[^A-Z])${w}([^A-Z]|$)`);

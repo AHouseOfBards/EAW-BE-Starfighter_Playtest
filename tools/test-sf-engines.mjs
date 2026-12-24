@@ -23,14 +23,15 @@ const FOTR = '1976399102',
   EAWR50 = '3689306867',
   BFC = '2712013423',
   AOTR = '1397421866',
-  HR = '1886416517';
+  HR = '1886416517',
+  AOL = '1463042552';
 
 const GAME = process.argv[2];
 if (!GAME) {
   // one process per game: its data is loaded once per process
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR, HR, ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
+  const have = ['base', ...[FOTR, TR, EAWR, BFC, AOTR, HR, AOL, ...REMAKES].filter(id => hasMod(WORKSHOP, id))];
   for (const id of have) execFileSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: 'inherit' });
   console.log(`sf engines: ok (${have.join(', ')})`);
   process.exit(0);
@@ -248,6 +249,16 @@ const known = {
     Banshee: [2, 'proxy'],
     Cerastes: [3, 'proxy'],
     Tarasque: [2, 'proxy']
+  },
+  [AOL]: {
+    T65XWing_Red: [4, 'proxy'],
+    XJ3XWing: [4, 'proxy'],
+    'A-Wing': [2, 'proxy'],
+    'K-Wing': [3, 'proxy'],
+    TIE_Fighter: [2, 'proxy'],
+    TIE_Defender: [2, 'proxy'],
+    Alpha_Star_Wing: [2, 'proxy'],
+    Millennium_Falcon_30_ABY: [5, 'glow']
   }
 }[GAME];
 for (const [name, want] of Object.entries(known)) {
@@ -292,7 +303,8 @@ const cards = {
   [EAWR50]: {},
   [BFC]: {},
   [AOTR]: {},
-  [HR]: {}
+  [HR]: {},
+  [AOL]: {}
 }[GAME];
 for (const [name, [inMode, elsewhere]] of Object.entries(cards)) {
   assert.deepEqual(corners(craft.get(name), true), inMode, `${name}'s corners in a Starfighter mode`);

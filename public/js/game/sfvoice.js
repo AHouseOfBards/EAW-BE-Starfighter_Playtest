@@ -50,6 +50,8 @@ const SILENT = {
     // (its Seraph's fuel rod cannon)
     [/^SFX_GRENADE_DETONATION$/, 'SFX_Fuel_Rod_Death']
   ],
+  // Age of Legends: a hardpoint's end it names and does not have
+  1463042552: [[/^UNIT_HARDPOINT_ION_DEATHX$/, 'Unit_Hardpoint_Ion_Death']],
   // (its X-wing's guns, its TIEs' deaths, its turbolasers' hits: a whole set of sounds it names and does not have)
   2712013423: [
     [/^TIE_SPACE_EXPLOSION/, [at('EXP_TIE_Fighter_1', 'EXP_TIE_Fighter_2', 'EXP_Tie_Fighter_3'), 80, 750, 3]],

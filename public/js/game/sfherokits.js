@@ -95,6 +95,13 @@ const KITS = {
     XIZOR_STAR_VIPER: [{ k: 'SF_CLOUD', label: 'Particle Cloud' }],
     SLAVE_I: ['HARMONIC_BOMB']
   },
+  // Age of Legends
+  1463042552: {
+    SABER_SQUADRON: [{ k: 'LUCKY_SHOT', label: 'Shadow Bomb' }], // (the Jedi pilots' torpedo, thrown with the Force)
+    MILLENNIUM_FALCON_30_ABY: ['SENSOR_JAMMING'],
+    TURR_PHENNIR_181ST_INTERCEPTOR_SQUADRON: [EVADE],
+    AOL_SHADOW_DROID_SQUADRON: [FOCUS]
+  },
   // Humanity's Retaliation (Halo)
   1886416517: {
     HR_NOBLE_SIX_SQUADRON: [{ ...CLUSTER, label: 'Medusa Missiles' }],

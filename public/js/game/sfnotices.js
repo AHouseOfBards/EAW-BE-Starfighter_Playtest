@@ -12,10 +12,11 @@ import { db } from '../gamedata.js';
 export const NOTICE_MS = { banner: 4800, reward: 2200, news: 3200, feed: 2600 };
 const MOST = { banner: 1, reward: 1, news: 2, feed: 3 };
 
-// A unit type's name as players know it, in capitals; never its type name with the underscores showing.
+// A unit type's name as players know it, in capitals; never its type name with the underscores showing, nor what a mod's
+// build list adds to it (Age of Legends's "Victory II [Standard TIE Loadout]").
 export function displayName(type, fallback = 'HOSTILE') {
   if (!type) return fallback;
-  return (db.t(type.str?.('Text_ID')) || String(type.name || fallback).replace(/_/g, ' ')).toUpperCase();
+  return (db.t(type.str?.('Text_ID')) || String(type.name || fallback).replace(/_/g, ' ')).replace(/(\S)\s*\[[^\]]*\]\s*$/, '$1').toUpperCase();
 }
 
 // A countdown as the HUD writes it: whole seconds, rounded up ("1 SECOND", "12 SECONDS").

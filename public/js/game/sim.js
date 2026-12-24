@@ -1951,7 +1951,7 @@ export class Unit {
     // Corners in the same whole unit are one point. A mod's starfighters are modelled so small that this takes a whole
     // engine card for one point, off to one side, so in a Starfighter mode only a fighter's corners that all but
     // coincide are one.
-    const near = this.isFighter && this.world?.starfighterMode && pos.count <= 64 ? this.model.radius * 0.02 : 0;
+    const near = this.isFighter && this.world?.starfighterMode && pos.count <= 96 ? this.model.radius * 0.02 : 0;
     // (in a Starfighter mode every unit of a type works out the same points from the same mesh: they are kept per mesh
     // geometry, by what else they depend on, and shared; nothing changes them)
     const share = !!this.world?.starfighterMode;

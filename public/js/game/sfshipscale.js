@@ -52,12 +52,13 @@ export const SHIP_LENGTH_M = {
 };
 
 // Starfighters by model, so every variant of a craft and every hero who flies one is the same size, in any game with
-// that model: the size in metres along its length ('y', forward), its width ('x') or its height ('z'). Where published
+// that model: the size in metres along its length ('y', forward), its width ('x'), its height ('z') or the larger of those
+// two ('w'). Where published
 // sizes differ, this has the one nearest the model; craft marked * have none we know of.
 const CRAFT_SIZE_M = {
   rv_xwing: [13.1, 'y'], // (12.5 to 13.4)
   rv_awing: [6.9, 'y'],
-  rv_bwing: [16.9, 'x'],
+  rv_bwing: [16.9, 'w'], // (flat in the base game, upright in Age of Legends)
   bwing: [16.9, 'z'], // (Thrawn's Revenge's, modelled on its side)
   rv_ywing: [23.4, 'y'],
   'rv_z-95': [11.8, 'y'],
@@ -150,6 +151,16 @@ const CRAFT_SIZE_M = {
   uv_virago: [21, 'z'],
   havoc: [22, 'y'],
   bs_slave1_space: [21.5, 'z'],
+  // Age of Legends
+  rv_xwing_rogue_squad_ver02: [13.1, 'y'],
+  rv_xjwing_ver02: [13.1, 'y'],
+  rvo_y_wing: [23.4, 'y'],
+  rv_kwing: [16, 'y'],
+  rv_mfalconx: [34.75, 'y'],
+  ev_gunboat: [10, 'y'],
+  ir_tie_sa: [11, 'x'],
+  ir_tie_d: [9.6, 'x'],
+  empire_tie_interceptor_181: [9.2, 'y'],
   // Humanity's Retaliation (Halo), lengths from Halopedia
   unsc_sabre: [24.6, 'y'],
   unsc_broad: [20.2, 'y'],
@@ -163,7 +174,7 @@ const CRAFT_SIZE_M = {
   covn_tarasque: [28, 'y'] // *
 };
 
-const sideOf = (box, axis) => box.max[axis] - box.min[axis];
+const sideOf = (box, axis) => (axis === 'w' ? Math.max(sideOf(box, 'x'), sideOf(box, 'z')) : box.max[axis] - box.min[axis]);
 const longest = box => Math.max(sideOf(box, 'x'), sideOf(box, 'y'), sideOf(box, 'z'));
 
 // The scale a starfighter of `type`, whose model has bounding box `box`, is drawn at in a starfighter mode; 0 when its

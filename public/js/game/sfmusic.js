@@ -18,7 +18,8 @@ import { sfSound } from './sfvoice.js';
 const FOTR = '1976399102',
   TR = '1125571106',
   CWH = '2794270450',
-  HR = '1886416517';
+  HR = '1886416517',
+  AOL = '1463042552';
 
 // The opening theme lasts at least this long once the battle is live, and no longer than THEME_MOST (in seconds of
 // battle): in between, it gives way when the pilot's side first fights.
@@ -47,7 +48,11 @@ export const SF_THEMES = {
       win: ['Rebel_Victory.MP3', 'ROTJ_Alliance_Assembly.MP3']
     }
   },
-  EMPIRE: { base: IMPERIAL, [TR]: { start: ['FA_The_Might_Of_The_Empire.MP3', ...IMPERIAL.start], win: IMPERIAL.win } },
+  EMPIRE: {
+    base: IMPERIAL,
+    [TR]: { start: ['FA_The_Might_Of_The_Empire.MP3', ...IMPERIAL.start], win: IMPERIAL.win },
+    [AOL]: { start: IMPERIAL.start, win: ['IMP_Tactical_Victory.mp3', 'IMP_Tactical_Victory_2.mp3', ...IMPERIAL.win] }
+  },
   ZANN: {
     base: {
       start: ['UND_Zann_Consortium_Theme.MP3', 'UND_Tybers_Plan.MP3', 'UND_Corruption_Has_Begun.MP3'],
@@ -78,6 +83,10 @@ export const SF_THEMES = {
     [TR]: {
       start: ['ROTJ_Alliance_Assembly.MP3', 'Boscovich_Beyond_the_Stars.MP3', 'ANH_Tales_of_a_Jedi_Knight.MP3', 'TFU_General_Kota.MP3'],
       win: ['Rebel_Victory.MP3', 'ROTJ_Alliance_Assembly.MP3']
+    },
+    [AOL]: {
+      start: ['ROTJ_Alliance_Assembly.MP3', 'ANH_Tales_of_a_Jedi_Knight.MP3', 'RSII_Calamari_Hangar.mp3', 'RSII_Yavin_Hangar.mp3'],
+      win: ['NR_Tactical_Victory.mp3', 'Rebel_Victory.MP3']
     }
   },
   ERIADU: { [TR]: warlord('ROTJ_Approaching_The_Death_Star.MP3') },
@@ -153,6 +162,7 @@ export const SF_OPENING = {
 export const SF_HERO_THEMES = {
   DARTH_VADER_TIE_FIGHTER_SQUADRON: ['Vaders_Presence.MP3', 'Imperial_March.MP3'],
   MILLENNIUM_FALCON: ['ANH_Millenium_Falcon.MP3'],
+  MILLENNIUM_FALCON_30_ABY: ['ANH_Millenium_Falcon.MP3', 'Und_han_solo_returns.mp3'],
   RED_SQUADRON: ['DS_The_Battle_of_Yavin.MP3'],
   WEDGE_ANTILLES_ROGUE_XWING_MP: ['Rogue_Squadron_Main_Theme.MP3'],
   // the bounty hunters' own, where a mod has it (the base game does not)

@@ -84,6 +84,7 @@ const EAWR50 = '3689306867'; // Empire at War Remake 5.0
 const BFC = '2712013423'; // Star Wars Battlefront Commander GCW
 const AOTR = '1397421866'; // Awakening of the Rebellion
 const HR = '1886416517'; // Humanity's Retaliation
+const AOL = '1463042552'; // Age of Legends
 
 export const SF_FACTIONS = {
   REBELLION: {
@@ -687,6 +688,67 @@ export const SF_FACTIONS = {
           Soontir_Fel_181st_Squadron_MP: { arch: 'heroAce', as: 'interceptor' },
           Maarek_Stele_181st_Squadron_MP: { arch: 'heroAce', as: 'heavy' }
         }
+      },
+      [AOL]: {
+        command: ['Executor_GALACTIC_EMPIRE', 'Sovereign_GALACTIC_EMPIRE', 'Assertor_GALACTIC_EMPIRE'],
+        dreadnought: ['Allegiance_GALACTIC_EMPIRE', 'Secutor_GALACTIC_EMPIRE'],
+        dreadnoughts: [1, 1],
+        capital: [['ISD_II_STANDARD_TIE_LOADOUT_GALACTIC_EMPIRE', 2], ['ISD_I_STANDARD_TIE_LOADOUT_GALACTIC_EMPIRE', 2]],
+        cruiser: ['VSD_II_STANDARD_TIE_LOADOUT_GALACTIC_EMPIRE', 'VSD_I_STANDARD_TIE_LOADOUT_GALACTIC_EMPIRE', 'Procursator_GALACTIC_EMPIRE'],
+        frigate: [['Strike_Cruiser_GALACTIC_EMPIRE', 2], ['Vindicator_GALACTIC_EMPIRE', 2], ['Acclamator_I_GALACTIC_EMPIRE', 1]],
+        escortFrigate: ['Lancer_GALACTIC_EMPIRE', 'Nebulon_B2_GALACTIC_EMPIRE'],
+        carrier: ['Ton_Falk_TIE_Fighter_GALACTIC_EMPIRE', 'Storm_Escort_Carrier_GALACTIC_EMPIRE'],
+        corvette: ['IPV1_GALACTIC_EMPIRE', 'CR92A_GALACTIC_EMPIRE', 'Vigil_Corvette_GALACTIC_EMPIRE', 'Carrack_GALACTIC_EMPIRE'],
+        convoy: ['Star_Galleon_GALACTIC_EMPIRE'],
+        station: ['GALACTIC_EMPIRE_Golan_Three_OS'],
+        roles: { raider: 'IPV1_GALACTIC_EMPIRE', line: 'Carrack_GALACTIC_EMPIRE' },
+        aiFighters: ['TIE_Fighter_Squadron_GALACTIC_EMPIRE', 'TIE_Interceptor_Squadron_GALACTIC_EMPIRE', 'Alpha_Star_Wing_Squadron_GALACTIC_EMPIRE'],
+        aiBombers: ['TIE_Bomber_Squadron_GALACTIC_EMPIRE', 'Scimitar_Squadron_GALACTIC_EMPIRE'],
+        roster: [
+          { key: 'TIE_Fighter_Squadron_GALACTIC_EMPIRE', kind: 'multirole', name: 'TIE Fighter', role: 'Fighter', desc: 'Seven-ship wing: fast, light and numerous.', bp: 0 },
+          { key: 'TIE_Interceptor_Squadron_GALACTIC_EMPIRE', kind: 'interceptor', name: 'TIE Interceptor', role: 'Interceptor', desc: 'High speed and rapid quad blasters on a light hull.', bp: 0 },
+          { key: 'Alpha_Star_Wing_Squadron_GALACTIC_EMPIRE', kind: 'multirole', name: 'Star Wing', role: 'Fighter', desc: 'Shielded assault gunboat with 6 concussion missiles.', bp: 0 },
+          { key: 'TIE_Bomber_Squadron_GALACTIC_EMPIRE', kind: 'bomber', name: 'TIE Bomber', role: 'Bomber', desc: 'Shielded twin-pod bomber with 12 proton torpedoes and a turret.', bp: 0 },
+          { key: 'TIE_Defender_Squadron_GALACTIC_EMPIRE', kind: 'interceptor', name: 'TIE Defender', role: 'Interceptor', desc: 'Shielded TIE with quad blasters, 6 missiles and tight turns.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Scimitar_Squadron_GALACTIC_EMPIRE', kind: 'bomber', name: 'Scimitar', role: 'Heavy Bomber', desc: 'Shielded assault bomber with heavy blasters and 18 torpedoes.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Turr_Phennir_181st_Interceptor_Squadron', kind: 'hero', name: '181st Fighter Group', role: 'Hero', desc: 'Turr Phennir and the 181st\'s TIE Interceptor aces.', bp: HERO_BP_COST, hero: true },
+          { key: 'AOL_Shadow_Droid_Squadron', kind: 'hero', name: 'Shadow Droids', role: 'Hero', desc: 'Armored fighters flown by the preserved brains of fallen Imperial aces.', bp: HERO_BP_COST, hero: true }
+        ],
+        crafts: {
+          TIE_Fighter_Squadron_GALACTIC_EMPIRE: { arch: 'light' },
+          TIE_Interceptor_Squadron_GALACTIC_EMPIRE: { arch: 'interceptor' },
+          Alpha_Star_Wing_Squadron_GALACTIC_EMPIRE: { arch: 'multirole', missiles: 6 },
+          TIE_Bomber_Squadron_GALACTIC_EMPIRE: { arch: 'bomber' },
+          TIE_Defender_Squadron_GALACTIC_EMPIRE: { arch: 'interceptor' },
+          Scimitar_Squadron_GALACTIC_EMPIRE: { arch: 'heavyBomber' },
+          Turr_Phennir_181st_Interceptor_Squadron: { arch: 'heroAce', as: 'interceptor' },
+          AOL_Shadow_Droid_Squadron: { arch: 'heroAce', as: 'heavy', size: 4 }
+        },
+        lengths: {
+          Executor_GALACTIC_EMPIRE: 19000,
+          Sovereign_GALACTIC_EMPIRE: 15000,
+          Assertor_GALACTIC_EMPIRE: 15000,
+          Allegiance_GALACTIC_EMPIRE: 2200,
+          Secutor_GALACTIC_EMPIRE: 2200,
+          ISD_I_STANDARD_TIE_LOADOUT_GALACTIC_EMPIRE: 1600,
+          ISD_II_STANDARD_TIE_LOADOUT_GALACTIC_EMPIRE: 1600,
+          VSD_I_STANDARD_TIE_LOADOUT_GALACTIC_EMPIRE: 900,
+          VSD_II_STANDARD_TIE_LOADOUT_GALACTIC_EMPIRE: 900,
+          Procursator_GALACTIC_EMPIRE: 1200, // *
+          Strike_Cruiser_GALACTIC_EMPIRE: 450,
+          Vindicator_GALACTIC_EMPIRE: 600,
+          Acclamator_I_GALACTIC_EMPIRE: 752,
+          Lancer_GALACTIC_EMPIRE: 250,
+          Nebulon_B2_GALACTIC_EMPIRE: 300,
+          Ton_Falk_TIE_Fighter_GALACTIC_EMPIRE: 500,
+          Storm_Escort_Carrier_GALACTIC_EMPIRE: 315, // *
+          IPV1_GALACTIC_EMPIRE: 120,
+          CR92A_GALACTIC_EMPIRE: 170, // *
+          Vigil_Corvette_GALACTIC_EMPIRE: 255,
+          Carrack_GALACTIC_EMPIRE: 350,
+          Star_Galleon_GALACTIC_EMPIRE: 300,
+          GALACTIC_EMPIRE_Golan_Three_OS: 1530 // (as the New Republic's)
+        }
       }
     }
   },
@@ -1237,6 +1299,68 @@ export const SF_FACTIONS = {
           Alexandra_Winger_Blue_Squadron_MP: { arch: 'heroAce', as: 'multirole', tweak: { sfShield: 170, sfShieldRegen: 11 } }
         },
         lengths: { Rebel_Star_Base_5: 1400 }
+      },
+      // (Age of Legends builds nearly to scale: `lengths` are the published ones where there is one)
+      [AOL]: {
+        command: ['Viscount_NR'],
+        dreadnought: ['Strident_NR', 'Mediator_NR'],
+        dreadnoughts: [1, 1],
+        capital: [['Nebula_NR', 2], ['MC90_NR', 2], ['Republic_Star_Destroyer_NR', 1], ['MC80B_NR', 1]],
+        cruiser: ['Dauntless_I_NR', 'Majestic'],
+        frigate: [['Assault_Frigate_MK_I_B2_NR', 2], ['Nebulon_B_NR', 2], ['MC40b_NR', 1]],
+        escortFrigate: ['Corona_NR', 'MC20_NR'],
+        carrier: ['Endurance_NR', 'Quasar_NR'],
+        corvette: ['Ranger_Gunship', 'CR90_NR', 'Sacheen', 'Marauder_NR'],
+        convoy: ['GR75_Type_1_NR'],
+        station: ['New_Republic_Golan_Three_OS'],
+        roles: { raider: 'Ranger_Gunship', line: 'Marauder_NR', hold: ['Marauder_NR'] },
+        aiFighters: ['T65XWing_Squadron', 'XJ3_Squadron_NR', 'A_Wing_Squadron_NR'],
+        aiBombers: ['YWingBTLS3bomber_Squadron_NR', 'B_Wing_Squadron_NR'],
+        roster: [
+          { key: 'T65XWing_Squadron', kind: 'multirole', name: 'T-65 X-Wing', role: 'Fighter', desc: 'Balanced shields, quad blasters and 6 proton torpedoes.', bp: 0 },
+          { key: 'XJ3_Squadron_NR', kind: 'multirole', name: 'XJ3 X-Wing', role: 'Fighter', desc: 'Late X-Wing: blue quad blasters and 6 proton torpedoes.', bp: 0 },
+          { key: 'A_Wing_Squadron_NR', kind: 'interceptor', name: 'A-Wing', role: 'Interceptor', desc: 'Top speed, tight turns, light shields and 6 concussion missiles.', bp: 0 },
+          { key: 'YWingBTLS3bomber_Squadron_NR', kind: 'bomber', name: 'BTL-S3 Y-Wing', role: 'Bomber', desc: 'Shielded bomber with 12 proton torpedoes and a dorsal turret.', bp: 0 },
+          { key: 'E_Wing_Squadron_NR', kind: 'interceptor', name: 'E-Wing', role: 'Interceptor', desc: 'Fast shielded escort fighter with heavy triple blasters.', bp: ELITE_BP_COST, elite: true },
+          { key: 'K_Wing_Squadron_NR', kind: 'bomber', name: 'K-Wing', role: 'Heavy Bomber', desc: 'Slow and heavily shielded, with four blasters and 18 torpedoes.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Saber_Squadron', kind: 'hero', name: 'Saber Squadron', role: 'Hero', desc: 'Luke Skywalker, Mara Jade and their Jedi pilots in XJ3 X-Wings.', bp: HERO_BP_COST, hero: true },
+          { key: 'Millennium_Falcon_30_ABY', kind: 'hero', name: 'Millennium Falcon', role: 'Hero', desc: 'Han and Leia Solo in their armored freighter, with quad turrets and concussion missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
+        ],
+        crafts: {
+          T65XWing_Squadron: { arch: 'multirole' },
+          XJ3_Squadron_NR: { arch: 'multirole' },
+          A_Wing_Squadron_NR: { arch: 'interceptor' },
+          YWingBTLS3bomber_Squadron_NR: { arch: 'bomber' },
+          B_Wing_Squadron_NR: { arch: 'bomber' },
+          E_Wing_Squadron_NR: { arch: 'interceptor' },
+          K_Wing_Squadron_NR: { arch: 'heavyBomber' },
+          Saber_Squadron: { arch: 'heroAce', as: 'multirole' },
+          Millennium_Falcon_30_ABY: { arch: 'heroFreighter' }
+        },
+        lengths: {
+          Viscount_NR: 17000,
+          Strident_NR: 2340, // *
+          Mediator_NR: 3970, // *
+          MC90_NR: 1255,
+          Nebula_NR: 1040,
+          Republic_Star_Destroyer_NR: 1250,
+          MC80B_NR: 1200,
+          Dauntless_I_NR: 1000, // *
+          Majestic: 700,
+          Assault_Frigate_MK_I_B2_NR: 700,
+          Nebulon_B_NR: 300,
+          MC40b_NR: 500, // *
+          Corona_NR: 275,
+          MC20_NR: 380, // *
+          Endurance_NR: 1040,
+          Quasar_NR: 340,
+          Ranger_Gunship: 150, // *
+          CR90_NR: 150,
+          Sacheen: 235, // *
+          Marauder_NR: 195,
+          GR75_Type_1_NR: 90,
+          New_Republic_Golan_Three_OS: 1530 // (as long as makes it 2,600 m across, its published size)
+        }
       }
     }
   },
@@ -1890,6 +2014,23 @@ export const SF_SOURCES = {
     speedScale: 0.75,
     modelMetres: 2,
     factions: { REBEL: 'REBELLION', EMPIRE: 'EMPIRE', UNDERWORLD: 'BLACK_SUN' }
+  },
+  [AOL]: {
+    label: 'Age of Legends',
+    marker: 'Shadow_Droid_Squadron_GALACTIC_EMPIRE',
+    // (some of its ships' heavy guns may not fire at craft in the mod: a Republic Star Destroyer had none that may)
+    gunsAtCraft: true,
+    craftHitMax: { gun: 24, ordnance: 40 },
+    speedScale: 0.8,
+    // (the New Republic's Golan III fires the Empire's green in the mod)
+    gunLooks: { NEW_REPUBLIC_GOLAN_THREE_OS: ['Proj_Ship_Turbolaser_Green_Heavy', 'Proj_Ship_Turbolaser_Red_Heavy'] },
+    modelMetres: 2,
+    // (the mod keeps the base game's three factions, unused and not playable: its own have names of their own)
+    factions: {
+      NEW_REPUBLIC: 'NEWREPUBLIC',
+      GALACTIC_EMPIRE: 'EMPIRE'
+    },
+    aces: { AOL_Shadow_Droid_Squadron: { from: 'Shadow_Droid_Squadron_GALACTIC_EMPIRE' } }
   },
   // aces: named aces, each a copy of one of the mod's own squadrons (`from`) with craft of its own, so the faction table
   // can give it a Hangar place and a profile apart from the squadron it is copied from (ensureAces)
