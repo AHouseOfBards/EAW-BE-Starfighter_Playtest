@@ -50,7 +50,7 @@ import { slipHides, slipOf } from './sfslip.js';
 import { cutRemains, slipClouds } from './sfslipspace.js';
 import { toneSky } from './sfscenery.js';
 import { ShotStyles } from './sfshotstyles.js';
-import { craftLook, effectScale, toneCraft } from './sfcraftlook.js';
+import { ENGINE_DROP, craftLook, effectScale, toneCraft } from './sfcraftlook.js';
 import { drawWear } from './sfdamage.js';
 import { SfFx } from './sffx.js';
 import { HurtCraft, drawDust, gunFlash, nearBolt } from './sfflightfx.js';
@@ -397,10 +397,6 @@ export class CameraRig {
   }
 }
 
-// Left out of an engine effect where it is carried (by `texture|emitter name`): its ring sprites (sffactions' sources:
-// HR's OotF_UNSC_Engine_Blue_Ring), and the one flash HR's engines give as they start, sprites of 3,000 to 6,000 times
-// the ship's scale made for a camera far above: near a pilot each ship that came into view turned the screen white.
-const ENGINE_DROP = /RING[^|]*\||\|(slip flash|lense flare)$/i;
 const RING_GRID = 8,
   RING_GRID_BIG = 32,
   RING_BIG = 80;
