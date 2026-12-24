@@ -239,18 +239,19 @@ export function placesOf(land, busy, army, wall) {
       }
       v += LONG[what] + 6 + 26 * q(1) ** 2;
       // (what hangs on a wall, only where that is flat)
-      const flat = w[1] - w[0] < 3,
-        hang = (kind, at_, ...o) => {
-          const f = flat ? w : wallAt(at_, o[2] / 2, [o[1] + 1]);
-          if (f && f[1] - f[0] < 3) set(kind, at_, f, ...o);
-        };
+      const hang = (kind, mid, ...o) => {
+        const f = wallAt(mid, o[2] / 2, [o[1] + 1.5]);
+        if (f && f[1] - f[0] < 3) set(kind, mid, f, ...o);
+      };
       if (what === 'shop' || what === 'arcade') {
         const h = KINDS[what].size[2];
         set(what, c, w, 4.5, 0, LONG[what]);
         if (tall && q(2) < 0.55) hang('sign', c, 2, h + 2, 24 + 12 * q(3));
         else for (const d of [-1, 1]) hang('canopy', c + d * LONG[what] * 0.27, 9, h - 1, LONG[what] * 0.4, 1, cloth);
       } else if (what === 'door') {
-        set('doorway', c - 6, w, 3.5, 0, 18);
+        const f = wallAt(c - 6, 9, [2, 14, 27]);
+        if (!f) continue;
+        set('doorway', c - 6, f, 3.5, 0, 18);
         if (q(2) < 0.5) hang('canopy', c + 13, 8, 14, 16, 1, cloth);
         else hang('sign', c + 13, 1.5, 15, 13);
         if (q(3) < 0.7) on('box', q(5), ...at(c + 15, w[1] + 2), along, 0, 0.7);

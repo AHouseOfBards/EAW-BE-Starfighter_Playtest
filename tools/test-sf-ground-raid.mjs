@@ -33,6 +33,7 @@ const { SF_NET_FORMAT, findRaidMaps } = await import('../public/js/game/sfmodes.
 const { SfNet } = await import('../public/js/game/sfnet.js');
 const { landModelOf, makeLand } = await import('../public/js/game/sfland.js');
 const { cityOf } = await import('../public/js/game/sflandcity.js');
+const { placesOf } = await import('../public/js/game/sflandstreets.js');
 const { loadMap } = await import('../public/js/ted.js');
 const { landSolidOf } = await import('../public/js/game/collmesh.js');
 const { patchesOf } = await import('../public/js/game/sflandshape.js');
@@ -223,6 +224,14 @@ for (const file of MAPS.filter(m => !cityOf(m)))
     }
   }
   for (const t of built) tops.push(t.tall);
+  // (what is along the foot of the houses has a wall close behind it, and reaches no further into the street than a lamp)
+  const fronts = placesOf(land, [], [], 'barrier').filter(o => /^(shop|arcade|doorway|sign|canopy)$/.test(o.kind));
+  assert.ok(fronts.length > 2000, 'the houses have doors and windows on the street');
+  for (const o of fronts) {
+    const z = land.heightAt(o.x, o.y) + o.up + 1.5,
+      met = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => land.things.hit(o.x + a * 16, o.y + b * 16, z, o.x - a * 16, o.y - b * 16, z) >= 0);
+    assert.ok(met, `a ${o.kind} at ${Math.round(o.x)}, ${Math.round(o.y)} has no wall behind it`);
+  }
   tops.sort((a, b) => a - b);
   assert.ok(low > 5000 && tops[tops.length >> 1] < 140 && tops.at(-1) > 420, 'low quarters and tall ones');
   for (const t of land.things.skyline) assert.ok(Math.max(Math.abs(t.x) - land.halfX, Math.abs(t.y) - land.halfY) > 2900, 'nothing that is only seen is where anyone flies');
