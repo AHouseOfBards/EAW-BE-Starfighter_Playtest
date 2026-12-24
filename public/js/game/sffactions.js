@@ -2054,9 +2054,9 @@ export const SF_SOURCES = {
     // shotStyles: its craft's lasers, bolts of one size and shape in each colour. The mod's red one carries a glow made for
     // the RTS's distance, which from behind a craft is a red ball over the crosshair.
     shotStyles: [
-      [/SMALL_LASER_CANNON_RED|LASER_SMALL_RED/i, { color: [1, 0.2, 0.12], len: 30, width: 1.3, glow: 2.8 }],
-      [/SMALL_LASER_CANNON_BLUE|LASER_SMALL_BLUE/i, { color: [0.28, 0.5, 1], len: 30, width: 1.3, glow: 2.8 }],
-      [/SMALL_LASER_CANNON_GREEN|LASER_SMALL_GREEN/i, { color: [0.25, 1, 0.3], len: 30, width: 1.3, glow: 2.8 }]
+      [/SMALL_LASER_CANNON_RED|LASER_SMALL_RED/i, { color: [1, 0.2, 0.12], len: 30, width: 1, glow: 2.8 }],
+      [/SMALL_LASER_CANNON_BLUE|LASER_SMALL_BLUE/i, { color: [0.28, 0.5, 1], len: 30, width: 1, glow: 2.8 }],
+      [/SMALL_LASER_CANNON_GREEN|LASER_SMALL_GREEN/i, { color: [0.25, 1, 0.3], len: 30, width: 1, glow: 2.8 }]
     ],
     // gunLooks: every Republic craft fires blue and every Separatist one red: the mod gives some of them green or the other
     // side's. (Anakin's Eta-2 keeps its green, as in the film.)

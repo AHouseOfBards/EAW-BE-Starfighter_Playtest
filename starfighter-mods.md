@@ -13,6 +13,7 @@ keeping that support right when the mod or the modes change. These mods are supp
 | Star Wars Battlefront Commander GCW | `2712013423` | GCW |
 | Awakening of the Rebellion | `1397421866` | AotR |
 | Humanity's Retaliation (Halo) | `1886416517` | HR |
+| Republic at War | `1129810972` | RaW |
 
 Remake 5.0 (`3689306867`) is set up and tested here but not supported yet: its source has `soon: true`, so the menus
 say so before they open.
@@ -453,7 +454,8 @@ the size. Don't change them to fix a wrong size.
 ## 4. Set the speed
 
 - **Ships.** Set the source's `speedScale` by comparing ships of the same class with the base game's: TR and HR 0.4,
-  FotR 0.45, Remake 0.55, AotR 0.75, GCW 0.85. The mode's own scale and `limitShipHandling()`, which caps speed and
+  FotR 0.45, Remake 0.55, AotR 0.75, GCW 0.85, RaW 0.95. Look up `Max_Speed` before you guess: some mods
+  keep the base game's own speeds. The mode's own scale and `limitShipHandling()`, which caps speed and
   turning by length, come after it.
 - **Turning isn't changed by `speedScale`.** Watch every role turn, corvettes too. None should turn as quickly as in
   the strategy game.
