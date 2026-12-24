@@ -2219,7 +2219,12 @@ export const SF_SOURCES = {
     // them: a sun round each ship)
     effectScale: [[/^PE_LICTOR/i, 0.1], [/^PE_CHAF/i, 0.09]],
     // (a Shadow Droid's hull is painted almost black: against the sky only its eye was seen)
-    craftLooks: [[/^EV_SHADOWDROID/i, { tone: 4, fill: 5, glow: 1 }]],
+    craftLooks: [
+      [/^EV_SHADOWDROID/i, { tone: 4, fill: 5, glow: 1 }],
+      // (lit to plain white, and to pink)
+      [/^MV_PURSUER/i, { tone: 0.5 }],
+      [/^UV_HUTT_CAZA_PES/i, { tone: 0.6 }] // (the Kimogila)
+    ],
     // (a Chiss hull is all one team color: bright red, or blue, from end to end)
     ownPaint: true,
     // (all of it would count as a siege gun's by its name)
