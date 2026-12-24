@@ -7,7 +7,7 @@ import { bare, paint } from './sfcockpitkit.js';
 
 // ARC-170 and its kin: three soldiers in a row under one long greenhouse, the pilot in front. White enamel, maroon where a
 // hand must not go wrong, a number on every part: a crew bred for the job mends it with four tools, so nothing is hidden.
-export function republic(k) {
+export function republic(k, own = null) {
   const s = materials({ shell: 0x9b9d9c, frame: 0xa9aaa6, tub: 0x4a4f55, trim: 0x7a221f, hull: 0xb4b2aa, mark: 0x7a221f, floor: 0x50555b, leather: 0x23262b, roll: 0x1b1d21, web: 0xa9a392, face: '#2a2f36', lit: { on: 0xffc24a, cool: 0x5cc8ff } }),
     grey = paint(0x646b73, 0.52),
     at = {
@@ -18,39 +18,41 @@ export function republic(k) {
       c: [0.555, -0.05, 0.49],
       v: [0.25, 0.51, 0.49]
     },
-    sill = [at.a, at.b, at.c];
-  cage(k, s, at, {
-    bars: [
-      [['a', 'T'], 0.036, 0.05, { bolts: 0.09 }],
-      [['-T', 'T'], 0.036, 0.05, { bolts: 0.08 }],
-      [['b', 'u'], 0.04, 0.05, { bolts: 0.09 }],
-      [['-u', 'u'], 0.04, 0.05, { bolts: 0.08 }],
-      [['c', 'v'], 0.05, 0.05, { bolts: 0.09 }],
-      [['-v', 'v'], 0.05, 0.05, { bolts: 0.08 }],
-      [['T', 'u', 'v'], 0.034, 0.044, { bolts: 0.1 }],
-      [['a', 'b', 'c'], 0.05, 0.05, { gasket: false, bolts: 0.11, m: grey }],
-      [['-a', 'a'], 0.03, 0.03, { bolts: 0, m: grey }]
-    ],
-    panes: [['-a', 'a', 'T', '-T'], ['a', 'b', 'u', 'T'], ['b', 'c', 'v', 'u'], ['-T', 'T', 'u', '-u'], ['-u', 'u', 'v', '-v']],
-    skins: [[['-c', 'c', 'v', '-v'], s.tub]]
-  });
-  // maroon bands low on the front posts and round the hoops: where to take hold, and where to cut from outside
-  k.both(e => {
-    const band = (a, b, t, l, w, h) => {
-      const p = lerp(a, b, t),
-        q = lerp(a, b, t + l);
-      k.beam([p, q].map(([x, y, z]) => [e * x, y, z]), w, h, s.trim, { to: [0, 0.05, -0.1], r: 0.006 });
-    };
-    band(at.a, at.T, 0.1, 0.13, 0.039, 0.053);
-    band(at.b, at.u, 0.08, 0.1, 0.043, 0.053);
-    band(at.b, at.u, 0.2, 0.025, 0.043, 0.053);
-    // the rail each length of glass slides back on, and its rollers
-    k.beam([[e * 0.533, -0.062, -0.1], [e * 0.528, -0.03, 0.47]], 0.014, 0.03, s.steel, { to: [0, 0, 0.2], r: 0.003 });
-    for (const z of [0.02, 0.3]) k.at(e * 0.514, -0.05 + z * 0.055, z, 0, 0, HALF, () => k.cyl(0.016, 0.016, 0.012, s.gun, 16));
-    // grab rails on the hoop, to climb in by
-    k.at(e * 0.36, 0.28, -0.092, 0, 0, e * 0.94 + HALF, () => k.at(0, 0, 0.03, () => k.grab(0.16, 0.034, 0.007, s.trim, s.gun)));
-    latch(k, s, e * 0.53, -0.045, 0.16);
-  });
+    sill = own ? own.frame(k, s) : [at.a, at.b, at.c];
+  if (!own) {
+    cage(k, s, at, {
+      bars: [
+        [['a', 'T'], 0.036, 0.05, { bolts: 0.09 }],
+        [['-T', 'T'], 0.036, 0.05, { bolts: 0.08 }],
+        [['b', 'u'], 0.04, 0.05, { bolts: 0.09 }],
+        [['-u', 'u'], 0.04, 0.05, { bolts: 0.08 }],
+        [['c', 'v'], 0.05, 0.05, { bolts: 0.09 }],
+        [['-v', 'v'], 0.05, 0.05, { bolts: 0.08 }],
+        [['T', 'u', 'v'], 0.034, 0.044, { bolts: 0.1 }],
+        [['a', 'b', 'c'], 0.05, 0.05, { gasket: false, bolts: 0.11, m: grey }],
+        [['-a', 'a'], 0.03, 0.03, { bolts: 0, m: grey }]
+      ],
+      panes: [['-a', 'a', 'T', '-T'], ['a', 'b', 'u', 'T'], ['b', 'c', 'v', 'u'], ['-T', 'T', 'u', '-u'], ['-u', 'u', 'v', '-v']],
+      skins: [[['-c', 'c', 'v', '-v'], s.tub]]
+    });
+    // maroon bands low on the front posts and round the hoops: where to take hold, and where to cut from outside
+    k.both(e => {
+      const band = (a, b, t, l, w, h) => {
+        const p = lerp(a, b, t),
+          q = lerp(a, b, t + l);
+        k.beam([p, q].map(([x, y, z]) => [e * x, y, z]), w, h, s.trim, { to: [0, 0.05, -0.1], r: 0.006 });
+      };
+      band(at.a, at.T, 0.1, 0.13, 0.039, 0.053);
+      band(at.b, at.u, 0.08, 0.1, 0.043, 0.053);
+      band(at.b, at.u, 0.2, 0.025, 0.043, 0.053);
+      // the rail each length of glass slides back on, and its rollers
+      k.beam([[e * 0.533, -0.062, -0.1], [e * 0.528, -0.03, 0.47]], 0.014, 0.03, s.steel, { to: [0, 0, 0.2], r: 0.003 });
+      for (const z of [0.02, 0.3]) k.at(e * 0.514, -0.05 + z * 0.055, z, 0, 0, HALF, () => k.cyl(0.016, 0.016, 0.012, s.gun, 16));
+      // grab rails on the hoop, to climb in by
+      k.at(e * 0.36, 0.28, -0.092, 0, 0, e * 0.94 + HALF, () => k.at(0, 0, 0.03, () => k.grab(0.16, 0.034, 0.007, s.trim, s.gun)));
+      latch(k, s, e * 0.53, -0.045, 0.16);
+    });
+  }
   onePilot(k, s, {
     sill,
     // two hoods with a gap between them for the middle screen: each lifts off by itself
@@ -108,7 +110,8 @@ export function republic(k) {
   bottle(k, s, 0.46, -0.27, 0.4, s.trim, { r: 0.042, h: 0.2 });
   mask(k, s, [0.31, -0.305, 0.07], 0.52, 0.32);
   // ---- outside: the long nose dropping away, and the two great intakes level with the pilot's shoulders
-  k.outer(() => {
+  if (own) k.outer(() => own.outside(k, s));
+  else k.outer(() => {
     nose(k, [[-5.3, 0.34, -1.25, -1.9, 0.5], [-5.05, 0.44, -0.95, -1.95, 0.6], [-3.4, 0.62, -0.5, -1.8, 0.6], [-1.12, 0.85, -0.17, -1.7, 0.54]], s.hull, (i, j) => (i === 0 || (i === 1 && j === 0) ? s.mark : s.hull));
     const f = [[-1.12, -0.17], [-0.2, -0.15], [1.6, -0.12]].map(([z, y], i) => [[0.46, 0.575, 0.575][i], y, z]),
       o = [[0.85, -0.85, -1.12], [1.05, -0.8, -0.2], [1.1, -0.8, 1.6]];
@@ -137,7 +140,7 @@ export function republic(k) {
 // Belbullab and its kin: cast in one pour by a hive that builds from the inside out, for an officer who pays well. Ribs
 // like a breastbone's meet over his head; between them the walls are cells. Nothing is screwed on: what he needs sits in
 // pits in the casting, and what must be reached is on the ends of the ribs.
-export function separatist(k) {
+export function separatist(k, own = null) {
   const s = materials({ shell: 0x6b5f49, frame: 0x7d7056, tub: 0x3a3428, trim: 0x8a5a24, hull: 0x7b7a74, mark: 0x4d5a3c, floor: 0x3c372c, leather: 0x40392a, roll: 0x2a251c, web: 0x6d6446, face: '#29261d', ink: '#d6e6b0', gloss: 0.62, lit: { on: 0xffa838, good: 0x8cf04c, cool: 0x7fe0b0 }, glyphs: true }),
     plain = { ...s, glyphs: false },
     bone = paint(0x978a6c, 0.6),
@@ -151,34 +154,36 @@ export function separatist(k) {
       c: [0.6, -0.05, 0.49],
       v: [0.28, 0.54, 0.49]
     },
-    sill = [at.a, at.b, at.c],
+    sill = own ? own.frame(k, s) : [at.a, at.b, at.c],
     to = [0, 0.05, -0.1],
     m = (e, p) => [e * p[0], p[1], p[2]];
-  cage(k, s, at, {
-    panes: [['-a', 'a', 'T', '-T'], ['a', 'b', 'u', 'T'], ['-T', 'T', 'u', '-u']],
-    skins: [[['b', 'c', 'v', 'u'], s.tub], [['-u', 'u', 'v', '-v'], s.tub], [['-c', 'c', 'v', '-v'], s.tub]]
-  });
-  k.both(e => {
-    const p = (...l) => l.map(q => m(e, q));
-    // the breast ribs: thick where they leave the sill, thin over the glass, swelling again where they join the spine
-    limb(k, p([0.54, -0.3, -1.12], at.a, [0.445, 0.13, -0.86], [0.36, 0.33, -0.665], at.T, [0.13, 0.56, -0.5], [0, 0.585, -0.47]), [0.05, 0.034, 0.02, 0.0185, 0.024, 0.032, 0.036], bone, { flat: 1.25, to, rough: 0.05 });
-    limb(k, p([0.63, -0.3, -0.22], at.b, [0.565, 0.12, -0.17], [0.44, 0.36, -0.09], at.u, [0.14, 0.61, 0], [0, 0.63, 0.01]), [0.055, 0.038, 0.024, 0.022, 0.028, 0.036, 0.04], bone, { flat: 1.2, to, rough: 0.05 });
-    limb(k, p([0.62, -0.3, 0.3], [0.605, -0.05, 0.31], [0.505, 0.13, 0.31], [0.375, 0.37, 0.31], [0.27, 0.525, 0.31], [0.13, 0.55, 0.31], [0, 0.555, 0.31]), [0.06, 0.044, 0.034, 0.032, 0.036, 0.04, 0.044], bone, { flat: 1.1, to, rough: 0.05 });
-    // the lip of the cast along the glass, a knuckle at each rib
-    limb(k, p([0.4, -0.155, -1.12], at.a, [0.565, -0.125, -0.65], at.b, [0.615, -0.075, 0.14], at.c), [0.02, 0.03, 0.022, 0.034, 0.024, 0.034], s.frame, { flat: 0.9, to, rough: 0.04 });
-    for (const [q, r] of [[at.a, 0.045], [at.b, 0.05], [[0.61, -0.05, 0.31], 0.052], [at.T, 0.032], [at.u, 0.036]]) k.at(...m(e, q), () => k.ball(r, bone, { seg: 16 }));
-    // the light that runs in the lip's groove: it is how the hive marks an edge
-    strip(k, (e > 0 ? l => l : l => l.reverse())(p([0.466, -0.118, -1.03], [0.535, -0.09, -0.62], [0.572, -0.066, -0.29])), 0.007, 0x8cf04c, { level: 1.1 });
-    // cells in the wall behind the glass, the deep ones closed with amber, a grub's lamp in one
-    quilt(k, s, flip(e, [[0.579, -0.028, -0.11], [0.573, -0.012, 0.25], [0.316, 0.47, 0.25], [0.318, 0.47, -0.04]]), 4, 6, { stud: null, out: 0.004, make: (q, w, h, i, j) => {
-      const r = Math.min(w, h) * 0.52;
-      q.at((j % 2 ? 0.25 : -0.25) * w, 0, 0, HALF, 0, 0, () => q.lathe([[r * 1.04, -0.004], [r, 0.009], [r * 0.8, 0.007], [r * 0.7, -0.006]], s.frame, { seg: 6, sharp: 0.9 }));
-      if ((i * 3 + j) % 5 === 1) q.at((j % 2 ? 0.25 : -0.25) * w, 0, -0.002, () => q.ball(r * 0.62, amber, { seg: 12 }));
-    } });
-  });
-  // the spine overhead, where the ribs join, and a seam of light down it
-  limb(k, [[0, 0.56, -0.56], [0, 0.6, -0.4], [0, 0.625, -0.1], [0, 0.63, 0.2], [0, 0.6, 0.5]], [0.018, 0.036, 0.042, 0.046, 0.05], bone, { flat: 1, to: [0, 0, 0], rough: 0.04 });
-  for (const z of [-0.32, -0.2, 0.1, 0.2]) k.at(0, 0.585, z, HALF, 0, 0, () => k.lamp(0.02, 0.05, 0.006, 0x8cf04c, 'panel', { round: true, level: 0.7, body: old }));
+  if (!own) {
+    cage(k, s, at, {
+      panes: [['-a', 'a', 'T', '-T'], ['a', 'b', 'u', 'T'], ['-T', 'T', 'u', '-u']],
+      skins: [[['b', 'c', 'v', 'u'], s.tub], [['-u', 'u', 'v', '-v'], s.tub], [['-c', 'c', 'v', '-v'], s.tub]]
+    });
+    k.both(e => {
+      const p = (...l) => l.map(q => m(e, q));
+      // the breast ribs: thick where they leave the sill, thin over the glass, swelling again where they join the spine
+      limb(k, p([0.54, -0.3, -1.12], at.a, [0.445, 0.13, -0.86], [0.36, 0.33, -0.665], at.T, [0.13, 0.56, -0.5], [0, 0.585, -0.47]), [0.05, 0.034, 0.02, 0.0185, 0.024, 0.032, 0.036], bone, { flat: 1.25, to, rough: 0.05 });
+      limb(k, p([0.63, -0.3, -0.22], at.b, [0.565, 0.12, -0.17], [0.44, 0.36, -0.09], at.u, [0.14, 0.61, 0], [0, 0.63, 0.01]), [0.055, 0.038, 0.024, 0.022, 0.028, 0.036, 0.04], bone, { flat: 1.2, to, rough: 0.05 });
+      limb(k, p([0.62, -0.3, 0.3], [0.605, -0.05, 0.31], [0.505, 0.13, 0.31], [0.375, 0.37, 0.31], [0.27, 0.525, 0.31], [0.13, 0.55, 0.31], [0, 0.555, 0.31]), [0.06, 0.044, 0.034, 0.032, 0.036, 0.04, 0.044], bone, { flat: 1.1, to, rough: 0.05 });
+      // the lip of the cast along the glass, a knuckle at each rib
+      limb(k, p([0.4, -0.155, -1.12], at.a, [0.565, -0.125, -0.65], at.b, [0.615, -0.075, 0.14], at.c), [0.02, 0.03, 0.022, 0.034, 0.024, 0.034], s.frame, { flat: 0.9, to, rough: 0.04 });
+      for (const [q, r] of [[at.a, 0.045], [at.b, 0.05], [[0.61, -0.05, 0.31], 0.052], [at.T, 0.032], [at.u, 0.036]]) k.at(...m(e, q), () => k.ball(r, bone, { seg: 16 }));
+      // the light that runs in the lip's groove: it is how the hive marks an edge
+      strip(k, (e > 0 ? l => l : l => l.reverse())(p([0.466, -0.118, -1.03], [0.535, -0.09, -0.62], [0.572, -0.066, -0.29])), 0.007, 0x8cf04c, { level: 1.1 });
+      // cells in the wall behind the glass, the deep ones closed with amber, a grub's lamp in one
+      quilt(k, s, flip(e, [[0.579, -0.028, -0.11], [0.573, -0.012, 0.25], [0.316, 0.47, 0.25], [0.318, 0.47, -0.04]]), 4, 6, { stud: null, out: 0.004, make: (q, w, h, i, j) => {
+        const r = Math.min(w, h) * 0.52;
+        q.at((j % 2 ? 0.25 : -0.25) * w, 0, 0, HALF, 0, 0, () => q.lathe([[r * 1.04, -0.004], [r, 0.009], [r * 0.8, 0.007], [r * 0.7, -0.006]], s.frame, { seg: 6, sharp: 0.9 }));
+        if ((i * 3 + j) % 5 === 1) q.at((j % 2 ? 0.25 : -0.25) * w, 0, -0.002, () => q.ball(r * 0.62, amber, { seg: 12 }));
+      } });
+    });
+    // the spine overhead, where the ribs join, and a seam of light down it
+    limb(k, [[0, 0.56, -0.56], [0, 0.6, -0.4], [0, 0.625, -0.1], [0, 0.63, 0.2], [0, 0.6, 0.5]], [0.018, 0.036, 0.042, 0.046, 0.05], bone, { flat: 1, to: [0, 0, 0], rough: 0.04 });
+    for (const z of [-0.32, -0.2, 0.1, 0.2]) k.at(0, 0.585, z, HALF, 0, 0, () => k.lamp(0.02, 0.05, 0.006, 0x8cf04c, 'panel', { round: true, level: 0.7, body: old }));
+  }
   onePilot(k, s, {
     sill,
     lip: { line: [[0, -0.073], [0.06, -0.0755], [0.12, -0.0735], [0.2, -0.078], [0.266, -0.092]], thick: 0.04, tall: 0.018, m: old, roll: s.frame, r: 0.008 },
@@ -241,7 +246,8 @@ export function separatist(k) {
   });
   mask(k, s, [-0.305, -0.305, 0.17], -0.55, 0.36);
   // ---- outside: the long skull of a nose, and the two hulls it hangs between, their tips level with his feet
-  k.outer(() => {
+  if (own) k.outer(() => own.outside(k, s));
+  else k.outer(() => {
     const g = [[-0.6, -0.19, 0.4], [-0.62, -0.18, -0.2], [-0.52, -0.2, -1.14], [0.52, -0.2, -1.14], [0.62, -0.18, -0.2], [0.6, -0.19, 0.4]],
       o = [[-1.0, -0.8, 0.6], [-1.02, -0.75, -0.4], [-0.72, -0.42, -2.3], [0.72, -0.42, -2.3], [1.02, -0.75, -0.4], [1.0, -0.8, 0.6]];
     skin(k, g, o, s.hull, [0, -2, 0], { cell: 0.2 });

@@ -162,8 +162,10 @@ export function loft(k, rings, s, { closed = true, inside = false, skip = null, 
       const q = (i + 1) % n,
         P = [rings[j][i], rings[j][q], rings[j + 1][q], rings[j + 1][i]],
         M = [nor[j][i], nor[j][q], nor[j + 1][q], nor[j + 1][i]],
-        g = cross(sub(P[1], P[0]), sub(P[3], P[0]));
-      if (g[0] * M[0][0] + g[1] * M[0][1] + g[2] * M[0][2] < 0) P.reverse(), M.reverse();
+        dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      if (dot(cross(sub(P[2], P[0]), sub(P[3], P[1])), M[0]) < 0) P.reverse(), M.reverse();
+      // (one with a corner pushed in is cut the other way, or half of it would face backwards)
+      if (dot(cross(sub(P[1], P[0]), sub(P[2], P[0])), cross(sub(P[2], P[0]), sub(P[3], P[0]))) < 0) P.push(P.shift()), M.push(M.shift());
       k.face(...P, s, { n: M, cell: 0.12, edge });
     }
 }
@@ -283,6 +285,36 @@ export function shell(k, rows, m, { n = 24, glass = null, front = true, x = 0 } 
     c = e.reduce((a, p) => a.map((v, q) => v + p[q] / n), [0, 0, 0]);
   for (let i = 0; i < n; i++) wall(k, [e[i], e[(i + 1) % n], c, c], m, [c[0], c[1], c[2] - 1]);
   return R;
+}
+
+// A canopy blown in one piece. `rows`, front to back, are its cross-sections: { x, y, z } where it stands on the sill, `top` its
+// crown, `lean` how far back the crown lies, `p` how square it is. `foot` is where it meets the nose: { y, z }. `arches`:
+// [row, thickness, material] for each hoop that is there; from row `solid` on it is hull (`skin`) and no glass. Returns the sill.
+export function bubble(k, rows, m, { n = 5, foot = null, r = 0.013, sill = 0.024, arches = [], spine = null, solid = 99, skin = m, to = [0, 0.05, -0.1] } = {}) {
+  const arcs = rows.map(({ x, y, z, top, lean = 0, p = 2 }) => Array.from({ length: n + 1 }, (_, i) => {
+      const a = (i / n) * HALF;
+      return [x * Math.max(0, Math.cos(a)) ** (2 / p), y + (top - y) * Math.sin(a) ** (2 / p), z + lean * Math.sin(a) ** (2 / p)];
+    })),
+    side = (e, p) => [e * p[0], p[1], p[2]],
+    whole = l => [...l, ...l.slice(0, -1).reverse().map(p => side(-1, p))],
+    put = (j, ...q) => {
+      // (at the crown two corners are one)
+      if (j >= solid) wall(k, q, skin, to);
+      else pane(k, ...q);
+    };
+  if (foot) {
+    const f = arcs[0].map((_, i) => { const a = (i / n) * HALF; return lerp(arcs[0][0], [0, foot.y, foot.z], Math.sin(a)).map((v, u) => (u ? v : arcs[0][0][0] * Math.cos(a))); });
+    f[n][0] = 0;
+    for (const e of [1, -1]) for (let i = 0; i < n; i++) pane(k, ...(i ? [f[i], f[i + 1], arcs[0][i + 1], arcs[0][i]] : [f[1], arcs[0][1], arcs[0][0], arcs[0][0]]).map(p => side(e, p)));
+    limb(k, whole(f), Array(2 * n + 1).fill(r * 1.1), m, { flat: 1.1, seg: 10, steps: 3, to });
+  }
+  for (const e of [1, -1]) for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < n; i++) put(j, ...[arcs[j][i], arcs[j + 1][i], arcs[j + 1][i + 1], arcs[j][i + 1]].map(p => side(e, p)));
+  const back = arcs[arcs.length - 1];
+  for (const e of [1, -1]) for (let i = 0; i < n; i++) wall(k, [back[i], back[i + 1], [0, back[i + 1][1], back[0][2]], [0, back[i][1], back[0][2]]].map(p => side(e, p)), skin, to);
+  for (const [j, w = r, mm = m, flat = 1.4] of arches) limb(k, whole(arcs[j]), whole(arcs[j]).map((_, i) => w * (i === 0 || i === 2 * n ? 1.7 : i === n ? 1.15 : 1)), mm, { flat, seg: 12, to });
+  if (spine) limb(k, arcs.slice(spine[0], spine[1] + 1).map(a => a[n]), Array(spine[1] - spine[0] + 1).fill(spine[2] || r), spine[3] || m, { flat: 1.4, seg: 12, to });
+  k.both(e => limb(k, arcs.map(a => side(e, a[0])), arcs.map(() => sill), m, { flat: 1.1, seg: 12, to: [0, -0.1, 0] }));
+  return arcs.map(a => a[0]);
 }
 
 // The panels' printing: `p` is the sheet's pen, in centimetres.
@@ -650,7 +682,10 @@ export function tub(k, s, { sill, inner = 0.265, cy = -0.325, fy = -0.83, zf = -
   });
   wall(k, [[-inner, cy - 0.005, zf], [inner, cy - 0.005, zf], [foot, cy - 0.04, well], [-foot, cy - 0.04, well]], s.dark, [0, -0.6, -0.7]);
   wall(k, [[-foot, cy - 0.04, well], [foot, cy - 0.04, well], [foot, fy, well], [-foot, fy, well]], s.dark, [0, -0.6, -0.7]);
-  wall(k, [[-inner, fy + 0.002, zb], [inner, fy + 0.002, zb], [foot + 0.05, fy + 0.002, well], [-foot - 0.05, fy + 0.002, well]], floor, [0, 0, 0]);
+  wall(k, [[-inner - 0.04, fy + 0.002, zb], [inner + 0.04, fy + 0.002, zb], [inner + 0.04, fy + 0.002, zf], [-inner - 0.04, fy + 0.002, zf]], floor, [0, 0, 0]);
+  wall(k, [[-inner - 0.04, fy + 0.002, zf], [inner + 0.04, fy + 0.002, zf], [foot + 0.05, fy + 0.002, well], [-foot - 0.05, fy + 0.002, well]], floor, [0, 0, 0]);
+  // (behind the dash, so that no slit beside it is open to the outside)
+  wall(k, [[-inner - 0.02, dash - 0.006, zf - 0.006], [inner + 0.02, dash - 0.006, zf - 0.006], [inner + 0.02, cy - 0.03, zf - 0.006], [-inner - 0.02, cy - 0.03, zf - 0.006]], s.dark);
 }
 // The hull's ribs under the sill at each of `zs`.
 export function ribs(k, s, { sill, cy = -0.325, lean = 0, zs, w = 0.03, d = 0.018, m = s.frame, sides = 0 }) {
@@ -853,6 +888,9 @@ export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.r
   const f = sill[0],
     a = along(sill, z)[0] - 0.012,
     lip = z + 0.025;
+  // (a second skin under it: no slit along its edges is open to the outside)
+  wall(k, [[-a - 0.03, y - 0.06, z - 0.01], [a + 0.03, y - 0.06, z - 0.01], [f[0], f[1] - dip - 0.006, f[2]], [-f[0], f[1] - dip - 0.006, f[2]]], s.dark, [0, 1, 0]);
+  wall(k, [[-f[0], f[1] - dip - 0.01, f[2]], [f[0], f[1] - dip - 0.01, f[2]], [f[0], f[1] + 0.002, f[2]], [-f[0], f[1] + 0.002, f[2]]], s.dark, [0, 0, 0]);
   if (line) {
     const [ex, ey] = line[line.length - 1],
       half = [...line.slice(line[0][0] ? 0 : 1).map(([u, v]) => [-u, v]).reverse(), ...line];
@@ -931,7 +969,7 @@ export function onePilot(k, s, { sill, plate = null, warn = {}, lip = {}, face =
   if (sit) seat(k, s, sit);
   if (pull) eject(k);
   if (skirts) k.both(e => skirt(k, s, e * ((floor.inner ?? 0.265) - 0.012), skirts[e < 0 ? 0 : 1], floor));
-  if (back) bulkhead(k, s, { y: -0.04, z: 0.49, half: along(sill, 0.49)[0] + 0.03, ...back });
+  if (back) bulkhead(k, s, { y: -0.04, z: 0.49, half: along(sill, 0.49)[0] + 0.06, ...back });
 }
 // A plate with a row of round holes cut to save weight, its rims rolled: `w` long by `h`, `n` holes, facing z.
 export function holed(k, s, w, h, n, m = s.shell, d = 0.006) {

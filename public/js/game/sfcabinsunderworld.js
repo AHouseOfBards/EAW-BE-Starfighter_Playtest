@@ -201,6 +201,8 @@ export function starviper(k) {
       [['-d', 'd', 't', '-t'], s.tub]
     ]
   });
+  // (the shelf's tip, in the point of the glass)
+  wall(k, [[-0.32, -0.16, -0.96], [0.32, -0.16, -0.96], [0.02, -0.151, -1.31], [-0.02, -0.151, -1.31]], s.roll, [0, 9, 0]);
   // the blade down the fold: it thins to nothing well over the line of sight
   k.beam([[0, 0.51, -1.1], [0, 0.4, -1.13], [0, 0.29, -1.16]], 0.05, 0.05, black, { to: [0, 0.2, 0], r: 0.004 });
   k.beam([[0, -0.1, -1.27], [0, -0.15, -1.285]], 0.012, 0.03, brass, { to: [0, 0, 0], r: 0.002 });

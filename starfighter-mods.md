@@ -1106,6 +1106,8 @@ of that ID. The functions are in one file for each group:
 | `sfcabinsclone.js` | Republic, Separatist, droid and Naboo craft |
 | `sfcabinsrim.js` | Chiss, Hutt and corporate craft, gunboats, old freighters |
 | `sfcabinshalo.js` | UNSC and Covenant craft |
+| `sfcabinsown.js` | Craft that share a cockpit's instruments but have a canopy of their own (`OWN` in `sfcockpitcabins.js` names them) |
+| `sfcabinsliving.js` | Grown ships: the coral craft and the Sekotan ship |
 | `sfcabinparts.js` | What they share: dashboards, seats, sticks, windows, panels |
 | `sfcockpitkit.js`, `sfcockpitlook.js` | The single parts, the materials and the light |
 
@@ -1137,6 +1139,7 @@ of that ID. The functions are in one file for each group:
 | LOCK, MISSILE and HEAT where the pilot always sees them | `caution()` |
 | A panel of switches, bars, dials or signs | `board()`, on a console with `shelf()`, on the wall with `onWall()`, by the dashboard with `cheek()` |
 | Windows: straight frames, a cage of them, round corners | `framed()`, `cage()`, `port()` |
+| One piece of blown glass, with or without hoops | `bubble()` |
 | A cabin with no corners | `shell()`, with `limb()` for ribs, horns and stalks and `strip()` for lines of light |
 | Padding, plates with holes, bundles of cable, weld seams | `quilt()`, `holed()`, `loom()`, `weld()` |
 
