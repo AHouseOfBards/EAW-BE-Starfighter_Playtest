@@ -649,7 +649,8 @@ export async function layFloors(land) {
       for (let j = 0; j < S.ny * SLAB; j++) for (let i = 0; i < S.nx * SLAB; i++) if (S.is(Math.floor(i / SLAB), Math.floor(j / SLAB))) F[(j + REACH) * w + i + REACH] = 1;
       const near = spread(F, w, h, 2.6),
         far = spread(F, w, h, 9),
-        D = near.map((v, i) => 1 - (1 - 0.72 * v) * (1 - 0.34 * far[i]));
+        // (and none under the floor: from far off the depths of the two are one, and the floor would be black with it)
+        D = near.map((v, i) => (F[i] && v > 0.8 ? 0 : 1 - (1 - 0.72 * v) * (1 - 0.34 * far[i])));
       root.add(shadeSheet(land, shadePicture(D, w, h), m[12], m[13], c, s, S.ox - REACH, S.oy - REACH, w, h, 0.4));
     } else root.add(shadeSheet(land, shadePicture(shadeOf(f), f.w, f.h), m[12], m[13], c, s, f.x0, f.y0, f.w, f.h, 0.5));
   }
