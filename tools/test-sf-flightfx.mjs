@@ -115,4 +115,33 @@ assert.equal(level(cue('hull', 20000)), first, 'and is back at full after a rest
 assert(into.every(to => to === master), 'it goes through the game\'s own volume, not straight to the speakers');
 SF_PREFS.hitSound = 0;
 assert.equal(cue('kill', 30000), '', 'off is silent');
+
+// Near misses (sfcues.js): an enemy's shot is heard once, as it goes by, on the side it passed; hits, far shots, friends'
+// shots and missiles are not. A ship's shot carries further than a fighter's.
+const { FlightCues, shotPass } = await import('../public/js/game/sfcues.js');
+const out = {};
+assert.equal(shotPass(-100, 20, 0, 1000, 0, 0, 45, out), -1, 'still on its way');
+assert.equal(shotPass(50, 20, 0, 1000, 0, 0, 45, out), 20);
+assert.equal(shotPass(200, 20, 0, 1000, 0, 0, 45, out), -1, 'long gone');
+assert.equal(shotPass(50, 3, 0, 1000, 0, 0, 45, out), -1, 'a hit has a sound of its own');
+SF_PREFS.passSound = 1;
+let panned = 0;
+ac.createStereoPanner = () => ({ pan: { set value(v) { panned = v; } }, connect() {} });
+const lead = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, speed: 100, player: { team: 'A' } },
+  fighter = { isFighter: true },
+  bolt = (id, y, more = {}) => ({ id, x: 40, y, z: 0, vx: 1000, vy: 0, vz: 0, team: 'B', from: fighter, ...more }),
+  cues = new FlightCues({ sfxVolume: 1, master, ctx: ac });
+assert.equal(cues.passes(lead, [bolt(1, 20)], 1000), 'bolt');
+assert(panned < 0, 'heading along x, a shot at +y goes by on the left');
+assert.equal(cues.passes(lead, [bolt(1, 20)], 1200), null, 'once each');
+assert.equal(cues.passes(lead, [bolt(2, 20)], 1210), 'bolt');
+assert.equal(cues.passes(lead, [bolt(3, 20)], 1250), null, 'not all at once');
+assert.equal(cues.passes(lead, [bolt(4, 20, { team: 'A' }), bolt(5, 20, { missile: true }), bolt(6, 80), bolt(7, 20, { dead: true })], 2000), null);
+assert.equal(cues.passes(lead, [bolt(8, -80, { from: { isFighter: false } })], 2200), 'heavy');
+assert(panned > 0);
+SF_PREFS.passSound = 0;
+assert.equal(cues.passes(lead, [bolt(9, 20)], 3000), null, 'off is silent');
+// Torpedoes: the last one gone, a reload over, and more aboard. A new craft starts quietly.
+const says = (...a) => cues.ordnance(...a);
+assert.deepEqual([says(lead, 2, 0), says(lead, 1, 3), says(lead, 1, 1), says(lead, 1, 0), says(lead, 0, 3), says(lead, 0, 0), says(lead, 6, 0), says({}, 0, 0)], [null, null, null, 'ready', 'empty', null, 'ready', null]);
 console.log('ok');
