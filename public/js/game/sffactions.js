@@ -1129,7 +1129,7 @@ export const SF_FACTIONS = {
         roles: { raider: 'Hammer_Class_Picket', line: 'Lupus_Missile_Frigate' },
         aiFighters: ['Vulture_Droid_Squadron', 'Tri_Droid_Squadron', 'Umbaran_Fighter_Squadron'],
         aiBombers: ['Hyena_Bomber_Squadron', 'CIS_Bomber_Squadron'],
-        evenCraft: 0.5, // (as in Fall of the Republic: its droid squadrons are bigger than the Republic's)
+        evenCraft: 0.1, // (its droid squadrons are bigger than the Republic's)
         roster: [
           { key: 'Vulture_Droid_Squadron', kind: 'multirole', name: 'Vulture Droid', role: 'Fighter', desc: 'Seven-droid unshielded swarm with a linked shot.', bp: 0 },
           { key: 'Tri_Droid_Squadron', kind: 'interceptor', name: 'Droid Tri-Fighter', role: 'Interceptor', desc: 'Seven fast, agile droids with rapid blasters and a linked shot.', bp: 0 },
@@ -1142,11 +1142,12 @@ export const SF_FACTIONS = {
         ],
         crafts: {
           // (the droids hit a little harder than the usual 3.9 and 3.75: this Republic's V-19 and Z-95 are drawn smaller than
-          // Fall of the Republic's, so fewer shots land on them)
-          Vulture_Droid_Squadron: { arch: 'light', tweak: { laserDmg: 4.35 } },
+          // Fall of the Republic's, so fewer shots land on them. No shields to grow back, so the hull such craft have in
+          // other mods too, over the usual 72 and 54.)
+          Vulture_Droid_Squadron: { arch: 'light', tweak: { sfHull: 80, laserDmg: 4.35 } },
           // (its one gun fires two bolts at a time, as every other craft's linked guns do: sfguns.js)
           Umbaran_Fighter_Squadron: { arch: 'multirole', missiles: 6, tweak: { twinGun: /^MUZZLEB_/ } },
-          Tri_Droid_Squadron: { arch: 'interceptor', tweak: { laserDmg: 4.2 } },
+          Tri_Droid_Squadron: { arch: 'interceptor', tweak: { sfHull: 62, laserDmg: 4.2 } },
           P38_Squadron: { arch: 'interceptor', tweak: { canTorp: false, torpMax: 0, sfHull: 56, sfShield: 42, sfShieldRegen: 4, laserDmg: 4.24 } },
           Hyena_Bomber_Squadron: { arch: 'bomber', profile: 'tiebomber', size: 4 },
           CIS_Bomber_Squadron: { arch: 'bomber', profile: 'tiebomber', size: 4 },
@@ -2064,7 +2065,21 @@ export const SF_SOURCES = {
     shotStyles: [
       [/SMALL_LASER_CANNON_RED|LASER_SMALL_RED/i, { color: [1, 0.2, 0.12], len: 30, width: 1, glow: 2.8 }],
       [/SMALL_LASER_CANNON_BLUE|LASER_SMALL_BLUE/i, { color: [0.28, 0.5, 1], len: 30, width: 1, glow: 2.8 }],
-      [/SMALL_LASER_CANNON_GREEN|LASER_SMALL_GREEN/i, { color: [0.25, 1, 0.3], len: 30, width: 1, glow: 2.8 }]
+      [/SMALL_LASER_CANNON_GREEN|LASER_SMALL_GREEN/i, { color: [0.25, 1, 0.3], len: 30, width: 1, glow: 2.8 }],
+      // (its ships': each of the mod's own bolts sits in a ball of its color, and a heavy ion cannon's floods the view
+      // white near it. A bolt for each weight of gun, twins and quads thicker.)
+      [/ION_CANNON_(LARGE|SSD|ISD)/i, { color: [0.4, 0.8, 1], len: 150, width: 10, glow: 34, core: 13, muzzle: { size: 70, secs: 0.12, color: [0.4, 0.8, 1] } }],
+      [/ION_CANNON|CYAN_LASER/i, { color: [0.4, 0.8, 1], len: 100, width: 7, glow: 22, core: 9, muzzle: { size: 40, secs: 0.1, color: [0.4, 0.8, 1] } }],
+      ...[
+        ['RED', [1, 0.2, 0.12]],
+        ['BLUE', [0.28, 0.5, 1]],
+        ['GREEN', [0.25, 1, 0.3]]
+      ].flatMap(([name, color]) => [
+        [new RegExp(`HEAVY_TURBOLASER_${name}|TURBOLASER_${name}_VENATOR`, 'i'), { color, len: 190, width: 9, glow: 20, muzzle: { size: 60, secs: 0.1, color } }],
+        [new RegExp(`(TWIN|QUAD)_TURBOLASER_${name}`, 'i'), { color, len: 140, width: 7, glow: 15, muzzle: { size: 45, secs: 0.09, color } }],
+        [new RegExp(`TURBOLASER_${name}`, 'i'), { color, len: 130, width: 5, glow: 12, muzzle: { size: 36, secs: 0.08, color } }],
+        [new RegExp(`PROJ_SHIP_(LARGE|MEDIUM)_LASER_CANNON_${name}|PROJ_SHIP_LASER_MEDIUM_${name}`, 'i'), { color, len: 70, width: 2.6, glow: 7 }]
+      ])
     ],
     // gunLooks: every Republic craft fires blue and every Separatist one red: the mod gives some of them green or the other
     // side's. (Anakin's Eta-2 keeps its green, as in the film.)
