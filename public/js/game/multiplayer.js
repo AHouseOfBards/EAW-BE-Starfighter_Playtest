@@ -58,14 +58,19 @@ export function dataFingerprint() {
       h = Math.imul(h, 0x01000193);
     }
   };
+  let made = 0; // (types a Starfighter battle played earlier on this page has made: a player without them has the same data)
   for (const [name, t] of db.types) {
+    if (t.made) {
+      made++;
+      continue;
+    }
     mix(name);
     for (const [k, v] of t.props) {
       mix(k);
       for (const x of v) mix(x);
     }
   }
-  return (h >>> 0).toString(16) + ':' + db.types.size;
+  return (h >>> 0).toString(16) + ':' + (db.types.size - made);
 }
 
 export { browserMath, helloRefusal };

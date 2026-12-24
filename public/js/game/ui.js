@@ -1547,6 +1547,8 @@ export class UI {
                   gunsLocked: gunsLocked(lead, this.world.time)
                 }
               : {}),
+            // (a missile coming for the craft, for the cockpit's lamp: as it was a frame ago)
+            warned: !!this.missileComing,
             torpReload: this.torpReloadTimer || 0,
             torpAmmo: this.torpAmmo ?? 6,
             wingmanMode: D.wingmanMode || 0,
@@ -1673,6 +1675,7 @@ export class UI {
             };
           }
         }
+        this.missileComing = !!incomingMissile;
         if (incomingMissile) {
           // Subtle, low-volume cockpit RWR chime instead of loud rapid-fire GUI clack spam.
           const beepGap = incomingMissile.dist < 380 ? 680 : 1200;

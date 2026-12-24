@@ -39,7 +39,12 @@ function craftConeOf(world, u) {
 // The muzzles a craft's linked shot fires from in the Starfighter modes: its guns' own, and for a craft whose model has
 // one gun point (a Remake TIE Fighter, a TR TIE/gt) two points beside it, so its linked shot is two bolts as every other
 // craft's is and its guns do what its profile says.
-function linkedMuzzles(ms) {
+export function linkedMuzzles(ms) {
+  if (ms.length === 4) {
+    // (four guns fire two and two: one of each side, corner to corner, also when the model lists a side's two together)
+    const [a, b, c, d] = ms;
+    if (a.y * b.y > 0 && c.y * d.y > 0 && a.y * c.y < 0) return Math.abs(c.z - a.z) > Math.abs(d.z - a.z) ? [a, c, b, d] : [a, d, b, c];
+  }
   if (ms.length >= 2) return ms;
   if (!ms.length) return [{ x: 10, y: 2.2, z: 0 }, { x: 10, y: -2.2, z: 0 }];
   const m = ms[0];

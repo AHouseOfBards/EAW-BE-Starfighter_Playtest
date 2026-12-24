@@ -101,14 +101,21 @@ export const clientMethods = {
       self = this;
     w.netCopy = true;
     // The copy makes nothing on its own: what is in the battle comes from the host.
+    // (nor does a ship lost on it leave survivors: those are ships of the host's, which come like any other)
+    let killing = 0;
     const spawn = w.spawn;
     w.spawn = function (...a) {
-      return self.applying ? spawn.apply(this, a) : null;
+      return self.applying && !killing ? spawn.apply(this, a) : null;
     };
     const kill = w.kill;
     w.kill = function (u, attacker) {
       if (!self.applying) return;
-      self.withoutMode(() => kill.call(this, u, attacker));
+      killing++;
+      try {
+        self.withoutMode(() => kill.call(this, u, attacker));
+      } finally {
+        killing--;
+      }
     };
     const destroyHardpoint = w.destroyHardpoint;
     w.destroyHardpoint = function (unit, hp, attacker) {
@@ -505,6 +512,7 @@ export const clientMethods = {
       const u = w.spawn(type, F.player(pid) || w.neutral, x, y, h);
       if (!u) return;
       u.z = z;
+      u.syncObj?.(); // (a raid's building never moves again: its model would stay at the height it was made at)
       normalizeFighterStats(u);
       this.unseen(u);
       this.bind(id, u);
