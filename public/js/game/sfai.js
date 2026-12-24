@@ -139,7 +139,8 @@ export const aiMethods = {
     return spawned;
   },
 
-  triggerBomberStrikeEvent(atkSt) {
+  // (`quiet`: whoever calls it says so on screen)
+  triggerBomberStrikeEvent(atkSt, quiet = false) {
     if (!atkSt) return;
     const waves = this.spawnAiWave(atkSt, true, 2);
     const units = [];
@@ -166,6 +167,7 @@ export const aiMethods = {
     };
     // Both commanders answer it at once (see directAiWaves).
     for (const st of this.teamState.values()) st.cmdNext = 0;
+    if (quiet) return;
     this.world.onEvent('sfPhaseBanner', {
       kind: 'bomber_raid',
       attackerTeamId: atkSt.team.id,
