@@ -812,7 +812,9 @@ export const deepStrikeMethods = {
     for (const h of list) {
       h.sfObjective = true;
       h.sfObjectiveRank = rank(h);
-      if (living) (h.destroyable = h.targetable = true), (h.maxHealth = MATCH.hardpoint.flagship);
+      // (each takes its own hits: two of a Miid Ro'ik's launch tendrils share one mesh, and sim.js finishHardpoints sends
+      // the second's hits to the first)
+      if (living) (h.destroyable = h.targetable = true), (h.route = h), (h.maxHealth = MATCH.hardpoint.flagship);
       if (this.variant !== 'station') h.maxHealth *= DS_SYSTEM_HEALTH;
       h.health = h.maxHealth;
     }

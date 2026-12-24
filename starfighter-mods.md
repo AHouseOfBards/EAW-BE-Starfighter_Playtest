@@ -692,6 +692,9 @@ seldom. **Check:** `node tools/test-sf-altfire.mjs <ID>`.
 
 ### What balanced looks like
 
+Fly each pairing on several maps, both ways round. A map's rocks are not the same on its two sides, so battles on one
+map measure the map as well.
+
 Compare craft within one mod, because damage and armour types differ between games. Use several seeds and swap sides.
 Use the base game as the yardstick: over a five-minute Fleet Battle on Hard its two sides lose fighters at about the
 same rate. A mod whose sides lose two to one is out of balance, even when every stat matches.
@@ -1134,6 +1137,8 @@ mod's bases and maps have to be flown.
   there are two.
 - **Every system must be reachable.** It needs health, a marker and a place on the visible hull. A missing bone can
   put it at the ship's centre. Check that bombers hit each one and that it can be destroyed.
+  `node tools/test-sf-ds-systems.mjs <ID>` destroys each in turn on every Flagship and Starbase and checks that phase
+  two ends. Two parts of one ship can name the same mesh: hits on the second then go to the first, and it never dies.
 - **Stations differ.** TR's Empire of the Hand station has no generator or fighter bay. Weapon systems will do. If
   there are none, choose another station. Don't invent a hidden hardpoint.
 - **A side with no armed station** can defend a large ship at rest instead. AoL's Yuuzhan Vong have no station with a
@@ -1430,7 +1435,7 @@ take the ID as an argument, and run every listed, installed mod without one:
 | `test-sf-cockpits.mjs` | Names, cockpits, music and briefings |
 | `test-sf-corvettes.mjs`, `test-sf-weapon-sounds.mjs` | |
 | `test-sf-altfire.mjs`, `test-sf-ordnance.mjs`, `test-sf-crash.mjs` | |
-| `test-sf-shipmatch.mjs`, `test-sf-stray-cap.mjs`, `test-sf-superlaser.mjs` | |
+| `test-sf-shipmatch.mjs`, `test-sf-stray-cap.mjs`, `test-sf-superlaser.mjs`, `test-sf-ds-systems.mjs` | |
 | `test-sf-hero-abilities.mjs`, `test-flight-academy-games.mjs` | |
 | `test-sf-slipspace.mjs` (only a mod with `slipspace`) | |
 
@@ -1443,7 +1448,7 @@ export SWR_WORKSHOP="<Steam>/steamapps/workshop/content/32470"
 export ID="<Workshop ID>"
 
 # The new mod
-for t in factions-mods scale engines cockpits altfire ordnance crash shipmatch stray-cap superlaser hero-abilities \
+for t in factions-mods scale engines cockpits altfire ordnance crash shipmatch stray-cap superlaser ds-systems hero-abilities \
          corvettes weapon-sounds; do
   node tools/test-sf-$t.mjs "$ID" || echo "FAILED: $t"
 done
