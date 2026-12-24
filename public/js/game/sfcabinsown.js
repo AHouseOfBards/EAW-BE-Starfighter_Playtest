@@ -497,6 +497,26 @@ export const porax = k =>
       });
     }
   });
+// The Sabaoth bomber: a white beak, and two long wings that hang from its shoulders like a hunting bird's.
+export const hexBomber = k =>
+  separatist(k, {
+    tint: { shell: 0x86837b, frame: 0xa19d94, tub: 0x35343d, trim: 0x474596, leather: 0x2d2c40, roll: 0x201f28, web: 0x6d6a86 },
+    outside(k, s) {
+      const white = paint(0xa6a4a0, 0.46),
+        blue = paint(0x3f3d86, 0.5);
+      nose(k, [[-1.9, 0.34, -0.72, -1.1, 0.3], [-1.18, 0.66, -0.21, -1.4, 0.5]], white);
+      k.both(e => {
+        skin(k, [[0.52, -0.2, -1.18], [0.66, -0.17, -0.2], [0.66, -0.17, 1.6]].map(p => m(e, p)), [[0.8, -0.8, -1.18], [0.95, -0.8, -0.2], [0.95, -0.8, 1.6]].map(p => m(e, p)), white, [0, -3, 0], { cell: 0.22 });
+        const a = [[1.0, -1.0, 1.4], [3.4, -2.7, 1.2], [5.4, -4.2, 2.6]].map(p => m(e, p)),
+          b = [[1.0, -1.0, 3.9], [3.4, -2.7, 3.5], [5.4, -4.2, 3.0]].map(p => m(e, p));
+        skin(k, a.slice(0, 2), b.slice(0, 2), white, [0, -9, 2], { cell: 0.4 });
+        skin(k, a.slice(1), b.slice(1), blue, [0, -9, 2], { cell: 0.4 });
+        for (const x of [1.7, 2.2]) pod(k, e * x, -1.75 - (x - 1.7) * 0.7, 0.2, [[0.02, 0], [0.1, 0.3], [0.11, 1.6]], s.gun, 12);
+      });
+      k.both(e => pod(k, e * 0.2, -1.2, -3.1, [[0.02, 0], [0.035, 0.02], [0.035, 1.6], [0.06, 1.7], [0.06, 2.2]], s.gun, 10));
+    }
+  });
+
 // ---------------------------------------------------------------- the clans' fighters
 
 // Fang and Gauntlet: made by smiths, not by a yard. Plate hammered to an edge and left bare, a clan's paint rubbed on by
