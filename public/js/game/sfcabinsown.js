@@ -1,7 +1,7 @@
 // Craft that share a cockpit's inside but not its canopy (sfcockpitcabins.js: OWN says which). Each has a `frame`, what
 // stands between the pilot and the outside, which gives back its sill, and an `outside`, what of the craft can be seen.
 
-import { along, board, bubble, cage, flip, HALF, latch, lerp, limb, nose, pod, quilt, rounded, skin, slab, strip, wall } from './sfcabinparts.js';
+import { along, armRest, board, bottle, bubble, cage, flip, HALF, holed, KNOBS, latch, lerp, limb, loom, mask, materials, nose, onePilot, pod, quilt, rounded, skin, slab, strip, wall } from './sfcabinparts.js';
 import { republic, separatist } from './sfcabinsclone.js';
 import { chiss, corporate, hutt, veteran } from './sfcabinsrim.js';
 import { bare, paint, soft } from './sfcockpitkit.js';
@@ -288,3 +288,78 @@ export const scyk = k =>
       });
     }
   });
+
+// ---------------------------------------------------------------- A-9 Vigilance
+
+// Kuat's answer to Sienar: the Empire's own instruments and drill, but a pilot who sees upward through a high bubble with a
+// rail down its middle. White enamel, black panels, red lamps; everything a plain TIE left out is still left out.
+export function vigilance(k) {
+  const s = materials({ shell: 0x7f8488, frame: 0xa4a8aa, tub: 0x303439, trim: 0xa8701c, hull: 0xb9b8b2, mark: 0x8f9296, floor: 0x3d4146, leather: 0x1c1e21, roll: 0x15171a, web: 0x5e6266, face: '#1b1e22', ink: '#cfd4da', lit: { on: 0xff5a3a, good: 0x9fd8b0, cool: 0x9fd0ff, bad: 0xff2a1c } }),
+    enamel = paint(0xa3a7a9, 0.36),
+    raw = bare(0x8d939a, 0.36);
+  const sill = bubble(k, [{ x: 0.4, y: -0.145, z: -0.98, top: 0.36, lean: 0.4, p: 2.3 }, { x: 0.56, y: -0.09, z: -0.16, top: 0.6, lean: 0.08, p: 2.3 }, { x: 0.56, y: -0.05, z: 0.49, top: 0.62, p: 2.3 }], enamel, { foot: { y: -0.165, z: -1.24 }, r: 0.013, sill: 0.027, arches: [[0, 0.0125], [1, 0.021]], spine: [0, 1, 0.019], solid: 1, skin: s.shell });
+  k.both(e => {
+    // the hood over the glass, its two hinges, and the handle a hand finds in the dark
+    limb(k, [[0.05, 0.56, -0.12], [0.3, 0.53, -0.1], [0.47, 0.36, -0.11], [0.54, 0.14, -0.14]].map(p => m(e, p)), [0.02, 0.028, 0.03, 0.036], s.dark, { flat: 0.8, seg: 12 });
+    k.at(e * 0.36, 0.47, 0.02, 0, 0, e * -0.7, () => k.grab(0.15, 0.036, 0.008, s.trim, s.gun));
+    latch(k, s, e * 0.53, -0.045, 0.14);
+    // plates screwed over the shell behind the shoulder: the flask for the mask, and the wires to the wing
+    k.on(flip(e, [[0.518, 0.04, 0.02], [0.518, 0.05, 0.42], [0.432, 0.36, 0.42], [0.43, 0.36, 0.02]]), (kit, W, H) => {
+      k.at(0, 0, 0.006, () => holed(k, s, W, H, 4, s.shell));
+      for (const y of [-0.05, 0.05]) k.at(0, y, 0.03, 0, 0, HALF, () => k.cyl(0.013, 0.013, W * 0.86, y > 0 ? s.trim : raw, 14));
+      for (const x of [-0.12, 0.12]) k.at(x, 0, 0.034, () => k.box(0.022, 0.16, 0.03, s.gun, 0.004));
+    });
+  });
+  strip(k, [[-0.13, 0.592, 0.12], [0.13, 0.592, 0.12]], 0.02, 0xffd8c0, { level: 0.7, body: s.gun });
+  onePilot(k, s, {
+    sill,
+    lip: { line: [[0, -0.0765], [0.2, -0.0745], [0.24, -0.0795], [0.262, -0.0895]], thick: 0.03, tall: 0.012, m: s.roll, roll: s.rubber },
+    // one narrow slab, pointed at its ends: there is no room for more between his knees and the glass
+    plate: { line: [[-0.245, -0.244], [0.245, -0.244], [0.28, -0.224], [0.312, -0.16], [0.28, -0.096], [0.256, -0.0855], [-0.256, -0.0855], [-0.28, -0.096], [-0.312, -0.16], [-0.28, -0.224]], m: enamel, deep: 0.045 },
+    warn: { split: 0.05, step: 0.05, y: -0.0825, z: -0.486, w: 0.046, list: [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']] },
+    face: { rowW: 0.44, row: [[3, 'toggles', [['ENG L', 1], ['ENG R', 1], ['LTS', 0]]], [2, 'guards', '', ['GUNS']], [3, 'studs', [['CANNON', 'on', 'panel'], ['ION', 'cool', 'alt'], ['LINK', 'good', 'comms']]]] },
+    bezel: { m: s.dark },
+    left: [
+      [3.6, [[1.4, 'bars', [['hullLeft', 'on', 'HULL'], ['thrust', 'good', 'DRV'], ['heatNow', 'bad', 'GUN']]], [1, 'dials', '', [['CORE', 0.62]]]]],
+      [2.2, [[1, 'signs', [['POWER', 'good', 'power'], ['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['ION', 'cool', 'ion']]]]]
+    ],
+    right: [
+      [2.4, [[1, 'arms', 'AMMUNITION', { cols: 6 }]]],
+      [2.6, [[1, 'dials', '', [['GUN L', 0.5], ['GUN R', 0.52]]]]],
+      [1.6, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
+    ],
+    cheeks: { x: 0.35, w: 0.146, h: 0.165, m: enamel, cut: [[-0.082, -0.05], [-0.05, -0.092], [0.082, -0.092], [0.082, 0.05], [0.05, 0.092], [-0.082, 0.092]] },
+    look: { x: 0.292, m: s.gun, trim: s.trim, arm: [[0.255, -0.035, -0.575], [0.335, -0.08, -0.64], [0.41, -0.13, -0.8]], armR: 0.009 },
+    floor: { lean: 0.02, top: s.shell, lip: raw },
+    rib: { zs: [-0.62, -0.3, 0.02, 0.36], w: 0.024, d: 0.03, m: raw },
+    onLeft: [
+      [-0.46, 0.18, [[1, [[1, 'dials', 'ENGINES', [['L', 0.66], ['R', 0.64]]]]]]],
+      [-0.22, 0.26, [[1, [[1.2, 'lever', 'THRUST', 'throttle', ['FULL', 'CUT'], KNOBS.ball(s), { long: 0.1, wide: 0.05 }], [1, 'signs', [['BOOST', 'on', 'boost'], ['TRIM', 'good', 'panel']], 1]]]]],
+      [0.06, 0.24, [[1.4, [[1, 'speaker', 'COMMAND'], [1, 'knob', 'NET']]], [1, [[1, 'toggles', [['TALK', 1], ['IFF', 1], ['REC', 1]]]]]]]
+    ],
+    onRight: [
+      [-0.46, 0.18, [[1, [[1, 'guards', 'CANNON', ['L', 'R']]]]]],
+      [-0.22, 0.26, [[2.4, [[1, 'readout', 'ORDERS', 'on', 5]]], [2, [[1, 'keys', '', ['wwrw', 'wwww']]]]]],
+      [0.06, 0.24, [[1.4, [[1, 'socket', 'AIR  VOICE', 2]]], [1, [[1, 'breakers', 'BUS', ['1', '2', '3', '4', '5', '6', '7', '8']]]]]]
+    ],
+    skirts: [['CELL', 'AIR', 'CELL'], ['FUSES', 'AIR', 'KIT']],
+    sit: { wide: 0.4, ribs: 4, head: 0.02 }
+  });
+  k.both(e => {
+    armRest(k, s, e * 0.556, -0.17, 0.16, 0.36);
+    loom(k, s, [[e * 0.4, -0.27, -0.72], [e * 0.52, -0.285, -0.42], [e * 0.565, -0.28, 0], [e * 0.565, -0.27, 0.46]], [[0.0075, s.rubber], [0.0055, s.trim], [0.0075, raw]], [0.2, 0.45, 0.7]);
+  });
+  mask(k, s, [0.34, -0.305, 0.1], 0.5, 0.3);
+  bottle(k, s, -0.5, -0.19, 0.4, paint(0x8f1d16, 0.5), { r: 0.036, h: 0.2 });
+  // ---- outside: a chin that falls away, two long guns slung low, a wing down each side
+  k.outer(() => {
+    nose(k, [[-2.9, 0.2, -1.0, -1.3, 0.12], [-2.4, 0.5, -0.66, -1.6, 0.34], [-1.25, 0.78, -0.21, -1.7, 0.4]], s.hull);
+    const mm = (e, l) => l.map(p => m(e, p));
+    k.both(e => {
+      skin(k, mm(e, [[0.44, -0.2, -1.22], [0.6, -0.14, -0.16], [0.6, -0.1, 1.4]]), mm(e, [[0.82, -0.7, -1.22], [1.1, -0.7, -0.16], [1.1, -0.7, 1.8]]), s.hull, [0, -3, 0], { cell: 0.22 });
+      slab(k, [[e * 1.0, -0.4], [e * 2.7, 0.6], [e * 2.7, 2.6], [e * 1.0, 2.2]], -0.95, 0.2, s.hull);
+      pod(k, e * 2.7, -1.05, -5.4, [[0.05, 0.2], [0.13, 0], [0.16, 0.05], [0.16, 2.2], [0.24, 2.4], [0.28, 6.4]], s.hull, 18);
+      pod(k, e * 2.7, -1.05, -2.2, [[0.285, 0], [0.292, 0.02], [0.292, 0.22], [0.285, 0.24]], s.trim, 18);
+    });
+  });
+}
