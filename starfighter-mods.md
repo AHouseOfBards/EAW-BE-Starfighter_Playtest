@@ -308,7 +308,7 @@ Optional fields of a row, for Fleet Battle:
 | `heavy` | The ships of the heavy lanes, where they differ from `cruiser`. Each must also be in a slot. |
 | `dreadnought` | Battlecruisers and dreadnoughts, between the capitals and the command ships |
 | `dreadnoughts: [fewest, most]` | How many of them take capitals' places. The default is `[1, 1]`. |
-| `evenCraft` | 0 to 1. Flies fewer AI squadrons for a row whose squadrons are bigger than its enemy's: that share of the way to equal craft in a Fleet Battle, all the way in a Deep Strike. FotR's Confederacy has 0.5. |
+| `evenCraft` | 0 to 1. Flies fewer AI squadrons for a row whose squadrons are bigger than its enemy's: that share of the way to equal craft in a Fleet Battle, all the way in a Deep Strike. FotR's Confederacy has 0.5. Don't copy it from another mod: compare how many squadrons each side has in the air, and what a squadron deals and takes. RaW's lost every battle at 0.5 and has 0.1. |
 | `backdropFame: { ship: n }` | How often a ship shows in the background battle |
 
 - **Entries** look like `'Type'`, `['Type', 2]` (twice as likely) or `['Type', 1, 1]` (at most one a side in a Fleet
@@ -482,6 +482,8 @@ Check everything in this section on **both renderers** (WebGPU and WebGL) and fr
 | Has no model | The modes' own bolt (`sfShot()` in `sfrender.js`): a beam, or a dart if `Projectile_Custom_Render` is 2, and an ion ball for an `ION` name | A fat bolt | Its size, see below |
 | A shot its source styles | What `shotStyles` says, near and far (`sfshotstyles.js`): streak, glow, muzzle flash, trail | The mod's particles still show, or trail behind the shot | `shotStyles: [[/NAME/i, { color, len, width, glow }]]`, colours from 0 to 1, first match |
 
+- **Style ships' shots too,** not only the craft's. A mod's turbolasers can each sit in a ball of colour, and a heavy ion
+  cannon's can turn the whole view white near it. Fly between two capital ships and look. RaW's rows are an example.
 - **A style** can also have `core` (the white middle of its light), `muzzle`, `trail`, and `wake`, which lights the whole
   line from gun to target. A faction's engine name as a field, such as `EMPIRE: { ... }`, gives that side a style of its
   own. The comment at the top of `sfshotstyles.js` describes each field. `hitFlashes: [[/NAME/i, { size, secs, color }]]`
