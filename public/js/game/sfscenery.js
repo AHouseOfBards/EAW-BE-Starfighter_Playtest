@@ -27,9 +27,18 @@ export function sfBackdropDrop(mode, o) {
 // The sky a starfighter battle is fought under: map environment `env` with one of its source's own skies (sffactions.js
 // `skies`) in place of its first, chosen by the map's name so every player has the same. A source without any, and a
 // map that has one of them already, keep the map's. Only the picture changes: the map's lights stay.
+// A sky with a third name replaces the map's sky of that name, wherever it stands among the map's, and no other.
 export function sfSky(map, env = map.environment) {
   const skies = SF_SOURCES[sfSource()]?.skies;
   if (!skies || !env?.skydomes?.length || skies.some(([n]) => env.skydomes.some(t => t.name.toUpperCase() === n.toUpperCase()))) return env;
+  if (skies[0][2]) {
+    for (const [name, tone, old] of skies) {
+      const i = env.skydomes.findIndex(t => t.name.toUpperCase() === old.toUpperCase()),
+        sky = i < 0 ? null : db.type(name);
+      if (sky?.has('Space_Model_Name')) return { ...env, skydomes: env.skydomes.with(i, sky), skyTone: { sky, tone, all: true } };
+    }
+    return env;
+  }
   let k = 0;
   for (const c of String(map.file || map.planet || '')) k = (Math.imul(k, 31) + c.charCodeAt(0)) >>> 0;
   const [name, tone] = skies[k % skies.length],
@@ -38,9 +47,12 @@ export function sfSky(map, env = map.environment) {
 }
 
 // Draws one mesh material of a sky (render.js setEnvironment, its own copy) at the brightness sfSky gave it; the sun in
-// it keeps its own.
-export function toneSky(m, tone) {
-  if (m.userData.additive) return;
+// it keeps its own. `all`: the sky is itself drawn as light, a nebula laid over the stars, and has no sun.
+export function toneSky(m, { tone, all }) {
+  if (m.userData.additive) {
+    if (all) m.uniforms.opacity.value *= tone;
+    return;
+  }
   for (const name of ['diffuse', 'emissive', 'specular']) m.uniforms[name]?.value?.multiplyScalar?.(tone);
 }
 

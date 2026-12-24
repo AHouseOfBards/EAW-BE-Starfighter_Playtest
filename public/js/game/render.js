@@ -1402,7 +1402,7 @@ export class Renderer {
         // (cloning copies the textures; the copy draws the loaded ones)
         for (const [name, uniform] of Object.entries(src.uniforms)) if (uniform.value?.isTexture) o.material.uniforms[name].value = uniform.value;
         if (src.uniforms.time) o.material.uniforms.time = src.uniforms.time;
-        if (env.skyTone?.sky === t) toneSky(o.material, env.skyTone.tone);
+        if (env.skyTone?.sky === t) toneSky(o.material, env.skyTone);
         o.material.depthTest = false;
         o.material.depthWrite = false;
         o.frustumCulled = false;
