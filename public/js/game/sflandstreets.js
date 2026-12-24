@@ -21,6 +21,13 @@ const KINDS = {
   // (what closes a line of them at each end, where a piece is open: a short one, facing out)
   barrierEnd: { files: ['EB_BASEWALL-MID.ALO'], size: [18, 8, 16.5], far: 1700 },
   rampartEnd: { files: ['RB_BASEWALL-MID.ALO'], size: [18, 8, 16.5], far: 1700 },
+  // (along the foot of the houses, each let into the wall behind it: windows with a door in the middle, a lower row of them,
+  // and a doorway; and on the wall: a lit sign, and a canopy)
+  shop: { files: ['W_UrbanTrainTunnel.ALO'], size: [60, 10, 18], far: 1500 },
+  arcade: { files: ['W_UrbanTrainTunnel2.ALO'], size: [66, 10, 13], far: 1500 },
+  doorway: { files: ['W_Urban_TarisBuild_B.alo'], size: [18, 10, 30], far: 1500 },
+  sign: { files: ['W_Kamino_EdgeWall.ALO'], size: [24, 3, 4], far: 1300 },
+  canopy: { files: ['W_UrbanSquare_D.ALO'], size: [30, 11, 1.2], far: 1100 },
   statue: { files: ['W_UrbanObiStatue.ALO', 'W_UrbanPalpStatue.ALO', 'W_UrbanOddStatue.ALO'], up: 44, far: 3000 },
   paving: { files: ['W_UrbanSquare_D.ALO', 'W_UrbanSquare_B.ALO', 'W_UrbanSquare_C.ALO'], size: [120, 120, 1], far: 3400, shade: 0.74 },
   // (the floor of a square, laid in a pattern of its own)
@@ -54,9 +61,18 @@ const KINDS = {
   landed: { files: ['UV_TyLander_Landing.alo', 'EV_LambdaShuttle_Landing.alo'], long: 40, far: 2000 },
   wreck: { files: ['RV_Snowspeeder_dmg.ALO'], long: 13, far: 1100 }
 };
+// How much of a street's length each front takes.
+const LONG = { shop: 60, arcade: 66, door: 40, plain: 30 };
 // How far past the battle there are any, and how many wrecks burn.
 const PAST = 1400,
   WRECKS = 12;
+// What colours canopies are.
+const CLOTH = [
+  [0.62, 0.2, 0.14],
+  [0.2, 0.34, 0.5],
+  [0.62, 0.44, 0.16],
+  [0.22, 0.4, 0.3]
+];
 // How far in from a wall each stands, and how far apart lamps are.
 const IN = { lamp: 13, parked: 19, goods: 15, statue: 22 },
   LAMPS = 140;
@@ -84,16 +100,21 @@ const SQUARES = {
 const PLAIN = new THREE.Color(0.5, 0.36, 0.27);
 
 // (what lies flat, or grows out of a bed, and has no dark patch under it)
-const FLAT = /^(paving|tiles|slabs|plates|turf|grass|bush|tree|container)$/;
+const FLAT = /^(sign|canopy|paving|tiles|slabs|plates|turf|grass|bush|tree|container)$/;
 
 // Where each stands: `{ kind, n, x, y, turn, up, k }`, `n` which of its models, `turn` in degrees, `up` how far over the
 // ground, `k` how many times its usual size. `wall`: the kind of field wall of the side that holds the city. `army`: the kinds of vehicle the side that holds the city has.
-function placesOf(land, busy, army, wall) {
+export function placesOf(land, busy, army, wall) {
   const P = land.city,
     out = [],
     most = land.halfX + PAST,
     // (the kerbs by the water, which nothing may stand on)
-    kerbs = land.things.list.filter(t => /HalfWall/i.test(t.type.name)).map(t => [t.x, t.y, ...t.m.slice(0, 2).map(v => v / Math.hypot(t.m[0], t.m[1]))]);
+    kerbs = land.things.list.filter(t => /HalfWall/i.test(t.type.name)).map(t => {
+      // (one on its side, the edge of a quay, is as wide as it would be tall)
+      const h = (t.shape?.box?.[5] || 0) / 2,
+        [e, f] = [t.m[8] * h, t.m[9] * h];
+      return [t.x + e, t.y + f, ...t.m.slice(0, 2).map(v => v / Math.hypot(t.m[0], t.m[1])), Math.hypot(e, f)];
+    });
   // (nor on the ledges of a quay, which the map builds of facades sunk to their tops)
   const ledges = land.things.list.filter(t => /BuildFacade/i.test(t.type.name) && t.shape?.box);
   const onLedge = (x, y, room) =>
@@ -107,9 +128,9 @@ function placesOf(land, busy, army, wall) {
       })
     );
   const byKerb = (x, y, room) =>
-    kerbs.some(([a, b, c, d]) => {
+    kerbs.some(([a, b, c, d, wide]) => {
       const l = Math.max(-100, Math.min(100, (x - a) * c + (y - b) * d));
-      return Math.hypot(a + c * l - x, b + d * l - y) < room + 12;
+      return Math.hypot(a + c * l - x, b + d * l - y) < room + 12 + wide;
     }) || onLedge(x, y, room);
   const clear = (x, y, z, r) =>
     [[1, 0], [0, 1], [0.7, 0.7], [0.7, -0.7]].every(([a, b]) => land.things.hit(x - a * r, y - b * r, z, x + a * r, y + b * r, z) < 0 && land.things.hit(x + a * r, y + b * r, z, x - a * r, y - b * r, z) < 0);
@@ -133,7 +154,10 @@ function placesOf(land, busy, army, wall) {
     !(land.base || []).some(b => Math.hypot(b.x - x, b.y - y) < 95 + room) &&
     !byKerb(x, y, room) &&
     !busy.some(b => Math.hypot(b.x - x, b.y - y) < (b.r || 60) + room);
+  // (the fronts of the side of a street being laid out: [x, y, half its length], which goods stand clear of)
+  let fronts = [];
   const add = (kind, u, x, y, turn, room, up = 0) => {
+    if (kind === 'goods' && fronts.some(([a, b, l]) => Math.max(Math.abs(x - a), Math.abs(y - b)) < l + 4 && Math.min(Math.abs(x - a), Math.abs(y - b)) < 13)) return false;
     if (Math.max(Math.abs(x), Math.abs(y)) > most || !free(x, y, room)) return false;
     out.push({ kind, n: Math.floor(u * (KINDS[kind]?.files || army).length), x, y, turn, up });
     return true;
@@ -159,6 +183,84 @@ function placesOf(land, busy, army, wall) {
       add('goods', (u(1) + k * 0.31 + 0.2 * u(30 + k)) % 1, x + Math.cos(a) * r, y + Math.sin(a) * r, 90 * Math.floor(4 * u(40 + k)) + (u(50 + k) - 0.5) * 30, 4);
     }
   };
+  // The foot of the houses along one side of a street, from `a` to `b`: windows, doors, signs and canopies, close against the
+  // walls wherever those are flat. `at` and `along` as in `side`.
+  const houses = (a, b, at, s, along, u) => {
+    // (how far out of the street's line the wall is at `v`, from its deepest to what stands out most, `half` to either side)
+    const wallAt = (v, half, heights) => {
+      let near = -99,
+        deep = 99;
+      for (const d of [-half, -half / 2, 0, half / 2, half]) {
+        const [x0, y0] = at(v + d, 24),
+          [x1, y1] = at(v + d, -26),
+          g = land.heightAt(x0, y0);
+        for (const z of heights) {
+          const h = land.things.hit(x0, y0, g + z, x1, y1, g + z);
+          if (h < 0) return null;
+          near = Math.max(near, 24 - 50 * h);
+          deep = Math.min(deep, 24 - 50 * h);
+        }
+      }
+      return near > 6 || near - deep > 16 ? null : [deep, near];
+    };
+    // `kind`, its middle at `v`, standing `out` before the wall and reaching back into its deepest; `long` along the street
+    const set = (kind, v, [deep, near], off, up, long, k = 1, tint = null) => {
+      const K = KINDS[kind],
+        // (its face to the street)
+        round = (along ? s < 0 : s > 0) ? 180 : 0,
+        depth = off + near - deep + 1,
+        [x, y] = at(v, near + off - depth / 2);
+      out.push({ kind, n: 0, x, y, turn: along + 90 + round, up, k, wide: [long / K.size[0], depth / K.size[1]], tint });
+      if (K.size[2] > 12 && !up) fronts.push([...at(v, 0), long / 2]);
+    };
+    const cloth = CLOTH[Math.floor(u(0) * CLOTH.length)];
+    for (let v = a + 10, k = 0, was = ''; v < b - 30 && k < 40; k++) {
+      const q = c => u(200 + k * 6 + c),
+        r = q(0);
+      let w = null,
+        tall = null,
+        c = v;
+      // (the first that finds a wall to stand against, and what was there last not again)
+      const kinds = r < 0.3 ? ['shop', 'door', 'arcade'] : r < 0.45 ? ['arcade', 'door', 'shop'] : r < 0.82 ? ['door', 'shop', 'arcade'] : ['plain'],
+        what = kinds.find(n => {
+          const half = LONG[n] / 2;
+          c = v + half;
+          if (n === was || c + half > b - 6) return false;
+          const [x, y] = at(c, 8);
+          if (P.kindAt(x, y) !== 'street' || onTarget(x, y, half) || byKerb(x, y, 30)) return false;
+          tall = wallAt(c, half - 2, [4, 14, 27]);
+          w = tall || (n !== 'door' && n !== 'plain' ? wallAt(c, half - 2, [4, 14]) : null);
+          return w;
+        });
+      was = what;
+      if (!what) {
+        v += 14;
+        continue;
+      }
+      v += LONG[what] + 6 + 26 * q(1) ** 2;
+      // (what hangs on a wall, only where that is flat)
+      const flat = w[1] - w[0] < 3,
+        hang = (kind, at_, ...o) => {
+          const f = flat ? w : wallAt(at_, o[2] / 2, [o[1] + 1]);
+          if (f && f[1] - f[0] < 3) set(kind, at_, f, ...o);
+        };
+      if (what === 'shop' || what === 'arcade') {
+        const h = KINDS[what].size[2];
+        set(what, c, w, 4.5, 0, LONG[what]);
+        if (tall && q(2) < 0.55) hang('sign', c, 2, h + 2, 24 + 12 * q(3));
+        else for (const d of [-1, 1]) hang('canopy', c + d * LONG[what] * 0.27, 9, h - 1, LONG[what] * 0.4, 1, cloth);
+      } else if (what === 'door') {
+        set('doorway', c - 6, w, 3.5, 0, 18);
+        if (q(2) < 0.5) hang('canopy', c + 13, 8, 14, 16, 1, cloth);
+        else hang('sign', c + 13, 1.5, 15, 13);
+        if (q(3) < 0.7) on('box', q(5), ...at(c + 15, w[1] + 2), along, 0, 0.7);
+      } else {
+        hang('sign', c, 1.5, 13, 20);
+        on('box', q(3), ...at(c - 5, w[1] + 2), along, 0, 0.7);
+        if (q(4) < 0.5) on('box', q(5), ...at(c + 5, w[1] + 2), along, 0, 0.7);
+      }
+    }
+  };
   // One side of a piece of street: from `a` to `b` along it, its wall at `w`, the street on the side `s` (1 or -1);
   // `up`: it runs along y. `u` gives its numbers from 0 to 1.
   const side = (a, b, w, s, up, wide, u) => {
@@ -166,6 +268,8 @@ function placesOf(land, busy, army, wall) {
       along = up ? 90 : 0,
       n = Math.max(1, Math.round((b - a) / LAMPS)),
       step = (b - a) / n;
+    fronts = [];
+    if (Math.max(...at((a + b) / 2, 0).map(Math.abs)) < land.halfX + 500) houses(a, b, at, s, along, u);
     if (wide || s > 0) for (let k = 0; k < n; k++) add('lamp', 0, ...at(a + (k + 0.5 + (s > 0 ? 0 : 0.25)) * step, IN.lamp), along, 2);
     // (a row of speeders, all one way round, some places empty)
     if (u(1) < (wide ? 0.8 : 0.4)) {
@@ -328,7 +432,14 @@ function placesOf(land, busy, army, wall) {
       // (the half of them, crosswise: those with none have goods in their place)
       if (q === 0 || q === 3 || room > 60) walled([79, 110].map(d => [ex + sx * 26, my + sy * d, sx > 0 ? 0 : 180]), 9);
       else stack(ex + sx * 24, my + sy * 92, 5, k => v(20 + q * 40 + k));
-      for (const d of [58, 121]) if (Math.abs(mx + sx * (d - 31) - mx) < (x1 - x0) / 2 - 20) on('rail', 0, mx + sx * d, ey + sy * 8, 90, 0);
+      // (short lengths of low wall with a lamp between, and stores against them)
+      [54, 112].forEach((d, k) => {
+        if (Math.abs(d - 22) > (x1 - x0) / 2 - 20) return;
+        on('rail', 0, mx + sx * d, ey + sy * 8, 90, 0, 1, [0.7, 1]);
+        add('lamp', 0, mx + sx * (d + 29), ey + sy * 9, 90, 2);
+        if (k === (q === 1 || q === 2 ? 1 : 0)) for (const e of [-13, 13]) on('container', 0, mx + sx * (d + e), ey + sy * 18, 0, 0);
+        else stack(mx + sx * d, ey + sy * 21, 4, c => v(400 + q * 40 + k * 20 + c));
+      });
       // power boxes against its long sides
       for (let k = 0; k < 3; k++) on('box', v(300 + q * 8 + k), ex + sx * 7, my + sy * (56 + k * 11), 90, 0);
       // from its side, between the walls, out and round to the corner, and to what it feeds there
@@ -613,6 +724,7 @@ export async function dressStreets(land, busy = [], army = []) {
       t.tint = [l * (1 + c * w), l, l * (1 - c * w)];
     }
     if (K.shade) t.tint = K.shade.length ? K.shade : [K.shade, K.shade * 0.98, K.shade * 0.94];
+    if (o.tint) t.tint = o.tint;
     t.m = placed(t).m;
     list.push(t);
     // (what stands on a quarter turn already: placed)
