@@ -358,7 +358,7 @@ export function standThings(land, modelOf) {
       low = Math.min(low, h);
     }
     const g = land.heightAt(o.x, o.y),
-      t = { type: o.type, file, x: o.x, y: o.y, z: o.z, scale: o.scale, m, inv, shape, wide, top, bottom: low, tall: top - g, seen: 0 };
+      t = { type: o.type, file, x: o.x, y: o.y, z: o.z, scale: o.scale, m, inv, shape, wide, top, bottom: low, tall: top - g, seen: 0, own: !!o.own };
     if (!wreck) list.push(t);
     if (!shape || (!wreck && (SOFT.test(o.name) || t.tall < LEAST))) return;
     solid.push(t);

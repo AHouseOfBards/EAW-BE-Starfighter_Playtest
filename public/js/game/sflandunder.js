@@ -32,6 +32,10 @@ const dice = (a, b, k) => {
   return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
 };
 
+// Whether one of a kind in flower may stand at (x, y), and how near the middle of its patch it is (0 at its edge): most
+// ground has none.
+export const bloomAt = (x, y) => noise(x / 170 + 40, y / 170 - 9) + 0.35 * noise(x / 46, y / 46 + 5) - 0.42;
+
 // The list of them, as sflandthings.js land.things.list has its own. `share`: how much of it all there is to be (0 to 1).
 // `flowers`: the models in flower, which are put in loose patches here and there and nowhere filled in with: a map that has
 // some by a pond has no fields of them. `snow(x, y)`: whether the ground lies in snow there.
@@ -82,9 +86,9 @@ export function undergrowth(land, share = 1, { flowers = new Set(), snow = () =>
     oneOf = (list, x, y, a, b) => {
       const plain = plainOf(list).length ? plainOf(list) : plainOf(all),
         petals = petalsOf(list),
-        patch = petals.length ? noise(x / 170 + 40, y / 170 - 9) + 0.35 * noise(x / 46, y / 46 + 5) : -1;
+        patch = petals.length ? bloomAt(x, y) : -1;
       // (one kind to a patch, thick in its middle)
-      if (patch > 0.42 && a < (patch - 0.42) * 2.2) return petals[Math.floor(((noise(x / 1300 + 3, y / 1300) + 1) / 2) * 0.999 * petals.length)];
+      if (patch > 0 && a < patch * 2.2) return petals[Math.floor(((noise(x / 1300 + 3, y / 1300) + 1) / 2) * 0.999 * petals.length)];
       return plain.length ? plain[Math.floor(b * plain.length)] : null;
     },
     petals = new Map(),

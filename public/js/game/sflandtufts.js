@@ -186,16 +186,16 @@ const FRAG = `
   }
   void main() {
     vec4 t = texture2D(map, vUv);
-    float a = t.a * smoothstep(0.0, 0.1, vUp);
+    float a = t.a;
     // (close by, where one dot of these small pictures is many of the screen: split into blades, with fibres along them)
     float far = distance(cameraPosition, vWorld), close = 1.0 - smoothstep(60.0, 260.0, far);
     float q = vUv.x * 210.0 + sin(vUv.y * 17.0) * 2.0, line = mix(fract(sin(floor(q) * 12.9898) * 43758.5453), fract(sin((floor(q) + 1.0) * 12.9898) * 43758.5453), smoothstep(0.0, 1.0, fract(q)));
-    if (a + (line - 0.55) * 0.42 * close * (1.0 - smoothstep(0.7, 1.0, a)) < 0.35) discard;
+    if (a + (line - 0.55) * 0.42 * close * (1.0 - smoothstep(0.7, 1.0, a)) < 0.35 || vUp < 0.16 * line) discard;
     // (no brighter on snow, 0.9 and up: flowers there glowed)
     vec3 own = t.rgb * bright * min(dot(vGround.rgb, vec3(0.299, 0.587, 0.114)), 0.4);
     // (white petals no brighter than the rest of the day)
     own /= max(1.0, max(own.r, max(own.g, own.b)) / 0.62);
-    vec3 c = mix(vGround.rgb, own, (0.3 + 0.55 * vUp) * (1.0 - 0.7 * smoothstep(400.0, 2400.0, far))) * mix(0.52 + 0.6 * vUp, 0.76 + 0.2 * vUp, smoothstep(300.0, 2000.0, far)) * (1.0 + close * (line * 0.5 - 0.32 + 0.25 * smoothstep(0.55, 1.0, a)));
+    vec3 c = mix(vGround.rgb, own, (0.3 + 0.55 * vUp) * (1.0 - 0.7 * smoothstep(400.0, 2400.0, far))) * mix(0.92 - 0.34 * smoothstep(0.0, 0.22, vUp) + 0.54 * vUp, 0.76 + 0.2 * vUp, smoothstep(300.0, 2000.0, far)) * (1.0 + close * (line * 0.5 - 0.32 + 0.25 * smoothstep(0.55, 1.0, a)));
     float open = sunlit(vWorld) * 2.0 - 1.0;
     c *= ((ambient + fillColor * max(fillDir.z, 0.0)) * mix(0.8, 1.0, open) + sunColor * max(sunDir.z, 0.0) * open) * vGround.a;
     float haze = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;

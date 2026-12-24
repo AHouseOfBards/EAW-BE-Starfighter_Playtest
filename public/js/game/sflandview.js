@@ -16,7 +16,7 @@ import { LandFight } from './sflandfight.js';
 import { landWater } from './sflandwater.js';
 import { GRASS_CUT, bloomsOf, cardsOf, grassOf, groundUnder, snowOf, tuftsOf } from './sflandtufts.js';
 import { PLANT } from './sflandthings.js';
-import { undergrowth } from './sflandunder.js';
+import { bloomAt, undergrowth } from './sflandunder.js';
 import { landGround } from './sflandtex.js';
 import { Sway, THIN, plantOf } from './sflandplant.js';
 import { landSky } from './sflandsky.js';
@@ -258,7 +258,7 @@ async function inFlower(things) {
 // All that stands on the ground (sflandthings.js), or `things` of it. Each kind's pieces in one tile of the map, `TILE`
 // wide, are drawn as one, as far as `reach` or else by how tall they are. `more`: they are what sflandunder.js added, stones
 // too, and throw no shadow.
-async function propsOf(land, leaves, under, things = land.things.list, TILE = 1600, reach = 0, more = false) {
+async function propsOf(land, leaves, under, things = land.things.list, TILE = 1600, reach = 0, more = false, showy = null) {
   const plain = reach > 0;
   const group = new THREE.Group(),
     tiles = new Map(),
@@ -285,6 +285,8 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
     if (!kinds.has(o.file)) kinds.set(o.file, { plant: more || PLANT.test(o.type.name + o.file), stone: more && !PLANT.test(o.type.name + o.file), tree: /(?<!s)tree|palm|maple|(?<!s)pine|canopy|bamboo/i.test(o.type.name + o.file) });
     // (nothing flowers in the snow; none of these is solid)
     if (snow(o.x, o.y) && (await flowers(inst))) continue;
+    // (`showy`, the kinds in flower: those the map has not itself are kept to patches)
+    if (!o.own && showy?.has(o.file) && bloomAt(o.x, o.y) < 0) continue;
     const key = `${o.file}|${Math.floor(o.x / TILE)}|${Math.floor(o.y / TILE)}`;
     let t = tiles.get(key);
     if (!t) tiles.set(key, (t = { inst, file: o.file, tower: isTower(o.type), ...kinds.get(o.file), wide: TILE, at: [], x: (Math.floor(o.x / TILE) + 0.5) * TILE, y: (Math.floor(o.y / TILE) + 0.5) * TILE, tall: 0, scale: 0 }));
@@ -442,9 +444,10 @@ export async function layLandView(renderer, world) {
   if (water?.userData.mirror) look.soak(land.water);
   const dress = new LandDress(renderer, world, land, root);
   await dress.ready();
-  const props = await propsOf(land, leaves, under);
+  const showy = await inFlower(land.things.list),
+    props = await propsOf(land, leaves, under, land.things.list, 1600, 0, false, showy);
   root.add(props);
-  const small = await propsOf(land, leaves, under, undergrowth(land, [0.3, 0.6][gfx.shader | 0] ?? 1, { flowers: await inFlower(land.things.list), snow: snowOf(land) }), 1600, 0, true);
+  const small = await propsOf(land, leaves, under, undergrowth(land, [0.3, 0.6][gfx.shader | 0] ?? 1, { flowers: showy, snow: snowOf(land) }), 1600, 0, true);
   root.add(small);
   const sway = new Sway(land);
   // (a city's towers, thousands of them, are plainer from a way off)

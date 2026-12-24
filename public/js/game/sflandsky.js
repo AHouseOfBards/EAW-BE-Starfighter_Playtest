@@ -226,10 +226,10 @@ function hazeOf(rim, root, made) {
   if (made && Math.hypot(x, y) > 0.03) root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.atan2(sun.y, sun.x) - Math.atan2(y, x)));
   root.updateMatrixWorld(true);
   own.lerp(c, share);
-  // (what is far off is paler than the sky over it, and bluer)
+  // (what is far off is paler than the sky over it, and bluer: but not under a sky of dust)
   if (made) {
     const l = lum(own.r, own.g, own.b);
-    own.lerp(new THREE.Color(l * 0.98, l, l * 1.06), 0.35 * day);
+    own.lerp(new THREE.Color(l * 0.98, l, l * 1.06), 0.35 * day * clamp(1 - (own.r - own.b) * 3, 0, 1));
   }
   if (!made) return;
   const hot = rim.sort((a, b) => b.r - b.b - a.r + a.b).slice(0, Math.max(1, rim.length >> 3)),
