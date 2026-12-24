@@ -5,6 +5,7 @@
 //
 // (each shader has a WebGPU twin in gpu/programs-sf.js, under the same name: change both together)
 import * as THREE from 'three';
+import { len } from './sfquickmath.js';
 import { boltLights, lighting } from '../model.js';
 import { extraFxOn } from './extrafx.js';
 import { wrap } from './sfheroshape.js';
@@ -418,6 +419,7 @@ export class HeroLight {
     this.shapes = new Map(); // (kind of craft and its wings -> the skin round it)
     this.worn = new Map(); // (craft -> which it has)
     this.asked = new Map(); // (craft -> the frame ahead() last looked at it)
+    this.stood = new Map(); // (craft -> the frame its model was last put in place)
     this.jobs = []; // (skins being made)
     this.frame = 0;
     for (const b of this.batches) scene?.add(b.mesh);
@@ -448,26 +450,70 @@ export class HeroLight {
   // A band through `P` ({ x, y, z }): `wide(k)` and `alpha(k)` for k from 0 at the first point to 1 at the last; `t` moves
   // what streams along it, one length of its pattern being `grainAt` units.
   band(P, wide, alpha, c, style, t = 0, grainAt = 1) {
-    const n = P.length;
+    const n = P.length,
+      B = this.bands,
+      [A0, A1, A2, A3, A4, A5] = B.arrays;
     if (n < 2) return;
     let u = 0,
-      T0 = null,
       w0 = wide(0),
-      a0 = alpha(0);
+      a0 = alpha(0),
+      // (which way it runs at the first point)
+      tx = P[1].x - P[0].x,
+      ty = P[1].y - P[0].y,
+      tz = P[1].z - P[0].z,
+      l = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1;
+    tx /= l;
+    ty /= l;
+    tz /= l;
     for (let i = 1; i < n; i++) {
       const p = P[i - 1],
         q = P[i],
-        r = P[Math.min(n - 1, i + 1)],
-        o = P[Math.max(0, i - 2)];
-      T0 ||= unit(q.x - o.x, q.y - o.y, q.z - o.z);
-      const T1 = unit(r.x - p.x, r.y - p.y, r.z - p.z),
+        r = i + 1 < n ? P[i + 1] : q,
         k = i / (n - 1),
         w1 = wide(k),
         a1 = alpha(k),
-        u1 = u + Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) / grainAt;
-      if (a0 > 0.004 || a1 > 0.004) this.bands.put([p.x, p.y, p.z, w0, q.x, q.y, q.z, w1, T0.x, T0.y, T0.z, u, T1.x, T1.y, T1.z, u1, c[0], c[1], c[2], a0, a1, style, t, 0]);
+        dx = q.x - p.x,
+        dy = q.y - p.y,
+        dz = q.z - p.z,
+        u1 = u + Math.sqrt(dx * dx + dy * dy + dz * dz) / grainAt;
+      let x = r.x - p.x,
+        y = r.y - p.y,
+        z = r.z - p.z;
+      l = Math.sqrt(x * x + y * y + z * z) || 1;
+      x /= l;
+      y /= l;
+      z /= l;
+      if ((a0 > 0.004 || a1 > 0.004) && B.count < B.max) {
+        const o = B.count++ * 4;
+        A0[o] = p.x;
+        A0[o + 1] = p.y;
+        A0[o + 2] = p.z;
+        A0[o + 3] = w0;
+        A1[o] = q.x;
+        A1[o + 1] = q.y;
+        A1[o + 2] = q.z;
+        A1[o + 3] = w1;
+        A2[o] = tx;
+        A2[o + 1] = ty;
+        A2[o + 2] = tz;
+        A2[o + 3] = u;
+        A3[o] = x;
+        A3[o + 1] = y;
+        A3[o + 2] = z;
+        A3[o + 3] = u1;
+        A4[o] = c[0];
+        A4[o + 1] = c[1];
+        A4[o + 2] = c[2];
+        A4[o + 3] = a0;
+        A5[o] = a1;
+        A5[o + 1] = style;
+        A5[o + 2] = t;
+        A5[o + 3] = 0;
+      }
       u = u1;
-      T0 = T1;
+      tx = x;
+      ty = y;
+      tz = z;
       w0 = w1;
       a0 = a1;
     }
@@ -499,11 +545,13 @@ export class HeroLight {
 
   // Light on the hull of u itself, part by part as its model stands now.
   skin(u, c, power, mode, t, { rim = 2.5, fade = 0, x = 0, wide = 0.001, keep = 0, scale = 1, lamp = null, cut = null } = {}) {
-    if (!(power > 0.01) || !u.obj || !this.scene) return;
-    if (Math.hypot(this.eye.x - u.x, this.eye.y - u.y, this.eye.z - (u.z || 0)) > SKIN_FAR) return;
+    if (!(power > 0.025) || !u.obj || !this.scene) return;
+    if (len(this.eye.x - u.x, this.eye.y - u.y, this.eye.z - (u.z || 0)) > SKIN_FAR) return;
     const L = hullParts(u);
     if (!L) return;
-    u.obj.updateWorldMatrix(true, true);
+    this.place(u, L);
+    _inv.copy(u.obj.matrixWorld).invert();
+    _in.multiplyMatrices(L.frame, _inv);
     for (const o of L.parts) {
       if (!shown(o, u.obj)) continue;
       if (this.skinN >= MOST_SKINS) return;
@@ -511,8 +559,7 @@ export class HeroLight {
       this.skinN++;
       m.geometry = L.bent.has(o) ? this.posed(o, L.bent.get(o)) : o.geometry;
       const U = m.material.uniforms;
-      _inv.copy(u.obj.matrixWorld).invert();
-      U.frame.value.multiplyMatrices(L.frame, _inv.multiply(o.matrixWorld));
+      U.frame.value.multiplyMatrices(_in, o.matrixWorld);
       U.tint.value.setRGB(c[0], c[1], c[2]);
       U.power.value = power;
       U.look.value.set(mode, t, fade, rim);
@@ -529,13 +576,14 @@ export class HeroLight {
   // A field close round the hull of u (sfheroshape.js), `puff` further off than it lies; `kind`, `rise` and `fade`: SKIN.field.
   // `edges` (0 to 1): how far it keeps to the hull's edges. False where its model's points are not at hand.
   field(u, c, power, kind, t, puff = 0, rise = 1, fade = 0, edges = 0) {
-    if (!(power > 0.01)) return true;
+    if (!(power > 0.025)) return true;
     if (!u.obj || !this.scene) return false;
-    if (Math.hypot(this.eye.x - u.x, this.eye.y - u.y, this.eye.z - (u.z || 0)) > SKIN_FAR || this.skinN >= MOST_SKINS) return true;
+    if (len(this.eye.x - u.x, this.eye.y - u.y, this.eye.z - (u.z || 0)) > SKIN_FAR || this.skinN >= MOST_SKINS) return true;
     const L = hullParts(u);
     if (!L) return false;
-    u.obj.updateWorldMatrix(true, true);
-    const g = this.shapeOf(u, L);
+    this.place(u, L);
+    // (how its parts stand is looked at a few times a second)
+    const g = ((this.frame + u.id) % 6 && this.worn.get(u.id)?.g) || this.shapeOf(u, L);
     if (!g) return false;
     const m = (this.skins[this.skinN] ||= this.newSkin()),
       U = m.material.uniforms;
@@ -550,18 +598,28 @@ export class HeroLight {
     m.matrixWorld.copy(u.obj.matrixWorld);
     return true;
   }
+  // Its hull's parts put where the craft is now, once a frame however many lights it wears.
+  place(u, L) {
+    if (this.stood.get(u.id) === this.frame) return;
+    this.stood.set(u.id, this.frame);
+    u.obj.updateWorldMatrix(true, false);
+    for (const o of L.chain) {
+      if (o.matrixAutoUpdate) o.updateMatrix();
+      o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
+    }
+  }
   // The skin round its hull as its parts stand now, one for each kind of craft and way its wings are set. One whose wings are
   // moving keeps the one it has until they rest. A new one is made over a few frames, and is undefined until then: `ahead` has it
   // ready before a Hero needs it.
   ahead(u) {
     const had = this.asked.get(u.id);
-    if (this.frame - (had ?? -99) < 40 || !u.obj || Math.hypot(this.eye.x - u.x, this.eye.y - u.y, this.eye.z - (u.z || 0)) > SKIN_FAR) return;
+    if (this.frame - (had ?? -99) < 40 || !u.obj || len(this.eye.x - u.x, this.eye.y - u.y, this.eye.z - (u.z || 0)) > SKIN_FAR) return;
     this.asked.set(u.id, this.frame);
     const L = hullParts(u);
-    if (L) (u.obj.updateWorldMatrix(true, true), this.shapeOf(u, L));
+    if (L) (this.place(u, L), this.shapeOf(u, L));
   }
   shaping() {
-    const till = performance.now() + 1.5;
+    const till = performance.now() + 0.7;
     while (this.jobs.length && performance.now() < till) {
       const j = this.jobs[0],
         r = j.work.next();
@@ -571,8 +629,10 @@ export class HeroLight {
     }
   }
   shapeOf(u, L) {
-    const had = this.worn.get(u.id),
-      set = L.parts.map(o => (shown(o, u.obj) ? Array.from(L.bent.get(o)?.mats || REST, v => Math.round(v * 4)).join() + '/' + o.rotation.toArray().slice(0, 3).map(v => Math.round(v * 6)).join() : '-')).join('|');
+    const had = this.worn.get(u.id);
+    if (had?.seen === this.frame) return had.g;
+    if (had) had.seen = this.frame;
+    const set = L.parts.map(o => (shown(o, u.obj) ? Array.from(L.bent.get(o)?.mats || REST, v => Math.round(v * 4)).join() + '/' + o.rotation.toArray().slice(0, 3).map(v => Math.round(v * 6)).join() : '-')).join('|');
     if (had && (had.set === set || (had.next === set ? G_NOW() - had.at < 0.25 : ((had.next = set), (had.at = G_NOW()), true)))) return had.g;
     const key = `${u.type?.name}|${set}`;
     let g = this.shapes.get(key);
@@ -609,7 +669,7 @@ export class HeroLight {
       if (!first.done) return (this.jobs.push({ key, work }), had?.g);
       this.shapes.set(key, (g = first.value));
     }
-    this.worn.set(u.id, { set, g });
+    this.worn.set(u.id, { set, g, seen: this.frame });
     return g;
   }
   // The points of a part that bones move, as they stand now (a copy of its own, kept while it is on show).
@@ -655,15 +715,17 @@ export class HeroLight {
     this.shapes.clear();
     this.worn.clear();
     this.asked.clear();
+    this.stood.clear();
     this.jobs.length = 0;
   }
 }
 
 const REST = [];
 const G_NOW = () => performance.now() / 1000;
-const _inv = new THREE.Matrix4();
+const _inv = new THREE.Matrix4(),
+  _in = new THREE.Matrix4();
 const unit = (x, y, z) => {
-  const l = Math.hypot(x, y, z) || 1;
+  const l = len(x, y, z) || 1;
   return { x: x / l, y: y / l, z: z / l };
 };
 function shown(o, root) {
@@ -680,7 +742,7 @@ export function stonesOf(obj) {
   obj.traverse(o => {
     if (!o.isMesh || o.isInstancedMesh || !o.geometry?.attributes.position?.array?.length || !shown(o, obj) || o.material?.transparent) return;
     const e = o.matrixWorld.elements,
-      s = Math.hypot(e[0], e[1], e[2]);
+      s = len(e[0], e[1], e[2]);
     for (const [x, y, z, r] of piecesOf(o.geometry)) out.push({ x: e[0] * x + e[4] * y + e[8] * z + e[12], y: e[1] * x + e[5] * y + e[9] * z + e[13], z: e[2] * x + e[6] * y + e[10] * z + e[14], r: r * s });
   });
   return out;
@@ -743,7 +805,15 @@ function hullParts(u) {
   const b = u.model.box,
     half = Math.max(1e-3, (b.max.x - b.min.x) / 2, (b.max.y - b.min.y) / 2);
   // (a model faces its own -y, with its left at +x)
-  L = { parts: list, bent, frame: new THREE.Matrix4().set(0, -1 / half, 0, 0, 1 / half, 0, 0, 0, 0, 0, 1 / half, 0, 0, 0, 0, 1) };
+  // (all that lies between its root and its parts, from the root out)
+  const chain = new Set(),
+    link = o => {
+      if (!o || o === u.obj || chain.has(o)) return;
+      link(o.parent);
+      chain.add(o);
+    };
+  for (const o of list) link(o);
+  L = { parts: list, chain: [...chain], bent, frame: new THREE.Matrix4().set(0, -1 / half, 0, 0, 1 / half, 0, 0, 0, 0, 0, 1 / half, 0, 0, 0, 0, 1) };
   if (list.length) parts.set(u.model, L);
   return L;
 }

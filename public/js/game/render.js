@@ -2129,6 +2129,8 @@ export class Renderer {
     this.shotStyles.hit(file, x, y, z);
     if (x === undefined || gfx.particle <= minimumDetail) return;
     if (heavy > 1 && this.sfFx?.on) return this.sfFx.strike(x, y, z || 0, heavy, true);
+    // (a craft's shield in a Starfighter battle: a small splash that goes along with it)
+    if (target?.isFighter && this.sfFx?.on) return this.sfFx.graze(x, y, z || 0, target);
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
       this.fxParticles.burst(file, x, y, z);
       return;
