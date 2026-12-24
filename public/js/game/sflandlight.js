@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { lighting } from '../model.js';
 import { isMade } from './sflandthings.js';
+import { stonesOf } from './sflandseat.js';
 
 const lum = c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
 // `c` as light of brightness 1, `much` of it in its own colour. (a nearly black one has no colour to speak of)
@@ -46,7 +47,7 @@ export function footShade(land) {
   const reach = Math.max(land.halfX, land.halfY) + 1600,
     k = FINE / (2 * reach),
     dots = new Uint8Array(FINE * FINE).fill(255);
-  // Darkens by `much` round (x, y): all of it within the box of half sides `a` and `b` turned to (c, s), less over `soft`.
+  // Darkens by `much` round (x, y): all of it within the oval of half sides `a` and `b` turned to (c, s), less over `soft`.
   const dim = (x, y, a, b, c, s, soft, much) => {
     const r = Math.hypot(a, b) + soft * 2.4,
       i0 = Math.max(0, Math.floor((x - r + reach) * k)),
@@ -57,9 +58,11 @@ export function footShade(land) {
       for (let i = i0; i <= i1; i++) {
         const dx = (i + 0.5) / k - reach - x,
           dy = (j + 0.5) / k - reach - y,
-          u = Math.max(0, Math.abs(dx * c + dy * s) - a),
-          v = Math.max(0, Math.abs(dy * c - dx * s) - b),
-          q = Math.hypot(u, v) / soft;
+          u = dx * c + dy * s,
+          v = dy * c - dx * s,
+          far = Math.hypot(u, v),
+          // (how far out the oval reaches that way)
+          q = far > 0 && a > 0 ? Math.max(0, far - far / Math.hypot(u / a, v / b)) / soft : far / soft;
         if (q < 2.4) dots[j * FINE + i] *= 1 - much * Math.exp(-q * q);
       }
   };
@@ -77,12 +80,23 @@ export function footShade(land) {
       const m = t.m,
         l = Math.hypot(m[0], m[1]) || 1,
         w = Math.hypot(m[4], m[5]) || 1,
-        x = (b[0] + b[3]) / 2,
-        y = (b[1] + b[4]) / 2;
-      // (its box is larger than its foot: a rock is round)
-      dim(m[12] + m[0] * x + m[4] * y, m[13] + m[1] * x + m[5] * y, ((b[3] - b[0]) / 2) * l * 0.8, ((b[4] - b[1]) / 2) * w * 0.8, m[0] / l, m[1] / l, Math.max(4, Math.min(30, 3 + t.tall * 0.3)), 0.42);
+        stones = stonesOf(t.shape) || [{ lo: b, hi: b.slice(3) }];
+      // (each stone of a heap by itself: one box for all of them was a dark square on the snow)
+      for (const { lo, hi } of stones) {
+        const x = (lo[0] + hi[0]) / 2,
+          y = (lo[1] + hi[1]) / 2,
+          tall = (hi[2] - lo[2]) * l;
+        dim(m[12] + m[0] * x + m[4] * y, m[13] + m[1] * x + m[5] * y, ((hi[0] - lo[0]) / 2) * l * 0.85, ((hi[1] - lo[1]) / 2) * w * 0.85, m[0] / l, m[1] / l, Math.max(4, Math.min(30, 3 + tall * 0.3)), stones.length > 1 ? 0.3 : 0.42);
+      }
     }
   }
+  // (nothing at its edges, whose dots go on as far as the land does: a rock there drew a dark stripe to the horizon)
+  const EDGE = 48;
+  for (let j = 0; j < FINE; j++)
+    for (let i = 0; i < FINE; i++) {
+      const e = Math.min(i, j, FINE - 1 - i, FINE - 1 - j);
+      if (e < EDGE) dots[j * FINE + i] = 255 - (255 - dots[j * FINE + i]) * Math.max(0, (e - 8) / (EDGE - 8));
+    }
   const map = new THREE.DataTexture(dots, FINE, FINE, THREE.RedFormat);
   map.minFilter = THREE.LinearMipmapLinearFilter;
   map.magFilter = THREE.LinearFilter;

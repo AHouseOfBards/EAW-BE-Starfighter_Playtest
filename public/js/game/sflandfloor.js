@@ -67,6 +67,7 @@ function spread(F, w, h, r) {
 }
 
 
+const MOST = 0.32; // (how dark that gets before it slows down: 0.5 at the most)
 // How much darker each dot is for what stands by it: strongest right at the foot and in corners, less far out under what
 // hangs over.
 function shadeOf(f) {
@@ -74,9 +75,17 @@ function shadeOf(f) {
     wide = spread(f.low, f.w, f.h, 13 * f.per),
     over = spread(f.all, f.w, f.h, 5 * f.per),
     out = new Float32Array(near.length);
-  for (let i = 0; i < out.length; i++) out[i] = 1 - (1 - 0.62 * Math.min(1, near[i] * 1.25)) * (1 - 0.42 * wide[i]) * (1 - 0.34 * over[i]);
+  for (let i = 0; i < out.length; i++) {
+    const dark = 1 - (1 - 0.62 * Math.min(1, near[i] * 1.25)) * (1 - 0.42 * wide[i]) * (1 - 0.34 * over[i]);
+    // (some of the day's light gets everywhere: this lies over the building's own shadow, and the two together were black)
+    out[i] = dark < MOST ? dark : MOST + 0.18 * (1 - Math.exp(-(dark - MOST) / 0.18));
+  }
   return out;
 }
+
+// `F` with nothing under the foot itself: seen from high up the depths of the two are one, and the shade was drawn over a
+// low thing's own top, as a black square.
+const offFoot = (f, F) => F.map((v, i) => (f.low[i] ? 0 : v));
 
 // A round corner, from one of its edges to the other: how far along each from the corner.
 const ARC = Array.from({ length: 9 }, (_, i) => (i / 8) * (Math.PI / 2)).map(t => [ROUND * (1 - Math.sin(t)), ROUND * (1 - Math.cos(t))]);
@@ -731,7 +740,7 @@ export async function layFloors(land) {
       continue;
     }
     const f = footprint(shape, scale, Math.max(shape.box[2] * scale, o.sunk || 0), made ? REACH + 8 : 46, 1);
-    if (f) sheets.push(shadeSheet(land, shadePicture(shadeOf(f), f.w, f.h, made ? null : troddenBy(f.low, f.w, f.h, 20, null, n), tint), m[12], m[13], c, s, f.x0, f.y0, f.w, f.h, 0.5));
+    if (f) sheets.push(shadeSheet(land, shadePicture(offFoot(f, shadeOf(f)), f.w, f.h, made ? null : offFoot(f, troddenBy(f.low, f.w, f.h, 20, null, n)), tint), m[12], m[13], c, s, f.x0, f.y0, f.w, f.h, 0.5));
   }
   const cables = cablesOf(land, land.seed || 1);
   if (cables) root.add(cables);
@@ -759,11 +768,12 @@ export function shadeThings(land, list, wanted) {
   for (const [shape, all] of kinds) {
     const b = shape.box,
       size = Math.max(b[3] - b[0], b[4] - b[1]) * all[0].scale;
-    if (!(size > 6)) continue;
+    // (what is all but flat shades nothing)
+    if (!(size > 6) || b[5] * all[0].scale < 3) continue;
     const per = Math.min(1.5, 200 / (size + 40)),
       f = footprint(shape, all[0].scale, 0, clamp(size * 0.3, 7, 20), per);
     if (!f) continue;
-    const map = shadePicture(shadeOf(f), f.w, f.h, troddenBy(f.low, f.w, f.h, 12 * per, null, kinds.size), [0.84, 0.8, 0.74]),
+    const map = shadePicture(offFoot(f, shadeOf(f)), f.w, f.h, offFoot(f, troddenBy(f.low, f.w, f.h, 12 * per, null, kinds.size)), [0.84, 0.8, 0.74]),
       w = f.w / per,
       h = f.h / per;
     all.forEach(o => {
