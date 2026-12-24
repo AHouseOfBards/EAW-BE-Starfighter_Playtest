@@ -2,7 +2,7 @@
 // sticks and levers, panels laid out from what is on them, the tub, cables, frames. How to use them: starfighter-mods.md,
 // section 12.
 
-import { bare, paint, plate, soft } from './sfcockpitkit.js';
+import { ACROSS, bare, paint, plate, soft } from './sfcockpitkit.js';
 
 export const HALF = Math.PI / 2;
 
@@ -164,17 +164,27 @@ export function loft(k, rings, s, { closed = true, inside = false, skip = null, 
       return v.map(x => (x * f) / l);
     })
   );
+  // (one picture lies over all of it: a piece cut anew for each face shows as patches. Round a large ring it goes a whole number
+  // of times, and so meets itself)
+  const far = (a, b) => Math.hypot(...sub(a, b)) * ACROSS,
+    o = [k.rnd(), k.rnd()],
+    m = closed ? n : n - 1,
+    about = rings.reduce((a, r) => { for (let i = 0; i < m; i++) a += far(r[i], r[(i + 1) % n]) / rings.length; return a; }, 0),
+    turn = (closed && about > 0.7 ? Math.round(about) : about) / m,
+    V = [o[1]];
+  for (let j = 1; j < rings.length; j++) V.push(V[j - 1] + rings[j].reduce((a, p, i) => a + far(p, rings[j - 1][i]) / n, 0));
   for (let j = 0; j < rings.length - 1; j++)
     for (let i = 0; i < (closed ? n : n - 1); i++) {
       if (skip?.(j, i)) continue;
       const q = (i + 1) % n,
         P = [rings[j][i], rings[j][q], rings[j + 1][q], rings[j + 1][i]],
         M = [nor[j][i], nor[j][q], nor[j + 1][q], nor[j + 1][i]],
+        uv = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([a, b]) => [o[0] + a * turn, V[b]]),
         dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-      if (dot(cross(sub(P[2], P[0]), sub(P[3], P[1])), M[0]) < 0) P.reverse(), M.reverse();
+      if (dot(cross(sub(P[2], P[0]), sub(P[3], P[1])), M[0]) < 0) P.reverse(), M.reverse(), uv.reverse();
       // (one with a corner pushed in is cut the other way, or half of it would face backwards)
-      if (dot(cross(sub(P[1], P[0]), sub(P[2], P[0])), cross(sub(P[2], P[0]), sub(P[3], P[0]))) < 0) P.push(P.shift()), M.push(M.shift());
-      k.face(...P, s, { n: M, cell: 0.12, edge });
+      if (dot(cross(sub(P[1], P[0]), sub(P[2], P[0])), cross(sub(P[2], P[0]), sub(P[3], P[0]))) < 0) P.push(P.shift()), M.push(M.shift()), uv.push(uv.shift());
+      k.face(...P, s, { n: M, uv, cell: 0.12, edge });
     }
 }
 
@@ -193,7 +203,7 @@ export function limb(k, path, rad, m, { seg = 10, steps = 6, flat = 1, rough = 0
       P.push([b.map((_, u) => cr(a[u], b[u], c[u], d[u], t)), cr(get(rad, i - 1), rad[i], rad[i + 1], get(rad, i + 2), t)]);
     }
   if (close) {
-    const cap = (p, q, r) => [[0.02, 0.75], [0.55, 0.45]].map(([w, f]) => [p.map((v, u) => v + ((v - q[u]) / (Math.hypot(...p.map((x, j) => x - q[j])) || 1)) * r * f), r * w]);
+    const cap = (p, q, r) => [[0.02, 0.75], [0.42, 0.68], [0.76, 0.48], [0.94, 0.24]].map(([w, f]) => [p.map((v, u) => v + ((v - q[u]) / (Math.hypot(...p.map((x, j) => x - q[j])) || 1)) * r * f), r * w]);
     P.unshift(...cap(P[0][0], P[1][0], P[0][1]));
     P.push(...cap(P[P.length - 1][0], P[P.length - 2][0], P[P.length - 1][1]).reverse());
   }
@@ -667,12 +677,12 @@ const KINDS = {
   // switches under a cover: a mistake with these costs a weapon, or the craft
   guards(p, s, x, y, w, h, set, label, names) {
     if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.42);
-    if (h > 3.6) p.hazard(x + 0.2, y, w - 0.4, 0.5);
+    if (h > 4.8) p.hazard(x + 0.2, y, w - 0.4, 0.5);
     names.forEach((n, i) => {
       const a = x + ((i + 0.5) * w) / names.length,
         b = y + h * 0.52;
       say(s, p, n, a, b - 1.75, 0.34);
-      set(a, b, k => guarded(k, i % 2 === 1 || names.length === 1, s));
+      set(a, b, k => guarded(k, i % 2 === 1 || names.length === 1 || !!label, s));
     });
   },
   // a knob with its scale
@@ -1146,7 +1156,7 @@ export function cage(k, s, at, { bars = [], panes = [], skins = [], to = [0, 0.0
 }
 // The deck over the dash, out to the sill on both sides and on to the foot of the windscreen, and its padded lip. `line`:
 // the lip's own shape, [x, y] from the middle to the right end (the other half is its mirror); without one it is level.
-export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.roll, thick = 0.032, tall = 0.015, dip = 0.022, bulge = 0.013, line = null, rail = null, r = 0.005 } = {}) {
+export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.roll, thick = 0.032, tall = 0.015, dip = 0.022, bulge = 0.013, line = null, rail = null, wide = 0.045, r = 0.005 } = {}) {
   const f = sill[0],
     a = along(sill, z)[0] - 0.012,
     lip = z + 0.025;
@@ -1167,14 +1177,14 @@ export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.r
     const [ex, ey] = line[line.length - 1],
       half = [...line.slice(line[0][0] ? 0 : 1).map(([u, v]) => [-u, v]).reverse(), ...line];
     // (its two ends turn down, behind the plate the screens are in)
-    const tuck = e => [[e * (ex + 0.008), ey - 0.004, lip - 0.036], [e * (ex + 0.008), ey - 0.022, lip - 0.066]];
+    const tuck = e => [[e * (ex + 0.012), ey - 0.013, lip - 0.02], [e * (ex + 0.014), ey - 0.032, lip - 0.048]];
     k.beam([...tuck(-1).reverse(), ...half.map(([u, v]) => [u, v, lip - bulge * (1 - Math.abs(u) / ex)]), ...tuck(1)], thick, tall, roll, { to: [0, 2, lip], r });
     const far = ([u]) => [(u / ex) * f[0], f[1] - dip, f[2]];
     for (let i = 0; i < half.length - 1; i++) wall(k, [[half[i][0], half[i][1], z], [half[i + 1][0], half[i + 1][1], z], far(half[i + 1]), far(half[i])], m, [0, 1, 0]);
     k.both(e => {
       wall(k, [[e * ex, ey, z], [e * (a + 0.008), along(sill, z)[1] - 0.004, z], [e * f[0], f[1], f[2]], [e * f[0], f[1] - dip, f[2]]], s.tub, [0, 0.1, 0]);
       // (its edge from the hood's end out to the side: a rail that runs into the wall)
-      k.beam([[e * (rail ?? Math.max(ex + 0.004, 0.258)), Math.min(ey - 0.022, -0.116), z - 0.012], [e * (a + 0.045), along(sill, z)[1] - 0.018, z - 0.012]], 0.034, 0.03, s.tub, { to: [0, 2, z], r: 0.006 });
+      k.beam([[e * (rail ?? Math.max(ex + 0.004, 0.258)), Math.min(ey - 0.022, -0.116), z - 0.012], [e * (a + wide), along(sill, z)[1] - 0.018, z - 0.012]], 0.034, 0.03, s.tub, { to: [0, 2, z], r: 0.006 });
     });
     return;
   }

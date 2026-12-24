@@ -29,6 +29,7 @@ const U = {
 const U_KIT = { plate: U.gun, bolt: U.steel, rubber: U.rubber, shaft: U.gun, grip: U.rubber, head: U.dark, trigger: U.ochre, tread: U.floor, frame: U.gun, leather: U.leather, web: U.web, dark: U.dark };
 const U_PANEL = '#262b31',
   U_INK = '#e9edf0',
+  U_LIT = { lit: 0.35 },
   U_KEYS = { a: '#ffab3d', w: '#dfe6ec', b: '#4cc4ff', r: '#ff4d32', g: '#54d98a' };
 
 export function broadsword(k) {
@@ -116,7 +117,7 @@ export function broadsword(k) {
         k.panel(w + 0.008, 0.0105, p => {
           p.face(U_PANEL);
           for (let i = 0; i < 6; i++) p.key(1.1 + i * 1.55, 0.32, 1.05, 0.55, i === 2 || i === 5 ? '#ffab3d' : '#30363d', { lit: i === 2 || i === 5 ? 0.6 : 0 });
-          p.text(name, p.w - 2.4, 0.62, 0.48, U_INK);
+          p.text(name, p.w - 2.4, 0.62, 0.48, U_INK, U_LIT);
         }, U.shell);
       });
       for (const e of [-1, 1]) k.at(e * (w / 2 + 0.0035), h / 2 - 0.006, 0.0132, () => k.bolt(0.0026, U.steel));
@@ -128,9 +129,9 @@ export function broadsword(k) {
   k.at(0, under(-0.29, -0.521, -0.35, 0.065), -0.521, -0.35, 0, 0, () => {
     k.panel(0.6, 0.065, p => {
       p.face(U_PANEL).corners(0.45, 0.2).worn(20, 3, 3).worn(44, 3, 3);
-      ['BATT', 'APU', 'FUEL L', 'FUEL R', 'REACT', 'SHLD', 'AVION', 'DATA'].forEach((n, i) => p.text(n, 3 + i * 3.3, 1.2, 0.48, U_INK));
+      ['BATT', 'APU', 'FUEL L', 'FUEL R', 'REACT', 'SHLD', 'AVION', 'DATA'].forEach((n, i) => p.text(n, 3 + i * 3.3, 1.2, 0.48, U_INK, U_LIT));
       p.seam([[28.4, 0.4], [28.4, 6.1]]).hazard(29.4, 5.2, 12.4, 0.6);
-      p.text('MASTER ARM', 32.2, 1.2, 0.48, U_INK).text('JETTISON', 38.6, 1.2, 0.48, U_INK).seam([[42.8, 0.4], [42.8, 6.1]]);
+      p.text('MASTER ARM', 32.2, 1.2, 0.48, U_INK, U_LIT).text('JETTISON', 38.6, 1.2, 0.48, U_INK, U_LIT).seam([[42.8, 0.4], [42.8, 6.1]]);
       p.dial(45, 2.8, 1.5, { at: 0.7, label: 'PSI', lit: 0.5 }).dial(49, 2.8, 1.5, { at: 0.55, label: 'AMP', lit: 0.5 }).dial(53, 2.8, 1.5, { at: 0.35, label: 'TEMP', lit: 0.5 });
     }, U.gun);
     for (let i = 0; i < 8; i++) k.at((3 + i * 3.3 - 30) / 100, 0.004, 0.004, () => k.toggle(U.steel, i !== 1));
@@ -157,10 +158,9 @@ export function broadsword(k) {
     k.at(0, -0.075, -0.012, () => k.box(0.07, 0.04, 0.036, U.gun, 0.004));
     k.at(0, 0, 0.0305, () => {
       k.panel(0.104, 0.112, p => {
-        p.face(U_PANEL).corners(0.38, 0.17).text('COMMS', 3, 10.2, 0.5, U_INK);
+        p.face(U_PANEL).corners(0.38, 0.17).text('COMMS', 3, 10.2, 0.5, U_INK, U_LIT);
         p.rect(0.9, 7, 8.6, 2.4, { color: '#041219', high: -0.6, rough: 0.25, r: 0.12 }).text('SQD CH 07', 5.2, 8.2, 0.85, '#6fdcff', { lit: 0.9, family: 'Consolas, monospace' });
         keys(p, 1.1, 2.6, 1.25, 0.32, ['wwa', 'www'], U_KEYS, { lit: 0.35 });
-        p.vent(1, 0.7, 8.4, 1.2, 5);
       }, U.gun);
       k.at(0.027, -0.016, 0.003, () => k.knob(0.0115, 0.013, U.dark, U.white));
       k.at(0.027, 0.0465, 0.003, () => k.lamp(0.022, 0.008, 0.004, 0x54d98a, 'comms', { level: 1.6, body: U.dark }));
@@ -173,12 +173,12 @@ export function broadsword(k) {
     k.at(-0.01, -0.07, -0.01, () => k.box(0.07, 0.04, 0.034, U.gun, 0.004));
     k.at(0, 0, 0.0255, () => {
       k.panel(0.104, 0.104, p => {
-        p.face(U_PANEL).corners(0.38, 0.17).text('ORDNANCE', 5.2, 9.5, 0.55, U_INK);
-        p.seam([[0.6, 5.2], [9.8, 5.2]]).text('BAY', 7.4, 0.75, 0.45, U_INK);
+        p.face(U_PANEL).corners(0.38, 0.17).text('ORDNANCE', 5.2, 9.5, 0.55, U_INK, U_LIT);
+        p.seam([[0.6, 5.5], [9.8, 5.5]]).text('BAY', 5.9, 4, 0.45, U_INK, U_LIT);
       }, U.gun);
       for (let i = 0; i < 6; i++) k.at(-0.031 + (i % 3) * 0.031, 0.0285 - Math.floor(i / 3) * 0.0165, 0.003, () => k.lamp(0.024, 0.0105, 0.004, 0xffa030, 'arm' + (i + 1), { level: 1.4, body: U.gun }));
-      k.at(-0.022, -0.018, 0.003, () => k.sign('HULL', 0.036, 0.016, 0xff3a20, 'hull', { size: 0.75 }));
-      k.at(0.022, -0.026, 0.003, () => k.knob(0.0105, 0.013, U.dark, U.white));
+      k.at(-0.031, -0.012, 0.003, () => k.sign('HULL', 0.032, 0.016, 0xff3a20, 'hull', { size: 0.75 }));
+      k.at(0.031, -0.0115, 0.003, () => k.knob(0.0092, 0.013, U.dark, U.white));
     });
   });
 
@@ -204,8 +204,8 @@ export function broadsword(k) {
     k.at(e * 0.616, -0.185, -0.32, 0, -e * (HALF - 0.12), 0, () =>
       k.panel(0.12, 0.1, p => {
         p.face('#39414a').corners(0.4, 0.2);
-        if (e < 0) p.hazard(0.8, 7.6, 10.4, 1.3).text('EJECT', 6, 5.9, 1.3, '#e9b23c').text('CANOPY FIRST', 6, 4, 0.75, U_INK).poly([[6, 3], [4.8, 1], [7.2, 1]], { color: '#e9b23c', high: 0, rough: 0.5 });
-        else p.text('UNSC', 6, 6.4, 2, '#aeb6bf').text('F-41  BROADSWORD', 6, 4.2, 0.75, U_INK).text('MISRIAH ARMORY', 6, 2.9, 0.6, U_INK).rect(2, 1.2, 8, 0.8, { color: '#a9742a', high: 0, rough: 0.6 });
+        if (e < 0) p.hazard(0.8, 7.6, 10.4, 1.3).text('EJECT', 6, 5.9, 1.3, '#e9b23c').text('CANOPY FIRST', 6, 4, 0.75, U_INK, U_LIT).poly([[6, 3], [4.8, 1], [7.2, 1]], { color: '#e9b23c', high: 0, rough: 0.5 });
+        else p.text('UNSC', 6, 6.4, 2, '#aeb6bf').text('F-41  BROADSWORD', 6, 4.2, 0.75, U_INK, U_LIT).text('MISRIAH ARMORY', 6, 2.9, 0.6, U_INK, U_LIT).rect(2, 1.2, 8, 0.8, { color: '#a9742a', high: 0, rough: 0.6 });
       }, U.gun, { dots: 24 })
     );
     wall(k, [[e * 0.31, -0.345, -0.54], [e * 0.31, -0.335, 0.4], [e * 0.66, -0.325, 0.42], [e * 0.66, -0.335, -0.6]], U.shell, [0, 0.5, 0]);
@@ -232,9 +232,9 @@ export function broadsword(k) {
     [['thrust', 0x4cc4ff], ['hullLeft', 0x54d98a], ['heatNow', 0xffab3d]].forEach(([n, c], i) => k.at((2.5 + i * 3 - 5.6) / 100, 0.02 + 0.017, 0.0447, () => k.bar(0.01, 0.07, c, n)));
     k.at(0, 0.02, 0.0405, () =>
       k.panel(0.112, 0.28, p => {
-        p.face(U_PANEL).corners(0.45, 0.2).text('M1075  35MM', 5.6, 26.4, 0.75, U_INK);
+        p.face(U_PANEL).corners(0.45, 0.2).text('M1075  35MM', 5.6, 26.4, 0.75, U_INK, U_LIT);
         p.rect(1, 22.6, 9.2, 2.8, { color: '#170b02', high: -0.6, rough: 0.25, r: 0.12 }).text('FEED OK', 5.6, 24, 1.2, '#ffab3d', { lit: 0.9, family: 'Consolas, monospace' });
-        p.seam([[0.6, 21.6], [10.6, 21.6]]).text('REACTOR', 5.6, 20.4, 0.75, U_INK);
+        p.seam([[0.6, 21.6], [10.6, 21.6]]).text('REACTOR', 5.6, 20.4, 0.75, U_INK, U_LIT);
         gauge(p, 2, 12.2, 1, 7, 'PWR', U_INK);
         gauge(p, 5, 12.2, 1, 7, 'HULL', U_INK);
         gauge(p, 8, 12.2, 1, 7, 'GUN', U_INK);
@@ -250,18 +250,18 @@ export function broadsword(k) {
   k.at(-0.485, -0.332, -0.25, -HALF - 0.01, 0, 0, () =>
     k.panel(0.27, 0.42, p => {
       p.face(U_PANEL).corners(0.6, 0.26).worn(9, 24, 7, 26);
-      p.text('THRUST', 6, 19.4, 0.8, U_INK).text('MAX', 10.6, 36.5, 0.55, U_INK, { align: 'left' }).text('IDLE', 10.6, 23.5, 0.55, U_INK, { align: 'left' });
+      p.text('THRUST', 6, 19.4, 0.8, U_INK, U_LIT).text('MAX', 10.6, 36.5, 0.55, U_INK, { lit: 0.35, align: 'left' }).text('IDLE', 10.6, 23.5, 0.55, U_INK, { lit: 0.35, align: 'left' });
       for (let i = 0; i <= 6; i++) p.line([[9.4, 23.5 + i * 2.17], [10.1, 23.5 + i * 2.17]], 0.08, { color: U_INK, high: 0, rough: 0.6 });
       p.seam([[14, 18.6], [14, 41]]).seam([[0.8, 18.4], [26.2, 18.4]]);
-      p.text('ENGINES', 20.4, 40, 0.65, U_INK).dial(17.8, 36, 2, { at: 0.62, label: 'L', lit: 0.5 }).dial(23, 36, 2, { at: 0.6, label: 'R', lit: 0.5 });
+      p.text('ENGINES', 20.4, 40, 0.65, U_INK, U_LIT).dial(17.8, 36, 2, { at: 0.62, label: 'L', lit: 0.5 }).dial(23, 36, 2, { at: 0.6, label: 'R', lit: 0.5 });
       p.rect(15.4, 26, 10, 6.4, { color: '#041219', high: -0.6, rough: 0.25, r: 0.15 });
       for (let i = 0; i < 6; i++) p.line([[16.2, 27 + i * 0.9], [18 + ((i * 7) % 5) * 1.35, 27 + i * 0.9]], 0.3, { color: '#58ccff', high: -0.6, rough: 0.3, lit: 0.8 });
-      p.text('NOZZLE', 20.4, 24.6, 0.55, U_INK);
+      p.text('NOZZLE', 20.4, 24.6, 0.55, U_INK, U_LIT);
       keys(p, 15.8, 20, 1.3, 0.4, ['wwbwb', 'bw.w.'], U_KEYS, { lit: 0.4 });
-      p.text('SHIELD EMITTERS', 7, 17, 0.6, U_INK);
+      p.text('SHIELD EMITTERS', 7, 17, 0.6, U_INK, U_LIT);
       for (let i = 0; i < 4; i++) gauge(p, 2.2 + i * 3, 8.6, 1, 6.6, ['FWD', 'AFT', 'L', 'R'][i], U_INK);
-      p.text('LIGHTS', 20.4, 17, 0.6, U_INK);
-      ['FORM', 'NAV', 'CABIN'].forEach((n, i) => p.text(n, 17 + i * 3.4, 12.2, 0.48, U_INK));
+      p.text('LIGHTS', 20.4, 17, 0.6, U_INK, U_LIT);
+      ['FORM', 'NAV', 'CABIN'].forEach((n, i) => p.text(n, 17 + i * 3.4, 12.2, 0.48, U_INK, U_LIT));
       p.seam([[0.8, 7.2], [26.2, 7.2]]);
       breakers(p, 2.4, 5.4, 12, 2.02, ['L1', 'L2', 'E1', 'E2', 'SHD', 'NAV', 'COM', 'APU', 'O2', 'GUN', 'MSL', 'HUD'], U_INK);
       breakers(p, 2.4, 2.8, 12, 2.02, ['L3', 'L4', 'E3', 'E4', 'TGT', 'IFF', 'LTS', 'HTR', 'FAN', 'CAM', 'JMR', 'EJC'], U_INK);
@@ -288,9 +288,9 @@ export function broadsword(k) {
       p.line([[2, 35], [4, 36.6], [6.4, 35.8], [9.8, 37.4]], 0.14, { color: '#58ccff', high: -0.6, rough: 0.3, lit: 0.9 }).round(6.4, 35.8, 0.25, { color: '#ffab3d', high: -0.6, rough: 0.3, lit: 0.9 });
       keys(p, 1.4, 27, 1.4, 0.42, ['wwwbb', 'www.a', 'www.a'], U_KEYS, { lit: 0.35 });
       p.seam([[11.8, 18.6], [11.8, 41]]).seam([[0.8, 18.4], [26.2, 18.4]]);
-      p.text('CHAFF', 3.4, 24.6, 0.5, U_INK).text('FLARE', 8.4, 24.6, 0.5, U_INK);
-      p.text('LIFE SUPPORT', 6.6, 17, 0.6, U_INK).dial(4, 12.4, 2.2, { at: 0.8, red: 2, label: 'O2', lit: 0.5 }).dial(9.6, 12.4, 2.2, { at: 0.5, label: 'TEMP', lit: 0.5 });
-      p.text('SUIT LINK', 20, 17, 0.6, U_INK).round(17, 12.6, 1.9, { color: '#6d7278', high: 0.4, rough: 0.35, metal: 0.8 }).round(17, 12.6, 1.3, { color: '#08090a', high: -1.2, rough: 0.8 });
+      p.text('CHAFF', 3.4, 20, 0.5, U_INK, U_LIT).text('FLARE', 8.4, 20, 0.5, U_INK, U_LIT);
+      p.text('LIFE SUPPORT', 6.6, 17, 0.6, U_INK, U_LIT).dial(4, 12.4, 2.2, { at: 0.8, red: 2, label: 'O2', lit: 0.5 }).dial(9.6, 12.4, 2.2, { at: 0.5, label: 'TEMP', lit: 0.5 });
+      p.text('SUIT LINK', 20, 17, 0.6, U_INK, U_LIT).round(17, 12.6, 1.9, { color: '#6d7278', high: 0.4, rough: 0.35, metal: 0.8 }).round(17, 12.6, 1.3, { color: '#08090a', high: -1.2, rough: 0.8 });
       p.round(22.6, 12.6, 1.4, { color: '#6d7278', high: 0.4, rough: 0.35, metal: 0.8 }).round(22.6, 12.6, 0.9, { color: '#08090a', high: -1.2, rough: 0.8 });
       p.seam([[0.8, 8.6], [26.2, 8.6]]).vent(2, 1.6, 23, 6, 7, '#3a424a');
     }, U.gun, { dots: 22 })
@@ -729,8 +729,8 @@ export function banshee(k) {
   for (const i of [-1, 0, 1]) for (const [a, b, u] of [[-0.62, -0.1, 0.545], [-0.18, 0.36, 0.55]]) limb(k, [[i * 0.17, u - Math.abs(i) * 0.02, a], [i * 0.18, u + 0.014 - Math.abs(i) * 0.02, lerp([a], [b], 0.4)[0]], [i * 0.165, u - 0.02 - Math.abs(i) * 0.015, b]], [0.02, 0.082, 0.03], (i + (a < -0.5)) % 2 ? s.shell : s.frame, { seg: 13, flat: 0.22, to: [0, -0.5, 0] });
   const hand = e => {
     k.at(e * 0.345, -0.365, -0.37, 0, 0, e * 0.35, () => {
-      limb(k, [[0, -0.02, 0], [0, 0.03, -0.004], [0, 0.085, 0.004], [0, 0.125, 0.022]], [0.02, 0.0235, 0.0215, 0.014], s.leather, { seg: 14, flat: 1.25, close: 'roll' });
-      for (let i = 0; i < 4; i++) k.at(0, 0.012 + i * 0.02, 0, HALF, 0, 0, () => k.at(0, 0, 0, HALF, 0, 0, () => k.torus(0.0245, 0.0026, rim, { seg: 18, tube: 6 })));
+      limb(k, [[0, -0.02, 0], [0, 0.03, -0.004], [0, 0.085, 0.004], [0, 0.125, 0.022]], [0.02, 0.0235, 0.0215, 0.014], s.leather, { seg: 14, close: 'roll' });
+      for (let i = 0; i < 4; i++) k.at(0, 0.012 + i * 0.02, 0, HALF, 0, 0, () => k.at(0, 0, 0, HALF, 0, 0, () => k.torus(0.0245, 0.0034, rim, { seg: 22, tube: 8 })));
       k.at(0, 0.118, 0.034, -0.7, 0, 0, () => k.lamp(0.013, 0.013, 0.004, e > 0 ? s.lit.bad : 0x7affd8, e > 0 ? 'panel' : 'boost', { round: true, level: 1.1, body: rim }));
       // the guard over the knuckles
       limb(k, [[0, -0.03, -0.012], [0, 0.0, -0.055], [0, 0.07, -0.066], [0, 0.13, -0.03]], [0.013, 0.015, 0.014, 0.01], s.shell, { seg: 10, flat: 0.5, to: [0, 0.05, 0], close: 'roll' });
@@ -867,7 +867,7 @@ export function seraph(k) {
   });
   // ---- the altar the screens stand on: one swell of shell on a foot, its top edge gold
   const sill = [[0.62, -0.165, -1.03], [0.76, -0.14, -0.5], [0.82, -0.14, 0.1]];
-  deck(k, s, sill, { line: [[0, -0.072], [0.08, -0.0745], [0.17, -0.079], [0.24, -0.082], [0.3, -0.096]], thick: 0.045, tall: 0.014, m: s.shell, roll: gold, r: 0.0065 });
+  deck(k, s, sill, { line: [[0, -0.072], [0.08, -0.0745], [0.17, -0.079], [0.24, -0.082], [0.3, -0.096]], wide: 0.12, thick: 0.045, tall: 0.014, m: s.shell, roll: gold, r: 0.0065 });
   limb(k, [[-0.64, -0.17, -1.03], [-0.3, -0.182, -1.045], [0.3, -0.182, -1.045], [0.64, -0.17, -1.03]], [0.022, 0.026, 0.026, 0.022], s.frame, { flat: 0.8, seg: 10, to: [0, 0, 0] });
   dashFace(k, s, { w: 0.29, y: -0.085, low: -0.33, row: [[3, 'studs', [['A', 'good', 'power'], ['B', 'cool', 'alt'], ['C', 'on', 'panel']]], [2, 'readout', '', 'cool', 9], [3, 'studs', [['D', 'good', 'comms'], ['E', 'cool', 'panel'], ['F', 'bad', 'fire']]]], rowY: -0.274, rowW: 0.4 });
   limb(k, [[0, -0.4, -0.64], [0, -0.55, -0.68], [0, -0.7, -0.66], [0, -0.86, -0.6]], [0.1, 0.11, 0.13, 0.24], s.frame, { seg: 18, flat: 0.6 });
@@ -975,7 +975,7 @@ export function heavy(k) {
       flank(z, -0.23, 0.215, 0.2, i % 2, 0.84 - i * 0.012);
     }
     strip(k, (e > 0 ? l => l : l => l.reverse())(p([0.808, -0.122, -0.33], [0.785, -0.118, 0.1], [0.762, -0.112, 0.46])), 0.011, hot, { level: 1.4 });
-    strip(k, (e > 0 ? l => l : l => l.reverse())(p([0.81, 0.14, -0.3], [0.795, 0.14, 0.1], [0.78, 0.14, 0.46])), 0.009, hot, { level: 1.1 });
+    strip(k, (e > 0 ? l => l : l => l.reverse())(p([0.806, 0.14, -0.3], [0.79, 0.14, 0.1], [0.772, 0.14, 0.46])), 0.009, hot, { level: 1.1 });
     // ---- the vessels: plasma for the guns, in ribbed jars whose glow says how hot they are
     for (const z of [-0.05, 0.16]) k.at(e * 0.6, -0.235, z, () => {
       k.lathe([[0.075, -0.12], [0.085, -0.1], [0.07, -0.06], [0.076, 0.03], [0.085, 0.06], [0.06, 0.085], [0.03, 0.1], [0, 0.104]], s.frame, { seg: 26, sharp: 0.25 });
@@ -990,7 +990,7 @@ export function heavy(k) {
   for (const [y, z] of [[0.625, -0.32], [0.655, 0.06]]) for (let i = -3; i <= 3; i++) k.at(i * 0.045, y, z, HALF, 0, 0, () => k.lamp(0.03, 0.008, 0.004, hot, 'panel', { level: 1.0, body: s.dark }));
   onePilot(k, s, {
     sill,
-    lip: { line: [[0, -0.083], [0.07, -0.0775], [0.16, -0.0735], [0.24, -0.077], [0.3, -0.096]], thick: 0.055, tall: 0.02, m: s.shell, roll: s.frame, r: 0.009 },
+    lip: { line: [[0, -0.083], [0.07, -0.0775], [0.16, -0.0735], [0.24, -0.077], [0.3, -0.096]], wide: 0.12, thick: 0.055, tall: 0.02, m: s.shell, roll: s.frame, r: 0.009 },
     // like the mouth of the craft: a jaw under, two tusks up beside the screens
     plate: { line: [[-0.16, -0.27], [-0.05, -0.256], [0.05, -0.256], [0.16, -0.27], [0.27, -0.248], [0.34, -0.2], [0.352, -0.13], [0.33, -0.075], [0.29, -0.0945], [0.255, -0.0865], [-0.255, -0.0865], [-0.29, -0.0945], [-0.33, -0.075], [-0.352, -0.13], [-0.34, -0.2], [-0.27, -0.248]], m: s.shell, deep: 0.06 },
     warn: null,
@@ -999,7 +999,7 @@ export function heavy(k) {
     left: null,
     right: null,
     look: { x: -0.305, m: s.frame, trim: rim, arm: [[-0.305, -0.08, -0.53], [-0.31, -0.115, -0.55]], armR: 0.012 },
-    floor: { lean: 0.0, inner: 0.3, top: s.shell, lip: rim },
+    floor: { lean: 0.0, inner: 0.3, top: s.shell, lip: bare(0x9a6a9c, 0.46) },
     rib: null,
     fly: { make: () => {
       limb(k, [[0, -0.07, 0], [0, -0.02, 0.006], [0, 0.03, 0.0], [0, 0.07, -0.02]], [0.017, 0.024, 0.022, 0.03], s.leather, { seg: 14, flat: 1.2, close: 'roll' });

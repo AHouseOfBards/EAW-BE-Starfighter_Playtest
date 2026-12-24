@@ -7,7 +7,7 @@ import * as THREE from '../../vendor/three/build/three.module.js';
 import { LAMP, METAL, PAINT, SHEET, SOFT, TREAD, random, reliefOf } from './sfcockpitlook.js';
 
 // A surface is 0.3 m across (sfcockpitlook.js).
-const ACROSS = 1 / 0.3;
+export const ACROSS = 1 / 0.3;
 // The sheet of a cabin's panels: its size in dots, and dots to a centimetre.
 export const SHEET_W = 2048,
   SHEET_H = 3072, // (at most: it is cut off where its panels end)

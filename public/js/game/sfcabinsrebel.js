@@ -99,6 +99,8 @@ export function xwing(k, own = null) {
   // ---- the dash: a padded brow, three hooded screens, and a face of switches
   const lip = [-0.0715, -0.505];
   k.beam([[-0.5, lip[0] - 0.02, -0.55], [-0.25, lip[0] - 0.008, lip[1] - 0.012], [0.25, lip[0] - 0.008, lip[1] - 0.012], [0.5, lip[0] - 0.02, -0.55]], 0.032, 0.015, X.roll, { to: [0, 2, -0.5], r: 0.005 });
+  // (each end of it goes into a block on the wall)
+  k.both(e => k.at(e * 0.452, lip[0] - 0.0175, -0.542, 0, e * -0.15, 0, () => k.box(0.034, 0.03, 0.05, X.shell, 0.005)));
   wall(k, [[-0.43, lip[0] - 0.006, -0.53], [0.43, lip[0] - 0.006, -0.53], [0.35, -0.162, -1.1], [-0.35, -0.162, -1.1]], X.roll, [0, 1, 0]);
   // the face behind the screens
   wall(k, [[-0.27, -0.09, -0.565], [0.27, -0.09, -0.565], [0.27, -0.32, -0.545], [-0.27, -0.32, -0.545]], X.dark);
@@ -277,8 +279,8 @@ export function xwing(k, own = null) {
         k.at(0, 0.008, 0.0105, () => k.sign('S-F', 0.03, 0.014, 0xd8d2c0, 'panel', { size: 0.8, level: 0.3 }));
       }
     });
-    k.at(0.337 + 0.03, -0.311, -0.45, -HALF, 0, 0, () => k.sign('OPEN', 0.026, 0.012, 0x66e07c, 'open', { size: 0.62 }));
-    k.at(0.337 + 0.03, -0.311, -0.375, -HALF, 0, 0, () => k.sign('SHUT', 0.026, 0.012, 0xffb040, 'shut', { size: 0.62 }));
+    k.at(0.384, -0.311, -0.45, -HALF, 0, 0, () => k.sign('OPEN', 0.023, 0.012, 0x66e07c, 'open', { size: 0.62 }));
+    k.at(0.384, -0.311, -0.375, -HALF, 0, 0, () => k.sign('SHUT', 0.023, 0.012, 0xffb040, 'shut', { size: 0.62 }));
   }
   // the mask's hose, plugged in to the console, hung ready on the wall
   k.tube([[0.428, -0.305, -0.258], [0.43, -0.25, -0.25], [0.455, -0.2, -0.16], [0.462, -0.18, 0.0], [0.45, -0.22, 0.16], [0.4, -0.26, 0.27]], 0.0135, X.rubber, { ribs: 115 });
