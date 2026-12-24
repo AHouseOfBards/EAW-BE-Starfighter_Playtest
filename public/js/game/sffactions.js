@@ -1717,7 +1717,7 @@ export const SF_FACTIONS = {
           Davaab_Squadron_Mandalorians: { arch: 'interceptor', tweak: { sfShieldRegen: 0.8 } },
           M12L_Kimogila_Squadron_Mandalorians: { arch: 'bomber' },
           Besuliik_Squadron_Mandalorians: { arch: 'interceptor', tweak: { sfHull: 62, sfShield: 30, laserDmg: 4.2 } },
-          Pursuer_Enforcement_Ship_Squadron_Mandalorians: { arch: 'heavyBomber' },
+          Pursuer_Enforcement_Ship_Squadron_Mandalorians: { arch: 'heavyBomber', foils: false },
           AOL_Slave_I: { arch: 'heroGunship' },
           AOL_Mirta_Gev_Squadron: { arch: 'heroAce', as: 'interceptor' }
         },

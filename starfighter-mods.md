@@ -388,6 +388,7 @@ An entry in `crafts` can also have:
 | `missiles: n` | `n` concussion missiles for a craft its archetype gives none |
 | `profile` | Another profile to fly on, by its key in `STARFIGHTER_PROFILES` |
 | `as` | For `heroAce`: the class it flies as (`multirole`, `interceptor`, `heavy` or `bomber`, `HERO_ACE_CLASS`) |
+| `foils: false` | The mod gives the craft the S-foil ability (`SPOILER_LOCK`), but its model has no `_deploy_` animation: no S-foils in its cockpit, and no key for them |
 
 - **Key `crafts` by squadron name**, the same key the roster and AI lists use. For a lone craft, use its own name. The
   archetype goes to every distinct type in the squadron.
