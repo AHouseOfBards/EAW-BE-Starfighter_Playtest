@@ -1,6 +1,6 @@
 // The Empire's cabins (sfcockpitcabins.js has the table).
 
-import { breakers, cards, gauge, HALF, hoop, keys, lerp, lever, pane, pedals, screens, seat, slots, wall } from './sfcabinparts.js';
+import { board, breakers, cards, cheek, gauge, HALF, hoop, keys, lerp, lever, pane, pedals, screens, seat, slots, wall } from './sfcabinparts.js';
 import { bare, paint, plate, soft } from './sfcockpitkit.js';
 
 // ---------------------------------------------------------------- what every TIE has
@@ -34,10 +34,10 @@ function works(c) {
   return Object.assign(T, { plate: T.gun, bolt: T.steel, shaft: T.gun, grip: T.rubber, head: T.dark, trigger: T.red, trim: T.red, tread: T.floor, roll: T.dark, lit: { on: T.lamp, bad: 0xff3a22, good: T.lamp, cool: 0x8fd0ff, ...c?.lit } });
 }
 
-function tieBall(k, T, slits = [1, 2, 4, 5]) {
+const BALL = [[-0.93, 0.725, 0.04], [-0.7, 0.86, 0.02], [-0.28, 0.98, 0], [0.2, 0.98, 0], [0.52, 0.82, 0], [0.7, 0.56, 0]];
+function tieBall(k, T, slits = [1, 2, 4, 5], ring = BALL) {
   // ---- the ball: rings of flat plate, sixteen round it, on ribs. In the roof over the pilot are the hatch's four slits.
-  const N = 16,
-    ring = [[-0.93, 0.725, 0.04], [-0.7, 0.86, 0.02], [-0.28, 0.98, 0], [0.2, 0.98, 0], [0.52, 0.82, 0], [0.7, 0.56, 0]];
+  const N = 16;
   const at = (j, i) => {
     const [z, r, y] = ring[j],
       a = ((i + 0.5) / N) * Math.PI * 2;
@@ -121,9 +121,9 @@ function tiePipes(k, T) {
   });
 }
 
-function tieRoots(k, T, { cells = true } = {}) {
+function tieRoots(k, T, { cells = true, sides = [1, -1] } = {}) {
   // where a wing's pylon meets the ball: a bolted flange, the bus bars that bring its power in, and the drum they feed
-  k.both(e => {
+  sides.forEach(e => {
     k.at(e * 0.95, 0.06, -0.04, 0, 0, e * HALF, () => {
       k.lathe([[0.335, -0.01], [0.335, 0.018], [0.323, 0.03], [0.255, 0.03], [0.243, 0.018], [0.243, -0.01]], T.frame, { seg: 36 });
       k.cyl(0.245, 0.245, 0.012, T.tub, 36);
@@ -236,6 +236,41 @@ function tieAft(k, T, o = {}) {
     hoop(k, 0, 0.05, 0.02, 0.34, 24, 0.05, 0.04, T.frame);
     k.at(0, 0.2, 0.03, HALF, 0, 0, () => k.torus(0.08, 0.009, T.steel, { seg: 24 }));
   });
+}
+
+// A desk under the window: a casting of the outline `casting`, the screens sunk in it, a row of switches, a panel on each side.
+function tieDesk(k, T, { casting, holes = true, row, left, right, cheeks = {}, bays = [[-0.1665, -0.1625, -0.536, 0.04, 0], [0, -0.1625, -0.538, 0, 1], [0.1665, -0.1625, -0.536, -0.04, 2]], lip = -0.0755, cloth = T.dark, rowY = -0.256 }) {
+  const hole = (x0, x1) => [[x0, -0.2225], [x1, -0.2225], [x1, -0.0965], [x0, -0.0965]];
+  k.at(0, 0, -0.52, () => {
+    k.prism(casting, 0.05, T.shell, 0.0035, { holes: holes ? [hole(-0.2415, -0.0915), hole(-0.0815, 0.0815), hole(0.0915, 0.2415)] : [] });
+    casting.forEach(([x, y], i) => {
+      const [a, b] = casting[(i + 1) % casting.length];
+      if (Math.hypot(a - x, b - y) > 0.06) k.at((x + a) / 2 * 0.965, (y + b) / 2 + (y + b > -0.3 ? -0.009 : 0.011), 0.0005, () => k.bolt(0.0042, T.steel));
+    });
+  });
+  screens(k, { ...T, shell: T.dark }, bays, { t: 0.004, deep: 0.012, bolts: false });
+  wall(k, [[-0.255, lip, -0.523], [0.255, lip, -0.523], [0.52, -0.15, -0.93], [-0.52, -0.15, -0.93]], cloth, [0, 1, 0]);
+  k.both(e => wall(k, [[e * 0.255, lip, -0.523], [e * 0.34, -0.12, -0.523], [e * 0.6, -0.3, -0.9], [e * 0.52, -0.15, -0.93]], cloth, [e * 3, 1, 0]));
+  k.at(0, rowY, -0.5185, () => board(k, T, 0.44, 0.042, [[1, row]], { pad: 0.2, dots: 30 }));
+  const c = { x: 0.352, y: -0.182, z: -0.47, w: 0.15, h: 0.16, ...cheeks };
+  cheek(k, T, -c.x, c.y, c.z, c.w, c.h, left, c);
+  cheek(k, T, c.x, c.y, c.z, c.w, c.h, right, c);
+}
+// A wing's plate, black cells in a frame: its corners from the tip round it.
+function tieBlade(k, T, q) {
+  const m = q.reduce((a, p) => a.map((v, i) => v + p[i] / 4), [0, 0, 0]),
+    inn = q.map(p => lerp(m, p, 0.93));
+  for (const side of [1, -1]) {
+    const to = m.map((v, i) => v + (i === 0 ? side * 30 : 0));
+    wall(k, inn, T.cell, to, { cell: 0.5 });
+    // (rows of cells, a hair proud, so they catch the light by turns)
+    for (let i = 0; i < 9; i++) wall(k, [lerp(inn[0], inn[1], (i + 0.12) / 9), lerp(inn[0], inn[1], (i + 0.88) / 9), lerp(inn[3], inn[2], (i + 0.88) / 9), lerp(inn[3], inn[2], (i + 0.12) / 9)].map(p => [p[0] + side * 0.015, p[1], p[2]]), T.cell, to, { cell: 0.6 });
+  }
+  for (let i = 0; i < q.length; i++) k.beam([q[i], q[(i + 1) % q.length]], 0.09, 0.11, T.hull, { to: m, r: 0.02 });
+}
+// The plate of the ball's side just over a wing's root, `a` up and `r` out from its middle: `fn(wide)` with its face to the pilot.
+function tieSide(k, e, a, r, fn) {
+  k.at(e * Math.cos(a) * r, Math.sin(a) * r, -0.04, 0, 0, e * a, () => k.at(0, 0, 0, 0, -e * HALF, 0, () => fn(0.42)));
 }
 
 // ---------------------------------------------------------------- the TIE Fighter
