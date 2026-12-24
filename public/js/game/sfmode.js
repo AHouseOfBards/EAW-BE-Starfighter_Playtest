@@ -1355,7 +1355,7 @@ export class StarfighterMode {
     }
     if (mySt && !convoy && arrived(mySt.target)) {
       if (!systems.length) objectives.push({ x: mySt.target.x, y: mySt.target.y, z: mySt.target.z || 0, label: 'PROTECT', color: '#7dff9c' });
-      for (const f of mySt.frigates) if (arrived(f) && f.sfCruiser) objectives.push({ x: f.x, y: f.y, z: f.z || 0, label: 'PROTECT', color: '#7dff9c' });
+      for (const f of mySt.frigates) if (arrived(f) && f.sfCruiser) objectives.push({ x: f.x, y: f.y, z: f.z || 0, label: 'PROTECT', color: '#7dff9c', edge: true });
     }
     // Flight Academy: what the lessons are flown at, marked so it can be found from anywhere (sfacademy.js).
     if (this.kind === 'flight_academy') objectives.push(...this.academyMarks());

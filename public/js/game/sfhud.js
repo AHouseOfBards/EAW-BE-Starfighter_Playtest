@@ -321,7 +321,10 @@ function drawCardFrame(ctx, s) {
   ctx.stroke();
 
   ctx.font = `bold 10px ${FONT_MONO}`;
-  if (!s.jammed) {
+  if (s.bare) {
+    ctx.fillStyle = '#8f8a78';
+    ctx.fillText('NO SHIELDS', 14, 46);
+  } else if (!s.jammed) {
     ctx.fillStyle = '#7adfff';
     ctx.fillText('SHD', 14, 46);
   }
@@ -1735,7 +1738,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       const rad = 58 * uiScale;
       const rcx = width - padEdge - cardW * uiScale - rad - 16 * uiScale;
       const rcy = height - padEdge - rad - 6 * uiScale;
-      const shJammed = shieldsJammed(fighter);
+      const bare = !(fighter.maxShield > 0),
+        shJammed = !bare && shieldsJammed(fighter);
       if (this.nameType !== fighter.type) {
         this.nameType = fighter.type;
         this.nameText = displayName(fighter.type, 'STARFIGHTER');
@@ -1749,6 +1753,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       look.hint = flightInput.padConnected ? '[VIEW] Controls' : `[${keysText('FLIGHT_CONTROLS')}] Controls`;
       look.exit = state.sfMode ? '' : flightInput.padConnected ? 'CONTROLLER' : '[V] EXIT';
       look.jammed = shJammed;
+      look.bare = bare;
       // Fully shown, the frames of the card and the radar come from a layer drawn again only when their words or size
       // change. While the card fades for the cockpit they are drawn in place, under its alpha.
       const layered = thirdPersonAlpha === 1;
@@ -1757,7 +1762,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           L = (this.cardLayer ||= new HudLayer()),
           [lx, ly, lw, lh] = pixelRect(radar ? rcx - rad - 3 * uiScale - m : cardX - m, Math.min(cardY, rcy - rad - 3 * uiScale) - m, width - padEdge + m, height - padEdge + m, dpr, pw, ph),
           lc = L.begin(
-            `${look.cam}|${look.foils}|${look.name}|${look.wing}|${look.hint}|${look.exit}|${look.jammed}|${radar}|${cardX}|${cardY}|${uiScale}|${this.fontGen}`,
+            `${look.cam}|${look.foils}|${look.name}|${look.wing}|${look.hint}|${look.exit}|${look.jammed}|${look.bare}|${radar}|${cardX}|${cardY}|${uiScale}|${this.fontGen}`,
             lx,
             ly,
             lw,
@@ -1797,7 +1802,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.fillStyle = '#ffb347';
         ctx.textAlign = 'right';
         ctx.fillText('ION', cardW - 14, 46);
-      } else {
+      } else if (!bare) {
         drawSegmentedBar(ctx, 44, 37, 206, 9, shFrac, '#4bc3f7', 14);
         ctx.fillStyle = '#cdeeff';
         ctx.textAlign = 'right';

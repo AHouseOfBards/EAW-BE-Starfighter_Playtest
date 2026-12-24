@@ -559,10 +559,11 @@ export class CockpitView {
 
       const tSh = target.maxShield > 0 ? Math.max(0, Math.min(1, (target.shield || 0) / target.maxShield)) : 0;
       const tHp = target.maxHealth > 0 ? Math.max(0, Math.min(1, (target.health || 0) / target.maxHealth)) : 1;
-      g.fillStyle = '#7adfff';
+      const tBare = !(target.maxShield > 0);
+      g.fillStyle = tBare ? '#8f8a78' : '#7adfff';
       g.font = `bold 11.5px ${MFD_FONT}`;
-      g.fillText('SHD', 268, 102);
-      drawSegs(304, 91, 194, 13, tSh, '#3cb8ff', 10);
+      g.fillText(tBare ? 'NO SHIELDS' : 'SHD', 268, 102);
+      if (!tBare) drawSegs(304, 91, 194, 13, tSh, '#3cb8ff', 10);
       g.fillStyle = '#ff9886';
       g.fillText('HUL', 268, 123);
       drawSegs(304, 112, 194, 13, tHp, '#ff5a47', 10);
@@ -630,12 +631,16 @@ export class CockpitView {
     drawFit(g, statusLine, 276, 199, 214, 12, MFD_FONT);
 
     // --- RIGHT MFD: Ship Systems ---
-    const shJammed = shieldsJammed(fighter);
+    const bare = !!fighter && !(fighter.maxShield > 0),
+      shJammed = !bare && shieldsJammed(fighter);
     const shF = fighter && fighter.maxShield > 0 ? (shJammed ? 0 : Math.max(0, Math.min(1, (fighter.shield || 0) / fighter.maxShield))) : 0;
     const hpF = fighter && fighter.maxHealth > 0 ? Math.max(0, Math.min(1, (fighter.health || 0) / fighter.maxHealth)) : 1;
     const abF = Math.max(0, Math.min(1, state?.afterburner ?? 1));
     g.font = `bold 11.5px ${MFD_FONT}`;
-    if (shJammed) {
+    if (bare) {
+      g.fillStyle = '#8f8a78';
+      g.fillText('NO SHIELDS', 536, 54);
+    } else if (shJammed) {
       g.fillStyle = '#ffb347';
       g.fillText('SHD', 536, 54);
       // (the words stand in for the bar: over it they could not be read)
