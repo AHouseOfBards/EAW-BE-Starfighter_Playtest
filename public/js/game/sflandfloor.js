@@ -70,9 +70,13 @@ function spread(F, w, h, r) {
 
 // How much darker each dot is for what stands by it: strongest right at the foot and in corners, less far out under what
 // hangs over.
-function shadeOf(f) {
-  const near = spread(f.low, f.w, f.h, 3.2 * f.per),
-    wide = spread(f.low, f.w, f.h, 13 * f.per),
+// (`vehicle`: one that hovers lets light in under it, so only what of it touches the ground counts as its foot)
+function shadeOf(f, vehicle = false) {
+  const many = F => F.reduce((n, v) => n + v, 0),
+    touch = vehicle && f.touching(2),
+    low = touch && many(touch) < 0.5 * many(f.low) ? touch : f.low;
+  const near = spread(low, f.w, f.h, 3.2 * f.per),
+    wide = spread(low, f.w, f.h, 13 * f.per),
     over = spread(f.all, f.w, f.h, 5 * f.per),
     out = new Float32Array(near.length);
   for (let i = 0; i < out.length; i++) out[i] = 1 - (1 - 0.62 * Math.min(1, near[i] * 1.25)) * (1 - 0.42 * wide[i]) * (1 - 0.34 * over[i]);
@@ -97,7 +101,11 @@ function slabMesh(s, rnd, uv, plates = false, rim = null) {
   };
   const side = (a, b) => {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
-      n = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l, 0],
+      own = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l, 0],
+      // (a chip is too small for faces of its own: lit as the edge it is in, or one of them is a dark block there; and all
+      // of it is worn round, so it has light from above on the side away from the sun as well)
+      flat = Math.max(Math.abs(own[0]), Math.abs(own[1])) < 0.86 ? own : own.map(Math.round),
+      n = plates ? own : [flat[0] * 0.8, flat[1] * 0.8, 0.6],
       at = p => (Math.abs(n[0]) > 0.7 ? p[1] - s.oy : p[0] - s.ox),
       q = [add(a[0], a[1], THICK, n, [at(a), 0]), add(b[0], b[1], THICK, n, [at(b), 0]), add(b[0], b[1], THICK - DEEP, n, [at(b), DEEP]), add(a[0], a[1], THICK - DEEP, n, [at(a), DEEP])];
     idx.push(q[0], q[3], q[2], q[0], q[2], q[1]);
@@ -329,7 +337,7 @@ function plateAt(x, y, seed, out) {
 
 // A floor for footprint `f` in the colours `stone` and `soil`. `look`: a side's own (sflandbase.js OWN's `floor`), smooth
 // plates of its colour and not poured concrete; the lines of its edge then go into `rim`.
-function floorOf({ f, S: s }, stone, soil, seed, look = null, rim = null, drift = null) {
+function floorOf({ f, S: s }, stone, soil, seed, look = null, rim = null, drift = null, vehicle = false) {
   const rnd = randoms(seed),
     wide = s.nx * SLAB,
     long = s.ny * SLAB,
@@ -337,9 +345,9 @@ function floorOf({ f, S: s }, stone, soil, seed, look = null, rim = null, drift 
     W = Math.ceil(wide * per),
     H = Math.ceil(long * per),
     tall = H + LIP,
-    geo = slabMesh(s, rnd, (x, y, d) => (x === null ? [((y * per) / W) % 1, (H + PAD + ((LIP - PAD - 1) * d) / DEEP) / tall] : [((x - s.ox) * per) / W, ((y - s.oy) * per) / tall]), !!look, rim),
+    geo = slabMesh(s, rnd, (x, y, d) => (x === null ? [(y * per) / W, (H + PAD + ((LIP - PAD - 1) * d) / DEEP) / tall] : [((x - s.ox) * per) / W, ((y - s.oy) * per) / tall]), !!look, rim),
     marks = look ? null : marksOf(f, W, H, per, s.ox, s.oy, rnd),
-    shade = shadeOf(f),
+    shade = shadeOf(f, vehicle),
     data = new Uint8Array(W * tall * 4),
     high = new Float32Array(W * H),
     // (how far a dot is from the floor's own edge, near enough: by which of the slabs about its own there are)
@@ -457,6 +465,12 @@ function floorOf({ f, S: s }, stone, soil, seed, look = null, rim = null, drift 
       for (let c = 0; c < 3; c++) data[q + c] = clamp((look ? look.color[c] * (d < 0.35 ? 1.3 : 0.72) * (1 - 0.4 * e) + soil[c] * 0.24 * e : stone[c] * k * (1 - e) + soil[c] * 0.6 * e) * 255, 0, 255);
       data[q + 3] = 255;
     }
+  // (a side longer than the picture is wide goes on in it from its end back)
+  const picture = data => {
+    const t = pictureFrom(data, W, tall);
+    t.wrapS = THREE.MirroredRepeatWrapping;
+    return t;
+  };
   const bump = new Uint8Array(W * tall * 4);
   for (let y = 0; y < tall; y++)
     for (let x = 0; x < W; x++) {
@@ -471,7 +485,7 @@ function floorOf({ f, S: s }, stone, soil, seed, look = null, rim = null, drift 
       bump[q + 2] = 128 + 127 / l;
       bump[q + 3] = look ? 120 : 38; // (its gloss)
     }
-  return new THREE.Mesh(geo, lit(pictureFrom(data, W, tall), pictureFrom(bump, W, tall)));
+  return new THREE.Mesh(geo, lit(picture(data), picture(bump)));
 }
 
 // The dark on the ground about something, `dark` of 0 to 1 over a field: a picture that takes light off what is under it.
@@ -898,7 +912,7 @@ export async function layFloors(land, ground = null) {
         rim = [],
         bank = ground && open > 0,
         bareBy = (u, v) => bareAt(m[12] + c * u - s * v, m[13] + s * u + c * v),
-        mesh = floorOf(o.slab, stone, bank && !made ? soils.map((v, k) => (v + earth[k]) / 2) : earth, seed, o.look, rim, bank ? (u, v) => reachAt(m[12] + c * u - s * v, m[13] + s * u + c * v, bareBy(u, v), !!o.look) : null);
+        mesh = floorOf(o.slab, stone, bank && !made ? soils.map((v, k) => (v + earth[k]) / 2) : earth, seed, o.look, rim, bank ? (u, v) => reachAt(m[12] + c * u - s * v, m[13] + s * u + c * v, bareBy(u, v), !!o.look) : null, o.kind === 'worn');
       mesh.matrixAutoUpdate = false;
       mesh.matrix.set(c, -s, 0, m[12], s, c, 0, m[13], 0, 0, 1, z, 0, 0, 0, 1);
       mesh.userData.floor = true;
