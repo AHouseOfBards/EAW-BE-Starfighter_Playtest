@@ -88,6 +88,10 @@ for (const file of MAPS)
       assert.ok(Math.hypot(b.x - D.x, b.y - D.y) > D.r + 60, `${where}: no other building stands in the shield`);
       if (land.water !== null) assert.ok(land.heightAt(b.x, b.y) > land.water + 2, `${where}: nor in water`);
     }
+    // sandbags and crates stand round what is built, not in it
+    const stores = new Set(land.stores.map(o => o.x + ' ' + o.y));
+    assert.ok(stores.size > 8, `${where}: stores about the base`);
+    for (const o of land.stores) for (const f of land.footings) assert.ok(Math.abs((o.x - f.x) * f.c + (o.y - f.y) * f.s) > f.hu || Math.abs((o.y - f.y) * f.c - (o.x - f.x) * f.s) > f.hv, `${where}: ${o.type.name} stands in what is built`);
     const parts = new Set(land.base.map(b => b.x + ' ' + b.y));
     for (const t of land.things.list) {
       if (!t.shape || !footOf(t.shape).at.length) continue;
@@ -96,7 +100,7 @@ for (const file of MAPS)
       const own = parts.has(t.x + ' ' + t.y) ? footOf(t.shape).at.reduce((m, z, i) => (i % 3 === 2 ? Math.max(m, z * t.scale) : m), 0) : 0;
       assert.ok(gap < (own ? own + 1 : 1), `${where}: ${t.type.name} hangs ${gap.toFixed(1)} over the ground at ${t.x | 0}, ${t.y | 0}`);
       // (nothing grows into a building)
-      if (!parts.has(t.x + ' ' + t.y)) for (const s of land.standing) assert.ok(Math.hypot(t.x - s.x, t.y - s.y) > RAID.stages[s.stage].level, `${where}: ${t.type.name} stands in ${s.type.name}`);
+      if (!parts.has(t.x + ' ' + t.y) && !stores.has(t.x + ' ' + t.y)) for (const s of land.standing) assert.ok(Math.hypot(t.x - s.x, t.y - s.y) > RAID.stages[s.stage].level, `${where}: ${t.type.name} stands in ${s.type.name}`);
     }
     for (const s of land.standing) {
       const k = s.type.num('Scale_Factor', 1),

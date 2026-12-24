@@ -17,8 +17,8 @@ const SOWN = {
       SF_Wreck_Cobra: ['Prop_Crate01', 'UNSC_COBRA']
     },
     rows: [
-      [['Prop_Tatooine_RockForm00_big', 'Prop_Tatooine_RockForm01_big', 'Prop_Tatooine_RockForm02_big'], 26, /sand|rock/i, 1, 0, 0.5, 0, 260],
-      [['Prop_Tatooine_RockForm00', 'Prop_Tatooine_RockForm01', 'Prop_Tatooine_RockForm02'], 60, /sand|rock/i, 3, 130, 0.6, 0, 110],
+      [['Prop_Tatooine_RockForm00_big', 'Prop_Tatooine_RockForm01_big', 'Prop_Tatooine_RockForm02_big'], 26, /sand|rock/i, 1, 0, 0.5, 0, 320],
+      [['Prop_Tatooine_RockForm00', 'Prop_Tatooine_RockForm01', 'Prop_Tatooine_RockForm02'], 60, /sand|rock/i, 3, 130, 0.6, 0, 200],
       [['Prop_Rockform_00', 'Prop_Rockform_01'], 50, /sand|rock/i, 2, 90, 0.6],
       [['Prop_Tatooine_Tree00', 'Prop_Tatooine_Tree00_Cluster'], 60, /sand|rock/i, 3, 160, 0.35],
       [['Prop_Tatooine_Bush00', 'Prop_Tatooine_Bush01', 'Prop_Tatooine_Bush02'], 150, /sand|rock/i, 4, 110, 0.5],

@@ -175,11 +175,16 @@ for (const file of MAPS.filter(m => !cityOf(m)))
   for (const attackerTeam of [0, 1]) {
     const { land } = await lay('_LAND_PLANET_MUUNILINST_01.TED', 7, attackerTeam);
     seated(land, 'the city');
+    // (its streets run under everything and it dresses its squares itself, sflandstreets.js: no floor of slabs, and no
+    // sandbags or crates, as a base on open land has)
+    assert.ok(!land.footings?.length && !land.stores?.length, 'a base in a city has nothing of a base on open land');
     for (const b of land.base) {
       const t = land.things.list.find(q => q.x === b.x && q.y === b.y);
       assert.ok(fitOf(land, t.shape, t.m).gap < 2.5, `the city: ${b.type.name} hangs over the ground`);
     }
   }
+  // (and the dark at the feet of its buildings is laid once, by sflandstreets.js: the view gives the other nothing to shade)
+  assert.match(fs.readFileSync(new URL('../public/js/game/sflandview.js', import.meta.url), 'utf8'), /shadeThings\(land, land\.city \? \[\] : land\.things\.list/, 'a city has its foot shade once');
   assert.deepEqual(land.things.skyline.map(t => [t.file, ...t.m]), same.things.skyline.map(t => [t.file, ...t.m]), 'and so is its skyline');
   assert.ok(built.length > 8000 && land.things.skyline.length > 5000);
   // (its corners as it stands)

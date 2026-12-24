@@ -86,15 +86,18 @@ export function fitOf(land, shape, m) {
   return { gap, sunk };
 }
 
-// Lays a floor (sfland.js) of `kind` under `shape` placed by `m`, out to `out` past its foot.
+// Lays a floor (sfland.js) of `kind` under `shape` placed by `m`, out to `out` past its foot: its foot's middle, the way it
+// lies (`c`, `s`) and half its length and width, or null.
 export function floorUnder(land, shape, m, kind, out) {
   const { box } = footOf(shape);
-  if (!box) return;
+  if (!box) return null;
   const [[x0, x1], [y0, y1]] = box,
     k = Math.hypot(m[0], m[1]),
     x = (x0 + x1) / 2,
     y = (y0 + y1) / 2;
-  land.floor(m[0] * x + m[4] * y + m[12], m[1] * x + m[5] * y + m[13], Math.atan2(m[1], m[0]), ((x1 - x0) / 2) * k, ((y1 - y0) / 2) * Math.hypot(m[4], m[5]), kind, out);
+  const at = [m[0] * x + m[4] * y + m[12], m[1] * x + m[5] * y + m[13], Math.atan2(m[1], m[0]), ((x1 - x0) / 2) * k, ((y1 - y0) / 2) * Math.hypot(m[4], m[5])];
+  land.floor(...at, kind, out);
+  return { x: at[0], y: at[1], c: m[0] / k, s: m[1] / k, hu: at[3], hv: at[4] };
 }
 
 // The way the ground lies under `shape` placed by `m`: how much it rises along x and along y.
