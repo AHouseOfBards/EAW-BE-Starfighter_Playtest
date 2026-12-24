@@ -82,6 +82,26 @@ for (const file of maps)
           if (S.is(i, j)) assert.equal(rest(f.m[12] + c * u - s * v, f.m[13] + s * u + c * v), 0, `${name}: two floors lie over each other`);
         }
     }
+    // all that Halo's bases have stands on a floor, wherever it is, with every foot on it
+    for (const f of land.footings) {
+      if (id === '1886416517') assert.ok(f.slab, `${name}: all of the base has a floor`);
+      // (one let into the ground stands on none of it)
+      if (!f.slab || f.sunk) continue;
+      const { at } = footOf(f.shape),
+        low = Math.min(...at.filter((_, i) => i % 3 === 2)),
+        k = Math.hypot(f.m[0], f.m[1]);
+      for (let i = 0; i < at.length; i += 3) {
+        if ((at[i + 2] - low) * k > 1.5) continue;
+        const x = f.m[0] * at[i] + f.m[4] * at[i + 1] + f.m[12],
+          y = f.m[1] * at[i] + f.m[5] * at[i + 1] + f.m[13];
+        assert.ok(land.deckAt(x, y) > 0, `${name}: a foot is off its floor`);
+      }
+    }
+    // no crate, sandbag or parked craft stands half on a floor
+    for (const o of land.stores) {
+      const on = land.deckAt(o.x, o.y);
+      for (let a = 0; a < 6.28; a += 0.3) assert.equal(land.deckAt(o.x + Math.cos(a) * (o.r - 1), o.y + Math.sin(a) * (o.r - 1)), on, `${name}: ${o.type.name} is half off a floor at ${o.x | 0}, ${o.y | 0}`);
+    }
     // nothing of the map's stands in the base's buildings, or against them
     const own = new Set([...land.base, ...land.stores, ...land.standing].map(b => b.x + ' ' + b.y));
     for (const t of land.things.list) if (t.shape && !own.has(t.x + ' ' + t.y)) assert.ok(!crowdedBy(land, t.shape, t.m, 10), `${name}: ${t.type.name} stands against a building at ${t.x | 0}, ${t.y | 0}`);
