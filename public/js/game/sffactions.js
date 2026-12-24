@@ -2059,9 +2059,9 @@ export const SF_SOURCES = {
     // effectScale: its craft blow up in fireballs 250 to 290 units wide, four times the base game's, which fill the picture
     // of a pilot near one
     effectScale: [
-      [/EXPLOSION_SMALL00/i, 0.27],
-      [/EXPLOSION_EMPIRE_SMALL00/i, 0.42],
-      [/EXPLOSION_(EMPIRE_)?MED00/i, 0.36]
+      [/EXPLOSION_SMALL00/i, 0.17],
+      [/EXPLOSION_EMPIRE_SMALL00/i, 0.28],
+      [/EXPLOSION_(EMPIRE_)?MED00/i, 0.24]
     ],
     // gunSounds: the Umbaran's guns and the Arquitens' missiles name no sound the mod has
     gunSounds: [

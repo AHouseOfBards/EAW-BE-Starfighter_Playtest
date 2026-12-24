@@ -585,7 +585,7 @@ materials](#new-materials-workers-and-files).
 
 A craft lit to plain white, or hidden by its own running lights, needs `craftLooks` (by model file: `tone`, `fill`, `glow`,
 `engine`) or `effectScale` (by effect name, a share of its size). It also takes a craft's `Death_Explosions`
-effect: a pilot flies beside it, so it should be about 80 units across, not 300.
+effect: a pilot flies beside it, so it should be about 50 units across, not 300.
 
 ## 6. Balance the craft
 
