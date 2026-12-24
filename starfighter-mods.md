@@ -1116,7 +1116,9 @@ mod's bases and maps have to be flown.
 - **Living ships.** The mod may mark every part of a ship as impossible to destroy, as AoL does for the Yuuzhan Vong.
   Name the side in `living`: up to four of its weapon and coralskipper organs then become its key systems.
   Its ships also get 1.6 times the hull (`LIVING_HULL` in `sfstats.js`), because other ships' shields hold and recover
-  that much. Check in the game that its Flash Action ships last as long as the other side's.
+  that much. A strike's hit does no more to one than to a middling hardpoint (`LIVING_HIT` in `sfshipguns.js`): other
+  ships lose a hardpoint to each torpedo, and a living ship has none to lose. Check that its Flash Action ships take as
+  many torpedoes as the other side's.
 - **A system with no mesh of its own** still takes hits that land within 150 units of it (`DS_NEAR_SYSTEM`).
 
 ### Balance
