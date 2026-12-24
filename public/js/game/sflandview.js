@@ -461,6 +461,11 @@ export async function layLandView(renderer, world) {
       fight.draw(fx, dt, eye);
     };
   }
+  const drawn = kick.draw;
+  kick.draw = function (w, fx, dt, eye) {
+    drawn.call(this, w, fx, dt, eye);
+    dress.burning(fx, eye);
+  };
   const black = document.createElement('div');
   black.style.cssText = 'position:fixed;inset:0;background:#000;pointer-events:none;z-index:49;opacity:0;display:none';
   document.body.append(black);

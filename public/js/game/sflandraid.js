@@ -11,12 +11,12 @@ import { getModelData } from '../model.js';
 import { preloadModels } from '../model.js';
 import { loadMap, skirmishMaps, startEnvironment } from '../ted.js';
 import { sfOwn } from './sffactions.js';
-import { baseOf, gunShot, stillType } from './sflandbase.js';
+import { baseOf, gunShot, ownBase, stillType } from './sflandbase.js';
 import { gunStep } from './sflandguns.js';
 import { landSolidOf } from './collmesh.js';
 import { landMapFor, landModelOf, layLand } from './sfland.js';
 import { isThing, standThings } from './sflandthings.js';
-import { footOf, wholeOf } from './sflandseat.js';
+import { floorUnder, footOf, wholeOf } from './sflandseat.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const live = u => !!u && !u.dead;
@@ -139,7 +139,8 @@ function buildingType(name, stage, faction, map) {
           Projectile_Fire_Pulse_Delay_Seconds: 0.1,
           Projectile_Fire_Recharge_Seconds: 1.4,
           Targeting_Max_Attack_Distance: RAID.reach,
-          Fire_Inaccuracy_Distance: 'Fighter, 14.0;Bomber, 14.0;Transport, 14.0'
+          Fire_Inaccuracy_Distance: 'Fighter, 14.0;Bomber, 14.0;Transport, 14.0',
+          ...ownBase(faction)?.gun
         }
       : {
           SpaceBehavior: 'SPACE_OBSTACLE, DUMMY_ORBITAL_STRUCTURE, SELECTABLE, REVEAL, HIDE_WHEN_FOGGED, UNIT_AI, POWERED, SHIELDED, DAMAGE_TRACKING',
@@ -230,7 +231,7 @@ export function planBase(land, faction, side, seed) {
     way = rnd() < 0.5 ? -1 : 1;
   for (const stage of [3, 2, 1]) {
     const S = RAID.stages[stage];
-    if (types[stage]) sizeUp(types[stage], db.type(baseOf(faction)[stage - 1]), S.wide);
+    if (types[stage]) sizeUp(types[stage], db.type(baseOf(faction)[stage - 1]), ownBase(faction)?.wide?.[stage] ?? S.wide);
     // (level for the whole of it, and for the shield's edge)
     const r = Math.max(S.level, spread(types[stage], land) + 60, stage === 3 ? domeOf(types[3], { x: 0, y: 0 }, 0).r + 40 : 0);
     for (const [u, v] of S.at) {
@@ -270,10 +271,20 @@ export function planBase(land, faction, side, seed) {
     return { type, x, y, z: land.heightAt(x, y), heading: face };
   });
   land.plan = { base: at, face, sites };
+  // (none stands on bare grass or a clean slope: a floor under each building, worn ground under a gun)
+  const under = (type, x, y, kind, out) => {
+    const shape = type && landSolidOf(getModelData(type.str('Space_Model_Name') || landModelOf(type, land.source))),
+      k = type?.num('Scale_Factor', 1),
+      c = Math.cos(face) * k,
+      s = Math.sin(face) * k;
+    if (shape) floorUnder(land, shape, [-s, c, 0, 0, -c, -s, 0, 0, 0, 0, k, 0, x, y, 0, 1], kind, out);
+  };
+  for (const stage of [1, 2, 3]) for (const p of sites[stage]) under(types[stage], p.x, p.y, stage === 1 ? 'worn' : 'floor', stage === 1 ? 50 : 75);
+  for (const b of land.base) under(b.type, b.x, b.y, /vehicle/i.test(b.type.tag) ? 'worn' : 'floor', 60);
   // (each building to destroy, on every page: its place, its state (`alt`, one of its models: 0 new, 3 a wreck) and
   // whether it is gone: tendBase)
   land.standing = [1, 2, 3].flatMap(stage =>
-    types[stage] ? sites[stage].map(p => ({ stage, faction, type: types[stage], land: db.type(baseOf(faction)[stage - 1]), x: p.x, y: p.y, z: land.heightAt(p.x, p.y), heading: face, unit: null, alt: 0, gone: false, missed: 0 })) : []
+    types[stage] ? sites[stage].map(p => ({ stage, faction, type: types[stage], land: db.type(baseOf(faction)[stage - 1]), x: p.x, y: p.y, z: land.heightAt(p.x, p.y) - sunk(faction, stage), heading: face, unit: null, alt: 0, gone: false, missed: 0 })) : []
   );
 }
 
@@ -305,6 +316,14 @@ export function tendBase(world) {
     if (u && !s.gone && (u._shape === undefined || s.alt !== shows)) u._shape = landSolidOf(model, shows);
     s.alt = shows;
     // (a gun has no wreck of its own to leave)
+    // (nor have some mods' buildings: those lie broken where they stood, sunk a little and aslant: `wreck`, as it is drawn too)
+    if (s.gone && !made && s.stage > 1 && ownBase(s.faction)?.falls && land.things) {
+      const shape = landSolidOf(model),
+        k = s.type.num('Scale_Factor', 1),
+        way = s.x + s.y > 0 ? 1 : -1;
+      land.things.put({ type: s.land, name: s.land.name, x: s.x, y: s.y, z: s.z - (shape?.box?.[5] || 0) * k * 0.16, rot: [4 * way, 5 * way, (s.heading * 180) / Math.PI + 3], scale: k }, shape);
+      s.wreck = land.things.solid.at(-1).m;
+    }
     if (s.gone && made) land.things?.put({ type: s.land, name: s.land.name, x: s.x, y: s.y, z: s.z, rot: [0, 0, (s.heading * 180) / Math.PI], scale: s.type.num('Scale_Factor', 1) }, landSolidOf(model, shows));
   }
   // the shield falls with the last of its generators, and nothing hurts what it covers before then
@@ -322,6 +341,8 @@ function sizeUp(type, land, wide) {
     // (a slim tower goes by its height)
     is = box ? Math.max(box[3] - box[0], box[4] - box[1], box[5]) * scale : 0;
   type.props.set('scale_factor', [String(is > 0 ? scale * Math.max(1, Math.min(4, wide / is)) : scale)]);
+  // (numbers are read once: in a second raid on this page it would still have its last one's size)
+  type._num = type._raw = undefined;
   // (a command center no larger than the largest shield there may be over it)
   const { most } = RAID.dome,
     r = wide ? 0 : domeOf(type, { x: 0, y: 0 }, 0).r;
@@ -329,6 +350,8 @@ function sizeUp(type, land, wide) {
   // (numbers are read once)
   type._num = type._raw = undefined;
 }
+
+const sunk = (faction, stage) => ownBase(faction)?.sink?.[stage] || 0;
 
 // How far building `type` reaches over the ground from its middle.
 function spread(type, land) {
@@ -399,7 +422,7 @@ export const landRaidMethods = {
       for (const p of sites[stage]) {
         const u = B[stage] && this.world.spawn(B[stage], st.owner, p.x, p.y, face);
         if (!u || u.isSquad) continue;
-        u.z = land.heightAt(p.x, p.y);
+        u.z = land.heightAt(p.x, p.y) - sunk(st.team.factionName, stage);
         u.noGarrison = true;
         u.sfRole = 'ground';
         u.sfGround = stage;

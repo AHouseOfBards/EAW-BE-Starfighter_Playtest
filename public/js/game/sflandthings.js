@@ -5,7 +5,7 @@
 import { meshHitNormal, landSolidOf } from './collmesh.js';
 import { SRC_CELL, landModelOf, noise } from './sfland.js';
 import { sowBeyond } from './sflandbeyond.js';
-import { fitOf, footOf, lean, lieOf } from './sflandseat.js';
+import { fitOf, floorUnder, footOf, lean, lieOf } from './sflandseat.js';
 import { isLine, isTower, isWild, onWalls, towersOf } from './sflandcity.js';
 
 const DEG = Math.PI / 180;
@@ -34,7 +34,10 @@ const CELL = 240;
 function steep(land, x, y) {
   return Math.hypot(land.heightAt(x + 24, y) - land.heightAt(x - 24, y), land.heightAt(x, y + 24) - land.heightAt(x, y - 24)) / 48;
 }
-const cleared = (land, x, y) => land.pads.some(p => (x - p.x) ** 2 + (y - p.y) ** 2 < (p.r + 30) ** 2);
+// (`room`: how far it keeps from the base besides, so that there is a way in to each target)
+const cleared = (land, x, y, room = 0) => land.pads.some(p => (x - p.x) ** 2 + (y - p.y) ** 2 < (p.r + (land.opts.groves ? 120 : 30) + room) ** 2);
+// The steepest ground a whole grove past the map's own stands on.
+const GROVE = 0.24;
 
 // Which of the map's objects stand about as scenery (Thrawn's Revenge has half of its own as W_Props_Defunct).
 export function isThing(T) {
@@ -96,7 +99,7 @@ function placesOf(land, modelOf) {
       const own = p === at[0],
         far = Math.max(Math.abs(p.x) - land.halfX, Math.abs(p.y) - land.halfY) > PAST;
       if (own && far) continue;
-      if (cleared(land, p.x, p.y)) continue;
+      if (cleared(land, p.x, p.y, o.room)) continue;
       let z = land.heightAt(p.x, p.y);
       // (the shores are cut back: what the map has growing at the water's edge grows at the new one)
       if (own && !city && land.water !== null && z < land.water - 3 && PLANT.test(name) && !TREE.test(name))
@@ -126,8 +129,8 @@ function placesOf(land, modelOf) {
       // (nor in the water, but for what the map has growing at its edge)
       if (land.water !== null && z < land.water + (!own ? 4 : TREE.test(name) ? 1 : grows ? -4 : -Infinity)) continue;
       // (nothing lies on a cliff's face)
-      if (fill && !city && steep(land, p.x, p.y) > most) continue;
-      out.push({ type: T, name, x: p.x, y: p.y, z: z + lift, rot: o.rot, scale, long: piece || (city && isLine(T)) ? land.opts.ground : 1, grows, far, lift, own, loose: !city });
+      if (fill && !city && steep(land, p.x, p.y) > (land.opts.groves && !own ? GROVE : most)) continue;
+      out.push({ type: T, name, x: p.x, y: p.y, z: z + lift, rot: o.rot, scale, long: piece || (city && isLine(T)) ? land.opts.ground : 1, grows, far, lift, own, map: own ? o.pos : null, loose: !city });
       if (!fill) continue;
       for (let k = 0; k < MORE; k++) {
         // (the same ones every time, by where the map has it)
@@ -137,7 +140,7 @@ function placesOf(land, modelOf) {
           y = p.y + Math.sin(a) * r,
           g = land.heightAt(x, y);
         if (cleared(land, x, y) || (land.water !== null && g < land.water + 4)) continue;
-        if (Math.abs(g - z) > r * 0.8 || steep(land, x, y) > most) continue;
+        if (Math.abs(g - z) > r * 0.8 || steep(land, x, y) > (land.opts.groves ? GROVE : most)) continue;
         out.push({ type: T, name, x, y, z: g + lift, rot: [o.rot[0], o.rot[1], o.rot[2] + a * 57], scale, far, lift, loose: true });
       }
     }
@@ -165,7 +168,7 @@ function placesOf(land, modelOf) {
     }
     sowBeyond(land, classes, PAST, TREES, ({ o, T, name }, x, y, turn, size, house = false) => {
       const z = land.heightAt(x, y);
-      if ((land.water !== null && z < land.water + 4) || steep(land, x, y) > (house ? 0.4 : TREE.test(name) ? 0.8 : 0.5)) return;
+      if ((land.water !== null && z < land.water + 4) || steep(land, x, y) > (land.opts.groves ? GROVE : house ? 0.4 : TREE.test(name) ? 0.8 : 0.5)) return;
       out.push({ type: T, name, x, y, z: z - (house ? 3 : 0), rot: [o.rot[0], o.rot[1], turn], scale: T.num('Scale_Factor', 1) * (o.scale || 1) * size, loose: true, far: Math.max(Math.abs(x) - land.halfX, Math.abs(y) - land.halfY) > PAST });
     });
   }
@@ -196,7 +199,8 @@ function placesOf(land, modelOf) {
   }
   // (the raid's base: sflandraid.js)
   for (const b of land.base || []) out.push({ type: b.type, name: b.type.name, x: b.x, y: b.y, z: b.z, rot: [0, 0, b.heading / DEG], scale: b.type.num('Scale_Factor', 1) });
-  return out;
+  // (nothing grows through a floor)
+  return out.filter(o => !PLANT.test(o.name) || !land.paved(o.x, o.y));
 }
 
 // A model's place as a matrix (column by column, as three.js has them) and its inverse: turned a quarter, rolled,
@@ -235,7 +239,7 @@ function placed(o) {
 }
 
 // How far a thing of height `tall` may be let into the ground to have all its foot on it (units).
-const deepOf = (o, tall) => (TREE.test(o.name) ? 6 + 0.25 * tall : o.grows || PLANT.test(o.name) || ROCK.test(o.name) ? 3 + 0.55 * tall : 3 + 0.1 * tall);
+const deepOf = (o, tall) => (TREE.test(o.name) ? 5 + 0.16 * tall : PLANT.test(o.name) ? 3 + 0.35 * tall : o.grows || ROCK.test(o.name) ? 3 + 0.5 * tall : 3 + 0.1 * tall);
 const HANG = 0.8;
 // Sets `o`, a thing of the map's whose shape is `shape`, to the ground: false where nothing would make it fit.
 function seat(land, o, shape) {
@@ -257,7 +261,47 @@ function seat(land, o, shape) {
   const { gap, sunk } = fitOf(land, shape, placed(o).m),
     drop = Math.max(0, gap - HANG);
   o.z -= drop;
-  return wet || drop === 0 || sunk + drop - footOf(shape).deep * o.scale - Math.max(0, -(o.lift || 0)) <= deepOf(o, tall) * (o.own ? 1.5 : 1);
+  // (how uneven the ground under it is, which is no more than its kind bears, or than its own place on the map was)
+  const uneven = gap + sunk - footOf(shape).flat * o.scale,
+    bears = deepOf(o, tall) * (o.own && !(o.long > 1) ? 1.2 : 1) + (o.long > 1 ? 0.6 * tall : 0);
+  return wet || uneven <= bears || (!!o.map && !grows && uneven <= Math.min(60, 0.7 * tall) && uneven <= bears + unevenOn(land, shape, o));
+}
+// The same of thing `o` of the map, on the map's own ground.
+function unevenOn(land, shape, o) {
+  const { heights: H, size: n } = land.source.terrain,
+    at = v => Math.max(0, Math.min(n - 1, Math.round(v / SRC_CELL))),
+    { gap, sunk } = fitOf({ heightAt: (x, y) => H[at(y) * n + at(x)] }, shape, placed({ ...o, x: o.map[0], y: o.map[1], z: o.map[2], lean: null, long: 1 }).m);
+  return Math.max(0, gap + sunk - footOf(shape).flat * o.scale);
+}
+// Whether `o` is something built, of some size, that is in one piece.
+const isBuilt = o => o.loose && o.own && !o.grows && !(o.long > 1) && !PLANT.test(o.name) && !ROCK.test(o.name);
+// The tops of trees with no trunks, which a map has among whole ones: they lie on the ground where those do not stand all
+// round them.
+const CROWN = /canopy/i;
+function crownsIn(all) {
+  if (!all.some(o => CROWN.test(o.name))) return all;
+  const SIDE = 160,
+    at = new Map(),
+    key = (x, y) => Math.floor(x / SIDE) * 65536 + Math.floor(y / SIDE),
+    crowns = all.filter(o => !o.far && CROWN.test(o.name));
+  for (const o of all) if (TREE.test(o.name)) at.set(key(o.x, o.y), [...(at.get(key(o.x, o.y)) || []), o]);
+  // (the outermost go, and then those which that left outermost, for as far as one reaches)
+  for (let n = 0; n < 2; n++) {
+    const gone = crowns.filter(o => {
+      if (o.gone) return false;
+      let open = 0;
+      for (let a = 0; a < 8; a++) {
+        const x = o.x + Math.cos((a * Math.PI) / 4) * 210,
+          y = o.y + Math.sin((a * Math.PI) / 4) * 210;
+        let any = false;
+        for (let i = -1; i < 2 && !any; i++) for (let j = -1; j < 2 && !any; j++) any = (at.get(key(x + i * SIDE, y + j * SIDE)) || []).some(p => p !== o && !p.gone && Math.hypot(p.x - x, p.y - y) < 130);
+        if (!any) open++;
+      }
+      return open > 0;
+    });
+    for (const o of gone) o.gone = true;
+  }
+  return all.filter(o => !o.gone);
 }
 
 // Stands everything on `land`, whose raid's base is chosen: land.things. `modelOf` gives a model file's data (model.js
@@ -314,7 +358,7 @@ export function standThings(land, modelOf) {
         c.top = Math.max(c.top, top);
       }
   };
-  let all = placesOf(land, modelOf);
+  let all = land.opts.city ? placesOf(land, modelOf) : crownsIn(placesOf(land, modelOf));
   // (no more plants than a page can draw: of those the map has not itself, an even share)
   const added = o => o.loose && !o.own && !o.far,
     many = all.filter(added).length,
@@ -329,11 +373,21 @@ export function standThings(land, modelOf) {
     if (!shape) continue;
     const tall = footOf(shape).tall * o.scale,
       wide = footOf(shape).wide * o.scale;
-    if (tall < 9 || tall < 0.25 * wide || wide < 6 || wide > 330) continue;
+    if (tall < 5 || wide < 6 || wide > 330) continue;
     const { gap, sunk } = fitOf(land, shape, placed(o).m),
       off = gap + sunk - footOf(shape).deep * o.scale;
-    if (off > deepOf(o, tall) && off < 130) land.level(o.x, o.y, wide + 50, false);
+    if (off > Math.min(6, deepOf(o, tall)) && off < 130) land.level(o.x, o.y, wide + 50, false);
   }
+  // (no plant grows through one, and the ground about it is worn)
+  const built = land.opts.city ? [] : all.filter(isBuilt).flatMap(o => {
+    const shape = landSolidOf(modelOf(landModelOf(o.type, land.source))),
+      f = shape && footOf(shape);
+    if (!f?.at.length || f.tall * o.scale < 14 || f.wide * o.scale < 14 || f.wide * o.scale > 330) return [];
+    if (land.water !== null && land.heightAt(o.x, o.y) < land.water) return [];
+    floorUnder(land, shape, placed(o).m, 'worn', 28);
+    return [{ x: o.x, y: o.y, r: f.wide * o.scale * 0.85 }];
+  });
+  if (built.length) all = all.filter(o => o.own || o.far || !SOFT.test(o.name) || !built.some(b => Math.hypot(b.x - o.x, b.y - o.y) < b.r));
   for (const o of all) {
     if (o.loose && o.own && !o.grows) o.z = land.heightAt(o.x, o.y) + o.lift;
     put(o);

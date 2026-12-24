@@ -194,5 +194,5 @@ export function sfBriefing(setup, place = '', mapName = '', random = Math.random
   try {
     sessionStorage.setItem(at, String(pick));
   } catch {}
-  return { title, text: fillBriefing(texts[pick], setup, place) };
+  return { title, text: fillBriefing(texts[pick], setup, place || (setup.sfOptions?.variant === 'ground' ? mapName : '')) };
 }

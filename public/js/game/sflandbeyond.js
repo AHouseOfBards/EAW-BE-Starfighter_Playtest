@@ -19,6 +19,11 @@ const MADE = /concrete|urban|metal|street|panel|_floor/i,
   // (what a shore is made of: the pebbles and mud the maps lay by their rivers, or else sand)
   SHORE = [/riverbed|rivrock|mud/i, /sand|shore|beach/i];
 
+// What the ground under what is built is made of, by the names of a map's grounds, the best first: a building's floor, and
+// ground worn bare. Where a map has none of them, its own ground is, darker.
+const FLOOR = [/permacrete|concrete|urban_simple|urban_metal00/i, /urbanstreet|bricks/i],
+  WORN = [/snowdirty/i, /smoothdirt|dirtmatt|temperatedirt|_dirt0/i, /gravel|moongrnd|sand_smth|geo_smth|rocksmth|mud/i, /dirt|sand/i];
+
 export const BEYOND = {
   // how far apart the regions' middles are, how far they are shifted about, and how wide the joins are (units)
   size: 5600,
@@ -83,6 +88,15 @@ export function landBeyond(map, M, sample, salt) {
     },
     used = new Set(t.layerIndex),
     TURN = Math.PI / 2;
+  // what is laid under what stands on it (sfland.js floor): of the best kind it has, the one there is most of
+  const ground = (kinds, turn) => {
+    for (const kind of kinds) {
+      const id = t.layers.map((l, k) => (l?.texture && kind.test(l.texture) && !/rust|grass/i.test(l.texture) ? k : -1)).filter(k => k >= 0).sort((a, b) => (layers.get(b)?.n || 0) - (layers.get(a)?.n || 0) || a - b)[0];
+      if (id >= 0) return lay({ id, cell: 0 }, l => ({ turn: (l.turn || 0) + turn, diffuse: l.diffuse.map(c => Math.min(1, Math.max(c, 0.5))) }));
+    }
+    return lay(flats[0], l => ({ tile: (l.tile || 215) * 0.6, diffuse: l.diffuse.map(c => c * 0.72) }));
+  };
+  const floors = { floor: ground([...FLOOR, ...WORN], 0), worn: ground([...WORN, ...FLOOR], 0.7) };
   rock.faces = [0, 1, 2, 3].map(k => [1.45, 0.95].map((size, i) => lay(rock, l => ({ turn: k * TURN + 0.16 * i, tilt: 0.95 - 0.12 * i, tile: (l.tile || 215) * size }))));
   for (const L of flats)
     L.cells = L.cells || [
@@ -386,7 +400,7 @@ export function landBeyond(map, M, sample, salt) {
         if (Math.abs(x - r.x) + Math.abs(y - r.y) < BEYOND.size * 1.6 && regionAt(x, y) === r) each(x, y);
       }
   };
-  return { terrain, beach: shore.cell, heightAt, cellAt, vary, made: c => own[c] > 0, regionAt, range, again, regionOf, lakes, withLakes, kinds: pool };
+  return { terrain, floors, beach: shore.cell, heightAt, cellAt, vary, made: c => own[c] > 0, regionAt, range, again, regionOf, lakes, withLakes, kinds: pool };
 }
 
 // What stands past the edges besides the map's own things again: `put(type, x, y, turn, size)` for each. By the kind of
