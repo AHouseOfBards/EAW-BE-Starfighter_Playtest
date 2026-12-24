@@ -47,7 +47,7 @@ export const RAID = {
     // Awakening of the Rebellion
     1397421866: { any: 55, REBELLION: { EMPIRE: 68, BLACK_SUN: 58 }, EMPIRE: { REBELLION: 68, BLACK_SUN: 74 }, BLACK_SUN: { REBELLION: 33, EMPIRE: 37 } },
     // Humanity's Retaliation
-    1886416517: { UNSC: { COVENANT: 46 }, COVENANT: { UNSC: 62 } }
+    1886416517: { UNSC: { COVENANT: 51 }, COVENANT: { UNSC: 66 } }
   },
   // How tough the buildings are for some sides, by game, attacker and defender, as the tickets are, or `any` of either:
   // this many times the hull, and as many strikes to destroy
@@ -242,7 +242,7 @@ function layStores(land, rnd, faction) {
     parked = !!ownBase(faction)?.parked,
     walls = sized(bags, 14, 60),
     boxes = sized(crates, 4, parked ? 80 : 26),
-    room = parked ? 30 : 4,
+    room = parked ? 44 : 4,
     any = list => list[Math.floor(rnd() * list.length)],
     out = [],
     // (a heap, or with `along` a row that way)
