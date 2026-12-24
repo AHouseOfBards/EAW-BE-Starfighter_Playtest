@@ -68,6 +68,8 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
     this.belly = minZOff;
     // Keep camera eye height modest relative to the ship's center so tall lower wings/hulls never clip off the bottom edge.
     this.height = Math.min(this.size * 0.95, Math.max(this.size * 0.25, maxZOff * 0.65));
+    // (a tall craft whose model stands on its origin, as Republic at War's Umbaran fighter: its pilot sits in its middle)
+    this.seatUp = boxH > this.size && minZOff > -0.1 * boxH ? (maxZOff + minZOff) / 2 : 0;
     this.centerZOffset = Math.max(-0.4, Math.min(0.4, ((maxZOff + minZOff) * 0.35) / this.size)) * this.size;
   },
 

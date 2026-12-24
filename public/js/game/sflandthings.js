@@ -35,7 +35,7 @@ function steep(land, x, y) {
   return Math.hypot(land.heightAt(x + 24, y) - land.heightAt(x - 24, y), land.heightAt(x, y + 24) - land.heightAt(x, y - 24)) / 48;
 }
 // (`room`: how far it keeps from the base besides, so that there is a way in to each target)
-const cleared = (land, x, y, room = 0) => land.pads.some(p => (x - p.x) ** 2 + (y - p.y) ** 2 < (p.r + (land.opts.groves ? 120 : 30) + room) ** 2);
+const cleared = (land, x, y, room = 0) => land.pads.some(p => (x - p.x) ** 2 + (y - p.y) ** 2 < (p.r + (land.opts.apart ?? (land.opts.groves ? 120 : 30)) + room) ** 2);
 // The steepest ground a whole grove past the map's own stands on.
 const GROVE = 0.24;
 

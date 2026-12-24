@@ -293,9 +293,10 @@ export class ChaseView {
 
       // Compute cockpit pose (eye + ship basis quaternion + free-look head quaternion).
       _cpEye.set(p.x, p.y, p.z).addScaledVector(_fwd, this.size * 0.28);
-      _cpEye.x += ux * (this.size * 0.12);
-      _cpEye.y += uy * (this.size * 0.12);
-      _cpEye.z += uz * (this.size * 0.12);
+      const seat = this.size * 0.12 + (this.seatUp || 0);
+      _cpEye.x += ux * seat;
+      _cpEye.y += uy * seat;
+      _cpEye.z += uz * seat;
       _up.set(ux, uy, uz).normalize();
       _back.copy(_fwd).negate();
       _right.crossVectors(_fwd, _up).normalize();

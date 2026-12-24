@@ -688,14 +688,17 @@ const AIR = {
   'MP_LAND_TSAVO_HIGHWAY.TED': { sky: 'Day_Blue_Sky', sun: [40, 36], light: [0.72, 0.62, 0.47], fill: [0.16, 0.19, 0.23], ambient: [0.1, 0.1, 0.12], haze: [0.78, 0.8, 0.8], ground: { height: 3.4, rolls: { high: 210, but: /asphalt/i } } },
   'GC_FAR_ISLE_LAND.TED': { sky: 'Day_Clear_Sky', sun: [130, 44], light: [0.72, 0.68, 0.57], fill: [0.15, 0.2, 0.24], ambient: [0.1, 0.11, 0.13], haze: [0.72, 0.83, 0.9] },
   // Republic at War's have skies of their own, which stay, as does where their sun is. Umbara is dark, but a pilot must
-  // tell what is near from what is far; `glow`: how bright its glowing plants light the ground about them (sflandglow.js).
-  '_LAND_PLANET_UMBARA_02.TED': { light: [0.42, 0.44, 0.66], fill: [0.13, 0.1, 0.18], ambient: [0.09, 0.09, 0.17], haze: [0.36, 0.34, 0.53], glow: 0.28 },
+  // tell what is near from what is far, and its spikes stand well off the base (`apart`). `glow`: how bright its glowing
+  // plants light the ground about them (sflandglow.js).
+  '_LAND_PLANET_UMBARA_02.TED': { light: [0.42, 0.44, 0.66], fill: [0.13, 0.1, 0.18], ambient: [0.09, 0.09, 0.17], haze: [0.36, 0.34, 0.53], glow: 0.28, ground: { apart: 330 } },
   // (its ground is one glaring turquoise, and brown mud no part of its city: `mute`, how much of its ground's colour goes,
   // `floor`, what lies under what is built)
   '_LAND_PLANET_CHRISTOPHSIS_02.TED': { mute: 0.45, ground: { floor: /christoph.*(tile|road)/i } },
-  // (`not`: a time of day left out. In its clear snow the whole sky is white, and craft are lost against it)
-  '_LAND_PLANET_RHEN_VAR_02.TED': { not: /Day_Snow/i },
-  '_LAND_PLANET_BOZ_PITY_02.TED': {}
+  // (`not`: a time of day left out. In its clear snow the whole sky is white, and craft are lost against it. `calm`: its
+  // snow never stops falling, in long streaks out of a bright sky)
+  '_LAND_PLANET_RHEN_VAR_02.TED': { not: /Day_Snow/i, calm: true },
+  // (its night is one dark green)
+  '_LAND_PLANET_BOZ_PITY_02.TED': { not: /Night/i }
 };
 // (and some of their ground is painted black, or has no picture at all, or a black shade laid over it)
 function lit(terrain, mute = 0) {
@@ -746,12 +749,17 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
     db.text.set(src.textId, name);
   }
   const air = AIR[file.toUpperCase()];
-  if (air?.not && src.environments?.length > 1 && air.not.test(src.environment?.name || '')) {
-    const k = src.environments.findIndex(e => !air.not.test(e.name || ''));
-    if (k >= 0) {
-      src.environment = src.environments[k];
-      src.activeEnvironment = k;
+  if (air?.not && src.environments?.length) {
+    const fit = src.environments.filter(e => !air.not.test(e.name || ''));
+    if (fit.length) {
+      src.activeEnvironment = Math.max(0, fit.indexOf(src.environment));
+      src.environments = fit;
+      src.environment = fit[src.activeEnvironment];
     }
+  }
+  if (air?.calm && src.environments?.length) {
+    src.environments = src.environments.map(e => ({ ...e, weather: '' }));
+    src.environment = src.environments[src.activeEnvironment || 0];
   }
   // (its time of day is any of its own, as in the land game; `?dssky=noon` asks for one by name)
   const sky = globalThis.location && new URLSearchParams(location.search).get('dssky'),

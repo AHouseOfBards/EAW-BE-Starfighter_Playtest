@@ -1009,9 +1009,11 @@ offers those it has.
   A map with a sky of its own keeps it: leave out `sky`, and give only what is wrong. `haze` a little lighter than the
   ground gives a dark map depth, `mute` takes some of the colour out of glaring ground, `ground.floor` says what its
   buildings stand on, `not` leaves out a time of day with a white or black sky, and `glow` lets glowing plants light the
-  ground about them. Even an empty row keeps plants further from the base.
+  ground about them. `calm` stops a map's own rain or snow that never ends, and `ground.apart` keeps tall plants that
+  far from the base, so the targets can be seen from low down. Even an empty row keeps plants further from the base.
 - **Fill an empty map** with a row in `SOWN`: what stands on which of the map's grounds, how many, and how steep it may
-  be. It can also leave out things that don't belong.
+  be. Its `leave` also takes out things that don't belong, such as a bridge in two crossed pieces or a black grass that
+  looks like holes in the ground.
 - **A campaign map isn't offered at all** without a row in `LAND_NAMES`: it is in no list of the game's.
 - **Every map needs a proper name.** Check the picker, the vote cards, the loading screen and the briefing. A map
   without a name of its own, or with a bad one, gets a row in `LAND_NAMES`: its planet's name. A planet the map already
@@ -1053,7 +1055,8 @@ offers those it has.
   names there if it picks a wrong one, and look at each building's foot from low over the ground. A model with a floor
   of its own also needs `sink`.
 - **Run `tools/test-sf-land-seat.mjs <Workshop ID>` for a mod's maps.** It measures every building, gun, wall, tree and
-  rock on every map, with each side defending. Trees and buildings in a mod's own `W_Props...` types count too.
+  rock on every map, with each side defending. Run `tools/test-sf-raid-maps.mjs` too: it checks the exact list of maps
+  each mod is offered. Trees and buildings in a mod's own `W_Props...` types count too.
 - **Skies with a black haze are skipped** if the map has others: it stands as a dark band under a bright sky.
 - **The land past the map's edges** is made by `sflandbeyond.js` from what the map has: its ground textures, trees, rocks
   and ruins, and lakes and rivers only if it has water. Look at a new map from high up and out over each edge.

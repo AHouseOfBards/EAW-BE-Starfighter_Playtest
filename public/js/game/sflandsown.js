@@ -28,7 +28,11 @@ const SOWN = {
     ]
   },
   // (gas collectors, of Bespin, hang over its shore)
-  '_MP_LAND_AIRBASE.TED': { leave: /GasCollector/i }
+  '_MP_LAND_AIRBASE.TED': { leave: /GasCollector/i },
+  // Republic at War: its fallen bridge, in two crossed pieces, hangs over ground that is drawn larger here
+  '_LAND_PLANET_RHEN_VAR_02.TED': { leave: /RV_PROP_Bridge/i },
+  // (one of its grasses is pure black, and lies about the base like holes in the ground)
+  '_LAND_PLANET_UMBARA_02.TED': { leave: /GroundCover_C/i }
 };
 
 export function sow(map, file) {

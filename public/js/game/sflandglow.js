@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 const CLUMP = 110, // plants within this square share one patch
   SIZE = 150, // how far a patch reaches from its middle
-  CUT = 6, // each lies over the ground in CUT by CUT pieces
+  CUT = 10, // each lies over the ground in CUT by CUT pieces
   TILE = 1600,
   FAR = [1500, 3200]; // it fades between these, as the haze takes it
 
@@ -70,7 +70,7 @@ export function landGlow(land, lights, power = 0.3) {
         for (let i = 0; i <= CUT; i++, o++) {
           const x = c.x + (i / CUT - 0.5) * 2 * r,
             y = c.y + (j / CUT - 0.5) * 2 * r;
-          pos.set([x, y, Math.max(land.heightAt(x, y), land.water ?? -Infinity) + 1.6], o * 3);
+          pos.set([x, y, Math.max(land.heightAt(x, y), land.water ?? -Infinity) + 0.7], o * 3);
           col.set(c.color.map(v => (v / c.n) * k), o * 3);
           uv.set([i / CUT, j / CUT], o * 2);
           if (i < CUT && j < CUT) idx.push(o, o + 1, o + CUT + 2, o, o + CUT + 2, o + CUT + 1);
