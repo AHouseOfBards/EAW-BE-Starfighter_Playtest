@@ -1,7 +1,7 @@
 // Craft that share a cockpit's inside but not its canopy (sfcockpitcabins.js: OWN says which). Each has a `frame`, what
 // stands between the pilot and the outside, which gives back its sill, and an `outside`, what of the craft can be seen.
 
-import { along, armRest, board, bottle, bubble, cage, caution, flip, HALF, holed, KNOBS, latch, lerp, limb, loom, mask, materials, nose, onePilot, pod, quilt, rounded, skin, slab, strip } from './sfcabinparts.js';
+import { along, armRest, board, bottle, bubble, cage, caution, flip, HALF, holed, KNOBS, latch, lerp, limb, loom, mask, materials, nose, onePilot, pod, quilt, rounded, skin, slab, strip, wall } from './sfcabinparts.js';
 import { republic, separatist } from './sfcabinsclone.js';
 import { chiss, corporate, hutt, stone, veteran } from './sfcabinsrim.js';
 import { bare, paint, soft } from './sfcockpitkit.js';
@@ -189,6 +189,61 @@ export const hWing = k =>
       k.both(e => skin(k, [[0.36, -0.2, -1.16], [0.71, -0.15, -0.24], [0.7, -0.1, 1.4]].map(p => m(e, p)), [[0.88, -0.7, -1.16], [1.1, -0.7, -0.24], [1.15, -0.7, 1.8]].map(p => m(e, p)), s.mark, [0, -3, 0], { cell: 0.22 }));
       slab(k, [[1.0, -0.2], [2.7, -0.2], [2.7, 4], [1.0, 4]], -0.72, 0.4, s.hull);
       slab(k, [[-1.0, 0.4], [-1.9, 1.2], [-1.9, 4], [-1.0, 4]], -0.72, 0.4, s.hull);
+    }
+  });
+
+// The K-Wing: a flying bomb rack. Its crew sit apart, each under a hump of plate with one long raked window that a slanting
+// bar parts in two; between the humps runs the hull's own back, with the gunner's turret aft of it.
+export const kWing = k =>
+  corporate(k, {
+    tint: { trim: 0xb08a1c, web: 0x8d8456, leather: 0x35302a, shell: 0x8b8d86, frame: 0x9b9d96, hull: 0xb9b5aa, mark: 0xb9b5aa, tub: 0x4c5052 },
+    frame(k, s) {
+      const at = { a: [0.42, -0.155, -1.2], b: [0.66, -0.11, -0.2], c: [0.66, -0.07, 0.49], T: [0.37, 0.36, -0.03], R: [0.37, 0.37, 0.49], p: [0.13, 0.36, -0.03] };
+      cage(k, s, at, {
+        bars: [
+          [['a', 'T'], 0.046, 0.056, { bolts: 0.1 }],
+          [['-a', '-p'], 0.032, 0.046, { bolts: 0.1 }],
+          [['b', 'T'], 0.05, 0.05, { bolts: 0.1 }],
+          [['T', 'R'], 0.044, 0.05, { gasket: false, bolts: 0.1 }],
+          [['c', 'R'], 0.05, 0.05, { gasket: false, bolts: 0.1 }],
+          [['-T', '-p', 'T'], 0.05, 0.056, { bolts: 0.09 }],
+          [['a', 'b', 'c'], 0.05, 0.05, { gasket: false, bolts: 0.12 }],
+          [['-a', 'a'], 0.034, 0.036, { bolts: 0 }]
+        ],
+        panes: [['-a', 'a', 'T', '-p'], ['-a', '-p', '-T']],
+        skins: [[['a', 'b', 'T'], s.shell], [['b', 'c', 'R', 'T'], s.shell], [['-T', 'T', 'R', '-R'], s.shell], [['-c', 'c', 'R', '-R'], s.shell]]
+      });
+      // the hump is thin plate: a frame pressed in each side of it, and the roof's padding where a head may strike it
+      k.both(e => {
+        const f = (z, t) => lerp([0.628 + z * 0.044, -0.09, z], [0.37, 0.37, z], t);
+        k.beam(rounded([f(0.08, 0.2), f(0.41, 0.2), f(0.41, 0.84), f(0.08, 0.84)], 0.045, 5).map(p => m(e, [p[0] - 0.004, p[1], p[2]])), 0.02, 0.016, s.frame, { closed: true, to: [0, 0.1, 0.25], r: 0.006 });
+        k.on(flip(e, [f(0.12, 0.3), f(0.37, 0.3), f(0.37, 0.74), f(0.12, 0.74)]), (kit, W, H) => k.at(0, 0, 0.012, () => board(k, s, W, H, e > 0 ? [[1.2, [[1, 'text', 'CREW', 0.9]]], [2, [[2, 'studs', [['NAV', 'good', 'comms'], ['GUN', 'good', 'power']]]]]] : [[1.2, [[1, 'text', 'HATCH', 0.9]]], [2.6, [[1, 'guards', '', ['BLOW']]]]], { body: 0.016, pad: 0.35 })));
+      });
+      for (const x of [-0.17, 0.17]) k.at(x, 0.352, 0.235, 0.02, 0, 0, () => k.pad(0.27, 0.024, 0.36, s.leather, 0.3));
+      return [at.a, at.b, at.c];
+    },
+    outside(k, s) {
+      const dark = paint(0x14161a, 0.12);
+      // the back between the humps, falling away to the nose; the left flank drops at once
+      skin(k, [[0.42, -0.2, -1.28], [0.66, -0.16, -0.2], [0.68, -0.12, 2.2]], [[1.2, -0.26, -1.28], [1.2, -0.2, -0.2], [1.2, -0.14, 2.2]], s.hull, [0, 9, 0], { cell: 0.25 });
+      skin(k, [[-0.62, -0.26, -1.28], [2.4, -0.26, -1.28]], [[-0.5, -0.78, -3.4], [2.3, -0.78, -3.4]], s.hull, [0, 9, 0], { cell: 0.3 });
+      skin(k, [[-0.5, -0.78, -3.4], [2.3, -0.78, -3.4]], [[-0.1, -1.25, -4.6], [1.9, -1.25, -4.6]], s.hull, [0, 9, 0], { cell: 0.3 });
+      skin(k, [[-0.46, -0.2, -1.28], [-0.66, -0.16, -0.2], [-0.68, -0.12, 2.2]], [[-1.5, -0.72, -1.6], [-1.7, -0.7, -0.2], [-1.8, -0.62, 2.4]], s.hull, [0, 9, 0], { cell: 0.3 });
+      // the other hump, and its window
+      k.at(1.86, 0, 0, () => {
+        nose(k, [[-1.3, 0.44, -0.22, -0.4, 0.9], [-0.05, 0.62, 0.36, -0.4, 0.62], [2.0, 0.62, 0.34, -0.4, 0.62]], s.hull);
+        k.at(0, 0, 0, () => wall(k, [[-0.36, -0.17, -1.22], [0.36, -0.17, -1.22], [0.33, 0.37, -0.1], [-0.33, 0.37, -0.1]], dark, [0, 9, -9]));
+        k.beam([[-0.37, -0.165, -1.22], [0.1, 0.385, -0.09]], 0.03, 0.03, s.frame, { to: [0, 9, -9], r: 0.004 });
+      });
+      // the turret behind them, and the wing with its engines and racks
+      k.at(0.95, 0.1, 2.3, () => {
+        k.lathe([[0.72, -0.3], [0.7, 0.1], [0.46, 0.55], [0.3, 0.6], [0, 0.6]], s.hull, { seg: 8, sharp: 0.99 });
+        for (const x of [-0.12, 0.12]) k.at(x, 0.62, 0.35, 0.5, 0, 0, () => k.cyl(0.05, 0.05, 1.1, s.gun, 10));
+      });
+      for (const [x, y] of [[-2.0, 0.05], [3.9, 0.05]]) pod(k, x, y, 2.6, [[0.3, 0], [0.42, 0.05], [0.42, 1.2], [0.3, 1.4]], s.gun, 14);
+      slab(k, [[2.4, 2.9], [7.4, 3.6], [7.4, 4.6], [2.4, 5.0]], 0.15, 0.24, s.hull);
+      slab(k, [[-0.6, 2.9], [-5.5, 3.6], [-5.5, 4.6], [-0.6, 5.0]], 0.15, 0.24, s.hull);
+      for (const x of [-4.6, -3.6, 5.5, 6.5]) pod(k, x, -0.18, 2.3, [[0.01, 0], [0.14, 0.4], [0.14, 2.2], [0.05, 2.5]], s.gun, 12);
     }
   });
 
