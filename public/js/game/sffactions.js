@@ -2207,6 +2207,9 @@ export const SF_SOURCES = {
     // (as in the base game. The mod's own reach, 800 for all but the Vong's 500, lets AI pilots open fire so early that
     // craft without shields lose too much on the way in)
     craftGunRange: 500,
+    // (its craft fire a shot at a time, not the base game's bursts, but the base game's rule that hits close together do
+    // less still holds in it: with both, guns are too weak against craft with shields)
+    fullFire: true,
     turretShot: { VONG: 'Proj_Plasma_Light', EOTH: 'Proj_Ship_Maser_Cannon' }, // (sfTurretShot)
     // bases: the models a side's Ground Base is built of, where it has its own (sflandbase.js): the anti-aircraft gun,
     // the generator, the command center and what stands about it. The Vong's grows out of the ground

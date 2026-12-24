@@ -124,6 +124,9 @@ export function normalizeFighterStats(u, lead = null) {
   // (`craftGunRange` in its source: how far its craft's guns reach)
   const reach = SF_SOURCES[sfSource()]?.craftGunRange;
   if (reach) for (const h of u.hardpoints || []) if (h.isWeapon && h.proj && isGun(h.proj)) h.range = reach;
+  // (`fullFire` in its source: craft hit each other in full however fast the hits follow, as in the mods that switch the
+  // game's Diminishing_Firepower off)
+  u.sfFullFire = !!SF_SOURCES[sfSource()]?.fullFire;
   // Remake fighter normalization (4.0 and its relatives):
   // 1. Remake XML splits fighters into Armor_Fighter_Light/Medium/Heavy where Heavy takes only 40% damage from
   //    light lasers (giving XG1_Starwing 2.5x effective laser EHP vs base game's uniform Armor_Fighter).

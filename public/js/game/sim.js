@@ -3922,7 +3922,8 @@ export class World {
       if (this.retreatState.phase === 'flight') return;
       amount *= this.retreatState.damaged(target.player);
     }
-    if (proj && from && from.mods && from.mods.diminish !== false && normalDamage(proj)) amount *= diminishedHit(target, this.time);
+    // (`sfFullFire`: a craft that takes each hit of another craft in full in the Starfighter modes, sfstats.js)
+    if (proj && from && from.mods && from.mods.diminish !== false && !(target.sfFullFire && from.isFighter) && normalDamage(proj)) amount *= diminishedHit(target, this.time);
     amount *= target.mods.damageTaken * this.defenseOf(target);
     if (proj) this.projectileMods.apply(this.time, target, proj, (u, pm, fresh) => {
       if ((u.cmods ||= new CombatMods()).set(pm.type, pm.key, pm, pm.value)) u.applyBonuses();
