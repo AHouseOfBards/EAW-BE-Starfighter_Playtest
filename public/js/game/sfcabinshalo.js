@@ -537,8 +537,8 @@ export function longsword(k) {
   // ---- the console between the seats: four throttles, the chart under its clip, the bay's doors
   k.at(CX, -0.5, -0.13, () => k.box(0.3, 0.52, 0.86, s.shell, 0.014));
   shelf(k, s, CX, 0.27, -0.236, [
-    [-0.45, 0.2, [[1, [[1, 'lever', 'THRUST', 'throttle', ['MAX', 'CUT'], KNOBS.twin(s), { long: 0.1, wide: 0.06 }], [1, 'lever', 'BAY', 'foils', ['OPEN', 'SHUT'], KNOBS.tee(s), { long: 0.085 }]]]]],
-    [-0.2, 0.28, [[1, [[1, 'speaker', 'FLEET'], [1, 'knob', 'NET'], [1, 'signs', [['TALK', 'good', 'comms'], ['ALL', 'on', 'panel']], 1]]], [1.3, [[1, 'breakers', 'BUS 1   BUS 2', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14']]]]]],
+    [-0.44, 0.24, [[1, [[1, 'speaker', 'FLEET'], [1, 'knob', 'NET'], [1, 'signs', [['TALK', 'good', 'comms'], ['ALL', 'on', 'panel']], 1]]], [1.3, [[1, 'breakers', 'BUS 1   BUS 2', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14']]]]]],
+    [-0.16, 0.24, [[1, [[1, 'lever', 'THRUST', 'throttle', ['MAX', 'CUT'], KNOBS.twin(s), { long: 0.08, wide: 0.06 }], [1, 'lever', 'BAY', 'foils', ['OPEN', 'SHUT'], KNOBS.tee(s), { long: 0.07 }]]]]],
     [0.12, 0.34, [[1, [[1, 'blank']]]]]
   ], { dots: 18 });
   k.at(CX + 0.0, -0.216, 0.12, () => {
@@ -742,8 +742,8 @@ export function banshee(k) {
     k.both(e => {
       limb(k, [[0.42, -0.75, -0.9], [0.46, -0.78, -2.2], [0.44, -0.86, -3.6]].map(p => m(e, p)), [0.14, 0.12, 0.05], s.hull, { seg: 12 });
       pod(k, e * 0.44, -0.84, -4.2, [[0.02, 0], [0.04, 0.02], [0.05, 0.6], [0.05, 1.4]], s.gun, 12);
-      limb(k, [[1.2, -0.3, 0.2], [1.9, -0.1, 0.0], [3.2, -0.35, -0.5], [4.3, -0.95, -1.3]].map(p => m(e, p)), [0.4, 0.32, 0.24, 0.12], s.hull, { seg: 12, flat: 0.3, to: [0, 9, 0] });
-      limb(k, [[4.2, -0.9, -0.2], [4.35, -1.0, -1.3], [4.3, -1.05, -2.4]].map(p => m(e, p)), [0.1, 0.17, 0.05], s.mark, { seg: 12 });
+      limb(k, [[1.0, -0.4, 0.9], [1.9, -0.15, 1.1], [3.2, -0.4, 1.5], [4.3, -0.95, 1.7]].map(p => m(e, p)), [0.4, 0.32, 0.24, 0.12], s.hull, { seg: 12, flat: 0.3, to: [0, 9, 0] });
+      limb(k, [[4.2, -0.9, 2.6], [4.35, -1.0, 1.6], [4.3, -1.05, 0.6]].map(p => m(e, p)), [0.1, 0.17, 0.05], s.mark, { seg: 12 });
     });
   });
 }
