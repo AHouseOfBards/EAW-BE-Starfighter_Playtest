@@ -49,7 +49,7 @@ export function sfAltFire(u) {
 // The points on `u`'s model that its row's `twinGun` names (sffactions.js), or none.
 export function twinPoints(u) {
   const pair = u.world?.starfighterMode && u.model && playerPhysicsForShip(u.type).twinGun;
-  return pair ? (u.sfTwin ||= u.stillModel(() => [...u.model.boneByName].filter(([name]) => pair.test(name)).map(([, bone]) => u.localOf(bone)))) : [];
+  return pair ? (u.gunTwin ||= u.stillModel(() => [...u.model.boneByName].filter(([name]) => pair.test(name)).map(([, bone]) => u.localOf(bone)))) : [];
 }
 
 // Where the guns `hps` (hardpoints) of a craft fire from: each point once, or those of `twinGun` (an ARC-170 whose
