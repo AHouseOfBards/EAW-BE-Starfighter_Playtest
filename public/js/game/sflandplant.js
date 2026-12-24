@@ -455,7 +455,7 @@ const FRAG = `
     // (and one that was added goes leaf by leaf, as does one seen along its board from close by: it was a plank)
     float turned = abs(dot(normalize(cross(dFdx(vWorld), dFdy(vWorld))), (vWorld - cameraPosition) / far)), off = smoothstep(350.0, 800.0, far);
     // (from any way off one seen from its very edge is a row of dots in the air)
-    float board = vLeaf.w * (1.0 - smoothstep(mix(0.09, 0.02, off), mix(0.2, 0.06, off), turned));
+    float board = vLeaf.w * (1.0 - smoothstep(mix(0.09, 0.02, off), mix(0.13, 0.05, off), turned));
     if (t.a <= mix(look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(vLeaf.z, board))) discard;
     vec3 n = normalize(vNormal), v = (vWorld - cameraPosition) / far;
     if (vLeaf.w < 0.5 && dot(n, v) > 0.0) n = -n;

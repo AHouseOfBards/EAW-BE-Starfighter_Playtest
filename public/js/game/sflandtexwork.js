@@ -899,7 +899,7 @@ export function rooted(px, w, h, cut) {
     list.push(c);
   }
   // how far down each part of the picture goes
-  const wide = Math.max(4, w >> 3),
+  const wide = Math.max(4, w >> 2),
     foot = new Int32Array(w);
   for (const c of list) if (c.n > 5) for (let x = Math.max(0, (c.low % w) - wide); x <= Math.min(w - 1, (c.low % w) + wide); x++) foot[x] = Math.max(foot[x], Math.floor(c.low / w));
   const lowest = foot.reduce((a, b) => Math.max(a, b), 0);
@@ -964,6 +964,72 @@ export function rooted(px, w, h, cut) {
   }
 }
 
+// Each clump in a picture of grass drawn together toward its root, as grass grows: many are painted as a row of strips side by
+// side, whose ends were a comb of loose strokes on the ground.
+export function gathered(px, w, h, cut) {
+  const need = cut * 255,
+    on = (x, y) => px[(y * w + x) * 4 + 3] >= need,
+    gap = Math.max(3, Math.round(w * 0.025)),
+    seen = new Uint8Array(w),
+    clumps = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (on(x, y)) seen[x] = 1;
+  for (let x = 0, from = -1, last = -1; x <= w; x++) {
+    if (x < w && seen[x]) {
+      if (from < 0) from = x;
+      last = x;
+    } else if (from >= 0 && (x === w || x - last > gap)) {
+      if (last - from > w * 0.05) clumps.push([from, last]);
+      from = -1;
+    }
+  }
+  const row = new Uint8Array(w * 4);
+  for (const [x0, x1] of clumps) {
+    // (the rows it fills, and how wide it is at its head and its foot)
+    const rows = [];
+    for (let y = 0; y < h; y++) {
+      let a = -1,
+        b = 0,
+        n = 0,
+        sum = 0;
+      for (let x = x0; x <= x1; x++)
+        if (on(x, y)) {
+          if (a < 0) a = x;
+          b = x;
+          n++;
+          sum += x;
+        }
+      if (n) rows.push({ y, a, b, n, sum });
+    }
+    const y0 = rows[0].y,
+      y1 = rows[rows.length - 1].y,
+      tall = y1 - y0;
+    if (tall < h * 0.12) continue;
+    const part = (from, to) => rows.filter(r => r.y >= y0 + tall * from && r.y <= y0 + tall * to),
+      wide = list => list.reduce((s, r) => s + r.b - r.a + 1, 0) / Math.max(1, list.length),
+      foot = part(0.85, 1),
+      // (what hangs from the top of its picture has its root there)
+      hangs = y0 < 2 && wide(part(0, 0.1)) > 0.4 * wide(foot);
+    const least = Math.min(1, Math.max(0.28, (0.34 * (x1 - x0)) / Math.max(1, wide(foot))));
+    if (hangs || least > 0.95) continue;
+    const mid = foot.reduce((s, r) => s + r.sum, 0) / foot.reduce((s, r) => s + r.n, 0),
+      top = y1 - tall * 0.5;
+    for (let y = Math.max(0, Math.ceil(top)); y <= y1; y++) {
+      const k = 1 - (1 - least) * ss(0, 1, (y - top) / (y1 - top)) ** 1.3,
+        o = y * w * 4;
+      row.set(px.subarray(o, o + w * 4));
+      for (let x = x0; x <= x1; x++) {
+        const a = Math.round(mid + (x - 0.5 - mid) / k),
+          b = Math.max(a, Math.round(mid + (x + 0.5 - mid) / k) - 1);
+        let best = -1;
+        for (let q = Math.max(x0, a); q <= Math.min(x1, b); q++) if (best < 0 || row[q * 4 + 3] > row[best * 4 + 3]) best = q;
+        // (outside of it: nothing, in the colour that was there)
+        if (best < 0) px[o + x * 4 + 3] = 0;
+        else for (let c = 0; c < 4; c++) px[o + x * 4 + c] = row[best * 4 + c];
+      }
+    }
+  }
+}
+
 // The outline of thin blades, evened out along the way each runs: one a dot wide that is painted on a slant is a row of
 // beads once it is enlarged. Each dot has the mean of the line through it that has the most on it.
 function drawn(px, w, h, cut, reach = 5) {
@@ -1020,12 +1086,17 @@ export function leafOf({ mips, kind, cut, most, grass }) {
     // (a large picture has leaves of many dots each)
     if (Math.max(w, h) <= 256) calm(px, w, h, boxes, clamp(128 / Math.max(w, h), 0, 1));
   }
+  if (grass && Math.max(w, h) * 2 > most) gathered(px, w, h, cut);
   // (at most four times as wide: past that there is nothing in it to draw finer)
   for (let k = 0; k < 2 && Math.max(w, h) * 2 <= most; k++) {
     px = doubled(px, w, h, false, cut ? 0 : 1);
     w *= 2;
     h *= 2;
-    if (grass && !k && small <= 256) drawn(px, w, h, cut);
+    if (grass && !k) gathered(px, w, h, cut);
+    if (grass && !k && small <= 256) {
+      drawn(px, w, h, cut);
+      rooted(px, w, h, cut);
+    }
     // (its outline drawn finer, not just wider: half clear dots go one way or the other)
     if (firm > 1) for (let i = 3; i < px.length; i += 4) px[i] = clamp((px[i] / 255 - cut) * firm + cut, 0, 1) * 255;
   }

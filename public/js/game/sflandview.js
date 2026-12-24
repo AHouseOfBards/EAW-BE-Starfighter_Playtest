@@ -47,8 +47,9 @@ const MORE_SEEN = [
 const CLOUDS = 7;
 // How far off a city's towers are drawn whole.
 const PLAIN = 3400;
-// The near plane of a camera over the land (units), as in a craft's chase view.
-const CLOSE = 1.5;
+// The near plane of a camera over the land that is no craft's (units): right over the ground, where a craft's chase view has
+// about the same, and from up high, where the far ground would flicker with one so near.
+const CLOSE = [1.55, 20];
 // How far off things are still seen in water.
 const MIRRORED = 3400;
 
@@ -642,11 +643,14 @@ export async function layLandView(renderer, world) {
       if (renderer.chase) renderer.chase.overLand = true;
       const { camera } = renderer,
         eye = camera.position;
-      // (a camera that is no craft's has its near plane 20 off, and what is right under it was cut away: one saw the sky)
-      if (camera.near > CLOSE) {
-        camera.near = CLOSE;
-        camera.updateProjectionMatrix();
-        if (renderer.chase) renderer.chase.baseNear = CLOSE;
+      // (with it 20 off everywhere what is right under a low camera was cut away, and one saw the sky)
+      if (camera.near >= CLOSE[0]) {
+        const near = Math.max(CLOSE[0], Math.min(CLOSE[1], (eye.z - land.heightAt(eye.x, eye.y)) * 0.25));
+        if (Math.abs(near - camera.near) > 0.05 * near) {
+          camera.near = near;
+          camera.updateProjectionMatrix();
+        }
+        if (renderer.chase) renderer.chase.baseNear = near;
       }
       let sorts = 2;
       for (const t of [...props.userData.tiles, ...small.userData.tiles, ...(plain?.userData.tiles || []), ...(skyline?.userData.tiles || [])]) {
