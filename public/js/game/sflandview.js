@@ -11,6 +11,8 @@ import { arrivalBlack } from './sflandraid.js';
 import { LandKick, kickHits } from './sflandkick.js';
 import { LandShadows, SunShadows } from './sflandshadow.js';
 import { LandDress } from './sflanddress.js';
+import { layFloors, shadeThings } from './sflandfloor.js';
+import { isMade } from './sflandthings.js';
 import { isTower } from './sflandcity.js';
 import { LandFight } from './sflandfight.js';
 import { landWater } from './sflandwater.js';
@@ -412,6 +414,7 @@ export async function layLandView(renderer, world) {
   if (water) root.add(water);
   const dress = new LandDress(renderer, world, land, root);
   await dress.ready();
+  root.add(await layFloors(land), shadeThings(land, land.city ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y)));
   const props = await propsOf(land);
   root.add(props);
   // (a city's towers, thousands of them, are plainer from a way off)
@@ -465,6 +468,11 @@ export async function layLandView(renderer, world) {
       fight.draw(fx, dt, eye);
     };
   }
+  const drawn = kick.draw;
+  kick.draw = function (w, fx, dt, eye) {
+    drawn.call(this, w, fx, dt, eye);
+    dress.burning(fx, eye);
+  };
   const black = document.createElement('div');
   black.style.cssText = 'position:fixed;inset:0;background:#000;pointer-events:none;z-index:49;opacity:0;display:none';
   document.body.append(black);

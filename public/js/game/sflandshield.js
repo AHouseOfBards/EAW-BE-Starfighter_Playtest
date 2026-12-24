@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { db } from '../gamedata.js';
 import { loadTexture } from '../dds.js';
+import { ownBase } from './sflandbase.js';
 import { getModelData, preloadModels } from '../model.js';
 
 const HITS = 6, // ripples at once
@@ -73,7 +74,8 @@ export async function shieldLook(faction) {
     c = (type?.str('Shield_Normal_Color') || '0.2, 0.2, 0.8').split(/[\s,]+/).map(Number),
     most = Math.max(...c.slice(0, 3)) || 1;
   // (as bright as its colour goes, and a little of the sky's blue in it: on snow the game's own would hardly be seen)
-  const tint = new THREE.Color(c[0] / most, c[1] / most, c[2] / most).lerp(new THREE.Color(0, 0.62, 1), 0.45);
+  const hue = ownBase(faction)?.shield,
+    tint = hue ? new THREE.Color(...hue) : new THREE.Color(c[0] / most, c[1] / most, c[2] / most).lerp(new THREE.Color(0, 0.62, 1), 0.45);
   return { web: loadTexture(p.BaseTexture || 'NB_ShieldBase.tga'), warp: loadTexture(p.DistortionTexture || 'NB_ShieldRipple.tga'), tint };
 }
 
