@@ -8,7 +8,10 @@ import { openGame } from './megfs.mjs';
 import { installMegFetch } from './megfetch.mjs';
 
 const GAME_DIR = process.env.SWR_GAME || ['G:\\Program Files (x86)\\Steam\\steamapps\\common\\Star Wars Empire at War', 'D:\\SteamLibrary\\steamapps\\common\\Star Wars Empire at War'].find(p => fs.existsSync(p));
-assert(GAME_DIR && fs.existsSync(GAME_DIR), 'EaW game install found');
+if (!GAME_DIR || !fs.existsSync(GAME_DIR)) {
+  console.log('sf map vote: skipped (no game here)');
+  process.exit(0);
+}
 installMegFetch(openGame(GAME_DIR));
 
 // A page's elements, as far as the scoreboard uses them: markup read into a tree, and [attribute], .class and #id looked up.
