@@ -1,7 +1,7 @@
 // Craft that share a cockpit's inside but not its canopy (sfcockpitcabins.js: OWN says which). Each has a `frame`, what
 // stands between the pilot and the outside, which gives back its sill, and an `outside`, what of the craft can be seen.
 
-import { board, bubble, cage, flip, HALF, latch, lerp, limb, nose, pod, rounded, skin, slab } from './sfcabinparts.js';
+import { board, bubble, cage, flip, HALF, latch, lerp, limb, nose, pod, rounded, skin, slab, strip, wall } from './sfcabinparts.js';
 import { republic, separatist } from './sfcabinsclone.js';
 import { chiss, corporate, hutt, veteran } from './sfcabinsrim.js';
 import { paint } from './sfcockpitkit.js';
@@ -174,5 +174,56 @@ export const cutlass = k =>
         skin(k, o.map(p => m(e, p)), [[1.5, -1.3, -2.2], [2.3, -1.4, -1.2], [2.0, -1.2, 0.2], [1.5, -1.1, 1.8]].map(p => m(e, p)), drab, [0, -4, 0], { cell: 0.3 });
         pod(k, e * 2.8, -0.55, -2.4, [[0.03, 0], [0.06, 0.02], [0.06, 1.6], [0.11, 1.7], [0.12, 3.2]], s.gun, 14);
       });
+    }
+  });
+
+// ---------------------------------------------------------------- Janah
+
+// A bomber cut from one stone: the same people's instruments, but under a long roof of flat facets on a wing's back.
+export const janah = k =>
+  chiss(k, {
+    frame(k, s) {
+      const at = { f: [0.22, -0.165, -1.24], a: [0.5, -0.145, -0.95], b: [0.72, -0.1, -0.32], c: [0.66, -0.05, 0.49], T: [0.17, 0.4, -0.66], S: [0.44, 0.24, -0.6], Q: [0.58, 0.27, -0.16], R: [0.27, 0.52, -0.12], U: [0.55, 0.3, 0.49], V: [0.27, 0.53, 0.49] },
+        bar = { gasket: false, r: 0.01, bolts: 0 };
+      cage(k, s, at, {
+        to: [0, 0.1, 0],
+        bars: [
+          [['f', 'T'], 0.026, 0.05, bar],
+          [['a', 'S'], 0.028, 0.05, bar],
+          [['-S', '-T', 'T', 'S'], 0.028, 0.05, bar],
+          [['T', 'R'], 0.026, 0.05, bar],
+          [['S', 'Q'], 0.026, 0.05, bar],
+          [['b', 'Q', 'R', '-R', '-Q', '-b'], 0.044, 0.055, bar],
+          [['a', 'b', 'c'], 0.05, 0.05, bar],
+          [['-a', '-f', 'f', 'a'], 0.03, 0.03, bar]
+        ],
+        panes: [['-f', 'f', 'T', '-T'], ['f', 'a', 'S', 'T'], ['a', 'b', 'Q', 'S'], ['S', 'Q', 'R', 'T'], ['-T', 'T', 'R', '-R']],
+        skins: [[['b', 'c', 'U', 'Q'], s.shell], [['Q', 'U', 'V', 'R'], s.tub], [['-R', 'R', 'V', '-V'], s.tub], [['-c', 'c', 'U', '-U'], s.tub], [['-U', 'U', 'V', '-V'], s.shell], [['-a', '-f', 'f', 'a'], s.dark]]
+      });
+      k.both(e => {
+        const ice = 0x58b4ff,
+          p = [[0.7, -0.05, -0.26], [0.655, -0.01, 0.44]].map(q => m(e, q)),
+          q = [[0.575, 0.235, -0.1], [0.54, 0.26, 0.44]].map(q => m(e, q));
+        for (const l of [p, q]) strip(k, e > 0 ? l : l.reverse(), 0.006, ice, { level: 1, body: s.dark });
+        // the wall under the sill is cut like the canopy, in facets, with a cold line where two meet
+        for (const [z0, z1] of [[-0.24, -0.02], [0.0, 0.22], [0.24, 0.46]]) k.on(flip(e, [[0.7 - z0 * 0.06, -0.29, z0], [0.7 - z1 * 0.06, -0.29, z1], [0.69 - z1 * 0.06, -0.1, z1], [0.69 - z0 * 0.06, -0.12, z0]]), (kit, W, H) => {
+          const mid = [W * 0.12, H * 0.1, 0.034],
+            c = [[-W / 2, -H / 2, 0.004], [W / 2, -H / 2, 0.004], [W / 2, H / 2, 0.004], [-W / 2, H / 2, 0.004]];
+          c.forEach((p, i) => wall(k, [p, c[(i + 1) % 4], mid, mid], i % 2 ? s.shell : s.tub, [0, 0, 9]));
+        });
+        // three cells for the bombs' charge, let into the wall behind the shoulder
+        for (const z of [0.0, 0.17, 0.34]) k.on(flip(e, [[0.655 - z * 0.05, 0.0, z - 0.06], [0.647 - z * 0.05, 0.0, z + 0.08], [0.558, 0.22, z + 0.08], [0.566, 0.22, z - 0.06]]), (kit, W, H) => {
+          k.at(0, 0, 0.006, () => k.prism([[-W * 0.36, -H / 2], [W * 0.36, -H / 2], [W / 2, -H * 0.3], [W / 2, H * 0.3], [W * 0.36, H / 2], [-W * 0.36, H / 2], [-W / 2, H * 0.3], [-W / 2, -H * 0.3]], 0.018, s.shell, 0.006));
+          k.at(0, 0, 0.018, () => k.lamp(0.016, H * 0.6, 0.004, ice, z ? 'power' : 'panel', { level: 1.3, body: s.dark }));
+        });
+      });
+      return [at.a, at.b, at.c];
+    },
+    outside(k, s) {
+      // the wing it sits on, flat and wide, its edge a dull violet
+      const f = [[-0.74, -0.16, 1.4], [-0.74, -0.15, -0.3], [-0.52, -0.2, -1.0], [-0.24, -0.215, -1.29], [0.24, -0.215, -1.29], [0.52, -0.2, -1.0], [0.74, -0.15, -0.3], [0.74, -0.16, 1.4]],
+        o = [[-6, -0.95, 3], [-4.2, -0.9, 0.4], [-2.2, -0.88, -2.4], [-0.3, -0.92, -5.2], [0.3, -0.92, -5.2], [2.2, -0.88, -2.4], [4.2, -0.9, 0.4], [6, -0.95, 3]];
+      skin(k, f, o, s.mark, [0, -5, 0], { cell: 0.32 });
+      skin(k, o, o.map(([x, y, z]) => [x * 1.05, y - 0.1, z * 1.05]), paint(0x4a3a72, 0.45), [0, -2, 0], { cell: 0.3 });
     }
   });
