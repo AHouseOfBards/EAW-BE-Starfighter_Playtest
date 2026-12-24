@@ -8,19 +8,23 @@ const ROOM = 15; // how far past the building's foot there is floor at least
 
 // The foot of `shape` (collmesh.js) at `scale` seen from above: `low`, the parts of it at the ground and what they shut in,
 // and `all`, everything there is over it, as fields of 0 and 1 with `per` dots a unit and `edge` units to spare all round.
-export function footprint(shape, scale, floor, edge, per) {
+export function footprint(shape, scale, floor, edge, per, sheets = false) {
   const { T } = shape;
   let x0 = Infinity,
     y0 = Infinity,
     x1 = -Infinity,
     y1 = -Infinity;
-  const tris = [];
+  const tris = [],
+    flat = [];
   for (let i = 0; i < T.length; i += 9) {
     const t = [];
     for (let k = 0; k < 9; k++) t.push(T[i + k] * scale);
     const foot = Math.min(t[2], t[5], t[8]) < floor + LOW;
-    // (a sheet that lies flat on the ground stands on nothing and shades nothing)
-    if (Math.max(t[2], t[5], t[8]) < floor + 2) continue;
+    // (a sheet that lies flat on the ground stands on nothing and shades nothing, but is a floor of the model's own)
+    if (Math.max(t[2], t[5], t[8]) < floor + 2) {
+      if (Math.min(t[2], t[5], t[8]) > floor - 2) flat.push(t);
+      continue;
+    }
     tris.push([t, foot]);
     if (!foot) continue;
     for (let k = 0; k < 9; k += 3) {
@@ -31,6 +35,7 @@ export function footprint(shape, scale, floor, edge, per) {
     }
   }
   if (!(x1 > x0)) return null;
+  if (sheets) for (const t of flat) for (let k = 0; k < 9; k += 3) (x0 = Math.min(x0, t[k])), (x1 = Math.max(x1, t[k])), (y0 = Math.min(y0, t[k + 1])), (y1 = Math.max(y1, t[k + 1]));
   x0 -= edge;
   y0 -= edge;
   x1 += edge;
@@ -107,7 +112,10 @@ export function footprint(shape, scale, floor, edge, per) {
     if (i < w * (h - 1)) open(i + w);
   }
   for (let i = 0; i < w * h; i++) if (!out[i]) low[i] = 1;
-  return { low, all, w, h, x0, y0, per };
+  // (`own`: with the model's own floor)
+  const own = sheets ? low.slice() : low;
+  if (sheets) for (const t of flat) fill(own, [0, 3, 6].map(k => [(t[k] - x0) * per, (t[k + 1] - y0) * per]));
+  return { low, all, own, w, h, x0, y0, per };
 }
 
 const FIELD = [
@@ -126,12 +134,25 @@ function slabsOf(f) {
   let on = new Uint8Array(nx * ny);
   for (let y = 0; y < f.h; y += 2)
     for (let x = 0; x < f.w; x += 2) {
-      if (!f.low[y * f.w + x]) continue;
+      if (!f.own[y * f.w + x]) continue;
       const u = f.x0 + x / f.per - ox,
         v = f.y0 + y / f.per - oy;
       for (let j = Math.floor((v - ROOM) / SLAB); j <= Math.floor((v + ROOM) / SLAB); j++) for (let i = Math.floor((u - ROOM) / SLAB); i <= Math.floor((u + ROOM) / SLAB); i++) if (i >= 0 && j >= 0 && i < nx && j < ny) for (const [a, b] of FIELD) on[(j - (j % 2) + b) * nx + i - (i % 2) + a] = 1;
     }
   const is = (i, j) => i >= 0 && j >= 0 && i < nx && j < ny && !!on[j * nx + i];
+  // (a gap of a field or two between parts of it is floor too)
+  const F = 2;
+  for (const [across, w, h] of [
+    [true, nx / F, ny / F],
+    [false, ny / F, nx / F]
+  ])
+    for (let j = 0; j < h; j++)
+      for (let i = 0, last = -9; i < w; i++) {
+        const at = k => (across ? [k * F, j * F] : [j * F, k * F]);
+        if (!is(...at(i))) continue;
+        if (i - last > 1 && i - last < 4) for (let k = last + 1; k < i; k++) for (const [a, b] of FIELD) on[(at(k)[1] + b) * nx + at(k)[0] + a] = 1;
+        last = i;
+      }
   for (let more = true; more; ) {
     more = false;
     for (let j = 0; j < ny; j++)
@@ -144,23 +165,25 @@ function slabsOf(f) {
   return { nx, ny, ox, oy, is };
 }
 
-// The floor under `o` (land.footings), whose model stands at `o.m`: { f, S }, its foot and its slabs.
+// The floor under `o` (land.footings), whose model stands at `o.m`: { f, S }, its foot and its slabs. It goes under all of
+// a floor the model has itself, or that one is let into the ground (`sunk`).
 export function slabUnder(o) {
   const { m, shape } = o,
     scale = Math.hypot(m[0], m[1]),
-    f = footprint(shape, scale, Math.max(shape.box[2] * scale, o.sunk || 0), 40, 1);
+    f = footprint(shape, scale, Math.max(shape.box[2] * scale, o.sunk || 0), 40, 1, !o.sunk);
   return f && { f, S: slabsOf(f), c: m[0] / scale, s: m[1] / scale };
 }
 
-// How high floors stand over the ground at a place: a function of (x, y) for the floors of `footings`.
+// How high floors stand over the ground at a place: a function of (x, y) for the floors of `footings`, with the most it may
+// be (`high`) and whether there is one within `room` of a place (`near`).
 export function decksOf(footings) {
   const all = footings
     .filter(o => o.slab)
     .map(({ m, slab: { S, c, s } }) => {
       const r = Math.max(Math.hypot(S.ox, S.oy), Math.hypot(S.ox + S.nx * SLAB, S.oy + S.ny * SLAB), Math.hypot(S.ox + S.nx * SLAB, S.oy), Math.hypot(S.ox, S.oy + S.ny * SLAB));
-      return { x: m[12], y: m[13], c, s, S, r2: r * r };
+      return { x: m[12], y: m[13], c, s, S, r, r2: r * r };
     });
-  return (x, y) => {
+  const deckAt = (x, y) => {
     for (const d of all) {
       const dx = x - d.x,
         dy = y - d.y;
@@ -168,4 +191,7 @@ export function decksOf(footings) {
     }
     return 0;
   };
+  deckAt.high = all.length ? THICK : 0;
+  deckAt.near = (x, y, room) => all.some(d => Math.abs(x - d.x) < d.r + room && Math.abs(y - d.y) < d.r + room);
+  return deckAt;
 }

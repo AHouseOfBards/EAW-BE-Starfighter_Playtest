@@ -116,7 +116,7 @@ function slabMesh(s, rnd, uv) {
           dx = (b[0] - a[0]) / SLAB,
           dy = (b[1] - a[1]) / SLAB,
           // (a corner of the floor is broken off now and then)
-          cut = open[k] && before && rnd() < 0.5 ? 2 + 5 * rnd() : 0;
+          cut = open[k] && before && rnd() < 0.5 ? 1.5 + 2.5 * rnd() : 0;
         if (cut) {
           const q = C[(k + 3) % 4],
             ex = (q[0] - a[0]) / SLAB,
@@ -127,10 +127,10 @@ function slabMesh(s, rnd, uv) {
         if (!open[k]) continue;
         // (and its edge is chipped)
         const from = cut ? cut + 1 : 0;
-        const chip = rnd() < 0.2 ? 5 + rnd() * 14 : -9;
+        const chip = rnd() < 0.12 ? 5 + rnd() * 14 : -9;
         for (let d = 3; d < SLAB - 2; d += 2 + rnd() * 2.6) {
           if (d < from) continue;
-          const deep = Math.abs(d - chip) < 1.9 ? 0.9 + 1.3 * rnd() : 0.22 * rnd();
+          const deep = Math.abs(d - chip) < 1.6 ? 0.5 + 0.5 * rnd() : 0.08 * rnd();
           ring.push([a[0] + dx * d + In[k][0] * deep, a[1] + dy * d + In[k][1] * deep, true]);
         }
       }
@@ -422,7 +422,49 @@ function shadePicture(dark, w, h, trod = null, tint = null) {
     for (let c = 0; c < 3; c++) data[i * 4 + c] = clamp((1 - (1 - dark[i]) * (trod ? 1 - trod[i] * (1 - tint[c]) : 1)) * e, 0, 1) * 255;
     data[i * 4 + 3] = 255;
   }
-  return pictureFrom(data, w, h);
+  return { data, w, h };
+}
+// `parts`, each a sheet with its picture ({ map, pos, uv, idx }), as one mesh with all the pictures side by side on one: one
+// call to draw them all.
+function sheetOf(parts, name) {
+  const root = new THREE.Group();
+  root.name = name;
+  if (!parts.length) return root;
+  const maps = [...new Set(parts.map(q => q.map))].sort((a, b) => b.h - a.h),
+    at = new Map(),
+    W = Math.max(1024, 2 ** Math.ceil(Math.log2(Math.max(Math.sqrt(maps.reduce((n, m) => n + (m.w + 4) * (m.h + 4), 0)), ...maps.map(m => m.w + 4)))));
+  let x = 0,
+    y = 0,
+    row = 0;
+  for (const m of maps) {
+    if (x + m.w + 4 > W) (x = 0), (y += row), (row = 0);
+    at.set(m, [x + 2, y + 2]);
+    x += m.w + 4;
+    row = Math.max(row, m.h + 4);
+  }
+  const H = y + row,
+    all = new Uint8Array(W * H * 4),
+    pos = [],
+    uv = [],
+    idx = [];
+  for (const m of maps) for (let j = 0; j < m.h; j++) all.set(m.data.subarray(j * m.w * 4, (j + 1) * m.w * 4), ((at.get(m)[1] + j) * W + at.get(m)[0]) * 4);
+  for (const q of parts) {
+    const n = pos.length / 3,
+      [ax, ay] = at.get(q.map);
+    for (const v of q.pos) pos.push(v);
+    for (let i = 0; i < q.uv.length; i += 2) uv.push((ax + q.uv[i] * q.map.w) / W, (ay + q.uv[i + 1] * q.map.h) / H);
+    for (const i of q.idx) idx.push(i + n);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  const m = new THREE.Mesh(g, shadeMaterial(pictureFrom(all, W, H)));
+  m.matrixAutoUpdate = false;
+  m.renderOrder = 1;
+  root.add(m);
+  return root;
 }
 // Where the ground about a field `F` (1 where something stands) is trodden, 0 to 1: close to it, unevenly, and along the
 // ways `tracks` that lead off it.
@@ -460,15 +502,7 @@ function shadeSheet(land, map, x, y, c, s, x0, y0, w, h, lift) {
         idx.push(a, a + 1, a + nx + 2, a, a + nx + 2, a + nx + 1);
       }
     }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
-  g.setIndex(idx);
-  g.computeBoundingSphere();
-  const m = new THREE.Mesh(g, shadeMaterial(map));
-  m.matrixAutoUpdate = false;
-  m.renderOrder = 1;
-  return m;
+  return { map, pos, uv, idx };
 }
 
 // The mean colour of ground layer `l`, as it is lit.
@@ -535,8 +569,8 @@ function cablesOf(land, seed) {
 
 // Everything of it for `land`, to go in its scene.
 export async function layFloors(land) {
-  const root = new THREE.Group();
-  root.name = 'SfLandFloors';
+  const root = new THREE.Group(),
+    sheets = [];
   const t = land.source.terrain,
     B = land.beyond,
     layer = cell => t.layers[t.layerIndex[cell]],
@@ -590,28 +624,34 @@ export async function layFloors(land) {
         under = i => F[i] && near[i] > 0.8,
         D = near.map((v, i) => (under(i) ? 0 : 1 - (1 - 0.72 * v) * (1 - 0.34 * far[i]))),
         tracks = marksOf(f, w, h, 1, S.ox - WALK, S.oy - WALK, randoms(seed), true);
-      root.add(shadeSheet(land, shadePicture(D, w, h, troddenBy(F, w, h, 26, tracks, n).map((v, i) => (under(i) ? 0 : v)), tint), m[12], m[13], c, s, S.ox - WALK, S.oy - WALK, w, h, 0.4));
+      sheets.push(shadeSheet(land, shadePicture(D, w, h, troddenBy(F, w, h, 26, tracks, n).map((v, i) => (under(i) ? 0 : v)), tint), m[12], m[13], c, s, S.ox - WALK, S.oy - WALK, w, h, 0.4));
       continue;
     }
     const f = footprint(shape, scale, Math.max(shape.box[2] * scale, o.sunk || 0), made ? REACH + 8 : 46, 1);
-    if (f) root.add(shadeSheet(land, shadePicture(shadeOf(f), f.w, f.h, made ? null : troddenBy(f.low, f.w, f.h, 20, null, n), tint), m[12], m[13], c, s, f.x0, f.y0, f.w, f.h, 0.5));
+    if (f) sheets.push(shadeSheet(land, shadePicture(shadeOf(f), f.w, f.h, made ? null : troddenBy(f.low, f.w, f.h, 20, null, n), tint), m[12], m[13], c, s, f.x0, f.y0, f.w, f.h, 0.5));
   }
   const cables = cablesOf(land, land.seed || 1);
   if (cables) root.add(cables);
+  root.add(sheetOf(sheets, 'SfLandShade'));
+  root.name = 'SfLandFloors';
   return root;
 }
 
+const FOUR = [
+  [-0.5, -0.5],
+  [0.5, -0.5],
+  [0.5, 0.5],
+  [-0.5, 0.5]
+];
 // The dark at the foot of the map's own larger things (`list`: land.things.list), one picture for each kind of them.
 export function shadeThings(land, list, wanted) {
-  const root = new THREE.Group(),
+  const sheets = [],
     kinds = new Map();
-  root.name = 'SfLandFeet';
   for (const o of list) {
     if (!o.shape || o.far || !wanted(o)) continue;
     if (!kinds.has(o.shape)) kinds.set(o.shape, []);
     kinds.get(o.shape).push(o);
   }
-  const quad = new THREE.PlaneGeometry(1, 1);
   for (const [shape, all] of kinds) {
     const b = shape.box,
       size = Math.max(b[3] - b[0], b[4] - b[1]) * all[0].scale;
@@ -619,11 +659,10 @@ export function shadeThings(land, list, wanted) {
     const per = Math.min(1.5, 200 / (size + 40)),
       f = footprint(shape, all[0].scale, 0, clamp(size * 0.3, 7, 20), per);
     if (!f) continue;
-    const im = new THREE.InstancedMesh(quad, shadeMaterial(shadePicture(shadeOf(f), f.w, f.h, troddenBy(f.low, f.w, f.h, 12 * per, null, kinds.size), [0.84, 0.8, 0.74])), all.length),
-      q = new THREE.Matrix4(),
+    const map = shadePicture(shadeOf(f), f.w, f.h, troddenBy(f.low, f.w, f.h, 12 * per, null, kinds.size), [0.84, 0.8, 0.74]),
       w = f.w / per,
       h = f.h / per;
-    all.forEach((o, i) => {
+    all.forEach(o => {
       const k = all[0].scale,
         cx = (f.x0 + w / 2) / k,
         cy = (f.y0 + h / 2) / k,
@@ -638,13 +677,15 @@ export function shadeThings(land, list, wanted) {
         r = o.scale / k;
       // (flat on the ground, along its slope)
       const up = (X, Y) => -(N.x * X + N.y * Y) / Math.max(0.3, N.z);
-      q.set(ux * w * r, -uy * h * r, 0, x, uy * w * r, ux * h * r, 0, y, up(ux, uy) * w * r, up(-uy, ux) * h * r, 1, land.heightAt(x, y) + 0.6, 0, 0, 0, 1);
-      im.setMatrixAt(i, q);
+      const z = land.groundAt(x, y) + 0.6,
+        pos = [];
+      for (const [i, j] of FOUR) {
+        const X = i * ux * w * r - j * uy * h * r,
+          Y = i * uy * w * r + j * ux * h * r;
+        pos.push(x + X, y + Y, z + up(X, Y));
+      }
+      sheets.push({ map, pos, uv: [0, 0, 1, 0, 1, 1, 0, 1], idx: [0, 1, 2, 0, 2, 3] });
     });
-    im.computeBoundingSphere();
-    im.matrixAutoUpdate = false;
-    im.renderOrder = 1;
-    root.add(im);
   }
-  return root;
+  return sheetOf(sheets, 'SfLandFeet');
 }

@@ -382,7 +382,7 @@ export function planBase(land, faction, side, seed) {
   // (each building to destroy, on every page: its place, its state (`alt`, one of its models: 0 new, 3 a wreck) and
   // whether it is gone: tendBase)
   land.standing = [1, 2, 3].flatMap(stage =>
-    types[stage] ? sites[stage].map(p => ({ stage, faction, type: types[stage], land: db.type(baseOf(faction)[stage - 1]), x: p.x, y: p.y, z: land.groundAt(p.x, p.y) - sunk(faction, stage), heading: face, unit: null, alt: 0, gone: false, missed: 0 })) : []
+    types[stage] ? sites[stage].map(p => ({ stage, faction, type: types[stage], land: db.type(baseOf(faction)[stage - 1]), x: p.x, y: p.y, z: standAt(land, p.x, p.y, faction, stage), heading: face, unit: null, alt: 0, gone: false, missed: 0 })) : []
   );
 }
 
@@ -450,11 +450,14 @@ function sizeUp(type, land, wide) {
 }
 
 const sunk = (faction, stage) => ownBase(faction)?.sink?.[stage] || 0;
+// How high a stage's building at (x, y) stands: on its floor, or let into the ground to hide the one its model has.
+const standAt = (land, x, y, faction, stage) => (sunk(faction, stage) ? land.heightAt(x, y) - sunk(faction, stage) : land.groundAt(x, y));
 
 // How far building `type` reaches over the ground from its middle.
 function spread(type, land) {
   const shape = type && landSolidOf(getModelData(type.str('Space_Model_Name') || landModelOf(type, land.source)));
-  return shape ? footOf(shape).wide * type.num('Scale_Factor', 1) : 0;
+  // (of the whole of it: a walker's legs stand closer than its knees)
+  return shape ? Math.max(footOf(shape).wide, Math.min(wholeOf(shape), footOf(shape).wide * 1.4)) * type.num('Scale_Factor', 1) : 0;
 }
 
 // The shield over command center `type` at `at`: a ball about its foot, clear of the whole of it. `up` while any of the
@@ -520,7 +523,7 @@ export const landRaidMethods = {
       for (const p of sites[stage]) {
         const u = B[stage] && this.world.spawn(B[stage], st.owner, p.x, p.y, face);
         if (!u || u.isSquad) continue;
-        u.z = land.groundAt(p.x, p.y) - sunk(st.team.factionName, stage);
+        u.z = standAt(land, p.x, p.y, st.team.factionName, stage);
         u.noGarrison = true;
         u.sfRole = 'ground';
         u.sfGround = stage;

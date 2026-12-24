@@ -26,7 +26,8 @@ await loadGameData();
 const { getModelData } = await import('../public/js/model.js');
 const { findRaidMaps } = await import('../public/js/game/sfmodes.js');
 const { landSolidOf } = await import('../public/js/game/collmesh.js');
-const { fitOf, footOf } = await import('../public/js/game/sflandseat.js');
+const { crowdedBy, fitOf, footOf } = await import('../public/js/game/sflandseat.js');
+const { decksOf, SLAB } = await import('../public/js/game/sflandslab.js');
 const { layRaid } = await import('../public/js/game/sflandraid.js');
 
 const TREE = /(?<!s)tree|palm|maple|(?<!s)pine|canopy/i,
@@ -69,6 +70,21 @@ for (const file of maps)
       assert.ok(uneven <= bears(tall * t.scale), `${at} is ${uneven.toFixed(1)} deeper in the ground on one side than the other, ${(tall * t.scale) | 0} tall`);
       most[kind] = Math.max(most[kind] || 0, uneven);
     }
+    // no two floors meet
+    const floors = land.footings.filter(f => f.slab);
+    for (const f of floors) {
+      const { S, c, s } = f.slab,
+        rest = decksOf(floors.filter(g => g !== f));
+      for (let j = 0; j < S.ny; j++)
+        for (let i = 0; i < S.nx; i++) {
+          const u = S.ox + (i + 0.5) * SLAB,
+            v = S.oy + (j + 0.5) * SLAB;
+          if (S.is(i, j)) assert.equal(rest(f.m[12] + c * u - s * v, f.m[13] + s * u + c * v), 0, `${name}: two floors lie over each other`);
+        }
+    }
+    // nothing of the map's stands in the base's buildings, or against them
+    const own = new Set([...land.base, ...land.stores, ...land.standing].map(b => b.x + ' ' + b.y));
+    for (const t of land.things.list) if (t.shape && !own.has(t.x + ' ' + t.y)) assert.ok(!crowdedBy(land, t.shape, t.m, 20), `${name}: ${t.type.name} stands against a building at ${t.x | 0}, ${t.y | 0}`);
     for (const s of land.standing) {
       const k = s.type.num('Scale_Factor', 1),
         c = Math.cos(s.heading) * k,

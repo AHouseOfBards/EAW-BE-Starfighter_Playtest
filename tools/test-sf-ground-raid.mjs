@@ -110,7 +110,11 @@ for (const file of MAPS) {
       z1 = land.surfaceAt(x1, y1) - 0.01 - rnd() * 10,
       t = land.hitGround(x, y, z, x1, y1, z1);
     assert.ok(t >= 0, `${file}: a step goes through the ground at ${x | 0}, ${y | 0}`);
-    assert.ok(Math.abs(z + (z1 - z) * t - land.surfaceAt(x + (x1 - x) * t, y + (y1 - y) * t)) < 0.1, `${file}: and stops on it`);
+    // (at the side of a floor, anywhere up it)
+    const X = x + (x1 - x) * t,
+      Y = y + (y1 - y) * t,
+      side = Math.max(...[-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => Math.abs(land.deckAt(X + i * 0.2, Y + j * 0.2) - land.deckAt(X, Y)))));
+    assert.ok(Math.abs(z + (z1 - z) * t - land.surfaceAt(X, Y)) < 0.1 + side, `${file}: and stops on it`);
   }
 }
 

@@ -380,7 +380,7 @@ export function makeLand(map, opts = {}) {
       }
     return o;
   };
-  const land = { deckAt: () => 0 };
+  const land = { deckAt: Object.assign(() => 0, { high: 0, near: () => false }) };
   let top = null,
     ground = null;
   let covered = null;
@@ -528,6 +528,31 @@ export function makeLand(map, opts = {}) {
     }
     return found;
   };
+  // `t` (what hitPiece found), or sooner if the step meets one of a base's floors (land.deckAt).
+  const hitDeck = (ax, ay, az, bx, by, bz, o, t) => {
+    const l = Math.hypot(bx - ax, by - ay);
+    if (!land.deckAt.high || t === 0 || !land.deckAt.near((ax + bx) / 2, (ay + by) / 2, l / 2)) return t;
+    const end = t < 0 ? 1 : t,
+      n = Math.ceil((l * end) / 6) || 1,
+      over = q => {
+        const x = ax + (bx - ax) * q,
+          y = ay + (by - ay) * q,
+          d = land.deckAt(x, y);
+        return d ? az + (bz - az) * q - heightAt(x, y) - d : 1;
+      };
+    for (let i = 0; i <= n; i++) {
+      let q = (end * i) / n;
+      if (over(q) >= 0) continue;
+      let p = i ? (end * (i - 1)) / n : q;
+      for (let k = 0; k < 10; k++) over((p + q) / 2) < 0 ? (q = (p + q) / 2) : (p = (p + q) / 2);
+      if (o) {
+        o.x = o.y = 0;
+        o.z = 1;
+      }
+      return q;
+    }
+    return t;
+  };
   const hitGround = (ax, ay, az, bx, by, bz, o = null) => {
     const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / PIECE));
     for (let k = 0; k < n; k++) {
@@ -538,8 +563,8 @@ export function makeLand(map, opts = {}) {
         z = az + (bz - az) * q,
         z0 = az + (bz - az) * p;
       // (well above everything near: most shots and craft)
-      if (known(x, y) && Math.min(z, z0) > pooled(ground, x, y)) continue;
-      const t = hitPiece(ax + (bx - ax) * p, ay + (by - ay) * p, z0, x, y, z, o);
+      if (known(x, y) && Math.min(z, z0) > pooled(ground, x, y) + land.deckAt.high) continue;
+      const t = hitDeck(ax + (bx - ax) * p, ay + (by - ay) * p, z0, x, y, z, o, hitPiece(ax + (bx - ax) * p, ay + (by - ay) * p, z0, x, y, z, o));
       if (t >= 0) return p + (q - p) * t;
     }
     return -1;

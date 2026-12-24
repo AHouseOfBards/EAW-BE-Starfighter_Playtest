@@ -87,6 +87,63 @@ export function fitOf(land, shape, m) {
   return { gap, sunk };
 }
 
+// `shape` as seen from above: the middles of the squares it covers, of 64 across the longer side of it, [x, y, z, ...] (z: the
+// height of the last of it found there).
+const PLAN = 64,
+  plans = new WeakMap();
+function planOf(shape) {
+  let plan = plans.get(shape);
+  if (plan) return plan;
+  const { T, box: b } = shape,
+    d = Math.max(b[3] - b[0], b[4] - b[1], 1e-3) / PLAN,
+    cells = new Map();
+  for (let i = 0; i < T.length; i += 9) {
+    const [x, y, z, X, Y, Z, U, V, W] = T.subarray(i, i + 9),
+      n = Math.min(PLAN, Math.ceil(Math.max(Math.hypot(X - x, Y - y), Math.hypot(U - x, V - y), Math.hypot(U - X, V - Y)) / d) || 1);
+    for (let u = 0; u <= n; u++)
+      for (let v = 0; v <= n - u; v++) {
+        const s = u / n,
+          t = v / n;
+        cells.set(Math.floor((x + (X - x) * s + (U - x) * t - b[0]) / d) * (PLAN + 2) + Math.floor((y + (Y - y) * s + (V - y) * t - b[1]) / d), z + (Z - z) * s + (W - z) * t);
+      }
+  }
+  plan = new Float32Array(cells.size * 3);
+  let k = 0;
+  for (const [c, z] of cells) {
+    plan[k++] = b[0] + (Math.floor(c / (PLAN + 2)) + 0.5) * d;
+    plan[k++] = b[1] + ((c % (PLAN + 2)) + 0.5) * d;
+    plan[k++] = z;
+  }
+  plans.set(shape, plan);
+  return plan;
+}
+
+const reachOf = b => Math.hypot(Math.max(-b[0], b[3]), Math.max(-b[1], b[4]));
+
+// Whether any of `shape`, placed by `m`, is within `room` of a building of the raid's (land.footings): of the whole of it, legs,
+// roof and all, seen from above.
+export function crowdedBy(land, shape, m, room) {
+  const far = Math.hypot(reachOf(shape.box), Math.max(-shape.box[2], shape.box[5]) * 0.3) * Math.max(Math.hypot(m[0], m[1], m[2]), Math.hypot(m[4], m[5], m[6]));
+  for (const { m: q, shape: s } of land.footings) {
+    const k = Math.hypot(q[0], q[1]),
+      dx = m[12] - q[12],
+      dy = m[13] - q[13];
+    if (Math.hypot(dx, dy) > far + reachOf(s.box) * k + room) continue;
+    const c = q[0] / k,
+      n = q[1] / k,
+      [x0, y0, , x1, y1] = s.box,
+      P = planOf(shape);
+    for (let i = 0; i < P.length; i += 3) {
+      const X = m[0] * P[i] + m[4] * P[i + 1] + m[8] * P[i + 2] + dx,
+        Y = m[1] * P[i] + m[5] * P[i + 1] + m[9] * P[i + 2] + dy,
+        u = X * c + Y * n,
+        v = Y * c - X * n;
+      if (u > x0 * k - room && u < x1 * k + room && v > y0 * k - room && v < y1 * k + room) return true;
+    }
+  }
+  return false;
+}
+
 // The foot of `shape` placed by `m`: its middle, the way it lies (`c`, `s`) and half its length and width, or null.
 export function footBox(shape, m) {
   const { box } = footOf(shape);

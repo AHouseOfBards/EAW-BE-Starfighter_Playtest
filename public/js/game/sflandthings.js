@@ -5,7 +5,7 @@
 import { meshHitNormal, landSolidOf } from './collmesh.js';
 import { SRC_CELL, landModelOf, noise } from './sfland.js';
 import { sowBeyond } from './sflandbeyond.js';
-import { fitOf, footOf, lean, lieOf } from './sflandseat.js';
+import { crowdedBy, fitOf, footOf, lean, lieOf } from './sflandseat.js';
 import { isLine, isTower, isWild, onWalls, towersOf } from './sflandcity.js';
 
 const DEG = Math.PI / 180;
@@ -395,6 +395,13 @@ export function standThings(land, modelOf) {
     return [{ x: o.x, y: o.y, r: f.wide * o.scale * 0.85 }];
   });
   if (built.length) all = all.filter(o => o.own || o.far || !SOFT.test(o.name) || !built.some(b => Math.hypot(b.x - o.x, b.y - o.y) < b.r));
+  // (nor does a rock or a building of the map's reach into one of the raid's, all of it, or stand right against it)
+  const base = new Set([...(land.base || []), ...(land.stores || [])].map(b => b.x + ' ' + b.y)),
+    crowds = o => {
+      const shape = !o.far && !base.has(o.x + ' ' + o.y) && landSolidOf(modelOf(landModelOf(o.type, land.source)));
+      return !!shape && crowdedBy(land, shape, placed(o).m, 24);
+    };
+  if (land.footings?.length) all = all.filter(o => !crowds(o));
   for (const o of all) {
     if (o.loose && o.own && !o.grows) o.z = land.groundAt(o.x, o.y) + o.lift;
     put(o);
