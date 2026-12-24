@@ -5,7 +5,7 @@
 // To make one: starfighter-mods.md, section 12.
 
 import { droid, republic, royal, separatist } from './sfcabinsclone.js';
-import { banshee, broadsword, longsword, sabre, seraph } from './sfcabinshalo.js';
+import { banshee, broadsword, heavy, longsword, sabre, seraph } from './sfcabinshalo.js';
 import { tieAdvanced, tieBomber, tieDefender, tieFighter, tieInterceptor, tiePhantom } from './sfcabinsimperial.js';
 import { awing, bwing, falcon, vwing, xwing, ywing, z95 } from './sfcabinsrebel.js';
 import { chiss, corporate, gunboat, hutt, veteran } from './sfcabinsrim.js';
@@ -441,6 +441,19 @@ export const CABINS = {
     ],
     mfd: { frame: '#5068b0', bright: '#dce6ff', head: ['rgba(32, 58, 140, 0.92)', 'rgba(12, 22, 54, 0.95)'], line: 'rgba(130, 170, 255, 0.42)', grid: 'rgba(130, 170, 255, 0.28)', scan: 'rgba(130, 170, 255, 0.03)', well: 'rgba(5, 7, 16, 0.97)' },
     build: seraph
+  },
+  halo_cov_heavy: {
+    seed: 318,
+    mid: [0, 0.1, -0.1],
+    far: 0.85,
+    bare: [0.8, 0.6, 0.8],
+    worn: -0.15,
+    glow: [
+      [[0, -0.16, -0.46, 60], [0.11, 0.05, 0.09]],
+      [[0.2, 0.35, 0.0, 1.3], [0.4, 0.26, 0.4]]
+    ],
+    mfd: { frame: '#a04a8c', bright: '#ffe0f4', head: ['rgba(122, 30, 92, 0.92)', 'rgba(46, 11, 35, 0.95)'], line: 'rgba(255, 130, 214, 0.42)', grid: 'rgba(255, 130, 214, 0.28)', scan: 'rgba(255, 130, 214, 0.03)', well: 'rgba(14, 5, 12, 0.97)' },
+    build: heavy
   }
 };
 

@@ -876,3 +876,139 @@ export function seraph(k) {
     k.both(e => limb(k, [[1.5, -0.85, 0.8], [1.95, -0.95, -0.8], [1.6, -1.05, -2.8]].map(p => m(e, p)), [0.16, 0.2, 0.05], s.mark, { seg: 12 }));
   });
 }
+
+// ---------------------------------------------------------------- the Covenant's heavy craft
+
+// Cerastes, Tarasque: from the same yards as the Seraph, for the ones sent in first. The shell is doubled and doubled again,
+// plates over plates, with the heat of the guns let out between them; two horns of armour stand in the window's own frame.
+export function heavy(k) {
+  const s = materials({ shell: 0x4a1f4c, frame: 0x7a3a78, tub: 0x2a1330, trim: 0xb05a9c, hull: 0x4b3a78, mark: 0x2c2448, floor: 0x38223c, leather: 0x2c1a2e, roll: 0x1c0f20, face: '#1a0c1c', ink: '#ffc0ea', gloss: 0.24, gun: 0x5a4a60, steel: 0xb096b8, lit: { on: 0xff7ad0, good: 0x7affd8, cool: 0x58c8ff, bad: 0xff4a4a }, glyphs: true }),
+    plain = { ...s, glyphs: false },
+    hot = 0xff4fb0,
+    skinM = paint(0x35163a, 0.2),
+    rim = bare(0x9a6a9c, 0.22),
+    m = (e, p) => [e * p[0], p[1], p[2]],
+    to = [0, 0.05, -0.1],
+    at = {
+      a: [0.5, -0.15, -1.08],
+      A: [0.7, 0.12, -0.94],
+      T: [0.42, 0.46, -0.76],
+      M: [0, 0.54, -0.72],
+      b: [0.82, -0.12, -0.4],
+      B: [0.86, 0.14, -0.36],
+      U: [0.52, 0.6, -0.24],
+      N: [0, 0.68, -0.2],
+      c: [0.76, -0.1, 0.5],
+      C: [0.8, 0.14, 0.5],
+      V: [0.46, 0.54, 0.5],
+      O: [0, 0.62, 0.5]
+    },
+    sill = [at.a, at.b, at.c];
+  cage(k, s, at, {
+    to,
+    panes: [['-a', 'a', 'A', 'T', 'M', '-T', '-A'], ['A', 'B', 'U', 'T']],
+    skins: [[['a', 'b', 'B', 'A'], skinM], [['b', 'c', 'C', 'B'], skinM], [['B', 'C', 'V', 'U'], skinM], [['T', 'U', 'N', 'M'], skinM], [['U', 'V', 'O', 'N'], skinM], [['-c', 'c', 'C', '-C'], skinM], [['-C', 'C', 'V', '-V'], skinM], [['-V', 'V', 'O'], skinM]]
+  });
+  // a plate of shell with a turned edge, bellied like a carapace; `w` by `h`, thick `d`
+  const plate2 = (w, h, d, mm) => {
+    const r = [[1, 0], [0.97, 0.55], [0.86, 0.85], [0.6, 1]].map(([f, z]) => rounded([[-w / 2, -h / 2, 0], [w / 2, -h / 2, 0], [w * 0.42, h / 2, 0], [-w * 0.42, h / 2, 0]], Math.min(w, h) * 0.3, 3).map(([x, y]) => [x * f, y * f, z * d]));
+    loft(k, r, mm);
+    const t = r[3];
+    for (let i = 1; i < t.length - 1; i++) wall(k, [t[0], t[i], t[i + 1], t[i + 1]], mm, [0, 0, 9]);
+  };
+  k.both(e => {
+    const p = (...l) => l.map(q => m(e, q));
+    // the horns: they grow out of the sill, lean in over the glass and end in the air, as they do outside
+    limb(k, p([0.6, -0.34, -1.06], at.a, [0.585, 0.02, -1.0], [0.6, 0.2, -0.9], [0.53, 0.36, -0.8], [0.4, 0.475, -0.75], [0.2, 0.545, -0.725], [0, 0.565, -0.71]), [0.09, 0.062, 0.04, 0.032, 0.03, 0.034, 0.04, 0.05], s.frame, { flat: 1.3, to, seg: 12 });
+    limb(k, p([0.5, -0.13, -1.05], [0.47, 0.03, -1.0], [0.505, 0.17, -0.93], [0.6, 0.27, -0.85]), [0.034, 0.021, 0.014, 0.005], rim, { flat: 1.2, to, seg: 10 });
+    limb(k, p(at.b, at.B, [0.71, 0.38, -0.31], at.U, [0.26, 0.655, -0.22], at.N), [0.06, 0.05, 0.04, 0.046, 0.05, 0.055], s.frame, { flat: 1.1, to, seg: 12 });
+    limb(k, p([0.46, -0.16, -1.1], at.a, [0.68, -0.135, -0.72], at.b, [0.8, -0.11, 0.1], at.c), [0.03, 0.045, 0.036, 0.05, 0.044, 0.044], s.frame, { flat: 0.9, to, seg: 12 });
+    limb(k, p(at.A, at.B, at.C), [0.03, 0.04, 0.034], s.frame, { flat: 0.9, to, seg: 12 });
+    // ---- plates on plates: along the flank under the glass, and behind the shoulder; between them the heat shows
+    const flank = (z, y, w, h, i, x) => k.at(e * x, y, z, 0, -e * (HALF - (z < -0.4 ? 0.42 : 0.0)), 0, () => {
+      k.at(0, 0, 0, i ? -0.1 : 0.1, 0, 0, () => plate2(w, h, 0.045, i ? s.shell : s.frame));
+    });
+    flank(-0.62, 0.0, 0.3, 0.2, 0, 0.755);
+    for (let i = 0; i < 4; i++) {
+      const z = -0.24 + i * 0.2;
+      flank(z, 0.012, 0.215, 0.21, i % 2, 0.85 - i * 0.012);
+      flank(z + 0.02, 0.27, 0.215, 0.23, (i + 1) % 2, 0.79 - i * 0.012);
+      flank(z, -0.23, 0.215, 0.2, i % 2, 0.84 - i * 0.012);
+    }
+    strip(k, (e > 0 ? l => l : l => l.reverse())(p([0.808, -0.122, -0.33], [0.785, -0.118, 0.1], [0.762, -0.112, 0.46])), 0.011, hot, { level: 1.4 });
+    strip(k, (e > 0 ? l => l : l => l.reverse())(p([0.81, 0.14, -0.3], [0.795, 0.14, 0.1], [0.78, 0.14, 0.46])), 0.009, hot, { level: 1.1 });
+    // ---- the vessels: plasma for the guns, in ribbed jars whose glow says how hot they are
+    for (const z of [-0.05, 0.16]) k.at(e * 0.6, -0.235, z, () => {
+      k.lathe([[0.075, -0.12], [0.085, -0.1], [0.07, -0.06], [0.076, 0.03], [0.085, 0.06], [0.06, 0.085], [0.03, 0.1], [0, 0.104]], s.frame, { seg: 26, sharp: 0.25 });
+      for (let i = 0; i < 3; i++) k.at(0, -0.045 + i * 0.03, 0, () => k.torus(0.076, 0.0055, rim, { seg: 24, tube: 7 }));
+      for (let i = 0; i < 8; i++) k.at(Math.cos(i * 0.785) * 0.073, -0.015, Math.sin(i * 0.785) * 0.073, 0, HALF - i * 0.785, 0, () => k.lamp(0.012, 0.055, 0.004, hot, 'heatNow', { level: 1.6 }));
+      k.at(0, 0.1, 0, -HALF, 0, 0, () => k.lamp(0.022, 0.022, 0.004, hot, 'heat', { round: true, level: 1.2, body: rim }));
+      limb(k, [[0, 0.09, 0], [e * 0.06, 0.13, 0.0], [e * 0.16, 0.1, 0.02]], [0.016, 0.014, 0.02], rim, { seg: 9 });
+    });
+  });
+  // the crest overhead: a spine of three plates, a grille of slots between them
+  for (let i = 0; i < 3; i++) k.at(0, [0.585, 0.655, 0.645][i], [-0.5, -0.12, 0.24][i], HALF - [0.24, 0.0, -0.09][i], 0, 0, () => plate2(0.42 - i * 0.05, 0.3, 0.05, i % 2 ? s.shell : s.frame));
+  for (const [y, z] of [[0.625, -0.32], [0.655, 0.06]]) for (let i = -3; i <= 3; i++) k.at(i * 0.045, y, z, HALF, 0, 0, () => k.lamp(0.03, 0.008, 0.004, hot, 'panel', { level: 1.0, body: s.dark }));
+  onePilot(k, s, {
+    sill,
+    lip: { line: [[0, -0.083], [0.07, -0.0775], [0.16, -0.0735], [0.24, -0.077], [0.3, -0.096]], thick: 0.055, tall: 0.02, m: s.shell, roll: s.frame, r: 0.009 },
+    // like the mouth of the craft: a jaw under, two tusks up beside the screens
+    plate: { line: [[-0.16, -0.27], [-0.05, -0.256], [0.05, -0.256], [0.16, -0.27], [0.27, -0.248], [0.34, -0.2], [0.352, -0.13], [0.33, -0.075], [0.29, -0.0945], [0.255, -0.0865], [-0.255, -0.0865], [-0.29, -0.0945], [-0.33, -0.075], [-0.352, -0.13], [-0.34, -0.2], [-0.27, -0.248]], m: s.shell, deep: 0.06 },
+    warn: null,
+    face: { rowY: -0.278, rowW: 0.42, row: [[3, 'studs', [['A', 'good', 'power'], ['B', 'cool', 'alt'], ['C', 'on', 'panel']]], [2, 'readout', '', 'on', 5], [3, 'studs', [['D', 'good', 'comms'], ['E', 'on', 'panel'], ['F', 'bad', 'fire']]]] },
+    bezel: { bolts: false, m: s.dark },
+    left: null,
+    right: null,
+    look: { x: -0.305, m: s.frame, trim: rim },
+    floor: { lean: 0.0, inner: 0.3, top: s.shell, lip: rim },
+    rib: null,
+    fly: { make: () => {
+      limb(k, [[0, -0.07, 0], [0, -0.02, 0.006], [0, 0.03, 0.0], [0, 0.07, -0.02]], [0.017, 0.024, 0.022, 0.03], s.leather, { seg: 14, flat: 1.2 });
+      limb(k, [[0, -0.065, -0.012], [0, -0.04, -0.05], [0, 0.03, -0.055], [0, 0.085, -0.03]], [0.01, 0.013, 0.013, 0.012], rim, { seg: 9, flat: 0.6 });
+      k.at(0, 0.088, 0.0, -0.8, 0, 0, () => k.lamp(0.016, 0.016, 0.004, s.lit.bad, 'panel', { round: true, level: 0.8, body: rim }));
+    } },
+    sit: null,
+    pull: false,
+    back: { m: skinM }
+  });
+  caution(k, plain, [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']], { split: 0.045, step: 0.054, y: -0.083, z: -0.4825, w: 0.05, m: s.dark });
+  // shields of shell at the jaw's ends, with what is to be read let into each
+  k.both(e => {
+    k.at(e * 0.392, -0.172, -0.462, -0.12, -e * 0.66, 0, () => {
+      k.at(0, 0, -0.03, () => plate2(0.2, 0.225, 0.026, s.frame));
+      k.at(0, 0, 0.001, () => board(k, s, 0.13, 0.15, e < 0 ? [
+        [3.4, [[1, 'bars', [['shield', 'cool', 'S'], ['hullLeft', 'good', 'H'], ['thrust', 'on', 'D'], ['heatNow', 'bad', 'G']]]]],
+        [2, [[1, 'signs', [['A', 'cool', 'shield'], ['B', 'bad', 'shieldLow'], ['C', 'cool', 'ion']], 3]]]
+      ] : [
+        [3, [[1, 'arms', '', { cols: 3 }]]],
+        [1.8, [[1, 'readout', '', 'on', 14]]],
+        [1.8, [[1, 'signs', [['A', 'bad', 'hull'], ['B', 'bad', 'fire'], ['C', 'good', 'power']], 3]]]
+      ], { screws: false, dots: 27, rim }));
+    });
+    // on the consoles: studs of crystal in sockets, and on the left the slide that opens the drives
+    k.at(e * 0.45, -0.318, -0.32, 0, -e * 0.2, 0, () => {
+      k.at(0, 0, 0, -HALF, 0, 0, () => board(k, s, 0.2, 0.24, e < 0 ? [[1, [[1.2, 'lever', '', 'throttle', ['', ''], () => {
+        limb(k, [[-0.04, 0.006, 0], [0, 0.014, 0], [0.04, 0.006, 0]], [0.012, 0.018, 0.012], rim, { seg: 11 });
+        k.at(0, 0.03, 0, -HALF, 0, 0, () => k.lamp(0.012, 0.012, 0.004, hot, 'boost', { round: true, level: 1.5 }));
+      }, { long: 0.075, wide: 0.05 }], [1, 'readout', '', 'on', 6]]]] : [[1, [[1, 'guards', '', ['X', 'Y']]]], [1, [[1, 'studs', [['', 'good', 'comms'], ['', 'on', 'panel'], ['', 'cool', 'droid']]]]]], { screws: false, dots: 18, rim, body: 0.014 }));
+    });
+  });
+  // ---- his seat: a saddle grown out of the floor, with a back like a cupped hand
+  limb(k, [[0, -0.84, 0.1], [0, -0.74, 0.12], [0, -0.66, 0.08]], [0.2, 0.11, 0.17], s.frame, { seg: 16 });
+  k.at(0, -0.6, 0.1, 0.05, 0, 0, () => k.pad(0.38, 0.12, 0.44, s.leather, 0.7));
+  for (const [x, r, t] of [[0, 0.075, 0.34], [0.13, 0.055, 0.26], [-0.13, 0.055, 0.26], [0.23, 0.042, 0.1], [-0.23, 0.042, 0.1]]) limb(k, [[x * 0.5, -0.62, 0.32], [x, -0.42, 0.4], [x * 1.1, -0.12, 0.41], [x * 0.9, t - 0.2, 0.37]], [r * 0.8, r, r, r * 0.6], x ? s.frame : s.leather, { seg: 12, flat: 0.7 });
+  // ---- outside: the prow between two great wings of shell that reach ahead of it on either hand
+  k.outer(() => {
+    const f = [[0.86, -0.2, -0.38], [0.52, -0.21, -1.12]],
+      o = [[1.7, -0.9, -0.6], [0.8, -0.95, -3.4]],
+      line = l => [...l, ...l.slice().reverse().map(([x, y, z]) => [-x, y, z])];
+    skin(k, line(f), line(o), s.hull, [0, -4, 0], { cell: 0.28 });
+    skin(k, line(o), line(o.map(([x, , z]) => [x * 0.6, -1.7, z * 0.7])), s.mark, [0, -1.2, 0], { cell: 0.35 });
+    k.both(e => {
+      skin(k, [m(e, [0.86, -0.2, -0.38]), m(e, [0.84, -0.16, 1.4])], [m(e, [1.7, -0.9, -0.6]), m(e, [1.8, -0.9, 2])], s.hull, [0, -6, 0], { cell: 0.3 });
+      limb(k, [[2.6, -0.8, 3], [4.6, -0.5, 1.2], [5.4, -0.55, -1.6], [4.4, -0.8, -4.6], [3.2, -1.0, -6.4]].map(p => m(e, p)), [0.5, 0.8, 0.85, 0.5, 0.08], s.hull, { seg: 14, flat: 0.42, to: [0, 9, 0] });
+      limb(k, [[4.0, -0.18, 1.4], [4.75, -0.14, -1.4], [3.95, -0.52, -4.4]].map(p => m(e, p)), [0.05, 0.09, 0.03], rim, { seg: 8, flat: 0.6, to: [0, 9, 0] });
+      pod(k, e * 1.35, -1.15, -4, [[0.03, 0], [0.09, 0.03], [0.08, 1.6], [0.2, 2], [0.24, 3.6]], s.gun, 14);
+    });
+  });
+}
