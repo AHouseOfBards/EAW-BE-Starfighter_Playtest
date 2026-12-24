@@ -404,16 +404,19 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vN: vec3f, @location(1
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let p = normalize(v.vP); let n = normalize(v.vN); let s = dot(n, normalize(v.vW)); let f = 1.0 - abs(s); let m = v.vLook.x; let t = v.vLook.y; let A = v.vTint.a;
   let q = p.yz / (1.0 + abs(p.x)); let slot = floor(t * 17.0);
-  let noisy = m > 1.5 && m < 2.5; let bow = m > 4.5; let turn = atan2(p.z, abs(p.y));
+  let noisy = m > 1.5 && m < 2.5; let bow = m > 4.5 && m < 5.5; let turn = atan2(p.z, abs(p.y));
   let q1 = select(select(q * 0.62 + vec2f(p.x * 0.3 - t * 0.16, t * 0.05), vec2f(p.x * 0.25 + t * 1.7, turn * 0.6), bow), q * 1.1 + heroHash(slot) * 3.0, noisy);
   let q2 = select(select(q * 1.15 + vec2f(p.x * 0.55 + t * 0.11, 0.4 - t * 0.09), vec2f(p.x * 0.5 + t * 2.9, turn * 1.1), bow), q * vec2f(4.0, 13.0) + heroHash(slot + 9.0) * 5.0, noisy);
   let a1 = textureSample(grainT, grainS, q1); let a2 = textureSample(grainT, grainS, q2);
   let hot = mix(v.vTint.rgb, vec3f(1.0), 0.65); var c = vec3f(0.0); var a = 0.0; var hide = 0.0; let rim = f * f * 1.25;
-  if (m < 0.5 || (m > 3.5 && m < 4.5)) {
+  if (m < 0.5 || m > 5.5 || (m > 3.5 && m < 4.5)) {
     let x = p.x + (a1.r - 0.5) * 0.25; let front = 1.25 - 2.5 * v.vLook.z; let on = smoothstep(front - 0.02, front + 0.06, x); let edge = select(0.0, exp(-abs(x - front) * 11.0), v.vLook.z < 1.0);
     let veins = pow(a1.g, 3.0) * 0.7 + pow(a2.g, 4.0) * 0.6; var lit = 0.0;
     if (m < 0.5) { lit = rim * (0.22 + 1.1 * a1.r * a1.r + 0.45 * a2.r) + veins * (0.08 + 1.1 * f * f) + edge * (0.35 + veins); }
-    else {
+    else if (m > 5.5) {
+      var blade = 0.5 + 0.5 * sin(3.0 * atan2(p.z, p.y) + p.x * 4.5 - t * 3.4 + (a1.r - 0.5) * 2.4); blade *= blade; blade *= blade;
+      lit = blade * (0.12 + 0.75 * f) * (0.35 + 1.1 * a2.r) * (1.0 - 0.6 * p.x * p.x) + rim * 0.12 + edge * (0.35 + veins);
+    } else {
       let h = heroHex(q * 7.0); let line = 1.0 - smoothstep(0.0, 0.07, h.x); let beat = 0.5 + 0.5 * sin(t * 5.0 + h.y * 40.0);
       lit = rim * 0.75 + (line * 0.55 + beat * beat * 0.2) * (0.05 + f * f * 0.7) + edge * (0.35 + line);
     }

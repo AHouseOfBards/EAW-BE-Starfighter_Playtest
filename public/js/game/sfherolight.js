@@ -121,9 +121,9 @@ const BAND_FRAG = `uniform sampler2D grain; varying vec4 vP; varying vec4 vTint;
 
 // ---- balls of energy: a ball with axes of its own about a craft. Clear in the middle, bright where it is seen edge on.
 // `mode`: 0 a shield; 1 a shot glancing off one (only round `hit`); 2 a wave of static; 3 a solid ball, lit; 4 a shield of
-// hexagons; 5 a bow wave (its front only). `rise` 0 to 1: how far back from its nose it is drawn; `fade` 0 to 1: how much
+// hexagons; 5 a bow wave (its front only); 6 streaks that wheel about it, open between. `rise` 0 to 1: how far back from its nose it is drawn; `fade` 0 to 1: how much
 // of it has burnt away.
-export const BALL = { shield: 0, splash: 1, static: 2, solid: 3, hex: 4, bow: 5 };
+export const BALL = { shield: 0, splash: 1, static: 2, solid: 3, hex: 4, bow: 5, swirl: 6 };
 const BALL_VERT = `attribute vec4 ballX; attribute vec4 ballY; attribute vec4 ballZ; attribute vec4 ballTint; attribute vec4 ballLook; attribute vec4 ballHit;
   varying vec3 vN; varying vec3 vP; varying vec4 vTint; varying vec4 vLook; varying vec4 vHit; varying vec3 vW;
   void main() {
@@ -140,16 +140,19 @@ const BALL_FRAG = `uniform sampler2D grain; varying vec3 vN; varying vec3 vP; va
   void main() {
     vec3 p = normalize(vP), n = normalize(vN); float s = dot(n, normalize(vW)), f = 1.0 - abs(s), m = vLook.x, t = vLook.y, A = vTint.a;
     vec2 q = p.yz / (1.0 + abs(p.x)); float slot = floor(t * 17.0);
-    bool noisy = m > 1.5 && m < 2.5, bow = m > 4.5;
+    bool noisy = m > 1.5 && m < 2.5, bow = m > 4.5 && m < 5.5;
     vec2 q1 = noisy ? q * 1.1 + hash(slot) * 3.0 : bow ? vec2(p.x * 0.25 + t * 1.7, atan(p.z, abs(p.y)) * 0.6) : q * 0.62 + vec2(p.x * 0.3 - t * 0.16, t * 0.05);
     vec2 q2 = noisy ? q * vec2(4.0, 13.0) + hash(slot + 9.0) * 5.0 : bow ? vec2(p.x * 0.5 + t * 2.9, atan(p.z, abs(p.y)) * 1.1) : q * 1.15 + vec2(p.x * 0.55 + t * 0.11, 0.4 - t * 0.09);
     vec4 a1 = texture2D(grain, q1), a2 = texture2D(grain, q2);
     vec3 hot = mix(vTint.rgb, vec3(1.0), 0.65), c = vec3(0.0); float a = 0.0, hide = 0.0, rim = f * f * 1.25;
-    if (m < 0.5 || (m > 3.5 && m < 4.5)) {
+    if (m < 0.5 || m > 5.5 || (m > 3.5 && m < 4.5)) {
       float x = p.x + (a1.r - 0.5) * 0.25, front = 1.25 - 2.5 * vLook.z, on = smoothstep(front - 0.02, front + 0.06, x), edge = vLook.z < 1.0 ? exp(-abs(x - front) * 11.0) : 0.0;
       float veins = pow(a1.g, 3.0) * 0.7 + pow(a2.g, 4.0) * 0.6, lit;
       if (m < 0.5) lit = rim * (0.22 + 1.1 * a1.r * a1.r + 0.45 * a2.r) + veins * (0.08 + 1.1 * f * f) + edge * (0.35 + veins);
-      else {
+      else if (m > 5.5) {
+        float blade = 0.5 + 0.5 * sin(3.0 * atan(p.z, p.y) + p.x * 4.5 - t * 3.4 + (a1.r - 0.5) * 2.4); blade *= blade; blade *= blade;
+        lit = blade * (0.12 + 0.75 * f) * (0.35 + 1.1 * a2.r) * (1.0 - 0.6 * p.x * p.x) + rim * 0.12 + edge * (0.35 + veins);
+      } else {
         vec2 h = hexes(q * 7.0); float line = 1.0 - smoothstep(0.0, 0.07, h.x), beat = 0.5 + 0.5 * sin(t * 5.0 + h.y * 40.0);
         lit = rim * 0.75 + (line * 0.55 + beat * beat * 0.2) * (0.05 + f * f * 0.7) + edge * (0.35 + line);
       }

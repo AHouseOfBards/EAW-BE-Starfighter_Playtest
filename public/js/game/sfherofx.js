@@ -5,7 +5,7 @@
 // and WebGPU, and sounded by sfherosound.js: no pictures, models or sounds of ours.
 //
 // Each kind has its own colour and its own shape, so what went off can be told at a glance:
-//   Plot Armor molten gold over the hull, and a ripple where a shot glances off · Rapid Fire barrels heated red to white ·
+//   Plot Armor molten gold over the hull with streaks of it wheeling round, and a ripple where a shot glances off · Rapid Fire barrels heated red to white ·
 //   SLAM a shock front and long blue-white exhausts · Stealth a front that runs down the hull and wipes it away · Seismic
 //   Charge light drawn in, then one thin blue front · jamming torn waves of grey-green static (violet from a Covenant craft)
 //   · flares white fires on trails of smoke · Corrupt Systems green faults that creep over the target, fed by a stream of data
@@ -259,13 +259,13 @@ const LOOK = {
         pulse = 0.85 + 0.15 * Math.sin(t * 5);
       if (t < 0.7) {
         const q = t / 0.7;
-        shell(b, 1 + 2.2 * ease(q), GOLD, own(b, 1.1, 0.5) * (1 - q), BALL.shield, t, 1, q);
+        shell(b, 1 + 2.2 * ease(q), GOLD, own(b, 1.1, 0.5) * (1 - q), BALL.swirl, t, 1, q);
         if (t < 0.3) flare(b, b.r * 6, GOLD, own(b, 0.8, 0.3) * (1 - t / 0.3), 0.5);
       }
       pass(b, t, GOLD);
       // gold runs over the hull from the nose back, and lies on it like metal still soft
       G.light.skin(s.u, GOLD, own(b, 0.7, 0.5) * k * pulse * (1 - fade), SKIN.energy, t, { rim: 2.2, x: 1.2 - 2.6 * rise, wide: rise < 1 ? 0.09 : 0.001, keep: rise < 1 ? 1 : 0, scale: 1.3, fade: fade * 0.8 });
-      shell(b, 1.15, GOLD, own(b, 0.8, 0.4) * k, BALL.shield, t * 0.7, rise, fade);
+      shell(b, 1.15, GOLD, own(b, 1.1, 0.6) * k, BALL.swirl, t, rise, fade);
       heroLamp(b.at(0, 0, b.r * 1.5), b.r * 5, GOLD, 0.5 * k * (1 - fade));
       if (!b.inside) glow(b, b.r * 3.4, GOLD, own(b, 0.12, 0.03) * k * (1 - fade));
       if (left > 0) glances(s, b, 1.15, GOLD, 'ping');
@@ -280,7 +280,7 @@ const LOOK = {
         guns = (s.guns ||= muzzles(s.u)),
         c = [1, mix(0.1, 0.24, hot), 0.03];
       // power runs forward along the hull into the guns
-      if (t < 0.55) G.light.skin(s.u, FIRE, 1.3 * (1 - t / 0.7), SKIN.energy, t, { x: -1.1 + 2.3 * (t / 0.5), wide: 0.12, keep: 0, rim: 3 });
+      if (t < 0.55) G.light.skin(s.u, FIRE, own(b, 1.2, 0.5) * (1 - t / 0.7), SKIN.energy, t, { x: -1.1 + 2.3 * (t / 0.5), wide: 0.12, keep: 0, rim: 3 });
       // which heat, and the metal round them with them (one spot for each set of guns alike on both sides, two at most)
       const spots = [];
       for (const m of guns) if (spots.length < 2 && !spots.some(q => Math.abs(q.x - m.x) + Math.abs(Math.abs(q.y) - Math.abs(m.y)) + Math.abs(Math.abs(q.z) - Math.abs(m.z)) < b.r * 0.3)) spots.push(m);
@@ -364,8 +364,8 @@ const LOOK = {
         const age = q => clamp((G.now - P[Math.round(q * (P.length - 1))].t) / 0.75);
         // (once it is over, what hangs there thins at both ends)
         const tip = q => (left < 0 ? clamp((1 - q) * 3) : 1);
-        G.light.band(P, q => wide * (own(b, 1.15, 0.85) + 1.5 * age(q)), q => own(b, 0.85, 0.34) * k * (1 - age(q)) ** 1.6 * clamp(q * 5) * tip(q), blue, BAND.plasma, t * 5, wide * 2.2);
-        G.light.band(P, q => wide * 0.45 * (1 - age(q) * 0.6), q => own(b, 1, 0.38) * k * (1 - age(q)) ** 3 * clamp(q * 5) * tip(q), [0.75, 0.88, 1], BAND.plasma, t * 7, wide * 3);
+        G.light.band(P, q => wide * (own(b, 1.35, 0.85) + 1.5 * age(q)), q => own(b, 1.1, 0.34) * k * (1 - age(q)) ** 1.6 * clamp(q * 5) * tip(q), blue, BAND.plasma, t * 5, wide * 2.2);
+        G.light.band(P, q => wide * own(b, 0.6, 0.45) * (1 - age(q) * 0.6), q => own(b, 1.25, 0.38) * k * (1 - age(q)) ** 3 * clamp(q * 5) * tip(q), [0.75, 0.88, 1], BAND.plasma, t * 7, wide * 3);
         // (with the bright knots that stand in a jet that hard)
         const n = b.at(m.x, m.y, m.z);
         flare(n, wide * 3.6, blue, own(b, 0.9, 0.22) * k * (0.85 + 0.15 * Math.sin(t * 60 + j)), 0.4);
@@ -422,18 +422,15 @@ const LOOK = {
         return;
       }
       if (left < 0) return;
+      // (hard to see is what it is for: its own side has a dim edge to go by, and a thin ripple runs down it every few
+      // seconds; an enemy who watches closely has one small glint every two seconds, no brighter than it ever was)
       if (ours) {
-        // (its own side still makes it out: light slides along its edges)
-        G.light.skin(s.u, c, own(b, 0.95, 0.85) * (0.8 + 0.2 * Math.sin(t * 2.3)), SKIN.cloak, t * 0.8, { rim: 1.8, x: 1.4 - ((t * 0.45) % 1) * 2.8, wide: 0.12, scale: camo ? 2.4 : 1.5 });
+        const q = ((t + 1.4) % 3) / 0.9;
+        G.light.skin(s.u, c, own(b, 0.2, 0.16) + (q < 1 ? 0.16 * Math.sin(q * Math.PI) : 0), SKIN.cloak, t * 0.5, { rim: 2.6, x: q < 1 ? 1.3 - 2.6 * q : -4, wide: 0.03, scale: camo ? 2.4 : 1.5 });
       } else {
-        // (an enemy who watches closely sees it glint every two seconds: a gleam runs over its hull and catches on an edge)
-        const q = (t % 2) / 0.42,
+        const q = (t % 2) / 0.32,
           i = Math.floor(t / 2);
-        if (q < 1) {
-          const k = Math.sin(q * Math.PI);
-          G.light.skin(s.u, c, 1.1 * k, SKIN.cloak, t, { rim: 1.6, x: 1.1 - 2.2 * q, wide: 0.14, scale: camo ? 2.4 : 1.5 });
-          flare(b.at((n1(i, 1) - 0.5) * b.L, (n1(i, 2) - 0.5) * b.W * 1.4, (n1(i, 3) - 0.3) * b.H), b.r * 1.1, c, 0.8 * k, 0.8);
-        }
+        if (q < 1) flare(b.at((n1(i, 1) - 0.5) * b.L, (n1(i, 2) - 0.5) * b.W * 1.4, (n1(i, 3) - 0.3) * b.H), b.r * 0.85, c, 0.5 * Math.sin(q * Math.PI), 0.5);
       }
     }
   },
@@ -508,7 +505,7 @@ const LOOK = {
       // (and the edge of what it covers, always faintly there)
       round(b, reach, c, own(b, 0.6, 0.3) * k * (0.8 + 0.2 * Math.sin(t * 6)), BALL.static, G.now * 0.5);
       if (t < 0.5) {
-        flare(b, b.r * 5, c, own(b, 0.8, 0.3) * (1 - t / 0.5), 0.6);
+        flare(b, b.r * 5, c, own(b, 0.8, 0.16) * (1 - t / 0.5), 0.6);
         G.light.front(b, b.r * (1 + 5 * ease(t / 0.5)), null, c, own(b, 0.6, 0.25) * (1 - t / 0.5), FRONT.shock, t, 0.3);
       }
       // the field close round its hull, and small arcs that jump along it
@@ -696,9 +693,9 @@ const LOOK = {
       }
       // it is held: waves pull over its hull toward the Hero
       const grip = clamp((t - 0.2) / 0.3) * k;
-      G.light.skin(v, c, own(q, 1.2, 0.8) * grip, SKIN.held, t, { rim: 1.7 });
+      G.light.skin(v, c, own(q, 0.5, 0.4) * grip, SKIN.held, t, { rim: 2.4 });
       shell(q, 1.15, c, own(q, 0.45, 0.25) * grip, BALL.shield, t * 1.5);
-      heroLamp(along(q, f, -q.r * 1.6), q.r * 6, c, 1.2 * grip);
+      heroLamp(along(q, f, -q.r * 1.6), q.r * 6, c, 0.55 * grip);
       flare(nose, b.r * 1.5, c, own(b, 0.95, 0.5) * k * (0.85 + 0.15 * Math.sin(t * 31)), 0.5);
       heroLamp(nose, b.r * 4, c, 0.9 * k);
       G.light.skin(s.u, c, own(b, 0.6, 0.4) * k, SKIN.energy, t, { rim: 3, x: 1, wide: 0.35 });
@@ -794,9 +791,11 @@ const LOOK = {
           P = s.trail.map(q => ({ ...q.p[j], t: q.t }));
         if (left > 0) P.push({ ...tip, t: G.now });
         if (P.length > 1) {
-          const age = q => clamp((G.now - P[Math.round(q * (P.length - 1))].t) / 1.3);
-          G.light.band(P, q => b.r * (0.05 + 0.34 * age(q) ** 0.7), q => own(b, 0.95, 0.75) * (1 - age(q)) ** 1.2 * clamp(age(q) * 9 + 0.2), [0.55, 0.76, 1], BAND.vapour, t, b.r * 0.35);
-          G.light.band(P, q => b.r * 0.05 * (1 - age(q)) + 0.05, q => own(b, 1.05, 0.8) * (1 - age(q)) ** 3, c, BAND.plasma, t * 3, 3);
+          // (it thins to nothing at its old end, and at both once the turn is over)
+          const age = q => clamp((G.now - P[Math.round(q * (P.length - 1))].t) / 1.3),
+            tip = q => clamp(q * 5) * (left < 0 ? clamp((1 - q) * 3) : 1);
+          G.light.band(P, q => b.r * (0.05 + 0.34 * age(q) ** 0.7), q => own(b, 0.95, 0.6) * tip(q) * (1 - age(q)) ** 1.2 * clamp(age(q) * 9 + 0.2), [0.55, 0.76, 1], BAND.vapour, t, b.r * 0.35);
+          G.light.band(P, q => b.r * 0.05 * (1 - age(q)) + 0.05, q => own(b, 1.05, 0.55) * tip(q) * (1 - age(q)) ** 3, c, BAND.plasma, t * 3, 3);
         }
         if (!(k > 0)) return;
         const up = (Math.sin(t * 7) >= 0 ? 1 : -1) * (j ? 1 : -1),
