@@ -34,6 +34,7 @@ const { SfNet } = await import('../public/js/game/sfnet.js');
 const { landModelOf, makeLand } = await import('../public/js/game/sfland.js');
 const { cityOf } = await import('../public/js/game/sflandcity.js');
 const { placesOf } = await import('../public/js/game/sflandstreets.js');
+const { pavesOf } = await import('../public/js/game/sflandpave.js');
 const { loadMap } = await import('../public/js/ted.js');
 const { landSolidOf } = await import('../public/js/game/collmesh.js');
 const { patchesOf } = await import('../public/js/game/sflandshape.js');
@@ -239,14 +240,25 @@ for (const file of MAPS.filter(m => !cityOf(m)))
     }
   }
   for (const t of built) tops.push(t.tall);
-  // (what is along the foot of the houses has a wall close behind it, and reaches no further into the street than a lamp)
-  const fronts = placesOf(land, [], [], 'barrier').filter(o => /^(shop|arcade|doorway|sign|canopy)$/.test(o.kind));
-  assert.ok(fronts.length > 2000, 'the houses have doors and windows on the street');
+  // The streets have pavements: each lies between a block and a street, on level ground, and what stands about is wholly on
+  // one or wholly off it.
+  const paves = pavesOf(land),
+    dressed = placesOf(land, [], [], 'barrier', paves);
+  assert.ok(paves.strips.length > 1000 && paves.corners.length > 500 && paves.squares.length > 4, 'pavements, their corners and squares');
   assert.equal(land.footings.length + land.stores.length, 0, 'no slab, sandbag or crate of open ground on its streets');
-  for (const o of fronts) {
-    const z = land.heightAt(o.x, o.y) + o.up + 1.5,
-      met = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => land.things.hit(o.x + a * 16, o.y + b * 16, z, o.x - a * 16, o.y - b * 16, z) >= 0);
-    assert.ok(met, `a ${o.kind} at ${Math.round(o.x)}, ${Math.round(o.y)} has no wall behind it`);
+  for (const { x, a, b, line, out } of paves.strips)
+    for (const t of [a + 20, b - 20]) {
+      const at = d => (x ? [t, line + out * d] : [line + out * d, t]),
+        where = at(0).map(Math.round);
+      assert.ok(city.kindAt(...at(-6)) === 'block' && city.kindAt(...at(6)) === 'street', `the pavement at ${where} is a street's edge`);
+      assert.ok(Math.abs(land.heightAt(...at(16)) - land.heightAt(...at(1))) < 0.5, `the pavement at ${where} lies flat`);
+      assert.ok(paves.at(...at(9)) > 1, `the pavement at ${where} is known by its height`);
+    }
+  for (const [x0, y0, x1, y1] of paves.borders) for (const s of land.standing) assert.ok(s.x < x0 || s.x > x1 || s.y < y0 || s.y > y1, 'no border runs through a target');
+  assert.ok(dressed.length > 1000, `things stand about in the streets (${dressed.length})`);
+  for (const o of dressed.filter(o => /^(parked|lamp|tub)$/.test(o.kind) && !o.up)) {
+    const r = o.kind === 'lamp' ? 2 : 7.5;
+    for (const [a, b] of [[-r, -r], [r, -r], [r, r], [-r, r]]) assert.equal(paves.at(o.x + a, o.y + b), paves.at(o.x, o.y), `a ${o.kind} at ${Math.round(o.x)}, ${Math.round(o.y)} hangs over a kerb`);
   }
   tops.sort((a, b) => a - b);
   assert.ok(low > 5000 && tops[tops.length >> 1] < 140 && tops.at(-1) > 420, 'low quarters and tall ones');
