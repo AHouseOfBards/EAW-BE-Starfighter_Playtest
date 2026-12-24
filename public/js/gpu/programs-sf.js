@@ -348,7 +348,7 @@ const sfGround = {
   ],
   textures: m => ['map', 'bump', 'clouds', ...GROUND_FINE].map(k => m.uniforms[k].value),
   block: {
-    size: (GROUND_SLOTS * 4 + 1) * 16,
+    size: (GROUND_SLOTS * 4 + 2) * 16,
     fill(m, f) {
       const U = m.uniforms;
       GROUND_LISTS.forEach((name, q) => {
@@ -360,6 +360,10 @@ const sfGround = {
       f[o + 1] = c.y;
       f[o + 2] = c.z;
       f[o + 3] = num(U.detail);
+      const s = U.hazeSun.value;
+      f[o + 4] = s.r;
+      f[o + 5] = s.g;
+      f[o + 6] = s.b;
     }
   },
   params() {},
@@ -367,7 +371,7 @@ const sfGround = {
     PASS_WGSL +
     `
 struct Draw { model: mat4x4f, modelView: mat4x4f }
-struct Ground { ${GROUND_LISTS.map(n => `${n}: array<vec4f, ${GROUND_SLOTS}>`).join(', ')}, cloudAt: vec3f, detail: f32 }
+struct Ground { ${GROUND_LISTS.map(n => `${n}: array<vec4f, ${GROUND_SLOTS}>`).join(', ')}, cloudAt: vec3f, detail: f32, hazeSun: vec3f }
 @group(1) @binding(0) var mapT: texture_2d_array<f32>;
 @group(1) @binding(1) var mapS: sampler;
 @group(1) @binding(2) var bumpT: texture_2d_array<f32>;
@@ -395,6 +399,11 @@ fn sunlit(wp: vec3f) -> f32 {
   s += textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(-o, -o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(o, -o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(-o, o), d) + textureSampleCompareLevel(shadowMap, shadowS, p.xy + vec2f(o, o), d);
   let e = min(p.xy, 1.0 - p.xy);
   return mix(1.0, mix(0.5, 1.0, s / 5.0), smoothstep(0.0, 0.05, min(e.x, e.y)));
+}
+// (the haze at `w`: warmer toward the sun, as game/sflandsky.js has it)
+fn hazeAt(w: vec3f, more: vec3f) -> vec3f {
+  let to = w.xy - P.cameraPosition.xy; let side = clamp(dot(to, P.sunDir.xy) / max(length(to) * length(P.sunDir.xy), 0.0001), 0.0, 1.0);
+  return P.fogTint + more * side * side * side;
 }
 var<private> n: vec3f;
 var<private> dPx: vec3f;
@@ -477,8 +486,55 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   var c = tint * (P.sunColor * clamp(dot(bent, P.sunDir), 0.0, 1.0) + soft) + gloss * shine * 0.5 * P.sunColor;
   c *= cl * sunlit(vWorld);
   let clear = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
-  return vec4f(mix(P.fogTint, c * v.vShade.x, clear), 1.0);
+  return vec4f(mix(hazeAt(vWorld, G.hazeSun), c * v.vShade.x, clear), 1.0);
 }`
 };
 
-families.push(sfGround, sfFx, sfBolt, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft);
+// game/sflandsky.js: the sky of a battle over a land map.
+const sfSky = simple({
+  name: 'sfSky',
+  match: m => m.isShaderMaterial && m.name === 'sfSky',
+  textures: ['map', 'cover', 'puffs'],
+  vertex: () => [
+    ['position', 3, 0],
+    ['uv', 2, 1]
+  ],
+  params: [
+    ['look', 'v4'],
+    ['range', 'v4'],
+    ['over', 'v4'],
+    ['bright', 'c3'],
+    ['hazeSun', 'c3']
+  ],
+  code: () => `
+struct VIn { @location(0) position: vec3f, @location(1) uv: vec2f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vDir: vec3f }
+@vertex fn vs(i: VIn) -> VOut { var o: VOut; o.vUv = i.uv; o.vDir = (D.model * vec4f(i.position, 1.0)).xyz - P.cameraPosition; o.pos = glDepth(P.proj * D.modelView * vec4f(i.position, 1.0)); return o; }
+fn dense(q: vec2f) -> f32 {
+  let b = textureSample(coverT, coverS, q * 0.16 + D.over.xy);
+  let big = clamp((mix(dot(b.rgb, vec3f(0.3, 0.59, 0.11)), b.a, D.range.z) - D.range.x) * D.range.y, 0.0, 1.0);
+  return big * 0.5 + textureSample(puffsT, puffsS, q * 0.21 + D.over.xy * 1.3 + vec2f(0.3, 0.0)).r * 0.5 + (textureSample(puffsT, puffsS, q * 0.7 + D.over.xy * 4.4).g - 0.5) * 0.24 + (textureSample(puffsT, puffsS, q.yx * 1.9 + D.over.yx * 11.9).r - 0.5) * 0.1 + D.range.w;
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let d = normalize(v.vDir); let z = max(d.z, 0.0);
+  var col = textureSample(mapT, mapS, v.vUv).rgb;
+  let p = d.xy / (z + 0.09);
+  let s = dense(p); let t = dense(p + P.sunDir.xy / max(length(P.sunDir.xy), 0.01) * 0.22);
+  let star = textureSample(coverT, coverS, v.vUv * D.look.z);
+  let toSun = clamp(dot(d, P.sunDir), 0.0, 1.0); let power = D.look.y; let warmth = toSun * toSun * toSun * toSun * toSun;
+  let warm = P.sunColor / max(max(P.sunColor.r, max(P.sunColor.g, P.sunColor.b)), 0.01);
+  if (D.look.x < 1.5) { col += warm * power * (warmth * 0.14 + pow(toSun, 60.0) * 0.3 + smoothstep(0.99965, 0.99985, toSun) * 1.2); }
+  if (D.look.x < 0.5) {
+    let thick = smoothstep(0.55, 1.0, s); let lit = clamp(0.85 + (s - t) * 2.2 - thick * 0.5, 0.0, 1.0);
+    let cloud = D.bright * mix(vec3f(0.66, 0.7, 0.77), vec3f(1.0), lit) + warm * warmth * 0.3 * (1.0 - thick) * power;
+    col = mix(col, cloud, smoothstep(0.47, 0.68, s) * smoothstep(0.01, 0.14, z) * 0.95);
+  } else if (D.look.x < 1.5) { col += star.rgb * star.a * D.look.w; }
+  let side = clamp(dot(d.xy, P.sunDir.xy) / max(length(d.xy) * length(P.sunDir.xy), 0.0001), 0.0, 1.0);
+  col = mix(col, P.fogTint + D.hazeSun * side * side * side, exp(-z * 10.0) * (1.0 - smoothstep(0.25, 0.5, z)));
+  col = select(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), col > vec3f(0.8));
+  col += (fract(sin(dot(v.pos.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+  return vec4f(col, 1.0);
+}`
+});
+
+families.push(sfGround, sfSky, sfFx, sfBolt, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft);

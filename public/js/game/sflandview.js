@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { lighting, loadModel, setPlanetEnvironment } from '../model.js';
 import { gfx } from '../gfx.js';
 import { loadALO } from '../alo.js';
-import { buildWater, drawSky, skyMaterial } from './terrain.js';
-import { landModelOf, noise } from './sfland.js';
+import { buildWater, drawSky } from './terrain.js';
+import { noise } from './sfland.js';
 import { arrivalBlack } from './sflandraid.js';
 import { LandKick, kickHits } from './sflandkick.js';
 import { LandShadows, SunShadows } from './sflandshadow.js';
@@ -17,6 +17,7 @@ import { landWater } from './sflandwater.js';
 import { GRASS_CUT, bloomsOf, cardsOf, grassOf, groundUnder, snowOf, tuftsOf } from './sflandtufts.js';
 import { PLANT } from './sflandthings.js';
 import { landGround } from './sflandtex.js';
+import { landSky } from './sflandsky.js';
 import { Leaves } from './sflandleaf.js';
 
 const DEG = Math.PI / 180;
@@ -197,45 +198,6 @@ function light(env) {
   lighting.fogRange.value.set(...HAZE);
 }
 
-async function skyOf(renderer, map, ticks) {
-  const env = map.environment;
-  for (const type of env?.landSkies || []) {
-    const file = landModelOf(type, map),
-      inst = await loadModel(file).catch(() => null);
-    if (!inst) continue;
-    inst.root.scale.setScalar(type.num('Scale_Factor', 1));
-    const [ax, az] = env.skyAngles?.[type.name.toUpperCase()] || [0, 0];
-    inst.root.quaternion.setFromEuler(new THREE.Euler(ax * DEG, 0, az * DEG, 'ZYX')).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2));
-    const data = await loadALO(file).catch(() => null),
-      // (some mods' are drawn as a starfield, which the land's haze would hide)
-      domes = new Map((data?.meshes || []).filter(m => /skydome|starfield/i.test(m.subs[0]?.material.shader || '')).map(m => [m.name.toUpperCase(), m.subs[0].material.params]));
-    for (const [name, node] of inst.meshByName)
-      node.traverse(o => {
-        if (!o.isMesh) return;
-        const params = domes.get(name);
-        if (params) {
-          o.material = skyMaterial(params);
-          ticks.push(o.material.userData.tick);
-        } else {
-          const src = o.material;
-          o.material = src.clone();
-          if (src.uniforms?.map) o.material.uniforms.map.value = src.uniforms.map.value;
-          o.material.depthTest = o.material.depthWrite = false;
-        }
-        o.frustumCulled = false;
-        o.updateWorldMatrix(true, false);
-        if (o.geometry) {
-          o.geometry.computeBoundingSphere();
-          const b = o.geometry.boundingSphere;
-          renderer.skyFar = Math.max(renderer.skyFar || 0, (b.center.clone().applyMatrix4(o.matrixWorld).length() + b.radius * o.matrixWorld.getMaxScaleOnAxis()) * 1.05);
-        }
-      });
-    renderer.bgScene.add(inst.root);
-    renderer.skydomes.push(inst);
-    return;
-  }
-}
-
 // A tree's leaves are cut out of their picture where it is half clear. From this far off (units) what is left of that is a
 // mean of leaf and gaps, and few of its dots would pass: trees came apart into flickering dashes. There less is cut.
 const THIN = [2500, 0.08];
@@ -400,6 +362,8 @@ export async function layLandView(renderer, world) {
     env = land.source.environment,
     ticks = [];
   light(env);
+  // (first: all that is lit or fades out goes by its colours)
+  const sky = await landSky(renderer, land.source, ticks);
   const t = land.source.terrain,
     look = landGround({ ...t, clouds: { ...t.clouds, tile: (t.clouds?.tile > 0 ? t.clouds.tile : 500) * CLOUDS } }),
     { material, slot } = look,
@@ -427,7 +391,6 @@ export async function layLandView(renderer, world) {
   const far = land.things.skyline,
     skyline = !far.length ? null : land.city ? await propsOf(land, leaves, far, 5000, 17000) : await propsOf(land, leaves, far, 2400);
   if (skyline) root.add(skyline);
-  await skyOf(renderer, land.source, ticks);
   land.picture = pictureOf(land);
   const shadows = new LandShadows(land, lighting.sunDir.value);
   root.add(shadows.root);
@@ -470,7 +433,7 @@ export async function layLandView(renderer, world) {
   const black = document.createElement('div');
   black.style.cssText = 'position:fixed;inset:0;background:#000;pointer-events:none;z-index:49;opacity:0;display:none';
   document.body.append(black);
-  await Promise.all([look.ready, leaves.ready()]);
+  await Promise.all([look.ready, leaves.ready(), sky.ready]);
   renderer.scene.add(root);
   const { dispose } = renderer;
   renderer.dispose = function (...a) {
@@ -478,6 +441,7 @@ export async function layLandView(renderer, world) {
     black.remove();
     sunlight.dispose();
     look.free();
+    sky.free();
     leaves.free();
     water?.userData.dispose?.();
     return dispose.apply(this, a);

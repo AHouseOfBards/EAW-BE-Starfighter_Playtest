@@ -21,6 +21,8 @@ const BRIGHT = 215;
 const SLOTS = 64;
 // How wide each of DETAILS lies (units; the twin has these numbers of its own).
 export const WIDE = [46, 27, 21, 44];
+// What the haze takes on toward the sun, on top of lighting.fogTint (sflandsky.js), for all that fades into it.
+export const hazeSun = { value: new THREE.Color(0, 0, 0) };
 
 const clamp = THREE.MathUtils.clamp;
 
@@ -142,7 +144,7 @@ const FRAG = `
   uniform sampler2D fineA, fineB, fineC, fineD, clouds;
   uniform vec4 planeU[${SLOTS}], planeV[${SLOTS}], matDiffuse[${SLOTS}], matSpecular[${SLOTS}];
   uniform vec3 cloudAt; uniform float detail;
-  uniform vec3 sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint; uniform vec2 fogRange;
+  uniform vec3 sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, hazeSun; uniform vec2 fogRange;
   uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn, shadowTexel;
   float sunlit(vec3 wp) {
     if (shadowOn < 0.5) return 1.0;
@@ -215,7 +217,7 @@ const FRAG = `
     if (vLayers.z == vLayers.x) { w.x += w.z; w.z = 0.0; } else if (vLayers.z == vLayers.y) { w.y += w.z; w.z = 0.0; }
     if (vLayers.w == vLayers.x) { w.x += w.w; w.w = 0.0; } else if (vLayers.w == vLayers.y) { w.y += w.w; w.w = 0.0; } else if (vLayers.w == vLayers.z) { w.z += w.w; w.w = 0.0; }
     w = max(w - 0.08, 0.0); w /= w.x + w.y + w.z + w.w;
-    float side = smoothstep(0.42, 0.58, abs(n.x) / max(abs(n.x) + abs(n.y), 0.0001));
+    float turned = smoothstep(0.42, 0.58, abs(n.x) / max(abs(n.x) + abs(n.y), 0.0001));
     // (each layer from the way its picture was laid, and on slopes from two sides. One loop for all of it: written out, it
     // took seconds to compile, and the ground was not there when a battle began)
     int last = (w.w > 0.0 ? 12 : w.z > 0.0 ? 9 : w.y > 0.0 ? 6 : 3);
@@ -227,7 +229,7 @@ const FRAG = `
       // how near the ground faces the way the picture was laid from: the less, the longer it is drawn out
       float size = length(U), top = smoothstep(0.5, 0.64, abs(dot(n, cross(U, V))) / (size * size));
       if (way == 0) { share *= top; if (top >= 1.0) q += 2; }
-      else { share *= (1.0 - top) * (way == 1 ? side : 1.0 - side); U = way == 1 ? vec3(0.0, size, 0.0) : vec3(size, 0.0, 0.0); V = vec3(0.0, 0.0, -size); }
+      else { share *= (1.0 - top) * (way == 1 ? turned : 1.0 - turned); U = way == 1 ? vec3(0.0, size, 0.0) : vec3(size, 0.0, 0.0); V = vec3(0.0, 0.0, -size); }
       if (share > 0.0) lay(i, U, V, share);
     }
     vec3 soft = ambient + fillColor * max(dot(n, fillDir), 0.0) + fillColor2 * max(dot(n, fillDir2), 0.0);
@@ -235,7 +237,8 @@ const FRAG = `
     vec3 c = tint * (sunColor * clamp(dot(bent, sunDir), 0.0, 1.0) + soft) + gloss * shine * 0.5 * sunColor;
     c *= texture(clouds, (vWorld.xy + cloudAt.xy) / cloudAt.z).rgb * sunlit(vWorld);
     float clear = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
-    outColor = vec4(mix(fogTint, c * vShade.x, clear), 1.0);
+    float side = clamp(dot(vWorld.xy - cameraPosition.xy, sunDir.xy) / max(length(vWorld.xy - cameraPosition.xy) * length(sunDir.xy), 0.0001), 0.0, 1.0);
+    outColor = vec4(mix(fogTint + hazeSun * side * side * side, c * vShade.x, clear), 1.0);
   }`;
 
 // A set of pictures of one size, one over the other, from the workers' blocks; null for one that has none.
@@ -331,6 +334,7 @@ export function landGround(t) {
       matSpecular: { value: matSpecular },
       cloudAt: { value: cloudAt },
       detail: { value: 1 },
+      hazeSun,
       ...{ sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, shadowTexel }
     }
   });

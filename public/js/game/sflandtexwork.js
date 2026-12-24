@@ -846,7 +846,44 @@ export function leafOf({ mips, kind, cut, most }) {
   return { mips: out };
 }
 
-export const WORK = { picture: pictureOf, detail: detailOf, leaf: leafOf };
+// The shapes of clouds (sflandsky.js), `n` by `n`, each way without an end: heaps in the red, finer wisps in the green.
+export function skyOf({ n }) {
+  const N = noiseOf(61),
+    heaps = [
+      [6, 0.55],
+      [13, 0.31],
+      [27, 0.165],
+      [55, 0.09],
+      [110, 0.045]
+    ].map(([m, much]) => [N.cells(m), m, much]),
+    A = new Float32Array(n * n),
+    B = new Float32Array(n * n),
+    data = new Uint8Array(n * n * 4);
+  for (let y = 0, o = 0; y < n; y++)
+    for (let x = 0; x < n; x++, o++) {
+      const u = (x + 0.5) / n,
+        v = (y + 0.5) / n;
+      A[o] = 0.45 * N.many(u, v, 4, 6);
+      for (const [C, m, much] of heaps) {
+        stones(C, m, m, u, v);
+        A[o] += much * Math.max(0, 1 - S[0]);
+      }
+      B[o] = N.many(u + 0.31, v + 0.17, 5, 7, 0.58);
+    }
+  for (const [P, k] of [
+    [A, 0],
+    [B, 1]
+  ]) {
+    const s = P.slice().sort(),
+      lo = s[Math.floor(s.length * 0.01)],
+      hi = s[Math.floor(s.length * 0.99)];
+    for (let i = 0; i < P.length; i++) data[i * 4 + k] = Math.max(0, Math.min(255, (255 * (P[i] - lo)) / (hi - lo)));
+  }
+  for (let i = 3; i < data.length; i += 4) data[i] = 255;
+  return { data };
+}
+
+export const WORK = { picture: pictureOf, detail: detailOf, leaf: leafOf, sky: skyOf };
 
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope)
   onmessage = ({ data: { id, what, job } }) => {
