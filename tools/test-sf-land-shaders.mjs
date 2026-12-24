@@ -60,7 +60,7 @@ assert.ok(!map.generateMipmaps && map.mipmaps.length === Math.log2(map.image.wid
 assert.ok(map.mipmaps.every((m, k) => m.width === map.image.width >> k && m.data.length === m.width * m.height && m.data[0] === 255));
 for (const f of readdirSync(js + 'game').filter(f => /^sf.*\.js$/.test(f))) {
   const src = readFileSync(path.join(js, 'game', f), 'utf8');
-  for (const m of src.matchAll(/new THREE\.\w*Texture\([^;]*THREE\.(Red|RG)\w*Format[\s\S]{0,900}?needsUpdate = true/g)) assert.doesNotMatch(m[0], /generateMipmaps = true/, `${f}: a ${m[1]} picture whose smaller copies WebGPU leaves black`);
+  for (const m of src.matchAll(/new THREE\.\w*Texture\([^;]*THREE\.(Red|RG)(?:Integer)?Format[\s\S]{0,900}?needsUpdate = true/g)) assert.doesNotMatch(m[0], /generateMipmaps = true/, `${f}: a ${m[1]} picture whose smaller copies WebGPU leaves black`);
 }
 console.log('ok: the shade about things is there from far off too');
 
