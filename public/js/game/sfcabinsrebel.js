@@ -1,6 +1,6 @@
 // The Rebel craft's cabins (sfcockpitcabins.js has the table).
 
-import { along, armRest, board, bottle, breakers, bulkhead, cage, cards, cheek, dashFace, deck, eject, gauge, grip, guarded, HALF, holed, INK, keys, KNOBS, latch, lerp, lever, loom, mask, materials, nose, onePilot, onWall, pane, pedals, pod, ribs, screens, seat, shelf, sight, skin, skirt, slab, stick, tub, wall } from './sfcabinparts.js';
+import { along, armRest, board, bottle, breakers, bulkhead, cage, cards, cheek, dashFace, deck, eject, framed, gauge, grip, guarded, HALF, holed, INK, keys, KNOBS, latch, lerp, lever, loom, mask, materials, nose, onePilot, onWall, pane, pedals, pod, ribs, screens, seat, shelf, sight, skin, skirt, slab, stick, tub, wall } from './sfcabinparts.js';
 import { bare, paint, plate, soft } from './sfcockpitkit.js';
 
 // ---------------------------------------------------------------- the X-wing
@@ -1019,5 +1019,213 @@ export function z95(k) {
       pod(k, e * 6.35, -0.42, -1.5, [[0, 0], [0.03, 0.01], [0.03, 0.75], [0.07, 0.78], [0.04, 0.84], [0.05, 2.6], [0.14, 2.65], [0.14, 4.9], [0, 4.95]], s.gun, 14);
       for (const y of [-0.02, -0.98]) pod(k, e * 1.25, y, 1.15, [[0.12, 0.5], [0.3, 0.45], [0.33, 0], [0.38, 0.02], [0.4, 0.2], [0.4, 3]], s.hull);
     });
+  });
+}
+
+// ---------------------------------------------------------------- the YT-1300
+
+// A freighter's flight deck with two seats, at the end of its tube on the right side of the hull. A cone of panes stands
+// round one large ring ahead; the pilot sits left of its middle, the co-pilot's seat and yoke are beside, the wall behind is
+// all switches, and nothing mended here was mended with the right part.
+export function falcon(k) {
+  const s = materials({ shell: 0x6f6d68, frame: 0x62615d, tub: 0x44443f, trim: 0x8b4a22, hull: 0xaaa79c, mark: 0x7d2f22, floor: 0x55565a, leather: 0x3b2f28, roll: 0x26221f, web: 0x8d8468, face: '#34342f', gloss: 0.58, lit: { cool: 0x4aa8ff, on: 0xffc04a } }),
+    CX = 0.42, // the middle of the deck, and of its windows
+    CY = 0.1,
+    N = 10,
+    mid = z => [CX, CY, z];
+  // ---- the windows: the ring ahead, the panes round it back to the second ring, and the roof's behind that
+  const rim = (r, z) => Array.from({ length: N }, (_, i) => [CX + Math.sin(((i + 0.5) / N) * Math.PI * 2) * r, CY + Math.cos(((i + 0.5) / N) * Math.PI * 2) * r, z]),
+    A = rim(0.86, -1.62),
+    B = rim(1.36, 0.05),
+    C = rim(1.36, 0.95),
+    // the sill: where the glass at the sides stops
+    side = e => [[CX + e * 0.7625, -0.2, -1.62], [CX + e * 1.308, -0.06, 0.05]];
+  k.pane(...A);
+  k.beam(A, 0.05, 0.07, s.frame, { closed: true, to: mid(-1.62), r: 0.012 });
+  k.beam(A, 0.02, 0.006, s.rubber, { closed: true, to: mid(-1.62), r: 0.002, off: 0.036 });
+  k.beam(B, 0.08, 0.07, s.frame, { closed: true, to: mid(0.05), r: 0.012 });
+  for (let i = 0; i < N; i++) {
+    const j = (i + 1) % N,
+      e = i === 2 ? 1 : i === 6 ? -1 : 0, // the panes that end at the sill
+      up = i < 2 || i > 6;
+    if (up) k.pane(A[i], A[j], B[j], B[i]);
+    else if (e) {
+      const [p, q] = side(e),
+        [a, b, c, d] = e > 0 ? [A[i], B[i], A[j], B[j]] : [A[j], B[j], A[i], B[i]];
+      k.pane(a, b, q, p);
+      wall(k, [p, q, d, c], s.tub, [CX, CY, -1]);
+      k.beam([p, q], 0.07, 0.05, s.frame, { to: [CX, 0.6, -0.8], r: 0.01 });
+    } else wall(k, [A[i], A[j], B[j], B[i]], s.tub, [CX, CY, -1]);
+    // behind: glass overhead, hull at the sides
+    if (i === 9 || i === 0 || i === 8) k.pane(B[i], B[j], C[j], C[i]);
+    else wall(k, [B[i], B[j], C[j], C[i]], s.shell, mid(0.3));
+    if (i < 3 || i > 6) {
+      framed(k, s, [A[i], B[i]], { w: 0.045, h: 0.05, to: mid(-0.7), bolts: 0.11 });
+      framed(k, s, [B[i], C[i]], { w: 0.05, h: 0.045, to: mid(0.5), bolts: 0.12 });
+    }
+  }
+  wall(k, [[CX - 1.5, 1.6, 0.95], [CX + 1.5, 1.6, 0.95], [CX + 1.5, -1, 0.95], [CX - 1.5, -1, 0.95]], s.tub, [CX, 0, 0]);
+  k.beam([[CX - 0.42, CY + 1.29, 0.5], [CX + 0.42, CY + 1.29, 0.5]], 0.05, 0.05, s.frame, { to: mid(0.5), r: 0.008 });
+
+  // ---- the dash, wall to wall under one padded brow
+  const y = -0.077,
+    z = -0.53,
+    L = -0.72,
+    R = 1.56;
+  k.beam([[L, y - 0.006, z - 0.02], [-0.3, y - 0.002, z + 0.012], [CX + 0.72, y - 0.002, z + 0.012], [R, y - 0.006, z - 0.02]], 0.036, 0.016, s.roll, { to: [CX, 2, z], r: 0.006 });
+  wall(k, [[L, y, z], [R, y, z], [CX + 0.78, -0.215, -1.61], [CX - 0.78, -0.215, -1.61]], s.roll, [0, 1, 0]);
+  for (let i = 0; i < 7; i++) k.at(CX - 0.6 + i * 0.2, -0.141, -0.98, -0.127, 0, 0, () => k.box(0.012, 0.014, 0.8, s.dark, 0.003));
+  wall(k, [[L - 0.1, -0.09, -0.566], [R + 0.1, -0.09, -0.566], [R + 0.1, -0.35, -0.545], [L - 0.1, -0.35, -0.545]], s.tub, [0, 0, 1]);
+  wall(k, [[L - 0.1, -0.34, -0.545], [R + 0.1, -0.34, -0.545], [R + 0.1, -0.37, -1.15], [L - 0.1, -0.37, -1.15]], s.dark, [0, -9, 0]);
+  wall(k, [[L - 0.1, -0.36, -1.15], [R + 0.1, -0.36, -1.15], [R + 0.1, -0.84, -1.15], [L - 0.1, -0.84, -1.15]], s.dark, [0, -0.6, 0]);
+  wall(k, [[-0.9, -0.83, 0.96], [1.75, -0.83, 0.96], [1.75, -0.83, -1.16], [-0.9, -0.83, -1.16]], s.floor, [0, 0, 0]);
+  screens(k, s, [[-0.163, -0.1625, -0.538, 0.13, 0], [0, -0.1625, -0.547, 0, 1], [0.163, -0.1625, -0.538, -0.13, 2]]);
+  k.at(0, -0.2505, -0.525, -0.42, 0, 0, () => board(k, s, 0.5, 0.046, [[1, [[4, 'toggles', [['PWR', 1], ['NAV', 1], ['COMM', 1], ['IFF', 0]]], [3, 'guards', '', ['QUADS', 'MISSILES']], [4, 'toggles', [['SHLD', 1], ['HTR', 1], ['LTS', 0], ['RAMP', 0]]]]]], { pad: 0.2 }));
+  cheek(k, s, -0.336, -0.178, -0.475, 0.155, 0.165, [
+    [4, [[3, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]], [2, 'bars', [['shield', 'cool', 'SHD'], ['thrust', 'on', 'THR']]]]],
+    [4, [[2, 'keys', 'DEFLECTORS', ['wwr', 'w.w', 'bww']], [2, 'knob', 'ANGLE']]]
+  ]);
+  cheek(k, s, 0.336, -0.178, -0.475, 0.155, 0.165, [
+    [3, [[1, 'arms', 'MISSILES', { cols: 6 }]]],
+    [3, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]],
+    [4, [[1, 'keys', 'QUAD GUNS', ['wwrwww', 'w.wwgw', 'wrw.ww']]]]
+  ]);
+  sight(k, s, { x: -0.286, trim: s.trim, grips: true, arm: [[-0.25, -0.03, -0.575], [-0.46, -0.09, -0.555]], armR: 0.01 });
+  // the co-pilot's half: the engines, the hyperdrive, and what keeps breaking
+  k.at(0.62, -0.195, -0.535, -0.1, -0.1, 0, () => board(k, s, 0.26, 0.17, [[3, [[1, 'dials', 'SUBLIGHT ENGINES', [['1', 0.5], ['2', 0.6], ['3', 0.4]]]]], [3, [[2, 'keys', '', ['wwrwwb', 'w.wwgw']], [1, 'signs', [['FIRE', 'bad', 'fire'], ['HULL', 'on', 'hull']], 1]]]], { body: 0.02, dots: 20 }));
+  k.at(0.9, -0.195, -0.54, -0.1, -0.16, 0, () => board(k, s, 0.24, 0.17, [[3, [[1, 'readout', 'HYPERDRIVE', 'bad', 11]]], [2, [[1, 'guards', '', ['ENGAGE', 'BYPASS', 'VENT']]]]], { body: 0.02, dots: 18 }));
+  k.at(1.17, -0.195, -0.535, -0.1, -0.3, 0, () => board(k, s, 0.24, 0.17, [[2, [[1, 'speaker', 'INTERCOM']]], [2, [[1, 'studs', [['UPPER GUN', 'good', 'comms'], ['LOWER GUN', 'good', 'comms'], ['HOLD', 'on', 'panel']]]]]], { body: 0.02, dots: 16 }));
+  // a panel whose cover is lost, with its leads hanging out, clipped to a spare block
+  k.at(1.38, -0.2, -0.52, 0, -0.35, 0, () => k.box(0.12, 0.14, 0.02, s.dark, 0.004));
+  [[1.34, s.trim], [1.36, s.web], [1.39, s.rubber], [1.42, bare(0x9a6a3c, 0.4)]].forEach(([x, m], i) => k.tube([[x, -0.15, -0.51], [x - 0.03, -0.22, -0.44 - i * 0.01], [x - 0.09, -0.29, -0.43], [x - 0.14, -0.27, -0.5]], 0.0045, m));
+
+  // ---- consoles: one along the pilot's left, one between the seats
+  wall(k, [[-0.265, -0.325, -0.56], [-0.265, -0.325, 0.4], [-0.9, -0.325, 0.4], [-0.9, -0.325, -0.56]], s.shell, [0, 9, 0]);
+  wall(k, [[-0.265, -0.325, -0.56], [-0.265, -0.325, 0.4], [-0.25, -0.83, 0.4], [-0.25, -0.83, -0.56]], s.tub, [0, -0.6, 0]);
+  wall(k, [[-0.265, -0.325, 0.4], [-0.9, -0.325, 0.4], [-0.9, -0.83, 0.4], [-0.25, -0.83, 0.4]], s.tub, [0, -0.6, 2]);
+  k.beam([[-0.263, -0.329, -0.56], [-0.263, -0.329, 0.4]], 0.024, 0.024, s.frame, { to: [0, 0, 0], r: 0.007 });
+  wall(k, [[0.27, -0.325, -0.56], [0.57, -0.325, -0.56], [0.57, -0.325, 0.3], [0.27, -0.325, 0.3]], s.shell, [0, 9, 0]);
+  for (const [x, to] of [[0.27, 0], [0.57, 1.5]]) {
+    wall(k, [[x, -0.325, -0.56], [x, -0.325, 0.3], [x, -0.83, 0.3], [x, -0.83, -0.56]], s.tub, [to, -0.6, 0]);
+    k.beam([[x, -0.329, -0.56], [x, -0.329, 0.3]], 0.024, 0.024, s.frame, { to: [to, 0, 0], r: 0.007 });
+  }
+  wall(k, [[0.27, -0.325, 0.3], [0.57, -0.325, 0.3], [0.57, -0.83, 0.3], [0.27, -0.83, 0.3]], s.tub, [0.4, -0.6, 2]);
+  skirt(k, s, -0.248, ['HEATER', 'FUSES'], { zb: 0.4 });
+  skirt(k, s, 0.26, ['NAV COMPUTER', 'DO NOT KICK'], { zb: 0.3 });
+  shelf(k, s, -0.4, 0.22, -0.325, [
+    [-0.46, 0.17, [[1, [[1, 'readout', 'CARGO', 'on', 6]]], [1, [[1, 'keys', '', ['wrwwbw', 'ww.wgw']]]]]],
+    [-0.25, 0.22, [[3, [[2, 'speaker', 'COMMS'], [2, 'knob', 'CHANNEL']]], [3, [[1, 'signs', [['SQUADRON', 'good', 'comms']], 1], [1, 'toggles', [['HOLD', 0], ['GUNS', 1]]]]]]],
+    [0.02, 0.28, [[1, [[1, 'breakers', 'BREAKERS', ['QU', 'QL', 'S1', 'S2', 'S3', 'HYP', 'SHD', 'NAV', 'COM', 'AIR', 'GRV', 'LTS', 'RMP', 'TRB']]]], [1, [[1, 'dials', 'LIFE SUPPORT', [['AIR', 0.6], ['TEMP', 0.5]]]]]], { dots: 18 }]
+  ], { tilt: 0.05, dots: 20 });
+  // two levers for the engines, thick as a wrist, and a third that is not to be touched
+  shelf(k, s, 0.42, 0.25, -0.325, [
+    [-0.4, 0.26, [[1, [[3, 'lever', 'SUBLIGHT', 'throttle', ['FULL', 'STOP'], KNOBS.twin(s), { long: 0.12, wide: 0.075 }], [2, 'guards', 'HYPERDRIVE', ['GO']]]]]],
+    [-0.12, 0.24, [[2, [[1, 'signs', [['REAR GUARD', 'cool', 'panel'], ['AUTOPILOT', 'on', 'alt']]]]], [3, [[1, 'keys', 'NAVIGATION', ['wwrww', 'wbwww', 'w.wgw']]]], [1.4, [[1, 'card', 'CHARTS']]]]],
+    [0.16, 0.2, [[1, [[1, 'vent', 'CABIN AIR']]]], { dots: 12 }]
+  ], { dots: 20 });
+  // a mug, in the ring made to hold it
+  k.at(0.33, -0.3, 0.02, () => {
+    k.at(0, 0, 0, () => k.torus(0.036, 0.005, s.gun, { seg: 24 }));
+    k.lathe([[0, -0.012], [0.028, -0.012], [0.032, 0.0], [0.033, 0.07], [0.029, 0.07], [0.028, 0.03], [0, 0.028]], paint(0x5b6b74, 0.4), { seg: 24, sharp: 0.7 });
+    k.tube([[0.033, 0.056, 0], [0.055, 0.052, 0], [0.056, 0.022, 0], [0.033, 0.012, 0]], 0.0045, paint(0x5b6b74, 0.4));
+  });
+
+  // ---- the two yokes, and pedals under both
+  for (const x of [0, 0.84]) {
+    k.at(x, -0.6, -0.76, 0.5, 0, 0, () => k.box(0.12, 0.42, 0.12, s.shell, 0.012));
+    k.mover('stick', [x, -0.44, -0.66], () => {
+      k.tube([[x, -0.44, -0.68], [x, -0.375, -0.52], [x, -0.36, -0.42]], 0.021, s.gun, { seg: 14 });
+      k.at(x, -0.355, -0.405, -0.4, 0, 0, () => {
+        k.at(0, 0, 0, HALF, 0, 0, () => k.cyl(0.036, 0.03, 0.03, s.dark, 24));
+        k.at(0, 0, 0.0165, () => k.lamp(0.026, 0.026, 0.003, s.lit.on, 'alt', { round: true, level: 0.9 }));
+        k.both(e => {
+          k.tube([[e * 0.025, -0.012, 0], [e * 0.08, -0.028, 0], [e * 0.125, -0.005, 0.004], [e * 0.137, 0.045, 0.008], [e * 0.13, 0.085, 0.01]], 0.0135, s.gun, { seg: 12 });
+          k.at(e * 0.136, 0.055, 0.009, 0.05, 0, e * 0.08, () => k.lathe([[0.012, -0.045], [0.0195, -0.04], [0.0175, -0.018], [0.02, 0.002], [0.0175, 0.022], [0.019, 0.038], [0.01, 0.046]], s.leather, { seg: 14, sharp: 0.1 }));
+          k.at(e * 0.13, 0.103, 0.012, 0.5, 0, 0, () => k.lamp(0.012, 0.012, 0.006, s.lit.bad, 'panel', { round: true, level: 0.7, body: s.dark }));
+        });
+      });
+    });
+    k.at(x, 0, 0, () => pedals(k, 0.13, -0.7, -0.93, s));
+  }
+  // ---- seats: high backs, straps, a wrap of tape
+  seat(k, s, { wide: 0.46, ribs: 4, back: 0.4 });
+  k.at(0.84, 0, 0, () => seat(k, s, { wide: 0.46, ribs: 4, back: 0.4 }));
+
+  // ---- walls: lit blocks by the pilot's shoulder, and the wall behind with the door through it
+  const field = ['w.wwr.ww', 'ww.bwww.', '.wwww.rw', 'wrw.wwww', 'w.www.gw'];
+  k.at(-0.845, 0.27, 0.52, 0, HALF, 0, () => k.at(0, 0, 0, 0.31, 0, 0, () => board(k, s, 0.62, 0.3, [[3, [[3, 'keys', '', field, 0.7], [2, 'dials', 'REACTOR', [['', 0.7]]]]], [1, [[1, 'breakers', '', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16']]]]], { body: 0.03, dots: 9 })));
+  for (const [x, seed] of [[-0.42, 0], [1.26, 1]])
+    k.at(x, 0.24, 0.935, 0, Math.PI, 0, () => board(k, s, 0.56, 0.62, [[3, [[3, 'keys', '', seed ? field : [...field].reverse(), 0.7], [2, 'keys', '', ['w.rw', 'wwww', '.wbw', 'ww.w'], 0.6]]], [2, [[2, 'dials', '', [['A', 0.4], ['B', 0.7]]], [2, 'toggles', [['1', 1], ['2', 1], ['3', 0], ['4', 1], ['5', 1], ['6', 0], ['7', 0], ['8', 1]], 4]]], [2, [[2, 'vent', ''], [2, 'keys', '', ['wwwrww', 'w.wwbw'], 0.6]]]], { body: 0.03, dots: 7 }));
+  k.at(CX, -0.02, 0.94, 0, Math.PI, 0, () => {
+    k.box(0.72, 1.62, 0.02, s.shell, 0.01);
+    k.both(e => k.at(e * 0.37, 0, 0.012, () => k.box(0.05, 1.64, 0.05, s.frame, 0.01)));
+    k.at(0, 0.83, 0.012, () => k.box(0.78, 0.05, 0.05, s.frame, 0.01));
+    k.at(0, 0, 0.012, () => k.box(0.012, 1.6, 0.008, s.dark, 0.002));
+    k.at(0.24, 0, 0.02, () => k.panel(0.09, 0.14, p => p.face('#2c2c29').key(2, 7, 5, 4.6, '#3fae58', { lit: 0.8 }).key(2, 1.8, 5, 4.6, '#d23a26', { lit: 0.6 }), s.gun, { dots: 12 }));
+  });
+  bottle(k, s, 0.02, -0.55, 0.88, paint(0x8a2a1e, 0.45), { r: 0.05, h: 0.3 });
+
+  // quilting under the sills, as in the rest of the ship, with a rail and a run of pipe over it
+  const quilt = (q, cols, rows) =>
+    k.on(q, (k, w, h) => {
+      const a = w / cols,
+        b = h / rows;
+      for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) k.at((i + 0.5) * a - w / 2, (j + 0.5) * b - h / 2, 0.006, () => k.pad(a * 0.97, b * 0.97, 0.035, s.leather, 0.35, 4));
+      for (let i = 1; i < cols; i++) for (let j = 1; j < rows; j++) k.at(i * a - w / 2, j * b - h / 2, 0.016, () => k.bolt(0.006, s.steel));
+    });
+  for (const e of [-1, 1]) {
+    const o = (x, y, z) => [CX + e * x, y, z],
+      // (the wall under the sill at z: how far out it is at the height y)
+      at = (y, z) => (0.86 + (Math.min(z, 0.05) + 1.62) * 0.2994) * (1 - 0.3249 * Math.abs((y - CY) / (0.86 + (Math.min(z, 0.05) + 1.62) * 0.2994))) - 0.012,
+      q = (z0, z1, y0, y1) => (e > 0 ? [[z0, y0], [z1, y0], [z1, y1], [z0, y1]] : [[z1, y0], [z0, y0], [z0, y1], [z1, y1]]).map(([z, y]) => o(at(y, z), y, z));
+    quilt(q(-0.5, 0.02, -0.31, -0.13), 5, 2);
+    quilt(q(0.12, 0.9, -0.31, 0.04), 6, 3);
+    k.tube([o(at(-0.1, -0.5) - 0.03, -0.1, -0.5), o(at(-0.09, 0) - 0.045, -0.09, 0), o(at(0.0, 0.12) - 0.03, 0.02, 0.14), o(at(0.07, 0.5) - 0.02, 0.075, 0.4), o(at(0.07, 0.5) - 0.02, 0.075, 0.93)], 0.014, s.gun);
+    k.tube([o(at(-0.12, -0.5) - 0.055, -0.125, -0.5), o(at(-0.12, 0) - 0.07, -0.115, 0), o(at(-0.03, 0.12) - 0.05, -0.015, 0.14), o(at(0.05, 0.5) - 0.045, 0.045, 0.4), o(at(0.05, 0.5) - 0.045, 0.045, 0.93)], 0.008, s.trim);
+    for (const [y, z] of [[-0.11, -0.36], [-0.103, -0.1], [0.06, 0.5], [0.06, 0.8]]) k.at(...o(at(y, z) - 0.03, y, z), () => k.box(0.06, 0.05, 0.022, s.dark, 0.004));
+    // a strap to hang on by, over each seat's outer side
+    k.strap([o(1.22, 0.62, 0.3), o(1.17, 0.4, 0.3), o(1.15, 0.33, 0.33), o(1.18, 0.4, 0.38), o(1.23, 0.62, 0.38)], 0.03, s.web, [-e, 0, 0]);
+  }
+  // what the pilot keeps on the shelf by the window: a roll of tools, tied, and a coil of spare lead on its hook
+  k.at(-0.67, -0.29, -0.2, 0, 0.12, 0, () => {
+    k.at(0, 0, 0, HALF, 0, 0, () => k.cyl(0.034, 0.034, 0.26, soft(0x5a4a34, 0.8), 18, 0.012));
+    for (const z of [-0.07, 0.07]) k.at(0, 0, z, HALF, 0, 0, () => k.torus(0.0355, 0.0045, s.web, { seg: 20, tube: 6 }));
+    for (let i = 0; i < 3; i++) k.at(-0.014 + i * 0.014, 0.004 + (i % 2) * 0.01, -0.145, HALF, 0, 0, () => k.cyl(0.0045, 0.0045, 0.05, s.steel, 8));
+  });
+  for (let i = 0; i < 4; i++) k.at(-0.68, -0.312 + i * 0.011, 0.1, 0.05 * (i % 2 ? 1 : -1), 0, 0.04 * (i % 3), () => k.torus(0.07 - (i % 2) * 0.004, 0.0055, i % 2 ? s.trim : s.rubber, { seg: 30, tube: 6 }));
+
+  // ---- overhead: the panel both can reach, slung under the ring
+  k.at(CX, 1.18, -0.06, 1.05, 0, 0, () => {
+    board(k, s, 0.9, 0.2, [[1, [[3, 'toggles', [['1', 1], ['2', 1], ['3', 0], ['4', 1], ['5', 1], ['6', 1], ['7', 0], ['8', 1], ['9', 1], ['10', 0]], 5], [2, 'keys', '', ['wwrww', 'w.wbw'], 0.7], [2, 'guards', 'FIRE', ['L', 'R']], [3, 'breakers', '', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16']]]]], { body: 0.05, dots: 11 });
+    k.both(e => k.at(e * 0.4, 0.13, -0.05, 0.6, 0, 0, () => k.cyl(0.012, 0.012, 0.26, s.steel, 10)));
+  });
+  // a pair of something small and gold on a string, for luck
+  k.tube([[0.02, 0.905, -1.58], [0.02, 0.8, -1.55]], 0.0018, s.web);
+  k.both(e => k.at(0.02 + e * 0.012, 0.782 - e * 0.008, -1.55, 0.3, e * 0.5, 0.2 * e, () => k.box(0.021, 0.021, 0.021, bare(0xb08a3a, 0.3), 0.003)));
+
+  // ---- outside: the hull away to the left, from the fork's tip ahead to the rim behind
+  k.outer(() => {
+    const E = [[-9.4, -11.3], [-6.1, -5.2], [-3.3, 0.2], [-2.4, 3.4], [-1.9, 8]],
+      I = [[-12.6, -11.3], [-11.6, -5.2], [-11, 0.2], [-11, 3.4], [-11, 8]],
+      up = (q, y) => q.map(([x, z]) => [x, y, z]);
+    skin(k, up(E, 0.55), up(I, 1.35), s.hull, [0, -9, 0], { cell: 0.8 });
+    skin(k, up(E, 0.55), up(E.map(([x, z]) => [x - 0.35, z]), -0.1), s.hull, [-20, 0, 0], { cell: 0.6 });
+    skin(k, up(E.map(([x, z]) => [x - 0.35, z]), -0.1), up(E.map(([x, z]) => [x - 0.35, z]), -1.3), s.gun, [-20, 0, 0], { cell: 0.6 });
+    skin(k, up(E.map(([x, z]) => [x - 0.35, z]), -1.3), up(E, -1.7), s.hull, [-20, 9, 0], { cell: 0.6 });
+    wall(k, [[-9.4, 0.55, -11.3], [-12.6, 1.35, -11.3], [-12.6, -1.8, -11.3], [-9.4, -1.7, -11.3]], s.hull, [-11, 0, -20], { cell: 0.6 });
+    // pipes and boxes along the rim's groove
+    for (let i = 0; i < 26; i++) {
+      const t = i / 26,
+        q = t * 3,
+        a = E[Math.floor(q)],
+        b = E[Math.floor(q) + 1],
+        f = q % 1,
+        h = 0.2 + k.rnd() * 0.5;
+      k.at(a[0] + (b[0] - a[0]) * f - 0.28, -1.1 + h / 2 + k.rnd() * 0.3, a[1] + (b[1] - a[1]) * f, 0, Math.atan2(b[0] - a[0], b[1] - a[1]), 0, () => k.box(0.16 + k.rnd() * 0.14, h, 0.2 + k.rnd() * 0.4, [s.hull, s.gun, s.shell, s.mark][(k.rnd() * 4) | 0], 0.02));
+    }
+    // plates and the red panel on its top
+    for (const [x, z, w, d, m] of [[-6.6, -3.2, 1.6, 1.1, s.mark], [-8.6, -7.6, 1.2, 1.6, s.shell], [-5.2, 0.9, 1.4, 1.2, s.shell], [-8.4, -0.6, 1.5, 1.5, s.mark]]) k.at(x, 0.62 + (-x - 4) * 0.085, z, 0, 0.45, -0.1, () => k.box(w, 0.05, d, m, 0.015));
+    // the tube's own collar under the glass
+    k.at(CX, CY - 0.05, -1.7, HALF, 0, 0, () => k.lathe([[0.93, 0.06], [0.98, 0.14], [1.5, 1.8], [1.55, 3]], s.hull, { seg: 20, arc: [0.35, Math.PI - 0.35] }));
   });
 }

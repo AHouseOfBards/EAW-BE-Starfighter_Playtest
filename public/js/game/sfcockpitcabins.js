@@ -6,7 +6,7 @@
 
 import { broadsword } from './sfcabinshalo.js';
 import { tieFighter } from './sfcabinsimperial.js';
-import { awing, bwing, vwing, xwing, ywing, z95 } from './sfcabinsrebel.js';
+import { awing, bwing, falcon, vwing, xwing, ywing, z95 } from './sfcabinsrebel.js';
 
 // `bare`: the metal its paint wears down to, `worn`: how far it has (0: in service, 0.05: old, below 0: well kept). `glow`: the light its screens cast (where from, how fast it fades, its color),
 // twice. `mfd`: its screens' own colors (CockpitView.drawMfdScreens). `turn`: how far its stick and levers go.
@@ -113,6 +113,19 @@ export const CABINS = {
     ],
     mfd: { frame: '#4c7a55', bright: '#d8ffe4', head: ['rgba(26, 74, 40, 0.92)', 'rgba(9, 28, 16, 0.95)'], line: 'rgba(116, 240, 160, 0.42)', grid: 'rgba(90, 190, 126, 0.32)', scan: 'rgba(116, 240, 160, 0.045)', well: 'rgba(5, 13, 8, 0.97)' },
     build: z95
+  },
+  rebel_falcon: {
+    seed: 13,
+    mid: [0.42, 0.1, -0.2],
+    far: 1.3,
+    bare: [0.46, 0.44, 0.4],
+    worn: 0.05,
+    glow: [
+      [[0, -0.16, -0.46, 40], [0.07, 0.08, 0.09]],
+      [[0.42, 0.3, 0.8, 3], [0.05, 0.047, 0.04]]
+    ],
+    mfd: { frame: '#5c7f9c', bright: '#dcebff', head: ['rgba(26, 58, 98, 0.92)', 'rgba(10, 22, 40, 0.95)'], line: 'rgba(110, 176, 240, 0.42)', grid: 'rgba(90, 146, 200, 0.32)', scan: 'rgba(110, 176, 240, 0.03)', well: 'rgba(5, 9, 15, 0.97)' },
+    build: falcon
   }
 };
 
