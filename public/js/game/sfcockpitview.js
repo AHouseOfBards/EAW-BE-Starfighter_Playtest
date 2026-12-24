@@ -997,26 +997,38 @@ export class CockpitView {
       })
     );
   }
-  // Puts a cabin that is made on the card a piece a frame, its two large pictures each in a frame of its own: all at once
-  // they would hold a frame up. Without a renderer (`send`, sfui.js) it is taken at once.
+  // Puts a cabin that is made on the card, some 2 MB of it a frame: its pictures and shapes are 30 to 45 MB, which at once
+  // would hold a frame up. (WebGL takes each picture whole.) Without a renderer (`card`, sfui.js) it is taken at once.
   takeCabin(variant, made) {
     const { sheet } = made,
-      send = CockpitView.send,
+      card = CockpitView.card,
       pics = {
         sheet: sheet && sheetTexture(sheet.map, sheet.w, sheet.h, 'pit sheet'),
         relief: sheet && sheetTexture(sheet.relief, sheet.w, sheet.h, 'pit relief'),
         mask: windowMask(made.mask)
       },
-      steps = send ? [pics.sheet, pics.relief, pics.mask].filter(Boolean).map(t => () => send(t)) : [],
+      steps = [],
+      each = (n, per, fn) => {
+        for (let i = 0; i < n; i += per) steps.push(() => fn(i, Math.min(n, i + per)));
+      },
       dropped = () => this.making !== variant || this.builtCabin !== variant;
+    if (card)
+      for (const t of [pics.sheet, pics.relief, pics.mask].filter(Boolean)) {
+        const { width, height } = t.image;
+        if (card.initRows) each(height, Math.ceil(2 ** 21 / (width * 4)), (a, b) => card.initRows(t, a, b));
+        else steps.push(() => card.initTexture(t));
+      }
+    steps.push(() => {
+      this.buildCabin(CABINS[variant], made, pics);
+      if (card?.initVertices) for (const o of this.procedural.children) if (o.material.name === 'sfPit' || o.material.name === 'sfPitGlass') each(o.geometry.attributes.position.count, 28000, (a, b) => card.initVertices(o, a, b));
+    });
     const go = () => {
       if (dropped()) return Object.values(pics).forEach(t => t?.dispose());
       const step = steps.shift();
       if (step) {
         step();
-        return requestAnimationFrame(go);
+        return card ? requestAnimationFrame(go) : go();
       }
-      this.buildCabin(CABINS[variant], made, pics);
       this.making = null;
       const fns = this.waiting || [];
       this.waiting = null;

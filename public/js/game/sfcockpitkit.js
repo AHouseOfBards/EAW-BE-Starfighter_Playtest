@@ -778,7 +778,7 @@ export function geometryOf(packed) {
   const g = new THREE.BufferGeometry();
   for (const n in PER) g.setAttribute(n, new THREE.BufferAttribute(packed[n], PER[n]));
   g.setIndex(new THREE.BufferAttribute(packed.index, 1));
-  g.computeBoundingSphere();
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 20); // (always drawn: not worth measuring)
   return g;
 }
 

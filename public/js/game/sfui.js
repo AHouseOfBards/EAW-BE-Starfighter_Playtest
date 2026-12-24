@@ -828,7 +828,7 @@ export const uiMethods = ({ rideFrac }) => ({
           // (and their shaders and textures readied on the card, without drawing them: their first draw otherwise
           // costs the first flown frame 100-200 ms)
           const gl = this.r.renderer;
-          CockpitView.send = gl?.initTexture ? t => gl.initTexture(t) : null;
+          CockpitView.card = gl?.initTexture ? gl : null;
           const warm = g => {
               if (!g || !gl?.compile) return;
               const was = g.visible;
