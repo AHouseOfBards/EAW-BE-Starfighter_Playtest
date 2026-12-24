@@ -706,7 +706,7 @@ export const SF_FACTIONS = {
         convoy: ['Star_Galleon_GALACTIC_EMPIRE'],
         station: ['GALACTIC_EMPIRE_Golan_Three_OS'],
         roles: { raider: 'IPV1_GALACTIC_EMPIRE', line: 'Carrack_GALACTIC_EMPIRE' },
-        aiFighters: ['TIE_Fighter_Squadron_GALACTIC_EMPIRE', 'TIE_Interceptor_Squadron_GALACTIC_EMPIRE', 'TIE_Defender_Squadron_GALACTIC_EMPIRE'],
+        aiFighters: ['TIE_Fighter_Squadron_GALACTIC_EMPIRE', 'TIE_Interceptor_Squadron_GALACTIC_EMPIRE', 'TIE_Defender_Squadron_GALACTIC_EMPIRE', 'Alpha_Star_Wing_Squadron_GALACTIC_EMPIRE'],
         aiBombers: ['TIE_Bomber_Squadron_GALACTIC_EMPIRE', 'Scimitar_Squadron_GALACTIC_EMPIRE'],
         roster: [
           { key: 'TIE_Fighter_Squadron_GALACTIC_EMPIRE', kind: 'multirole', name: 'TIE Fighter', role: 'Fighter', desc: 'Seven-ship wing: fast, light and numerous.', bp: 0 },
@@ -1333,7 +1333,7 @@ export const SF_FACTIONS = {
         crafts: {
           T65XWing_Squadron: { arch: 'multirole' },
           XJ3_Squadron_NR: { arch: 'multirole' },
-          A_Wing_Squadron_NR: { arch: 'interceptor' },
+          A_Wing_Squadron_NR: { arch: 'interceptor', tweak: { sfShieldRegen: 0.8 } },
           YWingBTLS3bomber_Squadron_NR: { arch: 'bomber' },
           B_Wing_Squadron_NR: { arch: 'bomber' },
           E_Wing_Squadron_NR: { arch: 'interceptor' },
@@ -1656,7 +1656,7 @@ export const SF_FACTIONS = {
         crafts: {
           Clawcraft_Squadron_EotH: { arch: 'multirole' },
           TIE_Aggressor_EotH_Squadron: { arch: 'multirole', missiles: 6 },
-          Krsiss_Interceptor_Squadron_EotH: { arch: 'interceptor' },
+          Krsiss_Interceptor_Squadron_EotH: { arch: 'interceptor', tweak: { sfShieldRegen: 0.8 } },
           Syca_Bomber_Squadron_GENERIC: { arch: 'bomber' },
           Scarsiss_Squadron_GENERIC: { arch: 'interceptor' },
           Cygnus_Missile_Boat_Squadron_EotH: { arch: 'heavyBomber' },
@@ -1714,7 +1714,7 @@ export const SF_FACTIONS = {
         crafts: {
           Cabur_Squadron_Mandalorians: { arch: 'multirole' },
           Starviper_Squadron_Mandalorians: { arch: 'multirole', missiles: 6 },
-          Davaab_Squadron_Mandalorians: { arch: 'interceptor' },
+          Davaab_Squadron_Mandalorians: { arch: 'interceptor', tweak: { sfShieldRegen: 0.8 } },
           M12L_Kimogila_Squadron_Mandalorians: { arch: 'bomber' },
           Besuliik_Squadron_Mandalorians: { arch: 'interceptor', tweak: { sfHull: 62, sfShield: 30, laserDmg: 4.2 } },
           Pursuer_Enforcement_Ship_Squadron_Mandalorians: { arch: 'heavyBomber' },

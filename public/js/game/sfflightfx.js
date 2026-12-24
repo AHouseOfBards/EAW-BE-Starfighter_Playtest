@@ -42,6 +42,26 @@ export function gunFlash(p, u, inv, tint, sprites, lit) {
   if (lit) lit.add(fx, fy, fz, LIGHT.reach, tint[0], tint[1], tint[2], LIGHT.power * (1 - age / LIGHT.time), 1, 0);
 }
 
+// A living gun's shot `p` (sflandguns.js mouthOf): the glow at its mouth, which is all that shows it is a gun.
+const MOUTH = { time: 0.2, size: 60, reach: 260, power: 3 };
+export function mouthFlash(p, inv, sprites, lit) {
+  const k = 1 - p.age / MOUTH.time;
+  if (k <= 0) return;
+  const back = p.flown * inv,
+    x = p.x - p.vx * back,
+    y = p.y - p.vy * back,
+    z = p.z - p.vz * back;
+  sprites.add(x, y, z, MOUTH.size * (1.2 - 0.4 * k), 1, 0.38, 0.1, 0.8 * k);
+  sprites.add(x, y, z, MOUTH.size * 0.45, 1, 0.86, 0.55, k);
+  if (lit) lit.add(x, y, z, MOUTH.reach, 1, 0.45, 0.15, MOUTH.power * k, 1, 0);
+}
+const mouths = new WeakMap();
+export function hasMouth(T) {
+  let m = mouths.get(T);
+  if (m === undefined) mouths.set(T, (m = !!T.str('SF_Mouth')));
+  return m;
+}
+
 // A craft below `smoke` of its hull trails grey smoke, and below `fire` burns: `rate` puffs a second, on the `most`
 // nearest craft within `reach` of the view.
 const HURT = { smoke: 0.5, fire: 0.25, rate: 26, most: 16, reach: 1500 };

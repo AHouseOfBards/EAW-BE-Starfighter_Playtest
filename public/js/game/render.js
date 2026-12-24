@@ -53,7 +53,7 @@ import { ShotStyles } from './sfshotstyles.js';
 import { craftLook, effectScale, toneCraft } from './sfcraftlook.js';
 import { drawWear } from './sfdamage.js';
 import { SfFx } from './sffx.js';
-import { HurtCraft, drawDust, gunFlash, nearBolt } from './sfflightfx.js';
+import { HurtCraft, drawDust, gunFlash, hasMouth, mouthFlash, nearBolt } from './sfflightfx.js';
 import { SHIP_FLASH, THREAD_LONG, THREAD_WIDE, threadBolt } from './sfbolts.js';
 import { drawnAs, shotLight } from './sffactions.js';
 import { unitTeamColor } from './teamcolor.js';
@@ -2430,6 +2430,7 @@ export class Renderer {
         if (p.hidden) continue;
         const P = p.def;
         if (flown && p.from === flown && !p.missile) gunFlash(p, flown, p.speed > 0 ? 1 / p.speed : 0, shotLight(p) || boltTint(P, p.r, p.g, p.b), this.ownSprites, lit);
+        else if (p.from?.sfGround && p.age < 0.2 && hasMouth(p.from.type)) mouthFlash(p, p.speed > 0 ? 1 / p.speed : 0, this.ownSprites, lit);
         // (a bolt that is nowhere near the view has nothing more to it once its effects are started: most of them are)
         if (SX !== null && p.fxs !== null && !p.missile) {
           const row = p.row,
