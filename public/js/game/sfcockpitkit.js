@@ -98,7 +98,7 @@ export class Kit {
       had = n(),
       u = { shape: o, v0: o.count, i0: o.idx.length };
     fn(this);
-    Object.assign(u, { v1: o.count, i1: o.idx.length, fixed: n() !== had || this.hull > 0 });
+    Object.assign(u, { v1: o.count, i1: o.idx.length, fixed: n() !== had || this.hull > 0 || !!this.adrift });
     this.units.push(u);
   }
   // Both sides: `fn(side)` with side 1 to the right, -1 to the left.
@@ -552,7 +552,7 @@ export class Kit {
           const a = (i / n) * Math.PI * 2,
             b = (j / 3) * Math.PI * 0.5,
             r = Math.cos(b);
-          this.v(Math.cos(a) * r * w * 0.5, Math.sin(a) * r * w * 0.5, d * 0.6 + Math.sin(b) * w * 0.28, Math.cos(a) * r, Math.sin(a) * r, Math.sin(b), u, v, s, 0, part, level);
+          this.v(Math.cos(a) * r * w * 0.5, Math.sin(a) * r * w * 0.5, (body ? d * 0.6 : 0.0003) + Math.sin(b) * w * 0.28, Math.cos(a) * r, Math.sin(a) * r, Math.sin(b), u, v, s, 0, part, level);
         }
       for (let j = 0; j < 3; j++)
         for (let i = 0; i < n; i++) {

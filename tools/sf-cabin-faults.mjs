@@ -59,7 +59,7 @@ class Watched extends Kit {
     this.deep++;
     const shape = this.out,
       from = shape.idx.length,
-      part = { shape, from, kind, at: where(), id: this.parts.length };
+      part = { shape, from, kind, at: where(), id: this.parts.length, adrift: this.adrift };
     this.parts.push(part);
     this.now = part;
     fn();
@@ -87,7 +87,7 @@ for (const n of KINDS)
     return r;
   };
 Watched.prototype.lamp = function (w, h, d, hex, name = 'panel', o = {}) {
-  if (!this.hull) this.mark('', name, w, h, d);
+  if (!this.hull) this.mark('', name, w, h, o.round ? Math.max(d, d * 0.6 + w * 0.29) : d);
   this.group('lamp', () => Kit.prototype.lamp.call(this, w, h, d, hex, name, o));
 };
 Watched.prototype.bar = function (w, h, hex, name, o) {
@@ -205,20 +205,23 @@ export function faultsOf(id) {
       w = d.map((v, i) => v - a[i]),
       n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
     if (n[0] * mid[0] + n[1] * mid[1] + n[2] * mid[2] > 0) continue;
+    // (a switch's own legend may show under its lever, and a lamp that says nothing may sit deep in its shade)
     // (a stick or a lever that stands before it moves aside, as he does; and what he sees nothing of does not look cut)
     const pts = grid(l.quad, 7, 4),
       gauge = /^(shield|hullLeft|thrust|arm1|lock|warn|heat)$/.test(l.lamp),
       // (nor is it cut by what is a hand's width nearer to him: one thing stands before another)
       over = pts.map(p => [still.before(p, l.lamp && !l.text ? 0.004 : 0.0009), Math.hypot(...p) - still.at]).filter(([p, d]) => p >= 0 && (gauge || d < 0.08)).map(([p]) => p),
       shut = pts.filter(p => seenBy.before(p, l.lamp && !l.text ? 0.004 : 0.0009) >= 0).length;
-    if (over.length > pts.length * 0.15 && (over.length < pts.length || gauge) && l.text !== 'a key') put(hidden, { ...l, text: `${l.text || l.lamp} ${Math.round((over.length / pts.length) * 100)}% by ${[...new Set(over.map(name))].slice(0, 2).join(' and ')}` });
+    if (over.length > pts.length * (l.text && over.every(p => k.parts[p].kind === 'toggle') ? 0.6 : l.text ? 0.27 : 0.15) && (over.length < pts.length || gauge) && l.text !== 'a key' && l.lamp !== 'panel') put(hidden, { ...l, text: `${l.text || l.lamp} ${Math.round((over.length / pts.length) * 100)}% by ${[...new Set(over.map(name))].slice(0, 2).join(' and ')}` });
     if (shut === pts.length || mid[2] > -0.05) continue;
     const at = l.quad.map(p => [p[0] / -p[2], p[1] / -p[2]]),
       lo = Math.min(...at.map(p => p[1])),
       hi = Math.max(...at.map(p => p[1])),
-      side = Math.min(...at.map(p => p[0]));
+      side = Math.min(...at.map(p => p[0])),
+      // (a line of light along a console runs out of the view as the console does)
+      line = !l.text && Math.hypot(...u) > 0.2 !== Math.hypot(...w) > 0.2;
     if (Math.abs(side) > ASPECTS[1] * HALF) continue;
-    if (lo < -HALF + 0.004 && hi > -HALF - 0.004) put(cut, l);
+    if (!line && lo < -HALF + 0.004 && hi > -HALF - 0.004) put(cut, l);
     if (l.lamp && hi > -HALF)
       for (const A of ASPECTS) {
         const x = mid[0] / -mid[2] + A * HALF,
@@ -308,7 +311,8 @@ export function faultsOf(id) {
   const seen = new Set();
   reach(first.id);
   for (const p of inner) {
-    if (seen.has(p.id) || hulls.has(p.shape)) continue;
+    // (a picture made of light hangs on nothing)
+    if (seen.has(p.id) || hulls.has(p.shape) || p.adrift) continue;
     const l = reach(p.id).map(i => k.parts[i]),
       c = points.get(p.id)[0];
     if (inSight(c) && l.some(q => points.get(q.id).some((v, i) => i % 7 === 0 && seenBy.before(v, 0.002) < 0))) say('loose', `${l.length} part${l.length > 1 ? 's' : ''} held by nothing: ${[...new Set(l.map(q => `${q.kind} ${q.at}`))].slice(0, 4).join(', ')} at ${spot(c)}`, p.at);

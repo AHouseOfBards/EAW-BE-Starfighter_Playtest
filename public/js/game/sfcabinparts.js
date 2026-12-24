@@ -89,7 +89,12 @@ export function lever(k, at, mover, s, { long = 0.1, knob = null, wide = 0.05, d
   });
 }
 // A seat with a bolstered back, a ribbed head rest and its harness hanging ready.
-export function seat(k, s, { y = -0.6, back = 0.36, wide = 0.42, head = 0.02, ribs = 5, belt = true, fit = null } = {}) {
+export function seat(k, s, { y = -0.6, back = 0.36, wide = 0.42, head = 0.02, ribs = 5, belt = true, fit = null, foot = null } = {}) {
+  // (what it stands on, where no tub is round it: a pillar on a plate)
+  if (foot !== null) {
+    k.at(0, (y - 0.07 + foot) / 2, back - 0.22, () => k.box(wide * 0.55, y - 0.07 - foot, 0.3, s.frame, 0.012));
+    k.at(0, foot + 0.012, back - 0.22, () => k.box(wide * 0.8, 0.024, 0.42, s.frame, 0.006));
+  }
   // pan and its frame
   k.at(0, y, back - 0.24, 0.06, 0, 0, () => {
     k.at(0, -0.055, 0, () => k.box(wide + 0.04, 0.05, 0.5, s.frame, 0.01));
@@ -876,7 +881,7 @@ export function dashFace(k, s, { w = 0.27, y = -0.09, z = -0.565, low = -0.3, ro
 export function sight(k, s, { x = -0.286, y = -0.03, z = -0.5, round = false, m = s.shell, trim = s.dark, grips = false, arm = null, armR = 0.0085 } = {}) {
   const e = Math.sign(x);
   // (all of its screen is over the padding before it)
-  if (k.lip) y = Math.max(y, (k.lip(Math.abs(x)) + 0.006) * -(z - 0.012) + 0.05);
+  if (k.lip) y = Math.max(y, (k.lip(Math.abs(x)) + 0.0095) * -(z - 0.012) + 0.05);
   // (what holds it starts in the socket at its back)
   if (arm) arm = [[x + e * Math.sin(0.48) * 0.07, y - 0.004, z - Math.cos(0.48) * 0.07], ...arm.slice(1)];
   k.at(x, y, z, -0.06, -e * 0.48, 0, () => {
@@ -1039,8 +1044,12 @@ export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.r
   wall(k, [[-f[0], f[1] - dip - 0.01, f[2]], [f[0], f[1] - dip - 0.01, f[2]], [f[0], f[1] + 0.002, f[2]], [-f[0], f[1] + 0.002, f[2]]], s.dark, [0, 0, 0]);
   // (how high it stands before the targeting computer, as he sees it: sight)
   k.lip = x => {
-    const i = line ? Math.max(1, line.findIndex(([u]) => u >= x)) : 0,
-      h = line ? lerp(line[i - 1], line[i], (x - line[i - 1][0]) / (line[i][0] - line[i - 1][0] || 1))[1] : y - 0.002;
+    // (all the way under it: from its inner edge on)
+    const up = u => {
+        const i = line.findIndex(([v]) => v >= u);
+        return i < 0 ? line[line.length - 1][1] : i ? lerp(line[i - 1], line[i], (u - line[i - 1][0]) / (line[i][0] - line[i - 1][0] || 1))[1] : line[0][1];
+      },
+      h = line ? Math.max(...[-0.07, -0.056, -0.042, -0.028, -0.014, 0].map(d => up(x + d))) : y - 0.002;
     return (h + tall / 2) / -(lip + thick / 2 - bulge * (line ? 1 - x / line[line.length - 1][0] : 1));
   };
   if (line) {
@@ -1125,7 +1134,7 @@ export function onePilot(k, s, { sill, plate = null, warn = {}, lip = {}, face =
   shelf(k, s, h.x, h.w, h.y, onRight, h);
   if (fly) stick(k, fly.at || [0, -0.825, -0.34], fly.tall || 0.43, s, fly.make || (() => grip(k, s)), fly.lean);
   if (feet) pedals(k, ...feet, s);
-  if (sit) seat(k, s, sit);
+  if (sit) seat(k, s, { foot: floor.fy ?? -0.83, ...sit });
   if (pull) eject(k);
   if (skirts) k.both(e => skirt(k, s, e * ((floor.inner ?? 0.265) - 0.012), skirts[e < 0 ? 0 : 1], floor));
   if (back) bulkhead(k, s, { y: -0.04, z: 0.49, half: along(sill, 0.49)[0] + 0.06, ...back });

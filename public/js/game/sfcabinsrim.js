@@ -23,7 +23,8 @@ export function stone(k, s, corners, up, faces, { lamp = null, to = [0, 0.05, 0]
     for (const t of [0.22, 0.4, 0.62]) k.beam([off(lerp(p, up, t), 0.0012), off(lerp(q, up, t), 0.0012)], 0.0028, 0.0024, t === 0.4 ? steel : s.trim, { to: off(mid, 9), r: 0.0004 });
   });
   k.at(...up, () => k.ball(0.0055, steel, { seg: 8 }));
-  if (lamp) for (const i of [1, 3]) strip(k, [off(lerp(corners[i], up, 0.3), 0.003), off(lerp(corners[(i + 1) % 4], up, 0.3), 0.003)], 0.0035, 0x58b4ff, { name: lamp, level: 0.9, body: s.dark });
+  for (const p of corners) k.at(...off(lerp(p, up, 0.02), 0.001), () => k.ball(0.0072, steel, { seg: 6 }));
+  if (lamp) for (const i of [1, 3]) strip(k, [off(lerp(corners[i], up, 0.3), 0.003), off(lerp(corners[(i + 1) % 4], up, 0.3), 0.003)], 0.0035, 0x58b4ff, { name: 'panel', level: 0.9, body: s.dark });
 }
 export function chiss(k, own = null) {
   const s = materials({ shell: 0x2c3a52, frame: 0x51627e, tub: 0x1b2536, trim: 0x7f93b4, hull: 0x7d8aa0, mark: 0x33415c, floor: 0x2b3444, leather: 0x1d2940, roll: 0x141b29, web: 0x5a6a86, face: '#121a28', ink: '#a8c8ea', gloss: 0.26, lit: { on: 0x9fd4ff, good: 0x7fe6e0, cool: 0x4fb0ff, bad: 0xff4a3a }, glyphs: true }),
@@ -66,7 +67,7 @@ export function chiss(k, own = null) {
       const on = (path, h = 0.006, level = 1.2) => strip(k, lr(e, path), h, ice, { level, body: s.dark, d: 0.005 });
       on([[0.585, 0.108, -0.87], [0.762, 0.098, -0.29]]);
       on([[0.768, 0.1, -0.2], [0.695, 0.1, 0.45]]);
-      on([[0.5, -0.108, -0.87], [0.685, -0.068, -0.33], [0.63, -0.018, 0.44]], 0.005, 0.8);
+      on([[0.505, -0.1175, -0.87], [0.689, -0.0785, -0.33], [0.634, -0.0285, 0.44]], 0.005, 0.8);
       // facets on the walls: a stone's face for every bay, some of them dark glass over what has to be looked at
       const cut = (A, B, C, D, i) => {
         const mid = [0, 1, 2].map(q => (A[q] + B[q] + C[q] + D[q]) / 4),
@@ -91,7 +92,7 @@ export function chiss(k, own = null) {
         k.at(x, 0.2, z, () => {
           for (const q of [-1, 1]) k.at(0, q * (h / 2 + 0.004), 0, () => k.lathe(q > 0 ? [[0.03, -0.012], [0.036, 0.004], [0.022, 0.026], [0, 0.03]] : [[0, -0.03], [0.022, -0.026], [0.036, -0.004], [0.03, 0.012]], edge, { seg: 6, sharp: 0.95 }));
           k.lathe([[0.02, -h / 2], [0.027, -h / 2 + 0.03], [0.027, h / 2 - 0.03], [0.02, h / 2]], glass, { seg: 6, sharp: 0.95 });
-          k.at(-e * 0.0255, 0, 0, 0, -e * HALF, 0, () => k.lamp(0.013, h - 0.07, 0.003, ice, 'power', { level: 1.5 }));
+          k.at(0, 0, 0, 0, Math.atan2(-e * Math.abs(x), -z), 0, () => k.at(0, 0.014, 0.0285, () => k.lamp(0.013, h - 0.1, 0.003, ice, 'power', { level: 1.5 })));
         });
       }
     });
@@ -113,7 +114,7 @@ export function chiss(k, own = null) {
       [2, [[1, 'signs', [['A', 'bad', 'hull'], ['B', 'bad', 'fire'], ['C', 'good', 'power']], 3]]]
     ],
     cheeks: { x: 0.362, w: 0.142, h: 0.155, cut: [[-0.082, -0.06], [-0.05, -0.094], [0.055, -0.094], [0.098, -0.03], [0.06, 0.094], [-0.05, 0.094], [-0.082, 0.06]] },
-    look: { round: true, x: 0.292, m: s.frame, trim: s.trim },
+    look: { round: true, x: 0.292, m: s.frame, trim: s.trim, arm: [[0.292, -0.08, -0.518], [0.296, -0.11, -0.535]], armR: 0.011 },
     floor: { lean: 0.01, top: s.shell, lip: s.trim },
     rib: null,
     shelves: { x: 0.37, w: 0.19 },
@@ -121,7 +122,7 @@ export function chiss(k, own = null) {
       [-0.3, 0.4, [[1, [[1.3, 'lever', 'DRIVE', 'throttle', ['', ''], k2 => {
         // a blade to push with the heel of the hand
         k2.at(0, 0.004, 0, 0.25, 0, 0, () => k2.prism([[-0.03, -0.012], [0.03, -0.012], [0.024, 0.024], [-0.012, 0.03]], 0.026, s.frame, 0.004, { back: true }));
-        k2.at(0.004, 0.018, 0.02, 0.1, 0, 0, () => k2.lamp(0.026, 0.004, 0.003, ice, 'boost', { level: 1.8 }));
+        k2.at(0.004, 0.018, 0.0045, 0.25, 0, 0, () => k2.lamp(0.026, 0.004, 0.003, ice, 'boost', { level: 1.8 }));
       }, { long: 0.08 }], [1, 'signs', [['A', 'good', 'comms'], ['B', 'cool', 'panel'], ['C', 'cool', 'droid'], ['D', 'on', 'panel']], 1]]]]],
       [0.17, 0.42, [[2, [[1, 'readout', 'CELLS', 'cool', 9]]], [1.4, [[1, 'speaker', '']]]]]
     ],
@@ -140,8 +141,8 @@ export function chiss(k, own = null) {
   });
   caution(k, plain, [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']], { split: 0.067, step: 0.052, y: -0.084, z: -0.4865, w: 0.048, m: s.dark });
   // his crest over the middle screen: a stone in the joint of the hood, lit while the shields hold
-  k.at(0, -0.08, -0.486, HALF, 0, 0, () => k.lathe([[0.0125, -0.006], [0.0135, 0.003], [0.008, 0.01], [0, 0.012]], edge, { seg: 6, sharp: 0.95 }));
-  k.at(0, -0.08, -0.4735, () => k.lamp(0.006, 0.006, 0.003, ice, 'shield', { round: true, level: 1.6 }));
+  k.at(0, -0.08, -0.5005, HALF, 0, 0, () => k.lathe([[0.0125, -0.006], [0.0135, 0.003], [0.008, 0.01], [0, 0.012]], edge, { seg: 6, sharp: 0.95 }));
+  k.at(0, -0.08, -0.4885, () => k.lamp(0.006, 0.006, 0.003, ice, 'shield', { round: true, level: 1.6 }));
   // behind: the lock, six wedges that draw apart, and the light round it
   k.at(0, 0.2, 0.476, 0, Math.PI, 0, () => {
     for (let i = 0; i < 6; i++) k.at(0, 0, 0, 0, 0, (i * Math.PI) / 3, () => {
@@ -291,7 +292,7 @@ export function veteran(k, own = null) {
   });
   bottle(k, s, 0.52, -0.2, 0.42, brass, { r: 0.046, h: 0.26 });
   bottle(k, s, -0.52, -0.2, 0.42, red, { r: 0.04, h: 0.24 });
-  mask(k, s, [0.32, -0.305, 0.12], 0.57, 0.3);
+  mask(k, s, [0.32, -0.305, 0.16], 0.57, 0.32);
   // his mug, in the ring he made for it out of a hose clip
   k.at(-0.545, -0.286, 0.27, () => {
     k.lathe([[0.0, -0.03], [0.026, -0.03], [0.028, 0.026], [0.031, 0.03], [0.0265, 0.028], [0.024, -0.024], [0, -0.025]], brass, { seg: 20, sharp: 0.6 });
@@ -354,6 +355,7 @@ export function hutt(k, own = null) {
       limb(k, l([0.47, -0.3, -1.1], at.a, [0.425, 0.06, -0.9], [0.375, 0.27, -0.745], at.T, [0.2, 0.52, -0.56], [0, 0.545, -0.55]), [0.05, 0.034, 0.022, 0.021, 0.03, 0.046, 0.055], bronze, { flat: 1.2, to });
       limb(k, l([0.68, -0.28, -0.12], at.b, [0.52, 0.18, -0.36], at.T), [0.05, 0.036, 0.022, 0.026], bronze, { flat: 1.2, to });
       limb(k, l(at.T, [0.36, 0.5, -0.32], at.u, at.v), [0.03, 0.024, 0.028, 0.03], bronze, { flat: 1.1, to });
+      if (e > 0) limb(k, [m(-1, at.u), [-0.18, 0.545, -0.02], [0.18, 0.545, -0.02], at.u], [0.028, 0.024, 0.024, 0.028], bronze, { flat: 1.1, to });
       limb(k, l([0.36, -0.16, -1.09], at.a, [0.565, -0.115, -0.58], at.b, at.c), [0.024, 0.032, 0.026, 0.036, 0.03], bronze, { flat: 1, to: [0, -0.1, 0] });
       for (const [A, B, f, r] of [[at.a, at.T, 0.1, 0.034], [at.a, at.T, 0.17, 0.031], [at.a, at.T, 0.86, 0.034], [at.b, at.T, 0.12, 0.036], [at.b, at.T, 0.2, 0.032]]) {
         const p = m(e, lerp(A, B, f)),
@@ -413,7 +415,7 @@ export function hutt(k, own = null) {
       k.cyl(0.0105, 0.0105, 0.12, i % 2 ? jade : s.trim, 14);
       k.at(0, 0.064, 0, () => k.cyl(0.0085, 0.0105, 0.012, worn, 14));
     });
-    for (const y of [0.045, 0.105]) k.at(e * (0.594 - (y - 0.045) * 0.46), y, -0.03, 0, 0, e * 0.43, () => k.box(0.012, 0.012, 0.125, s.gun, 0.002));
+    for (const y of [0.045, 0.105]) k.at(e * (0.594 - (y - 0.045) * 0.46), y, -0.03, 0, 0, e * 0.43, () => (k.box(0.012, 0.012, 0.125, s.gun, 0.002), k.both(q => k.at(e * 0.032, 0, q * 0.05, () => k.box(0.06, 0.009, 0.014, s.gun, 0.002)))));
   });
   // the seal: a bronze strap over the governor's knob, wire through its hasp and a slug of lead on the wire
   k.at(0.41, -0.298, -0.185, () => {
@@ -439,8 +441,8 @@ export function hutt(k, own = null) {
   });
   // his tag, on the chain of the key that starts it
   k.at(0.22, -0.29, -0.492, () => {
-    for (let i = 0; i < 6; i++) k.at(0, -i * 0.0085, 0.002, 0, i % 2 ? HALF : 0, 0, () => k.torus(0.0048, 0.0011, worn, { seg: 10, tube: 5 }));
-    k.at(0, -0.066, 0.002, () => k.box(0.03, 0.034, 0.004, worn, 0.0015));
+    for (let i = 0; i < 6; i++) k.at(0, -i * 0.0085, 0.002, 0, i % 2 ? HALF : 0, 0, () => k.at(0, 0, 0, HALF, 0, 0, () => k.torus(0.0048, 0.0011, worn, { seg: 10, tube: 5 })));
+    k.at(0, -0.0635, 0.002, () => k.box(0.03, 0.034, 0.004, worn, 0.0015));
     k.at(0, -0.064, 0.005, HALF, 0, 0, () => k.torus(0.009, 0.0016, bronze, { seg: 16, tube: 6 }));
   });
   bottle(k, s, 0.5, -0.24, 0.42, jade, { r: 0.045, h: 0.24 });
@@ -531,7 +533,7 @@ export function gunboat(k) {
     });
     void mid;
     // steps let into the side, for boots
-    for (const y of [-0.42, -0.6]) k.at(e * 0.262, y, 0.2, 0, -e * HALF, 0, () => k.grab(0.16, 0.03, 0.008, s.trim, s.gun));
+    for (const y of [-0.5, -0.66]) k.at(e * 0.262, y, 0.2, 0, -e * HALF, 0, () => k.grab(0.16, 0.03, 0.008, s.trim, s.gun));
   });
   onePilot(k, s, {
     sill,
@@ -745,6 +747,8 @@ export function corporate(k, own = null) {
     loft(k, rows, s.leather, { closed: false, inside: true });
     loft(k, rows.map(r => r.map(([x, y, z]) => [x * 1.06, y - 0.03, z + 0.03])), white, { closed: false });
     k.both(e => k.tube(rows.map(r => r[e > 0 ? 5 : 0]), 0.013, white));
+    k.tube(rows[0], 0.013, white);
+    k.tube(rows[rows.length - 1], 0.013, white);
     for (const [x, y, z, w, h, a] of [[0, 0.32, 0.375, 0.17, 0.2, -0.12], [0, 0.1, 0.33, 0.18, 0.16, -0.25], [0, 0.6, 0.405, 0.15, 0.13, 0]]) k.at(x, y, z, a, Math.PI, 0, () => k.pad(w, h, 0.03, dark, 0.4));
     k.both(e => k.strap([[e * 0.07, 0.52, 0.385], [e * 0.08, 0.4, 0.33], [e * 0.09, 0.18, 0.3], [e * 0.12, 0.02, 0.26]], 0.04, s.web, [0, 0, -1]));
     k.at(0, -0.12, 0.14, () => k.cyl(0.07, 0.11, 0.2, dark, 20));
@@ -762,8 +766,8 @@ export function corporate(k, own = null) {
   const pierced = (w, h, dots = 15) => k.panel(w, h, p => {
     p.face('#8f938f');
     for (let x = 1.1; x < p.w - 0.8; x += 1.5) for (let y = 1.1 + ((x / 1.5) | 0) % 2 * 0.75; y < p.h - 0.8; y += 1.5) p.round(x, y, 0.36, { color: '#17191a', high: -0.8, rough: 0.9 });
-  }, white, { dots });
-  k.both(e => k.at(e * 0.2, 0.513, 0.24, HALF, 0, 0, () => pierced(0.28, 0.34)));
+  }, white, { dots }) && k.both(i => k.both(j => k.at(i * (w / 2 - 0.02), j * (h / 2 - 0.02), -0.022, HALF, 0, 0, () => k.cyl(0.005, 0.005, 0.044, s.steel, 8))));
+  if (!own?.clear) k.both(e => k.at(e * 0.2, 0.513, 0.24, HALF, 0, 0, () => pierced(0.28, 0.34)));
   if (!own) k.at(0, 0.457, -0.4, HALF - 0.159, 0, 0, () => pierced(0.52, 0.24));
   // overhead: the shutter's housing, and the light that shows him the small print
   if (!own) k.at(0, 0.49, -0.1, HALF - 0.14, 0, 0, () => {

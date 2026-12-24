@@ -32,9 +32,12 @@ export function seat(k) {
   };
   let s = solid();
   const parts = k.units.filter(u => u.shape === own && u.i1 > u.i0 && !u.fixed).sort((a, b) => b.i1 - b.i0 - (a.i1 - a.i0));
-  for (let pass = 0, moved = 1; moved && pass < 3; pass++) {
+  for (let pass = 0, moved = 1; moved && pass < 5; pass++) {
     moved = 0;
+    const went = [];
     for (const u of parts) {
+      // (what it is a part of has just moved, and it with that: it is looked at again when that is known)
+      if (went.some(w => u.i0 >= w.i0 && u.i1 <= w.i1)) continue;
       const other = t => t * 3 < u.i0 || t * 3 >= u.i1,
         n = u.i1 - u.i0,
         step = Math.max(1, Math.floor(n / 600)),
@@ -66,6 +69,7 @@ export function seat(k) {
       for (const e of k.ends) if (e.shape === own && e.v0 >= u.v0 && e.v0 < u.v1) for (const p of [e.mid, ...e.rim]) for (let q = 0; q < 3; q++) p[q] += d[q] * far;
       for (const g of k.set) if (g.shape === own && g.i >= u.i0 && g.i < u.i1) for (const p of g.quad) for (let q = 0; q < 3; q++) p[q] += d[q] * far;
       moved++;
+      went.push(u);
     }
     if (moved) s = solid();
   }
@@ -105,6 +109,17 @@ function set(k, p, up, x, fn) {
   k.m = new THREE.Matrix4().makeBasis(new THREE.Vector3(...u), new THREE.Vector3(...y), new THREE.Vector3(...z)).setPosition(...p);
   fn();
   k.m = was;
+}
+// Whether a block at `c`, `h` half as large along each of `ax`, would stand before a live screen for him.
+function hides(k, c, ax, h) {
+  const flat = p => [p[0] / -p[2], p[1] / -p[2]],
+    span = l => [0, 1].flatMap(i => [Math.min(...l.map(p => p[i])), Math.max(...l.map(p => p[i]))]),
+    b = span([0, 1, 2, 3, 4, 5, 6, 7].map(n => flat(ax.reduce((a, q, i) => sum(a, q, n & (1 << i) ? h[i] : -h[i]), c))));
+  return [...k.screens, ...k.scopes].some(({ m: { elements: e }, bay, size }) => {
+    const [w, t] = bay === undefined ? [size / 2, size / 2] : [0.077 * size, 0.0589 * size],
+      a = span([[-w, -t], [w, -t], [w, t], [-w, t]].map(([x, y]) => flat([0, 1, 2].map(q => e[q] * x + e[4 + q] * y + e[12 + q]))));
+    return b[0] < a[1] && b[1] > a[0] && b[2] < a[3] && b[3] > a[2] && c[2] > e[14] - 0.02;
+  });
 }
 // Ends still in the open are led to what is near them.
 function finish(k, s) {
@@ -157,6 +172,7 @@ function finish(k, s) {
         off = lat.map((l, i) => Math.sign(l) * Math.max(0, Math.abs(l) - [hx, hz][i] + 0.003)),
         up = Math.max(0.006, dot3(way, e.on) + 0.003),
         c = [x, z].reduce((a, q, i) => sum(a, q, off[i] / 2), sum(e.mid, e.on, (up - 0.008) / 2));
+      if (hides(k, c, [x, e.on, z], [hx + Math.abs(off[0]) / 2, (up + 0.008) / 2, hz + Math.abs(off[1]) / 2])) continue;
       set(k, c, e.on, x, () => k.box(hx * 2 + Math.abs(off[0]), up + 0.008, hz * 2 + Math.abs(off[1]), m, e.kind === 'strap' ? 0.001 : 0.003));
     }
   }

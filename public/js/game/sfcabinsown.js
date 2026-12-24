@@ -156,6 +156,7 @@ export const hWing = k =>
 export const cutlass = k =>
   corporate(k, {
     tint: { trim: 0xa88238, web: 0x6f5a3c, leather: 0x4d211d },
+    clear: true, // (glass all the way over: nothing to line)
     frame(k, s) {
       const grey = paint(0x9a979e, 0.36);
       const sill = bubble(k, [{ x: 0.42, y: -0.145, z: -0.98, top: 0.35, lean: 0.36, p: 2 }, { x: 0.68, y: -0.105, z: -0.22, top: 0.56, lean: 0.12, p: 2.1 }, { x: 0.66, y: -0.06, z: 0.49, top: 0.52, p: 2.2 }], grey, { foot: { y: -0.165, z: -1.32 }, r: 0.02, arches: [[0, 0.011], [1, 0.024], [2, 0.032]], spine: [1, 2, 0.02], skin: s.tub });
@@ -249,7 +250,7 @@ export const ginivex = k =>
       k.both(e => {
         for (const [a, w] of [[0.32, 0.024], [0.72, 0.028], [1.14, 0.028]]) limb(k, [[-0.24, 1], [0.12, 0.985], [0.46, 0.93]].map(([z, q]) => m(e, [0.6 * Math.cos(a) * q, -0.06 + 0.62 * Math.sin(a) * q, z])), [w, w * 1.25, w * 1.6], bone, { flat: 1.1, to: [0, 0, 0], rough: 0.04 });
         for (const a of [0.52, 0.93]) {
-          const l = [-0.2, 0.05, 0.4].map((z, i) => m(e, [0.6 * Math.cos(a) * [0.98, 0.98, 0.93][i], -0.06 + 0.62 * Math.sin(a) * [0.98, 0.98, 0.93][i], z]));
+          const l = [-0.2, 0.05, 0.4].map((z, i) => m(e, [0.6 * Math.cos(a) * [1.01, 1.012, 0.965][i], -0.06 + 0.62 * Math.sin(a) * [1.01, 1.012, 0.965][i], z]));
           strip(k, e > 0 ? l : l.reverse(), 0.007, 0x8cf04c, { level: 0.9 });
         }
       });
@@ -318,7 +319,7 @@ export function vigilance(k) {
     k.on(flip(e, [[0.518, 0.04, 0.02], [0.518, 0.05, 0.42], [0.432, 0.36, 0.42], [0.43, 0.36, 0.02]]), (kit, W, H) => {
       k.at(0, 0, 0.006, () => holed(k, s, W, H, 4, s.shell));
       for (const y of [-0.05, 0.05]) k.at(0, y, 0.03, 0, 0, HALF, () => k.cyl(0.013, 0.013, W * 0.86, y > 0 ? s.trim : raw, 14));
-      for (const x of [-0.12, 0.12]) k.at(x, 0, 0.034, () => k.box(0.022, 0.16, 0.03, s.gun, 0.004));
+      for (const x of [-0.12, 0.12]) k.at(x, 0, 0.029, () => k.box(0.022, 0.16, 0.042, s.gun, 0.004));
     });
   });
   strip(k, [[-0.13, 0.592, 0.12], [0.13, 0.592, 0.12]], 0.02, 0xffd8c0, { level: 0.7, body: s.gun });
@@ -395,7 +396,7 @@ export const umbaran = k => {
     // the arch's ribs come forward over the pilot's head and end in points, a seam of light between two of them
     for (const [a, w] of [[0.3, 0.02], [0.72, 0.026], [1.14, 0.026]]) limb(k, [[-0.22, 0.97], [0.02, 0.955], [0.24, 0.94], [0.47, 0.925]].map(([z, q]) => m(e, on(a, z, q))), [0.004, w * 0.9, w * 1.2, w * 1.5], s.frame, { flat: 0.9, seg: 10, to: [0, 0, 0.1] });
     for (const a of [0.51, 0.93]) {
-      const l = [-0.12, 0.08, 0.26, 0.44].map(z => m(e, on(a, z, 0.93)));
+      const l = [-0.12, 0.08, 0.26, 0.44].map(z => m(e, on(a, z, 0.99)));
       strip(k, e > 0 ? l : l.reverse(), 0.006, teal, { level: 1.1, body: s.dark });
     }
     // lenses in the wall: what the pilot looks into when the glass goes dark
@@ -411,7 +412,7 @@ export const umbaran = k => {
   // a globe for each hand, held in a claw
   const globe = (r, name) => {
     k.ball(r, paint(0x1d5a52, 0.1), { seg: 24 });
-    for (let i = 0; i < 3; i++) k.at(0, 0, 0, 0, (i / 3) * Math.PI * 2, 0, () => limb(k, [[r * 0.5, -r * 1.25, 0], [r * 1.12, -r * 0.5, 0], [r * 1.12, r * 0.25, 0], [r * 0.92, r * 0.62, 0]], [0.008, 0.007, 0.006, 0.002], rim, { seg: 8, steps: 4 }));
+    for (let i = 0; i < 3; i++) k.at(0, 0, 0, 0, (i / 3) * Math.PI * 2, 0, () => limb(k, [[r * 0.5, -r * 1.25, 0], [r * 1.12, -r * 0.5, 0], [r * 1.12, r * 0.25, 0], [r * 0.8, r * 0.58, 0]], [0.008, 0.007, 0.006, 0.003], rim, { seg: 8, steps: 4, close: 'roll' }));
     k.at(0, r * 1.0, 0, -HALF, 0, 0, () => k.lamp(r * 0.7, r * 0.7, 0.003, teal, name, { round: true, level: 1.5 }));
   };
   onePilot(k, s, {
@@ -432,7 +433,7 @@ export const umbaran = k => {
       [1.4, [[1, 'signs', [['', 'bad', 'hull'], ['', 'bad', 'fire']], 2]]]
     ],
     cheeks: { x: 0.366, w: 0.158, h: 0.172, m: s.shell, cut: rounded([[-0.08, -0.09, 0], [0.08, -0.09, 0], [0.08, 0.09, 0], [-0.08, 0.09, 0]], 0.05, 6).map(p => [p[0], p[1]]) },
-    look: { x: 0.292, m: s.gun, trim: rim, arm: [[0.255, -0.035, -0.575], [0.34, -0.08, -0.64], [0.44, -0.13, -0.8]], armR: 0.008, round: true },
+    look: { x: 0.292, m: s.gun, trim: rim, arm: [[0.255, -0.035, -0.575], [0.34, -0.09, -0.62], [0.4, -0.13, -0.7]], armR: 0.008, round: true },
     floor: { lean: 0.02, top: s.shell, lip: rim },
     rib: null,
     fly: { tall: 0.4, make: () => globe(0.038, 'fire') },
@@ -588,8 +589,6 @@ const clanCabin = (k, outside, tint = {}) => {
       for (const y of [-0.085, 0.085]) k.at(-e * 0.012, y, 0, () => k.box(0.05, 0.02, 0.026, dark, 0.004));
     });
   });
-  // a blade from the brow down between the two front panes, short: no more of it than the helmet has
-  k.beam([[0, 0.375, -0.725], [0, 0.32, -0.77], [0, 0.27, -0.812]], 0.045, 0.034, dark, { to: [0, 0, 0], r: 0.008 });
   onePilot(k, s, {
     sill,
     lip: { line: [[0, -0.0705], [0.03, -0.0735], [0.2, -0.0765], [0.262, -0.0915]], thick: 0.036, tall: 0.016, m: s.roll, roll: steel, r: 0.0035 },
@@ -612,12 +611,12 @@ const clanCabin = (k, outside, tint = {}) => {
     floor: { lean: 0.02, top: s.shell, lip: steel },
     rib: { zs: [-0.62, -0.42], w: 0.04, m: steel },
     onLeft: [
-      [-0.47, 0.18, [[1, [[1, 'dials', 'DRIVES', [['L', 0.62], ['R', 0.6]]]]]]],
+      [-0.455, 0.16, [[1, [[1, 'dials', 'DRIVES', [['L', 0.62], ['R', 0.6]]]]]]],
       [-0.23, 0.26, [[1, [[1.2, 'lever', 'THRUST', 'throttle', ['FULL', 'CUT'], KNOBS.tee(s), { long: 0.1, wide: 0.05 }], [1, 'signs', [['BOOST', 'on', 'boost'], ['TRIM', 'good', 'panel']], 1]]]]],
       [0.05, 0.22, [[1, [[1, 'speaker', 'CLAN'], [1, 'knob', 'CH']]], [1, [[1, 'breakers', '', ['1', '2', '3', '4', '5', '6', '7', '8']]]]]]
     ],
     onRight: [
-      [-0.47, 0.18, [[1, [[1, 'guards', 'TORPEDO', ['ARM', 'DROP']]]]]],
+      [-0.455, 0.16, [[1, [[1, 'guards', 'TORPEDO', ['ARM', 'DROP']]]]]],
       [-0.23, 0.26, [[1, [[1.2, 'lever', 'WINGS', 'foils', ['FIGHT', 'LAND'], KNOBS.bar(s), { long: 0.09, wide: 0.05 }], [1, 'signs', [['SET', 'good', 'open'], ['FOLD', 'on', 'shut']], 1]]]]],
       [0.05, 0.22, [[1, [[1, 'socket', 'AIR  VOICE', 2]]], [1, [[1, 'toggles', [['O2', 1], ['HEAT', 1], ['SEAL', 1]]]]]]]
     ],
