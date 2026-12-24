@@ -206,7 +206,34 @@ for (const fac of factions) {
         w.removeUnit(ship);
         w.units = w.units.filter(x => x !== ship);
       }
-      if (k === 'POWER_TO_WEAPONS') assert.equal(u.mods.gunRate, rule.gunRate, 'Rapid Fire: the guns fire faster');
+      if (k === 'POWER_TO_WEAPONS') {
+        assert.equal(u.mods.gunRate, rule.gunRate, 'Rapid Fire: the guns fire faster');
+        // (whichever way this craft's guns are made: shots in 3 s with the trigger held, at the usual rate and at this one)
+        const shotsAt = rate => {
+          const { launch } = w,
+            at = w.time;
+          let shots = 0;
+          w.launch = function (p, from, ...rest) {
+            const shot = launch.call(this, p, from, ...rest);
+            if (shot && from === u) shots++;
+            return shot;
+          };
+          u.mods.gunRate = rate;
+          Object.assign(D, { target: foe, spot: foe, firing: true });
+          for (let i = 0; i < 90; i++) {
+            u.fstate.heat = null;
+            u.fstate.fireAt = foe;
+            w.sfFireWeapons(u, DT);
+            w.time += DT;
+          }
+          Object.assign(D, { target: null, spot: null, firing: false });
+          Object.assign(w, { launch, time: at });
+          return shots;
+        };
+        const usual = shotsAt(1),
+          rapid = shotsAt(rule.gunRate);
+        assert(usual > 0 && rapid > usual * 1.15, `${r.key}: Rapid Fire: ${rapid} shots in 3 s, ${usual} without it`);
+      }
       if (k === 'TURBO') assert.equal(u.mods.speed, rule.speed, 'SLAM: faster');
       if (k === 'STEALTH') {
         assert(u.cloaked, 'Stealth hides it');
