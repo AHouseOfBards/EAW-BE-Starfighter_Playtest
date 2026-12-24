@@ -47,7 +47,7 @@ const KINDS = {
   grass: { files: ['W_GrndCvr_A.ALO'], size: [92, 92, 4], far: 900 },
   hall: { files: ['W_UrbanTrainTunnel.ALO'], long: 66, far: 3000 },
   vault: { files: ['W_UrbanTrainTunnel2.ALO'], long: 78, far: 3000 },
-  container: { files: ['W_UrbanBlock_A.ALO'], size: [25, 11, 10], far: 1900, tint: 0.78 },
+  container: { files: ['W_crates08.ALO', 'W_crates16.ALO'], size: [25, 11, 10], far: 1900, tint: 1.1 },
   tank: { files: ['W_FUEL_CELL_1.ALO', 'W_FUEL_CELL_2.ALO'], long: 46, far: 2200 },
   pipe: { files: ['W_FUEL_PIPE01.ALO'], long: 62, far: 1600 },
   // (what runs over the ground from a generator to what it feeds, a whole length at a time; and a low wall about its works)
@@ -324,6 +324,15 @@ export function placesOf(land, busy, army, wall) {
       }
       // (what a building's own walls leave of it is no wall)
       if (arc.length === m) walled(arc.map(([px, py, b]) => [px, py, (b * 180) / Math.PI]), 12);
+      // (a wide command center leaves none: stores and speeders about it then, or its square is bare)
+      else if (main) {
+        const c = [x + Math.cos(a) * R, y + Math.sin(a) * R],
+          v = k => u(700 + q * 30 + k);
+        if (q % 2) {
+          stack(...c, 6, v);
+          stack(c[0] + 34, c[1] - 26, 3, k => v(k + 7));
+        } else for (let k = 0; k < 4; k++) add('parked', v(k), c[0] + (k - 1.5) * 24, c[1], 90, 9);
+      }
     }
     // The floor: the square is four tiles by four, the quarters' at the corners.
     const n4 = 4,
@@ -548,7 +557,7 @@ export function placesOf(land, busy, army, wall) {
         for (let b = 0; b < 4; b++) {
           // (long sides together, up to three high)
           const high = Math.floor(3.6 * v(3 + a * 4 + b) ** 1.3);
-          for (let c = 0; c < high; c++) on('container', 0, x + sx * (a * 16 - 34) + v(20 + a + b + c) - 0.5, y + (b - 1.5) * 28, 0, 0.6 + c * (KINDS.container.size[2] + 0.5), 1 - 0.04 * (c % 2));
+          for (let c = 0; c < high; c++) on('container', v(60 + a * 3 + b), x + sx * (a * 16 - 34) + v(20 + a + b + c) - 0.5, y + (b - 1.5) * 28, 0, 0.6 + c * (KINDS.container.size[2] + 0.5), 1 - 0.04 * (c % 2));
         }
       if (add('truck', 0, x - sx * 78, y, 0, 17)) stack(x - sx * 72, y + 34, 3, k => v(40 + k));
     },
@@ -601,7 +610,7 @@ export function placesOf(land, busy, army, wall) {
     stores(x, y, sx, sy, v) {
       add('paving', 0.4, x, y, 90, 58);
       for (const d of [-24, 26]) stack(x + d, y + d * 0.6 * sy, 5 + Math.floor(3 * v(1)), k => v(10 + d + 24 + k));
-      for (let k = 0; k < 3; k++) on('container', 0, x + sx * 33, y - sy * (12 + k * 17), 90, 0.6);
+      for (let k = 0; k < 3; k++) on('container', v(60 + k), x + sx * 33, y - sy * (12 + k * 17), 90, 0.6);
     },
     // a pad with a craft on it
     landing(x, y, sx, sy, v) {
