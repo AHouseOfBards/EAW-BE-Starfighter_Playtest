@@ -240,7 +240,8 @@ function placed(o) {
 
 // How far a thing of height `tall` may be let into the ground to have all its foot on it (units).
 const deepOf = (o, tall) => (TREE.test(o.name) ? 5 + 0.16 * tall : PLANT.test(o.name) ? 3 + 0.35 * tall : o.grows || ROCK.test(o.name) ? 3 + 0.5 * tall : 3 + 0.1 * tall);
-const HANG = 0.8;
+const HANG = 0.8,
+  SUNK = 4;
 // Sets `o`, a thing of the map's whose shape is `shape`, to the ground: false where nothing would make it fit.
 function seat(land, o, shape) {
   if (!shape || !footOf(shape).at.length) return true;
@@ -259,8 +260,10 @@ function seat(land, o, shape) {
     if (l > 0.01) o.lean = [p * k, q * k];
   }
   const { gap, sunk } = fitOf(land, shape, placed(o).m),
-    drop = Math.max(0, gap - HANG);
-  o.z -= drop;
+    // (`sunk`: a map's plants with open, cut-off stems, which are let in so far that no end shows)
+    drop = Math.max(0, gap - HANG),
+    under = land.opts.sunk?.test(o.name) ? Math.max(0, gap - drop) + SUNK : 0;
+  o.z -= drop + under;
   // (how uneven the ground under it is, which is no more than its kind bears, or than its own place on the map was)
   const uneven = gap + sunk - footOf(shape).flat * o.scale,
     bears = deepOf(o, tall) * (o.own && !(o.long > 1) ? 1.2 : 1) + (o.long > 1 ? 0.6 * tall : 0);

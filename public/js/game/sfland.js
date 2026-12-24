@@ -690,7 +690,7 @@ const AIR = {
   // Republic at War's have skies of their own, which stay, as does where their sun is. Umbara is dark, but a pilot must
   // tell what is near from what is far, and its spikes stand well off the base (`apart`). `glow`: how bright its glowing
   // plants light the ground about them (sflandglow.js).
-  '_LAND_PLANET_UMBARA_02.TED': { light: [0.42, 0.44, 0.66], fill: [0.13, 0.1, 0.18], ambient: [0.09, 0.09, 0.17], haze: [0.36, 0.34, 0.53], glow: 0.28, ground: { apart: 330, tile: 3200 } },
+  '_LAND_PLANET_UMBARA_02.TED': { light: [0.42, 0.44, 0.66], fill: [0.13, 0.1, 0.18], ambient: [0.09, 0.09, 0.17], haze: [0.36, 0.34, 0.53], glow: 0.28, ground: { apart: 330, tile: 3200, sunk: /tentacle/i } },
   // (its ground is one glaring turquoise, and brown mud no part of its city: `mute`, how much of its ground's colour goes,
   // `floor`, what lies under what is built)
   '_LAND_PLANET_CHRISTOPHSIS_02.TED': { mute: 0.45, ground: { floor: /christoph.*(tile|road)/i } },
