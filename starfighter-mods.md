@@ -596,12 +596,12 @@ These things still come from the mod, so compare them with the base craft of the
 
 - **The number of muzzles and the damage type.** Check each damage type against each armour type. The base game's
   `Damage_AWing` does double damage to craft hulls, so it is treated as `Damage_Fighter` here.
+  A weapon with one muzzle fires one bolt where others fire a pair. `tweak: { twinGun: true }` gives it the pair.
 - **The fire cone** (`Turret_Rotate_Extent_Degrees`, `Turret_Elevate_Extent_Degrees`), capped at 45° for craft whose
   guns are hardpoints. An AI craft fires only when its target's lead is in the cone. FotR's craft had 9° and fired
   half as often as base craft.
-  A weapon with one muzzle fires one bolt where others fire a pair. `tweak: { twinGun: true }` gives it the pair.
 - **Shield recovery** (`sfShieldRegen`). An interceptor that recovers quickly wins against craft without shields, even
-  when hull and shields add up to the same. Measure how much of the damage it takes it heals (`STAT=1`). The base
+  when hull and shields add up to the same. Measure how much of the damage it takes it heals. The base
   game's A-wing has 0.8, but the shared `awing` profile has 4.
 - **The turn rate**, which the AI's turning is scaled against.
 - **How the AI flies it.** `shipRoleProfile()` in `sfpilotadapter.js` picks interceptor, fighter or bomber from the
