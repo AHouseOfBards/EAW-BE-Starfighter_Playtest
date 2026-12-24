@@ -61,6 +61,17 @@ assert.equal(MAPS.length, 6, 'every map of the base game');
   made.forEach((d, k) => assert.equal(d.length, Math.max(1, (512 >> k) >> 2) ** 2 * 16));
   for (const k of [0, 9]) decodeDXT(made[k], Math.max(4, 512 >> k), Math.max(4, 512 >> k), 5).slice(0, 3).forEach((v, c) => assert.ok(Math.abs(v - rgba[c]) < 9, 'in its own colour'));
   assert.equal(smaller({ ...one, mipmaps: [one.mipmaps[0], { data: new Uint8Array(0), width: 512, height: 512 }] }, 512), null, 'one that has them is left alone');
+  // DXT3, which the ground does not read, with its smaller copies or without, and under the ground's size
+  const three = w => {
+    const d = encodeDXT(rgba.subarray(0, w * w * 4), w, w, 5);
+    for (let i = 0; i < d.length; i += 16) d.fill(255, i, i + 8);
+    return { data: d, width: w, height: w };
+  };
+  for (const sizes of [[1024, 512, 256], [1024], [512, 256], [256, 128]]) {
+    const got = smaller({ ...one, format: THREE.RGBA_S3TC_DXT3_Format, width: sizes[0], height: sizes[0], mipmaps: sizes.map(three) }, 512);
+    assert.equal(got?.length, 10, `DXT3 at ${sizes}`);
+    decodeDXT(got[0], 512, 512, 5).slice(0, 3).forEach((v, c) => assert.ok(Math.abs(v - rgba[c]) < 9, 'in its own colour'));
+  }
 }
 
 const STEP = 1 / 30,
