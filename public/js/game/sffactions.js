@@ -33,6 +33,7 @@ import { db } from '../gamedata.js';
 import { contentNow } from '../content.js';
 import { simRandom } from './simrandom.js';
 import { setCraftArchetype, starfighterProfileForType } from './sfdefs.js';
+import { craftModel } from './sfshipscale.js';
 
 // The Hangar's three tiers: four free craft, two Elite craft (no team limit or cooldown) and two Heroes.
 export const ELITE_BP_COST = 500;
@@ -2193,6 +2194,34 @@ export const SF_SOURCES = {
     // (the New Republic's Golan III fires the Empire's green in the mod)
     gunLooks: { NEW_REPUBLIC_GOLAN_THREE_OS: ['Proj_Ship_Turbolaser_Green_Heavy', 'Proj_Ship_Turbolaser_Red_Heavy'] },
     modelMetres: 2,
+    // The size of each craft by its model, in metres along one of the model's sides (sfshipscale.js).
+    craftMetres: {
+      rv_bwing: [16.9, 'z'], // (upright here, flat in the base game)
+      rv_xwing_rogue_squad_ver02: [13.1, 'y'],
+      rv_xjwing_ver02: [13.1, 'y'],
+      rvo_y_wing: [23.4, 'y'],
+      rv_kwing: [16, 'y'],
+      rv_mfalconx: [34.75, 'y'],
+      ev_gunboat: [10, 'y'],
+      ir_tie_sa: [11, 'x'],
+      ir_tie_d: [9.6, 'x'],
+      empire_tie_interceptor_181: [9.2, 'y'],
+      ev_tie_agresor: [7.8, 'y'], // *
+      krsiss: [9.5, 'y'], // *
+      eoth_scarsiss: [9.5, 'y'], // *
+      eoth_syca: [10, 'y'], // *
+      ev_missile_gunboat: [15, 'y'], // *
+      mv_cabur: [13.6, 'y'], // *
+      davaab: [8.8, 'y'],
+      uv_hutt_caza_pes: [16, 'y'], // *
+      mv_kyr_galaar: [15, 'y'],
+      mv_pursuer: [30.1, 'y'],
+      vng_coralskipper: [13, 'y'],
+      'vv_yorik-et': [13, 'y'], // * (the Sekotan fighter)
+      vv_slayer_ship: [15, 'y'], // * (over 13 m)
+      vv_yorik_grutta: [24, 'y'], // *
+      vv_throat_slasher: [30, 'z'] // *
+    },
     // (the mod keeps the base game's three factions, unused and not playable: its own have names of their own)
     factions: {
       NEW_REPUBLIC: 'NEWREPUBLIC',
@@ -2657,6 +2686,8 @@ function markShips(row, src = {}) {
       if (src.speedScale && src.speedScale !== 1) t._sfSpeedScale = src.speedScale;
       if (src.modelMetres && !t._sfLengthM) t._sfModelMetres = src.modelMetres;
     }
+  if (src.craftMetres)
+    for (const t of db.types.values()) if (t.tag !== 'Projectile' && !t._sfCraftMetres) t._sfCraftMetres = src.craftMetres[craftModel(t)];
   if (src.shotStyles)
     for (const t of db.types.values())
       if (t.tag === 'Projectile' && !t._sfStyle) {

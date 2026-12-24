@@ -86,6 +86,7 @@ A source can also set these fields. Each is described where it is used:
 |---|---|---|
 | `kin` | The supported source this one is a relative of: another version of the mod, or a submod's parent | [below](#relatives-submods-and-other-versions) |
 | `lengths` | Ship lengths in metres, for hulls several factions fly | [3](#3-set-the-scale) |
+| `craftMetres` | Craft sizes by model name: `{ rv_bwing: [16.9, 'z'] }` | [3](#3-set-the-scale) |
 | `aces` | Named aces made from craft the mod has, or a squadron with another of its craft in the lead | [2](#2-fill-the-slots-and-choose-the-craft) |
 | `icons` | A Hangar picture for a craft whose `Icon_Name` the mod has no file for: `{ 'MISSING.TGA': 'ITS_OWN.TGA' }` | [2](#2-fill-the-slots-and-choose-the-craft) |
 | `iconLight` | How many times brighter a Hangar picture is shown, for one too dark to make out: `{ 'NAME.TGA': 5 }` | [12](#12-finish-what-pilots-see-and-hear) |
@@ -468,9 +469,10 @@ Check width and height as well. Fins or effects can make the box misleading.
 **A break-up model (`Death_Clone`) is drawn in proportion to its ship**, by the two types' `Scale_Factor`. Destroy one
 of each ship in the browser. If the pieces jump in size, the mod's two models are on different scales.
 
-**Craft.** `sfCraftScale()` looks up `Space_Model_Name` in `CRAFT_SIZE_M`: a size in metres and the axis it is
-measured on. Choose the axis that matches the published size. TR's B-wing is modelled on its side, so it uses `z`.
-Without an entry, a craft uses `Scale_Factor` × `modelMetres`.
+**Craft.** Give each model a size in metres and the axis it is measured on, in the source's `craftMetres`. Choose the
+axis that matches the published size. AoL's B-wing stands upright, so it uses `z`. `sfCraftScale()` looks there first,
+then in `CRAFT_SIZE_M`, which every game shares: leave that alone, because two mods can have different models of one
+name, and a change for yours resizes the other's. Without an entry, a craft uses `Scale_Factor` × `modelMetres`.
 
 How near a shot must pass to hit (`sfCraftBall()`, `sfRoleBall()`) and the engine glow (`sfCraftSize()`) follow from
 the size. Don't change them to fix a wrong size.
