@@ -1045,16 +1045,22 @@ offers those it has.
   - A generator, command center or barracks stands on a raised floor of concrete slabs that follows its outline
     (`sflandslab.js`). It is solid: buildings and crates stand on top of it, and craft and shots meet it
     (`land.groundAt()`, `land.surfaceAt()`).
-  - The ground round it is darker and barer where feet and tracks go. It takes its color from the map's own ground there.
+  - The map's own ground is drifted against its edges, over them in places and never on concrete the map has
+    (`bankOf()`). It is drawn with the ground's own material, so sand lies on a floor in a desert and grass on one in a
+    meadow. A floor of metal plates has it against its side only.
+  - The ground round it is darker and barer where feet go. It takes its color from the map's own ground there.
   - Every wall and wheel gets a soft dark line where it meets the ground, stronger in corners and under overhangs. The
     buildings, walls and wrecks that come with the map get one too.
   - On ground that is already concrete there are no slabs, only the shade. A city has its own squares.
-  - `layStores()` in `sflandraid.js` puts the game's own sandbags and crates round guns and by the floors. A side they
-    don't suit names what it has instead in `parked` (`OWN` in `sflandbase.js`), as the Covenant has its Ghosts.
+  - `layStores()` in `sflandraid.js` puts the game's own sandbags and crates round guns and by the floors, each
+    wholly on a floor or wholly off it. A side they don't suit names what it has instead in `parked` (`OWN` in
+    `sflandbase.js`), as the Covenant has its Ghosts.
   - A model with a floor of its own also needs `sink`.
   - Concrete doesn't suit every side. A side's `floor` in `OWN` gives it smooth curved plates of one metal instead:
     `color`, and `light` for a line of light round the edge. `none` lists the stages (1 to 3) whose building has a wide
-    foot of its own and stands on the bare ground. The Covenant's row uses all three.
+    foot of its own and stands on the bare ground. `all` lays a floor under the side's guns and vehicles too, and on
+    concrete the map has. Both of Humanity's Retaliation's sides use it, as a gun or a walker with thin feet looks
+    unplaced on the bare ground.
 - **Look at each building's foot from low over the ground**, with the sun from the side. With the sun behind you, every
   shadow falls behind its building and you can't judge how it stands.
 - **Run `tools/test-sf-land-seat.mjs <Workshop ID>` for a mod's maps.** It measures every building, gun, wall, tree and
