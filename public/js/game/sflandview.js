@@ -325,18 +325,19 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
     if (!t) tiles.set(key, (t = { inst, file: o.file, tower: isTower(o.type), ...kinds.get(o.file), wide, at: [], x: (ix + 0.5) * wide, y: (iy + 0.5) * wide, tall: 0, scale: 0 }));
     t.scale = Math.max(t.scale, o.scale);
     const at = new THREE.Matrix4().fromArray(o.m);
+    const kind = kinds.get(o.file),
+      low = LOW.test(o.type.name + o.file) && !o.solid;
+    if (!more && kind.plant && !kind.tree && !hangs.has(o.file)) {
+      inst.root.updateMatrixWorld(true);
+      const name = inst.model.meshes.flatMap(m => m.subs).map(s => s.material?.params?.BaseTexture).find(Boolean),
+        parts = partsOf(inst);
+      hangs.set(o.file, name && (low || !parts.some(q => q.material.transparent)) ? await hangOf(parts, name, !low) : 0);
+    }
     // (low plants, which are not solid, of all sizes)
     // (and a little in the ground: bushes stood on the tips of their lowest leaves)
-    if (!more && LOW.test(o.type.name + o.file) && !o.solid) {
-      if (!hangs.has(o.file)) {
-        inst.root.updateMatrixWorld(true);
-        const name = inst.model.meshes.flatMap(m => m.subs).map(s => s.material?.params?.BaseTexture).find(Boolean);
-        hangs.set(o.file, name ? await hangOf(partsOf(inst), name) : 0);
-      }
-      const grown = 1 + 0.3 * noise(o.x * 0.37 + 5, o.y * 0.37);
-      at.scale(_grown.setScalar(grown));
-      at.elements[14] -= 0.9 + hangs.get(o.file) * o.scale * grown;
-    }
+    const grown = !more && low ? 1 + 0.3 * noise(o.x * 0.37 + 5, o.y * 0.37) : 1;
+    if (grown > 1) at.scale(_grown.setScalar(grown));
+    if (!more) at.elements[14] -= (low ? 0.9 : 0) + (hangs.get(o.file) || 0) * o.scale * grown;
     t.at.push(at);
   }
   // the grass and bushes in them, as they are for eyes that go past (sflandtufts.js)
