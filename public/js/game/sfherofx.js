@@ -190,7 +190,7 @@ function glances(s, b, size, c, sound, hex = 0) {
       at = { x: b.mid.x + o.x, y: b.mid.y + o.y, z: b.mid.z + o.z },
       d = b.turn(...h.h);
     if (q < 0.3) flare(at, b.r * 0.9, c, own(b, 0.9, 0.35) * share * (1 - q / 0.3), 0.6);
-    heroLamp(at, b.r * 5, c, own(b, 1.6, 0.7) * share * (1 - q) ** 2);
+    heroLamp(at, b.r * 5, c, own(b, 1.6, 0.3) * share * (1 - q) ** 2);
     for (let i = 0; i < 7; i++) {
       const w = way(id, i),
         v = unit(d.x * 0.7 + w.x, d.y * 0.7 + w.y, d.z * 0.7 + w.z);
@@ -265,7 +265,7 @@ const LOOK = {
       pass(b, t, GOLD);
       // gold runs over the hull from the nose back, and lies on it like metal still soft
       G.light.skin(s.u, GOLD, own(b, 0.7, 0.5) * k * pulse * (1 - fade), SKIN.energy, t, { rim: 2.2, x: 1.2 - 2.6 * rise, wide: rise < 1 ? 0.09 : 0.001, keep: rise < 1 ? 1 : 0, scale: 1.3, fade: fade * 0.8 });
-      shell(b, 1.15, GOLD, own(b, 1.1, 0.6) * k, BALL.swirl, t, rise, fade);
+      shell(b, 1.15, GOLD, own(b, 1.5, 0.8) * k, BALL.swirl, t, rise, fade);
       heroLamp(b.at(0, 0, b.r * 1.5), b.r * 5, GOLD, 0.5 * k * (1 - fade));
       if (!b.inside) glow(b, b.r * 3.4, GOLD, own(b, 0.12, 0.03) * k * (1 - fade));
       if (left > 0) glances(s, b, 1.15, GOLD, 'ping');
@@ -426,11 +426,11 @@ const LOOK = {
       // seconds; an enemy who watches closely has one small glint every two seconds, no brighter than it ever was)
       if (ours) {
         const q = ((t + 1.4) % 3) / 0.9;
-        G.light.skin(s.u, c, own(b, 0.2, 0.16) + (q < 1 ? 0.16 * Math.sin(q * Math.PI) : 0), SKIN.cloak, t * 0.5, { rim: 2.6, x: q < 1 ? 1.3 - 2.6 * q : -4, wide: 0.03, scale: camo ? 2.4 : 1.5 });
+        G.light.skin(s.u, c, own(b, 0.15, 0.14) + (q < 1 ? 0.15 * Math.sin(q * Math.PI) : 0), SKIN.cloak, t * 0.5, { rim: 2.6, x: q < 1 ? 1.3 - 2.6 * q : -4, wide: 0.03, scale: camo ? 2.4 : 1.5 });
       } else {
         const q = (t % 2) / 0.32,
           i = Math.floor(t / 2);
-        if (q < 1) flare(b.at((n1(i, 1) - 0.5) * b.L, (n1(i, 2) - 0.5) * b.W * 1.4, (n1(i, 3) - 0.3) * b.H), b.r * 0.85, c, 0.5 * Math.sin(q * Math.PI), 0.5);
+        if (q < 1) flare(b.at((n1(i, 1) - 0.5) * b.L, (n1(i, 2) - 0.5) * b.W * 1.4, (n1(i, 3) - 0.3) * b.H), b.r * 0.85, c, 0.36 * Math.sin(q * Math.PI), 0.3);
       }
     }
   },
@@ -451,15 +451,25 @@ const LOOK = {
         if (Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z) < 1500) heroHush(G.world.audio, 0.42);
         G.world.audio.drainMusicNear?.(p.x, p.y, p.z, SF_HERO_RULES.HARMONIC_BOMB.radius * 4);
       }
-      // a dark casing that tumbles, lit from inside through its seams
+      // a small dark casing that tumbles, with light breaking out of it and arcs that lick about it; from any way off, a blue
+      // light that beats faster and faster
       const size = Math.max(3, off(p) * 0.0045),
         beat = 0.65 + 0.35 * Math.sin(t * (16 + 40 * near)),
         a = t * 3.1,
+        close = clamp((90 - off(p)) / 40),
         turned = r => [{ x: Math.cos(a) * r, y: Math.sin(a) * r, z: 0 }, { x: -Math.sin(a) * r * 0.8, y: Math.cos(a) * r * 0.8, z: r * 0.6 }, { x: Math.sin(a) * r * 0.6, y: -Math.cos(a) * r * 0.6, z: r * 0.8 }];
-      G.light.ball(p, ...turned(size * 0.62), [0.16, 0.19, 0.26], 1, BALL.solid, t);
-      G.light.ball(p, ...turned(size * 0.75), [0.3, 0.6, 1], (1.3 + near) * k * beat, BALL.hex, t);
-      round(p, size * (1.7 - 0.9 * near), [0.25, 0.55, 1], 0.8 * k, BALL.shield, t * 1.5);
-      flare(p, size * (4.5 - 2.4 * near), [0.25, 0.55, 1], (0.55 + 0.5 * near) * k * beat, 0.5 + near);
+      if (close > 0) {
+        G.light.ball(p, ...turned(size * 0.4), [0.16, 0.19, 0.26], close, BALL.solid, t);
+        G.light.ball(p, ...turned(size * 0.48), [0.3, 0.6, 1], (1.3 + near) * k * beat * close, BALL.hex, t);
+      }
+      glow(p, size * (3.4 - 1.6 * near), [0.2, 0.45, 1], 0.4 * k * beat);
+      flare(p, size * (6 - 2.6 * near), [0.3, 0.6, 1], (0.8 + 0.5 * near) * k * beat, 0.5 + near);
+      for (let i = 0; i < 3; i++) {
+        const n = Math.floor(t * 14 + i / 3) * 3 + i,
+          w = way(s.seed + n, 21),
+          g = way(s.seed + n, 22);
+        if (n1(n, 23) > 0.35) arc(along(p, w, size * 0.4), along(p, unit(w.x + g.x * 0.8, w.y + g.y * 0.8, w.z + g.z * 0.8), size * (1.3 + 0.9 * n1(n, 24))), n, size * 0.07, [0.4, 0.68, 1], 0.9 * k, size * 0.5, 6);
+      }
       heroLamp(p, 60 + 60 * near, [0.3, 0.6, 1], 0.8 * k * beat);
       if (near > 0) {
         // everything near it leans in: light runs inward on bent paths, and the dark closes round it
@@ -477,7 +487,7 @@ const LOOK = {
           }
           G.light.band(P, j => 0.3 * (1 - j) + 0.05, j => clamp(q * 2) * (1 - j), [0.4, 0.68, 1], BAND.plasma, t, 6);
         }
-        round(p, 46 * (1 - near) ** 1.3 + size, [0.2, 0.45, 1], 0.9 * near, BALL.shield, t * 2);
+        round(p, 46 * (1 - near) ** 1.3 + size, [0.2, 0.45, 1], 0.8 * Math.sin(near * Math.PI) ** 0.6, BALL.swirl, t * 3);
       }
     }
   },
@@ -829,7 +839,7 @@ const LOOK = {
       const wave = t < 0.6 ? -1 : ((t - 0.6) * 0.9) % 1;
       shell(b, size, c, own(b, over ? 0.95 : 1.15, 0.5) * k, mode, t, rise, fade);
       if (wave >= 0 && left > 0) shell(b, size * 1.01, c, own(b, 0.9, 0.35) * (1 - wave) * k, mode, t, Math.max(0.02, wave * 0.98), 0.45);
-      G.light.skin(s.u, c, own(b, over ? 0.75 : 0.9, over ? 0.5 : 0.6) * k * (1 - fade), SKIN.energy, t * (over ? 1.2 : 2), { rim: 2.4, x: rise < 1 ? 1.2 - 2.4 * rise : wave < 0 ? -2 : 1.2 - 2.4 * wave, wide: rise < 1 ? 0.12 : 0.05, keep: rise < 1 ? 1 : 0, fade: fade * 0.7, scale: over ? 1.8 : 1 });
+      G.light.skin(s.u, c, own(b, over ? 0.75 : 0.9, over ? 0.35 : 0.3) * k * (1 - fade), SKIN.energy, t * (over ? 1.2 : 2), { rim: 2.4, x: rise < 1 ? 1.2 - 2.4 * rise : wave < 0 ? -2 : 1.2 - 2.4 * wave, wide: rise < 1 ? 0.12 : 0.05, keep: rise < 1 ? 1 : 0, fade: fade * 0.7, scale: over ? 1.8 : 1 });
       if (t < 0.6) {
         const q = t / 0.6;
         shell(b, 1.1 + 1.7 * ease(q), c, own(b, 0.9, 0.4) * (1 - q), mode, t, 1, q);
@@ -839,7 +849,7 @@ const LOOK = {
         const j = Math.floor(G.now * 9 + i * 0.5);
         if (!over && left > 0 && n1(j, i + 3) > 0.55) hullArc(b, j * 3 + i, b.r * 0.04, c, 0.7 * k);
       }
-      heroLamp(b.at(0, 0, b.r * 1.4), b.r * 5, c, 0.6 * k * (1 - fade));
+      heroLamp(b.at(0, 0, b.r * 1.4), b.r * 5, c, own(b, 0.6, 0.2) * k * (1 - fade));
       if (!b.inside) glow(b, b.r * 3.2, c, own(b, 0.13, 0.035) * k * (1 - fade));
       if (left > 0) glances(s, b, size, c, null, over ? 1 : 0);
     }
@@ -864,7 +874,7 @@ const LOOK = {
         const i = Math.floor(t / SF_HERO_RULES.SF_CLUSTER.gap),
           q = (t / SF_HERO_RULES.SF_CLUSTER.gap) % 1,
           p = b.at(b.L * 0.2, (i % 2 ? 1 : -1) * b.W * 0.35, -b.H * 0.7);
-        flare(p, b.r * 1.5, c, own(b, 1, 0.4) * (1 - q), 0.4);
+        flare(p, b.r * own(b, 1.5, 0.9), c, own(b, 1, 0.3) * (1 - q) ** own(b, 1, 2), 0.4);
         heroLamp(p, b.r * 6, c, 1.8 * (1 - q));
       }
       for (const q of follow(s, 1.9, p => p.from === s.u && (p.age || 0) < 0.4 && G.now < s.e.till + 0.5 && s.shots.size < SF_HERO_RULES.SF_CLUSTER.count)) {
@@ -880,7 +890,7 @@ const LOOK = {
         G.light.band(curl, k => 0.6 + 2.9 * age(k) ** 0.8, k => own(b, 0.75, 0.55) * (1 - age(k)) ** 1.1 * clamp(age(k) * 12 + 0.15), grey, BAND.smoke, G.now * 0.4, 5);
         G.light.band(P, k => 1.1 * (1 - age(k)) + 0.1, k => own(b, 1, 0.55) * clamp(1 - age(k) * 4.5) ** 1.5, c, BAND.plasma, G.now * 5, 4);
         if (q.end === undefined) {
-          flare(q.at, Math.max(3.2, off(q.at) * 0.007), c, own(b, 0.9, 0.5) * clamp(off(q.at) / 120), 0.3);
+          flare(q.at, Math.max(own(b, 3.2, 1.8), off(q.at) * own(b, 0.007, 0.005)), c, own(b, 0.9, 0.3) * clamp(off(q.at) / own(b, 120, 260)), 0.3);
           if (q.i < 4) heroLamp(q.at, 45, c, 0.9);
         } else {
           const h = (G.now - q.end) / 0.5;
@@ -1008,13 +1018,13 @@ const LOOK = {
         glow(mid, R.size * 1.35, c, (0.13 + 0.5 * lit) * k * thin(mid));
         for (let j = 0; j < 2; j++) {
           const P = [];
-          for (let h = 0; h <= 20; h++) {
-            const g = h * 0.28 + G.now * (0.35 + 0.2 * j) + i * 2.1 + j * Math.PI,
-              r = R.size * (0.42 + 0.3 * Math.sin(h * 0.4 + i + G.now * 0.3)),
-              m = on(h / 20);
+          for (let h = 0; h <= 12; h++) {
+            const g = h * 0.16 + G.now * (0.35 + 0.2 * j) + i * 2.1 + j * Math.PI,
+              r = R.size * (0.26 + 0.14 * Math.sin(h * 0.4 + i + G.now * 0.3)),
+              m = on(h / 12);
             P.push({ x: m.x + Math.cos(g) * r, y: m.y + Math.sin(g) * r, z: m.z + Math.sin(g * 0.7 + j) * r * 0.6 });
           }
-          G.light.band(P, h => R.size * (0.02 + 0.05 * Math.sin(h * Math.PI)), h => 0.35 * k * Math.sin(h * Math.PI) * thin(mid), [0.5, 0.26, 0.85], BAND.vapour, G.now, 22);
+          G.light.band(P, h => R.size * (0.05 + 0.13 * Math.sin(h * Math.PI)), h => 0.3 * k * Math.sin(h * Math.PI) * thin(mid), [0.5, 0.26, 0.85], BAND.vapour, G.now, 22);
         }
         if (lit > 0.05) {
           const p = along(on(n1(bolts, 7)), way(bolts, 8), R.size * 0.45),

@@ -415,7 +415,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vN: vec3f, @location(1
     if (m < 0.5) { lit = rim * (0.22 + 1.1 * a1.r * a1.r + 0.45 * a2.r) + veins * (0.08 + 1.1 * f * f) + edge * (0.35 + veins); }
     else if (m > 5.5) {
       var blade = 0.5 + 0.5 * sin(3.0 * atan2(p.z, p.y) + p.x * 4.5 - t * 3.4 + (a1.r - 0.5) * 2.4); blade *= blade; blade *= blade;
-      lit = blade * (0.12 + 0.75 * f) * (0.35 + 1.1 * a2.r) * (1.0 - 0.6 * p.x * p.x) + rim * 0.12 + edge * (0.35 + veins);
+      lit = blade * (0.34 + 0.8 * f) * (0.3 + 1.5 * a2.r) * (1.0 - 0.7 * p.x * p.x) + edge * (0.35 + veins);
     } else {
       let h = heroHex(q * 7.0); let line = 1.0 - smoothstep(0.0, 0.07, h.x); let beat = 0.5 + 0.5 * sin(t * 5.0 + h.y * 40.0);
       lit = rim * 0.75 + (line * 0.55 + beat * beat * 0.2) * (0.05 + f * f * 0.7) + edge * (0.35 + line);
