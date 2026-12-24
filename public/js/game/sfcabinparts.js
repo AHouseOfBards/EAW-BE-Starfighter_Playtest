@@ -523,8 +523,8 @@ function clear(rows, w, h, low, side, top, wide, seed) {
   // (all of it is under the minimap but its top: there go the lights and the arms. What the bars say, the screen beside it says too)
   if (side > W * 0.7) {
     const strip = [];
-    if (lights.length) strip.push([lights.length, signs[0][1], lights, lights.length]);
-    for (const c of arms) strip.push([2, 'text', c[2]], [4, 'arms', '', { ...c[3], cols: 6 }]);
+    if (lights.length) strip.push([lights.length * (arms.length ? 1.7 : 1), signs[0][1], lights, lights.length]);
+    for (const c of arms) strip.push([1.7, 'text', c[2]], [4, 'arms', '', { ...c[3], cols: 6 }]);
     return [...(strip.length ? [[H - top, strip]] : []), [top - low, beside(W)]];
   }
   if (lights.length) one.push([H - top, [[1, signs[0][1], lights, lights.length > 4 ? Math.ceil(lights.length / 2) : lights.length]]]);
@@ -556,7 +556,7 @@ export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, bo
     put = [];
   k.panel(w, h, p => {
     p.face(s.face).worn(W * 0.6, H * 0.4, Math.min(W, H) * 0.25);
-    if (screws) p.corners(Math.min(0.55, W * 0.05), 0.2);
+    if (screws) p.corners(Math.min(0.4, W * 0.05), 0.16);
     let top = H - pad;
     rows.forEach((r, j) => {
       const rh = (r[0] / sum) * (H - pad - low),
@@ -616,13 +616,14 @@ const KINDS = {
   signs(p, s, x, y, w, h, set, list, cols = 2) {
     cols = Math.min(cols, list.length);
     const n = Math.ceil(list.length / cols),
-      cw = w / cols,
+      off = p.w - w < 1.5 ? 0.35 : 0, // (clear of the screws in the panel's corners)
+      cw = (w - off * 2) / cols,
       ch = Math.min(h / n, 1.9),
       // (a mark under each, clear of the lamp and of the edge)
       tall = s.glyphs ? Math.max(ch - 0.85, 0.35) : Math.max(ch - 0.6, Math.min(ch - 0.1, 0.85)),
       up = s.glyphs ? 0.17 : 0;
     list.forEach(([label, color, name], i) => {
-      const a = x + ((i % cols) + 0.5) * cw,
+      const a = x + off + ((i % cols) + 0.5) * cw,
         b = y + h - (Math.floor(i / cols) + 0.5) * (h / n);
       set(a, b + up, k => k.sign(s.glyphs ? '' : label, Math.min(cw - 0.7, 3.6) / 100, tall / 100, s.lit[color] ?? color, name, { size: Math.min(0.66, tall * 0.55) }));
       if (s.glyphs) say(s, p, label, a, b + up - tall / 2 - 0.5, 0.24);
@@ -660,12 +661,13 @@ const KINDS = {
   // rows of breakers, pulled to cut what they feed
   breakers(p, s, x, y, w, h, set, label, names) {
     const t = label ? 0.7 : 0,
-      n = Math.max(2, Math.floor(w / 1.75)),
-      rows = Math.ceil(names.length / n);
+      rows = Math.ceil(names.length / Math.max(2, Math.floor(w / (names.length < 8 ? 1.5 : 1.75)))),
+      n = Math.ceil(names.length / rows), // (the rows alike: no breaker alone on a row)
+      step = Math.min(1.75, w / n);
     if (label) say(s, p, label, x + w / 2, y + h - 0.3, 0.42);
     for (let j = 0; j < rows; j++) {
       const a = names.slice(j * n, j * n + n);
-      breakers(p, x + (w - (n - 1) * 1.75) / 2, y + h - t - ((j + 0.42) * (h - t)) / rows, a.length, 1.75, s.glyphs ? [''] : a, s.ink);
+      breakers(p, x + (w - (n - 1) * step) / 2, y + h - t - ((j + 0.42) * (h - t)) / rows, a.length, step, s.glyphs ? [''] : a, s.ink);
     }
   },
   // switches: [label, up]
@@ -684,8 +686,8 @@ const KINDS = {
     if (h > 4.8) p.hazard(x + 0.2, y, w - 0.4, 0.5);
     names.forEach((n, i) => {
       const a = x + ((i + 0.5) * w) / names.length,
-        b = y + h * 0.52;
-      say(s, p, n, a, b - 1.75, 0.34);
+        b = y + h * (h < 3.8 ? 0.62 : 0.52);
+      say(s, p, n, a, Math.max(y + 0.1, b - 1.85), 0.34);
       set(a, b, k => guarded(k, i % 2 === 1 || names.length === 1 || !!label, s));
     });
   },

@@ -77,7 +77,8 @@ export function seat(k) {
     if (e.shape !== own || e.kind === 'roll') continue;
     const rim = e.rim.length > 4 ? e.rim.filter((_, i) => i % 2 === 0) : e.rim,
       open = rim.filter(p => s.before(p.map((v, i) => v + e.on[i] * 0.0025 + (v - e.mid[i]) * 0.02), 0.0004) < 0);
-    if (!open.length) continue;
+    // (or he sees where it stops, and that it is short of what it runs to)
+    if (!open.length && !short(s, own, e, [e.mid, ...rim])) continue;
     const other = t => own.idx[t * 3] < e.v0 || own.idx[t * 3] >= e.v1,
       to = [e.mid, ...rim].map(p => s.along(p.map((v, i) => v - e.on[i] * 0.001), e.on, DRAW, other)).filter(l => l < DRAW);
     if (to.length < (rim.length + 1) * 0.7) continue;
@@ -96,6 +97,12 @@ export function seat(k) {
   k.ends.length = n; // (what was added ends where it was meant to)
 }
 
+// Whether an end is in sight and stops short of what is ahead of it.
+function short(s, own, e, pts) {
+  const other = t => own.idx[t * 3] < e.v0 || own.idx[t * 3] >= e.v1;
+  if (pts.every(p => s.before(p.map((v, i) => v - e.on[i] * 0.0015 + (v - e.mid[i]) * 0.12), 0.0004) >= 0)) return false;
+  return pts.filter(p => s.along(p.map((v, i) => v - e.on[i] * 0.001), e.on, 0.3, other) < 0.0035 || (s.at < 0.3 && !s.front)).length < pts.length / 3;
+}
 // What a corner of a shape is made of.
 const madeOf = (o, v) => ({ c: o.tint.slice(v * 4, v * 4 + 3), of: o.look[v * 4], metal: o.look[v * 4 + 1], rough: o.look[v * 4 + 2] });
 // `fn` with its place at `p`, y along `up`, x as near to `x` as that goes.
@@ -130,6 +137,15 @@ function finish(k, s) {
   for (const e of ends) {
     // (out of his sight behind the seat, or shut)
     if (e.kind === 'roll' || Math.abs(Math.atan2(e.mid[0], -e.mid[2])) > 2.55) continue;
+    // (a cable that runs up to a wall goes into it through a gland)
+    if (e.kind === 'tube') {
+      const R = e.rim.reduce((a, p) => a + Math.hypot(...sum(p, e.mid, -1)), 0) / e.rim.length,
+        own2 = t => k.inside.idx[t * 3] < e.v0 || k.inside.idx[t * 3] >= e.v1;
+      if (R > 0.0028 && s.along(sum(e.mid, e.on, -R), e.on, R + 0.004, own2) < R + 0.004 && s.front && !hides(k, e.mid, [e.on, [0, 1, 0], [1, 0, 0]], [R, R * 1.4, R * 1.4]) && Math.hypot(...e.mid) > 0.2) {
+        set(k, sum(e.mid, e.on, s.at - R * 1.55), e.on, [1, 0, 0], () => k.lathe([[R * 0.9, -R * 0.75], [R * 1.22, -R * 0.7], [R * 1.22, R * 0.1], [R * 1.42, R * 0.15], [R * 1.42, R * 0.6]], COLLAR, { seg: 14, sharp: 0.9 }));
+        continue;
+      }
+    }
     const rim = e.rim.flatMap((p, i) => [0, 1 / 3, 2 / 3].map(t => sum(p, sum(e.rim[(i + 1) % e.rim.length], p, -1), t))),
       open = rim.filter(p => s.before(p.map((v, i) => v + e.on[i] * 0.0025 + (v - e.mid[i]) * 0.02), 0.0004) < 0);
     if (open.length < rim.length / 9) continue;
@@ -301,7 +317,7 @@ export class Solid {
           w = (d[0] * qx + d[1] * qy + d[2] * qz) / det;
         if (w < -1e-6 || u + w > 1.000001) continue;
         const k = (fx * qx + fy * qy + fz * qz) / det;
-        if (k > from && k < best) (best = k), (hit = this.part[t]);
+        if (k > from && k < best) (best = k), (hit = this.part[t]), (this.front = det > 0);
       }
     }
     this.at = best;

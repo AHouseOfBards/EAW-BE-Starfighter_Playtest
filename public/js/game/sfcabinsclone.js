@@ -398,6 +398,7 @@ export function droid(k) {
       const y = -0.105 - i * 0.034;
       k.beam([[e * 0.566, y + 0.015, 0.492], [e * 0.578, y, -0.2], [e * 0.535, y - 0.035, -0.72]], 0.02, 0.006, i === 1 ? brass : copper, { to: [0, -0.1, 0], r: 0.001 });
     }
+    k.at(e * 0.564, -0.124, 0.488, () => k.box(0.03, 0.12, 0.018, s.web, 0.004));
     for (const z of [0.35, 0.05, -0.25, -0.5]) k.at(e * (along(sill, z)[0] - 0.012), (z < -0.2 ? -0.139 + (z + 0.2) * 0.067 : -0.139 + (z + 0.2) * 0.023), z, () => k.box(0.03, 0.12, 0.018, s.web, 0.004));
     // the rods to its legs and guns, one a side: they work as it steers
     k.mover(e > 0 ? 'pedalR' : 'pedalL', [e * 0.13, -0.68, 0.1], () => {
@@ -440,7 +441,7 @@ export function droid(k) {
     k.at(0, -0.173, 0, HALF, 0, 0, () => k.lamp(0.07, 0.07, 0.006, 0xff3a26, 'panel', { round: true, level: 0.8, body: s.gun }));
   });
   k.both(e => {
-    loom(k, s, [[e * 0.07, 0.36, 0.06], [e * 0.16, 0.41, -0.14], [e * 0.33, 0.43, -0.4], [e * 0.42, 0.42, -0.72], [e * 0.44, 0.38, Z + 0.09]], [[0.007, s.rubber], [0.005, copper], [0.007, blue], [0.005, s.rubber]], [0.4, 0.75]);
+    loom(k, s, [[e * 0.07, 0.36, 0.06], [e * 0.16, 0.41, -0.14], [e * 0.33, 0.43, -0.4], [e * 0.42, 0.42, -0.72], [e * 0.44, 0.38, Z + 0.08]], [[0.007, s.rubber], [0.005, copper], [0.007, blue], [0.005, s.rubber]], [0.4, 0.75]);
     loom(k, s, [[e * 0.08, 0.36, 0.28], [e * 0.24, 0.36, 0.33], [e * 0.4, 0.3, 0.35], [e * 0.5, 0.25, 0.35]], [[0.006, blue], [0.006, copper], [0.006, s.rubber]], [0.5]);
   });
   // fins on what runs hot: the wall under the racks, and the crown between the slits

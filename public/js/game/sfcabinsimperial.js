@@ -35,7 +35,7 @@ function works(c) {
 }
 
 const BALL = [[-0.93, 0.725, 0.04], [-0.7, 0.86, 0.02], [-0.28, 0.98, 0], [0.2, 0.98, 0], [0.52, 0.82, 0], [0.7, 0.56, 0]];
-function tieBall(k, T, slits = [1, 2, 4, 5], ring = BALL) {
+function tieBall(k, T, slits = [1, 2, 4, 5], ring = BALL, foot = null) {
   // ---- the ball: rings of flat plate, sixteen round it, on ribs. In the roof over the pilot are the hatch's four slits.
   const N = 16;
   const at = (j, i) => {
@@ -63,6 +63,8 @@ function tieBall(k, T, slits = [1, 2, 4, 5], ring = BALL) {
   for (const j of [1, 2, 3, 4]) hoop(k, 0, ring[j][2], ring[j][0], ring[j][1] - 0.008, N, 0.03, 0.028, T.frame, { turn: Math.PI / N, to: [0, 0, ring[j][0]] });
   for (let i = 0; i < N; i += 2) {
     const line = [];
+    // (`foot`, [z, r, y]: where the ribs come down on, if a window's collar begins short of the ball)
+    if (foot) line.push([Math.cos(((i + 0.5) / N) * Math.PI * 2) * foot[1], foot[2] + Math.sin(((i + 0.5) / N) * Math.PI * 2) * foot[1], foot[0]]);
     for (let j = 0; j < ring.length; j++) line.push(lerp(at(j, i), [0, 0, ring[j][0]], 0.012));
     k.beam(line, 0.026, 0.024, T.frame, { to: [0, 0, -0.05], r: 0.005 });
   }
@@ -104,16 +106,17 @@ function tieWindow(k, T, { hub = 0.47, sides = 8, turn = 0, spoke = 0.013, bar =
   pane(k, ...glass);
 }
 
-function tiePipes(k, T) {
+function tiePipes(k, T, turn = 0) {
   // ---- pipes and cables, clamped to the ribs: power from the wings, coolant round the window
+  // (`turn`: how far up the ball's side they start, where a wing's bus bars come in below)
   k.both(e => {
     const round = (r, a0, a1, z, n = 9) => Array.from({ length: n }, (_, i) => [e * Math.cos(a0 + ((a1 - a0) * i) / (n - 1)) * r, 0.02 + Math.sin(a0 + ((a1 - a0) * i) / (n - 1)) * r, z]);
-    k.tube(round(0.765, -0.45, 1.3, -0.83), 0.0125, T.gun, { steps: 24 });
-    k.tube(round(0.795, -0.45, 1.3, -0.795), 0.009, T.red, { steps: 24 });
-    k.tube(round(0.806, -0.4, 1.1, -0.755), 0.0125, T.rubber, { ribs: 95 });
-    for (const a of [-0.2, 0.2, 0.6, 1.0]) k.at(e * Math.cos(a) * 0.79, 0.02 + Math.sin(a) * 0.79, -0.795, 0, 0, e > 0 ? a : Math.PI - a, () => k.at(0, 0, 0, 0, 0.7 * 1, 0, () => k.box(0.088, 0.02, 0.034, T.gun, 0.004)));
+    k.tube(round(0.765, -0.45 + turn, 1.3, -0.83), 0.0125, T.gun, { steps: 24 });
+    k.tube(round(0.795, -0.45 + turn, 1.3, -0.795), 0.009, T.red, { steps: 24 });
+    k.tube(round(0.806, -0.4 + turn, 1.1, -0.755), 0.0125, T.rubber, { ribs: 95 });
+    for (const a of [-0.2, 0.2, 0.6, 1.0].filter(a => a > turn - 0.3)) k.at(e * Math.cos(a) * 0.79, 0.02 + Math.sin(a) * 0.79, -0.795, 0, 0, e > 0 ? a : Math.PI - a, () => k.at(0, 0, 0, 0, 0.7 * 1, 0, () => k.box(0.088, 0.02, 0.034, T.gun, 0.004)));
     // the junction they come from, with its red telltales
-    k.at(e * 0.76, -0.3, -0.53, 0.25, -e * 1.0, 0, () => {
+    k.at(0, 0, 0, 0, 0, e * turn, () => k.at(e * 0.76, -0.3, -0.53, 0.25, -e * 1.0, 0, () => {
       k.box(0.15, 0.11, 0.07, T.tub, 0.007);
       k.at(0, 0, 0.0355, () =>
         k.panel(0.13, 0.09, p => {
@@ -123,7 +126,7 @@ function tiePipes(k, T) {
           breakers(p, 1.6, 2.1, 6, 1.95, ['A', 'B', 'C', 'D', 'E', 'F'], T.ink);
         }, T.gun)
       );
-    });
+    }));
   });
 }
 
@@ -490,7 +493,7 @@ export function tieBomber(k) {
     row: [[3, 'toggles', [['BAY 1', 1], ['BAY 2', 1], ['HEAT', 1]]], [3, 'signs', [['BAY OPEN', 'on', 'open'], ['BAY SHUT', 'on', 'shut']]], [3, 'toggles', [['LEVEL', 1], ['TRACK', 1], ['LAMP', 1]]], [2, 'guards', '', ['ALL']]],
     // the rack: a lamp for each warhead that can be dropped, and what the pod says of itself
     left: [[4, [[1, 'arms', 'RACK', { cols: 3 }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['POWER', 'on', 'power'], ['ION', 'cool', 'ion']]]]], [2.2, [[1, 'readout', '', 'on', 5]]]],
-    right: [[4, [[0.6, 'vent', ''], [2, 'bars', [['hullLeft', 'bad', 'HULL'], ['thrust', 'on', 'DRV'], ['heatNow', 'on', 'GUN']]], [1.8, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['HEAT', 'on', 'heat']], 1]]], [2.4, [[1, 'keys', 'FUSE', ['wwwaww', 'wwwwwr']]]]],
+    right: [[4, [[2, 'bars', [['hullLeft', 'bad', 'HULL'], ['thrust', 'on', 'DRV'], ['heatNow', 'on', 'GUN']]], [1.8, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['HEAT', 'on', 'heat']], 1]]], [2.4, [[1, 'keys', 'FUSE', ['wwwaww', 'wwwwwr']]]]],
     cheeks: { x: 0.36, y: -0.178, z: -0.478, w: 0.15, h: 0.16, turn: 0.6 }
   });
   sight(k, T, { x: 0.292, round: true, m: T.shell, trim: yellow, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });
@@ -594,7 +597,7 @@ export function tieDefender(k) {
     warn: { y: -0.0815, z: -0.4815 }
   });
   sight(k, T, { x: 0.292, round: true, m: T.shell, trim: T.frame, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });
-  tiePipes(k, T);
+  tiePipes(k, T, 0.4);
   // (three wings: the two at the sides are set low, the third stands behind the hatch)
   k.both(e => k.at(0, 0, 0, 0, 0, -e * (HALF / 4), () => tieRoots(k, T, { cells: false, sides: [e] })));
   tieHatch(k, T);
@@ -662,13 +665,13 @@ export function tieAdvanced(k) {
     far = oct(0.755, -1.02),
     ball = Array.from({ length: 16 }, (_, i) => [Math.cos(((i + 0.5) / 16) * Math.PI * 2) * 0.835, 0.03 + Math.sin(((i + 0.5) / 16) * Math.PI * 2) * 0.835, -0.76]);
   // (the ball stops where the collar begins: ribs that went on would come through its plates)
-  tieBall(k, T, undefined, [[-0.76, 0.835, 0.03], ...BALL.slice(1)]);
+  tieBall(k, T, undefined, [[-0.76, 0.835, 0.03], ...BALL.slice(1)], [-0.782, 0.765, 0.04]);
   for (let i = 0; i < 8; i++) {
     const j = (i + 1) % 8,
       m = lerp(near[i], near[j], 0.5);
     wall(k, [near[i], near[j], far[j], far[i]], T.tub, [0, cy, -0.85]);
     wall(k, [near[i], near[j], ball[(i * 2 + 2) % 16], ball[(i * 2 + 1) % 16]], T.shell, [0, cy, 0]);
-    wall(k, [near[j], near[j], ball[(i * 2 + 3) % 16], ball[(i * 2 + 2) % 16]], T.shell, [0, cy, 0]);
+    wall(k, [near[j], ball[(i * 2 + 3) % 16], ball[(i * 2 + 2) % 16], lerp(near[j], near[i], 0.02)], T.shell, [0, cy, 0]);
     k.beam([lerp(near[i], [0, cy, -0.78], 0.012), lerp(far[i], [0, cy, -1.02], 0.012)], 0.05, 0.03, T.frame, { to: [0, cy, -0.9], r: 0.006 });
     // (a spoke to each corner, broad at the foot, and a small hub: this one is aimed, not looked out of)
     const hub = lerp([0, cy, -1.02], far[i], 0.44);
@@ -801,7 +804,7 @@ export function tiePhantom(k) {
       return [Math.cos(a) * (r + q), y + Math.sin(a) * (r + q), z];
     });
     k.tube(ring(0), 0.021, copper, { ribs: 150, steps: 72, seg: 9 });
-    k.tube(ring(0.004).map(p => [p[0], p[1], p[2] + 0.04]), 0.007, T.rubber, { steps: 48 });
+    k.tube(ring(0.004).map(p => [p[0], p[1], p[2] + 0.03]), 0.007, T.rubber, { steps: 48 });
     for (let i = 0; i < 7; i++) {
       const a = -0.42 + (i / 6) * (Math.PI + 0.84);
       k.at(Math.cos(a) * (r + 0.004), y + Math.sin(a) * (r + 0.004), z + 0.004, 0, 0, a + HALF, () => {
@@ -844,7 +847,7 @@ export function tiePhantom(k) {
   k.outer(() => {
     tieBlade(k, T, [[0, 2.4, -5.5], [0, 1.9, 1.5], [0, 4.6, 2.5], [0, 4.2, 1]]);
     k.both(e => tieBlade(k, T, [[e * 2.0, -1.2, -5.4], [e * 1.9, -1.1, 1.5], [e * 4, -2.4, 2.5], [e * 3.8, -2.3, 1]]));
-    pod(k, 0, 2.4, -6.1, [[0, 0], [0.035, 0.01], [0.035, 0.4], [0.06, 0.44], [0.06, 1.1]], T.gun, 10);
+    pod(k, 0, 2.8, -6.1, [[0, 0], [0.035, 0.01], [0.035, 0.4], [0.06, 0.44], [0.06, 1.1]], T.gun, 10);
     k.both(e => pod(k, e * 2, -1.2, -6.0, [[0, 0], [0.035, 0.01], [0.035, 0.4], [0.06, 0.44], [0.06, 1.1]], T.gun, 10));
   });
 }

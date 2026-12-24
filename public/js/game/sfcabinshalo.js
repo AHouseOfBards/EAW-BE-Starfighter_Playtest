@@ -122,7 +122,7 @@ export function broadsword(k) {
       });
       for (const e of [-1, 1]) k.at(e * (w / 2 + 0.0035), h / 2 - 0.006, 0.0132, () => k.bolt(0.0026, U.steel));
       k.at(0, -0.085, -0.045, () => k.cyl(0.018, 0.024, 0.05, U.gun, 14));
-      k.tube([[0.03, -0.03, -0.06], [0.036, -0.07, -0.085], [0.02, -0.1, -0.07]], 0.005, U.rubber);
+      k.tube([[0.03, -0.045, -0.05], [0.036, -0.07, -0.085], [0.024, -0.098, -0.065], [0.01, -0.1, -0.048]], 0.005, U.rubber);
     });
   // under the coaming: the main switches
   wall(k, [[-0.42, -0.245, -0.508], [0.42, -0.245, -0.508], [0.38, -0.36, -0.55], [-0.38, -0.36, -0.55]], U.shell);
@@ -150,7 +150,7 @@ export function broadsword(k) {
     }
     k.at(0, 0.0585, 0.008, () => k.box(0.116, 0.005, 0.034, U.ochre, 0.0015));
   });
-  k.tube([[0.31, -0.05, -0.545], [0.33, -0.1, -0.575], [0.335, -0.215, -0.6]], 0.011, U.gun);
+  k.tube([[0.297, -0.034, -0.526], [0.33, -0.1, -0.575], [0.335, -0.215, -0.6]], 0.011, U.gun);
   k.at(0.335, -0.212, -0.6, () => k.cyl(0.026, 0.022, 0.03, U.steel, 16));
   // on the left, where the sight is on the right: the radio
   k.at(-0.335, -0.158, -0.475, -0.2, 0.55, 0, () => {
@@ -209,7 +209,7 @@ export function broadsword(k) {
       }, U.gun, { dots: 24 })
     );
     wall(k, [[e * 0.31, -0.345, -0.54], [e * 0.31, -0.335, 0.4], [e * 0.66, -0.325, 0.42], [e * 0.66, -0.335, -0.6]], U.shell, [0, 0.5, 0]);
-    k.beam([[e * 0.308, -0.352, -0.55], [e * 0.308, -0.342, 0.42]], 0.035, 0.03, U.frame, { to: [0, 0, 0], r: 0.011 });
+    k.beam([[e * 0.308, -0.352, -0.569], [e * 0.308, -0.342, 0.42]], 0.035, 0.03, U.frame, { to: [0, 0, 0], r: 0.011 });
     wall(k, [[e * 0.306, -0.35, -0.55], [e * 0.306, -0.34, 0.42], [e * 0.3, -0.84, 0.42], [e * 0.3, -0.84, -0.55]], U.tub, [0, -0.6, 0]);
     for (const z of [-0.38, -0.08]) {
       k.at(e * 0.3015, -0.59, z, 0, -e * HALF, 0, () =>
@@ -506,7 +506,7 @@ export function longsword(k) {
   // ---- the glass: four panes, their posts as thick as a wrist
   for (const e of [1, -1]) {
     for (let i = 0; i < 2; i++) pane(k, P(N[i], e), P(N[i + 1], e), P(U[i + 1], e), P(U[i], e));
-    for (let i = e > 0 ? 0 : 1; i < 3; i++) framed(k, s, [P(N[i], e), P(U[i], e)], { w: i === 2 ? 0.09 : 0.046, h: 0.075, bolts: 0.08, to });
+    for (let i = e > 0 ? 0 : 1; i < 3; i++) framed(k, s, [P(N[i], e), lerp(P(N[i], e), P(U[i], e), 1.03)], { w: i === 2 ? 0.09 : 0.046, h: 0.075, bolts: 0.08, to });
     // ---- the side behind it: ribs, a bench of consoles, a hatch
     const w = e * 1.44;
     wall(k, [P(N[2], e), [X(w), -0.1, 0.9], [X(e * 1.28), CEIL, 0.9], P(U[2], e)], s.tub, to);
@@ -758,6 +758,7 @@ export function banshee(k) {
   // what would be panels elsewhere are two petals at the crescent's ends
   k.both(e => k.at(e * 0.376, -0.176, -0.462, -0.12, -e * 0.66, 0, () => {
     k.at(0, 0, -0.016, HALF, 0, 0, () => k.lathe([[0.108, -0.03], [0.112, 0], [0.105, 0.014], [0.092, 0.017], [0.086, 0.01], [0.084, -0.004]], s.frame, { seg: 34, sharp: 0.4 }));
+    k.at(0, 0, -0.016, HALF, 0, 0, () => k.lathe([[0.0855, -0.004], [0.066, -0.014], [0, -0.0145]], s.dark, { seg: 34, sharp: 0.2 }));
     board(k, s, 0.12, 0.125, e < 0 ? [
       [3.4, [[1, 'bars', [['shield', 'cool', 'S'], ['hullLeft', 'good', 'H'], ['thrust', 'on', 'D'], ['heatNow', 'bad', 'G']]]]],
       [2, [[1, 'signs', [['A', 'cool', 'shield'], ['B', 'bad', 'shieldLow'], ['C', 'cool', 'ion']], 3]]]

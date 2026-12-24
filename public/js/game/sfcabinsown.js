@@ -355,7 +355,7 @@ export function vigilance(k) {
     // the two rails the hood slides on, from its sill ahead up over the pilot
     limb(k, [[0.25, -0.161, -1.183], [0.25, 0.277, -0.646], [0.25, 0.551, -0.086]].map(p => m(e, p)), [0.013, 0.0125, 0.017], enamel, { flat: 1.3, seg: 12, to: [0, 0.05, -0.1] });
     // the hood over the glass, its two hinges, and the handle a hand finds in the dark
-    k.at(e * 0.36, 0.47, 0.02, 0, 0, e * -0.7, () => k.grab(0.15, 0.036, 0.008, s.trim, s.gun));
+    k.at(e * 0.35, 0.462, -0.148, 0, 0, e * -0.7, () => k.grab(0.15, 0.036, 0.008, s.trim, s.gun));
     latch(k, s, e * 0.53, -0.045, 0.14);
     // plates screwed over the shell behind the shoulder: the flask for the mask, and the wires to the wing
     k.on(flip(e, [[0.518, 0.04, 0.02], [0.518, 0.05, 0.42], [0.432, 0.36, 0.42], [0.43, 0.36, 0.02]]), (kit, W, H) => {

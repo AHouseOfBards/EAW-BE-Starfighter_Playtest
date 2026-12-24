@@ -423,7 +423,8 @@ void main() {
   vec3 col = base * (1.0 - met) * (sun + amb) + sun * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) + env * Fe * mix(0.5, 1.0, ao);
   int n = int(vPart.x + 0.5) - 1; float level = cabin[4].w; if (vPart.x > 0.5) level = cabin[${ROWS} + n / 4][n % 4];
   if (kind > 3.5 && edge > 0.0) level = step(edge, level); 
-  if (emit > 0.02 && emit < 0.12) { if (vPart.x > 0.5) { float lit = smoothstep(0.12, 0.4, level); glow *= 1.0 - lit; col *= 1.0 - 0.96 * lit; } col += glow * emit * 7.0; } else col += glow * emit * level * vPart.y; // (a sign's letters: pale while it is out, dark while it is lit)
+  if (vPart.x > 0.5) { float ink = smoothstep(0.015, 0.05, emit) * (1.0 - smoothstep(0.12, 0.8, emit)), on = smoothstep(0.12, 0.4, level); col = col * (1.0 - 0.96 * ink * on) + glow * (0.63 * ink * (1.0 - on) + min(emit, emit * emit * 1.15) * level * vPart.y * (1.0 - ink)); }
+  else if (emit > 0.02 && emit < 0.12) col += glow * emit * 7.0; else col += glow * emit * level * vPart.y; // (a sign's letters: pale while it is out, dark while it is lit, to their soft edges)
   gl_FragColor = vec4(seen(col, gl_FragCoord.xy), 1.0);
 }`;
 

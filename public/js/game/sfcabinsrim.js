@@ -269,7 +269,7 @@ export function veteran(k, own = null) {
       weld(k, [[-w / 2, -h / 2, 0.003], [w / 2, -h / 2, 0.003], [w / 2, h / 2, 0.003], [-w / 2, h / 2, 0.003], [-w / 2, -h / 2, 0.003]], slag, 0.0045);
     });
     k.at(0.418 + 0.05, 0.12, -0.775, 0, -0.98, 0, () => k.at(0.02, 0, 0, -0.32, 0, 0, () => plateOn(0, 0, 0, 0, 0.12, 0.16, patch, 0.06)));
-    k.at(-0.468, 0.14, -0.775, 0, 0.98, 0, () => k.at(-0.02, 0, 0, -0.32, 0, 0, () => board(k, s, 0.1, 0.15, [[2, [[1, 'text', 'PORT', 0.8]]], [3, [[1, 'guards', '', ['BLOW']]]], [1.6, [[1, 'signs', [['TIGHT', 'good', 'panel']], 1]]]], { dots: 20, body: 0.018 })));
+    k.at(-0.468, 0.14, -0.775, 0, 0.98, 0, () => k.at(-0.02, 0, 0, -0.32, 0, 0, () => board(k, s, 0.1, 0.15, [[2, [[1, 'text', 'BLOW PORT', 0.7]]], [3, [[1, 'guards', '', ['']]]], [1.6, [[1, 'signs', [['TIGHT', 'good', 'panel']], 1]]]], { dots: 20, body: 0.018 })));
     // how many, in chalk, where only he sees it
     k.at(0, 0.522, -0.565, 0, 0, 0, () => k.at(0, -0.018, 0, 1.0, 0, 0, () => k.panel(0.3, 0.07, p => {
       p.face('#4d504d').worn(15, 3.5, 6, 12);
@@ -438,6 +438,7 @@ export function hutt(k, own = null) {
   k.both(e => {
     armRest(k, s, e * 0.628, -0.17, 0.0, 0.3, { m: plum });
     loom(k, s, [[e * 0.44, -0.26, -0.9], [e * 0.56, -0.28, -0.55], [e * 0.655, -0.295, -0.11]], [[0.008, s.rubber], [0.006, s.trim], [0.006, lead]], [0.3, 0.7]);
+    k.at(e * 0.657, -0.296, -0.1, () => k.box(0.04, 0.062, 0.032, s.gun, 0.004));
     latch(k, s, e * 0.625, -0.05, 0.03, { m: worn });
   });
   // his tag, on the chain of the key that starts it
@@ -586,7 +587,7 @@ export function gunboat(k) {
   // stood beside the hood: the count of what is in the tubes, large, on its own armoured box
   k.both(e => {
     armRest(k, s, e * 0.665, -0.175, 0.12, 0.42);
-    loom(k, s, [[e * 0.5, -0.265, -0.92], [e * 0.65, -0.285, -0.5], [e * 0.69, -0.29, -0.32]], [[0.011, s.rubber, true], [0.008, s.trim], [0.008, s.rubber]], [0.35, 0.75]);
+    loom(k, s, [[e * 0.5, -0.265, -0.92], [e * 0.65, -0.285, -0.5], [e * 0.68, -0.27, -0.25], [e * 0.668, -0.21, -0.07]], [[0.011, s.rubber, true], [0.008, s.trim], [0.008, s.rubber]], [0.25, 0.55]);
   });
   // the crown: plate laid in strips, each lapped over the one ahead of it, and the main cable under its guard
   k.both(e => {
@@ -594,7 +595,7 @@ export function gunboat(k) {
       k.box(0.3, q - p, 0.03, i ? s.shell : slabs, 0.006);
       for (const x of [-0.12, 0.12]) for (const y of [-0.05, 0.05]) k.at(x, y, 0.015, HALF, 0, 0, () => k.cyl(0.0095, 0.0095, 0.009, raw, 6, 0.0015));
     }));
-    loom(k, s, [[e * 0.34, 0.545, -0.4], [e * 0.36, 0.565, -0.1], [e * 0.37, 0.56, 0.46]], [[0.009, s.trim], [0.009, s.rubber]], [0.2, 0.5, 0.8]);
+    loom(k, s, [[e * 0.34, 0.625, -0.36], [e * 0.35, 0.57, -0.3], [e * 0.36, 0.565, -0.1], [e * 0.37, 0.56, 0.46]], [[0.009, s.trim], [0.009, s.rubber]], [0.2, 0.5, 0.8]);
     armour(e, [[0.598, 0.448, 0.46], [0.598, 0.425, -0.3], [0.4, 0.585, -0.38], [0.4, 0.6, 0.46]], 0.02, slabs);
   });
   // overhead: the hatch with its counterweight, and the lamp in its cage
@@ -752,9 +753,9 @@ export function corporate(k, own = null) {
     const rows = [ring(0.0, -0.16, 0.21, 0.03), ring(-0.02, 0.0, 0.23, 0.08), ring(-0.03, 0.2, 0.235, 0.12), up(0.03, 0.33, 0.24, 0.13), up(0.25, 0.385, 0.24, 0.12), up(0.5, 0.42, 0.21, 0.08), up(0.66, 0.43, 0.13, 0.04), up(0.74, 0.43, 0.1, 0.02)];
     loft(k, rows, s.leather, { closed: false, inside: true });
     loft(k, rows.map(r => r.map(([x, y, z]) => [x * 1.06, y - 0.03, z + 0.03])), white, { closed: false });
-    k.both(e => k.tube(rows.map(r => r[e > 0 ? 5 : 0]), 0.013, white));
-    k.tube(rows[0], 0.013, white);
-    k.tube(rows[rows.length - 1], 0.013, white);
+    // (the piping goes round it in one piece)
+    const top = rows[rows.length - 1];
+    k.tube([...rows[0].slice(2), ...rows.slice(1, -1).map(r => r[5]), ...[...top].reverse(), ...rows.slice(1, -1).map(r => r[0]).reverse(), ...rows[0].slice(0, 3)], 0.013, white);
     for (const [x, y, z, w, h, a] of [[0, 0.32, 0.375, 0.17, 0.2, -0.12], [0, 0.1, 0.33, 0.18, 0.16, -0.25], [0, 0.6, 0.405, 0.15, 0.13, 0]]) k.at(x, y, z, a, Math.PI, 0, () => k.pad(w, h, 0.03, dark, 0.4));
     k.both(e => k.strap([[e * 0.07, 0.52, 0.385], [e * 0.08, 0.4, 0.33], [e * 0.09, 0.18, 0.3], [e * 0.12, 0.02, 0.26]], 0.04, s.web, [0, 0, -1]));
     k.at(0, -0.12, 0.14, () => k.cyl(0.07, 0.11, 0.2, dark, 20));

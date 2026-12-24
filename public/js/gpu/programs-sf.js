@@ -424,7 +424,8 @@ fn ggx(nh: f32, a: f32) -> f32 { let a2 = a * a; let d = nh * nh * (a2 - 1.0) + 
   var col = base * (1.0 - met) * (sun + amb) + sun * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) + env * Fe * mix(0.5, 1.0, ao);
   var level = cabin[4].w; if (v.vPart.x > 0.5) { let n = i32(v.vPart.x + 0.5) - 1; level = cabin[12 + n / 4][n % 4]; }
   if (kind > 3.5 && edge > 0.0) { level = step(edge, level); }
-  if (emit > 0.02 && emit < 0.12) { if (v.vPart.x > 0.5) { let lit = smoothstep(0.12, 0.4, level); glow *= 1.0 - lit; col *= 1.0 - 0.96 * lit; } col += glow * emit * 7.0; } else { col += glow * emit * level * v.vPart.y; }
+  if (v.vPart.x > 0.5) { let ink = smoothstep(0.015, 0.05, emit) * (1.0 - smoothstep(0.12, 0.8, emit)); let on = smoothstep(0.12, 0.4, level); col = col * (1.0 - 0.96 * ink * on) + glow * (0.63 * ink * (1.0 - on) + min(emit, emit * emit * 1.15) * level * v.vPart.y * (1.0 - ink)); }
+  else if (emit > 0.02 && emit < 0.12) { col += glow * emit * 7.0; } else { col += glow * emit * level * v.vPart.y; }
   return vec4f(seen(col, v.pos.xy), 1.0);
 }`
 });

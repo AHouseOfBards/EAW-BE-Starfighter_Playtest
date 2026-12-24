@@ -56,13 +56,13 @@ export function slave1(k) {
     right: [[5, [[2, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'good', 'ENG']]], [2, 'signs', [['SHIELD', 'bad', 'shieldLow'], ['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion']], 1]]], [2.6, [[1, 'keys', '', ['wwrww', 'wawwg']]]]],
     look: { x: -0.29, m: s.shell, trim: red, arm: [[-0.255, -0.035, -0.575], [-0.37, -0.1, -0.6], [-0.46, -0.13, -0.62]], armR: 0.009 },
     onLeft: [
-      [-0.485, 0.17, [[2, [[1, 'text', 'JAMMER', 0.6]]], [5, [[1, 'knob', 'BAND'], [1, 'studs', [['ON', 'on', 'panel']]]]]]],
+      [-0.463, 0.142, [[2, [[1, 'text', 'JAMMER', 0.6]]], [5, [[1, 'knob', 'BAND'], [1, 'studs', [['ON', 'on', 'panel']]]]]]],
       [-0.26, 0.26, [[1, [[3, 'lever', 'ENGINES', 'throttle', ['FULL', 'IDLE'], KNOBS.tee(s), { long: 0.09, wide: 0.05 }], [1.6, 'dials', '', [['TEMP', 0.55]]]]]]],
       [-0.01, 0.2, [[3, [[1, 'speaker', 'COMMS'], [1, 'knob', 'CH']]], [2, [[1, 'signs', [['BOUNTY NET', 'on', 'comms']], 1]]]]],
       [0.21, 0.2, [[1, [[1, 'breakers', 'BREAKERS', ['E1', 'E2', 'G1', 'G2', 'SHD', 'TRN', 'JAM', 'CGE', 'LTS', 'AIR', 'NAV', 'COM']]]]]]
     ],
     onRight: [
-      [-0.485, 0.17, [[2, [[1, 'text', 'TRACER', 0.6]]], [5, [[1, 'readout', '', 'on', 4]]]]],
+      [-0.463, 0.142, [[2, [[1, 'text', 'TRACER', 0.6]]], [5, [[1, 'readout', '', 'on', 4]]]]],
       // three tags, each a name and a price
       [-0.26, 0.26, [[1, [[1, 'text', 'WARRANTS', 0.62]]], [2, [[1, 'card', '', '#a03420']]], [2, [[1, 'card', '', '#a87a28']]], [2, [[1, 'card', '', '#5d6a6e']]]]],
       [-0.01, 0.2, [[2, [[1, 'text', 'HOLD', 0.6]]], [4, [[1, 'dials', '', [['AIR', 0.5], ['BARS', 0.85]]]]], [2.6, [[1, 'signs', [['HELD', 'on', 'power']], 1]]]]],
@@ -83,9 +83,9 @@ export function slave1(k) {
     // (and the arm from the hub down to the seat's frame: two rails, a ram between them, its hose)
     for (const z of [-0.026, 0.026]) k.beam([[e * 0.6, 0.13, 0.2 + z], [e * 0.57, -0.05, 0.22 + z], [e * 0.5, -0.3, 0.26 + z]], 0.016, 0.03, s.shell, { to: [0, 0, 0.2 + z], r: 0.004 });
     for (const [x, y, z] of [[0.594, 0.07, 0.207], [0.561, -0.085, 0.226], [0.512, -0.26, 0.254]]) k.at(e * x, y, z, () => k.box(0.03, 0.022, 0.056, s.gun, 0.004));
-    k.tube([[e * 0.59, 0.06, 0.207], [e * 0.567, -0.05, 0.221]], 0.0085, s.steel);
+    k.tube([[e * 0.59, 0.06, 0.207], [e * 0.5617, -0.07, 0.2242]], 0.0085, s.steel);
     k.tube([[e * 0.567, -0.05, 0.221], [e * 0.514, -0.25, 0.253]], 0.0145, s.gun);
-    k.tube([[e * 0.6, 0.09, 0.25], [e * 0.61, -0.02, 0.29], [e * 0.57, -0.13, 0.27], [e * 0.545, -0.15, 0.24]], 0.006, s.rubber, { ribs: 120 });
+    k.tube([[e * 0.6, 0.09, 0.25], [e * 0.61, -0.02, 0.29], [e * 0.562, -0.135, 0.262], [e * 0.541, -0.15, 0.237]], 0.006, s.rubber, { ribs: 120 });
     loom(k, s, [[e * 0.52, -0.16, -0.75], [e * 0.655, -0.15, -0.45], [e * 0.655, -0.14, 0], [e * 0.625, -0.12, 0.46]], [[0.006, s.rubber], [0.0045, s.trim], [0.0045, s.rubber]], [0.25, 0.55, 0.85]);
   });
   // the left wall: charges, each in its cup with a strap over all of them
@@ -224,13 +224,13 @@ export function starviper(k) {
     rib: null,
     shelves: { x: 0.375, w: 0.19 },
     onLeft: [
-      [-0.485, 0.17, [[2, [[1, 'text', 'WINGS', 0.7]]], [5, [[1, 'toggles', [['UPPER', 1], ['LOWER', 1], ['TRIM', 0]]]]]]],
+      [-0.463, 0.142, [[2, [[1, 'text', 'WINGS', 0.7]]], [5, [[1, 'toggles', [['UPPER', 1], ['LOWER', 1], ['TRIM', 0]]]]]]],
       [-0.26, 0.26, [[1, [[3, 'lever', 'THROTTLE', 'throttle', ['FULL', 'IDLE'], KNOBS.ball(s), { long: 0.09, wide: 0.05 }], [1.6, 'dials', '', [['TEMP', 0.5]]]]]]],
       [-0.01, 0.2, [[3, [[1, 'speaker', 'COURT'], [1, 'knob', 'CH']]], [2, [[1, 'signs', [['ESCORT', 'good', 'comms']], 1]]]]],
       [0.21, 0.2, [[1, [[1, 'breakers', 'BREAKERS', ['W1', 'W2', 'W3', 'W4', 'GUN', 'SHD', 'NAV', 'AIR', 'LTS', 'COM']]]]]]
     ],
     onRight: [
-      [-0.485, 0.17, [[2, [[1, 'text', 'TARGETS', 0.6]]], [5, [[1, 'keys', '', ['wwrw', 'wgwa']]]]]],
+      [-0.463, 0.142, [[2, [[1, 'text', 'TARGETS', 0.6]]], [5, [[1, 'keys', '', ['wwrw', 'wgwa']]]]]],
       [-0.26, 0.26, [[1, [[3, 'lever', 'WINGS', 'foils', ['ATTACK', 'CRUISE'], KNOBS.tee(s), { long: 0.085, wide: 0.05 }], [2, 'signs', [['OPEN', 'good', 'open'], ['SHUT', 'on', 'shut']], 1]]]]],
       [-0.01, 0.2, [[2, [[1, 'text', 'CABIN', 0.6]]], [4, [[1, 'knob', 'AIR'], [1, 'knob', 'WARMTH'], [1, 'knob', 'SCENT']]]]],
       [0.21, 0.2, [[1.4, [[1, 'guards', '', ['SCUTTLE']]]], [2, [[1, 'card', 'SEAL', '#7c1f1c']]]]]
@@ -364,13 +364,13 @@ export function houndstooth(k) {
     rib: { w: 0.06, d: 0.03, zs: [-0.5, -0.05, 0.4] },
     shelves: { x: 0.4, w: 0.23 },
     onLeft: [
-      [-0.47, 0.18, [[2, [[1, 'text', 'SCENT LOCK', 0.7]]], [5, [[2, 'knob', 'RANGE'], [2, 'studs', [['HUNT', 'on', 'panel']]]]]]],
+      [-0.457, 0.154, [[2, [[1, 'text', 'SCENT LOCK', 0.7]]], [5, [[2, 'knob', 'RANGE'], [2, 'studs', [['HUNT', 'on', 'panel']]]]]]],
       [-0.24, 0.25, [[1, [[1, 'text', '', 1]]]]],
       [0.02, 0.22, [[3, [[2, 'speaker', 'COMMS'], [2, 'knob', 'CH']]], [2, [[1, 'signs', [['GUILD', 'on', 'comms'], ['PUP', 'good', 'panel']]]]]]],
       [0.26, 0.22, [[1, [[1, 'breakers', 'BREAKERS', ['E1', 'E2', 'E3', 'QU', 'TUR', 'ION', 'SHD', 'CAG', 'LTS', 'AIR', 'DOR', 'COM']]]]]]
     ],
     onRight: [
-      [-0.47, 0.18, [[2, [[1, 'text', 'BOUNTY', 0.7]]], [2.4, [[1, 'card', '', '#8a3a1c']]], [2.4, [[1, 'card', '', '#5c6a30']]]]],
+      [-0.457, 0.154, [[2, [[1, 'text', 'BOUNTY', 0.7]]], [2.4, [[1, 'card', '', '#8a3a1c']]], [2.4, [[1, 'card', '', '#5c6a30']]]]],
       [-0.24, 0.25, [[1.2, [[1, 'text', 'CAGES 1 - 4', 0.72]]], [4, [[1, 'studs', [['1', 'good', 'power'], ['2', 'good', 'power'], ['3', 'bad', 'panel'], ['4', 'good', 'power']]]]], [3, [[1, 'guards', '', ['STUN', 'VENT', 'OPEN']]]]]],
       [0.02, 0.22, [[1, [[1, 'dials', 'HOLD', [['AIR', 0.5], ['WARM', 0.8]]]]]]],
       [0.26, 0.22, [[1, [[1, 'toggles', [['WET', 1], ['HEAT', 1], ['DARK', 0]]]]], [2, [[1, 'socket', 'SUIT', 2]]]]]
@@ -505,13 +505,13 @@ export function pirate(k) {
     floor: { lean: 0.02, top: green },
     rib: null,
     onLeft: [
-      [-0.485, 0.17, [[2, [[1, 'text', 'TRANSPONDER', 0.5]]], [4, [[1, 'knob', 'WHOSE'], [1, 'studs', [['LIE', 'on', 'panel']]]]]]],
+      [-0.463, 0.142, [[2, [[1, 'text', 'TRANSPONDER', 0.5]]], [4, [[1, 'knob', 'WHOSE'], [1, 'studs', [['LIE', 'on', 'panel']]]]]]],
       [-0.26, 0.26, [[1, [[3, 'lever', 'THROTTLE', 'throttle', ['GO', 'STOP'], KNOBS.twin(s), { long: 0.095, wide: 0.06 }], [1.6, 'dials', '', [['TEMP', 0.72]]]]]]],
       [-0.01, 0.2, [[3, [[1, 'speaker', 'COMMS'], [1, 'knob', 'CH']]], [2, [[1, 'signs', [['GANG', 'good', 'comms']], 1]]]]],
       [0.21, 0.2, [[1, [[1, 'breakers', 'FUSES', ['1', '2', '3', '5', '6', 'G', 'G', '9', 'X', '11']]]]]]
     ],
     onRight: [
-      [-0.485, 0.17, [[1, [[1, 'dials', 'TWO TANKS', [['L', 0.6], ['R', 0.25]]]]]]],
+      [-0.463, 0.142, [[1, [[1, 'text', 'TWO TANKS', 0.5]]], [2.6, [[1, 'dials', '', [['L', 0.6], ['R', 0.25]]]]]]],
       [-0.26, 0.26, [[2, [[1, 'text', 'BOARDING', 0.62]]], [4, [[2, 'guards', '', ['CLAMP', 'CUT']], [1, 'studs', [['TOW', 'on', 'panel']]]]], [2.4, [[1, 'hazard']]]]],
       [-0.01, 0.2, [[3, [[1, 'socket', 'SUIT', 2], [1, 'toggles', [['O2', 1], ['FAN', 1]]]]], [2, [[1, 'card', 'MARK', '#6b6e50']]]]],
       [0.21, 0.2, [[1, [[1, 'vent', '']]]], { dots: 12 }]
@@ -681,7 +681,8 @@ export function ig2000(k) {
       k.box(0.15, 0.014, 0.8, s.tub, 0.0015);
       for (let i = 0; i < 26; i++) k.at(0, 0.017, -0.37 + i * 0.0296, () => k.box(0.13, 0.022, 0.007, i % 13 === 6 ? copper : s.frame, 0.001));
     });
-    // a trough down the edge of the well with the arm's leads in it
+    // a trough down the edge of the well with the arm's leads in it, from the block they are joined in
+    k.at(e * 0.309, -0.314, -0.137, () => k.box(0.044, 0.024, 0.034, s.gun, 0.003));
     for (let i = 0; i < 3; i++) k.tube([[e * (0.3 + i * 0.011), -0.316, -0.13], [e * (0.29 + i * 0.012), -0.316, 0.05], [e * (0.29 + i * 0.012), -0.316, 0.42]], 0.0045, i === 1 ? copper : s.rubber, { straight: true });
   });
   quilt(k, s, [[0.66, -0.05, 0.482], [-0.66, -0.05, 0.482], [-0.58, 0.42, 0.482], [0.58, 0.42, 0.482]], 22, 1, { stud: null, out: 0.01, make: (q, w, h, i) => k.box(w * 0.45, h * (i % 5 === 2 ? 0.7 : 0.94), 0.028, i % 5 === 2 ? copper : s.frame, 0.001) });
