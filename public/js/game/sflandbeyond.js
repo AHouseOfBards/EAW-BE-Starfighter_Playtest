@@ -343,7 +343,9 @@ export function landBeyond(map, M, sample, salt) {
     const rag = 0.3 * noise(x / 85, y / 85 + 17);
     return (noise(x / 290 + 21, y / 290) + rag > 0 ? 1 : 0) + (noise(x / 330 - 40, y / 330 + 9) - rag > 0 ? 2 : 0);
   };
+  // (not a street or concrete: the marks on it would lie strewn in all directions)
   const vary = (c, x, y) => {
+    if (own[c]) return c;
     const k = turnAt(x, y);
     return (k && lie.get(t.layerIndex[c])?.[k]) || c;
   };
