@@ -1,6 +1,6 @@
 // The Empire's cabins (sfcockpitcabins.js has the table).
 
-import { board, breakers, cards, cheek, gauge, HALF, hoop, keys, lerp, lever, pane, pedals, screens, seat, slots, wall } from './sfcabinparts.js';
+import { board, breakers, cards, cheek, gauge, HALF, hoop, keys, KNOBS, lerp, lever, pane, pedals, pod, screens, seat, shelf, sight, slots, wall } from './sfcabinparts.js';
 import { bare, paint, plate, soft } from './sfcockpitkit.js';
 
 // ---------------------------------------------------------------- what every TIE has
@@ -428,6 +428,71 @@ export function tieFighter(k) {
         k.beam([a, b], 0.16, 0.1, T.hull, { to: [0, 0, 0] });
         k.beam([m, a], 0.14, 0.12, T.hull, { to: [0, 0.01, 0] });
       }
+    })
+  );
+}
+
+// ---------------------------------------------------------------- the TIE Interceptor
+
+// TIE/IN: the same ball, all of it given over to speed. A console cut like an arrowhead, a drive on each hand with its own
+// throttle, overload gauges up both sides of the window; and at the window's edges the tips of the wings, one to each side.
+// The parts these desks share: `tieDesk`.
+export function tieInterceptor(k) {
+  const T = works({ shell: paint(0x41464d, 0.46), frame: paint(0x5d646c, 0.44), red: paint(0x8c1c14, 0.42) });
+  tieBall(k, T);
+  tieWindow(k, T);
+  tieDesk(k, T, {
+    casting: [[-0.24, -0.31], [0.24, -0.31], [0.335, -0.09], [0.31, -0.072], [0.1, -0.0755], [-0.1, -0.0755], [-0.31, -0.072], [-0.335, -0.09]],
+    row: [[3, 'signs', [['OVERLOAD', 'bad', 'boost']], 1], [4, 'toggles', [['DRIVE L', 1], ['DRIVE R', 1], ['SOLAR', 1], ['TRACK', 1]]], [3, 'studs', [['UPPER', 'on', 'panel'], ['LOWER', 'on', 'panel']]], [2, 'guards', '', ['LINK']]],
+    // (blades of plate, each with one thing on it)
+    left: [[3, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['POWER', 'on', 'power']]]]], [5, [[2, 'bars', [['hullLeft', 'bad', 'HULL'], ['thrust', 'on', 'DRV'], ['speed', 'on', 'SPD']]], [2, 'dials', '', [['HEAT', 0.7]]]]]],
+    right: [[3, [[1, 'arms', 'MISSILES', { cols: 6, color: 'bad' }]]], [3, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [2.6, [[1, 'keys', '', ['w.wrw.w', 'ww.ww.r']]]]],
+    cheeks: { x: 0.35, y: -0.185, z: -0.462, w: 0.145, h: 0.155, turn: 0.72 }
+  });
+  sight(k, T, { x: 0.286, round: true, m: T.shell, trim: T.dark, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });
+  tiePipes(k, T);
+  tieRoots(k, T, { cells: false });
+  tieHatch(k, T);
+  tieFloor(k, T);
+  tieYoke(k, T);
+  // up both sides of the window, what the drives are asked for beyond what they were built for
+  k.both(e => {
+    k.at(e * 0.71, 0.3, -0.72, 0.2, -e * 0.95, -e * 0.32, () => {
+      k.box(0.07, 0.3, 0.05, T.shell, 0.01);
+      k.at(0, 0, 0.0255, () => board(k, T, 0.05, 0.27, [[7, [[1, 'bars', [['boost', 'bad', '']]]]], [2, [[1, 'signs', [[e < 0 ? 'L' : 'R', 'on', 'heat']], 1]]]], { dots: 20 }));
+    });
+    // capacitors where the common ball has its cells: fewer, larger, on springs
+    for (const z of [-0.27, 0.05]) {
+      k.at(e * 0.73, -0.33, z, () => {
+        k.cyl(0.088, 0.088, 0.17, T.gun, 26, 0.02);
+        for (let i = 0; i < 4; i++) k.at(0, -0.055 + i * 0.037, 0, () => k.torus(0.0885, 0.005, i % 2 ? T.red : T.frame, { seg: 26, tube: 6 }));
+        k.at(0, 0.1, 0, () => k.cyl(0.03, 0.036, 0.04, T.steel, 16));
+        k.at(-e * 0.088, 0.0, 0, 0, -e * HALF, 0, () => k.lamp(0.012, 0.09, 0.004, T.lamp, 'boost', { level: 1.4, body: T.dark }));
+      });
+      k.tube([[e * 0.73, -0.215, z], [e * 0.76, -0.13, z], [e * 0.88, -0.09, z * 0.6]], 0.012, T.rubber, { ribs: 90 });
+    }
+    k.at(e * 0.45, -0.44, -0.1, () => {
+      k.box(0.19, 0.05, 0.46, T.shell, 0.008);
+      k.at(0, -0.14, 0, () => k.box(0.15, 0.24, 0.4, T.tub, 0.006));
+    });
+  });
+  // a throttle to each hand's side: both go together
+  shelf(k, T, -0.45, 0.17, -0.415, [
+    [-0.2, 0.22, [[1, [[3, 'lever', 'DRIVES', 'throttle', ['FULL', 'IDLE'], KNOBS.twin(T), { long: 0.09, wide: 0.06 }], [2, 'dials', '', [['L', 0.6]]]]]]],
+    [0.03, 0.2, [[2, [[1, 'breakers', '', ['L1', 'L2', 'L3', 'L4', 'D1', 'D2', 'TRK', 'COM', 'LTS']]]], [2, [[1, 'vent', '']]]]]
+  ]);
+  shelf(k, T, 0.45, 0.17, -0.415, [
+    [-0.2, 0.22, [[2, [[1, 'speaker', 'COMMS'], [1, 'signs', [['SQUADRON', 'on', 'comms']], 1]]], [2, [[1, 'card', 'ORDERS', '#8c1a14']]]]],
+    [0.03, 0.2, [[3, [[1, 'dials', 'SUIT', [['AIR', 0.8], ['VOLTS', 0.7]]]]], [2, [[1, 'socket', '', 2]]]]]
+  ]);
+  tieAft(k, T, { ribs: 6, wide: 0.42 });
+
+  // ---- outside: four wings like daggers, their tips far ahead of the window
+  k.outer(() =>
+    k.both(e => {
+      tieBlade(k, T, [[e * 3.42, 1.1, -5.2], [e * 4.3, 1.15, 2.2], [e * 2.7, 3.7, 1.6], [e * 2.75, 3.5, -0.3]]);
+      tieBlade(k, T, [[e * 3.42, -1.1, -5.2], [e * 4.3, -1.15, 2.2], [e * 2.7, -3.7, 1.6], [e * 2.75, -3.5, -0.3]]);
+      for (const y of [1.1, -1.1]) pod(k, e * 3.42, y, -5.9, [[0, 0], [0.035, 0.01], [0.035, 0.5], [0.06, 0.54], [0.06, 1.1]], T.gun, 10);
     })
   );
 }
