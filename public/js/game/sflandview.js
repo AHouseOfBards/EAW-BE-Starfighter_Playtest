@@ -47,6 +47,8 @@ const MORE_SEEN = [
 const CLOUDS = 7;
 // How far off a city's towers are drawn whole.
 const PLAIN = 3400;
+// The near plane of a camera over the land (units), as in a craft's chase view.
+const CLOSE = 1.5;
 
 function groundMesh(land, material, slot, under) {
   const t = land.source.terrain,
@@ -336,7 +338,7 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
           name = inst.model.meshes.flatMap(m => m.subs).map(s => s.material?.params?.BaseTexture).find(Boolean),
           geo = picture && name && cardsOf(o.geometry);
         if (!tufts.has(o.geometry)) tufts.set(o.geometry, new Map());
-        tufts.get(o.geometry).set(picture, geo ? { geo, material: await grassOf(name, leaves.picture(picture, GRASS_CUT)) } : { geo: tuftsOf(o.geometry), material: leaves.of(o.material) });
+        tufts.get(o.geometry).set(picture, geo ? { geo, material: await grassOf(name, leaves.picture(picture, GRASS_CUT, true)) } : { geo: tuftsOf(o.geometry), material: leaves.of(o.material) });
       }
       const kind = kinds.get(file);
       if (!inst || !kind.plant || meshes.some(o => tuftOf(o)?.geo?.attributes.leaf)) continue;
@@ -398,6 +400,7 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
       g.boundingBox = from.boundingBox;
       g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(t.at.length * 4), 4));
       if (tuft?.attributes.leaf) g.setAttribute('seen', seen);
+      if (tuft?.attributes.leaf) g.setAttribute('slope', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => slopeUnder(land, w.elements, from.boundingBox))), 2));
       if (tuft?.attributes.leaf) g.setAttribute('ground', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => under(w.elements[12], w.elements[13]))), 4));
       const own = t.plant ? leaves.of(o.material) : o.material,
         im = new THREE.InstancedMesh(g, tuft ? tuftOf(o).material : own, t.at.length);
@@ -424,6 +427,16 @@ async function propsOf(land, leaves, under, things = land.things.list, TILE = 16
   group.userData.tiles = list;
   group.userData.counts = { draws: count, tris: Math.round(tris) };
   return group;
+}
+
+// How much steeper the ground under a clump of size `box` at the matrix `m` is than it stands itself: along x and y.
+function slopeUnder(land, m, box) {
+  const r = Math.max(15, 0.35 * Math.min(box.max.x - box.min.x, box.max.y - box.min.y) * Math.hypot(m[0], m[1], m[2])),
+    [x, y] = [m[12], m[13]],
+    up = Math.max(0.2, m[10]),
+    // (no steeper than a hill is: a wall beside it is none of its own ground)
+    held = v => Math.max(-1.2, Math.min(1.2, v));
+  return [held((land.heightAt(x + r, y) - land.heightAt(x - r, y)) / (2 * r)) + m[8] / up, held((land.heightAt(x, y + r) - land.heightAt(x, y - r)) / (2 * r)) + m[9] / up];
 }
 
 // What sets one plant at (x, y) apart from the next: [0 to 1, its colour (r, g, b, a share of its picture's)]. `mean`: a low
@@ -625,7 +638,14 @@ export async function layLandView(renderer, world) {
       fight?.frame(dt);
       lighting.fogRange.value.set(HAZE[0] * (1 - dress.weather.fog), HAZE[1]);
       if (renderer.chase) renderer.chase.overLand = true;
-      const eye = renderer.camera.position;
+      const { camera } = renderer,
+        eye = camera.position;
+      // (a camera that is no craft's has its near plane 20 off, and what is right under it was cut away: one saw the sky)
+      if (camera.near > CLOSE) {
+        camera.near = CLOSE;
+        camera.updateProjectionMatrix();
+        if (renderer.chase) renderer.chase.baseNear = CLOSE;
+      }
       let sorts = 2;
       for (const t of [...props.userData.tiles, ...small.userData.tiles, ...(plain?.userData.tiles || []), ...(skyline?.userData.tiles || [])]) {
         const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7,

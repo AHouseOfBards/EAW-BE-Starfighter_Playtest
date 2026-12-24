@@ -370,7 +370,8 @@ fn sunlit(wp: vec3f) -> f32 {
 @fragment fn fs(i: VOut) -> @location(0) vec4f {
   let t = textureSample(mapT, mapS, i.vUv);
   let far = distance(P.cameraPosition, i.vWorld);
-  let board = i.vLeaf.w * (1.0 - smoothstep(0.07, 0.3, abs(dot(normalize(cross(dpdx(i.vWorld), dpdy(i.vWorld))), (i.vWorld - P.cameraPosition) / far)))) * (1.0 - smoothstep(350.0, 800.0, far));
+  let turned = abs(dot(normalize(cross(dpdx(i.vWorld), dpdy(i.vWorld))), (i.vWorld - P.cameraPosition) / far)); let off = smoothstep(350.0, 800.0, far);
+  let board = i.vLeaf.w * (1.0 - smoothstep(mix(0.09, 0.02, off), mix(0.2, 0.06, off), turned));
   if (t.a <= mix(D.look.x * (1.0 - 0.3 * smoothstep(1500.0, 3000.0, far)), 1.01, max(i.vLeaf.z, board))) { discard; }
   var n = normalize(i.vNormal); let v = (i.vWorld - P.cameraPosition) / far;
   if (i.vLeaf.w < 0.5 && dot(n, v) > 0.0) { n = -n; }
@@ -403,22 +404,23 @@ const sfTuft = swaying({
   perInstance: [
     ['instanceMatrix', 16, 8],
     ['ground', 4, 3],
-    ['seen', 1, 4]
+    ['seen', 1, 4],
+    ['slope', 2, 5]
   ],
   params: [['bright', 'f']],
   code: () => `
-struct VIn { @location(0) position: vec3f, @location(1) leaf: vec3f, @location(2) uv: vec2f, @location(3) ground: vec4f, @location(4) seen: f32, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
+struct VIn { @location(0) position: vec3f, @location(1) leaf: vec3f, @location(2) uv: vec2f, @location(3) ground: vec4f, @location(4) seen: f32, @location(5) slope: vec2f, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
 struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vWorld: vec3f, @location(2) vUp: f32, @location(3) vGround: vec4f }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
-  let at = (mat4x4f(i.im0, i.im1, i.im2, i.im3) * vec4f(i.position, 1.0)).xyz; let to = P.cameraPosition - at;
+  var at = (mat4x4f(i.im0, i.im1, i.im2, i.im3) * vec4f(i.position, 1.0)).xyz; at.z += dot(i.slope, at.xy - i.im3.xy); let to = P.cameraPosition - at;
   let k = select(1.0, 1.0 - smoothstep(0.82 * i.seen, i.seen, distance(P.cameraPosition.xy, at.xy)), i.seen > 0.0);
   let size = length(i.im0.xyz) * k; let steep = clamp(to.z / max(length(to), 0.01), 0.0, 1.0);
   var d = to.xy / max(length(to.xy), 0.01);
   let c = cos(i.leaf.z); let s = sin(i.leaf.z);
   d = vec2f(d.x * c - d.y * s, d.x * s + d.y * c);
   let up = normalize(vec3f(-d * steep * 1.2, 1.0 - 0.4 * steep));
-  o.vWorld = at + (vec3f(-d.y, d.x, 0.0) * i.leaf.x + up * i.leaf.y) * size;
+  o.vWorld = at + (vec3f(-d.y, d.x, 0.0) * i.leaf.x + up * (i.leaf.y - 0.9)) * size;
   o.vWorld += swayed(at.xy, i.leaf.y * size, i.leaf.z * 0.7 + at.x * 0.37, 4.0, 1.0);
   o.vUp = clamp(i.leaf.y / 10.0, 0.0, 1.0); o.vUv = i.uv; o.vGround = vec4f(i.ground.rgb * (0.8 + 0.34 * fract(i.leaf.z * 43.7 + at.x * 0.31)), i.ground.a);
   o.pos = glDepth(P.proj * P.view * vec4f(o.vWorld, 1.0));
@@ -433,12 +435,12 @@ fn sunlit(wp: vec3f) -> f32 {
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let t = textureSample(mapT, mapS, v.vUv);
-  let a = t.a;
+  let a = t.a + select(0.0, 0.15 * (1.0 - smoothstep(0.0, 0.3, v.vUp)), t.a > 0.2);
   let far = distance(P.cameraPosition, v.vWorld); let close = 1.0 - smoothstep(60.0, 260.0, far);
   let q = v.vUv.x * 210.0 + sin(v.vUv.y * 17.0) * 2.0;
   let petal = max(smoothstep(0.95, 1.1, t.b / max(t.g, 0.01)), smoothstep(1.02, 1.15, t.r / max(t.g, 0.01)) * (1.0 - smoothstep(0.3, 0.5, t.b / max(t.r, 0.01))));
   let line = mix(mix(fract(sin(floor(q) * 12.9898) * 43758.5453), fract(sin((floor(q) + 1.0) * 12.9898) * 43758.5453), smoothstep(0.0, 1.0, fract(q))), 0.6, petal);
-  if (a + (line - 0.55) * 0.42 * close * (1.0 - smoothstep(0.7, 1.0, a)) < 0.35 || v.vUp < 0.16 * line) { discard; }
+  if (a < 0.35) { discard; }
   var own = t.rgb * D.bright * min(dot(v.vGround.rgb, vec3f(0.299, 0.587, 0.114)), 0.4);
   own /= max(1.0, max(own.r, max(own.g, own.b)) / 0.62);
   var c = mix(v.vGround.rgb, own, (0.3 + 0.55 * v.vUp) * (1.0 - 0.7 * smoothstep(400.0, 2400.0, far))) * mix(0.92 - 0.34 * smoothstep(0.0, 0.22, v.vUp) + 0.54 * v.vUp, 0.76 + 0.2 * v.vUp, smoothstep(300.0, 2000.0, far)) * (1.0 + close * (line * 0.5 - 0.32 + 0.25 * smoothstep(0.55, 1.0, a)));

@@ -154,11 +154,14 @@ export function cardsOf(geo) {
 
 // (gpu/programs-sf.js has its twin for WebGPU: change both together)
 const VERT = `
-  attribute vec3 leaf; attribute vec4 ground; attribute float seen;
+  attribute vec3 leaf; attribute vec4 ground; attribute float seen; attribute vec2 slope;
   ${SWAY_GLSL}
   varying vec2 vUv; varying vec3 vWorld; varying float vUp; varying vec4 vGround;
   void main() {
-    vec3 at = (instanceMatrix * vec4(position, 1.0)).xyz, to = cameraPosition - at;
+    // (each card on the ground where it stands: on a slope one side of a clump hung in the air, the other was buried)
+    vec3 at = (instanceMatrix * vec4(position, 1.0)).xyz;
+    at.z += dot(slope, at.xy - instanceMatrix[3].xy);
+    vec3 to = cameraPosition - at;
     // (far off it is let down into the ground, and gone before its tile is)
     float k = seen > 0.0 ? 1.0 - smoothstep(0.82 * seen, seen, distance(cameraPosition.xy, at.xy)) : 1.0;
     float size = length(instanceMatrix[0].xyz) * k, steep = clamp(to.z / max(length(to), 0.01), 0.0, 1.0);
@@ -167,7 +170,7 @@ const VERT = `
     d = vec2(d.x * c - d.y * s, d.x * s + d.y * c);
     // (seen from above it leans away, so there is still a tuft to see)
     vec3 up = normalize(vec3(-d * steep * 1.2, 1.0 - 0.4 * steep));
-    vWorld = at + (vec3(-d.y, d.x, 0.0) * leaf.x + up * leaf.y) * size;
+    vWorld = at + (vec3(-d.y, d.x, 0.0) * leaf.x + up * (leaf.y - 0.9)) * size;
     vWorld += swayed(at.xy, leaf.y * size, leaf.z * 0.7 + at.x * 0.37, 4.0, 1.0);
     vUp = clamp(leaf.y / 10.0, 0.0, 1.0); vUv = uv;
     // (no two cards of one light)
@@ -189,12 +192,14 @@ const FRAG = `
   void main() {
     vec4 t = texture2D(map, vUv);
     float a = t.a;
-    // (close by, where one dot of these small pictures is many of the screen: split into blades, with fibres along them)
+    // (every blade whole down to the ground: it fades to nothing at the foot of many a picture)
+    if (a > 0.2) a += 0.15 * (1.0 - smoothstep(0.0, 0.3, vUp));
+    // (close by, where one dot of these small pictures is many of the screen: fibres along the blades)
     float far = distance(cameraPosition, vWorld), close = 1.0 - smoothstep(60.0, 260.0, far);
     // (but no petal has any)
     float petal = max(smoothstep(0.95, 1.1, t.b / max(t.g, 0.01)), smoothstep(1.02, 1.15, t.r / max(t.g, 0.01)) * (1.0 - smoothstep(0.3, 0.5, t.b / max(t.r, 0.01))));
     float q = vUv.x * 210.0 + sin(vUv.y * 17.0) * 2.0, line = mix(mix(fract(sin(floor(q) * 12.9898) * 43758.5453), fract(sin((floor(q) + 1.0) * 12.9898) * 43758.5453), smoothstep(0.0, 1.0, fract(q))), 0.6, petal);
-    if (a + (line - 0.55) * 0.42 * close * (1.0 - smoothstep(0.7, 1.0, a)) < 0.35 || vUp < 0.16 * line) discard;
+    if (a < 0.35) discard;
     // (no brighter on snow, 0.9 and up: flowers there glowed)
     vec3 own = t.rgb * bright * min(dot(vGround.rgb, vec3(0.299, 0.587, 0.114)), 0.4);
     // (white petals no brighter than the rest of the day)

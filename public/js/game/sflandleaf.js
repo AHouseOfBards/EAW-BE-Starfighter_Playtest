@@ -21,18 +21,18 @@ export class Leaves {
   }
 
   // A picture for `map` (a loaded texture), as a material's uniform: `map` itself until the new one is there. `cut`: the
-  // alpha it is cut out at, 0 for one that is not.
-  picture(map, cut) {
-    const key = map.uuid + '|' + cut;
+  // alpha it is cut out at, 0 for one that is not. `grass`: it is of grass, whose blades stand on the ground.
+  picture(map, cut, grass = false) {
+    const key = map.uuid + '|' + cut + (grass ? '|' : '');
     let u = this.pictures.get(key);
     if (!u) {
       this.pictures.set(key, (u = { value: map }));
-      if (!(gfx.texMip | 0)) this.jobs.push(this.make(u, map, cut).catch(e => console.warn('plant picture:', e.message)));
+      if (!(gfx.texMip | 0)) this.jobs.push(this.make(u, map, cut, grass).catch(e => console.warn('plant picture:', e.message)));
     }
     return u;
   }
 
-  async make(u, map, cut) {
+  async make(u, map, cut, grass) {
     await map.userData?.ready;
     if (!map.name || map.userData?.missing) return;
     const job = forWork(await loadDDS(map.name)),
@@ -40,7 +40,7 @@ export class Leaves {
     if (!top || top.width % 4 || top.height % 4 || Math.max(top.width, top.height) > LEAF.widest) return;
     // (a large one that is not cut out is well as it is)
     if (!cut && Math.max(top.width, top.height) >= LEAF.most) return;
-    const made = await work('leaf', { kind: job.kind, mips: [top], cut, most: LEAF.most });
+    const made = await work('leaf', { kind: job.kind, mips: [top], cut, grass, most: LEAF.most });
     if (!made) return;
     const [{ width, height }] = made.mips,
       tex = new THREE.CompressedTexture(made.mips, width, height, THREE.RGBA_S3TC_DXT5_Format);

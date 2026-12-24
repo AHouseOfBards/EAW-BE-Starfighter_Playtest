@@ -864,10 +864,146 @@ function passing(alphas, k, cut) {
   return n / all;
 }
 
+// Every piece of grass in picture `px` that hangs in the air gets a stem down to what is under it, or to the foot of the
+// picture: thin blades are painted hardly clear of the background and were crumbs once cut out at `cut`, and so were the
+// heads of flowers. A stem goes on the way its piece leans, along what is still faintly there. Specks are left out.
+export function rooted(px, w, h, cut) {
+  const need = cut * 255,
+    own = new Int32Array(w * h),
+    list = [],
+    at = [];
+  for (let i = 0; i < w * h; i++) {
+    if (own[i] || px[i * 4 + 3] < need) continue;
+    const id = list.length + 1,
+      c = { id, n: 0, low: i, x: 0, y: 0, xy: 0, yy: 0 };
+    own[i] = id;
+    at.push(i);
+    while (at.length) {
+      const p = at.pop(),
+        x = p % w,
+        y = (p - x) / w;
+      c.n++;
+      c.x += x;
+      c.y += y;
+      c.xy += x * y;
+      c.yy += y * y;
+      if (p > c.low) c.low = p;
+      for (let dy = -1; dy < 2; dy++)
+        for (let dx = -1; dx < 2; dx++) {
+          const q = p + dy * w + dx;
+          if (x + dx < 0 || x + dx >= w || q < 0 || q >= w * h || own[q] || px[q * 4 + 3] < need) continue;
+          own[q] = id;
+          at.push(q);
+        }
+    }
+    list.push(c);
+  }
+  // how far down each part of the picture goes
+  const wide = Math.max(4, w >> 3),
+    foot = new Int32Array(w);
+  for (const c of list) if (c.n > 5) for (let x = Math.max(0, (c.low % w) - wide); x <= Math.min(w - 1, (c.low % w) + wide); x++) foot[x] = Math.max(foot[x], Math.floor(c.low / w));
+  const lowest = foot.reduce((a, b) => Math.max(a, b), 0);
+  // (from the lowest up, so each finds what stands already)
+  list.sort((a, b) => b.low - a.low);
+  const thick = Math.max(1, Math.round(w / 256));
+  for (const c of list) {
+    let x = c.low % w,
+      y = Math.floor(c.low / w);
+    const crumb = c.n < 60 * (h / 256) ** 2,
+      out = () => {
+        for (let i = 0; i < w * h; i++) if (own[i] === c.id) px[i * 4 + 3] = 0;
+      };
+    // (nor is one that stands beside all the rest, in the air)
+    if (c.n <= 5 || (crumb && y >= foot[x] - 1 && y < lowest - h * 0.05)) {
+      out();
+      continue;
+    }
+    if (y >= foot[x] - 1) continue;
+    const across = c.yy - (c.y * c.y) / c.n;
+    let lean = across > 1 ? Math.max(-0.5, Math.min(0.5, (c.xy - (c.x * c.y) / c.n) / across)) : 0,
+      go = x;
+    const from = c.low * 4,
+      tone = [px[from], px[from + 1], px[from + 2]],
+      down = foot[x],
+      way = [];
+    let met = false,
+      bare = 0;
+    // (none that would go far through nothing: some pictures have one plant over another)
+    for (y++; !met && way.length < h * 0.3 && bare < h * (crumb ? 0.1 : 0.2); y++) {
+      if (y > down) {
+        met = true;
+        break;
+      }
+      // (what is still faintly there, to either side)
+      let most = 24,
+        to = 0;
+      for (let d = -1; d < 2; d++) {
+        const X = Math.round(go) + d;
+        if (X < 0 || X >= w) continue;
+        const a = px[(y * w + X) * 4 + 3];
+        if (a > most) (most = a), (to = d);
+      }
+      bare = most > 24 ? 0 : bare + 1;
+      lean = lean * 0.985 + to * 0.05;
+      go = Math.max(0, Math.min(w - 1, go + lean));
+      x = Math.round(go);
+      const o = own[y * w + x];
+      if (o && o !== c.id) met = true;
+      else way.push(y * w + x);
+    }
+    // (a crumb that nothing holds up is none)
+    if (!met && crumb) out();
+    for (const p of met ? way : [])
+      for (let d = 0; d < thick; d++) {
+        const i = Math.min(p + d, p - (p % w) + w - 1),
+          q = i * 4;
+        own[i] = c.id;
+        for (let k = 0; k < 3; k++) px[q + k] = (px[q + k] + tone[k]) / 2;
+        px[q + 3] = Math.max(px[q + 3], 235);
+      }
+  }
+}
+
+// The outline of thin blades, evened out along the way each runs: one a dot wide that is painted on a slant is a row of
+// beads once it is enlarged. Each dot has the mean of the line through it that has the most on it.
+function drawn(px, w, h, cut, reach = 5) {
+  const ways = [],
+    was = new Uint8Array(w * h),
+    near = new Uint8Array(w * h);
+  for (let k = 0; k < 14; k++) {
+    const line = [];
+    for (let d = -reach; d <= reach; d++) line.push([Math.round(Math.cos((k * Math.PI) / 14) * d), Math.round(Math.sin((k * Math.PI) / 14) * d)]);
+    ways.push(line);
+  }
+  for (let i = 0; i < w * h; i++) was[i] = clamp((px[i * 4 + 3] / 255 - cut) * 4 + 0.5, 0, 1) * 255;
+  // (only by what is there: most of such a picture is empty)
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      if (was[y * w + x] < 40) continue;
+      for (let q = Math.max(0, y - 2); q <= Math.min(h - 1, y + 2); q += 2) for (let p = Math.max(0, x - 2); p <= Math.min(w - 1, x + 2); p++) near[q * w + p] = near[Math.min(h - 1, q + 1) * w + p] = 1;
+    }
+  const n = reach * 2 + 1;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      if (!near[y * w + x]) continue;
+      let most = 0;
+      for (const line of ways) {
+        let sum = 0;
+        for (let d = 0; d < n; d++) {
+          const X = x + line[d][0],
+            Y = y + line[d][1];
+          if (X >= 0 && X < w) sum += was[Math.min(h - 1, Math.max(0, Y)) * w + X];
+        }
+        if (sum > most) most = sum;
+      }
+      px[(y * w + x) * 4 + 3] = clamp((most / n / 255 - 0.7) * 2 + cut, 0, 1) * 255;
+    }
+}
+
 // A plant's cut-out picture, enlarged where it is small, its colour carried past its edges, and with smaller copies that
 // each keep as much of the plant as it has (or it thins out and flickers from a way off). `cut`: the alpha it is cut at, 0
 // for a picture that is not cut out (bark), which is only enlarged.
-export function leafOf({ mips, kind, cut, most }) {
+export function leafOf({ mips, kind, cut, most, grass }) {
   let { width: w, height: h } = mips[0],
     px = rgbaOf(mips[0], kind).slice();
   // (some are painted half clear all over, as thin dry grass is: those stay so, or fields of it turn solid)
@@ -880,6 +1016,7 @@ export function leafOf({ mips, kind, cut, most }) {
     const alphas = alphasOf(px);
     firm = 1 + 0.9 * ss(0.2, 0.5, passing(alphas, 1, 0.8) / (passing(alphas, 1, 0.3) || 1));
     if (firm > 1) twigs(px, w, h, keep);
+    if (grass) rooted(px, w, h, cut);
     // (a large picture has leaves of many dots each)
     if (Math.max(w, h) <= 256) calm(px, w, h, boxes, clamp(128 / Math.max(w, h), 0, 1));
   }
@@ -888,6 +1025,7 @@ export function leafOf({ mips, kind, cut, most }) {
     px = doubled(px, w, h, false, cut ? 0 : 1);
     w *= 2;
     h *= 2;
+    if (grass && !k && small <= 256) drawn(px, w, h, cut);
     // (its outline drawn finer, not just wider: half clear dots go one way or the other)
     if (firm > 1) for (let i = 3; i < px.length; i += 4) px[i] = clamp((px[i] / 255 - cut) * firm + cut, 0, 1) * 255;
   }
