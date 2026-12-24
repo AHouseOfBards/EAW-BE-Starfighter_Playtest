@@ -718,3 +718,80 @@ export function tieAdvanced(k) {
   // ---- outside: the wings stand up from wide shoulders and bend in over the ball
   k.outer(() => k.both(e => tieBlade(k, T, [[e * 3.45, 0.95, -2.9], [e * 3.45, 0.95, 4.4], [e * 2.0, 2.45, 3.4], [e * 2.0, 2.45, -1.9]])));
 }
+
+// ---------------------------------------------------------------- the TIE Phantom
+
+// V38: not a ball but a cone, and most of what is in it hides it. The cloak's coils go right round the cabin, fed from a case
+// of crystal at the pilot's right; every other thing is as small as it can be, and nothing shines that need not.
+const CONE = [[-0.93, 0.725, 0.04], [-0.6, 0.79, 0.03], [-0.24, 0.86, 0.02], [0.2, 0.93, 0], [0.52, 0.82, 0], [0.7, 0.56, 0]];
+export function tiePhantom(k) {
+  const violet = 0x9a7cff,
+    T = works({ shell: paint(0x2b2d3c, 0.4), frame: paint(0x44475a, 0.38), tub: paint(0x20222d, 0.5), dark: paint(0x121319, 0.4), red: paint(0x4a3a86, 0.36), steel: bare(0x9a9cab, 0.28), lamp: violet, slot: '#a68cff', ink: '#c6c6dc', face: '#171822', card: '#4a3a86', keys: { r: '#ff4a5a', w: '#d8d6f0', g: '#8f7cff', b: '#6aa4ff', a: '#c48cff' }, hull: paint(0x2a2748, 0.5), cell: paint(0x191538, 0.32) });
+  const copper = bare(0xa8683a, 0.3);
+  tieBall(k, T, [], CONE);
+  tieWindow(k, T);
+  tieDesk(k, T, {
+    casting: [[-0.17, -0.33], [0.17, -0.33], [0.32, -0.245], [0.345, -0.16], [0.262, -0.0755], [-0.262, -0.0755], [-0.345, -0.16], [-0.32, -0.245]],
+    row: [[3, 'signs', [['SHIELD LOW', 'bad', 'shieldLow'], ['OVERDRIVE', 'on', 'boost']]], [2, 'studs', [['HUSH', 'on', 'panel'], ['COLD', 'on', 'panel']]], [2, 'toggles', [['TRACK', 1], ['LAMPS', 0]]]],
+    left: [[4, [[3, 'bars', [['shield', 'cool', 'SHLD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'on', 'DRV'], ['speed', 'on', 'SPD']]]]], [2.6, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['POWER', 'on', 'power']]]]]],
+    right: [[3, [[1, 'arms', '', { cols: 6 }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'bad', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [2, [[1, 'keys', '', ['wggwwr']]]]],
+    cheeks: { x: 0.378, y: -0.19, z: -0.462, w: 0.155, h: 0.15, turn: 0.72 }
+  });
+  sight(k, T, { x: 0.286, round: true, m: T.shell, trim: T.frame, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });
+  tieFloor(k, T);
+  tieYoke(k, T);
+  // ---- the coils: four, each a ring of windings held off the hull by clamps, open where the console and the floor are
+  const COILS = [[-0.7, 0.718, 0.031], [-0.41, 0.776, 0.024], [-0.06, 0.832, 0.014], [0.3, 0.84, 0]];
+  COILS.forEach(([z, r, y], n) => {
+    const ring = q => Array.from({ length: 25 }, (_, i) => {
+      const a = -0.42 + (i / 24) * (Math.PI + 0.84);
+      return [Math.cos(a) * (r + q), y + Math.sin(a) * (r + q), z];
+    });
+    k.tube(ring(0), 0.021, copper, { ribs: 150, steps: 72, seg: 9 });
+    k.tube(ring(0.004).map(p => [p[0], p[1], p[2] + 0.04]), 0.007, T.rubber, { steps: 48 });
+    for (let i = 0; i < 7; i++) {
+      const a = -0.42 + (i / 6) * (Math.PI + 0.84);
+      k.at(Math.cos(a) * (r + 0.004), y + Math.sin(a) * (r + 0.004), z + 0.004, 0, 0, a + HALF, () => {
+        k.box(0.05, 0.075, 0.074, T.frame, 0.007);
+        // (its lamp towards the pilot: which coil is charged)
+        k.at(0, 0.0385, 0, -HALF, 0, 0, () => k.lamp(0.026, 0.006, 0.003, violet, n === 1 ? 'boost' : 'power', { level: 1.3, body: T.dark }));
+        for (const q of [-1, 1]) k.at(q * 0.016, 0.038, 0.025, -HALF, 0, 0, () => k.bolt(0.005, T.steel));
+      });
+    }
+  });
+  // bus bars from coil to coil, along both sides
+  k.both(e => {
+    for (const [a, m] of [[0.02, T.gun], [0.1, copper]]) k.beam(COILS.map(([z, r, y]) => [e * Math.cos(a) * (r - 0.012), y + Math.sin(a) * (r - 0.012), z]), 0.03, 0.01, m, { to: [0, 0, 0], r: 0.003 });
+    k.at(e * 0.45, -0.44, -0.1, () => {
+      k.box(0.19, 0.05, 0.52, T.shell, 0.01);
+      k.at(0, -0.14, 0, () => k.box(0.15, 0.24, 0.46, T.tub, 0.006));
+    });
+  });
+  shelf(k, T, -0.45, 0.17, -0.415, [
+    [-0.24, 0.22, [[1, [[3, 'lever', 'DRIVE', 'throttle', ['FULL', 'IDLE'], KNOBS.ball(T), { long: 0.085, wide: 0.05 }], [2, 'dials', '', [['HEAT', 0.35]]]]]]],
+    [0.0, 0.24, [[1, [[1, 'text', 'CLOAK', 0.9]]], [3, [[1, 'dials', '', [['COIL', 0.8], ['PHASE', 0.55]]]]], [3, [[1, 'guards', '', ['FIELD']], [1, 'knob', 'TUNE']]]]]
+  ]);
+  shelf(k, T, 0.45, 0.17, -0.415, [[-0.24, 0.22, [[2, [[1, 'speaker', 'COMMS'], [1, 'signs', [['LISTEN', 'on', 'comms']], 1]]], [2, [[1, 'readout', '', 'on', 8]]], [1.6, [[1, 'card', 'ORDERS', '#4a3a86']]]]]]);
+  // the crystal: a rough violet spar in a cage of glass and rods, lit from its foot
+  k.at(0.45, -0.413, 0.0, () => {
+    k.cyl(0.062, 0.056, 0.03, T.gun, 26);
+    k.at(0, 0.016, 0, -HALF, 0, 0, () => k.lamp(0.07, 0.07, 0.004, violet, 'power', { round: true, level: 0.7, body: T.dark }));
+    for (let i = 0; i < 5; i++) k.at(Math.cos((i / 5) * Math.PI * 2) * 0.05, 0.085, Math.sin((i / 5) * Math.PI * 2) * 0.05, () => k.cyl(0.0045, 0.0045, 0.15, T.steel, 8));
+    k.at(0, 0.165, 0, () => k.cyl(0.056, 0.062, 0.02, T.gun, 26));
+    const spar = paint(0x7a5cff, 0.12);
+    for (const [x, z, l, r, t] of [[0, 0, 0.12, 0.016, 0.08], [0.014, 0.01, 0.085, 0.011, -0.25], [-0.015, 0.008, 0.07, 0.01, 0.3], [0.004, -0.016, 0.06, 0.009, 0.1]])
+      k.at(x, 0.02, z, t * 0.6, 0.5, -t, () => k.lathe([[r * 0.8, 0], [r, l * 0.2], [r * 0.85, l * 0.75], [0.0005, l]], spar, { seg: 6, sharp: 0.1 }));
+    k.tube([[0.0, 0.175, 0], [0.02, 0.23, 0.02], [0.16, 0.27, 0.04], [0.33, 0.3, 0.02], [0.4, 0.38, -0.02]], 0.012, T.rubber, { ribs: 90 });
+  });
+  // overhead: what the pilot switches when it is time not to be seen
+  k.at(0, 0.62, -0.62, 1.0, 0, 0, () => board(k, T, 0.3, 0.09, [[1, [[2, 'toggles', [['COIL 1', 1], ['COIL 2', 1], ['COIL 3', 1], ['COIL 4', 1]]], [1, 'studs', [['CHARGE', 'on', 'power']]]]]], { body: 0.04, dots: 22 }));
+  k.both(e => k.tube([[e * 0.12, 0.655, -0.61], [e * 0.13, 0.71, -0.64], [e * 0.13, 0.74, -0.69]], 0.008, T.rubber));
+  tieAft(k, T, { ribs: 5, wide: 0.42 });
+  // ---- outside: three long blades. One over the window, its tip dead ahead of the pilot and high; two low at the sides
+  k.outer(() => {
+    tieBlade(k, T, [[0, 2.4, -5.5], [0, 1.9, 1.5], [0, 4.6, 2.5], [0, 4.2, 1]]);
+    k.both(e => tieBlade(k, T, [[e * 2.0, -1.2, -5.4], [e * 1.9, -1.1, 1.5], [e * 4, -2.4, 2.5], [e * 3.8, -2.3, 1]]));
+    pod(k, 0, 2.4, -6.1, [[0, 0], [0.035, 0.01], [0.035, 0.4], [0.06, 0.44], [0.06, 1.1]], T.gun, 10);
+    k.both(e => pod(k, e * 2, -1.2, -6.0, [[0, 0], [0.035, 0.01], [0.035, 0.4], [0.06, 0.44], [0.06, 1.1]], T.gun, 10));
+  });
+}

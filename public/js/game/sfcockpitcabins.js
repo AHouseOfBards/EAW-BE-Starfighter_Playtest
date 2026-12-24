@@ -5,7 +5,7 @@
 // To make one: starfighter-mods.md, section 12.
 
 import { broadsword } from './sfcabinshalo.js';
-import { tieAdvanced, tieBomber, tieDefender, tieFighter, tieInterceptor } from './sfcabinsimperial.js';
+import { tieAdvanced, tieBomber, tieDefender, tieFighter, tieInterceptor, tiePhantom } from './sfcabinsimperial.js';
 import { awing, bwing, falcon, vwing, xwing, ywing, z95 } from './sfcabinsrebel.js';
 
 // `bare`: the metal its paint wears down to, `worn`: how far it has (0: in service, 0.05: old, below 0: well kept). `glow`: the light its screens cast (where from, how fast it fades, its color),
@@ -178,6 +178,19 @@ export const CABINS = {
     ],
     mfd: { frame: '#3a3c42', bright: '#d6d8dc', head: ['rgba(124, 14, 10, 0.92)', 'rgba(42, 6, 5, 0.95)'], line: 'rgba(190, 150, 150, 0.42)', grid: 'rgba(190, 150, 150, 0.28)', scan: 'rgba(190, 150, 150, 0.03)', well: 'rgba(6, 7, 9, 0.97)' },
     build: tieAdvanced
+  },
+  tie_phantom: {
+    seed: 82,
+    mid: [0, 0, -0.05],
+    far: 0.75,
+    bare: [0.4, 0.4, 0.46],
+    worn: -0.1,
+    glow: [
+      [[0, -0.16, -0.46, 60], [0.08, 0.075, 0.105]],
+      [[0, 0.3, -0.3, 5], [0.05, 0.03, 0.1]]
+    ],
+    mfd: { frame: '#5a5878', bright: '#dcd8f4', head: ['rgba(62, 44, 128, 0.92)', 'rgba(22, 16, 48, 0.95)'], line: 'rgba(164, 146, 240, 0.42)', grid: 'rgba(164, 146, 240, 0.28)', scan: 'rgba(164, 146, 240, 0.03)', well: 'rgba(6, 7, 9, 0.97)' },
+    build: tiePhantom
   }
 };
 
