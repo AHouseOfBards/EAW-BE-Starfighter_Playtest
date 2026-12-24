@@ -14,6 +14,7 @@ import { LandDress } from './sflanddress.js';
 import { isTower } from './sflandcity.js';
 import { LandFight } from './sflandfight.js';
 import { landWater } from './sflandwater.js';
+import { landGlow, lightOf } from './sflandglow.js';
 import { bloomsOf, cardsOf, grassOf, groundUnder, snowOf, tuftsOf } from './sflandtufts.js';
 import { fillGround } from './sflandtex.js';
 
@@ -339,7 +340,10 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
       if (!g.index?.count && plain) return;
       if (!plain && !tuft) for (const p of o.geometry.groups) g.addGroup(p.start, p.count, p.materialIndex);
       g.boundingBox = from.boundingBox;
-      g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(t.at.length * 4), 4));
+      const tint = new Float32Array(t.at.length * 4);
+      // (a glowing plant's lights are not all as bright as the next one's)
+      if (land.opts.glow && o.material.userData.additive) t.at.forEach((w, i) => tint.set([...Array(3).fill(0.3 + 0.55 * (0.5 + 0.5 * noise(w.elements[12] / 37, w.elements[13] / 37))), -1], i * 4));
+      g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(tint, 4));
       if (tuft?.attributes.leaf) g.setAttribute('ground', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => under(w.elements[12], w.elements[13]))), 4));
       const im = new THREE.InstancedMesh(g, tuft ? tufts.get(o.geometry).material : o.material, t.at.length);
       t.tall = Math.max(t.tall, (o.geometry.boundingBox.max.z - o.geometry.boundingBox.min.z) * t.scale);
@@ -359,6 +363,11 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
     list.push(t);
   }
   group.userData.tiles = list;
+  if (land.opts.glow)
+    group.userData.lights = list.flatMap(t => {
+      const color = lightOf(t.inst.model);
+      return color ? t.at.map(w => ({ x: w.elements[12], y: w.elements[13], color, strength: 1 })) : [];
+    });
   group.userData.counts = { draws: count, tris: Math.round(tris) };
   return group;
 }
@@ -410,6 +419,8 @@ export async function layLandView(renderer, world) {
   await dress.ready();
   const props = await propsOf(land);
   root.add(props);
+  const glow = props.userData.lights?.length ? landGlow(land, props.userData.lights, land.opts.glow) : null;
+  if (glow) root.add(glow);
   // (a city's towers, thousands of them, are plainer from a way off)
   const plain = land.city ? await propsOf(land, land.things.list.filter(o => isTower(o.type)), 1600, 12000) : null;
   if (plain) {
@@ -476,6 +487,7 @@ export async function layLandView(renderer, world) {
     black.remove();
     sunlight.dispose();
     water?.userData.dispose?.();
+    glow?.userData.dispose();
     return dispose.apply(this, a);
   };
   const view = (renderer.sfLandView = {
@@ -493,6 +505,7 @@ export async function layLandView(renderer, world) {
     frame(dt, r) {
       for (const f of ticks) f(dt);
       water?.userData.tick?.(dt);
+      glow?.userData.frame(renderer.camera.position);
       shadows.root.visible = !gfx.shadows;
       if (shadows.root.visible) shadows.frame(world, renderer.camera.position);
       const lead = world.possessedEntityId != null ? world.units.find(u => u.id === world.possessedEntityId) : null,

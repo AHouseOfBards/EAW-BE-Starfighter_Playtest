@@ -231,7 +231,7 @@ export function makeLand(map, opts = {}) {
   // meets it without a step, soon gives way to it
   const wetAt = t.water?.mode ? (t.water.level - base) * KZ : null,
     salt = [...String(map.file || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7) / 10,
-    beyond = city ? null : landBeyond(map, { n, K, KZ, base, halfX, halfY, water: wetAt, height: (x, y) => (sample((x / K + cx) / SRC_CELL, (y / K + cy) / SRC_CELL) - base) * KZ, cell: (gx, gy) => Math.round(mir(gy)) * n + Math.round(mir(gx)) }, sample, salt),
+    beyond = city ? null : landBeyond(map, { n, K, KZ, base, halfX, halfY, water: wetAt, height: (x, y) => (sample((x / K + cx) / SRC_CELL, (y / K + cy) / SRC_CELL) - base) * KZ, cell: (gx, gy) => Math.round(mir(gy)) * n + Math.round(mir(gx)), floor: O.floor }, sample, salt),
     mixOf = (x, y, far) => ease(clamp((far + 330 * noise(x / 700, y / 700) * clamp(far / 330, 0, 1)) / BEYOND.blend, 0, 1));
   // Low hills over a map that is flat but for its edges (`rolls`: { high, but: the grounds that stay as they are }).
   let still = null;
@@ -686,10 +686,22 @@ const AIR = {
   // (its own weather is rain without end)
   '_MP_LAND_AIRBASE.TED': { sky: 'Day_Storm_Sky', sun: [205, 38], light: [0.42, 0.43, 0.42], fill: [0.17, 0.2, 0.22], ambient: [0.13, 0.15, 0.17], haze: [0.6, 0.66, 0.7] },
   'MP_LAND_TSAVO_HIGHWAY.TED': { sky: 'Day_Blue_Sky', sun: [40, 36], light: [0.72, 0.62, 0.47], fill: [0.16, 0.19, 0.23], ambient: [0.1, 0.1, 0.12], haze: [0.78, 0.8, 0.8], ground: { height: 3.4, rolls: { high: 210, but: /asphalt/i } } },
-  'GC_FAR_ISLE_LAND.TED': { sky: 'Day_Clear_Sky', sun: [130, 44], light: [0.72, 0.68, 0.57], fill: [0.15, 0.2, 0.24], ambient: [0.1, 0.11, 0.13], haze: [0.72, 0.83, 0.9] }
+  'GC_FAR_ISLE_LAND.TED': { sky: 'Day_Clear_Sky', sun: [130, 44], light: [0.72, 0.68, 0.57], fill: [0.15, 0.2, 0.24], ambient: [0.1, 0.11, 0.13], haze: [0.72, 0.83, 0.9] },
+  // Republic at War's have skies of their own, which stay, as does where their sun is. Umbara is dark, but a pilot must
+  // tell what is near from what is far; `glow`: how bright its glowing plants light the ground about them (sflandglow.js).
+  '_LAND_PLANET_UMBARA_02.TED': { light: [0.42, 0.44, 0.66], fill: [0.13, 0.1, 0.18], ambient: [0.09, 0.09, 0.17], haze: [0.36, 0.34, 0.53], glow: 0.28 },
+  // (its ground is one glaring turquoise, and brown mud no part of its city: `mute`, how much of its ground's colour goes,
+  // `floor`, what lies under what is built)
+  '_LAND_PLANET_CHRISTOPHSIS_02.TED': { mute: 0.45, ground: { floor: /christoph.*(tile|road)/i } },
+  '_LAND_PLANET_RHEN_VAR_02.TED': {},
+  '_LAND_PLANET_BOZ_PITY_02.TED': {}
 };
 // (and some of their ground is painted black, or has no picture at all, or a black shade laid over it)
-function lit(terrain) {
+function lit(terrain, mute = 0) {
+  if (mute) {
+    const pale = d => d.map(c => c + (0.8 * (0.35 * d[0] + 0.45 * d[1] + 0.2 * d[2]) - c) * mute);
+    terrain = { ...terrain, layers: terrain.layers.map(l => (l.diffuse ? { ...l, diffuse: pale(l.diffuse) } : l)) };
+  }
   const { layers, shade, layerIndex } = terrain,
     plain = layers[0];
   return {
@@ -699,6 +711,13 @@ function lit(terrain) {
   };
 }
 function airOf(env, { sky, sun, light, fill, ambient, haze }) {
+  if (!sky)
+    return {
+      ...env,
+      lights: env.lights.map((l, k) => ({ ...l, color: (k ? fill : light) || l.color })),
+      ambient: ambient || env.ambient,
+      fog: haze ? { ...env.fog, on: true, color: haze } : env.fog
+    };
   const type = db.type(sky);
   if (!type || env.landSkies?.length) return env;
   const [a, b] = sun.map(d => (d * Math.PI) / 180),
@@ -747,13 +766,13 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
   }
   const air = AIR[file.toUpperCase()];
   if (air && src.environment) {
-    src.terrain = lit(src.terrain);
+    src.terrain = lit(src.terrain, air.mute);
     src.environment = airOf(src.environment, air);
     if (src.environments?.length) src.environments = src.environments.map((e, i) => (i === (src.activeEnvironment || 0) ? src.environment : e));
   }
   sow(src, file);
   // (`groves`: its trees and bushes are whole groves in one piece, which hang over a slope and reach into what stands by them)
-  const land = (map.sfLand = makeLand(src, cityOf(file) || (air ? { groves: true, ...air.ground } : {})));
+  const land = (map.sfLand = makeLand(src, cityOf(file) || (air ? { groves: true, glow: air.glow, ...air.ground } : {})));
   map.objects = [];
   map.terrain = null;
   map.planet = src.planet;

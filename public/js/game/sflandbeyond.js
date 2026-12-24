@@ -96,7 +96,8 @@ export function landBeyond(map, M, sample, salt) {
     }
     return lay(flats[0], l => ({ tile: (l.tile || 215) * 0.6, diffuse: l.diffuse.map(c => c * 0.72) }));
   };
-  const floors = { floor: ground([...FLOOR, ...WORN], 0), worn: ground([...WORN, ...FLOOR], 0.7) };
+  const first = M.floor ? [M.floor] : [],
+    floors = { floor: ground([...first, ...FLOOR, ...WORN], 0), worn: ground([...first, ...WORN, ...FLOOR], 0.7) };
   rock.faces = [0, 1, 2, 3].map(k => [1.45, 0.95].map((size, i) => lay(rock, l => ({ turn: k * TURN + 0.16 * i, tilt: 0.95 - 0.12 * i, tile: (l.tile || 215) * size }))));
   for (const L of flats)
     L.cells = L.cells || [
