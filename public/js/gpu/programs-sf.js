@@ -627,8 +627,13 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vQ: vec3f, @location(1
     let bead = smoothstep(0.25, 0.8, dry + 0.3 * (i.trail.w - 0.5)); at += i.trail.xyz * (0.5 + 0.8 * bead * (i.trail.w - 0.5));
     n = max(0.5 * n * (1.0 - bead), 0.001); y = (i.position.y * 2.0 - 1.0) * (n + 1.25 * bead); dry += 2.0;
   }
+  var lift = vec3f(0.0);
+  if (dry < 0.0 && D.look.x < 1.5) {
+    let V = normalize(at); let c = dot(N, V); let sl = sqrt(max(1.0 - c * c, 1e-4)); let g = (V - N * c) / sl;
+    lift = -N * sign(c) * clamp(dot(s * x + ax * y, g), -1.4, 1.4) * (sqrt(c * c + 0.25 * sl * sl) - abs(c)) / sl;
+  }
   o.vQ = vec3f(x, y, n); o.vS = s; o.vT = ax; o.vP = at; o.vO = vec4f(i.trail.w, smoothstep(0.9, 0.985, -normalize(at).z), dry, 0.0);
-  o.pos = select(vec4f(2.0, 2.0, 2.0, 1.0), glDepth(P.proj * vec4f((D.modelView * vec4f(at + (s * x + ax * y) * r, 1.0)).xyz * 1.3, 1.0)), i.place.w > 0.0);
+  o.pos = select(vec4f(2.0, 2.0, 2.0, 1.0), glDepth(P.proj * vec4f((D.modelView * vec4f(at + (s * x + ax * y + lift) * r, 1.0)).xyz * 1.3, 1.0)), i.place.w > 0.0);
   return o;
 }
 fn through(v: VOut, lean: vec3f, glint: f32) -> vec3f {
@@ -647,7 +652,7 @@ fn through(v: VOut, lean: vec3f, glint: f32) -> vec3f {
     let dry = v.vO.z - 2.0; let bead = smoothstep(0.25, 0.8, dry + 0.3 * (v.vO.x - 0.5)); let y = max(abs(v.vQ.y) - n, 0.0) * sign(v.vQ.y);
     let q = vec2f(v.vQ.x * (1.0 + 0.25 * sin(v.vQ.y * 1.1 + v.vO.x * 40.0) * bead), y);
     let size = mix(1.0, 0.35 + 0.65 * fract(v.vO.x * 13.7), bead); let d = length(q) / size;
-    a = (1.0 - smoothstep(mix(0.2, 0.6, bead), 1.0, d)) * (1.0 - smoothstep(0.6, 1.0, dry)) * mix(0.3 * (1.0 - 0.6 * dry), 0.7 * step(fract(v.vO.x * 5.3), 0.45), bead) * (1.0 - min(1.0, bead * 5.0) * (1.0 - bead) * smoothstep(-1.4, 0.5, abs(v.vQ.y) - n));
+    a = (1.0 - smoothstep(mix(0.2, 0.6, bead), 1.0, d)) * (1.0 - smoothstep(0.6, 1.0, dry)) * mix(mix(0.3, 0.5, D.look.z) * (1.0 - 0.6 * dry), 0.7 * step(fract(v.vO.x * 5.3), 0.45), bead) * (1.0 - min(1.0, bead * 5.0) * (1.0 - bead) * smoothstep(-1.4, 0.5, abs(v.vQ.y) - n));
     col = through(v, (v.vS * q.x + v.vT * q.y) * mix(0.6, 1.0 / size, bead), bead) * (1.0 - 0.18 * min(1.0, d * d));
   } else {
     let e = 1.0 + min(2.4, n * 0.13); let th = atan2(v.vQ.y, v.vQ.x);
