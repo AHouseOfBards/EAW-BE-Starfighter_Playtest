@@ -450,8 +450,9 @@ export class HeroLight {
     this.frame = 0;
     for (const b of this.batches) scene?.add(b.mesh);
   }
-  begin(eye) {
+  begin(eye, sat = -1) {
     this.eye = eye;
+    this.sat = sat; // (the craft its viewer sits in)
     this.frame++;
     for (const b of this.batches) b.count = 0;
     this.skinN = 0;
@@ -469,7 +470,7 @@ export class HeroLight {
   }
   // (nothing of it on show: another mode, or no ability on)
   clear() {
-    this.begin(this.eye);
+    this.begin(this.eye, this.sat);
     this.end();
   }
 
@@ -571,7 +572,8 @@ export class HeroLight {
 
   // Light on the hull of u itself, part by part as its model stands now.
   skin(u, c, power, mode, t, { rim = 2.5, fade = 0, x = 0, wide = 0.001, keep = 0, scale = 1, lamp = null, cut = null } = {}) {
-    if (!(power > 0.025) || !u.obj || !this.scene) return;
+    // (a pilot does not see the hull they sit in: its light alone would lie across their window)
+    if (!(power > 0.025) || !u.obj || !this.scene || u.id === this.sat) return;
     if (len(this.eye.x - u.x, this.eye.y - u.y, this.eye.z - (u.z || 0)) > SKIN_FAR) return;
     const L = hullParts(u);
     if (!L) return;

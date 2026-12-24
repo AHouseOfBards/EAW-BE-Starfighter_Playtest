@@ -1443,7 +1443,7 @@ export function drawHeroFx(r, world, eye) {
   G.now = clock(world);
   G.smoke = r.sfFx.smoke;
   G.glow = r.sprites;
-  L.begin(eye);
+  L.begin(eye, r.chase?.inCockpit ? world.possessedEntityId : -1);
   for (const u of world.units) {
     // (one in eight a frame: it is only to have their skins made in time)
     if ((u.id + L.frame) % 8 === 0 && u.isFighter && !u.dead && u.abilities?.some(st => WORN.has(st.def.kind))) L.ahead(u);
