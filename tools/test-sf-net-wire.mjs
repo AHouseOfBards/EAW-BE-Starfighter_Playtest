@@ -30,6 +30,21 @@ const wire = v => JSON.parse(JSON.stringify(v));
 const warned = [];
 console.warn = (...a) => warned.push(a.join(' '));
 
+// --- a side a mod's script has made for a faction that is not in the battle (scripts.js inBattle) is not among the pilots
+// a joining page is given: it builds the battle's own sides only, and could not seat a pilot on a third
+{
+  const color = { getHexString: () => 'ffffff' },
+    seat = (id, team, name) => ({ id, team: { id: team }, name, color }),
+    host = { game: { setup: { teamFactions: ['Rebel', 'Empire'] } }, world: { players: [seat(-1, -1, 'Neutral'), seat(0, 0, 'Host'), seat(1, 1, 'Bot 1'), seat(2, 2, 'Sarlacc')] } };
+  let sent = null;
+  host.game.world = host.world;
+  host.playerRows = hostMethods.playerRows;
+  host.session = { send: (to, m) => (sent = m) };
+  hostMethods.sendStart.call(host, 1, {});
+  assert.deepEqual(sent.setup.sfNetPlayers.map(p => [p.id, p.team]), [[0, 0], [1, 1]], 'the set-up seats only pilots of the sides it has');
+  assert.deepEqual(host.playerRows().map(r => r[0]), [0, 1], 'nor do the rows sent later name the stand-in');
+}
+
 // --- references: ships, squadrons, players, sides and hardpoints go by id, and come back as this page's own
 {
   const team = { id: 1, players: [], station: null, bit: 2 },
