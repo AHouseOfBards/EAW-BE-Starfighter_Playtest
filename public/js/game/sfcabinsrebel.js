@@ -1284,6 +1284,6 @@ export function falcon(k) {
     // plates and the red panel on its top
     for (const [x, z, w, d, m] of [[-6.6, -3.2, 1.6, 1.1, s.mark], [-8.6, -7.6, 1.2, 1.6, s.shell], [-5.2, 0.9, 1.4, 1.2, s.shell], [-8.4, -0.6, 1.5, 1.5, s.mark]]) k.at(x, 0.62 + (-x - 4) * 0.085, z, 0, 0.45, -0.1, () => k.box(w, 0.05, d, m, 0.015));
     // the tube's own collar under the glass
-    k.at(CX, CY - 0.05, -1.7, HALF, 0, 0, () => k.lathe([[0.93, 0.06], [0.98, 0.14], [1.5, 1.8], [1.55, 3]], s.hull, { seg: 20, arc: [0.35, Math.PI - 0.35] }));
+    k.at(CX, CY - 0.05, -1.7, HALF, 0, 0, () => k.lathe([[0.93, 0.06], [0.98, 0.14], [1.5, 1.8], [1.55, 3]], s.hull, { seg: 20, arc: [Math.PI + 0.35, Math.PI * 2 - 0.35] }));
   });
 }
