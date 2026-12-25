@@ -354,7 +354,7 @@ export const kWing = k =>
         const [u, v] = [at.b, at.T].map(p => p.map((x, i) => x - at.a[i])),
           n = [u[2] * v[1] - u[1] * v[2], u[0] * v[2] - u[2] * v[0], u[1] * v[0] - u[0] * v[1]],
           f = -Math.sign(n[0]) / Math.hypot(...n);
-        for (const [t, h] of [[0.3, 0.78], [0.52, 0.85], [0.86, 0.88]]) {
+        for (const [t, h] of [[0.3, 0.74], [0.52, 0.82], [0.86, 0.87]]) {
           const [a, b] = [q(t, 0.02), q(t, h)];
           k.beam([a, b].map(p => m(e, p)), 0.036, 0.024, s.frame, { to: m(e, lerp(a, b, 0.5).map((x, i) => x + n[i] * f)), r: 0.005 });
         }
