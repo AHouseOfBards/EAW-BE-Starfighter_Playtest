@@ -387,14 +387,15 @@ export const uiMethods = ({ rideFrac }) => ({
   },
 
   // 'ceiling' or 'floor' for a moment after the pilot's craft reaches the top or bottom of the battle (its altitude
-  // limit, or a planet below), so the push back is understood; '' otherwise. (sfhud.js draws it.)
+  // limit, or a planet below), so the push back is understood; '' otherwise. Over a land map the ground is there to see,
+  // and has no warning. (sfhud.js draws it.)
   zEdgeWarn(lead, nowMs) {
     if (!lead || lead.hyper || !this.world?.starfighterMode) return '';
     const [lo, hi] = playerZLeash(),
       z = lead.z || 0,
       floor = Math.max(lo, floorAt(this.world, lead.x, lead.y));
     if (z >= hi - 8) this.zEdgeHit = { at: nowMs, side: 'ceiling' };
-    else if (z <= floor + 8) this.zEdgeHit = { at: nowMs, side: 'floor' };
+    else if (!this.world.sfLand && z <= floor + 8) this.zEdgeHit = { at: nowMs, side: 'floor' };
     const h = this.zEdgeHit;
     return h && nowMs - h.at < ZEDGE_SHOW ? h.side : '';
   },
