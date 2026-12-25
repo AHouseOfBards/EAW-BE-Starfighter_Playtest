@@ -409,7 +409,7 @@ export function houndstooth(k) {
     for (const z of [-0.2, 0.24]) k.at(e * 0.918, -0.025, z, () => k.box(0.08, 0.05, 0.05, s.frame, 0.008));
     // outboard of the panels: plate with a lashed crate on one side and shells for the quad gun on the other
     k.at(e * 0.72, -0.312, 0.16, () => k.box(0.26, 0.02, 0.5, s.gun, 0.005));
-    onWall(k, s, sill, e, -0.25, 0.165, 0.29, 0.12, e < 0 ? [[2, [[2, 'readout', 'TRAIL', 'on', 5], [2, 'keys', '', ['wwrw', 'wawg']]]], [1, [[1, 'text', 'QUARRY', 0.8]]]] : [[2, [[1, 'signs', [['CELL 1', 'good', 'power'], ['CELL 2', 'good', 'power'], ['CELL 3', 'bad', 'panel'], ['CELL 4', 'good', 'power']]]]], [2, [[2, 'dials', '', [['O2', 0.6]]], [2, 'guards', '', ['FLOOD']]]]], { dots: 18, lean: 0.03 });
+    onWall(k, s, sill, e, -0.27, 0.146, 0.29, 0.12, e < 0 ? [[2, [[2, 'readout', 'TRAIL', 'on', 5], [2, 'keys', '', ['wwrw', 'wawg']]]], [1, [[1, 'text', 'QUARRY', 0.8]]]] : [[2, [[1, 'signs', [['CELL 1', 'good', 'power'], ['CELL 2', 'good', 'power'], ['CELL 3', 'bad', 'panel'], ['CELL 4', 'good', 'power']]]]], [2, [[2, 'dials', '', [['O2', 0.6]]], [2, 'guards', '', ['FLOOD']]]]], { dots: 18, lean: 0.03 });
     loom(k, s, [[e * 0.935, -0.247, -0.045], [e * 0.897, -0.243, 0.03], [e * 0.885, -0.235, 0.2], [e * 0.88, -0.225, 0.47]], [[0.011, s.rubber], [0.008, s.trim], [0.008, s.rubber]], [0.6, 0.92]);
     k.at(e * 0.94, -0.247, -0.05, () => k.box(0.075, 0.085, 0.05, s.gun, 0.005));
   });
@@ -540,10 +540,10 @@ export function pirate(k) {
   });
   k.both(e => {
     // plates over the walls, no two alike, their seams run with a rod
-    const p = e < 0 ? [[-0.42, 0.24, 0.13, green], [-0.12, 0.27, 0.16, rust], [0.24, 0.35, 0.13, s.shell]] : [[-0.4, 0.28, 0.15, s.shell], [-0.04, 0.32, 0.13, blue], [0.3, 0.27, 0.16, green]];
+    const p = e < 0 ? [[-0.42, 0.24, 0.13, green], [-0.12, 0.27, 0.16, rust], [0.24, 0.35, 0.13, s.shell]] : [[-0.4, 0.28, 0.135, s.shell], [-0.04, 0.32, 0.13, blue], [0.3, 0.27, 0.16, green]];
     for (const [z, l, h, m] of p) {
-      const x = e * (along(sill, z)[0] - (z === -0.4 ? 0.018 : 0.004)); // (the wall draws in ahead of the foremost)
-      k.at(x, -0.2, z, 0, -e * HALF, 0, () => {
+      const x = e * (along(sill, z)[0] - (z === -0.4 ? 0.016 : 0.004)); // (the wall draws in ahead of the foremost)
+      k.at(x, z === -0.4 ? -0.214 : -0.2, z, 0, -e * HALF, 0, () => {
         k.box(l, h, 0.01, m, 0.002);
         k.bolts([-l / 2 + 0.018, h / 2 - 0.016, 0.006], [l / 2 - 0.018, h / 2 - 0.016, 0.006], 4, 0.0045, s.steel, [0, 0, 1]);
         weld(k, [[-l / 2, -h / 2, 0.005], [l / 2, -h / 2, 0.005]], slag, 0.0045);
@@ -828,7 +828,7 @@ export function skipray(k) {
   wall(k, [[L - 0.1, -0.34, -0.545], [R + 0.1, -0.34, -0.545], [R + 0.1, -0.37, -1.15], [L - 0.1, -0.37, -1.15]], s.dark, [0, -9, 0]);
   wall(k, [[L - 0.1, -0.36, -1.15], [R + 0.1, -0.36, -1.15], [R + 0.1, -0.84, -1.15], [L - 0.1, -0.84, -1.15]], s.dark, [0, -0.6, 0]);
   wall(k, [[X(-1.3), -0.83, 0.76], [X(1.3), -0.83, 0.76], [X(1.3), -0.83, -1.16], [X(-1.3), -0.83, -1.16]], s.floor, [0, 0, 0]);
-  wall(k, [[X(-1.19), -0.04, 0.75], [X(1.19), -0.04, 0.75], [X(1.19), -0.84, 0.75], [X(-1.19), -0.84, 0.75]], s.tub, [0, 0, 0]);
+  wall(k, [[X(-1.21), -0.04, 0.75], [X(1.21), -0.04, 0.75], [X(1.21), -0.84, 0.75], [X(-1.21), -0.84, 0.75]], s.tub, [0, 0, 0]);
   k.both(e => {
     for (const [p, q] of [[at.a, at.s], [at.s, at.r], [at.r, at.R]]) wall(k, [[X(e * p[0]), p[1], p[2]], [X(e * q[0]), q[1], q[2]], [X(e * (q[0] + 0.02)), -0.84, q[2]], [X(e * (p[0] + 0.02)), -0.84, p[2]]], s.tub, [CX, -0.4, 0]);
     for (const Z of [-0.75, -0.3, 0.2, 0.6]) k.at(X(e * (along([at.a, at.s, at.r, at.R], Z)[0] + 0.004)), -0.42, Z, () => k.box(0.036, 0.72, 0.05, s.frame, 0.006));
