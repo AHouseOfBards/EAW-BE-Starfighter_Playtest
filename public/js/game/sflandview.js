@@ -15,6 +15,7 @@ import { layFloors, shadeThings } from './sflandfloor.js';
 import { isMade } from './sflandthings.js';
 import { isTower } from './sflandcity.js';
 import { LandFight } from './sflandfight.js';
+import { drawOnce } from './sfwarm.js';
 import { landWater } from './sflandwater.js';
 import { GRASS_CUT, bloomsOf, cardsOf, grassOf, groundUnder, hangOf, meanOf, snowOf, tuftsOf } from './sflandtufts.js';
 import { PLANT, isDrawn } from './sflandthings.js';
@@ -542,7 +543,12 @@ export async function layLandView(renderer, world) {
   root.userData.still = false;
   const { group: ground, open } = groundMesh(land, material, slot, under);
   laid({ material, slot, open });
-  root.add(ground);
+  // (its shaders are compiled while the rest is laid: they take the graphics longest)
+  const soon = o => {
+    root.add(o);
+    if (renderer.gpu) drawOnce(renderer, renderer.gpu, o);
+  };
+  soon(ground);
   const water = landWater(await waterOf(land), land, () => world.units);
   if (water) root.add(water);
   if (water?.userData.mirror) look.soak(land.water);
@@ -550,22 +556,22 @@ export async function layLandView(renderer, world) {
   await dress.ready();
   const showy = await showyOnes,
     props = await propsOf(land, leaves, under);
-  root.add(props);
+  soon(props);
   const small = await propsOf(land, leaves, under, undergrowth(land, [0.3, 0.6][gfx.shader | 0] ?? 1, { flowers: showy, snow: snowOf(land) }), 1600, 0, true);
-  root.add(small);
+  soon(small);
   const sway = new Sway(land);
   // (a city's towers, thousands of them, are plainer from a way off)
   const plain = land.city ? await propsOf(land, leaves, under, land.things.list.filter(o => isTower(o.type)), 1600, 12000) : null;
   if (plain) {
-    root.add(plain);
+    soon(plain);
     for (const t of plain.userData.tiles) t.near = PLAIN;
     for (const t of props.userData.tiles) if (t.tower) t.far = PLAIN;
   }
   // (a city, and forests, go on past where anyone can fly)
   const far = land.things.skyline,
     skyline = !far.length ? null : land.city ? await propsOf(land, leaves, under, far, 5000, 17000) : await propsOf(land, leaves, under, far, 2400);
-  if (skyline) root.add(skyline);
-  root.add(...(await floors));
+  if (skyline) soon(skyline);
+  for (const o of await floors) soon(o);
   land.picture = pictureOf(land);
   const shadows = new LandShadows(land, lighting.sunDir.value);
   root.add(shadows.root);
@@ -649,6 +655,27 @@ export async function layLandView(renderer, world) {
     dress,
     counts: props.userData.counts,
     small,
+    // All of it drawn, behind the loading screen, wherever it is: its shaders are compiled, and its shapes and pictures are
+    // on the graphics card, when the battle is first seen. (Buildings and trees came a moment after the ground they stand on.)
+    async warm() {
+      const { gpu } = renderer;
+      if (!gpu?.settle) return;
+      const cut = [];
+      drawOnce(renderer, gpu, root);
+      await gpu.settle();
+      root.traverse(o => o.isMesh && o.frustumCulled && cut.push(o));
+      for (const o of cut) o.frustumCulled = false;
+      this.whole = sunlight.whole = true;
+      try {
+        for (let i = 0; i < 2; i++) {
+          renderer.render(world, 0, null);
+          await gpu.settle();
+        }
+      } finally {
+        this.whole = sunlight.whole = false;
+        for (const o of cut) o.frustumCulled = true;
+      }
+    },
     frame(dt, r) {
       for (const f of ticks) f(dt);
       water?.userData.tick?.(dt);
@@ -677,7 +704,7 @@ export async function layLandView(renderer, world) {
       let sorts = 2;
       for (const t of [...props.userData.tiles, ...small.userData.tiles, ...(plain?.userData.tiles || []), ...(skyline?.userData.tiles || [])]) {
         const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7,
-          on = d < t.far && d >= (t.near ?? -Infinity);
+          on = this.whole || (d < t.far && d >= (t.near ?? -Infinity));
         // (a few tiles a frame, and only those the eye has gone some way past)
         if (on && sorts && t.lists && t.at.length > 7 && d < 2400 && (!t.from || Math.hypot(eye.x - t.from.x, eye.y - t.from.y) > 60 + Math.max(0, d) * 0.3)) {
           nearestFirst(t, eye.x, eye.y);

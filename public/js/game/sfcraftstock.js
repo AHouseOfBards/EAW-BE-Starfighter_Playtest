@@ -9,6 +9,7 @@ import { getModelData, prebuildModel, prebuiltCount } from '../model.js';
 import { db } from '../gamedata.js';
 import { unitTeamColor } from './teamcolor.js';
 import { sfSquadsPerSide } from './sfmodes.js';
+import { drawOnce } from './sfwarm.js';
 
 const LOOK_MS = 2000,
   // (models kept of each kind: a squadron's worth, at most)
@@ -91,36 +92,31 @@ export class CraftStock {
   }
 
   // One opening model's first draw, out of sight (into a 4x4 target), before go-live: its geometry and textures go to
-  // the card, and its shaders are made for the screen, now rather than in the frames after go-live (each new kind of
+  // the card, and its shaders are made, now rather than in the frames after go-live (each new kind of
   // ship cost those up to 65 ms). One model a Hangar frame.
   warmOne() {
     const root = this.warm.shift(),
       R = this.renderer,
       gl = R?.renderer;
     if (!root || !gl?.compile || !gl.setRenderTarget || root.parent) return;
-    const scene = (this.warmScene ||= new THREE.Scene()),
-      culled = [];
-    scene.add(root);
-    root.updateMatrixWorld(true);
-    root.traverse(o => {
-      if (o.isMesh) {
-        culled.push([o, o.frustumCulled]);
-        o.frustumCulled = false;
-      }
-    });
-    const was = gl.getRenderTarget ? gl.getRenderTarget() : null;
     try {
-      gl.compile(scene, R.camera);
       R.instances?.warmModel?.(root, gl, R.camera);
-      gl.setRenderTarget((this.warmTarget ||= new THREE.WebGLRenderTarget(4, 4)));
-      gl.render(scene, R.camera);
+      const plain = (this.warmTarget ||= new THREE.WebGLRenderTarget(4, 4));
+      drawOnce(R, gl, root, plain);
+      // (and as many of it are drawn at once: instances.js)
+      root.traverse(o => {
+        const im = R.instances?.pools?.get(o.material)?.get(o.geometry)?.im;
+        if (!im || im.count) return;
+        im.count = 1;
+        try {
+          drawOnce(R, gl, im, plain);
+        } finally {
+          im.count = 0;
+        }
+      });
     } catch (e) {
       console.warn('craft stock: warm-up', e);
       this.renderer = null;
-    } finally {
-      gl.setRenderTarget(was);
-      scene.remove(root);
-      for (const [o, f] of culled) o.frustumCulled = f;
     }
   }
 

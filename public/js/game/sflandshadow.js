@@ -339,7 +339,7 @@ export class SunShadows {
         dz = z - _c.z;
       return Math.abs(dx * e[0] + dy * e[1] + dz * e[2]) < half + r && Math.abs(dx * e[4] + dy * e[5] + dz * e[6]) < half + r;
     };
-    for (const { mesh, ball } of this.still) mesh.visible = reaches(ball.center.x, ball.center.y, ball.center.z, ball.radius);
+    for (const { mesh, ball } of this.still) mesh.visible = this.whole || reaches(ball.center.x, ball.center.y, ball.center.z, ball.radius);
     for (const b of this.units.values()) b.n = 0;
     // (the stamp the instance pass gives this frame: render.js updateShadows)
     const next = (renderer.instances?.stamp ?? 0) + 1;

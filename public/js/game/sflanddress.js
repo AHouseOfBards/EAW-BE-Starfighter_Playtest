@@ -99,7 +99,8 @@ export class LandDress {
 
   async ready() {
     const { land } = this;
-    if (land.dome) this.shieldLook = await shieldLook(land.standing[0]?.faction);
+    // (now, not with the battle's first step: it came a moment after the base it stands over)
+    if (land.dome) this.shield = new BaseShield(land, this.root, await shieldLook(land.standing[0]?.faction));
     this.tables = await loadLandTables().catch(() => null);
     const s = this.tables?.scenarios.get(String(this.env?.weather || '').toUpperCase());
     if (s?.phases.length) {
@@ -204,8 +205,7 @@ export class LandDress {
   tend(dt) {
     const was = this.land.dome?.up;
     tendBase(this.world);
-    if (this.land.dome) {
-      this.shield ||= new BaseShield(this.land, this.root, this.shieldLook);
+    if (this.shield) {
       this.shield.frame(dt);
       if (was && !this.land.dome.up && this.told) this.shieldGone();
       this.told = true;
