@@ -1,6 +1,6 @@
-// The place on a big ship or a station that stands for the whole of it: what a raid's last target is marked at, and what
-// bombers aim at. The middle of its box is no good for that: a ring of a station has nothing there. So it is a place on the
-// hull as it is seen, as near the middle as there is one with a good deal of plating round it and a clear way in.
+// The place on a big ship or a station that stands for the whole of it: what a raid's last target is marked at, and
+// what a pilot's lock on it points to. The middle of its box is no good for that: a ring of a station has nothing there. So
+// it is a place on the hull as it is seen, as near the middle as there is one with a good deal of plating round it and a clear way in.
 import { meshHitNormal, solidOf } from './collmesh.js';
 import { placeOnUnit } from './sim.js';
 
@@ -13,8 +13,6 @@ const ROUND = 0.12,
   OPEN = 0.3;
 // (world units off the surface)
 const LIFT = 6;
-
-const cores = new WeakMap();
 
 // Of the triangles `T` (nine numbers each): { p, n } the place and the way out from it, in the model's own space, with
 // what it was chosen by (`far` from the middle as a share of the reach, `mass` round it and share of sides `open`). Null
@@ -95,22 +93,22 @@ export function corePlace(mesh) {
   return best;
 }
 
-// The place of unit `u` that stands for it, in the battle's space (in `out`); its middle where its model is not there yet.
-export function coreOf(u, out = { x: 0, y: 0, z: 0 }) {
-  let c = u.rawModel ? cores.get(u.rawModel) : null;
-  if (c === undefined) {
-    const mesh = solidOf(u.rawModel);
+// The same for unit `u`, in its own space (ahead, left, up), found once as the battle is set up: it takes tens of
+// milliseconds. It is kept on the ship as `sfCore`, which joined pages are sent. Null where there is no model.
+export function coreAt(u) {
+  const mesh = solidOf(u.rawModel),
     c = mesh?.T?.length ? corePlace(mesh) : null;
-    cores.set(u.rawModel, c);
-  }
-  if (!c) {
-    out.x = u.x;
-    out.y = u.y;
-    out.z = u.z || 0;
-    return out;
-  }
-  // (the model's own space, whose y is the ship's aft and x its left)
-  const k = u.scale || 1,
-    at = c.p.map((v, j) => v * k + c.n[j] * LIFT);
-  return placeOnUnit(u, -at[1], at[0], at[2], out);
+  if (!c) return null;
+  // (the model's own space has y aft and x left)
+  const [x, y, z] = c.p.map((v, j) => Math.round((v * (u.scale || 1) + c.n[j] * LIFT) * 10) / 10);
+  return [-y, x, z];
+}
+
+// Where that is in the battle now (in `out`), or the ship's middle.
+export function coreOf(u, out = { x: 0, y: 0, z: 0 }) {
+  if (u.sfCore) return placeOnUnit(u, u.sfCore[0], u.sfCore[1], u.sfCore[2], out);
+  out.x = u.x;
+  out.y = u.y;
+  out.z = u.z || 0;
+  return out;
 }

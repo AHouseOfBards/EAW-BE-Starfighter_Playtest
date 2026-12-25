@@ -25,7 +25,7 @@ import { simRandom } from './simrandom.js';
 import { matchStation, pilotArmor } from './sfshipguns.js';
 import { sfOwn } from './sffactions.js';
 import { lossText } from './sfraidnews.js';
-import { coreOf } from './sfcore.js';
+import { coreAt, coreOf } from './sfcore.js';
 import { floorAt } from './sffloor.js';
 import { sfFleetSpan } from './sffleet.js';
 import { noReinforcements } from './sfstats.js';
@@ -385,6 +385,7 @@ export const deepStrikeMethods = {
       } else matchStation(u);
       u.health = u.maxHealth;
       this.markSystems(u);
+      u.sfCore = coreAt(u);
       const side = st.index === 0 ? -1 : 1,
         dir = -side;
       const course = station ? null : this.setupFlagshipCourse(u);
@@ -637,8 +638,8 @@ export const deepStrikeMethods = {
     return live(def.target) ? [def.target] : [];
   },
 
-  // Whether ship or building `u` of the defenders' is no target of the phase: it cannot be locked on and has no mark, as
-  // nothing would come of attacking it. (The Flagship or Starbase is one from the second phase, for its key systems.)
+  // Whether ship or building `u` of the defenders' is no target of the phase: it cannot be locked on and has no mark. A
+  // shot that hits it does what it always did. (The Flagship or Starbase is one from the second phase, for its key systems.)
   closedTarget(u) {
     if (this.kind !== 'deep_strike' || !u || u.isFighter) return false;
     const def = this.deepStrikeSides().def;
@@ -914,8 +915,6 @@ export const deepStrikeMethods = {
       const guns = dsFor(atk, DS_GUNS_FIELD[this.variant]) ?? tune.gunsScale;
       return (def && (from === def.target || from.sfCruiser || from.sfTransport) ? guns : 1) * dsFlakFalloff(from, target);
     }
-    // (a part that is no target now takes nothing: the hit is on the hull)
-    if (opts?.hp && this.closedPart(opts.hp)) opts.hp = null;
     if (!def || !(target === def.target || target.sfCruiser || target.sfTransport || target.sfGround)) return 1;
     // (told by its load, which stays with it: its shots may still be in flight once it has left the strike)
     if (from.sfLoad !== undefined) return this.strikeHit(target, from, amount, opts) || DS_STRIKE_GUNS;

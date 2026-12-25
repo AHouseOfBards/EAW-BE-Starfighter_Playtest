@@ -16,7 +16,8 @@ const SYSTEMS = {
   ENGINES: { one: 'AN ENGINE', many: 'ENGINES', all: 'ENGINES' },
   SHIELDS: { one: 'A SHIELD GENERATOR', many: 'SHIELD GENERATORS', all: 'SHIELDS' },
   TORPEDOES: { one: 'A TORPEDO LAUNCHER', many: 'TORPEDO LAUNCHERS' },
-  MISSILES: { one: 'A MISSILE LAUNCHER', many: 'MISSILE LAUNCHERS' }
+  MISSILES: { one: 'A MISSILE LAUNCHER', many: 'MISSILE LAUNCHERS' },
+  HULL: { one: 'A HULL SECTION', many: 'HULL SECTIONS' }
 };
 
 const isSystem = p => p.unit !== undefined;

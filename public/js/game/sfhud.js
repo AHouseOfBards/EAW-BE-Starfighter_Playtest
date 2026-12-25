@@ -670,7 +670,11 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       overPanel = pit ? (x, y) => panelAt(pit, camera, x / width, y / height) : null,
       modeBar = state.sfMode ? this.barLayer?.out : null,
       // (nor over the mode's bar at the top: within `room` of it)
-      overBar = (x, y, room) => !!modeBar && y < modeBar.bottom + room && x > modeBar.left - room && x < modeBar.right + room;
+      overBar = (x, y, room) => !!modeBar && y < modeBar.bottom + room && x > modeBar.left - room && x < modeBar.right + room,
+      // the plaque under it, while there is one, and whether a mark would be behind that
+      bannerWide = Math.min(470 * uiScale, width - 24),
+      plaque = state.sfBanner && modeBar ? { left: cx - bannerWide / 2, right: cx + bannerWide / 2, top: Math.max(height * 0.2, modeBar.bottom + 10 * uiScale), high: 56 * uiScale } : null,
+      behindPlaque = (x, y, room) => !!plaque && x > plaque.left - room && x < plaque.right + room && y > plaque.top - room && y < plaque.top + plaque.high + room;
     // Sensors & comms stay offline inside the hyperspace tunnel until the ship fully reverts to realspace
     const inHyperspace = !!(fighter && fighter.hyper);
     const hideSensors = !!(hideHud || inHyperspace);
@@ -1349,19 +1353,34 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
               drawBigMark(ctx, p, obj, d, uiScale, markSize(camera, obj.half, d, height, uiScale), free);
               continue;
             }
+            const said = `${obj.label} ${d}m`;
+            if (behindPlaque(p.x, p.y, 7 * uiScale)) {
+              // (behind the plaque: its words just under that, with a point up to where it is)
+              const wide = ctx.measureText(said).width,
+                at = plaque.top + plaque.high + 8 * uiScale;
+              if (!free(p.x - wide / 2, at, wide, 20 * uiScale)) continue;
+              ctx.beginPath();
+              ctx.moveTo(p.x - 5 * uiScale, at + 6 * uiScale);
+              ctx.lineTo(p.x, at);
+              ctx.lineTo(p.x + 5 * uiScale, at + 6 * uiScale);
+              ctx.fill();
+              ctx.fillText(said, p.x, at + 17 * uiScale);
+              continue;
+            }
             ctx.lineWidth = 1.4;
             ctx.strokeRect(p.x - 6 * uiScale, p.y - 6 * uiScale, 12 * uiScale, 12 * uiScale);
             // (above a craft that is near, not across it)
-            const text = `${obj.label} ${d}m`,
-              y = p.y - Math.min(60, 10 + 7000 / Math.max(d, 1)) * uiScale,
-              wide = ctx.measureText(text).width;
-            if (free(p.x - wide / 2, y - 9 * uiScale, wide, 11 * uiScale)) ctx.fillText(text, p.x, y);
+            const wide = ctx.measureText(said).width,
+              above = p.y - Math.min(60, 10 + 7000 / Math.max(d, 1)) * uiScale,
+              // (or under it, where they would be behind the plaque)
+              y = plaque && above > plaque.top - 2 * uiScale && above - 9 * uiScale < plaque.top + plaque.high && p.x + wide / 2 > plaque.left && p.x - wide / 2 < plaque.right ? p.y + 18 * uiScale : above;
+            if (free(p.x - wide / 2, y - 9 * uiScale, wide, 11 * uiScale)) ctx.fillText(said, p.x, y);
           }
         }
 
         // Hyperspace Cutscene / Phase Transition Banner (EaW beveled command plaque)
         if (state.sfBanner) {
-          const bw = Math.min(470 * uiScale, width - 24);
+          const bw = bannerWide;
           const bh = 56 * uiScale;
           const bx = cx - bw * 0.5;
           const by = Math.max(height * 0.2, bar.bottom + 10 * uiScale);
@@ -1483,7 +1502,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         if (u.dead || u === fighter || u === target || u.sfInvincible || u.sfSetPiece || u.player?.id < 0 || u.player?.team === myTeam || world.starfighterMode?.closedTarget?.(u)) continue;
         if (world.viewerSees && !world.viewerSees(u)) continue;
         const p = projectPoint(camera, u.x, u.y, u.z || 0, width, height);
-        if (!p || p.x < 24 || p.x > width - 24 || p.y < 24 || p.y > height - 24 || overBar(p.x, p.y, 9 * uiScale) || overPanel?.(p.x, p.y)) continue;
+        if (!p || p.x < 24 || p.x > width - 24 || p.y < 24 || p.y > height - 24 || overBar(p.x, p.y, 9 * uiScale) || behindPlaque(p.x, p.y, 9 * uiScale) || overPanel?.(p.x, p.y)) continue;
         const dist = Math.round(Math.sqrt(d2));
         const nearK = 1 - Math.min(1, dist / 2600);
         const r = (u.isFighter ? 5.5 : 7.5) * uiScale;
@@ -1520,7 +1539,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > NAME_RANGE * NAME_RANGE) continue;
         const p = projectPoint(camera, u.x, u.y, u.z || 0, width, height);
-        if (!p || p.x < 24 || p.x > width - 24 || p.y < 40 || p.y > height - 24 || overBar(p.x, p.y, 26 * uiScale) || overPanel?.(p.x, p.y)) continue;
+        if (!p || p.x < 24 || p.x > width - 24 || p.y < 40 || p.y > height - 24 || overBar(p.x, p.y, 26 * uiScale) || behindPlaque(p.x, p.y, 14 * uiScale) || overPanel?.(p.x, p.y)) continue;
         if ((p.x - cx) ** 2 + (p.y - cy) ** 2 < clear2) continue;
         if (!opened) {
           ctx.save();
@@ -1721,7 +1740,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           if (!h.alive || !h.targetable || !h.destroyable || h === targetHp || mode?.closedPart?.(h) || typeof h.worldPos !== 'function') continue;
           h.worldPos(_hpPos);
           const hpP = projectPoint(camera, _hpPos.x, _hpPos.y, _hpPos.z || 0, width, height);
-          if (!hpP || hpP.x < 16 || hpP.x > width - 16 || hpP.y < 16 || hpP.y > height - 16 || overBar(hpP.x, hpP.y, 5 * uiScale) || overPanel?.(hpP.x, hpP.y)) continue;
+          if (!hpP || hpP.x < 16 || hpP.x > width - 16 || hpP.y < 16 || hpP.y > height - 16 || overBar(hpP.x, hpP.y, 5 * uiScale) || behindPlaque(hpP.x, hpP.y, 5 * uiScale) || overPanel?.(hpP.x, hpP.y)) continue;
           const r = 4.5 * uiScale;
           ctx.strokeStyle = 'rgba(242, 201, 107, 0.55)';
           ctx.lineWidth = 1.2;
@@ -1739,7 +1758,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       if (targetHp && targetHp.alive && typeof targetHp.worldPos === 'function') {
         targetHp.worldPos(_hpPos);
         const hpP = projectPoint(camera, _hpPos.x, _hpPos.y, _hpPos.z || 0, width, height);
-        if (hpP && hpP.x > 16 && hpP.x < width - 16 && hpP.y > 16 && hpP.y < height - 16 && !overBar(hpP.x, hpP.y, 11 * uiScale) && !overPanel?.(hpP.x, hpP.y)) {
+        if (hpP && hpP.x > 16 && hpP.x < width - 16 && hpP.y > 16 && hpP.y < height - 16 && !overBar(hpP.x, hpP.y, 11 * uiScale) && !behindPlaque(hpP.x, hpP.y, 11 * uiScale) && !overPanel?.(hpP.x, hpP.y)) {
           const hb = 11 * uiScale;
           ctx.save();
           ctx.strokeStyle = '#5cf2ff';
