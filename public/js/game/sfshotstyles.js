@@ -35,7 +35,7 @@ export const FLASH_NEAR = 0.22;
 const SHOT_NEAR_GLOW = 0.13,
   SHOT_NEAR_CORE = 0.045,
   SHOT_NEAR_WIDE = 0.05;
-// The glow of the pilot's own shots seen from their cockpit: less of the distance, no more than this share of the way from
+// The glow of the pilot's own bolts (not their missiles, which they follow by it) seen from their cockpit: less of the distance, no more than this share of the way from
 // the glow to where the craft points, so it never lies over the crosshair, and never under the last.
 const OWN_NEAR_GLOW = 0.07,
   OWN_CLEAR = 0.5,
@@ -138,7 +138,7 @@ export class ShotStyles {
     }
     const inv = p.speed > 0 ? 1 / p.speed : 0,
       gone = Math.hypot(p.x - p.sx, p.y - p.sy, p.z - p.sz);
-    const own = this.cam && p.from && p.from.id === this.cockpit ? this.ownGlow(p.from, p.x, p.y, p.z) : Infinity;
+    const own = this.cam && !p.missile && p.from && p.from.id === this.cockpit ? this.ownGlow(p.from, p.x, p.y, p.z) : Infinity;
     this.streak(s, p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, gone, sp, bolts, own);
   }
 
