@@ -27,6 +27,8 @@ own copy of the game.
 - **Hero Abilities have a new look and sound,** and hits on any craft's shields show on the shield itself.
 - **Flash Action ends in a last fight:** after 12 minutes both Flagships come in and both sides send bombers.
 - **Ground Base:** buildings and guns stand properly in the ground around them.
+- **Steadier flying:** the view no longer jumps in turns, and craft bank harder.
+- **Speed over land (trial):** two faster ways to fly over a planet, under Options, Tweaks, Starfighter display.
 - **New settings:** controller vibration, camera shake, flash strength and colorblind-safe markers.
 
 Still in work: new cockpits, weather, city maps, and remade Endor, Hoth and Coruscant.
