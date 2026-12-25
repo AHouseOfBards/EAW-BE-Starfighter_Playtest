@@ -9737,6 +9737,7 @@ export class World {
       }
       this.sfFireWeapons(u, dt);
     }
+    if (this.sfLand) this.starfighterMode?.keepPlaces?.(moved);
     // Keep every live squadron's RTS icon/position synced with its actual fighters (friendly & enemy alike), with flight
     // on (a plain RTS battle keeps its squadrons' centres as centerSquad sets them).
     if (this.squads && (this.starfighterMode || this.fotgAI)) {

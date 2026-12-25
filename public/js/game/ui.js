@@ -52,7 +52,7 @@ import { boostTankOf, sfCraftFlight, starfighterCapabilities } from './sfdefs.js
 import { slipLook, slipRide } from './sfslip.js';
 // How far into the hyperspace tunnel the view is (chaseview.js hyperFrac) for a craft in its jump `h`: the full tunnel
 // from the start of an arrival, blooming to white over its last frames before the drop out. (A jump out: full.)
-// (one through a slipspace portal has its own timing)
+// (one through a slipspace portal has its own timing, and over land there is none: they fly in)
 const rideFrac = (h, u) => h.fly ? 0 : slipRide(u) ?? 0.72 + Math.min(1, ((h.out ? h.f : HYPER.frames - h.f) || 0) / 38) * 0.28;
 import { BattlefrontHUD } from './sfhud.js';
 import { sbfLog, sbfWarn, sbfThrottle } from './sflog.js';
