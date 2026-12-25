@@ -56,7 +56,7 @@ const ROWS = 12; // rows of `cabin` before the lamps
 // ---------------------------------------------------------------- the surfaces
 
 // A square of smooth noise that repeats: `cells` across, from the generator `rnd`, added into `out` at `gain`.
-function noise(out, n, cells, gain, rnd, cellsY = cells) {
+export function noise(out, n, cells, gain, rnd, cellsY = cells) {
   const g = new Float32Array(cells * cellsY).map(() => rnd() * 2 - 1),
     row = new Float32Array(n * cellsY),
     X = new Int32Array(n),
@@ -158,10 +158,10 @@ const MAKE = {
       h = new Float32Array(n * n),
       t = new Float32Array(n * n),
       R = new Float32Array(n * n);
-    noise(h, n, 6, 0.1, r, n >> 1);
-    noise(h, n, 14, 0.05, r, n);
+    noise(h, n, 6, 0.07, r, n >> 1);
+    noise(h, n, 14, 0.035, r, n);
     noise(t, n, 4, 0.05, r);
-    noise(t, n, 11, 0.05, r, n >> 2);
+    noise(t, n, 11, 0.035, r, n >> 2);
     noise(t, n, 60, 0.03, r);
     noise(R, n, 7, 0.14, r);
     noise(R, n, 40, 0.06, r, 90);
@@ -169,7 +169,7 @@ const MAKE = {
     scratch(h, t, R, n, 50, r, 0.7, 0.05);
     return reliefOf(h, n, n, 0.45, R, t);
   },
-  // Leather and rubbered cloth: a net of small creases round soft cells
+  // Leather and rubbered cloth: a net of small shallow creases round soft cells, about a millimetre across
   soft(n) {
     const r = random(37),
       h = new Float32Array(n * n),
@@ -205,7 +205,7 @@ const MAKE = {
     noise(h, n, 9, 0.9, r);
     noise(t, n, 6, 0.05, r);
     noise(R, n, 5, 0.12, r);
-    return reliefOf(h, n, n, 0.4, R, t);
+    return reliefOf(h, n, n, 0.24, R, t);
   },
   // Floor plate: raised lozenges two ways, their tops rubbed bright by boots, dirt between
   tread(n) {
@@ -276,6 +276,8 @@ function scratch(h, t, R, n, count, r, cut, bright) {
 // The surfaces, by name, made in sfcockpitlink.js's worker. 1024 dots each, or as many fewer as the player's
 // texture detail says (`mip`: halved so many times).
 export const SURFACES = ['paint', 'metal', 'soft', 'tread', 'wear'];
+// (more of them, that only some cabins need: `look` in sfcockpitcabins.js)
+export const moreSurfaces = more => Object.assign(MAKE, more);
 export const surfaceSize = (name, mip = 0) => (name === 'wear' ? 512 : 1024) >> Math.min(2, mip);
 export const surfacePixels = (name, n) => MAKE[name](n);
 const surfaces = {};
@@ -355,9 +357,27 @@ export function windowMask(data) {
   return t;
 }
 
+// Whether the cabin's walls stand between the pilot's eye and the sun (`rows`: its light, which lightCabin has set):
+// outTo and round2 of the shader below, for one line of sight.
+export function sunShut(data, rows) {
+  const d = rows[0],
+    y = -rows[2].w,
+    z = -rows[3].w,
+    b = y * d.y + z * d.z,
+    o = Math.hypot(y, z),
+    r = Math.max(rows[1].w, o * 1.15),
+    far = Math.sqrt(Math.max(b * b - o * o + r * r, 0)) - b,
+    X = d.x * far,
+    Y = y + d.y * far,
+    Z = z + d.z * far,
+    at = Math.floor((Math.atan2(X, -Z) / (2 * Math.PI) + 0.5) * MASK_W) % MASK_W,
+    up = Math.min(MASK_H - 1, Math.max(0, Math.floor((Math.asin(Math.max(-1, Math.min(1, Y / Math.hypot(X, Y, Z)))) / Math.PI + 0.5) * MASK_H)));
+  return data[(up * MASK_W + at) * 4] < 128;
+}
+
 // ---------------------------------------------------------------- the material
 
-const VERT = `attribute vec4 tint; attribute vec4 look; attribute vec2 part;
+export const PIT_VERT = `attribute vec4 tint; attribute vec4 look; attribute vec2 part;
 varying vec3 vP; varying vec3 vN; varying vec2 vUv; varying vec4 vTint; varying vec4 vLook; varying vec2 vPart;
 void main() { vP = position; vN = normal; vUv = uv; vTint = tint; vLook = look; vPart = part; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 
@@ -365,11 +385,12 @@ void main() { vP = position; vN = normal; vUv = uv; vTint = tint; vLook = look; 
 // [2] the light from above, and the height of the cabin's middle; [3] from below, and its depth; [4] which way is up, and
 // how lit the panels are; [5] and [6] the screens' glow: where, and how far it carries; [7] and [8] its colors;
 // [9] a shot's or a blast's light: which way, and [10] its color; [11] the metal under the paint, and how worn the paint is. Then the lamps.
-const LIGHT = `
+export const LIGHT = `
 uniform vec4 cabin[${ROWS + 7}]; uniform sampler2D mask;
 const float PI = 3.14159265;
+// (which window is seen from p along d: the windows stand on a ball, never inside the part that is lit)
 vec2 round2(vec3 d) { return vec2(atan(d.x, -d.z) / (2.0 * PI) + 0.5, asin(clamp(d.y, -1.0, 1.0)) / PI + 0.5); }
-vec3 outTo(vec3 p, vec3 d) { vec3 o = p - vec3(0.0, cabin[2].w, cabin[3].w); float b = dot(o, d); float r = cabin[1].w; return normalize(o + d * (sqrt(max(b * b - dot(o, o) + r * r, 0.0)) - b)); }
+vec3 outTo(vec3 p, vec3 d) { vec3 o = p - vec3(0.0, cabin[2].w, cabin[3].w); float b = dot(o, d); float r = max(cabin[1].w, length(o) * 1.15); return normalize(o + d * (sqrt(max(b * b - dot(o, o) + r * r, 0.0)) - b)); }
 float openAt(vec3 p, vec3 d, float lod) { return textureLod(mask, round2(outTo(p, d)), lod).r; }
 vec3 skyAt(vec3 d) { return mix(cabin[3].rgb, cabin[2].rgb, 0.5 + 0.5 * dot(d, cabin[4].xyz)); }
 vec3 seen(vec3 c, vec2 at) { c = 1.0 - exp(-c * 1.25); return pow(c, vec3(1.0 / 2.2)) + (fract(52.9829189 * fract(dot(at, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; }
@@ -383,10 +404,10 @@ float ggx(float nh, float a) { float a2 = a * a; float d = nh * nh * (a2 - 1.0) 
 void main() {
   vec3 N = normalize(vN); vec3 V = normalize(-vP); if (dot(N, V) < 0.0 && vPart.x < -0.5) N = -N;
   vec2 ux = dFdx(vUv), uy = dFdy(vUv); vec3 px = dFdx(vP), py = dFdy(vP);
-  float kind = vLook.x, met = vLook.y, rough = vLook.z, edge = vLook.w, emit = 0.0; vec3 base = vTint.rgb, glow = vec3(0.0); vec4 d;
+  float kind = vLook.x, met = vLook.y, rough = vLook.z, edge = vLook.w, emit = 0.0; if (kind < 0.5 && edge >= 1.0) edge = 1.0 - smoothstep(0.0015, 0.006, (1.0 - abs(edge - 2.0)) * vPart.y * (vPart.x < -0.5 ? 0.4 : 1.0)); vec3 base = vTint.rgb, glow = vec3(0.0); vec4 d;
   if (kind < 3.5) {
     if (kind < 0.5) d = textureGrad(paint, vUv, ux, uy); else if (kind < 1.5) d = textureGrad(metal, vUv, ux, uy);
-    else if (kind < 2.5) d = textureGrad(soft, vUv, ux, uy); else d = textureGrad(tread, vUv, ux, uy);
+    else if (kind < 2.5) d = textureGrad(soft, vUv * 2.5, ux * 2.5, uy * 2.5); else d = textureGrad(tread, vUv, ux, uy);
     base *= d.a * d.a * 2.0; rough += (d.b - 0.5) * 0.7;
   } else {
     vec4 c = textureGrad(sheet, vUv, ux, uy); d = textureGrad(relief, vUv, ux, uy);
@@ -395,31 +416,46 @@ void main() {
   vec3 aN = abs(N); vec2 q, qx, qy;
   if (aN.y > aN.x && aN.y > aN.z) { q = vP.xz; qx = px.xz; qy = py.xz; } else if (aN.x > aN.z) { q = vP.zy; qx = px.zy; qy = py.zy; } else { q = vP.xy; qx = px.xy; qy = py.xy; }
   vec4 w = textureGrad(wear, q * 1.7 + 0.37, qx * 1.7, qy * 1.7); vec4 w2 = textureGrad(wear, q * 0.61, qx * 0.61, qy * 0.61);
+  // (where a round thing turns from one of those planes to the next they fade into each other, or it shows as patches)
+  float m1 = max(aN.x, max(aN.y, aN.z)), m2 = max(min(aN.x, aN.y), min(max(aN.x, aN.y), aN.z)), over = smoothstep(0.72, 1.0, m2 / m1) * 0.5;
+  if (over > 0.0) { vec2 o, ox, oy;
+    if (aN.y == m2) { o = vP.xz; ox = px.xz; oy = py.xz; } else if (aN.x == m2) { o = vP.zy; ox = px.zy; oy = py.zy; } else { o = vP.xy; ox = px.xy; oy = py.xy; }
+    w = mix(w, textureGrad(wear, o * 1.7 + 0.37, ox * 1.7, oy * 1.7), over); w2 = mix(w2, textureGrad(wear, o * 0.61, ox * 0.61, oy * 0.61), over); }
   float ao = vTint.a;
-  if (kind < 0.5) { float chip = smoothstep(0.0, 0.07, edge * (vPart.x < -0.5 ? 0.3 : 0.5) + w.r * 0.62 + w2.b * 0.38 - 0.95 + cabin[11].w) * step(met, 0.5); base = mix(base, cabin[11].rgb * (0.7 + 0.6 * w.b), chip); met = mix(met, 0.9, chip); rough = mix(rough, 0.38, chip); }
+  if (kind < 0.5) { float chip = edge * (vPart.x < -0.5 ? 0.3 : 0.5) + w.r * 0.62 + w2.g * 0.38 - 0.93 + cabin[11].w - 0.6 * (1.0 - smoothstep(0.35, 0.75, ao)); if (chip > -0.2 && met < 0.5) { vec4 w3 = textureGrad(wear, q.yx * 6.7, qx.yx * 6.7, qy.yx * 6.7); chip = smoothstep(0.0, 0.22, chip + (w3.r + w3.g - 1.0) * 0.4); } else chip = 0.0; base = mix(base, cabin[11].rgb * (0.38 + 0.34 * w.g), chip); met = mix(met, 0.75, chip); rough = mix(rough, 0.5, chip); }
   else if (kind < 1.5) { base *= 1.0 + edge * 0.5 * smoothstep(0.35, 0.65, w.r); rough -= edge * 0.12; }
   else if (kind < 3.5) { rough -= edge * 0.15; base *= 1.0 + edge * 0.35 * w.r; }
   // (outside, plates: each its own shade, with a dark seam and streaks behind it)
-  if (vPart.x < -0.5 && kind < 0.5) { vec2 c = q * vec2(3.1, 2.3); c.x += floor(c.y) * 0.37; vec2 i = floor(c), g = abs(fract(c) - 0.5); float o = fract(sin(dot(i, vec2(12.9, 78.2))) * 437.5); vec2 e = max(abs(qx), abs(qy)) * 3.0 + 0.006;
-    float seam = max(smoothstep(0.5 - e.x * 1.6, 0.5 - e.x * 0.6, g.x), smoothstep(0.5 - e.y * 1.6, 0.5 - e.y * 0.6, g.y)); base *= (0.8 + 0.28 * o) * (1.0 - 0.6 * seam) * (0.75 + 0.5 * w2.b); }
+  if (vPart.x < -0.5 && kind < 0.5) { vec2 c = q * vec2(1.15, 0.9), i = floor(c), f = c - i; float o = fract(sin(dot(i, vec2(12.9, 78.2))) * 437.5), o2 = fract(o * 57.3), at = 0.25 + 0.5 * o2, wide = max(length(qx), length(qy));
+    // (metres to the nearest seam: a plate's own edges, and in most of them one cut across or along it)
+    vec2 b = (0.5 - abs(f - 0.5)) / vec2(1.15, 0.9); float cut = o < 0.45 ? abs(f.x - at) / 1.15 : o < 0.85 ? abs(f.y - at) / 0.9 : 1.0, side = o < 0.45 ? step(at, f.x) : o < 0.85 ? step(at, f.y) : 0.0;
+    float gap = min(min(b.x, b.y), cut), run = gap == b.x || (gap == cut && o < 0.45) ? q.y : q.x, seam = (1.0 - smoothstep(0.002, 0.002 + wide * 1.3, gap)) * min(1.0, 0.012 / (wide + 0.004));
+    float rivet = (1.0 - smoothstep(0.005, 0.005 + wide, length(vec2(gap - 0.03, (fract(run * 11.0) - 0.5) / 11.0)))) * (1.0 - smoothstep(0.003, 0.008, wide));
+    base *= (0.93 + 0.13 * fract(o * 91.7 + side * 0.41)) * (1.0 - 0.5 * seam) * (1.0 - 0.3 * rivet) * (0.92 + 0.16 * w2.b); }
   if (vPart.x > 0.5) base *= 0.25;
   float dirt = smoothstep(0.44, 0.78, w2.g * 0.6 + w.g * 0.4 + (1.0 - ao) * 0.22) * (1.0 - emit);
   base *= 1.0 - 0.42 * dirt; rough = clamp(rough + 0.16 * dirt + (w.b - 0.5) * 0.12, 0.09, 1.0);
-  vec2 b = d.xy * 2.0 - 1.0; vec3 p2 = cross(py, N), p1 = cross(N, px); vec3 T = p2 * ux.x + p1 * uy.x, B = p2 * ux.y + p1 * uy.y;
+  vec3 N0 = N; vec2 b = d.xy * 2.0 - 1.0; vec3 p2 = cross(py, N), p1 = cross(N, px); vec3 T = p2 * ux.x + p1 * uy.x, B = p2 * ux.y + p1 * uy.y;
   float inv = max(dot(T, T), dot(B, B)); if (inv > 0.0) { inv = 1.0 / sqrt(inv); N = normalize(N + (T * b.x + B * b.y) * inv); }
+  // (which window a brushed metal gives back is asked with its lines nearly flat, or each line answers for itself: black and white like a bar code)
+  if (kind > 0.5 && kind < 1.5) N0 = normalize(mix(N0, N, 0.08)); else N0 = N;
   bool hull = vPart.x < -0.5; float nv = clamp(dot(N, V), 0.02, 1.0); vec3 F0 = mix(vec3(0.04), base, met); float a = rough * rough;
   vec3 L = cabin[0].xyz; float nl = max(dot(N, L), 0.0); float lit = 1.0; if (!hull && nl > 0.0) lit = openAt(vP, L, 0.0); vec3 sun = cabin[1].rgb * (lit * nl * cabin[0].w * mix(0.35, 1.0, ao));
-  float open = hull ? 1.0 : openAt(vP, N, 5.5); vec3 amb = skyAt(N) * (0.12 + 0.88 * open) * ao;
-  vec3 R = reflect(-V, N); vec3 env = skyAt(R) * (hull ? 1.0 : openAt(vP, R, 1.0 + rough * 6.0)) + skyAt(-R) * 0.06;
+  float open = hull ? 1.0 : openAt(vP, N0, 5.5); vec3 amb = skyAt(N) * (0.12 + 0.88 * open) * ao;
+  vec3 R = reflect(-V, N); vec3 env = skyAt(R) * (hull ? 1.0 : openAt(vP, reflect(-V, N0), 2.0 + rough * 6.0 + 1.6 * (1.0 - met))) + skyAt(-R) * 0.06;
   for (int i = 0; i < 2; i++) { vec4 g = cabin[5 + i]; vec3 to = g.xyz - vP; float s2 = dot(to, to); to *= inversesqrt(s2 + 1e-5); vec3 c = cabin[7 + i].rgb / (1.0 + s2 * g.w) * (hull ? 0.0 : 1.0);
     amb += c * (0.35 + 0.65 * max(dot(N, to), 0.0)) * ao; env += c * 1.6 * pow(max(dot(R, to), 0.0), mix(40.0, 3.0, rough)); }
   if (cabin[10].w > 0.0) { vec3 f = cabin[9].xyz; float hit = hull ? 1.0 : openAt(vP, f, 2.0); amb += cabin[10].rgb * (hit * max(dot(N, f), 0.0) + 0.12 * open) * ao; }
   vec3 H = normalize(L + V); float nh = max(dot(N, H), 0.0), vh = max(dot(V, H), 0.0); vec3 F = F0 + (1.0 - F0) * pow(1.0 - vh, 5.0);
   float k = a * 0.5; float vis = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));
   vec3 Fe = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0);
+  // (what paint gives back of the windows keeps something of its color, or a violet wall is grey wherever a window shines on it)
+  Fe *= mix((1.0 - 0.8 * rough) * mix(vec3(1.0), base / (max(base.r, max(base.g, base.b)) + 0.01), 0.9), vec3(1.0), met);
   vec3 col = base * (1.0 - met) * (sun + amb) + sun * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) + env * Fe * mix(0.5, 1.0, ao);
   int n = int(vPart.x + 0.5) - 1; float level = cabin[4].w; if (vPart.x > 0.5) level = cabin[${ROWS} + n / 4][n % 4];
-  if (kind > 3.5 && edge > 0.0) level = step(edge, level); col += glow * emit * (level * vPart.y);
+  if (kind > 3.5 && edge > 0.0) level = step(edge, level); 
+  if (vPart.x > 0.5) { float ink = smoothstep(0.015, 0.05, emit) * (1.0 - smoothstep(0.12, 0.8, emit)), on = smoothstep(0.16, 0.24, level); col = col * (1.0 - 0.96 * ink * on) + glow * (0.63 * ink * (1.0 - on) + min(emit, emit * emit * 1.15) * level * vPart.y * (1.0 - ink)); }
+  else if (emit > 0.02 && emit < 0.12) col += glow * emit * 7.0; else col += glow * emit * level * vPart.y; // (a sign's letters: pale while it is out, dark while it is lit, to their soft edges)
   gl_FragColor = vec4(seen(col, gl_FragCoord.xy), 1.0);
 }`;
 
@@ -445,17 +481,19 @@ export function cabinLight() {
   return { value: Array.from({ length: ROWS + 7 }, () => new THREE.Vector4()) };
 }
 
-export function pitMaterials({ sheet = null, relief = null, mask = null, light }) {
-  const u = name => ({ value: surfaces[name] || null });
+// `look`: another shader for what is solid, with four surfaces of its own in place of the first four (sfcockpitgrown.js).
+export function pitMaterials({ sheet = null, relief = null, mask = null, light, look = null }) {
+  const u = name => ({ value: surfaces[name] || null }),
+    [paint, metal, soft, tread] = look?.surfaces || SURFACES;
   const solid = new THREE.ShaderMaterial({
-    name: 'sfPit',
-    vertexShader: VERT,
-    fragmentShader: FRAG,
-    uniforms: { cabin: light, paint: u('paint'), metal: u('metal'), soft: u('soft'), tread: u('tread'), wear: u('wear'), sheet: { value: sheet }, relief: { value: relief }, mask: { value: mask } }
+    name: look?.name || 'sfPit',
+    vertexShader: PIT_VERT,
+    fragmentShader: look?.fragmentShader || FRAG,
+    uniforms: { cabin: light, paint: u(paint), metal: u(metal), soft: u(soft), tread: u(tread), wear: u('wear'), sheet: { value: sheet }, relief: { value: relief }, mask: { value: mask } }
   });
   const glass = new THREE.ShaderMaterial({
     name: 'sfPitGlass',
-    vertexShader: VERT,
+    vertexShader: PIT_VERT,
     fragmentShader: GLASS_FRAG,
     uniforms: { cabin: light, wear: u('wear'), mask: { value: mask } },
     transparent: true,

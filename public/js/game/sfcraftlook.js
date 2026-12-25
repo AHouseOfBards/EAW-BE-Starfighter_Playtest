@@ -7,6 +7,14 @@ import { SF_SOURCES, sfSource } from './sffactions.js';
 const model = type => type?.str('Space_Model_Name') || '';
 const source = () => SF_SOURCES[sfSource()];
 
+// What is left out of an engine effect where it is carried with its ship (particles.js `drop`): its ring sprites (HR's
+// OotF_UNSC_Engine_Blue_Ring), and the one flash HR's engines give as they start, 3,000 to 6,000 times the ship's scale
+// wide for a camera far above: near a pilot, a ship whose engines started in view turned the whole screen white.
+export const ENGINE_DROP = {
+  source: 'ring, start flash',
+  test: e => /RING/i.test(e.texture || '') || /^\s*(slip flash|lense flare)\s*$/i.test(e.name || '')
+};
+
 // How large the effect on a ship or craft is drawn, of its own size.
 export function effectScale(name) {
   return source()?.effectScale?.find(([re]) => re.test(name))?.[1] ?? 1;

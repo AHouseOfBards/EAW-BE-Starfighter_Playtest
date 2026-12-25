@@ -2,6 +2,7 @@
 // to 6 seconds (hero craft a little longer), short bursts do not, letting go in time is quicker than overheating, and
 // torpedoes make no heat. A linked pair heats them no faster than one gun, and a rested AI pilot never overheats them.
 import assert from 'node:assert/strict';
+import '../public/js/game/sim.js'; // (first, as the game loads it: sfguns.js and it use each other)
 import { linkedMuzzles } from '../public/js/game/sfguns.js';
 import { HEAT, gunHeat, gunsLocked, gunsRest, heatOf, heatShot, lockGuns } from '../public/js/game/sfheat.js';
 
