@@ -651,7 +651,10 @@ export const landRaidMethods = {
     for (let d = -600; d <= 1500; d += 100) z = Math.max(z, land.floorAt(x + c * d, y + s * d));
     const open = h => [-110, -55, 0, 55, 110].every(o => land.hit(x - c * 600 - s * o, y - s * 600 + c * o, h, x + c * 1500 - s * o, y + s * 1500 + c * o, h) < 0);
     // (some maps have spires far higher than their hills)
-    for (let k = 0; k < 40 && !open(z - 15); k++) z += 45;
+    // (and the dive to there, at a craft's usual pace: a map's plants and arches hang out over open ground)
+    const way = [0, 0.3, 0.6, 0.9, 1.2, 1.6, 2, 2.5, RAID.drop.out].map(s => ({ d: 130 * (RAID.inside - s) - RAID.drop.back * (s / RAID.drop.secs) ** 3, up: diveHigh(s) })),
+      drops = h => [-55, 0, 55].every(o => way.every((b, i) => !i || land.hit(x + c * way[i - 1].d - s * o, y + s * way[i - 1].d + c * o, h + way[i - 1].up, x + c * b.d - s * o, y + s * b.d + c * o, h + b.up) < 0));
+    for (let k = 0; k < 40 && !(open(z - 15) && drops(z - 15)); k++) z += 45;
     return z;
   },
 
