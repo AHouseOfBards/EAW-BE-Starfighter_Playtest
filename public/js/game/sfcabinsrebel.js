@@ -1375,7 +1375,7 @@ export function falcon(k) {
           k.at(e * 0.13, 0.103, 0.012, 0.5, 0, 0, () => k.lamp(0.012, 0.012, 0.006, s.lit.bad, 'panel', { round: true, level: 0.7, body: s.dark }));
         });
       });
-    });
+    }, false, 0.55); // (full over, its grip stays below his screens)
     k.at(x, 0, 0, () => pedals(k, 0.13, -0.7, -0.895, s));
   }
   // ---- seats: high backs, straps, a wrap of tape
