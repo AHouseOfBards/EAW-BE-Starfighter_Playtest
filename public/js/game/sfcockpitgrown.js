@@ -125,6 +125,53 @@ export const GROWN_SURFACES = {
       }
     return made(h, R, n, 0.2);
   },
+  // Bark: long plates with furrows between them, that part and meet again, fine fibres on each (they run up the picture)
+  bark(n) {
+    const r = random(181),
+      [h, a, b, f, w, R] = sheets(n, 6);
+    for (const [c, g] of [[5, 1], [11, 0.5]]) noise(a, n, c, g, r, Math.ceil(c / 2));
+    noise(b, n, 17, 1, r, 4);
+    noise(b, n, 37, 0.4, r, 9);
+    noise(f, n, 150, 0.7, r, 12);
+    noise(f, n, 340, 0.4, r, 30);
+    noise(w, n, 60, 0.6, r, 60);
+    noise(R, n, 13, 0.14, r, 6);
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        const i = y * n + x,
+          e = Math.min(1, Math.abs(b[y * n + ((x + Math.round(a[i] * n * 0.02) + n) % n)]) * 3.4);
+        h[i] = 4.6 * e * e * (3 - 2 * e) + f[i] * (0.9 + 1.0 * e) + w[i] * 0.5 + a[i] * 0.8;
+        R[i] += 0.66 - 0.12 * e + 0.1 * f[i];
+      }
+    cells(n, 19, r, (i, d, _, own) => { const q = d / 0.2; if (own < 0.12 && q < 1.4) h[i] += q < 1 ? 1.8 * (1 - q * q) - 2.6 * Math.max(0, 1 - q * 2.2) : 0; });
+    return made(h, R, n, 0.17);
+  },
+  // A stem: fibres along it, no two alike, and small pale pores
+  stem(n) {
+    const r = random(191),
+      [h, a, R] = sheets(n, 3);
+    noise(a, n, 6, 1, r, 3);
+    noise(h, n, 31, 0.9, r, 3);
+    noise(h, n, 83, 0.8, r, 5);
+    noise(h, n, 210, 0.5, r, 12);
+    noise(h, n, 24, 0.7, r, 24);
+    noise(R, n, 9, 0.1, r, 4);
+    for (let i = 0; i < n * n; i++) (R[i] += 0.46 + 0.06 * h[i]), (h[i] += a[i] * 1.3);
+    cells(n, 46, r, (i, d, _, own) => { const q = d / 0.17; if (own < 0.22 && q < 1) h[i] += 0.7 * (1 - q * q); });
+    return made(h, R, n, 0.12);
+  },
+  // A leaf: skin between fine veins that part into a net, a finer net inside that, clouded where it is older
+  leaf(n) {
+    const r = random(199),
+      [h, a, R] = sheets(n, 3);
+    for (const [c, g] of [[4, 1.5], [9, 1.1], [23, 0.7], [60, 0.4]]) noise(a, n, c, g, r);
+    noise(R, n, 11, 0.1, r);
+    cells(n, 26, r, (i, d, e) => { const q = smoothstep(0, 0.13, e - d); h[i] += 0.85 * q; R[i] += 0.06 * (1 - q); });
+    cells(n, 74, r, (i, d, e) => (h[i] += 0.7 * smoothstep(0, 0.2, e - d)));
+    cells(n, 170, r, (i, d, e) => (h[i] += 0.45 * smoothstep(0, 0.35, e - d)));
+    for (let i = 0; i < n * n; i++) (h[i] += a[i]), (R[i] += 0.4);
+    return made(h, R, n, 0.12);
+  },
   // Metal folded and drawn out many times: bands that wander, hardly to be felt
   alloy(n) {
     const r = random(131),
@@ -296,6 +343,8 @@ const CORAL = `    float bone = vLook.y, flesh = vLook.w; win = vUv.x; clear = v
     base = col; rough = rg; ao *= dark; clear *= smoothstep(0.05, 0.75, h);
 `;
 export const GROWN_LOOK = { grown: true, name: 'sfPitGrown', vertexShader: PIT_VERT, fragmentShader: frag(CORAL), surfaces: ['coral', 'bone', 'flesh', 'sinew'] };
+// The same, of what a ship from Zonama Sekot is grown of: bark, stem, leaf and tendril.
+export const SEKOT_LOOK = { ...GROWN_LOOK, surfaces: ['bark', 'stem', 'leaf', 'sinew'] };
 
 // The Covenant's: metal near to black, chased and polished in places, with a damask of oil colors that only its highlights show,
 // and padding of small hexagons. A corner has how polished it is and how much of it is padding in `look`, how much of it is
