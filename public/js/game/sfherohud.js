@@ -1,6 +1,8 @@
 // The pilot's warning that an enemy Hero's ability is on them (sfheroabilities.js heroThreat): what it is, how long, and
 // what to do about it, above the reticle; and what it does to the view. Drawing only.
 
+import { SF_PREFS } from './sfprefs.js';
+
 // What gets a pilot out of each.
 const WAY_OUT = {
   HARMONIC_BOMB: 'TURN AWAY',
@@ -34,13 +36,13 @@ export function drawHeroThreat(ctx, t, { width, height, scale = 1, now = 0, labe
       const side = i % 2,
         w = width * (0.03 + 0.13 * noise(slot * 1.7 + i)),
         h = scale * (1.5 + 7 * noise(i + slot * 0.3));
-      ctx.fillStyle = `rgba(${rgb}, ${(0.1 + 0.3 * noise(slot + i * 7)).toFixed(3)})`;
+      ctx.fillStyle = `rgba(${rgb}, ${((0.1 + 0.3 * noise(slot + i * 7)) * SF_PREFS.flash).toFixed(3)})`;
       ctx.fillRect(side ? width - w : 0, height * noise(slot * 2.3 + i * 5.7), w, h);
     }
   } else if (t.kind === 'SF_TRACTOR' || t.kind === 'SF_BUZZ') {
     const g = ctx.createRadialGradient(cx, cy, Math.min(width, height) * 0.45, cx, cy, Math.max(width, height) * 0.7);
     g.addColorStop(0, `rgba(${rgb}, 0)`);
-    g.addColorStop(1, `rgba(${rgb}, ${(0.16 + 0.07 * Math.sin(now * 11)).toFixed(3)})`);
+    g.addColorStop(1, `rgba(${rgb}, ${(0.16 + 0.07 * SF_PREFS.flash * Math.sin(now * 11)).toFixed(3)})`);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, width, height);
   }

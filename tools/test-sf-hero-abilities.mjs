@@ -115,6 +115,10 @@ for (const fac of factions) {
       const was = w.audio;
       w.audio = { playAt: (p, name, x, y, from, z) => page.heard.push([name, x, y, z]) };
       drawHeroFx(view, w, view.camera.position);
+      for (const b of view.sfHeroLight.batches) {
+        page.drawn += b.count;
+        assert(b.arrays.every(A => A.subarray(0, b.count * 4).every(Number.isFinite)), `${r.key}: ${flown()?.sfHeroOn?.map(e => e.k)} is drawn with numbers (${b.mesh.material.name})`);
+      }
       w.audio = was;
     };
     w.onEvent = (name, d) => name === 'sfSeismic' && (w.seismicBlasts ||= []).push({ ...d, at: w.time });

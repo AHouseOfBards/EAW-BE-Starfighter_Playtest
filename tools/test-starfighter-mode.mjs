@@ -866,14 +866,18 @@ const bigMap = await loadMap(dynamicName('large', 7));
   assert.equal(sf.phase, 'last_fight', 'no side takes the offense now');
   // both sides' bombers come at the same moment, wave after wave
   const waves = [];
-  let was = false;
+  let was = false,
+    alone = 0;
   for (let i = 0; i < 1000; i++) {
     sf.update(0.1);
-    const on = [st0, st1].map(st => sf.strikeOf(st));
+    const on = [st0, st1].map(st => sf.strikeOf(st)),
+      left = [st0, st1].map(st => st.aiBombers.some(q => q && !q.dead));
+    if (left[0] && left[1] && on[0] !== on[1]) alone++;
     if (!was && (on[0] || on[1])) waves.push(on.join());
     was = on[0] || on[1];
   }
   assert(waves.length >= 1 && waves.every(x => x === 'true,true'), `both sides' bomber strikes come together (${waves.join(' ')})`);
+  assert.equal(alone, 0, 'and leave together');
   // its end: the side whose Flagship is less hurt wins, and the loser retreats
   st1.flagship.health = st1.flagship.maxHealth * 0.2;
   st0.flagship.health = st0.flagship.maxHealth * 0.5;
