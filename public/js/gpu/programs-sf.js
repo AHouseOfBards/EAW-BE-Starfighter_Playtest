@@ -552,6 +552,7 @@ var<private> bent: vec3f;
 var<private> white: f32;
 var<private> day: f32;
 var<private> calm: f32;
+var<private> more: f32;
 var<private> vWorld: vec3f;
 var<private> part: f32;
 var<private> thick: f32;
@@ -596,8 +597,8 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
     if (first > 0.0) { let a = SMALLER * at + 0.37; let ax = SMALLER * gx; let ay = SMALLER * gy; h += textureSampleGrad(mapT, mapS, a, pic, ax, ay).rgb * first; hb += (textureSampleGrad(bumpT, bumpS, a, bum, ax, ay).xy * 2.0 - 1.0) * first; }
     if (second > 0.0) { let a = SMALLEST * at + 0.71; let ax = SMALLEST * gx; let ay = SMALLEST * gy; h += textureSampleGrad(mapT, mapS, a, pic, ax, ay).rgb * second; hb += (textureSampleGrad(bumpT, bumpS, a, bum, ax, ay).xy * 2.0 - 1.0) * second; }
     let share = smoothstep(0.0, 1.0, near);
-    t = vec4f(mix(t.rgb, mean, 0.3 * share) * mix(vec3f(1.0), clamp((h + 0.03) / (mean + 0.03), vec3f(0.4), vec3f(1.9)), 0.62 * share), t.a);
-    b = vec3f(b.xy * (1.0 - 0.3 * share) + hb * 0.7 * share, b.z);
+    t = vec4f(mix(t.rgb, mean, 0.3 * share) * mix(vec3f(1.0), clamp((h + 0.03) / (mean + 0.03), vec3f(0.4), vec3f(1.9)), 0.62 * share * (0.4 + 0.6 * more)), t.a);
+    b = vec3f(b.xy * (1.0 - 0.3 * share * more) + hb * 0.7 * share * more, b.z);
   }
   if (own) { t = vec4f(t.rgb * (1.0 + slow * vec3f(0.15, 0.13, 0.08)), t.a); }
   let kind = clamp(i32(G.matSpecular[i].w), 0, 3);
@@ -606,9 +607,9 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
     var f = (fineOf(kind, at * r, gx * r, gy * r) * 2.0 - 1.0) * (1.0 - smoothstep(4.0, 32.0, dots));
     if (dots < 1.2) { f += (fineOf(kind, at.yx * r * 4.3, gx.yx * r * 4.3, gy.yx * r * 4.3).grba * 2.0 - 1.0) * 0.8 * (1.0 - smoothstep(0.1, 1.2, dots)); }
     f *= fract(G.matSpecular[i].w) * (0.3 + 0.7 * thick);
-    t = vec4f(t.rgb * (1.0 + f.b * 0.5), t.a); b = vec3f(b.xy + f.rg * 0.6, b.z);
+    t = vec4f(t.rgb * (1.0 + f.b * (0.25 + 0.25 * more)), t.a); b = vec3f(b.xy + f.rg * 0.6 * more, b.z);
   }
-  b = vec3f(b.xy * calm, b.z);
+  b = vec3f(b.xy * mix(1.0, calm, more), b.z);
   let Tv = normalize(U - n * dot(U, n)); let Bv = normalize(V - n * dot(V, n));
   bent += (Tv * b.x + Bv * b.y + n * b.z) * w;
   tint += t.rgb * G.matDiffuse[i].rgb * w; gloss += t.a * G.matSpecular[i].rgb * w; white += fract(G.matDiffuse[i].w) * 2.5 * w;
@@ -616,7 +617,7 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   vWorld = v.vWorld; part = v.vShade.y; thick = v.vShade.z; slow = v.vShade.w; far = distance(P.cameraPosition, vWorld);
   n = normalize(v.vNormal); dPx = dpdx(vWorld); dPy = dpdy(vWorld);
-  day = smoothstep(0.32, 0.56, dot(P.fogTint, vec3f(0.3, 0.59, 0.11))); calm = mix(1.0, clamp(P.sunDir.z * 1.5, 0.3, 1.0), day);
+  day = smoothstep(0.32, 0.56, dot(P.fogTint, vec3f(0.3, 0.59, 0.11))); calm = mix(1.0, clamp(P.sunDir.z * 1.5, 0.3, 1.0), day); more = smoothstep(0.78, 0.98, calm);
   let cl = textureSample(cloudsT, cloudsS, (vWorld.xy + G.cloudAt.xy) / G.cloudAt.z).rgb;
   let stood = textureSample(footT, footS, vWorld.xy * G.footAt.x + G.footAt.y).r;
   let Ly = v.vLayers;
@@ -700,8 +701,8 @@ fn wisps(q: vec2f, gx: vec2f, gy: vec2f) -> f32 {
     var made = mix(col, cloud, smoothstep(0.42, 0.86, s) * smoothstep(0.02, 0.36, z) * 0.8);
     if (D.look.w > 0.0) {
       let c = textureSampleGrad(coverT, coverS, vec2f(v.vUv.x * D.look.z + D.over.z, v.vUv.y * D.look.z), mx * D.look.z, my * D.look.z);
-      let game = mix(col, c.rgb, c.a) * 1.12;
-      made = mix(made, game * (1.0 + (s - h) * 0.5 * smoothstep(0.05, 0.4, z)) + warm * (warmth * 0.12 + pow(toSun, 14.0) * 0.16) * power, D.look.w);
+      let game = textureSampleGrad(mapT, mapS, v.vUv, mx, my).rgb + c.rgb * c.a * 0.35;
+      made = mix(made, game * (1.0 + (s - h) * 0.4 * smoothstep(0.05, 0.4, z)) + warm * pow(toSun, 60.0) * 0.12 * power, D.look.w);
     }
     col = made;
   } else if (D.look.x < 1.5) { let star = textureSampleGrad(coverT, coverS, v.vUv * D.look.z, mx * D.look.z, my * D.look.z); col += star.rgb * star.a * D.look.w * select(1.0, (1.0 - smoothstep(0.08, 0.4, dot(col, vec3f(0.3, 0.59, 0.11)))) * smoothstep(0.04, 0.35, z), D.look.w > 0.5); }

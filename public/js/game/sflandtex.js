@@ -216,7 +216,7 @@ const FRAG = `
   const mat2 TURN = mat2(0.421, 0.089, -0.089, 0.421);
   const mat2 SMALLER = mat2(4.1, 2.3, -2.3, 4.1), SMALLEST = mat2(-7.6, 20.7, -20.7, -7.6);
   const float WIDE[4] = float[4](${WIDE.map(v => v.toFixed(1)).join(', ')});
-  vec3 n, dPx, dPy, tint, gloss, bent; float far, white, day, calm;
+  vec3 n, dPx, dPy, tint, gloss, bent; float far, white, day, calm, more;
   vec4 fineOf(int kind, vec2 at, vec2 gx, vec2 gy) {
     if (kind == 0) return textureGrad(fineA, at, gx, gy);
     if (kind == 1) return textureGrad(fineB, at, gx, gy);
@@ -259,8 +259,8 @@ const FRAG = `
       if (first > 0.0) { vec2 a = SMALLER * at + 0.37, ax = SMALLER * gx, ay = SMALLER * gy; h += textureGrad(map, vec3(a, pic), ax, ay).rgb * first; hb += (textureGrad(bump, vec3(a, bum), ax, ay).xy * 2.0 - 1.0) * first; }
       if (second > 0.0) { vec2 a = SMALLEST * at + 0.71, ax = SMALLEST * gx, ay = SMALLEST * gy; h += textureGrad(map, vec3(a, pic), ax, ay).rgb * second; hb += (textureGrad(bump, vec3(a, bum), ax, ay).xy * 2.0 - 1.0) * second; }
       float share = smoothstep(0.0, 1.0, near);
-      t.rgb = mix(t.rgb, mean, 0.3 * share) * mix(vec3(1.0), clamp((h + 0.03) / (mean + 0.03), 0.4, 1.9), 0.62 * share);
-      b.xy = b.xy * (1.0 - 0.3 * share) + hb * 0.7 * share;
+      t.rgb = mix(t.rgb, mean, 0.3 * share) * mix(vec3(1.0), clamp((h + 0.03) / (mean + 0.03), 0.4, 1.9), 0.62 * share * (0.4 + 0.6 * more));
+      b.xy = b.xy * (1.0 - 0.3 * share * more) + hb * 0.7 * share * more;
     }
     // (and a slow change of light and colour over the land)
     if (broken) t.rgb *= 1.0 + vShade.w * vec3(0.15, 0.13, 0.08);
@@ -271,9 +271,9 @@ const FRAG = `
       // (and finer again for ground right under the craft)
       if (dots < 1.2) f += (fineOf(kind, at.yx * r * 4.3, gx.yx * r * 4.3, gy.yx * r * 4.3).grba * 2.0 - 1.0) * 0.8 * (1.0 - smoothstep(0.1, 1.2, dots));
       f *= fract(matSpecular[i].w) * (0.3 + 0.7 * vShade.z);
-      t.rgb *= 1.0 + f.b * 0.5; b.xy += f.rg * 0.6;
+      t.rgb *= 1.0 + f.b * (0.25 + 0.25 * more); b.xy += f.rg * 0.6 * more;
     }
-    b.xy *= calm;
+    b.xy *= mix(1.0, calm, more);
     vec3 T = normalize(U - n * dot(U, n)), B = normalize(V - n * dot(V, n));
     bent += (T * b.x + B * b.y + n * b.z) * w;
     tint += t.rgb * matDiffuse[i].rgb * w; gloss += t.a * matSpecular[i].rgb * w; white += fract(matDiffuse[i].w) * 2.5 * w;
@@ -281,8 +281,9 @@ const FRAG = `
   void main() {
     n = normalize(vNormal); far = distance(cameraPosition, vWorld); dPx = dFdx(vWorld); dPy = dFdy(vWorld);
     tint = gloss = bent = vec3(0.0); white = 0.0;
-    // (under a low sun by day every furrow had a black side and a yellow one, and soil lay in stripes like a zebra's)
-    day = smoothstep(0.32, 0.56, dot(fogTint, vec3(0.3, 0.59, 0.11))); calm = mix(1.0, clamp(sunDir.z * 1.5, 0.3, 1.0), day);
+    // (under a low sun by day every furrow had a black side and a yellow one, and soil lay in stripes like a zebra's: there the
+    // ground has the relief of its own picture and no more)
+    day = smoothstep(0.32, 0.56, dot(fogTint, vec3(0.3, 0.59, 0.11))); calm = mix(1.0, clamp(sunDir.z * 1.5, 0.3, 1.0), day); more = smoothstep(0.78, 0.98, calm);
     vec4 w = vec4((1.0 - vCorner.x) * (1.0 - vCorner.y), vCorner.x * (1.0 - vCorner.y), (1.0 - vCorner.x) * vCorner.y, vCorner.x * vCorner.y);
     if (vLayers.y == vLayers.x) { w.x += w.y; w.y = 0.0; }
     if (vLayers.z == vLayers.x) { w.x += w.z; w.z = 0.0; } else if (vLayers.z == vLayers.y) { w.y += w.z; w.z = 0.0; }

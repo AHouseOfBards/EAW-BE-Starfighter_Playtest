@@ -56,8 +56,8 @@ const FRAG = `
       // (a sun low in pale haze under a warm sky: as the game has it, its clouds only finer)
       if (look.w > 0.0) {
         vec4 c = textureGrad(cover, vec2(vUv.x * look.z + over.z, vUv.y * look.z), mx * look.z, my * look.z);
-        vec3 game = mix(col, c.rgb, c.a) * 1.12;
-        made = mix(made, game * (1.0 + (s - h) * 0.5 * smoothstep(0.05, 0.4, z)) + warm * (warmth * 0.12 + pow(toSun, 14.0) * 0.16) * power, look.w);
+        vec3 game = textureGrad(map, vUv, mx, my).rgb + c.rgb * c.a * 0.35;
+        made = mix(made, game * (1.0 + (s - h) * 0.4 * smoothstep(0.05, 0.4, z)) + warm * pow(toSun, 60.0) * 0.12 * power, look.w);
       }
       col = made;
     } else if (look.x < 1.5) {
@@ -235,7 +235,7 @@ function hazeOf(rim, root, made) {
     blue = clamp((own.b - own.r) * 9, 0, 1) * clamp((own.b - own.r - c.b + c.r) * 9, 0, 1),
     // (how far the sun is low in pale haze under a warm sky: that haze is the light there)
     dusk = made ? day * THREE.MathUtils.smoothstep(c.r - c.b - own.r + own.b, 0.1, 0.25) * THREE.MathUtils.smoothstep(lum(own.r, own.g, own.b), 0.5, 0.7) : 0,
-    share = clamp(0.55 + (lum(c.r, c.g, c.b) - lum(own.r, own.g, own.b)) * 1.5, 0.45, 0.85) * (0.15 + 0.85 * day) * (1 - 0.9 * blue) * (1 - 0.8 * dusk);
+    share = clamp(0.55 + (lum(c.r, c.g, c.b) - lum(own.r, own.g, own.b)) * 1.5, 0.45, 0.85) * (0.15 + 0.85 * day) * (1 - 0.9 * blue) * (1 - dusk);
   let x = 0,
     y = 0;
   for (const q of rim) {
@@ -248,7 +248,7 @@ function hazeOf(rim, root, made) {
   // (what is far off is paler than the sky over it, and bluer: but not under a sky of dust)
   if (made) {
     const l = lum(own.r, own.g, own.b);
-    own.lerp(new THREE.Color(l * 0.98, l, l * 1.06), 0.35 * day * clamp(1 - (own.r - own.b) * 3, 0, 1));
+    own.lerp(new THREE.Color(l * 0.98, l, l * 1.06), 0.35 * day * (1 - dusk) * clamp(1 - (own.r - own.b) * 3, 0, 1));
   }
   // (white haze is no white hole in the picture)
   own.multiplyScalar(Math.min(1, 0.93 / Math.max(own.r, own.g, own.b, 0.01), GLOWS / Math.max(lit(own.r, own.g, own.b), 0.01)));
@@ -257,7 +257,7 @@ function hazeOf(rim, root, made) {
     S = lighting.sunColor.value,
     most = Math.max(S.r, S.g, S.b, 0.01),
     low = 1 - sun.z * 0.7;
-  const more = ['r', 'g', 'b'].map(k => (clamp(hot.reduce((v, q) => v + q[k], 0) / hot.length - own[k], -0.3, 0.3) * 0.7 + (0.08 * powerOf(own) * S[k]) / most) * low * (1 - 0.9 * blue)),
+  const more = ['r', 'g', 'b'].map(k => (clamp(hot.reduce((v, q) => v + q[k], 0) / hot.length - own[k], -0.3, 0.3) * 0.7 + (0.08 * powerOf(own) * S[k]) / most) * low * (1 - 0.9 * blue) * (1 - dusk)),
     past = Math.max(0, lit(own.r, own.g, own.b) + lit(...more) - GLOWS);
   // (warmer toward the sun, but no lighter than that there either)
   hazeSun.value.setRGB(...more.map(v => v - past));

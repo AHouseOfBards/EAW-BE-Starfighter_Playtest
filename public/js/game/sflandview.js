@@ -268,6 +268,10 @@ function partsOf(inst) {
   return out;
 }
 
+// Whether a low plant drawn as `parts` is no more than a few large leaves: more of them on top of each other were one flat
+// dark shape, so it stays as the game has it.
+const fewOf = parts => parts.reduce((n, q) => n + (q.geometry.index?.count ?? q.geometry.attributes.position.count) / 3, 0) <= 16;
+
 // The model files of `things` that are of a plant in flower.
 async function inFlower(things) {
   const out = new Set(),
@@ -298,6 +302,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
     leafy = new Map(), // (the mean colour of a low plant's picture)
     halves = new Map(), // (of those, for their shadows)
     grassy = new Set(),
+    few = new Set(),
     hangs = new Map(), // (how far its foot is off the ground: hangOf)
     // (by shape and picture: the game's flowers and its grass are often the same cards)
     tufts = new Map(),
@@ -336,6 +341,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
       // (one that stands on roots of its own is let in as far as they are thin: it stood on their tips)
       const own = parts.filter(q => !q.material.transparent).map(q => new THREE.Box3().setFromObject(q));
       // (grass stands as the game has it)
+      if (low && parts.length && fewOf(parts)) few.add(o.file), grassy.add(o.file);
       if (parts.length && parts.every(q => q.geometry.boundingBox || (q.geometry.computeBoundingBox(), 1)) && parts.every(q => cardsOf(q.geometry))) grassy.add(o.file);
       hangs.set(o.file, grassy.has(o.file) ? 0 : low ? (name ? await hangOf(parts, name) : 0) : own.length ? Math.min(6, 0.045 * (Math.max(...own.map(b => b.max.z)) - Math.min(...own.map(b => b.min.z)))) : 0);
     }
@@ -362,7 +368,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
         tufts.get(o.geometry).set(picture, geo ? { geo, material: await grassOf(name, picture) } : { geo: tuftsOf(o.geometry), material: leaves.of(o.material) });
       }
       const kind = kinds.get(file);
-      if (!inst || !kind.plant || meshes.some(o => tuftOf(o)?.geo?.attributes.leaf)) continue;
+      if (!inst || !kind.plant || few.has(file) || meshes.some(o => tuftOf(o)?.geo?.attributes.leaf)) continue;
       inst.root.updateMatrixWorld(true);
       const parts = partsOf(inst).filter(o => o.material.uniforms?.map?.value?.isTexture && !o.material.userData.additive);
       if (parts.length && parts.length === partsOf(inst).length) plants.set(file, await plantOf(parts, kind.tree));
