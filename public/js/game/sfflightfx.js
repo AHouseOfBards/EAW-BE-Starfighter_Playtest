@@ -62,9 +62,13 @@ export class HurtCraft {
     this.near.push({ u, d2 });
   }
 
-  // `puff` is the renderer's spawnParticle.
-  end(now, dt, sprites, puff) {
-    const near = this.near;
+  // `puff` is the renderer's spawnParticle, `air` the air of the planet below (sfair.js), if there is one: its wind takes the
+  // smoke along, which rises.
+  end(now, dt, sprites, puff, air = null) {
+    const near = this.near,
+      bx = air ? air.wind.x * air.wind.speed : 0,
+      by = air ? air.wind.y * air.wind.speed : 0,
+      up = air ? 9 : 0;
     if (!near.length) {
       if (this.owed.size) this.owed.clear();
       return;
@@ -98,7 +102,7 @@ export class HurtCraft {
           py = y - fy * back,
           pz = z - fz * back,
           drift = () => (Math.random() - 0.5) * 7;
-        puff(px, py, pz, fx * speed * 0.12 + drift(), fy * speed * 0.12 + drift(), fz * speed * 0.12 + drift(), size * 0.7, size * 2, 0.9, grey, grey * 1.02, grey * 1.1, 0.8);
+        puff(px, py, pz, fx * speed * 0.12 + drift() + bx, fy * speed * 0.12 + drift() + by, fz * speed * 0.12 + drift() + up, size * 0.7, size * 2, 0.9, grey, grey * 1.02, grey * 1.1, 0.8);
         if (burning) puff(px, py, pz, fx * speed * 0.4 + drift(), fy * speed * 0.4 + drift(), fz * speed * 0.4 + drift(), size * 0.35, size * 0.5, 0.3, 1, 0.5, 0.16, 0.7);
       }
       owed -= Math.floor(owed);

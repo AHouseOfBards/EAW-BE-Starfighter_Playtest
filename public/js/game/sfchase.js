@@ -634,6 +634,8 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
       steady = 0.0011 * (this.rumble || 0) + (this.inCockpit ? 0.0026 : 0.0034) * this.rideShake * swell,
       hit = 0.012 * this.shock * this.shock,
       amp = steady + hit;
+    // (a storm's gusts roll the view slowly about the way it looks, so the middle of it, where the pilot aims, stays put)
+    if (this.sway > 0.01) cam.rotateZ(0.016 * this.sway * (Math.sin(t * 1.7) * 0.6 + Math.sin(t * 2.9 + 1.3) * 0.4));
     if (amp < 1e-5) return;
     cam.rotateX(amp * (Math.sin(t * 31) * 0.5 + Math.sin(t * 19.3 + 1.1) * 0.5));
     cam.rotateY(amp * (Math.sin(t * 27.1 + 2.4) * 0.5 + Math.sin(t * 16.7 + 0.6) * 0.5));

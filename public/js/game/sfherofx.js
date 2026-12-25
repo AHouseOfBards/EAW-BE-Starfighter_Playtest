@@ -1496,5 +1496,7 @@ export function drawHeroFx(r, world, eye) {
     look.draw(s, G.now - s.e.at, left, b);
   }
   if (world.seismicBlasts?.length) world.seismicBlasts = world.seismicBlasts.filter(seismic);
+  // (what the air of a planet has of such light and smoke: sfair.js)
+  if (r.sfLandView?.world === world) r.sfLandView.air.bands(L);
   L.end();
 }
