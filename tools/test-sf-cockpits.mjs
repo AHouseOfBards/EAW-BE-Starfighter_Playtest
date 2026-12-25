@@ -240,6 +240,16 @@ if (!MOD) {
       if (!o.userData.screen) return;
       const p = o.getWorldPosition(new THREE.Vector3()).project(eye);
       assert(panelAt(v, eye, (p.x + 1) / 2, (1 - p.y) / 2), `${id}: no marker shows over the targeting computer`);
+      // (nor while the craft moves: the cabin has its new place before its meshes do)
+      v.panels.clear();
+      v.root.position.x += 40;
+      eye.position.x += 40;
+      eye.updateMatrixWorld(true);
+      assert(panelAt(v, eye, (p.x + 1) / 2, (1 - p.y) / 2), `${id}: a moving craft shows a marker over the targeting computer`);
+      v.root.position.x -= 40;
+      eye.position.x -= 40;
+      eye.updateMatrixWorld(true);
+      v.panels.clear();
     });
     // (nor over a cabin's live screens, which are drawn over openings in its boards)
     if (v.cabin) {
