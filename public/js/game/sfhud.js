@@ -1732,7 +1732,14 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.fillStyle = '#f2c96b';
         // (clear of the arrow: moved in by half its width as well where the arrow points sideways)
         const half = ctx.measureText(`${dist}m`).width / 2;
-        ctx.fillText(`${dist}m`, ax - sx * (16 * uiScale + half * Math.abs(sx)), ay - sy * 20 * uiScale + 3);
+        const tx = ax - sx * (16 * uiScale + half * Math.abs(sx)),
+          ty = ay - sy * 20 * uiScale + 3;
+        // (dark round the edges, or it is lost against a bright sky)
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 3 * uiScale;
+        ctx.strokeStyle = 'rgba(8, 7, 6, 0.75)';
+        ctx.strokeText(`${dist}m`, tx, ty);
+        ctx.fillText(`${dist}m`, tx, ty);
         ctx.textAlign = 'left';
       }
 
