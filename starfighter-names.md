@@ -95,6 +95,23 @@ faction are in `starfighter-factions.md`.
 
 A torpedo that goes through the shield and lands on a hardpoint damages the hardpoint, not the hull.
 
+### Key systems
+
+What Deep Strike's second part is about: the parts of the target its attackers must destroy, two to nine of them. Each is
+marked with one of these names, and a target lock on any part of any ship uses the same names (`systemName()` in
+`sfsystems.js`). Never "system" or "subsystem" alone to a player.
+
+| Name | What it is |
+| --- | --- |
+| ENGINES | Any engine. |
+| SHIELDS | A shield generator |
+| HANGAR | A fighter bay |
+| GRAVITY WELL, TRACTOR BEAM | As they say |
+| TURBOLASER, LASER CANNON, ION CANNON, MASS DRIVER, MEGAMASER, SUPERLASER, TORPEDOES, MISSILES | A gun or launcher, by the mod's own name for it, then by what it fires |
+| MAC | A UNSC ship's main gun (Halo). The Covenant has none: its great gun is the ENERGY PROJECTOR, its others PLASMA CANNON |
+| DOVIN BASAL | A Yuuzhan Vong ship's engine and shield in one |
+| GUN | A gun whose mod says nothing about what it is |
+
 ## What a pilot sees
 
 | Name | What it is | In the code |

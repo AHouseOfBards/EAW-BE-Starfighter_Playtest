@@ -20,6 +20,7 @@ import { drawHealthTicks, drawTailMark } from './sfreticle.js';
 import { reachOf } from './sflandraid.js';
 import { AT_SLACK, shownAt } from './unitposes.js';
 import { panelAt } from './sfpanels.js';
+import { systemName } from './sfsystems.js';
 import { SF_PREFS } from './sfprefs.js';
 import { foeRGB, radarMark, sideColour } from './sfcolours.js';
 
@@ -83,6 +84,7 @@ const _lead = { x: 0, y: 0, z: 0 },
   _missileLead = { x: 0, y: 0, z: 0 };
 const xyz = p => [p.x, p.y, p.z];
 const _hpPos = { x: 0, y: 0, z: 0 };
+const _aimPos = { x: 0, y: 0, z: 0 };
 
 const FONT_UI = '"EmpireAtWar-Medium", "EmpireAtWar", "Eurostile", "Segoe UI", sans-serif';
 const FONT_MONO = '"EmpireAtWar-Medium", Consolas, "Cascadia Code", monospace';
@@ -1369,7 +1371,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           bGrad.addColorStop(1, 'rgba(18, 15, 7, 0.96)');
           ctx.fillStyle = bGrad;
           ctx.fillRect(bx, by, bw, bh);
-          ctx.strokeStyle = '#d8ba56';
+          // (a loss of the pilot's own side is edged in red)
+          const bad = state.sfBanner.progress === 'bad';
+          ctx.strokeStyle = bad ? sideColour('#ff5a36') : '#d8ba56';
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.moveTo(bx, by + bh);
@@ -1476,7 +1480,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           dz = (u.z || 0) - (fighter.z || 0);
         const d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > maxRange2 || d2 < 25) continue;
-        if (u.dead || u === fighter || u === target || u.sfInvincible || u.sfSetPiece || u.player?.id < 0 || u.player?.team === myTeam) continue;
+        if (u.dead || u === fighter || u === target || u.sfInvincible || u.sfSetPiece || u.player?.id < 0 || u.player?.team === myTeam || world.starfighterMode?.closedTarget?.(u)) continue;
         if (world.viewerSees && !world.viewerSees(u)) continue;
         const p = projectPoint(camera, u.x, u.y, u.z || 0, width, height);
         if (!p || p.x < 24 || p.x > width - 24 || p.y < 24 || p.y > height - 24 || overBar(p.x, p.y, 9 * uiScale) || overPanel?.(p.x, p.y)) continue;
@@ -1574,8 +1578,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
 
     // 2. Target Lock Box, Off-Screen Chevron, Lead Pip, HardPoint Diamond & Torpedo Ring
     if (!hideSensors && target && !target.dead && fighter && camera) {
-      const tp = projectPoint(camera, target.x, target.y, target.z || 0, width, height);
-      const dist = Math.round(Math.hypot(target.x - fighter.x, target.y - fighter.y, (target.z || 0) - (fighter.z || 0)));
+      const mode = world?.starfighterMode,
+        at = mode?.aimPlace?.(target, _aimPos) || target;
+      const tp = projectPoint(camera, at.x, at.y, at.z || 0, width, height);
+      const dist = Math.round(Math.hypot(at.x - fighter.x, at.y - fighter.y, (at.z || 0) - (fighter.z || 0)));
       const margin = 38;
       const onScreen = !!(tp && tp.x >= margin && tp.x <= width - margin && tp.y >= margin && tp.y <= height - margin && !overBar(tp.x, tp.y, 14 * uiScale) && !overPanel?.(tp.x, tp.y + 14 * uiScale));
 
@@ -1615,12 +1621,12 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
 
         // Hardpoint sub-targeting affordance badge on capital ships & stations (suppressed on sfNoHp set-pieces)
         const subHps = !target.isFighter && !target.sfNoHp && target.hardpoints?.length
-          ? target.hardpoints.filter(h => h.alive && h.targetable && h.destroyable)
+          ? target.hardpoints.filter(h => h.alive && h.targetable && h.destroyable && !mode?.closedPart?.(h))
           : [];
         if (subHps.length > 0) {
           const key = keyFor('FLIGHT_HARDPOINT', flightInput?.usingGamepad, state);
           const subHint = targetHp && targetHp.alive
-            ? `SUB: ${String(targetHp.kind || targetHp.def?.name || 'SUBSYSTEM').replace(/_/g, ' ').toUpperCase().slice(0, 16)}  [${key}]`
+            ? `SUB: ${systemName(targetHp)}  [${key}]`
             : `[${key}] TARGET HARDPOINT (${subHps.length})`;
           ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
           const shw = ctx.measureText(subHint).width;
@@ -1666,7 +1672,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         }
       } else {
         // Off-screen directional chevron clamped to viewport rim
-        _proj.set(target.x, target.y, target.z || 0).applyMatrix4(camera.matrixWorldInverse);
+        _proj.set(at.x, at.y, at.z || 0).applyMatrix4(camera.matrixWorldInverse);
         let sx = _proj.x,
           sy = -_proj.y;
         const len = Math.hypot(sx, sy);
@@ -1712,7 +1718,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       if (!target.isFighter && !target.sfNoHp && target.hardpoints?.length) {
         ctx.save();
         for (const h of target.hardpoints) {
-          if (!h.alive || !h.targetable || !h.destroyable || h === targetHp || typeof h.worldPos !== 'function') continue;
+          if (!h.alive || !h.targetable || !h.destroyable || h === targetHp || mode?.closedPart?.(h) || typeof h.worldPos !== 'function') continue;
           h.worldPos(_hpPos);
           const hpP = projectPoint(camera, _hpPos.x, _hpPos.y, _hpPos.z || 0, width, height);
           if (!hpP || hpP.x < 16 || hpP.x > width - 16 || hpP.y < 16 || hpP.y > height - 16 || overBar(hpP.x, hpP.y, 5 * uiScale) || overPanel?.(hpP.x, hpP.y)) continue;
@@ -1749,7 +1755,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           ctx.lineTo(hpP.x - dr, hpP.y);
           ctx.closePath();
           ctx.stroke();
-          const hpName = String(targetHp.kind || targetHp.def?.name || 'SUBSYSTEM').replace(/_/g, ' ').toUpperCase().slice(0, 18);
+          const hpName = systemName(targetHp);
           ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
           const hw = ctx.measureText(hpName).width;
           ctx.fillStyle = 'rgba(10, 18, 28, 0.84)';
