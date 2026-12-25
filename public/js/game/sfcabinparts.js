@@ -473,7 +473,7 @@ function say(s, p, text, x, y, size, ink = s.ink, { room = 0, own = false, ...o 
   if (script && room) {
     // (its signs are read by their corners: nearly half as large again as ours)
     const wide = textWide(text, script);
-    size = Math.min(Math.max(size, Math.min(s.read * 1.45, 0.74 * Math.min(s.big || 1, 1.4))), (room - Math.min(0.5, room * 0.14)) / wide); // (the gap keeps it from its neighbour)
+    size = Math.min(Math.max(size, Math.min(s.read * 1.45, 0.74 * Math.min(s.big || 1, 1.4))), (room - Math.min(0.75, room * 0.17)) / wide); // (the gap keeps it from its neighbour)
     // (no room for a word is no word: the mark it stood by says enough)
     if (size < 0.2) return;
   } else if (room && s.read > size) size = Math.max(size, Math.min(s.read, 0.54 * Math.min(s.big || 1, 1.4), (room - 0.2) / (text.length * 0.92)));
@@ -545,7 +545,7 @@ const SPARE = [
   [[4, [[3, 'keys', 'COMM CODE', ['wwww', 'wwwr', 'wwwg']], [2, 'knob', 'VOLUME']]], [2.6, [[1, 'toggles', [['RADIO', 1], ['GUARD', 0], ['RELAY', 1], ['TEST', 0]]]]]],
   [[4, [[1, 'knob', 'PANEL LIGHT'], [1, 'knob', 'FLOOD LIGHT']]], [2.6, [[1, 'breakers', '', ['1', '2', '3', '4']]]]],
   [[4, [[1, 'dials', 'CABIN AIR', [['PRESS', 0.62], ['O2', 0.7]]], [1, 'knob', 'AIR FLOW']]], [2.6, [[1, 'toggles', [['WARM', 1], ['FAN', 1], ['DUMP', 0]]]]]],
-  [[4, [[2, 'knob', 'FUEL FROM'], [3, 'dials', 'TANKS', [['1', 0.72], ['2', 0.68]]]]], [2.6, [[1, 'toggles', [['PUMP 1', 1], ['PUMP 2', 1], ['CROSS', 0]]]]]],
+  [[4, [[2, 'knob', 'FUEL'], [3, 'dials', 'TANKS', [['1', 0.72], ['2', 0.68]]]]], [2.6, [[1, 'toggles', [['PUMP 1', 1], ['PUMP 2', 1], ['CROSS', 0]]]]]],
   [[4, [[2, 'knob', 'COURSE SET'], [3, 'keys', 'NAV CODE', ['wwwwr', 'wwwwg', 'wwwww']]]], [2.6, [[1, 'card', 'CHART']]]]
 ];
 // A panel's rows laid out again so that nothing he must read lies under the minimap: his lights along the top, the bars down

@@ -639,7 +639,7 @@ Readouts:
 
 | Where | In Aurebesh | In our letters |
 | --- | --- | --- |
-| ahead, left | FUEL FROM, TANKS, PUMP 1, PUMP 2, CROSS, REACTOR | SHIELD, LOW, POWER, ION |
+| ahead, left | FUEL, TANKS, PUMP 1, PUMP 2, CROSS, REACTOR | SHIELD, LOW, POWER, ION |
 | ahead, middle | MAIN, PUMP, TRIM, LTS, SAFE, ARM, LASER, BEAM | ALT, LOCK, MISSILE, HEAT, GUNS OUT |
 | ahead, right | SALVO, LAUNCHERS, PORT, STBD, ALL | LAUNCHERS, HULL, FIRE |
 | left side console | THRUST, FULL, STOP, BEAM, FLEET, CH, LINK, CARRIER, CELLS, AIR | LASERS, SHIELD |
@@ -916,7 +916,7 @@ Readouts:
 
 | Where | In Aurebesh | In our letters |
 | --- | --- | --- |
-| ahead, left | FUEL FROM, TANKS, PUMP 1, PUMP 2, CROSS | HULL, FIRE, ION, PWR |
+| ahead, left | FUEL, TANKS, PUMP 1, PUMP 2, CROSS | HULL, FIRE, ION, PWR |
 | ahead, middle | SILENT, COOL, TRACK, LAMPS | LOCK, MISSILE, HEAT, SHIELD LOW, OVERDRIVE |
 | ahead, right |  | ORDNANCE, GUNS OUT |
 | left side console | DRIVE, FULL, IDLE, CLOAK, FIELD, TUNE |  |
@@ -970,7 +970,7 @@ Readouts:
 
 | Where | In Aurebesh | In our letters |
 | --- | --- | --- |
-| ahead, left | CABIN, FUEL FROM, TANKS, PUMP 1, PUMP 2, CROSS | SHIELD, LOW, ION |
+| ahead, left | CABIN, FUEL, TANKS, PUMP 1, PUMP 2, CROSS | SHIELD, LOW, ION |
 | ahead, middle | PUMP, LAMPS, COMMS, HATCH | MAIN, ALT, FIRE, LOCK, MISSILE, HEAT, GUNS OUT |
 | ahead, right | GUNS | HULL, FIRE, POWER |
 | left side console | DRIVE, MAX, MIN, FEED |  |
@@ -988,7 +988,7 @@ Readouts:
 
 | Where | In Aurebesh | In our letters |
 | --- | --- | --- |
-| ahead, left | FUEL FROM, TANKS, PUMP 1, PUMP 2, CROSS | SHIELD, LOW, ION |
+| ahead, left | FUEL, TANKS, PUMP 1, PUMP 2, CROSS | SHIELD, LOW, ION |
 | ahead, middle | FIELD, COMMS, TRACK | MAIN, ALT, HULL, LOCK, MISSILE, HEAT, GUNS OUT |
 | ahead, right |  | HULL, FIRE |
 | left side console | THRUST, FULL, IDLE, TRIM | BOOST |
@@ -1026,7 +1026,7 @@ Readouts:
 
 | Where | In Aurebesh | In our letters |
 | --- | --- | --- |
-| ahead, left | CABIN, FUEL FROM, TANKS, PUMP 1, PUMP 2, CROSS | SHIELD, LOW, ION |
+| ahead, left | CABIN, FUEL, TANKS, PUMP 1, PUMP 2, CROSS | SHIELD, LOW, ION |
 | ahead, middle | PUMP, LAMPS, COMMS, HATCH | MAIN, ALT, FIRE, LOCK, MISSILE, HEAT, GUNS OUT |
 | ahead, right | GUNS | HULL, FIRE, POWER |
 | left side console | DRIVE, MAX, MIN, FEED |  |
