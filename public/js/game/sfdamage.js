@@ -277,12 +277,39 @@ function drawScars(u, time, now, dt, eye, R) {
   }
 }
 
+// The dead nozzles of a Deep Strike target whose own damage effect there is not drawn (sfsystems.js): fires in each,
+// blowing aft.
+const NOZZLE_FIRES = 3;
+function drawNozzles(u, now, eye, R) {
+  const e = u.obj?.matrix?.elements,
+    A = u.hitA || 100,
+    far = Math.hypot(u.x - eye.x, u.y - eye.y, u.z - eye.z),
+    base = Math.max(7, Math.min(84, A * 0.033)),
+    out = base / (u.scale || 1);
+  if (!e || base < far * PX * LEAST_PX) return;
+  u.sfNozzleFires.forEach(([x0, y0, z0], n) => {
+    for (let i = 0; i < NOZZLE_FIRES; i++) {
+      const p = share(u.id, 3000 + n * NOZZLE_FIRES + i),
+        a = (i / NOZZLE_FIRES + p * 0.2) * Math.PI * 2,
+        mx = x0 + Math.cos(a) * out,
+        mz = z0 + Math.sin(a) * out,
+        x = e[0] * mx + e[4] * y0 + e[8] * mz + e[12],
+        y = e[1] * mx + e[5] * y0 + e[9] * mz + e[13],
+        z = e[2] * mx + e[6] * y0 + e[10] * mz + e[14],
+        size = base * (0.8 + 0.6 * p);
+      flame(u, x, y, z, size, p, now, size / Math.max(1e-6, far * PX), R.sfFx, e, 0, 1, 0);
+    }
+  });
+}
+
 // Draws ship u's fires. `time` is the battle's clock (the host's, on a joined page), `now` the page's own, which the
 // flames flicker by. `eye` is the camera's place, R the renderer (its flames and smoke, sffx.js, and its blasts).
 export function drawWear(u, time, now, dt, eye, R) {
   const solid = (u.rawModel && solidOf(u.rawModel)) || u.coll;
   if (!solid || (u.hyper && !slipOf(u))) return;
   if (u.sfScar) drawScars(u, time, now, dt, eye, R);
+  if (u.sfNozzleFires) drawNozzles(u, now, eye, R);
+  if (u.sfWear === undefined) return;
   const wear = wearOf(u, time);
   if (wear <= 0) return;
   let F = u.sfFires;

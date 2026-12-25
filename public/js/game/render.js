@@ -17,7 +17,7 @@ const RENDER_THREAD = typeof location !== 'undefined' && new URLSearchParams(loc
 // the surfaces of ships and planets flicker through each other.
 const COCKPIT_LAYER = 3;
 const WORLD_NEAR = 1.5;
-import { ParticleManager, particleReach } from '../particles.js';
+import { ParticleManager, loadParticles, particleReach } from '../particles.js';
 import { basisOf } from '../particlesim.js';
 import { PostFX } from './post.js';
 import { db } from '../gamedata.js';
@@ -1954,7 +1954,8 @@ export class Renderer {
           u.obj.visible &&
           (!u.hyper || effectsInJump(u, f)) &&
           !(px.engine && u.id === u.world?.possessedEntityId) &&
-          (!px.engine || (!px.sfOut && u.engineAlive())) &&
+          !px.sfOut &&
+          (!px.engine || u.engineAlive()) &&
           (!px.turbo || u.turboOn()) &&
           (!px.plain || !u.turboOn()) &&
           (!px.mode || u.modeOn(px.mode)) &&
@@ -2748,7 +2749,7 @@ export class Renderer {
           else this.darken(u);
         } else if (u.isFighter && world.starfighterMode && u.statuses.length) drawIonHull(u, bolts, sp, cam.position);
         if (u.sfWreck && !u.wreckDark) darkenWreck(u);
-        if (u.sfSystems) lightsOut(u);
+        if (u.sfSystems) lightsOut(u, loadParticles);
         if (u.engineMeshes.length) {
           // (a ship jumping out in the starfighter modes burns its engines up to the leap: sfhyperfx.js engineFlare)
           const on =
@@ -2835,7 +2836,7 @@ export class Renderer {
         }
         if (hurt && u.isFighter && !u.hyper && u !== flown)
           hurt.see(u, (u.x - cpos.x) ** 2 + (u.y - cpos.y) ** 2 + ((u.z || 0) - cpos.z) ** 2);
-        if (u.sfWear !== undefined && shotShown(u.x, u.y, u.z || 0, (u.visualRadius || 50) * 1.5)) drawWear(u, world.starfighterMode.time, world.time, dt, cam.position, this);
+        if ((u.sfWear !== undefined || u.sfNozzleFires) && shotShown(u.x, u.y, u.z || 0, (u.visualRadius || 50) * 1.5)) drawWear(u, world.starfighterMode.time, world.time, dt, cam.position, this);
         if (!u.smokingPoints) continue;
         for (const hp of u.hardpoints) {
           if (hp.alive || !hp.smoke) continue;

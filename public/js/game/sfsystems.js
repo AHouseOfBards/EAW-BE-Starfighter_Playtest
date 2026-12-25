@@ -312,9 +312,12 @@ const ENGINE_LIGHTS = /ENGINE|THRUST|EXHAUST/i,
   // and further out for what glows along the ship, as an engine's lamps do and a side's windows do not
   LAMP = 0.05,
   LAMPS = 0.18;
+// (blue at its birth, far more than red)
+const coldLight = ({ tracks: [r, , b] = [] }) => !!r && !!b && b[0] > 1.5 * r[0];
 const darkening = new WeakMap(), // each target's meshes still to be darkened, a little in each frame
   A_FRAME = 1.5; // (ms: a large hull's take a tenth of a second and more in all, under the blast)
-export function lightsOut(u) {
+// (`effect` gives a particle effect by its name: particles.js cannot be brought in here, as workers run this file too)
+export function lightsOut(u, effect) {
   if (!u.model || !u.obj) return;
   craftEngines(u.rawModel); // (kept once found: looked for while the battle loads, as a large hull's take a tenth of a second)
   const work = darkening.get(u),
@@ -345,7 +348,22 @@ export function lightsOut(u) {
       long = Math.max(u.hitA || 0, u.hitB || 0) / (u.scale || 1),
       nozzles = nozzlesOf(u).filter(out),
       lamps = nozzlesOf(u, true).filter(p => p.x < 0 && out(p));
-    for (const px of u.proxies || []) if (out(px.local)) px.sfOut = true;
+    // (a cold glow in a damage effect, as the base game's Star Destroyer blows cyan vapour out of its nozzles, looks like
+    // an engine that still runs: such an effect in a dead nozzle is not drawn, and the nozzle burns instead, sfdamage.js)
+    for (const px of u.proxies || []) {
+      if (!out(px.local)) continue;
+      if (/engine|^pe_/i.test(px.name)) px.sfOut = true;
+      const at = px.damage && nozzles.find(p => between(p, px.local) < NOZZLE * long * (u.scale || 1));
+      if (at)
+        Promise.resolve(effect(px.name)).then(
+          d => {
+            if (!d?.emitters?.length || !d.emitters.every(coldLight)) return;
+            px.sfOut = true;
+            (u.sfNozzleFires ||= []).push(inModel(u, at));
+          },
+          () => {}
+        );
+    }
     if (nozzles.length)
       darken(
         u,
@@ -410,7 +428,7 @@ function facing(where, a, b, c) {
 }
 function endOn(where, a, b, c) {
   const [x, y, z] = facing(where, a, b, c);
-  return Math.abs(y) > 0.6 * Math.hypot(x, y, z);
+  return Math.abs(y) > 0.25 * Math.hypot(x, y, z);
 }
 function thin(where, a, b, c) {
   const [x, y, z, sides] = facing(where, a, b, c);

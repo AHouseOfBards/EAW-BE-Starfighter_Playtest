@@ -25,6 +25,7 @@ export const SHIP_MARKS = {
   sfSystems: [SENT, "a Deep Strike target's key systems: its shield generators and engines, or a Starbase's fighter bays and shield generators"],
   sfDarkened: [HERE, 'how much of sfScar has had the lights near it put out (sfsystems.js)'],
   sfEnginesOut: [HERE, 'how many of its engines have had their light put out, destroyed (sfsystems.js)'],
+  sfNozzleFires: [HERE, 'dead nozzles that burn in place of a cold damage effect of the model, in its own space (sfsystems.js, sfdamage.js)'],
   sfLostPlaces: [HERE, 'places on an opened target\'s hull, that its fires are laid out from (sfdamage.js)'],
   sfOpened: [HERE, 'some of its hardpoints, which its mod lets no one destroy, were opened to a raid as its key systems (sfsystems.js)'],
   sfCore: [SENT, "the place on a Deep Strike target's hull that stands for the whole of it, in its own space: ahead, left, up (sfcore.js)"],
