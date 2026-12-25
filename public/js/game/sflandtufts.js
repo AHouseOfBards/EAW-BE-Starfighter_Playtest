@@ -437,6 +437,16 @@ export async function groundUnder(land) {
     }
     return out;
   };
+  // (how light the darkest kind of ground within `room` is)
+  const tones = colour.map(c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]);
+  at.darkest = (x, y, room) => {
+    let least = 1;
+    for (let a = 0; a < 9; a++) {
+      const r = a ? room : 0;
+      least = Math.min(least, tones[t.layerIndex[land.grid.cellAt(x + r * Math.cos(a * 0.785), y + r * Math.sin(a * 0.785))]] ?? 1);
+    }
+    return least;
+  };
   // (of the map's cell `c`)
   at.lightOf = c => light[t.layerIndex[c]] ?? 0.4;
   // (all of it in one colour)

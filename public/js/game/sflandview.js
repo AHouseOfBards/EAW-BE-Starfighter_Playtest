@@ -466,8 +466,8 @@ function shadeOf(x, y, mean, under, leaf = 0) {
     b = 0.5 + 0.5 * noise(y * 0.27 + 9, x * 0.27),
     own = [0.96 + 0.08 * a, 1, 0.95 + 0.06 * a].map(v => v * (0.92 + 0.16 * b));
   if (!mean && leaf) {
-    const g = under(x, y),
-      dim = Math.min(1, (1.15 * g[3] * (0.3 * g[0] + 0.59 * g[1] + 0.11 * g[2])) / leaf) ** 0.9;
+    // (by the darkest ground about it: at the edge of a wood one tree in two was lit)
+    const dim = Math.min(1, (1.15 * under.darkest(x, y, 170)) / leaf) ** 0.9;
     // (dark leaves are left as they are)
     return [a, ...own.map(v => v * Math.max(Math.min(1, 0.2 / leaf), dim))];
   }
