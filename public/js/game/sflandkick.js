@@ -10,6 +10,9 @@ const PUFFS = 1500; // the most at once
 // A craft kicks it up from `high` down, all of it at `low`, from `slow` on and all of it at `fast` (units, units a
 // second); every `gap` units of its way when near, less often further off, and none past `far` from the view.
 const KICK = { high: 62, low: 22, slow: 55, fast: 190, gap: 5.5, far: 3200 };
+// Loose snow comes up in full at cruising speed already, and reaches wider: all of that up to `full`, none from `gone` on,
+// where it is as anywhere else. `s` is how strong at the least, `wide` how much farther aside and larger it goes.
+const POWDER = { full: 250, gone: 340, s: 1.4, wide: 0.4 };
 // Each kind of ground: how long a puff hangs (s), how large it grows, how thick, how high it is thrown, how fast it
 // spreads aside, how far toward the light's own colour it pales in the air, and how many bits come with it.
 const KINDS = {
@@ -172,9 +175,14 @@ export class LandKick {
         up = clamp((KICK.high - (u.z - g)) / (KICK.high - KICK.low));
       if (!up) continue;
       const v = u.speed,
-        s = up ** 1.3 * (0.35 + 0.65 * clamp((v - KICK.slow) / (KICK.fast - KICK.slow))) * (v > KICK.fast * 1.2 ? 1.25 : 1);
+        going = clamp((v - KICK.slow) / (KICK.fast - KICK.slow)),
+        usual = up ** 1.3 * (0.35 + 0.65 * going) * (v > KICK.fast * 1.2 ? 1.25 : 1),
+        under = this.at(u.x, u.y).kind,
+        powder = under === 'snow' ? going * clamp((POWDER.gone - v) / (POWDER.gone - POWDER.full)) : 0,
+        s = usual + powder * Math.max(0, POWDER.s * up - usual),
+        wide = 1 + POWDER.wide * powder;
       // (for the sound of it: sfflightfeel.js)
-      if (u.id === world.possessedEntityId) land.under = { kind: this.at(u.x, u.y).kind, k: Math.min(1, s) };
+      if (u.id === world.possessedEntityId) land.under = { kind: under, k: Math.min(1, usual) };
       let owed = (this.owed.get(u) || Math.random()) + (v * dt * (0.35 + 0.65 * s)) / (KICK.gap * (u.id === world.possessedEntityId ? 0.6 : 1 + far / 420));
       const n = Math.min(8, Math.floor(owed));
       this.owed.set(u, owed - Math.floor(owed));
@@ -199,11 +207,11 @@ export class LandKick {
           K = KINDS[G.kind],
           // (the higher the craft, the taller the column its wash stirs up under it)
           z = land.surfaceAt(x, y) + Math.random() * Math.max(0, u.z - g - 9) * 0.75,
-          out = side * K.out * (0.5 + 0.8 * Math.random()) * (0.6 + 0.6 * s) * (own ? 1.7 : 1),
+          out = side * K.out * (0.5 + 0.8 * Math.random()) * (0.6 + 0.6 * s) * (own ? 1.7 : 1) * wide,
           // (the wash drags it along behind the craft for a moment, the harder the faster: left to stand, it would be past
           // the view before it shows)
           on = v - Math.min(v * 0.6, 95 + 55 * Math.random());
-        this.puff(G, x, y, z + 1, c * on - q * out, q * on + c * out, K.up * (0.35 + 0.9 * Math.random()) * (0.5 + 0.7 * s) * (own ? 0.65 : 1), 5 + 4 * s, s);
+        this.puff(G, x, y, z + 1, c * on - q * out, q * on + c * out, K.up * (0.35 + 0.9 * Math.random()) * (0.5 + 0.7 * s) * (own ? 0.65 : 1), (5 + 4 * s) * wide, s);
         if (far < 700 && Math.random() < K.bits * s) this.bit(G, x, y, z + 1, c * on - q * out, q * on + c * out, 10 + 16 * Math.random());
         if (G.kind === 'water' && far < 1500 && i === 0) this.foam(x, y, 4, s, -q * side * 13, c * side * 13);
       }
