@@ -352,7 +352,8 @@ void main() {
   gl_FragColor = vec4(col * min(1.0, uCap / max(max(col.r, max(col.g, col.b)), 0.001)), alpha);
 }`;
 // (the tunnel is 38 wide 595 ahead and 125 wide 25 behind: the face fills it as it comes, down to 24 from the view, as
-// the arrival camera shows nothing nearer than 20)
+// the arrival camera shows nothing nearer than 20. It is drawn no nearer than 120, as large in the view: the pilot's own
+// craft is in front of it all the way, and does not go behind it before it parts)
 const TUNNEL_END_VERT = `uniform float uHyper;
 varying vec2 vUv; varying float vTan;
 void main() {
@@ -361,7 +362,7 @@ void main() {
   float r = min((125.0 - 0.1403 * (away + 25.0)) * 1.04, away * 2.6 + 2.0);
   vUv = position.xy / 42.0;
   vTan = position.z < 0.0 ? r / away : -1.0;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(vUv * r, sign(position.z) * away, 1.0);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(vec3(vUv * r, sign(position.z) * away) * max(1.0, 120.0 / away), 1.0);
 }`;
 const TUNNEL_END = `// Slipspace tunnel's end
 uniform float uTime;

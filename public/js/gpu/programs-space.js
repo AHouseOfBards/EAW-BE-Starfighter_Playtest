@@ -433,7 +433,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(
   let r = min((125.0 - 0.1403 * (away + 25.0)) * 1.04, away * 2.6 + 2.0);
   o.vUv = i.position.xy / 42.0;
   o.vTan = select(-1.0, r / away, i.position.z < 0.0);
-  o.pos = glDepth(P.proj * D.modelView * vec4f(o.vUv * r, sign(i.position.z) * away, 1.0));
+  o.pos = glDepth(P.proj * D.modelView * vec4f(vec3f(o.vUv * r, sign(i.position.z) * away) * max(1.0, 120.0 / away), 1.0));
   return o;
 }
 fn tunHash(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
