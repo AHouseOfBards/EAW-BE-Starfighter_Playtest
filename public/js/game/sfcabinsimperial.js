@@ -189,8 +189,8 @@ function tieRoots(k, T, { cells = true, open = true, bench = true, sides = [1, -
     });
     if (cells) for (const z of [-0.33, -0.19, 0.0, 0.14]) {
       k.at(e * 0.72, -0.37, z, 0, 0, HALF, () => {
-        k.cyl(0.058, 0.058, 0.27, T.gun, 20, 0.012);
-        for (const y of [-0.09, 0.09]) k.at(0, y, 0, () => k.torus(0.0595, 0.005, T.frame, { seg: 22, tube: 6 }));
+        k.cyl(0.058, 0.058, 0.27, T.gun, 40, 0.012);
+        for (const y of [-0.09, 0.09]) k.at(0, y, 0, () => k.torus(0.0595, 0.005, T.frame, { seg: 40, tube: 7 }));
       });
       k.at(e * 0.72, -0.309, z, -HALF, 0, 0, () => k.lamp(0.05, 0.007, 0.004, T.lamp, 'power', { level: 1.1, body: T.dark }));
       k.tube([[e * 0.86, -0.36, z], [e * 0.9, -0.3, z], [e * 0.935, -0.2, z * 0.7 - 0.02]], 0.009, T.rubber, { ribs: 90 });
@@ -473,9 +473,9 @@ export function tieInterceptor(k) {
     // capacitors where the common ball has its cells: fewer, larger, on springs
     for (const z of [-0.27, 0.05]) {
       k.at(e * 0.73, -0.33, z, () => {
-        k.cyl(0.088, 0.088, 0.17, T.gun, 26, 0.02);
-        for (let i = 0; i < 4; i++) k.at(0, -0.055 + i * 0.037, 0, () => k.torus(0.0885, 0.005, i % 2 ? T.red : T.frame, { seg: 26, tube: 6 }));
-        k.at(0, 0.1, 0, () => k.cyl(0.03, 0.036, 0.04, T.steel, 16));
+        k.cyl(0.088, 0.088, 0.17, T.gun, 48, 0.02);
+        for (let i = 0; i < 4; i++) k.at(0, -0.055 + i * 0.037, 0, () => k.torus(0.0885, 0.005, i % 2 ? T.red : T.frame, { seg: 48, tube: 7 }));
+        k.at(0, 0.1, 0, () => k.cyl(0.03, 0.036, 0.04, T.steel, 28));
         k.at(-e * 0.088, 0.0, 0, 0, -e * HALF, 0, () => k.lamp(0.012, 0.09, 0.004, T.lamp, 'boost', { level: 1.4, body: T.dark }));
       });
       // (each up into a gland on the pylon's flange)
