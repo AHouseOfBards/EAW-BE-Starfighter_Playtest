@@ -1,0 +1,63 @@
+// A missile's smoke in the Starfighter modes is one unbroken trail (particlesim.js `smooth`), however its game's effect
+// gives it off, at 30 and at 60 frames a second, with no more puffs than before. The strategy game's own smoke is untouched.
+import assert from 'node:assert/strict';
+import { ParticleSim } from '../public/js/particlesim.js';
+
+const zero = [0, 0, 0],
+  track = v => new Array(32).fill(v);
+const smoke = over => ({
+  pos: { point: zero },
+  vel: { point: zero },
+  accel: zero,
+  gravity: 0,
+  lifetime: 2,
+  delay: 0,
+  staticRot: true,
+  tracks: [track(255), track(255), track(255), track(40), Array.from({ length: 32 }, (_, i) => 2 + i * 0.3), track(0), track(0)],
+  randLife: 0,
+  randScale: 0,
+  randColor: [0, 0, 0, 0],
+  randRot: 0,
+  nBursts: 0,
+  grid: 1,
+  blend: 2,
+  texture: 'smoke',
+  ...over
+});
+const kinds = {
+  'puffs in bursts, more than one a frame': smoke({ burst: true, perBurst: 2, interval: 0.005 }),
+  'puffs one by one, small at first': smoke({ burst: false, interval: 1 / 100 })
+};
+const SPEED = 550;
+
+// Flies one for `secs` and gives its puffs' places along the way, in order, and how wide each is drawn.
+function fly(e, fps, smooth, detail = 1, secs = 1) {
+  const sim = new ParticleSim();
+  sim.detail = detail;
+  sim.defs.set('m', { emitters: [structuredClone(e)] });
+  sim.create(1, 'm', { x: 0 }, { smooth });
+  const s = sim.systems.get(1);
+  s.update(1 / fps);
+  for (let i = 1; i <= secs * fps; i++) {
+    s.f.x = (SPEED * i) / fps;
+    s.update(1 / fps);
+  }
+  s.draw();
+  const b = [...sim.batches.values()][0];
+  return Array.from({ length: b.count }, (_, i) => ({ x: b.center[i * 4], wide: b.center[i * 4 + 3] * 2 })).sort((a, z) => a.x - z.x);
+}
+// the widest stretch between two puffs that neither covers
+const gap = l => l.slice(1).reduce((n, p, i) => Math.max(n, p.x - l[i].x - (p.wide + l[i].wide) / 2), -Infinity);
+
+for (const [name, e] of Object.entries(kinds))
+  for (const fps of [30, 60])
+    for (const detail of [1, 0.5]) {
+      const l = fly(e, fps, true, detail),
+        was = fly(e, fps, false, 1);
+      assert(gap(l) < 0, `${name}, ${fps} frames a second, detail ${detail}: puffs ${gap(l).toFixed(1)} units apart`);
+      assert(l.length <= was.length + 2, `${name}: ${l.length} puffs, ${was.length} before`);
+      if (detail === 1) assert(Math.max(...l.map(p => p.wide)) <= 11.31, `${name}: no puff is larger than its effect makes them`);
+    }
+const beads = fly(kinds['puffs in bursts, more than one a frame'], 30, false);
+assert(gap(beads) > 5, 'the strategy game draws its own as it always has');
+console.log('sf missile smoke: ok');

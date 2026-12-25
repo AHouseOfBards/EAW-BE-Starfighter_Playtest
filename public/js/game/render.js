@@ -222,14 +222,15 @@ class BoltBatch {
     geo.setAttribute('tint', this.aC);
     const mat = new THREE.ShaderMaterial({
       uniforms: { map: { value: texture } },
-      vertexShader: `attribute vec4 tail; attribute vec4 head; attribute vec3 tint; varying vec2 vUv; varying vec3 vTint;
+      vertexShader: `attribute vec4 tail; attribute vec4 head; attribute vec3 tint; varying vec2 vUv; varying vec3 vTint; varying float vSoft;
         void main() { vTint = tint; vUv = vec2(position.x * 0.5 + 0.5, position.y);
+          vSoft = head.w;
           vec4 a = viewMatrix * vec4(tail.xyz, 1.0); vec4 b = viewMatrix * vec4(head.xyz, 1.0);
           vec2 d = b.xy - a.xy; float l = length(d); d = l > 1e-4 ? d / l : vec2(0.0, 1.0);
           vec4 p = mix(a, b, position.y); p.xy += vec2(-d.y, d.x) * position.x * tail.w;
           gl_Position = projectionMatrix * p; }`,
-      fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying vec3 vTint;
-        void main() { vec4 t = texture2D(map, vUv); gl_FragColor = vec4(vTint * t.r * 2.2 + vec3(t.a) * 0.55, 1.0); }`,
+      fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying vec3 vTint; varying float vSoft;
+        void main() { vec4 t = texture2D(map, vUv); gl_FragColor = vec4(vTint * t.r * 2.2 + vec3(t.a) * 0.55 * (1.0 - vSoft), 1.0); }`,
       transparent: true,
       side: THREE.DoubleSide,
       depthWrite: false,
@@ -244,7 +245,8 @@ class BoltBatch {
   begin() {
     this.count = 0;
   }
-  add(x0, y0, z0, x1, y1, z1, width, r, g, b) {
+  // (`soft`: 1 leaves out the white-hot line down its middle)
+  add(x0, y0, z0, x1, y1, z1, width, r, g, b, soft = 0) {
     if (this.count >= this.max) return;
     const i = this.count++;
     const a = this.a,
@@ -259,7 +261,7 @@ class BoltBatch {
     b4[k] = x1;
     b4[k + 1] = y1;
     b4[k + 2] = z1;
-    b4[k + 3] = 0;
+    b4[k + 3] = soft;
     c[k3] = r;
     c[k3 + 1] = g;
     c[k3 + 2] = b;
@@ -1887,6 +1889,8 @@ export class Renderer {
       scale = size * grown;
     const handles = [];
     const craft = !shot.missile && shot.from?.isFighter && shot.from.world?.starfighterMode;
+    // (a missile is many times as fast there as in the strategy game its smoke was made for: see particlesim.js)
+    const smooth = !!(shot.missile && this.sfFx?.on);
     // (a Hero's Lucky Shot has a flare made for the RTS's view: beside a pilot it would fill the screen)
     const lucky = shot.from?.isFighter && shot.from.world?.starfighterMode && /LUCKY/i.test(shot.def.name),
       eye = lucky && this.camera.position;
@@ -1897,7 +1901,7 @@ export class Renderer {
         frame.scale *= grown * (lucky ? Math.min(1, Math.max(0.05, eye.distanceTo(_boltAt.set(shot.x, shot.y, shot.z)) / 600)) : 1);
         return shown;
       };
-      const handle = this.fxParticles.spawn(proxy.name, pose, { basis: proxy.basis });
+      const handle = this.fxParticles.spawn(proxy.name, pose, { basis: proxy.basis, smooth });
       if (handle) handles.push(handle);
     }
     if (handles.length) this.shotFx.push(shot);
@@ -2542,7 +2546,7 @@ export class Renderer {
               c = /TORP/i.test(p.def.name) ? MOD_TORPEDO_GLOW : MOD_MISSILE_GLOW;
             sp.add(p.x, p.y, p.z, 21 * k, c[0], c[1], c[2], 1.3);
             sp.add(p.x, p.y, p.z, 9 * k, 1, 0.95, 0.85, 1.1);
-            if (Math.random() < dt * 45) this.spawnParticle(p.x, p.y, p.z, 0, 0, 0, 3 * k, 5 * k, 0.45, c[0] * 0.7, c[1] * 0.7, c[2] * 0.7, 0.55);
+            this.shotStyles.tail(p, 3.4 * k, 0.45, c[0], c[1], c[2], stamp);
           }
         } else if (p.missile && p.def.num('Projectile_Custom_Render', 0) > 0) {
           laser(p, inv);
@@ -2553,11 +2557,12 @@ export class Renderer {
               k = p.vfx || 1;
             sp.add(p.x, p.y, p.z, (10 + p.width * 2.2) * k, Math.min(1, L.r + 0.25), Math.min(1, L.g + 0.25), Math.min(1, L.b + 0.25), 1.3);
             sp.add(p.x, p.y, p.z, (4 + p.width) * k, 1, 0.95, 0.85, 1.1);
-            if (Math.random() < dt * 45) this.spawnParticle(p.x, p.y, p.z, 0, 0, 0, 3 * k, 5 * k, 0.45, L.r * 0.7, L.g * 0.7, L.b * 0.7, 0.55);
+            this.shotStyles.tail(p, 3.4 * k, 0.45, L.r, L.g, L.b, stamp);
           }
         } else if (p.missile) {
           sp.add(p.x, p.y, p.z, 7 + p.width, p.r, p.g, p.b, 1.2);
-          if (Math.random() < dt * 40) this.spawnParticle(p.x, p.y, p.z, 0, 0, 0, 4, 6, 0.5, p.r * 0.6, p.g * 0.6, p.b * 0.6, 0.6);
+          if (world?.starfighterMode) this.shotStyles.tail(p, 4, 0.5, p.r, p.g, p.b, stamp);
+          else if (Math.random() < dt * 40) this.spawnParticle(p.x, p.y, p.z, 0, 0, 0, 4, 6, 0.5, p.r * 0.6, p.g * 0.6, p.b * 0.6, 0.6);
         } else laser(p, inv);
       }
       // ships' bolts sent only to be seen (sffarbolts.js), drawn as their own shots are but thin: a shot model's core

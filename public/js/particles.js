@@ -965,6 +965,7 @@ export class ParticleManager {
         scale: opts.scale || 1,
         maxEmit: opts.maxEmit ?? Infinity,
         local: !!opts.local,
+        smooth: !!opts.smooth,
         slot: h.slot
       }
     });

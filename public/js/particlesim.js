@@ -1,5 +1,9 @@
 const TAU = Math.PI * 2;
 const SAMPLES = 32;
+// (a missile's trail in the Starfighter modes: an emitter that gives off a burst more often than this, in seconds, is
+// smoke, and its puffs are at least this many times as wide as they are apart)
+const LAID_WITHIN = 0.06,
+  PUFF_LAP = 1.6;
 
 export function sampleGroup(g, out) {
   switch (g.type) {
@@ -207,6 +211,11 @@ class System {
     this.basis = opts.basis || null;
     this.scale = opts.scale || 1;
     this.forceLocal = !!opts.local;
+    // A missile's smoke in the Starfighter modes, which fly it many times as fast as its game does: one unbroken trail,
+    // out of the same puffs. What an emitter gives off in steps shorter than a frame is laid along the way flown in that
+    // frame, not all in one place, and no puff is so small that the next one along does not touch it
+    // (as far as the effect's own largest puff allows).
+    this.smooth = !!opts.smooth;
     this.slot = opts.slot ?? -1;
     this.density = 1;
     this.near = true;
@@ -496,6 +505,25 @@ class System {
     this.sim.total++;
   }
 
+  // One step of a smooth trail (`smooth`, above): its puffs evenly along the way flown since the step before, thinned
+  // evenly too when there are to be fewer (`dens`), as gaps left at random would show.
+  lay(s, n, age, dt, dens, remaining) {
+    if (!(dens > 0)) return;
+    const e = s.e,
+      f = this.f,
+      share = Math.min(1, dens),
+      gap = (Math.hypot(f.x - this.previousX, f.y - this.previousY, f.z - this.previousZ) / dt) * (e.interval / (n * share));
+    s.big ??= Math.max(...e.tracks[4]) * f.scale * this.scale;
+    for (let i = 0; i < n; i++) {
+      s.owed = (s.owed ?? 1) + dens;
+      if (s.owed < 1) continue;
+      s.owed = Math.min(1, s.owed - 1);
+      const had = s.parts.length;
+      this.spawn(s, age, null, s.bursts ? Math.min(1, remaining + ((i / n) * e.interval) / dt) : 0);
+      if (s.parts.length > had) s.parts[had].least = Math.min(s.big / share, gap * PUFF_LAP);
+    }
+  }
+
   stepEmitter(s, dt) {
     const e = s.e,
       f = this.f;
@@ -510,8 +538,10 @@ class System {
         const n = (e.burst ? e.perBurst : 1) * (e.emitMode === 3 && this.points ? this.points.length : 1);
         const age = Math.min(s.time - s.next, e.lifetime * 0.9) - dt;
         const dens = this.density * (e.burst && n <= 2 ? 1 : this.sim.detail);
-        const frameRemaining = !s.bursts || e.objectSpace || e.burst ? 0 : Math.max(0, Math.min(1, (s.time - s.next) / dt));
-        for (let i = 0; i < n; i++) if (dens >= 1 || Math.random() < dens) this.spawn(s, age, null, frameRemaining);
+        const laid = this.smooth && !e.objectSpace && !e.inherit && (!e.burst || (!e.nBursts && e.interval < LAID_WITHIN));
+        const frameRemaining = !s.bursts || e.objectSpace || (e.burst && !laid) ? 0 : Math.max(0, Math.min(1, (s.time - s.next) / dt));
+        if (laid) this.lay(s, n, age, dt, dens, frameRemaining);
+        else for (let i = 0; i < n; i++) if (dens >= 1 || Math.random() < dens) this.spawn(s, age, null, frameRemaining);
         s.bursts++;
         s.next += e.emitMode === 3 && !e.burst ? Math.max(e.interval, Math.min(0.25, e.lifetime)) : e.interval;
       }
@@ -682,7 +712,7 @@ class System {
           x,
           y,
           z,
-          0.5 * sampleTrack(T[4], k) * p.size * (wx ? 1 : sc),
+          0.5 * Math.max(p.least || 0, sampleTrack(T[4], k) * p.size * (wx ? 1 : sc)),
           cl(sampleTrack(T[0], k) + p.cr) * lit,
           cl(sampleTrack(T[1], k) + p.cg) * lit,
           cl(sampleTrack(T[2], k) + p.cb) * lit,

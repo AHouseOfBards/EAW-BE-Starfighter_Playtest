@@ -17,6 +17,9 @@ import { SF_SOURCES, sfSource } from './sffactions.js';
 const TRAIL_POINTS = 22;
 // how many trails there can be: past this a new missile flies without one
 const TRAILS = 220;
+// a missile's or torpedo's glowing tail (tail, below): its points, and how many tails there can be
+const TAIL_POINTS = 12,
+  TAILS = 500;
 const FLASHES = 400;
 // how many shots at once can have more rounds than one, and the sparks of a bullet's hit
 const BURSTS = 900,
@@ -29,11 +32,14 @@ const SPARKS = 5;
 const TRAIL_FAR = 5000;
 // each piece of a trail reaches this much past its ends, over the next piece's faded tip
 const LAP = 0.16;
+// how bright a missile's tail is at its head
+const TAIL_LIGHT = 0.42;
 
 export class ShotStyles {
   constructor() {
     this.clock = 0;
     this.trails = [];
+    this.tails = [];
     this.flashes = [];
     this.bursts = [];
     this.world = null;
@@ -47,7 +53,7 @@ export class ShotStyles {
     this.shade = shade;
     if (this.world !== world) {
       this.world = world;
-      this.trails.length = this.flashes.length = this.bursts.length = 0;
+      this.trails.length = this.tails.length = this.flashes.length = this.bursts.length = 0;
       this.hits = (world?.starfighterMode && SF_SOURCES[sfSource()]?.hitFlashes) || null;
     }
     this.clock += dt;
@@ -149,14 +155,56 @@ export class ShotStyles {
     return left;
   }
 
-  mark(t) {
+  // The glowing tail of a missile or torpedo no style describes, `wide` at its head: a soft ribbon along the way it came,
+  // `secs` long, which thins out. (Sparks dropped one a frame, as the strategy game does it, are beads on a string at the
+  // speed these modes fly them.)
+  tail(p, wide, secs, r, g, b, stamp) {
+    let t = p.tailed;
+    if (!t) {
+      if (this.tails.length >= TAILS) return;
+      t = p.tailed = { p, wide, secs, r, g, b, stamp, n: 0, at: 0, next: 0, ended: 0, xyzt: new Float32Array(TAIL_POINTS * 4), x: 0, y: 0, z: 0 };
+      this.tails.push(t);
+    } else if (t.ended) t.n = t.next = t.ended = 0;
+    t.stamp = stamp;
+    t.x = p.x;
+    t.y = p.y;
+    t.z = p.z;
+    if (this.clock < t.next) return;
+    this.mark(t, TAIL_POINTS);
+    t.next = this.clock + secs / (TAIL_POINTS - 2);
+  }
+
+  drawTail(t, bolts) {
+    const P = t.xyzt;
+    let ax = t.x,
+      ay = t.y,
+      az = t.z;
+    for (let i = 0; i < t.n; i++) {
+      const k = ((t.at - 1 - i + TAIL_POINTS * 2) % TAIL_POINTS) * 4,
+        old = (this.clock - P[k + 3]) / t.secs;
+      if (old >= 1) break;
+      const x = P[k],
+        y = P[k + 1],
+        z = P[k + 2],
+        lx = (ax - x) * LAP,
+        ly = (ay - y) * LAP,
+        lz = (az - z) * LAP,
+        lit = TAIL_LIGHT * (1 - old) * (1 - old);
+      bolts.add(x - lx, y - ly, z - lz, ax + lx, ay + ly, az + lz, t.wide * (1 - 0.6 * old), t.r * lit, t.g * lit, t.b * lit, 1);
+      ax = x;
+      ay = y;
+      az = z;
+    }
+  }
+
+  mark(t, points = TRAIL_POINTS) {
     const k = t.at * 4;
     t.xyzt[k] = t.x;
     t.xyzt[k + 1] = t.y;
     t.xyzt[k + 2] = t.z;
     t.xyzt[k + 3] = this.clock;
-    t.at = (t.at + 1) % TRAIL_POINTS;
-    if (t.n < TRAIL_POINTS) t.n++;
+    t.at = (t.at + 1) % points;
+    if (t.n < points) t.n++;
   }
 
   // (`shot`: a bullet's, whose flash is a tongue of fire along its way, and stays with the craft that fired it)
@@ -197,6 +245,17 @@ export class ShotStyles {
       trails[n++] = t;
     }
     trails.length = n;
+    n = 0;
+    for (const t of this.tails) {
+      if (t.stamp !== stamp && !t.ended) t.ended = clock;
+      if (t.ended && clock - t.ended > t.secs) {
+        t.p.tailed = null;
+        continue;
+      }
+      this.drawTail(t, bolts);
+      this.tails[n++] = t;
+    }
+    this.tails.length = n;
     n = 0;
     for (const b of this.bursts) {
       if (b.stamp !== stamp && !b.ended) b.ended = clock;
