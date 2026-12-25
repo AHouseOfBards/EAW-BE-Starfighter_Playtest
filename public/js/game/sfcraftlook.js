@@ -15,14 +15,41 @@ export const ENGINE_DROP = {
   test: e => /RING/i.test(e.texture || '') || /^\s*(slip flash|lense flare)\s*$/i.test(e.name || '')
 };
 
-// How large the effect on a ship or craft is drawn, of its own size.
-export function effectScale(name) {
-  return source()?.effectScale?.find(([re]) => re.test(name))?.[1] ?? 1;
+// How large the effect on a ship or craft is drawn, of its own size. An entry's third part, if any, is the models it is
+// for: the same effect can fit one ship's engines and flood another's.
+const effectEntry = (name, type) => source()?.effectScale?.find(([re, , ship]) => re.test(name) && (!ship || ship.test(model(type))));
+export function effectScale(name, type = null) {
+  return effectEntry(name, type)?.[1] ?? 1;
+}
+
+// Where the effect's lights are (`points`, ship units from its bone, -y ahead). An entry's fourth part, `inward`: each
+// two lights nearest one another are one, midway between them and that much further into the ship. For a nozzle the mod
+// has a light at the upper and the lower edge of, out at its mouth.
+export function effectPoints(name, type, points) {
+  const inward = effectEntry(name, type)?.[3];
+  if (inward === undefined || !points) return points;
+  return pairMiddles(points, inward);
+}
+export function pairMiddles(points, inward) {
+  const left = [...points],
+    out = [];
+  while (left.length) {
+    const a = left.shift();
+    let b = -1,
+      near = Infinity;
+    left.forEach((q, i) => {
+      const d = Math.hypot(q[0] - a[0], q[1] - a[1], q[2] - a[2]);
+      if (d < near) (near = d), (b = i);
+    });
+    const m = b < 0 ? a : left.splice(b, 1)[0];
+    out.push([(a[0] + m[0]) / 2, (a[1] + m[1]) / 2 - inward, (a[2] + m[2]) / 2]);
+  }
+  return out;
 }
 
 // For how long a strike's effect gives out new sprites (seconds; undefined: as it does).
 export function effectSecs(name) {
-  return source()?.effectScale?.find(([re]) => re.test(name))?.[2];
+  return source()?.effectSecs?.find(([re]) => re.test(name))?.[1];
 }
 
 export function craftLook(type) {

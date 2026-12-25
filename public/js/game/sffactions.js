@@ -33,6 +33,7 @@ import { db } from '../gamedata.js';
 import { contentNow } from '../content.js';
 import { simRandom } from './simrandom.js';
 import { setCraftArchetype, starfighterProfileForType } from './sfdefs.js';
+import { craftModel } from './sfshipscale.js';
 
 // The Hangar's three tiers: four free craft, two Elite craft (no team limit or cooldown) and two Heroes.
 export const ELITE_BP_COST = 500;
@@ -59,6 +60,7 @@ const CALLSIGNS = {
   ZSINJ: ['Raptor Two', 'Iron Fist Three', 'Hawkbat Four', 'Night Caller Five', 'Constitution Six', 'Raptor Seven', 'Iron Fist Five', 'Hawkbat Two', 'Night Caller Three', 'Constitution Four', 'Implacable Two', 'Cauldron Three', 'Implacable Four', 'Cauldron Five', 'Dathomir Six', 'Dathomir Two'],
   CSA: ['Espo Two', 'Sparhawk Three', 'Myrsk Four', 'Bonadan Five', 'Etti Six', 'Espo Seven', 'Sparhawk Five', 'Myrsk Two', 'Bonadan Three', 'Etti Four', 'Ammuud Two', 'Orron Three', 'Ammuud Four', 'Orron Five', 'Kalla Six', 'Kalla Two'],
   EOTH: ['Spike Two', 'Gray Three', 'Nirauan Four', 'Hand Five', 'Admonitor Six', 'Spike Seven', 'Gray Five', 'Nirauan Two', 'Hand Three', 'Admonitor Four', 'Strikefast Two', 'Frontier Three', 'Strikefast Four', 'Frontier Five', 'Csilla Six', 'Csilla Two'],
+  VONG: ['Domain Kraal Two', 'Domain Lah Three', 'Domain Carr Four', 'Yun-Yammka Five', 'Domain Shai Six', 'Domain Kraal Seven', 'Domain Lah Five', 'Domain Carr Two', 'Yun-Yammka Three', 'Domain Shai Four', 'Domain Choka Two', 'Yun-Harla Three', 'Domain Choka Four', 'Yun-Harla Five', 'Domain Paasar Six', 'Domain Paasar Two'],
   MANDALORIANS: ['Fang Two', 'Beskar Three', 'Mythosaur Four', 'Concord Five', 'Keldabe Six', 'Fang Seven', 'Beskar Five', 'Mythosaur Two', 'Concord Three', 'Keldabe Four', 'Talon Two', 'Galaar Three', 'Viper Four', 'Talon Five', 'Galaar Six', 'Viper Two'],
   BLACK_SUN: ['Vigo Two', 'Virago Three', 'Sunspear Four', 'Kihraxz Five', 'Viper Six', 'Vigo Seven', 'Virago Five', 'Sunspear Two', 'Kihraxz Three', 'Viper Four', 'Krayt Two', 'Scurrg Three', 'Talon Four', 'Krayt Five', 'Scurrg Six', 'Talon Seven'],
   UNSC: ['Hawk Two', 'Viper Three', 'Raven Four', 'Talon Five', 'Lancer Six', 'Hawk Seven', 'Viper Five', 'Raven Two', 'Talon Three', 'Lancer Four', 'Sword Two', 'Kestrel Three', 'Sword Four', 'Kestrel Five', 'Harrier Six', 'Harrier Two'],
@@ -85,6 +87,7 @@ const BFC = '2712013423'; // Star Wars Battlefront Commander GCW
 const AOTR = '1397421866'; // Awakening of the Rebellion
 const HR = '1886416517'; // Humanity's Retaliation
 const RAW = '1129810972'; // Republic at War
+const AOL = '1463042552'; // Age of Legends
 
 export const SF_FACTIONS = {
   REBELLION: {
@@ -690,6 +693,67 @@ export const SF_FACTIONS = {
           Missile_Boat_Squadron_Buildable: { arch: 'heavyBomber' },
           Soontir_Fel_181st_Squadron_MP: { arch: 'heroAce', as: 'interceptor' },
           Maarek_Stele_181st_Squadron_MP: { arch: 'heroAce', as: 'heavy' }
+        }
+      },
+      [AOL]: {
+        command: ['Executor_GALACTIC_EMPIRE', 'Sovereign_GALACTIC_EMPIRE', 'Assertor_GALACTIC_EMPIRE'],
+        dreadnought: ['Allegiance_GALACTIC_EMPIRE', 'Secutor_GALACTIC_EMPIRE'],
+        dreadnoughts: [1, 1],
+        capital: [['ISD_II_STANDARD_TIE_LOADOUT_GALACTIC_EMPIRE', 2], ['ISD_I_STANDARD_TIE_LOADOUT_GALACTIC_EMPIRE', 2]],
+        cruiser: ['VSD_II_STANDARD_TIE_LOADOUT_GALACTIC_EMPIRE', 'VSD_I_STANDARD_TIE_LOADOUT_GALACTIC_EMPIRE', 'Procursator_GALACTIC_EMPIRE'],
+        frigate: [['Strike_Cruiser_GALACTIC_EMPIRE', 2], ['Vindicator_GALACTIC_EMPIRE', 2], ['Acclamator_I_GALACTIC_EMPIRE', 1]],
+        escortFrigate: ['Lancer_GALACTIC_EMPIRE', 'Nebulon_B2_GALACTIC_EMPIRE'],
+        carrier: ['Ton_Falk_TIE_Fighter_GALACTIC_EMPIRE', 'Storm_Escort_Carrier_GALACTIC_EMPIRE'],
+        corvette: ['IPV1_GALACTIC_EMPIRE', 'CR92A_GALACTIC_EMPIRE', 'Vigil_Corvette_GALACTIC_EMPIRE', 'Carrack_GALACTIC_EMPIRE'],
+        convoy: ['Star_Galleon_GALACTIC_EMPIRE'],
+        station: ['GALACTIC_EMPIRE_Golan_Three_OS'],
+        roles: { raider: 'IPV1_GALACTIC_EMPIRE', line: 'Carrack_GALACTIC_EMPIRE' },
+        aiFighters: ['TIE_Fighter_Squadron_GALACTIC_EMPIRE', 'TIE_Interceptor_Squadron_GALACTIC_EMPIRE', 'TIE_Defender_Squadron_GALACTIC_EMPIRE'], // (the base game's three: a Star Wing beside them only loses to shielded sides)
+        aiBombers: ['TIE_Bomber_Squadron_GALACTIC_EMPIRE', 'Scimitar_Squadron_GALACTIC_EMPIRE'],
+        roster: [
+          { key: 'TIE_Fighter_Squadron_GALACTIC_EMPIRE', kind: 'multirole', name: 'TIE Fighter', role: 'Fighter', desc: 'Seven-ship wing: fast, light and numerous.', bp: 0 },
+          { key: 'TIE_Interceptor_Squadron_GALACTIC_EMPIRE', kind: 'interceptor', name: 'TIE Interceptor', role: 'Interceptor', desc: 'High speed and rapid quad blasters on a light hull.', bp: 0 },
+          { key: 'Alpha_Star_Wing_Squadron_GALACTIC_EMPIRE', kind: 'multirole', name: 'Star Wing', role: 'Fighter', desc: 'Shielded assault gunboat with 6 concussion missiles.', bp: 0 },
+          { key: 'TIE_Bomber_Squadron_GALACTIC_EMPIRE', kind: 'bomber', name: 'TIE Bomber', role: 'Bomber', desc: 'Shielded twin-pod bomber with 12 proton torpedoes and a turret.', bp: 0 },
+          { key: 'TIE_Defender_Squadron_GALACTIC_EMPIRE', kind: 'interceptor', name: 'TIE Defender', role: 'Heavy Fighter', desc: 'Heavy shields, strong blasters and 10 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Scimitar_Squadron_GALACTIC_EMPIRE', kind: 'bomber', name: 'Scimitar', role: 'Heavy Bomber', desc: 'Shielded assault bomber with heavy blasters and 18 torpedoes.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Turr_Phennir_181st_Interceptor_Squadron', kind: 'hero', name: '181st Fighter Group', role: 'Hero', desc: 'Turr Phennir and the 181st\'s TIE Interceptor aces.', bp: HERO_BP_COST, hero: true },
+          { key: 'AOL_Shadow_Droid_Squadron', kind: 'hero', name: 'Shadow Droids', role: 'Hero', desc: 'Armored fighters flown by the preserved brains of fallen Imperial aces.', bp: HERO_BP_COST, hero: true }
+        ],
+        crafts: {
+          TIE_Fighter_Squadron_GALACTIC_EMPIRE: { arch: 'light', tweak: { sfHull: 80 } },
+          TIE_Interceptor_Squadron_GALACTIC_EMPIRE: { arch: 'interceptor', tweak: { sfHull: 62 } },
+          Alpha_Star_Wing_Squadron_GALACTIC_EMPIRE: { arch: 'multirole', missiles: 6 },
+          TIE_Bomber_Squadron_GALACTIC_EMPIRE: { arch: 'bomber' },
+          TIE_Defender_Squadron_GALACTIC_EMPIRE: { arch: 'interceptor', profile: 'tiedefender', size: 3 },
+          Scimitar_Squadron_GALACTIC_EMPIRE: { arch: 'heavyBomber' },
+          Turr_Phennir_181st_Interceptor_Squadron: { arch: 'heroAce', as: 'interceptor' },
+          AOL_Shadow_Droid_Squadron: { arch: 'heroAce', as: 'heavy', size: 4 }
+        },
+        lengths: {
+          Executor_GALACTIC_EMPIRE: 19000,
+          Sovereign_GALACTIC_EMPIRE: 15000,
+          Assertor_GALACTIC_EMPIRE: 15000,
+          Allegiance_GALACTIC_EMPIRE: 2200,
+          Secutor_GALACTIC_EMPIRE: 2200,
+          ISD_I_STANDARD_TIE_LOADOUT_GALACTIC_EMPIRE: 1600,
+          ISD_II_STANDARD_TIE_LOADOUT_GALACTIC_EMPIRE: 1600,
+          VSD_I_STANDARD_TIE_LOADOUT_GALACTIC_EMPIRE: 900,
+          VSD_II_STANDARD_TIE_LOADOUT_GALACTIC_EMPIRE: 900,
+          Procursator_GALACTIC_EMPIRE: 1200, // *
+          Strike_Cruiser_GALACTIC_EMPIRE: 450,
+          Vindicator_GALACTIC_EMPIRE: 600,
+          Acclamator_I_GALACTIC_EMPIRE: 752,
+          Lancer_GALACTIC_EMPIRE: 250,
+          Nebulon_B2_GALACTIC_EMPIRE: 300,
+          Ton_Falk_TIE_Fighter_GALACTIC_EMPIRE: 500,
+          Storm_Escort_Carrier_GALACTIC_EMPIRE: 315, // *
+          IPV1_GALACTIC_EMPIRE: 120,
+          CR92A_GALACTIC_EMPIRE: 170, // *
+          Vigil_Corvette_GALACTIC_EMPIRE: 255,
+          Carrack_GALACTIC_EMPIRE: 350,
+          Star_Galleon_GALACTIC_EMPIRE: 300,
+          GALACTIC_EMPIRE_Golan_Three_OS: 1530 // (as the New Republic's)
         }
       }
     }
@@ -1394,6 +1458,68 @@ export const SF_FACTIONS = {
           Alexandra_Winger_Blue_Squadron_MP: { arch: 'heroAce', as: 'multirole', tweak: { sfShield: 170, sfShieldRegen: 11 } }
         },
         lengths: { Rebel_Star_Base_5: 1400 }
+      },
+      // (Age of Legends builds nearly to scale: `lengths` are the published ones where there is one)
+      [AOL]: {
+        command: ['Viscount_NR'],
+        dreadnought: ['Strident_NR', 'Mediator_NR'],
+        dreadnoughts: [1, 1],
+        capital: [['Nebula_NR', 2], ['MC90_NR', 2], ['Republic_Star_Destroyer_NR', 1], ['MC80B_NR', 1]],
+        cruiser: ['Dauntless_I_NR', 'Majestic'],
+        frigate: [['Assault_Frigate_MK_I_B2_NR', 2], ['Nebulon_B_NR', 2], ['MC40b_NR', 1]],
+        escortFrigate: ['Corona_NR', 'MC20_NR'],
+        carrier: ['Endurance_NR', 'Quasar_NR'],
+        corvette: ['Ranger_Gunship', 'CR90_NR', 'Sacheen', 'Marauder_NR'],
+        convoy: ['GR75_Type_1_NR'],
+        station: ['New_Republic_Golan_Three_OS'],
+        roles: { raider: 'Ranger_Gunship', line: 'Marauder_NR', hold: ['Marauder_NR'] },
+        aiFighters: ['T65XWing_Squadron', 'XJ3_Squadron_NR', 'A_Wing_Squadron_NR'],
+        aiBombers: ['YWingBTLS3bomber_Squadron_NR', 'B_Wing_Squadron_NR'],
+        roster: [
+          { key: 'T65XWing_Squadron', kind: 'multirole', name: 'T-65 X-Wing', role: 'Fighter', desc: 'Balanced shields, quad blasters and 6 proton torpedoes.', bp: 0 },
+          { key: 'XJ3_Squadron_NR', kind: 'multirole', name: 'XJ3 X-Wing', role: 'Fighter', desc: 'Late X-Wing: blue quad blasters and 6 proton torpedoes.', bp: 0 },
+          { key: 'A_Wing_Squadron_NR', kind: 'interceptor', name: 'A-Wing', role: 'Interceptor', desc: 'Top speed, tight turns, light shields and 6 concussion missiles.', bp: 0 },
+          { key: 'YWingBTLS3bomber_Squadron_NR', kind: 'bomber', name: 'BTL-S3 Y-Wing', role: 'Bomber', desc: 'Shielded bomber with 12 proton torpedoes and a dorsal turret.', bp: 0 },
+          { key: 'E_Wing_Squadron_NR', kind: 'interceptor', name: 'E-Wing', role: 'Interceptor', desc: 'Fast shielded escort fighter with heavy triple blasters.', bp: ELITE_BP_COST, elite: true },
+          { key: 'K_Wing_Squadron_NR', kind: 'bomber', name: 'K-Wing', role: 'Heavy Bomber', desc: 'Slow and heavily shielded, with four blasters and 18 torpedoes.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Saber_Squadron', kind: 'hero', name: 'Saber Squadron', role: 'Hero', desc: 'Luke Skywalker, Mara Jade and their Jedi pilots in XJ3 X-Wings.', bp: HERO_BP_COST, hero: true },
+          { key: 'Millennium_Falcon_30_ABY', kind: 'hero', name: 'Millennium Falcon', role: 'Hero', desc: 'Han and Leia Solo in their armored freighter, with quad turrets and concussion missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true }
+        ],
+        crafts: {
+          T65XWing_Squadron: { arch: 'multirole' },
+          XJ3_Squadron_NR: { arch: 'multirole' },
+          A_Wing_Squadron_NR: { arch: 'interceptor', tweak: { sfShieldRegen: 0.8 } },
+          YWingBTLS3bomber_Squadron_NR: { arch: 'bomber' },
+          B_Wing_Squadron_NR: { arch: 'bomber' },
+          E_Wing_Squadron_NR: { arch: 'interceptor' },
+          K_Wing_Squadron_NR: { arch: 'heavyBomber' },
+          Saber_Squadron: { arch: 'heroAce', as: 'multirole' },
+          Millennium_Falcon_30_ABY: { arch: 'heroFreighter' }
+        },
+        lengths: {
+          Viscount_NR: 17000,
+          Strident_NR: 2340, // *
+          Mediator_NR: 3970, // *
+          MC90_NR: 1255,
+          Nebula_NR: 1040,
+          Republic_Star_Destroyer_NR: 1250,
+          MC80B_NR: 1200,
+          Dauntless_I_NR: 1000, // *
+          Majestic: 700,
+          Assault_Frigate_MK_I_B2_NR: 700,
+          Nebulon_B_NR: 300,
+          MC40b_NR: 500, // *
+          Corona_NR: 275,
+          MC20_NR: 380, // *
+          Endurance_NR: 1040,
+          Quasar_NR: 340,
+          Ranger_Gunship: 150, // *
+          CR90_NR: 150,
+          Sacheen: 235, // *
+          Marauder_NR: 195,
+          GR75_Type_1_NR: 90,
+          New_Republic_Golan_Three_OS: 1530 // (as long as makes it 2,600 m across, its published size)
+        }
       }
     }
   },
@@ -1656,6 +1782,58 @@ export const SF_FACTIONS = {
           Jagged_Fel_Spike_Squadron_MP: { arch: 'heroAce', as: 'multirole' }
         },
         lengths: { EotH_Star_Base_5: 1400 }
+      },
+      // Age of Legends: the Hand in the years of the Yuuzhan Vong. (* by the model beside the Star Destroyer's)
+      [AOL]: {
+        command: ['Vanguard_SD_EotH'],
+        noCommand: true, // (as in Thrawn's Revenge)
+        capital: [['Vanguard_SD_EotH', 2], ['ISD_I_Refit_Hybrid_Loadout_EotH', 1]],
+        cruiser: [['Chaf_EotH', 2], ['VSD_I_refit_Clawcraft_loadout_EotH', 1], ['Jo_Cam_SD_EotH', 1]],
+        frigate: [['Warlord_EotH', 2], ['Massias_Interdictor_EotH', 1]],
+        escortFrigate: ['Watcher_EOTH', 'Kariek_EotH'],
+        carrier: ['Thrago_Clawcraft_Loadout_EotH'],
+        corvette: ['Asdroni_EotH', 'Decimator_EotH'],
+        convoy: ['Type_A_Fleet_Tender_EOTH'],
+        station: ['EOTH_XQ2_Type_E'],
+        roles: { raider: 'Asdroni_EotH', line: 'Decimator_EotH' },
+        aiFighters: ['Clawcraft_Squadron_EotH', 'TIE_Aggressor_EotH_Squadron', 'Krsiss_Interceptor_Squadron_EotH'],
+        aiBombers: ['Syca_Bomber_Squadron_GENERIC'],
+        roster: [
+          { key: 'Clawcraft_Squadron_EotH', kind: 'multirole', name: 'Nssis Clawcraft', role: 'Fighter', desc: 'Chiss claws on a TIE cockpit, with shields, four masers and 6 proton torpedoes.', bp: 0 },
+          { key: 'TIE_Aggressor_EotH_Squadron', kind: 'multirole', name: 'TIE Aggressor', role: 'Fighter', desc: 'Strike TIE with twin lasers and 6 concussion missiles.', bp: 0 },
+          { key: 'Krsiss_Interceptor_Squadron_EotH', kind: 'interceptor', name: 'Krsiss', role: 'Interceptor', desc: 'Fast, light Chiss interceptor with 6 concussion missiles.', bp: 0 },
+          { key: 'Syca_Bomber_Squadron_GENERIC', kind: 'bomber', name: 'Syca', role: 'Bomber', desc: 'Chiss bomber with four masers and 12 proton torpedoes.', bp: 0 },
+          { key: 'Scarsiss_Squadron_GENERIC', kind: 'interceptor', name: 'Scarsiss', role: 'Interceptor', desc: 'Shielded interceptor with six laser cannons.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Cygnus_Missile_Boat_Squadron_EotH', kind: 'bomber', name: 'Missile Boat', role: 'Heavy Bomber', desc: 'One laser cannon, heavy shields and 18 warheads.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Force_Spike_Fel_Squadron', kind: 'hero', name: 'Spike Squadron', role: 'Hero', desc: 'Jagged Fel and his Clawcraft aces.', bp: HERO_BP_COST, hero: true },
+          { key: 'Soontir_Fel_Gray_Squadron', kind: 'hero', name: 'Gray Squadron', role: 'Hero', desc: 'Baron Soontir Fel and his TIE Interceptors.', bp: HERO_BP_COST, hero: true }
+        ],
+        crafts: {
+          Clawcraft_Squadron_EotH: { arch: 'multirole' },
+          TIE_Aggressor_EotH_Squadron: { arch: 'multirole', missiles: 6 },
+          Krsiss_Interceptor_Squadron_EotH: { arch: 'interceptor', tweak: { sfShieldRegen: 0.8 } },
+          Syca_Bomber_Squadron_GENERIC: { arch: 'bomber' },
+          Scarsiss_Squadron_GENERIC: { arch: 'interceptor' },
+          Cygnus_Missile_Boat_Squadron_EotH: { arch: 'heavyBomber' },
+          Force_Spike_Fel_Squadron: { arch: 'heroAce', as: 'multirole' },
+          Soontir_Fel_Gray_Squadron: { arch: 'heroAce', as: 'interceptor' }
+        },
+        lengths: {
+          Vanguard_SD_EotH: 1760, // *
+          ISD_I_Refit_Hybrid_Loadout_EotH: 1600,
+          Chaf_EotH: 1015, // *
+          VSD_I_refit_Clawcraft_loadout_EotH: 900,
+          Jo_Cam_SD_EotH: 830, // *
+          Warlord_EotH: 400, // *
+          Massias_Interdictor_EotH: 510, // *
+          Watcher_EOTH: 420, // *
+          Kariek_EotH: 340, // *
+          Thrago_Clawcraft_Loadout_EotH: 500, // *
+          Asdroni_EotH: 190, // *
+          Decimator_EotH: 270, // *
+          Type_A_Fleet_Tender_EOTH: 400, // *
+          EOTH_XQ2_Type_E: 1000 // *
+        }
       }
     }
   },
@@ -1664,6 +1842,55 @@ export const SF_FACTIONS = {
     callsigns: CALLSIGNS.MANDALORIANS,
     officer: 'UHD',
     sources: {
+      // Age of Legends: Boba Fett's Mandalorians. (* by the model beside the Star Destroyer's)
+      [AOL]: {
+        command: ['Veragitor_Mandalorians'],
+        // (The mod's Keldabe MK III has no behaviour at all, a slip in its own data: every shot flies through it.)
+        capital: [['Keldabe_MK_I_Mandalorians', 2], ['Kandosii_Mandalorians', 1]],
+        cruiser: ['Kyramud_Mandalorians', 'Lictor_Mandalorians'],
+        frigate: [['Beskad_Type_1_Mandalorians', 2], ['Beskad_Type_2_Mandalorians', 1]],
+        escortFrigate: ['Jehavey_Mandalorians', 'Crusader_Gunship_Mandalorians'],
+        carrier: ['Beskad_Type_2_Mandalorians'],
+        corvette: ['Crusader_Gunship_Mandalorians', 'Jehavey_Mandalorians'],
+        convoy: ['Xiytiar_Mandalorians'],
+        station: ['MANDALORIANS_Consortia_One_OS'],
+        roles: { raider: 'Crusader_Gunship_Mandalorians', line: 'Jehavey_Mandalorians' },
+        aiFighters: ['Cabur_Squadron_Mandalorians', 'Starviper_Squadron_Mandalorians', 'Davaab_Squadron_Mandalorians'],
+        aiBombers: ['M12L_Kimogila_Squadron_Mandalorians'],
+        roster: [
+          { key: 'Cabur_Squadron_Mandalorians', kind: 'multirole', name: 'Cabur', role: 'Fighter', desc: 'Mandalorian line fighter with twin laser cannons, shields and 6 proton torpedoes.', bp: 0 },
+          { key: 'Starviper_Squadron_Mandalorians', kind: 'multirole', name: 'StarViper', role: 'Fighter', desc: 'MandalMotors heavy fighter with twin laser cannons and 6 concussion missiles.', bp: 0 },
+          { key: 'Davaab_Squadron_Mandalorians', kind: 'interceptor', name: 'Davaab', role: 'Interceptor', desc: 'Small, quick fighter with light shields and 6 concussion missiles.', bp: 0 },
+          { key: 'M12L_Kimogila_Squadron_Mandalorians', kind: 'bomber', name: 'M12-L Kimogila', role: 'Bomber', desc: 'Heavily armed snub fighter with 12 proton torpedoes.', bp: 0 },
+          { key: 'Besuliik_Squadron_Mandalorians', kind: 'interceptor', name: "Bes'uliik", role: 'Interceptor', desc: 'Beskar-hulled fighter: fast, and tougher than it has a right to be.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Pursuer_Enforcement_Ship_Squadron_Mandalorians', kind: 'bomber', name: 'Pursuer', role: 'Heavy Bomber', desc: 'Enforcement ship with blaster and ion cannons and 18 proton torpedoes.', bp: ELITE_BP_COST, elite: true },
+          { key: 'AOL_Slave_I', kind: 'hero', name: "Boba Fett's Slave I", role: 'Hero', desc: 'The Mand\'alor in his Firespray, with seismic charges and concussion missiles.', bp: HERO_FREIGHTER_BP_COST, hero: true },
+          { key: 'AOL_Mirta_Gev_Squadron', kind: 'hero', name: 'Mirta Gev', role: 'Hero', desc: "Boba Fett's granddaughter and her wing of Bes'uliike.", bp: HERO_BP_COST, hero: true }
+        ],
+        crafts: {
+          Cabur_Squadron_Mandalorians: { arch: 'multirole' },
+          Starviper_Squadron_Mandalorians: { arch: 'multirole', missiles: 6 },
+          Davaab_Squadron_Mandalorians: { arch: 'interceptor', tweak: { sfShieldRegen: 0.8 } },
+          M12L_Kimogila_Squadron_Mandalorians: { arch: 'bomber' },
+          Besuliik_Squadron_Mandalorians: { arch: 'interceptor', tweak: { sfHull: 62, sfShield: 30, laserDmg: 4.2 } },
+          Pursuer_Enforcement_Ship_Squadron_Mandalorians: { arch: 'heavyBomber', foils: false },
+          AOL_Slave_I: { arch: 'heroGunship' },
+          AOL_Mirta_Gev_Squadron: { arch: 'heroAce', as: 'interceptor' }
+        },
+        lengths: {
+          Veragitor_Mandalorians: 3140, // *
+          Keldabe_MK_I_Mandalorians: 1480, // *
+          Kandosii_Mandalorians: 1360,
+          Kyramud_Mandalorians: 352, // (it stands on end: 752 tall)
+          Lictor_Mandalorians: 764,
+          Beskad_Type_1_Mandalorians: 560, // *
+          Beskad_Type_2_Mandalorians: 575, // *
+          Jehavey_Mandalorians: 134, // (188 tall)
+          Crusader_Gunship_Mandalorians: 170, // *
+          Xiytiar_Mandalorians: 176, // *
+          MANDALORIANS_Consortia_One_OS: 700 // *
+        }
+      },
       [BFC]: {
         command: ['Veragitor'],
         capital: [['Kedalbe_Battleship', 2], ['Kandosii', 2], ['Krayt_Class_Destroyer', 1], ['Venator_U', 1]],
@@ -1814,6 +2041,69 @@ export const SF_FACTIONS = {
           U_ActionIV_Freighter: 125,
           Underworld_Star_Base_3: 1600, // *
           Underworld_Star_Base_3_Death_Clone: 1600
+        }
+      }
+    }
+  },
+  // The Yuuzhan Vong (Age of Legends): living ships of yorik coral that dovin basals move and defend. They have no
+  // shields, no lasers and no engine flames; their yaret-kors fire molten plasma. Lengths are from the New Jedi Order
+  // Sourcebook; * by the model beside the Miid Ro'ik's.
+  VONG: {
+    label: 'Yuuzhan Vong',
+    callsigns: CALLSIGNS.VONG,
+    officer: 'EHD',
+    sources: {
+      [AOL]: {
+        command: ['Vong_Kor_Chokk'],
+        dreadnought: ['Vong_Dreadship'],
+        dreadnoughts: [1, 1],
+        capital: [['Vong_Miid_Roik', 2], ['Vong_Miid_Roik_II', 1]],
+        cruiser: ['Vong_Matalok', 'Vong_Vua_Spar'],
+        frigate: [['Vong_Roik_Chuun_Marh', 2], ['Vong_Duwin_Bruk', 1]],
+        escortFrigate: ['Vong_Suuv_Ban_DKrid'],
+        carrier: ['Vong_Avek_Illunu'],
+        corvette: ['Vong_Umufalh_Gunship', 'Vong_Advanced_Scout_Ship'],
+        convoy: ['Vong_Clustership'],
+        // (none of their stations has a gun: a Dreadship at rest, the largest living ship that is not a command ship)
+        station: ['Vong_Dreadship'],
+        roles: { raider: 'Vong_Umufalh_Gunship', line: 'Vong_Advanced_Scout_Ship' },
+        aiFighters: ['Vong_Coralskipper_Squadron', 'Sekotan_Biofighter_Squadron_Vong', 'Vong_Coralskipper_Scout_Squadron'],
+        aiBombers: ['Yorik_Grutta_Squadron'],
+        roster: [
+          { key: 'Vong_Coralskipper_Squadron', kind: 'multirole', name: 'Coralskipper', role: 'Fighter', desc: 'Living fighter with a volcano cannon and 6 magma missiles. Tough coral hull, no shields.', bp: 0 },
+          { key: 'Sekotan_Biofighter_Squadron_Vong', kind: 'multirole', name: 'Sekotan Biofighter', role: 'Fighter', desc: 'Grown on Zonama Sekot: two plasma cannons and 6 magma torpedoes, no shields.', bp: 0 },
+          { key: 'Vong_Coralskipper_Scout_Squadron', kind: 'interceptor', name: 'Scout Coralskipper', role: 'Interceptor', desc: 'Lighter, faster coralskipper with guns alone.', bp: 0 },
+          { key: 'Yorik_Grutta_Squadron', kind: 'bomber', name: 'Yorik-Grutta', role: 'Bomber', desc: 'Carries 12 magma rockets in sacks along its tail.', bp: 0 },
+          { key: 'Vong_Slayer_Ship_Squadron', kind: 'interceptor', name: 'Slayer Ship', role: 'Interceptor', desc: 'Six plasma cannons, grown for the Slayers. The fastest Yuuzhan Vong craft.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Vong_Slasher_Squadron', kind: 'bomber', name: 'Throat Slasher', role: 'Heavy Bomber', desc: 'A slow, heavy coral hull with three plasma cannons and 18 magma rockets.', bp: ELITE_BP_COST, elite: true },
+          { key: 'Charat_Kraal_Squadron', kind: 'hero', name: 'Charat Kraal', role: 'Hero', desc: 'The warrior who hunted Jaina Solo at Hapes, and his picked coralskipper pilots.', bp: HERO_BP_COST, hero: true },
+          { key: 'AOL_Shimrra_Slayers_Squadron', kind: 'hero', name: "Shimrra's Slayers", role: 'Hero', desc: "The Supreme Overlord's own Slayers, in slayer ships.", bp: HERO_BP_COST, hero: true }
+        ],
+        crafts: {
+          // (no shields: what others have in shields, and most of what those win back, is in the hull)
+          Vong_Coralskipper_Squadron: { arch: 'multirole', missiles: 6, tweak: { sfHull: 125, sfShield: 0, sfShieldRegen: 0 } },
+          Sekotan_Biofighter_Squadron_Vong: { arch: 'multirole', tweak: { sfHull: 120, sfShield: 0, sfShieldRegen: 0 } },
+          Vong_Coralskipper_Scout_Squadron: { arch: 'interceptor' },
+          Yorik_Grutta_Squadron: { arch: 'bomber', tweak: { sfHull: 130, sfShield: 0, sfShieldRegen: 0 } },
+          Vong_Slayer_Ship_Squadron: { arch: 'interceptor', tweak: { sfHull: 78, sfShield: 0, sfShieldRegen: 0, laserDmg: 4.15 } },
+          Vong_Slasher_Squadron: { arch: 'heavyBomber', tweak: { sfHull: 175, sfShield: 0, sfShieldRegen: 0 } },
+          Charat_Kraal_Squadron: { arch: 'heroAce', as: 'multirole', tweak: { sfHull: 640, sfShield: 0, sfShieldRegen: 0 } },
+          AOL_Shimrra_Slayers_Squadron: { arch: 'heroAce', as: 'interceptor', tweak: { sfHull: 620, sfShield: 0, sfShieldRegen: 0 } }
+        },
+        lengths: {
+          Vong_Kor_Chokk: 8180,
+          Vong_Dreadship: 2350, // *
+          Vong_Miid_Roik: 1620,
+          Vong_Miid_Roik_II: 2060, // *
+          Vong_Matalok: 1200,
+          Vong_Vua_Spar: 908,
+          Vong_Roik_Chuun_Marh: 440,
+          Vong_Duwin_Bruk: 600, // *
+          Vong_Suuv_Ban_DKrid: 720,
+          Vong_Avek_Illunu: 800,
+          Vong_Umufalh_Gunship: 615,
+          Vong_Advanced_Scout_Ship: 200, // * (over 100 m)
+          Vong_Clustership: 290 // * (it stands far taller than it is long)
         }
       }
     }
@@ -2053,14 +2343,8 @@ export const SF_SOURCES = {
     marker: 'Umbaran_Fighter_Squadron',
     // icons: the Porax-38's squadron shows its MagnaGuard pilot; its craft has a picture of its own
     icons: { 'I_BUTTON_MAGNAGAURD_P38_SQUADRON.TGA': 'I_BUTTON_P38_01.TGA' },
-    // names: craft the mod gives no name or another, as the Hangar calls them (sfnotices.js displayName)
-    names: {
-      TRI_DROID_FIGHTER: 'Droid Tri-Fighter',
-      TRI_DROID_SQUADRON: 'Droid Tri-Fighter',
-      P38_FIGHTER: 'Porax-38',
-      P38_SQUADRON: 'Porax-38',
-      FANBLADE_FIGHTER: 'Asajj Ventress' // (as Anakin's own is called: a Hero by name)
-    },
+    // (the first has no name of its own; the Porax-38 goes by its number; and Ventress is called as Anakin is, by name)
+    craftNames: { TRI_DROID_FIGHTER: 'Droid Tri-Fighter', TRI_DROID: 'Droid Tri-Fighter', P38_FIGHTER: 'Porax-38', P38: 'Porax-38', FANBLADE_FIGHTER: 'Asajj Ventress' },
     speedScale: 0.95, // (its ships fly at the base game's own speeds)
     // craftHitMax: no one hit from a ship destroys a craft (as Humanity's Retaliation, below): its stations' guns are wild
     // and hit hard
@@ -2076,13 +2360,14 @@ export const SF_SOURCES = {
     ],
     // effectScale: its craft blow up in fireballs 250 to 290 units wide, four times the base game's, which fill the picture
     // of a pilot near one. Its torpedoes burst in a white ball three times a craft's width for over two seconds, where the
-    // base game's give a short spark: smaller, and (the third number) for as many seconds
+    // base game's give a short spark: smaller, and for so many seconds (effectSecs)
     effectScale: [
-      [/P_TORP_EXPLOSION/i, 0.4, 0.25],
+      [/P_TORP_EXPLOSION/i, 0.4],
       [/EXPLOSION_SMALL00/i, 0.17],
       [/EXPLOSION_EMPIRE_SMALL00/i, 0.28],
       [/EXPLOSION_(EMPIRE_)?MED00/i, 0.24]
     ],
+    effectSecs: [[/P_TORP_EXPLOSION/i, 0.25]],
     // craftLooks: its Tri-fighter's engines are three flat red squares up close, and every small engine glow of the mod
     // has the same hard edge, so its nozzles get soft orange ones that reach back a little (sfcraftlook.js)
     craftLooks: [[/^SEV_TRIDROID/i, { engine: [1, 0.5, 0.14], soft: 0.85 }]],
@@ -2127,6 +2412,149 @@ export const SF_SOURCES = {
       FANBLADE_FIGHTER: ['Proj_Ship_Small_Laser_Cannon_Red_X3', 'Proj_Ship_Small_Laser_Cannon_Red']
     },
     factions: { REBEL: 'CIS', EMPIRE: 'REPUBLIC' }
+  },
+  [AOL]: {
+    label: 'Age of Legends',
+    marker: 'Shadow_Droid_Squadron_GALACTIC_EMPIRE',
+    // (some of its ships' heavy guns may not fire at craft in the mod: a Republic Star Destroyer had none that may)
+    gunsAtCraft: true,
+    craftHitMax: { gun: 24, ordnance: 40 },
+    speedScale: 0.8,
+    // (the New Republic's Golan III fires the Empire's green in the mod)
+    gunLooks: { NEW_REPUBLIC_GOLAN_THREE_OS: ['Proj_Ship_Turbolaser_Green_Heavy', 'Proj_Ship_Turbolaser_Red_Heavy'] },
+    modelMetres: 2,
+    // The size of each craft by its model, in metres along one of the model's sides (sfshipscale.js).
+    craftMetres: {
+      rv_bwing: [16.9, 'z'], // (upright here, flat in the base game)
+      rv_xwing_rogue_squad_ver02: [13.1, 'y'],
+      rv_xjwing_ver02: [13.1, 'y'],
+      rvo_y_wing: [23.4, 'y'],
+      rv_kwing: [16, 'y'],
+      rv_mfalconx: [34.75, 'y'],
+      ev_gunboat: [10, 'y'],
+      ir_tie_sa: [11, 'x'],
+      ir_tie_d: [9.6, 'x'],
+      empire_tie_interceptor_181: [9.2, 'y'],
+      ev_tie_agresor: [7.8, 'y'], // *
+      krsiss: [9.5, 'y'], // *
+      eoth_scarsiss: [9.5, 'y'], // *
+      eoth_syca: [10, 'y'], // *
+      ev_missile_gunboat: [15, 'y'], // *
+      mv_cabur: [13.6, 'y'], // *
+      davaab: [8.8, 'y'],
+      uv_hutt_caza_pes: [16, 'y'], // *
+      mv_kyr_galaar: [15, 'y'],
+      mv_pursuer: [30.1, 'y'],
+      vng_coralskipper: [13, 'y'],
+      'vv_yorik-et': [13, 'y'], // * (the Sekotan fighter)
+      vv_slayer_ship: [15, 'y'], // * (over 13 m)
+      vv_yorik_grutta: [24, 'y'], // *
+      vv_throat_slasher: [30, 'z'] // *
+    },
+    // (the mod keeps the base game's three factions, unused and not playable: its own have names of their own)
+    factions: {
+      NEW_REPUBLIC: 'NEWREPUBLIC',
+      GALACTIC_EMPIRE: 'EMPIRE',
+      VONG: 'VONG',
+      EOTH: 'EOTH',
+      MANDALORIANS: 'MANDALORIANS'
+    },
+    // living: sides whose ships are living things (sfLiving below): no shields even on a Starbase, and organs that Deep
+    // Strike lets be shot though the mod lets nothing but the hull be hurt
+    living: ['VONG'],
+    // (as in the base game. The mod's own reach, 800 for all but the Vong's 500, lets AI pilots open fire so early that
+    // craft without shields lose too much on the way in)
+    craftGunRange: 500,
+    // (its craft fire a shot at a time, not the base game's bursts, but the base game's rule that hits close together do
+    // less still holds in it: with both, guns are too weak against craft with shields)
+    fullFire: true,
+    turretShot: { VONG: 'Proj_Plasma_Light', EOTH: 'Proj_Ship_Maser_Cannon' }, // (sfTurretShot)
+    // bases: the models a side's Ground Base is built of, where it has its own (sflandbase.js): the anti-aircraft gun,
+    // the generator, the command center and what stands about it. The Vong's grows out of the ground
+    bases: {
+      // (the mod's own barracks and nests for them are other peoples' huts: these are Vong through and through)
+      VONG: [
+        ['ASTEROIDMOLTEN2'],
+        ['VV_SHRIP_SHPA'],
+        ['VB_GRUTCHIN_POD'],
+        [],
+        {
+          parts: ['Vong_Turret', 'ShripShpaSeed', 'Yorik_Et_Base', ['SF_Vong_Pod', 'SF_Vong_Spore']],
+          made: {
+            SF_Vong_Pod: ['Yorik_Et_Base', { Land_Model_Name: 'VB_HEALING_POD.ALO', Scale_Factor: 2.4, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }],
+            SF_Vong_Spore: ['Yorik_Et_Base', { Land_Model_Name: 'VV_SPORE_SHIP.ALO', Scale_Factor: 1.7, Land_Damage_Thresholds: '', Land_Damage_Alternates: '' }]
+          },
+          grown: true,
+          gun: { SF_Mouth: 'Yes' },
+          shield: [0.8, 0.16, 0.3]
+        }
+      ],
+      EOTH: [['EB_AATURRET'], ['RB_SHIELD-GENERATOR'], ['HANDOFTHRAWN'], ['CHI_BRACKS', 'CHI_LVF', 'EOTH_HEAVYVEHICLE']],
+      MANDALORIANS: [['EB_AATURRET'], ['UB_GRAVCONTROLGEN'], ['UB_PALACE'], ['NB_MANDALORIAN_BARRACKS', 'UB_BARRACKS', 'UB_HEAVYFACTORY']]
+    },
+    // (they come and go through a well of darkness their dovin basals open, with a rim like an ember; the others jump)
+    slipspace: { VONG: { rim: [0.78, 0.2, 0.08], width: 0.07, deep: [0.016, 0.004, 0.014], folds: 0.3, ember: 1 }, other: null },
+    // (no flames: dovin basals pull a ship along)
+    noFlames: /^(VNG_|VV_)/i,
+    // (the Lictor's and the Chaf's small models are drawn ten and twelve times their size, and their engine lights with
+    // them: a sun round each ship. The Carrack has a pair at the edges of each nozzle, which ran into one white square:
+    // here one a nozzle, back at the strip behind it and as high as that is)
+    effectScale: [[/^PE_LICTOR/i, 0.1], [/^PE_CHAF/i, 0.09], [/^PE_JEDICRUISER_MED/i, 0.38, /EV_Carrack/i, 1.6]],
+    // (the mod has these go up as a corvette does, a fireball twice any other craft's with plates of metal hull in it; and
+    // the Scimitar with no explosion of its own)
+    craftBoom: [[/^VONG_(CORALSKIPPER|SLAYER)|^SEKOTAN_|^CHARAT_|^STARVIPER$|^SCIMITAR_/i, 'Tiny_Explosion_Space']],
+    // (a Shadow Droid's hull is painted almost black: against the sky only its eye was seen)
+    craftLooks: [
+      [/^EV_SHADOWDROID/i, { tone: 4, fill: 5, glow: 1 }],
+      // (lit to plain white, and to pink)
+      [/^MV_PURSUER/i, { tone: 0.5 }],
+      [/^UV_HUTT_CAZA_PES/i, { tone: 0.6 }] // (the Kimogila)
+    ],
+    // (its Hangar picture is as dark)
+    iconLight: { 'SHADOW_DROID.TGA': 5 },
+    // (the mod's own text has these by their Yuuzhan Vong names alone, or too long for the HUD; named as in the Hangar)
+    craftNames: { VONG_CORALSKIPPER: 'Coralskipper', VONG_CORALSKIPPER_SCOUT: 'Scout Coralskipper', VONG_SLASHER: 'Throat Slasher', PURSUER_ENFORCEMENT_SHIP: 'Pursuer', 'M12-L_KIMOGILA': 'M12-L Kimogila', AOL_SHIMRRA_SLAYERS_SQUADRON__VONG_SLAYER_SHIP: "Shimrra's Slayer", AOL_MIRTA_GEV_SQUADRON__BESULIIK: 'Mirta Gev' },
+    // (a Chiss hull is all one team color: bright red, or blue, from end to end)
+    ownPaint: true,
+    // (all of it would count as a siege gun's by its name)
+    weaponClasses: [[/PROJ_PLASMA_LIGHT/i, 0.7], [/PROJ_PLASMA_(MEDIUM|HEAVY)/i, 1.3]],
+    // The yaret-kors' molten plasma: slow-looking gouts, red at the edge and near white within, that leave embers
+    shotStyles: [
+      [/^PROJ_PLASMA_LIGHT/i, { color: [1, 0.36, 0.08], len: 24, width: 2.6, glow: 5.5, core: 2.2, muzzle: { size: 4.5, secs: 0.06, color: [1, 0.45, 0.15] } }],
+      [/^PROJ_PLASMA_MEDIUM/i, { color: [1, 0.36, 0.08], len: 46, width: 9, glow: 26, core: 10, muzzle: { size: 34, secs: 0.12, color: [1, 0.42, 0.12] } }],
+      [/^PROJ_PLASMA_HEAVY/i, { color: [1, 0.33, 0.07], len: 78, width: 16, glow: 44, core: 17, muzzle: { size: 60, secs: 0.16, color: [1, 0.4, 0.1] } }],
+      [/^PROJ_PLASMA_SSD|MIID_ROIK_II_SPECIAL/i, { color: [1, 0.32, 0.06], len: 110, width: 24, glow: 66, core: 26, trail: { secs: 0.7, width: 14, color: [0.9, 0.18, 0.04], wave: 10 }, muzzle: { size: 110, secs: 0.22, color: [1, 0.38, 0.1] } }],
+      // (a ship's ion bolt: the mod's is two crossed sheets of lightning, eight craft long and cut off square at their ends)
+      [/^PROJ_SHIP_ION_CANNON_MEDIUM/i, { color: [0.22, 0.72, 1], len: 92, width: 5.5, glow: 22, core: 8, muzzle: { size: 24, secs: 0.1, color: [0.4, 0.8, 1] } }],
+      [/^PROJ_SHIP_ION_CANNON_HEAVY/i, { color: [0.22, 0.72, 1], len: 130, width: 8, glow: 32, core: 12, muzzle: { size: 36, secs: 0.12, color: [0.4, 0.8, 1] } }],
+      [/^PROJ_SHIP_ION_CANNON_SUPER/i, { color: [0.22, 0.72, 1], len: 190, width: 13, glow: 50, core: 19, muzzle: { size: 60, secs: 0.14, color: [0.4, 0.8, 1] } }],
+      // (a mass driver's slug: the mod's is a ball of fire, 70 m across from the Keldabe's guns)
+      [/^PROJ_MASS_DRIVER_SMALL/i, { color: [1, 0.6, 0.26], len: 44, width: 2.6, glow: 8, core: 3.4, muzzle: { size: 14, secs: 0.12, color: [1, 0.66, 0.34] } }],
+      [/^PROJ_MASS_DRIVER_MEDIUM/i, { color: [1, 0.6, 0.26], len: 64, width: 4, glow: 12, core: 5.2, muzzle: { size: 24, secs: 0.12, color: [1, 0.66, 0.34] } }],
+      [/^PROJ_MASS_DRIVER_HEAVY/i, { color: [1, 0.6, 0.26], len: 90, width: 5.6, glow: 17, core: 7.4, muzzle: { size: 36, secs: 0.12, color: [1, 0.66, 0.34] } }],
+      // (a Chiss maser: the mod's blue bolt is a speck from behind, beside every other side's)
+      [/^PROJ_SHIP_MASER_CANNON/i, { color: [0.18, 0.5, 1], len: 26, width: 1.1, glow: 2.9, core: 1, muzzle: { size: 3, secs: 0.05, color: [0.45, 0.75, 1] } }],
+      // (the mod gives its yellow and orange craft guns a heavy turbolaser's model: from behind, a star wider than the craft)
+      [/^PROJ_SHIP_SMALL_LASER_CANNON_YELLOW/i, { color: [1, 0.8, 0.22], len: 26, width: 1.1, glow: 2.9, core: 1, muzzle: { size: 3, secs: 0.05, color: [1, 0.85, 0.4] } }],
+      [/^PROJ_SHIP_SMALL_LASER_CANNON_ORANGE/i, { color: [1, 0.5, 0.1], len: 26, width: 1.1, glow: 2.9, core: 1, muzzle: { size: 3, secs: 0.05, color: [1, 0.6, 0.25] } }],
+      [/^PROJ_SHIP_TURBOLASER_YELLOW_LIGHT/i, { color: [1, 0.8, 0.22], len: 40, width: 1.9, glow: 5, core: 1.8, muzzle: { size: 5, secs: 0.06, color: [1, 0.85, 0.4] } }],
+      [/^PROJ_SHIP_TURBOLASER_ORANGE_LIGHT/i, { color: [1, 0.5, 0.1], len: 40, width: 1.9, glow: 5, core: 1.8, muzzle: { size: 5, secs: 0.06, color: [1, 0.6, 0.25] } }],
+      // (the Chaf's rocket: the mod's leaves green puffs 60 m apart at these speeds, with nothing between them)
+      [/^PROJ_RHAZER_MISSILE/i, { color: [0.3, 1, 0.42], len: 0, width: 0, glow: 17, core: 7, trail: { secs: 1.1, width: 2.6, color: [0.12, 0.7, 0.24] } }],
+      [/^PROJ_SHIP_MAGMA_MISSILE/i, { color: [1, 0.45, 0.12], len: 0, width: 0, glow: 19, core: 8, trail: { secs: 1.1, width: 2.6, color: [0.85, 0.2, 0.05], wave: 3 } }],
+      [/^PROJ_SHIP_MAGMA_ROCKET|^PROJ_SPORE_ROCKET/i, { color: [1, 0.4, 0.1], len: 0, width: 0, glow: 27, core: 11, trail: { secs: 1.6, width: 4.2, color: [0.8, 0.18, 0.05], wave: 5 } }]
+    ],
+    hitFlashes: [
+      [/VONG_ORGANIC_IMPACT_SMALL/i, { size: 26, secs: 0.24, color: [1, 0.4, 0.1] }],
+      [/VONG_ORGANIC_IMPACT/i, { size: 90, secs: 0.34, color: [1, 0.36, 0.08] }]
+    ],
+    aces: {
+      AOL_Shadow_Droid_Squadron: { from: 'Shadow_Droid_Squadron_GALACTIC_EMPIRE' },
+      AOL_Shimrra_Slayers_Squadron: { from: 'Vong_Slayer_Ship_Squadron' },
+      AOL_Mirta_Gev_Squadron: { from: 'Besuliik_Squadron_Mandalorians' },
+      // (the mod's Slave I names a shot the mod does not have, so its guns are silent: the nearest it has)
+      AOL_Slave_I: { from: 'Slave_I', set: { Projectile_Types: 'Proj_Ship_Small_Laser_Cannon_Red_Dual' } }
+    }
   },
   // aces: named aces, each a copy of one of the mod's own squadrons (`from`) with craft of its own, so the faction table
   // can give it a Hangar place and a profile apart from the squadron it is copied from (ensureAces)
@@ -2328,10 +2756,15 @@ const ACE_JOIN = '__';
 function ensureAces(source) {
   const aces = SF_SOURCES[source]?.aces;
   if (!aces || !db.derive) return source;
-  for (const [name, { from, count, lead }] of Object.entries(aces)) {
+  for (const [name, { from, count, lead, set }] of Object.entries(aces)) {
     if (db.type(name)) continue;
     const base = db.type(from);
     if (!base) continue;
+    // (`set`: the craft itself, with these of its fields changed)
+    if (set) {
+      db.derive(name, base, set);
+      continue;
+    }
     // (`count`: the ace flies with more craft than its squadron has, its last craft repeated)
     const units = base.list('Squadron_Units').slice();
     while (count && units.length && units.length < count) units.push(units[units.length - 1]);
@@ -2364,6 +2797,17 @@ export function sfSubmods() {
   if (!mods.some(m => String(m.workshop || '') === parent)) return [];
   return mods.filter(m => !known.includes(String(m.workshop || ''))).map(m => m.name || 'a mod');
 }
+
+// Whether ship `u` is a living one (`living` in its source): of a side without shields or machines.
+export const sfLiving = u => !!SF_SOURCES[sfSource()]?.living?.includes(String(u?.player?.factionName || '').toUpperCase());
+
+// The name the HUD gives a craft whose own text would not be known for the one in the Hangar (craftNames in its source).
+export const sfCraftName = type => SF_SOURCES[sfSource()]?.craftNames?.[String(type?.name || '').toUpperCase().replace(/_SQUADRON$/, '')] || '';
+// Whether this game's ships and craft wear the colors it gives each type (No_Colorization_Color), as in its campaign, and
+// not their side's red or blue (ownPaint in its source)
+export const sfOwnPaint = () => !!SF_SOURCES[sfSource()]?.ownPaint;
+// The shot a craft's auto-turret fires where its side has no ion guns (`turretShot` in its source).
+export const sfTurretShot = u => db.type(SF_SOURCES[sfSource()]?.turretShot?.[String(u?.player?.factionName || '').toUpperCase()] || '');
 
 // The row of an engine faction name in a source: by the source's own map, then as the base game names them.
 export function sfIdentity(factionName, source = sfSource()) {
@@ -2445,6 +2889,7 @@ function markCraft(row, src = {}) {
     for (const u of [t, ...members]) {
       if (kind && !u._sfKind) u._sfKind = kind;
       if (src.modelMetres) u._sfModelMetres = src.modelMetres;
+      if (src.noFlames?.test(u.str?.('Space_Model_Name') || '')) u._sfNoFlames = true;
       if (craft?.arch) setCraftArchetype(u, craft.arch, craft);
     }
   }
@@ -2494,6 +2939,10 @@ function markShips(row, src = {}) {
       if (src.speedScale && src.speedScale !== 1) t._sfSpeedScale = src.speedScale;
       if (src.modelMetres && !t._sfLengthM) t._sfModelMetres = src.modelMetres;
     }
+  if (src.craftMetres)
+    for (const t of db.types.values()) if (t.tag !== 'Projectile' && !t._sfCraftMetres) t._sfCraftMetres = src.craftMetres[craftModel(t)];
+  if (src.craftBoom)
+    for (const t of db.types.values()) if (t.tag !== 'Projectile') t._sfBoom = src.craftBoom.find(([re]) => re.test(t.name))?.[1];
   if (src.shotStyles)
     for (const t of db.types.values())
       if (t.tag === 'Projectile' && !t._sfStyle) {
@@ -2576,6 +3025,9 @@ export function callsignAt(list, i) {
     flights = [...new Set(list.map(n => n.split(' ')).filter(w => w.length === 2 && MORE.includes(w[1])).map(w => w[0]))],
     more = [];
   for (const num of MORE) for (const f of flights) if (!used.has(`${f} ${num}`)) more.push(`${f} ${num}`);
+  // (then the flights named in more than one word: 'Domain Kraal Eight')
+  const long = [...new Set(list.map(n => /^(\S+ .*\S) (\S+)$/.exec(n)).filter(m => m && MORE.includes(m[2]) && !MORE.includes(m[1].split(' ').pop())).map(m => m[1]))];
+  for (const num of MORE) for (const f of long) if (!used.has(`${f} ${num}`)) more.push(`${f} ${num}`);
   const k = i - list.length;
   if (k < more.length) return more[k];
   const pre = /^([A-Z]+-)\d+$/.exec(list[0] || '')?.[1] || 'Pilot ';

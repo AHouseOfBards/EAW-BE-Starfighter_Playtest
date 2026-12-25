@@ -691,6 +691,8 @@ export const clientMethods = {
       const u = this.byId.get(id);
       if (!u) continue;
       for (const k of Object.keys(f)) u[k] = decodeRef(f[k], F);
+      // (key systems can be shot, whatever the mod says of them: sfdeepstrike.js markSystems)
+      if (Array.isArray(f.sfSystems)) for (const h of u.sfSystems) if (h) h.destroyable = h.targetable = true;
     }
   },
 

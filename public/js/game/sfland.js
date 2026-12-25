@@ -53,16 +53,18 @@ export const LAND = {
 };
 
 // Maps only one mod's raids are fought on, beside those of the list below that it has (by sffactions.js source): other
-// mods can hold a file of the same name, which nobody has looked at (GCW has three of these).
-// Republic at War's: a glowing forest, a crystal city, snow and ruins, and wooded hills. (Left out: Teth, whose hillsides
-// are laid with a grid and whose dam bends, and Rothana, whose towers stand right where the base goes.)
+// mods can hold a file of the same name, which nobody has looked at (GCW has three of Republic at War's).
 export const MORE_MAPS = {
+  // Republic at War: a glowing forest, a crystal city, snow and ruins, and wooded hills. (Left out: Teth, whose hillsides
+  // are laid with a grid and whose dam bends, and Rothana, whose towers stand right where the base goes.)
   1129810972: [
     '_LAND_PLANET_UMBARA_02.TED',
     '_LAND_PLANET_CHRISTOPHSIS_02.TED',
     '_LAND_PLANET_RHEN_VAR_02.TED',
     '_LAND_PLANET_BOZ_PITY_02.TED'
-  ]
+  ],
+  // Age of Legends: green hills and lakes, high wooded ones over a shore, open downs, and a desert of mesas
+  1463042552: ['_LAND_TEMPERATE_12.TED', '_LAND_TEMPERATE_13.TED', '_LAND_TEMPERATE_PLAINS_00.TED', '_LAND_DESERT_09.TED']
 };
 
 // Mods whose raids are fought on maps of their own only (by sffactions.js source): Humanity's Retaliation has the base
@@ -104,6 +106,10 @@ export const LAND_NAMES = {
   '_MP_LAND_AIRBASE.TED': 'Reach',
   'MP_LAND_TSAVO_HIGHWAY.TED': 'Earth',
   'GC_FAR_ISLE_LAND.TED': 'Far Isle',
+  '_LAND_TEMPERATE_12.TED': 'Saffalore',
+  '_LAND_TEMPERATE_13.TED': 'Morishim',
+  '_LAND_TEMPERATE_PLAINS_00.TED': 'C-Foroon',
+  '_LAND_DESERT_09.TED': 'Vagar Praxut',
   // (a planet its mod has no other word of)
   '_MP_LAND_ALDHANI.TED': 'Aldhani',
   // (named in their files, but not in the mod's text; on planets of their own)
@@ -705,6 +711,8 @@ const AIR = {
   // (its night is one dark green)
   '_LAND_PLANET_BOZ_PITY_02.TED': { not: /Night/i, ground: { tile: 3200 } }
 };
+// Maps whose own weather is not drawn: every time of day of theirs has rain, from a blue sky with white clouds.
+const DRY = new Set(['_LAND_TEMPERATE_12.TED', '_LAND_TEMPERATE_13.TED']);
 // (and some of their ground is painted black, or has no picture at all, or a black shade laid over it)
 function lit(terrain, mute = 0, paler = null) {
   if (paler) terrain = { ...terrain, layers: terrain.layers.map(l => (l.diffuse && paler[0].test(l.texture || '') ? { ...l, diffuse: l.diffuse.map(c => Math.min(1, c * paler[1])) } : l)) };
@@ -787,6 +795,8 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
         break;
       }
   }
+  // (rain without end out of a bright sky)
+  if (DRY.has(file.toUpperCase()) && src.environment) src.environment.weather = '';
   if (air && src.environment) {
     src.terrain = lit(src.terrain, air.mute, air.paler);
     src.environment = airOf(src.environment, air);

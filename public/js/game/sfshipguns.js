@@ -7,7 +7,7 @@ import { isGun } from './sfheat.js';
 import { isBomberType } from './sfstats.js';
 import { starfighterProfileForType } from './sfdefs.js';
 import { isIonShot } from './projflight.js';
-import { fleetForFaction, sfKin, sfOwn, sfSource, SF_SOURCES } from './sffactions.js';
+import { fleetForFaction, sfKin, sfLiving, sfOwn, sfSource, SF_SOURCES } from './sffactions.js';
 import { SHIP_GUN_FIT } from './sfshipfit.js';
 
 export const SPREAD = 0.25;
@@ -77,6 +77,16 @@ export const GUNS = {
     corvette: { damage: 0.7 },
     raider: { damage: 0.7 },
     station: {},
+    transport: {}
+  },
+  // (Age of Legends's guns spread 70 to 80 wide at a craft, twice the other games': few would ever hit one)
+  1463042552: {
+    flagship: { damage: 0.3, scatter: 0.45 },
+    cruiser: { damage: 0.3, scatter: 0.45 },
+    frigate: { damage: 0.3, scatter: 0.45 },
+    corvette: { damage: 0.8, scatter: 0.4 },
+    raider: { damage: 0.8, scatter: 0.5 },
+    station: { scatter: 0.2 },
     transport: {}
   },
   1886416517: {
@@ -251,6 +261,16 @@ export function shipHitLimit(target, proj, damageType, amount) {
     top = isGun(proj) && !/MISSILE|ROCKET/i.test(proj.str('Projectile_Category')) ? most.gun : most.ordnance;
   return lands > top ? top / lands : 1;
 }
+// The most one hit of a strike does to a living ship. Any other ship's hardpoints take a strike's torpedoes, and what a
+// torpedo has over the hardpoint's health is lost, about half of it. A living ship has none to be shot away, so every
+// torpedo would do all its damage to the hull: a Yuuzhan Vong frigate died to one volley of five, where another side's
+// took twelve. So a hit does no more to it than to a middling hardpoint. (Fleet Battle hits every ship as one hull.)
+const LIVING_HIT = 330;
+export function livingHitLimit(target, from, proj, damageType, amount) {
+  if (!proj || target.hpDriven || target.sfNoHp || !sfLiving(target)) return 1;
+  const lands = amount * (pilotArmor(target, from, proj, damageType, false) ?? db.damageMod(damageType, target.armor));
+  return lands > LIVING_HIT ? LIVING_HIT / lands : 1;
+}
 export function scatterVsFighter(u) {
   const c = shipClass(u);
   return (c && sfOwn(GUNS, tables().source)?.[c]?.scatter) ?? 1;
@@ -330,7 +350,11 @@ function freeGunsAtCraft(u) {
 export function matchStation(u) {
   freeGunsAtCraft(u);
   u.health = u.maxHealth = STATION.hull;
-  if (u.maxShield > 0 || STATION.shield) {
+  if (sfLiving(u)) {
+    // (a living one has all of it in its hull, and what a shield would win back)
+    u.health = u.maxHealth = STATION.hull + STATION.shield * 2;
+    u.shield = u.maxShield = 0;
+  } else if (u.maxShield > 0 || STATION.shield) {
     u.shield = u.maxShield = STATION.shield;
     u.shieldRate = STATION.recharge;
   }

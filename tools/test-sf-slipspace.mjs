@@ -21,7 +21,7 @@ const MOD = process.argv[2];
 if (MOD === undefined) {
   // one process per game: the game data is loaded once per process
   const { execFileSync } = await import('node:child_process');
-  const ids = ['1886416517'].filter(id => fs.existsSync(path.join(WORKSHOP, id)));
+  const ids = ['1886416517', '1463042552'].filter(id => fs.existsSync(path.join(WORKSHOP, id)));
   const self = import.meta.filename || new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1');
   for (const id of ['base', ...ids]) execFileSync(process.execPath, [self, id], { stdio: 'inherit' });
   console.log(`sf slipspace: ok (base${ids.length ? ', ' + ids.join(', ') : ''})`);
@@ -41,7 +41,9 @@ const { slipOf, slipHides, slipHidesPart, jumpSeconds } = await import('../publi
 
 const nothing = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : nothing), apply: () => undefined });
 const map = await loadMap(dynamicName('large', 7));
-const FACTIONS = ['Rebel', 'Empire'];
+// (Age of Legends: only the Yuuzhan Vong come this way, and the New Republic through hyperspace)
+const AOL = '1463042552';
+const FACTIONS = MOD === AOL ? ['Vong', 'New_Republic'] : ['Rebel', 'Empire'];
 const names = new Set(),
   seen = new Set();
 for (const f of FACTIONS) for (const n of F.fleetTypes(F.fleetForFaction(f), { command: true })) if (db.type(n)) S.modelsForType(db.type(n), null, names, seen);
@@ -98,7 +100,14 @@ let rays = 0,
   hidden = 0,
   met = 0,
   other = 0;
-for (const { t, side, long, craft } of picks)
+if (MOD === AOL) {
+  const w = newWorld(),
+    p = picks.find(q => q.side === 1 && !q.craft),
+    u = w.spawn(p.t, w.players[1], 0, 0, 0.4);
+  w.startHyperspace(u);
+  assert.equal(slipOf(u), null, 'a side with no portals of its own jumps through hyperspace');
+}
+for (const { t, side, long, craft } of picks.filter(p => MOD !== AOL || p.side === 0))
   for (const out of [false, true]) {
     const w = newWorld(),
       made = w.spawn(t, w.players[side], 300, -200, 0.7),

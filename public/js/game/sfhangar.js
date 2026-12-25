@@ -410,7 +410,8 @@ function factionTheme(factionName) {
 // The short name on a craft's stand-in picture, by faction table row.
 const MONOGRAM = {
   REBELLION: 'REB', EMPIRE: 'IMP', ZANN: 'ZAN', REPUBLIC: 'REP', CIS: 'CIS', HUTTS: 'HUT', NEWREPUBLIC: 'NR',
-  ERIADU: 'ERI', MALDROOD: 'MAL', UNSC: 'UNSC', COVENANT: 'COV', PENTASTAR: 'PEN', ZSINJ: 'ZSJ', CSA: 'CSA', EOTH: 'EOTH', MANDALORIANS: 'MND', BLACK_SUN: 'BS'
+  ERIADU: 'ERI', MALDROOD: 'MAL', UNSC: 'UNSC', COVENANT: 'COV', PENTASTAR: 'PEN', ZSINJ: 'ZSJ', CSA: 'CSA', EOTH: 'EOTH', MANDALORIANS: 'MND', BLACK_SUN: 'BS',
+  VONG: 'YV'
 };
 // A faction's own colour (its Color in the game's data), lightened to read on the Hangar's dark tiles. Null if none.
 function factionAccent(factionName) {
@@ -442,7 +443,8 @@ export function hangarAccent(factionName) {
 function resolveShipMeta(entry) {
   let t = null;
   let memberType = null;
-  let url = '';
+  let url = '',
+    light = 0;
   try {
     t = db.type(entry.key);
     const sqMembers = t?.list?.('Squadron_Units');
@@ -452,6 +454,7 @@ function resolveShipMeta(entry) {
     const iconName = t?.str?.('Icon_Name') || memberType?.str?.('Icon_Name') || '';
     // (a mod can name an icon it has not got, or one of the pilot: the source's table gives the craft's)
     const stand = SF_SOURCES[sfSource()]?.icons?.[iconName.trim().toUpperCase()] || iconName;
+    light = SF_SOURCES[sfSource()]?.iconLight?.[iconName.trim().toUpperCase()] || 0; // (a picture too dark to make out)
     url = stand ? iconUrlLarge(stand) : '';
   } catch {}
 
@@ -465,13 +468,9 @@ function resolveShipMeta(entry) {
   const speedScale = prof?.speedScale ?? 1.2;
   const speedPips = Math.max(1, Math.min(5, Math.round((speedScale - 0.9) / 0.11) + 1));
 
-  let hullRaw = 0;
-  try {
-    const src = memberType || t;
-    if (src) {
-      hullRaw = (src.num?.('Tactical_Health', 0) || 0) + (src.num?.('Shield_Points', 0) || 0);
-    }
-  } catch {}
+  // (hull and shield as they are in the battle: the game's own figures are not what these craft fly with, and a mod's can be
+  // a tenth of them)
+  const hullRaw = (prof?.sfHull || 0) + (prof?.sfShield || 0);
   let hullPips;
   if (hullRaw > 0) {
     hullPips = hullRaw >= 260 ? 5 : hullRaw >= 170 ? 4 : hullRaw >= 110 ? 3 : hullRaw >= 65 ? 2 : 1;
@@ -484,7 +483,7 @@ function resolveShipMeta(entry) {
     torpMax = alt ? 0 : prof?.torpMax || 6;
   const torpPips = torpMax <= 0 ? 0 : torpMax <= 4 ? 2 : torpMax <= 8 ? 3 : torpMax <= 14 ? 4 : 5;
 
-  return { t, url, prof, speedPips, hullPips, torpPips, torpMax, alt };
+  return { t, url, light, prof, speedPips, hullPips, torpPips, torpMax, alt };
 }
 
 // A roster craft's own picture ('' for none).
@@ -500,10 +499,10 @@ function renderFlatBar(label, pips, fillColor) {
   </div>`;
 }
 
-function renderPortrait(url, entry, theme) {
+function renderPortrait(url, entry, theme, light = 0) {
   if (url) {
     return `<div class="eaw-portrait-well">
-      <img class="eaw-portrait-img" src="${url}" alt="${esc(entry.name)}" draggable="false" />
+      <img class="eaw-portrait-img" src="${url}"${light ? ` style="filter:brightness(${light})"` : ''} alt="${esc(entry.name)}" draggable="false" />
     </div>`;
   }
   const initials = entry.name
@@ -798,7 +797,7 @@ export class HangarPicker {
         return `<div class="eaw-tile${sel ? ' is-selected' : ''}${locked ? ' is-locked' : ''}" data-sf-idx="${i}">
           ${preMatchSec > 0 && r.key === st.queuedShip ? '<span class="eaw-tile-key is-ready">READY</span>' : `<span class="eaw-tile-key">${i + 1}</span>`}
           ${bpStamp}
-          ${renderPortrait(meta.url, r, theme)}
+          ${renderPortrait(meta.url, r, theme, meta.light)}
           <div class="eaw-tile-name${r.name.length > 21 ? ' is-long' : ''}">${esc(r.name)}</div>
         </div>`;
       })
