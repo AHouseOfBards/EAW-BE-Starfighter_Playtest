@@ -53,6 +53,8 @@ class Watched extends Kit {
     this.walls = [];
     this.legends = []; // { text, quad, lamp }
     this.deep = 0;
+    this.stops = []; // where each beam ends: { id, p, on, rim }
+    this.cases = []; // what a panel is mounted in: { id, at, m, w, h, d }
   }
   group(kind, fn) {
     if (this.deep) return fn();
@@ -86,6 +88,40 @@ for (const n of KINDS)
     this.group(n, () => (r = Kit.prototype[n].apply(this, a)));
     return r;
   };
+// (a beam's ends are kept from its own points: some are taken off `ends`, or have no cap, because they go under another part)
+{
+  const beam = Watched.prototype.beam;
+  Watched.prototype.beam = function (pts, w, h, s, o = {}) {
+    const shape = this.out,
+      from = shape.pos.length / 3,
+      r = beam.call(this, pts, w, h, s, o),
+      e = this.m.elements,
+      P = pts.map(p => mul(e, ...p)),
+      n = P.length - 1;
+    // (a strip laid along another beam is not one that ends on it, nor is a block over a joint)
+    const all = P.reduce((l, p, i) => (i ? l + Math.hypot(...p.map((v, q) => v - P[i - 1][q])) : 0), 0);
+    if (o.closed || o.off || this.hull || Math.min(w, h) < 0.014 || all < w * 2.2) return r;
+    for (const [i, j] of [[0, 1], [n, n - 1]]) {
+      const d = P[i].map((v, q) => v - P[j][q]),
+        l = Math.hypot(...d),
+        on = d.map(v => v / l),
+        rim = [];
+      for (let v = from; v < shape.pos.length / 3; v++) {
+        const f = [0, 1, 2].map(q => shape.pos[v * 3 + q]),
+          g = f.map((x, q) => x - P[i][q]);
+        if (Math.abs(g[0] * on[0] + g[1] * on[1] + g[2] * on[2]) < 0.0008 && Math.hypot(...g) < w + h + Math.abs(o.off || 0) && Math.hypot(...g) > 0.003) rim.push(f);
+      }
+      this.stops.push({ id: this.parts.length - 1, p: P[i], on, rim });
+    }
+    return r;
+  };
+  const box = Watched.prototype.box;
+  Watched.prototype.box = function (w, h, d, ...a) {
+    const at = where();
+    if (/^(board|cheek) /.test(at) && Math.min(w, h) > 0.05) this.cases.push({ id: this.parts.length, at, m: this.m.clone().invert().elements, w, h, d });
+    return box.call(this, w, h, d, ...a);
+  };
+}
 Watched.prototype.lamp = function (w, h, d, hex, name = 'panel', o = {}) {
   if (!this.hull) this.mark('', name, w, h, o.round ? Math.max(d, d * 0.6 + w * 0.29) : d);
   this.group('lamp', () => Kit.prototype.lamp.call(this, w, h, d, hex, name, o));
@@ -320,7 +356,58 @@ export function faultsOf(id) {
   }
   for (const [at, l] of sunk) say('sunk', `${at} sinks into the wall: ${l.join('; ')}`, at);
 
-  // 8. every part hangs on the rest
+  // 8. a beam goes in under what it ends on, or stops at its edge: it does not run on over the other's face and stop there,
+  // cut square or let into the middle of it (what stands before both does not matter: he leans, and sees past it)
+  const laps = new Map();
+  for (const { id: own, p: end, on, rim } of k.stops) {
+    if (!inSight(end)) continue;
+    const far = new Map();
+    for (const p of rim) {
+      const over = new Map();
+      let hid = -1; // what covers it nearer its end: a shoe or a corner over the joint is as it should be
+      for (let d = 0; d < 0.05; d += 0.002) {
+        const q = p.map((v, i) => v - on[i] * d),
+          l = Math.hypot(...q),
+          way = q.map(v => v / l),
+          under = seenBy.cast(0, 0, 0, way, l + 0.0012, l + 0.05, own, o => /^(beam|one)$/.test(k.parts[o].kind) && k.parts[o].at !== k.parts[own].at); // (rolls of padding side by side are one thing)
+        const by = seenBy.before(q, 0.0012);
+        if (by >= 0) hid = by;
+        else if (under >= 0 && (hid < 0 || hid === under || hid === own)) over.set(under, (over.get(under) || 0) + 0.002);
+      }
+      const l = Math.hypot(...p);
+      for (const [o, d] of over) if (seenBy.cast(0, 0, 0, p.map(v => v / l), l - 0.05, l + 0.05, own, i => i === o) >= 0) far.set(o, Math.max(far.get(o) || 0, d));
+    }
+    for (const [o, d] of far) if (d > 0.023) laps.set(k.parts[own].at, [...(laps.get(k.parts[own].at) || []), `${cm(d)} cm at ${spot(end)} on ${name(o)}`]);
+  }
+  for (const [at, l] of laps) say('lap', `the beam ${at} ends on the face of another: ${l.join('; ')}`, at);
+
+  // 9. nor does one run through the case of a panel so far forward that it cuts what is seen of it (one that lies in its back is what it hangs on)
+  for (const c of k.cases) {
+    const through = new Set();
+    for (const { id: own } of k.stops) {
+      if (own === c.id || through.has(own)) continue;
+      const p = k.parts[own],
+        { pos, idx } = p.shape,
+        out = [0, 0, 0, 0];
+      let deep = 0;
+      for (let i = p.from; i < p.to; i += 3)
+        for (const [u, v] of [[0, 1], [1, 2], [2, 0]]) {
+          const [a, b] = [idx[i + u] * 3, idx[i + v] * 3].map(o => mul(c.m, pos[o], pos[o + 1], pos[o + 2])),
+            n = Math.min(60, Math.ceil(Math.hypot(...a.map((x, q) => x - b[q])) / 0.004));
+          for (let j = 0; j <= n; j++) {
+            const [x, y, z] = a.map((x, q) => x + ((b[q] - x) * j) / (n || 1));
+            if (Math.abs(z) > c.d / 2 + 0.02) continue;
+            if (Math.abs(x) < c.w / 2 - 0.008 && Math.abs(y) < c.h / 2 - 0.008 && z > c.d / 2 - 0.009 && z < c.d / 2 + 0.002) deep++;
+            if (Math.abs(y) < c.h / 2) out[0] |= x < -c.w / 2, (out[1] |= x > c.w / 2);
+            if (Math.abs(x) < c.w / 2) out[2] |= y < -c.h / 2, (out[3] |= y > c.h / 2);
+          }
+        }
+      if (deep > 3 && ((out[0] && out[1]) || (out[2] && out[3]))) through.add(own);
+    }
+    for (const own of through) say('through', `${name(own)} runs through the case of ${c.at}`, c.at);
+  }
+
+  // 10. every part hangs on the rest
   const solid = new Solid(inner),
     first = inner.reduce((a, p) => (p.to - p.from > a.to - a.from ? p : a)),
     beside = new Map(inner.map(p => [p.id, new Set()])),

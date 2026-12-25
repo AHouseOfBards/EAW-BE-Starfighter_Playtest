@@ -356,14 +356,15 @@ export const kWing = k =>
           f = -Math.sign(n[0]) / Math.hypot(...n);
         const kept = k.ends.length;
         for (const [t, turn] of [[0.3, 0.14], [0.52, 0.14], [0.86, 0]]) {
-          // (from under the sill rail to under the post, by length: a share of the height would leave the short ones short)
+          // (sunk in the slab but for a few millimetres, so that no end stands out over the sill rail or the post)
+          // (from the upper edge of the sill rail to the edge of the post, by length: a share of the height would leave the short ones short)
           const long = Math.hypot(...q(t, 1).map((x, i) => x - q(t, 0)[i])),
-            [a, b] = [q(t, 0.021 / long), q(t, 1 - 0.019 / long)];
+            [a, b] = [q(t, 0.0435 / long), q(t, 1 - 0.023 / long)].map(p => p.map((x, i) => x - n[i] * f * 0.0105));
           // (the two ahead are turned a little to him, and sharp: seen from along the slab, a rounded far edge is a hair of light)
           k.beam([a, b].map(p => m(e, p)), 0.036, 0.024, s.frame, { to: m(e, lerp(a, b, 0.5).map((x, i) => x + n[i] * f + (i === 2 ? turn : 0))), r: 0, caps: false });
         }
         k.ends.length = kept; // (they end under the beams)
-        k.on(flip(e, [q(0.6, 0.22), q(0.885, 0.14), q(0.885, 0.55), q(0.6, 0.76)]), (kit, W, H) => k.at(0, 0, 0.016, () => board(k, s, W, H, e < 0 ? [
+        k.on(flip(e, [q(0.6, 0.22), q(0.885, 0.14), q(0.885, 0.55), q(0.6, 0.76)]), (kit, W, H) => k.at(0, 0, 0.032, () => board(k, s, W, H, e < 0 ? [
           [1, [[1, 'text', 'BOMB BAY', 1]]],
           [3, [[1, 'dials', '', [['DOORS', 0.1], ['HYD', 0.7], ['TEMP', 0.4]]]]],
           [2, [[1, 'signs', [['SHUT', 'good', 'power'], ['WARM', 'on', 'panel']]]]]
@@ -443,7 +444,7 @@ export const pursuer = k =>
           [['b', 'U'], 0.05, 0.054, { bolts: 0.1 }],
           [['c', 'V'], 0.05, 0.05, { gasket: false, bolts: 0.1 }],
           [['-T', 'T'], 0.05, 0.056, { bolts: 0.09 }],
-          [['-U', 'U'], 0.05, 0.05, { gasket: false, bolts: 0.1 }]
+          [['-U', 'U'], 0.05, 0.05, { gasket: false, bolts: 0.1, shoe: false }]
         ],
         panes: [['-a', 'a', 'T', '-T'], ['a', 'b', 'U', 'T']],
         skins: [[['b', 'c', 'V', 'U'], s.shell], [['-T', 'T', 'U', '-U'], s.shell], [['-U', 'U', 'V', '-V'], s.shell], [['-c', 'c', 'V', '-V'], s.shell]]
@@ -455,7 +456,7 @@ export const pursuer = k =>
       for (const x of [-0.19, 0.19]) k.at(x, 0.502, 0.12, () => k.pad(0.3, 0.024, 0.5, s.leather, 0.3));
       // overhead: what is seldom touched in flight, on one board, and a rib of the roof each side of it
       const over = (z, d) => 0.43 + (z + 1.08) * 0.1084 - d;
-      for (const z of [-0.76, -0.33]) k.beam([[-(0.27 + (z + 1.08) * 0.181), over(z, 0.012), z], [0.27 + (z + 1.08) * 0.181, over(z, 0.012), z]], 0.04, 0.026, s.frame, { to: [0, -1, z], r: 0.005 });
+      for (const z of [-0.76, -0.33]) k.beam([-1, 1].map(e => [e * (0.226 + (z + 1.08) * 0.181), over(z, -0.001), z]), 0.04, 0.026, s.frame, { to: [0, -1, z], r: 0.005 });
       k.at(0, over(-0.545, 0.018), -0.545, HALF - 0.108, 0, 0, () => board(k, { ...s, big: 1.4 }, 0.42, 0.24, [
         [3, [[2, 'dials', 'AIR LOCK', [['HERE', 0.8], ['TUBE', 0.1]]], [3, 'signs', [['CLAMPS', 'on', 'alt'], ['SEALED', 'good', 'panel'], ['HOLD', 'cool', 'comms'], ['LIGHTS', 'on', 'panel']]]]],
         [2, [[1, 'signs', [['EXTEND', 'cool', 'comms'], ['HAIL', 'on', 'comms'], ['BEACON', 'on', 'panel'], ['PURGE', 'bad', 'alt']], 4]]]
@@ -1318,7 +1319,7 @@ export const davaab = k =>
       if (e < 0) return;
       // the spine from below: a plate over its cables, the hatch's two dogs behind it
       const y = z => 0.36 + ((z + 0.74) / 0.58) * 0.18 - 0.012;
-      k.on([[-0.09, y(-0.66), -0.66], [0.09, y(-0.66), -0.66], [0.1, y(-0.22), -0.22], [-0.1, y(-0.22), -0.22]], (kit, W, H) => k.at(0, 0, 0.004, () => board(k, s, W, H, [[1, [[1, 'text', 'SPINE', 0.8]]], [2, [[2, 'studs', [['UP', 'good', 'power'], ['DN', 'good', 'comms']]]]], [2, [[1, 'guards', 'BLOW', ['']]]]], { body: 0.014, dots: 22 })));
+      k.on([[-0.078, y(-0.66), -0.66], [0.078, y(-0.66), -0.66], [0.086, y(-0.22), -0.22], [-0.086, y(-0.22), -0.22]], (kit, W, H) => k.at(0, 0, 0.004, () => board(k, s, W, H, [[1, [[1, 'text', 'SPINE', 0.8]]], [2, [[2, 'studs', [['UP', 'good', 'power'], ['DN', 'good', 'comms']]]]], [2, [[1, 'guards', 'BLOW', ['']]]]], { body: 0.014, dots: 22 })));
       for (const z of [0.05, 0.32]) k.at(0, 0.535, z, () => {
         k.box(0.17, 0.016, 0.13, z < 0.2 ? clan : s.shell, 0.004);
         k.at(0, -0.016, 0, () => k.box(0.05, 0.022, 0.09, dark, 0.004));
