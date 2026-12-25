@@ -3,15 +3,16 @@
 // a plain target, was compiled again when the battle first showed it, and missing until then.
 import * as THREE from '../../vendor/three/build/three.module.js';
 
+let small = null;
 // A target of 4 by 4 dots that is else as the battle's picture is, or null where that goes straight to the screen.
 function likePicture(R) {
   if (!R.post?.active) return null;
   const { samples, stencilBuffer } = R.post.ensureTargets().scene;
-  if (R.sfWarmTarget?.samples !== samples) {
-    R.sfWarmTarget?.dispose();
-    R.sfWarmTarget = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true, stencilBuffer, samples, resolveStencilBuffer: false });
+  if (small?.samples !== samples) {
+    small?.dispose();
+    small = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true, stencilBuffer, samples, resolveStencilBuffer: false });
   }
-  return R.sfWarmTarget;
+  return small;
 }
 
 // Draws all in `o` once, by the renderer `gl`, what is hidden or far off too: its shapes and pictures go to the graphics
