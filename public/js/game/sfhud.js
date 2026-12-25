@@ -171,6 +171,14 @@ function clearOfPanel(overPanel, cx, cy, x, y, room) {
   return [x, y];
 }
 
+// A dark plate behind words that are over something bright.
+function darkPlate(ctx, x, y, w, h) {
+  const ink = ctx.fillStyle;
+  ctx.fillStyle = 'rgba(8, 7, 6, 0.62)';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = ink;
+}
+
 // A marker off the screen or behind (sf.objectives `edge`): an arrow at the screen's edge, toward where to turn, with
 // its name and distance beside it.
 // `drawn`: the marks already at the edge this frame, which this one keeps clear of; and it goes under the banner (`plaque`).
@@ -217,10 +225,12 @@ function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn, plaqu
   ctx.shadowBlur = 4 * u;
   ctx.font = `bold ${Math.round(12 * u)}px ${FONT_MONO}`;
   ctx.textAlign = 'center';
-  // (the label clear of its arrow: moved in by half its width as well where the arrow points sideways)
+  // (the label clear of its arrow whichever way that points: moved in until one side of its box is past the arrow)
   const half = Math.max(ctx.measureText(obj.label).width, ctx.measureText(`${d}m`).width) / 2,
-    ty = y - dy * 30 * u,
-    tx = x - dx * (30 * u + half * Math.abs(dx));
+    away = Math.min((half + 24 * u) / Math.max(Math.abs(dx), 1e-6), (32 * u) / Math.max(Math.abs(dy), 1e-6)),
+    ty = y - dy * away,
+    tx = x - dx * away;
+  if (obj.plate) darkPlate(ctx, tx - half - 5 * u, ty - 19 * u, half * 2 + 10 * u, 32 * u);
   ctx.fillText(obj.label, tx, ty - 7 * u);
   ctx.fillText(`${d}m`, tx, ty + 8 * u);
   ctx.restore();
@@ -1358,12 +1368,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           const atEdge = [],
             words = [];
           // (over a ship's own hull, bright or red, its marks' words are on a dark plate)
-          const wordPlate = (x, y, wide) => {
-            const ink = ctx.fillStyle;
-            ctx.fillStyle = 'rgba(8, 7, 6, 0.62)';
-            ctx.fillRect(x - wide / 2 - 4 * uiScale, y - 9 * uiScale, wide + 8 * uiScale, 12 * uiScale);
-            ctx.fillStyle = ink;
-          };
+          const wordPlate = (x, y, wide) => darkPlate(ctx, x - wide / 2 - 4 * uiScale, y - 9 * uiScale, wide + 8 * uiScale, 12 * uiScale);
           let nearest = false; // (whether the one arrow of those that share one is drawn)
           // (far off, a strike's bombers are a few pixels apart: each keeps its box, only the nearest its words)
           const free = (x, y, w, h) => !words.some(o => x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h) && !!words.push({ x, y, w, h });
