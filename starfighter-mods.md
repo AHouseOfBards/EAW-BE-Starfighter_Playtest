@@ -17,7 +17,7 @@ keeping that support right when the mod or the modes change. These mods are supp
 Remake 5.0 (`3689306867`) is set up and tested here but not supported yet: its source has `soon: true`, so the menus
 say so before they open.
 
-Start with the [checklist](#checklist). Each step names the section that explains it. Three other files matter:
+Start with the [checklist](#checklist). Each step names the section that explains it. Four other files matter:
 
 - `starfighter-factions.md`: why the faction table is built as it is.
 - `starfighter-hud.md`: the rules for every word a player reads.

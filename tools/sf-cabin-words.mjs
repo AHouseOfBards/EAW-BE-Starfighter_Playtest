@@ -19,7 +19,12 @@ const byWhom = () => {
 };
 
 // [{ panel (its number), text, script, at, kind, size, lamp }], in the order they are drawn. `script`: the letters it is written in ('' ours).
+const known = new Map();
 export function wordsOf(id) {
+  if (!known.has(id)) known.set(id, listed(id));
+  return known.get(id);
+}
+function listed(id) {
   const out = [],
     k = new Kit(CABINS[id].seed, CABINS[id].print),
     region = k.sheet.region.bind(k.sheet),
