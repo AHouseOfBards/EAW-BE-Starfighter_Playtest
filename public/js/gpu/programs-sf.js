@@ -469,18 +469,18 @@ fn lean(e: vec2f, N: vec3f, ux: vec2f, uy: vec2f) -> vec3f { let p2 = cross(PY, 
     ao *= 0.35 + 0.65 * h;
   } else {
 ${own}  }
-  N = normalize(N + b); rough = clamp(rough, 0.14, 1.0); let nv = clamp(dot(N, V), 0.02, 1.0); let a = rough * rough; let F0 = mix(vec3f(0.04), base, met); let own = vec3f(cabin[7].w, cabin[8].w, cabin[9].w);
+  N = normalize(N + b); rough = clamp(rough, 0.14, 1.0); let turned = dot(N, V); let nv = clamp(turned, 0.02, 1.0); let a = rough * rough; let F0 = mix(vec3f(0.04), base, met); let own = vec3f(cabin[7].w, cabin[8].w, cabin[9].w);
   if (hull) { win = 1.0; }
   let L = cabin[0].xyz; let nd = dot(N, L); let nl = max(nd, 0.0); let through = max(clear, meat * 0.12); var lit = 1.0; if (!hull && (nl > 0.0 || through > 0.01)) { lit = openAt(vP, L, select(0.0, 2.4, kind > 4.5)); if (kind > 4.5) { lit *= smoothstep(0.01, 0.13, win); } }
   let sun = cabin[1].rgb * (lit * cabin[0].w); let sunD = sun * (nl * mix(0.3, 1.0, ao) + through * max(0.35 - nd, 0.0) * vec3f(1.0, 0.45, 0.28));
   var amb = skyAt(N) * (0.035 + 1.25 * win) * ao;
-  let R = reflect(-V, N); var see = 1.0; if (!hull) { see = openAt(vP, R, max(2.0 + rough * 6.0, 5.6 * meat)); } var env = skyAt(R) * see + skyAt(-R) * 0.04;
+  let R = reflect(-V, N); var see = 1.0; if (!hull) { see = openAt(vP, R, max(2.0 + rough * 6.0, 5.6 * meat)); if (kind > 4.5) { see *= smoothstep(0.0, 0.1, win); } } var env = skyAt(R) * see + skyAt(-R) * 0.04;
   for (var i = 0; i < 2; i++) { let g = cabin[5 + i]; var to = g.xyz - vP; let s2 = dot(to, to); to *= inverseSqrt(s2 + 1e-5); let c = cabin[7 + i].rgb / (1.0 + s2 * g.w) * select(1.0, 0.0, hull);
     amb += c * (0.2 + 0.8 * max(dot(N, to), 0.0)) * ao; env += c * 1.6 * pow(max(dot(R, to), 0.0), mix(40.0, 3.0, rough)); }
   amb += own * near * mix(0.4, 1.0, ao);
   if (cabin[10].w > 0.0) { let f = cabin[9].xyz; var hit = 1.0; if (!hull) { hit = openAt(vP, f, 2.0); } amb += cabin[10].rgb * (hit * max(dot(N, f), 0.0) + 0.12 * win) * ao; }
   let H = normalize(L + V); let nh = max(dot(N, H), 0.0); let vh = max(dot(V, H), 0.0); let F = F0 + (1.0 - F0) * pow(1.0 - vh, 5.0);
-  let k = a * 0.5; let vis = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)); let Fe = (F0 + (max(vec3f(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0)) * (1.0 - 0.7 * rough);
+  let k = a * 0.5; let vis = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)); var Fe = (F0 + (max(vec3f(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0)) * (1.0 - 0.7 * rough); if (kind > 4.5) { Fe *= smoothstep(-0.3, 0.04, turned); }
   var col = base * (1.0 - met) * (sunD + amb) + sun * nl * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) * ao + (env + own * near * 0.5) * Fe * ao;
   if (kind > 4.5) { col += (own * cabin[12].x * (0.5 + 0.5 * nv) * select(smoothstep(0.8, 0.99, vUv.y), 0.0, kind > 5.5) + skyAt(-N) * win * 0.16) * clear * clear * (0.25 + 2.2 * base / (max(base.r, max(base.g, base.b)) + 0.02)); }
   let n = i32(vPart.x + 0.5) - 1; var level = cabin[4].w; let edge = vLook.w; let one = kind < 4.5 && vPart.x > 0.5; if (one) { level = cabin[12 + n / 4][n % 4]; }

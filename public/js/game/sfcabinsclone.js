@@ -46,6 +46,8 @@ export function republic(k, own = null) {
         k.beam([p, q].map(([x, y, z]) => [e * x, y, z]), w, h, s.trim, { to: [0, 0.05, -0.1], r: 0.006 });
       };
       band(at.a, at.T, 0.1, 0.13, 0.039, 0.053);
+      // (the front post runs into the sill at a slant: it stands in a block that takes the foot of the band too)
+      k.beam([lerp(at.a, at.T, -0.05), lerp(at.a, at.T, 0.125)].map(([x, y, z]) => [e * x, y, z]), 0.056, 0.07, grey, { to: [0, 0.05, -0.1], r: 0.008 });
       band(at.b, at.u, 0.08, 0.1, 0.043, 0.053);
       band(at.b, at.u, 0.2, 0.025, 0.043, 0.053);
       // the rail each length of glass slides back on, and its rollers
@@ -192,6 +194,8 @@ export function separatist(k, own = null) {
     });
     // the spine overhead, where the ribs join, and a seam of light down it
     limb(k, [[0, 0.585, -0.47], [0, 0.6, -0.4], [0, 0.625, -0.1], [0, 0.63, 0.2], [0, 0.6, 0.5]], [0.034, 0.036, 0.042, 0.046, 0.05], bone, { flat: 1, to: [0, 0, 0], seg: 24, steps: 8 });
+    // (a knuckle where the two halves of each rib meet under it, as at their sides)
+    for (const [y, z, r] of [[0.583, -0.472, 0.049], [0.628, 0.01, 0.052], [0.553, 0.31, 0.053]]) k.at(0, y, z, () => k.ball(r, bone, { seg: 32 }));
     for (const z of [-0.32, -0.2, 0.1, 0.2]) k.at(0, 0.585, z, HALF, 0, 0, () => k.lamp(0.02, 0.05, 0.006, 0x8cf04c, 'panel', { round: true, level: 0.7, body: old }));
   }
   onePilot(k, s, {
@@ -592,7 +596,7 @@ export function royal(k) {
     k.at(0, 0, -0.004, () => k.prism(ring(0.0945, 0.1085), 0.036, wood, 0.007));
     k.beam(ring(0.0875, 0.1015).map(([x, y]) => [x, y, 0.001]), 0.007, 0.009, gold, { closed: true, to: [0, 0, 0], r: 0.003 });
     // (small enough that its corners stay well inside the ring from where he sits)
-    k.at(0, 0.009, 0, () => board(k, s, 0.106, 0.106, e < 0 ? [
+    k.at(0, 0.009, 0, () => board(k, s, 0.106, e < 0 ? 0.106 : 0.094, e < 0 ? [
       [3.4, [[1, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'good', 'DRV']]]]],
       [2.2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]
     ] : [

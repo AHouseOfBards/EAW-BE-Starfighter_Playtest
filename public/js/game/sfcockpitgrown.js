@@ -332,18 +332,18 @@ void main() {
     ao *= 0.35 + 0.65 * h;
   } else {
 ${own}  }
-  N = normalize(N + b); rough = clamp(rough, 0.14, 1.0); float nv = clamp(dot(N, V), 0.02, 1.0), a = rough * rough; vec3 F0 = mix(vec3(0.04), base, met), own = vec3(cabin[7].w, cabin[8].w, cabin[9].w);
+  N = normalize(N + b); rough = clamp(rough, 0.14, 1.0); float turned = dot(N, V), nv = clamp(turned, 0.02, 1.0), a = rough * rough; vec3 F0 = mix(vec3(0.04), base, met), own = vec3(cabin[7].w, cabin[8].w, cabin[9].w);
   if (hull) win = 1.0;
   vec3 L = cabin[0].xyz; float nd = dot(N, L), nl = max(nd, 0.0), through = max(clear, meat * 0.12), lit = 1.0; if (!hull && (nl > 0.0 || through > 0.01)) { lit = openAt(vP, L, kind > 4.5 ? 2.4 : 0.0); if (kind > 4.5) lit *= smoothstep(0.01, 0.13, win); }
   vec3 sun = cabin[1].rgb * (lit * cabin[0].w), sunD = sun * (nl * mix(0.3, 1.0, ao) + through * max(0.35 - nd, 0.0) * vec3(1.0, 0.45, 0.28));
   vec3 amb = skyAt(N) * (0.035 + 1.25 * win) * ao;
-  vec3 R = reflect(-V, N), env = skyAt(R) * (hull ? 1.0 : openAt(vP, R, max(2.0 + rough * 6.0, 5.6 * meat))) + skyAt(-R) * 0.04;
+  vec3 R = reflect(-V, N), env = skyAt(R) * (hull ? 1.0 : openAt(vP, R, max(2.0 + rough * 6.0, 5.6 * meat)) * (kind > 4.5 ? smoothstep(0.0, 0.1, win) : 1.0)) + skyAt(-R) * 0.04;
   for (int i = 0; i < 2; i++) { vec4 g = cabin[5 + i]; vec3 to = g.xyz - vP; float s2 = dot(to, to); to *= inversesqrt(s2 + 1e-5); vec3 c = cabin[7 + i].rgb / (1.0 + s2 * g.w) * (hull ? 0.0 : 1.0);
     amb += c * (0.2 + 0.8 * max(dot(N, to), 0.0)) * ao; env += c * 1.6 * pow(max(dot(R, to), 0.0), mix(40.0, 3.0, rough)); }
   amb += own * near * mix(0.4, 1.0, ao);
   if (cabin[10].w > 0.0) { vec3 f = cabin[9].xyz; float hit = hull ? 1.0 : openAt(vP, f, 2.0); amb += cabin[10].rgb * (hit * max(dot(N, f), 0.0) + 0.12 * win) * ao; }
   vec3 H = normalize(L + V); float nh = max(dot(N, H), 0.0), vh = max(dot(V, H), 0.0); vec3 F = F0 + (1.0 - F0) * pow(1.0 - vh, 5.0);
-  float k = a * 0.5, vis = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)); vec3 Fe = (F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0)) * (1.0 - 0.7 * rough);
+  float k = a * 0.5, vis = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)); vec3 Fe = (F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0)) * (1.0 - 0.7 * rough); if (kind > 4.5) Fe *= smoothstep(-0.3, 0.04, turned); // (a skin in a fold that leans away from him is no mirror)
   vec3 col = base * (1.0 - met) * (sunD + amb) + sun * nl * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) * ao + (env + own * near * 0.5) * Fe * ao;
   // (thin skin: lit from behind by the sky, and by what glows in it)
   if (kind > 4.5) col += (own * cabin[${ROWS}].x * (0.5 + 0.5 * nv) * smoothstep(0.8, 0.99, kind > 5.5 ? 0.0 : vUv.y) + skyAt(-N) * win * 0.16) * clear * clear * (0.25 + 2.2 * base / (max(base.r, max(base.g, base.b)) + 0.02));
