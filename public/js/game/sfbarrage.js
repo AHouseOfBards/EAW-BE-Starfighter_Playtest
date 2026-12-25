@@ -15,6 +15,8 @@ const FAR = 5200,
 // past it): before the pilot, who sees it burst and flies by its smoke.
 const WIDE = [110, 300],
   SHORT = [-80, 750];
+// How thick the flak is: 1 as it is, 2 twice as many bursts.
+const RATE = 1;
 // A gun's wait between bursts, as a share of its own, and in seconds (least, most). And the most guns at it at a time.
 const WAIT = 1.6,
   LEAST = 2.5,
@@ -66,7 +68,7 @@ export const barrageMethods = {
           b.left = Math.min(4, Math.max(1, h.pulses));
         }
         this.barrageShot(u, h, b.at);
-        b.next = w.time + (--b.left > 0 ? Math.max(EVERY, h.pulseDelay) : Math.max(LEAST, Math.min(MOST, rand(h.rechargeMin, h.rechargeMax) * WAIT)));
+        b.next = w.time + (--b.left > 0 ? Math.max(EVERY, h.pulseDelay) : Math.max(LEAST, Math.min(MOST, rand(h.rechargeMin, h.rechargeMax) * WAIT)) / RATE);
       }
     }
   },
