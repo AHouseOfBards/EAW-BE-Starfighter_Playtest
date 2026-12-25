@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 import { stepBattlefrontFlight } from '../public/js/game/sfflight.js';
 import { CRUISE, cruiseSpeed } from '../public/js/game/sfcruise.js';
 import { sfCraftFlight } from '../public/js/game/sfdefs.js';
-import { SF_PREFS } from '../public/js/game/sfprefs.js';
 
 const STEP = 1 / 30,
   TOP = 150;
@@ -142,37 +141,20 @@ for (const name of ['A_Wing', 'X-Wing', 'Y-Wing', 'TIE_Interceptor', 'TIE_Bomber
   assert.ok(Math.max(...fly(r, 15)) <= topOf(r) + 0.01, 'nothing cruises outside the Starfighter modes');
   assert.equal(r.u.fstate.cruise, undefined);
 }
-// The two speeds on trial over a planet (sflandpace.js): only there, and only with no other pilot in the battle.
+// Over a planet a cruise builds up sooner, to the same speed, and holds through a harder turn.
 {
-  const over = (trial, { land = true, humans = 1 } = {}) => {
-    SF_PREFS.landSpeed = trial;
+  const over = land => {
     const c = craft('X-Wing');
     c.world.sfLand = land ? { near: () => false } : null;
-    c.world.players = Array.from({ length: humans }, () => ({ human: true }));
     const up = fly(c, 16),
       most = up[up.length - 1];
-    const reached = up.findIndex(v => v >= most * 0.97) * STEP;
-    const turned = fly(c, 1.2, { turn: 0.9 });
-    const held = c.u.fstate.cruise.speed > 0;
-    const slow = craft('X-Wing');
-    Object.assign(slow.world, { sfLand: c.world.sfLand, players: c.world.players });
-    const fight = fly(slow, 6, { firing: true }).pop();
-    SF_PREFS.landSpeed = 0;
-    return { most, reached, held, fight, turned };
+    fly(c, 1.2, { turn: 0.9 });
+    return { most, reached: up.findIndex(v => v >= most * 0.97) * STEP, held: c.u.fstate.cruise.speed > 0 };
   };
-  const usual = over(0),
-    cruise = over(1),
-    craftFaster = over(2);
-  assert.ok(Math.abs(cruise.most - usual.most) < 2 && cruise.reached < usual.reached * 0.75, 'a quicker cruise, no faster at its end');
-  assert.ok(cruise.held && !usual.held, 'and it holds through a harder turn');
-  assert.ok(Math.abs(cruise.fight - usual.fight) < 0.5, 'and a fight goes at its usual speed');
-  assert.ok(Math.abs(craftFaster.fight / usual.fight - 1.2) < 0.01, 'the faster craft is a fifth faster in a fight');
-  for (const where of [{ land: false }, { humans: 2 }])
-    for (const t of [1, 2]) {
-      const a = over(t, where),
-        b = over(0, where);
-      assert.ok(Math.abs(a.most - b.most) < 0.5 && Math.abs(a.reached - b.reached) < 0.1 && Math.abs(a.fight - b.fight) < 0.5, 'neither in space, nor with another pilot');
-    }
+  const space = over(false),
+    land = over(true);
+  assert.ok(Math.abs(land.most - space.most) < 2 && land.reached < space.reached * 0.75, 'a quicker cruise over land');
+  assert.ok(land.held && !space.held, 'and it holds through a harder turn');
 }
 console.log(report.join('\n'));
 console.log('sf cruise: ok');

@@ -240,6 +240,11 @@ if (!MOD) {
       if (!o.userData.screen) return;
       const p = o.getWorldPosition(new THREE.Vector3()).project(eye);
       assert(panelAt(v, eye, (p.x + 1) / 2, (1 - p.y) / 2), `${id}: no marker shows over the targeting computer`);
+      // (nor when speed has widened the view of the world, which the cockpit does not follow)
+      const wide = eye.clone();
+      wide.fov = eye.fov + 16;
+      wide.updateProjectionMatrix();
+      assert(panelAt(v, wide, (p.x + 1) / 2, (1 - p.y) / 2, eye.fov), `${id}: no marker shows over the targeting computer at speed`);
     });
     const meshes = [];
     v.procedural.traverse(o => o.isMesh && !o.userData.glass && meshes.push(o));
