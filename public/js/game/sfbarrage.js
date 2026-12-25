@@ -1,6 +1,7 @@
 // The heavy guns of a raid's target. The game lets them fire at ships only, and the raiders have none: so a Star
 // Destroyer's biggest guns stood silent through a raid. Here they fire at the raid as it comes in, a shot or a burst at a
-// time, well wide of a craft: bright, loud and close, and harmless (a shot that does meet a craft does nothing to it).
+// time, well wide of a craft, and each bursts there in a flash and a dark puff: flak, bright, loud and close, and harmless
+// (a shot that does meet a craft does nothing to it, and a burst is only drawn).
 // The guns that may aim at craft are the danger, as before. Methods of StarfighterMode (mixed in by sfmode.js).
 
 import { isGun } from './sfheat.js';
@@ -20,6 +21,8 @@ const WAIT = 1.6,
 // (the ships are gone through this often, in seconds)
 const EVERY = 0.2;
 const HARMLESS = 1e-6;
+// How far from the burst's mark each of its shots goes off, at most, along each axis.
+const SPREAD = 45;
 // Each gun's burst: the shots left, the place they go to and when the next is.
 const bursts = new WeakMap();
 
@@ -28,6 +31,12 @@ const CRAFT = ['FIGHTER', 'BOMBER'];
 
 // What a gun is pointed at: a place in space.
 const spotAt = (x, y, z) => ({ x, y, z, dead: false, free: true, hitRadius: 0, heading: 0, speed: 0, sizeClass: '', player: { id: -1, team: { id: -1 } }, type: { name: '', categories: () => null, num: (k, d) => d } });
+
+// The burst at a shot's end, for this page to draw: `data` is its place, and `t` the seconds the shot takes to get there.
+// (told to every page that shows this battle: sfnetwire.js FORWARD, sfnetclient.js; and to this one)
+export function showFlak(world, data) {
+  world.fx?.sfFx?.flak(data.x, data.y, data.z, data.t);
+}
 
 export const barrageMethods = {
   updateBarrage(dt) {
@@ -98,8 +107,18 @@ export const barrageMethods = {
     const w = this.world,
       from = w.firePoint(u, h, { x: 0, y: 0, z: 0 });
     if (w.sfSightBlocked(u, at, from.x, from.y, from.z)) return;
-    const range = Math.hypot(at.x - from.x, at.y - from.y, at.z - from.z) + 1200;
+    // (each shot of a burst goes off a little apart from the others; and a shot flies its range and its climb: launch)
+    const x = at.x + rand(-SPREAD, SPREAD),
+      y = at.y + rand(-SPREAD, SPREAD),
+      z = at.z + rand(-SPREAD, SPREAD),
+      far = Math.hypot(x - from.x, y - from.y, z - from.z),
+      range = Math.max(1, far - Math.abs(z - from.z)),
+      speed = Math.max(200, h.proj.num('Max_Speed', 20) * 30);
+    at = spotAt(x, y, z);
     if (!w.launch(h.proj, u, at, null, from.x, from.y, from.z, h.damageType, null, { range, damage: HARMLESS, mult: HARMLESS, gun: h })) return;
+    const burst = { x: Math.round(x), y: Math.round(y), z: Math.round(z), t: Math.round((far / speed) * 100) / 100 };
+    showFlak(w, burst);
+    w.onEvent?.('sfFlak', burst);
     if (!w.audible(from.x, from.y, u.player)) return;
     const sound = sfShipSound(u.type, h);
     w.audio.playFrom(u, sound, from.x, from.y, { z: u.z, pitch: sfGunPitch(u, sound) });

@@ -421,9 +421,13 @@ for (const variant of ['capital', 'station']) {
     if (at?.free && !from.isFighter) wide.push(rest[6]);
     return launch(proj, from, at, ...rest);
   };
+  const bursts = [],
+    told = r.w.onEvent;
+  r.w.onEvent = (kind, data) => (kind === 'sfFlak' && bursts.push(data), told?.(kind, data));
   r.run(60);
   assert(wide.length > 10, `the heavy guns fire at the raid (${wide.length} shots in a minute)`);
   assert(wide.every(o => o.damage < 1e-3 && o.mult < 1e-3), 'and none of it hurts');
+  assert(bursts.length > 10 && bursts.every(b => [b.x, b.y, b.z].every(Number.isFinite) && b.t > 0 && b.t < 30), 'each shot goes off as flak, on every page');
 }
 
 // 5a''. The place that stands for a target is on its hull and open, also where the middle of its box is empty: a ring.

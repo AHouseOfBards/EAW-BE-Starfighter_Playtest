@@ -218,6 +218,7 @@ const TAU = Math.PI * 2,
   GRAZE_FAR = 1500, // which are not drawn from further off than this
   GRAZE_LIFE = 0.28;
 const STRIKE = { hull: 13, shield: 10 }; // how large a strike is (units, for a shot drawn at the game's own size)
+const FLAK = { size: 58, life: 2.6, most: 90 }; // a heavy gun's burst among a raid: its size, how long its smoke hangs, and the most at once
 const mix = (a, b, k) => a + (b - a) * k;
 
 // The fire and smoke of the explosions in the battle beyond (sfbackdrop.js `booms`), which is drawn on a layer of its own.
@@ -266,6 +267,7 @@ export class SfFx {
     this.scene = scene;
     this.blasts = [];
     this.strikes = [];
+    this.flaks = [];
     this.grazes = []; // (kept and used again, the oldest first)
     this.grazeAt = 0;
   }
@@ -309,6 +311,58 @@ export class SfFx {
     }
     this.strikes.length = n;
     for (const b of this.grazes) if (b.u) this.drawGraze(b, dt, eye);
+    n = 0;
+    for (const b of this.flaks) {
+      b.age += dt;
+      if (b.age >= FLAK.life) continue;
+      this.flaks[n++] = b;
+      if (b.age > 0) this.drawFlak(b, eye);
+    }
+    this.flaks.length = n;
+  }
+  // A heavy gun's shot going off among the raiders at (x, y, z), `wait` seconds from now (sfbarrage.js).
+  flak(x, y, z, wait) {
+    if (this.flaks.length >= FLAK.most) this.flaks.shift();
+    this.flaks.push({ x, y, z, age: -wait, size: FLAK.size * (0.8 + Math.random() * 0.5), seed: (Math.random() * 1e6) | 0 });
+  }
+  // A hard flash, and a dark ragged puff that swells at once, hangs and thins out.
+  drawFlak(b, eye) {
+    const { x, y, z, size, seed, age } = b,
+      far = len(x - eye.x, y - eye.y, z - eye.z),
+      px = size / Math.max(1, far * PX);
+    if (px < 1) return;
+    const { fire, smoke } = this,
+      near = Math.min(1, Math.max(0, far / size - 0.6)), // (no wall of smoke before a pilot who flies through it)
+      t = age / FLAK.life,
+      spin = grain(1, 1, seed) * TAU,
+      out = 1 - exp(-age * 9),
+      hot = 1 - step(0.05, 0.4, age),
+      thick = 0.72 * step(0.03, 0.12, age) * (1 - step(0.35, 1, t)) * near,
+      n = px > 10 ? 7 : 3;
+    if (age < 0.1) fire.add(x, y, z, size * 1.5, 1.6, 1.3, 0.9, (1 - age / 0.1) * near, CELL.ball + (seed & 3), spin);
+    for (let i = 0; i < n; i++) {
+      const a = grain(i, 2, seed) * TAU,
+        u = grain(i, 3, seed) * 2 - 1,
+        w = Math.sqrt(1 - u * u),
+        r = size * 0.42 * grain(i, 4, seed) * out,
+        s = size * (0.4 + 0.3 * grain(i, 5, seed)) * (0.5 + 0.5 * out + 0.35 * t),
+        dark = 0.1 + 0.1 * grain(i, 6, seed),
+        qx = x + cos(a) * w * r,
+        qy = y + sin(a) * w * r,
+        qz = z + u * r;
+      if (thick > 0.01) smoke.add(qx, qy, qz, s, dark * 1.1, dark, dark * 0.95, thick, CELL.smoke + ((i + seed) & 3), spin + i, 1, 0.9);
+      if (hot > 0.01) fire.add(qx, qy, qz, s * 0.7, 1, 0.45, 0.14, 0.8 * hot * near, CELL.ball + ((i + seed) & 3), spin + i * 2, 1, 0.8);
+    }
+    if (px < 8 || age > 0.5) return;
+    for (let i = 0; i < 8; i++) {
+      const a = grain(i, 7, seed) * TAU,
+        u = grain(i, 8, seed) * 2 - 1,
+        w = Math.sqrt(1 - u * u),
+        dx = cos(a) * w,
+        dy = sin(a) * w,
+        r = size * (0.7 + 0.9 * grain(i, 9, seed)) * out;
+      fire.add(x + dx * r, y + dy * r, z + u * r, size * 0.022, 1, 0.65, 0.3, 1.3 * (1 - age / 0.5) * near, CELL.spark, 0, 6, 0, 1, dx, dy, u);
+    }
   }
   // A shot on the shield of craft `u` at (x, y, z).
   graze(x, y, z, u) {

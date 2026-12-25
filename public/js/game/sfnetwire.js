@@ -61,6 +61,7 @@ export const ANG = 32767 / Math.PI;
 // `killed` and `died` are not among them: a page's copy raises those itself when the host's kill reaches it.
 export const FORWARD = new Set([
   'sfSeismic',
+  'sfFlak',
   'sfPhaseBanner',
   'sfVictoryNear',
   'sfPlayerSpawned',

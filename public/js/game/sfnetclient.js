@@ -8,6 +8,7 @@ import { Player, HYPER, LOGIC_FPS, directState, projectileEffects } from './sim.
 import { slipRate } from './sfslip.js';
 import { guideOrdnance } from './sfordnance.js';
 import { crash } from './sfcrash.js';
+import { showFlak } from './sfbarrage.js';
 import { heroSync, showSeismic } from './sfheroabilities.js';
 import { fireSound, weaponFireSound } from './weaponswap.js';
 import { sfGunPitch, sfGunReach, sfGunSound, sfOrdnanceSound, sfShipSound } from './sfvoice.js';
@@ -644,6 +645,7 @@ export const clientMethods = {
         return void (this.overDue ??= data || {});
       }
       if (ev[1] === 'sfSeismic') return void (data && showSeismic(w, data));
+      if (ev[1] === 'sfFlak') return void (data && showFlak(w, data));
       // (the opening waits for the next snapshot, which has the jumps of the ships it watches)
       if (ev[1] === 'sfOpening') this.openingDue = data;
       // (one this page took when it came in: claimSquad)
