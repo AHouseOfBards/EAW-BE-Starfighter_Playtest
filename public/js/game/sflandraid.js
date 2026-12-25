@@ -830,24 +830,32 @@ export function peelOff(world, u) {
   const t = world.time - p.at;
   if (t >= RAID.peel) {
     u.fstate.peel = null;
+    u.fstate.formFrom = world.time; // (sfflight.js: the weave of its formation comes on little by little)
     return null;
   }
   return { place: p, keep: t < 0, ease: t < 0 ? 1 : 0.3 + (0.7 * t) / RAID.peel };
 }
 
 // Craft `u` of a pilot's squadron, heading for `g`, goes round its pilot's craft `lead` and not through it on its way from
-// a place ahead of them to one behind: aside, on the side it is on, the harder the nearer it is.
+// a place ahead of them to one behind: aside, the harder the nearer it is, and always to the side it was making for as it
+// came near (one that crosses their nose would otherwise be sent back and forth from one step to the next).
 const ROOM = 85;
 export function roomBeside(u, lead, g) {
   const dx = u.x - lead.x,
     dy = u.y - lead.y,
     dz = (u.z || 0) - (lead.z || 0),
-    d = Math.hypot(dx, dy, dz);
-  if (d >= ROOM) return;
+    d = Math.hypot(dx, dy, dz),
+    st = u.fstate;
+  if (d >= ROOM) {
+    if (st) st.passSide = 0;
+    return;
+  }
   const c = Math.cos(lead.heading),
     s = Math.sin(lead.heading),
-    b = dy * c - dx * s,
-    side = (Math.abs(b) > 2 ? Math.sign(b) : u.id % 2 ? 1 : -1) * (1 - d / ROOM) * 420;
+    b = dy * c - dx * s + 0.5 * u.speed * Math.sin(u.heading - lead.heading),
+    way = st?.passSide || (Math.abs(b) > 2 ? Math.sign(b) : u.id % 2 ? 1 : -1),
+    side = way * (1 - d / ROOM) * 420;
+  if (st) st.passSide = way;
   g.x -= s * side;
   g.y += c * side;
   g.z += (dz < 0 ? -0.2 : 0.3) * Math.abs(side);

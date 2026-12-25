@@ -695,7 +695,9 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       const sqCount = s ? s.fighters.length : 2;
       const targetOff = peel?.keep ? peel.place : formationOffset(Math.max(1, idx), sqCount, formIdx, sc);
       const off = (st.formOff ||= { x: targetOff.x, y: targetOff.y, z: targetOff.z });
-      const morph = Math.min(1, dt * (peel ? 0.6 : 2.5));
+      const settled = st.formFrom === undefined ? 1 : clamp((world.time - st.formFrom) / 4, 0, 1),
+        full = settled * settled * (3 - 2 * settled);
+      const morph = Math.min(1, dt * (peel ? 0.6 : 0.6 + 1.9 * full));
       off.x += (targetOff.x - off.x) * morph;
       off.y += (targetOff.y - off.y) * morph;
       off.z += (targetOff.z - off.z) * morph;
@@ -708,7 +710,7 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       const lr = clamp((lead.roll || 0) * 0.45, -0.55, 0.55);
       const cr = Math.cos(lr),
         sr = Math.sin(lr);
-      const weaveAmp = peel || formIdx === 0 || formIdx === 2 ? 0 : sc > 1.0 ? 28 * sc : 6;
+      const weaveAmp = peel || formIdx === 0 || formIdx === 2 ? 0 : (sc > 1.0 ? 28 * sc : 6) * full;
       const weaveLat = Math.sin(world.time * 0.75 + u.id * 1.9) * weaveAmp;
       const weaveZ = Math.cos(world.time * 0.6 + u.id * 2.3) * (weaveAmp * 0.5);
       const hand = world.sfLand ? handLeft(u, 1.2) : null,

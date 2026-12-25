@@ -240,7 +240,7 @@ for (const [name, p] of Object.entries(pages)) {
       return [x * c + y * s, y * c - x * s, z];
     };
   p.own = [];
-  if (process.env.SHOW && name === 'host') for (const r of p.rows.filter(r => r.t > down - 4 && r.t < down + 5)) console.log('CURVE ' + JSON.stringify({ t: r.t - down, c: r.craft.slice(1).map((c, i) => [...beside(r, i + 1), c[5]]) }));
+  if (process.env.SHOW && name === 'host') for (const r of p.rows.filter(r => r.t > down - 4 && r.t < down + 8)) console.log('CURVE ' + JSON.stringify({ t: r.t - down, c: r.craft.slice(1).map((c, i) => [...beside(r, i + 1), c[5]]) }));
   for (let k = 1; k < first.craft.length; k++) {
     const seen = hold.map(r => beside(r, k)),
       mean = i => seen.reduce((a, v) => a + v[i], 0) / seen.length,

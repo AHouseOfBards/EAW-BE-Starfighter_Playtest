@@ -111,14 +111,18 @@ for (const file of maps)
         y = (rnd() * 1.8 - 0.9) * land.halfY;
       subjects.push({ isFighter: true, x, y, z: land.floorAt(x, y) + 10, heading: rnd() * 6.28, speed: 150, visualRadius: 9 });
     }
-    // a squadron's dive out of hyperspace, over either edge: down through the air, never through a hill, and level at its end
-    for (let i = 0; i < 60; i++) {
+    // a squadron's dive down to the battle, over either edge: through the air, never through a hill, and level at its end. The
+    // pilot's own craft goes straight down it, and each wingman in its own way about it (sflandhand.js).
+    const squad = { fighters: [] };
+    for (let i = 0; i < 5; i++) squad.fighters.push({ id: 100 + i, squad, visualRadius: 13, world: { sfLand: land, time: 0 }, ...(i ? null : { player: { human: true } }) });
+    for (let i = 0; i < 150; i++) {
       const side = i % 2 ? 1 : -1,
         tx = side * land.halfX,
         ty = (rnd() * 1.6 - 0.8) * land.halfY,
         h = Math.atan2((rnd() - 0.5) * land.halfY - ty, -tx),
         dive = { fly: 120, h, tx: tx + Math.cos(h) * 120 * RAID.inside, ty: ty + Math.sin(h) * 120 * RAID.inside, z: landRaidMethods.clearHeight.call({ world: { sfLand: land } }, tx, ty, h) },
-        c = {};
+        own = i % 5 === 0,
+        c = squad.fighters[i % 5];
       let was = null;
       for (dive.f = 40; dive.f <= 150; dive.f += 2) {
         divePlace(c, dive);
@@ -126,7 +130,7 @@ for (const file of maps)
         was = [c.x, c.y, c.z];
         assert.ok(c.pitch > -0.6, 'no steeper than a pilot can see ahead in');
       }
-      assert.ok(Math.abs(c.pitch) < 0.01 && Math.abs(c.z - dive.z) < 0.1, 'level at its height at the end');
+      assert.ok(Math.abs(c.pitch) < (own ? 0.01 : 0.12) && Math.abs(c.z - dive.z) < (own ? 0.1 : 30), `${name}: level at its height at the end (${c.pitch}, ${c.z - dive.z})`);
     }
     for (const u of subjects)
       for (const style of u.isFighter ? stylesFor(u) : [...new Set([...stylesFor(u), 'flyby', 'belly', 'arrive'])])
