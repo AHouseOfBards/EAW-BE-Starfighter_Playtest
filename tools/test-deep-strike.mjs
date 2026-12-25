@@ -31,6 +31,7 @@ const { preloadModels } = await import('../public/js/model.js');
 const { solidOf } = await import('../public/js/game/collmesh.js');
 const S = await import('../public/js/game/sim.js');
 const { systemName } = await import('../public/js/game/sfsystems.js');
+const { coreOf, corePlace } = await import('../public/js/game/sfcore.js');
 // What a pilot is told each kind of part is, a gun by the mod's own words first.
 for (const [kind, name, shot, want] of [
   ['HARD_POINT_ENGINE', 'HP_Engines', null, 'ENGINES'],
@@ -42,7 +43,10 @@ for (const [kind, name, shot, want] of [
   ['HARD_POINT_WEAPON_MASS_DRIVER', 'UNSC_MARATHON_MAC_01', null, 'MAC'],
   ['HARD_POINT_WEAPON_SPECIAL', 'HP_CAS_BFG', 'Proj_Plasma_Lance', 'ENERGY PROJECTOR'],
   ['HARD_POINT_WEAPON_SPECIAL', 'HP_Vong_Dovin_Basal', null, 'DOVIN BASAL'],
-  ['HARD_POINT_WEAPON_SPECIAL', 'HP_Main', null, 'GUN']
+  ['HARD_POINT_WEAPON_SPECIAL', 'HP_Main', null, 'GUN'],
+  ['HARD_POINT_WEAPON_SPECIAL', 'HP_Underworld_L3_Station_Main_Cannon', null, 'MAIN CANNON'],
+  ['HARD_POINT_ENABLE_SPECIAL_ABILITY', 'HP_FondYard_Comm_Array_02', null, 'COMMS ARRAY'],
+  ['HARD_POINT_DUMMY_ART', 'HP_ISD1_Hull', null, 'HULL']
 ])
   assert.equal(systemName({ kind, def: { name }, proj: shot && { name: shot } }), want, `${name} is marked ${want}`);
 const { seedSim } = await import('../public/js/game/simrandom.js');
@@ -295,6 +299,16 @@ for (const variant of ['capital', 'station']) {
   assert.equal(hud().phase, 1, 'phase one first');
   assert(hud().clock > DS_PHASE_TIME[1] - 3, 'with its clock showing');
   const t = r.def.target;
+  // What is no target of the phase has no mark, cannot be locked on, and a part of it hit takes nothing.
+  const labels = () => r.sf.getHudState(r.p0).objectives.map(o => o.label),
+    shot = db.type('Proj_Ship_Turbolaser_Red');
+  assert(r.sf.closedTarget(t) && !r.def.frigates.some(c => r.sf.closedTarget(c)) && !labels().includes('FLAGSHIP'), 'phase one: the cruisers are targets, the Flagship is not');
+  assert(t.hardpoints.every(h => r.sf.closedPart(h)) && !r.def.frigates[0].hardpoints.some(h => r.sf.closedPart(h)), 'nor is any part of it');
+  const part = t.sfSystems[0],
+    whole = part.health;
+  t.shield = 0;
+  r.w.damage(t, 500, { from: r.atk.aiFighters[0].fighters[0], attacker: r.p0, hp: part, proj: shot, damageType: shot.str('Damage_Type') });
+  assert.equal(part.health, whole, 'a key system hit too early takes nothing');
   assert.equal(hud().targetFloor, 0.85, 'phase one exposes the 85% hull floor for the bar marker');
   kill(r.w, t);
   assert(!t.dead && t.health >= t.maxHealth * 0.6 - 1, 'the target holds before the last phase');
@@ -313,18 +327,49 @@ for (const variant of ['capital', 'station']) {
   assert.equal(r.sf.tickets, r.tickets - DS_MISS + DS_PHASE_BONUS, 'a phase won gives tickets');
   const marked = r.sf.getHudState(r.p0).objectives.map(o => o.label);
   for (const h of t.sfSystems) assert(marked.includes(systemName(h)), `the key system ${h.def.name} is marked by its name`);
-  assert(!marked.includes('SYSTEM') && marked.includes('ENGINES'), 'and none only as a system');
+  assert(!marked.includes('SYSTEM') && !marked.includes('FLAGSHIP') && marked.includes('ENGINES'), 'and none only as a system, nor the ship they are on');
+  assert(!r.sf.closedTarget(t) && t.hardpoints.every(h => r.sf.closedPart(h) !== t.sfSystems.includes(h)), 'phase two: of its parts only the key systems are targets');
   for (const h of t.sfSystems) r.w.destroyHardpoint(t, h, null);
   r.run(0.5);
   assert.equal(r.sf.dsPhase, 3, 'the systems gone: phase three');
   assert(r.sf.phaseTimer > DS_PHASE_TIME[2], 'on its own, longer clock');
   assert.equal(hud().targetFloor, 0, 'phase three clears the hull floor');
+  const last = r.sf.getHudState(r.p0).objectives.find(o => o.label === 'FLAGSHIP'),
+    core = coreOf(t);
+  assert(last && Math.hypot(last.x - core.x, last.y - core.y, last.z - core.z) < 1, 'phase three: the target is marked, on its hull');
   r.sf.phaseTimer = 50; // inside its alert (the last minute)
   r.run(1);
   assert(r.events.some(([k, d]) => k === 'sfPhaseBanner' && d.kind === 'deep_strike_alert'), 'the last phase alert fires');
   r.sf.phaseTimer = 0.2;
   r.run(1);
   assert.equal(r.w.winner, r.t1, 'the last phase missed: the defenders win');
+}
+
+// 5a'. The Flagship's heavy guns, which may not aim at craft, fire wide of the raiders and hurt nobody.
+{
+  const r = raid('Rebel', 'Empire', { variant: 'capital' });
+  r.sf.beginLiveBattle();
+  const wide = [],
+    launch = r.w.launch.bind(r.w);
+  r.w.launch = (proj, from, at, ...rest) => {
+    if (at?.free && !from.isFighter) wide.push(rest[6]);
+    return launch(proj, from, at, ...rest);
+  };
+  r.run(60);
+  assert(wide.length > 10, `the heavy guns fire at the raid (${wide.length} shots in a minute)`);
+  assert(wide.every(o => o.damage < 1e-3 && o.mult < 1e-3), 'and none of it hurts');
+}
+
+// 5a''. The place that stands for a target is on its hull and open, also where the middle of its box is empty: a ring.
+{
+  const T = [];
+  for (let i = 0; i < 24; i++) {
+    const at = (k, r, z) => [Math.cos((k * Math.PI) / 12) * r, Math.sin((k * Math.PI) / 12) * r, z];
+    const [a, b, c, d] = [at(i, 1000, -80), at(i + 1, 1000, -80), at(i + 1, 1000, 80), at(i, 1000, 80)];
+    T.push(...a, ...b, ...c, ...a, ...c, ...d);
+  }
+  const ring = corePlace(solidOf({ bones: [], meshes: [{ name: 'ring', subs: [{ geometry: { format: '', nVerts: T.length / 3, vertices: { pos: T }, indices: T.map((_, i) => i).slice(0, T.length / 3) } }] }] }));
+  assert(Math.abs(Math.hypot(ring.p[0], ring.p[1]) - 1000) < 20, 'on a ring, on the ring');
 }
 
 // 5b. Pilots hurt the target at a share of their usual damage. A bomber strike does a set share of what a ship can take,

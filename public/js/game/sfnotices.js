@@ -9,7 +9,7 @@
 
 import { db } from '../gamedata.js';
 
-export const NOTICE_MS = { banner: 4800, reward: 2200, news: 3200, feed: 2600 };
+export const NOTICE_MS = { banner: 4800, progress: 3000, reward: 2200, news: 3200, feed: 2600 };
 const MOST = { banner: 1, reward: 1, news: 2, feed: 3 };
 
 // A unit type's name as players know it, in capitals; never its type name with the underscores showing.
@@ -28,6 +28,7 @@ export class SfNotices {
   constructor(now = () => performance.now()) {
     this.now = now;
     this.lists = { banner: [], reward: [], news: [], feed: [] };
+    this.waiting = null; // a progress banner kept until the one showing is done
   }
 
   // Newest first; a place keeps only its newest few. `what`: { title, subtitle } for a banner, { text } elsewhere.
@@ -36,8 +37,25 @@ export class SfNotices {
     this.lists[place] = [{ ...what, at, until: at + ms }, ...this.lists[place]].slice(0, MOST[place]);
   }
 
+  // A banner on how the raid goes (`what.progress`: 'good' or 'bad'). It never takes the place of orders: it waits for them
+  // to go, and is dropped when a new phase says it better (newOrders).
+  progress(what) {
+    if (this.live('banner').some(n => !n.progress)) this.waiting = what;
+    else this.show('banner', what, NOTICE_MS.progress);
+  }
+
+  newOrders(what) {
+    this.waiting = null;
+    this.show('banner', what);
+  }
+
   live(place) {
     const at = this.now();
+    if (place === 'banner' && this.waiting && !this.lists.banner.some(n => n.until > at)) {
+      const what = this.waiting;
+      this.waiting = null;
+      this.show('banner', what, NOTICE_MS.progress);
+    }
     return (this.lists[place] = this.lists[place].filter(n => n.until > at));
   }
 }

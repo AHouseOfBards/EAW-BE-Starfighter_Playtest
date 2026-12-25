@@ -110,6 +110,8 @@ marked with one of these names, and a target lock on any part of any ship uses t
 | TURBOLASER, LASER CANNON, ION CANNON, MASS DRIVER, MEGAMASER, SUPERLASER, TORPEDOES, MISSILES | A gun or launcher, by the mod's own name for it, then by what it fires |
 | MAC | A UNSC ship's main gun (Halo). The Covenant has none: its great gun is the ENERGY PROJECTOR, its others PLASMA CANNON |
 | DOVIN BASAL | A Yuuzhan Vong ship's engine and shield in one |
+| MAIN CANNON, SHIELD LEECH, COMMS ARRAY, BRIDGE | As they say, by the mod's own name for them |
+| HULL | A part that is no gun and no system: some mods count a piece of the plating as one |
 | GUN | A gun whose mod says nothing about what it is |
 
 An **opened** target is one whose mod lets fewer than two of its parts be destroyed: three or four of them can be, for the
