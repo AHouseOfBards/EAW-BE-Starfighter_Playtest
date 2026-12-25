@@ -50,7 +50,7 @@ import { slipHides, slipOf } from './sfslip.js';
 import { cutRemains, slipClouds } from './sfslipspace.js';
 import { toneSky } from './sfscenery.js';
 import { ShotStyles } from './sfshotstyles.js';
-import { craftLook, effectScale, toneCraft } from './sfcraftlook.js';
+import { craftLook, effectPoints, effectScale, toneCraft } from './sfcraftlook.js';
 import { drawWear } from './sfdamage.js';
 import { SfFx } from './sffx.js';
 import { HurtCraft, drawDust, gunFlash, hasMouth, mouthFlash, nearBolt } from './sfflightfx.js';
@@ -1967,7 +1967,7 @@ export class Renderer {
       // (a ring sprite in such an effect, which the game trails out behind as a glowing tube, would sit round the
       // nozzle as a ring when carried: Humanity's Retaliation's ships' engines)
       {
-        points: u.proxyPoints(px),
+        points: u.world?.starfighterMode ? effectPoints(px.name, u.type, u.proxyPoints(px)) : u.proxyPoints(px),
         basis: u.proxyBasis(px),
         local: !!u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)),
         drop: u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)) ? ENGINE_RING : null
