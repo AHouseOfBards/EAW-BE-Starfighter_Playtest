@@ -46,7 +46,8 @@ export function seraph(k) {
   const lens = hole(LENS);
   c.form((x, y, z) => Math.max(lens(x, y, z) - 0.004, Math.abs(HULL.deep(x, y, z)) - 0.14), null, { k: 0.01, cut: true });
   // ---- a ledge at each side, that swells to a cup where his hand falls
-  c.form((x, y, z) => Math.max((wallX(z) - ledge(z) + 0.012 - Math.abs(x)) * 0.85, y - DECK - 0.004, -HULL.deep(x, y, z) - 0.06, -0.72 - z), SHELL, { k: 0.02 });
+  // (its side draws back below the edge: the metal in front of it, apron(), is what is seen)
+  c.form((x, y, z) => Math.max((wallX(z) - ledge(z) + 0.014 + Math.max(0, Math.min(0.09, (DECK - y) * 0.9)) - Math.abs(x)) * 0.7, y - DECK - 0.004, -HULL.deep(x, y, z) - 0.06, -0.72 - z), SHELL, { k: 0.02 });
   k.both(e => {
     c.egg([e * GLOBE[0], GLOBE[1] - 0.03, GLOBE[2]], [0.092, 0.075, 0.092], SHELL, { k: 0.03 });
     c.egg([e * GLOBE[0], GLOBE[1] + 0.018, GLOBE[2]], [0.1, 0.11, 0.1], DARK, { k: 0.004, cut: true });
@@ -108,6 +109,16 @@ export function seraph(k) {
     line(e > 0 ? inner : inner.reverse(), 0.004, { off: 0.0, strong: 0.0008 });
     // (padding for his arm, let into it)
     tile(k, on, rounded([[-0.13, 0.05], [-0.13, 0.17], [0.34, 0.15], [0.34, 0.045]], 0.035, 0.05), [[0, 0.008, DARK], [0.0005, 0.014, PAD], [0.004, 0.021, PAD], [0.01, 0.025, PAD], [0.02, 0.027, PAD]], { rings: 2, dome: 0.003, face: up });
+    // round the cup: one sheet from its rim out to the edge of the ledge and in under the leaf
+    sweep(k, 72, i => {
+      const a = (i / 72) * TURN,
+        d = [Math.cos(a), Math.sin(a)],
+        at = r => [GLOBE[0] + d[0] * r, GLOBE[2] + d[1] * r];
+      let lo = 0.095,
+        hi = 0.34;
+      for (let j = 0; j < 18; j++) { const t = (lo + hi) / 2, [x, z] = at(t), q = wallX(z) - x; q < ledge(z) - 0.006 && q > 0.03 && Math.abs(z - GLOBE[2]) < 0.24 ? (lo = t) : (hi = t); }
+      return [[0.0885, -0.004], [0.094, 0.0025], [0.0965, 0.0038], [(lo + 0.0965) / 2, 0.0038], [lo, 0.0038]].map(([r, h]) => { const [x, z] = at(r); return [e * x, DECK + h, z, SHELL]; });
+    }, { face: () => [0, 1, 0] });
     // the cup's rim, and the bowl it is the edge of
     k.at(e * GLOBE[0], DECK + 0.006, GLOBE[2], () => {
       metal(k, SHELL, () => k.lathe([[0.02, -0.178], [0.05, -0.172], [0.078, -0.155], [0.098, -0.128], [0.1085, -0.096], [0.1105, -0.064], [0.106, -0.036], [0.0975, -0.017], [0.09, -0.0085]], any, { seg: 60, sharp: 0.3 }));
@@ -138,6 +149,11 @@ export function seraph(k) {
       face = () => [0, 1, 0];
     tile(k, on, rounded([[0.03, 0.02], [0.2, 0.02], [0.225, -0.3], [0.17, -0.47], [0.05, -0.51]], 0.05, 0.05), edged(M, SHELL, 0.012), { rings: 2, face });
     for (const C of [[[0.048, -0.02], [0.186, -0.02], [0.2, -0.17], [0.047, -0.17]], [[0.047, -0.185], [0.201, -0.185], [0.21, -0.325], [0.05, -0.34]], [[0.051, -0.355], [0.197, -0.341], [0.172, -0.442], [0.062, -0.484]]]) tile(k, on, rounded(C, 0.036, 0.05, 6), [[0, 0.011, PAD], [0.0004, 0.026, PAD], [0.003, 0.034, PAD], [0.009, 0.04, PAD], [0.018, 0.043, PAD]], { rings: 2, dome: 0.004, face });
+  });
+  // ---- the shoe it stands in, on the edge of the dais
+  k.at(0, -0.6, -0.625, () => {
+    metal(k, SHELL, () => k.lathe([[0.222, -0.012], [0.221, 0.022], [0.216, 0.0285], [0.182, 0.031], [0.179, 0.0285], [0.1775, 0.024], [0.166, 0.024], [0.1645, 0.036], [0.16, 0.0415], [0.15, 0.045], [0.136, 0.06], [0.125, 0.085], [0.117, 0.115], [0.11, 0.119], [0.09, 0.119]], any, { seg: 72, sharp: 0.25 }));
+    metal(k, BRIGHT, () => k.lathe([[0.1655, 0.034], [0.1652, 0.038], [0.1625, 0.0415], [0.159, 0.0425]], any, { seg: 72, sharp: 0.2 }));
   });
   // ---- the foot of the screens: a polished spine down it with a thread of light
   const SPINE = [[0, -0.262, -0.572, 0.007], [0, -0.38, -0.596, 0.0125], [0, -0.49, -0.586, 0.0125], [0, -0.56, -0.545, 0.008]];

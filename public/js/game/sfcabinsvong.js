@@ -3,21 +3,9 @@
 // skin with light behind it, seen through a lattice, as on the ship's own console in the books' pictures. Nothing in it was
 // ever cut, bent or bolted.
 
-import { smooth } from './sfcabinparts.js';
-import { Clay, GROWN, around, cord, craters, drop, loop, lumps, matter, skin, square, unseen } from './sfcabinsclay.js';
+import { Clay, around, cord, craters, drop, loop, lumps, matter, skin, square, unseen } from './sfcabinsclay.js';
+import { BAYS, D, EYE, LOOK, POD, TILT, TURN, about, arch as archOf, clearings, fromEye, hollow, lerp, lid as lidOf, mouths, onPod, opened, panes, plus, pod, screens, turned, veins, warnings, web as webOf } from './sfcabinsgrown.js';
 import { lightGrown } from './sfcockpitgrown.js';
-
-const D = Math.PI / 180,
-  TURN = Math.PI * 2,
-  lerp = (a, b, t) => a + (b - a) * t,
-  turned = (p, rx, ry) => {
-    // (a place in the frame Kit.at makes with these two turns)
-    const [x, y0, z0] = p,
-      y = y0 * Math.cos(rx) - z0 * Math.sin(rx),
-      z = y0 * Math.sin(rx) + z0 * Math.cos(rx);
-    return [x * Math.cos(ry) + z * Math.sin(ry), y, z * Math.cos(ry) - x * Math.sin(ry)];
-  },
-  plus = (a, b) => a.map((v, i) => v + b[i]);
 
 // How the surface of each stuff stands out: coral in crusts and craters, bone and flesh in soft swellings.
 export function grain(x, y, z, m) {
@@ -37,25 +25,13 @@ export function grain(x, y, z, m) {
 }
 
 // The hollow: an egg about the pilot, and where a line of sight (degrees across and up) meets its wall.
-const EGG = { at: [0, -0.06, -0.2], r: [0.68, 0.62, 0.86] };
-function onEgg(a, u, out = 1) {
-  const d = [Math.sin(a * D) * Math.cos(u * D), Math.sin(u * D), -Math.cos(a * D) * Math.cos(u * D)];
-  return alongEgg(d, out);
-}
-function alongEgg(d, out = 1) {
-  const o = EGG.at.map((v, i) => -v / EGG.r[i]),
-    e = d.map((v, i) => v / EGG.r[i]),
-    A = e.reduce((s, v) => s + v * v, 0),
-    B = e.reduce((s, v, i) => s + v * o[i], 0),
-    C = o.reduce((s, v) => s + v * v, 0) - 1,
-    t = ((-B + Math.sqrt(B * B - A * C)) / A) * out;
-  return d.map(v => v * t);
-}
+const H = hollow([0, -0.06, -0.2], [0.68, 0.62, 0.86]),
+  onEgg = H.on,
+  alongEgg = H.along,
+  BACK = [0.17, 0.3];
 // The canopy's foot: how high it stands, degrees, across from straight ahead.
 const foot = a => { a = Math.abs(a); return -11.5 + 2.2 * Math.min(1, a / 45) + (a > 45 ? ((a - 45) / 55) ** 1.4 * 8.5 : 0); };
-const arch = t => { const l = [Math.cos(t), Math.sin(t), 0.17 + 0.3 * Math.sin(t)], h = Math.hypot(...l); return l.map(v => v / h); };
-
-const a0 = pts => pts[0][0] * 0.13;
+const arch = t => archOf(t, BACK);
 
 // ---------------------------------------------------------------- what it is made of
 
@@ -76,24 +52,7 @@ export function vongSkipper(k) {
   const c = new Clay({ grain, most: 0.022 }),
     glow = [];
   // ---- the shell, and what is taken out of it for the canopy
-  const [ex, ey, ez] = EGG.at,
-    [ra, rb, rc] = EGG.r,
-    egg = (x, y, z) => {
-      x = (x - ex) / ra;
-      y = (y - ey) / rb;
-      z = (z - ez) / rc;
-      const u = Math.sqrt(x * x + y * y + z * z),
-        v = Math.sqrt((x / ra) ** 2 + (y / rb) ** 2 + (z / rc) ** 2);
-      return v < 1e-6 ? -0.6 : (u * (u - 1)) / v;
-    };
-  c.form((x, y, z) => { const e = egg(x, y, z); return Math.max(-e, e - 0.07); }, CORAL, { k: 0.001 });
-  c.form((x, y, z) => {
-    const h = Math.hypot(x, z),
-      a = Math.atan2(x, -z) / D,
-      f = foot(Math.max(-112, Math.min(112, a))) * D;
-    // (in metres off the edge, or `near` would leave it out too soon)
-    return Math.max((Math.sin(f) * h - Math.cos(f) * y) * 0.95, (z - 0.17 * Math.hypot(x, y) - 0.3 * y) * 0.8);
-  }, null, { k: 0.015, cut: true });
+  opened(c, H, foot, BACK, CORAL);
   // ---- its rim: a rope of coral, thick as a wrist, and a thinner one wound about it
   const sill = [];
   for (let a = -100; a <= 100; a += 10) sill.push(onEgg(a, foot(a) - 1, 0.985));
@@ -102,24 +61,7 @@ export function vongSkipper(k) {
   c.rope(rim, rim.map((p, i) => 0.041 + 0.012 * lumps(i * 0.7, 1.5, 2) + (i > 20 ? 0.012 : 0)), CORAL, { k: 0.04, closed: true });
   c.rope(rim.map((p, i) => { const l = Math.hypot(...p), t = i * 1.5; return p.map((v, q) => (v * (l - 0.03 - 0.018 * Math.cos(t))) / l + (q === 1 ? 0.03 * Math.sin(t) : 0)); }), rim.map((_, i) => 0.015 + 0.006 * lumps(i, 4, 7)), CRUST, { k: 0.022, closed: true });
   // ---- the veins that hold its skin
-  const vein = (pts, r0, r1, r2, m = CRUST, o = 0.965) => c.rope(pts.map(([a, u]) => onEgg(a, u, o)), pts.map((_, i) => { const t = i / (pts.length - 1); return lerp(lerp(r0, r1, Math.min(1, t * 2.4)), r2, Math.max(0, t * 2 - 1)) * (1 + 0.16 * lumps(i * 1.3 + pts[0][0], 2, 5)); }), m, { k: 0.045 });
-  const wound = (pts, r0, r1, r2, turns, m = CORAL) => {
-    vein(pts, r0, r1, r2);
-    // (two more wind about it, as roots do)
-    const P = smooth(pts.map(([a, u]) => onEgg(a, u, 0.965)), 4),
-      n = P.length - 1;
-    for (const half of [0, 1]) c.rope(P.map((p, i) => {
-      const t = i / n,
-        d = P[Math.min(n, i + 1)].map((v, q) => v - P[Math.max(0, i - 1)][q]),
-        l = Math.hypot(...d),
-        f = Math.hypot(...p),
-        r = lerp(lerp(r0, r1, Math.min(1, t * 2.4)), r2, Math.max(0, t * 2 - 1)) * 0.85,
-        in1 = p.map(v => -v / f),
-        s = [0, 1, 2].map(q => (d[(q + 1) % 3] * in1[(q + 2) % 3] - d[(q + 2) % 3] * in1[(q + 1) % 3]) / l),
-        w = t * turns * TURN + a0(pts) + half * 2.7;
-      return p.map((v, q) => v + r * (in1[q] * Math.cos(w) + s[q] * Math.sin(w)));
-    }), P.map((_, i) => { const t = i / n; return lerp(lerp(r0, r1, Math.min(1, t * 2.4)), r2, Math.max(0, t * 2 - 1)) * (0.62 - half * 0.16 + 0.1 * lumps(i * 0.7, 3 + half, a0(pts))); }), half ? CRUST : m, { k: 0.006, steps: 2 });
-  };
+  const { vein, wound } = veins(c, H, CRUST, CORAL);
   const L = [-19, 42],
     R = [21, 40];
   wound([[-46, -11], [-41, 2], [-35, 16], [-27, 30], L], 0.043, 0.0165, 0.022, 1.6);
@@ -178,8 +120,7 @@ export function vongSkipper(k) {
   c.rope([[0.2, -0.5, 0.42], [0.17, -0.2, 0.5], [0.12, 0.08, 0.52]], [0.1, 0.1, 0.06], HIDE, { k: 0.04 });
 
   // ---- the shelf with the three screens: each lies in a mouth of the one body
-  const BAYS = [[-0.163, -0.1625, -0.538, 0.13, 0], [0, -0.1625, -0.547, 0, 1], [0.163, -0.1625, -0.538, -0.13, 2]];
-  for (const [x, y, z, ry, bay] of BAYS) c.block(plus([x, y, z], turned([0, 0.002, -0.0365], -0.11, ry)), [bay === 1 ? 0.092 : 0.091, 0.074, 0.032], 0.02, MOUTH, { k: 0.018, rx: -0.11, ry });
+  for (const [x, y, z, ry, bay] of BAYS) c.block(plus([x, y, z], turned([0, 0.002, -0.0365], TILT, ry)), [bay === 1 ? 0.092 : 0.091, 0.074, 0.032], 0.02, MOUTH, { k: 0.018, rx: TILT, ry });
   c.rope([[-0.5, -0.17, -0.58], [-0.4, -0.115, -0.56], [-0.26, -0.098, -0.523], [-0.1, -0.0945, -0.514], [0.06, -0.095, -0.514], [0.25, -0.098, -0.522], [0.4, -0.12, -0.556], [0.5, -0.18, -0.58]], [0.05, 0.029, 0.0165, 0.0165, 0.0165, 0.017, 0.03, 0.05], CORAL, { k: 0.02 });
   c.rope([[-0.44, -0.19, -0.66], [-0.2, -0.13, -0.62], [0, -0.125, -0.62], [0.2, -0.13, -0.62], [0.44, -0.19, -0.66]], [0.07, 0.045, 0.043, 0.045, 0.07], CORAL, { k: 0.05 });
   c.rope([[-0.42, -0.3, -0.6], [-0.27, -0.262, -0.556], [-0.09, -0.25, -0.553], [0.09, -0.25, -0.553], [0.27, -0.262, -0.556], [0.42, -0.3, -0.6]], [0.045, 0.02, 0.0155, 0.0155, 0.02, 0.045], CRUST, { k: 0.024 });
@@ -203,14 +144,10 @@ export function vongSkipper(k) {
   });
 
   // ---- the eye it lends him to aim with, in its own socket on a neck out of the shelf
-  const EYE = [-0.292, -0.026, -0.5],
-    [erx, ery] = [-0.06, 0.48],
-    fromEye = p => plus(EYE, turned(p, erx, ery));
+  const [erx, ery] = LOOK;
   c.rope([[-0.46, -0.24, -0.62], [-0.42, -0.14, -0.62], [-0.36, -0.065, -0.585], fromEye([0, 0, -0.045])], [0.07, 0.044, 0.036, 0.04], HIDE, { k: 0.03 });
   c.egg(fromEye([0, 0, -0.022]), [0.067, 0.066, 0.046], FLESH, { k: 0.016, rx: erx, ry: ery });
   // ---- by the shelf on each side, what tells him how the ship is: a lobe, open towards him
-  const POD = [-0.12, 0.66],
-    pod = (e, p) => plus([e * 0.392, -0.152, -0.462], turned(p, POD[0], -e * POD[1]));
   k.both(e => {
     c.rope([[e * 0.5, -0.36, -0.5], [e * 0.47, -0.27, -0.52], pod(e, [0.01 * e, -0.02, -0.05])], [0.09, 0.07, 0.06], CORAL, { k: 0.04 });
     c.egg(pod(e, [0, -0.004, -0.032]), [0.1, 0.105, 0.05], CORAL, { k: 0.025, rx: POD[0], ry: -e * POD[1] });
@@ -257,52 +194,13 @@ export function vongSkipper(k) {
   for (const x of [-0.11, 0, 0.11]) c.rope([[x * 0.8, 0.36, 0.13], [x, 0.46, 0.17], [x * 1.1, 0.5, 0.26], [x * 1.2, 0.46, 0.38]], [0.008, 0.013, 0.014, 0.02], CRUST, { k: 0.012 });
 
   // ---- last, what must stay clear: the eye's own disc, and all that lies between him and each screen
-  c.form((() => {
-    const q = turned([0, 0, 1], erx, ery);
-    return (x, y, z) => {
-      const p = [x - EYE[0], y - EYE[1], z - EYE[2]],
-        h = p[0] * q[0] + p[1] * q[1] + p[2] * q[2],
-        s = Math.sqrt(Math.max(0, p[0] * p[0] + p[1] * p[1] + p[2] * p[2] - h * h));
-      return Math.max(s - 0.0525 - Math.max(0, h) * 0.25, -0.002 - h, h - 0.14) * 0.96;
-    };
-  })(), MOUTH, { k: 0.004, cut: true, at: fromEye([0, 0, 0.05]), r: 0.09 });
-  for (const [x, y, z, ry, bay] of BAYS) {
-    const X = turned([1, 0, 0], -0.11, ry),
-      Y = turned([0, 1, 0], -0.11, ry),
-      Z = turned([0, 0, 1], -0.11, ry),
-      dot = (a, u, v, w) => a[0] * u + a[1] * v + a[2] * w,
-      d0 = dot(Z, x, y, z),
-      [cx, cy] = [dot(X, x, y, z), dot(Y, x, y, z)],
-      w = (bay === 1 ? 0.1545 : 0.1438) / 2 + 0.006,
-      h = 0.1178 / 2 + 0.006;
-    c.form((u, v, q) => {
-      const t = dot(Z, u, v, q) / d0; // (1 on the screen, 0 at his eye)
-      if (t < 0.05) return 1;
-      return Math.max(Math.abs(dot(X, u, v, q) / t - cx) - w, Math.abs(dot(Y, u, v, q) / t - cy) - h, (t - 1) * -d0 - 0.01) * Math.min(1, t);
-    }, MOUTH, { k: 0.003, cut: true, at: [x * 0.8, y * 0.8, z * 0.8], r: 0.19 });
-  }
+  clearings(c, MOUTH);
 
   skin(k, c, around({ out: 0.016, across: [-180, [-150, 9], [-108, 3.6], [-50, 1.6], [50, 0.86], [108, 1.6], [150, 3.6], [180, 9]] }));
 
   // ================ what is finer than the net: lips, cords, strings
   // the lips of the screens' mouths: they lie over the corners, never over what is written
-  // (`n` places round a sheet `w` by `h`, `off` its edge, the corners round: `i` goes on past `n`)
-  const about = (w, h, off, n, i, z = 0.0005) => {
-    const e = i % (n / 4),
-      q = Math.floor(i / (n / 4)) % 4,
-      m = n / 4 - 5,
-      C = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => [a * (w / 2 - 0.002), b * (h / 2 - 0.002)]),
-      t = (q + Math.min(1, e / 3)) * 0.25 * TURN,
-      u = Math.max(0, (e - 3) / (m + 2));
-    return [lerp(C[q][0], C[(q + 1) % 4][0], u) + Math.cos(t) * (off + 0.002), lerp(C[q][1], C[(q + 1) % 4][1], u) + Math.sin(t) * (off + 0.002), z];
-  };
-  for (const [x, y, z, ry, bay] of BAYS) k.at(x, y, z, -0.11, ry, 0, () => {
-    const w = bay === 1 ? 0.1545 : 0.1438,
-      h = 0.1178,
-      n = 32;
-    cord(k, loop(n, i => about(w, h, 0.0056, n, i)), loop(n, i => 0.0042 + 0.0009 * lumps(i * 1.3, bay, 4)), FLESH, { seg: 7, steps: 2, flat: 0.8, close: false, to: [0, 0, 9] });
-    cord(k, loop(n, i => { const p = about(w, h, 0.0056, n, i, -0.0035); return [p[0] + Math.sign(p[0]) * 0.001, p[1] + Math.sign(p[1]) * 0.006, p[2]]; }), loop(n, i => 0.0058 + 0.0014 * lumps(i * 0.9, bay, 9)), HIDE, { seg: 7, steps: 2, flat: 0.75, close: false, to: [0, 0, 9] });
-  });
+  mouths(k, FLESH, HIDE);
   // the eye's lids
   k.at(...EYE, erx, ery, 0, () => {
     k.scopeScreen(0.098, true);
@@ -322,42 +220,7 @@ export function vongSkipper(k) {
     }
   });
   // webs of skin where the veins part, the sky's light through them
-  const web = (A, B, deep) => {
-    const n = 12,
-      on = (P, s) => { const t = s * (P.length - 1), i = Math.min(P.length - 2, Math.floor(t)); return [0, 1].map(q => lerp(P[i][q], P[i + 1][q], t - i)); },
-      at = (i, j) => {
-        const t = j / n,
-          s = (i / n) * (1 - deep * Math.sin(Math.PI * t)),
-          [a, b] = [on(A, s), on(B, s)],
-          p = [0, 1].map(q => lerp(a[q], b[q], t));
-        return onEgg(p[0], p[1], 0.972 - 0.012 * Math.sin(Math.PI * t) + 0.004 * lumps(p[0] * 0.3, p[1] * 0.3, 1));
-      },
-      sub = (a, b) => a.map((v, i) => v - b[i]),
-      [r, g, b] = WEB;
-    k.one(() => {
-      const V = [];
-      for (let i = 0; i <= n; i++)
-        for (let j = 0; j <= n; j++) {
-          const p = at(i, j),
-            u = sub(at(i + 0.5, j), at(i - 0.5 + (i ? 0 : 0.5), j)),
-            w = sub(at(Math.max(i, 1), j + 0.5), at(Math.max(i, 1), j - 0.5)),
-            m = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]],
-            s = m[0] * p[0] + m[1] * p[1] + m[2] * p[2] > 0 ? -1 : 1;
-          V.push(k.v(...p, ...m.map(v => v * s), 1, WEB[6] * (0.42 + 0.58 * Math.sin((Math.PI * j) / n) * Math.min(1, 0.3 + i / n)), { c: [r, g, b], of: GROWN, metal: 0, rough: WEB[5] }, 1, 0, 0));
-        }
-      const P = k.out.pos,
-        face = (a, b, c) => {
-          const [A1, B1, C1] = [a, b, c].map(v => P.slice(v * 3, v * 3 + 3)),
-            u = sub(B1, A1),
-            w = sub(C1, A1),
-            d = (u[1] * w[2] - u[2] * w[1]) * A1[0] + (u[2] * w[0] - u[0] * w[2]) * A1[1] + (u[0] * w[1] - u[1] * w[0]) * A1[2];
-          d < 0 ? k.tri(a, b, c) : k.tri(a, c, b);
-        };
-      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const q = i * (n + 1) + j, [a, b, c, d] = [V[q], V[q + 1], V[q + n + 2], V[q + n + 1]]; face(a, b, c); face(a, c, d); }
-    });
-    // (its free edge is drawn up into a string)
-    cord(k, Array.from({ length: 9 }, (_, j) => at(n, (j / 8) * n)), Array.from({ length: 9 }, (_, j) => 0.0028 + 0.004 * Math.abs(j / 4 - 1) ** 3), CORD, { seg: 7, steps: 2, close: false });
-  };
+  const web = (A, B, deep) => webOf(k, H, A, B, deep, WEB, CORD);
   web([[-46, -11], [-41.5, 1], [-38, 8]], [[-46, -11], [-38, -10.5], [-29, -11]], 0.45);
   web([[44, -11], [40, 3], [37.5, 10]], [[44, -11], [36, -10.5], [27, -11]], 0.45);
   web([[44, -11], [40.5, 2], [38, 9]], [[44, -11], [54, -9], [63, -8]], 0.42);
@@ -371,26 +234,11 @@ export function vongSkipper(k) {
   web([[82, 25], [91, 23], [98, 21]], [[82, 25], [80.5, 16], [80, 9]], 0.45);
 
   // ================ what tells him something
-  for (const [x, y, z, ry, bay] of BAYS) k.at(x, y, z, -0.11, ry, 0, () => k.screen(bay));
-  // (each warning shines through the brow over the screens, in a lid of its own)
-  const SAY = [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']];
-  k.said = SAY.map(q => q[2]);
-  SAY.forEach(([label, color, name], i) => k.at((i - 1.5) * 0.0555, -0.08, -0.4845, -0.1, 0, 0, () => {
-    k.sign(label, 0.046, 0.0115, LIT[color], name, { size: 0.68 });
-    cord(k, loop(24, j => about(0.046, 0.0115, 0.0026, 24, j, -0.0012)), loop(24, j => 0.0033 + 0.0008 * lumps(j, i, 4)), i % 2 ? HIDE : FLESH, { seg: 7, steps: 2, flat: 0.9, close: false, to: [0, 0, 9] });
-  }));
-  const lid = (w, h, m = FLESH) => {
-    const n = 14;
-    cord(k, loop(n, i => { const a = (i / n) * TURN; return [Math.cos(a) * (w / 2 + 0.0022), Math.sin(a) * (h / 2 + 0.0022), 0.0005]; }), loop(n, i => 0.0036 + 0.0016 * Math.max(0, Math.sin((i / n) * TURN)) + 0.0008 * lumps(i, w * 700, 3)), m, { seg: 6, steps: 2, close: false, to: [0, 0, 9] });
-  };
+  screens(k);
+  warnings(k, LIT, [FLESH, HIDE]);
+  const lid = (w, h, m = FLESH) => lidOf(k, w, h, m);
   // (each lies where the lobe's own skin is, and faces as that does)
-  const inPod = (e, x, y, fn) => {
-    const p = pod(e, [x, y, 0.05]),
-      q = c.hit(p, turned([0, 0, -1], POD[0], -e * POD[1]), 0.2);
-    if (!q) return;
-    const [at, n] = q;
-    k.at(...at, 0, Math.atan2(n[0], n[2]), 0, () => k.at(0, 0, -0.0012, -Math.asin(n[1]), 0, 0, fn));
-  };
+  const inPod = (e, x, y, fn) => onPod(k, c, e, x, y, fn);
   const gills = (x, y, w, name, hex, turn) => {
     for (let i = 0; i < 8; i++) inPod(-1, x + Math.sin(turn) * i * -0.0052, y + i * 0.0052, () => k.at(0, 0, 0.0026, () => drop(k, w, 0.0044, hex, name, { edge: (i + 0.5) / 8, level: 2, seg: 12 })));
   };
@@ -428,10 +276,7 @@ export function vongSkipper(k) {
   glow.push([-0.466, -0.19, -0.306, 0.0022]);
 
   // ================ the canopy's skin, and the ship ahead of him
-  const rows = 9,
-    cols = 40,
-    at = (i, j) => { const a = -106 + (212 * i) / cols, l = foot(Math.max(-100, Math.min(100, a))) - 3, u = l + (88.5 - l) * (j / rows) ** 0.85; return onEgg(a, u, 1.02); };
-  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) k.pane(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
+  panes(k, H, foot);
   k.outer(() => {
     const h = new Clay({ grain: (x, y, z, m) => 2.2 * grain(x / 2.2, y / 2.2, z / 2.2, m), most: 0.05 }),
       HULL = matter(0x7d5f96, { rough: 0.6 }),

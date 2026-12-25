@@ -157,7 +157,7 @@ export function cove(k, M, S, e, y, z0, z1, n = 40) {
 // Three strakes of metal, each a little further back than the one over it, with a groove between.
 export function apron(k, M, e, edge, y0, y1, { from = -0.98, to = 0.52, n = 44 } = {}) {
   const { SHELL, DARK, BRIGHT, PLATE } = M,
-    rows = [[0.016, 0.0035, DARK], [0.004, 0.0035, SHELL], [-0.003, 0.001, BRIGHT], [-0.0055, -0.004, SHELL], [-0.006, -0.05, SHELL], [-0.004, -0.053, BRIGHT], [0, -0.055, DARK], [0.002, -0.061, DARK], [-0.001, -0.0625, BRIGHT], [-0.002, -0.066, PLATE], [0.008, -0.15, PLATE], [0.0105, -0.153, BRIGHT], [0.015, -0.155, DARK], [0.016, -0.161, DARK], [0.0135, -0.163, SHELL], [0.03, y1 - y0 - 0.01, SHELL]];
+    rows = [[0.034, 0.0035, DARK], [0.004, 0.0035, SHELL], [-0.003, 0.001, BRIGHT], [-0.0055, -0.004, SHELL], [-0.006, -0.05, SHELL], [-0.004, -0.053, BRIGHT], [0, -0.055, DARK], [0.002, -0.061, DARK], [-0.001, -0.0625, BRIGHT], [-0.002, -0.066, PLATE], [0.008, -0.15, PLATE], [0.0105, -0.153, BRIGHT], [0.015, -0.155, DARK], [0.016, -0.161, DARK], [0.0135, -0.163, SHELL], [0.03, y1 - y0 - 0.01, SHELL]];
   sweep(k, n + 1, i => {
     const z = from + ((to - from) * i) / n,
       s = (edge(z + 0.01) - edge(z - 0.01)) / 0.02,
