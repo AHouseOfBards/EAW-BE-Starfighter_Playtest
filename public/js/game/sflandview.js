@@ -443,7 +443,8 @@ function diveCloud(scene) {
       if (!(k > 0)) return;
       gone += dt * 1.1;
       whole.material.color.setRGB(...[air.r, air.g, air.b].map(v => Math.min(0.84, 0.46 + 0.54 * v)));
-      whole.material.opacity = Math.max(0, Math.min(1, (k - 0.55) * 4));
+      const all = Math.max(0, Math.min(1, (k - 0.4) * 2.8));
+      whole.material.opacity = all * all * (3 - 2 * all);
       puffs.forEach((p, i) => {
         const s = (gone + i * 0.5) % 1;
         p.userData.wide = 1 + s * s * 5;
