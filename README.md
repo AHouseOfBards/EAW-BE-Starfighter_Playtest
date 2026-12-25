@@ -22,6 +22,12 @@ own copy of the game.
 
 **Newest on the site, after 0.4.1:**
 
+- **Rebuilt cockpits:** every craft has a new cockpit made for it, with working instruments and warning lamps that flash more
+  calmly.
+- **Marks stay out of the way:** aim at a target and its name moves below it, and the arrows at the screen's edge keep off
+  the minimap and your ship's card.
+- **Halo hits:** shots in Humanity's Retaliation have full flashes and trails, and scorch only the ship they hit.
+- **Flying low over snow** throws up more of it at cruising speed.
 - **Flying over a planet:** you hear the wind, haze and thin cloud stream past, wingtips leave vapor in hard turns, and
   destroyed craft fall and burn.
 - **Hero Abilities have a new look and sound,** and hits on any craft's shields show on the shield itself.
@@ -34,7 +40,7 @@ own copy of the game.
 - **Squadrons fly in pairs:** computer squadrons spread out as pairs on their way to a fight, not as one group.
 - **New settings:** controller vibration, camera shake, flash strength and colorblind-safe markers.
 
-Still in work: new cockpits, weather, city maps, and remade Endor, Hoth and Coruscant.
+Still in work: weather, city maps, and remade Endor, Hoth and Coruscant.
 
 **New in 0.4.0:**
 
