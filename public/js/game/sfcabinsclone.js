@@ -50,7 +50,7 @@ export function republic(k, own = null) {
       band(at.b, at.u, 0.2, 0.025, 0.043, 0.053);
       // the rail each length of glass slides back on, and its rollers
       k.beam([[e * 0.533, -0.062, -0.1], [e * 0.528, -0.03, 0.47]], 0.014, 0.03, s.steel, { to: [0, 0, 0.2], r: 0.003 });
-      for (const z of [0.02, 0.3]) k.at(e * 0.514, -0.05 + z * 0.055, z, 0, 0, HALF, () => k.cyl(0.016, 0.016, 0.012, s.gun, 16));
+      for (const z of [0.02, 0.3]) k.at(e * 0.514, -0.05 + z * 0.055, z, 0, 0, HALF, () => (k.cyl(0.027, 0.0255, 0.007, s.steel, 32), k.cyl(0.016, 0.0145, 0.018, s.gun, 28), k.at(0, 0.0095, 0, () => k.cyl(0.0075, 0.007, 0.005, s.steel, 6))));
       // grab rails on the hoop, to climb in by
       k.at(e * 0.36, 0.28, -0.092, 0, 0, e * 0.94 + HALF, () => k.at(0, 0, -0.003, () => k.grab(0.16, 0.034, 0.007, s.trim, s.gun)));
       latch(k, s, e * 0.53, -0.045, 0.16);
@@ -231,9 +231,9 @@ export function separatist(k, own = null) {
   caution(k, plain, [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']], { split: 0.082, step: 0.052, y: -0.084, z: -0.486, w: 0.048, m: old });
   // the ends of two ribs, brought round to his hands, and a pit in each with what he has to read there
   k.both(e => {
-    limb(k, [[0.6, -0.2, -0.62], [0.52, -0.23, -0.545], [0.4, -0.235, -0.535]].map(p => m(e, p)), [0.05, 0.036, 0.03], s.frame, { flat: 0.8, to: [0, 0, 0], seg: 20, steps: 8 });
-    k.at(e * 0.352, -0.18, -0.472, -0.12, -e * 0.62, 0, () => {
-      k.at(0, 0, -0.022, HALF, 0, 0, () => k.lathe([[0.112, -0.02], [0.112, 0.016], [0.1, 0.027], [0.0925, 0.022], [0.0925, 0.0]], s.shell, { seg: 6, sharp: 0.9 }));
+    limb(k, [[0.6, -0.2, -0.62], [0.52, -0.23, -0.545], [0.405, -0.235, -0.505]].map(p => m(e, p)), [0.05, 0.036, 0.03], s.frame, { flat: 0.8, to: [0, 0, 0], seg: 20, steps: 8 });
+    k.at(e * 0.362, -0.18, -0.444, -0.12, -e * 0.62, 0, () => {
+      k.at(0, 0, -0.022, HALF, 0, 0, () => k.lathe([[0.107, -0.02], [0.107, 0.016], [0.098, 0.027], [0.0925, 0.022], [0.0925, 0.0]], s.shell, { seg: 6, sharp: 0.9 }));
       k.at(0, 0, 0, () => board(k, s, 0.112, 0.12, e < 0 ? [
         [4, [[1, 'bars', [['shield', 'cool', 'S'], ['hullLeft', 'on', 'H'], ['heatNow', 'bad', 'G']]]]],
         [2, [[1, 'signs', [['A', 'cool', 'shield'], ['B', 'bad', 'shieldLow'], ['C', 'cool', 'ion']], 3]]]
@@ -247,6 +247,11 @@ export function separatist(k, own = null) {
     const run = [[0.44, -0.25, -0.86], [0.57, -0.27, -0.5], [0.625, -0.265, -0.08], [0.63, -0.26, 0.46]].map(p => m(e, p)),
       bent = smooth(run, 24);
     loom(k, s, run, [[0.011, amber], [0.007, s.rubber, true], [0.009, amber]], [], {});
+    // (a gland of the same bone where they go into the rib, and come out of it)
+    for (const z of [-0.252, -0.15]) {
+      const p = bent.reduce((a, p) => (Math.abs(p[2] - z) < Math.abs(a[2] - z) ? p : a));
+      k.at(p[0], p[1] + 0.0004, z, () => k.box(0.05, 0.084, 0.036, bone, 0.013));
+    }
     // (each tie is drawn tight about all three)
     for (const z of [-0.5, -0.3, -0.05, 0.12, 0.42]) {
       const [x, y] = bent.reduce((a, p) => (Math.abs(p[2] - z) < Math.abs(a[2] - z) ? p : a));
@@ -469,6 +474,8 @@ export function droid(k) {
   });
   // fins on what runs hot: the wall under the racks, and the crown between the slits
   k.both(e => {
+    k.at(e * 0.602, -0.255, 0.204, () => k.box(0.018, 0.112, 0.456, s.frame, 0.004));
+    for (const y of [-0.0475, 0.0475]) k.at(e * 0.584, -0.255 + y, 0.204, () => k.box(0.03, 0.008, 0.44, copper, 0.002));
     for (let i = 0; i < 13; i++) k.at(e * 0.585, -0.255, 0.0 + i * 0.034, () => k.box(0.03, 0.09, 0.007, s.gun, 0.0015));
     for (let i = 0; i < 9; i++) k.at(e * (0.05 + i * 0.042), 0.405, -0.38, 0, 0, 0, () => k.box(0.007, 0.03, 0.32, i % 4 === 1 ? copper : s.frame, 0.0015));
     k.at(e * 0.488, 0.1, Z + 0.085, 0, -e * 0.43, 0, () => {
@@ -540,7 +547,7 @@ export function royal(k) {
     // the clasps the canopy closes in
     for (const z of [0.22]) k.at(e * (along(sill, z)[0] - 0.02), along(sill, z)[1] + 0.004, z, 0, -e * HALF, 0, () => k.lathe([...smooth([[0.024, -0.008, 0], [0.026, 0.004, 0], [0.02, 0.0105, 0], [0.009, 0.0125, 0]], 5).map(p => [p[0], p[1]]), ...smooth([[0.0085, 0.0125, 0], [0.0068, 0.0165, 0], [0, 0.018, 0]], 4).map(p => [Math.max(0, p[0]), p[1]])], gold, { seg: 40, sharp: 0.3 }));
     // (and a gold shoe where each arch stands on the rail)
-    for (const P of [A, B, C]) limb(k, [-0.12, 0.05, 0.2, 0.24].map(t => m(e, P[0].map((v, i) => v + (P[1][i] - v) * t))), [0.034, 0.033, 0.029, 0.022], gold, { flat: 1.25, seg: 24 });
+    for (const P of [A, B, C]) limb(k, [-0.07, -0.02, 0.05, 0.12, 0.17].map(t => m(e, P[0].map((v, i) => v + (P[1][i] - v) * t))), [0.013, 0.026, 0.0305, 0.0265, 0.023], gold, { flat: 1.5, seg: 28, steps: 5, close: 'roll' });
   });
   onePilot(k, s, {
     sill,
@@ -577,7 +584,7 @@ export function royal(k) {
     sit: { wide: 0.42, ribs: 9, head: 0.02 }
   });
   // a clock case each side, on a turned foot: what is written on is behind its own glass and ring
-  k.both(e => k.at(e * 0.354, -0.178, -0.472, -0.12, -e * 0.62, 0, () => {
+  k.both(e => k.at(e * 0.36, -0.178, -0.45, -0.12, -e * 0.62, 0, () => {
     const ring = (rx, ry, n = 72) => Array.from({ length: n }, (_, i) => [Math.cos(((i + 0.5) / n) * Math.PI * 2) * rx, 0.005 + Math.sin(((i + 0.5) / n) * Math.PI * 2) * ry]);
     k.at(0, 0, -0.004, () => k.prism(ring(0.0985, 0.1085), 0.036, wood, 0.007));
     k.beam(ring(0.0915, 0.1015).map(([x, y]) => [x, y, 0.001]), 0.007, 0.009, gold, { closed: true, to: [0, 0, 0], r: 0.003 });
@@ -598,7 +605,7 @@ export function royal(k) {
     armRest(k, s, e * 0.539, -0.176, 0.18, 0.4, { m: s.web });
     // the lamp a chart is read by, on its stalk
     if (e > 0) {
-      k.tube([[0.558, -0.08, 0.05], [0.55, 0.0, 0.03], [0.51, 0.055, 0.0], [0.46, 0.05, -0.03]], 0.0045, gold);
+      limb(k, [[0.558, -0.08, 0.05], [0.55, 0.0, 0.03], [0.51, 0.055, 0.0], [0.46, 0.05, -0.03]], [0.0048, 0.0045, 0.0045, 0.0045], gold, { flat: 1, seg: 14, steps: 10 });
       k.at(0.456, 0.046, -0.033, 0.9, 0.7, 0, () => k.lathe([[0.006, 0.02], [0.012, 0.014], [0.02, -0.006], [0.021, -0.012], [0.018, -0.008], [0.01, 0.01]], gold, { seg: 36, sharp: 0.3 }));
     }
   });

@@ -126,6 +126,33 @@ export function along(S, O, g, h, i0, i1) {
   }
   return out;
 }
+// How far from the line x = 0, z = `z0` along `d` [x, z] the wall is at the height `y`, `h` in from it.
+const reach = (S, d, y, z0, h) => {
+  let lo = 0,
+    hi = 2;
+  for (let i = 0; i < 24; i++) { const t = (lo + hi) / 2; S.deep(d[0] * t, y, z0 + d[1] * t) > h ? (lo = t) : (hi = t); }
+  return lo;
+};
+// The foot of the wall, all round the floor at `y0`: one sheet of metal turned up from it to `y1`, with a bright edge. (The clay has a sharp crease there, and
+// its net would show it torn.)
+export function basin(k, M, S, y0, y1, { z = -0.2, n = 128 } = {}) {
+  const { SHELL, BRIGHT, DARK } = M,
+    rows = [[y1 + 0.004, -0.004, DARK], [y1 + 0.003, 0.004, SHELL], [y1, 0.0075, BRIGHT], [y1 - 0.004, 0.0085, SHELL], ...[0.2, 0.4, 0.6, 0.78, 0.92].map(t => [y1 - 0.004 + (y0 - y1) * t, 0.0085 + 0.012 * t ** 4, SHELL]), [y0 + 0.004, 0.03, SHELL], [y0 + 0.002, 0.06, SHELL]];
+  sweep(k, n, i => {
+    const a = (i / n) * Math.PI * 2,
+      d = [Math.sin(a), -Math.cos(a)];
+    return rows.map(([y, h, m]) => { const t = reach(S, d, y, z, h); return [d[0] * t, y, z + d[1] * t, m]; });
+  }, { face: ([x, , q]) => [-x, 0.3, z - q] });
+}
+// Where a ledge at the height `y` meets the wall on the side `e`: a rounded strip of metal along the joint.
+export function cove(k, M, S, e, y, z0, z1, n = 40) {
+  const { SHELL, BRIGHT } = M,
+    rows = [[0.034, -0.003, SHELL], [0.033, 0.004, SHELL], [0.03, 0.007, BRIGHT], [0.024, 0.0095, SHELL], [0.016, 0.015, SHELL], [0.0125, 0.024, SHELL], [0.012, 0.03, BRIGHT], [0.0085, 0.033, SHELL], [0, 0.034, SHELL]];
+  sweep(k, n + 1, i => {
+    const z = z0 + ((z1 - z0) * i) / n;
+    return rows.map(([up, h, m]) => [e * reach(S, [1, 0], y + up, z, h), y + up, z, m]);
+  }, { closed: false, face: () => [-e, 1, 0] });
+}
 // The side of a ledge from its edge to the floor: `edge(z)` how far to the right its edge is, `y0` its top and `y1` the floor.
 // Three strakes of metal, each a little further back than the one over it, with a groove between.
 export function apron(k, M, e, edge, y0, y1, { from = -0.98, to = 0.52, n = 44 } = {}) {

@@ -6,7 +6,7 @@
 import { limb } from './sfcabinparts.js';
 import { Clay, around as net, rounded, skin, sweep, tile, unseen } from './sfcabinsclay.js';
 import { COVENANT, any, arc, bays, clear, edged, eight, metal, screens, tools, turned, warnings } from './sfcabinscov.js';
-import { along, apron, around, even, hole, shell } from './sfcabinscovshell.js';
+import { along, apron, around, basin, cove, even, hole, shell } from './sfcabinscovshell.js';
 import { LAMP, SHEET } from './sfcockpitlook.js';
 import { lightGrown } from './sfcockpitgrown.js';
 
@@ -70,6 +70,8 @@ export function heavy(k) {
   c.form((x, y, z) => Math.max(six(x, y, z) - 0.006, Math.abs(HULL.deep(x, y, z)) - 0.16), null, { k: 0.01, cut: true });
   // ---- a ledge at each side, wide in front where his hands work and narrow behind
   c.form((x, y, z) => Math.max((wallX(z) - ledge(z) + 0.012 - Math.abs(x)) * 0.8, y - DECK - 0.002, -HULL.deep(x, y, z) - 0.06, -0.74 - z), SHELL, { k: 0.015 });
+  basin(k, M, HULL, FLOOR, -0.4);
+  k.both(e => cove(k, M, HULL, e, DECK, -0.8, 0.5));
   k.both(e => apron(k, M, e, z => wallX(z) - ledge(z), DECK, FLOOR));
   // ---- what carries the screens
   c.block([0, -0.21, -0.65], [0.31, 0.11, 0.055], 0.03, SHELL, { k: 0.05 });

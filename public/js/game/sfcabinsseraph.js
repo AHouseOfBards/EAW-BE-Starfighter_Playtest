@@ -6,7 +6,7 @@
 import { limb, smooth } from './sfcabinparts.js';
 import { Clay, around as net, rounded, skin, sweep, tile, unseen } from './sfcabinsclay.js';
 import { COVENANT, any, arc, arc as ring, bays, clear, edged, metal, screens, tools, turned, warnings } from './sfcabinscov.js';
-import { along, apron, around, every, hole, shell, slab } from './sfcabinscovshell.js';
+import { along, apron, around, basin, cove, every, hole, shell, slab } from './sfcabinscovshell.js';
 import { lightGrown } from './sfcockpitgrown.js';
 
 const D = Math.PI / 180,
@@ -57,6 +57,8 @@ export function seraph(k) {
   c.block([0, -0.38, -0.7], [0.34, 0.16, 0.05], 0.03, DARK, { k: 0.05 });
   c.rope([[0, -0.27, -0.66], [0, -0.38, -0.675], [0, -0.49, -0.665], [0, -0.62, -0.61]], [0.1, 0.075, 0.075, 0.14], SHELL, { k: 0.05 });
   bays(c, DARK);
+  basin(k, M, HULL, -0.6, -0.42);
+  k.both(e => cove(k, M, HULL, e, DECK, -0.8, 0.54));
   k.both(e => apron(k, M, e, z => wallX(z) - ledge(z), DECK, -0.6));
   // ---- a tablet each side on one arm out of the ledge
   const POD = [-0.12, 0.66],
@@ -90,9 +92,9 @@ export function seraph(k) {
       [-0.7, 62.5, 75, 46, 61.5, PAD, SHELL],
       [-0.53, 45, 59.5, 30, 43.5, PLATE, SHELL],
       [-0.27, 28.5, 42, 15.5, 27.5, SHELL, SHELL]
-    ]) slab(k, M, HULL, e, [[z, a0], [z - 0.02, (a0 + a1) / 2], [z, a1], [0.41, b1], [0.41, b0]], { m, top, r: 0.02, inset: 0.014 });
+    ]) slab(k, M, HULL, e, [[z, a0], [z - 0.02, (a0 + a1) / 2], [z, a1], [0.41, b1], [0.41, b0]], { m, top, r: 0.02, inset: 0.014, rings: top === PLATE ? 10 : 4 });
     // ---- the wall behind the lens's point, and the strip under it
-    slab(k, M, HULL, e, [[-0.01, -1], [-0.04, 6], [-0.01, 13], [0.41, 13], [0.41, -1]], { r: 0.02, top: PLATE });
+    slab(k, M, HULL, e, [[-0.01, -1], [-0.04, 6], [-0.01, 13], [0.41, 13], [0.41, -1]], { r: 0.02, top: PLATE, rings: 8 });
     slab(k, M, HULL, e, [[-0.16, -18.5], [-0.05, -3.5], [0.41, -3.5], [0.41, -18.5]], { r: 0.024 });
     const s = [0.0, 0.1, 0.2, 0.3, 0.4].map(z => HULL.wall(e)(z, -2.2 * D * HULL.RR, 0.003));
     line(e > 0 ? s.reverse() : s, 0.0036, { off: 0.02, strong: 0.0007 });
