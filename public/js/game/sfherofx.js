@@ -1262,7 +1262,7 @@ function seismic(q) {
     far = off(p),
     to = unit(G.eye.x - p.x, G.eye.y - p.y, G.eye.z - p.z),
     tall = Math.abs(to.x * n.x + to.y * n.y + to.z * n.z), // how far above it the eye is: 0 sees it edge on
-    dim = clamp(far / 170, 0.25, 1); // (never a white screen for one right by it)
+    dim = clamp(far / 170, 0.25, 1) * (0.4 + 0.6 * SF_PREFS.flash); // (never a white screen for one right by it)
   // the flash: over in an instant, its streak a little later
   if (t < 0.34) {
     const f = clamp(1 - t / 0.13),
