@@ -24,6 +24,7 @@ const { clientMethods, COPY_RUNS } = await import('../public/js/game/sfnetclient
 const { hostMethods } = await import('../public/js/game/sfnethost.js');
 const { pilotRows, seatPilots } = await import('../public/js/game/sfnet.js');
 const { NetSession } = await import('../public/js/net.js');
+const { stepsDone } = await import('../public/js/game/sfpace.js');
 const { encodeRef, decodeRef, packSnap, unpackSnap, splitSnap, snapText, fromB64, modeFlat, unitFlags, writeUnit, ANG, REC, HYP, SNAP_HEAD } = W;
 
 const wire = v => JSON.parse(JSON.stringify(v));
@@ -548,6 +549,49 @@ const records = new Uint8Array(buf, 0, len);
   assert.deepEqual(seen[1], ['b', 1001, -2000.5 + 750, 300, 1500, 3.5, 40, 1.2], 'half a second on from where it was fired, as fast and as big');
   F.each(15, null);
   assert.equal(F.n, 0, 'and is gone where it stops');
+}
+// A host's page too slow for its battle (sfpace.js stepsDone): the longest a pilot's message waits in its line, in ms.
+// Steps take `cost` times what they are for, a frame's drawing 62 ms; a tick comes every 33 ms, a message every 50.
+{
+  const waits = (cost, done) => {
+    let t = 0,
+      last = 0,
+      longest = 0;
+    const line = [];
+    let tick = 0,
+      word = 0;
+    const come = () => {
+      for (; tick <= t; tick += 100 / 3) line.push({ at: tick, tick: true });
+      for (; word <= t; word += 50) line.push({ at: word });
+      line.sort((a, b) => a.at - b.at);
+    };
+    while (t < 120000) {
+      const real = Math.max(0, Math.min(0.1, (t - last) / 1000));
+      last = t;
+      t += 62 + real * 1000 * cost;
+      // (between two frames the page works off its line for a frame's time, one thing at the least)
+      const until = t + 16;
+      do {
+        come();
+        const m = line.shift();
+        if (!m) break;
+        if (!m.tick) longest = Math.max(longest, t - m.at);
+        else if (t - last >= 100) {
+          const r = Math.min(0.1, (t - last) / 1000),
+            from = t;
+          t += r * 1000 * cost;
+          last = done(from, t, r);
+        } else t += 0.1;
+      } while (t < until);
+    }
+    return Math.max(longest, ...line.filter(m => !m.tick).map(m => t - m.at));
+  };
+  const before = waits(1.25, from => from),
+    after = waits(1.25, stepsDone);
+  assert(before > 5000, `the line grows without the rule (${Math.round(before)} ms)`);
+  assert(after < 1000, `a message waits ${Math.round(after)} ms at most on a slow host`);
+  assert(waits(0.3, stepsDone) < 400, 'nor on one that keeps up');
+  console.log(`a slow host answers within ${Math.round(after)} ms (${Math.round(before / 1000)} s without the rule)`);
 }
 console.log('sf net wire ok');
 process.exit(0);

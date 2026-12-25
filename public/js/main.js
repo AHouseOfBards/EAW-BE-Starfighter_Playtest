@@ -73,6 +73,7 @@ import { texturesReady, eachTextureReady, loadTexture, textureBytes, dxtSupporte
 import { loadParticles } from './particles.js';
 import { Advisor } from './game/advisor.js';
 import { hostMenu } from './game/sfhost.js';
+import { stepsDone } from './game/sfpace.js';
 import { modParams } from './game/sfmodmenu.js';
 import { FrontEnd } from './game/frontend.js';
 import { InstantBattle, placeInstantBattle, shipsOf, pickName, leftOutOfInstant } from './game/instantbattle.js';
@@ -2712,7 +2713,10 @@ class Game {
     this.last = now;
     if (this.mirror) this.mirror.frame(real);
     else if (this.lock) this.lockFrame(real);
-    else if (this.sfNet) this.sfHostSteps(real);
+    else if (this.sfNet) {
+      this.sfHostSteps(real);
+      this.last = stepsDone(now, performance.now(), real);
+    }
   }
 
   // A hosted starfighter battle while the host's tab is hidden: the battle's steps only (each one sends its news to
