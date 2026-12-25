@@ -18,10 +18,11 @@ keeping that support right when the mod or the modes change. These mods are supp
 Remake 5.0 (`3689306867`) is set up and tested here but not supported yet: its source has `soon: true`, so the menus
 say so before they open.
 
-Start with the [checklist](#checklist). Each step names the section that explains it. Three other files matter:
+Start with the [checklist](#checklist). Each step names the section that explains it. Four other files matter:
 
 - `starfighter-factions.md`: why the faction table is built as it is.
 - `starfighter-hud.md`: the rules for every word a player reads.
+- `starfighter-languages.md`: what is written in the cockpits, in whose letters, and how to add a line.
 - `starfighter-names.md`: what every mode, part and short name means, and what it is called in the code.
 
 Unless a path is given, files are in `public/js/game/` and commands run from the repo root in Git Bash. Where a number
@@ -1244,6 +1245,7 @@ of that ID. The functions are in one file for each group:
 | `sfcabinscov.js`, `sfcabinsseraph.js`, `sfcabinscerastes.js` | Covenant craft, cast in one piece; `sfcabinscovshell.js` is what the last two share |
 | `sfcabinsvong.js`, `sfcabinschamber.js`, `sfcabinssekotan.js` | Grown ships: the Coralskipper, the Yorik-Grutta and the Sekotan ship; `sfcabinsgrown.js` is what they share, `sfcabinsclay.js` the clay they and the Covenant craft are made of |
 | `sfcabinparts.js` | What they share: dashboards, seats, sticks, windows, panels |
+| `sfcabinwords.js`, `sfletters.js` | What the readouts say and which people write how, and the signs of each script |
 | `sfcockpitkit.js`, `sfcockpitlook.js` | The single parts, the materials and the light |
 
 1. **Say what it is in two lines:** who made it, for whom, how old it is, and what the pilot sees ahead. You should be
@@ -1260,6 +1262,9 @@ of that ID. The functions are in one file for each group:
    `k.sign()` or `k.lamp()` with a name from `LAMPS` (shields, ion hit, missiles left, a missile coming, and so on).
    `k.mover()` makes a part that moves: `stick`, `throttle`, `pedalL`, `pedalR`, `foils`, `foilA` and `foilB` go with the
    pilot's controls.
+   Write every label in plain English capitals: the Kit sets it in the letters of the craft's people (Aurebesh, unless
+   `sfcabinwords.js` says otherwise), and leaves in ours what a pilot needs in a fight. `starfighter-languages.md` has the
+   rules and every word there is.
 6. **What is outside the glass** goes in `k.outer()`. It must stay out of the cabin.
 7. **Set the row:** `mid` and `far` (the middle of the cabin and how far its windows are, for the shadows), `bare` and
    `worn` (the metal under the paint, and how much shows), `glow` (the light of its screens) and `mfd` (their colors).
@@ -1307,6 +1312,9 @@ the part of the view it covers, not how many parts it has.
 
 `node tools/test-sf-cockpits.mjs` checks every cabin for gaps in the walls, for hull inside the cabin, and that the view
 ahead is clear.
+
+`node tools/test-sf-letters.mjs` checks what is written: that every sign is the right letter, and that every word fits, is
+large enough and runs into no other. `node tools/sf-cabin-words.mjs <cabin>` lists the words of one cabin.
 
 `node tools/sf-cabin-faults.mjs <cabin>` finds the faults of one cabin, and must say 0: a part in front of a screen or a
 label, a row cut off by the view's lower edge, instruments under the minimap, an end in mid-air, a part held by nothing, a

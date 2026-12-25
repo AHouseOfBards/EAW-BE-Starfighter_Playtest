@@ -4,6 +4,7 @@
 // metres, with the pilot's eye at 0, 0, 0.
 
 import * as THREE from '../../vendor/three/build/three.module.js';
+import { drawLetters, lettersWide } from './sfletters.js';
 import { LAMP, METAL, PAINT, SHEET, SOFT, TREAD, random, reliefOf } from './sfcockpitlook.js';
 
 // A surface is 0.3 m across (sfcockpitlook.js).
@@ -15,7 +16,12 @@ export const SHEET_W = 2048,
 
 // A skin: which surface, its color (as light gives it back, 0 to 1), how much of a metal, how rough.
 // How tall the letters of a lit legend can be on a pane `w` centimetres wide.
-export const signFits = (text, w) => (w * 0.92 - 0.2) / Math.max([...text].reduce((n, c) => n + (/[I.,:!' -]/.test(c) ? 0.42 : /[MW]/.test(c) ? 1.27 : /[EFLSTPJZ0-9]/.test(c) ? 0.9 : 1.03), 0), 0.86);
+export const signFits = (text, w, script = '') => (w * 0.92 - 0.2) / Math.max(textWide(text, script), 0.86);
+// How long a line of print is for letters one high, in our letters or in a script (sfletters.js).
+export const textWide = (text, script = '') => (script ? lettersWide(text, script) : [...String(text)].reduce((n, c) => n + (/[I.,:!' -]/.test(c) ? 0.42 : /[MW]/.test(c) ? 1.27 : /[EFLSTPJZ0-9]/.test(c) ? 0.9 : 1.03), 0));
+// The lamps that say what a pilot must know at once: their words stay in our letters. The rest of a cabin's print is in its
+// makers' (starfighter-languages.md).
+export const TOLD = new Set(['lock', 'warn', 'heat', 'gunsLocked', 'shield', 'shieldLow', 'hull', 'fire', 'power', 'ion', 'open', 'shut', 'boost', 'alt', 'arm1']);
 export const skin = (of, color, metal, rough) => ({ of, c: color, metal, rough });
 const rgb = hex => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map(v => (v / 255) ** 2.2);
 export const paint = (hex, rough = 0.52) => skin(PAINT, rgb(hex), 0, rough);
@@ -46,7 +52,8 @@ class Shape {
 }
 
 export class Kit {
-  constructor(seed = 1) {
+  // (`print`, from sfcabinwords.js: the `script` it is written in, what its craft calls things, and what its readouts say)
+  constructor(seed = 1, { script = 'aurebesh', words = {}, lines = {} } = {}) {
     this.inside = new Shape();
     this.outside = new Shape();
     this.glass = new Shape();
@@ -61,6 +68,7 @@ export class Kit {
     this.seed = seed;
     this.rnd = random(seed);
     this.sheet = new Sheet();
+    Object.assign(this.sheet, { script, words, lines });
     this.scopes = [];
     this.screens = [];
     // for the last touch (sfcabinfit.js): what was placed as one, where posts and cables stop, and what is known by its place
@@ -630,7 +638,10 @@ export class Kit {
     const css = '#' + [16, 8, 0].map(q => Math.round(((hex >> q) & 255) * 0.47).toString(16).padStart(2, '0')).join(''),
       R = this.sheet.region(w * 100, h * 100, p => {
         p.rect(0, 0, p.w, p.h, { color: css, high: 0, rough: 0.3, lit: 0.9 });
-        if (text) p.text(text, p.w / 2, p.h / 2, Math.min(size || p.h * 0.5, signFits(text, p.w)), ink, { lit: 0.1 });
+        if (!text) return;
+        const script = TOLD.has(name) ? '' : p.s.script,
+          t = p.s.words[text] ?? text;
+        p.text(t, p.w / 2, p.h / 2, Math.min(size || p.h * 0.5, signFits(t, p.w, script)), ink, { lit: 0.1, script });
       });
     this.box(w + 0.005, h + 0.005, 0.005, DARK, 0.0015, { no: '-z' });
     this.card(R, w, h, { z: 0.0032, part: LAMP[name], level });
@@ -1112,7 +1123,9 @@ class Pen {
     return this;
   }
   // Letters, `size` centimetres high. `lit` ones shine through the panel.
-  text(s, x, y, size, color = '#d8d6cc', { lit = 0, align = 'center', font = 'bold', family = 'Arial, Helvetica, sans-serif', turn = 0, wide = 1 } = {}) {
+  text(s, x, y, size, color = '#d8d6cc', { lit = 0, align = 'center', font = 'bold', family = 'Arial, Helvetica, sans-serif', turn = 0, wide = 1, script = this.s.script } = {}) {
+    s = this.s.words[s] ?? s;
+    if (script) return this.write(script, s, x, y, size, color, { lit, align, turn, wide });
     this._in((c, f) => {
       for (const g of [c, f]) {
         g.translate(x, y);
@@ -1128,27 +1141,19 @@ class Pen {
     });
     return this;
   }
-  // Marks that look like writing: `n` signs of an alphabet of no one's, from `seed`. `kind`: 'block' (straight strokes) or
-  // 'hook' (curves and dots).
-  marks(x, y, size, n, color, { seed = 1, lit = 0, kind = 'block', gap = 0.25 } = {}) {
-    const r = random(seed * 977 + n),
-      w = size * 0.7;
-    for (let i = 0; i < n; i++) {
-      const at = x + i * (w + size * gap),
-        o = { color, high: 0.02, rough: 0.5, lit },
-        t = size * 0.15;
-      if (kind === 'hook') {
-        const a = r() * 6;
-        this._shape(g => g.arc(at + w / 2, y + size * 0.5, size * 0.34, a, a + 2.4 + r() * 2), { ...o, line: t });
-        if (r() < 0.6) this.round(at + w * (0.2 + 0.6 * r()), y + size * (r() < 0.5 ? 0.1 : 0.95), t * 0.7, o);
-        continue;
+  // The same in the letters of another people (sfletters.js). A line of them is no longer than ours would be, but for a tenth.
+  write(script, s, x, y, size, color, { lit = 0, align = 'center', turn = 0, wide = 1 } = {}) {
+    const n = lettersWide(s, script),
+      q = wide * Math.min(1, Math.max(0.8, (textWide(s) * 1.1) / Math.max(n, 0.1)));
+    this._in((c, f) => {
+      for (const g of lit ? [c, f] : [c]) {
+        g.translate(x, y);
+        g.rotate(turn);
+        g.scale(size * q, size);
+        g.translate(align === 'left' ? 0 : align === 'right' ? -n : -n / 2, -0.5);
+        drawLetters(g, s, script, g === c ? color : `rgb(128,120,${Math.round(lit * 255)})`);
       }
-      const P = [[0, 0], [w, 0], [w, size], [0, size], [0, size / 2], [w, size / 2]].map(p => [at + p[0], y + p[1]]);
-      let p = (r() * 6) | 0;
-      const pts = [P[p]];
-      for (let k = 0; k < 3; k++) (p = (p + 1 + ((r() * 4) | 0)) % 6), pts.push(P[p]);
-      this.line(pts, t, o);
-    }
+    });
     return this;
   }
   // A key let into the panel, `lit` or dark, with letters on it if given.
@@ -1160,13 +1165,14 @@ class Pen {
     return this;
   }
   // A dial with a needle: `at` 0 to 1 round it.
-  dial(x, y, r, { face = '#0d0e0f', ink = '#d9d5c4', at = 0.6, red = 0.85, lit = 0.35, rim = '#4b4d50', label = '' } = {}) {
+  dial(x, y, r, { face = '#0d0e0f', ink = '#d9d5c4', at = 0.6, red = 0.85, lit = 0.35, rim = '#4b4d50', label = '', script = this.s.script } = {}) {
+    label = this.s.words[label] ?? label;
     this.round(x, y, r * 1.14, { color: rim, high: 0.8, rough: 0.35, metal: 0.8 });
     this.round(x, y, r, { color: face, high: -0.4, rough: 0.2 });
     const a = k => Math.PI * (1.25 - 1.5 * k),
       p = (k, q) => [x + Math.cos(a(k)) * r * q, y + Math.sin(a(k)) * r * q];
     for (let i = 0; i <= 10; i++) this.line([p(i / 10, i % 5 ? 0.82 : 0.7), p(i / 10, 0.92)], r * 0.05, { color: i / 10 >= red ? '#d8412e' : ink, high: -0.4, rough: 0.3, lit });
-    if (label) this.text(label, x, y - r * 0.47, Math.min(0.55, r * 0.3, (r * 1.02) / label.length), ink, { lit }); // (between the ends of the scale)
+    if (label) this.text(label, x, y - r * 0.47, Math.min(0.55, r * 0.32, (r * 1.02) / textWide(label, script)), ink, { lit, script }); // (between the ends of the scale)
     this.line([p(at, -0.15), p(at, 0.78)], r * 0.07, { color: '#f0702a', high: -0.2, rough: 0.4, lit: 0.6 });
     return this.round(x, y, r * 0.13, { color: '#2a2b2d', high: 0.1, rough: 0.5 });
   }
