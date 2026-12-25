@@ -231,7 +231,7 @@ const TWEAK_PAGES = [
       }
     ]
   },
-  SF_TWEAKS
+  ...SF_TWEAKS
 ];
 
 const NATIVE = { nativeImages: true, nativeFonts: true, nativeLists: true };

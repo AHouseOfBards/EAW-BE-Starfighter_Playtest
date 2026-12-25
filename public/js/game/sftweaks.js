@@ -1,7 +1,8 @@
 import { SF_SENS, SF_SENS_RANGE, setSfSens } from './sfplayerflight.js';
 import { SF_PREFS, setSfPref } from './sfprefs.js';
 
-// Our page of the Tweaks screen (menus.js TWEAK_PAGES).
+// Our pages of the Tweaks screen (menus.js TWEAK_PAGES).
+// (each is full at eight settings in two groups: test-land-sky.mjs measures it)
 
 const STEP = 0.05;
 
@@ -18,77 +19,103 @@ const sens = (kind, id, label, tip) => ({
   set: value => setSfSens(kind, Math.round(value / STEP) * STEP)
 });
 
-export const SF_TWEAKS = {
-  name: 'Starfighter Command',
-  groups: [
-    {
-      title: 'Flight controls',
-      settings: [
-        sens('mouse', 'IDC_TWEAK_SF_MOUSE', 'Mouse sensitivity', "How far the mouse moves your craft's stick in the Starfighter modes."),
-        sens(
-          'pad',
-          'IDC_TWEAK_SF_PAD',
-          'Controller sensitivity',
-          'How the aim stick answers in the Starfighter modes: higher turns harder from a small push, lower is finer near the middle. Full push is always a full turn.'
-        ),
-        sens(
-          'centre',
-          'IDC_TWEAK_SF_CENTRE',
-          'Stick centring',
-          'How fast the mouse stick springs back to the middle when you stop moving the mouse, in the Starfighter modes. Off: it stays where you left it, so the craft keeps turning until you move the mouse back.'
-        )
-      ]
-    },
-    {
-      title: 'In battle',
-      settings: [
-        {
-          id: 'IDC_TWEAK_SF_MINIMAP',
-          label: 'Minimap while flying',
-          tip: "The battle's map in the corner while you fly in the Starfighter modes. The radar beside your craft's card stays either way.",
-          min: 0,
-          max: 1,
-          step: 1,
-          show: value => (value ? 'On' : 'Off'),
-          get: () => SF_PREFS.minimap,
-          set: value => setSfPref('minimap', value)
-        },
-        {
-          id: 'IDC_TWEAK_SF_HIT_SOUND',
-          label: 'Hit sound',
-          tip: 'What you hear when you hit an enemy in the Starfighter modes: a light tick on shields, a knock on the hull, a heavier one for a torpedo or missile, and a thump when one is destroyed. Hardcore has none.',
-          min: 0,
-          max: 1,
-          step: 0.1,
-          show: value => (value > 0 ? `${Math.round(value * 100)}%` : 'Off'),
-          get: () => SF_PREFS.hitSound,
-          set: value => setSfPref('hitSound', Math.round(value * 10) / 10)
-        },
-        {
-          id: 'IDC_TWEAK_SF_PASS_SOUND',
-          label: 'Near misses',
-          tip: "What you hear when an enemy's shot goes by close to your craft in the Starfighter modes, on the side it passed.",
-          min: 0,
-          max: 1,
-          step: 0.1,
-          show: value => (value > 0 ? `${Math.round(value * 100)}%` : 'Off'),
-          get: () => SF_PREFS.passSound,
-          set: value => setSfPref('passSound', Math.round(value * 10) / 10)
-        },
-        {
-          id: 'IDC_TWEAK_SF_WATER',
-          label: 'Detailed water',
-          tip: "In a Deep Strike on a ground base, the water's reflections are drawn at full size every frame and show craft flying low. Turn it off if battles over water run slowly.",
-          min: 0,
-          max: 1,
-          step: 1,
-          show: value => (value ? 'On' : 'Off'),
-          get: () => SF_PREFS.water,
-          set: value => setSfPref('water', value)
-        },
-        // (the page is full with this one: test-land-sky.mjs measures it)
-        { id: 'IDC_TWEAK_SPACE_BATTLEFRONT', input: 'optSpaceBattlefront', label: 'Squadron piloting in regular space battles' }
-      ]
-    }
-  ]
-};
+// A setting that is on or off, and one from nothing to all of it, in tenths (both kept in this browser: sfprefs.js).
+const choice = (name, id, label, tip) => ({
+  id,
+  label,
+  tip,
+  min: 0,
+  max: 1,
+  step: 1,
+  show: value => (value ? 'On' : 'Off'),
+  get: () => SF_PREFS[name],
+  set: value => setSfPref(name, value)
+});
+const share = (name, id, label, tip, min = 0) => ({
+  id,
+  label,
+  tip,
+  min,
+  max: 1,
+  step: 0.1,
+  show: value => (value > 0 ? `${Math.round(value * 100)}%` : 'Off'),
+  get: () => SF_PREFS[name],
+  set: value => setSfPref(name, Math.round(value * 10) / 10)
+});
+
+export const SF_TWEAKS = [
+  {
+    name: 'Starfighter Command',
+    groups: [
+      {
+        title: 'Flight controls',
+        settings: [
+          sens('mouse', 'IDC_TWEAK_SF_MOUSE', 'Mouse sensitivity', "How far the mouse moves your craft's stick in the Starfighter modes."),
+          sens(
+            'pad',
+            'IDC_TWEAK_SF_PAD',
+            'Controller sensitivity',
+            'How the aim stick answers in the Starfighter modes: higher turns harder from a small push, lower is finer near the middle. Full push is always a full turn.'
+          ),
+          sens(
+            'centre',
+            'IDC_TWEAK_SF_CENTRE',
+            'Stick centring',
+            'How fast the mouse stick springs back to the middle when you stop moving the mouse, in the Starfighter modes. Off: it stays where you left it, so the craft keeps turning until you move the mouse back.'
+          ),
+          choice(
+            'vibration',
+            'IDC_TWEAK_SF_VIBRATION',
+            'Controller vibration',
+            'In the Starfighter modes the controller shakes when your craft is hit or destroyed, when a big blast is close, when a torpedo or missile leaves, and as a boost starts.'
+          )
+        ]
+      },
+      {
+        title: 'In battle',
+        settings: [
+          share(
+            'hitSound',
+            'IDC_TWEAK_SF_HIT_SOUND',
+            'Hit sound',
+            'What you hear when you hit an enemy in the Starfighter modes: a light tick on shields, a knock on the hull, a heavier one for a torpedo or missile, and a thump when one is destroyed. Hardcore has none.'
+          ),
+          share(
+            'passSound',
+            'IDC_TWEAK_SF_PASS_SOUND',
+            'Near misses',
+            "What you hear when an enemy's shot goes by close to your craft in the Starfighter modes, on the side it passed."
+          ),
+          { id: 'IDC_TWEAK_SPACE_BATTLEFRONT', input: 'optSpaceBattlefront', label: 'Squadron piloting in regular space battles' }
+        ]
+      }
+    ]
+  },
+  {
+    name: 'Starfighter display',
+    groups: [
+      {
+        title: 'In flight',
+        settings: [
+          choice(
+            'minimap',
+            'IDC_TWEAK_SF_MINIMAP',
+            'Minimap while flying',
+            "The battle's map in the corner while you fly in the Starfighter modes. The radar beside your craft's card stays either way."
+          )
+        ]
+      },
+      {
+        title: 'Graphics',
+        settings: [
+          choice(
+            'water',
+            'IDC_TWEAK_SF_WATER',
+            'Detailed water',
+            "In a Deep Strike on a ground base, the water's reflections are drawn at full size every frame and show craft flying low. Turn it off if battles over water run slowly."
+          )
+        ]
+      }
+    ]
+  }
+];

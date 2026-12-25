@@ -3,8 +3,9 @@
 // and the thump of a kill are, 0 (off) to 1. Hardcore has neither (sfhardcore.js). `passSound`: how loud
 // an enemy's shot going by close is (sfcues.js). `water`: what the water of a battle over
 // land mirrors is drawn at full size every frame, craft too, 1; or at half size every other frame, 0 (sflandwater.js).
-export const SF_PREFS = { minimap: 1, hitSound: 0.5, passSound: 0.5, water: 1 };
-const KEY = { minimap: 'sbf.minimap', hitSound: 'sbf.hitSound', passSound: 'sbf.passSound', water: 'sbf.water' };
+// `vibration`: the controller shakes with hits, blasts and launches, 1 or 0 (sfrumble.js).
+export const SF_PREFS = { minimap: 1, hitSound: 0.5, passSound: 0.5, water: 1, vibration: 1 };
+const KEY = { minimap: 'sbf.minimap', hitSound: 'sbf.hitSound', passSound: 'sbf.passSound', water: 'sbf.water', vibration: 'sbf.vibration' };
 const within = v => Math.max(0, Math.min(1, v));
 
 try {

@@ -7,6 +7,7 @@
 import { db } from '../gamedata.js';
 import { ionLeft } from './sfion.js';
 import { breeze, skimLand, stormOf, windLoud } from './sfair.js';
+import { padFeel } from './sfrumble.js';
 import { slipOut } from './sfslip.js';
 import { HEAT, gunsLocked, heatOf } from './sfheat.js';
 import { sfCraftFlight, starfighterCapabilities } from './sfdefs.js';
@@ -152,6 +153,7 @@ export class FlightFeel {
     const now = performance.now(),
       hard = clamp((d?.dmg || 1) / 30, 0, 1);
     chase?.addShake(d?.shield ? 0.08 + 0.14 * hard : 0.18 + 0.3 * hard);
+    padFeel.feel(d?.shield ? 'shield' : 'hull', 0.7 + 0.5 * hard);
     if (now - (this.lastHit || 0) < 110) return;
     this.lastHit = now;
     this.say(d?.shield ? SND.shield : SND.hull, d?.shield ? 0.4 + 0.3 * hard : 0.75 + 0.6 * hard);
@@ -159,6 +161,12 @@ export class FlightFeel {
 
   // Every frame: `lead` is the pilot's craft, if they have one.
   update(world, lead, input, chase) {
+    // (the end of a craft is felt with the controller it was flown with)
+    if (this.craft?.dead && !world.winner) padFeel.feel('lost');
+    this.craft = lead && !lead.dead ? lead : null;
+    if (world.winner) padFeel.flying(false);
+    else if (this.craft) padFeel.flying(input?.usingGamepad);
+    else padFeel.on = false;
     const riding = !!lead?.hyper && !lead.hyper.fly && !world.winner && !slipOut(lead);
     // In hyperspace the battle cannot be heard; coming out of it, all of it can at once.
     if (riding !== !!this.riding) {
@@ -180,7 +188,10 @@ export class FlightFeel {
     }
     if (lead.id !== this.id) this.forget(lead.id);
     this.warnings(lead, chase);
-    if (input?.boosting && !this.boosting) this.say(SND.boost, 0.55);
+    if (input?.boosting && !this.boosting) {
+      this.say(SND.boost, 0.55);
+      padFeel.feel('boost');
+    }
     this.boosting = !!input?.boosting;
     // Cruising lifts the engine's note; when it ends the note sinks with the speed, after a brief sag (sfcruise.js)
     const cr = lead.fstate?.cruise,
@@ -253,7 +264,12 @@ export class FlightFeel {
     this.wind.band.frequency.setTargetAtTime(WIND.low + (WIND.high - WIND.low) * k, now, 0.2);
   }
 
-  // Neither of them (the battle is paused, or there is no craft to fly).
+  // Paused: nothing is heard or felt.
+  hold() {
+    this.hush();
+    padFeel.stop();
+  }
+  // No rush and no wind.
   hush() {
     this.rush(0);
     this.blow(0);
@@ -429,6 +445,8 @@ export class FlightFeel {
 
   // The battle is left: the page's one Audio goes on to the next screen, so nothing of this may play on there.
   stop() {
+    this.craft = null;
+    padFeel.flying(false);
     this.riding = false;
     this.audio.sealed = false;
     this.rushSource?.stop();

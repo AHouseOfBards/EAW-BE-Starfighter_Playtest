@@ -26,6 +26,7 @@ import { sbfLog } from './sflog.js';
 import { officerForFaction, rosterForFaction } from './sffactions.js';
 import { CockpitView } from './sfcockpitview.js';
 import { lastFlown, setLastFlown } from './sfprefs.js';
+import { padFeel } from './sfrumble.js';
 import { hardcoreOn } from './sfhardcore.js';
 import { HitSound } from './sfreticle.js';
 import { FlightCues } from './sfcues.js';
@@ -408,14 +409,14 @@ export const uiMethods = ({ rideFrac }) => ({
   },
 
   updateFlightFeel() {
-    if (!this.world?.starfighterMode) return this.flightFeel?.hush();
+    if (!this.world?.starfighterMode) return this.flightFeel?.hold();
     const lead = this.flownLead();
     if (this.sfArrival && lead && !lead.hyper) {
       this.game.audio?.play?.(this.sfArrival);
       this.sfArrival = null;
     }
     if (this.game.audio?.ear && !this.game.paused) this.feel().update(this.world, lead, this.flightInput, this.r.chase);
-    else this.flightFeel?.hush();
+    else this.flightFeel?.hold();
   },
 
   flightLoops(list) {
@@ -1099,6 +1100,7 @@ export const uiMethods = ({ rideFrac }) => ({
   },
 
   onBattlefrontTorp(d) {
+    if (this.world?.starfighterMode) padFeel.feel('launch');
     if (d && typeof d.ammo === 'number') this.torpAmmo = d.ammo;
     if (d && typeof d.reload === 'number') this.torpReloadTimer = d.reload;
     this.fireTorpPulse = 0;

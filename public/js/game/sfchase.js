@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { db } from '../gamedata.js';
 import { CockpitView } from './sfcockpitview.js';
 import { isFlightView } from './sfcinecams.js';
+import { padFeel } from './sfrumble.js';
 import { slipTunnel } from './sfslipspace.js';
 
 // The cinematic cameras (sfcinecams.js) are placed in the craft's own size (ChaseView.fit), so each frames every craft
@@ -619,6 +620,7 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
       // (a fighter's only close by, and never much)
       felt = size >= 25 ? Math.min(0.6, (size * 0.6) / (d + 60)) - 0.05 : d < 250 ? 0.25 * (1 - d / 250) : 0;
     if (felt > 0) this.addShake(felt);
+    if (felt > 0.3) padFeel.feel('blast', Math.min(1.2, felt * 2));
   },
 
   // Shakes the view: hits and blasts (shock), the engines of a big ship close by (rumble), and the hyperspace tunnel.
