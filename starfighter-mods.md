@@ -1068,8 +1068,7 @@ offers those it has.
   by the base game's rule, a wider one also takes guns on hardpoints and shots that are models, as most mods have.
   `?nofight` leaves it all out.
 - **City maps** need a row in `CITIES` (`sflandcity.js`), which carries their streets on past the edge. Muunilinst is in every
-  game, and its buildings are the base game's own. `RAID.city` can give a raid on a city its own tickets and toughness; a
-  pair with no number there has the one for open ground.
+  game, and its buildings are the base game's own.
 
 `?sfmode=deep&dsvariant=ground&dsmap=DANTOOINE` starts one. `test-sf-ground-raid.mjs` checks the base game only, so a
 mod's bases and maps have to be flown.
