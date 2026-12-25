@@ -68,6 +68,8 @@ export function chiss(k, own = null) {
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       k.beam([dot(a, hub + 0.003), dot(a, R + 0.03)], 0.0145, 0.02, s.shell, { to: [0, cy, 0], r: 0.0025 });
+      // (each held in the frame by a shoe)
+      k.at(...dot(a, R + 0.012, Z + 0.016), 0, 0, a, () => k.box(0.05, 0.034, 0.03, s.frame, 0.005));
     }
     pane(k, ...Array.from({ length: 32 }, (_, i) => dot((i / 32) * Math.PI * 2, R + 0.01, Z - 0.012)));
     k.beam([m(-1, at.a), at.a], 0.03, 0.03, s.frame, { to: [0, 0.4, -0.4], r: 0.004 });
@@ -338,10 +340,10 @@ export function veteran(k, own = null) {
 // heavy and does nothing the plate would not; his sign is where the pilot sees it whenever they look up, and the governor
 // that keeps his engines from being worn out is under his seal.
 export function hutt(k, own = null) {
-  const s = materials({ shell: 0x5d6238, frame: 0x6a5a34, tub: 0x33331f, trim: 0x9a5a1e, hull: 0x77804a, mark: 0xa8a03a, floor: 0x4a4632, leather: 0x4a2430, roll: 0x2f1a20, web: 0x8a7440, face: '#25251a', ink: '#dcd3a0', lit: { on: 0xffa428, good: 0xa8e04a, cool: 0x7fd8b0 } }),
-    bronze = bare(0x8a6432, 0.36),
-    worn = bare(0xb58a48, 0.24),
-    plum = soft(0x3a1a28, 0.7),
+  const s = materials({ shell: 0x5d6238, frame: 0x6a5a34, tub: 0x33331f, trim: 0x9a5a1e, hull: 0x77804a, mark: 0xa8a03a, floor: 0x4a4632, leather: 0x4a2430, roll: 0x2f1a20, web: 0x8a7440, face: '#25251a', ink: '#dcd3a0', lit: { on: 0xffa428, good: 0xa8e04a, cool: 0x7fd8b0 }, ...own?.tint }),
+    bronze = own?.cast || bare(0x8a6432, 0.36),
+    worn = own?.worn || bare(0xb58a48, 0.24),
+    plum = own?.pads || soft(0x3a1a28, 0.7),
     jade = paint(0x3c7a5a, 0.2),
     lead = bare(0x6e6e70, 0.6),
     at = {
@@ -427,11 +429,12 @@ export function hutt(k, own = null) {
       [0.09, 0.2, [[2, [[1, 'socket', 'BREATH', 2]]], [2, [[1, 'toggles', [['AIR', 1], ['COOL', 1]]]]]]],
       [0.33, 0.2, [[1, [[1, 'vent', '']]]], { dots: 12 }]
     ],
-    sit: { wide: 0.46, ribs: 4, head: 0.02 }
+    sit: { wide: 0.46, ribs: 4, head: 0.02 },
+    ...own?.desk?.(s, { bronze, worn, jade, plum })
   });
   // flares in their clips, by the hand that would light one: green for his friends, red for everybody else
   const clips = own?.clips || -0.03;
-  k.both(e => {
+  if (!own?.plain) k.both(e => {
     for (let i = 0; i < 4; i++) k.at(e * 0.575, 0.075, clips - 0.045 + i * 0.03, 0, 0, e * 0.43, () => {
       k.cyl(0.0105, 0.0105, 0.12, i % 2 ? jade : s.trim, 14);
       k.at(0, 0.064, 0, () => k.cyl(0.0085, 0.0105, 0.012, worn, 14));
@@ -445,7 +448,7 @@ export function hutt(k, own = null) {
     k.at(0.022, 0.0, 0.082, () => k.lathe([[0, -0.005], [0.011, -0.004], [0.012, 0.003], [0, 0.005]], lead, { seg: 14, sharp: 0.4 }));
   });
   // his sign, in the brow, or wherever this hull has room for it: a ring, an eye with a slit in it, and a tail that curls both ways
-  k.at(...(own?.sign || [0, 0.432, -0.6, 0.72]), 0, 0, () => {
+  k.at(...(own?.sign || [0, 0.473, -0.578, 0.72]), 0, 0, () => {
     k.at(0, 0, 0, HALF, 0, 0, () => k.lathe([[0, 0.012], [0.056, 0.012], [0.066, 0.008], [0.07, -0.006], [0.0, -0.012]].reverse(), bronze, { seg: 30, sharp: 0.6 }));
     k.at(0, 0, 0.012, HALF, 0, 0, () => k.torus(0.058, 0.0045, worn, { seg: 32, tube: 8 }));
     k.at(0, 0.004, 0.012, () => k.ball(0.021, jade, { seg: 20 }));
@@ -454,7 +457,7 @@ export function hutt(k, own = null) {
     k.at(0, 0, 0, 0, 0, 0, () => curl(-0.031, -0.016, 0.022, Math.PI - 1.9, -0.9, 0.0055, worn, 0.014));
   });
   // the same tail, larger, cast on the housings' lower corners, where another yard would have put a bolt
-  k.both(e => k.at(e * 0.283, -0.158, -0.516, () => curl(0, 0, 0.026, e > 0 ? 2.6 : 0.5, e * 1.1, 0.0052, worn, 0.002)));
+  if (!own?.plain) k.both(e => k.at(e * 0.283, -0.158, -0.516, () => curl(0, 0, 0.026, e > 0 ? 2.6 : 0.5, e * 1.1, 0.0052, worn, 0.002)));
   k.both(e => {
     armRest(k, s, e * 0.628, -0.17, 0.0, 0.3, { m: plum });
     loom(k, s, [[e * 0.44, -0.26, -0.9], [e * 0.56, -0.28, -0.55], [e * 0.655, -0.295, -0.11]], [[0.008, s.rubber], [0.006, s.trim], [0.006, lead]], [0.3, 0.7]);
@@ -812,7 +815,7 @@ export function corporate(k, own = null) {
     for (let x = 1.1; x < p.w - 0.8; x += 1.5) for (let y = 1.1 + ((x / 1.5) | 0) % 2 * 0.75; y < p.h - 0.8; y += 1.5) p.round(x, y, 0.36, { color: '#17191a', high: -0.8, rough: 0.9 });
   }, white, { dots }) && k.both(i => k.both(j => k.at(i * (w / 2 - 0.02), j * (h / 2 - 0.02), -0.022, HALF, 0, 0, () => k.cyl(0.005, 0.005, 0.044, s.steel, 8))));
   if (!own?.clear) k.both(e => k.at(e * 0.2, 0.513, 0.24, HALF, 0, 0, () => pierced(0.28, 0.34)));
-  if (!own) k.at(0, 0.457, -0.4, HALF - 0.159, 0, 0, () => pierced(0.52, 0.24));
+  if (!own) k.at(0, 0.437, -0.4, HALF - 0.159, 0, 0, () => pierced(0.52, 0.24));
   // overhead: the shutter's housing, and the light that shows him the small print
   if (!own) k.at(0, 0.49, -0.1, HALF - 0.14, 0, 0, () => {
     k.prism(rounded([[-0.17, -0.07, 0], [0.17, -0.07, 0], [0.17, 0.07, 0], [-0.17, 0.07, 0]], 0.05, 5).map(p => [p[0], p[1]]), 0.02, white, 0.005);

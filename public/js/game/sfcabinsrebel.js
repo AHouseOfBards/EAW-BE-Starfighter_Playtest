@@ -1394,6 +1394,12 @@ export function falcon(k) {
       k.box(0.12, 0.085, 0.06, s.shell, 0.006);
       for (const y of [-0.03, 0.03]) k.at(-e * 0.06, y, 0.0, 0, -e * HALF, 0, () => k.bolt(0.0045, s.steel));
     });
+    // (a collar round each where it goes in)
+    for (const [a, b, r, m] of [[[at(-0.1, -0.63) - 0.03, -0.105], [at(-0.09, 0) - 0.045, -0.09], 0.0215, s.steel], [[at(-0.12, -0.63) - 0.055, -0.13], [at(-0.12, 0) - 0.07, -0.115], 0.0145, s.steel]]) {
+      const on = z => o(a[0] + ((b[0] - a[0]) * (z + 0.63)) / 0.63, a[1] + ((b[1] - a[1]) * (z + 0.63)) / 0.63, z);
+      k.tube([on(-0.54), on(-0.482)], r, m);
+      k.tube([on(-0.54), on(-0.499)], r * 1.3, s.dark);
+    }
     for (const [y, z] of [[-0.11, -0.36], [-0.103, -0.1], [0.06, 0.5], [0.06, 0.8]]) k.at(...o(at(y, z) - 0.03, y, z), () => k.box(0.06, 0.05, 0.022, s.dark, 0.004));
     // a strap to hang on by, over each seat's outer side
     k.strap([o(1.22, 0.62, 0.02), o(1.17, 0.4, 0.02), o(1.15, 0.33, 0.05), o(1.18, 0.4, 0.1), o(1.23, 0.62, 0.1)], 0.03, s.web, [-e, 0, 0]);
