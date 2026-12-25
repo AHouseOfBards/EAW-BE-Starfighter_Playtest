@@ -5,6 +5,7 @@ import { CockpitView } from './sfcockpitview.js';
 import { isFlightView } from './sfcinecams.js';
 import { padFeel } from './sfrumble.js';
 import { SF_PREFS } from './sfprefs.js';
+import { ownGust } from './sflandhand.js';
 import { slipTunnel } from './sfslipspace.js';
 
 // The cinematic cameras (sfcinecams.js) are placed in the craft's own size (ChaseView.fit), so each frames every craft
@@ -583,8 +584,9 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
         was = this.moreBank || 0;
       this.moreBank = was + (to - was) * (1 - Math.exp(-(Math.abs(to) > Math.abs(was) ? 5 : 3.5) * dt));
     }
-    if (!u?.obj || u.hyper) return;
-    const more = this.moreBank || 0,
+    if (!u?.obj || (u.hyper && !u.hyper.fly)) return;
+    const gust = u.hyper?.fly && !u.hyper.out && this.mode === 'chase' ? ownGust(u, Math.max(0, 150 - u.hyper.f) / 30) * SF_PREFS.shake : 0,
+      more = (this.moreBank || 0) + gust,
       e = u.obj.matrix.elements,
       did = (this.bankDid ||= [NaN, NaN, NaN]);
     (u.view ||= { heading: 0, pitch: 0, roll: 0 }).heading = u.heading;
@@ -679,6 +681,13 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
       return;
     }
 
+    // (another side's pilot rides another tunnel: sfslip.js slipLook)
+    const look = this.rideLook || null;
+    if (this.hyperTunnel && this.hyperTunnel.userData.look !== look) {
+      this.hyperTunnel.traverse(o => (o.geometry?.dispose(), o.material?.dispose()));
+      this.hyperTunnel.parent?.remove(this.hyperTunnel);
+      this.hyperTunnel = null;
+    }
     if (!this.hyperTunnel) {
       const group = new THREE.Group();
       // Drawn after every glow, bolt and sprite in the battle (those sit at 5-7) so none of them shows through the walls,
@@ -850,8 +859,8 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
       const rearCap = new THREE.Mesh(capGeo.clone().scale(1, 1, -1), capMat);
       rearCap.frustumCulled = false;
       group.add(cylMesh, capMesh, rearMesh, rearCap);
-      slipTunnel([mat, rearMat], capMat); // (a source whose ships jump another way: sfslipspace.js)
-      group.userData = { mat, capMat, rearMat };
+      slipTunnel([mat, rearMat], capMat, look); // (a source whose ships jump another way: sfslipspace.js)
+      group.userData = { mat, capMat, rearMat, look };
       this.hyperTunnel = group;
       scene.add(group);
     }

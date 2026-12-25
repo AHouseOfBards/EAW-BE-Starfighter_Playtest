@@ -5,6 +5,7 @@ import { ALT_FIRE } from './sfaltfire.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
 import { ionLeft, shieldsJammed } from './sfion.js';
 import { cockpitFor } from './sfcockpitvariants.js';
+import { sfTurretShot } from './sffactions.js';
 import { SCOPES, SCOPE_SIZE, drawScope, scopeSolution } from './sfcockpitscopes.js';
 import { THEMES, buildTheme, paintWall } from './sfcockpitthemes.js';
 import { displayName } from './sfnotices.js';
@@ -140,6 +141,35 @@ function createExtrudedFrameGeo(outerPts, innerPts, depth = 0.055, bevel = 0.008
 }
 
 // Watertight mitered 3D beam swept along an arbitrary 3D polyline (zero overlapping joints.)
+// A rib that grew: round, thick where it meets the next one and lumpy between, for the cockpits of living ships
+// (`grown` in sfcockpitthemes.js).
+function createGrownRibGeo(pts, halfW, halfH, closed = false) {
+  const curve = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])), closed, 'catmullrom', 0.22),
+    spans = closed ? pts.length : pts.length - 1,
+    along = spans * 7,
+    round = 9,
+    r = (halfW + halfH) / 2,
+    geo = new THREE.TubeGeometry(curve, along, r, round, closed),
+    pos = geo.getAttribute('position'),
+    mid = new THREE.Vector3(),
+    p = new THREE.Vector3();
+  for (let i = 0; i <= along; i++) {
+    const u = i / along,
+      at = closed ? (i % along) / along : u;
+    curve.getPointAt(at, mid);
+    const fat = 1 + 0.2 * Math.cos(u * spans * Math.PI * 2) + 0.09 * Math.sin(at * spans * Math.PI * 6 + spans);
+    for (let j = 0; j <= round; j++) {
+      const k = i * (round + 1) + j,
+        lump = fat * (1 + 0.07 * Math.sin((j % round) * 2.1 + i * 1.3 * (closed && i === along ? 0 : 1)));
+      p.fromBufferAttribute(pos, k).sub(mid).multiplyScalar(lump).add(mid);
+      pos.setXYZ(k, p.x, p.y, p.z);
+    }
+  }
+  geo.computeVertexNormals();
+  applyBoxProjectedUVs(geo, 1.8);
+  return geo;
+}
+
 function createSweptBeamGeo(pts, halfW, halfH, closed = false) {
   const vecs = pts.map(p => new THREE.Vector3(p[0], p[1], p[2]));
   const n = vecs.length;
@@ -670,7 +700,7 @@ export class CockpitView {
         ? 'S-FOILS: ATTACK'
         : 'S-FOILS: CRUISE'
       : state?.hasAutoTurret
-        ? 'ION TURRET: ACTIVE'
+        ? sfTurretShot(fighter) ? 'TURRET: ACTIVE' : 'ION TURRET: ACTIVE'
         : 'WEAPONS: ONLINE';
     drawFit(g, statusLine, 276, 199, 214, 12, MFD_FONT);
 
@@ -1268,7 +1298,9 @@ export class CockpitView {
     };
 
     // Ship- and faction-specific dark matte sRGB textures (vertexColors provides crisp 3D volume)
-    const strutTex = CockpitView.makePanelTexture('metal', theme ? shades(theme.frame) : isPhantom
+    // (a living ship's ribs, rims and panels are of what its walls are: bone and coral, or stem and leaf)
+    const grownTex = (colors, texture) => CockpitView.makePanelTexture('wall', { texture, colors, accent: colors[0] });
+    const strutTex = theme?.grown ? grownTex(theme.frame, theme.grown) : CockpitView.makePanelTexture('metal', theme ? shades(theme.frame) : isPhantom
       ? { base: '#181c28', dark: '#0b0e16', hi: '#2f3750' }
       : isIg2000
         ? { base: '#343940', dark: '#171a1f', hi: '#5f6874' }
@@ -1279,7 +1311,7 @@ export class CockpitView {
             : isZann
               ? { base: '#342920', dark: '#1a140f', hi: '#524132' }
               : { base: '#2a3340', dark: '#151a22', hi: '#445266' });
-    const trimTex = CockpitView.makePanelTexture('trim', theme ? shades(theme.trim) : isPhantom
+    const trimTex = theme?.grown ? grownTex(theme.trim, theme.grown) : CockpitView.makePanelTexture('trim', theme ? shades(theme.trim) : isPhantom
       ? { base: '#2f3854', dark: '#171c2b', hi: '#566494' }
       : isIg2000
         ? { base: '#626b76', dark: '#2d3238', hi: '#9aa6b5' }
@@ -1292,7 +1324,7 @@ export class CockpitView {
               : isZann
                 ? { base: '#6e5233', dark: '#362717', hi: '#9c774c' }
                 : { base: '#49586b', dark: '#242c38', hi: '#70849c' });
-    const cowlTex = CockpitView.makePanelTexture('cowl', theme ? shades(theme.dash) : isPhantom
+    const cowlTex = theme?.grown ? grownTex(theme.dash, theme.texture) : CockpitView.makePanelTexture('cowl', theme ? shades(theme.dash) : isPhantom
       ? { base: '#131621', dark: '#080a10', hi: '#23293d' }
       : isIg2000
         ? { base: '#1c2026', dark: '#0c0e12', hi: '#323842' }
@@ -1370,7 +1402,8 @@ export class CockpitView {
       if (shape === 'cyl') {
         const r = size * 0.5;
         addMesh(new THREE.CylinderGeometry(r, r * 0.9, d, 28).rotateX(Math.PI / 2), cowlMat, 0, 0, -d * 0.5, 0, 0, 0, box).userData.screen = true;
-        addMesh(new THREE.RingGeometry(r * 0.88, r, 28), trimMat, 0, 0, 0.001, 0, 0, 0, box);
+        if (theme?.grown) addMesh(createGrownRibGeo(Array.from({ length: 9 }, (_, k) => [Math.cos((k * Math.PI * 2) / 9) * r * 0.95, Math.sin((k * Math.PI * 2) / 9) * r * 0.95, 0]), 0.0055, 0.0055, true), trimMat, 0, 0, 0, 0, 0, 0, box);
+        else addMesh(new THREE.RingGeometry(r * 0.88, r, 28), trimMat, 0, 0, 0.001, 0, 0, 0, box);
         addMesh(new THREE.CircleGeometry(r * 0.88, 28), scMat, 0, 0, 0.002, 0, 0, 0, box);
       } else {
         addMesh(new THREE.BoxGeometry(size, size, d), cowlMat, 0, 0, -d * 0.5, 0, 0, 0, box).userData.screen = true;
@@ -1407,13 +1440,25 @@ export class CockpitView {
       [0.233, 0.066], [-0.233, 0.066]
     ];
     const mfdBezelGeo = createExtrudedFrameGeo(mfdOuter, mfdInner, 0.026, 0.005);
-    addMesh(mfdBezelGeo, trimMat, 0, -0.156, -0.551, -0.11, 0, 0);
+    addMesh(mfdBezelGeo, theme?.grown ? cowlMat : trimMat, 0, -0.156, -0.551, -0.11, 0, 0);
+    if (theme?.grown)
+      for (const [ring, w] of [[mfdOuter, 0.013], [mfdInner, 0.006]])
+        addMesh(createGrownRibGeo(ring.map(([x, y]) => [x, y, 0.004]), w, w, true), trimMat, 0, -0.156, -0.545, -0.11, 0, 0);
     addMesh(new THREE.BoxGeometry(0.48, 0.142, 0.014), darkRecessMat, 0, -0.156, -0.568, -0.11, 0, 0);
 
     for (const side of [-1, 1]) {
       const px = side * 0.292;
-      addMesh(new THREE.BoxGeometry(0.036, 0.138, 0.028), cowlMat, px, -0.156, -0.556, -0.11, 0, 0);
       const lMat = side < 0 ? ledLMat : ledRMat;
+      if (theme?.grown) {
+        // three glowing nodules in a swelling of the coral
+        addMesh(new THREE.SphereGeometry(1, 14, 12).scale(0.027, 0.088, 0.02), cowlMat, px, -0.156, -0.556, -0.11, 0, side * 0.08);
+        for (let k = 0; k < 3; k++) {
+          const r = 0.0085 - 0.0014 * ((k + (side > 0 ? 1 : 0)) % 3);
+          addMesh(new THREE.SphereGeometry(r, 12, 10).scale(1, 1.2, 0.7), lMat, px + side * 0.004 * (k - 1), -0.12 - k * 0.035, -0.538, -0.11, 0, 0);
+        }
+        continue;
+      }
+      addMesh(new THREE.BoxGeometry(0.036, 0.138, 0.028), cowlMat, px, -0.156, -0.556, -0.11, 0, 0);
       for (let k = 0; k < 3; k++) {
         addMesh(new THREE.BoxGeometry(0.016, 0.012, 0.008), lMat, px, -0.122 - k * 0.034, -0.540, -0.11, 0, 0);
       }
@@ -1436,7 +1481,7 @@ export class CockpitView {
       const hullTex = CockpitView.makePanelTexture('hull', { base: theme.wall[2], dark: theme.wall[0], stripe: theme.trim[0] });
       buildTheme(variant, {
         add: (geo, mat, lit = null, at = [0, 0, 0], turn = [0, 0, 0]) => addMesh(geo, mat, ...at, ...turn, this.procedural, lit),
-        beam: (pts, w, h, closed, mat) => addMesh(createSweptBeamGeo(pts, w, h, closed), mat, 0, 0, 0, 0, 0, 0, this.procedural, { ambient: 0.46, keyStrength: 0.68 }),
+        beam: (pts, w, h, closed, mat) => addMesh((theme.grown ? createGrownRibGeo : createSweptBeamGeo)(pts, w, h, closed), mat, 0, 0, 0, 0, 0, 0, this.procedural, { ambient: 0.46, keyStrength: 0.68 }),
         boxUv: geo => applyBoxProjectedUVs(geo, 1.8),
         wall: bulkheadMat,
         trim: trimMat,

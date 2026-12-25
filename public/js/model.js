@@ -842,10 +842,7 @@ function makeMaterial(mat, format, teamColor, selfShadow = false) {
   if (shader === 'skydome.fx') m.userData.ignoresLightScale = true;
   if (emissiveAdditive) m.userData.lightScaleGain = Math.max(1, 1 + (Number(p.Emissive) || 0));
   const base = m.uniforms.map.value;
-  if (additive && base?.userData?.ready)
-    base.userData.ready.then(t => {
-      if (t.userData.missing && m.uniforms.map.value === base) m.uniforms.map.value = blackTexture();
-    });
+  if (additive) whenMissing(base, () => m.uniforms.map.value === base && (m.uniforms.map.value = blackTexture()));
   if (alpha) shaderStates(shader, m);
   m.userData.depthOk = !(additive || alpha);
   if (!skinned && !alpha) instanceable.add(m);
@@ -855,6 +852,13 @@ function makeMaterial(mat, format, teamColor, selfShadow = false) {
   hideWithoutShader(shader, m);
   useModEffect(m, shader, p, format, teamColor, skinned);
   return m;
+}
+
+// A glow whose picture is missing adds nothing (it would be plain white). The picture may have been looked for already,
+// by another material: its `ready` is gone then, and `missing` says how it went.
+function whenMissing(texture, then) {
+  if (texture?.userData?.missing) then();
+  else texture?.userData?.ready?.then(t => t?.userData?.missing && then());
 }
 
 // The cloud layer of Skydome.fx (the shader's defaults where the material leaves CloudScrollRate or CloudScale out).
@@ -994,6 +998,10 @@ function applyModEffect(m, compiled, params, format, teamColor, planet = false) 
     load: name => {
       const texture = planet ? cappedTexture(name) : loadTexture(name);
       loaded.push(texture);
+      if (m.userData.additive && name === params.BaseTexture)
+        whenMissing(texture, () => {
+          for (const u of Object.values(m.uniforms)) if (u?.value === texture) u.value = blackTexture();
+        });
       return texture;
     },
     sky: () => skyAtlas.value,

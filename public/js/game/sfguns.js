@@ -3,9 +3,9 @@ import { modeAllows, modeDelay, rechargeDelay } from './firemodes.js';
 import { sfAltFire, ALT_FIRE, altWeapon, CHARGE_TIME } from './sfaltfire.js';
 import { sfIonOnly } from './sfdefs.js';
 import { skillOf, DIFFICULTY } from './sfdifficulty.js';
-import { sfIsRemake } from './sffactions.js';
+import { sfIsRemake, sfTurretShot } from './sffactions.js';
 import { gunsLocked, isGun, gunsRest, heatShot, addHeat, heatOf } from './sfheat.js';
-import { useHeroAbility, heroAbilityStep } from './sfheroabilities.js';
+import { useHeroAbility, heroAbilityStep, aimSpoil } from './sfheroabilities.js';
 import { MISSILE_FIGHTER_DAMAGE, TORPEDO_MIN_RANGE, gunSpeed, stockOrdnance } from './sfordnance.js';
 import { playerPhysicsForShip } from './sfplayerflight.js';
 import { sfGunSound, sfGunReach, sfOrdnanceSound } from './sfvoice.js';
@@ -384,7 +384,7 @@ export const gunMethods = ({ leadOf }) => ({
     if (!best) return;
     const turretProj = isFalcon
       ? u.weapon?.proj || db.type('Proj_Ship_Medium_Laser_Cannon_Red') || db.type('Proj_Ship_Small_Laser_Cannon_Red')
-      : db.type('Proj_Ship_Ion_Cannon_Small') || db.type('Proj_Ship_Ion_Cannon_Medium') || u.hardpoints?.[0]?.proj;
+      : sfTurretShot(u) || db.type('Proj_Ship_Ion_Cannon_Small') || db.type('Proj_Ship_Ion_Cannon_Medium') || u.hardpoints?.[0]?.proj;
     const zOff = isFalcon ? (simRandom() < 0.5 ? 4.2 : -4.2) : 3.5;
     if (
       turretProj &&
@@ -637,7 +637,9 @@ export const gunMethods = ({ leadOf }) => ({
       const ps = gunSpeed(u, w.proj) * LOGIC_FPS * 1.55;
       let assisted = false;
       const tryConverge = (cand, candHp) => {
-        if (!cand || cand.free || cand.dead || cand.cloaked) return false;
+        if (!cand || cand.free || cand.dead || cand.cloaked ) return false;
+        // (a craft under a Hero's jamming or Evasive Maneuvers: the pilot aims by hand, and their HUD says so)
+        if (aimSpoil(this, cand)) return false;
         if (this.canSee && !this.canSee(u.player, cand)) return false;
         const pt = candHp && candHp.alive && candHp.unit === cand ? candHp.worldPos(_p2) : { x: cand.x, y: cand.y, z: cand.z || 0 };
         const L = leadOf(_p3, x, y, z, cand, pt.x, pt.y, pt.z, ps) || pt;

@@ -159,7 +159,12 @@ function pieces(geo) {
 // not plain water. `units`: the battle's craft now.
 export function landWater(sheet, land, units) {
   const plain = sheet?.children.find(o => o.material?.uniforms?.over && o.material.uniforms.ripple);
-  if (!plain) return sheet;
+  if (!plain) {
+    // (ice has its own mirror, which the land game calls without the sky's reach)
+    const own = sheet?.userData.mirror;
+    if (own) sheet.userData.mirror = (renderer, camera, skyFar, draw) => own(renderer, camera, draw);
+    return sheet;
+  }
   const U = plain.material.uniforms,
     tint = new THREE.Vector3(...land.source.terrain.water.tint),
     // (many maps name the picture of the waves there, whose colours are slopes and no colour of water)
