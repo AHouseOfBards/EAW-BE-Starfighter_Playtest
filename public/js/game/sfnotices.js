@@ -34,6 +34,8 @@ export class SfNotices {
   // Newest first; a place keeps only its newest few. `what`: { title, subtitle } for a banner, { text } elsewhere.
   show(place, what, ms = NOTICE_MS[place]) {
     const at = this.now();
+    // (orders that cut a progress banner short: it comes back after them, unless it was nearly done)
+    if (place === 'banner' && !what.progress) this.waiting = this.lists.banner.find(n => n.progress && n.until - at > NOTICE_MS.progress / 2) || this.waiting;
     this.lists[place] = [{ ...what, at, until: at + ms }, ...this.lists[place]].slice(0, MOST[place]);
   }
 
@@ -45,8 +47,8 @@ export class SfNotices {
   }
 
   newOrders(what) {
-    this.waiting = null;
     this.show('banner', what);
+    this.waiting = null;
   }
 
   live(place) {
