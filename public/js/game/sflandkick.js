@@ -1,7 +1,6 @@
 // What craft, shots and blasts throw up off the ground of a land map (sfland.js): dust, snow, grit, bits of leaf or
-// spray, by what the ground is there and in its own colour. Every craft flying low and fast leaves it behind it: most of
-// it where its engines blow on the ground, some under its wings, never in front. Drawing only (sffx.js's smoke, so both
-// renderers show it): the battle knows nothing of it.
+// spray, by what the ground is there and in its own colour. Every craft flying low and fast leaves it behind and to both
+// sides, never in front. Drawing only (sffx.js's smoke, so both renderers show it): the battle knows nothing of it.
 import { loadTextureCanvas } from '../dds.js';
 import { SRC_CELL } from './sfland.js';
 import { CELL } from './sffxcells.js';
@@ -163,10 +162,13 @@ export class LandKick {
         q = Math.sin(u.heading),
         // (the craft as it is drawn: between two steps of the battle that is behind where the battle has it)
         m = u.obj?.visible ? u.obj.matrix.elements : null,
-        ux = m ? m[12] : u.x,
-        uy = m ? m[13] : u.y,
-        // (the pilot's own: the view is right behind it, so it stays lower and thinner and opens to the sides)
-        own = u.id === world.possessedEntityId;
+        // (the pilot's own: the view is right behind it, so it stays lower and opens to the sides)
+        own = u.id === world.possessedEntityId,
+        // (from its cockpit it is not drawn at all: the view is where it is)
+        inside = own && !m && far < 60,
+        ux = m ? m[12] : inside ? eye.x : u.x,
+        uy = m ? m[13] : inside ? eye.y : u.y,
+        fast = clamp((v - KICK.fast) / 200);
       for (let i = 0; i < n; i++) {
         const { back: astern, side: beside } = this.blown(u, u.z - g),
           back = astern + (v * dt * (i + Math.random())) / n,
@@ -177,9 +179,10 @@ export class LandKick {
           K = KINDS[G.kind],
           z = land.surfaceAt(x, y),
           out = side * K.out * (0.5 + 0.8 * Math.random()) * (0.6 + 0.6 * s) * (own ? 1.7 : 1),
-          // (the wash drags it along behind the craft for a moment: left to stand, it would be past the view before it shows)
-          on = v * (0.4 + 0.15 * Math.random());
-        this.puff(G, x, y, z + 1, c * on - q * out, q * on + c * out, K.up * (0.35 + 0.9 * Math.random()) * (0.5 + 0.7 * s) * (own ? 0.45 : 1), 5 + 4 * s, own ? s * 0.7 : s);
+          // (the wash drags it along behind the craft for a moment, the harder the faster: left to stand, it would be past
+          // the view before it shows)
+          on = v - Math.min(v * 0.6, 85 + 45 * Math.random());
+        this.puff(G, x, y, z + 1, c * on - q * out, q * on + c * out, K.up * (0.35 + 0.9 * Math.random()) * (0.5 + 0.7 * s) * (own ? 0.45 : 1), 5 + 4 * s + 3 * fast, own ? s * (0.75 + 0.35 * fast) : s);
         if (far < 700 && Math.random() < K.bits * s) this.bit(G, x, y, z + 1, c * on - q * out, q * on + c * out, 10 + 16 * Math.random());
         if (G.kind === 'water' && far < 1500 && i === 0) this.foam(x, y, 4, s, -q * side * 13, c * side * 13);
       }
