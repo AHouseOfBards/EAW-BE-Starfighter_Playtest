@@ -5,11 +5,17 @@
 // To make one: starfighter-mods.md, section 12.
 
 import { droid, republic, royal, separatist } from './sfcabinsclone.js';
-import { banshee, broadsword, heavy, longsword, sabre, seraph } from './sfcabinshalo.js';
-import { tieAdvanced, tieBomber, tieDefender, tieFighter, tieInterceptor, tiePhantom } from './sfcabinsimperial.js';
-import { sekotan, vongChamber, vongSkipper } from './sfcabinsliving.js';
-import { clanFighter, cutlass, fang, gauntlet, ginivex, hexBomber, hWing, janah, morningStar, ntb, ntbWedge, porax, scyk, torrent, tWing, umbaran, vigilance } from './sfcabinsown.js';
-import { awing, bwing, falcon, vwing, xwing, ywing, z95 } from './sfcabinsrebel.js';
+import { broadsword, longsword, sabre } from './sfcabinshalo.js';
+import { scimitar, tieAdvanced, tieBomber, tieDefender, tieFighter, tieInterceptor, tiePhantom, tieV38 } from './sfcabinsimperial.js';
+import { vongChamber } from './sfcabinschamber.js';
+import { sekotan } from './sfcabinssekotan.js';
+import { banshee } from './sfcabinscov.js';
+import { heavy } from './sfcabinscerastes.js';
+import { seraph } from './sfcabinsseraph.js';
+import { vongSkipper } from './sfcabinsvong.js';
+import { COVENANT_LOOK, GROWN_LOOK, SEKOT_LOOK } from './sfcockpitgrown.js';
+import { actis, besuliik, clanFighter, cutlass, davaab, fang, gauntlet, ginivex, hexBomber, hWing, janah, kimogila, kWing, missileBoat, pursuer, morningStar, ntb, ntbWedge, porax, scyk, torrent, tWing, umbaran, vigilance } from './sfcabinsown.js';
+import { awing, bwing, ewing, falcon, vwing, xwing, ywing, z95 } from './sfcabinsrebel.js';
 import { chiss, corporate, gunboat, hutt, veteran } from './sfcabinsrim.js';
 import { houndstooth, ig2000, pirate, skipray, slave1, starviper } from './sfcabinsunderworld.js';
 
@@ -305,8 +311,8 @@ export const CABINS = {
     seed: 11,
     mid: [0, 0.1, -0.1],
     far: 0.8,
-    bare: [0.55, 0.57, 0.6],
-    worn: 0,
+    bare: [0.36, 0.38, 0.41],
+    worn: -0.14,
     glow: [
       [[0, -0.16, -0.46, 60], [0.05, 0.075, 0.1]],
       [[0.18, 0.25, 0.05, 1.7], [0.24, 0.27, 0.33]]
@@ -425,10 +431,12 @@ export const CABINS = {
     bare: [0.62, 0.5, 0.86],
     worn: -0.25,
     glow: [
-      [[0, -0.16, -0.46, 60], [0.08, 0.05, 0.12]],
-      [[0.2, 0.3, 0.0, 1.5], [0.3, 0.24, 0.44]]
+      [[0, -0.16, -0.46, 60], [0.05, 0.06, 0.12]],
+      [[0.2, 0.3, 0.0, 1.5], [0.17, 0.18, 0.3]]
     ],
     mfd: { frame: '#6a4aa8', bright: '#e8d8ff', head: ['rgba(74, 34, 140, 0.92)', 'rgba(28, 13, 54, 0.95)'], line: 'rgba(190, 140, 255, 0.42)', grid: 'rgba(190, 140, 255, 0.28)', scan: 'rgba(190, 140, 255, 0.03)', well: 'rgba(9, 5, 16, 0.97)' },
+    look: COVENANT_LOOK,
+    lines: [0.3, 0.52, 0.95],
     build: banshee
   },
   halo_seraph: {
@@ -442,19 +450,23 @@ export const CABINS = {
       [[0.2, 0.35, 0.0, 1.3], [0.24, 0.28, 0.46]]
     ],
     mfd: { frame: '#5068b0', bright: '#dce6ff', head: ['rgba(32, 58, 140, 0.92)', 'rgba(12, 22, 54, 0.95)'], line: 'rgba(130, 170, 255, 0.42)', grid: 'rgba(130, 170, 255, 0.28)', scan: 'rgba(130, 170, 255, 0.03)', well: 'rgba(5, 7, 16, 0.97)' },
+    look: COVENANT_LOOK,
+    lines: [0.42, 0.37, 1],
     build: seraph
   },
   halo_cov_heavy: {
     seed: 318,
     mid: [0, 0.1, -0.1],
     far: 0.85,
-    bare: [0.8, 0.6, 0.8],
-    worn: -0.15,
+    bare: [0.78, 0.68, 0.56],
+    worn: -0.3,
     glow: [
-      [[0, -0.16, -0.46, 60], [0.11, 0.05, 0.09]],
-      [[0.2, 0.35, 0.0, 1.3], [0.4, 0.26, 0.4]]
+      [[0, -0.16, -0.46, 60], [0.05, 0.1, 0.085]],
+      [[0.2, 0.35, 0.0, 1.3], [0.22, 0.24, 0.22]]
     ],
-    mfd: { frame: '#a04a8c', bright: '#ffe0f4', head: ['rgba(122, 30, 92, 0.92)', 'rgba(46, 11, 35, 0.95)'], line: 'rgba(255, 130, 214, 0.42)', grid: 'rgba(255, 130, 214, 0.28)', scan: 'rgba(255, 130, 214, 0.03)', well: 'rgba(14, 5, 12, 0.97)' },
+    mfd: { frame: '#3f8a76', bright: '#dcfff2', head: ['rgba(20, 92, 76, 0.92)', 'rgba(8, 36, 30, 0.95)'], line: 'rgba(110, 235, 200, 0.42)', grid: 'rgba(110, 235, 200, 0.28)', scan: 'rgba(110, 235, 200, 0.03)', well: 'rgba(5, 12, 11, 0.97)' },
+    look: COVENANT_LOOK,
+    lines: [0.24, 0.9, 0.66],
     build: heavy
   }
 };
@@ -482,6 +494,10 @@ Object.assign(CABINS, {
   t_wing: like('gen_corporate', tWing, { seed: 105 }),
   h_wing: like('gen_corporate', hWing, { seed: 160 }),
   cutlass: { ...like('gen_corporate', cutlass, { seed: 9 }), of: 'rebel_ywing' },
+  k_wing: { ...like('gen_corporate', kWing, { seed: 47 }), of: 'rebel_ywing' },
+  pursuer: { ...like('gen_corporate', pursuer, { seed: 23 }), of: 'slave1', mfd: CABINS.slave1.mfd },
+  tie_v38: like('tie_phantom', tieV38, { seed: 38 }),
+  scimitar: like('tie_bomber', scimitar, { seed: 97 }),
   janah: like('gen_chiss', janah, { seed: 141 }),
   ginivex: like('gen_separatist', ginivex, { seed: 58 }),
   umbaran: like('gen_separatist', umbaran, {
@@ -499,8 +515,12 @@ Object.assign(CABINS, {
   porax: like('gen_separatist', porax, { seed: 38 }),
   hex_bomber: like('gen_separatist', hexBomber, { seed: 6 }),
   scyk: like('gen_hutt', scyk, { seed: 33 }),
+  kimogila: like('gen_hutt', kimogila, { seed: 12 }),
+  missile_boat: like('gen_gunboat', missileBoat, { seed: 75 }),
   fang: like('zann_starviper', fang, clans),
   gauntlet: like('slave1', gauntlet, clans),
+  actis: like('tie_interceptor', actis, { seed: 22, mid: [0, 0.05, -0.12], bare: CABINS.gen_republic.bare, glow: CABINS.gen_republic.glow, mfd: CABINS.gen_republic.mfd, worn: 0.02, foils: 0 }),
+  rebel_ewing: like('rebel_xwing', ewing, { seed: 11, foils: 0 }),
   a9: like('tie_interceptor', vigilance, {
     seed: 9,
     mid: [0, 0.1, -0.1],
@@ -530,9 +550,11 @@ const grown = (seed, build, metal, dim, far, line) => ({
 });
 Object.assign(CABINS, {
   gen_mandalorian: { ...clans, build: clanFighter },
-  vong_skipper: grown(271, vongSkipper, [0.72, 0.56, 0.42], [0.12, 0.05, 0.02], 0.85, '#c88a5a'),
-  vong_chamber: grown(314, vongChamber, [0.68, 0.5, 0.5], [0.12, 0.035, 0.03], 1, '#c06a5a'),
-  sekotan: grown(161, sekotan, [0.56, 0.72, 0.5], [0.04, 0.09, 0.05], 0.85, '#8cc878')
+  vong_skipper: { ...grown(271, vongSkipper, [0.72, 0.56, 0.42], [0.12, 0.05, 0.02], 0.85, '#c88a5a'), look: GROWN_LOOK, lines: [1, 0.44, 0.12] },
+  davaab: { ...clans, seed: 41, of: 'gen_mandalorian', build: davaab },
+  besuliik: { ...clans, seed: 83, of: 'gen_mandalorian', build: besuliik },
+  vong_chamber: { ...grown(314, vongChamber, [0.6, 0.56, 0.66], [0.11, 0.04, 0.05], 1, '#c4707c'), look: GROWN_LOOK, lines: [1, 0.42, 0.34] },
+  sekotan: { ...grown(161, sekotan, [0.62, 0.68, 0.52], [0.058, 0.055, 0.026], 0.85, '#b3bd86'), look: SEKOT_LOOK, lines: [0.8, 0.84, 0.46] }
 });
 const OWN = [
   [/^FANG_FIGHTER$/i, 'zann_starviper', 'fang'],
@@ -543,6 +565,10 @@ const OWN = [
   [/^([RU]_)?T_WING$/i, 'gen_corporate', 't_wing'],
   [/^H_WING$/i, 'gen_corporate', 'h_wing'],
   [/^CUTLASS$/i, 'rebel_ywing', 'cutlass'],
+  [/^(R_)?K[-_]?WING$/i, 'rebel_ywing', 'k_wing'],
+  [/^PURSUER/i, 'slave1', 'pursuer'],
+  [/SCIMITAR/i, 'tie_bomber', 'scimitar'],
+  [/^V38_|^WHISPER_TIE/i, 'tie_phantom', 'tie_v38'],
   [/^JANAH/i, 'gen_chiss', 'janah'],
   [/^NTB630$/i, 'gen_republic', 'ntb_wedge'],
   [/^UMBARAN_FIGHTER$/i, 'gen_separatist', 'umbaran'],
@@ -550,6 +576,12 @@ const OWN = [
   [/^SABAOTH_BOMBER$/i, 'gen_separatist', 'hex_bomber'],
   [/^(GINIVEX|FANBLADE_FIGHTER)/i, 'gen_separatist', 'ginivex'],
   [/^SCYK/i, 'gen_hutt', 'scyk'],
+  [/KIMOGILA/i, 'gen_hutt', 'kimogila'],
+  [/^MISSILE_BOAT$/i, 'gen_gunboat', 'missile_boat'],
+  [/DAVAAB/i, 'gen_mandalorian', 'davaab'],
+  [/BES_?ULIIK/i, 'gen_mandalorian', 'besuliik'],
+  [/^(R_)?E[-_]WING$/i, 'rebel_xwing', 'rebel_ewing'],
+  [/ETA_?2/i, 'tie_interceptor', 'actis'],
   [/^A9$/i, 'tie_interceptor', 'a9']
 ];
 export function cabinFor(shipType, id) {

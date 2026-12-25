@@ -157,6 +157,17 @@ function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null, words = null, w
   ctx.restore();
 }
 
+// Where a label `w` wide goes beside its target: on the right (x) or, where a cabin's screen lies under any of it there, on
+// the left (other). Null where neither side is clear: the label is left out. `y` and `h`: its top and height.
+export function labelBeside(overPanel, x, other, y, w, h) {
+  if (!overPanel) return x;
+  const clear = at => {
+    for (let i = 0; i <= 4; i++) if (overPanel(at + (w * i) / 4, y) || overPanel(at + (w * i) / 4, y + h)) return false;
+    return true;
+  };
+  return clear(x) ? x : clear(other) ? other : null;
+}
+
 // Whether a big mark's words, `wide` across and just above `top`, go under it instead, because the crosshair at `aim` would
 // be on them. `was`: they are under it already, and stay there until the crosshair is well clear, so that they do not jump
 // to and fro while the nose moves.
@@ -1297,7 +1308,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.font = `bold ${Math.round(10 * uiScale)}px ${FONT_MONO}`;
         const bw = ctx.measureText(spTxt).width + 22 * uiScale;
         ctx.fillStyle = 'rgba(8, 28, 44, 0.82)';
-        const [px, py] = plateAt(bw, 120);
+        const [px, py] = plateAt(bw, 70);
         ctx.fillRect(px, py, bw, 20 * uiScale);
         ctx.strokeStyle = 'rgba(92, 242, 255, 0.75)';
         ctx.lineWidth = 1.1;
@@ -1325,7 +1336,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const text = `[${key}] ` + parts.map(p => p.t).join('   ');
         ctx.font = `bold ${Math.round(10 * uiScale)}px ${FONT_MONO}`;
         const bw = ctx.measureText(text).width + 22 * uiScale,
-          [px, by] = plateAt(bw, 172); // (under the ion warning: sfion.js)
+          [px, by] = plateAt(bw, 96); // (under the ion warning, sfion.js, and clear of the cockpit's own warnings)
         const ready = parts.some(p => p.c === '#ffd86b'),
           on = parts.some(p => p.c === '#8ef0ff');
         ctx.fillStyle = 'rgba(8, 22, 34, 0.8)';
@@ -1354,7 +1365,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.font = `bold ${Math.round(10.5 * uiScale)}px ${FONT_MONO}`;
         const bw = ctx.measureText(label).width + 24 * uiScale;
         ctx.fillStyle = 'rgba(8, 36, 52, 0.84)';
-        const [px, py] = plateAt(bw, 92);
+        const [px, py] = plateAt(bw, 70);
         ctx.fillRect(px, py, bw, 22 * uiScale);
         ctx.strokeStyle = 'rgba(92, 242, 255, 0.75)';
         ctx.lineWidth = 1.2;
@@ -1702,13 +1713,17 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const lw = ctx.measureText(label).width,
           // (beside a ground target, not over it)
           side = target.sfGround ? markSize(camera, reachOf(target), dist, height, uiScale) : box,
-          // (on the left where it would run into the mode's bar or the banner)
+          // (on the left where it would run into the mode's bar or the banner; beside the cockpit's sight, not across it)
+          left = tp.x - side - 16 - lw,
+          right = tp.x + side + 6,
           underPlaque = x => !!plaque && x < plaque.right && x + lw + 10 > plaque.left && tp.y + 3 > plaque.top && tp.y - 14 < plaque.top + plaque.high,
-          lx = overBar(tp.x + side + 16 + lw, tp.y - 14, 4) || (underPlaque(tp.x + side + 6) && !underPlaque(tp.x - side - 16 - lw)) ? tp.x - side - 16 - lw : tp.x + side + 6;
-        ctx.fillStyle = 'rgba(6, 14, 24, 0.72)';
-        ctx.fillRect(lx, tp.y - 14, lw + 10, 17);
-        ctx.fillStyle = sideColour('#ffbfa8');
-        ctx.fillText(label, lx + 5, tp.y - 2);
+          lx = labelBeside(overPanel, overBar(tp.x + side + 16 + lw, tp.y - 14, 4) || (underPlaque(right) && !underPlaque(left)) ? left : right, left, tp.y - 14, lw + 10, 17);
+        if (lx !== null) {
+          ctx.fillStyle = 'rgba(6, 14, 24, 0.72)';
+          ctx.fillRect(lx, tp.y - 14, lw + 10, 17);
+          ctx.fillStyle = sideColour('#ffbfa8');
+          ctx.fillText(label, lx + 5, tp.y - 2);
+        }
 
         // Hardpoint sub-targeting affordance badge on capital ships & stations (suppressed on sfNoHp set-pieces)
         const subHps = !target.isFighter && !target.sfNoHp && target.hardpoints?.length
@@ -1720,11 +1735,14 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ? `SUB: ${systemName(targetHp)}  [${key}]`
             : `[${key}] TARGET HARDPOINT (${subHps.length})`;
           ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
-          const shw = ctx.measureText(subHint).width;
-          ctx.fillStyle = 'rgba(8, 22, 34, 0.78)';
-          ctx.fillRect(tp.x + box + 6, tp.y + 5, shw + 10, 14);
-          ctx.fillStyle = targetHp && targetHp.alive ? '#5cf2ff' : '#ffd87a';
-          ctx.fillText(subHint, tp.x + box + 11, tp.y + 15);
+          const shw = ctx.measureText(subHint).width,
+            sx = labelBeside(overPanel, tp.x + box + 6, tp.x - box - 16 - shw, tp.y + 5, shw + 10, 14);
+          if (sx !== null) {
+            ctx.fillStyle = 'rgba(8, 22, 34, 0.78)';
+            ctx.fillRect(sx, tp.y + 5, shw + 10, 14);
+            ctx.fillStyle = targetHp && targetHp.alive ? '#5cf2ff' : '#ffd87a';
+            ctx.fillText(subHint, sx + 5, tp.y + 15);
+          }
         }
 
         // Shield + Hull micro-bars
