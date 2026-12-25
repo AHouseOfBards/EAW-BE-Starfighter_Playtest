@@ -1275,6 +1275,8 @@ export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.r
     return;
   }
   k.beam([[-a, y - 0.007, z], [-a * 0.58, y - 0.002, lip - bulge], [a * 0.58, y - 0.002, lip - bulge], [a, y - 0.007, z]], thick, 0.015, roll, { to: [0, 2, lip], r: 0.005 });
+  // (each end in a shoe on the sill)
+  k.both(e => k.at(e * (a - 0.002), y - 0.008, z + 0.002, () => k.box(0.05, 0.032, thick + 0.022, s.frame, 0.006)));
   wall(k, [[-a, y, z], [a, y, z], [f[0], f[1] - dip, f[2]], [-f[0], f[1] - dip, f[2]]], m, [0, 1, 0]);
   // (what is left between the lip and the sill)
   k.both(e => wall(k, [[e * a, y, z], [e * (a + 0.008), along(sill, z)[1] - 0.004, z], [e * f[0], f[1], f[2]], [e * f[0], f[1] - dip, f[2]]], s.tub, [0, 0.1, 0]));

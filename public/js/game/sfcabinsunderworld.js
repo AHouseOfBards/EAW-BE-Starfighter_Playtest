@@ -93,7 +93,7 @@ export function slave1(k) {
     k.box(0.05, 0.03, 0.4, s.gun, 0.006);
     k.at(-0.02, 0.0375, 0, () => k.box(0.012, 0.105, 0.42, s.shell, 0.004));
     for (let i = 0; i < 4; i++) k.at(0.006, 0.05, -0.147 + i * 0.098, () => {
-      k.lathe([[0, -0.037], [0.022, -0.03], [0.034, -0.014], [0.0372, -0.004], [0.0372, 0.004], [0.034, 0.014], [0.022, 0.03], [0, 0.037]], i === 3 ? red : s.steel, { seg: 24 });
+      k.lathe(Array.from({ length: 15 }, (_, j) => [0.0375 * Math.cos((j / 14 - 0.5) * Math.PI), 0.0372 * Math.sin((j / 14 - 0.5) * Math.PI)]), i === 3 ? red : s.steel, { seg: 28, sharp: -1 });
       k.torus(0.0372, 0.003, s.gun, { seg: 24, tube: 6 });
       k.at(0, 0.038, 0, () => k.cyl(0.008, 0.01, 0.008, red, 12));
       k.at(0, -0.032, 0, () => k.cyl(0.028, 0.032, 0.014, s.gun, 20));
@@ -343,11 +343,14 @@ export function houndstooth(k) {
   });
   // ribs under the roof, deep as a hold's, and a lamp in a guard between two of them
   for (const [z, x] of [[-0.72, 0.71], [-0.3, 0.88], [0.2, 0.92]]) k.beam([[-x, 0.483, z], [0, 0.5, z], [x, 0.483, z]], 0.06, 0.05, s.frame, { to: [0, 0, z], r: 0.008 });
+  // (the front one's ends stand in shoes on the windows' beam)
+  k.both(e => k.at(e * 0.705, 0.478, -0.72, 0, 0, 0, () => k.box(0.085, 0.066, 0.082, s.frame, 0.008)));
   k.at(-0.42, 0.485, -0.5, HALF, 0, 0, () => {
     k.box(0.2, 0.11, 0.03, s.gun, 0.01);
     k.at(0, 0, 0.018, () => k.lamp(0.16, 0.07, 0.006, 0xffb060, 'power', { level: 1.1, body: s.dark }));
-    for (let i = 0; i < 5; i++) k.at(-0.064 + i * 0.032, 0, 0.03, () => k.box(0.005, 0.094, 0.005, s.steel, 0.002));
-    for (const y of [-0.047, 0.047]) k.at(0, y, 0.0225, () => k.box(0.15, 0.006, 0.02, s.steel, 0.002));
+    for (let i = 0; i < 5; i++) k.at(-0.06 + i * 0.03, 0, 0.0265, () => k.box(0.005, 0.088, 0.005, s.steel, 0.002));
+    for (const y of [-0.044, 0.044]) k.at(0, y, 0.0205, () => k.box(0.186, 0.006, 0.016, s.steel, 0.002));
+    k.both(e => k.at(e * 0.09, 0, 0.0205, () => k.box(0.006, 0.094, 0.016, s.steel, 0.002)));
   });
   onePilot(k, s, {
     sill,
@@ -632,7 +635,7 @@ export function ig2000(k) {
         B = [e * 0.572, 0.37, -0.462];
       k.beam([A, B], 0.03, 0.02, s.dark, { to: [0, 0, 0], r: 0.002 });
       for (let i = 0; i < 9; i++) {
-        const p = lerp(A, B, (i + 0.5) / 9);
+        const p = lerp(A, B, 0.052 + i * 0.106); // (the last clear of the strip's end cap)
         k.at(p[0] - e * 0.011, p[1] - 0.004, p[2] + 0.012, -0.96 + HALF, 0, 0, () => k.at(0, 0, 0, 0, -e * 0.5, 0, () => k.lamp(0.0085, 0.036, 0.003, red, 'power', { level: 1.9, body: s.dark })));
       }
     });
