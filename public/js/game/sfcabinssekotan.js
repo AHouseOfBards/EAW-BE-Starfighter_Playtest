@@ -202,7 +202,7 @@ export function sekotan(k) {
       wall = (a, u, o) => H.on(a * e, u, o),
       green = [LEAF, OLD, TEAL];
     // over the ledge, from the foot of each root back along the wall
-    [[-0.3, 0.2, 0.052, 0.085], [-0.2, 0.25, 0.064, 0.09], [-0.03, 0.25, 0.062, 0.1], [0.13, 0.24, 0.06, 0.085]].forEach(([z, l, w, r], i) => leaf(k, m([0.59 - 0.05 * Math.max(0, -z - 0.25), -0.268, z]), m([0.555 - 0.03 * (i % 2), -0.233 + r * 0.25, z + l]), w, [-e * 0.75, 0.75, 0.05], green[i % 3], { bow: 0.026, seed: i + (e > 0 ? 0 : 9) }));
+    [[-0.3, 0.2, 0.052, 0.085, 1], [-0.2, 0.25, 0.064, 0.15, 2], [-0.03, 0.25, 0.062, 0.1, 3], [0.13, 0.24, 0.06, 0.085, 4]].forEach(([z, l, w, r, i]) => leaf(k, m([0.59 - 0.05 * Math.max(0, -z - 0.25), -0.3, z - 0.012]), m([0.555 - 0.03 * (i % 2), -0.233 + r * 0.25, z + l]), w, [-e * 0.75, 0.75, 0.05], green[i % 3], { bow: 0.026, seed: i + (e > 0 ? 0 : 9) }));
     // under the shelf, down over the bole
     [[0.36, -0.295, -0.58, 0.36, -0.49, 0.062], [0.285, -0.27, -0.572, 0.262, -0.45, 0.052], [0.425, -0.31, -0.57, 0.455, -0.53, 0.06]].forEach(([x, y, z, x1, y1, w], i) => leaf(k, m([x, y, z]), m([x1, y1, z + 0.02]), w, [-e * 0.25, 0.2, 1], green[(i + 1) % 3], { bow: 0.028, seed: 20 + i + e }));
     // from the braid behind his shoulder, up over the vault
