@@ -33,7 +33,7 @@ const BARK = matter(0x443b30, { rough: 0.66 }),
   OLD = matter(0x584a30, { flesh: 1, rough: 0.48, clear: 0.26 }),
   TEAL = matter(0x2b403b, { flesh: 1, rough: 0.38, clear: 0.3 }),
   INNER = matter(0x25261f, { flesh: 1, rough: 0.42 }),
-  GLOW = matter(0x86744a, { flesh: 0.95, rough: 0.36, clear: 0.7 }),
+  GLOW = matter(0x86744a, { flesh: 0.95, rough: 0.36, clear: 0.88 }),
   FILM = matter(0x56603f, { flesh: 1, rough: 0.32, clear: 0.62 }),
   TENDRIL = matter(0x5f5a3e, { flesh: 1, rough: 0.44 }),
   LIP = matter(0x55583f, { bone: 0.6, flesh: 0.4, rough: 0.42 });
@@ -142,7 +142,7 @@ export function sekotan(k) {
   k.both(e => {
     for (const [a, b, r] of [[112, 10, 0.021], [127, 6, 0.0235], [142, 2, 0.022], [157, 0, 0.024]]) {
       const P = [74, 58, 40, 20, 2, -16, -32].map((u, i) => H.on(e * (a + b * (u / 74) ** 2 + 2 * lumps(i * 0.9, a, e)), u, 0.955));
-      braid(P, [r * 0.55, r], [r * 0.5, r * 0.75], 2.2 * e, [STEM, a % 2 ? YOUNG : BARK]);
+      braid(P, [r * 0.8, r * 1.1], [r * 0.6, r * 0.75], 2.2 * e, [STEM, a % 2 ? YOUNG : BARK]);
     }
   });
   c.egg([0, -0.63, 0.2], [0.26, 0.12, 0.31], MOSS, { k: 0.05 });
@@ -190,7 +190,7 @@ export function sekotan(k) {
   c.egg(plus(NEST, [0, -0.028, 0]), [0.075, 0.04, 0.085], MOSS, { k: 0.02 });
   c.egg(plus(NEST, [0.002, 0.016, 0]), [0.053, 0.036, 0.062], INNER, { k: 0.008, cut: true });
   clearings(c, INNER, 0.008);
-  skin(k, c, around({ out: 0.017, across: [-180, [-150, 9], [-108, 3.8], [-50, 1.9], [50, 1.22], [108, 1.9], [150, 3.6], [180, 9]], up: [-89.95, [-89, 0.3], [-64, 9], [-38, 1.75], [4, 1.18], [40, 1.35], [60, 1.6], [87, 2.6], [89.95, 0.3]] }));
+  skin(k, c, around({ out: 0.017, across: [-180, [-150, 9], [-108, 3.3], [-50, 1.9], [50, 1.22], [108, 1.9], [150, 3.3], [180, 9]], up: [-89.95, [-89, 0.3], [-64, 9], [-38, 1.75], [4, 1.18], [40, 1.35], [60, 1.6], [87, 2.6], [89.95, 0.3]] }));
 
   // ================ what is finer than the net: leaves, lips, strings
   k.both(e => {
@@ -255,7 +255,7 @@ export function sekotan(k) {
     cord(k, loop(n, i => [Math.cos(a(i)) * 0.0532, Math.sin(a(i)) * 0.0532, 0.0028]), loop(n, () => 0.005), LIP, { seg: 10, steps: 3, close: false, to: [0, 0, 9] });
   });
   // (the shoot's own curl about the eye)
-  cord(k, SHOOT, SHOOT.map((_, i) => lerp(0.0175, 0.0062, i / 11) * (1 + 0.05 * lumps(i * 0.8, 1, 9))), YOUNG, { seg: 16, steps: 5, close: 'roll' });
+  cord(k, SHOOT, SHOOT.map((_, i) => lerp(0.0175, 0.0062, i / 11) * (1 + 0.05 * lumps(i * 0.8, 1, 9))), YOUNG, { seg: 16, steps: 4, close: 'roll' });
   // (tendrils that hold the eye's stem, and coil at their ends)
   for (const [s, r] of [[0, 0.011], [1, 0.008]]) cord(k, Array.from({ length: 16 }, (_, i) => { const t = i / 15, a = t * 9 + s * 2, q = t < 0.6 ? 0 : (t - 0.6) / 0.4; return plus([lerp(-0.452, -0.372, t), lerp(-0.18, -0.092, t), lerp(-0.6, -0.553, t)], [Math.cos(a) * r * (2.4 - 1.5 * q), Math.sin(a) * r * (2 - q), 0.012 + 0.006 * Math.sin(a)]); }), Array.from({ length: 16 }, (_, i) => lerp(0.0042, 0.0018, i / 15)), YOUNG, { seg: 8, steps: 4 });
   // films of thin skin where the spokes leave ring and sill
@@ -319,7 +319,7 @@ export function sekotan(k) {
   });
 
   // ================ the canopy's skin, and the ship ahead of him
-  panes(k, H, foot);
+  panes(k, H, foot, 145, BACK);
   k.outer(() => {
     const h = new Clay({ grain: (x, y, z, m) => 1.6 * grain(x / 2, y / 2, z / 2, m), most: 0.04 }),
       HULL = matter(0x4d5a4a, { flesh: 0.9, rough: 0.38 }),
