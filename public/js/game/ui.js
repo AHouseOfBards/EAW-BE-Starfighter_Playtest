@@ -65,6 +65,7 @@ import { escapeStoryCutscene } from './cutsceneskip.js';
 import { uiMethods } from './sfui.js';
 import { arrivalSight } from './sflandraid.js';
 import { mixin } from './sfmixin.js';
+import { isField } from './sfscenery.js';
 // game and mod text goes into markup escaped, so a unit name can't carry HTML
 const html = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -1581,7 +1582,7 @@ export class UI {
       }
       const locked = this.battlefrontTarget;
       const lockedHp = this.battlefrontTargetHp && this.battlefrontTargetHp.alive && this.battlefrontTargetHp.unit === locked ? this.battlefrontTargetHp : null;
-      const lockedPos = lockedHp && typeof lockedHp.worldPos === 'function' ? lockedHp.worldPos({ x: 0, y: 0, z: 0 }) : locked;
+      const lockedPos = lockedHp && typeof lockedHp.worldPos === 'function' ? lockedHp.worldPos({ x: 0, y: 0, z: 0 }) : this.world.starfighterMode?.aimPlace?.(locked) || locked;
       const physCur = playerPhysicsForShip(lead.type);
       const lockNeed = locked && !locked.isFighter ? physCur.torpLockTime : 2.0;
       const prevLock = this.torpedoLockTimer || 0;
@@ -1729,7 +1730,7 @@ export class UI {
           if (!(ax * ax + ay * ay + az * az <= near2)) continue;
         }
         const u = units[i];
-        if (u.dead || u.player.id < 0 || u.player.team === lead.player.team) continue;
+        if (u.dead || u.player.id < 0 || u.player.team === lead.player.team || isField(u)) continue;
         const d2 = (u.x - lead.x) ** 2 + (u.y - lead.y) ** 2 + ((u.z || 0) - (lead.z || 0)) ** 2;
         if (u.isFighter && d2 < 520 * 520 && this.world.inCone(u, lead.x, lead.y, lead.z || 0, 0.45, 0.45, 520 * 520) && !(threatOnSix?.d2 <= d2)) threatOnSix = { x: u.x, y: u.y, z: u.z || 0, d2, d: Math.sqrt(d2) };
         if (d2 < 2400 * 2400 && (!this.world.viewerSees || this.world.viewerSees(u))) {
