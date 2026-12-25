@@ -478,7 +478,7 @@ export const SCOPES = {
       poly(g, 3, 24 + open * 50, -Math.PI / 2 + open * Math.PI);
       if (!sol) return;
       plot(g, st, sol, (x, y) => poly(g, 3, 15, Math.PI / 2, x, y));
-      text(g, range(sol), C - 14, -C + 30, 18, 'right');
+      text(g, range(sol), 0, C - 12, 18);
     }
   },
   // Faint six-sided cells; the one the mark is in lights up
@@ -652,8 +652,9 @@ export const SCOPES = {
       g.strokeRect(-12, -12, 24, 24);
       if (!sol) return;
       plot(g, st, sol, (x, y) => (g.fillRect(x - 8, y - 8, 16, 16), g.strokeRect(x - 14, y - 14, 28, 28)));
-      text(g, range(sol), -C + 10, C - 9, 16, 'left');
-      text(g, (sol.lead.off * 57.3).toFixed(1), C - 10, C - 9, 16, 'right');
+      // (side by side at the foot: the pane is round, and its corners are behind the rim)
+      text(g, range(sol), -5, C - 11, 14, 'right');
+      text(g, (sol.lead.off * 57.3).toFixed(1), 6, C - 11, 14, 'left');
     }
   },
   // Salvaged: a sweep that never quite lines up, on a screen that flickers
@@ -807,7 +808,7 @@ export const SCOPES = {
       g.globalAlpha = 1;
       if (!sol) return;
       plot(g, st, sol, (a, b) => line(g, [a, b - 17], [a + 8, b], [a, b + 17], [a - 8, b], [a, b - 17]));
-      text(g, range(sol), C - 10, C - 12, 17, 'right');
+      text(g, range(sol), 66, 101, 16, 'right');
     }
   },
   // Two shutters, above and below, that close as the range does
@@ -845,7 +846,7 @@ export const SCOPES = {
         g.beginPath();
         for (let k = 0; k <= (lit ? upTo : 1) * 72; k++) {
           const a = (k / 72) * turns * Math.PI * 2 - Math.PI / 2,
-            r = 110 - (k / 72) * 88;
+            r = 101 - (k / 72) * 80;
           g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
         }
         g.stroke();
@@ -853,7 +854,7 @@ export const SCOPES = {
       g.globalAlpha = 1;
       if (!sol) return;
       plot(g, st, sol, (x, y) => (poly(g, 3, 15, -Math.PI / 2, x, y), ring(g, 5, 0, Math.PI * 2, x, y)));
-      text(g, range(sol), C - 8, C - 8, 16, 'right');
+      text(g, range(sol), 0, C - 5, 16);
     }
   },
   // A wide band in five lanes, like the window over it: the mark's lane is filled in
@@ -1005,7 +1006,7 @@ export const SCOPES = {
     moves: true,
     draw(g, sol, st, time = 0) {
       const lit = sol ? 1 - reach(sol) : 0;
-      for (const [i, r] of [[0, 110], [1, 80], [2, 50]].entries()) {
+      for (const [i, r] of [[0, 102], [1, 75], [2, 48]].entries()) {
         const on = lit > i / 3;
         g.globalAlpha = on ? 0.85 : 0.22;
         if (on && sol?.on) g.strokeStyle = st.hot;
@@ -1015,14 +1016,14 @@ export const SCOPES = {
       g.globalAlpha = 1;
       if (!sol) return;
       plot(g, st, sol, (x, y) => (ring(g, 12, 0, Math.PI * 2, x, y), poly(g, 4, 6, 0, x, y)));
-      text(g, range(sol), C - 10, C - 12, 17, 'right');
+      text(g, range(sol), 0, C - 5, 16);
     }
   },
   // The heavy craft's: a lattice of cells, the one under the aim lit
   halo_cov_heavy: {
-    col: '#ff6ad8',
-    target: '#ffe6fa',
-    hot: '#6ce8ff',
+    col: '#6ce8c8',
+    target: '#ecfff8',
+    hot: '#ffc46a',
     draw(g, sol, st) {
       const r = 22,
         at = sol && !sol.mark.out ? [sol.lead.x, sol.lead.y] : null;

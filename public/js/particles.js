@@ -959,10 +959,10 @@ export class ParticleManager {
       return null;
     }
     if (!d || d instanceof Promise) return null;
-    // (`drop`: its emitters whose texture this matches are left out, as an effect of its own)
-    if (opts.drop && d.emitters.some(e => opts.drop.test(e.texture || ''))) {
+    // (`drop`: its emitters that this picks are left out, as an effect of its own)
+    if (opts.drop && d.emitters.some(e => opts.drop.test(e))) {
       const own = key + '|' + opts.drop.source;
-      if (!defs.has(own)) defs.set(own, { ...d, emitters: d.emitters.filter(e => !opts.drop.test(e.texture || '')) });
+      if (!defs.has(own)) defs.set(own, { ...d, emitters: d.emitters.filter(e => !opts.drop.test(e)) });
       key = own;
       d = defs.get(key);
       if (!d.emitters.length) return null;
@@ -984,6 +984,7 @@ export class ParticleManager {
         points: opts.points || null,
         basis: opts.basis || null,
         scale: opts.scale || 1,
+        glow: opts.glow ?? 1,
         maxEmit: opts.maxEmit ?? Infinity,
         local: !!opts.local,
         slot: h.slot
@@ -1010,7 +1011,7 @@ export class ParticleManager {
     d[i + 5] = f.pitch || 0;
   }
 
-  burst(name, x, y, z, scale = 1, maxEmit = 2.5) {
+  burst(name, x, y, z, scale = 1, maxEmit = 2.5, glow = 1) {
     return this.spawn(
       name,
       f => {
@@ -1021,7 +1022,7 @@ export class ParticleManager {
         f.scale = 1;
         f.vx = f.vy = 0;
       },
-      { scale, maxEmit }
+      { scale, maxEmit, glow }
     );
   }
 

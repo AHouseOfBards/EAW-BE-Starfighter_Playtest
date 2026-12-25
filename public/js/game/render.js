@@ -49,7 +49,7 @@ import { slipHides, slipOf } from './sfslip.js';
 import { cutRemains, slipClouds } from './sfslipspace.js';
 import { toneSky } from './sfscenery.js';
 import { ShotStyles } from './sfshotstyles.js';
-import { craftLook, effectScale, toneCraft } from './sfcraftlook.js';
+import { ENGINE_DROP, craftLook, effectScale, toneCraft } from './sfcraftlook.js';
 import { drawWear } from './sfdamage.js';
 import { SfFx } from './sffx.js';
 import { HurtCraft, drawDust, gunFlash, nearBolt } from './sfflightfx.js';
@@ -397,8 +397,6 @@ export class CameraRig {
   }
 }
 
-// An engine effect's ring sprites (sffactions' sources: HR's OotF_UNSC_Engine_Blue_Ring), left out where it is carried.
-const ENGINE_RING = /RING/i;
 const RING_GRID = 8,
   RING_GRID_BIG = 32,
   RING_BIG = 80;
@@ -1971,7 +1969,7 @@ export class Renderer {
         points: u.proxyPoints(px),
         basis: u.proxyBasis(px),
         local: !!u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)),
-        drop: u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)) ? ENGINE_RING : null
+        drop: u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)) ? ENGINE_DROP : null
       }
     );
     px.engine = /engine/i.test(px.name) || (!!u.world?.starfighterMode && /^pe_/i.test(px.name));
@@ -1989,8 +1987,9 @@ export class Renderer {
       if (list.length > 12) list.shift();
     }
     if (file && this.fxParticles.state(file) === 'ready') {
-      this.fxParticles.burst(file, x, y, z);
-      this.spawnParticle(x, y, z, 0, 0, 0, size * 1.2, size * 1.5, 0.22, 1, 0.9, 0.7, 1.1);
+      const glow = this.sfGlow(x, y);
+      this.fxParticles.burst(file, x, y, z, 1, 2.5, glow);
+      this.spawnParticle(x, y, z, 0, 0, 0, size * 1.2, size * 1.5, 0.22, 1, 0.9, 0.7, 1.1 * glow);
       if (big)
         this.rig.shake = Math.min(40, this.rig.shake + size * 0.05 * Math.min(1, 2500 / (Math.hypot(x - this.rig.x, y - this.rig.y) + 1)));
       return;
@@ -2114,7 +2113,8 @@ export class Renderer {
 
   // (`heavy`: how much larger a fleet ship's shot is drawn in a Starfighter battle, 1 for any other; its strike is as large)
   hit(x, y, z, size, file = '', minimumDetail = -1, heavy = 1) {
-    this.shotStyles.hit(file, x, y, z);
+    // (true: drawn in place of the mod's own effect)
+    if (this.shotStyles.hit(file, x, y, z)) return;
     if (x === undefined || gfx.particle <= minimumDetail) return;
     if (heavy > 1 && this.sfFx?.on) return this.sfFx.strike(x, y, z || 0, heavy, false);
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
@@ -2129,7 +2129,7 @@ export class Renderer {
   }
 
   shieldHit(x, y, z, target, file = '', minimumDetail = -1, heavy = 1) {
-    this.shotStyles.hit(file, x, y, z);
+    if (this.shotStyles.hit(file, x, y, z)) return;
     if (x === undefined || gfx.particle <= minimumDetail) return;
     if (heavy > 1 && this.sfFx?.on) return this.sfFx.strike(x, y, z || 0, heavy, true);
     // (a craft's shield in a Starfighter battle: a small splash that goes along with it)
@@ -2440,7 +2440,7 @@ export class Renderer {
         p.fxSeen = stamp;
         if (p.hidden) continue;
         const P = p.def;
-        if (flown && p.from === flown && !p.missile) gunFlash(p, flown, p.speed > 0 ? 1 / p.speed : 0, shotLight(p) || boltTint(P, p.r, p.g, p.b), this.ownSprites, lit);
+        if (flown && p.from === flown && !p.missile) gunFlash(p, flown, p.speed > 0 ? 1 / p.speed : 0, shotLight(p) || boltTint(P, p.r, p.g, p.b), this.ownSprites, lit, this.chase?.inCockpit ? cpos : null);
         // (a bolt that is nowhere near the view has nothing more to it once its effects are started: most of them are)
         if (SX !== null && p.fxs !== null && !p.missile) {
           const row = p.row,
@@ -3085,7 +3085,7 @@ export class Renderer {
     r.gpuLabel = 'post';
     if (offscreen) post.end(cam);
     r.gpuLabel = 'flare';
-    if (post.flare) post.drawFlare(cam, this.sunPoint(cam), this.sunBlocked(world, cam), dt || 0.016);
+    if (post.flare) post.drawFlare(cam, this.sunPoint(cam), this.sunBlocked(world, cam) || !!(this.chase?.inCockpit && this.chase.cockpit?.hidesSun?.()), dt || 0.016);
     r.gpuLabel = null;
     if (r.endFrame) r.endFrame();
     if (r.isMirror) r.flush();
