@@ -2268,8 +2268,9 @@ export const SF_SOURCES = {
     // (no flames: dovin basals pull a ship along)
     noFlames: /^(VNG_|VV_)/i,
     // (the Lictor's and the Chaf's small models are drawn ten and twelve times their size, and their engine lights with
-    // them: a sun round each ship. The Carrack has eighteen glows over nine nozzles, which ran into one white square)
-    effectScale: [[/^PE_LICTOR/i, 0.1], [/^PE_CHAF/i, 0.09], [/^PE_JEDICRUISER_MED/i, 0.4]],
+    // them: a sun round each ship. The Carrack's own model has its nozzles lit, and
+    // eighteen glows meant for larger ones ran into one white square over them)
+    effectScale: [[/^PE_LICTOR/i, 0.1], [/^PE_CHAF/i, 0.09], [/^PE_JEDICRUISER_MED/i, 0, /EV_Carrack/i]],
     // (the mod has these go up as a corvette does, a fireball twice any other craft's with plates of metal hull in it; and
     // the Scimitar with no explosion of its own)
     craftBoom: [[/^VONG_(CORALSKIPPER|SLAYER)|^SEKOTAN_|^CHARAT_|^STARVIPER$|^SCIMITAR_/i, 'Tiny_Explosion_Space']],
