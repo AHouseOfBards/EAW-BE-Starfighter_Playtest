@@ -218,7 +218,7 @@ const TAU = Math.PI * 2,
   GRAZE_FAR = 1500, // which are not drawn from further off than this
   GRAZE_LIFE = 0.28;
 const STRIKE = { hull: 13, shield: 10 }; // how large a strike is (units, for a shot drawn at the game's own size)
-const FLAK = { size: 92, life: 3.2, most: 90 }; // a heavy gun's burst among a raid: its size, how long its smoke hangs, and the most at once
+const FLAK = { size: 92, life: 3.2, most: 90, view: 0.16 }; // a heavy gun's burst among a raid: its size, how long its smoke hangs, and the most at once, and the most of its distance from the eye it is wide
 // The most of its distance from the eye a strike is wide: a big ship's shot on the pilot's own craft bursts right before
 // the camera, and must not hide the battle. A strike on a hull far off is as large as its shot makes it.
 const strikeCap = far => far * (0.12 + 0.13 * step(150, 900, far));
@@ -330,19 +330,20 @@ export class SfFx {
   }
   // A hard flash, and a grey ragged puff that swells at once, hangs and thins out.
   drawFlak(b, eye) {
-    const { x, y, z, size, seed, age } = b,
+    const { x, y, z, seed, age } = b,
       far = len(x - eye.x, y - eye.y, z - eye.z),
+      size = Math.min(b.size, far * FLAK.view),
       px = size / Math.max(1, far * PX);
     if (px < 1) return;
     const { fire, smoke } = this,
-      near = Math.min(1, Math.max(0, far / size - 0.6)), // (no wall of smoke before a pilot who flies through it)
+      near = Math.min(1, Math.max(0, far / b.size - 0.6)), // (no wall of smoke before a pilot who flies through it)
       t = age / FLAK.life,
       spin = grain(1, 1, seed) * TAU,
       out = 1 - exp(-age * 9),
       hot = 1 - step(0.08, 0.75, age),
       thick = 0.8 * step(0.03, 0.12, age) * (1 - step(0.35, 1, t)) * near,
       n = px > 10 ? 7 : 3;
-    if (age < 0.16) fire.add(x, y, z, size * 1.9, 1.7, 1.4, 1, (1 - age / 0.16) * near, CELL.ball + (seed & 3), spin);
+    if (age < 0.12) fire.add(x, y, z, size * 1.4, 1.3, 1, 0.65, (1 - age / 0.12) * near, CELL.ball + (seed & 3), spin);
     for (let i = 0; i < n; i++) {
       const a = grain(i, 2, seed) * TAU,
         u = grain(i, 3, seed) * 2 - 1,
