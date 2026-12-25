@@ -20,6 +20,7 @@ import { enginePlaces } from './sfhyperstreaks.js';
 import { heroSound, heroBlast, heroBlastReady, heroHush, heroWarm } from './sfherosound.js';
 import { SF_HERO_RULES, heroNow, tubes } from './sfheroabilities.js';
 import { cos, exp, len, sin } from './sfquickmath.js';
+import { SF_PREFS } from './sfprefs.js';
 
 const TAU = Math.PI * 2,
   FAR = 6000; // nothing of a craft's own is drawn past this
@@ -104,7 +105,7 @@ function glow(p, size, c, a) {
 // streaks to the sides, as a lens does.
 function flare(p, size, c, a, bar = 0.3) {
   const far = off(p);
-  G.light.front(p, Math.max(size, far * 0.005), null, c, a * clear(p, size * 0.7), FRONT.flare, G.now, bar, n1(Math.round(size * 7)));
+  G.light.front(p, Math.max(size, far * 0.005), null, c, a * SF_PREFS.flash * clear(p, size * 0.7), FRONT.flare, G.now, bar, n1(Math.round(size * 7)));
 }
 const spark = (p, d, half, w, c, a) => G.light.spark(p, d, half, w, c, a * clear(p, Math.max(5, half * 1.5)));
 const way = (i, j = 0) => {
@@ -1267,7 +1268,7 @@ function seismic(q) {
     const f = clamp(1 - t / 0.13),
       s = clamp(1 - t / 0.34);
     flare(p, 36 + 26 * f, pale, (1.5 * f + 0.5 * s * s) * dim, 1);
-    G.light.front(p, 330 * (0.6 + 0.4 * ease(t / 0.1)), null, pale, 0.9 * s * s * dim, FRONT.flare, G.now, 1.4, 0.3);
+    G.light.front(p, 330 * (0.6 + 0.4 * ease(t / 0.1)), null, pale, 0.9 * SF_PREFS.flash * s * s * dim, FRONT.flare, G.now, 1.4, 0.3);
   }
   heroLamp(p, 380, c, 2.6 * clamp(1 - t / 0.8) ** 1.5);
   // the sheet, its slim rim, and the line that both are from the side

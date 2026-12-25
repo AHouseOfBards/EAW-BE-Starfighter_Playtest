@@ -4,6 +4,7 @@ import { db } from '../gamedata.js';
 import { CockpitView } from './sfcockpitview.js';
 import { isFlightView } from './sfcinecams.js';
 import { padFeel } from './sfrumble.js';
+import { SF_PREFS } from './sfprefs.js';
 import { slipTunnel } from './sfslipspace.js';
 
 // The cinematic cameras (sfcinecams.js) are placed in the craft's own size (ChaseView.fit), so each frames every craft
@@ -635,14 +636,14 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
       swell = 0.7 + 0.3 * Math.sin(t * 0.9) * Math.sin(t * 2.3),
       steady = 0.0011 * (this.rumble || 0) + (this.inCockpit ? 0.0026 : 0.0034) * this.rideShake * swell,
       hit = 0.012 * this.shock * this.shock,
-      amp = steady + hit;
+      amp = (steady + hit) * SF_PREFS.shake;
     // (a storm's gusts roll the view slowly about the way it looks, so the middle of it, where the pilot aims, stays put)
-    if (this.sway > 0.01) cam.rotateZ(0.016 * this.sway * (Math.sin(t * 1.7) * 0.6 + Math.sin(t * 2.9 + 1.3) * 0.4));
+    if (this.sway > 0.01) cam.rotateZ(0.016 * SF_PREFS.shake * this.sway * (Math.sin(t * 1.7) * 0.6 + Math.sin(t * 2.9 + 1.3) * 0.4));
     if (amp < 1e-5) return;
     cam.rotateX(amp * (Math.sin(t * 31) * 0.5 + Math.sin(t * 19.3 + 1.1) * 0.5));
     cam.rotateY(amp * (Math.sin(t * 27.1 + 2.4) * 0.5 + Math.sin(t * 16.7 + 0.6) * 0.5));
     // The tunnel also sways slowly from side to side.
-    cam.rotateZ(amp * Math.sin(t * 23.9 + 4) + 0.012 * this.rideShake * Math.sin(t * 1.3));
+    cam.rotateZ(amp * Math.sin(t * 23.9 + 4) + 0.012 * SF_PREFS.shake * this.rideShake * Math.sin(t * 1.3));
   },
 
   // The hyperspace tunnel around the ship or cockpit, as the films show it (depth-tested so the cockpit's struts and the
@@ -661,7 +662,7 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
         // strength, sways at a few hertz rather than buzzing, and dies away smoothly.
         const left = this.hyperShake / 0.48,
           rise = Math.min(1, (1 - left) / 0.2),
-          s = rise * rise * (3 - 2 * rise) * left * left;
+          s = rise * rise * (3 - 2 * rise) * left * left * SF_PREFS.shake;
         const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.02;
         const amp = (this.inCockpit ? 0.0045 : 0.006) * s;
         cam.rotation.z += Math.sin(t * 2.1) * amp;

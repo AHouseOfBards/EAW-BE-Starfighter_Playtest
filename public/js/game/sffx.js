@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { ShipBolts } from './sfbolts.js';
 import { CELL } from './sffxcells.js';
 import { cos, exp, len, sin } from './sfquickmath.js';
+import { SF_PREFS } from './sfprefs.js';
 
 const SIDE = 192, // a cell's side, in texture pixels
   SHEET = SIDE * 4;
@@ -437,8 +438,8 @@ export class SfFx {
       puffs = great ? 32 : near ? (big ? 14 : 9) : 4;
     // the flash
     if (age < 0.16) {
-      const k = 1 - age / 0.16;
-      fire.add(x, y, z, size * (0.9 + 0.7 * (1 - k)), 1, 0.85, 0.6, 1.2 * k, CELL.ball + (seed & 3), seed);
+      const k = (1 - age / 0.16) * SF_PREFS.flash;
+      fire.add(x, y, z, size * (0.9 + 0.7 * (age / 0.16)), 1, 0.85, 0.6, 1.2 * k, CELL.ball + (seed & 3), seed);
       fire.add(x, y, z, size * 0.5, 2, 1.8, 1.5, k, CELL.ball + ((seed + 1) & 3), seed + 2);
     }
     for (let i = 0; i < puffs; i++) {

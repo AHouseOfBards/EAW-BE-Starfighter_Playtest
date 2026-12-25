@@ -2,6 +2,8 @@
 // and the dust they fly past. All of it is drawing only: hits, damage and the battle go by the shots and craft
 // themselves. Drawn with the batches the renderer already has (render.js), so both of its renderers show it.
 
+import { SF_PREFS } from './sfprefs.js';
+
 // The pilot's own bolts are drawn longer and thicker as they leave the gun (`long`, `wide` times), easing to `after`
 // times as long over `ease` seconds past the first `hold`.
 const NEAR = { long: 4, wide: 1.15, after: 2, hold: 0.12, ease: 0.25 };
@@ -39,7 +41,7 @@ export function gunFlash(p, u, inv, tint, sprites, lit) {
     sprites.add(fx, fy, fz, FLASH.size * (0.7 + 0.3 * k), tint[0], tint[1], tint[2], 0.9 * k);
     sprites.add(fx, fy, fz, FLASH.size * 0.4, 1, 0.96, 0.88, 0.9 * k);
   }
-  if (lit) lit.add(fx, fy, fz, LIGHT.reach, tint[0], tint[1], tint[2], LIGHT.power * (1 - age / LIGHT.time), 1, 0);
+  if (lit) lit.add(fx, fy, fz, LIGHT.reach, tint[0], tint[1], tint[2], LIGHT.power * SF_PREFS.flash * (1 - age / LIGHT.time), 1, 0);
 }
 
 // A craft below `smoke` of its hull trails grey smoke, and below `fire` burns: `rate` puffs a second, on the `most`

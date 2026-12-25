@@ -1,5 +1,5 @@
 import { SF_SENS, SF_SENS_RANGE, setSfSens } from './sfplayerflight.js';
-import { SF_PREFS, setSfPref } from './sfprefs.js';
+import { FLASH_LEAST, SF_PREFS, setSfPref } from './sfprefs.js';
 
 // Our pages of the Tweaks screen (menus.js TWEAK_PAGES).
 // (each is full at eight settings in two groups: test-land-sky.mjs measures it)
@@ -108,6 +108,19 @@ export const SF_TWEAKS = [
       {
         title: 'Graphics',
         settings: [
+          share(
+            'shake',
+            'IDC_TWEAK_SF_SHAKE',
+            'Camera shake',
+            'How much the view shakes in the Starfighter modes: from hits, blasts, boost, hyperspace, wind and flying low. Off: it holds still.'
+          ),
+          share(
+            'flash',
+            'IDC_TWEAK_SF_FLASH',
+            'Flash strength',
+            'How bright flashes are that light up much of the view in the Starfighter modes: hits, jumps, blasts, lightning and Hero Abilities. The lowest still shows a hit.',
+            FLASH_LEAST
+          ),
           choice(
             'water',
             'IDC_TWEAK_SF_WATER',

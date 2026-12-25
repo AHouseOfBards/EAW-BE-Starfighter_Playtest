@@ -20,6 +20,7 @@ import { drawHealthTicks, drawTailMark } from './sfreticle.js';
 import { reachOf } from './sflandraid.js';
 import { AT_SLACK, shownAt } from './unitposes.js';
 import { panelAt } from './sfpanels.js';
+import { SF_PREFS } from './sfprefs.js';
 
 // The key or, for a pilot on a controller, the button of a control: the key where no button has it.
 const keyFor = (id, pad, state) => (pad && padName(id, state.sfMode)) || keysText(id);
@@ -683,7 +684,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.fillRect(0, 0, width, height);
       }
       if (sc?.flash > 0) {
-        ctx.fillStyle = `rgba(206, 228, 255, ${sc.flash.toFixed(3)})`;
+        ctx.fillStyle = `rgba(206, 228, 255, ${(sc.flash * SF_PREFS.flash).toFixed(3)})`;
         ctx.fillRect(0, 0, width, height);
         this.jumpFlash = { at: performance.now(), k: sc.flash };
       } else this.jumpFlash = null;
@@ -718,7 +719,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
     if (this.jumpFlash) {
       const a = this.jumpFlash.k * (1 - (performance.now() - this.jumpFlash.at) / 450);
       if (a > 0) {
-        ctx.fillStyle = `rgba(206, 228, 255, ${a.toFixed(3)})`;
+        ctx.fillStyle = `rgba(206, 228, 255, ${(a * SF_PREFS.flash).toFixed(3)})`;
         ctx.fillRect(0, 0, width, height);
       } else this.jumpFlash = null;
     }
@@ -733,7 +734,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       this.prevBoostVisual = bv;
     }
     const tunnel = Math.min(1, bv * 0.88 + accelRim * accelRim * 0.34);
-    const ignPulse = this.boostIgnitionPulse || 0;
+    const ignPulse = (this.boostIgnitionPulse || 0) * SF_PREFS.flash;
     if (flightInput && (tunnel > 0.05 || ignPulse > 0.03)) {
       ctx.save();
       const rIn = Math.min(width, height) * (0.43 - tunnel * 0.04);
@@ -774,8 +775,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
     const nowDmg = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const hitAge = nowDmg - (this.lastDamageFlashAt || 0);
     const hullFrac = fighter && fighter.maxHealth > 0 ? Math.max(0, Math.min(1, (fighter.health || 0) / fighter.maxHealth)) : 1;
-    const hitPulse = hitAge >= 0 && hitAge < 360 ? 1 - hitAge / 360 : 0;
-    const lowHullPulse = hullFrac < 0.35 ? (0.35 - hullFrac) * 1.4 * (0.55 + 0.45 * Math.sin(nowDmg * 0.008)) : 0;
+    const hitPulse = hitAge >= 0 && hitAge < 360 ? (1 - hitAge / 360) * SF_PREFS.flash : 0;
+    const lowHullPulse = hullFrac < 0.35 ? (0.35 - hullFrac) * 1.4 * (0.55 + 0.45 * SF_PREFS.flash * Math.sin(nowDmg * 0.008)) : 0;
     const edgeIntensity = Math.min(0.65, Math.max(hitPulse * 0.42, lowHullPulse));
     if (edgeIntensity > 0.02) {
       ctx.save();
@@ -1170,19 +1171,20 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const exitEase = exitT * exitT;
         const tAnim = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.0042;
         const maxR = Math.hypot(width, height) * 0.68;
+        const wash = 0.4 + 0.6 * SF_PREFS.flash;
         const clearR = maxR * exitEase * 1.05; // Radial iris clearing outward from center into realspace.
 
         ctx.save();
         // 1. Intense hyperspace cobalt-cyan tunnel wash (radially peels outward from center on reversion)
         const grad = ctx.createRadialGradient(cx, cy, Math.max(4, clearR * 0.72), cx, cy, maxR * 1.15);
         if (inTunnel) {
-          const pulse = 0.88 + 0.12 * Math.sin(tAnim * 4.5);
+          const pulse = wash * (0.88 + 0.12 * Math.sin(tAnim * 4.5));
           grad.addColorStop(0, `rgba(230, 250, 255, ${(0.52 * pulse).toFixed(3)})`);
           grad.addColorStop(0.28, `rgba(110, 215, 255, ${(0.44 * pulse).toFixed(3)})`);
           grad.addColorStop(0.68, `rgba(32, 128, 255, ${(0.56 * pulse).toFixed(3)})`);
           grad.addColorStop(1, `rgba(12, 58, 175, ${(0.68 * pulse).toFixed(3)})`);
         } else {
-          const fade = 1 - exitT;
+          const fade = wash * (1 - exitT);
           // Crisp reversion shockwave ring expanding outward while center clears to realspace
           grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
           grad.addColorStop(0.18, `rgba(225, 248, 255, ${(0.48 * fade).toFixed(3)})`);

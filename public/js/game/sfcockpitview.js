@@ -15,6 +15,7 @@ import { geometryOf } from './sfcockpitkit.js';
 import { cabinOf, expectCabins, forgetCabins, surfaces } from './sfcockpitlink.js';
 import { LAMPS, ROWS, cabinLight, lightCabin, pitMaterials, sheetTexture, windowMask } from './sfcockpitlook.js';
 import { HEAT } from './sfheat.js';
+import { SF_PREFS } from './sfprefs.js';
 
 // --- Clean Watertight Procedural Cockpit Geometry & Baked Lighting Helpers ---
 
@@ -2439,7 +2440,7 @@ export class CockpitView {
     this.swayZ += (targetZ - this.swayZ) * k;
     this.swayRoll += (targetRoll - this.swayRoll) * k;
 
-    const rumble = boostVisual > 0.05 ? boostVisual * 0.0028 : 0;
+    const rumble = boostVisual > 0.05 ? boostVisual * 0.0028 * SF_PREFS.shake : 0;
     const rx = rumble ? Math.sin(performance.now() * 0.09) * rumble : 0;
     const ry = rumble ? Math.cos(performance.now() * 0.11) * rumble : 0;
 

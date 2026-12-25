@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { len } from './sfquickmath.js';
 import { boltLights, lighting } from '../model.js';
 import { extraFxOn } from './extrafx.js';
+import { SF_PREFS } from './sfprefs.js';
 import { wrap } from './sfheroshape.js';
 
 // ---- the noise: red soft clouds, green thin veins, blue fine grain; each from 0 to 1, and it repeats
@@ -904,6 +905,7 @@ function bend(A, mats, pos, nrm) {
 
 // A light at p that falls on every hull within `reach`, as a shot's does (extrafx.js). The nearest shots' come first.
 export function heroLamp(p, reach, c, power) {
+  power *= SF_PREFS.flash;
   const N = boltLights.boltN,
     A = boltLights.boltAt.value;
   if (!(power > 0.02) || N.value >= A.length || !extraFxOn()) return;

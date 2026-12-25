@@ -1,7 +1,8 @@
-// The pilot's comfort settings in the Starfighter modes: what the controller lets them feel (sfrumble.js).
+// The pilot's comfort settings in the Starfighter modes: what the controller lets them feel (sfrumble.js), camera shake and
+// flashes (sfprefs.js).
 import assert from 'node:assert/strict';
 
-const { SF_PREFS, setSfPref } = await import('../public/js/game/sfprefs.js');
+const { FLASH_LEAST, SF_PREFS, setSfPref } = await import('../public/js/game/sfprefs.js');
 const { FELT, PadFeel } = await import('../public/js/game/sfrumble.js');
 
 {
@@ -37,4 +38,26 @@ const { FELT, PadFeel } = await import('../public/js/game/sfrumble.js');
   bad.feel('hull', 1, 0);
 }
 assert.equal(SF_PREFS.vibration, 1);
+
+// Camera shake: at nothing the view holds still through a hit, a boost over a storm and a jump; at half it moves half.
+{
+  const { PerspectiveCamera, Quaternion } = await import('three');
+  const { chaseMethods } = await import('../public/js/game/sfchase.js');
+  const turned = k => {
+    setSfPref('shake', k);
+    const cam = new PerspectiveCamera(),
+      view = { on: true, inCockpit: true, rumble: 1, shock: 1, sway: 1, rideShake: 1, shakeTime: 3 };
+    chaseMethods({}).shakeView.call(view, cam, 1, 1 / 60);
+    return cam.quaternion.angleTo(new Quaternion());
+  };
+  const all = turned(1),
+    half = turned(0.5);
+  assert.equal(turned(0), 0, 'no shake at all');
+  assert(all > 0.002 && Math.abs(half / all - 0.5) < 0.02, `half as much (${half} of ${all})`);
+  setSfPref('shake', 1);
+}
+// Flashes never go out altogether.
+assert.equal(setSfPref('flash', 0), FLASH_LEAST);
+assert(FLASH_LEAST > 0.1);
+setSfPref('flash', 1);
 console.log('sf comfort ok');
