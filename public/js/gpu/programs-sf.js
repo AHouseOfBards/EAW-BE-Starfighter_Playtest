@@ -404,7 +404,7 @@ fn ggx(nh: f32, a: f32) -> f32 { let a2 = a * a; let d = nh * nh * (a2 - 1.0) + 
     if (aN.y == m2) { o = vP.xz; ox = px.xz; oy = py.xz; } else if (aN.x == m2) { o = vP.zy; ox = px.zy; oy = py.zy; } else { o = vP.xy; ox = px.xy; oy = py.xy; }
     w = mix(w, textureSampleGrad(wearT, wearS, o * 1.7 + 0.37, ox * 1.7, oy * 1.7), over); w2 = mix(w2, textureSampleGrad(wearT, wearS, o * 0.61, ox * 0.61, oy * 0.61), over); }
   let ao = v.vTint.a;
-  if (kind < 0.5) { let chip = smoothstep(0.0, 0.07, edge * select(0.5, 0.3, v.vPart.x < -0.5) + w.r * 0.62 + w2.b * 0.38 - 0.95 + cabin[11].w) * step(met, 0.5); base = mix(base, cabin[11].rgb * (0.7 + 0.6 * w.b), chip); met = mix(met, 0.9, chip); rough = mix(rough, 0.38, chip); }
+  if (kind < 0.5) { var chip = edge * select(0.5, 0.3, v.vPart.x < -0.5) + w.r * 0.62 + w2.b * 0.38 - 0.95 + cabin[11].w; if (chip > -0.2 && met < 0.5) { let w3 = textureSampleGrad(wearT, wearS, q.yx * 6.7, qx.yx * 6.7, qy.yx * 6.7); chip = smoothstep(0.0, 0.22, chip + (w3.r + w3.g - 1.0) * 0.4); } else { chip = 0.0; } base = mix(base, cabin[11].rgb * (0.6 + 0.5 * w.b), chip); met = mix(met, 0.9, chip); rough = mix(rough, 0.38, chip); }
   else if (kind < 1.5) { base *= 1.0 + edge * 0.5 * smoothstep(0.35, 0.65, w.r); rough -= edge * 0.12; }
   else if (kind < 3.5) { rough -= edge * 0.15; base *= 1.0 + edge * 0.35 * w.r; }
   if (v.vPart.x < -0.5 && kind < 0.5) { var c = q * vec2f(3.1, 2.3); c.x += floor(c.y) * 0.37; let i = floor(c); let g = abs(fract(c) - 0.5); let o = fract(sin(dot(i, vec2f(12.9, 78.2))) * 437.5); let e = max(abs(qx), abs(qy)) * 3.0 + 0.006;
@@ -412,12 +412,13 @@ fn ggx(nh: f32, a: f32) -> f32 { let a2 = a * a; let d = nh * nh * (a2 - 1.0) + 
   if (v.vPart.x > 0.5) { base *= 0.25; }
   let dirt = smoothstep(0.44, 0.78, w2.g * 0.6 + w.g * 0.4 + (1.0 - ao) * 0.22) * (1.0 - emit);
   base *= 1.0 - 0.42 * dirt; rough = clamp(rough + 0.16 * dirt + (w.b - 0.5) * 0.12, 0.09, 1.0);
-  let b = d.xy * 2.0 - 1.0; let p2 = cross(py, N); let p1 = cross(N, px); let T = p2 * ux.x + p1 * uy.x; let B = p2 * ux.y + p1 * uy.y;
+  var N0 = N; let b = d.xy * 2.0 - 1.0; let p2 = cross(py, N); let p1 = cross(N, px); let T = p2 * ux.x + p1 * uy.x; let B = p2 * ux.y + p1 * uy.y;
   let inv = max(dot(T, T), dot(B, B)); if (inv > 0.0) { N = normalize(N + (T * b.x + B * b.y) / sqrt(inv)); }
+  if (kind > 0.5 && kind < 1.5) { N0 = normalize(mix(N0, N, 0.08)); } else { N0 = N; }
   let hull = v.vPart.x < -0.5; let nv = clamp(dot(N, V), 0.02, 1.0); let F0 = mix(vec3f(0.04), base, met); let a = rough * rough;
   let L = cabin[0].xyz; let nl = max(dot(N, L), 0.0); var lit = 1.0; if (!hull && nl > 0.0) { lit = openAt(vP, L, 0.0); } let sun = cabin[1].rgb * (lit * nl * cabin[0].w * mix(0.35, 1.0, ao));
-  var open = 1.0; if (!hull) { open = openAt(vP, N, 5.5); }; var amb = skyAt(N) * (0.12 + 0.88 * open) * ao;
-  let R = reflect(-V, N); var env = skyAt(R) * select(openAt(vP, R, 2.0 + rough * 6.0 + 1.6 * (1.0 - met)), 1.0, hull) + skyAt(-R) * 0.06;
+  var open = 1.0; if (!hull) { open = openAt(vP, N0, 5.5); }; var amb = skyAt(N) * (0.12 + 0.88 * open) * ao;
+  let R = reflect(-V, N); var env = skyAt(R) * select(openAt(vP, reflect(-V, N0), 2.0 + rough * 6.0 + 1.6 * (1.0 - met)), 1.0, hull) + skyAt(-R) * 0.06;
   for (var i = 0; i < 2; i++) { let g = cabin[5 + i]; var to = g.xyz - vP; let s2 = dot(to, to); to *= inverseSqrt(s2 + 1e-5); let c = cabin[7 + i].rgb / (1.0 + s2 * g.w) * select(1.0, 0.0, hull);
     amb += c * (0.35 + 0.65 * max(dot(N, to), 0.0)) * ao; env += c * 1.6 * pow(max(dot(R, to), 0.0), mix(40.0, 3.0, rough)); }
   if (cabin[10].w > 0.0) { let f = cabin[9].xyz; let hit = select(openAt(vP, f, 2.0), 1.0, hull); amb += cabin[10].rgb * (hit * max(dot(N, f), 0.0) + 0.12 * open) * ao; }

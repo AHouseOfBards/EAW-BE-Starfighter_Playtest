@@ -158,10 +158,10 @@ const MAKE = {
       h = new Float32Array(n * n),
       t = new Float32Array(n * n),
       R = new Float32Array(n * n);
-    noise(h, n, 6, 0.1, r, n >> 1);
-    noise(h, n, 14, 0.05, r, n);
+    noise(h, n, 6, 0.07, r, n >> 1);
+    noise(h, n, 14, 0.035, r, n);
     noise(t, n, 4, 0.05, r);
-    noise(t, n, 11, 0.05, r, n >> 2);
+    noise(t, n, 11, 0.035, r, n >> 2);
     noise(t, n, 60, 0.03, r);
     noise(R, n, 7, 0.14, r);
     noise(R, n, 40, 0.06, r, 90);
@@ -422,7 +422,7 @@ void main() {
     if (aN.y == m2) { o = vP.xz; ox = px.xz; oy = py.xz; } else if (aN.x == m2) { o = vP.zy; ox = px.zy; oy = py.zy; } else { o = vP.xy; ox = px.xy; oy = py.xy; }
     w = mix(w, textureGrad(wear, o * 1.7 + 0.37, ox * 1.7, oy * 1.7), over); w2 = mix(w2, textureGrad(wear, o * 0.61, ox * 0.61, oy * 0.61), over); }
   float ao = vTint.a;
-  if (kind < 0.5) { float chip = smoothstep(0.0, 0.07, edge * (vPart.x < -0.5 ? 0.3 : 0.5) + w.r * 0.62 + w2.b * 0.38 - 0.95 + cabin[11].w) * step(met, 0.5); base = mix(base, cabin[11].rgb * (0.7 + 0.6 * w.b), chip); met = mix(met, 0.9, chip); rough = mix(rough, 0.38, chip); }
+  if (kind < 0.5) { float chip = edge * (vPart.x < -0.5 ? 0.3 : 0.5) + w.r * 0.62 + w2.b * 0.38 - 0.95 + cabin[11].w; if (chip > -0.2 && met < 0.5) { vec4 w3 = textureGrad(wear, q.yx * 6.7, qx.yx * 6.7, qy.yx * 6.7); chip = smoothstep(0.0, 0.22, chip + (w3.r + w3.g - 1.0) * 0.4); } else chip = 0.0; base = mix(base, cabin[11].rgb * (0.6 + 0.5 * w.b), chip); met = mix(met, 0.9, chip); rough = mix(rough, 0.38, chip); }
   else if (kind < 1.5) { base *= 1.0 + edge * 0.5 * smoothstep(0.35, 0.65, w.r); rough -= edge * 0.12; }
   else if (kind < 3.5) { rough -= edge * 0.15; base *= 1.0 + edge * 0.35 * w.r; }
   // (outside, plates: each its own shade, with a dark seam and streaks behind it)
@@ -431,12 +431,14 @@ void main() {
   if (vPart.x > 0.5) base *= 0.25;
   float dirt = smoothstep(0.44, 0.78, w2.g * 0.6 + w.g * 0.4 + (1.0 - ao) * 0.22) * (1.0 - emit);
   base *= 1.0 - 0.42 * dirt; rough = clamp(rough + 0.16 * dirt + (w.b - 0.5) * 0.12, 0.09, 1.0);
-  vec2 b = d.xy * 2.0 - 1.0; vec3 p2 = cross(py, N), p1 = cross(N, px); vec3 T = p2 * ux.x + p1 * uy.x, B = p2 * ux.y + p1 * uy.y;
+  vec3 N0 = N; vec2 b = d.xy * 2.0 - 1.0; vec3 p2 = cross(py, N), p1 = cross(N, px); vec3 T = p2 * ux.x + p1 * uy.x, B = p2 * ux.y + p1 * uy.y;
   float inv = max(dot(T, T), dot(B, B)); if (inv > 0.0) { inv = 1.0 / sqrt(inv); N = normalize(N + (T * b.x + B * b.y) * inv); }
+  // (which window a brushed metal gives back is asked with its lines nearly flat, or each line answers for itself: black and white like a bar code)
+  if (kind > 0.5 && kind < 1.5) N0 = normalize(mix(N0, N, 0.08)); else N0 = N;
   bool hull = vPart.x < -0.5; float nv = clamp(dot(N, V), 0.02, 1.0); vec3 F0 = mix(vec3(0.04), base, met); float a = rough * rough;
   vec3 L = cabin[0].xyz; float nl = max(dot(N, L), 0.0); float lit = 1.0; if (!hull && nl > 0.0) lit = openAt(vP, L, 0.0); vec3 sun = cabin[1].rgb * (lit * nl * cabin[0].w * mix(0.35, 1.0, ao));
-  float open = hull ? 1.0 : openAt(vP, N, 5.5); vec3 amb = skyAt(N) * (0.12 + 0.88 * open) * ao;
-  vec3 R = reflect(-V, N); vec3 env = skyAt(R) * (hull ? 1.0 : openAt(vP, R, 2.0 + rough * 6.0 + 1.6 * (1.0 - met))) + skyAt(-R) * 0.06;
+  float open = hull ? 1.0 : openAt(vP, N0, 5.5); vec3 amb = skyAt(N) * (0.12 + 0.88 * open) * ao;
+  vec3 R = reflect(-V, N); vec3 env = skyAt(R) * (hull ? 1.0 : openAt(vP, reflect(-V, N0), 2.0 + rough * 6.0 + 1.6 * (1.0 - met))) + skyAt(-R) * 0.06;
   for (int i = 0; i < 2; i++) { vec4 g = cabin[5 + i]; vec3 to = g.xyz - vP; float s2 = dot(to, to); to *= inversesqrt(s2 + 1e-5); vec3 c = cabin[7 + i].rgb / (1.0 + s2 * g.w) * (hull ? 0.0 : 1.0);
     amb += c * (0.35 + 0.65 * max(dot(N, to), 0.0)) * ao; env += c * 1.6 * pow(max(dot(R, to), 0.0), mix(40.0, 3.0, rough)); }
   if (cabin[10].w > 0.0) { vec3 f = cabin[9].xyz; float hit = hull ? 1.0 : openAt(vP, f, 2.0); amb += cabin[10].rgb * (hit * max(dot(N, f), 0.0) + 0.12 * open) * ao; }
