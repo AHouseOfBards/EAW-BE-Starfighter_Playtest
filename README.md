@@ -33,6 +33,9 @@ own copy of the game.
 - **Fixes:** your craft no longer disappears at the edge of the battlefield, Rapid Fire works for every Hero that has it,
   and opening chat no longer freezes your view.
 
+New in 0.4.1: joining an online battle works in mods where some players were stuck on the way in, and a host whose
+computer cannot keep up no longer leaves the others waiting. Reload the page before you play online.
+
 New in 0.3.1: Remake 3.5 and Clone Wars Holdout Factions, a new look for hyperspace, and tracer rounds in Humanity's
 Retaliation.
 

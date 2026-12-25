@@ -74,6 +74,7 @@ import { texturesReady, eachTextureReady, loadTexture, textureBytes, dxtSupporte
 import { loadParticles } from './particles.js';
 import { Advisor } from './game/advisor.js';
 import { hostMenu } from './game/sfhost.js';
+import { frameDone, stepsDone } from './game/sfpace.js';
 import { modParams } from './game/sfmodmenu.js';
 import { FrontEnd } from './game/frontend.js';
 import { InstantBattle, placeInstantBattle, shipsOf, pickName, leftOutOfInstant } from './game/instantbattle.js';
@@ -2720,6 +2721,7 @@ class Game {
     else if (this.sfNet) {
       this.sfHostSteps(real);
       this.hostRings?.worked(performance.now());
+      this.last = stepsDone(now, performance.now(), real);
     }
   }
 
@@ -2832,7 +2834,7 @@ class Game {
     diag.begin(now);
     const real = Math.max(0, Math.min(0.1, (now - this.last) / 1000));
     if (this.bench) this.bench.tick(now - this.last, now);
-    this.last = now;
+    this.last = this.sfNet ? frameDone(this.last, now) : now;
     // (the flight camera times itself by this frame's own time, as the drawn poses are: chaseview.js)
     if (this.renderer?.chase) this.renderer.chase.frameAt = now;
     this.sfThread?.frame();

@@ -3,6 +3,15 @@
 // page is busy) it stops until the next, as a battle run on the page does.
 export const BEAT_MS = 250;
 
+// Where the clock of a host's page stands after battle steps of `real` seconds that ran from `from` to `to` (ms) in place
+// of a late frame (main.js missedFrame). Steps that take longer than the time they are for would be late again at once:
+// the page would do nothing else, and the ticks that ask for them would wait in line for ever, with the other pilots'
+// messages behind them. So the clock moves on to the end of those: the battle runs slower, and the line empties.
+export const stepsDone = (from, to, real) => (to - from > real * 1000 ? to : from);
+// And after a frame, whose stamp `now` is when it fell due: on a busy page that is before those steps, and going back to it
+// would do their time twice.
+export const frameDone = (last, now) => Math.max(last, now);
+
 // The page's clock of the battle, in milliseconds: it runs at the battle's speed while the thread may step.
 export class BattleClock {
   constructor(now = () => performance.now()) {
