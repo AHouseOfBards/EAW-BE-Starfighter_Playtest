@@ -22,7 +22,7 @@ const DROID = ['ASTROMECH LINKED', 'NAVIGATION READY', 'POWER BALANCED', 'NO FAU
 
 export const WORDS = {
   rebel_xwing: { lines: { ASTROMECH: ['DROID OK', 'COURSE SET', 'FOILS OK'] } },
-  rebel_ywing: { lines: { ASTROMECH: ['DROID LINKED', 'BOTH ENGINES WARM', 'TURRET POWER GOOD'] } },
+  rebel_ywing: { lines: { ASTROMECH: ['DROID LINKED', 'ENGINES WARM', 'TURRET READY'] } },
   rebel_bwing: { lines: { 'WEAPONS HEAT': ['LASERS COOL', 'ION CANNONS COOL', 'COCKPIT LEVEL'] } },
   rebel_vwing: { words: { 'LIFE SUPPORT': 'SUIT SUPPLY' }, lines: { 'FLIGHT DROID': ['DROID LINKED', 'COURSE HELD'] } },
   rebel_falcon: { lines: { HYPERDRIVE: ['HYPERDRIVE READY', 'BACKUP DRIVE STANDING BY', 'COURSE NOT SET'], CARGO: ['HOLDS SEALED', 'RAMP UP AND LOCKED', 'LOAD SECURED'] } },

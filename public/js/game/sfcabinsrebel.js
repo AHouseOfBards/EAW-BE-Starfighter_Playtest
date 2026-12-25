@@ -666,7 +666,7 @@ export function ywing(k) {
   // (the foremost of each side is narrower: the hull draws in there)
   shelf(k, s, -0.341, 0.13, -0.325, [[-0.463, 0.142, [[3, [[2, 'signs', [['WING', 'good', 'comms']], 1], [2, 'keys', '', ['wrwg', 'ww.a']]]], [3, [[1, 'card', 'BOMB RUN']]]]]], { tilt: 0.05 });
   shelf(k, s, -0.36, 0.17, -0.325, [
-    [-0.27, 0.24, [[1, [[3, 'lever', 'THROTTLE', 'throttle', ['FULL', 'IDLE'], KNOBS.twin(s), { long: 0.085, wide: 0.06, swing: 0.5, side: 0.44 }], [2, 'dials', '', [['FUEL', 0.7]]]]]]],
+    [-0.27, 0.24, [[1, [[3, 'lever', 'THROTTLE', 'throttle', ['MAX', 'IDLE'], KNOBS.twin(s), { long: 0.085, wide: 0.06, swing: 0.5, side: 0.44 }], [2, 'dials', '', [['FUEL', 0.7]]]]]]],
     [-0.04, 0.2, [[4, [[2, 'speaker', 'COMMS'], [2, 'knob', 'CHANNEL']]], [2, [[2, 'toggles', [['INT', 1], ['SQD', 1], ['FLT', 0]]]]]]],
     [0.17, 0.2, [[1, [[1, 'breakers', 'BREAKERS - PULL TO CUT', ['L1', 'L2', 'ION', 'VNS', 'GEN', 'SHD', 'NAV', 'COM', 'DRD', 'AIR', 'LTS', 'TGT', 'TB1', 'TB2']]]], [0.6, [[1, 'hazard']]]], { dots: 20 }]
   ], { tilt: 0.05 });
