@@ -656,7 +656,7 @@ export class Kit {
   // A bolt with a cut across it, its head facing z.
   bolt(r, s, turn = this.rnd() * 3) {
     this.at(0, 0, 0, 0, 0, turn, () => {
-      this.at(0, 0, r * 0.25, Math.PI / 2, 0, 0, () => this.lathe([[r, -r * 0.3], [r, r * 0.12], [r * 0.72, r * 0.3], [0, r * 0.3]], s, { seg: 6, sharp: 0.9 }));
+      this.at(0, 0, r * 0.25, Math.PI / 2, 0, 0, () => this.lathe([[r, -r * 0.8], [r, r * 0.12], [r * 0.72, r * 0.3], [0, r * 0.3]], s, { seg: 6, sharp: 0.9 }));
     });
   }
   // Bolts from a to b, n of them, their heads to `face` (a direction).

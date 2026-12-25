@@ -954,29 +954,37 @@ export function framed(k, s, pts, o) {
   k.one(() => frame(k, s, pts, o));
 }
 function frame(k, s, pts, { w = 0.034, h = 0.045, m = s.frame, to = [0, 0.05, -0.1], bolts = 0.055, closed = false, gasket = true, r = 0.006 } = {}) {
+  // (a slim bar that has bolts keeps enough of a flat for them)
+  if (bolts) r = Math.min(r, w * 0.15);
   k.beam(pts, w, h, m, { to, r, closed });
   if (gasket) k.beam(pts, w * 0.4, 0.005, s.rubber, { to, r: 0.0018, off: h / 2 + 0.001, closed });
   if (!bolts) return;
-  const n = closed ? pts.length : pts.length - 1;
+  // Each bolt lies flat on the beam's inner face, half way between the gasket and the edge. The face turns from corner to
+  // corner as the beam does (`beam`): towards `to`, and always square to the way the beam goes.
+  const n = closed ? pts.length : pts.length - 1,
+    sub = (p, q) => p.map((v, u) => v - q[u]),
+    unit = v => { const g = Math.hypot(...v) || 1; return v.map(c => c / g); },
+    square = (v, d) => { const g = v[0] * d[0] + v[1] * d[1] + v[2] * d[2]; return unit(v.map((c, u) => c - d[u] * g)); },
+    way = i => unit(sub(pts[(i + 1) % pts.length], pts[i])),
+    turn = i => {
+      const before = i || closed ? way((i + pts.length - 1) % pts.length) : way(0),
+        after = i < pts.length - 1 || closed ? way(i % pts.length) : before;
+      return square(sub(to, pts[i]), unit(before.map((v, u) => v + after[u])));
+    },
+    head = Math.min(0.0038, w * 0.125);
   for (let i = 0; i < n; i++) {
     const a = pts[i],
-      b = pts[(i + 1) % pts.length],
-      l = Math.hypot(...b.map((v, q) => v - a[q])),
-      c = Math.max(1, Math.round(l / bolts)),
-      off = p => {
-        const d = to.map((v, q) => v - p[q]),
-          g = Math.hypot(...d);
-        return p.map((v, q) => v + (d[q] / g) * (h / 2 + 0.0004));
-      },
-      dir = b.map((v, q) => (v - a[q]) / l);
+      j1 = (i + 1) % pts.length,
+      b = pts[j1],
+      c = Math.max(1, Math.round(Math.hypot(...sub(b, a)) / bolts)),
+      dir = way(i),
+      [y0, y1] = [turn(i), turn(j1)];
     for (let j = 0; j < c; j++) {
-      const p = lerp(a, b, (j + 0.5) / c),
-        face = to.map((v, q) => v - p[q]),
-        g = Math.hypot(...face),
-        f = face.map(v => v / g),
-        side = [dir[1] * f[2] - dir[2] * f[1], dir[2] * f[0] - dir[0] * f[2], dir[0] * f[1] - dir[1] * f[0]],
-        q = off(p).map((v, u) => v + side[u] * w * 0.34 * (j % 2 ? 1 : -1));
-      k.bolts(q, q, 1, 0.0038, s.steel, face);
+      const t = (j + 0.5) / c,
+        y = square(lerp(y0, y1, t), dir),
+        side = [dir[1] * y[2] - dir[2] * y[1], dir[2] * y[0] - dir[0] * y[2], dir[0] * y[1] - dir[1] * y[0]],
+        q = lerp(a, b, t).map((v, u) => v + y[u] * (h / 2 + 0.0004) + side[u] * w * 0.335 * (j % 2 ? 1 : -1));
+      k.bolts(q, q, 1, head, s.steel, y);
     }
   }
 }
