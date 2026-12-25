@@ -35,17 +35,18 @@ export function softEngines(u, look, nozzles, thrust, sprites, bolts) {
     [r, g, b] = look.engine,
     wide = look.soft * (u.scale || 1) * (0.7 + 0.3 * thrust),
     long = wide * (1.5 + 3.5 * thrust);
-  for (const { local: l } of nozzles) {
-    const y = l.y * cr + l.z * sr,
-      rz = l.z * cr - l.y * sr,
-      x = l.x * cp - rz * sp,
-      ex = u.x + c * x - s * y,
-      ey = u.y + s * x + c * y,
-      ez = u.z + l.x * sp + rz * cp;
-    sprites.add(ex, ey, ez, wide * 1.5, r, g, b, 0.75);
-    sprites.add(ex, ey, ez, wide * 0.6, 1, 0.9, 0.72, 0.9);
-    bolts.add(ex - c * cp * long, ey - s * cp * long, ez - sp * long, ex, ey, ez, wide * 0.55, r * 0.55, g * 0.55, b * 0.55, 1);
-  }
+  for (const set of nozzles.values())
+    for (const l of set) {
+      const y = l.y * cr + l.z * sr,
+        rz = l.z * cr - l.y * sr,
+        x = l.x * cp - rz * sp,
+        ex = u.x + c * x - s * y,
+        ey = u.y + s * x + c * y,
+        ez = u.z + l.x * sp + rz * cp;
+      sprites.add(ex, ey, ez, wide * 1.5, r, g, b, 0.75);
+      sprites.add(ex, ey, ez, wide * 0.6, 1, 0.9, 0.72, 0.9);
+      bolts.add(ex - c * cp * long, ey - s * cp * long, ez - sp * long, ex, ey, ez, wide * 0.55, r * 0.55, g * 0.55, b * 0.55, 1);
+    }
 }
 
 // Tones a craft's hull: `tone` is the share of the light its plates return, `fill` the share of the map's softer fill
@@ -73,8 +74,7 @@ export function toneCraft(u) {
         U.lightScale.value.set(look.tone, look.tone, look.tone, 1);
         // (its light scale is for the sun alone: the fill lights, all that reach a hull with the sun ahead of it, are toned apart)
         U.sw_vc?.state?.toneFill(look.fill ?? look.tone);
-      }
-      else {
+      } else {
         U.diffuse.value.multiplyScalar(look.tone);
         U.emissive.value.multiplyScalar(look.glow ?? 1);
         U.specular?.value?.multiplyScalar(look.tone);

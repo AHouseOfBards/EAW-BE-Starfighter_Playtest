@@ -1911,9 +1911,8 @@ export class Renderer {
   attachProxy(u, px) {
     // (such a craft's engines are drawn soft in place of this effect: sfcraftlook.js)
     if (u.world?.starfighterMode && /engine|^pe_/i.test(px.name) && craftLook(u.type)?.soft) {
-      const had = (u.softNozzles ||= []),
-        l = px.local;
-      if (!had.some(o => Math.hypot(o.local.x - l.x, o.local.y - l.y, o.local.z - l.z) < 0.01)) had.push(px);
+      const l = px.local;
+      (u.softNozzles ||= new Map()).set(px.name + (px.bone?.name || ''), (u.proxyPoints(px) || [[0, 0, 0]]).map(p => ({ x: l.x - p[1], y: l.y + p[0], z: l.z + p[2], px })));
       return true;
     }
     const state = this.fxParticles.state(px.name);
