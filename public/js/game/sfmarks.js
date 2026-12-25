@@ -86,6 +86,7 @@ export const SHIP_MARKS = {
   sfPiloted: [HERE, "a craft a person has flown (its loss is a pilot's death)"],
   sfAlt: [HERE, "its alternate fire: 'linked', 'ion', or null for torpedoes or missiles, worked out when first asked (sfaltfire.js)"],
   sfGun: [HERE, "an AI craft's hardpoint guns as one linked gun, made when it first fires"],
+  sfTubes: [HERE, "where a craft's missiles leave its hull, worked out when first asked (sfheroabilities.js)"],
   sfStrayCap: [HERE, "a ship's cap on its anti-ship guns' stray hits on craft, per shot and craft type, worked out when first asked (sfshipguns.js)"]
 };
 

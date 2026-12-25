@@ -245,9 +245,10 @@ const hyperTunnel = simple({
   name: 'hyperTunnel',
   params: [
     ['uTime', 'f'],
-    ['uHyper', 'f']
+    ['uHyper', 'f'],
+    ['uCap', 'f']
   ],
-  match: m => m.isShaderMaterial && only(m, 'uTime', 'uHyper') && m.fragmentShader.includes('Film hyperspace'),
+  match: m => m.isShaderMaterial && only(m, 'uTime', 'uHyper', 'uCap') && m.fragmentShader.includes('Film hyperspace'),
   vertex: () => [
     ['position', 3, 0],
     ['uv', 2, 1]
@@ -318,7 +319,7 @@ fn tunNoiseP(p: vec2f, per: f32) -> f32 {
   if (dropped < 0.5) {
     let s = smoothstep(0.72, 0.95, ride);
     col = mix(col * (1.0 - 0.3 * s), streakCol + 0.15, streak * s);
-    return vec4f(col, edgeFade);
+    return vec4f(col * min(1.0, D.uCap / max(max(col.r, max(col.g, col.b)), 0.001)), edgeFade);
   }
   let bg = mix(vec3f(0.55, 0.78, 0.92), vec3f(0.02, 0.05, 0.14), smoothstep(0.0, 0.2, exitT));
   let bgA = (1.0 - smoothstep(0.1, 0.55, exitT)) * (0.35 + 0.65 * hole);
@@ -326,14 +327,17 @@ fn tunNoiseP(p: vec2f, per: f32) -> f32 {
   let alpha = sA + bgA * (1.0 - sA);
   if (alpha < 0.01) { discard; }
   let c = (streakCol * sA + bg * bgA * (1.0 - sA)) / alpha;
-  return vec4f(c, alpha * edgeFade);
+  return vec4f(c * min(1.0, D.uCap / max(max(c.r, max(c.g, c.b)), 0.001)), alpha * edgeFade);
 }`
 });
 
 const hyperTunnelCap = simple({
   name: 'hyperTunnelCap',
-  params: [['uHyper', 'f']],
-  match: m => m.isShaderMaterial && only(m, 'uHyper') && m.fragmentShader.includes('float d = length(vUv - 0.5) * 2.0;'),
+  params: [
+    ['uHyper', 'f'],
+    ['uCap', 'f']
+  ],
+  match: m => m.isShaderMaterial && only(m, 'uHyper', 'uCap') && m.fragmentShader.includes('float d = length(vUv - 0.5) * 2.0;'),
   vertex: () => [
     ['position', 3, 0],
     ['uv', 2, 1]
@@ -352,7 +356,7 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f }
   let s = smoothstep(0.8, 1.0, ride);
   var col = mix(core, mix(vec3f(0.3, 0.45, 0.62), vec3f(0.62, 0.8, 0.92), d), s);
   col = mix(col, vec3f(0.02, 0.05, 0.14), smoothstep(0.0, 0.12, exitT));
-  return vec4f(col, a);
+  return vec4f(col * min(1.0, D.uCap / max(max(col.r, max(col.g, col.b)), 0.001)), a);
 }`
 });
 
@@ -362,9 +366,10 @@ const slipTunnel = simple({
   params: [
     ['uTime', 'f'],
     ['uHyper', 'f'],
-    ['uEmber', 'f']
+    ['uEmber', 'f'],
+    ['uCap', 'f']
   ],
-  match: m => m.isShaderMaterial && only(m, 'uTime', 'uHyper', 'uEmber') && m.fragmentShader.startsWith('// Slipspace tunnel\n'),
+  match: m => m.isShaderMaterial && only(m, 'uTime', 'uHyper', 'uEmber', 'uCap') && m.fragmentShader.startsWith('// Slipspace tunnel\n'),
   vertex: () => [
     ['position', 3, 0],
     ['uv', 2, 1]
@@ -404,7 +409,7 @@ fn band(x: f32, z: f32, t: f32) -> f32 {
   col = mix(col, vec3f(1.0, 0.27, 0.12) * dot(col, vec3f(0.2, 0.5, 0.35)), D.uEmber);
   let alpha = smoothstep(0.0, 0.08, z);
   if (alpha < 0.01) { discard; }
-  return vec4f(col, alpha);
+  return vec4f(col * min(1.0, D.uCap / max(max(col.r, max(col.g, col.b)), 0.001)), alpha);
 }`
 });
 
@@ -413,9 +418,10 @@ const slipTunnelCap = simple({
   params: [
     ['uTime', 'f'],
     ['uHyper', 'f'],
-    ['uEmber', 'f']
+    ['uEmber', 'f'],
+    ['uCap', 'f']
   ],
-  match: m => m.isShaderMaterial && only(m, 'uTime', 'uHyper', 'uEmber') && m.fragmentShader.startsWith("// Slipspace tunnel's end"),
+  match: m => m.isShaderMaterial && only(m, 'uTime', 'uHyper', 'uEmber', 'uCap') && m.fragmentShader.startsWith("// Slipspace tunnel's end"),
   vertex: () => [['position', 3, 0]],
   code: () => `
 struct VIn { @location(0) position: vec3f }
@@ -464,7 +470,7 @@ fn tunNoiseP(p: vec2f, per: f32) -> f32 {
     col += vec3f(0.3, 0.78, 1.0) * exp(-in1 * 2.2) * smoothstep(0.0, 0.1, exitT);
   }
   col = mix(col, vec3f(1.0, 0.27, 0.12) * dot(col, vec3f(0.2, 0.5, 0.35)), D.uEmber);
-  return vec4f(col, 1.0);
+  return vec4f(col * min(1.0, D.uCap / max(max(col.r, max(col.g, col.b)), 0.001)), 1.0);
 }`
 });
 

@@ -20,6 +20,19 @@ own copy of the game.
 
 ## What's new in this version
 
+**Newest on the site, after 0.4.1:**
+
+- **Flying over a planet:** you hear the wind, haze and thin cloud stream past, wingtips leave vapor in hard turns, and
+  destroyed craft fall and burn.
+- **Hero Abilities have a new look and sound,** and hits on any craft's shields show on the shield itself.
+- **Flash Action ends in a last fight:** after 12 minutes both Flagships come in and both sides send bombers.
+- **Ground Base:** buildings and guns stand properly in the ground around them.
+- **New settings:** controller vibration, camera shake, flash strength and colorblind-safe markers.
+
+Still in work: new cockpits, weather, city maps, and remade Endor, Hoth and Coruscant.
+
+**New in 0.4.0:**
+
 - **Deep Strike has a new target, a Ground Base.** You fly low over a planet: destroy the anti-aircraft guns, then the
   shield generators, then the command center. Each faction defends with its own buildings and guns.
 - **Low flying:** on these maps AI pilots follow you down between hills and buildings. The harder ones stay closer, and
@@ -32,6 +45,9 @@ own copy of the game.
 - **Flight Academy:** Heroes and Villains teaches the new abilities, with the same two Heroes each time you play it.
 - **Fixes:** your craft no longer disappears at the edge of the battlefield, Rapid Fire works for every Hero that has it,
   and opening chat no longer freezes your view.
+
+New in 0.4.1: joining an online battle works in mods where some players were stuck on the way in, and a host whose
+computer cannot keep up no longer leaves the others waiting. Reload the page before you play online.
 
 New in 0.3.1: Remake 3.5 and Clone Wars Holdout Factions, a new look for hyperspace, and tracer rounds in Humanity's
 Retaliation.
@@ -205,7 +221,8 @@ Controller buttons are named as on an Xbox controller.
 
 You can change the flying keys in the keyboard options, on the **Flight Controls** page. **Controller** on that page
 changes the controller's buttons and what each stick does. Mouse and controller sensitivity,
-the minimap and the hit sound are in **Options**, **Tweaks**, **Starfighter Command**.
+controller vibration and the hit sound are in **Options**, **Tweaks**, **Starfighter Command**. The minimap,
+colourblind-safe markers, camera shake, flash strength and the water's detail are under **Starfighter display**.
 
 ## Join a battle (multiplayer)
 

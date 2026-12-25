@@ -5,6 +5,7 @@ import { loadALO } from '../alo.js';
 import { loadALA } from '../ala.js';
 import { iconAtlas, iconCanvasRect, tintCanvas } from '../icons.js';
 import { parseXML } from '../xml.js';
+import { sideDot } from './sfcolours.js';
 
 const rgba = (v, def) => {
   const n = String(v || '')
@@ -198,6 +199,9 @@ export class Radar {
   }
 
   colorOf(p) {
+    // (a Starfighter pilot's own choice of colours: sfcolours.js)
+    const dot = this.flown ? sideDot(p.team === this.ours) : null;
+    if (dot) return this.tone(dot);
     const col = p.color,
       r = Math.round(col.r * 255),
       g = Math.round(col.g * 255),
@@ -569,6 +573,7 @@ export class Radar {
       r = ui.r,
       S = this.settings;
     this.flown = !!w.starfighterMode;
+    this.ours = player?.team;
     // (some mods' marks for craft are next to nothing on the small map)
     this.least = this.flown ? LEAST : 0;
     const box = cv.getBoundingClientRect(),

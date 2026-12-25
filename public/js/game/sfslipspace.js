@@ -329,6 +329,7 @@ const TUNNEL = `// Slipspace tunnel
 uniform float uTime;
 uniform float uHyper;
 uniform float uEmber;
+uniform float uCap;
 varying vec2 vUv;
 ${NOISE}float band(float x, float z, float t) {
   return noiseP(vec2(x * 6.0, z * 1.4 - t * 0.55), 6.0) * 0.6 + noiseP(vec2(x * 13.0, z * 2.3 - t * 0.95), 13.0) * 0.4;
@@ -348,7 +349,7 @@ void main() {
   col = mix(col, vec3(1.0, 0.27, 0.12) * dot(col, vec3(0.2, 0.5, 0.35)), uEmber);
   float alpha = smoothstep(0.0, 0.08, z);
   if (alpha < 0.01) discard;
-  gl_FragColor = vec4(col, alpha);
+  gl_FragColor = vec4(col * min(1.0, uCap / max(max(col.r, max(col.g, col.b)), 0.001)), alpha);
 }`;
 // (the tunnel is 38 wide 595 ahead and 125 wide 25 behind: the face fills it as it comes, down to 24 from the view, as
 // the arrival camera shows nothing nearer than 20)
@@ -366,6 +367,7 @@ const TUNNEL_END = `// Slipspace tunnel's end
 uniform float uTime;
 uniform float uHyper;
 uniform float uEmber;
+uniform float uCap;
 varying vec2 vUv; varying float vTan;
 ${NOISE}void main() {
   float ride = clamp((1.0 - uHyper) / 0.28, 0.0, 1.0);
@@ -387,7 +389,7 @@ ${NOISE}void main() {
     col += vec3(0.3, 0.78, 1.0) * exp(-in1 * 2.2) * smoothstep(0.0, 0.1, exitT);
   }
   col = mix(col, vec3(1.0, 0.27, 0.12) * dot(col, vec3(0.2, 0.5, 0.35)), uEmber);
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col * min(1.0, uCap / max(max(col.r, max(col.g, col.b)), 0.001)), 1.0);
 }`;
 // `look`: the pilot's side's (slipLook), or null for hyperspace's own tunnel. Its `ember`: how far the tunnel's blue
 // is turned to a dull ember (0 to 1).

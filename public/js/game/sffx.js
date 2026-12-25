@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { ShipBolts } from './sfbolts.js';
 import { CELL } from './sffxcells.js';
+import { cos, exp, len, sin } from './sfquickmath.js';
+import { SF_PREFS } from './sfprefs.js';
 
 const SIDE = 192, // a cell's side, in texture pixels
   SHEET = SIDE * 4;
@@ -41,7 +43,7 @@ const unit = v => Math.max(0, Math.min(1, v)),
 
 // How hot and how thick cell `c` is at (x, y), both from -1 to 1 with y up.
 export function paint(c, x, y, out = [0, 0]) {
-  const r = Math.hypot(x, y),
+  const r = len(x, y),
     s = c * 37 + 5;
   if (c < 4) {
     // smoke: heaped billows, lit from above
@@ -72,7 +74,7 @@ export function paint(c, x, y, out = [0, 0]) {
   } else if (c === CELL.shard) {
     // a torn plate
     let far = -1;
-    for (const [nx, ny, d] of [[1, 0.2, 0.45], [0.5, 1, 0.6], [-0.7, 0.8, 0.5], [-1, -0.15, 0.4], [-0.35, -1, 0.75], [0.8, -0.7, 0.55]]) far = Math.max(far, (x * nx + y * ny) / Math.hypot(nx, ny) - d);
+    for (const [nx, ny, d] of [[1, 0.2, 0.45], [0.5, 1, 0.6], [-0.7, 0.8, 0.5], [-1, -0.15, 0.4], [-0.35, -1, 0.75], [0.8, -0.7, 0.55]]) far = Math.max(far, (x * nx + y * ny) / len(nx, ny) - d);
     out[1] = step(0, -0.05, far + 0.12 * (noise(x * 5 + 9, y * 5 + 9, s + 1) - 0.5));
     out[0] = 0.25 + 0.5 * noise(x * 4 + 9, y * 4 + 9, s);
   } else if (c === CELL.scorch) {
@@ -211,7 +213,10 @@ export class FxBatch {
 const TAU = Math.PI * 2,
   PX = 0.00075, // a pixel, about this many units per unit of distance
   BLASTS = 40, // the most blasts drawn at once
-  STRIKES = 160; // and the most strikes
+  STRIKES = 160, // the most strikes
+  GRAZES = 96, // and the most hits on the shields of craft
+  GRAZE_FAR = 1500, // which are not drawn from further off than this
+  GRAZE_LIFE = 0.28;
 const STRIKE = { hull: 13, shield: 10 }; // how large a strike is (units, for a shot drawn at the game's own size)
 const mix = (a, b, k) => a + (b - a) * k;
 
@@ -231,7 +236,7 @@ export class FarBlasts {
     this.smoke.begin();
     this.fire.begin();
     for (const b of booms) {
-      const px = b.size / Math.max(1, Math.hypot(b.x - eye.x, b.y - eye.y, b.z - eye.z) * PX);
+      const px = b.size / Math.max(1, len(b.x - eye.x, b.y - eye.y, b.z - eye.z) * PX);
       if (px > 0.7) SfFx.prototype.drawBlast.call(this, b, px);
     }
     this.smoke.end();
@@ -261,9 +266,13 @@ export class SfFx {
     this.scene = scene;
     this.blasts = [];
     this.strikes = [];
+    this.grazes = []; // (kept and used again, the oldest first)
+    this.grazeAt = 0;
   }
-  begin(land = false) {
+  // `air` is the air of the planet the battle is over (sfair.js), or null in space.
+  begin(land = false, air = null) {
     this.on = true;
+    this.air = air;
     if (land && !this.shade) this.scene.add((this.shade = new ShipBolts(4000, true)).mesh);
     this.dims = land ? this.shade : null;
     this.clear();
@@ -286,7 +295,7 @@ export class SfFx {
       b.age += dt;
       if (b.age >= b.life) continue;
       this.blasts[n++] = b;
-      const px = b.size / Math.max(1, Math.hypot(b.x - eye.x, b.y - eye.y, b.z - eye.z) * PX);
+      const px = b.size / Math.max(1, len(b.x - eye.x, b.y - eye.y, b.z - eye.z) * PX);
       if (px > 1) this.drawBlast(b, px);
     }
     this.blasts.length = n;
@@ -295,10 +304,55 @@ export class SfFx {
       b.age += dt;
       if (b.age >= b.life) continue;
       this.strikes[n++] = b;
-      const px = b.size / Math.max(1, Math.hypot(b.x - eye.x, b.y - eye.y, b.z - eye.z) * PX);
+      const px = b.size / Math.max(1, len(b.x - eye.x, b.y - eye.y, b.z - eye.z) * PX);
       if (px > 1) this.drawStrike(b, px, eye);
     }
     this.strikes.length = n;
+    for (const b of this.grazes) if (b.u) this.drawGraze(b, dt, eye);
+  }
+  // A shot on the shield of craft `u` at (x, y, z).
+  graze(x, y, z, u) {
+    const b = (this.grazes[this.grazeAt] ||= { u: null, x: 0, y: 0, z: 0, age: 0, seed: 0 });
+    this.grazeAt = (this.grazeAt + 1) % GRAZES;
+    // (a craft is hit within a ball about it, wider than its hull: the splash lies close to the hull)
+    const dx = x - u.x,
+      dy = y - u.y,
+      dz = z - (u.z || 0),
+      k = Math.min(1, ((u.visualRadius || u.hitRadius || 8) * 0.6) / (len(dx, dy, dz) || 1));
+    b.u = u;
+    b.x = dx * k;
+    b.y = dy * k;
+    b.z = dz * k;
+    b.age = 0;
+    b.seed = (Math.random() * 1e6) | 0;
+  }
+  drawGraze(b, dt, eye) {
+    const { u, seed } = b,
+      t = (b.age += dt) / GRAZE_LIFE;
+    if (t >= 1 || u.dead) return (b.u = null);
+    const x = u.x + b.x,
+      y = u.y + b.y,
+      z = (u.z || 0) + b.z,
+      far = len(x - eye.x, y - eye.y, z - eye.z);
+    if (far > GRAZE_FAR) return;
+    const { fire } = this,
+      size = Math.min(7, Math.max(3, (u.visualRadius || u.hitRadius || 8) * 0.34)),
+      near = Math.min(1, Math.max(0, far / 14 - 0.5)), // (not in the face of the pilot it hits)
+      out = 1 - (1 - t) ** 3,
+      spin = grain(1, 1, seed) * TAU;
+    // light that spreads over the shield and tears as it goes, and a point of white where the shot landed
+    fire.add(x, y, z, size * (0.35 + 0.75 * out), 0.2, 0.46, 1, 0.75 * (1 - t) ** 1.4 * near, CELL.ball + (seed & 3), spin, 1, -1);
+    if (t < 0.4) fire.add(x, y, z, size * 0.32, 0.75, 0.9, 1.2, (1 - t / 0.4) * near, CELL.ball + ((seed + 1) & 3), spin + 2);
+    if (far > 350) return;
+    for (let i = 0; i < 3; i++) {
+      const a = grain(i, 2, seed) * TAU,
+        w = grain(i, 3, seed) * 2 - 1,
+        q = Math.sqrt(1 - w * w),
+        dx = cos(a) * q,
+        dy = sin(a) * q,
+        run = size * (0.4 + 1.3 * grain(i, 4, seed)) * out;
+      fire.add(x + dx * run, y + dy * run, z + w * run, size * 0.035, 0.5, 0.8, 1.2, 1.2 * (1 - t) * near, CELL.spark, 0, 2 + 4 * (1 - t), 0, 1, dx, dy, w);
+    }
   }
   // A big ship's shot landing at (x, y, z), `heavy` times the game's own size: on the hull a flash, a burst of fire and
   // sparks; on the shield a flat blue splash that spreads over it.
@@ -309,7 +363,7 @@ export class SfFx {
   drawStrike(b, px, eye) {
     // (a little toward the eye, or the hull it lies on would hide half of it)
     const { size, seed, age, life } = b,
-      near = (size * 0.8) / Math.max(size, Math.hypot(eye.x - b.x, eye.y - b.y, eye.z - b.z)),
+      near = (size * 0.8) / Math.max(size, len(eye.x - b.x, eye.y - b.y, eye.z - b.z)),
       x = b.x + (eye.x - b.x) * near,
       y = b.y + (eye.y - b.y) * near,
       z = b.z + (eye.z - b.z) * near,
@@ -329,11 +383,11 @@ export class SfFx {
       const a = grain(i, 2, seed) * TAU,
         u = grain(i, 3, seed) * 2 - 1,
         w = Math.sqrt(1 - u * u),
-        far = size * (0.15 + 0.6 * grain(i, 4, seed)) * (1 - Math.exp(-age * 7)),
+        far = size * (0.15 + 0.6 * grain(i, 4, seed)) * (1 - exp(-age * 7)),
         s = size * (0.3 + 0.25 * grain(i, 5, seed)) * (0.6 + 0.7 * t),
         burn = (1 - step(0.15, 0.55, t)) * Math.min(1, age * 25),
-        px1 = x + Math.cos(a) * w * far,
-        py1 = y + Math.sin(a) * w * far,
+        px1 = x + cos(a) * w * far,
+        py1 = y + sin(a) * w * far,
         pz1 = z + u * far;
       const thick = 0.7 * step(0.1, 0.35, t) * (1 - step(0.4, 1, t));
       if (thick > 0.01 && px > 4) smoke.add(px1, py1, pz1, s * 1.3, 0.3, 0.25, 0.21, thick, CELL.smoke + (i & 3), spin + i, 1, 0.9);
@@ -346,26 +400,46 @@ export class SfFx {
       const a = grain(i, 7, seed) * TAU,
         u = grain(i, 8, seed) * 2 - 1,
         w = Math.sqrt(1 - u * u),
-        dx = Math.cos(a) * w,
-        dy = Math.sin(a) * w,
-        far = size * (0.8 + 1.6 * grain(i, 9, seed)) * (1 - Math.exp(-age * 5));
-      fire.add(x + dx * far, y + dy * far, z + u * far, size * 0.03, 1, 0.6, 0.25, 1.4 * (1 - q), CELL.spark, 0, 2 + 5 * (1 - q), 0, 1, dx, dy, u);
+        dx = cos(a) * w,
+        dy = sin(a) * w,
+        reach = size * (0.8 + 1.6 * grain(i, 9, seed)),
+        far = reach * (1 - exp(-age * 5));
+      if (this.air) this.dropped(x + dx * far, y + dy * far, z + u * far, dx, dy, u, reach * 5 * exp(-age * 5), age, size * 0.03, 1.4 * (1 - q), 2 + 5 * (1 - q));
+      else fire.add(x + dx * far, y + dy * far, z + u * far, size * 0.03, 1, 0.6, 0.25, 1.4 * (1 - q), CELL.spark, 0, 2 + 5 * (1 - q), 0, 1, dx, dy, u);
     }
+  }
+  // A spark over a planet, `age` seconds old, thrown from its blast along (dx, dy, dz) and now going at `speed` that way: it falls
+  // in an arc and goes out on the ground. (x, y, z) is where it would be in space.
+  dropped(x, y, z, dx, dy, dz, speed, age, size, a, tall) {
+    const { pull, land } = this.air,
+      down = pull * age,
+      at = z - (down * age) / 2;
+    if (at < land.surfaceAt(x, y)) return;
+    const vx = dx * speed,
+      vy = dy * speed,
+      vz = dz * speed - down,
+      l = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1;
+    this.fire.add(x, y, at, size, 1, 0.6, 0.25, a, CELL.spark, 0, tall, 0, 1, vx / l, vy / l, vz / l);
   }
   drawBlast(b, px) {
     const { x, y, z, size, seed, age, life, big } = b,
       { fire, smoke } = this,
       t = age / life,
-      swell = 1 - Math.exp(-age * 4.5),
+      swell = 1 - exp(-age * 4.5),
       near = px > 14,
+      // (over a planet its smoke rises and goes with the wind)
+      air = this.air,
+      blowX = air ? air.wind.x * air.wind.speed * age * 0.8 : 0,
+      blowY = air ? air.wind.y * air.wind.speed * age * 0.8 : 0,
+      rise = air ? size * 0.12 * age : 0,
       // (a great blast is many small balls of fire, not a few stretched ones)
       great = near && size > 220,
       fine = great ? 0.62 : 1,
       puffs = great ? 32 : near ? (big ? 14 : 9) : 4;
     // the flash
     if (age < 0.16) {
-      const k = 1 - age / 0.16;
-      fire.add(x, y, z, size * (0.9 + 0.7 * (1 - k)), 1, 0.85, 0.6, 1.2 * k, CELL.ball + (seed & 3), seed);
+      const k = (1 - age / 0.16) * SF_PREFS.flash;
+      fire.add(x, y, z, size * (0.9 + 0.7 * (age / 0.16)), 1, 0.85, 0.6, 1.2 * k, CELL.ball + (seed & 3), seed);
       fire.add(x, y, z, size * 0.5, 2, 1.8, 1.5, k, CELL.ball + ((seed + 1) & 3), seed + 2);
     }
     for (let i = 0; i < puffs; i++) {
@@ -373,9 +447,9 @@ export class SfFx {
         u = grain(i, 2, seed) * 2 - 1,
         w = Math.sqrt(1 - u * u),
         far = size * (0.25 + (great ? 1 : 0.85) * grain(i, 3, seed)) * swell,
-        px1 = x + Math.cos(a) * w * far,
-        py1 = y + Math.sin(a) * w * far,
-        pz1 = z + u * far,
+        px1 = x + cos(a) * w * far + blowX,
+        py1 = y + sin(a) * w * far + blowY,
+        pz1 = z + u * far + rise,
         // (each folds over at its own pace, and some burn out sooner)
         q = Math.min(1, t * (0.8 + 0.9 * grain(i, 4, seed))),
         s = size * fine * (0.3 + 0.3 * grain(i, 5, seed)) * (0.45 + 0.75 * swell + 0.35 * t),
@@ -395,9 +469,14 @@ export class SfFx {
       const a = grain(i, 12, seed) * TAU,
         u = grain(i, 13, seed) * 2 - 1,
         w = Math.sqrt(1 - u * u),
-        dx = Math.cos(a) * w,
-        dy = Math.sin(a) * w,
-        far = size * (1 + 1.8 * grain(i, 14, seed)) * (1 - Math.exp(-age * 2.4));
+        dx = cos(a) * w,
+        dy = sin(a) * w,
+        reach = size * (1 + 1.8 * grain(i, 14, seed)),
+        far = reach * (1 - exp(-age * 2.4));
+      if (air) {
+        this.dropped(x + dx * far, y + dy * far, z + u * far, dx, dy, u, reach * 2.4 * exp(-age * 2.4), age, size * 0.02, 1.4 * (1 - q), 2 + 7 * (1 - q));
+        continue;
+      }
       fire.add(x + dx * far, y + dy * far, z + u * far, size * 0.02, 1, 0.6, 0.25, 1.4 * (1 - q), CELL.spark, 0, 2 + 7 * (1 - q), 0, 1, dx, dy, u);
     }
     if (!big) return;
@@ -406,9 +485,13 @@ export class SfFx {
       const a = grain(i, 21, seed) * TAU,
         u = grain(i, 22, seed) * 1.6 - 0.8,
         w = Math.sqrt(1 - u * u),
-        far = size * (0.5 + 1.7 * grain(i, 23, seed)) * (1 - Math.exp(-age * 1.1)),
-        lit = 0.14 + 0.5 * Math.exp(-age * 2.5);
-      smoke.add(x + Math.cos(a) * w * far, y + Math.sin(a) * w * far, z + u * far, size * (0.02 + 0.045 * grain(i, 24, seed)), lit, lit * 0.8, lit * 0.65, 1 - step(0.75, 1, t), CELL.shard, a + age * (grain(i, 25, seed) - 0.5) * 7, 0.35 + 0.65 * Math.abs(Math.cos(age * 3 + i)), 1);
+        far = size * (0.5 + 1.7 * grain(i, 23, seed)) * (1 - exp(-age * 1.1)),
+        lit = 0.14 + 0.5 * exp(-age * 2.5),
+        px1 = x + cos(a) * w * far,
+        py1 = y + sin(a) * w * far,
+        // (over a planet they fall, and lie where they land)
+        pz1 = air ? Math.max(z + u * far - (air.pull * age * age) / 2, air.land.surfaceAt(px1, py1) + 0.4) : z + u * far;
+      smoke.add(px1, py1, pz1, size * (0.02 + 0.045 * grain(i, 24, seed)), lit, lit * 0.8, lit * 0.65, 1 - step(0.75, 1, t), CELL.shard, a + age * (grain(i, 25, seed) - 0.5) * 7, 0.35 + 0.65 * Math.abs(cos(age * 3 + i)), 1);
     }
     if (age < 0.7 && size > 150) fire.add(x, y, z, size * (0.5 + 3 * (1 - (1 - age / 0.7) ** 2)), 0.6, 0.5, 0.42, 0.13 * (1 - age / 0.7) ** 2, CELL.ring, seed);
   }
