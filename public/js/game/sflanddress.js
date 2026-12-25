@@ -161,6 +161,8 @@ export class LandDress {
     for (const o of land.objects) {
       const T = o.type,
         p = land.place(o.pos[0], o.pos[1]);
+      // (a desert's dust devils are cones of light: over sunlit sand they burn out to white)
+      if (/dust_devil/i.test(T.name)) continue;
       if (isAmbient(T)) await this.life.add(T, p.x, p.y, o.rot[2] * DEG, o.scale || 1);
       else if (T.has('Spawned_Indigenous_Units_Type')) {
         const kinds = T.list('Spawned_Indigenous_Units_Type').map(n => db.type(n)),

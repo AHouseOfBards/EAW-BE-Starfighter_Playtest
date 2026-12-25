@@ -3,7 +3,7 @@ import { modeAllows, modeDelay, rechargeDelay } from './firemodes.js';
 import { sfAltFire, ALT_FIRE, altWeapon, CHARGE_TIME } from './sfaltfire.js';
 import { sfIonOnly } from './sfdefs.js';
 import { skillOf, DIFFICULTY } from './sfdifficulty.js';
-import { sfIsRemake } from './sffactions.js';
+import { sfIsRemake, sfTurretShot } from './sffactions.js';
 import { gunsLocked, isGun, gunsRest, heatShot, addHeat, heatOf } from './sfheat.js';
 import { useHeroAbility, heroAbilityStep } from './sfheroabilities.js';
 import { MISSILE_FIGHTER_DAMAGE, TORPEDO_MIN_RANGE, gunSpeed, stockOrdnance } from './sfordnance.js';
@@ -384,7 +384,7 @@ export const gunMethods = ({ leadOf }) => ({
     if (!best) return;
     const turretProj = isFalcon
       ? u.weapon?.proj || db.type('Proj_Ship_Medium_Laser_Cannon_Red') || db.type('Proj_Ship_Small_Laser_Cannon_Red')
-      : db.type('Proj_Ship_Ion_Cannon_Small') || db.type('Proj_Ship_Ion_Cannon_Medium') || u.hardpoints?.[0]?.proj;
+      : sfTurretShot(u) || db.type('Proj_Ship_Ion_Cannon_Small') || db.type('Proj_Ship_Ion_Cannon_Medium') || u.hardpoints?.[0]?.proj;
     const zOff = isFalcon ? (simRandom() < 0.5 ? 4.2 : -4.2) : 3.5;
     if (
       turretProj &&
