@@ -509,7 +509,8 @@ export class StarfighterMode {
     }
 
     for (const p of w.players) {
-      if (p.id < 0 || p.sfCommander) continue;
+      // (nor a side a mod's script has made for a faction that is not in the battle: scripts.js inBattle)
+      if (p.id < 0 || p.sfCommander || !this.teamState.has(p.team.id)) continue;
       this.playerState.set(p.id, {
         player: p,
         bp: 0,
