@@ -1020,9 +1020,9 @@ export const SCOPES = {
   },
   // The heavy craft's: a lattice of cells, the one under the aim lit
   halo_cov_heavy: {
-    col: '#ff6ad8',
-    target: '#ffe6fa',
-    hot: '#6ce8ff',
+    col: '#6ce8c8',
+    target: '#ecfff8',
+    hot: '#ffc46a',
     draw(g, sol, st) {
       const r = 22,
         at = sol && !sol.mark.out ? [sol.lead.x, sol.lead.y] : null;

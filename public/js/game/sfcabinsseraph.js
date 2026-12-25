@@ -20,7 +20,7 @@ const lensOf = n => Array.from({ length: n }, (_, i) => {
   const t = (i / n) * TURN,
     a = 78 * Math.cos(t),
     s = Math.sin(t);
-  return [a, -9 + 9 * (a / 78) ** 2 + (s > 0 ? 30 * s ** 1.25 : -3.5 * (-s) ** 1.25)];
+  return [a, -9 + 9 * (a / 78) ** 2 + (s > 0 ? 30 * s ** 1.1 : -3.5 * (-s) ** 1.1)];
 });
 const LENS = lensOf(40),
   EDGE = every(lensOf(400), 1.7);
@@ -41,19 +41,19 @@ export function seraph(k) {
     { line, onto, stud } = tools(k, c, M, HUE, glow);
   // ---- the hull, the picture's place in it, and the wall that shuts it behind him
   c.form((x, y, z) => { const e = HULL.deep(x, y, z); return Math.max(e, -e - 0.07); }, SHELL, { k: 0.001 });
-  c.form((x, y, z) => Math.max(0.56 - z, -HULL.deep(x, y, z) - 0.07), DARK, { k: 0.1 });
+  c.form((x, y, z) => Math.max(0.56 - z, -HULL.deep(x, y, z) - 0.07), DARK, { k: 0.02 });
   c.form((x, y, z) => Math.max(y + 0.6, -HULL.deep(x, y, z) - 0.07), DARK, { k: 0.05 });
   const lens = hole(LENS);
   c.form((x, y, z) => Math.max(lens(x, y, z) - 0.004, Math.abs(HULL.deep(x, y, z)) - 0.14), null, { k: 0.01, cut: true });
   // ---- a ledge at each side, that swells to a cup where his hand falls
-  c.form((x, y, z) => Math.max((HULL.deep(x, y, z) - ledge(z)) * 0.85, y - DECK - 0.004, -HULL.deep(x, y, z) - 0.06, -0.72 - z), SHELL, { k: 0.02 });
+  c.form((x, y, z) => Math.max((wallX(z) - ledge(z) - Math.abs(x)) * 0.85, y - DECK - 0.004, -HULL.deep(x, y, z) - 0.06, -0.72 - z), SHELL, { k: 0.02 });
   k.both(e => {
     c.egg([e * GLOBE[0], GLOBE[1] - 0.02, GLOBE[2]], [0.105, 0.085, 0.105], SHELL, { k: 0.03 });
     c.egg([e * GLOBE[0], GLOBE[1] + 0.018, GLOBE[2]], [0.075, 0.09, 0.075], DARK, { k: 0.006, cut: true });
   });
   // ---- what carries the screens: a brow that sweeps up to the lens at both ends, a hollow behind each, and one foot
   c.block([0, -0.2, -0.65], [0.31, 0.1, 0.055], 0.045, SHELL, { k: 0.05 });
-  c.rope([-0.72, -0.56, -0.4, -0.22, 0, 0.22, 0.4, 0.56, 0.72].map(x => [x, -0.172 + 0.075 * x * x, -0.635 - 0.36 * x * x * (1.6 - Math.abs(x))]), 0.074, SHELL, { k: 0.05 });
+  c.rope([-0.72, -0.56, -0.4, -0.22, 0, 0.22, 0.4, 0.56, 0.72].map(x => [x, -0.176 - 0.05 * x * x, -0.635 - 0.36 * x * x * (1.6 - Math.abs(x))]), 0.074, SHELL, { k: 0.05 });
   c.block([0, -0.38, -0.7], [0.34, 0.16, 0.05], 0.03, DARK, { k: 0.05 });
   c.rope([[0, -0.27, -0.66], [0, -0.38, -0.675], [0, -0.49, -0.665], [0, -0.62, -0.61]], [0.1, 0.075, 0.075, 0.14], SHELL, { k: 0.05 });
   bays(c, DARK);
@@ -113,11 +113,11 @@ export function seraph(k) {
     for (const [a, u] of [[66, -21.5], [80, -20.5], [96, -21]]) onto([Math.sin(a * D * e), Math.tan(u * D), -Math.cos(a * D)], () => stud(0.0095));
   });
   // ---- the wall behind him: a hoop, and a door in two leaves
-  sweep(k, 90, i => [[0.44, -0.002, SHELL], [0.443, 0.024, SHELL], [0.449, 0.031, BRIGHT], [0.457, 0.034, SHELL], [0.5, 0.036, SHELL], [0.508, 0.033, BRIGHT], [0.513, 0.027, SHELL], [0.514, 0.01, DARK], [0.6, 0.0, DARK]].map(([z, h, m]) => [...HULL.wall(1)(z, i * 4 * D * HULL.RR, h), m]));
+  sweep(k, 90, i => [[0.44, -0.002, SHELL], [0.443, 0.024, SHELL], [0.449, 0.031, BRIGHT], [0.457, 0.034, SHELL], [0.5, 0.036, SHELL], [0.508, 0.033, BRIGHT], [0.513, 0.027, SHELL], [0.514, 0.01, DARK], [0.545, 0.01, DARK], [0.5475, 0.03, SHELL], [0.5475, 0.2, SHELL]].map(([z, h, m]) => [...HULL.wall(1)(z, i * 4 * D * HULL.RR, h), m]));
   k.both(e => {
     const on = (u, v, h) => [e * u, v, 0.555 - h],
       face = () => [0, 0, -1];
-    tile(k, on, rounded([[0.012, -0.6], [0.3, -0.52], [0.5, -0.3], [0.56, 0.02], [0.42, 0.3], [0.2, 0.42], [0.012, 0.45]], 0.06), [[0, -0.02, DARK], [0, 0.02, SHELL], [0.0012, 0.0225, BRIGHT], [0.0035, 0.0235, BRIGHT], [0.0075, 0.0235, SHELL]], { rings: 3, face });
+    tile(k, on, rounded([[0.012, -0.6], [0.3, -0.52], [0.56, -0.34], [0.66, 0.02], [0.52, 0.32], [0.26, 0.46], [0.012, 0.45]], 0.06), [[0, -0.02, DARK], [0, 0.02, SHELL], [0.0012, 0.0225, BRIGHT], [0.0035, 0.0235, BRIGHT], [0.0075, 0.0235, SHELL]], { rings: 3, face });
     for (const [a, b] of [[-0.5, -0.24], [-0.21, 0.08], [0.11, 0.36]]) tile(k, on, rounded([[0.05, a], [a < -0.4 ? 0.28 : 0.44, a + 0.03], [b > 0.3 ? 0.24 : 0.46, b - 0.03], [0.05, b]], 0.02), [[0, 0.017, DARK], [0, 0.0255, SHELL], [0.0009, 0.0264, BRIGHT], [0.0018, 0.0267, PLATE], [0.004, 0.0267, PLATE]], { rings: 2, face });
   });
   // ---- the dais: rings of metal, light in the groove between them, and two cushions for his shins
@@ -213,7 +213,7 @@ export function seraph(k) {
   }
   k.outer(() => {
     const h = new Clay({ most: 0.01 });
-    h.egg([0, -0.75, 0.6], [3.6, 0.72, 3.6], M.SHELL, { k: 0.02 });
+    h.egg([0, -0.88, 0.6], [3.6, 0.72, 3.6], M.SHELL, { k: 0.02 });
     skin(k, h, net({ across: [-120, [120, 2.4]], up: [-40, [2, 1.6]], from: 1.12, to: 5, out: 0.04, wrap: false }));
   });
   k.light = () => {

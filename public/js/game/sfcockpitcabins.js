@@ -5,10 +5,11 @@
 // To make one: starfighter-mods.md, section 12.
 
 import { droid, republic, royal, separatist } from './sfcabinsclone.js';
-import { broadsword, heavy, longsword, sabre } from './sfcabinshalo.js';
+import { broadsword, longsword, sabre } from './sfcabinshalo.js';
 import { scimitar, tieAdvanced, tieBomber, tieDefender, tieFighter, tieInterceptor, tiePhantom, tieV38 } from './sfcabinsimperial.js';
 import { sekotan, vongChamber } from './sfcabinsliving.js';
 import { banshee } from './sfcabinscov.js';
+import { heavy } from './sfcabinscerastes.js';
 import { seraph } from './sfcabinsseraph.js';
 import { vongSkipper } from './sfcabinsvong.js';
 import { COVENANT_LOOK, GROWN_LOOK } from './sfcockpitgrown.js';
@@ -456,13 +457,15 @@ export const CABINS = {
     seed: 318,
     mid: [0, 0.1, -0.1],
     far: 0.85,
-    bare: [0.8, 0.6, 0.8],
+    bare: [0.78, 0.68, 0.56],
     worn: -0.3,
     glow: [
-      [[0, -0.16, -0.46, 60], [0.11, 0.05, 0.09]],
-      [[0.2, 0.35, 0.0, 1.3], [0.4, 0.26, 0.4]]
+      [[0, -0.16, -0.46, 60], [0.05, 0.1, 0.085]],
+      [[0.2, 0.35, 0.0, 1.3], [0.22, 0.24, 0.22]]
     ],
-    mfd: { frame: '#a04a8c', bright: '#ffe0f4', head: ['rgba(122, 30, 92, 0.92)', 'rgba(46, 11, 35, 0.95)'], line: 'rgba(255, 130, 214, 0.42)', grid: 'rgba(255, 130, 214, 0.28)', scan: 'rgba(255, 130, 214, 0.03)', well: 'rgba(14, 5, 12, 0.97)' },
+    mfd: { frame: '#3f8a76', bright: '#dcfff2', head: ['rgba(20, 92, 76, 0.92)', 'rgba(8, 36, 30, 0.95)'], line: 'rgba(110, 235, 200, 0.42)', grid: 'rgba(110, 235, 200, 0.28)', scan: 'rgba(110, 235, 200, 0.03)', well: 'rgba(5, 12, 11, 0.97)' },
+    look: COVENANT_LOOK,
+    lines: [0.24, 0.9, 0.66],
     build: heavy
   }
 };
