@@ -7,13 +7,15 @@ import * as THREE from '../../vendor/three/build/three.module.js';
 import { LAMP, METAL, PAINT, SHEET, SOFT, TREAD, random, reliefOf } from './sfcockpitlook.js';
 
 // A surface is 0.3 m across (sfcockpitlook.js).
-const ACROSS = 1 / 0.3;
+export const ACROSS = 1 / 0.3;
 // The sheet of a cabin's panels: its size in dots, and dots to a centimetre.
 export const SHEET_W = 2048,
-  SHEET_H = 2560, // (at most: it is cut off where its panels end)
+  SHEET_H = 3072, // (at most: it is cut off where its panels end)
   DOTS = 32;
 
 // A skin: which surface, its color (as light gives it back, 0 to 1), how much of a metal, how rough.
+// How tall the letters of a lit legend can be on a pane `w` centimetres wide.
+export const signFits = (text, w) => (w * 0.92 - 0.2) / Math.max([...text].reduce((n, c) => n + (/[I.,:!' -]/.test(c) ? 0.42 : /[MW]/.test(c) ? 1.27 : /[EFLSTPJZ0-9]/.test(c) ? 0.9 : 1.03), 0), 0.86);
 export const skin = (of, color, metal, rough) => ({ of, c: color, metal, rough });
 const rgb = hex => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map(v => (v / 255) ** 2.2);
 export const paint = (hex, rough = 0.52) => skin(PAINT, rgb(hex), 0, rough);
@@ -48,16 +50,24 @@ export class Kit {
     this.inside = new Shape();
     this.outside = new Shape();
     this.glass = new Shape();
+    this.paneAt = []; // where each pane starts in it
+    this.blown = 0.766; // panes nearer to one plane than this (the cosine between them) are one piece of glass
     this.moving = []; // { name, shape, pivot }
     this.out = this.inside;
     this.hull = 0;
     this.m = new THREE.Matrix4();
     this.stack = [];
     this.windows = [];
+    this.seed = seed;
     this.rnd = random(seed);
     this.sheet = new Sheet();
     this.scopes = [];
     this.screens = [];
+    // for the last touch (sfcabinfit.js): what was placed as one, where posts and cables stop, and what is known by its place
+    this.units = [];
+    this.ends = [];
+    this.sheets = [];
+    this.set = [];
   }
 
   // Everything `fn` makes is placed at x, y, z, turned rx, ry, rz.
@@ -66,7 +76,7 @@ export class Kit {
     this.stack.push(this.m.clone());
     _m.makeRotationFromEuler(_e.set(rx, ry, rz, 'YXZ')).setPosition(x, y, z);
     this.m.multiply(_m);
-    fn(this);
+    this.unit(fn);
     this.m = this.stack.pop();
     return this;
   }
@@ -82,9 +92,19 @@ export class Kit {
     x.normalize();
     this.stack.push(this.m.clone());
     this.m.multiply(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z).setPosition(a.add(b).add(c).add(d).multiplyScalar(0.25)));
-    fn(this, w, h);
+    this.unit(k => fn(k, w, h));
     this.m = this.stack.pop();
     return this;
+  }
+  // What was placed together. (One with a screen, a window or a moving part in it stays where it was put.)
+  unit(fn) {
+    const o = this.out,
+      n = () => this.screens.length + this.scopes.length + this.moving.length + this.windows.length,
+      had = n(),
+      u = { shape: o, v0: o.count, i0: o.idx.length };
+    fn(this);
+    Object.assign(u, { v1: o.count, i1: o.idx.length, fixed: n() !== had || this.hull > 0 || !!this.adrift });
+    this.units.push(u);
   }
   // Both sides: `fn(side)` with side 1 to the right, -1 to the left.
   both(fn) {
@@ -109,9 +129,32 @@ export class Kit {
     this.out = shape;
     this.hull = hull ? 1 : 0;
     fn(this);
-    this.moving.push({ name, shape, pivot: p.toArray(), hull });
+    this.moving.push({ name, shape, pivot: p.toArray(), hull, face: V3(0, 0, 1).transformDirection(this.m).toArray() });
     this.out = was;
     this.hull = h;
+  }
+
+  // What `fn` makes is one part (tools/sf-cabin-faults.mjs asks).
+  one(fn) {
+    this.unit(fn);
+  }
+  // Where a post, beam, cable or strap stops: the points round its end, its middle, the point before it, the first of its
+  // corners, and how long its rounded end is.
+  end(kind, rim, mid, from, v0, back = 0) {
+    const e = this.m.elements,
+      on = ([x, y, z]) => [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]],
+      [m, f] = [on(mid), on(from)],
+      l = Math.hypot(m[0] - f[0], m[1] - f[1], m[2] - f[2]) || 1;
+    this.ends.push({ kind, shape: this.out, hull: this.hull, rim: rim.map(on), mid: m, on: m.map((v, i) => (v - f[i]) / l), v0, v1: this.out.count, back });
+  }
+
+  // A flat sheet of wall by itself, with its four corners.
+  plate(a, b, c, d, s, o) {
+    const e = this.m.elements,
+      w = { shape: this.out, rim: [a, b, c, d].map(([x, y, z]) => [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]]), v0: this.out.count };
+    this.face(a, b, c, d, s, o);
+    w.v1 = this.out.count;
+    this.sheets.push(w);
   }
 
   // ---- corners and faces
@@ -153,7 +196,10 @@ export class Kit {
     };
     const P = [a, b, c, d],
       first = this.out.count;
-    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) this.v(...at(P, i, j), ...at(nn, i, j), ...at(uvs, i, j), s, edge, part, level);
+    // (a painted cut edge wears at its two ridges, as wide on a large part as on a small one: it knows how far across it a
+    // place is, from 1 to 3, and half its width in metres where a lamp has its level)
+    const cut = edge === 1 && s.of === PAINT;
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) this.v(...at(P, i, j), ...at(nn, i, j), ...at(uvs, i, j), s, cut ? 1 + (2 * j) / nv : edge, part, cut ? h / 2 : level);
     for (let j = 0; j < nv; j++)
       for (let i = 0; i < nu; i++) {
         const q = first + j * (nu + 1) + i;
@@ -206,12 +252,13 @@ export class Kit {
           this.face(...q, s, { edge: 1, n, cell: 0.3 });
         }
     }
+    const worn = Math.min(1, 0.007 / r); // (a large corner is not rubbed bare all over)
     for (const sx of [-1, 1])
       for (const sy of [-1, 1])
         for (const sz of [-1, 1]) {
-          const a = this.v(...P(sx * full[0], sy * inn[1], sz * inn[2]), sx, 0, 0, 0, 0, s, 1),
-            b = this.v(...P(sx * inn[0], sy * full[1], sz * inn[2]), 0, sy, 0, 0.02, 0, s, 1),
-            c = this.v(...P(sx * inn[0], sy * inn[1], sz * full[2]), 0, 0, sz, 0, 0.02, s, 1);
+          const a = this.v(...P(sx * full[0], sy * inn[1], sz * inn[2]), sx, 0, 0, 0, 0, s, worn),
+            b = this.v(...P(sx * inn[0], sy * full[1], sz * inn[2]), 0, sy, 0, 0.02, 0, s, worn),
+            c = this.v(...P(sx * inn[0], sy * inn[1], sz * full[2]), 0, 0, sz, 0, 0.02, s, worn);
           sx * sy * sz > 0 ? this.tri(a, b, c) : this.tri(a, c, b);
         }
   }
@@ -312,10 +359,13 @@ export class Kit {
         this.tri(q, q + seg + 2, q + seg + 1);
       }
     // its ends, closed
+    const ends = [];
     for (const [i, turn] of [[0, 1], [n, 0]]) {
       const [p, x, y] = at[i],
-        t = x.clone().cross(y).multiplyScalar(turn ? -1 : 1),
+        rim = [0, 1, 2, 3, 4, 5, 6, 7].map(j => p.clone().addScaledVector(x, Math.cos((j * Math.PI) / 4) * r).addScaledVector(y, Math.sin((j * Math.PI) / 4) * flat * r).toArray());
+      const t = x.clone().cross(y).multiplyScalar(turn ? -1 : 1),
         m = this.v(p.x, p.y, p.z, t.x, t.y, t.z, 0, 0, s);
+      ends.push(['tube', rim, p.toArray(), at[i ? n - 1 : 1][0].toArray(), first]);
       for (let k = 0; k < seg; k++) {
         const q = [k, k + 1].map(j => {
           const a = (j / seg) * Math.PI * 2,
@@ -326,6 +376,7 @@ export class Kit {
         turn ? this.tri(m, q[1], q[0]) : this.tri(m, q[0], q[1]);
       }
     }
+    for (const e of ends) this.end(...e);
   }
 
   // A beam along `pts` with corners mitred: `w` across, `h` deep (deep points at `to`, the middle of the cabin), its long edges cut.
@@ -366,7 +417,9 @@ export class Kit {
       return q.addScaledVector(R.bend, along * (R.k - 1)).add(R.p).toArray();
     };
     const nm = (R, x, y) => V3(0, 0, 0).addScaledVector(R.x, x).addScaledVector(R.y, y).toArray();
-    const off = [this.rnd(), this.rnd()];
+    const off = [this.rnd(), this.rnd()],
+      from = this.out.count,
+      ends = [];
     let along = 0;
     for (let i = 0; i < (closed ? n : n - 1); i++) {
       const A = rings[i],
@@ -390,10 +443,12 @@ export class Kit {
       for (const [R, sgn] of [[rings[0], -1], [rings[n - 1], 1]]) {
         const t = R.x.clone().cross(R.y).multiplyScalar(-1),
           d = t.multiplyScalar(-sgn);
+        ends.push(['beam', pr.map(p => pt(R, p)), pt(R, [0, rise]), pt(sgn < 0 ? rings[1] : rings[n - 2], [0, rise]), from]);
         const c0 = this.v(...pt(R, [0, rise]), -d.x, -d.y, -d.z, 0, 0, s),
           q = pr.map(p => this.v(...pt(R, p), -d.x, -d.y, -d.z, p[0] * ACROSS, p[1] * ACROSS, s));
         for (let k = 0; k < 8; k++) sgn < 0 ? this.tri(c0, q[k], q[(k + 1) % 8]) : this.tri(c0, q[(k + 1) % 8], q[k]);
       }
+    for (const e of ends) this.end(...e);
   }
 
   // A flat shape cut from plate: `pts` [x, y] running to the left, `d` thick, its front at z 0 and its rim cut. `holes`:
@@ -449,13 +504,26 @@ export class Kit {
   }
 
   // Padding: a block w by h by d with every side swelling, for seats, rests and rolls.
-  pad(w, h, d, s, puff = 0.35, N = 7) {
+  pad(w, h, d, s, puff = 0.35, N = 9) {
     const F = [[0, 1, 2, 1], [0, 1, 2, -1], [1, 2, 0, 1], [1, 2, 0, -1], [2, 0, 1, 1], [2, 0, 1, -1]],
       size = [w / 2, h / 2, d / 2],
       pw = 2 + (1 - puff) * 6;
     for (const [a, b, c, sg] of F) {
       const first = this.out.count,
-        o = [this.rnd(), this.rnd()];
+        o = [this.rnd(), this.rnd()],
+        // (how far along the skin each row is, so that its picture is not drawn out where the pad rounds off)
+        along = [a, b].map(e => {
+          const at = [0];
+          let was = null;
+          for (let i = 0; i <= N; i++) {
+            const t = (i / N) * 2 - 1,
+              l = (Math.abs(t) ** pw + 1) ** (1 / pw),
+              now = [(t / l) * size[e], size[c] / l];
+            if (was) at.push(at[i - 1] + Math.hypot(now[0] - was[0], now[1] - was[1]));
+            was = now;
+          }
+          return at.map(x => x - at[N] / 2);
+        });
       for (let j = 0; j <= N; j++)
         for (let i = 0; i <= N; i++) {
           const u = (i / N) * 2 - 1,
@@ -467,7 +535,7 @@ export class Kit {
           const l = (Math.abs(p[0]) ** pw + Math.abs(p[1]) ** pw + Math.abs(p[2]) ** pw) ** (1 / pw),
             q = p.map(x => x / l),
             n = q.map((x, k) => (Math.sign(x) * Math.abs(x) ** (pw - 1)) / size[k]);
-          this.v(q[0] * size[0], q[1] * size[1], q[2] * size[2], ...n, o[0] + q[a] * size[a] * ACROSS, o[1] + q[b] * size[b] * ACROSS, s, 0.25);
+          this.v(q[0] * size[0], q[1] * size[1], q[2] * size[2], ...n, o[0] + along[0][i] * ACROSS, o[1] + along[1][j] * sg * ACROSS, s, 0.25);
         }
       for (let j = 0; j < N; j++)
         for (let i = 0; i < N; i++) {
@@ -497,16 +565,16 @@ export class Kit {
     const s = { of: SHEET, c: rgb(hex).map(v => v + 0.02), metal: 0, rough: 0.3 },
       part = LAMP[name],
       [u, v] = this.sheet.white;
-    if (body) round ? this.at(0, 0, d * 0.2, Math.PI / 2, 0, 0, () => this.cyl(w * 0.64, w * 0.6, d * 0.9, body, 14, 0.0012)) : this.box(w + 0.004, h + 0.004, d, body, 0.0012);
+    if (body) round ? this.at(0, 0, d * 0.2, Math.PI / 2, 0, 0, () => this.cyl(w * 0.64, w * 0.6, d * 0.9, body, w > 0.018 ? 26 : 14, 0.0012)) : this.box(w + 0.004, h + 0.004, d, body, 0.0012);
     if (round) {
       const first = this.out.count,
-        n = 12;
+        n = w > 0.018 ? 24 : 12;
       for (let j = 0; j <= 3; j++)
         for (let i = 0; i <= n; i++) {
           const a = (i / n) * Math.PI * 2,
             b = (j / 3) * Math.PI * 0.5,
             r = Math.cos(b);
-          this.v(Math.cos(a) * r * w * 0.5, Math.sin(a) * r * w * 0.5, d * 0.6 + Math.sin(b) * w * 0.28, Math.cos(a) * r, Math.sin(a) * r, Math.sin(b), u, v, s, 0, part, level);
+          this.v(Math.cos(a) * r * w * 0.5, Math.sin(a) * r * w * 0.5, (body ? d * 0.6 : 0.0003) + Math.sin(b) * w * 0.28, Math.cos(a) * r, Math.sin(a) * r, Math.sin(b), u, v, s, 0, part, level);
         }
       for (let j = 0; j < 3; j++)
         for (let i = 0; i < n; i++) {
@@ -534,19 +602,38 @@ export class Kit {
   screen(bay, size = 1) {
     this.screens.push({ bay, size, m: this.m.clone() });
   }
+  // A line of light, `h` wide, bent along `path` in one piece and turned to the pilot all the way.
+  ribbon(path, h, d, hex, name = 'panel', level = 1.2) {
+    const s = { of: SHEET, c: rgb(hex).map(v => v + 0.02), metal: 0, rough: 0.3 },
+      [u, v] = this.sheet.white,
+      first = this.out.count;
+    path.forEach((p, i) => {
+      const t = V3(...path[Math.min(path.length - 1, i + 1)]).sub(_b.set(...path[Math.max(0, i - 1)])).normalize(),
+        n = V3(...p).negate().addScaledVector(t, V3(...p).dot(t)).normalize(),
+        up = n.clone().cross(t).multiplyScalar(h / 2);
+      for (const [q, f] of [[-1, 0], [-0.7, 1], [0.7, 1], [1, 0]]) this.v(p[0] + up.x * q + n.x * d * f, p[1] + up.y * q + n.y * d * f, p[2] + up.z * q + n.z * d * f, n.x, n.y, n.z, u, v, s, 0, LAMP[name], level);
+    });
+    for (let i = 0; i < path.length - 1; i++) for (let q = 0; q < 3; q++) {
+      const a = first + i * 4 + q;
+      this.tri(a, a + 4, a + 5);
+      this.tri(a, a + 5, a + 1);
+    }
+  }
   // The targeting computer's screen, or with `pair` the second one some craft have (sfcockpitscopes.js).
   scopeScreen(size, round = false, pair = false) {
     this.scopes.push({ size, round, pair, m: this.m.clone() });
   }
   // A lit legend: letters on a pane that lights as the lamp `name` does, and is dull while it is out.
-  sign(text, w, h, hex, name, { ink = '#120d08', size = 0, level = 4 } = {}) {
-    const css = '#' + hex.toString(16).padStart(6, '0'),
+  sign(text, w, h, hex, name, { ink = '#d3cfc2', size = 0, level = 4 } = {}) {
+    // (its pane is dark glass that only shines from behind; the letters are cut in it, and shine faintly whatever it does: pale on the dark
+    // pane while it is out, dark on the bright one while it is lit)
+    const css = '#' + [16, 8, 0].map(q => Math.round(((hex >> q) & 255) * 0.47).toString(16).padStart(2, '0')).join(''),
       R = this.sheet.region(w * 100, h * 100, p => {
         p.rect(0, 0, p.w, p.h, { color: css, high: 0, rough: 0.3, lit: 0.9 });
-        if (text) p.text(text, p.w / 2, p.h / 2, Math.min(size || p.h * 0.5, (p.w - 0.25) / (text.length * 1.02)), ink);
+        if (text) p.text(text, p.w / 2, p.h / 2, Math.min(size || p.h * 0.5, signFits(text, p.w)), ink, { lit: 0.1 });
       });
     this.box(w + 0.005, h + 0.005, 0.005, DARK, 0.0015, { no: '-z' });
-    this.card(R, w, h, { z: 0.0032, part: LAMP[name], level, tint: [0.22, 0.22, 0.22] });
+    this.card(R, w, h, { z: 0.0032, part: LAMP[name], level });
   }
 
   // A bar of `n` lit pieces, w by h, filled from the bottom as far as the level `name` goes.
@@ -569,7 +656,7 @@ export class Kit {
   // A bolt with a cut across it, its head facing z.
   bolt(r, s, turn = this.rnd() * 3) {
     this.at(0, 0, 0, 0, 0, turn, () => {
-      this.at(0, 0, r * 0.25, Math.PI / 2, 0, 0, () => this.lathe([[r, -r * 0.3], [r, r * 0.12], [r * 0.72, r * 0.3], [0, r * 0.3]], s, { seg: 6, sharp: 0.9 }));
+      this.at(0, 0, r * 0.25, Math.PI / 2, 0, 0, () => this.lathe([[r, -r * 0.8], [r, r * 0.12], [r * 0.72, r * 0.3], [0, r * 0.3]], s, { seg: 6, sharp: 0.9 }));
     });
   }
   // Bolts from a to b, n of them, their heads to `face` (a direction).
@@ -587,7 +674,7 @@ export class Kit {
   // A lever switch in its collar, thrown up or down, facing z.
   toggle(s, up = true, long = 0.016) {
     this.at(0, 0, 0.002, Math.PI / 2, 0, 0, () => this.lathe([[0.0062, -0.002], [0.0062, 0.0012], [0.0048, 0.0026], [0.003, 0.0026]], s, { seg: 10 }));
-    this.at(0, 0, 0.003, up ? Math.PI / 2 - 0.45 : Math.PI / 2 + 0.45, 0, 0, () => this.lathe([[0.0017, 0], [0.0026, long * 0.75], [0.003, long * 0.9], [0.0018, long], [0, long]], s, { seg: 8, sharp: 0 }));
+    this.at(0, 0, 0.003, up ? Math.PI / 2 - 0.45 : Math.PI / 2 + 0.3, 0, 0, () => this.lathe([[0.0017, 0], [0.0026, long * 0.75], [0.003, long * 0.9], [0.0018, long], [0, long]], s, { seg: 8, sharp: 0 }));
   }
   // A knob to turn, facing z, with a mark on its rim.
   knob(r, h, s, mark = null) {
@@ -596,7 +683,7 @@ export class Kit {
   }
   // A bar to hold on to, `l` long between its feet, standing `h` off along z.
   grab(l, h, r, s, foot = s) {
-    this.tube([[-l / 2, 0, 0], [-l / 2, 0, h * 0.7], [-l / 2 + h * 0.35, 0, h], [0, 0, h], [l / 2 - h * 0.35, 0, h], [l / 2, 0, h * 0.7], [l / 2, 0, 0]], r, s, { steps: 22, seg: 8 });
+    this.tube([[-l / 2, 0, 0], [-l / 2, 0, h * 0.7], [-l / 2 + h * 0.35, 0, h], [0, 0, h], [l / 2 - h * 0.35, 0, h], [l / 2, 0, h * 0.7], [l / 2, 0, 0]], r, s, { steps: 22, seg: r > 0.0085 ? 14 : 8 });
     for (const e of [-1, 1]) this.at((e * l) / 2, 0, 0.002, () => this.box(r * 4.4, r * 4.4, 0.005, foot, 0.0015));
   }
   // Webbing along `pts`, `w` wide, lying with its face to `up`.
@@ -612,6 +699,7 @@ export class Kit {
         y = x.clone().cross(t).normalize();
       rows.push([p, x, y]);
     }
+    const from = this.out.count;
     let along = 0;
     const o = this.rnd();
     for (let i = 0; i < n; i++) {
@@ -632,6 +720,7 @@ export class Kit {
       }
       along += l;
     }
+    for (const i of [0, n]) this.end('strap', [-0.5, -0.2, 0.2, 0.5].map(q => rows[i][0].clone().addScaledVector(rows[i][1], q * w).toArray()), rows[i][0].toArray(), rows[i ? n - 1 : 1][0].toArray(), from);
   }
 
   // ---- windows
@@ -649,9 +738,46 @@ export class Kit {
     for (const p of pts) this.v(...p, n.x, n.y, n.z, u(p)[0] * 1.6, u(p)[1] * 1.6, s);
     for (let i = 1; i < pts.length - 1; i++) this.tri(first, first + i, first + i + 1);
     this.out = was;
+    this.paneAt.push(first);
   }
 
   // ---- finishing
+  // Glass blown in one piece has no edge where two of its panes meet: they share what the light falls on, and the wiped marks
+  // run on over the joint. (Panes at more than 40 degrees are two pieces, with a bar between them, unless the cabin says otherwise: `blown`.)
+  smoothGlass() {
+    const { pos, nor, uv, count } = this.glass,
+      from = [...this.paneAt, count],
+      at = new Map(),
+      face = [],
+      names = []; // (its corners, by where they are)
+    for (let f = 0; f < from.length - 1; f++) {
+      const o = from[f] * 3,
+        n = nor.slice(o, o + 3),
+        s = n[0] * pos[o] + n[1] * pos[o + 1] + n[2] * pos[o + 2] > 0 ? -1 : 1; // (all of them towards the pilot)
+      face.push(n.map(v => v * s));
+      names.push([]);
+      for (let v = from[f]; v < from[f + 1]; v++) {
+        const key = [0, 1, 2].map(i => Math.round(pos[v * 3 + i] * 2000)).join();
+        if (!at.has(key)) at.set(key, new Set());
+        at.get(key).add(f);
+        names[f].push(key);
+      }
+    }
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    face.forEach((n, f) => {
+      const next = names[f].map(key => [...at.get(key)].filter(g => dot(face[g], n) > this.blown)),
+        joined = next.some(l => l.length > 1);
+      next.forEach((l, i) => {
+        const v = from[f] + i,
+          sum = [0, 1, 2].map(j => l.reduce((q, g) => q + face[g][j], 0)),
+          d = Math.hypot(...sum) || 1,
+          [x, y, z] = pos.slice(v * 3, v * 3 + 3),
+          r = Math.hypot(x, y, z); // (laid out as seen from below: no seam and no kink but straight under him)
+        for (let j = 0; j < 3; j++) nor[v * 3 + j] = sum[j] / d;
+        if (joined) (uv[v * 2] = (x / (r + y)) * 1.3), (uv[v * 2 + 1] = (z / (r + y)) * 1.3);
+      });
+    });
+  }
   // Which way the pilot sees a part of the cabin, a degree at a time (sfpanels.js): across from -180, up from -90.
   panels() {
     const out = new Uint8Array(361 * 181),
@@ -671,6 +797,17 @@ export class Kit {
             y = p[a + 1] + (p[b + 1] - p[a + 1]) * u + (p[c + 1] - p[a + 1]) * v,
             z = p[a + 2] + (p[b + 2] - p[a + 2]) * u + (p[c + 2] - p[a + 2]) * v;
           out[(Math.round(Math.asin(y / (Math.hypot(x, y, z) || 1)) * D) + 90) * 361 + Math.round(Math.atan2(x, -z) * D) + 180] = 1;
+        }
+    }
+    // (the live screens are drawn apart from the cabin, over openings in its boards: sfcockpitview.js buildCabin)
+    const q = new THREE.Vector3();
+    for (const { m, size } of this.screens) {
+      const w = 0.16 * size,
+        h = 0.118 * size;
+      for (let i = 0; i <= 40; i++)
+        for (let j = 0; j <= 40; j++) {
+          q.set((i / 40 - 0.5) * w, (j / 40 - 0.5) * h, 0).applyMatrix4(m);
+          out[(Math.round(Math.asin(q.y / (q.length() || 1)) * D) + 90) * 361 + Math.round(Math.atan2(q.x, -q.z) * D) + 180] = 1;
         }
     }
     return out;
@@ -710,6 +847,36 @@ export class Kit {
         r = Math.sqrt(1 - y * y);
       dirs.push([Math.cos(a) * r, y, Math.sin(a) * r]);
     }
+    // (and a finer one, for what lies close over an edge: nothing rubs its paint off under a lip)
+    const M = 460,
+      e = size / M,
+      close = new Uint8Array((M * M * M) >> 3),
+      cell = v => Math.floor((v + size / 2) / e);
+    for (let t = 0, s = this.inside, p = s.pos; t < s.idx.length; t += 3) {
+      const [a, b, d] = [s.idx[t] * 3, s.idx[t + 1] * 3, s.idx[t + 2] * 3];
+      const l = Math.max(Math.hypot(p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]), Math.hypot(p[d] - p[a], p[d + 1] - p[a + 1], p[d + 2] - p[a + 2]), Math.hypot(p[d] - p[b], p[d + 1] - p[b + 1], p[d + 2] - p[b + 2])),
+        n = Math.min(250, Math.ceil(l / (e * 0.9))) || 1;
+      const [ux, uy, uz] = [0, 1, 2].map(q => (p[b + q] - p[a + q]) / n),
+        [wx, wy, wz] = [0, 1, 2].map(q => (p[d + q] - p[a + q]) / n);
+      for (let i = 0; i <= n; i++)
+        for (let j = 0; j <= n - i; j++) {
+          const x = cell(p[a] + ux * i + wx * j),
+            y = cell(p[a + 1] + uy * i + wy * j),
+            z = cell(p[a + 2] + uz * i + wz * j);
+          if (x < 0 || y < 0 || z < 0 || x >= M || y >= M || z >= M) continue;
+          const at = (z * M + y) * M + x;
+          close[at >> 3] |= 1 << (at & 7);
+        }
+    }
+    const covered = (x, y, z, nx, ny, nz) => {
+      for (let q = 0.009; q < 0.025; q += 0.004) {
+        const [i, j, k] = [cell(x + nx * q), cell(y + ny * q), cell(z + nz * q)];
+        if (i < 0 || j < 0 || k < 0 || i >= M || j >= M || k >= M) return false;
+        const at = (k * M + j) * M + i;
+        if (close[at >> 3] & (1 << (at & 7))) return true;
+      }
+      return false;
+    };
     const seen = new Map();
     for (const s of shapes)
       for (let v = 0; v < s.count; v++) {
@@ -746,6 +913,7 @@ export class Kit {
           k = all ? 0.22 + 0.78 * Math.min(1, (free / all) * 1.25) : 1;
           seen.set(key, k);
         }
+        if (s === this.inside && s.look[v * 4] === PAINT && s.look[v * 4 + 3] >= 1 && k > 0.4 && covered(x, y, z, nx, ny, nz)) k = 0.4;
         s.tint[v * 4 + 3] = k;
       }
   }
@@ -814,6 +982,7 @@ class Sheet {
   }
   // (`dots`: how fine, for a centimetre. What is only seen by looking back needs less.)
   region(w, h, draw, dots = DOTS) {
+    if (!(w > 0 && h > 0)) throw new Error('a panel of no size');
     const pw = Math.ceil(w * dots),
       ph = Math.ceil(h * dots),
       n = Math.ceil((pw + 4) / 8);
@@ -997,7 +1166,7 @@ class Pen {
     const a = k => Math.PI * (1.25 - 1.5 * k),
       p = (k, q) => [x + Math.cos(a(k)) * r * q, y + Math.sin(a(k)) * r * q];
     for (let i = 0; i <= 10; i++) this.line([p(i / 10, i % 5 ? 0.82 : 0.7), p(i / 10, 0.92)], r * 0.05, { color: i / 10 >= red ? '#d8412e' : ink, high: -0.4, rough: 0.3, lit });
-    if (label) this.text(label, x, y - r * 0.52, Math.min(0.55, r * 0.3), ink, { lit });
+    if (label) this.text(label, x, y - r * 0.47, Math.min(0.55, r * 0.3, (r * 1.02) / label.length), ink, { lit }); // (between the ends of the scale)
     this.line([p(at, -0.15), p(at, 0.78)], r * 0.07, { color: '#f0702a', high: -0.2, rough: 0.4, lit: 0.6 });
     return this.round(x, y, r * 0.13, { color: '#2a2b2d', high: 0.1, rough: 0.5 });
   }
