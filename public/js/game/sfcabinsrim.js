@@ -668,7 +668,7 @@ export function gunboat(k, own = null) {
 // moulded so a wet cloth cleans them, a counter on each thing that is charged for by the hour, and a slot for the licence.
 export function corporate(k, own = null) {
   const s = materials({ shell: 0xa9aca8, frame: 0xbfc1bc, tub: 0x5d6468, trim: 0xc8641e, hull: 0xa85a3c, mark: 0xd8d4c8, floor: 0x565c60, leather: 0x2f4a4e, roll: 0x2a2f32, web: 0xc8641e, face: '#1d2a2e', ink: '#cfe6e2', gloss: 0.36, lit: { on: 0xffb040, good: 0x46e0c0, cool: 0x5ad0e8 }, ...own?.tint }),
-    white = paint(0xc6c8c2, 0.3),
+    white = paint(own?.moulding ?? 0xc6c8c2, own?.moulding ? 0.42 : 0.3),
     dark = paint(0x33393d, 0.42),
     teal = 0x35d8c0,
     A = [0, 0.33, 0.62, 0.92, 1.25, 1.6],
@@ -732,7 +732,7 @@ export function corporate(k, own = null) {
     left: null,
     right: null,
     look: { x: -0.296, m: white, trim: dark, arm: [[-0.255, -0.035, -0.575], [-0.36, -0.07, -0.62], [-0.52, -0.115, -0.72]], armR: 0.011 },
-    floor: { lean: 0.0, top: white, lip: dark, side: s.shell },
+    floor: { lean: 0.0, top: own?.top ?? s.tub, lip: dark, side: s.shell },
     rib: null,
     shelves: { x: 0.375, w: 0.19 },
     onLeft: [
@@ -752,14 +752,16 @@ export function corporate(k, own = null) {
       k.at(0, 0.03, -0.031, 0.3, 0, 0, () => k.box(0.012, 0.034, 0.012, s.trim, 0.005));
     } },
     sit: null,
-    back: { m: s.shell, y: -0.05 }
+    back: { m: s.shell, y: -0.05 },
+    ...own?.desk
   });
   // cheek panels: slates of glass on one stalk each, clipped in, swapped at the depot
   k.both(e => {
     k.at(e * 0.358, -0.174, -0.468, -0.12, -e * 0.62, 0, () => {
-      const o = rounded([[-0.084, -0.093, 0], [0.084, -0.093, 0], [0.084, 0.093, 0], [-0.084, 0.093, 0]], 0.03, 5).map(p => [p[0], p[1]]);
-      k.at(0, 0, -0.002, () => k.prism(o, 0.02, white, 0.005));
-      board(k, s, 0.14, 0.158, e < 0 ? [
+      const o = own?.slate?.cut.map(([x, y]) => [e * x, y]) ?? rounded([[-0.084, -0.093, 0], [0.084, -0.093, 0], [0.084, 0.093, 0], [-0.084, 0.093, 0]], 0.03, 5).map(p => [p[0], p[1]]);
+      if (own?.slate && e < 0) o.reverse();
+      k.at(0, 0, -0.002, () => k.prism(o, 0.02, own?.slate?.m ?? white, 0.005));
+      board(k, s, 0.14, 0.158, own?.slate ? own.slate[e < 0 ? 'left' : 'right'] : e < 0 ? [
         [3.4, [[1, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'good', 'HULL'], ['thrust', 'on', 'DRV']]]]],
         [2.2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]
       ] : [
@@ -769,6 +771,7 @@ export function corporate(k, own = null) {
       ], { screws: false, rim: dark });
     });
     k.tube([[e * 0.37, -0.2, -0.5], [e * 0.4, -0.27, -0.52], [e * 0.4, -0.33, -0.5]], 0.013, dark);
+    if (own?.side) return;
     limb(k, [[0.62, -0.185, -0.12], [0.63, -0.18, 0.1], [0.62, -0.185, 0.4]].map(p => m(e, p)), [0.03, 0.036, 0.03], s.leather, { seg: 12, flat: 1.2, to: [0, -0.1, 0.1], close: 'roll' });
     limb(k, [[0.655, -0.24, -0.16], [0.66, -0.235, 0.1], [0.655, -0.24, 0.45]].map(p => m(e, p)), [0.02, 0.022, 0.02], white, { seg: 10, to: [0, -0.1, 0.1], close: 'roll' });
   });
@@ -786,9 +789,17 @@ export function corporate(k, own = null) {
     k.both(e => k.strap([[e * 0.07, 0.52, 0.385], [e * 0.08, 0.4, 0.33], [e * 0.09, 0.18, 0.3], [e * 0.12, 0.02, 0.26]], 0.04, s.web, [0, 0, -1]));
     k.at(0, -0.12, 0.14, () => k.cyl(0.07, 0.11, 0.2, dark, 20));
   });
-  // pressed into the side under the sill: three ribs to stiffen it, and a pocket for what he brought with him
-  k.both(e => {
-    for (let i = 0; i < 3; i++) limb(k, [[-0.53, 0.012], [-0.49, -0.008], [-0.35, -0.012], [-0.2, -0.008], [-0.16, 0.012]].map(([z, d]) => [e * (along(sill, z)[0] + d), -0.172 - i * 0.038, z]), [0.006, 0.0075, 0.0085, 0.0075, 0.006], white, { seg: 8, steps: 4, to: [0, -0.2, 0] });
+  // under the sill: a grille in one moulded surround, where the cabin's air goes back, and a pocket for what he brought with him
+  if (own?.side) k.both(e => own.side(k, s, e, sill));
+  else k.both(e => {
+    const q = [[-0.54, -0.292], [-0.2, -0.292], [-0.2, -0.158], [-0.54, -0.158]].map(([z, y]) => [along(sill, z)[0] - 0.004, y, z]);
+    k.on(flip(e, q), (kit, W, H) => {
+      const o = rounded([[-W / 2, -H / 2, 0], [W / 2, -H / 2, 0], [W / 2, H / 2, 0], [-W / 2, H / 2, 0]], 0.026, 5),
+        t = rounded([[-W / 2 + 0.014, -H / 2 + 0.014, 0], [W / 2 - 0.014, -H / 2 + 0.014, 0], [W / 2 - 0.014, H / 2 - 0.014, 0], [-W / 2 + 0.014, H / 2 - 0.014, 0]], 0.016, 5);
+      k.at(0, 0, 0.007, () => k.prism(o.map(p => [p[0], p[1]]), 0.016, white, 0.004, { holes: [t.map(p => [p[0], p[1]])] }));
+      k.at(0, 0, 0.002, () => k.box(W - 0.02, H - 0.02, 0.004, dark, 0.001));
+      for (let i = 0; i < 7; i++) k.at(0, -H / 2 + 0.024 + (i * (H - 0.048)) / 6, 0.007, 0.6, 0, 0, () => k.box(W - 0.02, 0.003, 0.016, s.shell, 0.001));
+    });
     k.at(e * 0.672, -0.21, 0.3, 0, -e * HALF, 0, () => {
       k.prism(rounded([[-0.13, -0.075, 0], [0.13, -0.075, 0], [0.13, 0.05, 0], [-0.13, 0.05, 0]], 0.03, 5).map(p => [p[0], p[1]]), 0.03, dark, 0.006);
       if (e > 0) k.at(0.02, 0.052, -0.012, 0.0, 0, 0.05, () => k.box(0.15, 0.05, 0.006, s.trim, 0.001));
