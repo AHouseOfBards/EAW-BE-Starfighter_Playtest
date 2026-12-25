@@ -938,10 +938,10 @@ export class ParticleManager {
       return null;
     }
     if (!d || d instanceof Promise) return null;
-    // (`drop`: its emitters whose texture this matches are left out, as an effect of its own)
-    if (opts.drop && d.emitters.some(e => opts.drop.test(e.texture || ''))) {
+    // (`drop`: its emitters that this picks are left out, as an effect of its own)
+    if (opts.drop && d.emitters.some(e => opts.drop.test(e))) {
       const own = key + '|' + opts.drop.source;
-      if (!defs.has(own)) defs.set(own, { ...d, emitters: d.emitters.filter(e => !opts.drop.test(e.texture || '')) });
+      if (!defs.has(own)) defs.set(own, { ...d, emitters: d.emitters.filter(e => !opts.drop.test(e)) });
       key = own;
       d = defs.get(key);
       if (!d.emitters.length) return null;
