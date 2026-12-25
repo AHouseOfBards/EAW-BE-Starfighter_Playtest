@@ -1911,7 +1911,6 @@ export class Renderer {
     if (state !== 'ready') return state === 'missing';
     const l = px.local,
       shown = u.world?.starfighterMode ? effectScale(px.name, u.type) : 1;
-    if (!shown) return true;
     const sys = this.fxParticles.spawn(
       px.name,
       f => {

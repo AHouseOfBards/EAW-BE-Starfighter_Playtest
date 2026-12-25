@@ -7,8 +7,8 @@ import { SF_SOURCES, sfSource } from './sffactions.js';
 const model = type => type?.str('Space_Model_Name') || '';
 const source = () => SF_SOURCES[sfSource()];
 
-// How large the effect on a ship or craft is drawn, of its own size: 0 leaves it out. An entry's third part, if any, is
-// the models it is for: the same effect can fit one ship's engines and flood another's.
+// How large the effect on a ship or craft is drawn, of its own size. An entry's third part, if any, is the models it is
+// for: the same effect can fit one ship's engines and flood another's.
 export function effectScale(name, type = null) {
   return source()?.effectScale?.find(([re, , ship]) => re.test(name) && (!ship || ship.test(model(type))))?.[1] ?? 1;
 }
