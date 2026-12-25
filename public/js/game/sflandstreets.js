@@ -438,6 +438,13 @@ export function placesOf(land, busy, army, wall, paves) {
     },
     // a lawn with a few trees
     grove(x, y, sx, sy, v) {
+      const D = land.dome;
+      // (a large shield would come down through it: a statue there, clear of that, on paving)
+      if (D && Math.abs(Math.hypot(x - D.x, y - D.y) - D.r) < 71) {
+        if (!add('paving', 0.4, x, y, 0, 58)) return;
+        on('plinth', 0, x + sx * 14, y + sy * 14, 0, 0.6);
+        return on('statue', v(0), x + sx * 14, y + sy * 14, sx > 0 ? 180 : 0, 0.6 + KINDS.plinth.size[2], 0.9);
+      }
       if (!add('lawn', 0, x, y, 0, 52)) return;
       on('grass', 0, x, y, 0, KINDS.lawn.size[2] - 0.3);
       for (let k = 0; k < 5; k++) {
