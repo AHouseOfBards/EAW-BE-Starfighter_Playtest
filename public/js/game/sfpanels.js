@@ -11,6 +11,7 @@ const DEG = Math.PI / 180,
   ROUND_SCREEN = 1;
 const _ray = new THREE.Raycaster(),
   _dir = new THREE.Vector3(),
+  _eye = new THREE.Vector3(),
   _q = new THREE.Quaternion();
 // (the cockpit is drawn on a layer of its own)
 _ray.layers.enableAll();
@@ -44,8 +45,8 @@ function hit(view, side, up, screen = false) {
   if (is === undefined) {
     const s = side * DEG,
       u = up * DEG;
-    _dir.set(Math.sin(s) * Math.cos(u), Math.sin(u), -Math.cos(s) * Math.cos(u)).applyQuaternion(view.root.quaternion);
-    _ray.set(view.root.position, _dir);
+    // (from where its meshes are: until they are drawn again they are still in the place of the last frame)
+    _ray.set(_eye.setFromMatrixPosition(view.root.matrixWorld), _dir.set(Math.sin(s) * Math.cos(u), Math.sin(u), -Math.cos(s) * Math.cos(u)).transformDirection(view.root.matrixWorld));
     _ray.far = 4;
     is = _ray.intersectObjects(screen ? view.screenMeshes : view.panelMeshes, false).length > 0;
     view.panels.set(key, is);
