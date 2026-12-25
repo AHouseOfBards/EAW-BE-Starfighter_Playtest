@@ -5,6 +5,8 @@
 import { db } from '../gamedata.js';
 import { isGun } from './sfheat.js';
 import { isBomberType } from './sfstats.js';
+import { starfighterProfileForType } from './sfdefs.js';
+import { isIonShot } from './projflight.js';
 import { fleetForFaction, sfKin, sfOwn, sfSource, SF_SOURCES } from './sffactions.js';
 import { SHIP_GUN_FIT } from './sfshipfit.js';
 
@@ -262,6 +264,19 @@ export function pilotArmor(target, from, proj, damageType, shield) {
           ? null
           : 'laser';
   return kind ? row[kind][shield ? 1 : 0] : null;
+}
+
+// A craft's shot at a ship goes to its shields and hull, never to its power, unless it is an ion gun's (the game would
+// take the power first of any shot that does energy damage: Halo's plasma and torpedoes, which so did nothing to a large
+// ship). `ownTorps` in a source (sffactions.js): torpedoes whose own damage is far from any other game's. They hit as the
+// craft's do that a person flies. Returns the share of `amount` that lands.
+export function craftShotAtShip(from, opts, amount) {
+  const proj = opts?.proj,
+    own = proj && SF_SOURCES[sfSource()]?.ownTorps?.test(proj.name);
+  if (!proj || (isIonShot(proj) && !own)) return 1;
+  if (proj.bool('Projectile_Does_Energy_Damage')) opts.sfStrike = true; // (sim.js applyDamage: none of it to the ship's power)
+  const most = own && amount > 0 ? starfighterProfileForType(from.type)?.torpCapDmg : 0;
+  return most > 0 && amount > most ? most / amount : 1;
 }
 
 // Brings a newly spawned fleet ship's shield recharge, hardpoint health and gun range to its class's (MATCH).
