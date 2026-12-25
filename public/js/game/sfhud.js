@@ -109,6 +109,7 @@ const markSize = (camera, half, d, h, u) => Math.max(22 * u, Math.min(h * 0.32, 
 // A marker that has to be found (sf.objectives `big`): four corner brackets round the spot, its name and distance above.
 // Round something large (`half` across), so that its words are clear of it.
 // `free(x, y, w, h)` says whether its words would stand clear of a nearer marker's; if not, it is its brackets alone.
+// `under(wide, top, bottom)` says whether its words go under it instead, away from the crosshair.
 // Keeps what is drawn next out of `rects` ({ x, y, w, h } each), until ctx.restore().
 function keepOut(ctx, width, height, rects) {
   for (const o of rects) {
@@ -119,9 +120,9 @@ function keepOut(ctx, width, height, rects) {
   }
 }
 
-function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null, words = null, width = 0, height = 0) {
-  const k = 9 * u,
-    top = Math.max(p.y - r, 110 * u); // (its words clear of the top bar)
+function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null, words = null, width = 0, height = 0, under = null) {
+  const k = 9 * u;
+  let top = Math.max(p.y - r, 110 * u); // (its words clear of the top bar)
   ctx.save();
   ctx.lineWidth = 2.2 * u;
   ctx.shadowColor = 'rgba(0,0,0,.8)';
@@ -142,6 +143,7 @@ function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null, words = null, w
   ctx.font = `bold ${Math.round(12 * u)}px ${FONT_MONO}`;
   ctx.textAlign = 'center';
   const wide = ctx.measureText(obj.label).width + 10 * u;
+  if (under?.(wide, top, p.y + r)) top = p.y + r + 32 * u;
   if (free && !free(p.x - wide / 2, top - 29 * u, wide, 28 * u)) return ctx.restore();
   // (`plate`: over a planet's bright ground and sky, its text is on a dark plate)
   if (obj.plate) {
@@ -164,6 +166,14 @@ export function labelBeside(overPanel, x, other, y, w, h) {
     return true;
   };
   return clear(x) ? x : clear(other) ? other : null;
+}
+
+// Whether a big mark's words, `wide` across and just above `top`, go under it instead, because the crosshair at `aim` would
+// be on them. `was`: they are under it already, and stay there until the crosshair is well clear, so that they do not jump
+// to and fro while the nose moves.
+export function wordsUnder(aim, x, top, wide, u, was) {
+  const room = (was ? 34 : 20) * u;
+  return Math.abs(aim.x - x) < wide / 2 + room && aim.y > top - 29 * u - room && aim.y < top - u + room;
 }
 
 // The last place on the way from the middle of the view to `x`, `y` that is `room` short of the cockpit's panels: where an
@@ -497,6 +507,8 @@ const KILL_MARK = 600;
 
 export class BattlefrontHUD {
   constructor() {
+    this.aimAt = { x: 0, y: 0 }; // where the crosshair is
+    this.under = new Set(); // the objectives' marks whose words are under them (wordsUnder)
     this.canvas = null;
     this.ctx = null;
     this.visible = false;
@@ -923,6 +935,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
     {
       if (!this.reticleEl?.isConnected) this.reticleEl = document.querySelector('.chase-reticle');
       const ret = this.reticleEl;
+      this.aimAt = { x: cx, y: cy };
       if (ret) {
         let tf = '',
           off = false;
@@ -939,6 +952,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
               vw,
               vh
             );
+          if (p) this.aimAt = { x: (p.x / vw) * width, y: (p.y / vh) * height };
           if (p) tf = `translate(${(p.x - vw / 2).toFixed(1)}px, ${(p.y - vh / 2).toFixed(1)}px)`;
           off = cine && (!p || p.x < 0 || p.y < 0 || p.x > vw || p.y > vh);
         }
@@ -1399,7 +1413,14 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ctx.strokeStyle = sideColour(obj.color) || '#ffd87a';
             ctx.fillStyle = sideColour(obj.color) || '#ffd87a';
             if (obj.big) {
-              drawBigMark(ctx, p, obj, d, uiScale, markSize(camera, obj.half, d, height, uiScale), free, words, width, height);
+              const key = sf.objectives.indexOf(obj),
+                // (not under it over a cockpit's screens)
+                under = (wide, t, bottom) => {
+                  const on = !overPanel?.(p.x, bottom + 30 * uiScale) && wordsUnder(this.aimAt, p.x, t, wide, uiScale, this.under.has(key));
+                  this.under[on ? 'add' : 'delete'](key);
+                  return on;
+                };
+              drawBigMark(ctx, p, obj, d, uiScale, markSize(camera, obj.half, d, height, uiScale), free, words, width, height, under);
               continue;
             }
             const said = `${obj.label} ${d}m`;

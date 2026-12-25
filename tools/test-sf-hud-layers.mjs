@@ -3,6 +3,7 @@
 // remembered row draws exactly what a measured one does.
 import assert from 'node:assert/strict';
 import { topBarKey } from '../public/js/game/sftopbar.js';
+import { wordsUnder } from '../public/js/game/sfhud.js';
 import { drawRow } from '../public/js/game/hudtext.js';
 
 const fb = () => ({
@@ -74,5 +75,15 @@ memo.key = '';
 const reset = ctx();
 drawRow(reset, items(142), 14, 83, 120, 11.5, 'mono', 8, memo);
 assert(reset.measured > 0, 'an emptied memo (fonts loaded) measures again');
+
+// A mark's words go under it while the crosshair is on them, and do not jump to and fro at the edge.
+{
+  const on = (x, y, was = false) => wordsUnder({ x, y }, 500, 400, 60, 1, was);
+  assert.equal(on(500, 385), true, 'aimed just over a gun: under it');
+  assert.equal(on(500, 440), false, 'aimed under the mark: above it');
+  assert.equal(on(600, 385), false, 'aimed beside it: above it');
+  assert.equal(on(500, 425), false, 'at the edge, words above stay above');
+  assert.equal(on(500, 425, true), true, 'and words under it stay under');
+}
 
 console.log('sf hud layers: ok');
