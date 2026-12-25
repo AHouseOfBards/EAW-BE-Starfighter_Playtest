@@ -18,7 +18,7 @@ import { CINE_SHOTS } from './sfcinecams.js';
 import { HARDCORE } from './sfhardcore.js';
 import { MISSILE_LEAD } from './sfcockpitscopes.js';
 import { drawHealthTicks, drawTailMark } from './sfreticle.js';
-import { reachOf } from './sflandraid.js';
+import { arrivalSight, reachOf } from './sflandraid.js';
 import { AT_SLACK, shownAt } from './unitposes.js';
 import { PIT_FOV, panelAt } from './sfpanels.js';
 import { isField } from './sfscenery.js';
@@ -1413,7 +1413,11 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         if (below !== this.messagesTop && typeof document !== 'undefined') document.body.style.setProperty('--sf-messages-top', (this.messagesTop = below) + 'px');
 
         // 3D Objective Waypoints (suppressed until hyperspace reversion completes)
-        if (!inHyperspace && camera && sf.objectives?.length) {
+        // (nor through the cloud a pilot comes in through over land: they come up as it opens)
+        const sight = fighter?.hyper?.fly ? arrivalSight(fighter, fighter.world.time) : null,
+          open = sight ? (sight.held ? 0 : Math.max(0, 1 - 1.5 * sight.cloud)) : 1;
+        if (!inHyperspace && open > 0 && camera && sf.objectives?.length) {
+          ctx.globalAlpha = open;
           ctx.font = `bold ${Math.round(9 * uiScale)}px ${FONT_MONO}`;
           ctx.textAlign = 'center';
           const atEdge = [],
@@ -1473,6 +1477,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
               ctx.fillText(said, p.x, y);
             }
           }
+          ctx.globalAlpha = 1;
         }
 
         // Hyperspace Cutscene / Phase Transition Banner (EaW beveled command plaque)
