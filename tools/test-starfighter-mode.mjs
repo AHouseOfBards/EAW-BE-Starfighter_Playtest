@@ -883,6 +883,17 @@ const bigMap = await loadMap(dynamicName('large', 7));
   assert.equal(sf.endReason, 'time');
   const end = events.find(([k]) => k === 'sfEndCutscene')[1];
   assert.equal(end.winText, 'ENEMY FLEET RETREATING', 'and the beaten fleet retreats');
+  // Both Flagships come in facing each other on one line, with a rock field in the way of either one's own.
+  for (const side of [-1, 1]) {
+    const b = make(41 + side);
+    b.sf.beginLiveBattle();
+    const plain = b.sf.mapBlocks?.bind(b.sf);
+    b.sf.mapBlocks = () => [...(plain?.() || []), { x: side * 1900, y: 60, r: 700 }];
+    b.sf.beginLastFight();
+    const [f0, f1] = [b.st0, b.st1].map(st => b.sf.hullBox(st.flagship));
+    assert(Math.abs(f0.y - f1.y) < 1, `the Flagships of the last fight face each other (${Math.round(f0.y)}, ${Math.round(f1.y)})`);
+    assert(Math.hypot((side < 0 ? f0.x : f1.x) - side * 1900, f0.y - 60) > 700, 'and clear of the rocks');
+  }
   // The beaten ships turn away from the fleet in front of them, and none jumps through another: with each side's last
   // tier at the closest the fleets ever come, whichever side loses.
   for (const lose of [0, 1]) {
