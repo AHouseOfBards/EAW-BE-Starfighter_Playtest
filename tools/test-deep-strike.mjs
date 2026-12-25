@@ -322,6 +322,7 @@ for (const variant of ['capital', 'station']) {
   const marked = r.sf.getHudState(r.p0).objectives.map(o => o.label);
   for (const h of t.sfSystems) assert(marked.includes(systemName(h)), `the key system ${h.def.name} is marked by its name`);
   assert(!marked.includes('SYSTEM') && !marked.includes('FLAGSHIP') && marked.includes('ENGINES'), 'and none only as a system, nor the ship they are on');
+  assert(r.sf.getHudState(r.p0).objectives.filter(o => o.edge === 'nearest').length === t.sfSystems.length, 'out of view, an arrow points to the nearest of them');
   assert(!r.sf.closedTarget(t) && t.hardpoints.every(h => r.sf.closedPart(h) !== t.sfSystems.includes(h)), 'phase two: of its parts only the key systems are targets');
   for (const h of t.sfSystems) r.w.destroyHardpoint(t, h, null);
   r.run(0.5);
@@ -331,6 +332,7 @@ for (const variant of ['capital', 'station']) {
   const last = r.sf.getHudState(r.p0).objectives.find(o => o.label === 'FLAGSHIP'),
     core = coreOf(t);
   assert(last && Math.hypot(last.x - core.x, last.y - core.y, last.z - core.z) < 1, 'phase three: the target is marked');
+  assert.equal(last.edge, true, 'and an arrow points to it from anywhere');
   const by = [-60, 0, 60].flatMap(x => [-60, 0, 60].flatMap(y => [-60, 0, 60].map(z => [x, y, z])));
   assert(by.some(([x, y, z]) => r.w.meshStep(t, core.x, core.y, core.z, core.x + x, core.y + y, core.z + z) >= 0), 'on its hull');
   r.sf.phaseTimer = 50; // inside its alert (the last minute)

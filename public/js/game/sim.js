@@ -2243,7 +2243,10 @@ export class Unit {
     }
     if (b.health !== (old.health ?? 1)) this.rescaleHealth(b.health / (old.health ?? 1));
     const oldMax = this.maxShield;
-    this.maxShield = this.type.num('Shield_Points', 0) * b.shield * (adj ? adj.shield : 1);
+    // (in a starfighter mode a craft's or ship's full shields are the mode's own, not its file's (sfstats.js, sfdeepstrike.js):
+    // a bonus raises or lowers those)
+    if ((this.world.starfighterMode || this.world.sfModeAside) && old.shield > 0) this.maxShield *= b.shield / old.shield;
+    else this.maxShield = this.type.num('Shield_Points', 0) * b.shield * (adj ? adj.shield : 1);
     if (this.maxShield > oldMax) this.shield += this.maxShield - oldMax;
     else if (this.shield > this.maxShield) this.shield = this.maxShield;
     if (this.energy && b.energy !== (old.energy ?? 1)) {
