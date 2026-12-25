@@ -5,6 +5,7 @@
 import { crash } from './sfcrash.js';
 import { floorAt } from './sffloor.js';
 import { contact, landContact, landCrash } from './sflandhit.js';
+import { followWays } from './sflandways.js';
 import { peelOff, roomBeside } from './sflandraid.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
@@ -741,7 +742,12 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       fireAt = null;
       modeTag = 'form';
     }
-    if (world.sfLand) {
+    // (after its leader, into a tunnel of a map of our own)
+    const way = world.sfLand?.opts.ways && modeTag === 'form' && !peel ? { gx, gy, gz, want } : null;
+    if (way && followWays(world, u, null, lead, wingTop, way)) {
+      ({ gx, gy, gz, want } = way);
+      k = skillOf(world, u).turnSkill ?? 1;
+    } else if (world.sfLand) {
       _room.x = gx;
       _room.y = gy;
       _room.z = gz;
