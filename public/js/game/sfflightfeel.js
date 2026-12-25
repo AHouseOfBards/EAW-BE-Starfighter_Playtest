@@ -47,8 +47,8 @@ const STRAIN = { from: 0.55, build: 1.1, pass: 0.4 };
 // seconds. `loud` is the rush's volume at its fullest, `low` and `high` its pitch (Hz) from faint to full.
 export const SKIM = { reach: 260, from: 0.6, full: 1.6, build: 0.15, pass: 0.6, loud: 0.3, low: 320, high: 1500 };
 
-// The wind over a planet: its volume at its fullest and the share of it heard inside a cockpit, and its pitch (Hz).
-const WIND = { loud: 0.34, inside: 0.6, low: 170, high: 1100 };
+// The wind over a planet: its volume at its fullest, and its pitch (Hz).
+const WIND = { loud: 0.34, low: 170, high: 1100 };
 
 // Endless noise through a filter of `type`, silent until its `gain` is raised.
 function noise(ctx, out, type, Q) {
@@ -199,7 +199,7 @@ export class FlightFeel {
     // Over a planet: the wind about the craft, and gusts that sway the view (never the craft, nor where it aims)
     const land = world.sfLand,
       wind = land ? breeze(land, world.time + (world.sfAhead || 0)) : null;
-    this.blow(land ? windLoud(lead, input?.boosting ? 1 : 0, wind) : 0, !!chase?.inCockpit);
+    this.blow(land ? windLoud(lead, input?.boosting ? 1 : 0, wind) : 0);
     if (chase) chase.sway = land ? stormOf(wind.speed) * (0.35 + 0.65 * wind.gust) : 0;
     if (chase) {
       chase.strain = this.strain;
@@ -243,15 +243,15 @@ export class FlightFeel {
     return close * close * (3 - 2 * close) * fast;
   }
 
-  // The wind about the craft over a planet, `k` from 0 to 1: deeper than the rush and always there, duller `inside`.
-  blow(k, inside = false) {
+  // The wind about the craft over a planet, `k` from 0 to 1: deeper than the rush, and always there.
+  blow(k) {
     const a = this.audio,
       ctx = a?.ctx;
     if (!ctx || !a.master || (!this.wind && !(k > 0.01))) return;
     this.wind ||= noise(ctx, a.master, 'lowpass', 0.4);
     const now = ctx.currentTime;
-    this.wind.gain.gain.setTargetAtTime(a.sealed ? 0 : a.ducked(a.sfxVolume) * WIND.loud * (inside ? WIND.inside : 1) * k ** 1.4, now, 0.18);
-    this.wind.band.frequency.setTargetAtTime((WIND.low + (WIND.high - WIND.low) * k) * (inside ? 0.6 : 1), now, 0.2);
+    this.wind.gain.gain.setTargetAtTime(a.sealed ? 0 : a.ducked(a.sfxVolume) * WIND.loud * k ** 1.4, now, 0.18);
+    this.wind.band.frequency.setTargetAtTime(WIND.low + (WIND.high - WIND.low) * k, now, 0.2);
   }
 
   // The rush of air that is not there, `k` from 0 to 1: noise, louder and higher the harder the pilot skims.
