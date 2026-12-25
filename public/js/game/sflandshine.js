@@ -93,7 +93,8 @@ export class LandShine {
     const light = mostLight(),
       own = first.get(U.diffuse).toArray(),
       lit = Math.max(...picture.rgb.map((v, k) => v * own[k] * light[k])),
-      less = Math.min(1, LIT / Math.max(lit, 0.01)),
+      // (no more than this: its sides in the shade go darker with it)
+      less = Math.max(0.78, Math.min(1, LIT / Math.max(lit, 0.01))),
       S = lighting.sunSpecular.value,
       shine = first.get(U.specular).toArray(),
       peak = Math.max(...['r', 'g', 'b'].map((c, k) => shine[k] * S[c])) * gloss,
