@@ -130,7 +130,7 @@ const WISPS = { n: 44, box: 1500, near: 110, far: 700, size: 34, thick: 0.13, at
 const ABOVE = 26;
 // Vapour off the wingtips: how long it hangs (s), how often a new piece begins, how far off it is drawn, and on how many
 // craft at once.
-const VAPOUR = { life: 1.1, every: 0.045, far: 1500, most: 14, turn: 0.58 };
+const VAPOUR = { life: 0.7, every: 0.045, far: 1500, most: 14, turn: 0.58 };
 const SMOKE = { life: 2.6, every: 0.07 };
 
 // A craft's two wingtips from the points `P` of its hull: its widest point on one side, and just across from it on the
@@ -225,7 +225,7 @@ export class LandAir {
         if (P.length < 2) continue;
         const of = q => P[Math.round(q * (P.length - 1))],
           age = q => clamp((now - of(q).t) / VAPOUR.life);
-        light.band(P, q => r * (0.025 + 0.13 * age(q)), q => 0.62 * of(q).k * (1 - age(q)) ** 1.4 * clamp(q * 6), white, BAND.vapour, now, r * 0.8);
+        light.band(P, q => r * (0.03 + 0.05 * age(q)), q => 0.5 * of(q).k * (1 - age(q)) ** 1.4 * clamp(q * 6), white, BAND.vapour, now, r * 0.8);
       }
     }
     for (const w of this.falls) {
