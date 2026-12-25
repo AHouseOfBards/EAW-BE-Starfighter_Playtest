@@ -492,6 +492,36 @@ function mesh(k, clay, { A, B, C, at, wrap }, back) {
         }
 }
 
+// Whether the pilot can ever have what lies that way in his view: his head turns 100 degrees to a side, 66 up and 37 down
+// (freeLook in sfchase.js), and round that is the picture, at its widest at full boost and on the widest screens. With his
+// head right up the top of the picture is well past straight up, so he sees places over and behind him that he could not turn to.
+const HEAD = { side: 100.3, up: 65.9, down: -37.3, high: Math.tan((33 * Math.PI) / 180), wide: Math.tan((33 * Math.PI) / 180) * (32 / 9) };
+let sight = null;
+export function inSight(x, y, z) {
+  if (!sight) {
+    sight = new Uint8Array(91 * 91); // (every two degrees: to a side, and up)
+    const D = Math.PI / 180;
+    for (let i = 0; i < 91; i++)
+      for (let j = 0; j < 91; j++) {
+        const h = Math.sin((j * 2 - 90) * D),
+          l = Math.cos((j * 2 - 90) * D);
+        look: for (let r = Math.max(0, i * 2 - HEAD.side); r < 184; r += 3)
+          for (let q = 0; q <= 26; q++) {
+            const p = (HEAD.down + ((HEAD.up - HEAD.down) * q) / 26) * D,
+              c = Math.cos(r * D) * l,
+              f = h * Math.sin(p) + c * Math.cos(p);
+            if (f > 0 && Math.abs(h * Math.cos(p) - c * Math.sin(p)) <= f * HEAD.high && Math.sin(r * D) * l <= f * HEAD.wide) {
+              sight[i * 91 + j] = 1;
+              break look;
+            }
+          }
+      }
+  }
+  const across = Math.abs(Math.atan2(x, -z)) * (90 / Math.PI),
+    up = (Math.asin(y / (Math.hypot(x, y, z) || 1)) / Math.PI + 0.5) * 90;
+  return !!sight[Math.round(across) * 91 + Math.round(up)];
+}
+
 // Leaves out what he can never see: the eye stays where it is, so what lies behind something else is not drawn. (After the
 // light has been worked out: that goes round corners.)
 export function unseen(s) {
@@ -553,10 +583,11 @@ export function unseen(s) {
       past[y * W + x] = m;
     }
   const keep = [];
-  // (nor does he ever look straight down or straight behind him: CockpitView turns his head so far and no further)
+  // (nor what is where his head never turns: looked for at the corners, half way along the sides and in the middle)
   const never = t => {
-    const P = [0, 1, 2].map(i => s.idx[t * 3 + i] * 3);
-    return P.every(i => q[i + 1] < (24 / 180) * H) || P.every(i => Math.abs(q[i] / W - 0.5) > 152 / 360);
+    const P = [0, 1, 2].map(i => s.idx[t * 3 + i] * 3),
+      see = (a, b, c) => inSight(p[a] + p[b] + p[c], p[a + 1] + p[b + 1] + p[c + 1], p[a + 2] + p[b + 2] + p[c + 2]);
+    return !(see(...P) || P.some((i, j) => see(i, i, i) || see(i, i, P[(j + 1) % 3]) || see(i, P[(j + 1) % 3], P[(j + 1) % 3])));
   };
   for (let t = 0; t < n; t++) if (!never(t) && (round(t) || each(t, 0.7, (i, d) => d < past[i] + 0.004))) keep.push(s.idx[t * 3], s.idx[t * 3 + 1], s.idx[t * 3 + 2]);
   // (and the corners that nothing uses any more)
