@@ -356,9 +356,10 @@ export function bubble(k, rows, m, { n = 5, foot = null, r = 0.013, sill = 0.024
     // (as thick as the sill where it leaves it)
     limb(k, whole(f), whole(f).map((_, i) => { const q = Math.min(i, 2 * n - i); return q > 1 ? r * 1.1 : q ? r * 1.1 + (sill - r) * 0.35 : sill; }), m, { flat: 1.1, seg: 10, steps: 3, to });
   }
-  for (const e of [1, -1]) for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < n; i++) put(j, ...[arcs[j][i], arcs[j + 1][i], arcs[j + 1][i + 1], arcs[j][i + 1]].map(p => side(e, p)));
-  // (its back a hair behind the tub's, which it meets: in one plane they would flicker)
-  const back = arcs[arcs.length - 1].map(p => [p[0], p[1], p[2] + 0.005]);
+  // (its back a hair behind the tub's, or in one plane they would flicker: the hull goes on to it)
+  const back = arcs[arcs.length - 1].map(p => [p[0], p[1], p[2] + 0.005]),
+    skins = [...arcs.slice(0, -1), back];
+  for (const e of [1, -1]) for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < n; i++) put(j, ...[skins[j][i], skins[j + 1][i], skins[j + 1][i + 1], skins[j][i + 1]].map(p => side(e, p)));
   for (const e of [1, -1]) for (let i = 0; i < n; i++) wall(k, [back[i], back[i + 1], [0, back[i + 1][1], back[0][2]], [0, back[i][1], back[0][2]]].map(p => side(e, p)), skin, to);
   for (const [j, w = r, mm = m, flat = 1.4] of arches) {
     // (each foot stands on the sill's middle, a little wider than the hoop: it must not come out under it)
@@ -1230,10 +1231,10 @@ export function cage(k, s, at, { bars = [], panes = [], skins = [], to = [0, 0.0
     const q = names.map(n => P(n, e));
     pane(k, ...(q.length === 3 ? [...q, q[2]] : q));
   }
+  // (the back wall stands a hair behind the tub's, or in one plane the two would flicker: the other walls go on to it)
+  const rear = new Set(skins.map(([names]) => names.map(n => P(n, 1)[2])).filter(z => z[0] > 0.4 && z.every(v => v === z[0])).map(z => z[0]));
   for (const [names, m = s.tub, o = {}] of skins) for (const e of sides(names)) {
-    let q = names.map(n => P(n, e));
-    // (the back wall stands a hair behind the tub's: in one plane the two would flicker)
-    if (q.every(p => p[2] === q[0][2] && p[2] > 0.4)) q = q.map(([x, y, z]) => [x, y, z + 0.005]);
+    const q = names.map(n => P(n, e)).map(([x, y, z]) => [x, y, rear.has(z) ? z + 0.005 : z]);
     wall(k, q.length === 3 ? [...q, q[2]] : q, m, to, o);
   }
 }

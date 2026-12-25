@@ -622,7 +622,8 @@ export const scimitar = k =>
         k.beam([lerp(on(i, r, tip), on(i, R, Z), 0.012), on(i, R + 0.008, Z)], 0.026, 0.022, T.shell, { to: [0, cy, 0], r: 0.004 });
         k.at(...on(i, R - 0.012, Z + 0.004), 0, 0, ((i + 0.5) / 4) * Math.PI, () => k.box(0.04, 0.05, 0.034, T.frame, 0.005));
         k.at(...on(i, r, tip + 0.0145), () => k.bolt(0.006, T.steel));
-        pane(k, on(i, r, tip - 0.008), on(i + 1, r, tip - 0.008), on(i + 1, R + 0.02, Z - 0.014), on(i, R + 0.02, Z - 0.014));
+        // (so far out that the middle of its straight edge is behind the round frame too)
+        pane(k, on(i, r, tip - 0.008), on(i + 1, r, tip - 0.008), on(i + 1, R + 0.068, Z - 0.014), on(i, R + 0.068, Z - 0.014));
       }
       k.beam(ring(r, tip), 0.03, 0.028, T.shell, { closed: true, to: [0, cy, 0], r: 0.004 });
       pane(k, ...ring(r, tip - 0.008));
