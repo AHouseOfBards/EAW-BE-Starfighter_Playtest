@@ -626,7 +626,7 @@ export function longsword(k) {
     [0.24, 0.28, [[1, [[1, 'card', '', '#b8861e']]], [2, [[1, 'vent', '']]]], { dots: 12 }]
   ]);
   const wx = () => X(-1.44) + 0.036,
-    onL = (z, y, w, h, rows, o) => k.at(wx(z), y, z, 0, HALF, 0, () => board(k, s, w, h, rows, { dots: 16, body: 0.02, ...o }));
+    onL = (z, y, w, h, rows, o) => k.at(wx(z), y, z, 0, HALF, 0, () => board(k, { ...s, big: 1.2 }, w, h, rows, { dots: 16, body: 0.02, ...o }));
   onL(-0.29, -0.2, 0.3, 0.2, [[1, [[1, 'text', 'BAY DOORS', 1]]], [2.6, [[1, 'guards', '', ['OPEN', 'JAM']], [1, 'signs', [['SHUT', 'good', 'shut'], ['OPEN', 'on', 'open']], 1]]]]);
   onL(0.1, -0.2, 0.3, 0.2, [[1, [[1, 'text', 'GUN HEAT', 1]]], [2.1, [[1, 'blank']]], [1.6, [[2.4, 'toggles', [['FEED 1', 1], ['FEED 2', 1], ['FEED 3', 1], ['FEED 4', 1]]], [1, 'signs', [['HOT', 'bad', 'heat'], ['LOCKED', 'on', 'gunsLocked']], 1]]]]);
   // (how hot each gun runs: the guns' own heat, on a bar that fills to the right)

@@ -18,15 +18,17 @@ const byWhom = () => {
   return names.find(n => !/^(byWhom|text|write|say|draw|region|panel|sign|at|both|build|one|note|Kit|new|Array|forEach|eval|map)$/.test(n)) || '';
 };
 
-// [{ text, script, at, kind, size, lamp }], in the order they are drawn. `script`: the letters it is written in ('' ours).
+// [{ panel (its number), text, script, at, kind, size, lamp }], in the order they are drawn. `script`: the letters it is written in ('' ours).
 export function wordsOf(id) {
   const out = [],
     k = new Kit(CABINS[id].seed, CABINS[id].print),
     region = k.sheet.region.bind(k.sheet),
     sign = k.sign.bind(k);
-  let lamp = '';
+  let lamp = '',
+    panel = 0;
   k.sign = (text, w, h, hex, name, o) => ((lamp = name), sign(text, w, h, hex, name, o), (lamp = ''));
   k.sheet.region = (w, h, draw, dots) => {
+    panel++;
     const e = k.m.elements,
       at = placeOf([e[12], e[13], e[14]]);
     return region(w, h, p => {
@@ -34,7 +36,7 @@ export function wordsOf(id) {
       p.text = (t, x, y, size, color, o = {}) => {
         const script = o.script ?? p.s.script,
           said = String(p.s.words[t] ?? t);
-        if (said.trim()) out.push({ text: said, script, at, kind: lamp ? 'lamp' : byWhom(), size, lamp, x, y, w, h, wide: o.wide || 1, align: o.align || 'center', read: size / k.m.elements[0] });
+        if (said.trim()) out.push({ panel, text: said, script, at, kind: lamp ? 'lamp' : byWhom(), size, lamp, x, y, w, h, wide: o.wide || 1, align: o.align || 'center', far: Math.hypot(e[12], e[13], e[14]) });
         return text(t, x, y, size, color, o);
       };
       draw(p);

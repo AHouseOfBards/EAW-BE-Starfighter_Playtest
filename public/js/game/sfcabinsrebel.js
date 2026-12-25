@@ -475,7 +475,7 @@ export function ewing(k) {
     onLeft: [
       [-0.42, 0.13, [[1, [[1, 'dials', 'FUEL', [['MAIN', 0.8], ['AUX', 0.55]]]]]]],
       [-0.215, 0.25, [[1, [[2, 'dials', '', [['1', 0.62], ['2', 0.6]]], [3, 'lever', 'THROTTLE', 'throttle', ['FULL', 'IDLE'], KNOBS.block(s), { long: 0.09, wide: 0.06 }]]]]],
-      [0.03, 0.21, [[3, [[1, 'keys', 'COMMS', ['wwbw.r', 'w.wwbw']]]], [3, [[2, 'signs', [['SQUADRON', 'good', 'comms']], 1], [2, 'toggles', [['SQD', 1], ['FLT', 1]]]]]]],
+      [0.03, 0.21, [[3, [[1, 'keys', 'COMMS', ['wwbw.r', 'w.wwbw']]]], [3, [[2, 'signs', [['WING', 'good', 'comms']], 1], [2, 'toggles', [['SQD', 1], ['FLT', 1]]]]]]],
       [0.26, 0.2, [[1, [[1, 'breakers', 'BREAKERS', ['G1', 'G2', 'G3', 'E1', 'E2', 'SHD', 'NAV', 'COM', 'DRD', 'AIR', 'TGT', 'LTS']]]]], { dots: 20 }]
     ],
     onRight: [
@@ -660,7 +660,7 @@ export function ywing(k) {
   });
   // left: the comms set, engines, breakers
   shelf(k, s, -0.36, 0.17, -0.325, [
-    [-0.463, 0.142, [[3, [[2, 'signs', [['SQUADRON', 'good', 'comms']], 1], [2, 'keys', '', ['wrwg', 'ww.a']]]], [3, [[1, 'card', 'BOMB RUN']]]]],
+    [-0.463, 0.142, [[3, [[2, 'signs', [['WING', 'good', 'comms']], 1], [2, 'keys', '', ['wrwg', 'ww.a']]]], [3, [[1, 'card', 'BOMB RUN']]]]],
     [-0.27, 0.24, [[1, [[3, 'lever', 'THROTTLE', 'throttle', ['FULL', 'IDLE'], KNOBS.twin(s), { long: 0.085, wide: 0.06 }], [2, 'dials', '', [['FUEL', 0.7]]]]]]],
     [-0.04, 0.2, [[4, [[2, 'speaker', 'COMMS'], [2, 'knob', 'CHANNEL']]], [2, [[2, 'toggles', [['INT', 1], ['SQD', 1], ['FLT', 0]]]]]]],
     [0.17, 0.2, [[1, [[1, 'breakers', 'BREAKERS - PULL TO CUT', ['L1', 'L2', 'ION', 'VNS', 'GEN', 'SHD', 'NAV', 'COM', 'DRD', 'AIR', 'LTS', 'TGT', 'TB1', 'TB2']]]], [0.6, [[1, 'hazard']]]], { dots: 20 }]
@@ -815,7 +815,7 @@ export function awing(k) {
     k.at(0, -0.022, 0.006, HALF, 0, 0, () => k.cyl(0.027, 0.027, 0.03, s.dark, 24));
     k.at(0, -0.022, 0.0225, () => k.panel(0.042, 0.042, p => p.dial(2.1, 2.1, 2, { at: 0.2, red: 2, ink: '#ffffff', lit: 0.6 }), s.dark, { dots: 30 }));
   });
-  k.at(-0.125, 0.3785, -0.096, 1.32, 0, 0, () => k.panel(0.09, 0.018, p => p.face('#b8b2a0', { rough: 0.35, metal: 0.8 }).text('RZ-1  No. 214', 4.5, 0.9, 0.75, '#26221a'), s.steel, { dots: 30 }));
+  k.at(-0.125, 0.3785, -0.096, 1.32, 0, 0, () => k.panel(0.09, 0.018, p => p.face('#b8b2a0', { rough: 0.35, metal: 0.8 }).text('RZ-1  214', 4.5, 0.9, 0.75, '#26221a'), s.steel, { dots: 30 }));
 
   // ---- outside: a wedge that falls away on every side, and a gun at each wing tip
   k.outer(() => {
@@ -924,7 +924,7 @@ export function bwing(k) {
     floor: { lean: 0, inner: 0.27 },
     rib: { zs: [-0.5, -0.32, 0.25], m: s.frame },
     onLeft: [
-      [-0.463, 0.142, [[1, [[2, 'dials', 'REACTOR', [['', 0.6]]], [2, 'signs', [['SQUADRON', 'good', 'comms'], ['CRUISE', 'cool', 'panel']], 1]]]]],
+      [-0.463, 0.142, [[1, [[2, 'dials', 'REACTOR', [['', 0.6]]], [2, 'signs', [['WING', 'good', 'comms'], ['CRUISE', 'cool', 'panel']], 1]]]]],
       [-0.27, 0.24, [[1, [[3, 'lever', 'THROTTLE', 'throttle', ['FULL', 'IDLE'], KNOBS.block(s), { long: 0.085, wide: 0.055 }], [2, 'keys', 'ENGINES', ['gw', 'gw', 'gb', 'ga']]]]]],
       [-0.04, 0.2, [[3, [[2, 'speaker', 'COMMS'], [2, 'knob', 'CHANNEL']]], [2, [[1, 'card', 'FLIGHT PLAN', '#4f8fb0']]]]]
     ],
@@ -1030,7 +1030,7 @@ export function vwing(k) {
     skins: [[['-T', 'T', 'U', '-U'], s.trim], [['-c', 'c', 'u', '-u'], s.tub], [['-u', 'u', 'U', '-U'], s.tub]]
   });
   // the strip overhead: its number, the lamps on it, the lifting eye the loader takes it by
-  k.at(0, 0.398, 0.12, HALF, 0, 0, () => board(k, s, 0.115, 0.4, [[2, [[1, 'signs', [['EJECT ARMED', 'bad', 'panel']], 1]]], [3, [[1, 'toggles', [['VISOR', 1], ['DOME', 0]]]]], [3, [[1, 'text', 'ALPHA-3', 1.1]]], [3, [[1, 'guards', '', ['BLOW']]]], [2, [[1, 'hazard']]]], { dots: 18, body: 0.016 }));
+  k.at(0, 0.398, 0.12, HALF, 0, 0, () => board(k, s, 0.115, 0.4, [[2, [[1, 'signs', [['EJECT', 'bad', 'panel']], 1]]], [3, [[1, 'toggles', [['VISOR', 1], ['DOME', 0]]]]], [3, [[1, 'text', 'ALPHA-3', 1.1]]], [3, [[1, 'guards', '', ['BLOW']]]], [2, [[1, 'hazard']]]], { dots: 18, body: 0.016 }));
   k.at(0, 0.385, 0.36, () => k.at(0, 0, 0, HALF, 0, 0, () => k.torus(0.022, 0.006, s.steel, { seg: 20 })));
   k.both(e => k.at(e * 0.062, 0.386, 0.12, 0, HALF, 0, () => k.at(0, 0, 0, HALF, 0, 0, () => k.grab(0.3, 0.03, 0.005, s.steel, s.gun))));
   k.at(0, -0.0645, -0.4965, () => k.box(0.46, 0.003, 0.006, s.trim, 0.0005));
@@ -1334,12 +1334,12 @@ export function falcon(k) {
   shelf(k, s, -0.4, 0.22, -0.325, [
     [-0.452, 0.152, [[1, [[1, 'readout', 'CARGO', 'on', 6]]], [1, [[1, 'keys', '', ['wrwwbw', 'ww.wgw']]]]]],
     [-0.25, 0.22, [[3, [[2, 'speaker', 'COMMS'], [2, 'knob', 'CHANNEL']]], [3, [[1, 'signs', [['SQUADRON', 'good', 'comms']], 1], [1, 'toggles', [['HOLD', 0], ['GUNS', 1]]]]]]],
-    [0.02, 0.28, [[1, [[1, 'breakers', 'BREAKERS', ['QU', 'QL', 'S1', 'S2', 'S3', 'HYP', 'SHD', 'NAV', 'COM', 'AIR', 'GRV', 'LTS', 'RMP', 'TRB']]]], [1, [[1, 'dials', 'LIFE SUPPORT', [['AIR', 0.6], ['TEMP', 0.5]]]]]], { dots: 18 }]
+    [0.02, 0.28, [[1, [[1, 'breakers', 'BREAKERS', ['QU', 'QL', 'S1', 'S2', 'S3', 'HYP', 'SHD', 'NAV', 'COM', 'AIR', 'GRV', 'LTS', 'RMP', 'TUR']]]], [1, [[1, 'dials', 'LIFE SUPPORT', [['AIR', 0.6], ['TEMP', 0.5]]]]]], { dots: 18 }]
   ], { tilt: 0.05, dots: 20 });
   // two levers for the engines, thick as a wrist, and a third that is not to be touched
   shelf(k, s, 0.42, 0.25, -0.325, [
     [-0.4, 0.26, [[1, [[3, 'lever', 'SUBLIGHT', 'throttle', ['FULL', 'STOP'], KNOBS.twin(s), { long: 0.092, wide: 0.075 }], [2, 'guards', '', ['JUMP']]]]]],
-    [-0.12, 0.24, [[2, [[1, 'signs', [['REAR GUARD', 'cool', 'panel'], ['AUTOPILOT', 'on', 'alt']]]]], [3, [[1, 'keys', 'NAVIGATION', ['wwrww', 'wbwww', 'w.wgw']]]], [1.4, [[1, 'card', 'CHARTS']]]]],
+    [-0.12, 0.24, [[2, [[1, 'signs', [['REAR', 'cool', 'panel'], ['PILOT', 'on', 'panel']]]]], [3, [[1, 'keys', 'NAVIGATION', ['wwrww', 'wbwww', 'w.wgw']]]], [1.4, [[1, 'card', 'CHARTS']]]]],
     [0.16, 0.2, [[1, [[1, 'vent', 'CABIN AIR']]]], { dots: 12 }]
   ], { dots: 20 });
   // a mug, in the ring made to hold it
@@ -1374,7 +1374,7 @@ export function falcon(k) {
   const field = ['w.wwr.ww', 'ww.bwww.', '.wwww.rw', 'wrw.wwww', 'w.www.gw'];
   k.at(-0.845, 0.27, 0.52, 0, HALF, 0, () => k.at(0, 0, 0, 0.31, 0, 0, () => board(k, s, 0.62, 0.3, [[3, [[3, 'keys', '', field, 0.7], [2, 'dials', 'REACTOR', [['', 0.7]]]]], [1, [[1, 'breakers', '', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16']]]]], { body: 0.03, dots: 9 })));
   for (const [x, seed] of [[-0.42, 0], [1.26, 1]])
-    k.at(x, 0.24, 0.935, 0, Math.PI, 0, () => board(k, s, 0.56, 0.62, [[3, [[3, 'keys', '', seed ? field : [...field].reverse(), 0.7], [2, 'keys', '', ['w.rw', 'wwww', '.wbw', 'ww.w'], 0.6]]], [2, [[2, 'dials', '', [['A', 0.4], ['B', 0.7]]], [2, 'toggles', [['1', 1], ['2', 1], ['3', 0], ['4', 1], ['5', 1], ['6', 0], ['7', 0], ['8', 1]], 4]]], [2, [[2, 'vent', ''], [2, 'keys', '', ['wwwrww', 'w.wwbw'], 0.6]]]], { body: 0.03, dots: 7 }));
+    k.at(x, 0.24, 0.935, 0, Math.PI, 0, () => board(k, { ...s, big: 1.6 }, 0.56, 0.62, [[3, [[3, 'keys', '', seed ? field : [...field].reverse(), 0.7], [2, 'keys', '', ['w.rw', 'wwww', '.wbw', 'ww.w'], 0.6]]], [2, [[2, 'dials', '', [['A', 0.4], ['B', 0.7]]], [2, 'toggles', [['1', 1], ['2', 1], ['3', 0], ['4', 1], ['5', 1], ['6', 0], ['7', 0], ['8', 1]], 4]]], [2, [[2, 'vent', ''], [2, 'keys', '', ['wwwrww', 'w.wwbw'], 0.6]]]], { body: 0.03, dots: 7 }));
   k.at(CX, -0.02, 0.94, 0, Math.PI, 0, () => {
     k.box(0.72, 1.62, 0.02, s.shell, 0.01);
     k.both(e => k.at(e * 0.37, 0, 0.012, () => k.box(0.05, 1.64, 0.05, s.frame, 0.01)));
@@ -1426,7 +1426,7 @@ export function falcon(k) {
 
   // ---- overhead: the panel both can reach, slung under the ring
   k.at(CX, 1.18, -0.06, 1.05, 0, 0, () => {
-    board(k, s, 0.9, 0.2, [[1, [[3, 'toggles', [['', 1], ['', 1], ['', 0], ['', 1], ['', 1], ['', 1], ['', 0], ['', 1], ['', 1], ['', 0]], 5], [2, 'keys', '', ['wwrww', 'w.wbw'], 0.7], [2, 'guards', 'FIRE', ['L', 'R']], [3, 'breakers', '', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16']]]]], { body: 0.05, dots: 11 });
+    board(k, { ...s, big: 1.5 }, 0.9, 0.2, [[1, [[3, 'toggles', [['', 1], ['', 1], ['', 0], ['', 1], ['', 1], ['', 1], ['', 0], ['', 1], ['', 1], ['', 0]], 5], [2, 'keys', '', ['wwrww', 'w.wbw'], 0.7], [2, 'guards', 'FIRE', ['L', 'R']], [3, 'breakers', '', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16']]]]], { body: 0.05, dots: 11 });
     k.both(e => k.at(e * 0.4, 0.13, -0.05, 0.6, 0, 0, () => k.cyl(0.012, 0.012, 0.26, s.steel, 10)));
   });
   // a pair of something small and gold on a string, for luck

@@ -372,7 +372,7 @@ export function houndstooth(k) {
       [-0.457, 0.154, [[2, [[1, 'text', 'SCENT LOCK', 0.7]]], [5, [[2, 'knob', 'RANGE'], [2, 'studs', [['HUNT', 'on', 'panel']]]]]]],
       [-0.24, 0.25, [[1, [[1, 'text', '', 1]]]]],
       [0.02, 0.22, [[3, [[2, 'speaker', 'COMMS'], [2, 'knob', 'CH']]], [2, [[1, 'signs', [['GUILD', 'on', 'comms'], ['PUP', 'good', 'panel']]]]]]],
-      [0.26, 0.22, [[1, [[1, 'breakers', 'BREAKERS', ['E1', 'E2', 'E3', 'QU', 'TUR', 'ION', 'SHD', 'CAG', 'LTS', 'AIR', 'DOR', 'COM']]]]]]
+      [0.26, 0.22, [[1, [[1, 'breakers', 'BREAKERS', ['E1', 'E2', 'E3', 'QU', 'TUR', 'ION', 'SHD', 'CGE', 'LTS', 'AIR', 'DOR', 'COM']]]]]]
     ],
     onRight: [
       [-0.457, 0.154, [[2, [[1, 'text', 'BOUNTY', 0.7]]], [2.4, [[1, 'card', '', '#8a3a1c']]], [2.4, [[1, 'card', '', '#5c6a30']]]]],
@@ -514,7 +514,7 @@ export function pirate(k) {
       [-0.463, 0.142, [[2, [[1, 'text', 'TRANSPONDER', 0.5]]], [4, [[1, 'knob', 'NAME'], [1, 'studs', [['MASKED', 'on', 'panel']]]]]]],
       [-0.26, 0.26, [[1, [[3, 'lever', 'THROTTLE', 'throttle', ['GO', 'STOP'], KNOBS.twin(s), { long: 0.095, wide: 0.06 }], [1.6, 'dials', '', [['TEMP', 0.72]]]]]]],
       [-0.01, 0.2, [[3, [[1, 'speaker', 'COMMS'], [1, 'knob', 'CH']]], [2, [[1, 'signs', [['CREW', 'good', 'comms']], 1]]]]],
-      [0.21, 0.2, [[1, [[1, 'breakers', 'FUSES', ['1', '2', '3', '5', '6', 'G', 'G', '9', 'X', '11']]]]]]
+      [0.21, 0.2, [[1, [[1, 'breakers', 'FUSES', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']]]]]]
     ],
     onRight: [
       [-0.463, 0.142, [[1, [[1, 'text', 'PUMPS', 0.5]]], [2.6, [[1, 'dials', '', [['L', 0.6], ['R', 0.55]]]]]]],
@@ -863,7 +863,7 @@ export function skipray(k) {
   });
   k.at(0.78, -0.24, -0.525, -0.3, 0, 0, () => board(k, { ...s, big: 1.5 }, 0.36, 0.09, [[1, [[3, 'bars', [['power', 'cool', '1'], ['power', 'cool', '2'], ['power', 'cool', '3']]], [3, 'guards', '', ['SAFE', 'BURST']], [2, 'knob', 'GAIN']]]], { dots: 20 }));
   k.at(1.14, -0.185, -0.53, -0.1, -0.22, 0, () => board(k, { ...s, big: 1.6 }, 0.28, 0.17, [[3, [[1, 'readout', 'TARGET MASS', 'on', 9]]], [2, [[1, 'keys', '', ['wwrwwb', 'wawwgw']]]]], { body: 0.03, dots: 18 }));
-  k.at(1.38, -0.19, -0.5, -0.1, -0.55, 0, () => board(k, { ...s, big: 1.4 }, 0.16, 0.16, [[1, [[1, 'speaker', 'INTERCOM']]], [1, [[1, 'signs', [['TURRET', 'on', 'comms']], 1]]]], { body: 0.03, dots: 18 }));
+  k.at(1.38, -0.19, -0.5, -0.1, -0.55, 0, () => board(k, { ...s, big: 1.4 }, 0.2, 0.16, [[1, [[1, 'speaker', 'INTERCOM']]], [1, [[1, 'signs', [['LINK', 'on', 'comms']], 1]]]], { body: 0.03, dots: 18 }));
   // ---- consoles: along the left wall, and between the seats
   const box = (x0, x1, z1) => {
     wall(k, [[x0, -0.325, -0.56], [x1, -0.325, -0.56], [x1, -0.325, z1], [x0, -0.325, z1]], s.shell, [0, 9, 0]);

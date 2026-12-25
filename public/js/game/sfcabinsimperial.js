@@ -163,7 +163,7 @@ function tieRoots(k, T, { cells = true, open = true, bench = true, sides = [1, -
       k.box(0.2, 0.2, 0.03, T.shell, 0.012);
       k.at(0, 0.0, 0.0155, () =>
         k.panel(0.17, 0.17, p => {
-          p.face(T.face).corners(0.6, 0.24).text(e < 0 ? 'PYLON L' : 'PYLON R', 8.5, 15, 0.9, T.ink).text('LIVE - DO NOT OPEN IN FLIGHT', 8.5, 1.4, 0.42, T.ink);
+          p.face(T.face).corners(0.6, 0.24).text(e < 0 ? 'PYLON L' : 'PYLON R', 8.5, 15, 0.9, T.ink).text('LIVE - KEEP SHUT', 8.5, 1.4, 0.7, T.ink);
           p.dial(4.8, 11, 2.2, { at: 0.62, label: 'VOLTS', ink: '#e0e2e4' }).dial(12.2, 11, 2.2, { at: 0.48, label: 'TEMP', ink: '#e0e2e4' });
           slots(p, 1.6, 3, 13.8, 7, e < 0 ? 141 : 242, T.slot);
         }, T.gun, { dots: 22 })
@@ -456,7 +456,7 @@ export function tieInterceptor(k) {
     casting: [[-0.24, -0.31], [0.24, -0.31], [0.335, -0.09], [0.31, -0.072], [0.1, -0.0755], [-0.1, -0.0755], [-0.31, -0.072], [-0.335, -0.09]],
     row: [[3, 'signs', [['OVERLOAD', 'bad', 'boost']], 1], [4, 'toggles', [['DRIVE L', 1], ['DRIVE R', 1], ['SOLAR', 1], ['TRACK', 1]]], [3, 'studs', [['UPPER', 'on', 'panel'], ['LOWER', 'on', 'panel']]], [2, 'guards', '', ['LINK']]],
     // (blades of plate, each with one thing on it)
-    left: [[3, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['POWER', 'on', 'power']]]]], [5, [[2, 'bars', [['hullLeft', 'bad', 'HULL'], ['thrust', 'on', 'DRV'], ['speed', 'on', 'SPD']]], [2, 'dials', '', [['HEAT', 0.7]]]]]],
+    left: [[3, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['PWR', 'on', 'power']]]]], [5, [[2, 'bars', [['hullLeft', 'bad', 'HULL'], ['thrust', 'on', 'DRV'], ['speed', 'on', 'SPD']]], [2, 'dials', '', [['HEAT', 0.7]]]]]],
     right: [[3, [[1, 'arms', 'ORDNANCE', { cols: 6, color: 'bad' }]]], [3, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [2.6, [[1, 'keys', '', ['w.wrw.w', 'ww.ww.r']]]]],
     cheeks: { x: 0.345, y: -0.177, z: -0.462, w: 0.145, h: 0.145, turn: 0.72 }
   });
@@ -497,7 +497,7 @@ export function tieInterceptor(k) {
     [0.03, 0.2, [[2, [[1, 'breakers', '', ['L1', 'L2', 'L3', 'L4', 'D1', 'D2', 'TRK', 'COM', 'LTS']]]], [2, [[1, 'vent', '']]]]]
   ]);
   shelf(k, T, 0.45, 0.17, -0.415, [
-    [-0.2, 0.22, [[2, [[1, 'speaker', 'COMMS'], [1, 'signs', [['SQUADRON', 'on', 'comms']], 1]]], [2, [[1, 'card', 'ORDERS', '#8c1a14']]]]],
+    [-0.2, 0.22, [[2, [[1, 'speaker', 'COMMS'], [1, 'signs', [['WING', 'on', 'comms']], 1]]], [2, [[1, 'card', 'ORDERS', '#8c1a14']]]]],
     [0.03, 0.2, [[3, [[1, 'dials', 'SUIT', [['AIR', 0.8], ['VOLTS', 0.7]]]]], [2, [[1, 'socket', '', 2]]]]]
   ]);
   tieAft(k, T, { ribs: 6, wide: 0.42 });
@@ -530,8 +530,8 @@ export function tieBomber(k, own = null) {
     casting: [[-0.27, -0.31], [0.27, -0.31], [0.3, -0.27], [0.3, -0.105], [0.272, -0.0755], [-0.272, -0.0755], [-0.3, -0.105], [-0.3, -0.27]],
     row: [[3, 'toggles', [['BAY 1', 1], ['BAY 2', 1], ['WARM', 1]]], [3, 'signs', [['BAY OPEN', 'on', 'open'], ['BAY SHUT', 'on', 'shut']]], [3, 'toggles', [['LEVEL', 1], ['TRACK', 1], ['LAMP', 1]]], [2, 'guards', '', ['ALL']]],
     // the rack: a lamp for each warhead that can be dropped, and what the pod says of itself
-    left: [[4, [[1, 'arms', 'RACK', { cols: 3 }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['POWER', 'on', 'power'], ['ION', 'cool', 'ion']]]]], [2.2, [[1, 'readout', '', 'on', 5]]]],
-    right: [[4, [[0.55, 'blank'], [2, 'bars', [['hullLeft', 'bad', 'HULL'], ['thrust', 'on', 'DRV'], ['heatNow', 'on', 'GUN']]], [1.8, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['HEAT', 'on', 'heat']], 1]]], [2.4, [[1, 'keys', 'FUSE', ['wwwaww', 'wwwwwr']]]]],
+    left: [[4, [[1, 'arms', 'RACK', { cols: 3 }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['PWR', 'on', 'power'], ['ION', 'cool', 'ion']]]]], [2.2, [[1, 'readout', '', 'on', 5]]]],
+    right: [[4, [[0.55, 'blank'], [2, 'bars', [['hullLeft', 'bad', 'HULL'], ['thrust', 'on', 'DRV'], ['heatNow', 'on', 'GUN']]], [1.8, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['HEAT', 'on', 'heat']], 1]]], [2.4, [[1, 'keys', 'FUZE', ['wwwaww', 'wwwwwr']]]]],
     cheeks: { x: 0.36, y: -0.178, z: -0.478, w: 0.15, h: 0.16, turn: 0.6, edge: 'vent', foot: [[2.2, 'dials', '', [['AIR', 0.62], ['HEAT', 0.4]]], [2, 'vent', ''], [0.5, 'blank']] }
   });
   sight(k, T, { x: 0.292, round: true, m: T.shell, trim: yellow, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });
@@ -669,7 +669,7 @@ export function tieDefender(k) {
   tieDesk(k, T, {
     casting: [[-0.26, -0.305], [0.26, -0.305], [0.335, -0.23], [0.34, -0.16], [0.318, -0.112], [0.262, -0.0755], [-0.262, -0.0755], [-0.318, -0.112], [-0.34, -0.16], [-0.335, -0.23]],
     row: [[3, 'studs', [['LASER', 'on', 'panel'], ['ION', 'on', 'panel'], ['LINK', 'on', 'target']]], [3, 'signs', [['SHIELD LOW', 'bad', 'shieldLow'], ['OVERDRIVE', 'on', 'boost']]], [4, 'toggles', [['WING 1', 1], ['WING 2', 1], ['WING 3', 1], ['TRACTOR', 1]]]],
-    left: [[4, [[3, 'bars', [['shield', 'cool', 'SHLD'], ['hullLeft', 'good', 'HULL'], ['thrust', 'on', 'DRV'], ['speed', 'on', 'SPD']]]]], [2.6, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['POWER', 'on', 'power']]]]]],
+    left: [[4, [[3, 'bars', [['shield', 'cool', 'SHLD'], ['hullLeft', 'good', 'HULL'], ['thrust', 'on', 'DRV'], ['speed', 'on', 'SPD']]]]], [2.6, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['PWR', 'on', 'power']]]]]],
     right: [[3, [[1, 'arms', 'WARHEADS', { cols: 6 }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'bad', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [2, [[1, 'keys', '', ['wwbwwa', 'wbwwwr']]]]],
     cheeks: { x: 0.375, y: -0.17, z: -0.46, w: 0.15, h: 0.135, turn: 0.82 },
     warn: { y: -0.0815, z: -0.4815 }
@@ -815,7 +815,7 @@ export function tieAdvanced(k) {
   shelf(k, T, -0.45, 0.17, -0.408, [
     [-0.25, 0.22, [[1, [[3, 'lever', '', 'throttle', ['', ''], KNOBS.bar(T), { long: 0.085, wide: 0.05 }], [2, 'bars', [['speed', 'bad', 'SPD']]]]]]],
     // the squadron: who flies where, and one key to call each
-    [0.0, 0.24, [[1, [[1, 'text', 'SQUADRON', 0.7]]], [4, [[1, 'keys', '', ['.w.', 'w.w', '...', 'w.w']]]], [1.4, [[1, 'signs', [['ORDER SENT', 'bad', 'comms']], 1]]]]]
+    [0.0, 0.24, [[1, [[1, 'text', 'SQUADRON', 0.7]]], [4, [[1, 'keys', '', ['.w.', 'w.w', '...', 'w.w']]]], [1.4, [[1, 'signs', [['SENT', 'bad', 'comms']], 1]]]]]
   ]);
   shelf(k, T, 0.45, 0.17, -0.408, [
     [-0.25, 0.22, [[1, [[1, 'text', 'HYPERDRIVE', 0.62]]], [2.4, [[1, 'readout', '', 'bad', 6]]], [2.4, [[1, 'guards', '', ['JUMP']], [1, 'knob', 'RANGE']]]]],
@@ -891,7 +891,7 @@ export function tiePhantom(k, own = null) {
   tieDesk(k, T, {
     casting: [[-0.17, -0.33], [0.17, -0.33], [0.32, -0.245], [0.345, -0.16], [0.262, -0.0755], [-0.262, -0.0755], [-0.345, -0.16], [-0.32, -0.245]],
     row: [[3, 'signs', [['SHIELD LOW', 'bad', 'shieldLow'], ['OVERDRIVE', 'on', 'boost']]], [2, 'studs', [['SILENT', 'on', 'panel'], ['COOL', 'on', 'panel']]], [2, 'toggles', [['TRACK', 1], ['LAMPS', 1]]]],
-    left: [[4, [[3, 'bars', [['shield', 'cool', 'SHLD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'on', 'DRV'], ['speed', 'on', 'SPD']]]]], [2.6, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['POWER', 'on', 'power']]]]]],
+    left: [[4, [[3, 'bars', [['shield', 'cool', 'SHLD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'on', 'DRV'], ['speed', 'on', 'SPD']]]]], [2.6, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['PWR', 'on', 'power']]]]]],
     right: [[3, [[1, 'arms', 'ORDNANCE', { cols: 6 }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'bad', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [2, [[1, 'keys', '', ['wggwwr']]]]],
     cloth: T.shell,
     far: 0.36, // (no wider than the desk looks from the seat, or its corners show past it as blades)

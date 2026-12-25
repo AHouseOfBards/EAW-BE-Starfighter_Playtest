@@ -474,6 +474,8 @@ function say(s, p, text, x, y, size, ink = s.ink, { room = 0, own = false, ...o 
     // (its signs are read by their corners: a quarter larger than ours)
     const wide = textWide(text, script);
     size = Math.min(Math.max(size, Math.min(s.read * 1.25, 0.66 * Math.min(s.big || 1, 1.4))), (room - 0.15) / (wide * 0.92));
+    // (no room for a word is no word: the mark it stood by says enough)
+    if (size < 0.2) return;
   } else if (room && s.read > size) size = Math.max(size, Math.min(s.read, 0.54 * Math.min(s.big || 1, 1.4), (room - 0.2) / (text.length * 0.92)));
   p.text(text, x, y, size, ink, { lit: 0.5, script, ...o }); // (lit from behind, so it reads in the dark)
 }
@@ -664,7 +666,7 @@ const KINDS = {
       const a = x + ((i + 0.5) * w) / list.length - bw / 2,
         bh = h - t - 0.25;
       gauge(p, a, y + t + 0.12, bw, bh, '', s.ink);
-      say(s, p, label, a + bw / 2, y + t * 0.4, Math.min(0.4, (w / list.length) / (label.length * 0.72)), s.ink, { own: true });
+      say(s, p, label, a + bw / 2, y + t * 0.4, Math.min(0.4, (w / list.length) / (label.length * 0.72)), s.ink, { own: true, room: w / list.length + 0.15 });
       set(a + bw / 2, y + t + 0.12 + bh / 2, k => k.at(0, 0, 0.0004, () => k.bar(bw / 100, bh / 100, s.lit[color] ?? color, name, { n: Math.max(6, Math.round(bh * 1.4)) })));
     });
   },
@@ -674,10 +676,11 @@ const KINDS = {
     const n = Math.ceil(list.length / cols),
       off = p.w - w < 1.5 ? 0.35 : 0, // (clear of the screws in the panel's corners)
       cw = (w - off * 2) / cols,
-      ch = Math.min(h / n, 1.9),
+      big = Math.min(s.big || 1, 1.6), // (on a board that hangs far from him the lamps are larger too)
+      ch = Math.min(h / n, 1.9 * big),
       tall = Math.max(ch - (n > 1 ? 0.6 : 0.42), Math.min(ch - 0.1, 0.85)),
-      pane = Math.min(cw - 0.7, 3.6),
-      size = Math.min(0.66, tall * 0.55, ...list.map(([label, , name]) => signFits(p.s.words[label] ?? label, pane, TOLD.has(name) ? '' : p.s.script))); // (side by side, their letters are all as tall)
+      pane = Math.min(cw - 0.7, 3.6 * big),
+      size = Math.min(0.66 * big, tall * 0.55, ...list.map(([label, , name]) => signFits(p.s.words[label] ?? label, pane, TOLD.has(name) ? '' : p.s.script))); // (side by side, their letters are all as tall)
     list.forEach(([label, color, name], i) => {
       const a = x + off + ((i % cols) + 0.5) * cw,
         b = y + h - (Math.floor(i / cols) + 0.5) * (h / n);
@@ -811,7 +814,7 @@ const KINDS = {
       const a = x + ((i + 0.5) * w) / list.length,
         r = Math.min(w / list.length - 0.5, h - 1.2, 1.5);
       // (its word close under it, however high the cell is)
-      say(s, p, label, a, Math.max(y + 0.25, y + h / 2 - r / 2 - 0.6), 0.36, s.ink, { room: w / list.length });
+      say(s, p, label, a, Math.max(y + 0.25, y + h / 2 - r / 2 - 0.6), 0.36, s.ink, { room: w / list.length, own: TOLD.has(name) });
       set(a, y + h / 2 + 0.25, k => k.lamp(r / 100, r / 100, 0.006, s.lit[color] ?? color, name, { round: true, level: 1.2, body: s.gun }));
     });
   },
@@ -822,8 +825,8 @@ const KINDS = {
     say(s, p, label, x + w / 2, y + h - 0.35, 0.55);
     const t = a + (o.wide || 0.05) * 50 + 0.35;
     for (let i = 0; i <= 6; i++) p.line([[t, y + 0.8 + ((h - 2.4) * i) / 6], [t + (i % 3 ? 0.4 : 0.7), y + 0.8 + ((h - 2.4) * i) / 6]], 0.08, { color: s.ink, high: 0, rough: 0.6 });
-    say(s, p, ends[0], t + 1.75, y + h - 1.7, 0.42, s.ink, { room: 2 * Math.min(1.3, x + w - t - 1.75) });
-    say(s, p, ends[1], t + 1.75, y + 0.8, 0.42, s.ink, { room: 2 * Math.min(1.3, x + w - t - 1.75) });
+    const room = Math.min(2.6, x + w - t - 0.75);
+    ends.forEach((l, i) => say(s, p, l, t + 0.75 + room / 2, i ? y + 0.8 : y + h - 1.7, 0.42, s.ink, { room }));
     set(a, b, k => k.at(0, 0, -0.001, HALF, 0, 0, () => lever(k, [0, 0, 0], mover, s, { long: o.long || 0.09, wide: o.wide || 0.05, deep: Math.min(0.17, (h - 0.9) / 100), knob: () => knob(k) })));
   },
   // stripes: keep off

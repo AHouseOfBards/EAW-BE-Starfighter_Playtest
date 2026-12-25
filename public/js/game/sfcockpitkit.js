@@ -1156,29 +1156,6 @@ class Pen {
     });
     return this;
   }
-  // Marks that look like writing: `n` signs of an alphabet of no one's, from `seed`. `kind`: 'block' (straight strokes) or
-  // 'hook' (curves and dots).
-  marks(x, y, size, n, color, { seed = 1, lit = 0, kind = 'block', gap = 0.25 } = {}) {
-    const r = random(seed * 977 + n),
-      w = size * 0.7;
-    for (let i = 0; i < n; i++) {
-      const at = x + i * (w + size * gap),
-        o = { color, high: 0.02, rough: 0.5, lit },
-        t = size * 0.15;
-      if (kind === 'hook') {
-        const a = r() * 6;
-        this._shape(g => g.arc(at + w / 2, y + size * 0.5, size * 0.34, a, a + 2.4 + r() * 2), { ...o, line: t });
-        if (r() < 0.6) this.round(at + w * (0.2 + 0.6 * r()), y + size * (r() < 0.5 ? 0.1 : 0.95), t * 0.7, o);
-        continue;
-      }
-      const P = [[0, 0], [w, 0], [w, size], [0, size], [0, size / 2], [w, size / 2]].map(p => [at + p[0], y + p[1]]);
-      let p = (r() * 6) | 0;
-      const pts = [P[p]];
-      for (let k = 0; k < 3; k++) (p = (p + 1 + ((r() * 4) | 0)) % 6), pts.push(P[p]);
-      this.line(pts, t, o);
-    }
-    return this;
-  }
   // A key let into the panel, `lit` or dark, with letters on it if given.
   key(x, y, w, h, color, { lit = 0.8, label = '', ink = '#101010', size = 0.3, body = '#26282b' } = {}) {
     this.rect(x - 0.09, y - 0.09, w + 0.18, h + 0.18, { color: '#0a0a0b', high: -0.7, rough: 0.8, r: 0.08 });

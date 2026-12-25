@@ -300,7 +300,7 @@ export function veteran(k, own = null) {
       for (const [x, y] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) k.at(x * (w / 2 - 0.012), y * (h / 2 - 0.012), 0.0035, () => k.bolt(0.0045, slag));
     });
     wallAt(1, 0.5, 0.42, 0.1, () => plateOn(0.12, 0.16, patch));
-    wallAt(-1, 0.5, 0.58, 0.1, () => k.at(0, 0, 0.012, 0, 0, 0.36, () => board(k, s, 0.1, 0.15, [[2, [[1, 'text', 'EJECT HATCH', 0.7]]], [3, [[1, 'guards', '', ['']]]], [1.6, [[1, 'signs', [['SEALED', 'good', 'panel']], 1]]]], { dots: 20, body: 0.018 })));
+    wallAt(-1, 0.5, 0.58, 0.1, () => k.at(0, 0, 0.012, 0, 0, 0.36, () => board(k, s, 0.1, 0.15, [[2, [[1, 'text', 'EJECT HATCH', 0.7]]], [3, [[1, 'guards', '', ['']]]], [1.6, [[1, 'signs', [['SHUT', 'good', 'panel']], 1]]]], { dots: 20, body: 0.018 })));
     // how many, in chalk, where only he sees it
     k.at(0, 0.5065, -0.575, HALF - 0.26, 0, 0, () => k.at(0, 0, 0.002, () => k.panel(0.3, 0.07, p => {
       p.face('#4d504d').worn(15, 3.5, 6, 12);
@@ -720,7 +720,7 @@ export function corporate(k, own = null) {
       k.on(flip(e, [f(0.15, 0.34), f(0.36, 0.34), f(0.36, 0.78), f(0.15, 0.78)]), (kit, W, H) => k.at(0, 0, 0.012, () => board(k, s, W, H, e > 0 ? [
         [1.4, [[1, 'text', 'UNIT 4417', 0.9]]],
         [2.4, [[1, 'readout', 'HOURS FLOWN', 'good', 5]]],
-        [1.6, [[1, 'signs', [['SERVICE DUE', 'on', 'panel']], 1]]]
+        [1.6, [[1, 'signs', [['SERVICE', 'on', 'panel']], 1]]]
       ] : [
         [1.4, [[1, 'text', 'IN AN EMERGENCY', 0.7]]],
         [3, [[1, 'guards', '', ['CANOPY']], [1, 'guards', '', ['BEACON']]]]
@@ -757,7 +757,7 @@ export function corporate(k, own = null) {
       [0.25, 0.32, [[2, [[1, 'speaker', 'DISPATCH']]], [2, [[1, 'signs', [['LINE OPEN', 'good', 'comms']], 1]]], [2, [[1, 'breakers', '', ['1', '2', '3', '4', '5']]]]]]
     ],
     onRight: [
-      [-0.38, 0.22, [[2.2, [[1, 'card', own ? 'ORDERS' : 'LICENCE', '#c8641e']]], [2, [[1, 'signs', [[own ? 'SEALED' : 'VALID', 'good', 'panel']], 1]]]]],
+      [-0.38, 0.22, [[2.2, [[1, 'card', own ? 'ORDERS' : 'LICENSE', '#c8641e']]], [2, [[1, 'signs', [[own ? 'SEALED' : 'VALID', 'good', 'panel']], 1]]]]],
       [-0.09, 0.28, [[2.6, [[1, 'guards', 'ORDNANCE', ['ARM', 'DROP']]]], [2.4, [[1, 'readout', 'ROUTE', 'good', 6]]]]],
       [0.25, 0.32, [[2, [[1, 'socket', 'AIR  VOICE', 2]]], [2, [[1, 'toggles', [['AIR', 1], ['WARM', 0]]]]], [2, [[1, 'vent', '']]]]]
     ],

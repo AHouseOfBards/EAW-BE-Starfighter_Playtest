@@ -227,8 +227,8 @@ export function separatist(k, own = null) {
     } },
     onLeft: [
       [-0.45, 0.19, [[2, [[1, 'text', 'CABIN', 0.7]]], [3, [[1, 'dials', '', [['AIR', 0.6], ['HEAT', 0.3]]]]]]],
-      [-0.21, 0.25, [[1, [[1, 'lever', 'DRIVE', 'throttle', ['FULL', 'IDLE'], KNOBS.ball(s), { long: 0.085, side: 0.4 }], [1, 'knob', 'FEED', 7]]]]],
-      [0.06, 0.2, [[2, [[1, 'speaker', 'WING']]], [2, [[1, 'signs', [['OPEN CHANNEL', 'good', 'comms'], ['DROID LINK', 'on', 'droid']]]]]]],
+      [-0.21, 0.25, [[1, [[1, 'lever', 'DRIVE', 'throttle', ['MAX', 'MIN'], KNOBS.ball(s), { long: 0.085, side: 0.4 }], [1, 'knob', 'FEED', 7]]]]],
+      [0.06, 0.2, [[2, [[1, 'speaker', 'WING']]], [2, [[1, 'signs', [['CALL', 'good', 'comms'], ['DROID', 'on', 'droid']]]]]]],
       [0.31, 0.2, [[1, [[1, 'readout', 'STORES', 'good', 5]]]]]
     ],
     onRight: [
@@ -506,7 +506,7 @@ export function droid(k) {
     k.prism([[-0.16, -0.24], [0.16, -0.24], [0.21, -0.18], [0.21, 0.17], [0.16, 0.23], [-0.16, 0.23], [-0.21, 0.17], [-0.21, -0.18]], 0.022, s.shell, 0.005);
     k.at(0, 0.05, 0.006, HALF, 0, 0, () => k.torus(0.07, 0.008, s.trim, { seg: 26, tube: 8 }));
     for (let i = 0; i < 3; i++) k.at(0, 0.05, 0.008, 0, 0, (i * Math.PI) / 3, () => k.box(0.13, 0.01, 0.008, s.steel, 0.002));
-    k.at(0, -0.12, 0.004, () => board(k, s, 0.22, 0.09, [[1, [[2, 'text', 'BAKTOID', 1.1], [1, 'studs', [['HATCH', 'good', 'panel']]]]]], { dots: 18, body: 0.008 }));
+    k.at(0, -0.12, 0.004, () => board(k, s, 0.22, 0.09, [[1, [[2, 'text', 'HAOR CHALL', 0.9], [1, 'studs', [['HATCH', 'good', 'panel']]]]]], { dots: 18, body: 0.008 }));
   });
   // ---- outside: the disc it stands on, a mark on each side, and the wings, two blades to each
   k.outer(() => {
@@ -586,7 +586,7 @@ export function royal(k) {
       [-0.393, 0.15, [[1, [[1, 'dials', 'FUEL', [['', 0.7]]]]]]],
       [-0.19, 0.25, [[1, [[1.5, 'lever', 'SPEED', 'throttle', ['FAST', 'SLOW'], KNOBS.ball({ ...s, trim: hide }), { long: 0.09 }], [1, 'knob', 'TRIM', 11]]]]],
       [0.08, 0.2, [[2.2, [[1, 'speaker', 'BRAVO']]], [2, [[1, 'signs', [['SQUADRON', 'good', 'comms']], 1]]]]],
-      [0.32, 0.2, [[1, [[1, 'breakers', '', ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']]]]]]
+      [0.32, 0.2, [[1, [[1, 'breakers', '', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']]]]]]
     ],
     onRight: [
       [-0.393, 0.15, [[1, [[1, 'dials', 'CABIN', [['', 0.45]]]]]]],
