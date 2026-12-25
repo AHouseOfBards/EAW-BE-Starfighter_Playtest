@@ -495,3 +495,88 @@ export function followWays(world, u, foe, mate, top, order) {
   return true;
 }
 const wayTurn = (u, skill) => sfCraftFlight(u.type).yaw * Math.min(1, skill.turnSkill ?? 1);
+
+// Craft `u` steers between the towers of a map of our own: the way nearest to where `order` ({ gx, gy, gz, want, ... }) has
+// it go that is open for a while ahead, and up as well where it is too near one to turn in time.
+const FAN = 0.2, // how far apart the ways it looks along are
+  BESIDE = 30, // the room it wants to each side
+  SWING = 0.3; // seconds between two looks round a turn
+export function steerClear(world, u, top, order) {
+  const land = world.sfLand,
+    st = u.fstate,
+    z = u.z || 0;
+  if (!land?.things?.towers || !st || st.inWay) return;
+  const v = Math.max(120, u.speed || 0),
+    look = Math.max(340, v * 1.9);
+  if (!land.things.towers.some(q => q.top > z - 40 && Math.abs(q.x - u.x) < q.wide + look && Math.abs(q.y - u.y) < q.wide + look)) return;
+  const dx = order.gx - u.x,
+    dy = order.gy - u.y,
+    far = Math.hypot(dx, dy),
+    to = far > 1 ? Math.atan2(dy, dx) : u.heading,
+    rise = clamp((order.gz - z) / Math.max(far, 1), -0.5, 0.5),
+    open = (a, l) => {
+      const c = Math.cos(a),
+        s = Math.sin(a);
+      let least = 1;
+      for (const b of [0, BESIDE, -BESIDE]) {
+        const x = u.x - s * b,
+          y = u.y + c * b,
+          t = land.things.hit(x, y, z, x + c * l, y + s * l, z + rise * l);
+        if (t >= 0 && t < least) least = t;
+      }
+      return least;
+    };
+  // (what it would swing into on its way round to there: how far it gets, of 1)
+  const rate = Math.max(0.35, wayTurn(u, skillOf(world, u)) * 0.8);
+  const swing = a => {
+    let h = u.heading,
+      x = u.x,
+      y = u.y,
+      zz = z;
+    const left = turnOf(a - h),
+      n = Math.ceil(Math.min(2.6, Math.abs(left) / rate) / SWING);
+    for (let i = 0; i < n; i++) {
+      h += (left / Math.abs(left)) * Math.min(Math.abs(left), rate * SWING);
+      const c = Math.cos(h) * v * SWING,
+        s = Math.sin(h) * v * SWING,
+        side = (Math.sign(left) * BESIDE) / (v * SWING);
+      if (land.things.hit(x, y, zz, x + c, y + s, zz + rise * v * SWING) >= 0 || land.things.hit(x + c, y + s, zz, x + c - s * side, y + s + c * side, zz) >= 0) return i / n;
+      x += c;
+      y += s;
+      zz += rise * v * SWING;
+    }
+    return 1;
+  };
+  const ahead = open(u.heading, look);
+  let way = to,
+    best = Infinity,
+    most = 0;
+  for (let k = 0; k <= 15; k++) {
+    if (k * FAN > best) break;
+    for (const side of k ? [1, -1] : [0]) {
+      const a = to + side * k * FAN,
+        t = open(a, k || far > look ? look : Math.max(60, far));
+      // (the side it was going round by, if that is as good; and rather not back across its own way)
+      let cost = k * FAN + 0.3 * Math.abs(turnOf(a - u.heading)) - (side && side === st.clearSide ? 0.3 : 0) + (t < 1 ? 3 + 4 * (1 - t) : 0);
+      if (cost >= best) continue;
+      const w = swing(a);
+      if (w < 1) cost += 3 + 4 * (1 - w);
+      if (cost >= best) continue;
+      best = cost;
+      way = a;
+      most = Math.min(t, w);
+      st.clearNext = side;
+    }
+  }
+  st.clearSide = st.clearNext;
+  if (way === to && ahead >= 1) return;
+  order.gx = u.x + Math.cos(way) * look;
+  order.gy = u.y + Math.sin(way) * look;
+  order.gz = z + rise * look;
+  order.loopAllowed = false;
+  order.turnFactor = Math.max(order.turnFactor || 0, 1);
+  if (ahead * look < v * 1.1 || most < 0.6) {
+    order.gz = Math.max(order.gz, z + look * 0.5);
+    order.want = Math.min(order.want, top * 0.75);
+  }
+}

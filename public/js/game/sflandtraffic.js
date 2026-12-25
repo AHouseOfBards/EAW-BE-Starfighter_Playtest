@@ -28,7 +28,15 @@ export function trafficOf(lanes) {
     }
     const n = Math.floor(long / l.gap),
       gap = long / n,
-      cars = [...Array(n).keys()].map(k => ({ at: k * gap + (r() - 0.5) * gap * 0.5, off: (r() - 0.5) * 5, up: (r() - 0.5) * 6, kind: r() < 0.5 ? 0 : r() < 0.35 ? 1 : 2 }));
+      cars = [];
+    // (they fly in loose groups of two to five, half as far apart as the lane's gap, with a longer one between the groups;
+    // none is more than a gap or so from its even place, which `near` counts on)
+    while (cars.length < n) {
+      const many = Math.min(n - cars.length, 2 + Math.floor(r() * 4)),
+        side = (r() - 0.5) * 7,
+        up = (r() - 0.5) * 7;
+      for (let i = 0; i < many; i++) cars.push({ at: (cars.length + ((many - 1) / 2 - i) * 0.5 + (r() - 0.5) * 0.16) * gap, off: side + (r() - 0.5) * 4, up: up + (r() - 0.5) * 4, kind: r() < 0.5 ? 0 : r() < 0.35 ? 1 : 2 });
+    }
     return { ...l, gap, parts, cars, long };
   });
   // The stretches of lane `l` within `room` of the box round a step.
@@ -135,7 +143,7 @@ export function trafficOf(lanes) {
   // `each(k)` for the cars of lane `l` from `lo` to `hi` along it.
   const near = (l, lo, hi, each) => {
     const n = l.cars.length;
-    for (let i = Math.floor((lo - l.speed * T.now) / l.gap) - 1; i <= Math.ceil((hi - l.speed * T.now) / l.gap) + 1; i++) {
+    for (let i = Math.floor((lo - l.speed * T.now) / l.gap) - 2; i <= Math.ceil((hi - l.speed * T.now) / l.gap) + 2; i++) {
       const k = ((i % n) + n) % n,
         p = T.place(l, k, T.now);
       if (p >= lo && p <= hi) each(k);

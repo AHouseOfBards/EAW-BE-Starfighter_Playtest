@@ -5,7 +5,7 @@
 import { crash } from './sfcrash.js';
 import { floorAt } from './sffloor.js';
 import { contact, landContact, landCrash } from './sflandhit.js';
-import { followWays } from './sflandways.js';
+import { followWays, steerClear } from './sflandways.js';
 import { peelOff, roomBeside } from './sflandraid.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
@@ -755,6 +755,12 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       gx = _room.x;
       gy = _room.y;
       gz = _room.z;
+    }
+    if (way) {
+      // (clear of the towers there)
+      Object.assign(way, { gx, gy, gz, want, turnFactor: 0 });
+      steerClear(world, u, wingTop, way);
+      ({ gx, gy, gz, want } = way);
     }
   }
 

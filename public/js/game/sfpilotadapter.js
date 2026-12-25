@@ -15,7 +15,7 @@ import { floorAhead } from './sfland.js';
 import { gunSpeed } from './sfordnance.js';
 import { isGun } from './sfheat.js';
 import { BOOST_REGEN, boostTankOf, sfCraftFlight } from './sfdefs.js';
-import { followWays, trackWays } from './sflandways.js';
+import { steerClear, followWays, trackWays } from './sflandways.js';
 import * as AI from './pilotai/index.js';
 
 const { SHIP_ROLE, ROLE_PROFILES } = AI;
@@ -66,26 +66,6 @@ function unitProjectileSpeed(u, world) {
 }
 
 const _landN = { x: 0, y: 0, z: 1 };
-
-// On a map of our own, whose towers have flat faces and steps: one met `t` of the way along the look-ahead `P` turns a pilot
-// away from its middle, as a round one would. By its faces they would turn one way, then the other, and fly into it.
-function roundTower(land, P, t) {
-  const x = P.x + P.vx * t,
-    y = P.y + P.vy * t;
-  let near = 0,
-    by = null;
-  for (const q of land.things.towers) {
-    const d = Math.hypot(x - q.x, y - q.y) - q.wide;
-    if (d < near) [near, by] = [d, q];
-  }
-  if (!by) return;
-  const dx = P.x - by.x,
-    dy = P.y - by.y,
-    d = Math.hypot(dx, dy) || 1;
-  P.nx = dx / d;
-  P.ny = dy / d;
-  P.nz = 0;
-}
 const NO_SHOTS = [],
   NO_PARTS = [];
 const SWEEP = 64; // (steps between clearings of the dead from the lists)
@@ -354,6 +334,7 @@ class Bridge {
         mate = pair && pair[0] !== c && !pair[0].dead ? pair[0] : T.squad?.direct && T.lead !== c ? T.lead : null,
         foe = c.partner || T.exactTarget || (T.tgt?.isFighter ? T.tgt : null);
       followWays(this.world, u, foe && !foe.dead ? foe.ref : null, mate?.ref || null, T.top, r);
+      steerClear(this.world, u, T.top, r);
     }
     return r;
   }
@@ -527,11 +508,12 @@ class Bridge {
       if (t < 0) t = ray(P.x + P.rx, P.y + P.ry, P.z, P.vx * k, P.vy * k, P.vz * k);
       if (t < 0) t = ray(P.x - P.rx, P.y - P.ry, P.z, P.vx * k, P.vy * k, P.vz * k);
       if (t < 0 && P.goal) t = ray(P.x, P.y, P.z, P.gx, P.gy, P.gz);
+      // (the towers of a map of our own are steered between: sflandways.js steerClear)
+      if (t >= 0 && land.things?.towers.some(q => Math.hypot(P.x + P.vx * t - q.x, P.y + P.vy * t - q.y) < q.wide)) t = -1;
       if (t >= 0 && t < best) {
         P.nx = _landN.x;
         P.ny = _landN.y;
         P.nz = _landN.z;
-        if (land.opts.made) roundTower(land, P, t);
         return t;
       }
     }
