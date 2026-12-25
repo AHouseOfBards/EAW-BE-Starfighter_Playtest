@@ -563,7 +563,7 @@ for (const id in CABINS) CABINS[id].print = printOf(id);
 // trim]. Only the paint differs, so a loop over the cabins (the tests, the guide to their words) leaves these out.
 export const PAINTED = {
   actis_yellow: ['actis', 0xb08f1a], // Anakin's
-  arc_blue: ['gen_republic', 0x2c3a78], // Razor Squadron's
+  arc_blue: ['gen_republic', 0x222b58], // Razor Squadron's
   torrent_red: ['torrent', 0x7d2f2e],
   z95_red: ['rebel_z95', 0x7d2f2e] // the clones'
 };
