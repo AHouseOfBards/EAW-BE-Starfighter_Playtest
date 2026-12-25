@@ -241,6 +241,18 @@ if (!MOD) {
       const p = o.getWorldPosition(new THREE.Vector3()).project(eye);
       assert(panelAt(v, eye, (p.x + 1) / 2, (1 - p.y) / 2), `${id}: no marker shows over the targeting computer`);
     });
+    // (nor over a cabin's live screens, which are drawn over openings in its boards)
+    if (v.cabin) {
+      const pos = v.cabin.screens.attributes.position;
+      for (let i = 0; i < pos.count; i += 4) {
+        const mid = new THREE.Vector3();
+        for (let k = 0; k < 4; k++) mid.add(new THREE.Vector3().fromBufferAttribute(pos, i + k).multiplyScalar(0.25));
+        const up = Math.asin(mid.y / mid.length()) * (180 / Math.PI);
+        if (up > -7) continue;
+        const p = v.root.localToWorld(mid).project(eye);
+        if (p.z < 1) assert(panelAt(v, eye, (p.x + 1) / 2, (1 - p.y) / 2), `${id}: no marker shows over screen ${i / 4}`);
+      }
+    }
     const meshes = [];
     v.procedural.traverse(o => o.isMesh && !o.userData.glass && meshes.push(o));
     // (the cabins of the kit have their panes to tell a window by, and many more faces: fewer ways are looked in)

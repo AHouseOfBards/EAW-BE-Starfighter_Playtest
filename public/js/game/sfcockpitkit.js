@@ -799,6 +799,17 @@ export class Kit {
           out[(Math.round(Math.asin(y / (Math.hypot(x, y, z) || 1)) * D) + 90) * 361 + Math.round(Math.atan2(x, -z) * D) + 180] = 1;
         }
     }
+    // (the live screens are drawn apart from the cabin, over openings in its boards: sfcockpitview.js buildCabin)
+    const q = new THREE.Vector3();
+    for (const { m, size } of this.screens) {
+      const w = 0.16 * size,
+        h = 0.118 * size;
+      for (let i = 0; i <= 40; i++)
+        for (let j = 0; j <= 40; j++) {
+          q.set((i / 40 - 0.5) * w, (j / 40 - 0.5) * h, 0).applyMatrix4(m);
+          out[(Math.round(Math.asin(q.y / (q.length() || 1)) * D) + 90) * 361 + Math.round(Math.atan2(q.x, -q.z) * D) + 180] = 1;
+        }
+    }
     return out;
   }
 
