@@ -14,10 +14,13 @@ import { boltLights, lighting } from '../model.js';
 import { CABINS, cabinFor } from './sfcockpitcabins.js';
 import { geometryOf } from './sfcockpitkit.js';
 import { cabinOf, expectCabins, forgetCabins, surfaces } from './sfcockpitlink.js';
-import { LAMPS, ROWS, cabinLight, lightCabin, pitMaterials, sheetTexture, windowMask } from './sfcockpitlook.js';
+import { LAMPS, ROWS, cabinLight, lightCabin, pitMaterials, sheetTexture, sunShut, windowMask } from './sfcockpitlook.js';
 import { HEAT } from './sfheat.js';
-import { SF_PREFS } from './sfprefs.js';
+import { SF_PREFS, flashLit, powerDips } from './sfprefs.js';
 import { radarMark, sideColour } from './sfcolours.js';
+
+// The lamps that flash fast: quick on and quick off, or they hang half lit between and their words cannot be read.
+const FLASHES = new Set(['hull', 'fire', 'gunsLocked', 'lock', 'warn']);
 
 // --- Clean Watertight Procedural Cockpit Geometry & Baked Lighting Helpers ---
 
@@ -429,10 +432,12 @@ export class CockpitView {
   prewarm(shipType = '') {
     this.buildProceduralCockpit(shipType);
   }
+  // What a craft of this type name carries: missile, torpedo or none ('': not known). Set by sfui.js, which has the game's data.
+  static loadOf = () => '';
   // The craft a pilot may well pick (type names, the likeliest first): their cabins are made ahead, away from the page.
   static expect(shipTypes) {
-    const ids = shipTypes.map(s => cabinFor(s, CockpitView.variantForShip(s)));
-    expectCabins([...new Set(ids)].filter(id => CABINS[id]));
+    const ids = shipTypes.map(s => [cabinFor(s, CockpitView.variantForShip(s)), CockpitView.loadOf(s)]);
+    expectCabins([...new Set(ids.filter(([id]) => CABINS[id]).map(l => l.join('@')))]);
   }
 
   initMfdScreens() {
@@ -479,7 +484,7 @@ export class CockpitView {
     const tex = new THREE.CanvasTexture(cv);
     tex.minFilter = tex.magFilter = THREE.LinearFilter;
     tex.generateMipmaps = false;
-    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.colorSpace = THREE.NoColorSpace; // (shown as it is drawn, like the screens: the WebGL picture was darker than the WebGPU one)
     drawScope(ctx, style, null);
     this.scopes.push({ tex, ctx, style });
     return tex;
@@ -1020,13 +1025,14 @@ export class CockpitView {
 
   // A cabin made from the kit (sfcockpitcabins.js), which a worker puts together: the cockpit is not shown until it is
   // here (`making`). What was asked for last is what is kept.
-  orderCabin(variant) {
+  orderCabin(variant, load) {
     this.making = variant;
     surfaces(() =>
-      cabinOf(variant, made => {
-        if (this.making !== variant || this.builtCabin !== variant) return;
+      cabinOf(variant + '@' + load, made => {
+        if (this.making !== variant || this.builtCabin !== variant || this.builtLoad !== load) return;
         this.takeCabin(variant, made);
-      })
+      }),
+      CABINS[variant].look?.surfaces
     );
   }
   // Puts a cabin that is made on the card, some 2 MB of it a frame: its pictures and shapes are 30 to 45 MB, which at once
@@ -1052,7 +1058,7 @@ export class CockpitView {
       }
     steps.push(() => {
       this.buildCabin(CABINS[variant], made, pics);
-      if (card?.initVertices) for (const o of this.procedural.children) if (o.material.name === 'sfPit' || o.material.name === 'sfPitGlass') each(o.geometry.attributes.position.count, 28000, (a, b) => card.initVertices(o, a, b));
+      if (card?.initVertices) for (const o of this.procedural.children) if (o.material.name.startsWith('sfPit')) each(o.geometry.attributes.position.count, 28000, (a, b) => card.initVertices(o, a, b));
     });
     const go = () => {
       if (dropped()) return Object.values(pics).forEach(t => t?.dispose());
@@ -1077,7 +1083,7 @@ export class CockpitView {
   // What stands still, what is outside, each moving part, and the glass.
   buildCabin(def, made, pics) {
     const light = cabinLight(),
-      mats = pitMaterials({ light, ...pics });
+      mats = pitMaterials({ light, look: def.look, ...pics });
     const add = (shape, mat, order = 10) => {
       const m = new THREE.Mesh(geometryOf(shape), mat);
       m.renderOrder = order;
@@ -1087,11 +1093,11 @@ export class CockpitView {
     };
     add(made.inside, mats.solid);
     add(made.outside, mats.solid, 10.2).userData.exterior = true;
-    const moving = made.moving.map(({ name, shape, pivot, hull }) => {
+    const moving = made.moving.map(({ name, shape, pivot, hull, face }) => {
       const mesh = add(shape, mats.solid, hull ? 10.2 : 9.9);
       mesh.userData.exterior = hull;
       mesh.matrixAutoUpdate = false;
-      return { name, mesh, at: new THREE.Vector3(...pivot), back: new THREE.Matrix4().makeTranslation(-pivot[0], -pivot[1], -pivot[2]) };
+      return { name, mesh, face: new THREE.Vector3(...face), at: new THREE.Vector3(...pivot), back: new THREE.Matrix4().makeTranslation(-pivot[0], -pivot[1], -pivot[2]) };
     });
     add(made.glass, mats.glass, 11).userData.glass = true;
     // the live screens: each its own piece of the one picture
@@ -1126,7 +1132,12 @@ export class CockpitView {
       s.userData.screen = true;
       this.procedural.add(s);
     }
-    this.cabin = { def, light: light.value, moving, screens, panels: made.panels, is: {} };
+    this.cabin = { def, light: light.value, moving, screens, panels: made.panels, windows: made.mask, is: {} };
+  }
+
+  // Whether the sun is behind the cabin's walls, for the pilot: then it has no flare on the view (render.js).
+  hidesSun() {
+    return !!this.cabin && this.root.visible && sunShut(this.cabin.windows, this.cabin.light);
   }
 
   // The cabin's light, lamps and moving parts, each frame. Lamps ease up and down as filaments do.
@@ -1136,11 +1147,11 @@ export class CockpitView {
       now = performance.now() / 1000,
       is = c.is,
       ease = (n, to, rate = 9) => (is[n] = is[n] === undefined ? to : is[n] + (to - is[n]) * Math.min(1, dt * rate)),
-      blink = (on, rate) => (on && (now * rate) % 1 < 0.6 ? 1 : 0);
+      blink = (on, rate) => (on && flashLit(now, rate) ? 1 : 0);
     const starfighter = !!f?.world?.starfighterMode || !!state?.world?.starfighterMode,
       ion = starfighter && f ? ionLeft(f) : 0,
       // (an ion hit takes the power: the lights stumble and come back)
-      power = ion > 0 ? 0.25 + 0.5 * Math.max(0, Math.sin(now * 23) * Math.sin(now * 7.3)) : 1,
+      power = ion > 0 ? 0.25 + 0.5 * powerDips(now) : 1,
       share = (v, m) => (m > 0 ? Math.max(0, Math.min(1, (v || 0) / m)) : 0),
       shield = f && f.maxShield > 0 ? share(f.shield, f.maxShield) : 0,
       hull = f && f.maxHealth > 0 ? share(f.health, f.maxHealth) : 1,
@@ -1148,26 +1159,26 @@ export class CockpitView {
       lock = state?.ordnanceKind === 'missile' ? (ammo > 0 && !(state?.torpReload > 0.05) && state?.target ? 1 : 0) : (state?.torpedoLock || 0) / 2,
       boost = Math.max(0, Math.min(1, this.boostNow || 0)),
       open = state?.hasSFoils === false || state?.sFoils !== false ? 1 : 0,
-      busy = Math.sin(now * 11) + Math.sin(now * 17.3 + 1) + Math.sin(now * 4.1);
+      busy = Math.sin(now * 8) + Math.sin(now * 12.6 + 1) + Math.sin(now * 3);
     const to = {
       power,
       panel: power * 0.55,
       shield: f?.maxShield > 0 && !shieldsJammed(f) ? shield : 0,
       shieldLow: blink(f?.maxShield > 0 && shield < 0.25, 2),
       hull: blink(hull < 0.5, 1.5),
-      fire: blink(hull < 0.25, 4),
+      fire: blink(hull < 0.25, 3),
       ion: ion > 0 ? 1 : 0,
       boost,
       heat: state?.heat >= (state?.heatWarn ?? HEAT.warn) ? 1 : 0,
       gunsLocked: blink(state?.gunsLocked, 3),
-      lock: lock >= 1 ? 1 : lock > 0 ? blink(true, 5) : 0,
-      warn: blink(state?.warned, 5),
+      lock: lock >= 1 ? 1 : lock > 0 ? blink(true, 3) : 0,
+      warn: blink(state?.warned, 3),
       open,
       shut: 1 - open,
       alt: state?.altFire && !(state.altWait > 0) ? 1 : 0,
       target: state?.target && !state.target.dead ? 1 : 0,
       comms: state?.wingmanMode ? 1 : 0.15,
-      droid: busy > 0.4 ? 1 : 0.35,
+      droid: busy > 0.4 || SF_PREFS.flash < 1 ? 1 : 0.35,
       thrust: Math.max(0, Math.min(1, state?.throttle ?? 0.66)),
       hullLeft: hull,
       heatNow: Math.max(0, Math.min(1, state?.heat || 0)),
@@ -1175,13 +1186,15 @@ export class CockpitView {
     };
     for (let i = 1; i <= 6; i++) to['arm' + i] = ammo >= i ? 1 : 0;
     LAMPS.forEach((n, i) => {
-      c.light[ROWS + (i >> 2)].setComponent(i & 3, ease(n, to[n], 18) * (n === 'power' || n === 'panel' ? 1 : power));
+      c.light[ROWS + (i >> 2)].setComponent(i & 3, ease(n, to[n], FLASHES.has(n) ? 48 : 18) * (n === 'power' || n === 'panel' ? 1 : Math.max(0.4, power))); // (no lower, or the word on a dim lamp is lost: FRAG)
     });
     lightCabin(c.light, lighting, boltLights, q, camera.position, c.def.glow, power, !!state?.world?.sfLand, c.def.bare, c.def.worn);
     c.light[1].w = c.def.far;
     c.light[2].w = c.def.mid[1];
     c.light[3].w = c.def.mid[2];
     c.light[4].w = power * 0.55;
+    // (the light of a living ship's organs, or of the lines in a Covenant one: its own color)
+    if (c.def.lines) for (let i = 0; i < 3; i++) c.light[7 + i].w = c.def.lines[i] * power;
     // the controls go with the pilot's hands and feet
     const lim = (v, m = 1) => Math.max(-m, Math.min(m, v)),
       x = ease('stickX', lim(pitch), 12),
@@ -1197,23 +1210,27 @@ export class CockpitView {
       else if (m.name === 'foils') _e.x = 0.45 - foil * 0.9;
       else if (m.name === 'pedalL') slide = feet * 0.045;
       else if (m.name === 'pedalR') slide = -feet * 0.045;
-      else if (m.name === 'level') _e.z = -(f?.roll || 0);
       else if (m.name === 'foilA') _e.z = foil * c.def.foils;
       else if (m.name === 'foilB') _e.z = -foil * c.def.foils;
-      m.mesh.matrix.makeRotationFromEuler(_e).setPosition(m.at.x, m.at.y, m.at.z + slide).multiply(m.back);
+      // (a level turns in the plane of its own face, however that leans)
+      if (m.name === 'level') m.mesh.matrix.makeRotationAxis(m.face, -(f?.roll || 0));
+      else m.mesh.matrix.makeRotationFromEuler(_e);
+      m.mesh.matrix.setPosition(m.at.x, m.at.y, m.at.z + slide).multiply(m.back);
       m.mesh.matrixWorldNeedsUpdate = true;
     }
   }
 
   buildProceduralCockpit(shipType = '') {
     const variant = CockpitView.variantForShip(shipType),
-      cabin = cabinFor(shipType, variant); // (some craft that share a cockpit have a canopy of their own round it)
-    if (this.built && this.builtVariant === variant && this.builtCabin === cabin) return;
+      cabin = cabinFor(shipType, variant), // (some craft that share a cockpit have a canopy of their own round it)
+      load = CockpitView.loadOf(shipType); // (and craft that share both, other marks on the racks)
+    if (this.built && this.builtVariant === variant && this.builtCabin === cabin && this.builtLoad === load) return;
     if (this.built) this.disposeGroup(this.procedural);
     this.scopes = []; // (their textures went with the group)
     this.built = true;
     this.builtVariant = variant;
     this.builtCabin = cabin;
+    this.builtLoad = load;
     // (the screens' mesh is placed by the cabin: made again for each)
     if (this.mfdMesh) {
       this.interior.remove(this.mfdMesh);
@@ -1224,7 +1241,7 @@ export class CockpitView {
     }
     this.cabin = null;
     this.making = null;
-    if (CABINS[cabin]) return this.orderCabin(cabin);
+    if (CABINS[cabin]) return this.orderCabin(cabin, load);
 
     const isImperial = variant.startsWith('tie_');
     const isTieBall = isImperial && variant !== 'tie_phantom';

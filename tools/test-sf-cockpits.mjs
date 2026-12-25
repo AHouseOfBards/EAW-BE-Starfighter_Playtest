@@ -38,6 +38,7 @@ const { THEMES, themeNet } = await import('../public/js/game/sfcockpitthemes.js'
 const { COCKPITS, cockpitFor, namedCockpit } = await import('../public/js/game/sfcockpitvariants.js');
 const { SCOPES, SCOPE_SIZE, SOLUTION_CONE, SOLUTION_RANGE, drawScope, scopeSolution } = await import('../public/js/game/sfcockpitscopes.js');
 const { CABINS } = await import('../public/js/game/sfcockpitcabins.js');
+const { inSight } = await import('../public/js/game/sfcabinsclay.js');
 const { panelAt } = await import('../public/js/game/sfpanels.js');
 const { computeLeadPoint, playerLeadPoint } = await import('../public/js/game/sfdogfightai.js');
 const M = await import('../public/js/game/sfmusic.js');
@@ -240,12 +241,34 @@ if (!MOD) {
       if (!o.userData.screen) return;
       const p = o.getWorldPosition(new THREE.Vector3()).project(eye);
       assert(panelAt(v, eye, (p.x + 1) / 2, (1 - p.y) / 2), `${id}: no marker shows over the targeting computer`);
+      // (nor while the craft moves: the cabin has its new place before its meshes do)
+      v.panels.clear();
+      v.root.position.x += 40;
+      eye.position.x += 40;
+      eye.updateMatrixWorld(true);
+      assert(panelAt(v, eye, (p.x + 1) / 2, (1 - p.y) / 2), `${id}: a moving craft shows a marker over the targeting computer`);
+      v.root.position.x -= 40;
+      eye.position.x -= 40;
+      eye.updateMatrixWorld(true);
+      v.panels.clear();
       // (nor when speed has widened the view of the world, which the cockpit does not follow)
       const wide = eye.clone();
       wide.fov = eye.fov + 16;
       wide.updateProjectionMatrix();
       assert(panelAt(v, wide, (p.x + 1) / 2, (1 - p.y) / 2, eye.fov), `${id}: no marker shows over the targeting computer at speed`);
     });
+    // (nor over a cabin's live screens, which are drawn over openings in its boards)
+    if (v.cabin) {
+      const pos = v.cabin.screens.attributes.position;
+      for (let i = 0; i < pos.count; i += 4) {
+        const mid = new THREE.Vector3();
+        for (let k = 0; k < 4; k++) mid.add(new THREE.Vector3().fromBufferAttribute(pos, i + k).multiplyScalar(0.25));
+        const up = Math.asin(mid.y / mid.length()) * (180 / Math.PI);
+        if (up > -7) continue;
+        const p = v.root.localToWorld(mid).project(eye);
+        if (p.z < 1) assert(panelAt(v, eye, (p.x + 1) / 2, (1 - p.y) / 2), `${id}: no marker shows over screen ${i / 4}`);
+      }
+    }
     const meshes = [];
     v.procedural.traverse(o => o.isMesh && !o.userData.glass && meshes.push(o));
     // (the cabins of the kit have their panes to tell a window by, and many more faces: fewer ways are looked in)
@@ -274,6 +297,8 @@ if (!MOD) {
       look1 = new THREE.Ray();
     for (const d of panes.length ? dirs.filter((_, i) => i % 4 === 0) : dirs) {
       look1.direction.copy(d);
+      // (a cabin that was grown leaves out what lies where his head never turns)
+      if (CABINS[id]?.look?.grown && !inSight(d.x, d.y, d.z)) continue;
       const hit = first(d);
       const say = `${id}, looking ${d.toArray().map(x => x.toFixed(2))}`;
       if (hit?.object.userData.exterior) {
