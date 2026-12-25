@@ -9,8 +9,9 @@
 import { limb, smooth } from './sfcabinparts.js';
 import { LAMP, SHEET } from './sfcockpitlook.js';
 
-export const GROWN = 5, // (what a skin is of, next to sfcockpitlook.js PAINT and the others)
-  SINEW = 6;
+// What a skin is of, next to sfcockpitlook.js PAINT and the others.
+export const GROWN = 5;
+export const SINEW = 6;
 
 // ---------------------------------------------------------------- noise, the same for the same place each time
 

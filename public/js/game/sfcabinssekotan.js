@@ -65,7 +65,9 @@ function leaf(k, a, b, w, up, m, { bow = 0.02, cup = 0.45, rib = YOUNG, seed = 0
     });
   }, { closed: false, face: () => face });
   const R = [0, 0.25, 0.5, 0.75, 0.97].map(t => at(t, 0, 0.0005));
-  cord(k, R, [0.0046, 0.0036, 0.0028, 0.002, 0.0006].map(r => r * Math.min(1.5, w / 0.05)), rib, { seg: 8, steps: 4, tip: 1 });
+  // (it starts well inside what the leaf grows on)
+  R.unshift(at(0, 0, -0.01).map((v, i) => v - along[i] * 0.012));
+  cord(k, R, [0.005, 0.0046, 0.0036, 0.0028, 0.002, 0.0006].map(r => r * Math.min(1.5, w / 0.05)), rib, { seg: 8, steps: 3, tip: 1 });
 }
 
 export function sekotan(k) {
@@ -200,7 +202,7 @@ export function sekotan(k) {
     // over the ledge, from the foot of each root back along the wall
     [[-0.475, 0.2, 0.05, 0.075], [-0.36, 0.23, 0.058, 0.1], [-0.2, 0.25, 0.064, 0.09], [-0.03, 0.25, 0.062, 0.1], [0.13, 0.24, 0.06, 0.085]].forEach(([z, l, w, r], i) => leaf(k, m([0.59 - 0.05 * Math.max(0, -z - 0.25), -0.268, z]), m([0.555 - 0.03 * (i % 2), -0.233 + r * 0.25, z + l]), w, [-e * 0.75, 0.75, 0.05], green[i % 3], { bow: 0.026, seed: i + (e > 0 ? 0 : 9) }));
     // under the shelf, down over the bole
-    [[0.36, -0.285, -0.585, 0.36, -0.49, 0.062], [0.285, -0.27, -0.572, 0.262, -0.45, 0.052], [0.425, -0.31, -0.57, 0.455, -0.53, 0.06]].forEach(([x, y, z, x1, y1, w], i) => leaf(k, m([x, y, z]), m([x1, y1, z + 0.02]), w, [-e * 0.25, 0.2, 1], green[(i + 1) % 3], { bow: 0.028, seed: 20 + i + e }));
+    [[0.36, -0.295, -0.58, 0.36, -0.49, 0.062], [0.285, -0.27, -0.572, 0.262, -0.45, 0.052], [0.425, -0.31, -0.57, 0.455, -0.53, 0.06]].forEach(([x, y, z, x1, y1, w], i) => leaf(k, m([x, y, z]), m([x1, y1, z + 0.02]), w, [-e * 0.25, 0.2, 1], green[(i + 1) % 3], { bow: 0.028, seed: 20 + i + e }));
     // from the braid behind his shoulder, up over the vault
     [[112, 8, 119, 44, 0.066], [126, -4, 134, 34, 0.07], [118, -22, 126, 12, 0.07], [140, 12, 150, 48, 0.07], [106, 34, 116, 64, 0.06]].forEach(([a, u, a1, u1, w], i) => leaf(k, wall(a, u, 0.93), wall(a1, u1, 0.9), w, sub([0, 0, 0], wall((a + a1) / 2, (u + u1) / 2, 1)), green[(i + 2) % 3], { bow: 0.03, seed: 30 + i + e }));
     // and two that stand in the corner of the sill, small

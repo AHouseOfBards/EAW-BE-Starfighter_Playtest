@@ -170,10 +170,21 @@ export function vongChamber(k) {
       f = 1 + 0.07 * lumps(x * 2.2 + r * 99, y * 2.2, z * 2.2) - 0.05 * Math.max(0, 1 - Math.abs(lumps(x * 1.6, y * 1.1 + 7, z * 1.6 + r * 50)) * 5);
     return [...plus(p, [x * r * f, y * h * f, z * r * f]), m];
   }), { face: q => plus(q, p.map(v => -v)) });
-  lobe(plus(HEART, [0, -0.008, -0.021]), 0.056, 0.046, BASAL);
-  lobe(plus(HEART, [0.004, -0.01, 0.03]), 0.049, 0.04, BASAL);
+  const LOBES = [[[0, -0.008, -0.021], 0.056, 0.046], [[0.004, -0.01, 0.03], 0.049, 0.04]];
+  for (const [p, r, h] of LOBES) lobe(plus(HEART, p), r, h, BASAL);
   for (const [a, m, r] of [[0.5, DEEP, 0.0055], [1.55, BASAL, 0.0065], [2.6, DEEP, 0.005], [3.7, BASAL, 0.0062], [4.7, DEEP, 0.0055], [5.6, BASAL, 0.005]])
-    cord(k, [0.05, 0.3, 0.6, 0.9, 1.15].map((t, i) => { const w = a + t * 0.55 + 0.12 * lumps(i, a, 1), q = Math.sin(t * 1.35), z = Math.sin(w) * 0.079 * q; return plus(HEART, [Math.cos(w) * 0.058 * q * (z > 0.03 ? 0.9 : 1), -0.009 + 0.049 * Math.cos(t * 1.35) - (z > 0 ? 0.03 * q * q * 0.2 : 0), 0.002 + z]); }), [r * 0.5, r, r * 1.05, r * 1.2, r * 1.7], m, { seg: 8, steps: 3 });
+    cord(k, [0.02, 0.3, 0.6, 0.9, 1.2, 1.45].map((t, i) => {
+      // (each lies on the lobes: from the middle of the heart out to whichever of the two reaches further that way)
+      const w = a + t * 0.55 + 0.12 * lumps(i, a, 1),
+        d = [Math.sin(t * 1.35) * Math.cos(w), Math.cos(t * 1.35), Math.sin(t * 1.35) * Math.sin(w)],
+        far = Math.max(...LOBES.map(([p, r, h]) => {
+          const [o, e] = [[0.002, -0.009, 0.004].map((v, q) => (v - p[q]) / [r, h, r][q]), d.map((v, q) => v / [r, h, r][q])],
+            A = e[0] ** 2 + e[1] ** 2 + e[2] ** 2,
+            M = o[0] * e[0] + o[1] * e[1] + o[2] * e[2];
+          return (-M + Math.sqrt(Math.max(0, M * M - A * (o[0] ** 2 + o[1] ** 2 + o[2] ** 2 - 1)))) / A;
+        }));
+      return plus(HEART, [0.002 + d[0] * far, -0.009 + d[1] * far, 0.004 + d[2] * far]);
+    }), [r * 0.5, r, r * 1.05, r * 1.2, r * 1.5, r * 1.8], m, { seg: 8, steps: 3 });
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * TURN + 0.35,
       at = (r, y) => plus(HEART, [Math.cos(a) * r * 0.84, y, Math.sin(a) * r]);
