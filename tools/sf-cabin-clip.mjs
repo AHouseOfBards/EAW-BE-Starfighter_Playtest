@@ -10,6 +10,8 @@ export const LIMIT = {
   spot: 0.00002, // and how much of the view that takes up before it shows, steradians
   sweep: 0.003, // how deep a stick, lever or pedal may go into anything on its way
   seated: 0.01, // and how much deeper into what it is let into already: a lever in its slot, a boot in its plate
+  hid: 0.03, // how much of a panel, a sign or a lamp may be behind what cuts through its edge
+  open: 0.00004, // a gap he sees space through, steradians
   near: 0.12 // the view's near plane in a cockpit (chaseview.js)
 };
 // How far each control moves about its pivot (updateCabin, sfcockpitview.js): turns about x and z, and slides along z.
@@ -108,13 +110,17 @@ function normal({ v }, t) {
 }
 
 // 1. Every pair of parts that cut into each other: { a, b, at: [places], seen, deep, through }.
-export function cuts(c) {
+// `signs`: only what cuts into something with writing or a light on it, which is quicker.
+const SIGNS = /^(panel|card|sign|lamp|bar)$/;
+export function cuts(c, signs = false) {
   const { k, parts } = c,
     inner = parts.filter(p => p.shape !== k.glass && p.shape !== k.outside),
-    s = new Solid(inner),
+    all = new Solid(inner),
+    some = signs ? new Solid(inner.filter(p => SIGNS.test(p.kind))) : all,
     eye = new Solid(parts.filter(p => p.shape !== k.glass)),
     pairs = new Map();
-  for (const p of inner)
+  for (const p of inner) {
+    const s = SIGNS.test(p.kind) ? all : some;
     for (const [a, b] of edges(p)) {
       const on = new Map();
       pierce(s, a, b, (o, t, way, tr) => {
@@ -132,6 +138,7 @@ export function cuts(c) {
         for (let i = 1; i < hits.length; i++) if (hits[i][1] !== hits[i - 1][1]) q.deep = Math.max(q.deep, (hits[i][0] - hits[i - 1][0]) * l);
       }
     }
+  }
   for (const q of pairs.values()) {
     q.seen = q.at.filter(({ p }) => eye.before(p, 0.0012) < 0);
     // (one goes right through the other, and he sees it on both sides)
@@ -139,7 +146,7 @@ export function cuts(c) {
     // (or through the edge of what has writing or a light on it)
     for (const [me, by] of [[q.a, q.b], [q.b, q.a]]) {
       const A = k.parts[me];
-      if (!/^(panel|card|sign|lamp|bar)$/.test(A.kind) || A.at === k.parts[by].at) continue;
+      if (!SIGNS.test(A.kind) || A.at === k.parts[by].at) continue;
       const [w, h] = A.kind === 'sign' ? A.size.slice(1) : A.size,
         inv = A.m.clone().invert().elements,
         rim = q.seen.filter(({ p: [x, y, z] }) => {
@@ -305,12 +312,39 @@ export function closest(c) {
   return [...by.values()].sort((a, b) => a.l - b.l);
 }
 
+// What is as it should be, and looks to the lists above as if it were not: [cabins, a part of the line, why].
+const MEANT = [
+  ['gen_droid', /pedal[LR]: tube .* into box/, 'the rods that work its legs run in their guides'],
+  ['halo_longsword', /panel .* over .*panel/, 'the chart is laid on the foot of the panel'],
+  ['scimitar tie_bomber', /grab .* over .*panel/, 'the handle on its plate'],
+  ['tie_interceptor', /torus .* over .*lamp/, 'bands round the tubes'],
+  ['rebel_ywing zann_houndstooth', /lathe .* over .*lamp/, 'a button in the end of a grip'],
+  ['halo_broadsword', /sign .* over .*panel/, 'a sign let into the panel'],
+  ['rebel_xwing', /tube .* over .*panel/, 'the hose lies over the lid of the case it is plugged into']
+];
+// What is wrong with a cabin, one line each, with how much of it there is.
+export function wrong(id, { rays = 80000 } = {}) {
+  const c = lay(id),
+    l = looks(c, rays),
+    out = [],
+    say = (kind, much, text) => MEANT.some(([ids, what]) => ids.split(' ').includes(id) && what.test(text)) || out.push(`${kind} ${much}: ${text}`);
+  for (const f of l.flat.filter(f => f.much > (f.even ? LIMIT.spot * 5 : 4e-4))) say('two faces in one place,', (f.much * 1e4).toFixed(1), `${f.who.join(' and ')} at ${spot(f.at[f.at.length >> 1])}`);
+  for (const f of l.bare) say('the hull inside the cabin,', (f.much * 1e4).toFixed(1), `${f.who} at ${spot(f.at[f.at.length >> 1])}`);
+  if (l.open.length * l.each > LIMIT.open) say('a gap to the outside,', (l.open.length * l.each * 1e4).toFixed(1), `towards ${l.open.slice(0, 3).map(d => d.map(v => v.toFixed(2)).join()).join('; ')}`);
+  for (const f of sweeps(c)) say('a control goes into something,', `${cm(f.more)} cm`, `${f.id} at ${spot(f.at)} ${JSON.stringify(f.pose)}`);
+  for (const f of closest(c)) say('cut by the near plane,', `${cm(f.l)} cm`, `${f.who} at ${spot(f.at)}`);
+  for (const q of cuts(c, true).filter(q => q.edge !== undefined && q.hid > LIMIT.hid)) say('hidden behind what cuts into it,', `${(q.hid * 100).toFixed(1)}%`, `${c.name(q.edge === q.a ? q.b : q.a)} over ${c.name(q.edge)} at ${spot(q.seen[q.seen.length >> 1].p)}`);
+  return out;
+}
+
 // (what is made together, as one, is put together on purpose)
 const k0 = (c, q) => c.k.parts[q.a].at !== c.k.parts[q.b].at;
 
 if (process.argv[1]?.endsWith('sf-cabin-clip.mjs')) {
   const ids = process.argv.slice(2).filter(a => CABINS[a]);
-  for (const id of ids.length ? ids : Object.keys(CABINS)) {
+  // (without --all: only what is wrong)
+  if (!process.argv.includes('--all')) for (const id of ids.length ? ids : Object.keys(CABINS)) console.log([id, ...wrong(id, { rays: 260000 })].join('\n  '));
+  else for (const id of ids.length ? ids : Object.keys(CABINS)) {
     const c = lay(id);
     console.log(`\n=== ${id}`);
     const l = looks(c);
@@ -320,7 +354,6 @@ if (process.argv[1]?.endsWith('sf-cabin-clip.mjs')) {
     if (l.open.length) console.log(`  [open] ${(l.open.length * l.each * 1e4).toFixed(1)}: ${l.open.slice(0, 5).map(d => d.map(v => v.toFixed(3)).join()).join('; ')}`);
     for (const f of sweeps(c)) console.log(`  [sweep] ${cm(f.more)} cm${f.new ? '' : ' more'}: ${f.id} at ${spot(f.at)} ${JSON.stringify(f.pose)}`);
     for (const f of closest(c)) console.log(`  [near] ${cm(f.l)} cm: ${f.who} at ${spot(f.at)}`);
-    const all = process.argv.includes('--all');
-    for (const q of cuts(c).filter(q => q.seen.length > 1 && k0(c, q)).sort((a, b) => b.deep - a.deep)) if (all || q.through || q.edge) console.log(`  [${q.edge ? 'edge' : q.through ? 'through' : 'cut'}] ${q.edge ? `${(q.hid * 100).toFixed(1)}% hid, ` : ''}${cm(q.deep)} cm, seen ${q.seen.length}/${q.at.length}: ${c.name(q.a)} and ${c.name(q.b)} at ${spot(q.seen[q.seen.length >> 1].p)}`);
+    for (const q of cuts(c).filter(q => q.seen.length > 1 && k0(c, q)).sort((a, b) => b.deep - a.deep)) console.log(`  [${q.edge ? 'edge' : q.through ? 'through' : 'cut'}] ${q.edge ? `${(q.hid * 100).toFixed(1)}% hid, ` : ''}${cm(q.deep)} cm, seen ${q.seen.length}/${q.at.length}: ${c.name(q.a)} and ${c.name(q.b)} at ${spot(q.seen[q.seen.length >> 1].p)}`);
   }
 }

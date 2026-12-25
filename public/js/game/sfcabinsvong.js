@@ -266,7 +266,7 @@ export function vongSkipper(k) {
       const a = i * 1.26 + 0.3;
       cord(k, [0, 0.33, 0.66, 1].map(t => [Math.cos(a + t * 1.6) * lerp(0.05, 0.026, Math.min(1, t * 2)), lerp(-0.69, -0.43, t), -0.275 - 0.05 * Math.min(1, t * 1.7) + Math.sin(a + t * 1.6) * lerp(0.05, 0.026, Math.min(1, t * 2))]), [0.011, 0.0065, 0.006, 0.008], CORD, { sinew: true, seg: 9 });
     }
-  });
+  }, false, 0.6);
   // and this one is pressed, to make it run
   k.mover('throttle', [-0.47, -0.3, -0.3], () => {
     const g = new Clay({ grain, most: 0.008 });
