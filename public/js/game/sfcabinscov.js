@@ -163,7 +163,7 @@ export function banshee(k) {
   // ---- what carries the screens: a brow over them, and a hollow behind each
   c.block([0, -0.18, -0.645], [0.3, 0.1, 0.055], 0.045, SHELL, { k: 0.05 });
   k.both(e => c.rope([[0.24, -0.16, -0.62], [0.36, -0.165, -0.625], [0.5, -0.19, -0.66], [0.6, -0.22, -0.72]].map(p => [p[0] * e, p[1], p[2]]), [0.085, 0.07, 0.062, 0.07], SHELL, { k: 0.05 }));
-  c.rope([[-0.34, -0.108, -0.55], [-0.24, -0.094, -0.522], [-0.1, -0.0875, -0.51], [0, -0.0868, -0.509], [0.1, -0.0875, -0.51], [0.24, -0.094, -0.522], [0.34, -0.108, -0.55]], [0.016, 0.011, 0.011, 0.011, 0.011, 0.011, 0.016], SHELL, { k: 0.02 });
+  c.rope([[-0.34, -0.104, -0.58], [-0.24, -0.09, -0.552], [-0.1, -0.0835, -0.54], [0, -0.0828, -0.539], [0.1, -0.0835, -0.54], [0.24, -0.09, -0.552], [0.34, -0.104, -0.58]], 0.011, SHELL, { k: 0.02 });
   c.block([0, -0.36, -0.68], [0.36, 0.14, 0.06], 0.03, DARK, { k: 0.05 });
   for (const [x, y, z, ry, bay] of BAYS) c.block(plus([x, y, z], turned([0, -0.002, -0.028], TILT, ry)), [WIDE(bay) / 2 + 0.008, TALL / 2 + 0.013, 0.03], 0.012, DARK, { k: 0.004, cut: true, rx: TILT, ry });
   // under them a slot across, with the light that throws them
@@ -300,7 +300,7 @@ export function banshee(k) {
   });
   // ---- the edge of the brow, right across: one worked hood, its ends sunk in the shell
   const BROW = smooth([[-0.5, -0.17, -0.6], [-0.42, -0.126, -0.575], [-0.34, -0.106, -0.55], [-0.24, -0.094, -0.522], [-0.1, -0.0875, -0.51], [0, -0.0868, -0.509], [0.1, -0.0875, -0.51], [0.24, -0.094, -0.522], [0.34, -0.106, -0.55], [0.42, -0.126, -0.575], [0.5, -0.17, -0.6]], 6);
-  sweep(k, BROW.length, i => { const [x, y, z] = BROW[i]; return [[-0.004, -0.1, SHELL], [0.009, -0.05, SHELL], [0.0155, -0.016, SHELL], [0.0165, -0.004, SHELL], [0.0155, 0.0015, BRIGHT], [0.0125, 0.0045, BRIGHT], [0.008, 0.0058, SHELL], [-0.004, 0.0058, SHELL], [-0.0075, 0.004, BRIGHT], [-0.009, 0.001, DARK], [-0.009, -0.03, DARK]].map(([u, w, m]) => [x, y + u, z + w, m]); }, { closed: false, face: () => [0, 0.6, 1] });
+  sweep(k, BROW.length, i => { const [x, y, z] = BROW[i], q = Math.max(0, Math.min(1, (Math.abs(x) - 0.24) / 0.02)) * 0.028; return [[-0.004, -0.1, SHELL], [0.009, -0.05, SHELL], [0.0155, -0.016, SHELL], [0.0165, -0.004, SHELL], [0.0155, 0.0015, BRIGHT], [0.0125, 0.0045, BRIGHT], [0.008, 0.0058, SHELL], [-0.004, 0.0058, SHELL], [-0.0062 - q * 0.9, 0.0052, SHELL], [-0.0078 - q, 0.0035, BRIGHT], [-0.0088 - q, 0.001, DARK], [-0.0088 - q, -0.05, DARK]].map(([u, w, m]) => [x, y + u, z + w, m]); }, { closed: false, face: () => [0, 0.6, 1] });
   // ---- the screens: each stands in the air of its hollow in a thin rim, thrown up from a slim plate under it
   for (const [x, y, z, ry, bay] of BAYS) k.at(x, y, z, TILT, ry, 0, () => {
     const w = WIDE(bay),
