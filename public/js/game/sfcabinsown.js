@@ -700,7 +700,8 @@ export const umbaran = k => {
     quilt(k, s, flip(e, [[0.654, -0.305, -0.26], [0.632, -0.305, 0.44], [0.632, -0.13, 0.44], [0.654, -0.13, -0.26]]), 9, 1, { stud: null, out: 0.014, make: (q, w, h) => {
       k.at(0, 0, 0, 0, e * 0.16, 0, () => (k.box(w * 1.12, h * 0.98, 0.007, s.tub, 0.003), k.at(e * w * 0.38, h * 0.4, 0.0035, () => k.bolt(0.0032, s.steel))));
     } });
-    loom(k, s, [[e * 0.42, -0.27, -0.74], [e * 0.54, -0.285, -0.5], [e * 0.6, -0.285, -0.3]], [[0.008, s.rubber], [0.006, s.trim]], [0.35, 0.7]);
+    // (and two leads along it, which go in behind the first gill)
+    loom(k, s, [[e * 0.42, -0.27, -0.74], [e * 0.54, -0.28, -0.52], [e * 0.622, -0.28, -0.34], [e * 0.7, -0.28, -0.2]], [[0.008, s.rubber], [0.006, s.trim]], [0.24, 0.6]);
   });
   k.outer(() => {
     // the shoe the ball stands in and the gun slung under it; the arch comes down behind on both sides, bent like a wishbone

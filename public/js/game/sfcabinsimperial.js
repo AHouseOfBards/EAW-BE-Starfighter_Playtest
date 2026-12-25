@@ -72,6 +72,11 @@ function tieBall(k, T, slits = [1, 2, 4, 5], ring = BALL, foot = null, glass = n
     if (foot) line.push([Math.cos(((i + (glass ? 1 : 0.5)) / N) * Math.PI * 2) * foot[1], foot[2] + Math.sin(((i + (glass ? 1 : 0.5)) / N) * Math.PI * 2) * foot[1], foot[0]]);
     for (let j = 0; j < ring.length; j++) line.push(lerp(at(j, i), [0, 0, ring[j][0]], 0.012));
     k.beam(line, 0.026, 0.024, T.frame, { to: [0, 0, -0.05], r: 0.005 });
+    // (under glass a rib shows from both sides where it crosses a hoop: a plate with two screws lies over the crossing)
+    if (glass) for (const j of [2, 3]) k.at(...lerp(at(j, i), [0, 0, ring[j][0]], 0.024), 0, 0, ((i + 1) / N) * Math.PI * 2 - HALF, () => {
+      k.box(0.052, 0.016, 0.062, T.frame, 0.004);
+      for (const q of [-1, 1]) k.at(0, 0.0085, q * 0.02, -HALF, 0, 0, () => k.bolt(0.0045, T.steel));
+    });
   }
   for (const j of [1, 2, 3])
     for (let i = 0; i < N; i++) {
@@ -893,9 +898,10 @@ export function tiePhantom(k, own = null) {
     for (const [a, m] of [[0.02, T.gun], [0.1, copper]]) {
       // (laid over the windings and screwed down on each)
       const on = ([z, r, y], o = 0.024) => [e * Math.cos(a) * (r - o), y + Math.sin(a) * (r - o), z],
-        [p, q] = [on(COILS[0]), on(COILS[3])];
-      k.beam([[p[0], p[1], p[2] - 0.022], ...COILS.map(c => on(c)), [q[0], q[1], q[2] + 0.022]], 0.03, 0.01, m, { to: [0, 0, 0], r: 0.003 });
-      for (const c of COILS) k.at(...on(c, 0.03), 0, -e * HALF, 0, () => k.bolt(0.006, T.steel));
+        // (from the frame ahead of the first to the frame behind the last)
+        ends = own ? [[-0.25, 0.829, 0.02], [0.53, 0.79, 0]] : [[-0.77, 0.735, 0.035], [0.53, 0.79, 0]];
+      k.beam([on(ends[0], 0), ...COILS.map(c => on(c)), on(ends[1], 0)], 0.03, 0.01, m, { to: [0, 0, 0], r: 0.003 });
+      for (const c of [...COILS, ends[1]].concat(own ? [ends[0]] : [])) k.at(...on(c, 0.03), 0, -e * HALF, 0, () => k.bolt(0.006, T.steel));
     }
     k.at(e * 0.45, -0.44, -0.1, () => {
       k.box(0.19, 0.05, 0.52, T.shell, 0.01);

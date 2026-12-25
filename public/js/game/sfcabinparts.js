@@ -366,7 +366,7 @@ export function bubble(k, rows, m, { n = 5, foot = null, r = 0.013, sill = 0.024
     // (and is held there by a cast block round the sill, four screws to a side)
     const near = [j ? arcs[j - 1][0] : foot && lerp(arcs[0][0], [0, foot.y, foot.z], 0.3), arcs[j + 1]?.[0]].filter(Boolean),
       o = arcs[j][0],
-      half = Math.max(w * 1.5, sill * 1.25),
+      half = Math.max(w * 1.7, sill * 1.4),
       ends = near.map(q => lerp(o, q, half / Math.hypot(...q.map((v, u) => v - o[u]))));
     if (ends.length < 2) ends.push(o.map((v, u) => 2 * v - ends[0][u]));
     k.both(e => {
@@ -378,12 +378,12 @@ export function bubble(k, rows, m, { n = 5, foot = null, r = 0.013, sill = 0.024
         up = unit(less(side(e, arcs[j][1]).map((c, u) => c - O[u]), along)),
         into = cross(along, up),
         x = into[0] * O[0] + into[1] * O[1] + into[2] * O[2] < 0 ? along : along.map(c => -c),
-        L = Math.max(w * 2 + 0.034, sill * 2.2),
+        L = Math.max(w * 2 + 0.046, sill * 2.6),
         T = sill * 2.5,
-        D = Math.max(w * flat * 2.2, sill * 2.5) + 0.008,
+        D = Math.max(w * flat * 2.6, sill * 2.5) + 0.016, // (deeper than the hoop, which goes in at its top)
         at = (p, q) => O.map((c, u) => c + x[u] * p * L + up[u] * (q * T + sill * 0.12));
       k.on([at(-0.5, -0.5), at(0.5, -0.5), at(0.5, 0.5), at(-0.5, 0.5)], () => {
-        k.box(L, T, D, m, Math.min(L, T, D) * 0.16);
+        k.box(L, T, D, m, Math.min(L, T, D) * 0.09);
         for (const p of [-1, 1]) for (const q of [-1, 1]) k.at(p * (L / 2 - 0.0125), q * (T / 2 - 0.0125), D / 2, () => k.bolt(0.0036, SCREW));
       });
     });
@@ -777,7 +777,8 @@ const KINDS = {
     list.forEach(([label, color, name], i) => {
       const a = x + ((i + 0.5) * w) / list.length,
         r = Math.min(w / list.length - 0.5, h - 1.2, 1.5);
-      say(s, p, label, a, y + 0.25, 0.36);
+      // (its word close under it, however high the cell is)
+      say(s, p, label, a, Math.max(y + 0.25, y + h / 2 - r / 2 - 0.6), 0.36);
       set(a, y + h / 2 + 0.25, k => k.lamp(r / 100, r / 100, 0.006, s.lit[color] ?? color, name, { round: true, level: 1.2, body: s.gun }));
     });
   },

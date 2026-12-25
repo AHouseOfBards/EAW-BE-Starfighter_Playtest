@@ -606,6 +606,22 @@ export function ig2000(k) {
     panes: [['-a', 'a', 'h', 'p', 'q', '-q', '-p', '-h']],
     skins: [[['a', 'b', 'h']], [['b', 'w', 'h'], s.shell], [['h', 'w', 'p'], s.shell], [['b', 'c', 'w'], s.shell], [['w', 'c', 'd', 'p'], s.shell], [['p', 'd', 't', 'q'], s.shell], [['-q', 'q', 't', '-t'], s.tub], [['-c', 'c', 'd', '-d'], s.tub], [['-d', 'd', 't', '-t'], s.tub]]
   });
+  // the plates between window and rib are lined: a panel to each, its edge turned over and screwed down
+  k.both(e => {
+    for (const [names, f] of [[['h', 'w', 'p'], 0.74], [['b', 'w', 'h'], 0.6]]) {
+      const P = names.map(n => [e * at[n][0], at[n][1], at[n][2]]),
+        c = [0, 1, 2].map(i => P.reduce((a, p) => a + p[i], 0) / P.length),
+        g = Math.hypot(c[0], c[1] - 0.05, c[2]),
+        lift = p => [p[0] - (c[0] / g) * 0.012, p[1] - ((c[1] - 0.05) / g) * 0.012, p[2] - (c[2] / g) * 0.012],
+        O = P.map(p => lift(lerp(c, p, f)));
+      wall(k, [O[0], O[1], O[2], O[2]], s.tub, [0, 0.05, 0]);
+      k.beam(O, 0.014, 0.016, s.frame, { closed: true, to: [0, 0.05, 0], r: 0.003 });
+      O.forEach((p, i) => {
+        const b = lerp(lerp(p, O[(i + 1) % 3], 0.5), c, 0.05);
+        k.bolts(lerp(b, [0, 0.05, 0], 0.01), lerp(b, c, 0.02), 1, 0.005, s.steel, [-c[0], 0.05 - c[1], -c[2]]);
+      });
+    }
+  });
   // the strip down the middle of the roof's panes, from the hood to the bar across them: a conductor
   k.beam([[0, 0.61, -0.03], [0, 0.442, -0.355]], 0.05, 0.03, s.frame, { to: [0, 0, 0], r: 0.002 });
   // red light in slots down both posts: how the craft tells the hangar that someone is home
@@ -735,9 +751,17 @@ export function ig2000(k) {
       wall(k, [q(1.75, 0.3, -5.2), q(2.7, 0.3, -5.2), q(2.5, -0.7, -6.4), q(1.75, -0.7, -6.4)], s.hull, [0, 9, -9], { cell: 0.4 });
       wall(k, [q(1.5, -0.42, -0.8), q(1.75, -0.4, -0.8), q(1.75, -0.6, -5), q(1.3, -0.62, -3.4)], s.tub, [0, 9, 0], { cell: 0.4 });
       wall(k, [q(0.72, -0.12, -0.6), q(0.74, -0.1, 1.4), q(1.75, 0.1, 1.4), q(1.75, -0.4, -0.8)], s.hull, [0, 9, 0], { cell: 0.3 });
-      for (let i = 0; i < 7; i++) k.at(e * 1.73, -0.12 + (i % 2) * 0.12, -4.6 + i * 0.75, () => k.box(0.06, 0.16 + (i % 3) * 0.06, 0.5, i % 3 ? s.mark : s.tub, 0.01));
-      k.at(e * 1.735, 0.16, -1.8, () => k.box(0.06, 0.06, 6.4, copper, 0.02));
-      pod(k, e * 1.5, -0.35, -6.2, [[0, 0.02], [0.05, 0], [0.06, 0.04], [0.06, 2.6], [0.1, 2.7], [0.1, 5]], s.gun, 14);
+      // (as thick as armour: a strake round its upper edge and down its cut end, a second along the foot of it)
+      k.beam([q(1.72, 0.3, 1.5), q(1.72, 0.26, -5.17), q(1.72, -0.66, -6.27)], 0.12, 0.14, s.hull, { to: [0, -0.2, -2], r: 0.02 });
+      k.beam([q(1.71, -0.36, -0.9), q(1.71, -0.6, -6.19)], 0.1, 0.1, s.mark, { to: [0, -0.2, -2], r: 0.015 });
+      // (one duct let into the face of it, boxes along it that the duct feeds, a socket at its end)
+      k.at(e * 1.72, 0.03, -2.4, () => k.box(0.08, 0.2, 4.5, s.tub, 0.015));
+      for (let i = 0; i < 5; i++) k.at(e * 1.69, 0.03, -4.2 + i * 0.9, () => k.box(0.12, 0.26, 0.46, s.mark, 0.02));
+      k.at(e * 1.69, 0.03, -2.4, () => k.box(0.05, 0.05, 4.4, copper, 0.02));
+      k.at(e * 1.69, 0.03, -4.72, () => k.box(0.14, 0.24, 0.2, s.gun, 0.02));
+      // (the gun under it: a bore in its muzzle, two brackets to the prong)
+      pod(k, e * 1.5, -0.35, -6.0, [[0, 0.3], [0.034, 0.3], [0.036, 0], [0.062, 0], [0.066, 0.34], [0.05, 0.36], [0.05, 2.4], [0.1, 2.5], [0.1, 4.8]], s.gun, 18);
+      for (const z of [-4.9, -3.7]) k.at(e * 1.61, -0.35, z, () => k.box(0.34, 0.15, 0.16, s.mark, 0.02));
     });
   });
 }
