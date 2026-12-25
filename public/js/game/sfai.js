@@ -139,7 +139,8 @@ export const aiMethods = {
     return spawned;
   },
 
-  triggerBomberStrikeEvent(atkSt) {
+  // (`quiet`: whoever calls it says so on screen)
+  triggerBomberStrikeEvent(atkSt, quiet = false) {
     if (!atkSt) return;
     const waves = this.spawnAiWave(atkSt, true, 2);
     const units = [];
@@ -166,6 +167,7 @@ export const aiMethods = {
     };
     // Both commanders answer it at once (see directAiWaves).
     for (const st of this.teamState.values()) st.cmdNext = 0;
+    if (quiet) return;
     this.world.onEvent('sfPhaseBanner', {
       kind: 'bomber_raid',
       attackerTeamId: atkSt.team.id,
@@ -189,6 +191,7 @@ export const aiMethods = {
   heroMoment(st) {
     const timing = this.commandSkill(st).heroTiming;
     if (timing === 'eager') return true;
+    if (this.phase === 'last_fight') return true;
     if (timing === 'measured') return this.phase !== 'dogfight' || this.time > 90;
     return this.rules.heroMoment(this, st);
   },
@@ -217,6 +220,11 @@ export const aiMethods = {
     if (strike && !strike.dead && strike.player?.team === enemy.team) return strike;
     // A convoy: whichever ships the phase is about.
     if ((this.variant === 'convoy' || this.variant === 'ground') && !enemy.attacking) return this.deepStrikeShips()[0] || null;
+    // Flash Action: the ships its goal names. The corvettes are the fighters' work (commandSide).
+    if (this.kind === 'flash_action') {
+      const flag = enemy.flagship && !enemy.flagship.dead ? enemy.flagship : null;
+      return (this.phase === 'last_fight' && flag) || enemy.frigates.find(f => f && !f.dead) || flag || this.corvetteOf(enemy);
+    }
     return (
       enemy.escorts.find(e => e && !e.dead) ||
       (enemy.raider && !enemy.raider.dead ? enemy.raider : null) ||
@@ -225,6 +233,11 @@ export const aiMethods = {
       (enemy.flagship && !enemy.flagship.dead ? enemy.flagship : null) ||
       (enemy.target && !enemy.target.dead ? enemy.target : null)
     );
+  },
+
+  // An enemy corvette in Flash Action: one screening its ships, or the raider.
+  corvetteOf(enemy) {
+    return enemy.escorts.find(e => e && !e.dead) || (enemy.raider && !enemy.raider.dead ? enemy.raider : null);
   },
 
   // Whether a bomber strike by `atkSt` has an opening: few defending fighters (AI or human) within 1800 of the
@@ -655,14 +668,16 @@ export const aiMethods = {
     }
     // Flash Action: one squadron guards the fleet's first frigate (or the Flagship) and two attack the enemy's
     // objective while on offense (one otherwise), each while another squadron stays free for dogfights.
-    const attackCount = this.phase !== 'dogfight' && this.attackerTeamIdx === st.index ? 2 : 1;
-    const guardShip = [...st.frigates, st.flagship].find(u => u && !u.dead);
+    const attackCount = this.phase === 'last_fight' || (this.phase !== 'dogfight' && this.attackerTeamIdx === st.index) ? 2 : 1;
+    // Fighters go for the corvettes before the ships the bombers are after.
+    const prey = this.corvetteOf(enemy) || bomberTarget;
+    const guardShip = (this.phase === 'last_fight' ? [st.flagship] : [...st.frigates, st.flagship]).find(u => u && !u.dead);
     if (guardShip && pool.size > 1)
       give([...pool].find(q => goalOf(q).kind === 'guard' && goalOf(q).target === guardShip) || nearest(guardShip, pool), 'guard', guardShip);
-    for (let k = 0; k < attackCount && bomberTarget && pool.size > 1; k++)
-      give([...pool].find(q => goalOf(q).kind === 'attack' && goalOf(q).target === bomberTarget) || nearest(bomberTarget, pool), 'attack', bomberTarget);
+    for (let k = 0; k < attackCount && prey && pool.size > 1; k++)
+      give([...pool].find(q => goalOf(q).kind === 'attack' && goalOf(q).target === prey) || nearest(prey, pool), 'attack', prey);
     this.pairOff([...pool], enemyAi, taken, give);
-    if (bomberTarget) for (const sq of [...pool]) give(sq, 'attack', bomberTarget);
+    if (prey) for (const sq of [...pool]) give(sq, 'attack', prey);
   },
 
   // Sends each of `squads` against one of `foes`, sharing them out: the nearest, with every squadron already on one

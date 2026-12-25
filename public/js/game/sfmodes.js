@@ -61,7 +61,7 @@ export const SF_MODES = {
     // Ten squadrons a side get lost on the very largest maps (a few mods' maps run past 21,000 a side).
     maxMap: 20200,
     about:
-      'Win the opening dogfight to attack first, then destroy the enemy frigates and their flagship. Kills and damage raise morale, and enough of it takes the offense. Lasts up to 20 minutes.'
+      'Win the opening dogfight to attack first, then destroy the enemy frigates and their flagship. Kills and damage raise morale, and enough of it takes the offense. After 12 minutes both flagships come in for a last fight of up to 4 minutes.'
   },
   bf2_fleet_battle: {
     label: 'Fleet Battle',

@@ -21,6 +21,7 @@ import { dressStreets } from './sflandstreets.js';
 import { landWater } from './sflandwater.js';
 import { bloomsOf, cardsOf, grassOf, groundUnder, snowOf, tuftsOf } from './sflandtufts.js';
 import { fillGround } from './sflandtex.js';
+import { LandAir } from './sfair.js';
 
 const DEG = Math.PI / 180;
 const CHUNK = 32; // (grid cells to a side of one piece of the ground)
@@ -510,7 +511,7 @@ export async function layLandView(renderer, world) {
   if (water) root.add(water);
   const dress = new LandDress(renderer, world, land, root);
   await dress.ready();
-  root.add(await layFloors(land), shadeThings(land, land.city || land.opts.made ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y)));
+  root.add(await layFloors(land, { material, slot }), shadeThings(land, land.city || land.opts.made ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y)));
   const props = await propsOf(land, land.things.list, own ? 800 : 1600);
   root.add(props);
   // (the same pieces, plainer and plainer the further off they are)
@@ -571,6 +572,8 @@ export async function layLandView(renderer, world) {
     return true;
   };
   kickHits(renderer);
+  // the air over it: haze and cloud that stream past, vapour, the fall of wrecks, the wind (sfair.js)
+  const air = new LandAir(renderer, world, land, lighting.fogTint.value.toArray());
   // the ground battle about the base, only to be seen (`?nofight` leaves it out)
   const fight = globalThis.location && new URLSearchParams(location.search).has('nofight') ? null : new LandFight(renderer, world, land, root, kick);
   if (fight) {
@@ -587,6 +590,7 @@ export async function layLandView(renderer, world) {
   kick.draw = function (w, fx, dt, eye) {
     drawn.call(this, w, fx, dt, eye);
     dress.burning(fx, eye);
+    air.draw(fx, eye);
   };
   // (a city's streets, clear of that)
   const holds = land.standing?.[0]?.faction,
@@ -632,6 +636,7 @@ export async function layLandView(renderer, world) {
     dress,
     street,
     crowd,
+    air,
     counts: props.userData.counts,
     frame(dt, r) {
       for (const f of ticks) f(dt);
@@ -643,6 +648,7 @@ export async function layLandView(renderer, world) {
       black.style.display = k > 0 ? '' : 'none';
       black.style.opacity = k;
       dress.frame(dt, r);
+      air.step(dt, lead, renderer.camera.position);
       fight?.frame(dt);
       lighting.fogRange.value.set(haze[0] * (1 - dress.weather.fog), haze[1]);
       material.uniforms.detail.value = 1;

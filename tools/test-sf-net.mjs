@@ -172,7 +172,11 @@ function world(map, fa, fb, kind, host) {
   w.addPlayer(new S.Player(0, t0, { human: true, credits: 0, color: new THREE.Color(0x00aaff), name: 'Host' }));
   w.addPlayer(new S.Player(1, t1, { human: false, credits: 0, color: new THREE.Color(0xff4422), name: 'AI' }));
   w.starfighterMode = new StarfighterMode(w, kind);
-  if (host) w.starfighterMode.init();
+  if (host) {
+    // (a side a mod's script had made for a faction that is not in the battle: scripts.js inBattle. No page gets it.)
+    w.addPlayer(new S.Player(2, w.addTeam(new S.Team(2, 'Underworld')), { credits: 0, name: 'Underworld' }));
+    w.starfighterMode.init();
+  }
   return w;
 }
 
@@ -182,7 +186,7 @@ async function run(kind, map, { joinAt = 40, seconds = 40, fa = 'Rebel', fb = 'E
   const H = world(map, fa, fb, kind, true);
   H.starfighterMode.beginLiveBattle();
   const link = new Link();
-  const hostGame = { world: H, setup: { starfighterMode: kind, players: [] }, message() {} };
+  const hostGame = { world: H, setup: { starfighterMode: kind, players: [], teamFactions: [fa, fb] }, message() {} };
   const hostNet = new SfNet(hostGame, { role: 'host', session: link.session('host', 0), now: () => link.t * 1000 });
   hostNet.start();
   let t = 0;
