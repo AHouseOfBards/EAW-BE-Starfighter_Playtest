@@ -20,6 +20,7 @@ import { drawHealthTicks, drawTailMark } from './sfreticle.js';
 import { reachOf } from './sflandraid.js';
 import { AT_SLACK, shownAt } from './unitposes.js';
 import { PIT_FOV, panelAt } from './sfpanels.js';
+import { systemName } from './sfsystems.js';
 import { SF_PREFS } from './sfprefs.js';
 import { foeRGB, radarMark, sideColour } from './sfcolours.js';
 
@@ -83,6 +84,7 @@ const _lead = { x: 0, y: 0, z: 0 },
   _missileLead = { x: 0, y: 0, z: 0 };
 const xyz = p => [p.x, p.y, p.z];
 const _hpPos = { x: 0, y: 0, z: 0 };
+const _aimPos = { x: 0, y: 0, z: 0 };
 
 const FONT_UI = '"EmpireAtWar-Medium", "EmpireAtWar", "Eurostile", "Segoe UI", sans-serif';
 const FONT_MONO = '"EmpireAtWar-Medium", Consolas, "Cascadia Code", monospace';
@@ -671,7 +673,11 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       overPanel = pit ? (x, y) => panelAt(pit, camera, x / width, y / height, state.sfMode ? PIT_FOV : camera.fov) : null,
       modeBar = state.sfMode ? this.barLayer?.out : null,
       // (nor over the mode's bar at the top: within `room` of it)
-      overBar = (x, y, room) => !!modeBar && y < modeBar.bottom + room && x > modeBar.left - room && x < modeBar.right + room;
+      overBar = (x, y, room) => !!modeBar && y < modeBar.bottom + room && x > modeBar.left - room && x < modeBar.right + room,
+      // the plaque under it, while there is one, and whether a mark would be behind that
+      bannerWide = Math.min(470 * uiScale, width - 24),
+      plaque = state.sfBanner && modeBar ? { left: cx - bannerWide / 2, right: cx + bannerWide / 2, top: Math.max(height * 0.2, modeBar.bottom + 10 * uiScale), high: 56 * uiScale } : null,
+      behindPlaque = (x, y, room) => !!plaque && x > plaque.left - room && x < plaque.right + room && y > plaque.top - room && y < plaque.top + plaque.high + room;
     // Sensors & comms stay offline inside the hyperspace tunnel until the ship fully reverts to realspace
     const inHyperspace = !!(fighter && fighter.hyper);
     const hideSensors = !!(hideHud || inHyperspace);
@@ -1350,19 +1356,34 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
               drawBigMark(ctx, p, obj, d, uiScale, markSize(camera, obj.half, d, height, uiScale), free);
               continue;
             }
+            const said = `${obj.label} ${d}m`;
+            if (behindPlaque(p.x, p.y, 7 * uiScale)) {
+              // (behind the plaque: its words just under that, with a point up to where it is)
+              const wide = ctx.measureText(said).width,
+                at = plaque.top + plaque.high + 8 * uiScale;
+              if (!free(p.x - wide / 2, at, wide, 20 * uiScale)) continue;
+              ctx.beginPath();
+              ctx.moveTo(p.x - 5 * uiScale, at + 6 * uiScale);
+              ctx.lineTo(p.x, at);
+              ctx.lineTo(p.x + 5 * uiScale, at + 6 * uiScale);
+              ctx.fill();
+              ctx.fillText(said, p.x, at + 17 * uiScale);
+              continue;
+            }
             ctx.lineWidth = 1.4;
             ctx.strokeRect(p.x - 6 * uiScale, p.y - 6 * uiScale, 12 * uiScale, 12 * uiScale);
             // (above a craft that is near, not across it)
-            const text = `${obj.label} ${d}m`,
-              y = p.y - Math.min(60, 10 + 7000 / Math.max(d, 1)) * uiScale,
-              wide = ctx.measureText(text).width;
-            if (free(p.x - wide / 2, y - 9 * uiScale, wide, 11 * uiScale)) ctx.fillText(text, p.x, y);
+            const wide = ctx.measureText(said).width,
+              above = p.y - Math.min(60, 10 + 7000 / Math.max(d, 1)) * uiScale,
+              // (or under it, where they would be behind the plaque)
+              y = plaque && above > plaque.top - 2 * uiScale && above - 9 * uiScale < plaque.top + plaque.high && p.x + wide / 2 > plaque.left && p.x - wide / 2 < plaque.right ? p.y + 18 * uiScale : above;
+            if (free(p.x - wide / 2, y - 9 * uiScale, wide, 11 * uiScale)) ctx.fillText(said, p.x, y);
           }
         }
 
         // Hyperspace Cutscene / Phase Transition Banner (EaW beveled command plaque)
         if (state.sfBanner) {
-          const bw = Math.min(470 * uiScale, width - 24);
+          const bw = bannerWide;
           const bh = 56 * uiScale;
           const bx = cx - bw * 0.5;
           const by = Math.max(height * 0.2, bar.bottom + 10 * uiScale);
@@ -1372,7 +1393,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           bGrad.addColorStop(1, 'rgba(18, 15, 7, 0.96)');
           ctx.fillStyle = bGrad;
           ctx.fillRect(bx, by, bw, bh);
-          ctx.strokeStyle = '#d8ba56';
+          // (a loss of the pilot's own side is edged in red)
+          const bad = state.sfBanner.progress === 'bad';
+          ctx.strokeStyle = bad ? sideColour('#ff5a36') : '#d8ba56';
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.moveTo(bx, by + bh);
@@ -1479,10 +1502,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           dz = (u.z || 0) - (fighter.z || 0);
         const d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > maxRange2 || d2 < 25) continue;
-        if (u.dead || u === fighter || u === target || u.sfInvincible || u.sfSetPiece || u.player?.id < 0 || u.player?.team === myTeam) continue;
+        if (u.dead || u === fighter || u === target || u.sfInvincible || u.sfSetPiece || u.player?.id < 0 || u.player?.team === myTeam || world.starfighterMode?.closedTarget?.(u)) continue;
         if (world.viewerSees && !world.viewerSees(u)) continue;
         const p = projectPoint(camera, u.x, u.y, u.z || 0, width, height);
-        if (!p || p.x < 24 || p.x > width - 24 || p.y < 24 || p.y > height - 24 || overBar(p.x, p.y, 9 * uiScale) || overPanel?.(p.x, p.y)) continue;
+        if (!p || p.x < 24 || p.x > width - 24 || p.y < 24 || p.y > height - 24 || overBar(p.x, p.y, 9 * uiScale) || behindPlaque(p.x, p.y, 9 * uiScale) || overPanel?.(p.x, p.y)) continue;
         const dist = Math.round(Math.sqrt(d2));
         const nearK = 1 - Math.min(1, dist / 2600);
         const r = (u.isFighter ? 5.5 : 7.5) * uiScale;
@@ -1519,7 +1542,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > NAME_RANGE * NAME_RANGE) continue;
         const p = projectPoint(camera, u.x, u.y, u.z || 0, width, height);
-        if (!p || p.x < 24 || p.x > width - 24 || p.y < 40 || p.y > height - 24 || overBar(p.x, p.y, 26 * uiScale) || overPanel?.(p.x, p.y)) continue;
+        if (!p || p.x < 24 || p.x > width - 24 || p.y < 40 || p.y > height - 24 || overBar(p.x, p.y, 26 * uiScale) || behindPlaque(p.x, p.y, 14 * uiScale) || overPanel?.(p.x, p.y)) continue;
         if ((p.x - cx) ** 2 + (p.y - cy) ** 2 < clear2) continue;
         if (!opened) {
           ctx.save();
@@ -1577,8 +1600,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
 
     // 2. Target Lock Box, Off-Screen Chevron, Lead Pip, HardPoint Diamond & Torpedo Ring
     if (!hideSensors && target && !target.dead && fighter && camera) {
-      const tp = projectPoint(camera, target.x, target.y, target.z || 0, width, height);
-      const dist = Math.round(Math.hypot(target.x - fighter.x, target.y - fighter.y, (target.z || 0) - (fighter.z || 0)));
+      const mode = world?.starfighterMode,
+        at = mode?.aimPlace?.(target, _aimPos) || target;
+      const tp = projectPoint(camera, at.x, at.y, at.z || 0, width, height);
+      const dist = Math.round(Math.hypot(at.x - fighter.x, at.y - fighter.y, (at.z || 0) - (fighter.z || 0)));
       const margin = 38;
       const onScreen = !!(tp && tp.x >= margin && tp.x <= width - margin && tp.y >= margin && tp.y <= height - margin && !overBar(tp.x, tp.y, 14 * uiScale) && !overPanel?.(tp.x, tp.y + 14 * uiScale));
 
@@ -1618,12 +1643,12 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
 
         // Hardpoint sub-targeting affordance badge on capital ships & stations (suppressed on sfNoHp set-pieces)
         const subHps = !target.isFighter && !target.sfNoHp && target.hardpoints?.length
-          ? target.hardpoints.filter(h => h.alive && h.targetable && h.destroyable)
+          ? target.hardpoints.filter(h => h.alive && h.targetable && h.destroyable && !mode?.closedPart?.(h))
           : [];
         if (subHps.length > 0) {
           const key = keyFor('FLIGHT_HARDPOINT', flightInput?.usingGamepad, state);
           const subHint = targetHp && targetHp.alive
-            ? `SUB: ${String(targetHp.kind || targetHp.def?.name || 'SUBSYSTEM').replace(/_/g, ' ').toUpperCase().slice(0, 16)}  [${key}]`
+            ? `SUB: ${systemName(targetHp)}  [${key}]`
             : `[${key}] TARGET HARDPOINT (${subHps.length})`;
           ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
           const shw = ctx.measureText(subHint).width;
@@ -1669,7 +1694,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         }
       } else {
         // Off-screen directional chevron clamped to viewport rim
-        _proj.set(target.x, target.y, target.z || 0).applyMatrix4(camera.matrixWorldInverse);
+        _proj.set(at.x, at.y, at.z || 0).applyMatrix4(camera.matrixWorldInverse);
         let sx = _proj.x,
           sy = -_proj.y;
         const len = Math.hypot(sx, sy);
@@ -1707,7 +1732,14 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.fillStyle = '#f2c96b';
         // (clear of the arrow: moved in by half its width as well where the arrow points sideways)
         const half = ctx.measureText(`${dist}m`).width / 2;
-        ctx.fillText(`${dist}m`, ax - sx * (16 * uiScale + half * Math.abs(sx)), ay - sy * 20 * uiScale + 3);
+        const tx = ax - sx * (16 * uiScale + half * Math.abs(sx)),
+          ty = ay - sy * 20 * uiScale + 3;
+        // (dark round the edges, or it is lost against a bright sky)
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 3 * uiScale;
+        ctx.strokeStyle = 'rgba(8, 7, 6, 0.75)';
+        ctx.strokeText(`${dist}m`, tx, ty);
+        ctx.fillText(`${dist}m`, tx, ty);
         ctx.textAlign = 'left';
       }
 
@@ -1715,10 +1747,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       if (!target.isFighter && !target.sfNoHp && target.hardpoints?.length) {
         ctx.save();
         for (const h of target.hardpoints) {
-          if (!h.alive || !h.targetable || !h.destroyable || h === targetHp || typeof h.worldPos !== 'function') continue;
+          if (!h.alive || !h.targetable || !h.destroyable || h === targetHp || mode?.closedPart?.(h) || typeof h.worldPos !== 'function') continue;
           h.worldPos(_hpPos);
           const hpP = projectPoint(camera, _hpPos.x, _hpPos.y, _hpPos.z || 0, width, height);
-          if (!hpP || hpP.x < 16 || hpP.x > width - 16 || hpP.y < 16 || hpP.y > height - 16 || overBar(hpP.x, hpP.y, 5 * uiScale) || overPanel?.(hpP.x, hpP.y)) continue;
+          if (!hpP || hpP.x < 16 || hpP.x > width - 16 || hpP.y < 16 || hpP.y > height - 16 || overBar(hpP.x, hpP.y, 5 * uiScale) || behindPlaque(hpP.x, hpP.y, 5 * uiScale) || overPanel?.(hpP.x, hpP.y)) continue;
           const r = 4.5 * uiScale;
           ctx.strokeStyle = 'rgba(242, 201, 107, 0.55)';
           ctx.lineWidth = 1.2;
@@ -1736,7 +1768,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       if (targetHp && targetHp.alive && typeof targetHp.worldPos === 'function') {
         targetHp.worldPos(_hpPos);
         const hpP = projectPoint(camera, _hpPos.x, _hpPos.y, _hpPos.z || 0, width, height);
-        if (hpP && hpP.x > 16 && hpP.x < width - 16 && hpP.y > 16 && hpP.y < height - 16 && !overBar(hpP.x, hpP.y, 11 * uiScale) && !overPanel?.(hpP.x, hpP.y)) {
+        if (hpP && hpP.x > 16 && hpP.x < width - 16 && hpP.y > 16 && hpP.y < height - 16 && !overBar(hpP.x, hpP.y, 11 * uiScale) && !behindPlaque(hpP.x, hpP.y, 11 * uiScale) && !overPanel?.(hpP.x, hpP.y)) {
           const hb = 11 * uiScale;
           ctx.save();
           ctx.strokeStyle = '#5cf2ff';
@@ -1752,7 +1784,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           ctx.lineTo(hpP.x - dr, hpP.y);
           ctx.closePath();
           ctx.stroke();
-          const hpName = String(targetHp.kind || targetHp.def?.name || 'SUBSYSTEM').replace(/_/g, ' ').toUpperCase().slice(0, 18);
+          const hpName = systemName(targetHp);
           ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
           const hw = ctx.measureText(hpName).width;
           ctx.fillStyle = 'rgba(10, 18, 28, 0.84)';
