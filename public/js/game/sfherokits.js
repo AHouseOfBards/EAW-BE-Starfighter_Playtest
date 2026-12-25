@@ -97,9 +97,9 @@ const KITS = {
   },
   // Humanity's Retaliation (Halo)
   1886416517: {
-    HR_NOBLE_SIX_SQUADRON: [{ ...CLUSTER, label: 'Medusa Missiles' }],
+    HR_NOBLE_SIX_SQUADRON: [{ ...CLUSTER, label: 'Medusa Missiles', look: 'medusa' }],
     HR_CHIEF_BROADSWORD_SQUADRON: [{ k: 'SF_SHIELD', label: 'Overshield', look: 'overshield' }],
-    HR_ZEALOT_SERAPH_SQUADRON: ['SENSOR_JAMMING'],
+    HR_ZEALOT_SERAPH_SQUADRON: [{ k: 'SENSOR_JAMMING', look: 'covenant' }],
     HR_SPECOPS_BANSHEE_SQUADRON: [{ k: 'STEALTH', label: 'Active Camouflage', look: 'camo' }]
   }
 };

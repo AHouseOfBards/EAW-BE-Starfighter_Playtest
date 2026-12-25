@@ -774,9 +774,9 @@ export class UI {
       if (e.code === 'F6' && mySt && enSt) {
         e.preventDefault();
         if (sf.kind === 'flash_action') {
-          if (sf.phase === 'dogfight' || sf.attackerTeamIdx !== mySt.index) {
+          if (sf.phase !== 'last_fight' && (sf.phase === 'dogfight' || sf.attackerTeamIdx !== mySt.index)) {
             sf.beginOffense(mySt.index);
-          } else if (enSt.frigates.some(f => f && !f.dead)) {
+          } else if (sf.phase !== 'last_fight' && enSt.frigates.some(f => f && !f.dead)) {
             for (const f of [...enSt.frigates]) {
               if (f && !f.dead) this.world.damage(f, f.maxHealth * 10 + 99999, { from: this.player, shields: false });
             }
@@ -1582,7 +1582,7 @@ export class UI {
       }
       const locked = this.battlefrontTarget;
       const lockedHp = this.battlefrontTargetHp && this.battlefrontTargetHp.alive && this.battlefrontTargetHp.unit === locked ? this.battlefrontTargetHp : null;
-      const lockedPos = lockedHp && typeof lockedHp.worldPos === 'function' ? lockedHp.worldPos({ x: 0, y: 0, z: 0 }) : locked;
+      const lockedPos = lockedHp && typeof lockedHp.worldPos === 'function' ? lockedHp.worldPos({ x: 0, y: 0, z: 0 }) : this.world.starfighterMode?.aimPlace?.(locked) || locked;
       const physCur = playerPhysicsForShip(lead.type);
       const lockNeed = locked && !locked.isFighter ? physCur.torpLockTime : 2.0;
       const prevLock = this.torpedoLockTimer || 0;

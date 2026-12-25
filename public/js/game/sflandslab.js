@@ -75,26 +75,27 @@ export function footprint(shape, scale, floor, edge, per, sheets = false) {
       for (let x = Math.max(0, Math.ceil(a)); x <= Math.min(w - 1, Math.floor(b)); x++) F[y * w + x] = 1;
     }
   };
+  // (only what of `t` is no higher than `top`)
+  const fillUnder = (F, t, top) => {
+    const cut = [];
+    for (let k = 0; k < 3; k++) {
+      const a = t.slice(k * 3, k * 3 + 3),
+        b = t.slice(((k + 1) % 3) * 3, ((k + 1) % 3) * 3 + 3);
+      if (a[2] <= top) cut.push(a);
+      if (a[2] <= top !== b[2] <= top) {
+        const q = (top - a[2]) / (b[2] - a[2]);
+        cut.push([a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q]);
+      }
+    }
+    const c = cut.map(q => [(q[0] - x0) * per, (q[1] - y0) * per]);
+    for (let k = 1; k + 1 < c.length; k++) fill(F, [c[0], c[k], c[k + 1]]);
+  };
   for (const [t, foot] of tris) {
     const p = [0, 3, 6].map(k => [(t[k] - x0) * per, (t[k + 1] - y0) * per]);
     fill(all, p);
     // (of a tall wall only what is near the ground counts, which is the same line; of a wide slope only its lower end)
     if (foot && Math.max(t[2], t[5], t[8]) < floor + LOW * 4) fill(low, p);
-    else if (foot) {
-      const cut = [];
-      for (let k = 0; k < 3; k++) {
-        const a = t.slice(k * 3, k * 3 + 3),
-          b = t.slice(((k + 1) % 3) * 3, ((k + 1) % 3) * 3 + 3),
-          top = floor + LOW;
-        if (a[2] <= top) cut.push(a);
-        if (a[2] <= top !== b[2] <= top) {
-          const q = (top - a[2]) / (b[2] - a[2]);
-          cut.push([a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q]);
-        }
-      }
-      const c = cut.map(q => [(q[0] - x0) * per, (q[1] - y0) * per]);
-      for (let k = 1; k + 1 < c.length; k++) fill(low, [c[0], c[k], c[k + 1]]);
-    }
+    else if (foot) fillUnder(low, t, floor + LOW);
   }
   // what the walls shut in is part of it
   const out = new Uint8Array(w * h),
@@ -116,7 +117,13 @@ export function footprint(shape, scale, floor, edge, per, sheets = false) {
   // (`own`: with the model's own floor)
   const own = sheets ? low.slice() : low;
   if (sheets) for (const t of flat) fill(own, [0, 3, 6].map(k => [(t[k] - x0) * per, (t[k + 1] - y0) * per]));
-  return { low, all, own, w, h, x0, y0, per };
+  // (what is within `up` of the ground, as such a field: all that touches it, of a craft that hovers)
+  const touching = up => {
+    const F = new Uint8Array(w * h);
+    for (const [t, foot] of tris) if (foot) fillUnder(F, t, floor + up);
+    return F;
+  };
+  return { low, all, own, w, h, x0, y0, per, touching };
 }
 
 const FIELD = [

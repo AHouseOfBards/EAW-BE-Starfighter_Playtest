@@ -116,6 +116,38 @@ assert(hullQBefore.angleTo(chase.cockpit.root.quaternion) < 1e-4, 'cockpit hull 
 assert(camQBefore.angleTo(cam.quaternion) > 0.1, 'pilot camera rotates independently during cockpit free-look');
 assert(Math.abs(chase.cockpit.swayX) > 1e-4 && Math.abs(chase.cockpit.swayRoll) > 1e-4, 'cockpit interior responds to angular rate sway');
 
+// In the Starfighter modes a craft in a steady turn keeps its place in the chase view however long each frame takes: its
+// place at uneven frames is its place at even ones.
+{
+  const seen = lengths => {
+    const v = new ChaseView({}),
+      c = new THREE.PerspectiveCamera(),
+      world = { starfighterMode: {}, units: [], squads: [] },
+      places = [];
+    v.showReticle = () => {};
+    c.position.set(0, -500, 500);
+    v.enter(0, 0, 50, 12, 0, 80, null);
+    v.k = 1;
+    let at = 1000,
+      t = 0;
+    for (let i = 0; i < 160; i++) {
+      const ms = lengths[i % lengths.length];
+      at += ms;
+      t += ms / 1000;
+      v.frameAt = at;
+      v.setFlightPose(0, 0, 50, 1.4 * t, 0.1, 0, 'chase', 0.9, 0, -1);
+      v.frame(c, 0, -500, 0, null, null, world);
+      c.updateMatrixWorld();
+      if (i > 120) places.push(new THREE.Vector3(0, 0, 50).applyMatrix4(c.matrixWorldInverse).x);
+    }
+    return places;
+  };
+  const even = seen([16.7]),
+    uneven = seen([16.7, 33.3, 16.7, 50, 16.7, 25]);
+  const spread = Math.max(...uneven, ...even) - Math.min(...uneven, ...even);
+  assert(spread < 0.3, `a craft in a steady turn shifts ${spread.toFixed(2)} units in the chase view with the length of a frame`);
+}
+
 // Xbox One Bluetooth Gamepad API mapping test
 const fakePad = {
   connected: true,

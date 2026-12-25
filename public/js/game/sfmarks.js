@@ -23,6 +23,7 @@ export const SHIP_MARKS = {
   sfNoHp: [SENT, 'its hull takes every hit: its hardpoints are not there to be shot'],
   sfInvincible: [SENT, 'nothing hurts it'],
   sfSystems: [SENT, "a Deep Strike target's key systems: its shield generators and engines, or a Starbase's fighter bays and shield generators"],
+  sfCore: [SENT, "the place on a Deep Strike target's hull that stands for the whole of it, in its own space: ahead, left, up (sfcore.js)"],
   sfIonOnly: [SENT, "a craft's only guns are ion cannons, worked out when first asked (sfdefs.js)"],
   sfIonAt: [SENT, 'when ion fire last caught a craft, and until when it cannot be ioned again (sfIonSafe)'],
   sfIonSafe: [SENT],
@@ -85,6 +86,7 @@ export const SHIP_MARKS = {
   sfPiloted: [HERE, "a craft a person has flown (its loss is a pilot's death)"],
   sfAlt: [HERE, "its alternate fire: 'linked', 'ion', or null for torpedoes or missiles, worked out when first asked (sfaltfire.js)"],
   sfGun: [HERE, "an AI craft's hardpoint guns as one linked gun, made when it first fires"],
+  sfTubes: [HERE, "where a craft's missiles leave its hull, worked out when first asked (sfheroabilities.js)"],
   sfStrayCap: [HERE, "a ship's cap on its anti-ship guns' stray hits on craft, per shot and craft type, worked out when first asked (sfshipguns.js)"]
 };
 

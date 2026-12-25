@@ -147,7 +147,7 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
     if (kick) this.sfLandView.dress?.weather?.spray(fx.smoke, eye);
     if (!world?.starfighterMode) {
       fx.on = false;
-      fx.blasts.length = fx.strikes.length = 0;
+      fx.blasts.length = fx.strikes.length = fx.grazes.length = fx.grazeAt = 0;
       fx.clear();
     } else fx.drawBlasts(dt || 0, eye);
     fx.end();
