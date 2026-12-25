@@ -5,6 +5,7 @@
 import { lighting } from '../model.js';
 import { travelOf } from './sfarrival.js';
 import { displayName } from './sfnotices.js';
+import { SF_PREFS } from './sfprefs.js';
 import { endingBeats, halfOf, hidden, lens, moveAt, openingBeats, planShot, planWide, worthWatching } from './sfshots.js';
 
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
@@ -49,7 +50,7 @@ class Shake {
       const near = clamp((halfOf(u) * (now === 2 ? 1.6 : 0.9)) / Math.max(1, Math.hypot(u.x - p.x, u.y - p.y, (u.z || 0) - p.z)));
       this.k = Math.max(this.k, near * (now === 2 ? 1 : 0.6));
     }
-    const a = this.k * this.k * SHAKE * (Math.PI / 180);
+    const a = this.k * this.k * SHAKE * SF_PREFS.shake * (Math.PI / 180);
     if (a < 1e-4) return;
     cam.rotateX(a * (Math.sin(t * 31) + 0.6 * Math.sin(t * 53 + 1)) * 0.6);
     cam.rotateY(a * (Math.sin(t * 27 + 2) + 0.6 * Math.sin(t * 47 + 4)) * 0.6);
