@@ -52,6 +52,8 @@ Rules:
 8. A ship, building or part that is no target of the phase has no mark and can't be locked on. It appears when its phase
    starts. Only marks and locks follow the phase: a shot at it does what it always did.
 9. No mark is drawn behind the banner. One that would be has its words just under the banner, with a point up to it.
+10. What a phase is about can be found from anywhere: an arrow at the screen's edge points to a cruiser to protect, a key
+    system or the last target while it is out of view. Of several key systems out of view, only the nearest has one.
 
 ## Loading screens
 
