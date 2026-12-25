@@ -2005,20 +2005,27 @@ export const SF_SOURCES = {
       [
         /PROTON_TORPEDO_LIGHT|CONCUSSION_MISSILE/i,
         {
-          color: [1, 0.75, 0.45], len: 0, width: 0, glow: 18, core: 7, trail: { secs: 1.3, width: 2.4, color: [0.7, 0.66, 0.85] },
+          color: [1, 0.75, 0.45], len: 0, width: 0, glow: 18, core: 7, trail: { secs: 1.3, width: 2.6, color: [0.52, 0.36, 0.24] },
           EMPIRE: { color: [0.8, 0.3, 1], len: 0, width: 0, glow: 28, core: 10, trail: { secs: 0.9, width: 2.6, color: [0.6, 0.25, 1], wave: 4 } }
         }
       ]
     ],
-    // hitFlashes: the light where such a shot lands, by the mod's own hit effect, which plays with it
+    // hitFlashes: the light where such a shot lands, by the model file of the mod's own hit effect (not the
+    // effect's name: a hit knows only the file), which plays with it. `sound`: where the mod gives such a hit none.
+    // `burst`: a torpedo's, far more than a flash (sffx.js burst): its size, secs and the color it cools to.
+    // `own`: drawn in place of the mod's effect, whose glow, up to 3,000 across, would white out the view of a pilot near
+    // it. `torpedo`: what stands for it where a torpedo lands (the mod's share the missiles' effect).
     hitFlashes: [
-      [/EXPLOSION_MAC/i, { size: 300, secs: 0.6, color: [1, 0.7, 0.3] }],
-      [/NUKE|EM_EXPLODE/i, { size: 700, secs: 0.9, color: [0.8, 0.85, 1] }],
-      [/COVIE_TORPEDO/i, { size: 190, secs: 0.55, color: [0.7, 0.35, 1] }],
-      [/COVIE_PLASMA/i, { size: 80, secs: 0.3, color: [0.5, 0.35, 1] }],
-      [/DAMAGE_SPACE_COVIE/i, { size: 60, secs: 0.16, color: [0.65, 0.4, 1] }],
-      [/EXPLOSION_MISSILE|EXPLOSION_LAND/i, { size: 80, secs: 0.3, color: [1, 0.62, 0.25] }],
-      [/UNSC_BULLET|SMALL_DAMAGE/i, { size: 12, secs: 0.16, color: [1, 0.62, 0.26], sparks: 24 }]
+      [/DAMAGE_MAC/i, { size: 300, secs: 0.6, color: [1, 0.7, 0.3] }],
+      [/NUKE/i, { own: true, color: [1, 0.6, 0.2], burst: { size: 260, secs: 2.2, heart: [1.15, 1, 0.68], cool: [0.62, 0.1, 0.03] } }],
+      [/BIDENT/i, { size: 130, secs: 0.45, color: [1, 0.62, 0.25], sparks: 110 }],
+      [/PLASMAPROJECTILETORPEDO/i, { own: true, color: [0.78, 0.42, 1], sound: 'SFX_Plasma_Beam_Death', burst: { size: 130, secs: 1.1, cool: [0.3, 0.06, 0.62] } }],
+      [/COVN_PLASMA_CANNON/i, { own: true, size: 80, secs: 0.3, color: [0.5, 0.35, 1], sparks: 60 }],
+      [/FUEL_?ROD/i, { own: true, size: 80, secs: 0.35, color: [0.3, 1, 0.35], sparks: 60 }],
+      [/DAMAGE_SMALL_COVIE/i, { size: 60, secs: 0.16, color: [0.65, 0.4, 1] }],
+      [/MISSILE_DEATH/i, { own: true, size: 90, secs: 0.4, color: [1, 0.62, 0.25], sparks: 110, torpedo: { own: true, color: [1, 0.6, 0.24], burst: { size: 120, secs: 1.1, cool: [0.72, 0.16, 0.03] } } }],
+      [/EXPLOSION_SMALL01/i, { own: true, size: 90, secs: 0.35, color: [1, 0.62, 0.25], sparks: 70, sound: 'SFX_UNSC_MISSILE_Detonation' }],
+      [/UNSC_BULLET/i, { size: 12, secs: 0.16, color: [1, 0.62, 0.26], sparks: 24 }]
     ],
     speedScale: 0.4,
     modelMetres: 2,
