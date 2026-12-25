@@ -18,6 +18,9 @@ import { HEAT } from './sfheat.js';
 import { SF_PREFS } from './sfprefs.js';
 import { radarMark, sideColour } from './sfcolours.js';
 
+// The lamps that flash fast: quick on and quick off, or they hang half lit between and their words cannot be read.
+const FLASHES = new Set(['hull', 'fire', 'gunsLocked', 'lock', 'warn']);
+
 // --- Clean Watertight Procedural Cockpit Geometry & Baked Lighting Helpers ---
 
 function applyBoxProjectedUVs(geo, scale = 1.6) {
@@ -1153,7 +1156,7 @@ export class CockpitView {
     };
     for (let i = 1; i <= 6; i++) to['arm' + i] = ammo >= i ? 1 : 0;
     LAMPS.forEach((n, i) => {
-      c.light[ROWS + (i >> 2)].setComponent(i & 3, ease(n, to[n], 18) * (n === 'power' || n === 'panel' ? 1 : power));
+      c.light[ROWS + (i >> 2)].setComponent(i & 3, ease(n, to[n], FLASHES.has(n) ? 48 : 18) * (n === 'power' || n === 'panel' ? 1 : power));
     });
     lightCabin(c.light, lighting, boltLights, q, camera.position, c.def.glow, power, !!state?.world?.sfLand, c.def.bare, c.def.worn);
     c.light[1].w = c.def.far;

@@ -350,7 +350,7 @@ ${own}  }
   int n = int(vPart.x + 0.5) - 1; float level = cabin[4].w, edge = vLook.w; bool one = kind < 4.5 && vPart.x > 0.5; if (one) level = cabin[${ROWS} + n / 4][n % 4];
   if (kind < 4.5 && edge > 0.0) level = step(edge, level);
   if (lamp > 0.5) col = col * 0.3 + glow * (0.035 + min(level * vPart.y, 3.0) * 0.8);
-  else if (one) { float ink = smoothstep(0.015, 0.05, emit) * (1.0 - smoothstep(0.12, 0.8, emit)), on = smoothstep(0.12, 0.4, level); col = col * 0.25 * (1.0 - 0.96 * ink * on) + glow * (0.63 * ink * (1.0 - on) + min(emit, emit * emit * 1.15) * level * vPart.y * (1.0 - ink)); }
+  else if (one) { float ink = smoothstep(0.015, 0.05, emit) * (1.0 - smoothstep(0.12, 0.8, emit)), on = smoothstep(0.16, 0.24, level); col = col * 0.25 * (1.0 - 0.96 * ink * on) + glow * (0.63 * ink * (1.0 - on) + min(emit, emit * emit * 1.15) * level * vPart.y * (1.0 - ink)); }
   else if (emit > 0.02 && emit < 0.12) col += glow * emit * 7.0; else if (kind < 4.5) col += glow * emit * level * vPart.y;
   gl_FragColor = vec4(seen(col, gl_FragCoord.xy), 1.0);
 }`;
