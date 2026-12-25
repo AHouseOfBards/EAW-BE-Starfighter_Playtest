@@ -33,7 +33,9 @@ const kindOf = L => {
   for (const name of [L.texture, L.bump]) for (const [is, kind] of NAMES) if (is.test(name || '')) return kind;
   return null;
 };
-const FOAM = [0.86, 0.92, 0.95],
+const FOAM = [0.98, 1.05, 1.09],
+  // (over 1: the folds of a puff darken what it is given by a quarter or so: sffx.js)
+  SNOW = [1.09, 1.14, 1.2],
   EMBER = [2, 0.7, 0.15];
 
 // The mean colour of a ground texture (0 to 1 each), or null.
@@ -67,7 +69,8 @@ export function clearOf(own, eye, p, size) {
     k = (x * dx + y * dy + z * dz) / (dx * dx + dy * dy + dz * dz || 1);
   if (k <= 0 || k > 1.05) return 1;
   const off = Math.hypot(x - dx * k, y - dy * k, z - dz * k);
-  return 0.1 + 0.9 * clamp((off - own.r * k * 0.75) / (size * 0.45 + 2));
+  // (`size` is half its width: whole again once its edge is off the craft)
+  return 0.05 + 0.95 * clamp((off - own.r * k * 0.6) / (size * 0.85 + 2)) ** 1.5;
 }
 
 export class LandKick {
@@ -95,12 +98,12 @@ export class LandKick {
       this.ground[i] = { kind, colour: c.map((v, k) => {
         const lit = Math.min(1, v * 1.7 * this.light[k]);
         // (powder in the air is white, whatever the sun makes of the snow it came off)
-        if (kind === 'snow') return 0.35 + 0.6 * Math.min(1, Math.max(...this.light));
+        if (kind === 'snow') return SNOW[k] * (0.37 + 0.63 * Math.min(1, Math.max(...this.light)));
         return lit + (Math.min(1, this.light[k]) - lit) * KINDS[kind].pale;
       }) };
     }
     // (the land game's water is water, lava or ice: terrain.js)
-    const wet = FOAM.map((v, k) => Math.min(1, v * (0.35 + 0.65 * Math.max(...this.light))));
+    const wet = FOAM.map((v, k) => v * (0.35 + 0.65 * Math.min(1, Math.max(...this.light))));
     this.water = { 2: { kind: 'lava', colour: [0.2, 0.16, 0.15] }, 3: { kind: 'snow', colour: wet } }[t.water?.mode] || { kind: 'water', colour: wet };
   }
   // What lies at (x, y).
@@ -112,7 +115,7 @@ export class LandKick {
   puff(G, x, y, z, vx, vy, vz, size, strength) {
     if (this.puffs.length >= PUFFS) return;
     const K = KINDS[G.kind];
-    this.puffs.push({ G, x, y, z, vx, vy, vz, size, thick: K.thick * strength, grow: K.grow * (0.7 + 0.6 * Math.random()), life: K.life * (0.7 + 0.6 * Math.random()), age: 0, spin: Math.random() * 6.3, turn: rnd() * 0.9, cell: CELL.smoke + ((Math.random() * 4) | 0), bit: 0, shade: 0.85 + 0.3 * Math.random() });
+    this.puffs.push({ G, x, y, z, vx, vy, vz, size, thick: K.thick * strength, grow: K.grow * (0.7 + 0.6 * Math.random()), life: K.life * (0.7 + 0.6 * Math.random()), age: 0, spin: Math.random() * 6.3, turn: rnd() * 0.9, cell: CELL.smoke + ((Math.random() * 4) | 0), bit: 0, shade: 0.9 + 0.2 * Math.random() });
   }
   bit(G, x, y, z, vx, vy, vz) {
     if (this.puffs.length >= PUFFS) return;
@@ -194,7 +197,8 @@ export class LandKick {
           y = uy - q * back + c * beside,
           G = this.at(x, y),
           K = KINDS[G.kind],
-          z = land.surfaceAt(x, y),
+          // (the higher the craft, the taller the column its wash stirs up under it)
+          z = land.surfaceAt(x, y) + Math.random() * Math.max(0, u.z - g - 9) * 0.75,
           out = side * K.out * (0.5 + 0.8 * Math.random()) * (0.6 + 0.6 * s) * (own ? 1.7 : 1),
           // (the wash drags it along behind the craft for a moment, the harder the faster: left to stand, it would be past
           // the view before it shows)
