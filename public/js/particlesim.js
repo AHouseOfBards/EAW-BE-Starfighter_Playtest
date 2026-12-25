@@ -549,6 +549,13 @@ class System {
       p.x = x + (p.x - x) * PUFF_STRAY;
       p.y = y + (p.y - y) * PUFF_STRAY;
       p.z = z + (p.z - z) * PUFF_STRAY;
+      // (nor may they drift apart and leave holes)
+      p.vx *= PUFF_STRAY;
+      p.vy *= PUFF_STRAY;
+      p.vz *= PUFF_STRAY;
+      p.rx *= PUFF_STRAY;
+      p.ry *= PUFF_STRAY;
+      p.rz *= PUFF_STRAY;
     }
     s.due -= flown;
     s.bursts++;
