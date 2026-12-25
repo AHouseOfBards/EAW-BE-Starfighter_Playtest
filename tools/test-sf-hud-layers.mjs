@@ -3,7 +3,7 @@
 // remembered row draws exactly what a measured one does.
 import assert from 'node:assert/strict';
 import { topBarKey } from '../public/js/game/sftopbar.js';
-import { wordsUnder } from '../public/js/game/sfhud.js';
+import { clearOfPanel, wordsUnder } from '../public/js/game/sfhud.js';
 import { drawRow } from '../public/js/game/hudtext.js';
 
 const fb = () => ({
@@ -84,6 +84,15 @@ assert(reset.measured > 0, 'an emptied memo (fonts loaded) measures again');
   assert.equal(on(600, 385), false, 'aimed beside it: above it');
   assert.equal(on(500, 425), false, 'at the edge, words above stay above');
   assert.equal(on(500, 425, true), true, 'and words under it stay under');
+}
+
+// Looking aside, with the cabin's wall in the middle of the view, an arrow at the edge goes up to the window.
+{
+  const wall = (x, y) => y > 200;
+  const [x, y] = clearOfPanel(wall, 500, 400, 40, 600, 40);
+  assert.equal(x, 40);
+  assert(y < 200 && y > 100, 'it is on the window, no higher than it has to be: ' + y);
+  assert.deepEqual(clearOfPanel(() => true, 500, 400, 40, 600, 40), [40, 600], 'no window there: where it was');
 }
 
 console.log('sf hud layers: ok');

@@ -167,9 +167,14 @@ export function wordsUnder(aim, x, top, wide, u, was) {
 
 // The last place on the way from the middle of the view to `x`, `y` that is `room` short of the cockpit's panels: where an
 // arrow at the screen's edge goes in the cockpit, whose instruments fill the bottom of the view.
-function clearOfPanel(overPanel, cx, cy, x, y, room) {
+export function clearOfPanel(overPanel, cx, cy, x, y, room) {
   // (with the middle of the view on the cabin itself, as when looking to the side, there is no glass to stop at)
-  if (!overPanel || overPanel(cx, cy)) return [x, y];
+  if (!overPanel) return [x, y];
+  // (looking aside, the middle of the view can be on the cabin's wall: then straight up from there, to the window)
+  if (overPanel(cx, cy)) {
+    for (let up = y; up > cy * 0.25; up -= room / 4) if (!overPanel(x, up) && !overPanel(x, up + room * 0.6)) return [x, up];
+    return [x, y];
+  }
   const far = Math.hypot(x - cx, y - cy),
     step = 12,
     dx = (x - cx) / far,
