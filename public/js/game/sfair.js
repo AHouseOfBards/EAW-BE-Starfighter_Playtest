@@ -133,16 +133,17 @@ const ABOVE = 26;
 const VAPOUR = { life: 1.1, every: 0.045, far: 1500, most: 14, turn: 0.58 };
 const SMOKE = { life: 2.6, every: 0.07 };
 
-// Craft `u`'s two wingtips, on its own model.
-const tipsOf = u => {
-  const P = hullPoints(u).points;
+// A craft's two wingtips from the points `P` of its hull: its widest point on one side, and just across from it on the
+// other (an X-wing has two tips a side, and vapour off the top one here and the bottom one there looks wrong). One wider
+// on one side than on the other has its widest point on each.
+export const tipsOf = P => {
   let a = P[0],
     b = P[0];
   for (const p of P) {
     if (p[0] < a[0]) a = p;
     if (p[0] > b[0]) b = p;
   }
-  return [a, b];
+  return Math.abs(a[0] + b[0]) < 0.05 * (b[0] - a[0]) ? [a, [-a[0], a[1], a[2]]] : [a, b];
 };
 const placed = (m, p) => ({ x: m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], y: m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], z: m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14] });
 const turnOf = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -190,7 +191,7 @@ export class LandAir {
   // How much vapour craft `u` draws now (0 to 1), and the piece that begins there.
   vapour(u, dt) {
     let T = this.trails.get(u);
-    if (!T) this.trails.set(u, (T = { P: [], tips: tipsOf(u), k: 0, turn: 0, h: u.heading, p: u.pitch || 0 }));
+    if (!T) this.trails.set(u, (T = { P: [], tips: tipsOf(hullPoints(u).points), k: 0, turn: 0, h: u.heading, p: u.pitch || 0 }));
     const rate = Math.hypot(turnOf(u.heading, T.h) * Math.cos(u.pitch || 0), (u.pitch || 0) - T.p) / dt / starfighterCapabilities(u).profile.yawRate,
       pace = paceOf(u),
       boost = u === this.lead ? this.renderer.chase?.boosting || 0 : 0;

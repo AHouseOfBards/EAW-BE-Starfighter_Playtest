@@ -2,7 +2,7 @@
 // dive and in a boost, skimming is felt only low and fast, haze never lies over the way ahead, and space has none of it.
 import assert from 'node:assert/strict';
 
-const { FALL, LandAir, breeze, fall, skimLand, startFall, stormOf, windLoud } = await import('../public/js/game/sfair.js');
+const { FALL, LandAir, breeze, fall, skimLand, startFall, stormOf, tipsOf, windLoud } = await import('../public/js/game/sfair.js');
 const { SfFx } = await import('../public/js/game/sffx.js');
 const { sfCraftFlight } = await import('../public/js/game/sfdefs.js');
 
@@ -108,4 +108,8 @@ assert.deepEqual(blast(null), blast(undefined), 'space has no air');
 const mean = L => L.reduce((s, a) => s + a[2], 0) / L.length,
   sparks = L => L.filter(a => a.length > 13);
 assert(mean(sparks(blast(air))) < mean(sparks(blast(null))) - 4, 'over a planet the sparks fall');
+// Vapour comes off the same tip on both sides of a craft with two pairs of wings, whatever the last hair of its width.
+for (const [up, down] of [[6, 6.01], [6.01, 6]])
+  assert.deepEqual(tipsOf([[0, 9, 0], [-6.02, 0, 2], [-6, 0, -2], [up, 0, 2], [down, 0, -2], [3, 0, 1]]), [[-6.02, 0, 2], [6.02, 0, 2]], 'an X-wing');
+assert.deepEqual(tipsOf([[0, 9, 0], [-6, 0, 1], [8, 2, 0], [5, 0, 1]]), [[-6, 0, 1], [8, 2, 0]], 'a lopsided craft: its widest points');
 console.log('sf air ok: wrecks land, the wind, skimming, haze off the way ahead, space unchanged');
