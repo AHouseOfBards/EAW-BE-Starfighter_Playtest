@@ -128,7 +128,8 @@ assert(Math.abs(chase.cockpit.swayX) > 1e-4 && Math.abs(chase.cockpit.swayRoll) 
     c.position.set(0, -500, 500);
     v.enter(0, 0, 50, 12, 0, 80, null);
     v.k = 1;
-    let at = 1000,
+    // (the view counts from the moment it was entered: on a busy computer a clock of its own could start before that)
+    let at = v.last,
       t = 0;
     for (let i = 0; i < 160; i++) {
       const ms = lengths[i % lengths.length];
