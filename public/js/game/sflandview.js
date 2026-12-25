@@ -415,7 +415,7 @@ function diveCloud(scene) {
         edge = Math.max(0, 1 - Math.hypot(x / N - 0.5, y / N - 0.5) * 2),
         i = (y * N + x) * 4;
       im.data[i] = im.data[i + 1] = im.data[i + 2] = 215 + 40 * v;
-      im.data[i + 3] = 255 * Math.max(0, Math.min(1, (v - 0.4) * 4)) * Math.min(1, edge * 3);
+      im.data[i + 3] = 255 * Math.max(0, Math.min(1, (v - 0.3) * 1.9)) * Math.min(1, edge * 3);
     }
   g.putImageData(im, 0, 0);
   const map = new THREE.CanvasTexture(c),
@@ -443,12 +443,13 @@ function diveCloud(scene) {
       puffs.forEach((p, i) => {
         const s = (gone + i * 0.5) % 1;
         p.userData.wide = 1 + s * s * 5;
-        p.material.opacity = Math.min(1, k * 1.8) * Math.sin(s * Math.PI);
+        // (never pure white: the glow would swell it, then drop it at once as it thins)
+        p.material.color.copy(whole.material.color).multiplyScalar(0.92);
+        p.material.opacity = Math.min(1, k * 1.35) * Math.sin(s * Math.PI);
       });
     },
-    // (in front of camera `cam`, where it is now)
+    // (in front of camera `cam`, where it is now; while it is off too, as `set` shows it after this)
     follow(cam) {
-      if (!root.visible) return;
       root.quaternion.copy(cam.quaternion);
       root.position.set(0, 0, -CLOUD).applyQuaternion(cam.quaternion).add(cam.position);
       const high = 2 * CLOUD * Math.tan((cam.fov * DEG) / 2),
