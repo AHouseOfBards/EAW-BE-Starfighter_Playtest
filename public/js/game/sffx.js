@@ -409,7 +409,7 @@ export class SfFx {
     for (let i = 0; i < puffs; i++) {
       const [dx, dy, dz] = flung(i, 2),
         edge = 1 - (i + 0.8 * grain(i, 4, seed)) / puffs,
-        go = size * (0.06 + 0.78 * edge) * out,
+        go = size * (0.06 + 0.64 * edge) * out,
         q = Math.min(1, t * (0.75 + 0.7 * grain(i, 5, seed))),
         s = size * (0.17 + 0.27 * grain(i, 6, seed) + 0.12 * (1 - edge)) * (0.6 + 0.8 * out),
         tall = 0.72 + 0.6 * grain(i, 12, seed),
@@ -421,7 +421,7 @@ export class SfFx {
       }
       if (burn <= 0.01) continue;
       // (each hides what is behind it, so that the folds of the fire show: added up, they are a white blot)
-      const k = q * 2.2 + 1.15 * edge + 0.5 * (grain(i, 11, seed) - 0.5),
+      const k = q * 2.2 + 0.85 * edge + 0.4 * (grain(i, 11, seed) - 0.5),
         tone = j => (k < 0.55 ? mix(heart[j], c[j], Math.max(0, k) / 0.55) : k < 1.35 ? mix(c[j], cool[j], (k - 0.55) / 0.8) : cool[j] * mix(1, 0.35, Math.min(1, (k - 1.35) / 0.8)));
       fire.add(x + dx * go, y + dy * go, z + dz * go, s, tone(0), tone(1), tone(2), burn * 0.92, CELL.ball + ((i + seed) & 3), turn, tall, 0.9, 3);
     }
