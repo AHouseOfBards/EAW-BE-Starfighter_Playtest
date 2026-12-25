@@ -1,4 +1,4 @@
-// What the living ships' cabins are made of (sfcabinsliving.js), next to what all the others are (sfcockpitlook.js): coral or
+// What the living ships' cabins are made of (sfcabinsgrown.js), next to what all the others are (sfcockpitlook.js): coral or
 // bark, bone or stem, flesh or leaf, sinew. Their surfaces are laid on from three sides at once by where a place is, so that
 // a rib runs into a wall with no seam; bone and flesh begin where the coral's height lets them, not along a line; hollows are
 // dark and ridges rubbed; and thin places let light through and glow. The light of the ship's own organs on what is near them,

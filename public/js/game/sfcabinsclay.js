@@ -1,4 +1,4 @@
-// Clay for the cabins that were grown and not built (sfcabinsliving.js). A shape is not put together from parts here: every
+// Clay for the cabins that were grown and not built (sfcabinsgrown.js). A shape is not put together from parts here: every
 // rib, cord and ledge is added to one lump, runs into what it touches, and the whole is given one skin. The lump is a
 // function: how far a place is from its surface, below zero inside it. `skin` finds where that is zero, on a net of cells
 // that is fine where the pilot looks and coarse behind him and under him, where he cannot look, all of them seen under about the same angle.
