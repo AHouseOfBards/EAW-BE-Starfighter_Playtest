@@ -466,13 +466,17 @@ function mesh(k, clay, { A, B, C, at, wrap }, back) {
         v = [0, 1, 2].map(i => P[d * 3 + i] - P[b * 3 + i]),
         w = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]],
         n = [0, 1, 2].map(i => N[a * 3 + i] + N[b * 3 + i] + N[c * 3 + i] + N[d * 3 + i]);
-      // (its front is where its corners face; in a crack they face every way, and it has two)
+      // (its front is where its corners face)
       const g = w[0] * n[0] + w[1] * n[1] + w[2] * n[2];
       if (g < 0) [b, d] = [d, b];
       if (far(a, c) > far(b, d)) [a, b, c, d] = [b, c, d, a];
-      k.tri(a, b, c);
-      k.tri(a, c, d);
-      if (g * g < 2.6 * (w[0] * w[0] + w[1] * w[1] + w[2] * w[2])) k.tri(a, c, b), k.tri(a, d, c);
+      for (const [p, q, r] of [[a, b, c], [a, c, d]]) {
+        // (in a crack its corners face every way: what would turn its back on him there is turned round, or he would see through it)
+        const [x, y, z] = [P[p * 3], P[p * 3 + 1], P[p * 3 + 2]],
+          [u, v] = [q, r].map(i => [P[i * 3] - x, P[i * 3 + 1] - y, P[i * 3 + 2] - z]),
+          off = (u[1] * v[2] - u[2] * v[1]) * x + (u[2] * v[0] - u[0] * v[2]) * y + (u[0] * v[1] - u[1] * v[0]) * z > 0;
+        !back && off && [p, q, r].some(i => P[i * 3] * N[i * 3] + P[i * 3 + 1] * N[i * 3 + 1] + P[i * 3 + 2] * N[i * 3 + 2] < 0) ? k.tri(p, r, q) : k.tri(p, q, r);
+      }
     };
   for (const [a, a1, b, b1, c, c1] of cells)
     for (let t = c; t < c1; t++)

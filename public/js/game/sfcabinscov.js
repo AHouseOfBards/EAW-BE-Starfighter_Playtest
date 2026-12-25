@@ -157,8 +157,8 @@ export function banshee(k) {
     c.rope(SHO.map(m), [0.06, 0.085, 0.105, 0.11, 0.1], SHELL, { k: 0.035 });
     c.rope(GROOVE.map(p => m([p[0], p[1] - 0.004, p[2]])), 0.0115, DARK, { k: 0.007, cut: true });
     // the roll he leans on, let into it
-    c.rope([[0.53, -0.345, -0.62], [0.535, -0.345, -0.4], [0.545, -0.35, 0], [0.49, -0.36, 0.3]].map(m), [0.05, 0.068, 0.075, 0.06], PAD, { k: 0.006 });
-    c.rope([[0.46, -0.47, -0.8], [0.47, -0.46, -0.4], [0.48, -0.46, 0.1]].map(m), [0.06, 0.07, 0.07], SHELL, { k: 0.05 });
+    metal(k, PAD, () => limb(k, [[0.54, -0.36, -0.68], [0.53, -0.345, -0.62], [0.535, -0.345, -0.4], [0.545, -0.35, 0], [0.49, -0.36, 0.3]].map(m), [0.02, 0.05, 0.068, 0.075, 0.06], any, { seg: 36, steps: 6, close: 'roll' }));
+    c.rope([[0.46, -0.47, -0.8], [0.47, -0.46, -0.4], [0.48, -0.46, 0.1]].map(m), [0.06, 0.07, 0.07], DARK, { k: 0.05 });
   });
   // ---- what carries the screens: a brow over them, and a hollow behind each
   c.block([0, -0.18, -0.645], [0.3, 0.1, 0.055], 0.045, SHELL, { k: 0.05 });
@@ -222,12 +222,12 @@ export function banshee(k) {
       lean = a => 0.0022 * (a - 4);
     // [from, to, lower, upper, how many bands lie on it, what of]: each one a slab with rounded corners, long bands on it
     for (const [z0, z1, a0, a1, m, bands] of [
-      [-0.9, -0.44, -13, 8, SHELL, [0.3, 0.7]],
+      [-0.835, -0.44, -13, 8, SHELL, [0.3, 0.7]],
       [-0.42, -0.06, -13, 19.5, SHELL, [0.22, 0.5, 0.28]],
       [-0.045, 0.34, -13, 19.5, SHELL, [0.6, 0.4]],
       [-0.42, -0.06, 21.5, 53, SHELL, [0.34, 0.66]],
       [-0.045, 0.34, 21.5, 53, SHELL, [0.25, 0.5, 0.25]],
-      [-0.91, -0.36, 57, 79.5, SHELL, [0.62, 0.38]],
+      [-0.835, -0.36, 57, 79.5, SHELL, [0.62, 0.38]],
       [-0.345, 0.0, 56, 79.5, SHELL, [0.3, 0.7]],
       [0.015, 0.36, 56, 79.5, SHELL, [1]]
     ]) {
@@ -239,7 +239,7 @@ export function banshee(k) {
       bands.forEach((f, i) => {
         const to = from + (a1 - a0 - 3.4) * f - (i < bands.length - 1 ? 0.55 : 0),
           cut = 0.05 * ((i * 3 + bands.length) % 3);
-        tile(k, on, rounded([q(from, z0 + 0.018), q(from, z1 - 0.018 - cut), q(to, z1 - 0.018 - cut), q(to, z0 + 0.018)], Math.min(0.018, V(to - from) * 0.42)), [[0, 0.011, DARK], [0, 0.0138, m], [0.0009, 0.0147, BRIGHT], [0.0018, 0.015, PLATE], [0.004, 0.015, i % 2 ? PLATE : m]], { rings: 2 });
+        tile(k, on, rounded([q(from, z0 + 0.018), q(from, z1 - 0.018 - cut), q(to, z1 - 0.018 - cut), q(to, z0 + 0.018)], Math.min(0.018, V(to - from) * 0.42)), [[0, 0.007, DARK], [0, 0.0138, m], [0.0009, 0.0147, BRIGHT], [0.0018, 0.015, PLATE], [0.004, 0.015, i % 2 ? PLATE : m]], { rings: 2 });
         from = to + 0.55;
       });
     }
@@ -262,7 +262,17 @@ export function banshee(k) {
   });
   // ---- its mouth: a lip in two steps, with a groove between them and light in it
   sweep(k, 120, i => [[-0.85, -0.002, SHELL], [-0.853, 0.014, SHELL], [-0.857, 0.019, BRIGHT], [-0.863, 0.021, SHELL], [-0.905, 0.024, SHELL], [-0.911, 0.0225, BRIGHT], [-0.914, 0.018, SHELL], [-0.915, 0.007, DARK], [-0.935, 0.007, DARK], [-0.936, 0.027, SHELL], [-0.939, 0.0325, BRIGHT], [-0.945, 0.0355, BRIGHT], [-0.952, 0.0365, SHELL], [-0.985, 0.0365, SHELL], [-0.997, 0.033, BRIGHT], [-1.004, 0.025, BRIGHT], [-1.008, 0.01, SHELL], [-1.01, -0.03, DARK], [-1.005, -0.08, DARK]].map(([z, h, m]) => [...wall(1)(z, i * 3 * D * RR, h), m]));
-  line(Array.from({ length: 19 }, (_, i) => wall(1)(-0.925, (171 - i * 9) * D * RR, 0.0085)), 0.0042, { level: 1.4, strong: 0.0011 });
+  line(Array.from({ length: 58 }, (_, i) => wall(1)(-0.933, (174 - i * 3) * D * RR, 0.0165)), 0.0055, { level: 1.4, strong: 0.0011 });
+  // ---- the bulkhead behind him: a hoop where it meets the shell, a slab each side of the core, light at the hoop's foot
+  sweep(k, 100, i => [[0.285, -0.002, SHELL], [0.288, 0.024, SHELL], [0.294, 0.031, BRIGHT], [0.302, 0.034, SHELL], [0.338, 0.036, SHELL], [0.346, 0.033, BRIGHT], [0.351, 0.027, SHELL], [0.352, 0.012, DARK], [0.43, 0.01, DARK]].map(([z, h, m]) => [...wall(1)(z, i * 3.6 * D * RR, h), m]));
+  k.both(e => {
+    const on = (u, v, h) => [e * u, v, 0.375 - h],
+      face = () => [0, 0, -1];
+    tile(k, on, rounded([[0.215, -0.3], [0.5, -0.24], [0.52, 0.2], [0.36, 0.36], [0.215, 0.36]], 0.035), [[0, -0.02, DARK], [0, 0.0185, SHELL], [0.0012, 0.021, BRIGHT], [0.0035, 0.022, BRIGHT], [0.0075, 0.022, SHELL]], { rings: 3, face });
+    for (const [a, b, m] of [[-0.2, -0.03, PLATE], [-0.02, 0.15, SHELL], [0.16, 0.29, PLATE]]) tile(k, on, rounded([[0.24, a - 0.01], [0.465, a + 0.02], [b > 0.2 ? 0.4 : 0.475, b], [0.24, b]], 0.016), [[0, 0.015, DARK], [0, 0.0238, m], [0.0009, 0.0247, BRIGHT], [0.0018, 0.025, m], [0.004, 0.025, m]], { rings: 2, face });
+    const l = [-30, -10, 10, 30, 50].map(a => { const p = wall(e)(0.356, a * D * RR, 0.0165); return p; });
+    line(e > 0 ? l.reverse() : l, 0.0036, { off: 0.02, strong: 0.0008 });
+  });
   // ---- the cradle: a dish of metal, pads laid on it, a polished rod down its middle
   const FLOOR = (x, z, h) => [x, -0.452 + 0.55 * x * x + 0.05 * Math.max(0, -z - 0.6) + h, z],
     up = () => [0, 1, 0],
@@ -282,8 +292,6 @@ export function banshee(k) {
       [[0.211, -0.285], [0.326, -0.285], [0.333, -0.05], [0.216, -0.05]]
     ]) pad(C.map(([x, z]) => [x * e, z]));
   });
-  // (a bar bent round the front of them)
-  metal(k, SHELL, () => limb(k, [[-0.365, -0.36], [-0.335, -0.54], [-0.27, -0.7], [-0.15, -0.795], [0, -0.82], [0.15, -0.795], [0.27, -0.7], [0.335, -0.54], [0.365, -0.36]].map(([x, z]) => FLOOR(x, z, 0.007)), [0.006, 0.011, 0.012, 0.013, 0.014, 0.013, 0.012, 0.011, 0.006], any, { seg: 12, steps: 4, close: 'roll' }));
   k.both(e => {
     const g = GROOVE.map(p => [p[0] * e, p[1] - 0.008, p[2]]);
     line(e > 0 ? g.slice().reverse() : g, 0.0045, { off: 0.012, strong: 0.0009 });
