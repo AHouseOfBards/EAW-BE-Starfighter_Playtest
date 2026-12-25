@@ -354,7 +354,7 @@ export const kWing = k =>
         const [u, v] = [at.b, at.T].map(p => p.map((x, i) => x - at.a[i])),
           n = [u[2] * v[1] - u[1] * v[2], u[0] * v[2] - u[2] * v[0], u[1] * v[0] - u[0] * v[1]],
           f = -Math.sign(n[0]) / Math.hypot(...n);
-        for (const [t, h] of [[0.3, 0.78], [0.52, 0.85], [0.86, 0.88]]) {
+        for (const [t, h] of [[0.3, 0.74], [0.52, 0.82], [0.86, 0.87]]) {
           const [a, b] = [q(t, 0.02), q(t, h)];
           k.beam([a, b].map(p => m(e, p)), 0.036, 0.024, s.frame, { to: m(e, lerp(a, b, 0.5).map((x, i) => x + n[i] * f)), r: 0.005 });
         }
@@ -860,7 +860,7 @@ export function vigilance(k) {
     sit: { wide: 0.4, ribs: 4, head: 0.02 }
   });
   k.both(e => {
-    armRest(k, s, e * 0.536, -0.17, 0.16, 0.36);
+    armRest(k, s, e * 0.529, -0.17, 0.16, 0.36);
     loom(k, s, [[e * 0.4, -0.27, -0.72], [e * 0.502, -0.285, -0.42], [e * 0.538, -0.28, 0], [e * 0.538, -0.27, 0.46]], [[0.0075, s.rubber], [0.0055, s.trim], [0.0075, raw]], [0.2, 0.45, 0.7]);
   });
   mask(k, s, [0.34, -0.305, 0.1], 0.5, 0.3);
