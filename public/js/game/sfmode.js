@@ -56,6 +56,7 @@ const LAST_STRIKE_FIRST = 12,
   LAST_STRIKE_EVERY = 62,
   LAST_STRIKE_TIME = 58,
   LAST_STRIKE_HIT = 0.2,
+  LAST_BARE_STRIKE = 1.5,
   LAST_SHIP_FIRE = 0.35;
 export const BF2_MATCH_TIME = 1200; // a Fleet Battle's clock: tickets normally end it long before
 
@@ -696,7 +697,7 @@ export class StarfighterMode {
     // A strike's bombers' torpedoes and missiles hit ships harder (the Protect/Intercept objective), weighted so each
     // faction's strike lands about as hard (sfstats.js strikeWeight); their guns hit as any craft's do. A Deep
     // Strike strike's torpedoes do set shares of their objective instead (sfdeepstrike.js strikeHit).
-    if (R.strikeVsShips && !target.isFighter && from.sfEventBomber && ORDNANCE.test(opts.proj?.name || '')) k *= R.strikeVsShips * (from.sfStrikeWeight || 1) * (this.phase === 'last_fight' ? LAST_STRIKE_HIT : 1);
+    if (R.strikeVsShips && !target.isFighter && from.sfEventBomber && ORDNANCE.test(opts.proj?.name || '')) k *= R.strikeVsShips * (from.sfStrikeWeight || 1) * (this.phase === 'last_fight' ? LAST_STRIKE_HIT * (from.maxShield > 0 ? 1 : LAST_BARE_STRIKE) : 1);
     if (R.strikeVsShips && !target.isFighter && from.sfEventBomber) k *= livingHitLimit(target, from, opts.proj, opts.damageType, amount * k);
     // Deep Strike: the bomber strikes do the real damage to the target and its cruisers, pilots' guns much less, and
     // their guns go a little easier on fighters.
@@ -919,10 +920,10 @@ export class StarfighterMode {
     const [a, b] = this.teams.map(t => this.teamState.get(t.id));
     this.endStrikes();
     const comes = [a, b].filter(st => st.tier < 3),
-      places = comes.map(st => this.lastFightX(st));
+      y = this.lastFightY(comes);
     for (const st of comes) {
       const lost = this.frigatesLost(st);
-      this.warpInDefenseTier(st, 3, places[comes.indexOf(st)]);
+      this.warpInDefenseTier(st, 3, { x: this.lastFightX(st), y });
       if (st.flagship) st.flagship.health = st.flagship.maxHealth * (1 - FA_FRIGATE_TOLL * lost);
     }
     this.phase = 'last_fight';

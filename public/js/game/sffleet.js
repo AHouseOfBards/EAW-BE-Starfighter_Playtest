@@ -365,13 +365,15 @@ export const fleetMethods = {
     // (A Starbase's defenders jump in level with its middle, on either side of it: it is so deep that its front is most
     // of the way to the attackers.)
     const base = fl?.isStructure && this.kind === 'deep_strike' ? this.hullBox(fl) : null;
+    // (in Flash Action's last fight, about the line the two Flagships are on)
+    const midY = fl && this.phase === 'last_fight' ? (fl.hyper?.ty ?? fl.y) : st.midAnchor.y;
     const bowX = fl ? fl.x + dir * (this.hullBox(fl).hx + 480) : st.midAnchor.x;
     const x0 = base ? fl.x : this.launchLine(st, dir > 0 ? Math.max(st.midAnchor.x, bowX) : Math.min(st.midAnchor.x, bowX));
     const farX = this.launchLine(st, st.stageAnchor.x, FLASH_LAUNCH_FAR);
     return this.safestPoint(st, k => {
       const back = Math.min(1, Math.floor(k / 6) / 4),
         x = x0 - dir * (fl && k < 6 ? 0 : 120 + simRandom() * 240),
-        y = (base ? fl.y : st.midAnchor.y) + (simRandom() < 0.5 ? -1 : 1) * ((base ? base.hy + 100 : 0) + 280 + simRandom() * (620 + 1400 * back));
+        y = (base ? fl.y : midY) + (simRandom() < 0.5 ? -1 : 1) * ((base ? base.hy + 100 : 0) + 280 + simRandom() * (620 + 1400 * back));
       return {
         x: Math.max(w.min.x + 260, Math.min(w.max.x - 260, x + (farX - x) * back)),
         y: Math.max(w.min.y + 260, Math.min(w.max.y - 260, y)),
@@ -706,9 +708,9 @@ export const fleetMethods = {
     if (hs) st.stageAnchor = this.clearPoint(hs.x + dir * ((hs.hitA || 150) + 480), hs.y, st.anchor.heading);
   },
 
-  // (`lastX`: Flash Action's last fight, with where along the battle its Flagship comes in. There is no cutscene: every
+  // (`last`: Flash Action's last fight, with where its Flagship comes in. There is no cutscene: every
   // pilot keeps flying)
-  warpInDefenseTier(defSt, tier, lastX = null) {
+  warpInDefenseTier(defSt, tier, last = null) {
     defSt.tier = tier;
     defSt.frigates = defSt.frigates.filter(f => f && !f.dead);
     defSt.escorts = defSt.escorts.filter(e => e && !e.dead);
@@ -742,7 +744,7 @@ export const fleetMethods = {
       focusX = defSt.midAnchor.x - dir * 120;
       subtitle = `${defFac} HEAVY FRIGATES`;
     } else if (tier === 3) {
-      defSt.flagship = this.spawnCapital(defSt.owner, this.pickFor(defSt, 'capital'), lastX ?? defSt.anchor.x, defSt.anchor.y, defSt.anchor.heading, 1.0, 'flagship', true);
+      defSt.flagship = this.spawnCapital(defSt.owner, this.pickFor(defSt, 'capital'), last ? last.x : defSt.anchor.x, last ? last.y : defSt.anchor.y, defSt.anchor.heading, 1.0, 'flagship', true);
       defSt.flagEscortRespawns = 0;
       // Its escorts screen its bow.
       const fl = defSt.flagship;
@@ -760,7 +762,7 @@ export const fleetMethods = {
       them = 'IT';
     }
 
-    if (lastX !== null) return;
+    if (last) return;
     const dur = tier >= 3 ? 7.5 : 6.5;
     this.protectPilots(dur);
     this.cutsceneTimer = dur;
@@ -781,6 +783,30 @@ export const fleetMethods = {
       other = this.otherTeam(st).flagship,
       x = other && !other.dead ? (other.hyper?.tx ?? other.x) - dir * (this.hullBox(other).hx + LAST_FIGHT_GAP + hx) : (w.min.x + w.max.x) / 2 - dir * (LAST_FIGHT_GAP / 2 + hx);
     return Math.max(w.min.x + hx + 120, Math.min(w.max.x - hx - 120, x));
+  },
+
+  // The line both Flagships come in on, so that they face each other: the other's own if one is here already, else the
+  // nearest to the middle of the map on which nothing of the map is in either one's way, from where it comes in to
+  // where it stops. (Each found its own way round a rock field before, and one could end up 3,000 units off to a side,
+  // out of the other's reach and away from its own fighters.)
+  lastFightY(comes) {
+    const w = this.world,
+      mid = (w.min.y + w.max.y) / 2,
+      cx = (w.min.x + w.max.x) / 2,
+      here = [...this.teamState.values()].find(st => !comes.includes(st) && st.flagship && !st.flagship.dead)?.flagship;
+    if (here) return here.hyper?.ty ?? here.y;
+    const spots = comes.flatMap(st => {
+      const { hx, hy } = this.fleetLanes(st).flag,
+        dir = st.index === 0 ? 1 : -1;
+      return [this.lastFightX(st), cx - dir * Math.max(620, hx + 300)].map(x => ({ x, pad: Math.max(260, Math.max(hx, hy) + 120) }));
+    });
+    const free = y =>
+      spots.every(s => {
+        const p = this.clearOfHazards(s.x, y, s.pad, false, null, 1);
+        return Math.abs(p.x - s.x) < 1 && Math.abs(p.y - y) < 1;
+      });
+    for (let out = 0; out < (w.max.y - w.min.y) / 2 - 600; out += 250) for (const y of out ? [mid + out, mid - out] : [mid]) if (free(y)) return y;
+    return mid;
   },
 
   // Fighters, pilots' and the AI's alike, fly and fight on through a cutscene. A pilot's squadron cannot be hurt while
