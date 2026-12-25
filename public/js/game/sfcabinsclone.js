@@ -538,7 +538,9 @@ export function royal(k) {
     limb(k, sill.map(p => m(e, [p[0] - 0.012, p[1] - 0.042, p[2]])), [0.016, 0.02, 0.02], wood, { flat: 1.3, seg: 12, to: [0, -0.1, 0] });
     limb(k, sill.map(p => m(e, [p[0] - 0.013, p[1] - 0.068, p[2]])), [0.0032, 0.0032, 0.0032], gold, { flat: 1, seg: 8 });
     // the clasps the canopy closes in
-    for (const z of [0.22]) k.at(e * (along(sill, z)[0] - 0.02), along(sill, z)[1] + 0.004, z, 0, -e * HALF, 0, () => k.lathe([[0.024, -0.008], [0.026, 0.004], [0.02, 0.011], [0.008, 0.013], [0, 0.016]].map(p => p), gold, { seg: 40, sharp: 0.3 }));
+    for (const z of [0.22]) k.at(e * (along(sill, z)[0] - 0.02), along(sill, z)[1] + 0.004, z, 0, -e * HALF, 0, () => k.lathe([...smooth([[0.024, -0.008, 0], [0.026, 0.004, 0], [0.02, 0.0105, 0], [0.009, 0.0125, 0]], 5).map(p => [p[0], p[1]]), ...smooth([[0.0085, 0.0125, 0], [0.0068, 0.0165, 0], [0, 0.018, 0]], 4).map(p => [Math.max(0, p[0]), p[1]])], gold, { seg: 40, sharp: 0.3 }));
+    // (and a gold shoe where each arch stands on the rail)
+    for (const P of [A, B, C]) limb(k, [-0.12, 0.05, 0.2, 0.24].map(t => m(e, P[0].map((v, i) => v + (P[1][i] - v) * t))), [0.034, 0.033, 0.029, 0.022], gold, { flat: 1.25, seg: 24 });
   });
   onePilot(k, s, {
     sill,

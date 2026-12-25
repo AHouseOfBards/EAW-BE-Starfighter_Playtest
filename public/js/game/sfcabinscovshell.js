@@ -71,7 +71,7 @@ export function hole(O) {
   };
 }
 // Of a finely drawn outline, a place about every `step` degrees, and wherever it has turned by `bend`.
-export function every(O, step, bend = 7) {
+export function every(O, step, bend = 7, least = 0.12) {
   const out = [],
     n = O.length;
   let far = 9e9,
@@ -83,7 +83,7 @@ export function every(O, step, bend = 7) {
     far += Math.hypot((p[0] - a[0]) * Math.cos(p[1] * D), p[1] - a[1]);
     if (was !== null) turned += Math.abs(((d - was + 540) % 360) - 180);
     was = d;
-    if (far >= step || (turned >= bend && far > 0.12)) out.push(p), (far = turned = 0);
+    if (far >= step || (turned >= bend && far > least)) out.push(p), (far = turned = 0);
   });
   return out;
 }
@@ -128,7 +128,7 @@ export function along(S, O, g, h, i0, i1) {
 }
 // The side of a ledge from its edge to the floor: `edge(z)` how far to the right its edge is, `y0` its top and `y1` the floor.
 // Three strakes of metal, each a little further back than the one over it, with a groove between.
-export function apron(k, M, e, edge, y0, y1, { from = -0.75, to = 0.52, n = 36 } = {}) {
+export function apron(k, M, e, edge, y0, y1, { from = -0.98, to = 0.52, n = 44 } = {}) {
   const { SHELL, DARK, BRIGHT, PLATE } = M,
     rows = [[0.016, 0.0035, DARK], [0.004, 0.0035, SHELL], [-0.003, 0.001, BRIGHT], [-0.0055, -0.004, SHELL], [-0.006, -0.05, SHELL], [-0.004, -0.053, BRIGHT], [0, -0.055, DARK], [0.002, -0.061, DARK], [-0.001, -0.0625, BRIGHT], [-0.002, -0.066, PLATE], [0.008, -0.15, PLATE], [0.0105, -0.153, BRIGHT], [0.015, -0.155, DARK], [0.016, -0.161, DARK], [0.0135, -0.163, SHELL], [0.03, y1 - y0 - 0.01, SHELL]];
   sweep(k, n + 1, i => {

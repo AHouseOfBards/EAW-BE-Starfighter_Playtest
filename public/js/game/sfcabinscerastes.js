@@ -145,7 +145,7 @@ export function heavy(k) {
     const top = (z, d, h) => [e * (wallX(z) - d), DECK + h, z],
       up = () => [0, 1, 0],
       Z = Array.from({ length: 23 }, (_, i) => -0.62 + i * 0.05);
-    tile(k, top, rounded([...Z.map(z => [z, 0.012]), ...Z.slice().reverse().map(z => [z, ledge(z) - 0.034])], 0.015, 0.05, 2), edged(M, SHELL, 0.012), { rings: 1, face: up });
+    tile(k, top, rounded([...Z.map(z => [z, -0.004]), ...Z.slice().reverse().map(z => [z, ledge(z) - 0.034])], 0.015, 0.05, 2), edged(M, SHELL, 0.012), { rings: 1, face: up });
     const inner = Z.slice(1, -1).map(z => top(z, ledge(z) - 0.02, 0.0045));
     line(e > 0 ? inner : inner.reverse(), 0.0042, { off: 0, strong: 0.0008 });
     // ---- the jars

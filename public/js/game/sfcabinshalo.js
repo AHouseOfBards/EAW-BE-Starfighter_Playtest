@@ -605,23 +605,24 @@ export function longsword(k) {
   onL(0.1, -0.2, 0.3, 0.2, [[1, [[1, 'text', 'GUNS', 1]]], [1.5, [[1, 'breakers', '', ['1', '2', '3', '4', '5', '6', '7', '8']]]], [1.5, [[1, 'breakers', '', ['9', '10', '11', '12', '13', '14', '15', '16']]]]]);
   onL(0.5, -0.2, 0.3, 0.2, [[1, [[1, 'speaker', 'DECK'], [1, 'grab', true]]]]);
   // blankets laced between the ribs, against the cold and the noise
-  const cloth = paint(0x7a7252, 0.92);
+  const cloth = soft(0x7a7252, 0.92),
+    sewn = { m: cloth, d: 0.018, puff: 0.6, make: (k, w, h) => k.pad(w, h, 0.018, cloth, 0.6, 7) };
   k.both(e => {
     for (const [a, b] of [[-0.06, 0.26], [0.34, 0.66]]) {
       const [lo, hi] = [[1.382, 0.1], [1.292, 0.5]];
-      quilt(k, s, flip(1, e > 0 ? [[X(lo[0]), lo[1], a], [X(lo[0]), lo[1], b], [X(hi[0]), hi[1], b], [X(hi[0]), hi[1], a]] : [[X(-lo[0]), lo[1], b], [X(-lo[0]), lo[1], a], [X(-hi[0]), hi[1], a], [X(-hi[0]), hi[1], b]]), 2, 3, { m: cloth, d: 0.016, puff: 0.5, out: 0.02 });
+      quilt(k, s, flip(1, e > 0 ? [[X(lo[0]), lo[1], a], [X(lo[0]), lo[1], b], [X(hi[0]), hi[1], b], [X(hi[0]), hi[1], a]] : [[X(-lo[0]), lo[1], b], [X(-lo[0]), lo[1], a], [X(-hi[0]), hi[1], a], [X(-hi[0]), hi[1], b]]), 2, 3, { ...sewn, out: 0.02 });
       const roof = z => 0.575 + (z + 0.5) * 0.043;
-      quilt(k, s, [[X(e * 0.62 - 0.32), roof(a), a], [X(e * 0.62 + 0.32), roof(a), a], [X(e * 0.62 + 0.32), roof(b), b], [X(e * 0.62 - 0.32), roof(b), b]], 4, 2, { m: cloth, d: 0.016, puff: 0.5, out: 0.012 });
+      quilt(k, s, [[X(e * 0.62 - 0.32), roof(a), a], [X(e * 0.62 + 0.32), roof(a), a], [X(e * 0.62 + 0.32), roof(b), b], [X(e * 0.62 - 0.32), roof(b), b]], 4, 2, { ...sewn, out: 0.012 });
     }
   });
-  k.both(e => quilt(k, s, [[X(e * 0.68 - 0.27), 0.576, -0.46], [X(e * 0.68 + 0.27), 0.576, -0.46], [X(e * 0.68 + 0.27), 0.59, -0.15], [X(e * 0.68 - 0.27), 0.59, -0.15]], 4, 2, { m: cloth, d: 0.016, puff: 0.5, out: 0.012 }));
+  k.both(e => quilt(k, s, [[X(e * 0.68 - 0.27), 0.576, -0.46], [X(e * 0.68 + 0.27), 0.576, -0.46], [X(e * 0.68 + 0.27), 0.59, -0.15], [X(e * 0.68 - 0.27), 0.59, -0.15]], 4, 2, { ...sewn, out: 0.012 }));
   // two stringers under the roof, from the window's head back
   for (const x of [-0.36, 0.36]) k.beam([[X(x), 0.545, -1.065], [X(x), 0.6, 0.88]], 0.05, 0.05, s.frame, { to: [X(x), -3, 0], r: 0.008 });
   // pipes and their colours along the wall, and a rail to hold on to when it turns
   k.both(e => {
     loom(k, s, [[X(e * 1.44), 0.02, -0.485], [X(e * 1.385), 0.02, -0.455], [X(e * 1.365), 0.02, -0.4], [X(e * 1.375), 0.03, 0.3], [X(e * 1.375), 0.03, 0.88]], [[0.013, red], [0.013, s.trim], [0.013, raw]], [0.57, 0.74, 0.9]);
     // (where they go through the wall)
-    k.at(X(e * 1.402), 0.018, -0.468, 0, 0, e * 0.21, () => k.box(0.016, 0.125, 0.07, s.gun, 0.004));
+    k.at(X(e * 1.402), 0.018, -0.468, 0, 0, e * 0.21, () => k.box(0.056, 0.13, 0.08, s.gun, 0.006));
     k.tube([[X(e * 1.18), 0.5, -0.34], [X(e * 1.18), 0.47, -0.3], [X(e * 1.18), 0.47, 0.76], [X(e * 1.18), 0.5, 0.8]], 0.014, raw);
     for (const z of [0.1, 0.5]) k.tube([[X(e * 1.18), 0.47, z], [X(e * 1.18), 0.62, z]], 0.009, s.gun);
   });
