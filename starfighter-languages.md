@@ -687,7 +687,7 @@ Readouts:
 | ahead, middle | BATT, PUMP, RCS, LTS, ARM, GUN, ALT, IFF, TX, REC, LOCK, MISSILE, HEAT, GUNS OUT |
 | ahead, right | MEDUSA, HULL, FIRE, SEEK, DUMP, RIPPLE |
 | left side | ITEM 31 |
-| left side console | ON, THRUST, MAX, CUT, RCS, ANCHOR, NET, SILENT, TALK, AVIONICS, AIR |
+| left side console | OPEN, THRUST, MAX, CUT, RCS, ANCHOR, NET, SILENT, TALK, AVIONICS, AIR |
 | right side | ITEM 32, PINS 7 |
 | right side console | RECORDER, FLIGHT 4, RUNNING, SUIT VOICE, O2, SUIT, DEFOG, AIR |
 | overhead, middle | CANOPY, BLOW, REAR, CREW 2, LAMP, SEALED, LAUNCH |

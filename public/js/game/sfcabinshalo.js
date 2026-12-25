@@ -425,7 +425,7 @@ export function sabre(k) {
     floor: { lean: 0.025, lip: s.gun },
     rib: { zs: [-0.62, -0.3, 0.02, 0.34], w: 0.028 },
     onLeft: [
-      [-0.45, 0.19, [[2, [[1, 'text', 'BOOSTER', 0.7]]], [5, [[1, 'guards', '', ['LIGHT', 'DROP']], [1, 'signs', [['GONE', 'good', 'panel'], ['ON', 'on', 'open']], 1]]]]],
+      [-0.45, 0.19, [[2, [[1, 'text', 'BOOSTER', 0.7]]], [5, [[1, 'guards', '', ['LIGHT', 'DROP']], [1, 'signs', [['GONE', 'good', 'panel'], ['OPEN', 'on', 'open']], 1]]]]],
       [-0.2, 0.26, [[1, [[1.2, 'lever', 'THRUST', 'throttle', ['MAX', 'CUT'], KNOBS.twin(s), { long: 0.1, wide: 0.056 }], [1, 'knob', 'RCS', 9]]]]],
       [0.08, 0.2, [[2.2, [[1, 'speaker', 'ANCHOR'], [1, 'knob', 'NET']]], [1.8, [[1, 'signs', [['SILENT', 'on', 'panel'], ['TALK', 'good', 'comms']]]]]]],
       [0.32, 0.21, [[1, [[1, 'breakers', 'BUS A   BUS B', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']]]]]]
