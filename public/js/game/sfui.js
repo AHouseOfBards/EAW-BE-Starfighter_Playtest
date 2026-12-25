@@ -407,14 +407,14 @@ export const uiMethods = ({ rideFrac }) => ({
   },
 
   updateFlightFeel() {
-    if (!this.world?.starfighterMode) return this.flightFeel?.rush(0);
+    if (!this.world?.starfighterMode) return this.flightFeel?.hush();
     const lead = this.flownLead();
     if (this.sfArrival && lead && !lead.hyper) {
       this.game.audio?.play?.(this.sfArrival);
       this.sfArrival = null;
     }
     if (this.game.audio?.ear && !this.game.paused) this.feel().update(this.world, lead, this.flightInput, this.r.chase);
-    else this.flightFeel?.rush(0);
+    else this.flightFeel?.hush();
   },
 
   flightLoops(list) {

@@ -174,8 +174,7 @@ export class FlightFeel {
     if (!lead || lead.dead || riding || world.winner) {
       this.strain = this.skim = 0;
       if (chase) chase.strain = chase.skim = chase.sway = 0;
-      this.rush(0);
-      this.blow(0);
+      this.hush();
       this.forget(0);
       return;
     }
@@ -252,6 +251,12 @@ export class FlightFeel {
     const now = ctx.currentTime;
     this.wind.gain.gain.setTargetAtTime(a.sealed ? 0 : a.ducked(a.sfxVolume) * WIND.loud * k ** 1.4, now, 0.18);
     this.wind.band.frequency.setTargetAtTime(WIND.low + (WIND.high - WIND.low) * k, now, 0.2);
+  }
+
+  // Neither of them (the battle is paused, or there is no craft to fly).
+  hush() {
+    this.rush(0);
+    this.blow(0);
   }
 
   // The rush of air that is not there, `k` from 0 to 1: noise, louder and higher the harder the pilot skims.
