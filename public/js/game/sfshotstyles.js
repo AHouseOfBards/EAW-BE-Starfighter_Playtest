@@ -34,9 +34,11 @@ const SHOT_NEAR_GLOW = 0.13,
   SHOT_NEAR_WIDE = 0.05;
 // the least time (s) between two sounds of the same kind of hit
 const SOUND_GAP = 0.15;
-// a hit's shot is looked for within this of it, and its hull this far either way along the shot's path
+// a hit's shot is looked for within this of it, and its hull along the shot's path from this far before it to this far
+// past it (a mod's ship can stop shots well short of the hull one sees, as a Covenant cruiser does)
 const SHOT_NEAR = 120,
-  HULL_LOOK = 70;
+  HULL_LOOK = 70,
+  HULL_PAST = 450;
 // further from the camera than this a trail is drawn from every other of its points
 const TRAIL_FAR = 5000;
 
@@ -229,17 +231,18 @@ export class ShotStyles {
   }
 
   // The ship whose hull `shot` struck at (x, y, z): the unit, the place on its solid mesh and the way the hull faces
-  // there, against the shot, both in the model's own space. Null where there is no hull on its way there.
+  // there, against the shot, both in the model's own space. Null where there is no hull on its way there, or a shield before it.
   hullAt(shot, x, y, z) {
     if (!shot) return null;
     const vx = (shot.vx / shot.speed) * HULL_LOOK,
       vy = (shot.vy / shot.speed) * HULL_LOOK,
       vz = (shot.vz / shot.speed) * HULL_LOOK;
+    const far = 1 + HULL_PAST / HULL_LOOK;
     let best = 2,
       out = null;
     for (const u of this.world?.units || []) {
       if (u.dead || u.isFighter || u.isSquad || !u.obj || !u.rawModel) continue;
-      const reach = Math.max(u.hitRadius || 0, u.hitA || 0, u.hitB || 0) + HULL_LOOK;
+      const reach = Math.max(u.hitRadius || 0, u.hitA || 0, u.hitB || 0) + HULL_PAST;
       if (Math.abs(u.x - x) > reach || Math.abs(u.y - y) > reach) continue;
       const mesh = solidOf(u.rawModel),
         e = u.obj.matrix?.elements;
@@ -253,16 +256,16 @@ export class ShotStyles {
         px = own(0, ox, oy, oz),
         py = own(4, ox, oy, oz),
         pz = own(8, ox, oy, oz),
-        dx = own(0, vx, vy, vz) * 2,
-        dy = own(4, vx, vy, vz) * 2,
-        dz = own(8, vx, vy, vz) * 2,
+        dx = own(0, vx, vy, vz) * far,
+        dy = own(4, vx, vy, vz) * far,
+        dz = own(8, vx, vy, vz) * far,
         n = { x: 0, y: 0, z: 0 },
         t = meshHitNormal(mesh, px, py, pz, dx, dy, dz, n);
       if (t < 0 || t >= best) continue;
       best = t;
       out = { u, at: [px + dx * t, py + dy * t, pz + dz * t], n: [n.x, n.y, n.z] };
     }
-    return out;
+    return out?.u.shield > 0 && shot.shields !== false ? null : out;
   }
 
   // Ends a frame: the trails and flashes. `stamp` marks the shots drawn this frame: a trail whose shot is not among them
