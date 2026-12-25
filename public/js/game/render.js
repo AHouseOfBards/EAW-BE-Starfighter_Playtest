@@ -34,6 +34,7 @@ import { Instances, mulInto } from './instances.js';
 import { fitShadowToView } from './shadowfit.js';
 import { ShotModels, shotEffectFrame, startShotIdle } from './shotmodels.js';
 import { drawHeroFx } from './sfherofx.js';
+import { startFall } from './sfair.js';
 import { FAR_BOLT_STRIDE } from './sffarbolts.js';
 import { farGeometry } from './farmesh.js';
 import { LaserBatch } from './laser.js';
@@ -1754,9 +1755,10 @@ export class Renderer {
         boom,
         size
       };
+      if (this.sfLandView && this.sfKick) startFall(this.sfLandView.air, path, holder.position, vx, vy, vz);
       u.wreck = { x: u.x, y: u.y, gone: false };
     }
-    this.clones.push({ holder, inst, state, proxies, age: 0, limit, path, wreck: u.wreck || null, end: end ? this.particleOf(end) : '', size: size || 40 });
+    this.clones.push({ holder, inst, state, proxies, age: 0, limit: path?.fall ? path.fall.most : limit, path, wreck: u.wreck || null, end: end ? this.particleOf(end) : '', size: size || 40 });
     if (this.gloryCamera && type.str('Glory_Cinematics')) this.gloryCamera.begin(type, holder);
   }
 
@@ -1768,6 +1770,7 @@ export class Renderer {
   spinStep(c, dt) {
     const P = c.path,
       p = P.p;
+    if (P.fall) return P.fall.step(c.holder, dt); // (over a planet: sfair.js)
     P.done += P.speed * dt;
     if (P.done >= P.length) return false;
     const f = (P.done / P.length) * 3,
@@ -2128,6 +2131,8 @@ export class Renderer {
     if (this.shotStyles.hit(file, x, y, z)) return;
     if (x === undefined || gfx.particle <= minimumDetail) return;
     if (heavy > 1 && this.sfFx?.on) return this.sfFx.strike(x, y, z || 0, heavy, true);
+    // (a craft's shield in a Starfighter battle: a small splash that goes along with it)
+    if (target?.isFighter && this.sfFx?.on) return this.sfFx.graze(x, y, z || 0, target);
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
       this.fxParticles.burst(file, x, y, z);
       return;
@@ -2317,7 +2322,7 @@ export class Renderer {
     sp.begin();
     // (the Starfighter modes' fire, smoke and blasts: made with their first battle)
     if (world?.starfighterMode) {
-      (this.sfFx ||= new SfFx(this.scene, sp)).begin(!!world.sfLand);
+      (this.sfFx ||= new SfFx(this.scene, sp)).begin(!!world.sfLand, world.sfLand && this.sfKick ? this.sfLandView?.air : null);
       slipClouds(this.sfFx);
     }
     this.ownSprites.begin();
@@ -2690,7 +2695,8 @@ export class Renderer {
         if (!world.starfighterMode) {
           if (u.inNebula || u.haze || opacity < 1) this.updateHaze(u, dt, opacity);
         } else if (u.cloaked || u.fogFading) this.updateHaze(u, dt, u.cloaked ? 0.28 : 1, false); // (a Hero hidden: its own side sees through it)
-        if (u.modeProxies)
+        // (a Hero's abilities have looks of their own in the Starfighter modes: sfherofx.js)
+        if (u.modeProxies && !(world.starfighterMode && u.isFighter))
           for (const px of u.modeProxies)
             if (!px.on && u.modeOn(px.mode)) {
               px.on = true;
@@ -2853,7 +2859,7 @@ export class Renderer {
         }
       }
     }
-    hurt?.end(world.time, dt, sp, this.puff);
+    hurt?.end(world.time, dt, sp, this.puff, this.sfFx?.on ? this.sfFx.air : null);
     if (flown && !flown.hyper && this.chase?.on && !(this.chase.hyperFrac > 0.01)) drawDust(sp, cpos, flown, 1);
     if (world?.starfighterMode) endHyperFx(sp, bolts, lit, cam.position, this.scene);
     if (world?.starfighterMode) this.stepIdlers(dt, cam);

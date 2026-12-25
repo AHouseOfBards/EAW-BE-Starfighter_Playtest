@@ -9,7 +9,7 @@ import { db } from '../gamedata.js';
 import { simRandom } from './simrandom.js';
 import { displayName, seconds } from './sfnotices.js';
 import { HYPER, LOGIC_FPS } from './sim.js';
-import { gunsVsFighter, shipHitLimit, strayCapVsFighter } from './sfshipguns.js';
+import { craftShotAtShip, gunsVsFighter, shipHitLimit, strayCapVsFighter } from './sfshipguns.js';
 import { isGun } from './sfheat.js';
 // (a mod's proton rockets are torpedoes here too)
 const ORDNANCE = /TORPEDO|MISSILE|BOMB|ROCKET/i;
@@ -54,7 +54,6 @@ export const FA_LAST_FIGHT = 240;
 export const FA_FRIGATE_TOLL = 0.1;
 const LAST_STRIKE_FIRST = 12,
   LAST_STRIKE_EVERY = 62,
-  LAST_STRIKE_TIME = 58,
   LAST_STRIKE_HIT = 0.2,
   LAST_BARE_STRIKE = 1.5,
   LAST_SHIP_FIRE = 0.35;
@@ -694,7 +693,8 @@ export class StarfighterMode {
     const from = opts?.from;
     if (!from) return 1;
     const R = this.rules;
-    let k = 1;
+    let k = from.isFighter && !target.isFighter ? craftShotAtShip(from, opts, amount) : 1;
+    amount *= k;
     // A strike's bombers' torpedoes and missiles hit ships harder (the Protect/Intercept objective), weighted so each
     // faction's strike lands about as hard (sfstats.js strikeWeight); their guns hit as any craft's do. A Deep
     // Strike strike's torpedoes do set shares of their objective instead (sfdeepstrike.js strikeHit).
@@ -1221,7 +1221,8 @@ export class StarfighterMode {
     this.triggerBomberStrikeEvent(b, true);
     this.activeEvent ? (this.strikeLate = first) : (this.activeEvent = first);
     if (!this.activeEvent) return;
-    this.activeEvent.expiresAt = this.time + LAST_STRIKE_TIME;
+    // (both leave together, as the next ones come: endStrikes)
+    this.activeEvent.expiresAt = this.time + LAST_STRIKE_EVERY + 1;
     this.world.onEvent('sfPhaseBanner', {
       kind: 'bomber_raid',
       attackerTeamId: a.team.id,

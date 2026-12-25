@@ -329,6 +329,7 @@ float noiseP(vec2 p, float per) {
 const TUNNEL = `// Slipspace tunnel
 uniform float uTime;
 uniform float uHyper;
+uniform float uCap;
 varying vec2 vUv;
 ${NOISE}float band(float x, float z, float t) {
   return noiseP(vec2(x * 6.0, z * 1.4 - t * 0.55), 6.0) * 0.6 + noiseP(vec2(x * 13.0, z * 2.3 - t * 0.95), 13.0) * 0.4;
@@ -347,7 +348,7 @@ void main() {
   col += vec3(0.15, 0.1, 0.36) * wisp * (0.4 + 0.5 * ahead) + vec3(0.14, 0.46, 0.66) * pow(max(z, 0.0001), 9.0);
   float alpha = smoothstep(0.0, 0.08, z);
   if (alpha < 0.01) discard;
-  gl_FragColor = vec4(col, alpha);
+  gl_FragColor = vec4(col * min(1.0, uCap / max(max(col.r, max(col.g, col.b)), 0.001)), alpha);
 }`;
 // (the tunnel is 38 wide 595 ahead and 125 wide 25 behind: the face fills it as it comes, down to 24 from the view, as
 // the arrival camera shows nothing nearer than 20)
@@ -364,6 +365,7 @@ void main() {
 const TUNNEL_END = `// Slipspace tunnel's end
 uniform float uTime;
 uniform float uHyper;
+uniform float uCap;
 varying vec2 vUv; varying float vTan;
 ${NOISE}void main() {
   float ride = clamp((1.0 - uHyper) / 0.28, 0.0, 1.0);
@@ -384,7 +386,7 @@ ${NOISE}void main() {
     if (in1 < 0.0) discard;
     col += vec3(0.3, 0.78, 1.0) * exp(-in1 * 2.2) * smoothstep(0.0, 0.1, exitT);
   }
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col * min(1.0, uCap / max(max(col.r, max(col.g, col.b)), 0.001)), 1.0);
 }`;
 export function slipTunnel(tunnels, end) {
   if (!slipspace()) return;

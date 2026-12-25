@@ -21,6 +21,8 @@ import { reachOf } from './sflandraid.js';
 import { AT_SLACK, shownAt } from './unitposes.js';
 import { panelAt } from './sfpanels.js';
 import { isField } from './sfscenery.js';
+import { SF_PREFS } from './sfprefs.js';
+import { foeRGB, radarMark, sideColour } from './sfcolours.js';
 
 // The key or, for a pilot on a controller, the button of a control: the key where no button has it.
 const keyFor = (id, pad, state) => (pad && padName(id, state.sfMode)) || keysText(id);
@@ -128,7 +130,7 @@ function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null) {
     ctx.shadowBlur = 0;
     ctx.fillStyle = 'rgba(8, 7, 6, 0.62)';
     ctx.fillRect(p.x - wide / 2, top - 29 * u, wide, 28 * u);
-    ctx.fillStyle = obj.color || '#ffd87a';
+    ctx.fillStyle = sideColour(obj.color) || '#ffd87a';
   }
   ctx.fillText(obj.label, p.x, top - 18 * u);
   ctx.fillText(`${d}m`, p.x, top - 5 * u);
@@ -175,7 +177,7 @@ function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn) {
   while (drawn.some(m => Math.abs(m[0] - x) < 118 * u && Math.abs(m[1] - y) < 34 * u)) (x += ax * step), (y += ay * step);
   drawn.push([x, y]);
   ctx.save();
-  ctx.fillStyle = ctx.strokeStyle = obj.color || '#ffd87a';
+  ctx.fillStyle = ctx.strokeStyle = sideColour(obj.color) || '#ffd87a';
   ctx.shadowColor = 'rgba(0,0,0,.8)';
   ctx.shadowBlur = 4 * u;
   ctx.translate(x, y);
@@ -189,7 +191,7 @@ function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn) {
   ctx.fill();
   ctx.restore();
   ctx.save();
-  ctx.fillStyle = obj.color || '#ffd87a';
+  ctx.fillStyle = sideColour(obj.color) || '#ffd87a';
   ctx.shadowColor = 'rgba(0,0,0,.8)';
   ctx.shadowBlur = 4 * u;
   ctx.font = `bold ${Math.round(12 * u)}px ${FONT_MONO}`;
@@ -684,7 +686,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.fillRect(0, 0, width, height);
       }
       if (sc?.flash > 0) {
-        ctx.fillStyle = `rgba(206, 228, 255, ${sc.flash.toFixed(3)})`;
+        ctx.fillStyle = `rgba(206, 228, 255, ${(sc.flash * SF_PREFS.flash).toFixed(3)})`;
         ctx.fillRect(0, 0, width, height);
         this.jumpFlash = { at: performance.now(), k: sc.flash };
       } else this.jumpFlash = null;
@@ -694,7 +696,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       if (sc?.caption?.a > 0) {
         ctx.textAlign = 'center';
         ctx.globalAlpha = sc.caption.a;
-        ctx.fillStyle = sc.caption.foe ? '#ff9a8a' : '#9fdcff';
+        ctx.fillStyle = sc.caption.foe ? sideColour('#ff9a8a') : '#9fdcff';
         drawFit(ctx, sc.caption.text, cx, height - barH * 0.42, width * 0.9, 16 * uiScale, FONT_UI);
       }
       ctx.globalAlpha = sc?.title ?? 1;
@@ -719,7 +721,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
     if (this.jumpFlash) {
       const a = this.jumpFlash.k * (1 - (performance.now() - this.jumpFlash.at) / 450);
       if (a > 0) {
-        ctx.fillStyle = `rgba(206, 228, 255, ${a.toFixed(3)})`;
+        ctx.fillStyle = `rgba(206, 228, 255, ${(a * SF_PREFS.flash).toFixed(3)})`;
         ctx.fillRect(0, 0, width, height);
       } else this.jumpFlash = null;
     }
@@ -734,7 +736,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       this.prevBoostVisual = bv;
     }
     const tunnel = Math.min(1, bv * 0.88 + accelRim * accelRim * 0.34);
-    const ignPulse = this.boostIgnitionPulse || 0;
+    const ignPulse = (this.boostIgnitionPulse || 0) * SF_PREFS.flash;
     if (flightInput && (tunnel > 0.05 || ignPulse > 0.03)) {
       ctx.save();
       const rIn = Math.min(width, height) * (0.43 - tunnel * 0.04);
@@ -775,8 +777,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
     const nowDmg = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const hitAge = nowDmg - (this.lastDamageFlashAt || 0);
     const hullFrac = fighter && fighter.maxHealth > 0 ? Math.max(0, Math.min(1, (fighter.health || 0) / fighter.maxHealth)) : 1;
-    const hitPulse = hitAge >= 0 && hitAge < 360 ? 1 - hitAge / 360 : 0;
-    const lowHullPulse = hullFrac < 0.35 ? (0.35 - hullFrac) * 1.4 * (0.55 + 0.45 * Math.sin(nowDmg * 0.008)) : 0;
+    const hitPulse = hitAge >= 0 && hitAge < 360 ? (1 - hitAge / 360) * SF_PREFS.flash : 0;
+    const lowHullPulse = hullFrac < 0.35 ? (0.35 - hullFrac) * 1.4 * (0.55 + 0.45 * SF_PREFS.flash * Math.sin(nowDmg * 0.008)) : 0;
     const edgeIntensity = Math.min(0.65, Math.max(hitPulse * 0.42, lowHullPulse));
     if (edgeIntensity > 0.02) {
       ctx.save();
@@ -1171,19 +1173,20 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const exitEase = exitT * exitT;
         const tAnim = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.0042;
         const maxR = Math.hypot(width, height) * 0.68;
+        const wash = 0.4 + 0.6 * SF_PREFS.flash;
         const clearR = maxR * exitEase * 1.05; // Radial iris clearing outward from center into realspace.
 
         ctx.save();
         // 1. Intense hyperspace cobalt-cyan tunnel wash (radially peels outward from center on reversion)
         const grad = ctx.createRadialGradient(cx, cy, Math.max(4, clearR * 0.72), cx, cy, maxR * 1.15);
         if (inTunnel) {
-          const pulse = 0.88 + 0.12 * Math.sin(tAnim * 4.5);
+          const pulse = wash * (0.88 + 0.12 * Math.sin(tAnim * 4.5));
           grad.addColorStop(0, `rgba(230, 250, 255, ${(0.52 * pulse).toFixed(3)})`);
           grad.addColorStop(0.28, `rgba(110, 215, 255, ${(0.44 * pulse).toFixed(3)})`);
           grad.addColorStop(0.68, `rgba(32, 128, 255, ${(0.56 * pulse).toFixed(3)})`);
           grad.addColorStop(1, `rgba(12, 58, 175, ${(0.68 * pulse).toFixed(3)})`);
         } else {
-          const fade = 1 - exitT;
+          const fade = wash * (1 - exitT);
           // Crisp reversion shockwave ring expanding outward while center clears to realspace
           grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
           grad.addColorStop(0.18, `rgba(225, 248, 255, ${(0.48 * fade).toFixed(3)})`);
@@ -1339,8 +1342,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
               if (obj.edge) drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, overPanel, atEdge);
               continue;
             }
-            ctx.strokeStyle = obj.color || '#ffd87a';
-            ctx.fillStyle = obj.color || '#ffd87a';
+            ctx.strokeStyle = sideColour(obj.color) || '#ffd87a';
+            ctx.fillStyle = sideColour(obj.color) || '#ffd87a';
             if (obj.big) {
               drawBigMark(ctx, p, obj, d, uiScale, markSize(camera, obj.half, d, height, uiScale), free);
               continue;
@@ -1481,7 +1484,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const dist = Math.round(Math.sqrt(d2));
         const nearK = 1 - Math.min(1, dist / 2600);
         const r = (u.isFighter ? 5.5 : 7.5) * uiScale;
-        ctx.strokeStyle = `rgba(255, 86, 68, ${(0.38 + nearK * 0.52).toFixed(2)})`;
+        ctx.strokeStyle = `rgba(${foeRGB()}, ${(0.38 + nearK * 0.52).toFixed(2)})`;
         ctx.lineWidth = u.isFighter ? 1.3 : 1.5;
         ctx.beginPath();
         ctx.moveTo(p.x, p.y - r);
@@ -1491,7 +1494,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.closePath();
         ctx.stroke();
         if (u.isFighter && dist < 1200 && Math.hypot(p.x - cx, p.y - cy) < 220 * uiScale) {
-          ctx.fillStyle = 'rgba(255, 174, 156, 0.82)';
+          ctx.fillStyle = `rgba(${foeRGB(true)}, 0.82)`;
           ctx.fillText(`${dist}m`, p.x + r + 4, p.y + 3);
         }
       }
@@ -1580,7 +1583,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       if (onScreen) {
         const box = 22 * uiScale;
         const b = 7 * uiScale;
-        ctx.strokeStyle = '#ff6342';
+        ctx.strokeStyle = sideColour('#ff6342');
         ctx.lineWidth = 1.7;
         ctx.beginPath();
         ctx.moveTo(tp.x - box, tp.y - box + b);
@@ -1608,7 +1611,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           lx = overBar(tp.x + side + 16 + lw, tp.y - 14, 4) ? tp.x - side - 16 - lw : tp.x + side + 6;
         ctx.fillStyle = 'rgba(6, 14, 24, 0.72)';
         ctx.fillRect(lx, tp.y - 14, lw + 10, 17);
-        ctx.fillStyle = '#ffbfa8';
+        ctx.fillStyle = sideColour('#ffbfa8');
         ctx.fillText(label, lx + 5, tp.y - 2);
 
         // Hardpoint sub-targeting affordance badge on capital ships & stations (suppressed on sfNoHp set-pieces)
@@ -1643,7 +1646,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         }
         ctx.fillStyle = 'rgba(0,0,0,0.58)';
         ctx.fillRect(tp.x - box, barY, box * 2, 4);
-        ctx.fillStyle = '#ff5a36';
+        ctx.fillStyle = sideColour('#ff5a36');
         ctx.fillRect(tp.x - box, barY, box * 2 * hpFrac, 4);
 
         // 2.0s Torpedo Lock-on Ring (drawn on locked hardpoint if active, otherwise target center)
@@ -1685,7 +1688,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.save();
         ctx.translate(ax, ay);
         ctx.rotate(ang);
-        ctx.fillStyle = '#ff5a36';
+        ctx.fillStyle = sideColour('#ff5a36');
         ctx.strokeStyle = '#f2c96b';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -1994,9 +1997,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           const bx = rcx + right * scaleR;
           const by = rcy - fwd * scaleR;
           const isLocked = target && (u === target || u.squad === target);
-          ctx.fillStyle = isLocked ? '#f2c96b' : isEnemy ? '#ff5544' : '#5ef29a';
+          ctx.fillStyle = isLocked ? '#f2c96b' : sideColour(isEnemy ? '#ff5544' : '#5ef29a');
           const sz = (u.isFighter ? 3.2 : 5.0) * uiScale;
-          ctx.fillRect(bx - sz * 0.5, by - sz * 0.5, sz, sz);
+          radarMark(ctx, bx, by, sz, isEnemy);
           if (isLocked) {
             ctx.strokeStyle = '#f2c96b';
             ctx.lineWidth = 1.2;

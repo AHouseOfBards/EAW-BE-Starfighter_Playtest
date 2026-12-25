@@ -1904,6 +1904,9 @@ export const SF_SOURCES = {
     // craftHitMax: the most one hit from a ship takes from a craft (sfshipguns.js shipHitLimit): its MAC shells and
     // missiles are made to break ships, and the lightest craft here has 54 points of hull and shields together
     craftHitMax: { gun: 24, ordnance: 40 },
+    // ownTorps: a craft's torpedoes that do 15,000 where others do 125: they hit ships as its own profile's do
+    // (sfshipguns.js craftShotAtShip)
+    ownTorps: /COVN_CLUSTER_TORPEDO|UNSC_SHIVA/i,
     // icons: an Icon_Name the mod has no picture for, and the mod's own picture of the same craft
     icons: { 'I_BUTTON_UNSC_BROADSWORD.TGA': 'I_BUTTON_UNSC_BROAD.TGA' },
     // weaponClasses: how heavy a fleet ship's shot is drawn (sfshipscale.js), first match by projectile name. The mod's
@@ -2014,7 +2017,7 @@ export const SF_SOURCES = {
     // it. `torpedo`: what stands for it where a torpedo lands (the mod's share the missiles' effect).
     hitFlashes: [
       [/DAMAGE_MAC/i, { size: 300, secs: 0.6, color: [1, 0.7, 0.3] }],
-      [/NUKE/i, { own: true, color: [1, 0.72, 0.5], burst: { size: 260, secs: 2.2, cool: [0.75, 0.13, 0.05] } }],
+      [/NUKE/i, { own: true, color: [1, 0.6, 0.2], burst: { size: 260, secs: 2.2, heart: [1.15, 1, 0.68], cool: [0.62, 0.1, 0.03] } }],
       [/BIDENT/i, { size: 130, secs: 0.45, color: [1, 0.62, 0.25], sparks: 110 }],
       [/PLASMAPROJECTILETORPEDO/i, { own: true, color: [0.78, 0.42, 1], sound: 'SFX_Plasma_Beam_Death', burst: { size: 130, secs: 1.1, cool: [0.3, 0.06, 0.62] } }],
       [/COVN_PLASMA_CANNON/i, { own: true, size: 80, secs: 0.3, color: [0.5, 0.35, 1], sparks: 60 }],

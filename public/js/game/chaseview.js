@@ -7,6 +7,7 @@ import { CockpitView } from './sfcockpitview.js';
 import { isFlightView } from './sfcinecams.js';
 import { chaseMethods, chaseView } from './sfchase.js';
 import { mixin } from './sfmixin.js';
+import { SF_PREFS } from './sfprefs.js';
 
 const BLEND = 0.9;
 const LOOK = 0.0025;
@@ -19,7 +20,8 @@ const FEEL = 1.3;
 // The chase view in the Starfighter modes: how fast it comes round after the craft (a second), also on boost, how far
 // behind it can be left (radians), and how far it leans into a turn. The lean is on a spring, so it swings a little
 // past and settles.
-const WEIGHTY = { follow: 8.2, boost: 6, yaw: 0.14, pitch: 0.09, lean: 0.14, stiff: 60, damp: 9.5 };
+const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+const WEIGHTY = { follow: 8.2, boost: 6, yaw: 0.124, pitch: 0.08, lean: 0.14, stiff: 60, damp: 9.5 };
 // Where the craft sits in the chase view of the Starfighter modes. The view looks at the place its guns meet, `meet` ahead
 // of the nose, from `lift` of the camera's distance above it, so the craft is low in the frame and the middle is clear. In
 // a turn the camera slides to the inside of it (`slide` of its distance at full stick, at `pace` a second), so the craft
@@ -334,6 +336,7 @@ export class ChaseView {
         this.chaseHead = fp.heading;
         this.chasePitch = fp.pitch;
         if (weighty) cu.set(ux, uy, uz).normalize();
+        this.fpUp = null;
       } else {
         // (over the top of a loop the craft's heading and pitch are written the other way round from one step to the
         // next (unitposes.js poleFlipped): the view's lagging heading and pitch are put the same way round, or it would
@@ -341,6 +344,8 @@ export class ChaseView {
         if (poleFlipped(this.fpHead ?? fp.heading, this.fpPitch ?? fp.pitch, fp.heading, fp.pitch)) {
           this.chaseHead += Math.PI;
           this.chasePitch = (this.fpPitch >= 0 ? Math.PI : -Math.PI) - this.chasePitch;
+          this.fpHead += Math.PI;
+          this.fpPitch = (this.fpPitch >= 0 ? Math.PI : -Math.PI) - this.fpPitch;
         }
         let dH = fp.heading - this.chaseHead;
         while (dH > Math.PI) dH -= Math.PI * 2;
@@ -348,28 +353,43 @@ export class ChaseView {
         // (how much harder the view finds it to keep up at this speed: 1 at a crawl, 1 + SPEED_LAG.most flat out)
         const lagK = weighty ? 1 + SPEED_LAG.most * Math.min(1, Math.max(0, ((fp.speed || 0) - SPEED_LAG.slowAt) / (SPEED_LAG.fastAt - SPEED_LAG.slowAt))) : 1;
         this.lagK = lagK;
-        const maxYaw = weighty ? WEIGHTY.yaw * lagK : 0.21;
-        if (dH > maxYaw) {
-          this.chaseHead = fp.heading - maxYaw;
-          dH = maxYaw;
-        } else if (dH < -maxYaw) {
-          this.chaseHead = fp.heading + maxYaw;
-          dH = -maxYaw;
-        }
-        let dP = fp.pitch - this.chasePitch;
-        const maxPitch = weighty ? WEIGHTY.pitch * lagK : 0.13;
-        if (dP > maxPitch) {
-          this.chasePitch = fp.pitch - maxPitch;
-          dP = maxPitch;
-        } else if (dP < -maxPitch) {
-          this.chasePitch = fp.pitch + maxPitch;
-          dP = -maxPitch;
-        }
         const pace = (this.boosting > 0.1 ? (weighty ? WEIGHTY.boost : 8.0) : weighty ? WEIGHTY.follow : 11.5) / lagK;
         const follow = 1 - Math.exp(-pace * dtReal);
-        this.chaseHead += dH * follow;
-        this.chasePitch += dP * follow;
-        if (weighty) cu.lerp(_upTo.set(ux, uy, uz), follow).normalize();
+        if (weighty) {
+          // (how far the view trails a craft that turned steadily through the frame, exact for a frame of any length:
+          // following only from where the frame ended trailed by more after a short frame than after a long one, and
+          // the craft shook from side to side in the view all through a turn)
+          const turned = angleDiff(fp.heading, this.fpHead ?? fp.heading),
+            climbed = angleDiff(fp.pitch, this.fpPitch ?? fp.pitch),
+            share = follow / (pace * dtReal),
+            most = (v, m) => Math.max(-m, Math.min(m, v));
+          this.chaseHead = fp.heading - most((dH - turned) * (1 - follow) + turned * share, WEIGHTY.yaw * lagK);
+          this.chasePitch = fp.pitch - most((fp.pitch - this.chasePitch - climbed) * (1 - follow) + climbed * share, WEIGHTY.pitch * lagK);
+          _upTo.set(ux, uy, uz);
+          const was = (this.fpUp ||= new THREE.Vector3().copy(_upTo));
+          cu.sub(was).multiplyScalar(1 - follow).addScaledVector(was.sub(_upTo), share).add(_upTo).normalize();
+          was.copy(_upTo);
+        } else {
+          const maxYaw = 0.21;
+          if (dH > maxYaw) {
+            this.chaseHead = fp.heading - maxYaw;
+            dH = maxYaw;
+          } else if (dH < -maxYaw) {
+            this.chaseHead = fp.heading + maxYaw;
+            dH = -maxYaw;
+          }
+          let dP = fp.pitch - this.chasePitch;
+          const maxPitch = 0.13;
+          if (dP > maxPitch) {
+            this.chasePitch = fp.pitch - maxPitch;
+            dP = maxPitch;
+          } else if (dP < -maxPitch) {
+            this.chasePitch = fp.pitch + maxPitch;
+            dP = -maxPitch;
+          }
+          this.chaseHead += dH * follow;
+          this.chasePitch += dP * follow;
+        }
       }
       this.fpHead = fp.heading;
       this.fpPitch = fp.pitch;
@@ -391,7 +411,7 @@ export class ChaseView {
       const view = weighty ? chaseView(fp.shipType) : null;
       const orbDist = Math.max(this.dist * (0.82 + 0.32 * this.behindBlend) + accelPull, this.size * 3.1, view ? view[1] : 0);
       const isPaused = !!this.paused;
-      const shake = isPaused ? 0 : this.boosting > 0.15 ? (this.boosting - 0.15) * 0.14 : 0;
+      const shake = isPaused ? 0 : this.boosting > 0.15 ? (this.boosting - 0.15) * 0.14 * SF_PREFS.shake : 0;
       const shX = shake ? Math.sin(now * 0.045) * shake : 0;
       const shZ = shake ? Math.cos(now * 0.058) * shake : 0;
       const rise = (this.centerZOffset || 0) + (weighty ? Math.max(this.height * 0.92, orbDist * FRAME.lift) : this.height * 0.92),

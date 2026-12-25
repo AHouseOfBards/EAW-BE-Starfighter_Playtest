@@ -8,6 +8,7 @@ import { sfNetLink } from './sfnet.js';
 import { shareDynamicMap } from './dynamicmap.js';
 import { seconds } from './sfnotices.js';
 import { battleStrip } from './sfstatsui.js';
+import { sideColour } from './sfcolours.js';
 
 const STYLE_ID = 'sbf-eaw-scoreboard-styles';
 
@@ -298,9 +299,9 @@ export function ensureScoreboardStyles() {
 // factions are (a Rebel-against-Rebel battle reads the same as any other).
 function factionBadge(factionName, mine) {
   const raw = (mine ? 'YOUR TEAM · ' : 'ENEMY · ') + esc(factionName || 'UNKNOWN');
-  let color = '#ff8566';
-  let bg = 'rgba(120, 38, 26, 0.42)';
-  let border = '#b8503a';
+  let color = sideColour('#ff8566');
+  let bg = sideColour('rgba(120, 38, 26, 0.42)');
+  let border = sideColour('#b8503a');
   if (mine) {
     color = '#7ac8ff';
     bg = 'rgba(24, 66, 108, 0.45)';
