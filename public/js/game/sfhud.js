@@ -228,8 +228,10 @@ function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn, plaqu
   // (the label clear of its arrow whichever way that points: moved in until one side of its box is past the arrow)
   const half = Math.max(ctx.measureText(obj.label).width, ctx.measureText(`${d}m`).width) / 2,
     away = Math.min((half + 24 * u) / Math.max(Math.abs(dx), 1e-6), (32 * u) / Math.max(Math.abs(dy), 1e-6)),
-    ty = y - dy * away,
-    tx = x - dx * away;
+    // (beside the arrow where they would be across the crosshair: over a cockpit's dash, which holds the arrow high)
+    across = Math.abs(x - dx * away - w / 2) < half + 45 * u && Math.abs(y - dy * away - h / 2) < 60 * u,
+    ty = across ? y : y - dy * away,
+    tx = across ? x + (half + 24 * u) * (x < w / 2 ? -1 : 1) : x - dx * away;
   if (obj.plate) darkPlate(ctx, tx - half - 5 * u, ty - 19 * u, half * 2 + 10 * u, 32 * u);
   ctx.fillText(obj.label, tx, ty - 7 * u);
   ctx.fillText(`${d}m`, tx, ty + 8 * u);
