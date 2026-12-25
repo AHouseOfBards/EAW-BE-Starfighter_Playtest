@@ -33,7 +33,7 @@ const BARK = matter(0x443b30, { rough: 0.66 }),
   OLD = matter(0x584a30, { flesh: 1, rough: 0.48, clear: 0.26 }),
   TEAL = matter(0x2b403b, { flesh: 1, rough: 0.38, clear: 0.3 }),
   INNER = matter(0x25261f, { flesh: 1, rough: 0.42 }),
-  GLOW = matter(0x86744a, { flesh: 0.95, rough: 0.36, clear: 0.88 }),
+  GLOW = matter(0xa88f58, { flesh: 0.95, rough: 0.36, clear: 0.76 }),
   FILM = matter(0x56603f, { flesh: 1, rough: 0.32, clear: 0.62 }),
   TENDRIL = matter(0x5f5a3e, { flesh: 1, rough: 0.44 }),
   LIP = matter(0x55583f, { bone: 0.6, flesh: 0.4, rough: 0.42 });
@@ -147,6 +147,8 @@ export function sekotan(k) {
       braid(P, [r * 0.8, r * 1.1], [r * 0.6, r * 0.75], 2.2 * e, [STEM, a % 2 ? YOUNG : BARK]);
     }
   });
+  // (bark fills the cleft where the braid's end, the last root and the first of these stems meet)
+  k.both(e => c.egg([e * 0.612, -0.04, 0.2], [0.038, 0.085, 0.05], BARK, { k: 0.03 }));
   c.egg([0, -0.63, 0.2], [0.26, 0.12, 0.31], MOSS, { k: 0.05 });
   k.both(e => c.rope([[e * 0.2, -0.5, 0.42], [e * 0.18, -0.2, 0.5], [e * 0.12, 0.08, 0.52]], [0.1, 0.1, 0.07], MOSS, { k: 0.03 }));
 
@@ -167,7 +169,7 @@ export function sekotan(k) {
       bend = Math.abs(i - 6) < 3 ? (x < 0 ? -1 : 1) * 0.03 * (1 - Math.abs(i - 6) / 3.4) : 0;
     c.rope([[x * 0.95, -0.262, -0.565], [x + w + bend * 0.5, -0.33, -0.612], [x + bend + (i === 6 ? 0.03 : 0), -0.41, -0.622], [x * 1.06 - w, -0.5, -0.615], [x * 1.25 + w, -0.6, -0.56], [x * 1.55 + w * 2, -0.665, -0.4]], [0.018, 0.0165, 0.0165, 0.022, 0.028, 0.026], [BARK, STEM, BARK, YOUNG][i % 4], { k: 0.012 });
   }
-  glow.push([0, -0.38, -0.555, 0.007], [-0.12, -0.41, -0.57, 0.003], [0.12, -0.41, -0.57, 0.003]);
+  glow.push([0, -0.38, -0.555, 0.011], [-0.12, -0.41, -0.57, 0.005], [0.12, -0.41, -0.57, 0.005]);
 
   // ---- the eye it lends him to aim with: the end of a young shoot, still half curled
   const [erx, ery] = LOOK;

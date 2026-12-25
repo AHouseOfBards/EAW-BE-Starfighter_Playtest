@@ -594,10 +594,10 @@ export function royal(k) {
     // (small enough that its corners stay well inside the ring from where he sits)
     k.at(0, 0.009, 0, () => board(k, s, 0.106, 0.106, e < 0 ? [
       [3.4, [[1, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'good', 'DRV']]]]],
-      [2.2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]
+      [2.2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]
     ] : [
-      [3, [[1, 'arms', 'ORDNANCE', { cols: 3, round: true }]]],
-      [2.3, [[1, 'dials', 'GUN', [['', 0.5]]], [1, 'dials', 'CORE', [['', 0.75]]]]],
+      [2.7, [[1, 'arms', 'ORDNANCE', { cols: 3, round: true }]]],
+      [2.9, [[1, 'dials', 'GUN', [['', 0.5]]], [1, 'dials', 'CORE', [['', 0.75]]]]],
       [1.4, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
     ], { screws: false, rim: gold, dots: 28 }));
     k.at(0, -0.13, -0.02, () => k.lathe([[0.03, -0.05], [0.017, -0.03], [0.012, 0.0], [0.02, 0.03]], gold, { seg: 18, sharp: 0.2 }));
