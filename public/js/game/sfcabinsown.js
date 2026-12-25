@@ -356,7 +356,8 @@ export const kWing = k =>
           f = -Math.sign(n[0]) / Math.hypot(...n);
         for (const [t, h] of [[0.3, 0.74], [0.52, 0.82], [0.86, 0.87]]) {
           const [a, b] = [q(t, 0.02), q(t, h)];
-          k.beam([a, b].map(p => m(e, p)), 0.036, 0.024, s.frame, { to: m(e, lerp(a, b, 0.5).map((x, i) => x + n[i] * f)), r: 0.005 });
+          // (a sharp edge: a rounded one, seen from along the slab, is a hair of light)
+          k.beam([a, b].map(p => m(e, p)), 0.036, 0.024, s.frame, { to: m(e, lerp(a, b, 0.5).map((x, i) => x + n[i] * f)), r: 0.0012 });
         }
         k.on(flip(e, [q(0.6, 0.22), q(0.885, 0.14), q(0.885, 0.55), q(0.6, 0.76)]), (kit, W, H) => k.at(0, 0, 0.016, () => board(k, s, W, H, e < 0 ? [
           [1, [[1, 'text', 'BOMB BAY', 1]]],

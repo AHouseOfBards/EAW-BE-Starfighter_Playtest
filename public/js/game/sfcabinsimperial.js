@@ -94,8 +94,8 @@ function tieWindow(k, T, { hub = 0.47, sides = 8, turn = 0, spoke = 0.013, bar =
     R = 0.68,
     Z = -0.93,
     r = R * hub;
-  hoop(k, 0, cy, Z + 0.01, R + 0.03, 48, 0.05, 0.06, rim);
-  hoop(k, 0, cy, Z + 0.043, R + 0.014, 48, 0.018, 0.016, lip);
+  hoop(k, 0, cy, Z + 0.01, R + 0.03, 80, 0.05, 0.06, rim);
+  hoop(k, 0, cy, Z + 0.043, R + 0.014, 80, 0.018, 0.016, lip);
   for (let i = 0; i < 24; i++) {
     const a = ((i + 0.5) / 24) * Math.PI * 2;
     k.at(Math.cos(a) * (R + 0.04), cy + Math.sin(a) * (R + 0.04), Z + 0.0355, () => k.bolt(0.0065, T.steel));
@@ -615,8 +615,8 @@ export const scimitar = k =>
         [R, r, Z, tip] = [0.68, 0.27, -0.93, -1.3],
         on = (i, q, z) => [Math.cos(((i + 0.5) / 8) * Math.PI * 2) * q, cy + Math.sin(((i + 0.5) / 8) * Math.PI * 2) * q, z],
         ring = (q, z) => Array.from({ length: 8 }, (_, i) => on(i, q, z));
-      hoop(k, 0, cy, Z + 0.01, R + 0.03, 48, 0.05, 0.06, T.frame);
-      hoop(k, 0, cy, Z + 0.043, R + 0.014, 48, 0.018, 0.016, T.gun);
+      hoop(k, 0, cy, Z + 0.01, R + 0.03, 80, 0.05, 0.06, T.frame);
+      hoop(k, 0, cy, Z + 0.043, R + 0.014, 80, 0.018, 0.016, T.gun);
       for (let i = 0; i < 24; i++) k.at(Math.cos(((i + 0.5) / 12) * Math.PI) * (R + 0.04), cy + Math.sin(((i + 0.5) / 12) * Math.PI) * (R + 0.04), Z + 0.0355, () => k.bolt(0.0065, T.steel));
       for (let i = 0; i < 8; i++) {
         k.beam([lerp(on(i, r, tip), on(i, R, Z), 0.012), on(i, R + 0.008, Z)], 0.026, 0.022, T.shell, { to: [0, cy, 0], r: 0.004 });
@@ -653,7 +653,7 @@ export function tieDefender(k) {
     T = works({ shell: paint(0x68717b, 0.38), frame: paint(0x8a949e, 0.36), tub: paint(0x434a53, 0.5), dark: paint(0x1b2027, 0.42), red: paint(0x2b5a86, 0.4), leather: soft(0x20262e, 0.45), lamp: blue, slot: '#8fd4ff', ink: '#d6dde4', face: '#20262d', card: '#2b5a86', keys: { r: '#ff4a32', w: '#e6edf4', g: '#58e090', b: '#5cb4ff', a: '#ffc050' } });
   tieBall(k, T);
   // (thin bright bars round a wide clear middle: this window was paid for)
-  tieWindow(k, T, { hub: 0.66, sides: 32, spoke: 0.0095, bar: T.steel, rim: T.shell, lip: T.steel, shoes: false });
+  tieWindow(k, T, { hub: 0.66, sides: 64, spoke: 0.0095, bar: T.steel, rim: T.shell, lip: T.steel, shoes: false });
   // a hood of padding along the console's edge, and over the window a curved bar that shows the shields, fore and aft
   k.beam([[-0.267, -0.112, -0.55], [-0.262, -0.095, -0.515], [-0.245, -0.081, -0.5], [0.245, -0.081, -0.5], [0.262, -0.095, -0.515], [0.267, -0.112, -0.55]], 0.034, 0.02, T.leather, { to: [0, -0.4, -0.5], r: 0.007 });
   const over = i => [Math.sin(i) * 0.62, 0.05 + Math.cos(i) * 0.62, -0.8];
@@ -841,8 +841,8 @@ function phantomWindow(k, T) {
     R = 0.7,
     r = 0.4,
     on = (a, q, z = Z) => [Math.cos(a) * q, cy + Math.sin(a) * q, z];
-  hoop(k, 0, cy, Z + 0.005, r, 40, 0.034, 0.05, T.frame);
-  hoop(k, 0, cy, Z + 0.032, r - 0.006, 40, 0.01, 0.01, T.steel);
+  hoop(k, 0, cy, Z + 0.005, r, 64, 0.034, 0.05, T.frame);
+  hoop(k, 0, cy, Z + 0.032, r - 0.006, 64, 0.01, 0.01, T.steel);
   for (let i = 0; i < 20; i++) k.at(...on(((i + 0.5) / 20) * Math.PI * 2, r + 0.004, Z + 0.031), () => k.bolt(0.0045, T.steel));
   for (const a of [HALF / 2, HALF, HALF * 1.5]) k.beam([on(a, r + 0.016), on(a, R + 0.02)], 0.026, 0.026, T.frame, { to: [0, cy, 0], r: 0.004 });
   k.both(e => k.beam([[e * (r + 0.012), cy, Z + 0.004], [e * (R + 0.02), cy, Z + 0.004]], 0.05, 0.04, T.frame, { to: [0, cy, 0], r: 0.006 }));

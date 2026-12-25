@@ -64,9 +64,9 @@ export function chiss(k, own = null) {
     // the window: a round frame, a wheel of eight thin spokes in it, and the glass
     const [cy, R, Z, hub] = [0.03, 0.7, -0.92, 0.35],
       dot = (a, r, z = Z) => [Math.cos(a) * r, cy + Math.sin(a) * r, z];
-    hoop(k, 0, cy, Z + 0.012, R + 0.03, 48, 0.052, 0.06, s.frame);
-    hoop(k, 0, cy, Z + 0.046, R + 0.012, 48, 0.012, 0.012, edge);
-    hoop(k, 0, cy, Z, hub, 32, 0.017, 0.02, s.shell);
+    hoop(k, 0, cy, Z + 0.012, R + 0.03, 80, 0.052, 0.06, s.frame);
+    hoop(k, 0, cy, Z + 0.046, R + 0.012, 80, 0.012, 0.012, edge);
+    hoop(k, 0, cy, Z, hub, 64, 0.017, 0.02, s.shell);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       k.beam([dot(a, hub + 0.003), dot(a, R + 0.03)], 0.0145, 0.02, s.shell, { to: [0, cy, 0], r: 0.0025 });
