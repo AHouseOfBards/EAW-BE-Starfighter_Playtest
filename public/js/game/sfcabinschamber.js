@@ -177,7 +177,7 @@ export function vongChamber(k) {
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * TURN + 0.35,
       at = (r, y) => plus(HEART, [Math.cos(a) * r * 0.84, y, Math.sin(a) * r]);
-    cord(k, [at(0.106, -0.055), at(0.108, -0.012), at(0.098, 0.022), at(0.078, 0.036), at(0.056, 0.0305)], [0.019, 0.0145, 0.0108, 0.0072, 0.0012], BONE, { seg: 12, steps: 3, close: 'roll' });
+    cord(k, [at(0.106, -0.055), at(0.108, -0.012), at(0.098, 0.022), at(0.078, 0.036), at(0.056, 0.0305)], [0.019, 0.0145, 0.0108, 0.0072, 0.0012], BONE, { seg: 12, steps: 3, close: 'roll', tip: 1 });
   }
   // ---- at his left a bed of polyps, tubes that stand open, light deep in their throats
   [[-0.55, -0.14, 0.075, 0.021], [-0.605, -0.1, 0.1, 0.0235], [-0.515, -0.075, 0.055, 0.0165], [-0.572, -0.035, 0.088, 0.024], [-0.63, -0.03, 0.115, 0.019], [-0.525, 0.005, 0.06, 0.019], [-0.59, 0.045, 0.082, 0.0215], [-0.55, 0.085, 0.052, 0.0175], [-0.625, 0.1, 0.09, 0.018]].forEach(([x, z, h, r], i) => {
@@ -240,7 +240,7 @@ export function vongChamber(k) {
     // its lips, and a row of small teeth inside them
     const at = (a, r, h) => [Math.cos(a) * r, -0.337 + h * 0.9 - Math.sin(a) * r * 0.4, -0.296 + Math.sin(a) * r * 0.92 + h * 0.42];
     cord(k, loop(24, i => at((i / 24) * TURN, 0.046, 0.004)), loop(24, i => 0.0095 + 0.0022 * lumps(i * 0.9, 1, 2)), FLESH, { seg: 12, steps: 3, close: false });
-    for (let i = 0; i < 14; i++) { const a = (i / 14) * TURN + 0.1; cord(k, [at(a, 0.0405, 0.004), at(a, 0.034, 0.0085), at(a, 0.0275, 0.007)], [0.0034, 0.0027, 0.0007], BONE, { seg: 8, steps: 3 }); }
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * TURN + 0.1; cord(k, [at(a, 0.0405, 0.004), at(a, 0.034, 0.0085), at(a, 0.0275, 0.007)], [0.0034, 0.0027, 0.0007], BONE, { seg: 8, steps: 3, tip: 1 }); }
     for (let i = 0; i < 6; i++) {
       const a = i * 1.05 + 0.3;
       cord(k, [0, 0.33, 0.66, 1].map(t => [Math.cos(a + t * 1.7) * lerp(0.062, 0.034, Math.min(1, t * 2)), lerp(-0.72, -0.45, t), -0.28 - 0.052 * Math.min(1, t * 1.7) + Math.sin(a + t * 1.7) * lerp(0.062, 0.034, Math.min(1, t * 2))]), [0.012, 0.0068, 0.0062, 0.008], CORD, { sinew: true, seg: 9 });

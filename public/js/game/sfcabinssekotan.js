@@ -65,7 +65,7 @@ function leaf(k, a, b, w, up, m, { bow = 0.02, cup = 0.45, rib = YOUNG, seed = 0
     });
   }, { closed: false, face: () => face });
   const R = [0, 0.25, 0.5, 0.75, 0.97].map(t => at(t, 0, 0.0005));
-  cord(k, R, [0.0046, 0.0036, 0.0028, 0.002, 0.0006].map(r => r * Math.min(1.5, w / 0.05)), rib, { seg: 8, steps: 4 });
+  cord(k, R, [0.0046, 0.0036, 0.0028, 0.002, 0.0006].map(r => r * Math.min(1.5, w / 0.05)), rib, { seg: 8, steps: 4, tip: 1 });
 }
 
 export function sekotan(k) {
@@ -272,8 +272,8 @@ export function sekotan(k) {
   // the seeds
   [[0.013, 0, -0.022, 0.4, 0.3], [-0.016, 0, -0.006, -0.5, 1.4], [0.008, 0.001, 0.028, 0.2, 2.4]].forEach(([x, y, z, rx, ry], i) => k.at(NEST[0] + x, NEST[1] - 0.008 + y, NEST[2] + z, rx, ry, 1.2, () => {
     const n = 10;
-    cord(k, Array.from({ length: n + 1 }, (_, j) => [0, (j / n - 0.5) * 0.05, 0]), Array.from({ length: n + 1 }, (_, j) => 0.0008 + 0.0165 * Math.sin((j / n) * Math.PI) ** 0.8 * (1 - 0.25 * (j / n))), i === 1 ? STEM : BARK, { seg: 20, steps: 3, to: [9, 0, 0] });
-    for (let q = 0; q < 6; q++) { const a = (q / 6) * TURN; cord(k, [0.08, 0.3, 0.55, 0.8, 0.95].map(t => { const r = 0.0008 + 0.0167 * Math.sin(t * Math.PI) ** 0.8 * (1 - 0.25 * t); return [Math.cos(a) * r, (t - 0.5) * 0.05, Math.sin(a) * r]; }), [0.0008, 0.0013, 0.0014, 0.0012, 0.0006], YOUNG, { seg: 6, steps: 2 }); }
+    cord(k, Array.from({ length: n + 1 }, (_, j) => [0, (j / n - 0.5) * 0.05, 0]), Array.from({ length: n + 1 }, (_, j) => 0.0008 + 0.0165 * Math.sin((j / n) * Math.PI) ** 0.8 * (1 - 0.25 * (j / n))), i === 1 ? STEM : BARK, { seg: 20, steps: 3, to: [9, 0, 0], tip: 2 });
+    for (let q = 0; q < 6; q++) { const a = (q / 6) * TURN; cord(k, [0.08, 0.3, 0.55, 0.8, 0.95].map(t => { const r = 0.0008 + 0.0167 * Math.sin(t * Math.PI) ** 0.8 * (1 - 0.25 * t); return [Math.cos(a) * r, (t - 0.5) * 0.05, Math.sin(a) * r]; }), [0.0008, 0.0013, 0.0014, 0.0012, 0.0006], YOUNG, { seg: 6, steps: 2, tip: 2 }); }
   }));
   glow.push([NEST[0], NEST[1] + 0.03, NEST[2], 0.0012]);
 

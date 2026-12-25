@@ -647,8 +647,9 @@ export function cord(k, path, rad, m, o = {}) {
     ends = k.ends.length,
     sinew = o.sinew;
   limb(k, path, rad, { of: sinew ? SINEW : GROWN, c: m.slice(0, 3), metal: sinew ? 0.3 : m[3], rough: m[5] }, { seg: 10, steps: 5, ...o });
-  // (a ring has no ends)
-  if (o.close === false) k.ends.length = ends;
+  // (a ring has no ends; `tip`: it runs out into a point of its own, `2`: at both ends)
+  if (o.close === false || o.tip === 2) k.ends.length = ends;
+  else if (o.tip) k.ends.length -= 1;
   for (let v = from; v < s.count; v++) {
     s.look[v * 4 + 3] = sinew ? m[6] : m[4];
     if (!sinew) (s.uv[v * 2] = 0.3), (s.uv[v * 2 + 1] = m[6]);

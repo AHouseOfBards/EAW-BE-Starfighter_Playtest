@@ -114,7 +114,7 @@ export function republic(k, own = null) {
     for (const e of [-1, 1]) k.at(e * 0.336, 0, 0.012, () => board(k, s, 0.18, 0.26, e > 0 ? [[2, [[1, 'text', 'FIRST AID', 0.8]]], [3, [[1, 'card', 'KIT', '#a83226']]], [2, [[1, 'grab']]]] : [[3, [[1, 'breakers', alone ? 'BUS C' : 'GUNNER', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']]]], [3, [[1, 'dials', '', [['AIR', 0.8], ['CELL', 0.65]]]]]], { dots: 14, body: 0.02 }));
   });
   bottle(k, s, 0.46, -0.27, 0.4, s.trim, { r: 0.042, h: 0.2 });
-  mask(k, s, [0.318, -0.315, 0.105], 0.52, 0.32);
+  mask(k, s, [0.318, -0.315, 0.13], 0.52, 0.32);
   // ---- outside: the long nose dropping away, and the two great intakes level with the pilot's shoulders
   if (own) k.outer(() => own.outside(k, s));
   else k.outer(() => {
