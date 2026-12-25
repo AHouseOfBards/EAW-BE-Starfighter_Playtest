@@ -47,8 +47,11 @@ export function weatherOf(env, scenarios) {
 
 // The kinds a map can have, its own first: what its environments have, where that suits the land, and what the land has.
 export function weatherKinds(terrainType, environments, scenarios) {
-  const land = LANDS[String(terrainType || '').toUpperCase()] || LANDS.TEMPERATE,
-    own = (environments || []).map(e => weatherOf(e, scenarios)).filter(k => k && !land.never.includes(k));
+  const all = (environments || []).map(e => weatherOf(e, scenarios)),
+    type = String(terrainType || '').toUpperCase(),
+    // (a "desert" its maker gave rain is none: a mod's green map can keep the type of the map it was made from)
+    land = (type === 'DESERT' && all.includes('rain') ? null : LANDS[type]) || LANDS.TEMPERATE,
+    own = all.filter(k => k && !land.never.includes(k));
   return [...new Set([...own, land.has])].filter(Boolean);
 }
 

@@ -35,6 +35,12 @@ const { gunReach, landWind, layWeather, lockRange, pickWeather, WEATHER, WEATHER
 assert.deepEqual(weatherKinds('ARCTIC', [], null), ['snow']);
 assert.deepEqual(weatherKinds('Desert', [], null), ['sand']);
 assert.deepEqual(weatherKinds('VOLCANIC', [], null), []);
+{
+  // (a green map that calls itself a desert, but whose maker gave it rain: Age of Legends has one)
+  const tables = new Map([['WET', { phases: [{ name: 'rain', strength: 1 }] }], ['DUSTY', { phases: [{ name: 'sandstorm', strength: 1 }] }]]);
+  assert.deepEqual(weatherKinds('Desert', [{ weather: 'Wet' }], tables), ['rain']);
+  assert.deepEqual(weatherKinds('Desert', [{ weather: 'Dusty' }], tables), ['sand']);
+}
 for (let seed = 1; seed < 50; seed++) {
   assert.equal(pickWeather('none', ['rain'], seed), '');
   assert.equal(pickWeather('rain', ['rain'], seed), 'rain');
