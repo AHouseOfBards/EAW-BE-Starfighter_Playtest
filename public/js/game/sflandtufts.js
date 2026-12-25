@@ -4,11 +4,11 @@
 // under it is and of its brightness, and grows out of it with no line at its foot. Bushes, whose leaves are bent sheets,
 // have each of those turned a way of its own and drawn from both sides (`tuftsOf`).
 import * as THREE from 'three';
-import { loadDDS, loadTextureCanvas } from '../dds.js';
+import { loadDDS } from '../dds.js';
 import { decodeDXT } from '../ddsdecode.js';
 import { lighting } from '../model.js';
 import { SWAY, SWAY_GLSL } from './sflandplant.js';
-import { forWork, glareOf } from './sflandtex.js';
+import { forWork, glareOf, smallsOf } from './sflandtex.js';
 
 // How much one way a plant's cards may face before they are turned (a share: 1 is all the same way).
 const ONE_WAY = 0.5,
@@ -247,15 +247,9 @@ export function meanOf(name) {
   if (!means.has(name))
     means.set(
       name,
-      loadTextureCanvas(name)
-        .then(cv => {
-          const small = document.createElement('canvas');
-          small.width = small.height = 16;
-          const g = small.getContext('2d', { willReadFrequently: true });
-          g.imageSmoothingQuality = 'high';
-          g.drawImage(cv, 0, 0, 16, 16);
-          const d = g.getImageData(0, 0, 16, 16).data,
-            sum = [0, 0, 0, 0];
+      smallsOf(name)
+        .then(({ high16: d }) => {
+          const sum = [0, 0, 0, 0];
           for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 4; k++) sum[k] += (k < 3 ? d[i + k] / 255 : 1) * d[i + 3];
           return sum[3] ? sum.slice(0, 3).map(v => v / sum[3]) : null;
         })
@@ -266,15 +260,9 @@ export function meanOf(name) {
 
 // How much of a picture is upright blades, 0 to 1: fibres drawn along those lay as rungs across leaves, stems and flowers.
 async function bladesOf(name) {
-  const cv = await loadTextureCanvas(name).catch(() => null);
-  if (!cv) return 0;
+  const d = (await smallsOf(name))?.high128;
+  if (!d) return 0;
   const N = 128,
-    small = document.createElement('canvas');
-  small.width = small.height = N;
-  const g = small.getContext('2d', { willReadFrequently: true });
-  g.imageSmoothingQuality = 'high';
-  g.drawImage(cv, 0, 0, N, N);
-  const d = g.getImageData(0, 0, N, N).data,
     on = (x, y) => x >= 0 && y >= 0 && x < N && y < N && d[(y * N + x) * 4 + 3] > 120;
   // (how far it goes on down and across, on the whole)
   let all = 0,
@@ -294,14 +282,9 @@ async function bladesOf(name) {
 // How far above a low plant's own foot what is drawn of it begins, in its middle and all round (its model's units): cards that
 // cross, cut out on a slant, left a gap under a bush one could look through. `parts`: its meshes, `name` their picture.
 export async function hangOf(parts, name) {
-  const cv = await loadTextureCanvas(name).catch(() => null);
-  if (!cv || !parts.length) return 0;
+  const d = (await smallsOf(name))?.plain128;
+  if (!d || !parts.length) return 0;
   const N = 128,
-    small = document.createElement('canvas');
-  small.width = small.height = N;
-  const g = small.getContext('2d', { willReadFrequently: true });
-  g.drawImage(cv, 0, 0, N, N);
-  const d = g.getImageData(0, 0, N, N).data,
     dots = [],
     p = [0, 1, 2].map(() => new THREE.Vector3()),
     q = new THREE.Vector3(),
@@ -359,16 +342,8 @@ export function bloomsOf(name, showy = false) {
   if (!blooms.has(key))
     blooms.set(
       key,
-      loadTextureCanvas(name)
-        .then(cv => {
-          const N = 64,
-            small = document.createElement('canvas');
-          small.width = small.height = N;
-          const g = small.getContext('2d', { willReadFrequently: true });
-          g.imageSmoothingQuality = 'high';
-          g.drawImage(cv, 0, 0, N, N);
-          return (showy ? showyIn : inFlower)(g.getImageData(0, 0, N, N).data, N);
-        })
+      smallsOf(name)
+        .then(({ high64: d }) => (showy ? showyIn : inFlower)(d, 64))
         .catch(() => false)
     );
   return blooms.get(key);
@@ -457,7 +432,8 @@ export async function groundUnder(land) {
     }
     return out;
   };
-  at.light = (x, y) => light[t.layerIndex[land.grid.cellAt(x, y)]] ?? 0.4;
+  // (of the map's cell `c`)
+  at.lightOf = c => light[t.layerIndex[c]] ?? 0.4;
   // (all of it in one colour)
   at.mean = [0, 1, 2].map(k => t.layerIndex.reduce((s, i) => s + (colour[i]?.[k] ?? 0.4), 0) / Math.max(1, t.layerIndex.length));
   return at;

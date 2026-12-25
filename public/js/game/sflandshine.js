@@ -29,9 +29,11 @@ function factsOf(name) {
           const n = p.px.length >> 2,
             step = Math.max(1, Math.floor(n / 16384)),
             at = k => {
-              const v = [];
-              for (let i = 0; i < n; i += step) v.push(p.px[i * 4 + k]);
-              return v.sort((a, b) => a - b)[Math.floor(v.length * 0.9)] / 255;
+              const many = new Uint32Array(256);
+              for (let i = 0; i < n; i += step) many[p.px[i * 4 + k]]++;
+              let v = 0;
+              for (let left = Math.floor(Math.ceil(n / step) * 0.9) - many[0]; left >= 0; left -= many[v]) v++;
+              return v / 255;
             };
           return { rgb: [0, 1, 2].map(at), a: at(3), r: at(0) };
         },

@@ -8,10 +8,10 @@
 //   its size on the screen, so there is no line where it ends.
 // Nothing here is set for any one map: a mod's own maps and pictures go the same way.
 import * as THREE from 'three';
-import { loadDDS, loadTexture } from '../dds.js';
+import { loadDDS, loadTexture, loadTextureCanvas } from '../dds.js';
 import { gfx } from '../gfx.js';
 import { lighting } from '../model.js';
-import { WORK, DETAILS } from './sflandtexwork.js';
+import { WORK, DETAILS, SMALL } from './sflandtexwork.js';
 
 // The size of every picture in the ground: as the largest of its files, within these. Bumps show less: at most half.
 export const PICTURE = { least: 1024, most: 2048, bump: 1024, detail: 512 };
@@ -28,13 +28,23 @@ const clamp = THREE.MathUtils.clamp;
 
 // ---- workers
 
-const crew = { list: null, waiting: new Map(), id: 0, busy: [], broken: false };
+// (`quick`: small jobs the page waits for one after the other, which would stand behind the large ones)
+const crews = { heavy: null, quick: null },
+  waiting = new Map();
+let last = 0,
+  resting = 0,
+  broken = false;
+const WEIGHT = { floor: 6, about: 3, foot: 0.3, detail: 2, sky: 3 }; // (how long each takes, a picture being 1)
+function stop(name) {
+  for (const w of crews[name] || []) w.terminate();
+  crews[name] = null;
+}
 function fail() {
-  crew.broken = true;
-  for (const w of crew.list || []) w.terminate();
-  crew.list = null;
-  for (const { what, job, done } of crew.waiting.values()) done(alone(what, job));
-  crew.waiting.clear();
+  broken = true;
+  stop('heavy');
+  stop('quick');
+  for (const { what, job, done } of waiting.values()) done(alone(what, job));
+  waiting.clear();
 }
 async function alone(what, job) {
   await new Promise(r => setTimeout(r));
@@ -45,26 +55,32 @@ async function alone(what, job) {
     return null;
   }
 }
-// Has `what` of sflandtexwork.js done with `job`; null if it cannot be. The workers go once nothing is left to do.
+// Has `what` of sflandtexwork.js done with `job`; null if it cannot be. The workers go once nothing is left to do (the quick
+// ones with forgetSmalls: their jobs come one at a time).
 export function work(what, job) {
-  if (crew.broken || typeof Worker === 'undefined') return alone(what, job);
+  if (broken || typeof Worker === 'undefined') return alone(what, job);
+  const name = what === 'smalls' ? 'quick' : 'heavy';
   try {
-    if (!crew.list) {
-      const many = Math.max(2, Math.min(6, (globalThis.navigator?.hardwareConcurrency || 4) - 2));
-      crew.list = Array.from({ length: many }, () => {
+    if (!crews[name]) {
+      // (both lots together leave the page and its graphics two of the PC's threads)
+      const free = (globalThis.navigator?.hardwareConcurrency || 4) - 2,
+        few = free < 6 ? 1 : 2,
+        many = name === 'quick' ? few : Math.max(1, Math.min(10, free - few));
+      crews[name] = Array.from({ length: many }, () => {
         const w = new Worker(new URL('./sflandtexwork.js', import.meta.url), { type: 'module' });
-        w.jobs = 0;
+        w.load = 0;
         w.onerror = fail;
         w.onmessage = ({ data }) => {
-          const q = crew.waiting.get(data.id);
-          crew.waiting.delete(data.id);
-          w.jobs--;
+          const q = waiting.get(data.id);
+          waiting.delete(data.id);
+          if (q) w.load -= q.weight;
           if (data.error) console.warn('land picture:', data.error);
           q?.done(data.made || null);
-          if (!crew.waiting.size) {
-            for (const x of crew.list || []) x.terminate();
-            crew.list = null;
-          }
+          if ([...waiting.values()].some(o => o.name === name)) return;
+          if (name === 'heavy') return stop(name);
+          // (should the land never be finished, they go by themselves)
+          clearTimeout(resting);
+          resting = setTimeout(forgetSmalls, 4000);
         };
         return w;
       });
@@ -74,12 +90,43 @@ export function work(what, job) {
     return alone(what, job);
   }
   return new Promise(done => {
-    const id = ++crew.id,
-      w = crew.list.reduce((a, b) => (b.jobs < a.jobs ? b : a));
-    crew.waiting.set(id, { what, job, done });
-    w.jobs++;
+    const id = ++last,
+      weight = WEIGHT[what] || 1,
+      w = crews[name].reduce((a, b) => (b.load < a.load ? b : a));
+    waiting.set(id, { what, job, done, name, weight });
+    w.load += weight;
     w.postMessage({ id, what, job });
   });
+}
+
+// The picture of file `name` made small, as sflandtexwork.js smallsOf has it, or null. Read back from a canvas of the page
+// each took as long as a frame or several, a hundred times over while a land was laid.
+const smalls = new Map();
+export function smallsOf(name) {
+  if (!smalls.has(name)) smalls.set(name, small(name).catch(() => null));
+  return smalls.get(name);
+}
+export function forgetSmalls() {
+  smalls.clear();
+  if (![...waiting.values()].some(o => o.name === 'quick')) stop('quick');
+}
+async function small(name) {
+  const dds = await loadDDS(name).catch(() => null),
+    job = dds?.mipmaps?.length ? forWork({ ...dds, mipmaps: dds.mipmaps.slice(0, 1) }) : null,
+    made = job?.mips.length && typeof OffscreenCanvas !== 'undefined' ? await work('smalls', job) : null;
+  if (made) return made;
+  // (a kind of file the workers cannot read, or none of them)
+  const cv = await loadTextureCanvas(name),
+    out = {};
+  if (!cv?.width) return null;
+  for (const [how, n] of SMALL) {
+    const to = Object.assign(document.createElement('canvas'), { width: n, height: n }),
+      g = to.getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingQuality = how;
+    g.drawImage(cv, 0, 0, n, n);
+    out[(how === 'high' ? 'high' : 'plain') + n] = g.getImageData(0, 0, n, n).data;
+  }
+  return out;
 }
 
 // A file's picture as the workers take it, or null for one of a kind that cannot be read here. Its own copies of the

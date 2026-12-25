@@ -19,7 +19,7 @@ import { landWater } from './sflandwater.js';
 import { GRASS_CUT, bloomsOf, cardsOf, grassOf, groundUnder, hangOf, meanOf, snowOf, tuftsOf } from './sflandtufts.js';
 import { PLANT, isDrawn } from './sflandthings.js';
 import { undergrowth } from './sflandunder.js';
-import { landGround } from './sflandtex.js';
+import { forgetSmalls, landGround } from './sflandtex.js';
 import { HEAVY, Sway, THIN, plantOf } from './sflandplant.js';
 import { landSky } from './sflandsky.js';
 import { footShade, hollows, skyLight } from './sflandlight.js';
@@ -58,8 +58,7 @@ function groundMesh(land, material, slot, under) {
   const t = land.source.terrain,
     { axisX, axisY, nx, ny, h, cellAt } = land.grid,
     group = new THREE.Group();
-  const open = hollows(h, nx, ny, axisX[(nx >> 1) + 1] - axisX[nx >> 1], (i, j) => under.light(axisX[i], axisY[j])),
-    cell = new Int32Array(nx * ny),
+  const cell = new Int32Array(nx * ny),
     // (which part of its picture each place has, how thick its fine detail lies, and the
     // slow change of light over the land: sflandtex.js)
     part = new Float32Array(nx * ny),
@@ -87,6 +86,7 @@ function groundMesh(land, material, slot, under) {
       slow[k] = Math.max(-1, Math.min(1, 1.1 * noise(x / 1900 + 3, y / 1900) + 0.6 * noise(x / 640, y / 640 + 7)));
       cell[k] = cellAt(x + 26 * noise(x / 90, y / 90), y + 26 * noise(x / 90 + 40, y / 90));
     }
+  const open = hollows(h, nx, ny, axisX[(nx >> 1) + 1] - axisX[nx >> 1], (i, j) => under.lightOf(cell[j * nx + i]));
   const has = c => slot.has(t.layerIndex[c]);
   for (let cj = 0; cj < ny - 1; cj += CHUNK)
     for (let ci = 0; ci < nx - 1; ci += CHUNK) {
@@ -525,6 +525,9 @@ export async function layLandView(renderer, world) {
     env = land.source.environment,
     ticks = [];
   light(env);
+  // (their pictures are made off this thread while the rest is laid)
+  const floors = Promise.all([layFloors(land), shadeThings(land, land.city ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y))]);
+  const showyOnes = inFlower(land.things.list);
   // (first: all that is lit or fades out goes by its colours)
   const sky = await landSky(renderer, land.source, ticks),
     under = await groundUnder(land);
@@ -545,8 +548,7 @@ export async function layLandView(renderer, world) {
   if (water?.userData.mirror) look.soak(land.water);
   const dress = new LandDress(renderer, world, land, root);
   await dress.ready();
-  root.add(await layFloors(land), shadeThings(land, land.city ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y)));
-  const showy = await inFlower(land.things.list),
+  const showy = await showyOnes,
     props = await propsOf(land, leaves, under);
   root.add(props);
   const small = await propsOf(land, leaves, under, undergrowth(land, [0.3, 0.6][gfx.shader | 0] ?? 1, { flowers: showy, snow: snowOf(land) }), 1600, 0, true);
@@ -563,6 +565,7 @@ export async function layLandView(renderer, world) {
   const far = land.things.skyline,
     skyline = !far.length ? null : land.city ? await propsOf(land, leaves, under, far, 5000, 17000) : await propsOf(land, leaves, under, far, 2400);
   if (skyline) root.add(skyline);
+  root.add(...(await floors));
   land.picture = pictureOf(land);
   const shadows = new LandShadows(land, lighting.sunDir.value);
   root.add(shadows.root);
@@ -619,6 +622,7 @@ export async function layLandView(renderer, world) {
   // (what the raid's buildings change to as they are hit comes to it from there)
   const shine = (dress.shine = new LandShine());
   await Promise.all([look.ready, leaves.ready(), sky.ready, shine.hold(root)]);
+  forgetSmalls();
   renderer.scene.add(root);
   const { dispose } = renderer;
   renderer.dispose = function (...a) {

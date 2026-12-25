@@ -2,6 +2,7 @@
 // ones, making the smaller copies a file lacks, and the ground's fine detail, which is made here from numbers. Nothing of
 // three.js or the page: a worker of its own runs it, or the page itself where there are none.
 import { decodeDXT } from '../ddsdecode.js';
+import { aboutPicture, floorPicture, footPicture } from './sflandfloorwork.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v),
   ss = (a, b, v) => {
@@ -1543,7 +1544,30 @@ export function skyOf({ n }) {
   return { data };
 }
 
-export const WORK = { picture: pictureOf, detail: detailOf, leaf: leafOf, sky: skyOf };
+// A picture made small in each way that something is judged by it: { high8: its dots, ... }.
+export function smallsOf({ mips: [m], kind }) {
+  const full = new OffscreenCanvas(m.width, m.height),
+    d = kind ? decodeDXT(m.data, m.width, m.height, kind) : m.data,
+    out = {};
+  full.getContext('2d', { willReadFrequently: true }).putImageData(new ImageData(new Uint8ClampedArray(d.buffer, d.byteOffset, m.width * m.height * 4), m.width, m.height), 0, 0);
+  for (const [how, n] of SMALL) {
+    const g = new OffscreenCanvas(n, n).getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingQuality = how;
+    g.drawImage(full, 0, 0, n, n);
+    out[(how === 'high' ? 'high' : 'plain') + n] = g.getImageData(0, 0, n, n).data;
+  }
+  return { ...out, mips: Object.values(out) };
+}
+export const SMALL = [
+  ['high', 8],
+  ['high', 16],
+  ['high', 64],
+  ['high', 128],
+  ['low', 16],
+  ['low', 128]
+];
+
+export const WORK = { picture: pictureOf, detail: detailOf, leaf: leafOf, sky: skyOf, smalls: smallsOf, floor: floorPicture, about: aboutPicture, foot: footPicture };
 
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope)
   onmessage = ({ data: { id, what, job } }) => {
