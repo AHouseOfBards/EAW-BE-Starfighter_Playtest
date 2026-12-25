@@ -55,7 +55,33 @@ export function softEngines(u, look, nozzles, thrust, sprites, bolts) {
         ez = u.z + l.x * sp + rz * cp;
       sprites.add(ex, ey, ez, wide * 1.5, r, g, b, 0.75);
       sprites.add(ex, ey, ez, wide * 0.6, 1, 0.9, 0.72, 0.9);
-      bolts.add(ex - c * cp * long, ey - s * cp * long, ez - sp * long, ex, ey, ez, wide * 0.55, r * 0.55, g * 0.55, b * 0.55, 1);
+      bolts.add(ex - c * cp * long, ey - s * cp * long, ez - sp * long, ex, ey, ez, wide * 0.4, r * 0.22, g * 0.22, b * 0.22, 1);
+      bolts.add(
+        ex - c * cp * long * 0.6,
+        ey - s * cp * long * 0.6,
+        ez - sp * long * 0.6,
+        ex,
+        ey,
+        ez,
+        wide * 0.6,
+        r * 0.25,
+        g * 0.25,
+        b * 0.25,
+        1
+      );
+      bolts.add(
+        ex - c * cp * long * 0.3,
+        ey - s * cp * long * 0.3,
+        ez - sp * long * 0.3,
+        ex,
+        ey,
+        ez,
+        wide * 0.7,
+        r * 0.3,
+        g * 0.3,
+        b * 0.3,
+        1
+      );
     }
 }
 

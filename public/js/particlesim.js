@@ -6,6 +6,8 @@ const SAMPLES = 32;
 const LAID_WITHIN = 0.06,
   PUFF_LAP = 2.4,
   JUMP = 0.4;
+// (an effect says "no end" to its bursts as 0, or as the largest number there is)
+const endless = e => !e.burst || !e.nBursts || e.nBursts > 1e6;
 
 export function sampleGroup(g, out) {
   switch (g.type) {
@@ -548,7 +550,7 @@ class System {
     if (e.freezeTime > 0 && s.time + dt > e.freezeTime) s.frozen = true;
     s.time += dt;
     if (e.weather) return this.stepWeather(s, dt);
-    if (this.smooth && this.emitting && !e.slave && !e.objectSpace && !e.inherit && !e.nBursts && e.interval < LAID_WITHIN) {
+    if (this.smooth && this.emitting && !e.slave && !e.objectSpace && !e.inherit && endless(e) && e.interval < LAID_WITHIN) {
       const n = e.burst ? e.perBurst : 1;
       this.lay(s, dt, n, Math.min(1, this.density * (e.burst && n <= 2 ? 1 : this.sim.detail)));
     } else if (this.emitting && !e.slave) {

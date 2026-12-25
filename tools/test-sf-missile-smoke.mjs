@@ -31,6 +31,7 @@ const kinds = {
     interval: 0.005,
     tracks: [track(255), track(255), track(255), track(40), Array.from({ length: 32 }, (_, i) => 7.5 + i * 1.3), track(0), track(0)]
   }),
+  'puffs in bursts without end, the other way an effect says it': smoke({ burst: true, perBurst: 2, interval: 0.005, nBursts: 4294967295 }),
   'puffs one by one, small at first': smoke({ burst: false, interval: 1 / 100 })
 };
 const SPEED = 550;
