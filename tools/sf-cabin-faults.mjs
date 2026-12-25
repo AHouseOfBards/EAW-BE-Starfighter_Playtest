@@ -54,6 +54,7 @@ class Watched extends Kit {
     this.legends = []; // { text, quad, lamp }
     this.deep = 0;
     this.stops = []; // where each beam ends: { id, p, on, rim }
+    this.beams = []; // { id, P, w, h, to, closed, off }
     this.cases = []; // what a panel is mounted in: { id, at, m, w, h, d }
   }
   group(kind, fn) {
@@ -98,6 +99,7 @@ for (const n of KINDS)
       e = this.m.elements,
       P = pts.map(p => mul(e, ...p)),
       n = P.length - 1;
+    if (!this.hull) this.beams.push({ id: this.parts.length - 1, P, w, h, to: mul(e, ...(o.to || [0, 0, 0])), closed: o.closed, off: o.off || 0 });
     // (a strip laid along another beam is not one that ends on it, nor is a block over a joint)
     const all = P.reduce((l, p, i) => (i ? l + Math.hypot(...p.map((v, q) => v - P[i - 1][q])) : 0), 0);
     if (o.closed || o.off || this.hull || Math.min(w, h) < 0.014 || all < w * 2.2) return r;
@@ -380,6 +382,70 @@ export function faultsOf(id) {
     for (const [o, d] of far) if (d > 0.023) laps.set(k.parts[own].at, [...(laps.get(k.parts[own].at) || []), `${cm(d)} cm at ${spot(end)} on ${name(o)}`]);
   }
   for (const [at, l] of laps) say('lap', `the beam ${at} ends on the face of another: ${l.join('; ')}`, at);
+
+  // nor does one sink into a wall at a slant, so that a thin wedge of it is left with a point on it
+  const wedges = new Map();
+  for (const { id: own, P, w, h, to, closed, off } of k.beams) {
+    for (let i = 0; i < (closed ? P.length : P.length - 1); i++) {
+      const sub = (a, b) => a.map((v, q) => v - b[q]),
+        dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+        unit = v => v.map(c => c / (Math.hypot(...v) || 1)),
+        [a, b] = [P[i], P[(i + 1) % P.length]],
+        len = Math.hypot(...sub(b, a)),
+        t = unit(sub(b, a)),
+        up = sub(to, a.map((v, q) => (v + b[q]) / 2)),
+        y = unit(up.map((v, q) => v - t[q] * dot(up, t))),
+        x = [t[1] * y[2] - t[2] * y[1], t[2] * y[0] - t[0] * y[2], t[0] * y[1] - t[1] * y[0]],
+        lines = Math.max(4, Math.ceil(w / 0.006)),
+        dx = (w * 0.9) / lines,
+        step = 0.003;
+      let was = null;
+      for (let j = 0; j <= lines; j++) {
+        const u = (j - lines / 2) * dx,
+          at = d => a.map((v, q) => v + t[q] * d + x[q] * u + y[q] * (h / 2 + off + 0.0004)),
+          into = []; // where along this line it goes into a wall, and out of it
+        let seen = null;
+        for (let d = 0; d <= len; d += step) {
+          const p = at(d),
+            hit = inSight(p) ? seenBy.before(p, 0.0006, own) : own,
+            now = hit < 0;
+          if (seen !== null && now !== seen) {
+            const q = now ? at(d - step) : p,
+              by = now ? seenBy.before(q, 0.0006, own) : hit;
+            if (by >= 0 && by !== own && k.parts[by].kind === 'face' && Math.hypot(...q) - (seenBy.before(q, 0.0006, own), seenBy.at) < 0.0045) into.push({ d, now, by });
+          }
+          seen = now;
+        }
+        if (was) for (const m of into) for (const n of was) if (n.now === m.now && n.by === m.by && Math.abs(n.d - m.d) > dx * 2 && Math.abs(n.d - m.d) < 0.08) {
+          m.run = (n.run || 0) + Math.abs(n.d - m.d);
+          if (m.run > 0.03) wedges.set(k.parts[own].at, `${cm(m.run)} cm at ${spot(at(m.d))} in ${name(m.by)}`);
+        }
+        was = into;
+      }
+    }
+  }
+  for (const [at, l] of wedges) say('wedge', `the beam ${at} sinks into a wall at a slant: ${l}`, at);
+
+  // nor is a piece of wall let in between two others as a thin wedge: it catches the light on its own, and looks like a spike
+  const slivers = new Map();
+  for (const { id: own, at, rim } of k.walls) {
+    const q = rim.filter((p, i) => !rim.slice(0, i).some(o => Math.hypot(...o.map((v, j) => v - p[j])) < 0.03));
+    if (q.length !== 3) continue;
+    for (let i = 0; i < 3; i++) {
+      const [a, b, c] = [q[i], q[(i + 1) % 3], q[(i + 2) % 3]],
+        [u, v] = [b, c].map(o => o.map((x, j) => x - a[j])),
+        [m, n] = [u, v].map(o => Math.hypot(...o)),
+        turn = Math.acos(u.reduce((r, x, j) => r + x * v[j], 0) / (m * n));
+      if (turn > 0.45 || Math.min(m, n) < 0.05) continue;
+      // (what counts is how it lies before him: a wedge as he sees it, and nothing over its point)
+      const open = [0.06, 0.12, 0.2, 0.3, 0.5].filter(t => {
+        const p = a.map((x, j) => x + ((u[j] + v[j]) / 2) * t);
+        return inSight(p) && seenBy.before(p, 0.002, own) < 0;
+      }).length;
+      if (open > 1) slivers.set(at, `${cm(Math.min(m, n))} cm long, ${Math.round((turn * 180) / Math.PI)} degrees, at ${spot(a)}`);
+    }
+  }
+  for (const [at, l] of slivers) say('sliver', `the wall ${at} has a thin wedge: ${l}`, at);
 
   // 9. nor does one run through the case of a panel so far forward that it cuts what is seen of it (one that lies in its back is what it hangs on)
   for (const c of k.cases) {

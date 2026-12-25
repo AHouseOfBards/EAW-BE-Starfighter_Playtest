@@ -742,15 +742,15 @@ export function tieAdvanced(k) {
     near = oct(0.8, -0.78),
     far = oct(0.755, -1.02),
     ball = Array.from({ length: 16 }, (_, i) => [Math.cos(((i + 0.5) / 16) * Math.PI * 2) * 0.835, 0.03 + Math.sin(((i + 0.5) / 16) * Math.PI * 2) * 0.835, -0.76]);
-  // (the ball stops where the collar begins: ribs that went on would come through its plates)
-  tieBall(k, T, undefined, [[-0.76, 0.835, 0.03], ...BALL.slice(1)], [-0.782, 0.765, 0.04], null, [0, 8]);
+  // (the ball and its ribs stop where the collar begins, under the flange: ribs that went on would come through its plates)
+  tieBall(k, T, undefined, [[-0.76, 0.835, 0.03], ...BALL.slice(1)], null, null, [0, 8]);
   for (let i = 0; i < 8; i++) {
     const j = (i + 1) % 8,
       m = lerp(near[i], near[j], 0.5);
     wall(k, [near[i], near[j], far[j], far[i]], T.tub, [0, cy, -0.85]);
     wall(k, [near[i], near[j], ball[(i * 2 + 2) % 16], ball[(i * 2 + 1) % 16]], T.shell, [0, cy, 0]);
     wall(k, [near[j], ball[(i * 2 + 3) % 16], ball[(i * 2 + 2) % 16], lerp(near[j], near[i], 0.02)], T.shell, [0, cy, 0]);
-    k.beam([lerp(near[i], [0, cy, -0.78], 0.012), lerp(near[i], far[i], 1.02)], 0.034, 0.03, T.frame, { to: [0, cy, -0.9], r: 0.006 });
+    k.beam([near[i], lerp(near[i], far[i], 1.02)], 0.034, 0.03, T.frame, { to: [0, cy, -0.9], r: 0.006 });
     // (a spoke to each corner, broad at the foot, and a small hub: this one is aimed, not looked out of)
     const hub = lerp([0, cy, -1.02], far[i], 0.44);
     k.beam([lerp(hub, far[i], 0.014), lerp(hub, far[i], 0.55), far[i]], 0.018, 0.02, T.frame, { to: [0, cy, 0], r: 0.004 });
@@ -759,6 +759,8 @@ export function tieAdvanced(k) {
   }
   k.beam(oct(0.8, -0.78), 0.05, 0.04, T.frame, { closed: true, to: [0, cy, 0], r: 0.008 });
   k.beam(oct(0.755, -1.02), 0.036, 0.04, T.frame, { closed: true, to: [0, cy, 0], r: 0.007 });
+  // the flange the collar is bolted on by: it covers the seam where eight sides meet sixteen
+  k.beam(oct(0.838, -0.764), 0.04, 0.1, T.frame, { closed: true, to: [0, cy, -0.764], r: 0.006 });
   k.beam(oct(0.755 * 0.44, -1.02), 0.022, 0.028, T.frame, { closed: true, to: [0, cy, 0], r: 0.004 });
   pane(k, ...oct(0.755, -1.03));
   tieDesk(k, T, {
@@ -791,13 +793,14 @@ export function tieAdvanced(k) {
         k.at(0, -0.01, 0.0405, () => k.box(0.058, 0.011, 0.01, T.steel, 0.003));
       });
     });
-    const run = o => [[0.925 + o, -0.38], [0.898 + o, -0.45], [0.818 + o, -0.66], [0.778 + o, -0.76]].map(([x, z]) => [e * x, 0.06, z]);
+    // (it keeps the same way off the wall as far as the ball's own hoop, and stops against that)
+    const run = o => [[0.925 + o, -0.38], [0.898 + o, -0.45], [0.834 + o, -0.685]].map(([x, z]) => [e * x, 0.06, z]);
     k.beam(run(0), 0.3, 0.036, T.shell, { to: [0, 0.06, -0.4], r: 0.01 });
     k.beam(run(-0.018), 0.012, 0.012, T.red, { to: [0, 0.06, -0.4], r: 0.002 });
   });
   k.both(e => {
     // red lines: one in the middle of each plate of the window's collar, and along each console's edge
-    for (const a of [0, HALF / 2, HALF]) if (a < HALF || e > 0) k.at(e * Math.cos(a) * 0.722, cy + Math.sin(a) * 0.722, -0.9, 0, 0, e > 0 ? a : Math.PI - a, () => k.at(0, 0, 0, 0, -HALF, 0, () => k.at(0, 0, 0.001, 0, 0, HALF, () => k.lamp(0.3, 0.007, 0.004, red, 'power', { level: 1.1, body: T.dark }))));
+    for (const a of [0, HALF / 2, HALF]) if (a < HALF || e > 0) k.at(e * Math.cos(a) * 0.722, cy + Math.sin(a) * 0.722, -0.915, 0, 0, e > 0 ? a : Math.PI - a, () => k.at(0, 0, 0, 0, -HALF, 0, () => k.at(0, 0, 0.001, 0, 0, HALF, () => k.lamp(0.25, 0.007, 0.004, red, 'power', { level: 1.1, body: T.dark }))));
     k.at(e * 0.45, -0.44, -0.1, () => {
       k.box(0.2, 0.06, 0.54, T.shell, 0.02);
       k.at(0, -0.15, 0, () => k.box(0.15, 0.25, 0.48, T.tub, 0.012));
