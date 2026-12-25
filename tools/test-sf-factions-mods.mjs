@@ -83,6 +83,14 @@ if (MOD === '1976399102') {
   assert(hyena.id === 'tiebomber' && hyena.size === 4, 'FotR Hyena flies the TIE Bomber, four to a wing');
   assert.equal(gunsOf('TriFighter_Squadron_Buildable').size, 7, 'FotR Tri-fighter: seven, unshielded');
 }
+if (MOD === '1129810972') {
+  // these craft are called in flight what the Hangar calls them
+  const { displayName } = await import('../public/js/game/sfnotices.js');
+  for (const key of ['Tri_Droid_Squadron', 'P38_Squadron', 'Fanblade_Fighter']) {
+    const name = F.rosterForFaction('Rebel').find(r => r.key === key).name.toUpperCase();
+    for (const k of [key, db.type(key).list('Squadron_Units')?.[0] || key]) assert.equal(displayName(db.type(k)), name, `Republic at War ${k}: called ${name}`);
+  }
+}
 if (MOD === '1770851727') {
   for (const f of ['Rebel', 'Empire', 'Underworld']) F.fleetForFaction(f);
   for (const [key, role] of [['TIE_Fighter_Squadron', 'light'], ['TIE_Interceptor_Squadron', 'interceptor'], ['XG1_Starwing_Squadron', 'xwing'], ['Rihkxyrk_Squadron', 'xwing'], ['Arc-170_Squadron_U', 'xwing'], ['V-Wing_Squadron_R', 'awing'], ['V-Wing_Squadron_U', 'awing'], ['StarViper_Squadron_U', 'awing']])

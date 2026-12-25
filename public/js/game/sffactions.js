@@ -2051,6 +2051,16 @@ export const SF_SOURCES = {
   [RAW]: {
     label: 'Republic at War',
     marker: 'Umbaran_Fighter_Squadron',
+    // icons: the Porax-38's squadron shows its MagnaGuard pilot; its craft has a picture of its own
+    icons: { 'I_BUTTON_MAGNAGAURD_P38_SQUADRON.TGA': 'I_BUTTON_P38_01.TGA' },
+    // names: craft the mod gives no name or another, as the Hangar calls them (sfnotices.js displayName)
+    names: {
+      TRI_DROID_FIGHTER: 'Droid Tri-Fighter',
+      TRI_DROID_SQUADRON: 'Droid Tri-Fighter',
+      P38_FIGHTER: 'Porax-38',
+      P38_SQUADRON: 'Porax-38',
+      FANBLADE_FIGHTER: 'Asajj Ventress' // (as Anakin's own is called: a Hero by name)
+    },
     speedScale: 0.95, // (its ships fly at the base game's own speeds)
     // craftHitMax: no one hit from a ship destroys a craft (as Humanity's Retaliation, below): its stations' guns are wild
     // and hit hard
@@ -2131,7 +2141,7 @@ export const SF_SOURCES = {
     // ownTorps: a craft's torpedoes that do 15,000 where others do 125: they hit ships as its own profile's do
     // (sfshipguns.js craftShotAtShip)
     ownTorps: /COVN_CLUSTER_TORPEDO|UNSC_SHIVA/i,
-    // icons: an Icon_Name the mod has no picture for, and the mod's own picture of the same craft
+    // icons: an Icon_Name the mod has no picture for, or a picture of something else, and the mod's own picture of the craft
     icons: { 'I_BUTTON_UNSC_BROADSWORD.TGA': 'I_BUTTON_UNSC_BROAD.TGA' },
     // weaponClasses: how heavy a fleet ship's shot is drawn (sfshipscale.js), first match by projectile name. The mod's
     // shots are particle effects with glows of their own, far larger than a laser bolt's: its plasma would otherwise

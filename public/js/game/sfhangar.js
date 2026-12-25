@@ -450,10 +450,9 @@ function resolveShipMeta(entry) {
       memberType = db.type(sqMembers[0]) || null;
     }
     const iconName = t?.str?.('Icon_Name') || memberType?.str?.('Icon_Name') || '';
-    url = iconName ? iconUrlLarge(iconName) : '';
-    // (a mod can name an icon it has not got: the source's table gives the one it has)
-    const stand = !url && iconName && SF_SOURCES[sfSource()]?.icons?.[iconName.trim().toUpperCase()];
-    if (stand) url = iconUrlLarge(stand);
+    // (a mod can name an icon it has not got, or one of the pilot: the source's table gives the craft's)
+    const stand = SF_SOURCES[sfSource()]?.icons?.[iconName.trim().toUpperCase()] || iconName;
+    url = stand ? iconUrlLarge(stand) : '';
   } catch {}
 
   let prof = null;

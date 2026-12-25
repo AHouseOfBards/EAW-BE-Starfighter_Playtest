@@ -8,14 +8,16 @@
 // Client only: nothing here is part of the battle (but displayName, which only reads the game's text).
 
 import { db } from '../gamedata.js';
+import { SF_SOURCES, sfSource } from './sffactions.js';
 
 export const NOTICE_MS = { banner: 4800, progress: 3000, reward: 2200, news: 3200, feed: 2600 };
 const MOST = { banner: 1, reward: 1, news: 2, feed: 3 };
 
-// A unit type's name as players know it, in capitals; never its type name with the underscores showing.
+// A unit type's name as players know it, in capitals; never its type name with the underscores showing. A mod's `names`
+// (sffactions.js) come first.
 export function displayName(type, fallback = 'HOSTILE') {
   if (!type) return fallback;
-  return (db.t(type.str?.('Text_ID')) || String(type.name || fallback).replace(/_/g, ' ')).toUpperCase();
+  return (SF_SOURCES[sfSource()]?.names?.[String(type.name).toUpperCase()] || db.t(type.str?.('Text_ID')) || String(type.name || fallback).replace(/_/g, ' ')).toUpperCase();
 }
 
 // A countdown as the HUD writes it: whole seconds, rounded up ("1 SECOND", "12 SECONDS").
