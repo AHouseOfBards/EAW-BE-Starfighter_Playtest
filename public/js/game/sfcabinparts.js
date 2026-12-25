@@ -788,7 +788,9 @@ const KINDS = {
   },
   // a slot for a data card
   card(p, s, x, y, w, h, set, label, color = '#b9862a') {
-    cards(p, x + 0.3, y + h / 2 - 0.5, w - 0.6, label, color, s.ink);
+    const b = y + Math.max(0.05, h / 2 - 0.75);
+    cards(p, x + 0.3, b, w - 0.6, '', color, s.ink);
+    say(s, p, label, x + w / 2, Math.min(b + 1.2, y + h - 0.2), 0.5, s.ink, { room: w });
   },
   // a small readout: what it says of this craft (`lines`, sfcabinwords.js), one thing to a line, as large as they all fit
   readout(p, s, x, y, w, h, set, label, color = 'cool', seed = 3, name = null) {
