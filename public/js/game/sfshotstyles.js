@@ -175,22 +175,43 @@ export class ShotStyles {
   }
 
   drawTail(t, bolts) {
-    const P = t.xyzt;
+    const P = t.xyzt,
+      at = i => ((t.at - 1 - i + TAIL_POINTS * 2) % TAIL_POINTS) * 4;
     let ax = t.x,
       ay = t.y,
-      az = t.z;
+      az = t.z,
+      // (the point before that, for the bend)
+      ox = ax,
+      oy = ay,
+      oz = az;
     for (let i = 0; i < t.n; i++) {
-      const k = ((t.at - 1 - i + TAIL_POINTS * 2) % TAIL_POINTS) * 4,
+      const k = at(i),
         old = (this.clock - P[k + 3]) / t.secs;
       if (old >= 1) break;
       const x = P[k],
         y = P[k + 1],
         z = P[k + 2],
-        lx = (ax - x) * LAP,
-        ly = (ay - y) * LAP,
-        lz = (az - z) * LAP,
-        lit = TAIL_LIGHT * (1 - old) * (1 - old);
-      bolts.add(x - lx, y - ly, z - lz, ax + lx, ay + ly, az + lz, t.wide * (1 - 0.6 * old), t.r * lit, t.g * lit, t.b * lit, 1);
+        lit = TAIL_LIGHT * (1 - old) * (1 - old),
+        wide = t.wide * (1 - 0.6 * old);
+      const lay = (x0, y0, z0, x1, y1, z1) => {
+        const lx = (x1 - x0) * LAP,
+          ly = (y1 - y0) * LAP,
+          lz = (z1 - z0) * LAP;
+        bolts.add(x0 - lx, y0 - ly, z0 - lz, x1 + lx, y1 + ly, z1 + lz, wide, t.r * lit, t.g * lit, t.b * lit, 1);
+      };
+      // where the way bends, in two halves through a point on the curve, so a hard turn has no corners
+      const j = i + 1 < t.n ? at(i + 1) : k,
+        mx = (9 * (ax + x) - ox - P[j]) / 16,
+        my = (9 * (ay + y) - oy - P[j + 1]) / 16,
+        mz = (9 * (az + z) - oz - P[j + 2]) / 16,
+        off = Math.hypot(mx - (ax + x) / 2, my - (ay + y) / 2, mz - (az + z) / 2);
+      if (i && off > t.wide * 0.06) {
+        lay(mx, my, mz, ax, ay, az);
+        lay(x, y, z, mx, my, mz);
+      } else lay(x, y, z, ax, ay, az);
+      ox = ax;
+      oy = ay;
+      oz = az;
       ax = x;
       ay = y;
       az = z;

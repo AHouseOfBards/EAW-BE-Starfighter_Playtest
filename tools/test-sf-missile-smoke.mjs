@@ -30,16 +30,16 @@ const kinds = {
 };
 const SPEED = 550;
 
-// Flies one for `secs` and gives its puffs' places along the way, in order, and how wide each is drawn.
-function fly(e, fps, smooth, detail = 1, secs = 1) {
+// Flies one for `secs`, moved once a battle step (`steps` a second) however often it is drawn, and gives its puffs' places along the way, in order, and how wide each is drawn.
+function fly(e, fps, smooth, detail = 1, steps = fps, secs = 1) {
   const sim = new ParticleSim();
   sim.detail = detail;
   sim.defs.set('m', { emitters: [structuredClone(e)] });
-  sim.create(1, 'm', { x: 0 }, { smooth });
+  sim.create(1, 'm', { x: 0, vx: SPEED }, { smooth });
   const s = sim.systems.get(1);
   s.update(1 / fps);
   for (let i = 1; i <= secs * fps; i++) {
-    s.f.x = (SPEED * i) / fps;
+    s.f.x = (SPEED * Math.floor((i * steps) / fps + 1e-6)) / steps;
     s.update(1 / fps);
   }
   s.draw();
@@ -50,12 +50,14 @@ function fly(e, fps, smooth, detail = 1, secs = 1) {
 const gap = l => l.slice(1).reduce((n, p, i) => Math.max(n, p.x - l[i].x - (p.wide + l[i].wide) / 2), -Infinity);
 
 for (const [name, e] of Object.entries(kinds))
-  for (const fps of [30, 60])
+  for (const [fps, steps] of [[30, 30], [60, 60], [60, 30], [47, 30], [144, 30], [20, 30]])
     for (const detail of [1, 0.5]) {
-      const l = fly(e, fps, true, detail),
+      const l = fly(e, fps, true, detail, steps),
         was = fly(e, fps, false, 1);
-      assert(gap(l) < 0, `${name}, ${fps} frames a second, detail ${detail}: puffs ${gap(l).toFixed(1)} units apart`);
+      assert(gap(l) < 0, `${name}, ${fps} frames a second, ${steps} steps, detail ${detail}: puffs ${gap(l).toFixed(1)} units apart`);
       assert(l.length <= was.length + 2, `${name}: ${l.length} puffs, ${was.length} before`);
+      const apart = l.slice(1).map((p, i) => p.x - l[i].x);
+      assert(Math.max(...apart) < Math.min(...apart) * 1.01, `${name}, ${fps} frames, ${steps} steps: puffs lie evenly, ${Math.min(...apart)} to ${Math.max(...apart)}`);
       if (detail === 1) assert(Math.max(...l.map(p => p.wide)) <= 11.31, `${name}: no puff is larger than its effect makes them`);
     }
 const beads = fly(kinds['puffs in bursts, more than one a frame'], 30, false);
