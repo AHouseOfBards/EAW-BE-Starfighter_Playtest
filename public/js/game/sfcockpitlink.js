@@ -63,11 +63,15 @@ function failed(why) {
   worker?.terminate();
   worker = null;
   for (const n of SURFACES) if (!haveSurface(n)) takeSurface(n, surfacePixels(n, surfaceSize(n, gfx.texMip | 0)));
+  for (const n of extra.keys()) takeSurface(n, surfacePixels(n, surfaceSize(n, gfx.texMip | 0)));
+  const late = [...extra.values()].flat();
+  extra.clear();
+  late.forEach(f => f());
   surfaced();
   const jobs = [busy, wanted].filter(j => j?.fns.length);
   busy = wanted = null;
   for (const { id, fns } of jobs) {
-    const made = keep(id, makeCabin(id).made);
+    const made = keep(id, makeCabin(...id.split('@')).made);
     fns.forEach(f => f(made));
   }
 }
@@ -76,6 +80,11 @@ function took(d) {
   if (d.failed) return failed(d.failed);
   if (d.surface) {
     takeSurface(d.surface, d.pixels);
+    if (extra.has(d.surface)) {
+      const fns = extra.get(d.surface);
+      extra.delete(d.surface);
+      return fns.forEach(f => f());
+    }
     if (SURFACES.every(haveSurface)) surfaced();
     return;
   }
@@ -87,7 +96,7 @@ function took(d) {
   // (it holds two large canvases: let go once it has had nothing to do for a while)
   clearTimeout(stop);
   stop = setTimeout(() => {
-    if (busy || !SURFACES.every(haveSurface)) return;
+    if (busy || extra.size || !SURFACES.every(haveSurface)) return;
     worker?.terminate();
     worker = undefined;
   }, 20000);
@@ -98,9 +107,27 @@ function surfaced() {
   fns.forEach(f => f());
 }
 
-// The surfaces all cabins are made of: asked for once. `done` is called when they are there.
+// Surfaces only some cabins have (`names`), once all the others are there.
+const extra = new Map(); // each: what to call when it is there
+function more(names, done) {
+  const want = names.filter(n => !haveSurface(n));
+  if (!want.length) return done();
+  const w = thread();
+  if (!w) {
+    for (const n of want) takeSurface(n, surfacePixels(n, surfaceSize(n, gfx.texMip | 0)));
+    return done();
+  }
+  clearTimeout(stop);
+  for (const n of want) {
+    if (!extra.has(n)) extra.set(n, []), w.postMessage({ surface: n, n: surfaceSize(n, gfx.texMip | 0) });
+    extra.get(n).push(() => names.every(haveSurface) && done());
+  }
+}
+
+// The surfaces all cabins are made of: asked for once. `done` is called when they are there, and those of `names` too.
 let asked = false;
-export function surfaces(done) {
+export function surfaces(done, names = null) {
+  if (names?.length) return surfaces(() => more(names, done));
   if (SURFACES.every(haveSurface)) return done();
   whenSurfaced.push(done);
   if (asked) return;
@@ -113,11 +140,11 @@ export function surfaces(done) {
   for (const n of SURFACES) w.postMessage({ surface: n, n: surfaceSize(n, gfx.texMip | 0) });
 }
 
-// The cabin `id`, as makeCabin gives it: `done(made)`, at once where there is no worker.
+// The cabin `id` (`id@load`, see makeCabin), as makeCabin gives it: `done(made)`, at once where there is no worker.
 export function cabinOf(id, done) {
   if (kept.has(id)) return done(keep(id, kept.get(id)));
   const w = thread();
-  if (!w) return done(keep(id, makeCabin(id).made));
+  if (!w) return done(keep(id, makeCabin(...id.split('@')).made));
   const job = [busy, wanted].find(j => j?.id === id);
   if (job) (job.late = false), job.fns.push(done);
   else wanted = { id, fns: [done] };

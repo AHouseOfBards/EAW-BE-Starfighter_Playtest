@@ -31,6 +31,8 @@ export function boltShape(W, L, dart, speed, flown, out) {
   return out;
 }
 
+// A trail's piece (vTint.a below 0) has no white heat and no taper, and its light runs from all of it at its front to
+// -vTint.a of it at its back. The third of it at either end fades out, over the piece next to it (ShipBolts.trail).
 // (its WebGPU twin is sfBolt in gpu/programs-sf.js: change both together)
 const VERT = `attribute vec4 boltAt; attribute vec4 boltWay; attribute vec4 boltTint;
   varying vec3 vP; varying vec4 vTint; varying float vDim;
@@ -47,10 +49,10 @@ const FRAG = `varying vec3 vP; varying vec4 vTint; varying float vDim;
   void main() {
     float k = clamp(vP.y / max(vP.z, 1e-3), 0.0, 1.0), past = vP.y < 0.0 ? vP.y : max(0.0, vP.y - vP.z);
     float ion = step(1.0, vTint.a), beat = 0.5 + 0.5 * sin(vP.y * 2.3 + vTint.a * 6.2832);
-    float r = mix(1.0, 0.55, k * k) * mix(1.0, 0.5 + 0.4 * beat, ion * smoothstep(0.0, 0.2, k));
+    float trail = step(vTint.a, -0.001), r = mix(mix(1.0, 0.55, k * k) * mix(1.0, 0.5 + 0.4 * beat, ion * smoothstep(0.0, 0.2, k)), 1.0, trail);
     float d = length(vec2(vP.x, past)) / r, q = max(0.0, 1.0 - d * d);
-    float core = exp(-d * d * 30.0) * mix(1.0, 0.2 + 0.5 * beat, ion * smoothstep(0.0, 0.2, k)), body = exp(-d * d * 9.0) * step(d, 1.0);
-    float fade = 1.0 - 0.92 * smoothstep(0.4, 1.0, k);
+    float core = (1.0 - trail) * exp(-d * d * 30.0) * mix(1.0, 0.2 + 0.5 * beat, ion * smoothstep(0.0, 0.2, k)), body = exp(-d * d * 9.0) * step(d, 1.0);
+    float fade = mix(1.0 - 0.92 * smoothstep(0.4, 1.0, k), mix(1.0, -vTint.a, k) * min(1.0, 3.0 * min(k, 1.0 - k)), trail);
     vec3 c = vTint.rgb * (body * 1.15 + q * q * 0.2) + mix(vec3(1.0, 0.98, 0.94), vec3(0.5, 0.75, 1.0) * 0.8, ion) * core;
     gl_FragColor = vec4(c * fade * vDim * step(d, 1.0), 1.0); }`;
 
@@ -122,6 +124,15 @@ export class ShipBolts {
     T[i + 1] = c[1];
     T[i + 2] = c[2];
     T[i + 3] = ion === null ? 0 : 1 + (ion % 1);
+  }
+  // A piece of what a shot leaves behind (sfshotstyles.js trail): its front, its way back being against (dx, dy, dz), and
+  // how much of its light is left at its back. It is drawn a quarter longer at either end, where it and the next one add
+  // up to the light of one: pieces that only met would show a line at every joint.
+  trail(x, y, z, dx, dy, dz, wide, long, c, left) {
+    if (this.count >= this.max) return;
+    const over = long / 4;
+    this.add(x + dx * over, y + dy * over, z + dz * over, dx, dy, dz, wide, long * 1.5, c);
+    this.arrays[2][this.count * 4 - 1] = -Math.max(0.002, left);
   }
   end() {
     this.mesh.geometry.instanceCount = this.count;

@@ -615,6 +615,18 @@ const bigMap = await loadMap(dynamicName('large', 7));
   const prof = starfighterProfileForType(f.type);
   assert.equal(f.maxHealth, prof.sfHull, 'the craft flies on its starfighter hull');
   assert.equal(f.maxShield, prof.sfShield, 'and its starfighter shields');
+  // (a combat bonus used to put its file's shields back in place of those)
+  const { CombatMods, MOD } = await import('../public/js/game/combatmods.js');
+  const mods = (f.cmods ||= new CombatMods());
+  mods.set(MOD.DAMAGE, 'test', f, 0.1);
+  f.applyBonuses();
+  assert.equal(f.maxShield, prof.sfShield, 'a bonus to its guns leaves its shields alone');
+  mods.set(MOD.SHIELD, 'test', f, 0.5);
+  f.applyBonuses();
+  assert(Math.abs(f.maxShield - prof.sfShield * 1.5) < 1e-6, 'one to its shields raises its own');
+  mods.drop(f);
+  f.applyBonuses();
+  assert(Math.abs(f.maxShield - prof.sfShield) < 1e-6, 'and they are as before once it is gone');
   const zu = starfighterProfileForType(db.type('Z95_Headhunter_Underworld_Squadron') && 'Z-95_Headhunter_Underworld');
   assert.equal(zu.id, 'z95_underworld', 'the Underworld Z-95 has its own torpedo profile');
   assert.equal(zu.ordnanceKind, 'torpedo');
