@@ -50,7 +50,7 @@ import { slipHides, slipOf } from './sfslip.js';
 import { cutRemains, slipClouds } from './sfslipspace.js';
 import { toneSky } from './sfscenery.js';
 import { ShotStyles } from './sfshotstyles.js';
-import { craftLook, effectScale, effectSecs, toneCraft } from './sfcraftlook.js';
+import { craftLook, effectFor, effectScale, effectSecs, toneCraft } from './sfcraftlook.js';
 import { drawWear } from './sfdamage.js';
 import { SfFx } from './sffx.js';
 import { HurtCraft, drawDust, gunFlash, nearBolt } from './sfflightfx.js';
@@ -1905,12 +1905,13 @@ export class Renderer {
   }
 
   attachProxy(u, px) {
-    const state = this.fxParticles.state(px.name);
+    const name = u.world?.starfighterMode ? effectFor(px.name) : px.name,
+      state = this.fxParticles.state(name);
     if (state !== 'ready') return state === 'missing';
     const l = px.local,
       shown = u.world?.starfighterMode ? effectScale(px.name) : 1;
     const sys = this.fxParticles.spawn(
-      px.name,
+      name,
       f => {
         if (u.dead) {
           sys.release();

@@ -2073,6 +2073,9 @@ export const SF_SOURCES = {
       [/EXPLOSION_EMPIRE_SMALL00/i, 0.28],
       [/EXPLOSION_(EMPIRE_)?MED00/i, 0.24]
     ],
+    // effectSwaps: its Tri-fighter's engines burn in one flat red, three red blobs up close: they get the glow of
+    // another small craft of its own, orange with a pale middle
+    effectSwaps: [[/^PE_Z95ENGINES$/i, 'PE_NV_BLACK_SUN_FIGHTER']],
     // gunSounds: the Umbaran's guns and the Arquitens' missiles name no sound the mod has
     gunSounds: [
       [/SMALL_LASER/i, 'Unit_TIE_Fighter_Fire'],

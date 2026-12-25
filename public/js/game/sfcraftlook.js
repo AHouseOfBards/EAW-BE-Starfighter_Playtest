@@ -17,6 +17,9 @@ export function effectSecs(name) {
   return source()?.effectScale?.find(([re]) => re.test(name))?.[2];
 }
 
+// The effect drawn for one of the mod's own on a craft: another of its effects, where its own fails a close look.
+export const effectFor = name => source()?.effectSwaps?.find(([re]) => re.test(name))?.[1] ?? name;
+
 export function craftLook(type) {
   if (type._sfLook === undefined) type._sfLook = source()?.craftLooks?.find(([re]) => re.test(model(type)))?.[1] || null;
   return type._sfLook;
