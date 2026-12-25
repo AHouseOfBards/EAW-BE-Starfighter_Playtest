@@ -34,11 +34,14 @@ const SHOT_NEAR_GLOW = 0.13,
   SHOT_NEAR_WIDE = 0.05;
 // the least time (s) between two sounds of the same kind of hit
 const SOUND_GAP = 0.15;
-// a hit's shot is looked for within this of it, and its hull along the shot's path from this far before it to this far
-// past it (a mod's ship can stop shots well short of the hull one sees, as a Covenant cruiser does)
+// a hit's shot is looked for within this of it, a craft this near it is what was hit, and its hull is looked for along the
+// shot's path from this far before it to this far past it (a mod's ship can stop shots well short of the hull one sees, as a Covenant cruiser does)
 const SHOT_NEAR = 120,
+  CRAFT_NEAR = 25,
   HULL_LOOK = 70,
   HULL_PAST = 450;
+// the most of the way to the camera a light is drawn nearer, whatever its size
+const LIGHT_NEARER = 0.5;
 // further from the camera than this a trail is drawn from every other of its points
 const TRAIL_FAR = 5000;
 
@@ -138,9 +141,26 @@ export class ShotStyles {
     if (l > 1) bolts.add(x - dx * l, y - dy * l, z - dz * l, x, y, z, wide, c[0], c[1], c[2]);
     if (glow) {
       const g = s.glowColor || c;
-      sp.add(x, y, z, glow, g[0], g[1], g[2], 1);
-      if (s.core) sp.add(x, y, z, Math.min(s.core, SHOT_NEAR_CORE * head), 1, 0.96, 1, 1.2);
+      this.light(sp, x, y, z, glow, g[0], g[1], g[2], 1);
+      if (s.core) this.light(sp, x, y, z, Math.min(s.core, SHOT_NEAR_CORE * head), 1, 0.96, 1, 1.2);
     }
+  }
+
+  // A round light, `size` across half way. It is drawn as near the camera as it is large, and as much smaller, so it looks
+  // the same: a flat disc at its own place is cut off in a straight line wherever a hull or a wing runs through it.
+  light(sp, x, y, z, size, r, g, b, a) {
+    const { cam } = this;
+    let k = 0;
+    if (cam) {
+      const dx = cam.x - x,
+        dy = cam.y - y,
+        dz = cam.z - z;
+      k = Math.min(LIGHT_NEARER, size / (Math.hypot(dx, dy, dz) || 1));
+      x += dx * k;
+      y += dy * k;
+      z += dz * k;
+    }
+    sp.add(x, y, z, size * (1 - k), r, g, b, a);
   }
 
   // How near the camera a streak `l` long that ends at (x, y, z) comes.
@@ -231,19 +251,28 @@ export class ShotStyles {
   }
 
   // The ship whose hull `shot` struck at (x, y, z): the unit, the place on its solid mesh and the way the hull faces
-  // there, against the shot, both in the model's own space. Null where there is no hull on its way there, or a shield before it.
+  // there, against the shot, both in the model's own space. Null where the shot struck something else (a craft or a rock,
+  // with a ship behind it), or the ship's shield.
   hullAt(shot, x, y, z) {
     if (!shot) return null;
     const vx = (shot.vx / shot.speed) * HULL_LOOK,
       vy = (shot.vy / shot.speed) * HULL_LOOK,
       vz = (shot.vz / shot.speed) * HULL_LOOK;
-    const far = 1 + HULL_PAST / HULL_LOOK;
     let best = 2,
       out = null;
     for (const u of this.world?.units || []) {
+      if (u.isFighter && u !== shot.from && Math.hypot(u.x - x, u.y - y, (u.z || 0) - z) < (u.hitRadius || 0) + CRAFT_NEAR) return null;
       if (u.dead || u.isFighter || u.isSquad || !u.obj || !u.rawModel) continue;
       const reach = Math.max(u.hitRadius || 0, u.hitA || 0, u.hitB || 0) + HULL_PAST;
       if (Math.abs(u.x - x) > reach || Math.abs(u.y - y) > reach) continue;
+      // (what shots meet of this ship is there: only it is known to have been struck)
+      const met = !!u.coll && !!this.world.meshStep;
+      if (met) {
+        const part = this.world.hitPart, // (the battle's own, which the step sets)
+          t = this.world.meshStep(u, x - vx, y - vy, z - vz, x + vx, y + vy, z + vz);
+        this.world.hitPart = part;
+        if (t < 0) continue;
+      }
       const mesh = solidOf(u.rawModel),
         e = u.obj.matrix?.elements;
       if (!mesh || !e) continue;
@@ -256,6 +285,7 @@ export class ShotStyles {
         px = own(0, ox, oy, oz),
         py = own(4, ox, oy, oz),
         pz = own(8, ox, oy, oz),
+        far = met ? 1 + HULL_PAST / HULL_LOOK : 2,
         dx = own(0, vx, vy, vz) * far,
         dy = own(4, vx, vy, vz) * far,
         dz = own(8, vx, vy, vz) * far,
@@ -313,7 +343,7 @@ export class ShotStyles {
         f.gz = Math.sin(f.u.pitch || 0) * go;
       }
       if (f.d) this.threads?.add(f.x + f.d[0] * L.size * 1.6, f.y + f.d[1] * L.size * 1.6, f.z + f.d[2] * L.size * 1.6, f.d[0], f.d[1], f.d[2], L.size * 0.4 * fade, L.size * 1.7, c);
-      sp.add(f.x, f.y, f.z, wide * (0.55 + 0.45 * Math.sqrt(k)), c[0], c[1], c[2], fade * 1.2);
+      this.light(sp, f.x, f.y, f.z, wide * (0.55 + 0.45 * Math.sqrt(k)), c[0], c[1], c[2], fade * 1.2);
       if (L.sparks && this.threads)
         for (let i = 0; i < SPARKS; i++) {
           const a = f.seed + i * 2.4,
@@ -324,7 +354,7 @@ export class ShotStyles {
             r = L.sparks * (0.25 + 0.75 * Math.sqrt(k)) * (0.6 + 0.4 * Math.sin(a * 7));
           this.threads.add(f.x + dx * r, f.y + dy * r, f.z + h * r, dx, dy, h, L.sparks * 0.022 * (1 - k), L.sparks * 0.45 * (1 - k), c);
         }
-      if (L.core !== 0) sp.add(f.x, f.y, f.z, wide * (L.core || 0.35) * (1 - k * 0.5), 1, 0.97, 0.95, fade * 1.4);
+      if (L.core !== 0) this.light(sp, f.x, f.y, f.z, wide * (L.core || 0.35) * (1 - k * 0.5), 1, 0.97, 0.95, fade * 1.4);
       flashes[n++] = f;
     }
     flashes.length = n;
