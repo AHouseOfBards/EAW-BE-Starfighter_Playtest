@@ -34,6 +34,7 @@ const { SF_NET_FORMAT } = await import('../public/js/game/sfmodes.js');
 const { SfNet } = await import('../public/js/game/sfnet.js');
 const { rosterForFaction } = await import('../public/js/game/sfstats.js');
 const { RAID, arrivalSight, drawnTo, layRaid } = await import('../public/js/game/sflandraid.js');
+const { handAt, handOf, lengthOf } = await import('../public/js/game/sflandhand.js');
 const { ClearView } = await import('../public/js/game/sflandcam.js');
 const { ChaseView } = await import('../public/js/game/chaseview.js');
 const { uiMethods } = await import('../public/js/game/sfui.js');
@@ -214,7 +215,7 @@ for (const [name, p] of Object.entries(pages)) {
   assert.equal(Math.max(...p.rows.map(r => r.hyperFrac)), 0, `${name}: with no hyperspace`);
   assert.equal(first.sight.cloud, 1, `${name}: it starts in cloud`);
   // (from the first of it on, each craft has its own place in the squadron, all pointing one way)
-  for (const c of first.craft.slice(1)) assert.ok(Math.hypot(c[0] - first.craft[0][0], c[1] - first.craft[0][1]) < 260 && Math.abs(wrap(c[3] - first.craft[0][3])) < 1e-6, `${name}: in formation from the start`);
+  for (const c of first.craft.slice(1)) assert.ok(Math.hypot(c[0] - first.craft[0][0], c[1] - first.craft[0][1]) < 260 && Math.abs(wrap(c[3] - first.craft[0][3])) < 0.12, `${name}: in formation from the start`);
   if (process.env.SHOW > 1) for (const r of p.rows.filter(r => r.t < down + 0.4)) console.log(name, (r.t - down).toFixed(2), +r.fly, r.sight ? +r.sight.held : '-', r.sight?.cloud.toFixed(2), r.craft[0].slice(0, 7).map(v => v.toFixed(2)).join(' '), '|', r.craft[1].slice(0, 7).map(v => v.toFixed(2)).join(' '), '|', r.views[0].map(v => v.toFixed(2)).join(' '));
   const look = { 'the pilot': r => r.craft[0], 'the chase view': r => r.views[0], 'the cockpit view': r => r.views[1] };
   for (let k = 1; k < first.craft.length; k++) look['wingman ' + k] = r => r.craft[k];
@@ -228,14 +229,74 @@ for (const [name, p] of Object.entries(pages)) {
     assert.ok(end.move < 0.5, `${name}: nor as it becomes the pilot's (${end.move.toFixed(2)} units)`);
     assert.ok(w.rate < Math.max(1, n.rate * 1.1), `${name}: nor does its speed or its width of view (${w.rate.toFixed(2)})`);
   }
-  // the wingmen are where they were beside the pilot until they are let go
-  const beside = (r, k) => [0, 1, 2].map(i => r.craft[k][i] - r.craft[0][i]),
-    hold = p.rows.findLast(r => r.t < down + (name === 'host' ? RAID.keep - 0.1 : 0.7));
+  // the wingmen stay about their places until they are let go, each in its own way: none keeps step with another, or goes as
+  // near one as to touch it
+  const L = lengthOf(p.squad.fighters[1]),
+    hold = p.rows.filter(r => r.t > down - 2.2 && r.t < down + RAID.keep - 0.1),
+    c = Math.cos(first.craft[0][3]),
+    s = Math.sin(first.craft[0][3]),
+    beside = (r, k) => {
+      const [x, y, z] = [0, 1, 2].map(i => r.craft[k][i] - r.craft[0][i]);
+      return [x * c + y * s, y * c - x * s, z];
+    };
+  p.own = [];
+  if (process.env.SHOW && name === 'host') for (const r of p.rows.filter(r => r.t > down - 4 && r.t < down + 5)) console.log('CURVE ' + JSON.stringify({ t: r.t - down, c: r.craft.slice(1).map((c, i) => [...beside(r, i + 1), c[5]]) }));
   for (let k = 1; k < first.craft.length; k++) {
-    const a = beside(first, k),
-      b = beside(hold, k);
-    assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 8, `${name}: wingman ${k} keeps its place (${Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]).toFixed(1)} off)`);
+    const seen = hold.map(r => beside(r, k)),
+      mean = i => seen.reduce((a, v) => a + v[i], 0) / seen.length,
+      spread = i => Math.max(...seen.map(v => v[i])) - Math.min(...seen.map(v => v[i]));
+    p.own.push({ up: seen.map(v => v[2]), bank: hold.map(r => r.craft[k][5]), at: [mean(0), mean(1), mean(2)] });
+    if (process.env.SHOW) console.log(name.padEnd(7), 'wingman', k, 'about', p.own.at(-1).at.map(v => v.toFixed(1)).join(' '), ' goes', [0, 1, 2].map(i => spread(i).toFixed(1)).join(' '), ' banks', (Math.max(...p.own.at(-1).bank) - Math.min(...p.own.at(-1).bank)).toFixed(3), 'length', L.toFixed(1));
+    assert.ok([0, 1, 2].every(i => spread(i) < L * 1.3), `${name}: wingman ${k} keeps about its place (${[0, 1, 2].map(i => spread(i).toFixed(1))})`);
+    assert.ok(spread(2) > L * 0.1 && spread(2) + spread(1) > L * 0.2, `${name}: wingman ${k} moves about it`);
+    for (let o = 0; o < k; o++) {
+      const gap = Math.min(...p.rows.filter(r => r.t >= way[0].t && r.t < down + RAID.keep).map(r => Math.hypot(...[0, 1, 2].map(i => r.craft[k][i] - r.craft[o][i]))));
+      assert.ok(gap > L * 1.05, `${name}: craft ${o} and ${k} stay clear of each other (${gap.toFixed(1)} apart, they are ${L.toFixed(1)} long)`);
+    }
   }
+  const alike = (a, b) => {
+    const m = v => v.reduce((x, y) => x + y, 0) / v.length,
+      [p, q] = [m(a), m(b)];
+    return a.reduce((x, v, i) => x + (v - p) * (b[i] - q), 0) / Math.sqrt(a.reduce((x, v) => x + (v - p) ** 2, 0) * b.reduce((x, v) => x + (v - q) ** 2, 0));
+  };
+  for (let a = 0; a < p.own.length; a++)
+    for (let b = 0; b < a; b++) {
+      const [A, B] = [p.own[a], p.own[b]],
+        both = Math.min(alike(A.up, B.up), alike(A.bank, B.bank));
+      if (process.env.SHOW) console.log(name.padEnd(7), 'wingmen', b + 1, a + 1, 'alike in height', alike(A.up, B.up).toFixed(2), 'in bank', alike(A.bank, B.bank).toFixed(2));
+      assert.ok(both < 0.9, `${name}: wingmen ${b + 1} and ${a + 1} do not move as one`);
+      assert.ok(Math.abs(A.at[0] - B.at[0]) + Math.abs(Math.abs(A.at[1]) - Math.abs(B.at[1])) + Math.abs(A.at[2] - B.at[2]) > L * 0.2, `${name}: wingmen ${b + 1} and ${a + 1} are no mirror of each other`);
+    }
+}
+// Nor do craft of any size, in a squadron of any, come near enough to touch, from the places they have (flyInstead).
+for (const n of [2, 3, 5, 6, 7, 12])
+  for (const visualRadius of [7, 11, 16])
+    for (let seed = 0; seed < 60; seed++) {
+      const crew = Array.from({ length: n }, (_, k) => ({ id: seed * 37 + k, visualRadius, player: { human: true }, world: { sfLand: { seed: seed * 7919 } } }));
+      for (const u of crew) u.squad = { fighters: crew };
+      const hands = crew.map(u => handOf(u, {}));
+      for (let t = -4; t < 4; t += 0.4) {
+        const at = hands.map((H, k) => {
+          if (!H) return [0, 0, 0];
+          const pair = Math.ceil(k / 2),
+            w = handAt(H, t);
+          return [40 + pair * 32 + w.x, (k % 2 ? 1 : -1) * (10 + pair * 26) + w.y, 2 + pair * 3 + w.z];
+        });
+        for (let a = 0; a < n; a++) for (let b = 0; b < a; b++) assert.ok(Math.hypot(...[0, 1, 2].map(i => at[a][i] - at[b][i])) > visualRadius * 2, `${n} craft ${visualRadius * 2} long stay clear of each other (seed ${seed}, ${b} and ${a})`);
+      }
+    }
+// Every page has the same way for a craft, whoever it is; and another arrival, or another battle, has another.
+{
+  const all = [];
+  for (const [seed, first] of [[5, 100], [5, 200], [6, 100]]) {
+    const crew = [0, 1, 2, 3, 4].map(k => ({ id: first + k, visualRadius: 11, player: { human: true }, world: { sfLand: { seed } } }));
+    for (const u of crew) u.squad = { fighters: crew };
+    assert.equal(handOf(crew[0], {}), null, 'the pilot of the squadron flies where they look');
+    const ways = () => crew.slice(1).map(u => JSON.stringify([-2, -1, 0, 1].map(t => handAt(handOf(u, {}), t).z)));
+    assert.deepEqual(ways(), ways(), 'the same from the same numbers');
+    all.push(...ways());
+  }
+  assert.equal(new Set(all).size, all.length, 'no two are alike');
 }
 // The cloud thins evenly in every picture, at any speed they are drawn, though the battle only steps 30 times a second.
 for (const hz of [60, 144]) {
@@ -250,8 +311,8 @@ for (const hz of [60, 144]) {
     seen.push(arrivalSight({ hyper: { fly: 1, f } }, 0, was).cloud);
   }
   const step = seen.slice(1).map((k, i) => seen[i] - k),
-    thin = step.map((d, i) => [d, step[i + 1] ?? 0]).filter(([a, b]) => a > 0.002 && b > 0.002);
-  assert.ok(thin.length > hz / 4 && thin.every(([a, b]) => Math.max(a, b) < 1.35 * Math.min(a, b)), `the cloud thins evenly at ${hz} pictures a second`);
+    most = Math.max(...step);
+  assert.ok(seen[0] === 1 && seen.at(-1) === 0 && step.every((d, i) => d >= 0 && (!i || Math.abs(d - step[i - 1]) < most * 0.2)), `the cloud thins evenly at ${hz} pictures a second`);
 }
-console.log('land arrival ok: no hyperspace, and no jump of a craft or a view on the way in, on the host and a joined page');
+console.log('land arrival ok: no hyperspace, each wingman in its own way, and no jump of a craft or a view on the way in, on the host and a joined page');
 process.exit(0);

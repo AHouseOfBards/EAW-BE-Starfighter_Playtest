@@ -16,6 +16,7 @@ import { gunStep } from './sflandguns.js';
 import { landSolidOf } from './collmesh.js';
 import { landMapFor, landModelOf, layLand } from './sfland.js';
 import { isThing, standThings } from './sflandthings.js';
+import { handAt, handOf, holdBeside } from './sflandhand.js';
 import { footBox, footOf, wholeOf } from './sflandseat.js';
 import { decksOf, SLAB, slabUnder } from './sflandslab.js';
 
@@ -658,6 +659,21 @@ export const landRaidMethods = {
     return z;
   },
 
+  // The wingmen among the craft that have just `moved` keep their places beside their pilot, after flying in with them, and
+  // are let go of over a second (peelOff).
+  keepPlaces(moved) {
+    for (const u of moved) {
+      const p = u.fstate?.peel,
+        lead = u.squad?.fighters[0];
+      if (!p || u.dead || u.hyper || !lead || lead.dead || lead === u || lead.hyper) continue;
+      const t = clamp(this.world.time - p.at, 0, 1),
+        k = 1 - t * t * (3 - 2 * t);
+      if (k <= 0) continue;
+      holdBeside(p, u, lead, k);
+      u.syncObj?.();
+    }
+  },
+
   // Squadron or craft `e`, just given its jump (sffleet.js jumpIn), flies in instead. A pilot's own (`own`) has its other
   // craft beside and a little ahead of the pilot's, in their view.
   flyInstead(e, own) {
@@ -709,6 +725,7 @@ export const landRaidMethods = {
 
 // How high over its battle height a craft is, `left` seconds before it is down.
 export const diveHigh = left => RAID.drop.high * (left / RAID.drop.secs) ** 3;
+const _hand = {};
 // Puts craft `u` where its dive `h` has it: steep and fast at first, level at its own speed at the end. How long that still
 // takes (seconds).
 export function divePlace(u, h) {
@@ -718,23 +735,46 @@ export function divePlace(u, h) {
   u.x = h.tx - Math.cos(h.h) * back;
   u.y = h.ty - Math.sin(h.h) * back;
   u.z = h.z + diveHigh(left);
+  let on = h.fly + (3 * D.back * left * left) / D.secs ** 3,
+    down = (3 * D.high * left * left) / D.secs ** 3;
   u.heading = h.h;
-  u.pitch = -Math.atan2((3 * D.high * left * left) / D.secs ** 3, h.fly + (3 * D.back * left * left) / D.secs ** 3);
   u.roll = 0;
-  u.speed = h.fly;
+  // (each in its own way: sflandhand.js)
+  const hand = handOf(u, h);
+  if (hand) {
+    const w = handAt(hand, (h.f - FRAMES) / FPS, _hand),
+      c = Math.cos(h.h),
+      s = Math.sin(h.h);
+    u.x += c * w.x - s * w.y;
+    u.y += s * w.x + c * w.y;
+    u.z += w.z;
+    on += w.vx;
+    down -= w.vz;
+    u.heading += Math.atan2(w.vy, on);
+    u.roll = w.roll;
+  }
+  u.pitch = -Math.atan2(down, on);
+  u.speed = h.fly + (hand ? _hand.vx : 0);
   return left;
 }
 
 // The jump `h` of craft `u` on a page that is only told where it is (sfnetclient.js): the same dive, or flight away, from
 // the place and the frame `f` of the news.
 export function flyAsTold(u, h, s, f) {
-  h.fly = Math.max(60, s.v || 0);
+  const left = Math.max(0, FRAMES - f) / FPS,
+    hand = h.out ? null : handOf(u, h),
+    // (the news has it where its own hand has put it)
+    own = hand && handAt(hand, -left, _hand);
+  // (which comes in quarters: it goes by the same numbers until those are truly others, or it would tremble)
+  const fly = Math.max(60, (s.v || 0) - (own?.vx || 0)),
+    z = s.z - diveHigh(left) - (own?.z || 0);
+  if (!(Math.abs(fly - h.fly) < 0.3)) h.fly = fly;
   h.dark = 0; // (else its hull is drawn black, as in a regular battle's jump)
   if (h.out) {
     h.climb ??= s.p || 0;
     return;
   }
-  h.z = s.z - diveHigh(Math.max(0, FRAMES - f) / FPS);
+  if (!(Math.abs(z - h.z) < 0.2)) h.z = z;
 }
 
 // One step of craft `u` flying in, or away for good, in `world` (sim.js updateHyper).
@@ -775,7 +815,7 @@ export function flyStep(world, u, dt) {
     u.fstate.peel = { ...h.slot, at: world.time + h.slot.wait, way: h.h };
   }
   u.hyper = null;
-  u.hyperEnd = world.time;
+  u.hyperEnd = world.time - (h.f - FRAMES) / FPS;
   if (u.fstate) u.fstate.thrustSpool = u.speed;
 }
 

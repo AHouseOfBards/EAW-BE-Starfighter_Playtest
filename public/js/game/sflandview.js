@@ -8,6 +8,7 @@ import { loadALO } from '../alo.js';
 import { buildTerrain, buildWater, drawSky, skyMaterial } from './terrain.js';
 import { landModelOf, noise } from './sfland.js';
 import { arrivalSight, drawnTo } from './sflandraid.js';
+import { handOf, lengthOf } from './sflandhand.js';
 import { LandKick, kickHits } from './sflandkick.js';
 import { LandShadows, SunShadows } from './sflandshadow.js';
 import { LandDress } from './sflanddress.js';
@@ -418,7 +419,7 @@ function diveCloud(scene) {
         edge = Math.max(0, 1 - Math.hypot(x / N - 0.5, y / N - 0.5) * 2),
         i = (y * N + x) * 4;
       im.data[i] = im.data[i + 1] = im.data[i + 2] = 215 + 40 * v;
-      im.data[i + 3] = 255 * Math.max(0, Math.min(1, (v - 0.3) * 1.9)) * Math.min(1, edge * 3);
+      im.data[i + 3] = 255 * Math.max(0, Math.min(1, (v - 0.08) * 1.15)) * Math.min(1, edge * 3);
     }
   g.putImageData(im, 0, 0);
   const map = new THREE.CanvasTexture(c),
@@ -434,8 +435,38 @@ function diveCloud(scene) {
   root.visible = false;
   scene.add(root);
   let gone = 0;
+  const tufts = [],
+    _to = new THREE.Vector3();
   return {
     root,
+    // The last of it round each of the pilot's `mates`, who come out one after another: `sight(lag)` is how much cloud there
+    // is `lag` seconds before now.
+    round(mates, sight, cam) {
+      mates.forEach((u, i) => {
+        if (tufts.length <= i) {
+          const m = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
+          m.frustumCulled = false;
+          m.renderOrder = 8.9;
+          scene.add(m);
+          tufts.push(m);
+        }
+      });
+      tufts.forEach((m, i) => {
+        const u = mates[i],
+          hand = u?.obj && !u.dead && u.hyper?.fly && !u.hyper.out ? handOf(u) : null,
+          k = hand ? sight(hand.lag) : 0;
+        m.visible = k > 0;
+        if (!m.visible) return;
+        const L = lengthOf(u);
+        _to.copy(cam.position).sub(u.obj.position).normalize();
+        m.position.copy(u.obj.position).addScaledVector(_to, L);
+        m.quaternion.copy(cam.quaternion);
+        m.rotateZ(i * 2.1 + gone * 0.2);
+        m.scale.setScalar(L * (3.4 + 1.6 * (1 - k)));
+        m.material.color.copy(whole.material.color);
+        m.material.opacity = Math.min(1, k * 1.6);
+      });
+    },
     // `k`: how thick it is, 0 to 1; `air`: the haze's colour, which it is a little whiter than, and never so
     // bright that it glows
     set(k, dt, air) {
@@ -468,6 +499,10 @@ function diveCloud(scene) {
     },
     dispose() {
       root.removeFromParent();
+      for (const m of tufts) {
+        m.removeFromParent();
+        m.material.dispose();
+      }
       map.dispose();
       flat.dispose();
       for (const m of [whole, ...puffs]) m.material.dispose();
@@ -591,6 +626,8 @@ export async function layLandView(renderer, world) {
         own = cameraOverride ? null : chase?.on ? chase.flightPose : null;
       if (!own || (chase.mode !== 'cockpit' && chase.mode !== 'hull')) clear.step(camera, dt, own && { x: own.x, y: own.y, z: own.z, apart: chase.mode.startsWith('cine') });
       cloud.follow(camera, renderer.chase?.inCockpit);
+      const lead = way && renderer.chase?.on ? world.units.find(u => u.id === world.possessedEntityId) : null;
+      cloud.round(lead?.squad?.fighters.slice(1) || [], lag => arrivalSight(lead, world.time, way.f - lag * 30)?.cloud || 0, camera);
     },
     frame(dt, r) {
       for (const f of ticks) f(dt);

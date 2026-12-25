@@ -5,6 +5,7 @@ import { CockpitView } from './sfcockpitview.js';
 import { isFlightView } from './sfcinecams.js';
 import { padFeel } from './sfrumble.js';
 import { SF_PREFS } from './sfprefs.js';
+import { ownGust } from './sflandhand.js';
 import { slipTunnel } from './sfslipspace.js';
 
 // The cinematic cameras (sfcinecams.js) are placed in the craft's own size (ChaseView.fit), so each frames every craft
@@ -584,7 +585,8 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
       this.moreBank = was + (to - was) * (1 - Math.exp(-(Math.abs(to) > Math.abs(was) ? 5 : 3.5) * dt));
     }
     if (!u?.obj || (u.hyper && !u.hyper.fly)) return;
-    const more = this.moreBank || 0,
+    const gust = u.hyper?.fly && !u.hyper.out && this.mode === 'chase' ? ownGust(u, Math.max(0, 150 - u.hyper.f) / 30) * SF_PREFS.shake : 0,
+      more = (this.moreBank || 0) + gust,
       e = u.obj.matrix.elements,
       did = (this.bankDid ||= [NaN, NaN, NaN]);
     (u.view ||= { heading: 0, pitch: 0, roll: 0 }).heading = u.heading;

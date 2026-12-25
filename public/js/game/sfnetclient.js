@@ -17,6 +17,7 @@ import { BOLTS_BYTES, FarBolts } from './sffarbolts.js';
 import { preparedType } from './sfcraftstock.js';
 import { poleFlipped } from './unitposes.js';
 import { hearTally } from './sflogbook.js';
+import { holdBeside, placeBeside } from './sflandhand.js';
 import { flyAsTold } from './sflandraid.js';
 import { ANG, BUTTON_SLOTS, HOST_QUIET, HYP, INPUT_EVERY, MATE_FAR, MATE_NEAR, REC, RELAY_INPUT_SLOWER, SNAP, SPREAD_OF, decodeRef, fromB64, lerpA, r1, r3, unpackSnap } from './sfnetwire.js';
 
@@ -57,14 +58,7 @@ const toldOff = new Set();
 const BESIDE = { all: 0.7, gone: 2.6 };
 function besidePilot(B, u, lead, now) {
   B.at = now;
-  if (!lead) return;
-  const c = Math.cos(lead.heading),
-    s = Math.sin(lead.heading),
-    dx = u.x - lead.x,
-    dy = u.y - lead.y;
-  B.x = dx * c + dy * s;
-  B.y = dy * c - dx * s;
-  B.z = (u.z || 0) - (lead.z || 0);
+  if (lead) placeBeside(B, u, lead);
 }
 // Puts `u` that much there (`whole`: all of it), and returns whether it still is at all. (The pilot's craft has its own step
 // still to come after this: it is taken where that will have it.)
@@ -72,18 +66,7 @@ function keepBeside(B, u, lead, now, whole = false) {
   const t = Math.min(1, Math.max(0, (now - B.at - BESIDE.all) / (BESIDE.gone - BESIDE.all))),
     k = whole ? 1 : 1 - t * t * (3 - 2 * t);
   if (B.x === undefined || !lead || lead.dead || k <= 0) return false;
-  const c = Math.cos(lead.heading),
-    s = Math.sin(lead.heading),
-    cp = Math.cos(lead.pitch || 0),
-    sp = Math.sin(lead.pitch || 0),
-    on = (lead.speed || 0) / LOGIC_FPS,
-    along = (B.x + on) * cp - B.z * sp;
-  u.x += (lead.x + c * along - s * B.y - u.x) * k;
-  u.y += (lead.y + s * along + c * B.y - u.y) * k;
-  u.z += ((lead.z || 0) + (B.x + on) * sp + B.z * cp - u.z) * k;
-  u.heading = lerpA(u.heading, lead.heading, k);
-  u.pitch = lerpA(u.pitch || 0, lead.pitch || 0, k);
-  u.roll = lerpA(u.roll || 0, (lead.roll || 0) * 0.45, k);
+  holdBeside(B, u, lead, k, 1 / LOGIC_FPS);
   return true;
 }
 

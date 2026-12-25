@@ -4,6 +4,7 @@
 
 import { crash } from './sfcrash.js';
 import { floorAt } from './sffloor.js';
+import { handLeft } from './sflandhand.js';
 import { contact, landContact, landCrash } from './sflandhit.js';
 import { peelOff, roomBeside } from './sflandraid.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
@@ -710,14 +711,18 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       const weaveAmp = peel || formIdx === 0 || formIdx === 2 ? 0 : sc > 1.0 ? 28 * sc : 6;
       const weaveLat = Math.sin(world.time * 0.75 + u.id * 1.9) * weaveAmp;
       const weaveZ = Math.cos(world.time * 0.6 + u.id * 2.3) * (weaveAmp * 0.5);
-      const ry = (off.y + weaveLat) * cr - (off.z + weaveZ) * sr;
-      const rz = (off.y + weaveLat) * sr + (off.z + weaveZ) * cr;
+      const hand = world.sfLand ? handLeft(u, 1.2) : null,
+        offX = off.x + (hand?.x || 0),
+        offY = off.y + weaveLat + (hand?.y || 0),
+        offZ = off.z + weaveZ + (hand?.z || 0);
+      const ry = offY * cr - offZ * sr;
+      const rz = offY * sr + offZ * cr;
       const fx = ch * cp,
         fy = sh * cp,
         fz = sp;
-      const px = lead.x + fx * off.x - sh * ry - ch * sp * rz;
-      const py = lead.y + fy * off.x + ch * ry - sh * sp * rz;
-      const pz = (lead.z || 0) + fz * off.x + cp * rz;
+      const px = lead.x + fx * offX - sh * ry - ch * sp * rz;
+      const py = lead.y + fy * offX + ch * ry - sh * sp * rz;
+      const pz = (lead.z || 0) + fz * offX + cp * rz;
       const along = (px - u.x) * fx + (py - u.y) * fy + (pz - (u.z || 0)) * fz;
       const distToSlot = Math.hypot(px - u.x, py - u.y, pz - (u.z || 0));
       gx = px + fx * 260;
