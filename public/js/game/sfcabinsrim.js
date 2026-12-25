@@ -254,7 +254,7 @@ export function veteran(k, own = null) {
     onRight: [
       [-0.43, 0.2, [[1, [[1, 'guards', 'ORDNANCE', ['ARM', 'SAFE']], [1, 'knob', 'RANGE', 6]]]]],
       [-0.18, 0.25, [[2.6, [[1, 'readout', 'NAV', 'good', 5]]], [2.4, [[1, 'keys', '', ['www', 'wwa']], [1, 'card', 'CHART', '#7d5a2a']]]]],
-      [0.09, 0.2, [[2, [[1, 'socket', 'SUIT  VOICE', 2]]], [2, [[1, 'toggles', [['O2', 1], ['HEAT', 1], ['DRY', 0]]]]]]],
+      [0.09, 0.2, [[2, [[1, 'socket', 'SUIT  VOICE', 2]]], [2, [[1, 'toggles', [['O2', 1], ['WARM', 1], ['DRY', 0]]]]]]],
       [0.33, 0.2, [[1, [[1, 'vent', '']]]], { dots: 12 }]
     ],
     skirts: [['CELL', 'AIR', 'PUMP'], ['TOOLS', 'AIR', 'KIT']],
@@ -747,7 +747,7 @@ export function corporate(k, own = null) {
     onRight: [
       [-0.38, 0.22, [[2.2, [[1, 'card', own ? 'ORDERS' : 'LICENCE', '#c8641e']]], [2, [[1, 'signs', [[own ? 'SEALED' : 'VALID', 'good', 'panel']], 1]]]]],
       [-0.09, 0.28, [[2.6, [[1, 'guards', 'ORDNANCE', ['ARM', 'DROP']]]], [2.4, [[1, 'readout', 'ROUTE', 'good', 6]]]]],
-      [0.25, 0.32, [[2, [[1, 'socket', 'AIR  VOICE', 2]]], [2, [[1, 'toggles', [['AIR', 1], ['HEAT', 0]]]]], [2, [[1, 'vent', '']]]]]
+      [0.25, 0.32, [[2, [[1, 'socket', 'AIR  VOICE', 2]]], [2, [[1, 'toggles', [['AIR', 1], ['WARM', 0]]]]], [2, [[1, 'vent', '']]]]]
     ],
     fly: { make: () => {
       // one moulding for either hand

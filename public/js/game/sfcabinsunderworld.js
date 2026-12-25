@@ -373,7 +373,7 @@ export function houndstooth(k) {
       [-0.457, 0.154, [[2, [[1, 'text', 'BOUNTY', 0.7]]], [2.4, [[1, 'card', '', '#8a3a1c']]], [2.4, [[1, 'card', '', '#5c6a30']]]]],
       [-0.24, 0.25, [[1.2, [[1, 'text', 'CAGES 1 - 4', 0.72]]], [4, [[1, 'studs', [['1', 'good', 'power'], ['2', 'good', 'power'], ['3', 'bad', 'panel'], ['4', 'good', 'power']]]]], [3, [[1, 'guards', '', ['STUN', 'VENT', 'OPEN']]]]]],
       [0.02, 0.22, [[1, [[1, 'dials', 'HOLD', [['AIR', 0.5], ['WARM', 0.8]]]]]]],
-      [0.26, 0.22, [[1, [[1, 'toggles', [['WET', 1], ['HEAT', 1], ['DARK', 0]]]]], [2, [[1, 'socket', 'SUIT', 2]]]]]
+      [0.26, 0.22, [[1, [[1, 'toggles', [['WET', 1], ['WARM', 1], ['DARK', 0]]]]], [2, [[1, 'socket', 'SUIT', 2]]]]]
     ],
     fly: { tall: 0.42, make: () => {
       // (a grip for a fist twice as wide as ours, wound with hide, with a guard over the knuckles)
