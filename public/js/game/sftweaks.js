@@ -102,6 +102,12 @@ export const SF_TWEAKS = [
             'IDC_TWEAK_SF_MINIMAP',
             'Minimap while flying',
             "The battle's map in the corner while you fly in the Starfighter modes. The radar beside your craft's card stays either way."
+          ),
+          choice(
+            'safeMarkers',
+            'IDC_TWEAK_SF_COLOURS',
+            'Colourblind-safe markers',
+            'In the Starfighter modes your side is blue and the enemy orange on the radar, the minimap, markers, names and the score bar.'
           )
         ]
       },

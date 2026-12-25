@@ -16,6 +16,7 @@ import { cabinOf, expectCabins, forgetCabins, surfaces } from './sfcockpitlink.j
 import { LAMPS, ROWS, cabinLight, lightCabin, pitMaterials, sheetTexture, windowMask } from './sfcockpitlook.js';
 import { HEAT } from './sfheat.js';
 import { SF_PREFS } from './sfprefs.js';
+import { radarMark, sideColour } from './sfcolours.js';
 
 // --- Clean Watertight Procedural Cockpit Geometry & Baked Lighting Helpers ---
 
@@ -568,9 +569,9 @@ export class CockpitView {
         const sx = cx + (right / range) * (rad - 6);
         const sy = cy - (fwd / range) * (rad - 6);
         const isLocked = target && (u === target || u.squad === target);
-        g.fillStyle = isLocked ? '#ffe07a' : isEnemy ? '#ff5544' : '#5ef29a';
+        g.fillStyle = isLocked ? '#ffe07a' : sideColour(isEnemy ? '#ff5544' : '#5ef29a');
         const sz = u.isFighter ? 5 : 7.5;
-        g.fillRect(sx - sz * 0.5, sy - sz * 0.5, sz, sz);
+        radarMark(g, sx, sy, sz, isEnemy);
         if (isLocked) {
           g.strokeStyle = '#ffe07a';
           g.lineWidth = 2;

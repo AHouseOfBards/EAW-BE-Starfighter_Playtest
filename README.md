@@ -206,7 +206,7 @@ Controller buttons are named as on an Xbox controller.
 You can change the flying keys in the keyboard options, on the **Flight Controls** page. **Controller** on that page
 changes the controller's buttons and what each stick does. Mouse and controller sensitivity,
 controller vibration and the hit sound are in **Options**, **Tweaks**, **Starfighter Command**. The minimap,
-camera shake, flash strength and the water's detail are under **Starfighter display**.
+colourblind-safe markers, camera shake, flash strength and the water's detail are under **Starfighter display**.
 
 ## Join a battle (multiplayer)
 

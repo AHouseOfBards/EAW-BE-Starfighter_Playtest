@@ -1,5 +1,5 @@
-// The pilot's comfort settings in the Starfighter modes: what the controller lets them feel (sfrumble.js), camera shake and
-// flashes (sfprefs.js).
+// The pilot's comfort settings in the Starfighter modes: what the controller lets them feel (sfrumble.js), camera shake,
+// flashes and the sides' colours (sfprefs.js, sfcolours.js).
 import assert from 'node:assert/strict';
 
 const { FLASH_LEAST, SF_PREFS, setSfPref } = await import('../public/js/game/sfprefs.js');
@@ -60,4 +60,28 @@ assert.equal(SF_PREFS.vibration, 1);
 assert.equal(setSfPref('flash', 0), FLASH_LEAST);
 assert(FLASH_LEAST > 0.1);
 setSfPref('flash', 1);
+
+// The two sides' colours: today's as they are, and with the setting one pair, blue and orange, wherever a side is drawn.
+{
+  const { sideColour, sideDot, radarMark } = await import('../public/js/game/sfcolours.js');
+  const { topBarModel, topBarKey } = await import('../public/js/game/sftopbar.js');
+  const sf = { kind: 'bf2_fleet_battle', myTeamIdx: 0, team0: { name: 'A', tickets: 10 }, team1: { name: 'B', tickets: 20 }, maxTickets: 20 };
+  assert.equal(sideColour('#ff5544'), '#ff5544');
+  assert.equal(sideDot(true), null, "the minimap keeps the players' colours");
+  const key = topBarKey(sf);
+  setSfPref('safeMarkers', 1);
+  const blue = c => parseInt(c.slice(5, 7), 16) > parseInt(c.slice(1, 3), 16),
+    m = topBarModel(sf);
+  for (const c of [sideColour('#5ef29a'), sideColour('#7dff9c'), m.left.color, m.bars[0].color, m.note.color]) assert(blue(c), `${c} for our side`);
+  for (const c of [sideColour('#ff5544'), sideColour('#ff5a36'), m.right.color, m.bars[1].color, m.count.color]) assert(!blue(c), `${c} for the enemy`);
+  assert.notEqual(topBarKey(sf), key, 'the bar is drawn again when the setting changes');
+  assert.equal(sideColour('#ffd87a'), '#ffd87a', 'gold is neither side');
+  setSfPref('safeMarkers', 0);
+  const shape = enemy => {
+    const did = [];
+    radarMark(new Proxy({}, { get: (t, k) => (...a) => did.push(k) }), 0, 0, 4, enemy);
+    return did.join();
+  };
+  assert.notEqual(shape(true), shape(false), 'friend and enemy differ in shape on the radar');
+}
 console.log('sf comfort ok');

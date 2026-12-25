@@ -21,6 +21,7 @@ import { reachOf } from './sflandraid.js';
 import { AT_SLACK, shownAt } from './unitposes.js';
 import { panelAt } from './sfpanels.js';
 import { SF_PREFS } from './sfprefs.js';
+import { foeRGB, radarMark, sideColour } from './sfcolours.js';
 
 // The key or, for a pilot on a controller, the button of a control: the key where no button has it.
 const keyFor = (id, pad, state) => (pad && padName(id, state.sfMode)) || keysText(id);
@@ -128,7 +129,7 @@ function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null) {
     ctx.shadowBlur = 0;
     ctx.fillStyle = 'rgba(8, 7, 6, 0.62)';
     ctx.fillRect(p.x - wide / 2, top - 29 * u, wide, 28 * u);
-    ctx.fillStyle = obj.color || '#ffd87a';
+    ctx.fillStyle = sideColour(obj.color) || '#ffd87a';
   }
   ctx.fillText(obj.label, p.x, top - 18 * u);
   ctx.fillText(`${d}m`, p.x, top - 5 * u);
@@ -175,7 +176,7 @@ function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn) {
   while (drawn.some(m => Math.abs(m[0] - x) < 118 * u && Math.abs(m[1] - y) < 34 * u)) (x += ax * step), (y += ay * step);
   drawn.push([x, y]);
   ctx.save();
-  ctx.fillStyle = ctx.strokeStyle = obj.color || '#ffd87a';
+  ctx.fillStyle = ctx.strokeStyle = sideColour(obj.color) || '#ffd87a';
   ctx.shadowColor = 'rgba(0,0,0,.8)';
   ctx.shadowBlur = 4 * u;
   ctx.translate(x, y);
@@ -189,7 +190,7 @@ function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn) {
   ctx.fill();
   ctx.restore();
   ctx.save();
-  ctx.fillStyle = obj.color || '#ffd87a';
+  ctx.fillStyle = sideColour(obj.color) || '#ffd87a';
   ctx.shadowColor = 'rgba(0,0,0,.8)';
   ctx.shadowBlur = 4 * u;
   ctx.font = `bold ${Math.round(12 * u)}px ${FONT_MONO}`;
@@ -694,7 +695,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       if (sc?.caption?.a > 0) {
         ctx.textAlign = 'center';
         ctx.globalAlpha = sc.caption.a;
-        ctx.fillStyle = sc.caption.foe ? '#ff9a8a' : '#9fdcff';
+        ctx.fillStyle = sc.caption.foe ? sideColour('#ff9a8a') : '#9fdcff';
         drawFit(ctx, sc.caption.text, cx, height - barH * 0.42, width * 0.9, 16 * uiScale, FONT_UI);
       }
       ctx.globalAlpha = sc?.title ?? 1;
@@ -1340,8 +1341,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
               if (obj.edge) drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, overPanel, atEdge);
               continue;
             }
-            ctx.strokeStyle = obj.color || '#ffd87a';
-            ctx.fillStyle = obj.color || '#ffd87a';
+            ctx.strokeStyle = sideColour(obj.color) || '#ffd87a';
+            ctx.fillStyle = sideColour(obj.color) || '#ffd87a';
             if (obj.big) {
               drawBigMark(ctx, p, obj, d, uiScale, markSize(camera, obj.half, d, height, uiScale), free);
               continue;
@@ -1482,7 +1483,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const dist = Math.round(Math.sqrt(d2));
         const nearK = 1 - Math.min(1, dist / 2600);
         const r = (u.isFighter ? 5.5 : 7.5) * uiScale;
-        ctx.strokeStyle = `rgba(255, 86, 68, ${(0.38 + nearK * 0.52).toFixed(2)})`;
+        ctx.strokeStyle = `rgba(${foeRGB()}, ${(0.38 + nearK * 0.52).toFixed(2)})`;
         ctx.lineWidth = u.isFighter ? 1.3 : 1.5;
         ctx.beginPath();
         ctx.moveTo(p.x, p.y - r);
@@ -1492,7 +1493,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.closePath();
         ctx.stroke();
         if (u.isFighter && dist < 1200 && Math.hypot(p.x - cx, p.y - cy) < 220 * uiScale) {
-          ctx.fillStyle = 'rgba(255, 174, 156, 0.82)';
+          ctx.fillStyle = `rgba(${foeRGB(true)}, 0.82)`;
           ctx.fillText(`${dist}m`, p.x + r + 4, p.y + 3);
         }
       }
@@ -1581,7 +1582,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       if (onScreen) {
         const box = 22 * uiScale;
         const b = 7 * uiScale;
-        ctx.strokeStyle = '#ff6342';
+        ctx.strokeStyle = sideColour('#ff6342');
         ctx.lineWidth = 1.7;
         ctx.beginPath();
         ctx.moveTo(tp.x - box, tp.y - box + b);
@@ -1609,7 +1610,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           lx = overBar(tp.x + side + 16 + lw, tp.y - 14, 4) ? tp.x - side - 16 - lw : tp.x + side + 6;
         ctx.fillStyle = 'rgba(6, 14, 24, 0.72)';
         ctx.fillRect(lx, tp.y - 14, lw + 10, 17);
-        ctx.fillStyle = '#ffbfa8';
+        ctx.fillStyle = sideColour('#ffbfa8');
         ctx.fillText(label, lx + 5, tp.y - 2);
 
         // Hardpoint sub-targeting affordance badge on capital ships & stations (suppressed on sfNoHp set-pieces)
@@ -1644,7 +1645,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         }
         ctx.fillStyle = 'rgba(0,0,0,0.58)';
         ctx.fillRect(tp.x - box, barY, box * 2, 4);
-        ctx.fillStyle = '#ff5a36';
+        ctx.fillStyle = sideColour('#ff5a36');
         ctx.fillRect(tp.x - box, barY, box * 2 * hpFrac, 4);
 
         // 2.0s Torpedo Lock-on Ring (drawn on locked hardpoint if active, otherwise target center)
@@ -1686,7 +1687,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.save();
         ctx.translate(ax, ay);
         ctx.rotate(ang);
-        ctx.fillStyle = '#ff5a36';
+        ctx.fillStyle = sideColour('#ff5a36');
         ctx.strokeStyle = '#f2c96b';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -1995,9 +1996,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           const bx = rcx + right * scaleR;
           const by = rcy - fwd * scaleR;
           const isLocked = target && (u === target || u.squad === target);
-          ctx.fillStyle = isLocked ? '#f2c96b' : isEnemy ? '#ff5544' : '#5ef29a';
+          ctx.fillStyle = isLocked ? '#f2c96b' : sideColour(isEnemy ? '#ff5544' : '#5ef29a');
           const sz = (u.isFighter ? 3.2 : 5.0) * uiScale;
-          ctx.fillRect(bx - sz * 0.5, by - sz * 0.5, sz, sz);
+          radarMark(ctx, bx, by, sz, isEnemy);
           if (isLocked) {
             ctx.strokeStyle = '#f2c96b';
             ctx.lineWidth = 1.2;
