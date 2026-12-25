@@ -9,7 +9,6 @@
 // Part of the battle: pilots' craft, their wingmen and AI craft all go by it (sfflight.js, sfdogfightai.js).
 import { ionLeft } from './sfion.js';
 import { boostClassOf } from './sfdefs.js';
-import { landCruise } from './sflandpace.js';
 
 //   gain   how much faster than its top speed each class of craft can cruise (as a share of it)
 //   cap    the fastest any craft can cruise (units a second)
@@ -28,6 +27,10 @@ export const CRUISE = {
   boosted: 0.75,
   after: { hit: 5, fire: 3, turn: 1.5 }
 };
+
+// Over a planet the ground makes the same speed look slow, and the ways to fly are longer: every craft is a tenth faster
+// (`pace`, sfstats.js), and a cruise builds up in 4 s rather than 7 (an X-wing) and holds through harder turns.
+export const OVER_LAND = { pace: 1.1, build: 0.6, turn: 0.85, boosted: 0.95 };
 
 // The fastest `u` can cruise, its top speed being `top`: 0 when it cannot.
 export function cruiseSpeed(u, top) {
@@ -53,7 +56,7 @@ export function stepCruise(world, u, dt, { top, from = top, ready, load = 0, boo
   const push = boosting && c.inCruise;
   const most = cruiseSpeed(u, top),
     wait = CRUISE.after,
-    { build, turn, boosted } = landCruise(world, CRUISE);
+    { build, turn, boosted } = world.sfLand ? OVER_LAND : CRUISE;
   c.until = Math.max(c.until, (u.lastHitTime ?? -99) + wait.hit);
   if (firing) c.until = Math.max(c.until, now + wait.fire);
   if (load > (push ? boosted : turn)) c.until = Math.max(c.until, now + wait.turn);
