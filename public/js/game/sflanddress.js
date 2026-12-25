@@ -20,6 +20,7 @@ import { landSolidOf } from './collmesh.js';
 import { reskin } from './sflandskin.js';
 import { smoulder } from './sflandfight.js';
 import { BaseShield, shieldLook } from './sflandshield.js';
+import { SF_PREFS } from './sfprefs.js';
 
 const DEG = Math.PI / 180;
 // Props' own smoke and steam run within `on` of the view and stop past `off`, the `most` nearest of them; those that move
@@ -387,7 +388,7 @@ export class LandDress {
       light = stepLightning(this.flash, W.lightning, dt);
     if (light) {
       lighting.fillDir2.value.set(...light.dir);
-      lighting.fillColor2.value.setRGB(light.strength, light.strength, light.strength);
+      lighting.fillColor2.value.setScalar(light.strength * SF_PREFS.flash);
     } else if (was) lighting.fillColor2.value.setRGB(0, 0, 0);
   }
 

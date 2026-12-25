@@ -7,6 +7,7 @@ import { CockpitView } from './sfcockpitview.js';
 import { isFlightView } from './sfcinecams.js';
 import { chaseMethods, chaseView } from './sfchase.js';
 import { mixin } from './sfmixin.js';
+import { SF_PREFS } from './sfprefs.js';
 
 const BLEND = 0.9;
 const LOOK = 0.0025;
@@ -391,7 +392,7 @@ export class ChaseView {
       const view = weighty ? chaseView(fp.shipType) : null;
       const orbDist = Math.max(this.dist * (0.82 + 0.32 * this.behindBlend) + accelPull, this.size * 3.1, view ? view[1] : 0);
       const isPaused = !!this.paused;
-      const shake = isPaused ? 0 : this.boosting > 0.15 ? (this.boosting - 0.15) * 0.14 : 0;
+      const shake = isPaused ? 0 : this.boosting > 0.15 ? (this.boosting - 0.15) * 0.14 * SF_PREFS.shake : 0;
       const shX = shake ? Math.sin(now * 0.045) * shake : 0;
       const shZ = shake ? Math.cos(now * 0.058) * shake : 0;
       const rise = (this.centerZOffset || 0) + (weighty ? Math.max(this.height * 0.92, orbDist * FRAME.lift) : this.height * 0.92),
