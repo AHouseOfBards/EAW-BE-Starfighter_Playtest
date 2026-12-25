@@ -449,7 +449,7 @@ export class CockpitView {
     const tex = new THREE.CanvasTexture(cv);
     tex.minFilter = tex.magFilter = THREE.LinearFilter;
     tex.generateMipmaps = false;
-    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.colorSpace = THREE.NoColorSpace; // (shown as it is drawn, like the screens: the WebGL picture was darker than the WebGPU one)
     drawScope(ctx, style, null);
     this.scopes.push({ tex, ctx, style });
     return tex;
