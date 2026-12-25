@@ -16,8 +16,6 @@ const RENDER_THREAD = typeof location !== 'undefined' && new URLSearchParams(loc
 // near plane no closer than WORLD_NEAR: one as near as the cockpit's leaves the depth buffer too coarse far off, and
 // the surfaces of ships and planets flicker through each other.
 const COCKPIT_LAYER = 3;
-// The view angle (degrees) the cockpit is drawn at in the Starfighter modes, whatever the world's is.
-const PIT_FOV = 49;
 const WORLD_NEAR = 1.5;
 import { ParticleManager, particleReach } from '../particles.js';
 import { basisOf } from '../particlesim.js';
@@ -59,6 +57,7 @@ import { SHIP_FLASH, THREAD_LONG, THREAD_WIDE, threadBolt } from './sfbolts.js';
 import { drawnAs, shotLight } from './sffactions.js';
 import { isFlightView } from './sfcinecams.js';
 import { rendererMethods } from './sfrender.js';
+import { PIT_FOV } from './sfpanels.js';
 import { mixin } from './sfmixin.js';
 
 // The glow of a mod starfighter's torpedo and missile in the Starfighter modes (shots, below): warm red, pale amber.

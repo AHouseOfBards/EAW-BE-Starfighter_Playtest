@@ -251,6 +251,11 @@ if (!MOD) {
       eye.position.x -= 40;
       eye.updateMatrixWorld(true);
       v.panels.clear();
+      // (nor when speed has widened the view of the world, which the cockpit does not follow)
+      const wide = eye.clone();
+      wide.fov = eye.fov + 16;
+      wide.updateProjectionMatrix();
+      assert(panelAt(v, wide, (p.x + 1) / 2, (1 - p.y) / 2, eye.fov), `${id}: no marker shows over the targeting computer at speed`);
     });
     // (nor over a cabin's live screens, which are drawn over openings in its boards)
     if (v.cabin) {
