@@ -400,25 +400,72 @@ function pictureOf(land) {
 }
 
 // Puts `world`'s ground into the renderer's scene. Called as the battle loads (sfrender.js readySfBackdrop).
-// Torn cloud, white on nothing, for the whole view.
-function cloudPicture() {
+// The cloud a pilot dives through as they come in (sflandraid.js arrivalSight): it is all round, then torn, its puffs
+// coming out of the middle of the view and past it. It hangs in front of the camera, further off than a cockpit reaches.
+const CLOUD = 40;
+function diveCloud(scene) {
   const N = 192,
     c = document.createElement('canvas');
   c.width = c.height = N;
-  c.style.cssText = 'position:absolute;left:-25%;top:-50%;width:150%;height:200%;opacity:0';
   const g = c.getContext('2d'),
     im = g.createImageData(N, N);
   for (let y = 0; y < N; y++)
     for (let x = 0; x < N; x++) {
       const v = 0.5 + noise(x / 34, y / 34) * 0.4 + noise(x / 15 + 40, y / 15) * 0.25 + noise(x / 6, y / 6 + 40) * 0.12,
         edge = Math.max(0, 1 - Math.hypot(x / N - 0.5, y / N - 0.5) * 2),
-        a = Math.max(0, Math.min(1, (v - 0.4) * 4)),
         i = (y * N + x) * 4;
       im.data[i] = im.data[i + 1] = im.data[i + 2] = 215 + 40 * v;
-      im.data[i + 3] = 255 * a * Math.min(1, edge * 3);
+      im.data[i + 3] = 255 * Math.max(0, Math.min(1, (v - 0.4) * 4)) * Math.min(1, edge * 3);
     }
   g.putImageData(im, 0, 0);
-  return c;
+  const map = new THREE.CanvasTexture(c),
+    flat = new THREE.PlaneGeometry(1, 1),
+    root = new THREE.Group(),
+    [whole, ...puffs] = [null, map, map].map((map, i) => {
+      const m = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
+      m.frustumCulled = false;
+      m.renderOrder = 9 + i * 0.1; // (over the hyperspace tunnel, 8, and under the cockpit, 10)
+      root.add(m);
+      return m;
+    });
+  root.visible = false;
+  scene.add(root);
+  let gone = 0;
+  return {
+    root,
+    // `k`: how thick it is, 0 to 1; `air`: the haze's colour; `white`: how much whiter than that it is
+    set(k, dt, air, white) {
+      root.visible = k > 0;
+      if (!(k > 0)) return;
+      gone += dt * 1.1;
+      whole.material.color.setRGB(...[air.r, air.g, air.b].map(v => Math.min(1, white + (1 - white) * v)));
+      whole.material.opacity = Math.max(0, Math.min(1, (k - 0.55) * 4));
+      puffs.forEach((p, i) => {
+        const s = (gone + i * 0.5) % 1;
+        p.userData.wide = 1 + s * s * 5;
+        p.material.opacity = Math.min(1, k * 1.8) * Math.sin(s * Math.PI);
+      });
+    },
+    // (in front of camera `cam`, where it is now)
+    follow(cam) {
+      if (!root.visible) return;
+      root.quaternion.copy(cam.quaternion);
+      root.position.set(0, 0, -CLOUD).applyQuaternion(cam.quaternion).add(cam.position);
+      const high = 2 * CLOUD * Math.tan((cam.fov * DEG) / 2),
+        wide = high * Math.max(1, cam.aspect);
+      whole.scale.set(wide * 1.3, high * 1.5, 1);
+      puffs.forEach((p, i) => {
+        p.scale.setScalar(wide * 1.5 * (p.userData.wide || 1));
+        p.rotation.z = i * 2.2;
+      });
+    },
+    dispose() {
+      root.removeFromParent();
+      map.dispose();
+      flat.dispose();
+      for (const m of [whole, ...puffs]) m.material.dispose();
+    }
+  };
 }
 
 export async function layLandView(renderer, world) {
@@ -499,22 +546,21 @@ export async function layLandView(renderer, world) {
     dress.burning(fx, eye);
     air.draw(fx, eye);
   };
-  // the cloud a pilot dives through as they come in (sflandraid.js arrivalSight)
-  const cloud = document.createElement('div');
-  cloud.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:49;opacity:0;display:none';
-  const puffs = [0, 1].map(() => cloud.appendChild(cloudPicture()));
-  document.body.append(cloud);
+  const cloud = diveCloud(renderer.scene),
+    black = document.createElement('div');
+  black.style.cssText = 'position:fixed;inset:0;background:#000;pointer-events:none;z-index:49;opacity:0;display:none';
+  document.body.append(black);
   renderer.scene.add(root);
   const { dispose } = renderer;
   renderer.dispose = function (...a) {
     dress.dispose();
-    cloud.remove();
+    black.remove();
+    cloud.dispose();
     sunlight.dispose();
     water?.userData.dispose?.();
     return dispose.apply(this, a);
   };
   let ridden = 0,
-    streamed = 0,
     warm = false;
   const clear = new ClearView(world.sfLand);
   const view = (renderer.sfLandView = {
@@ -534,8 +580,8 @@ export async function layLandView(renderer, world) {
     clearView(dt) {
       const { chase, camera, cameraOverride } = renderer,
         own = cameraOverride ? null : chase?.on ? chase.flightPose : null;
-      if (own && (chase.mode === 'cockpit' || chase.mode === 'hull')) return;
-      clear.step(camera, dt, own && { x: own.x, y: own.y, z: own.z, apart: chase.mode.startsWith('cine') });
+      if (!own || (chase.mode !== 'cockpit' && chase.mode !== 'hull')) clear.step(camera, dt, own && { x: own.x, y: own.y, z: own.z, apart: chase.mode.startsWith('cine') });
+      cloud.follow(camera);
     },
     frame(dt, r) {
       for (const f of ticks) f(dt);
@@ -558,30 +604,15 @@ export async function layLandView(renderer, world) {
         C.hyperFrac = was;
         Promise.resolve((renderer.gpu || renderer.renderer)?.compileAsync?.(C.hyperTunnel, renderer.camera)).catch(() => {});
         C.hyperTunnel.visible = false;
+        cloud.root.visible = true;
+        Promise.resolve((renderer.gpu || renderer.renderer)?.compileAsync?.(cloud.root, renderer.camera)).catch(() => {});
+        cloud.root.visible = false;
       }
-      cloud.style.display = k > 0 || dark > 0 ? '' : 'none';
-      if (k > 0) {
-        // (white from the tunnel's end, then the color of the air)
-        const c = lighting.fogTint.value,
-          bright = renderer.chase?.hyperTunnel?.userData.mat?.uniforms.uCap?.value ?? 9,
-          white = Math.min(bright, 0.45 + 0.45 * Math.max(0, (k - 0.75) * 4));
-        const tone = `rgb(${[c.r, c.g, c.b].map(v => Math.round(255 * Math.min(1, white + (1 - white) * v))).join()})`,
-          clamp01 = v => Math.max(0, Math.min(1, v)),
-          whole = clamp01((k - 0.55) * 4);
-        cloud.style.opacity = 1;
-        cloud.style.background = whole > 0 ? tone.replace(')', `,${whole})`) : 'none';
-        // (its puffs come out of the middle of the view and past the pilot, the thinner the further it is behind them)
-        streamed += dt * 1.1;
-        puffs.forEach((p, i) => {
-          const s = (streamed + i * 0.5) % 1;
-          p.style.transform = `scale(${1 + s * s * 5}) rotate(${i * 2.2}rad)`;
-          p.style.opacity = Math.min(1, k * 1.8) * Math.sin(s * Math.PI);
-        });
-      } else if (dark > 0) {
-        for (const p of puffs) p.style.opacity = 0;
-        cloud.style.background = '#000';
-        cloud.style.opacity = dark;
-      }
+      black.style.display = dark > 0 ? '' : 'none';
+      black.style.opacity = dark;
+      // (white from the tunnel's end, then the color of the air)
+      const bright = renderer.chase?.hyperTunnel?.userData.mat?.uniforms.uCap?.value ?? 9;
+      cloud.set(k, dt, lighting.fogTint.value, Math.min(bright, 0.45 + 0.45 * Math.max(0, (k - 0.75) * 4)));
       air.cloud = sight ? Math.max(0, Math.min(1, -(lead.pitch || 0) * 2)) : 0;
       dress.frame(dt, r);
       air.step(dt, lead, renderer.camera.position);
