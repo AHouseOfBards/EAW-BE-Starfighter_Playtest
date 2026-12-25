@@ -22,6 +22,9 @@ own copy of the game.
 
 **Newest on the site, after 0.4.1:**
 
+- **Age of Legends is playable:** the New Republic, the Empire, the Yuuzhan Vong and the mod's other factions fly in every
+  mode, with cockpits of their own. The mod is not balanced yet, so some of its factions win more often than others.
+- **Arriving at a Ground Base:** you dive out of the clouds with your squadron, and each wingman flies in their own way.
 - **Rebuilt cockpits:** every craft has a new cockpit made for it, with working instruments and warning lamps that flash more
   calmly.
 - **Marks stay out of the way:** aim at a target and its name moves below it, and the arrows at the screen's edge keep off
@@ -136,7 +139,7 @@ You can play the Starfighter modes with the base game or with one of these mods:
 | Star Wars Battlefront Commander GCW | `...\steamapps\workshop\content\32470\2712013423` |
 | Awakening of the Rebellion | `...\steamapps\workshop\content\32470\1397421866` |
 | Humanity's Retaliation (UNSC and Covenant) | `...\steamapps\workshop\content\32470\1886416517` |
-| Age of Legends | `...\steamapps\workshop\content\32470\1463042552` |
+| Age of Legends (not balanced yet) | `...\steamapps\workshop\content\32470\1463042552` |
 
 ### Being worked on
 
