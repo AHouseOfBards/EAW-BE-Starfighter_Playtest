@@ -3,6 +3,7 @@
 // Drawing only, and all of it made here: every page does it for itself, and none of it is sent.
 import * as THREE from 'three';
 import { lighting } from '../model.js';
+import { setParticleAir } from '../particles.js';
 import { gfx } from '../gfx.js';
 import { CELL } from './sffxcells.js';
 import { GlassDrops, RIM, panesOf, rimPicture } from './sfglassdrops.js';
@@ -547,6 +548,7 @@ export class LandWeather {
       gust = landWind(this.land, clock).gust;
     this.time += dt;
     this.haze[1] = this.look.haze[1] * (1 - this.look.gusts * gust);
+    setParticleAir({ eye, near: this.haze[0], end: this.haze[1] });
     this.flash += (flash - this.flash) * Math.min(1, dt * 30);
     for (const s of renderer.skydomes) s.root.visible = false;
     const sky = this.sky.material.uniforms.look.value;
@@ -716,6 +718,7 @@ export class LandWeather {
   }
 
   dispose() {
+    setParticleAir(null);
     lighting.shadowTint.value.setScalar(-1);
     this.land.shade = 0;
     for (const m of [this.sky, this.fall, this.glass, this.beads]) {
