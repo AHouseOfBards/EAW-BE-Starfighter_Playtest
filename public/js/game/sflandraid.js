@@ -813,12 +813,16 @@ export function roomBeside(u, lead, g) {
   g.z += (dz < 0 ? -0.2 : 0.3) * Math.abs(side);
 }
 
+// How far a way in at `f` is drawn, `dt` seconds after the picture that had it at `was` (null at first): on evenly with
+// the picture, and never more than a step and a half behind the battle, which only moves it 30 times a second.
+export const drawnTo = (was, f, dt) => clamp((was ?? f - 1) + dt * FPS, f - 1.5, f);
+
 // What a pilot sees of their craft `lead` coming in: `held` while it waits to start (black), then `cloud`, how much of it
-// is in front of everything, 0 to 1. Null at any other time.
-export function arrivalSight(lead, time) {
+// is in front of everything, 0 to 1. Null at any other time. `f` is how far its way in is, as it is drawn (drawnTo).
+export function arrivalSight(lead, time, f = lead?.hyper?.f) {
   const h = lead && !lead.dead && lead.hyper;
   if (!h?.fly || h.out) return null;
   const { out, clear } = RAID.drop,
-    k = clamp(((FRAMES - h.f) / FPS - clear) / (out - clear), 0, 1);
+    k = clamp(((FRAMES - f) / FPS - clear) / (out - clear), 0, 1);
   return { held: h.holdUntil > time, cloud: k * k * (3 - 2 * k) };
 }

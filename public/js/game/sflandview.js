@@ -7,7 +7,7 @@ import { gfx } from '../gfx.js';
 import { loadALO } from '../alo.js';
 import { buildTerrain, buildWater, drawSky, skyMaterial } from './terrain.js';
 import { landModelOf, noise } from './sfland.js';
-import { arrivalSight } from './sflandraid.js';
+import { arrivalSight, drawnTo } from './sflandraid.js';
 import { LandKick, kickHits } from './sflandkick.js';
 import { LandShadows, SunShadows } from './sflandshadow.js';
 import { LandDress } from './sflanddress.js';
@@ -568,6 +568,7 @@ export async function layLandView(renderer, world) {
   };
   let ridden = 0,
     late = 0,
+    way = null,
     warm = false;
   const clear = new ClearView(world.sfLand);
   const view = (renderer.sfLandView = {
@@ -596,7 +597,9 @@ export async function layLandView(renderer, world) {
       shadows.root.visible = !gfx.shadows;
       if (shadows.root.visible) shadows.frame(world, renderer.camera.position);
       const lead = world.possessedEntityId != null ? world.units.find(u => u.id === world.possessedEntityId) : null,
-        sight = world.winner || view.away ? null : arrivalSight(lead, world.time),
+        h = lead?.hyper?.fly ? lead.hyper : null;
+      way = h && { h, f: drawnTo(way?.h === h ? way.f : null, h.f, dt) };
+      const sight = world.winner || view.away ? null : arrivalSight(lead, world.time, way?.f),
         k = sight?.cloud || 0;
       // (they come in from black, which waits a moment for a cockpit still being made)
       const C = renderer.chase;

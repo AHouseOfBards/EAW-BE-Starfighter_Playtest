@@ -33,7 +33,7 @@ const { StarfighterMode, FACTION_FLEETS } = await import('../public/js/game/sfmo
 const { SF_NET_FORMAT } = await import('../public/js/game/sfmodes.js');
 const { SfNet } = await import('../public/js/game/sfnet.js');
 const { rosterForFaction } = await import('../public/js/game/sfstats.js');
-const { RAID, arrivalSight, layRaid } = await import('../public/js/game/sflandraid.js');
+const { RAID, arrivalSight, drawnTo, layRaid } = await import('../public/js/game/sflandraid.js');
 const { ClearView } = await import('../public/js/game/sflandcam.js');
 const { ChaseView } = await import('../public/js/game/chaseview.js');
 const { uiMethods } = await import('../public/js/game/sfui.js');
@@ -236,6 +236,22 @@ for (const [name, p] of Object.entries(pages)) {
       b = beside(hold, k);
     assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 8, `${name}: wingman ${k} keeps its place (${Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]).toFixed(1)} off)`);
   }
+}
+// The cloud thins evenly in every picture, at any speed they are drawn, though the battle only steps 30 times a second.
+for (const hz of [60, 144]) {
+  const seen = [];
+  let f = 0,
+    owed = 0,
+    was = null;
+  for (let i = 0; i < 4 * hz; i++) {
+    for (owed += 1 / hz; owed >= 1 / 30 - 1e-9; owed -= 1 / 30) f++;
+    if (f < 2) continue;
+    was = drawnTo(was, f, 1 / hz);
+    seen.push(arrivalSight({ hyper: { fly: 1, f } }, 0, was).cloud);
+  }
+  const step = seen.slice(1).map((k, i) => seen[i] - k),
+    thin = step.map((d, i) => [d, step[i + 1] ?? 0]).filter(([a, b]) => a > 0.002 && b > 0.002);
+  assert.ok(thin.length > hz / 4 && thin.every(([a, b]) => Math.max(a, b) < 1.35 * Math.min(a, b)), `the cloud thins evenly at ${hz} pictures a second`);
 }
 console.log('land arrival ok: no hyperspace, and no jump of a craft or a view on the way in, on the host and a joined page');
 process.exit(0);
