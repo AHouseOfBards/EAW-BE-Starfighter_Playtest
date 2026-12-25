@@ -541,7 +541,7 @@ export function gunboat(k, own = null) {
     skins: [[['a', 'b', 'q', 'p'], s.tub], [['t', 'r', 'B', 'T'], s.tub], [['a', 'p', 't', 'T'], s.tub], [['q', 'b', 'B', 'r'], s.tub], [['b', 'c', 'C', 'B'], s.tub], [['T', 'B', 'H'], s.shell], [['H', 'B', 'C', 'R'], s.tub], [['-H', 'H', 'R', '-R'], s.tub], [['-c', 'c', 'C', '-C'], s.tub], [['-C', 'C', 'R', '-R'], s.tub]]
   });
   // the beam down the middle of the upper glass, as on the hull
-  if (!long) framed(k, s, [[0, 0.4, -0.765], [0, 0.6, -0.42]], { w: 0.04, h: 0.08, bolts: 0.09 });
+  if (!long) framed(k, s, [[0, 0.4, -0.765], [0, 0.585, -0.446]], { w: 0.04, h: 0.08, bolts: 0.09 });
   k.both(e => {
     // slabs over the walls, lapped like scales: the sill's, the shoulder's and the one behind
     const W = (z, y0, y1, d) => {
