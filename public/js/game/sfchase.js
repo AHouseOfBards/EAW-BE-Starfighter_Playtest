@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { db } from '../gamedata.js';
 import { CockpitView } from './sfcockpitview.js';
 import { isFlightView } from './sfcinecams.js';
+import { padFeel } from './sfrumble.js';
+import { SF_PREFS } from './sfprefs.js';
 import { slipTunnel } from './sfslipspace.js';
 
 // The cinematic cameras (sfcinecams.js) are placed in the craft's own size (ChaseView.fit), so each frames every craft
@@ -38,8 +40,9 @@ const FLYBY = { ahead: 1.2, side: 1.2, up: 0.4, past: 7, far: 60, wait: 4 };
 
 const UNDER_HIGH = 0.6;
 
-// How much further than it flies the pilot's craft is drawn banked in a full turn (radians): 20 degrees more, 40 in all.
-const MORE_BANK = 0.35,
+// How much further than it flies the pilot's craft is drawn banked in a turn: `per` radians for each radian a second it
+// turns, `most` at most (45 degrees more, 65 in all), so the bank goes with the turn the craft makes and not the stick.
+const MORE_BANK = { per: 0.55, most: 0.8 },
   _bank = new THREE.Matrix4();
 
 // The speed streaks' pictures (ChaseView._makeVfxTexture), by kind.
@@ -579,7 +582,8 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
     this.bankUnit = u;
     if (fp) {
       const rolling = Math.abs(fp.rollRate) > 0.05,
-        to = rolling ? 0 : -Math.max(-1, Math.min(1, fp.yawRate * 1.2)) * MORE_BANK,
+        turn = u?.fstate?.rotVelYaw ?? -fp.yawRate,
+        to = rolling ? 0 : Math.max(-MORE_BANK.most, Math.min(MORE_BANK.most, turn * MORE_BANK.per)),
         was = this.moreBank || 0;
       this.moreBank = was + (to - was) * (1 - Math.exp(-(Math.abs(to) > Math.abs(was) ? 5 : 3.5) * dt));
     }
@@ -623,6 +627,7 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
       // (a fighter's only close by, and never much)
       felt = size >= 25 ? Math.min(0.6, (size * 0.6) / (d + 60)) - 0.05 : d < 250 ? 0.25 * (1 - d / 250) : 0;
     if (felt > 0) this.addShake(felt);
+    if (felt > 0.3) padFeel.feel('blast', Math.min(1.2, felt * 2));
   },
 
   // Shakes the view: hits and blasts (shock), the engines of a big ship close by (rumble), and the hyperspace tunnel.
@@ -637,12 +642,14 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
       swell = 0.7 + 0.3 * Math.sin(t * 0.9) * Math.sin(t * 2.3),
       steady = 0.0011 * (this.rumble || 0) + (this.inCockpit ? 0.0026 : 0.0034) * this.rideShake * swell,
       hit = 0.012 * this.shock * this.shock,
-      amp = steady + hit;
+      amp = (steady + hit) * SF_PREFS.shake;
+    // (a storm's gusts roll the view slowly about the way it looks, so the middle of it, where the pilot aims, stays put)
+    if (this.sway > 0.01) cam.rotateZ(0.016 * SF_PREFS.shake * this.sway * (Math.sin(t * 1.7) * 0.6 + Math.sin(t * 2.9 + 1.3) * 0.4));
     if (amp < 1e-5) return;
     cam.rotateX(amp * (Math.sin(t * 31) * 0.5 + Math.sin(t * 19.3 + 1.1) * 0.5));
     cam.rotateY(amp * (Math.sin(t * 27.1 + 2.4) * 0.5 + Math.sin(t * 16.7 + 0.6) * 0.5));
     // The tunnel also sways slowly from side to side.
-    cam.rotateZ(amp * Math.sin(t * 23.9 + 4) + 0.012 * this.rideShake * Math.sin(t * 1.3));
+    cam.rotateZ(amp * Math.sin(t * 23.9 + 4) + 0.012 * SF_PREFS.shake * this.rideShake * Math.sin(t * 1.3));
   },
 
   // The hyperspace tunnel around the ship or cockpit, as the films show it (depth-tested so the cockpit's struts and the
@@ -661,7 +668,7 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
         // strength, sways at a few hertz rather than buzzing, and dies away smoothly.
         const left = this.hyperShake / 0.48,
           rise = Math.min(1, (1 - left) / 0.2),
-          s = rise * rise * (3 - 2 * rise) * left * left;
+          s = rise * rise * (3 - 2 * rise) * left * left * SF_PREFS.shake;
         const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.02;
         const amp = (this.inCockpit ? 0.0045 : 0.006) * s;
         cam.rotation.z += Math.sin(t * 2.1) * amp;
@@ -684,7 +691,8 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
       const mat = new THREE.ShaderMaterial({
         uniforms: {
           uTime: { value: 0 },
-          uHyper: { value: 1 }
+          uHyper: { value: 1 },
+          uCap: { value: 9 } // (the brightest it may be: flashCap below)
         },
         vertexShader: `
           varying vec2 vUv;
@@ -696,6 +704,7 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
         fragmentShader: `
           uniform float uTime;
           uniform float uHyper;
+          uniform float uCap;
           varying vec2 vUv;
           // The film look: a churning blue cloud tunnel; nearing the end it blooms to white, thin streak lines come out of
           // the white, then (dropping out) they turn crisp on dark blue, shorten to dashes and dots, and space opens.
@@ -771,7 +780,7 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
             if (dropped < 0.5) {
               float s = smoothstep(0.72, 0.95, ride);
               col = mix(col * (1.0 - 0.3 * s), streakCol + 0.15, streak * s);
-              gl_FragColor = vec4(col, edgeFade);
+              gl_FragColor = vec4(col * min(1.0, uCap / max(max(col.r, max(col.g, col.b)), 0.001)), edgeFade);
               return;
             }
             // Dropping out: the streaks crisp on a dark blue that clears away, then shorten and go
@@ -781,7 +790,7 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
             float alpha = sA + bgA * (1.0 - sA);
             if (alpha < 0.01) discard;
             vec3 c = (streakCol * sA + bg * bgA * (1.0 - sA)) / alpha;
-            gl_FragColor = vec4(c, alpha * edgeFade);
+            gl_FragColor = vec4(c * min(1.0, uCap / max(max(c.r, max(c.g, c.b)), 0.001)), alpha * edgeFade);
           }
         `,
         side: THREE.DoubleSide,
@@ -811,10 +820,11 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
 
       // Bright vanishing-point core cap at the far end of the tunnel (fades away first as realspace opens.)
       const capMat = new THREE.ShaderMaterial({
-        uniforms: { uHyper: { value: 1 } },
+        uniforms: { uHyper: { value: 1 }, uCap: { value: 9 } },
         vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: `
           uniform float uHyper;
+          uniform float uCap;
           varying vec2 vUv;
           void main() {
             float d = length(vUv - 0.5) * 2.0;
@@ -828,7 +838,7 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
             float s = smoothstep(0.8, 1.0, ride);
             vec3 col = mix(core, mix(vec3(0.3, 0.45, 0.62), vec3(0.62, 0.8, 0.92), d), s);
             col = mix(col, vec3(0.02, 0.05, 0.14), smoothstep(0.0, 0.12, exitT));
-            gl_FragColor = vec4(col, a);
+            gl_FragColor = vec4(col * min(1.0, uCap / max(max(col.r, max(col.g, col.b)), 0.001)), a);
           }
         `,
         side: THREE.DoubleSide,
@@ -860,5 +870,8 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
     this.hyperTunnel.userData.rearMat.uniforms.uHyper.value = hf;
     this.hyperTunnel.userData.mat.uniforms.uHyper.value = hf;
     this.hyperTunnel.userData.capMat.uniforms.uHyper.value = hf;
+    // (its white at the ride's end is held down by the pilot's flash strength: at the least of it, to a mid blue)
+    const cap = SF_PREFS.flash < 1 ? 0.3 + 0.7 * SF_PREFS.flash : 9;
+    for (const k of ['mat', 'rearMat', 'capMat']) this.hyperTunnel.userData[k].uniforms.uCap.value = cap;
   }
 });

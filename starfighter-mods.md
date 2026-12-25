@@ -92,6 +92,7 @@ A source can also set these fields. Each is described where it is used:
 | `shotStyles`, `hitFlashes` | How shots made of particles are drawn, and the light where they land | [5](#5-check-shots-gun-sounds-and-engines) |
 | `craftLooks`, `effectScale` | A craft's hull tone and engine colour, and lights or craft explosions drawn smaller | [5](#5-check-shots-gun-sounds-and-engines) |
 | `craftHitMax` | The most one hit from a ship takes from a craft | [7](#7-balance-the-ships) |
+| `ownTorps` | Torpedoes of the mod's craft with damage far from other games': they hit ships as the craft's profile says | [7](#7-balance-the-ships) |
 | `slipspace` | Ships and craft arrive and leave through a portal | [9](#9-check-arrivals-collision-and-maps) |
 | `skies` | The mod's own skies, one to a map | [9](#9-check-arrivals-collision-and-maps) |
 | `weaponClasses` | How heavy a ship's shots are drawn | [5](#5-check-shots-gun-sounds-and-engines) |
@@ -1197,9 +1198,10 @@ of that ID. The functions are in one file for each group:
 | `sfcabinsrebel.js`, `sfcabinsimperial.js`, `sfcabinsunderworld.js` | The base game's three sides |
 | `sfcabinsclone.js` | Republic, Separatist, droid and Naboo craft |
 | `sfcabinsrim.js` | Chiss, Hutt and corporate craft, gunboats, old freighters |
-| `sfcabinshalo.js` | UNSC and Covenant craft |
+| `sfcabinshalo.js` | UNSC craft |
 | `sfcabinsown.js` | Craft that share a cockpit's instruments but have a canopy of their own (`OWN` in `sfcockpitcabins.js` names them). One may give only `out`, what is seen of the craft outside, and keep the shared window |
-| `sfcabinsliving.js` | Grown ships: the coral craft and the Sekotan ship |
+| `sfcabinscov.js`, `sfcabinsseraph.js`, `sfcabinscerastes.js` | Covenant craft, cast in one piece; `sfcabinscovshell.js` is what the last two share |
+| `sfcabinsvong.js`, `sfcabinschamber.js`, `sfcabinssekotan.js` | Grown ships: the Coralskipper, the Yorik-Grutta and the Sekotan ship; `sfcabinsgrown.js` is what they share, `sfcabinsclay.js` the clay they and the Covenant craft are made of |
 | `sfcabinparts.js` | What they share: dashboards, seats, sticks, windows, panels |
 | `sfcockpitkit.js`, `sfcockpitlook.js` | The single parts, the materials and the light |
 
@@ -1234,11 +1236,24 @@ of that ID. The functions are in one file for each group:
 | One piece of blown glass, with or without hoops | `bubble()` |
 | A cabin with no corners | `shell()`, with `limb()` for ribs, horns and stalks and `strip()` for lines of light |
 | Padding, plates with holes, bundles of cable, weld seams | `quilt()`, `holed()`, `loom()`, `weld()` |
+| Where a bar meets a sill or another bar | `cage()` sets a shoe there by itself; `corner()` for a cast block, `ring()` for a closed frame; `k.limb()` with `close: 'roll'` for a round end |
+| A plate or board on a slanted wall | `k.on(quad, (kit, W, H) => ...)`, one plate for each flat wall |
+| Racks that show the craft's own load | The part `'arms'` in a `board()` or `cheek()` |
+| A TIE's ball, window, wing roots, desk and hatch | `tieBall()`, `tieWindow()`, `tieRoots()`, `tieDesk()` in `sfcabinsimperial.js` |
+
+**A craft that shares a cockpit but not its shape** gets a row with `like('the cockpit', build)` and a line in `OWN`. Most
+cabins take a second argument for this: the X-wing's its nose and wings, the clan cabin its `shape`, the freighter's its
+dashboard and tint, the TIE bomber's and Phantom's their window. A cabin can also be built for one load: `makeCabin()` takes
+what the craft carries, so its signs say MISSILES or TORPEDOES as the craft does, and a craft without ordnance says so.
 
 - `casting()` needs 9 mm or more between its outline and each screen's corner. Less than that covers the screen.
 - `caution()` must stand high enough not to cover the screens' titles.
 - What `cheek()` shows at the bottom is cut off on some screens. Repeat it on a screen or in `caution()`.
-- The Starfighter minimap covers the lower left corner of the view. Put nothing there that the pilot needs.
+- The Starfighter minimap covers the lower left corner of the view. Put nothing there that the pilot needs:
+  the left `cheek()` moves its instruments out of that corner and fills it with spare switches.
+- LOCK, MISSILE and HEAT are each shown once in a cabin. Say each lamp once.
+- What stands on a curved or slanted frame is turned with it.
+- A band or a line of light that bends is one piece: `strip()` or `k.ribbon()`, not two boxes.
 
 **Set the cabin in its craft.** Lay it over the craft's model at the model's length, with the pilot's eye where the canopy
 is. The windows should be where the model has them, and the cabin should not stand out of the hull. A craft that shares a
@@ -1250,8 +1265,13 @@ cabin while the pilot is in the Hangar, and it goes to the graphics card about 2
 the part of the view it covers, not how many parts it has.
 
 `node tools/test-sf-cockpits.mjs` checks every cabin for gaps in the walls, for hull inside the cabin, and that the view
-ahead is clear. It can't tell you that a part floats or that a label is too long. Look at it ahead, left, right, down and
-up, in space and over land.
+ahead is clear.
+
+`node tools/sf-cabin-faults.mjs <cabin>` finds the faults of one cabin, and must say 0: a part in front of a screen or a
+label, a row cut off by the view's lower edge, instruments under the minimap, an end in mid-air, a part held by nothing, a
+sign said twice and a face sunk in its board. `--where` gives each place. It can't see a plate that cuts into the next, a
+lever that goes through a board when it moves, or a shape that is not the craft's. For those, look at the cabin at full
+size with the HUD on, ahead, left, right, up, down and back, in space and over land.
 
 ### Names and text
 

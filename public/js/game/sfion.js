@@ -3,6 +3,8 @@
 // Drawing only: the simulation decides who is hit (sim.js damage, ionStun). It follows the slowdown itself, so it shows
 // exactly while the craft is slowed.
 
+import { SF_PREFS } from './sfprefs.js';
+
 // The seconds an ion hit will keep slowing a unit, or 0. A shot that drains its power cuts its engines (ENGINES_OFF); a
 // stunning one slows it (ION).
 export function ionLeft(u) {
@@ -95,7 +97,7 @@ export function drawIonView(ctx, u, { width, height, scale = 1, cockpit = 0, lab
     now = u.world?.time ?? 0,
     slot = Math.floor(now * ARCS_PER_SECOND),
     fade = Math.min(1, left / 1.5),
-    strength = (0.55 + 0.45 * cockpit) * fade,
+    strength = (0.55 + 0.45 * cockpit) * fade * SF_PREFS.flash,
     cx = width / 2,
     cy = height / 2;
   ctx.save();
@@ -138,7 +140,7 @@ export function drawIonView(ctx, u, { width, height, scale = 1, cockpit = 0, lab
     const w = 250 * scale,
       h = 36 * scale,
       x = cx - w / 2,
-      y = cy + 128 * scale,
+      y = cy + (cockpit > 0.5 ? 58 : 128) * scale, // (in the cockpit, over the dash and its warnings)
       pulse = 0.75 + 0.25 * Math.sin(now * 9);
     let total = left;
     for (const s of u.statuses) if (s.kind === 'ENGINES_OFF' || s.kind === 'ION') total = Math.max(total, s.dur);

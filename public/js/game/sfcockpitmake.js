@@ -2,15 +2,25 @@
 // page has a worker do it (sfcockpitworker.js) while the pilot is still in the Hangar; without workers it is done here.
 
 import { CABINS } from './sfcockpitcabins.js';
+import { seat } from './sfcabinfit.js';
 import { Kit, SHEET_H, SHEET_W, packShape } from './sfcockpitkit.js';
-import { surfacePixels, windowPixels } from './sfcockpitlook.js';
+import { GROWN_SURFACES } from './sfcockpitgrown.js';
+import { moreSurfaces, surfacePixels, windowPixels } from './sfcockpitlook.js';
+
+moreSurfaces(GROWN_SURFACES);
 
 // { inside, outside, glass, moving, panels, screens, scopes, sheet, mask }, and the buffers in it that can be handed over.
-export function makeCabin(id) {
+// `load`: what the craft carries, missile, torpedo or none (its racks are marked with it).
+export function makeCabin(id, load = '') {
   const def = CABINS[id],
     k = new Kit(def.seed);
+  k.load = load;
   def.build(k);
+  // (one that was grown has nothing in it that was set there by itself)
+  if (!def.look?.grown) seat(k);
+  k.smoothGlass();
   k.shade();
+  k.light?.();
   const sheet = k.sheet.finish(),
     shapes = [k.inside, k.outside, k.glass, ...k.moving.map(m => m.shape)];
   // (the sheet is cut off where its panels end)
@@ -21,7 +31,7 @@ export function makeCabin(id) {
       inside,
       outside,
       glass,
-      moving: k.moving.map(({ name, pivot, hull }, i) => ({ name, pivot, hull, shape: rest[i] })),
+      moving: k.moving.map(({ name, pivot, hull, face }, i) => ({ name, pivot, hull, face, shape: rest[i] })),
       panels: k.panels(),
       screens: k.screens.map(s => ({ ...s, m: s.m.toArray() })),
       scopes: k.scopes.map(s => ({ ...s, m: s.m.toArray() })),

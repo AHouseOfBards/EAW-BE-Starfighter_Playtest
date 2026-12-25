@@ -16,8 +16,6 @@ const RENDER_THREAD = typeof location !== 'undefined' && new URLSearchParams(loc
 // near plane no closer than WORLD_NEAR: one as near as the cockpit's leaves the depth buffer too coarse far off, and
 // the surfaces of ships and planets flicker through each other.
 const COCKPIT_LAYER = 3;
-// The view angle (degrees) the cockpit is drawn at in the Starfighter modes, whatever the world's is.
-const PIT_FOV = 49;
 const WORLD_NEAR = 1.5;
 import { ParticleManager, particleReach } from '../particles.js';
 import { basisOf } from '../particlesim.js';
@@ -34,6 +32,7 @@ import { Instances, mulInto } from './instances.js';
 import { fitShadowToView } from './shadowfit.js';
 import { ShotModels, shotEffectFrame, startShotIdle } from './shotmodels.js';
 import { drawHeroFx } from './sfherofx.js';
+import { startFall } from './sfair.js';
 import { FAR_BOLT_STRIDE } from './sffarbolts.js';
 import { farGeometry } from './farmesh.js';
 import { LaserBatch } from './laser.js';
@@ -50,7 +49,7 @@ import { slipHides, slipOf } from './sfslip.js';
 import { cutRemains, slipClouds } from './sfslipspace.js';
 import { toneSky } from './sfscenery.js';
 import { ShotStyles } from './sfshotstyles.js';
-import { craftLook, effectScale, effectSecs, nozzlesOf, softEngines, toneCraft } from './sfcraftlook.js';
+import { ENGINE_DROP, craftLook, effectScale, effectSecs, nozzlesOf, softEngines, toneCraft } from './sfcraftlook.js';
 import { drawWear } from './sfdamage.js';
 import { SfFx } from './sffx.js';
 import { HurtCraft, drawDust, gunFlash, nearBolt } from './sfflightfx.js';
@@ -58,6 +57,7 @@ import { SHIP_FLASH, THREAD_LONG, THREAD_WIDE, threadBolt } from './sfbolts.js';
 import { drawnAs, shotLight } from './sffactions.js';
 import { isFlightView } from './sfcinecams.js';
 import { rendererMethods } from './sfrender.js';
+import { PIT_FOV } from './sfpanels.js';
 import { mixin } from './sfmixin.js';
 
 // The glow of a mod starfighter's torpedo and missile in the Starfighter modes (shots, below): warm red, pale amber.
@@ -399,8 +399,6 @@ export class CameraRig {
   }
 }
 
-// An engine effect's ring sprites (sffactions' sources: HR's OotF_UNSC_Engine_Blue_Ring), left out where it is carried.
-const ENGINE_RING = /RING/i;
 const RING_GRID = 8,
   RING_GRID_BIG = 32,
   RING_BIG = 80;
@@ -1758,9 +1756,10 @@ export class Renderer {
         boom,
         size
       };
+      if (this.sfLandView && this.sfKick) startFall(this.sfLandView.air, path, holder.position, vx, vy, vz);
       u.wreck = { x: u.x, y: u.y, gone: false };
     }
-    this.clones.push({ holder, inst, state, proxies, age: 0, limit, path, wreck: u.wreck || null, end: end ? this.particleOf(end) : '', size: size || 40 });
+    this.clones.push({ holder, inst, state, proxies, age: 0, limit: path?.fall ? path.fall.most : limit, path, wreck: u.wreck || null, end: end ? this.particleOf(end) : '', size: size || 40 });
     if (this.gloryCamera && type.str('Glory_Cinematics')) this.gloryCamera.begin(type, holder);
   }
 
@@ -1772,6 +1771,7 @@ export class Renderer {
   spinStep(c, dt) {
     const P = c.path,
       p = P.p;
+    if (P.fall) return P.fall.step(c.holder, dt); // (over a planet: sfair.js)
     P.done += P.speed * dt;
     if (P.done >= P.length) return false;
     const f = (P.done / P.length) * 3,
@@ -1978,7 +1978,7 @@ export class Renderer {
         points: u.proxyPoints(px),
         basis: u.proxyBasis(px),
         local: !!u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)),
-        drop: u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)) ? ENGINE_RING : null
+        drop: u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)) ? ENGINE_DROP : null
       }
     );
     px.engine = /engine/i.test(px.name) || (!!u.world?.starfighterMode && /^pe_/i.test(px.name));
@@ -2122,7 +2122,8 @@ export class Renderer {
 
   // (`heavy`: how much larger a fleet ship's shot is drawn in a Starfighter battle, 1 for any other; its strike is as large)
   hit(x, y, z, size, file = '', minimumDetail = -1, heavy = 1) {
-    this.shotStyles.hit(file, x, y, z);
+    // (true: drawn in place of the mod's own effect)
+    if (this.shotStyles.hit(file, x, y, z)) return;
     if (x === undefined || gfx.particle <= minimumDetail) return;
     if (heavy > 1 && this.sfFx?.on) return this.sfFx.strike(x, y, z || 0, heavy, false);
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
@@ -2139,9 +2140,11 @@ export class Renderer {
   }
 
   shieldHit(x, y, z, target, file = '', minimumDetail = -1, heavy = 1) {
-    this.shotStyles.hit(file, x, y, z);
+    if (this.shotStyles.hit(file, x, y, z)) return;
     if (x === undefined || gfx.particle <= minimumDetail) return;
     if (heavy > 1 && this.sfFx?.on) return this.sfFx.strike(x, y, z || 0, heavy, true);
+    // (a craft's shield in a Starfighter battle: a small splash that goes along with it)
+    if (target?.isFighter && this.sfFx?.on) return this.sfFx.graze(x, y, z || 0, target);
     if (file && this.fxParticles.systems.length < 450 && this.fxParticles.state(file) === 'ready') {
       // (in the Starfighter modes as large and as long as its source says: a mod's strike may be far too much beside a pilot)
       if (this.sfFx?.on) this.fxParticles.burst(file, x, y, z, effectScale(file), effectSecs(file));
@@ -2333,7 +2336,7 @@ export class Renderer {
     sp.begin();
     // (the Starfighter modes' fire, smoke and blasts: made with their first battle)
     if (world?.starfighterMode) {
-      (this.sfFx ||= new SfFx(this.scene, sp)).begin(!!world.sfLand);
+      (this.sfFx ||= new SfFx(this.scene, sp)).begin(!!world.sfLand, world.sfLand && this.sfKick ? this.sfLandView?.air : null);
       slipClouds(this.sfFx);
     }
     this.ownSprites.begin();
@@ -2710,7 +2713,8 @@ export class Renderer {
         if (!world.starfighterMode) {
           if (u.inNebula || u.haze || opacity < 1) this.updateHaze(u, dt, opacity);
         } else if (u.cloaked || u.fogFading) this.updateHaze(u, dt, u.cloaked ? 0.28 : 1, false); // (a Hero hidden: its own side sees through it)
-        if (u.modeProxies)
+        // (a Hero's abilities have looks of their own in the Starfighter modes: sfherofx.js)
+        if (u.modeProxies && !(world.starfighterMode && u.isFighter))
           for (const px of u.modeProxies)
             if (!px.on && u.modeOn(px.mode)) {
               px.on = true;
@@ -2875,7 +2879,7 @@ export class Renderer {
         }
       }
     }
-    hurt?.end(world.time, dt, sp, this.puff);
+    hurt?.end(world.time, dt, sp, this.puff, this.sfFx?.on ? this.sfFx.air : null);
     if (flown && !flown.hyper && this.chase?.on && !(this.chase.hyperFrac > 0.01)) drawDust(sp, cpos, flown, 1);
     if (world?.starfighterMode) endHyperFx(sp, bolts, lit, cam.position, this.scene);
     if (world?.starfighterMode) this.stepIdlers(dt, cam);
@@ -3100,7 +3104,7 @@ export class Renderer {
     r.gpuLabel = 'post';
     if (offscreen) post.end(cam);
     r.gpuLabel = 'flare';
-    if (post.flare) post.drawFlare(cam, this.sunPoint(cam), this.sunBlocked(world, cam), dt || 0.016);
+    if (post.flare) post.drawFlare(cam, this.sunPoint(cam), this.sunBlocked(world, cam) || !!(this.chase?.inCockpit && this.chase.cockpit?.hidesSun?.()), dt || 0.016);
     r.gpuLabel = null;
     if (r.endFrame) r.endFrame();
     if (r.isMirror) r.flush();

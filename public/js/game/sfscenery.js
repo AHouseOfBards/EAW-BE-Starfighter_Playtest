@@ -89,6 +89,10 @@ function sizeOf(t) {
   return sizes.get(t);
 }
 
+// Whether unit `u` is one of the map's fields: rocks, a nebula or an ion storm. A mod's script can give them to a side of its
+// own, which would make each an enemy to every pilot: none is one to mark, to lock on to or to call out.
+export const isField = u => !!u?.type && (u.type.bool('Is_Asteroid_Field') || u.type.bool('Is_Nebula') || u.type.bool('Is_Ion_Storm'));
+
 // Which of the Map options map object `o` (a placed object of the map) comes under: 'scenery', 'asteroids', 'nebulae'
 // or 'structures'; null for one that always stays.
 export function sfMapKind(o) {

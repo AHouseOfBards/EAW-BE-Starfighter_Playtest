@@ -10,7 +10,7 @@ import { followPilot } from './sflogbook.js';
 import { ChaseView } from './chaseview.js';
 import { PlayerFlightInput } from './sfplayerflight.js';
 import { gunsLocked } from './sfheat.js';
-import { CHARGE_TIME, sfAltFire } from './sfaltfire.js';
+import { CHARGE_TIME, altFireOf, sfAltFire } from './sfaltfire.js';
 import { starfighterCapabilities } from './sfdefs.js';
 import { heroAbilityView, heroAbilityBlock } from './sfheroabilities.js';
 import { FlightFeel } from './sfflightfeel.js';
@@ -26,10 +26,12 @@ import { sbfLog } from './sflog.js';
 import { officerForFaction, rosterForFaction } from './sffactions.js';
 import { CockpitView } from './sfcockpitview.js';
 import { lastFlown, setLastFlown } from './sfprefs.js';
+import { padFeel } from './sfrumble.js';
 import { hardcoreOn } from './sfhardcore.js';
 import { HitSound } from './sfreticle.js';
 import { FlightCues } from './sfcues.js';
 import { slipHides, slipOut } from './sfslip.js';
+import { isField } from './sfscenery.js';
 
 // Seconds left on a battle clock that are called out; how often (ms) a tail and leaving the battle sound at most, and
 // how long a craft must sit on the pilot's tail first.
@@ -61,6 +63,12 @@ const SF_COCKPIT_WARM_AT = 60;
 const craftOf = key => {
   const t = db.type(key || '');
   return t && (t.has('Squadron_Units') ? t.list('Squadron_Units')[0] : t.name);
+};
+// (what a craft's own cockpit says it carries: craft that share a cabin differ)
+CockpitView.loadOf = name => {
+  const t = db.type(name || ''),
+    c = t && starfighterCapabilities(t);
+  return !c ? '' : c.canTorp && !altFireOf(t) ? c.ordnanceKind : 'none';
 };
 
 export const uiMethods = ({ rideFrac }) => ({
@@ -232,8 +240,9 @@ export const uiMethods = ({ rideFrac }) => ({
   targetableHardpointsOf(t) {
     // A Fleet Battle ship's hardpoints are no target (sfNoHp): it is aimed at, and hit, as one hull.
     if (!t || t.dead || t.isFighter || t.sfNoHp || !t.hardpoints || !t.hardpoints.length) return [];
-    const dest = t.hardpoints.filter(hp => hp.alive && hp.targetable && hp.destroyable);
-    return dest.length ? dest : t.hardpoints.filter(hp => hp.alive && hp.targetable);
+    // (nor is one that cannot be destroyed, or not yet)
+    const mode = this.world.starfighterMode;
+    return t.hardpoints.filter(hp => hp.alive && hp.targetable && hp.destroyable && !mode?.closedPart?.(hp));
   },
 
   // Target Ahead (T, a controller's LT): what the nose is on is locked, every time. A hardpoint the aim is on, with its
@@ -387,14 +396,15 @@ export const uiMethods = ({ rideFrac }) => ({
   },
 
   // 'ceiling' or 'floor' for a moment after the pilot's craft reaches the top or bottom of the battle (its altitude
-  // limit, or a planet below), so the push back is understood; '' otherwise. (sfhud.js draws it.)
+  // limit, or a planet below), so the push back is understood; '' otherwise. Over a land map the ground is there to see,
+  // and has no warning. (sfhud.js draws it.)
   zEdgeWarn(lead, nowMs) {
     if (!lead || lead.hyper || !this.world?.starfighterMode) return '';
     const [lo, hi] = playerZLeash(),
       z = lead.z || 0,
       floor = Math.max(lo, floorAt(this.world, lead.x, lead.y));
     if (z >= hi - 8) this.zEdgeHit = { at: nowMs, side: 'ceiling' };
-    else if (z <= floor + 8) this.zEdgeHit = { at: nowMs, side: 'floor' };
+    else if (!this.world.sfLand && z <= floor + 8) this.zEdgeHit = { at: nowMs, side: 'floor' };
     const h = this.zEdgeHit;
     return h && nowMs - h.at < ZEDGE_SHOW ? h.side : '';
   },
@@ -407,14 +417,14 @@ export const uiMethods = ({ rideFrac }) => ({
   },
 
   updateFlightFeel() {
-    if (!this.world?.starfighterMode) return this.flightFeel?.rush(0);
+    if (!this.world?.starfighterMode) return this.flightFeel?.hold();
     const lead = this.flownLead();
     if (this.sfArrival && lead && !lead.hyper) {
       this.game.audio?.play?.(this.sfArrival);
       this.sfArrival = null;
     }
     if (this.game.audio?.ear && !this.game.paused) this.feel().update(this.world, lead, this.flightInput, this.r.chase);
-    else this.flightFeel?.rush(0);
+    else this.flightFeel?.hold();
   },
 
   flightLoops(list) {
@@ -582,6 +592,13 @@ export const uiMethods = ({ rideFrac }) => ({
       if (d.kind === 'hero_arrival' && d.pilotId !== undefined && d.pilotId === this.player?.id) return;
       // A Hero's arrival and a clock running low change nothing a pilot has to do: news. The rest are orders.
       if (d.kind === 'hero_arrival' || d.kind === 'deep_strike_alert') this.sfNotices.show('news', { text: [title, subtitle].filter(Boolean).join(' · ') });
+      else if (d.kind === 'deep_strike_loss') {
+        this.sfNotices.progress({ title, subtitle, progress: isAtk ? 'good' : 'bad' });
+        // (quieter than new orders)
+        if (this.game.audio) this.game.audio.boostNext = 0.6;
+        this.game.audio?.play?.(isAtk ? 'GUI_Ability_Recharge_SFX' : 'GUI_Button_Press_2_SFX');
+        return;
+      } else if (d.kind === 'deep_strike_phase') this.sfNotices.newOrders({ title, subtitle });
       else this.sfNotices.show('banner', { title, subtitle });
       if (d.kind === 'bomber_raid') {
         this.playStrikeVoice(isAtk);
@@ -1098,6 +1115,7 @@ export const uiMethods = ({ rideFrac }) => ({
   },
 
   onBattlefrontTorp(d) {
+    if (this.world?.starfighterMode) padFeel.feel('launch');
     if (d && typeof d.ammo === 'number') this.torpAmmo = d.ammo;
     if (d && typeof d.reload === 'number') this.torpReloadTimer = d.reload;
     this.fireTorpPulse = 0;
@@ -1222,9 +1240,10 @@ export const uiMethods = ({ rideFrac }) => ({
   canLockTarget(u, lead) {
     if (!u || u.dead || u.sfInvincible || u.sfSetPiece || !u.player || u.player.id < 0 || u.player.team === lead.player.team || !this.world.viewerSees(u)) return false;
     if ((u.spawnProtectUntil || 0) > this.world.time || slipHides(u, u.x, u.y)) return false;
+    if (this.world.starfighterMode?.closedTarget?.(u)) return false;
     if (u.isFighter && this.world.jammed(u)) return false; // (a Hero's jamming or flares)
     if (u.isPad && !(u.maxHealth > 0)) return false;
-    return !(u.type && (u.type.bool('Is_Nebula') || u.type.bool('Is_Ion_Storm')));
+    return !isField(u);
   },
 
   // Who has hit the craft the pilot is flying, the latest first (a few of them, for Target My Attacker): the same craft

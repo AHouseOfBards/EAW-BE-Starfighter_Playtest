@@ -19,6 +19,7 @@ import { landWater } from './sflandwater.js';
 import { landGlow, lightOf } from './sflandglow.js';
 import { bloomsOf, cardsOf, grassOf, groundUnder, snowOf, tuftsOf } from './sflandtufts.js';
 import { fillGround } from './sflandtex.js';
+import { LandAir } from './sfair.js';
 
 const DEG = Math.PI / 180;
 const CHUNK = 32; // (grid cells to a side of one piece of the ground)
@@ -470,6 +471,8 @@ export async function layLandView(renderer, world) {
     return true;
   };
   kickHits(renderer);
+  // the air over it: haze and cloud that stream past, vapour, the fall of wrecks, the wind (sfair.js)
+  const air = new LandAir(renderer, world, land, lighting.fogTint.value.toArray());
   // the ground battle about the base, only to be seen (`?nofight` leaves it out)
   const fight = globalThis.location && new URLSearchParams(location.search).has('nofight') ? null : new LandFight(renderer, world, land, root, kick);
   if (fight) {
@@ -486,6 +489,7 @@ export async function layLandView(renderer, world) {
   kick.draw = function (w, fx, dt, eye) {
     drawn.call(this, w, fx, dt, eye);
     dress.burning(fx, eye);
+    air.draw(fx, eye);
   };
   const black = document.createElement('div');
   black.style.cssText = 'position:fixed;inset:0;background:#000;pointer-events:none;z-index:49;opacity:0;display:none';
@@ -511,6 +515,7 @@ export async function layLandView(renderer, world) {
     kick,
     fight,
     dress,
+    air,
     counts: props.userData.counts,
     frame(dt, r) {
       for (const f of ticks) f(dt);
@@ -523,6 +528,7 @@ export async function layLandView(renderer, world) {
       black.style.display = k > 0 ? '' : 'none';
       black.style.opacity = k;
       dress.frame(dt, r);
+      air.step(dt, lead, renderer.camera.position);
       fight?.frame(dt);
       lighting.fogRange.value.set(HAZE[0] * (1 - dress.weather.fog), HAZE[1]);
       material.uniforms.detail.value = 1;

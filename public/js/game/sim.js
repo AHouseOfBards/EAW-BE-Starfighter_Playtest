@@ -2243,7 +2243,10 @@ export class Unit {
     }
     if (b.health !== (old.health ?? 1)) this.rescaleHealth(b.health / (old.health ?? 1));
     const oldMax = this.maxShield;
-    this.maxShield = this.type.num('Shield_Points', 0) * b.shield * (adj ? adj.shield : 1);
+    // (in a starfighter mode a craft's or ship's full shields are the mode's own, not its file's (sfstats.js, sfdeepstrike.js):
+    // a bonus raises or lowers those)
+    if ((this.world.starfighterMode || this.world.sfModeAside) && old.shield > 0) this.maxShield *= b.shield / old.shield;
+    else this.maxShield = this.type.num('Shield_Points', 0) * b.shield * (adj ? adj.shield : 1);
     if (this.maxShield > oldMax) this.shield += this.maxShield - oldMax;
     else if (this.shield > this.maxShield) this.shield = this.maxShield;
     if (this.energy && b.energy !== (old.energy ?? 1)) {
@@ -3918,6 +3921,9 @@ export class World {
   ) {
     // A script's Take_Damage is plain damage, and the engine lets plain damage through Make_Invulnerable.
     if (target.dead || unshown(target) || (target.invulnerable && !script) || target.limbo) return;
+    // (in the Starfighter modes a map's rocks, debris and storms shoot at nothing: Awakening of the Rebellion gives them
+    // hidden guns that weaken, strengthen or hurt whatever is near)
+    if ((this.starfighterMode || this.sfModeAside) && proj && from?.player?.id < 0) return;
     if (this.cheatFlags && this.cheatFlags.isGodlike(target, target.player)) return;
     const retreating = this.retreatState?.list.has(target);
     if (retreating) {
@@ -3926,7 +3932,8 @@ export class World {
     }
     if (proj && from && from.mods && from.mods.diminish !== false && normalDamage(proj)) amount *= diminishedHit(target, this.time);
     amount *= target.mods.damageTaken * this.defenseOf(target);
-    if (proj) this.projectileMods.apply(this.time, target, proj, (u, pm, fresh) => {
+    // (nor does any shot strengthen or weaken a craft there)
+    if (proj && !this.sfFighter(target)) this.projectileMods.apply(this.time, target, proj, (u, pm, fresh) => {
       if ((u.cmods ||= new CombatMods()).set(pm.type, pm.key, pm, pm.value)) u.applyBonuses();
       if (fresh && pm.spaceFx && this.viewerSees(u)) this.fx.attachFx?.(u, pm.spaceFx, pm.dur);
     });
