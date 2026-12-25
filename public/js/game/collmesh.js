@@ -56,7 +56,7 @@ export function warmSolids(models) {
     }
 }
 
-function meshSet(model, store, keep) {
+export function meshSet(model, store, keep) {
   if (!model) return null;
   if (store.has(model)) return store.get(model);
   const bones = restBones(model),

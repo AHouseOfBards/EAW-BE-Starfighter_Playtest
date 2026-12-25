@@ -1,8 +1,10 @@
 // The key systems of a Deep Strike target whose mod lets none of its hardpoints be shot away (all of Humanity's
 // Retaliation's, and living ships): some of its own are opened for the raid, so that its second phase has something to
 // destroy. A target with two or more systems that can be destroyed keeps those (sfdeepstrike.js markSystems).
-import { meshHitNormal, solidOf } from './collmesh.js';
+import { meshHitNormal, meshSet, solidOf } from './collmesh.js';
+import { craftEngines } from './sfengines.js';
 import { MATCH } from './sfshipguns.js';
+import { BufferAttribute, BufferGeometry, Mesh, ShaderMaterial, Vector3 } from '../../vendor/three/build/three.module.js';
 
 // The kinds of hardpoint a raid's words mean by a key system, one of each first. A living ship's dovin basal, which is
 // its engine and its shield, is a WEAPON_SPECIAL.
@@ -84,12 +86,14 @@ export function pickSystems(u) {
   const add = h => {
     if (h && list.every(o => between(place(h), place(o)) >= long * (kindOf(o) === kindOf(h) ? APART : CLOSE))) list.push(h);
   };
-  const tough = (a, b) => b.maxHealth - a.maxHealth || Math.abs(a.local.y) - Math.abs(b.local.y);
+  // (a hangar whose mouth is open to space before one that opens into the hull or is shut in by it)
+  const shut = h => (BAY.test(kindOf(h)) && mouthOf(u, h)?.shut ? 1 : 0);
+  const tough = (a, b) => shut(a) - shut(b) || b.maxHealth - a.maxHealth || Math.abs(a.local.y) - Math.abs(b.local.y);
   for (const kind of KINDS) add(all.filter(h => kind.test(kindOf(h))).sort(tough)[0]);
   // then the systems furthest from those
   const rest = all.filter(h => KINDS.some(k => k.test(kindOf(h))) && !list.includes(h));
   while (list.length < MOST && rest.length) {
-    rest.sort((a, b) => room(b) - room(a));
+    rest.sort((a, b) => shut(a) - shut(b) || room(b) - room(a));
     add(rest.shift());
   }
   for (const h of all.filter(h => h.isWeapon && !list.includes(h)).sort(tough)) if (list.length < LEAST) add(h);
@@ -109,9 +113,95 @@ export function openSystems(u, list) {
   }
 }
 
+// A hangar's mouth: `at`, its place in the ship's space, and `shut`, whether the way out of it is not clear. A model may
+// have the mouths as a mesh of their own (the Covenant's glowing windows): then the middle of the nearest of those. Else
+// the hardpoint itself, which stands in the mouth and points out of it or into it. No place where neither is so.
+const BAY = /FIGHTER_BAY|HANGAR/i,
+  WAY_OUT = 100, // the least clear way in front of a mouth
+  WINDOW = 400; // how far a mouth's own mesh may be from its hardpoint
+const windows = new WeakMap(),
+  mouths = new WeakMap();
+function mouthOf(u, h) {
+  if (mouths.has(h)) return mouths.get(h);
+  const hull = u.rawModel && solidOf(u.rawModel),
+    p = h.local,
+    k = u.scale || 1,
+    far = 3 * Math.max(u.hitA || 0, u.hitB || 0, u.hitC || 0);
+  if (!hull || !(far > 0)) return null;
+  const clear = (at, d) => {
+    const t = meshHitNormal(hull, at[0], at[1], at[2], (d[0] * far) / k, (d[1] * far) / k, (d[2] * far) / k);
+    return t < 0 ? Infinity : t * far;
+  };
+  const from = [p.y / k, -p.x / k, p.z / k],
+    pane = paneNear(meshSet(u.rawModel, windows, m => !m.hidden && !m.collision && /HANGAR/i.test(m.name || ''))?.T, from, WINDOW / k),
+    at = pane ? pane.at : from,
+    way = pane ? pane.way : [p.ay || 0, -(p.ax || 0), p.az || 0];
+  let best = null;
+  if (Math.hypot(way[0], way[1], way[2]) > 0.5)
+    for (const e of [1, -1]) {
+      const d = way.map(v => v * e),
+        // (off a pane first, which is itself part of the hull)
+        off = at.map((v, i) => v + (d[i] * LIFT) / k),
+        free = clear(off, d);
+      if (!best || free > best.free) best = { free, off };
+    }
+  const out = pane || best?.free >= WAY_OUT ? (best ? best.off : at) : null,
+    mouth = { at: out && { x: -out[1] * k, y: out[0] * k, z: out[2] * k }, shut: !(best?.free === Infinity) };
+  mouths.set(h, mouth);
+  return mouth;
+}
+
+// The middle and the facing of the pane of `T` (triangles that share corners) nearest to `p`, within `reach`.
+function paneNear(T, p, reach) {
+  if (!T) return null;
+  const n = T.length / 9,
+    corners = i => [0, 3, 6].map(c => [T[i * 9 + c], T[i * 9 + c + 1], T[i * 9 + c + 2]]),
+    key = c => c.map(v => v.toFixed(2)).join();
+  let first = -1,
+    least = reach;
+  for (let i = 0; i < n; i++) {
+    const on = nearestOn(T.subarray ? T.subarray(i * 9, i * 9 + 9) : T.slice(i * 9, i * 9 + 9), p),
+      d = Math.hypot(on[0] - p[0], on[1] - p[1], on[2] - p[2]);
+    if (d < least) {
+      least = d;
+      first = i;
+    }
+  }
+  if (first < 0) return null;
+  const mine = new Set([first]),
+    met = new Set(corners(first).map(key));
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (let i = 0; i < n; i++)
+      if (!mine.has(i) && corners(i).some(c => met.has(key(c)))) {
+        mine.add(i);
+        for (const c of corners(i)) met.add(key(c));
+        grew = true;
+      }
+  }
+  const at = [0, 0, 0],
+    way = [0, 0, 0];
+  let all = 0;
+  for (const i of mine) {
+    const [a, b, c] = corners(i),
+      e = b.map((v, j) => v - a[j]),
+      f = c.map((v, j) => v - a[j]),
+      x = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]],
+      area = Math.hypot(x[0], x[1], x[2]),
+      turn = x[0] * way[0] + x[1] * way[1] + x[2] * way[2] < 0 ? -1 : 1; // (a pane may be drawn from both sides)
+    all += area;
+    for (let j = 0; j < 3; j++) {
+      at[j] += (area * (a[j] + b[j] + c[j])) / 3;
+      way[j] += turn * x[j];
+    }
+  }
+  const l = Math.hypot(way[0], way[1], way[2]) || 1;
+  return all > 0 ? { at: at.map(v => v / all), way: way.map(v => v / l) } : null;
+}
+
 // The place of an opened hardpoint, moved onto the hull as it is seen (the collision shape can stand off it, or bridge its
 // gaps). One inside goes out to the plating: an engine's aft, a shield generator's above it, any other's to the nearest
-// side. One in the open, in a hangar's mouth say, goes to the nearest surface.
+// side. One in the open goes to the nearest surface. A hangar is marked in its mouth.
 const AFT = [[-1, 0, 0]],
   ABOVE = [[0, 0, 1]],
   SIDES = [[0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]];
@@ -122,6 +212,8 @@ function onPlating(u, h) {
     far = 4 * Math.max(u.hitA || 0, u.hitB || 0, u.hitC || 0),
     kind = kindOf(h);
   if (!mesh || !(far > 0)) return p;
+  const mouth = BAY.test(kind) && mouthOf(u, h);
+  if (mouth && mouth.at) return { ...p, ...mouth.at };
   // (the model's own space, whose y is the ship's aft and x its left)
   const at = [p.y / k, -p.x / k, p.z / k],
     turned = d => [d[1] / k, -d[0] / k, d[2] / k];
@@ -188,65 +280,291 @@ export function systemLost(hp) {
   // (its mod has no wreck of it to show, and the common explosion is lost on a hull this long)
   const at = hp.worldPos({ x: 0, y: 0, z: 0 });
   if (u.world.viewerSees(u)) u.world.fx.explosion(at.x, at.y, at.z, BLAST, true);
-  // (the hull burns there from then on, sfdamage.js: a joined page is sent it)
-  u.sfWear ??= [0, 0, 1];
-  u.world.starfighterMode?.pushScar(u, at);
   const whole = /ENGINE|SHIELD_GENERATOR/i.test(hp.kind) && !u.hardpoints.some(h => h.kind === hp.kind && h.destroyable && h.alive);
+  // (the hull burns there from then on, sfdamage.js, and at every nozzle for the engines: a joined page is sent the places)
+  const nozzles = whole && /ENGINE/i.test(hp.kind) ? nozzlesOf(u) : [];
+  u.sfWear ??= [0, 0, 1];
+  u.sfScar = [...(u.sfScar || [])];
+  for (const p of nozzles.length ? nozzles : [hp.local]) u.sfScar.push(...inModel(u, p).map(v => Math.round(v) || 0), Math.round(u.world.time * 10) / 10, u.id + u.sfScar.length);
   for (const h of u.hardpoints) if (!h.destroyable && h.alive && (whole ? h.kind === hp.kind : batteries.get(hp)?.includes(h))) h.alive = false;
 }
 
-// The lights of an opened target where it has lost a key system (render.js, each frame): its engines' go out with them, all
-// at once, and any other's only near the place itself, as a model's lights are often one mesh for the whole hull. The
-// places are those that burn (sfScar), so a page that joins the battle late darkens them too.
+// The places of ship `u`'s engine nozzles, in its own space: where its engines' effects are, or its engine card's corners.
+// A model whose only mark of them is its glowing meshes has none: `glow` asks for the places of those.
+function nozzlesOf(u, glow = false) {
+  const set = craftEngines(u.rawModel)?.sets[0],
+    k = u.scale || 1;
+  return set && (set.source === 'glow') === glow ? set.open.map(p => ({ x: p.x * k, y: p.y * k, z: p.z * k })) : [];
+}
+// A place in the ship's own space (ahead, left, up), in the model's.
+const inModel = (u, p) => [p.y / (u.scale || 1), -p.x / (u.scale || 1), p.z / (u.scale || 1)];
+
+// The lights of a Deep Strike target where it has lost a key system (render.js, each frame). Its engines' go out with
+// them: the glowing parts are taken away, and the hull round each nozzle is burnt, as many models have the light painted
+// on it. Any other's go out only near the place itself, as a model's lights are often one mesh for the
+// whole hull. The places are those that burn (sfScar), so a page that joins the battle late darkens them too.
 const ENGINE_LIGHTS = /ENGINE|THRUST|EXHAUST/i,
-  DARK = 170; // how far round the place
+  DARK = 170, // how far round the place
+  // and round a nozzle, as shares of the ship's half length: on every side of it (a cowl can stand far out), and ahead of it
+  NOZZLE = 0.16,
+  AHEAD = 0.06,
+  // round an engine that is only a glowing piece of the model (a window can look like one: not in the ship's fore half),
+  // and further out for what glows along the ship, as an engine's lamps do and a side's windows do not
+  LAMP = 0.05,
+  LAMPS = 0.18;
+const darkening = new WeakMap(), // each target's meshes still to be darkened, a little in each frame
+  A_FRAME = 1.5; // (ms: a large hull's take a tenth of a second and more in all, under the blast)
 export function lightsOut(u) {
-  if (!u.sfEnginesOut && !u.engineAlive()) {
-    u.sfEnginesOut = true;
-    for (const [name, mesh] of u.model?.meshByName || [])
-      if (ENGINE_LIGHTS.test(name))
-        mesh.traverse(o => {
-          if (o.material?.userData?.additive) o.visible = false;
-        });
+  if (!u.model || !u.obj) return;
+  craftEngines(u.rawModel); // (kept once found: looked for while the battle loads, as a large hull's take a tenth of a second)
+  const work = darkening.get(u),
+    rising = sooty.get(u);
+  if (rising) {
+    for (const r of rising) r.risen.value = unit((u.world.time - r.from) / RISE);
+    if (rising.every(r => r.risen.value === 1)) sooty.delete(u);
   }
-  const S = u.sfScar;
-  if (!S || !u.model || !u.obj || (u.sfDarkened || 0) >= S.length) return;
-  const reach = DARK / (u.scale || 1),
-    hull = u.obj.matrixWorld.clone().invert();
-  for (let s = u.sfDarkened || 0; s + 2 < S.length; s += 5)
-    for (const [name, mesh] of u.model.meshByName)
-      mesh.traverse(o => {
-        if (o.isMesh && o.visible && o.geometry?.index && (o.material?.userData?.additive || /HANGAR/i.test(name))) darkenNear(o, hull, S[s], S[s + 1], S[s + 2], reach);
-      });
+  if (work) {
+    const till = performance.now() + A_FRAME;
+    while (work.length && performance.now() < till) if (work[0].next().done) work.shift();
+    if (!work.length) darkening.delete(u);
+  }
+  // (a still ship is drawn from a list made before, which a changed material or a new mesh does not tell of: instances.js)
+  if (work || rising) u.instPlan = u.instKeep = null;
+  const engines = u.hardpoints.filter(h => h.kind === 'HARD_POINT_ENGINE'),
+    gone = engines.filter(h => !h.alive).length;
+  if (gone > (u.sfEnginesOut || 0)) {
+    u.sfEnginesOut = gone;
+    if (gone === engines.length)
+      for (const [name, mesh] of u.model.meshByName)
+        if (ENGINE_LIGHTS.test(name))
+          mesh.traverse(o => {
+            if (o.material?.userData?.additive) o.visible = false;
+          });
+    // (a nozzle is of the engine nearest to it: a Star Destroyer may have three to lose, one by one)
+    const out = p => !engines.reduce((n, h) => (between(h.local, p) < between(n.local, p) ? h : n)).alive,
+      long = Math.max(u.hitA || 0, u.hitB || 0) / (u.scale || 1),
+      nozzles = nozzlesOf(u).filter(out),
+      lamps = nozzlesOf(u, true).filter(p => p.x < 0 && out(p));
+    for (const px of u.proxies || []) if (out(px.local)) px.sfOut = true;
+    if (nozzles.length)
+      darken(
+        u,
+        nozzles.map(p => {
+          // (how wide it can be: half way to the next)
+          const next = nozzles.reduce((n, q) => (between(p, q) > 0.02 * long ? Math.min(n, between(p, q)) : n), Infinity) / (u.scale || 1);
+          return [...inModel(u, p), NOZZLE * long, AHEAD * long, false, Math.min(next / 2, 0.75 * NOZZLE * long)];
+        }),
+        () => true
+      );
+    if (lamps.length) darken(u, lamps.flatMap(p => [[...inModel(u, p), LAMP * long, Infinity], [...inModel(u, p), LAMPS * long, Infinity, true]]), () => false);
+  }
+  const S = u.sfOpened && u.sfScar;
+  if (!S || (u.sfDarkened || 0) >= S.length) return;
+  const at = [];
+  for (let s = u.sfDarkened || 0; s + 2 < S.length; s += 5) at.push([S[s], S[s + 1], S[s + 2], DARK / (u.scale || 1), Infinity]);
+  darken(u, at, name => /HANGAR/i.test(name));
   u.sfDarkened = S.length;
 }
 
-// Leaves the triangles within `reach` of a place in the ship's own space out of this one mesh (its shape is shared with
-// every other ship of its kind, so it gets one of its own, with the same corners).
-function darkenNear(o, hull, x, y, z, reach) {
+// Near the places `at` (each its x, y and z in the model's space, how far round it, how far ahead of it, if only
+// what faces along the ship, and how wide a nozzle there is): the glowing triangles are taken away, and the meshes `burns` names are blackened.
+function darken(u, at, burns) {
+  const hull = u.obj.matrixWorld.clone().invert(),
+    work = darkening.get(u) || [],
+    soot = { at: [], dark: [], index: [] };
+  for (const [name, mesh] of u.model.meshByName)
+    mesh.traverse(o => {
+      const m = o.material;
+      if (!o.isMesh || !o.visible || !o.geometry?.index || !m?.userData || /SHIELD|SHADOW/i.test(name)) return;
+      if (m.userData.additive) work.push(putOut(o, hull, at));
+      else if (m.userData.alpha === false && !m.defines?.SKINNED && burns(name)) work.push(blacken(o, hull, at, soot));
+    });
+  work.push(laySoot(u, soot));
+  darkening.set(u, work);
+}
+
+// A mesh's corners in the model's space, one after another.
+function placesOf(o, hull) {
   const M = hull.clone().multiply(o.matrixWorld).elements,
     { position } = o.geometry.attributes,
+    where = [];
+  for (let v = 0; v < position.count; v++) {
+    const x = position.getX(v),
+      y = position.getY(v),
+      z = position.getZ(v);
+    for (let r = 0; r < 3; r++) where.push(M[r] * x + M[r + 4] * y + M[r + 8] * z + M[r + 12]);
+  }
+  return where;
+}
+// How far out in place `p`'s reach a point is: 1 at its edge (the model's y is the ship's aft).
+// Within a nozzle's own width it reaches as far ahead as to its sides: the bowl of it is deep.
+function outOf(p, x, y, z) {
+  const inside = p[6] ? unit(5 - (Math.hypot(x - p[0], z - p[2]) / p[6]) * 4) : 0,
+    ahead = inside ? p[4] + inside * (p[3] - p[4]) : p[4];
+  return Math.max(Math.hypot(x - p[0], y - p[1], z - p[2]) / p[3], (p[1] - y) / ahead);
+}
+// The way the triangle of corners a, b and c faces, as long as twice its size; does it face along the ship; is it a line?
+function facing(where, a, b, c) {
+  const [ux, uy, uz, vx, vy, vz] = [b, c].flatMap(q => [0, 1, 2].map(r => where[q * 3 + r] - where[a * 3 + r]));
+  return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx, ux * ux + uy * uy + uz * uz + vx * vx + vy * vy + vz * vz];
+}
+function endOn(where, a, b, c) {
+  const [x, y, z] = facing(where, a, b, c);
+  return Math.abs(y) > 0.6 * Math.hypot(x, y, z);
+}
+function thin(where, a, b, c) {
+  const [x, y, z, sides] = facing(where, a, b, c);
+  return Math.hypot(x, y, z) < 1e-3 * sides;
+}
+
+// (Both of these stop now and then, to be gone on with in a later frame: lightsOut.)
+// Leaves the glowing triangles near the places out of this one mesh. Its shape is shared with every other ship of its
+// kind, so it gets one of its own, with the same corners. And a material of its own: the renderer draws a ship's meshes
+// of one material as one shape, made before, and lets go of a mesh only when its material changes (instances.js unmerge).
+function* putOut(o, hull, at) {
+  const where = placesOf(o, hull),
     index = o.geometry.index.array,
     kept = [];
-  const at = [0, 0, 0];
   for (let i = 0; i + 2 < index.length; i += 3) {
-    at[0] = at[1] = at[2] = 0;
-    for (let k = 0; k < 3; k++) {
-      const v = index[i + k],
-        a = position.getX(v),
-        b = position.getY(v),
-        c = position.getZ(v);
-      for (let r = 0; r < 3; r++) at[r] += (M[r] * a + M[r + 4] * b + M[r + 8] * c + M[r + 12]) / 3;
-    }
-    if (Math.hypot(at[0] - x, at[1] - y, at[2] - z) > reach) kept.push(index[i], index[i + 1], index[i + 2]);
+    const [a, b, c] = [index[i], index[i + 1], index[i + 2]],
+      mid = [0, 1, 2].map(r => (where[a * 3 + r] + where[b * 3 + r] + where[c * 3 + r]) / 3);
+    if (!at.some(p => outOf(p, ...mid) <= 1 && (!p[5] || endOn(where, a, b, c)))) kept.push(a, b, c);
+    if (i % 900 === 0) yield;
   }
   if (kept.length === index.length) return;
   if (!kept.length) return void (o.visible = false);
-  const old = o.geometry,
-    shape = new old.constructor();
+  if (!o.material.userData.plain) o.material = plainOf(o.material);
+  o.geometry = shapeOf(o.geometry, kept);
+}
+const plains = new WeakMap();
+function plainOf(material) {
+  let m = plains.get(material);
+  if (!m) {
+    const notes = material.userData;
+    material.userData = {};
+    m = material.clone();
+    material.userData = notes;
+    m.userData = { additive: true, alpha: false, depthOk: notes.depthOk, modEffect: notes.modEffect, plain: true };
+    m.uniforms = { ...material.uniforms };
+    plains.set(material, m);
+  }
+  return m;
+}
+
+// Lays soot over the hull near the places: its own triangles again, black, as dark at each corner as that is near. The
+// large ones are cut small where the soot thins out, or it would end along them.
+const FINE = 0.16, // the longest side of a cut triangle, as a share of the place's reach
+  CORE = 0.65, // the share of the reach that is all black
+  BLACK = 0.94;
+function* blacken(o, hull, at, soot) {
+  const where = placesOf(o, hull),
+    index = o.geometry.index.array,
+    whole = at[0][4] === Infinity, // (no end ahead: a pane, black to its rim)
+    side = FINE * at[0][3],
+    laid = new Map(), // each corner's place in the soot
+    halves = new Map(),
+    todo = [];
+  let done = 0;
+  yield;
+  const corner = (p, v) => outOf(p, where[v * 3], where[v * 3 + 1], where[v * 3 + 2]),
+    apart = (a, b) => Math.hypot(where[a * 3] - where[b * 3], where[a * 3 + 1] - where[b * 3 + 1], where[a * 3 + 2] - where[b * 3 + 2]),
+    half = (a, b) => {
+      const key = a < b ? a * 4194304 + b : b * 4194304 + a;
+      let v = halves.get(key);
+      if (v === undefined) {
+        halves.set(key, (v = where.length / 3));
+        for (let r = 0; r < 3; r++) where.push((where[a * 3 + r] + where[b * 3 + r]) / 2);
+      }
+      return v;
+    },
+    lay = v => {
+      let k = laid.get(v);
+      if (k === undefined) {
+        laid.set(v, (k = soot.dark.length));
+        const [x, y, z] = where.slice(v * 3, v * 3 + 3);
+        let near = Infinity;
+        for (const p of at) near = Math.min(near, outOf(p, x, y, z));
+        // (an uneven edge, as fire leaves one)
+        near += 0.05 * (Math.sin((x * 0.35 + z * 0.5) / side) + Math.sin((y * 0.4 - z * 0.25) / side + 1));
+        const t = whole ? 1 : unit((1 - near) / (1 - CORE));
+        soot.at.push(x, y, z);
+        soot.dark.push(BLACK * t * t * (3 - 2 * t));
+      }
+      soot.index.push(k);
+    };
+  const put = (a, b, c) => {
+    const x = (where[a * 3] + where[b * 3] + where[c * 3]) / 3,
+      y = (where[a * 3 + 1] + where[b * 3 + 1] + where[c * 3 + 1]) / 3,
+      z = (where[a * 3 + 2] + where[b * 3 + 2] + where[c * 3 + 2]) / 3,
+      long = Math.max(apart(a, b), apart(b, c), apart(c, a));
+    let near = false,
+      core = whole;
+    for (const p of at) {
+      if (whole) near ||= outOf(p, x, y, z) <= 1;
+      else if (Math.hypot(x - p[0], y - p[1], z - p[2]) <= p[3] * 1.1 + long && Math.max(where[a * 3 + 1], where[b * 3 + 1], where[c * 3 + 1]) >= p[1] - (p[6] ? p[3] : p[4]) * 1.1) {
+        near = true;
+        core ||= [a, b, c].every(v => corner(p, v) < CORE - 0.1);
+      }
+    }
+    if (!near) return;
+    if (core || long <= side) {
+      for (const v of [a, b, c]) lay(v);
+      return;
+    }
+    const m = apart(a, b) === long ? half(a, b) : apart(b, c) === long ? half(b, c) : half(c, a);
+    if (apart(a, b) === long) todo.push(a, m, c, m, b, c);
+    else if (apart(b, c) === long) todo.push(a, b, m, a, m, c);
+    else todo.push(a, b, m, m, b, c);
+  };
+  for (let i = 0; i + 2 < index.length; i += 3) {
+    // (a triangle with no width to it draws nothing in the hull, and would be a black line in the soot)
+    if (thin(where, index[i], index[i + 1], index[i + 2])) continue;
+    todo.push(index[i], index[i + 1], index[i + 2]);
+    while (todo.length) {
+      const c = todo.pop(),
+        b = todo.pop();
+      put(todo.pop(), b, c);
+      if (++done % 200 === 0) yield;
+    }
+  }
+}
+
+// The soot, once all of it is worked out: one mesh on the ship, which comes up over a second or two (lightsOut) behind the
+// blast. It is drawn a hair nearer to the eye than the hull it lies on. (WebGPU's twin: gpu/programs-sf.js sfSoot.)
+const RISE = 1.5;
+const sooty = new WeakMap(); // each target's, that are still coming up
+function* laySoot(u, soot) {
+  yield;
+  if (!soot.index.length) return;
+  const shape = new BufferGeometry();
+  shape.setAttribute('position', new BufferAttribute(new Float32Array(soot.at), 3));
+  shape.setAttribute('soot', new BufferAttribute(new Float32Array(soot.dark), 1));
+  shape.setIndex(soot.index);
+  yield;
+  const mesh = new Mesh(
+    shape,
+    new ShaderMaterial({
+      name: 'sfSoot',
+      transparent: true,
+      depthWrite: false,
+      side: 2,
+      uniforms: { black: { value: new Vector3(0.012, 0.011, 0.01) }, risen: { value: 0 } },
+      vertexShader: `attribute float soot; varying float vSoot;
+void main() { vSoot = soot; vec4 p = modelViewMatrix * vec4(position, 1.0); p.xyz *= 0.9992; gl_Position = projectionMatrix * p; }`,
+      fragmentShader: `uniform vec3 black; uniform float risen; varying float vSoot;
+void main() { gl_FragColor = vec4(black, vSoot * risen); }`
+    })
+  );
+  mesh.name = 'sf_soot';
+  u.obj.add(mesh);
+  if (!sooty.has(u)) sooty.set(u, []);
+  sooty.get(u).push({ risen: mesh.material.uniforms.risen, from: u.world.time });
+}
+function shapeOf(old, index) {
+  const shape = new old.constructor();
   for (const name in old.attributes) shape.setAttribute(name, old.attributes[name]);
-  shape.setIndex(new old.index.constructor(new index.constructor(kept), 1));
+  shape.setIndex(index);
   shape.boundingSphere = old.boundingSphere;
   shape.boundingBox = old.boundingBox;
-  o.geometry = shape;
+  return shape;
 }

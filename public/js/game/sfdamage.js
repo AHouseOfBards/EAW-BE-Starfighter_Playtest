@@ -249,9 +249,12 @@ function drawScars(u, time, now, dt, eye, R) {
     let F = u.sfScarFires?.[key];
     if (!F) {
       const n = u.sfOpened ? 6000 : 400,
-        N = new Float32Array(n * 3),
-        all = hullPlaces(mesh, S[s + 4] * 31 + s, n, N);
+        // (a target that lost its engines burns at every nozzle: one lot of places serves them all)
+        kept = (u.sfOpened && u.sfLostPlaces) || { N: new Float32Array(n * 3) },
+        { N } = kept,
+        all = (kept.all ||= hullPlaces(mesh, S[s + 4] * 31 + s, n, N));
       if (!all) continue;
+      if (u.sfOpened) u.sfLostPlaces = kept;
       const near = [];
       for (let i = 0; i < n; i++) near.push([Math.hypot(all[i * 3] - S[s], all[i * 3 + 1] - S[s + 1], all[i * 3 + 2] - S[s + 2]), all[i * 3], all[i * 3 + 1], all[i * 3 + 2], N[i * 3], N[i * 3 + 1], N[i * 3 + 2]]);
       near.sort((a, b) => a[0] - b[0]);

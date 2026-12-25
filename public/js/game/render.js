@@ -1954,7 +1954,7 @@ export class Renderer {
           u.obj.visible &&
           (!u.hyper || effectsInJump(u, f)) &&
           !(px.engine && u.id === u.world?.possessedEntityId) &&
-          (!px.engine || u.engineAlive()) &&
+          (!px.engine || (!px.sfOut && u.engineAlive())) &&
           (!px.turbo || u.turboOn()) &&
           (!px.plain || !u.turboOn()) &&
           (!px.mode || u.modeOn(px.mode)) &&
@@ -2748,7 +2748,7 @@ export class Renderer {
           else this.darken(u);
         } else if (u.isFighter && world.starfighterMode && u.statuses.length) drawIonHull(u, bolts, sp, cam.position);
         if (u.sfWreck && !u.wreckDark) darkenWreck(u);
-        if (u.sfOpened) lightsOut(u);
+        if (u.sfSystems) lightsOut(u);
         if (u.engineMeshes.length) {
           // (a ship jumping out in the starfighter modes burns its engines up to the leap: sfhyperfx.js engineFlare)
           const on =
