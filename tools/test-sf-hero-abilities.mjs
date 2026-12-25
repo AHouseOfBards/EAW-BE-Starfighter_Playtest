@@ -247,6 +247,12 @@ for (const fac of factions) {
         assert(!u.cloaked, 'and firing ends it');
       }
       if (k === 'HARMONIC_BOMB') {
+        // (its warning says BOOST CLEAR only where that helps: not to one that flies at it from far off)
+        const told = (x, heading) => {
+          const at = { units: [{ player: A, sfHeroOn: [{ k, at: 0, till: 1, x: 0, y: 0, z: 0 }] }], time: 0 };
+          return !!H.heroThreat(at, { player: B, x, y: 0, z: 0, heading, pitch: 0, speed: 140, hitRadius: 8 });
+        };
+        assert.deepEqual([told(-350, 0), told(-60, 0), told(350, 0), told(-350, Math.PI), told(-900, 0)], [false, true, true, true, false], 'Seismic Charge: who is told to boost clear');
         for (let i = 0; i < 90 && foe.health + foe.shield >= foeBefore && !foe.dead; i++) w.update(DT);
         const took = foeBefore - (foe.health + foe.shield);
         assert(foe.dead || (took > 0 && took <= rule.damage * 1.01 + 1), `Seismic Charge: ${took.toFixed(0)} to a craft in reach`);
@@ -295,6 +301,9 @@ for (const fac of factions) {
         Object.assign(foe, { x: u.x - 500, y: u.y, z: u.z, heading: 0, pitch: 0 });
         assert.equal(H.spoiledAhead(w, foe), u, `${r.key}: ${k}: the pilot behind it is told`);
         assert.match(H.aimSpoiled(w, u), k === 'SF_EVADE' ? /^EVADING/ : /^JAMMED/);
+        // (a ship that jams, as some games' do, stops locks and no more)
+        const by = { isFighter: true, jammedAt: w.time, sfJammedAt: undefined, mods: {} };
+        assert(w.jammed(by) && H.aimSpoil(w, by) === 0, "a ship's own jamming spoils no aim");
       }
       if (k === 'SF_SHIELD') {
         u.shield = u.maxShield * 0.5;

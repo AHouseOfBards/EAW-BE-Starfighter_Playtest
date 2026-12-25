@@ -799,7 +799,7 @@ Starfighter modes run most of the strategy game's abilities. These are the speci
 |---|---|
 | `TRACTOR_BEAM`, `LEECH_SHIELDS`, `SUPER_LASER` | Off (`SF_OFF_ABILITIES` in `abilities.js`) |
 | `LUCKY_SHOT` | Off on ships. A **Critical Strike** does as much as two proton torpedoes, as does a Hero's at a ship. |
-| `SENSOR_JAMMING` | Protects the jammer's own team in range from locks and homing, if it has an `Effective_Radius`. Its craft are also hard to hit: AI shots miss more, and players get no aim help. |
+| `SENSOR_JAMMING` | Protects the jammer's own team in range from locks and homing, if it has an `Effective_Radius`. A Hero's also makes its craft hard to hit: AI shots miss more, and players get no aim help. |
 | `LASER_DEFENSE` | Can't shoot down a craft's torpedoes or missiles fired at a ship. It can stop ships' ordnance fired at craft. |
 | Hero self-heal | At most 50% of the craft's hull over its life. Recognised by a heal that names only the craft's own type. |
 | Ship repair | Off in Deep Strike and Flight Academy for heals that leave out craft, and for a ship that mends itself (`shipRepair`) |
@@ -815,7 +815,7 @@ least one:
   keeps the mod's name, sound and effect. One of ours is `{ k, label }`. A Hero that is not listed keeps the kinds
   below that its mod gives it, or gets Rapid Fire.
 - **`SF_HERO_RULES`** in `sfheroabilities.js` limits each kind for every mod, and says what it does. A craft takes the same damage in every
-  game (no armor table or damage bonus changes it), and a mod's own side effects are left out.
+  game: no armor table or damage bonus changes it.
 - **`sfherofx.js`** draws each kind and `sfherosound.js` makes the sounds, on every page. The battle writes what is on in
   the Hero's `sfHeroOn` mark. It draws nothing itself, as it usually runs on a thread with no renderer or sound.
 

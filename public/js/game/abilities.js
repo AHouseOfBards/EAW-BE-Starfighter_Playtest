@@ -878,8 +878,11 @@ export function tickAbilities(world, u, dt) {
               o.isMobile &&
               (o.player.team === u.player.team) === hideOwn &&
               (o.x - u.x) ** 2 + (o.y - u.y) ** 2 + ((o.z || 0) - (u.z || 0)) ** 2 <= r * r
-            )
+            ) {
               o.jammedAt = world.time;
+              // (a Hero's in those modes also makes them hard to hit: sfheroabilities.js aimSpoil)
+              if (def.sfHero) o.sfJammedAt = world.time;
+            }
         break;
       }
       case 'INTERDICT':

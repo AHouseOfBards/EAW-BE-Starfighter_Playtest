@@ -339,9 +339,11 @@ function boundDef({ k, label, look }, own) {
   const tick = SF_HERO_RULES[k].hold ? TICK.hold : TICK[k],
     def = own || madeDef(k, label || k),
     rule = SF_HERO_RULES[k],
-    mods = new Map(k === 'INVULNERABILITY' ? def.mods : []);
-  // (what the game's own does beside it is left out: one game's Rapid Fire also made the craft half as fast again, so that
-  // it flew past what it was shooting at)
+    // (Rapid Fire is only faster guns in every game: one game's also made the craft half as fast again, so that it flew past
+    // what it was shooting at)
+    mods = new Map(k === 'POWER_TO_WEAPONS' ? [] : def.mods);
+  // (fire rate, speed and damage are SF_HERO_RULES' alone: the game's own would stack on them, or do nothing in these modes)
+  for (const m of ['WEAPON_DELAY_MULTIPLIER', 'FIRE_RATE_MULTIPLIER', 'CAUSE_DAMAGE_MULTIPLIER']) mods.delete(m);
   if (rule.gunRate) mods.set('SF_GUN_RATE', rule.gunRate);
   if (rule.speed && k === 'TURBO') mods.set('SPEED_MULTIPLIER', rule.speed);
   if (rule.turn && k === 'SF_EVADE') mods.set('SF_TURN', rule.turn).set('SF_MISS', rule.miss);
@@ -492,14 +494,17 @@ export function heroSync(world) {
 }
 function jam(world, u, def) {
   const r = def.node.num('Effective_Radius', 0);
-  for (const o of world.units) if (!o.dead && o.isMobile && o.player.team === u.player.team && apart(o, u) <= r) o.jammedAt = world.time;
+  for (const o of world.units) if (!o.dead && o.isMobile && o.player.team === u.player.team && apart(o, u) <= r) o.jammedAt = o.sfJammedAt = world.time;
 }
+
+// Whether a Hero's jamming covers `u` (a ship's own only stops locks: World.jammed).
+const heroJammed = (world, u) => u.sfJammedAt >= 0 && world.jammed(u) && world.time - u.sfJammedAt < 0.5;
 
 // How hard an enemy craft is to aim at while a Hero's ability covers it: the share of the way to it that an AI's shots miss
 // by at most, or 0. A pilot's guns get no aim help at it (sfguns.js), and their HUD says so (`aimSpoiled`, sfhud.js). It
 // holds on every page: heroSync puts both abilities on a joined page's own copies.
-export const aimSpoil = (world, u) => (!u?.isFighter ? 0 : world.jammed(u) ? SF_HERO_RULES.SENSOR_JAMMING.miss : u.mods?.miss || 0);
-export const aimSpoiled = (world, u) => (aimSpoil(world, u) ? `${world.jammed(u) ? 'JAMMED' : 'EVADING'} · NO AIM HELP` : '');
+export const aimSpoil = (world, u) => (!u?.isFighter ? 0 : heroJammed(world, u) ? SF_HERO_RULES.SENSOR_JAMMING.miss : u.mods?.miss || 0);
+export const aimSpoiled = (world, u) => (aimSpoil(world, u) ? `${heroJammed(world, u) ? 'JAMMED' : 'EVADING'} · NO AIM HELP` : '');
 
 // The enemy craft nearest the crosshair of `u`'s pilot that their guns get no aim help at now, within the guns' reach, or null.
 export function spoiledAhead(world, u) {
@@ -527,6 +532,23 @@ function cloudAhead(world, u, e) {
   return best;
 }
 
+// Whether going faster helps `u` against a Seismic Charge that goes off in `left` seconds: how far from it the ring would
+// meet the craft as it flies, and how far if it went faster. One that flies at a charge from far off only gets closer to
+// it by a boost, and is not told to.
+function boostHelps(u, e, left) {
+  const R = SF_HERO_RULES.HARMONIC_BOMB,
+    d = apart(u, e),
+    toward = d * ahead(u, e), // (how far along its own way the charge is)
+    met = speed => {
+      for (let t = left; t < left + R.radius / R.wave; t += 0.02) {
+        const at = Math.sqrt(Math.max(0, d * d - 2 * toward * speed * t + (speed * t) ** 2)) - (u.hitRadius || 0);
+        if (at <= (t - left) * R.wave) return at;
+      }
+      return Infinity;
+    };
+  return met((u.speed || 0) * 1.2) >= met(u.speed || 0);
+}
+
 // What an enemy Hero is doing to the craft `u`, for its pilot's HUD: { kind, left (s), label, by }, or null. `kind` is
 // that of the ability; `left` is how long until it lands or lets go.
 export function heroThreat(world, u) {
@@ -538,6 +560,7 @@ export function heroThreat(world, u) {
       if (left <= 0) continue;
       const near = e.k === 'HARMONIC_BOMB' ? Math.hypot(e.x - u.x, e.y - u.y, e.z - (u.z || 0)) : e.k === 'SF_CLOUD' ? cloudAhead(world, u, e) ?? Infinity : false;
       if (near !== false ? near > (e.k === 'SF_CLOUD' ? 500 : SF_HERO_RULES.HARMONIC_BOMB.radius * 1.15) : !(e.to?.[0] === u) || (e.k === 'SF_BUZZ' && !e.on) || e.k === 'SF_CLUSTER') continue;
+      if (e.k === 'HARMONIC_BOMB' && !boostHelps(u, e, left)) continue;
       if (worst && worst.left < left) continue;
       const def = o.abilities?.find(st => st.def.kind === e.k)?.def;
       worst = { kind: e.k, left, label: String(def?.label || '').toUpperCase(), by: o, far: near === false ? null : Math.round(near) };

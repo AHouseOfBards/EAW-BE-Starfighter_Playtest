@@ -1664,7 +1664,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.textAlign = 'left';
     }
 
-    // (an enemy craft that a Hero's ability makes hard to hit: under it, clear of the crosshair and of a locked target's bars, why the guns get no aim help. Hardcore's HUD has none)
+    // (an enemy craft that a Hero's ability makes hard to hit: under it, or over it where that would cover the crosshair or the pilot's own bars, why the guns get no aim help. Hardcore's HUD has none)
     const spoiled = !hideSensors && fighter && !fighter.dead && camera && world?.starfighterMode && !state.hardcore ? spoiledAhead(world, fighter) : null,
       sp = spoiled && world.viewerSees(spoiled) ? projectPoint(camera, spoiled.x, spoiled.y, spoiled.z || 0, width, height) : null;
     if (sp) {
@@ -1673,7 +1673,11 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       const w = ctx.measureText(text).width + 10,
         h = 15 * uiScale,
         x = sp.x - w / 2,
-        y = sp.y + 40 * uiScale;
+        // (what a label may not cover, from the crosshair: its middle; the pilot's shields, hull and heat below; warnings above)
+        kept = [[-12, 12, 12], [50, 88, 90], ...(state.incomingMissile ? [[-120, -90, 170]] : []), ...(state.heroThreat ? [[-214, -130, 170]] : [])],
+        covers = top => kept.some(([a, b, half]) => top < cy + b * uiScale && top + h > cy + a * uiScale && Math.abs(sp.x - cx) < half * uiScale + w / 2),
+        under = sp.y + 40 * uiScale,
+        y = covers(under) ? sp.y - 60 * uiScale : under;
       if (![x, x + w].some(at => overBar(at, y, 4) || behindPlaque(at, y, 4) || overPanel?.(at, y) || overPanel?.(at, y + h))) {
         ctx.fillStyle = 'rgba(8, 22, 34, 0.78)';
         ctx.fillRect(x, y, w, h);
