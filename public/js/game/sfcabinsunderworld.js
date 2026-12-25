@@ -623,8 +623,8 @@ export function ig2000(k) {
   onePilot(k, s, {
     sill,
     // a slab with square shoulders and slots milled through it; nothing on it is there for a hand
-    lip: { line: [[0, -0.079], [0.262, -0.079]], socket: 0.668, thick: 0.022, tall: 0.006, r: 0.001, roll: s.frame, m: s.dark },
-    plate: { line: [[-0.262, -0.24], [0.262, -0.24], [0.262, -0.225], [0.312, -0.225], [0.312, -0.105], [0.262, -0.105], [0.262, -0.0835], [-0.262, -0.0835], [-0.262, -0.105], [-0.312, -0.105], [-0.312, -0.225], [-0.262, -0.225]], m: s.shell, r: 0.0015 },
+    lip: { line: [[0, -0.079], [0.304, -0.079]], socket: 0.668, thick: 0.022, tall: 0.006, r: 0.001, roll: s.frame, m: s.dark },
+    plate: { line: [[-0.262, -0.24], [0.262, -0.24], [0.262, -0.225], [0.312, -0.225], [0.312, -0.0835], [-0.312, -0.0835], [-0.312, -0.225], [-0.262, -0.225]], m: s.shell, r: 0.0015 },
     warn: { step: 0.163, w: 0.07, h: 0.0105, y: -0.0815, z: -0.4995 },
     cheeks: { x: 0.35, turn: 0.7, w: 0.14, h: 0.15, cut: [[-0.078, -0.083], [0.078, -0.083], [0.078, 0.083], [-0.078, 0.083]] },
     face: { row: [[3, 'socket', '', 3], [3, 'signs', [['ARMED', 'on', 'arm1'], ['LINK', 'good', 'comms']]], [3, 'readout', '', 'good', 3], [3, 'socket', '', 3]] },
@@ -686,6 +686,11 @@ export function ig2000(k) {
   k.both(e => {
     // plates milled into fins, to take the heat out of what thinks: over the sill, and flat on the consoles
     quilt(k, s, flip(e, [[0.72, -0.03, -0.32], [0.72, -0.03, -0.06], [0.655, 0.3, -0.06], [0.665, 0.25, -0.32]]), 9, 1, { stud: null, out: 0.012, make: (q, w, h) => k.box(w * 0.42, h * 0.92, 0.026, s.frame, 0.001) });
+    // (they stand on a plate of their own and in a rail at either end)
+    k.on(flip(e, [[0.72, -0.03, -0.32], [0.72, -0.03, -0.06], [0.655, 0.3, -0.06], [0.665, 0.25, -0.32]]), (kit, W, H) => {
+      k.at(0, 0, 0.0, () => k.box(W, H * 0.98, 0.008, s.tub, 0.001));
+      for (const q of [-1, 1]) k.at(0, q * H * 0.465, 0.014, () => k.box(W, 0.016, 0.034, s.dark, 0.002));
+    });
     quilt(k, s, flip(e, [[0.722, -0.055, 0.0], [0.72, -0.055, 0.44], [0.715, 0.01, 0.44], [0.715, 0.01, 0.0]]), 4, 1, { stud: s.steel, out: 0.004, make: (q, w, h) => (k.box(w, h, 0.012, s.shell, 0.0015), k.at(0, 0, 0.007, () => k.box(w * 0.7, 0.008, 0.004, s.dark, 0.0008))) });
     k.at(e * 0.565, -0.316, -0.06, () => {
       k.box(0.15, 0.014, 0.8, s.tub, 0.0015);

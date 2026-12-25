@@ -480,7 +480,7 @@ export const kimogila = k =>
       k.both(e => {
         const P = (u, v) => lerp(lerp(at.a, at.b, u), lerp(at.T, at.u, u), v);
         // plate beside the pilot, riveted on; the shell clips and what is left in them; his cushions behind
-        k.on(flip(e, [P(0.14, 0.16), P(0.86, 0.16), P(0.86, 0.5), P(0.14, 0.5)]), (kit, W, H) => k.at(0, 0, 0.004, () => board(k, s, W, H, e > 0 ? [[1, [[1, 'text', 'HOLD', 0.8]]], [2.2, [[1, 'dials', '', [['HEAT', 0.5], ['WEIGHT', 0.8]]]]]] : [[1, [[1, 'text', 'WAY OUT', 0.8]]], [2.2, [[1, 'guards', '', ['BLOW']], [1.4, 'signs', [['SHUT', 'good', 'panel'], ['OPEN', 'bad', 'open']], 1]]]], { body: 0.018, dots: 22 })));
+        k.on(flip(e, [P(0.14, 0.16), P(0.86, 0.16), P(0.86, 0.5), P(0.14, 0.5)]), (kit, W, H) => k.at(0, 0, 0.004, () => board(k, s, W, H, e > 0 ? [[1, [[1, 'text', 'HOLD', 0.8]]], [2.2, [[1, 'dials', '', [['HEAT', 0.5], ['WEIGHT', 0.8]]]]]] : [[1, [[1, 'text', 'WAY OUT', 0.8]]], [2.2, [[1, 'guards', '', ['BLOW']], [1.4, 'signs', [['SHUT', 'good', 'panel'], ['HELD', 'good', 'power']], 1]]]], { body: 0.018, dots: 22 })));
         quilt(k, s, flip(e, [P(0.12, 0.58), P(0.88, 0.58), P(0.88, 0.92), P(0.16, 0.92)]), 4, 2, { gap: -0.004, m: soft(0x3a1a28, 0.7), stud: worn, d: 0.026, puff: 0.7 });
         quilt(k, s, flip(e, [[0.68, -0.29, -0.1], [0.665, -0.29, 0.47], [0.632, -0.09, 0.47], [0.65, -0.12, -0.1]]), 5, 2, { gap: -0.004, m: soft(0x3a1a28, 0.7), stud: worn, d: 0.03, puff: 0.7 });
         quilt(k, s, flip(e, [[0.598, 0.005, 0.13], [0.592, 0.005, 0.47], [0.4, 0.44, 0.47], [0.405, 0.44, 0.13]]), 3, 4, { gap: -0.004, m: soft(0x3a1a28, 0.7), stud: worn, d: 0.028, puff: 0.7 });
@@ -555,13 +555,13 @@ export function vigilance(k) {
       for (const x of [-0.12, 0.12]) k.at(x, 0, 0.029, () => k.box(0.022, 0.16, 0.042, s.gun, 0.004));
     });
   });
-  // (its rubber, all the way round the hoop, a hair inside it)
-  const hood = Array.from({ length: 21 }, (_, i) => {
-    const a = 0.03 + (i / 20) * (Math.PI - 0.06),
-      [c, d] = [Math.cos(a), Math.sin(a) ** (2 / 2.3)];
-    return [0.557 * Math.sign(c) * Math.abs(c) ** (2 / 2.3), -0.09 + 0.684 * d, -0.158 + 0.08 * d];
+  // (the rubber it shuts on: one bead in the corner behind the hoop, all the way round)
+  const hood = Array.from({ length: 11 }, (_, i) => {
+    const a = (i / 10) * Math.PI,
+      [c, d] = [Math.cos(a), Math.max(0, Math.sin(a)) ** (2 / 2.3)];
+    return [0.545 * Math.sign(c) * Math.abs(c) ** (2 / 2.3), -0.085 + 0.671 * d, -0.124 + 0.08 * d];
   });
-  limb(k, hood, hood.map(() => 0.029), s.dark, { flat: 0.8, seg: 12, steps: 2 });
+  limb(k, hood, hood.map(() => 0.0125), s.dark, { seg: 10, to: [0, 0.05, -0.1] });
   strip(k, [[-0.13, 0.592, 0.12], [0.13, 0.592, 0.12]], 0.02, 0xffd8c0, { level: 0.7, body: s.gun });
   onePilot(k, s, {
     sill,
@@ -634,7 +634,12 @@ export const umbaran = k => {
   const on = (a, z, q = 0.97) => { const w = 0.66 - Math.max(0, z + 0.3) * 0.038, h = 0.7 - Math.max(0, z + 0.3) * 0.13; return [w * Math.cos(a) * q, -0.08 + h * Math.sin(a) * q, z + 0.14 * Math.sin(a) * Math.max(0, 1 - (z + 0.3) / 0.79)]; };
   k.both(e => {
     // the arch's ribs come forward over the pilot's head and run into its front hoop, a seam of light between two of them
-    for (const [a, w] of [[0.3, 0.02], [0.72, 0.026], [1.14, 0.026]]) limb(k, [[-0.292, 0.985], [0.02, 0.965], [0.24, 0.955], [0.56, 0.94]].map(([z, q]) => m(e, on(a, z, q))), [w * 0.7, w * 0.85, w, w * 1.1], s.frame, { flat: 0.9, seg: 10, to: [0, 0, 0.1] });
+    for (const [a, w] of [[0.3, 0.02], [0.72, 0.026], [1.14, 0.026]]) limb(k, [[-0.292, 0.985], [0.02, 0.965], [0.24, 0.955], [0.56, 0.94]].map(([z, q]) => m(e, on(a, z, q))), [w * 0.7, w * 0.85, w, w * 1.1], s.frame, { flat: 0.9, seg: 14, to: [0, 0, 0.1] });
+    // (each held on the hoop by a shoe with two screws)
+    for (const a of [0.3, 0.72, 1.14]) k.at(...m(e, on(a, -0.296, 0.968)), 0, 0, e * (a - HALF), () => {
+      k.box(0.062, 0.05, 0.05, s.dark, 0.008);
+      for (const q of [-1, 1]) k.at(q * 0.021, -0.025, 0, HALF, 0, 0, () => k.bolt(0.0045, s.steel));
+    });
     for (const a of [0.51, 0.93]) {
       const l = [-0.12, 0.08, 0.26, 0.44].map(z => m(e, on(a, z, a > 0.9 ? 0.996 : 0.99)));
       strip(k, e > 0 ? l : l.reverse(), 0.006, teal, { level: 1.1, body: s.dark });
@@ -691,8 +696,10 @@ export const umbaran = k => {
   caution(k, plain, [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']], { y: -0.0825, z: -0.486, w: 0.046, step: 0.05, m: s.dark });
   k.both(e => {
     armRest(k, s, e * 0.615, -0.28, 0.12, 0.32);
-    // leaves of dark metal down the wall under the sill, each over the last
-    for (let i = 1; i < 6; i++) limb(k, [[0.638 - i * 0.004, -0.145, -0.26 + i * 0.13], [0.648 - i * 0.004, -0.2, -0.22 + i * 0.13], [0.64 - i * 0.004, -0.29, -0.15 + i * 0.13]].map(p => m(e, p)), [0.028, 0.044, 0.02], i % 2 ? s.shell : s.frame, { flat: 0.25, seg: 10, to: [0, -0.15, i * 0.13 - 0.2] });
+    // gills down the wall under the sill, where the cabin's air goes out: dark plates, each lapped over the next, a screw in each
+    quilt(k, s, flip(e, [[0.654, -0.305, -0.26], [0.632, -0.305, 0.44], [0.632, -0.13, 0.44], [0.654, -0.13, -0.26]]), 9, 1, { stud: null, out: 0.014, make: (q, w, h, i) => {
+      k.at(0, 0, 0, 0, e * 0.16, 0, () => (k.box(w * 1.12, h * 0.98, 0.007, i % 2 ? s.shell : s.frame, 0.003), k.at(e * w * 0.38, h * 0.4, 0.0035, () => k.bolt(0.0032, s.steel))));
+    } });
     loom(k, s, [[e * 0.42, -0.27, -0.74], [e * 0.54, -0.285, -0.5], [e * 0.6, -0.285, -0.3]], [[0.008, s.rubber], [0.006, s.trim]], [0.35, 0.7]);
   });
   k.outer(() => {
@@ -1022,7 +1029,7 @@ export const besuliik = k =>
       if (e < 0) return;
       // overhead, where others have glass: the hatch's own board, and the two bars that hold the roof plates down
       const Y = z => 0.43 + ((z + 0.44) / 0.32) * 0.09;
-      k.on([[0.17, Y(-0.17), -0.17], [-0.17, Y(-0.17), -0.17], [-0.17, Y(-0.39), -0.39], [0.17, Y(-0.39), -0.39]], (kit, W, H) => k.at(0, 0, 0.004, () => board(k, s, W, H, [[1, [[1, 'text', 'HATCH', 0.8]]], [2.4, [[1, 'studs', [['SHUT', 'good', 'panel'], ['LOCK', 'good', 'power']]], [1, 'guards', '', ['BLOW']], [1, 'toggles', [['LAMP', 1]]]]]], { body: 0.014, dots: 22 })));
+      k.on([[-0.17, Y(-0.39), -0.39], [0.17, Y(-0.39), -0.39], [0.17, Y(-0.17), -0.17], [-0.17, Y(-0.17), -0.17]], (kit, W, H) => k.at(0, 0, 0.004, () => board(k, s, W, H, [[1, [[1, 'text', 'HATCH', 0.8]]], [2.4, [[1, 'studs', [['SHUT', 'good', 'panel'], ['LOCK', 'good', 'power']]], [1, 'guards', '', ['BLOW']], [1, 'toggles', [['LAMP', 1]]]]]], { body: 0.014, dots: 22 })));
       for (const z of [0.06, 0.33]) k.at(0, 0.527, z, () => {
         k.box(0.5, 0.016, 0.2, z < 0.2 ? clan : s.shell, 0.004);
         for (const x of [-0.17, 0.17]) k.at(x, -0.013, 0, () => k.box(0.045, 0.014, 0.23, steel, 0.004));
@@ -1049,8 +1056,7 @@ export const gauntlet = k =>
       [['M', 'Q', 'U'], 0.036, 0.05, { ...bar, m: dark }],
       [['-T', 'T'], 0.05, 0.075, { ...bar, m: dark }],
       [['T', 'R', 'V'], 0.04, 0.06, { ...bar, m: steel }],
-      [['Q', 'R'], 0.04, 0.056, { ...bar, m: steel }],
-      [['b', 'Q'], 0.04, 0.05, { ...bar, m: steel }],
+      [['b', 'Q', 'R'], 0.04, 0.056, { ...bar, m: steel }],
       [['c', 'U', 'V'], 0.04, 0.05, { ...bar, m: steel }],
       [['a', 'b', 'c'], 0.05, 0.05, { ...bar, m: steel }],
       [['-a', '-f', 'f', 'a'], 0.032, 0.034, { ...bar, m: dark }]
