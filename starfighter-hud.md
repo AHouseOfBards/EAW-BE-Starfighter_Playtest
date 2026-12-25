@@ -10,6 +10,7 @@ Ask what the pilot has to do about it.
 | Place | Where it is | Use it for | How long | How many |
 | --- | --- | --- | --- | --- |
 | Banner | Large plaque, upper centre | Their side's orders have changed, or they were shot down | 4.8 s | 1 |
+| Progress | The banner's place, edged in red for a loss of their own side's | A ship, building or key system that the phase counts was destroyed | 3 s | 1 |
 | Reward | One line under the top bar | Points for an objective | 2.2 s | 1 |
 | News | Small plates, top left | Something worth knowing that needs no action | 3.2 s | 2 |
 | Feed | Small text beside the reticle | The pilot's own kills and assists | 2.6 s | 3 |
@@ -17,6 +18,9 @@ Ask what the pilot has to do about it.
 Examples:
 
 - **Banner:** a new phase, a side going on offense, a bomber strike to protect or intercept, reinforcements arriving.
+- **Progress:** `WE DESTROYED A CRUISER`, `2 LEFT` for the attackers, `WE LOST A CRUISER`, `2 LEFT` for the defenders. The
+  last system of its kind on a ship is `THEIR SHIELDS ARE DOWN` or `WE LOST OUR SHIELDS`. Losses within about a second are
+  one banner: `WE LOST 2 CRUISERS`. The words are in `sfraidnews.js`.
 - **Reward:** `FRIGATE DESTROYED  +250 BP`. When there is no reward to show, this line shows the current event.
 - **News:** a Hero arriving, or the last-minute warning on a clock. New contacts have their own plate just above.
 - **Feed:** `KILL · TIE FIGHTER  +80 BP`, or a dimmer `ASSIST · TIE FIGHTER  +30 BP`.
@@ -43,6 +47,10 @@ Rules:
 4. Only a bomber in a strike event counts as `BOMBER INTERCEPT`. Any other bomber is an ordinary kill.
 5. An assist means the pilot damaged something in the 10 seconds before someone else destroyed it.
 6. If a message fits two places, use the quieter one.
+7. Orders come before progress. A progress banner waits until the orders showing are gone, and is dropped if a new phase
+   starts meanwhile. The last loss of a phase shows only the new phase's banner. Its sound is quieter too.
+8. A ship, building or part that is no target of the phase has no mark and can't be locked on. It appears when its phase
+   starts.
 
 ## Loading screens
 
@@ -90,8 +98,9 @@ Use one word for each thing, everywhere.
 | Use | Don't use | For |
 | --- | --- | --- |
 | FRIENDLY / ENEMY | allied, hostile | The two sides, when they are not named. `HOSTILE` is only for a craft with no name. |
-| OUR / THEIR, WE / THEY | friendly, enemy | The two sides in a banner about how the battle has changed, or its result: `WE LOST OUR COVER` for one side, `THEIR COVER IS DOWN` for the other. Don't write `PHASE`. |
+| OUR / THEIR, WE / THEY | friendly, enemy | The two sides in a banner about how the battle has changed, or its result: `WE LOST OUR SHIELDS` for one side, `THEIR SHIELDS ARE DOWN` for the other. Don't write `PHASE`. |
 | PROTECT | escort, guard, defend | Keeping a ship or craft alive. `DEFEND` is for a side's whole fleet, its target or a place. |
+| ATTACK / DEFEND, then DESTROY / DEFEND | press on, push | A new phase's title is an order, one for each side: `ATTACK THE STARBASE SYSTEMS` and `DEFEND THE STARBASE SYSTEMS`. The last target is `DESTROY THE STARBASE`. What was lost goes in the subtitle. |
 | INTERCEPT | stop, hunt | Attacking an enemy bomber strike |
 | DESTROYED | eliminated, neutralised | Ships and hardpoints. Fighters in the feed are a `KILL`. |
 | ARRIVING / ARRIVED, JUMP | warp, inbound | Hyperspace. Star Wars ships do not warp. |
