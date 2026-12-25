@@ -122,9 +122,9 @@ function tiePipes(k, T, turn = 0) {
   // (`turn`: how far up the ball's side they start, where a wing's bus bars come in below)
   k.both(e => {
     const round = (r, a0, a1, z, n = 9) => Array.from({ length: n }, (_, i) => [e * Math.cos(a0 + ((a1 - a0) * i) / (n - 1)) * r, 0.02 + Math.sin(a0 + ((a1 - a0) * i) / (n - 1)) * r, z]);
-    k.tube(round(0.765, -0.45 + turn, 1.3, -0.83), 0.0125, T.gun, { steps: 24 });
-    k.tube(round(0.795, -0.45 + turn, 1.3, -0.795), 0.009, T.red, { steps: 24 });
-    k.tube(round(0.806, -0.4 + turn, 1.1, -0.755), 0.0125, T.rubber, { ribs: 95 });
+    k.tube(round(0.765, -0.45 + turn, HALF, -0.83), 0.0125, T.gun, { steps: 24 });
+    k.tube(round(0.795, -0.45 + turn, 1.42, -0.795), 0.009, T.red, { steps: 24 });
+    k.tube(round(0.806, -0.55 + turn, 1.4, -0.755), 0.0125, T.rubber, { ribs: 95 });
     for (const a of [-0.2, 0.2, 0.6, 1.0].filter(a => a > turn - 0.3)) k.at(e * Math.cos(a) * 0.79, 0.02 + Math.sin(a) * 0.79, -0.795, 0, 0, e > 0 ? a : Math.PI - a, () => k.at(0, 0, 0, 0, 0.7 * 1, 0, () => k.box(0.088, 0.02, 0.034, T.gun, 0.004)));
     // the junction they come from, with its red telltales
     k.at(0, 0, 0, 0, 0, e * turn, () => k.at(e * 0.76, -0.3, -0.53, 0.25, -e * 1.0, 0, () => {
@@ -899,9 +899,9 @@ export function tiePhantom(k, own = null) {
       // (laid over the windings and screwed down on each)
       const on = ([z, r, y], o = 0.024) => [e * Math.cos(a) * (r - o), y + Math.sin(a) * (r - o), z],
         // (from the frame ahead of the first to the frame behind the last)
-        ends = own ? [[-0.25, 0.829, 0.02], [0.53, 0.79, 0]] : [[-0.77, 0.735, 0.035], [0.53, 0.79, 0]];
-      k.beam([on(ends[0], 0), ...COILS.map(c => on(c)), on(ends[1], 0)], 0.03, 0.01, m, { to: [0, 0, 0], r: 0.003 });
-      for (const c of [...COILS, ends[1]].concat(own ? [ends[0]] : [])) k.at(...on(c, 0.03), 0, -e * HALF, 0, () => k.bolt(0.006, T.steel));
+        ends = own ? [[-0.25, 0.829, 0.02], [0.512, 0.793, 0]] : [[-0.77, 0.735, 0.035], [0.512, 0.793, 0]];
+      k.beam([on(ends[0], 0), ...COILS.map(c => on(c)), on(ends[1], 0.03)], 0.03, 0.01, m, { to: [0, 0, 0], r: 0.003 });
+      for (const p of [...COILS.map(c => on(c, 0.03)), on([0.496, 0.796, 0], 0.036), ...(own ? [on([-0.23, 0.829, 0.02], 0.009)] : [])]) k.at(...p, 0, -e * HALF, 0, () => k.bolt(0.006, T.steel));
     }
     k.at(e * 0.45, -0.44, -0.1, () => {
       k.box(0.19, 0.05, 0.52, T.shell, 0.01);
