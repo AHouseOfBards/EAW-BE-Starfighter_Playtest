@@ -615,6 +615,13 @@ Look at a craft of each kind as it is destroyed, too. A mod may give one a corve
 another of the mod's explosions for it in `craftBoom` (by craft name). Then look at fleet ships' shots from beside a
 craft: a bolt that looks right from far above can be longer than ten craft up close, and needs a `shotStyles` entry.
 
+Judge an explosion against the craft, not against the ships behind it: same camera and distance for the craft alive and
+blown up, and the fireball's width as a share of the craft's length. In the base game that is about two and a half; a mod's
+own fighters may use a smaller one (Age of Legends's X-wings and TIEs: 1.7), and its other craft should match those.
+
+Go round every ship once as well, its bow and its engines. A flat white patch is mostly a glow whose texture the mod does
+not have (such a glow draws nothing now) or an engine effect that piles up on itself (`effectScale`).
+
 ## 6. Balance the craft
 
 ### One stat scale
