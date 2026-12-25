@@ -216,7 +216,7 @@ const FRAG = `
   const mat2 TURN = mat2(0.421, 0.089, -0.089, 0.421);
   const mat2 SMALLER = mat2(4.1, 2.3, -2.3, 4.1), SMALLEST = mat2(-7.6, 20.7, -20.7, -7.6);
   const float WIDE[4] = float[4](${WIDE.map(v => v.toFixed(1)).join(', ')});
-  vec3 n, dPx, dPy, tint, gloss, bent; float far, white;
+  vec3 n, dPx, dPy, tint, gloss, bent; float far, white, day, calm;
   vec4 fineOf(int kind, vec2 at, vec2 gx, vec2 gy) {
     if (kind == 0) return textureGrad(fineA, at, gx, gy);
     if (kind == 1) return textureGrad(fineB, at, gx, gy);
@@ -273,6 +273,7 @@ const FRAG = `
       f *= fract(matSpecular[i].w) * (0.3 + 0.7 * vShade.z);
       t.rgb *= 1.0 + f.b * 0.5; b.xy += f.rg * 0.6;
     }
+    b.xy *= calm;
     vec3 T = normalize(U - n * dot(U, n)), B = normalize(V - n * dot(V, n));
     bent += (T * b.x + B * b.y + n * b.z) * w;
     tint += t.rgb * matDiffuse[i].rgb * w; gloss += t.a * matSpecular[i].rgb * w; white += fract(matDiffuse[i].w) * 2.5 * w;
@@ -280,6 +281,8 @@ const FRAG = `
   void main() {
     n = normalize(vNormal); far = distance(cameraPosition, vWorld); dPx = dFdx(vWorld); dPy = dFdy(vWorld);
     tint = gloss = bent = vec3(0.0); white = 0.0;
+    // (under a low sun by day every furrow had a black side and a yellow one, and soil lay in stripes like a zebra's)
+    day = smoothstep(0.32, 0.56, dot(fogTint, vec3(0.3, 0.59, 0.11))); calm = mix(1.0, clamp(sunDir.z * 1.5, 0.3, 1.0), day);
     vec4 w = vec4((1.0 - vCorner.x) * (1.0 - vCorner.y), vCorner.x * (1.0 - vCorner.y), (1.0 - vCorner.x) * vCorner.y, vCorner.x * vCorner.y);
     if (vLayers.y == vLayers.x) { w.x += w.y; w.y = 0.0; }
     if (vLayers.z == vLayers.x) { w.x += w.z; w.z = 0.0; } else if (vLayers.z == vLayers.y) { w.y += w.z; w.z = 0.0; }
@@ -313,13 +316,13 @@ const FRAG = `
     vec3 soft = (ambient + fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open * smoothstep(-0.02, 0.22, dot(n, sunDir))) * texture(foot, vWorld.xy * footAt.x + footAt.y).r;
     // (the sky's light shows no small hill or hollow, and where there is hardly a sun, by night, the ground close by was a smear:
     // more of it comes from the sun's side)
-    vec3 rise = bent - n; soft *= clamp(1.0 + mix(1.9, 0.3, smoothstep(0.25, 0.7, dot(sunColor, vec3(0.3, 0.59, 0.11)))) * (dot(rise.xy, sunDir.xy) / max(length(sunDir.xy), 0.2) + 0.4 * rise.z), 0.5, 1.6);
+    vec3 rise = bent - n; soft *= clamp(1.0 + mix(1.9, 0.3, max(day, smoothstep(0.25, 0.7, dot(sunColor, vec3(0.3, 0.59, 0.11))))) * (dot(rise.xy, sunDir.xy) / max(length(sunDir.xy), 0.2) + 0.4 * rise.z), 0.5, 1.6);
     // (in the shade snow is as blue as the sky, and dark enough beside the lit side to tell a slope by)
     float even = dot(soft, vec3(0.3, 0.59, 0.11)); soft = mix(soft, even * (0.19 + 0.56 * fogTint / max(dot(fogTint, vec3(0.3, 0.59, 0.11)), 0.01)), white);
     float shine = clamp(dot(bent, normalize((cameraPosition - vWorld) / far + sunDir)), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
     vec3 c = tint * (sunColor * clamp(dot(bent, sunDir), 0.0, 1.0) * open + soft) + gloss * shine * 0.5 * open * sunColor;
     // (and by night no brighter than the game has it)
-    c *= mix(0.87, 1.0, smoothstep(0.32, 0.56, dot(fogTint, vec3(0.3, 0.59, 0.11))));
+    c *= mix(0.87, 1.0, day);
     c *= texture(clouds, (vWorld.xy + cloudAt.xy) / cloudAt.z).rgb;
     float clear = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
     float side = clamp(dot(vWorld.xy - cameraPosition.xy, sunDir.xy) / max(length(vWorld.xy - cameraPosition.xy) * length(sunDir.xy), 0.0001), 0.0, 1.0);

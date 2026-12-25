@@ -7,7 +7,6 @@ import * as THREE from 'three';
 import { loadDDS } from '../dds.js';
 import { decodeDXT } from '../ddsdecode.js';
 import { lighting } from '../model.js';
-import { SWAY, SWAY_GLSL } from './sflandplant.js';
 import { forWork, glareOf, smallsOf } from './sflandtex.js';
 
 // How much one way a plant's cards may face before they are turned (a share: 1 is all the same way).
@@ -107,9 +106,7 @@ export function cardsOf(geo) {
   if (oneWay(geo) < 0.9) return null;
   const P = geo.attributes.position.array,
     U = geo.attributes.uv?.array,
-    leaves = leavesOf(geo),
-    B = geo.boundingBox,
-    half = [0, 1].map(i => Math.max(1, (B.max.getComponent(i) - B.min.getComponent(i)) / 2));
+    leaves = leavesOf(geo);
   if (!U || leaves.some(l => l.length !== 4)) return null;
   const at = [],
     leaf = [],
@@ -123,17 +120,14 @@ export function cardsOf(geo) {
       x = (P[b * 3] - P[a * 3]) * way,
       y = (P[b * 3 + 1] - P[a * 3 + 1]) * way,
       long = Math.hypot(x, y) || 1,
-      twist = Math.sin((k + 1) * TURN) * 0.7,
-      // (a clump is lower toward its edges, which are else a box's, and no two cards are as tall)
-      out = Math.hypot(...half.map((h, i) => (mid[i] - (B.max.getComponent(i) + B.min.getComponent(i)) / 2) / h)),
-      size = (1 - 0.55 * Math.min(1, Math.max(0, (out - 0.45) / 0.6))) * (0.82 + 0.26 * Math.abs(Math.sin((k + 1) * 12.9898)));
+      twist = Math.sin((k + 1) * TURN) * 0.7;
     for (const i of [a, b, c, d]) {
       const dx = P[i * 3] - mid[0],
         dy = P[i * 3 + 1] - mid[1],
         dz = P[i * 3 + 2] - mid[2],
         along = (dx * x + dy * y) / long;
       at.push(...mid);
-      leaf.push(along * size, i === a || i === b ? 0 : Math.hypot(dz, dx - (along * x) / long, dy - (along * y) / long) * size, twist);
+      leaf.push(along, i === a || i === b ? 0 : Math.hypot(dz, dx - (along * x) / long, dy - (along * y) / long), twist);
       uv.push(U[i * 2], U[i * 2 + 1]);
     }
     // (its corners in turn: foot, foot, and over each the head on its side)
@@ -155,13 +149,10 @@ export function cardsOf(geo) {
 // (gpu/programs-sf.js has its twin for WebGPU: change both together)
 const VERT = `
   attribute vec3 leaf; attribute vec4 ground; attribute float seen; attribute vec2 slope;
-  ${SWAY_GLSL}
   varying vec2 vUv; varying vec3 vWorld; varying float vUp; varying vec4 vGround;
   void main() {
     // (each card on the ground where it stands: on a slope one side of a clump hung in the air, the other was buried)
     vec3 at = (instanceMatrix * vec4(position, 1.0)).xyz;
-    // (the cards of a clump all lie along the map: each a little out of line, or a patch ends in a ruled edge)
-    at.xy += (fract(sin(vec2(dot(at.xy, vec2(0.129, 0.782)), dot(at.xy, vec2(0.393, 0.235)))) * 43758.5) - 0.5) * 24.0;
     at.z += dot(slope, at.xy - instanceMatrix[3].xy);
     vec3 to = cameraPosition - at;
     // (far off it is let down into the ground, and gone before its tile is)
@@ -172,15 +163,12 @@ const VERT = `
     d = vec2(d.x * c - d.y * s, d.x * s + d.y * c);
     // (seen from above it leans away, so there is still a tuft to see)
     vec3 up = normalize(vec3(-d * steep * 1.2, 1.0 - 0.4 * steep));
-    vWorld = at + (vec3(-d.y, d.x, 0.0) * leaf.x + up * (leaf.y - 0.9)) * size;
-    vWorld += swayed(at.xy, leaf.y * size, leaf.z * 0.7 + at.x * 0.37, 4.0, 1.0);
-    vUp = clamp(leaf.y / 10.0, 0.0, 1.0); vUv = uv;
-    // (no two cards of one light)
-    vGround = vec4(ground.rgb * (0.8 + 0.34 * fract(leaf.z * 43.7 + at.x * 0.31)), ground.a);
+    vWorld = at + (vec3(-d.y, d.x, 0.0) * leaf.x + up * leaf.y) * size;
+    vUp = clamp(leaf.y / 10.0, 0.0, 1.0); vUv = uv; vGround = ground;
     gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
   }`;
 const FRAG = `
-  uniform sampler2D map; uniform float bright, fibre;
+  uniform sampler2D map; uniform float bright;
   uniform vec3 sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint; uniform vec2 fogRange;
   uniform highp sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform float shadowOn, shadowTexel;
   varying vec2 vUv; varying vec3 vWorld; varying float vUp; varying vec4 vGround;
@@ -193,40 +181,16 @@ const FRAG = `
   }
   void main() {
     vec4 t = texture2D(map, vUv);
-    float a = t.a;
-    // (every blade whole down to the ground: it fades to nothing at the foot of many a picture)
-    if (a > 0.2) a += 0.15 * (1.0 - smoothstep(0.0, 0.3, vUp));
-    // (close by, where one dot of these small pictures is many of the screen: fibres along the blades)
-    float far = distance(cameraPosition, vWorld), close = fibre * (1.0 - smoothstep(60.0, 260.0, far));
-    // (but no petal has any)
-    float petal = max(smoothstep(0.95, 1.1, t.b / max(t.g, 0.01)), smoothstep(1.02, 1.15, t.r / max(t.g, 0.01)) * (1.0 - smoothstep(0.3, 0.5, t.b / max(t.r, 0.01))));
-    float q = vUv.x * 210.0 + sin(vUv.y * 17.0) * 2.0, line = mix(mix(fract(sin(floor(q) * 12.9898) * 43758.5453), fract(sin((floor(q) + 1.0) * 12.9898) * 43758.5453), smoothstep(0.0, 1.0, fract(q))), 0.6, petal);
-    // (its picture goes round: along the top of a card its roots showed again, as a row of dots in the air)
-    float edge = min(fract(vUv.y), 1.0 - fract(vUv.y));
-    if (a < 0.35 || edge < max(1.5 * fwidth(vUv.y), 0.6 / float(textureSize(map, 0).y))) discard;
-    // (its foot ends blade by blade: a card met the ground in one straight line)
-    float root = vUv.x * 70.0, blade = mix(fract(sin(floor(root) * 78.233) * 43758.5453) * (1.0 - abs(2.0 * fract(root) - 1.0)), 0.2, smoothstep(120.0, 400.0, far));
-    // (and in a slow wave, higher toward its two sides: a tuft is round, and a wide card's foot was a ruled line on bare ground)
-    float around = 0.2 * (0.5 + 0.5 * sin(vUv.x * 19.0 + vGround.r * 400.0)) + 0.5 * smoothstep(0.45, 1.0, abs(2.0 * fract(vUv.x) - 1.0));
-    if (vUp < 0.09 + 0.1 * blade + around * (1.0 - smoothstep(300.0, 700.0, far))) discard;
+    float a = t.a * smoothstep(0.0, 0.25, vUp);
+    if (a < 0.2) discard;
+    float far = distance(cameraPosition, vWorld);
     // (no brighter on snow, 0.9 and up: flowers there glowed)
-    vec3 own = t.rgb * bright * min(dot(vGround.rgb, vec3(0.299, 0.587, 0.114)), 0.4);
-    // (white petals no brighter than the rest of the day)
-    own /= max(1.0, max(own.r, max(own.g, own.b)) / 0.62);
-    vec3 c = mix(vGround.rgb, own, (0.3 + 0.55 * vUp) * (1.0 - 0.92 * smoothstep(250.0, 1500.0, far)));
-    // (by night a pale one shone: it keeps its colour, and its light and dark, and is about as bright as the ground)
-    vec3 grey = vec3(0.3, 0.59, 0.11);
-    float base = max(dot(vGround.rgb, grey), 0.01);
-    float tone = dot(c, grey) / base;
-    c *= mix(1.3 / (0.5 + tone), 1.0, smoothstep(0.32, 0.56, dot(fogTint, grey)));
-    c *= mix(0.92 - 0.34 * smoothstep(0.1, 0.34, vUp) + 0.54 * vUp, 0.76 + 0.2 * vUp, smoothstep(300.0, 2000.0, far)) * (1.0 + close * (line * 0.5 - 0.32 + 0.25 * smoothstep(0.55, 1.0, a)));
-    float open = sunlit(vWorld) * 2.0 - 1.0;
-    c *= ((ambient + fillColor * max(fillDir.z, 0.0)) * mix(0.8, 1.0, open) + sunColor * max(sunDir.z, 0.0) * open) * vGround.a;
-    // (nor ever one loud green, as sflandplant.js: by night it looked lit)
-    float top = max(c.r, max(c.g, c.b)), much = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);
-    if (much > 0.42) c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, (0.42 + (much - 0.42) * 0.4) / much);
+    vec3 own = t.rgb * bright * min(dot(vGround.rgb, vec3(0.299, 0.587, 0.114)), 0.62);
+    vec3 c = mix(vGround.rgb, own, (0.3 + 0.55 * vUp) * (1.0 - 0.6 * smoothstep(700.0, 3200.0, far))) * (0.78 + 0.34 * vUp);
+    vec3 light = ambient + fillColor * max(fillDir.z, 0.0) + fillColor2 * max(fillDir2.z, 0.0) + sunColor * max(sunDir.z, 0.0);
+    c *= light * sunlit(vWorld) * vGround.a;
     float haze = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
-    gl_FragColor = vec4(mix(fogTint, c, haze), 1.0);
+    gl_FragColor = vec4(mix(fogTint, c, haze), a);
   }`;
 
 // The mean colour of a ground picture (0 to 1 each), or null. (all of it counts: its alpha is how it shines, and where that
@@ -266,27 +230,6 @@ export function meanOf(name) {
         .catch(() => null)
     );
   return means.get(name);
-}
-
-// How much of a picture is upright blades, 0 to 1: fibres drawn along those lay as rungs across leaves, stems and flowers.
-async function bladesOf(name) {
-  const d = (await smallsOf(name))?.high128;
-  if (!d) return 0;
-  const N = 128,
-    on = (x, y) => x >= 0 && y >= 0 && x < N && y < N && d[(y * N + x) * 4 + 3] > 120;
-  // (how far it goes on down and across, on the whole)
-  let all = 0,
-    down = 0,
-    across = 0;
-  for (let y = 0; y < N; y++)
-    for (let x = 0; x < N; x++)
-      if (on(x, y)) {
-        all++;
-        if (!on(x, y - 1)) down++;
-        if (!on(x - 1, y)) across++;
-      }
-  const k = all ? (across / Math.max(1, down) - 2) / 1.5 : 0;
-  return Math.max(0, Math.min(1, k));
 }
 
 // How far above a low plant's own foot what is drawn of it begins, in its middle and all round (its model's units): cards that
@@ -427,6 +370,7 @@ export async function groundUnder(land) {
     ),
     // How light the ground's own colour is, and then as it is drawn.
     light = colour.map(c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]);
+  const plain = colour.map(c => c.slice());
   colour.forEach((c, k) => {
     const { by } = glareOf(c, t.layers[k]?.texture);
     for (let i = 0; i < 3; i++) c[i] *= by[i];
@@ -441,6 +385,11 @@ export async function groundUnder(land) {
       for (let k = 0; k < 3; k++) out[k] += c[k] / 9;
     }
     return out;
+  };
+  // (as the game has it, for its grass)
+  at.plain = (x, y) => {
+    const c = land.grid.cellAt(x, y);
+    return [...plain[t.layerIndex[c]], Math.min(1, t.shade[c] / 254)];
   };
   // (how light the darkest kind of ground within `room` is)
   const tones = colour.map(c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]);
@@ -459,29 +408,21 @@ export async function groundUnder(land) {
   return at;
 }
 
-// The alpha a card's picture is cut out at (what it has of less is hardly seen).
-export const GRASS_CUT = 0.35;
-
-// What `cardsOf` cards are drawn with, their picture being `name`, `map` the uniform that has it.
+// What `cardsOf` cards are drawn with, their picture being `name` (`map` once loaded).
 export async function grassOf(name, map) {
   const c = (await meanOf(name)) || [0.4, 0.4, 0.3],
-    blades = await bladesOf(name),
-    // (a larger picture has its own)
-    dds = await loadDDS(name).catch(() => null),
-    size = Math.max(0, ...((dds && forWork(dds)?.mips) || []).slice(0, 1).map(m => m.width)),
     { sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, shadowTexel } = lighting;
   return new THREE.ShaderMaterial({
     name: 'sfTuft',
     vertexShader: VERT,
     fragmentShader: FRAG,
     uniforms: {
-      map,
-      ...SWAY,
-      fibre: { value: size > 256 ? 0 : blades },
+      map: { value: map },
       bright: { value: 1 / Math.max(0.05, c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114) },
       ...{ sunDir, sunColor, fillDir, fillColor, fillDir2, fillColor2, ambient, fogTint, fogRange, shadowMap, shadowMatrix, shadowOn, shadowTexel }
     },
-    // (cut out, not blended: drawn over each other from the back they cost more than all the ground)
-    side: THREE.DoubleSide
+    side: THREE.DoubleSide,
+    transparent: true,
+    depthWrite: true
   });
 }

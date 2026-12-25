@@ -399,7 +399,7 @@ fn sunlit(wp: vec3f) -> f32 {
 });
 
 // game/sflandtufts.js: the grass of a battle over a land map, each card turned to the eye.
-const sfTuft = swaying({
+const sfTuft = simple({
   name: 'sfTuft',
   match: m => m.isShaderMaterial && m.name === 'sfTuft',
   textures: ['map'],
@@ -414,27 +414,22 @@ const sfTuft = swaying({
     ['seen', 1, 4],
     ['slope', 2, 5]
   ],
-  params: [
-    ['bright', 'f'],
-    ['fibre', 'f']
-  ],
+  params: [['bright', 'f']],
   code: () => `
 struct VIn { @location(0) position: vec3f, @location(1) leaf: vec3f, @location(2) uv: vec2f, @location(3) ground: vec4f, @location(4) seen: f32, @location(5) slope: vec2f, @location(8) im0: vec4f, @location(9) im1: vec4f, @location(10) im2: vec4f, @location(11) im3: vec4f }
 struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vWorld: vec3f, @location(2) vUp: f32, @location(3) vGround: vec4f }
 @vertex fn vs(i: VIn) -> VOut {
   var o: VOut;
   var at = (mat4x4f(i.im0, i.im1, i.im2, i.im3) * vec4f(i.position, 1.0)).xyz;
-  let off = (fract(sin(vec2f(dot(at.xy, vec2f(0.129, 0.782)), dot(at.xy, vec2f(0.393, 0.235)))) * 43758.5) - 0.5) * 24.0;
-  at = vec3f(at.xy + off, at.z); at.z += dot(i.slope, at.xy - i.im3.xy); let to = P.cameraPosition - at;
+  at.z += dot(i.slope, at.xy - i.im3.xy); let to = P.cameraPosition - at;
   let k = select(1.0, 1.0 - smoothstep(0.82 * i.seen, i.seen, distance(P.cameraPosition.xy, at.xy)), i.seen > 0.0);
   let size = length(i.im0.xyz) * k; let steep = clamp(to.z / max(length(to), 0.01), 0.0, 1.0);
   var d = to.xy / max(length(to.xy), 0.01);
   let c = cos(i.leaf.z); let s = sin(i.leaf.z);
   d = vec2f(d.x * c - d.y * s, d.x * s + d.y * c);
   let up = normalize(vec3f(-d * steep * 1.2, 1.0 - 0.4 * steep));
-  o.vWorld = at + (vec3f(-d.y, d.x, 0.0) * i.leaf.x + up * (i.leaf.y - 0.9)) * size;
-  o.vWorld += swayed(at.xy, i.leaf.y * size, i.leaf.z * 0.7 + at.x * 0.37, 4.0, 1.0);
-  o.vUp = clamp(i.leaf.y / 10.0, 0.0, 1.0); o.vUv = i.uv; o.vGround = vec4f(i.ground.rgb * (0.8 + 0.34 * fract(i.leaf.z * 43.7 + at.x * 0.31)), i.ground.a);
+  o.vWorld = at + (vec3f(-d.y, d.x, 0.0) * i.leaf.x + up * i.leaf.y) * size;
+  o.vUp = clamp(i.leaf.y / 10.0, 0.0, 1.0); o.vUv = i.uv; o.vGround = i.ground;
   o.pos = glDepth(P.proj * P.view * vec4f(o.vWorld, 1.0));
   return o;
 }
@@ -447,30 +442,15 @@ fn sunlit(wp: vec3f) -> f32 {
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let t = textureSample(mapT, mapS, v.vUv);
-  let a = t.a + select(0.0, 0.15 * (1.0 - smoothstep(0.0, 0.3, v.vUp)), t.a > 0.2);
-  let far = distance(P.cameraPosition, v.vWorld); let close = D.fibre * (1.0 - smoothstep(60.0, 260.0, far));
-  let q = v.vUv.x * 210.0 + sin(v.vUv.y * 17.0) * 2.0;
-  let petal = max(smoothstep(0.95, 1.1, t.b / max(t.g, 0.01)), smoothstep(1.02, 1.15, t.r / max(t.g, 0.01)) * (1.0 - smoothstep(0.3, 0.5, t.b / max(t.r, 0.01))));
-  let line = mix(mix(fract(sin(floor(q) * 12.9898) * 43758.5453), fract(sin((floor(q) + 1.0) * 12.9898) * 43758.5453), smoothstep(0.0, 1.0, fract(q))), 0.6, petal);
-  let edge = min(fract(v.vUv.y), 1.0 - fract(v.vUv.y)); let row = max(1.5 * fwidth(v.vUv.y), 0.6 / f32(textureDimensions(mapT).y));
-  if (a < 0.35 || edge < row) { discard; }
-  let root = v.vUv.x * 70.0; let blade = mix(fract(sin(floor(root) * 78.233) * 43758.5453) * (1.0 - abs(2.0 * fract(root) - 1.0)), 0.2, smoothstep(120.0, 400.0, far));
-  let around = 0.2 * (0.5 + 0.5 * sin(v.vUv.x * 19.0 + v.vGround.r * 400.0)) + 0.5 * smoothstep(0.45, 1.0, abs(2.0 * fract(v.vUv.x) - 1.0));
-  if (v.vUp < 0.09 + 0.1 * blade + around * (1.0 - smoothstep(300.0, 700.0, far))) { discard; }
-  var own = t.rgb * D.bright * min(dot(v.vGround.rgb, vec3f(0.299, 0.587, 0.114)), 0.4);
-  own /= max(1.0, max(own.r, max(own.g, own.b)) / 0.62);
-  var c = mix(v.vGround.rgb, own, (0.3 + 0.55 * v.vUp) * (1.0 - 0.92 * smoothstep(250.0, 1500.0, far)));
-  let grey = vec3f(0.3, 0.59, 0.11);
-  let base = max(dot(v.vGround.rgb, grey), 0.01);
-  let tone = dot(c, grey) / base;
-  c *= mix(1.3 / (0.5 + tone), 1.0, smoothstep(0.32, 0.56, dot(P.fogTint, grey)));
-  c *= mix(0.92 - 0.34 * smoothstep(0.1, 0.34, v.vUp) + 0.54 * v.vUp, 0.76 + 0.2 * v.vUp, smoothstep(300.0, 2000.0, far)) * (1.0 + close * (line * 0.5 - 0.32 + 0.25 * smoothstep(0.55, 1.0, a)));
-  let open = sunlit(v.vWorld) * 2.0 - 1.0;
-  c *= ((P.ambient + P.fillColor * max(P.fillDir.z, 0.0)) * mix(0.8, 1.0, open) + P.sunColor * max(P.sunDir.z, 0.0) * open) * v.vGround.a;
-  let top = max(c.r, max(c.g, c.b)); let much = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);
-  if (much > 0.42) { c = mix(vec3f(dot(c, vec3f(0.3, 0.59, 0.11))), c, (0.42 + (much - 0.42) * 0.4) / much); }
+  let a = t.a * smoothstep(0.0, 0.25, v.vUp);
+  if (a < 0.2) { discard; }
+  let far = distance(P.cameraPosition, v.vWorld);
+  let own = t.rgb * D.bright * min(dot(v.vGround.rgb, vec3f(0.299, 0.587, 0.114)), 0.62);
+  var c = mix(v.vGround.rgb, own, (0.3 + 0.55 * v.vUp) * (1.0 - 0.6 * smoothstep(700.0, 3200.0, far))) * (0.78 + 0.34 * v.vUp);
+  let light = P.ambient + P.fillColor * max(P.fillDir.z, 0.0) + P.fillColor2 * max(P.fillDir2.z, 0.0) + P.sunColor * max(P.sunDir.z, 0.0);
+  c *= light * sunlit(v.vWorld) * v.vGround.a;
   let haze = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
-  return vec4f(mix(P.fogTint, c, haze), 1.0);
+  return vec4f(mix(P.fogTint, c, haze), a);
 }`
 });
 
@@ -570,6 +550,8 @@ var<private> tint: vec3f;
 var<private> gloss: vec3f;
 var<private> bent: vec3f;
 var<private> white: f32;
+var<private> day: f32;
+var<private> calm: f32;
 var<private> vWorld: vec3f;
 var<private> part: f32;
 var<private> thick: f32;
@@ -626,6 +608,7 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
     f *= fract(G.matSpecular[i].w) * (0.3 + 0.7 * thick);
     t = vec4f(t.rgb * (1.0 + f.b * 0.5), t.a); b = vec3f(b.xy + f.rg * 0.6, b.z);
   }
+  b = vec3f(b.xy * calm, b.z);
   let Tv = normalize(U - n * dot(U, n)); let Bv = normalize(V - n * dot(V, n));
   bent += (Tv * b.x + Bv * b.y + n * b.z) * w;
   tint += t.rgb * G.matDiffuse[i].rgb * w; gloss += t.a * G.matSpecular[i].rgb * w; white += fract(G.matDiffuse[i].w) * 2.5 * w;
@@ -633,6 +616,7 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   vWorld = v.vWorld; part = v.vShade.y; thick = v.vShade.z; slow = v.vShade.w; far = distance(P.cameraPosition, vWorld);
   n = normalize(v.vNormal); dPx = dpdx(vWorld); dPy = dpdy(vWorld);
+  day = smoothstep(0.32, 0.56, dot(P.fogTint, vec3f(0.3, 0.59, 0.11))); calm = mix(1.0, clamp(P.sunDir.z * 1.5, 0.3, 1.0), day);
   let cl = textureSample(cloudsT, cloudsS, (vWorld.xy + G.cloudAt.xy) / G.cloudAt.z).rgb;
   let stood = textureSample(footT, footS, vWorld.xy * G.footAt.x + G.footAt.y).r;
   let Ly = v.vLayers;
@@ -659,11 +643,11 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   let damp = (1.0 - smoothstep(0.0, 2.0 + 26.0 * thick * thick, vWorld.z - G.wet)) * (0.25 + 0.75 * thick); tint *= 1.0 - 0.42 * damp; gloss += 0.16 * damp;
   let up = dot(n, P.fillDir); let open = sunlit(vWorld) * 2.0 - 1.0;
   var soft = (P.ambient + P.fillColor * max(0.0, 0.25 + 0.5 * up + 0.3125 * (1.5 * up * up - 0.5))) * mix(0.8, 1.0, open * smoothstep(-0.02, 0.22, dot(n, P.sunDir))) * stood;
-  let rise = bent - n; soft *= clamp(1.0 + mix(1.9, 0.3, smoothstep(0.25, 0.7, dot(P.sunColor, vec3f(0.3, 0.59, 0.11)))) * (dot(rise.xy, P.sunDir.xy) / max(length(P.sunDir.xy), 0.2) + 0.4 * rise.z), 0.5, 1.6);
+  let rise = bent - n; soft *= clamp(1.0 + mix(1.9, 0.3, max(day, smoothstep(0.25, 0.7, dot(P.sunColor, vec3f(0.3, 0.59, 0.11))))) * (dot(rise.xy, P.sunDir.xy) / max(length(P.sunDir.xy), 0.2) + 0.4 * rise.z), 0.5, 1.6);
   let even = dot(soft, vec3f(0.3, 0.59, 0.11)); soft = mix(soft, even * (vec3f(0.19) + 0.56 * P.fogTint / max(dot(P.fogTint, vec3f(0.3, 0.59, 0.11)), 0.01)), white);
   var shine = clamp(dot(bent, normalize((P.cameraPosition - vWorld) / far + P.sunDir)), 0.0, 1.0); shine *= shine; shine *= shine; shine *= shine; shine *= shine;
   var c = tint * (P.sunColor * clamp(dot(bent, P.sunDir), 0.0, 1.0) * open + soft) + gloss * shine * 0.5 * open * P.sunColor;
-  c *= cl * mix(0.87, 1.0, smoothstep(0.32, 0.56, dot(P.fogTint, vec3f(0.3, 0.59, 0.11))));
+  c *= cl * mix(0.87, 1.0, day);
   let clear = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
   c *= v.vShade.x * mix(P.fillColor / max(dot(P.fillColor, vec3f(0.3, 0.59, 0.11)), 0.01), vec3f(1.0), 0.35 + 0.65 * v.vShade.x);
   let over = max(c - 0.85, vec3f(0.0)); c = min(c, vec3f(0.85)) + 0.15 * over / (over + 0.15);
@@ -713,7 +697,13 @@ fn wisps(q: vec2f, gx: vec2f, gy: vec2f) -> f32 {
     let h = heaps(p, gx, gy); let s = h + wisps(p, gx, gy); let t = heaps(p + P.sunDir.xy / max(length(P.sunDir.xy), 0.01) * 0.22, gx, gy);
     let thick = smoothstep(0.6, 1.1, s); let lit = clamp(0.85 + (h - t) * 2.2 + (s - h) * 0.8 - thick * 0.5, 0.0, 1.0);
     let cloud = D.bright * mix(vec3f(0.66, 0.7, 0.77), vec3f(1.0), lit) + warm * warmth * 0.14 * (1.0 - thick) * power;
-    col = mix(col, cloud, smoothstep(0.42, 0.86, s) * smoothstep(0.02, 0.36, z) * 0.8);
+    var made = mix(col, cloud, smoothstep(0.42, 0.86, s) * smoothstep(0.02, 0.36, z) * 0.8);
+    if (D.look.w > 0.0) {
+      let c = textureSampleGrad(coverT, coverS, vec2f(v.vUv.x * D.look.z + D.over.z, v.vUv.y * D.look.z), mx * D.look.z, my * D.look.z);
+      let game = mix(col, c.rgb, c.a) * 1.12;
+      made = mix(made, game * (1.0 + (s - h) * 0.5 * smoothstep(0.05, 0.4, z)) + warm * (warmth * 0.12 + pow(toSun, 14.0) * 0.16) * power, D.look.w);
+    }
+    col = made;
   } else if (D.look.x < 1.5) { let star = textureSampleGrad(coverT, coverS, v.vUv * D.look.z, mx * D.look.z, my * D.look.z); col += star.rgb * star.a * D.look.w * select(1.0, (1.0 - smoothstep(0.08, 0.4, dot(col, vec3f(0.3, 0.59, 0.11)))) * smoothstep(0.04, 0.35, z), D.look.w > 0.5); }
   col = select(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), col > vec3f(0.8));
   col = mix(col, P.fogTint + D.hazeSun * side * side * side, exp(-max(0.0, z - 0.04) * 6.5) * (1.0 - smoothstep(0.25, 0.5, z)));

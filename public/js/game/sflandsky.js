@@ -52,7 +52,14 @@ const FRAG = `
       float h = heaps(p, gx, gy), s = h + wisps(p, gx, gy), t = heaps(p + sunDir.xy / max(length(sunDir.xy), 0.01) * 0.22, gx, gy), thick = smoothstep(0.6, 1.1, s);
       float lit = clamp(0.85 + (h - t) * 2.2 + (s - h) * 0.8 - thick * 0.5, 0.0, 1.0);
       vec3 cloud = bright * mix(vec3(0.66, 0.7, 0.77), vec3(1.0), lit) + warm * warmth * 0.14 * (1.0 - thick) * power;
-      col = mix(col, cloud, smoothstep(0.42, 0.86, s) * smoothstep(0.02, 0.36, z) * 0.8);
+      vec3 made = mix(col, cloud, smoothstep(0.42, 0.86, s) * smoothstep(0.02, 0.36, z) * 0.8);
+      // (a sun low in pale haze under a warm sky: as the game has it, its clouds only finer)
+      if (look.w > 0.0) {
+        vec4 c = textureGrad(cover, vec2(vUv.x * look.z + over.z, vUv.y * look.z), mx * look.z, my * look.z);
+        vec3 game = mix(col, c.rgb, c.a) * 1.12;
+        made = mix(made, game * (1.0 + (s - h) * 0.5 * smoothstep(0.05, 0.4, z)) + warm * (warmth * 0.12 + pow(toSun, 14.0) * 0.16) * power, look.w);
+      }
+      col = made;
     } else if (look.x < 1.5) {
       vec4 c = textureGrad(cover, vUv * look.z, mx * look.z, my * look.z);
       // (stars go in a sky that is light, and low down: over orange dust they were grain on the picture)
@@ -172,18 +179,19 @@ export async function landSky(renderer, map, ticks) {
     const parts = [];
     for (const [name, node] of inst.meshByName) node.traverse(o => o.isMesh && parts.push([o, domes.get(name)]));
     const main = parts.find(([, p]) => p?.made) || parts.find(([, p]) => p);
-    let clouds = null;
+    let clouds = null,
+      dusk = 0;
     if (main) {
       const [dome, params] = main,
         [picture, cover] = await Promise.all([dotsOf(params.BaseTexture), params.made ? dotsOf(params.CloudTexture) : null]);
       clouds = cover && cloudsOf(cover);
       if (picture) above = overOf(picture, dome.geometry, dome.matrixWorld) || above;
-      if (picture) hazeOf(rimOf(picture, dome.geometry, dome.matrixWorld), inst.root, params.made);
+      if (picture) dusk = hazeOf(rimOf(picture, dome.geometry, dome.matrixWorld), inst.root, params.made);
     }
     const heaps = clouds && !clouds.stars;
     for (const [o, params] of parts) {
       if (params) {
-        o.material = skyOf(params, clouds, heaps, ticks);
+        o.material = skyOf(params, clouds, heaps, dusk, ticks);
         const { puffs: slot } = o.material.uniforms;
         if (heaps && params.made) ready = puffs().then(tex => mine.push((slot.value = tex)));
         mine.push(o.material);
@@ -215,9 +223,9 @@ export async function landSky(renderer, map, ticks) {
 const GLOWS = 0.88,
   lit = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
 // The haze: the sky's colour low down (`rim`) with some of the map's own fog's in it, and what is warmer toward the sun. A
-// made sky (`made`) is turned by `root` so that its warm side is there.
+// made sky (`made`) is turned by `root` so that its warm side is there. Returns how far it is dusk (0 to 1).
 function hazeOf(rim, root, made) {
-  if (rim.length < 8) return;
+  if (rim.length < 8) return 0;
   const own = lighting.fogTint.value,
     sun = lighting.sunDir.value,
     c = new THREE.Color(...['r', 'g', 'b'].map(k => middle(rim.map(q => q[k])))),
@@ -225,7 +233,9 @@ function hazeOf(rim, root, made) {
     day = THREE.MathUtils.smoothstep(lum(c.r, c.g, c.b), 0.04, 0.2),
     // (a map whose fog is blue under a sky of another colour keeps most of it: its far hills were lost in white)
     blue = clamp((own.b - own.r) * 9, 0, 1) * clamp((own.b - own.r - c.b + c.r) * 9, 0, 1),
-    share = clamp(0.55 + (lum(c.r, c.g, c.b) - lum(own.r, own.g, own.b)) * 1.5, 0.45, 0.85) * (0.15 + 0.85 * day) * (1 - 0.9 * blue);
+    // (how far the sun is low in pale haze under a warm sky: that haze is the light there)
+    dusk = made ? day * THREE.MathUtils.smoothstep(c.r - c.b - own.r + own.b, 0.1, 0.25) * THREE.MathUtils.smoothstep(lum(own.r, own.g, own.b), 0.5, 0.7) : 0,
+    share = clamp(0.55 + (lum(c.r, c.g, c.b) - lum(own.r, own.g, own.b)) * 1.5, 0.45, 0.85) * (0.15 + 0.85 * day) * (1 - 0.9 * blue) * (1 - 0.8 * dusk);
   let x = 0,
     y = 0;
   for (const q of rim) {
@@ -242,7 +252,7 @@ function hazeOf(rim, root, made) {
   }
   // (white haze is no white hole in the picture)
   own.multiplyScalar(Math.min(1, 0.93 / Math.max(own.r, own.g, own.b, 0.01), GLOWS / Math.max(lit(own.r, own.g, own.b), 0.01)));
-  if (!made) return;
+  if (!made) return 0;
   const hot = rim.sort((a, b) => b.r - b.b - a.r + a.b).slice(0, Math.max(1, rim.length >> 3)),
     S = lighting.sunColor.value,
     most = Math.max(S.r, S.g, S.b, 0.01),
@@ -251,11 +261,12 @@ function hazeOf(rim, root, made) {
     past = Math.max(0, lit(own.r, own.g, own.b) + lit(...more) - GLOWS);
   // (warmer toward the sun, but no lighter than that there either)
   hazeSun.value.setRGB(...more.map(v => v - past));
+  return dusk;
 }
 // (how much the sun shows in a sky as light as that)
 const powerOf = c => clamp(lum(c.r, c.g, c.b) * 1.3, 0.06, 1);
 
-function skyOf(params, clouds, heaps, ticks) {
+function skyOf(params, clouds, heaps, dusk, ticks) {
   const V = (...v) => new THREE.Vector4(...v),
     tint = lighting.fogTint.value,
     over = V(0, 0, 0, 0),
@@ -272,7 +283,7 @@ function skyOf(params, clouds, heaps, ticks) {
       map: { value: loadTexture(params.BaseTexture || '') },
       cover: { value: loadTexture((params.made && params.CloudTexture) || params.BaseTexture || '') },
       puffs: { value: loadTexture('') },
-      look: { value: V(kind, powerOf(tint), params.CloudScale ?? 1, kind === 1 && clouds?.stars ? 0.8 : 0.35) },
+      look: { value: V(kind, powerOf(tint), params.CloudScale ?? 1, kind === 0 ? dusk : clouds?.stars ? 0.8 : 0.35) },
       range: { value: clouds ? V(clouds.lo, 1 / clouds.more, clouds.cut ? 1 : 0, clouds.cut ? 0.14 : 0.13) : V(0, 1, 0, 0) },
       over: { value: over },
       bright: { value: new THREE.Color(...['r', 'g', 'b'].map((k, i) => Math.min(0.9, tint[k] * 0.86 + (clouds?.top[i] || 0) * 0.3))) },
@@ -286,6 +297,7 @@ function skyOf(params, clouds, heaps, ticks) {
     // (each layer of them goes round once in a while: they come back to where they were with no jump)
     over.x = (over.x + dt * rate * 0.4) % 1000;
     over.y = (over.y + dt * rate * 0.17) % 1000;
+    over.z = (over.z + dt * rate * (params.CloudScale ?? 1)) % 1;
   });
   return m;
 }

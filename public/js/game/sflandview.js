@@ -17,7 +17,7 @@ import { isTower } from './sflandcity.js';
 import { LandFight } from './sflandfight.js';
 import { drawOnce } from './sfwarm.js';
 import { landWater } from './sflandwater.js';
-import { GRASS_CUT, bloomsOf, cardsOf, grassOf, groundUnder, hangOf, meanOf, snowOf, tuftsOf } from './sflandtufts.js';
+import { bloomsOf, cardsOf, grassOf, groundUnder, hangOf, meanOf, snowOf, tuftsOf } from './sflandtufts.js';
 import { PLANT, isDrawn } from './sflandthings.js';
 import { undergrowth } from './sflandunder.js';
 import { forgetSmalls, landGround, lieOf } from './sflandtex.js';
@@ -297,6 +297,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
     heavy = new Map(),
     leafy = new Map(), // (the mean colour of a low plant's picture)
     halves = new Map(), // (of those, for their shadows)
+    grassy = new Set(),
     hangs = new Map(), // (how far its foot is off the ground: hangOf)
     // (by shape and picture: the game's flowers and its grass are often the same cards)
     tufts = new Map(),
@@ -334,13 +335,15 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
         parts = partsOf(inst);
       // (one that stands on roots of its own is let in as far as they are thin: it stood on their tips)
       const own = parts.filter(q => !q.material.transparent).map(q => new THREE.Box3().setFromObject(q));
-      hangs.set(o.file, low ? (name ? await hangOf(parts, name) : 0) : own.length ? Math.min(6, 0.045 * (Math.max(...own.map(b => b.max.z)) - Math.min(...own.map(b => b.min.z)))) : 0);
+      // (grass stands as the game has it)
+      if (parts.length && parts.every(q => q.geometry.boundingBox || (q.geometry.computeBoundingBox(), 1)) && parts.every(q => cardsOf(q.geometry))) grassy.add(o.file);
+      hangs.set(o.file, grassy.has(o.file) ? 0 : low ? (name ? await hangOf(parts, name) : 0) : own.length ? Math.min(6, 0.045 * (Math.max(...own.map(b => b.max.z)) - Math.min(...own.map(b => b.min.z)))) : 0);
     }
     // (low plants, which are not solid, of all sizes)
     // (and a little in the ground: bushes stood on the tips of their lowest leaves)
-    const grown = !more && low ? 1 + 0.3 * noise(o.x * 0.37 + 5, o.y * 0.37) : 1;
+    const grown = !more && low && !grassy.has(o.file) ? 1 + 0.3 * noise(o.x * 0.37 + 5, o.y * 0.37) : 1;
     if (grown > 1) at.scale(_grown.setScalar(grown));
-    if (!more) at.elements[14] -= (low ? 0.9 : 0) + (hangs.get(o.file) || 0) * o.scale * grown;
+    if (!more) at.elements[14] -= (low && !grassy.has(o.file) ? 0.9 : 0) + (hangs.get(o.file) || 0) * o.scale * grown;
     t.at.push(at);
   }
   // the grass and bushes in them, as they are for eyes that go past (sflandtufts.js)
@@ -356,7 +359,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
           name = inst.model.meshes.flatMap(m => m.subs).map(s => s.material?.params?.BaseTexture).find(Boolean),
           geo = picture && name && cardsOf(o.geometry);
         if (!tufts.has(o.geometry)) tufts.set(o.geometry, new Map());
-        tufts.get(o.geometry).set(picture, geo ? { geo, material: await grassOf(name, leaves.picture(picture, GRASS_CUT, true)) } : { geo: tuftsOf(o.geometry), material: leaves.of(o.material) });
+        tufts.get(o.geometry).set(picture, geo ? { geo, material: await grassOf(name, picture) } : { geo: tuftsOf(o.geometry), material: leaves.of(o.material) });
       }
       const kind = kinds.get(file);
       if (!inst || !kind.plant || meshes.some(o => tuftOf(o)?.geo?.attributes.leaf)) continue;
@@ -419,7 +422,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
       g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(t.at.length * 4), 4));
       if (tuft?.attributes.leaf) g.setAttribute('seen', seen);
       if (tuft?.attributes.leaf) g.setAttribute('slope', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => slopeUnder(land, w.elements, from.boundingBox))), 2));
-      if (tuft?.attributes.leaf) g.setAttribute('ground', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => under(w.elements[12], w.elements[13]))), 4));
+      if (tuft?.attributes.leaf) g.setAttribute('ground', new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => under.plain(w.elements[12], w.elements[13]))), 4));
       const own = t.plant ? leaves.of(o.material) : o.material,
         im = new THREE.InstancedMesh(g, tuft ? tuftOf(o).material : own, t.at.length);
       t.tall = Math.max(t.tall, (o.geometry.boundingBox.max.z - o.geometry.boundingBox.min.z) * t.scale);
