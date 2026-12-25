@@ -31,6 +31,7 @@ import { hardcoreOn } from './sfhardcore.js';
 import { HitSound } from './sfreticle.js';
 import { FlightCues } from './sfcues.js';
 import { slipHides, slipOut } from './sfslip.js';
+import { isField } from './sfscenery.js';
 
 // Seconds left on a battle clock that are called out; how often (ms) a tail and leaving the battle sound at most, and
 // how long a craft must sit on the pilot's tail first.
@@ -233,8 +234,9 @@ export const uiMethods = ({ rideFrac }) => ({
   targetableHardpointsOf(t) {
     // A Fleet Battle ship's hardpoints are no target (sfNoHp): it is aimed at, and hit, as one hull.
     if (!t || t.dead || t.isFighter || t.sfNoHp || !t.hardpoints || !t.hardpoints.length) return [];
-    const dest = t.hardpoints.filter(hp => hp.alive && hp.targetable && hp.destroyable);
-    return dest.length ? dest : t.hardpoints.filter(hp => hp.alive && hp.targetable);
+    // (nor is one that cannot be destroyed, or not yet)
+    const mode = this.world.starfighterMode;
+    return t.hardpoints.filter(hp => hp.alive && hp.targetable && hp.destroyable && !mode?.closedPart?.(hp));
   },
 
   // Target Ahead (T, a controller's LT): what the nose is on is locked, every time. A hardpoint the aim is on, with its
@@ -584,6 +586,13 @@ export const uiMethods = ({ rideFrac }) => ({
       if (d.kind === 'hero_arrival' && d.pilotId !== undefined && d.pilotId === this.player?.id) return;
       // A Hero's arrival and a clock running low change nothing a pilot has to do: news. The rest are orders.
       if (d.kind === 'hero_arrival' || d.kind === 'deep_strike_alert') this.sfNotices.show('news', { text: [title, subtitle].filter(Boolean).join(' · ') });
+      else if (d.kind === 'deep_strike_loss') {
+        this.sfNotices.progress({ title, subtitle, progress: isAtk ? 'good' : 'bad' });
+        // (quieter than new orders)
+        if (this.game.audio) this.game.audio.boostNext = 0.6;
+        this.game.audio?.play?.(isAtk ? 'GUI_Ability_Recharge_SFX' : 'GUI_Button_Press_2_SFX');
+        return;
+      } else if (d.kind === 'deep_strike_phase') this.sfNotices.newOrders({ title, subtitle });
       else this.sfNotices.show('banner', { title, subtitle });
       if (d.kind === 'bomber_raid') {
         this.playStrikeVoice(isAtk);
@@ -1225,9 +1234,10 @@ export const uiMethods = ({ rideFrac }) => ({
   canLockTarget(u, lead) {
     if (!u || u.dead || u.sfInvincible || u.sfSetPiece || !u.player || u.player.id < 0 || u.player.team === lead.player.team || !this.world.viewerSees(u)) return false;
     if ((u.spawnProtectUntil || 0) > this.world.time || slipHides(u, u.x, u.y)) return false;
+    if (this.world.starfighterMode?.closedTarget?.(u)) return false;
     if (u.isFighter && this.world.jammed(u)) return false; // (a Hero's jamming or flares)
     if (u.isPad && !(u.maxHealth > 0)) return false;
-    return !(u.type && (u.type.bool('Is_Nebula') || u.type.bool('Is_Ion_Storm')));
+    return !isField(u);
   },
 
   // Who has hit the craft the pilot is flying, the latest first (a few of them, for Target My Attacker): the same craft

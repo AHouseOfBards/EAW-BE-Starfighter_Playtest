@@ -141,5 +141,20 @@ for (const name of ['A_Wing', 'X-Wing', 'Y-Wing', 'TIE_Interceptor', 'TIE_Bomber
   assert.ok(Math.max(...fly(r, 15)) <= topOf(r) + 0.01, 'nothing cruises outside the Starfighter modes');
   assert.equal(r.u.fstate.cruise, undefined);
 }
+// Over a planet a cruise builds up sooner, to the same speed, and holds through a harder turn.
+{
+  const over = land => {
+    const c = craft('X-Wing');
+    c.world.sfLand = land ? { near: () => false } : null;
+    const up = fly(c, 16),
+      most = up[up.length - 1];
+    fly(c, 1.2, { turn: 0.9 });
+    return { most, reached: up.findIndex(v => v >= most * 0.97) * STEP, held: c.u.fstate.cruise.speed > 0 };
+  };
+  const space = over(false),
+    land = over(true);
+  assert.ok(Math.abs(land.most - space.most) < 2 && land.reached < space.reached * 0.75, 'a quicker cruise over land');
+  assert.ok(land.held && !space.held, 'and it holds through a harder turn');
+}
 console.log(report.join('\n'));
 console.log('sf cruise: ok');
