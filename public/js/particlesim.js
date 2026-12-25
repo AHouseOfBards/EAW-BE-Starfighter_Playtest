@@ -5,6 +5,8 @@ const SAMPLES = 32;
 // its edge; a missile that covers this many seconds' flight in one step was moved, not flown)
 const LAID_WITHIN = 0.06,
   PUFF_LAP = 2.4,
+  PUFF_EVERY = 3.6, // (puffs to the width one has early on, where the effect gives off more than are needed)
+  PUFF_STRAY = 0.4, // (how much of its own scatter a puff keeps, across the way: all of it makes a lumpy trail)
   JUMP = 0.4;
 // (an effect says "no end" to its bursts as 0, or as the largest number there is)
 const endless = e => !e.burst || !e.nBursts || e.nBursts > 1e6;
@@ -517,6 +519,7 @@ class System {
   // There are never more than its effect gives off at that speed. One that gives off hundreds a second needs far fewer to
   // be unbroken: they are as far apart as their width early on allows. A few such missiles would otherwise fill the
   // battle's whole budget of particles, which then leaves puffs out by chance, and the trail is a string of beads again.
+  // Each is as dense as those it stands for (`thick`).
   // As the budget runs short they lie farther apart, evenly, and wider.
   lay(s, dt, n, share) {
     const e = s.e,
@@ -529,13 +532,23 @@ class System {
     const sc = f.scale * this.scale,
       used = this.sim.total / this.sim.cap;
     s.big ??= Math.max(...e.tracks[4]) * sc;
-    const gap = (Math.max((speed * e.interval) / n, (e.tracks[4][8] * sc) / PUFF_LAP) / share) * (used > 0.5 ? Math.min(2, used * 2) : 1);
+    const own = (speed * e.interval) / n,
+      gap = (Math.max(own, (e.tracks[4][8] * sc) / PUFF_EVERY) / share) * (used > 0.5 ? Math.min(2, used * 2) : 1);
     s.due ??= 0;
     for (; s.due <= flown; s.due += gap) {
       const left = 1 - s.due / flown,
         had = s.parts.length;
       this.spawn(s, Math.min(left * dt, e.lifetime * 0.9) - dt, null, left, true);
-      if (s.parts.length > had) s.parts[had].least = Math.min(s.big / share, gap * PUFF_LAP);
+      const p = s.parts[had];
+      if (!p) continue;
+      p.least = Math.min(s.big / share, gap * PUFF_LAP);
+      p.thick = Math.min(4, gap / own);
+      const x = f.x + (this.previousX - f.x) * left,
+        y = f.y + (this.previousY - f.y) * left,
+        z = f.z + (this.previousZ - f.z) * left;
+      p.x = x + (p.x - x) * PUFF_STRAY;
+      p.y = y + (p.y - y) * PUFF_STRAY;
+      p.z = z + (p.z - z) * PUFF_STRAY;
     }
     s.due -= flown;
     s.bursts++;
@@ -725,7 +738,8 @@ class System {
           }
         }
         const bright = f.bright,
-          lit = fadeRGB ? bright * fade : bright;
+          thick = p.thick || 1,
+          lit = (fadeRGB ? bright * fade : bright) * (fadeRGB ? thick : 1);
         const added = batch.add(
           x,
           y,
@@ -734,7 +748,7 @@ class System {
           cl(sampleTrack(T[0], k) + p.cr) * lit,
           cl(sampleTrack(T[1], k) + p.cg) * lit,
           cl(sampleTrack(T[2], k) + p.cb) * lit,
-          cl(sampleTrack(T[3], k) + p.ca) * (fadeA ? bright * fade : bright),
+          (thick > 1 && fadeA ? 255 * (1 - (1 - cl(sampleTrack(T[3], k) + p.ca) / 255) ** thick) : cl(sampleTrack(T[3], k) + p.ca)) * (fadeA ? bright * fade : bright),
           idx % e.grid,
           ((idx / e.grid) | 0) % e.grid,
           cell,
