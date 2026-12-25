@@ -378,7 +378,7 @@ export async function propsOf(land, leaves, under, things = land.things.list, TI
     const seen = new THREE.InstancedBufferAttribute(new Float32Array(t.at.length), 1);
     if (plant) {
       t.shade = [];
-      const own = new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => shadeOf(w.elements[12], w.elements[13], !t.tree && !t.stone && leafy.get(t.file), under))), 4);
+      const own = new THREE.InstancedBufferAttribute(new Float32Array(t.at.flatMap(w => shadeOf(w.elements[12], w.elements[13], !t.tree && !t.stone && leafy.get(t.file), under, t.tree ? Math.max(...plant.map(p => p.light)) : 0))), 4);
       for (const { geo, material, cut, gain, own: first } of plant) {
         const g = new THREE.BufferGeometry();
         for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
@@ -459,11 +459,18 @@ function slopeUnder(land, m, box) {
 
 // What sets one plant at (x, y) apart from the next: [0 to 1, its colour (r, g, b, a share of its picture's)]. `mean`: a low
 // plant's own mean colour, which is brought near to that of the ground it grows on: ferns in a bright green lay like
-// plastic on dirt.
-function shadeOf(x, y, mean, under) {
+// plastic on dirt. `leaf`: how light a tree's leaves are: over far darker ground they are less so, or a wood looked lit from
+// within (Far Isle's palms on its black-green grass).
+function shadeOf(x, y, mean, under, leaf = 0) {
   const a = 0.5 + 0.5 * noise(x * 0.31, y * 0.31),
     b = 0.5 + 0.5 * noise(y * 0.27 + 9, x * 0.27),
     own = [0.96 + 0.08 * a, 1, 0.95 + 0.06 * a].map(v => v * (0.92 + 0.16 * b));
+  if (!mean && leaf) {
+    const g = under(x, y),
+      dim = Math.min(1, (1.15 * g[3] * (0.3 * g[0] + 0.59 * g[1] + 0.11 * g[2])) / leaf) ** 0.9;
+    // (dark leaves are left as they are)
+    return [a, ...own.map(v => v * Math.max(Math.min(1, 0.2 / leaf), dim))];
+  }
   if (!mean) return [a, ...own];
   const lum = c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2],
     g = under(x, y),

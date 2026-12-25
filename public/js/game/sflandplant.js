@@ -137,9 +137,10 @@ function lotsOf(idx, n) {
   return [...lots.values()];
 }
 
-// Many pictures of leaves are nearly black, as they were lit from all round: how much lighter they are to be drawn.
+// Many pictures of leaves are nearly black, as they were lit from all round: how much lighter they are to be drawn, and how
+// light they are then (0 to 1).
 function gainOf(dots) {
-  if (!dots) return 1;
+  if (!dots) return [1, 0];
   let s = 0,
     n = 0;
   for (let i = 0; i < dots.px.length; i += 4)
@@ -147,7 +148,9 @@ function gainOf(dots) {
       s += 0.3 * dots.px[i] + 0.59 * dots.px[i + 1] + 0.11 * dots.px[i + 2];
       n++;
     }
-  return n ? Math.min(1.35, Math.max(1, (0.22 * 255 * n) / Math.max(1, s))) : 1;
+  const mean = s / Math.max(1, n) / 255,
+    gain = n ? Math.min(1.35, Math.max(1, 0.22 / Math.max(0.004, mean))) : 1;
+  return [gain, mean * gain];
 }
 
 // The alpha a part of a plant is cut out at, 0 for one that is solid. (Every one with holes in its picture is cut out,
@@ -209,7 +212,7 @@ async function piecesOf(meshes) {
         }
       return c / all;
     };
-    out.push({ P, N, U: U || new Float32Array(n * 2), cut, gain: gainOf(dots), material: o.material, lots: lotsOf(idx, n).map(lot => ({ lot, clear: clear(lot) })).map(l => ({ ...l, leaf: l.clear > 0.1 })) });
+    out.push({ P, N, U: U || new Float32Array(n * 2), cut, gain: gainOf(dots)[0], light: gainOf(dots)[1], material: o.material, lots: lotsOf(idx, n).map(lot => ({ lot, clear: clear(lot) })).map(l => ({ ...l, leaf: l.clear > 0.1 })) });
   }
   return out;
 }
@@ -427,7 +430,7 @@ export async function plantOf(meshes, tree) {
       geo.setAttribute('leaf', f(o.leaf, 4));
       geo.setIndex(o.pos.length / 3 > 65535 ? new THREE.BufferAttribute(new Uint32Array(o.idx), 1) : new THREE.BufferAttribute(new Uint16Array(o.idx), 1));
       geo.computeBoundingBox();
-      return { geo, material: o.p.material, cut: o.p.cut, gain: o.p.gain, own: o.own };
+      return { geo, material: o.p.material, cut: o.p.cut, gain: o.p.gain, light: o.p.cut ? o.p.light : 0, own: o.own };
     });
 }
 

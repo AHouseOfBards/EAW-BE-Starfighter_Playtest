@@ -453,7 +453,8 @@ fn sunlit(wp: vec3f) -> f32 {
   var c = mix(v.vGround.rgb, own, (0.3 + 0.55 * v.vUp) * (1.0 - 0.92 * smoothstep(250.0, 1500.0, far))) * mix(0.92 - 0.34 * smoothstep(0.1, 0.34, v.vUp) + 0.54 * v.vUp, 0.76 + 0.2 * v.vUp, smoothstep(300.0, 2000.0, far)) * (1.0 + close * (line * 0.5 - 0.32 + 0.25 * smoothstep(0.55, 1.0, a)));
   let grey = vec3f(0.3, 0.59, 0.11);
   let base = max(dot(v.vGround.rgb, grey), 0.01);
-  c = mix(v.vGround.rgb * min(dot(c, grey) / base, 0.88), c, mix(0.2, 1.0, smoothstep(0.32, 0.56, dot(P.fogTint, grey))));
+  let tone = dot(c, grey) / base;
+  c = mix(v.vGround.rgb * (tone / (1.0 + 0.55 * tone)), c, mix(0.25, 1.0, smoothstep(0.32, 0.56, dot(P.fogTint, grey))));
   let open = sunlit(v.vWorld) * 2.0 - 1.0;
   c *= ((P.ambient + P.fillColor * max(P.fillDir.z, 0.0)) * mix(0.8, 1.0, open) + P.sunColor * max(P.sunDir.z, 0.0) * open) * v.vGround.a;
   let top = max(c.r, max(c.g, c.b)); let much = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);
