@@ -24,6 +24,7 @@ import { isField } from './sfscenery.js';
 import { systemName } from './sfsystems.js';
 import { SF_PREFS } from './sfprefs.js';
 import { foeRGB, radarMark, sideColour } from './sfcolours.js';
+import { isField } from './sfscenery.js';
 
 // The key or, for a pilot on a controller, the button of a control: the key where no button has it.
 const keyFor = (id, pad, state) => (pad && padName(id, state.sfMode)) || keysText(id);
@@ -109,13 +110,28 @@ const markSize = (camera, half, d, h, u) => Math.max(22 * u, Math.min(h * 0.32, 
 // A marker that has to be found (sf.objectives `big`): four corner brackets round the spot, its name and distance above.
 // Round something large (`half` across), so that its words are clear of it.
 // `free(x, y, w, h)` says whether its words would stand clear of a nearer marker's; if not, it is its brackets alone.
-function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null) {
+// Keeps what is drawn next out of `rects` ({ x, y, w, h } each), until ctx.restore().
+function keepOut(ctx, width, height, rects) {
+  for (const o of rects) {
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    ctx.rect(o.x, o.y, o.w, o.h);
+    ctx.clip('evenodd');
+  }
+}
+
+function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null, words = null, width = 0, height = 0) {
   const k = 9 * u,
     top = Math.max(p.y - r, 110 * u); // (its words clear of the top bar)
   ctx.save();
   ctx.lineWidth = 2.2 * u;
   ctx.shadowColor = 'rgba(0,0,0,.8)';
   ctx.shadowBlur = 4 * u;
+  // (its corners do not run through the words of a nearer mark)
+  if (words) {
+    ctx.save();
+    keepOut(ctx, width, height, words.filter(o => o.x < p.x + r && o.x + o.w > p.x - r && o.y < p.y + r && o.y + o.h > p.y - r));
+  }
   ctx.beginPath();
   for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
     ctx.moveTo(p.x + sx * r, p.y + sy * (r - k));
@@ -123,6 +139,7 @@ function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null) {
     ctx.lineTo(p.x + sx * (r - k), p.y + sy * r);
   }
   ctx.stroke();
+  if (words) ctx.restore();
   ctx.font = `bold ${Math.round(12 * u)}px ${FONT_MONO}`;
   ctx.textAlign = 'center';
   const wide = ctx.measureText(obj.label).width + 10 * u;
@@ -156,10 +173,18 @@ function clearOfPanel(overPanel, cx, cy, x, y, room) {
   return [x, y];
 }
 
+// A dark plate behind words that are over something bright.
+function darkPlate(ctx, x, y, w, h) {
+  const ink = ctx.fillStyle;
+  ctx.fillStyle = 'rgba(8, 7, 6, 0.62)';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = ink;
+}
+
 // A marker off the screen or behind (sf.objectives `edge`): an arrow at the screen's edge, toward where to turn, with
 // its name and distance beside it.
-// `drawn`: the marks already at the edge this frame, which this one keeps clear of.
-function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn) {
+// `drawn`: the marks already at the edge this frame, which this one keeps clear of; and it goes under the banner (`plaque`).
+function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn, plaque) {
   _v.set(obj.x, obj.y, obj.z || 0).applyMatrix4(camera.matrixWorldInverse);
   let dx = _v.x,
     dy = -_v.y;
@@ -179,6 +204,7 @@ function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn) {
     [ax, ay, step] = Math.abs(ex - cx) > hw - 2 ? [0, ey > cy ? -1 : 1, 36 * u] : [ex > cx ? -1 : 1, 0, 120 * u];
   let x = ex,
     y = ey;
+  if (plaque && x > plaque.left - 70 * u && x < plaque.right + 70 * u && y < plaque.top + plaque.high + 20 * u) y = plaque.top + plaque.high + 20 * u;
   while (drawn.some(m => Math.abs(m[0] - x) < 118 * u && Math.abs(m[1] - y) < 34 * u)) (x += ax * step), (y += ay * step);
   drawn.push([x, y]);
   ctx.save();
@@ -201,10 +227,14 @@ function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn) {
   ctx.shadowBlur = 4 * u;
   ctx.font = `bold ${Math.round(12 * u)}px ${FONT_MONO}`;
   ctx.textAlign = 'center';
-  // (the label clear of its arrow: moved in by half its width as well where the arrow points sideways)
+  // (the label clear of its arrow whichever way that points: moved in until one side of its box is past the arrow)
   const half = Math.max(ctx.measureText(obj.label).width, ctx.measureText(`${d}m`).width) / 2,
-    ty = y - dy * 30 * u,
-    tx = x - dx * (30 * u + half * Math.abs(dx));
+    away = Math.min((half + 24 * u) / Math.max(Math.abs(dx), 1e-6), (32 * u) / Math.max(Math.abs(dy), 1e-6)),
+    // (beside the arrow where they would be across the crosshair: over a cockpit's dash, which holds the arrow high)
+    across = Math.abs(x - dx * away - w / 2) < half + 45 * u && Math.abs(y - dy * away - h / 2) < 60 * u,
+    ty = across ? y : y - dy * away,
+    tx = across ? x + (half + 24 * u) * (x < w / 2 ? -1 : 1) : x - dx * away;
+  if (obj.plate) darkPlate(ctx, tx - half - 5 * u, ty - 19 * u, half * 2 + 10 * u, 32 * u);
   ctx.fillText(obj.label, tx, ty - 7 * u);
   ctx.fillText(`${d}m`, tx, ty + 8 * u);
   ctx.restore();
@@ -1341,6 +1371,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           ctx.textAlign = 'center';
           const atEdge = [],
             words = [];
+          // (over a ship's own hull, bright or red, its marks' words are on a dark plate)
+          const wordPlate = (x, y, wide) => darkPlate(ctx, x - wide / 2 - 4 * uiScale, y - 9 * uiScale, wide + 8 * uiScale, 12 * uiScale);
+          let nearest = false; // (whether the one arrow of those that share one is drawn)
           // (far off, a strike's bombers are a few pixels apart: each keeps its box, only the nearest its words)
           const free = (x, y, w, h) => !words.some(o => x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h) && !!words.push({ x, y, w, h });
           const near = sf.objectives.map(obj => ({ obj, d: Math.round(Math.hypot(obj.x - fighter.x, obj.y - fighter.y, (obj.z || 0) - (fighter.z || 0))) })).sort((a, b) => a.d - b.d);
@@ -1348,13 +1381,15 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             const p = projectPoint(camera, obj.x, obj.y, obj.z || 0, width, height);
             const top = bar.bottom + 24 * uiScale;
             if (!p || p.x < 24 || p.x > width - 24 || p.y < top || p.y > height - 24 || overPanel?.(p.x, p.y)) {
-              if (obj.edge) drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, overPanel, atEdge);
+              const one = obj.edge === 'nearest';
+              if (obj.edge && !(one && nearest)) drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, overPanel, atEdge, plaque);
+              nearest ||= one;
               continue;
             }
             ctx.strokeStyle = sideColour(obj.color) || '#ffd87a';
             ctx.fillStyle = sideColour(obj.color) || '#ffd87a';
             if (obj.big) {
-              drawBigMark(ctx, p, obj, d, uiScale, markSize(camera, obj.half, d, height, uiScale), free);
+              drawBigMark(ctx, p, obj, d, uiScale, markSize(camera, obj.half, d, height, uiScale), free, words, width, height);
               continue;
             }
             const said = `${obj.label} ${d}m`;
@@ -1368,6 +1403,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
               ctx.lineTo(p.x, at);
               ctx.lineTo(p.x + 5 * uiScale, at + 6 * uiScale);
               ctx.fill();
+              if (obj.plate) wordPlate(p.x, at + 17 * uiScale, wide);
               ctx.fillText(said, p.x, at + 17 * uiScale);
               continue;
             }
@@ -1378,7 +1414,10 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
               above = p.y - Math.min(60, 10 + 7000 / Math.max(d, 1)) * uiScale,
               // (or under it, where they would be behind the plaque)
               y = plaque && above > plaque.top - 2 * uiScale && above - 9 * uiScale < plaque.top + plaque.high && p.x + wide / 2 > plaque.left && p.x - wide / 2 < plaque.right ? p.y + 18 * uiScale : above;
-            if (free(p.x - wide / 2, y - 9 * uiScale, wide, 11 * uiScale)) ctx.fillText(said, p.x, y);
+            if (free(p.x - wide / 2, y - 9 * uiScale, wide, 11 * uiScale)) {
+              if (obj.plate) wordPlate(p.x, y, wide);
+              ctx.fillText(said, p.x, y);
+            }
           }
         }
 
@@ -1609,6 +1648,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       const onScreen = !!(tp && tp.x >= margin && tp.x <= width - margin && tp.y >= margin && tp.y <= height - margin && !overBar(tp.x, tp.y, 14 * uiScale) && !overPanel?.(tp.x, tp.y + 14 * uiScale));
 
       if (onScreen) {
+        // (behind the banner, not over its words)
+        ctx.save();
+        if (plaque) keepOut(ctx, width, height, [{ x: plaque.left, y: plaque.top, w: plaque.right - plaque.left, h: plaque.high }]);
         const box = 22 * uiScale;
         const b = 7 * uiScale;
         ctx.strokeStyle = sideColour('#ff6342');
@@ -1635,8 +1677,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const lw = ctx.measureText(label).width,
           // (beside a ground target, not over it)
           side = target.sfGround ? markSize(camera, reachOf(target), dist, height, uiScale) : box,
-          // (on the left where it would run into the mode's bar)
-          lx = overBar(tp.x + side + 16 + lw, tp.y - 14, 4) ? tp.x - side - 16 - lw : tp.x + side + 6;
+          // (on the left where it would run into the mode's bar or the banner)
+          underPlaque = x => !!plaque && x < plaque.right && x + lw + 10 > plaque.left && tp.y + 3 > plaque.top && tp.y - 14 < plaque.top + plaque.high,
+          lx = overBar(tp.x + side + 16 + lw, tp.y - 14, 4) || (underPlaque(tp.x + side + 6) && !underPlaque(tp.x - side - 16 - lw)) ? tp.x - side - 16 - lw : tp.x + side + 6;
         ctx.fillStyle = 'rgba(6, 14, 24, 0.72)';
         ctx.fillRect(lx, tp.y - 14, lw + 10, 17);
         ctx.fillStyle = sideColour('#ffbfa8');
@@ -1693,6 +1736,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ctx.textAlign = 'left';
           }
         }
+        ctx.restore();
       } else {
         // Off-screen directional chevron clamped to viewport rim
         _proj.set(at.x, at.y, at.z || 0).applyMatrix4(camera.matrixWorldInverse);
