@@ -61,7 +61,7 @@ function fill(to, a, b, c) {
 
 for (const id of Object.keys(CABINS)) {
   const def = CABINS[id];
-  assert(SCOPES[def.of || id] || AWAITED.includes(id), `${id}: its targeting computer has no picture`);
+  assert(SCOPES[def.of || id] || AWAITED.includes(def.of || id), `${id}: its targeting computer has no picture`);
   const { made } = makeCabin(id), // (throws when its panels do not fit on their sheet)
     shapes = [made.inside, made.outside, ...made.moving.map(m => m.shape)];
   let n = 0;

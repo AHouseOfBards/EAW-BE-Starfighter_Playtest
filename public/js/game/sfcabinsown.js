@@ -1331,7 +1331,7 @@ export const besuliik = k =>
     desk: () => ({
       left: [
         [2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]],
-        [2.7, [[1, 'knob', 'DAMPER', 6], [1.2, 'dials', 'VENTS', [['FORE', 0.4], ['AFT', 0.62]]]]],
+        [2.7, [[1, 'knob', 'DAMPER', 6], [1.7, 'dials', '', [['FORE', 0.4], ['AFT', 0.62]]]]],
         [2.5, [[1, 'toggles', [['SHUT', 0], ['BLEED', 1], ['FAN', 1]]]]]
       ]
     }),
@@ -1351,7 +1351,8 @@ export const besuliik = k =>
         F = (u, v) => lerp(lerp(at.f, at.a, u), lerp(at.T, at.S, u), v);
       cutOn(e, [P(0.05, 0.13), P(0.88, 0.13), P(0.9, 0.5), P(0.06, 0.5)], e > 0 ? s.shell : clan);
       cutOn(e, [P(0.06, 0.55), P(0.9, 0.55), P(0.93, 0.93), P(0.08, 0.93)], s.shell);
-      cutOn(e, [F(0.3, 0.13), F(0.95, 0.13), F(0.92, 0.9), F(0.32, 0.9)], dark);
+      // (this face twists: three short plates up it, each flat, lie closer than one long one)
+      for (const v of [0.12, 0.39, 0.66]) cutOn(e, [F(0.31, v), F(0.94, v), F(0.93, v + 0.24), F(0.315, v + 0.24)], dark);
       if (e < 0) return;
       // overhead, where others have glass: the hatch's own board, and the two bars that hold the roof plates down
       const Y = z => 0.43 + ((z + 0.44) / 0.32) * 0.09;

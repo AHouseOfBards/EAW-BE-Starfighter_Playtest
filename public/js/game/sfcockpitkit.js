@@ -683,7 +683,7 @@ export class Kit {
   }
   // A bar to hold on to, `l` long between its feet, standing `h` off along z.
   grab(l, h, r, s, foot = s) {
-    this.tube([[-l / 2, 0, 0], [-l / 2, 0, h * 0.7], [-l / 2 + h * 0.35, 0, h], [0, 0, h], [l / 2 - h * 0.35, 0, h], [l / 2, 0, h * 0.7], [l / 2, 0, 0]], r, s, { steps: 22, seg: 8 });
+    this.tube([[-l / 2, 0, 0], [-l / 2, 0, h * 0.7], [-l / 2 + h * 0.35, 0, h], [0, 0, h], [l / 2 - h * 0.35, 0, h], [l / 2, 0, h * 0.7], [l / 2, 0, 0]], r, s, { steps: 22, seg: r > 0.0085 ? 14 : 8 });
     for (const e of [-1, 1]) this.at((e * l) / 2, 0, 0.002, () => this.box(r * 4.4, r * 4.4, 0.005, foot, 0.0015));
   }
   // Webbing along `pts`, `w` wide, lying with its face to `up`.
