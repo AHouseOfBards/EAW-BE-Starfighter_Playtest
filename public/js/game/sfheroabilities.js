@@ -52,7 +52,7 @@ export const SF_HERO_RULES = {
   POWER_TO_WEAPONS: { dur: 8, rech: 60, gunRate: 1.6 },
   TURBO: { dur: 5, rech: 60, speed: 1.5 },
   STEALTH: { dur: 20, rech: 60, near: 160 },
-  HARMONIC_BOMB: { rech: 60, damage: 90, edge: 30, ship: [150, 60], radius: 400, fuse: 1.5, wave: 450 },
+  HARMONIC_BOMB: { rech: 60, damage: 60, edge: 30, ship: [150, 60], radius: 400, fuse: 1.5, wave: 450 },
   SENSOR_JAMMING: { dur: 10, exact: true, rech: 60, radius: 300, miss: 0.08 },
   CORRUPT_SYSTEMS: { dur: 8, rech: 60, range: 1100, hold: 'CORRUPT', breakRange: 1200, cone: Math.cos((60 * Math.PI) / 180), drain: 60, weak: 0.6, bare: 6 },
   LUCKY_SHOT: { rech: 60, range: 1500, wait: 0.5, craft: 65 },

@@ -825,7 +825,7 @@ least one:
 | `POWER_TO_WEAPONS` | 8 s, 1.6 times the fire rate | `SF_TRACTOR` (Tractor Beam) | 5 s, half speed and turn, every 75 s; only what is ahead, within 1,200 |
 | `TURBO` | 5 s, 1.5 times the speed | `SF_FOCUS` (Concentrate Fire) | 6 shots, 16 damage each |
 | `STEALTH` | At most 20 s, ends on firing | `SF_EVADE` (Evasive Maneuvers) | 6 s, 1.6 times the turn, hard to hit |
-| `HARMONIC_BOMB` | 90 damage to craft and 150 to ships, within 400 | `SF_SHIELD` (Boost Shield Power) | 6 s, every 75 s, 12% of shields a second |
+| `HARMONIC_BOMB` | 60 damage to craft and 150 to ships, within 400 | `SF_SHIELD` (Boost Shield Power) | 6 s, every 75 s, 12% of shields a second |
 | `SENSOR_JAMMING` | 10 s, no locks, hard to hit | `SF_BUZZ` (Buzz Droids) | 8 s, every 75 s, 6 damage a second |
 | `CORRUPT_SYSTEMS` | At most 8 s; only what is ahead, within 1,200; 6 hull a second without shields | `SF_CLOUD` (Particle Cloud) | Hangs 9 s, 18 damage a second, 60 at most to one craft |
 | `LUCKY_SHOT` | Range 1,500, half a second of aim, 65 damage to craft | | |
