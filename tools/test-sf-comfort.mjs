@@ -2,7 +2,7 @@
 // flashes and the sides' colours (sfprefs.js, sfcolours.js).
 import assert from 'node:assert/strict';
 
-const { FLASH_LEAST, SF_PREFS, setSfPref } = await import('../public/js/game/sfprefs.js');
+const { FLASH_LEAST, FLASH_MOST, SF_PREFS, flashLit, powerDips, setSfPref } = await import('../public/js/game/sfprefs.js');
 const { FELT, PadFeel } = await import('../public/js/game/sfrumble.js');
 
 {
@@ -55,6 +55,22 @@ assert.equal(SF_PREFS.vibration, 1);
   assert.equal(turned(0), 0, 'no shake at all');
   assert(all > 0.002 && Math.abs(half / all - 0.5) < 0.02, `half as much (${half} of ${all})`);
   setSfPref('shake', 1);
+}
+// The cockpit's warning lights: three flashes in any second at most, and none with flashes turned down.
+{
+  const most = lit => {
+    const on = [];
+    for (let i = 1; i < 60 * 240; i++) if (lit(i / 240) && !lit((i - 1) / 240)) on.push(i / 240);
+    return Math.max(0, ...on.map(t => on.filter(x => x >= t && x < t + 0.999).length));
+  };
+  setSfPref('flash', 1);
+  for (const rate of [1.5, 2, 3, 5]) assert(most(t => flashLit(t, rate)) <= FLASH_MOST, `${rate} asked`);
+  assert(most(t => flashLit(t, 5)) === 3, 'they do flash');
+  assert(most(t => powerDips(t) > 0.1) <= FLASH_MOST, 'nor do the lights stumble faster after an ion hit');
+  setSfPref('flash', 0.9);
+  assert.equal(most(t => flashLit(t, 3)), 0, 'steady');
+  assert(flashLit(0.3, 3) && flashLit(7.77, 1.5), 'and lit');
+  assert.equal(powerDips(1), powerDips(2.1));
 }
 // Flashes never go out altogether.
 assert.equal(setSfPref('flash', 0), FLASH_LEAST);

@@ -10,7 +10,7 @@ import { followPilot } from './sflogbook.js';
 import { ChaseView } from './chaseview.js';
 import { PlayerFlightInput } from './sfplayerflight.js';
 import { gunsLocked } from './sfheat.js';
-import { CHARGE_TIME, sfAltFire } from './sfaltfire.js';
+import { CHARGE_TIME, altFireOf, sfAltFire } from './sfaltfire.js';
 import { starfighterCapabilities } from './sfdefs.js';
 import { heroAbilityView, heroAbilityBlock } from './sfheroabilities.js';
 import { FlightFeel } from './sfflightfeel.js';
@@ -63,6 +63,12 @@ const SF_COCKPIT_WARM_AT = 60;
 const craftOf = key => {
   const t = db.type(key || '');
   return t && (t.has('Squadron_Units') ? t.list('Squadron_Units')[0] : t.name);
+};
+// (what a craft's own cockpit says it carries: craft that share a cabin differ)
+CockpitView.loadOf = name => {
+  const t = db.type(name || ''),
+    c = t && starfighterCapabilities(t);
+  return !c ? '' : c.canTorp && !altFireOf(t) ? c.ordnanceKind : 'none';
 };
 
 export const uiMethods = ({ rideFrac }) => ({
