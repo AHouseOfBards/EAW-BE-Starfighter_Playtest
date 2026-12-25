@@ -1086,6 +1086,10 @@ mod's bases and maps have to be flown.
 - **Key systems.** `markSystems()` uses destroyable hardpoints: shield generators and engines on a flagship, shield
   generators and fighter bays on a Starbase. If there are fewer than two, it adds the toughest weapon hardpoints until
   there are two.
+- **A mod that lets nothing be shot away** (Humanity's Retaliation) has three or four of each target's own hardpoints
+  opened for the raid: `sfsystems.js`. It puts each on the visible hull.
+- **Their names.** `systemName()` says what each mark is, by the hardpoint's kind, its name and its shot. In a new mod look
+  for a gun that falls back to `GUN`, and for a name that is wrong for its faction.
 - **Every system must be reachable.** It needs health, a marker and a place on the visible hull. A missing bone can
   put it at the ship's centre. Check that bombers hit each one and that it can be destroyed.
 - **Stations differ.** TR's Empire of the Hand station has no generator or fighter bay. Weapon systems will do. If

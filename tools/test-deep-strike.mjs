@@ -30,6 +30,21 @@ const { loadMap } = await import('../public/js/ted.js');
 const { preloadModels } = await import('../public/js/model.js');
 const { solidOf } = await import('../public/js/game/collmesh.js');
 const S = await import('../public/js/game/sim.js');
+const { systemName } = await import('../public/js/game/sfsystems.js');
+// What a pilot is told each kind of part is, a gun by the mod's own words first.
+for (const [kind, name, shot, want] of [
+  ['HARD_POINT_ENGINE', 'HP_Engines', null, 'ENGINES'],
+  ['HARD_POINT_SHIELD_GENERATOR', 'HP_Shields', null, 'SHIELDS'],
+  ['HARD_POINT_FIGHTER_BAY', 'HP_Bay', null, 'HANGAR'],
+  ['HARD_POINT_WEAPON_LASER', 'HP_Weapon_01', 'Proj_Ship_Turbolaser_Red_Heavy', 'TURBOLASER'],
+  ['HARD_POINT_WEAPON_LASER', 'HP_Weapon_01', 'Proj_Ship_Laser_Cannon_Red', 'LASER CANNON'],
+  ['HARD_POINT_WEAPON_ION_CANNON', 'HP_Weapon_FL', 'Proj_Ship_Ion_Cannon_Large', 'ION CANNON'],
+  ['HARD_POINT_WEAPON_MASS_DRIVER', 'UNSC_MARATHON_MAC_01', null, 'MAC'],
+  ['HARD_POINT_WEAPON_SPECIAL', 'HP_CAS_BFG', 'Proj_Plasma_Lance', 'ENERGY PROJECTOR'],
+  ['HARD_POINT_WEAPON_SPECIAL', 'HP_Vong_Dovin_Basal', null, 'DOVIN BASAL'],
+  ['HARD_POINT_WEAPON_SPECIAL', 'HP_Main', null, 'GUN']
+])
+  assert.equal(systemName({ kind, def: { name }, proj: shot && { name: shot } }), want, `${name} is marked ${want}`);
 const { seedSim } = await import('../public/js/game/simrandom.js');
 const { execute } = await import('../public/js/game/commands.js');
 const { StarfighterMode, FACTION_FLEETS, assaultLineFor } = await import('../public/js/game/sfmode.js');
@@ -296,7 +311,9 @@ for (const variant of ['capital', 'station']) {
   assert.equal(r.sf.dsPhase, 2, 'the cruisers gone: phase two');
   assert.equal(hud().targetFloor, 0.7, 'phase two exposes the 70% hull floor');
   assert.equal(r.sf.tickets, r.tickets - DS_MISS + DS_PHASE_BONUS, 'a phase won gives tickets');
-  assert(r.sf.getHudState(r.p0).objectives.some(o => o.label === 'SYSTEM'), 'the key systems are marked');
+  const marked = r.sf.getHudState(r.p0).objectives.map(o => o.label);
+  for (const h of t.sfSystems) assert(marked.includes(systemName(h)), `the key system ${h.def.name} is marked by its name`);
+  assert(!marked.includes('SYSTEM') && marked.includes('ENGINES'), 'and none only as a system');
   for (const h of t.sfSystems) r.w.destroyHardpoint(t, h, null);
   r.run(0.5);
   assert.equal(r.sf.dsPhase, 3, 'the systems gone: phase three');

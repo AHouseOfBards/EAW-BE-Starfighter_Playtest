@@ -23,6 +23,7 @@ export const SHIP_MARKS = {
   sfNoHp: [SENT, 'its hull takes every hit: its hardpoints are not there to be shot'],
   sfInvincible: [SENT, 'nothing hurts it'],
   sfSystems: [SENT, "a Deep Strike target's key systems: its shield generators and engines, or a Starbase's fighter bays and shield generators"],
+  sfDarkened: [HERE, 'how much of sfScar has had the lights near it put out (sfsystems.js)'],
   sfEnginesOut: [HERE, 'the engine light of its model has been put out, its engines destroyed (sfsystems.js)'],
   sfOpened: [HERE, 'some of its hardpoints, which its mod lets no one destroy, were opened to a raid as its key systems (sfsystems.js)'],
   sfIonOnly: [SENT, "a craft's only guns are ion cannons, worked out when first asked (sfdefs.js)"],

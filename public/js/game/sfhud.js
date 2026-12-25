@@ -20,6 +20,7 @@ import { drawHealthTicks, drawTailMark } from './sfreticle.js';
 import { reachOf } from './sflandraid.js';
 import { AT_SLACK, shownAt } from './unitposes.js';
 import { panelAt } from './sfpanels.js';
+import { systemName } from './sfsystems.js';
 
 // The key or, for a pilot on a controller, the button of a control: the key where no button has it.
 const keyFor = (id, pad, state) => (pad && padName(id, state.sfMode)) || keysText(id);
@@ -1617,7 +1618,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         if (subHps.length > 0) {
           const key = keyFor('FLIGHT_HARDPOINT', flightInput?.usingGamepad, state);
           const subHint = targetHp && targetHp.alive
-            ? `SUB: ${String(targetHp.kind || targetHp.def?.name || 'SUBSYSTEM').replace(/_/g, ' ').toUpperCase().slice(0, 16)}  [${key}]`
+            ? `SUB: ${systemName(targetHp)}  [${key}]`
             : `[${key}] TARGET HARDPOINT (${subHps.length})`;
           ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
           const shw = ctx.measureText(subHint).width;
@@ -1746,7 +1747,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           ctx.lineTo(hpP.x - dr, hpP.y);
           ctx.closePath();
           ctx.stroke();
-          const hpName = String(targetHp.kind || targetHp.def?.name || 'SUBSYSTEM').replace(/_/g, ' ').toUpperCase().slice(0, 18);
+          const hpName = systemName(targetHp);
           ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
           const hw = ctx.measureText(hpName).width;
           ctx.fillStyle = 'rgba(10, 18, 28, 0.84)';

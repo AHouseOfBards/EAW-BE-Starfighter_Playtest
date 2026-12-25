@@ -41,7 +41,7 @@ import {
   SF_FACTIONS
 } from './sfstats.js';
 import { countPilots } from './sftally.js';
-import { systemLost } from './sfsystems.js';
+import { systemLost, systemName } from './sfsystems.js';
 
 export * from './sfstats.js';
 
@@ -1469,7 +1469,7 @@ export class StarfighterMode {
     if (this.kind === 'flight_academy') objectives.push(...this.academyMarks());
     for (const h of systems) {
       const mine = h.unit === mySt?.target;
-      mark(h.worldPos({ x: 0, y: 0, z: 0 }), mine ? 'PROTECT SYSTEM' : 'SYSTEM', mine ? '#7dff9c' : '#ffb03c');
+      mark(h.worldPos({ x: 0, y: 0, z: 0 }), mine ? `PROTECT ${systemName(h)}` : systemName(h), mine ? '#7dff9c' : '#ffb03c');
     }
     let activeEventLabel = this.activeEvent?.label || null;
     for (const strike of [this.strikeLate, this.activeEvent]) {
