@@ -59,6 +59,20 @@ export function topBarModel(sf) {
       count: { text: `${theirs.tickets ?? 0} TICKETS`, color: THEIRS }
     };
   }
+  // Flash Action's last fight: each side's Flagship.
+  if (sf.phase === 'last_fight') {
+    const a = mine.flagshipPct ?? 0,
+      b = theirs.flagshipPct ?? 0;
+    return {
+      ...sides,
+      bars: [
+        { frac: frac(a, 100), color: OUR_BAR },
+        { frac: frac(b, 100), color: THEIR_BAR }
+      ],
+      note: { text: `OUR FLAGSHIP ${a}%`, color: OURS },
+      count: { text: `THEIR FLAGSHIP ${b}%`, color: THEIRS }
+    };
+  }
   // Flash Action: one bar for both sides, and the clock of this push beside the objective.
   const offense = sf.attackerTeamIdx === sf.myTeamIdx;
   let morale = sf.myTeamIdx === 1 ? -(sf.morale || 0) : sf.morale || 0;

@@ -773,9 +773,9 @@ export class UI {
       if (e.code === 'F6' && mySt && enSt) {
         e.preventDefault();
         if (sf.kind === 'flash_action') {
-          if (sf.phase === 'dogfight' || sf.attackerTeamIdx !== mySt.index) {
+          if (sf.phase !== 'last_fight' && (sf.phase === 'dogfight' || sf.attackerTeamIdx !== mySt.index)) {
             sf.beginOffense(mySt.index);
-          } else if (enSt.frigates.some(f => f && !f.dead)) {
+          } else if (sf.phase !== 'last_fight' && enSt.frigates.some(f => f && !f.dead)) {
             for (const f of [...enSt.frigates]) {
               if (f && !f.dead) this.world.damage(f, f.maxHealth * 10 + 99999, { from: this.player, shields: false });
             }
