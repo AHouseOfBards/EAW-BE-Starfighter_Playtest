@@ -495,7 +495,10 @@ export function tell(p, lines = [], x, y, W, H, read, ink) {
     if (size > read * 1.15 || all.length < 2) size *= 0.95;
     else (all = all.slice(0, -1)), (size = most);
   }
-  rows.forEach((l, i) => p.text(l, x, y + H - (i * 1.55 + 0.5) * size, size, ink, { lit: 0.75, align: 'left', script }));
+  // (spread over the pane, and in the middle of it)
+  const step = Math.min(2.1, Math.max(1.55, (H / size + 0.3) / (rows.length || 1))),
+    top = y + H / 2 + ((rows.length - 1) * step * size) / 2;
+  rows.forEach((l, i) => p.text(l, x, top - i * step * size, size, ink, { lit: 0.75, align: 'left', script }));
 }
 // A line of print broken where it must be to fit `most` (for letters one high).
 function broken(text, most, script) {
