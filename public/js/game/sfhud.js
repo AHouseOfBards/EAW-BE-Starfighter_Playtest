@@ -19,7 +19,7 @@ import { MISSILE_LEAD } from './sfcockpitscopes.js';
 import { drawHealthTicks, drawTailMark } from './sfreticle.js';
 import { reachOf } from './sflandraid.js';
 import { AT_SLACK, shownAt } from './unitposes.js';
-import { panelAt } from './sfpanels.js';
+import { PIT_FOV, panelAt } from './sfpanels.js';
 import { SF_PREFS } from './sfprefs.js';
 import { foeRGB, radarMark, sideColour } from './sfcolours.js';
 
@@ -146,7 +146,10 @@ function clearOfPanel(overPanel, cx, cy, x, y, room) {
     dx = (x - cx) / far,
     dy = (y - cy) / far;
   for (let d = step; d < far; d += step)
-    if (overPanel(cx + dx * d, cy + dy * d)) return [cx + dx * Math.max(0, d - room), cy + dy * Math.max(0, d - room)];
+    if (overPanel(cx + dx * d, cy + dy * d)) {
+      const at = Math.max(0, d - room);
+      return [cx + dx * at, cy + dy * at];
+    }
   return [x, y];
 }
 
@@ -665,7 +668,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
     const uiScale = Math.min(2.2, Math.max(0.84, height / 920));
     // (in the cockpit, no marker is drawn over the instrument panels: sfpanels.js)
     const pit = cockpitBlend > 0.9 && camera ? state.cockpitView : null,
-      overPanel = pit ? (x, y) => panelAt(pit, camera, x / width, y / height) : null,
+      overPanel = pit ? (x, y) => panelAt(pit, camera, x / width, y / height, state.sfMode ? PIT_FOV : camera.fov) : null,
       modeBar = state.sfMode ? this.barLayer?.out : null,
       // (nor over the mode's bar at the top: within `room` of it)
       overBar = (x, y, room) => !!modeBar && y < modeBar.bottom + room && x > modeBar.left - room && x < modeBar.right + room;
