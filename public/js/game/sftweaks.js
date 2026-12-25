@@ -112,7 +112,18 @@ export const SF_TWEAKS = [
             'IDC_TWEAK_SF_COLOURS',
             'Colourblind-safe markers',
             'In the Starfighter modes your side is blue and the enemy orange on the radar, the minimap, markers, names and the score bar.'
-          )
+          ),
+          {
+            id: 'IDC_TWEAK_SF_LAND_SPEED',
+            label: 'Speed over land (trial)',
+            tip: 'On Ground Base, playing alone. Faster cruise: a cruise builds up in about 4 seconds, not 7, and holds through harder turns. Faster craft: your craft flies 20% faster all the time. You can change it during a battle.',
+            min: 0,
+            max: 2,
+            step: 1,
+            show: value => ['Usual', 'Faster cruise', 'Faster craft'][value] ?? 'Usual',
+            get: () => SF_PREFS.landSpeed,
+            set: value => setSfPref('landSpeed', Math.round(value))
+          }
         ]
       },
       {

@@ -46,6 +46,7 @@ import { hardcoreOn } from './sfhardcore.js';
 import { SF_PREFS } from './sfprefs.js';
 import { PlayerFlightInput, playerPhysicsForShip, shipHasSFoils } from './sfplayerflight.js';
 import { cruiseShare, cruiseSpeed } from './sfcruise.js';
+import { landPace } from './sflandpace.js';
 import { heroThreat } from './sfheroabilities.js';
 import { HEAT, gunsLocked, heatOf } from './sfheat.js';
 import { boostTankOf, sfCraftFlight, starfighterCapabilities } from './sfdefs.js';
@@ -1503,7 +1504,7 @@ export class UI {
         C.freeLookActive = !!this.freeLookHeld || !!pad?.freeLook;
         // Cruising widens the view and lengthens the streaks (sfcruise.js). In the Starfighter modes a boost goes no
         // faster than full throttle outside a cruise, so it shows less than it does elsewhere.
-        const cruise = this.world.starfighterMode ? cruiseShare(lead, lead.maxSpeed * sfCraftFlight(lead.type).pace) : 0;
+        const cruise = this.world.starfighterMode ? cruiseShare(lead, lead.maxSpeed * sfCraftFlight(lead.type).pace * landPace(this.world)) : 0;
         C.cruise = (C.cruise || 0) + (cruise - (C.cruise || 0)) * Math.min(1, dt * 4);
         C.setFlightPose(
           lead.x,
@@ -1540,8 +1541,8 @@ export class UI {
             // (the cockpit's speed and gun heat bars, in the Starfighter modes)
             ...(this.world.starfighterMode
               ? {
-                  speedTop: lead.maxSpeed * sfCraftFlight(lead.type).pace,
-                  cruiseTop: cruiseSpeed(lead, lead.maxSpeed * sfCraftFlight(lead.type).pace),
+                  speedTop: lead.maxSpeed * sfCraftFlight(lead.type).pace * landPace(this.world),
+                  cruiseTop: cruiseSpeed(lead, lead.maxSpeed * sfCraftFlight(lead.type).pace * landPace(this.world)),
                   heat: heatOf(lead, this.world.time),
                   heatWarn: HEAT.warn,
                   gunsLocked: gunsLocked(lead, this.world.time)
