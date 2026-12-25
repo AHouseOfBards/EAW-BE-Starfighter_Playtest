@@ -146,7 +146,11 @@ function clearOfPanel(overPanel, cx, cy, x, y, room) {
     dx = (x - cx) / far,
     dy = (y - cy) / far;
   for (let d = step; d < far; d += step)
-    if (overPanel(cx + dx * d, cy + dy * d)) return [cx + dx * Math.max(0, d - room), cy + dy * Math.max(0, d - room)];
+    if (overPanel(cx + dx * d, cy + dy * d)) {
+      // (far out it keeps further off: a targeting scope there stands in a thick frame)
+      const at = Math.max(0, d - Math.max(room, Math.min(room * 3.5, d * 0.35)));
+      return [cx + dx * at, cy + dy * at];
+    }
   return [x, y];
 }
 
