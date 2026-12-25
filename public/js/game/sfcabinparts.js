@@ -2,7 +2,7 @@
 // sticks and levers, panels laid out from what is on them, the tub, cables, frames. How to use them: starfighter-mods.md,
 // section 12.
 
-import { ACROSS, bare, paint, plate, signFits, soft } from './sfcockpitkit.js';
+import { ACROSS, TOLD, bare, paint, plate, signFits, soft, textWide } from './sfcockpitkit.js';
 
 export const HALF = Math.PI / 2;
 const SCREW = bare(0x6a6f75, 0.32);
@@ -401,7 +401,7 @@ export function breakers(p, x, y, n, step, labels, ink = INK, read = 0) {
     p.round(a, y, 0.3, { color: '#141415', high: 1.1, rough: 0.5 });
     // (as large as fits between two of them; a bare number or letter would tell him nothing and is left off)
     const t = labels[i % labels.length];
-    if (!/^(\d*|[A-Z])$/.test(t)) p.text(t, a, y - 0.84, Math.min(Math.max(0.38, Math.min(read, 0.54)), (step - 0.2) / (t.length * 0.92)), ink);
+    if (!/^(\d*|[A-Z])$/.test(t)) p.text(t, a, y - 0.84, Math.min(Math.max(0.38, Math.min(read, 0.54)), (step - 0.2) / (textWide(p.s.words[t] ?? t, p.s.script) || 1)), ink);
   }
 }
 // The slot of a bar (Kit.bar goes in it), with marks beside it.
@@ -414,7 +414,7 @@ export function gauge(p, x, y, w, h, label, ink = INK) {
 export function cards(p, x, y, w, label, color = '#b9862a', ink = INK) {
   p.rect(x, y, w, 0.55, { color: '#050505', high: -1.8, rough: 0.8, r: 0.06 });
   p.rect(x + 0.2, y + 0.12, w - 0.4, 0.3, { color, high: 0.6, rough: 0.5 });
-  p.text(label, x + w / 2, y + 0.95, 0.4, ink);
+  if (label) p.text(label, x + w / 2, y + 0.95, Math.min(0.5, w / textWide(p.s.words[label] ?? label, p.s.script)), ink);
 }
 
 // Lit slots in broken rows, as on the fleet's consoles.
@@ -436,8 +436,7 @@ export function slots(p, x, y, w, rows, seed, color = '#ff2f1c') {
 
 // What a craft is made of. `c` has the colors: shell (panels and housings), frame, tub, dark, floor, leather, trim, hull,
 // and `face` (its panels), `ink` (their print), `keys` (a letter each). `lit`: the colors of its lamps, by what they mean:
-// `on` (all is well with a weapon), `bad`, `good`, `cool` (shields and power). `glyphs`: its panels are marked with signs
-// that are not words, for a maker whose pilots do not read ours.
+// `on` (all is well with a weapon), `bad`, `good`, `cool` (shields and power).
 const LIT = { on: 0xffa62e, bad: 0xff3a22, good: 0x66e07c, cool: 0x46b6ff };
 export function materials(c) {
   const m = {
@@ -458,24 +457,53 @@ export function materials(c) {
     face: c.face ?? '#30343a',
     ink: c.ink ?? INK,
     keys: { w: '#e4e0d2', r: '#d23a26', g: '#3fae58', a: '#e09a2c', b: '#5fa8d8', ...c.keys },
-    lit: { ...LIT, ...c.lit },
-    glyphs: !!c.glyphs
+    lit: { ...LIT, ...c.lit }
   };
   return Object.assign(m, { plate: m.gun, bolt: m.steel, shaft: m.gun, grip: m.rubber, head: m.dark, trigger: m.trim, tread: m.floor });
 }
 const css = hex => '#' + hex.toString(16).padStart(6, '0');
-// A word on a panel, or as many signs as it has letters.
+// A word on a panel, in the letters of the craft's makers, or in ours (`own`) if it is one he needs in the fight.
 // (`s.big`: how much larger the words are on a board that hangs far from him. `s.read`: the size a small word needs there to be
 // read, board() finds it; `room`: how wide it may get for that)
-function say(s, p, text, x, y, size, ink = s.ink, { room = 0, ...o } = {}) {
+function say(s, p, text, x, y, size, ink = s.ink, { room = 0, own = false, ...o } = {}) {
+  text = p.s.words[text] ?? text;
   if (!text) return;
+  const script = own ? '' : p.s.script;
   size *= s.big || 1;
-  if (room && !s.glyphs && s.read > size) size = Math.max(size, Math.min(s.read, 0.54 * Math.min(s.big || 1, 1.4), (room - 0.2) / (text.length * 0.92)));
-  if (!s.glyphs) return p.text(text, x, y, size, ink, { lit: 0.5, ...o }); // (lit from behind, so it reads in the dark)
-  const n = Math.max(2, Math.min(7, Math.round(text.length * 0.7)));
-  let seed = 7;
-  for (const c of text) seed = (seed * 31 + c.charCodeAt(0)) % 9973;
-  p.marks(x - n * size * 0.42, y - size / 2, size, n, ink, { seed, lit: o.lit || 0 });
+  if (script && room) {
+    // (its signs are read by their corners: a quarter larger than ours)
+    const wide = textWide(text, script);
+    size = Math.min(Math.max(size, Math.min(s.read * 1.25, 0.66 * Math.min(s.big || 1, 1.4))), (room - 0.15) / (wide * 0.92));
+  } else if (room && s.read > size) size = Math.max(size, Math.min(s.read, 0.54 * Math.min(s.big || 1, 1.4), (room - 0.2) / (text.length * 0.92)));
+  p.text(text, x, y, size, ink, { lit: 0.5, script, ...o }); // (lit from behind, so it reads in the dark)
+}
+
+// What a small screen says: `lines` in the place x, y, W by H, one thing after another, as large as they all fit (`read`: the
+// size ours need there to be read).
+export function tell(p, lines = [], x, y, W, H, read, ink) {
+  const script = p.s.script,
+    most = Math.min(0.95, read * 1.6);
+  let size = most,
+    all = lines,
+    rows = [];
+  while (all.length) {
+    rows = all.flatMap(l => broken(l, W / size, script));
+    if ((rows.length * 1.55 - 0.55) * size <= H && rows.every(l => textWide(l, script) * size <= W)) break;
+    // (rather one thing less than letters too small to read)
+    if (size > read * 1.15 || all.length < 2) size *= 0.95;
+    else (all = all.slice(0, -1)), (size = most);
+  }
+  rows.forEach((l, i) => p.text(l, x, y + H - (i * 1.55 + 0.5) * size, size, ink, { lit: 0.75, align: 'left', script }));
+}
+// A line of print broken where it must be to fit `most` (for letters one high).
+function broken(text, most, script) {
+  const out = [];
+  for (const word of text.split(' ')) {
+    const l = out.length ? `${out[out.length - 1]} ${word}` : word;
+    if (out.length && textWide(l, script) <= most) out[out.length - 1] = l;
+    else out.push(word);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- a panel put together from what is on it
@@ -511,7 +539,7 @@ function inView(e, w, h) {
 const SPARE = [
   [[4, [[3, 'keys', 'COMM CODE', ['wwww', 'wwwr', 'wwwg']], [2, 'knob', 'VOLUME']]], [2.6, [[1, 'toggles', [['RADIO', 1], ['GUARD', 0], ['RELAY', 1], ['TEST', 0]]]]]],
   [[4, [[1, 'knob', 'PANEL LIGHT'], [1, 'knob', 'FLOOD LIGHT']]], [2.6, [[1, 'breakers', '', ['1', '2', '3', '4']]]]],
-  [[4, [[1, 'dials', 'CABIN AIR', [['PSI', 0.62], ['O2', 0.7]]], [1, 'knob', 'AIR FLOW']]], [2.6, [[1, 'toggles', [['WARM', 1], ['FAN', 1], ['DUMP', 0]]]]]],
+  [[4, [[1, 'dials', 'CABIN AIR', [['PRESS', 0.62], ['O2', 0.7]]], [1, 'knob', 'AIR FLOW']]], [2.6, [[1, 'toggles', [['WARM', 1], ['FAN', 1], ['DUMP', 0]]]]]],
   [[4, [[2, 'knob', 'FUEL FROM'], [3, 'dials', 'TANKS', [['1', 0.72], ['2', 0.68]]]]], [2.6, [[1, 'toggles', [['PUMP 1', 1], ['PUMP 2', 1], ['CROSS', 0]]]]]],
   [[4, [[2, 'knob', 'COURSE SET'], [3, 'keys', 'NAV CODE', ['wwwwr', 'wwwwg', 'wwwww']]]], [2.6, [[1, 'card', 'CHART']]]]
 ];
@@ -626,7 +654,7 @@ const KINDS = {
   blank() {},
   // words: what this is, or whose
   text(p, s, x, y, w, h, set, text, size = 0, ink = s.ink) {
-    say(s, p, text, x + w / 2, y + h / 2, size || Math.min(h * 0.6, (w / text.length) * 1.4), ink);
+    say(s, p, text, x + w / 2, y + h / 2, size || Math.min(h * 0.6, (w / text.length) * 1.4), ink, { room: w });
   },
   // lit bars that rise and fall: [level, color, label]
   bars(p, s, x, y, w, h, set, list) {
@@ -636,7 +664,7 @@ const KINDS = {
       const a = x + ((i + 0.5) * w) / list.length - bw / 2,
         bh = h - t - 0.25;
       gauge(p, a, y + t + 0.12, bw, bh, '', s.ink);
-      say(s, p, label, a + bw / 2, y + t * 0.4, Math.min(0.4, (w / list.length) / (label.length * 0.72)));
+      say(s, p, label, a + bw / 2, y + t * 0.4, Math.min(0.4, (w / list.length) / (label.length * 0.72)), s.ink, { own: true });
       set(a + bw / 2, y + t + 0.12 + bh / 2, k => k.at(0, 0, 0.0004, () => k.bar(bw / 100, bh / 100, s.lit[color] ?? color, name, { n: Math.max(6, Math.round(bh * 1.4)) })));
     });
   },
@@ -647,16 +675,13 @@ const KINDS = {
       off = p.w - w < 1.5 ? 0.35 : 0, // (clear of the screws in the panel's corners)
       cw = (w - off * 2) / cols,
       ch = Math.min(h / n, 1.9),
-      // (a mark under each, clear of the lamp and of the edge)
-      tall = s.glyphs ? Math.max(ch - 0.85, 0.35) : Math.max(ch - (n > 1 ? 0.6 : 0.42), Math.min(ch - 0.1, 0.85)),
-      up = s.glyphs ? 0.17 : 0,
+      tall = Math.max(ch - (n > 1 ? 0.6 : 0.42), Math.min(ch - 0.1, 0.85)),
       pane = Math.min(cw - 0.7, 3.6),
-      size = Math.min(0.66, tall * 0.55, ...list.map(([label]) => signFits(label, pane))); // (side by side, their letters are all as tall)
+      size = Math.min(0.66, tall * 0.55, ...list.map(([label, , name]) => signFits(p.s.words[label] ?? label, pane, TOLD.has(name) ? '' : p.s.script))); // (side by side, their letters are all as tall)
     list.forEach(([label, color, name], i) => {
       const a = x + off + ((i % cols) + 0.5) * cw,
         b = y + h - (Math.floor(i / cols) + 0.5) * (h / n);
-      set(a, b + up, k => k.sign(s.glyphs ? '' : label, pane / 100, tall / 100, s.lit[color] ?? color, name, { size }));
-      if (s.glyphs) say(s, p, label, a, b + up - tall / 2 - 0.5, 0.24);
+      set(a, b, k => k.sign(label, pane / 100, tall / 100, s.lit[color] ?? color, name, { size }));
     });
   },
   // a lamp for each missile or torpedo aboard; a craft that carries none has a plate over the place
@@ -666,13 +691,13 @@ const KINDS = {
         b = Math.min(h - 0.2, 2.6);
       p.rect(x + (w - a) / 2, y + (h - b) / 2, a, b, { high: 0.3, r: 0.12 });
       for (const e of [0.35, a - 0.35]) p.screw(x + (w - a) / 2 + e, y + h / 2, 0.16);
-      if (!s.glyphs) say(s, p, 'NO RACK FITTED', x + w / 2, y + h / 2, Math.min(0.42, a / 13));
+      say(s, p, 'NO RACK FITTED', x + w / 2, y + h / 2, Math.min(0.42, a / 13), s.ink, { room: a - 1.1 });
       return;
     }
     label = racked(s, label);
     const rows = 6 / cols,
       t = label ? 0.9 : 0;
-    if (label) say(s, p, label, x + w / 2, y + h - 0.4, 0.5);
+    if (label) say(s, p, label, x + w / 2, y + h - 0.4, 0.5, s.ink, { own: true });
     for (let i = 0; i < 6; i++)
       set(x + (((i % cols) + 0.5) * w) / cols, y + ((rows - 0.5 - Math.floor(i / cols)) * (h - t)) / rows, k => {
         const q = Math.min(w / cols - 0.5, 3.2),
@@ -695,7 +720,7 @@ const KINDS = {
     const t = label ? 0.75 : 0,
       r = Math.min(w / list.length / 2 - 0.15, (h - t) / 2 - 0.1, 3) / 1.14;
     if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.45, s.ink, { room: w });
-    list.forEach(([name, at], i) => p.dial(x + ((i + 0.5) * w) / list.length, y + (h - t) / 2, r, { at, label: s.glyphs ? '' : name, ink: o.ink || '#e6e3da', lit: o.lit || 0 }));
+    list.forEach(([name, at], i) => p.dial(x + ((i + 0.5) * w) / list.length, y + (h - t) / 2, r, { at, label: name, ink: o.ink || '#e6e3da', lit: o.lit || 0 }));
   },
   // rows of breakers, pulled to cut what they feed
   breakers(p, s, x, y, w, h, set, label, names) {
@@ -706,7 +731,7 @@ const KINDS = {
     if (label) say(s, p, label, x + w / 2, y + h - 0.3, 0.42, s.ink, { room: w });
     for (let j = 0; j < rows; j++) {
       const a = names.slice(j * n, j * n + n);
-      breakers(p, x + (w - (n - 1) * step) / 2, y + h - t - ((j + 0.42) * (h - t)) / rows, a.length, step, s.glyphs ? [''] : a, s.ink, s.read);
+      breakers(p, x + (w - (n - 1) * step) / 2, y + h - t - ((j + 0.42) * (h - t)) / rows, a.length, step, a, s.ink, s.read);
     }
   },
   // switches: [label, up]
@@ -754,16 +779,14 @@ const KINDS = {
   },
   // a slot for a data card
   card(p, s, x, y, w, h, set, label, color = '#b9862a') {
-    cards(p, x + 0.3, y + h / 2 - 0.5, w - 0.6, s.glyphs ? '' : label, color, s.ink);
+    cards(p, x + 0.3, y + h / 2 - 0.5, w - 0.6, label, color, s.ink);
   },
-  // a small readout: lines of signs, lit
+  // a small readout: what it says of this craft (`lines`, sfcabinwords.js), one thing to a line, as large as they all fit
   readout(p, s, x, y, w, h, set, label, color = 'cool', seed = 3, name = null) {
     const t = label ? 0.75 : 0;
     if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.45, s.ink, { room: w });
-    const ink = css(s.lit[color] ?? color);
     p.rect(x + 0.1, y + 0.1, w - 0.2, h - t - 0.2, { color: '#08090b', high: -0.6, rough: 0.3, r: 0.15 });
-    const n = Math.max(1, Math.floor((h - t - 0.5) / 1.05));
-    for (let i = 0; i < n; i++) p.marks(x + 0.4, y + 0.4 + i * 1.05, 0.55, Math.max(2, Math.floor(((w - 0.9) / 0.62) * (0.45 + 0.5 * (((seed * (i + 3) * 37) % 17) / 17)))), ink, { seed: seed + i * 5, lit: 0.75 });
+    tell(p, p.s.lines[label || seed], x + 0.4, y + 0.25, w - 0.8, h - t - 0.5, s.read, css(s.lit[color] ?? color));
     if (name) set(x + w - 0.6, y + h - t - 0.55, k => k.lamp(0.006, 0.004, 0.003, s.lit[color] ?? color, name, { level: 1.4, body: s.dark }));
   },
   // louvres: cabin air, or heat let out of what is behind
@@ -1083,7 +1106,7 @@ export function caution(k, s, list = WARNINGS, { x = 0, y = -0.0825, z = -0.486,
     at = i => (split ? (i < n / 2 ? -split - (n / 2 - i - 0.5) * step : split + (i - n / 2 + 0.5) * step) : x + (i - (n - 1) / 2) * step);
   list.forEach(([label, color, name], i) => k.at(at(i), Math.max(y, -low), z, -0.1, 0, 0, () => {
     k.at(0, 0, -0.012, () => k.box(w + 0.004, h + 0.004, 0.036, m, 0.002));
-    k.at(0, 0, 0.0065, () => k.sign(s.glyphs ? '' : label, w, h, (s.lit || LIT)[color] ?? color, name, { size: 0.68 }));
+    k.at(0, 0, 0.0065, () => k.sign(label, w, h, (s.lit || LIT)[color] ?? color, name, { size: 0.68 }));
   }));
 }
 // The wall behind the seat, `half` wide from the floor up to `y`, and what may be hung on it.

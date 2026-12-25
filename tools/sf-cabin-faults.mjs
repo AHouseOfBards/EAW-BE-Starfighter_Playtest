@@ -47,8 +47,8 @@ const where = () => {
   return `${by.length ? `${by[by.length - 1]} ` : ''}${f ? `${f}.js:${n}` : 'shared'}`;
 };
 class Watched extends Kit {
-  constructor(seed) {
-    super(seed);
+  constructor(seed, print) {
+    super(seed, print);
     this.parts = []; // { shape, from, to, kind, at }
     this.walls = [];
     this.legends = []; // { text, quad, lamp }
@@ -206,7 +206,7 @@ const grid = (q, n, m) => {
 // Every fault of the cabin `id`: { rule, what, at }.
 export function faultsOf(id) {
   const def = CABINS[id],
-    k = new Watched(def.seed);
+    k = new Watched(def.seed, def.print);
   def.build(k);
   if (!def.look?.grown) seat(k);
   const bad = [],

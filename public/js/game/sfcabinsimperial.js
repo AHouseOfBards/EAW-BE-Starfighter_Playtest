@@ -343,7 +343,7 @@ export function tieFighter(k) {
     k.panel(0.5, 0.042, p => {
       p.face(T.face).corners(0.4, 0.17);
       ['ION L', 'ION R', 'SOLAR', 'LASER', 'TRACK', 'COMMS'].forEach((n, i) => p.text(n, 6.6 + i * 6.05 + (i > 2 ? 6.6 : 0), 0.75, 0.42, T.ink));
-      p.marks(23, 2.2, 0.8, 5, '#ff5a3c', { seed: 31, lit: 0.8 });
+      p.text('UNIT 12', 24.9, 2.65, 0.8, '#ff5a3c', { lit: 0.8 });
       p.text('TIE/LN', 24.9, 1.1, 0.7, T.ink);
       slots(p, 0.95, 1.1, 3, 4, 77, T.slot);
       slots(p, 46, 1.1, 3, 4, 93, T.slot);
@@ -767,7 +767,7 @@ export function tieAdvanced(k) {
     casting: [[-0.21, -0.32], [0.21, -0.32], [0.355, -0.2], [0.355, -0.13], [0.285, -0.0755], [-0.285, -0.0755], [-0.355, -0.13], [-0.355, -0.2]],
     row: [[2, 'studs', [['GUNS', 'bad', 'panel'], ['LINK', 'bad', 'target']]], [3, 'signs', [['SHIELD LOW', 'bad', 'shieldLow'], ['OVERDRIVE', 'bad', 'boost']]], [2, 'studs', [['SEAL', 'bad', 'power'], ['HAIL', 'bad', 'comms']]]],
     left: [[2, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['POWER', 'bad', 'power']]]]], [3.6, [[1, 'dials', 'SUIT', [['AIR', 0.8], ['CELL', 0.7]]]]], [3, [[1, 'toggles', [['MASK', 1], ['WARM', 1], ['PURGE', 0]]]]]],
-    right: [[3, [[1, 'arms', 'ORDNANCE', { cols: 3, color: 'bad' }]]], [3.4, [[1.3, 'dials', 'ENGINES', [['1', 0.62], ['2', 0.62]]], [0.8, 'knob', 'BIAS', 7]]], [1.8, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'bad', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]]],
+    right: [[3, [[1, 'arms', 'ORDNANCE', { cols: 3, color: 'bad' }]]], [3.4, [[1.3, 'dials', 'ENGINES', [['1', 0.62], ['2', 0.62]]], [0.8, 'knob', 'TRIM', 7]]], [1.8, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'bad', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]]],
     cheeks: { x: 0.38, y: -0.166, z: -0.462, w: 0.15, h: 0.135, turn: 0.78 }
   });
   sight(k, T, { x: 0.286, round: true, m: T.shell, trim: T.red, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });
@@ -815,7 +815,7 @@ export function tieAdvanced(k) {
   shelf(k, T, -0.45, 0.17, -0.408, [
     [-0.25, 0.22, [[1, [[3, 'lever', '', 'throttle', ['', ''], KNOBS.bar(T), { long: 0.085, wide: 0.05 }], [2, 'bars', [['speed', 'bad', 'SPD']]]]]]],
     // the squadron: who flies where, and one key to call each
-    [0.0, 0.24, [[1, [[1, 'text', 'SQUADRON', 0.7]]], [4, [[1, 'keys', '', ['.w.', 'w.w', '...', 'w.w']]]], [1.4, [[1, 'signs', [['OBEYED', 'bad', 'comms']], 1]]]]]
+    [0.0, 0.24, [[1, [[1, 'text', 'SQUADRON', 0.7]]], [4, [[1, 'keys', '', ['.w.', 'w.w', '...', 'w.w']]]], [1.4, [[1, 'signs', [['ORDER SENT', 'bad', 'comms']], 1]]]]]
   ]);
   shelf(k, T, 0.45, 0.17, -0.408, [
     [-0.25, 0.22, [[1, [[1, 'text', 'HYPERDRIVE', 0.62]]], [2.4, [[1, 'readout', '', 'bad', 6]]], [2.4, [[1, 'guards', '', ['JUMP']], [1, 'knob', 'RANGE']]]]],
@@ -890,7 +890,7 @@ export function tiePhantom(k, own = null) {
   } else phantomWindow(k, T);
   tieDesk(k, T, {
     casting: [[-0.17, -0.33], [0.17, -0.33], [0.32, -0.245], [0.345, -0.16], [0.262, -0.0755], [-0.262, -0.0755], [-0.345, -0.16], [-0.32, -0.245]],
-    row: [[3, 'signs', [['SHIELD LOW', 'bad', 'shieldLow'], ['OVERDRIVE', 'on', 'boost']]], [2, 'studs', [['HUSH', 'on', 'panel'], ['COLD', 'on', 'panel']]], [2, 'toggles', [['TRACK', 1], ['LAMPS', 1]]]],
+    row: [[3, 'signs', [['SHIELD LOW', 'bad', 'shieldLow'], ['OVERDRIVE', 'on', 'boost']]], [2, 'studs', [['SILENT', 'on', 'panel'], ['COOL', 'on', 'panel']]], [2, 'toggles', [['TRACK', 1], ['LAMPS', 1]]]],
     left: [[4, [[3, 'bars', [['shield', 'cool', 'SHLD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'on', 'DRV'], ['speed', 'on', 'SPD']]]]], [2.6, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['POWER', 'on', 'power']]]]]],
     right: [[3, [[1, 'arms', 'ORDNANCE', { cols: 6 }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'bad', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [2, [[1, 'keys', '', ['wggwwr']]]]],
     cloth: T.shell,
@@ -943,7 +943,7 @@ export function tiePhantom(k, own = null) {
     [-0.24, 0.22, [[1, [[3, 'lever', 'DRIVE', 'throttle', ['FULL', 'IDLE'], KNOBS.ball(T), { long: 0.085, wide: 0.05 }], [2, 'dials', '', [['HEAT', 0.35]]]]]]],
     [0.0, 0.24, [[1, [[1, 'text', 'CLOAK', 0.9]]], [3, [[1, 'dials', '', [['COIL', 0.8], ['PHASE', 0.55]]]]], [3, [[1, 'guards', '', ['FIELD']], [1, 'knob', 'TUNE']]]]]
   ]);
-  shelf(k, T, 0.45, 0.17, -0.415, [[-0.24, 0.22, [[2, [[1, 'speaker', 'COMMS'], [1, 'signs', [['LISTEN', 'on', 'comms']], 1]]], [2, [[1, 'readout', '', 'on', 8]]], [1.6, [[1, 'card', 'ORDERS', '#4a3a86']]]]]]);
+  shelf(k, T, 0.45, 0.17, -0.415, [[-0.24, 0.22, [[2, [[1, 'speaker', 'COMMS'], [1, 'signs', [['RECEIVE', 'on', 'comms']], 1]]], [2, [[1, 'readout', '', 'on', 8]]], [1.6, [[1, 'card', 'ORDERS', '#4a3a86']]]]]]);
   // the crystal: a rough violet spar in a cage of glass and rods, lit from its foot
   k.at(0.45, -0.413, 0.0, () => {
     k.cyl(0.062, 0.056, 0.03, T.gun, 26);

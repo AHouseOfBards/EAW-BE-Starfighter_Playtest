@@ -1,6 +1,6 @@
 // The Rebel craft's cabins (sfcockpitcabins.js has the table).
 
-import { along, armRest, board, bottle, breakers, bulkhead, cage, cards, casting, caution, cheek, dashFace, deck, eject, flip, framed, gauge, grip, guarded, HALF, holed, INK, keys, KNOBS, latch, lerp, lever, loom, mask, materials, nose, onePilot, onWall, pane, pedals, pod, quilt, ribs, screens, seat, shelf, sight, skin, skirt, slab, stick, tub, under, wall } from './sfcabinparts.js';
+import { along, armRest, board, bottle, breakers, bulkhead, cage, cards, casting, caution, cheek, dashFace, deck, eject, flip, framed, gauge, grip, guarded, HALF, holed, INK, keys, KNOBS, latch, lerp, lever, loom, mask, materials, nose, onePilot, onWall, pane, pedals, pod, quilt, ribs, screens, seat, shelf, sight, skin, skirt, slab, stick, tub, under, wall, tell } from './sfcabinparts.js';
 import { bare, paint, plate, soft } from './sfcockpitkit.js';
 
 // ---------------------------------------------------------------- the X-wing
@@ -252,7 +252,7 @@ export function xwing(k) {
       p.seam([[8.2, 20.6], [8.2, 39]]).seam([[0.8, 20.4], [18.2, 20.4]]).seam([[0.8, 9.6], [18.2, 9.6]]);
       p.text('ASTROMECH', 4.4, 38.2, 0.55);
       p.rect(0.9, 30.6, 6.8, 6.4, { color: '#0a0b0c', high: -0.7, rough: 0.35, r: 0.2 });
-      p.marks(1.3, 35.4, 0.62, 9, '#7fd0ff', { seed: 4, lit: 0.8 }).marks(1.3, 34.2, 0.62, 7, '#7fd0ff', { seed: 9, lit: 0.6 }).marks(1.3, 33, 0.62, 10, '#7fd0ff', { seed: 2, lit: 0.6 }).marks(1.3, 31.6, 0.62, 5, '#ffb84a', { seed: 7, lit: 0.8 });
+      tell(p, p.s.lines.ASTROMECH, 1.3, 31, 6, 5.6, 0.42, '#7fd0ff');
       keys(p, 1.2, 21.6, 1.25, 0.35, ['bwwb', 'w.wr', 'wgww', 'bw.w'], KEYS);
       p.text('LIFE SUPPORT', 5.4, 19.2, 0.55);
       p.dial(3.4, 14.8, 2.1, { at: 0.72, red: 2, label: 'AIR' }).dial(8.6, 14.8, 2.1, { at: 0.45, label: 'TEMP' });
@@ -682,7 +682,7 @@ export function ywing(k) {
   // ---- the pedestal and its yoke
   k.at(0, -0.62, -0.62, () => {
     k.box(0.15, 0.42, 0.2, s.shell, 0.01, { taper: 0.18 });
-    k.at(0, 0.02, 0.0965, -0.09, 0, 0, () => board(k, s, 0.1, 0.24, [[2, [[1, 'text', 'BTL-A4', 1]]], [3, [[1, 'signs', [['TRIM', 'on', 'panel']], 1]]], [4, [[1, 'toggles', [['L', 1], ['R', 0]]]]], [3, [[1, 'hazard']]]], { dots: 20 }));
+    k.at(0, 0.02, 0.0965, -0.09, 0, 0, () => board(k, s, 0.1, 0.24, [[2, [[1, 'text', 'BTL-S3', 1]]], [3, [[1, 'signs', [['TRIM', 'on', 'panel']], 1]]], [4, [[1, 'toggles', [['L', 1], ['R', 0]]]]], [3, [[1, 'hazard']]]], { dots: 20 }));
   });
   k.mover('stick', [0, -0.43, -0.62], () => {
     k.at(0, -0.405, -0.62, () => k.ball(0.045, s.rubber, { seg: 20 }));
@@ -704,7 +704,7 @@ export function ywing(k) {
   eject(k);
   bulkhead(k, s, { half: 0.5, y: -0.05, z: 0.492 });
   // what the ground crew keep to hand, strapped to the wall behind
-  k.at(-0.25, 0.05, 0.47, 0, Math.PI, 0, () => board(k, s, 0.16, 0.2, [[2, [[1, 'text', 'GUNNER ALOFT', 0.8]]], [4, [[1, 'speaker', 'INTERCOM']]], [3, [[1, 'studs', [['CALL', 'on', 'comms'], ['FIRE', 'bad', 'fire']]]]]], { body: 0.03, dots: 16 }));
+  k.at(-0.25, 0.05, 0.47, 0, Math.PI, 0, () => board(k, s, 0.16, 0.2, [[2, [[1, 'text', 'TURRET GUNNER', 0.8]]], [4, [[1, 'speaker', 'INTERCOM']]], [3, [[1, 'studs', [['CALL', 'on', 'comms'], ['FIRE', 'bad', 'fire']]]]]], { body: 0.03, dots: 16 }));
   k.at(0.25, 0.05, 0.47, 0, Math.PI, 0, () => board(k, s, 0.16, 0.2, [[5, [[1, 'vent', 'COOLANT']]], [3, [[1, 'socket', 'DUMP', 2]]]], { body: 0.03, dots: 16 }));
 
   // ---- outside: the head it sits in, broad and flat, and far behind the two engines on their wing
@@ -917,7 +917,7 @@ export function bwing(k) {
     bezel: { m: s.frame, t: 0.008 },
     warn: { step: 0.163, y: -0.0805, z: -0.474, h: 0.0115 },
     cheeks: { x: 0.345, cut: [[-0.083, -0.05], [-0.045, -0.092], [0.045, -0.092], [0.092, -0.045], [0.092, 0.045], [0.045, 0.092], [-0.045, 0.092], [-0.083, 0.05]], m: s.hull },
-    face: { row: [[4, 'toggles', [['PWR', 1], ['NAV', 1], ['COMM', 1], ['IFF', 1]]], [4, 'studs', [['LASER', 'good', 'panel'], ['ION', 'cool', 'alt'], ['TORP', 'on', 'arm1']]], [3, 'toggles', [['LEVEL', 1], ['HTR', 0], ['LTS', 0]]]] },
+    face: { row: [[4, 'toggles', [['PWR', 1], ['NAV', 1], ['COMM', 1], ['IFF', 1]]], [4, 'studs', [['LASER', 'good', 'panel'], ['ALT', 'cool', 'alt'], ['TORP', 'on', 'arm1']]], [3, 'toggles', [['LEVEL', 1], ['HTR', 0], ['LTS', 0]]]] },
     left: [[5, [[3, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION HIT', 'cool', 'ion']]], [2, 'bars', [['shield', 'cool', 'SHD'], ['thrust', 'on', 'THR']]]]], [4, [[2, 'keys', 'DEFLECTORS', ['bbw', 'w.b', 'bww']], [2, 'knob', 'FORE - AFT']]]],
     right: [[4, [[1, 'arms', 'PROTON TORPEDOES', { cols: 3 }]]], [3, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]], [3, [[1, 'keys', 'FIRE LINK', ['wwbwrw', 'wb.wwg']]]]],
     look: { x: -0.292, y: -0.018, trim: s.frame, arm: [[-0.25, -0.03, -0.575], [-0.42, -0.1, -0.53]], armR: 0.01 },
@@ -1133,7 +1133,7 @@ export function z95(k) {
   // the roof is lined with what was to hand: two pads, and a net for charts
   for (const x of [-0.14, 0.14]) k.at(x, 0.327, 0.2, -0.03, 0, 0, () => k.pad(0.24, 0.026, 0.42, s.leather, 0.3));
   k.both(e => k.strap([[e * 0.24, 0.31, 0.01], [e * 0.08, 0.292, 0.1], [-e * 0.1, 0.292, 0.3], [-e * 0.25, 0.31, 0.43]], 0.022, s.web, [0, -1, 0]));
-  k.at(0, 0.3, 0.2, HALF, 0, 0, () => k.panel(0.13, 0.17, p => p.face('#c9bf98', { rough: 0.8 }).marks(1, 14, 0.7, 12, '#5a5038', { seed: 5 }).marks(1, 12.4, 0.7, 9, '#5a5038', { seed: 8 }).line([[2, 2], [5, 7], [9, 6], [11, 10]], 0.18, { color: '#8a3a22', high: 0 }).round(5, 7, 0.5, { color: '#8a3a22', high: 0 }), s.web, { dots: 14 }));
+  k.at(0, 0.3, 0.2, HALF, 0, 0, () => k.panel(0.13, 0.17, p => p.face('#c9bf98', { rough: 0.8 }).text('JUMP ROUTES', 6.5, 14.6, 1.1, '#5a5038').text('NEAR SYSTEMS', 6.5, 12.7, 0.9, '#5a5038').line([[2, 2], [5, 7], [9, 6], [11, 10]], 0.18, { color: '#8a3a22', high: 0 }).round(5, 7, 0.5, { color: '#8a3a22', high: 0 }), s.web, { dots: 14 }));
   // (the stitches)
   const brow = [[0, -0.0865], [0.07, -0.085], [0.14, -0.0805], [0.2, -0.079], [0.26, -0.0765], [0.33, -0.077], [0.42, -0.092]];
   for (let i = -14; i <= 14; i++) {
@@ -1330,7 +1330,7 @@ export function falcon(k) {
   }
   wall(k, [[0.27, -0.325, 0.3], [0.57, -0.325, 0.3], [0.57, -0.83, 0.3], [0.27, -0.83, 0.3]], s.tub, [0.4, -0.6, 2]);
   skirt(k, s, -0.248, ['HEATER', 'FUSES'], { zb: 0.4 });
-  skirt(k, s, 0.26, ['NAV COMPUTER', 'DO NOT KICK'], { zb: 0.3 });
+  skirt(k, s, 0.26, ['NAV COMPUTER', 'KEEP PANEL SHUT'], { zb: 0.3 });
   shelf(k, s, -0.4, 0.22, -0.325, [
     [-0.452, 0.152, [[1, [[1, 'readout', 'CARGO', 'on', 6]]], [1, [[1, 'keys', '', ['wrwwbw', 'ww.wgw']]]]]],
     [-0.25, 0.22, [[3, [[2, 'speaker', 'COMMS'], [2, 'knob', 'CHANNEL']]], [3, [[1, 'signs', [['SQUADRON', 'good', 'comms']], 1], [1, 'toggles', [['HOLD', 0], ['GUNS', 1]]]]]]],

@@ -66,7 +66,7 @@ export function republic(k, own = null) {
     lip: { line: [[0, -0.0825], [0.082, -0.0825], [0.092, -0.0745], [0.258, -0.0745], [0.266, -0.081]], thick: 0.036, tall: 0.013, roll: s.rubber },
     plate: { line: [[-0.238, -0.238], [0.238, -0.238], [0.28, -0.205], [0.28, -0.12], [0.262, -0.0865], [-0.262, -0.0865], [-0.28, -0.12], [-0.28, -0.205]], m: s.shell, deep: 0.055 },
     warn: { split: 0.093, step: 0.051, y: -0.084, z: -0.479, w: 0.047, list: [vanes ? ['S-FOILS', 'good', 'open'] : ['DRIVE', 'good', 'panel'], ['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat']], m: s.trim },
-    face: { row: [[3, 'toggles', [['MAIN', 1], ['PUMP', 1], ['LTS', 0]]], [2, 'guards', '', ['PROTON']], [3, 'studs', [[alone ? 'GUN L' : 'NOSE', 'on', 'panel'], [alone ? 'GUN R' : 'TAIL', 'on', 'panel'], ['ION', 'cool', 'alt']]], [3, 'toggles', [['IFF', 1], ['NAV', 1], ['REC', 0]]]] },
+    face: { row: [[3, 'toggles', [['MAIN', 1], ['PUMP', 1], ['LTS', 0]]], [2, 'guards', '', ['ARM']], [3, 'studs', [[alone ? 'GUN L' : 'NOSE', 'on', 'panel'], [alone ? 'GUN R' : 'TAIL', 'on', 'panel'], ['ALT', 'cool', 'alt']]], [3, 'toggles', [['IFF', 1], ['NAV', 1], ['REC', 0]]]] },
     left: [
       [3.4, [[1, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'good', 'DRV'], ['heatNow', 'bad', 'GUN']]]]],
       [2.3, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]
@@ -89,7 +89,7 @@ export function republic(k, own = null) {
     onRight: [
       [-0.47, 0.19, [[1, [[1, 'guards', 'ORDNANCE', ['ARM', 'DROP']], [1, 'knob', 'SPREAD', 5]]]]],
       [-0.23, 0.25, [[3, [[1, 'readout', 'FLIGHT DROID', 'cool', 6, 'droid']]], [2, [[1, 'card', 'ORDERS', '#7a221f'], [1, 'studs', [['CALL', 'cool', 'droid']]]]]]],
-      [0.03, 0.22, [[2.2, [[1, 'socket', 'SUIT  AIR  VOICE', 3]]], [2, [[1, 'toggles', [['O2', 1], ['HEAT', 1], ['DRY', 0]]]]]]],
+      [0.03, 0.22, [[2.2, [[1, 'socket', 'SUIT  AIR  VOICE', 3]]], [2, [[1, 'toggles', [['O2', 1], ['HEAT', 1], ['FAN', 0]]]]]]],
       [0.28, 0.23, [[1, [[1, 'vent', '']]]], { dots: 12 }]
     ],
     skirts: [['PACK 1', 'AIR', 'PACK 2'], ['TOOLS', 'AIR', 'RATIONS']],
@@ -158,7 +158,7 @@ export function republic(k, own = null) {
 // pits in the casting, and what must be reached is on the ends of the ribs.
 export function separatist(k, own = null) {
   if (!own) k.blown = 0.2; // (its glass is one bubble under the ribs)
-  const s = materials({ shell: 0x6b5f49, frame: 0x7d7056, tub: 0x3a3428, trim: 0x8a5a24, hull: 0x7b7a74, mark: 0x4d5a3c, floor: 0x3c372c, leather: 0x40392a, roll: 0x2a251c, web: 0x6d6446, face: '#29261d', ink: '#d6e6b0', gloss: 0.62, lit: { on: 0xffa838, good: 0x8cf04c, cool: 0x7fe0b0 }, glyphs: true, ...own?.tint }),
+  const s = materials({ shell: 0x6b5f49, frame: 0x7d7056, tub: 0x3a3428, trim: 0x8a5a24, hull: 0x7b7a74, mark: 0x4d5a3c, floor: 0x3c372c, leather: 0x40392a, roll: 0x2a251c, web: 0x6d6446, face: '#29261d', ink: '#d6e6b0', gloss: 0.62, lit: { on: 0xffa838, good: 0x8cf04c, cool: 0x7fe0b0 }, ...own?.tint }),
     plain = { ...s, glyphs: false },
     bone = paint(0x978a6c, 0.6),
     old = paint(0x5d5340, 0.7),
@@ -212,7 +212,7 @@ export function separatist(k, own = null) {
     // the pit the screens lie in: drawn down to a keel, like the front of a skull
     plate: { line: [[-0.05, -0.262], [0.05, -0.262], [0.215, -0.2455], [0.284, -0.229], [0.3, -0.16], [0.285, -0.096], [0.25, -0.0855], [-0.25, -0.0855], [-0.285, -0.096], [-0.3, -0.16], [-0.284, -0.229], [-0.215, -0.2455]], m: s.shell, deep: 0.05 },
     warn: null,
-    face: { rowY: -0.262, row: [[2, 'studs', [['A', 'good', 'power'], ['B', 'good', 'panel']]], [3, 'studs', [['C', 'on', 'panel'], ['ION', 'cool', 'alt'], ['D', 'good', 'comms']]], [2, 'studs', [['E', 'good', 'panel'], ['F', 'bad', 'fire']]]] },
+    face: { rowY: -0.262, row: [[2, 'studs', [['MAIN', 'good', 'power'], ['PUMP', 'good', 'panel']]], [3, 'studs', [['LAMPS', 'on', 'panel'], ['ALT', 'cool', 'alt'], ['COMMS', 'good', 'comms']]], [2, 'studs', [['HATCH', 'good', 'panel'], ['FIRE', 'bad', 'fire']]]] },
     bezel: { bolts: false, m: old },
     left: null,
     right: null,
@@ -226,15 +226,15 @@ export function separatist(k, own = null) {
       k.at(0, 0.018, -0.03, 0.3, 0, 0, () => k.box(0.012, 0.04, 0.014, s.trim, 0.005));
     } },
     onLeft: [
-      [-0.45, 0.19, [[2, [[1, 'text', 'SHELL', 0.7]]], [3, [[1, 'dials', '', [['', 0.6], ['', 0.3]]]]]]],
-      [-0.21, 0.25, [[1, [[1, 'lever', 'DRIVE', 'throttle', ['', ''], KNOBS.ball(s), { long: 0.085, side: 0.4 }], [1, 'knob', 'FEED', 7]]]]],
-      [0.06, 0.2, [[2, [[1, 'speaker', 'HIVE']]], [2, [[1, 'signs', [['', 'good', 'comms'], ['', 'on', 'droid']]]]]]],
+      [-0.45, 0.19, [[2, [[1, 'text', 'CABIN', 0.7]]], [3, [[1, 'dials', '', [['AIR', 0.6], ['HEAT', 0.3]]]]]]],
+      [-0.21, 0.25, [[1, [[1, 'lever', 'DRIVE', 'throttle', ['FULL', 'IDLE'], KNOBS.ball(s), { long: 0.085, side: 0.4 }], [1, 'knob', 'FEED', 7]]]]],
+      [0.06, 0.2, [[2, [[1, 'speaker', 'WING']]], [2, [[1, 'signs', [['OPEN CHANNEL', 'good', 'comms'], ['DROID LINK', 'on', 'droid']]]]]]],
       [0.31, 0.2, [[1, [[1, 'readout', 'STORES', 'good', 5]]]]]
     ],
     onRight: [
-      [-0.45, 0.19, [[3, [[1, 'dials', '', [['', 0.7], ['', 0.4]]]]], [2, [[1, 'text', 'DARTS', 0.7]]]]],
-      [-0.21, 0.25, [[2, [[1, 'guards', '', ['CUT', 'FREE']]]], [2, [[1, 'toggles', [['', 1], ['', 0], ['', 1]]]]]]],
-      [0.06, 0.2, [[2, [[1, 'socket', 'BREATH', 2]]], [2, [[1, 'card', '']]]]],
+      [-0.45, 0.19, [[3, [[1, 'dials', '', [['FEED', 0.7], ['HEAT', 0.4]]]]], [2, [[1, 'text', 'GUNS', 0.7]]]]],
+      [-0.21, 0.25, [[2, [[1, 'guards', '', ['CUT', 'EJECT']]]], [2, [[1, 'toggles', [['PUMP', 1], ['VENT', 0], ['TRIM', 1]]]]]]],
+      [0.06, 0.2, [[2, [[1, 'socket', 'SUIT AIR', 2]]], [2, [[1, 'card', 'ORDERS']]]]],
       [0.31, 0.2, [[1, [[1, 'vent', '']]]], { dots: 12 }]
     ],
     sit: { wide: 0.42, ribs: 7, head: 0.03 },
@@ -247,11 +247,11 @@ export function separatist(k, own = null) {
     k.at(e * 0.355, -0.167, -0.456, -0.12, -e * 0.62, 0, () => {
       k.at(0, 0, -0.022, HALF, 0, 0, () => k.lathe([[0.107, -0.02], [0.107, 0.016], [0.098, 0.027], [0.0925, 0.022], [0.0925, 0.0]], s.shell, { seg: 6, sharp: 0.9 }));
       k.at(0, 0, 0, () => board(k, s, 0.112, 0.12, e < 0 ? [
-        [4, [[1, 'bars', [['shield', 'cool', 'S'], ['hullLeft', 'on', 'H'], ['heatNow', 'bad', 'G']]]]],
-        [2, [[1, 'signs', [['A', 'cool', 'shield'], ['B', 'bad', 'shieldLow'], ['C', 'cool', 'ion']], 3]]]
+        [4, [[1, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL'], ['heatNow', 'bad', 'GUN']]]]],
+        [2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['ION', 'cool', 'ion']], 3]]]
       ] : [
         [3, [[1, 'arms', '', { cols: 3, round: true }]]],
-        [2, [[1, 'signs', [['A', 'bad', 'hull'], ['B', 'bad', 'fire'], ['C', 'good', 'power']], 3]]],
+        [2, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['POWER', 'good', 'power']], 3]]],
         [2, [[1, 'readout', '', 'good', 9]]]
       ], { screws: false, body: 0.02, dots: 26 }));
     });
@@ -301,7 +301,7 @@ export function separatist(k, own = null) {
 // Vulture, Hyena, tri-fighter: nobody flies these, so this is the inside of a head. One lens looks ahead, a slit looks out
 // to each side; what thinks is racked in cards round it, and the ball that knows which way is up hangs where a seat would.
 export function droid(k) {
-  const s = materials({ shell: 0x50545a, frame: 0x62676e, tub: 0x2c2f34, trim: 0x2f4f86, hull: 0x6d7076, mark: 0x2f4f86, floor: 0x3a3e44, roll: 0x1b1d20, web: 0x7d8288, face: '#1d2126', ink: '#a9c6da', lit: { on: 0xff3a26, bad: 0xff3a26, good: 0x8fd6ff, cool: 0x6fd0ff }, glyphs: true }),
+  const s = materials({ shell: 0x50545a, frame: 0x62676e, tub: 0x2c2f34, trim: 0x2f4f86, hull: 0x6d7076, mark: 0x2f4f86, floor: 0x3a3e44, roll: 0x1b1d20, web: 0x7d8288, face: '#1d2126', ink: '#a9c6da', lit: { on: 0xff3a26, bad: 0xff3a26, good: 0x8fd6ff, cool: 0x6fd0ff } }),
     plain = { ...s, glyphs: false },
     copper = bare(0xa8683c, 0.36),
     brass = bare(0x9d8648, 0.38),
@@ -382,7 +382,7 @@ export function droid(k) {
     // for the hive's fitters, not for it: three plates on one open frame, a foot at each corner
     plate: { line: [[-0.262, -0.2335], [0.262, -0.2335], [0.262, -0.0865], [-0.262, -0.0865]], m: s.gun, deep: 0.02 },
     warn: null,
-    face: { rowW: 0.44, row: [[3, 'studs', [['A', 'good', 'power'], ['B', 'cool', 'alt'], ['C', 'on', 'panel']]], [3, 'readout', '', 'cool', 4], [3, 'studs', [['D', 'good', 'comms'], ['E', 'cool', 'panel'], ['F', 'bad', 'fire']]]] },
+    face: { rowW: 0.44, row: [[3, 'studs', [['MAIN', 'good', 'power'], ['ALT', 'cool', 'alt'], ['GUNS', 'on', 'panel']]], [3, 'readout', '', 'cool', 4], [3, 'studs', [['LINK', 'good', 'comms'], ['LEGS', 'cool', 'panel'], ['FIRE', 'bad', 'fire']]]] },
     bezel: { m: s.dark },
     left: null,
     right: null,
@@ -404,12 +404,12 @@ export function droid(k) {
     for (const y of [-0.055, 0.055]) k.at(-e * 0.06, y, -0.05, () => k.box(0.012, 0.018, 0.08, s.steel, 0.002));
     k.both(q => k.both(j => k.at(q * 0.071, j * 0.08, -0.018, HALF, 0, 0, () => k.cyl(0.005, 0.005, 0.03, brass, 8))));
     board(k, s, 0.125, 0.15, e < 0 ? [
-      [4, [[1, 'bars', [['shield', 'cool', 'S'], ['hullLeft', 'good', 'H'], ['thrust', 'good', 'D'], ['heatNow', 'bad', 'G']]]]],
-      [1.8, [[1, 'signs', [['A', 'cool', 'shield'], ['B', 'bad', 'shieldLow'], ['C', 'cool', 'ion']], 3]]]
+      [4, [[1, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'good', 'HULL'], ['thrust', 'good', 'DRV'], ['heatNow', 'bad', 'GUN']]]]],
+      [1.8, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['ION', 'cool', 'ion']], 3]]]
     ] : [
       [3, [[1, 'arms', '', { cols: 6 }]]],
       [2, [[1, 'readout', '', 'cool', 11]]],
-      [1.8, [[1, 'signs', [['A', 'bad', 'hull'], ['B', 'bad', 'fire'], ['C', 'cool', 'droid']], 3]]]
+      [1.8, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['LOGIC', 'cool', 'droid']], 3]]]
     ], { body: 0.012, dots: 26 });
     for (let i = 0; i < 9; i++) k.at(-0.066 + i * 0.0165, -0.085, -0.004, () => k.box(0.007, 0.01, 0.012, i % 4 ? s.dark : copper, 0.001));
   }));
@@ -473,7 +473,7 @@ export function droid(k) {
     k.both(q => k.at(q * 0.027, 0.004, 0, 0, 0, HALF, () => k.cyl(0.013, 0.013, 0.008, m, 12)));
     k.at(0, 0.026, 0, -HALF, 0, 0, () => k.lamp(0.008, 0.008, 0.004, 0x6fd0ff, 'boost', { round: true, level: 1.4 }));
   };
-  shelf(k, s, -0.41, 0.19, -0.325, [[0.17, 0.32, [[1, [[1, 'lever', 'FEED', 'throttle', ['', ''], servo(copper), { long: 0.06 }], [1, 'lever', 'LEGS', 'foils', ['', ''], servo(brass), { long: 0.06 }]]]]]], { dots: 18 });
+  shelf(k, s, -0.41, 0.19, -0.325, [[0.17, 0.32, [[1, [[1, 'lever', 'FEED', 'throttle', ['OPEN', 'SHUT'], servo(copper), { long: 0.06 }], [1, 'lever', 'LEGS', 'foils', ['FLY', 'WALK'], servo(brass), { long: 0.06 }]]]]]], { dots: 18 });
   shelf(k, s, 0.41, 0.19, -0.325, [[0.17, 0.32, [[2, [[1, 'socket', 'ORDERS', 3]]], [2, [[1, 'readout', 'CELL', 'cool', 8, 'power']]]]]], { dots: 18 });
   // overhead: what it thinks with, a drum in a cage with its own lights, and the plaits that go into it
   k.at(0, 0.36, 0.2, HALF, 0, 0, () => {
@@ -506,7 +506,7 @@ export function droid(k) {
     k.prism([[-0.16, -0.24], [0.16, -0.24], [0.21, -0.18], [0.21, 0.17], [0.16, 0.23], [-0.16, 0.23], [-0.21, 0.17], [-0.21, -0.18]], 0.022, s.shell, 0.005);
     k.at(0, 0.05, 0.006, HALF, 0, 0, () => k.torus(0.07, 0.008, s.trim, { seg: 26, tube: 8 }));
     for (let i = 0; i < 3; i++) k.at(0, 0.05, 0.008, 0, 0, (i * Math.PI) / 3, () => k.box(0.13, 0.01, 0.008, s.steel, 0.002));
-    k.at(0, -0.12, 0.004, () => board(k, s, 0.22, 0.09, [[1, [[2, 'text', 'BAKTOID', 1.1], [1, 'studs', [['', 'good', 'panel']]]]]], { dots: 18, body: 0.008 }));
+    k.at(0, -0.12, 0.004, () => board(k, s, 0.22, 0.09, [[1, [[2, 'text', 'BAKTOID', 1.1], [1, 'studs', [['HATCH', 'good', 'panel']]]]]], { dots: 18, body: 0.008 }));
   });
   // ---- outside: the disc it stands on, a mark on each side, and the wings, two blades to each
   k.outer(() => {
@@ -575,7 +575,7 @@ export function royal(k) {
     lip: { line: [[0, -0.0715], [0.05, -0.0735], [0.085, -0.0785], [0.12, -0.0745], [0.17, -0.0725], [0.22, -0.0765], [0.264, -0.089]], thick: 0.036, tall: 0.013, m: s.roll, roll: hide, r: 0.0055 },
     plate: { line: [[-0.21, -0.2365], [0.21, -0.2365], [0.262, -0.231], [0.291, -0.205], [0.3, -0.16], [0.291, -0.115], [0.262, -0.0905], [0.21, -0.0865], [-0.21, -0.0865], [-0.262, -0.0905], [-0.291, -0.115], [-0.3, -0.16], [-0.291, -0.205], [-0.262, -0.231]], m: wood, deep: 0.04 },
     warn: { y: -0.0835, z: -0.4885, w: 0.045, step: 0.05, m: gold, list: [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']] },
-    face: { row: [[3, 'studs', [['MAIN', 'good', 'power'], ['LAMPS', 'on', 'panel'], ['PUMP', 'good', 'panel']]], [2, 'guards', '', ['ARM']], [3, 'studs', [['ION', 'cool', 'alt'], ['GUIDE', 'on', 'panel'], ['BEACON', 'cool', 'comms']]]] },
+    face: { row: [[3, 'studs', [['MAIN', 'good', 'power'], ['LAMPS', 'on', 'panel'], ['PUMP', 'good', 'panel']]], [2, 'guards', '', ['ARM']], [3, 'studs', [['ALT', 'cool', 'alt'], ['AIM', 'on', 'panel'], ['BEACON', 'cool', 'comms']]]] },
     bezel: { m: gold, bolts: false },
     left: null,
     right: null,
@@ -614,7 +614,7 @@ export function royal(k) {
       [2.2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]
     ] : [
       [2.7, [[1, 'arms', 'ORDNANCE', { cols: 3, round: true }]]],
-      [2.9, [[1, 'dials', 'OIL', [['', 0.5]]], [1, 'dials', 'CORE', [['', 0.75]]]]],
+      [2.9, [[1, 'dials', 'DRIVE', [['', 0.5]]], [1, 'dials', 'CORE', [['', 0.75]]]]],
       [1.4, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
     ], { screws: false, rim: gold, dots: 28 }));
     k.at(0, -0.13, -0.02, () => k.lathe([[0.03, -0.05], [0.017, -0.03], [0.012, 0.0], [0.02, 0.03]], gold, { seg: 18, sharp: 0.2 }));
