@@ -13,6 +13,8 @@
 //           streaks in past the camera and slows ahead of it
 // Places are z-up, as the battle's are.
 
+import { showPoint } from './sflandcam.js';
+
 const ease = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const sizeOf = u => Math.max(14, u?.hitA || u?.visualRadius || 90);
 // Seen: still on the map (a ship that has jumped out, or is not yet in, is not).
@@ -20,8 +22,10 @@ export const seen = u => u && !u.dead && !(u.hyper && (u.hyper.out ? u.hyper.f >
 
 // Where the subject is now, or, when it is gone, where it was last (kept on the shot).
 function place(shot, u, key) {
-  const was = (shot[key] ||= u ? { x: u.x, y: u.y, z: u.z || 0, h: u.heading || 0 } : { x: shot.x || 0, y: shot.y || 0, z: shot.z || 0, h: shot.heading || 0 });
-  if (u && !u.dead && !(u.hyper && u.hyper.out && u.hyper.f >= 40)) Object.assign(was, { x: u.x, y: u.y, z: u.z || 0, h: u.heading || 0 });
+  // (a building on the ground has its place at its foot: a shot is of its middle)
+  const up = u?.sfGround ? u.hitC || 0 : 0;
+  const was = (shot[key] ||= u ? { x: u.x, y: u.y, z: (u.z || 0) + up, h: u.heading || 0 } : { x: shot.x || 0, y: shot.y || 0, z: shot.z || 0, h: shot.heading || 0 });
+  if (u && !u.dead && !(u.hyper && u.hyper.out && u.hyper.f >= 40)) Object.assign(was, { x: u.x, y: u.y, z: (u.z || 0) + up, h: u.heading || 0 });
   return was;
 }
 
@@ -134,14 +138,15 @@ export function frameShot(cam, shot, t) {
     }
   }
   cam.position.set(cx + w.x, cy + w.y, cz + w.z);
-  cam.up.set(0, 0, 1);
-  cam.lookAt(tx, ty, tz);
+  showPoint(cam, tx, ty, tz, p);
 }
 
 // The styles that suit a subject: a big ship is best from under it or rising from its hull, a small one from its path
 // or following it.
 export function stylesFor(u) {
   const r = sizeOf(u);
+  // (one on the ground is not passed over, or under)
+  if (u?.sfGround) return ['crane', 'orbit', 'pair'];
   if (u?.isFighter) return ['flyby', 'track', 'pair'];
   if (r > 900) return ['belly', 'crane', 'orbit', 'pair'];
   return ['crane', 'flyby', 'orbit', 'pair', 'belly'];
@@ -247,7 +252,7 @@ export function openingShots(world, mode, team, dur) {
     world.units
       .filter(u => !u.dead && !u.isFighter && u.player?.team === st?.team && u.hyper && !u.hyper.out)
       .sort((a, b) => (a.hyper.holdUntil || 0) - (b.hyper.holdUntil || 0));
-  const where = u => ({ x: u.hyper?.tx ?? u.x, y: u.hyper?.ty ?? u.y, z: u.z || 0, heading: u.hyper?.h ?? u.heading });
+  const where = u => ({ x: u.hyper?.tx ?? u.x, y: u.hyper?.ty ?? u.y, z: u.hyper?.z ?? (u.z || 0), heading: u.hyper?.h ?? u.heading });
   // a starfighter of a side that is in view (just out of its jump, or flying), the nearest to `near`
   const craftOf = (st, near) => {
     let best = null,

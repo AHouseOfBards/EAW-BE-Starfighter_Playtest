@@ -2314,6 +2314,7 @@ export class Renderer {
       if (!(this.chase && this.chase.active && this.chase.k >= 0.999 && this.chase.mode !== 'orbit')) this.rig.apply(dt);
       if (this.chase && this.chase.active) this.chase.frame(this.camera, this.rig.x, this.rig.y, 0, null, this.scene, world);
     }
+    this.sfLandView?.clearView(dt);
     if (this.chase) this.chase.updateHyperspaceTunnel(this.camera, this.scene, dt);
     this.planetaryFlight?.pose(true);
     this.camera.updateMatrixWorld();

@@ -7,7 +7,7 @@ import { gfx } from '../gfx.js';
 import { loadALO } from '../alo.js';
 import { buildTerrain, buildWater, drawSky, skyMaterial } from './terrain.js';
 import { landModelOf, noise } from './sfland.js';
-import { arrivalBlack } from './sflandraid.js';
+import { arrivalSight } from './sflandraid.js';
 import { LandKick, kickHits } from './sflandkick.js';
 import { LandShadows, SunShadows } from './sflandshadow.js';
 import { LandDress } from './sflanddress.js';
@@ -19,6 +19,7 @@ import { landWater } from './sflandwater.js';
 import { bloomsOf, cardsOf, grassOf, groundUnder, snowOf, tuftsOf } from './sflandtufts.js';
 import { fillGround } from './sflandtex.js';
 import { LandAir } from './sfair.js';
+import { ClearView } from './sflandcam.js';
 
 const DEG = Math.PI / 180;
 const CHUNK = 32; // (grid cells to a side of one piece of the ground)
@@ -477,18 +478,22 @@ export async function layLandView(renderer, world) {
     dress.burning(fx, eye);
     air.draw(fx, eye);
   };
-  const black = document.createElement('div');
-  black.style.cssText = 'position:fixed;inset:0;background:#000;pointer-events:none;z-index:49;opacity:0;display:none';
-  document.body.append(black);
+  // the cloud a pilot dives through as they come in (sflandraid.js arrivalSight)
+  const cloud = document.createElement('div');
+  cloud.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:49;opacity:0;display:none';
+  document.body.append(cloud);
   renderer.scene.add(root);
   const { dispose } = renderer;
   renderer.dispose = function (...a) {
     dress.dispose();
-    black.remove();
+    cloud.remove();
     sunlight.dispose();
     water?.userData.dispose?.();
     return dispose.apply(this, a);
   };
+  let ridden = 0,
+    warm = false;
+  const clear = new ClearView(world.sfLand);
   const view = (renderer.sfLandView = {
     world,
     root,
@@ -502,15 +507,48 @@ export async function layLandView(renderer, world) {
     dress,
     air,
     counts: props.userData.counts,
+    // (from its cockpit or its hull the pilot sees what the craft does)
+    clearView(dt) {
+      const { chase, camera, cameraOverride } = renderer,
+        own = cameraOverride ? null : chase?.on ? chase.flightPose : null;
+      if (own && (chase.mode === 'cockpit' || chase.mode === 'hull')) return;
+      clear.step(camera, dt, own && { x: own.x, y: own.y, z: own.z, apart: chase.mode.startsWith('cine') });
+    },
     frame(dt, r) {
       for (const f of ticks) f(dt);
       water?.userData.tick?.(dt);
       shadows.root.visible = !gfx.shadows;
       if (shadows.root.visible) shadows.frame(world, renderer.camera.position);
       const lead = world.possessedEntityId != null ? world.units.find(u => u.id === world.possessedEntityId) : null,
-        k = world.winner ? 0 : arrivalBlack(lead, world.time);
-      black.style.display = k > 0 ? '' : 'none';
-      black.style.opacity = k;
+        sight = world.winner || view.away ? null : arrivalSight(lead, world.time),
+        k = sight?.cloud || 0;
+      // (the cut to hyperspace is through black: its tunnel takes a moment to be there)
+      ridden = sight?.tunnel > 0 ? ridden + dt : 0;
+      const dark = ridden > 0 ? Math.max(0, 1 - Math.max(0, ridden - 0.08) / 0.17) : 0;
+      // (its tunnel is made well before the first ride: until its shaders are, the land would show in its place)
+      if (!warm && renderer.chase?.updateHyperspaceTunnel) {
+        warm = true;
+        const C = renderer.chase,
+          was = C.hyperFrac;
+        C.hyperFrac = 1;
+        C.updateHyperspaceTunnel(renderer.camera.clone(), renderer.scene, dt);
+        C.hyperFrac = was;
+        Promise.resolve((renderer.gpu || renderer.renderer)?.compileAsync?.(C.hyperTunnel, renderer.camera)).catch(() => {});
+        C.hyperTunnel.visible = false;
+      }
+      cloud.style.display = k > 0 || dark > 0 ? '' : 'none';
+      if (k > 0) {
+        // (white from the tunnel's end, then the color of the air)
+        const c = lighting.fogTint.value,
+          bright = renderer.chase?.hyperTunnel?.userData.mat?.uniforms.uCap?.value ?? 9,
+          white = Math.min(bright, 0.45 + 0.45 * Math.max(0, (k - 0.75) * 4));
+        cloud.style.background = `rgb(${[c.r, c.g, c.b].map(v => Math.round(255 * Math.min(1, white + (1 - white) * v))).join()})`;
+        cloud.style.opacity = k > 0.75 ? 1 : k / 0.75;
+      } else if (dark > 0) {
+        cloud.style.background = '#000';
+        cloud.style.opacity = dark;
+      }
+      air.cloud = sight ? Math.max(0, Math.min(1, -(lead.pitch || 0) * 2)) : 0;
       dress.frame(dt, r);
       air.step(dt, lead, renderer.camera.position);
       fight?.frame(dt);

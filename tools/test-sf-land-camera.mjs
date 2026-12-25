@@ -1,0 +1,162 @@
+// No camera of a ground raid is under the ground, in the water, in a hill or in a building, and no hill hides what it shows:
+// every style of the cutscenes' shots (sfcinema.js), of every building of the base from all round and of craft low over the
+// land, on every map of the game or mod with each side defending, in steps as they are drawn. And the base itself: each gun
+// and building stands on its ground where its mark is, in the battle and on a page that is told of it. One game a run:
+// `node tools/test-sf-land-camera.mjs [Workshop ID]`, the base game without one. Skipped where the mod isn't there.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { openGame } from './megfs.mjs';
+import { installMegFetch } from './megfetch.mjs';
+import { modDirs } from './sf-mods.mjs';
+
+const GAME_DIR =
+    process.env.SWR_GAME ||
+    ['G:\\Program Files (x86)\\Steam\\steamapps\\common\\Star Wars Empire at War', '../Star Wars Empire at War'].find(p => fs.existsSync(p)),
+  id = process.argv[2] && process.argv[2] !== 'base' ? process.argv[2] : null,
+  WORKSHOP = process.env.SWR_WORKSHOP || path.join(GAME_DIR || '.', '..', '..', 'workshop', 'content', '32470');
+assert(GAME_DIR && fs.existsSync(GAME_DIR), 'EaW game install found (set SWR_GAME)');
+if (id && !fs.existsSync(path.join(WORKSHOP, id))) {
+  console.log(`skipped: no mod ${id} here`);
+  process.exit(0);
+}
+installMegFetch(openGame(GAME_DIR, id ? modDirs(WORKSHOP, id) : []));
+
+const { loadGameData } = await import('../public/js/gamedata.js');
+await loadGameData();
+const THREE = await import('../public/vendor/three/build/three.module.js');
+const { getModelData } = await import('../public/js/model.js');
+const { findRaidMaps } = await import('../public/js/game/sfmodes.js');
+const { landSolidOf } = await import('../public/js/game/collmesh.js');
+const { divePlace, landRaidMethods, layRaid, RAID } = await import('../public/js/game/sflandraid.js');
+const { ownBase } = await import('../public/js/game/sflandbase.js');
+const { SF_SOURCES, sfFactionOffer, sfSource } = await import('../public/js/game/sffactions.js');
+const { frameShot, stylesFor } = await import('../public/js/game/sfcinema.js');
+const { clientMethods } = await import('../public/js/game/sfnetclient.js');
+const { ClearView } = await import('../public/js/game/sflandcam.js');
+
+const maps = await findRaidMaps(),
+  sidesOf = Object.keys(SF_SOURCES[sfSource()]?.factions || { REBEL: 1, EMPIRE: 1, UNDERWORLD: 1 }).filter(f => sfFactionOffer(f).ok);
+if (!maps.length) {
+  console.log('skipped: it has no raid maps');
+  process.exit(0);
+}
+const DT = 1 / 20,
+  cam = new THREE.PerspectiveCamera(50, 1.78, 1, 60000),
+  _d = new THREE.Vector3();
+let shots = 0,
+  raised = 0,
+  most = 0;
+for (const file of maps)
+  for (const def of sidesOf) {
+    const map = { objects: [], playMin: [-1, -1], playMax: [1, 1], file: 'x' };
+    await layRaid(map, { starfighterMode: 'deep_strike', teamFactions: [sidesOf.find(s => s !== def), def], seed: 11, sfOptions: { attackerTeam: 0, variant: 'ground', landMap: file } });
+    const land = map.sfLand,
+      name = `${file}, ${def} defending`,
+      subjects = [];
+    assert.equal(land.standing.length, 7, `${name}: four guns, two generators and a command center`);
+    for (const s of land.standing) {
+      const shape = landSolidOf(getModelData(s.type.str('Space_Model_Name'))),
+        k = s.type.num('Scale_Factor', 1),
+        c = Math.cos(s.heading) * k,
+        n = Math.sin(s.heading) * k,
+        at = `${name}: ${s.type.name} at ${s.x | 0}, ${s.y | 0}`;
+      // its lowest part, against the ground (or the floor) under that part
+      let low = Infinity,
+        x0 = Infinity,
+        x1 = -Infinity,
+        y0 = Infinity,
+        y1 = -Infinity;
+      for (let i = 0; i < shape.T.length; i += 3) {
+        const x = s.x - n * shape.T[i] - c * shape.T[i + 1],
+          y = s.y + c * shape.T[i] - n * shape.T[i + 1];
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y);
+        low = Math.min(low, s.z + shape.T[i + 2] * k - land.groundAt(x, y));
+      }
+      const deep = ownBase(def)?.sink?.[s.stage] || 0,
+        tall = shape.box[5] * k,
+        off = Math.hypot((x0 + x1) / 2 - s.x, (y0 + y1) / 2 - s.y);
+      // a page that is told of it (a joined pilot's, and the pilot's own beside the battle's thread) draws it there too: it
+      // never moves, so nothing would put its model right later
+      const made = {
+          x: s.x,
+          y: s.y,
+          z: 0,
+          scale: 1,
+          at: null,
+          syncObj() {
+            this.at = this.z;
+          }
+        },
+        page = { __proto__: clientMethods, byId: new Map(), world: { neutral: {}, modelOpts: { headless: true }, spawn: () => made }, find: () => ({ player: () => null }) };
+      page.create(['u', 9, s.type.name, -1, s.x, s.y, s.z, s.heading]);
+      assert.equal(made.at, s.z, `${at} is drawn at the height it was made at on a page that is told of it`);
+      if (process.env.SHOW) console.log(at, 'floor', (s.z - land.groundAt(s.x, s.y)).toFixed(1), 'low', low.toFixed(1), 'tall', tall.toFixed(0), 'mark off', off.toFixed(1), 'wide', (x1 - x0).toFixed(0), (y1 - y0).toFixed(0));
+      // (a Wraith rides on air)
+      assert.ok(low < (/WRAITH/i.test(s.type.name) ? 5 : 1), `${at} floats ${low.toFixed(1)} over the ground`);
+      // (some models go on under their own floor, as a mast or a wall does: it is that floor that lies on the ground)
+      const down = land.groundAt(s.x, s.y) - s.z - deep;
+      assert.ok(Math.abs(down) < 1.5 + (deep ? 3 : 0), `${at} has its floor ${down.toFixed(1)} under the ground`);
+      assert.ok(off < 0.3 * Math.max(x1 - x0, y1 - y0), `${at} has its middle ${off.toFixed(0)} from its mark`);
+      subjects.push({ sfGround: s.stage, x: s.x, y: s.y, z: s.z, heading: s.heading, hitA: Math.max(x1 - x0, y1 - y0) / 2, hitC: tall / 2 });
+    }
+    // craft low over the land, flying on
+    let r = 1;
+    const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 24; i++) {
+      const x = (rnd() * 1.8 - 0.9) * land.halfX,
+        y = (rnd() * 1.8 - 0.9) * land.halfY;
+      subjects.push({ isFighter: true, x, y, z: land.floorAt(x, y) + 10, heading: rnd() * 6.28, speed: 150, visualRadius: 9 });
+    }
+    // a squadron's dive out of hyperspace, over either edge: down through the air, never through a hill, and level at its end
+    for (let i = 0; i < 60; i++) {
+      const side = i % 2 ? 1 : -1,
+        tx = side * land.halfX,
+        ty = (rnd() * 1.6 - 0.8) * land.halfY,
+        h = Math.atan2((rnd() - 0.5) * land.halfY - ty, -tx),
+        dive = { fly: 120, h, tx: tx + Math.cos(h) * 120 * RAID.inside, ty: ty + Math.sin(h) * 120 * RAID.inside, z: landRaidMethods.clearHeight.call({ world: { sfLand: land } }, tx, ty, h) },
+        c = {};
+      let was = null;
+      for (dive.f = 40; dive.f <= 150; dive.f += 2) {
+        divePlace(c, dive);
+        if (was) assert.ok(land.hit(...was, c.x, c.y, c.z) < 0, `${name}: a dive from ${tx | 0}, ${ty | 0} meets the land ${((150 - dive.f) / 30).toFixed(1)} s before its end`);
+        was = [c.x, c.y, c.z];
+        assert.ok(c.pitch > -0.6, 'no steeper than a pilot can see ahead in');
+      }
+      assert.ok(Math.abs(c.pitch) < 0.01 && Math.abs(c.z - dive.z) < 0.1, 'level at its height at the end');
+    }
+    for (const u of subjects)
+      for (const style of u.isFighter ? stylesFor(u) : [...new Set([...stylesFor(u), 'flyby', 'belly', 'arrive'])])
+        for (const side of u.isFighter ? [0.65, -0.65] : [0.65, -0.65, 0.3, -1, 0.05]) {
+          const own = { ...u },
+            shot = { unit: own, side, style, dur: 4, other: u === subjects[6] ? subjects[0] : subjects[6], ...(style === 'arrive' ? { x: u.x, y: u.y, z: u.z, heading: u.heading, radius: u.hitA } : null) },
+            view = new ClearView(land),
+            what = `${name}: ${style} of ${u.sfGround ? 'building ' + u.sfGround : 'a craft'} at ${u.x | 0}, ${u.y | 0} from ${side}`;
+          shots++;
+          for (let t = 0; t < 4; t += DT) {
+            if (u.isFighter) {
+              own.x += Math.cos(u.heading) * u.speed * DT;
+              own.y += Math.sin(u.heading) * u.speed * DT;
+              own.z += Math.max(-60 * DT, Math.min(60 * DT, land.floorAt(own.x, own.y) + 10 - own.z));
+            }
+            frameShot(cam, shot, t);
+            const at = cam.userData.shows.clone(),
+              of = cam.userData.of.clone(),
+              z = cam.position.z;
+            view.step(cam, DT);
+            const p = cam.position,
+              up = p.z - z;
+            if (up > 0.02) raised++;
+            most = Math.max(most, up);
+            assert.ok(p.z > land.surfaceAt(p.x, p.y) + 8, `${what}, ${t.toFixed(1)} s in, is ${(land.surfaceAt(p.x, p.y) - p.z).toFixed(0)} under the ground or water`);
+            // (the first frame of each shot sees what it is of, whichever hill is about)
+            if (t === 0 && u.sfGround) assert.ok(land.hitGround(p.x, p.y, p.z, p.x + (of.x - p.x) * 0.9, p.y + (of.y - p.y) * 0.9, p.z + (of.z - p.z) * 0.9 + 4) < 0, `${what} has a hill in front of it`);
+            cam.getWorldDirection(_d);
+            assert.ok(_d.dot(at.sub(p).normalize()) > 0.99, `${what} looks away from it`);
+          }
+        }
+  }
+console.log(`ground raid cameras OK (${id || 'base game'}: ${maps.length} maps, ${shots} shots, ${raised} frames raised, by ${most.toFixed(0)} at most)`);

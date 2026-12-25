@@ -621,8 +621,8 @@ export class StarfighterMode {
     normalizeSquadStats(sq, !!entry.hero);
     spreadSquad(sq);
 
-    // A pilot's jump waits out the opening, so they come in as it ends.
-    const hold = Math.max(0, (this.openingUntil || 0) - OPENING_RIDE - this.world.time);
+    // A pilot's jump waits out the opening, so they come in as it ends. (Over a planet all of it is to be seen.)
+    const hold = Math.max(0, (this.openingUntil || 0) - (this.world.sfLand ? 0 : OPENING_RIDE) - this.world.time);
     // Spawn protection: the whole jump plus 4.5s of flight after it (firing ends it early, see sim.js).
     const protectUntil = this.world.time + hold + (this.world.sfLand ? FLY_IN : HYPER.frames / LOGIC_FPS) + SPAWN_PROTECT_AFTER_JUMP;
     // (Some squadrons stack their craft one above another: they keep their heights round their leader's.)

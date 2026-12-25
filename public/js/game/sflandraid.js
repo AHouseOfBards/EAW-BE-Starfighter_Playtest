@@ -3,8 +3,8 @@
 // then its command centre. Phases, tickets, clocks and bomber strikes are Deep Strike's (sfdeepstrike.js), which asks
 // here for what differs.
 //
-// Also how craft come and go over a planet: nobody jumps out of hyperspace into an atmosphere, so every squadron flies in
-// from beyond its edge of the battle, for as long as a jump takes, and a strike that is done flies away again.
+// Also how craft come and go over a planet: every squadron drops out of hyperspace high over its edge of the battle and
+// dives through the clouds to the height it fights at, sooner than a jump takes, and a strike that is done flies away again.
 import { db } from '../gamedata.js';
 import { simRandom } from './simrandom.js';
 import { getModelData } from '../model.js';
@@ -89,6 +89,10 @@ export const RAID = {
   outside: 0.9,
   inside: 1.5,
   pace: 0.9,
+  // The dive before that: `high` over the battle and `back` from it a craft is `secs` before it is down (units), and how
+  // much longer a pilot's own squadron takes for it (seconds), who sees all of it: hyperspace, until `out` before they
+  // are down, then cloud, until `clear` before
+  drop: { high: 750, back: 1600, secs: 3.4, more: 1.2, out: 3.05, clear: 2.15 },
   // seconds a pilot's wingmen then keep their places, between one leaving and the next, and each one's easy turn away
   keep: 2,
   next: 0.7,
@@ -681,7 +685,7 @@ export const landRaidMethods = {
     });
     // (so that the foremost of them starts outside it too)
     const more = Math.max(0, (ahead + 20) / fly - RAID.outside),
-      ride = RAID.outside + more + RAID.inside;
+      ride = RAID.outside + more + RAID.inside + (own ? RAID.drop.more : 0);
     for (const u of crew) {
       const h = u.hyper;
       h.fly = fly;
@@ -689,17 +693,44 @@ export const landRaidMethods = {
       h.h = heading;
       h.tx += c * fly * RAID.inside;
       h.ty += s * fly * RAID.inside;
-      u.x = h.tx - c * fly * ride;
-      u.y = h.ty - s * fly * ride;
-      u.speed = fly;
-      u.pitch = u.roll = 0;
+      h.z = u.z;
+      divePlace(u, h);
       h.dark = 0;
-      if (u.spawnProtectUntil) u.spawnProtectUntil += more;
+      if (u.spawnProtectUntil) u.spawnProtectUntil += more + (own ? RAID.drop.more : 0);
       u.syncObj?.();
     }
     if (e.isSquad) e.hyper += ride - FRAMES / FPS;
   }
 };
+
+// How high over its battle height a craft is, `left` seconds before it is down.
+export const diveHigh = left => RAID.drop.high * (left / RAID.drop.secs) ** 3;
+// Puts craft `u` where its dive `h` has it: steep and fast at first, level at its own speed at the end. How long that still
+// takes (seconds).
+export function divePlace(u, h) {
+  const D = RAID.drop,
+    left = Math.max(0, FRAMES - h.f) / FPS,
+    back = h.fly * left + D.back * (left / D.secs) ** 3;
+  u.x = h.tx - Math.cos(h.h) * back;
+  u.y = h.ty - Math.sin(h.h) * back;
+  u.z = h.z + diveHigh(left);
+  u.heading = h.h;
+  u.pitch = -Math.atan2((3 * D.high * left * left) / D.secs ** 3, h.fly + (3 * D.back * left * left) / D.secs ** 3);
+  u.roll = 0;
+  u.speed = h.fly;
+  return left;
+}
+
+// The jump `h` of craft `u` on a page that is only told where it is (sfnetclient.js): the same dive, or flight away, from
+// the place and the frame `f` of the news.
+export function flyAsTold(u, h, s, f) {
+  h.fly = Math.max(60, s.v || 0);
+  if (h.out) {
+    h.climb ??= s.p || 0;
+    return;
+  }
+  h.z = s.z - diveHigh(Math.max(0, FRAMES - f) / FPS);
+}
 
 // One step of craft `u` flying in, or away for good, in `world` (sim.js updateHyper).
 export function flyStep(world, u, dt) {
@@ -725,10 +756,7 @@ export function flyStep(world, u, dt) {
     u.obj.scale.setScalar(u.scale);
     u.obj.updateMatrix();
   }
-  const left = Math.max(0, FRAMES - h.f) / FPS;
-  u.x = h.tx - Math.cos(h.h) * h.fly * left;
-  u.y = h.ty - Math.sin(h.h) * h.fly * left;
-  u.speed = h.fly;
+  const left = divePlace(u, h);
   u.syncObj();
   if (left > 0) return;
   if (h.slot && u.fstate) {
@@ -774,10 +802,14 @@ export function roomBeside(u, lead, g) {
   g.z += (dz < 0 ? -0.2 : 0.3) * Math.abs(side);
 }
 
-// How black the pilot's view is as their craft `lead` comes in (0 to 1): black, then up out of it.
-export function arrivalBlack(lead, time) {
+// What a pilot sees of their craft `lead` coming in, 0 to 1: `tunnel`, that of hyperspace, and `cloud`, in front of
+// everything after it. Null at any other time.
+export function arrivalSight(lead, time) {
   const h = lead && !lead.dead && lead.hyper;
-  if (!h?.fly || h.out || h.holdUntil > time) return 0;
-  const k = clamp(((h.f - h.from) / FPS - 0.2) / 0.9, 0, 1);
-  return 1 - k * k * (3 - 2 * k);
+  if (!h?.fly || h.out) return null;
+  const { out, clear } = RAID.drop,
+    left = h.holdUntil > time ? Infinity : (FRAMES - h.f) / FPS,
+    k = clamp((left - clear) / (out - clear), 0, 1);
+  // (the tunnel grows white to its end, and the cloud goes on from there)
+  return { tunnel: left > out ? 0.72 + 0.28 * clamp((left - out) / 0.5, 0, 1) : 0, cloud: left > out ? 0 : k * k * (3 - 2 * k) };
 }

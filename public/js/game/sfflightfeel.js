@@ -8,6 +8,7 @@ import { db } from '../gamedata.js';
 import { ionLeft } from './sfion.js';
 import { breeze, skimLand, stormOf, windLoud } from './sfair.js';
 import { padFeel } from './sfrumble.js';
+import { arrivalSight } from './sflandraid.js';
 import { slipOut } from './sfslip.js';
 import { HEAT, gunsLocked, heatOf } from './sfheat.js';
 import { sfCraftFlight, starfighterCapabilities } from './sfdefs.js';
@@ -167,7 +168,7 @@ export class FlightFeel {
     if (world.winner) padFeel.flying(false);
     else if (this.craft) padFeel.flying(input?.usingGamepad);
     else padFeel.on = false;
-    const riding = !!lead?.hyper && !lead.hyper.fly && !world.winner && !slipOut(lead);
+    const riding = !!lead?.hyper && !(lead.hyper.fly && !(arrivalSight(lead, world.time)?.tunnel > 0)) && !world.winner && !slipOut(lead);
     // In hyperspace the battle cannot be heard; coming out of it, all of it can at once.
     if (riding !== !!this.riding) {
       this.riding = riding;
