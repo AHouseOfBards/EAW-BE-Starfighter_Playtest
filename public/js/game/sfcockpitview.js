@@ -1063,11 +1063,11 @@ export class CockpitView {
     };
     add(made.inside, mats.solid);
     add(made.outside, mats.solid, 10.2).userData.exterior = true;
-    const moving = made.moving.map(({ name, shape, pivot, hull, face }) => {
+    const moving = made.moving.map(({ name, shape, pivot, hull, swing, face }) => {
       const mesh = add(shape, mats.solid, hull ? 10.2 : 9.9);
       mesh.userData.exterior = hull;
       mesh.matrixAutoUpdate = false;
-      return { name, mesh, face: new THREE.Vector3(...face), at: new THREE.Vector3(...pivot), back: new THREE.Matrix4().makeTranslation(-pivot[0], -pivot[1], -pivot[2]) };
+      return { name, mesh, swing, face: new THREE.Vector3(...face), at: new THREE.Vector3(...pivot), back: new THREE.Matrix4().makeTranslation(-pivot[0], -pivot[1], -pivot[2]) };
     });
     add(made.glass, mats.glass, 11).userData.glass = true;
     // the live screens: each its own piece of the one picture
@@ -1182,6 +1182,8 @@ export class CockpitView {
       else if (m.name === 'pedalR') slide = -feet * 0.045;
       else if (m.name === 'foilA') _e.z = foil * c.def.foils;
       else if (m.name === 'foilB') _e.z = -foil * c.def.foils;
+      // (one with something close ahead of it moves less: "swing")
+      if (m.swing !== 1) _e.set(_e.x * m.swing, 0, _e.z * m.swing);
       // (a level turns in the plane of its own face, however that leans)
       if (m.name === 'level') m.mesh.matrix.makeRotationAxis(m.face, -(f?.roll || 0));
       else m.mesh.matrix.makeRotationFromEuler(_e);

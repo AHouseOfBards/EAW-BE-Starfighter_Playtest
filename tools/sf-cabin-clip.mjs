@@ -6,15 +6,16 @@
 import { Watched, CABINS, Solid, seat } from './sf-cabin-faults.mjs';
 
 export const LIMIT = {
-  flat: 0.0003, // two faces this near each other fight over which is seen, metres
+  flat: 0.00003, // two faces this near each other fight over which is seen, metres
   spot: 0.00002, // and how much of the view that takes up before it shows, steradians
   sweep: 0.003, // how deep a stick, lever or pedal may go into anything on its way
+  seated: 0.01, // and how much deeper into what it is let into already: a lever in its slot, a boot in its plate
   near: 0.12 // the view's near plane in a cockpit (chaseview.js)
 };
 // How far each control moves about its pivot (updateCabin, sfcockpitview.js): turns about x and z, and slides along z.
 const TURN = {
   stick: [[0.2, 0], [-0.2, 0], [0, 0.24], [0, -0.24], [0.2, 0.24], [0.2, -0.24], [-0.2, 0.24], [-0.2, -0.24]].map(([x, z]) => ({ x, z })),
-  throttle: [0.5, 0.25, 0, -0.25, -0.5, -0.62].map(x => ({ x })),
+  throttle: [0.5, 0.25, 0, -0.25, -0.5].map(x => ({ x })),
   foils: [0.45, 0.2, 0, -0.2, -0.45].map(x => ({ x })),
   pedalL: [-0.045, 0.045].map(s => ({ s })),
   pedalR: [-0.045, 0.045].map(s => ({ s }))
@@ -31,7 +32,7 @@ const cm = v => (v * 100).toFixed(1),
 // A cabin put together as in the game, with what is where.
 export function lay(id) {
   const def = CABINS[id],
-    k = new Watched(def.seed);
+    k = new Watched(def.seed, def.print);
   def.build(k);
   if (!def.look?.grown) seat(k);
   const parts = k.parts.filter(p => p.to > p.from),
@@ -220,7 +221,9 @@ export function looks(c, n = 260000) {
       const [p, q] = [looksLike(f[3]), looksLike(g[3])];
       if (p.some((v, j) => Math.abs(v - q[j]) > 0.02)) {
         const id = f[1] < g[1] ? `${f[1]} ${g[1]}` : `${g[1]} ${f[1]}`;
-        flat.set(id, [...(flat.get(id) || []), d.map(v => v * f[0])]);
+        const at = d.map(v => v * f[0]);
+        at.gap = g[0] - f[0];
+        flat.set(id, [...(flat.get(id) || []), at]);
         if (dot(facing(f[3]), facing(g[3])) > 0.9998) even.add(id);
       }
     }
@@ -235,9 +238,9 @@ export function sweeps(c) {
     out = new Map(),
     still = parts.filter(p => p.shape !== k.glass && p.shape !== k.outside && !k.moving.some(m => m.shape === p.shape)),
     s = new Solid(still);
-  const turned = (m, { x = 0, z = 0, s: slide = 0 }) => {
+  const turned = (m, { x = 0, z = 0, s: slide = 0 }, swing = m.swing) => {
     // (Euler XYZ, as the view turns them)
-    const [cx, sx, cz, sz] = [Math.cos(x), Math.sin(x), Math.cos(z), Math.sin(z)];
+    const [cx, sx, cz, sz] = [Math.cos(x * swing), Math.sin(x * swing), Math.cos(z * swing), Math.sin(z * swing)];
     return p => {
       const q = sub(p, m.pivot),
         u = [q[0] * cz - q[1] * sz, q[0] * sz + q[1] * cz, q[2]];
@@ -274,10 +277,10 @@ export function sweeps(c) {
     for (const pose of TURN[m.name])
       for (const [key, hit] of into(m, pose, s)) {
         const more = hit.deep - (rest.get(key)?.deep || 0);
-        if (more < LIMIT.sweep) continue;
+        if (more < (rest.has(key) ? LIMIT.seated : LIMIT.sweep)) continue;
         if (k.parts[hit.who].at === k.parts[hit.what].at && k.parts[hit.what].kind !== 'lathe') continue; // (a lever in its own slot)
         const id = `${m.name}: ${name(hit.who)} into ${name(hit.what)}`;
-        if (!out.has(id) || out.get(id).more < more) out.set(id, { id, more, new: !rest.has(key), at: hit.at, pose });
+        if (!out.has(id) || out.get(id).more < more) out.set(id, { id, who: hit.who, what: hit.what, more, new: !rest.has(key), at: hit.at, pose });
       }
   }
   return [...out.values()].sort((a, b) => b.more - a.more);

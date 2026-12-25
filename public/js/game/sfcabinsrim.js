@@ -163,7 +163,8 @@ export function chiss(k, own = null) {
       k.at(0, 0.02, -0.026, 0.3, 0, 0, () => k.box(0.01, 0.036, 0.01, edge, 0.002));
     } },
     sit: { wide: 0.43, ribs: 2, head: 0.03 },
-    back: { m: s.shell }
+    back: { m: s.shell, z: 0.482 }, // (a finger ahead of the ball's own back)
+    feet: [0.105, -0.67, -0.782] // (short of the window's frame)
   });
   caution(k, plain, [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']], { split: 0.067, step: 0.052, y: -0.084, z: -0.4865, w: 0.048, m: s.dark });
   // his crest over the middle screen: a stone in the joint of the hood, lit while the shields hold
@@ -640,7 +641,7 @@ export function gunboat(k, own = null) {
     armour(e, long ? [[0.598, 0.448, 0.46], [0.598, 0.435, -0.1], [0.4, 0.588, -0.14], [0.4, 0.6, 0.46]] : [[0.598, 0.448, 0.46], [0.598, 0.425, -0.3], [0.4, 0.585, -0.38], [0.4, 0.6, 0.46]], 0.02, slabs);
   });
   // overhead: the hatch with its counterweight, and the lamp in its cage
-  k.at(0, 0.6, 0.06, HALF, 0, 0, () => {
+  k.at(0, 0.588, 0.06, HALF + 0.0575, 0, 0, () => {
     k.prism([[-0.25, -0.2], [0.25, -0.2], [0.27, -0.18], [0.27, 0.18], [0.25, 0.2], [-0.25, 0.2], [-0.27, 0.18], [-0.27, -0.18]], 0.03, s.shell, 0.006);
     for (const x of [-0.22, 0.22]) for (const y of [-0.13, 0, 0.13]) k.at(x, y, 0.003, HALF, 0, 0, () => k.cyl(0.013, 0.013, 0.014, raw, 6, 0.0015));
     k.at(0, 0.1, 0.0, () => k.grab(0.2, 0.045, 0.011, s.trim, s.gun));
@@ -752,7 +753,7 @@ export function corporate(k, own = null) {
     rib: null,
     shelves: { x: 0.375, w: 0.19 },
     onLeft: [
-      [-0.38, 0.22, [[1, [[1, 'lever', 'THRUST', 'throttle', ['MAX', 'MIN'], KNOBS.block({ ...s, dark: white }), { long: 0.07, wide: 0.05 }], [1, 'signs', [[own ? 'CRUISE' : 'CRUISE', 'good', 'panel'], ['BOOST', 'on', 'boost']], 1]]]]],
+      [-0.38, 0.22, [[1, [[1, 'lever', 'THRUST', 'throttle', ['MAX', 'MIN'], KNOBS.block({ ...s, dark: white }), { long: 0.055, wide: 0.05, swing: 0.45, back: 0.035 }], [1, 'signs', [[own ? 'CRUISE' : 'CRUISE', 'good', 'panel'], ['BOOST', 'on', 'boost']], 1]]]]],
       [-0.09, 0.28, [[2, [[1, 'text', 'CHARGED', 0.8]]], [3, [[1, 'readout', 'FUEL USED', 'on', 4]]], [3, [[1, 'readout', 'SHOTS FIRED', 'on', 9]]]]],
       [0.25, 0.32, [[2, [[1, 'speaker', 'DISPATCH']]], [2, [[1, 'signs', [['LINE OPEN', 'good', 'comms']], 1]]], [2, [[1, 'breakers', '', ['1', '2', '3', '4', '5']]]]]]
     ],
@@ -827,7 +828,7 @@ export function corporate(k, own = null) {
     p.face('#8f938f');
     for (let x = 1.1; x < p.w - 0.8; x += 1.5) for (let y = 1.1 + ((x / 1.5) | 0) % 2 * 0.75; y < p.h - 0.8; y += 1.5) p.round(x, y, 0.36, { color: '#17191a', high: -0.8, rough: 0.9 });
   }, white, { dots }) && k.both(i => k.both(j => k.at(i * (w / 2 - 0.02), j * (h / 2 - 0.02), -0.022, HALF, 0, 0, () => k.cyl(0.005, 0.005, 0.044, s.steel, 8))));
-  if (!own?.clear) k.both(e => k.at(e * 0.2, 0.513, 0.24, HALF, 0, 0, () => pierced(0.28, 0.34)));
+  if (!own?.clear) k.both(e => k.at(e * (own ? 0.155 : 0.2), 0.505, 0.24, 0, 0, own ? 0 : -e * 0.0555, () => k.at(0, 0, 0, HALF, 0, 0, () => pierced(0.28, 0.34))));
   if (!own) k.at(0, 0.437, -0.4, HALF - 0.159, 0, 0, () => pierced(0.52, 0.24));
   // overhead: the shutter's housing, and the light that shows him the small print
   if (!own) k.at(0, 0.49, -0.1, HALF - 0.14, 0, 0, () => {

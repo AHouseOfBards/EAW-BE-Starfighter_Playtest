@@ -399,7 +399,7 @@ export function houndstooth(k) {
     k.mover('throttle', [0, -0.06, 0], () => k.both(e => {
       k.tube([[e * 0.038, -0.04, 0], [e * 0.038, 0.122, 0.004]], 0.0095, old, { seg: 12 });
       k.at(e * 0.038, 0.125, 0.004, 0, 0, HALF, () => k.lathe([[0, -0.034], [0.012, -0.036], [0.026, -0.033], [0.022, -0.01], [0.025, 0.01], [0.022, 0.02], [0.026, 0.033], [0.012, 0.036], [0, 0.034]], e > 0 ? hide : s.leather, { seg: 16, sharp: 0.2 }));
-    }));
+    }), false, 0.65);
     for (let i = 0; i < 6; i++) k.at(-0.075, 0.0115, -0.085 + i * 0.034, () => k.box(0.012, 0.002, 0.004, s.trim, 0.0006));
   });
   // rails along both walls to pull a heavy body up by, bright where the claws go
@@ -442,7 +442,7 @@ export function houndstooth(k) {
   k.at(0, 0.02, 0.48, 0, Math.PI, 0, () => {
     k.prism([[-0.36, -0.8], [0.36, -0.8], [0.36, 0.32], [0.26, 0.44], [-0.26, 0.44], [-0.36, 0.32]], 0.04, s.shell, 0.01);
     for (const y of [-0.5, 0.1]) k.at(0, y, 0.03, () => k.box(0.62, 0.07, 0.03, s.frame, 0.008));
-    k.at(0.3, -0.1, 0.03, () => k.box(0.03, 0.5, 0.03, s.trim, 0.005));
+    k.at(0.3, -0.1, 0.034, () => k.box(0.03, 0.5, 0.03, s.trim, 0.005));
     k.at(-0.26, 0.24, 0.026, () => k.sign('HOLD', 0.12, 0.04, s.lit.on, 'power', { size: 0.6 }));
   });
   // ---- outside: the front of the brick falls away under the windows; the wings' ends stand out far to the sides
@@ -675,10 +675,10 @@ export function ig2000(k) {
       k.lathe([[0.076, -0.02], [0.076, 0.012], [0.07, 0.02], [0.056, 0.02], [0.05, 0.012], [0.05, -0.05], [0, -0.05]], s.frame, { seg: 32, sharp: 0.9 });
       for (let i = 0; i < 8; i++) k.at(Math.cos((i / 8) * Math.PI * 2) * 0.063, 0.021, Math.sin((i / 8) * Math.PI * 2) * 0.063, -HALF, 0, 0, () => k.bolt(0.0045, s.steel));
       k.mover(e < 0 ? 'throttle' : 'stick', [0, -0.05, 0], () => {
-        k.at(0, -0.02, 0, () => k.lathe([[0.046, -0.02], [0.046, 0.024], [0.04, 0.03], [0.028, 0.03], [0.026, 0.0], [0, 0.0]], s.gun, { seg: 28 }));
+        k.at(0, -0.02, 0, () => k.lathe([[0.036, -0.02], [0.036, 0.024], [0.032, 0.03], [0.024, 0.03], [0.022, 0.0], [0, 0.0]], s.gun, { seg: 28 }));
         for (let i = 0; i < 6; i++) k.at(Math.cos((i / 6) * Math.PI * 2) * 0.016, -0.012, Math.sin((i / 6) * Math.PI * 2) * 0.016, () => k.cyl(0.003, 0.003, 0.03, copper, 8));
-        k.at(0, 0.0115, -0.036, -HALF, 0, 0, () => k.lamp(0.012, 0.006, 0.003, red, 'panel', { level: 1.6, body: s.dark }));
-      });
+        k.at(0, 0.0115, -0.029, -HALF, 0, 0, () => k.lamp(0.01, 0.006, 0.003, red, 'panel', { level: 1.6, body: s.dark }));
+      }, false, 0.25);
     });
     // bus bars down the wall on their insulators, a guard of slats over the live ends
     [0, 1, 2].forEach(i => {
@@ -859,7 +859,7 @@ export function skipray(k) {
       k.at(e * 0.2, -0.02, 0.11, HALF, 0, 0, () => k.lathe([[0.012, -0.04], [0.019, -0.034], [0.016, 0], [0.019, 0.034], [0.01, 0.04]], s.rubber, { seg: 14, sharp: 0.2 }));
       k.at(e * 0.2, -0.02, 0.152, () => k.lamp(0.012, 0.012, 0.005, s.lit.bad, 'alt', { round: true, level: 1.3, body: s.dark }));
     });
-    k.at(0, 0.088, 0.02, -0.5, 0, 0, () => k.sign('ION GUNS', 0.1, 0.02, s.lit.cool, 'alt', { size: 0.85 }));
+    k.at(0, 0.0935, 0.022, -0.5, 0, 0, () => k.sign('ION GUNS', 0.1, 0.02, s.lit.cool, 'alt', { size: 0.85 }));
   });
   k.at(0.78, -0.24, -0.525, -0.3, 0, 0, () => board(k, { ...s, big: 1.5 }, 0.36, 0.09, [[1, [[3, 'bars', [['power', 'cool', '1'], ['power', 'cool', '2'], ['power', 'cool', '3']]], [3, 'guards', '', ['SAFE', 'BURST']], [2, 'knob', 'GAIN']]]], { dots: 20 }));
   k.at(1.14, -0.185, -0.53, -0.1, -0.22, 0, () => board(k, { ...s, big: 1.6 }, 0.28, 0.17, [[3, [[1, 'readout', 'TARGET MASS', 'on', 9]]], [2, [[1, 'keys', '', ['wwrwwb', 'wawwgw']]]]], { body: 0.03, dots: 18 }));
@@ -896,7 +896,7 @@ export function skipray(k) {
   bottle(k, s, -0.68, -0.31, 0.22, paint(0x8a2014, 0.45), { r: 0.05, h: 0.26 });
   mask(k, s, [-0.485, -0.305, 0.1], -0.755, 0.42);
   shelf(k, s, 0.4, 0.21, -0.325, [
-    [-0.44, 0.2, [[6, [[3, 'lever', '', 'foils', ['UP', 'DOWN'], KNOBS.tee(s), { long: 0.08, wide: 0.05 }], [2, 'signs', [['UP', 'good', 'open'], ['DOWN', 'on', 'shut']], 1]]], [1, [[1, 'text', 'GEAR', 0.7]]]]],
+    [-0.44, 0.2, [[6, [[3, 'lever', '', 'foils', ['UP', 'DOWN'], KNOBS.tee(s), { long: 0.05, wide: 0.05, swing: 0.45, back: 0.045 }], [2, 'signs', [['UP', 'good', 'open'], ['DOWN', 'on', 'shut']], 1]]], [1, [[1, 'text', 'GEAR', 0.7]]]]],
     [-0.2, 0.24, [[1.4, [[1, 'text', 'TURRET', 0.7]]], [4, [[1, 'knob', 'TRAIN'], [1, 'knob', 'RAISE']]], [2.4, [[1, 'signs', [['LOCKED', 'on', 'power']]]]]]],
     [0.06, 0.24, [[3, [[1, 'dials', 'CABIN', [['AIR', 0.7], ['TEMP', 0.5]]]]], [2, [[1, 'socket', 'SUIT', 2]]]]]
   ], { dots: 18 });
@@ -921,7 +921,7 @@ export function skipray(k) {
     k.at(0.2, 0.0, -0.18, 0, 0.8, 0, () => (k.box(0.12, 0.06, 0.1, s.shell, 0.01), k.at(0, -0.04, 0, () => k.cyl(0.02, 0.02, 0.03, s.gun, 16))));
     k.tube([[-0.12, 0.0, 0.26], [-0.12, -0.14, 0.27], [-0.1, -0.17, 0.27], [0.1, -0.17, 0.27], [0.12, -0.14, 0.27], [0.12, 0.0, 0.26]], 0.011, s.trim, { seg: 10 });
   });
-  k.at(X(-0.36), 0.6, -0.26, HALF + 0.12, 0, 0, () => board(k, s, 0.34, 0.14, [[2, [[1, 'toggles', [['LAMP', 1], ['BEACON', 0], ['WIPE', 0], ['DE-ICE', 1]]]]], [1.4, [[1, 'signs', [['HATCH', 'good', 'power'], ['TURRET', 'on', 'panel']]]]]], { body: 0.025, dots: 18 }));
+  k.at(X(-0.36), 0.579, -0.26, HALF + 0.114, 0, 0, () => board(k, s, 0.34, 0.14, [[2, [[1, 'toggles', [['LAMP', 1], ['BEACON', 0], ['WIPE', 0], ['DE-ICE', 1]]]]], [1.4, [[1, 'signs', [['HATCH', 'good', 'power'], ['TURRET', 'on', 'panel']]]]]], { body: 0.025, dots: 18 }));
   // blankets against the cold on the walls and the roof, laced to the ribs
   k.at(CX, 0, 0, () => {
     k.both(e => {

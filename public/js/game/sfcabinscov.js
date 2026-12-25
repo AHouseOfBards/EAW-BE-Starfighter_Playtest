@@ -410,8 +410,9 @@ export function banshee(k) {
       metal(k, BRIGHT, () => k.at(0, 0.066, -0.027, 0.2, 0, 0, () => k.box(0.007, 0.024, 0.006, any, 0.002)));
     });
   };
-  k.mover('stick', [0.4, -0.45, -0.38], () => hand(1));
-  k.mover('throttle', [-0.4, -0.45, -0.38], () => hand(-1));
+  // (a little out from the floor's edge, and it moves no further than the edge is away)
+  k.mover('stick', [0.42, -0.45, -0.38], () => k.at(0.02, 0.012, 0, () => hand(1)), false, 0.4);
+  k.mover('throttle', [-0.42, -0.45, -0.38], () => k.at(-0.02, 0.012, 0, () => hand(-1)), false, 0.4);
   // ---- behind him: the core that lifts it, in a ring
   k.at(0, 0.02, 0.36, 0, Math.PI, 0, () => {
     metal(k, BRIGHT, () => k.at(0, 0, 0, HALF, 0, 0, () => k.lathe([[0.2, -0.05], [0.195, 0.012], [0.17, 0.03], [0.14, 0.026], [0.128, 0.004], [0.126, -0.01]], any, { seg: 40, sharp: 0.3 })));
