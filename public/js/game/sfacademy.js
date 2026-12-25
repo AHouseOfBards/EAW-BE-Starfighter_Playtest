@@ -36,6 +36,8 @@ export const ACADEMY = {
   2794270450: REMAKE, // Clone Wars Holdout Factions
   2712013423: { side: 'REBEL', enemy: 'EMPIRE', craft: 'X-Wing', hero: 'Millennium_Falcon', villain: VADER }, // Battlefront Commander GCW
   1397421866: { side: 'REBEL', enemy: 'EMPIRE', craft: 'R_X_Wing', hero: 'Millennium_Falcon', villain: VADER }, // Awakening of the Rebellion
+  // Age of Legends: the New Republic's X-wing; the Falcon's jamming, and the 181st's Phennir
+  1463042552: { side: 'NEW_REPUBLIC', enemy: 'GALACTIC_EMPIRE', craft: 'T65XWing_Red', hero: 'Millennium_Falcon_30_ABY', villain: 'Turr_Phennir_181st_Interceptor_Squadron' },
   // Humanity's Retaliation: the UNSC's Sabre; Master Chief's Overshield
   1886416517: { side: 'REBEL', enemy: 'EMPIRE', craft: 'Sabre', hero: 'HR_Chief_Broadsword_Squadron', villain: 'HR_Zealot_Seraph_Squadron' }
 };

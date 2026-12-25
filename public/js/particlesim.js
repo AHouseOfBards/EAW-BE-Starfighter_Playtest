@@ -206,6 +206,7 @@ class System {
     this.points = opts.points || null;
     this.basis = opts.basis || null;
     this.scale = opts.scale || 1;
+    this.glow = opts.glow ?? 1; // (how much of the light its fire adds: less over bright ground)
     this.forceLocal = !!opts.local;
     this.slot = opts.slot ?? -1;
     this.density = 1;
@@ -676,7 +677,7 @@ class System {
             z = f.z + lz;
           }
         }
-        const bright = f.bright,
+        const bright = fadeRGB ? f.bright * this.glow : f.bright,
           lit = fadeRGB ? bright * fade : bright;
         const added = batch.add(
           x,

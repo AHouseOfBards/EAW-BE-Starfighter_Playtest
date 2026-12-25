@@ -9,6 +9,14 @@ import { HYPER, LOGIC_FPS } from './sim.js';
 import { SF_SOURCES, sfSource } from './sffactions.js';
 
 export const slipspace = () => SF_SOURCES[sfSource()]?.slipspace || null;
+// How the portals of ship u's side look, or null for a side that has none (a source where only some sides jump this way
+// says so: `other: null`).
+export function slipLook(u) {
+  const looks = slipspace();
+  if (!looks) return null;
+  const own = looks[String(u?.player?.factionName || '').toUpperCase()];
+  return own !== undefined ? own : 'other' in looks ? looks.other : Object.values(looks)[0];
+}
 
 // How long (s) the passage takes, from the bow at the portal to the ship at its place: a craft's is hyperspace's own, so
 // pilots get control when they always did; a ship's grows with its length, up to SLOWEST.
@@ -89,7 +97,7 @@ export function slipOf(u) {
   const h = u.hyper;
   if (!h || u.isSquad || u.world?.sfLand) return null;
   // (worked out again if its model comes late: the size is the model's)
-  if (h.slip === undefined || (h.slip && h.slip.model !== u.model)) h.slip = (u.world?.starfighterMode || u.world?.sfModeAside) && slipspace() ? plan(u, h) : null;
+  if (h.slip === undefined || (h.slip && h.slip.model !== u.model)) h.slip = (u.world?.starfighterMode || u.world?.sfModeAside) && slipLook(u) ? plan(u, h) : null;
   return h.slip;
 }
 

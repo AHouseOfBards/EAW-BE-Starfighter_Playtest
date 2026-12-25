@@ -15,7 +15,11 @@
 // A model with none of these gives no points; the caller then uses its craft class's pattern, set on the back of the
 // hull (rearOf).
 
-const MAX_EMITTER_VERTS = 64;
+const MAX_EMITTER_VERTS = 96;
+// One of more vertices than this is engines only if they gather at a few places (Age of Legends's XJ3 has four small discs
+// in one mesh, its Shadow Droid a cone whose rim is one engine).
+const PLAIN_EMITTER_VERTS = 64;
+const MOST_GATHERED = 8;
 const ENGINE_NAME = /engine|thrust|exhaust/i;
 // Engine effects whose names do not say so in full: IG-2000's, the only effect its model has, and "P_Eng_XG1" and the like.
 const OTHER_ENGINE_EFFECTS = /^p_ig2000(\.alo)?$|(^|_)eng(_|\d|$)/i;
@@ -321,8 +325,10 @@ function enginesOf(data) {
           m.subs.reduce((n, s) => n + (s.geometry?.nVerts || 0), 0) <= MAX_EMITTER_VERTS
       );
     const bar = BAR_EFFECTS[px.name.toLowerCase().replace('.alo', '')];
-    const pts = emitter
-      ? distinct(meshVerts(emitter, W), tol)
+    const verts = emitter && meshVerts(emitter, W),
+      corners = verts && distinct(verts, tol);
+    const pts = corners && (verts.length <= PLAIN_EMITTER_VERTS || corners.length <= MOST_GATHERED)
+      ? corners
       : bar
         ? Array.from({ length: BAR_POINTS }, (_, i) => toCraft(W[px.bone], bar[0] * ((2 * i + 1) / BAR_POINTS - 1), bar[1], bar[2]))
         : [toCraft(W[px.bone], 0, 0, 0)];

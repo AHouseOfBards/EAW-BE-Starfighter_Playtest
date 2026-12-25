@@ -58,6 +58,13 @@ export const OWN_MAPS = {
   1886416517: ['_MP_LAND_AIRBASE.TED', 'MP_LAND_TSAVO_HIGHWAY.TED', 'GC_FAR_ISLE_LAND.TED']
 };
 
+// Maps only one mod's raids are fought on, beside those of the list below that it has (by sffactions.js source): other
+// mods can hold a file of the same name, which nobody has looked at.
+export const MORE_MAPS = {
+  // Age of Legends: green hills and lakes, high wooded ones over a shore, open downs, and a desert of mesas
+  1463042552: ['_LAND_TEMPERATE_12.TED', '_LAND_TEMPERATE_13.TED', '_LAND_TEMPERATE_PLAINS_00.TED', '_LAND_DESERT_09.TED']
+};
+
 // The land maps a ground raid is fought on: big enough at LAND.ground times their size, with ground worth flying low
 // over and room for a base (the full list, with reasons, is in the private notes).
 export const LAND_MAPS = [
@@ -77,7 +84,8 @@ export const LAND_MAPS = [
   'L FRONTLINE AUTUMN FIELDS.TED',
   'L FRONTLINE MOS ALAMOS.TED',
   'L FRONTLINE WINTERSCAPE.TED',
-  ...Object.values(OWN_MAPS).flat()
+  ...Object.values(OWN_MAPS).flat(),
+  ...Object.values(MORE_MAPS).flat()
 ];
 // The planets of those whose own files name none: campaign maps, and a mod's. (Muunilinst, a city, is not on the list
 // yet; it is flown by its whole file name, ?dsmap=_LAND_PLANET_MUUNILINST_01.TED.)
@@ -86,6 +94,10 @@ export const LAND_NAMES = {
   '_MP_LAND_AIRBASE.TED': 'Reach',
   'MP_LAND_TSAVO_HIGHWAY.TED': 'Earth',
   'GC_FAR_ISLE_LAND.TED': 'Far Isle',
+  '_LAND_TEMPERATE_12.TED': 'Saffalore',
+  '_LAND_TEMPERATE_13.TED': 'Morishim',
+  '_LAND_TEMPERATE_PLAINS_00.TED': 'C-Foroon',
+  '_LAND_DESERT_09.TED': 'Vagar Praxut',
   // (a planet its mod has no other word of)
   '_MP_LAND_ALDHANI.TED': 'Aldhani',
   // (named in their files, but not in the mod's text; on planets of their own)
@@ -675,6 +687,8 @@ const AIR = {
   'MP_LAND_TSAVO_HIGHWAY.TED': { sky: 'Day_Blue_Sky', sun: [40, 36], light: [0.72, 0.62, 0.47], fill: [0.16, 0.19, 0.23], ambient: [0.1, 0.1, 0.12], haze: [0.78, 0.8, 0.8], ground: { height: 3.4, rolls: { high: 210, but: /asphalt/i } } },
   'GC_FAR_ISLE_LAND.TED': { sky: 'Day_Blue_Sky', sun: [130, 44], light: [0.72, 0.68, 0.57], fill: [0.15, 0.2, 0.24], ambient: [0.1, 0.11, 0.13], haze: [0.72, 0.83, 0.9] }
 };
+// Maps whose own weather is not drawn: every time of day of theirs has rain, from a blue sky with white clouds.
+const DRY = new Set(['_LAND_TEMPERATE_12.TED', '_LAND_TEMPERATE_13.TED']);
 // (and some of their ground is painted black, or has no picture at all, or a black shade laid over it)
 function lit(terrain) {
   const { layers, shade, layerIndex } = terrain,
@@ -732,6 +746,8 @@ export async function layLand(map, file, load, startEnvironment, ready = null) {
         break;
       }
   }
+  // (rain without end out of a bright sky)
+  if (DRY.has(file.toUpperCase()) && src.environment) src.environment.weather = '';
   const air = AIR[file.toUpperCase()];
   if (air && src.environment) {
     src.terrain = lit(src.terrain);

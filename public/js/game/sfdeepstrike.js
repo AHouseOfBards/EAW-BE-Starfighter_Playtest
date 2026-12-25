@@ -22,8 +22,8 @@
 import { db } from '../gamedata.js';
 import { diminishingFirepower, normalDamage } from './diminishing.js';
 import { simRandom } from './simrandom.js';
-import { matchStation, pilotArmor } from './sfshipguns.js';
-import { sfOwn } from './sffactions.js';
+import { MATCH, matchStation, pilotArmor } from './sfshipguns.js';
+import { sfLiving, sfOwn } from './sffactions.js';
 import { lossText } from './sfraidnews.js';
 import { coreAt, coreOf } from './sfcore.js';
 import { floorAt } from './sffloor.js';
@@ -226,6 +226,17 @@ const DS_MOD = {
     escortGuns: 0.12,
     intercept: 1.25,
     strike: { cruiser: 0.8, escort: 1.4, transport: 1.4, systems: 0.8, stationSystems: 0.9, capital: 0.66, station: 0.52 }
+  },
+  // Age of Legends
+  '1463042552': {
+    tickets: 74,
+    stationTickets: 78,
+    convoyTickets: 100,
+    attackers: {},
+    gunsScale: 0.28,
+    escortGuns: 0.11,
+    intercept: 1.4,
+    strike: { cruiser: 0.78, escort: 1.25, transport: 1.25, systems: 0.66, stationSystems: 1.0, capital: 0.56, station: 0.9 }
   },
   // Humanity's Retaliation: its Starbases and Covenant convoy (warships, not freighters) carry many guns
   '1886416517': {
@@ -811,10 +822,17 @@ export const deepStrikeMethods = {
   // The target's key systems, phase two's objective: its shield generators, and its engines (a Flagship) or fighter
   // bays (a Starbase); a hull with fewer than two of those makes up the number with its toughest guns.
   markSystems(u) {
-    const parts = (u.hardpoints || []).filter(h => h.destroyable);
     const kind = h => String(h.kind || h.def?.name || '');
-    const want = this.variant === 'station' ? /SHIELD_GENERATOR|FIGHTER_BAY|HANGAR/i : /SHIELD_GENERATOR|ENGINE/i;
-    const list = parts.filter(h => want.test(kind(h)));
+    let parts = (u.hardpoints || []).filter(h => h.destroyable),
+      want = this.variant === 'station' ? /SHIELD_GENERATOR|FIGHTER_BAY|HANGAR/i : /SHIELD_GENERATOR|ENGINE/i;
+    // A living ship has neither, and its mod lets none of its parts be shot: here its dovin basal and its launch
+    // tendrils can be, as tough as another ship's systems.
+    const living = parts.length < 2 && sfLiving(u);
+    if (living) {
+      parts = (u.hardpoints || []).filter(h => h.maxHealth > 0);
+      want = /WEAPON_SPECIAL|FIGHTER_BAY/i;
+    }
+    const list = parts.filter(h => want.test(kind(h))).slice(0, living ? 4 : undefined);
     const guns = parts.filter(h => !list.includes(h) && /WEAPON/i.test(kind(h))).sort((a, b) => b.maxHealth - a.maxHealth);
     while (list.length < 2 && guns.length) list.push(guns.shift());
     // Bombers take them in one order whatever the hull's layout: a Starbase's fighter bays first, then shield
@@ -823,6 +841,9 @@ export const deepStrikeMethods = {
     for (const h of list) {
       h.sfObjective = true;
       h.sfObjectiveRank = rank(h);
+      // (each takes its own hits: two of a Miid Ro'ik's launch tendrils share one mesh, and sim.js finishHardpoints sends
+      // the second's hits to the first)
+      if (living) (h.destroyable = h.targetable = true), (h.route = h), (h.maxHealth = MATCH.hardpoint.flagship);
       if (this.variant !== 'station') h.maxHealth *= DS_SYSTEM_HEALTH;
       h.health = h.maxHealth;
     }

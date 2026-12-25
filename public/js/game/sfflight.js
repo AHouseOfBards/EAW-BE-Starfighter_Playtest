@@ -4,6 +4,7 @@
 
 import { crash } from './sfcrash.js';
 import { floorAt } from './sffloor.js';
+import { handLeft } from './sflandhand.js';
 import { contact, landContact, landCrash } from './sflandhit.js';
 import { peelOff, roomBeside } from './sflandraid.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
@@ -694,7 +695,9 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       const sqCount = s ? s.fighters.length : 2;
       const targetOff = peel?.keep ? peel.place : formationOffset(Math.max(1, idx), sqCount, formIdx, sc);
       const off = (st.formOff ||= { x: targetOff.x, y: targetOff.y, z: targetOff.z });
-      const morph = Math.min(1, dt * (peel ? 0.6 : 2.5));
+      const settled = st.formFrom === undefined ? 1 : clamp((world.time - st.formFrom) / 4, 0, 1),
+        full = settled * settled * (3 - 2 * settled);
+      const morph = Math.min(1, dt * (peel ? 0.6 : 0.6 + 1.9 * full));
       off.x += (targetOff.x - off.x) * morph;
       off.y += (targetOff.y - off.y) * morph;
       off.z += (targetOff.z - off.z) * morph;
@@ -707,17 +710,21 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       const lr = clamp((lead.roll || 0) * 0.45, -0.55, 0.55);
       const cr = Math.cos(lr),
         sr = Math.sin(lr);
-      const weaveAmp = peel || formIdx === 0 || formIdx === 2 ? 0 : sc > 1.0 ? 28 * sc : 6;
+      const weaveAmp = peel || formIdx === 0 || formIdx === 2 ? 0 : (sc > 1.0 ? 28 * sc : 6) * full;
       const weaveLat = Math.sin(world.time * 0.75 + u.id * 1.9) * weaveAmp;
       const weaveZ = Math.cos(world.time * 0.6 + u.id * 2.3) * (weaveAmp * 0.5);
-      const ry = (off.y + weaveLat) * cr - (off.z + weaveZ) * sr;
-      const rz = (off.y + weaveLat) * sr + (off.z + weaveZ) * cr;
+      const hand = world.sfLand ? handLeft(u, 1.2) : null,
+        offX = off.x + (hand?.x || 0),
+        offY = off.y + weaveLat + (hand?.y || 0),
+        offZ = off.z + weaveZ + (hand?.z || 0);
+      const ry = offY * cr - offZ * sr;
+      const rz = offY * sr + offZ * cr;
       const fx = ch * cp,
         fy = sh * cp,
         fz = sp;
-      const px = lead.x + fx * off.x - sh * ry - ch * sp * rz;
-      const py = lead.y + fy * off.x + ch * ry - sh * sp * rz;
-      const pz = (lead.z || 0) + fz * off.x + cp * rz;
+      const px = lead.x + fx * offX - sh * ry - ch * sp * rz;
+      const py = lead.y + fy * offX + ch * ry - sh * sp * rz;
+      const pz = (lead.z || 0) + fz * offX + cp * rz;
       const along = (px - u.x) * fx + (py - u.y) * fy + (pz - (u.z || 0)) * fz;
       const distToSlot = Math.hypot(px - u.x, py - u.y, pz - (u.z || 0));
       gx = px + fx * 260;
@@ -741,7 +748,7 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
       fireAt = null;
       modeTag = 'form';
     }
-    if (world.sfLand) {
+    if (world.sfLand && !peel?.keep) {
       _room.x = gx;
       _room.y = gy;
       _room.z = gz;

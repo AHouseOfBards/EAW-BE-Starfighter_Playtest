@@ -17,6 +17,8 @@ import { BOLTS_BYTES, FarBolts } from './sffarbolts.js';
 import { preparedType } from './sfcraftstock.js';
 import { poleFlipped } from './unitposes.js';
 import { hearTally } from './sflogbook.js';
+import { holdBeside, placeBeside } from './sflandhand.js';
+import { flyAsTold } from './sflandraid.js';
 import { ANG, BUTTON_SLOTS, HOST_QUIET, HYP, INPUT_EVERY, MATE_FAR, MATE_NEAR, REC, RELAY_INPUT_SLOWER, SNAP, SPREAD_OF, decodeRef, fromB64, lerpA, r1, r3, unpackSnap } from './sfnetwire.js';
 
 // How much of the change in the squadmates' shift (pose) is taken each step.
@@ -49,6 +51,24 @@ export const COPY_RUNS = new Set([
   'damageProxies', 'damageRate', 'defenseOf', 'healthVoice', 'ionHit', 'ionImmune', 'noteIon'
 ]);
 const toldOff = new Set();
+
+// A squadmate that flew in beside this page's pilot over land (sflandraid.js) stays at its place beside them for a moment,
+// then goes over to where the host has it. The host's copy of the pilot's craft is behind this page's, and as that sets in,
+// just after they fly in, the host's squadmates fall back and catch up: here they would lurch.
+const BESIDE = { all: 0.7, gone: 2.6 };
+function besidePilot(B, u, lead, now) {
+  B.at = now;
+  if (lead) placeBeside(B, u, lead);
+}
+// Puts `u` that much there (`whole`: all of it), and returns whether it still is at all. (The pilot's craft has its own step
+// still to come after this: it is taken where that will have it.)
+function keepBeside(B, u, lead, now, whole = false) {
+  const t = Math.min(1, Math.max(0, (now - B.at - BESIDE.all) / (BESIDE.gone - BESIDE.all))),
+    k = whole ? 1 : 1 - t * t * (3 - 2 * t);
+  if (B.x === undefined || !lead || lead.dead || k <= 0) return false;
+  holdBeside(B, u, lead, k, 1 / LOGIC_FPS);
+  return true;
+}
 
 export const clientMethods = {
   // Off in the copy's step: every method of the simulation that is not in COPY_RUNS and has no place-holder.
@@ -691,6 +711,8 @@ export const clientMethods = {
       const u = this.byId.get(id);
       if (!u) continue;
       for (const k of Object.keys(f)) u[k] = decodeRef(f[k], F);
+      // (key systems can be shot, whatever the mod says of them: sfdeepstrike.js markSystems)
+      if (Array.isArray(f.sfSystems)) for (const h of u.sfSystems) if (h) h.destroyable = h.targetable = true;
     }
   },
 
@@ -828,8 +850,10 @@ export const clientMethods = {
         u.obj.updateMatrix();
       }
     } else if (Math.abs(h.f - f) > 3) h.f = f;
+    // (over a planet it is a dive, or a flight away: sflandraid.js)
+    if (u.hyper && this.world.sfLand) flyAsTold(u, u.hyper, s, s.hf);
     // (the jump itself is flat: only the host knows how high it is)
-    if (u.hyper) u.z = s.z;
+    else if (u.hyper) u.z = s.z;
     // (held as long as the host's is, and this.delay more; one held with no end in sight, a moment at a time)
     if (u.hyper) u.hyper.holdUntil = s.fl & 4 ? this.world.time + (s.hl > 0 ? s.hl + this.delay : 0.3) : 0;
   },
@@ -1070,12 +1094,16 @@ export const clientMethods = {
           : { x: sx, y: sy, z: sz, hx, hy, hz };
       }
       if (u.hyper || w.isPossessed(u)) {
+        // (one that flies in beside this page's pilot over land goes on from its place there: besidePilot)
+        T.beside = u.hyper?.fly && !u.hyper.out && u.squad === mates ? { at: 0 } : null;
         T.posed = null;
         continue;
       }
       // (a page's jump can end a moment before the host's does in the news: a place on the way in, far behind it, is
       // not where it is now)
+      if (T.beside && !T.beside.at) besidePilot(T.beside, u, flown, w.time);
       if (b.fl & 1) {
+        if (T.beside) keepBeside(T.beside, u, flown, w.time, true);
         T.posed = null;
         continue;
       }
@@ -1101,7 +1129,8 @@ export const clientMethods = {
         u.roll = lerpA(a.r, b.r, k);
       }
       u.speed = a.v + (b.v - a.v) * k;
-      T.posed = same && !needShift ? b : null;
+      if (T.beside && !keepBeside(T.beside, u, flown, w.time)) T.beside = null;
+      T.posed = same && !needShift && !T.beside ? b : null;
     }
   },
 
