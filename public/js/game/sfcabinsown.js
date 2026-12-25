@@ -516,7 +516,7 @@ export const cutlass = k =>
       left: [
         [3, [[2, 'dials', '', [['CELL', 0.7], ['DRIVE', 0.55]]]]],
         [2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]],
-        [2, [[1, 'toggles', [['FEED', 1], ['COOL', 1], ['MUTE', 0], ['RUN', 1]]]]]
+        [2, [[1, 'toggles', [['FEED', 1], ['COOL', 1], ['QUIET', 0], ['RUN', 1]]]]]
       ],
       right: [
         [2.6, [[1, 'arms', 'ORDNANCE', { cols: 3 }]]],
@@ -569,9 +569,9 @@ export const janah = k =>
   chiss(k, {
     // a bomber: the charge of its cells, and which of them is fed
     left: [
-      [2, [[1, 'signs', [['A', 'cool', 'shield'], ['B', 'bad', 'shieldLow'], ['C', 'cool', 'ion']], 3]]],
-      [2.7, [[1, 'dials', '', [['A', 0.62], ['B', 0.62], ['C', 0.36]]]]],
-      [2, [[1, 'toggles', [['A', 1], ['B', 1], ['C', 0]]]]]
+      [2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['ION', 'cool', 'ion']], 3]]],
+      [2.7, [[1, 'dials', '', [['CELL 1', 0.62], ['CELL 2', 0.62], ['CELL 3', 0.36]]]]],
+      [2, [[1, 'toggles', [['FEED 1', 1], ['FEED 2', 1], ['FEED 3', 0]]]]]
     ],
     frame(k, s) {
       const at = { f: [0.22, -0.165, -1.24], a: [0.5, -0.145, -0.95], b: [0.72, -0.1, -0.32], c: [0.66, -0.05, 0.49], T: [0.17, 0.4, -0.66], S: [0.44, 0.24, -0.6], Q: [0.58, 0.27, -0.16], R: [0.27, 0.52, -0.12], U: [0.55, 0.3, 0.49], V: [0.27, 0.53, 0.49] },
@@ -603,7 +603,7 @@ export const janah = k =>
           stone(k, s, c, mid, [s.tub, s.shell], { lamp: z0 === 0 ? 'power' : null, to: [0, 0, 9] });
         });
         // ahead of them, by his knee: how each bomb's charge stands
-        k.on(flip(e, [[0.655, -0.285, -0.56], [0.71, -0.285, -0.29], [0.7, -0.115, -0.29], [0.645, -0.135, -0.56]]), (kit, W, H) => k.at(0, -0.004, 0.012, () => board(k, s, W * 0.8, H * 0.72, [[1.8, [[1, 'bars', [['power', 'cool', 'A'], ['thrust', 'good', 'B'], ['heatNow', 'bad', 'C']]], [1.5, 'readout', '', 'cool', 6]]], [1.15, [[1, 'signs', [['A', 'cool', 'panel'], ['B', 'good', 'open'], ['C', 'bad', 'warn']], 3]]]], { screws: false, body: 0.02, dots: 28 })));
+        k.on(flip(e, [[0.655, -0.285, -0.56], [0.71, -0.285, -0.29], [0.7, -0.115, -0.29], [0.645, -0.135, -0.56]]), (kit, W, H) => k.at(0, -0.004, 0.012, () => board(k, s, W * 0.8, H * 0.72, [[1.8, [[1, 'bars', [['power', 'cool', 'PWR'], ['thrust', 'good', 'DRV'], ['heatNow', 'bad', 'GUN']]], [1.5, 'readout', '', 'cool', 6]]], [1.15, [[1, 'signs', [['FEED', 'cool', 'panel'], ['BAY', 'good', 'panel'], ['VENT', 'bad', 'warn']], 3]]]], { screws: false, body: 0.02, dots: 28 })));
         // three cells for the bombs' charge, let into the wall behind the shoulder
         for (const z of [0.0, 0.17, 0.34]) k.on(flip(e, [[0.655 - z * 0.05, 0.0, z - 0.06], [0.647 - z * 0.05, 0.0, z + 0.08], [0.558, 0.22, z + 0.08], [0.566, 0.22, z - 0.06]]), (kit, W, H) => {
           k.at(0, 0, 0.006, () => k.prism([[-W * 0.36, -H / 2], [W * 0.36, -H / 2], [W / 2, -H * 0.3], [W / 2, H * 0.3], [W * 0.36, H / 2], [-W * 0.36, H / 2], [-W / 2, H * 0.3], [-W / 2, -H * 0.3]], 0.018, s.shell, 0.006));
@@ -690,7 +690,7 @@ export const kimogila = k =>
       k.both(e => {
         const P = (u, v) => lerp(lerp(at.a, at.b, u), lerp(at.T, at.u, u), v);
         // plate beside the pilot, riveted on; the shell clips and what is left in them; his cushions behind
-        k.on(flip(e, [P(0.16, 0.2), P(0.84, 0.2), P(0.84, 0.52), P(0.16, 0.52)]), (kit, W, H) => k.at(0, 0, 0.004, () => board(k, { ...s, big: 1.4 }, W, H, e > 0 ? [[0.9, [[1, 'text', 'TORPEDO HOLD', 0.8]]], [1.9, [[1, 'dials', '', [['COLD', 0.3], ['LOAD', 0.8], ['AIR', 0.6]]]]], [2.1, [[1.3, 'toggles', [['HOIST', 0], ['TRAY', 1], ['LAMP', 1]]], [0.7, 'signs', [['STOWED', 'good', 'panel']], 1]]]] : [[0.9, [[1, 'text', 'WAY OUT', 0.8]]], [2.2, [[1, 'guards', '', ['BLOW', 'FLOOD']], [1, 'dials', '', [['OUT', 0.08]]]]], [1.5, [[1, 'signs', [['SHUT', 'good', 'panel'], ['HELD', 'good', 'power']]], [0.6, 'toggles', [['BLEED', 0]]]]]], { body: 0.018, dots: 14 })));
+        k.on(flip(e, [P(0.16, 0.2), P(0.84, 0.2), P(0.84, 0.52), P(0.16, 0.52)]), (kit, W, H) => k.at(0, 0, 0.004, () => board(k, { ...s, big: 1.4 }, W, H, e > 0 ? [[0.9, [[1, 'text', 'TORPEDO HOLD', 0.8]]], [1.9, [[1, 'dials', '', [['COLD', 0.3], ['LOAD', 0.8], ['AIR', 0.6]]]]], [2.1, [[1.3, 'toggles', [['HOIST', 0], ['TRAY', 1], ['LAMP', 1]]], [0.7, 'signs', [['STOWED', 'good', 'panel']], 1]]]] : [[0.9, [[1, 'text', 'ESCAPE HATCH', 0.8]]], [2.2, [[1, 'guards', '', ['BLOW', 'FLOOD']], [1, 'dials', '', [['OUT', 0.08]]]]], [1.5, [[1, 'signs', [['SHUT', 'good', 'panel'], ['HELD', 'good', 'power']]], [0.6, 'toggles', [['BLEED', 0]]]]]], { body: 0.018, dots: 14 })));
         quilt(k, s, flip(e, [P(0.12, 0.58), P(0.88, 0.58), P(0.88, 0.92), P(0.16, 0.92)]), 4, 2, { gap: -0.004, m: soft(0x5c2a34, 0.66), stud: worn, d: 0.026, puff: 0.7, fine: 7 });
         quilt(k, s, flip(e, [[0.68, -0.29, -0.1], [0.665, -0.29, 0.47], [0.632, -0.09, 0.47], [0.65, -0.12, -0.1]]), 5, 2, { gap: -0.004, m: soft(0x5c2a34, 0.66), stud: worn, d: 0.03, puff: 0.7, fine: 6 });
         quilt(k, s, flip(e, [[0.598, 0.005, 0.13], [0.592, 0.005, 0.47], [0.4, 0.44, 0.47], [0.405, 0.44, 0.13]]), 3, 4, { gap: -0.004, m: soft(0x5c2a34, 0.66), stud: worn, d: 0.028, puff: 0.7, fine: 6 });
@@ -716,12 +716,12 @@ export const kimogila = k =>
     desk: () => ({
       left: [
         [2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]],
-        [2.7, [[1, 'dials', 'BOILERS', [['1', 0.72], ['2', 0.66], ['3', 0.7]]]]],
-        [2, [[1, 'guards', '', ['BLEED', 'STOKE']]]]
+        [2.7, [[1, 'dials', 'REACTORS', [['1', 0.72], ['2', 0.66], ['3', 0.7]]]]],
+        [2, [[1, 'guards', '', ['BLEED', 'PRIME']]]]
       ],
       right: [
         [2.8, [[1, 'arms', 'TORPEDOES', { cols: 3, round: true }]]],
-        [2.5, [[1, 'dials', '', [['FUEL', 0.55], ['OWED', 0.9]]]]],
+        [2.5, [[1, 'dials', '', [['FUEL', 0.55], ['CELL', 0.9]]]]],
         [1.5, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
       ]
     }),
@@ -798,7 +798,7 @@ export const scyk = k =>
       ],
       right: [
         [2.6, [[1, 'arms', 'ROCKETS', { cols: 6 }]]],
-        [2.4, [[1, 'dials', '', [['BUS', 0.6], ['OWED', 0.9]]], [1, 'knob', 'GAIN']]],
+        [2.4, [[1, 'dials', '', [['BUS', 0.6], ['CELL', 0.9]]], [1, 'knob', 'GAIN']]],
         [1.7, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
       ]
     }),
@@ -850,7 +850,7 @@ export function vigilance(k) {
     // one narrow slab, pointed at its ends: there is no room for more between his knees and the glass
     plate: { line: [[-0.245, -0.244], [0.245, -0.244], [0.28, -0.224], [0.312, -0.16], [0.28, -0.096], [0.256, -0.0855], [-0.256, -0.0855], [-0.28, -0.096], [-0.312, -0.16], [-0.28, -0.224]], m: enamel, deep: 0.045 },
     warn: { split: 0.05, step: 0.05, y: -0.0825, z: -0.486, w: 0.046, list: [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']] },
-    face: { rowW: 0.44, row: [[3, 'toggles', [['ENG L', 1], ['ENG R', 1], ['LTS', 0]]], [2, 'guards', '', ['GUNS']], [3, 'studs', [['CANNON', 'on', 'panel'], ['ION', 'cool', 'alt'], ['LINK', 'good', 'comms']]]] },
+    face: { rowW: 0.44, row: [[3, 'toggles', [['ENG L', 1], ['ENG R', 1], ['LTS', 0]]], [2, 'guards', '', ['GUNS']], [3, 'studs', [['CANNON', 'on', 'panel'], ['ALT', 'cool', 'alt'], ['LINK', 'good', 'comms']]]] },
     bezel: { m: s.dark },
     left: [
       [3.6, [[1.4, 'bars', [['hullLeft', 'on', 'HULL'], ['thrust', 'good', 'DRV'], ['heatNow', 'bad', 'GUN']]], [1, 'dials', '', [['CORE', 0.62]]]]],
@@ -906,7 +906,7 @@ export function vigilance(k) {
 // the tip of a great arch, in the dark, with both hands on globes that light where they are held. Nothing here is lettered
 // brightly, nothing has a corner that could be felt for: rings, lenses and one long seam of light.
 export const umbaran = k => {
-  const s = materials({ shell: 0x39404a, frame: 0x59636b, tub: 0x1c2229, trim: 0x2f8f86, hull: 0x70716c, mark: 0xa07a20, floor: 0x22282e, leather: 0x20262c, roll: 0x14181c, web: 0x3e4a4c, face: '#0e1418', ink: '#a8e8d0', gloss: 0.3, lit: { on: 0xa8f070, good: 0x6af0c0, cool: 0x58c8ff, bad: 0xff4a50 }, glyphs: true }),
+  const s = materials({ shell: 0x39404a, frame: 0x59636b, tub: 0x1c2229, trim: 0x2f8f86, hull: 0x70716c, mark: 0xa07a20, floor: 0x22282e, leather: 0x20262c, roll: 0x14181c, web: 0x3e4a4c, face: '#0e1418', ink: '#a8e8d0', gloss: 0.3, lit: { on: 0xa8f070, good: 0x6af0c0, cool: 0x58c8ff, bad: 0xff4a50 } }),
     plain = { ...s, glyphs: false },
     rim = bare(0x7d8890, 0.42),
     teal = 0x58e8d0;
@@ -947,16 +947,16 @@ export const umbaran = k => {
     // one lens-shaped plate, thin at its ends
     plate: { line: rounded([[0, -0.262, 0], [0.24, -0.246, 0], [0.345, -0.165, 0], [0.262, -0.0855, 0], [0, -0.0845, 0], [-0.262, -0.0855, 0], [-0.345, -0.165, 0], [-0.24, -0.246, 0]], 0.03, 4).map(p => [p[0], p[1]]), m: s.shell, deep: 0.05 },
     warn: null,
-    face: { rowW: 0.3, row: [[3, 'studs', [['', 'good', 'power'], ['', 'on', 'panel'], ['', 'cool', 'alt']]], [3, 'studs', [['', 'cool', 'comms'], ['', 'on', 'droid'], ['', 'bad', 'hull']]]] },
+    face: { rowW: 0.3, row: [[3, 'studs', [['MAIN', 'good', 'power'], ['FIELD', 'on', 'panel'], ['ALT', 'cool', 'alt']]], [3, 'studs', [['COMMS', 'cool', 'comms'], ['TRACK', 'on', 'droid'], ['HULL', 'bad', 'hull']]]] },
     bezel: { m: rim, bolts: false },
     left: [
-      [3.6, [[1, 'bars', [['shield', 'cool', ''], ['hullLeft', 'good', ''], ['thrust', 'on', ''], ['heatNow', 'bad', '']]]]],
-      [1.6, [[1, 'signs', [['', 'cool', 'shield'], ['', 'bad', 'shieldLow'], ['', 'cool', 'ion']], 3]]]
+      [3.6, [[1, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'good', 'HULL'], ['thrust', 'on', 'DRV'], ['heatNow', 'bad', 'GUN']]]]],
+      [1.6, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['ION', 'cool', 'ion']], 3]]]
     ],
     right: [
       [2.6, [[1, 'arms', '', { cols: 3 }]]],
       [2, [[1, 'readout', '', 'good', 3]]],
-      [1.4, [[1, 'signs', [['', 'bad', 'hull'], ['', 'bad', 'fire']], 2]]]
+      [1.4, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']], 2]]]
     ],
     cheeks: { x: 0.366, w: 0.158, h: 0.172, m: s.shell, cut: rounded([[-0.08, -0.09, 0], [0.08, -0.09, 0], [0.08, 0.09, 0], [-0.08, 0.09, 0]], 0.05, 6).map(p => [p[0], p[1]]) },
     look: { x: 0.292, m: s.gun, trim: rim, arm: [[0.255, -0.035, -0.575], [0.34, -0.09, -0.62], [0.4, -0.13, -0.7]], armR: 0.008, round: true },
@@ -964,12 +964,12 @@ export const umbaran = k => {
     rib: null,
     fly: { tall: 0.4, make: () => globe(0.038, 'fire') },
     onLeft: [
-      [-0.3, 0.3, [[1, [[1.2, 'lever', '', 'throttle', ['', ''], () => globe(0.026, 'boost'), { long: 0.1, wide: 0.05 }], [1, 'signs', [['', 'on', 'boost'], ['', 'good', 'panel']], 1]]]]],
+      [-0.3, 0.3, [[1, [[1.2, 'lever', 'THRUST', 'throttle', ['FULL', 'IDLE'], () => globe(0.026, 'boost'), { long: 0.1, wide: 0.05 }], [1, 'signs', [['BOOST', 'on', 'boost'], ['TRIM', 'good', 'panel']], 1]]]]],
       [0.05, 0.24, [[1, [[1, 'readout', '', 'good', 4]]]]]
     ],
     onRight: [
-      [-0.3, 0.3, [[1.6, [[1, 'readout', '', 'cool', 5]]], [1, [[1, 'studs', [['', 'on', 'panel'], ['', 'good', 'comms'], ['', 'cool', 'alt'], ['', 'on', 'droid']]]]]]],
-      [0.05, 0.24, [[1, [[1, 'dials', '', [['', 0.6], ['', 0.5]]]]]]]
+      [-0.3, 0.3, [[1.6, [[1, 'readout', '', 'cool', 5]]], [1, [[1, 'studs', [['PODS', 'on', 'panel'], ['WING', 'good', 'comms'], ['ALT', 'cool', 'alt'], ['AIM', 'on', 'droid']]]]]]],
+      [0.05, 0.24, [[1, [[1, 'dials', '', [['AIR', 0.6], ['CELL', 0.5]]]]]]]
     ],
     skirts: null,
     sit: { wide: 0.42, ribs: 5, head: 0.02 }
@@ -1168,7 +1168,7 @@ const clanCabin = (k, outside, tint = {}, shape = null) => {
     // the breastplate the screens are let into: cut square at the top, drawn down to a slot
     plate: { line: [[-0.09, -0.262], [0.09, -0.262], [0.12, -0.244], [0.262, -0.236], [0.318, -0.18], [0.3, -0.0935], [0.255, -0.0855], [-0.255, -0.0855], [-0.3, -0.0935], [-0.318, -0.18], [-0.262, -0.236], [-0.12, -0.244]], m: s.shell, deep: 0.05 },
     warn: { split: 0.06, step: 0.051, y: -0.083, z: -0.4865, w: 0.047, m: dark, list: [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']] },
-    face: { rowY: -0.284, rowW: 0.4, row: [[3, 'toggles', [['DRIVE', 1], ['PUMP', 1], ['LAMP', 0]]], [2, 'guards', '', ['ARM']], [3, 'studs', [['GUNS', 'on', 'panel'], ['ION', 'cool', 'alt'], ['CLAN', 'good', 'comms']]]] },
+    face: { rowY: -0.284, rowW: 0.4, row: [[3, 'toggles', [['DRIVE', 1], ['PUMP', 1], ['LAMP', 0]]], [2, 'guards', '', ['ARM']], [3, 'studs', [['GUNS', 'on', 'panel'], ['ALT', 'cool', 'alt'], ['CLAN', 'good', 'comms']]]] },
     bezel: { m: dark },
     left: [
       [2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]],
@@ -1191,7 +1191,7 @@ const clanCabin = (k, outside, tint = {}, shape = null) => {
     ],
     onRight: [
       [-0.455, 0.16, [[1, [[1, 'guards', 'ORDNANCE', ['ARM', 'DROP']]]]]],
-      [-0.23, 0.26, [[1, [[1.2, 'lever', 'WINGS', 'foils', ['FIGHT', 'LAND'], KNOBS.bar(s), { long: 0.09, wide: 0.05 }], [1, 'signs', [['SET', 'good', 'open'], ['FOLD', 'on', 'shut']], 1]]]]],
+      [-0.23, 0.26, [[1, [[1, 'signs', [['SET', 'good', 'open'], ['FOLD', 'on', 'shut']], 1], [1.2, 'lever', 'WINGS', 'foils', ['FIGHT', 'LAND'], KNOBS.bar(s), { long: 0.09, wide: 0.05 }]]]]],
       [0.05, 0.22, [[1, [[1, 'socket', 'AIR  VOICE', 2]]], [1, [[1, 'toggles', [['O2', 1], ['WARM', 1], ['SEAL', 1]]]]]]]
     ],
     skirts: null,
@@ -1267,7 +1267,7 @@ export const fang = k =>
       cutOn(e, [f(0.16, 0.12), f(0.95, 0.12), f(0.95, 0.52), f(0.16, 0.52)], s.shell);
       cutOn(e, [f(0.16, 0.56), f(0.95, 0.56), f(0.95, 0.94), f(0.16, 0.94)], e > 0 ? clan : s.shell);
       if (e < 0) return;
-      k.at(0, 0.525, 0.27, HALF - 0.02, 0, 0, () => board(k, s, 0.4, 0.2, [[1, [[1, 'text', 'WINGS TURN BELOW THREE METRES', 0.7]]], [2.4, [[1, 'guards', '', ['BLOW']], [2, 'toggles', [['LAMP', 1], ['SEAL', 1], ['BEACON', 0]]]]]], { body: 0.016, dots: 18 }));
+      k.at(0, 0.525, 0.27, HALF - 0.02, 0, 0, () => board(k, s, 0.4, 0.2, [[1, [[1, 'text', 'WINGS TURN - KEEP CLEAR', 0.7]]], [2.4, [[1, 'guards', '', ['BLOW']], [2, 'toggles', [['LAMP', 1], ['SEAL', 1], ['BEACON', 0]]]]]], { body: 0.016, dots: 18 }));
     },
     // the wings turn on their roots: what turns them, and which way they stand, has the board at his right hand
     desk: (s, { steel, dark, clan }) => ({
@@ -1279,7 +1279,7 @@ export const fang = k =>
       left: [
         [2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]],
         [3, [[1, 'dials', 'WING ROOTS', [['LEFT', 0.5], ['RIGHT', 0.5]]]]],
-        [2, [[1, 'toggles', [['LOCK L', 1], ['LOCK R', 1], ['OILER', 1]]]]]
+        [2, [[1, 'toggles', [['LOCK L', 1], ['LOCK R', 1], ['OIL', 1]]]]]
       ],
       right: [
         [2.6, [[1, 'arms', 'TUBES', { cols: 6 }]]],

@@ -196,7 +196,7 @@ export function vongSkipper(k) {
   for (const x of [-0.11, 0, 0.11]) c.rope([[x * 0.8, 0.36, 0.13], [x, 0.46, 0.17], [x * 1.1, 0.5, 0.26], [x * 1.2, 0.46, 0.38]], [0.008, 0.013, 0.014, 0.02], CRUST, { k: 0.012 });
 
   // ---- last, what must stay clear: the eye's own disc, and all that lies between him and each screen
-  clearings(c, MOUTH);
+  clearings(c, MOUTH, 0.007);
 
   skin(k, c, around({ out: 0.016, across: [-180, [-150, 9], [-108, 3.6], [-50, 1.6], [50, 0.93], [108, 1.6], [150, 3.6], [180, 9]], up: [-89.95, [-89, 0.3], [-64, 9], [-38, 1.45], [4, 0.84], [40, 0.98], [60, 1.1], [87, 2.6], [89.95, 0.3]] }));
 

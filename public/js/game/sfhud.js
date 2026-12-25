@@ -8,6 +8,7 @@ import * as THREE from '../../vendor/three/build/three.module.js';
 import { leadShown, playerLeadPoint, playerMissileLeadPoint, showsMissileLead } from './sfdogfightai.js';
 import { drawIonView, shieldsJammed } from './sfion.js';
 import { drawHeroThreat } from './sfherohud.js';
+import { aimSpoiled, spoiledAhead } from './sfheroabilities.js';
 import { drawFit, drawRow, fitText } from './hudtext.js';
 import { drawTopBar, topBarKey } from './sftopbar.js';
 import { keysText } from './keybinds.js';
@@ -196,6 +197,14 @@ export function clearOfPanel(overPanel, cx, cy, x, y, room) {
       return [cx + dx * at, cy + dy * at];
     }
   return [x, y];
+}
+
+// What an arrow at the screen's edge keeps off: the cabin's panels (`overPanel`), the minimap in the bottom left corner
+// (`map`: its width from the screen's edge, 0 while it is off) and the ship's card and sensors in the bottom right (`card`).
+export function edgeCover(overPanel, map, card, height, room) {
+  if (!overPanel && !map && !card) return null;
+  return (x, y) =>
+    !!overPanel?.(x, y) || (map > 0 && x < map + room && y > height - map - room) || (!!card && x > card.left - room && y > card.top - room);
 }
 
 // A dark plate behind words that are over something bright.
@@ -730,6 +739,14 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
     const pit = cockpitBlend > 0.9 && camera ? state.cockpitView : null,
       overPanel = pit ? (x, y) => panelAt(pit, camera, x / width, y / height, state.sfMode ? PIT_FOV : camera.fov) : null,
       modeBar = state.sfMode ? this.barLayer?.out : null,
+      // (the arrows at the edge keep off the minimap and the ship's card too; the map's size: `body.sbf-flight #minimap`)
+      underEdge = edgeCover(
+        overPanel,
+        state.sfMode && SF_PREFS.minimap && !state.hardcore ? Math.min(height * 0.206, width * 0.14) + 10 : 0,
+        state.sfMode && cockpitBlend < 0.5 ? this.cardLayer?.out : null,
+        height,
+        18 * uiScale
+      ),
       // (nor over the mode's bar at the top: within `room` of it)
       overBar = (x, y, room) => !!modeBar && y < modeBar.bottom + room && x > modeBar.left - room && x < modeBar.right + room,
       // the plaque under it, while there is one, and whether a mark would be behind that
@@ -737,7 +754,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       plaque = state.sfBanner && modeBar ? { left: cx - bannerWide / 2, right: cx + bannerWide / 2, top: Math.max(height * 0.2, modeBar.bottom + 10 * uiScale), high: 56 * uiScale } : null,
       behindPlaque = (x, y, room) => !!plaque && x > plaque.left - room && x < plaque.right + room && y > plaque.top - room && y < plaque.top + plaque.high + room;
     // Sensors & comms stay offline inside the hyperspace tunnel until the ship fully reverts to realspace
-    const inHyperspace = !!(fighter && fighter.hyper);
+    // (over land they fly in: everything is on from the first, and fades up from black with the view)
+    const inHyperspace = !!(fighter?.hyper && !fighter.hyper.fly);
     const hideSensors = !!(hideHud || inHyperspace);
 
     // Cinematic Phase Transition Cutscene: all flight UI off, clean widescreen letterbox + title only.
@@ -1411,7 +1429,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             const top = bar.bottom + 24 * uiScale;
             if (!p || p.x < 24 || p.x > width - 24 || p.y < top || p.y > height - 24 || overPanel?.(p.x, p.y)) {
               const one = obj.edge === 'nearest';
-              if (obj.edge && !(one && nearest)) drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, overPanel, atEdge, plaque);
+              if (obj.edge && !(one && nearest)) drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, underEdge, atEdge, plaque);
               nearest ||= one;
               continue;
             }
@@ -1674,6 +1692,28 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.textAlign = 'left';
     }
 
+    // (an enemy craft that a Hero's ability makes hard to hit: under it, or over it where that would cover the crosshair or the pilot's own bars, why the guns get no aim help. Hardcore's HUD has none)
+    const spoiled = !hideSensors && fighter && !fighter.dead && camera && world?.starfighterMode && !state.hardcore ? spoiledAhead(world, fighter) : null,
+      sp = spoiled && world.viewerSees(spoiled) ? projectPoint(camera, spoiled.x, spoiled.y, spoiled.z || 0, width, height) : null;
+    if (sp) {
+      const text = aimSpoiled(world, spoiled);
+      ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
+      const w = ctx.measureText(text).width + 10,
+        h = 15 * uiScale,
+        x = sp.x - w / 2,
+        // (what a label may not cover, from the crosshair: its middle; the pilot's shields, hull and heat below; warnings above)
+        kept = [[-12, 12, 12], [50, 88, 90], ...(state.incomingMissile ? [[-120, -90, 170]] : []), ...(state.heroThreat ? [[-214, -130, 170]] : [])],
+        covers = top => kept.some(([a, b, half]) => top < cy + b * uiScale && top + h > cy + a * uiScale && Math.abs(sp.x - cx) < half * uiScale + w / 2),
+        under = sp.y + 40 * uiScale,
+        y = covers(under) ? sp.y - 60 * uiScale : under;
+      if (![x, x + w].some(at => overBar(at, y, 4) || behindPlaque(at, y, 4) || overPanel?.(at, y) || overPanel?.(at, y + h))) {
+        ctx.fillStyle = 'rgba(8, 22, 34, 0.78)';
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = '#ffd87a';
+        ctx.fillText(text, x + 5, y + h * 0.72);
+      }
+    }
+
     // 2. Target Lock Box, Off-Screen Chevron, Lead Pip, HardPoint Diamond & Torpedo Ring
     if (!hideSensors && target && !target.dead && fighter && camera) {
       const mode = world?.starfighterMode,
@@ -1798,7 +1838,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const bar = state.sfMode && sy < 0 ? this.barLayer?.out : null;
         const ry = height * 0.5 - (bar ? bar.bottom + 20 * uiScale : 44 * uiScale);
         const scale = Math.min(Math.abs(rx / (sx || 1e-4)), Math.abs(ry / (sy || 1e-4)));
-        const [ax, ay] = clearOfPanel(overPanel, cx, cy, cx + sx * scale, cy + sy * scale, 36 * uiScale);
+        const [ax, ay] = clearOfPanel(underEdge, cx, cy, cx + sx * scale, cy + sy * scale, 36 * uiScale);
         const ang = Math.atan2(sy, sx);
         ctx.save();
         ctx.translate(ax, ay);
@@ -2005,6 +2045,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             lh,
             dpr
           );
+        L.out = { left: lx / dpr + m, top: ly / dpr + m };
         if (lc) {
           lc.save();
           lc.translate(cardX, cardY);

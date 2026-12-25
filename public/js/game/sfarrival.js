@@ -10,7 +10,7 @@
 //   place    (u, t): { x, y } of a slow ship t seconds from now, while it is coming in or leaving
 //   gate     its portal: a place on it (x, y) and the way it faces (nx, ny), towards the battle
 import { HYPER, LOGIC_FPS } from './sim.js';
-import { slipLeft, slipOf, slipspace } from './sfslip.js';
+import { slipLeft, slipLook, slipOf, slipspace } from './sfslip.js';
 
 export const HYPERSPACE = { shown: 35 / 30, done: 5, leaves: 3.5, slow: false, flash: true, place: null, gate: null };
 
@@ -36,7 +36,7 @@ function place(u, t) {
 // The jump of ship `u`, or the one it would make if it left now from where it is; with no ship, the usual one here.
 export function travelOf(u = null) {
   if (!slipspace()) return HYPERSPACE;
-  if (!u) return { ...HYPERSPACE, slow: true, flash: false };
+  if (!u) return { ...HYPERSPACE, slow: true, flash: slipLook(null) === null }; // (a source where only some sides have portals: allow for the slower)
   const S = slipOf(u.hyper ? u : Object.create(u, { hyper: { value: { out: true, tx: u.x, ty: u.y, h: u.heading || 0 } } }));
   // (it is through a little before its arrival is over: the rest is slowing to its place)
   return S ? { shown: SHOWN, done: SHOWN + S.ta + 0.6, leaves: S.T, slow: true, flash: false, place, gate: S } : HYPERSPACE;

@@ -18,6 +18,7 @@ import { playerZLeash } from './sfflight.js';
 import { floorAt } from './sffloor.js';
 import { BattlefrontHUD } from './sfhud.js';
 import { actionNear, directShots, followUp, frameShot, openingShots, seen, startNow } from './sfcinema.js';
+import { showPoint } from './sflandcam.js';
 import { BattleWatch, FleetScene } from './sfscene.js';
 import { FLEET_ENDING } from './sfshots.js';
 import { HangarPicker } from './sfhangar.js';
@@ -30,7 +31,7 @@ import { padFeel } from './sfrumble.js';
 import { hardcoreOn } from './sfhardcore.js';
 import { HitSound } from './sfreticle.js';
 import { FlightCues } from './sfcues.js';
-import { slipHides, slipOut } from './sfslip.js';
+import { slipHides, slipLook, slipOut } from './sfslip.js';
 import { isField } from './sfscenery.js';
 
 // Seconds left on a battle clock that are called out; how often (ms) a tail and leaving the battle sound at most, and
@@ -814,8 +815,7 @@ export const uiMethods = ({ rideFrac }) => ({
           const h = k.heading || 0;
           const dist = Math.max(48, (k.visualRadius || k.hitRadius || 16) * 2.8);
           cam.position.set(k.x - Math.cos(h) * dist, k.y - Math.sin(h) * dist, (k.z || 0) + dist * 0.32);
-          cam.up.set(0, 0, 1);
-          cam.lookAt(k.x, k.y, k.z || 0);
+          showPoint(cam, k.x, k.y, k.z || 0);
         };
         return;
       }
@@ -881,6 +881,7 @@ export const uiMethods = ({ rideFrac }) => ({
       if (this.r.chase) this.r.chase.hyperFrac = 0;
       // Extended Hyperspace Reinforcement Cutscene (6.5s-7.5s wide sweeping look at arriving frigates/flagship, ALL UI OFF for all players)
       this.sfCutscene.playing = true;
+      if (this.r.sfLandView) this.r.sfLandView.away = true; // (the cutscene is not seen from the craft)
       // The controller is not read during a cutscene, so a held Menu button cannot be seen let go: drop its scoreboard.
       if (this.liveScoreHeld?.has('pad')) this.holdLiveScoreboard('pad', false);
       this.sfCutscene.left = Math.max(0, this.sfCutscene.left - dt);
@@ -935,15 +936,18 @@ export const uiMethods = ({ rideFrac }) => ({
         this.sfCutscene = null;
         // (the pilot's own jump takes the view on the next frame: the battle must not be seen from above for one frame)
         if (!lead?.hyper) this.r.cameraOverride = null;
+        else if (lead.hyper.fly && this.r.chase) this.flyInView(lead);
       }
+    } else if (lead?.hyper?.fly && this.r.chase) {
+      this.flyInView(lead);
     } else if (lead && lead.hyper) {
       const isCockpit = (this.flightInput?.cameraMode || 'chase') === 'cockpit';
-      this.sfWasHyper = !lead.hyper.fly;
+      this.sfWasHyper = true;
       // (through a slipspace portal: the view is out of it before the craft is at its place)
       const slipped = slipOut(lead);
       if (slipped && !this.sfSlipped && this.r.chase) this.r.chase.hyperShake = 0.48;
       this.sfSlipped = slipped;
-      if (this.r.chase) this.r.chase.hyperFrac = rideFrac(lead.hyper, lead);
+      if (this.r.chase) (this.r.chase.hyperFrac = rideFrac(lead.hyper, lead)), (this.r.chase.rideLook = slipLook(lead));
       if (isCockpit && this.r.chase) {
         // Ride hyperspace arrival RIGHT inside the 3D cockpit instead of staring at the back of the ship.
         if (this.r.cameraOverride) this.r.cameraOverride = null;
@@ -1000,9 +1004,9 @@ export const uiMethods = ({ rideFrac }) => ({
         const ang = (home.heading || 0) + Math.PI * 0.78 + Math.sin(performance.now() * 0.00015) * 0.18;
         // (well clear of a Flagship's hull)
         const back = Math.max(440, (home.hitA || 0) * 1.6);
-        cam.position.set(home.x + Math.cos(ang) * back, home.y + Math.sin(ang) * back, back * 0.33);
-        cam.up.set(0, 0, 1);
-        cam.lookAt(home.x, home.y, 18);
+        const z = this.world.sfLand ? this.world.sfLand.surfaceAt(home.x, home.y) : 0; // (over a planet, from its ground up)
+        cam.position.set(home.x + Math.cos(ang) * back, home.y + Math.sin(ang) * back, z + back * 0.33);
+        showPoint(cam, home.x, home.y, z + 18);
       };
     } else if (this.leadLost?.at && this.direct?.handoverAt > this.world.time) {
       // The pilot's craft is gone: the view backs off from where it was and watches it go (steerDirect).
@@ -1021,8 +1025,7 @@ export const uiMethods = ({ rideFrac }) => ({
           cam.position.set(x + (dx / d) * r, y + (dy / d) * r, z + (dz / d) * r);
           L.from.copy(cam.position);
         }
-        cam.up.set(0, 0, 1);
-        cam.lookAt(x, y, z);
+        showPoint(cam, x, y, z);
       };
     } else {
       if (this.r.cameraOverride) this.r.cameraOverride = null;
@@ -1039,18 +1042,39 @@ export const uiMethods = ({ rideFrac }) => ({
           this.r.chase.chasePitch = lead.pitch || 0;
         }
       }
-      if (this.sfNeedChaseEnter && lead && !lead.hyper && this.r.chase) {
-        this.sfNeedChaseEnter = false;
-        this.r.chase.mode = this.flightInput?.cameraMode || 'chase';
-        this.r.chase.enter(lead.x, lead.y, lead.z, lead.hitRadius, lead.heading, 55, lead.obj, lead.scale);
-        // Snap ChaseView blend k=1 and heading/pitch immediately so hyperspace hands off smoothly with zero jump.
-        this.r.chase.k = 1;
-        this.r.chase.dist = Math.max(this.r.chase.min, Math.min(this.r.chase.max, (lead.hitRadius || 8) * 3.8));
-        this.r.chase.yaw = lead.heading || 0;
-        this.r.chase.chaseHead = lead.heading || 0;
-        this.r.chase.chasePitch = lead.pitch || 0;
-      }
+      if (this.sfNeedChaseEnter && lead && !lead.hyper && this.r.chase) this.enterFlight(lead);
     }
+  },
+
+  // The flight view goes to the pilot's craft `lead` at once, whole and in place behind it (or in it).
+  enterFlight(lead) {
+    const C = this.r.chase;
+    this.sfNeedChaseEnter = false;
+    C.mode = this.flightInput?.cameraMode || 'chase';
+    C.enter(lead.x, lead.y, lead.z, lead.hitRadius, lead.heading, 55, lead.obj, lead.scale);
+    // Snap ChaseView blend k=1 and heading/pitch immediately so hyperspace hands off smoothly with zero jump.
+    C.k = 1;
+    C.dist = Math.max(C.min, Math.min(C.max, (lead.hitRadius || 8) * 3.8));
+    C.yaw = lead.heading || 0;
+    C.chaseHead = lead.heading || 0;
+    C.chasePitch = lead.pitch || 0;
+  },
+
+  // Over land there is no hyperspace: the pilot's craft flies in (sflandraid.js), and the flight view is with it from the
+  // first frame, so that nothing changes hands as it becomes the pilot's.
+  flyInView(lead) {
+    const C = this.r.chase;
+    if (this.r.sfLandView) this.r.sfLandView.away = false;
+    C.hyperFrac = 0;
+    const was = this.sfRide?.of === lead.hyper ? this.sfRide : null;
+    if (!lead.hyper.out && (!was || this.r.cameraOverride)) this.enterFlight(lead);
+    // (while it waits to start all is black, and a joined page may have it elsewhere until then)
+    if (!was || was.held || this.r.cameraOverride) {
+      C.cut();
+      C.camClipFrac = 1;
+    }
+    this.sfRide = { of: lead.hyper, held: lead.hyper.holdUntil > this.world.time };
+    this.r.cameraOverride = null;
   },
 
   hopBattlefrontSquadron(dir = 1) {

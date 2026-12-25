@@ -44,6 +44,10 @@ const SHOT_NEAR = 120,
 const LIGHT_NEARER = 0.5;
 // further from the camera than this a trail is drawn from every other of its points
 const TRAIL_FAR = 5000;
+// the newest end of a trail whose shot is gone fades away over this many of its widths, and is so after this many seconds
+// (while the shot is there, its glow hides that end)
+const TRAIL_SOFT = 5,
+  TRAIL_SOFTENS = 0.15;
 
 // The style of a small missile of a salvo that has its own smoke drawn (sfherofx.js): `k` the size, and no trail.
 const SMALL = new Map();
@@ -375,7 +379,13 @@ export class ShotStyles {
     let ax = t.x,
       ay = t.y,
       az = t.z,
-      lit = 1;
+      gone = 0;
+    const soft = t.ended ? Math.min(1, (this.clock - t.ended) / TRAIL_SOFTENS) : 0,
+      end = d => {
+        const k = Math.min(1, d);
+        return 1 - soft * (1 - k * k * (3 - 2 * k));
+      };
+    let lit = Math.max(end(0), 1e-3);
     for (let i = 0; i < t.n; i += step) {
       const k = ((t.at - 1 - i + TRAIL_POINTS * 2) % TRAIL_POINTS) * 4,
         old = (this.clock - P[k + 3]) / T.secs;
@@ -394,15 +404,16 @@ export class ShotStyles {
         ly = ay - y,
         lz = az - z,
         long = Math.hypot(lx, ly, lz),
-        left = (1 - old) ** 2.5;
+        wide = T.width * (1.3 + 1.7 * old),
+        left = (1 - old) ** 2.5 * end((gone += long) / (wide * TRAIL_SOFT));
       if (long > 0.01) {
         const glow = this.glow;
         glow[0] = c[0] * lit;
         glow[1] = c[1] * lit;
         glow[2] = c[2] * lit;
-        out.trail(ax, ay, az, lx / long, ly / long, lz / long, T.width * (1.3 + 1.7 * old), long, glow, left / lit);
+        out.trail(ax, ay, az, lx / long, ly / long, lz / long, wide, long, glow, left / lit);
       }
-      lit = Math.max(left, 1e-4);
+      lit = Math.max(left, 1e-3);
       ax = x;
       ay = y;
       az = z;

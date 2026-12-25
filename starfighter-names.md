@@ -2,7 +2,8 @@
 
 One name for each thing. The first column is the name to use, in the game, in documents and when talking about it. "In the
 code" is what the same thing is called there. How to write for players is in `starfighter-hud.md`; ships and craft by
-faction are in `starfighter-factions.md`.
+faction are in `starfighter-factions.md`. What is written in the cockpits, and in whose letters, is in
+`starfighter-languages.md`.
 
 ## The whole thing
 

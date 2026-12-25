@@ -32,7 +32,8 @@ export const SF_ADJECTIVES = {
   MANDALORIANS: 'Mandalorian',
   BLACK_SUN: 'Black Sun',
   UNSC: 'UNSC',
-  COVENANT: 'Covenant'
+  COVENANT: 'Covenant',
+  VONG: 'Yuuzhan Vong'
 };
 
 const MODE_NAMES = { flash_action: 'Flash Action', bf2_fleet_battle: 'Fleet Battle', deep_strike: 'Deep Strike', flight_academy: 'Flight Academy' };

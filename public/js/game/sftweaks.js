@@ -50,7 +50,7 @@ export const SF_TWEAKS = [
     notes: ['Controls and sound. What you see in flight is under Starfighter display.'],
     groups: [
       {
-        title: 'Flight controls',
+        title: 'Controls in the Starfighter modes',
         settings: [
           sens('mouse', 'IDC_TWEAK_SF_MOUSE', 'Mouse sensitivity', "How far the mouse moves your craft's stick in the Starfighter modes."),
           sens(

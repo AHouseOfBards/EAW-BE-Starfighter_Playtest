@@ -103,6 +103,14 @@ export function gunParts(name, turret, barrel) {
   return parts;
 }
 
+// A living gun has no turret and no barrels: it spits from a mouth at its top, whichever way it likes (sflandbase.js `gun`).
+function mouthOf(name) {
+  const data = getModelData(name);
+  if (!data) return null;
+  const z = buildModel(data, { headless: true }).box.max.z;
+  return { yaw: 0, pitch: 0, turret: { x: 0, y: 0, z }, pivot: { x: 0, y: 0, z }, tips: [{ x: 3, y: 0, z: 0 }] };
+}
+
 // Where tip `k` of gun `u` is with its barrels at (yaw, pitch) in its own frame; the middle of them all with none.
 export function tipOf(u, G, yaw, pitch, k, out) {
   const P = G.parts,
@@ -281,9 +289,12 @@ export function gunStep(world, u) {
   G.wait = --G.left > 0 ? W.pulseDelay : (W.recharge * (u.mods?.weaponDelay ?? 1)) / (u.bonus?.fireRate || 1);
 }
 
+// What a gun of type `T` fires from, or null for one that never can.
+export const partsOf = T =>
+  gunParts(T.str('Space_Model_Name'), T.str('Turret_Bone_Name'), T.str('Barrel_Bone_Name')) || (T.str('SF_Mouth') ? mouthOf(T.str('Space_Model_Name')) : null);
+
 function makeGun(u) {
-  const T = u.type,
-    parts = gunParts(T.str('Space_Model_Name'), T.str('Turret_Bone_Name'), T.str('Barrel_Bone_Name'));
+  const parts = partsOf(u.type);
   if (!parts) return null;
   return {
     parts,
