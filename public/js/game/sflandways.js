@@ -12,7 +12,8 @@ const STEP = 10, // units between two points of a line
   KEPT = 150, // points of that kept
   NEAR = 1500, // craft further than this from every tunnel leave no way behind them
   OUT = 520, // how far past an open end its line goes on, turned along the canyon there...
-  RISE = 230; // ...and how far up it leads by then
+  RISE = 230, // ...and how far up it leads by then
+  EARLY = 30; // points before the middle of an opening overhead where the climb through it begins
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v),
   turnOf = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -46,6 +47,26 @@ export function waysOf(land) {
     line.forEach((q, i) => q.push(W.z[0] + ((W.z[1] - W.z[0]) * i) / n + W.h / 2));
     return { name: W.name, line, w: W.w, h: W.h, wide: !!W.wide, from: 0, to: n, start: line[0], end: line.at(-1) };
   });
+  // (and the streets over such levels, from the roofs down: in there too a pilot flies where the other flew)
+  for (const D of land.opts.decks || []) {
+    const flat = D.p.map(q => [q[0], q[1]]),
+      line = evenly(rounded(flat, D.r || 0)),
+      deck = q => {
+        // (its height at the nearest part of the line given)
+        let z = D.p[0][2],
+          near = Infinity;
+        for (let i = 1; i < D.p.length; i++) {
+          const [a, b] = [D.p[i - 1], D.p[i]],
+            l = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1,
+            k = clamp(((q[0] - a[0]) * (b[0] - a[0]) + (q[1] - a[1]) * (b[1] - a[1])) / l, 0, 1),
+            d = Math.hypot(a[0] + (b[0] - a[0]) * k - q[0], a[1] + (b[1] - a[1]) * k - q[1]);
+          if (d < near) [near, z] = [d, a[2] + (b[2] - a[2]) * k];
+        }
+        return z;
+      };
+    line.forEach(q => q.push(deck(q) / 2));
+    ways.push({ name: 'street', line, w: D.w, h: -Math.max(...D.p.map(q => q[2])) - 10, wide: true, sky: true, from: 0, to: line.length - 1, start: line[0], end: line.at(-1) });
+  }
   const same = (a, b) => at(a, b),
     joined = q => ways.filter(W => same(W.start, q) || same(W.end, q)).length > 1;
   for (const W of ways) {
@@ -53,9 +74,9 @@ export function waysOf(land) {
     W.wellStart = joined(W.start);
     W.wellEnd = joined(W.end);
     // (out through an opening over its end)
-    const up = land.opts.ways[ways.indexOf(W)].up;
-    if (up?.[0]) W.upStart = tail(land, W.line[0], W.line[5]);
-    if (up?.[1]) W.upEnd = tail(land, W.line.at(-1), W.line.at(-6));
+    const up = land.opts.ways[ways.indexOf(W)]?.up;
+    if (up?.[0]) W.upStart = tail(land, W.line[Math.min(EARLY, W.to - 5)], W.line[Math.min(EARLY + 5, W.to)]);
+    if (up?.[1]) W.upEnd = tail(land, W.line[Math.max(5, W.to - EARLY)], W.line[Math.max(0, W.to - EARLY - 5)]);
     if (W.wide) {
       W.box = W.line.reduce((b, q) => [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])], [Infinity, Infinity, -Infinity, -Infinity]);
       continue;
@@ -228,8 +249,12 @@ export function followWays(world, u, foe, mate, top, order) {
       while (k > t.length - 12 && k >= 0 && !t[k][3]) k--;
       if (k < 0 || !t[k][3]) continue;
       const W = t[k][3];
-      while (k > 0 && t[k - 1][3] === W) k--;
-      if ((t.length - k) * LANE + Math.hypot(t[k][0] - u.x, t[k][1] - u.y) > (o === mate ? 700 : skill.wayReach)) continue;
+      if (W.sky && o === mate) continue; // (a street has room for a wing beside its leader)
+      while (!W.wide && k > 0 && t[k - 1][3] === W) k--;
+      if (W.wide) {
+        const i = nearest(t, u, Math.max(0, t.length - 70), 260);
+        if (i < 0 || (t.length - i) * LANE > (o === mate ? 700 : skill.wayReach)) continue;
+      } else if ((t.length - k) * LANE + Math.hypot(t[k][0] - u.x, t[k][1] - u.y) > (o === mate ? 700 : skill.wayReach)) continue;
       if (W.wide) {
         // (down through an opening after it, the very way it went)
         const i = nearest(t, u, Math.max(0, k - 45), 260);
@@ -246,7 +271,7 @@ export function followWays(world, u, foe, mate, top, order) {
     if (!F && mate && !foe) {
       const t = land.trails.get(mate),
         W = t?.at(-1)?.[3];
-      if (!W || t.at(-1)[4]) return false;
+      if (!W || W.sky || t.at(-1)[4]) return false;
       const L = W.line,
         a = t[Math.max(0, t.length - 6)],
         b = t.at(-1),
@@ -263,6 +288,11 @@ export function followWays(world, u, foe, mate, top, order) {
   const a = inside(land, u.x, u.y, u.z || 0);
   let g = null,
     bend = 0;
+  // (up out of the lowest level: now it is on the one above, and goes on along that to its next way up)
+  if (F.leaves && a?.way.wide && !a.way.sky && a.way !== F.under && Math.abs(a.way.line[a.i][2] - (u.z || 0)) < 70) {
+    F.leaves = false;
+    F.way = null;
+  }
   if (a && !F.leaves && (!F.way || F.way !== a.way)) {
     // (in: which way along it, by the way it flies)
     const L = a.way.line,
@@ -282,6 +312,11 @@ export function followWays(world, u, foe, mate, top, order) {
   // on a level under a street, and out of it again: where the other flew
   const k = F.in && t && !F.leaves && (a ? a.way.wide : F.tracks) ? nearest(t, u, Math.max(0, (F.at || 0) - t.gone - 2), 320) : -1;
   F.tracks = k >= 0 && k < t.length - 3;
+  if (!F.tracks && a?.way.sky && !F.leaves) {
+    // open to the sky: its own pilot flies it again
+    st.inWay = null;
+    return false;
+  }
   if (F.tracks) {
     F.at = t.gone + k;
     F.join = null;
@@ -307,10 +342,10 @@ export function followWays(world, u, foe, mate, top, order) {
       dir = F.dir;
     const well = dir > 0 ? W.wellEnd : W.wellStart,
       last = dir > 0 ? L.length - 1 : 0;
-    if ((!t || F.of.dead) && W.wide && !F.leaves && (dir > 0 ? W.upEnd : W.upStart) && (F.i - last) * dir >= -12) {
+    if ((!t || F.of.dead) && W.wide && !F.leaves && (dir > 0 ? W.upEnd : W.upStart) && (F.i - last) * dir >= -EARLY) {
       // nobody to follow any more: up through the opening there
       const up = dir > 0 ? W.upEnd : W.upStart;
-      Object.assign(F, { leaves: true, way: { line: up, w: W.w, h: W.h, from: 0, to: 0 }, dir: 1, i: 0 });
+      Object.assign(F, { leaves: true, under: W, way: { line: up, w: W.w, h: W.h, from: 0, to: 0 }, dir: 1, i: 0 });
       g = up[Math.min(up.length - 1, Math.round(look / STEP))];
     }
     if (well && (j - last) * dir >= 0) {

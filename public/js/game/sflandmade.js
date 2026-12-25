@@ -66,7 +66,7 @@ export const MADE = {
       { name: 'C3a', w: 240, h: 314, r: 0, wide: true, up: [1, 1], z: [-1120, -1120], p: [[160, -2750], [402, -1748]] },
       { name: 'C3b', w: 240, h: 314, r: 0, wide: true, up: [1, 0], z: [-1120, -1120], p: [[402, -1748], [700, -500]] }
     ],
-    kinds: { CUT: 480, ROOFS: 6, TOWER: 6, MARK: 6, DEEP: 80 },
+    kinds: { CUT: 800, ROOFS: 6, TOWER: 13, MARK: 6, DEEP: 80 },
     // its streets with more levels under them: the line down the middle, [x, y, height of the deck] each, and how wide.
     // Computer pilots keep over the decks unless they follow another down (sflandways.js); what is under them is drawn only
     // where it can be seen (sflandview.js).
@@ -81,13 +81,13 @@ export const MADE = {
     // its flying traffic (sflandtraffic.js)
     lanes: [
       // in by the Long Cut, off up Temple Reach
-      { p: [[-9000, -620], [-1230, -620], [-1100, -420], [-3950, 7100]], r: 260, z: -130, speed: 74, gap: 90 },
+      { p: [[-9000, -620], [-1130, -620], [-1000, -400], [-3820, 7100]], r: 260, z: -130, speed: 74, gap: 90 },
       // from the Senate through the Portal, out by the Long Cut
-      { p: [[-1000, -7200], [330, -1900], [560, -380], [-9000, -380]], r: 260, z: -215, speed: 74, gap: 90 },
+      { p: [[-790, -7200], [470, -1900], [640, -380], [-9000, -380]], r: 260, z: -215, speed: 74, gap: 90 },
       // the freight on the second level of the Long Cut, and on the third
-      { p: [[-5300, -655], [5300, -655]], z: -705, speed: 58, gap: 110 },
-      { p: [[5300, -345], [-5300, -345]], z: -560, speed: 58, gap: 110 },
-      { p: [[5300, -615], [-5300, -615]], z: -1000, speed: 46, gap: 120 }
+      { p: [[-5300, -635], [5300, -635]], z: -705, speed: 58, gap: 110 },
+      { p: [[5300, -365], [-5300, -365]], z: -560, speed: 58, gap: 110 },
+      { p: [[5300, -595], [-5300, -595]], z: -1000, speed: 46, gap: 120 }
     ]
   }
 };
