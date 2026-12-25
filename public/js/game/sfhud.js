@@ -1278,7 +1278,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         ctx.font = `bold ${Math.round(10 * uiScale)}px ${FONT_MONO}`;
         const bw = ctx.measureText(spTxt).width + 22 * uiScale;
         ctx.fillStyle = 'rgba(8, 28, 44, 0.82)';
-        const [px, py] = plateAt(bw, 99);
+        const [px, py] = plateAt(bw, 120);
         ctx.fillRect(px, py, bw, 20 * uiScale);
         ctx.strokeStyle = 'rgba(92, 242, 255, 0.75)';
         ctx.lineWidth = 1.1;
@@ -1306,7 +1306,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
         const text = `[${key}] ` + parts.map(p => p.t).join('   ');
         ctx.font = `bold ${Math.round(10 * uiScale)}px ${FONT_MONO}`;
         const bw = ctx.measureText(text).width + 22 * uiScale,
-          [px, by] = plateAt(bw, 121); // (in the cockpit: under the ion warning, sfion.js, and above the warning lights on top of the screens)
+          [px, by] = plateAt(bw, 172); // (under the ion warning: sfion.js)
         const ready = parts.some(p => p.c === '#ffd86b'),
           on = parts.some(p => p.c === '#8ef0ff');
         ctx.fillStyle = 'rgba(8, 22, 34, 0.8)';

@@ -140,7 +140,7 @@ export function drawIonView(ctx, u, { width, height, scale = 1, cockpit = 0, lab
     const w = 250 * scale,
       h = 36 * scale,
       x = cx - w / 2,
-      y = cy + (cockpit < 0.5 ? 128 : 84) * scale, // (in the cockpit the Hero Ability's plate is under it: sfhud.js)
+      y = cy + 128 * scale,
       pulse = 0.75 + 0.25 * Math.sin(now * 9);
     let total = left;
     for (const s of u.statuses) if (s.kind === 'ENGINES_OFF' || s.kind === 'ION') total = Math.max(total, s.dur);

@@ -22,24 +22,30 @@ export function nearBolt(length, width, age, flown, out) {
   return out;
 }
 
+// How far the point (x, y, z) is from the line from `eye` along (dx, dy, dz).
+const offLine = (eye, x, y, z, dx, dy, dz) => {
+  const ox = x - eye.x,
+    oy = y - eye.y,
+    oz = z - eye.z,
+    ahead = ox * dx + oy * dy + oz * dz;
+  return Math.sqrt(Math.max(0, ox * ox + oy * oy + oz * oz - ahead * ahead));
+};
+
 // How much of a bolt is drawn for the pilot in the cockpit it left: its front is at (x, y, z), flying along (dx, dy, dz),
 // `wide` its half width and `long` its length. A gun close to the pilot's line of sight (the Clutch fighter's ion guns)
 // sends its bolts out right before the eye, where one would fill the middle of the view: such a bolt is drawn from where
 // it is small enough, the nearer the line the farther out. One that passes three half widths off is drawn whole.
 const EYE_CLEAR = 8;
 export function clearOfEye(eye, x, y, z, dx, dy, dz, wide, long) {
-  const ox = x - eye.x,
-    oy = y - eye.y,
-    oz = z - eye.z,
-    ahead = ox * dx + oy * dy + oz * dz,
-    off = Math.sqrt(Math.max(0, ox * ox + oy * oy + oz * oz - ahead * ahead)),
-    from = EYE_CLEAR * (3 * wide - off);
+  const ahead = (x - eye.x) * dx + (y - eye.y) * dy + (z - eye.z) * dz,
+    from = EYE_CLEAR * (3 * wide - offLine(eye, x, y, z, dx, dy, dz));
   return from > 0 ? Math.max(0, Math.min(long, ahead - from)) : long;
 }
 
 // The flash of a shot `p` the pilot's craft `u` has just fired, and its light on the craft (`lit`, the renderer's feed of
-// bolt lights; null with extra effects off). The flash goes along with the craft, at the gun.
-export function gunFlash(p, u, inv, tint, sprites, lit) {
+// bolt lights; null with extra effects off). The flash goes along with the craft, at the gun. From the cockpit `eye` is the
+// pilot's: the flash of a gun right beside the line of sight is left out, as it would lie over the middle of the view.
+export function gunFlash(p, u, inv, tint, sprites, lit, eye = null) {
   const age = p.age;
   if (age >= LIGHT.time) return;
   const back = p.flown * inv,
@@ -51,7 +57,8 @@ export function gunFlash(p, u, inv, tint, sprites, lit) {
     fx = x + Math.cos(u.heading) * cp * go,
     fy = y + Math.sin(u.heading) * cp * go,
     fz = z + Math.sin(u.pitch || 0) * go,
-    k = 1 - age / FLASH.time;
+    clear = eye ? Math.min(1, Math.max(0, offLine(eye, x, y, z, p.vx * inv, p.vy * inv, p.vz * inv) / FLASH.size - 0.4)) : 1,
+    k = (1 - age / FLASH.time) * clear;
   if (k > 0) {
     sprites.add(fx, fy, fz, FLASH.size * (0.7 + 0.3 * k), tint[0], tint[1], tint[2], 0.9 * k);
     sprites.add(fx, fy, fz, FLASH.size * 0.4, 1, 0.96, 0.88, 0.9 * k);

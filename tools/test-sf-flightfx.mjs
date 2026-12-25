@@ -36,6 +36,11 @@ gunFlash(shot(0.06), craft, 1 / 800, [1, 0, 0], s, l);
 assert.deepEqual([s.list.length, l.list.length], [2, 2], 'after the flash only its light');
 gunFlash(shot(0.1), craft, 1 / 800, [1, 0, 0], s, l);
 assert.equal(l.list.length, 2, 'then neither');
+for (const [side, n] of [[4, 0], [3.5, 0], [-3, 2]]) {
+  const f = batch();
+  gunFlash(shot(0.02), craft, 1 / 800, [1, 0, 0], f, null, { x: 2, y: side, z: 0 });
+  assert.equal(f.list.length, n, `in the cockpit no flash over the middle of the view (${side})`);
+}
 
 const smoke = (health, d, n = 1) => {
   const h = new HurtCraft(),
