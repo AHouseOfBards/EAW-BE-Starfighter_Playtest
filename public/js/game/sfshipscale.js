@@ -4,7 +4,8 @@
 //
 // A fleet ship takes its length from SHIP_LENGTH_M, the faction table or its mod's rule (sffactions.js). One with none
 // of them keeps the size-class factor of sim.js; a structure with none keeps its EaW size. A starfighter takes its size
-// from CRAFT_SIZE_M or its mod's rule, and one with neither keeps its EaW size.
+// from its mod's own list (sffactions.js craftMetres), CRAFT_SIZE_M or its mod's rule, and one with none keeps its EaW
+// size.
 //
 // The scale is fitted to the common 9,200-unit space map, where a Star Destroyer is about 30% of the map. On a smaller
 // map every fleet ship shrinks by the same share (the fighters do not), so the fleets still fit. A larger map keeps the
@@ -166,11 +167,14 @@ const CRAFT_SIZE_M = {
 const sideOf = (box, axis) => box.max[axis] - box.min[axis];
 const longest = box => Math.max(sideOf(box, 'x'), sideOf(box, 'y'), sideOf(box, 'z'));
 
+// The name of a craft's model, as the lists of sizes have it.
+export const craftModel = type => type.str('Space_Model_Name').toLowerCase().replace(/\.alo$/, '');
+
 // The scale a starfighter of `type`, whose model has bounding box `box`, is drawn at in a starfighter mode; 0 when its
 // size is not known.
 export function sfCraftScale(type, box) {
   if (!type || !box) return 0;
-  const [metres, axis] = CRAFT_SIZE_M[type.str('Space_Model_Name').toLowerCase().replace(/\.alo$/, '')] || [];
+  const [metres, axis] = type._sfCraftMetres || CRAFT_SIZE_M[craftModel(type)] || [];
   const side = axis ? sideOf(box, axis) : 0;
   if (side > 0) return (metres * UNITS_PER_METRE) / side;
   return (type._sfModelMetres || 0) * type.num('Scale_Factor', 1) * UNITS_PER_METRE;

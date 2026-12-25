@@ -49,12 +49,13 @@ import { slipHides, slipOf } from './sfslip.js';
 import { cutRemains, slipClouds } from './sfslipspace.js';
 import { toneSky } from './sfscenery.js';
 import { ShotStyles } from './sfshotstyles.js';
-import { ENGINE_DROP, craftLook, effectScale, toneCraft } from './sfcraftlook.js';
+import { ENGINE_DROP, craftLook, effectPoints, effectScale, toneCraft } from './sfcraftlook.js';
 import { drawWear } from './sfdamage.js';
 import { SfFx } from './sffx.js';
-import { HurtCraft, drawDust, gunFlash, nearBolt } from './sfflightfx.js';
+import { HurtCraft, drawDust, gunFlash, hasMouth, mouthFlash, nearBolt } from './sfflightfx.js';
 import { SHIP_FLASH, THREAD_LONG, THREAD_WIDE, threadBolt } from './sfbolts.js';
 import { drawnAs, shotLight } from './sffactions.js';
+import { unitTeamColor } from './teamcolor.js';
 import { isFlightView } from './sfcinecams.js';
 import { rendererMethods } from './sfrender.js';
 import { PIT_FOV } from './sfpanels.js';
@@ -1696,7 +1697,8 @@ export class Renderer {
       if (end && u.obj.visible) this.explosion(u.x, u.y, u.z, size, false, this.particleOf(end));
       return;
     }
-    const inst = buildModel(data, { teamColor: u.player && u.player.id >= 0 ? u.player.color : null });
+    const side = u.player?.id >= 0 ? u.player : null,
+      inst = buildModel(data, { teamColor: side && (u.world?.starfighterMode ? unitTeamColor(u.world.colorize !== false, u.type, side.factionName, side.color) : side.color) });
     const holder = new THREE.Group();
     u.syncObj();
     holder.position.copy(u.obj.position);
@@ -1908,7 +1910,7 @@ export class Renderer {
     const state = this.fxParticles.state(px.name);
     if (state !== 'ready') return state === 'missing';
     const l = px.local,
-      shown = u.world?.starfighterMode ? effectScale(px.name) : 1;
+      shown = u.world?.starfighterMode ? effectScale(px.name, u.type) : 1;
     const sys = this.fxParticles.spawn(
       px.name,
       f => {
@@ -1965,7 +1967,7 @@ export class Renderer {
       // (a ring sprite in such an effect, which the game trails out behind as a glowing tube, would sit round the
       // nozzle as a ring when carried: Humanity's Retaliation's ships' engines)
       {
-        points: u.proxyPoints(px),
+        points: u.world?.starfighterMode ? effectPoints(px.name, u.type, u.proxyPoints(px)) : u.proxyPoints(px),
         basis: u.proxyBasis(px),
         local: !!u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)),
         drop: u.world?.starfighterMode && (/engine/i.test(px.name) || /^pe_/i.test(px.name)) ? ENGINE_DROP : null
@@ -2313,6 +2315,7 @@ export class Renderer {
       if (!(this.chase && this.chase.active && this.chase.k >= 0.999 && this.chase.mode !== 'orbit')) this.rig.apply(dt);
       if (this.chase && this.chase.active) this.chase.frame(this.camera, this.rig.x, this.rig.y, 0, null, this.scene, world);
     }
+    this.sfLandView?.clearView(dt);
     if (this.chase) this.chase.updateHyperspaceTunnel(this.camera, this.scene, dt);
     this.planetaryFlight?.pose(true);
     this.camera.updateMatrixWorld();
@@ -2440,6 +2443,7 @@ export class Renderer {
         if (p.hidden) continue;
         const P = p.def;
         if (flown && p.from === flown && !p.missile) gunFlash(p, flown, p.speed > 0 ? 1 / p.speed : 0, shotLight(p) || boltTint(P, p.r, p.g, p.b), this.ownSprites, lit, this.chase?.inCockpit ? cpos : null);
+        else if (p.from?.sfGround && p.age < 0.2 && hasMouth(p.from.type)) mouthFlash(p, p.speed > 0 ? 1 / p.speed : 0, this.ownSprites, lit);
         // (a bolt that is nowhere near the view has nothing more to it once its effects are started: most of them are)
         if (SX !== null && p.fxs !== null && !p.missile) {
           const row = p.row,
@@ -2789,9 +2793,11 @@ export class Renderer {
               ey = u.y + s * lx + c * ly,
               ez = u.z + lz;
             if (isPlayerFighter) {
+              // (drawn over everything: not through the cloud a ground raid's pilot comes in by)
+              const clear = 1 - (this.sfLandView?.cloudy || 0);
               const coreSz = (0.65 + thr * 0.52 + bk * 0.42) * sizeK;
-              ps.add(ex + bx * 0.4 * sizeK, ey + by * 0.4 * sizeK, ez + bz * 0.4 * sizeK, coreSz, Math.min(1, er + bk * 0.2), Math.min(1, eg + bk * 0.2), Math.min(1, eb + bk * 0.2), Math.min(0.75, 0.35 + thr * 0.25 + bk * 0.1));
-              ps.add(ex + bx * 1.2 * sizeK, ey + by * 1.2 * sizeK, ez + bz * 1.2 * sizeK, coreSz * 0.7, er, eg * 0.72, eb * 0.75, Math.min(0.55, 0.2 + thr * 0.2 + bk * 0.12));
+              ps.add(ex + bx * 0.4 * sizeK, ey + by * 0.4 * sizeK, ez + bz * 0.4 * sizeK, coreSz, Math.min(1, er + bk * 0.2), Math.min(1, eg + bk * 0.2), Math.min(1, eb + bk * 0.2), clear * Math.min(0.75, 0.35 + thr * 0.25 + bk * 0.1));
+              ps.add(ex + bx * 1.2 * sizeK, ey + by * 1.2 * sizeK, ez + bz * 1.2 * sizeK, coreSz * 0.7, er, eg * 0.72, eb * 0.75, clear * Math.min(0.55, 0.2 + thr * 0.2 + bk * 0.12));
             }
             if (bk > 0.05) {
               ps.add(ex + bx * 2.2 * sizeK, ey + by * 2.2 * sizeK, ez + bz * 2.2 * sizeK, (0.8 + bk * 0.65) * sizeK, 0.72, 0.92, 1.0, 0.32 * bk);
