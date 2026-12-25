@@ -19,6 +19,8 @@ const sfLook = new THREE.Vector3(),
   sfWide = new THREE.Frustum(),
   sfWideMatrix = new THREE.Matrix4();
 
+// (a lost craft's fire over a planet, in times the size its own data gives)
+const CRAFT_BLAST = 2.2;
 const _shape = [0, 0],
   _near = {},
   isIon = def => (def._sfIon ??= /ION/i.test(def.name)),
@@ -97,6 +99,25 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
       if (!this.sfBackdrop || (this.sfBackdropArt.done && this.sfBackdropArt.mesh?.parent)) return;
       await new Promise(r => setTimeout(r, 0));
     } while (performance.now() < until && !this.sfBackdropArt.gone && this.sfBackdropArt.tiles.length);
+  },
+
+  // A craft is lost: `file` is the fire its game has for that. In a Starfighter battle over a planet it goes up in our own
+  // fire and smoke instead (sffx.js), as the games' fire only adds its light, and over bright ground that is plain white.
+  // False for any other explosion, in space and outside the Starfighter modes.
+  sfCraftBlast(x, y, z, size, file) {
+    if (!file || !this.sfLandView || !this.sfFx?.on) return false;
+    const { fires, types } = (this.sfCraftFires ||= { fires: new Set(), types: new Set() });
+    for (const u of this.sfLandView.air?.world.units || [])
+      if (u.isFighter && !types.has(u.type)) {
+        types.add(u.type);
+        for (const t of ['Death_Explosions', 'Spin_Away_On_Death_Explosion']) {
+          const f = this.particleOf(u.type.list(t)[0] || '');
+          if (f) fires.add(f.toLowerCase());
+        }
+      }
+    if (!fires.has(file.toLowerCase())) return false;
+    this.sfFx.blast(x, y, z, size * CRAFT_BLAST, false, true);
+    return true;
   },
 
   // Shot p with no model of its own (sfbolts.js); `inv` is one over its speed. The pilot's own (`own`) are as long as
