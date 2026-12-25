@@ -2337,6 +2337,9 @@ export const SF_SOURCES = {
     // craftHitMax: the most one hit from a ship takes from a craft (sfshipguns.js shipHitLimit): its MAC shells and
     // missiles are made to break ships, and the lightest craft here has 54 points of hull and shields together
     craftHitMax: { gun: 24, ordnance: 40 },
+    // ownTorps: a craft's torpedoes that do 15,000 where others do 125: they hit ships as its own profile's do
+    // (sfshipguns.js craftShotAtShip)
+    ownTorps: /COVN_CLUSTER_TORPEDO|UNSC_SHIVA/i,
     // icons: an Icon_Name the mod has no picture for, and the mod's own picture of the same craft
     icons: { 'I_BUTTON_UNSC_BROADSWORD.TGA': 'I_BUTTON_UNSC_BROAD.TGA' },
     // weaponClasses: how heavy a fleet ship's shot is drawn (sfshipscale.js), first match by projectile name. The mod's

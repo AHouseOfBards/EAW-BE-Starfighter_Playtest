@@ -28,6 +28,10 @@ export const CRUISE = {
   after: { hit: 5, fire: 3, turn: 1.5 }
 };
 
+// Over a planet the ground makes the same speed look slow, and the ways to fly are longer: every craft is a tenth faster
+// (`pace`, sfstats.js), and a cruise builds up in 4 s rather than 7 (an X-wing) and holds through harder turns.
+export const OVER_LAND = { pace: 1.1, build: 0.6, turn: 0.85, boosted: 0.95 };
+
 // The fastest `u` can cruise, its top speed being `top`: 0 when it cannot.
 export function cruiseSpeed(u, top) {
   if (u.sfEventBomber || !(top > 0)) return 0;
@@ -51,10 +55,11 @@ export function stepCruise(world, u, dt, { top, from = top, ready, load = 0, boo
   c.held = boosting;
   const push = boosting && c.inCruise;
   const most = cruiseSpeed(u, top),
-    wait = CRUISE.after;
+    wait = CRUISE.after,
+    { build, turn, boosted } = world.sfLand ? OVER_LAND : CRUISE;
   c.until = Math.max(c.until, (u.lastHitTime ?? -99) + wait.hit);
   if (firing) c.until = Math.max(c.until, now + wait.fire);
-  if (load > (push ? CRUISE.boosted : CRUISE.turn)) c.until = Math.max(c.until, now + wait.turn);
+  if (load > (push ? boosted : turn)) c.until = Math.max(c.until, now + wait.turn);
   if (!ready || now < c.until || !(most > from) || ionLeft(u) > 0) {
     if (c.speed) c.drop = Math.max(1, most - top) / CRUISE.drop;
     c.speed = 0;
@@ -66,7 +71,7 @@ export function stepCruise(world, u, dt, { top, from = top, ready, load = 0, boo
   // (boosting, it makes for its cruising speed as fast as its engines take it there; let go, it keeps what it has gained)
   if (c.boosted && !push) c.speed = Math.min(c.speed, Math.max(from, u.speed));
   c.boosted = push;
-  c.speed = push ? most * CRUISE.boostOver : Math.min(most, Math.max(c.speed, from, boosting ? u.speed : 0) + ((most - top) / CRUISE.build) * dt);
+  c.speed = push ? most * CRUISE.boostOver : Math.min(most, Math.max(c.speed, from, boosting ? u.speed : 0) + ((most - top) / build) * dt);
   return c.speed;
 }
 

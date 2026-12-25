@@ -38,8 +38,9 @@ const FLYBY = { ahead: 1.2, side: 1.2, up: 0.4, past: 7, far: 60, wait: 4 };
 
 const UNDER_HIGH = 0.6;
 
-// How much further than it flies the pilot's craft is drawn banked in a full turn (radians): 20 degrees more, 40 in all.
-const MORE_BANK = 0.35,
+// How much further than it flies the pilot's craft is drawn banked in a turn: `per` radians for each radian a second it
+// turns, `most` at most (45 degrees more, 65 in all), so the bank goes with the turn the craft makes and not the stick.
+const MORE_BANK = { per: 0.55, most: 0.8 },
   _bank = new THREE.Matrix4();
 
 // The speed streaks' pictures (ChaseView._makeVfxTexture), by kind.
@@ -577,7 +578,8 @@ export const chaseMethods = ({ LOOK, FEEL, WEIGHTY, FRAME, _box, _fwd, _up, _rig
     this.bankUnit = u;
     if (fp) {
       const rolling = Math.abs(fp.rollRate) > 0.05,
-        to = rolling ? 0 : -Math.max(-1, Math.min(1, fp.yawRate * 1.2)) * MORE_BANK,
+        turn = u?.fstate?.rotVelYaw ?? -fp.yawRate,
+        to = rolling ? 0 : Math.max(-MORE_BANK.most, Math.min(MORE_BANK.most, turn * MORE_BANK.per)),
         was = this.moreBank || 0;
       this.moreBank = was + (to - was) * (1 - Math.exp(-(Math.abs(to) > Math.abs(was) ? 5 : 3.5) * dt));
     }
