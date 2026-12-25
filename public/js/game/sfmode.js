@@ -44,8 +44,19 @@ import { countPilots } from './sftally.js';
 
 export * from './sfstats.js';
 
-// Flash Action: the whole battle's clock. When it runs out the side that has taken more of the other's fleet wins.
-export const FA_MATCH_TIME = 1200;
+// Flash Action: how long until the last fight, in which both Flagships come in and the first one lost decides the battle,
+// and how long that lasts. If both are still there at its end, the side whose Flagship is less hurt wins.
+export const FA_MATCH_TIME = 720;
+export const FA_LAST_FIGHT = 240;
+// The last fight: what a side's Flagship has lost of its hull as it comes in, for each of its frigates destroyed; how
+// often bomber strikes jump in, both sides' at once, and how long they last (seconds); how much of its damage a strike
+// does then (about three of them destroy a Flagship); and how hard the ships hit each other.
+export const FA_FRIGATE_TOLL = 0.1;
+const LAST_STRIKE_FIRST = 12,
+  LAST_STRIKE_EVERY = 62,
+  LAST_STRIKE_HIT = 0.2,
+  LAST_BARE_STRIKE = 1.5,
+  LAST_SHIP_FIRE = 0.35;
 export const BF2_MATCH_TIME = 1200; // a Fleet Battle's clock: tickets normally end it long before
 
 // The scoreboard's order, the same in every mode and on every page. Highest score first (every BP earned: kills,
@@ -509,7 +520,8 @@ export class StarfighterMode {
     }
 
     for (const p of w.players) {
-      if (p.id < 0 || p.sfCommander) continue;
+      // (nor a side a mod's script has made for a faction that is not in the battle: scripts.js inBattle)
+      if (p.id < 0 || p.sfCommander || !this.teamState.has(p.team.id)) continue;
       this.playerState.set(p.id, {
         player: p,
         bp: 0,
@@ -685,12 +697,12 @@ export class StarfighterMode {
     // A strike's bombers' torpedoes and missiles hit ships harder (the Protect/Intercept objective), weighted so each
     // faction's strike lands about as hard (sfstats.js strikeWeight); their guns hit as any craft's do. A Deep
     // Strike strike's torpedoes do set shares of their objective instead (sfdeepstrike.js strikeHit).
-    if (R.strikeVsShips && !target.isFighter && from.sfEventBomber && ORDNANCE.test(opts.proj?.name || '')) k *= R.strikeVsShips * (from.sfStrikeWeight || 1);
+    if (R.strikeVsShips && !target.isFighter && from.sfEventBomber && ORDNANCE.test(opts.proj?.name || '')) k *= R.strikeVsShips * (from.sfStrikeWeight || 1) * (this.phase === 'last_fight' ? LAST_STRIKE_HIT * (from.maxShield > 0 ? 1 : LAST_BARE_STRIKE) : 1);
     // Deep Strike: the bomber strikes do the real damage to the target and its cruisers, pilots' guns much less, and
     // their guns go a little easier on fighters.
     if (R.hitScale && (!target.isFighter !== !from.isFighter || target.sfLoad !== undefined)) k *= R.hitScale(this, target, from, amount, opts);
     // Fleets trade volleys without melting each other: starfighters and bombers decide the objectives.
-    if (!target.isFighter && !from.isFighter) k *= R.shipVsShip;
+    if (!target.isFighter && !from.isFighter) k *= this.phase === 'last_fight' ? LAST_SHIP_FIRE : R.shipVsShip;
     // Fleet Battle's set pieces go easier on fighters, so the corvettes are the real anti-fighter threat.
     if (target.isFighter && from.sfSetPiece) k *= R.setPieceVsFighter;
     // A stray hit from a ship gun that cannot aim at craft lands no harder than the ship's heaviest gun that can.
@@ -890,10 +902,51 @@ export class StarfighterMode {
     return { st: a, why: score.length - 1 };
   }
 
-  // Flash Action's last minute, under the top bar: who wins if the clock runs out now, and why.
+  // How many of a Flash Action side's frigates are destroyed, of the four it has.
+  frigatesLost(st) {
+    return st.tier >= 3 ? 4 : Math.max(0, 2 * (st.tier || 0) - st.frigates.filter(f => f && !f.dead).length);
+  }
+
+  // When the battle's clock runs out (s of battle time), the last fight's time included once it is on.
+  matchEnd() {
+    return this.rules.matchTime + (this.phase === 'last_fight' ? FA_LAST_FIGHT : 0);
+  }
+
+  // Flash Action's clock is up: whichever Flagships are not here yet come in, each short of some of its hull for the
+  // frigates its side has lost, the ships close in, and the first Flagship destroyed loses the battle. Neither side has
+  // the offense now, and both sides' bomber strikes come at the same time.
+  beginLastFight() {
+    const [a, b] = this.teams.map(t => this.teamState.get(t.id));
+    this.endStrikes();
+    const comes = [a, b].filter(st => st.tier < 3),
+      y = this.lastFightY(comes);
+    for (const st of comes) {
+      const lost = this.frigatesLost(st);
+      this.warpInDefenseTier(st, 3, { x: this.lastFightX(st), y });
+      if (st.flagship) st.flagship.health = st.flagship.maxHealth * (1 - FA_FRIGATE_TOLL * lost);
+    }
+    this.phase = 'last_fight';
+    this.attackerTeamIdx = -1;
+    this.phaseTimer = this.morale = 0;
+    this.eventTimer = LAST_STRIKE_FIRST;
+    this.world.onEvent('sfPhaseBanner', {
+      attackerTeamId: a.team.id,
+      atkTitle: 'THE LAST FIGHT',
+      atkSubtitle: 'BOTH FLAGSHIPS ARE HERE · DESTROY THEIRS FIRST',
+      defTitle: 'THE LAST FIGHT',
+      defSubtitle: 'BOTH FLAGSHIPS ARE HERE · DESTROY THEIRS FIRST'
+    });
+  }
+
+  // Flash Action's last minute, under the top bar: before the last fight, what the frigates lost so far take off this
+  // side's Flagship; in it, who wins if the clock runs out now, and why.
   flashTimeLeadText(mySt) {
     const [a, b] = this.teams.map(t => this.teamState.get(t.id));
     if (!a || !b || !mySt) return null;
+    if (this.phase !== 'last_fight') {
+      const hull = st => (st.tier >= 3 ? Math.round((100 * (st.flagship?.health || 0)) / (st.flagship?.maxHealth || 1)) : Math.round(100 * (1 - FA_FRIGATE_TOLL * this.frigatesLost(st))));
+      return `LAST FIGHT NEXT · OUR FLAGSHIP AT ${hull(mySt)}%, THEIRS AT ${hull(this.otherTeam(mySt))}%`;
+    }
     const { st, why } = this.flashTimeLead(a, b),
       we = st === mySt;
     return `${we ? 'WE' : 'THEY'} WIN ON TIME · ${TIME_LEAD_WHY[why][we ? 0 : 1]}`;
@@ -1001,7 +1054,7 @@ export class StarfighterMode {
   // Flash Action morale: team 0 pushes toward +100, team 1 toward -100. A dogfight goes to the side that reaches 100;
   // during an offense the defenders take it back at FA_FLIP (their end of the bar as drawn).
   shiftMorale(teamIdx, amount) {
-    if (this.kind !== 'flash_action' || this.world.winner) return;
+    if (this.kind !== 'flash_action' || this.phase === 'last_fight' || this.world.winner) return;
     const sign = teamIdx === 0 ? 1 : -1;
     this.morale = Math.max(-100, Math.min(100, this.morale + sign * amount));
     if (this.phase !== 'dogfight') this.morale = this.attackerTeamIdx === 0 ? Math.min(FA_LEAD, this.morale) : Math.max(-FA_LEAD, this.morale);
@@ -1023,6 +1076,15 @@ export class StarfighterMode {
     if (this.attackerTeamIdx >= 0) return 1 - this.attackerTeamIdx;
     const score = i => [...this.playerState.values()].filter(ps => ps.player.team === this.teams[i]).reduce((n, ps) => n + (ps.score || 0), 0);
     return score(1) > score(0) ? 1 : 0;
+  }
+
+  // Both sides' bomber strikes end: what is left of them jumps out.
+  endStrikes() {
+    for (const st of this.teamState.values()) {
+      if (this.strikeOf(st)) this.withdrawStrike(st.aiBombers.flatMap(sq => (!sq || sq.dead ? [] : sq.isSquad ? [...sq.fighters] : [sq])));
+      st.aiBombers = [];
+    }
+    this.activeEvent = this.strikeLate = null;
   }
 
   // Whether side `st` has a bomber strike out, in its time or past it.
@@ -1136,11 +1198,38 @@ export class StarfighterMode {
   // Flash Action's phase clock: a dogfight's end gives one side the offense. An attack that runs out of time stalls,
   // and a short dogfight decides who attacks next.
   updateFlashAction(dt) {
+    if (this.phase === 'last_fight') return this.updateLastFight(dt);
     if (!(this.phaseTimer > 0)) return;
     this.phaseTimer = Math.max(0, this.phaseTimer - dt);
     if (this.phaseTimer > 0) return;
     if (this.phase === 'dogfight') this.beginOffense(this.dogfightWinner());
     else this.stallOffense();
+  }
+
+  // The last fight's bomber strikes: one side's, then the other's.
+  updateLastFight(dt) {
+    this.eventTimer -= dt;
+    if (this.eventTimer > 0) return;
+    this.eventTimer = LAST_STRIKE_EVERY;
+    this.endStrikes();
+    // (at the same moment, so neither side's Flagship is hit first: the one strike is kept as a late one is)
+    const [a, b] = this.teams.map(t => this.teamState.get(t.id));
+    this.triggerBomberStrikeEvent(a, true);
+    const first = this.activeEvent;
+    this.activeEvent = null;
+    this.triggerBomberStrikeEvent(b, true);
+    this.activeEvent ? (this.strikeLate = first) : (this.activeEvent = first);
+    if (!this.activeEvent) return;
+    // (both leave together, as the next ones come: endStrikes)
+    this.activeEvent.expiresAt = this.time + LAST_STRIKE_EVERY + 1;
+    this.world.onEvent('sfPhaseBanner', {
+      kind: 'bomber_raid',
+      attackerTeamId: a.team.id,
+      atkTitle: 'BOMBER STRIKES ON BOTH SIDES',
+      atkSubtitle: 'PROTECT OUR BOMBERS · STOP THEIRS',
+      defTitle: 'BOMBER STRIKES ON BOTH SIDES',
+      defSubtitle: 'PROTECT OUR BOMBERS · STOP THEIRS'
+    });
   }
 
   // Puts each person's name on the craft they fly (sfFlier), for their teammates' HUDs (sfhud.js), and takes it off a
@@ -1180,7 +1269,8 @@ export class StarfighterMode {
     }
     this.time += dt;
     const R = this.rules;
-    if (R.matchTime && this.time >= R.matchTime) {
+    if (R.matchTime && this.time >= this.matchEnd() && this.kind === 'flash_action' && this.phase !== 'last_fight') this.beginLastFight();
+    if (R.matchTime && this.time >= this.matchEnd()) {
       this.endReason = 'time';
       this.declareVictory(this.timeWinner());
       return;
@@ -1277,6 +1367,7 @@ export class StarfighterMode {
       const over = this.time >= this.activeEvent.expiresAt;
       if (over && R.strikeLeaves) this.withdrawStrike(this.activeEvent.units);
       // (the bombers of one that is over but does not leave fight on, and keep their marks)
+      if (over && this.strikeLate && this.strikeLate.attackerTeamId !== this.activeEvent.attackerTeamId) this.withdrawStrike(this.strikeLate.units), (this.strikeLate = null);
       if (over && !R.strikeLeaves && this.activeEvent.units.length)
         this.strikeLate = { attackerTeamId: this.activeEvent.attackerTeamId, units: [...(this.strikeLate?.units || []), ...this.activeEvent.units] };
       if (!this.activeEvent.units.length || over) this.activeEvent = null;
@@ -1364,7 +1455,9 @@ export class StarfighterMode {
     const defending = this.kind === 'flash_action' && mySt && this.phase !== 'dogfight' && this.attackerTeamIdx >= 0 && mySt.index !== this.attackerTeamIdx;
     if (defending) {
       for (const f of mySt.frigates) if (arrived(f)) objectives.push({ x: f.x, y: f.y, z: f.z || 0, label: 'PROTECT', color: '#7dff9c' });
-      if (mySt.tier >= 3 && arrived(mySt.flagship)) objectives.push({ x: mySt.flagship.x, y: mySt.flagship.y, z: mySt.flagship.z || 0, label: 'PROTECT FLAGSHIP', color: '#7dff9c' });
+    }
+    if (defending || this.phase === 'last_fight') {
+      if (mySt?.tier >= 3 && arrived(mySt.flagship)) objectives.push({ x: mySt.flagship.x, y: mySt.flagship.y, z: mySt.flagship.z || 0, label: 'PROTECT FLAGSHIP', color: '#7dff9c' });
     }
     if (mySt && !convoy && arrived(mySt.target)) {
       if (!systems.length) objectives.push({ x: mySt.target.x, y: mySt.target.y, z: mySt.target.z || 0, label: 'PROTECT', color: '#7dff9c' });
@@ -1382,6 +1475,7 @@ export class StarfighterMode {
       const isFriendlyStrike = strike.attackerTeamId === mySt?.team?.id;
       if (strike === this.strikeLate || strike.kind === 'bomber_raid') {
         activeEventLabel = isFriendlyStrike ? 'PROTECT FRIENDLY BOMBERS' : 'INTERCEPT ENEMY BOMBERS';
+        if (this.phase === 'last_fight' && this.strikeLate && this.activeEvent) activeEventLabel = 'PROTECT OUR BOMBERS · STOP THEIRS';
       }
       for (const u of strike.units) {
         if (arrived(u))
@@ -1403,9 +1497,9 @@ export class StarfighterMode {
       kind: this.kind,
       phase: this.phase,
       phaseTimer: this.phaseTimer,
-      matchTimeLeft: this.rules.matchTime ? Math.max(0, this.rules.matchTime - this.time) : null,
+      matchTimeLeft: this.rules.matchTime ? Math.max(0, this.matchEnd() - this.time) : null,
       nextStep: this.kind === 'flash_action' ? this.flashNextStep(mySt, enSt) : this.kind === 'flight_academy' ? this.academyTally() : null,
-      timeLead: this.kind === 'flash_action' && this.rules.matchTime && this.rules.matchTime - this.time <= TIME_LEAD_SHOWN && !this.world.winner ? this.flashTimeLeadText(mySt) : null,
+      timeLead: this.kind === 'flash_action' && this.rules.matchTime && this.matchEnd() - this.time <= TIME_LEAD_SHOWN && !this.world.winner ? this.flashTimeLeadText(mySt) : null,
       morale: this.morale,
       attackerTeamIdx: this.attackerTeamIdx,
       myTeamIdx: mySt?.index ?? 0,
@@ -1433,6 +1527,7 @@ export class StarfighterMode {
   flashNextStep(mySt, enSt) {
     if (!mySt || !enSt) return null;
     if (this.phase === 'dogfight') return 'WIN THE DOGFIGHT TO TAKE THE OFFENSE';
+    if (this.phase === 'last_fight') return 'DESTROY THEIR FLAGSHIP FIRST';
     const offense = mySt.index === this.attackerTeamIdx,
       st = offense ? enSt : mySt,
       verb = offense ? 'DESTROY' : 'PROTECT';

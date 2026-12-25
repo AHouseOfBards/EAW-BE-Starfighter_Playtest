@@ -16,20 +16,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  windows:
-    if: github.event_name == 'push'
-    uses: ./.github/workflows/signpath-test.yml
-    secrets:
-      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-
+  # (this fork has no SignPath account: its Windows app is built here with the others, without a Windows signature)
   build:
     strategy:
       # one system failing to build does not stop the others; the release needs Windows only
       fail-fast: false
       matrix:
-        # Tag builds get Windows from the signing job. Manual builds stay local to Actions.
-        system: ${{ fromJSON(github.event_name == 'push' && '["macos","linux"]' || '["macos","linux","windows"]') }}
+        system: [macos, linux, windows]
         include:
           - system: macos
             runner: macos-latest
@@ -134,12 +127,12 @@ jobs:
           retention-days: 14
 
   publish:
-    needs: [windows, build, android]
+    needs: [build, android]
     permissions:
       contents: write
       actions: read
     # publishes when at least the Windows build made it; a missing macOS, Linux or Android build is left out
-    if: ${{ !cancelled() && github.event_name == 'push' && needs.windows.result == 'success' }}
+    if: ${{ !cancelled() && github.event_name == 'push' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

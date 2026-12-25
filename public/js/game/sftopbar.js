@@ -7,6 +7,7 @@
 import { drawFit } from './hudtext.js';
 import { HERO_BP_COST } from './sffactions.js';
 import { FA_FLIP } from './sfmode.js';
+import { sideColour } from './sfcolours.js';
 
 const OURS = '#5cf2ff',
   THEIRS = '#ff6b52',
@@ -24,6 +25,11 @@ const frac = (a, b) => (b > 0 ? Math.max(0, Math.min(1, a / b)) : 0);
 // `sf`: sfmode.js getHudState. The left is the pilot's own side, except in Deep Strike, where the attackers'
 // tickets are on the left and the target is on the right for both sides.
 export function topBarModel(sf) {
+  const m = modelOf(sf);
+  for (const q of [m.left, m.right, m.note, m.count, ...(m.bars || [])]) if (q) q.color = sideColour(q.color); // (the pilot's choice)
+  return m;
+}
+function modelOf(sf) {
   const mine = (sf.myTeamIdx === 1 ? sf.team1 : sf.team0) || {},
     theirs = (sf.myTeamIdx === 1 ? sf.team0 : sf.team1) || {};
   if (sf.kind === 'deep_strike' && sf.deepStrike) {
@@ -57,6 +63,20 @@ export function topBarModel(sf) {
       ],
       note: { text: `${mine.tickets ?? 0} TICKETS`, color: OURS },
       count: { text: `${theirs.tickets ?? 0} TICKETS`, color: THEIRS }
+    };
+  }
+  // Flash Action's last fight: each side's Flagship.
+  if (sf.phase === 'last_fight') {
+    const a = mine.flagshipPct ?? 0,
+      b = theirs.flagshipPct ?? 0;
+    return {
+      ...sides,
+      bars: [
+        { frac: frac(a, 100), color: OUR_BAR },
+        { frac: frac(b, 100), color: THEIR_BAR }
+      ],
+      note: { text: `OUR FLAGSHIP ${a}%`, color: OURS },
+      count: { text: `THEIR FLAGSHIP ${b}%`, color: THEIRS }
     };
   }
   // Flash Action: one bar for both sides, and the clock of this push beside the objective.
@@ -158,9 +178,9 @@ export function drawTopBar(ctx, sf, { cx, width, scale: k, fontUi, fontNum, unde
     }
   } else {
     ctx.fillRect(x + pad, barY, inner, barH);
-    ctx.fillStyle = OUR_BAR;
+    ctx.fillStyle = sideColour(OUR_BAR);
     ctx.fillRect(x + pad, barY, inner * m.shared, barH);
-    ctx.fillStyle = THEIR_BAR;
+    ctx.fillStyle = sideColour(THEIR_BAR);
     ctx.fillRect(x + pad + inner * m.shared, barY, inner * (1 - m.shared), barH);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(cx - 1, barY - 2 * k, 2, barH + 4 * k);

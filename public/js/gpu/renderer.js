@@ -646,6 +646,8 @@ export class GPURenderer {
 
   trackGeoOwner(mapName, key, geo, recordField) {
     if (!key || !geo) return;
+    // (on record already, as at every draw but its first: a list many share is long to walk. dropGeometry forgets both)
+    if (this.geoKeys?.get(geo)?.[recordField].has(key)) return;
     const owners = (this[mapName] ||= new WeakMap());
     let set = owners.get(key);
     if (!set) owners.set(key, (set = new Set()));

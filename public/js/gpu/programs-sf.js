@@ -337,6 +337,308 @@ fn sunlit(wp: vec3f) -> f32 {
 }`
 });
 
+// game/sfherolight.js: the Hero abilities' bands of light, balls of energy, skins of light on a hull, and flat fronts.
+const HERO_HASH = `
+fn heroHash(p: f32) -> f32 { return fract(sin(p * 12.9898) * 43758.5453); }
+fn heroBump(x: f32) -> f32 { return exp(-x * x); }
+fn heroMod(p: vec2f, r: vec2f) -> vec2f { return p - r * floor(p / r); }
+fn heroHex(p: vec2f) -> vec2f {
+  let r = vec2f(1.0, 1.7320508); let h = r * 0.5; let a = heroMod(p, r) - h; let b = heroMod(p - h, r) - h;
+  let g = select(b, a, dot(a, a) < dot(b, b)); let q = abs(g); let id = p - g;
+  return vec2f(0.5 - max(dot(q, h), q.x), heroHash(floor(id.x * 2.0 + 0.5) * 1.7 + floor(id.y * 2.0 + 0.5) * 9.1));
+}`;
+const fours = names => names.map((n, i) => [n, 4, i + 1]);
+const sfHeroBand = simple({
+  name: 'sfHeroBand',
+  match: m => m.isShaderMaterial && m.name === 'sfHeroBand',
+  textures: ['grain'],
+  soft: true,
+  vertex: () => [['position', 3, 0]],
+  perInstance: fours(['bandA', 'bandB', 'bendA', 'bendB', 'bandTint', 'bandLook']),
+  code: () => `${HERO_HASH}
+struct VIn { @location(0) position: vec3f, @location(1) A: vec4f, @location(2) B: vec4f, @location(3) TA: vec4f, @location(4) TB: vec4f, @location(5) tint: vec4f, @location(6) look: vec4f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec4f, @location(1) vTint: vec4f, @location(2) vLook: vec2f, @location(3) vView: vec2f }
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut;
+  let y = i.position.y;
+  let p = (P.view * vec4f(mix(i.A.xyz, i.B.xyz, y), 1.0)).xyz; let w = (P.view * vec4f(mix(i.TA.xyz, i.TB.xyz, y), 0.0)).xyz;
+  let far = length(p); let wide = mix(i.A.w, i.B.w, y); let s = max(wide, far * 0.0008);
+  var side = cross(w, p / max(far, 1e-3));
+  let l = length(side);
+  side = select(vec3f(1.0, 0.0, 0.0), side / max(l, 1e-6), l > 1e-4);
+  let near = smoothstep(1.5, 9.0, far / (1.0 + wide)) * smoothstep(0.03, 0.2, l);
+  o.vP = vec4f(i.position.x, mix(i.TA.w, i.TB.w, y), y, far);
+  o.vTint = vec4f(i.tint.rgb, mix(i.tint.a, i.look.x, y) * near * mix(0.35, 1.0, wide / s)); o.vLook = i.look.yz; o.vView = vec2f(-p.z, s);
+  o.pos = glDepth(P.proj * vec4f(p + side * i.position.x * s, 1.0));
+  return o;
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let x = v.vP.x; let u = v.vP.y; let t = v.vLook.y; let s = v.vLook.x; let g = max(0.0, 1.0 - x * x); let A = v.vTint.a;
+  let slow = select(1.0, 0.12, s > 1.5);
+  let n1 = textureSample(grainT, grainS, vec2f(u * 0.09 - t * 1.1 * slow, x * 0.16 + 0.3)); let n2 = textureSample(grainT, grainS, vec2f(u * 0.21 - t * 1.9 * slow, x * 0.27 + 0.71));
+  let soft = softFade(v.pos, v.vView);
+  let hot = mix(v.vTint.rgb, vec3f(1.0), 0.72); var c = vec3f(0.0); var a = 0.0; var hide = 0.0;
+  if (s < 0.5) {
+    a = g * g * (0.18 + 0.75 * n1.r + 0.75 * n2.g * n2.g);
+    c = (v.vTint.rgb * a + hot * exp(-x * x * 26.0) * g * (0.35 + 0.75 * n1.r)) * A;
+  } else if (s < 1.5) {
+    c = (hot * exp(-x * x * 90.0) * 1.5 + v.vTint.rgb * exp(-x * x * 9.0) * g * 0.5) * A;
+  } else if (s < 2.5) {
+    a = g * smoothstep(1.0 - A, 1.75 - A, n1.r * 0.75 + n2.r * 0.45 + g * 0.35) * min(1.0, A * 1.6);
+    c = v.vTint.rgb * a * (0.75 + 0.6 * n2.g);
+  } else if (s < 3.5) {
+    let row = floor((x + 1.0) * 2.5); let run = u * (1.1 + 0.5 * heroHash(row)) - t * (7.0 + 5.0 * heroHash(row + 7.0)); let bit = step(0.52, heroHash(floor(run) + row * 17.0));
+    let cell = bit * (1.0 - smoothstep(0.36, 0.5, abs(fract(run) - 0.5))) * (1.0 - smoothstep(0.3, 0.5, abs(fract((x + 1.0) * 2.5) - 0.5)));
+    c = (v.vTint.rgb * (cell * g * 1.1 + g * g * 0.22) + hot * cell * g * 0.35) * A;
+  } else if (s < 4.5) {
+    a = g * smoothstep(0.15, 0.85, n1.r * 0.7 + n2.r * 0.35 + g * 0.45 - (1.0 - A) * 0.55) * min(1.0, A * 1.5);
+    c = v.vTint.rgb * (0.55 + 0.7 * n2.r) * a; hide = a * 0.92;
+  } else {
+    let e = 4.0 * v.vP.z * (1.0 - v.vP.z);
+    c = (v.vTint.rgb * g * g + hot * exp(-x * x * 16.0) * g) * e * A;
+  }
+  return vec4f(c, hide) * soft;
+}`
+});
+const sfHeroBall = simple({
+  name: 'sfHeroBall',
+  match: m => m.isShaderMaterial && m.name === 'sfHeroBall',
+  textures: ['grain'],
+  vertex: () => [['position', 3, 0]],
+  perInstance: fours(['ballX', 'ballY', 'ballZ', 'ballTint', 'ballLook', 'ballHit']),
+  code: () => `${HERO_HASH}
+struct VIn { @location(0) position: vec3f, @location(1) X: vec4f, @location(2) Y: vec4f, @location(3) Z: vec4f, @location(4) tint: vec4f, @location(5) look: vec4f, @location(6) hit: vec4f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vN: vec3f, @location(1) vP: vec3f, @location(2) vTint: vec4f, @location(3) vLook: vec4f, @location(4) vHit: vec4f, @location(5) vW: vec3f }
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut;
+  var p = i.position; if (i.look.x < 0.5 || (i.look.x > 1.5 && (i.look.x < 2.5 || i.look.x > 3.5))) { p *= 1.0 + 0.055 * sin(p.x * 3.1 + p.z * 2.3 + i.look.y * 1.3) + 0.045 * sin(p.y * 4.3 - p.x * 1.9 - i.look.y * 1.7); }
+  let at = vec3f(i.X.w, i.Y.w, i.Z.w) + i.X.xyz * p.x + i.Y.xyz * p.y + i.Z.xyz * p.z;
+  o.vP = p; o.vW = P.cameraPosition - at; o.vTint = i.tint; o.vLook = i.look; o.vHit = i.hit;
+  o.vN = i.X.xyz * p.x / dot(i.X.xyz, i.X.xyz) + i.Y.xyz * p.y / dot(i.Y.xyz, i.Y.xyz) + i.Z.xyz * p.z / dot(i.Z.xyz, i.Z.xyz);
+  o.pos = glDepth(P.proj * P.view * vec4f(at, 1.0));
+  return o;
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let p = normalize(v.vP); let n = normalize(v.vN); let s = dot(n, normalize(v.vW)); let f = 1.0 - abs(s); let m = v.vLook.x; let t = v.vLook.y; let A = v.vTint.a;
+  let q = p.yz / (1.0 + abs(p.x)); let slot = floor(t * 17.0);
+  let noisy = m > 1.5 && m < 2.5; let bow = m > 4.5 && m < 5.5; let turn = atan2(p.z, abs(p.y));
+  let q1 = select(select(q * 0.62 + vec2f(p.x * 0.3 - t * 0.16, t * 0.05), vec2f(p.x * 0.25 + t * 1.7, turn * 0.6), bow), q * 1.1 + heroHash(slot) * 3.0, noisy);
+  let q2 = select(select(q * 1.15 + vec2f(p.x * 0.55 + t * 0.11, 0.4 - t * 0.09), vec2f(p.x * 0.5 + t * 2.9, turn * 1.1), bow), q * vec2f(4.0, 13.0) + heroHash(slot + 9.0) * 5.0, noisy);
+  let a1 = textureSample(grainT, grainS, q1); let a2 = textureSample(grainT, grainS, q2);
+  let hot = mix(v.vTint.rgb, vec3f(1.0), 0.65); var c = vec3f(0.0); var a = 0.0; var hide = 0.0; let rim = f * f * 1.25;
+  if (m < 0.5 || m > 5.5 || (m > 3.5 && m < 4.5)) {
+    let x = p.x + (a1.r - 0.5) * 0.25; let front = 1.25 - 2.5 * v.vLook.z; let on = smoothstep(front - 0.02, front + 0.06, x); let edge = select(0.0, exp(-abs(x - front) * 11.0), v.vLook.z < 1.0);
+    let veins = pow(a1.g, 3.0) * 0.7 + pow(a2.g, 4.0) * 0.6; var lit = 0.0;
+    if (m < 0.5) { lit = rim * (0.22 + 1.1 * a1.r * a1.r + 0.45 * a2.r) + veins * (0.08 + 1.1 * f * f) + edge * (0.35 + veins); }
+    else if (m > 5.5) {
+      var blade = 0.5 + 0.5 * sin(3.0 * atan2(p.z, p.y) + p.x * 4.5 - t * 3.4 + (a1.r - 0.5) * 2.4); blade *= blade; blade *= blade;
+      lit = blade * (0.34 + 0.8 * f) * (0.3 + 1.5 * a2.r) * smoothstep(0.2, 0.9, length(p.yz)) + edge * (0.35 + veins);
+    } else {
+      let h = heroHex(q * 7.0); let line = 1.0 - smoothstep(0.0, 0.07, h.x); let beat = 0.5 + 0.5 * sin(t * 5.0 + h.y * 40.0);
+      lit = rim * 0.75 + (line * 0.55 + beat * beat * 0.2) * (0.05 + f * f * 0.7) + edge * (0.35 + line);
+    }
+    let burn = a1.r * 0.7 + a2.r * 0.3 - v.vLook.w * 1.1;
+    a = lit * on * smoothstep(-0.02, 0.12, burn) + select(0.0, 0.7 * exp(-abs(burn) * 22.0) * (0.15 + f), v.vLook.w > 0.0);
+    c = mix(v.vTint.rgb, hot, clamp(a * 0.7 + edge * 0.5, 0.0, 1.0)) * a;
+  } else if (m < 1.5) {
+    let d = distance(p, v.vHit.xyz); let k = v.vHit.w; let e = 1.0 - (1.0 - k) * (1.0 - k); let r = 0.95 * e; let w = 0.05 + 0.1 * e;
+    let ring = heroBump((d - r) / w) + 0.55 * heroBump((d - r * 0.55) / w); var web = exp(-d * d * 3.2) * (0.15 + a2.g * a2.g * 1.6);
+    let h = heroHex(q * 7.0); if (v.vLook.z > 0.5) { web = exp(-d * d * 3.2) * (1.0 - smoothstep(0.0, 0.09, h.x) + 0.35 * h.y); }
+    a = (ring * (0.4 + 0.9 * a1.r) * 0.8 + web * 0.9 + heroBump(d / 0.16) * (1.0 - k) * 1.4) * (1.0 - k) * (1.0 - k);
+    c = mix(v.vTint.rgb, hot, clamp(a, 0.0, 1.0)) * a;
+  } else if (m < 2.5) {
+    let bandAt = floor((p.x * 0.7 + p.z) * 13.0 + heroHash(slot) * 5.0); let torn = step(0.42, heroHash(bandAt + slot * 3.1));
+    a = (f * f * 2.0 + 0.05) * smoothstep(0.3, 0.75, a1.r) * (0.35 + 1.1 * smoothstep(0.35, 0.85, a2.b)) * (0.3 + 0.7 * torn);
+    c = mix(v.vTint.rgb, hot, 0.25 * a2.b) * a;
+  } else if (m < 3.5) {
+    if (s < 0.0) { discard; }
+    let lit = 0.18 + 0.75 * max(0.0, dot(n, normalize(vec3f(0.4, -0.3, 0.85)))) + 0.5 * rim; let to = dot(p, v.vHit.xyz); let eye = smoothstep(0.92, 0.96, to) * v.vHit.w;
+    let plate = 1.0 - v.vHit.w * max(0.65 * exp(-abs(p.z) * 26.0), max(0.65 * exp(-abs(abs(p.x) - 0.5) * 30.0), 0.8 * smoothstep(0.82, 0.86, to)));
+    c = v.vTint.rgb * lit * plate * (0.75 + 0.4 * a2.r) + vec3f(1.0, 0.16, 0.08) * eye * 1.4; hide = 1.0;
+  } else {
+    let x = max(0.0, p.x); a = x * x * (f * f * 0.9 + 0.12) * (0.2 + 1.5 * a1.g * a1.g * a2.r + 0.5 * a2.g * a2.g);
+    c = mix(v.vTint.rgb, hot, clamp(a, 0.0, 1.0)) * a;
+  }
+  let bank = 0.5 + 0.5 * sin(p.x * 2.3 + p.y * 3.1 - t * 0.9) * sin(p.z * 2.9 - p.x * 1.7 + t * 0.7);
+  let melt = select(select(smoothstep(0.0, 0.85, abs(s)) * (0.55 + 1.5 * bank * bank), smoothstep(0.0, 0.5, abs(s)), m > 0.5 && m < 1.5), 1.0, m > 2.5 && m < 3.5);
+  return vec4f(c * A * melt * select(1.0, 0.45, s < 0.0), hide * A);
+}`
+});
+const sfHeroSkin = simple({
+  name: 'sfHeroSkin',
+  match: m => m.isShaderMaterial && m.name === 'sfHeroSkin',
+  textures: ['grain'],
+  vertex: () => [
+    ['position', 3, 0],
+    ['normal', 3, 1]
+  ],
+  params: [
+    ['frame', 'm4'],
+    ['tint', 'c3'],
+    ['power', 'f'],
+    ['look', 'v4'],
+    ['sweep', 'v4'],
+    ['lamp', 'v4']
+  ],
+  code: () => `${HERO_HASH}
+struct VIn { @location(0) position: vec3f, @location(1) normal: vec3f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vN: vec3f, @location(1) vC: vec3f, @location(2) vO: vec3f, @location(3) vW: vec3f }
+fn turnOf(m: mat4x4f, n: vec3f) -> vec3f { return (m * vec4f(n, 0.0)).xyz; }
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut;
+  let q = i.position + select(vec3f(0.0), i.normal * D.lamp.x / length(D.model[0].xyz), D.look.x > 6.5);
+  o.vO = turnOf(D.frame, i.normal); let w = D.model * vec4f(q, 1.0); o.vW = P.cameraPosition - w.xyz; o.vN = turnOf(D.model, i.normal);
+  o.vC = (D.frame * vec4f(i.position, 1.0)).xyz;
+  let v = P.view * w; o.pos = glDepth(P.proj * vec4f(v.xyz * 0.9985, 1.0));
+  return o;
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let look = D.look; let sweep = D.sweep; let lamp = D.lamp; let tint = D.tint; let power = D.power;
+  let m = look.x; let t = look.y; let f = 1.0 - abs(dot(normalize(v.vN), normalize(v.vW))); let rim = pow(clamp(f, 0.0, 1.0), look.w);
+  let w = abs(v.vO); let c = v.vC; let sheet = m > 6.5; let p0 = select(select(c.yz, c.xy, w.z > w.x), c.xz, w.y > max(w.x, w.z));
+  let p = select(p0, vec2f(c.x, c.y + c.z * 0.5), sheet); let p2 = select(p0, vec2f(c.x + c.y * 0.2, c.z * 1.4 + c.y * 0.35), sheet);
+  let slot = floor(t * 19.0); let noisy = m > 3.5 && m < 4.5;
+  let a1 = textureSample(grainT, grainS, p * 0.42 * sweep.w + select(vec2f(t * 0.21, t * 0.04), vec2f(heroHash(slot), heroHash(slot + 3.0)), noisy));
+  let a2 = textureSample(grainT, grainS, p2 * select(0.83, 2.3, noisy) * sweep.w + select(vec2f(t * 0.37, 0.4 - t * 0.09), vec2f(heroHash(slot + 5.0), heroHash(slot + 7.0)), noisy));
+  let d = c.x + (a1.r - 0.5) * 0.3 - sweep.x; let ahead = smoothstep(-0.04, 0.04, d); let on = select(select(1.0, 1.0 - ahead, sweep.z < -0.5), ahead, sweep.z > 0.5); let edge = exp(-abs(d) / max(sweep.y, 0.001));
+  var a = 0.0; let hot = mix(tint, vec3f(1.0), 0.6);
+  let q0 = P.cameraPosition - v.vW - sweep.xyz; let a3 = textureSample(grainT, grainS, q0.xy * 0.03 + q0.z * 0.02);
+  if (m > 6.5) {
+    // (a field that lies close round the hull: thin at its outline, so that no line is drawn there, in banks that drift)
+    let kind = lamp.y; let s = abs(dot(normalize(v.vN), normalize(v.vW))); let front = 1.25 - 2.5 * lamp.z; let x1 = c.x + (a1.r - 0.5) * 0.3; var lit1 = 0.0; let run = 0.5 + 0.5 * sin(c.x * 9.0 - t * 6.0 + a1.r * 5.0);
+    let bank = 0.35 + 1.3 * smoothstep(0.3, 0.75, a1.r * 0.65 + a2.r * 0.35); let seam = select(0.0, exp(-abs(x1 - front) * 12.0), lamp.z < 1.0);
+    if (kind < 0.5) { lit1 = (0.16 + 0.5 * f + 0.9 * pow(a2.g, 3.0)) * bank; }
+    else if (kind < 1.5) { let h = mix(heroHex(vec2f(c.x, c.z) * 11.0), heroHex(c.xy * vec2f(6.0, 11.0)), smoothstep(0.55, 0.7, w.z / length(w))); lit1 = 0.12 + 0.35 * f + (1.0 - smoothstep(0.0, 0.08, h.x)) * 0.8 * bank + 0.25 * smoothstep(0.7, 1.0, sin(t * 3.0 + h.y * 40.0)); }
+    else if (kind < 2.5) { lit1 = (0.1 + 0.4 * f + 1.5 * run * run * run * a2.r) * bank; }
+    else if (kind < 3.5) { lit1 = smoothstep(0.36, 0.7, a1.r) * (0.14 + 1.5 * pow(0.5 + 0.5 * sin(a2.r * 24.0 + a1.r * 9.0 + heroHash(slot) * 6.3), 5.0)) * (0.45 + 0.55 * heroHash(slot + 11.0)); }
+    else { lit1 = pow(max(0.0, dot(normalize(v.vO), vec3f(1.0, 0.0, 0.0))), 2.0) * (0.3 + 1.4 * a2.r * run); }
+    let burn1 = a1.r * 0.7 + a2.r * 0.3 - lamp.w * 1.1;
+    a = (lit1 * smoothstep(front - 0.03, front + 0.08, x1) * smoothstep(-0.02, 0.12, burn1) + seam * (0.4 + a2.g)) * smoothstep(0.02, 0.75, s) * power;
+    a *= mix(1.0, smoothstep(0.08, 0.62, f), look.z);
+    a = 0.62 * (1.0 - exp(-1.2 * a)) * select(1.0, 0.2, dot(v.vN, v.vW) < 0.0);
+    return vec4f(mix(tint, hot, clamp(a * 0.5 + seam * 0.4, 0.0, 1.0)) * a, 0.0);
+  }
+  if (m > 5.5) {
+    var n = normalize(v.vN); let r = length(q0); let h = dot(q0, lamp.xyz); let age = t - r / look.z; let thin = max(0.7, length(v.vW) * 0.0011);
+    n *= select(1.0, -1.0, dot(n, v.vW) < 0.0);
+    let in1 = step(0.0, age) * step(r, look.w); let h1 = h + (a3.r - 0.5) * 2.2; let old = max(age, 0.0);
+    let scar = (exp(-abs(h1) / thin) * exp(-old * 1.1) + 0.45 * exp(-abs(h1) / (thin * 5.0)) * exp(-old * 2.2)) * in1 * lamp.w;
+    let front = exp(-abs(age) * look.z / (thin * 4.5)) * step(r, look.w + 6.0) * (0.35 + 0.65 * f) * select(1.0, exp(-abs(h) / 7.0), lamp.w > 0.9); let lit = max(0.0, -sign(h) * dot(n, lamp.xyz)) * exp(-abs(h) / 45.0) * exp(-old * 1.9) * in1;
+    let warm = mix(vec3f(1.0, 0.42, 0.12), hot, exp(-old * 1.7));
+    return vec4f((warm * scar * 2.0 + hot * front * 1.3 + tint * lit * 0.75) * power, 0.0);
+  }
+  if (m < 0.5) {
+    a = (rim * 1.1 + (pow(a1.g, 3.0) + 0.8 * pow(a2.g, 4.0)) * (0.25 + 0.6 * f)) * on * smoothstep(look.z - 0.02, look.z + 0.14, a1.r * 0.7 + a2.r * 0.3 + 0.02) + edge * (0.5 + a2.g);
+  } else if (m < 1.5) {
+    var q = vec3f(c.x, abs(c.y), abs(c.z)) - lamp.xyz; q.x *= select(1.0, 0.45, q.x < 0.0);
+    var h = max(0.0, 1.0 - length(q) / lamp.w); h = h * h * (0.7 + 0.6 * a1.r) * power;
+    return vec4f(tint * h * 1.5 + hot * h * h * 1.1 + vec3f(1.0, 0.9, 0.75) * h * h * h * h, 0.0);
+  } else if (m < 2.5) {
+    let surge = fract(a1.r * 1.7 - t * 0.85); let crawl = exp(-surge * 4.5) + 0.12; let cut = 0.35 + 0.65 * step(0.35, fract(a2.r * 2.3 + heroHash(slot)));
+    a = (pow(a1.g, 5.0) * 3.2 + pow(a2.g, 7.0) * 2.6) * crawl * cut + rim * (0.25 + 0.5 * crawl) * cut + edge * (0.3 + a2.g);
+  } else if (m < 3.5) {
+    a = (rim * (0.25 + 1.5 * a1.r * a2.r) + pow(a2.g, 5.0) * 0.25) * on + edge * (0.35 + 0.9 * a2.g);
+  } else if (m < 4.5) {
+    a = smoothstep(0.45, 0.8, a1.r) * (step(0.6, a2.b) * (0.25 + 0.9 * f) + a2.g * a2.g * 0.4) + rim * 0.25;
+  } else {
+    let wave = 0.5 + 0.5 * sin(c.x * 11.0 - t * 17.0 + a1.r * 3.0);
+    a = rim * 0.85 + wave * wave * wave * wave * (0.12 + 0.55 * a2.r);
+  }
+  a *= power;
+  return vec4f(mix(tint, hot, clamp(a * 0.6, 0.0, 1.0)) * a, 0.0);
+}`
+});
+const sfHeroFront = simple({
+  name: 'sfHeroFront',
+  match: m => m.isShaderMaterial && m.name === 'sfHeroFront',
+  textures: ['grain'],
+  vertex: () => [['position', 3, 0]],
+  perInstance: fours(['frontAt', 'frontWay', 'frontTint', 'frontLook']),
+  code: () => `${HERO_HASH}
+struct VIn { @location(0) position: vec3f, @location(1) at: vec4f, @location(2) way: vec4f, @location(3) tint: vec4f, @location(4) look: vec4f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec2f, @location(1) vTint: vec4f, @location(2) vLook: vec4f }
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut;
+  o.vP = i.position.xy; o.vTint = i.tint; o.vLook = i.look;
+  let c = cos(i.way.w); let s = sin(i.way.w); let q = vec2f(i.position.x * c - i.position.y * s, i.position.x * s + i.position.y * c) * i.at.w;
+  let n = i.way.xyz; let flat1 = dot(n, n) >= 0.1;
+  let e = normalize(select(vec3f(-n.y, n.x, 0.0), vec3f(1.0, 0.0, 0.0), abs(n.z) > 0.98 || !flat1)); let f = cross(n, e);
+  let v = select(P.view * vec4f(i.at.xyz, 1.0) + vec4f(q, 0.0, 0.0), P.view * vec4f(i.at.xyz + e * q.x + f * q.y, 1.0), flat1);
+  o.pos = glDepth(P.proj * v);
+  return o;
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let r = length(v.vP); let m = v.vLook.x; let t = v.vLook.y; let w = v.vLook.z; let e = v.vP / max(r, 1e-3);
+  let sheet = m > 0.5 && m < 1.5;
+  let a1 = textureSample(grainT, grainS, select(e * 0.45 + vec2f(v.vLook.w, r * 0.22 - t * 0.35), e * 1.55 + vec2f(v.vLook.w + r * 0.05, t * 0.05), sheet));
+  let a2 = textureSample(grainT, grainS, select(e * 1.3 + vec2f(r * 0.1 - t * 0.12, v.vLook.w), e * 3.7 + vec2f(v.vLook.w, r * 0.09 - t * 0.12), sheet));
+  let hot = mix(v.vTint.rgb, vec3f(1.0), 0.7); var c = vec3f(0.0); let d = r - 0.86; var a = 0.0;
+  if (m < 0.5) {
+    a = select(exp(min(d, 0.0) / w), heroBump(d / (0.35 * w)), d > 0.0) * (0.12 + 1.1 * a1.r * a1.r + 0.6 * a2.g * a2.g);
+    c = mix(v.vTint.rgb, hot, clamp(a * 0.6, 0.0, 1.0)) * a * step(r, 1.0) * (1.0 - smoothstep(0.93, 1.0, r));
+  } else if (m < 1.5) {
+    let x = r / 0.86; let off1 = x * (1.0 + 0.016 * (a1.r - 0.5)) - 1.0; let k = clamp(t, 0.0, 1.0); let late = smoothstep(0.8, 1.5, t); let th = atan2(v.vP.y, v.vP.x);
+    let arc = 0.5 + 0.22 * sin(th * 3.0 + v.vLook.w * 40.0) + 0.16 * sin(th * 7.0 - v.vLook.w * 23.0) + 0.5 * (a1.r - 0.5); let part = (t - 0.86) * 2.2;
+    let rim = select(exp(min(off1, 0.0) / w), heroBump(off1 / (0.4 * w)), off1 > 0.0) * (0.12 + 1.15 * a1.g * a1.r * 2.0) * smoothstep(part - 0.15, part + 0.2, arc) * clamp(1.0 - (t - 1.0) / 0.4, 0.0, 1.0);
+    let ray = a1.g * a1.g * 1.1 + a2.b * a2.b * a2.b * 1.3; let gone = (t - 0.62) * 1.2 + 0.35 * late * (0.5 - arc); let heart = exp(-x * x * 7.0) * (1.0 - k) * (1.0 - k);
+    let tip = 1.0 + 0.07 * a2.g + late * (0.5 * a2.r + 0.3 * a1.g - 0.42); let soft1 = mix(0.05, 0.34, late);
+    let open = smoothstep(gone - 0.4, gone + 0.12, x) * (1.0 - smoothstep(tip - soft1, tip + 0.03, x)) * (1.0 - smoothstep(1.06, 1.16, x));
+    a = (0.07 * (1.0 - late) + 0.66 * ray) * (0.07 + 1.05 * select(exp((1.0 - x) * 24.0), exp((x - 1.0) * 5.5), x < 1.0) + 1.7 * heart) * open;
+    c = mix(v.vTint.rgb, hot, clamp(0.35 * ray + heart, 0.0, 1.0)) * a + mix(hot, vec3f(1.0), 0.65) * rim * 1.9 + hot * heart * 0.55;
+  } else if (m < 2.5) {
+    let q = min(abs(v.vP.x), abs(v.vP.y)) / max(r, 1e-3); let arc = smoothstep(0.30, 0.46, q); let at = r - 0.74;
+    a = (heroBump(at / 0.022) + 0.28 * exp(-abs(at) * 14.0)) * arc + heroBump((r - 0.52) / 0.02) * 0.35 * step(0.5, fract((atan2(v.vP.y, v.vP.x) / 6.2831853 + t * 0.12) * 24.0)) + w * exp(-r * r * 6.0) * 0.4;
+    c = mix(v.vTint.rgb, hot, clamp(a * 0.5 + w * 0.4, 0.0, 1.0)) * a * (1.0 - smoothstep(0.85, 1.0, r));
+  } else if (m < 3.5) {
+    let out1 = max(0.0, 1.0 - r); let rays = a2.g * a2.g * a2.g * exp(-r * 5.0) * 0.9; let bar = exp(-abs(v.vP.y) * 55.0) * pow(max(0.0, 1.0 - abs(v.vP.x)), 3.0) * w;
+    c = hot * (exp(-r * r * 60.0) * 1.3 + bar * 0.5) + v.vTint.rgb * (exp(-r * r * 9.0) * 0.45 + rays + bar * 0.35) * out1 * (0.9 + 0.2 * a1.r);
+  } else {
+    a = max(0.0, 1.0 - r * r); a = a * a * (0.25 + 0.6 * a1.r) + heroBump((r - 0.6) / 0.16) * 0.35 * a1.r; c = mix(v.vTint.rgb, hot, 0.3) * a;
+  }
+  return vec4f(c * v.vTint.a, 0.0);
+}`
+});
+
+const sfHeroRock = simple({
+  name: 'sfHeroRock',
+  match: m => m.isShaderMaterial && m.name === 'sfHeroRock',
+  textures: ['grain', 'stone'],
+  vertex: () => [['position', 3, 0]],
+  perInstance: fours(['rockX', 'rockY', 'rockZ', 'rockTint', 'rockLook', 'rockLamp']),
+  code: () => `
+struct VIn { @location(0) position: vec3f, @location(1) X: vec4f, @location(2) Y: vec4f, @location(3) Z: vec4f, @location(4) tint: vec4f, @location(5) look: vec4f, @location(6) lamp: vec4f }
+struct VOut { @builtin(position) pos: vec4f, @location(0) vP: vec3f, @location(1) vX: vec3f, @location(2) vY: vec3f, @location(3) vZ: vec3f, @location(4) vTint: vec4f, @location(5) vLook: vec4f, @location(6) vLamp: vec4f, @location(7) vW: vec3f }
+fn face(p: vec3f, seed: f32) -> vec4f {
+  var b = vec4f(0.0, 0.0, 1.0, 0.0);
+  for (var i = 0; i < 13; i++) {
+    let j = f32(i); let z = 0.92 - j * 0.153; let w = sqrt(1.0 - z * z); let q = vec3f(w * cos(j * 2.4), w * sin(j * 2.4), z);
+    let k = dot(p, q) / (0.5 + 0.5 * fract(sin(j * 1.7 + seed) * 43.7));
+    if (k > b.w) { b = vec4f(q, k); }
+  }
+  return b;
+}
+fn lit(x: f32) -> f32 { return max(0.0, 0.25 + 0.5 * x + 0.3125 * (1.5 * x * x - 0.5)); }
+@vertex fn vs(i: VIn) -> VOut {
+  var o: VOut;
+  let p = i.position / face(normalize(i.position), i.look.x).w; let at = vec3f(i.X.w, i.Y.w, i.Z.w) + i.X.xyz * p.x + i.Y.xyz * p.y + i.Z.xyz * p.z;
+  o.vP = p; o.vX = i.X.xyz / dot(i.X.xyz, i.X.xyz); o.vY = i.Y.xyz / dot(i.Y.xyz, i.Y.xyz); o.vZ = i.Z.xyz / dot(i.Z.xyz, i.Z.xyz);
+  o.vTint = i.tint; o.vLook = i.look; o.vLamp = i.lamp; o.vW = P.cameraPosition - at;
+  o.pos = glDepth(P.proj * P.view * vec4f(at, 1.0));
+  return o;
+}
+@fragment fn fs(v: VOut) -> @location(0) vec4f {
+  let b = face(normalize(v.vP), v.vLook.x); let w = abs(b.xyz);
+  let uv = select(select(v.vP.xz, v.vP.yz, w.x > w.y), v.vP.xy, w.z > max(w.x, w.y)) * 0.4 + v.vLook.x * 0.37;
+  let g = textureSample(grainT, grainS, uv); let own = textureSample(stoneT, stoneS, uv).rgb; var n = normalize(v.vX * b.x + v.vY * b.y + v.vZ * b.z);
+  if (dot(n, v.vW) < 0.0) { discard; }
+  n = normalize(n + (g.rgb - 0.5) * 0.45);
+  var c = select(v.vTint.rgb * (0.5 + 0.8 * g.r), own, v.vLook.z > 0.5) * (P.ambient + 0.08 + P.sunColor * lit(dot(n, P.sunDir)) + P.fillColor * lit(dot(n, P.fillDir)) + P.fillColor2 * lit(dot(n, P.fillDir2)));
+  c += vec3f(0.25, 0.55, 1.0) * max(0.0, dot(n, v.vLamp.xyz)) * v.vLamp.w * (0.4 + 0.6 * g.r);
+  c += mix(vec3f(1.0, 0.4, 0.1), vec3f(0.75, 0.9, 1.0), v.vLook.y) * step(0.9, b.z) * v.vLook.y * (0.6 + 0.9 * g.g);
+  return vec4f(c * v.vTint.a, v.vTint.a);
+}`
+});
+
 // game/sfcockpitlook.js: a whole cabin (sfPit), and its panes (sfPitGlass). Their light is a block of its own: `cabin`.
 const PIT_ROWS = 19;
 function pit(spec) {
@@ -540,4 +842,4 @@ const sfPitGlass = pit({
 }`
 });
 
-families.push(sfFx, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);
+families.push(sfFx, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfHeroBand, sfHeroBall, sfHeroSkin, sfHeroFront, sfHeroRock, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);
