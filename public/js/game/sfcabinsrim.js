@@ -182,8 +182,8 @@ export function chiss(k, own = null) {
 // round-cornered ports, canvas quilting gone shiny where backs have rubbed it, plates over old holes, and a hand pump for
 // the day the good one stops.
 export function veteran(k, own = null) {
-  const s = materials({ shell: 0x5c5f5c, frame: 0x71746f, tub: 0x3b3d3b, trim: 0xb06a1c, hull: 0x8b8b84, mark: 0x6a5232, floor: 0x4a4b48, leather: 0x4b3a28, roll: 0x3b372d, web: 0x8d8262, face: '#292b2a', ink: '#d3cdb6', lit: { on: 0xff9a2e, good: 0x46d69a, cool: 0x7fc8d8 } }),
-    canvas = soft(0x6b6450, 0.78),
+  const s = materials({ shell: 0x5c5f5c, frame: 0x71746f, tub: 0x3b3d3b, trim: 0xb06a1c, hull: 0x8b8b84, mark: 0x6a5232, floor: 0x4a4b48, leather: 0x4b3a28, roll: 0x3b372d, web: 0x8d8262, face: '#292b2a', ink: '#d3cdb6', lit: { on: 0xff9a2e, good: 0x46d69a, cool: 0x7fc8d8 }, ...own?.tint }),
+    canvas = soft(own?.canvas || 0x6b6450, 0.78),
     slag = bare(0x504c46, 0.5),
     brass = bare(0x9c8344, 0.34),
     red = paint(0x8a2a1e, 0.5),
@@ -223,7 +223,7 @@ export function veteran(k, own = null) {
       });
     });
   }
-  onePilot(k, s, {
+  const kit = {
     sill,
     lip: { line: [[0, -0.0735], [0.2, -0.0735], [0.246, -0.077], [0.268, -0.0885]], thick: 0.046, tall: 0.02, m: s.roll, roll: canvas, r: 0.009 },
     plate: { line: [[-0.255, -0.238], [0.255, -0.238], [0.281, -0.228], [0.293, -0.203], [0.293, -0.12], [0.281, -0.0955], [0.255, -0.0865], [-0.255, -0.0865], [-0.281, -0.0955], [-0.293, -0.12], [-0.293, -0.203], [-0.281, -0.228]], m: patch, deep: 0.06 },
@@ -257,7 +257,8 @@ export function veteran(k, own = null) {
     ],
     skirts: [['CELL', 'AIR', 'PUMP'], ['TOOLS', 'AIR', 'KIT']],
     sit: { wide: 0.45, ribs: 5, head: 0.0 }
-  });
+  };
+  onePilot(k, s, { ...kit, ...own?.dash?.(s) });
   k.both(e => {
     // quilting: under the ports, and up the walls behind the shoulder
     quilt(k, s, flip(e, [[0.641, -0.3, -0.29], [0.668, -0.3, 0.47], [0.632, -0.085, 0.47], [0.641, -0.095, -0.29]]), 7, 2, { m: canvas, d: 0.026 });
@@ -279,12 +280,13 @@ export function veteran(k, own = null) {
     // a plate over a hole that let him down once, and the date it did
     const side = (u, v) => lerp(lerp(at.a, at.A, u), lerp(at.T, at.D, u), v),
       wallAt = (e, u, v, h, fn) => k.on(flip(e, [side(u - 0.1, v - h), side(u + 0.1, v - h), side(u + 0.1, v + h), side(u - 0.1, v + h)]), fn);
-    const plateOn = (w, h, mm) => k.at(0, 0, 0.003, 0, 0, 0.06, () => {
+    // (the wall narrows upward and leans: what is screwed to it stands level with the ports beside it)
+    const plateOn = (w, h, mm) => k.at(0, 0, 0.003, 0, 0, -0.3, () => {
       k.box(w, h, 0.009, mm, 0.002);
       weld(k, [[-w / 2, -h / 2, 0.003], [w / 2, -h / 2, 0.003], [w / 2, h / 2, 0.003], [-w / 2, h / 2, 0.003], [-w / 2, -h / 2, 0.003]], slag, 0.0045);
     });
     wallAt(1, 0.5, 0.42, 0.1, () => plateOn(0.12, 0.16, patch));
-    wallAt(-1, 0.5, 0.45, 0.1, () => k.at(0, 0, 0.012, () => board(k, s, 0.1, 0.15, [[2, [[1, 'text', 'BLOW PORT', 0.7]]], [3, [[1, 'guards', '', ['']]]], [1.6, [[1, 'signs', [['TIGHT', 'good', 'panel']], 1]]]], { dots: 20, body: 0.018 })));
+    wallAt(-1, 0.5, 0.58, 0.1, () => k.at(0, 0, 0.012, 0, 0, 0.36, () => board(k, s, 0.1, 0.15, [[2, [[1, 'text', 'BLOW PORT', 0.7]]], [3, [[1, 'guards', '', ['']]]], [1.6, [[1, 'signs', [['TIGHT', 'good', 'panel']], 1]]]], { dots: 20, body: 0.018 })));
     // how many, in chalk, where only he sees it
     k.at(0, 0.522, -0.565, 0, 0, 0, () => k.at(0, -0.018, 0, 1.0, 0, 0, () => k.panel(0.3, 0.07, p => {
       p.face('#4d504d').worn(15, 3.5, 6, 12);
@@ -379,7 +381,7 @@ export function hutt(k, own = null) {
         const d = m(e, B.map((v, i) => v - A[i])),
           p = m(e, M).map((v, i) => v + f * d[i]),
           r = 0.0265;
-        k.at(...p, 0, Math.atan2(d[0], d[2]), 0, () => k.at(0, 0, 0, -Math.asin(d[1] / Math.hypot(...d)), 0, 0, () => k.torus(r, 0.0055, worn, { seg: 20, tube: 8 })));
+        k.at(...p, 0, Math.atan2(d[0], d[2]), 0, () => k.at(0, 0, 0, HALF - Math.asin(d[1] / Math.hypot(...d)), 0, 0, () => k.torus(r, 0.0055, worn, { seg: 20, tube: 8 })));
       }
       // cheap plate under it all: seams lapped and riveted, not one of them hidden
       const row = (p, q, n, f) => k.bolts(p, q, n, 0.0048, s.steel, f);
@@ -428,12 +430,13 @@ export function hutt(k, own = null) {
     sit: { wide: 0.46, ribs: 4, head: 0.02 }
   });
   // flares in their clips, by the hand that would light one: green for his friends, red for everybody else
+  const clips = own?.clips || -0.03;
   k.both(e => {
-    for (let i = 0; i < 4; i++) k.at(e * 0.575, 0.075, -0.075 + i * 0.03, 0, 0, e * 0.43, () => {
+    for (let i = 0; i < 4; i++) k.at(e * 0.575, 0.075, clips - 0.045 + i * 0.03, 0, 0, e * 0.43, () => {
       k.cyl(0.0105, 0.0105, 0.12, i % 2 ? jade : s.trim, 14);
       k.at(0, 0.064, 0, () => k.cyl(0.0085, 0.0105, 0.012, worn, 14));
     });
-    for (const y of [0.045, 0.105]) k.at(e * (0.594 - (y - 0.045) * 0.46), y, -0.03, 0, 0, e * 0.43, () => (k.box(0.012, 0.012, 0.125, s.gun, 0.002), k.both(q => k.at(e * 0.032, 0, q * 0.05, () => k.box(0.06, 0.009, 0.014, s.gun, 0.002)))));
+    for (const y of [0.045, 0.105]) k.at(e * (0.594 - (y - 0.045) * 0.46), y, clips, 0, 0, e * 0.43, () => (k.box(0.012, 0.012, 0.125, s.gun, 0.002), k.both(q => k.at(e * 0.032, 0, q * 0.05, () => k.box(0.06, 0.009, 0.014, s.gun, 0.002)))));
   });
   // the seal: a bronze strap over the governor's knob, wire through its hasp and a slug of lead on the wire
   k.at(0.41, -0.298, -0.185, () => {
@@ -441,8 +444,8 @@ export function hutt(k, own = null) {
     k.tube([[0.004, 0.0, 0.066], [0.02, 0.018, 0.07], [0.03, 0.0, 0.074], [0.016, -0.002, 0.078]], 0.0016, s.steel);
     k.at(0.022, 0.0, 0.082, () => k.lathe([[0, -0.005], [0.011, -0.004], [0.012, 0.003], [0, 0.005]], lead, { seg: 14, sharp: 0.4 }));
   });
-  // his sign, in the brow: a ring, an eye with a slit in it, and a tail that curls both ways
-  k.at(0, 0.468, -0.585, 0.72, 0, 0, () => {
+  // his sign, in the brow, or wherever this hull has room for it: a ring, an eye with a slit in it, and a tail that curls both ways
+  k.at(...(own?.sign || [0, 0.432, -0.6, 0.72]), 0, 0, () => {
     k.at(0, 0, 0, HALF, 0, 0, () => k.lathe([[0, 0.012], [0.056, 0.012], [0.066, 0.008], [0.07, -0.006], [0.0, -0.012]].reverse(), bronze, { seg: 30, sharp: 0.6 }));
     k.at(0, 0, 0.012, HALF, 0, 0, () => k.torus(0.058, 0.0045, worn, { seg: 32, tube: 8 }));
     k.at(0, 0.004, 0.012, () => k.ball(0.021, jade, { seg: 20 }));
@@ -609,7 +612,7 @@ export function gunboat(k, own = null) {
   // stood beside the hood: the count of what is in the tubes, large, on its own armoured box
   k.both(e => {
     armRest(k, s, e * 0.665, -0.175, 0.12, 0.42);
-    loom(k, s, [[e * 0.5, -0.265, -0.92], [e * 0.605, -0.285, -0.5], [e * 0.652, -0.27, -0.25], [e * 0.655, -0.21, -0.07]], [[0.011, s.rubber, true], [0.008, s.trim], [0.008, s.rubber]], [0.25, 0.55]);
+    loom(k, s, [[e * 0.5, -0.265, -0.92], [e * 0.605, -0.285, -0.5], [e * 0.652, -0.262, -0.25], [e * 0.655, -0.186, -0.06]], [[0.011, s.rubber, true], [0.008, s.trim], [0.008, s.rubber]], [0.25, 0.55]);
   });
   // the crown: plate laid in strips, each lapped over the one ahead of it, and the main cable under its guard
   k.both(e => {

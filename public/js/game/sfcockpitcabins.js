@@ -6,7 +6,7 @@
 
 import { droid, republic, royal, separatist } from './sfcabinsclone.js';
 import { broadsword, heavy, longsword, sabre } from './sfcabinshalo.js';
-import { scimitar, tieAdvanced, tieBomber, tieDefender, tieFighter, tieInterceptor, tiePhantom } from './sfcabinsimperial.js';
+import { scimitar, tieAdvanced, tieBomber, tieDefender, tieFighter, tieInterceptor, tiePhantom, tieV38 } from './sfcabinsimperial.js';
 import { sekotan, vongChamber } from './sfcabinsliving.js';
 import { banshee } from './sfcabinscov.js';
 import { seraph } from './sfcabinsseraph.js';
@@ -492,6 +492,7 @@ Object.assign(CABINS, {
   cutlass: { ...like('gen_corporate', cutlass, { seed: 9 }), of: 'rebel_ywing' },
   k_wing: { ...like('gen_corporate', kWing, { seed: 47 }), of: 'rebel_ywing' },
   pursuer: { ...like('gen_corporate', pursuer, { seed: 23 }), of: 'slave1', mfd: CABINS.slave1.mfd },
+  tie_v38: like('tie_phantom', tieV38, { seed: 38 }),
   scimitar: like('tie_bomber', scimitar, { seed: 97 }),
   janah: like('gen_chiss', janah, { seed: 141 }),
   ginivex: like('gen_separatist', ginivex, { seed: 58 }),
@@ -563,6 +564,7 @@ const OWN = [
   [/^(R_)?K[-_]?WING$/i, 'rebel_ywing', 'k_wing'],
   [/^PURSUER/i, 'slave1', 'pursuer'],
   [/SCIMITAR/i, 'tie_bomber', 'scimitar'],
+  [/^V38_|^WHISPER_TIE/i, 'tie_phantom', 'tie_v38'],
   [/^JANAH/i, 'gen_chiss', 'janah'],
   [/^NTB630$/i, 'gen_republic', 'ntb_wedge'],
   [/^UMBARAN_FIGHTER$/i, 'gen_separatist', 'umbaran'],

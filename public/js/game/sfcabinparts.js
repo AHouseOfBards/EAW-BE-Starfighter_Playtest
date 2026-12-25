@@ -5,6 +5,7 @@
 import { ACROSS, bare, paint, plate, soft } from './sfcockpitkit.js';
 
 export const HALF = Math.PI / 2;
+const SCREW = bare(0x6a6f75, 0.32);
 
 // ---------------------------------------------------------------- parts that more than one craft has
 
@@ -362,13 +363,30 @@ export function bubble(k, rows, m, { n = 5, foot = null, r = 0.013, sill = 0.024
       a = arcs[j].slice();
     a[0] = lerp(a[0], a[1], Math.min(0.4, (f * 0.62) / Math.hypot(...a[1].map((v, u) => v - a[0][u]))));
     limb(k, whole(a), whole(a).map((_, i) => (i === 0 || i === 2 * n ? f : w * (i === n ? 1.15 : 1))), mm, { flat, seg: 12, to });
-    // (and is held there by a collar round the sill)
+    // (and is held there by a cast block round the sill, four screws to a side)
     const near = [j ? arcs[j - 1][0] : foot && lerp(arcs[0][0], [0, foot.y, foot.z], 0.3), arcs[j + 1]?.[0]].filter(Boolean),
       o = arcs[j][0],
-      half = Math.max(w * 1.5, sill * 1.25),
+      half = Math.max(w * 1.7, sill * 1.4),
       ends = near.map(q => lerp(o, q, half / Math.hypot(...q.map((v, u) => v - o[u]))));
     if (ends.length < 2) ends.push(o.map((v, u) => 2 * v - ends[0][u]));
-    k.both(e => limb(k, [ends[0], o, ends[1]].map(p => side(e, p)), [1, 1, 1].map(() => sill * 1.36), m, { flat: 1.12, seg: 14, steps: 3, to: [0, -0.1, 0] }));
+    k.both(e => {
+      const O = side(e, o),
+        unit = v => v.map(c => c / (Math.hypot(...v) || 1)),
+        less = (v, d) => v.map((c, u) => c - d[u] * v.reduce((q, w, i) => q + w * d[i], 0)),
+        cross = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]],
+        along = unit(side(e, ends[1]).map((c, u) => c - side(e, ends[0])[u])),
+        up = unit(less(side(e, arcs[j][1]).map((c, u) => c - O[u]), along)),
+        into = cross(along, up),
+        x = into[0] * O[0] + into[1] * O[1] + into[2] * O[2] < 0 ? along : along.map(c => -c),
+        L = Math.max(w * 2 + 0.046, sill * 2.6),
+        T = sill * 2.5,
+        D = Math.max(w * flat * 2.6, sill * 2.5) + 0.016, // (deeper than the hoop, which goes in at its top)
+        at = (p, q) => O.map((c, u) => c + x[u] * p * L + up[u] * (q * T + sill * 0.12));
+      k.on([at(-0.5, -0.5), at(0.5, -0.5), at(0.5, 0.5), at(-0.5, 0.5)], () => {
+        k.box(L, T, D, m, Math.min(L, T, D) * 0.09);
+        for (const p of [-1, 1]) for (const q of [-1, 1]) k.at(p * (L / 2 - 0.0125), q * (T / 2 - 0.0125), D / 2, () => k.bolt(0.0036, SCREW));
+      });
+    });
   }
   if (spine) limb(k, arcs.slice(spine[0], spine[1] + 1).map(a => a[n]), Array(spine[1] - spine[0] + 1).fill(spine[2] || r), spine[3] || m, { flat: 1.4, seg: 12, to });
   k.both(e => limb(k, arcs.map(a => side(e, a[0])), arcs.map(() => sill), m, { flat: 1.1, seg: 12, to: [0, -0.1, 0] }));
@@ -759,7 +777,8 @@ const KINDS = {
     list.forEach(([label, color, name], i) => {
       const a = x + ((i + 0.5) * w) / list.length,
         r = Math.min(w / list.length - 0.5, h - 1.2, 1.5);
-      say(s, p, label, a, y + 0.25, 0.36);
+      // (its word close under it, however high the cell is)
+      say(s, p, label, a, Math.max(y + 0.25, y + h / 2 - r / 2 - 0.6), 0.36);
       set(a, y + h / 2 + 0.25, k => k.lamp(r / 100, r / 100, 0.006, s.lit[color] ?? color, name, { round: true, level: 1.2, body: s.gun }));
     });
   },
@@ -1072,7 +1091,10 @@ export function pod(k, x, y, z, pts, m, seg = 24) {
 export function slab(k, plan, y, thick, m) {
   const area = plan.reduce((a, p, i) => a + p[0] * plan[(i + 1) % plan.length][1] - plan[(i + 1) % plan.length][0] * p[1], 0),
     s = (area < 0 ? plan : plan.slice().reverse()).map(p => [p[0], -p[1]]);
-  k.at(0, y + thick / 2, 0, -HALF, 0, 0, () => k.prism(s, thick, m, 0.012, { back: true }));
+  // (its wear in two or three great patches: at a hand's size, repeated over a whole wing, it would show as a chequer)
+  const [lo, hi] = [Math.min, Math.max].map(f => [0, 1].map(i => f(...s.map(p => p[i])))),
+    f = Math.min(ACROSS, 2.3 / Math.max(hi[0] - lo[0], hi[1] - lo[1]));
+  k.at(0, y + thick / 2, 0, -HALF, 0, 0, () => k.prism(s, thick, m, 0.012, { back: true, uv: (u, v) => [(u * 0.94 + v * 0.34) * f, (v * 0.94 - u * 0.34) * f] }));
 }
 
 // ---------------------------------------------------------------- a canopy, and a cabin for one
@@ -1089,15 +1111,31 @@ export function corner(k, p, along, to, r, m) {
 }
 
 // The shoe a bar stands in where it ends on another: from the middle of that one, `p`, up the bar towards `along`, `long` far.
-function shoe(k, s, p, along, to, long, wide, deep) {
+// `on`: that other bar, [corners, which of them, its width, its height, what it faces]; the shoe's face stands clear of its.
+function shoe(k, s, p, along, to, long, wide, deep, on) {
   const unit = v => v.map(x => x / (Math.hypot(...v) || 1)),
     cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
     y = unit(along.map((v, i) => v - p[i])),
     x = unit(cross(y, unit(to.map((v, i) => v - p[i])))),
-    at = (a, b) => p.map((v, i) => v + (x[i] * a * wide) / 2 + y[i] * b);
+    at = (a, b) => p.map((v, i) => v + (x[i] * a * wide) / 2 + y[i] * b),
+    dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+    z = cross(x, y);
+  // (a bar that bends here, or leans another way than the shoe, would come out through its face)
+  let up = deep / 2;
+  const [pts, u, W, H, face] = on;
+  for (const w of [pts[(u + 1) % pts.length], pts[(u + pts.length - 1) % pts.length]]) {
+    const d = unit(w.map((v, i) => v - pts[u][i])),
+      a = unit(cross(d, unit(face.map((v, i) => v - pts[u][i])))),
+      n = cross(a, d);
+    for (let i = 0; i <= 8; i++) for (const t of [-1, -0.5, 0, 0.5, 1]) {
+      const q = pts[u].map((v, j) => v - p[j] + d[j] * i * 0.01 + a[j] * t * (W / 2) + n[j] * (H / 2));
+      if (Math.abs(dot(q, x)) < wide / 2 && dot(q, y) > 0 && dot(q, y) < long) up = Math.max(up, dot(q, z) + 0.003);
+    }
+  }
+  up = Math.min(up, deep / 2 + 0.022);
   k.on([at(-1, 0), at(1, 0), at(1, long), at(-1, long)], () => {
-    k.box(wide, long, deep, s.frame, 0.006);
-    for (const e of [-1, 1]) k.at(e * (wide / 2 - 0.009), long / 2 - 0.011, deep / 2, () => k.bolt(0.0036, s.steel));
+    k.at(0, 0, (up - deep / 2) / 2, () => k.box(wide, long, up + deep / 2, s.frame, 0.006));
+    for (const e of [-1, 1]) k.at(e * (wide / 2 - 0.009), long / 2 - 0.011, up, () => k.bolt(0.0036, s.steel));
   });
 }
 
@@ -1155,7 +1193,7 @@ export function cage(k, s, at, { bars = [], panes = [], skins = [], to = [0, 0.0
         c = Math.abs(d.reduce((q, v, t) => q + v * f[t], 0)) / (Math.hypot(...d) * Math.hypot(...f)),
         [W, H] = [Math.max(on.W, on.wide || 0), Math.max(on.H, on.deep || 0, b.H)],
         off = (W * 0.3) / Math.hypot(...d);
-      shoe(k, s, lerp(p, a, -off), a, to, W * 0.3 + (W * 0.5) / Math.max(0.6, Math.sqrt(1 - c * c)) + 0.02, Math.max(b.W, b.wide || 0) + 0.016, H + 0.014);
+      shoe(k, s, lerp(p, a, -off), a, to, W * 0.3 + (W * 0.5) / Math.max(0.6, Math.sqrt(1 - c * c)) + 0.02, Math.max(b.W, b.wide || 0) + 0.016, H + 0.014, [on.pts, u, W, Math.max(on.H, on.deep || 0), on.o.square ? inward(on.pts) : to]);
     }
   }
   for (const { p, all } of corners) {

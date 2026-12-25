@@ -596,7 +596,6 @@ export class Kit {
   screen(bay, size = 1) {
     this.screens.push({ bay, size, m: this.m.clone() });
   }
-  // The targeting computer's screen, or with `pair` the second one some craft have (sfcockpitscopes.js).
   // A line of light, `h` wide, bent along `path` in one piece and turned to the pilot all the way.
   ribbon(path, h, d, hex, name = 'panel', level = 1.2) {
     const s = { of: SHEET, c: rgb(hex).map(v => v + 0.02), metal: 0, rough: 0.3 },
@@ -614,6 +613,7 @@ export class Kit {
       this.tri(a, a + 5, a + 1);
     }
   }
+  // The targeting computer's screen, or with `pair` the second one some craft have (sfcockpitscopes.js).
   scopeScreen(size, round = false, pair = false) {
     this.scopes.push({ size, round, pair, m: this.m.clone() });
   }
