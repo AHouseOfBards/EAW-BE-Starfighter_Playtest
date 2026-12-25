@@ -140,41 +140,37 @@ export const GROWN_SURFACES = {
       for (let x = 0; x < n; x++) {
         const i = y * n + x,
           e = Math.min(1, Math.abs(b[y * n + ((x + Math.round(a[i] * n * 0.02) + n) % n)]) * 3.4);
-        h[i] = 5.4 * e * e * (3 - 2 * e) + f[i] * (0.5 + 0.7 * e) + w[i] * 0.5 + a[i] * 0.8;
+        h[i] = 4.6 * e * e * (3 - 2 * e) + f[i] * (0.9 + 1.0 * e) + w[i] * 0.5 + a[i] * 0.8;
         R[i] += 0.66 - 0.12 * e + 0.1 * f[i];
       }
     cells(n, 19, r, (i, d, _, own) => { const q = d / 0.2; if (own < 0.12 && q < 1.4) h[i] += q < 1 ? 1.8 * (1 - q * q) - 2.6 * Math.max(0, 1 - q * 2.2) : 0; });
     return made(h, R, n, 0.17);
   },
-  // A green stem: fine ribs along it, hardly raised, and small pale pores
+  // A stem: fibres along it, no two alike, and small pale pores
   stem(n) {
     const r = random(191),
-      [h, a, f, R] = sheets(n, 4);
+      [h, a, R] = sheets(n, 3);
     noise(a, n, 6, 1, r, 3);
-    noise(f, n, 120, 0.5, r, 5);
-    noise(f, n, 300, 0.3, r, 14);
+    noise(h, n, 31, 0.9, r, 3);
+    noise(h, n, 83, 0.8, r, 5);
+    noise(h, n, 210, 0.5, r, 12);
+    noise(h, n, 24, 0.7, r, 24);
     noise(R, n, 9, 0.1, r, 4);
-    for (let y = 0; y < n; y++)
-      for (let x = 0; x < n; x++) {
-        const i = y * n + x;
-        h[i] = 1.5 * Math.sqrt(Math.abs(Math.sin((x / n) * Math.PI * 34 + a[i] * 2.2))) + f[i] + a[i] * 0.5;
-        R[i] += 0.44 + 0.1 * f[i];
-      }
-    cells(n, 46, r, (i, d, _, own) => { const q = d / 0.2; if (own < 0.3 && q < 1) h[i] += 0.8 * (1 - q * q); });
-    return made(h, R, n, 0.13);
+    for (let i = 0; i < n * n; i++) (R[i] += 0.46 + 0.06 * h[i]), (h[i] += a[i] * 1.3);
+    cells(n, 46, r, (i, d, _, own) => { const q = d / 0.17; if (own < 0.22 && q < 1) h[i] += 0.7 * (1 - q * q); });
+    return made(h, R, n, 0.12);
   },
-  // A leaf: veins that part into a net, a finer net inside that, the skin between them raised a little
+  // A leaf: skin between fine veins that part into a net, a finer net inside that, clouded where it is older
   leaf(n) {
     const r = random(199),
       [h, a, R] = sheets(n, 3);
-    noise(a, n, 7, 1, r);
-    noise(a, n, 19, 0.4, r);
+    for (const [c, g] of [[4, 1.5], [9, 1.1], [23, 0.7], [60, 0.4]]) noise(a, n, c, g, r);
     noise(R, n, 11, 0.1, r);
-    cells(n, 9, r, (i, d, e) => { const q = smoothstep(0, 0.11, e - d); h[i] += 2.6 * q; R[i] += 0.08 * (1 - q); });
-    cells(n, 31, r, (i, d, e) => (h[i] += 1.2 * smoothstep(0, 0.16, e - d)));
-    cells(n, 88, r, (i, d, e) => (h[i] += 0.55 * smoothstep(0, 0.3, e - d)));
-    for (let i = 0; i < n * n; i++) (h[i] += a[i] * 0.6), (R[i] += 0.38);
-    return made(h, R, n, 0.15);
+    cells(n, 26, r, (i, d, e) => { const q = smoothstep(0, 0.13, e - d); h[i] += 0.85 * q; R[i] += 0.06 * (1 - q); });
+    cells(n, 74, r, (i, d, e) => (h[i] += 0.7 * smoothstep(0, 0.2, e - d)));
+    cells(n, 170, r, (i, d, e) => (h[i] += 0.45 * smoothstep(0, 0.35, e - d)));
+    for (let i = 0; i < n * n; i++) (h[i] += a[i]), (R[i] += 0.4);
+    return made(h, R, n, 0.12);
   },
   // Metal folded and drawn out many times: bands that wander, hardly to be felt
   alloy(n) {

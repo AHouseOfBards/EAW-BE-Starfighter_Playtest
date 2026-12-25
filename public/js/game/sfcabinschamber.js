@@ -4,8 +4,8 @@
 // hand beats the dovin basal that draws the ship along, cold blue under its hide; at his left stands a bed of tube polyps.
 
 import { smooth } from './sfcabinparts.js';
-import { Clay, around, cord, drop, loop, lumps, matter, skin, square, sweep, unseen } from './sfcabinsclay.js';
-import { BAYS, D, EYE, LOOK, POD, TILT, TURN, arch as archOf, clearings, fromEye, hollow, lerp, lid, mouths, onPod, opened, panes, plus, pod, screens, turned, veins, warnings, web } from './sfcabinsgrown.js';
+import { Clay, around, cord, drop, loop, lumps, matter, skin, square, unseen } from './sfcabinsclay.js';
+import { BAYS, D, EYE, LOOK, POD, TILT, TURN, arch as archOf, clearings, fromEye, hollow, lerp, lid, mouths, onPod, opened, panes, plus, pod, screens, turned, vase, veins, warnings, web } from './sfcabinsgrown.js';
 import { grain } from './sfcabinsvong.js';
 import { lightGrown } from './sfcockpitgrown.js';
 
@@ -47,7 +47,7 @@ export function vongChamber(k) {
     wound(m2(e, LONG), 0.043, 0.017, 0.034, e * 1.8);
     vein(m2(e, [[28, 26], [42, 19], [55, 8], [66, -8]]), 0.024, 0.016, 0.04);
     wound(m2(e, [[31, 36], [50, 38], [72, 32], [96, 27], [116, 20]]), 0.026, 0.018, 0.034, e * 1.1);
-    vein(m2(e, [[66, 33], [72, 18], [84, 2]]), 0.02, 0.013, 0.036);
+    vein(m2(e, [[65, 34], [72, 18], [82, 5], [92, -6]]), 0.024, 0.0185, 0.04);
   });
   vein([[-31, 35], [-16, 38.5], [0, 39.5], [16, 38.5], [31, 35]], 0.028, 0.0155, 0.028);
   vein([[-55, 62], [-30, 68], [0, 70], [30, 68], [55, 62]], 0.03, 0.021, 0.03);
@@ -144,8 +144,8 @@ export function vongChamber(k) {
   c.egg(plus(HEART, [0.012, -0.062, 0]), [0.098, 0.055, 0.112], CRUST, { k: 0.028 });
   c.egg(plus(HEART, [-0.002, 0.002, 0]), [0.078, 0.05, 0.092], MOUTH, { k: 0.008, cut: true });
   glow.push([HEART[0], HEART[1] + 0.05, HEART[2], 0.0035]);
-  clearings(c, MOUTH);
-  skin(k, c, around({ out: 0.016, across: [-180, [-150, 9], [-108, 3], [-50, 1.85], [50, 1.2], [108, 1.85], [150, 3.2], [180, 9]], up: [-89.95, [-89, 0.3], [-64, 9], [-38, 1.8], [4, 1.2], [40, 1.35], [60, 1.5], [87, 2.6], [89.95, 0.3]] }));
+  clearings(c, MOUTH, 0.006);
+  skin(k, c, around({ out: 0.017, across: [-180, [-150, 9], [-108, 3], [-50, 1.95], [50, 1.28], [108, 1.95], [150, 3.2], [180, 9]], up: [-89.95, [-89, 0.3], [-64, 9], [-38, 1.9], [4, 1.28], [40, 1.42], [60, 1.5], [87, 2.6], [89.95, 0.3]] }));
 
   // ================ what is finer than the net
   // a knob grown on something at `p`, that looks towards `to`: `r` thick
@@ -176,12 +176,8 @@ export function vongChamber(k) {
   // ---- at his left a bed of polyps, tubes that stand open, light deep in their throats
   [[-0.55, -0.14, 0.075, 0.021], [-0.605, -0.1, 0.1, 0.0235], [-0.515, -0.075, 0.055, 0.0165], [-0.572, -0.035, 0.088, 0.024], [-0.63, -0.03, 0.115, 0.019], [-0.525, 0.005, 0.06, 0.019], [-0.59, 0.045, 0.082, 0.0215], [-0.55, 0.085, 0.052, 0.0175], [-0.625, 0.1, 0.09, 0.018]].forEach(([x, z, h, r], i) => {
     const l = [0.022 * lumps(i * 3.3, 1, 1) + 0.016, 0.02 * lumps(i * 2.1, 5, 1)],
-      mid = t => [x + l[0] * t * t, -0.275 + h * t, z + l[1] * t * t],
-      n = 22,
-      ring = (t, f) => (j, q = 0) => plus(mid(t), [Math.cos((j / n) * TURN) * r * f * (1 + 0.06 * Math.sin(j * TURN * 3 / n + i)), -Math.cos((j / n) * TURN) * r * f * 0.3 + q, Math.sin((j / n) * TURN) * r * f]);
-    cord(k, [mid(-0.25), mid(0.1), mid(0.4), mid(0.7), mid(0.9), mid(1)], [1.5, 1.1, 0.88, 0.86, 0.96, 1.02].map((f, q) => r * f * (1 + 0.05 * lumps(q, i, 1))), i % 3 === 1 ? CRUST : CORAL, { seg: 18, steps: 2, close: false });
-    cord(k, loop(n, j => ring(1.02, 0.93)(j)), loop(n, j => r * (0.2 + 0.035 * Math.cos((j / n) * TURN * 5 + i))), i % 2 ? FLESH : PALE, { seg: 8, steps: 1, close: false });
-    sweep(k, n, j => [[1.03, 0.9, MOUTH], [0.93, 0.74, MOUTH], [0.8, 0.64, SKIN], [0.66, 0.5, SKIN], [0.58, 0.02, SKIN]].map(([t, f, m]) => [...ring(t, f)(j), m]), { face: ([a, , b]) => [mid(1)[0] - a, 0.6 * r, mid(1)[2] - b] });
+      mid = t => [x + l[0] * t * t, -0.275 + h * t, z + l[1] * t * t];
+    vase(k, mid, r, [1.5, 1.12, 0.92, 0.86, 0.9, 0.97, 1.02], { body: i % 3 === 1 ? CRUST : CORAL, lip: i % 2 ? FLESH : PALE, throat: MOUTH, deep: SKIN, turn: i });
     if (i % 2 === 0) glow.push([...plus(mid(1), [0, 0.018, 0]), 0.0009]);
   });
   mouths(k, PALE, HIDE);

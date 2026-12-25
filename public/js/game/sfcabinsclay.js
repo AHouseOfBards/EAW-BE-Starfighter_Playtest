@@ -536,7 +536,13 @@ export function unseen(s) {
       w = (u, v) => { const d = Math.abs(u - v); return Math.min(d, 1 - d); };
     return Math.max(w(a, b), w(b, c), w(c, a)) > 0.09;
   };
-  for (let t = 0; t < n; t++) if (!round(t)) each(t, 0, (i, d) => { if (d < at[i]) at[i] = d; });
+  // (nor does a side that is turned away from him: it is not drawn, and he sees what lies behind it)
+  const away = t => {
+    const [a, b, c] = [0, 1, 2].map(i => s.idx[t * 3 + i] * 3),
+      [ux, uy, uz, vx, vy, vz] = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2], p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]];
+    return (uy * vz - uz * vy) * p[a] + (uz * vx - ux * vz) * p[a + 1] + (ux * vy - uy * vx) * p[a + 2] >= 0;
+  };
+  for (let t = 0; t < n; t++) if (!round(t) && !away(t)) each(t, 0, (i, d) => { if (d < at[i]) at[i] = d; });
   // (what shows only through a gap narrower than a dot of this picture must stay: the farthest of nine counts)
   const past = new Float32Array(W * H);
   for (let y = 0; y < H; y++)

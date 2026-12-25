@@ -554,7 +554,7 @@ Object.assign(CABINS, {
   davaab: { ...clans, seed: 41, of: 'gen_mandalorian', build: davaab },
   besuliik: { ...clans, seed: 83, of: 'gen_mandalorian', build: besuliik },
   vong_chamber: { ...grown(314, vongChamber, [0.6, 0.56, 0.66], [0.11, 0.04, 0.05], 1, '#c4707c'), look: GROWN_LOOK, lines: [1, 0.42, 0.34] },
-  sekotan: { ...grown(161, sekotan, [0.6, 0.72, 0.5], [0.075, 0.085, 0.035], 0.85, '#a8bf78'), look: SEKOT_LOOK, lines: [0.62, 0.9, 0.42] }
+  sekotan: { ...grown(161, sekotan, [0.62, 0.68, 0.52], [0.058, 0.055, 0.026], 0.85, '#b3bd86'), look: SEKOT_LOOK, lines: [0.8, 0.84, 0.46] }
 });
 const OWN = [
   [/^FANG_FIGHTER$/i, 'zann_starviper', 'fang'],

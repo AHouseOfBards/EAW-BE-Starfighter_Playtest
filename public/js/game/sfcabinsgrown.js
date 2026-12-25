@@ -4,7 +4,7 @@
 // shaped is the cabin's own.
 
 import { smooth } from './sfcabinparts.js';
-import { GROWN, cord, loop, lumps } from './sfcabinsclay.js';
+import { GROWN, cord, loop, lumps, sweep } from './sfcabinsclay.js';
 
 export const D = Math.PI / 180,
   TURN = Math.PI * 2,
@@ -92,14 +92,15 @@ export function veins(c, H, m0, m1) {
 }
 
 // Last of all, what must stay clear: the eye's own disc, and all that lies between him and each screen.
-export function clearings(c, m) {
+// `deep`: how far behind the eye's disc it is hollowed.
+export function clearings(c, m, deep = 0.002) {
   c.form((() => {
     const q = turned([0, 0, 1], ...LOOK);
     return (x, y, z) => {
       const p = [x - EYE[0], y - EYE[1], z - EYE[2]],
         h = p[0] * q[0] + p[1] * q[1] + p[2] * q[2],
         s = Math.sqrt(Math.max(0, p[0] * p[0] + p[1] * p[1] + p[2] * p[2] - h * h));
-      return Math.max(s - 0.0525 - Math.max(0, h) * 0.25, -0.002 - h, h - 0.14) * 0.96;
+      return Math.max(s - 0.0525 - Math.max(0, h) * 0.25, -deep - h, h - 0.14) * 0.96;
     };
   })(), m, { k: 0.004, cut: true, at: fromEye([0, 0, 0.05]), r: 0.09 });
   for (const [x, y, z, ry, bay] of BAYS) {
@@ -163,6 +164,17 @@ export const onPod = (k, c, e, x, y, fn) => {
   const [at, n] = q;
   k.at(...at, 0, Math.atan2(n[0], n[2]), 0, () => k.at(0, 0, -0.0012, -Math.asin(n[1]), 0, 0, fn));
 };
+
+// Something hollow that stands open upwards: `mid(t)` its middle line, 0 at the foot and 1 at the mouth, `r` how thick, `F` that
+// again at seven places from below its foot to its mouth. `body`, `lip`, `throat` and `deep`: what of; `lobes`: of its mouth.
+export function vase(k, mid, r, F, { body, lip, throat, deep, lobes = 3, turn = 0, lean = 0.3 }) {
+  const n = 22,
+    ring = (t, f) => j => { const a = (j / n) * TURN; return plus(mid(t), [Math.cos(a) * r * f * (1 + 0.06 * Math.sin(a * lobes + turn)), -Math.cos(a) * r * f * lean * Math.min(1, Math.max(0, t)) ** 2, Math.sin(a) * r * f]); };
+  // (its wall leans with its mouth, or the lip would stand off it on the high side)
+  sweep(k, n, j => [-0.25, 0.05, 0.3, 0.55, 0.78, 0.92, 1].map((t, q) => [...ring(t, F[q] * (1 + 0.04 * lumps(q, turn, 1)))(j), body]), { face: p => { const m = mid(Math.max(0, Math.min(1, (p[1] - mid(0)[1]) / (mid(1)[1] - mid(0)[1])))); return [p[0] - m[0], 0, p[2] - m[2]]; } });
+  cord(k, loop(n, ring(1.02, 0.93)), loop(n, j => r * (0.19 + 0.035 * Math.cos((j / n) * TURN * 5 + turn))), lip, { seg: 8, steps: 1, close: false });
+  sweep(k, n, j => [[1.03, 0.9, throat], [0.93, 0.74, throat], [0.8, 0.64, deep], [0.66, 0.5, deep], [0.58, 0.02, deep]].map(([t, f, m]) => [...ring(t, f)(j), m]), { face: ([a, , b]) => [mid(1)[0] - a, 0.6 * r, mid(1)[2] - b] });
+}
 
 // A web of thin skin between two lines on the opening `H`, `A` and `B` in degrees, drawn in by `deep` at its free edge, and that drawn up into a string.
 export function web(k, H, A, B, deep, m, m1) {

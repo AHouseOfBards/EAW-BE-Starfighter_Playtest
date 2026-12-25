@@ -5,7 +5,7 @@
 
 import { smooth } from './sfcabinparts.js';
 import { Clay, around, cord, craters, drop, loop, lumps, matter, skin, square, sweep, unseen } from './sfcabinsclay.js';
-import { BAYS, D, EYE, LOOK, POD, TILT, TURN, arch as archOf, clearings, fromEye, hollow, lerp, lid, mouths, onPod, opened, panes, plus, pod, screens, turned, warnings, web } from './sfcabinsgrown.js';
+import { BAYS, D, EYE, LOOK, POD, TILT, TURN, arch as archOf, clearings, fromEye, hollow, lerp, lid, mouths, onPod, opened, panes, plus, pod, screens, turned, vase, warnings, web } from './sfcabinsgrown.js';
 import { lightGrown } from './sfcockpitgrown.js';
 
 // How the surface of each stuff stands out: bark in long swells, moss in small cushions, a stem hardly at all.
@@ -24,19 +24,19 @@ const H = hollow([0, -0.05, -0.18], [0.7, 0.6, 0.84]),
   BACK = [0.1, 0.12],
   foot = a => { a = Math.abs(a); return -10.9 - 2.6 * Math.min(1, a / 38) ** 1.5 + (a > 45 ? ((a - 45) / 55) ** 1.3 * 12 : 0); };
 
-const BARK = matter(0x453d2f, { rough: 0.66 }),
-  DARK = matter(0x2e2b23, { rough: 0.62 }),
-  STEM = matter(0x74704c, { bone: 1, rough: 0.46 }),
-  YOUNG = matter(0x7f8a55, { bone: 1, rough: 0.4 }),
-  MOSS = matter(0x3c4a2b, { flesh: 1, rough: 0.72 }),
-  LEAF = matter(0x3a5634, { flesh: 1, rough: 0.4, clear: 0.42 }),
-  OLD = matter(0x4e5230, { flesh: 1, rough: 0.46, clear: 0.34 }),
-  TEAL = matter(0x2a4c46, { flesh: 1, rough: 0.36, clear: 0.42 }),
-  INNER = matter(0x26291f, { flesh: 1, rough: 0.4 }),
-  GLOW = matter(0x9a9c4a, { flesh: 0.95, rough: 0.34, clear: 1 }),
-  FILM = matter(0x50683c, { flesh: 1, rough: 0.3, clear: 0.85 }),
-  TENDRIL = matter(0x6f6a3c, { flesh: 1, rough: 0.42 }),
-  LIP = matter(0x5c6340, { bone: 0.6, flesh: 0.4, rough: 0.4 });
+const BARK = matter(0x443b30, { rough: 0.66 }),
+  DARK = matter(0x2c2923, { rough: 0.62 }),
+  STEM = matter(0x6c6350, { bone: 1, rough: 0.48 }),
+  YOUNG = matter(0x686a4c, { bone: 1, rough: 0.42 }),
+  MOSS = matter(0x3a402e, { flesh: 0.3, rough: 0.78 }),
+  LEAF = matter(0x36482f, { flesh: 1, rough: 0.42, clear: 0.3 }),
+  OLD = matter(0x584a30, { flesh: 1, rough: 0.48, clear: 0.26 }),
+  TEAL = matter(0x2b403b, { flesh: 1, rough: 0.38, clear: 0.3 }),
+  INNER = matter(0x25261f, { flesh: 1, rough: 0.42 }),
+  GLOW = matter(0x86744a, { flesh: 0.95, rough: 0.36, clear: 0.7 }),
+  FILM = matter(0x56603f, { flesh: 1, rough: 0.32, clear: 0.62 }),
+  TENDRIL = matter(0x5f5a3e, { flesh: 1, rough: 0.44 }),
+  LIP = matter(0x55583f, { bone: 0.6, flesh: 0.4, rough: 0.42 });
 const LIT = { on: 0xffd284, good: 0x9ff0a4, cool: 0x86dfe6, bad: 0xff6a50 };
 
 const sub = (a, b) => a.map((v, i) => v - b[i]),
@@ -44,13 +44,13 @@ const sub = (a, b) => a.map((v, i) => v - b[i]),
   cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 // A leaf from `a` to its point at `b`, `w` wide to each side, its face to `up`: a rib down the middle, veins that lift its
 // skin, its rim rolled a little. `bow`: how high it arches; `cup`: how far its sides bend back (or up, below zero).
-function leaf(k, a, b, w, up, m, { bow = 0.02, cup = 0.3, rib = STEM, seed = 0, n = 18 } = {}) {
+function leaf(k, a, b, w, up, m, { bow = 0.02, cup = 0.45, rib = YOUNG, seed = 0, n = 24 } = {}) {
   const along = unit(sub(b, a)),
     side = unit(cross(along, up)),
     face = cross(side, along),
     long = Math.hypot(...sub(b, a)),
     U = [-1, -0.96, -0.86, -0.7, -0.5, -0.3, -0.13, -0.05, 0, 0.05, 0.13, 0.3, 0.5, 0.7, 0.86, 0.96, 1],
-    wide = t => w * (Math.sin(Math.PI * Math.min(1, t * 0.93 + 0.05) ** 0.72) ** 0.8 * (1 - 0.25 * t) + 0.02) * (1 + 0.05 * Math.sin(t * 23 + seed)),
+    wide = t => w * (Math.sin(Math.PI * Math.min(1, t * 0.965 + 0.035) ** 0.72) ** 0.85 * (1 - 0.25 * t) + 0.004) * (1 + 0.05 * Math.sin(t * 23 + seed)),
     at = (t, u, h) => {
       const r = wide(t),
         q = bow * Math.sin(Math.PI * t) - cup * u * u * r + h + 0.006 * lumps(t * 3 + seed, u * 1.5, seed);
@@ -60,32 +60,39 @@ function leaf(k, a, b, w, up, m, { bow = 0.02, cup = 0.3, rib = STEM, seed = 0, 
     const t = i / n;
     return U.map(u => {
       const v = Math.abs(u),
-        h = v > 0.98 ? -0.005 : 0.0022 * Math.max(0, Math.cos(TURN * (t * 6.5 - v * 1.5))) ** 6 * Math.min(1, v * 6) * (1 - v) + (v < 0.06 ? 0 : 0.0016) + (v > 0.8 ? 0.0012 : 0);
+        h = v > 0.98 ? -0.005 : 0.0022 * Math.min(1, w / 0.04) * Math.max(0, Math.cos(TURN * (t * 6.5 - v * 1.5))) ** 6 * Math.min(1, v * 6) * (1 - v) + (v < 0.06 ? 0 : 0.0016) + (v > 0.8 ? 0.0012 : 0);
       return [...at(t, u, h), m];
     });
   }, { closed: false, face: () => face });
   const R = [0, 0.25, 0.5, 0.75, 0.97].map(t => at(t, 0, 0.0005));
-  cord(k, R, [0.0062, 0.0046, 0.0036, 0.0025, 0.001].map(r => r * Math.min(1.5, w / 0.05)), rib, { seg: 8, steps: 4 });
+  cord(k, R, [0.0046, 0.0036, 0.0028, 0.002, 0.0006].map(r => r * Math.min(1.5, w / 0.05)), rib, { seg: 8, steps: 4 });
 }
 
 export function sekotan(k) {
   const c = new Clay({ grain, most: 0.016 }),
     glow = [];
   opened(c, H, foot, BACK, BARK);
-  // stems that wind about one another along `P`: `n` of them, each `r` thick, `q` from the middle
-  const braid = (P, r, q, turns, ms, { k: soft = 0.008, closed = false } = {}) => {
-    const S = smooth(closed ? [...P, P[0]] : P, 4),
-      N = S.length - 1;
-    ms.forEach((m, j) => c.rope(S.slice(0, closed ? -1 : undefined).map((p, i) => {
-      const t = i / N,
-        d = unit(sub(S[Math.min(N, i + 1)], S[Math.max(0, i - 1)])),
-        x = unit(cross(d, p)),
-        y = cross(x, d),
-        w = t * turns * TURN + (j / ms.length) * TURN,
-        f = (Array.isArray(q) ? lerp(q[0], q[1], t) : q) * (1 + 0.15 * lumps(i * 0.4, j, 3));
-      return p.map((v, u) => v + f * (x[u] * Math.cos(w) + y[u] * Math.sin(w)));
-    }), S.slice(0, closed ? -1 : undefined).map((_, i) => (Array.isArray(r) ? lerp(r[0], r[1], i / N) : r) * (1 + 0.12 * lumps(i * 0.5, j, 8))), m, { k: soft, steps: 2, closed }));
-  };
+  // stems that wind about one another along `P`: `ms` of what, each `r` thick, `q` from the middle: [their places, how thick]
+  const strands = (P, r, q, turns, ms, closed) => {
+      const S = smooth(closed ? [...P, P[0]] : P, 4),
+        N = S.length - 1;
+      return ms.map((m, j) => {
+        const L = S.map((p, i) => {
+            const t = i / N,
+              d = unit(closed ? sub(S[(i + 1) % N], S[(i + N - 1) % N]) : sub(S[Math.min(N, i + 1)], S[Math.max(0, i - 1)])),
+              x = unit(cross(d, p)),
+              y = cross(x, d),
+              w = t * turns * TURN + (j / ms.length) * TURN,
+              f = (Array.isArray(q) ? lerp(q[0], q[1], t) : q) * (1 + 0.15 * lumps(Math.min(i, N - i) * 0.4, j, 3));
+            return p.map((v, u) => v + f * (x[u] * Math.cos(w) + y[u] * Math.sin(w)));
+          }),
+          R = S.map((_, i) => (Array.isArray(r) ? lerp(r[0], r[1], i / N) : r) * (1 + 0.12 * lumps(Math.min(i, N - i) * 0.5, j, 8)));
+        return [closed ? L.slice(0, -1) : L, closed ? R.slice(0, -1) : R, m];
+      });
+    },
+    braid = (P, r, q, turns, ms, { k: soft = 0.008, closed = false } = {}) => { for (const [L, R, m] of strands(P, r, q, turns, ms, closed)) c.rope(L, R, m, { k: soft, steps: 2, closed }); },
+    // (the same, not in the lump but each stem by itself, for what stands before the sky)
+    twine = (P, r, q, turns, ms, closed = false) => { for (const [L, R, m] of strands(P, r, q, turns, ms, closed)) cord(k, closed ? loop(L.length, i => L[i]) : L, closed ? loop(L.length, i => R[i]) : R, m, { seg: 11, steps: 2, close: closed ? false : 'roll' }); };
   // ---- the sill and the edge of the canopy: three stems in a braid
   const sill = [];
   for (let a = -98; a <= 98; a += 7) sill.push(H.on(a, foot(a) - 1.6, 0.98));
@@ -100,12 +107,12 @@ export function sekotan(k) {
         [u, v] = [y * Math.cos(UP * D) + z * Math.sin(UP * D), z * Math.cos(UP * D) - y * Math.sin(UP * D)];
       return [Math.atan2(x, v) / D, Math.asin(u) / D];
     };
-  braid(Array.from({ length: 16 }, (_, i) => H.on(...onRing((i / 16) * TURN), 0.965)), 0.0125, 0.0115, 9, [STEM, YOUNG, BARK], { closed: true, k: 0.005 });
+  twine(Array.from({ length: 16 }, (_, i) => H.on(...onRing((i / 16) * TURN), 0.965)), 0.0135, 0.0112, 9, [STEM, YOUNG, BARK], true);
   // (each spoke leaves the ring as two stems that join)
   const spoke = (t, P, r = 1) => {
     const A = [-0.2, 0.2].map(d => H.on(...onRing(t + d), 0.965)),
       L = P.map(([a, u]) => H.on(a, u, 0.965));
-    A.forEach((p, i) => c.rope([p, ...L.map((q, j) => (j ? q : q.map((v, u) => v + (p[u] - q[u]) * 0.12)))], [0.0145, 0.0115, 0.0125, 0.016, 0.026].slice(0, L.length + 1).map(v => v * r), i ? YOUNG : STEM, { k: 0.007 }));
+    A.forEach((p, i) => cord(k, [p, ...L.map((q, j) => q.map((v, u) => v + (j ? 0 : (p[u] - q[u]) * 0.14)))], [0.0165, 0.0125, 0.0135, 0.0165, 0.026].slice(0, L.length + 1).map(v => v * r), i ? YOUNG : STEM, { seg: 14, steps: 5, close: 'roll' }));
   };
   spoke(-Math.PI / 2 + 0.62, [[24, 20], [31, 8], [36, -3], [39, -14]], 1.1);
   spoke(-Math.PI / 2 - 0.62, [[-24, 20], [-31, 8], [-36, -3], [-39, -14]], 1.1);
@@ -126,15 +133,6 @@ export function sekotan(k) {
         q = [e * 0.585, -0.225, lerp(p[2], z, 0.8)];
       c.rope([p, [p[0] * 0.985 + 0.01 * lumps(a, s, 1), lerp(p[1], -0.225, 0.5), lerp(p[2], z, 0.4)], q], [r * 1.25, r * 0.85, r], a % 2 ? BARK : STEM, { k: 0.02 });
       for (const f of [-1, 1]) c.rope([q, [e * 0.578, -0.262, z + f * 0.026], [e * (0.565 - 0.012 * f), -0.3, z + f * 0.05]], [r * 0.85, r * 0.62, r * 0.8], a % 2 ? BARK : STEM, { k: 0.018 });
-    }
-    // buds in the wall between them: light behind a skin, two husks that have drawn apart from it
-    for (const [a, u, w, h] of [[57, -18.5, 0.036, 0.04], [71.5, -17, 0.05, 0.044], [86, -14.5, 0.05, 0.046], [98.5, -11, 0.04, 0.046]]) {
-      const t = -a * e * D,
-        p = H.on(a * e, u, 0.99);
-      c.egg(p, [w * 1.25, h * 1.2, 0.03], DARK, { k: 0.02, ry: t });
-      c.egg(H.on(a * e, u, 0.965), [w, h, 0.03], GLOW, { k: 0.004, ry: t });
-      for (const f of [-1, 1]) c.egg(plus(H.on(a * e, u, 0.962), turned([f * w * 0.72, 0, 0], 0, t)), [w * 0.55, h * 1.12, 0.036], f * e > 0 ? OLD : MOSS, { k: 0.0035, ry: t + f * 0.35, rz: f * -0.16 });
-      glow.push([...H.on(a * e, u, 0.86), 0.0042]);
     }
     // the floor: roots side by side, moss between his feet
     for (const [x, r, w] of [[0.045, 0.024, 0.5], [0.115, 0.03, 1.3], [0.185, 0.024, 2.2], [0.255, 0.04, 0.8], [0.33, 0.05, 1.9]]) c.rope([[x * 1.3, -0.44 - 0.02 * w, -0.86], [x * 1.12 + 0.012 * lumps(w, s, 1), -0.6, -0.72], [x + 0.016 * lumps(w, s, 3), -0.645 + x * 0.12, -0.45], [x * 1.06 + 0.02 * lumps(w, s, 5), -0.655 + x * 0.2, -0.12], [x * 1.3, -0.62 + x * 0.25, 0.22]].map(m), [r * 1.4, r, r * 1.1, r * 0.95, r * 1.3], w > 1.5 ? STEM : BARK, { k: 0.016 });
@@ -159,30 +157,26 @@ export function sekotan(k) {
   for (const x of [-0.262, 0.262]) c.rope([[x * 1.02, -0.1, -0.54], [x, -0.165, -0.53], [x * 1.04, -0.26, -0.56]], [0.015, 0.011, 0.016], YOUNG, { k: 0.014 });
   c.rope([[-0.15, -0.088, -0.505], [-0.08, -0.0845, -0.5], [0, -0.084, -0.499], [0.08, -0.0845, -0.5], [0.15, -0.088, -0.505]], [0.01, 0.0145, 0.0145, 0.0145, 0.01], MOSS, { k: 0.008 });
   // its trunk: a bole of roots that spreads over the floor, a hollow in it with the ship's own light
-  c.block([0, -0.42, -0.76], [0.4, 0.22, 0.07], 0.05, DARK, { k: 0.04 });
-  c.egg([0, -0.4, -0.69], [0.2, 0.1, 0.07], GLOW, { k: 0.02 });
-  for (let i = 0; i < 11; i++) {
-    const x = (i - 5) * 0.066,
+  c.block([0, -0.42, -0.76], [0.4, 0.22, 0.07], 0.05, BARK, { k: 0.04 });
+  c.egg([0, -0.415, -0.7], [0.19, 0.12, 0.07], GLOW, { k: 0.05 });
+  for (let i = 0; i < 13; i++) {
+    const x = (i - 6) * 0.056,
       w = 0.018 * lumps(i * 2.3, 5, 1),
-      bend = Math.abs(i - 5) < 3 ? (x < 0 ? -1 : 1) * 0.045 * (1 - Math.abs(i - 5) / 3.4) : 0;
-    c.rope([[x * 0.95, -0.262, -0.565], [x + w + bend * 0.5, -0.33, -0.612], [x + bend + (i === 5 ? 0.05 : 0), -0.41, -0.622], [x * 1.06 - w, -0.5, -0.615], [x * 1.25 + w, -0.6, -0.56], [x * 1.55 + w * 2, -0.665, -0.4]], [0.018, 0.0165, 0.0165, 0.021, 0.022, 0.012], [BARK, STEM, BARK, YOUNG][i % 4], { k: 0.012 });
+      bend = Math.abs(i - 6) < 3 ? (x < 0 ? -1 : 1) * 0.03 * (1 - Math.abs(i - 6) / 3.4) : 0;
+    c.rope([[x * 0.95, -0.262, -0.565], [x + w + bend * 0.5, -0.33, -0.612], [x + bend + (i === 6 ? 0.03 : 0), -0.41, -0.622], [x * 1.06 - w, -0.5, -0.615], [x * 1.25 + w, -0.6, -0.56], [x * 1.55 + w * 2, -0.665, -0.4]], [0.018, 0.0165, 0.0165, 0.021, 0.022, 0.012], [BARK, STEM, BARK, YOUNG][i % 4], { k: 0.012 });
   }
-  glow.push([0, -0.38, -0.555, 0.01], [-0.12, -0.41, -0.57, 0.004], [0.12, -0.41, -0.57, 0.004]);
+  glow.push([0, -0.38, -0.555, 0.007], [-0.12, -0.41, -0.57, 0.003], [0.12, -0.41, -0.57, 0.003]);
 
   // ---- the eye it lends him to aim with: the end of a young shoot, still half curled
   const [erx, ery] = LOOK;
   braid([[-0.5, -0.27, -0.63], [-0.45, -0.16, -0.63], [-0.375, -0.075, -0.592], fromEye([-0.008, -0.01, -0.05])], [0.027, 0.017], [0.022, 0.014], 1.6, [STEM, YOUNG, BARK]);
   c.egg(fromEye([0, 0, -0.026]), [0.066, 0.066, 0.042], INNER, { k: 0.014, rx: erx, ry: ery });
-  c.rope(Array.from({ length: 12 }, (_, i) => { const t = i / 11, a = -2.5 + t * 5.4, r = 0.0675 + 0.004 * t; return fromEye([Math.cos(a) * r, Math.sin(a) * r, -0.014 + 0.004 * t]); }), Array.from({ length: 12 }, (_, i) => lerp(0.0165, 0.0065, i / 11)), YOUNG, { k: 0.006 });
+  const SHOOT = Array.from({ length: 12 }, (_, i) => { const t = i / 11, a = -2.5 + t * 5.4, r = 0.0675 + 0.004 * t; return fromEye([Math.cos(a) * r, Math.sin(a) * r, -0.014 + 0.004 * t]); });
   // ---- by the shelf on each side, what tells him how the ship is: half of a seed's shell, open towards him
   k.both(e => {
     braid([[e * 0.53, -0.37, -0.5], [e * 0.48, -0.27, -0.525], pod(e, [0.012 * e, -0.025, -0.055])], [0.04, 0.026], [0.03, 0.02], e * 0.8, [BARK, STEM, YOUNG], { k: 0.016 });
     c.egg(pod(e, [0, 0, -0.03]), [0.101, 0.109, 0.05], BARK, { k: 0.016, rx: POD[0], ry: -e * POD[1] });
     c.egg(pod(e, [0, 0, 0.073]), [0.094, 0.1, 0.077], INNER, { k: 0.005, cut: true, rx: POD[0], ry: -e * POD[1] });
-    const n = 14,
-      rr = (f, z) => loop(n, i => { const a = (i / n) * TURN; return pod(e, [Math.cos(a) * 0.0965 * f, Math.sin(a) * 0.1025 * f + 0.004 * Math.max(0, Math.sin(a)) ** 6, z]); });
-    c.rope(rr(1, 0.003), 0.0108, STEM, { k: 0.007 });
-    c.rope(rr(1.085, -0.012), 0.0105, OLD, { k: 0.007 });
   });
   // tendrils from them along the ledges
   k.both(e => {
@@ -195,15 +189,8 @@ export function sekotan(k) {
   const NEST = [-0.515, -0.225, -0.05];
   c.egg(plus(NEST, [0, -0.028, 0]), [0.075, 0.04, 0.085], MOSS, { k: 0.02 });
   c.egg(plus(NEST, [0.002, 0.016, 0]), [0.053, 0.036, 0.062], INNER, { k: 0.008, cut: true });
-  [[0.53, -0.09, 0.03, 0.085], [0.548, 0.0, 0.0245, 0.066], [0.512, 0.055, 0.02, 0.05]].forEach(([x, z, r, h], i) => {
-    const at = t => [x + 0.01 * t * (i - 1), -0.275 + h * t, z + 0.012 * t * t];
-    c.rope([at(-0.1), at(0.35), at(0.75), at(1)], [r * 0.7, r * 1.02, r * 0.84, r * 1.04], i === 1 ? TEAL : OLD, { k: 0.01, steps: 4 });
-    c.egg(at(1.12), [r * 0.8, r * 1.5, r * 0.8], GLOW, { k: 0.004, cut: true });
-    glow.push([...plus(at(1), [0, 0.012, 0]), 0.0011]);
-  });
-
-  clearings(c, INNER);
-  skin(k, c, around({ out: 0.016, across: [-180, [-150, 9], [-108, 3.8], [-50, 1.8], [50, 1.1], [108, 1.8], [150, 3.6], [180, 9]], up: [-89.95, [-89, 0.3], [-64, 9], [-38, 1.6], [4, 1.05], [40, 1.2], [60, 1.4], [87, 2.6], [89.95, 0.3]] }));
+  clearings(c, INNER, 0.008);
+  skin(k, c, around({ out: 0.017, across: [-180, [-150, 9], [-108, 3.8], [-50, 1.9], [50, 1.22], [108, 1.9], [150, 3.6], [180, 9]], up: [-89.95, [-89, 0.3], [-64, 9], [-38, 1.75], [4, 1.18], [40, 1.35], [60, 1.6], [87, 2.6], [89.95, 0.3]] }));
 
   // ================ what is finer than the net: leaves, lips, strings
   k.both(e => {
@@ -215,18 +202,60 @@ export function sekotan(k) {
     // under the shelf, down over the bole
     [[0.36, -0.285, -0.585, 0.36, -0.49, 0.062], [0.285, -0.27, -0.572, 0.262, -0.45, 0.052], [0.425, -0.31, -0.57, 0.455, -0.53, 0.06]].forEach(([x, y, z, x1, y1, w], i) => leaf(k, m([x, y, z]), m([x1, y1, z + 0.02]), w, [-e * 0.25, 0.2, 1], green[(i + 1) % 3], { bow: 0.028, seed: 20 + i + e }));
     // from the braid behind his shoulder, up over the vault
-    [[112, 8, 119, 47, 0.085], [126, -4, 134, 34, 0.09], [118, -22, 126, 12, 0.085], [140, 12, 150, 48, 0.09], [106, 34, 116, 68, 0.08]].forEach(([a, u, a1, u1, w], i) => leaf(k, wall(a, u, 0.93), wall(a1, u1, 0.9), w, sub([0, 0, 0], wall((a + a1) / 2, (u + u1) / 2, 1)), green[(i + 2) % 3], { bow: 0.03, seed: 30 + i + e }));
+    [[112, 8, 119, 44, 0.066], [126, -4, 134, 34, 0.07], [118, -22, 126, 12, 0.07], [140, 12, 150, 48, 0.07], [106, 34, 116, 64, 0.06]].forEach(([a, u, a1, u1, w], i) => leaf(k, wall(a, u, 0.93), wall(a1, u1, 0.9), w, sub([0, 0, 0], wall((a + a1) / 2, (u + u1) / 2, 1)), green[(i + 2) % 3], { bow: 0.03, seed: 30 + i + e }));
     // and two that stand in the corner of the sill, small
     leaf(k, wall(46, -14, 0.93), wall(52, -4.5, 0.9), 0.022, [-e * 0.6, 0.1, 0.8], LEAF, { bow: 0.01, seed: 41 + e, n: 12 });
     leaf(k, wall(46.5, -14.5, 0.925), wall(58, -11, 0.89), 0.02, [-e * 0.6, 0.5, 0.6], OLD, { bow: 0.01, seed: 43 + e, n: 12 });
   });
-  mouths(k, LIP, MOSS);
+  k.both(e => {
+    // fruit in the wall between the roots: light behind a ribbed skin, and the leaves it stands in, that have opened
+    for (const [a, u, w, h] of [[57, -18.5, 0.034, 0.041], [71.5, -17, 0.043, 0.045], [86, -14.5, 0.043, 0.047], [98.5, -11, 0.036, 0.047]]) {
+      const p = H.on(a * e, u, 0.955),
+        out = unit(p.map(v => -v)),
+        up = unit(plus([0, 1, 0], out.map(v => -v * out[1]))),
+        x = cross(up, out),
+        lie = 0.18 * lumps(a, e, 1),
+        at = (t, b, f) => { const s = Math.sin(Math.PI * t) ** 0.7 * (1.12 - 0.3 * t) * f, y = (t - 0.5) * 2 * h * (0.96 + 0.06 * f), q = Math.sin(b) * w * s + lie * y, d = Math.cos(b) * w * 0.9 * s; return p.map((v, i) => v + x[i] * q + up[i] * y + out[i] * d); };
+      sweep(k, 15, i => Array.from({ length: 27 }, (_, j) => {
+        const b = -1.95 + j * 0.15,
+          rib = Math.abs(Math.cos(b * 2.5 + 0.4 * lie)) ** 1.6,
+          t = i / 14;
+        return [...at(t, b, 0.88 + 0.12 * rib), [...GLOW.slice(0, 6), (0.12 + 0.62 * rib) * (1 - 0.75 * t ** 3) * (0.8 + 0.2 * lumps(b * 3, t * 4, a)), 1]];
+      }), { closed: false, face: q => sub(q, plus(p, out.map(v => -v * 0.02))) });
+      // (each leaf: broad where it starts under the fruit, laid against it, its point bent away)
+      for (let q = 0; q < 5; q++) {
+        const b0 = (q / 5) * TURN + a * 0.7,
+          long = 0.46 + 0.09 * lumps(q * 1.7, a, 2),
+          m = [LEAF, OLD, LEAF, TEAL, YOUNG][(q + (e > 0 ? 0 : 2)) % 5];
+        sweep(k, 11, i => {
+          const t = i / 10,
+            w = 0.74 * (1 - t ** 1.7) ** 0.8 * Math.min(1, 0.7 + t * 2) + 0.004;
+          return Array.from({ length: 9 }, (_, j) => { const u = j / 4 - 1; return [...at(0.01 + t * long, b0 + u * w, 1.07 + 0.34 * t ** 3.5 + 0.05 * (1 - Math.abs(u)) ** 3 + (Math.abs(u) === 1 ? -0.05 : 0)), m]; });
+        }, { closed: false, face: v => sub(v, p) });
+      }
+      cord(k, [at(0.03, 0, 0.2), plus(at(0, 0, 0), up.map((v, i) => -v * 0.022 - out[i] * 0.02)), plus(at(0, 0, 0), up.map((v, i) => -v * 0.05 - out[i] * 0.05))], [0.0105, 0.0085, 0.013], STEM, { seg: 10, steps: 4 });
+      glow.push([...plus(p, out.map(v => v * 0.09)), 0.0026]);
+    }
+    // the rim of each shell, and a thin one behind it
+    const n = 28,
+      rr = (f, z) => loop(n, i => { const a = (i / n) * TURN; return pod(e, [Math.cos(a) * 0.0965 * f, Math.sin(a) * 0.1025 * f + 0.004 * Math.max(0, Math.sin(a)) ** 6, z]); });
+    cord(k, rr(1, 0.004), loop(n, i => 0.0108 + 0.0009 * Math.sin((i / n) * TURN * 5 + e)), STEM, { seg: 12, steps: 2, close: false, to: [0, 0, 9] });
+    cord(k, rr(1.095, -0.01), loop(n, i => 0.0092 + 0.0008 * Math.sin((i / n) * TURN * 7)), BARK, { seg: 10, steps: 2, close: false, to: [0, 0, 9] });
+  });
+  [[0.53, -0.09, 0.028, 0.085], [0.548, 0.0, 0.0235, 0.066], [0.512, 0.055, 0.0195, 0.05]].forEach(([x, z, r, h], i) => {
+    const mid = t => [x + 0.01 * t * (i - 1), -0.262 + h * t, z + 0.012 * t * t];
+    vase(k, mid, r, [0.5, 0.95, 1.1, 1.05, 0.9, 0.88, 1.0], { body: [OLD, TEAL, LEAF][i], lip: YOUNG, throat: INNER, deep: GLOW, lobes: 2, turn: i });
+    glow.push([...plus(mid(1), [0, 0.012, 0]), 0.0008]);
+  });
+  mouths(k, LIP, STEM);
   k.at(...EYE, erx, ery, 0, () => {
     k.scopeScreen(0.098, true);
     const n = 40,
       a = i => (i / n) * TURN;
     cord(k, loop(n, i => [Math.cos(a(i)) * 0.0532, Math.sin(a(i)) * 0.0532, 0.0028]), loop(n, () => 0.005), LIP, { seg: 10, steps: 3, close: false, to: [0, 0, 9] });
   });
+  // (the shoot's own curl about the eye)
+  cord(k, SHOOT, SHOOT.map((_, i) => lerp(0.0175, 0.0062, i / 11) * (1 + 0.05 * lumps(i * 0.8, 1, 9))), YOUNG, { seg: 16, steps: 5, close: 'roll' });
   // (tendrils that hold the eye's stem, and coil at their ends)
   for (const [s, r] of [[0, 0.011], [1, 0.008]]) cord(k, Array.from({ length: 16 }, (_, i) => { const t = i / 15, a = t * 9 + s * 2, q = t < 0.6 ? 0 : (t - 0.6) / 0.4; return plus([lerp(-0.452, -0.372, t), lerp(-0.18, -0.092, t), lerp(-0.6, -0.553, t)], [Math.cos(a) * r * (2.4 - 1.5 * q), Math.sin(a) * r * (2 - q), 0.012 + 0.006 * Math.sin(a)]); }), Array.from({ length: 16 }, (_, i) => lerp(0.0042, 0.0018, i / 15)), YOUNG, { seg: 8, steps: 4 });
   // films of thin skin where the spokes leave ring and sill
@@ -243,8 +272,8 @@ export function sekotan(k) {
   // the seeds
   [[0.013, 0, -0.022, 0.4, 0.3], [-0.016, 0, -0.006, -0.5, 1.4], [0.008, 0.001, 0.028, 0.2, 2.4]].forEach(([x, y, z, rx, ry], i) => k.at(NEST[0] + x, NEST[1] - 0.008 + y, NEST[2] + z, rx, ry, 1.2, () => {
     const n = 10;
-    cord(k, Array.from({ length: n + 1 }, (_, j) => [0, (j / n - 0.5) * 0.05, 0]), Array.from({ length: n + 1 }, (_, j) => 0.0008 + 0.0165 * Math.sin((j / n) * Math.PI) ** 0.8 * (1 - 0.25 * (j / n))), i === 1 ? STEM : BARK, { seg: 22, steps: 3 });
-    for (let q = 0; q < 6; q++) { const a = (q / 6) * TURN; cord(k, [0.08, 0.3, 0.55, 0.8, 0.95].map(t => { const r = 0.0008 + 0.0167 * Math.sin(t * Math.PI) ** 0.8 * (1 - 0.25 * t); return [Math.cos(a) * r, (t - 0.5) * 0.05, Math.sin(a) * r]; }), [0.0008, 0.0013, 0.0014, 0.0012, 0.0006], YOUNG, { seg: 6, steps: 3 }); }
+    cord(k, Array.from({ length: n + 1 }, (_, j) => [0, (j / n - 0.5) * 0.05, 0]), Array.from({ length: n + 1 }, (_, j) => 0.0008 + 0.0165 * Math.sin((j / n) * Math.PI) ** 0.8 * (1 - 0.25 * (j / n))), i === 1 ? STEM : BARK, { seg: 20, steps: 3, to: [9, 0, 0] });
+    for (let q = 0; q < 6; q++) { const a = (q / 6) * TURN; cord(k, [0.08, 0.3, 0.55, 0.8, 0.95].map(t => { const r = 0.0008 + 0.0167 * Math.sin(t * Math.PI) ** 0.8 * (1 - 0.25 * t); return [Math.cos(a) * r, (t - 0.5) * 0.05, Math.sin(a) * r]; }), [0.0008, 0.0013, 0.0014, 0.0012, 0.0006], YOUNG, { seg: 6, steps: 2 }); }
   }));
   glow.push([NEST[0], NEST[1] + 0.03, NEST[2], 0.0012]);
 
@@ -275,8 +304,9 @@ export function sekotan(k) {
   k.mover('stick', [0, -0.68, -0.3], () => {
     const g = new Clay({ grain, most: 0.006 });
     g.rope([[0, -0.73, -0.27], [0.008, -0.61, -0.31], [-0.004, -0.52, -0.33], [0, -0.45, -0.326], [0, -0.39, -0.318], [0, -0.335, -0.306], [0, -0.312, -0.3]], [0.055, 0.024, 0.021, 0.0235, 0.029, 0.0275, 0.019], STEM, { k: 0.02 });
-    for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.5, [x, z] = [Math.cos(a), Math.sin(a)]; g.rope([[x * 0.012, -0.46, -0.326 + z * 0.012], [x * 0.026, -0.41, -0.321 + z * 0.026], [x * 0.0275, -0.36, -0.311 + z * 0.0275], [x * 0.02, -0.322, -0.302 + z * 0.02]], [0.011, 0.0135, 0.0095, 0.002], i % 2 ? OLD : MOSS, { k: 0.004 }); }
-    skin(k, g, square([-0.075, -0.77, -0.4], [0.075, -0.28, -0.2], 0.0064));
+    skin(k, g, square([-0.075, -0.77, -0.4], [0.075, -0.28, -0.2], 0.0075));
+    // (the leaves it came out of, laid along it)
+    for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.5, [x, z] = [Math.cos(a), Math.sin(a)]; leaf(k, [x * 0.021, -0.468, -0.327 + z * 0.021], [x * 0.0255, -0.326 - 0.012 * (i % 2), -0.303 + z * 0.0255], 0.0165, [x, 0.12, z], i % 2 ? OLD : LEAF, { bow: 0.0085, cup: 0.42, seed: 50 + i, n: 10 }); }
     for (const s of [0, 1]) cord(k, Array.from({ length: 15 }, (_, i) => { const t = i / 14, a = t * 11 + s * 3.1, r = lerp(0.045, 0.027, Math.min(1, t * 2.2)); return [Math.cos(a) * r, lerp(-0.7, -0.44, t), -0.28 - 0.047 * Math.min(1, t * 1.8) + Math.sin(a) * r]; }), Array.from({ length: 15 }, (_, i) => lerp(0.0065, 0.003, i / 14)), s ? YOUNG : TENDRIL, { seg: 8, steps: 4 });
     k.at(0, -0.3065, -0.293, -Math.PI / 2 + 0.35, 0, 0, () => drop(k, 0.026, 0.026, LIT.bad, 'panel', { level: 0.5, high: 0.6, seg: 24 }));
   });
