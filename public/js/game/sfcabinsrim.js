@@ -1,6 +1,6 @@
 // The chiss cabins (sfcockpitcabins.js has the table).
 
-import { along, armRest, board, bottle, cage, caution, flip, framed, grip, HALF, hoop, KNOBS, latch, lerp, limb, loft, loom, mask, materials, nose, onePilot, pane, pod, port, quilt, rounded, skin, slab, strip, wall, weld } from './sfcabinparts.js';
+import { along, armRest, board, bottle, cage, caution, flip, framed, grip, HALF, hoop, KNOBS, latch, lerp, limb, loft, loom, mask, materials, nose, onePilot, pane, pod, port, quilt, rounded, skin, slab, strip, wall } from './sfcabinparts.js';
 import { bare, paint, soft } from './sfcockpitkit.js';
 
 // ---------------------------------------------------------------- the clawcraft and its kin
@@ -71,7 +71,10 @@ export function chiss(k, own = null) {
     const [cy, R, Z, hub] = [0.03, 0.7, -0.92, 0.35],
       dot = (a, r, z = Z) => [Math.cos(a) * r, cy + Math.sin(a) * r, z];
     hoop(k, 0, cy, Z + 0.012, R + 0.03, 80, 0.052, 0.06, s.frame);
-    hoop(k, 0, cy, Z + 0.046, R + 0.012, 80, 0.012, 0.012, edge);
+    // (a round bead, half in the frame: on a square one the far corner, thinner than a pixel, broke up into dots)
+    const kept = k.ends.length;
+    k.tube(Array.from({ length: 97 }, (_, i) => dot((i / 96) * Math.PI * 2, R + 0.012, Z + 0.042)), 0.0065, edge, { seg: 10 });
+    k.ends.length = kept; // (closed on itself: no ends)
     hoop(k, 0, cy, Z, hub, 64, 0.017, 0.02, s.shell);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
@@ -292,8 +295,8 @@ export function veteran(k, own = null) {
       wallAt = (e, u, v, h, fn) => k.on(flip(e, [side(u - 0.1, v - h), side(u + 0.1, v - h), side(u + 0.1, v + h), side(u - 0.1, v + h)]), fn);
     // (the wall narrows upward and leans: what is screwed to it stands level with the ports beside it)
     const plateOn = (w, h, mm) => k.at(0, 0, 0.003, 0, 0, -0.3, () => {
-      k.box(w, h, 0.009, mm, 0.002);
-      weld(k, [[-w / 2, -h / 2, 0.003], [w / 2, -h / 2, 0.003], [w / 2, h / 2, 0.003], [-w / 2, h / 2, 0.003], [-w / 2, -h / 2, 0.003]], slag, 0.0045);
+      k.box(w, h, 0.007, mm, 0.0025);
+      for (const [x, y] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) k.at(x * (w / 2 - 0.012), y * (h / 2 - 0.012), 0.0035, () => k.bolt(0.0045, slag));
     });
     wallAt(1, 0.5, 0.42, 0.1, () => plateOn(0.12, 0.16, patch));
     wallAt(-1, 0.5, 0.58, 0.1, () => k.at(0, 0, 0.012, 0, 0, 0.36, () => board(k, s, 0.1, 0.15, [[2, [[1, 'text', 'BLOW PORT', 0.7]]], [3, [[1, 'guards', '', ['']]]], [1.6, [[1, 'signs', [['TIGHT', 'good', 'panel']], 1]]]], { dots: 20, body: 0.018 })));
