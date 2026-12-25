@@ -28,6 +28,7 @@ own copy of the game.
   the minimap and your ship's card.
 - **Halo hits:** shots in Humanity's Retaliation have full flashes and trails, and scorch only the ship they hit.
 - **Flying low over snow** throws up more of it at cruising speed.
+- **Explosions over snow** show their fire, not a white patch.
 - **Flying over a planet:** you hear the wind, haze and thin cloud stream past, wingtips leave vapor in hard turns, and
   destroyed craft fall and burn.
 - **Hero Abilities have a new look and sound,** and hits on any craft's shields show on the shield itself.
