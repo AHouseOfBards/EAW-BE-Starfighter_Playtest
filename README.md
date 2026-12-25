@@ -29,6 +29,8 @@ own copy of the game.
 - **Ground Base:** buildings and guns stand properly in the ground around them.
 - **Steadier flying:** the view no longer jumps in turns, and craft bank harder.
 - **Faster over land:** every craft flies 10% faster over a planet, and cruising builds up sooner and holds in harder turns.
+- **Deep Strike says what happens:** banners tell you when a cruiser, a system or a gun is lost, and only the current phase's
+  targets are marked.
 - **New settings:** controller vibration, camera shake, flash strength and colorblind-safe markers.
 
 Still in work: new cockpits, weather, city maps, and remade Endor, Hoth and Coruscant.

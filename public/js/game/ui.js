@@ -1581,7 +1581,7 @@ export class UI {
       }
       const locked = this.battlefrontTarget;
       const lockedHp = this.battlefrontTargetHp && this.battlefrontTargetHp.alive && this.battlefrontTargetHp.unit === locked ? this.battlefrontTargetHp : null;
-      const lockedPos = lockedHp && typeof lockedHp.worldPos === 'function' ? lockedHp.worldPos({ x: 0, y: 0, z: 0 }) : locked;
+      const lockedPos = lockedHp && typeof lockedHp.worldPos === 'function' ? lockedHp.worldPos({ x: 0, y: 0, z: 0 }) : this.world.starfighterMode?.aimPlace?.(locked) || locked;
       const physCur = playerPhysicsForShip(lead.type);
       const lockNeed = locked && !locked.isFighter ? physCur.torpLockTime : 2.0;
       const prevLock = this.torpedoLockTimer || 0;
