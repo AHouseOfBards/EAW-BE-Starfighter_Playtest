@@ -138,7 +138,7 @@ export const GROWN_SURFACES = {
         const i = y * n + x,
           u = (x + Math.round(b[i] * n * 0.05) + n) % n,
           v = (y + Math.round(a[i] * n * 0.05) + n) % n,
-          f = Math.sin(a[v * n + u] * 26 + b[i] * 3);
+          f = a[v * n + u]; // (clouds, and no rings in them: those looked like a fault of the picture)
         h[i] = f * 0.55 + 0.25 * a[i] + w[i] * 0.12;
         R[i] += 0.5 + 0.07 * f + 0.06 * w[i];
       }

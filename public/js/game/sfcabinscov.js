@@ -3,7 +3,7 @@
 // another people would read off gauges stands here as light in the air over a dish.
 
 import { limb, smooth, strip } from './sfcabinparts.js';
-import { Clay, GROWN, around, cord, drop, matter, rounded, skin, sweep, tile, unseen } from './sfcabinsclay.js';
+import { Clay, GROWN, around, drop, matter, rounded, skin, sweep, tile, unseen } from './sfcabinsclay.js';
 import { paint } from './sfcockpitkit.js';
 import { LAMP, SHEET } from './sfcockpitlook.js';
 import { lightGrown } from './sfcockpitgrown.js';
@@ -163,7 +163,7 @@ export function banshee(k) {
   // ---- what carries the screens: a brow over them, and a hollow behind each
   c.block([0, -0.18, -0.645], [0.3, 0.1, 0.055], 0.045, SHELL, { k: 0.05 });
   k.both(e => c.rope([[0.24, -0.16, -0.62], [0.36, -0.165, -0.625], [0.5, -0.19, -0.66], [0.6, -0.22, -0.72]].map(p => [p[0] * e, p[1], p[2]]), [0.085, 0.07, 0.062, 0.07], SHELL, { k: 0.05 }));
-  c.rope([[-0.34, -0.108, -0.55], [-0.24, -0.094, -0.522], [-0.1, -0.0875, -0.51], [0, -0.0868, -0.509], [0.1, -0.0875, -0.51], [0.24, -0.094, -0.522], [0.34, -0.108, -0.55]], [0.02, 0.0165, 0.0165, 0.0165, 0.0165, 0.0165, 0.02], SHELL, { k: 0.018 });
+  c.rope([[-0.34, -0.108, -0.55], [-0.24, -0.094, -0.522], [-0.1, -0.0875, -0.51], [0, -0.0868, -0.509], [0.1, -0.0875, -0.51], [0.24, -0.094, -0.522], [0.34, -0.108, -0.55]], [0.016, 0.011, 0.011, 0.011, 0.011, 0.011, 0.016], SHELL, { k: 0.02 });
   c.block([0, -0.36, -0.68], [0.36, 0.14, 0.06], 0.03, DARK, { k: 0.05 });
   for (const [x, y, z, ry, bay] of BAYS) c.block(plus([x, y, z], turned([0, -0.002, -0.028], TILT, ry)), [WIDE(bay) / 2 + 0.008, TALL / 2 + 0.013, 0.03], 0.012, DARK, { k: 0.004, cut: true, rx: TILT, ry });
   // under them a slot across, with the light that throws them
@@ -239,7 +239,7 @@ export function banshee(k) {
       bands.forEach((f, i) => {
         const to = from + (a1 - a0 - 3.4) * f - (i < bands.length - 1 ? 0.55 : 0),
           cut = 0.05 * ((i * 3 + bands.length) % 3);
-        tile(k, on, rounded([q(from, z0 + 0.018), q(from, z1 - 0.018 - cut), q(to, z1 - 0.018 - cut), q(to, z0 + 0.018)], Math.min(0.018, V(to - from) * 0.42)), [[0, 0.007, DARK], [0, 0.0138, m], [0.0009, 0.0147, BRIGHT], [0.0018, 0.015, PLATE], [0.004, 0.015, i % 2 ? PLATE : m]], { rings: 2 });
+        tile(k, on, rounded([q(from, z0 + 0.018), q(from, z1 - 0.018 - cut), q(to, z1 - 0.018 - cut), q(to, z0 + 0.018)], Math.min(0.018, V(to - from) * 0.42)), [[0, 0.007, DARK], [0, 0.0138, m], [0.0009, 0.0147, BRIGHT], [0.0018, 0.015, i % 2 ? PLATE : m], [0.004, 0.015, i % 2 ? PLATE : m]], { rings: 2 });
         from = to + 0.55;
       });
     }
@@ -298,6 +298,9 @@ export function banshee(k) {
     for (const [a, u] of [[47, -13.5], [63, -11.5], [80, -11], [100, -12]]) onto([Math.sin(a * D * e), Math.tan(u * D), -Math.cos(a * D)], () => stud(0.0105));
     for (const [a, u] of [[52, 28], [104, 33]]) onto([Math.sin(a * D * e), Math.tan(u * D), -Math.cos(a * D)], () => stud(0.008));
   });
+  // ---- the edge of the brow, right across: one worked hood, its ends sunk in the shell
+  const BROW = smooth([[-0.5, -0.17, -0.6], [-0.42, -0.126, -0.575], [-0.34, -0.106, -0.55], [-0.24, -0.094, -0.522], [-0.1, -0.0875, -0.51], [0, -0.0868, -0.509], [0.1, -0.0875, -0.51], [0.24, -0.094, -0.522], [0.34, -0.106, -0.55], [0.42, -0.126, -0.575], [0.5, -0.17, -0.6]], 6);
+  sweep(k, BROW.length, i => { const [x, y, z] = BROW[i]; return [[-0.004, -0.1, SHELL], [0.009, -0.05, SHELL], [0.0155, -0.016, SHELL], [0.0165, -0.004, SHELL], [0.0155, 0.0015, BRIGHT], [0.0125, 0.0045, BRIGHT], [0.008, 0.0058, SHELL], [-0.004, 0.0058, SHELL], [-0.0075, 0.004, BRIGHT], [-0.009, 0.001, DARK], [-0.009, -0.03, DARK]].map(([u, w, m]) => [x, y + u, z + w, m]); }, { closed: false, face: () => [0, 0.6, 1] });
   // ---- the screens: each stands in the air of its hollow in a thin rim, thrown up from a slim plate under it
   for (const [x, y, z, ry, bay] of BAYS) k.at(x, y, z, TILT, ry, 0, () => {
     const w = WIDE(bay),
@@ -368,16 +371,19 @@ export function banshee(k) {
   }));
   // ---- what moves: two grips on their stalks, a disc at the end of each
   const hand = e => {
-    const m = p => [p[0] * e, p[1], p[2]];
-    metal(k, SHELL, () => limb(k, [[0.53, -0.5, -0.47], [0.44, -0.445, -0.4], [0.365, -0.4, -0.375], [0.345, -0.375, -0.37]].map(m), [0.042, 0.032, 0.026, 0.028], any, { seg: 16, close: 'roll' }));
+    // (an arm out of the shell, a ball on its end, and on that the grip, all on one line)
+    metal(k, SHELL, () => limb(k, [[0.53, -0.53, -0.33], [0.44, -0.47, -0.325], [0.378, -0.42, -0.332], [0.348, -0.381, -0.352]].map(p => [p[0] * e, p[1], p[2]]), [0.05, 0.034, 0.024, 0.0215], any, { seg: 20, steps: 6, close: 'roll' }));
     k.at(e * 0.335, -0.355, -0.365, -0.5, 0, e * 0.42, () => {
-      const L = [0, 0.022, 0.044, 0.066, 0.088, 0.1];
-      cord(k, L.map(y => [0, y - 0.012, 0]), [0.021, 0.0235, 0.024, 0.0235, 0.022, 0.021], alloy(0x3c3c48, { rough: 0.6 }), { sinew: true, seg: 20, steps: 3, close: 'roll' });
-      metal(k, BRIGHT, () => k.at(0, 0.094, 0, () => k.lathe([[0.02, -0.006], [0.0285, -0.004], [0.031, 0.002], [0.029, 0.008], [0.021, 0.0105], [0.0195, 0.008], [0.015, 0.0075], [0, 0.0085]], any, { seg: 36, sharp: 0.3 })));
-      metal(k, BRIGHT, () => k.at(0, -0.018, 0, () => k.lathe([[0.022, -0.01], [0.029, -0.007], [0.03, 0], [0.026, 0.005], [0.02, 0.006]], any, { seg: 36, sharp: 0.3 })));
-      k.at(0, 0.1035, 0, -HALF, 0, 0, () => k.lamp(0.012, 0.012, 0.002, e > 0 ? LIT.bad : LIT.good, e > 0 ? 'panel' : 'boost', { round: true, level: 1.2 }));
-      // the guard over his knuckles
-      metal(k, SHELL, () => limb(k, [[0, -0.02, -0.015], [0, -0.004, -0.05], [0, 0.045, -0.064], [0, 0.092, -0.048], [0, 0.112, -0.02]], [0.014, 0.017, 0.018, 0.015, 0.008], any, { seg: 14, flat: 0.45, to: [0, 0.045, 0], close: 'roll' }));
+      const turn = (m, pts) => metal(k, m, () => k.lathe(pts, any, { seg: 40, sharp: 0.3 }));
+      k.at(0, -0.03, 0, () => metal(k, BRIGHT, () => k.ball(0.0265, any, { seg: 24 })));
+      turn(SHELL, [[0.0205, -0.021], [0.0275, -0.017], [0.0295, -0.008], [0.0285, 0.0], [0.0245, 0.004]]);
+      turn(PAD, [[0.0243, 0.003], [0.0238, 0.012], [0.0252, 0.032], [0.0262, 0.052], [0.0248, 0.074], [0.0225, 0.09]]);
+      for (const y of [0.006, 0.0875]) turn(BRIGHT, [[0.022, y - 0.0025], [0.0262, y - 0.0015], [0.0262, y + 0.0015], [0.022, y + 0.0025]]);
+      turn(SHELL, [[0.0225, 0.089], [0.0262, 0.0925], [0.0272, 0.0985], [0.0255, 0.1045], [0.0195, 0.108], [0.013, 0.1075], [0, 0.1075]]);
+      k.at(0, 0.1075, 0, -HALF, 0, 0, () => k.lamp(0.015, 0.015, 0.0025, e > 0 ? LIT.bad : LIT.good, e > 0 ? 'panel' : 'boost', { round: true, level: 1.1 }));
+      // (the trigger, in a slot down its front)
+      metal(k, DARK, () => k.at(0, 0.064, -0.0235, 0.12, 0, 0, () => k.box(0.011, 0.036, 0.006, any, 0.002)));
+      metal(k, BRIGHT, () => k.at(0, 0.066, -0.027, 0.2, 0, 0, () => k.box(0.007, 0.024, 0.006, any, 0.002)));
     });
   };
   k.mover('stick', [0.4, -0.45, -0.38], () => hand(1));

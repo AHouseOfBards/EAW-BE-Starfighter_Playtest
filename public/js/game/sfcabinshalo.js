@@ -639,7 +639,7 @@ export function longsword(k) {
   }
   k.at(CX, under(-0.67) - 0.02, -0.67, HALF - 0.03, 0, 0, () => board(k, s, 0.5, 0.2, [
     [1, [[1, 'text', 'ROOF HATCH', 1.3]]],
-    [2.4, [[1, 'guards', '', ['BLOW', 'OPEN']], [1, 'signs', [['SHUT', 'good', 'shut'], ['FIRE', 'bad', 'fire']], 1], [1, 'dials', '', [['AIR', 0.8]]]]]
+    [2.4, [[1, 'guards', '', ['BLOW']], [1, 'signs', [['SHUT', 'good', 'shut'], ['FIRE', 'bad', 'fire']], 1], [1, 'dials', '', [['AIR', 0.8]]]]]
   ], { dots: 14, body: 0.03 }));
   k.both(e => {
     k.at(X(e * 0.6), under(-0.67) - 0.012, -0.67, HALF - 0.03, 0, 0, () => board(k, s, 0.34, 0.18, [[1, [[1, 'vent', '']]]], { dots: 14, body: 0.022 }));
