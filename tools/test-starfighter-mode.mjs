@@ -624,7 +624,7 @@ const bigMap = await loadMap(dynamicName('large', 7));
 // 5. Flash Action's pacing: a full opening dogfight, kills and damage that move morale (with the pilot told so), the
 // Flagship's screen coming back once at most, a Hero slot kept for the pilots, and a battle clock with a tiebreak.
 {
-  const { FA_LEAD, FA_MATCH_TIME } = await import('../public/js/game/sfmode.js');
+  const { FA_LEAD, FA_MATCH_TIME, FA_LAST_FIGHT, FA_FRIGATE_TOLL } = await import('../public/js/game/sfmode.js');
   const { sfSquadsPerSide } = await import('../public/js/game/sfmodes.js');
   const make = (seed, kind = 'flash_action', options = undefined) => {
     S.resetEntityIds();
@@ -850,13 +850,50 @@ const bigMap = await loadMap(dynamicName('large', 7));
   st1.corvetteRespawnTimer = 0;
   sf.update(0.05);
   assert.equal(st1.escorts.length, 0, 'and not again');
-  // the clock: the side further into the other's fleet wins, and the loser retreats
+  // the clock: both Flagships come in for a last fight, a side's weaker for the frigates it has lost
+  const lost = sf.frigatesLost(st0),
+    had = st1.flagship.health / st1.flagship.maxHealth;
   sf.time = FA_MATCH_TIME - 0.01;
   sf.update(0.05);
-  assert.equal(w.winner, st0.team, 'on time, the side that took more tiers wins');
+  assert.equal(w.winner, null, 'the battle goes on');
+  assert.equal(sf.phase, 'last_fight');
+  assert(st0.flagship && !st0.flagship.dead && st0.tier === 3, 'the Flagship that was not here comes in');
+  assert(Math.abs(st0.flagship.health / st0.flagship.maxHealth - (1 - FA_FRIGATE_TOLL * lost)) < 0.02, `short of ${lost} frigates' worth of hull`);
+  assert(Math.abs(st1.flagship.health / st1.flagship.maxHealth - had) < 0.02, 'and the one that was here is as hurt as before');
+  assert(Math.abs(sf.getHudState(ai1).matchTimeLeft - FA_LAST_FIGHT) < 0.1, 'with a clock of its own');
+  assert.equal(sf.bomberTargetOf(st1), st1.flagship, 'and the bombers go for the Flagship');
+  sf.shiftMorale(0, 500);
+  assert.equal(sf.phase, 'last_fight', 'no side takes the offense now');
+  // both sides' bombers come at the same moment, wave after wave
+  const waves = [];
+  let was = false;
+  for (let i = 0; i < 1000; i++) {
+    sf.update(0.1);
+    const on = [st0, st1].map(st => sf.strikeOf(st));
+    if (!was && (on[0] || on[1])) waves.push(on.join());
+    was = on[0] || on[1];
+  }
+  assert(waves.length >= 1 && waves.every(x => x === 'true,true'), `both sides' bomber strikes come together (${waves.join(' ')})`);
+  // its end: the side whose Flagship is less hurt wins, and the loser retreats
+  st1.flagship.health = st1.flagship.maxHealth * 0.2;
+  st0.flagship.health = st0.flagship.maxHealth * 0.5;
+  sf.time = FA_MATCH_TIME + FA_LAST_FIGHT - 0.01;
+  sf.update(0.05);
+  assert.equal(w.winner, st0.team, 'on time, the side with the less hurt Flagship wins');
   assert.equal(sf.endReason, 'time');
   const end = events.find(([k]) => k === 'sfEndCutscene')[1];
   assert.equal(end.winText, 'ENEMY FLEET RETREATING', 'and the beaten fleet retreats');
+  // Both Flagships come in facing each other on one line, with a rock field in the way of either one's own.
+  for (const side of [-1, 1]) {
+    const b = make(41 + side);
+    b.sf.beginLiveBattle();
+    const plain = b.sf.mapBlocks?.bind(b.sf);
+    b.sf.mapBlocks = () => [...(plain?.() || []), { x: side * 1900, y: 60, r: 700 }];
+    b.sf.beginLastFight();
+    const [f0, f1] = [b.st0, b.st1].map(st => b.sf.hullBox(st.flagship));
+    assert(Math.abs(f0.y - f1.y) < 1, `the Flagships of the last fight face each other (${Math.round(f0.y)}, ${Math.round(f1.y)})`);
+    assert(Math.hypot((side < 0 ? f0.x : f1.x) - side * 1900, f0.y - 60) > 700, 'and clear of the rocks');
+  }
   // The beaten ships turn away from the fleet in front of them, and none jumps through another: with each side's last
   // tier at the closest the fleets ever come, whichever side loses.
   for (const lose of [0, 1]) {
