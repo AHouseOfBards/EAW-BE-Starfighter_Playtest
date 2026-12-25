@@ -15,6 +15,7 @@ import { seraph } from './sfcabinsseraph.js';
 import { vongSkipper } from './sfcabinsvong.js';
 import { COVENANT_LOOK, GROWN_LOOK, SEKOT_LOOK } from './sfcockpitgrown.js';
 import { actis, besuliik, clanFighter, cutlass, davaab, fang, gauntlet, ginivex, hexBomber, hWing, janah, kimogila, kWing, missileBoat, pursuer, morningStar, ntb, ntbWedge, porax, scyk, torrent, tWing, umbaran, vigilance } from './sfcabinsown.js';
+import { printOf } from './sfcabinwords.js';
 import { awing, bwing, ewing, falcon, vwing, xwing, ywing, z95 } from './sfcabinsrebel.js';
 import { chiss, corporate, gunboat, hutt, veteran } from './sfcabinsrim.js';
 import { houndstooth, ig2000, pirate, skipray, slave1, starviper } from './sfcabinsunderworld.js';
@@ -556,6 +557,7 @@ Object.assign(CABINS, {
   vong_chamber: { ...grown(314, vongChamber, [0.6, 0.56, 0.66], [0.11, 0.04, 0.05], 1, '#c4707c'), look: GROWN_LOOK, lines: [1, 0.42, 0.34] },
   sekotan: { ...grown(161, sekotan, [0.62, 0.68, 0.52], [0.058, 0.055, 0.026], 0.85, '#b3bd86'), look: SEKOT_LOOK, lines: [0.8, 0.84, 0.46] }
 });
+for (const id in CABINS) CABINS[id].print = printOf(id);
 const OWN = [
   [/^FANG_FIGHTER$/i, 'zann_starviper', 'fang'],
   [/^GAUNTLET$|KOMRK/i, 'slave1', 'gauntlet'],
