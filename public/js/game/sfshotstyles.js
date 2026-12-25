@@ -35,6 +35,11 @@ export const FLASH_NEAR = 0.22;
 const SHOT_NEAR_GLOW = 0.13,
   SHOT_NEAR_CORE = 0.045,
   SHOT_NEAR_WIDE = 0.05;
+// The glow of the pilot's own shots seen from their cockpit: less of the distance, no more than this share of the way from
+// the glow to where the craft points, so it never lies over the crosshair, and never under the last.
+const OWN_NEAR_GLOW = 0.07,
+  OWN_CLEAR = 0.5,
+  OWN_LEAST = 0.015;
 // the least time (s) between two sounds of the same kind of hit
 const SOUND_GAP = 0.15;
 // a hit's shot is looked for within this of it, a craft this near it is what was hit, and its hull is looked for along the
@@ -133,12 +138,26 @@ export class ShotStyles {
     }
     const inv = p.speed > 0 ? 1 / p.speed : 0,
       gone = Math.hypot(p.x - p.sx, p.y - p.sy, p.z - p.sz);
-    this.streak(s, p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, gone, sp, bolts);
+    const own = this.cam && p.from && p.from.id === this.cockpit ? this.ownGlow(p.from, p.x, p.y, p.z) : Infinity;
+    this.streak(s, p.x, p.y, p.z, p.vx * inv, p.vy * inv, p.vz * inv, gone, sp, bolts, own);
+  }
+
+  // The widest a glow at (x, y, z) may be on a shot of `u`, seen from its own cockpit.
+  ownGlow(u, x, y, z) {
+    const { cam } = this,
+      flat = Math.cos(u.pitch || 0),
+      ox = x - cam.x,
+      oy = y - cam.y,
+      oz = z - cam.z,
+      ahead = (ox * Math.cos(u.heading) + oy * Math.sin(u.heading)) * flat + oz * Math.sin(u.pitch || 0),
+      far2 = ox * ox + oy * oy + oz * oz,
+      far = Math.sqrt(far2);
+    return Math.max(OWN_LEAST * far, Math.min(OWN_NEAR_GLOW * far, OWN_CLEAR * Math.sqrt(Math.max(0, far2 - ahead * ahead))));
   }
 
   // The streak and the light at its head, for a shot that has flown `gone` units (the streak never reaches back past the
   // gun). Ships' bolts sent only to be seen (sffarbolts.js) have no more than this.
-  streak(s, x, y, z, dx, dy, dz, gone, sp, bolts) {
+  streak(s, x, y, z, dx, dy, dz, gone, sp, bolts, most = Infinity) {
     const c = s.color;
     if (s.tracer) {
       const l = Math.min(s.tracer.long, gone);
@@ -148,13 +167,13 @@ export class ShotStyles {
     const l = Math.min(s.len, gone);
     const head = this.cam ? Math.hypot(x - this.cam.x, y - this.cam.y, z - this.cam.z) : Infinity,
       wide = Math.min(s.width, SHOT_NEAR_WIDE * this.nearest(x, y, z, dx, dy, dz, l)),
-      glow = Math.min(s.glow || 0, SHOT_NEAR_GLOW * head);
+      glow = Math.min(s.glow || 0, SHOT_NEAR_GLOW * head, most);
     if (this.shade) this.shade.add(x, y, z, dx, dy, dz, Math.max(wide * 1.2, glow * 0.45), Math.max(l, 0.1), s.glowColor || c);
     if (l > 1) bolts.add(x - dx * l, y - dy * l, z - dz * l, x, y, z, wide, c[0], c[1], c[2]);
     if (glow) {
       const g = s.glowColor || c;
       this.light(sp, x, y, z, glow, g[0], g[1], g[2], 1);
-      if (s.core) this.light(sp, x, y, z, Math.min(s.core, SHOT_NEAR_CORE * head), 1, 0.96, 1, 1.2);
+      if (s.core) this.light(sp, x, y, z, Math.min(s.core, SHOT_NEAR_CORE * head, most * 0.35), 1, 0.96, 1, 1.2);
     }
   }
 

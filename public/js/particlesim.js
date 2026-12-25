@@ -216,6 +216,7 @@ class System {
     this.points = opts.points || null;
     this.basis = opts.basis || null;
     this.scale = opts.scale || 1;
+    this.glow = opts.glow ?? 1; // (how much of the light its fire adds: less over bright ground)
     this.forceLocal = !!opts.local;
     // A missile's smoke in the Starfighter modes, which fly it many times as fast as its game does: one unbroken trail,
     // out of the same puffs, laid evenly along the way it flew (`lay`), and no puff is so small that the next one along does not touch it
@@ -744,7 +745,7 @@ class System {
             z = f.z + lz;
           }
         }
-        const bright = f.bright,
+        const bright = fadeRGB ? f.bright * this.glow : f.bright,
           thick = p.thick || 1,
           lit = (fadeRGB ? bright * fade : bright) * (fadeRGB ? thick : 1);
         const added = batch.add(

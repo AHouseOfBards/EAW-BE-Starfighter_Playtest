@@ -6,7 +6,7 @@ import { SfBackdropArt, backdropKinds } from './sfbackdropart.js';
 import { SF_SOURCES, fleetGunColours, gunColour, sfSource, shotLight } from './sffactions.js';
 import { boltTint } from './extrafx.js';
 import { ION, boltShape } from './sfbolts.js';
-import { nearBolt } from './sfflightfx.js';
+import { clearOfEye, nearBolt } from './sfflightfx.js';
 import { FarBlasts } from './sffx.js';
 import { drawHyper } from './sfhyperfx.js';
 import { layLandView } from './sflandview.js';
@@ -99,6 +99,14 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
     } while (performance.now() < until && !this.sfBackdropArt.gone && this.sfBackdropArt.tiles.length);
   },
 
+  // How much of its light an explosion at (x, y) adds: over a planet in a Starfighter battle, less over snow the brighter
+  // it is, as the games' fire added to it is plain white. All of it elsewhere, in space and outside the Starfighter modes.
+  sfGlow(x, y) {
+    if (!this.sfLandView || !this.sfFx?.on || !this.sfKick) return 1;
+    const G = this.sfKick.at(x, y);
+    return G?.kind === 'snow' ? 1 - 0.45 * Math.min(1, Math.max(0, (G.colour[0] - 0.6) / 0.3)) : 1;
+  },
+
   // Shot p with no model of its own (sfbolts.js); `inv` is one over its speed. The pilot's own (`own`) are as long as
   // sfflightfx.js has them, near the gun and past it.
   sfShot(p, inv, own, width = p.width, length = p.length) {
@@ -110,6 +118,13 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
       const near = nearBolt(length, width, p.age, p.flown, _near);
       _shape[0] = near.width;
       _shape[1] = near.length;
+      if (this.chase?.inCockpit) {
+        const shown = clearOfEye(this.camera.position, p.x + dx * half, p.y + dy * half, p.z + dz * half, dx, dy, dz, _shape[0], _shape[1]);
+        if (!shown) return;
+        // (the less of it shows, the thinner it is: it grows as it leaves the middle of the view)
+        _shape[0] *= 0.3 + 0.7 * (shown / _shape[1]);
+        _shape[1] = shown;
+      }
     } else boltShape(width, length, isDart(p.def), p.speed, p.flown, _shape);
     const c = isIon(p.def) ? ION : shotLight(p) || boltTint(p.def, p.r, p.g, p.b);
     this.sfFx.dims?.add(p.x + dx * half, p.y + dy * half, p.z + dz * half, dx, dy, dz, _shape[0], _shape[1], c);
