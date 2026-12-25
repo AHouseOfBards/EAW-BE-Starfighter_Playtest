@@ -567,6 +567,8 @@ var<private> far: f32;
 const TURN = mat2x2f(0.421, 0.089, -0.089, 0.421);
 const WIDE = array<f32, 4>(46.0, 27.0, 21.0, 44.0);
 const NEXT = vec2f(0.387, 0.619);
+const SMALLER = mat2x2f(4.1, 2.3, -2.3, 4.1);
+const SMALLEST = mat2x2f(-7.6, 20.7, -20.7, -7.6);
 fn fineOf(kind: i32, at: vec2f, gx: vec2f, gy: vec2f) -> vec4f {
   if (kind == 0) { return textureSampleGrad(fineAT, fineAS, at, gx, gy); }
   if (kind == 1) { return textureSampleGrad(fineBT, fineBS, at, gx, gy); }
@@ -594,6 +596,16 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
     t = mix(t, textureSampleGrad(mapT, mapS, l, pic, lx, ly), big); if (relief > 0.0) { b = mix(b, mix(vec3f(0.5, 0.5, 1.0), textureSampleGrad(bumpT, bumpS, l, bum, lx, ly).xyz, 0.75), big); }
   }
   b = mix(vec3f(0.0, 0.0, 1.0), b * 2.0 - 1.0, relief);
+  let wide = f32(textureDimensions(mapT).x); let near = -0.23 * log2(max(min(dot(gx, gx), dot(gy, gy)) * wide * wide, 0.000001)) - 0.12;
+  if (broken && near > 0.0) {
+    let mean = textureSampleLevel(mapT, mapS, at, pic, 12.0).rgb; let first = 1.0 - smoothstep(1.0, 2.0, near); let second = smoothstep(1.0, 2.0, near);
+    var h = vec3f(0.0); var hb = vec2f(0.0);
+    if (first > 0.0) { let a = SMALLER * at + 0.37; let ax = SMALLER * gx; let ay = SMALLER * gy; h += textureSampleGrad(mapT, mapS, a, pic, ax, ay).rgb * first; hb += (textureSampleGrad(bumpT, bumpS, a, bum, ax, ay).xy * 2.0 - 1.0) * first; }
+    if (second > 0.0) { let a = SMALLEST * at + 0.71; let ax = SMALLEST * gx; let ay = SMALLEST * gy; h += textureSampleGrad(mapT, mapS, a, pic, ax, ay).rgb * second; hb += (textureSampleGrad(bumpT, bumpS, a, bum, ax, ay).xy * 2.0 - 1.0) * second; }
+    let share = smoothstep(0.0, 1.0, near);
+    t = vec4f(mix(t.rgb, mean, 0.3 * share) * mix(vec3f(1.0), clamp((h + 0.03) / (mean + 0.03), vec3f(0.4), vec3f(1.9)), 0.62 * share), t.a);
+    b = vec3f(b.xy * (1.0 - 0.3 * share) + hb * 0.7 * share, b.z);
+  }
   if (own) { t = vec4f(t.rgb * (1.0 + slow * vec3f(0.15, 0.13, 0.08)), t.a); }
   let kind = clamp(i32(G.matSpecular[i].w), 0, 3);
   let r = 1.0 / (length(U) * WIDE[kind]); let dots = min(dot(gx, gx), dot(gy, gy)) * r * r * 262144.0;

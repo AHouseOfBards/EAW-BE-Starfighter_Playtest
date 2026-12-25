@@ -214,6 +214,7 @@ const FRAG = `
   in vec2 vCorner; in vec3 vNormal; in vec3 vWorld; in vec4 vShade; flat in vec4 vLayers;
   out vec4 outColor;
   const mat2 TURN = mat2(0.421, 0.089, -0.089, 0.421);
+  const mat2 SMALLER = mat2(4.1, 2.3, -2.3, 4.1), SMALLEST = mat2(-7.6, 20.7, -20.7, -7.6);
   const float WIDE[4] = float[4](${WIDE.map(v => v.toFixed(1)).join(', ')});
   vec3 n, dPx, dPy, tint, gloss, bent; float far, white;
   vec4 fineOf(int kind, vec2 at, vec2 gx, vec2 gy) {
@@ -250,6 +251,17 @@ const FRAG = `
       t = mix(t, textureGrad(map, vec3(l, pic), lx, ly), big); b = mix(b, relief > 0.0 ? mix(vec3(0.5, 0.5, 1.0), textureGrad(bump, vec3(l, bum), lx, ly).xyz, 0.75) : vec3(0.5, 0.5, 1.0), big);
     }
     b = mix(vec3(0.0, 0.0, 1.0), b * 2.0 - 1.0, relief);
+    // (close by, where one dot of the picture is many of the screen, it was a smear: the same picture again, 4.7 times as
+    // small and, from closer still, 22 times, for what is finer in it. near: 1 for each such step the dots are too large)
+    float wide = float(textureSize(map, 0).x), near = -0.23 * log2(max(min(dot(gx, gx), dot(gy, gy)) * wide * wide, 1e-6)) - 0.12;
+    if (broken && detail > 0.5 && near > 0.0) {
+      vec3 mean = textureLod(map, vec3(at, pic), 12.0).rgb, h = vec3(0.0); vec2 hb = vec2(0.0); float second = smoothstep(1.0, 2.0, near), first = 1.0 - second;
+      if (first > 0.0) { vec2 a = SMALLER * at + 0.37, ax = SMALLER * gx, ay = SMALLER * gy; h += textureGrad(map, vec3(a, pic), ax, ay).rgb * first; hb += (textureGrad(bump, vec3(a, bum), ax, ay).xy * 2.0 - 1.0) * first; }
+      if (second > 0.0) { vec2 a = SMALLEST * at + 0.71, ax = SMALLEST * gx, ay = SMALLEST * gy; h += textureGrad(map, vec3(a, pic), ax, ay).rgb * second; hb += (textureGrad(bump, vec3(a, bum), ax, ay).xy * 2.0 - 1.0) * second; }
+      float share = smoothstep(0.0, 1.0, near);
+      t.rgb = mix(t.rgb, mean, 0.3 * share) * mix(vec3(1.0), clamp((h + 0.03) / (mean + 0.03), 0.4, 1.9), 0.62 * share);
+      b.xy = b.xy * (1.0 - 0.3 * share) + hb * 0.7 * share;
+    }
     // (and a slow change of light and colour over the land)
     if (broken) t.rgb *= 1.0 + vShade.w * vec3(0.15, 0.13, 0.08);
     int kind = int(matSpecular[i].w);
