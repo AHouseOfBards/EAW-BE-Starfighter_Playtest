@@ -318,6 +318,8 @@ export function evened(rgba, n, cells = 32, much = 0.72) {
       low[at(x, y)] = s / 16;
       mean += s / 16 / (cells * cells);
     }
+  const was = [0, 0, 0],
+    now = [0, 0, 0];
   const gain = low.map(v => Math.max(0.65, Math.min(2.2, ((mean + 6) / (v + 6)) ** much)));
   for (let y = 0, i = 0; y < n; y++) {
     const v = (y + 0.5) / k - 0.5,
@@ -331,9 +333,17 @@ export function evened(rgba, n, cells = 32, much = 0.72) {
       // (and what is far darker than all about it, as those of a few dots are)
       const l = (0.3 * rgba[i] + 0.59 * rgba[i + 1] + 0.11 * rgba[i + 2]) * g + 1,
         up = l < 0.6 * mean ? (0.6 * mean - (0.6 * mean - l) * 0.45) / l : 1;
-      for (let c = 0; c < 3; c++) out[i + c] = Math.min(255, rgba[i + c] * g * Math.min(up, 3) + 0.5);
+      for (let c = 0; c < 3; c++) {
+        out[i + c] = Math.min(255, rgba[i + c] * g * Math.min(up, 3) + 0.5);
+        was[c] += rgba[i + c];
+        now[c] += out[i + c];
+      }
     }
   }
+  // (as light on the whole as it was, and of the same colour: with its dark places lifted the ground was brighter than the
+  // game's, and greener where those were grass)
+  const back = was.map((v, c) => Math.min(1, v / Math.max(1, now[c])));
+  if (Math.min(...back) < 0.995) for (let i = 0; i < out.length; i += 4) for (let c = 0; c < 3; c++) out[i + c] = out[i + c] * back[c] + 0.5;
   return out;
 }
 

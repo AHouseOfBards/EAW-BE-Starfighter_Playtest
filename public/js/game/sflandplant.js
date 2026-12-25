@@ -491,7 +491,7 @@ const FRAG = `
     float grey = 1.0 - smoothstep(0.02, 0.1, 1.0 - sunColor.b / max(sunColor.r, 0.01));
     c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), 0.36 * grey * vLeaf.w);
     // (nor ever one loud green, and by night a colour is hardly seen)
-    float most = mix(0.27, 0.44, smoothstep(0.32, 0.56, dot(fogTint, vec3(0.3, 0.59, 0.11))));
+    float most = mix(0.34, 0.44, smoothstep(0.32, 0.56, dot(fogTint, vec3(0.3, 0.59, 0.11))));
     float top = max(c.r, max(c.g, c.b)), much = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);
     if (much > most) c = mix(c, mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, (most + (much - most) * 0.4) / much), vLeaf.w);
     vec2 to = vWorld.xy - cameraPosition.xy;
