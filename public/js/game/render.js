@@ -50,7 +50,7 @@ import { slipHides, slipOf } from './sfslip.js';
 import { cutRemains, slipClouds } from './sfslipspace.js';
 import { toneSky } from './sfscenery.js';
 import { ShotStyles } from './sfshotstyles.js';
-import { craftLook, effectFor, effectScale, effectSecs, toneCraft } from './sfcraftlook.js';
+import { craftLook, effectScale, effectSecs, softEngines, toneCraft } from './sfcraftlook.js';
 import { drawWear } from './sfdamage.js';
 import { SfFx } from './sffx.js';
 import { HurtCraft, drawDust, gunFlash, nearBolt } from './sfflightfx.js';
@@ -1909,13 +1909,19 @@ export class Renderer {
   }
 
   attachProxy(u, px) {
-    const name = u.world?.starfighterMode ? effectFor(px.name) : px.name,
-      state = this.fxParticles.state(name);
+    // (such a craft's engines are drawn soft in place of this effect: sfcraftlook.js)
+    if (u.world?.starfighterMode && /engine|^pe_/i.test(px.name) && craftLook(u.type)?.soft) {
+      const had = (u.softNozzles ||= []),
+        l = px.local;
+      if (!had.some(o => Math.hypot(o.local.x - l.x, o.local.y - l.y, o.local.z - l.z) < 0.01)) had.push(px);
+      return true;
+    }
+    const state = this.fxParticles.state(px.name);
     if (state !== 'ready') return state === 'missing';
     const l = px.local,
       shown = u.world?.starfighterMode ? effectScale(px.name) : 1;
     const sys = this.fxParticles.spawn(
-      name,
+      px.name,
       f => {
         if (u.dead) {
           sys.release();
@@ -2764,6 +2770,8 @@ export class Renderer {
           for (const m of u.engineMeshes) if (m.visible !== on) m.visible = on;
         }
         const isPlayerFighter = u.id === world.possessedEntityId;
+        if (u.softNozzles && !isPlayerFighter && (!u.hyper || u.hyper.fly) && u.obj?.visible && u.engineAlive())
+          softEngines(u, craftLook(u.type), u.softNozzles, Math.max(0.18, Math.min(1.4, (u.speed || 0) / Math.max(1, u.maxSpeed || 1))), sp, bolts);
         const isBoostingWingman = !isPlayerFighter && u.isFighter && (u.fstate?.boostBlend || 0) > 0.05;
         if (u.isMobile && (!u.hyper || u.hyper.fly) && (isPlayerFighter || isBoostingWingman) && u.obj?.visible && u.engineAlive()) {
           // Subtle, accurate 3D pitch+roll+S-Foil-synced engine plumes & toned-down afterburner flares.

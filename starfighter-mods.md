@@ -585,9 +585,9 @@ WebGPU, `game.renderer.unsupported` in the console must be empty: see [New
 materials](#new-materials-workers-and-files).
 
 A craft lit to plain white, or hidden by its own running lights, needs `craftLooks` (by model file: `tone`, `fill`, `glow`,
-`engine`) or `effectScale` (by effect name, a share of its size; for a shot's strike also, after it, for how many
-seconds it gives out new sprites). `effectSwaps` puts another of the mod's effects in place of one that looks wrong up
-close, such as an engine glow of one flat color. `effectScale` also takes a craft's `Death_Explosions`
+`engine`, `soft`) or `effectScale` (by effect name, a share of its size; for a shot's strike also, after it, for how many
+seconds it gives out new sprites). `soft` draws our own soft glow and short flame at each engine in place of the mod's
+engine effect, for a craft whose effect is a hard-edged square or disc up close. `effectScale` also takes a craft's `Death_Explosions`
 effect: a pilot flies beside it, so it should be about 50 units across, not 300.
 
 ## 6. Balance the craft

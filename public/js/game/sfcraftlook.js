@@ -1,7 +1,7 @@
 // How a mod's craft and their lights look in the Starfighter modes (ours). A mod's models are made for a camera far
 // above them: at a pilot's distance some lights are larger than the craft that carries them, and some hulls are lit to
 // plain white. A source (sffactions.js) says how much smaller an effect is drawn there (effectScale), and how a craft's
-// hull is toned and what color its engines burn (craftLooks: by model file, { tone, fill, glow, engine }).
+// hull is toned and what color its engines burn (craftLooks: by model file, { tone, fill, glow, engine, soft }).
 import { SF_SOURCES, sfSource } from './sffactions.js';
 
 const model = type => type?.str('Space_Model_Name') || '';
@@ -17,12 +17,35 @@ export function effectSecs(name) {
   return source()?.effectScale?.find(([re]) => re.test(name))?.[2];
 }
 
-// The effect drawn for one of the mod's own on a craft: another of its effects, where its own fails a close look.
-export const effectFor = name => source()?.effectSwaps?.find(([re]) => re.test(name))?.[1] ?? name;
-
 export function craftLook(type) {
   if (type._sfLook === undefined) type._sfLook = source()?.craftLooks?.find(([re]) => re.test(model(type)))?.[1] || null;
   return type._sfLook;
+}
+
+// A craft whose own engine effect fails a close look (`soft`, how wide each glow is, in place of the effect): a soft glow
+// at each nozzle with a pale middle, and a short flame behind it, longer the faster it flies. `thrust`: 1 at full speed.
+export function softEngines(u, look, nozzles, thrust, sprites, bolts) {
+  const V = u.view || u,
+    c = Math.cos(V.heading),
+    s = Math.sin(V.heading),
+    cp = Math.cos(V.pitch || 0),
+    sp = Math.sin(V.pitch || 0),
+    cr = Math.cos(V.roll || 0),
+    sr = Math.sin(V.roll || 0),
+    [r, g, b] = look.engine,
+    wide = look.soft * (u.scale || 1) * (0.7 + 0.3 * thrust),
+    long = wide * (1.5 + 3.5 * thrust);
+  for (const { local: l } of nozzles) {
+    const y = l.y * cr + l.z * sr,
+      rz = l.z * cr - l.y * sr,
+      x = l.x * cp - rz * sp,
+      ex = u.x + c * x - s * y,
+      ey = u.y + s * x + c * y,
+      ez = u.z + l.x * sp + rz * cp;
+    sprites.add(ex, ey, ez, wide * 1.5, r, g, b, 0.75);
+    sprites.add(ex, ey, ez, wide * 0.6, 1, 0.9, 0.72, 0.9);
+    bolts.add(ex - c * cp * long, ey - s * cp * long, ez - sp * long, ex, ey, ez, wide * 0.55, r * 0.55, g * 0.55, b * 0.55, 1);
+  }
 }
 
 // Tones a craft's hull: `tone` is the share of the light its plates return, `fill` the share of the map's softer fill
