@@ -491,7 +491,10 @@ class Bridge {
     const land = this.world.sfLand;
     if (land) {
       const k = P.wing,
-        ray = (x, y, z, vx, vy, vz) => land.hit(x, y, z, x + vx, y + vy, z + vz, _landN);
+        ray = (x, y, z, vx, vy, vz) => {
+          const t = land.hit(x, y, z, x + vx, y + vy, z + vz, _landN);
+          return t < 0 && land.traffic ? land.traffic.lane(x, y, z, x + vx, y + vy, z + vz, _landN) : t;
+        };
       let t = ray(P.x, P.y, P.z, P.vx, P.vy, P.vz);
       if (t < 0) t = ray(P.x + P.rx, P.y + P.ry, P.z, P.vx * k, P.vy * k, P.vz * k);
       if (t < 0) t = ray(P.x - P.rx, P.y - P.ry, P.z, P.vx * k, P.vy * k, P.vz * k);
@@ -547,7 +550,7 @@ class Bridge {
 
   // Whether anything solid is on the way from a to b: the ground, what stands on it, a base's shield or its buildings.
   inWay(land, ax, ay, az, bx, by, bz) {
-    if (land.hit(ax, ay, az, bx, by, bz) >= 0 || land.domeHit(ax, ay, az, bx, by, bz) >= 0) return true;
+    if (land.hit(ax, ay, az, bx, by, bz) >= 0 || land.domeHit(ax, ay, az, bx, by, bz) >= 0 || land.traffic?.lane(ax, ay, az, bx, by, bz) >= 0) return true;
     for (const b of land.raid || NO_PARTS) {
       const reach = Math.hypot(bx - ax, by - ay) + Math.max(b.hitRadius || 0, b.hitA || 0, b.hitB || 0);
       if (!b.dead && Math.hypot(b.x - ax, b.y - ay) < reach && this.world.meshStepNormal(b, ax, ay, az, bx, by, bz, _landN) >= 0) return true;

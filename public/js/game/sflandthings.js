@@ -74,6 +74,15 @@ function placesOf(land, modelOf) {
     t = land.source.terrain,
     n = t.size,
     joined = city ? new Set() : jointed(land, modelOf);
+  // (a map of our own has everything where it is to stand, but where the raid's base is)
+  if (land.opts.made) {
+    for (const o of land.objects) {
+      const p = land.place(o.pos[0], o.pos[1]);
+      if (isThing(o.type) && !cleared(land, p.x, p.y, 60)) out.push({ type: o.type, name: o.type.name, x: p.x, y: p.y, z: o.pos[2] + land.opts.floor, rot: o.rot, scale: 1 });
+    }
+    for (const b of land.base || []) out.push({ type: b.type, name: b.type.name, x: b.x, y: b.y, z: b.z, rot: [0, 0, b.heading / DEG], scale: b.type.num('Scale_Factor', 1) });
+    return out;
+  }
   const sheets = new Set(land.objects.map(o => o.type).filter(T => T && isThing(T) && isSheet(modelOf(landModelOf(T, land.source)))));
   for (const o of land.objects) {
     const T = o.type;

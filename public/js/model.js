@@ -33,6 +33,9 @@ export const lighting = {
   shadowTint: { value: new THREE.Color(-1, -1, -1) },
   fogTint: { value: new THREE.Color(0.8, 0.8, 0.8) },
   fogRange: { value: new THREE.Vector2(0, 0) },
+  // a haze that lies low over the map: how thick at height 0 (a unit), and how many units up it is thinner by 1/e; its colour
+  lowFog: { value: new THREE.Vector2(0, 1) },
+  lowTint: { value: new THREE.Color(1, 1, 1) },
   fowMap: {
     value: (() => {
       const t = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat);
@@ -244,7 +247,7 @@ float sunlit(vec3 wp, vec3 n) {
   return mix(1.0, s, smoothstep(0.0, 0.06, min(e.x, e.y)));
 }
 #endif
-uniform vec3 fogTint; uniform vec2 fogRange;
+uniform vec3 fogTint, lowTint; uniform vec2 fogRange, lowFog;
 #ifdef FOW_DIM
 uniform sampler2D fowMap; uniform float fowSide;
 #endif
@@ -267,6 +270,12 @@ vec3 skyAt(vec3 r) {
 }
 #endif
 float haze(vec3 at) { return fogRange.y > 0.0 ? clamp((fogRange.y - distance(cameraPosition, at)) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0; }
+vec3 lowHaze(vec3 c, vec3 at) {
+  if (lowFog.x <= 0.0) return c;
+  float dz = at.z - cameraPosition.z, e = exp(-cameraPosition.z / lowFog.y);
+  float t = lowFog.x * distance(cameraPosition, at) * (abs(dz) > 0.5 ? lowFog.y * (e - exp(-at.z / lowFog.y)) / dz : e);
+  return mix(c, lowTint, 1.0 - exp(-t));
+}
 uniform vec4 colorization;
 uniform vec3 emissive, diffuse, specular;
 uniform float shininess, opacity, glow;
@@ -343,7 +352,7 @@ void main() {
   #elif defined(ADDITIVE)
   gl_FragColor = vec4(col * a * opacity * glow * haze(vWorldPos), 1.0);
   #else
-  gl_FragColor = vec4(mix(fogTint, col, haze(vWorldPos)), a * opacity);
+  gl_FragColor = vec4(lowHaze(mix(fogTint, col, haze(vWorldPos)), vWorldPos), a * opacity);
   #endif
 #else
   vec3 n = normalize(vNormal);
@@ -420,7 +429,7 @@ void main() {
   #ifdef FOW_DIM
   if (fowSide > 0.0) col *= mix(0.3, 1.0, texture2D(fowMap, vWorldPos.xy / fowSide).r);
   #endif
-  col = mix(fogTint, col, haze(vWorldPos));
+  col = lowHaze(mix(fogTint, col, haze(vWorldPos)), vWorldPos);
   if (mapShadow) col *= mix(shadowTint, vec3(1.0), shadowLit);
   #ifdef ALPHA
   if (base.a * opacity <= alphaRef) discard;
@@ -857,7 +866,7 @@ function makeMaterial(mat, format, teamColor, selfShadow = false) {
   if (!skinned && alpha) alphaInstanceable.add(m);
   if (skinned && !alpha) skinBatchable.add(m);
   materialCache.set(key, m);
-  hideWithoutShader(shader, m);
+  if (!/^SF_CO_/i.test(p.BaseTexture || '')) hideWithoutShader(shader, m);
   useModEffect(m, shader, p, format, teamColor, skinned);
   return m;
 }
@@ -875,6 +884,7 @@ function skydomeUniforms(params) {
 // A mod's changed copy of this shader draws the material as the mod made it (d3d9/material.js); our own program
 // until the effect has loaded, or when it is one the translation does not run.
 function useModEffect(m, shader, params, format, teamColor, skinned, planet = false) {
+  if (/^SF_CO_/i.test(params?.BaseTexture || '')) return; // (our own models look the same in every mod)
   const detail = gfx.shader | 0;
   // (an effect with a bone palette needs a skinned mesh, and one without it an unskinned one)
   const fits = compiled => compiled && compiled.skinned === skinned;

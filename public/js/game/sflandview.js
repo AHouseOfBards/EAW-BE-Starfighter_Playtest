@@ -200,6 +200,7 @@ function light(env) {
   lighting.shadowTint.value.setRGB(-1, -1, -1);
   lighting.fogTint.value.setRGB(...(env.fog?.color || [0.75, 0.8, 0.85]));
   lighting.fogRange.value.set(...HAZE);
+  lighting.lowFog.value.set(0, 1);
 }
 
 async function skyOf(renderer, map, ticks) {
@@ -406,6 +407,57 @@ async function propsOf(land, things = land.things.list, TILE = 1600, reach = 0) 
   return group;
 }
 
+// The speeders of `traffic` (sflandtraffic.js), those within REACH of the eye.
+async function trafficView(traffic) {
+  const REACH = 3600,
+    root = new THREE.Group(),
+    kinds = [];
+  for (let k = 0; k < 3; k++) {
+    const inst = await loadModel(`SF_CO_SPEEDER${k}.ALO`),
+      meshes = [];
+    inst?.root.updateMatrixWorld(true);
+    inst?.root.traverse(o => {
+      if (!o.isMesh) return;
+      const g = o.geometry.clone(),
+        n = traffic.lanes.reduce((s, l) => s + l.cars.length, 0);
+      g.setAttribute('instanceTint', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
+      const im = new THREE.InstancedMesh(g, o.material, n);
+      im.frustumCulled = false;
+      root.add(im);
+      meshes.push([im, o.matrixWorld.clone()]);
+    });
+    kinds.push(meshes);
+  }
+  const m = new THREE.Matrix4(),
+    w = new THREE.Matrix4();
+  let shown = null;
+  return {
+    root,
+    frame(time, dt, eye) {
+      // (the battle's clock goes by its steps, thirty a second: drawn, they glide)
+      shown = shown === null || Math.abs(time - shown) > 0.3 ? time : shown + dt + (time - shown) * Math.min(1, dt * 3);
+      const n = [0, 0, 0];
+      for (const l of traffic.lanes) {
+        const turn = (l.along === 'x' ? 0 : 1) + (l.way > 0 ? 0 : 2);
+        l.cars.forEach((c, k) => {
+          const p = traffic.place(l, k, shown),
+            [x, y] = l.along === 'x' ? [p, l.at + c.off] : [l.at + c.off, p];
+          if (Math.abs(x - eye.x) > REACH || Math.abs(y - eye.y) > REACH) return;
+          m.makeRotationZ((turn * Math.PI) / 2).setPosition(x, y, l.z + c.up);
+          for (const [im, own] of kinds[c.kind]) im.setMatrixAt(n[c.kind], w.multiplyMatrices(m, own));
+          n[c.kind]++;
+        });
+      }
+      kinds.forEach((meshes, k) => {
+        for (const [im] of meshes) {
+          im.count = n[k];
+          im.instanceMatrix.needsUpdate = true;
+        }
+      });
+    }
+  };
+}
+
 // The battle's ground from above for the radar: its hills lit from one side and lighter the higher they are, its water.
 function pictureOf(land) {
   const S = 256,
@@ -440,6 +492,13 @@ export async function layLandView(renderer, world) {
     env = land.source.environment,
     ticks = [];
   light(env);
+  const own = land.opts.made ? land.opts : null,
+    haze = own?.haze || HAZE;
+  if (own) {
+    const [thick, high, tint] = own.low;
+    lighting.lowFog.value.set(thick * Math.exp(own.floor / high), high);
+    lighting.lowTint.value.setRGB(...tint);
+  }
   const { material, slot, tick } = await groundMaterial(land.source.terrain);
   if (tick) ticks.push(tick);
   const root = new THREE.Group();
@@ -447,13 +506,32 @@ export async function layLandView(renderer, world) {
   root.userData.still = false;
   const ground = groundMesh(land, material, slot);
   root.add(ground);
+  if (own) ground.visible = false; // (its own pieces hide it everywhere)
   const water = landWater(await waterOf(land), land, () => world.units);
   if (water) root.add(water);
   const dress = new LandDress(renderer, world, land, root);
   await dress.ready();
-  root.add(await layFloors(land), shadeThings(land, land.city ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y)));
-  const props = await propsOf(land);
+  root.add(await layFloors(land), shadeThings(land, land.city || land.opts.made ? [] : land.things.list, o => isMade(o) && !(land.base || []).some(b => b.x === o.x && b.y === o.y)));
+  const props = await propsOf(land, land.things.list, own ? 800 : 1600);
   root.add(props);
+  // (the same pieces, plainer and plainer the further off they are)
+  const plainer = [];
+  if (own)
+    for (const [k, end] of ['_F', '_G'].entries()) {
+      const g = await propsOf(land, land.things.list.filter(o => /^SF_CO_(?!SPEEDER)/.test(o.file)).map(o => ({ ...o, file: o.file.replace('.ALO', end + '.ALO') })), k ? 2400 : 800);
+      for (const t of g.userData.tiles) [t.near, t.far] = [own.near[k], 14000];
+      root.add(g);
+      plainer.push(g);
+    }
+  if (own) {
+    // (the plainest are in larger tiles: where one of those is drawn, none of the others in it is)
+    const key = t => `${Math.floor(t.x / 2400)}|${Math.floor(t.y / 2400)}`,
+      great = new Map(plainer[1].userData.tiles.map(t => [key(t), t]));
+    for (const t of [...props.userData.tiles, ...plainer[0].userData.tiles]) if (/^SF_CO_(?!SPEEDER)/.test(t.type.name)) {
+      t.over = great.get(key(t));
+      t.far = t.near ? 14000 : own.near[0];
+    }
+  }
   // (a city's towers, thousands of them, are plainer from a way off)
   const plain = land.city ? await propsOf(land, land.things.list.filter(o => isTower(o.type)), 1600, 12000) : null;
   if (plain) {
@@ -538,7 +616,10 @@ export async function layLandView(renderer, world) {
     water?.userData.dispose?.();
     return dispose.apply(this, a);
   };
+  const traffic = land.traffic ? await trafficView(land.traffic) : null;
+  if (traffic) root.add(traffic.root);
   const view = (renderer.sfLandView = {
+    traffic,
     world,
     root,
     props,
@@ -563,19 +644,20 @@ export async function layLandView(renderer, world) {
       black.style.opacity = k;
       dress.frame(dt, r);
       fight?.frame(dt);
-      lighting.fogRange.value.set(HAZE[0] * (1 - dress.weather.fog), HAZE[1]);
+      lighting.fogRange.value.set(haze[0] * (1 - dress.weather.fog), haze[1]);
       material.uniforms.detail.value = 1;
       if (renderer.chase) renderer.chase.overLand = true;
       const eye = renderer.camera.position;
-      for (const t of [...props.userData.tiles, ...(plain?.userData.tiles || []), ...(street?.userData.tiles || []), ...(streets?.under || []), ...(streets?.paved || []), ...(skyline?.userData.tiles || [])]) {
+      for (const t of [...plainer.toReversed().flatMap(g => g.userData.tiles), ...props.userData.tiles, ...(plain?.userData.tiles || []), ...(street?.userData.tiles || []), ...(streets?.under || []), ...(streets?.paved || []), ...(skyline?.userData.tiles || [])]) {
         const d = Math.hypot(t.x - eye.x, t.y - eye.y) - t.wide * 0.7,
-          on = d < t.far && d >= (t.near ?? -Infinity);
+          on = (t.on = d < t.far && d >= (t.near ?? -Infinity) && !t.over?.on);
         for (const o of t.meshes) {
           o.visible = on;
           if (o.userData.leaves) o.material = o.userData.leaves[d > THIN[0] ? 1 : 0];
         }
       }
       crowd?.frame(renderer.camera);
+      traffic?.frame(world.time, dt, eye);
       // (what the water mirrors: the sky, the ground and its props, and craft low over it)
       water?.userData.mirror?.(r, renderer.camera, renderer.skyFar || 0, (eyeOf, craft = []) => {
         const all = renderer.scene.children;

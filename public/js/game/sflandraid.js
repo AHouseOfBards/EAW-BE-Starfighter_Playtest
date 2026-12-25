@@ -394,6 +394,7 @@ export function planBase(land, faction, side, seed) {
 // damaged as it is, and is solid as it looks, and a destroyed one's wreck stays.
 export function tendBase(world) {
   const land = world.sfLand;
+  if (land?.traffic) land.traffic.now = world.time;
   if (!land?.standing) return;
   for (const s of land.standing) {
     if (s.gone) continue;
@@ -493,6 +494,8 @@ function roughness(land, x, y, r) {
 
 // The most level, dry place about (x, y) for a building needing `r` of it, well away from those already `placed`.
 function siteNear(land, x, y, r, placed, rnd) {
+  // (a map of our own has places for them)
+  if (land.opts.sites) return { x: land.opts.sites[placed.length][0], y: land.opts.sites[placed.length][1] };
   // (a city has a square for each)
   if (land.city) return land.city.site(x + (rnd() - 0.5) * 900, y + (rnd() - 0.5) * 900, r, placed, RAID.apart, land.halfX);
   let best = null,

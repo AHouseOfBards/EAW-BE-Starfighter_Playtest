@@ -1192,6 +1192,13 @@ export class GPURenderer {
     v3(72, L.fogTint.value);
     f[o + 76] = L.fogRange.value.x;
     f[o + 77] = L.fogRange.value.y;
+    if (L.lowFog) {
+      f[o + 71] = L.lowTint.value.r;
+      f[o + 75] = L.lowTint.value.g;
+      f[o + 87] = L.lowTint.value.b;
+      f[o + 78] = L.lowFog.value.x;
+      f[o + 79] = L.lowFog.value.y;
+    } else f[o + 78] = 0;
     v3(80, L.fillDir2.value);
     f[o + 83] = L.fillWrap.value;
     v3(84, L.fillColor2.value);

@@ -43,7 +43,11 @@ const base = () => globalThis.SWR_BASE || '';
 // The battle worker receives its edition after imports, before its first asset request.
 const pageEdition = typeof window !== 'undefined' ? expansion() : null;
 const gameQuery = (prefix = '') => (pageEdition ?? expansion()) ? '' : prefix + 'game=eaw';
+// Files of our own (tools/coruscant), which come with the game: never read from it, nor from a mod.
+const OURS = /(?:^|[\\/])(SF_CO_[^\\/]*)$/i;
 function url(path, language) {
+  const ours = OURS.exec(path);
+  if (ours) return base() + 'coruscant/' + ours[1].toUpperCase();
   const q = [language === undefined ? '' : 'language=' + language, gameQuery()].filter(Boolean).join('&');
   return base() + 'asset/' + String(path).replace(/[\\/]+/g, '/').split('/').map(encodeURIComponent).join('/') + (q ? '?' + q : '');
 }
@@ -120,6 +124,8 @@ export function fetchBinary(path, { language, keep = true } = {}) {
     const mine = provided.get(keyOf(path));
     p = mine
       ? Promise.resolve(mine)
+      : OURS.test(path)
+        ? own()
       : overlay.then(o => (o ? o.read(keyOf(path), language) : undefined)).then(b => (b !== undefined ? b : own()));
     cache.set(key, p);
     open.add(path);
