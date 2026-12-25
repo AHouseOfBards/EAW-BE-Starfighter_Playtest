@@ -128,7 +128,7 @@ export function sekotan(k) {
     c.rope([[0.38, -0.34, -0.66], [0.51, -0.335, -0.4], [0.575, -0.335, -0.1], [0.56, -0.34, 0.22], [0.45, -0.33, 0.46]].map(m), [0.075, 0.092, 0.1, 0.095, 0.085], BARK, { k: 0.06 });
     c.rope([[0.415, -0.29, -0.42], [0.475, -0.274, -0.22], [0.49, -0.274, 0.02], [0.455, -0.28, 0.26]].map(m), [0.034, 0.056, 0.06, 0.046], MOSS, { k: 0.014 });
     // roots that come down out of the braid into them, each parted in two at its foot
-    for (const [a, z, r] of [[50, -0.44, 0.021], [64, -0.32, 0.025], [79, -0.13, 0.022], [92, 0.05, 0.026], [104, 0.2, 0.022]]) {
+    for (const [a, z, r] of [[50, -0.44, 0.021], [64, -0.32, 0.025], [79, -0.13, 0.022], [92, 0.05, 0.029], [104, 0.2, 0.033]]) {
       const p = H.on(a * e, foot(Math.min(98, a)) - 2, 0.95),
         q = [e * 0.585, -0.225, lerp(p[2], z, 0.8)];
       c.rope([p, [p[0] * 0.985 + 0.01 * lumps(a, s, 1), lerp(p[1], -0.225, 0.5), lerp(p[2], z, 0.4)], q], [r * 1.25, r * 0.85, r], a % 2 ? BARK : STEM, { k: 0.02 });
@@ -163,7 +163,7 @@ export function sekotan(k) {
     const x = (i - 6) * 0.056,
       w = 0.018 * lumps(i * 2.3, 5, 1),
       bend = Math.abs(i - 6) < 3 ? (x < 0 ? -1 : 1) * 0.03 * (1 - Math.abs(i - 6) / 3.4) : 0;
-    c.rope([[x * 0.95, -0.262, -0.565], [x + w + bend * 0.5, -0.33, -0.612], [x + bend + (i === 6 ? 0.03 : 0), -0.41, -0.622], [x * 1.06 - w, -0.5, -0.615], [x * 1.25 + w, -0.6, -0.56], [x * 1.55 + w * 2, -0.665, -0.4]], [0.018, 0.0165, 0.0165, 0.021, 0.022, 0.012], [BARK, STEM, BARK, YOUNG][i % 4], { k: 0.012 });
+    c.rope([[x * 0.95, -0.262, -0.565], [x + w + bend * 0.5, -0.33, -0.612], [x + bend + (i === 6 ? 0.03 : 0), -0.41, -0.622], [x * 1.06 - w, -0.5, -0.615], [x * 1.25 + w, -0.6, -0.56], [x * 1.55 + w * 2, -0.665, -0.4]], [0.018, 0.0165, 0.0165, 0.022, 0.028, 0.026], [BARK, STEM, BARK, YOUNG][i % 4], { k: 0.012 });
   }
   glow.push([0, -0.38, -0.555, 0.007], [-0.12, -0.41, -0.57, 0.003], [0.12, -0.41, -0.57, 0.003]);
 
@@ -198,7 +198,7 @@ export function sekotan(k) {
       wall = (a, u, o) => H.on(a * e, u, o),
       green = [LEAF, OLD, TEAL];
     // over the ledge, from the foot of each root back along the wall
-    [[-0.475, 0.2, 0.05, 0.075], [-0.36, 0.23, 0.058, 0.1], [-0.2, 0.25, 0.064, 0.09], [-0.03, 0.25, 0.062, 0.1], [0.13, 0.24, 0.06, 0.085]].forEach(([z, l, w, r], i) => leaf(k, m([0.59 - 0.05 * Math.max(0, -z - 0.25), -0.268, z]), m([0.555 - 0.03 * (i % 2), -0.247 + r * 0.25, z + l]), w, [-e * 0.75, 0.75, 0.05], green[i % 3], { bow: 0.026, seed: i + (e > 0 ? 0 : 9) }));
+    [[-0.475, 0.2, 0.05, 0.075], [-0.36, 0.23, 0.058, 0.1], [-0.2, 0.25, 0.064, 0.09], [-0.03, 0.25, 0.062, 0.1], [0.13, 0.24, 0.06, 0.085]].forEach(([z, l, w, r], i) => leaf(k, m([0.59 - 0.05 * Math.max(0, -z - 0.25), -0.268, z]), m([0.555 - 0.03 * (i % 2), -0.233 + r * 0.25, z + l]), w, [-e * 0.75, 0.75, 0.05], green[i % 3], { bow: 0.026, seed: i + (e > 0 ? 0 : 9) }));
     // under the shelf, down over the bole
     [[0.36, -0.285, -0.585, 0.36, -0.49, 0.062], [0.285, -0.27, -0.572, 0.262, -0.45, 0.052], [0.425, -0.31, -0.57, 0.455, -0.53, 0.06]].forEach(([x, y, z, x1, y1, w], i) => leaf(k, m([x, y, z]), m([x1, y1, z + 0.02]), w, [-e * 0.25, 0.2, 1], green[(i + 1) % 3], { bow: 0.028, seed: 20 + i + e }));
     // from the braid behind his shoulder, up over the vault
@@ -218,14 +218,14 @@ export function sekotan(k) {
         at = (t, b, f) => { const s = Math.sin(Math.PI * t) ** 0.7 * (1.12 - 0.3 * t) * f, y = (t - 0.5) * 2 * h * (0.96 + 0.06 * f), q = Math.sin(b) * w * s + lie * y, d = Math.cos(b) * w * 0.9 * s; return p.map((v, i) => v + x[i] * q + up[i] * y + out[i] * d); };
       sweep(k, 15, i => Array.from({ length: 27 }, (_, j) => {
         const b = -1.95 + j * 0.15,
-          rib = Math.abs(Math.cos(b * 2.5 + 0.4 * lie)) ** 1.6,
+          rib = Math.abs(Math.cos(b * 4 + 2 * lie)) ** 0.8,
           t = i / 14;
-        return [...at(t, b, 0.88 + 0.12 * rib), [...GLOW.slice(0, 6), (0.12 + 0.62 * rib) * (1 - 0.75 * t ** 3) * (0.8 + 0.2 * lumps(b * 3, t * 4, a)), 1]];
+        return [...at(t, b, 0.85 + 0.15 * rib), [...GLOW.slice(0, 3).map((v, q) => v * (0.35 + 0.65 * rib) * (1 - (q ? 0.3 : 0.12) * t * t)), ...GLOW.slice(3, 6), (0.06 + 0.5 * rib) * (1 - 0.8 * t ** 2) * (0.8 + 0.3 * lumps(b * 3, t * 4, a)), 1]];
       }), { closed: false, face: q => sub(q, plus(p, out.map(v => -v * 0.02))) });
       // (each leaf: broad where it starts under the fruit, laid against it, its point bent away)
       for (let q = 0; q < 5; q++) {
         const b0 = (q / 5) * TURN + a * 0.7,
-          long = 0.46 + 0.09 * lumps(q * 1.7, a, 2),
+          long = 0.62 + 0.12 * lumps(q * 1.7, a, 2),
           m = [LEAF, OLD, LEAF, TEAL, YOUNG][(q + (e > 0 ? 0 : 2)) % 5];
         sweep(k, 11, i => {
           const t = i / 10,

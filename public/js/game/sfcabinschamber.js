@@ -4,7 +4,7 @@
 // hand beats the dovin basal that draws the ship along, cold blue under its hide; at his left stands a bed of tube polyps.
 
 import { smooth } from './sfcabinparts.js';
-import { Clay, around, cord, drop, loop, lumps, matter, skin, square, unseen } from './sfcabinsclay.js';
+import { Clay, around, cord, drop, loop, lumps, matter, skin, square, sweep, unseen } from './sfcabinsclay.js';
 import { BAYS, D, EYE, LOOK, POD, TILT, TURN, arch as archOf, clearings, fromEye, hollow, lerp, lid, mouths, onPod, opened, panes, plus, pod, screens, turned, vase, veins, warnings, web } from './sfcabinsgrown.js';
 import { grain } from './sfcabinsvong.js';
 import { lightGrown } from './sfcockpitgrown.js';
@@ -163,7 +163,13 @@ export function vongChamber(k) {
     }
   });
   // the dovin basal itself: two lobes in one hide, veins over them, and the claws that hold it down
-  const lobe = (p, r, h, m, n = 26) => cord(k, Array.from({ length: 9 }, (_, i) => { const t = -Math.cos((i / 8) * Math.PI); return plus(p, [0.004 * lumps(i, 3, 1), t * h, 0.004 * lumps(i, 7, 1)]); }), Array.from({ length: 9 }, (_, i) => Math.max(0.0008, r * Math.sin((i / 8) * Math.PI) ** 0.85 * (1 + 0.05 * lumps(i * 0.8, r * 99, 2)))), m, { seg: n, steps: 2, to: [9, 0, 0] });
+  const lobe = (p, r, h, m, n = 30) => sweep(k, n, i => Array.from({ length: 15 }, (_, j) => {
+    const a = (i / n) * TURN,
+      t = (j / 14) * Math.PI,
+      [x, y, z] = [Math.sin(t) ** 0.85 * Math.cos(a), -Math.cos(t), Math.sin(t) ** 0.85 * Math.sin(a)],
+      f = 1 + 0.07 * lumps(x * 2.2 + r * 99, y * 2.2, z * 2.2) - 0.05 * Math.max(0, 1 - Math.abs(lumps(x * 1.6, y * 1.1 + 7, z * 1.6 + r * 50)) * 5);
+    return [...plus(p, [x * r * f, y * h * f, z * r * f]), m];
+  }), { face: q => plus(q, p.map(v => -v)) });
   lobe(plus(HEART, [0, -0.008, -0.021]), 0.056, 0.046, BASAL);
   lobe(plus(HEART, [0.004, -0.01, 0.03]), 0.049, 0.04, BASAL);
   for (const [a, m, r] of [[0.5, DEEP, 0.0055], [1.55, BASAL, 0.0065], [2.6, DEEP, 0.005], [3.7, BASAL, 0.0062], [4.7, DEEP, 0.0055], [5.6, BASAL, 0.005]])
