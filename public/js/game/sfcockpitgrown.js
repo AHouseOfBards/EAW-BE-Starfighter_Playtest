@@ -138,7 +138,7 @@ export const GROWN_SURFACES = {
         const i = y * n + x,
           u = (x + Math.round(b[i] * n * 0.05) + n) % n,
           v = (y + Math.round(a[i] * n * 0.05) + n) % n,
-          f = Math.sin(a[v * n + u] * 26 + b[i] * 3);
+          f = a[v * n + u]; // (clouds, and no rings in them: those looked like a fault of the picture)
         h[i] = f * 0.55 + 0.25 * a[i] + w[i] * 0.12;
         R[i] += 0.5 + 0.07 * f + 0.06 * w[i];
       }
@@ -272,7 +272,7 @@ ${own}  }
   float k = a * 0.5, vis = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)); vec3 Fe = (F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - nv, 5.0)) * (1.0 - 0.7 * rough);
   vec3 col = base * (1.0 - met) * (sunD + amb) + sun * nl * F * min(ggx(nh, max(a, 0.03)) * vis, 12.0) * ao + (env + own * near * 0.5) * Fe * ao;
   // (thin skin: lit from behind by the sky, and by what glows in it)
-  if (kind > 4.5) col += (own * cabin[${ROWS}].x * (0.5 + 0.5 * nv) * step(0.95, kind > 5.5 ? 0.0 : vUv.y) + skyAt(-N) * win * 0.16) * clear * clear * (0.25 + 2.2 * base / (max(base.r, max(base.g, base.b)) + 0.02));
+  if (kind > 4.5) col += (own * cabin[${ROWS}].x * (0.5 + 0.5 * nv) * smoothstep(0.8, 0.99, kind > 5.5 ? 0.0 : vUv.y) + skyAt(-N) * win * 0.16) * clear * clear * (0.25 + 2.2 * base / (max(base.r, max(base.g, base.b)) + 0.02));
   int n = int(vPart.x + 0.5) - 1; float level = cabin[4].w, edge = vLook.w; bool one = kind < 4.5 && vPart.x > 0.5; if (one) level = cabin[${ROWS} + n / 4][n % 4];
   if (kind < 4.5 && edge > 0.0) level = step(edge, level);
   if (lamp > 0.5) col = col * 0.3 + glow * (0.035 + min(level * vPart.y, 3.0) * 0.8);
@@ -308,8 +308,8 @@ const ALLOY = `    float polish = vLook.y, pad = vLook.w, chased = vUv.y; win = 
     float wc = smoothstep(0.3, 0.7, chased), wp = smoothstep(0.35, 0.65, pad);
     if (wc > 0.004) { vec3 b2 = vec3(0.0); vec2 d = three(metal, 2.3, vec3(0.43), 1.1, b2); col *= mix(1.0, 0.28 + 1.0 * d.y, wc); rg += (d.x - 0.5) * 0.8 * wc; dark = mix(1.0, 0.3 + 0.7 * smoothstep(0.05, 0.45, d.y), wc); b += b2 * wc; }
     if (wp > 0.004) { vec3 b2 = vec3(0.0); vec2 d = three(soft, 6.5, vec3(0.0), 0.9, b2); col = mix(col, vec3(0.019, 0.0185, 0.022) * (0.35 + 1.1 * d.y) * (0.7 + 0.6 * stain.x), wp); met = mix(met, 0.0, wp); rg = mix(rg, 0.62 + (d.x - 0.5) * 0.5 - 0.14 * scuff, wp); dark = mix(dark, 0.4 + 0.6 * d.y, wp); b = mix(b, b2, wp); }
-    float film = c.y * 0.28 + stain.y * 0.9 + 0.9 * max(dot(normalize(N + b), V), 0.0); vec3 oil = 0.5 + 0.5 * cos(6.2832 * (film + vec3(0.0, 0.36, 0.7)));
-    base = col * mix(vec3(1.0), 0.45 + 1.15 * oil, 0.42 * met); rough = rg; ao *= dark;
+    float film = c.y * 0.28 + stain.y * 0.45 + 0.9 * max(dot(normalize(N + b), V), 0.0); vec3 oil = 0.5 + 0.5 * cos(6.2832 * (film + vec3(0.0, 0.36, 0.7)));
+    base = col * mix(vec3(1.0), 0.45 + 1.15 * oil, 0.3 * met); rough = rg; ao *= dark;
 `;
 export const COVENANT_LOOK = { grown: true, name: 'sfPitCov', vertexShader: PIT_VERT, fragmentShader: frag(ALLOY), surfaces: ['alloy', 'chased', 'hexes', 'ribs'] };
 

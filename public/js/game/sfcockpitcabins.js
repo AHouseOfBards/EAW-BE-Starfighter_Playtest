@@ -5,10 +5,12 @@
 // To make one: starfighter-mods.md, section 12.
 
 import { droid, republic, royal, separatist } from './sfcabinsclone.js';
-import { broadsword, heavy, longsword, sabre, seraph } from './sfcabinshalo.js';
+import { broadsword, longsword, sabre } from './sfcabinshalo.js';
 import { scimitar, tieAdvanced, tieBomber, tieDefender, tieFighter, tieInterceptor, tiePhantom, tieV38 } from './sfcabinsimperial.js';
 import { sekotan, vongChamber } from './sfcabinsliving.js';
 import { banshee } from './sfcabinscov.js';
+import { heavy } from './sfcabinscerastes.js';
+import { seraph } from './sfcabinsseraph.js';
 import { vongSkipper } from './sfcabinsvong.js';
 import { COVENANT_LOOK, GROWN_LOOK } from './sfcockpitgrown.js';
 import { actis, besuliik, clanFighter, cutlass, davaab, fang, gauntlet, ginivex, hexBomber, hWing, janah, kimogila, kWing, missileBoat, pursuer, morningStar, ntb, ntbWedge, porax, scyk, torrent, tWing, umbaran, vigilance } from './sfcabinsown.js';
@@ -308,8 +310,8 @@ export const CABINS = {
     seed: 11,
     mid: [0, 0.1, -0.1],
     far: 0.8,
-    bare: [0.55, 0.57, 0.6],
-    worn: 0,
+    bare: [0.36, 0.38, 0.41],
+    worn: -0.14,
     glow: [
       [[0, -0.16, -0.46, 60], [0.05, 0.075, 0.1]],
       [[0.18, 0.25, 0.05, 1.7], [0.24, 0.27, 0.33]]
@@ -433,7 +435,7 @@ export const CABINS = {
     ],
     mfd: { frame: '#6a4aa8', bright: '#e8d8ff', head: ['rgba(74, 34, 140, 0.92)', 'rgba(28, 13, 54, 0.95)'], line: 'rgba(190, 140, 255, 0.42)', grid: 'rgba(190, 140, 255, 0.28)', scan: 'rgba(190, 140, 255, 0.03)', well: 'rgba(9, 5, 16, 0.97)' },
     look: COVENANT_LOOK,
-    lines: [0.2, 0.5, 1],
+    lines: [0.3, 0.52, 0.95],
     build: banshee
   },
   halo_seraph: {
@@ -447,19 +449,23 @@ export const CABINS = {
       [[0.2, 0.35, 0.0, 1.3], [0.24, 0.28, 0.46]]
     ],
     mfd: { frame: '#5068b0', bright: '#dce6ff', head: ['rgba(32, 58, 140, 0.92)', 'rgba(12, 22, 54, 0.95)'], line: 'rgba(130, 170, 255, 0.42)', grid: 'rgba(130, 170, 255, 0.28)', scan: 'rgba(130, 170, 255, 0.03)', well: 'rgba(5, 7, 16, 0.97)' },
+    look: COVENANT_LOOK,
+    lines: [0.42, 0.37, 1],
     build: seraph
   },
   halo_cov_heavy: {
     seed: 318,
     mid: [0, 0.1, -0.1],
     far: 0.85,
-    bare: [0.8, 0.6, 0.8],
+    bare: [0.78, 0.68, 0.56],
     worn: -0.3,
     glow: [
-      [[0, -0.16, -0.46, 60], [0.11, 0.05, 0.09]],
-      [[0.2, 0.35, 0.0, 1.3], [0.4, 0.26, 0.4]]
+      [[0, -0.16, -0.46, 60], [0.05, 0.1, 0.085]],
+      [[0.2, 0.35, 0.0, 1.3], [0.22, 0.24, 0.22]]
     ],
-    mfd: { frame: '#a04a8c', bright: '#ffe0f4', head: ['rgba(122, 30, 92, 0.92)', 'rgba(46, 11, 35, 0.95)'], line: 'rgba(255, 130, 214, 0.42)', grid: 'rgba(255, 130, 214, 0.28)', scan: 'rgba(255, 130, 214, 0.03)', well: 'rgba(14, 5, 12, 0.97)' },
+    mfd: { frame: '#3f8a76', bright: '#dcfff2', head: ['rgba(20, 92, 76, 0.92)', 'rgba(8, 36, 30, 0.95)'], line: 'rgba(110, 235, 200, 0.42)', grid: 'rgba(110, 235, 200, 0.28)', scan: 'rgba(110, 235, 200, 0.03)', well: 'rgba(5, 12, 11, 0.97)' },
+    look: COVENANT_LOOK,
+    lines: [0.24, 0.9, 0.66],
     build: heavy
   }
 };
