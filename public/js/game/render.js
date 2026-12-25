@@ -52,6 +52,7 @@ import { toneSky } from './sfscenery.js';
 import { ShotStyles } from './sfshotstyles.js';
 import { craftLook, effectScale, toneCraft } from './sfcraftlook.js';
 import { drawWear } from './sfdamage.js';
+import { enginesOut } from './sfsystems.js';
 import { SfFx } from './sffx.js';
 import { HurtCraft, drawDust, gunFlash, nearBolt } from './sfflightfx.js';
 import { SHIP_FLASH, THREAD_LONG, THREAD_WIDE, threadBolt } from './sfbolts.js';
@@ -2743,6 +2744,7 @@ export class Renderer {
           else this.darken(u);
         } else if (u.isFighter && world.starfighterMode && u.statuses.length) drawIonHull(u, bolts, sp, cam.position);
         if (u.sfWreck && !u.wreckDark) darkenWreck(u);
+        if (u.sfOpened) enginesOut(u);
         if (u.engineMeshes.length) {
           // (a ship jumping out in the starfighter modes burns its engines up to the leap: sfhyperfx.js engineFlare)
           const on =

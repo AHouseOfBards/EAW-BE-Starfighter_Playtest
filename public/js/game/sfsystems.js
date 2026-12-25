@@ -97,6 +97,22 @@ export function systemLost(hp) {
   // (its mod has no wreck of it to show, and the common explosion is lost on a hull this long)
   const at = hp.worldPos(_to);
   if (u.world.viewerSees(u)) u.world.fx.explosion(at.x, at.y, at.z, BLAST, true);
+  // (the hull burns there from then on, sfdamage.js: a joined page is sent it)
+  u.sfWear ??= [0, 0, 1];
+  u.world.starfighterMode?.pushScar(u, at);
   const whole = /ENGINE|SHIELD_GENERATOR/i.test(hp.kind) && !u.hardpoints.some(h => h.kind === hp.kind && h.destroyable && h.alive);
   for (const h of u.hardpoints) if (!h.destroyable && h.alive && (whole ? h.kind === hp.kind : batteries.get(hp)?.includes(h))) h.alive = false;
+}
+
+// The engine light of an opened Flagship goes out with its engines: its model's glowing meshes named for them are hidden,
+// once (render.js, which stops the engine effects by itself).
+const ENGINE_LIGHTS = /ENGINE|THRUST|EXHAUST/i;
+export function enginesOut(u) {
+  if (u.sfEnginesOut || u.engineAlive()) return;
+  u.sfEnginesOut = true;
+  for (const [name, mesh] of u.model?.meshByName || [])
+    if (ENGINE_LIGHTS.test(name))
+      mesh.traverse(o => {
+        if (o.material?.userData?.additive) o.visible = false;
+      });
 }

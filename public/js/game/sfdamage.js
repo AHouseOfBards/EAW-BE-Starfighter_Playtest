@@ -228,7 +228,7 @@ export function hullPlaces(mesh, id, n, normals = null) {
 const SCAR_FIRES = 24, // the most fires round one place
   SCAR_FROM = 0.1, // how far they reach at first (a share of the ship's half length)
   SCAR_SPREAD = 0.025, // how much further each second
-  SCAR_MOST = 0.8; // and at most
+  SCAR_MOST = 0.8; // and at most, but for a Deep Strike target: where it lost a key system (sfsystems.js) burns, and no more
 function drawScars(u, time, now, dt, eye, R) {
   const S = u.sfScar,
     mesh = (u.rawModel && solidOf(u.rawModel)) || u.coll,
@@ -236,7 +236,8 @@ function drawScars(u, time, now, dt, eye, R) {
     A = u.hitA || 100;
   if (!e || !mesh) return;
   const far = Math.hypot(u.x - eye.x, u.y - eye.y, u.z - eye.z),
-    base = Math.max(7, Math.min(84, A * 0.033)),
+    // (a lost key system's fires are small: its attackers fly through the smoke)
+    base = Math.max(7, Math.min(84, A * 0.033)) * (u.sfOpened ? 0.45 : 1),
     least = far * PX * LEAST_PX;
   if (base * 2 < least) return;
   const k = 1 / (u.scale || 1);
@@ -252,7 +253,7 @@ function drawScars(u, time, now, dt, eye, R) {
       near.sort((a, b) => a[0] - b[0]);
       F = (u.sfScarFires ||= {})[key] = near.slice(0, SCAR_FIRES);
     }
-    const reach = Math.min(SCAR_MOST, SCAR_FROM + SCAR_SPREAD * Math.max(0, time - S[s + 3])) * A * k;
+    const reach = Math.min(u.sfOpened ? SCAR_FROM : SCAR_MOST, SCAR_FROM + SCAR_SPREAD * Math.max(0, time - S[s + 3])) * A * k;
     for (let i = 0; i < F.length; i++) {
       const [d, x0, y0, z0, m0, m1, m2] = F[i];
       if (i > 2 && d > reach) break;
