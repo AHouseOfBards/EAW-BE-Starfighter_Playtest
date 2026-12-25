@@ -610,16 +610,28 @@ export function placesOf(land, busy, army, wall, paves) {
 // Whether most of a craft is in its side's colour: a mod may paint a whole hull so, and one that stands still close by is a
 // flat red shape.
 async function allPaint(file) {
-  const subs = getModelData(file)?.meshes.flatMap(m => (m.hidden ? [] : m.subs)) || (await loadModel(file).catch(() => null))?.model.meshes.flatMap(m => (m.hidden ? [] : m.subs)) || [],
-    hull = subs.sort((a, b) => (b.geometry?.nVerts || 0) - (a.geometry?.nVerts || 0))[0]?.material,
-    name = hull?.params?.BaseTexture;
-  if (!name || !/colorize/i.test(hull.shader)) return false;
-  const cv = await loadTextureCanvas(name).catch(() => null);
-  if (!cv) return false;
-  const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
-  let sum = 0;
-  for (let k = 3; k < d.length; k += 64) sum += d[k];
-  return sum / (d.length / 64) > 128;
+  const model = getModelData(file) || (await loadModel(file).catch(() => null))?.model,
+    parts = new Map(); // (how large what has each of its pictures is, and whether that takes the colour)
+  for (const m of model?.meshes || [])
+    for (const { material: q } of m.hidden || !m.bbox ? [] : m.subs) {
+      const name = q?.params?.BaseTexture;
+      if (!name || /shadow|collision|additive|alpha/i.test(q.shader)) continue;
+      const [x, y, z] = [0, 1, 2].map(k => m.bbox[k + 3] - m.bbox[k]),
+        key = (/colorize/i.test(q.shader) ? '+' : '-') + name;
+      parts.set(key, (parts.get(key) || 0) + (x * y + y * z + z * x) / m.subs.length);
+    }
+  let all = 0,
+    painted = 0;
+  for (const [key, n] of parts) {
+    all += n;
+    const cv = key[0] === '+' ? await loadTextureCanvas(key.slice(1)).catch(() => null) : null;
+    if (!cv) continue;
+    const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+    let sum = 0;
+    for (let k = 3; k < d.length; k += 64) sum += d[k];
+    painted += (n * sum) / (d.length / 64) / 255;
+  }
+  return painted > all * 0.4;
 }
 
 // All of it, for the view to draw: `{ list, fires }`, `list` as propsOf (sflandview.js) wants it. `busy`: where the ground
