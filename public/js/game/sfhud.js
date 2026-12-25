@@ -157,8 +157,8 @@ function clearOfPanel(overPanel, cx, cy, x, y, room) {
 
 // A marker off the screen or behind (sf.objectives `edge`): an arrow at the screen's edge, toward where to turn, with
 // its name and distance beside it.
-// `drawn`: the marks already at the edge this frame, which this one keeps clear of.
-function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn) {
+// `drawn`: the marks already at the edge this frame, which this one keeps clear of; and it goes under the banner (`plaque`).
+function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn, plaque) {
   _v.set(obj.x, obj.y, obj.z || 0).applyMatrix4(camera.matrixWorldInverse);
   let dx = _v.x,
     dy = -_v.y;
@@ -178,6 +178,7 @@ function drawEdgeMark(ctx, camera, obj, d, w, h, top, u, overPanel, drawn) {
     [ax, ay, step] = Math.abs(ex - cx) > hw - 2 ? [0, ey > cy ? -1 : 1, 36 * u] : [ex > cx ? -1 : 1, 0, 120 * u];
   let x = ex,
     y = ey;
+  if (plaque && x > plaque.left - 70 * u && x < plaque.right + 70 * u && y < plaque.top + plaque.high + 20 * u) y = plaque.top + plaque.high + 20 * u;
   while (drawn.some(m => Math.abs(m[0] - x) < 118 * u && Math.abs(m[1] - y) < 34 * u)) (x += ax * step), (y += ay * step);
   drawn.push([x, y]);
   ctx.save();
@@ -1340,6 +1341,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           ctx.textAlign = 'center';
           const atEdge = [],
             words = [];
+          let nearest = false; // (whether the one arrow of those that share one is drawn)
           // (far off, a strike's bombers are a few pixels apart: each keeps its box, only the nearest its words)
           const free = (x, y, w, h) => !words.some(o => x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h) && !!words.push({ x, y, w, h });
           const near = sf.objectives.map(obj => ({ obj, d: Math.round(Math.hypot(obj.x - fighter.x, obj.y - fighter.y, (obj.z || 0) - (fighter.z || 0))) })).sort((a, b) => a.d - b.d);
@@ -1347,7 +1349,9 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             const p = projectPoint(camera, obj.x, obj.y, obj.z || 0, width, height);
             const top = bar.bottom + 24 * uiScale;
             if (!p || p.x < 24 || p.x > width - 24 || p.y < top || p.y > height - 24 || overPanel?.(p.x, p.y)) {
-              if (obj.edge) drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, overPanel, atEdge);
+              const one = obj.edge === 'nearest';
+              if (obj.edge && !(one && nearest)) drawEdgeMark(ctx, camera, obj, d, width, height, top, uiScale, overPanel, atEdge, plaque);
+              nearest ||= one;
               continue;
             }
             ctx.strokeStyle = sideColour(obj.color) || '#ffd87a';

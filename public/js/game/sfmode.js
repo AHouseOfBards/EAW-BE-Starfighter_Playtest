@@ -1423,7 +1423,8 @@ export class StarfighterMode {
     const arrived = u => !!(u && !u.dead && !(u.hyper && !u.hyper.shown));
     // While a Deep Strike's key systems are the objective they are marked, and the target they are on is not.
     const systems = this.kind === 'deep_strike' && this.dsPhase === 2 ? (this.deepStrikeSides().def?.target?.sfSystems || []).filter(h => h.alive) : [];
-    const mark = (u, label, color) => objectives.push({ x: u.x, y: u.y, z: u.z || 0, label, color });
+    // (`edge`: an arrow at the screen's edge while it is out of view; 'nearest', for the nearest of those out of view alone)
+    const mark = (u, label, color, edge = false) => objectives.push({ x: u.x, y: u.y, z: u.z || 0, label, color, ...(edge && { edge }) });
     const convoy = this.variant === 'convoy' || this.variant === 'ground';
     if (this.variant === 'ground' && mySt) objectives.push(...this.groundMarks(!!enSt?.target));
     else if (convoy && mySt) {
@@ -1444,7 +1445,7 @@ export class StarfighterMode {
       }
       // (a Deep Strike's Flagship or Starbase from its last phase: until then it is no target, and its systems are marked)
       if (this.kind === 'deep_strike') {
-        if (this.dsPhase >= 3 && arrived(enSt.target)) mark(this.aimPlace(enSt.target), enSt.flagship ? 'FLAGSHIP' : 'STARBASE', '#ff3b30');
+        if (this.dsPhase >= 3 && arrived(enSt.target)) mark(this.aimPlace(enSt.target), enSt.flagship ? 'FLAGSHIP' : 'STARBASE', '#ff3b30', true);
       } else if (arrived(enSt.flagship)) mark(enSt.flagship, 'FLAGSHIP', '#ff3b30');
     }
     if (mySt && this.kind === 'bf2_fleet_battle') {
@@ -1459,14 +1460,14 @@ export class StarfighterMode {
       if (mySt?.tier >= 3 && arrived(mySt.flagship)) objectives.push({ x: mySt.flagship.x, y: mySt.flagship.y, z: mySt.flagship.z || 0, label: 'PROTECT FLAGSHIP', color: '#7dff9c' });
     }
     if (mySt && !convoy && arrived(mySt.target)) {
-      if (this.dsPhase >= 3) mark(this.aimPlace(mySt.target) || mySt.target, 'PROTECT', '#7dff9c');
+      if (this.dsPhase >= 3) mark(this.aimPlace(mySt.target) || mySt.target, 'PROTECT', '#7dff9c', true);
       for (const f of mySt.frigates) if (arrived(f) && f.sfCruiser) objectives.push({ x: f.x, y: f.y, z: f.z || 0, label: 'PROTECT', color: '#7dff9c', edge: true });
     }
     // Flight Academy: what the lessons are flown at, marked so it can be found from anywhere (sfacademy.js).
     if (this.kind === 'flight_academy') objectives.push(...this.academyMarks());
     for (const h of systems) {
       const mine = h.unit === mySt?.target;
-      mark(h.worldPos({ x: 0, y: 0, z: 0 }), mine ? `PROTECT ${systemName(h)}` : systemName(h), mine ? '#7dff9c' : '#ffb03c');
+      mark(h.worldPos({ x: 0, y: 0, z: 0 }), mine ? `PROTECT ${systemName(h)}` : systemName(h), mine ? '#7dff9c' : '#ffb03c', 'nearest');
     }
     let activeEventLabel = this.activeEvent?.label || null;
     for (const strike of [this.strikeLate, this.activeEvent]) {
