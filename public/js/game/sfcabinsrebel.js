@@ -254,7 +254,7 @@ export function xwing(k) {
       p.seam([[8.2, 20.6], [8.2, 39]]).seam([[0.8, 20.4], [18.2, 20.4]]).seam([[0.8, 9.6], [18.2, 9.6]]);
       p.text('ASTROMECH', 4.4, 38.2, 0.55);
       p.rect(0.9, 30.6, 6.8, 6.4, { color: '#0a0b0c', high: -0.7, rough: 0.35, r: 0.2 });
-      tell(p, p.s.lines.ASTROMECH, 1.3, 31, 6, 5.6, 0.42, '#7fd0ff');
+      tell(p, p.s.lines.ASTROMECH, 1.3, 31.9, 6, 4.8, 0.42, '#7fd0ff');
       keys(p, 1.2, 21.6, 1.25, 0.35, ['bwwb', 'w.wr', 'wgww', 'bw.w'], KEYS);
       p.text('LIFE SUPPORT', 5.4, 19.2, 0.55);
       p.dial(3.4, 14.8, 2.1, { at: 0.72, red: 2, label: 'AIR' }).dial(8.6, 14.8, 2.1, { at: 0.45, label: 'TEMP' });
