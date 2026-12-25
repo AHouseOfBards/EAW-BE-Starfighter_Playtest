@@ -454,7 +454,7 @@ export const pursuer = k =>
       for (const z of [-0.76, -0.33]) k.beam([[-(0.27 + (z + 1.08) * 0.181), over(z, 0.012), z], [0.27 + (z + 1.08) * 0.181, over(z, 0.012), z]], 0.04, 0.026, s.frame, { to: [0, -1, z], r: 0.005 });
       k.at(0, over(-0.545, 0.018), -0.545, HALF - 0.108, 0, 0, () => board(k, { ...s, big: 1.4 }, 0.42, 0.24, [
         [3, [[2, 'dials', 'AIR LOCK', [['HERE', 0.8], ['TUBE', 0.1]]], [3, 'signs', [['CLAMPS', 'on', 'alt'], ['SEALED', 'good', 'panel'], ['HOLD', 'cool', 'comms'], ['LIGHTS', 'on', 'panel']]]]],
-        [2.4, [[1, 'studs', [['TUBE', 'cool', 'comms'], ['HAIL', 'on', 'comms'], ['BEACON', 'on', 'panel'], ['PURGE', 'bad', 'panel']]]]]
+        [2, [[1, 'signs', [['EXTEND', 'cool', 'comms'], ['HAIL', 'on', 'comms'], ['BEACON', 'on', 'panel'], ['PURGE', 'bad', 'alt']], 4]]]
       ], { body: 0.03, dots: 14 }));
       return [at.a, at.b, at.c];
     },

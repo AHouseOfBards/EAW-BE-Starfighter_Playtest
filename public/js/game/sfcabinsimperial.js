@@ -271,7 +271,7 @@ function tieAft(k, T, o = {}) {
   // behind: a round hatch in a flat wall, and its wheel
   k.at(0, 0, 0.6, 0, Math.PI, 0, () => {
     k.at(0, 0, 0, () => wall(k, [[-0.76, -0.76, 0], [0.76, -0.76, 0], [0.76, 0.76, 0], [-0.76, 0.76, 0]], T.tub, [0, 0, 9]));
-    hoop(k, 0, 0.05, 0.02, 0.34, 24, 0.05, 0.04, T.frame);
+    hoop(k, 0, 0.05, 0.02, 0.34, 44, 0.05, 0.04, T.frame);
     k.at(0, 0.2, 0.03, HALF, 0, 0, () => k.torus(0.08, 0.009, T.steel, { seg: 24 }));
   });
 }
@@ -855,7 +855,7 @@ function phantomWindow(k, T) {
     for (const q of [0.3, 0.7]) k.at(...on(a + (b - a) * 0.15, r + (R - r) * q, z + 0.001), () => k.bolt(0.006, T.steel));
   }
   // (the hull's edge over the glass)
-  k.beam(Array.from({ length: 21 }, (_, i) => on((i / 20) * Math.PI, R + 0.025, Z + 0.01)), 0.045, 0.05, T.shell, { to: [0, cy, 0], r: 0.008 });
+  k.beam(Array.from({ length: 41 }, (_, i) => on((i / 40) * Math.PI, R + 0.025, Z + 0.01)), 0.045, 0.05, T.shell, { to: [0, cy, 0], r: 0.008 });
   // (and the ribs under it, each in a shoe on the armour's rim)
   for (let i = 8; i < 16; i += 2) {
     const a = ((i + 0.5) / 16) * Math.PI * 2;
