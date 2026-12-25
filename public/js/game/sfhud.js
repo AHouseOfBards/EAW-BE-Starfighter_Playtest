@@ -23,6 +23,7 @@ import { PIT_FOV, panelAt } from './sfpanels.js';
 import { systemName } from './sfsystems.js';
 import { SF_PREFS } from './sfprefs.js';
 import { foeRGB, radarMark, sideColour } from './sfcolours.js';
+import { isField } from './sfscenery.js';
 
 // The key or, for a pilot on a controller, the button of a control: the key where no button has it.
 const keyFor = (id, pad, state) => (pad && padName(id, state.sfMode)) || keysText(id);
@@ -1502,7 +1503,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           dz = (u.z || 0) - (fighter.z || 0);
         const d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > maxRange2 || d2 < 25) continue;
-        if (u.dead || u === fighter || u === target || u.sfInvincible || u.sfSetPiece || u.player?.id < 0 || u.player?.team === myTeam || world.starfighterMode?.closedTarget?.(u)) continue;
+        if (u.dead || u === fighter || u === target || u.sfInvincible || u.sfSetPiece || u.player?.id < 0 || u.player?.team === myTeam || world.starfighterMode?.closedTarget?.(u) || isField(u)) continue;
         if (world.viewerSees && !world.viewerSees(u)) continue;
         const p = projectPoint(camera, u.x, u.y, u.z || 0, width, height);
         if (!p || p.x < 24 || p.x > width - 24 || p.y < 24 || p.y > height - 24 || overBar(p.x, p.y, 9 * uiScale) || behindPlaque(p.x, p.y, 9 * uiScale) || overPanel?.(p.x, p.y)) continue;
