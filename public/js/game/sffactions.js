@@ -2270,7 +2270,7 @@ export const SF_SOURCES = {
     // (the Lictor's and the Chaf's small models are drawn ten and twelve times their size, and their engine lights with
     // them: a sun round each ship. The Carrack has a pair at the edges of each nozzle, which ran into one white square:
     // here one a nozzle, back at the strip behind it and as high as that is)
-    effectScale: [[/^PE_LICTOR/i, 0.1], [/^PE_CHAF/i, 0.09], [/^PE_JEDICRUISER_MED/i, 0.45, /EV_Carrack/i, 1.6]],
+    effectScale: [[/^PE_LICTOR/i, 0.1], [/^PE_CHAF/i, 0.09], [/^PE_JEDICRUISER_MED/i, 0.38, /EV_Carrack/i, 1.6]],
     // (the mod has these go up as a corvette does, a fireball twice any other craft's with plates of metal hull in it; and
     // the Scimitar with no explosion of its own)
     craftBoom: [[/^VONG_(CORALSKIPPER|SLAYER)|^SEKOTAN_|^CHARAT_|^STARVIPER$|^SCIMITAR_/i, 'Tiny_Explosion_Space']],
