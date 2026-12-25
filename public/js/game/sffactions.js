@@ -2309,6 +2309,8 @@ export const SF_SOURCES = {
       [/^PROJ_SHIP_SMALL_LASER_CANNON_ORANGE/i, { color: [1, 0.5, 0.1], len: 26, width: 1.1, glow: 2.9, core: 1, muzzle: { size: 3, secs: 0.05, color: [1, 0.6, 0.25] } }],
       [/^PROJ_SHIP_TURBOLASER_YELLOW_LIGHT/i, { color: [1, 0.8, 0.22], len: 40, width: 1.9, glow: 5, core: 1.8, muzzle: { size: 5, secs: 0.06, color: [1, 0.85, 0.4] } }],
       [/^PROJ_SHIP_TURBOLASER_ORANGE_LIGHT/i, { color: [1, 0.5, 0.1], len: 40, width: 1.9, glow: 5, core: 1.8, muzzle: { size: 5, secs: 0.06, color: [1, 0.6, 0.25] } }],
+      // (the Chaf's rocket: the mod's leaves green puffs 60 m apart at these speeds, with nothing between them)
+      [/^PROJ_RHAZER_MISSILE/i, { color: [0.3, 1, 0.42], len: 0, width: 0, glow: 17, core: 7, trail: { secs: 1.1, width: 2.6, color: [0.12, 0.7, 0.24] } }],
       [/^PROJ_SHIP_MAGMA_MISSILE/i, { color: [1, 0.45, 0.12], len: 0, width: 0, glow: 19, core: 8, trail: { secs: 1.1, width: 2.6, color: [0.85, 0.2, 0.05], wave: 3 } }],
       [/^PROJ_SHIP_MAGMA_ROCKET|^PROJ_SPORE_ROCKET/i, { color: [1, 0.4, 0.1], len: 0, width: 0, glow: 27, core: 11, trail: { secs: 1.6, width: 4.2, color: [0.8, 0.18, 0.05], wave: 5 } }]
     ],
