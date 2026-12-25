@@ -210,6 +210,10 @@ export async function landSky(renderer, map, ticks) {
   return { ready, above, free: () => mine.forEach(x => x.dispose()) };
 }
 
+// What is lighter than 0.9 glows (post.js BRIGHT), all of it at once: haze that came to that light on its way to the sun had
+// a white block with a hard edge in it. It stays under this.
+const GLOWS = 0.88,
+  lit = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
 // The haze: the sky's colour low down (`rim`) with some of the map's own fog's in it, and what is warmer toward the sun. A
 // made sky (`made`) is turned by `root` so that its warm side is there.
 function hazeOf(rim, root, made) {
@@ -237,13 +241,16 @@ function hazeOf(rim, root, made) {
     own.lerp(new THREE.Color(l * 0.98, l, l * 1.06), 0.35 * day * clamp(1 - (own.r - own.b) * 3, 0, 1));
   }
   // (white haze is no white hole in the picture)
-  own.multiplyScalar(Math.min(1, 0.93 / Math.max(own.r, own.g, own.b, 0.01)));
+  own.multiplyScalar(Math.min(1, 0.93 / Math.max(own.r, own.g, own.b, 0.01), GLOWS / Math.max(lit(own.r, own.g, own.b), 0.01)));
   if (!made) return;
   const hot = rim.sort((a, b) => b.r - b.b - a.r + a.b).slice(0, Math.max(1, rim.length >> 3)),
     S = lighting.sunColor.value,
     most = Math.max(S.r, S.g, S.b, 0.01),
     low = 1 - sun.z * 0.7;
-  hazeSun.value.setRGB(...['r', 'g', 'b'].map(k => (clamp(hot.reduce((v, q) => v + q[k], 0) / hot.length - own[k], -0.3, 0.3) * 0.7 + (0.08 * powerOf(own) * S[k]) / most) * low * (1 - 0.9 * blue)));
+  const more = ['r', 'g', 'b'].map(k => (clamp(hot.reduce((v, q) => v + q[k], 0) / hot.length - own[k], -0.3, 0.3) * 0.7 + (0.08 * powerOf(own) * S[k]) / most) * low * (1 - 0.9 * blue)),
+    past = Math.max(0, lit(own.r, own.g, own.b) + lit(...more) - GLOWS);
+  // (warmer toward the sun, but no lighter than that there either)
+  hazeSun.value.setRGB(...more.map(v => v - past));
 }
 // (how much the sun shows in a sky as light as that)
 const powerOf = c => clamp(lum(c.r, c.g, c.b) * 1.3, 0.06, 1);
