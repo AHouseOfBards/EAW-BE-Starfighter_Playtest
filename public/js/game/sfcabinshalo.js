@@ -228,7 +228,7 @@ export function broadsword(k) {
   wall(k, [[-0.34, -0.83, 0.45], [0.34, -0.83, 0.45], [0.31, -0.825, -1.13], [-0.31, -0.825, -1.13]], U.floor, [0, 0, 0]);
   k.both(e => k.at(e * 0.125, -0.828, -0.45, () => k.box(0.1, 0.008, 0.3, U.roll, 0.003)));
   pedals(k, 0.125, -0.69, -0.88, U_KIT);
-  // between the knees: a post with the reactor's readings and the gun's round counter
+  // between the knees: a post with the reactor's readings and the gun's name
   k.at(0, -0.62, -0.62, -0.5, 0, 0, () => {
     k.box(0.13, 0.36, 0.08, U.shell, 0.01);
     // (its bars: the engines' power, the hull, the guns' heat)
@@ -236,7 +236,7 @@ export function broadsword(k) {
     k.at(0, 0.02, 0.0405, () =>
       k.panel(0.112, 0.28, p => {
         p.face(U_PANEL).corners(0.45, 0.2).text('M1075  35MM', 5.6, 26.4, 0.75, U_INK, U_LIT);
-        p.rect(1, 22.6, 9.2, 2.8, { color: '#170b02', high: -0.6, rough: 0.25, r: 0.12 }).text('FEED OK', 5.6, 24, 1.2, '#ffab3d', { lit: 0.9, family: 'Consolas, monospace' });
+        p.rect(1, 22.6, 9.2, 2.8, { color: '#170b02', high: -0.6, rough: 0.25, r: 0.12 }).text('TWIN FEED', 5.6, 24, 1.1, '#ffab3d', { lit: 0.9, family: 'Consolas, monospace' });
         p.seam([[0.6, 21.6], [10.6, 21.6]]).text('REACTOR', 5.6, 20.4, 0.75, U_INK, U_LIT);
         ['PWR', 'HULL', 'GUN'].forEach((n, i) => (gauge(p, 2 + i * 3, 12.2, 1, 7, '', U_INK), p.text(n, 2.5 + i * 3, 11.4, 0.62, U_INK, U_LIT)));
         p.seam([[0.6, 10.6], [10.6, 10.6]]);
@@ -528,6 +528,12 @@ export function longsword(k) {
   const row = l => [...l.slice(1).reverse().map(p => P(p, -1)), ...l.map(p => P(p, 1))];
   framed(k, s, row(N), { w: 0.055, h: 0.06, bolts: 0.12, gasket: false, to });
   framed(k, s, row(U), { w: 0.07, h: 0.08, bolts: 0.12, gasket: false, to });
+  // (each post stands in a cast shoe on the sill, and the last ones carry the roof's edge in another)
+  for (const [i, e, y] of [[0, 1, 0], [1, 1, 0.45], [1, -1, 0.45], [2, 1, 1.1], [2, -1, 1.1]]) {
+    const [x, h, z] = P(N[i], e);
+    k.at(x, h + 0.012, z, 0, -e * y, 0, () => k.at(0, 0, 0.014, () => k.box(i === 2 ? 0.125 : 0.078, 0.095, 0.125, s.frame, 0.008)));
+    if (i === 2) k.at(...P(U[2], e), 0, -e * y, 0, () => k.box(0.13, 0.11, 0.12, s.frame, 0.01));
+  }
   wall(k, [[X(-1.6), -0.86, 0.9], [X(1.6), -0.86, 0.9], [X(1.46), CEIL + 0.02, 0.9], [X(-1.46), CEIL + 0.02, 0.9]], s.tub, to);
   wall(k, [[X(-1.5), -0.85, 0.92], [X(1.5), -0.85, 0.92], [X(1.5), -0.85, -1.2], [X(-1.5), -0.85, -1.2]], s.floor, to);
   // ---- the coaming, right across, and the dash under it
@@ -549,16 +555,30 @@ export function longsword(k) {
     [3.4, [[1, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'good', 'DRV'], ['heatNow', 'bad', 'GUN']]]]],
     [2.4, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]
   ], { cut });
-  cheek(k, s, 0.36, -0.19, -0.47, 0.155, 0.17, [
+  // (under it, for when he looks down: the chart that card holds, on a plate lit from behind)
+  k.at(-0.36, -0.19, -0.47, -0.12, 0.62, 0, () => k.at(0, -0.0535, 0.0035, () => k.panel(0.132, 0.036, p => {
+    const amber = '#ffb347',
+      way = [[1.4, 0.65], [4.1, 1.85], [7.2, 1.5], [10.9, 2.75]];
+    p.face('#0b0d0c');
+    for (let i = 1; i < 11; i++) p.line([[i * 1.2, 0.3], [i * 1.2, 3.3]], 0.04, { color: '#2d3a34', high: 0, lit: 0.5 });
+    for (let i = 1; i < 4; i++) p.line([[0.3, i * 0.9], [12.9, i * 0.9]], 0.04, { color: '#2d3a34', high: 0, lit: 0.5 });
+    for (const [x, y, q] of [[7.2, 1.5, 0.95], [10.9, 2.75, 0.55], [2.2, 2.7, 0.45]]) p.line(Array.from({ length: 29 }, (_, i) => [x + Math.cos((i / 14) * Math.PI) * q, y + Math.sin((i / 14) * Math.PI) * q]), 0.07, { color: '#6fb3a4', high: 0, lit: 0.8 });
+    p.line(way, 0.12, { color: amber, high: 0, lit: 0.9 });
+    for (const [x, y] of way) p.round(x, y, 0.26, { color: amber, high: 0, lit: 0.9 });
+    [['REACH', 4.4, 2.6], ['EPSILON', 9.6, 0.6], ['TANTALUS', 11.2, 1.65]].forEach(([t, x, y]) => p.text(t, x, y, 0.42, '#d8cfae', { lit: 0.7 }));
+  }, s.gun, { dots: 27, d: 0.004, r: 0.0015 })));
+  // (it stands on a foot, clear of the console between the seats)
+  k.at(0.372, -0.225, -0.488, 0, -0.62, 0, () => k.box(0.07, 0.05, 0.022, s.gun, 0.004));
+  cheek(k, s, 0.36, -0.1645, -0.47, 0.155, 0.119, [
     [3, [[1, 'arms', 'BAY', { cols: 3 }]]],
     [2.4, [[1, 'dials', '', [['FUEL', 0.6], ['OIL', 0.7], ['BUS', 0.5]]]]],
     [1.6, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
-  ], { cut });
+  ], { cut: cut.map(([x, y]) => [x, y * 0.73]) });
   sight(k, s, { x: -0.292, y: -0.0135, m: s.shell, trim: s.trim, arm: [[-0.255, -0.035, -0.575], [-0.34, -0.07, -0.64], [-0.36, -0.13, -0.86]], armR: 0.011, grips: true });
   // ---- the console between the seats: four throttles, the chart under its clip, the bay's doors
   k.at(CX, -0.5, -0.13, () => k.box(0.3, 0.52, 0.86, s.shell, 0.014));
   shelf(k, { ...s, big: 1.5 }, CX, 0.27, -0.236, [
-    [-0.44, 0.24, [[1, [[1, 'speaker', 'FLEET'], [1, 'knob', 'NET'], [1, 'signs', [['TALK', 'good', 'comms']], 1]]], [1.3, [[1, 'breakers', 'BUS 1   BUS 2', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14']]]]]],
+    [-0.341, 0.104, [[1, [[1, 'speaker', 'FLEET'], [1, 'knob', 'NET'], [1, 'signs', [['TALK', 'good', 'comms']], 1]]], [1.3, [[1, 'breakers', 'BUS 1   BUS 2', ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14']]]]]],
     [-0.16, 0.24, [[1, [[1, 'lever', 'THRUST', 'throttle', ['MAX', 'CUT'], KNOBS.twin(s), { long: 0.08, wide: 0.06 }], [1, 'lever', 'BAY', 'foils', ['OPEN', 'SHUT'], KNOBS.tee(s), { long: 0.07 }]]]]],
     [0.12, 0.34, [[1, [[1, 'blank']]]]]
   ], { dots: 18 });
@@ -590,7 +610,7 @@ export function longsword(k) {
       });
     });
     // what he would have had in front of him: a bomb sight's hood, and a keyboard under a cloth cover
-    k.at(0, -0.2, -0.505, -0.1, 0, 0, () => board(k, { ...s, big: 2.3 }, 0.4, 0.17, [[3, [[2, 'readout', 'AIMER', 'on', 5], [1, 'dials', '', [['HGT', 0.4]]]]], [2.4, [[2, 'keys', '', ['wwwwaaww', 'wwrwwwww']], [1, 'guards', '', ['']]]]], { dots: 16, body: 0.03 }));
+    k.at(0, -0.2, -0.505, -0.1, 0, 0, () => board(k, { ...s, big: 2.3 }, 0.4, 0.17, [[3, [[2, 'readout', 'AIMER', 'on', 5], [1, 'dials', '', [['TILT', 0.4]]]]], [2.4, [[2, 'keys', '', ['wwwwaaww', 'wwrwwwww']], [1, 'guards', '', ['']]]]], { dots: 16, body: 0.03 }));
     k.at(0, -0.05, -0.56, -0.25, 0, 0, () => {
       k.box(0.17, 0.09, 0.16, s.shell, 0.016);
       k.at(0, 0, 0.09, HALF, 0, 0, () => k.lathe([[0.058, -0.02], [0.062, 0.012], [0.054, 0.024], [0.046, 0.014], [0.044, -0.02]], s.rubber, { seg: 24, sharp: 0.4 }));
@@ -606,7 +626,16 @@ export function longsword(k) {
   const wx = () => X(-1.44) + 0.036,
     onL = (z, y, w, h, rows, o) => k.at(wx(z), y, z, 0, HALF, 0, () => board(k, s, w, h, rows, { dots: 16, body: 0.02, ...o }));
   onL(-0.29, -0.2, 0.3, 0.2, [[1, [[1, 'text', 'BAY DOORS', 1]]], [2.6, [[1, 'guards', '', ['OPEN', 'JAM']], [1, 'signs', [['SHUT', 'good', 'shut'], ['OPEN', 'on', 'open']], 1]]]]);
-  onL(0.1, -0.2, 0.3, 0.2, [[1, [[1, 'text', 'GUNS', 1]]], [1.5, [[1, 'breakers', '', ['1', '2', '3', '4', '5', '6', '7', '8']]]], [1.5, [[1, 'breakers', '', ['9', '10', '11', '12', '13', '14', '15', '16']]]]]);
+  onL(0.1, -0.2, 0.3, 0.2, [[1, [[1, 'text', 'GUN HEAT', 1]]], [2.1, [[1, 'blank']]], [1.6, [[2.4, 'toggles', [['FEED 1', 1], ['FEED 2', 1], ['FEED 3', 1], ['FEED 4', 1]]], [1, 'signs', [['HOT', 'bad', 'heat'], ['LOCKED', 'on', 'gunsLocked']], 1]]]]);
+  // (how hot each gun runs: the guns' own heat, on a bar that fills to the right)
+  for (let i = 0; i < 4; i++)
+    k.at(wx(0.1) + 0.0035, -0.189, 0.1 + 0.0345 * (3 - i * 2), 0, HALF, 0, () => {
+      k.panel(0.06, 0.058, p => {
+        p.face(s.face).text('GUN ' + (i + 1), 3, 4.7, 0.95, s.ink, { lit: 0.5 }).rect(0.4, 1.5, 5.2, 1.9, { color: '#08090a', high: -0.5, rough: 0.3, r: 0.15 });
+        for (let j = 0; j <= 8; j++) p.line([[0.7 + j * 0.575, 0.6], [0.7 + j * 0.575, j % 4 ? 1 : 1.25]], 0.1, { color: j > 6 ? '#d8412e' : s.ink, high: 0, lit: 0.5 });
+      }, s.gun, { dots: 20, d: 0.005, r: 0.0015 });
+      k.at(0, -0.0045, 0.0037, 0, 0, -HALF, () => k.bar(0.0145, 0.048, s.lit.on, 'heatNow'));
+    });
   k.at(wx(0.5), -0.2, 0.5, 0, HALF, 0, () => board(k, { ...s, big: 1.4 }, 0.3, 0.2, [[1, [[1, 'speaker', 'DECK'], [1, 'grab', true]]]], { dots: 16, body: 0.02 }));
   // blankets laced between the ribs, against the cold and the noise
   const cloth = soft(0x7a7252, 0.92),

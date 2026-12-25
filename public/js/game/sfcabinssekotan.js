@@ -182,13 +182,6 @@ export function sekotan(k) {
     c.egg(pod(e, [0, 0, -0.03]), [0.101, 0.109, 0.05], BARK, { k: 0.016, rx: POD[0], ry: -e * POD[1] });
     c.egg(pod(e, [0, 0, 0.073]), [0.094, 0.1, 0.077], INNER, { k: 0.005, cut: true, rx: POD[0], ry: -e * POD[1] });
   });
-  // tendrils from them along the ledges
-  k.both(e => {
-    for (const [p, r] of [
-      [[[0.455, -0.22, -0.425], [0.5, -0.24, -0.36], [0.535, -0.243, -0.24], [0.55, -0.243, -0.1], [0.555, -0.246, 0.06], [0.52, -0.255, 0.25]], 0.0095],
-      [[[0.47, -0.2, -0.43], [0.535, -0.215, -0.36], [0.556, -0.232, -0.23], [0.535, -0.236, -0.1], [0.578, -0.232, 0.05], [0.56, -0.22, 0.2]], 0.0075]
-    ]) c.rope(p.map(q => [q[0] * e, q[1], q[2]]), p.map((_, i) => r * (1 + 0.15 * lumps(i, r * 900, e))), TENDRIL, { k: 0.007 });
-  });
   // ---- at his left the seeds it was grown from, in a nest of moss; at his right three pitchers, with something bright in them
   const NEST = [-0.515, -0.225, -0.05];
   c.egg(plus(NEST, [0, -0.028, 0]), [0.075, 0.04, 0.085], MOSS, { k: 0.02 });
@@ -197,12 +190,19 @@ export function sekotan(k) {
   skin(k, c, around({ out: 0.017, across: [-180, [-150, 9], [-108, 3.3], [-50, 2], [50, 1.33], [108, 2], [150, 3.3], [180, 9]], up: [-89.95, [-89, 0.3], [-64, 9], [-38, 1.8], [4, 1.27], [40, 1.45], [60, 1.6], [87, 2.6], [89.95, 0.3]] }));
 
   // ================ what is finer than the net: leaves, lips, strings
+  // tendrils from the two shells down into the moss (they end before the first leaf of the ledge)
+  k.both(e => {
+    for (const [p, r] of [
+      [[[0.455, -0.215, -0.43], [0.476, -0.214, -0.392], [0.485, -0.222, -0.35], [0.482, -0.25, -0.31], [0.478, -0.285, -0.285]], 0.0105],
+      [[[0.47, -0.2, -0.435], [0.508, -0.202, -0.405], [0.53, -0.214, -0.37], [0.533, -0.242, -0.335], [0.528, -0.285, -0.31]], 0.009]
+    ]) cord(k, p.map(q => [q[0] * e, q[1], q[2]]), p.map((_, i) => r * (1 + 0.15 * lumps(i, r * 900, e))), TENDRIL, { seg: 12, steps: 5, close: 'roll' });
+  });
   k.both(e => {
     const m = p => [p[0] * e, p[1], p[2]],
       wall = (a, u, o) => H.on(a * e, u, o),
       green = [LEAF, OLD, TEAL];
     // over the ledge, from the foot of each root back along the wall
-    [[-0.475, 0.2, 0.05, 0.075], [-0.36, 0.23, 0.058, 0.1], [-0.2, 0.25, 0.064, 0.09], [-0.03, 0.25, 0.062, 0.1], [0.13, 0.24, 0.06, 0.085]].forEach(([z, l, w, r], i) => leaf(k, m([0.59 - 0.05 * Math.max(0, -z - 0.25), -0.268, z]), m([0.555 - 0.03 * (i % 2), -0.233 + r * 0.25, z + l]), w, [-e * 0.75, 0.75, 0.05], green[i % 3], { bow: 0.026, seed: i + (e > 0 ? 0 : 9) }));
+    [[-0.3, 0.2, 0.052, 0.085, 1], [-0.2, 0.25, 0.064, 0.15, 2], [-0.03, 0.25, 0.062, 0.1, 3], [0.13, 0.24, 0.06, 0.085, 4]].forEach(([z, l, w, r, i]) => leaf(k, m([0.59 - 0.05 * Math.max(0, -z - 0.25), -0.3, z - 0.012]), m([0.555 - 0.03 * (i % 2), -0.233 + r * 0.25, z + l]), w, [-e * 0.75, 0.75, 0.05], green[i % 3], { bow: 0.026, seed: i + (e > 0 ? 0 : 9) }));
     // under the shelf, down over the bole
     [[0.36, -0.295, -0.58, 0.36, -0.49, 0.062], [0.285, -0.27, -0.572, 0.262, -0.45, 0.052], [0.425, -0.31, -0.57, 0.455, -0.53, 0.06]].forEach(([x, y, z, x1, y1, w], i) => leaf(k, m([x, y, z]), m([x1, y1, z + 0.02]), w, [-e * 0.25, 0.2, 1], green[(i + 1) % 3], { bow: 0.028, seed: 20 + i + e }));
     // from the braid behind his shoulder, up over the vault

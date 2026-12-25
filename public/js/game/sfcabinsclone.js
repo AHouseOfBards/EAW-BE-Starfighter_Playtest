@@ -1,7 +1,7 @@
 // The republic cabins (sfcockpitcabins.js has the table).
 
 import { along, armRest, board, bottle, cage, caution, flip, framed, HALF, KNOBS, latch, lerp, limb, loom, mask, materials, nose, onePilot, onWall, pane, pod, quilt, shelf, skin, slab, smooth, strip } from './sfcabinparts.js';
-import { bare, paint } from './sfcockpitkit.js';
+import { bare, paint, soft } from './sfcockpitkit.js';
 
 // ---------------------------------------------------------------- the Republic's heavy fighter
 
@@ -52,6 +52,8 @@ export function republic(k, own = null) {
       band(at.b, at.u, 0.2, 0.025, 0.043, 0.053);
       // the rail each length of glass slides back on, and its rollers
       k.beam([[e * 0.533, -0.062, -0.1], [e * 0.528, -0.03, 0.47]], 0.014, 0.03, s.steel, { to: [0, 0, 0.2], r: 0.003 });
+      // (a stop at each of its ends)
+      for (const [x, y, z] of [[0.533, -0.062, -0.1], [0.512, -0.03, 0.47]]) k.at(e * x, y, z, -0.056, 0, 0, () => k.box(0.05, 0.036, 0.026, s.gun, 0.004));
       for (const z of [0.02, 0.3]) k.at(e * 0.514, -0.05 + z * 0.055, z, 0, 0, HALF, () => (k.cyl(0.027, 0.0255, 0.007, s.steel, 32), k.cyl(0.016, 0.0145, 0.018, s.gun, 28), k.at(0, 0.0095, 0, () => k.cyl(0.0075, 0.007, 0.005, s.steel, 6))));
       // grab rails on the hoop, to climb in by
       k.at(e * 0.36, 0.28, -0.092, 0, 0, e * 0.94 + HALF, () => k.at(0, 0, -0.003, () => k.grab(0.16, 0.034, 0.007, s.trim, s.gun)));
@@ -601,7 +603,7 @@ export function royal(k) {
       [2.2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]
     ] : [
       [2.7, [[1, 'arms', 'ORDNANCE', { cols: 3, round: true }]]],
-      [2.9, [[1, 'dials', 'GUN', [['', 0.5]]], [1, 'dials', 'CORE', [['', 0.75]]]]],
+      [2.9, [[1, 'dials', 'OIL', [['', 0.5]]], [1, 'dials', 'CORE', [['', 0.75]]]]],
       [1.4, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
     ], { screws: false, rim: gold, dots: 28 }));
     k.at(0, -0.13, -0.02, () => k.lathe([[0.03, -0.05], [0.017, -0.03], [0.012, 0.0], [0.02, 0.03]], gold, { seg: 18, sharp: 0.2 }));
@@ -610,6 +612,10 @@ export function royal(k) {
     // pale hide over the walls in long flutes, a bright stud in every seam's end
     quilt(k, s, flip(e, [[0.583, -0.305, -0.045], [0.569, -0.305, 0.475], [0.543, -0.12, 0.475], [0.558, -0.15, -0.045]]), 9, 1, { gap: 0, m: hide, stud: null, d: 0.02, fine: 9 });
     quilt(k, s, flip(e, [[0.488, -0.305, -0.62], [0.579, -0.305, -0.055], [0.554, -0.15, -0.055], [0.463, -0.178, -0.62]]), 10, 1, { gap: 0, m: hide, stud: null, d: 0.018, fine: 9 });
+    // (the inner side of each ledge, beside his legs: the same hide in panels, a piped seam between them)
+    const low = y => e * (0.2745 + 0.0378 * y),
+      seam = soft(0x8c7651, 0.55);
+    for (let i = 0; i < 11; i++) limb(k, [-0.336, -0.5, -0.66, -0.825].map(y => [low(y), y, -0.49 + i * 0.09]), Array(4).fill(0.0032), seam, { flat: 1, seg: 8, steps: 2 });
     armRest(k, s, e * 0.539, -0.176, 0.18, 0.4, { m: s.web });
     // the lamp a chart is read by, on its stalk
     if (e > 0) {
