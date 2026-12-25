@@ -37,8 +37,8 @@ const { ClearView } = await import('../public/js/game/sflandcam.js');
 
 const maps = await findRaidMaps(),
   sidesOf = Object.keys(SF_SOURCES[sfSource()]?.factions || { REBEL: 1, EMPIRE: 1, UNDERWORLD: 1 }).filter(f => sfFactionOffer(f).ok);
-if (!maps.length) {
-  console.log('skipped: it has no raid maps');
+if (!maps.length || !sidesOf.length) {
+  console.log(`skipped: it has no ${maps.length ? 'side of ours' : 'raid maps'}`);
   process.exit(0);
 }
 const DT = 1 / 20,
