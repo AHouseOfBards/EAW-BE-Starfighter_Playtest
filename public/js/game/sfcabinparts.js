@@ -517,7 +517,7 @@ const SPARE = [
 ];
 // A panel's rows laid out again so that nothing he must read lies under the minimap: his lights along the top, the bars down
 // the side by the screens, and in the corner under it what he only sets.
-function clear(s, rows, w, h, low, side, top, wide, seed, pad = 0.35) {
+function clear(s, rows, w, h, low, side, top, wide, seed, pad = 0.35, edge = 'blank') {
   const cells = rows.flatMap(([share, l]) => l.map(c => ({ share, c }))),
     of = (...kinds) => cells.filter(({ c }) => kinds.includes(c[1])).map(({ c }) => c),
     signs = of('signs', 'studs'),
@@ -531,7 +531,7 @@ function clear(s, rows, w, h, low, side, top, wide, seed, pad = 0.35) {
     column = [...bars.map(c => [bars.length > 1 ? c[2].length : 2, [c]]), ...arms.map(c => [2, [[1, 'arms', c[2], { ...c[3], cols: 2 }]]])],
     lights = signs.flatMap(c => c[2]),
     // (none of that half under it either)
-    beside = all => (wide > 0.5 ? [[wide, 'blank'], [all - wide, ...corner.slice(1)]] : [[all, ...corner.slice(1)]]),
+    beside = all => (wide > 0.5 ? [[wide, edge], [all - wide, ...corner.slice(1)]] : [[all, ...corner.slice(1)]]),
     one = [];
   // (all of it is under the minimap but its top: there go the lights and the arms. What the bars say, the screen beside it says too)
   if (side > W * 0.7) {
@@ -548,8 +548,9 @@ function clear(s, rows, w, h, low, side, top, wide, seed, pad = 0.35) {
 // A panel `w` by `h` metres, facing +z, laid out in rows from the top: `rows` is [[share of the height, cells], ...], each
 // cell [share of the width, kind, ...what it needs]. The kinds are below; each stands for one thing a pilot does.
 // Printing goes on the sheet, and what is raised or moves is set on it. What he must read keeps clear of the view's lower edge
-// and of the minimap by itself.
-export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, body = 0, shape = null, screws = true } = {}) {
+// and of the minimap by itself. `foot`: a row of cells for the part under the view's lower edge, which he sees only when he
+// turns or looks down; `edge`: what kind stands beside the rows where the minimap lies on a wide screen.
+export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, body = 0, shape = null, screws = true, foot = null, edge = 'blank' } = {}) {
   s.load = k.load;
   let see = inView(k.m.elements, w, h);
   // (nine points high on a screen of 1440 lines, however far it is and however slanted he sees it)
@@ -566,7 +567,7 @@ export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, bo
   // (what the strip over the screens says is not said again on a panel ahead)
   const told = k.said && k.m.elements[14] < -0.2 ? unsaid(rows, k.said) : rows;
   if (told.length) rows = told;
-  if (see.side > w * 25) rows = clear(s, rows, w, h, low, see.side, see.top, see.wide, k.seed, pad);
+  if (see.side > w * 25) rows = clear(s, rows, w, h, low, see.side, see.top, see.wide, k.seed, pad, edge);
   if (body) k.at(0, 0, -body / 2 - 0.002, () => (shape ? shape(body) : k.box(w + 0.016, h + 0.016, body, s.shell, Math.min(0.007, body / 4))));
   const W = w * 100,
     H = h * 100,
@@ -591,6 +592,10 @@ export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, bo
       });
       top -= rh;
     });
+    if (foot && low - pad > 3.6) {
+      p.seam([[pad, low], [W - pad, low]], 0.05);
+      part([[1, foot]], pad, pad, W - pad * 2, low - pad - 1.9);
+    }
     // (a cell with rows of its own)
     function part(list, x0, y0, w0, h0) {
       const all = list.reduce((a, r) => a + r[0], 0);
@@ -1297,11 +1302,11 @@ export function onWall(k, s, sill, side, z, drop, w, h, rows, { lean = 0.02, dot
 }
 // A panel each side of the screens, turned to the pilot.
 // `cut`: the outline of its housing, [x, y] about its middle, x to the outside.
-export function cheek(k, s, x, y, z, w, h, rows, { turn = 0.62, tip = -0.12, body = 0.028, dots = 27, cut = null, m = s.shell } = {}) {
+export function cheek(k, s, x, y, z, w, h, rows, { turn = 0.62, tip = -0.12, body = 0.028, dots = 27, cut = null, m = s.shell, foot = null, edge = 'blank' } = {}) {
   const e = Math.sign(x),
     line = cut && (e > 0 ? cut : cut.map(([u, v]) => [-u, v]).reverse()),
     shape = line && (d => k.at(0, 0, d / 2, () => k.prism(line, d, m, 0.004)));
-  k.at(x, y, z, tip, -e * turn, 0, () => board(k, s, w, h, rows, { dots, body, shape }));
+  k.at(x, y, z, tip, -e * turn, 0, () => board(k, s, w, h, rows, { dots, body, shape, foot: e < 0 ? foot : null, edge: e < 0 ? edge : 'blank' }));
 }
 // A hose from a socket up the wall to a mask on its hook.
 export function mask(k, s, from, x, z, { m = s.rubber } = {}) {
