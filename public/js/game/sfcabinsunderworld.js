@@ -707,11 +707,11 @@ export function ig2000(k) {
   });
   k.both(e => {
     // plates milled into fins, to take the heat out of what thinks: over the sill, and flat on the consoles
-    quilt(k, s, flip(e, [[0.72, -0.03, -0.32], [0.72, -0.03, -0.06], [0.655, 0.3, -0.06], [0.665, 0.25, -0.32]]), 9, 1, { stud: null, out: 0.012, make: (q, w, h) => k.box(w * 0.42, h * 0.92, 0.026, s.frame, 0.001) });
+    quilt(k, s, flip(e, [[0.72, -0.03, -0.32], [0.72, -0.03, -0.06], [0.655, 0.3, -0.06], [0.665, 0.25, -0.32]]), 9, 1, { stud: null, out: 0.03, make: (q, w, h) => k.box(w * 0.42, h * 0.92, 0.026, s.frame, 0.001) });
     // (they stand on a plate of their own and in a rail at either end)
     k.on(flip(e, [[0.72, -0.03, -0.32], [0.72, -0.03, -0.06], [0.655, 0.3, -0.06], [0.665, 0.25, -0.32]]), (kit, W, H) => {
-      k.at(0, 0, 0.0, () => k.box(W, H * 0.98, 0.008, s.tub, 0.001));
-      for (const q of [-1, 1]) k.at(0, q * H * 0.465, 0.014, () => k.box(W, 0.016, 0.034, s.dark, 0.002));
+      k.at(0, 0, 0.004, () => k.box(W, H * 0.98, 0.036, s.tub, 0.001)); // (thick enough to stand clear of the wall, which bends behind it)
+      for (const q of [-1, 1]) k.at(0, q * H * 0.465, 0.026, () => k.box(W + 0.004, 0.018, 0.046, s.dark, 0.002));
     });
     quilt(k, s, flip(e, [[0.722, -0.055, 0.0], [0.72, -0.055, 0.44], [0.715, 0.01, 0.44], [0.715, 0.01, 0.0]]), 4, 1, { stud: s.steel, out: 0.004, make: (q, w, h) => (k.box(w, h, 0.012, s.shell, 0.0015), k.at(0, 0, 0.007, () => k.box(w * 0.7, 0.008, 0.004, s.dark, 0.0008))) });
     k.at(e * 0.565, -0.316, -0.06, () => {

@@ -436,6 +436,7 @@ export const pursuer = k =>
       k.tube([p(-0.18, -0.21, 0.02), p(-0.16, -0.21, 0.06), p(-0.02, -0.21, 0.064), p(0.12, -0.21, 0.06), p(0.14, -0.21, 0.02)], 0.009, s.rubber);
       for (const z of [-0.18, 0.14]) k.at(...p(z, -0.21, 0.026), () => k.box(0.01, 0.036, 0.036, s.steel, 0.003));
     },
+    clear: true, // (the roof is padded: a lining under that would only stick out of it)
     frame(k, s) {
       const at = { a: [0.46, -0.145, -1.15], b: [0.7, -0.115, -0.25], c: [0.7, -0.08, 0.49], T: [0.27, 0.43, -1.08], U: [0.42, 0.52, -0.25], V: [0.42, 0.52, 0.49] };
       cage(k, s, at, {

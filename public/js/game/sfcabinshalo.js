@@ -189,7 +189,7 @@ export function broadsword(k) {
     const low = S.map(p => [p[0] * 0.965, -0.33, p[2]]);
     for (let i = 1; i < 3; i++) wall(k, [S[i], S[i + 1], low[i + 1], low[i]], U.tub, [0, -0.2, 0]);
     // (and forward of the consoles it draws in to the feet, from the side's own edge; a welt closes it to the coaming)
-    wall(k, [[e * 0.61, -0.1, -0.65], S[1], low[1], [e * 0.4, -0.33, -0.56]], U.tub);
+    wall(k, [[e * 0.61, -0.1, -0.65], S[1], low[1], [e * 0.4, -0.36, -0.558]], U.tub);
     k.tube([[e * 0.632, -0.172, -0.375], [e * 0.617, -0.168, -0.411], [e * 0.594, -0.16, -0.495], [e * 0.5625, -0.151, -0.63], [e * 0.55, -0.15, -0.68]], 0.0085, U.rubber);
     // the hull's frames, an arm rest on its tray between two of them, and the looms aft to the reactor
     for (const [z, x] of [[-0.23, 0.655], [0.0, 0.652], [0.24, 0.62]]) k.beam([[e * x, -0.1, z], [e * x * 0.965, -0.325, z]], 0.032, 0.022, U.frame, { to: [0, -0.2, z], r: 0.005 });
@@ -310,7 +310,7 @@ export function broadsword(k) {
       k.lathe([[0.039, 0.007], [0.04, 0.016], [0.034, 0.026], [0.037, 0.034], [0.028, 0.044], [0.03, 0.052], [0.018, 0.06]], U.rubber, { seg: 20, sharp: 0.2 });
       k.at(0, 0.05, 0, () => k.cyl(0.011, 0.011, 0.06, U.gun, 12));
       k.at(0, 0.145, 0, -0.18, 0, 0, () => grip(k, U_KIT));
-    }, false, 0.6);
+    }, false, 0.5);
   });
   k.at(0.53, -0.33, -0.15, 0, 0, 0, () => k.pad(0.11, 0.05, 0.14, U.leather, 0.45));
   k.tube([[0.52, -0.325, -0.126], [0.55, -0.29, -0.08], [0.58, -0.24, 0.02], [0.56, -0.25, 0.18], [0.46, -0.32, 0.3]], 0.0135, U.rubber, { ribs: 110 });

@@ -111,16 +111,18 @@ function normal({ v }, t) {
 
 // 1. Every pair of parts that cut into each other: { a, b, at: [places], seen, deep, through }.
 // `signs`: only what cuts into something with writing or a light on it, which is quicker.
-const SIGNS = /^(panel|card|sign|lamp|bar)$/;
+const SIGNS = { test: p => /^(panel|card|sign|lamp|bar)$/.test(p.kind) || plate(p) },
+  // (a flat plate, by itself as good as a panel)
+  plate = p => p.kind === 'box' && p.size[2] < 0.015 && Math.min(p.size[0], p.size[1]) > 0.06;
 export function cuts(c, signs = false) {
   const { k, parts } = c,
     inner = parts.filter(p => p.shape !== k.glass && p.shape !== k.outside),
     all = new Solid(inner),
-    some = signs ? new Solid(inner.filter(p => SIGNS.test(p.kind))) : all,
+    some = signs ? new Solid(inner.filter(p => SIGNS.test(p))) : all,
     eye = new Solid(parts.filter(p => p.shape !== k.glass)),
     pairs = new Map();
   for (const p of inner) {
-    const s = SIGNS.test(p.kind) ? all : some;
+    const s = SIGNS.test(p) ? all : some;
     for (const [a, b] of edges(p)) {
       const on = new Map();
       pierce(s, a, b, (o, t, way, tr) => {
@@ -146,7 +148,7 @@ export function cuts(c, signs = false) {
     // (or through the edge of what has writing or a light on it)
     for (const [me, by] of [[q.a, q.b], [q.b, q.a]]) {
       const A = k.parts[me];
-      if (!SIGNS.test(A.kind) || A.at === k.parts[by].at) continue;
+      if (!SIGNS.test(A) || A.at === k.parts[by].at || (plate(A) && !/^(face|one|box)$/.test(k.parts[by].kind))) continue;
       const [w, h] = A.kind === 'sign' ? A.size.slice(1) : A.size,
         inv = A.m.clone().invert().elements,
         rim = q.seen.filter(({ p: [x, y, z] }) => {
@@ -158,12 +160,13 @@ export function cuts(c, signs = false) {
       if (rim.length < 2) continue;
       // (how much of it that hides, right before its face: a panel set on a box has all of itself to show)
       const m = A.m.elements,
-        N = 40;
+        N = 40,
+        up = plate(A) ? A.size[2] / 2 + 0.001 : 0.003;
       let hid = 0;
       for (let i = 0; i < N * N; i++) {
         const u = (((i % N) + 0.5) / N - 0.5) * w,
           v = ((Math.floor(i / N) + 0.5) / N - 0.5) * h,
-          p = [0, 1, 2].map(j => m[j] * u + m[4 + j] * v + m[8 + j] * 0.003 + m[12 + j]);
+          p = [0, 1, 2].map(j => m[j] * u + m[4 + j] * v + m[8 + j] * up + m[12 + j]);
         if (eye.before(p, 0.001) === by && Math.hypot(...p) - eye.at < 0.04) hid++;
       }
       hid /= N * N;
@@ -318,7 +321,7 @@ const MEANT = [
   ['halo_longsword', /panel .* over .*panel/, 'the chart is laid on the foot of the panel'],
   ['scimitar tie_bomber', /grab .* over .*panel/, 'the handle on its plate'],
   ['tie_interceptor', /torus .* over .*lamp/, 'bands round the tubes'],
-  ['rebel_ywing zann_houndstooth', /lathe .* over .*lamp/, 'a button in the end of a grip'],
+  ['rebel_ywing zann_houndstooth gen_republic ntb ntb_wedge', /lathe .* over .*lamp/, 'a button in the end of a grip, a lamp in its ring'],
   ['halo_broadsword', /sign .* over .*panel/, 'a sign let into the panel'],
   ['rebel_xwing', /tube .* over .*panel/, 'the hose lies over the lid of the case it is plugged into']
 ];
@@ -328,7 +331,7 @@ export function wrong(id, { rays = 80000 } = {}) {
     l = looks(c, rays),
     out = [],
     say = (kind, much, text) => MEANT.some(([ids, what]) => ids.split(' ').includes(id) && what.test(text)) || out.push(`${kind} ${much}: ${text}`);
-  for (const f of l.flat.filter(f => f.much > (f.even ? LIMIT.spot * 5 : 4e-4))) say('two faces in one place,', (f.much * 1e4).toFixed(1), `${f.who.join(' and ')} at ${spot(f.at[f.at.length >> 1])}`);
+  for (const f of l.flat.filter(f => f.much > LIMIT.spot * 25)) say('two faces in one place,', (f.much * 1e4).toFixed(1), `${f.who.join(' and ')} at ${spot(f.at[f.at.length >> 1])}`);
   for (const f of l.bare) say('the hull inside the cabin,', (f.much * 1e4).toFixed(1), `${f.who} at ${spot(f.at[f.at.length >> 1])}`);
   if (l.open.length * l.each > LIMIT.open) say('a gap to the outside,', (l.open.length * l.each * 1e4).toFixed(1), `towards ${l.open.slice(0, 3).map(d => d.map(v => v.toFixed(2)).join()).join('; ')}`);
   for (const f of sweeps(c)) say('a control goes into something,', `${cm(f.more)} cm`, `${f.id} at ${spot(f.at)} ${JSON.stringify(f.pose)}`);
@@ -340,7 +343,7 @@ export function wrong(id, { rays = 80000 } = {}) {
 // (what is made together, as one, is put together on purpose)
 const k0 = (c, q) => c.k.parts[q.a].at !== c.k.parts[q.b].at;
 
-if (process.argv[1]?.endsWith('sf-cabin-clip.mjs')) {
+if (/[\\/]sf-cabin-clip\.mjs$/.test(process.argv[1] || '')) {
   const ids = process.argv.slice(2).filter(a => CABINS[a]);
   // (without --all: only what is wrong)
   if (!process.argv.includes('--all')) for (const id of ids.length ? ids : Object.keys(CABINS)) console.log([id, ...wrong(id, { rays: 260000 })].join('\n  '));

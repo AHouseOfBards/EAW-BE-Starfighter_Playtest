@@ -194,10 +194,10 @@ export function separatist(k, own = null) {
       strip(k, (e > 0 ? l => l : l => l.reverse())(p([0.484, -0.13, -1.03], [0.555, -0.106, -0.62], [0.592, -0.082, -0.29])), 0.0032, 0x8cf04c, { level: 0.75, d: 0.0052 });
       strip(k, (e > 0 ? l => l : l => l.reverse())(p([0.484, -0.13, -1.035], [0.555, -0.106, -0.62], [0.592, -0.082, -0.28])), 0.0105, 0x14160e, { level: 0.05, d: 0.004 });
       // cells in the wall behind the glass, the deep ones closed with amber, a grub's lamp in one
-      quilt(k, s, flip(e, [[0.584, -0.028, -0.15], [0.573, -0.012, 0.25], [0.316, 0.47, 0.25], [0.337, 0.435, 0.0]]), 4, 7, { stud: null, out: 0.004, make: (q, w, h, i, j) => {
+      quilt(k, s, flip(e, [[0.584, -0.028, -0.15], [0.573, -0.012, 0.25], [0.316, 0.47, 0.25], [0.337, 0.435, 0.0]]), 4, 7, { stud: null, out: 0.006, make: (q, w, h, i, j) => {
         const r = Math.min(w, h) * 0.52;
         q.at((j % 2 ? 0.25 : -0.25) * w, 0, 0, HALF, 0, 0, () => q.lathe([[r * 1.04, -0.004], [r, 0.009], [r * 0.8, 0.007], [r * 0.7, -0.006]], s.frame, { seg: 6, sharp: 0.9 }));
-        if ((i * 3 + j) % 5 === 1) q.at((j % 2 ? 0.25 : -0.25) * w, 0, 0, HALF, 0, 0, () => q.lathe([[r * 0.695, -0.0055], [r * 0.69, 0.0005], [r * 0.6, 0.0036], [r * 0.38, 0.0062], [0, 0.0072]], amber, { seg: 6, sharp: 0.1 }));
+        if ((i * 3 + j) % 5 === 1) q.at((j % 2 ? 0.25 : -0.25) * w, 0, 0, HALF, 0, 0, () => q.lathe([[r * 0.72, -0.004], [r * 0.715, 0.0035], [r * 0.62, 0.0066], [r * 0.38, 0.0092], [0, 0.0102]], amber, { seg: 6, sharp: 0.1 }));
       } });
     });
     // the spine overhead, where the ribs join, and a seam of light down it
