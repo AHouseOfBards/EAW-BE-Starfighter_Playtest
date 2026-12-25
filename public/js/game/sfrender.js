@@ -99,6 +99,14 @@ export const rendererMethods = ({ BACKDROP_LAYER, glowTex, boltTex, SpriteBatch,
     } while (performance.now() < until && !this.sfBackdropArt.gone && this.sfBackdropArt.tiles.length);
   },
 
+  // How much of its light an explosion at (x, y) adds: over a planet in a Starfighter battle, less over snow the brighter
+  // it is, as the games' fire added to it is plain white. All of it elsewhere, in space and outside the Starfighter modes.
+  sfGlow(x, y) {
+    if (!this.sfLandView || !this.sfFx?.on || !this.sfKick) return 1;
+    const G = this.sfKick.at(x, y);
+    return G?.kind === 'snow' ? 1 - 0.45 * Math.min(1, Math.max(0, (G.colour[0] - 0.6) / 0.3)) : 1;
+  },
+
   // Shot p with no model of its own (sfbolts.js); `inv` is one over its speed. The pilot's own (`own`) are as long as
   // sfflightfx.js has them, near the gun and past it.
   sfShot(p, inv, own, width = p.width, length = p.length) {
