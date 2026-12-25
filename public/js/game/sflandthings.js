@@ -5,6 +5,7 @@
 import { meshHitNormal, landSolidOf } from './collmesh.js';
 import { SRC_CELL, landModelOf, noise } from './sfland.js';
 import { sowBeyond } from './sflandbeyond.js';
+import { isOurs } from './sflandmade.js';
 import { crowdedBy, fitOf, footBox, footOf, lean, lieOf } from './sflandseat.js';
 import { buildingsOf, isLine, isTower, isWild } from './sflandcity.js';
 
@@ -74,11 +75,11 @@ function placesOf(land, modelOf) {
     t = land.source.terrain,
     n = t.size,
     joined = city ? new Set() : jointed(land, modelOf);
-  // (a map of our own has everything where it is to stand, but where the raid's base is)
+  // (a map of our own has everything where it is to stand)
   if (land.opts.made) {
     for (const o of land.objects) {
       const p = land.place(o.pos[0], o.pos[1]);
-      if (isThing(o.type) && !cleared(land, p.x, p.y, 60)) out.push({ type: o.type, name: o.type.name, x: p.x, y: p.y, z: o.pos[2] + land.opts.floor, rot: o.rot, scale: 1 });
+      if (isThing(o.type)) out.push({ type: o.type, name: o.type.name, x: p.x, y: p.y, z: o.pos[2] + land.opts.floor, rot: o.rot, scale: 1 });
     }
     for (const b of land.base || []) out.push({ type: b.type, name: b.type.name, x: b.x, y: b.y, z: b.z, rot: [0, 0, b.heading / DEG], scale: b.type.num('Scale_Factor', 1) });
     return out;
@@ -325,7 +326,7 @@ export function standThings(land, modelOf) {
       return;
     }
     // (no rock or building of the map's reaches into one of the raid's, all of it, or stands right against it)
-    if (shape && !wreck && land.footings?.length && !raids.has(o.x + ' ' + o.y) && crowdedBy(land, shape, m, 24)) return;
+    if (shape && !wreck && !isOurs(o) && land.footings?.length && !raids.has(o.x + ' ' + o.y) && crowdedBy(land, shape, m, 24)) return;
     const b = shape?.box || [-1, -1, -1, 1, 1, 1];
     // how far it reaches from its place, across, down and up, by the corners of its box
     let wide = 0,
@@ -469,7 +470,7 @@ export function standThings(land, modelOf) {
       }
     return false;
   };
-  land.things = { list, solid, hit, near, put, skyline, low: solid.filter(t => land.opts.city || t.tall <= LOW) };
+  land.things = { list, solid, hit, near, put, skyline, low: solid.filter(t => (land.opts.city || t.tall <= LOW) && !isOurs(t)) };
   land.levelled();
   return land.things;
 }

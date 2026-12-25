@@ -496,7 +496,7 @@ export async function layLandView(renderer, world) {
     haze = own?.haze || HAZE;
   if (own) {
     const [thick, high, tint] = own.low;
-    lighting.lowFog.value.set(thick * Math.exp(own.floor / high), high);
+    lighting.lowFog.value.set(thick * Math.exp((own.foot ?? own.floor) / high), high);
     lighting.lowTint.value.setRGB(...tint);
   }
   const { material, slot, tick } = await groundMaterial(land.source.terrain);
@@ -516,14 +516,15 @@ export async function layLandView(renderer, world) {
   root.add(props);
   // (the same pieces, plainer and plainer the further off they are)
   const plainer = [];
-  if (own)
+  if (own && !own.near) for (const t of props.userData.tiles) t.far = 14000;
+  if (own?.near)
     for (const [k, end] of ['_F', '_G'].entries()) {
       const g = await propsOf(land, land.things.list.filter(o => /^SF_CO_(?!SPEEDER)/.test(o.file)).map(o => ({ ...o, file: o.file.replace('.ALO', end + '.ALO') })), k ? 2400 : 800);
       for (const t of g.userData.tiles) [t.near, t.far] = [own.near[k], 14000];
       root.add(g);
       plainer.push(g);
     }
-  if (own) {
+  if (own?.near) {
     // (the plainest are in larger tiles: where one of those is drawn, none of the others in it is)
     const key = t => `${Math.floor(t.x / 2400)}|${Math.floor(t.y / 2400)}`,
       great = new Map(plainer[1].userData.tiles.map(t => [key(t), t]));

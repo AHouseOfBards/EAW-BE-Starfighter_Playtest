@@ -19,6 +19,7 @@ import { cityModels } from './sflandcity.js';
 import { isThing, standThings } from './sflandthings.js';
 import { footBox, footOf, wholeOf } from './sflandseat.js';
 import { decksOf, slabUnder } from './sflandslab.js';
+import { sideOf } from './sflandmade.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const live = u => !!u && !u.dead;
@@ -212,7 +213,9 @@ export async function layRaid(map, setup, maps = undefined) {
     faction = setup.teamFactions?.[defender] || '';
   return layLand(map, o.landMap, loadMap, src => startEnvironment(src, { net: true, seed: o.landSeed }), async land => {
     await preloadModels([...baseModels([faction], land.source), ...storesOf(faction).flat().map(t => landModelOf(t, land.source)), ...land.objects.filter(x => isThing(x.type)).map(x => landModelOf(x.type, land.source)), ...cityModels(land)]);
-    planBase(land, faction, defender === 0 ? -1 : 1, o.landSeed);
+    // (on a map of our own the raid always comes from the same side)
+    land.turned = !!land.opts.made && defender === 0;
+    planBase(land, faction, sideOf({ sfLand: land }, defender), o.landSeed);
     standThings(land, getModelData);
   });
 }
@@ -335,6 +338,9 @@ export function planBase(land, faction, side, seed) {
   const around = types.around;
   const stood = [];
   land.base = around.map((type, k) => {
+    // (a map of our own has places for these too)
+    const own = land.opts.around?.[k % land.opts.around.length];
+    if (own) return { type, x: own[0], y: own[1], z: land.heightAt(...own), heading: face };
     // (where the ground is nearest the center's own height, which it is brought to; or further out, at its own height:
     // on one brought up a long way it would stand on a knob)
     const r = Math.max(150, spread(type, land, true) + 60),
@@ -555,7 +561,7 @@ export const landRaidMethods = {
   // A building that is not this stage's yet cannot be destroyed, and the defenders come in behind this stage's.
   holdGround(st) {
     const land = this.world.sfLand,
-      side = st.index === 0 ? -1 : 1,
+      side = sideOf(this.world, st.index),
       now = this.groundShips(st);
     for (const stage of [1, 2, 3]) for (const u of st.ground[stage]) u.sfHullFloor = stage > this.dsPhase && stage < 3 ? 0.85 : stage === 3 ? 0.002 : 0;
     if (!now.length) return;
@@ -610,7 +616,7 @@ export const landRaidMethods = {
   landLaunch(st, from = 0) {
     const w = this.world,
       land = w.sfLand,
-      side = st.index === 0 ? -1 : 1,
+      side = sideOf(w, st.index),
       now = this.deepStrikeShips(),
       base = this.deepStrikeSides().def?.base || { x: 0, y: 0 };
     return this.safestPoint(st, k => {

@@ -429,6 +429,8 @@ export function makeLand(map, opts = {}) {
   const pads = [],
     flats = [];
   const level = (x, y, r, kept = true, to = null) => {
+    // (a map of our own is level where it has to be)
+    if (O.made) return pads.push({ x, y, r });
     // (as much cut away as filled in, or a building on a slope would stand on a mound)
     let z = heightAt(x, y),
       n = 1;

@@ -4,8 +4,9 @@ import { db, ObjType } from '../gamedata.js';
 
 // `floor`: how far under the battle's middle height its lowest ground lies. `haze`: from where to where what is far off
 // fades (units). `low`: a haze that lies at the bottom of its canyons: how thick there, how many units up it is thinner by
-// 1/e, its colour. `ceiling`: over the highest ground. `near`: how far off its pieces are drawn whole, then plainer, then
-// as plain as they get. `kinds`: its pieces, those that come in three (_F, _G: far off, further).
+// 1/e, its colour, and from what height that counts (`foot`). `ceiling`: over the highest ground. `near`: how far off its
+// pieces are drawn whole, then plainer, then as plain as they get, where they come in three (_F, _G: far off, further).
+// `kinds`: its pieces.
 export const MADE = {
   'SF_CO_CORUSCANT.TED': {
     name: 'Coruscant',
@@ -13,21 +14,31 @@ export const MADE = {
     height: 1,
     half: 4600,
     margin: 5000,
-    look: 150,
+    look: 80,
+    clear: 90,
     made: true,
-    floor: -300,
+    // (height 0: the plates the low city stands on; the deepest place lies this far under them)
+    floor: -760,
     ceiling: 1900,
     haze: [1500, 9000],
-    low: [0.0075, 75, [0.55, 0.38, 0.28]],
-    near: [900, 1500],
-    // (its base has no place of its own yet: it stands out of the way)
-    sites: [[4300, 4000], [3000, -4000], [3000, -2700], [3000, 2700], [3000, 4000], [4300, -4000], [4300, -2700], [4300, 2700]],
-    kinds: { FRONT: 10, ROOFS: 6, BRIDGE: 1, TOWER: 6, STREET: 1, DEPTHS: 2 },
+    low: [0.0012, 150, [0.55, 0.38, 0.28]],
+    foot: -432,
+    // the raid's base: the command center, two generators, four guns, and what stands about them
+    sites: [[2000, 350], [1500, 2450], [1500, -2200], [-450, 2450], [250, 560], [-350, -1350], [-900, -3500]],
+    around: [[2650, 150], [2650, 550], [2550, 900], [2150, 920], [2950, 350]],
+    kinds: { CUT: 480, ROOFS: 6, TOWER: 6, MARK: 6 },
     others: { SPEEDER: 3 },
     // its flying traffic (sflandtraffic.js)
-    lanes: [{ along: 'x', at: -60, z: 66, from: -9000, to: 9000, way: 1, speed: 74, gap: 52 }]
+    lanes: [
+      { along: 'x', at: -620, z: -130, from: -9000, to: 9000, way: 1, speed: 74, gap: 90 },
+      { along: 'x', at: -380, z: -215, from: -9000, to: 9000, way: -1, speed: 74, gap: 90 }
+    ]
   }
 };
+// Which side of the middle (-1 or 1: left or right) the side `index` has. On a map of our own the raid always comes from the left.
+export const sideOf = (world, index) => ((index === 0) === !world.sfLand?.turned ? -1 : 1);
+// Whether `o` is one of the pieces of such a map.
+export const isOurs = o => /^SF_CO_/.test(o.type?.name || '');
 export const madeOf = file => MADE[String(file || '').toUpperCase()] || null;
 
 // Even numbers from 0 to 1, the same ones on every page for the same `seed`.

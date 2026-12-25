@@ -11,6 +11,7 @@ import { displayName, seconds } from './sfnotices.js';
 import { HYPER, LOGIC_FPS } from './sim.js';
 import { gunsVsFighter, shipHitLimit, strayCapVsFighter } from './sfshipguns.js';
 import { isGun } from './sfheat.js';
+import { sideOf } from './sflandmade.js';
 // (a mod's proton rockets are torpedoes here too)
 const ORDNANCE = /TORPEDO|MISSILE|BOMB|ROCKET/i;
 import { squadSizeFor, starfighterProfileForType } from './sfdefs.js';
@@ -439,10 +440,10 @@ export class StarfighterMode {
 
     for (let i = 0; i < this.teams.length; i++) {
       const team = this.teams[i];
-      const sign = i === 0 ? -1 : 1;
-      const anchor = { x: cx + sign * spanX, y: cy, heading: i === 0 ? 0 : Math.PI };
-      const midAnchor = { x: cx + sign * spanX * 0.68, y: cy, heading: i === 0 ? 0 : Math.PI };
-      const stageAnchor = { x: cx + sign * hangarSpanX, y: cy, heading: i === 0 ? 0 : Math.PI };
+      const sign = sideOf(w, i);
+      const anchor = { x: cx + sign * spanX, y: cy, heading: sign < 0 ? 0 : Math.PI };
+      const midAnchor = { x: cx + sign * spanX * 0.68, y: cy, heading: sign < 0 ? 0 : Math.PI };
+      const stageAnchor = { x: cx + sign * hangarSpanX, y: cy, heading: sign < 0 ? 0 : Math.PI };
       const facName = team.factionName || team.faction || w.players.find(p => p.team === team)?.factionName || 'Rebel';
       const PlayerCtor = w.players[0]?.constructor;
       const baseP = w.players.find(p => p.team === team);
