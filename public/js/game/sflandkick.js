@@ -12,7 +12,7 @@ const PUFFS = 1500; // the most at once
 const KICK = { high: 62, low: 22, slow: 55, fast: 190, gap: 5.5, far: 3200 };
 // Loose snow comes up in full at cruising speed already, and reaches wider: all of that up to `full`, none from `gone` on,
 // where it is as anywhere else. `s` is how strong at the least, `wide` how much farther aside and larger it goes.
-const POWDER = { full: 250, gone: 340, s: 1.4, wide: 0.4 };
+const POWDER = { full: 250, gone: 340, s: 1.18, wide: 0.4 };
 // Each kind of ground: how long a puff hangs (s), how large it grows, how thick, how high it is thrown, how fast it
 // spreads aside, how far toward the light's own colour it pales in the air, and how many bits come with it.
 const KINDS = {

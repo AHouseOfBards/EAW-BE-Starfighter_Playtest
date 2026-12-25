@@ -42,4 +42,20 @@ assert.equal(clearOf(own, eye, { x: 90, y: 0, z: 0 }, 8), 1);
 assert.equal(clearOf(null, eye, { x: 40, y: 0, z: 0 }, 8), 1);
 // (over all of them: a slow, high craft throws up too few to tell by)
 assert(behindIt > n * 0.65, `most of it from behind the craft (${behindIt} of ${n})`);
+// Loose snow is as thick and wide at cruising speed as at boost; dust there is thinner, and at boost both are as they were.
+const thrown = (kind, speed) => {
+  const kick = new LandKick({ water: null, surfaceAt: () => 0 }, [1, 1, 1]);
+  kick.at = () => ({ kind, colour: [1, 1, 1] });
+  const u = { id: 1, isFighter: true, x: 0, y: 0, z: 14, heading: 0, roll: 0, speed, visualRadius: 10, obj: { visible: false } };
+  for (let i = 0; i < 200; i++) kick.fly({ units: [u], possessedEntityId: 2 }, 1 / 60, { x: 0, y: 0, z: 40 });
+  assert(kick.puffs.every(p => p.x <= 1e-6), 'none in front');
+  const mean = k => kick.puffs.reduce((a, p) => a + Math.abs(p[k]), 0) / kick.puffs.length;
+  return { size: mean('size'), wide: mean('vy') };
+};
+for (const speed of [170, 240]) {
+  const snow = thrown('snow', speed),
+    dust = thrown('dust', speed);
+  assert(snow.size > dust.size * 1.25 && snow.wide > dust.wide * 1.25, `snow is fuller at cruise (${speed})`);
+}
+assert(Math.abs(thrown('snow', 400).size - thrown('dust', 400).size) < 1e-6, 'and at boost as it was');
 console.log(`sf land kick: ok (${n} puffs)`);
