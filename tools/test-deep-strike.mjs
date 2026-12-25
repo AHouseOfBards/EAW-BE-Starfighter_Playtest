@@ -347,6 +347,73 @@ for (const variant of ['capital', 'station']) {
   assert.equal(r.w.winner, r.t1, 'the last phase missed: the defenders win');
 }
 
+// 5a. What the raiders destroy is told to both sides: losses close together in one banner, and a phase's last one only by
+// the next phase's own.
+{
+  const { lossText } = await import('../public/js/game/sfraidnews.js');
+  const { SfNotices } = await import('../public/js/game/sfnotices.js');
+  const r = raid('Rebel', 'Empire', { variant: 'capital' });
+  r.sf.beginLiveBattle();
+  r.run(1);
+  const told = kind => r.events.filter(([k, d]) => k === 'sfPhaseBanner' && d.kind === kind).map(([, d]) => d);
+  const ships = r.sf.stageParts().slice(),
+    n = ships.length;
+  assert(n >= 2 && !told('deep_strike_loss').length, 'nothing lost, nothing told');
+  kill(r.w, ships[0]);
+  r.run(2);
+  const [first] = told('deep_strike_loss');
+  assert(first && first.attackerTeamId === r.t0.id, 'a cruiser lost is told once');
+  assert.deepEqual([first.atkTitle, first.defTitle, first.atkSubtitle, first.defSubtitle], ['WE DESTROYED A CRUISER', 'WE LOST A CRUISER', `${n - 1} LEFT`, `${n - 1} LEFT`]);
+  r.run(3);
+  assert.equal(told('deep_strike_loss').length, 1, 'and not again');
+  for (const c of ships) kill(r.w, c);
+  r.run(3);
+  assert.equal(told('deep_strike_loss').length, 1, 'the last ones are told only by the next phase');
+  const next = told('deep_strike_phase').at(-1);
+  assert.deepEqual([next.atkTitle, next.defTitle], ['ATTACK THE FLAGSHIP SYSTEMS', 'DEFEND THE FLAGSHIP SYSTEMS'], 'whose title is an order');
+  const sys = r.sf.stageParts();
+  if (sys.length > 1) {
+    r.w.destroyHardpoint(r.def.target, sys[0], null);
+    r.run(2);
+    assert.match(told('deep_strike_loss').at(-1).defTitle, /^WE LOST /, 'and a key system too');
+  }
+  // the words
+  const ship = { dead: false },
+    part = (kind, name = 'HP') => ({ kind, unit: ship, def: { name } }),
+    shield = part('HARD_POINT_SHIELD_GENERATOR'),
+    engine = part('HARD_POINT_ENGINE'),
+    bay = part('HARD_POINT_FIGHTER_BAY');
+  assert.deepEqual(Object.values(lossText([shield], [engine])), ['THEIR SHIELDS ARE DOWN', '1 SYSTEM LEFT', 'WE LOST OUR SHIELDS', '1 SYSTEM LEFT']);
+  assert.equal(lossText([shield], [shield, engine]).atkTitle, 'WE DESTROYED A SHIELD GENERATOR');
+  assert.equal(lossText([bay], [engine]).defTitle, 'WE LOST A HANGAR');
+  assert.equal(lossText([bay, engine], [shield]).defTitle, 'WE LOST 2 SYSTEMS');
+  assert.equal(lossText([ship, ship], [ship]).defTitle, 'WE LOST 2 CRUISERS');
+  // the place: orders first, then a waiting one, and none after new orders
+  let now = 0;
+  const N = new SfNotices(() => now),
+    top = () => N.live('banner')[0]?.title;
+  N.show('banner', { title: 'ORDERS' });
+  N.progress({ title: 'LOSS', progress: 'bad' });
+  assert.equal(top(), 'ORDERS');
+  now = 5000;
+  assert.equal(top(), 'LOSS', 'it waits for the orders to go');
+  N.progress({ title: 'LOSS 2', progress: 'bad' });
+  assert.equal(top(), 'LOSS 2', 'a newer one takes its place');
+  now = 8100;
+  assert.equal(top(), undefined, 'for three seconds');
+  N.show('banner', { title: 'ORDERS' });
+  N.progress({ title: 'LOSS 3', progress: 'bad' });
+  N.newOrders({ title: 'NEXT' });
+  now = 20000;
+  assert.equal(top(), undefined, 'and is dropped by a new phase');
+  N.progress({ title: 'LOSS 4', progress: 'good' });
+  now += 500;
+  N.show('banner', { title: 'STRIKE' });
+  assert.equal(top(), 'STRIKE', 'other orders cut one short');
+  now += 5000;
+  assert.equal(top(), 'LOSS 4', 'and it comes back after them');
+}
+
 // 5a'. The Flagship's heavy guns, which may not aim at craft, fire wide of the raiders and hurt nobody.
 {
   const r = raid('Rebel', 'Empire', { variant: 'capital' });
