@@ -178,7 +178,7 @@ same in every craft, and in our letters.
 
 Readouts:
 
-- ASTROMECH: Droid linked. Course set. S-foils ok.
+- ASTROMECH: Droid ok. Course set. Foils ok.
 
 ### Y-wing
 
