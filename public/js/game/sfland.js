@@ -192,6 +192,7 @@ export function makeLand(map, opts = {}) {
   const sorted = Float32Array.from(H).sort(),
     base = O.made ? -O.floor : sorted[sorted.length >> 1];
   const city = O.city ? cityPlan(map, O, cx, cy) : null;
+  if (city) city.up = z => (z - base) * KZ;
   const last = n - 1.001,
     period = 2 * (n - 1);
   // (a place past an edge is the one as far inside it)
@@ -317,6 +318,7 @@ export function makeLand(map, opts = {}) {
     ny = Y.axis.length,
     h = new Float32Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) h[j * nx + i] = raw(X.axis[i], Y.axis[j]);
+  if (city) city.settle(h, X.axis, Y.axis, city.up);
   // (its spikes, drops and shores: how far each corner is from the water)
   const shore = city || O.made ? null : shapeGround(h, X.axis, Y.axis, wetAt ?? -Infinity, (x, y) => noise(x / 330 + 9, y / 330), t.water?.on ? freeOf(map, (x, y) => [(x - cx) * K, (y - cy) * K]) : null);
 

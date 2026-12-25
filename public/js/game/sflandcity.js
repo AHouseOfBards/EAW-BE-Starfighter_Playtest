@@ -10,6 +10,7 @@
 // props that use them.
 import { landSolidOf } from './collmesh.js';
 import { SRC_CELL, noise } from './sfland.js';
+import { bankAt, basinsOf, inBasin, levelBasin, settleBasins } from './sflandquay.js';
 
 // The cities: how far each is spread out and up, how near an AI craft keeps to the roofs beside a street, how far its
 // battle reaches at least (units); and on its own map, the height of its streets, between which heights its sunken lots
@@ -53,11 +54,10 @@ const TOWER = /Civ_Structure|Skyscraper|Tower_Block/i;
 const LINE = /wall|facade|railing|girder/i;
 // How far under the streets a front's foot is, where it is the wall of a pool.
 const BURIED = -200;
-// The kerbs round its pools: half their length, and how far past one the bank starts (the map's units); how much higher one
-// stands than its map has it, to show over the paving (the battle's).
+// The kerbs round its water: half their length (the map's units); how much higher one round a pool stands than its map has
+// it, to show over the paving (the battle's).
 const KERB = /HalfWall_B$/i,
   KERB_HALF = 66,
-  KERB_ROOM = 17,
   KERB_UP = 6;
 // How far past the battle its buildings are solid, and how far out there are any.
 const SOLID = 3200,
@@ -175,7 +175,10 @@ export function cityPlan(map, O, cx, cy) {
       j = Math.round((y / K + cy) / SRC_CELL);
     return i < 0 || j < 0 || i >= n || j >= n ? -1 : own[j * n + i];
   };
-  const wet = (x, y) => y > canal[0] && y < canal[1] && Math.abs(x) < ends && !(across[inside(across, x)][2] && x < across[inside(across, x)][1]);
+  const basins = [],
+    basinAt = (x, y) => basins.find(b => inBasin(b, x, y)),
+    channel = (x, y) => y > canal[0] && y < canal[1] && Math.abs(x) < ends && !(across[inside(across, x)][2] && x < across[inside(across, x)][1]);
+  let wet = channel;
   // What the ground at (x, y) is: 'street', 'block' or 'water'.
   const kindAt = (x, y) => {
     const o = ownAt(x, y);
@@ -197,60 +200,77 @@ export function cityPlan(map, O, cx, cy) {
       else if (own[k] === 1 && heights[k] < O.level && heights[k] >= O.lots[0])
         for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (own[Math.max(0, Math.min(n - 1, j + a)) * n + Math.max(0, Math.min(n - 1, i + b))] === 2) heights[k] = O.level;
     }
-  // The round pools' banks, sheer and ragged on the map's own grid, slope down evenly instead, from just past the kerb that
-  // runs round each: the ground is level under a kerb, or its foot would show (the canal's banks are straight).
-  const steepness = 1.5,
-    wide = Math.ceil(O.level / steepness / SRC_CELL) + 1,
-    cell = (x, y) => Math.max(0, Math.min(n - 1, Math.round(y / SRC_CELL))) * n + Math.max(0, Math.min(n - 1, Math.round(x / SRC_CELL))),
+  // Its basins, each within the kerbs that its map has round it (sflandquay.js). Its ends are where an avenue runs over it,
+  // past the map too.
+  const was = heights.slice(),
+    at = (x, y) => {
+      const u = clamp((x / K + cx) / SRC_CELL, 0, n - 1.001),
+        v = clamp((y / K + cy) / SRC_CELL, 0, n - 1.001),
+        [i, j] = [Math.floor(u), Math.floor(v)],
+        [a, b] = [u - i, v - j],
+        k = j * n + i;
+      return (was[k] * (1 - a) + was[k + 1] * a) * (1 - b) + (was[k + n] * (1 - a) + was[k + n + 1] * a) * b;
+    },
+    gone = (x, y, turn) => {
+      const a = (turn * Math.PI) / 180,
+        [u, v] = [-Math.sin(a) * KERB_HALF * K, Math.cos(a) * KERB_HALF * K];
+      return Math.abs(Math.sin(2 * a)) > 0.5 && y / K + cy > O.quays[1] && (ownAt(x + u, y + v) === 2 || ownAt(x - u, y - v) === 2);
+    },
     kerbs = map.objects
-      .filter(o => KERB.test(o.type.name) && o.pos[1] > O.quays[1])
+      .filter(o => KERB.test(o.type.name) && ownAt(X(o.pos[0]), Y(o.pos[1])) !== 2)
       .map(o => {
         // (a model's length lies along the map's y at no turn: sflandthings.js placed)
         const a = (o.rot[2] * Math.PI) / 180;
-        return [o.pos[0], o.pos[1], -Math.sin(a), Math.cos(a)];
-      }),
-    was = heights.slice(),
-    slopes = [];
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const y = j * SRC_CELL,
-        x = i * SRC_CELL;
-      if (y < O.quays[1] || was[j * n + i] >= O.level) continue;
-      let d = Infinity,
-        top = O.level;
-      for (const [px, py, a, b] of kerbs) {
-        const l = Math.max(-KERB_HALF, Math.min(KERB_HALF, (x - px) * a + (y - py) * b)),
-          e = Math.hypot(px + a * l - x, py + b * l - y);
-        if (e >= d) continue;
-        d = e;
-        // (as high as the ground it stands by)
-        top = O.level;
-        for (let u = -2; u <= 2; u++) for (let v = -2; v <= 2; v++) top = Math.max(top, was[cell(px + a * l + u * SRC_CELL, py + b * l + v * SRC_CELL)]);
-      }
-      d = Math.max(0, d - KERB_ROOM);
-      // (where there is none, from the edge itself)
-      let e = Infinity;
-      for (let a = -wide; a <= wide; a++)
-        for (let b = -wide; b <= wide; b++) {
-          const k = (j + a) * n + i + b;
-          if (j + a >= 0 && j + a < n && i + b >= 0 && i + b < n && was[k] >= O.level - 2 && a * a + b * b < e) e = a * a + b * b;
-        }
-      e = (Math.sqrt(e) - 0.5) * SRC_CELL;
-      if (d > e + 3 * SRC_CELL) {
-        d = e;
-        top = O.level;
-      }
-      const up = top - d * steepness;
-      if (up > was[j * n + i]) slopes.push([j * n + i, Math.min(top, up), d]);
+        return [X(o.pos[0]), Y(o.pos[1]), -Math.sin(a), Math.cos(a), KERB_HALF * K, o.rot[2]];
+      })
+      .filter(([x, y, , , , turn]) => !gone(x, y, turn));
+  basins.push(...basinsOf(kerbs, (x, y) => ownAt(x, y) === 3 || (ownAt(x, y) < 0 && channel(x, y))));
+  const past = across.filter(s => s[2] && (s[1] < X(0) || s[0] > X(side)));
+  for (const b of basins.filter(b => b.open)) {
+    const [p, q] = [b.line[0], b.line.at(-1)],
+      way = p[0] > 0 ? 1 : -1,
+      ring = past.filter(s => s[0] * way > 0).sort((a, z) => Math.abs(a[0]) - Math.abs(z[0]));
+    b.open = false;
+    let edge = way > 0 ? ring[0][0] : ring[0][1];
+    b.line.push([edge, q[1]], [edge, p[1]]);
+    // (and those beyond that)
+    for (let k = 0; k < ring.length && Math.abs(edge) < ends; k++) {
+      const a = way > 0 ? ring[k][1] : ring[k][0],
+        z = ring[k + 1] ? (way > 0 ? ring[k + 1][0] : ring[k + 1][1]) : way * ends,
+        [y0, y1] = [p[1], q[1]].sort((v, w) => v - w),
+        [x0, x1] = [a, z].sort((v, w) => v - w);
+      if (Math.abs(a) < ends) basins.push({ line: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] });
+      edge = z;
     }
-  for (const [k, up] of slopes) heights[k] = up;
-  for (let r = 0; r < 3; r++) {
-    const old = slopes.map(([k]) => [0, -1, 1, -n, n, -n - 1, n + 1, 1 - n, n - 1].reduce((s, d) => s + heights[k + d], 0) / 9);
-    slopes.forEach(([k, , d], q) => d > 0 && (heights[k] = old[q]));
+  }
+  for (const b of basins) levelBasin(b, at, O.level);
+  if (basins.length) wet = (x, y) => Math.abs(x) < ends && !!basinAt(x, y);
+  // (the ground beside them is as high as their edge: the map has a ditch behind a kerb here and there)
+  const BESIDE = 90;
+  for (const b of basins) {
+    inBasin(b, 0, 0);
+    const [x0, y0, x1, y1] = [b.box[0] - BESIDE, b.box[1] - BESIDE, b.box[2] + BESIDE, b.box[3] + BESIDE];
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const [x, y] = [X(i * SRC_CELL), Y(j * SRC_CELL)],
+          k = j * n + i;
+        if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+        // (as high as its edge near that, for the ground beside it is read from this too; the bank itself: heightAt)
+        if (inBasin(b, x, y)) {
+          const [d, top] = bankAt(b, x, y, true);
+          heights[k] = d < 60 ? top : 0;
+        }
+        else if (!basinAt(x, y)) {
+          const [d, top] = bankAt(b, x, y, true);
+          if (d < BESIDE && heights[k] < top) heights[k] = d < 45 ? top : Math.max(heights[k], Math.min(top, O.level));
+        }
+      }
   }
   // Its height at (x, y), on the map's scale.
   const heightAt = (x, y, sample) => {
-    if (ownAt(x, y) < 0) return wet(x, y) ? 0 : O.level;
+    const b = Math.abs(x) < ends && basinAt(x, y);
+    if (b) return bankAt(b, x, y);
+    if (ownAt(x, y) < 0) return O.level;
     return sample(heights, (x / K + cx) / SRC_CELL, (y / K + cy) / SRC_CELL);
   };
   // Whether a plot stands along one of the grand avenues, those nearest to where the city wants them.
@@ -319,6 +339,14 @@ export function cityPlan(map, O, cx, cy) {
     squares.add(best.i + ',' + best.j);
     return { x: best.x, y: best.y };
   };
+  // Whether something of the map's own is in the way of a basin's new walls: an old front by its edge, or what lay in its bed or
+  // stood out over it.
+  const over = (b, x, y, name) => {
+    const wall = /facade/i.test(name),
+      [x0, y0, x1, y1] = (inBasin(b, x, y), b.box);
+    if (x < x0 - 110 || x > x1 + 110 || y < y0 - 110 || y > y1 + 110 || (!wall && !inBasin(b, x, y))) return false;
+    return bankAt(b, x, y, true)[0] < 110 ? wall || (inBasin(b, x, y) && bankAt(b, x, y, true)[0] > 15) : inBasin(b, x, y);
+  };
   // How something of the map's own stands (`o` as its map has it, `to` its place): as high as there, for some lie deep
   // under the banks of its pools. What makes up a great place is all spread out with it, or it would come apart; a line of
   // walls (`line`) is drawn out along itself, its foot a little under the ground.
@@ -339,7 +367,9 @@ export function cityPlan(map, O, cx, cy) {
     across,
     along,
     canal,
-    wet,
+    basins,
+    settle: (h, X, Y, up) => settleBasins(basins, h, X, Y, up),
+    wet: (x, y) => wet(x, y),
     isSquare,
     grand,
     joined,
@@ -350,11 +380,8 @@ export function cityPlan(map, O, cx, cy) {
     // pools' walls too, for the banks there would half bury them, and the walls that ran on from a pool's kerb aslant
     // along a road of the map's that is no more, which would end in the middle of a street
     taken: (x, y, name, z, turn) => {
-      if (ownAt(x, y) === 2 || (/facade/i.test(name) && z - base < BURIED)) return true;
-      if (!KERB.test(name.split(' ')[0]) || y / K + cy < O.quays[1] || Math.abs(Math.sin((turn * Math.PI) / 90)) < 0.5) return false;
-      const a = (turn * Math.PI) / 180,
-        [u, v] = [-Math.sin(a) * KERB_HALF * K, Math.cos(a) * KERB_HALF * K];
-      return ownAt(x + u, y + v) === 2 || ownAt(x - u, y - v) === 2;
+      if (ownAt(x, y) === 2 || (/facade/i.test(name) && z - base < BURIED) || basins.some(b => over(b, x, y, name))) return true;
+      return KERB.test(name.split(' ')[0]) && gone(x, y, turn);
     },
     centres: O.centres
   };

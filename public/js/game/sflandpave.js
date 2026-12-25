@@ -7,6 +7,7 @@ import { getModelData } from '../model.js';
 import { landSolidOf } from './collmesh.js';
 import { lit, pictureFrom, rough } from './sflandfloor.js';
 import { pick } from './sflandcity.js';
+import { FRONT, STEEP, cornerAt, topAt } from './sflandquay.js';
 
 export const KERB = 1.6, // how high a pavement stands over the street (units; an X-wing is 18 long)
   WALK = 18; // how far it reaches into the street
@@ -276,49 +277,54 @@ function sheet(road) {
 // city's blocks with it wear one made here instead, each as large as it is drawn: panels and courses with a few slits and
 // vents up the walls, slabs on what lies level or slopes.
 const HIGH = 80; // units up its walls before it repeats (LONG along)
+// Two pictures, colours and what stands out, `W` by `H` dots for LONG by `high` units, drawn by `f(rect)`: rect(x, y, w, h,
+// tone, up, colour). `worn(x, y)`: how light it is there, in dots.
+function drawn(W, H, high, f, worn) {
+  const canvas = () => {
+      const c = document.createElement('canvas');
+      c.width = W;
+      c.height = H;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.scale(W / LONG, H / high);
+      return g;
+    },
+    [G, B] = [canvas(), canvas()];
+  f((x, y, w, h, tone, up, colour = null) => {
+    const c = colour || [tone * 1.01, tone, tone * 0.975];
+    G.fillStyle = `rgb(${c.map(v => Math.round(255 * v)).join()})`;
+    const v = Math.round(128 + up * 100);
+    B.fillStyle = `rgb(${v},${v},${v})`;
+    for (const at of x + w > LONG ? [x, x - LONG] : [x]) for (const g of [G, B]) g.fillRect(at, y, w, h);
+  });
+  const im = G.getImageData(0, 0, W, H).data,
+    hi = B.getImageData(0, 0, W, H).data,
+    map = new Uint8Array(im.buffer),
+    bump = new Uint8Array(W * H * 4),
+    at = (x, y) => hi[(((y + H) % H) * W + ((x + W) % W)) * 4];
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const p = (y * W + x) * 4,
+        a = (x * 256) / W,
+        b = (y * 256) / H,
+        m = worn ? worn(x, y) : 1 + 0.05 * rough(a, b) + 0.04 * rough(a * 4, b * 2) + 0.025 * rough(a * 8, b * 8) - 0.09 * Math.max(0, rough(a * 4, b / 2 > 64 ? 128 - b / 2 : b / 2));
+      for (let c = 0; c < 3; c++) map[p + c] = Math.max(0, Math.min(255, im[p + c] * m));
+      map[p + 3] = 255;
+      const dx = (at(x - 1, y) - at(x + 1, y)) / 90 + 0.02 * rough(a * 8, b * 8 + 20),
+        dy = (at(x, y - 1) - at(x, y + 1)) / 90 + 0.02 * rough(a * 8, b * 8 + 60),
+        l = Math.hypot(dx, dy, 1);
+      bump.set([128 + (127 * dx) / l, 128 + (127 * dy) / l, 128 + 127 / l, 60], p);
+    }
+  const out = [map, bump].map(d => {
+    const t = pictureFrom(d, W, H);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    return t;
+  });
+  return out;
+}
 let faces = null;
 function facesOf() {
-  const make = (W, H, high, f) => {
-    const canvas = () => {
-        const c = document.createElement('canvas');
-        c.width = W;
-        c.height = H;
-        const g = c.getContext('2d', { willReadFrequently: true });
-        g.scale(W / LONG, H / high);
-        return g;
-      },
-      [G, B] = [canvas(), canvas()];
-    f((x, y, w, h, tone, up, colour = null) => {
-      const c = colour || [tone * 1.01, tone, tone * 0.975];
-      G.fillStyle = `rgb(${c.map(v => Math.round(255 * v)).join()})`;
-      const v = Math.round(128 + up * 100);
-      B.fillStyle = `rgb(${v},${v},${v})`;
-      for (const at of x + w > LONG ? [x, x - LONG] : [x]) for (const g of [G, B]) g.fillRect(at, y, w, h);
-    });
-    const im = G.getImageData(0, 0, W, H).data,
-      hi = B.getImageData(0, 0, W, H).data,
-      map = new Uint8Array(im.buffer),
-      bump = new Uint8Array(W * H * 4),
-      at = (x, y) => hi[(((y + H) % H) * W + ((x + W) % W)) * 4];
-    for (let y = 0; y < H; y++)
-      for (let x = 0; x < W; x++) {
-        const p = (y * W + x) * 4,
-          a = (x * 256) / W,
-          b = (y * 256) / H,
-          m = 1 + 0.05 * rough(a, b) + 0.04 * rough(a * 4, b * 2) + 0.025 * rough(a * 8, b * 8) - 0.09 * Math.max(0, rough(a * 4, b / 2 > 64 ? 128 - b / 2 : b / 2));
-        for (let c = 0; c < 3; c++) map[p + c] = Math.max(0, Math.min(255, im[p + c] * m));
-        map[p + 3] = 255;
-        const dx = (at(x - 1, y) - at(x + 1, y)) / 90 + 0.02 * rough(a * 8, b * 8 + 20),
-          dy = (at(x, y - 1) - at(x, y + 1)) / 90 + 0.02 * rough(a * 8, b * 8 + 60),
-          l = Math.hypot(dx, dy, 1);
-        bump.set([128 + (127 * dx) / l, 128 + (127 * dy) / l, 128 + 127 / l, 60], p);
-      }
-    const out = [map, bump].map(d => {
-      const t = pictureFrom(d, W, H);
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      return t;
-    });
-    const m = lit(...out);
+  const make = (...of) => {
+    const m = lit(...drawn(...of));
     m.defines.SIZED = 1;
     return m;
   };
@@ -882,7 +888,11 @@ export function paveStreets(land, paves, boxes, road = [0.3, 0.3, 0.29]) {
     else if (kind === 'paving') block(x, y, z + high, turn, long, across, high, 'side', 'kerb', STONE, 'plaza');
     else block(x, y, z + high, turn, long, across, high, 'base', 'cap', kind === 'hedge' || kind === 'tub' ? 1.6 : 2.6, 'turf', 0.9);
   }
-  return [...tiles.values()].map(({ pos, nor, tan, bin, uv, idx, ...t }) => {
+  return [...meshesOf(tiles, material), ...wallQuays(land)];
+}
+// (tiles as gathered, each as a mesh)
+const meshesOf = (tiles, material) =>
+  [...tiles.values()].map(({ pos, nor, tan, bin, uv, idx, ...t }) => {
     const g = new THREE.BufferGeometry(),
       f = (a, n) => new THREE.BufferAttribute(new Float32Array(a), n);
     g.setAttribute('position', f(pos, 3));
@@ -898,4 +908,182 @@ export function paveStreets(land, paves, boxes, road = [0.3, 0.3, 0.29]) {
     mesh.visible = false;
     return { ...t, meshes: [mesh] };
   });
+
+// ---- the walls of its basins (sflandquay.js): a coping along the top, blocks below it down to a ledge at the water, and a
+// post every so often. One picture: on its lower part the foot, wet and green, above it blocks that go on up.
+const FOOT = 40, // units up the slope that the foot is
+  UP = 80, // and the blocks before they repeat
+  BAY = 80,
+  DRAIN = 126, // where along the picture there is one
+  LEAN = Math.hypot(1, STEEP) / STEEP; // units along the slope for one up
+let stone = null;
+function stoneOf() {
+  const W = 2048,
+    H = 1536,
+    high = FOOT + UP, // (its first 80 the blocks, then the foot; the last 1.6 of the blocks are the coping's)
+    k = H / high,
+    u = (a, b) => pick(a, b, 940);
+  const out = drawn(
+    W,
+    H,
+    high,
+    rect => {
+      rect(0, 0, LONG, high, 0.2, -0.5);
+      for (let j = 0; j < high / 8; j++) {
+        const foot = j >= UP / 8;
+        for (let i = 0; i < 8; i++) {
+          // (blocks of two lengths, each other course moved on)
+          const at = i * 20 + (j % 2 ? 7 : 0),
+            cut = 8 + 5 * u(i + 9 * j, 1);
+          for (const [x, w, q] of [[at, cut, 0], [at + cut, 20 - cut, 1]]) {
+            const tone = (0.43 + 0.075 * u(i * 2 + q, j + 20)) * (foot ? 0.94 : 1);
+            rect(x + 0.13, j * 8 + 0.13, w - 0.26, 7.74, tone, 0.02 + 0.12 * u(i * 2 + q, j + 50));
+            rect(x + 0.13, j * 8 + 0.13, w - 0.26, 0.2, tone * 1.16, 0.1);
+            rect(x + 0.13, j * 8 + 7.6, w - 0.26, 0.27, tone * 0.74, 0);
+          }
+        }
+      }
+      // (a drain: a dark mouth in a ring)
+      for (const [x, y] of [[DRAIN, UP + 9]]) {
+        rect(x - 4, y - 4, 8, 7.6, 0.36, 0.45);
+        rect(x - 2.9, y - 2.9, 5.8, 5.4, 0.05, -0.7);
+        for (let q = 0; q < 4; q++) rect(x - 2.4 + q * 1.45, y - 2.9, 0.4, 5.4, 0.2, -0.1);
+      }
+    },
+    (x, y) => {
+      const a = (x * 256) / W,
+        b = (y * 256) / (UP * k), // (the blocks go on in themselves, up and along)
+        v = y / k - UP, // (units down the foot)
+        run = Math.max(0, rough(a * 4, v > 0 ? 200 + v / 9 : Math.abs(b - 128) / 40 + 60));
+      let m = 1 + 0.07 * rough(a, b) + 0.05 * rough(a * 4, b * 2) + 0.035 * rough(a * 8, b * 8) - 0.13 * run;
+      if (v > 0) {
+        // wet, and dark with weed, up to a ragged line
+        const wet = Math.max(0, Math.min(1, (v - 13 - 3 * rough(a, 31) - 1.5 * rough(a * 2, 77)) / 9)) ** 1.5;
+        m *= 1 - 0.4 * wet - 0.08 * Math.max(0, Math.min(1, v / 20));
+        {
+          const s = Math.abs((x * LONG) / W - DRAIN) / (1.8 + v * 0.05);
+          if (v > 12 && s < 1) m *= 1 - 0.4 * (1 - s * s) * Math.min(1, (v - 12) / 3);
+        }
+      }
+      return m;
+    }
+  );
+  return lit(...out);
+}
+export function wallQuays(land) {
+  const tiles = new Map(),
+    basins = land.city.basins || [],
+    most = land.halfX + PAST,
+    water = land.water,
+    level = land.city.up;
+  stone ||= stoneOf();
+  let tile = null;
+  const go = (x, y) => {
+    const i = Math.floor(x / TILE),
+      j = Math.floor(y / TILE),
+      k = i + ',' + j;
+    tile = tiles.get(k);
+    if (!tile) tiles.set(k, (tile = { x: (i + 0.5) * TILE, y: (j + 0.5) * TILE, wide: TILE, far: FAR, pos: [], nor: [], tan: [], bin: [], uv: [], idx: [] }));
+  };
+  // Four corners, from the top one on the left as it is seen, round by the foot; `uv` of each in units.
+  const quad = (c, uv, turned = 1) => {
+    const sub = (a, b) => a.map((v, i) => v - b[i]),
+      unit = v => v.map(a => a / (Math.hypot(...v) || 1)),
+      x3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+      n = unit(x3(sub(c[2], c[0]), sub(c[3], c[1]))),
+      t = unit(sub(c[2], c[1])).map(v => v * turned),
+      b = unit(x3(n, t)).map(v => -v * turned),
+      at = tile.pos.length / 3;
+    c.forEach((p, i) => {
+      tile.pos.push(...p);
+      tile.nor.push(...n);
+      tile.tan.push(...t);
+      tile.bin.push(...b);
+      tile.uv.push(uv[i][0] / LONG, uv[i][1] / (FOOT + UP));
+    });
+    tile.idx.push(at, at + 1, at + 2, at, at + 2, at + 3);
+  };
+  const LIP = FRONT + 2,
+    BACK = -14,
+    RISE = 1.1, // the coping over the ground
+    THICK = 3.6,
+    LEDGE = 6, // over the water
+    OUT = 2.4,
+    DEEP = 14; // the foot under it
+  for (const [q, b] of basins.entries())
+    b.line.forEach((p, k) => {
+      const e = b.line[(k + 1) % b.line.length],
+        l = Math.hypot(e[0] - p[0], e[1] - p[1]),
+        ways = new Map(),
+        // `t` along the side, `d` into the basin
+        at = (t, d, z) => {
+          if (!ways.has(d)) ways.set(d, [cornerAt(b, k, d), cornerAt(b, (k + 1) % b.line.length, d)]);
+          const [v, w] = ways.get(d);
+          return [v[0] + (w[0] - v[0]) * t, v[1] + (w[1] - v[1]) * t, z];
+        },
+        dir = [(e[0] - p[0]) / l, (e[1] - p[1]) / l],
+        on = c => (c[0] - p[0]) * dir[0] + (c[1] - p[1]) * dir[1],
+        into = [-dir[1], dir[0]],
+        n = Math.max(1, Math.round(l / BAY)),
+        top = t => level(topAt(b.sides[k], t)) + RISE,
+        // (how far out the wall is at height `z`, under a top at `h`)
+        out = (h, z) => FRONT + (h - THICK - z) / STEEP;
+      for (let i = 0; i < n; i++) {
+        const [t0, t1] = [i / n, (i + 1) / n],
+          m = at((t0 + t1) / 2, 0, 0);
+        if (Math.max(Math.abs(m[0]), Math.abs(m[1])) > most) continue;
+        go(m[0], m[1]);
+        const [h0, h1] = [top(t0), top(t1)],
+          // (seen from the water, with it on the left of the side, the side's end is on the left)
+          turned = pick(q * 100 + k, i, 941) < 0.5 ? 1 : -1,
+          from = BAY * Math.floor(2 * pick(q * 100 + k, i, 942)),
+          u = c => {
+            const f = on(c) - t0 * l;
+            return from + (turned > 0 ? BAY - f : f);
+          },
+          ledge = water + LEDGE,
+          // a strip of the wall between two heights, `v0` its picture at the lower
+          // (no higher than the coping, which may slope)
+          strip = (lower, upper, v) => {
+            const c4 = [[t1, h1, upper], [t1, h1, lower], [t0, h0, lower], [t0, h0, upper]].map(([t, h, z]) => [t, h, Math.min(z, h - THICK)]).map(([t, h, z]) => at(t, out(h, z), z));
+            quad(c4, c4.map(o => [u(o), v - (o[2] - lower) * LEAN]), turned);
+          },
+          foot = ledge + (FOOT - 20) / LEAN;
+        // its foot, then as many heights of the blocks as it takes
+        strip(ledge, foot, UP + FOOT - 20);
+        for (let z = foot; z < Math.max(h0, h1) - THICK - 0.01; z += UP / LEAN) strip(z, z + UP / LEAN, UP);
+        // the ledge at the water
+        {
+          const [a0, a1] = [out(h0, ledge), out(h1, ledge)],
+            c4 = [at(t1, a1 - 1, ledge), at(t1, a1 + OUT, ledge), at(t0, a0 + OUT, ledge), at(t0, a0 - 1, ledge)];
+          quad(c4, c4.map((o, j) => [u(o), UP + FOOT - 16 + (j === 1 || j === 2 ? 3.4 : 0)]), turned);
+          const c5 = [at(t1, a1 + OUT, ledge), at(t1, a1 + OUT + 2, water - DEEP), at(t0, a0 + OUT + 2, water - DEEP), at(t0, a0 + OUT, ledge)];
+          quad(c5, c5.map((o, j) => [u(o), UP + FOOT - (j === 1 || j === 2 ? 0.5 : 16)]), turned);
+        }
+        // the coping: its top, its front and what is under that; and its back, where no kerb stands on it
+        const cap = (c4, v0, v1) => quad(c4, c4.map((o, j) => [u(o), j === 1 || j === 2 ? v1 : v0]), turned);
+        cap([at(t1, BACK, h1), at(t1, LIP, h1), at(t0, LIP, h0), at(t0, BACK, h0)], 8.3, 15.7);
+        cap([at(t1, LIP, h1), at(t1, LIP, h1 - THICK), at(t0, LIP, h0 - THICK), at(t0, LIP, h0)], 24.2, 27.4);
+        cap([at(t1, LIP, h1 - THICK), at(t1, FRONT - 1, h1 - THICK), at(t0, FRONT - 1, h0 - THICK), at(t0, LIP, h0 - THICK)], 30, 31.6);
+        cap([at(t0, BACK, h0), at(t0, BACK, h0 - 12), at(t1, BACK, h1 - 12), at(t1, BACK, h1)], 32.3, 39.7);
+        // a post where this bay starts, but at a corner, where the walls meet
+        if (!i) continue;
+        const half = 3.4,
+          PROUD = 2,
+          s0 = t0 * l;
+        const h = h0,
+          post = (s, d, z) => [p[0] + dir[0] * (s0 + s) + into[0] * d, p[1] + dir[1] * (s0 + s) + into[1] * d, z];
+        for (let z = ledge - 0.5; z < h - THICK - 0.01; ) {
+          const z1 = Math.min(h - THICK, z + 40 / LEAN),
+            [d0, d1] = [out(h, z), out(h, z1)],
+            v = UP - 8,
+            uvs = (a, b2) => [[a, v - (z1 - z) * LEAN], [a, v], [b2, v], [b2, v - (z1 - z) * LEAN]];
+          quad([post(half, d1 + PROUD, z1), post(half, d0 + PROUD, z), post(-half, d0 + PROUD, z), post(-half, d1 + PROUD, z1)], uvs(1, 1 + 2 * half));
+          quad([post(half, d1 - 1, z1), post(half, d0 - 1, z), post(half, d0 + PROUD, z), post(half, d1 + PROUD, z1)], uvs(1, 1 + PROUD + 1));
+          quad([post(-half, d1 + PROUD, z1), post(-half, d0 + PROUD, z), post(-half, d0 - 1, z), post(-half, d1 - 1, z1)], uvs(1, 1 + PROUD + 1));
+          z = z1;
+        }
+      }
+    });
+  return meshesOf(tiles, stone);
 }
