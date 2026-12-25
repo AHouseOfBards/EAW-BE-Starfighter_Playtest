@@ -282,23 +282,7 @@ export function port(k, s, quad, r, { w = 0.05, h = 0.05, m = s.frame, fill = m,
   quad.forEach((p, i) => {
     for (let j = 0; j < n; j++) wall(k, [p, line[i * (n + 1) + j], line[i * (n + 1) + j + 1], line[i * (n + 1) + j + 1]], fill, to);
   });
-  framed(k, s, ring, { w, h, m, to, closed: true, bolts: 0, gasket, r: 0.012 });
-  if (bolts) {
-    let left = bolts / 2;
-    ring.forEach((a, i) => {
-      const b = ring[(i + 1) % ring.length],
-        l = Math.hypot(...a.map((v, q) => v - b[q]));
-      for (; left < l; left += bolts) {
-        const p = lerp(a, b, left / l),
-          g = to.map((v, q) => v - p[q]),
-          d = Math.hypot(...g),
-          c = lerp(p, mid, -(w * 0.36) / Math.hypot(...p.map((v, q) => v - mid[q])));
-        const at = c.map((v, q) => v + (g[q] / d) * (h / 2 + 0.0002));
-        k.bolts(at, at, 1, 0.0052, s.steel, g);
-      }
-      left -= l;
-    });
-  }
+  framed(k, s, ring, { w, h, m, to, closed: true, bolts, even: true, gasket, r: 0.012 });
   if (glass) pane(k, ...line);
 }
 // A bead of weld along `path`: a ripple for every stop of the rod, and not quite straight.
@@ -881,7 +865,7 @@ export const along = (sill, z) => {
 };
 // Walls under the sill, the consoles' tops with a rounded lip, the floor between and the well for the feet. `lean`: how far
 // a wall moves out on its way down; `inner`: half the width between the consoles; `cy`: how low their tops are.
-export function tub(k, s, { sill, inner = 0.265, cy = -0.325, fy = -0.83, zf = -0.58, zb = 0.49, well = -1.12, foot = 0.2, lean = 0, lip = s.frame, top = s.shell, side = s.tub, wall: skin = s.tub, floor = s.floor, dash = -0.1 }) {
+export function tub(k, s, { sill, inner = 0.265, cy = -0.325, fy = -0.83, zf = -0.58, zb = 0.49, well = -1.12, foot = 0.2, lean = 0, lip = s.frame, top = s.shell, side = s.tub, wall: skin = s.tub, floor = s.floor, dash = -0.1, knee = 0 }) {
   const Z = [zf, ...sill.map(p => p[2]).filter(z => z > zf + 0.02 && z < zb - 0.02), zb];
   k.both(e => {
     const at = z => along(sill, z),
@@ -891,9 +875,9 @@ export function tub(k, s, { sill, inner = 0.265, cy = -0.325, fy = -0.83, zf = -
       wall(k, [[e * a[0], a[1], Z[i]], [e * b[0], b[1], Z[i + 1]], low(Z[i + 1]), low(Z[i])], skin, [0, -0.2, 0]);
       wall(k, [[e * inner, cy, Z[i]], [e * inner, cy, Z[i + 1]], [e * (at(Z[i + 1])[0] + lean + 0.03), cy, Z[i + 1]], [e * (at(Z[i])[0] + lean + 0.03), cy, Z[i]]], top, [0, 9, 0]);
     }
-    // the knee, from the dash round to the side
+    // the knee, from the dash round to the side (`knee`: how far under the sill its top meets it)
     const f = at(zf);
-    wall(k, [[e * inner, dash, zf - 0.005], [e * f[0], f[1], zf], [e * (f[0] + lean + 0.02), cy - 0.05, zf], [e * inner, cy - 0.05, zf - 0.005]], skin, [0, -0.2, 0.4]);
+    wall(k, [[e * inner, dash, zf - 0.005], [e * f[0], f[1] - knee, zf], [e * (f[0] + lean + 0.02), cy - 0.05, zf], [e * inner, cy - 0.05, zf - 0.005]], skin, [0, -0.2, 0.4]);
     k.beam([[e * (inner - 0.003), cy - 0.004, zf], [e * (inner - 0.003), cy - 0.004, zb]], 0.022, 0.022, lip, { to: [0, 0, 0], r: 0.007 });
     wall(k, [[e * (inner - 0.003), cy - 0.005, zf], [e * (inner - 0.003), cy - 0.005, zb], [e * (inner - 0.022), fy, zb], [e * (inner - 0.022), fy, zf]], side, [0, -0.6, 0]);
     wall(k, [[e * inner, cy, zf], [e * foot, cy - 0.04, well], [e * foot, fy, well], [e * (inner - 0.021), fy, zf]], s.dark, [0, -0.6, -0.7]);
@@ -929,7 +913,7 @@ export function loom(k, s, path, list, clamps = [0.3, 0.7], { down = [0, -1, 0],
   const tall = list.reduce((a, q) => a + q[0] * 2.3, 0);
   for (const [r, m, ribbed] of list) {
     const o = d + r - tall / 2;
-    k.tube(path.map(p => p.map((v, i) => v + down[i] * o)), r, m, ribbed ? { ribs: 95 } : {});
+    k.tube(path.map(p => p.map((v, i) => v + down[i] * o)), r, m, { ...(ribbed ? { ribs: 95 } : {}), ...(r > 0.0085 ? { seg: 14 } : {}) });
     d += r * 2.3;
   }
   const n = path.length - 1;
@@ -949,11 +933,12 @@ export function bottle(k, s, x, y, z, m, { r = 0.038, h = 0.2, lie = false } = {
     for (const q of [-0.28, 0.28]) k.at(0, q * h, 0, () => k.torus(r + 0.0015, 0.0035, s.gun, { seg: 22, tube: 6 }));
   });
 }
-// A frame along `pts` with a strip of gasket down the middle of its inner face, and a bolt every so often.
+// A frame along `pts` with a strip of gasket down the middle of its inner face, and a bolt every so often. `even`: the
+// bolts keep one distance all the way round a ring of many short pieces, all along its outer edge.
 export function framed(k, s, pts, o) {
   k.one(() => frame(k, s, pts, o));
 }
-function frame(k, s, pts, { w = 0.034, h = 0.045, m = s.frame, to = [0, 0.05, -0.1], bolts = 0.055, closed = false, gasket = true, r = 0.006 } = {}) {
+function frame(k, s, pts, { w = 0.034, h = 0.045, m = s.frame, to = [0, 0.05, -0.1], bolts = 0.055, even = false, closed = false, gasket = true, r = 0.006 } = {}) {
   // (a slim bar that has bolts keeps enough of a flat for them)
   if (bolts) r = Math.min(r, w * 0.15);
   k.beam(pts, w, h, m, { to, r, closed });
@@ -971,21 +956,27 @@ function frame(k, s, pts, { w = 0.034, h = 0.045, m = s.frame, to = [0, 0.05, -0
         after = i < pts.length - 1 || closed ? way(i % pts.length) : before;
       return square(sub(to, pts[i]), unit(before.map((v, u) => v + after[u])));
     },
-    head = Math.min(0.0038, w * 0.125);
+    head = even ? 0.0052 : Math.min(0.0038, w * 0.125),
+    mid = pts[0].map((_, u) => pts.reduce((g, p) => g + p[u] / pts.length, 0));
+  let next = bolts / 2;
   for (let i = 0; i < n; i++) {
     const a = pts[i],
       j1 = (i + 1) % pts.length,
       b = pts[j1],
-      c = Math.max(1, Math.round(Math.hypot(...sub(b, a)) / bolts)),
+      l = Math.hypot(...sub(b, a)),
+      c = even ? Math.max(0, Math.ceil((l - next) / bolts)) : Math.max(1, Math.round(l / bolts)),
       dir = way(i),
       [y0, y1] = [turn(i), turn(j1)];
     for (let j = 0; j < c; j++) {
-      const t = (j + 0.5) / c,
+      const t = even ? (next + j * bolts) / l : (j + 0.5) / c,
         y = square(lerp(y0, y1, t), dir),
         side = [dir[1] * y[2] - dir[2] * y[1], dir[2] * y[0] - dir[0] * y[2], dir[0] * y[1] - dir[1] * y[0]],
-        q = lerp(a, b, t).map((v, u) => v + y[u] * (h / 2 + 0.0004) + side[u] * w * 0.335 * (j % 2 ? 1 : -1));
+        p = lerp(a, b, t),
+        lane = even ? Math.sign(p.reduce((g, v, u) => g + (v - mid[u]) * side[u], 0)) : j % 2 ? 1 : -1,
+        q = p.map((v, u) => v + y[u] * (h / 2 + 0.0004) + side[u] * w * 0.335 * lane);
       k.bolts(q, q, 1, head, s.steel, y);
     }
+    if (even) next += c * bolts - l;
   }
 }
 // The brow of the dash: a padded roll over the screens, and the deck from it to the foot of the windscreen `far`
@@ -1248,7 +1239,7 @@ export function cage(k, s, at, { bars = [], panes = [], skins = [], to = [0, 0.0
 }
 // The deck over the dash, out to the sill on both sides and on to the foot of the windscreen, and its padded lip. `line`:
 // the lip's own shape, [x, y] from the middle to the right end (the other half is its mirror); without one it is level.
-export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.roll, thick = 0.032, tall = 0.015, dip = 0.022, bulge = 0.013, line = null, rail = null, wide = 0.045, socket = null, r = 0.005 } = {}) {
+export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.roll, thick = 0.032, tall = 0.015, dip = 0.022, bulge = 0.013, line = null, rail = null, wide = 0.045, socket = null, drop = 0.018, r = 0.005 } = {}) {
   const f = sill[0],
     a = along(sill, z)[0] - 0.012,
     lip = z + 0.025;
@@ -1274,11 +1265,14 @@ export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.r
     const far = ([u]) => [(u / ex) * f[0], f[1] - dip, f[2]];
     for (let i = 0; i < half.length - 1; i++) wall(k, [[half[i][0], half[i][1], z], [half[i + 1][0], half[i + 1][1], z], far(half[i + 1]), far(half[i])], m, [0, 1, 0]);
     k.both(e => {
-      wall(k, [[e * ex, ey, z], [e * (a + 0.008), along(sill, z)[1] - 0.004, z], [e * f[0], f[1], f[2]], [e * f[0], f[1] - dip, f[2]]], s.tub, [0, 0.1, 0]);
-      // (its edge from the hood's end out to the side: a rail that runs into the wall)
-      k.beam([[e * (rail ?? Math.max(ex + 0.004, 0.258)), Math.min(ey - 0.022, -0.116), z - 0.012], [e * (a + wide), along(sill, z)[1] - 0.018, z - 0.012]], 0.034, 0.03, s.tub, { to: [0, 2, z], r: 0.006 });
+      const low = drop - 0.018;
+      wall(k, [[e * ex, ey, z], [e * (a + 0.008), along(sill, z)[1] - 0.004 - low, z], [e * f[0], f[1] - low, f[2]], [e * f[0], f[1] - dip, f[2]]], s.tub, [0, 0.1, 0]);
+      // (under a frame that stands over it its edge needs no bead)
+      if (low) k.sheets.pop();
+      // (its edge from the hood's end out to the side: a rail that runs into the wall, `drop` under the sill)
+      k.beam([[e * (rail ?? Math.max(ex + 0.004, 0.258)), Math.min(ey - 0.022, -0.116), z - 0.012], [e * (a + wide), along(sill, z)[1] - drop, z - 0.012]], 0.034, 0.03, s.tub, { to: [0, 2, z], r: 0.006 });
       // (`socket`: how far out the wall is there, where the rail goes into a block on it)
-      if (socket) k.at(e * socket, lerp([Math.min(ey - 0.022, -0.116)], [along(sill, z)[1] - 0.018], (socket - ex) / (a + wide - ex))[0], z - 0.012, () => k.box(0.03, 0.05, 0.056, s.frame, 0.008));
+      if (socket) k.at(e * socket, lerp([Math.min(ey - 0.022, -0.116)], [along(sill, z)[1] - drop], (socket - ex) / (a + wide - ex))[0], z - 0.012, () => k.box(0.03, 0.05, 0.056, s.frame, 0.008));
     });
     return;
   }
@@ -1369,14 +1363,14 @@ export function holed(k, s, w, h, n, m = s.shell, d = 0.006) {
 // Padding buttoned over a wall: `quad` its corners in order from the lower left as the pilot sees it, `nx` by `ny` cushions,
 // a stud where four meet. `m` the cloth, `stud` null for none; `make(k, w, h)`: something else than a cushion in each place; `fine`:
 // how many flats a cushion's side is rounded in.
-export function quilt(k, s, quad, nx, ny, { m = s.leather, d = 0.022, gap = 0.004, puff = 0.55, stud = s.steel, out = 0.004, make = null, fine = 5 } = {}) {
+export function quilt(k, s, quad, nx, ny, { m = s.leather, d = 0.022, gap = 0.004, puff = 0.55, stud = s.steel, out = 0.004, make = null, fine = 7 } = {}) {
   k.on(quad, (kit, W, H) => {
     const w = W / nx,
       h = H / ny;
     for (let i = 0; i < nx; i++)
       for (let j = 0; j < ny; j++) {
         k.at(-W / 2 + (i + 0.5) * w, -H / 2 + (j + 0.5) * h, out, () => (make ? make(k, w - gap, h - gap, i, j) : k.pad(w - gap, h - gap, d, m, puff, fine)));
-        if (stud && i && j) k.at(-W / 2 + i * w, -H / 2 + j * h, out + d * 0.3, HALF, 0, 0, () => k.lathe([[0.0075, 0], [0.0065, 0.003], [0, 0.0045]], stud, { seg: 10 }));
+        if (stud && i && j) k.at(-W / 2 + i * w, -H / 2 + j * h, out + d * 0.3, HALF, 0, 0, () => k.lathe([[0.0075, 0], [0.0065, 0.003], [0, 0.0045]], stud, { seg: 14 }));
       }
   });
 }
