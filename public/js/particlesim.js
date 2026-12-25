@@ -311,7 +311,8 @@ class System {
     parts.length = n;
   }
 
-  spawn(s, age, at, frameRemaining = 0) {
+  // (`sure`: a puff of a smooth trail, which is never left out by chance: see lay)
+  spawn(s, age, at, frameRemaining = 0, sure = false) {
     const e = s.e,
       f = this.f,
       sc = f.scale * this.scale;
@@ -320,12 +321,12 @@ class System {
     const cap = this.sim.cap;
     const shortEffect = e.shortEffect || this.maxEmit <= SHORT_SYSTEM_SECONDS;
     const budget = shortEffect ? cap : cap * SUSTAINED_SHARE;
-    if (
+    if (sure ? total > cap : (
       held > 1500 ||
       total > budget ||
       (!this.near && total > cap * 0.5) ||
       (!shortEffect && held >= 24 && total > budget * 0.75 && Math.random() * budget * 0.25 < total - budget * 0.75)
-    )
+    ))
       return;
     const cr = Math.cos(f.rot),
       sr = Math.sin(f.rot);
@@ -444,7 +445,9 @@ class System {
     p.cg = e.greyRand ? p.cr : (Math.random() * e.randColor[1] * 100) | 0;
     p.cb = e.greyRand ? p.cr : (Math.random() * e.randColor[2] * 100) | 0;
     if (e.staticRot) p.angle = e.tracks[6][0] * TAU * (1 + (Math.random() * 2 - 1) * e.randRot);
-    if ((e.objectSpace || this.forceLocal) && !at) {
+    // (what a missile carries along, in a smooth one, stays right on it)
+    const carried = e.objectSpace || this.forceLocal || (this.smooth && e.inherit);
+    if (carried && !at) {
       p.x = lx;
       p.y = ly;
       p.z = lz;
@@ -501,15 +504,18 @@ class System {
       p.ry = sr * rx + cr * ry;
       p.rz = rz;
     }
-    p.world = !(e.objectSpace || this.forceLocal) || !!at;
+    p.world = !carried || !!at;
     s.parts.push(p);
     this.sim.total++;
   }
 
   // One step of a smooth trail (`smooth`, above). Its puffs are counted by the way flown, not by the time: a missile
   // moves once a battle step, which is not once a frame, and counted by time it leaves a heap where it stood and a gap
-  // where it jumped. There are as many as its effect gives off at the speed it flies, or evenly fewer (`share`), and as
-  // old as if they had come out on the way.
+  // where it jumped. They are as old as if they had come out on the way.
+  // There are never more than its effect gives off at that speed. One that gives off hundreds a second needs far fewer to
+  // be unbroken: they are as far apart as their width early on allows. A few such missiles would otherwise fill the
+  // battle's whole budget of particles, which then leaves puffs out by chance, and the trail is a string of beads again.
+  // As the budget runs short they lie farther apart, evenly, and wider.
   lay(s, dt, n, share) {
     const e = s.e,
       f = this.f,
@@ -518,13 +524,15 @@ class System {
     if (!(flown > 0) || !(speed > 0) || !(share > 0) || s.time < e.delay) return;
     // (put somewhere else, as when a joined player's battle is set right: nothing was flown)
     if (flown > speed * JUMP) return;
-    const gap = (speed * e.interval) / (n * share);
-    s.big ??= Math.max(...e.tracks[4]) * f.scale * this.scale;
+    const sc = f.scale * this.scale,
+      used = this.sim.total / this.sim.cap;
+    s.big ??= Math.max(...e.tracks[4]) * sc;
+    const gap = (Math.max((speed * e.interval) / n, (e.tracks[4][8] * sc) / PUFF_LAP) / share) * (used > 0.5 ? Math.min(2, used * 2) : 1);
     s.due ??= 0;
     for (; s.due <= flown; s.due += gap) {
       const left = 1 - s.due / flown,
         had = s.parts.length;
-      this.spawn(s, Math.min(left * dt, e.lifetime * 0.9) - dt, null, left);
+      this.spawn(s, Math.min(left * dt, e.lifetime * 0.9) - dt, null, left, true);
       if (s.parts.length > had) s.parts[had].least = Math.min(s.big / share, gap * PUFF_LAP);
     }
     s.due -= flown;

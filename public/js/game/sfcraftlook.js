@@ -22,6 +22,16 @@ export function craftLook(type) {
   return type._sfLook;
 }
 
+// The middles of an engine effect's nozzles: the points it glows at come as several corners to a nozzle.
+export function nozzlesOf(points, near = 0.4) {
+  const sets = [];
+  for (const p of points) {
+    const s = sets.find(q => Math.hypot(q[0][0] - p[0], q[0][1] - p[1], q[0][2] - p[2]) < near);
+    s ? s.push(p) : sets.push([p]);
+  }
+  return sets.map(s => [0, 1, 2].map(i => s.reduce((n, p) => n + p[i], 0) / s.length));
+}
+
 // A craft whose own engine effect fails a close look (`soft`, how wide each glow is, in place of the effect): a soft glow
 // at each nozzle with a pale middle, and a short flame behind it, longer the faster it flies. `thrust`: 1 at full speed.
 export function softEngines(u, look, nozzles, thrust, sprites, bolts) {

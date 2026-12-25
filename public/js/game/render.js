@@ -50,7 +50,7 @@ import { slipHides, slipOf } from './sfslip.js';
 import { cutRemains, slipClouds } from './sfslipspace.js';
 import { toneSky } from './sfscenery.js';
 import { ShotStyles } from './sfshotstyles.js';
-import { craftLook, effectScale, effectSecs, softEngines, toneCraft } from './sfcraftlook.js';
+import { craftLook, effectScale, effectSecs, nozzlesOf, softEngines, toneCraft } from './sfcraftlook.js';
 import { drawWear } from './sfdamage.js';
 import { SfFx } from './sffx.js';
 import { HurtCraft, drawDust, gunFlash, nearBolt } from './sfflightfx.js';
@@ -1912,7 +1912,7 @@ export class Renderer {
     // (such a craft's engines are drawn soft in place of this effect: sfcraftlook.js)
     if (u.world?.starfighterMode && /engine|^pe_/i.test(px.name) && craftLook(u.type)?.soft) {
       const l = px.local;
-      (u.softNozzles ||= new Map()).set(px.name + (px.bone?.name || ''), (u.proxyPoints(px) || [[0, 0, 0]]).map(p => ({ x: l.x - p[1], y: l.y + p[0], z: l.z + p[2], px })));
+      (u.softNozzles ||= new Map()).set(px.name + (px.bone?.name || ''), nozzlesOf(u.proxyPoints(px) || [[0, 0, 0]]).map(p => ({ x: l.x - p[1], y: l.y + p[0], z: l.z + p[2], px })));
       return true;
     }
     const state = this.fxParticles.state(px.name);
