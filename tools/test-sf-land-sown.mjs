@@ -43,7 +43,7 @@ for (const file of maps) {
   const land = map.sfLand,
     // (their pictures are of no matter here)
     leaves = { picture: m => m, of: m => m, look: m => m },
-    under = () => [0.4, 0.4, 0.3, 1],
+    under = Object.assign(() => [0.4, 0.4, 0.3, 1], { darkest: () => 0.35 }),
     s = { cards: 0, air: 0, most: 0, steep: 0, low: 0, over: 0, bare: 0 };
   for (const more of [false, true]) {
     const things = more ? undergrowth(land) : land.things.list,
