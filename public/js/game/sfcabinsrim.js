@@ -385,7 +385,7 @@ export function hutt(k, own = null) {
         const d = m(e, B.map((v, i) => v - A[i])),
           p = m(e, M).map((v, i) => v + f * d[i]),
           r = 0.0265;
-        k.at(...p, 0, Math.atan2(d[0], d[2]), 0, () => k.at(0, 0, 0, HALF - Math.asin(d[1] / Math.hypot(...d)), 0, 0, () => k.torus(r, 0.0055, worn, { seg: 20, tube: 8 })));
+        k.at(...p, 0, Math.atan2(d[0], d[2]), 0, () => k.at(0, 0, 0, HALF - Math.asin(d[1] / Math.hypot(...d)), 0, 0, () => k.torus(r, 0.0055, worn, { seg: 44, tube: 10 })));
       }
       // cheap plate under it all: seams lapped and riveted, not one of them hidden
       const row = (p, q, n, f) => k.bolts(p, q, n, 0.0048, s.steel, f);
@@ -393,8 +393,8 @@ export function hutt(k, own = null) {
       row([e * 0.59, 0.03, 0.052], [e * 0.4, 0.44, 0.052], 8, [-e, 0.4, 0]);
       row([e * 0.59, 0.03, 0.088], [e * 0.4, 0.44, 0.088], 8, [-e, 0.4, 0]);
       // cushions, buttoned with his bronze, wherever an elbow or a shoulder might land
-      quilt(k, s, flip(e, [[0.68, -0.29, -0.1], [0.665, -0.29, 0.47], [0.632, -0.09, 0.47], [0.65, -0.12, -0.1]]), 5, 2, { gap: -0.004, m: plum, stud: worn, d: 0.03, puff: 0.7 });
-      quilt(k, s, flip(e, [[0.598, 0.005, 0.13], [0.592, 0.005, 0.47], [0.4, 0.44, 0.47], [0.405, 0.44, 0.13]]), 3, 4, { gap: -0.004, m: plum, stud: worn, d: 0.028, puff: 0.7 });
+      quilt(k, s, flip(e, [[0.68, -0.29, -0.1], [0.665, -0.29, 0.47], [0.632, -0.09, 0.47], [0.65, -0.12, -0.1]]), 5, 2, { gap: -0.004, m: plum, stud: worn, d: 0.03, puff: 0.7, fine: 8 });
+      quilt(k, s, flip(e, [[0.598, 0.005, 0.13], [0.592, 0.005, 0.47], [0.4, 0.44, 0.47], [0.405, 0.44, 0.13]]), 3, 4, { gap: -0.004, m: plum, stud: worn, d: 0.028, puff: 0.7, fine: 8 });
     });
   }
   onePilot(k, s, {
@@ -407,12 +407,12 @@ export function hutt(k, own = null) {
     bezel: { m: worn },
     left: [
       [2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]],
-      [2.7, [[1.2, 'dials', 'BURNERS', [['L', 0.62], ['R', 0.7]]], [1, 'knob', 'MIXTURE']]],
+      [2.7, [[1, 'dials', 'BURNERS', [['L', 0.62], ['R', 0.7], ['MIX', 0.45]]]]],
       [2.5, [[1, 'toggles', [['STARTER', 1], ['CROSS', 0], ['BILGE', 0]]]]]
     ],
     right: [
-      [3, [[1, 'arms', 'ROCKETS', { cols: 3, round: true }]]],
-      [2.2, [[1, 'dials', '', [['FUEL', 0.55], ['OWED', 0.9]]]]],
+      [2.8, [[1, 'arms', 'ROCKETS', { cols: 3, round: true }]]],
+      [2.5, [[1, 'dials', '', [['FUEL', 0.55], ['OWED', 0.9]]]]],
       [1.5, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
     ],
     cheeks: { x: 0.36, w: 0.142, h: 0.158, m: bronze, cut: [[-0.05, -0.1], [0.05, -0.1], [0.088, -0.07], [0.096, 0], [0.088, 0.07], [0.05, 0.1], [-0.05, 0.1], [-0.082, 0.07], [-0.086, 0], [-0.082, -0.07]] },
@@ -439,8 +439,8 @@ export function hutt(k, own = null) {
   const clips = own?.clips || -0.03;
   if (!own?.plain) k.both(e => {
     for (let i = 0; i < 4; i++) k.at(e * 0.575, 0.075, clips - 0.045 + i * 0.03, 0, 0, e * 0.43, () => {
-      k.cyl(0.0105, 0.0105, 0.12, i % 2 ? jade : s.trim, 14);
-      k.at(0, 0.064, 0, () => k.cyl(0.0085, 0.0105, 0.012, worn, 14));
+      k.cyl(0.0105, 0.0105, 0.12, i % 2 ? jade : s.trim, 26);
+      k.at(0, 0.064, 0, () => k.cyl(0.0085, 0.0105, 0.012, worn, 26));
     });
     for (const y of [0.045, 0.105]) k.at(e * (0.594 - (y - 0.045) * 0.46), y, clips, 0, 0, e * 0.43, () => (k.box(0.012, 0.012, 0.125, s.gun, 0.002), k.both(q => k.at(e * 0.032, 0, q * 0.05, () => k.box(0.06, 0.009, 0.014, s.gun, 0.002)))));
   });
@@ -452,8 +452,8 @@ export function hutt(k, own = null) {
   });
   // his sign, in the brow, or wherever this hull has room for it: a ring, an eye with a slit in it, and a tail that curls both ways
   k.at(...(own?.sign || [0, 0.503, -0.508, 0.78]), 0, 0, () => {
-    k.at(0, 0, 0, HALF, 0, 0, () => k.lathe([[0, 0.012], [0.056, 0.012], [0.066, 0.008], [0.07, -0.006], [0.0, -0.012]].reverse(), bronze, { seg: 30, sharp: 0.6 }));
-    k.at(0, 0, 0.012, HALF, 0, 0, () => k.torus(0.058, 0.0045, worn, { seg: 32, tube: 8 }));
+    k.at(0, 0, 0, HALF, 0, 0, () => k.lathe([[0, 0.012], [0.056, 0.012], [0.066, 0.008], [0.07, -0.006], [0.0, -0.012]].reverse(), bronze, { seg: 56, sharp: 0.6 }));
+    k.at(0, 0, 0.012, HALF, 0, 0, () => k.torus(0.058, 0.0045, worn, { seg: 56, tube: 8 }));
     k.at(0, 0.004, 0.012, () => k.ball(0.021, jade, { seg: 20 }));
     k.at(0, 0.004, 0.0335, () => k.lamp(0.0045, 0.026, 0.002, s.lit.on, 'panel', { level: 1.6 }));
     curl(0.031, -0.016, 0.022, 1.9, 0.9, 0.0055, worn, 0.014);
@@ -476,7 +476,7 @@ export function hutt(k, own = null) {
   bottle(k, s, 0.5, -0.24, 0.42, jade, { r: 0.045, h: 0.24 });
   mask(k, s, [-0.315, -0.305, 0.1], -0.58, 0.3);
   // behind: plate, his cushions again, and the panel he does not want opened
-  quilt(k, s, [[0.6, -0.03, 0.478], [-0.6, -0.03, 0.478], [-0.37, 0.48, 0.478], [0.37, 0.48, 0.478]], 7, 4, { gap: -0.004, m: plum, stud: worn, d: 0.026, puff: 0.7 });
+  quilt(k, s, [[0.6, -0.03, 0.478], [-0.6, -0.03, 0.478], [-0.37, 0.48, 0.478], [0.37, 0.48, 0.478]], 7, 4, { gap: -0.004, m: plum, stud: worn, d: 0.026, puff: 0.7, fine: 8 });
   // ---- outside: a long nose like a snout, green with a yellow blaze, wings that come forward of it on either side
   if (own) k.outer(() => own.outside(k, s));
   else k.outer(() => {

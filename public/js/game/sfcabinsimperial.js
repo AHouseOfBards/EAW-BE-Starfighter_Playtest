@@ -123,8 +123,8 @@ function tiePipes(k, T, turn = 0) {
   // (`turn`: how far up the ball's side they start, where a wing's bus bars come in below)
   k.both(e => {
     const round = (r, a0, a1, z, n = 9) => Array.from({ length: n }, (_, i) => [e * Math.cos(a0 + ((a1 - a0) * i) / (n - 1)) * r, 0.02 + Math.sin(a0 + ((a1 - a0) * i) / (n - 1)) * r, z]);
-    k.tube(round(0.765, -0.45 + turn, HALF, -0.83), 0.0125, T.gun, { steps: 24 });
-    k.tube(round(0.795, -0.45 + turn, 1.42, -0.795), 0.009, T.red, { steps: 24 });
+    k.tube(round(0.765, -0.45 + turn, HALF, -0.83), 0.0125, T.gun, { steps: 48 });
+    k.tube(round(0.795, -0.45 + turn, 1.42, -0.795), 0.009, T.red, { steps: 48 });
     k.tube(round(0.806, -0.55 + turn, 1.4, -0.755), 0.0125, T.rubber, { ribs: 95 });
     for (const a of [-0.2, 0.2, 0.6, 1.0].filter(a => a > turn - 0.3)) k.at(e * Math.cos(a) * 0.79, 0.02 + Math.sin(a) * 0.79, -0.795, 0, 0, e > 0 ? a : Math.PI - a, () => k.at(0, 0, 0, 0, 0.7 * 1, 0, () => k.box(0.088, 0.02, 0.034, T.gun, 0.004)));
     // (started so far up, they would hang: they come out of a box on the ball's side)
@@ -272,7 +272,7 @@ function tieAft(k, T, o = {}) {
   k.at(0, 0, 0.6, 0, Math.PI, 0, () => {
     k.at(0, 0, 0, () => wall(k, [[-0.76, -0.76, 0], [0.76, -0.76, 0], [0.76, 0.76, 0], [-0.76, 0.76, 0]], T.tub, [0, 0, 9]));
     hoop(k, 0, 0.05, 0.02, 0.34, 44, 0.05, 0.04, T.frame);
-    k.at(0, 0.2, 0.03, HALF, 0, 0, () => k.torus(0.08, 0.009, T.steel, { seg: 24 }));
+    k.at(0, 0.2, 0.03, HALF, 0, 0, () => k.torus(0.08, 0.009, T.steel, { seg: 44, tube: 10 }));
   });
 }
 
@@ -541,8 +541,8 @@ export function tieBomber(k, own = null) {
   // the left wall: the round door to the ordnance pod, its hand wheel, its dogs, and a gauge of what is on the other side
   if (!own) k.at(-0.9, 0.06, -0.04, 0, HALF, 0, () => {
     k.at(0, 0, 0, HALF, 0, 0, () => {
-      k.lathe([[0.36, -0.01], [0.36, 0.03], [0.345, 0.044], [0.3, 0.044], [0.29, 0.03], [0.29, -0.01]], T.frame, { seg: 40 });
-      k.lathe([[0.288, -0.01], [0.288, 0.006], [0.26, 0.018], [0.12, 0.03], [0, 0.03]], T.shell, { seg: 40 });
+      k.lathe([[0.36, -0.01], [0.36, 0.03], [0.345, 0.044], [0.3, 0.044], [0.29, 0.03], [0.29, -0.01]], T.frame, { seg: 72 });
+      k.lathe([[0.288, -0.01], [0.288, 0.006], [0.26, 0.018], [0.12, 0.03], [0, 0.03]], T.shell, { seg: 72 });
     });
     for (let i = 0; i < 12; i++) {
       const a = ((i + 0.5) / 12) * Math.PI * 2;
@@ -551,7 +551,7 @@ export function tieBomber(k, own = null) {
     }
     k.cyl(0.03, 0.03, 0.05, T.gun, 18);
     k.at(0, 0, 0.055, HALF, 0, 0, () => k.cyl(0.026, 0.026, 0.06, T.steel, 18));
-    k.at(0, 0, 0.085, HALF, 0, 0, () => k.torus(0.13, 0.012, yellow, { seg: 34, tube: 10 }));
+    k.at(0, 0, 0.085, HALF, 0, 0, () => k.torus(0.13, 0.012, yellow, { seg: 60, tube: 12 }));
     for (let i = 0; i < 3; i++) k.at(0, 0, 0.085, 0, 0, (i / 3) * Math.PI * 2 + 0.3, () => k.at(0.068, 0, 0, () => k.box(0.13, 0.016, 0.012, T.steel, 0.004)));
     k.at(0, 0.41, 0.03, 0.2, 0, 0, () => board(k, T, 0.3, 0.075, [[1, [[3, 'text', 'ORDNANCE POD', 1.5], [2, 'signs', [['SEALED', 'good', 'power']], 1]]]], { body: 0.02, dots: 20 }));
   });

@@ -354,11 +354,15 @@ export const kWing = k =>
         const [u, v] = [at.b, at.T].map(p => p.map((x, i) => x - at.a[i])),
           n = [u[2] * v[1] - u[1] * v[2], u[0] * v[2] - u[2] * v[0], u[1] * v[0] - u[0] * v[1]],
           f = -Math.sign(n[0]) / Math.hypot(...n);
-        for (const [t, h] of [[0.3, 0.74], [0.52, 0.82], [0.86, 0.87]]) {
-          const [a, b] = [q(t, 0.02), q(t, h)];
-          // (a sharp edge: a rounded one, seen from along the slab, is a hair of light)
-          k.beam([a, b].map(p => m(e, p)), 0.036, 0.024, s.frame, { to: m(e, lerp(a, b, 0.5).map((x, i) => x + n[i] * f)), r: 0.0012 });
+        const kept = k.ends.length;
+        for (const [t, turn] of [[0.3, 0.14], [0.52, 0.14], [0.86, 0]]) {
+          // (from under the sill rail to under the post, by length: a share of the height would leave the short ones short)
+          const long = Math.hypot(...q(t, 1).map((x, i) => x - q(t, 0)[i])),
+            [a, b] = [q(t, 0.021 / long), q(t, 1 - 0.019 / long)];
+          // (the two ahead are turned a little to him, and sharp: seen from along the slab, a rounded far edge is a hair of light)
+          k.beam([a, b].map(p => m(e, p)), 0.036, 0.024, s.frame, { to: m(e, lerp(a, b, 0.5).map((x, i) => x + n[i] * f + (i === 2 ? turn : 0))), r: 0, caps: false });
         }
+        k.ends.length = kept; // (they end under the beams)
         k.on(flip(e, [q(0.6, 0.22), q(0.885, 0.14), q(0.885, 0.55), q(0.6, 0.76)]), (kit, W, H) => k.at(0, 0, 0.016, () => board(k, s, W, H, e < 0 ? [
           [1, [[1, 'text', 'BOMB BAY', 1]]],
           [3, [[1, 'dials', '', [['DOORS', 0.1], ['HYD', 0.7], ['TEMP', 0.4]]]]],
@@ -678,14 +682,14 @@ export const kimogila = k =>
         skins: [[['a', 'b', 'u', 'T'], s.shell], [['b', 'c', 'v', 'u'], s.shell], [['-T', 'T', 'u', '-u'], s.shell], [['-u', 'u', 'v', '-v'], s.tub], [['-c', 'c', 'v', '-v'], s.tub]]
       });
       // the pane: a casting like a ship's port, as deep as the plate it is let into
-      port(k, s, [m(-1, at.a), at.a, at.T, m(-1, at.T)], 0.26, { w: 0.06, h: 0.09, m: bronze, fill: s.shell, bolts: 0.07, n: 7, in: 0.4 });
+      port(k, s, [m(-1, at.a), at.a, at.T, m(-1, at.T)], 0.26, { w: 0.06, h: 0.09, m: bronze, fill: s.shell, bolts: 0.07, n: 12, in: 0.4 });
       k.both(e => {
         const P = (u, v) => lerp(lerp(at.a, at.b, u), lerp(at.T, at.u, u), v);
         // plate beside the pilot, riveted on; the shell clips and what is left in them; his cushions behind
         k.on(flip(e, [P(0.14, 0.16), P(0.86, 0.16), P(0.86, 0.5), P(0.14, 0.5)]), (kit, W, H) => k.at(0, 0, 0.004, () => board(k, { ...s, big: 1.4 }, W, H, e > 0 ? [[0.9, [[1, 'text', 'TORPEDO HOLD', 0.8]]], [1.9, [[1, 'dials', '', [['COLD', 0.3], ['LOAD', 0.8], ['AIR', 0.6]]]]], [2.1, [[1.3, 'toggles', [['HOIST', 0], ['TRAY', 1], ['LAMP', 1]]], [0.7, 'signs', [['STOWED', 'good', 'panel']], 1]]]] : [[0.9, [[1, 'text', 'WAY OUT', 0.8]]], [2.2, [[1, 'guards', '', ['BLOW', 'FLOOD']], [1, 'dials', '', [['OUT', 0.08]]]]], [1.5, [[1, 'signs', [['SHUT', 'good', 'panel'], ['HELD', 'good', 'power']]], [0.6, 'toggles', [['BLEED', 0]]]]]], { body: 0.018, dots: 14 })));
-        quilt(k, s, flip(e, [P(0.12, 0.58), P(0.88, 0.58), P(0.88, 0.92), P(0.16, 0.92)]), 4, 2, { gap: -0.004, m: soft(0x5c2a34, 0.66), stud: worn, d: 0.026, puff: 0.7 });
-        quilt(k, s, flip(e, [[0.68, -0.29, -0.1], [0.665, -0.29, 0.47], [0.632, -0.09, 0.47], [0.65, -0.12, -0.1]]), 5, 2, { gap: -0.004, m: soft(0x5c2a34, 0.66), stud: worn, d: 0.03, puff: 0.7 });
-        quilt(k, s, flip(e, [[0.598, 0.005, 0.13], [0.592, 0.005, 0.47], [0.4, 0.44, 0.47], [0.405, 0.44, 0.13]]), 3, 4, { gap: -0.004, m: soft(0x5c2a34, 0.66), stud: worn, d: 0.028, puff: 0.7 });
+        quilt(k, s, flip(e, [P(0.12, 0.58), P(0.88, 0.58), P(0.88, 0.92), P(0.16, 0.92)]), 4, 2, { gap: -0.004, m: soft(0x5c2a34, 0.66), stud: worn, d: 0.026, puff: 0.7, fine: 7 });
+        quilt(k, s, flip(e, [[0.68, -0.29, -0.1], [0.665, -0.29, 0.47], [0.632, -0.09, 0.47], [0.65, -0.12, -0.1]]), 5, 2, { gap: -0.004, m: soft(0x5c2a34, 0.66), stud: worn, d: 0.03, puff: 0.7, fine: 6 });
+        quilt(k, s, flip(e, [[0.598, 0.005, 0.13], [0.592, 0.005, 0.47], [0.4, 0.44, 0.47], [0.405, 0.44, 0.13]]), 3, 4, { gap: -0.004, m: soft(0x5c2a34, 0.66), stud: worn, d: 0.028, puff: 0.7, fine: 6 });
       });
       // ribs under the roof plate, and the lamp he reads by: there is no window up there to help
       for (const z of [-0.45, -0.12]) k.beam([m(-1, [0.4, 0, z]), [0.4, 0, z]].map(([x, , q]) => [x, 0.445 + ((q + 0.6) / 0.58) * 0.08 - 0.008, q]), 0.03, 0.022, s.frame, { to: [0, 0, 0], r: 0.004 });
@@ -704,6 +708,11 @@ export const kimogila = k =>
         [2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]],
         [2.7, [[1, 'dials', 'BOILERS', [['1', 0.72], ['2', 0.66], ['3', 0.7]]]]],
         [2, [[1, 'guards', '', ['BLEED', 'STOKE']]]]
+      ],
+      right: [
+        [2.8, [[1, 'arms', 'TORPEDOES', { cols: 3, round: true }]]],
+        [2.5, [[1, 'dials', '', [['FUEL', 0.55], ['OWED', 0.9]]]]],
+        [1.5, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire']]]]]
       ]
     }),
     outside(k, s) {
@@ -727,14 +736,13 @@ export const scyk = k =>
       const bronze = bare(0x7c7a72, 0.42);
       const sill = bubble(k, [{ x: 0.47, y: -0.145, z: -0.88, top: 0.42, lean: 0.26, p: 2 }, { x: 0.66, y: -0.09, z: -0.18, top: 0.62, lean: 0.06, p: 2 }, { x: 0.64, y: -0.05, z: 0.49, top: 0.5, p: 2 }], bronze, { n: 6, foot: { y: -0.165, z: -1.16 }, r: 0.015, sill: 0.034, arches: [[0, 0.014, bronze, 1.2], [1, 0.03, bronze, 1.3]], solid: 1, skin: s.shell });
       k.both(e => {
-        for (const z of [-0.6, -0.4]) k.at(e * (along(sill, z)[0] - 0.02), along(sill, z)[1] + 0.012, z, 0, -e * HALF, 0, () => k.lathe([[0.028, -0.008], [0.03, 0.006], [0.02, 0.014], [0, 0.018]], bare(0x9a968a, 0.3), { seg: 20, sharp: 0.3 }));
         // hoops over the shell behind the glass, a boss where each meets the rail
         for (const z of [0.02, 0.44]) {
           const w = 0.655 - (z + 0.18) * 0.03,
             h = 0.67 - (z + 0.18) * 0.18;
           limb(k, [0, 0.3, 0.62, 0.95, 1.25, 1.52].map(a => [e * w * Math.cos(a) * 0.985, -0.055 + h * Math.sin(a) * 0.975, z]), [0.024, 0.017, 0.015, 0.015, 0.017, 0.02], bronze, { seg: 10, steps: 5, flat: 0.8 });
         }
-        quilt(k, s, flip(e, [[0.68, -0.29, -0.1], [0.665, -0.29, 0.47], [0.632, -0.09, 0.47], [0.65, -0.12, -0.1]]), 5, 2, { gap: -0.004, m: soft(0x7a5228, 0.7), stud: bare(0x9a968a, 0.3), d: 0.03, puff: 0.7 });
+        quilt(k, s, flip(e, [[0.68, -0.29, -0.1], [0.665, -0.29, 0.47], [0.632, -0.09, 0.47], [0.65, -0.12, -0.1]]), 5, 2, { gap: -0.004, m: soft(0x7a5228, 0.7), stud: bare(0x9a968a, 0.3), d: 0.03, puff: 0.7, fine: 8 });
         if (e < 0) {
           // the fuel comes through the cabin: a pipe along the shell with a wheel for each tank
           const w = q => (0.655 - (q + 0.18) * 0.03) * Math.cos(0.36) * 0.985 - 0.03,
@@ -763,7 +771,7 @@ export const scyk = k =>
     },
     // a cheap light fighter: raw steel, tan hide and red lead, and none of the cartel's bronze but its sign
     plain: true,
-    sign: [0, 0.473, -0.578, 0.72],
+    sign: [0, 0.4075, -0.602, 0.6],
     tint: { shell: 0x6f6a58, frame: 0x7c7a72, tub: 0x3c3a34, trim: 0x9a3a1c, leather: 0x7a5228, roll: 0x3a2a1a, floor: 0x45423a, face: '#23211d', ink: '#e6dcc4', lit: { on: 0xffa428, good: 0x8fd86a, cool: 0x7fc8d8 } },
     cast: bare(0x7c7a72, 0.42),
     worn: bare(0x9a968a, 0.3),
@@ -861,7 +869,7 @@ export function vigilance(k) {
     sit: { wide: 0.4, ribs: 4, head: 0.02 }
   });
   k.both(e => {
-    armRest(k, s, e * 0.529, -0.17, 0.16, 0.36);
+    armRest(k, s, e * 0.52, -0.17, 0.16, 0.36);
     loom(k, s, [[e * 0.4, -0.27, -0.72], [e * 0.502, -0.285, -0.42], [e * 0.538, -0.28, 0], [e * 0.538, -0.27, 0.46]], [[0.0075, s.rubber], [0.0055, s.trim], [0.0075, raw]], [0.2, 0.45, 0.7]);
   });
   mask(k, s, [0.34, -0.305, 0.1], 0.5, 0.3);
