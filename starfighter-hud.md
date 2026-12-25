@@ -50,7 +50,8 @@ Rules:
 7. Orders come before progress. A progress banner waits until the orders showing are gone, and is dropped if a new phase
    starts meanwhile. The last loss of a phase shows only the new phase's banner. Its sound is quieter too.
 8. A ship, building or part that is no target of the phase has no mark and can't be locked on. It appears when its phase
-   starts.
+   starts. Only marks and locks follow the phase: a shot at it does what it always did.
+9. No mark is drawn behind the banner. One that would be has its words just under the banner, with a point up to it.
 
 ## Loading screens
 

@@ -299,16 +299,10 @@ for (const variant of ['capital', 'station']) {
   assert.equal(hud().phase, 1, 'phase one first');
   assert(hud().clock > DS_PHASE_TIME[1] - 3, 'with its clock showing');
   const t = r.def.target;
-  // What is no target of the phase has no mark, cannot be locked on, and a part of it hit takes nothing.
-  const labels = () => r.sf.getHudState(r.p0).objectives.map(o => o.label),
-    shot = db.type('Proj_Ship_Turbolaser_Red');
+  // What is no target of the phase has no mark and cannot be locked on. (What a hit does to it is as it was.)
+  const labels = () => r.sf.getHudState(r.p0).objectives.map(o => o.label);
   assert(r.sf.closedTarget(t) && !r.def.frigates.some(c => r.sf.closedTarget(c)) && !labels().includes('FLAGSHIP'), 'phase one: the cruisers are targets, the Flagship is not');
   assert(t.hardpoints.every(h => r.sf.closedPart(h)) && !r.def.frigates[0].hardpoints.some(h => r.sf.closedPart(h)), 'nor is any part of it');
-  const part = t.sfSystems[0],
-    whole = part.health;
-  t.shield = 0;
-  r.w.damage(t, 500, { from: r.atk.aiFighters[0].fighters[0], attacker: r.p0, hp: part, proj: shot, damageType: shot.str('Damage_Type') });
-  assert.equal(part.health, whole, 'a key system hit too early takes nothing');
   assert.equal(hud().targetFloor, 0.85, 'phase one exposes the 85% hull floor for the bar marker');
   kill(r.w, t);
   assert(!t.dead && t.health >= t.maxHealth * 0.6 - 1, 'the target holds before the last phase');
@@ -386,6 +380,7 @@ for (const variant of ['capital', 'station']) {
   assert.deepEqual(Object.values(lossText([shield], [engine])), ['THEIR SHIELDS ARE DOWN', '1 SYSTEM LEFT', 'WE LOST OUR SHIELDS', '1 SYSTEM LEFT']);
   assert.equal(lossText([shield], [shield, engine]).atkTitle, 'WE DESTROYED A SHIELD GENERATOR');
   assert.equal(lossText([bay], [engine]).defTitle, 'WE LOST A HANGAR');
+  assert.equal(lossText([part('HARD_POINT_DUMMY_ART', 'HP_ISD1_Hull')], [engine]).defTitle, 'WE LOST A HULL SECTION');
   assert.equal(lossText([bay, engine], [shield]).defTitle, 'WE LOST 2 SYSTEMS');
   assert.equal(lossText([ship, ship], [ship]).defTitle, 'WE LOST 2 CRUISERS');
   // the place: orders first, then a waiting one, and none after new orders

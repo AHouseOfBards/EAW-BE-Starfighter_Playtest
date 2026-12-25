@@ -26,6 +26,7 @@ export const SHIP_MARKS = {
   sfDarkened: [HERE, 'how much of sfScar has had the lights near it put out (sfsystems.js)'],
   sfEnginesOut: [HERE, 'the engine light of its model has been put out, its engines destroyed (sfsystems.js)'],
   sfOpened: [HERE, 'some of its hardpoints, which its mod lets no one destroy, were opened to a raid as its key systems (sfsystems.js)'],
+  sfCore: [SENT, "the place on a Deep Strike target's hull that stands for the whole of it, in its own space: ahead, left, up (sfcore.js)"],
   sfIonOnly: [SENT, "a craft's only guns are ion cannons, worked out when first asked (sfdefs.js)"],
   sfIonAt: [SENT, 'when ion fire last caught a craft, and until when it cannot be ioned again (sfIonSafe)'],
   sfIonSafe: [SENT],
