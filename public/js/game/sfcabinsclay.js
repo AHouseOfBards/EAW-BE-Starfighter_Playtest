@@ -530,7 +530,13 @@ export function unseen(s) {
         }
       return false;
     };
-  for (let t = 0; t < n; t++) each(t, 0, (i, d) => { if (d < at[i]) at[i] = d; });
+  // (what spans many degrees over his head or under him is not where this flat picture would have it: it hides nothing, and stays)
+  const round = t => {
+    const [a, b, c] = [0, 1, 2].map(i => q[s.idx[t * 3 + i] * 3] / W),
+      w = (u, v) => { const d = Math.abs(u - v); return Math.min(d, 1 - d); };
+    return Math.max(w(a, b), w(b, c), w(c, a)) > 0.09;
+  };
+  for (let t = 0; t < n; t++) if (!round(t)) each(t, 0, (i, d) => { if (d < at[i]) at[i] = d; });
   // (what shows only through a gap narrower than a dot of this picture must stay: the farthest of nine counts)
   const past = new Float32Array(W * H);
   for (let y = 0; y < H; y++)
@@ -545,7 +551,7 @@ export function unseen(s) {
     const P = [0, 1, 2].map(i => s.idx[t * 3 + i] * 3);
     return P.every(i => q[i + 1] < (24 / 180) * H) || P.every(i => Math.abs(q[i] / W - 0.5) > 152 / 360);
   };
-  for (let t = 0; t < n; t++) if (!never(t) && each(t, 0.7, (i, d) => d < past[i] + 0.004)) keep.push(s.idx[t * 3], s.idx[t * 3 + 1], s.idx[t * 3 + 2]);
+  for (let t = 0; t < n; t++) if (!never(t) && (round(t) || each(t, 0.7, (i, d) => d < past[i] + 0.004))) keep.push(s.idx[t * 3], s.idx[t * 3 + 1], s.idx[t * 3 + 2]);
   // (and the corners that nothing uses any more)
   const to = new Int32Array(s.count).fill(-1),
     old = { pos: 3, nor: 3, uv: 2, tint: 4, look: 4, part: 2 };

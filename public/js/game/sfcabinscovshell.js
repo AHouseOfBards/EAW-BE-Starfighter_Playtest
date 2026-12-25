@@ -1,0 +1,143 @@
+// The inside of a Covenant hull that has no window of its own, for the Seraph and the heavy craft (sfcabinsseraph.js,
+// sfcabinscerastes.js): one round shell, a place on it said in two ways, and what is cut into it and laid on it.
+
+import { rounded, sweep, tile } from './sfcabinsclay.js';
+import { edged } from './sfcabinscov.js';
+
+const D = Math.PI / 180;
+
+// `at`: its middle; `r`: half its size; `p`: 2 is an egg, more than that is nearer to a box.
+export function shell({ at, r, p }) {
+  const parts = (x, y, z) => [Math.abs(x - at[0]) / r[0], Math.abs(y - at[1]) / r[1], Math.abs(z - at[2]) / r[2]],
+    q = (x, y, z) => { const [a, b, c] = parts(x, y, z); return (a ** p + b ** p + c ** p) ** (1 / p); },
+    slope = (x, y, z) => {
+      const l = parts(x, y, z),
+        o = q(x, y, z) || 1e-6;
+      return [x, y, z].map((v, i) => (Math.sign(v - at[i]) * (l[i] / o) ** (p - 1)) / r[i]);
+    },
+    // how far inside it a place is
+    deep = (x, y, z) => { const o = q(x, y, z); return o < 0.05 ? 0.5 : (1 - o) / Math.hypot(...slope(x, y, z)); },
+    inward = ([x, y, z], h) => { const n = slope(x, y, z), l = Math.hypot(...n); return [x - (n[0] / l) * h, y - (n[1] / l) * h, z - (n[2] / l) * h]; },
+    // where a line of sight (degrees across, right of ahead, and up) meets it, `h` in from there
+    look = (a, u, h = 0) => {
+      const d = [Math.sin(a * D) * Math.cos(u * D), Math.sin(u * D), -Math.cos(a * D) * Math.cos(u * D)];
+      let lo = 0,
+        hi = 2;
+      for (let i = 0; i < 26; i++) { const t = (lo + hi) / 2; q(d[0] * t, d[1] * t, d[2] * t) < 1 ? (lo = t) : (hi = t); }
+      const P = d.map(v => v * lo);
+      return h ? inward(P, h) : P;
+    },
+    // a place on the side `e`: `z` along it, `v` metres round it from the right (over the top), `h` in from it
+    RR = (r[0] + r[1]) / 2,
+    wall = e => (z, v, h) => {
+      const a = v / RR,
+        [c, s] = [Math.cos(a), Math.sin(a)],
+        w = Math.max(0, 1 - Math.abs((z - at[2]) / r[2]) ** p) ** (1 / p),
+        l = w / (Math.abs(c / r[0]) ** p + Math.abs(s / r[1]) ** p) ** (1 / p),
+        [x, y, g] = inward([at[0] + c * l, at[1] + s * l, z], h);
+      return [e * x, y, g];
+    };
+  return { deep, look, wall, RR };
+}
+
+// A hole in it, its outline `O` in degrees [across, up]: how far outside the outline a place is, in metres.
+export function hole(O) {
+  const n = O.length;
+  return (x, y, z) => {
+    if (z > 0.35) return 0.5;
+    const h = Math.hypot(x, z),
+      a = Math.atan2(x, -z) / D,
+      u = Math.atan2(y, h) / D,
+      w = Math.cos(u * D);
+    let d = 1e9,
+      s = 1;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const [ax, ay] = O[i],
+        [bx, by] = O[j],
+        ex = (bx - ax) * w,
+        ey = by - ay,
+        px = (a - ax) * w,
+        py = u - ay,
+        t = Math.max(0, Math.min(1, (px * ex + py * ey) / (ex * ex + ey * ey))),
+        qx = px - ex * t,
+        qy = py - ey * t;
+      d = Math.min(d, qx * qx + qy * qy);
+      const c1 = u >= ay,
+        c2 = u < by,
+        c3 = ex * py > ey * px;
+      if ((c1 && c2 && c3) || (!c1 && !c2 && !c3)) s = -s;
+    }
+    return Math.max(-0.12, Math.min(0.5, s * Math.sqrt(d) * D * Math.hypot(h, y) * 0.9));
+  };
+}
+// Of a finely drawn outline, a place about every `step` degrees.
+export function every(O, step) {
+  const out = [];
+  let far = 9e9;
+  O.forEach((p, i) => {
+    const a = O[(i + O.length - 1) % O.length];
+    far += Math.hypot((p[0] - a[0]) * Math.cos(p[1] * D), p[1] - a[1]);
+    if (far >= step) out.push(p), (far = 0);
+  });
+  return out;
+}
+// The outline cut into even steps of about `step` degrees.
+export function even(O, step) {
+  const out = [];
+  O.forEach((p, i) => {
+    const b = O[(i + 1) % O.length],
+      n = Math.max(1, Math.round(Math.hypot((b[0] - p[0]) * Math.cos(p[1] * D), b[1] - p[1]) / step));
+    for (let j = 0; j < n; j++) out.push([p[0] + ((b[0] - p[0]) * j) / n, p[1] + ((b[1] - p[1]) * j) / n]);
+  });
+  return out;
+}
+// What is carried round the hole: `rows` [metres out from its edge, how high above the shell, of what].
+export function around(k, S, O, rows, name) {
+  const n = O.length,
+    turn = O.reduce((s, [x, y], i) => { const [u, v] = O[(i + 1) % n]; return s + x * v - y * u; }, 0) > 0 ? 1 : -1;
+  sweep(k, n, i => {
+    const [a, b, p] = [O[(i + n - 1) % n], O[(i + 1) % n], O[i]],
+      w = Math.cos(p[1] * D),
+      d = [(b[0] - a[0]) * w, b[1] - a[1]],
+      l = Math.hypot(...d) || 1,
+      far = Math.hypot(...S.look(...p)) * D;
+    return rows.map(([g, h, m]) => [...S.look(p[0] + ((d[1] / l) * turn * g) / far / w, p[1] - ((d[0] / l) * turn * g) / far, h), m]);
+  });
+}
+// The same edge as a line, `g` out and `h` up, from the place `i0` to `i1` of the outline.
+export function along(S, O, g, h, i0, i1) {
+  const out = [],
+    n = O.length,
+    turn = O.reduce((s, [x, y], i) => { const [u, v] = O[(i + 1) % n]; return s + x * v - y * u; }, 0) > 0 ? 1 : -1;
+  for (let j = i0; j <= i1; j += 2) {
+    const i = ((j % n) + n) % n,
+      [a, b, p] = [O[(i + n - 1) % n], O[(i + 1) % n], O[i]],
+      w = Math.cos(p[1] * D),
+      d = [(b[0] - a[0]) * w, b[1] - a[1]],
+      l = Math.hypot(...d) || 1,
+      far = Math.hypot(...S.look(...p)) * D;
+    out.push(S.look(p[0] + ((d[1] / l) * turn * g) / far / w, p[1] - ((d[0] / l) * turn * g) / far, h));
+  }
+  return out;
+}
+// A plate on it with a groove's width of dark about a second, thinner one: `C` its corners [z, degrees round].
+export function slab(k, M, S, e, C, { m = M.SHELL, r = 0.03, high = 0.012, inset = 0.016, top = m, lift = 0.004, rings = 3 } = {}) {
+  const on = S.wall(e),
+    P = C.map(([z, a]) => [z, a * D * S.RR]);
+  tile(k, on, rounded(P, r), edged(M, m, high), { rings });
+  if (!inset) return;
+  const
+    // (moved in from each side alike)
+    n = P.length,
+    turn = P.reduce((s, [x, y], i) => { const [u, v] = P[(i + 1) % n]; return s + x * v - y * u; }, 0) > 0 ? 1 : -1,
+    I = P.map((p, i) => {
+      const [a, b] = [P[(i + n - 1) % n], P[(i + 1) % n]],
+        u = [p[0] - a[0], p[1] - a[1]],
+        v = [b[0] - p[0], b[1] - p[1]],
+        [lu, lv] = [Math.hypot(...u), Math.hypot(...v)],
+        N = [(-u[1] / lu - v[1] / lv) * turn, (u[0] / lu + v[0] / lv) * turn],
+        c = 1 + (u[0] * v[0] + u[1] * v[1]) / (lu * lv);
+      return [p[0] + (N[0] / Math.max(0.35, c)) * inset, p[1] + (N[1] / Math.max(0.35, c)) * inset];
+    });
+  tile(k, on, rounded(I, Math.max(0.006, r - inset * 0.6)), [[0, high - 0.005, M.DARK], [0, high + lift - 0.0014, m], [0.0009, high + lift - 0.0003, M.BRIGHT], [0.0018, high + lift, top], [0.004, high + lift, top]], { rings });
+}
