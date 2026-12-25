@@ -479,7 +479,7 @@ export function ewing(k) {
     onRight: [
       [-0.42, 0.13, [[1, [[1, 'readout', 'ASTROMECH', 'cool', 9, 'droid']]]]],
       [-0.215, 0.25, [[4, [[1, 'guards', 'LAUNCHERS', ['TUBE A', 'TUBE B', 'JETT']]]], [4, [[1, 'dials', 'GUN COOLANT', [['L', 0.4], ['T', 0.5], ['R', 0.42]]]]]]],
-      [0.03, 0.21, [[3, [[1, 'socket', 'MASK'], [1, 'knob', 'AIR']]], [2, [[1, 'toggles', [['O2', 1], ['HEAT', 1], ['FAN', 0]]]]]]],
+      [0.03, 0.21, [[3, [[1, 'socket', 'MASK'], [1, 'knob', 'AIR']]], [2, [[1, 'toggles', [['O2', 1], ['WARM', 1], ['FAN', 0]]]]]]],
       [0.26, 0.2, [[3, [[1, 'vent', 'CABIN AIR']]], [1.6, [[1, 'text', 'SURVIVAL KIT BELOW', 0.6]]]], { dots: 20 }]
     ],
     shelves: { dots: 24 },
@@ -603,6 +603,7 @@ export function ywing(k) {
       [['d', 'e'], 0.04],
       [['-a', 'a'], 0.034, 0.036, { bolts: 0 }],
       [['-d', 'd'], 0.044, 0.05],
+      [['-e', 'e'], 0.044, 0.044, { bolts: 0 }],
       [['a', 'b', 'c'], 0.05, 0.048, { gasket: false, bolts: 0.14 }]
     ],
     panes: [['-a', 'a', 'd', '-d'], ['a', 'b', 'd'], ['b', 'c', 'e', 'd']],
@@ -664,7 +665,7 @@ export function ywing(k) {
   shelf(k, s, 0.36, 0.17, -0.325, [
     [-0.463, 0.142, [[1, [[1, 'readout', 'ASTROMECH', 'cool', 5, 'droid']]], [0.8, [[1, 'keys', '', ['bwwbwr', 'w.wrwg']]]]]],
     [-0.27, 0.24, [[4, [[1, 'guards', 'BOMB BAY', ['ARM', 'DROP', 'JETT']]]], [4, [[1, 'dials', 'LIFE SUPPORT', [['AIR', 0.7], ['TEMP', 0.45]]]]]]],
-    [-0.04, 0.2, [[3, [[1, 'socket', 'MASK'], [1, 'vent', 'CABIN AIR']]], [2, [[1, 'toggles', [['O2', 1], ['HEAT', 1], ['FAN', 0]]]]]]],
+    [-0.04, 0.2, [[3, [[1, 'socket', 'MASK'], [1, 'vent', 'CABIN AIR']]], [2, [[1, 'toggles', [['O2', 1], ['WARM', 1], ['FAN', 0]]]]]]],
     [0.17, 0.2, [[2, [[1, 'text', 'TURRET DRIVE', 0.8]]], [5, [[1, 'socket', 'AUX', 2], [1, 'toggles', [['HYD', 1], ['BRK', 0]]]]], [2, [[1, 'hazard']]]], { dots: 20 }]
   ], { tilt: 0.05 });
   mask(k, s, [0.322, -0.305, -0.075], 0.44, 0.2);

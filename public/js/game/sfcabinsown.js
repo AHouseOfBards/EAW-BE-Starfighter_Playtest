@@ -263,7 +263,7 @@ export const hWing = k =>
       onRight: [
         [-0.38, 0.22, [[1.6, [[1, 'signs', [['GUNNER', 'good', 'comms']], 1]]], [2, [[1, 'toggles', [['CALL', 1], ['HOLD', 0]]]]]]],
         [-0.09, 0.28, [[2.6, [[1, 'guards', 'TORPEDOES', ['ARM', 'DROP']]]], [2.4, [[1, 'readout', 'ROUTE', 'good', 6]]]]],
-        [0.25, 0.32, [[2, [[1, 'socket', 'AIR  VOICE', 2]]], [2, [[1, 'toggles', [['AIR', 1], ['HEAT', 0]]]]], [2, [[1, 'vent', '']]]]]
+        [0.25, 0.32, [[2, [[1, 'socket', 'AIR  VOICE', 2]]], [2, [[1, 'toggles', [['AIR', 1], ['WARM', 0]]]]], [2, [[1, 'vent', '']]]]]
       ]
     },
     side(k, s, e, sill) {
@@ -438,7 +438,7 @@ export const pursuer = k =>
       });
       k.both(e => {
         const f = (z, t) => lerp([0.7, -0.1, z], [0.42, 0.52, z], t);
-        k.on(flip(e, [f(-0.05, 0.3), f(0.4, 0.3), f(0.4, 0.72), f(-0.05, 0.72)]), (kit, W, H) => k.at(0, 0, 0.012, () => board(k, s, W, H, e > 0 ? [[1.2, [[1, 'text', 'BOARDING', 0.9]]], [2.4, [[1, 'toggles', [['CLAMP', 0], ['TUBE', 0], ['HAIL', 1]]]]]] : [[1.2, [[1, 'text', 'HOLD', 0.9]]], [2.4, [[1, 'dials', '', [['AIR', 0.8], ['HEAT', 0.5]]]]]], { body: 0.02, dots: 22 })));
+        k.on(flip(e, [f(-0.05, 0.3), f(0.4, 0.3), f(0.4, 0.72), f(-0.05, 0.72)]), (kit, W, H) => k.at(0, 0, 0.012, () => board(k, s, W, H, e > 0 ? [[1.2, [[1, 'text', 'BOARDING', 0.9]]], [2.4, [[1, 'toggles', [['CLAMP', 0], ['TUBE', 0], ['HAIL', 1]]]]]] : [[1.2, [[1, 'text', 'HOLD', 0.9]]], [2.4, [[1, 'dials', '', [['AIR', 0.8], ['TEMP', 0.5]]]]]], { body: 0.02, dots: 22 })));
       });
       for (const x of [-0.19, 0.19]) k.at(x, 0.502, 0.12, () => k.pad(0.3, 0.024, 0.5, s.leather, 0.3));
       // overhead: what is seldom touched in flight, on one board, and a rib of the roof each side of it
@@ -1130,7 +1130,7 @@ const clanCabin = (k, outside, tint = {}, shape = null) => {
     onRight: [
       [-0.455, 0.16, [[1, [[1, 'guards', 'ORDNANCE', ['ARM', 'DROP']]]]]],
       [-0.23, 0.26, [[1, [[1.2, 'lever', 'WINGS', 'foils', ['FIGHT', 'LAND'], KNOBS.bar(s), { long: 0.09, wide: 0.05 }], [1, 'signs', [['SET', 'good', 'open'], ['FOLD', 'on', 'shut']], 1]]]]],
-      [0.05, 0.22, [[1, [[1, 'socket', 'AIR  VOICE', 2]]], [1, [[1, 'toggles', [['O2', 1], ['HEAT', 1], ['SEAL', 1]]]]]]]
+      [0.05, 0.22, [[1, [[1, 'socket', 'AIR  VOICE', 2]]], [1, [[1, 'toggles', [['O2', 1], ['WARM', 1], ['SEAL', 1]]]]]]]
     ],
     skirts: null,
     sit: { wide: 0.44, ribs: 3, head: 0.02 }

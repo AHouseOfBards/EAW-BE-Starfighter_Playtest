@@ -520,7 +520,7 @@ export function tieBomber(k, own = null) {
   k.both(e => k.at(e * 0.735, 0.04, -0.86, 0, -e * 0.7, HALF, () => k.grab(0.3, 0.05, 0.0105, yellow, T.gun)));
   tieDesk(k, T, {
     casting: [[-0.27, -0.31], [0.27, -0.31], [0.3, -0.27], [0.3, -0.105], [0.272, -0.0755], [-0.272, -0.0755], [-0.3, -0.105], [-0.3, -0.27]],
-    row: [[3, 'toggles', [['BAY 1', 1], ['BAY 2', 1], ['HEAT', 1]]], [3, 'signs', [['BAY OPEN', 'on', 'open'], ['BAY SHUT', 'on', 'shut']]], [3, 'toggles', [['LEVEL', 1], ['TRACK', 1], ['LAMP', 1]]], [2, 'guards', '', ['ALL']]],
+    row: [[3, 'toggles', [['BAY 1', 1], ['BAY 2', 1], ['WARM', 1]]], [3, 'signs', [['BAY OPEN', 'on', 'open'], ['BAY SHUT', 'on', 'shut']]], [3, 'toggles', [['LEVEL', 1], ['TRACK', 1], ['LAMP', 1]]], [2, 'guards', '', ['ALL']]],
     // the rack: a lamp for each warhead that can be dropped, and what the pod says of itself
     left: [[4, [[1, 'arms', 'RACK', { cols: 3 }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['POWER', 'on', 'power'], ['ION', 'cool', 'ion']]]]], [2.2, [[1, 'readout', '', 'on', 5]]]],
     right: [[4, [[0.55, 'blank'], [2, 'bars', [['hullLeft', 'bad', 'HULL'], ['thrust', 'on', 'DRV'], ['heatNow', 'on', 'GUN']]], [1.8, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['HEAT', 'on', 'heat']], 1]]], [2.4, [[1, 'keys', 'FUSE', ['wwwaww', 'wwwwwr']]]]],
@@ -627,7 +627,7 @@ export const scimitar = k =>
         board(k, T, 0.42, 0.26, e > 0 ? [
           [1.2, [[1, 'text', 'BOMB BAY', 1]]],
           [4, [[1, 'dials', '', [['HOIST', 0.3], ['LATCH', 0.7], ['TEMP', 0.45]]]]],
-          [2, [[1, 'toggles', [['HEAT', 1], ['LAMP', 1], ['VENT', 0], ['PUMP', 1]]]]]
+          [2, [[1, 'toggles', [['WARM', 1], ['LAMP', 1], ['VENT', 0], ['PUMP', 1]]]]]
         ] : [
           [1.2, [[1, 'text', 'WING FEED', 1]]],
           [4, [[1, 'dials', '', [['VOLTS L', 0.6], ['VOLTS R', 0.62]]], [1, 'readout', '', 'on', 5]]],
@@ -755,8 +755,8 @@ export function tieAdvanced(k) {
   tieDesk(k, T, {
     casting: [[-0.21, -0.32], [0.21, -0.32], [0.355, -0.2], [0.355, -0.13], [0.285, -0.0755], [-0.285, -0.0755], [-0.355, -0.13], [-0.355, -0.2]],
     row: [[2, 'studs', [['GUNS', 'bad', 'panel'], ['LINK', 'bad', 'target']]], [3, 'signs', [['SHIELD LOW', 'bad', 'shieldLow'], ['OVERDRIVE', 'bad', 'boost']]], [2, 'studs', [['SEAL', 'bad', 'power'], ['HAIL', 'bad', 'comms']]]],
-    left: [[4, [[3, 'bars', [['shield', 'cool', 'SHLD'], ['hullLeft', 'bad', 'HULL'], ['thrust', 'bad', 'DRV']]]]], [2, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['POWER', 'bad', 'power']]]]]],
-    right: [[3.6, [[1, 'arms', 'ORDNANCE', { cols: 3, color: 'bad' }]]], [2.6, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'bad', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]]],
+    left: [[2, [[1, 'signs', [['HULL', 'bad', 'hull'], ['FIRE', 'bad', 'fire'], ['ION', 'cool', 'ion'], ['POWER', 'bad', 'power']]]]], [3.6, [[1, 'dials', 'SUIT', [['AIR', 0.8], ['CELL', 0.7]]]]], [3, [[1, 'toggles', [['MASK', 1], ['WARM', 1], ['PURGE', 0]]]]]],
+    right: [[3, [[1, 'arms', 'ORDNANCE', { cols: 3, color: 'bad' }]]], [3.4, [[1.3, 'dials', 'ENGINES', [['1', 0.62], ['2', 0.62]]], [0.8, 'knob', 'BIAS', 7]]], [1.8, [[1, 'signs', [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'bad', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']]]]]],
     cheeks: { x: 0.38, y: -0.166, z: -0.462, w: 0.15, h: 0.135, turn: 0.78 }
   });
   sight(k, T, { x: 0.286, round: true, m: T.shell, trim: T.red, arm: [[0.292, -0.08, -0.518], [0.294, -0.102, -0.53]], armR: 0.012 });
