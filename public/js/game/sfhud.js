@@ -24,7 +24,6 @@ import { isField } from './sfscenery.js';
 import { systemName } from './sfsystems.js';
 import { SF_PREFS } from './sfprefs.js';
 import { foeRGB, radarMark, sideColour } from './sfcolours.js';
-import { isField } from './sfscenery.js';
 
 // The key or, for a pilot on a controller, the button of a control: the key where no button has it.
 const keyFor = (id, pad, state) => (pad && padName(id, state.sfMode)) || keysText(id);
