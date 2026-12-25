@@ -31,6 +31,7 @@ import { hardcoreOn } from './sfhardcore.js';
 import { HitSound } from './sfreticle.js';
 import { FlightCues } from './sfcues.js';
 import { slipHides, slipOut } from './sfslip.js';
+import { isField } from './sfscenery.js';
 
 // Seconds left on a battle clock that are called out; how often (ms) a tail and leaving the battle sound at most, and
 // how long a craft must sit on the pilot's tail first.
@@ -1242,7 +1243,7 @@ export const uiMethods = ({ rideFrac }) => ({
     if (this.world.starfighterMode?.closedTarget?.(u)) return false;
     if (u.isFighter && this.world.jammed(u)) return false; // (a Hero's jamming or flares)
     if (u.isPad && !(u.maxHealth > 0)) return false;
-    return !(u.type && (u.type.bool('Is_Nebula') || u.type.bool('Is_Ion_Storm')));
+    return !isField(u);
   },
 
   // Who has hit the craft the pilot is flying, the latest first (a few of them, for Target My Attacker): the same craft
