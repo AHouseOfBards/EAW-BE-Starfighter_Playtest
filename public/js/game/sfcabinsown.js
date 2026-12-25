@@ -697,8 +697,8 @@ export const umbaran = k => {
   k.both(e => {
     armRest(k, s, e * 0.615, -0.28, 0.12, 0.32);
     // gills down the wall under the sill, where the cabin's air goes out: dark plates, each lapped over the next, a screw in each
-    quilt(k, s, flip(e, [[0.654, -0.305, -0.26], [0.632, -0.305, 0.44], [0.632, -0.13, 0.44], [0.654, -0.13, -0.26]]), 9, 1, { stud: null, out: 0.014, make: (q, w, h, i) => {
-      k.at(0, 0, 0, 0, e * 0.16, 0, () => (k.box(w * 1.12, h * 0.98, 0.007, i % 2 ? s.shell : s.frame, 0.003), k.at(e * w * 0.38, h * 0.4, 0.0035, () => k.bolt(0.0032, s.steel))));
+    quilt(k, s, flip(e, [[0.654, -0.305, -0.26], [0.632, -0.305, 0.44], [0.632, -0.13, 0.44], [0.654, -0.13, -0.26]]), 9, 1, { stud: null, out: 0.014, make: (q, w, h) => {
+      k.at(0, 0, 0, 0, e * 0.16, 0, () => (k.box(w * 1.12, h * 0.98, 0.007, s.tub, 0.003), k.at(e * w * 0.38, h * 0.4, 0.0035, () => k.bolt(0.0032, s.steel))));
     } });
     loom(k, s, [[e * 0.42, -0.27, -0.74], [e * 0.54, -0.285, -0.5], [e * 0.6, -0.285, -0.3]], [[0.008, s.rubber], [0.006, s.trim]], [0.35, 0.7]);
   });
