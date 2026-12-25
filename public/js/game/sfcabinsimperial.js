@@ -78,7 +78,8 @@ function tieBall(k, T, slits = [1, 2, 4, 5], ring = BALL, foot = null, glass = n
       for (const q of [-1, 1]) k.at(0, 0.0085, q * 0.02, -HALF, 0, 0, () => k.bolt(0.0045, T.steel));
     });
   }
-  for (const j of [1, 2, 3])
+  // (one in the middle of each piece of a hoop)
+  for (const j of glass ? [2, 3] : [1, 2, 3])
     for (let i = 0; i < N; i++) {
       if (glass?.(j, i) || (j === 1 && glass?.(0, i))) continue;
       const a = lerp(at(j, i), at(j, (i + 1) % N), 0.5);
@@ -181,6 +182,11 @@ function tieRoots(k, T, { cells = true, open = true, bench = true, sides = [1, -
     wall(k, [[e * 0.53, -0.43, -0.42], [e * 0.53, -0.7, -0.42], [e * 0.53, -0.7, 0.32], [e * 0.53, -0.43, 0.32]], T.tub, [0, -0.5, 0]);
     wall(k, [[e * 0.53, -0.43, -0.42], [e * 0.86, -0.43, -0.42], [e * 0.7, -0.72, -0.42], [e * 0.53, -0.72, -0.42]], T.tub, [0, 0, -9]);
     k.beam([[e * 0.9, -0.43, -0.42], [e * 0.53, -0.43, -0.42], [e * 0.53, -0.43, 0.3]], 0.016, 0.016, T.frame, { to: [0, 0, -0.1], r: 0.004 });
+    // (its edging is let into a bracket on the ball's side)
+    k.at(e * 0.815, -0.428, -0.418, 0, e * 0.3, 0, () => {
+      k.box(0.05, 0.05, 0.046, T.gun, 0.006);
+      for (const y of [-0.013, 0.013]) k.at(-e * 0.012, y, 0.0232, () => k.bolt(0.0042, T.steel));
+    });
     if (cells) for (const z of [-0.33, -0.19, 0.0, 0.14]) {
       k.at(e * 0.72, -0.37, z, 0, 0, HALF, () => {
         k.cyl(0.058, 0.058, 0.27, T.gun, 20, 0.012);
@@ -726,7 +732,7 @@ export function tieDefender(k) {
 // board is for the squadron that follows it, and the chair has a coupling no other has: it feeds the suit of who sits there.
 export function tieAdvanced(k) {
   const red = 0xff2418,
-    T = works({ shell: paint(0x1a1b1f, 0.22), frame: paint(0x3b3e44, 0.26), tub: paint(0x202228, 0.32), dark: paint(0x08090a, 0.25), red: paint(0x6e100c, 0.28), leather: soft(0x0b0b0c, 0.3), gun: bare(0x55585e, 0.26), lamp: red, slot: '#ff2a1a', ink: '#c3c6ca', face: '#0f1012', keys: { r: '#ff2a1c', w: '#cfd3d8', g: '#cfd3d8', b: '#cfd3d8', a: '#ff6a3a' } });
+    T = works({ shell: paint(0x2d2f36, 0.24), frame: paint(0x4a4e56, 0.28), tub: paint(0x33363e, 0.34), dark: paint(0x08090a, 0.25), red: paint(0x6e100c, 0.28), leather: soft(0x0b0b0c, 0.3), gun: bare(0x55585e, 0.26), lamp: red, slot: '#ff2a1a', ink: '#c3c6ca', face: '#0f1012', keys: { r: '#ff2a1c', w: '#cfd3d8', g: '#cfd3d8', b: '#cfd3d8', a: '#ff6a3a' } });
   // the window: not round but eight-sided, at the end of a deep collar of eight black plates with a red line down each edge
   const cy = 0.04,
     oct = (r, z) => Array.from({ length: 8 }, (_, i) => [Math.cos(((i + 0.5) / 8) * Math.PI * 2) * r, cy + Math.sin(((i + 0.5) / 8) * Math.PI * 2) * r, z]),
@@ -944,7 +950,7 @@ export function tiePhantom(k, own = null) {
     k.at(...to(r - 0.027), 0, 0, HALF - 0.075, () => k.cyl(0.021, 0.021, 0.03, T.steel, 6, 0.002));
   });
   // overhead: what the pilot switches when it is time not to be seen
-  k.at(0, 0.62, -0.62, 1.0, 0, 0, () => board(k, T, 0.3, 0.09, [[1, [[1, 'text', 'COILS', 0.9]]], [1.6, [[3, 'toggles', [['1', 1], ['2', 1], ['3', 1], ['4', 1]]], [1, 'signs', [['CHARGE', 'on', 'power']]]]]], { body: 0.04, dots: 22 }));
+  k.at(0, 0.62, -0.62, 1.0, 0, 0, () => board(k, T, 0.3, 0.09, [[1, [[1, 'text', 'COILS', 0.9]]], [1.6, [[3, 'toggles', [['', 1], ['', 1], ['', 1], ['', 1]]], [1, 'signs', [['CHARGE', 'on', 'power']]]]]], { body: 0.04, dots: 22 }));
   if (own) k.both(e => k.beam([[e * 0.11, 0.66, -0.6], [e * 0.006, 0.797, -0.665]], 0.02, 0.012, T.frame, { to: [0, 0.5, -0.4], r: 0.003 }));
   else k.both(e => k.tube([[e * 0.12, 0.655, -0.61], [e * 0.13, 0.71, -0.64], [e * 0.13, 0.74, -0.69]], 0.008, T.rubber));
   tieAft(k, T, { ribs: 5, wide: 0.42 });

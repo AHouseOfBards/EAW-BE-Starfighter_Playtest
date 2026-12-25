@@ -350,14 +350,21 @@ export const kWing = k =>
       // the slab beside the window: the ribs that carry it, padding low down where a shoulder rubs, and the board for the racks
       k.both(e => {
         const q = (t, h) => lerp(lerp(at.a, at.b, t), lerp(at.a, at.T, t), h).map((v, i) => (i ? v : v - 0.004));
-        for (const [t, h] of [[0.3, 0.93], [0.52, 0.94], [0.93, 0.95]]) k.beam([q(t, 0.02), q(t, h)].map(p => m(e, p)), 0.036, 0.024, s.frame, { to: [0, 0.05, -0.3], r: 0.005 });
+        // (square to the slab: it leans in, and a rib that did not would sink into it along one edge)
+        const [u, v] = [at.b, at.T].map(p => p.map((x, i) => x - at.a[i])),
+          n = [u[2] * v[1] - u[1] * v[2], u[0] * v[2] - u[2] * v[0], u[1] * v[0] - u[0] * v[1]],
+          f = -Math.sign(n[0]) / Math.hypot(...n);
+        for (const [t, h] of [[0.3, 0.84], [0.52, 0.9], [0.86, 0.94]]) {
+          const [a, b] = [q(t, 0.02), q(t, h)];
+          k.beam([a, b].map(p => m(e, p)), 0.036, 0.024, s.frame, { to: m(e, lerp(a, b, 0.5).map((x, i) => x + n[i] * f)), r: 0.005 });
+        }
         k.on(flip(e, [q(0.6, 0.22), q(0.885, 0.14), q(0.885, 0.55), q(0.6, 0.76)]), (kit, W, H) => k.at(0, 0, 0.016, () => board(k, s, W, H, e < 0 ? [
           [1, [[1, 'text', 'BOMB BAY', 1]]],
           [3, [[1, 'dials', '', [['DOORS', 0.1], ['HYD', 0.7], ['TEMP', 0.4]]]]],
           [2, [[1, 'signs', [['SHUT', 'good', 'power'], ['WARM', 'on', 'panel']]]]]
         ] : [
           [1, [[1, 'text', 'RELEASE', 1]]],
-          [2.6, [[1, 'toggles', [['1', 1], ['2', 1], ['3', 1], ['4', 1], ['5', 0], ['6', 0]]]]],
+          [2.6, [[1, 'toggles', [['INNER', 1], ['MIDDLE', 1], ['OUTER', 0]]]]],
           [2, [[1, 'signs', [['TRAIN', 'good', 'panel'], ['ALL', 'on', 'alt']]]]]
         ], { dots: 20, body: 0.024 })));
       });
@@ -457,7 +464,33 @@ export const pursuer = k =>
       wall(k, [[0.02, 0.6, -1.3], [-3.4, 0.6, -1.3], [-3.4, 3.9, 1.4], [0.02, 3.9, 1.4]], s.hull, [0, 0, -9], { cell: 0.3 });
       // the gun mount under it, and its barrels
       k.at(-2.8, 0.06, 0, () => k.box(1.15, 1.08, 3.2, s.hull, 0.03));
-      for (const [x, y, l] of [[-2.45, 0.2, 3.4], [-2.7, 0.0, 4.4], [-3.0, 0.1, 4.0], [-3.3, -0.05, 4.8]]) pod(k, x, y, -1.4 - l, [[0.07, 0], [0.08, 0.05], [0.08, l]], s.gun, 8);
+      // (black, as on the ship: a pierced muzzle, a thin barrel, collars, and the sleeve it slides back into)
+      const black = paint(0x1b1c1e, 0.42),
+        bare = paint(0x55584f, 0.5);
+      for (const [x, y, l] of [[-2.45, 0.2, 3.4], [-2.7, 0.0, 4.4], [-3.0, 0.1, 4.0], [-3.3, -0.05, 4.8]]) pod(k, x, y, -1.4 - l, [[0.03, 0.02], [0.05, 0], [0.066, 0.03], [0.066, 0.11], [0.05, 0.13], [0.066, 0.15], [0.066, 0.23], [0.05, 0.25], [0.066, 0.27], [0.066, 0.35], [0.042, 0.4], [0.042, l * 0.5], [0.062, l * 0.5 + 0.03], [0.062, l * 0.5 + 0.12], [0.05, l * 0.5 + 0.15], [0.05, l * 0.72], [0.085, l * 0.72 + 0.04], [0.085, l * 0.82], [0.076, l * 0.82 + 0.02], [0.076, l * 0.88], [0.085, l * 0.88 + 0.02], [0.085, l]], black, 14);
+      // the mount's side: a door with its hinges, a grille over the feed's motor, and a conduit clipped along its foot
+      const at = (x, y, z, f) => k.at(x, y, z, f);
+      at(-2.225, 0.12, -0.72, () => {
+        k.box(0.02, 0.56, 0.74, s.shell, 0.008);
+        for (const z of [-0.2, 0.2]) k.at(0.012, 0.29, z, () => k.box(0.03, 0.05, 0.13, bare, 0.006));
+        for (const [y, z] of [[-0.24, -0.33], [-0.24, 0.33], [0.24, -0.33], [0.24, 0.33], [-0.24, 0], [0, -0.33], [0, 0.33]]) k.at(0.012, y, z, 0, HALF, 0, () => k.bolt(0.014, s.steel));
+        k.at(0.02, -0.12, 0, () => k.box(0.022, 0.03, 0.16, s.steel, 0.005));
+      });
+      at(-2.224, 0.2, 0.08, () => {
+        k.box(0.018, 0.4, 0.44, black, 0.005);
+        for (let i = 0; i < 7; i++) k.at(0.014, -0.15 + i * 0.05, 0, 0, 0, -0.5, () => k.box(0.03, 0.008, 0.4, bare, 0));
+      });
+      k.tube([[-2.2, -0.36, -1.5], [-2.2, -0.36, 1.5]], 0.028, black, { straight: true });
+      for (const z of [-1.2, -0.6, 0, 0.6, 1.2]) at(-2.215, -0.36, z, () => k.box(0.05, 0.09, 0.05, bare, 0.006));
+      // the hull's flat underside over the pod: two hatches let into it, a run of pipe between them, and lamps for a boarding
+      for (const [x, z, w, d] of [[-0.75, -0.35, 0.8, 0.9], [-1.5, 1.2, 0.9, 1.1]]) {
+        k.beam([[x - w / 2, 0.594, z - d / 2], [x + w / 2, 0.594, z - d / 2], [x + w / 2, 0.594, z + d / 2], [x - w / 2, 0.594, z + d / 2]], 0.05, 0.03, bare, { closed: true, to: [x, -9, z], r: 0.006 });
+        for (const e of [-1, 1]) k.at(x + e * w * 0.28, 0.588, z - d / 2 + 0.06, () => k.box(0.12, 0.03, 0.05, black, 0.005));
+        k.at(x, 0.585, z + d * 0.3, () => k.box(0.2, 0.03, 0.035, s.steel, 0.006));
+      }
+      for (const [x, r] of [[-1.42, 0.03], [-1.52, 0.02]]) k.tube([[x, 0.572, -1.25], [x, 0.572, 0.45]], r, black, { straight: true });
+      k.at(-1.47, 0.578, -1.22, () => k.box(0.24, 0.09, 0.12, bare, 0.01));
+      for (const z of [-0.9, -0.4, 0.2]) k.at(-1.46, 0.58, z, () => k.box(0.22, 0.05, 0.05, bare, 0.006));
     }
   });
 
@@ -648,7 +681,7 @@ export const kimogila = k =>
       k.both(e => {
         const P = (u, v) => lerp(lerp(at.a, at.b, u), lerp(at.T, at.u, u), v);
         // plate beside the pilot, riveted on; the shell clips and what is left in them; his cushions behind
-        k.on(flip(e, [P(0.14, 0.16), P(0.86, 0.16), P(0.86, 0.5), P(0.14, 0.5)]), (kit, W, H) => k.at(0, 0, 0.004, () => board(k, s, W, H, e > 0 ? [[0.9, [[1, 'text', 'TORPEDO HOLD', 0.8]]], [1.9, [[1, 'dials', '', [['COLD', 0.3], ['LOAD', 0.8], ['AIR', 0.6]]]]], [2.1, [[1.3, 'toggles', [['HOIST', 0], ['TRAY', 1], ['LAMP', 1]]], [0.7, 'signs', [['STOWED', 'good', 'panel']], 1]]]] : [[0.9, [[1, 'text', 'WAY OUT', 0.8]]], [2.2, [[1, 'guards', '', ['BLOW', 'FLOOD']], [1, 'dials', '', [['OUT', 0.08]]]]], [1.5, [[1, 'signs', [['SHUT', 'good', 'panel'], ['HELD', 'good', 'power']]], [0.6, 'toggles', [['BLEED', 0]]]]]], { body: 0.018, dots: 14 })));
+        k.on(flip(e, [P(0.14, 0.16), P(0.86, 0.16), P(0.86, 0.5), P(0.14, 0.5)]), (kit, W, H) => k.at(0, 0, 0.004, () => board(k, { ...s, big: 1.4 }, W, H, e > 0 ? [[0.9, [[1, 'text', 'TORPEDO HOLD', 0.8]]], [1.9, [[1, 'dials', '', [['COLD', 0.3], ['LOAD', 0.8], ['AIR', 0.6]]]]], [2.1, [[1.3, 'toggles', [['HOIST', 0], ['TRAY', 1], ['LAMP', 1]]], [0.7, 'signs', [['STOWED', 'good', 'panel']], 1]]]] : [[0.9, [[1, 'text', 'WAY OUT', 0.8]]], [2.2, [[1, 'guards', '', ['BLOW', 'FLOOD']], [1, 'dials', '', [['OUT', 0.08]]]]], [1.5, [[1, 'signs', [['SHUT', 'good', 'panel'], ['HELD', 'good', 'power']]], [0.6, 'toggles', [['BLEED', 0]]]]]], { body: 0.018, dots: 14 })));
         quilt(k, s, flip(e, [P(0.12, 0.58), P(0.88, 0.58), P(0.88, 0.92), P(0.16, 0.92)]), 4, 2, { gap: -0.004, m: soft(0x5c2a34, 0.66), stud: worn, d: 0.026, puff: 0.7 });
         quilt(k, s, flip(e, [[0.68, -0.29, -0.1], [0.665, -0.29, 0.47], [0.632, -0.09, 0.47], [0.65, -0.12, -0.1]]), 5, 2, { gap: -0.004, m: soft(0x5c2a34, 0.66), stud: worn, d: 0.03, puff: 0.7 });
         quilt(k, s, flip(e, [[0.598, 0.005, 0.13], [0.592, 0.005, 0.47], [0.4, 0.44, 0.47], [0.405, 0.44, 0.13]]), 3, 4, { gap: -0.004, m: soft(0x5c2a34, 0.66), stud: worn, d: 0.028, puff: 0.7 });

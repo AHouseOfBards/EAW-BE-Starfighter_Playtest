@@ -431,7 +431,7 @@ export function houndstooth(k) {
   k.both(e => {
     for (const x of [0.5, 0.72]) k.at(e * x, -0.13, 0.47, () => k.box(0.05, 1.28, 0.04, s.frame, 0.008));
     k.beam([[e * 0.46, -0.06, 0.462], [e * 0.86, 0.46, 0.462]], 0.04, 0.03, s.frame, { to: [0, 0, 0], r: 0.006 });
-    k.at(e * 0.86, 0.1, 0.474, 0, Math.PI, 0, () => board(k, s, 0.13, 0.3, [[2, [[1, 'vent', '']]], [1, [[1, 'studs', [['HEAT', 'on', 'power']]]]]], { dots: 14, body: 0.02 }));
+    k.at(e * 0.86, 0.1, 0.474, 0, Math.PI, 0, () => board(k, { ...s, big: 1.6 }, 0.13, 0.3, [[2, [[1, 'vent', '']]], [1, [[1, 'studs', [['HEAT', 'on', 'power']]]]]], { dots: 14, body: 0.02 }));
   });
   // the wall behind: a door for something seven feet tall, dogged shut
   k.at(0, 0.02, 0.48, 0, Math.PI, 0, () => {
@@ -856,9 +856,9 @@ export function skipray(k) {
     });
     k.at(0, 0.088, 0.02, -0.5, 0, 0, () => k.sign('ION GUNS', 0.1, 0.02, s.lit.cool, 'alt', { size: 0.6 }));
   });
-  k.at(0.78, -0.24, -0.525, -0.3, 0, 0, () => board(k, s, 0.36, 0.09, [[1, [[3, 'bars', [['power', 'cool', '1'], ['power', 'cool', '2'], ['power', 'cool', '3']]], [3, 'guards', '', ['SAFE', 'BURST']], [2, 'knob', 'GAIN']]]], { dots: 20 }));
-  k.at(1.14, -0.185, -0.53, -0.1, -0.22, 0, () => board(k, s, 0.28, 0.17, [[3, [[1, 'readout', 'TARGET MASS', 'on', 9]]], [2, [[1, 'keys', '', ['wwrwwb', 'wawwgw']]]]], { body: 0.03, dots: 18 }));
-  k.at(1.38, -0.19, -0.5, -0.1, -0.55, 0, () => board(k, s, 0.16, 0.16, [[1, [[1, 'speaker', 'INTERCOM']]], [1, [[1, 'signs', [['TURRET', 'on', 'comms']], 1]]]], { body: 0.03, dots: 18 }));
+  k.at(0.78, -0.24, -0.525, -0.3, 0, 0, () => board(k, { ...s, big: 1.5 }, 0.36, 0.09, [[1, [[3, 'bars', [['power', 'cool', '1'], ['power', 'cool', '2'], ['power', 'cool', '3']]], [3, 'guards', '', ['SAFE', 'BURST']], [2, 'knob', 'GAIN']]]], { dots: 20 }));
+  k.at(1.14, -0.185, -0.53, -0.1, -0.22, 0, () => board(k, { ...s, big: 1.6 }, 0.28, 0.17, [[3, [[1, 'readout', 'TARGET MASS', 'on', 9]]], [2, [[1, 'keys', '', ['wwrwwb', 'wawwgw']]]]], { body: 0.03, dots: 18 }));
+  k.at(1.38, -0.19, -0.5, -0.1, -0.55, 0, () => board(k, { ...s, big: 1.4 }, 0.16, 0.16, [[1, [[1, 'speaker', 'INTERCOM']]], [1, [[1, 'signs', [['TURRET', 'on', 'comms']], 1]]]], { body: 0.03, dots: 18 }));
   // ---- consoles: along the left wall, and between the seats
   const box = (x0, x1, z1) => {
     wall(k, [[x0, -0.325, -0.56], [x1, -0.325, -0.56], [x1, -0.325, z1], [x0, -0.325, z1]], s.shell, [0, 9, 0]);
@@ -896,8 +896,8 @@ export function skipray(k) {
     [0.06, 0.24, [[3, [[1, 'dials', 'CABIN', [['AIR', 0.7], ['TEMP', 0.5]]]]], [2, [[1, 'socket', 'SUIT', 2]]]]]
   ], { dots: 18 });
   shelf(k, s, 1.16, 0.22, -0.325, [
-    [-0.4, 0.28, [[1, [[1, 'keys', 'ION CONTROL', ['wwrww', 'wbwww', 'wwwgw']]]]]],
-    [-0.06, 0.28, [[3, [[1, 'guards', '', ['ARM 1', 'ARM 2', 'ARM 3']]]], [2, [[1, 'hazard']]]]]
+    [-0.4, 0.28, [[1, [[1, 'keys', '', ['wwrww', 'wbwww', 'wwwgw']]]]]],
+    [-0.06, 0.28, [[3, [[1, 'guards', '', ['', '', '']]]], [2, [[1, 'hazard']]]]]
   ], { dots: 16 });
   // ---- seats: his in use; hers turned a little away, the harness done up over nobody
   stick(k, [0, -0.825, -0.34], 0.43, s, () => grip(k, s));

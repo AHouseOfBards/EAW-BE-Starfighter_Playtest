@@ -411,7 +411,9 @@ export function breakers(p, x, y, n, step, labels, ink = INK) {
     const a = x + i * step;
     p.round(a, y, 0.42, { color: '#77797c', high: 0.2, rough: 0.4, metal: 0.7 });
     p.round(a, y, 0.3, { color: '#141415', high: 1.1, rough: 0.5 });
-    p.text(labels[i % labels.length], a, y - 0.78, 0.26, ink);
+    // (as large as fits between two of them; a bare number or letter would tell him nothing and is left off)
+    const t = labels[i % labels.length];
+    if (!/^(\d*|[A-Z])$/.test(t)) p.text(t, a, y - 0.84, Math.min(0.38, (step - 0.14) / (t.length * 0.66)), ink);
   }
 }
 // The slot of a bar (Kit.bar goes in it), with marks beside it.
@@ -424,7 +426,7 @@ export function gauge(p, x, y, w, h, label, ink = INK) {
 export function cards(p, x, y, w, label, color = '#b9862a', ink = INK) {
   p.rect(x, y, w, 0.55, { color: '#050505', high: -1.8, rough: 0.8, r: 0.06 });
   p.rect(x + 0.2, y + 0.12, w - 0.4, 0.3, { color, high: 0.6, rough: 0.5 });
-  p.text(label, x + w / 2, y + 0.95, 0.3, ink);
+  p.text(label, x + w / 2, y + 0.95, 0.4, ink);
 }
 
 // Lit slots in broken rows, as on the fleet's consoles.
@@ -475,8 +477,10 @@ export function materials(c) {
 }
 const css = hex => '#' + hex.toString(16).padStart(6, '0');
 // A word on a panel, or as many signs as it has letters.
+// (`s.big`: how much larger the words are on a board that hangs far from him)
 function say(s, p, text, x, y, size, ink = s.ink, o = {}) {
   if (!text) return;
+  size *= s.big || 1;
   if (!s.glyphs) return p.text(text, x, y, size, ink, { lit: 0.5, ...o }); // (lit from behind, so it reads in the dark)
   const n = Math.max(2, Math.min(7, Math.round(text.length * 0.7)));
   let seed = 7;
@@ -839,9 +843,12 @@ export const KNOBS = {
     k.at(-0.01, 0.0325, 0.01, -HALF + 0.1, 0, 0, () => k.lamp(0.016, 0.008, 0.004, s.lit.cool, 'boost', { level: 1.8 }));
   },
   // a ball
+  // (rubber with two grooves for the fingers on a turned collar; the craft's colour only on the cap)
   ball: s => k => {
-    k.at(0, 0.004, 0, () => k.ball(0.021, s.trim, { seg: 20 }));
-    k.at(0, 0.025, 0, -HALF, 0, 0, () => k.lamp(0.01, 0.01, 0.004, s.lit.on, 'boost', { round: true, level: 1.6 }));
+    k.lathe([[0.0085, -0.026], [0.0125, -0.024], [0.0125, -0.017], [0.0105, -0.0155], [0.0145, -0.0135]], s.steel || s.gun, { seg: 20, sharp: 0.7 });
+    k.lathe([[0.0145, -0.0145], [0.0195, -0.009], [0.0222, -0.002], [0.0205, -0.0002], [0.0205, 0.001], [0.0226, 0.0026], [0.0222, 0.0084], [0.0202, 0.0098], [0.0202, 0.011], [0.021, 0.0126], [0.0188, 0.0172]], s.rubber, { seg: 26, sharp: 0.35 });
+    k.lathe([[0.0188, 0.0168], [0.0176, 0.0196], [0.0128, 0.0224], [0.0075, 0.0232]], s.trim, { seg: 26, sharp: 0.5 });
+    k.at(0, 0.0232, 0, -HALF, 0, 0, () => k.lamp(0.01, 0.01, 0.004, s.lit.on, 'boost', { round: true, level: 1.6, body: s.gun }));
   },
   // two levers side by side, an engine each
   twin: s => k =>
