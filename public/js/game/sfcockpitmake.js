@@ -31,7 +31,7 @@ export function makeCabin(id, load = '') {
       inside,
       outside,
       glass,
-      moving: k.moving.map(({ name, pivot, hull }, i) => ({ name, pivot, hull, shape: rest[i] })),
+      moving: k.moving.map(({ name, pivot, hull, face }, i) => ({ name, pivot, hull, face, shape: rest[i] })),
       panels: k.panels(),
       screens: k.screens.map(s => ({ ...s, m: s.m.toArray() })),
       scopes: k.scopes.map(s => ({ ...s, m: s.m.toArray() })),

@@ -129,7 +129,7 @@ export class Kit {
     this.out = shape;
     this.hull = hull ? 1 : 0;
     fn(this);
-    this.moving.push({ name, shape, pivot: p.toArray(), hull });
+    this.moving.push({ name, shape, pivot: p.toArray(), hull, face: V3(0, 0, 1).transformDirection(this.m).toArray() });
     this.out = was;
     this.hull = h;
   }
