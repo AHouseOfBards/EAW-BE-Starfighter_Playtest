@@ -15,6 +15,7 @@ export function stone(k, s, corners, up, faces, { lamp = null, to = [0, 0.05, 0]
     n = [0, 1, 2].map(q => up[q] - mid[q]),
     l = Math.hypot(...n) || 1,
     off = (p, d) => p.map((v, q) => v + (n[q] / l) * d);
+  const ends = k.ends.length;
   corners.forEach((p, i) => {
     const q = corners[(i + 1) % 4];
     wall(k, [p, q, up, up], faces[i % 2], to, { edge: 0.4 });
@@ -22,6 +23,7 @@ export function stone(k, s, corners, up, faces, { lamp = null, to = [0, 0.05, 0]
     if (i % 2) return;
     for (const t of [0.22, 0.4, 0.62]) k.beam([off(lerp(p, up, t), 0.0012), off(lerp(q, up, t), 0.0012)], 0.0028, 0.0024, t === 0.4 ? steel : s.trim, { to: off(mid, 9), r: 0.0004 });
   });
+  k.ends.length = ends; // (its lines stop on its edges: sfcabinfit.js is not to draw them out to a wall)
   k.at(...up, () => k.ball(0.0055, steel, { seg: 8 }));
   for (const p of corners) k.at(...off(lerp(p, up, 0.02), 0.001), () => k.ball(0.0072, steel, { seg: 6 }));
   if (lamp) for (const i of [1, 3]) strip(k, [off(lerp(corners[i], up, 0.3), 0.003), off(lerp(corners[(i + 1) % 4], up, 0.3), 0.003)], 0.0035, 0x58b4ff, { name: 'panel', level: 0.9, body: s.dark });
@@ -186,7 +188,7 @@ export function chiss(k, own = null) {
 export function veteran(k, own = null) {
   const s = materials({ shell: 0x5c5f5c, frame: 0x71746f, tub: 0x3b3d3b, trim: 0xb06a1c, hull: 0x8b8b84, mark: 0x6a5232, floor: 0x4a4b48, leather: 0x4b3a28, roll: 0x3b372d, web: 0x8d8262, face: '#292b2a', ink: '#d3cdb6', lit: { on: 0xff9a2e, good: 0x46d69a, cool: 0x7fc8d8 }, ...own?.tint }),
     canvas = soft(own?.canvas || 0x6b6450, 0.78),
-    slag = bare(0x504c46, 0.5),
+    slag = bare(0x77736a, 0.46),
     brass = bare(0x9c8344, 0.34),
     red = paint(0x8a2a1e, 0.5),
     patch = paint(0x7d7a6c, 0.6),
@@ -227,7 +229,7 @@ export function veteran(k, own = null) {
   }
   const kit = {
     sill,
-    lip: { line: [[0, -0.0735], [0.2, -0.0735], [0.246, -0.077], [0.268, -0.0885]], thick: 0.046, tall: 0.02, m: s.roll, roll: canvas, r: 0.009 },
+    lip: { line: [[0, -0.0735], [0.2, -0.0735], [0.246, -0.077], [0.268, -0.0885]], thick: 0.046, tall: 0.02, m: s.roll, roll: canvas, r: 0.009, socket: 0.588 },
     plate: { line: [[-0.255, -0.238], [0.255, -0.238], [0.281, -0.228], [0.293, -0.203], [0.293, -0.12], [0.281, -0.0955], [0.255, -0.0865], [-0.255, -0.0865], [-0.281, -0.0955], [-0.293, -0.12], [-0.293, -0.203], [-0.281, -0.228]], m: patch, deep: 0.06 },
     warn: { y: -0.0832, z: -0.4825, w: 0.048, step: 0.054, list: [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']] },
     face: { row: [[4, 'toggles', [['MAIN', 1], ['PUMP', 1], ['VENT', 0], ['LTS', 1]]], [3, 'guards', '', ['ARM', 'ION']], [3, 'studs', [['GUNS', 'on', 'panel'], ['ION', 'cool', 'alt'], ['TAIL', 'good', 'panel']]]] },

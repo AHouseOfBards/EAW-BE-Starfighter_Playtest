@@ -301,13 +301,16 @@ export function port(k, s, quad, r, { w = 0.05, h = 0.05, m = s.frame, fill = m,
   }
   if (glass) pane(k, ...line);
 }
-// A bead of weld along `path`: a drop for every stop of the rod.
+// A bead of weld along `path`: a ripple for every stop of the rod, and not quite straight.
 export function weld(k, path, m, r = 0.005) {
+  const ends = k.ends.length;
   for (let q = 0; q < path.length - 1; q++) {
     const [a, b] = [path[q], path[q + 1]],
-      n = Math.max(3, Math.round(Math.hypot(...a.map((v, i) => v - b[i])) / (r * 1.05)));
-    for (let i = 0; i <= n; i++) k.at(...lerp(a, b, i / n).map((v, j) => (j === 1 ? v + (k.rnd() - 0.5) * r * 0.35 : v)), 0, 0, 0, () => k.ball(r * (0.8 + 0.25 * k.rnd()), m, { seg: 7 }));
+      n = Math.max(2, Math.round(Math.hypot(...a.map((v, i) => v - b[i])) / 0.022)),
+      wave = i => (i && i < n ? (k.rnd() - 0.5) * r * 0.4 : 0);
+    k.tube(Array.from({ length: n + 1 }, (_, i) => lerp(a, b, i / n).map(v => v + wave(i))), r, m, { seg: 7, ribs: 0.9 / r });
   }
+  k.ends.length = ends;
 }
 
 // A shell with no corner in it, closed behind: `rows` front to back, [z, half its width, its top, its bottom, how square it is
