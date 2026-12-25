@@ -873,6 +873,8 @@ export function bwing(k) {
     panes: [['-a', 'a', 't', '-t'], ['p', 'm', 'v', 'q'], ['m', 'b', 'v']],
     skins: [[['a', 'p', 'q', 't'], s.shell], [['T', 't', 'u', 'U'], s.shell], [['t', 'v', 'w', 'u'], s.shell], [['v', 'b', 'c', 'w'], s.shell], [['-t', 'T', 't'], s.shell], [['-c', 'c', 'w', '-w'], s.tub], [['-w', 'w', 'u', '-u'], s.tub], [['-u', 'u', 'U'], s.tub]]
   });
+  // (a rib along the seam of the roof and the wall behind the head)
+  k.beam([[-0.33, 0.39, 0.484], [0, 0.464, 0.484], [0.33, 0.39, 0.484]], 0.036, 0.02, s.frame, { to: [0, 0, 0.2], r: 0.004 });
   // ---- the great ring: its race, the rollers it runs on, and the marked band that turns with the craft
   const race = Array.from({ length: 48 }, (_, i) => ring((i / 48) * Math.PI * 2, 0.045, R - 0.018));
   k.beam(race, 0.085, 0.05, s.frame, { closed: true, to: [0, Y, 0.045], r: 0.008 });
@@ -1386,8 +1388,8 @@ export function falcon(k) {
       // (the wall under the sill at z: how far out it is at the height y)
       at = (y, z) => (0.86 + (Math.min(z, 0.05) + 1.62) * 0.2994) * (1 - 0.3249 * Math.abs((y - CY) / (0.86 + (Math.min(z, 0.05) + 1.62) * 0.2994))) - 0.012,
       q = (z0, z1, y0, y1) => (e > 0 ? [[z0, y0], [z1, y0], [z1, y1], [z0, y1]] : [[z1, y0], [z0, y0], [z0, y1], [z1, y1]]).map(([z, y]) => o(at(y, z), y, z));
-    quilt(q(-0.5, 0.02, -0.31, -0.13), 5, 2);
-    quilt(q(0.12, 0.9, -0.31, 0.04), 6, 3);
+    quilt(q(-0.5, 0.02, -0.31, -0.13), 4, 2);
+    quilt(q(0.12, 0.9, -0.31, 0.04), 5, 3);
     k.tube([o(at(-0.1, -0.63) - 0.03, -0.105, -0.63), o(at(-0.09, 0) - 0.045, -0.09, 0), o(at(0.0, 0.12) - 0.03, 0.02, 0.14), o(at(0.07, 0.5) - 0.02, 0.075, 0.4), o(at(0.07, 0.5) - 0.02, 0.075, 0.93)], 0.014, s.gun);
     k.tube([o(at(-0.12, -0.63) - 0.055, -0.13, -0.63), o(at(-0.12, 0) - 0.07, -0.115, 0), o(at(-0.03, 0.12) - 0.05, -0.015, 0.14), o(at(0.05, 0.5) - 0.045, 0.045, 0.4), o(at(0.05, 0.5) - 0.045, 0.045, 0.93)], 0.008, s.trim);
     // (both come out of one box on the wall, by the dash)
@@ -1427,11 +1429,11 @@ export function falcon(k) {
     const E = [[-9.4, -11.3], [-6.1, -5.2], [-3.3, 0.2], [-2.4, 3.4], [-1.9, 8]],
       I = [[-12.6, -11.3], [-11.6, -5.2], [-11, 0.2], [-11, 3.4], [-11, 8]],
       up = (q, y) => q.map(([x, z]) => [x, y, z]);
-    skin(k, up(E, 0.55), up(I, 1.35), s.hull, [0, -9, 0], { cell: 0.8 });
+    skin(k, up(E, 0.55), up(I, 1.35), s.hull, [0, -9, 0], { cell: 1.1 });
     skin(k, up(E, 0.55), up(E.map(([x, z]) => [x - 0.35, z]), -0.1), s.hull, [-20, 0, 0], { cell: 0.6 });
-    skin(k, up(E.map(([x, z]) => [x - 0.35, z]), -0.1), up(E.map(([x, z]) => [x - 0.35, z]), -1.3), s.gun, [-20, 0, 0], { cell: 0.6 });
+    skin(k, up(E.map(([x, z]) => [x - 0.35, z]), -0.1), up(E.map(([x, z]) => [x - 0.35, z]), -1.3), s.gun, [-20, 0, 0], { cell: 1.2 });
     skin(k, up(E.map(([x, z]) => [x - 0.35, z]), -1.3), up(E, -1.7), s.hull, [-20, 9, 0], { cell: 0.6 });
-    wall(k, [[-9.4, 0.55, -11.3], [-12.6, 1.35, -11.3], [-12.6, -1.8, -11.3], [-9.4, -1.7, -11.3]], s.hull, [-11, 0, -20], { cell: 0.6 });
+    wall(k, [[-9.4, 0.55, -11.3], [-12.6, 1.35, -11.3], [-12.6, -1.8, -11.3], [-9.4, -1.7, -11.3]], s.hull, [-11, 0, -20], { cell: 1.2 });
     // what lines the rim's groove: two rows of low covers that stand on its floor end to end, a hand high at the most, the
     // seams between them, two pipes along it, and a rib every few metres that goes over all of it
     for (let i = 0; i < E.length - 2; i++) {
@@ -1440,13 +1442,13 @@ export function falcon(k) {
       k.at(a[0] - 0.35, 0, a[1], 0, Math.atan2(b[0] - a[0], b[1] - a[1]), 0, () => {
         for (const [y, h, m] of [[-0.31, 0.32, 1.5], [-0.87, 0.52, 1.1]])
           for (let z = 0.05; z < l - 0.15; ) {
-            const w = Math.min(l - z - 0.03, m * (0.4 + k.rnd() * 0.9)),
+            const w = Math.min(l - z - 0.03, m * (0.55 + k.rnd() * 0.9)),
               d = 0.05 + k.rnd() * 0.09,
               v = k.rnd();
             k.at(d / 2 - 0.02, y, z + w / 2, () => k.box(d + 0.04, h, w, v < 0.62 ? s.hull : s.gun, 0.015));
             // (every third has a cover of its own, or a grille of bars)
-            if (v > 0.8 && w > 0.4) for (let q = -2; q < 3; q++) k.at(d, y + q * h * 0.15, z + w / 2, () => k.box(0.05, h * 0.06, w - 0.14, s.hull, 0.008));
-            else if (v < 0.2 && w > 0.4) k.at(d, y, z + w / 2, () => k.box(0.045, h * 0.6, w * 0.6, s.hull, 0.01));
+            if (v > 0.8 && w > 0.4) for (let q = -2; q < 3; q++) k.at(d, y + q * h * 0.15, z + w / 2, () => k.box(0.05, h * 0.06, w - 0.14, s.hull, 0, { no: '-x' }));
+            else if (v < 0.2 && w > 0.4) k.at(d, y, z + w / 2, () => k.box(0.045, h * 0.6, w * 0.6, s.hull, 0.01, { no: '-x' }));
             z += w + 0.03;
           }
         for (let z = l > 4 ? 1.1 : 1.6; z < l; z += 2.3) k.at(0.1, -0.7, z, () => k.box(0.24, 1.2, 0.09, s.hull, 0.015));
