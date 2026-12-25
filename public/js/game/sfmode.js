@@ -54,7 +54,6 @@ export const FA_LAST_FIGHT = 240;
 export const FA_FRIGATE_TOLL = 0.1;
 const LAST_STRIKE_FIRST = 12,
   LAST_STRIKE_EVERY = 62,
-  LAST_STRIKE_TIME = 58,
   LAST_STRIKE_HIT = 0.2,
   LAST_BARE_STRIKE = 1.5,
   LAST_SHIP_FIRE = 0.35;
@@ -1220,7 +1219,8 @@ export class StarfighterMode {
     this.triggerBomberStrikeEvent(b, true);
     this.activeEvent ? (this.strikeLate = first) : (this.activeEvent = first);
     if (!this.activeEvent) return;
-    this.activeEvent.expiresAt = this.time + LAST_STRIKE_TIME;
+    // (both leave together, as the next ones come: endStrikes)
+    this.activeEvent.expiresAt = this.time + LAST_STRIKE_EVERY + 1;
     this.world.onEvent('sfPhaseBanner', {
       kind: 'bomber_raid',
       attackerTeamId: a.team.id,
