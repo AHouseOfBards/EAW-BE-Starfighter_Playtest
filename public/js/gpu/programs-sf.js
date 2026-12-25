@@ -390,7 +390,7 @@ fn ggx(nh: f32, a: f32) -> f32 { let a2 = a * a; let d = nh * nh * (a2 - 1.0) + 
   let kind = v.vLook.x; var met = v.vLook.y; var rough = v.vLook.z; var edge = v.vLook.w; if (kind < 0.5 && edge >= 1.0) { edge = 1.0 - smoothstep(0.0015, 0.006, (1.0 - abs(edge - 2.0)) * v.vPart.y * select(1.0, 0.4, v.vPart.x < -0.5)); } var emit = 0.0; var base = v.vTint.rgb; var d: vec4f; var glow = vec3f(0.0);
   if (kind < 3.5) {
     if (kind < 0.5) { d = textureSampleGrad(paintT, paintS, v.vUv, ux, uy); } else if (kind < 1.5) { d = textureSampleGrad(metalT, metalS, v.vUv, ux, uy); }
-    else if (kind < 2.5) { d = textureSampleGrad(softT, softS, v.vUv, ux, uy); } else { d = textureSampleGrad(treadT, treadS, v.vUv, ux, uy); }
+    else if (kind < 2.5) { d = textureSampleGrad(softT, softS, v.vUv * 2.5, ux * 2.5, uy * 2.5); } else { d = textureSampleGrad(treadT, treadS, v.vUv, ux, uy); }
     base *= d.a * d.a * 2.0; rough += (d.b - 0.5) * 0.7;
   } else {
     let c = textureSampleGrad(sheetT, sheetS, v.vUv, ux, uy); d = textureSampleGrad(reliefT, reliefS, v.vUv, ux, uy);
@@ -471,10 +471,10 @@ fn lean(e: vec2f, N: vec3f, ux: vec2f, uy: vec2f) -> vec3f { let p2 = cross(PY, 
 ${own}  }
   N = normalize(N + b); rough = clamp(rough, 0.14, 1.0); let nv = clamp(dot(N, V), 0.02, 1.0); let a = rough * rough; let F0 = mix(vec3f(0.04), base, met); let own = vec3f(cabin[7].w, cabin[8].w, cabin[9].w);
   if (hull) { win = 1.0; }
-  let L = cabin[0].xyz; let nd = dot(N, L); let nl = max(nd, 0.0); let through = max(clear, meat * 0.12); var lit = 1.0; if (!hull && (nl > 0.0 || through > 0.01)) { lit = openAt(vP, L, 0.0); }
+  let L = cabin[0].xyz; let nd = dot(N, L); let nl = max(nd, 0.0); let through = max(clear, meat * 0.12); var lit = 1.0; if (!hull && (nl > 0.0 || through > 0.01)) { lit = openAt(vP, L, select(0.0, 2.4, kind > 4.5)); if (kind > 4.5) { lit *= smoothstep(0.01, 0.13, win); } }
   let sun = cabin[1].rgb * (lit * cabin[0].w); let sunD = sun * (nl * mix(0.3, 1.0, ao) + through * max(0.35 - nd, 0.0) * vec3f(1.0, 0.45, 0.28));
   var amb = skyAt(N) * (0.035 + 1.25 * win) * ao;
-  let R = reflect(-V, N); var see = 1.0; if (!hull) { see = openAt(vP, R, 2.0 + rough * 6.0); } var env = skyAt(R) * see + skyAt(-R) * 0.04;
+  let R = reflect(-V, N); var see = 1.0; if (!hull) { see = openAt(vP, R, max(2.0 + rough * 6.0, 5.6 * meat)); } var env = skyAt(R) * see + skyAt(-R) * 0.04;
   for (var i = 0; i < 2; i++) { let g = cabin[5 + i]; var to = g.xyz - vP; let s2 = dot(to, to); to *= inverseSqrt(s2 + 1e-5); let c = cabin[7 + i].rgb / (1.0 + s2 * g.w) * select(1.0, 0.0, hull);
     amb += c * (0.2 + 0.8 * max(dot(N, to), 0.0)) * ao; env += c * 1.6 * pow(max(dot(R, to), 0.0), mix(40.0, 3.0, rough)); }
   amb += own * near * mix(0.4, 1.0, ao);
@@ -491,19 +491,27 @@ ${own}  }
   return vec4f(seen(col, v.pos.xy), 1.0);
 }`
 });
-const sfPitGrown = living('sfPitGrown', `    let bone = vLook.y; let flesh = vLook.w; win = vUv.x; clear = vUv.y; near = vPart.y;
-    var b1 = vec3f(0.0); var c = three(paintT, paintS, 3.1, vec3f(0.0), 1.0, &b1); if (hull) { c = mix(c, three(paintT, paintS, 0.5, vec3f(0.2), 1.0, &b1), 0.5); } let big = three(paintT, paintS, 0.83, vec3f(0.4), 1.0, &b1).y;
+const grown = (crust, stem) => `    let bone = vLook.y; let flesh = vLook.w; win = vUv.x; clear = vUv.y; near = vPart.y;
+    ${crust}
     var h = clamp(c.y * 0.6 + big * 0.56 - 0.07, 0.0, 1.0);
     let wb = smoothstep(0.3, 0.7, bone + (0.5 - h) * 0.7 * step(0.02, bone)); let wf = smoothstep(0.3, 0.7, flesh + (0.5 - h) * 0.7 * step(0.02, flesh));
     let rub = smoothstep(0.62, 0.95, h + (stain.y - 0.5) * 0.7); let wet = smoothstep(0.52, 0.7, stain.y) * (1.0 - smoothstep(0.45, 0.75, h));
     var col = base * mix(0.12, 1.15, smoothstep(0.12, 0.72, h)) * mix(vec3f(1.1, 0.94, 0.86), vec3f(0.88, 0.96, 1.12), smoothstep(0.4, 0.6, stain.y)) * (0.6 + 0.8 * stain.x); col = mix(col, vec3f(dot(col, vec3f(0.4))) * vec3f(2.1, 1.9, 1.7) + 0.012, rub * 0.55);
     var rg = rough + (c.x - 0.5) * 0.7 - rub * 0.12 - wet * 0.36; var dark = 0.25 + 0.75 * smoothstep(0.05, 0.6, h); b = b1;
-    if (wb > 0.004) { var b2 = vec3f(0.0); let d = three(metalT, metalS, 4.0, vec3f(0.13), 0.9, &b2);
+    if (wb > 0.004) { var b2 = vec3f(0.0); ${stem}
       col = mix(col, base * mix(vec3f(0.3, 0.2, 0.13), vec3f(1.15), smoothstep(0.1, 0.75, d.y)) * mix(vec3f(0.72, 0.6, 0.48), vec3f(1.05), smoothstep(0.35, 0.65, stain.y)), wb); rg = mix(rg, rough + (d.x - 0.5) * 0.6, wb); dark = mix(dark, 0.45 + 0.55 * d.y, wb); b = mix(b, b2, wb); h = mix(h, d.y, wb); }
     if (wf > 0.004) { var b2 = vec3f(0.0); let d = three(softT, softS, 4.6, vec3f(0.57), 0.8, &b2); let d2 = three(softT, softS, 13.0, vec3f(0.2), 0.35, &b2); let f = d.y * 0.75 + d2.y * 0.25;
       col = mix(col, base * mix(vec3f(0.5, 0.36, 0.36), vec3f(1.15, 1.08, 1.05), smoothstep(0.1, 0.8, f)) * (0.65 + 0.7 * stain.y), wf); rg = mix(rg, rough + (d.x - 0.45) * 0.9, wf); dark = mix(dark, 0.35 + 0.65 * f, wf); b = mix(b, b2, wf); h = mix(h, f, wf); meat = wf; }
     base = col; rough = rg; ao *= dark; clear *= smoothstep(0.05, 0.75, h);
-`);
+`;
+const sfPitGrown = living('sfPitGrown', grown(
+  `var b1 = vec3f(0.0); var c = three(paintT, paintS, 3.1, vec3f(0.0), 1.0, &b1); if (hull) { c = mix(c, three(paintT, paintS, 0.5, vec3f(0.2), 1.0, &b1), 0.5); } let big = three(paintT, paintS, 0.83, vec3f(0.4), 1.0, &b1).y;`,
+  `let d = three(metalT, metalS, 4.0, vec3f(0.13), 0.9, &b2);`
+));
+const sfPitSekot = living('sfPitSekot', grown(
+  `var b1 = vec3f(0.0); let c = three(paintT, paintS, 3.4, vec3f(0.0), 1.0, &b1) * 0.62 + three(paintT, paintS, 9.7, vec3f(0.27), 0.7, &b1) * 0.38; let big = 0.25 + 0.5 * stain.x;`,
+  `let d = three(metalT, metalS, 5.2, vec3f(0.13), 0.9, &b2) * 0.6 + three(metalT, metalS, 14.0, vec3f(0.41), 0.6, &b2) * 0.4;`
+));
 const sfPitCov = living('sfPitCov', `    let polish = vLook.y; let pad = vLook.w; let chased = vUv.y; win = vUv.x; near = vPart.y; clear = 0.0;
     var b1 = vec3f(0.0); let c = three(paintT, paintS, select(1.7, 0.6, hull), vec3f(0.1), 0.6, &b1); met = 0.74;
     let scuff = smoothstep(0.5, 0.72, stain.y * 0.55 + stain.x * 0.5) * (1.0 - 0.6 * polish); var dark = 1.0;
@@ -532,4 +540,4 @@ const sfPitGlass = pit({
 }`
 });
 
-families.push(sfFx, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPit, sfPitGrown, sfPitCov, sfPitGlass);
+families.push(sfFx, sfBolt, sfBoltShade, sfStreak, sfDome, sfWaterBed, sfWaterTop, sfTuft, sfPit, sfPitGrown, sfPitSekot, sfPitCov, sfPitGlass);

@@ -169,7 +169,7 @@ const MAKE = {
     scratch(h, t, R, n, 50, r, 0.7, 0.05);
     return reliefOf(h, n, n, 0.45, R, t);
   },
-  // Leather and rubbered cloth: a net of small creases round soft cells
+  // Leather and rubbered cloth: a net of small shallow creases round soft cells, about a millimetre across
   soft(n) {
     const r = random(37),
       h = new Float32Array(n * n),
@@ -205,7 +205,7 @@ const MAKE = {
     noise(h, n, 9, 0.9, r);
     noise(t, n, 6, 0.05, r);
     noise(R, n, 5, 0.12, r);
-    return reliefOf(h, n, n, 0.4, R, t);
+    return reliefOf(h, n, n, 0.24, R, t);
   },
   // Floor plate: raised lozenges two ways, their tops rubbed bright by boots, dirt between
   tread(n) {
@@ -407,7 +407,7 @@ void main() {
   float kind = vLook.x, met = vLook.y, rough = vLook.z, edge = vLook.w, emit = 0.0; if (kind < 0.5 && edge >= 1.0) edge = 1.0 - smoothstep(0.0015, 0.006, (1.0 - abs(edge - 2.0)) * vPart.y * (vPart.x < -0.5 ? 0.4 : 1.0)); vec3 base = vTint.rgb, glow = vec3(0.0); vec4 d;
   if (kind < 3.5) {
     if (kind < 0.5) d = textureGrad(paint, vUv, ux, uy); else if (kind < 1.5) d = textureGrad(metal, vUv, ux, uy);
-    else if (kind < 2.5) d = textureGrad(soft, vUv, ux, uy); else d = textureGrad(tread, vUv, ux, uy);
+    else if (kind < 2.5) d = textureGrad(soft, vUv * 2.5, ux * 2.5, uy * 2.5); else d = textureGrad(tread, vUv, ux, uy);
     base *= d.a * d.a * 2.0; rough += (d.b - 0.5) * 0.7;
   } else {
     vec4 c = textureGrad(sheet, vUv, ux, uy); d = textureGrad(relief, vUv, ux, uy);

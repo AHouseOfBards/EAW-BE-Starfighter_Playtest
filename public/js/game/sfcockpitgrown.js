@@ -4,7 +4,7 @@
 // dark and ridges rubbed; and thin places let light through and glow. The light of the ship's own organs on what is near them,
 // and how much of the windows each place sees, are worked out once when the cabin is made (`lightGrown`).
 //
-// The WebGPU twin is `sfPitGrown` in gpu/programs-sf.js: change both together.
+// The WebGPU twins are `sfPitGrown`, `sfPitSekot` and `sfPitCov` in gpu/programs-sf.js: change both together.
 
 import { LIGHT, PIT_VERT, ROWS, noise, random, reliefOf } from './sfcockpitlook.js';
 import { GROWN, SINEW } from './sfcabinsclay.js';
@@ -12,16 +12,17 @@ import { GROWN, SINEW } from './sfcabinsclay.js';
 const smoothstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // The nearest of `c` by `c` scattered places to every dot of the square, which repeats: `fn(dot, how far in cells, how far the
-// next one, a number of its own 0 to 1)`.
-function cells(n, c, r, fn) {
-  const px = Float32Array.from({ length: c * c }, r),
-    py = Float32Array.from({ length: c * c }, r),
-    own = Float32Array.from({ length: c * c }, r),
-    k = c / n;
+// next one, a number of its own 0 to 1)`. (`e`: how many up the picture, if they are to be long or flat.)
+function cells(n, c, r, fn, e = c) {
+  const px = Float32Array.from({ length: c * e }, r),
+    py = Float32Array.from({ length: c * e }, r),
+    own = Float32Array.from({ length: c * e }, r),
+    k = c / n,
+    m = e / n;
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {
       const u = x * k,
-        v = y * k,
+        v = y * m,
         i = u | 0,
         j = v | 0;
       let a = 9,
@@ -29,7 +30,7 @@ function cells(n, c, r, fn) {
         id = 0;
       for (let q = -1; q < 2; q++)
         for (let p = -1; p < 2; p++) {
-          const w = ((j + q + c) % c) * c + ((i + p + c) % c),
+          const w = ((j + q + e) % e) * c + ((i + p + c) % c),
             dx = i + p + px[w] - u,
             dy = j + q + py[w] - v,
             d = dx * dx + dy * dy;
@@ -125,40 +126,66 @@ export const GROWN_SURFACES = {
       }
     return made(h, R, n, 0.2);
   },
-  // Bark: long plates with furrows between them, that part and meet again, fine fibres on each (they run up the picture)
+  // Bark: plates that part along sharp cracks, longer than wide (they run up the picture), finer cracks across each, fibres and
+  // grit in their skin, a pale crust here and there
   bark(n) {
     const r = random(181),
-      [h, a, b, f, w, R] = sheets(n, 6);
-    for (const [c, g] of [[5, 1], [11, 0.5]]) noise(a, n, c, g, r, Math.ceil(c / 2));
-    noise(b, n, 17, 1, r, 4);
-    noise(b, n, 37, 0.4, r, 9);
-    noise(f, n, 150, 0.7, r, 12);
-    noise(f, n, 340, 0.4, r, 30);
-    noise(w, n, 60, 0.6, r, 60);
-    noise(R, n, 13, 0.14, r, 6);
+      [h, a, b, f, w, R] = sheets(n, 6),
+      crack = Float32Array.from({ length: n * n }, () => 1);
+    for (const [c, g] of [[6, 1], [15, 0.6], [37, 0.3]]) noise(a, n, c, g, r), noise(b, n, c, g, r);
+    noise(f, n, 170, 0.7, r, 46);
+    noise(f, n, 330, 0.5, r, 120);
+    noise(w, n, 90, 0.5, r);
+    noise(w, n, 260, 0.6, r);
+    noise(R, n, 13, 0.14, r);
+    // (each net is drawn, and then taken from a place a little beside, so that no crack runs straight)
+    for (const [c, e, wide, deep, bend, some] of [[17, 5, 0.15, 5, 0.026, 0], [44, 17, 0.14, 2.4, 0.013, 0.2], [96, 44, 0.2, 0.8, 0.005, 0.4]]) {
+      const net = new Float32Array(n * n);
+      cells(n, c, r, (i, d1, d2, own) => (net[i] = own < some ? 1 : smoothstep(wide * 0.12, wide * (0.6 + 0.9 * own), d2 - d1)), e);
+      for (let y = 0; y < n; y++)
+        for (let x = 0; x < n; x++) {
+          const i = y * n + x,
+            u = (x + Math.round(a[i] * n * bend) + n) % n,
+            v = (y + Math.round(b[i] * n * bend) + n) % n,
+            q = net[v * n + u];
+          // (some stretches of a crack have grown shut again)
+          const open = smoothstep(-0.75, 0.15, a[(i + n * 311) % (n * n)] + (deep > 4 ? 0.35 : 0));
+          h[i] -= deep * (1 - q) * open;
+          crack[i] = Math.min(crack[i], 1 - (1 - q) * open * (deep < 2 ? 0.5 : 1));
+        }
+    }
+    for (let i = 0; i < n * n; i++) {
+      const crust = smoothstep(0.35, 0.75, a[i] * 0.7 + w[i] * 0.45);
+      h[i] += crack[i] * (f[i] * 2 + w[i] * 1.1 + a[i] * 1.6 + crust * 1.2);
+      R[i] += 0.7 - 0.1 * crack[i] + 0.09 * f[i] + 0.1 * crust;
+    }
+    return made(h, R, n, 0.2);
+  },
+  // A stem: skin with fine fibres (they run up the picture), split here and there, and small pale slits that lie across it
+  stem(n) {
+    const r = random(191),
+      [h, a, b, R] = sheets(n, 4);
+    for (const [c, g] of [[7, 1], [19, 0.5]]) noise(a, n, c, g, r), noise(b, n, c, g, r);
+    noise(h, n, 80, 0.55, r, 22);
+    noise(h, n, 210, 0.7, r, 60);
+    noise(h, n, 340, 0.45, r, 200);
+    noise(h, n, 48, 0.6, r);
+    noise(R, n, 11, 0.1, r);
+    const net = new Float32Array(n * n);
+    cells(n, 34, r, (i, d1, d2, own) => (net[i] = smoothstep(0.02, 0.1 + 0.12 * own, d2 - d1)), 6);
     for (let y = 0; y < n; y++)
       for (let x = 0; x < n; x++) {
         const i = y * n + x,
-          e = Math.min(1, Math.abs(b[y * n + ((x + Math.round(a[i] * n * 0.02) + n) % n)]) * 3.4);
-        h[i] = 4.6 * e * e * (3 - 2 * e) + f[i] * (0.9 + 1.0 * e) + w[i] * 0.5 + a[i] * 0.8;
-        R[i] += 0.66 - 0.12 * e + 0.1 * f[i];
+          shut = smoothstep(-0.1, 0.5, a[(i + n * 311) % (n * n)] + b[i] * 0.5),
+          q = 1 - (1 - net[((y + Math.round(b[i] * n * 0.03) + n) % n) * n + ((x + Math.round(a[i] * n * 0.016) + n) % n)]) * (1 - shut);
+        h[i] += 2.2 * q + a[i] * 0.8;
+        R[i] += 0.5 + 0.12 * (1 - q) + 0.05 * h[i] * 0.2;
       }
-    cells(n, 19, r, (i, d, _, own) => { const q = d / 0.2; if (own < 0.12 && q < 1.4) h[i] += q < 1 ? 1.8 * (1 - q * q) - 2.6 * Math.max(0, 1 - q * 2.2) : 0; });
+    cells(n, 26, r, (i, d, _, own) => {
+      const q = d / (0.3 + 0.3 * own);
+      if (own < 0.4 && q < 1) h[i] += 2.1 * (1 - q * q) - 3.4 * Math.max(0, 1 - q * 2.6);
+    }, 70);
     return made(h, R, n, 0.17);
-  },
-  // A stem: fibres along it, no two alike, and small pale pores
-  stem(n) {
-    const r = random(191),
-      [h, a, R] = sheets(n, 3);
-    noise(a, n, 6, 1, r, 3);
-    noise(h, n, 31, 0.9, r, 3);
-    noise(h, n, 83, 0.8, r, 5);
-    noise(h, n, 210, 0.5, r, 12);
-    noise(h, n, 24, 0.7, r, 24);
-    noise(R, n, 9, 0.1, r, 4);
-    for (let i = 0; i < n * n; i++) (R[i] += 0.46 + 0.06 * h[i]), (h[i] += a[i] * 1.3);
-    cells(n, 46, r, (i, d, _, own) => { const q = d / 0.17; if (own < 0.22 && q < 1) h[i] += 0.7 * (1 - q * q); });
-    return made(h, R, n, 0.12);
   },
   // A leaf: skin between fine veins that part into a net, a finer net inside that, clouded where it is older
   leaf(n) {
@@ -273,7 +300,7 @@ export const GROWN_SURFACES = {
 // ---------------------------------------------------------------- the material
 
 // As sfcockpitlook.js, but: paint, metal, soft and tread are coral, bone, flesh and sinew; a corner of the skin has bone, how rough and flesh in `look`
-// and in `uv` how much of the windows it sees and how much light goes through it (sinew: those two in place of bone and flesh);
+// and in `uv` how much of the windows it sees (what sees none of them gets no sun either: the map of the windows knows no walls inside) and how much light goes through it (sinew: those two in place of bone and flesh);
 // `part.y` is the light of the organs near by, whose color is in cabin[7].w, [8].w and [9].w.
 const frag = own => `precision highp float;
 uniform sampler2D paint; uniform sampler2D metal; uniform sampler2D soft; uniform sampler2D tread; uniform sampler2D wear; uniform sampler2D sheet; uniform sampler2D relief;
@@ -307,10 +334,10 @@ void main() {
 ${own}  }
   N = normalize(N + b); rough = clamp(rough, 0.14, 1.0); float nv = clamp(dot(N, V), 0.02, 1.0), a = rough * rough; vec3 F0 = mix(vec3(0.04), base, met), own = vec3(cabin[7].w, cabin[8].w, cabin[9].w);
   if (hull) win = 1.0;
-  vec3 L = cabin[0].xyz; float nd = dot(N, L), nl = max(nd, 0.0), through = max(clear, meat * 0.12), lit = 1.0; if (!hull && (nl > 0.0 || through > 0.01)) lit = openAt(vP, L, 0.0);
+  vec3 L = cabin[0].xyz; float nd = dot(N, L), nl = max(nd, 0.0), through = max(clear, meat * 0.12), lit = 1.0; if (!hull && (nl > 0.0 || through > 0.01)) { lit = openAt(vP, L, kind > 4.5 ? 2.4 : 0.0); if (kind > 4.5) lit *= smoothstep(0.01, 0.13, win); }
   vec3 sun = cabin[1].rgb * (lit * cabin[0].w), sunD = sun * (nl * mix(0.3, 1.0, ao) + through * max(0.35 - nd, 0.0) * vec3(1.0, 0.45, 0.28));
   vec3 amb = skyAt(N) * (0.035 + 1.25 * win) * ao;
-  vec3 R = reflect(-V, N), env = skyAt(R) * (hull ? 1.0 : openAt(vP, R, 2.0 + rough * 6.0)) + skyAt(-R) * 0.04;
+  vec3 R = reflect(-V, N), env = skyAt(R) * (hull ? 1.0 : openAt(vP, R, max(2.0 + rough * 6.0, 5.6 * meat))) + skyAt(-R) * 0.04;
   for (int i = 0; i < 2; i++) { vec4 g = cabin[5 + i]; vec3 to = g.xyz - vP; float s2 = dot(to, to); to *= inversesqrt(s2 + 1e-5); vec3 c = cabin[7 + i].rgb / (1.0 + s2 * g.w) * (hull ? 0.0 : 1.0);
     amb += c * (0.2 + 0.8 * max(dot(N, to), 0.0)) * ao; env += c * 1.6 * pow(max(dot(R, to), 0.0), mix(40.0, 3.0, rough)); }
   amb += own * near * mix(0.4, 1.0, ao);
@@ -327,24 +354,33 @@ ${own}  }
   else if (emit > 0.02 && emit < 0.12) col += glow * emit * 7.0; else if (kind < 4.5) col += glow * emit * level * vPart.y;
   gl_FragColor = vec4(seen(col, gl_FragCoord.xy), 1.0);
 }`;
-// Coral, and the bone and flesh that come out of it.
-const CORAL = `    float bone = vLook.y, flesh = vLook.w; win = vUv.x; clear = vUv.y; near = vPart.y;
-    vec3 b1 = vec3(0.0); vec2 c = three(paint, 3.1, vec3(0.0), 1.0, b1); if (hull) c = mix(c, three(paint, 0.5, vec3(0.2), 1.0, b1), 0.5); float big = three(paint, 0.83, vec3(0.4), 1.0, b1).y;
+// Coral, and the bone and flesh that come out of it. `crust`, `stem`: how the pictures of the first two are laid on.
+const living = (crust, stem) => `    float bone = vLook.y, flesh = vLook.w; win = vUv.x; clear = vUv.y; near = vPart.y;
+    ${crust}
     float h = clamp(c.y * 0.6 + big * 0.56 - 0.07, 0.0, 1.0);
     float wb = smoothstep(0.3, 0.7, bone + (0.5 - h) * 0.7 * step(0.02, bone)), wf = smoothstep(0.3, 0.7, flesh + (0.5 - h) * 0.7 * step(0.02, flesh));
     // coral: black in its pores, its own color between, rubbed pale where it stands out
     float rub = smoothstep(0.62, 0.95, h + (stain.y - 0.5) * 0.7), wet = smoothstep(0.52, 0.7, stain.y) * (1.0 - smoothstep(0.45, 0.75, h));
     vec3 col = base * mix(0.12, 1.15, smoothstep(0.12, 0.72, h)) * mix(vec3(1.1, 0.94, 0.86), vec3(0.88, 0.96, 1.12), smoothstep(0.4, 0.6, stain.y)) * (0.6 + 0.8 * stain.x); col = mix(col, vec3(dot(col, vec3(0.4))) * vec3(2.1, 1.9, 1.7) + 0.012, rub * 0.55);
     float rg = rough + (c.x - 0.5) * 0.7 - rub * 0.12 - wet * 0.36, dark = 0.25 + 0.75 * smoothstep(0.05, 0.6, h); b = b1;
-    if (wb > 0.004) { vec3 b2 = vec3(0.0); vec2 d = three(metal, 4.0, vec3(0.13), 0.9, b2);
+    if (wb > 0.004) { vec3 b2 = vec3(0.0); ${stem}
       col = mix(col, base * mix(vec3(0.3, 0.2, 0.13), vec3(1.15), smoothstep(0.1, 0.75, d.y)) * mix(vec3(0.72, 0.6, 0.48), vec3(1.05), smoothstep(0.35, 0.65, stain.y)), wb); rg = mix(rg, rough + (d.x - 0.5) * 0.6, wb); dark = mix(dark, 0.45 + 0.55 * d.y, wb); b = mix(b, b2, wb); h = mix(h, d.y, wb); }
     if (wf > 0.004) { vec3 b2 = vec3(0.0); vec2 d = three(soft, 4.6, vec3(0.57), 0.8, b2), d2 = three(soft, 13.0, vec3(0.2), 0.35, b2); float f = d.y * 0.75 + d2.y * 0.25;
       col = mix(col, base * mix(vec3(0.5, 0.36, 0.36), vec3(1.15, 1.08, 1.05), smoothstep(0.1, 0.8, f)) * (0.65 + 0.7 * stain.y), wf); rg = mix(rg, rough + (d.x - 0.45) * 0.9, wf); dark = mix(dark, 0.35 + 0.65 * f, wf); b = mix(b, b2, wf); h = mix(h, f, wf); meat = wf; }
     base = col; rough = rg; ao *= dark; clear *= smoothstep(0.05, 0.75, h);
 `;
+const CORAL = living(
+  `vec3 b1 = vec3(0.0); vec2 c = three(paint, 3.1, vec3(0.0), 1.0, b1); if (hull) c = mix(c, three(paint, 0.5, vec3(0.2), 1.0, b1), 0.5); float big = three(paint, 0.83, vec3(0.4), 1.0, b1).y;`,
+  `vec2 d = three(metal, 4.0, vec3(0.13), 0.9, b2);`
+);
 export const GROWN_LOOK = { grown: true, name: 'sfPitGrown', vertexShader: PIT_VERT, fragmentShader: frag(CORAL), surfaces: ['coral', 'bone', 'flesh', 'sinew'] };
 // The same, of what a ship from Zonama Sekot is grown of: bark, stem, leaf and tendril.
-export const SEKOT_LOOK = { ...GROWN_LOOK, surfaces: ['bark', 'stem', 'leaf', 'sinew'] };
+// (Each twice over, large and fine, since the pilot has it right before his eyes; clouds of tone instead of the coral's hollows.)
+const WOOD = living(
+  `vec3 b1 = vec3(0.0); vec2 c = three(paint, 3.4, vec3(0.0), 1.0, b1) * 0.62 + three(paint, 9.7, vec3(0.27), 0.7, b1) * 0.38; float big = 0.25 + 0.5 * stain.x;`,
+  `vec2 d = three(metal, 5.2, vec3(0.13), 0.9, b2) * 0.6 + three(metal, 14.0, vec3(0.41), 0.6, b2) * 0.4;`
+);
+export const SEKOT_LOOK = { ...GROWN_LOOK, name: 'sfPitSekot', fragmentShader: frag(WOOD), surfaces: ['bark', 'stem', 'leaf', 'sinew'] };
 
 // The Covenant's: metal near to black, chased and polished in places, with a damask of oil colors that only its highlights show,
 // and padding of small hexagons. A corner has how polished it is and how much of it is padding in `look`, how much of it is
@@ -447,4 +483,14 @@ export function lightGrown(k, lamps = []) {
       else shape.look[v * 4 + 1] = win;
       shape.part[v * 2 + 1] = near;
     }
+  // Where the skin folds, a corner may look out through the wall: it gets no more than those it hangs together with.
+  const sum = new Float32Array(s.count),
+    num = new Uint16Array(s.count);
+  for (let t = 0; t < s.idx.length; t += 3)
+    for (let i = 0; i < 3; i++) {
+      const v = s.idx[t + i];
+      if (s.look[v * 4] !== GROWN) continue;
+      for (const o of [s.idx[t + ((i + 1) % 3)], s.idx[t + ((i + 2) % 3)]]) (sum[v] += s.uv[o * 2]), num[v]++;
+    }
+  for (let v = 0; v < s.count; v++) if (num[v]) s.uv[v * 2] = Math.min(s.uv[v * 2], (sum[v] / num[v]) * 1.5 + 0.02);
 }
