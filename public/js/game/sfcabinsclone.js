@@ -584,7 +584,7 @@ export function royal(k) {
     sit: { wide: 0.42, ribs: 9, head: 0.02 }
   });
   // a clock case each side, on a turned foot: what is written on is behind its own glass and ring
-  k.both(e => k.at(e * 0.354, -0.178, -0.458, -0.12, -e * 0.62, 0, () => {
+  k.both(e => k.at(e * 0.354, -0.163, -0.458, -0.12, -e * 0.62, 0, () => {
     const ring = (rx, ry, n = 72) => Array.from({ length: n }, (_, i) => [Math.cos(((i + 0.5) / n) * Math.PI * 2) * rx, 0.005 + Math.sin(((i + 0.5) / n) * Math.PI * 2) * ry]);
     k.at(0, 0, -0.004, () => k.prism(ring(0.0945, 0.1085), 0.036, wood, 0.007));
     k.beam(ring(0.0875, 0.1015).map(([x, y]) => [x, y, 0.001]), 0.007, 0.009, gold, { closed: true, to: [0, 0, 0], r: 0.003 });
