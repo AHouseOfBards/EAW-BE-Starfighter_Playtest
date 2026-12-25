@@ -1664,7 +1664,7 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.textAlign = 'left';
     }
 
-    // (an enemy craft that a Hero's ability makes hard to hit: beside it, why the guns get no aim help. Hardcore's HUD has none)
+    // (an enemy craft that a Hero's ability makes hard to hit: under it, clear of the crosshair and of a locked target's bars, why the guns get no aim help. Hardcore's HUD has none)
     const spoiled = !hideSensors && fighter && !fighter.dead && camera && world?.starfighterMode && !state.hardcore ? spoiledAhead(world, fighter) : null,
       sp = spoiled && world.viewerSees(spoiled) ? projectPoint(camera, spoiled.x, spoiled.y, spoiled.z || 0, width, height) : null;
     if (sp) {
@@ -1672,8 +1672,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
       const w = ctx.measureText(text).width + 10,
         h = 15 * uiScale,
-        x = sp.x + 22 * uiScale + 6,
-        y = sp.y + 5;
+        x = sp.x - w / 2,
+        y = sp.y + 40 * uiScale;
       if (![x, x + w].some(at => overBar(at, y, 4) || behindPlaque(at, y, 4) || overPanel?.(at, y) || overPanel?.(at, y + h))) {
         ctx.fillStyle = 'rgba(8, 22, 34, 0.78)';
         ctx.fillRect(x, y, w, h);
