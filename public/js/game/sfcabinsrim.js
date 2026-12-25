@@ -19,14 +19,20 @@ export function stone(k, s, corners, up, faces, { lamp = null, to = [0, 0.05, 0]
   corners.forEach((p, i) => {
     const q = corners[(i + 1) % 4];
     wall(k, [p, q, up, up], faces[i % 2], to, { edge: 0.4 });
-    k.beam([p, q].map(v => off(lerp(v, up, 0.02), 0.002)), 0.006, 0.005, steel, { to: off(mid, 9), r: 0.001 });
+    k.beam([p, q].map(v => off(lerp(v, up, 0.02), 0.002)), 0.006, 0.005, steel, { to: off(mid, 9), r: 0 }); // (no rounding: so thin, it is a dotted line of light)
     if (i % 2) return;
-    for (const t of [0.22, 0.4, 0.62]) k.beam([off(lerp(p, up, t), 0.0012), off(lerp(q, up, t), 0.0012)], 0.0028, 0.0024, t === 0.4 ? steel : s.trim, { to: off(mid, 9), r: 0.0004 });
+    for (const t of [0.22, 0.4, 0.62]) k.beam([off(lerp(p, up, t), 0.0012), off(lerp(q, up, t), 0.0012)], 0.0028, 0.0024, t === 0.4 ? steel : s.trim, { to: off(mid, 9), r: 0 });
   });
   k.ends.length = ends; // (its lines stop on its edges: sfcabinfit.js is not to draw them out to a wall)
   k.at(...up, () => k.ball(0.0055, steel, { seg: 8 }));
   for (const p of corners) k.at(...off(lerp(p, up, 0.02), 0.001), () => k.ball(0.0072, steel, { seg: 6 }));
-  if (lamp) for (const i of [1, 3]) strip(k, [off(lerp(corners[i], up, 0.3), 0.003), off(lerp(corners[(i + 1) % 4], up, 0.3), 0.003)], 0.0035, 0x58b4ff, { name: 'panel', level: 0.9, body: s.dark });
+  if (lamp) for (const i of [1, 3]) {
+    const line = [i, (i + 1) % 4].map(j => off(lerp(corners[j], up, 0.3), 0.003)),
+      along = line[1].map((v, q) => v - line[0][q]);
+    // (a line of light has a front: from its left to its right as he sees it)
+    if (along[0] * n[2] - along[2] * n[0] < 0) line.reverse();
+    strip(k, line, 0.0035, 0x58b4ff, { name: 'panel', level: 0.9, body: s.dark });
+  }
 }
 export function chiss(k, own = null) {
   const s = materials({ shell: 0x2c3a52, frame: 0x51627e, tub: 0x1b2536, trim: 0x7f93b4, hull: 0x7d8aa0, mark: 0x33415c, floor: 0x2b3444, leather: 0x1d2940, roll: 0x141b29, web: 0x5a6a86, face: '#121a28', ink: '#a8c8ea', gloss: 0.26, lit: { on: 0x9fd4ff, good: 0x7fe6e0, cool: 0x4fb0ff, bad: 0xff4a3a }, glyphs: true }),
@@ -211,25 +217,25 @@ export function veteran(k, own = null) {
       skins: [[['a', 'A', 'D', 'T'], s.shell], [['b', 'c', 'v', 'u'], s.tub], [['-T', 'T', 'M', '-M'], s.shell], [['T', 'D', 'M'], s.shell], [['D', 'u', 'N', 'M'], s.shell], [['-N', 'N', 'v', '-v'], s.tub], [['u', 'v', 'N'], s.tub], [['-c', 'c', 'v', '-v'], s.tub]]
     });
     const F = [m(-1, at.a), at.a, at.T, m(-1, at.T)];
-    port(k, s, F, 0.13, { w: 0.066, h: 0.075, bolts: 0.07 });
-    port(k, s, [m(-1, at.M), at.M, at.N, m(-1, at.N)], 0.08, { w: 0.05, h: 0.05, bolts: 0.09 });
+    port(k, s, F, 0.13, { w: 0.066, h: 0.075, bolts: 0.07, n: 10 });
+    port(k, s, [m(-1, at.M), at.M, at.N, m(-1, at.N)], 0.08, { w: 0.05, h: 0.05, bolts: 0.09, n: 8 });
     k.both(e => {
-      port(k, s, [at.A, at.b, at.u, at.D].map(p => m(e, p)), 0.1, { w: 0.06, h: 0.065, bolts: 0.07 });
+      port(k, s, [at.A, at.b, at.u, at.D].map(p => m(e, p)), 0.1, { w: 0.06, h: 0.065, bolts: 0.07, n: 9 });
       limb(k, sill.map(p => m(e, p)), [0.024, 0.026, 0.026, 0.026], s.frame, { flat: 1, seg: 10, to: [0, -0.1, 0] });
       // a shutter over each side port, hinged up out of the way on its two arms: what it is for is painted under it
       const roof = (q, t) => lerp(lerp(at.D, at.u, t), lerp(at.M, at.N, t), q);
       k.on(flip(e, [roof(0.24, 0.16), roof(0.24, 0.84), roof(0.7, 0.84), roof(0.7, 0.16)]), (kit, W, H) => {
         k.at(0, 0, 0.016, () => k.box(W, H, 0.012, s.frame, 0.003));
         for (const x of [-0.33, 0.33]) {
-          k.at(x * W, -H / 2, 0.009, 0, 0, HALF, () => k.cyl(0.009, 0.009, 0.05, s.steel, 12));
-          k.at(x * W, -H * 0.2, 0.023, () => k.box(0.018, H * 0.55, 0.005, s.steel, 0.0015));
+          k.at(x * W, -H / 2 - 0.013, 0.012, 0, 0, HALF, () => k.cyl(0.011, 0.011, 0.05, s.gun, 18));
+          k.at(x * W, -H * 0.225 - 0.006, 0.0235, () => k.box(0.02, H * 0.55 + 0.014, 0.005, s.steel, 0.0015));
         }
       });
     });
   }
   const kit = {
     sill,
-    lip: { line: [[0, -0.0735], [0.2, -0.0735], [0.246, -0.077], [0.268, -0.0885]], thick: 0.046, tall: 0.02, m: s.roll, roll: canvas, r: 0.009, socket: 0.588 },
+    lip: { line: [[0, -0.0735], [0.2, -0.0735], [0.246, -0.077], [0.268, -0.0885]], thick: 0.046, tall: 0.02, m: s.roll, roll: canvas, r: 0.009, socket: 0.588, drop: 0.036 },
     plate: { line: [[-0.255, -0.238], [0.255, -0.238], [0.281, -0.228], [0.293, -0.203], [0.293, -0.12], [0.281, -0.0955], [0.255, -0.0865], [-0.255, -0.0865], [-0.281, -0.0955], [-0.293, -0.12], [-0.293, -0.203], [-0.281, -0.228]], m: patch, deep: 0.06 },
     warn: { y: -0.0832, z: -0.4825, w: 0.048, step: 0.054, list: [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']] },
     face: { row: [[4, 'toggles', [['MAIN', 1], ['PUMP', 1], ['VENT', 0], ['LTS', 1]]], [3, 'guards', '', ['ARM', 'ION']], [3, 'studs', [['GUNS', 'on', 'panel'], ['ION', 'cool', 'alt'], ['TAIL', 'good', 'panel']]]] },
@@ -244,7 +250,7 @@ export function veteran(k, own = null) {
     ],
     cheeks: { x: 0.354, w: 0.148, h: 0.162, cut: [[-0.06, -0.092], [0.06, -0.092], [0.079, -0.085], [0.086, -0.066], [0.086, 0.066], [0.079, 0.085], [0.06, 0.092], [-0.06, 0.092], [-0.079, 0.085], [-0.086, 0.066], [-0.086, -0.066], [-0.079, -0.085]] },
     look: { x: -0.294, m: s.shell, trim: canvas, arm: [[-0.255, -0.035, -0.575], [-0.36, -0.07, -0.63], [-0.5, -0.1, -0.72]], armR: 0.012, grips: true },
-    floor: { lean: 0.02, top: s.shell },
+    floor: { lean: 0.02, top: s.shell, knee: 0.022 },
     rib: { zs: [-0.62], w: 0.045, d: 0.026 },
     shelves: { x: 0.375, w: 0.19 },
     onLeft: [
@@ -265,8 +271,8 @@ export function veteran(k, own = null) {
   onePilot(k, s, { ...kit, ...own?.dash?.(s) });
   k.both(e => {
     // quilting: under the ports, and up the walls behind the shoulder
-    quilt(k, s, flip(e, [[0.641, -0.3, -0.29], [0.668, -0.3, 0.47], [0.632, -0.085, 0.47], [0.641, -0.095, -0.29]]), 7, 2, { m: canvas, d: 0.026 });
-    quilt(k, s, flip(e, [[0.64, 0.01, 0.07], [0.62, 0.01, 0.45], [0.505, 0.45, 0.45], [0.535, 0.45, 0.07]]), 3, 4, { m: canvas, d: 0.026 });
+    quilt(k, s, flip(e, [[0.641, -0.3, -0.29], [0.668, -0.3, 0.47], [0.632, -0.085, 0.47], [0.641, -0.095, -0.29]]), 7, 2, { m: canvas, d: 0.026, fine: 8 });
+    quilt(k, s, flip(e, [[0.64, 0.01, 0.07], [0.62, 0.01, 0.45], [0.505, 0.45, 0.45], [0.535, 0.45, 0.07]]), 3, 4, { m: canvas, d: 0.026, fine: 8 });
     k.at(e * 0.6, 0.12, 0.05, 0, 0, e * 0.24, () => k.at(0, 0, 0, 0, -e * HALF, HALF, () => k.grab(0.2, 0.038, 0.009, s.steel, s.gun)));
     armRest(k, s, e * 0.625, -0.165, 0.16, 0.34);
     loom(k, s, [[e * 0.45, -0.26, -0.92], [e * 0.55, -0.275, -0.66], [e * 0.622, -0.285, -0.2], [e * 0.618, -0.28, 0.1], [e * 0.614, -0.275, 0.47]], [[0.01, brass], [0.0065, s.rubber], [0.0065, s.trim]], [0.25, 0.5, 0.75]);
@@ -690,7 +696,7 @@ export function corporate(k, own = null) {
   if (!own) {
     // the glass, in one piece as far as the eye can tell; two thin ribs stand inside it, where the shutter runs
     for (const e of [1, -1]) for (let i = 0; i < 5; i++) pane(k, m(e, low[i]), m(e, low[i + 1]), m(e, top[i + 1]), m(e, top[i]));
-    const bow = l => limb(k, l, l.map(() => 0.02), white, { flat: 1.3, seg: 12, steps: 3, to });
+    const bow = l => limb(k, l, l.map(() => 0.02), white, { flat: 1.3, seg: 16, steps: 7, to });
     bow(whole(low));
     bow(whole(top));
     k.both(e => {
@@ -704,7 +710,7 @@ export function corporate(k, own = null) {
           b = lerp(top[5], v, (z + 0.02) / 0.51);
         return lerp(a, b, t);
       };
-      const step = rounded([f(0.09, 0.14), f(0.42, 0.14), f(0.42, 0.86), f(0.09, 0.86)], 0.07, 5).map(p => m(e, [p[0] - 0.004, p[1], p[2]]));
+      const step = rounded([f(0.09, 0.14), f(0.42, 0.14), f(0.42, 0.86), f(0.09, 0.86)], 0.07, 10).map(p => m(e, [p[0] - 0.004, p[1], p[2]]));
       k.beam(step, 0.02, 0.018, white, { closed: true, to: [0, 0.15, 0.25], r: 0.007 });
       strip(k, (e > 0 ? [f(0.13, 0.25), f(0.38, 0.25)] : [f(0.38, 0.25), f(0.13, 0.25)]).map(p => m(e, [p[0] - 0.012, p[1], p[2]])), 0.007, teal, { level: 1.1, body: dark });
       k.on(flip(e, [f(0.15, 0.34), f(0.36, 0.34), f(0.36, 0.78), f(0.15, 0.78)]), (kit, W, H) => k.at(0, 0, 0.012, () => board(k, s, W, H, e > 0 ? [
