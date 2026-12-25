@@ -134,6 +134,17 @@ function drawBigMark(ctx, p, obj, d, u, r = 22 * u, free = null) {
   ctx.restore();
 }
 
+// Where a label `w` wide goes beside its target: on the right (x) or, where a cabin's screen lies under any of it there, on
+// the left (other). Null where neither side is clear: the label is left out. `y` and `h`: its top and height.
+export function labelBeside(overPanel, x, other, y, w, h) {
+  if (!overPanel) return x;
+  const clear = at => {
+    for (let i = 0; i <= 4; i++) if (overPanel(at + (w * i) / 4, y) || overPanel(at + (w * i) / 4, y + h)) return false;
+    return true;
+  };
+  return clear(x) ? x : clear(other) ? other : null;
+}
+
 // The last place on the way from the middle of the view to `x`, `y` that is `room` short of the cockpit's panels: where an
 // arrow at the screen's edge goes in the cockpit, whose instruments fill the bottom of the view.
 function clearOfPanel(overPanel, cx, cy, x, y, room) {
@@ -1603,11 +1614,15 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
           // (beside a ground target, not over it)
           side = target.sfGround ? markSize(camera, reachOf(target), dist, height, uiScale) : box,
           // (on the left where it would run into the mode's bar)
-          lx = overBar(tp.x + side + 16 + lw, tp.y - 14, 4) ? tp.x - side - 16 - lw : tp.x + side + 6;
-        ctx.fillStyle = 'rgba(6, 14, 24, 0.72)';
-        ctx.fillRect(lx, tp.y - 14, lw + 10, 17);
-        ctx.fillStyle = '#ffbfa8';
-        ctx.fillText(label, lx + 5, tp.y - 2);
+          left = tp.x - side - 16 - lw,
+          right = tp.x + side + 6,
+          lx = overBar(tp.x + side + 16 + lw, tp.y - 14, 4) ? labelBeside(overPanel, left, left, tp.y - 14, lw + 10, 17) : labelBeside(overPanel, right, left, tp.y - 14, lw + 10, 17);
+        if (lx !== null) {
+          ctx.fillStyle = 'rgba(6, 14, 24, 0.72)';
+          ctx.fillRect(lx, tp.y - 14, lw + 10, 17);
+          ctx.fillStyle = '#ffbfa8';
+          ctx.fillText(label, lx + 5, tp.y - 2);
+        }
 
         // Hardpoint sub-targeting affordance badge on capital ships & stations (suppressed on sfNoHp set-pieces)
         const subHps = !target.isFighter && !target.sfNoHp && target.hardpoints?.length
@@ -1619,11 +1634,14 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
             ? `SUB: ${String(targetHp.kind || targetHp.def?.name || 'SUBSYSTEM').replace(/_/g, ' ').toUpperCase().slice(0, 16)}  [${key}]`
             : `[${key}] TARGET HARDPOINT (${subHps.length})`;
           ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
-          const shw = ctx.measureText(subHint).width;
-          ctx.fillStyle = 'rgba(8, 22, 34, 0.78)';
-          ctx.fillRect(tp.x + box + 6, tp.y + 5, shw + 10, 14);
-          ctx.fillStyle = targetHp && targetHp.alive ? '#5cf2ff' : '#ffd87a';
-          ctx.fillText(subHint, tp.x + box + 11, tp.y + 15);
+          const shw = ctx.measureText(subHint).width,
+            sx = labelBeside(overPanel, tp.x + box + 6, tp.x - box - 16 - shw, tp.y + 5, shw + 10, 14);
+          if (sx !== null) {
+            ctx.fillStyle = 'rgba(8, 22, 34, 0.78)';
+            ctx.fillRect(sx, tp.y + 5, shw + 10, 14);
+            ctx.fillStyle = targetHp && targetHp.alive ? '#5cf2ff' : '#ffd87a';
+            ctx.fillText(subHint, sx + 5, tp.y + 15);
+          }
         }
 
         // Shield + Hull micro-bars
