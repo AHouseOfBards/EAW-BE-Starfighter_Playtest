@@ -3,10 +3,10 @@
 // on a round dais, a globe under each hand, under a vault of long vanes that spread from over his brow to the wall behind him.
 // Metal and light as in the Banshee (sfcabinscov.js); blue-black here, with pale bronze where it is polished.
 
-import { limb } from './sfcabinparts.js';
+import { limb, smooth } from './sfcabinparts.js';
 import { Clay, around as net, rounded, skin, sweep, tile, unseen } from './sfcabinsclay.js';
-import { COVENANT, any, arc, bays, clear, edged, metal, screens, tools, turned, warnings } from './sfcabinscov.js';
-import { along, around, every, hole, shell, slab } from './sfcabinscovshell.js';
+import { COVENANT, any, arc, arc as ring, bays, clear, edged, metal, screens, tools, turned, warnings } from './sfcabinscov.js';
+import { along, apron, around, every, hole, shell, slab } from './sfcabinscovshell.js';
 import { lightGrown } from './sfcockpitgrown.js';
 
 const D = Math.PI / 180,
@@ -23,7 +23,7 @@ const lensOf = n => Array.from({ length: n }, (_, i) => {
   return [a, -9 + 9 * (a / 78) ** 2 + (s > 0 ? 30 * s ** 1.1 : -3.5 * (-s) ** 1.1)];
 });
 const LENS = lensOf(40),
-  EDGE = every(lensOf(400), 1.7);
+  EDGE = every(lensOf(2400), 1.7);
 const DECK = -0.3, // (how high the ledges at his sides are)
   GLOBE = [0.435, -0.352, -0.335];
 // How far such a ledge stands out from the wall.
@@ -46,9 +46,9 @@ export function seraph(k) {
   const lens = hole(LENS);
   c.form((x, y, z) => Math.max(lens(x, y, z) - 0.004, Math.abs(HULL.deep(x, y, z)) - 0.14), null, { k: 0.01, cut: true });
   // ---- a ledge at each side, that swells to a cup where his hand falls
-  c.form((x, y, z) => Math.max((wallX(z) - ledge(z) - Math.abs(x)) * 0.85, y - DECK - 0.004, -HULL.deep(x, y, z) - 0.06, -0.72 - z), SHELL, { k: 0.02 });
+  c.form((x, y, z) => Math.max((wallX(z) - ledge(z) + 0.012 - Math.abs(x)) * 0.85, y - DECK - 0.004, -HULL.deep(x, y, z) - 0.06, -0.72 - z), SHELL, { k: 0.02 });
   k.both(e => {
-    c.egg([e * GLOBE[0], GLOBE[1] - 0.02, GLOBE[2]], [0.105, 0.085, 0.105], SHELL, { k: 0.03 });
+    c.egg([e * GLOBE[0], GLOBE[1] - 0.03, GLOBE[2]], [0.092, 0.075, 0.092], SHELL, { k: 0.03 });
     c.egg([e * GLOBE[0], GLOBE[1] + 0.018, GLOBE[2]], [0.075, 0.09, 0.075], DARK, { k: 0.006, cut: true });
   });
   // ---- what carries the screens: a brow that sweeps up to the lens at both ends, a hollow behind each, and one foot
@@ -57,6 +57,7 @@ export function seraph(k) {
   c.block([0, -0.38, -0.7], [0.34, 0.16, 0.05], 0.03, DARK, { k: 0.05 });
   c.rope([[0, -0.27, -0.66], [0, -0.38, -0.675], [0, -0.49, -0.665], [0, -0.62, -0.61]], [0.1, 0.075, 0.075, 0.14], SHELL, { k: 0.05 });
   bays(c, DARK);
+  k.both(e => apron(k, M, e, z => wallX(z) - ledge(z), DECK, -0.6));
   // ---- a tablet each side on one arm out of the ledge
   const POD = [-0.12, 0.66],
     pod = (e, p) => plus([e * 0.392, -0.152, -0.462], turned(p, POD[0], -e * POD[1]));
@@ -66,7 +67,7 @@ export function seraph(k) {
     [erx, ery] = [-0.06, -0.48];
   c.rope([[0.31, -0.13, -0.61], [0.29, -0.085, -0.575], plus(EYE, turned([0, -0.02, -0.04], erx, ery))], [0.04, 0.027, 0.03], SHELL, { k: 0.02 });
   clear(c, DARK);
-  skin(k, c, net({ out: 0.022, across: [-180, [-150, 9], [-108, 4], [-50, 1.9], [50, 1], [108, 1.9], [150, 4], [180, 9]] }));
+  skin(k, c, net({ out: 0.016, across: [-180, [-150, 9], [-108, 4], [-50, 1.9], [50, 1], [108, 1.9], [150, 4], [180, 9]] }));
 
   // ================ what is finer than the net
   // ---- the lens's own frame: two leaves of metal, the upper one drawn out behind the point, and light between them
@@ -76,8 +77,9 @@ export function seraph(k) {
   ]);
   const n = EDGE.length,
     tip = EDGE.reduce((b, p, i) => (p[0] < EDGE[b][0] ? i : b), 0);
-  line(along(HULL, EDGE, 0.051, 0.0068, 2, tip - 2), 0.0062, { level: 1.4, strong: 0.001 });
-  line(along(HULL, EDGE, 0.051, 0.0068, tip + 3, n - 3), 0.0062, { level: 0.9, strong: 0.0005 });
+  const [a0, a1, b0, b1] = [(p, i) => i && p[0] < 74, (p, i) => i > n / 4 && p[0] < -74, (p, i) => i > tip && p[0] > -70, (p, i) => i > tip && p[0] > 70].map(f => EDGE.findIndex(f));
+  line(along(HULL, EDGE, 0.051, 0.0068, a0, a1), 0.0062, { level: 1.4, strong: 0.001 });
+  line(along(HULL, EDGE, 0.051, 0.0068, b0, b1), 0.0062, { level: 0.9, strong: 0.0005 });
   // ---- the vault: a ridge over his head, and on each side four vanes that spread as they go back
   slab(k, M, HULL, 1, [[-0.8, 87], [-0.8, 89], [0.4, 88.8], [0.4, 82]], { r: 0.008, inset: 0 });
   slab(k, M, HULL, 1, [[-0.8, 91], [-0.8, 93], [0.4, 98], [0.4, 91.2]], { r: 0.008, inset: 0 });
@@ -99,13 +101,15 @@ export function seraph(k) {
       up = () => [0, 1, 0],
       Z = Array.from({ length: 21 }, (_, i) => -0.6 + i * 0.05),
       ring = (a, b) => [...Z.map(z => [z, a]), ...Z.slice().reverse().map(z => [z, LEAF - b])];
-    tile(k, on, rounded(ring(0.012, 0.03), 0.02, 0.05, 2), edged(M, SHELL, 0.011), { rings: 1, face: up });
-    const inner = Z.slice(1, -1).map(z => on(z, LEAF - 0.012, 0.0065));
+    tile(k, on, rounded(ring(0.012, 0.042), 0.02, 0.05, 2), edged(M, SHELL, 0.011), { rings: 1, face: up });
+    const inner = Z.slice(1, -1).map(z => on(z, LEAF - 0.031, 0.0065));
     line(e > 0 ? inner : inner.reverse(), 0.004, { off: 0.0, strong: 0.0008 });
     // (padding for his arm, let into it)
     tile(k, on, rounded([[-0.13, 0.05], [-0.13, 0.17], [0.34, 0.15], [0.34, 0.045]], 0.035, 0.05), [[0, 0.008, DARK], [0.0005, 0.014, PAD], [0.004, 0.021, PAD], [0.01, 0.025, PAD], [0.02, 0.027, PAD]], { rings: 2, dome: 0.003, face: up });
-    // the cup's rim
+    // the cup's rim, and the bowl it is the edge of
     k.at(e * GLOBE[0], DECK + 0.006, GLOBE[2], () => {
+      metal(k, SHELL, () => k.lathe([[0.02, -0.178], [0.05, -0.172], [0.078, -0.155], [0.098, -0.128], [0.1085, -0.096], [0.1105, -0.064], [0.106, -0.036], [0.0975, -0.017], [0.09, -0.0085]], any, { seg: 60, sharp: 0.3 }));
+      metal(k, BRIGHT, () => k.lathe([[0.0905, -0.0095], [0.0915, -0.0055], [0.0895, -0.003], [0.0835, -0.0025]], any, { seg: 60, sharp: 0.2 }));
       metal(k, BRIGHT, () => k.lathe([[0.0835, -0.01], [0.083, 0.004], [0.079, 0.0088], [0.073, 0.0082], [0.0675, 0.003], [0.0655, -0.012]], any, { seg: 56, sharp: 0.2 }));
       metal(k, DARK, () => k.lathe([[0.067, 0.002], [0.066, -0.02], [0.057, -0.045], [0.038, -0.063], [0, -0.07]].reverse(), any, { seg: 40, sharp: 0.2 }));
       k.at(0, 0.0088, 0, -HALF, 0, 0, () => arc(k, 0.0868, 0.0888, 0, TURN, HUE, 'panel', { steps: 48, gap: 0, level: 0.8 }));
@@ -131,10 +135,12 @@ export function seraph(k) {
     const on = (x, z, h) => [x * e, -0.574 + h, z],
       face = () => [0, 1, 0];
     tile(k, on, rounded([[0.03, 0.02], [0.2, 0.02], [0.225, -0.3], [0.17, -0.47], [0.05, -0.51]], 0.05, 0.05), edged(M, SHELL, 0.012), { rings: 2, face });
-    for (const C of [[[0.048, -0.02], [0.186, -0.02], [0.2, -0.17], [0.047, -0.17]], [[0.047, -0.185], [0.201, -0.185], [0.21, -0.325], [0.05, -0.34]], [[0.051, -0.355], [0.206, -0.34], [0.163, -0.453], [0.062, -0.484]]]) tile(k, on, rounded(C, 0.022, 0.05), [[0, 0.011, PAD], [0.0004, 0.026, PAD], [0.003, 0.034, PAD], [0.009, 0.04, PAD], [0.018, 0.043, PAD]], { rings: 2, dome: 0.004, face });
+    for (const C of [[[0.048, -0.02], [0.186, -0.02], [0.2, -0.17], [0.047, -0.17]], [[0.047, -0.185], [0.201, -0.185], [0.21, -0.325], [0.05, -0.34]], [[0.051, -0.355], [0.206, -0.34], [0.163, -0.453], [0.062, -0.484]]]) tile(k, on, rounded(C, 0.036, 0.05, 6), [[0, 0.011, PAD], [0.0004, 0.026, PAD], [0.003, 0.034, PAD], [0.009, 0.04, PAD], [0.018, 0.043, PAD]], { rings: 2, dome: 0.004, face });
   });
-  // ---- the foot of the screens: a polished spine down it, light each side
-  metal(k, BRIGHT, () => limb(k, [[0, -0.262, -0.572], [0, -0.38, -0.596], [0, -0.49, -0.586], [0, -0.56, -0.545]], [0.007, 0.0125, 0.0125, 0.008], any, { seg: 16, steps: 6, close: 'roll' }));
+  // ---- the foot of the screens: a polished spine down it with a thread of light
+  const SPINE = [[0, -0.262, -0.572, 0.007], [0, -0.38, -0.596, 0.0125], [0, -0.49, -0.586, 0.0125], [0, -0.56, -0.545, 0.008]];
+  metal(k, BRIGHT, () => limb(k, SPINE.map(p => p.slice(0, 3)), SPINE.map(p => p[3]), any, { seg: 24, steps: 6, close: 'roll' }));
+  line(smooth(SPINE, 6).slice(4, 15).map(([x, y, z, r]) => [x, y, z + r + 0.0006]), 0.0036, { off: 0.03, strong: 0.0008 });
   k.both(e => {
     const on = (x, y, h) => [e * x, y, -0.648 + h],
       face = () => [0, 0, 1];
@@ -178,6 +184,7 @@ export function seraph(k) {
     metal(k, DARK, () => k.at(0, 0, -0.012, () => k.prism(SHIELD(0.97), 0.008, any, 0.001)));
     glow.push([...pod(e, [0, 0, 0.03]), 0.0014]);
     k.at(0, -0.043, -0.004, () => {
+      const arc = (k, a, b, ...o) => ring(k, a * 0.88, b * 0.88, ...o);
       // (the lens that throws it, at its foot)
       metal(k, BRIGHT, () => k.at(0, 0, -0.004, HALF, 0, 0, () => k.lathe([[0, 0.002], [0.012, 0.0017], [0.0165, 0.0005], [0.0175, -0.004]].reverse(), any, { seg: 28, sharp: 0.3 })));
       const [A, B] = [Math.PI + 0.16, -0.16];

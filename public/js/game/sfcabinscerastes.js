@@ -6,7 +6,7 @@
 import { limb } from './sfcabinparts.js';
 import { Clay, around as net, rounded, skin, sweep, tile, unseen } from './sfcabinsclay.js';
 import { COVENANT, any, arc, bays, clear, edged, eight, metal, screens, tools, turned, warnings } from './sfcabinscov.js';
-import { along, around, even, hole, shell } from './sfcabinscovshell.js';
+import { along, apron, around, even, hole, shell } from './sfcabinscovshell.js';
 import { LAMP, SHEET } from './sfcockpitlook.js';
 import { lightGrown } from './sfcockpitgrown.js';
 
@@ -18,7 +18,7 @@ const D = Math.PI / 180,
 
 const HULL = shell({ at: [0, -0.03, -0.1], r: [0.92, 0.62, 1.0], p: 3 }),
   SIX = [[-62, -8.5], [-26, -12.8], [26, -12.8], [62, -8.5], [77, 4], [51, 17.5], [21, 21.5], [-21, 21.5], [-51, 17.5], [-77, 4]],
-  EDGE = even(rounded(SIX, 5, 60, 5), 1.7),
+  EDGE = even(rounded(SIX, 6, 60, 12), 1.7),
   DECK = -0.3, // (how high the ledges at his sides are)
   FLOOR = -0.585;
 // The window's edge above and below, `a` degrees across.
@@ -69,7 +69,8 @@ export function heavy(k) {
   const six = hole(SIX);
   c.form((x, y, z) => Math.max(six(x, y, z) - 0.006, Math.abs(HULL.deep(x, y, z)) - 0.16), null, { k: 0.01, cut: true });
   // ---- a ledge at each side, wide in front where his hands work and narrow behind
-  c.form((x, y, z) => Math.max((wallX(z) - ledge(z) - Math.abs(x)) * 0.8, y - DECK - 0.002, -HULL.deep(x, y, z) - 0.06, -0.74 - z), SHELL, { k: 0.015 });
+  c.form((x, y, z) => Math.max((wallX(z) - ledge(z) + 0.012 - Math.abs(x)) * 0.8, y - DECK - 0.002, -HULL.deep(x, y, z) - 0.06, -0.74 - z), SHELL, { k: 0.015 });
+  k.both(e => apron(k, M, e, z => wallX(z) - ledge(z), DECK, FLOOR));
   // ---- what carries the screens
   c.block([0, -0.21, -0.65], [0.31, 0.11, 0.055], 0.03, SHELL, { k: 0.05 });
   c.rope([-0.74, -0.56, -0.4, -0.22, 0, 0.22, 0.4, 0.56, 0.74].map(x => [x, -0.178 - 0.05 * x * x, -0.635 - 0.3 * x * x * (1.5 - Math.abs(x))]), 0.076, SHELL, { k: 0.05 });
@@ -77,13 +78,13 @@ export function heavy(k) {
   bays(c, DARK);
   const POD = [-0.12, 0.66],
     pod = (e, p) => plus([e * 0.392, -0.152, -0.462], turned(p, POD[0], -e * POD[1]));
-  k.both(e => c.rope([[e * 0.62, -0.34, -0.56], [e * 0.54, -0.25, -0.56], pod(e, [e * 0.01, -0.02, -0.085]), pod(e, [0, 0, -0.058])], [0.09, 0.07, 0.055, 0.045], SHELL, { k: 0.03 }));
+  k.both(e => c.rope([[e * 0.62, -0.34, -0.56], [e * 0.54, -0.25, -0.56], pod(e, [e * 0.01, -0.02, -0.085]), pod(e, [0, 0, -0.058])], [0.09, 0.07, 0.05, 0.036], SHELL, { k: 0.03 }));
   // ---- last, what must stay clear
   const EYE = [-0.292, -0.026, -0.5],
     [erx, ery] = [-0.06, 0.48];
   c.rope([[-0.31, -0.13, -0.61], [-0.29, -0.085, -0.58], plus(EYE, turned([0, -0.02, -0.05], erx, ery))], [0.05, 0.036, 0.036], SHELL, { k: 0.02 });
   clear(c, DARK);
-  skin(k, c, net({ out: 0.022, across: [-180, [-150, 9], [-108, 4.5], [-50, 2.2], [50, 1.2], [108, 2.2], [150, 4.5], [180, 9]] }));
+  skin(k, c, net({ out: 0.016, across: [-180, [-150, 9], [-108, 4.5], [-50, 2.2], [50, 1.2], [108, 2.2], [150, 4.5], [180, 9]] }));
 
   // ================ what is finer than the net
   // ---- the window's armour, in three steps, a line of light in the last
@@ -155,7 +156,7 @@ export function heavy(k) {
         metal(k, DARK, () => k.lathe([[0.0705, 0.0], [0.0705, 0.16]], any, { seg: 32, sharp: 0.2 }));
         for (const [a, b] of [[0.012, 0.04], [0.112, 0.15]]) metal(k, SHELL, () => k.lathe([[0.072, a], [0.0795, a + 0.004], [0.081, a + 0.01], [0.081, b - 0.01], [0.0795, b - 0.004], [0.072, b]], any, { seg: 44, sharp: 0.2 }));
         for (const y of [0.044, 0.108]) metal(k, BRIGHT, () => k.lathe([[0.071, y - 0.0025], [0.0775, y - 0.002], [0.0785, y], [0.0775, y + 0.002], [0.071, y + 0.0025]], any, { seg: 44, sharp: 0.2 }));
-        metal(k, SHELL, () => k.lathe([[0.0765, 0.149], [0.0775, 0.156], [0.071, 0.17], [0.054, 0.182], [0.034, 0.187], [0.032, 0.196], [0.027, 0.2], [0, 0.2]], any, { seg: 44, sharp: 0.3 }));
+        metal(k, SHELL, () => k.lathe([[0.0765, 0.149], [0.0778, 0.1535], [0.0772, 0.159], [0.0745, 0.1655], [0.0695, 0.1715], [0.0625, 0.177], [0.054, 0.1815], [0.0445, 0.1848], [0.034, 0.187], [0.032, 0.196], [0.027, 0.2], [0, 0.2]], any, { seg: 44, sharp: 0.3 }));
         metal(k, BRIGHT, () => k.lathe([[0.0345, 0.185], [0.0365, 0.1885], [0.0345, 0.192], [0.031, 0.193]], any, { seg: 36, sharp: 0.2 }));
         // (the fuel, seen through slots between six staves)
         for (let q = 0; q < 18; q++) k.at(0, 0, 0, 0, (q * TURN) / 18, 0, () => k.at(0, 0.076, 0.0708, () => (q % 3 ? k.lamp(0.014, 0.052, 0.003, HUE, 'panel', { level: 1.5 }) : metal(k, SHELL, () => k.box(0.012, 0.062, 0.016, any, 0.003)))));
@@ -184,7 +185,7 @@ export function heavy(k) {
   metal(k, DARK, () => k.at(0, -0.43, -0.665, () => k.box(0.276, 0.31, 0.014, any, 0.002)));
   for (let i = 0; i < 6; i++) k.at(0, -0.31 - i * 0.047, -0.648 + i * 0.002, -0.25, 0, 0, () => {
     metal(k, SHELL, () => k.box(0.236 - i * 0.004, 0.026, 0.03, any, 0.004));
-    if (i < 5) k.at(0, -0.0245, -0.021, 0.25, 0, 0, () => k.lamp(0.2 - i * 0.004, 0.0085, 0.004, HUE, 'panel', { level: 0.75 }));
+    if (i < 5) k.at(0, -0.0245, -0.0245, 0.25, 0, 0, () => k.lamp(0.2 - i * 0.004, 0.0085, 0.004, HUE, 'panel', { level: 0.75 }));
   });
   glow.push([-0.06, -0.42, -0.6, 0.0014], [0.06, -0.42, -0.6, 0.0014], [0, -0.54, -0.6, 0.001]);
   // ---- the floor: the same hexagons, ribbed where he sets his feet

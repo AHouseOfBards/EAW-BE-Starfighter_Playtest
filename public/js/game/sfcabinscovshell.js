@@ -70,14 +70,20 @@ export function hole(O) {
     return Math.max(-0.12, Math.min(0.5, s * Math.sqrt(d) * D * Math.hypot(h, y) * 0.9));
   };
 }
-// Of a finely drawn outline, a place about every `step` degrees.
-export function every(O, step) {
-  const out = [];
-  let far = 9e9;
+// Of a finely drawn outline, a place about every `step` degrees, and wherever it has turned by `bend`.
+export function every(O, step, bend = 7) {
+  const out = [],
+    n = O.length;
+  let far = 9e9,
+    turned = 0,
+    was = null;
   O.forEach((p, i) => {
-    const a = O[(i + O.length - 1) % O.length];
+    const a = O[(i + n - 1) % n],
+      d = Math.atan2(p[1] - a[1], (p[0] - a[0]) * Math.cos(p[1] * D)) / D;
     far += Math.hypot((p[0] - a[0]) * Math.cos(p[1] * D), p[1] - a[1]);
-    if (far >= step) out.push(p), (far = 0);
+    if (was !== null) turned += Math.abs(((d - was + 540) % 360) - 180);
+    was = d;
+    if (far >= step || (turned >= bend && far > 0.12)) out.push(p), (far = turned = 0);
   });
   return out;
 }
@@ -119,6 +125,18 @@ export function along(S, O, g, h, i0, i1) {
     out.push(S.look(p[0] + ((d[1] / l) * turn * g) / far / w, p[1] - ((d[0] / l) * turn * g) / far, h));
   }
   return out;
+}
+// The side of a ledge from its edge to the floor: `edge(z)` how far to the right its edge is, `y0` its top and `y1` the floor.
+// Three strakes of metal, each a little further back than the one over it, with a groove between.
+export function apron(k, M, e, edge, y0, y1, { from = -0.75, to = 0.52, n = 36 } = {}) {
+  const { SHELL, DARK, BRIGHT, PLATE } = M,
+    rows = [[0.016, 0.0035, DARK], [0.004, 0.0035, SHELL], [-0.003, 0.001, BRIGHT], [-0.0055, -0.004, SHELL], [-0.006, -0.05, SHELL], [-0.004, -0.053, BRIGHT], [0, -0.055, DARK], [0.002, -0.061, DARK], [-0.001, -0.0625, BRIGHT], [-0.002, -0.066, PLATE], [0.008, -0.15, PLATE], [0.0105, -0.153, BRIGHT], [0.015, -0.155, DARK], [0.016, -0.161, DARK], [0.0135, -0.163, SHELL], [0.03, y1 - y0 - 0.01, SHELL]];
+  sweep(k, n + 1, i => {
+    const z = from + ((to - from) * i) / n,
+      s = (edge(z + 0.01) - edge(z - 0.01)) / 0.02,
+      l = Math.hypot(1, s);
+    return rows.map(([g, h, m]) => [e * (edge(z) + g / l), y0 + h, z - (g * s) / l, m]);
+  }, { closed: false, face: () => [-e, 0.2, 0] });
 }
 // A plate on it with a groove's width of dark about a second, thinner one: `C` its corners [z, degrees round].
 export function slab(k, M, S, e, C, { m = M.SHELL, r = 0.03, high = 0.012, inset = 0.016, top = m, lift = 0.004, rings = 3 } = {}) {
