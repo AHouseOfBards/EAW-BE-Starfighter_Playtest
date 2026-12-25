@@ -13,6 +13,8 @@ const PART_NAMES = [
   ],
   GUN_NAMES = [
     [/DOVIN|BASAL/i, 'DOVIN BASAL'],
+    [/SHIELD_LEECH/i, 'SHIELD LEECH'],
+    [/COMM_ARRAY|COMMS|COMMUNICATION/i, 'COMMS ARRAY'],
     [/(^|_)MAC(?=_|$|\d)/i, 'MAC'],
     [/PLASMA_LANCE|PROJECTOR|_BFG/i, 'ENERGY PROJECTOR'],
     [/SUPER_?LASER|(^|_)AXIAL/i, 'SUPERLASER'],
@@ -23,7 +25,8 @@ const PART_NAMES = [
     [/(^|_)ION(?=_|CANNON|$)/i, 'ION CANNON'],
     [/MASS_?DRIVER|RAILGUN/i, 'MASS DRIVER'],
     [/TURBO|(^|_)TL(?=_|$)/i, 'TURBOLASER'],
-    [/LASER|(^|_)LC(?=_|$)/i, 'LASER CANNON']
+    [/LASER|(^|_)LC(?=_|$)/i, 'LASER CANNON'],
+    [/MAIN_CANNON/i, 'MAIN CANNON']
   ];
 export function systemName(h) {
   const kind = kindOf(h);
@@ -34,5 +37,6 @@ export function systemName(h) {
     const gun = GUN_NAMES.find(([re]) => re.test(said || ''));
     if (gun) return gun[1];
   }
-  return 'GUN';
+  // (what is no gun and no system is plating: a mod's own piece of the hull)
+  return /WEAPON/i.test(kind) ? 'GUN' : /(^|_)BRIDGE(?=_|$|\d)/i.test(h.def?.name || '') ? 'BRIDGE' : 'HULL';
 }

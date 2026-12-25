@@ -43,7 +43,10 @@ for (const [kind, name, shot, want] of [
   ['HARD_POINT_WEAPON_MASS_DRIVER', 'UNSC_MARATHON_MAC_01', null, 'MAC'],
   ['HARD_POINT_WEAPON_SPECIAL', 'HP_CAS_BFG', 'Proj_Plasma_Lance', 'ENERGY PROJECTOR'],
   ['HARD_POINT_WEAPON_SPECIAL', 'HP_Vong_Dovin_Basal', null, 'DOVIN BASAL'],
-  ['HARD_POINT_WEAPON_SPECIAL', 'HP_Main', null, 'GUN']
+  ['HARD_POINT_WEAPON_SPECIAL', 'HP_Main', null, 'GUN'],
+  ['HARD_POINT_WEAPON_SPECIAL', 'HP_Underworld_L3_Station_Main_Cannon', null, 'MAIN CANNON'],
+  ['HARD_POINT_ENABLE_SPECIAL_ABILITY', 'HP_FondYard_Comm_Array_02', null, 'COMMS ARRAY'],
+  ['HARD_POINT_DUMMY_ART', 'HP_ISD1_Hull', null, 'HULL']
 ])
   assert.equal(systemName({ kind, def: { name }, proj: shot && { name: shot } }), want, `${name} is marked ${want}`);
 const { seedSim } = await import('../public/js/game/simrandom.js');
