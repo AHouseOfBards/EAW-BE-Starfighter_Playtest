@@ -549,6 +549,18 @@ export function longsword(k) {
     [3.4, [[1, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'good', 'DRV'], ['heatNow', 'bad', 'GUN']]]]],
     [2.4, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]
   ], { cut });
+  // (under it, for when he looks down: the chart that card holds, on a plate lit from behind)
+  k.at(-0.36, -0.19, -0.47, -0.12, 0.62, 0, () => k.at(0, -0.0535, 0.0035, () => k.panel(0.132, 0.036, p => {
+    const amber = '#ffb347',
+      way = [[1.4, 0.65], [4.1, 1.85], [7.2, 1.5], [10.9, 2.75]];
+    p.face('#0b0d0c');
+    for (let i = 1; i < 11; i++) p.line([[i * 1.2, 0.3], [i * 1.2, 3.3]], 0.04, { color: '#2d3a34', high: 0, lit: 0.5 });
+    for (let i = 1; i < 4; i++) p.line([[0.3, i * 0.9], [12.9, i * 0.9]], 0.04, { color: '#2d3a34', high: 0, lit: 0.5 });
+    for (const [x, y, q] of [[7.2, 1.5, 0.95], [10.9, 2.75, 0.55], [2.2, 2.7, 0.45]]) p.line(Array.from({ length: 29 }, (_, i) => [x + Math.cos((i / 14) * Math.PI) * q, y + Math.sin((i / 14) * Math.PI) * q]), 0.07, { color: '#6fb3a4', high: 0, lit: 0.8 });
+    p.line(way, 0.12, { color: amber, high: 0, lit: 0.9 });
+    for (const [x, y] of way) p.round(x, y, 0.26, { color: amber, high: 0, lit: 0.9 });
+    [['REACH', 4.4, 2.6], ['EPSILON', 9.6, 0.6], ['TANTALUS', 11.2, 1.65]].forEach(([t, x, y]) => p.text(t, x, y, 0.42, '#d8cfae', { lit: 0.7 }));
+  }, s.gun, { dots: 27, d: 0.004, r: 0.0015 })));
   cheek(k, s, 0.36, -0.19, -0.47, 0.155, 0.17, [
     [3, [[1, 'arms', 'BAY', { cols: 3 }]]],
     [2.4, [[1, 'dials', '', [['FUEL', 0.6], ['OIL', 0.7], ['BUS', 0.5]]]]],
@@ -606,7 +618,12 @@ export function longsword(k) {
   const wx = () => X(-1.44) + 0.036,
     onL = (z, y, w, h, rows, o) => k.at(wx(z), y, z, 0, HALF, 0, () => board(k, s, w, h, rows, { dots: 16, body: 0.02, ...o }));
   onL(-0.29, -0.2, 0.3, 0.2, [[1, [[1, 'text', 'BAY DOORS', 1]]], [2.6, [[1, 'guards', '', ['OPEN', 'JAM']], [1, 'signs', [['SHUT', 'good', 'shut'], ['OPEN', 'on', 'open']], 1]]]]);
-  onL(0.1, -0.2, 0.3, 0.2, [[1, [[1, 'text', 'GUNS', 1]]], [1.5, [[1, 'breakers', '', ['1', '2', '3', '4', '5', '6', '7', '8']]]], [1.5, [[1, 'breakers', '', ['9', '10', '11', '12', '13', '14', '15', '16']]]]]);
+  onL(0.1, -0.2, 0.3, 0.2, [[1, [[1, 'text', 'GUNS', 1]]], [2.1, [[1, 'blank']]], [1.6, [[2.4, 'toggles', [['FEED 1', 1], ['FEED 2', 1], ['FEED 3', 1], ['FEED 4', 1]]], [1, 'signs', [['HOT', 'bad', 'heat'], ['LOCKED', 'on', 'gunsLocked']], 1]]]]);
+  // (how many rounds each gun has left, on four drums behind a small window)
+  ['0480', '0480', '0317', '0480'].forEach((n, i) => k.at(wx(0.1) + 0.0035, -0.189, 0.1 + 0.0345 * (3 - i * 2), 0, HALF, 0, () => k.panel(0.06, 0.058, p => {
+    p.face(s.face).text('GUN ' + (i + 1), 3, 5, 0.95, s.ink, { lit: 0.5 }).rect(0.35, 0.6, 5.3, 3.3, { color: '#08090a', high: -0.5, rough: 0.3, r: 0.2 });
+    [...n].forEach((d, j) => p.rect(0.55 + j * 1.24, 0.8, 1.16, 2.9, { color: '#1b1a15', high: 0.25, rough: 0.5, r: 0.12 }).text(d, 1.13 + j * 1.24, 2.25, 2, i === 2 ? '#ffb347' : '#e6dcb8', { lit: 0.6 }));
+  }, s.gun, { dots: 20, d: 0.005, r: 0.0015 })));
   k.at(wx(0.5), -0.2, 0.5, 0, HALF, 0, () => board(k, { ...s, big: 1.4 }, 0.3, 0.2, [[1, [[1, 'speaker', 'DECK'], [1, 'grab', true]]]], { dots: 16, body: 0.02 }));
   // blankets laced between the ribs, against the cold and the noise
   const cloth = soft(0x7a7252, 0.92),
