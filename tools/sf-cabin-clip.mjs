@@ -318,6 +318,7 @@ export function closest(c) {
 // What is as it should be, and looks to the lists above as if it were not: [cabins, a part of the line, why].
 const MEANT = [
   ['gen_droid', /pedal[LR]: tube .* into box/, 'the rods that work its legs run in their guides'],
+  ['halo_cov_heavy', /stick: ball .* into one /, 'the ball the column turns on, half in the floor: it goes round on its own middle'],
   ['halo_longsword', /panel .* over .*panel/, 'the chart is laid on the foot of the panel'],
   ['scimitar tie_bomber', /grab .* over .*panel/, 'the handle on its plate'],
   ['tie_interceptor', /torus .* over .*lamp/, 'bands round the tubes'],

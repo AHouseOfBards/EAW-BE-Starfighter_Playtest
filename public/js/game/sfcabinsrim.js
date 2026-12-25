@@ -164,7 +164,7 @@ export function chiss(k, own = null) {
     } },
     sit: { wide: 0.43, ribs: 2, head: 0.03 },
     back: { m: s.shell, z: 0.482 }, // (a finger ahead of the ball's own back)
-    feet: [0.105, -0.67, -0.782] // (short of the window's frame)
+    feet: own ? undefined : [0.105, -0.67, -0.782] // (short of the window's frame; a bomber's stand on its floor)
   });
   caution(k, plain, [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']], { split: 0.067, step: 0.052, y: -0.084, z: -0.4865, w: 0.048, m: s.dark });
   // his crest over the middle screen: a stone in the joint of the hood, lit while the shields hold

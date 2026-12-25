@@ -275,6 +275,8 @@ export function heavy(k) {
   // (its foot stands still, with the column free in it)
   metal(k, SHELL, () => k.at(0, FLOOR + 0.008, -0.4, () => k.lathe([[0.075, 0], [0.074, 0.012], [0.066, 0.02], [0.05, 0.028], [0.0455, 0.026], [0.0455, 0.002]], any, { seg: 40, sharp: 0.3 })));
   k.mover('stick', [0, FLOOR, -0.4], () => {
+    // (a ball in the foot's ring, that it turns on)
+    metal(k, PAD, () => k.at(0, FLOOR, -0.4, () => k.ball(0.0452, any, { seg: 32 })));
     metal(k, SHELL, () => k.at(0, FLOOR + 0.008, -0.4, () => k.lathe([[0.034, 0.012], [0.036, 0.05], [0.033, 0.1], [0.0335, 0.15], [0.041, 0.168], [0.043, 0.182], [0.036, 0.193], [0.018, 0.199], [0, 0.2]], any, { seg: 40, sharp: 0.3 })));
     for (const y of [0.066, 0.079, 0.092]) metal(k, BRIGHT, () => k.at(0, FLOOR + y, -0.4, () => k.lathe([[0.033, -0.003], [0.0375, -0.002], [0.0375, 0.002], [0.033, 0.003]], any, { seg: 32, sharp: 0.2 })));
     const Y = FLOOR + 0.182;
