@@ -8,6 +8,9 @@ export const BEAT_MS = 250;
 // the page would do nothing else, and the ticks that ask for them would wait in line for ever, with the other pilots'
 // messages behind them. So the clock moves on to the end of those: the battle runs slower, and the line empties.
 export const stepsDone = (from, to, real) => (to - from > real * 1000 ? to : from);
+// And after a frame, whose stamp `now` is when it fell due: on a busy page that is before those steps, and going back to it
+// would do their time twice.
+export const frameDone = (last, now) => Math.max(last, now);
 
 // The page's clock of the battle, in milliseconds: it runs at the battle's speed while the thread may step.
 export class BattleClock {
