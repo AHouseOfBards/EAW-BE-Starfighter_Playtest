@@ -11,12 +11,14 @@ import { simRandom } from './simrandom.js';
 // How far out they fire at a craft, and how near.
 const FAR = 5200,
   NEAR = 500;
-// A shot passes this far from its craft, at least and at most.
-const WIDE = [130, 330];
+// A shot goes off this far to one side of its craft, at least and at most, and this far short of it (or, below nothing,
+// past it): before the pilot, who sees it burst and flies by its smoke.
+const WIDE = [110, 300],
+  SHORT = [-80, 750];
 // A gun's wait between bursts, as a share of its own, and in seconds (least, most). And the most guns at it at a time.
 const WAIT = 1.6,
   LEAST = 2.5,
-  MOST = 9,
+  MOST = 6,
   GUNS = 14;
 // (the ships are gone through this often, in seconds)
 const EVERY = 0.2;
@@ -86,7 +88,7 @@ export const barrageMethods = {
       best = { c, at, d };
     }
     if (!best) return null;
-    // (where the craft will be when the shot gets there, and then to one side of it, square to the shot's way)
+    // (where the craft will be when the shot gets there, and then to one side of it, square to the shot's way, and short of it)
     const { c, at, d } = best,
       t = d / Math.max(200, h.proj.num('Max_Speed', 20) * 30),
       v = c.speed || 0,
@@ -96,10 +98,12 @@ export const barrageMethods = {
       a = simRandom() * Math.PI * 2,
       wide = rand(WIDE[0], WIDE[1]),
       side = Math.cos(a) * wide,
-      cp = Math.cos(c.pitch || 0);
-    at.x += Math.cos(c.heading) * cp * v * t - (uy / flat) * side;
-    at.y += Math.sin(c.heading) * cp * v * t + (ux / flat) * side;
-    at.z += Math.sin(c.pitch || 0) * v * t + Math.sin(a) * wide;
+      cp = Math.cos(c.pitch || 0),
+      short = Math.min(d * 0.4, rand(SHORT[0], SHORT[1])),
+      uz = ((c.z || 0) - (u.z || 0)) / d;
+    at.x += Math.cos(c.heading) * cp * v * t - (uy / flat) * side - ux * short;
+    at.y += Math.sin(c.heading) * cp * v * t + (ux / flat) * side - uy * short;
+    at.z += Math.sin(c.pitch || 0) * v * t + Math.sin(a) * wide - uz * short;
     return w.canBear(u, h, at) ? at : null;
   },
 

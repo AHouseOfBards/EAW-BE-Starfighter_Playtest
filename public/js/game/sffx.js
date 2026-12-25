@@ -218,7 +218,7 @@ const TAU = Math.PI * 2,
   GRAZE_FAR = 1500, // which are not drawn from further off than this
   GRAZE_LIFE = 0.28;
 const STRIKE = { hull: 13, shield: 10 }; // how large a strike is (units, for a shot drawn at the game's own size)
-const FLAK = { size: 58, life: 2.6, most: 90 }; // a heavy gun's burst among a raid: its size, how long its smoke hangs, and the most at once
+const FLAK = { size: 92, life: 3.2, most: 90 }; // a heavy gun's burst among a raid: its size, how long its smoke hangs, and the most at once
 const mix = (a, b, k) => a + (b - a) * k;
 
 // The fire and smoke of the explosions in the battle beyond (sfbackdrop.js `booms`), which is drawn on a layer of its own.
@@ -325,7 +325,7 @@ export class SfFx {
     if (this.flaks.length >= FLAK.most) this.flaks.shift();
     this.flaks.push({ x, y, z, age: -wait, size: FLAK.size * (0.8 + Math.random() * 0.5), seed: (Math.random() * 1e6) | 0 });
   }
-  // A hard flash, and a dark ragged puff that swells at once, hangs and thins out.
+  // A hard flash, and a grey ragged puff that swells at once, hangs and thins out.
   drawFlak(b, eye) {
     const { x, y, z, size, seed, age } = b,
       far = len(x - eye.x, y - eye.y, z - eye.z),
@@ -336,17 +336,17 @@ export class SfFx {
       t = age / FLAK.life,
       spin = grain(1, 1, seed) * TAU,
       out = 1 - exp(-age * 9),
-      hot = 1 - step(0.05, 0.4, age),
-      thick = 0.72 * step(0.03, 0.12, age) * (1 - step(0.35, 1, t)) * near,
+      hot = 1 - step(0.08, 0.75, age),
+      thick = 0.8 * step(0.03, 0.12, age) * (1 - step(0.35, 1, t)) * near,
       n = px > 10 ? 7 : 3;
-    if (age < 0.1) fire.add(x, y, z, size * 1.5, 1.6, 1.3, 0.9, (1 - age / 0.1) * near, CELL.ball + (seed & 3), spin);
+    if (age < 0.16) fire.add(x, y, z, size * 1.9, 1.7, 1.4, 1, (1 - age / 0.16) * near, CELL.ball + (seed & 3), spin);
     for (let i = 0; i < n; i++) {
       const a = grain(i, 2, seed) * TAU,
         u = grain(i, 3, seed) * 2 - 1,
         w = Math.sqrt(1 - u * u),
         r = size * 0.42 * grain(i, 4, seed) * out,
         s = size * (0.4 + 0.3 * grain(i, 5, seed)) * (0.5 + 0.5 * out + 0.35 * t),
-        dark = 0.1 + 0.1 * grain(i, 6, seed),
+        dark = 0.2 + 0.18 * grain(i, 6, seed) + 0.25 * hot, // (lit by its own fire, then grey enough to be seen on black space)
         qx = x + cos(a) * w * r,
         qy = y + sin(a) * w * r,
         qz = z + u * r;
