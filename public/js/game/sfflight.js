@@ -7,7 +7,6 @@ import { floorAt } from './sffloor.js';
 import { contact, landContact, landCrash } from './sflandhit.js';
 import { peelOff, roomBeside } from './sflandraid.js';
 import { cruiseSpeed, stepCruise } from './sfcruise.js';
-import { landPace } from './sflandpace.js';
 import * as THREE from '../../vendor/three/build/three.module.js';
 import { useAbility } from './abilities.js';
 import { skillOf } from './sfdifficulty.js';
@@ -102,7 +101,7 @@ export function stepBattlefrontFlight(world, u, dt, ctx) {
     // Interceptors ~28%, standard fighters ~24%, heavy bombers/gunships ~20%.
     const minFrac = phys.minSpeedFrac ?? (phys.damp <= 0.21 ? 0.28 : phys.damp <= 0.29 ? 0.24 : 0.2);
     const effTop = Math.max((u.maxSpeed || 120) * 0.45, top || 0);
-    const maxPace = effTop * phys.speedScale * (world.starfighterMode ? landPace(world) : 1);
+    const maxPace = effTop * phys.speedScale;
     const minPace = maxPace * minFrac;
     let pace = minPace + (maxPace - minPace) * tNorm;
     const closedK = effectiveSFoilsClosed ? closedFoilScale(u) : 1;
