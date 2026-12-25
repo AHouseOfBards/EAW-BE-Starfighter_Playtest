@@ -1,9 +1,11 @@
 // What craft, shots and blasts throw up off the ground of a land map (sfland.js): dust, snow, grit, bits of leaf or
-// spray, by what the ground is there and in its own colour. Every craft flying low and fast leaves it behind and to both
-// sides, never in front. Drawing only (sffx.js's smoke, so both renderers show it): the battle knows nothing of it.
+// spray, by what the ground is there and in its own colour. Every craft flying low and fast leaves it behind it: most of
+// it where its engines blow on the ground, some under its wings, never in front. Drawing only (sffx.js's smoke, so both
+// renderers show it): the battle knows nothing of it.
 import { loadTextureCanvas } from '../dds.js';
 import { SRC_CELL } from './sfland.js';
 import { CELL } from './sffxcells.js';
+import { enginePlaces } from './sfhyperstreaks.js';
 
 const PUFFS = 1500; // the most at once
 // A craft kicks it up from `high` down, all of it at `low`, from `slow` on and all of it at `fast` (units, units a
@@ -61,6 +63,7 @@ export class LandKick {
     this.ground = []; // by texture layer: { kind, colour }
     this.puffs = [];
     this.owed = new WeakMap();
+    this.engines = new WeakMap(); // craft -> where its engines are
     this.frames = 0;
   }
   async ready() {
@@ -125,6 +128,19 @@ export class LandKick {
     if (this.puffs.length >= PUFFS) return;
     this.puffs.push({ G: this.water, x, y, z: this.land.water + 0.4, vx, vy, vz: 0, size, thick: 0.8 * strength, grow: 10, life: 2.6 + Math.random(), age: 0, spin: Math.random() * 6.3, turn: 0, cell: CELL.smoke + ((Math.random() * 4) | 0), bit: 2, shade: 1 });
   }
+  // Where craft `u` blows on what is `under` units below it, for one puff: { back, side } from its middle,
+  // `back` behind it. Its engines blow astern and down, so the higher it is, the farther behind it that lands.
+  blown(u, under) {
+    let E = this.engines.get(u);
+    const r = Math.max(5, Math.min(24, u.visualRadius || 10));
+    if (!E) this.engines.set(u, (E = enginePlaces(u, r, r).list));
+    const lean = Math.cos(u.roll || 0),
+      down = Math.max(0, under) * 0.7;
+    // (one in four: the air off its wings, from beside its middle back)
+    if (Math.random() < 0.25) return { back: r * 0.9 * Math.random() + down * 0.5, side: (Math.random() < 0.5 ? -1 : 1) * r * 0.7 * lean };
+    const e = E[Math.floor(Math.random() * E.length)];
+    return { back: Math.max(0, -e.x) + down, side: e.y * lean + rnd() * 5 };
+  }
   // The low craft of this frame.
   fly(world, dt, eye) {
     const land = this.land;
@@ -145,20 +161,21 @@ export class LandKick {
       this.owed.set(u, owed - Math.floor(owed));
       const c = Math.cos(u.heading),
         q = Math.sin(u.heading),
-        half = Math.max(5, Math.min(13, (u.visualRadius || 10) * 0.7));
+        // (the craft as it is drawn: between two steps of the battle that is behind where the battle has it)
+        m = u.obj?.visible ? u.obj.matrix.elements : null,
+        ux = m ? m[12] : u.x,
+        uy = m ? m[13] : u.y;
       for (let i = 0; i < n; i++) {
-        // (from beside its nose back, out past its wings: a pilot looking on from behind and above sees no ground nearer
-        // than that, and nothing rises in front of them)
-        const back = -half * 1.8 + (v * dt * (i + Math.random())) / n,
-          side = Math.random() < 0.5 ? -1 : 1,
-          off = side * half * (0.8 + 0.9 * Math.random()),
-          x = u.x - c * back - q * off,
-          y = u.y - q * back + c * off,
+        const { back: astern, side: beside } = this.blown(u, u.z - g),
+          back = astern + (v * dt * (i + Math.random())) / n,
+          side = beside < 0 ? -1 : 1,
+          x = ux - c * back - q * beside,
+          y = uy - q * back + c * beside,
           G = this.at(x, y),
           K = KINDS[G.kind],
           z = land.surfaceAt(x, y),
           out = side * K.out * (0.5 + 0.8 * Math.random()) * (0.6 + 0.6 * s),
-          on = v * 0.5;
+          on = v * 0.12;
         this.puff(G, x, y, z + 1, c * on - q * out, q * on + c * out, K.up * (0.35 + 0.9 * Math.random()) * (0.5 + 0.7 * s), 3.5 + 3.5 * s, s);
         if (far < 700 && Math.random() < K.bits * s) this.bit(G, x, y, z + 1, c * on - q * out, q * on + c * out, 10 + 16 * Math.random());
         if (G.kind === 'water' && far < 1500 && i === 0) this.foam(x, y, 4, s, -q * side * 13, c * side * 13);
