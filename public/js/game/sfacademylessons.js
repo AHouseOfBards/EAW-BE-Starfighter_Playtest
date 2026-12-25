@@ -8,7 +8,6 @@ import { sfCraftFlight, starfighterCapabilities } from './sfdefs.js';
 import { cruiseShare } from './sfcruise.js';
 import { sfAltFire } from './sfaltfire.js';
 import { heroAbilities, SF_HERO_RULES } from './sfheroabilities.js';
-import { SF_CRIT_TORPEDOES } from './abilities.js';
 import { padName, padStickName, padSticks } from './sfpadbinds.js';
 
 // Every control a lesson can hold back. The rest (pause, the controls list, HUD on and off, inverted pitch) always work.
@@ -339,11 +338,11 @@ const ABILITY = {
   TURBO: { mine: d => `YOU FLY FASTER FOR ${SEC(d.duration)}`, foe: n => `CUT INSIDE ITS TURN · ${n} MAKES IT NO MORE AGILE` },
   STEALTH: { mine: () => 'YOU ARE HIDDEN UNTIL YOU FIRE', foe: n => `WATCH FOR A GLINT · ${n} ENDS WHEN IT FIRES` },
   HARMONIC_BOMB: { mine: () => 'IT DAMAGES EVERY ENEMY NEAR IT', foe: n => `BOOST CLEAR WHEN IT DROPS A ${n}` },
-  SENSOR_JAMMING: { mine: d => `YOU ARE HARD TO HIT, AND NOTHING CAN LOCK ON TO YOU, FOR ${SEC(d.duration)}`, foe: n => `GET CLOSE AND AIM BY HAND · ${n} STOPS LOCKS AND AIM HELP` },
-  CORRUPT_SYSTEMS: { mine: () => 'KEEP YOUR TARGET AHEAD TO DRAIN ITS SHIELDS, OR ITS HULL IF IT HAS NONE', foe: n => `GET BEHIND IT · ${n} ONLY WORKS ON WHAT IS AHEAD` },
-  LUCKY_SHOT: { mine: () => `IT DOES ${SF_HERO_RULES.LUCKY_SHOT.craft} DAMAGE TO A CRAFT, AND HITS A SHIP LIKE ${SF_CRIT_TORPEDOES} TORPEDOES`, foe: n => `TURN HARD · ${n} DOES ${SF_HERO_RULES.LUCKY_SHOT.craft} DAMAGE` },
+  SENSOR_JAMMING: { mine: d => `YOU ARE HARD TO HIT AND CANNOT BE LOCKED ON TO FOR ${SEC(d.duration)}`, foe: n => `GET CLOSE AND AIM BY HAND · ${n} STOPS LOCKS AND AIM HELP` },
+  CORRUPT_SYSTEMS: { mine: () => 'KEEP IT AHEAD TO DRAIN ITS SHIELDS, OR ITS HULL', foe: n => `GET BEHIND IT · ${n} ONLY WORKS ON WHAT IS AHEAD` },
+  LUCKY_SHOT: { mine: () => `IT DOES ${SF_HERO_RULES.LUCKY_SHOT.craft} DAMAGE TO A CRAFT`, foe: n => `TURN HARD · ${n} DOES ${SF_HERO_RULES.LUCKY_SHOT.craft} DAMAGE` },
   SF_CLUSTER: { mine: () => 'IT FIRES MISSILES AT EVERY ENEMY CRAFT AHEAD', foe: n => `TURN HARD · IT FIRES ${n}` },
-  SF_TRACTOR: { mine: d => `KEEP YOUR TARGET AHEAD TO SLOW IT FOR ${SEC(d.duration)}`, foe: n => `GET BEHIND IT · THE ${n} ONLY HOLDS WHAT IS AHEAD` },
+  SF_TRACTOR: { mine: d => `KEEP IT AHEAD TO SLOW IT FOR ${SEC(d.duration)}`, foe: n => `GET BEHIND IT · THE ${n} ONLY HOLDS WHAT IS AHEAD` },
   SF_FOCUS: { mine: () => 'YOUR SQUADRON FIRES ON YOUR TARGET', foe: n => `TURN HARD WHEN YOU ARE MARKED · IT USES ${n}` },
   SF_EVADE: { mine: d => `YOU TURN FASTER AND ARE HARD TO HIT FOR ${SEC(d.duration)}`, foe: n => `AIM BY HAND, OR WAIT · ${n} STOPS AIM HELP` },
   SF_SHIELD: { mine: d => `YOUR SHIELDS KEEP FILLING FOR ${SEC(d.duration)}`, foe: n => `USE TORPEDOES · THEY GO THROUGH ITS ${n}` },
