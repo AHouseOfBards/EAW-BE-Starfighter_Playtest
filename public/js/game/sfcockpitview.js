@@ -1156,7 +1156,7 @@ export class CockpitView {
     };
     for (let i = 1; i <= 6; i++) to['arm' + i] = ammo >= i ? 1 : 0;
     LAMPS.forEach((n, i) => {
-      c.light[ROWS + (i >> 2)].setComponent(i & 3, ease(n, to[n], FLASHES.has(n) ? 48 : 18) * (n === 'power' || n === 'panel' ? 1 : power));
+      c.light[ROWS + (i >> 2)].setComponent(i & 3, ease(n, to[n], FLASHES.has(n) ? 48 : 18) * (n === 'power' || n === 'panel' ? 1 : Math.max(0.4, power))); // (no lower, or the word on a dim lamp is lost: FRAG)
     });
     lightCabin(c.light, lighting, boltLights, q, camera.position, c.def.glow, power, !!state?.world?.sfLand, c.def.bare, c.def.worn);
     c.light[1].w = c.def.far;
