@@ -14,17 +14,17 @@ const D = Math.PI / 180,
   lerp = (a, b, t) => a + (b - a) * t,
   plus = (a, b) => a.map((v, i) => v + b[i]),
   lin = hex => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map(v => (v / 255) ** 2.2);
-const turned = (p, rx, ry) => {
+export const turned = (p, rx, ry) => {
   // (a place in the frame Kit.at makes with these two turns)
   const [x, y0, z0] = p,
     y = y0 * Math.cos(rx) - z0 * Math.sin(rx),
     z = y0 * Math.sin(rx) + z0 * Math.cos(rx);
   return [x * Math.cos(ry) + z * Math.sin(ry), y, z * Math.cos(ry) - x * Math.sin(ry)];
 };
-const any = paint(0x808080, 0.5);
+export const any = paint(0x808080, 0.5);
 
 // Parts of the kit made by `fn`, of the metal `m`: their edges are what hands have polished.
-function metal(k, m, fn) {
+export function metal(k, m, fn) {
   const s = k.out,
     from = s.count;
   fn();
@@ -38,8 +38,8 @@ function metal(k, m, fn) {
   }
 }
 // The metals: `bone` is how polished it is, `flesh` how much of it is padding, `clear` how much of it is chased.
-const alloy = (hex, { polish = 0, pad = 0, chased = 0, rough = 0.42 } = {}) => matter(hex, { bone: polish, flesh: pad, clear: chased, rough });
-const COVENANT = (shell, dark, bright) => ({
+export const alloy = (hex, { polish = 0, pad = 0, chased = 0, rough = 0.42 } = {}) => matter(hex, { bone: polish, flesh: pad, clear: chased, rough });
+export const COVENANT = (shell, dark, bright) => ({
   SHELL: alloy(shell),
   DARK: alloy(dark, { rough: 0.5 }),
   BRIGHT: alloy(bright, { polish: 1, rough: 0.3 }),
@@ -49,7 +49,7 @@ const COVENANT = (shell, dark, bright) => ({
 
 // A part of a ring that hangs in the air: from `r0` out to `r1`, from the angle `a0` to `a1`, lit as the lamp `name` is.
 // `n`: in so many pieces that light one after the other.
-function arc(k, r0, r1, a0, a1, hex, name, { n = 1, gap = 0.03, level = 2, steps = 3 } = {}) {
+export function arc(k, r0, r1, a0, a1, hex, name, { n = 1, gap = 0.03, level = 2, steps = 3 } = {}) {
   const s = { of: SHEET, c: lin(hex).map(v => v + 0.02), metal: 0, rough: 0.3 },
     [u, v] = k.sheet.white;
   for (let i = 0; i < n; i++) {
@@ -64,7 +64,7 @@ function arc(k, r0, r1, a0, a1, hex, name, { n = 1, gap = 0.03, level = 2, steps
   }
 }
 // Eight corners, `w` by `h`, `c` cut off each.
-const eight = (w, h, c) => [[w / 2 - c, -h / 2], [w / 2, -h / 2 + c], [w / 2, h / 2 - c], [w / 2 - c, h / 2], [-w / 2 + c, h / 2], [-w / 2, h / 2 - c], [-w / 2, -h / 2 + c], [-w / 2 + c, -h / 2]];
+export const eight = (w, h, c) => [[w / 2 - c, -h / 2], [w / 2, -h / 2 + c], [w / 2, h / 2 - c], [w / 2 - c, h / 2], [-w / 2 + c, h / 2], [-w / 2, h / 2 - c], [-w / 2, -h / 2 + c], [-w / 2 + c, -h / 2]];
 
 // ---------------------------------------------------------------- the Banshee
 
@@ -115,15 +115,11 @@ const BAYS = [[-0.163, -0.1625, -0.538, 0.13, 0], [0, -0.1625, -0.547, 0, 1], [0
   TALL = 0.1178,
   TILT = -0.11;
 
-export function banshee(k) {
-  const { SHELL, DARK, BRIGHT, PLATE, PAD } = COVENANT(0x3a384b, 0x1c1b25, 0x6d6976),
-    BLUE = 0x5aa8ff,
-    LIT = { on: 0xa58cff, good: 0x86e6e8, cool: 0x5c9cff, bad: 0xff4a7c },
-    glow = [],
-    c = new Clay({ most: 0.004 });
+// What every one of these cabins is worked with. `M`: its metals; `hue`: its light; `glow`: where that is written down for lightGrown.
+export function tools(k, c, M, hue, glow) {
   // a line of light, and what it gives the metal beside it
   const line = (path, h = 0.003, { name = 'panel', level = 1.3, strong = 0.0011, off = 0.02 } = {}) => {
-    strip(k, path, h, BLUE, { name, level });
+    strip(k, path, h, hue, { name, level });
     const S = smooth(path, 4);
     let far = 9;
     S.forEach((p, i) => {
@@ -134,6 +130,70 @@ export function banshee(k) {
       glow.push([...p.map(v => (v * (l - off)) / l), strong * 1.8]);
     });
   };
+  const onto = (dir, fn, from = [0, 0, 0]) => {
+    // (where a line of sight meets the metal, facing as that does)
+    const q = c.hit(from, dir);
+    if (!q) return;
+    const [at, n] = q;
+    k.at(...at, 0, Math.atan2(n[0], n[2]), 0, () => k.at(0, 0, 0, -Math.asin(n[1]), 0, 0, fn));
+  };
+  const stud = (r = 0.011) => metal(k, M.BRIGHT, () => k.at(0, 0, 0, HALF, 0, 0, () => k.lathe([[r * 1.55, -0.003], [r * 1.5, 0.0012], [r * 1.3, 0.0022], [r * 1.12, 0.0006], [r * 1.02, 0.0004], [r * 0.96, 0.0026], [r * 0.6, 0.0034], [0, 0.0036]], any, { seg: 24, sharp: 0.3 })));
+  return { line, onto, stud };
+}
+// The edge of a plate of `m` that stands `h` high: the corner rubbed bright.
+export const edged = (M, m, h, b = 0.0035, rub = M.BRIGHT) => [[0, -0.004, M.DARK], [0, h - b, m], [b * 0.35, h - b * 0.3, rub], [b, h, rub], [b * 2.2, h, m]];
+// The hollows behind the three screens; and, last of all, everything out of the way that lies between him and each of them.
+export function bays(c, DARK) {
+  for (const [x, y, z, ry, bay] of BAYS) c.block(plus([x, y, z], turned([0, -0.002, -0.028], TILT, ry)), [WIDE(bay) / 2 + 0.008, TALL / 2 + 0.013, 0.03], 0.012, DARK, { k: 0.004, cut: true, rx: TILT, ry });
+}
+export function clear(c, DARK) {
+  for (const [x, y, z, ry, bay] of BAYS) {
+    const [X, Y, Z] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(q => turned(q, TILT, ry)),
+      dot = (a, u, v, w) => a[0] * u + a[1] * v + a[2] * w,
+      d0 = dot(Z, x, y, z),
+      [cx, cy] = [dot(X, x, y, z), dot(Y, x, y, z)],
+      w = WIDE(bay) / 2 + 0.005,
+      h = TALL / 2 + 0.005;
+    c.form((u, v, q) => {
+      const t = dot(Z, u, v, q) / d0; // (1 on the screen, 0 at his eye)
+      if (t < 0.05) return 1;
+      return Math.max(Math.abs(dot(X, u, v, q) / t - cx) - w, Math.abs(dot(Y, u, v, q) / t - cy) - h, (t - 1) * -d0 - 0.01) * Math.min(1, t);
+    }, DARK, { k: 0.002, cut: true, at: [x * 0.8, y * 0.8, z * 0.8], r: 0.19 });
+  }
+}
+// Each screen stands in the air of its hollow in a thin rim, thrown up from a slim plate under it.
+export function screens(k, { SHELL, BRIGHT }, hue) {
+  for (const [x, y, z, ry, bay] of BAYS) k.at(x, y, z, TILT, ry, 0, () => {
+    const w = WIDE(bay),
+      h = TALL;
+    metal(k, BRIGHT, () => k.at(0, 0, 0.002, () => k.prism(eight(w + 0.0105, h + 0.0105, 0.0062), 0.012, any, 0.0012, { holes: [eight(w + 0.001, h + 0.001, 0.0035)] })));
+    metal(k, SHELL, () => {
+      k.at(0, -h / 2 - 0.0092, 0.004, () => k.prism([[-0.05, -0.0045], [0.05, -0.0045], [0.042, 0.0045], [-0.042, 0.0045]], 0.016, any, 0.0014));
+      // (the arm it stands on, out of the metal behind)
+      k.at(0, -h / 2 + 0.004, -0.03, () => k.box(0.036, 0.016, 0.05, any, 0.003));
+    });
+    k.at(0, -h / 2 - 0.0092, 0.0066, () => k.lamp(0.07, 0.0022, 0.003, hue, 'panel', { level: 1.6 }));
+    k.screen(bay);
+  });
+}
+// The warnings, let into the brow over the screens; `rim`: the outline of the frame round each.
+export function warnings(k, { BRIGHT }, LIT, rim = eight(0.0535, 0.019, 0.0036)) {
+  const SAY = [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']];
+  k.said = SAY.map(q => q[2]);
+  SAY.forEach(([label, color, name], i) => k.at((i - 1.5) * 0.0555, -0.0818, -0.4905, -0.1, 0, 0, () => {
+    k.sign(label, 0.046, 0.0115, LIT[color], name, { size: 0.68 });
+    metal(k, BRIGHT, () => k.at(0, 0, 0.0036, () => k.prism(rim, 0.016, any, 0.0009, { holes: [eight(0.0466, 0.0121, 0.0016)] })));
+  }));
+}
+
+export function banshee(k) {
+  const M = COVENANT(0x3a384b, 0x1c1b25, 0x6d6976),
+    { SHELL, DARK, BRIGHT, PLATE, PAD } = M,
+    BLUE = 0x5aa8ff,
+    LIT = { on: 0xa58cff, good: 0x86e6e8, cool: 0x5c9cff, bad: 0xff4a7c },
+    glow = [],
+    c = new Clay({ most: 0.004 });
+  const { line, onto, stud } = tools(k, c, M, BLUE, glow);
   // ---- the shell: open ahead, shut behind him
   c.form((x, y, z) => { const e = deep(x, y, z); return Math.max(e, -e - 0.07, -1.0 - z); }, SHELL, { k: 0.001 });
   c.form((x, y, z) => Math.max(0.4 - z, -deep(x, y, z) - 0.07), DARK, { k: 0.12 });
@@ -165,7 +225,7 @@ export function banshee(k) {
   k.both(e => c.rope([[0.24, -0.16, -0.62], [0.36, -0.165, -0.625], [0.5, -0.19, -0.66], [0.6, -0.22, -0.72]].map(p => [p[0] * e, p[1], p[2]]), [0.085, 0.07, 0.062, 0.07], SHELL, { k: 0.05 }));
   c.rope([[-0.34, -0.104, -0.58], [-0.24, -0.09, -0.552], [-0.1, -0.0835, -0.54], [0, -0.0828, -0.539], [0.1, -0.0835, -0.54], [0.24, -0.09, -0.552], [0.34, -0.104, -0.58]], 0.011, SHELL, { k: 0.02 });
   c.block([0, -0.36, -0.68], [0.36, 0.14, 0.06], 0.03, DARK, { k: 0.05 });
-  for (const [x, y, z, ry, bay] of BAYS) c.block(plus([x, y, z], turned([0, -0.002, -0.028], TILT, ry)), [WIDE(bay) / 2 + 0.008, TALL / 2 + 0.013, 0.03], 0.012, DARK, { k: 0.004, cut: true, rx: TILT, ry });
+  bays(c, DARK);
   // under them a slot across, with the light that throws them
   c.block([0, -0.262, -0.585], [0.255, 0.012, 0.06], 0.01, DARK, { k: 0.006, cut: true });
   // ---- a dish each side, a thick rim about it, for what stands in the air there
@@ -181,31 +241,11 @@ export function banshee(k) {
   const EYE = [-0.292, -0.026, -0.5],
     [erx, ery] = [-0.06, 0.48];
   c.rope([[-0.3, -0.13, -0.6], [-0.285, -0.085, -0.575], plus(EYE, turned([0, -0.02, -0.04], erx, ery))], [0.04, 0.027, 0.03], SHELL, { k: 0.02 });
-  for (const [x, y, z, ry, bay] of BAYS) {
-    const [X, Y, Z] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(q => turned(q, TILT, ry)),
-      dot = (a, u, v, w) => a[0] * u + a[1] * v + a[2] * w,
-      d0 = dot(Z, x, y, z),
-      [cx, cy] = [dot(X, x, y, z), dot(Y, x, y, z)],
-      w = WIDE(bay) / 2 + 0.005,
-      h = TALL / 2 + 0.005;
-    c.form((u, v, q) => {
-      const t = dot(Z, u, v, q) / d0; // (1 on the screen, 0 at his eye)
-      if (t < 0.05) return 1;
-      return Math.max(Math.abs(dot(X, u, v, q) / t - cx) - w, Math.abs(dot(Y, u, v, q) / t - cy) - h, (t - 1) * -d0 - 0.01) * Math.min(1, t);
-    }, DARK, { k: 0.002, cut: true, at: [x * 0.8, y * 0.8, z * 0.8], r: 0.19 });
-  }
+  clear(c, DARK);
   // (what is worked finer than this is laid on it below, piece by piece)
   skin(k, c, around({ out: 0.022 }));
 
   // ================ what is finer than the net
-  const onto = (dir, fn, from = [0, 0, 0]) => {
-    // (where a line of sight meets the metal, facing as that does)
-    const q = c.hit(from, dir);
-    if (!q) return;
-    const [at, n] = q;
-    k.at(...at, 0, Math.atan2(n[0], n[2]), 0, () => k.at(0, 0, 0, -Math.asin(n[1]), 0, 0, fn));
-  };
-  const stud = (r = 0.011) => metal(k, BRIGHT, () => k.at(0, 0, 0, HALF, 0, 0, () => k.lathe([[r * 1.55, -0.003], [r * 1.5, 0.0012], [r * 1.3, 0.0022], [r * 1.12, 0.0006], [r * 1.02, 0.0004], [r * 0.96, 0.0026], [r * 0.6, 0.0034], [0, 0.0036]], any, { seg: 24, sharp: 0.3 })));
   // ---- the wall's plates. A place on it: `z` along, `v` metres round from the right, `h` in from it
   const RR = 0.65,
     wall = e => (z, v, h) => {
@@ -216,7 +256,7 @@ export function banshee(k) {
         l = Math.hypot(...d);
       return [e * (p[0] - (d[1] / l) * h), p[1] + (d[0] / l) * h, z];
     },
-    EDGE = (m, h, b = 0.0035, rub = BRIGHT) => [[0, -0.004, DARK], [0, h - b, m], [b * 0.35, h - b * 0.3, rub], [b, h, rub], [b * 2.2, h, m]];
+    EDGE = (m, h, b) => edged(M, m, h, b);
   k.both(e => {
     const on = wall(e),
       lean = a => 0.0022 * (a - 4);
@@ -302,27 +342,11 @@ export function banshee(k) {
   const BROW = smooth([[-0.5, -0.17, -0.6], [-0.42, -0.126, -0.575], [-0.34, -0.106, -0.55], [-0.24, -0.094, -0.522], [-0.1, -0.0875, -0.51], [0, -0.0868, -0.509], [0.1, -0.0875, -0.51], [0.24, -0.094, -0.522], [0.34, -0.106, -0.55], [0.42, -0.126, -0.575], [0.5, -0.17, -0.6]], 6);
   sweep(k, BROW.length, i => { const [x, y, z] = BROW[i], q = Math.max(0, Math.min(1, (Math.abs(x) - 0.24) / 0.02)) * 0.028; return [[-0.004, -0.1, SHELL], [0.009, -0.05, SHELL], [0.0155, -0.016, SHELL], [0.0165, -0.004, SHELL], [0.0155, 0.0015, BRIGHT], [0.0125, 0.0045, BRIGHT], [0.008, 0.0058, SHELL], [-0.004, 0.0058, SHELL], [-0.0062 - q * 0.9, 0.0052, SHELL], [-0.0078 - q, 0.0035, BRIGHT], [-0.0088 - q, 0.001, DARK], [-0.0088 - q, -0.05, DARK]].map(([u, w, m]) => [x, y + u, z + w, m]); }, { closed: false, face: () => [0, 0.6, 1] });
   // ---- the screens: each stands in the air of its hollow in a thin rim, thrown up from a slim plate under it
-  for (const [x, y, z, ry, bay] of BAYS) k.at(x, y, z, TILT, ry, 0, () => {
-    const w = WIDE(bay),
-      h = TALL;
-    metal(k, BRIGHT, () => k.at(0, 0, 0.002, () => k.prism(eight(w + 0.0105, h + 0.0105, 0.0062), 0.012, any, 0.0012, { holes: [eight(w + 0.001, h + 0.001, 0.0035)] })));
-    metal(k, SHELL, () => {
-      k.at(0, -h / 2 - 0.0092, 0.004, () => k.prism([[-0.05, -0.0045], [0.05, -0.0045], [0.042, 0.0045], [-0.042, 0.0045]], 0.016, any, 0.0014));
-      // (the arm it stands on, out of the metal behind)
-      k.at(0, -h / 2 + 0.004, -0.03, () => k.box(0.036, 0.016, 0.05, any, 0.003));
-    });
-    k.at(0, -h / 2 - 0.0092, 0.0066, () => k.lamp(0.07, 0.0022, 0.003, BLUE, 'panel', { level: 1.6 }));
-    k.screen(bay);
-  });
+  screens(k, M, BLUE);
   glow.push([-0.163, -0.236, -0.51, 0.0006], [0, -0.236, -0.515, 0.0006], [0.163, -0.236, -0.51, 0.0006]);
   line([-0.24, -0.12, 0, 0.12, 0.24].map(x => [x, -0.262, -0.641]), 0.006, { strong: 0.0014, off: 0.06 });
   // the warnings, let into the brow
-  const SAY = [['LOCK', 'bad', 'lock'], ['MISSILE', 'bad', 'warn'], ['HEAT', 'on', 'heat'], ['GUNS OUT', 'bad', 'gunsLocked']];
-  k.said = SAY.map(q => q[2]);
-  SAY.forEach(([label, color, name], i) => k.at((i - 1.5) * 0.0555, -0.0818, -0.4905, -0.1, 0, 0, () => {
-    k.sign(label, 0.046, 0.0115, LIT[color], name, { size: 0.68 });
-    metal(k, BRIGHT, () => k.at(0, 0, 0.0036, () => k.prism(eight(0.0535, 0.019, 0.0036), 0.016, any, 0.0009, { holes: [eight(0.0466, 0.0121, 0.0016)] })));
-  }));
+  warnings(k, M, LIT);
   // ---- the sight: a ring in three parts, light between them
   k.at(...EYE, erx, ery, 0, () => {
     k.scopeScreen(0.098, true);
