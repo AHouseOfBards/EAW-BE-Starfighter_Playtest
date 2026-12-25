@@ -1182,7 +1182,7 @@ function wingtips(u, r) {
   return [-1, 1].map(s => ({ x: -r * 0.15, y: s * Math.min(wide * 1.1, r), z: 0 }));
 }
 
-// Flares: three spreads of burning lures thrown out behind, each falling away on a trail of smoke.
+// Flares: three spreads of burning lures thrown out behind, at the craft's own speed at first, each falling away on a trail of smoke.
 function flares(s, t, left, b) {
   s.lures ||= [];
   const spread = Math.floor(t / 4),
@@ -1195,7 +1195,7 @@ function flares(s, t, left, b) {
       d = len(to.x - from.x, to.y - from.y, to.z - from.z) || 1,
       v = 55 + 30 * n1(i, 3);
     if (i && i % 8 === 0) say(s, 'flares', 0.8);
-    s.lures.push({ s: spread, i, t: G.now, ...from, vx: ((to.x - from.x) / d) * v + b.f.x * (s.u.speed || 0) * 0.45, vy: ((to.y - from.y) / d) * v + b.f.y * (s.u.speed || 0) * 0.45, vz: ((to.z - from.z) / d) * v });
+    s.lures.push({ s: spread, i, t: G.now, ...from, vx: ((to.x - from.x) / d) * v + b.f.x * (s.u.speed || 0) * 0.9, vy: ((to.y - from.y) / d) * v + b.f.y * (s.u.speed || 0) * 0.9, vz: ((to.z - from.z) / d) * v });
   }
   let lamps = 0;
   for (const l of s.lures) {
