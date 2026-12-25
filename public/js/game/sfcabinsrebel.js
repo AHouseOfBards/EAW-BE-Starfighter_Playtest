@@ -682,7 +682,7 @@ export function ywing(k) {
   // ---- the pedestal and its yoke
   k.at(0, -0.62, -0.62, () => {
     k.box(0.15, 0.42, 0.2, s.shell, 0.01, { taper: 0.18 });
-    k.at(0, 0.02, 0.0965, -0.09, 0, 0, () => board(k, s, 0.1, 0.24, [[2, [[1, 'text', 'BTL-S3', 1]]], [3, [[1, 'signs', [['TRIM', 'on', 'panel']], 1]]], [4, [[1, 'toggles', [['L', 1], ['R', 0]]]]], [3, [[1, 'hazard']]]], { dots: 20 }));
+    k.at(0, 0.02, 0.0965, -0.09, 0, 0, () => board(k, s, 0.1, 0.24, [[2, [[1, 'text', 'BTL-S3', 1]]], [3, [[1, 'signs', [['TRIM', 'on', 'panel']], 1]]], [4, [[1, 'toggles', [['L', 1], ['R', 1]]]]], [3, [[1, 'hazard']]]], { dots: 20 }));
   });
   k.mover('stick', [0, -0.43, -0.62], () => {
     k.at(0, -0.405, -0.62, () => k.ball(0.045, s.rubber, { seg: 20 }));

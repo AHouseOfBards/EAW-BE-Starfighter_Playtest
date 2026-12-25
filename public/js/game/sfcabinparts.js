@@ -763,9 +763,9 @@ const KINDS = {
     if (h > 4.8) p.hazard(x + 0.2, y, w - 0.4, 0.5);
     names.forEach((n, i) => {
       const a = x + ((i + 0.5) * w) / names.length,
-        above = !label && s.past < -0.15, // (seen from high over it, its cover hides what is under it)
+        above = !label && s.past < -0.15 && h > 3.5, // (seen from high over it, its cover hides what is under it)
         b = y + h * (above ? 0.4 : h < 3.8 ? 0.62 : 0.52);
-      say(s, p, n, a, above ? Math.min(y + h - 0.2, b + 1.85) : Math.max(y + 0.1, b - 1.85), 0.34, s.ink, { room: w / names.length });
+      say(s, p, n, a, above ? b + 1.85 : Math.max(y + 0.1, b - 1.85), 0.34, s.ink, { room: w / names.length });
       set(a, b, k => guarded(k, i % 2 === 1 || names.length === 1 || !!label, s));
     });
   },
