@@ -232,7 +232,7 @@ export function separatist(k, own = null) {
   // the ends of two ribs, brought round to his hands, and a pit in each with what he has to read there
   k.both(e => {
     limb(k, [[0.6, -0.2, -0.62], [0.52, -0.23, -0.545], [0.405, -0.235, -0.505]].map(p => m(e, p)), [0.05, 0.036, 0.03], s.frame, { flat: 0.8, to: [0, 0, 0], seg: 20, steps: 8 });
-    k.at(e * 0.362, -0.18, -0.444, -0.12, -e * 0.62, 0, () => {
+    k.at(e * 0.355, -0.18, -0.456, -0.12, -e * 0.62, 0, () => {
       k.at(0, 0, -0.022, HALF, 0, 0, () => k.lathe([[0.107, -0.02], [0.107, 0.016], [0.098, 0.027], [0.0925, 0.022], [0.0925, 0.0]], s.shell, { seg: 6, sharp: 0.9 }));
       k.at(0, 0, 0, () => board(k, s, 0.112, 0.12, e < 0 ? [
         [4, [[1, 'bars', [['shield', 'cool', 'S'], ['hullLeft', 'on', 'H'], ['heatNow', 'bad', 'G']]]]],
@@ -248,9 +248,9 @@ export function separatist(k, own = null) {
       bent = smooth(run, 24);
     loom(k, s, run, [[0.011, amber], [0.007, s.rubber, true], [0.009, amber]], [], {});
     // (a gland of the same bone where they go into the rib, and come out of it)
-    for (const z of [-0.252, -0.15]) {
+    for (const z of [-0.246, -0.163]) {
       const p = bent.reduce((a, p) => (Math.abs(p[2] - z) < Math.abs(a[2] - z) ? p : a));
-      k.at(p[0], p[1] + 0.0004, z, () => k.box(0.05, 0.084, 0.036, bone, 0.013));
+      k.at(p[0], p[1] + 0.0004, z, () => limb(k, [[0, -0.033, 0], [0, 0, 0], [0, 0.033, 0]], [0.017, 0.025, 0.017], bone, { seg: 20, steps: 6, close: 'roll', to: [0, 0, 9] }));
     }
     // (each tie is drawn tight about all three)
     for (const z of [-0.5, -0.3, -0.05, 0.12, 0.42]) {
@@ -584,10 +584,10 @@ export function royal(k) {
     sit: { wide: 0.42, ribs: 9, head: 0.02 }
   });
   // a clock case each side, on a turned foot: what is written on is behind its own glass and ring
-  k.both(e => k.at(e * 0.36, -0.178, -0.45, -0.12, -e * 0.62, 0, () => {
+  k.both(e => k.at(e * 0.354, -0.178, -0.458, -0.12, -e * 0.62, 0, () => {
     const ring = (rx, ry, n = 72) => Array.from({ length: n }, (_, i) => [Math.cos(((i + 0.5) / n) * Math.PI * 2) * rx, 0.005 + Math.sin(((i + 0.5) / n) * Math.PI * 2) * ry]);
-    k.at(0, 0, -0.004, () => k.prism(ring(0.0985, 0.1085), 0.036, wood, 0.007));
-    k.beam(ring(0.0915, 0.1015).map(([x, y]) => [x, y, 0.001]), 0.007, 0.009, gold, { closed: true, to: [0, 0, 0], r: 0.003 });
+    k.at(0, 0, -0.004, () => k.prism(ring(0.0945, 0.1085), 0.036, wood, 0.007));
+    k.beam(ring(0.0875, 0.1015).map(([x, y]) => [x, y, 0.001]), 0.007, 0.009, gold, { closed: true, to: [0, 0, 0], r: 0.003 });
     board(k, s, 0.118, 0.13, e < 0 ? [
       [3.4, [[1, 'bars', [['shield', 'cool', 'SHD'], ['hullLeft', 'on', 'HULL'], ['thrust', 'good', 'DRV']]]]],
       [2.2, [[1, 'signs', [['SHIELD', 'cool', 'shield'], ['LOW', 'bad', 'shieldLow'], ['POWER', 'good', 'power'], ['ION', 'cool', 'ion']]]]]

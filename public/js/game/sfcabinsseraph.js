@@ -49,7 +49,7 @@ export function seraph(k) {
   c.form((x, y, z) => Math.max((wallX(z) - ledge(z) + 0.012 - Math.abs(x)) * 0.85, y - DECK - 0.004, -HULL.deep(x, y, z) - 0.06, -0.72 - z), SHELL, { k: 0.02 });
   k.both(e => {
     c.egg([e * GLOBE[0], GLOBE[1] - 0.03, GLOBE[2]], [0.092, 0.075, 0.092], SHELL, { k: 0.03 });
-    c.egg([e * GLOBE[0], GLOBE[1] + 0.018, GLOBE[2]], [0.075, 0.09, 0.075], DARK, { k: 0.006, cut: true });
+    c.egg([e * GLOBE[0], GLOBE[1] + 0.018, GLOBE[2]], [0.1, 0.11, 0.1], DARK, { k: 0.004, cut: true });
   });
   // ---- what carries the screens: a brow that sweeps up to the lens at both ends, a hollow behind each, and one foot
   c.block([0, -0.2, -0.65], [0.31, 0.1, 0.055], 0.045, SHELL, { k: 0.05 });
@@ -71,7 +71,7 @@ export function seraph(k) {
   skin(k, c, net({ out: 0.016, across: [-180, [-150, 9], [-108, 4], [-50, 1.9], [50, 1], [108, 1.9], [150, 4], [180, 9]] }));
 
   // ================ what is finer than the net
-  metal(k, SHELL, () => k.both(e => limb(k, [[e * 0.62, -0.4, -0.5], [e * 0.565, -0.29, -0.54], pod(e, [e * 0.012, -0.035, -0.08]), pod(e, [0, 0, -0.018])], [0.07, 0.043, 0.034, 0.036], any, { seg: 32, steps: 8, close: 'roll' })));
+  metal(k, SHELL, () => k.both(e => limb(k, [[e * 0.62, -0.4, -0.5], [e * 0.565, -0.29, -0.54], pod(e, [e * 0.012, -0.035, -0.08]), pod(e, [0, 0, -0.045])], [0.07, 0.043, 0.032, 0.029], any, { seg: 32, steps: 8, close: 'roll' })));
   // ---- the lens's own frame: two leaves of metal, the upper one drawn out behind the point, and light between them
   around(k, HULL, EDGE, [
     [0.105, -0.004, DARK], [0.104, 0.008, SHELL], [0.1, 0.0125, BRIGHT], [0.096, 0.014, SHELL], [0.066, 0.018, SHELL], [0.062, 0.0165, BRIGHT], [0.0595, 0.013, SHELL], [0.059, 0.003, DARK],
