@@ -534,7 +534,7 @@ function cloudAhead(world, u, e) {
 
 // Whether going faster helps `u` against a Seismic Charge that goes off in `left` seconds: how far from it the ring would
 // meet the craft as it flies, and how far if it went faster. One that flies at a charge from far off only gets closer to
-// it by a boost, and is not told to.
+// it by a boost: its warning gives no order.
 function boostHelps(u, e, left) {
   const R = SF_HERO_RULES.HARMONIC_BOMB,
     d = apart(u, e),
@@ -549,8 +549,8 @@ function boostHelps(u, e, left) {
   return met((u.speed || 0) * 1.2) >= met(u.speed || 0);
 }
 
-// What an enemy Hero is doing to the craft `u`, for its pilot's HUD: { kind, left (s), label, by }, or null. `kind` is
-// that of the ability; `left` is how long until it lands or lets go.
+// What an enemy Hero is doing to the craft `u`, for its pilot's HUD: { kind, left (s), label, by, far, noWay }, or null. `kind`
+// is that of the ability; `left` is how long until it lands or lets go; `noWay`: its usual way out would make it worse now.
 export function heroThreat(world, u) {
   let worst = null;
   for (const o of world.units) {
@@ -560,10 +560,9 @@ export function heroThreat(world, u) {
       if (left <= 0) continue;
       const near = e.k === 'HARMONIC_BOMB' ? Math.hypot(e.x - u.x, e.y - u.y, e.z - (u.z || 0)) : e.k === 'SF_CLOUD' ? cloudAhead(world, u, e) ?? Infinity : false;
       if (near !== false ? near > (e.k === 'SF_CLOUD' ? 500 : SF_HERO_RULES.HARMONIC_BOMB.radius * 1.15) : !(e.to?.[0] === u) || (e.k === 'SF_BUZZ' && !e.on) || e.k === 'SF_CLUSTER') continue;
-      if (e.k === 'HARMONIC_BOMB' && !boostHelps(u, e, left)) continue;
       if (worst && worst.left < left) continue;
       const def = o.abilities?.find(st => st.def.kind === e.k)?.def;
-      worst = { kind: e.k, left, label: String(def?.label || '').toUpperCase(), by: o, far: near === false ? null : Math.round(near) };
+      worst = { kind: e.k, left, label: String(def?.label || '').toUpperCase(), by: o, far: near === false ? null : Math.round(near), noWay: e.k === 'HARMONIC_BOMB' && !boostHelps(u, e, left) };
     }
   }
   return worst;

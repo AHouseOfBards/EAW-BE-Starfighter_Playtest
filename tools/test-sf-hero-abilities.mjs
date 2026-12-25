@@ -41,6 +41,7 @@ const F = await import('../public/js/game/sffactions.js');
 const { starfighterProfileForType } = await import('../public/js/game/sfdefs.js');
 const { normalizeSquadStats } = await import('../public/js/game/sfstats.js');
 const H = await import('../public/js/game/sfheroabilities.js');
+const { heroWarning } = await import('../public/js/game/sfherohud.js');
 const { heroKit, kitKeys } = await import('../public/js/game/sfherokits.js');
 const { encodeRef } = await import('../public/js/game/sfnetwire.js');
 const { heroSamples, heroSounds } = await import('../public/js/game/sfherosound.js');
@@ -247,12 +248,12 @@ for (const fac of factions) {
         assert(!u.cloaked, 'and firing ends it');
       }
       if (k === 'HARMONIC_BOMB') {
-        // (its warning says BOOST CLEAR only where that helps: not to one that flies at it from far off)
+        // (its warning always names it and its distance; BOOST CLEAR only where that helps: not to one that flies at it from far off)
         const told = (x, heading) => {
-          const at = { units: [{ player: A, sfHeroOn: [{ k, at: 0, till: 1, x: 0, y: 0, z: 0 }] }], time: 0 };
-          return !!H.heroThreat(at, { player: B, x, y: 0, z: 0, heading, pitch: 0, speed: 140, hitRadius: 8 });
+          const at = { units: [{ player: A, abilities: [{ def: { kind: k, label: 'Seismic' } }], sfHeroOn: [{ k, at: 0, till: 1, x: 0, y: 0, z: 0 }] }], time: 0 };
+          return heroWarning(H.heroThreat(at, { player: B, x, y: 0, z: 0, heading, pitch: 0, speed: 140, hitRadius: 8 }));
         };
-        assert.deepEqual([told(-350, 0), told(-60, 0), told(350, 0), told(-350, Math.PI), told(-900, 0)], [false, true, true, true, false], 'Seismic Charge: who is told to boost clear');
+        assert.deepEqual([told(-350, 0), told(-60, 0), told(350, 0), told(-350, Math.PI), told(-900, 0)], [['SEISMIC · 350m', ''], ['SEISMIC · 60m', 'BOOST CLEAR'], ['SEISMIC · 350m', 'BOOST CLEAR'], ['SEISMIC · 350m', 'BOOST CLEAR'], null], 'Seismic Charge: what each pilot is told');
         for (let i = 0; i < 90 && foe.health + foe.shield >= foeBefore && !foe.dead; i++) w.update(DT);
         const took = foeBefore - (foe.health + foe.shield);
         assert(foe.dead || (took > 0 && took <= rule.damage * 1.01 + 1), `Seismic Charge: ${took.toFixed(0)} to a craft in reach`);
