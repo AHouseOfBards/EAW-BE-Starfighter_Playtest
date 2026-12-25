@@ -287,11 +287,10 @@ export class SfFx {
     this.shade?.begin();
   }
   // A blast `size` across at (x, y, z): a flash, a ball of fire that swells fast, slows and cools to smoke, sparks, and
-  // for a `big` one plates thrown clear and a thin front running out ahead. `fine`: of many small balls of fire, for one
-  // seen from close by.
-  blast(x, y, z, size, big = false, fine = false) {
+  // for a `big` one plates thrown clear and a thin front running out ahead.
+  blast(x, y, z, size, big = false) {
     if (this.blasts.length >= BLASTS) this.blasts.shift();
-    this.blasts.push({ x, y, z, size, big, many: fine, age: 0, seed: (Math.random() * 1e6) | 0, life: (big ? 3.4 : 1.7) * (0.85 + Math.random() * 0.3) * Math.min(1.5, 0.7 + size / 300) });
+    this.blasts.push({ x, y, z, size, big, age: 0, seed: (Math.random() * 1e6) | 0, life: (big ? 3.4 : 1.7) * (0.85 + Math.random() * 0.3) * Math.min(1.5, 0.7 + size / 300) });
   }
   drawBlasts(dt, eye) {
     let n = 0;
@@ -439,7 +438,7 @@ export class SfFx {
       blowY = air ? air.wind.y * air.wind.speed * age * 0.8 : 0,
       rise = air ? size * 0.12 * age : 0,
       // (a great blast is many small balls of fire, not a few stretched ones)
-      great = near && (size > 220 || b.many),
+      great = near && size > 220,
       fine = great ? 0.62 : 1,
       puffs = great ? 32 : near ? (big ? 14 : 9) : 4;
     // the flash
