@@ -270,11 +270,13 @@ vec3 skyAt(vec3 r) {
 }
 #endif
 float haze(vec3 at) { return fogRange.y > 0.0 ? clamp((fogRange.y - distance(cameraPosition, at)) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0; }
+// (a map with a low haze has the haze far off light up toward its sun)
+const vec3 sunHaze = vec3(0.34, 0.2, 0.05);
 vec3 lowHaze(vec3 c, vec3 at) {
   if (lowFog.x <= 0.0) return c;
   float dz = at.z - cameraPosition.z, e = exp(-cameraPosition.z / lowFog.y);
   float t = lowFog.x * distance(cameraPosition, at) * (abs(dz) > 0.5 ? lowFog.y * (e - exp(-at.z / lowFog.y)) / dz : e);
-  return mix(c, lowTint, 1.0 - exp(-t));
+  return mix(c, mix(fogTint, lowTint, haze(at)), 1.0 - exp(-t)) + sunHaze * (1.0 - haze(at)) * pow(max(dot(normalize(at - cameraPosition), normalize(sunDir)), 0.0), 6.0);
 }
 uniform vec4 colorization;
 uniform vec3 emissive, diffuse, specular;

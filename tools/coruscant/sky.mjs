@@ -3,7 +3,7 @@ import { rand } from './paint.mjs';
 import { Shape, aloOf } from './shape.mjs';
 
 export const SUN = [14, 11]; // degrees round from +x, and up
-const HORIZON = [1, 0.66, 0.36],
+const HORIZON = [0.98, 0.7, 0.45],
   MIDDLE = [0.56, 0.44, 0.42],
   TOP = [0.2, 0.26, 0.36],
   GOLD = [1, 0.78, 0.45],
@@ -91,7 +91,8 @@ export function skyDome(R = 6000) {
     N = 48,
     M = 16,
     p = (i, j) => {
-      const a = (i / N) * 2 * Math.PI,
+      // (the game turns a sky by a quarter)
+      const a = (i / N) * 2 * Math.PI - Math.PI / 2,
         up = Math.PI / 2 - (j / M) * (Math.PI / 2 - LOW);
       return [R * Math.cos(a) * Math.cos(up), R * Math.sin(a) * Math.cos(up), R * Math.sin(up)];
     };

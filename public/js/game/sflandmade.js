@@ -18,11 +18,11 @@ export const MADE = {
     floor: -300,
     ceiling: 1900,
     haze: [1500, 9000],
-    low: [0.0085, 75, [0.66, 0.4, 0.24]],
+    low: [0.0075, 75, [0.55, 0.38, 0.28]],
     near: [900, 1500],
     // (its base has no place of its own yet: it stands out of the way)
     sites: [[4300, 4000], [3000, -4000], [3000, -2700], [3000, 2700], [3000, 4000], [4300, -4000], [4300, -2700], [4300, 2700]],
-    kinds: { FRONT: 10, ROOFS: 6, BRIDGE: 1, TOWER: 2, DEPTHS: 2 },
+    kinds: { FRONT: 10, ROOFS: 6, BRIDGE: 1, TOWER: 6, STREET: 1, DEPTHS: 2 },
     others: { SPEEDER: 3 },
     // its flying traffic (sflandtraffic.js)
     lanes: [{ along: 'x', at: -60, z: 66, from: -9000, to: 9000, way: 1, speed: 74, gap: 52 }]

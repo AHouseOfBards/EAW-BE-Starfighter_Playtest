@@ -74,6 +74,7 @@ const MODEL_DEFINES = [
   'SKYDOME',
   'SIZED'
 ];
+const SUN_HAZE = `fn sunHaze(d: vec3f, k: f32) -> vec3f { return select(vec3f(0.0), vec3f(0.34, 0.2, 0.05) * k * pow(max(dot(normalize(d), normalize(P.sunDir)), 0.0), 6.0), P.lowFog.x > 0.0); }`;
 const LIGHTING_KEYS = [
   'sunDir',
   'sunColor',
@@ -230,13 +231,15 @@ fn tinted(c: vec3f, t: vec4f) -> vec3f { return select(mix(c, t.rgb, t.a), c, t.
 fn objectTint(t: vec4f) -> vec4f { return select(vec4f(1.0), vec4f(t.rgb, t.a + 2.0), t.a < 0.0 && t.a > -4.0); }
 fn cutAway(t: vec4f, at: vec3f) -> bool { return t.a < -4.0 && dot(at.xy, t.xy) < t.z; }
 fn haze(at: vec3f) -> f32 { return select(1.0, clamp((P.fogRange.y - distance(P.cameraPosition, at)) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0); }
+// (a map with a low haze has the haze far off light up toward its sun)
+${SUN_HAZE}
 // (a haze that lies low: lighting.lowFog)
 fn lowHaze(c: vec3f, at: vec3f) -> vec3f {
   if (P.lowFog.x <= 0.0) { return c; }
   let dz = at.z - P.cameraPosition.z;
   let e = exp(-P.cameraPosition.z / P.lowFog.y);
   let t = P.lowFog.x * distance(P.cameraPosition, at) * select(e, P.lowFog.y * (e - exp(-at.z / P.lowFog.y)) / dz, abs(dz) > 0.5);
-  return mix(c, vec3f(P.lowR, P.lowG, P.lowB), 1.0 - exp(-t));
+  return mix(c, mix(P.fogTint, vec3f(P.lowR, P.lowG, P.lowB), haze(at)), 1.0 - exp(-t)) + sunHaze(at - P.cameraPosition, 1.0 - haze(at));
 }
 `);
   if (depth) {
@@ -1052,12 +1055,16 @@ const skydome = simple({
 struct VIn { @location(0) position: vec3f, @location(1) uv: vec2f }
 struct VOut { @builtin(position) pos: vec4f, @location(0) vUv: vec2f, @location(1) vDir: vec3f }
 @vertex fn vs(i: VIn) -> VOut { var o: VOut; o.vUv = i.uv; o.vDir = (D.model * vec4f(i.position, 1.0)).xyz - P.cameraPosition; o.pos = glDepth(P.proj * D.modelView * vec4f(i.position, 1.0)); return o; }
+${SUN_HAZE}
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
   let base = textureSample(mapT, mapS, v.vUv).rgb;
   let c = textureSample(cloudsT, cloudsS, v.vUv * D.cloudScale + vec2f(D.time * D.cloudRate, 0.0));
   var col = base + c.rgb * c.a * 0.35;
   // the map's fog toward the horizon (see SKY_HAZE in terrain.js)
-  if (P.fogRange.y > 0.0) { col = mix(col, P.fogTint, 1.0 - smoothstep(-0.02, 0.2, normalize(v.vDir).z)); }
+  if (P.fogRange.y > 0.0) {
+    let k = 1.0 - smoothstep(-0.02, 0.2, normalize(v.vDir).z);
+    col = mix(col, P.fogTint, k) + sunHaze(v.vDir, k);
+  }
   return vec4f(col, 1.0);
 }`
 });

@@ -8,6 +8,13 @@ export class Shape {
     this.far = 0; // 1: as it is from far off, without its small parts; 2: from further
     this.parts = { city: { v: [], idx: [] }, sign: { v: [], idx: [] }, sky: { v: [], idx: [] } };
   }
+  // What `make` adds stays whole however far off (a needle against the sky).
+  whole(make) {
+    const far = this.far;
+    this.far = 0;
+    make();
+    this.far = far;
+  }
   get tris() {
     return Object.values(this.parts).reduce((s, p) => s + p.idx.length, 0) / 3;
   }

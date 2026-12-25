@@ -29,7 +29,8 @@ const LIT = 12; // rows of windows
   row('lamps', 1.2);
   row('louvre', 5.6);
   row('door', 6.4);
-  row('roof', 20);
+  row('roof', 16);
+  row('pipe', 3.6);
   // (five floors of windows, small, for what is far off: a quarter of the others' size)
   { const high = 98 + 2 * PAD; ROWS.far = { y, high, units: 28, k: 98 / 28 / PER }; y += high; }
   if (y > S) throw new Error('the sheet is too small: ' + y);
@@ -103,7 +104,7 @@ export function walls() {
   for (let k = 0; k < LIT; k++) {
     const rect = handOf(sh, ROWS['win' + k], PER),
       kind = k % 4,
-      much = [0.13, 0.3, 0.52][Math.floor(k / 4)],
+      much = [0.1, 0.24, 0.42][Math.floor(k / 4)],
       wall = grey([0.3, 0.27, 0.33, 0.25][kind], 0.05);
     rect(0, 0, LONG, 3.7, wall, 0);
     const step = [4, 5, 3.2, 2][kind],
@@ -129,9 +130,13 @@ export function walls() {
         rect(x, y0, wide, h, [0.4, 0.33, 0.22], -0.45, b * 0.62, 0.5);
         rect(x, y0 + 0.12, wide, 0.4, [0.6, 0.55, 0.45], -0.45, b); // (its ceiling lamp)
         rect(x, y0 + h * 0.62, wide, h * 0.38, [0.3, 0.22, 0.14], -0.45, b * 0.34);
-        for (let q = 0; q < wide * 0.8; q++) {
-          const t = h * any(0.1, 0.36);
-          rect(x + any(0, wide - 0.7), y0 + h - t, any(0.2, 0.7), t, [0.2, 0.15, 0.1], -0.45, b * 0.27); // (what stands in it)
+        // (what stands in it: low, wide things, and now and then someone)
+        if (r() < 0.45) rect(x + any(0, wide * 0.4), y0 + h * 0.82, wide * any(0.3, 0.6), h * 0.18, [0.24, 0.18, 0.12], -0.45, b * 0.27);
+        if (r() < 0.12) {
+          const q = x + any(0.1, wide - 0.6),
+            t = h * any(0.5, 0.58);
+          rect(q, y0 + h - t, 0.42, t, [0.24, 0.18, 0.12], -0.45, b * 0.29, 0.5);
+          rect(q + 0.1, y0 + h - t - 0.24, 0.22, 0.24, [0.24, 0.18, 0.12], -0.45, b * 0.32, 0.5);
         }
         if (r() < 0.3) rect(x, y0, wide, h * any(0.2, 0.55), [0.3, 0.24, 0.17], -0.38, b * 0.24);
       }
@@ -154,20 +159,25 @@ export function walls() {
     const rect = handOf(sh, ROWS.hall, PER);
     rect(0, 0, LONG, 9.2, grey(0.27, 0.05), 0);
     for (let i = 0; i < 20; i++) {
-      const x = i * 8,
-        on = r() < 0.7,
-        b = any(0.45, 0.9);
+      const x = i * 8;
       rect(x + 0.8, 0.8, 6.4, 7.7, grey(0.17), 0.2);
-      rect(x + 1.1, 1.1, 5.8, 7.1, on ? [0.42, 0.33, 0.2] : [0.05, 0.06, 0.08], -0.5, on ? b * 0.45 : 0, 0.8);
-      if (on) {
-        for (const q of [1.3, 4.7]) rect(x + 1.1, q, 5.8, 0.35, [0.6, 0.5, 0.36], -0.5, b);
-        rect(x + 1.1, 4.3, 5.8, 0.4, [0.12, 0.09, 0.06], -0.4, 0.02);
-        for (let q = 0; q < 6; q++) {
-          const y = r() < 0.5 ? 4.3 : 8.2,
-            t = any(0.6, 1.7);
-          rect(x + 1.2 + any(0, 5), y - t, any(0.25, 0.7), t, [0.16, 0.12, 0.08], -0.45, b * 0.2);
+      // (two rooms, one over the other: each dark, dim or bright, with its lamps, its back wall and what stands along that)
+      for (const [y, h] of [[1.1, 3.35], [4.75, 3.45]]) {
+        const u = r(),
+          b = u < 0.52 ? 0 : u < 0.76 ? any(0.22, 0.4) : any(0.5, 0.85);
+        rect(x + 1.1, y, 5.8, h, b ? [0.42, 0.34, 0.23] : [0.04, 0.05, 0.068], -0.5, b * 0.5, 0.85);
+        if (!b) {
+          rect(x + 1.1, y, 5.8, h * any(0.3, 0.6), [0.065, 0.08, 0.1], -0.5);
+          continue;
         }
+        for (let q = 0; q < 6; q++) rect(x + 1.1, y + (q * h) / 6, 5.8, h / 6, null, null, b * (0.66 - 0.075 * q));
+        for (const q of [0.5, 2.4, 4.3]) rect(x + 1.1 + q, y + 0.18, 1.1, 0.24, [0.62, 0.55, 0.42], -0.5, b);
+        rect(x + 1.1, y + h * 0.8, 5.8, h * 0.2, [0.26, 0.2, 0.13], -0.5, b * 0.22);
+        const w = any(1.4, 3.2);
+        rect(x + 1.2 + any(0, 5.4 - w), y + h * 0.66, w, h * 0.34, [0.22, 0.17, 0.12], -0.47, b * 0.2);
+        if (r() < 0.4) rect(x + 1.1 + (r() < 0.5 ? 0 : 3.9), y, 1.9, h, [0.3, 0.25, 0.19], -0.42, b * 0.26); // (a curtain)
       }
+      rect(x + 1.1, 4.45, 5.8, 0.3, grey(0.14), -0.2, 0);
       for (const q of [2.9, 4.9]) rect(x + q, 1.1, 0.16, 7.1, grey(0.18), 0, 0);
       rect(x - 0.45, 0, 0.9, 9.2, grey(0.3, 0.05), 0.6);
     }
@@ -320,10 +330,9 @@ export function walls() {
         rect(x + a + 0.2, 1.3, 3.6, 3.8, b ? [0.4, 0.32, 0.2] : [0.05, 0.06, 0.08], -0.4, 0.5 * b, 0.8);
         if (!b) continue;
         rect(x + a + 0.2, 1.3, 3.6, 0.4, [0.6, 0.5, 0.36], -0.4, 0.95 * b);
-        for (let q = 0; q < 4; q++) {
-          const t = any(0.7, 1.9);
-          rect(x + a + 0.4 + any(0, 3), 5.1 - t, any(0.3, 0.6), t, [0.16, 0.12, 0.08], -0.4, 0.16);
-        }
+        for (let q = 0; q < 5; q++) rect(x + a + 0.2, 1.7 + q * 0.68, 3.6, 0.68, null, null, b * (0.52 - 0.06 * q));
+        const w = any(1.2, 2.4);
+        rect(x + a + 0.4 + any(0, 3.2 - w), 4.1, w, 1, [0.22, 0.17, 0.12], -0.38, b * 0.2);
       }
       // (3.4 wide, 3.9 high: two people may pass)
       rect(x + 5.4, 0.9, 5.2, 5.5, grey(0.19), 0.45);
@@ -341,25 +350,34 @@ export function walls() {
   // ---- roofs: plates, seams, hatches and gratings
   {
     const rect = handOf(sh, ROWS.roof, PER);
-    rect(0, 0, LONG, 20, joint, -0.2);
+    rect(0, 0, LONG, 16, joint, -0.2);
     const split = (x, y, w, h, d) => {
-      if (d < 7 && Math.max(w, h) > 2.4 && (Math.max(w, h) > 9 || r() < 0.55)) {
+      if (d < 6 && Math.max(w, h) > 4 && (Math.max(w, h) > 10 || r() < 0.45)) {
         const way = w >= h,
           c = Math.round((way ? w : h) * any(0.32, 0.68) * 2) / 2;
         if (way) return split(x, y, c, h, d + 1), split(x + c, y, w - c, h, d + 1);
         return split(x, y, w, c, d + 1), split(x, y + c, w, h - c, d + 1);
       }
-      const z = any(0, 0.3),
-        v = any(0.2, 0.33);
+      const z = any(0, 0.2),
+        v = any(0.235, 0.29);
       plate(rect, x, y, w, h, v, z, 0.06);
       const u = r();
-      if (u < 0.12 && w > 2 && h > 2) {
-        rect(x + 0.5, y + 0.5, w - 1, h - 1, grey(0.06), z - 0.4);
+      if (u < 0.09 && w > 2 && h > 2) {
+        rect(x + 0.5, y + 0.5, w - 1, h - 1, grey(0.1), z - 0.4);
         for (let q = 0.7; q < w - 0.8; q += 0.45) rect(x + q, y + 0.5, 0.2, h - 1, grey(0.22, 0.05), z);
       } else if (u < 0.2 && w > 1.6 && h > 1.6) rect(x + w * 0.25, y + h * 0.25, w * 0.5, h * 0.5, grey(v * 1.2, 0.06), z + 0.4);
-      else if (u < 0.23) rect(x + w / 2 - 0.2, y + h / 2 - 0.2, 0.4, 0.4, [0.7, 0.5, 0.3], z, 1);
+      else if (u < 0.215) rect(x + w / 2 - 0.2, y + h / 2 - 0.2, 0.4, 0.4, [0.7, 0.5, 0.3], z, 1);
     };
-    for (let i = 0; i < 8; i++) split(i * 20, 0, 20, 20, 0);
+    for (let i = 0; i < 8; i++) split(i * 20, 0, 20, 16, 0);
+  }
+  // ---- what is round: lengths of it, a seam between each two (the same all round, for the row goes once about it)
+  {
+    const rect = handOf(sh, ROWS.pipe, PER);
+    for (let i = 0; i < 16; i++) {
+      rect(i * 10, 0, 10, 3.6, grey(any(0.25, 0.31), 0.06), 0);
+      rect(i * 10, 0, 0.18, 3.6, grey(0.09), -0.15);
+      rect(i * 10 + 0.18, 0, 0.5, 3.6, grey(0.33, 0.05), 0.08);
+    }
   }
 
   // ---- far off: five floors of every kind of window, as it looks small
@@ -373,11 +391,11 @@ export function walls() {
       rect(0, f * 5.6, W / Q, 0.6, grey(0.2, 0.05), 0);
       for (let x = 0; x < W / Q - 1; x += 3) {
         if (run-- <= 0) {
-          run = Math.floor(any(0, 4));
-          lit = r() < 0.27;
+          run = Math.floor(any(0, 5));
+          lit = r() < 0.2;
         }
-        const b = lit ? any(0.3, 0.75) : 0;
-        rect(x + 0.4, f * 5.6 + 2.2, 2.3, 2.6, lit ? [0.4, 0.32, 0.2] : [0.06, 0.07, 0.09], -0.1, b);
+        const b = lit ? any(0.22, 0.6) : 0;
+        rect(x + 0.4, f * 5.6 + 2.2, 2.3, 2.6, lit ? [0.4, 0.32, 0.2] : [0.1, 0.105, 0.12], -0.1, b);
       }
     }
   }
@@ -394,7 +412,7 @@ export function walls() {
     spec = new Uint8Array(W * H * 4);
   for (const k in ROWS) {
     const { y: y0, high } = ROWS[k],
-      upright = !/^(roof|under|line)$/.test(k);
+      upright = !/^(roof|under|line|pipe)$/.test(k);
     for (let j = 0; j < high; j++) {
       const y = y0 + j,
         from = Math.max(y0 + PAD, Math.min(y0 + high - PAD - 1, y)),

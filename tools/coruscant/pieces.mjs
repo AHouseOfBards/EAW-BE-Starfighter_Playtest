@@ -279,6 +279,14 @@ export function front(seed, w, top, plan, far = 0) {
   return s;
 }
 
+// A small round lamp on a mast's top, in a cage of its own.
+function lampOf(s, x, y, z) {
+  const N = 8,
+    at = (k, r, h) => [x + r * Math.cos((k * 2 * Math.PI) / N), y + r * Math.sin((k * 2 * Math.PI) / N), z + h];
+  s.turned(x, y, [[z - 0.35, 0.4], [z - 0.35, 0.72], [z, 0.72]], N, 'edge', 0, 'edge');
+  for (const [h0, r0, h1, r1] of [[0, 0.5, 0.75, 0.52], [0.75, 0.52, 1.15, 0.3]]) for (let k = 0; k < N; k++) s.light([at(k, r1, h1), at(k, r0, h0), at(k + 1, r0, h0), at(k + 1, r1, h1)], 'c2');
+  s.turned(x, y, [[z + 1.15, 0.4], [z + 1.3, 0.4]], N, 'edge', 0, 'edge');
+}
 // A row of lamps along a street, from (x0, y0) to (x1, y1), each `l` long.
 function lane(s, x0, y0, x1, y1, z, colour, l = 3, gap = 11) {
   const d = Math.hypot(x1 - x0, y1 - y0),
@@ -290,21 +298,28 @@ function lane(s, x0, y0, x1, y1, z, colour, l = 3, gap = 11) {
     s.light([p(-l / 2, 0.4), p(-l / 2, -0.4), p(l / 2, -0.4), p(l / 2, 0.4)], colour);
   }
 }
-// A block's sides, `H` from its middle, its flat roof at 0, and the street about it, half of which is its own.
+// A block's sides, `H` from its middle, its flat roof at 0; they go on under the street.
 function block(s, t, H) {
-  const { any, whole } = t,
-    F = -16 * FLOOR,
-    E = H + STREET / 2;
+  const { any, whole } = t;
   for (const [x0, y0, x1, y1] of [[H, H, -H, H], [-H, -H, H, -H], [H, -H, H, H], [-H, H, -H, -H]]) {
     const style = whole(0, 3);
-    s.floors(x0, y0, x1, y1, 0, 16, () => ['band', 'win' + (style + 4 * whole(0, 2)), whole(0, 90), whole(0, 30) * 4]);
+    s.floors(x0, y0, x1, y1, 0, 21, () => ['band', 'win' + (style + 4 * whole(0, 2)), whole(0, 90), whole(0, 30) * 4]);
   }
   s.flat(-H, -H, H, H, 0, 'roof', any(0, 99));
-  for (const [x0, y0, x1, y1] of [[-E, H, E, E], [-E, -E, E, -H], [-E, -H, -H, H], [H, -H, E, H]]) s.flat(x0, y0, x1, y1, F, 'roof', any(0, 99));
-  for (const q of [-1, 1]) {
-    lane(s, -H, q * (H + 5), H, q * (H + 5), F + 0.3, 'c0');
-    lane(s, q * (H + 5), -H, q * (H + 5), H, F + 0.3, 'c5');
+}
+// The streets round `n` by `n` blocks, half of the outer ones' width: all lie at one height, whatever their blocks' is.
+export function street(H, n, far = 0) {
+  const s = Object.assign(new Shape('street'), { far }),
+    E = H + STREET / 2;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const [a, b] = [i, j].map(v => (v - (n - 1) / 2) * 2 * E);
+    for (const [x0, y0, x1, y1, u] of [[-E, H, E, E, 3], [-E, -E, E, -H, 48], [-E, -H, -H, H, 17], [H, -H, E, H, 71]]) s.flat(a + x0, b + y0, a + x1, b + y1, 0, 'roof', u + 29 * i + 61 * j);
+    for (const q of [-1, 1]) {
+      lane(s, a - H, b + q * (H + 5), a + H, b + q * (H + 5), 0.3, 'c0');
+      lane(s, a + q * (H + 5), b - H, a + q * (H + 5), b + H, 0.3, 'c5');
+    }
   }
+  return s;
 }
 
 // ---- a block of the low city, `W` by `W`, seen from above: its roof at about 0, its sides down to -90
@@ -365,8 +380,7 @@ export function roofs(seed, W = 200, far = 0) {
       z = any(30, 70);
     s.box(x - 1.4, y - 1.4, 0, x + 1.4, y + 1.4, z * 0.45, { side: 'edge', top: 'edge' });
     s.pipe([[x, y, z * 0.45], [x, y, z]], 0.4, 5);
-    s.light([[x + 0.7, y + 0.01, z + 1.4], [x + 0.7, y + 0.01, z], [x - 0.7, y + 0.01, z], [x - 0.7, y + 0.01, z + 1.4]], 'c2');
-    s.light([[x + 0.01, y - 0.7, z + 1.4], [x + 0.01, y - 0.7, z], [x + 0.01, y + 0.7, z], [x + 0.01, y + 0.7, z + 1.4]], 'c2');
+    lampOf(s, x, y, z);
   }
   return s;
 }
@@ -406,14 +420,21 @@ export function bridge(seed, half, far = 0) {
       const [a, b] = [-half + (2 * half * k) / N, -half + (2 * half * (k + 1)) / N],
         [p, q] = [arch(a), arch(b)],
         T = 5.5,
-        f = (x1, way, row) => s.wall(way > 0 ? [[x1, a, p], [x1, a, p - T], [x1, b, q - T], [x1, b, q]] : [[x1, b, q], [x1, b, q - T], [x1, a, p - T], [x1, a, p]], row, a + 400);
-      f(x + 1.6, 1, 'ribs');
-      f(x - 1.6, -1, 'ribs');
+        f = (x1, way, row) => s.wall(way > 0 ? [[x1, a, p], [x1, a, p - T], [x1, b, q - T], [x1, b, q]] : [[x1, b, q], [x1, b, q - T], [x1, a, p - T], [x1, a, p]], row, a + 400, 0, 0.55);
+      f(x + 1.6, 1, 'plate');
+      f(x - 1.6, -1, 'plate');
       s.wall([[x - 1.6, b, q], [x - 1.6, a, p], [x + 1.6, a, p], [x + 1.6, b, q]], 'edge', a + 400);
       s.wall([[x - 1.6, a, p - T], [x - 1.6, b, q - T], [x + 1.6, b, q - T], [x + 1.6, a, p - T]], 'under', a + 400);
       if (k && q < -9) s.box(x - 0.9, a - 0.9, p - 1, x + 0.9, a + 0.9, -3.4, { side: 'edge', top: null });
       if (k % 2 && x < 0) s.box(x, a - 0.6, p - T / 2 - 0.6, 11, a + 0.6, p - T / 2 + 0.6, { side: 'edge', top: 'edge', under: 'edge', skip: 'ew' });
     }
+  // (each end of them stands on a block that comes out of the wall)
+  for (const q of [-1, 1]) {
+    const [a, b] = [q * half, q * (half - 46)].sort((u, v) => u - v),
+      z = arch(half - 46);
+    s.box(-15.5, a, z - 13, 15.5, b, z + 2.5, { side: 'plate', front: 'plate', top: 'roof', under: 'under', u: 40 + q });
+    s.box(-13, q > 0 ? a + 8 : a, z - 24, 13, q > 0 ? b : b - 8, z - 13, { side: 'plate', front: 'plate', top: null, under: 'under', u: 70 + q });
+  }
   // (red lamps along its foot, to be seen from under it)
   for (let k = 1; k < N; k += 3) {
     const y = -half + (2 * half * k) / N,
@@ -431,7 +452,23 @@ export function slab(seed, high, W, far = 0) {
     { any, whole } = t,
     cuts = [high, high - FLOOR * 14, high - FLOOR * 40, high - FLOOR * 72, Math.round(high * 0.3 / FLOOR) * FLOOR, 60, -20],
     steps = [-W * 0.2, -W * 0.13, -W * 0.09, -W * 0.05, 0, 6];
-  for (let q = 0; q < 4; q++) {
+  // (from far off: plain sides with a pier up each)
+  if (far)
+    for (let c = 0; c + 1 < cuts.length; c++) {
+      const h = W / 2 + Math.min(0, steps[c]) * 0.8,
+        [z0, z1] = [cuts[c + 1], cuts[c]];
+      for (const [x0, y0, x1, y1] of [[h, h, -h, h], [-h, -h, h, -h], [h, -h, h, h], [-h, h, -h, -h]]) s.face(x0, y0, x1, y1, z0, z1, 'far', c * 41);
+      s.flat(-h, -h, h, h, z1, 'roof', c * 9);
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const p = (v, r) => [a * (h + r) - b * v, b * (h + r) + a * v];
+        for (let z = z1; z > z0 + 0.1; z -= 40) for (const [u, r, v, o] of [[10, 3, -10, 3], [10, 0, 10, 3], [-10, 3, -10, 0]]) {
+          const [k, l] = [p(u, r), p(v, o)],
+            f = Math.max(z0, z - 40);
+          s.wall([[...k, z], [...k, f], [...l, f], [...l, z]], 'plate', 7);
+        }
+      }
+    }
+  for (let q = 0; q < 4 && !far; q++) {
     const f = Object.assign(new Shape('face'), { far }),
       side = q % 2;
     facade(f, t, {
@@ -468,8 +505,8 @@ export function slab(seed, high, W, far = 0) {
   s.box(-k * 0.6, -k * 0.7, high + 26, k * 0.6, k * 0.5, high + 52, { side: 'ribs', top: 'roof', u: 9 });
   machines(s, t, -k, -k, k, k * 0.9, high + 26, 7);
   s.flat(-W * 0.32, -W * 0.32, W * 0.32, W * 0.32, high, 'roof', 40);
-  s.pipe([[0, 0, high + 52], [0, 0, high + 96]], 1.5, 8);
-  s.pipe([[0, 0, high + 96], [0, 0, high + 128]], 0.6, 6);
+  s.whole(() => s.pipe([[0, 0, high + 52], [0, 0, high + 96]], 1.5, 8));
+  s.whole(() => s.pipe([[0, 0, high + 96], [0, 0, high + 128]], 0.6, 6));
   for (const z of [high + 70, high + 96, high + 127]) for (let q = 0; q < 4; q++) {
     const e = [[1, 0], [0, 1], [-1, 0], [0, -1]][q],
       o = [-e[1], e[0]],
@@ -532,6 +569,68 @@ export function bullet(seed, high, R, far = 0) {
   return s;
 }
 
+// A slender one: round, narrower with each part, to a long needle; four fins at its foot.
+export function spire(seed, high, R, far = 0) {
+  const s = Object.assign(new Shape('spire'), { far }),
+    t = tools(seed),
+    { any, whole } = t,
+    N = far > 1 ? 16 : 20;
+  block(s, t, 100);
+  machines(s, t, -96, -96, 96, -R * 2.2, 0, 7);
+  machines(s, t, -96, R * 2.2, 96, 96, 0, 7);
+  // [part of the height it goes to, how wide it is]
+  const parts = [[0.09, 1.5], [0.42, 1], [0.66, 0.8], [0.84, 0.58], [1, 0.36]];
+  let from = -10;
+  parts.forEach(([to, wide], c) => {
+    const z1 = Math.round((high * to) / FLOOR) * FLOOR,
+      q = R * wide,
+      next = parts[c + 1] ? R * parts[c + 1][1] : R * 0.1;
+    if (s.far) for (let z = from; z < z1 - 0.1; z += 28) s.turned(0, 0, [[z, q], [Math.min(z1, z + 28), q]], N, 'far', z + c * 31, null);
+    else {
+      const style = [2, 3, 1, 3, 2][c];
+      for (let z = from, f = 0; z < z1 - 0.1; z += FLOOR, f++) {
+        const top = Math.min(z1, z + FLOOR),
+          mid = Math.min(z1, z + 3.7);
+        s.turned(0, 0, [[z, q], [mid, q]], N, 'win' + (style + 4 * whole(0, 2)), any(0, 90), null);
+        if (top > mid) s.turned(0, 0, [[mid, q], [top, q]], N, 'band', any(0, 90), null);
+      }
+    }
+    // (a collar, and a shoulder up to the next part)
+    s.turned(0, 0, [[z1, q], [z1, q + 1.8], [z1 + 3, q + 1.8], [z1 + 3 + (q - next) * 1.5, next]], N, ['under', 'lamps', 'plate'], c * 23, null);
+    from = z1 + 3 + (q - next) * 1.5;
+    // (ribs up it, cut by the collars)
+    if (c < 4 && s.far < 2) for (let k = 0; k < 8; k++) {
+      const a = ((k + 0.5) / 8) * 2 * Math.PI,
+        [x, y] = [Math.cos(a) * (q + 0.3), Math.sin(a) * (q + 0.3)];
+      s.pipe([[x, y, c ? Math.round((high * parts[c - 1][0]) / FLOOR) * FLOOR + 3 + (R * parts[c - 1][1] - q) * 1.5 : -10], [x, y, z1 + 0.5]], 1.5, 6, 'edge', k * 19);
+    }
+  });
+  s.whole(() => s.turned(0, 0, [[from, R * 0.1], [from + high * 0.17, 0.35]], 6, 'edge', 0, null));
+  // the fins
+  const F = high * 0.3;
+  for (let q = 0; q < 4; q++) {
+    const [c, e] = [[1, 0], [0, 1], [-1, 0], [0, -1]][q],
+      p = (r, u, z) => [c * r - e * u, e * r + c * u, z],
+      n = s.far ? 3 : 9,
+      out = z => R * (1 + 1.25 * Math.max(0, 1 - z / F) ** 1.7);
+    for (let k = 0; k < n; k++) {
+      const [z0, z1] = [(F * k) / n - 4, (F * (k + 1)) / n - 4],
+        [r0, r1] = [out(Math.max(0, z0)), out(Math.max(0, z1))],
+        W = 3.2;
+      s.wall([p(r1, -W, z1), p(r0, -W, z0), p(r0, W, z0), p(r1, W, z1)], 'plate', 13 * k + 7 * q);
+      s.wall([p(r1, W, z1), p(r0, W, z0), p(R * 0.9, W, z0), p(R * 0.9, W, z1)], 'plate', 17 * k);
+      s.wall([p(R * 0.9, -W, z1), p(R * 0.9, -W, z0), p(r0, -W, z0), p(r1, -W, z1)], 'plate', 17 * k + 50);
+    }
+  }
+  for (const z of [from + 4, from + high * 0.17]) for (let q = 0; q < 4; q++) {
+    const e = [[1, 0], [0, 1], [-1, 0], [0, -1]][q],
+      o = [-e[1], e[0]],
+      p = (u, zz) => [e[0] * 1.2 + o[0] * u, e[1] * 1.2 + o[1] * u, zz];
+    s.light([p(-1.2, z + 2), p(-1.2, z), p(1.2, z), p(1.2, z + 2)], 'c2');
+  }
+  return s;
+}
+
 // ---- the bottom of the canyon: roofs and lanes far down, pipes and cables across it. `L` along, `half` to each wall
 export function depths(seed, L, half, far = 0) {
   const s = Object.assign(new Shape('depths'), { far }),
@@ -559,7 +658,13 @@ export function depths(seed, L, half, far = 0) {
       b = Math.max(-L / 2 + 6, Math.min(L / 2 - 6, a + any(-26, 26))),
       z = Z + any(60, 210),
       q = any(1.2, 4.6);
-    s.pipe([[a, -half - 14, z], [(a + b) / 2, 0, z + any(-9, 9)], [b, half + 14, z + any(-12, 12)]], q, 8, 'plate', any(0, 90));
+    const way = [[a, -half - 14, z], [(a + b) / 2, 0, z + any(-9, 9)], [b, half + 14, z + any(-12, 12)]];
+    s.pipe(way, q, q > 2 ? 14 : 8, 'pipe', any(0, 90));
+    // (a collar where two lengths of it meet)
+    for (let i = 0; i < 2; i++) for (let k = 0.08; k < 1; k += 0.14) {
+      const p = v => way[i].map((c, n) => c + (way[i + 1][n] - c) * v);
+      s.pipe([p(k), p(k + 0.0095)], q * 1.14 + 0.2, q > 2 ? 14 : 8, 'edge', 9 * k);
+    }
   }
   return s;
 }

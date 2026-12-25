@@ -992,6 +992,7 @@ export class Renderer {
     if (!world) return false;
     const o = cam.position,
       d = _sunDir.copy(_sun).sub(o).normalize();
+    if (world.sfLand?.hit(o.x, o.y, o.z, o.x + d.x * 4000, o.y + d.y * 4000, o.z + d.z * 4000) >= 0) return true; // (hills and buildings)
     for (const u of world.units) {
       if (u.dead || u.isFighter || !u.obj.visible) continue;
       const px = u.x - o.x,
