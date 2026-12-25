@@ -848,8 +848,8 @@ Starfighter modes run most of the strategy game's abilities. These are the speci
 | Ability or effect | In Starfighter modes |
 |---|---|
 | `TRACTOR_BEAM`, `LEECH_SHIELDS`, `SUPER_LASER` | Off (`SF_OFF_ABILITIES` in `abilities.js`) |
-| `LUCKY_SHOT` | Off on ships. A **Critical Strike**, or a Hero's, does as much as two proton torpedoes. |
-| `SENSOR_JAMMING` | Protects the jammer's own team in range from locks and homing, if it has an `Effective_Radius` |
+| `LUCKY_SHOT` | Off on ships. A **Critical Strike** does as much as two proton torpedoes, as does a Hero's at a ship. |
+| `SENSOR_JAMMING` | Protects the jammer's own team in range from locks and homing, if it has an `Effective_Radius`. A Hero's also makes its craft hard to hit: AI shots miss more, and players get no aim help. |
 | `LASER_DEFENSE` | Can't shoot down a craft's torpedoes or missiles fired at a ship. It can stop ships' ordnance fired at craft. |
 | Hero self-heal | At most 50% of the craft's hull over its life. Recognised by a heal that names only the craft's own type. |
 | Ship repair | Off in Deep Strike and Flight Academy for heals that leave out craft, and for a ship that mends itself (`shipRepair`) |
@@ -864,20 +864,21 @@ least one:
 - **`sfherokits.js`** lists what each Hero has, by game and roster key. A kind written by name alone is the mod's own and
   keeps the mod's name, sound and effect. One of ours is `{ k, label }`. A Hero that is not listed keeps the kinds
   below that its mod gives it, or gets Rapid Fire.
-- **`SF_HERO_RULES`** in `sfheroabilities.js` limits each kind for every mod, and says what it does.
+- **`SF_HERO_RULES`** in `sfheroabilities.js` limits each kind for every mod, and says what it does. A craft takes the same damage in every
+  game: no armor table or damage bonus changes it.
 - **`sfherofx.js`** draws each kind and `sfherosound.js` makes the sounds, on every page. The battle writes what is on in
   the Hero's `sfHeroOn` mark. It draws nothing itself, as it usually runs on a thread with no renderer or sound.
 
 | Kind | Limit | Kind | Limit |
 |---|---|---|---|
-| `INVULNERABILITY` | 4 s, every 90 s | `SF_CLUSTER` (Cluster Missiles) | 8 missiles, 14 damage each, 4 at one craft |
-| `POWER_TO_WEAPONS` | 8 s, 1.6 times the fire rate | `SF_TRACTOR` (Tractor Beam) | 3.5 s, every 75 s; only what is ahead, within 1,200 |
-| `TURBO` | 5 s, 1.5 times the speed | `SF_FOCUS` (Concentrate Fire) | 6 shots, 18 damage each |
-| `STEALTH` | At most 20 s, ends on firing | `SF_EVADE` (Evasive Maneuvers) | 6 s, 1.6 times the turn |
-| `HARMONIC_BOMB` | 150 damage within 400 | `SF_SHIELD` (Boost Shield Power) | 6 s, every 75 s, 12% of shields a second |
-| `SENSOR_JAMMING` | At most 15 s | `SF_BUZZ` (Buzz Droids) | 8 s, every 75 s, 6 damage a second |
-| `CORRUPT_SYSTEMS` | At most 8 s; only what is ahead, within 1,200 | `SF_CLOUD` (Particle Cloud) | Hangs 9 s, 60 damage to one craft |
-| `LUCKY_SHOT` | Range 1,500, half a second of aim | | |
+| `INVULNERABILITY` | 4 s, every 90 s | `SF_CLUSTER` (Cluster Missiles) | 8 missiles, 12 damage each, 4 at one craft |
+| `POWER_TO_WEAPONS` | 8 s, 1.6 times the fire rate | `SF_TRACTOR` (Tractor Beam) | 5 s, half speed and turn, every 75 s; only what is ahead, within 1,200 |
+| `TURBO` | 5 s, 1.5 times the speed | `SF_FOCUS` (Concentrate Fire) | 6 shots, 16 damage each |
+| `STEALTH` | At most 20 s, ends on firing | `SF_EVADE` (Evasive Maneuvers) | 6 s, 1.6 times the turn, hard to hit |
+| `HARMONIC_BOMB` | 60 damage to craft and 150 to ships, within 400 | `SF_SHIELD` (Boost Shield Power) | 6 s, every 75 s, 12% of shields a second |
+| `SENSOR_JAMMING` | 10 s, no locks, hard to hit | `SF_BUZZ` (Buzz Droids) | 8 s, every 75 s, 6 damage a second |
+| `CORRUPT_SYSTEMS` | At most 8 s; only what is ahead, within 1,200; 6 hull a second without shields | `SF_CLOUD` (Particle Cloud) | Hangs 9 s, 18 damage a second, 60 at most to one craft |
+| `LUCKY_SHOT` | Range 1,500, half a second of aim, 65 damage to craft | | |
 
 The rest return after 60 s or the mod's own time, whichever is longer.
 

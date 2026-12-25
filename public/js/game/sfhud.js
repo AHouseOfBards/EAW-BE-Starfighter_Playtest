@@ -8,6 +8,7 @@ import * as THREE from '../../vendor/three/build/three.module.js';
 import { leadShown, playerLeadPoint, playerMissileLeadPoint, showsMissileLead } from './sfdogfightai.js';
 import { drawIonView, shieldsJammed } from './sfion.js';
 import { drawHeroThreat } from './sfherohud.js';
+import { aimSpoiled, spoiledAhead } from './sfheroabilities.js';
 import { drawFit, drawRow, fitText } from './hudtext.js';
 import { drawTopBar, topBarKey } from './sftopbar.js';
 import { keysText } from './keybinds.js';
@@ -1689,6 +1690,28 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       ctx.fillStyle = `rgba(255, 104, 68, ${kAlpha})`;
       ctx.fillText(`DESTROYED · ${this.killName}`, cx, cy - 60 * uiScale);
       ctx.textAlign = 'left';
+    }
+
+    // (an enemy craft that a Hero's ability makes hard to hit: under it, or over it where that would cover the crosshair or the pilot's own bars, why the guns get no aim help. Hardcore's HUD has none)
+    const spoiled = !hideSensors && fighter && !fighter.dead && camera && world?.starfighterMode && !state.hardcore ? spoiledAhead(world, fighter) : null,
+      sp = spoiled && world.viewerSees(spoiled) ? projectPoint(camera, spoiled.x, spoiled.y, spoiled.z || 0, width, height) : null;
+    if (sp) {
+      const text = aimSpoiled(world, spoiled);
+      ctx.font = `bold ${Math.round(9.5 * uiScale)}px ${FONT_MONO}`;
+      const w = ctx.measureText(text).width + 10,
+        h = 15 * uiScale,
+        x = sp.x - w / 2,
+        // (what a label may not cover, from the crosshair: its middle; the pilot's shields, hull and heat below; warnings above)
+        kept = [[-12, 12, 12], [50, 88, 90], ...(state.incomingMissile ? [[-120, -90, 170]] : []), ...(state.heroThreat ? [[-214, -130, 170]] : [])],
+        covers = top => kept.some(([a, b, half]) => top < cy + b * uiScale && top + h > cy + a * uiScale && Math.abs(sp.x - cx) < half * uiScale + w / 2),
+        under = sp.y + 40 * uiScale,
+        y = covers(under) ? sp.y - 60 * uiScale : under;
+      if (![x, x + w].some(at => overBar(at, y, 4) || behindPlaque(at, y, 4) || overPanel?.(at, y) || overPanel?.(at, y + h))) {
+        ctx.fillStyle = 'rgba(8, 22, 34, 0.78)';
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = '#ffd87a';
+        ctx.fillText(text, x + 5, y + h * 0.72);
+      }
     }
 
     // 2. Target Lock Box, Off-Screen Chevron, Lead Pip, HardPoint Diamond & Torpedo Ring

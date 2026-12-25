@@ -5,7 +5,7 @@ import { sfIonOnly } from './sfdefs.js';
 import { skillOf, DIFFICULTY } from './sfdifficulty.js';
 import { sfIsRemake, sfTurretShot } from './sffactions.js';
 import { gunsLocked, isGun, gunsRest, heatShot, addHeat, heatOf } from './sfheat.js';
-import { useHeroAbility, heroAbilityStep } from './sfheroabilities.js';
+import { useHeroAbility, heroAbilityStep, aimSpoil } from './sfheroabilities.js';
 import { MISSILE_FIGHTER_DAMAGE, TORPEDO_MIN_RANGE, gunSpeed, stockOrdnance } from './sfordnance.js';
 import { playerPhysicsForShip } from './sfplayerflight.js';
 import { sfGunSound, sfGunReach, sfOrdnanceSound } from './sfvoice.js';
@@ -637,7 +637,9 @@ export const gunMethods = ({ leadOf }) => ({
       const ps = gunSpeed(u, w.proj) * LOGIC_FPS * 1.55;
       let assisted = false;
       const tryConverge = (cand, candHp) => {
-        if (!cand || cand.free || cand.dead || cand.cloaked) return false;
+        if (!cand || cand.free || cand.dead || cand.cloaked ) return false;
+        // (a craft under a Hero's jamming or Evasive Maneuvers: the pilot aims by hand, and their HUD says so)
+        if (aimSpoil(this, cand)) return false;
         if (this.canSee && !this.canSee(u.player, cand)) return false;
         const pt = candHp && candHp.alive && candHp.unit === cand ? candHp.worldPos(_p2) : { x: cand.x, y: cand.y, z: cand.z || 0 };
         const L = leadOf(_p3, x, y, z, cand, pt.x, pt.y, pt.z, ps) || pt;
