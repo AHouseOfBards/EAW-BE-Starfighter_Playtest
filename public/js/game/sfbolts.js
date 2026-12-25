@@ -31,6 +31,7 @@ export function boltShape(W, L, dart, speed, flown, out) {
   return out;
 }
 
+// Seen from its front or back end a shot is a round light: it only fades toward its tail over two half widths or more.
 // A trail's piece (vTint.a below 0) has no white heat and no taper, and its light runs from all of it at its front to
 // -vTint.a of it at its back. The third of it at either end fades out, over the piece next to it (ShipBolts.trail).
 // (its WebGPU twin is sfBolt in gpu/programs-sf.js: change both together)
@@ -47,7 +48,7 @@ const VERT = `attribute vec4 boltAt; attribute vec4 boltWay; attribute vec4 bolt
     gl_Position = projectionMatrix * vec4(mix(A + up * s, B - up * s, position.y) + side * position.x * s, 1.0); }`;
 const FRAG = `varying vec3 vP; varying vec4 vTint; varying float vDim;
   void main() {
-    float k = clamp(vP.y / max(vP.z, 1e-3), 0.0, 1.0), past = vP.y < 0.0 ? vP.y : max(0.0, vP.y - vP.z);
+    float k = clamp(vP.y / max(vP.z, vTint.a < 0.0 ? 1e-3 : 2.0), 0.0, 1.0), past = vP.y < 0.0 ? vP.y : max(0.0, vP.y - vP.z);
     float ion = step(1.0, vTint.a), beat = 0.5 + 0.5 * sin(vP.y * 2.3 + vTint.a * 6.2832);
     float trail = step(vTint.a, -0.001), r = mix(mix(1.0, 0.55, k * k) * mix(1.0, 0.5 + 0.4 * beat, ion * smoothstep(0.0, 0.2, k)), 1.0, trail);
     float d = length(vec2(vP.x, past)) / r, q = max(0.0, 1.0 - d * d);
@@ -63,7 +64,7 @@ const FRAG = `varying vec3 vP; varying vec4 vTint; varying float vDim;
 const SHADE_WIDE = 1.7; // (times the shot's own half width)
 const SHADE_FRAG = `varying vec3 vP; varying vec4 vTint; varying float vDim;
   void main() {
-    float k = clamp(vP.y / max(vP.z, 1e-3), 0.0, 1.0), past = vP.y < 0.0 ? vP.y : max(0.0, vP.y - vP.z);
+    float k = clamp(vP.y / max(vP.z, 2.0), 0.0, 1.0), past = vP.y < 0.0 ? vP.y : max(0.0, vP.y - vP.z);
     float d = length(vec2(vP.x, past)) / mix(1.0, 0.55, k * k), q = max(0.0, 1.0 - d * d), near = (vDim - 0.35) / 0.65;
     float a = exp(-d * d * 7.0) * q * q * (1.0 - smoothstep(0.25, 1.0, k)) * near * near * 0.92;
     vec3 c = vTint.rgb / max(max(vTint.r, vTint.g), max(vTint.b, 1e-3));

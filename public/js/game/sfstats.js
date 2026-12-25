@@ -4,7 +4,7 @@
 import { db } from '../gamedata.js';
 import { OVER_LAND } from './sfcruise.js';
 import { starfighterProfileForType } from './sfdefs.js';
-import { sfIsRemake, sfSource } from './sffactions.js';
+import { SF_SOURCES, sfIsRemake, sfLiving, sfSource } from './sffactions.js';
 import { isGun } from './sfheat.js';
 import { boundHeroAbilities } from './sfheroabilities.js';
 
@@ -52,6 +52,7 @@ export function noReinforcements(u) {
   if (/^Reinforce/i.test(u.type.str('Lua_Script') || '')) u.scripted = true;
 }
 
+const LIVING_HULL = 1.6;
 export function normalizeCapitalStats(u, role, hpScale = 1) {
   if (!u) return;
   // Normalize baseline hull/shield pools across Rebel, Empire, and Underworld so no faction's escorts/frigates steamroll another.
@@ -71,6 +72,8 @@ export function normalizeCapitalStats(u, role, hpScale = 1) {
               : u.maxHealth;
   const k = u.maxHealth > 0 ? targetHull / u.maxHealth : 1;
   u.maxHealth = Math.max(120, targetHull);
+  // (a living ship has no shields: its hull has what the others' shields hold and win back)
+  if (!(u.maxShield > 0) && sfLiving(u)) u.maxHealth = Math.round(u.maxHealth * LIVING_HULL);
   u.health = u.maxHealth;
   if (u.maxShield > 0 || role === 'convoy') {
     const targetShield =
@@ -119,6 +122,12 @@ export function normalizeFighterStats(u, lead = null) {
   u.shield = u.maxShield;
   u.shieldRate = (p.sfShieldRegen || 0) * k;
   if (p.sfEffSpeed > 0) u.maxSpeed = ((REF_PACE * (p.sfEffSpeed / REF_EFF)) / (own.speedScale || 1)) * (u.world?.sfLand ? OVER_LAND.pace : 1);
+  // (`craftGunRange` in its source: how far its craft's guns reach)
+  const reach = SF_SOURCES[sfSource()]?.craftGunRange;
+  if (reach) for (const h of u.hardpoints || []) if (h.isWeapon && h.proj && isGun(h.proj)) h.range = reach;
+  // (`fullFire` in its source: craft hit each other in full however fast the hits follow, as in the mods that switch the
+  // game's Diminishing_Firepower off)
+  u.sfFullFire = !!SF_SOURCES[sfSource()]?.fullFire;
   // Remake fighter normalization (4.0 and its relatives):
   // 1. Remake XML splits fighters into Armor_Fighter_Light/Medium/Heavy where Heavy takes only 40% damage from
   //    light lasers (giving XG1_Starwing 2.5x effective laser EHP vs base game's uniform Armor_Fighter).

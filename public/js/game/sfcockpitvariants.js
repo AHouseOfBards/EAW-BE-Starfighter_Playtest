@@ -43,7 +43,12 @@ export const COCKPITS = [
   'halo_longsword',
   'halo_banshee',
   'halo_seraph',
-  'halo_cov_heavy'
+  'halo_cov_heavy',
+  // the Mandalorians, the Yuuzhan Vong and Zonama Sekot (Age of Legends)
+  'gen_mandalorian',
+  'vong_skipper',
+  'vong_chamber',
+  'sekotan'
 ];
 
 const CRAFT = {
@@ -187,7 +192,33 @@ const CRAFT = {
   XIZOR_VIRAGO: 'zann_starviper',
   XIZOR_STAR_VIPER: 'zann_starviper',
   U_SKIPRAY: 'zann_skipray',
-  U_RIHKXYRK: 'zann_pirate'
+  U_RIHKXYRK: 'zann_pirate',
+
+  // Age of Legends
+  YWINGBTLS3BOMBER_YELLOW: 'rebel_ywing',
+  'K-WING': 'rebel_ywing',
+  TURR_PHENNIR_181ST: 'tie_interceptor',
+  VONG_CORALSKIPPER: 'vong_skipper',
+  VONG_CORALSKIPPER_SCOUT: 'vong_skipper',
+  VONG_CORALSKIPPER_ELITE: 'vong_skipper',
+  CHARAT_KRAAL: 'vong_skipper',
+  VONG_SLAYER_SHIP: 'vong_skipper',
+  AOL_SHIMRRA_SLAYERS_SQUADRON__VONG_SLAYER_SHIP: 'vong_skipper',
+  SEKOTAN_BIOFIGHTER: 'sekotan',
+  YORIK_GRUTTA: 'vong_chamber',
+  VONG_SLASHER: 'vong_chamber',
+  KRSISS_INTERCEPTOR: 'gen_chiss',
+  SCARSISS: 'gen_chiss',
+  CYGNUS_MISSILE_BOAT: 'gen_gunboat',
+  SOONTIR_FEL_GRAY: 'tie_interceptor',
+  GRAY_TIE_INTERCEPTOR: 'tie_interceptor',
+  TIE_AGGRESSOR: 'tie_standard',
+  CABUR: 'gen_mandalorian',
+  DAVAAB: 'gen_mandalorian',
+  BESULIIK: 'gen_mandalorian',
+  AOL_MIRTA_GEV_SQUADRON__BESULIIK: 'gen_mandalorian',
+  'M12-L_KIMOGILA': 'gen_hutt',
+  PURSUER_ENFORCEMENT_SHIP: 'slave1' // (MandalMotors' answer to the Firespray)
 };
 
 const word = w => new RegExp(`(^|[^A-Z])${w}([^A-Z]|$)`);

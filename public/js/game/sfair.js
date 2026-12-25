@@ -273,7 +273,9 @@ export class LandAir {
         if (a > 0.004) put(eye.x + x, eye.y + y, eye.z + z, at[j + 3], a, i, long);
       }
     };
-    each(WISPS, WISPS.thick * (0.55 + 0.45 * go), 1.2 + 1.5 * pace + 1.2 * boost, (x, y, z, own, a, i, long) =>
+    // (thick on the way down through the clouds: sflandview.js)
+    const down = this.cloud || 0;
+    each(WISPS, WISPS.thick * (0.55 + 0.45 * go + 3 * down), 1.2 + 1.5 * pace + 1.2 * boost + 3 * down, (x, y, z, own, a, i, long) =>
       fx.smoke.add(x, y, z, WISPS.size * (0.6 + 0.9 * own), r, g, b, a * (0.5 + 0.5 * own), CELL.smoke + (i & 3), 0, long, 0.9, 1, wx, wy, wz));
     const thin = STREAMS.thick * smooth(0.45, 1.1, pace) * (0.4 + 0.6 * boost);
     if (thin > 0.01)

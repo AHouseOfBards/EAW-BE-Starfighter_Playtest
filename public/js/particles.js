@@ -963,6 +963,7 @@ export class ParticleManager {
         points: opts.points || null,
         basis: opts.basis || null,
         scale: opts.scale || 1,
+        glow: opts.glow ?? 1,
         maxEmit: opts.maxEmit ?? Infinity,
         local: !!opts.local,
         slot: h.slot
@@ -989,7 +990,7 @@ export class ParticleManager {
     d[i + 5] = f.pitch || 0;
   }
 
-  burst(name, x, y, z, scale = 1, maxEmit = 2.5) {
+  burst(name, x, y, z, scale = 1, maxEmit = 2.5, glow = 1) {
     return this.spawn(
       name,
       f => {
@@ -1000,7 +1001,7 @@ export class ParticleManager {
         f.scale = 1;
         f.vx = f.vy = 0;
       },
-      { scale, maxEmit }
+      { scale, maxEmit, glow }
     );
   }
 

@@ -753,7 +753,8 @@ body.sbf-cinematic .chase-reticle { display: none !important; }`;
       plaque = state.sfBanner && modeBar ? { left: cx - bannerWide / 2, right: cx + bannerWide / 2, top: Math.max(height * 0.2, modeBar.bottom + 10 * uiScale), high: 56 * uiScale } : null,
       behindPlaque = (x, y, room) => !!plaque && x > plaque.left - room && x < plaque.right + room && y > plaque.top - room && y < plaque.top + plaque.high + room;
     // Sensors & comms stay offline inside the hyperspace tunnel until the ship fully reverts to realspace
-    const inHyperspace = !!(fighter && fighter.hyper);
+    // (over land they fly in: everything is on from the first, and fades up from black with the view)
+    const inHyperspace = !!(fighter?.hyper && !fighter.hyper.fly);
     const hideSensors = !!(hideHud || inHyperspace);
 
     // Cinematic Phase Transition Cutscene: all flight UI off, clean widescreen letterbox + title only.
