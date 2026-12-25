@@ -443,12 +443,13 @@ fn sunlit(wp: vec3f) -> f32 {
   let q = v.vUv.x * 210.0 + sin(v.vUv.y * 17.0) * 2.0;
   let petal = max(smoothstep(0.95, 1.1, t.b / max(t.g, 0.01)), smoothstep(1.02, 1.15, t.r / max(t.g, 0.01)) * (1.0 - smoothstep(0.3, 0.5, t.b / max(t.r, 0.01))));
   let line = mix(mix(fract(sin(floor(q) * 12.9898) * 43758.5453), fract(sin((floor(q) + 1.0) * 12.9898) * 43758.5453), smoothstep(0.0, 1.0, fract(q))), 0.6, petal);
-  if (a < 0.35) { discard; }
+  let edge = min(fract(v.vUv.y), 1.0 - fract(v.vUv.y)); let row = max(1.5 * fwidth(v.vUv.y), 0.6 / f32(textureDimensions(mapT).y));
+  if (a < 0.35 || edge < row) { discard; }
   let root = v.vUv.x * 70.0; let blade = mix(fract(sin(floor(root) * 78.233) * 43758.5453) * (1.0 - abs(2.0 * fract(root) - 1.0)), 0.2, smoothstep(120.0, 400.0, far));
-  if (v.vUp < 0.09 + 0.2 * blade) { discard; }
+  if (v.vUp < 0.09 + 0.1 * blade) { discard; }
   var own = t.rgb * D.bright * min(dot(v.vGround.rgb, vec3f(0.299, 0.587, 0.114)), 0.4);
   own /= max(1.0, max(own.r, max(own.g, own.b)) / 0.62);
-  var c = mix(v.vGround.rgb, own, (0.3 + 0.55 * v.vUp) * (1.0 - 0.92 * smoothstep(250.0, 1500.0, far))) * mix(0.92 - 0.34 * smoothstep(0.0, 0.22, v.vUp) + 0.54 * v.vUp, 0.76 + 0.2 * v.vUp, smoothstep(300.0, 2000.0, far)) * (1.0 + close * (line * 0.5 - 0.32 + 0.25 * smoothstep(0.55, 1.0, a)));
+  var c = mix(v.vGround.rgb, own, (0.3 + 0.55 * v.vUp) * (1.0 - 0.92 * smoothstep(250.0, 1500.0, far))) * mix(0.92 - 0.34 * smoothstep(0.1, 0.34, v.vUp) + 0.54 * v.vUp, 0.76 + 0.2 * v.vUp, smoothstep(300.0, 2000.0, far)) * (1.0 + close * (line * 0.5 - 0.32 + 0.25 * smoothstep(0.55, 1.0, a)));
   let open = sunlit(v.vWorld) * 2.0 - 1.0;
   c *= ((P.ambient + P.fillColor * max(P.fillDir.z, 0.0)) * mix(0.8, 1.0, open) + P.sunColor * max(P.sunDir.z, 0.0) * open) * v.vGround.a;
   let top = max(c.r, max(c.g, c.b)); let much = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);
