@@ -67,8 +67,9 @@ const FRAG = `
       col += c.rgb * c.a * look.w * dark;
     }
     // (nothing burns out. The haze stays as the ground has it: where it is white the far ground ended in a line under the sky)
-    col = mix(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), step(0.8, col));
-    col = mix(col, fogTint + hazeSun * side * side * side, exp(-max(0.0, z - 0.04) * 6.5) * (1.0 - smoothstep(0.25, 0.5, z)));
+    float low = look.x < 0.5 ? look.w : 0.0;
+    col = mix(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), step(0.8, col) * (1.0 - low));
+    col = mix(col, fogTint + hazeSun * side * side * side, mix(exp(-max(0.0, z - 0.04) * 6.5) * (1.0 - smoothstep(0.25, 0.5, z)), 1.0 - smoothstep(-0.02, 0.2, z), low));
     }
     // (a grain too fine to see, where the colours change so slowly that they showed in steps)
     col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;

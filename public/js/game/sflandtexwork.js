@@ -365,7 +365,8 @@ function sharper(rgba, n) {
 // A ground picture and all its smaller copies as DXT5 blocks, `size` across, and its mean colour. `mips` are the file's
 // own, `kind` how they are packed (1, 3 or 5 for DXT; 0 is plain RGBA). The file's own blocks are kept where they fit. `even`: it is of
 // ground that may be `evened`. `made`: it is of plates, whose thin lines are kept.
-export function pictureOf({ mips, kind, size, even, made }) {
+export function pictureOf({ mips, kind, size, even, made, soft }) {
+  // (`soft`: kept with its own grain, and made larger with no sharper edges)
   const out = [];
   let k = mips.findIndex(m => m.width === size && m.height === size),
     rgba = null,
@@ -382,7 +383,8 @@ export function pictureOf({ mips, kind, size, even, made }) {
     } else rgba = null;
   } else {
     const from = [...mips].reverse().find(m => m.width >= size && m.height >= size) || mips[0];
-    rgba = calmed(rgbaOf(from, kind));
+    rgba = rgbaOf(from, kind);
+    if (!soft) rgba = calmed(rgba);
     let W = from.width,
       H = from.height;
     if (W !== H || !isPower(W)) {
@@ -394,10 +396,10 @@ export function pictureOf({ mips, kind, size, even, made }) {
       rgba = halved(rgba, W, W);
       if (made) rgba = sharper(rgba, W >> 1);
     }
-    if (even) rgba = evened(rgba, W);
+    if (even && !soft) rgba = evened(rgba, W);
     // (a small picture's lines were calmed with its grain)
     if (made && from.width <= size) rgba = sharper(rgba, W);
-    for (; W < size; W *= 2) rgba = doubled(rgba, W, W);
+    for (; W < size; W *= 2) rgba = doubled(rgba, W, W, true, soft ? 0 : 1.5);
   }
   for (; rgba; w >>= 1) {
     out.push(blocksOf(rgba, w, w));

@@ -242,7 +242,7 @@ const FRAG = `
       if (k > 0.0) {
         vec4 q = textureGrad(map, vec3(at + o + vec2(0.387, 0.619), pic), gx, gy);
         // (the lighter of the two first, so stones and tufts stay whole)
-        k = clamp((k - 0.5) * 1.6 + 0.5 + dot(q.rgb - t.rgb, vec3(1.2)) * 4.0 * k * (1.0 - k), 0.0, 1.0);
+        k = clamp((k - 0.5) * 1.6 + 0.5 + dot(q.rgb - t.rgb, vec3(1.2)) * 4.0 * k * (1.0 - k) * more, 0.0, 1.0);
         t = mix(t, q, k); if (relief > 0.0) b = mix(b, textureGrad(bump, vec3(at + o + vec2(0.387, 0.619), bum), gx, gy).xyz, k);
       }
     } else { o += vec2(0.387, 0.619); t = textureGrad(map, vec3(at + o, pic), gx, gy); b = relief > 0.0 ? textureGrad(bump, vec3(at + o, bum), gx, gy).xyz : vec3(0.5, 0.5, 1.0); }
@@ -250,6 +250,8 @@ const FRAG = `
       vec2 l = TURN * at + 0.21, lx = TURN * gx, ly = TURN * gy;
       t = mix(t, textureGrad(map, vec3(l, pic), lx, ly), big); b = mix(b, relief > 0.0 ? mix(vec3(0.5, 0.5, 1.0), textureGrad(bump, vec3(l, bum), lx, ly).xyz, 0.75) : vec3(0.5, 0.5, 1.0), big);
     }
+    // (under a low sun more of what is large in the picture than of its single dark and light dots)
+    if (broken && more < 1.0) t.rgb = mix(t.rgb, textureGrad(map, vec3(at + o, pic), gx * 7.0, gy * 7.0).rgb, 0.6 * (1.0 - more) * (1.0 - big));
     b = mix(vec3(0.0, 0.0, 1.0), b * 2.0 - 1.0, relief);
     // (close by, where one dot of the picture is many of the screen, it was a smear: the same picture again, 4.7 times as
     // small and, from closer still, 22 times, for what is finer in it. near: 1 for each such step the dots are too large)
@@ -259,7 +261,7 @@ const FRAG = `
       if (first > 0.0) { vec2 a = SMALLER * at + 0.37, ax = SMALLER * gx, ay = SMALLER * gy; h += textureGrad(map, vec3(a, pic), ax, ay).rgb * first; hb += (textureGrad(bump, vec3(a, bum), ax, ay).xy * 2.0 - 1.0) * first; }
       if (second > 0.0) { vec2 a = SMALLEST * at + 0.71, ax = SMALLEST * gx, ay = SMALLEST * gy; h += textureGrad(map, vec3(a, pic), ax, ay).rgb * second; hb += (textureGrad(bump, vec3(a, bum), ax, ay).xy * 2.0 - 1.0) * second; }
       float share = smoothstep(0.0, 1.0, near);
-      t.rgb = mix(t.rgb, mean, 0.3 * share) * mix(vec3(1.0), clamp((h + 0.03) / (mean + 0.03), 0.4, 1.9), 0.62 * share * (0.4 + 0.6 * more));
+      t.rgb = mix(t.rgb, mean, 0.3 * share * more) * mix(vec3(1.0), clamp((h + 0.03) / (mean + 0.03), 0.4, 1.9), 0.62 * share * more);
       b.xy = b.xy * (1.0 - 0.3 * share * more) + hb * 0.7 * share * more;
     }
     // (and a slow change of light and colour over the land)
@@ -271,9 +273,9 @@ const FRAG = `
       // (and finer again for ground right under the craft)
       if (dots < 1.2) f += (fineOf(kind, at.yx * r * 4.3, gx.yx * r * 4.3, gy.yx * r * 4.3).grba * 2.0 - 1.0) * 0.8 * (1.0 - smoothstep(0.1, 1.2, dots));
       f *= fract(matSpecular[i].w) * (0.3 + 0.7 * vShade.z);
-      t.rgb *= 1.0 + f.b * (0.25 + 0.25 * more); b.xy += f.rg * 0.6 * more;
+      t.rgb *= 1.0 + f.b * 0.5 * more; b.xy += f.rg * 0.6 * more;
     }
-    b.xy *= mix(1.0, calm, more);
+    b.xy *= calm * more;
     vec3 T = normalize(U - n * dot(U, n)), B = normalize(V - n * dot(V, n));
     bent += (T * b.x + B * b.y + n * b.z) * w;
     tint += t.rgb * matDiffuse[i].rgb * w; gloss += t.a * matSpecular[i].rgb * w; white += fract(matDiffuse[i].w) * 2.5 * w;
@@ -282,7 +284,7 @@ const FRAG = `
     n = normalize(vNormal); far = distance(cameraPosition, vWorld); dPx = dFdx(vWorld); dPy = dFdy(vWorld);
     tint = gloss = bent = vec3(0.0); white = 0.0;
     // (under a low sun by day every furrow had a black side and a yellow one, and soil lay in stripes like a zebra's: there the
-    // ground has the relief of its own picture and no more)
+    // ground is its own picture, with little relief, and nothing finer put to it)
     day = smoothstep(0.32, 0.56, dot(fogTint, vec3(0.3, 0.59, 0.11))); calm = mix(1.0, clamp(sunDir.z * 1.5, 0.3, 1.0), day); more = smoothstep(0.78, 0.98, calm);
     vec4 w = vec4((1.0 - vCorner.x) * (1.0 - vCorner.y), vCorner.x * (1.0 - vCorner.y), (1.0 - vCorner.x) * vCorner.y, vCorner.x * vCorner.y);
     if (vLayers.y == vLayers.x) { w.x += w.y; w.y = 0.0; }
@@ -464,14 +466,17 @@ export function landGround(t) {
   lighting.cloudMap.value = clouds;
   lighting.cloudAt.value.copy(cloudAt);
   const mine = [],
-    U = material.uniforms;
+    U = material.uniforms,
+    // (where the shader has `more` at nothing: under a low sun by day)
+    fog = lighting.fogTint.value,
+    soft = lighting.sunDir.value.z < 0.55 && 0.3 * fog.r + 0.59 * fog.g + 0.11 * fog.b > 0.5;
   const pictures = async (list, range, flat, field, sharp) => {
     const files = await Promise.all(list.map(n => (n ? loadDDS(n) : null))),
       size = sizeFor(files, range),
       made = await Promise.all(
         files.map((f, i) => {
           const job = forWork(f);
-          return job?.mips.length ? work('picture', { ...job, size, even: !MADE.test(list[i]) && field === 'map', made: MADE.test(list[i]) && field === 'map' }) : null;
+          return job?.mips.length ? work('picture', { ...job, size, soft, even: !MADE.test(list[i]) && field === 'map', made: MADE.test(list[i]) && field === 'map' }) : null;
         })
       );
     mine.push((U[field].value = stackOf(made, size, blockOf(flat), sharp)));

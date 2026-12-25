@@ -188,7 +188,8 @@ const FRAG = `
     vec3 own = t.rgb * bright * min(dot(vGround.rgb, vec3(0.299, 0.587, 0.114)), 0.62);
     vec3 c = mix(vGround.rgb, own, (0.3 + 0.55 * vUp) * (1.0 - 0.6 * smoothstep(700.0, 3200.0, far))) * (0.78 + 0.34 * vUp);
     vec3 light = ambient + fillColor * max(fillDir.z, 0.0) + fillColor2 * max(fillDir2.z, 0.0) + sunColor * max(sunDir.z, 0.0);
-    c *= light * sunlit(vWorld) * vGround.a;
+    // (the sky gives more light by night than the game's has: grass is no brighter for it)
+    c *= light * sunlit(vWorld) * vGround.a * mix(0.86, 1.0, smoothstep(0.32, 0.56, dot(fogTint, vec3(0.3, 0.59, 0.11))));
     float haze = fogRange.y > 0.0 ? clamp((fogRange.y - far) / max(1.0, fogRange.y - fogRange.x), 0.0, 1.0) : 1.0;
     gl_FragColor = vec4(mix(fogTint, c, haze), a);
   }`;

@@ -448,7 +448,7 @@ fn sunlit(wp: vec3f) -> f32 {
   let own = t.rgb * D.bright * min(dot(v.vGround.rgb, vec3f(0.299, 0.587, 0.114)), 0.62);
   var c = mix(v.vGround.rgb, own, (0.3 + 0.55 * v.vUp) * (1.0 - 0.6 * smoothstep(700.0, 3200.0, far))) * (0.78 + 0.34 * v.vUp);
   let light = P.ambient + P.fillColor * max(P.fillDir.z, 0.0) + P.fillColor2 * max(P.fillDir2.z, 0.0) + P.sunColor * max(P.sunDir.z, 0.0);
-  c *= light * sunlit(v.vWorld) * v.vGround.a;
+  c *= light * sunlit(v.vWorld) * v.vGround.a * mix(0.86, 1.0, smoothstep(0.32, 0.56, dot(P.fogTint, vec3f(0.3, 0.59, 0.11))));
   let haze = select(1.0, clamp((P.fogRange.y - far) / max(1.0, P.fogRange.y - P.fogRange.x), 0.0, 1.0), P.fogRange.y > 0.0);
   return vec4f(mix(P.fogTint, c, haze), a);
 }`
@@ -582,13 +582,14 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
   if (big < 1.0) { t = textureSampleGrad(mapT, mapS, at + o, pic, gx, gy); if (relief > 0.0) { b = textureSampleGrad(bumpT, bumpS, at + o, bum, gx, gy).xyz; } }
   if (big < 1.0 && k > 0.0 && k < 1.0) {
     let q = textureSampleGrad(mapT, mapS, at + o + NEXT, pic, gx, gy);
-    k = clamp((k - 0.5) * 1.6 + 0.5 + dot(q.rgb - t.rgb, vec3f(1.2)) * 4.0 * k * (1.0 - k), 0.0, 1.0);
+    k = clamp((k - 0.5) * 1.6 + 0.5 + dot(q.rgb - t.rgb, vec3f(1.2)) * 4.0 * k * (1.0 - k) * more, 0.0, 1.0);
     t = mix(t, q, k); if (relief > 0.0) { b = mix(b, textureSampleGrad(bumpT, bumpS, at + o + NEXT, bum, gx, gy).xyz, k); }
   }
   if (big > 0.0) {
     let l = TURN * at + 0.21; let lx = TURN * gx; let ly = TURN * gy;
     t = mix(t, textureSampleGrad(mapT, mapS, l, pic, lx, ly), big); if (relief > 0.0) { b = mix(b, mix(vec3f(0.5, 0.5, 1.0), textureSampleGrad(bumpT, bumpS, l, bum, lx, ly).xyz, 0.75), big); }
   }
+  if (broken && more < 1.0) { t = vec4f(mix(t.rgb, textureSampleGrad(mapT, mapS, at + o, pic, gx * 7.0, gy * 7.0).rgb, 0.6 * (1.0 - more) * (1.0 - big)), t.a); }
   b = mix(vec3f(0.0, 0.0, 1.0), b * 2.0 - 1.0, relief);
   let wide = f32(textureDimensions(mapT).x); let near = -0.23 * log2(max(min(dot(gx, gx), dot(gy, gy)) * wide * wide, 0.000001)) - 0.12;
   if (broken && near > 0.0) {
@@ -597,7 +598,7 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
     if (first > 0.0) { let a = SMALLER * at + 0.37; let ax = SMALLER * gx; let ay = SMALLER * gy; h += textureSampleGrad(mapT, mapS, a, pic, ax, ay).rgb * first; hb += (textureSampleGrad(bumpT, bumpS, a, bum, ax, ay).xy * 2.0 - 1.0) * first; }
     if (second > 0.0) { let a = SMALLEST * at + 0.71; let ax = SMALLEST * gx; let ay = SMALLEST * gy; h += textureSampleGrad(mapT, mapS, a, pic, ax, ay).rgb * second; hb += (textureSampleGrad(bumpT, bumpS, a, bum, ax, ay).xy * 2.0 - 1.0) * second; }
     let share = smoothstep(0.0, 1.0, near);
-    t = vec4f(mix(t.rgb, mean, 0.3 * share) * mix(vec3f(1.0), clamp((h + 0.03) / (mean + 0.03), vec3f(0.4), vec3f(1.9)), 0.62 * share * (0.4 + 0.6 * more)), t.a);
+    t = vec4f(mix(t.rgb, mean, 0.3 * share * more) * mix(vec3f(1.0), clamp((h + 0.03) / (mean + 0.03), vec3f(0.4), vec3f(1.9)), 0.62 * share * more), t.a);
     b = vec3f(b.xy * (1.0 - 0.3 * share * more) + hb * 0.7 * share * more, b.z);
   }
   if (own) { t = vec4f(t.rgb * (1.0 + slow * vec3f(0.15, 0.13, 0.08)), t.a); }
@@ -607,9 +608,9 @@ fn lay(i: i32, U: vec3f, V: vec3f, w: f32) {
     var f = (fineOf(kind, at * r, gx * r, gy * r) * 2.0 - 1.0) * (1.0 - smoothstep(4.0, 32.0, dots));
     if (dots < 1.2) { f += (fineOf(kind, at.yx * r * 4.3, gx.yx * r * 4.3, gy.yx * r * 4.3).grba * 2.0 - 1.0) * 0.8 * (1.0 - smoothstep(0.1, 1.2, dots)); }
     f *= fract(G.matSpecular[i].w) * (0.3 + 0.7 * thick);
-    t = vec4f(t.rgb * (1.0 + f.b * (0.25 + 0.25 * more)), t.a); b = vec3f(b.xy + f.rg * 0.6 * more, b.z);
+    t = vec4f(t.rgb * (1.0 + f.b * 0.5 * more), t.a); b = vec3f(b.xy + f.rg * 0.6 * more, b.z);
   }
-  b = vec3f(b.xy * mix(1.0, calm, more), b.z);
+  b = vec3f(b.xy * calm * more, b.z);
   let Tv = normalize(U - n * dot(U, n)); let Bv = normalize(V - n * dot(V, n));
   bent += (Tv * b.x + Bv * b.y + n * b.z) * w;
   tint += t.rgb * G.matDiffuse[i].rgb * w; gloss += t.a * G.matSpecular[i].rgb * w; white += fract(G.matDiffuse[i].w) * 2.5 * w;
@@ -706,8 +707,9 @@ fn wisps(q: vec2f, gx: vec2f, gy: vec2f) -> f32 {
     }
     col = made;
   } else if (D.look.x < 1.5) { let star = textureSampleGrad(coverT, coverS, v.vUv * D.look.z, mx * D.look.z, my * D.look.z); col += star.rgb * star.a * D.look.w * select(1.0, (1.0 - smoothstep(0.08, 0.4, dot(col, vec3f(0.3, 0.59, 0.11)))) * smoothstep(0.04, 0.35, z), D.look.w > 0.5); }
-  col = select(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), col > vec3f(0.8));
-  col = mix(col, P.fogTint + D.hazeSun * side * side * side, exp(-max(0.0, z - 0.04) * 6.5) * (1.0 - smoothstep(0.25, 0.5, z)));
+  let low = select(0.0, D.look.w, D.look.x < 0.5);
+  col = mix(col, select(col, 1.0 - 0.2 * exp(4.0 - col * 5.0), col > vec3f(0.8)), 1.0 - low);
+  col = mix(col, P.fogTint + D.hazeSun * side * side * side, mix(exp(-max(0.0, z - 0.04) * 6.5) * (1.0 - smoothstep(0.25, 0.5, z)), 1.0 - smoothstep(-0.02, 0.2, z), low));
   }
   col += (fract(sin(dot(v.pos.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   return vec4f(col, 1.0);
