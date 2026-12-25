@@ -2,7 +2,7 @@
 // sticks and levers, panels laid out from what is on them, the tub, cables, frames. How to use them: starfighter-mods.md,
 // section 12.
 
-import { ACROSS, bare, paint, plate, signFits, soft } from './sfcockpitkit.js';
+import { ACROSS, TOLD, bare, paint, plate, signFits, soft, textWide } from './sfcockpitkit.js';
 
 export const HALF = Math.PI / 2;
 const SCREW = bare(0x6a6f75, 0.32);
@@ -401,7 +401,7 @@ export function breakers(p, x, y, n, step, labels, ink = INK, read = 0) {
     p.round(a, y, 0.3, { color: '#141415', high: 1.1, rough: 0.5 });
     // (as large as fits between two of them; a bare number or letter would tell him nothing and is left off)
     const t = labels[i % labels.length];
-    if (!/^(\d*|[A-Z])$/.test(t)) p.text(t, a, y - 0.84, Math.min(Math.max(0.38, Math.min(read, 0.54)), (step - 0.2) / (t.length * 0.92)), ink);
+    if (!/^(\d*|[A-Z])$/.test(t)) p.text(t, a, y - 0.84, Math.min(Math.max(0.38, Math.min(read, 0.54)), (step - 0.2) / (textWide(p.s.words[t] ?? t, p.s.script) || 1)), ink);
   }
 }
 // The slot of a bar (Kit.bar goes in it), with marks beside it.
@@ -414,7 +414,7 @@ export function gauge(p, x, y, w, h, label, ink = INK) {
 export function cards(p, x, y, w, label, color = '#b9862a', ink = INK) {
   p.rect(x, y, w, 0.55, { color: '#050505', high: -1.8, rough: 0.8, r: 0.06 });
   p.rect(x + 0.2, y + 0.12, w - 0.4, 0.3, { color, high: 0.6, rough: 0.5 });
-  p.text(label, x + w / 2, y + 0.95, 0.4, ink);
+  if (label) p.text(label, x + w / 2, y + 0.95, Math.min(0.5, w / textWide(p.s.words[label] ?? label, p.s.script)), ink);
 }
 
 // Lit slots in broken rows, as on the fleet's consoles.
@@ -436,8 +436,7 @@ export function slots(p, x, y, w, rows, seed, color = '#ff2f1c') {
 
 // What a craft is made of. `c` has the colors: shell (panels and housings), frame, tub, dark, floor, leather, trim, hull,
 // and `face` (its panels), `ink` (their print), `keys` (a letter each). `lit`: the colors of its lamps, by what they mean:
-// `on` (all is well with a weapon), `bad`, `good`, `cool` (shields and power). `glyphs`: its panels are marked with signs
-// that are not words, for a maker whose pilots do not read ours.
+// `on` (all is well with a weapon), `bad`, `good`, `cool` (shields and power).
 const LIT = { on: 0xffa62e, bad: 0xff3a22, good: 0x66e07c, cool: 0x46b6ff };
 export function materials(c) {
   const m = {
@@ -458,24 +457,58 @@ export function materials(c) {
     face: c.face ?? '#30343a',
     ink: c.ink ?? INK,
     keys: { w: '#e4e0d2', r: '#d23a26', g: '#3fae58', a: '#e09a2c', b: '#5fa8d8', ...c.keys },
-    lit: { ...LIT, ...c.lit },
-    glyphs: !!c.glyphs
+    lit: { ...LIT, ...c.lit }
   };
   return Object.assign(m, { plate: m.gun, bolt: m.steel, shaft: m.gun, grip: m.rubber, head: m.dark, trigger: m.trim, tread: m.floor });
 }
 const css = hex => '#' + hex.toString(16).padStart(6, '0');
-// A word on a panel, or as many signs as it has letters.
+// A word on a panel, in the letters of the craft's makers, or in ours (`own`) if it is one he needs in the fight.
 // (`s.big`: how much larger the words are on a board that hangs far from him. `s.read`: the size a small word needs there to be
 // read, board() finds it; `room`: how wide it may get for that)
-function say(s, p, text, x, y, size, ink = s.ink, { room = 0, ...o } = {}) {
+function say(s, p, text, x, y, size, ink = s.ink, { room = 0, own = false, ...o } = {}) {
+  text = p.s.words[text] ?? text;
   if (!text) return;
+  const script = own ? '' : p.s.script;
   size *= s.big || 1;
-  if (room && !s.glyphs && s.read > size) size = Math.max(size, Math.min(s.read, 0.54 * Math.min(s.big || 1, 1.4), (room - 0.2) / (text.length * 0.92)));
-  if (!s.glyphs) return p.text(text, x, y, size, ink, { lit: 0.5, ...o }); // (lit from behind, so it reads in the dark)
-  const n = Math.max(2, Math.min(7, Math.round(text.length * 0.7)));
-  let seed = 7;
-  for (const c of text) seed = (seed * 31 + c.charCodeAt(0)) % 9973;
-  p.marks(x - n * size * 0.42, y - size / 2, size, n, ink, { seed, lit: o.lit || 0 });
+  if (script && room) {
+    // (its signs are read by their corners: nearly half as large again as ours)
+    const wide = textWide(text, script);
+    size = Math.min(Math.max(size, Math.min(s.read * 1.45, 0.74 * Math.min(s.big || 1, 1.4))), (room - Math.min(0.75, room * 0.17)) / wide); // (the gap keeps it from its neighbour)
+    // (no room for a word is no word: the mark it stood by says enough)
+    if (size < 0.2) return;
+  } else if (room && s.read > size) size = Math.max(size, Math.min(s.read, 0.54 * Math.min(s.big || 1, 1.4), (room - 0.2) / (text.length * 0.92)));
+  p.text(text, x, y, size, ink, { lit: 0.5, script, ...o }); // (lit from behind, so it reads in the dark)
+}
+
+// What a small screen says: `lines` in the place x, y, W by H, one thing after another, as large as they all fit (`read`: the
+// size ours need there to be read).
+export function tell(p, lines = [], x, y, W, H, read, ink) {
+  const script = p.s.script,
+    most = Math.min(0.95, read * 1.6);
+  let size = most,
+    all = lines,
+    rows = [];
+  while (all.length) {
+    rows = all.flatMap(l => broken(l, W / size, script));
+    if ((rows.length * 1.55 - 0.55) * size <= H && rows.every(l => textWide(l, script) * size <= W)) break;
+    // (rather one thing less than letters too small to read)
+    if (size > read * 1.15 || all.length < 2) size *= 0.95;
+    else (all = all.slice(0, -1)), (size = most);
+  }
+  // (spread over the pane, and in the middle of it)
+  const step = Math.min(2.1, Math.max(1.55, (H / size + 0.3) / (rows.length || 1))),
+    top = y + H / 2 + ((rows.length - 1) * step * size) / 2;
+  rows.forEach((l, i) => p.text(l, x, top - i * step * size, size, ink, { lit: 0.75, align: 'left', script }));
+}
+// A line of print broken where it must be to fit `most` (for letters one high).
+function broken(text, most, script) {
+  const out = [];
+  for (const word of text.split(' ')) {
+    const l = out.length ? `${out[out.length - 1]} ${word}` : word;
+    if (out.length && textWide(l, script) <= most) out[out.length - 1] = l;
+    else out.push(word);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- a panel put together from what is on it
@@ -511,8 +544,8 @@ function inView(e, w, h) {
 const SPARE = [
   [[4, [[3, 'keys', 'COMM CODE', ['wwww', 'wwwr', 'wwwg']], [2, 'knob', 'VOLUME']]], [2.6, [[1, 'toggles', [['RADIO', 1], ['GUARD', 0], ['RELAY', 1], ['TEST', 0]]]]]],
   [[4, [[1, 'knob', 'PANEL LIGHT'], [1, 'knob', 'FLOOD LIGHT']]], [2.6, [[1, 'breakers', '', ['1', '2', '3', '4']]]]],
-  [[4, [[1, 'dials', 'CABIN AIR', [['PSI', 0.62], ['O2', 0.7]]], [1, 'knob', 'AIR FLOW']]], [2.6, [[1, 'toggles', [['WARM', 1], ['FAN', 1], ['DUMP', 0]]]]]],
-  [[4, [[2, 'knob', 'FUEL FROM'], [3, 'dials', 'TANKS', [['1', 0.72], ['2', 0.68]]]]], [2.6, [[1, 'toggles', [['PUMP 1', 1], ['PUMP 2', 1], ['CROSS', 0]]]]]],
+  [[4, [[1, 'dials', 'CABIN AIR', [['PRESS', 0.62], ['O2', 0.7]]], [1, 'knob', 'AIR FLOW']]], [2.6, [[1, 'toggles', [['WARM', 1], ['FAN', 1], ['DUMP', 0]]]]]],
+  [[4, [[2, 'knob', 'FUEL'], [3, 'dials', 'TANKS', [['1', 0.72], ['2', 0.68]]]]], [2.6, [[1, 'toggles', [['PUMP 1', 1], ['PUMP 2', 1], ['CROSS', 0]]]]]],
   [[4, [[2, 'knob', 'COURSE SET'], [3, 'keys', 'NAV CODE', ['wwwwr', 'wwwwg', 'wwwww']]]], [2.6, [[1, 'card', 'CHART']]]]
 ];
 // A panel's rows laid out again so that nothing he must read lies under the minimap: his lights along the top, the bars down
@@ -550,13 +583,15 @@ function clear(s, rows, w, h, low, side, top, wide, seed, pad = 0.35, edge = 'bl
 // Printing goes on the sheet, and what is raised or moves is set on it. What he must read keeps clear of the view's lower edge
 // and of the minimap by itself. `foot`: a row of cells for the part under the view's lower edge, which he sees only when he
 // turns or looks down; `edge`: what kind stands beside the rows where the minimap lies on a wide screen.
-export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, body = 0, shape = null, screws = true, foot = null, edge = 'blank' } = {}) {
+export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, body = 0, shape = null, screws = true, foot = null, edge = 'blank', brow = 0 } = {}) {
   s.load = k.load;
   let see = inView(k.m.elements, w, h);
   // (nine points high on a screen of 1440 lines, however far it is and however slanted he sees it)
   const e = k.m.elements,
     far = Math.hypot(e[12], e[13], e[14]);
   s = { ...s, read: (0.57 * far) / Math.max(0.5, Math.abs(e[12] * e[8] + e[13] * e[9] + e[14] * e[10]) / (far * Math.hypot(e[8], e[9], e[10]) || 1)) };
+  // (how far past what stands up on it his eye is carried, up the panel or down it: under 0 it hides what is printed below it)
+  s.past = (e[12] * e[4] + e[13] * e[5] + e[14] * e[6]) / Math.max(0.05, -(e[12] * e[8] + e[13] * e[9] + e[14] * e[10]));
   // (over the minimap there is room for one row of lights: a panel that sits too low for it is set higher)
   const short = see.side > w * 25 && rows.some(r => r[1].some(c => c[1] === 'signs' || c[1] === 'arms')) ? 2.35 - (h * 100 - see.top) : 0;
   if (short > 0) {
@@ -576,9 +611,9 @@ export function board(k, s, w, h, rows, { dots = 24, rim = s.gun, pad = 0.35, bo
   k.panel(w, h, p => {
     p.face(s.face).worn(W * 0.6, H * 0.4, Math.min(W, H) * 0.25);
     if (screws) p.corners(Math.min(0.4, W * 0.05), 0.16);
-    let top = H - pad;
+    let top = H - pad - brow;
     rows.forEach((r, j) => {
-      const rh = (r[0] / sum) * (H - pad - low),
+      const rh = (r[0] / sum) * (H - pad - brow - low),
         cells = r[1],
         all = cells.reduce((a, c) => a + c[0], 0);
       let x = pad;
@@ -626,7 +661,7 @@ const KINDS = {
   blank() {},
   // words: what this is, or whose
   text(p, s, x, y, w, h, set, text, size = 0, ink = s.ink) {
-    say(s, p, text, x + w / 2, y + h / 2, size || Math.min(h * 0.6, (w / text.length) * 1.4), ink);
+    say(s, p, text, x + w / 2, y + h / 2, size || Math.min(h * 0.6, (w / text.length) * 1.4), ink, { room: w });
   },
   // lit bars that rise and fall: [level, color, label]
   bars(p, s, x, y, w, h, set, list) {
@@ -636,7 +671,7 @@ const KINDS = {
       const a = x + ((i + 0.5) * w) / list.length - bw / 2,
         bh = h - t - 0.25;
       gauge(p, a, y + t + 0.12, bw, bh, '', s.ink);
-      say(s, p, label, a + bw / 2, y + t * 0.4, Math.min(0.4, (w / list.length) / (label.length * 0.72)));
+      say(s, p, label, a + bw / 2, y + t * 0.4, Math.min(0.4, (w / list.length) / (label.length * 0.72)), s.ink, { own: true, room: w / list.length + 0.15 });
       set(a + bw / 2, y + t + 0.12 + bh / 2, k => k.at(0, 0, 0.0004, () => k.bar(bw / 100, bh / 100, s.lit[color] ?? color, name, { n: Math.max(6, Math.round(bh * 1.4)) })));
     });
   },
@@ -646,17 +681,15 @@ const KINDS = {
     const n = Math.ceil(list.length / cols),
       off = p.w - w < 1.5 ? 0.35 : 0, // (clear of the screws in the panel's corners)
       cw = (w - off * 2) / cols,
-      ch = Math.min(h / n, 1.9),
-      // (a mark under each, clear of the lamp and of the edge)
-      tall = s.glyphs ? Math.max(ch - 0.85, 0.35) : Math.max(ch - (n > 1 ? 0.6 : 0.42), Math.min(ch - 0.1, 0.85)),
-      up = s.glyphs ? 0.17 : 0,
-      pane = Math.min(cw - 0.7, 3.6),
-      size = Math.min(0.66, tall * 0.55, ...list.map(([label]) => signFits(label, pane))); // (side by side, their letters are all as tall)
+      big = Math.min(s.big || 1, 1.6), // (on a board that hangs far from him the lamps are larger too)
+      ch = Math.min(h / n, 1.9 * big),
+      tall = Math.max(ch - (n > 1 ? 0.6 : 0.42), Math.min(ch - 0.1, 0.85)),
+      pane = Math.min(cw - 0.7, 3.6 * big),
+      size = Math.min(0.66 * big, tall * 0.55, ...list.map(([label, , name]) => signFits(p.s.words[label] ?? label, pane, TOLD.has(name) ? '' : p.s.script))); // (side by side, their letters are all as tall)
     list.forEach(([label, color, name], i) => {
       const a = x + off + ((i % cols) + 0.5) * cw,
         b = y + h - (Math.floor(i / cols) + 0.5) * (h / n);
-      set(a, b + up, k => k.sign(s.glyphs ? '' : label, pane / 100, tall / 100, s.lit[color] ?? color, name, { size }));
-      if (s.glyphs) say(s, p, label, a, b + up - tall / 2 - 0.5, 0.24);
+      set(a, b, k => k.sign(label, pane / 100, tall / 100, s.lit[color] ?? color, name, { size }));
     });
   },
   // a lamp for each missile or torpedo aboard; a craft that carries none has a plate over the place
@@ -666,13 +699,13 @@ const KINDS = {
         b = Math.min(h - 0.2, 2.6);
       p.rect(x + (w - a) / 2, y + (h - b) / 2, a, b, { high: 0.3, r: 0.12 });
       for (const e of [0.35, a - 0.35]) p.screw(x + (w - a) / 2 + e, y + h / 2, 0.16);
-      if (!s.glyphs) say(s, p, 'NO RACK FITTED', x + w / 2, y + h / 2, Math.min(0.42, a / 13));
+      say(s, p, 'NO RACK FITTED', x + w / 2, y + h / 2, Math.min(0.42, a / 13), s.ink, { room: a - 1.1 });
       return;
     }
     label = racked(s, label);
     const rows = 6 / cols,
       t = label ? 0.9 : 0;
-    if (label) say(s, p, label, x + w / 2, y + h - 0.4, 0.5);
+    if (label) say(s, p, label, x + w / 2, y + h - 0.4, 0.5, s.ink, { own: true });
     for (let i = 0; i < 6; i++)
       set(x + (((i % cols) + 0.5) * w) / cols, y + ((rows - 0.5 - Math.floor(i / cols)) * (h - t)) / rows, k => {
         const q = Math.min(w / cols - 0.5, 3.2),
@@ -695,7 +728,7 @@ const KINDS = {
     const t = label ? 0.75 : 0,
       r = Math.min(w / list.length / 2 - 0.15, (h - t) / 2 - 0.1, 3) / 1.14;
     if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.45, s.ink, { room: w });
-    list.forEach(([name, at], i) => p.dial(x + ((i + 0.5) * w) / list.length, y + (h - t) / 2, r, { at, label: s.glyphs ? '' : name, ink: o.ink || '#e6e3da', lit: o.lit || 0 }));
+    list.forEach(([name, at], i) => p.dial(x + ((i + 0.5) * w) / list.length, y + (h - t) / 2, r, { at, label: name, ink: o.ink || '#e6e3da', lit: o.lit || 0 }));
   },
   // rows of breakers, pulled to cut what they feed
   breakers(p, s, x, y, w, h, set, label, names) {
@@ -706,7 +739,7 @@ const KINDS = {
     if (label) say(s, p, label, x + w / 2, y + h - 0.3, 0.42, s.ink, { room: w });
     for (let j = 0; j < rows; j++) {
       const a = names.slice(j * n, j * n + n);
-      breakers(p, x + (w - (n - 1) * step) / 2, y + h - t - ((j + 0.42) * (h - t)) / rows, a.length, step, s.glyphs ? [''] : a, s.ink, s.read);
+      breakers(p, x + (w - (n - 1) * step) / 2, y + h - t - ((j + 0.42) * (h - t)) / rows, a.length, step, a, s.ink, s.read);
     }
   },
   // switches: [label, up]
@@ -730,8 +763,10 @@ const KINDS = {
     if (h > 4.8) p.hazard(x + 0.2, y, w - 0.4, 0.5);
     names.forEach((n, i) => {
       const a = x + ((i + 0.5) * w) / names.length,
-        b = y + h * (h < 3.8 ? 0.62 : 0.52);
-      say(s, p, n, a, Math.max(y + 0.1, b - 1.85), 0.34, s.ink, { room: w / names.length });
+        above = !label && s.past < -0.15 && h > 3.5, // (seen from high over it, its cover hides what is under it)
+        b = y + h * (above ? 0.4 : h < 3.8 ? 0.62 : 0.52),
+        low = h < 3.8 && y < 1 ? 0.25 : 0; // (on a board's lowest row there is room to stand clear of the cover)
+      say(s, p, n, a, above ? b + 1.85 : Math.max(y + 0.1, b - 1.85) - low, 0.34, s.ink, { room: w / names.length });
       set(a, b, k => guarded(k, i % 2 === 1 || names.length === 1 || !!label, s));
     });
   },
@@ -754,16 +789,16 @@ const KINDS = {
   },
   // a slot for a data card
   card(p, s, x, y, w, h, set, label, color = '#b9862a') {
-    cards(p, x + 0.3, y + h / 2 - 0.5, w - 0.6, s.glyphs ? '' : label, color, s.ink);
+    const b = y + Math.max(0.05, h / 2 - 0.75);
+    cards(p, x + 0.3, b, w - 0.6, '', color, s.ink);
+    say(s, p, label, x + w / 2, Math.min(b + 1.2, y + h - 0.2), 0.5, s.ink, { room: w });
   },
-  // a small readout: lines of signs, lit
+  // a small readout: what it says of this craft (`lines`, sfcabinwords.js), one thing to a line, as large as they all fit
   readout(p, s, x, y, w, h, set, label, color = 'cool', seed = 3, name = null) {
     const t = label ? 0.75 : 0;
     if (label) say(s, p, label, x + w / 2, y + h - 0.32, 0.45, s.ink, { room: w });
-    const ink = css(s.lit[color] ?? color);
     p.rect(x + 0.1, y + 0.1, w - 0.2, h - t - 0.2, { color: '#08090b', high: -0.6, rough: 0.3, r: 0.15 });
-    const n = Math.max(1, Math.floor((h - t - 0.5) / 1.05));
-    for (let i = 0; i < n; i++) p.marks(x + 0.4, y + 0.4 + i * 1.05, 0.55, Math.max(2, Math.floor(((w - 0.9) / 0.62) * (0.45 + 0.5 * (((seed * (i + 3) * 37) % 17) / 17)))), ink, { seed: seed + i * 5, lit: 0.75 });
+    tell(p, p.s.lines[label || seed], x + 0.4, y + 0.25, w - 0.8, h - t - 0.5, s.read, css(s.lit[color] ?? color));
     if (name) set(x + w - 0.6, y + h - t - 0.55, k => k.lamp(0.006, 0.004, 0.003, s.lit[color] ?? color, name, { level: 1.4, body: s.dark }));
   },
   // louvres: cabin air, or heat let out of what is behind
@@ -788,7 +823,7 @@ const KINDS = {
       const a = x + ((i + 0.5) * w) / list.length,
         r = Math.min(w / list.length - 0.5, h - 1.2, 1.5);
       // (its word close under it, however high the cell is)
-      say(s, p, label, a, Math.max(y + 0.25, y + h / 2 - r / 2 - 0.6), 0.36, s.ink, { room: w / list.length });
+      say(s, p, label, a, Math.max(y + 0.25, y + h / 2 - r / 2 - 0.6), 0.36, s.ink, { room: w / list.length, own: TOLD.has(name) });
       set(a, y + h / 2 + 0.25, k => k.lamp(r / 100, r / 100, 0.006, s.lit[color] ?? color, name, { round: true, level: 1.2, body: s.gun }));
     });
   },
@@ -799,8 +834,8 @@ const KINDS = {
     say(s, p, label, x + w / 2, y + h - 0.35, 0.55);
     const t = a + (o.wide || 0.05) * 50 + 0.35;
     for (let i = 0; i <= 6; i++) p.line([[t, y + 0.8 + ((h - 2.4) * i) / 6], [t + (i % 3 ? 0.4 : 0.7), y + 0.8 + ((h - 2.4) * i) / 6]], 0.08, { color: s.ink, high: 0, rough: 0.6 });
-    say(s, p, ends[0], t + 1.75, y + h - 1.7, 0.42, s.ink, { room: 2 * Math.min(1.3, x + w - t - 1.75) });
-    say(s, p, ends[1], t + 1.75, y + 0.8, 0.42, s.ink, { room: 2 * Math.min(1.3, x + w - t - 1.75) });
+    const room = Math.min(2.6, x + w - t - 0.75);
+    ends.forEach((l, i) => say(s, p, l, t + 0.75 + room / 2, i ? y + 0.8 : y + h - 1.7, 0.42, s.ink, { room }));
     set(a, b, k => k.at(0, 0, -0.001, HALF, 0, 0, () => lever(k, [0, 0, 0], mover, s, { long: o.long || 0.09, wide: o.wide || 0.05, deep: Math.min(0.17, (h - 0.9) / 100), knob: () => knob(k) })));
   },
   // stripes: keep off
@@ -1083,7 +1118,7 @@ export function caution(k, s, list = WARNINGS, { x = 0, y = -0.0825, z = -0.486,
     at = i => (split ? (i < n / 2 ? -split - (n / 2 - i - 0.5) * step : split + (i - n / 2 + 0.5) * step) : x + (i - (n - 1) / 2) * step);
   list.forEach(([label, color, name], i) => k.at(at(i), Math.max(y, -low), z, -0.1, 0, 0, () => {
     k.at(0, 0, -0.012, () => k.box(w + 0.004, h + 0.004, 0.036, m, 0.002));
-    k.at(0, 0, 0.0065, () => k.sign(s.glyphs ? '' : label, w, h, (s.lit || LIT)[color] ?? color, name, { size: 0.68 }));
+    k.at(0, 0, 0.0065, () => k.sign(label, w, h, (s.lit || LIT)[color] ?? color, name, { size: 0.68 }));
   }));
 }
 // The wall behind the seat, `half` wide from the floor up to `y`, and what may be hung on it.
@@ -1291,7 +1326,8 @@ export function deck(k, s, sill, { z = -0.53, y = -0.077, m = s.roll, roll = s.r
 // Panels along the consoles' tops: `list` [z of the middle, how long, rows], `x` the middle, `w` wide, turned `tilt` to the pilot.
 export function shelf(k, s, x, w, y, list, { tilt = 0, dots = 22, body = 0.012 } = {}) {
   const e = Math.sign(x);
-  for (const [z, l, rows, o = {}] of list) k.at(x, y + body / 2 + 0.004 + Math.abs(Math.sin(tilt)) * w * 0.5, z, 0, 0, e * tilt, () => k.at(0, 0, 0, -HALF, 0, 0, () => board(k, s, w, l, rows, { dots, body, ...o })));
+  // (`brow`: its far end is under the panels by the screens, so its printing starts nearer to him)
+  for (const [z, l, rows, o = {}] of list) k.at(x, y + body / 2 + 0.004 + Math.abs(Math.sin(tilt)) * w * 0.5, z, 0, 0, e * tilt, () => k.at(0, 0, 0, -HALF, 0, 0, () => board(k, s, w, l, rows, { dots, body, brow: Math.min(2.2, Math.max(0, (l / 2 - z - 0.515) * 100)), ...o })));
 }
 // A panel on the wall under the sill, lying along it: `drop` its middle's height under the sill, `side` 1 or -1. `lean`: the tub's.
 export function onWall(k, s, sill, side, z, drop, w, h, rows, { lean = 0.02, dots = 24, body = 0.014 } = {}) {

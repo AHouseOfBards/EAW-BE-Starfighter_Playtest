@@ -18,10 +18,11 @@ keeping that support right when the mod or the modes change. These mods are supp
 Remake 5.0 (`3689306867`) is set up and tested here but not supported yet: its source has `soon: true`, so the menus
 say so before they open.
 
-Start with the [checklist](#checklist). Each step names the section that explains it. Three other files matter:
+Start with the [checklist](#checklist). Each step names the section that explains it. Four other files matter:
 
 - `starfighter-factions.md`: why the faction table is built as it is.
 - `starfighter-hud.md`: the rules for every word a player reads.
+- `starfighter-languages.md`: what is written in the cockpits, in whose letters, and how to add a line.
 - `starfighter-names.md`: what every mode, part and short name means, and what it is called in the code.
 
 Unless a path is given, files are in `public/js/game/` and commands run from the repo root in Git Bash. Where a number
@@ -848,8 +849,8 @@ Starfighter modes run most of the strategy game's abilities. These are the speci
 | Ability or effect | In Starfighter modes |
 |---|---|
 | `TRACTOR_BEAM`, `LEECH_SHIELDS`, `SUPER_LASER` | Off (`SF_OFF_ABILITIES` in `abilities.js`) |
-| `LUCKY_SHOT` | Off on ships. A **Critical Strike**, or a Hero's, does as much as two proton torpedoes. |
-| `SENSOR_JAMMING` | Protects the jammer's own team in range from locks and homing, if it has an `Effective_Radius` |
+| `LUCKY_SHOT` | Off on ships. A **Critical Strike** does as much as two proton torpedoes, as does a Hero's at a ship. |
+| `SENSOR_JAMMING` | Protects the jammer's own team in range from locks and homing, if it has an `Effective_Radius`. A Hero's also makes its craft hard to hit: AI shots miss more, and players get no aim help. |
 | `LASER_DEFENSE` | Can't shoot down a craft's torpedoes or missiles fired at a ship. It can stop ships' ordnance fired at craft. |
 | Hero self-heal | At most 50% of the craft's hull over its life. Recognised by a heal that names only the craft's own type. |
 | Ship repair | Off in Deep Strike and Flight Academy for heals that leave out craft, and for a ship that mends itself (`shipRepair`) |
@@ -864,20 +865,21 @@ least one:
 - **`sfherokits.js`** lists what each Hero has, by game and roster key. A kind written by name alone is the mod's own and
   keeps the mod's name, sound and effect. One of ours is `{ k, label }`. A Hero that is not listed keeps the kinds
   below that its mod gives it, or gets Rapid Fire.
-- **`SF_HERO_RULES`** in `sfheroabilities.js` limits each kind for every mod, and says what it does.
+- **`SF_HERO_RULES`** in `sfheroabilities.js` limits each kind for every mod, and says what it does. A craft takes the same damage in every
+  game: no armor table or damage bonus changes it.
 - **`sfherofx.js`** draws each kind and `sfherosound.js` makes the sounds, on every page. The battle writes what is on in
   the Hero's `sfHeroOn` mark. It draws nothing itself, as it usually runs on a thread with no renderer or sound.
 
 | Kind | Limit | Kind | Limit |
 |---|---|---|---|
-| `INVULNERABILITY` | 4 s, every 90 s | `SF_CLUSTER` (Cluster Missiles) | 8 missiles, 14 damage each, 4 at one craft |
-| `POWER_TO_WEAPONS` | 8 s, 1.6 times the fire rate | `SF_TRACTOR` (Tractor Beam) | 3.5 s, every 75 s; only what is ahead, within 1,200 |
-| `TURBO` | 5 s, 1.5 times the speed | `SF_FOCUS` (Concentrate Fire) | 6 shots, 18 damage each |
-| `STEALTH` | At most 20 s, ends on firing | `SF_EVADE` (Evasive Maneuvers) | 6 s, 1.6 times the turn |
-| `HARMONIC_BOMB` | 150 damage within 400 | `SF_SHIELD` (Boost Shield Power) | 6 s, every 75 s, 12% of shields a second |
-| `SENSOR_JAMMING` | At most 15 s | `SF_BUZZ` (Buzz Droids) | 8 s, every 75 s, 6 damage a second |
-| `CORRUPT_SYSTEMS` | At most 8 s; only what is ahead, within 1,200 | `SF_CLOUD` (Particle Cloud) | Hangs 9 s, 60 damage to one craft |
-| `LUCKY_SHOT` | Range 1,500, half a second of aim | | |
+| `INVULNERABILITY` | 4 s, every 90 s | `SF_CLUSTER` (Cluster Missiles) | 8 missiles, 12 damage each, 4 at one craft |
+| `POWER_TO_WEAPONS` | 8 s, 1.6 times the fire rate | `SF_TRACTOR` (Tractor Beam) | 5 s, half speed and turn, every 75 s; only what is ahead, within 1,200 |
+| `TURBO` | 5 s, 1.5 times the speed | `SF_FOCUS` (Concentrate Fire) | 6 shots, 16 damage each |
+| `STEALTH` | At most 20 s, ends on firing | `SF_EVADE` (Evasive Maneuvers) | 6 s, 1.6 times the turn, hard to hit |
+| `HARMONIC_BOMB` | 60 damage to craft and 150 to ships, within 400 | `SF_SHIELD` (Boost Shield Power) | 6 s, every 75 s, 12% of shields a second |
+| `SENSOR_JAMMING` | 10 s, no locks, hard to hit | `SF_BUZZ` (Buzz Droids) | 8 s, every 75 s, 6 damage a second |
+| `CORRUPT_SYSTEMS` | At most 8 s; only what is ahead, within 1,200; 6 hull a second without shields | `SF_CLOUD` (Particle Cloud) | Hangs 9 s, 18 damage a second, 60 at most to one craft |
+| `LUCKY_SHOT` | Range 1,500, half a second of aim, 65 damage to craft | | |
 
 The rest return after 60 s or the mod's own time, whichever is longer.
 
@@ -1243,6 +1245,7 @@ of that ID. The functions are in one file for each group:
 | `sfcabinscov.js`, `sfcabinsseraph.js`, `sfcabinscerastes.js` | Covenant craft, cast in one piece; `sfcabinscovshell.js` is what the last two share |
 | `sfcabinsvong.js`, `sfcabinschamber.js`, `sfcabinssekotan.js` | Grown ships: the Coralskipper, the Yorik-Grutta and the Sekotan ship; `sfcabinsgrown.js` is what they share, `sfcabinsclay.js` the clay they and the Covenant craft are made of |
 | `sfcabinparts.js` | What they share: dashboards, seats, sticks, windows, panels |
+| `sfcabinwords.js`, `sfletters.js` | What the readouts say and which people write how, and the signs of each script |
 | `sfcockpitkit.js`, `sfcockpitlook.js` | The single parts, the materials and the light |
 
 1. **Say what it is in two lines:** who made it, for whom, how old it is, and what the pilot sees ahead. You should be
@@ -1259,6 +1262,9 @@ of that ID. The functions are in one file for each group:
    `k.sign()` or `k.lamp()` with a name from `LAMPS` (shields, ion hit, missiles left, a missile coming, and so on).
    `k.mover()` makes a part that moves: `stick`, `throttle`, `pedalL`, `pedalR`, `foils`, `foilA` and `foilB` go with the
    pilot's controls.
+   Write every label in plain English capitals: the Kit sets it in the letters of the craft's people (Aurebesh, unless
+   `sfcabinwords.js` says otherwise), and leaves in ours what a pilot needs in a fight. `starfighter-languages.md` has the
+   rules and every word there is.
 6. **What is outside the glass** goes in `k.outer()`. It must stay out of the cabin.
 7. **Set the row:** `mid` and `far` (the middle of the cabin and how far its windows are, for the shadows), `bare` and
    `worn` (the metal under the paint, and how much shows), `glow` (the light of its screens) and `mfd` (their colors).
@@ -1306,6 +1312,9 @@ the part of the view it covers, not how many parts it has.
 
 `node tools/test-sf-cockpits.mjs` checks every cabin for gaps in the walls, for hull inside the cabin, and that the view
 ahead is clear.
+
+`node tools/test-sf-letters.mjs` checks what is written: that every sign is the right letter, and that every word fits, is
+large enough and runs into no other. `node tools/sf-cabin-words.mjs <cabin>` lists the words of one cabin.
 
 `node tools/sf-cabin-faults.mjs <cabin>` finds the faults of one cabin, and must say 0: a part in front of a screen or a
 label, a row cut off by the view's lower edge, instruments under the minimap, an end in mid-air, a part held by nothing, a
