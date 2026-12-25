@@ -111,7 +111,7 @@ const DS_LAST_HULL = 0.002;
 // A Flagship's key systems are this many times tougher than the same hardpoints elsewhere (a Starbase's are
 // tough enough already).
 const DS_SYSTEM_HEALTH = 6;
-// The speed left to a Flagship whose engines were opened to the raid (sfsystems.js) and destroyed, as in a Fleet Battle.
+// The speed left to a Flagship whose engines were destroyed, as in a Fleet Battle.
 const DS_NO_ENGINES = 0.35;
 // A whole attacking AI squadron lost costs this many tickets, shared between its craft, so a seven-ship TIE wing
 // costs no more than a five-ship X-Wing flight.
@@ -321,15 +321,15 @@ const STAGES = {
   convoy: {
     1: {
       atk: { title: 'RAID THE ENEMY CONVOY', sub: 'DESTROY ITS ESCORTS', goal: 'DESTROY THE ESCORTS' },
-      def: { title: 'DEFEND THE CONVOY', sub: 'PROTECT ITS ESCORTS', goal: 'PROTECT THE ESCORTS' }
+      def: { title: 'PROTECT THE CONVOY', sub: 'PROTECT ITS ESCORTS', goal: 'PROTECT THE ESCORTS' }
     },
     2: {
       atk: { title: 'ATTACK THE REAR TRANSPORTS', sub: 'THEIR ESCORTS ARE DESTROYED', goal: 'DESTROY THE REAR TRANSPORTS' },
-      def: { title: 'DEFEND THE REAR TRANSPORTS', sub: 'WE LOST OUR ESCORTS', goal: 'PROTECT THE REAR TRANSPORTS' }
+      def: { title: 'PROTECT THE REAR TRANSPORTS', sub: 'WE LOST OUR ESCORTS', goal: 'PROTECT THE REAR TRANSPORTS' }
     },
     3: {
       atk: { title: 'ATTACK THE LAST TRANSPORTS', sub: 'BEFORE THEY JUMP', goal: 'DESTROY THE LAST TRANSPORTS' },
-      def: { title: 'DEFEND THE LAST TRANSPORTS', sub: 'UNTIL THEY JUMP', goal: 'PROTECT THE LAST TRANSPORTS' }
+      def: { title: 'PROTECT THE LAST TRANSPORTS', sub: 'UNTIL THEY JUMP', goal: 'PROTECT THE LAST TRANSPORTS' }
     }
   }
 };
@@ -724,7 +724,7 @@ export const deepStrikeMethods = {
     if (!this.world.winner) {
       const t = this.courseTime();
       const target = this.deepStrikeSides().def?.target;
-      if (target?.sfOpened && !target.engineAlive()) C.slow ??= C.speed * DS_NO_ENGINES;
+      if (target && !target.engineAlive()) C.slow ??= C.speed * DS_NO_ENGINES;
       const want = C.slow ?? Math.max(0, C.length - C.at) / t;
       if (t > 1 || C.slow) C.speed += clamp(want - C.speed, -0.5 * dt, 0.5 * dt);
     }
