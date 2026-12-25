@@ -792,6 +792,26 @@ if (MOD) {
   step(Math.ceil(R.dur * 30) + 6);
   assert.ok(wait(() => lead.mods.speed === 1 && lead.mods.turn === 1 && !heroThreat(C, lead), 1), 'and it is let go on both');
   assert.ok(encodeRef(falcon.sfHeroOn), 'the mark can be sent');
+  // an enemy Hero that is hard to hit is so on both: the pilot's page knows why its guns get no aim help
+  const { aimSpoil, aimSpoiled } = await import('../public/js/game/sfheroabilities.js');
+  const hound = hero(falcon.player, 'Houndstooth');
+  let its;
+  assert.ok(wait(() => (its = C.units.find(u => u.id === hound.id)), 2), 'the Houndstooth is on their page');
+  hound.invulnerable = true;
+  assert.equal(aimSpoil(H, hound) + aimSpoil(C, its), 0, 'easy to hit until it uses its ability');
+  assert.equal(useAbility(H, hound, 'SENSOR_JAMMING', true), null, 'it jams');
+  assert.ok(wait(() => aimSpoil(C, its) > 0, 1) && aimSpoil(H, hound) === aimSpoil(C, its), 'jammed on the host and on their page');
+  assert.match(aimSpoiled(C, its), /^JAMMED/);
+  assert.ok(wait(() => !aimSpoil(H, hound) && !aimSpoil(C, its), 13), 'until it is over');
+  // (no Hero of the base game has Evasive Maneuvers: its rule on this one's ability, on both)
+  for (const u of [hound, its]) {
+    const st = u.abilities.find(a => a.def.kind === 'SENSOR_JAMMING');
+    st.def = { ...st.def, kind: 'SF_EVADE', mods: new Map([['SF_TURN', SF_HERO_RULES.SF_EVADE.turn], ['SF_MISS', SF_HERO_RULES.SF_EVADE.miss]]) };
+    st.cooldown = 0;
+  }
+  assert.equal(useAbility(H, hound, 'SF_EVADE', true), null, 'it evades');
+  assert.ok(wait(() => aimSpoil(C, its) === SF_HERO_RULES.SF_EVADE.miss, 1) && aimSpoil(H, hound) === aimSpoil(C, its), 'evading on the host and on their page');
+  assert.ok(!C.jammed(its) && /^EVADING/.test(aimSpoiled(C, its)), 'and it can be locked on');
 }
 assert.deepEqual(offOnCopy, [], 'the copy runs only what it may');
 console.log('sf net ok');

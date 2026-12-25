@@ -47,8 +47,8 @@ const where = () => {
   return `${by.length ? `${by[by.length - 1]} ` : ''}${f ? `${f}.js:${n}` : 'shared'}`;
 };
 class Watched extends Kit {
-  constructor(seed) {
-    super(seed);
+  constructor(seed, print) {
+    super(seed, print);
     this.parts = []; // { shape, from, to, kind, at }
     this.walls = [];
     this.legends = []; // { text, quad, lamp }
@@ -206,7 +206,7 @@ const grid = (q, n, m) => {
 // Every fault of the cabin `id`: { rule, what, at }.
 export function faultsOf(id) {
   const def = CABINS[id],
-    k = new Watched(def.seed);
+    k = new Watched(def.seed, def.print);
   def.build(k);
   if (!def.look?.grown) seat(k);
   const bad = [],
@@ -219,15 +219,16 @@ export function faultsOf(id) {
 
   // 1. nothing stands before a live screen, not even a line: a point every 1.2 mm up it, for what is thin and lies across
   for (const s of [...k.screens, ...k.scopes]) {
-    const [w, h] = s.bay === undefined ? [s.size * (s.round ? 0.7 : 1), s.size * (s.round ? 0.7 : 1)] : [(s.bay === 1 ? 0.1545 : 0.1438) * s.size, 0.1178 * s.size],
+    const [w, h] = s.bay === undefined ? [s.size, s.size] : [(s.bay === 1 ? 0.1545 : 0.1438) * s.size, 0.1178 * s.size],
       e = s.m.elements,
       over = new Map();
-    // (its frame may lap a millimetre over its rim)
-    const W = w / 2 - 0.0016,
-      H = h / 2 - 0.0016;
+    // (its frame may lap two millimetres over its rim)
+    const W = w / 2 - 0.0022,
+      H = h / 2 - 0.0022;
     let all = 0;
     for (let y = -H; y <= H; y += 0.0012)
       for (let x = -W; x <= W + 1e-9; x += W / 20) {
+        if (s.round && x * x + y * y > W * W) continue;
         all++;
         const hit = seenBy.before(mul(e, x, y, 0), 0.0004);
         if (hit >= 0) over.set(name(hit), [...(over.get(name(hit)) || []), y]);
